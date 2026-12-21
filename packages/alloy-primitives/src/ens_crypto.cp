@@ -171,7 +171,7 @@ pub struct Eip681Uri {
         if (cid := _.chain_id) {
             out.append(alloc, '@')?;
             const cid_s = U256.fromU64(cid).toDecString(alloc)?;
-            defer alloc.free(cid_s);
+            defer { unsafe { alloc.free(cid_s); } }
             out.appendSlice(alloc, cid_s)?;
         }
         let has_q = false;
@@ -180,14 +180,14 @@ pub struct Eip681Uri {
             has_q = true;
             out.appendSlice(alloc, "value=")?;
             const val_s = val.toDecString(alloc)?;
-            defer alloc.free(val_s);
+            defer { unsafe { alloc.free(val_s); } }
             out.appendSlice(alloc, val_s)?;
         }
         if (gl := _.gas_limit) {
             out.append(alloc, if (has_q) '&' else '?')?;
             out.appendSlice(alloc, "gas=")?;
             const gl_s = U256.fromU64(gl).toDecString(alloc)?;
-            defer alloc.free(gl_s);
+            defer { unsafe { alloc.free(gl_s); } }
             out.appendSlice(alloc, gl_s)?;
         }
         return out.toOwnedSlice(alloc);

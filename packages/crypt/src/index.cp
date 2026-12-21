@@ -1,5 +1,7 @@
 // Source: npm/crypt@0.0.2 (https://github.com/pvorb/node-crypt, BSD-3-Clause) | Upstream LOC: 96 -> CP LOC: 96 (100.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Base64Variant, encodeAlloc, decodeAlloc } from "cap:base64";
 import { Hex } from "cap:encoding";
 import { fillRandom } from "cap:crypto";
@@ -28,7 +30,7 @@ pub fn endianWords(words: []u32) {
 
 /// Generate a newly allocated slice of `n` cryptographically random bytes.
 pub fn randomBytes(allocator: std.mem.Allocator, n: usize): []u8! {
-    let out = allocator.alloc(u8, n)?;
+    let out = unsafe { allocator.alloc(u8, n) }?;
     fillRandom(out);
     return out;
 }
@@ -36,7 +38,7 @@ pub fn randomBytes(allocator: std.mem.Allocator, n: usize): []u8! {
 /// Convert a byte array to big-endian 32-bit words.
 pub fn bytesToWords(allocator: std.mem.Allocator, bytes: []const u8): []u32! {
     const word_count = (bytes.len + 3) / 4;
-    let words = allocator.alloc(u32, word_count)?;
+    let words = unsafe { allocator.alloc(u32, word_count) }?;
     for (i of 0..word_count) {
         words[i] = 0;
     }
@@ -52,7 +54,7 @@ pub fn bytesToWords(allocator: std.mem.Allocator, bytes: []const u8): []u32! {
 /// Convert big-endian 32-bit words to a byte array.
 pub fn wordsToBytes(allocator: std.mem.Allocator, words: []const u32): []u8! {
     const byte_count = words.len * 4;
-    let bytes = allocator.alloc(u8, byte_count)?;
+    let bytes = unsafe { allocator.alloc(u8, byte_count) }?;
     let b: usize = 0;
     for (i of 0..byte_count) {
         const shift: u5 = (24 - (b % 32)) as u5;
@@ -79,18 +81,17 @@ pub fn bytesToBase64(allocator: std.mem.Allocator, bytes: []const u8): []u8! {
 
 /// Convert a Base64 string to a byte array, stripping non-Base64 characters (reuses `cap:base64`).
 pub fn base64ToBytes(allocator: std.mem.Allocator, b64: []const u8): []u8! {
-    let cleaned: std.ArrayList(u8) = .empty;
-    defer cleaned.deinit(allocator);
+    let cleaned = OwnedBytes.init(allocator);
     for (i of 0..b64.len) {
         const c = b64[i];
         const is_alpha = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
         const is_digit = c >= '0' && c <= '9';
         if (is_alpha || is_digit || c == '+' || c == '/') {
-            cleaned.append(allocator, c)?;
+            cleaned.appendByte(c)?;
         }
     }
     if (cleaned.items.len == 0) {
-        return allocator.alloc(u8, 0);
+        return unsafe { allocator.alloc(u8, 0) };
     }
     return decodeAlloc(allocator, cleaned.items, Base64Variant.StandardNoPad);
 }

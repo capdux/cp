@@ -1,5 +1,7 @@
 // Unix TTY prompting and termios echo-suppression for gix-prompt
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Mode, Options, PromptError } from "./types.cp";
 
 pub const TTY_PATH: []const u8 = "/dev/tty";
@@ -54,28 +56,27 @@ fn writeAllFd(fd: c_int, data: []const u8): PromptError!void {
 
 /// Read a single line from `fd` up to and including `\n` (or EOF).
 pub fn readLineFromFd(allocator: std.mem.Allocator, fd: c_int): PromptError![]u8 {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let byte: [1]u8 = undefined;
     while (true) {
         const n = read(fd, &byte, 1);
         if (n < 0) return PromptError.TtyIoFailed;
         if (n == 0) break;
-        buf.append(allocator, byte[0]) catch return PromptError.OutOfMemory;
+        buf.appendByte(byte[0]) catch return PromptError.OutOfMemory;
         if (byte[0] == '\n') break;
     }
-    return buf.toOwnedSlice(allocator) catch return PromptError.OutOfMemory;
+    return buf.toOwnedSlice() catch return PromptError.OutOfMemory;
 }
 
 /// Trim trailing line endings according to the prompt `Mode`.
 pub fn trimPromptOutput(allocator: std.mem.Allocator, raw: []const u8, mode: Mode): PromptError![]u8 {
     if (mode == .visible) {
-        return allocator.dupe(u8, std.mem.trimEnd(u8, raw, " \t\r\n")) catch return PromptError.OutOfMemory;
+        return unsafe { allocator.dupe(u8, std.mem.trimEnd(u8, raw, " \t\r\n")) } catch return PromptError.OutOfMemory;
     }
     let end = raw.len;
     if (end > 0 && raw[end - 1] == '\n') end -= 1;
     if (end > 0 && raw[end - 1] == '\r') end -= 1;
-    return allocator.dupe(u8, raw[0..end]) catch return PromptError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, raw[0..end]) } catch return PromptError.OutOfMemory;
 }
 
 /// Prompt using explicit read/write file descriptors (useful for testing without `/dev/tty`).
@@ -83,7 +84,7 @@ pub fn askWithFds(allocator: std.mem.Allocator, prompt: []const u8, opts: Option
     if (opts.mode == .disable) return PromptError.TerminalPromptsDisabled;
     try writeAllFd(write_fd, prompt);
     const raw = try readLineFromFd(allocator, read_fd);
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return try trimPromptOutput(allocator, raw, opts.mode);
 }
 
@@ -101,7 +102,7 @@ pub fn ask(allocator: std.mem.Allocator, prompt: []const u8, opts: Options): Pro
         defer guard.deinit();
         try writeAllFd(fd, prompt);
         const raw = try readLineFromFd(allocator, fd);
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         try guard.restoreTermState();
         return try trimPromptOutput(allocator, raw, .hidden);
     }
@@ -111,6 +112,6 @@ pub fn ask(allocator: std.mem.Allocator, prompt: []const u8, opts: Options): Pro
     }
     try writeAllFd(fd, prompt);
     const raw = try readLineFromFd(allocator, fd);
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return try trimPromptOutput(allocator, raw, .visible);
 }

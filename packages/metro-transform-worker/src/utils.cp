@@ -160,7 +160,7 @@ pub fn runMinifier(
         },
         MinifierKind.Passthrough => {
             return MinifierResult{
-                code: try allocator.dupe(u8, code),
+                code: try unsafe { allocator.dupe(u8, code) },
             };
         },
     }
@@ -202,8 +202,8 @@ pub fn generateAssetCode(
     const loc = if (dir_prefix.len > 0)
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ public_path, dir_prefix })
     else
-        try allocator.dupe(u8, public_path);
-    defer allocator.free(loc);
+        try unsafe { allocator.dupe(u8, public_path) };
+    defer { unsafe { allocator.free(loc); } }
 
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);

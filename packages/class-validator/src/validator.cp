@@ -17,6 +17,8 @@ import {
 } from "./metadata.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct ConstraintEntry {
     key: string,
     message: string,
@@ -67,19 +69,19 @@ pub struct ValidationError {
         let bold_start = if (shouldDecorate) "\x1b[1m" else "";
         let bold_end = if (shouldDecorate) "\x1b[22m" else "";
 
-        let c_buf = std.ArrayList(u8).empty;
+        let c_buf = OwnedBytes.init(allocator);
         let ci: usize = 0;
         while (ci < _.constraints.len) : (ci += 1) {
-            if (ci > 0) try c_buf.appendSlice(allocator, ", ");
+            if (ci > 0) try c_buf.appendSlice(", ");
             if (showConstraintMessages) {
-                try c_buf.appendSlice(allocator, _.constraints[ci].message);
+                try c_buf.appendSlice(_.constraints[ci].message);
             } else {
-                try c_buf.appendSlice(allocator, _.constraints[ci].key);
+                try c_buf.appendSlice(_.constraints[ci].key);
             }
         }
-        let constraints_str = try c_buf.toOwnedSlice(allocator);
+        let constraints_str = try c_buf.toOwnedSlice();
 
-        let out = std.ArrayList(u8).empty;
+        let out = OwnedBytes.init(allocator);
         if (!hasParent) {
             let tname = if (_.target_name.len > 0) _.target_name else "an object";
             let hdr = try std.fmt.allocPrint(
@@ -87,20 +89,20 @@ pub struct ValidationError {
                 "An instance of {s}{s}{s} has failed the validation:\n",
                 .{ bold_start, tname, bold_end },
             );
-            try out.appendSlice(allocator, hdr);
+            try out.appendSlice(hdr);
             if (_.constraints.len > 0) {
                 let line = try std.fmt.allocPrint(
                     allocator,
                     " - property {s}{s}{s}{s} has failed the following constraints: {s}{s}{s} \n",
                     .{ bold_start, parentPath, _.property, bold_end, bold_start, constraints_str, bold_end },
                 );
-                try out.appendSlice(allocator, line);
+                try out.appendSlice(line);
             }
             for (child of _.children) {
                 let cs = try child.toString(allocator, shouldDecorate, true, _.property, showConstraintMessages);
-                try out.appendSlice(allocator, cs);
+                try out.appendSlice(cs);
             }
-            return try out.toOwnedSlice(allocator);
+            return try out.toOwnedSlice();
         }
 
         let formatted_prop: string = "";
@@ -109,7 +111,7 @@ pub struct ValidationError {
         } else if (parentPath.len > 0) {
             formatted_prop = try std.fmt.allocPrint(allocator, ".{s}", .{_.property});
         } else {
-            formatted_prop = try allocator.dupe(u8, _.property);
+            formatted_prop = try unsafe { allocator.dupe(u8, _.property) };
         }
 
         if (_.constraints.len > 0) {
@@ -118,16 +120,16 @@ pub struct ValidationError {
                 " - property {s}{s}{s}{s} has failed the following constraints: {s}{s}{s} \n",
                 .{ bold_start, parentPath, formatted_prop, bold_end, bold_start, constraints_str, bold_end },
             );
-            try out.appendSlice(allocator, line);
-            return try out.toOwnedSlice(allocator);
+            try out.appendSlice(line);
+            return try out.toOwnedSlice();
         }
 
         let next_path = try std.fmt.allocPrint(allocator, "{s}{s}", .{ parentPath, formatted_prop });
         for (child of _.children) {
             let cs = try child.toString(allocator, shouldDecorate, true, next_path, showConstraintMessages);
-            try out.appendSlice(allocator, cs);
+            try out.appendSlice(cs);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -540,9 +542,9 @@ pub struct ValidationExecutor {
                 target: item.target,
                 property: item.property,
                 value: item.value,
-                constraints: try allocator.dupe(ConstraintEntry, item.constraints.items),
+                constraints: try unsafe { allocator.dupe(ConstraintEntry, item.constraints.items) },
                 children: stripped_children,
-                contexts: try allocator.dupe(ContextMapEntry, item.contexts.items),
+                contexts: try unsafe { allocator.dupe(ContextMapEntry, item.contexts.items) },
             };
             try out.append(allocator, ve);
         }

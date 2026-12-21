@@ -1,5 +1,7 @@
 // Source: npm/tunnel@0.0.6 (https://github.com/koichik/node-tunnel, MIT) | Upstream LOC: 265 -> CP LOC: 311 (117.4%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { encodeAlloc, Base64Variant } from "cap:base64";
 import { eqIgnoreCase } from "cap:ascii";
 
@@ -58,29 +60,28 @@ pub struct ConnectRequest {
     pub use_https_proxy: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.host_header);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.host_header); }
         if (auth := _.proxy_authorization) {
-            alloc.free(auth);
+            unsafe { alloc.free(auth); }
         }
     }
 
     pub fn formatHttp(*_, alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.method);
-        try out.appendSlice(alloc, " ");
-        try out.appendSlice(alloc, _.path);
-        try out.appendSlice(alloc, " HTTP/1.1\r\nHost: ");
-        try out.appendSlice(alloc, _.host_header);
-        try out.appendSlice(alloc, "\r\n");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.method);
+        try out.appendSlice(" ");
+        try out.appendSlice(_.path);
+        try out.appendSlice(" HTTP/1.1\r\nHost: ");
+        try out.appendSlice(_.host_header);
+        try out.appendSlice("\r\n");
         if (auth := _.proxy_authorization) {
-            try out.appendSlice(alloc, "Proxy-Authorization: ");
-            try out.appendSlice(alloc, auth);
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice("Proxy-Authorization: ");
+            try out.appendSlice(auth);
+            try out.appendSlice("\r\n");
         }
-        try out.appendSlice(alloc, "\r\n");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice("\r\n");
+        return out.toOwnedSlice();
     }
 }
 
@@ -179,14 +180,14 @@ pub struct TunnelingAgent {
     pub fn buildConnectRequest(*_, target: RequestTarget): !ConnectRequest {
         const port = if (target.port > 0) target.port else _.default_port;
         const path = try std.fmt.allocPrint(_.alloc, "{s}:{d}", .{ target.host, port });
-        errdefer _.alloc.free(path);
-        const host_hdr = try _.alloc.dupe(u8, path);
-        errdefer _.alloc.free(host_hdr);
+        errdefer { unsafe { _.alloc.free(path); } }
+        const host_hdr = try unsafe { _.alloc.dupe(u8, path) };
+        errdefer { unsafe { _.alloc.free(host_hdr); } }
 
         let auth_hdr: ([]u8)? = null;
         if (proxy_auth := _.proxy_options.proxy_auth) {
             const b64 = try encodeAlloc(_.alloc, proxy_auth, Base64Variant.Standard);
-            defer _.alloc.free(b64);
+            defer { unsafe { _.alloc.free(b64); } }
             auth_hdr = try std.fmt.allocPrint(_.alloc, "Basic {s}", .{ b64 });
         }
 

@@ -76,22 +76,22 @@ pub struct ClientDriver {
 
     pub static fn init(allocator: std.mem.Allocator, url: []const u8, opts: DriverOptions, key_seed: u64): !ClientDriver {
         const parsed = try parseWsUrl(url);
-        const url_dup = try allocator.dupe(u8, url);
-        errdefer allocator.free(url_dup);
-        const path_dup = try allocator.dupe(u8, parsed.path);
-        errdefer allocator.free(path_dup);
+        const url_dup = try unsafe { allocator.dupe(u8, url) };
+        errdefer { unsafe { allocator.free(url_dup); } }
+        const path_dup = try unsafe { allocator.dupe(u8, parsed.path) };
+        errdefer { unsafe { allocator.free(path_dup); } }
 
         const is_default = (parsed.is_secure && parsed.port == 443) || (!parsed.is_secure && parsed.port == 80);
         const host_hdr = if (is_default)
-            try allocator.dupe(u8, parsed.host)
+            try unsafe { allocator.dupe(u8, parsed.host) }
         else
             try std.fmt.allocPrint(allocator, "{s}:{d}", .{ parsed.host, parsed.port });
-        errdefer allocator.free(host_hdr);
+        errdefer { unsafe { allocator.free(host_hdr); } }
 
         const key = try generateKey(allocator, key_seed);
-        errdefer allocator.free(key);
+        errdefer { unsafe { allocator.free(key); } }
         const accept = try generateAccept(allocator, key);
-        errdefer allocator.free(accept);
+        errdefer { unsafe { allocator.free(accept); } }
 
         const hybi_opts = DriverOptions {
             max_length: opts.max_length,
@@ -115,11 +115,11 @@ pub struct ClientDriver {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.url);
-        _.allocator.free(_.host_header);
-        _.allocator.free(_.path);
-        _.allocator.free(_.key);
-        _.allocator.free(_.expected_accept);
+        unsafe { _.allocator.free(_.url); }
+        unsafe { _.allocator.free(_.host_header); }
+        unsafe { _.allocator.free(_.path); }
+        unsafe { _.allocator.free(_.key); }
+        unsafe { _.allocator.free(_.expected_accept); }
         _.http_parser.deinit(_.allocator);
         _.hybi.deinit();
     }
@@ -151,7 +151,7 @@ pub struct ClientDriver {
             try _.hybi.out_buf.appendSlice(_.allocator, "\r\n");
         }
         const custom = try _.hybi.headers.toWireString(_.allocator);
-        defer _.allocator.free(custom);
+        defer { unsafe { _.allocator.free(custom); } }
         if (custom.len > 0) try _.hybi.out_buf.appendSlice(_.allocator, custom);
         try _.hybi.out_buf.appendSlice(_.allocator, "\r\n");
         return true;
@@ -207,17 +207,17 @@ pub struct ClientDriver {
             return false;
         }
         if (proto := _.http_parser.headers.get("sec-websocket-protocol")) {
-            if (_.hybi.protocol != null) _.allocator.free(_.hybi.protocol.?);
-            _.hybi.protocol = try _.allocator.dupe(u8, trim(proto));
+            if (_.hybi.protocol != null) unsafe { _.allocator.free(_.hybi.protocol.?); }
+            _.hybi.protocol = try unsafe { _.allocator.dupe(u8, trim(proto)) };
         }
         return true;
     }
 
     fn failHandshake(*_, reason: []const u8): !void {
         _.hybi.state = DriverState.closed;
-        const r1 = try _.allocator.dupe(u8, reason);
+        const r1 = try unsafe { _.allocator.dupe(u8, reason) };
         try _.hybi.events.append(_.allocator, DriverEvent { kind: DriverEventKind.protocol_err, code: 1002, reason: r1 });
-        const r2 = try _.allocator.dupe(u8, reason);
+        const r2 = try unsafe { _.allocator.dupe(u8, reason) };
         try _.hybi.events.append(_.allocator, DriverEvent { kind: DriverEventKind.close, code: 1002, reason: r2 });
     }
 
@@ -327,14 +327,14 @@ pub struct ProxyDriver {
         const parsed = try parseWsUrl(target_url);
         return ProxyDriver {
             allocator: allocator,
-            target_host: try allocator.dupe(u8, parsed.host),
+            target_host: try unsafe { allocator.dupe(u8, parsed.host) },
             target_port: parsed.port,
             http_parser: HttpParser.init(HttpParserMode.response),
         };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.target_host);
+        unsafe { _.allocator.free(_.target_host); }
         _.headers.deinit(_.allocator);
         _.http_parser.deinit(_.allocator);
         _.out_buf.deinit(_.allocator);
@@ -346,10 +346,10 @@ pub struct ProxyDriver {
 
     pub fn start(*_): !void {
         const line = try std.fmt.allocPrint(_.allocator, "CONNECT {s}:{d} HTTP/1.1\r\nHost: {s}:{d}\r\n", .{ _.target_host, _.target_port, _.target_host, _.target_port });
-        defer _.allocator.free(line);
+        defer { unsafe { _.allocator.free(line); } }
         try _.out_buf.appendSlice(_.allocator, line);
         const custom = try _.headers.toWireString(_.allocator);
-        defer _.allocator.free(custom);
+        defer { unsafe { _.allocator.free(custom); } }
         if (custom.len > 0) try _.out_buf.appendSlice(_.allocator, custom);
         try _.out_buf.appendSlice(_.allocator, "\r\n");
     }
@@ -371,7 +371,7 @@ pub struct ProxyDriver {
     }
 
     pub fn takeOutput(*_, alloc: std.mem.Allocator): ![]u8 {
-        const out = try alloc.dupe(u8, _.out_buf.items);
+        const out = try unsafe { alloc.dupe(u8, _.out_buf.items) };
         _.out_buf.clearRetainingCapacity();
         return out;
     }

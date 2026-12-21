@@ -1,5 +1,7 @@
 // jju/src/parse.cp — Recursive-descent JSON5 / CJSON / JSON parser & tokenizer
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, isHexDigit, hexVal, strEq } from "cap:ascii";
 import {
     isWhiteSpace,
@@ -141,47 +143,44 @@ pub fn formatError(
     column: usize,
     json5: bool,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let header_buf: [256]u8 = undefined;
     const header = std.fmt.bufPrint(&header_buf, "{s} at {d}:{d}\n", .{ msg, lineno + 1, column + 1 }) catch msg;
-    try out.appendSlice(allocator, header);
+    try out.appendSlice(header);
 
     let line_start: usize = if (position >= column) position - column else 0;
     if (position > 70 && line_start < position - 70) {
         line_start = position - 70;
     }
-    let srcline = std.ArrayList(u8).empty;
-    defer srcline.deinit(allocator);
-    let underline = std.ArrayList(u8).empty;
-    defer underline.deinit(allocator);
+    let srcline = OwnedBytes.init(allocator);
+    let underline = OwnedBytes.init(allocator);
 
     let p = line_start;
     while (true) {
         if (p >= input.len) {
-            if (position >= p) try underline.append(allocator, '^');
+            if (position >= p) try underline.appendByte('^');
             break;
         }
         const ch = decodeAt(input, p);
         const is_lt = if (json5) isLineTerminator(ch.cp) else isLineTerminatorJSON(ch.cp);
         if (is_lt) {
-            if (position >= p) try underline.append(allocator, '^');
+            if (position >= p) try underline.appendByte('^');
             break;
         }
-        try srcline.appendSlice(allocator, input[p .. p + ch.len]);
+        try srcline.appendSlice(input[p .. p + ch.len]);
         if (position == p) {
-            try underline.append(allocator, '^');
+            try underline.appendByte('^');
         } else if (position > p) {
-            try underline.append(allocator, if (input[p] == '\t') '\t' else ' ');
+            try underline.appendByte(if (input[p] == '\t') '\t' else ' ');
         }
         p += ch.len;
         if (srcline.items.len > 78) break;
     }
 
-    try out.appendSlice(allocator, srcline.items);
-    try out.append(allocator, '\n');
-    try out.appendSlice(allocator, underline.items);
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice(srcline.items);
+    try out.appendByte('\n');
+    try out.appendSlice(underline.items);
+    return try out.toOwnedSlice();
 }
 
 struct Parser {
@@ -221,12 +220,12 @@ struct Parser {
         _.tok_start = null;
         if (start == _.position) return;
         const k = kind orelse return;
-        let stack_copy = try _.allocator.alloc(string, _.options.add_stack.len + _.stack.items.len);
+        let stack_copy = try unsafe { _.allocator.alloc(string, _.options.add_stack.len + _.stack.items.len) };
         for (i of 0.._.options.add_stack.len) {
-            stack_copy[i] = try _.allocator.dupe(u8, _.options.add_stack[i]);
+            stack_copy[i] = try unsafe { _.allocator.dupe(u8, _.options.add_stack[i]) };
         }
         for (i of 0.._.stack.items.len) {
-            stack_copy[_.options.add_stack.len + i] = try _.allocator.dupe(u8, _.stack.items[i]);
+            stack_copy[_.options.add_stack.len + i] = try unsafe { _.allocator.dupe(u8, _.stack.items[i]) };
         }
         try _.tokens.append(_.allocator, Token{
             raw: _.input[start.._.position],
@@ -544,7 +543,7 @@ struct Parser {
                 .float => |f| std.fmt.bufPrint(&buf, "{d}", .{f}) catch "0",
                 else => "0",
             };
-            const duped = try _.allocator.dupe(u8, ks);
+            const duped = try unsafe { _.allocator.dupe(u8, ks) };
             try _.tokenEnd(std.json.Value{ .string = duped }, .key);
             return duped;
         }

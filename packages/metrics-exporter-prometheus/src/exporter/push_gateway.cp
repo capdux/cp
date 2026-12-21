@@ -1,6 +1,8 @@
 // packages/metrics-exporter-prometheus/src/exporter/push_gateway.cp
 // Prometheus Push Gateway configuration, endpoint validation, and HTTP PUT/POST request builder.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Base64 } from "cap:encoding";
 import { PrometheusRecorder } from "../recorder.cp";
 import pbMod from "../protobuf.cp";
@@ -55,11 +57,11 @@ pub struct PushGatewayConfig {
         use_http_post: bool,
     ): !PushGatewayConfig {
         * = parsePushEndpoint(endpoint)?;
-        const ep = alloc.dupe(u8, endpoint)?;
-        errdefer alloc.free(ep);
-        const u: ([]u8)? = if (un := username) alloc.dupe(u8, un)? else null;
-        errdefer if (u != null) { alloc.free(u.?); }
-        const p: ([]u8)? = if (pw := password) alloc.dupe(u8, pw)? else null;
+        const ep = unsafe { alloc.dupe(u8, endpoint) }?;
+        errdefer { unsafe { alloc.free(ep); } }
+        const u: ([]u8)? = if (un := username) unsafe { alloc.dupe(u8, un) }? else null;
+        errdefer if (u != null) { unsafe { alloc.free(u.?); } }
+        const p: ([]u8)? = if (pw := password) unsafe { alloc.dupe(u8, pw) }? else null;
         return PushGatewayConfig{
             .endpoint = ep,
             .interval_ms = if (interval_ms == 0) 10_000 else interval_ms,
@@ -71,9 +73,9 @@ pub struct PushGatewayConfig {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.endpoint);
-        if (u := _.username) _.alloc.free(u);
-        if (p := _.password) _.alloc.free(p);
+        unsafe { _.alloc.free(_.endpoint); }
+        if (u := _.username) unsafe { _.alloc.free(u); }
+        if (p := _.password) unsafe { _.alloc.free(p); }
     }
 
     /// Build a complete HTTP/1.1 PUT (default) or POST push request with optional Basic Auth
@@ -81,35 +83,34 @@ pub struct PushGatewayConfig {
     pub fn buildPushRequest(alloc: std.mem.Allocator, recorder: *PrometheusRecorder): ![]u8 {
         const parsed = parsePushEndpoint(_.endpoint)?;
         const payload = recorder.render(alloc)?;
-        defer alloc.free(payload);
+        defer { unsafe { alloc.free(payload); } }
 
         const method: []const u8 = if (_.use_http_post) "POST" else "PUT";
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const req_line = std.fmt.allocPrint(
             alloc,
             "{s} {s} HTTP/1.1\r\nHost: {s}\r\nContent-Type: {s}\r\nContent-Length: {d}\r\n",
             .{ method, parsed.path, parsed.host, pbMod.TEXT_CONTENT_TYPE, payload.len },
         )?;
-        defer alloc.free(req_line);
-        out.appendSlice(alloc, req_line)?;
+        defer { unsafe { alloc.free(req_line); } }
+        out.appendSlice(req_line)?;
 
         if (u := _.username) {
             const p = _.password orelse "";
             const raw_creds = std.fmt.allocPrint(alloc, "{s}:{s}", .{ u, p })?;
-            defer alloc.free(raw_creds);
+            defer { unsafe { alloc.free(raw_creds); } }
             const enc_len = Base64.encodeLen(raw_creds.len);
-            const enc_buf = alloc.alloc(u8, enc_len)?;
-            defer alloc.free(enc_buf);
+            const enc_buf = unsafe { alloc.alloc(u8, enc_len) }?;
+            defer { unsafe { alloc.free(enc_buf); } }
             const written = Base64.encode(enc_buf, raw_creds);
-            out.appendSlice(alloc, "Authorization: Basic ")?;
-            out.appendSlice(alloc, enc_buf[0..written])?;
-            out.appendSlice(alloc, "\r\n")?;
+            out.appendSlice("Authorization: Basic ")?;
+            out.appendSlice(enc_buf[0..written])?;
+            out.appendSlice("\r\n")?;
         }
 
-        out.appendSlice(alloc, "Connection: close\r\n\r\n")?;
-        out.appendSlice(alloc, payload)?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("Connection: close\r\n\r\n")?;
+        out.appendSlice(payload)?;
+        return out.toOwnedSlice();
     }
 }

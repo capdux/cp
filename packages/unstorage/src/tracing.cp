@@ -73,7 +73,7 @@ pub struct TraceRecord {
     pub succeeded: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
     }
 }
 
@@ -122,7 +122,7 @@ pub struct TracedStorage {
             try normalizeBaseKey(allocator, raw_key)
         else
             try normalizeKey(allocator, raw_key);
-        errdefer allocator.free(norm);
+        errdefer { unsafe { allocator.free(norm); } }
 
         const is_meta = (op == .getMeta) || (op.supportsMetaFlag() && isMetaKey(norm));
         const m = _.storage.getMount(norm);

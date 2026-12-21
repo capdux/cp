@@ -1,5 +1,7 @@
 // CSSOM core types, rule constants, MediaList, MatcherList, CSSValue & CSSValueExpression
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, strEq, isAlpha, isDigit } from "cap:ascii";
 
 pub const CssomError = error {
@@ -56,7 +58,7 @@ pub struct MediaList {
     }
 
     pub fn deinit(*_) {
-        for (i of 0.._.items.items.len) _.alloc.free(_.items.items[i]);
+        for (i of 0.._.items.items.len) unsafe { _.alloc.free(_.items.items[i]); }
         _.items.deinit(_.alloc);
     }
 
@@ -70,22 +72,21 @@ pub struct MediaList {
     }
 
     pub fn mediaText(alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (i of 0.._.items.items.len) {
-            if (i > 0) try buf.appendSlice(alloc, ", ");
-            try buf.appendSlice(alloc, _.items.items[i]);
+            if (i > 0) try buf.appendSlice(", ");
+            try buf.appendSlice(_.items.items[i]);
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub fn setMediaText(*_, value: []const u8): void! {
-        for (i of 0.._.items.items.len) _.alloc.free(_.items.items[i]);
+        for (i of 0.._.items.items.len) unsafe { _.alloc.free(_.items.items[i]); }
         _.items.clearRetainingCapacity();
         if (trimCss(value).len == 0) return;
         let it = std.mem.splitScalar(u8, value, ',');
         while (part := it.next()) {
-            try _.items.append(_.alloc, try _.alloc.dupe(u8, trimCss(part)));
+            try _.items.append(_.alloc, try unsafe { _.alloc.dupe(u8, trimCss(part)) });
         }
     }
 
@@ -93,14 +94,14 @@ pub struct MediaList {
         for (i of 0.._.items.items.len) {
             if (strEq(_.items.items[i], medium)) return;
         }
-        try _.items.append(_.alloc, try _.alloc.dupe(u8, medium));
+        try _.items.append(_.alloc, try unsafe { _.alloc.dupe(u8, medium) });
     }
 
     pub fn deleteMedium(*_, medium: []const u8) {
         for (i of 0.._.items.items.len) {
             if (strEq(_.items.items[i], medium)) {
                 const removed = _.items.orderedRemove(i);
-                _.alloc.free(removed);
+                unsafe { _.alloc.free(removed); }
                 return;
             }
         }
@@ -110,7 +111,7 @@ pub struct MediaList {
         let out = MediaList.init(alloc);
         errdefer out.deinit();
         for (i of 0.._.items.items.len) {
-            try out.items.append(alloc, try alloc.dupe(u8, _.items.items[i]));
+            try out.items.append(alloc, try unsafe { alloc.dupe(u8, _.items.items[i]) });
         }
         return out;
     }
@@ -126,7 +127,7 @@ pub struct MatcherList {
     }
 
     pub fn deinit(*_) {
-        for (i of 0.._.items.items.len) _.alloc.free(_.items.items[i]);
+        for (i of 0.._.items.items.len) unsafe { _.alloc.free(_.items.items[i]); }
         _.items.deinit(_.alloc);
     }
 
@@ -140,22 +141,21 @@ pub struct MatcherList {
     }
 
     pub fn matcherText(alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (i of 0.._.items.items.len) {
-            if (i > 0) try buf.appendSlice(alloc, ", ");
-            try buf.appendSlice(alloc, _.items.items[i]);
+            if (i > 0) try buf.appendSlice(", ");
+            try buf.appendSlice(_.items.items[i]);
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub fn setMatcherText(*_, value: []const u8): void! {
-        for (i of 0.._.items.items.len) _.alloc.free(_.items.items[i]);
+        for (i of 0.._.items.items.len) unsafe { _.alloc.free(_.items.items[i]); }
         _.items.clearRetainingCapacity();
         if (trimCss(value).len == 0) return;
         let it = std.mem.splitScalar(u8, value, ',');
         while (part := it.next()) {
-            try _.items.append(_.alloc, try _.alloc.dupe(u8, trimCss(part)));
+            try _.items.append(_.alloc, try unsafe { _.alloc.dupe(u8, trimCss(part)) });
         }
     }
 
@@ -163,14 +163,14 @@ pub struct MatcherList {
         for (i of 0.._.items.items.len) {
             if (strEq(_.items.items[i], matcher)) return;
         }
-        try _.items.append(_.alloc, try _.alloc.dupe(u8, matcher));
+        try _.items.append(_.alloc, try unsafe { _.alloc.dupe(u8, matcher) });
     }
 
     pub fn deleteMatcher(*_, matcher: []const u8) {
         for (i of 0.._.items.items.len) {
             if (strEq(_.items.items[i], matcher)) {
                 const removed = _.items.orderedRemove(i);
-                _.alloc.free(removed);
+                unsafe { _.alloc.free(removed); }
                 return;
             }
         }
@@ -180,7 +180,7 @@ pub struct MatcherList {
         let out = MatcherList.init(alloc);
         errdefer out.deinit();
         for (i of 0.._.items.items.len) {
-            try out.items.append(alloc, try alloc.dupe(u8, _.items.items[i]));
+            try out.items.append(alloc, try unsafe { alloc.dupe(u8, _.items.items[i]) });
         }
         return out;
     }

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Source: Pure-CP W3C WebDriver BiDi event subscription manager, frame context index & buffered replay.
 // packages/webdriver-bidi/src/subscription.cp
 
@@ -339,8 +340,7 @@ pub struct BidiSubscriptionManager {
         if (events.len == 0) {
             return UnsubscribeOutcome{ ok: false, err: BidiError.init(.InvalidArgument, "events must not be empty") };
         }
-        let target_events: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer target_events.deinit(_.allocator);
+        let target_events = ManagedVec<[]const u8>.init(_.allocator);
         for (ev of events) {
             if (!BidiProtocolRegistry.isSupportedEventName(ev)) {
                 return UnsubscribeOutcome{ ok: false, err: BidiError.init(.InvalidArgument, "unknown event name") };
@@ -354,7 +354,7 @@ pub struct BidiSubscriptionManager {
                         break;
                     }
                 }
-                if (!exists) try target_events.append(_.allocator, concrete);
+                if (!exists) try target_events.push(concrete);
             }
         }
 
@@ -449,7 +449,7 @@ pub struct BidiSubscriptionManager {
             }
             if (!seen) try channels.append(allocator, sub.channel);
         }
-        let out = try allocator.alloc(JsonValue, channels.items.len);
+        let out = try unsafe { allocator.alloc(JsonValue, channels.items.len) };
         let i: usize = 0;
         while (i < channels.items.len) : (i += 1) {
             out[i] = try bidiMessageWithChannel(allocator, event, channels.items[i]);

@@ -1,5 +1,7 @@
 // metro-source-map/src/types.cp — Core SourceMap v3 types, position math, path normalization, and binary search
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 pub err SourceMapError {
@@ -207,12 +209,12 @@ pub fn normalizeSourcePath(allocator: std.mem.Allocator, source_input: []const u
                 combined = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ root, source_input });
             }
         } else {
-            combined = try allocator.dupe(u8, source_input);
+            combined = try unsafe { allocator.dupe(u8, source_input) };
         }
     } else {
-        combined = try allocator.dupe(u8, source_input);
+        combined = try unsafe { allocator.dupe(u8, source_input) };
     }
-    defer allocator.free(combined);
+    defer { unsafe { allocator.free(combined); } }
 
     // Strip leading "./" when not absolute
     let work: []const u8 = combined;
@@ -221,8 +223,7 @@ pub fn normalizeSourcePath(allocator: std.mem.Allocator, source_input: []const u
     }
 
     const is_abs = work.len > 0 && work[0] == '/';
-    let parts = std.ArrayList([]const u8).empty;
-    defer parts.deinit(allocator);
+    let parts = ManagedVec<[]const u8>.init(allocator);
 
     let i: usize = 0;
     while (i < work.len) {
@@ -237,28 +238,27 @@ pub fn normalizeSourcePath(allocator: std.mem.Allocator, source_input: []const u
             if (parts.items.len > 0 && !strEq(parts.items[parts.items.len - 1], "..")) {
                 * = parts.pop();
             } else if (!is_abs) {
-                try parts.append(allocator, seg);
+                try parts.push(seg);
             }
         } else {
-            try parts.append(allocator, seg);
+            try parts.push(seg);
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     if (is_abs) {
-        try out.append(allocator, '/');
+        try out.appendByte('/');
     }
     let k: usize = 0;
     while (k < parts.items.len) {
-        if (k > 0) { try out.append(allocator, '/'); }
-        try out.appendSlice(allocator, parts.items[k]);
+        if (k > 0) { try out.appendByte('/'); }
+        try out.appendSlice(parts.items[k]);
         k += 1;
     }
     if (out.items.len == 0) {
-        try out.append(allocator, '.');
+        try out.appendByte('.');
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Compare two nullable strings lexicographically (null sorts before non-null).

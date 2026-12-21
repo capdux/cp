@@ -1,6 +1,8 @@
 // KaTeX Tree Builder (combines HTML and MathML into .katex / .katex-display output)
 // Ported from src/buildTree.ts
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { OutputType } from "./types.cp";
 import { Style, DISPLAY_STYLE, TEXT_STYLE } from "./style.cp";
 import { Settings } from "./settings.cp";
@@ -22,9 +24,9 @@ pub struct BuiltTreeMarkup {
     combined: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.html.len > 0) allocator.free(_.html);
-        if (_.mathml.len > 0) allocator.free(_.mathml);
-        if (_.combined.len > 0) allocator.free(_.combined);
+        if (_.html.len > 0) unsafe { allocator.free(_.html); }
+        if (_.mathml.len > 0) unsafe { allocator.free(_.mathml); }
+        if (_.combined.len > 0) unsafe { allocator.free(_.combined); }
         _.html = "";
         _.mathml = "";
         _.combined = "";
@@ -41,16 +43,16 @@ pub fn buildTreeMarkup(
 ): !BuiltTreeMarkup {
     const options = optionsFromSettings(settings);
 
-    let htmlStr: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(htmlStr);
-    let mathmlStr: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(mathmlStr);
+    let htmlStr: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(htmlStr); } }
+    let mathmlStr: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(mathmlStr); } }
 
     if (settings.shouldRenderHtml()) {
         let dom = DomPool.init(allocator);
         defer dom.deinit();
         const htmlRoot = try buildHTML(pool, &dom, tree, options);
-        allocator.free(htmlStr);
+        unsafe { allocator.free(htmlStr); }
         htmlStr = try dom.toMarkup(htmlRoot, allocator);
     }
 
@@ -58,42 +60,41 @@ pub fn buildTreeMarkup(
         let mml = MathMLPool.init(allocator);
         defer mml.deinit();
         const mmlRoot = try buildMathML(pool, &mml, tree, texExpression, options, settings.displayMode);
-        allocator.free(mathmlStr);
+        unsafe { allocator.free(mathmlStr); }
         mathmlStr = try mml.toMarkup(mmlRoot, allocator);
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (settings.displayMode) {
         if (settings.fleqn) {
-            try out.appendSlice(allocator, "<span class=\"katex-display fleqn\">");
+            try out.appendSlice("<span class=\"katex-display fleqn\">");
         } else {
-            try out.appendSlice(allocator, "<span class=\"katex-display\">");
+            try out.appendSlice("<span class=\"katex-display\">");
         }
     }
 
     if (settings.output == .mathml) {
-        try out.appendSlice(allocator, "<span class=\"katex\">");
-        try out.appendSlice(allocator, mathmlStr);
-        try out.appendSlice(allocator, "</span>");
+        try out.appendSlice("<span class=\"katex\">");
+        try out.appendSlice(mathmlStr);
+        try out.appendSlice("</span>");
     } else if (settings.output == .html) {
-        try out.appendSlice(allocator, "<span class=\"katex\">");
-        try out.appendSlice(allocator, htmlStr);
-        try out.appendSlice(allocator, "</span>");
+        try out.appendSlice("<span class=\"katex\">");
+        try out.appendSlice(htmlStr);
+        try out.appendSlice("</span>");
     } else {
-        try out.appendSlice(allocator, "<span class=\"katex\"><span class=\"katex-mathml\">");
-        try out.appendSlice(allocator, mathmlStr);
-        try out.appendSlice(allocator, "</span>");
-        try out.appendSlice(allocator, htmlStr);
-        try out.appendSlice(allocator, "</span>");
+        try out.appendSlice("<span class=\"katex\"><span class=\"katex-mathml\">");
+        try out.appendSlice(mathmlStr);
+        try out.appendSlice("</span>");
+        try out.appendSlice(htmlStr);
+        try out.appendSlice("</span>");
     }
 
     if (settings.displayMode) {
-        try out.appendSlice(allocator, "</span>");
+        try out.appendSlice("</span>");
     }
 
-    const combined = try out.toOwnedSlice(allocator);
+    const combined = try out.toOwnedSlice();
     return BuiltTreeMarkup{
         html: htmlStr,
         mathml: mathmlStr,

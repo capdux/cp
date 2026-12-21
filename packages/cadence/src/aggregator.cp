@@ -69,7 +69,7 @@ struct SetSlot {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
+        unsafe { alloc.free(_.key); }
         _.values.deinit(alloc);
     }
 }
@@ -106,8 +106,8 @@ pub struct MetricAggregator {
                 return;
             }
         }
-        const dup = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(dup);
+        const dup = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(dup); } }
         try _.counters.append(_.allocator, CounterSlot{ .key = dup, .total = delta });
     }
 
@@ -124,8 +124,8 @@ pub struct MetricAggregator {
                 return;
             }
         }
-        const dup = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(dup);
+        const dup = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(dup); } }
         try _.gauges.append(_.allocator, GaugeSlot{ .key = dup, .value = value });
     }
 
@@ -137,8 +137,8 @@ pub struct MetricAggregator {
                 return;
             }
         }
-        const dup = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(dup);
+        const dup = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(dup); } }
         try _.timings.append(_.allocator, TimingSlot{
             .key = dup,
             .summary = TimingSummary.init(ms),
@@ -153,8 +153,8 @@ pub struct MetricAggregator {
                 return;
             }
         }
-        const dup = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(dup);
+        const dup = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(dup); } }
         let slot = SetSlot{ .key = dup, .values = .empty };
         errdefer slot.values.deinit(_.allocator);
         try slot.insert(_.allocator, member);
@@ -211,7 +211,7 @@ pub struct MetricAggregator {
             let fmt = MetricFormatter.counter(_.allocator, _.prefix, slot.key, MetricValue{ .signed = slot.total });
             defer fmt.deinit();
             const wire = fmt.format() catch return CadenceError.OutOfMemory;
-            defer _.allocator.free(wire);
+            defer { unsafe { _.allocator.free(wire); } }
             * = try sink.emit(wire);
             emitted += 1;
         }
@@ -221,7 +221,7 @@ pub struct MetricAggregator {
             let fmt = MetricFormatter.gauge(_.allocator, _.prefix, slot.key, MetricValue{ .float_val = slot.value });
             defer fmt.deinit();
             const wire = fmt.format() catch return CadenceError.OutOfMemory;
-            defer _.allocator.free(wire);
+            defer { unsafe { _.allocator.free(wire); } }
             * = try sink.emit(wire);
             emitted += 1;
         }
@@ -231,7 +231,7 @@ pub struct MetricAggregator {
             let fmt = MetricFormatter.timer(_.allocator, _.prefix, slot.key, MetricValue{ .float_val = slot.summary.mean() });
             defer fmt.deinit();
             const wire = fmt.format() catch return CadenceError.OutOfMemory;
-            defer _.allocator.free(wire);
+            defer { unsafe { _.allocator.free(wire); } }
             * = try sink.emit(wire);
             emitted += 1;
         }
@@ -242,7 +242,7 @@ pub struct MetricAggregator {
                 let fmt = MetricFormatter.set(_.allocator, _.prefix, slot.key, MetricValue{ .signed = slot.values.items[j] });
                 defer fmt.deinit();
                 const wire = fmt.format() catch return CadenceError.OutOfMemory;
-                defer _.allocator.free(wire);
+                defer { unsafe { _.allocator.free(wire); } }
                 * = try sink.emit(wire);
                 emitted += 1;
             }
@@ -261,13 +261,13 @@ pub struct MetricAggregator {
 
     /// Clears all buffered entries without emitting.
     pub fn clear(*_) {
-        for (i of 0.._.counters.items.len) _.allocator.free(_.counters.items[i].key);
+        for (i of 0.._.counters.items.len) unsafe { _.allocator.free(_.counters.items[i].key); }
         _.counters.clearRetainingCapacity();
 
-        for (i of 0.._.gauges.items.len) _.allocator.free(_.gauges.items[i].key);
+        for (i of 0.._.gauges.items.len) unsafe { _.allocator.free(_.gauges.items[i].key); }
         _.gauges.clearRetainingCapacity();
 
-        for (i of 0.._.timings.items.len) _.allocator.free(_.timings.items[i].key);
+        for (i of 0.._.timings.items.len) unsafe { _.allocator.free(_.timings.items[i].key); }
         _.timings.clearRetainingCapacity();
 
         for (i of 0.._.sets.items.len) _.sets.items[i].deinit(_.allocator);
@@ -280,6 +280,6 @@ pub struct MetricAggregator {
         _.gauges.deinit(_.allocator);
         _.timings.deinit(_.allocator);
         _.sets.deinit(_.allocator);
-        _.allocator.free(_.prefix);
+        unsafe { _.allocator.free(_.prefix); }
     }
 }

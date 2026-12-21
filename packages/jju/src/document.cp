@@ -1,5 +1,7 @@
 // jju/src/document.cp — Comment- and formatting-preserving JSON / JSON5 document updater
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, strEq } from "cap:ascii";
 import { Token, TokenType, ParseOptions, ParseMode, tokenize } from "./parse.cp";
 import { StringifyOptions, stringify, stringifyKey } from "./stringify.cp";
@@ -67,8 +69,8 @@ fn cloneJson(allocator: std.mem.Allocator, val: std.json.Value): std.mem.Allocat
         .bool => |b| return std.json.Value{ .bool = b },
         .integer => |n| return std.json.Value{ .integer = n },
         .float => |f| return std.json.Value{ .float = f },
-        .number_string => |s| return std.json.Value{ .number_string = try allocator.dupe(u8, s) },
-        .string => |s| return std.json.Value{ .string = try allocator.dupe(u8, s) },
+        .number_string => |s| return std.json.Value{ .number_string = try unsafe { allocator.dupe(u8, s) } },
+        .string => |s| return std.json.Value{ .string = try unsafe { allocator.dupe(u8, s) } },
         .array => |arr| {
             let out = std.json.Array.init(allocator);
             for (elem of arr.items) try out.append(try cloneJson(allocator, elem));
@@ -78,7 +80,7 @@ fn cloneJson(allocator: std.mem.Allocator, val: std.json.Value): std.mem.Allocat
             let out: std.json.ObjectMap = .empty;
             let it = obj.iterator();
             while (entry := it.next()) {
-                try out.put(allocator, try allocator.dupe(u8, entry.key_ptr.*), try cloneJson(allocator, entry.value_ptr.*));
+                try out.put(allocator, try unsafe { allocator.dupe(u8, entry.key_ptr.*) }, try cloneJson(allocator, entry.value_ptr.*));
             }
             return std.json.Value{ .object = out };
         },
@@ -86,11 +88,11 @@ fn cloneJson(allocator: std.mem.Allocator, val: std.json.Value): std.mem.Allocat
 }
 
 fn splitDotPath(allocator: std.mem.Allocator, path_str: string): ![]string {
-    if (path_str.len == 0) return try allocator.alloc(string, 0);
+    if (path_str.len == 0) return try unsafe { allocator.alloc(string, 0) };
     let parts = std.ArrayList(string).empty;
     let it = std.mem.splitScalar(u8, path_str, '.');
     while (part := it.next()) {
-        try parts.append(allocator, try allocator.dupe(u8, part));
+        try parts.append(allocator, try unsafe { allocator.dupe(u8, part) });
     }
     return try parts.toOwnedSlice(allocator);
 }
@@ -219,9 +221,9 @@ fn valueToTokenList(
 ): ![]Token {
     let prefix_str: string = "";
     if (ind := indent) {
-        let pbuf = std.ArrayList(u8).empty;
-        for (t of ind.prefix.items) try pbuf.appendSlice(allocator, t.raw);
-        prefix_str = try pbuf.toOwnedSlice(allocator);
+        let pbuf = OwnedBytes.init(allocator);
+        for (t of ind.prefix.items) try pbuf.appendSlice(t.raw);
+        prefix_str = try pbuf.toOwnedSlice();
     }
     const opts = StringifyOptions{
         indent: base_opts.indent,
@@ -241,9 +243,9 @@ fn valueToTokenList(
 
     if (is_key && value == .string) {
         const ks = try stringifyKey(allocator, value.string, opts);
-        let stack_copy = try allocator.alloc(string, stack.len);
-        for (i of 0..stack.len) stack_copy[i] = try allocator.dupe(u8, stack[i]);
-        let single = try allocator.alloc(Token, 1);
+        let stack_copy = try unsafe { allocator.alloc(string, stack.len) };
+        for (i of 0..stack.len) stack_copy[i] = try unsafe { allocator.dupe(u8, stack[i]) };
+        let single = try unsafe { allocator.alloc(Token, 1) };
         single[0] = Token{ raw: ks, kind: .key, stack: stack_copy, value: value };
         return single;
     }
@@ -317,7 +319,7 @@ fn applyDataUpdate(
     } else {
         new_key = !cur.object.contains(last_key);
         if (v := value_opt) {
-            try cur.object.put(alloc, try alloc.dupe(u8, last_key), try cloneJson(alloc, v));
+            try cur.object.put(alloc, try unsafe { alloc.dupe(u8, last_key) }, try cloneJson(alloc, v));
         } else {
             * = cur.object.orderedRemove(last_key);
         }
@@ -392,12 +394,11 @@ pub struct Document {
     }
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (tok of _.tokens.items) {
-            try out.appendSlice(allocator, tok.raw);
+            try out.appendSlice(tok.raw);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn setPath(*_, path: []const string, value_opt: std.json.Value?): !void {
@@ -407,7 +408,7 @@ pub struct Document {
         const parent_is_array = upd.parent_is_array;
 
         if (_.tokens.items.len == 0) {
-            try _.tokens.append(alloc, Token{ raw: "", kind: .literal, stack: try alloc.alloc(string, 0), value: null });
+            try _.tokens.append(alloc, Token{ raw: "", kind: .literal, stack: try unsafe { alloc.alloc(string, 0) }, value: null });
         }
 
         const first_tok = findFirstNonWs(_.tokens.items, 0, _.tokens.items.len - 1) orelse 0;
@@ -457,8 +458,8 @@ pub struct Document {
             const ind = try detectIndentStyle(alloc, _.tokens.items, parent_is_array, span.begin + 1, pos2, lvl);
             const val_toks = try valueToTokenList(alloc, value_opt.?, path, _.stringify_opts, false, ind);
 
-            let parent_stack = try alloc.alloc(string, path_parent.len);
-            for (k of 0..path_parent.len) parent_stack[k] = try alloc.dupe(u8, path_parent[k]);
+            let parent_stack = try unsafe { alloc.alloc(string, path_parent.len) };
+            for (k of 0..path_parent.len) parent_stack[k] = try unsafe { alloc.dupe(u8, path_parent[k]) };
 
             const prev_is_same_sep = _.tokens.items[pos2].kind == .separator && _.tokens.items[pos2].stack.len == lvl;
             const prev_is_comma = prev_is_same_sep && strEq(_.tokens.items[pos2].raw, ",");
@@ -546,7 +547,7 @@ pub struct Document {
             }
             let old_keys = std.ArrayList(string).empty;
             for (ok of ov.object.keys()) {
-                if (!nv.object.contains(ok)) try old_keys.append(alloc, try alloc.dupe(u8, ok));
+                if (!nv.object.contains(ok)) try old_keys.append(alloc, try unsafe { alloc.dupe(u8, ok) });
             }
             for (ok of old_keys.items) {
                 try path.append(alloc, ok);

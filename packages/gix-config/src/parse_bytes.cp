@@ -2,6 +2,8 @@
 // 1:1 port of crates.io/gix-config@0.63.0 `src/parse/from_bytes/mod.rs` and `src/parse/events.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlpha, isAlnum } from "cap:ascii";
 import { gitIsSpace, toAsciiLowerOwned } from "./value.cp";
 import {
@@ -641,8 +643,8 @@ pub struct Events {
             return EventsResult { err: ParseError.outOfMemory() };
         }
 
-        let backing = std.ArrayList(u8).empty;
-        backing.appendSlice(alloc, input) catch {
+        let backing = OwnedBytes.init(alloc);
+        backing.appendSlice(input) catch {
             state.deinitOnError();
             return EventsResult { err: ParseError.outOfMemory() };
         };

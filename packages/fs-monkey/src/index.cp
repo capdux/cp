@@ -1,5 +1,7 @@
 // Source: npm/fs-monkey@1.1.0 (https://github.com/streamich/fs-monkey, Unlicense) | Upstream LOC: 346 -> CP LOC: 327 (94.5%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAbsolutePosix, resolvePosix } from "cap:path";
 import { isAlpha } from "cap:ascii";
 
@@ -42,30 +44,29 @@ pub fn removeTrailingSeparator(str: []const u8, is_win: bool): []const u8 {
 }
 
 pub fn normalizePath(alloc: std.mem.Allocator, input: []const u8, strip_trailing: bool, is_win: bool): ![]u8 {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let prev_sep = false;
     for (ch of input) {
         if (ch == '/' || ch == '\\') {
-            if (!prev_sep) { try buf.append(alloc, '/'); prev_sep = true; }
+            if (!prev_sep) { try buf.appendByte('/'); prev_sep = true; }
         } else {
-            try buf.append(alloc, ch);
+            try buf.appendByte(ch);
             prev_sep = false;
         }
     }
-    const raw = try buf.toOwnedSlice(alloc);
+    const raw = try buf.toOwnedSlice();
     if (!strip_trailing) return raw;
     const trimmed_len = removeTrailingSeparator(raw, is_win).len;
     if (trimmed_len == raw.len) return raw;
-    const out = try alloc.dupe(u8, raw[0..trimmed_len]);
-    alloc.free(raw);
+    const out = try unsafe { alloc.dupe(u8, raw[0..trimmed_len]) };
+    unsafe { alloc.free(raw); }
     return out;
 }
 
 pub fn unixify(alloc: std.mem.Allocator, filepath: []const u8, strip_trailing: bool, is_win: bool): ![]u8 {
-    if (!is_win) return try alloc.dupe(u8, filepath);
+    if (!is_win) return try unsafe { alloc.dupe(u8, filepath) };
     const norm = try normalizePath(alloc, filepath, strip_trailing, true);
-    defer alloc.free(norm);
+    defer { unsafe { alloc.free(norm); } }
     let slice: []const u8 = norm;
     if (slice.len >= 2 && slice[0] == '.' && slice[1] == '/') {
         slice = slice[2..];
@@ -74,13 +75,13 @@ pub fn unixify(alloc: std.mem.Allocator, filepath: []const u8, strip_trailing: b
         while (k < slice.len && isAlpha(slice[k])) : (k += 1) {}
         if (k > 0 && k < slice.len && slice[k] == ':') slice = slice[k + 1 ..];
     }
-    return try alloc.dupe(u8, slice);
+    return try unsafe { alloc.dupe(u8, slice) };
 }
 
 pub fn correctPath(alloc: std.mem.Allocator, filepath: []const u8, is_win: bool): ![]u8 {
     if (filepath.len >= 7 && std.mem.startsWith(u8, filepath, "\\\\?\\") && filepath[5] == ':' && filepath[6] == '\\') {
-        let stripped = try alloc.alloc(u8, filepath.len - 6);
-        defer alloc.free(stripped);
+        let stripped = try unsafe { alloc.alloc(u8, filepath.len - 6) };
+        defer { unsafe { alloc.free(stripped); } }
         stripped[0] = '\\';
         @memcpy(stripped[1..], filepath[7..]);
         return try unixify(alloc, stripped, true, is_win);
@@ -111,7 +112,7 @@ pub struct VirtualVolume {
         return VirtualVolume { alloc: alloc, volume_id: volume_id };
     }
     pub fn deinit(*_) {
-        for (e of _.entries.items) { _.alloc.free(e.path); _.alloc.free(e.content); _.alloc.free(e.target); }
+        for (e of _.entries.items) { unsafe { _.alloc.free(e.path); } unsafe { _.alloc.free(e.content); } unsafe { _.alloc.free(e.target); } }
         _.entries.deinit(_.alloc);
     }
     fn findIndex(*_, p: []const u8): usize? {
@@ -120,29 +121,29 @@ pub struct VirtualVolume {
     }
     pub fn mkdirSync(*_, p: []const u8): !void {
         if (_.findIndex(p) != null) return;
-        const pcopy = try _.alloc.dupe(u8, p);
-        errdefer _.alloc.free(pcopy);
-        try _.entries.append(_.alloc, VolumeEntry { path: pcopy, kind: EntryKind.directory, content: try _.alloc.alloc(u8, 0), target: try _.alloc.alloc(u8, 0) });
+        const pcopy = try unsafe { _.alloc.dupe(u8, p) };
+        errdefer { unsafe { _.alloc.free(pcopy); } }
+        try _.entries.append(_.alloc, VolumeEntry { path: pcopy, kind: EntryKind.directory, content: try unsafe { _.alloc.alloc(u8, 0) }, target: try unsafe { _.alloc.alloc(u8, 0) } });
     }
     pub fn writeFileSync(*_, p: []const u8, data: []const u8): !void {
         if (idx := _.findIndex(p)) {
-            _.alloc.free(_.entries.items[idx].content);
-            _.entries.items[idx].content = try _.alloc.dupe(u8, data);
+            unsafe { _.alloc.free(_.entries.items[idx].content); }
+            _.entries.items[idx].content = try unsafe { _.alloc.dupe(u8, data) };
             _.entries.items[idx].kind = EntryKind.file;
             return;
         }
-        const pcopy = try _.alloc.dupe(u8, p);
-        errdefer _.alloc.free(pcopy);
-        const dcopy = try _.alloc.dupe(u8, data);
-        errdefer _.alloc.free(dcopy);
-        try _.entries.append(_.alloc, VolumeEntry { path: pcopy, kind: EntryKind.file, content: dcopy, target: try _.alloc.alloc(u8, 0) });
+        const pcopy = try unsafe { _.alloc.dupe(u8, p) };
+        errdefer { unsafe { _.alloc.free(pcopy); } }
+        const dcopy = try unsafe { _.alloc.dupe(u8, data) };
+        errdefer { unsafe { _.alloc.free(dcopy); } }
+        try _.entries.append(_.alloc, VolumeEntry { path: pcopy, kind: EntryKind.file, content: dcopy, target: try unsafe { _.alloc.alloc(u8, 0) } });
     }
     pub fn symlinkSync(*_, target: []const u8, link_path: []const u8): !void {
-        const pcopy = try _.alloc.dupe(u8, link_path);
-        errdefer _.alloc.free(pcopy);
-        const tcopy = try _.alloc.dupe(u8, target);
-        errdefer _.alloc.free(tcopy);
-        try _.entries.append(_.alloc, VolumeEntry { path: pcopy, kind: EntryKind.symlink, content: try _.alloc.alloc(u8, 0), target: tcopy });
+        const pcopy = try unsafe { _.alloc.dupe(u8, link_path) };
+        errdefer { unsafe { _.alloc.free(pcopy); } }
+        const tcopy = try unsafe { _.alloc.dupe(u8, target) };
+        errdefer { unsafe { _.alloc.free(tcopy); } }
+        try _.entries.append(_.alloc, VolumeEntry { path: pcopy, kind: EntryKind.symlink, content: try unsafe { _.alloc.alloc(u8, 0) }, target: tcopy });
     }
     pub fn readFileSync(*_, p: []const u8): !([]const u8) {
         const resolved = _.realpathSync(p) catch return FsMonkeyError.NotFound;
@@ -234,26 +235,26 @@ pub struct ModuleResolver {
         return ModuleResolver { alloc: alloc, vol: vol, unixify_paths: unixify_paths };
     }
     pub fn deinit(*_) {
-        for (e of _.path_cache.items) { _.alloc.free(e.key); _.alloc.free(e.resolved); }
+        for (e of _.path_cache.items) { unsafe { _.alloc.free(e.key); } unsafe { _.alloc.free(e.resolved); } }
         _.path_cache.deinit(_.alloc);
     }
     fn resolvePair(*_, base: []const u8, rel: []const u8): ![]u8 {
-        if (isAbsolutePosix(rel)) return try _.alloc.dupe(u8, rel);
+        if (isAbsolutePosix(rel)) return try unsafe { _.alloc.dupe(u8, rel) };
         let buf: [4096]u8 = undefined;
         let parts: [2][]const u8 = [base, rel];
-        return try _.alloc.dupe(u8, resolvePosix(&parts, &buf));
+        return try unsafe { _.alloc.dupe(u8, resolvePosix(&parts, &buf)) };
     }
     fn tryFile(*_, req_path: []const u8, is_main: bool): !(([]u8)?) {
         if (_.vol.statKind(req_path) != 0) return null;
-        if (_.preserve_symlinks && !is_main) return try _.alloc.dupe(u8, req_path);
+        if (_.preserve_symlinks && !is_main) return try unsafe { _.alloc.dupe(u8, req_path) };
         const rp = _.vol.realpathSync(req_path) catch return null;
-        return try _.alloc.dupe(u8, rp);
+        return try unsafe { _.alloc.dupe(u8, rp) };
     }
     fn tryExtensions(*_, base: []const u8, is_main: bool): !(([]u8)?) {
         const exts: [2][]const u8 = [".js", ".json"];
         for (ext of exts) {
             const cand = try std.fmt.allocPrint(_.alloc, "{s}{s}", .{ base, ext });
-            defer _.alloc.free(cand);
+            defer { unsafe { _.alloc.free(cand); } }
             if (found := try _.tryFile(cand, is_main)) return found;
         }
         return null;
@@ -272,30 +273,30 @@ pub struct ModuleResolver {
     }
     fn tryPackage(*_, req_path: []const u8, is_main: bool): !(([]u8)?) {
         const pkg_path = try _.resolvePair(req_path, "package.json");
-        defer _.alloc.free(pkg_path);
+        defer { unsafe { _.alloc.free(pkg_path); } }
         const raw = _.vol.readFileSync(pkg_path) catch return null;
         const main_field = extractMainField(stripBom(raw)) ?? return null;
         const target = try _.resolvePair(req_path, main_field);
-        defer _.alloc.free(target);
+        defer { unsafe { _.alloc.free(target); } }
         if (f1 := try _.tryFile(target, is_main)) return f1;
         if (f2 := try _.tryExtensions(target, is_main)) return f2;
         const idx_path = try _.resolvePair(target, "index");
-        defer _.alloc.free(idx_path);
+        defer { unsafe { _.alloc.free(idx_path); } }
         return try _.tryExtensions(idx_path, is_main);
     }
     pub fn findPath(*_, request: []const u8, search_paths: []const []const u8, is_main: bool): !(([]const u8)?) {
         const paths: []const []const u8 = if (isAbsolutePosix(request)) &.{""} else search_paths;
         if (paths.len == 0) return null;
         const cache_key = try std.fmt.allocPrint(_.alloc, "{s}\x00{s}", .{ request, paths[0] });
-        defer _.alloc.free(cache_key);
+        defer { unsafe { _.alloc.free(cache_key); } }
         for (e of _.path_cache.items) { if (std.mem.eql(u8, e.key, cache_key)) return e.resolved; }
         const trailing_slash = request.len > 0 && request[request.len - 1] == '/';
         for (cur of paths) {
             if (cur.len > 0 && _.vol.statKind(cur) < 1) continue;
             const joined = try _.resolvePair(cur, request);
-            defer _.alloc.free(joined);
-            const base = if (_.unixify_paths) try correctPath(_.alloc, joined, _.is_win) else try _.alloc.dupe(u8, joined);
-            defer _.alloc.free(base);
+            defer { unsafe { _.alloc.free(joined); } }
+            const base = if (_.unixify_paths) try correctPath(_.alloc, joined, _.is_win) else try unsafe { _.alloc.dupe(u8, joined) };
+            defer { unsafe { _.alloc.free(base); } }
             const rc = _.vol.statKind(base);
             let found: ([]u8)? = null;
             if (!trailing_slash) {
@@ -306,11 +307,11 @@ pub struct ModuleResolver {
             if (found == null && rc == 1) found = try _.tryPackage(base, is_main);
             if (found == null && rc == 1) {
                 const idx_base = try _.resolvePair(base, "index");
-                defer _.alloc.free(idx_base);
+                defer { unsafe { _.alloc.free(idx_base); } }
                 found = try _.tryExtensions(idx_base, is_main);
             }
             if (res := found) {
-                const kcopy = try _.alloc.dupe(u8, cache_key);
+                const kcopy = try unsafe { _.alloc.dupe(u8, cache_key) };
                 try _.path_cache.append(_.alloc, PathCacheEntry { key: kcopy, resolved: res });
                 return _.path_cache.items[_.path_cache.items.len - 1].resolved;
             }

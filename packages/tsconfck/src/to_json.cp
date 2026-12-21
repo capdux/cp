@@ -154,11 +154,11 @@ pub fn stripDanglingComma(allocator: std.mem.Allocator, pseudo_json: []const u8)
 pub fn toJson(allocator: std.mem.Allocator, tsconfig_json: []const u8): ![]u8 {
     const no_bom = stripBom(tsconfig_json);
     const no_comments = try stripJsonComments(allocator, no_bom);
-    defer allocator.free(no_comments);
+    defer { unsafe { allocator.free(no_comments); } }
     const stripped = try stripDanglingComma(allocator, no_comments);
     if (trim(stripped).len == 0) {
-        allocator.free(stripped);
-        return try allocator.dupe(u8, "{}");
+        unsafe { allocator.free(stripped); }
+        return try unsafe { allocator.dupe(u8, "{}") };
     }
     return stripped;
 }

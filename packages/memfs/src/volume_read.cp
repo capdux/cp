@@ -211,7 +211,7 @@ pub fn sbReadFileFdSync(sb: *Superblock, fd: i32, enc: Encoding): ([]u8)! {
     file.position = bytes.len;
     node.touchAtime(now);
     if (enc == Encoding.Buffer) {
-        return sb.alloc.dupe(u8, slice);
+        return unsafe { sb.alloc.dupe(u8, slice) };
     }
     return encodeBytes(sb.alloc, slice, enc);
 }
@@ -236,7 +236,7 @@ pub fn sbReaddirSync(
     let out = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
         for (i of 0..out.items.len) {
-            sb.alloc.free(out.items[i]);
+            unsafe { sb.alloc.free(out.items[i]); }
         }
         out.deinit(sb.alloc);
     }
@@ -245,7 +245,7 @@ pub fn sbReaddirSync(
         let names = try link.collectSortedChildNames(sb.alloc);
         defer {
             for (i of 0..names.items.len) {
-                sb.alloc.free(names.items[i]);
+                unsafe { sb.alloc.free(names.items[i]); }
             }
             names.deinit(sb.alloc);
         }
@@ -272,7 +272,7 @@ fn collectRecursiveNames(
     };
     defer {
         for (i of 0..child_names.items.len) {
-            sb.alloc.free(child_names.items[i]);
+            unsafe { sb.alloc.free(child_names.items[i]); }
         }
         child_names.deinit(sb.alloc);
     }
@@ -320,7 +320,7 @@ pub fn sbReaddirWithFileTypesSync(
     node.touchAtime(now);
 
     const parent_abs = try link.getPath(sb.alloc);
-    defer sb.alloc.free(parent_abs);
+    defer { unsafe { sb.alloc.free(parent_abs); } }
 
     let out = std.ArrayListUnmanaged(Dirent).empty;
     errdefer freeDirentList(sb.alloc, *out);
@@ -343,7 +343,7 @@ fn collectDirents(
     };
     defer {
         for (i of 0..child_names.items.len) {
-            sb.alloc.free(child_names.items[i]);
+            unsafe { sb.alloc.free(child_names.items[i]); }
         }
         child_names.deinit(sb.alloc);
     }
@@ -359,7 +359,7 @@ fn collectDirents(
 
             if (recursive && cn.isDirectory()) {
                 const sub_path = try joinPaths(sb.alloc, dir_abs_path, cname);
-                defer sb.alloc.free(sub_path);
+                defer { unsafe { sb.alloc.free(sub_path); } }
                 try collectDirents(sb, cid, sub_path, enc, true, out);
             }
         }
@@ -374,7 +374,7 @@ pub fn sbOpendirSync(sb: *Superblock, path: []const u8, opts: OpendirOptions): D
         .recursive = false,
     });
     const abs = try sb.resolveUserPath(path);
-    defer sb.alloc.free(abs);
+    defer { unsafe { sb.alloc.free(abs); } }
     return Dir.init(sb.alloc, abs, entries, opts.buffer_size);
 }
 
@@ -391,7 +391,7 @@ pub fn sbReadlinkSync(sb: *Superblock, path: []const u8, enc: Encoding): ([]u8)!
     const target = node.getSymlink() ??
         return sb.recordError(ErrorCode.EINVAL, "readlink", path, "");
     if (enc == Encoding.Buffer) {
-        return sb.alloc.dupe(u8, target);
+        return unsafe { sb.alloc.dupe(u8, target) };
     }
     return encodeBytes(sb.alloc, target, enc);
 }
@@ -405,7 +405,7 @@ pub fn sbRealpathSync(sb: *Superblock, path: []const u8, enc: Encoding): ([]u8)!
     if (enc == Encoding.Buffer || enc == Encoding.Utf8) {
         return canonical;
     }
-    defer sb.alloc.free(canonical);
+    defer { unsafe { sb.alloc.free(canonical); } }
     return encodeBytes(sb.alloc, canonical, enc);
 }
 
@@ -418,14 +418,14 @@ pub fn sbGlobSync(
     try validatePath(pattern);
     const base_cwd = opts.cwd ?? sb.cwd;
     const norm_cwd = try resolvePath(sb.alloc, sb.cwd, base_cwd);
-    defer sb.alloc.free(norm_cwd);
+    defer { unsafe { sb.alloc.free(norm_cwd); } }
 
     const pat_is_abs = pattern.len > 0 && pattern[0] == SEP;
     const norm_pat = if (pat_is_abs)
         try normalizePath(sb.alloc, pattern)
     else
         try normalizePath(sb.alloc, pattern);
-    defer sb.alloc.free(norm_pat);
+    defer { unsafe { sb.alloc.free(norm_pat); } }
 
     let pat_steps = try splitSteps(sb.alloc, norm_pat);
     defer pat_steps.deinit(sb.alloc);
@@ -436,7 +436,7 @@ pub fn sbGlobSync(
     let results = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
         for (i of 0..results.items.len) {
-            sb.alloc.free(results.items[i]);
+            unsafe { sb.alloc.free(results.items[i]); }
         }
         results.deinit(sb.alloc);
     }
@@ -464,7 +464,7 @@ fn walkGlob(
     };
     defer {
         for (i of 0..child_names.items.len) {
-            sb.alloc.free(child_names.items[i]);
+            unsafe { sb.alloc.free(child_names.items[i]); }
         }
         child_names.deinit(sb.alloc);
     }

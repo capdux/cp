@@ -31,22 +31,22 @@ pub struct AttributeUpdate {
     inherit_child_attrs: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = ""; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = ""; }
         _.value.deinit(alloc);
-        if (u := _.unit) { alloc.free(u); _.unit = null; }
+        if (u := _.unit) { unsafe { alloc.free(u); } _.unit = null; }
     }
 
     pub fn clone(alloc: std.mem.Allocator): AttributeUpdate! {
-        const name_copy = if (_.name.len > 0) alloc.dupe(u8, _.name)? else "";
-        errdefer if (name_copy.len > 0) alloc.free(name_copy);
+        const name_copy = if (_.name.len > 0) unsafe { alloc.dupe(u8, _.name) }? else "";
+        errdefer if (name_copy.len > 0) unsafe { alloc.free(name_copy); }
         let val_copy = _.value;
         if ((val_copy.tag == .StrVal || val_copy.tag == .DebugVal) && val_copy.str_val.len > 0) {
-            val_copy.str_val = alloc.dupe(u8, val_copy.str_val)?;
+            val_copy.str_val = unsafe { alloc.dupe(u8, val_copy.str_val) }?;
         }
         errdefer val_copy.deinit(alloc);
         let unit_copy: ([]const u8)? = null;
         if (u := _.unit) {
-            unit_copy = alloc.dupe(u8, u)?;
+            unit_copy = unsafe { alloc.dupe(u8, u) }?;
         }
         return AttributeUpdate{
             name: name_copy,
@@ -67,24 +67,24 @@ pub struct StoredAttribute {
     unit: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = []; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = []; }
         _.value.deinit(alloc);
-        if (u := _.unit) { alloc.free(u); _.unit = null; }
+        if (u := _.unit) { unsafe { alloc.free(u); } _.unit = null; }
     }
 
     pub fn toProto(alloc: std.mem.Allocator): Attribute! {
-        const name_dup = alloc.dupe(u8, _.name)?;
-        errdefer alloc.free(name_dup);
+        const name_dup = unsafe { alloc.dupe(u8, _.name) }?;
+        errdefer { unsafe { alloc.free(name_dup); } }
 
         let val_dup = _.value;
         if ((val_dup.tag == .StrVal || val_dup.tag == .DebugVal) && val_dup.str_val.len > 0) {
-            val_dup.str_val = alloc.dupe(u8, val_dup.str_val)?;
+            val_dup.str_val = unsafe { alloc.dupe(u8, val_dup.str_val) }?;
         }
         errdefer val_dup.deinit(alloc);
 
         let unit_dup: ([]const u8)? = null;
         if (u := _.unit) {
-            unit_dup = alloc.dupe(u8, u)?;
+            unit_dup = unsafe { alloc.dupe(u8, u) }?;
         }
 
         return Attribute{
@@ -138,20 +138,20 @@ pub struct Attributes {
             }
         }
         // Insert new entry
-        const name_copy = alloc.dupe(u8, upd.name)?;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, upd.name) }?;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
         let val_copy = upd.value;
         if ((val_copy.tag == .StrVal || val_copy.tag == .DebugVal) && val_copy.str_val.len > 0) {
-            val_copy.str_val = alloc.dupe(u8, val_copy.str_val)?;
+            val_copy.str_val = unsafe { alloc.dupe(u8, val_copy.str_val) }?;
         }
         errdefer val_copy.deinit(alloc);
 
         let unit_copy: ([]u8)? = null;
         if (u := upd.unit) {
-            unit_copy = alloc.dupe(u8, u)?;
+            unit_copy = unsafe { alloc.dupe(u8, u) }?;
         }
-        errdefer if (u := unit_copy) alloc.free(u);
+        errdefer if (u := unit_copy) unsafe { alloc.free(u); }
 
         _.entries.append(alloc, StoredAttribute{
             meta_id: upd.meta_id,
@@ -205,12 +205,12 @@ fn applyAttributeOp(alloc: std.mem.Allocator, entry: *StoredAttribute, upd: Attr
     entry.value.deinit(alloc);
     let new_val = upd.value;
     if ((new_val.tag == .StrVal || new_val.tag == .DebugVal) && new_val.str_val.len > 0) {
-        new_val.str_val = alloc.dupe(u8, new_val.str_val)?;
+        new_val.str_val = unsafe { alloc.dupe(u8, new_val.str_val) }?;
     }
     entry.value = new_val;
 
     if (u := upd.unit) {
-        if (old_u := entry.unit) alloc.free(old_u);
-        entry.unit = alloc.dupe(u8, u)?;
+        if (old_u := entry.unit) unsafe { alloc.free(old_u); }
+        entry.unit = unsafe { alloc.dupe(u8, u) }?;
     }
 }

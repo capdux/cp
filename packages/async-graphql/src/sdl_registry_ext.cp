@@ -1,5 +1,7 @@
 // SDL Export Options, Schema Builder Configuration, Deprecation Info, and Schema Diffing
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GqlErr, appendEscapedJsonString } from "./value.cp";
 
 fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
@@ -98,28 +100,27 @@ pub struct SdlExportOptionsDto {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"sorted_fields\":")?;
-        out.appendSlice(alloc, if (_.sorted_fields) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"sorted_arguments\":")?;
-        out.appendSlice(alloc, if (_.sorted_arguments) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"sorted_enum_items\":")?;
-        out.appendSlice(alloc, if (_.sorted_enum_items) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"federation\":")?;
-        out.appendSlice(alloc, if (_.federation) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"prefer_single_line_descriptions\":")?;
-        out.appendSlice(alloc, if (_.prefer_single_line_descriptions) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"include_specified_by\":")?;
-        out.appendSlice(alloc, if (_.include_specified_by) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"sorted_fields\":")?;
+        out.appendSlice(if (_.sorted_fields) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"sorted_arguments\":")?;
+        out.appendSlice(if (_.sorted_arguments) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"sorted_enum_items\":")?;
+        out.appendSlice(if (_.sorted_enum_items) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"federation\":")?;
+        out.appendSlice(if (_.federation) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"prefer_single_line_descriptions\":")?;
+        out.appendSlice(if (_.prefer_single_line_descriptions) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"include_specified_by\":")?;
+        out.appendSlice(if (_.include_specified_by) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

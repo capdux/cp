@@ -24,8 +24,8 @@ pub struct CacheTags {
 
     pub fn deinit(*_) {
         for (b of _.bindings.items) {
-            _.alloc.free(b.tag);
-            _.alloc.free(b.key);
+            unsafe { _.alloc.free(b.tag); }
+            unsafe { _.alloc.free(b.key); }
         }
         _.bindings.deinit(_.alloc);
     }
@@ -34,11 +34,11 @@ pub struct CacheTags {
         if (!_.enabled) return;
         _.deleteKey(key);
         for (t of tags) {
-            const t_copy = _.alloc.dupe(u8, t) catch return CacheableError.OutOfMemory;
-            errdefer _.alloc.free(t_copy);
-            const k_copy = _.alloc.dupe(u8, key) catch return CacheableError.OutOfMemory;
+            const t_copy = unsafe { _.alloc.dupe(u8, t) } catch return CacheableError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(t_copy); } }
+            const k_copy = unsafe { _.alloc.dupe(u8, key) } catch return CacheableError.OutOfMemory;
             _.bindings.append(_.alloc, TagBinding{ .tag = t_copy, .key = k_copy }) catch {
-                _.alloc.free(k_copy);
+                unsafe { _.alloc.free(k_copy); }
                 return CacheableError.OutOfMemory;
             };
         }
@@ -77,8 +77,8 @@ pub struct CacheTags {
             i -= 1;
             if (strEq(_.bindings.items[i].key, key)) {
                 const removed = _.bindings.orderedRemove(i);
-                _.alloc.free(removed.tag);
-                _.alloc.free(removed.key);
+                unsafe { _.alloc.free(removed.tag); }
+                unsafe { _.alloc.free(removed.key); }
             }
         }
     }
@@ -90,9 +90,9 @@ pub struct CacheTags {
             i -= 1;
             if (strEq(_.bindings.items[i].tag, tag)) {
                 const removed = _.bindings.orderedRemove(i);
-                const k_copy = alloc.dupe(u8, removed.key) catch return CacheableError.OutOfMemory;
-                _.alloc.free(removed.tag);
-                _.alloc.free(removed.key);
+                const k_copy = unsafe { alloc.dupe(u8, removed.key) } catch return CacheableError.OutOfMemory;
+                unsafe { _.alloc.free(removed.tag); }
+                unsafe { _.alloc.free(removed.key); }
                 list.append(alloc, k_copy) catch return CacheableError.OutOfMemory;
             }
         }
@@ -101,8 +101,8 @@ pub struct CacheTags {
 
     pub fn clear(*_) {
         for (b of _.bindings.items) {
-            _.alloc.free(b.tag);
-            _.alloc.free(b.key);
+            unsafe { _.alloc.free(b.tag); }
+            unsafe { _.alloc.free(b.key); }
         }
         _.bindings.clearRetainingCapacity();
     }
@@ -116,9 +116,9 @@ pub struct CacheSyncEvent {
     pub ttl_ms: u64?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.cache_id);
-        alloc.free(_.key);
-        if (v := _.value) { alloc.free(v); }
+        unsafe { alloc.free(_.cache_id); }
+        unsafe { alloc.free(_.key); }
+        if (v := _.value) { unsafe { alloc.free(v); } }
     }
 }
 
@@ -150,15 +150,15 @@ pub struct CacheableSync {
                 return std.fmt.allocPrint(alloc, "{s}::{s}", .{ ns, event_name }) catch return CacheableError.OutOfMemory;
             }
         }
-        return alloc.dupe(u8, event_name) catch return CacheableError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, event_name) } catch return CacheableError.OutOfMemory;
     }
 
     pub fn publishSet(*_, key: []const u8, value: []const u8, ttl_ms: u64?): CacheableError!void {
-        const cid = _.alloc.dupe(u8, _.cache_id) catch return CacheableError.OutOfMemory;
-        errdefer _.alloc.free(cid);
-        const k = _.alloc.dupe(u8, key) catch return CacheableError.OutOfMemory;
-        errdefer _.alloc.free(k);
-        const v = _.alloc.dupe(u8, value) catch return CacheableError.OutOfMemory;
+        const cid = unsafe { _.alloc.dupe(u8, _.cache_id) } catch return CacheableError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(cid); } }
+        const k = unsafe { _.alloc.dupe(u8, key) } catch return CacheableError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = unsafe { _.alloc.dupe(u8, value) } catch return CacheableError.OutOfMemory;
         _.events.append(_.alloc, CacheSyncEvent{
             .kind = CacheableSyncEvents.SET,
             .cache_id = cid,
@@ -166,15 +166,15 @@ pub struct CacheableSync {
             .value = v,
             .ttl_ms = ttl_ms,
         }) catch {
-            _.alloc.free(v);
+            unsafe { _.alloc.free(v); }
             return CacheableError.OutOfMemory;
         };
     }
 
     pub fn publishDelete(*_, key: []const u8): CacheableError!void {
-        const cid = _.alloc.dupe(u8, _.cache_id) catch return CacheableError.OutOfMemory;
-        errdefer _.alloc.free(cid);
-        const k = _.alloc.dupe(u8, key) catch return CacheableError.OutOfMemory;
+        const cid = unsafe { _.alloc.dupe(u8, _.cache_id) } catch return CacheableError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(cid); } }
+        const k = unsafe { _.alloc.dupe(u8, key) } catch return CacheableError.OutOfMemory;
         _.events.append(_.alloc, CacheSyncEvent{
             .kind = CacheableSyncEvents.DELETE,
             .cache_id = cid,
@@ -182,7 +182,7 @@ pub struct CacheableSync {
             .value = null,
             .ttl_ms = null,
         }) catch {
-            _.alloc.free(k);
+            unsafe { _.alloc.free(k); }
             return CacheableError.OutOfMemory;
         };
     }

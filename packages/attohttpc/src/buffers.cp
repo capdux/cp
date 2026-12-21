@@ -3,6 +3,8 @@
 // (src/parsing/buffers.rs & src/parsing/body_reader.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { InvalidResponseKind, AttoError, AttoErrorSet } from "./error.cp";
 
 /// Default internal read buffer size (8 KiB, matching upstream `attohttpc`).
@@ -26,8 +28,8 @@ pub struct ReadBuffer {
     }
 
     pub static fn initCapacity(allocator: std.mem.Allocator, cap: usize): !ReadBuffer {
-        let data: std.ArrayList(u8) = .empty;
-        try data.ensureTotalCapacity(allocator, cap);
+        let data = OwnedBytes.init(allocator);
+        try data.reserve(cap);
         return ReadBuffer {
             allocator: allocator,
             data: data,
@@ -285,8 +287,7 @@ pub struct BodyReader {
 
     /// Drains all remaining body bytes available in `buf` into an owned slice.
     pub fn readAllFromBufferAlloc(*_, allocator: std.mem.Allocator, buf: *ReadBuffer): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let tmp: [4096]u8 = undefined;
         while (!_.eof) {
             const n = try _.readFromBuffer(buf, tmp[0..]);
@@ -296,9 +297,9 @@ pub struct BodyReader {
                 }
                 break;
             }
-            try out.appendSlice(allocator, tmp[0..n]);
+            try out.appendSlice(tmp[0..n]);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

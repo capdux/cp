@@ -91,7 +91,7 @@ pub struct LinkifyContext {
 
     pub fn tokenize(input: []const u8): ![]MultiToken {
         const raw = try scanTokens(_.alloc, input, _.custom_schemes.items);
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
         return parseMultiTokens(_.alloc, input, raw);
     }
 
@@ -112,7 +112,7 @@ pub struct LinkifyContext {
 
     pub fn testLink(input: []const u8, type_filter: MultiTokenKind?): !bool {
         const tokens = try _.tokenize(input);
-        defer _.alloc.free(tokens);
+        defer { unsafe { _.alloc.free(tokens); } }
         if (tokens.len != 1) return false;
         const tok = tokens[0];
         if (!tok.is_link) return false;
@@ -126,16 +126,16 @@ pub struct LinkifyContext {
 /// Tokenizes `input` into `MultiToken`s (`text`, `url`, `email`, `nl`).
 pub fn tokenize(alloc: std.mem.Allocator, input: []const u8): ![]MultiToken {
     const raw = try scanTokens(alloc, input, &.{});
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return parseMultiTokens(alloc, input, raw);
 }
 
 /// Finds all links (optionally filtered by `type_filter`) in `input`.
 pub fn findWithOptions(alloc: std.mem.Allocator, input: []const u8, type_filter: MultiTokenKind?, opts: LinkifyOptions): ![]LinkMatch {
     const raw = try scanTokens(alloc, input, opts.custom_schemes);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     const multi = try parseMultiTokens(alloc, input, raw);
-    defer alloc.free(multi);
+    defer { unsafe { alloc.free(multi); } }
 
     let matches: std.ArrayList(LinkMatch) = .empty;
     for (tok of multi) {
@@ -167,7 +167,7 @@ pub fn findByType(alloc: std.mem.Allocator, input: []const u8, kind: MultiTokenK
 /// Returns true if the entire `input` string is a single valid link (optionally of `type_filter`).
 pub fn testLink(alloc: std.mem.Allocator, input: []const u8, type_filter: MultiTokenKind?): !bool {
     const tokens = try tokenize(alloc, input);
-    defer alloc.free(tokens);
+    defer { unsafe { alloc.free(tokens); } }
     if (tokens.len != 1) return false;
     if (!tokens[0].is_link) return false;
     if (tf := type_filter) {

@@ -26,7 +26,7 @@ pub struct AbiSymbolEntry {
     pub is_throwing: bool;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.symbol_name);
+        unsafe { alloc.free(_.symbol_name); }
     }
 }
 
@@ -36,7 +36,7 @@ pub struct AbiManifest {
 
     pub static fn collect(alloc: std.mem.Allocator, bridge: BridgeFile, types: TypesIndex): !AbiManifest {
         let m = AbiManifest{
-            .module_name = try alloc.dupe(u8, bridge.module_name),
+            .module_name = try unsafe { alloc.dupe(u8, bridge.module_name) },
             .symbols = std.ArrayList(AbiSymbolEntry).empty,
         };
         errdefer m.deinit(alloc);
@@ -121,7 +121,7 @@ pub struct AbiManifest {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.module_name);
+        unsafe { alloc.free(_.module_name); }
         for (*s of _.symbols.items) s.deinit(alloc);
         _.symbols.deinit(alloc);
     }
@@ -143,7 +143,7 @@ pub fn expandRustBridgeAlloc(alloc: std.mem.Allocator, bridge: BridgeFile, types
     errdefer buf.deinit(alloc);
 
     const mod_hdr = try std.fmt.allocPrint(alloc, "mod {s} {{\n", .{bridge.module_name});
-    defer alloc.free(mod_hdr);
+    defer { unsafe { alloc.free(mod_hdr); } }
     try buf.appendSlice(alloc, mod_hdr);
 
     // Emit shared structs
@@ -201,14 +201,14 @@ fn emitRustStruct(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), st: StructI
         try buf.appendSlice(alloc, ")]\n");
     }
     const hdr = try std.fmt.allocPrint(alloc, "    pub struct {s} {{\n", .{st.name.rust});
-    defer alloc.free(hdr);
+    defer { unsafe { alloc.free(hdr); } }
     try buf.appendSlice(alloc, hdr);
 
     for (f of st.fields.items) {
         const ty_s = try f.ty.formatRustAlloc(alloc);
-        defer alloc.free(ty_s);
+        defer { unsafe { alloc.free(ty_s); } }
         const line = try std.fmt.allocPrint(alloc, "        pub {s}: {s},\n", .{ f.name.rust, ty_s });
-        defer alloc.free(line);
+        defer { unsafe { alloc.free(line); } }
         try buf.appendSlice(alloc, line);
     }
     try buf.appendSlice(alloc, "    }\n\n");
@@ -216,15 +216,15 @@ fn emitRustStruct(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), st: StructI
 
 fn emitRustEnum(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), en: EnumItem): !void {
     const repr_line = try std.fmt.allocPrint(alloc, "    #[repr({s})]\n", .{en.repr.rustName()});
-    defer alloc.free(repr_line);
+    defer { unsafe { alloc.free(repr_line); } }
     try buf.appendSlice(alloc, repr_line);
     try buf.appendSlice(alloc, "    #[derive(Copy, Clone, PartialEq, Eq)]\n");
     const hdr = try std.fmt.allocPrint(alloc, "    pub struct {s} {{\n        pub repr: {s},\n    }}\n", .{ en.name.rust, en.repr.rustName() });
-    defer alloc.free(hdr);
+    defer { unsafe { alloc.free(hdr); } }
     try buf.appendSlice(alloc, hdr);
 
     const impl_hdr = try std.fmt.allocPrint(alloc, "    impl {s} {{\n", .{en.name.rust});
-    defer alloc.free(impl_hdr);
+    defer { unsafe { alloc.free(impl_hdr); } }
     try buf.appendSlice(alloc, impl_hdr);
     for (v of en.variants.items) {
         const vline = try std.fmt.allocPrint(
@@ -232,7 +232,7 @@ fn emitRustEnum(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), en: EnumItem)
             "        pub const {s}: Self = Self {{ repr: {d} }};\n",
             .{ v.name.rust, v.discriminant },
         );
-        defer alloc.free(vline);
+        defer { unsafe { alloc.free(vline); } }
         try buf.appendSlice(alloc, vline);
     }
     try buf.appendSlice(alloc, "    }\n\n");
@@ -244,7 +244,7 @@ fn emitRustExternType(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), et: Ext
         "    #[repr(C)]\n    pub struct {s} {{ _private: [u8; 0] }}\n\n",
         .{et.name.rust},
     );
-    defer alloc.free(line);
+    defer { unsafe { alloc.free(line); } }
     try buf.appendSlice(alloc, line);
 }
 
@@ -262,16 +262,16 @@ fn emitRustToCxxShim(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), efn: Ext
     while (i < efn.args.items.len) {
         if (i > 0) try buf.appendSlice(alloc, ", ");
         const ty_s = try efn.args.items[i].ty.formatRustAlloc(alloc);
-        defer alloc.free(ty_s);
+        defer { unsafe { alloc.free(ty_s); } }
         const arg_s = try std.fmt.allocPrint(alloc, "{s}: {s}", .{ efn.args.items[i].name.rust, ty_s });
-        defer alloc.free(arg_s);
+        defer { unsafe { alloc.free(arg_s); } }
         try buf.appendSlice(alloc, arg_s);
         i += 1;
     }
     try buf.append(alloc, ')');
     if (r := efn.ret) {
         const r_s = try r.formatRustAlloc(alloc);
-        defer alloc.free(r_s);
+        defer { unsafe { alloc.free(r_s); } }
         try buf.appendSlice(alloc, " -> ");
         try buf.appendSlice(alloc, r_s);
     }
@@ -291,16 +291,16 @@ fn emitCxxToRustExport(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), efn: E
     while (i < efn.args.items.len) {
         if (i > 0) try buf.appendSlice(alloc, ", ");
         const ty_s = try efn.args.items[i].ty.formatRustAlloc(alloc);
-        defer alloc.free(ty_s);
+        defer { unsafe { alloc.free(ty_s); } }
         const arg_s = try std.fmt.allocPrint(alloc, "{s}: {s}", .{ efn.args.items[i].name.rust, ty_s });
-        defer alloc.free(arg_s);
+        defer { unsafe { alloc.free(arg_s); } }
         try buf.appendSlice(alloc, arg_s);
         i += 1;
     }
     try buf.append(alloc, ')');
     if (r := efn.ret) {
         const r_s = try r.formatRustAlloc(alloc);
-        defer alloc.free(r_s);
+        defer { unsafe { alloc.free(r_s); } }
         try buf.appendSlice(alloc, " -> ");
         try buf.appendSlice(alloc, r_s);
     }

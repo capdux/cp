@@ -2,6 +2,8 @@
 // Ported from svgo@4.1.0 lib/path.js & plugins/_path.js
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, isDigit } from "cap:ascii";
 
 pub struct PathItem {
@@ -186,23 +188,23 @@ pub fn formatCompactFloat(
 
     // Normalize "-0" to "0"
     if (std.mem.eql(u8, slice, "-0") || slice.len == 0) {
-        return try alloc.dupe(u8, "0");
+        return try unsafe { alloc.dupe(u8, "0") };
     }
 
     // Remove leading zero if enabled: "0.5" -> ".5", "-0.5" -> "-.5"
     if (leading_zero) {
         if (slice.len >= 2 && slice[0] == '0' && slice[1] == '.') {
-            return try alloc.dupe(u8, slice[1..]);
+            return try unsafe { alloc.dupe(u8, slice[1..]) };
         }
         if (slice.len >= 3 && slice[0] == '-' && slice[1] == '0' && slice[2] == '.') {
-            let out = try alloc.alloc(u8, slice.len - 1);
+            let out = try unsafe { alloc.alloc(u8, slice.len - 1) };
             out[0] = '-';
             @memcpy(out[1..], slice[2..]);
             return out;
         }
     }
 
-    return try alloc.dupe(u8, slice);
+    return try unsafe { alloc.dupe(u8, slice) };
 }
 
 fn isPathSeparator(b: u8): bool {
@@ -359,8 +361,7 @@ pub fn parsePathData(alloc: std.mem.Allocator, d: []const u8): PathData! {
 
 /// Converts a `PathData` sequence back into a compact SVG `d` string.
 pub fn stringifyPathData(alloc: std.mem.Allocator, items: []const PathItem, opts: StringifyPathOptions): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let prev_cmd: u8 = 0;
     let i: usize = 0;
@@ -381,7 +382,7 @@ pub fn stringifyPathData(alloc: std.mem.Allocator, items: []const PathItem, opts
         }
 
         if (emit_cmd) {
-            try out.append(alloc, cmd);
+            try out.appendByte(cmd);
         }
 
         let prev_str_has_dot = false;
@@ -391,10 +392,10 @@ pub fn stringifyPathData(alloc: std.mem.Allocator, items: []const PathItem, opts
         while (k < item.arg_count) : (k += 1) {
             const is_arc_flag = (cmd == 'A' || cmd == 'a') && (k == 3 || k == 4);
             const num_str = if (is_arc_flag)
-                try alloc.dupe(u8, if (item.args[k] != 0.0) "1" else "0")
+                try unsafe { alloc.dupe(u8, if (item.args[k] != 0.0) "1" else "0") }
             else
                 try formatCompactFloat(alloc, item.args[k], opts.float_precision, opts.leading_zero);
-            defer alloc.free(num_str);
+            defer { unsafe { alloc.free(num_str); } }
 
             let need_space = false;
             if (k == 0) {
@@ -424,9 +425,9 @@ pub fn stringifyPathData(alloc: std.mem.Allocator, items: []const PathItem, opts
             }
 
             if (need_space) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
             }
-            try out.appendSlice(alloc, num_str);
+            try out.appendSlice(num_str);
 
             prev_str_has_dot = std.mem.indexOfScalar(u8, num_str, '.') != null;
             prev_was_flag = is_arc_flag;
@@ -435,7 +436,7 @@ pub fn stringifyPathData(alloc: std.mem.Allocator, items: []const PathItem, opts
         prev_cmd = cmd;
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn lastNumberHasDot(buf: []const u8): bool {

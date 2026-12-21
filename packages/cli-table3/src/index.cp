@@ -283,10 +283,10 @@ pub fn truncateDisplay(
 ): ([]u8) ! std.mem.Allocator.Error {
     const cur_total = displayWidth(s);
     if (cur_total <= max_width) {
-        return alloc.dupe(u8, s);
+        return unsafe { alloc.dupe(u8, s) };
     }
     if (max_width == 0) {
-        return alloc.dupe(u8, "");
+        return unsafe { alloc.dupe(u8, "") };
     }
 
     let out: std.ArrayList(u8) = .empty;
@@ -344,7 +344,7 @@ pub fn padCell(
 ): ([]u8) ! std.mem.Allocator.Error {
     const w = displayWidth(s);
     if (w >= width) {
-        return alloc.dupe(u8, s);
+        return unsafe { alloc.dupe(u8, s) };
     }
     const pad = width - w;
     let left_pad: usize = 0;
@@ -399,7 +399,7 @@ pub struct Table {
         _.headers.deinit(_.alloc);
         let i: usize = 0;
         while (i < _.rows.items.len) : (i += 1) {
-            _.alloc.free(_.rows.items[i]);
+            unsafe { _.alloc.free(_.rows.items[i]); }
         }
         _.rows.deinit(_.alloc);
         _.aligns.deinit(_.alloc);
@@ -413,8 +413,8 @@ pub struct Table {
 
     /// Appends a data row. Rows may have fewer or more columns than headers.
     pub fn addRow(*_, row: []const string): void ! std.mem.Allocator.Error {
-        const duped = _.alloc.dupe(string, row)?;
-        errdefer _.alloc.free(duped);
+        const duped = unsafe { _.alloc.dupe(string, row) }?;
+        errdefer { unsafe { _.alloc.free(duped); } }
         _.rows.append(_.alloc, duped)?;
     }
 
@@ -526,11 +526,11 @@ pub struct Table {
             const truncated = if (_.max_col_width > 0)
                 truncateDisplay(alloc, raw, widths[c])?
             else
-                alloc.dupe(u8, raw)?;
-            defer alloc.free(truncated);
+                unsafe { alloc.dupe(u8, raw) }?;
+            defer { unsafe { alloc.free(truncated); } }
 
             const padded = padCell(alloc, truncated, widths[c], al)?;
-            defer alloc.free(padded);
+            defer { unsafe { alloc.free(padded); } }
 
             if (!is_compact) {
                 out.appendSlice(alloc, " ")?;
@@ -550,11 +550,11 @@ pub struct Table {
     pub fn render(alloc: std.mem.Allocator): ([]u8) ! std.mem.Allocator.Error {
         const num_cols = _.computeColCount();
         if (num_cols == 0) {
-            return alloc.dupe(u8, "");
+            return unsafe { alloc.dupe(u8, "") };
         }
 
-        let widths = alloc.alloc(usize, num_cols)?;
-        defer alloc.free(widths);
+        let widths = unsafe { alloc.alloc(usize, num_cols) }?;
+        defer { unsafe { alloc.free(widths); } }
         let c: usize = 0;
         while (c < num_cols) : (c += 1) {
             widths[c] = 0;

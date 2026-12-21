@@ -1,5 +1,7 @@
 // packages/epaint/src/text/galley.cp — Galley, PlacedRow, Row, RowVisuals, Glyph & cursor navigation (epaint::text::galley)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Pos2,
     pos2,
@@ -163,16 +165,15 @@ pub struct Row {
 
     /// Reconstruct the UTF-8 text on this row (excluding any implicit trailing `\n`).
     pub fn text(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let buf: [4]u8 = undefined;
         for (g of _.glyphs.items) {
             const n = std.unicode.utf8Encode(g.chr, &buf) catch 0;
             if (n > 0) {
-                out.appendSlice(alloc, buf[0..n])?;
+                out.appendSlice(buf[0..n])?;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Character count excluding any implicit trailing `\n`.

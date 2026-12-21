@@ -2,6 +2,8 @@
 // Bidirectional navigable cursors (`VectorCursor<A>`, `VectorCursorMut<A>`) and
 // batch/versioned helpers (`VectorBuilder<A>`, `VectorHistory<A>`) for `im::Vector<A>`.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { RangeBounds } from "sized-chunks";
 import { ImError } from "../config.cp";
 import { Vector } from "./mod.cp";
@@ -285,8 +287,8 @@ pub struct VectorHistory<A> {
 
     /// Initialize history with an initial `Vector<A>` snapshot (version 0).
     pub static fn new(allocator: std.mem.Allocator, initial: Vector<A>): !VectorHistory<A> {
-        let list: std.ArrayListUnmanaged(Vector<A>) = .empty;
-        list.append(allocator, initial) catch return ImError.OutOfMemory;
+        let list = ManagedVec<Vector<A>>.init(allocator);
+        list.push(initial) catch return ImError.OutOfMemory;
         return VectorHistory<A> {
             versions: list,
             cursor: 0,

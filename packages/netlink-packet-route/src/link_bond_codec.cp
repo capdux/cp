@@ -171,8 +171,8 @@ pub struct BondInfoCodec {
         let i: usize = 0;
         while (i < _.items.items.len) {
             if (_.items.items[i].kind == kind) {
-                const dup = try _.allocator.dupe(u8, value);
-                _.allocator.free(_.items.items[i].value);
+                const dup = try unsafe { _.allocator.dupe(u8, value) };
+                unsafe { _.allocator.free(_.items.items[i].value); }
                 _.items.items[i].value = dup;
                 return;
             }
@@ -205,8 +205,8 @@ pub struct BondInfoCodec {
     }
 
     pub fn setString(*_, kind: u16, text: []const u8): void! {
-        let tmp = try _.allocator.alloc(u8, text.len + 1);
-        defer _.allocator.free(tmp);
+        let tmp = try unsafe { _.allocator.alloc(u8, text.len + 1) };
+        defer { unsafe { _.allocator.free(tmp); } }
         @memcpy(tmp[0..text.len], text);
         tmp[text.len] = 0;
         try _.setRaw(kind, tmp);

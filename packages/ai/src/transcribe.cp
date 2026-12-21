@@ -13,6 +13,8 @@ import { HeaderPair, decodeBase64, detectMediaType } from "./util.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct TranscriptionSegment {
     text: string = "",
     start_second: f64 = 0.0,
@@ -94,7 +96,7 @@ pub fn transcribe(allocator: std.mem.Allocator, opts: TranscribeOptions): !Trans
         return TranscriptionResult{ err_info: ei };
     }
 
-    let segs = try allocator.alloc(TranscriptionSegment, res.segments.len);
+    let segs = try unsafe { allocator.alloc(TranscriptionSegment, res.segments.len) };
     let i: usize = 0;
     while (i < res.segments.len) {
         segs[i] = TranscriptionSegment{
@@ -105,7 +107,7 @@ pub fn transcribe(allocator: std.mem.Allocator, opts: TranscribeOptions): !Trans
         i += 1;
     }
 
-    let responses = try allocator.alloc(ResponseMetadata, 1);
+    let responses = try unsafe { allocator.alloc(ResponseMetadata, 1) };
     responses[0] = res.response;
 
     return TranscriptionResult{
@@ -132,46 +134,44 @@ pub fn formatTimestamp(allocator: std.mem.Allocator, seconds: f64, decimal_sep: 
 }
 
 pub fn segmentsToSrt(allocator: std.mem.Allocator, segments: []const TranscriptionSegment): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < segments.len) {
         let seg = segments[i];
         let start_ts = try formatTimestamp(allocator, seg.start_second, ',');
-        defer allocator.free(start_ts);
+        defer { unsafe { allocator.free(start_ts); } }
         let end_ts = try formatTimestamp(allocator, seg.end_second, ',');
-        defer allocator.free(end_ts);
+        defer { unsafe { allocator.free(end_ts); } }
         let block = try std.fmt.allocPrint(allocator, "{d}\n{s} --> {s}\n{s}\n\n", .{
             i + 1,
             start_ts,
             end_ts,
             seg.text,
         });
-        defer allocator.free(block);
-        try buf.appendSlice(allocator, block);
+        defer { unsafe { allocator.free(block); } }
+        try buf.appendSlice(block);
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn segmentsToVtt(allocator: std.mem.Allocator, segments: []const TranscriptionSegment): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
-    try buf.appendSlice(allocator, "WEBVTT\n\n");
+    let buf = OwnedBytes.init(allocator);
+    try buf.appendSlice("WEBVTT\n\n");
     for (seg of segments) {
         let start_ts = try formatTimestamp(allocator, seg.start_second, '.');
-        defer allocator.free(start_ts);
+        defer { unsafe { allocator.free(start_ts); } }
         let end_ts = try formatTimestamp(allocator, seg.end_second, '.');
-        defer allocator.free(end_ts);
+        defer { unsafe { allocator.free(end_ts); } }
         let block = try std.fmt.allocPrint(allocator, "{s} --> {s}\n{s}\n\n", .{
             start_ts,
             end_ts,
             seg.text,
         });
-        defer allocator.free(block);
-        try buf.appendSlice(allocator, block);
+        defer { unsafe { allocator.free(block); } }
+        try buf.appendSlice(block);
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn mergeAdjacentSegments(
@@ -179,7 +179,7 @@ pub fn mergeAdjacentSegments(
     segments: []const TranscriptionSegment,
     max_gap_seconds: f64
 ): ![]TranscriptionSegment {
-    if (segments.len == 0) return try allocator.alloc(TranscriptionSegment, 0);
+    if (segments.len == 0) return try unsafe { allocator.alloc(TranscriptionSegment, 0) };
     let out = std.ArrayListUnmanaged(TranscriptionSegment).empty;
     errdefer out.deinit(allocator);
 

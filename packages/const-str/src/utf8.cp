@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// UTF-8 decoding/validation error set.
 pub error Utf8Error {
     InvalidByte,
@@ -127,19 +129,18 @@ pub fn fromUtf8(bytes: []const u8): Utf8Error![]const u8 {
 
 /// Decodes UTF-8 lossily, replacing invalid byte sequences with U+FFFD (`\xEF\xBF\xBD`).
 pub fn fromUtf8Lossy(allocator: std.mem.Allocator, bytes: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < bytes.len) {
         if (decoded := decodeUtf8Char(bytes[i..]) catch null) {
-            try out.appendSlice(allocator, bytes[i .. i + decoded.byte_len]);
+            try out.appendSlice(bytes[i .. i + decoded.byte_len]);
             i += decoded.byte_len;
         } else {
-            try out.appendSlice(allocator, "\xEF\xBF\xBD");
+            try out.appendSlice("\xEF\xBF\xBD");
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Counts the number of Unicode scalar values in valid UTF-8 string `s`.
@@ -180,19 +181,18 @@ pub fn toCharArray(allocator: std.mem.Allocator, s: []const u8): ([]u21)! {
 
 /// Copies `s` into a newly allocated `[]u8` byte array.
 pub fn toByteArray(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    return allocator.dupe(u8, s);
+    return unsafe { allocator.dupe(u8, s) };
 }
 
 /// Encodes a slice of Unicode scalars into an owned UTF-8 string.
 pub fn fromCharArray(allocator: std.mem.Allocator, chars: []const u21): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let tmp: [4]u8 = undefined;
     for (cp of chars) {
         const n = encodeUtf8Char(cp, &tmp) catch continue;
-        try out.appendSlice(allocator, tmp[0..n]);
+        try out.appendSlice(tmp[0..n]);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Returns the `n`-th Unicode scalar (0-indexed) in `s`, or `null`.
@@ -211,17 +211,16 @@ pub fn nthChar(s: []const u8, n: usize): u21? {
 /// Reverses a UTF-8 string by Unicode scalar values (preserving multi-byte sequences).
 pub fn reverseChars(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const chars = try toCharArray(allocator, s);
-    defer allocator.free(chars);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    defer { unsafe { allocator.free(chars); } }
+    let out = OwnedBytes.init(allocator);
     let tmp: [4]u8 = undefined;
     let i = chars.len;
     while (i > 0) {
         i -= 1;
         const n = encodeUtf8Char(chars[i], &tmp) catch continue;
-        try out.appendSlice(allocator, tmp[0..n]);
+        try out.appendSlice(tmp[0..n]);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Extracts a character-indexed substring `[char_start .. char_start + char_len]` from UTF-8 `s`.

@@ -2,6 +2,8 @@
 // `CountingWrite`, `IoWrite`) used by `Serializer`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CborError } from "./error.cp";
 
 /// Growable heap-backed CBOR output writer (mirrors `Vec<u8>` writer).
@@ -17,8 +19,8 @@ export struct VecWrite {
     }
 
     pub static fn initCapacity(alloc: std.mem.Allocator, cap: usize) -> !VecWrite {
-        let list = std.ArrayListUnmanaged(u8).empty;
-        try list.ensureTotalCapacity(alloc, cap);
+        let list = OwnedBytes.init(alloc);
+        try list.reserve(cap);
         return VecWrite { alloc: alloc, buf: list };
     }
 

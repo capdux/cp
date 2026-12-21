@@ -126,28 +126,28 @@ pub struct CspSource {
     }
 
     pub static fn host(allocator: std.mem.Allocator, host_expr: []const u8): !CspSource {
-        const dup = try allocator.dupe(u8, host_expr);
+        const dup = try unsafe { allocator.dupe(u8, host_expr) };
         return CspSource { kind: CspSourceKind.Host, raw_val: dup, allocator: allocator };
     }
 
     pub static fn scheme(allocator: std.mem.Allocator, scheme_expr: []const u8): !CspSource {
-        const dup = try allocator.dupe(u8, scheme_expr);
+        const dup = try unsafe { allocator.dupe(u8, scheme_expr) };
         return CspSource { kind: CspSourceKind.Scheme, raw_val: dup, allocator: allocator };
     }
 
     pub static fn nonce(allocator: std.mem.Allocator, nonce_b64: []const u8): !CspSource {
-        const dup = try allocator.dupe(u8, nonce_b64);
+        const dup = try unsafe { allocator.dupe(u8, nonce_b64) };
         return CspSource { kind: CspSourceKind.Nonce, raw_val: dup, allocator: allocator };
     }
 
     pub static fn sha256(allocator: std.mem.Allocator, digest_b64: []const u8): !CspSource {
-        const dup = try allocator.dupe(u8, digest_b64);
+        const dup = try unsafe { allocator.dupe(u8, digest_b64) };
         return CspSource { kind: CspSourceKind.Sha256, raw_val: dup, allocator: allocator };
     }
 
     pub fn deinit(*_) {
         if (_.raw_val != null) {
-            _.allocator.free(_.raw_val.?);
+            unsafe { _.allocator.free(_.raw_val.?); }
             _.raw_val = null;
         }
     }
@@ -212,11 +212,11 @@ pub struct CspSource {
                 return CspSource.sha256(allocator, inner[7..inner.len]) catch null;
             }
             if (inner.len > 7 && eqIgnoreCase(inner[0..7], "sha384-")) {
-                const dup = allocator.dupe(u8, inner[7..inner.len]) catch return null;
+                const dup = unsafe { allocator.dupe(u8, inner[7..inner.len]) } catch return null;
                 return CspSource { kind: CspSourceKind.Sha384, raw_val: dup, allocator: allocator };
             }
             if (inner.len > 7 && eqIgnoreCase(inner[0..7], "sha512-")) {
-                const dup = allocator.dupe(u8, inner[7..inner.len]) catch return null;
+                const dup = unsafe { allocator.dupe(u8, inner[7..inner.len]) } catch return null;
                 return CspSource { kind: CspSourceKind.Sha512, raw_val: dup, allocator: allocator };
             }
         }
@@ -354,7 +354,7 @@ pub struct TypedCsp {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         const h = if (_.report_only) CONTENT_SECURITY_POLICY_REPORT_ONLY else CONTENT_SECURITY_POLICY;
         * = try headers.insert(h, val);
     }
@@ -398,7 +398,7 @@ pub fn parseServerTiming(allocator: std.mem.Allocator, raw: []const u8): ServerT
                 defer vbuf.deinit(allocator);
                 if (pos < raw.len && raw[pos] == '"') {
                     const after = parseQuotedString(allocator, raw[pos..raw.len], &vbuf) orelse {
-                        if (desc_owned != null) allocator.free(desc_owned.?);
+                        if (desc_owned != null) unsafe { allocator.free(desc_owned.?); }
                         st.deinit();
                         return null;
                     };
@@ -407,21 +407,21 @@ pub fn parseServerTiming(allocator: std.mem.Allocator, raw: []const u8): ServerT
                     const v_start = pos;
                     while (pos < raw.len && raw[pos] != ';' && raw[pos] != ',') pos += 1;
                     vbuf.appendSlice(allocator, trimOws(raw[v_start..pos])) catch {
-                        if (desc_owned != null) allocator.free(desc_owned.?);
+                        if (desc_owned != null) unsafe { allocator.free(desc_owned.?); }
                         st.deinit();
                         return null;
                     };
                 }
                 if (eqIgnoreCase(pkey, "dur")) {
                     const parsed_f = std.fmt.parseFloat(f64, vbuf.items) catch {
-                        if (desc_owned != null) allocator.free(desc_owned.?);
+                        if (desc_owned != null) unsafe { allocator.free(desc_owned.?); }
                         st.deinit();
                         return null;
                     };
                     dur = parsed_f;
                 } else if (eqIgnoreCase(pkey, "desc")) {
-                    if (desc_owned != null) allocator.free(desc_owned.?);
-                    desc_owned = allocator.dupe(u8, vbuf.items) catch {
+                    if (desc_owned != null) unsafe { allocator.free(desc_owned.?); }
+                    desc_owned = unsafe { allocator.dupe(u8, vbuf.items) } catch {
                         st.deinit();
                         return null;
                     };
@@ -431,11 +431,11 @@ pub fn parseServerTiming(allocator: std.mem.Allocator, raw: []const u8): ServerT
 
         const desc_slice: ([]const u8)? = if (desc_owned != null) desc_owned.? else null;
         const metric = ServerTimingMetric.init(allocator, mname, dur, desc_slice) catch {
-            if (desc_owned != null) allocator.free(desc_owned.?);
+            if (desc_owned != null) unsafe { allocator.free(desc_owned.?); }
             st.deinit();
             return null;
         };
-        if (desc_owned != null) allocator.free(desc_owned.?);
+        if (desc_owned != null) unsafe { allocator.free(desc_owned.?); }
         st.push(metric) catch {
             let tmp = metric;
             tmp.deinit();

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/relocation.cp — PE Base Relocations and COFF Section Relocations
 
 import { GoblinError } from "../error.cp";
@@ -154,14 +155,14 @@ pub struct BaseRelocations {
         file_alignment: u32,
         opts: PeOptions,
     ): !BaseRelocations {
-        let blocks = std.ArrayListUnmanaged(BaseRelocationBlock).empty;
+        let blocks = ManagedVec<BaseRelocationBlock>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < blocks.items.len) {
                 blocks.items[k].deinit(allocator);
                 k += 1;
             }
-            blocks.deinit(allocator);
+            blocks.deinit();
         }
 
         const dir_off = findOffset(@as(usize, dd.virtual_address), sections, file_alignment, opts) orelse return GoblinError.Malformed;
@@ -177,15 +178,14 @@ pub struct BaseRelocations {
             const block_end = try checkedAdd(cur, entry_bytes);
             if (block_end > dir_end) break;
 
-            let entries = std.ArrayListUnmanaged(BaseRelocationEntry).empty;
-            errdefer entries.deinit(allocator);
+            let entries = ManagedVec<BaseRelocationEntry>.init(allocator);
             while (cur + 2 <= block_end) {
                 const word = try greadU16(bytes, *cur, LE);
-                entries.append(allocator, BaseRelocationEntry.fromWord(word)) catch return GoblinError.OutOfMemory;
+                entries.push(BaseRelocationEntry.fromWord(word)) catch return GoblinError.OutOfMemory;
             }
             cur = block_end;
 
-            blocks.append(allocator, BaseRelocationBlock{
+            blocks.push(BaseRelocationBlock{
                 page_rva: page_rva,
                 block_size: block_size,
                 entries: entries,

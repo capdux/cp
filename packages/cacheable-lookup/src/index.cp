@@ -36,7 +36,7 @@ pub struct DnsEntry {
 
     pub fn clone(alloc: std.mem.Allocator, src: LookupSource): !DnsEntry {
         return DnsEntry {
-            address: try alloc.dupe(u8, _.address),
+            address: try unsafe { alloc.dupe(u8, _.address) },
             family: _.family,
             ttl: _.ttl,
             expires: _.expires,
@@ -45,7 +45,7 @@ pub struct DnsEntry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.address);
+        unsafe { alloc.free(_.address); }
     }
 }
 
@@ -81,15 +81,15 @@ pub struct ResolverBackend {
     pub servers: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.servers.items) alloc.free(s);
+        for (s of _.servers.items) unsafe { alloc.free(s); }
         _.servers.deinit(alloc);
     }
 
     pub fn setServers(*_, alloc: std.mem.Allocator, list: []const []const u8): !void {
-        for (s of _.servers.items) alloc.free(s);
+        for (s of _.servers.items) unsafe { alloc.free(s); }
         _.servers.clearRetainingCapacity();
         for (srv of list) {
-            try _.servers.append(alloc, try alloc.dupe(u8, srv));
+            try _.servers.append(alloc, try unsafe { alloc.dupe(u8, srv) });
         }
     }
 
@@ -104,7 +104,7 @@ pub struct CachedHost {
     pub expires_ms: i64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.hostname);
+        unsafe { alloc.free(_.hostname); }
         for (i of 0.._.entries.items.len) {
             _.entries.items[i].deinit(alloc);
         }
@@ -122,7 +122,7 @@ pub fn map4to6(alloc: std.mem.Allocator, entries: *std.ArrayListUnmanaged(DnsEnt
     for (i of 0..entries.items.len) {
         if (entries.items[i].family == 6) continue;
         const mapped = try std.fmt.allocPrint(alloc, "::ffff:{s}", .{ entries.items[i].address });
-        alloc.free(entries.items[i].address);
+        unsafe { alloc.free(entries.items[i].address); }
         entries.items[i].address = mapped;
         entries.items[i].family = 6;
     }
@@ -162,7 +162,7 @@ pub struct CacheableLookup {
     pub fn deinit(*_) {
         _.clearAll();
         _.cache.deinit(_.alloc);
-        for (h of _.hostnames_to_fallback.items) _.alloc.free(h);
+        for (h of _.hostnames_to_fallback.items) unsafe { _.alloc.free(h); }
         _.hostnames_to_fallback.deinit(_.alloc);
         _.resolver.deinit(_.alloc);
     }
@@ -185,11 +185,11 @@ pub struct CacheableLookup {
 
     fn addFallbackHost(*_, hostname: []const u8): !void {
         if (_.isFallbackHost(hostname)) return;
-        try _.hostnames_to_fallback.append(_.alloc, try _.alloc.dupe(u8, hostname));
+        try _.hostnames_to_fallback.append(_.alloc, try unsafe { _.alloc.dupe(u8, hostname) });
     }
 
     pub fn resetFallbacks(*_) {
-        for (h of _.hostnames_to_fallback.items) _.alloc.free(h);
+        for (h of _.hostnames_to_fallback.items) unsafe { _.alloc.free(h); }
         _.hostnames_to_fallback.clearRetainingCapacity();
     }
 
@@ -241,8 +241,8 @@ pub struct CacheableLookup {
             try stored_entries.append(_.alloc, try e.clone(_.alloc, LookupSource.cache));
         }
 
-        const hcopy = try _.alloc.dupe(u8, hostname);
-        errdefer _.alloc.free(hcopy);
+        const hcopy = try unsafe { _.alloc.dupe(u8, hostname) };
+        errdefer { unsafe { _.alloc.free(hcopy); } }
         try _.cache.append(_.alloc, CachedHost {
             hostname: hcopy,
             entries: stored_entries,
@@ -264,7 +264,7 @@ pub struct CacheableLookup {
             for (rec of recs) {
                 if (rec.ttl > a_ttl) a_ttl = rec.ttl;
                 try list.append(_.alloc, DnsEntry {
-                    address: try _.alloc.dupe(u8, rec.address),
+                    address: try unsafe { _.alloc.dupe(u8, rec.address) },
                     family: 4,
                     ttl: rec.ttl,
                     expires: now_ms + ((rec.ttl * 1000) as i64),
@@ -281,7 +281,7 @@ pub struct CacheableLookup {
             for (rec of recs) {
                 if (rec.ttl > aaaa_ttl) aaaa_ttl = rec.ttl;
                 try list.append(_.alloc, DnsEntry {
-                    address: try _.alloc.dupe(u8, rec.address),
+                    address: try unsafe { _.alloc.dupe(u8, rec.address) },
                     family: 6,
                     ttl: rec.ttl,
                     expires: now_ms + ((rec.ttl * 1000) as i64),
@@ -310,7 +310,7 @@ pub struct CacheableLookup {
             const recs = fb(hostname);
             for (rec of recs) {
                 try list.append(_.alloc, DnsEntry {
-                    address: try _.alloc.dupe(u8, rec.address),
+                    address: try unsafe { _.alloc.dupe(u8, rec.address) },
                     family: rec.family,
                     ttl: 0,
                     expires: 0,

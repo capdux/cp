@@ -40,7 +40,7 @@ pub struct GtkAppIndicatorBackend {
     pub static fn create(allocator: std.mem.Allocator, id: []const u8, temp_dir: ([]const u8)?): !GtkAppIndicatorBackend {
         let td: ([]u8)? = null;
         if (dir := temp_dir) {
-            td = try allocator.dupe(u8, dir);
+            td = try unsafe { allocator.dupe(u8, dir) };
         }
         return GtkAppIndicatorBackend {
             id: try TrayIconId.init(allocator, id),
@@ -57,26 +57,26 @@ pub struct GtkAppIndicatorBackend {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.id.deinit(allocator);
         if (t := _.title) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.title = null;
         }
         if (d := _.temp_dir) {
-            allocator.free(d);
+            unsafe { allocator.free(d); }
             _.temp_dir = null;
         }
         if (p := _.active_icon_path) {
-            allocator.free(p);
+            unsafe { allocator.free(p); }
             _.active_icon_path = null;
         }
     }
 
     pub fn setTitle(*_, allocator: std.mem.Allocator, title: ([]const u8)?): !void {
         if (old := _.title) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.title = null;
         }
         if (t := title) {
-            _.title = try allocator.dupe(u8, t);
+            _.title = try unsafe { allocator.dupe(u8, t) };
         }
     }
 
@@ -91,7 +91,7 @@ pub struct GtkAppIndicatorBackend {
     /// Compute deterministic temp icon filename for AppIndicator (`<dir>/tray-icon-<id>-<hash>.png`).
     pub fn updateIcon(*_, allocator: std.mem.Allocator, icon: Icon?): !void {
         if (old := _.active_icon_path) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.active_icon_path = null;
         }
         if (ic := icon) {
@@ -105,7 +105,7 @@ pub struct GtkAppIndicatorBackend {
                 );
                 _.icon_write_count += 1;
             } else if (path := ic.path_or_name) {
-                _.active_icon_path = try allocator.dupe(u8, path);
+                _.active_icon_path = try unsafe { allocator.dupe(u8, path) };
                 _.icon_write_count += 1;
             }
         }
@@ -128,7 +128,7 @@ pub struct KsniIconPixmap {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.argb32);
+        unsafe { allocator.free(_.argb32); }
     }
 }
 
@@ -154,7 +154,7 @@ pub struct DbusMenuItem {
         return DbusMenuItem {
             id: id,
             kind: DbusMenuItemKind.Standard,
-            label: try allocator.dupe(u8, label),
+            label: try unsafe { allocator.dupe(u8, label) },
             enabled: enabled,
             visible: true,
             checked: false,
@@ -167,7 +167,7 @@ pub struct DbusMenuItem {
         return DbusMenuItem {
             id: id,
             kind: DbusMenuItemKind.Separator,
-            label: try allocator.dupe(u8, ""),
+            label: try unsafe { allocator.dupe(u8, "") },
             enabled: true,
             visible: true,
             checked: false,
@@ -180,7 +180,7 @@ pub struct DbusMenuItem {
         return DbusMenuItem {
             id: id,
             kind: DbusMenuItemKind.Checkmark,
-            label: try allocator.dupe(u8, label),
+            label: try unsafe { allocator.dupe(u8, label) },
             enabled: enabled,
             visible: true,
             checked: checked,
@@ -195,9 +195,9 @@ pub struct DbusMenuItem {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.label);
+        unsafe { allocator.free(_.label); }
         if (ic := _.icon_argb) {
-            allocator.free(ic);
+            unsafe { allocator.free(ic); }
             _.icon_argb = null;
         }
         for (*ch of _.children.items) {
@@ -244,11 +244,11 @@ pub struct KsniTrayBackend {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.id.deinit(allocator);
         if (t := _.title) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.title = null;
         }
         if (tip := _.tooltip) {
-            allocator.free(tip);
+            unsafe { allocator.free(tip); }
             _.tooltip = null;
         }
         if (_.pixmap != null) {
@@ -276,22 +276,22 @@ pub struct KsniTrayBackend {
 
     pub fn setTitle(*_, allocator: std.mem.Allocator, title: ([]const u8)?): !void {
         if (old := _.title) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.title = null;
         }
         if (t := title) {
-            _.title = try allocator.dupe(u8, t);
+            _.title = try unsafe { allocator.dupe(u8, t) };
         }
         _.revision += 1;
     }
 
     pub fn setTooltip(*_, allocator: std.mem.Allocator, tooltip: ([]const u8)?): !void {
         if (old := _.tooltip) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.tooltip = null;
         }
         if (tip := tooltip) {
-            _.tooltip = try allocator.dupe(u8, tip);
+            _.tooltip = try unsafe { allocator.dupe(u8, tip) };
         }
         _.revision += 1;
     }

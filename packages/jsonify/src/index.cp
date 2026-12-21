@@ -69,12 +69,12 @@ pub fn deinitValue(alloc: std.mem.Allocator, val: JsonValue) {
         for (item of val.arr_val) {
             deinitValue(alloc, item);
         }
-        if (val.arr_val.len > 0) alloc.free(val.arr_val);
+        if (val.arr_val.len > 0) unsafe { alloc.free(val.arr_val); }
     } else if (val.tag == .Object) {
         for (field of val.obj_val) {
             deinitValue(alloc, field.value);
         }
-        if (val.obj_val.len > 0) alloc.free(val.obj_val);
+        if (val.obj_val.len > 0) unsafe { alloc.free(val.obj_val); }
     }
 }
 
@@ -138,8 +138,8 @@ fn walkRevive(
             obj_val: try kept.toOwnedSlice(alloc),
         };
     } else if (current.tag == .Array) {
-        let items = try alloc.alloc(JsonValue, current.arr_val.len);
-        errdefer alloc.free(items);
+        let items = try unsafe { alloc.alloc(JsonValue, current.arr_val.len) };
+        errdefer { unsafe { alloc.free(items); } }
         let key_buf: [32]u8 = undefined;
         for (idx of 0..current.arr_val.len) {
             const k = std.fmt.bufPrint(&key_buf, "{d}", .{idx}) catch "";
@@ -204,10 +204,10 @@ fn appendHex4(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, code: 
 /// Quotes and escapes a UTF-8 string, matching `jsonify/lib/stringify.js` (`quote`).
 pub fn quoteString(alloc: std.mem.Allocator, s: []const u8, escape_unicode_controls: bool): anyerror![]u8 {
     if (!escape_unicode_controls) {
-        let buf = try alloc.alloc(u8, s.len * 6 + 2);
-        defer alloc.free(buf);
+        let buf = try unsafe { alloc.alloc(u8, s.len * 6 + 2) };
+        defer { unsafe { alloc.free(buf); } }
         if (q := quoteJsonString(s, buf)) {
-            return alloc.dupe(u8, q);
+            return unsafe { alloc.dupe(u8, q) };
         }
     }
     let out: std.ArrayListUnmanaged(u8) = .empty;
@@ -314,7 +314,7 @@ fn stringifyNode(
         },
         .String => {
             const quoted = try quoteString(alloc, val.str_val, opts.escape_unicode_controls);
-            defer alloc.free(quoted);
+            defer { unsafe { alloc.free(quoted); } }
             try out.appendSlice(alloc, quoted);
             return true;
         },
@@ -352,7 +352,7 @@ fn stringifyNode(
             const pretty = indent_unit.len > 0;
             let entries: std.ArrayListUnmanaged([]u8) = .empty;
             defer {
-                for (item of entries.items) alloc.free(item);
+                for (item of entries.items) unsafe { alloc.free(item); }
                 entries.deinit(alloc);
             }
 
@@ -364,7 +364,7 @@ fn stringifyNode(
                         const ok = try stringifyNode(alloc, &tmp, ak, fv, opts, indent_unit, depth + 1);
                         if (ok) {
                             const qk = try quoteString(alloc, ak, opts.escape_unicode_controls);
-                            defer alloc.free(qk);
+                            defer { unsafe { alloc.free(qk); } }
                             let pair: std.ArrayListUnmanaged(u8) = .empty;
                             errdefer pair.deinit(alloc);
                             try pair.appendSlice(alloc, qk);
@@ -382,7 +382,7 @@ fn stringifyNode(
                     const ok = try stringifyNode(alloc, &tmp, field.key, field.value, opts, indent_unit, depth + 1);
                     if (ok) {
                         const qk = try quoteString(alloc, field.key, opts.escape_unicode_controls);
-                        defer alloc.free(qk);
+                        defer { unsafe { alloc.free(qk); } }
                         let pair: std.ArrayListUnmanaged(u8) = .empty;
                         errdefer pair.deinit(alloc);
                         try pair.appendSlice(alloc, qk);

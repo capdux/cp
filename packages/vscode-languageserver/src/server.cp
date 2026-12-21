@@ -88,8 +88,8 @@ pub struct RegisteredHandler {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.method);
-        _.allocator.free(_.response_json);
+        unsafe { _.allocator.free(_.method); }
+        unsafe { _.allocator.free(_.response_json); }
     }
 }
 
@@ -101,7 +101,7 @@ pub struct DispatchResult {
 
     pub fn deinit(*_) {
         if (f := _.response_frame) {
-            _.allocator.free(f);
+            unsafe { _.allocator.free(f); }
         }
     }
 }
@@ -181,15 +181,15 @@ pub struct Connection {
         let i: usize = 0;
         while (i < _.handlers.items.len) : (i += 1) {
             if (_.handlers.items[i].is_request and std.mem.eql(u8, _.handlers.items[i].method, method)) {
-                _.allocator.free(_.handlers.items[i].response_json);
-                _.handlers.items[i].response_json = try _.allocator.dupe(u8, static_response_json);
+                unsafe { _.allocator.free(_.handlers.items[i].response_json); }
+                _.handlers.items[i].response_json = try unsafe { _.allocator.dupe(u8, static_response_json) };
                 return;
             }
         }
-        const m = try _.allocator.dupe(u8, method);
-        errdefer _.allocator.free(m);
-        const r = try _.allocator.dupe(u8, static_response_json);
-        errdefer _.allocator.free(r);
+        const m = try unsafe { _.allocator.dupe(u8, method) };
+        errdefer { unsafe { _.allocator.free(m); } }
+        const r = try unsafe { _.allocator.dupe(u8, static_response_json) };
+        errdefer { unsafe { _.allocator.free(r); } }
         try _.handlers.append(_.allocator, RegisteredHandler{
             .method = m,
             .is_request = true,
@@ -205,10 +205,10 @@ pub struct Connection {
                 return;
             }
         }
-        const m = try _.allocator.dupe(u8, method);
-        errdefer _.allocator.free(m);
-        const r = try _.allocator.dupe(u8, "null");
-        errdefer _.allocator.free(r);
+        const m = try unsafe { _.allocator.dupe(u8, method) };
+        errdefer { unsafe { _.allocator.free(m); } }
+        const r = try unsafe { _.allocator.dupe(u8, "null") };
+        errdefer { unsafe { _.allocator.free(r); } }
         try _.handlers.append(_.allocator, RegisteredHandler{
             .method = m,
             .is_request = false,

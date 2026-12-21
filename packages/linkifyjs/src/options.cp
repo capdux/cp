@@ -2,6 +2,8 @@ import { MultiToken, MultiTokenKind } from "./parser.cp";
 import { CustomScheme, eqAsciiIgnoreCase } from "./tlds.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct LinkifyOptions {
     default_protocol: []const u8 = "http",
     class_name: []const u8 = "",
@@ -41,7 +43,7 @@ pub fn parseKindFilter(name: []const u8): MultiTokenKind? {
 pub fn formatHref(alloc: std.mem.Allocator, tok: MultiToken, opts: LinkifyOptions): ![]u8 {
     if (tok.kind == .email) {
         if (tok.has_scheme) {
-            return alloc.dupe(u8, tok.value);
+            return unsafe { alloc.dupe(u8, tok.value) };
         }
         let out: std.ArrayList(u8) = .empty;
         try out.appendSlice(alloc, "mailto:");
@@ -50,7 +52,7 @@ pub fn formatHref(alloc: std.mem.Allocator, tok: MultiToken, opts: LinkifyOption
     }
     if (tok.kind == .url) {
         if (tok.has_scheme) {
-            return alloc.dupe(u8, tok.value);
+            return unsafe { alloc.dupe(u8, tok.value) };
         }
         let out: std.ArrayList(u8) = .empty;
         try out.appendSlice(alloc, opts.default_protocol);
@@ -58,17 +60,17 @@ pub fn formatHref(alloc: std.mem.Allocator, tok: MultiToken, opts: LinkifyOption
         try out.appendSlice(alloc, tok.value);
         return out.toOwnedSlice(alloc);
     }
-    return alloc.dupe(u8, tok.value);
+    return unsafe { alloc.dupe(u8, tok.value) };
 }
 
 pub fn formatDisplayValue(alloc: std.mem.Allocator, value: []const u8, truncate: usize): ![]u8 {
     if (truncate > 0 && value.len > truncate) {
-        let out: std.ArrayList(u8) = .empty;
-        try out.appendSlice(alloc, value[0..truncate]);
-        try out.appendSlice(alloc, "…");
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(value[0..truncate]);
+        try out.appendSlice("…");
+        return out.toOwnedSlice();
     }
-    return alloc.dupe(u8, value);
+    return unsafe { alloc.dupe(u8, value) };
 }
 
 pub fn appendHtmlEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8): !void {
@@ -89,9 +91,9 @@ pub fn appendHtmlEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text
 
 pub fn renderAnchorTag(alloc: std.mem.Allocator, out: *std.ArrayList(u8), tok: MultiToken, opts: LinkifyOptions): !void {
     const href = try formatHref(alloc, tok, opts);
-    defer alloc.free(href);
+    defer { unsafe { alloc.free(href); } }
     const display = try formatDisplayValue(alloc, tok.value, opts.truncate);
-    defer alloc.free(display);
+    defer { unsafe { alloc.free(display); } }
 
     try out.appendSlice(alloc, "<a href=\"");
     try appendHtmlEscaped(alloc, out, href);

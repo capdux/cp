@@ -3,6 +3,8 @@
 // mirroring `crates.io/utoipa@6.0.0/src/openapi/schema.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { JsonValue } from "cap:json";
 import { Extensions, Deprecated, Number, JsonWriter, optStrEql, optExtensionsEql, jsonValueEql } from "./extensions.cp";
 import { Xml } from "./xml.cp";
@@ -84,9 +86,9 @@ pub struct SchemaType {
 
     /// Instantiate a multi-type `SchemaType` from a slice of `Type`.
     pub static fn fromSlice(alloc: std.mem.Allocator, types: []const Type): !SchemaType {
-        let arr: std.ArrayListUnmanaged(Type) = .empty;
+        let arr = ManagedVec<Type>.init(alloc);
         for (t of types) {
-            try arr.append(alloc, t);
+            try arr.push(t);
         }
         return SchemaType {
             kind: SchemaTypeKind.Array,
@@ -415,7 +417,7 @@ pub struct Ref {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_ref) {
-            alloc.free(_.ref_location);
+            unsafe { alloc.free(_.ref_location); }
             _.owned_ref = false;
         }
     }
@@ -552,7 +554,7 @@ pub struct AdditionalProperties {
 
     /// Constrain additional properties to a specific `RefOrSchema`.
     pub static fn fromRefOr(alloc: std.mem.Allocator, schema: RefOrSchema): !AdditionalProperties {
-        let ptr = try alloc.create(RefOrSchema);
+        let ptr = try unsafe { alloc.create(RefOrSchema) };
         ptr.* = schema;
         return AdditionalProperties {
             kind: AdditionalPropertiesKind.RefOr,
@@ -563,7 +565,7 @@ pub struct AdditionalProperties {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (ptr := _.ref_or) {
             ptr.deinit(alloc);
-            alloc.destroy(ptr);
+            unsafe { alloc.destroy(ptr); }
             _.ref_or = null;
         }
     }
@@ -587,7 +589,7 @@ pub struct ArrayItems {
 
     /// Construct `ArrayItems` wrapping a `RefOrSchema`.
     pub static fn fromRefOr(alloc: std.mem.Allocator, item_schema: RefOrSchema): !ArrayItems {
-        let ptr = try alloc.create(RefOrSchema);
+        let ptr = try unsafe { alloc.create(RefOrSchema) };
         ptr.* = item_schema;
         return ArrayItems {
             kind: ArrayItemsKind.RefOrSchema,
@@ -598,7 +600,7 @@ pub struct ArrayItems {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (ptr := _.schema) {
             ptr.deinit(alloc);
-            alloc.destroy(ptr);
+            unsafe { alloc.destroy(ptr); }
             _.schema = null;
         }
     }
@@ -680,19 +682,19 @@ pub struct Object {
         _.properties.deinit(alloc);
         if (ap := _.additional_properties) {
             ap.deinit(alloc);
-            alloc.destroy(ap);
+            unsafe { alloc.destroy(ap); }
             _.additional_properties = null;
         }
         if (pn := _.property_names) {
             pn.deinit(alloc);
-            alloc.destroy(pn);
+            unsafe { alloc.destroy(pn); }
             _.property_names = null;
         }
         _.examples.deinit(alloc);
         if (_.extensions != null) _.extensions.?.deinit(alloc);
         if (cs := _.content_schema) {
             cs.deinit(alloc);
-            alloc.destroy(cs);
+            unsafe { alloc.destroy(cs); }
             _.content_schema = null;
         }
     }
@@ -746,7 +748,7 @@ pub struct Array {
         _.examples.deinit(alloc);
         if (cs := _.content_schema) {
             cs.deinit(alloc);
-            alloc.destroy(cs);
+            unsafe { alloc.destroy(cs); }
             _.content_schema = null;
         }
         if (_.extensions != null) _.extensions.?.deinit(alloc);

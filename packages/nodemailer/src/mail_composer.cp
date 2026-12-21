@@ -8,6 +8,8 @@ import { detectMimeType } from "./mime_types.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MailPriority = enum(u8) {
     normal = 0,
     high = 1,
@@ -158,10 +160,9 @@ pub struct MailComposer {
                 try n.setContent(h);
             }
             if (ic := _.mail.icalEvent) {
-                let ct_buf: std.ArrayList(u8) = .empty;
-                defer ct_buf.deinit(_.alloc);
-                try ct_buf.appendSlice(_.alloc, "text/calendar; charset=utf-8; method=");
-                try ct_buf.appendSlice(_.alloc, ic.method);
+                let ct_buf = OwnedBytes.init(_.alloc);
+                try ct_buf.appendSlice("text/calendar; charset=utf-8; method=");
+                try ct_buf.appendSlice(ic.method);
                 const n = try alt_parent.createChild(ct_buf.items, ic.filename);
                 try n.setContent(ic.content);
             }
@@ -172,11 +173,10 @@ pub struct MailComposer {
                     const ct = att.contentType orelse (if (f := att.filename) detectMimeType(f) else "application/octet-stream");
                     const child = try content_parent.createChild(ct, att.filename);
                     try child.setContent(att.content);
-                    let cid_hdr: std.ArrayList(u8) = .empty;
-                    defer cid_hdr.deinit(_.alloc);
-                    try cid_hdr.append(_.alloc, '<');
-                    try cid_hdr.appendSlice(_.alloc, cid);
-                    try cid_hdr.append(_.alloc, '>');
+                    let cid_hdr = OwnedBytes.init(_.alloc);
+                    try cid_hdr.appendByte('<');
+                    try cid_hdr.appendSlice(cid);
+                    try cid_hdr.appendByte('>');
                     try child.setHeader("Content-ID", cid_hdr.items);
                     try child.setHeader("Content-Disposition", att.contentDisposition orelse "inline");
                 }

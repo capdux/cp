@@ -3,6 +3,8 @@
 // and timestamp conversion helpers (`src/utils/base64.js` + `src/utils/time.js`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Base64 } from "cap:encoding";
 import { BytesValueType } from "./bidi_protocol_enums.cp";
 import { appendJsonQuoted } from "./bidi_event_serializers.cp";
@@ -17,7 +19,7 @@ pub struct BidiBytesValue {
         if (_.kind == BytesValueType.Base64) {
             return Base64.decode(alloc, _.value);
         }
-        return alloc.dupe(u8, _.value);
+        return unsafe { alloc.dupe(u8, _.value) };
     }
 
     /// Format as BiDi JSON `{"type":"string"|"base64","value":"..."}`.
@@ -38,36 +40,35 @@ pub fn encodeRawBytesToBidiJson(alloc: std.mem.Allocator, raw: []const u8): []u8
         return bv.formatJson(alloc);
     }
     const b64 = try Base64.encode(alloc, raw);
-    defer alloc.free(b64);
+    defer { unsafe { alloc.free(b64); } }
     const bv = BidiBytesValue{ kind: BytesValueType.Base64, value: b64 };
     return bv.formatJson(alloc);
 }
 
 /// Unescape a JSON string body (handling `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`).
 pub fn unescapeJsonString(alloc: std.mem.Allocator, raw: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < raw.len) {
         if (raw[i] == '\\' && i + 1 < raw.len) {
             i += 1;
             switch (raw[i]) {
-                '"' => try out.append(alloc, '"'),
-                '\\' => try out.append(alloc, '\\'),
-                '/' => try out.append(alloc, '/'),
-                'b' => try out.append(alloc, 0x08),
-                'f' => try out.append(alloc, 0x0c),
-                'n' => try out.append(alloc, '\n'),
-                'r' => try out.append(alloc, '\r'),
-                't' => try out.append(alloc, '\t'),
-                else => try out.append(alloc, raw[i]),
+                '"' => try out.appendByte('"'),
+                '\\' => try out.appendByte('\\'),
+                '/' => try out.appendByte('/'),
+                'b' => try out.appendByte(0x08),
+                'f' => try out.appendByte(0x0c),
+                'n' => try out.appendByte('\n'),
+                'r' => try out.appendByte('\r'),
+                't' => try out.appendByte('\t'),
+                else => try out.appendByte(raw[i]),
             }
         } else {
-            try out.append(alloc, raw[i]);
+            try out.appendByte(raw[i]);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Convert CDP floating-point Unix timestamp (seconds) into W3C WebDriver BiDi integer timestamp (milliseconds).

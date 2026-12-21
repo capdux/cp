@@ -46,7 +46,7 @@ pub fn isValidKzgVersionedHash(h: B256): bool {
 
 // Convert byte slice to nibbles (4-bit values 0..15)
 pub fn bytesToNibbles(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, data.len * 2)?;
+    let out = unsafe { alloc.alloc(u8, data.len * 2) }?;
     let i: usize = 0;
     while (i < data.len) {
         out[i * 2] = data[i] >> 4;
@@ -62,7 +62,7 @@ pub fn nibblesToBytes(alloc: std.mem.Allocator, nibbles: []const u8): ![]u8 {
         return AlloyErr.OddLength;
     }
     const n = nibbles.len / 2;
-    let out = alloc.alloc(u8, n)?;
+    let out = unsafe { alloc.alloc(u8, n) }?;
     let i: usize = 0;
     while (i < n) {
         out[i] = ((nibbles[i * 2] & 0x0f) << 4) | (nibbles[i * 2 + 1] & 0x0f);
@@ -76,7 +76,7 @@ pub fn hpEncode(alloc: std.mem.Allocator, nibbles: []const u8, is_leaf: bool): !
     const flag: u8 = if (is_leaf) 2 else 0;
     const is_odd = (nibbles.len & 1) == 1;
     const out_len = nibbles.len / 2 + 1;
-    let out = alloc.alloc(u8, out_len)?;
+    let out = unsafe { alloc.alloc(u8, out_len) }?;
     if (is_odd) {
         out[0] = ((flag + 1) << 4) | (nibbles[0] & 0x0f);
         let i: usize = 1;
@@ -105,7 +105,7 @@ pub struct HpDecoded {
     pub alloc: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.alloc.free(_.nibbles);
+        unsafe { _.alloc.free(_.nibbles); }
     }
 }
 
@@ -117,7 +117,7 @@ pub fn hpDecode(alloc: std.mem.Allocator, encoded: []const u8): !HpDecoded {
     const is_leaf = (first_nibble & 2) != 0;
     const is_odd = (first_nibble & 1) != 0;
     const nibble_count = (encoded.len - 1) * 2 + (if (is_odd) 1 as usize else 0 as usize);
-    let out = alloc.alloc(u8, nibble_count)?;
+    let out = unsafe { alloc.alloc(u8, nibble_count) }?;
     let pos: usize = 0;
     if (is_odd) {
         out[0] = encoded[0] & 0x0f;

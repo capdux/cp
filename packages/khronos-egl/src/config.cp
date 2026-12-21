@@ -1,5 +1,7 @@
 // khronos_egl::config — EGLConfig attribute storage, spec-compliant matching & sorting
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     ALPHA_MASK_SIZE,
     ALPHA_SIZE,
@@ -206,12 +208,11 @@ pub fn selectAndSortConfigs(
     pool: []const ConfigRecord,
     attrib_list: []const i32,
 ): ![]Config {
-    let matched: std.ArrayList(ConfigRecord) = .empty;
-    defer matched.deinit(allocator);
+    let matched = ManagedVec<ConfigRecord>.init(allocator);
 
     for (rec of pool) {
         if (try rec.matchesAttribList(attrib_list)) {
-            try matched.append(allocator, rec);
+            try matched.push(rec);
         }
     }
 
@@ -226,7 +227,7 @@ pub fn selectAndSortConfigs(
         matched.items[j] = key_rec;
     }
 
-    let out = try allocator.alloc(Config, matched.items.len);
+    let out = try unsafe { allocator.alloc(Config, matched.items.len) };
     let k: usize = 0;
     while (k < matched.items.len) : (k += 1) {
         out[k] = matched.items[k].handle();

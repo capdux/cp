@@ -102,7 +102,7 @@ pub struct GraphSnapshot {
 
     pub static fn capture(allocator: std.mem.Allocator, store: *const GraphStore, label: []const u8): !GraphSnapshot {
         let snap = GraphSnapshot{
-            label: try allocator.dupe(u8, label),
+            label: try unsafe { allocator.dupe(u8, label) },
         };
         errdefer snap.deinit(allocator);
 
@@ -124,7 +124,7 @@ pub struct GraphSnapshot {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.entries.deinit(allocator);
-        if (_.label.len > 0) allocator.free(_.label);
+        if (_.label.len > 0) unsafe { allocator.free(_.label); }
         _.label = "";
     }
 

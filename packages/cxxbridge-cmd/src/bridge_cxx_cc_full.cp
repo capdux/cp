@@ -26,7 +26,7 @@ pub fn emitFullCxxRuntimeCcAlloc(alloc: std.mem.Allocator, opts: RuntimeCcOption
     errdefer buf.deinit(alloc);
 
     const inc_hdr = try std.fmt.allocPrint(alloc, "#include \"{s}\"\n", .{opts.include_cxx_header_path});
-    defer alloc.free(inc_hdr);
+    defer { unsafe { alloc.free(inc_hdr); } }
     try buf.appendSlice(alloc, inc_hdr);
 
     try buf.appendSlice(alloc,

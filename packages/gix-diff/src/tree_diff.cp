@@ -30,13 +30,13 @@ pub struct TreeChange {
     pub previous_oid: ObjectId?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !TreeChange {
         return TreeChange {
             kind: _.kind,
-            path: try alloc.dupe(u8, _.path),
+            path: try unsafe { alloc.dupe(u8, _.path) },
             entry_mode: _.entry_mode,
             oid: _.oid,
             previous_entry_mode: _.previous_entry_mode,
@@ -82,10 +82,10 @@ pub struct TreeDiffRecorder {
     fn formatEntryPath(*_, alloc: std.mem.Allocator, prefix: []const u8, filename: []const u8): ![]u8 {
         if (loc := _.location_mode) {
             switch (loc) {
-                TreeLocationMode.FileName => return alloc.dupe(u8, filename),
+                TreeLocationMode.FileName => return unsafe { alloc.dupe(u8, filename) },
                 TreeLocationMode.Path => {
-                    if (prefix.len == 0) return alloc.dupe(u8, filename);
-                    let out = try alloc.alloc(u8, prefix.len + 1 + filename.len);
+                    if (prefix.len == 0) return unsafe { alloc.dupe(u8, filename) };
+                    let out = try unsafe { alloc.alloc(u8, prefix.len + 1 + filename.len) };
                     @memcpy(out[0..prefix.len], prefix);
                     out[prefix.len] = '/';
                     @memcpy(out[prefix.len + 1 ..], filename);
@@ -93,12 +93,12 @@ pub struct TreeDiffRecorder {
                 },
             }
         }
-        return alloc.dupe(u8, "");
+        return unsafe { alloc.dupe(u8, "") };
     }
 
     pub fn recordAddition(*_, alloc: std.mem.Allocator, prefix: []const u8, entry: TreeEntryRef): !void {
         const fp = try _.formatEntryPath(alloc, prefix, entry.filename);
-        errdefer alloc.free(fp);
+        errdefer { unsafe { alloc.free(fp); } }
         try _.records.append(alloc, TreeChange {
             kind: TreeChangeKind.Addition,
             path: fp,
@@ -111,7 +111,7 @@ pub struct TreeDiffRecorder {
 
     pub fn recordDeletion(*_, alloc: std.mem.Allocator, prefix: []const u8, entry: TreeEntryRef): !void {
         const fp = try _.formatEntryPath(alloc, prefix, entry.filename);
-        errdefer alloc.free(fp);
+        errdefer { unsafe { alloc.free(fp); } }
         try _.records.append(alloc, TreeChange {
             kind: TreeChangeKind.Deletion,
             path: fp,
@@ -130,7 +130,7 @@ pub struct TreeDiffRecorder {
         rhs: TreeEntryRef,
     ): !void {
         const fp = try _.formatEntryPath(alloc, prefix, rhs.filename);
-        errdefer alloc.free(fp);
+        errdefer { unsafe { alloc.free(fp); } }
         try _.records.append(alloc, TreeChange {
             kind: TreeChangeKind.Modification,
             path: fp,
@@ -184,8 +184,8 @@ struct TreeWorkItem {
 }
 
 fn joinPathPrefix(alloc: std.mem.Allocator, prefix: []const u8, name: []const u8): ![]u8 {
-    if (prefix.len == 0) return alloc.dupe(u8, name);
-    let out = try alloc.alloc(u8, prefix.len + 1 + name.len);
+    if (prefix.len == 0) return unsafe { alloc.dupe(u8, name) };
+    let out = try unsafe { alloc.alloc(u8, prefix.len + 1 + name.len) };
     @memcpy(out[0..prefix.len], prefix);
     out[prefix.len] = '/';
     @memcpy(out[prefix.len + 1 ..], name);
@@ -215,12 +215,12 @@ pub fn diffTrees(
     let queue = std.ArrayList(TreeWorkItem).empty;
     defer {
         for (i of 0..queue.items.len) {
-            alloc.free(queue.items[i].prefix);
+            unsafe { alloc.free(queue.items[i].prefix); }
         }
         queue.deinit(alloc);
     }
 
-    const empty_prefix = try alloc.dupe(u8, "");
+    const empty_prefix = try unsafe { alloc.dupe(u8, "") };
     try queue.append(alloc, TreeWorkItem {
         lhs_id: lhs_tree,
         rhs_id: rhs_tree,

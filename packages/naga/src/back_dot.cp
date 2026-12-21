@@ -627,7 +627,7 @@ fn appendFmt(
     args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
-    defer allocator.free(tmp);
+    defer { unsafe { allocator.free(tmp); } }
     try out.appendSlice(allocator, tmp);
 }
 
@@ -1101,7 +1101,7 @@ pub fn writeDot(
         let prefix_buf: [32]u8 = [0; 32];
         const prefix = std.fmt.bufPrint(&prefix_buf, "ep{d}", [epi]) catch "ep0";
         const title = try std.fmt.allocPrint(allocator, "{s} ({s})", [ep.name, shaderStageName(ep.stage)]);
-        defer allocator.free(title);
+        defer { unsafe { allocator.free(title); } }
         let ep_info: (*const FunctionInfo)? = null;
         if (mi := info) {
             if (epi < mi.entry_points.items.len) {

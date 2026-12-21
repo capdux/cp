@@ -25,8 +25,8 @@ pub struct TrayMenuEntry {
 
     pub static fn item(allocator: std.mem.Allocator, id: []const u8, label: []const u8, enabled: bool): !TrayMenuEntry {
         return TrayMenuEntry {
-            id: try allocator.dupe(u8, id),
-            label: try allocator.dupe(u8, label),
+            id: try unsafe { allocator.dupe(u8, id) },
+            label: try unsafe { allocator.dupe(u8, label) },
             enabled: enabled,
             is_separator: false,
             is_check: false,
@@ -36,8 +36,8 @@ pub struct TrayMenuEntry {
 
     pub static fn separator(allocator: std.mem.Allocator, id: []const u8): !TrayMenuEntry {
         return TrayMenuEntry {
-            id: try allocator.dupe(u8, id),
-            label: try allocator.dupe(u8, ""),
+            id: try unsafe { allocator.dupe(u8, id) },
+            label: try unsafe { allocator.dupe(u8, "") },
             enabled: true,
             is_separator: true,
             is_check: false,
@@ -47,8 +47,8 @@ pub struct TrayMenuEntry {
 
     pub static fn checkItem(allocator: std.mem.Allocator, id: []const u8, label: []const u8, enabled: bool, checked: bool): !TrayMenuEntry {
         return TrayMenuEntry {
-            id: try allocator.dupe(u8, id),
-            label: try allocator.dupe(u8, label),
+            id: try unsafe { allocator.dupe(u8, id) },
+            label: try unsafe { allocator.dupe(u8, label) },
             enabled: enabled,
             is_separator: false,
             is_check: true,
@@ -57,14 +57,14 @@ pub struct TrayMenuEntry {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.id);
-        allocator.free(_.label);
+        unsafe { allocator.free(_.id); }
+        unsafe { allocator.free(_.label); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !TrayMenuEntry {
         return TrayMenuEntry {
-            id: try allocator.dupe(u8, _.id),
-            label: try allocator.dupe(u8, _.label),
+            id: try unsafe { allocator.dupe(u8, _.id) },
+            label: try unsafe { allocator.dupe(u8, _.label) },
             enabled: _.enabled,
             is_separator: _.is_separator,
             is_check: _.is_check,
@@ -128,7 +128,7 @@ pub struct TrayIconAttributes {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (t := _.tooltip) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.tooltip = null;
         }
         if (_.icon != null) {
@@ -136,7 +136,7 @@ pub struct TrayIconAttributes {
             _.icon = null;
         }
         if (t := _.title) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.title = null;
         }
         if (_.menu != null) {
@@ -144,7 +144,7 @@ pub struct TrayIconAttributes {
             _.menu = null;
         }
         if (d := _.temp_dir_path) {
-            allocator.free(d);
+            unsafe { allocator.free(d); }
             _.temp_dir_path = null;
         }
     }
@@ -314,16 +314,16 @@ pub struct TrayIconBuilder {
 
     pub fn withTooltip(*_, allocator: std.mem.Allocator, tooltip: []const u8): !void {
         if (old := _.attrs.tooltip) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
         }
-        _.attrs.tooltip = try allocator.dupe(u8, tooltip);
+        _.attrs.tooltip = try unsafe { allocator.dupe(u8, tooltip) };
     }
 
     pub fn withTitle(*_, allocator: std.mem.Allocator, title: []const u8): !void {
         if (old := _.attrs.title) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
         }
-        _.attrs.title = try allocator.dupe(u8, title);
+        _.attrs.title = try unsafe { allocator.dupe(u8, title) };
     }
 
     pub fn withIcon(*_, allocator: std.mem.Allocator, icon: Icon): !void {
@@ -342,9 +342,9 @@ pub struct TrayIconBuilder {
 
     pub fn withTempDirPath(*_, allocator: std.mem.Allocator, dir: []const u8): !void {
         if (old := _.attrs.temp_dir_path) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
         }
-        _.attrs.temp_dir_path = try allocator.dupe(u8, dir);
+        _.attrs.temp_dir_path = try unsafe { allocator.dupe(u8, dir) };
     }
 
     pub fn withIconAsTemplate(*_, is_template: bool) {

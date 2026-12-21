@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/resource.cp — PE Resource Directory Table (`.rsrc`)
 
 import { GoblinError } from "../error.cp";
@@ -181,21 +182,19 @@ pub struct ResourceData {
         let cur: usize = base_off + 0;
         const root_table = try ResourceDirectoryTable.parse(bytes, *cur);
 
-        let root_entries = std.ArrayListUnmanaged(ResourceDirectoryEntry).empty;
-        errdefer root_entries.deinit(allocator);
-        let leaves = std.ArrayListUnmanaged(ResourceLeaf).empty;
-        errdefer leaves.deinit(allocator);
+        let root_entries = ManagedVec<ResourceDirectoryEntry>.init(allocator);
+        let leaves = ManagedVec<ResourceLeaf>.init(allocator);
 
         const total = root_table.totalEntries();
         let i: usize = 0;
         while (i < total) {
             const entry = try ResourceDirectoryEntry.parse(bytes, *cur);
-            root_entries.append(allocator, entry) catch return GoblinError.OutOfMemory;
+            root_entries.push(entry) catch return GoblinError.OutOfMemory;
             if (entry.isSubdirectory()) {
                 try walkLevel2(allocator, bytes, base_off, entry.id(), entry.dataOffset(), *leaves);
             } else {
                 const de = try ResourceDataEntry.parse(bytes, base_off + entry.dataOffset());
-                leaves.append(allocator, ResourceLeaf{
+                leaves.push(ResourceLeaf{
                     type_id: entry.id(),
                     name_id: 0,
                     lang_id: 0,

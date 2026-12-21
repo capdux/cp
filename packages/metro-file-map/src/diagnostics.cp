@@ -36,7 +36,7 @@ pub fn verifyCacheIntegrity(allocator: std.mem.Allocator, tfs: *const TreeFS): C
         report.checked_files += 1;
 
         const abs_path = try tfs.path_utils.normalToAbsolute(allocator, norm);
-        defer allocator.free(abs_path);
+        defer { unsafe { allocator.free(abs_path); } }
 
         const io = std.Io.Threaded.global_single_threaded.io();
         const st = std.Io.Dir.statFile(.cwd(), io, abs_path, .{}) catch {
@@ -106,7 +106,7 @@ pub fn auditSymlinks(allocator: std.mem.Allocator, tfs: *const TreeFS): SymlinkA
         report.total_symlinks += 1;
 
         if (resolved := tfs.resolveRealNormal(allocator, norm) catch null) {
-            defer allocator.free(resolved);
+            defer { unsafe { allocator.free(resolved); } }
             if (!tfs.path_utils.isUnderRoot(resolved)) {
                 report.escaping_count += 1;
                 try issues.append(allocator, SymlinkIssue{
@@ -156,8 +156,8 @@ pub fn analyzePlatformCoverage(
     plugin: *const HastePlugin,
     platforms: []const []const u8,
 ): PlatformCoverageReport! {
-    let counts = try allocator.alloc(usize, platforms.len);
-    defer allocator.free(counts);
+    let counts = try unsafe { allocator.alloc(usize, platforms.len) };
+    defer { unsafe { allocator.free(counts); } }
     @memset(counts, 0);
 
     let generic_only: usize = 0;
@@ -184,7 +184,7 @@ pub fn analyzePlatformCoverage(
         }
     }
 
-    let entries = try allocator.alloc(PlatformCoverageEntry, platforms.len);
+    let entries = try unsafe { allocator.alloc(PlatformCoverageEntry, platforms.len) };
     let i: usize = 0;
     while (i < platforms.len) : (i += 1) {
         entries[i] = PlatformCoverageEntry{

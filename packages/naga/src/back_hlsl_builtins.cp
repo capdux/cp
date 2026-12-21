@@ -4,6 +4,8 @@
 // Ported from `src/back/hlsl/{conv,writer,help}.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Scalar,
     ScalarKind,
@@ -375,18 +377,17 @@ pub fn formatHlslRegisterBinding(
     reg_index: u32,
     space_index: u32,
 ) -> []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "register(");
-    try out.append(allocator, reg_kind);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("register(");
+    try out.appendByte(reg_kind);
     let num_buf: [16]u8 = undefined;
     const reg_s = std.fmt.bufPrint(&num_buf, "{d}", .{reg_index}) catch "";
-    try out.appendSlice(allocator, reg_s);
+    try out.appendSlice(reg_s);
     if (space_index > 0) {
-        try out.appendSlice(allocator, ", space");
+        try out.appendSlice(", space");
         const sp_s = std.fmt.bufPrint(&num_buf, "{d}", .{space_index}) catch "";
-        try out.appendSlice(allocator, sp_s);
+        try out.appendSlice(sp_s);
     }
-    try out.append(allocator, ')');
-    return out.toOwnedSlice(allocator);
+    try out.appendByte(')');
+    return out.toOwnedSlice();
 }

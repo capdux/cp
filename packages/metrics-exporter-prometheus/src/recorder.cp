@@ -16,9 +16,9 @@ pub struct DistributionSeries {
     pub dist: Distribution,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.labels.deinit();
-        alloc.free(_.canonical_key);
+        unsafe { alloc.free(_.canonical_key); }
         _.dist.deinit();
     }
 }
@@ -62,8 +62,8 @@ pub struct PrometheusRecorder {
     pub fn addGlobalLabel(*_, key: []const u8, value: []const u8): !void {
         for (*gl of _.global_labels.items) {
             if (std.mem.eql(u8, gl.key, key)) {
-                const nv = _.alloc.dupe(u8, value)?;
-                _.alloc.free(gl.value);
+                const nv = unsafe { _.alloc.dupe(u8, value) }?;
+                unsafe { _.alloc.free(gl.value); }
                 gl.value = nv;
                 return;
             }
@@ -78,16 +78,16 @@ pub struct PrometheusRecorder {
         const sanitized = fmtMod.sanitizeMetricName(_.alloc, name)?;
         for (*e of _.descriptions.items) {
             if (std.mem.eql(u8, e.name, sanitized)) {
-                _.alloc.free(sanitized);
-                const nd = _.alloc.dupe(u8, description)?;
-                _.alloc.free(e.description);
+                unsafe { _.alloc.free(sanitized); }
+                const nd = unsafe { _.alloc.dupe(u8, description) }?;
+                unsafe { _.alloc.free(e.description); }
                 e.description = nd;
                 e.unit = unit;
                 return;
             }
         }
-        const dd = _.alloc.dupe(u8, description)?;
-        errdefer _.alloc.free(dd);
+        const dd = unsafe { _.alloc.dupe(u8, description) }?;
+        errdefer { unsafe { _.alloc.free(dd); } }
         _.descriptions.append(_.alloc, DescriptionEntry{
             .name = sanitized,
             .description = dd,
@@ -118,7 +118,7 @@ pub struct PrometheusRecorder {
 
     pub fn incrementCounter(*_, key: Key, delta: u64, now_ns: u64): !void {
         const name = fmtMod.sanitizeMetricName(_.alloc, key.name)?;
-        defer _.alloc.free(name);
+        defer { unsafe { _.alloc.free(name); } }
         let ls = LabelSet.fromKeyAndGlobal(_.alloc, key, _.global_labels.items)?;
         defer ls.deinit();
         _.registry.incrementCounter(name, &ls, delta, now_ns)?;
@@ -126,7 +126,7 @@ pub struct PrometheusRecorder {
 
     pub fn absoluteCounter(*_, key: Key, val: u64, now_ns: u64): !void {
         const name = fmtMod.sanitizeMetricName(_.alloc, key.name)?;
-        defer _.alloc.free(name);
+        defer { unsafe { _.alloc.free(name); } }
         let ls = LabelSet.fromKeyAndGlobal(_.alloc, key, _.global_labels.items)?;
         defer ls.deinit();
         _.registry.absoluteCounter(name, &ls, val, now_ns)?;
@@ -134,7 +134,7 @@ pub struct PrometheusRecorder {
 
     pub fn setGauge(*_, key: Key, val: f64, now_ns: u64): !void {
         const name = fmtMod.sanitizeMetricName(_.alloc, key.name)?;
-        defer _.alloc.free(name);
+        defer { unsafe { _.alloc.free(name); } }
         let ls = LabelSet.fromKeyAndGlobal(_.alloc, key, _.global_labels.items)?;
         defer ls.deinit();
         _.registry.setGauge(name, &ls, val, now_ns)?;
@@ -142,7 +142,7 @@ pub struct PrometheusRecorder {
 
     pub fn incrementGauge(*_, key: Key, delta: f64, now_ns: u64): !void {
         const name = fmtMod.sanitizeMetricName(_.alloc, key.name)?;
-        defer _.alloc.free(name);
+        defer { unsafe { _.alloc.free(name); } }
         let ls = LabelSet.fromKeyAndGlobal(_.alloc, key, _.global_labels.items)?;
         defer ls.deinit();
         _.registry.incrementGauge(name, &ls, delta, now_ns)?;
@@ -154,7 +154,7 @@ pub struct PrometheusRecorder {
 
     pub fn recordHistogram(*_, key: Key, val: f64, now_ns: u64): !void {
         const name = fmtMod.sanitizeMetricName(_.alloc, key.name)?;
-        defer _.alloc.free(name);
+        defer { unsafe { _.alloc.free(name); } }
         let ls = LabelSet.fromKeyAndGlobal(_.alloc, key, _.global_labels.items)?;
         defer ls.deinit();
         _.registry.recordHistogram(name, &ls, val, now_ns)?;
@@ -186,12 +186,12 @@ pub struct PrometheusRecorder {
             if (ti := target_idx) {
                 _.distributions.items[ti].dist.recordSamples(he.pending_samples.items)?;
             } else {
-                const nd = _.alloc.dupe(u8, he.name)?;
-                errdefer _.alloc.free(nd);
+                const nd = unsafe { _.alloc.dupe(u8, he.name) }?;
+                errdefer { unsafe { _.alloc.free(nd); } }
                 let lc = he.labels.clone(_.alloc)?;
                 errdefer lc.deinit();
-                const ck = _.alloc.dupe(u8, he.canonical_key)?;
-                errdefer _.alloc.free(ck);
+                const ck = unsafe { _.alloc.dupe(u8, he.canonical_key) }?;
+                errdefer { unsafe { _.alloc.free(ck); } }
                 let dist = _.dist_builder.getDistribution(_.alloc, he.name)?;
                 errdefer dist.deinit();
                 dist.recordSamples(he.pending_samples.items)?;
@@ -290,10 +290,10 @@ pub struct PrometheusRecorder {
                     switch (ds2.dist) {
                         .histogram => |h| {
                             const buckets = h.buckets(alloc)?;
-                            defer alloc.free(buckets);
+                            defer { unsafe { alloc.free(buckets); } }
                             for (b of buckets) {
                                 const le_str = fmtMod.formatPrometheusFloat(alloc, b.upper_bound)?;
-                                defer alloc.free(le_str);
+                                defer { unsafe { alloc.free(le_str); } }
                                 fmtMod.writeMetricLineU64(alloc, &out, ds2.name, "bucket", &ds2.labels, "le", le_str, b.count, unit_opt)?;
                             }
                             fmtMod.writeMetricLineU64(alloc, &out, ds2.name, "bucket", &ds2.labels, "le", "+Inf", h.count(), unit_opt)?;
@@ -302,7 +302,7 @@ pub struct PrometheusRecorder {
                         },
                         .summary => |s| {
                             const sorted = s.summary.snapshotSorted(alloc)?;
-                            defer alloc.free(sorted);
+                            defer { unsafe { alloc.free(sorted); } }
                             for (q of s.quantiles) {
                                 if (qv := RollingSummary.quantileFromSorted(sorted, q.value)) {
                                     fmtMod.writeMetricLineF64(alloc, &out, ds2.name, null, &ds2.labels, "quantile", q.label, qv, unit_opt)?;
@@ -341,7 +341,7 @@ pub struct PrometheusRecorder {
                 emitted.append(alloc, c.name)?;
                 let metrics_enc: std.ArrayList([]u8) = .empty;
                 defer {
-                    for (m of metrics_enc.items) alloc.free(m);
+                    for (m of metrics_enc.items) unsafe { alloc.free(m); }
                     metrics_enc.deinit(alloc);
                 }
                 for (c2 of _.registry.counters.items) {
@@ -368,7 +368,7 @@ pub struct PrometheusRecorder {
                 emitted.append(alloc, g.name)?;
                 let metrics_enc: std.ArrayList([]u8) = .empty;
                 defer {
-                    for (m of metrics_enc.items) alloc.free(m);
+                    for (m of metrics_enc.items) unsafe { alloc.free(m); }
                     metrics_enc.deinit(alloc);
                 }
                 for (g2 of _.registry.gauges.items) {
@@ -392,7 +392,7 @@ pub struct PrometheusRecorder {
                 emitted.append(alloc, ds.name)?;
                 let metrics_enc: std.ArrayList([]u8) = .empty;
                 defer {
-                    for (m of metrics_enc.items) alloc.free(m);
+                    for (m of metrics_enc.items) unsafe { alloc.free(m); }
                     metrics_enc.deinit(alloc);
                 }
                 const pb_type: u64 = switch (ds.dist) {

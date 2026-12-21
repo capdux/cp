@@ -1,5 +1,7 @@
 // packages/alloy-rlp/src/header.cp — RLP Header & PayloadView encoding/decoding
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { readU16BE, writeU64BE } from "cap:bin";
 import { RlpError, RlpResult } from "./error.cp";
 
@@ -265,19 +267,19 @@ pub struct Header {
             return RlpResult(PayloadView).okVal(PayloadView.fromString(payload));
         }
 
-        let items: std.ArrayListUnmanaged([]const u8) = .empty;
+        let items = ManagedVec<[]const u8>.init(allocator);
         let rest = SliceCursor.init(payload);
         while (!rest.isEmpty()) {
             const item_start = rest.data;
             const sub_res = Header.decode(&rest);
             if (sub_res.isErr()) {
-                items.deinit(allocator);
+                items.deinit();
                 return RlpResult(PayloadView).errVal(sub_res.err);
             }
             * = rest.advance(sub_res.value.payload_length);
             const item_len = item_start.len - rest.remaining();
-            items.append(allocator, item_start[0..item_len]) catch {
-                items.deinit(allocator);
+            items.push(item_start[0..item_len]) catch {
+                items.deinit();
                 return RlpResult(PayloadView).errVal(RlpError.custom("out of memory"));
             };
         }

@@ -1,6 +1,8 @@
 // `EnumImpl` builder and `deriveTrait` codegen mirroring `derive_utils/src/parse.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { DeriveUtilsError, EnumData } from "./ast.cp";
 
 pub enum FnArgKind {
@@ -168,13 +170,13 @@ pub struct EnumImpl {
         _.extra_generics.deinit(allocator);
         let i: usize = 0;
         while (i < _.where_predicates.items.len) {
-            allocator.free(_.where_predicates.items[i]);
+            unsafe { allocator.free(_.where_predicates.items[i]); }
             i += 1;
         }
         _.where_predicates.deinit(allocator);
         i = 0;
         while (i < _.items.items.len) {
-            allocator.free(_.items.items[i]);
+            unsafe { allocator.free(_.items.items[i]); }
             i += 1;
         }
         _.items.deinit(allocator);
@@ -189,11 +191,11 @@ pub struct EnumImpl {
     }
 
     pub fn pushWherePredicate(*_, allocator: std.mem.Allocator, pred: []const u8): !void {
-        try _.where_predicates.append(allocator, try allocator.dupe(u8, pred));
+        try _.where_predicates.append(allocator, try unsafe { allocator.dupe(u8, pred) });
     }
 
     pub fn pushItem(*_, allocator: std.mem.Allocator, raw_item: []const u8): !void {
-        try _.items.append(allocator, try allocator.dupe(u8, raw_item));
+        try _.items.append(allocator, try unsafe { allocator.dupe(u8, raw_item) });
     }
 
     /// Append a delegated method `match self { Enum::V(x) => <T as Trait>::method(x, args...) }`.
@@ -204,27 +206,24 @@ pub struct EnumImpl {
         }
         try validateReceiver(method.args[0].pat);
 
-        let sig_args: std.ArrayListUnmanaged(u8) = .empty;
-        defer sig_args.deinit(allocator);
-        let call_args: std.ArrayListUnmanaged(u8) = .empty;
-        defer call_args.deinit(allocator);
+        let sig_args = OwnedBytes.init(allocator);
+        let call_args = OwnedBytes.init(allocator);
 
-        try sig_args.appendSlice(allocator, method.args[0].pat);
+        try sig_args.appendSlice(method.args[0].pat);
         let a: usize = 1;
         while (a < method.args.len) {
             if (method.args[a].kind == .Receiver) return DeriveUtilsError.ReceiverNotFirstArg;
-            try sig_args.appendSlice(allocator, ", ");
-            try sig_args.appendSlice(allocator, method.args[a].pat);
-            try sig_args.appendSlice(allocator, ": ");
-            try sig_args.appendSlice(allocator, method.args[a].ty);
+            try sig_args.appendSlice(", ");
+            try sig_args.appendSlice(method.args[a].pat);
+            try sig_args.appendSlice(": ");
+            try sig_args.appendSlice(method.args[a].ty);
 
-            if (a > 1) try call_args.appendSlice(allocator, ", ");
-            try call_args.appendSlice(allocator, method.args[a].pat);
+            if (a > 1) try call_args.appendSlice(", ");
+            try call_args.appendSlice(method.args[a].pat);
             a += 1;
         }
 
-        let arms: std.ArrayListUnmanaged(u8) = .empty;
-        defer arms.deinit(allocator);
+        let arms = OwnedBytes.init(allocator);
         let vi: usize = 0;
         while (vi < _.data.variants.len) {
             const v = _.data.variants[vi];
@@ -241,27 +240,26 @@ pub struct EnumImpl {
                         "            {s}::{s}(x) => <{s} as {s}>::{s}(x),\n",
                         .{ _.data.ident, v.ident, v.field_type, tr, method.ident },
                     );
-                defer allocator.free(line);
-                try arms.appendSlice(allocator, line);
+                defer { unsafe { allocator.free(line); } }
+                try arms.appendSlice(line);
             } else {
                 const line = try std.fmt.allocPrint(
                     allocator,
                     "            {s}::{s}(x) => x.{s}({s}),\n",
                     .{ _.data.ident, v.ident, method.ident, call_args.items },
                 );
-                defer allocator.free(line);
-                try arms.appendSlice(allocator, line);
+                defer { unsafe { allocator.free(line); } }
+                try arms.appendSlice(line);
             }
             vi += 1;
         }
 
-        let attrs_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer attrs_buf.deinit(allocator);
+        let attrs_buf = OwnedBytes.init(allocator);
         let ai: usize = 0;
         while (ai < method.attrs.len) {
-            try attrs_buf.appendSlice(allocator, "    #[");
-            try attrs_buf.appendSlice(allocator, method.attrs[ai]);
-            try attrs_buf.appendSlice(allocator, "]\n");
+            try attrs_buf.appendSlice("    #[");
+            try attrs_buf.appendSlice(method.attrs[ai]);
+            try attrs_buf.appendSlice("]\n");
             ai += 1;
         }
 
@@ -269,13 +267,13 @@ pub struct EnumImpl {
         const ret_part = if (method.return_type.len > 0)
             try std.fmt.allocPrint(allocator, " -> {s}", .{method.return_type})
         else
-            try allocator.dupe(u8, "");
-        defer allocator.free(ret_part);
+            try unsafe { allocator.dupe(u8, "") };
+        defer { unsafe { allocator.free(ret_part); } }
         const where_part = if (method.where_clause.len > 0)
             try std.fmt.allocPrint(allocator, " {s}", .{method.where_clause})
         else
-            try allocator.dupe(u8, "");
-        defer allocator.free(where_part);
+            try unsafe { allocator.dupe(u8, "") };
+        defer { unsafe { allocator.free(where_part); } }
 
         const rendered = try std.fmt.allocPrint(
             allocator,
@@ -317,58 +315,55 @@ pub struct EnumImpl {
     /// Build the complete `#[automatically_derived] impl ... { ... }` Rust code string.
     pub fn build(allocator: std.mem.Allocator): ![]u8 {
         // Merge enum generics + extra_generics
-        let gen_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer gen_buf.deinit(allocator);
+        let gen_buf = OwnedBytes.init(allocator);
         let base_gen = std.mem.trim(u8, _.data.generics, " \t\r\n");
         if (base_gen.len >= 2 and base_gen[0] == '<' and base_gen[base_gen.len - 1] == '>') {
             base_gen = std.mem.trim(u8, base_gen[1 .. base_gen.len - 1], " \t\r\n");
         }
         if (base_gen.len > 0 or _.extra_generics.items.len > 0) {
-            try gen_buf.append(allocator, '<');
+            try gen_buf.appendByte('<');
             let need_comma = false;
             if (base_gen.len > 0) {
-                try gen_buf.appendSlice(allocator, base_gen);
+                try gen_buf.appendSlice(base_gen);
                 need_comma = true;
             }
             let gi: usize = 0;
             while (gi < _.extra_generics.items.len) {
-                if (need_comma) try gen_buf.appendSlice(allocator, ", ");
-                try gen_buf.appendSlice(allocator, _.extra_generics.items[gi]);
+                if (need_comma) try gen_buf.appendSlice(", ");
+                try gen_buf.appendSlice(_.extra_generics.items[gi]);
                 need_comma = true;
                 gi += 1;
             }
-            try gen_buf.append(allocator, '>');
+            try gen_buf.appendByte('>');
         }
 
         // Merge where predicates
-        let where_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer where_buf.deinit(allocator);
+        let where_buf = OwnedBytes.init(allocator);
         const base_where = std.mem.trim(u8, _.data.where_clause, " \t\r\n");
         if (base_where.len > 0 or _.where_predicates.items.len > 0) {
-            try where_buf.appendSlice(allocator, "\nwhere\n");
+            try where_buf.appendSlice("\nwhere\n");
             if (base_where.len > 0) {
                 let bw = base_where;
                 if (std.mem.startsWith(u8, bw, "where")) {
                     bw = std.mem.trim(u8, bw[5..], " \t\r\n");
                 }
-                try where_buf.appendSlice(allocator, "    ");
-                try where_buf.appendSlice(allocator, bw);
-                try where_buf.appendSlice(allocator, ",\n");
+                try where_buf.appendSlice("    ");
+                try where_buf.appendSlice(bw);
+                try where_buf.appendSlice(",\n");
             }
             let wi: usize = 0;
             while (wi < _.where_predicates.items.len) {
-                try where_buf.appendSlice(allocator, "    ");
-                try where_buf.appendSlice(allocator, _.where_predicates.items[wi]);
-                try where_buf.appendSlice(allocator, ",\n");
+                try where_buf.appendSlice("    ");
+                try where_buf.appendSlice(_.where_predicates.items[wi]);
+                try where_buf.appendSlice(",\n");
                 wi += 1;
             }
         }
 
-        let items_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer items_buf.deinit(allocator);
+        let items_buf = OwnedBytes.init(allocator);
         let ii: usize = 0;
         while (ii < _.items.items.len) {
-            try items_buf.appendSlice(allocator, _.items.items[ii]);
+            try items_buf.appendSlice(_.items.items[ii]);
             ii += 1;
         }
 
@@ -377,8 +372,8 @@ pub struct EnumImpl {
         const trait_for = if (tr := _.trait_path)
             try std.fmt.allocPrint(allocator, "{s} for ", .{tr})
         else
-            try allocator.dupe(u8, "");
-        defer allocator.free(trait_for);
+            try unsafe { allocator.dupe(u8, "") };
+        defer { unsafe { allocator.free(trait_for); } }
 
         return std.fmt.allocPrint(
             allocator,
@@ -402,18 +397,17 @@ pub struct EnumImpl {
         const full_trait = if (trait_def.ty_generics.len > 0)
             try std.fmt.allocPrint(allocator, "{s}{s}", .{ trait_path, trait_def.ty_generics })
         else
-            try allocator.dupe(u8, trait_path);
-        defer allocator.free(full_trait);
+            try unsafe { allocator.dupe(u8, trait_path) };
+        defer { unsafe { allocator.free(full_trait); } }
         impl_obj.setTrait(trait_path);
 
         // Collect associated type names (trait's own + supertrait's)
-        let assoc_names: std.ArrayListUnmanaged(struct { is_super: bool, name: []const u8 }) = .empty;
-        defer assoc_names.deinit(allocator);
+        let assoc_names = ManagedVec<struct { is_super: bool, name: []const u8 }>.init(allocator);
         let has_method = false;
         let i: usize = 0;
         while (i < trait_def.items.len) {
             if (trait_def.items[i].kind == .Type) {
-                try assoc_names.append(allocator, .{ .is_super = false, .name = trait_def.items[i].assoc_type_ident });
+                try assoc_names.push(.{ .is_super = false, .name = trait_def.items[i].assoc_type_ident });
             } else if (trait_def.items[i].kind == .Fn) {
                 has_method = true;
             }
@@ -422,19 +416,19 @@ pub struct EnumImpl {
         if (trait_def.supertrait != null) {
             let si: usize = 0;
             while (si < supertrait_assoc_types.len) {
-                try assoc_names.append(allocator, .{ .is_super = true, .name = supertrait_assoc_types[si] });
+                try assoc_names.push(.{ .is_super = true, .name = supertrait_assoc_types[si] });
                 si += 1;
             }
         }
 
         const type_params = try extractTypeParams(allocator, data.generics);
-        defer allocator.free(type_params);
+        defer { unsafe { allocator.free(type_params); } }
 
         const fst = data.firstFieldType();
         if (!has_method or type_params.len > 0) {
             if (!has_method or typeContainsAnyParam(fst, type_params)) {
                 const p0 = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ fst, full_trait });
-                defer allocator.free(p0);
+                defer { unsafe { allocator.free(p0); } }
                 try impl_obj.pushWherePredicate(allocator, p0);
             }
             let vi: usize = 1;
@@ -443,23 +437,22 @@ pub struct EnumImpl {
                 if ((!has_method or typeContainsAnyParam(vty, type_params)) and !std.mem.eql(u8, vty, fst)) {
                     if (assoc_names.items.len == 0) {
                         const pv = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ vty, full_trait });
-                        defer allocator.free(pv);
+                        defer { unsafe { allocator.free(pv); } }
                         try impl_obj.pushWherePredicate(allocator, pv);
                     } else {
-                        let bindings: std.ArrayListUnmanaged(u8) = .empty;
-                        defer bindings.deinit(allocator);
+                        let bindings = OwnedBytes.init(allocator);
                         let ai: usize = 0;
                         while (ai < assoc_names.items.len) {
-                            if (ai > 0) try bindings.appendSlice(allocator, ", ");
+                            if (ai > 0) try bindings.appendSlice(", ");
                             const an = assoc_names.items[ai];
                             const bound_tr = if (an.is_super) (trait_def.supertrait orelse trait_path) else trait_path;
                             const b = try std.fmt.allocPrint(allocator, "{s} = <{s} as {s}>::{s}", .{ an.name, fst, bound_tr, an.name });
-                            defer allocator.free(b);
-                            try bindings.appendSlice(allocator, b);
+                            defer { unsafe { allocator.free(b); } }
+                            try bindings.appendSlice(b);
                             ai += 1;
                         }
                         const pv = try std.fmt.allocPrint(allocator, "{s}: {s}<{s}>", .{ vty, trait_path, bindings.items });
-                        defer allocator.free(pv);
+                        defer { unsafe { allocator.free(pv); } }
                         try impl_obj.pushWherePredicate(allocator, pv);
                     }
                 }

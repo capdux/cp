@@ -1,5 +1,7 @@
 // Source: npm/d3-dsv@3.0.2 (https://github.com/d3/d3-dsv, ISC) | Upstream LOC: 208 -> CP LOC: 244 (117.3%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const QUOTE: u8 = '"';
 const NL: u8 = '\n';
 const CR: u8 = '\r';
@@ -9,21 +11,21 @@ pub struct DsvRow {
     pub allocator: std.mem.Allocator,
     pub fields: []DsvField,
     pub fn get(col: []const u8): ([]const u8)? { for (f of _.fields) { if (std.mem.eql(u8, f.key, col)) return f.value; } return null; }
-    pub fn deinit(*_) { for (f of _.fields) _.allocator.free(f.value); _.allocator.free(_.fields); }
+    pub fn deinit(*_) { for (f of _.fields) unsafe { _.allocator.free(f.value); } unsafe { _.allocator.free(_.fields); } }
 }
 pub struct DsvTable {
     pub allocator: std.mem.Allocator,
     pub columns: [][]u8,
     pub rows: []DsvRow,
     pub fn deinit(*_) {
-        for (i of 0.._.rows.len) _.rows[i].deinit(); _.allocator.free(_.rows);
-        for (c of _.columns) _.allocator.free(c); _.allocator.free(_.columns);
+        for (i of 0.._.rows.len) _.rows[i].deinit(); unsafe { _.allocator.free(_.rows); }
+        for (c of _.columns) unsafe { _.allocator.free(c); } unsafe { _.allocator.free(_.columns); }
     }
 }
 pub struct DsvRows {
     pub allocator: std.mem.Allocator,
     pub rows: [][][]u8,
-    pub fn deinit(*_) { for (row of _.rows) { for (cell of row) _.allocator.free(cell); _.allocator.free(row); } _.allocator.free(_.rows); }
+    pub fn deinit(*_) { for (row of _.rows) { for (cell of row) unsafe { _.allocator.free(cell); } unsafe { _.allocator.free(row); } } unsafe { _.allocator.free(_.rows); } }
 }
 pub struct IsoDate { pub year: i32, pub month: u8, pub day: u8, pub hours: u8 = 0, pub minutes: u8 = 0, pub seconds: u8 = 0, pub milliseconds: u16 = 0, pub valid: bool = true }
 pub const AutoValue = union(enum) { null_val: void, boolean: bool, number: f64, nan_val: void, date: IsoDate, str: []const u8 };
@@ -56,10 +58,10 @@ pub fn inferColumns(a: std.mem.Allocator, rows: []const DsvRow): ![][]const u8 {
 
 const Tok = struct { kind: enum { val, eol, eof }, text: ([]u8)? = null };
 fn unescapeQuotes(a: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty; errdefer out.deinit(a);
+    let out = OwnedBytes.init(a); errdefer out.deinit();
     let i: usize = 0;
-    while (i < s.len) { try out.append(a, s[i]); i += if (s[i] == QUOTE && i + 1 < s.len && s[i + 1] == QUOTE) 2 else 1; }
-    return out.toOwnedSlice(a);
+    while (i < s.len) { try out.appendByte(s[i]); i += if (s[i] == QUOTE && i + 1 < s.len && s[i + 1] == QUOTE) 2 else 1; }
+    return out.toOwnedSlice();
 }
 
 pub struct DsvFormat {
@@ -129,34 +131,34 @@ pub struct DsvFormat {
         let q = false;
         for (ch of s) { if (ch == QUOTE || ch == _.delimiter || ch == NL || ch == CR) { q = true; break; } }
         if (!q) return a.dupe(u8, s);
-        let out = std.ArrayList(u8).empty; errdefer out.deinit(a);
-        try out.append(a, QUOTE);
-        for (ch of s) { if (ch == QUOTE) try out.append(a, QUOTE); try out.append(a, ch); }
-        try out.append(a, QUOTE);
-        return out.toOwnedSlice(a);
+        let out = OwnedBytes.init(a); errdefer out.deinit();
+        try out.appendByte(QUOTE);
+        for (ch of s) { if (ch == QUOTE) try out.appendByte(QUOTE); try out.appendByte(ch); }
+        try out.appendByte(QUOTE);
+        return out.toOwnedSlice();
     }
 
     pub fn formatRow(a: std.mem.Allocator, row: []const []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty; errdefer out.deinit(a);
-        for (i of 0..row.len) { if (i > 0) try out.append(a, _.delimiter); const c = try _.formatValue(a, row[i]); defer a.free(c); try out.appendSlice(a, c); }
-        return out.toOwnedSlice(a);
+        let out = OwnedBytes.init(a); errdefer out.deinit();
+        for (i of 0..row.len) { if (i > 0) try out.appendByte(_.delimiter); const c = try _.formatValue(a, row[i]); defer a.free(c); try out.appendSlice(c); }
+        return out.toOwnedSlice();
     }
 
     pub fn formatRows(a: std.mem.Allocator, rows: []const []const []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty; errdefer out.deinit(a);
-        for (i of 0..rows.len) { if (i > 0) try out.append(a, NL); const l = try _.formatRow(a, rows[i]); defer a.free(l); try out.appendSlice(a, l); }
-        return out.toOwnedSlice(a);
+        let out = OwnedBytes.init(a); errdefer out.deinit();
+        for (i of 0..rows.len) { if (i > 0) try out.appendByte(NL); const l = try _.formatRow(a, rows[i]); defer a.free(l); try out.appendSlice(l); }
+        return out.toOwnedSlice();
     }
 
     pub fn formatBody(a: std.mem.Allocator, rows: []const DsvRow, columns: ([]const []const u8)?): ![]u8 {
         let inf: ([][]const u8)? = null; defer if (v := inf) a.free(v);
         const cols: []const []const u8 = columns orelse blk: { const v = try inferColumns(a, rows); inf = v; break :blk v; };
-        let out = std.ArrayList(u8).empty; errdefer out.deinit(a);
+        let out = OwnedBytes.init(a); errdefer out.deinit();
         for (r of 0..rows.len) {
-            if (r > 0) try out.append(a, NL);
-            for (c of 0..cols.len) { if (c > 0) try out.append(a, _.delimiter); const v = try _.formatValue(a, rows[r].get(cols[c])); defer a.free(v); try out.appendSlice(a, v); }
+            if (r > 0) try out.appendByte(NL);
+            for (c of 0..cols.len) { if (c > 0) try out.appendByte(_.delimiter); const v = try _.formatValue(a, rows[r].get(cols[c])); defer a.free(v); try out.appendSlice(v); }
         }
-        return out.toOwnedSlice(a);
+        return out.toOwnedSlice();
     }
 
     pub fn format(a: std.mem.Allocator, rows: []const DsvRow, columns: ([]const []const u8)?): ![]u8 {

@@ -3,6 +3,8 @@
 // CopyBothResponse), BackendMockEncoder for loopback testing, and Postgres URI serializer.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU16BE, readU32BE, writeU16BE, writeU32BE } from "cap:bin";
 import { WireFormat } from "./types.cp";
 import { PostgresOptions, SslMode } from "./startup.cp";
@@ -63,32 +65,31 @@ pub fn parseNegotiateProtocolVersion(alloc: std.mem.Allocator, payload: []const 
 
 /// Serialize `PostgresOptions` back to a canonical `postgres://` connection URI.
 pub fn formatPostgresUrl(alloc: std.mem.Allocator, opts: PostgresOptions, redactPassword: bool): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "postgres://");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("postgres://");
     if (opts.user.len > 0) {
-        try out.appendSlice(alloc, opts.user);
+        try out.appendSlice(opts.user);
         if (opts.password.len > 0) {
-            try out.append(alloc, ':');
+            try out.appendByte(':');
             if (redactPassword) {
-                try out.appendSlice(alloc, "***");
+                try out.appendSlice("***");
             } else {
-                try out.appendSlice(alloc, opts.password);
+                try out.appendSlice(opts.password);
             }
         }
-        try out.append(alloc, '@');
+        try out.appendByte('@');
     }
     if (std.mem.indexOfScalar(u8, opts.host, ':') != null) {
-        try out.append(alloc, '[');
-        try out.appendSlice(alloc, opts.host);
-        try out.append(alloc, ']');
+        try out.appendByte('[');
+        try out.appendSlice(opts.host);
+        try out.appendByte(']');
     } else {
-        try out.appendSlice(alloc, opts.host);
+        try out.appendSlice(opts.host);
     }
     const portStr = try std.fmt.allocPrint(alloc, ":{d}/", .{ opts.port });
-    defer alloc.free(portStr);
-    try out.appendSlice(alloc, portStr);
-    try out.appendSlice(alloc, opts.database);
+    defer { unsafe { alloc.free(portStr); } }
+    try out.appendSlice(portStr);
+    try out.appendSlice(opts.database);
 
     const sslStr = switch (opts.ssl) {
         SslMode.Disable => "disable",
@@ -99,13 +100,13 @@ pub fn formatPostgresUrl(alloc: std.mem.Allocator, opts: PostgresOptions, redact
         SslMode.VerifyFull => "verify-full",
     };
     const qs = try std.fmt.allocPrint(alloc, "?sslmode={s}", .{ sslStr });
-    defer alloc.free(qs);
-    try out.appendSlice(alloc, qs);
+    defer { unsafe { alloc.free(qs); } }
+    try out.appendSlice(qs);
     if (opts.applicationName.len > 0) {
-        try out.appendSlice(alloc, "&application_name=");
-        try out.appendSlice(alloc, opts.applicationName);
+        try out.appendSlice("&application_name=");
+        try out.appendSlice(opts.applicationName);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Backend wire frame builder for deterministic protocol loopback and unit tests.
@@ -142,12 +143,11 @@ pub struct BackendFrameBuilder {
     }
 
     pub fn writeParamStatus(*_, alloc: std.mem.Allocator, name: string, value: string): void! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, name);
-        try p.append(alloc, 0);
-        try p.appendSlice(alloc, value);
-        try p.append(alloc, 0);
+        let p = OwnedBytes.init(alloc);
+        try p.appendSlice(name);
+        try p.appendByte(0);
+        try p.appendSlice(value);
+        try p.appendByte(0);
         try _.appendFrame(alloc, BE_PARAM_STATUS, p.items);
     }
 
@@ -174,16 +174,15 @@ pub struct BackendFrameBuilder {
     }
 
     pub fn writeRowDescription(*_, alloc: std.mem.Allocator, cols: []const ColumnMeta): void! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
+        let p = OwnedBytes.init(alloc);
         let cnt: [2]u8 = undefined;
         writeU16BE(&cnt, 0, u16(cols.len));
-        try p.appendSlice(alloc, &cnt);
+        try p.appendSlice(&cnt);
         let i: usize = 0;
         while (i < cols.len) {
             const c = cols[i];
-            try p.appendSlice(alloc, c.name);
-            try p.append(alloc, 0);
+            try p.appendSlice(c.name);
+            try p.appendByte(0);
             let meta: [18]u8 = undefined;
             writeU32BE(&meta, 0, c.tableOid);
             const attrU: u16 = @bitCast(c.columnAttr);
@@ -194,29 +193,28 @@ pub struct BackendFrameBuilder {
             const modU: u32 = @bitCast(c.typeMod);
             writeU32BE(&meta, 12, modU);
             writeU16BE(&meta, 16, if (c.format == WireFormat.Binary) 1 else 0);
-            try p.appendSlice(alloc, &meta);
+            try p.appendSlice(&meta);
             i += 1;
         }
         try _.appendFrame(alloc, BE_ROW_DESCRIPTION, p.items);
     }
 
     pub fn writeDataRow(*_, alloc: std.mem.Allocator, cells: []const ([]const u8)?): void! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
+        let p = OwnedBytes.init(alloc);
         let cnt: [2]u8 = undefined;
         writeU16BE(&cnt, 0, u16(cells.len));
-        try p.appendSlice(alloc, &cnt);
+        try p.appendSlice(&cnt);
         let i: usize = 0;
         while (i < cells.len) {
             let lenBuf: [4]u8 = undefined;
             if (cell := cells[i]) {
                 writeU32BE(&lenBuf, 0, u32(cell.len));
-                try p.appendSlice(alloc, &lenBuf);
-                try p.appendSlice(alloc, cell);
+                try p.appendSlice(&lenBuf);
+                try p.appendSlice(cell);
             } else {
                 const neg: u32 = @bitCast(@as(i32, -1));
                 writeU32BE(&lenBuf, 0, neg);
-                try p.appendSlice(alloc, &lenBuf);
+                try p.appendSlice(&lenBuf);
             }
             i += 1;
         }
@@ -224,40 +222,37 @@ pub struct BackendFrameBuilder {
     }
 
     pub fn writeCommandComplete(*_, alloc: std.mem.Allocator, tag: string): void! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.appendSlice(alloc, tag);
-        try p.append(alloc, 0);
+        let p = OwnedBytes.init(alloc);
+        try p.appendSlice(tag);
+        try p.appendByte(0);
         try _.appendFrame(alloc, BE_COMMAND_COMPLETE, p.items);
     }
 
     pub fn writeErrorResponse(*_, alloc: std.mem.Allocator, severity: string, code: string, message: string): void! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
-        try p.append(alloc, 'S');
-        try p.appendSlice(alloc, severity);
-        try p.append(alloc, 0);
-        try p.append(alloc, 'C');
-        try p.appendSlice(alloc, code);
-        try p.append(alloc, 0);
-        try p.append(alloc, 'M');
-        try p.appendSlice(alloc, message);
-        try p.append(alloc, 0);
-        try p.append(alloc, 0);
+        let p = OwnedBytes.init(alloc);
+        try p.appendByte('S');
+        try p.appendSlice(severity);
+        try p.appendByte(0);
+        try p.appendByte('C');
+        try p.appendSlice(code);
+        try p.appendByte(0);
+        try p.appendByte('M');
+        try p.appendSlice(message);
+        try p.appendByte(0);
+        try p.appendByte(0);
         try _.appendFrame(alloc, BE_ERROR_RESPONSE, p.items);
     }
 
     pub fn writeNotification(*_, alloc: std.mem.Allocator, pid: i32, channel: string, payload: string): void! {
-        let p: std.ArrayListUnmanaged(u8) = .empty;
-        defer p.deinit(alloc);
+        let p = OwnedBytes.init(alloc);
         let pidBuf: [4]u8 = undefined;
         const pu: u32 = @bitCast(pid);
         writeU32BE(&pidBuf, 0, pu);
-        try p.appendSlice(alloc, &pidBuf);
-        try p.appendSlice(alloc, channel);
-        try p.append(alloc, 0);
-        try p.appendSlice(alloc, payload);
-        try p.append(alloc, 0);
+        try p.appendSlice(&pidBuf);
+        try p.appendSlice(channel);
+        try p.appendByte(0);
+        try p.appendSlice(payload);
+        try p.appendByte(0);
         try _.appendFrame(alloc, BE_NOTIFICATION, p.items);
     }
 }

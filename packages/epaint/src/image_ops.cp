@@ -1,5 +1,7 @@
 // packages/epaint/src/image_ops.cp — Pixel manipulation, geometric transforms, resampling & atlas diagnostics for ColorImage, FontImage & TextureAtlas (epaint::image / texture_atlas)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Pos2, pos2, Rect, Vec2, vec2 } from "../../emath/src/index.cp";
 import { Color32 } from "../../ecolor/src/index.cp";
 import { ColorImage, FontImage, FontColorTransferFunction } from "./image.cp";
@@ -8,15 +10,14 @@ import { TextureAtlas } from "./texture_atlas.cp";
 /// Create a `ColorImage` from packed 24-bit RGB bytes (`3 * width * height`), setting alpha to 255.
 pub fn colorImageFromRgb(alloc: std.mem.Allocator, size: [2]usize, rgb: []const u8): ColorImage! {
     const count = size[0] * size[1];
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, count);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(count);
     for (i of 0..count) {
         const base = i * 3;
         if (base + 2 < rgb.len) {
-            try pixels.append(alloc, Color32.fromRgb(rgb[base], rgb[base + 1], rgb[base + 2]));
+            try pixels.push(Color32.fromRgb(rgb[base], rgb[base + 1], rgb[base + 2]));
         } else {
-            try pixels.append(alloc, Color32.BLACK);
+            try pixels.push(Color32.BLACK);
         }
     }
     return ColorImage{
@@ -29,15 +30,14 @@ pub fn colorImageFromRgb(alloc: std.mem.Allocator, size: [2]usize, rgb: []const 
 /// Create a `ColorImage` from premultiplied 32-bit RGBA bytes (`4 * width * height`).
 pub fn colorImageFromRgbaPremultiplied(alloc: std.mem.Allocator, size: [2]usize, rgba: []const u8): ColorImage! {
     const count = size[0] * size[1];
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, count);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(count);
     for (i of 0..count) {
         const base = i * 4;
         if (base + 3 < rgba.len) {
-            try pixels.append(alloc, Color32.fromRgbaPremultiplied(rgba[base], rgba[base + 1], rgba[base + 2], rgba[base + 3]));
+            try pixels.push(Color32.fromRgbaPremultiplied(rgba[base], rgba[base + 1], rgba[base + 2], rgba[base + 3]));
         } else {
-            try pixels.append(alloc, Color32.TRANSPARENT);
+            try pixels.push(Color32.TRANSPARENT);
         }
     }
     return ColorImage{
@@ -73,14 +73,13 @@ pub fn cropColorImage(
     const cw = @min(crop_size[0], sw - x0);
     const ch = @min(crop_size[1], sh - y0);
 
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, cw * ch);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(cw * ch);
 
     for (y of 0..ch) {
         const row_off = (y0 + usize(y)) * sw + x0;
         for (x of 0..cw) {
-            try pixels.append(alloc, src.pixels.items[row_off + usize(x)]);
+            try pixels.push(src.pixels.items[row_off + usize(x)]);
         }
     }
     return ColorImage{
@@ -149,14 +148,13 @@ pub fn blitColorImageAlpha(dst: *ColorImage, src: *const ColorImage, dst_origin:
 pub fn flipColorImageHorizontal(alloc: std.mem.Allocator, src: *const ColorImage): ColorImage! {
     const w = src.resolution[0];
     const h = src.resolution[1];
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, w * h);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(w * h);
 
     for (y of 0..h) {
         const row_off = usize(y) * w;
         for (x of 0..w) {
-            try pixels.append(alloc, src.pixels.items[row_off + (w - 1 - usize(x))]);
+            try pixels.push(src.pixels.items[row_off + (w - 1 - usize(x))]);
         }
     }
     return ColorImage{
@@ -170,14 +168,13 @@ pub fn flipColorImageHorizontal(alloc: std.mem.Allocator, src: *const ColorImage
 pub fn flipColorImageVertical(alloc: std.mem.Allocator, src: *const ColorImage): ColorImage! {
     const w = src.resolution[0];
     const h = src.resolution[1];
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, w * h);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(w * h);
 
     for (y of 0..h) {
         const src_row = (h - 1 - usize(y)) * w;
         for (x of 0..w) {
-            try pixels.append(alloc, src.pixels.items[src_row + usize(x)]);
+            try pixels.push(src.pixels.items[src_row + usize(x)]);
         }
     }
     return ColorImage{
@@ -245,21 +242,20 @@ pub fn resizeColorImageNearest(alloc: std.mem.Allocator, src: *const ColorImage,
     const dh = new_size[1];
     const sw = src.resolution[0];
     const sh = src.resolution[1];
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, dw * dh);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(dw * dh);
 
     if (sw == 0 || sh == 0) {
         for (px_i of 0..(dw * dh)) {
             * = px_i;
-            try pixels.append(alloc, Color32.TRANSPARENT);
+            try pixels.push(Color32.TRANSPARENT);
         }
     } else {
         for (y of 0..dh) {
             const sy = (usize(y) * sh) / @max(1, dh);
             for (x of 0..dw) {
                 const sx = (usize(x) * sw) / @max(1, dw);
-                try pixels.append(alloc, src.pixels.items[sy * sw + sx]);
+                try pixels.push(src.pixels.items[sy * sw + sx]);
             }
         }
     }
@@ -280,14 +276,13 @@ pub fn resizeColorImageBilinear(alloc: std.mem.Allocator, src: *const ColorImage
     const dh = new_size[1];
     const sw = src.resolution[0];
     const sh = src.resolution[1];
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, dw * dh);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(dw * dh);
 
     if (sw == 0 || sh == 0 || dw == 0 || dh == 0) {
         for (px_i of 0..(dw * dh)) {
             * = px_i;
-            try pixels.append(alloc, Color32.TRANSPARENT);
+            try pixels.push(Color32.TRANSPARENT);
         }
         return ColorImage{ resolution: [dw, dh], source_size: vec2(f32(dw), f32(dh)), pixels: pixels };
     }
@@ -322,7 +317,7 @@ pub fn resizeColorImageBilinear(alloc: std.mem.Allocator, src: *const ColorImage
             const a1 = lerpChannel(c01.a(), c11.a(), tx);
             const a = a0 + (a1 - a0) * ty;
 
-            try pixels.append(alloc, Color32.fromRgbaPremultiplied(
+            try pixels.push(Color32.fromRgbaPremultiplied(
                 @as(u8, @intFromFloat(std.math.clamp(@round(r), 0.0, 255.0))),
                 @as(u8, @intFromFloat(std.math.clamp(@round(g), 0.0, 255.0))),
                 @as(u8, @intFromFloat(std.math.clamp(@round(b), 0.0, 255.0))),
@@ -339,14 +334,13 @@ pub fn resizeColorImageBilinear(alloc: std.mem.Allocator, src: *const ColorImage
 
 /// Convert a `ColorImage` to Rec.709 luminance grayscale, preserving alpha.
 pub fn colorImageToGrayscale(alloc: std.mem.Allocator, src: *const ColorImage): ColorImage! {
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, src.pixels.items.len);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(src.pixels.items.len);
 
     for (c of src.pixels.items) {
         const lum_f = 0.2126 * @as(f32, @floatFromInt(c.r())) + 0.7152 * @as(f32, @floatFromInt(c.g())) + 0.0722 * @as(f32, @floatFromInt(c.b()));
         const l: u8 = @intFromFloat(std.math.clamp(@round(lum_f), 0.0, 255.0));
-        try pixels.append(alloc, Color32.fromRgbaPremultiplied(l, l, l, c.a()));
+        try pixels.push(Color32.fromRgbaPremultiplied(l, l, l, c.a()));
     }
     return ColorImage{
         resolution: src.resolution,
@@ -465,9 +459,8 @@ pub fn fontImageToColorImage(
 ): ColorImage! {
     const w = font_img.size[0];
     const h = font_img.size[1];
-    let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-    errdefer pixels.deinit(alloc);
-    try pixels.ensureTotalCapacity(alloc, w * h);
+    let pixels = ManagedVec<Color32>.init(alloc);
+    try pixels.reserve(w * h);
 
     for (cov of font_img.pixels.items) {
         const cov_c = transfer.colorFromCoverage(std.math.clamp(cov, 0.0, 1.0));
@@ -476,7 +469,7 @@ pub fn fontImageToColorImage(
         const g: u8 = @intFromFloat(std.math.clamp(@round(@as(f32, @floatFromInt(tint.g())) * a_f), 0.0, 255.0));
         const b: u8 = @intFromFloat(std.math.clamp(@round(@as(f32, @floatFromInt(tint.b())) * a_f), 0.0, 255.0));
         const a: u8 = @intFromFloat(std.math.clamp(@round(@as(f32, @floatFromInt(tint.a())) * a_f), 0.0, 255.0));
-        try pixels.append(alloc, Color32.fromRgbaPremultiplied(r, g, b, a));
+        try pixels.push(Color32.fromRgbaPremultiplied(r, g, b, a));
     }
     return ColorImage{
         resolution: [w, h],

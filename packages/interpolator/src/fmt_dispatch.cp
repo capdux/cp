@@ -226,7 +226,7 @@ pub fn checkContextForTemplate(
     detail_out: (*ErrorDetail)?,
 )! {
     const reqs = try inspectTemplate(allocator, tmpl);
-    defer allocator.free(reqs);
+    defer { unsafe { allocator.free(reqs); } }
 
     for (i of 0..reqs.len) {
         const req = reqs[i];

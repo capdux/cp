@@ -206,16 +206,16 @@ pub struct DeltaCoder {
 
     /// Allocates and returns a delta-encoded copy of `src`. Caller owns the returned slice.
     pub fn encodeAlloc(*_, allocator: std.mem.Allocator, src: []const u8): ![]u8 {
-        const out = try allocator.alloc(u8, src.len);
-        errdefer allocator.free(out);
+        const out = try unsafe { allocator.alloc(u8, src.len) };
+        errdefer { unsafe { allocator.free(out); } }
         * = try _.encodeSlice(src, out);
         return out;
     }
 
     /// Allocates and returns a delta-decoded copy of `src`. Caller owns the returned slice.
     pub fn decodeAlloc(*_, allocator: std.mem.Allocator, src: []const u8): ![]u8 {
-        const out = try allocator.alloc(u8, src.len);
-        errdefer allocator.free(out);
+        const out = try unsafe { allocator.alloc(u8, src.len) };
+        errdefer { unsafe { allocator.free(out); } }
         * = try _.decodeSlice(src, out);
         return out;
     }
@@ -310,8 +310,8 @@ pub struct DeltaReader {
     /// Reads and decodes all remaining bytes into a freshly allocated slice.
     pub fn readToEndAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
         const rem = _.remaining();
-        const out = try allocator.alloc(u8, rem);
-        errdefer allocator.free(out);
+        const out = try unsafe { allocator.alloc(u8, rem) };
+        errdefer { unsafe { allocator.free(out); } }
         if (rem > 0) {
             * = _.read(out);
         }

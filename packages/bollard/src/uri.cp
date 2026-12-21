@@ -2,6 +2,8 @@
 // Mirrors `crates.io/bollard@0.22.0/src/uri.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Hex } from "cap:encoding";
 import { BollardError, BollardErrorKind } from "./errors.cp";
 
@@ -179,30 +181,29 @@ pub fn encodeQueryComponentAlloc(alloc: std.mem.Allocator, value: []const u8): !
 
 /// Percent-decode a slice into a newly allocated buffer.
 pub fn percentDecodeAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             const hi = Hex.nibbleValue(input[i + 1]);
             const lo = Hex.nibbleValue(input[i + 2]);
             if (hi != 0xFF && lo != 0xFF) {
-                try out.append(alloc, (hi << 4) | lo);
+                try out.appendByte((hi << 4) | lo);
                 i += 3;
                 continue;
             }
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Rejects paths containing `.` or `..` segments once percent-decoded, as both URL parsers
 /// and the Docker daemon would resolve them and let an identifier escape its position in the path.
 pub fn checkDotSegments(alloc: std.mem.Allocator, path: []const u8): !BollardError {
     const decoded = try percentDecodeAlloc(alloc, path);
-    defer alloc.free(decoded);
+    defer { unsafe { alloc.free(decoded); } }
     let iter = std.mem.splitScalar(u8, decoded, '/');
     while (seg := iter.next()) {
         if (std.mem.eql(u8, seg, ".") || std.mem.eql(u8, seg, "..")) {
@@ -256,9 +257,9 @@ pub struct QueryBuilder {
             try _.buf.append(alloc, '&');
         }
         const ek = try encodeQueryComponentAlloc(alloc, key);
-        defer alloc.free(ek);
+        defer { unsafe { alloc.free(ek); } }
         const ev = try encodeQueryComponentAlloc(alloc, value);
-        defer alloc.free(ev);
+        defer { unsafe { alloc.free(ev); } }
         try _.buf.appendSlice(alloc, ek);
         try _.buf.append(alloc, '=');
         try _.buf.appendSlice(alloc, ev);
@@ -301,7 +302,7 @@ pub struct Uri {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.encoded.len > 0) {
-            alloc.free(_.encoded);
+            unsafe { alloc.free(_.encoded); }
             _.encoded = [];
         }
     }
@@ -331,11 +332,11 @@ pub struct Uri {
     /// Encode the socket host according to transport type (hex-encoding unix socket / named pipe paths).
     pub static fn socketHostAlloc(alloc: std.mem.Allocator, socket: []const u8, client_type: ClientType): ![]u8 {
         if (client_type.kind == ClientTypeKind.Unix || client_type.kind == ClientTypeKind.NamedPipe) {
-            const out = try alloc.alloc(u8, Hex.encodedLen(socket.len));
+            const out = try unsafe { alloc.alloc(u8, Hex.encodedLen(socket.len)) };
             const written = Hex.encodeLower(socket, out);
             return out[0..written];
         }
-        return alloc.dupe(u8, socket);
+        return unsafe { alloc.dupe(u8, socket) };
     }
 
     /// Build a complete Docker API URI with optional `/v{major}.{minor}` prefix and query string.
@@ -358,42 +359,41 @@ pub struct Uri {
 
         const scheme = client_type.scheme();
         const host = try Uri.socketHostAlloc(alloc, socket, client_type);
-        defer alloc.free(host);
+        defer { unsafe { alloc.free(host); } }
 
         const safe_path = try encodePathCharsAlloc(alloc, req_path);
-        defer alloc.free(safe_path);
+        defer { unsafe { alloc.free(safe_path); } }
 
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        try buf.appendSlice(alloc, scheme);
-        try buf.appendSlice(alloc, "://");
-        try buf.appendSlice(alloc, host);
+        try buf.appendSlice(scheme);
+        try buf.appendSlice("://");
+        try buf.appendSlice(host);
 
         const path_start = buf.items.len;
         if (ver := client_version) {
             let vbuf: [48]u8 = undefined;
             const vprefix = std.fmt.bufPrint(&vbuf, "/v{d}.{d}", .{ ver.major_version, ver.minor_version }) catch "/v1.57";
-            try buf.appendSlice(alloc, vprefix);
+            try buf.appendSlice(vprefix);
         }
         if (safe_path.len == 0 || safe_path[0] != '/') {
-            try buf.append(alloc, '/');
+            try buf.appendByte('/');
         }
-        try buf.appendSlice(alloc, safe_path);
+        try buf.appendSlice(safe_path);
 
         let query_start: usize? = null;
         if (q := query_str) {
             if (q.len > 0) {
-                try buf.append(alloc, '?');
+                try buf.appendByte('?');
                 query_start = buf.items.len;
-                try buf.appendSlice(alloc, q);
+                try buf.appendSlice(q);
             }
         }
 
         return UriParseResult {
             ok: true,
             uri: Uri {
-                encoded: try buf.toOwnedSlice(alloc),
+                encoded: try buf.toOwnedSlice(),
                 path_start: path_start,
                 query_start: query_start,
             },

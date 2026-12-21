@@ -2,6 +2,8 @@
 // Mirrors `figment::value::value`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { Profile } from "../profile.cp";
 import { CaseOrder } from "../uncased.cp";
@@ -313,8 +315,8 @@ pub struct FigmentDict {
             _.entries.items[idx].value = val;
             return;
         }
-        const owned_key = alloc.dupe(u8, key)?;
-        errdefer alloc.free(owned_key);
+        const owned_key = unsafe { alloc.dupe(u8, key) }?;
+        errdefer { unsafe { alloc.free(owned_key); } }
         const pos = _.lowerBound(key);
         _.entries.insert(alloc, pos, DictEntry{
             key: owned_key,
@@ -349,7 +351,7 @@ pub struct FigmentDict {
         if (idx := _.findIndex(key)) {
             const entry = _.entries.orderedRemove(idx);
             if (entry.key_owned && entry.key.len > 0) {
-                alloc.free(entry.key);
+                unsafe { alloc.free(entry.key); }
             }
             return entry.value;
         }
@@ -382,8 +384,8 @@ pub struct FigmentDict {
         errdefer out.deinit(alloc);
         out.entries.ensureTotalCapacity(alloc, _.entries.items.len)?;
         for (entry of _.entries.items) {
-            const k = alloc.dupe(u8, entry.key)?;
-            errdefer alloc.free(k);
+            const k = unsafe { alloc.dupe(u8, entry.key) }?;
+            errdefer { unsafe { alloc.free(k); } }
             const v = entry.value.clone(alloc)?;
             out.entries.appendAssumeCapacity(DictEntry{
                 key: k,
@@ -398,7 +400,7 @@ pub struct FigmentDict {
     fn deinit(*_, alloc: std.mem.Allocator) {
         for (*entry of _.entries.items) {
             if (entry.key_owned && entry.key.len > 0) {
-                alloc.free(entry.key);
+                unsafe { alloc.free(entry.key); }
             }
             entry.value.deinit(alloc);
         }
@@ -571,7 +573,7 @@ pub struct Value {
     }
 
     static fn fromStrOwned(alloc: std.mem.Allocator, s: []const u8): Value! {
-        const dup = alloc.dupe(u8, s)?;
+        const dup = unsafe { alloc.dupe(u8, s) }?;
         return Value{ kind: .String, tag_val: Tag.Default(), str_val: dup, str_owned: true };
     }
 
@@ -856,7 +858,7 @@ pub struct Value {
         return switch (_.kind) {
             .String => blk: {
                 if (_.str_owned) {
-                    const dup = alloc.dupe(u8, _.str_val)?;
+                    const dup = unsafe { alloc.dupe(u8, _.str_val) }?;
                     break :blk Value{ kind: .String, tag_val: _.tag_val, str_val: dup, str_owned: true };
                 }
                 break :blk Value{ kind: .String, tag_val: _.tag_val, str_val: _.str_val, str_owned: false };
@@ -870,12 +872,12 @@ pub struct Value {
                 break :blk Value{ kind: .Dict, tag_val: _.tag_val, dict_val: d };
             },
             .Array => blk: {
-                let arr = std.ArrayList(Value).empty;
+                let arr = ManagedVec<Value>.init(alloc);
                 errdefer {
                     for (*item of arr.items) item.deinit(alloc);
-                    arr.deinit(alloc);
+                    arr.deinit();
                 }
-                arr.ensureTotalCapacity(alloc, _.array_val.items.len)?;
+                arr.reserve(_.array_val.items.len)?;
                 for (item of _.array_val.items) {
                     const cloned = item.clone(alloc)?;
                     arr.appendAssumeCapacity(cloned);
@@ -889,7 +891,7 @@ pub struct Value {
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == .String) {
             if (_.str_owned && _.str_val.len > 0) {
-                alloc.free(_.str_val);
+                unsafe { alloc.free(_.str_val); }
             }
             _.str_val = "";
             _.str_owned = false;

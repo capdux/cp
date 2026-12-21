@@ -65,7 +65,7 @@ pub struct BinaryParser {
     pub last_err: anyerror? = null,
 
     pub static fn init(alloc: std.mem.Allocator, data: []const u8): !BinaryParser {
-        let root = try alloc.create(Vars);
+        let root = try unsafe { alloc.create(Vars) };
         root.* = Vars.init(alloc);
         return BinaryParser {
             alloc: alloc,
@@ -78,7 +78,7 @@ pub struct BinaryParser {
 
     pub fn deinit(*_) {
         _.root_vars.deinit();
-        _.alloc.destroy(_.root_vars);
+        unsafe { _.alloc.destroy(_.root_vars); }
     }
 
     fn setVar(*_, name: []const u8, val: VarValue) {

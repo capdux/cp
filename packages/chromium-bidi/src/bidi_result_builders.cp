@@ -123,7 +123,7 @@ pub fn buildGetClientWindowsResult(alloc: std.mem.Allocator, windows: []const Cl
             ",\"active\":{s},\"state\":\"{s}\",\"x\":{d},\"y\":{d},\"width\":{d},\"height\":{d}}}",
             .{ if (w.active) "true" else "false", clientWindowStateStr(w.state), w.x, w.y, w.width, w.height },
         );
-        defer alloc.free(tail);
+        defer { unsafe { alloc.free(tail); } }
         try out.appendSlice(alloc, tail);
         i += 1;
     }
@@ -217,7 +217,7 @@ pub fn buildGetCookiesResult(alloc: std.mem.Allocator, cookies: []const BidiCook
             ",\"size\":{d},\"httpOnly\":{s},\"secure\":{s},\"sameSite\":\"{s}\"}}",
             .{ c.byteSize(), if (c.httpOnly) "true" else "false", if (c.secure) "true" else "false", sameSiteStr(c.sameSite) },
         );
-        defer alloc.free(flags);
+        defer { unsafe { alloc.free(flags); } }
         try out.appendSlice(alloc, flags);
         i += 1;
     }

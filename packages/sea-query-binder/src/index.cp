@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const BinderError = error{
     UnsupportedValue,
     OutOfRange,
@@ -201,10 +203,10 @@ pub struct BoundQuery {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.sql);
+        unsafe { _.allocator.free(_.sql); }
         let i: usize = 0;
         while (i < _.args.items.len) {
-            _.allocator.free(_.args.items[i].encoded);
+            unsafe { _.allocator.free(_.args.items[i].encoded); }
             i += 1;
         }
         _.args.deinit(_.allocator);
@@ -229,24 +231,23 @@ fn formatUuidHex(allocator: std.mem.Allocator, bytes: [16]u8): ![]u8 {
 }
 
 fn formatBytesHex(allocator: std.mem.Allocator, bytes: []const u8, prefix: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, prefix);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(prefix);
     const hex_chars = "0123456789abcdef";
     let i: usize = 0;
     while (i < bytes.len) {
-        try out.append(allocator, hex_chars[bytes[i] >> 4]);
-        try out.append(allocator, hex_chars[bytes[i] & 0x0f]);
+        try out.appendByte(hex_chars[bytes[i] >> 4]);
+        try out.appendByte(hex_chars[bytes[i] & 0x0f]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Bind a single `SqlValue` according to PostgreSQL wire/type rules (mirrors `sqlx_postgres.rs`).
 pub fn bindPostgresArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !BoundArg {
     switch (val.kind) {
-        .null_val => return BoundArg{ .index = idx, .sql_type = "NULL", .encoded = try allocator.dupe(u8, "NULL"), .is_null = true },
-        .bool_val => return BoundArg{ .index = idx, .sql_type = "BOOL", .encoded = try allocator.dupe(u8, if (val.bool_v) "true" else "false"), .is_null = false },
+        .null_val => return BoundArg{ .index = idx, .sql_type = "NULL", .encoded = try unsafe { allocator.dupe(u8, "NULL") }, .is_null = true },
+        .bool_val => return BoundArg{ .index = idx, .sql_type = "BOOL", .encoded = try unsafe { allocator.dupe(u8, if (val.bool_v) "true" else "false") }, .is_null = false },
         .tiny_int => return BoundArg{ .index = idx, .sql_type = "INT2", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.i64_v}), .is_null = false },
         .small_int => return BoundArg{ .index = idx, .sql_type = "INT2", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.i64_v}), .is_null = false },
         .int_val => return BoundArg{ .index = idx, .sql_type = "INT4", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.i64_v}), .is_null = false },
@@ -260,19 +261,19 @@ pub fn bindPostgresArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue):
         },
         .float_val => return BoundArg{ .index = idx, .sql_type = "FLOAT4", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.f64_v}), .is_null = false },
         .double_val => return BoundArg{ .index = idx, .sql_type = "FLOAT8", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.f64_v}), .is_null = false },
-        .string_val, .char_val => return BoundArg{ .index = idx, .sql_type = "TEXT", .encoded = try allocator.dupe(u8, val.str_v), .is_null = false },
+        .string_val, .char_val => return BoundArg{ .index = idx, .sql_type = "TEXT", .encoded = try unsafe { allocator.dupe(u8, val.str_v) }, .is_null = false },
         .bytes_val => return BoundArg{ .index = idx, .sql_type = "BYTEA", .encoded = try formatBytesHex(allocator, val.bytes_v, "\\x"), .is_null = false },
-        .json_val => return BoundArg{ .index = idx, .sql_type = "JSONB", .encoded = try allocator.dupe(u8, val.str_v), .is_null = false },
+        .json_val => return BoundArg{ .index = idx, .sql_type = "JSONB", .encoded = try unsafe { allocator.dupe(u8, val.str_v) }, .is_null = false },
         .uuid_val => return BoundArg{ .index = idx, .sql_type = "UUID", .encoded = try formatUuidHex(allocator, val.uuid_v), .is_null = false },
-        .decimal_val => return BoundArg{ .index = idx, .sql_type = "NUMERIC", .encoded = try allocator.dupe(u8, val.str_v), .is_null = false },
+        .decimal_val => return BoundArg{ .index = idx, .sql_type = "NUMERIC", .encoded = try unsafe { allocator.dupe(u8, val.str_v) }, .is_null = false },
     }
 }
 
 /// Bind a single `SqlValue` according to MySQL wire/type rules (mirrors `sqlx_mysql.rs`).
 pub fn bindMysqlArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !BoundArg {
     switch (val.kind) {
-        .null_val => return BoundArg{ .index = idx, .sql_type = "NULL", .encoded = try allocator.dupe(u8, "NULL"), .is_null = true },
-        .bool_val => return BoundArg{ .index = idx, .sql_type = "TINYINT(1)", .encoded = try allocator.dupe(u8, if (val.bool_v) "1" else "0"), .is_null = false },
+        .null_val => return BoundArg{ .index = idx, .sql_type = "NULL", .encoded = try unsafe { allocator.dupe(u8, "NULL") }, .is_null = true },
+        .bool_val => return BoundArg{ .index = idx, .sql_type = "TINYINT(1)", .encoded = try unsafe { allocator.dupe(u8, if (val.bool_v) "1" else "0") }, .is_null = false },
         .tiny_int => return BoundArg{ .index = idx, .sql_type = "TINYINT", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.i64_v}), .is_null = false },
         .small_int => return BoundArg{ .index = idx, .sql_type = "SMALLINT", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.i64_v}), .is_null = false },
         .int_val => return BoundArg{ .index = idx, .sql_type = "INT", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.i64_v}), .is_null = false },
@@ -283,19 +284,19 @@ pub fn bindMysqlArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !B
         .big_unsigned => return BoundArg{ .index = idx, .sql_type = "BIGINT UNSIGNED", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.u64_v}), .is_null = false },
         .float_val => return BoundArg{ .index = idx, .sql_type = "FLOAT", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.f64_v}), .is_null = false },
         .double_val => return BoundArg{ .index = idx, .sql_type = "DOUBLE", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.f64_v}), .is_null = false },
-        .string_val, .char_val => return BoundArg{ .index = idx, .sql_type = "VARCHAR", .encoded = try allocator.dupe(u8, val.str_v), .is_null = false },
+        .string_val, .char_val => return BoundArg{ .index = idx, .sql_type = "VARCHAR", .encoded = try unsafe { allocator.dupe(u8, val.str_v) }, .is_null = false },
         .bytes_val => return BoundArg{ .index = idx, .sql_type = "BLOB", .encoded = try formatBytesHex(allocator, val.bytes_v, "0x"), .is_null = false },
-        .json_val => return BoundArg{ .index = idx, .sql_type = "JSON", .encoded = try allocator.dupe(u8, val.str_v), .is_null = false },
+        .json_val => return BoundArg{ .index = idx, .sql_type = "JSON", .encoded = try unsafe { allocator.dupe(u8, val.str_v) }, .is_null = false },
         .uuid_val => return BoundArg{ .index = idx, .sql_type = "BINARY(16)", .encoded = try formatUuidHex(allocator, val.uuid_v), .is_null = false },
-        .decimal_val => return BoundArg{ .index = idx, .sql_type = "DECIMAL", .encoded = try allocator.dupe(u8, val.str_v), .is_null = false },
+        .decimal_val => return BoundArg{ .index = idx, .sql_type = "DECIMAL", .encoded = try unsafe { allocator.dupe(u8, val.str_v) }, .is_null = false },
     }
 }
 
 /// Bind a single `SqlValue` according to SQLite storage class rules (mirrors `sqlx_sqlite.rs`).
 pub fn bindSqliteArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !BoundArg {
     switch (val.kind) {
-        .null_val => return BoundArg{ .index = idx, .sql_type = "NULL", .encoded = try allocator.dupe(u8, "NULL"), .is_null = true },
-        .bool_val => return BoundArg{ .index = idx, .sql_type = "INTEGER", .encoded = try allocator.dupe(u8, if (val.bool_v) "1" else "0"), .is_null = false },
+        .null_val => return BoundArg{ .index = idx, .sql_type = "NULL", .encoded = try unsafe { allocator.dupe(u8, "NULL") }, .is_null = true },
+        .bool_val => return BoundArg{ .index = idx, .sql_type = "INTEGER", .encoded = try unsafe { allocator.dupe(u8, if (val.bool_v) "1" else "0") }, .is_null = false },
         .tiny_int, .small_int, .int_val, .big_int => return BoundArg{ .index = idx, .sql_type = "INTEGER", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.i64_v}), .is_null = false },
         .tiny_unsigned, .small_unsigned, .unsigned_val => return BoundArg{ .index = idx, .sql_type = "INTEGER", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.u64_v}), .is_null = false },
         .big_unsigned => {
@@ -303,7 +304,7 @@ pub fn bindSqliteArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !
             return BoundArg{ .index = idx, .sql_type = "INTEGER", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.u64_v}), .is_null = false };
         },
         .float_val, .double_val => return BoundArg{ .index = idx, .sql_type = "REAL", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.f64_v}), .is_null = false },
-        .string_val, .char_val, .json_val, .decimal_val => return BoundArg{ .index = idx, .sql_type = "TEXT", .encoded = try allocator.dupe(u8, val.str_v), .is_null = false },
+        .string_val, .char_val, .json_val, .decimal_val => return BoundArg{ .index = idx, .sql_type = "TEXT", .encoded = try unsafe { allocator.dupe(u8, val.str_v) }, .is_null = false },
         .bytes_val => return BoundArg{ .index = idx, .sql_type = "BLOB", .encoded = try formatBytesHex(allocator, val.bytes_v, "X'"), .is_null = false },
         .uuid_val => return BoundArg{ .index = idx, .sql_type = "TEXT", .encoded = try formatUuidHex(allocator, val.uuid_v), .is_null = false },
     }
@@ -312,8 +313,8 @@ pub fn bindSqliteArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !
 /// Bind a single `SqlValue` according to SQLx `Any` driver rules (mirrors `sqlx_any.rs`).
 pub fn bindAnyArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !BoundArg {
     switch (val.kind) {
-        .null_val => return BoundArg{ .index = idx, .sql_type = "ANY_NULL", .encoded = try allocator.dupe(u8, "NULL"), .is_null = true },
-        .bool_val => return BoundArg{ .index = idx, .sql_type = "ANY_BOOL", .encoded = try allocator.dupe(u8, if (val.bool_v) "true" else "false"), .is_null = false },
+        .null_val => return BoundArg{ .index = idx, .sql_type = "ANY_NULL", .encoded = try unsafe { allocator.dupe(u8, "NULL") }, .is_null = true },
+        .bool_val => return BoundArg{ .index = idx, .sql_type = "ANY_BOOL", .encoded = try unsafe { allocator.dupe(u8, if (val.bool_v) "true" else "false") }, .is_null = false },
         .tiny_int, .small_int, .int_val, .big_int => return BoundArg{ .index = idx, .sql_type = "ANY_I64", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.i64_v}), .is_null = false },
         .tiny_unsigned, .small_unsigned, .unsigned_val => return BoundArg{ .index = idx, .sql_type = "ANY_I64", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.u64_v}), .is_null = false },
         .big_unsigned => {
@@ -321,7 +322,7 @@ pub fn bindAnyArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !Bou
             return BoundArg{ .index = idx, .sql_type = "ANY_I64", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.u64_v}), .is_null = false };
         },
         .float_val, .double_val => return BoundArg{ .index = idx, .sql_type = "ANY_F64", .encoded = try std.fmt.allocPrint(allocator, "{d}", .{val.f64_v}), .is_null = false },
-        .string_val, .char_val, .json_val, .decimal_val => return BoundArg{ .index = idx, .sql_type = "ANY_STR", .encoded = try allocator.dupe(u8, val.str_v), .is_null = false },
+        .string_val, .char_val, .json_val, .decimal_val => return BoundArg{ .index = idx, .sql_type = "ANY_STR", .encoded = try unsafe { allocator.dupe(u8, val.str_v) }, .is_null = false },
         .bytes_val => return BoundArg{ .index = idx, .sql_type = "ANY_BYTES", .encoded = try formatBytesHex(allocator, val.bytes_v, "0x"), .is_null = false },
         .uuid_val => return BoundArg{ .index = idx, .sql_type = "ANY_UUID", .encoded = try formatUuidHex(allocator, val.uuid_v), .is_null = false },
     }
@@ -330,10 +331,9 @@ pub fn bindAnyArg(allocator: std.mem.Allocator, idx: usize, val: SqlValue): !Bou
 /// Rewrite generic `?` placeholders into dialect-specific placeholders (`$1, $2, ...` for Postgres, `?` for MySQL/SQLite).
 pub fn rewritePlaceholders(allocator: std.mem.Allocator, sql_template: []const u8, dialect: SqlDialect): ![]u8 {
     if (!dialect.isNumbered()) {
-        return allocator.dupe(u8, sql_template);
+        return unsafe { allocator.dupe(u8, sql_template) };
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let param_idx: usize = 1;
     let in_single_quote = false;
     let i: usize = 0;
@@ -341,18 +341,18 @@ pub fn rewritePlaceholders(allocator: std.mem.Allocator, sql_template: []const u
         const c = sql_template[i];
         if (c == '\'') {
             in_single_quote = !in_single_quote;
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else if (c == '?' and !in_single_quote) {
             const ph = try std.fmt.allocPrint(allocator, "${d}", .{param_idx});
-            defer allocator.free(ph);
-            try out.appendSlice(allocator, ph);
+            defer { unsafe { allocator.free(ph); } }
+            try out.appendSlice(ph);
             param_idx += 1;
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Bind a SQL statement template and `SqlxValues` into a dialect-specific `BoundQuery` (mirrors `SqlxBinder::build_sqlx`).
@@ -483,43 +483,42 @@ pub struct SelectStatement {
     }
 
     pub fn buildSqlx(*_, allocator: std.mem.Allocator, dialect: SqlDialect): !BoundQuery {
-        let sql = std.ArrayListUnmanaged(u8).empty;
-        defer sql.deinit(allocator);
-        try sql.appendSlice(allocator, "SELECT ");
+        let sql = OwnedBytes.init(allocator);
+        try sql.appendSlice("SELECT ");
         if (_.columns.items.len == 0) {
-            try sql.append(allocator, '*');
+            try sql.appendByte('*');
         } else {
             let i: usize = 0;
             while (i < _.columns.items.len) {
-                if (i > 0) try sql.appendSlice(allocator, ", ");
+                if (i > 0) try sql.appendSlice(", ");
                 const qcol = try quoteIdentifier(allocator, dialect, _.columns.items[i]);
-                defer allocator.free(qcol);
-                try sql.appendSlice(allocator, qcol);
+                defer { unsafe { allocator.free(qcol); } }
+                try sql.appendSlice(qcol);
                 i += 1;
             }
         }
-        try sql.appendSlice(allocator, " FROM ");
+        try sql.appendSlice(" FROM ");
         const qtbl = try quoteIdentifier(allocator, dialect, _.table);
-        defer allocator.free(qtbl);
-        try sql.appendSlice(allocator, qtbl);
+        defer { unsafe { allocator.free(qtbl); } }
+        try sql.appendSlice(qtbl);
         if (_.where_clauses.items.len > 0) {
-            try sql.appendSlice(allocator, " WHERE ");
+            try sql.appendSlice(" WHERE ");
             let wi: usize = 0;
             while (wi < _.where_clauses.items.len) {
-                if (wi > 0) try sql.appendSlice(allocator, " AND ");
-                try sql.appendSlice(allocator, _.where_clauses.items[wi]);
+                if (wi > 0) try sql.appendSlice(" AND ");
+                try sql.appendSlice(_.where_clauses.items[wi]);
                 wi += 1;
             }
         }
         if (lim := _.limit_val) {
             const ls = try std.fmt.allocPrint(allocator, " LIMIT {d}", .{lim});
-            defer allocator.free(ls);
-            try sql.appendSlice(allocator, ls);
+            defer { unsafe { allocator.free(ls); } }
+            try sql.appendSlice(ls);
         }
         if (off := _.offset_val) {
             const os = try std.fmt.allocPrint(allocator, " OFFSET {d}", .{off});
-            defer allocator.free(os);
-            try sql.appendSlice(allocator, os);
+            defer { unsafe { allocator.free(os); } }
+            try sql.appendSlice(os);
         }
         return buildSqlxQuery(allocator, dialect, sql.items, &_.values);
     }
@@ -552,29 +551,28 @@ pub struct InsertStatement {
     }
 
     pub fn buildSqlx(*_, allocator: std.mem.Allocator, dialect: SqlDialect): !BoundQuery {
-        let sql = std.ArrayListUnmanaged(u8).empty;
-        defer sql.deinit(allocator);
-        try sql.appendSlice(allocator, "INSERT INTO ");
+        let sql = OwnedBytes.init(allocator);
+        try sql.appendSlice("INSERT INTO ");
         const qtbl = try quoteIdentifier(allocator, dialect, _.table);
-        defer allocator.free(qtbl);
-        try sql.appendSlice(allocator, qtbl);
-        try sql.appendSlice(allocator, " (");
+        defer { unsafe { allocator.free(qtbl); } }
+        try sql.appendSlice(qtbl);
+        try sql.appendSlice(" (");
         let i: usize = 0;
         while (i < _.columns.items.len) {
-            if (i > 0) try sql.appendSlice(allocator, ", ");
+            if (i > 0) try sql.appendSlice(", ");
             const qcol = try quoteIdentifier(allocator, dialect, _.columns.items[i]);
-            defer allocator.free(qcol);
-            try sql.appendSlice(allocator, qcol);
+            defer { unsafe { allocator.free(qcol); } }
+            try sql.appendSlice(qcol);
             i += 1;
         }
-        try sql.appendSlice(allocator, ") VALUES (");
+        try sql.appendSlice(") VALUES (");
         let vi: usize = 0;
         while (vi < _.columns.items.len) {
-            if (vi > 0) try sql.appendSlice(allocator, ", ");
-            try sql.append(allocator, '?');
+            if (vi > 0) try sql.appendSlice(", ");
+            try sql.appendByte('?');
             vi += 1;
         }
-        try sql.append(allocator, ')');
+        try sql.appendByte(')');
         return buildSqlxQuery(allocator, dialect, sql.items, &_.values);
     }
 }
@@ -582,19 +580,18 @@ pub struct InsertStatement {
 /// Quote an SQL identifier according to the target dialect (`"col"` for Postgres/SQLite, `` `col` `` for MySQL).
 pub fn quoteIdentifier(allocator: std.mem.Allocator, dialect: SqlDialect, ident: []const u8): ![]u8 {
     const q = dialect.quoteChar();
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, q);
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte(q);
     let i: usize = 0;
     while (i < ident.len) {
         if (ident[i] == q) {
-            try out.append(allocator, q);
+            try out.appendByte(q);
         }
-        try out.append(allocator, ident[i]);
+        try out.appendByte(ident[i]);
         i += 1;
     }
-    try out.append(allocator, q);
-    return out.toOwnedSlice(allocator);
+    try out.appendByte(q);
+    return out.toOwnedSlice();
 }
 
 /// Count unquoted `?` parameter placeholders in a SQL template.
@@ -620,19 +617,18 @@ pub fn validateArity(sql_template: []const u8, values: *const SqlxValues): bool 
 
 /// Render a debug preview of a `BoundQuery` with parameter annotations.
 pub fn debugRenderQuery(allocator: std.mem.Allocator, q: *const BoundQuery): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, q.sql);
-    try out.appendSlice(allocator, " -- [");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(q.sql);
+    try out.appendSlice(" -- [");
     let i: usize = 0;
     while (i < q.args.items.len) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
+        if (i > 0) try out.appendSlice(", ");
         const a = q.args.items[i];
         const part = try std.fmt.allocPrint(allocator, "{d}:{s}={s}", .{ a.index, a.sql_type, a.encoded });
-        defer allocator.free(part);
-        try out.appendSlice(allocator, part);
+        defer { unsafe { allocator.free(part); } }
+        try out.appendSlice(part);
         i += 1;
     }
-    try out.append(allocator, ']');
-    return out.toOwnedSlice(allocator);
+    try out.appendByte(']');
+    return out.toOwnedSlice();
 }

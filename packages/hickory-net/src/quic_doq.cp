@@ -16,7 +16,7 @@ pub fn encodeDoqMessage(alloc: std.mem.Allocator, msg: *const DnsMessage, enforc
     if (enforce_zero_id) clone.header.id = 0;
 
     const wire = clone.toBytes(alloc)?;
-    defer alloc.free(wire);
+    defer { unsafe { alloc.free(wire); } }
     if (wire.len > 65535) return DnsNetErr.DoqProtocolError;
 
     let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
@@ -54,7 +54,7 @@ pub struct QuicDnsStream {
     pub fn sendQuery(*_, alloc: std.mem.Allocator, msg: *const DnsMessage): !void {
         if (_.reset_code != null) return DnsNetErr.DoqProtocolError;
         const frame = encodeDoqMessage(alloc, msg, true)?;
-        defer alloc.free(frame);
+        defer { unsafe { alloc.free(frame); } }
         _.send_buf.appendSlice(alloc, frame)?;
         _.finished_send = true;
     }
@@ -86,12 +86,12 @@ pub struct QuicClientStreamBuilder {
     pub static fn init(alloc: std.mem.Allocator, ns: SocketAddr, dns_name: []const u8): QuicClientStreamBuilder! {
         return QuicClientStreamBuilder{
             name_server: ns,
-            dns_name: alloc.dupe(u8, dns_name)?,
+            dns_name: unsafe { alloc.dupe(u8, dns_name) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.dns_name.len > 0) alloc.free(_.dns_name);
+        if (_.dns_name.len > 0) unsafe { alloc.free(_.dns_name); }
     }
 
     pub fn withBindAddr(*_, addr: SocketAddr): *QuicClientStreamBuilder { _.bind_addr = addr; return _; }

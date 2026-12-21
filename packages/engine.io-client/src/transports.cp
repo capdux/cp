@@ -20,6 +20,8 @@ import {
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const HttpMethod = enum(u8) {
     GET = 0,
     POST = 1,
@@ -54,11 +56,11 @@ pub const XhrRequest = struct {
     response_headers: std.ArrayList(HeaderPair),
 
     pub static fn init(alloc: std.mem.Allocator, method: HttpMethod, uri: []const u8, data: ([]const u8)?, with_credentials: bool, timeout_ms: u64): !XhrRequest {
-        const dup_data: ([]u8)? = if (d := data) try alloc.dupe(u8, d) else null;
+        const dup_data: ([]u8)? = if (d := data) try unsafe { alloc.dupe(u8, d) } else null;
         return .{
             alloc: alloc,
             method: method,
-            uri: try alloc.dupe(u8, uri),
+            uri: try unsafe { alloc.dupe(u8, uri) },
             data: dup_data,
             status: 0,
             response_body: null,
@@ -71,9 +73,9 @@ pub const XhrRequest = struct {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.uri);
-        if (d := _.data) _.alloc.free(d);
-        if (b := _.response_body) _.alloc.free(b);
+        unsafe { _.alloc.free(_.uri); }
+        if (d := _.data) unsafe { _.alloc.free(d); }
+        if (b := _.response_body) unsafe { _.alloc.free(b); }
         for (*h of _.headers.items) h.deinit(_.alloc);
         _.headers.deinit(_.alloc);
         for (*rh of _.response_headers.items) rh.deinit(_.alloc);
@@ -81,16 +83,16 @@ pub const XhrRequest = struct {
     }
 
     pub fn setRequestHeader(*_, name: []const u8, value: []const u8): !void {
-        const k = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.headers.append(_.alloc, .{ name: k, value: v });
     }
 
     pub fn onResponse(*_, status: u16, body: []const u8): !void {
         _.status = status;
-        if (old := _.response_body) _.alloc.free(old);
-        _.response_body = try _.alloc.dupe(u8, body);
+        if (old := _.response_body) unsafe { _.alloc.free(old); }
+        _.response_body = try unsafe { _.alloc.dupe(u8, body) };
         _.state = if (status >= 200 and status < 300) .done else .errored;
     }
 
@@ -99,30 +101,29 @@ pub const XhrRequest = struct {
     }
 
     pub fn buildHttp1Wire(*_, host: []const u8): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
-        try out.appendSlice(_.alloc, _.method.toString());
-        try out.append(_.alloc, ' ');
-        try out.appendSlice(_.alloc, _.uri);
-        try out.appendSlice(_.alloc, " HTTP/1.1\r\nHost: ");
-        try out.appendSlice(_.alloc, host);
-        try out.appendSlice(_.alloc, "\r\n");
+        let out = OwnedBytes.init(_.alloc);
+        try out.appendSlice(_.method.toString());
+        try out.appendByte(' ');
+        try out.appendSlice(_.uri);
+        try out.appendSlice(" HTTP/1.1\r\nHost: ");
+        try out.appendSlice(host);
+        try out.appendSlice("\r\n");
         for (h of _.headers.items) {
-            try out.appendSlice(_.alloc, h.name);
-            try out.appendSlice(_.alloc, ": ");
-            try out.appendSlice(_.alloc, h.value);
-            try out.appendSlice(_.alloc, "\r\n");
+            try out.appendSlice(h.name);
+            try out.appendSlice(": ");
+            try out.appendSlice(h.value);
+            try out.appendSlice("\r\n");
         }
         if (d := _.data) {
             let cl_buf: [32]u8 = undefined;
             const cl = std.fmt.bufPrint(&cl_buf, "Content-Length: {d}\r\n", .{d.len}) catch "";
-            try out.appendSlice(_.alloc, cl);
-            try out.appendSlice(_.alloc, "Content-Type: text/plain;charset=UTF-8\r\n\r\n");
-            try out.appendSlice(_.alloc, d);
+            try out.appendSlice(cl);
+            try out.appendSlice("Content-Type: text/plain;charset=UTF-8\r\n\r\n");
+            try out.appendSlice(d);
         } else {
-            try out.appendSlice(_.alloc, "\r\n");
+            try out.appendSlice("\r\n");
         }
-        return try out.toOwnedSlice(_.alloc);
+        return try out.toOwnedSlice();
     }
 };
 
@@ -170,7 +171,7 @@ pub struct Polling {
 
     pub fn doPoll(*_): !void {
         const u = try _.uri();
-        defer _.base.alloc.free(u);
+        defer { unsafe { _.base.alloc.free(u); } }
         let req = try XhrRequest.init(
             _.base.alloc,
             .GET,
@@ -219,13 +220,13 @@ pub struct Polling {
     pub fn write(*_, packets: []const Packet): !void {
         _.base.writable = false;
         const encoded = try encodePayload(_.base.alloc, packets);
-        defer _.base.alloc.free(encoded);
+        defer { unsafe { _.base.alloc.free(encoded); } }
         try _.doWrite(encoded);
     }
 
     pub fn doWrite(*_, payload: []const u8): !void {
         const u = try _.uri();
-        defer _.base.alloc.free(u);
+        defer { unsafe { _.base.alloc.free(u); } }
         let req = try XhrRequest.init(
             _.base.alloc,
             .POST,
@@ -239,7 +240,7 @@ pub struct Polling {
             try req.setRequestHeader(h.name, h.value);
         }
         try _.pending_requests.append(_.base.alloc, req);
-        try _.base.sent_wire.append(_.base.alloc, try _.base.alloc.dupe(u8, payload));
+        try _.base.sent_wire.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, payload) });
     }
 
     pub fn onWriteComplete(*_, status: u16): !void {
@@ -354,8 +355,8 @@ pub struct WebSocketTransport {
     }
 
     pub fn deinit(*_) {
-        if (s := _.subprotocol) _.base.alloc.free(s);
-        if (r := _.close_reason) _.base.alloc.free(r);
+        if (s := _.subprotocol) unsafe { _.base.alloc.free(s); }
+        if (r := _.close_reason) unsafe { _.base.alloc.free(r); }
         _.base.deinit();
     }
 
@@ -383,8 +384,8 @@ pub struct WebSocketTransport {
             let enc = try encodePacket(_.base.alloc, pkt, _.base.supportsBinary);
             defer enc.deinit(_.base.alloc);
             switch (enc) {
-                .text => |t| try _.base.sent_wire.append(_.base.alloc, try _.base.alloc.dupe(u8, t)),
-                .binary => |b| try _.base.sent_wire.append(_.base.alloc, try _.base.alloc.dupe(u8, b)),
+                .text => |t| try _.base.sent_wire.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, t) }),
+                .binary => |b| try _.base.sent_wire.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, b) }),
             }
         }
         _.base.writable = true;
@@ -394,8 +395,8 @@ pub struct WebSocketTransport {
     pub fn onSocketClose(*_, code: u16, reason: []const u8): !void {
         _.connected = false;
         _.close_code = code;
-        if (r := _.close_reason) _.base.alloc.free(r);
-        _.close_reason = try _.base.alloc.dupe(u8, reason);
+        if (r := _.close_reason) unsafe { _.base.alloc.free(r); }
+        _.close_reason = try unsafe { _.base.alloc.dupe(u8, reason) };
         try _.base.onClose(if (reason.len > 0) reason else "transport close");
     }
 
@@ -442,8 +443,8 @@ pub struct WebTransportClient {
             let enc = try encodePacket(_.base.alloc, pkt, true);
             defer enc.deinit(_.base.alloc);
             switch (enc) {
-                .text => |t| try _.base.sent_wire.append(_.base.alloc, try _.base.alloc.dupe(u8, t)),
-                .binary => |b| try _.base.sent_wire.append(_.base.alloc, try _.base.alloc.dupe(u8, b)),
+                .text => |t| try _.base.sent_wire.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, t) }),
+                .binary => |b| try _.base.sent_wire.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, b) }),
             }
         }
         _.base.writable = true;

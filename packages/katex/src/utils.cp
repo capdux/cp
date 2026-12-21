@@ -2,6 +2,8 @@
 // Ported from src/utils.ts
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn contains(list: []const []const u8, elem: []const u8): bool {
     for (item of list) {
         if (std.mem.eql(u8, item, elem)) return true;
@@ -19,56 +21,54 @@ pub fn indexOf(list: []const []const u8, elem: []const u8): usize? {
 }
 
 pub fn escapeHtml(allocator: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of text) {
         if (ch == '&') {
-            try out.appendSlice(allocator, "&amp;");
+            try out.appendSlice("&amp;");
         } else if (ch == '>') {
-            try out.appendSlice(allocator, "&gt;");
+            try out.appendSlice("&gt;");
         } else if (ch == '<') {
-            try out.appendSlice(allocator, "&lt;");
+            try out.appendSlice("&lt;");
         } else if (ch == '"') {
-            try out.appendSlice(allocator, "&quot;");
+            try out.appendSlice("&quot;");
         } else if (ch == '\'') {
-            try out.appendSlice(allocator, "&#x27;");
+            try out.appendSlice("&#x27;");
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn appendEscapedHtml(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), text: []const u8): !void {
     for (ch of text) {
         if (ch == '&') {
-            try out.appendSlice(allocator, "&amp;");
+            try out.appendSlice("&amp;");
         } else if (ch == '>') {
-            try out.appendSlice(allocator, "&gt;");
+            try out.appendSlice("&gt;");
         } else if (ch == '<') {
-            try out.appendSlice(allocator, "&lt;");
+            try out.appendSlice("&lt;");
         } else if (ch == '"') {
-            try out.appendSlice(allocator, "&quot;");
+            try out.appendSlice("&quot;");
         } else if (ch == '\'') {
-            try out.appendSlice(allocator, "&#x27;");
+            try out.appendSlice("&#x27;");
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
 }
 
 pub fn hyphenate(allocator: std.mem.Allocator, str: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of str) {
         if (ch >= 'A' && ch <= 'Z') {
-            try out.append(allocator, '-');
-            try out.append(allocator, ch + 32);
+            try out.appendByte('-');
+            try out.appendByte(ch + 32);
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn protocolFromUrl(allocator: std.mem.Allocator, url: []const u8): !([]u8)? {
@@ -79,13 +79,13 @@ pub fn protocolFromUrl(allocator: std.mem.Allocator, url: []const u8): !([]u8)? 
     }
     const trimmed = url[start..];
     // Scan for protocol: [a-zA-Z][a-zA-Z0-9+.-]*:
-    if (trimmed.len == 0) return try allocator.dupe(u8, "_relative");
+    if (trimmed.len == 0) return try unsafe { allocator.dupe(u8, "_relative") };
     let i: usize = 0;
     while (i < trimmed.len) {
         const c = trimmed[i];
         if (c == ':') {
             if (i == 0) return null;
-            let proto = try allocator.alloc(u8, i);
+            let proto = try unsafe { allocator.alloc(u8, i) };
             let k: usize = 0;
             while (k < i) {
                 const pc = trimmed[k];
@@ -95,10 +95,10 @@ pub fn protocolFromUrl(allocator: std.mem.Allocator, url: []const u8): !([]u8)? 
             return proto;
         }
         if (c == '/' || c == '?' || c == '#') {
-            return try allocator.dupe(u8, "_relative");
+            return try unsafe { allocator.dupe(u8, "_relative") };
         }
         if (i == 0) {
-            if (!isAsciiAlpha(c)) return try allocator.dupe(u8, "_relative");
+            if (!isAsciiAlpha(c)) return try unsafe { allocator.dupe(u8, "_relative") };
         } else {
             if (!isAsciiAlpha(c) && !isAsciiDigit(c) && c != '+' && c != '.' && c != '-') {
                 return null;
@@ -106,7 +106,7 @@ pub fn protocolFromUrl(allocator: std.mem.Allocator, url: []const u8): !([]u8)? 
         }
         i += 1;
     }
-    return try allocator.dupe(u8, "_relative");
+    return try unsafe { allocator.dupe(u8, "_relative") };
 }
 
 pub fn isAsciiAlpha(c: u8): bool {
@@ -212,9 +212,9 @@ pub fn formatFixed4(allocator: std.mem.Allocator, value: f64): ![]u8 {
         }
     }
     if (end == 2 && raw[0] == '-' && raw[1] == '0') {
-        return try allocator.dupe(u8, "0");
+        return try unsafe { allocator.dupe(u8, "0") };
     }
-    return try allocator.dupe(u8, raw[0..end]);
+    return try unsafe { allocator.dupe(u8, raw[0..end]) };
 }
 
 pub fn parseFloatLoose(s: []const u8): f64? {
@@ -230,17 +230,16 @@ pub fn parseIntRadix(s: []const u8, radix: u8): i64? {
 }
 
 pub fn joinStrings(allocator: std.mem.Allocator, parts: []const []const u8, sep: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < parts.len) {
         if (i > 0 && sep.len > 0) {
-            try out.appendSlice(allocator, sep);
+            try out.appendSlice(sep);
         }
-        try out.appendSlice(allocator, parts[i]);
+        try out.appendSlice(parts[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn maxF64(a: f64, b: f64): f64 {

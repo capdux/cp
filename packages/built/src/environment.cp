@@ -46,8 +46,8 @@ pub struct EnvironmentMap {
     override_prefix: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, pkg_name: []const u8): !EnvironmentMap {
-        let sanitized = try alloc.dupe(u8, pkg_name);
-        defer alloc.free(sanitized);
+        let sanitized = try unsafe { alloc.dupe(u8, pkg_name) };
+        defer { unsafe { alloc.free(sanitized); } }
         let si: usize = 0;
         while (si < sanitized.len) {
             if (sanitized[si] == '-') sanitized[si] = '_';
@@ -78,12 +78,12 @@ pub struct EnvironmentMap {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (e of _.entries.items) {
-            alloc.free(e.key);
-            alloc.free(e.val);
+            unsafe { alloc.free(e.key); }
+            unsafe { alloc.free(e.val); }
         }
         _.entries.deinit(alloc);
         if (_.override_prefix.len > 0) {
-            alloc.free(_.override_prefix);
+            unsafe { alloc.free(_.override_prefix); }
             _.override_prefix = "";
         }
     }
@@ -91,16 +91,16 @@ pub struct EnvironmentMap {
     pub fn set(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.key, key)) {
-                const new_val = try alloc.dupe(u8, val);
-                alloc.free(e.val);
+                const new_val = try unsafe { alloc.dupe(u8, val) };
+                unsafe { alloc.free(e.val); }
                 e.val = new_val;
                 return;
             }
         }
-        const k = try alloc.dupe(u8, key);
-        errdefer alloc.free(k);
-        const v = try alloc.dupe(u8, val);
-        errdefer alloc.free(v);
+        const k = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(k); } }
+        const v = try unsafe { alloc.dupe(u8, val) };
+        errdefer { unsafe { alloc.free(v); } }
         try _.entries.append(alloc, EnvironmentEntry {
             key: k,
             val: v,
@@ -124,7 +124,7 @@ pub struct EnvironmentMap {
 
     pub fn getOverrideStr(*_, alloc: std.mem.Allocator, key: []const u8): !([]const u8)? {
         const ov_key = try _.overrideKey(alloc, key);
-        defer alloc.free(ov_key);
+        defer { unsafe { alloc.free(ov_key); } }
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.key, ov_key)) {
                 e.state.upgradeToUsed();
@@ -179,8 +179,8 @@ pub struct EnvironmentMap {
 
     /// Detect CI platform using this map's entries.
     pub fn detectCiPlatform(alloc: std.mem.Allocator): !CIPlatform? {
-        let pairs = try alloc.alloc(EnvPair, _.entries.items.len);
-        defer alloc.free(pairs);
+        let pairs = try unsafe { alloc.alloc(EnvPair, _.entries.items.len) };
+        defer { unsafe { alloc.free(pairs); } }
         let i: usize = 0;
         while (i < _.entries.items.len) {
             pairs[i] = EnvPair { key: _.entries.items[i].key, val: _.entries.items[i].val };
@@ -198,7 +198,7 @@ pub struct EnvironmentMap {
             ci_str = plat.displayName();
         }
         const formatted = try fmtOptionStr(alloc, ci_str);
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         try writeVariable(
             alloc,
             out,
@@ -252,7 +252,7 @@ pub struct EnvironmentMap {
             num_jobs = std.fmt.parseInt(u8, env_jobs, 10) catch 1;
         }
         const jobs_str = try std.fmt.allocPrint(alloc, "{d}", .{num_jobs});
-        defer alloc.free(jobs_str);
+        defer { unsafe { alloc.free(jobs_str); } }
         try writeVariable(alloc, out, "NUM_JOBS", "u32", jobs_str, "The parallelism that was specified during compilation.");
 
         let is_debug = true;
@@ -278,7 +278,7 @@ pub struct EnvironmentMap {
 
         if (ov := try _.getOverrideStr(alloc, "FEATURES")) {
             const parsed = try parseEnvStrList(alloc, ov);
-            defer alloc.free(parsed);
+            defer { unsafe { alloc.free(parsed); } }
             for (item of parsed) {
                 if (item.len > 0) try feats.append(alloc, item);
             }
@@ -294,25 +294,25 @@ pub struct EnvironmentMap {
         sortStrings(feats.items);
 
         const arr_type = try std.fmt.allocPrint(alloc, "[&str; {d}]", .{feats.items.len});
-        defer alloc.free(arr_type);
+        defer { unsafe { alloc.free(arr_type); } }
         const arr_val = try fmtStrArray(alloc, feats.items);
-        defer alloc.free(arr_val);
+        defer { unsafe { alloc.free(arr_val); } }
         try writeVariable(alloc, out, "FEATURES", arr_type, arr_val, "The features that were enabled during compilation.");
 
         const joined = try std.mem.join(alloc, ", ", feats.items);
-        defer alloc.free(joined);
+        defer { unsafe { alloc.free(joined); } }
         try writeStrVariable(alloc, out, "FEATURES_STR", joined, "The features as a comma-separated string.");
 
         let lower_owned = std.ArrayListUnmanaged([]u8).empty;
         defer {
-            for (s of lower_owned.items) alloc.free(s);
+            for (s of lower_owned.items) unsafe { alloc.free(s); }
             lower_owned.deinit(alloc);
         }
-        let lower_slices = try alloc.alloc([]const u8, feats.items.len);
-        defer alloc.free(lower_slices);
+        let lower_slices = try unsafe { alloc.alloc([]const u8, feats.items.len) };
+        defer { unsafe { alloc.free(lower_slices); } }
         let i: usize = 0;
         while (i < feats.items.len) {
-            let low = try alloc.dupe(u8, feats.items[i]);
+            let low = try unsafe { alloc.dupe(u8, feats.items[i]) };
             let li: usize = 0;
             while (li < low.len) {
                 low[li] = std.ascii.toLower(low[li]);
@@ -323,10 +323,10 @@ pub struct EnvironmentMap {
             i += 1;
         }
         const low_arr = try fmtStrArray(alloc, lower_slices);
-        defer alloc.free(low_arr);
+        defer { unsafe { alloc.free(low_arr); } }
         try writeVariable(alloc, out, "FEATURES_LOWERCASE", arr_type, low_arr, "The features that were enabled during compilation, in lowercase.");
         const low_joined = try std.mem.join(alloc, ", ", lower_slices);
-        defer alloc.free(low_joined);
+        defer { unsafe { alloc.free(low_joined); } }
         try writeStrVariable(alloc, out, "FEATURES_LOWERCASE_STR", low_joined, "The features as a comma-separated lowercase string.");
     }
 

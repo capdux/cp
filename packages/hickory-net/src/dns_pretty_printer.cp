@@ -25,14 +25,14 @@ pub fn formatDnsMessageSummary(alloc: std.mem.Allocator, msg: *const DnsMessage)
             msg.additionals.items.len,
         },
     )?;
-    defer alloc.free(hdr);
+    defer { unsafe { alloc.free(hdr); } }
     out.appendSlice(alloc, hdr)?;
 
     if (msg.queries.items.len > 0) {
         out.appendSlice(alloc, "\n;; QUESTION SECTION:\n")?;
         for (q of msg.queries.items) {
             const line = std.fmt.allocPrint(alloc, ";{s}\tIN\t{s}\n", .{ q.name, q.query_type.asStr() })?;
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
             out.appendSlice(alloc, line)?;
         }
     }
@@ -43,7 +43,7 @@ pub fn formatDnsMessageSummary(alloc: std.mem.Allocator, msg: *const DnsMessage)
             const line = std.fmt.allocPrint(alloc, "{s}\t{d}\tIN\t{s}\t({d} bytes)\n", .{
                 r.name, r.ttl, r.rr_type.asStr(), r.rdata.len,
             })?;
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
             out.appendSlice(alloc, line)?;
         }
     }

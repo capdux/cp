@@ -2,6 +2,8 @@
 // Ported from crates.io/rfd@0.18.0 (lib.rs, file_handle/, oneshot.rs)
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const RfdError = error{
     Cancelled,
     BackendUnavailable,
@@ -84,16 +86,16 @@ pub struct FileFilter {
     pub extensions: std.ArrayList([]u8),
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8, extensions: []const []const u8): !FileFilter {
-        const dup_name = try allocator.dupe(u8, name);
-        errdefer allocator.free(dup_name);
-        let exts: std.ArrayList([]u8) = .empty;
+        const dup_name = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(dup_name); } }
+        let exts = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (e of exts.items) allocator.free(e);
-            exts.deinit(allocator);
+            for (e of exts.items) unsafe { allocator.free(e); }
+            exts.deinit();
         }
         for (ext of extensions) {
             const trimmed = std.mem.trimStart(u8, ext, ".");
-            try exts.append(allocator, try allocator.dupe(u8, trimmed));
+            try exts.push(try unsafe { allocator.dupe(u8, trimmed) });
         }
         return FileFilter {
             name: dup_name,
@@ -102,23 +104,23 @@ pub struct FileFilter {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (e of _.extensions.items) {
-            allocator.free(e);
+            unsafe { allocator.free(e); }
         }
         _.extensions.deinit(allocator);
     }
 
     pub fn clone(allocator: std.mem.Allocator): !FileFilter {
-        const dup_name = try allocator.dupe(u8, _.name);
-        errdefer allocator.free(dup_name);
-        let exts: std.ArrayList([]u8) = .empty;
+        const dup_name = try unsafe { allocator.dupe(u8, _.name) };
+        errdefer { unsafe { allocator.free(dup_name); } }
+        let exts = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (e of exts.items) allocator.free(e);
-            exts.deinit(allocator);
+            for (e of exts.items) unsafe { allocator.free(e); }
+            exts.deinit();
         }
         for (e of _.extensions.items) {
-            try exts.append(allocator, try allocator.dupe(u8, e));
+            try exts.push(try unsafe { allocator.dupe(u8, e) });
         }
         return FileFilter { name: dup_name, extensions: exts };
     }
@@ -141,20 +143,19 @@ pub struct FileFilter {
 
     /// Format glob pattern list (e.g. "*.png;*.jpg").
     pub fn formatGlobList(allocator: std.mem.Allocator, sep: []const u8): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.extensions.items.len) : (i += 1) {
-            if (i > 0) try out.appendSlice(allocator, sep);
+            if (i > 0) try out.appendSlice(sep);
             const ext = _.extensions.items[i];
             if (std.mem.eql(u8, ext, "*")) {
-                try out.appendSlice(allocator, "*");
+                try out.appendSlice("*");
             } else {
-                try out.appendSlice(allocator, "*.");
-                try out.appendSlice(allocator, ext);
+                try out.appendSlice("*.");
+                try out.appendSlice(ext);
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -227,16 +228,16 @@ pub struct MessageButtons {
     pub static fn okCustom(allocator: std.mem.Allocator, ok_label: []const u8): !MessageButtons {
         return MessageButtons {
             kind: MessageButtonsKind.OkCustom,
-            custom_ok_or_yes: try allocator.dupe(u8, ok_label),
+            custom_ok_or_yes: try unsafe { allocator.dupe(u8, ok_label) },
             custom_no: null,
             custom_cancel: null,
         };
     }
 
     pub static fn okCancelCustom(allocator: std.mem.Allocator, ok_label: []const u8, cancel_label: []const u8): !MessageButtons {
-        const ok_l = try allocator.dupe(u8, ok_label);
-        errdefer allocator.free(ok_l);
-        const can_l = try allocator.dupe(u8, cancel_label);
+        const ok_l = try unsafe { allocator.dupe(u8, ok_label) };
+        errdefer { unsafe { allocator.free(ok_l); } }
+        const can_l = try unsafe { allocator.dupe(u8, cancel_label) };
         return MessageButtons {
             kind: MessageButtonsKind.OkCancelCustom,
             custom_ok_or_yes: ok_l,
@@ -251,11 +252,11 @@ pub struct MessageButtons {
         no_label: []const u8,
         cancel_label: []const u8,
     ): !MessageButtons {
-        const y_l = try allocator.dupe(u8, yes_label);
-        errdefer allocator.free(y_l);
-        const n_l = try allocator.dupe(u8, no_label);
-        errdefer allocator.free(n_l);
-        const c_l = try allocator.dupe(u8, cancel_label);
+        const y_l = try unsafe { allocator.dupe(u8, yes_label) };
+        errdefer { unsafe { allocator.free(y_l); } }
+        const n_l = try unsafe { allocator.dupe(u8, no_label) };
+        errdefer { unsafe { allocator.free(n_l); } }
+        const c_l = try unsafe { allocator.dupe(u8, cancel_label) };
         return MessageButtons {
             kind: MessageButtonsKind.YesNoCancelCustom,
             custom_ok_or_yes: y_l,
@@ -266,15 +267,15 @@ pub struct MessageButtons {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (s := _.custom_ok_or_yes) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
             _.custom_ok_or_yes = null;
         }
         if (s := _.custom_no) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
             _.custom_no = null;
         }
         if (s := _.custom_cancel) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
             _.custom_cancel = null;
         }
     }
@@ -283,11 +284,11 @@ pub struct MessageButtons {
         let a: ([]u8)? = null;
         let b: ([]u8)? = null;
         let c: ([]u8)? = null;
-        if (s := _.custom_ok_or_yes) a = try allocator.dupe(u8, s);
-        errdefer if (s := a) allocator.free(s);
-        if (s := _.custom_no) b = try allocator.dupe(u8, s);
-        errdefer if (s := b) allocator.free(s);
-        if (s := _.custom_cancel) c = try allocator.dupe(u8, s);
+        if (s := _.custom_ok_or_yes) a = try unsafe { allocator.dupe(u8, s) };
+        errdefer if (s := a) unsafe { allocator.free(s); }
+        if (s := _.custom_no) b = try unsafe { allocator.dupe(u8, s) };
+        errdefer if (s := b) unsafe { allocator.free(s); }
+        if (s := _.custom_cancel) c = try unsafe { allocator.dupe(u8, s) };
         return MessageButtons {
             kind: _.kind,
             custom_ok_or_yes: a,
@@ -352,13 +353,13 @@ pub struct MessageDialogResult {
     pub static fn custom(allocator: std.mem.Allocator, label: []const u8): !MessageDialogResult {
         return MessageDialogResult {
             kind: MessageDialogResultKind.Custom,
-            custom_label: try allocator.dupe(u8, label),
+            custom_label: try unsafe { allocator.dupe(u8, label) },
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (s := _.custom_label) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
             _.custom_label = null;
         }
     }
@@ -386,10 +387,10 @@ pub struct FileHandle {
 
     pub static fn fromPath(allocator: std.mem.Allocator, path: []const u8): !FileHandle {
         if (path.len == 0) return RfdError.InvalidPath;
-        const dup_path = try allocator.dupe(u8, path);
-        errdefer allocator.free(dup_path);
+        const dup_path = try unsafe { allocator.dupe(u8, path) };
+        errdefer { unsafe { allocator.free(dup_path); } }
         const base = extractBaseName(path);
-        const dup_name = try allocator.dupe(u8, base);
+        const dup_name = try unsafe { allocator.dupe(u8, base) };
         return FileHandle {
             path: dup_path,
             file_name: dup_name,
@@ -398,11 +399,11 @@ pub struct FileHandle {
     }
 
     pub static fn fromMemory(allocator: std.mem.Allocator, file_name: []const u8, data: []const u8): !FileHandle {
-        const dup_path = try allocator.dupe(u8, file_name);
-        errdefer allocator.free(dup_path);
-        const dup_name = try allocator.dupe(u8, extractBaseName(file_name));
-        errdefer allocator.free(dup_name);
-        const dup_data = try allocator.dupe(u8, data);
+        const dup_path = try unsafe { allocator.dupe(u8, file_name) };
+        errdefer { unsafe { allocator.free(dup_path); } }
+        const dup_name = try unsafe { allocator.dupe(u8, extractBaseName(file_name)) };
+        errdefer { unsafe { allocator.free(dup_name); } }
+        const dup_data = try unsafe { allocator.dupe(u8, data) };
         return FileHandle {
             path: dup_path,
             file_name: dup_name,
@@ -411,22 +412,22 @@ pub struct FileHandle {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.file_name);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.file_name); }
         if (d := _.in_memory_data) {
-            allocator.free(d);
+            unsafe { allocator.free(d); }
             _.in_memory_data = null;
         }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !FileHandle {
-        const p = try allocator.dupe(u8, _.path);
-        errdefer allocator.free(p);
-        const n = try allocator.dupe(u8, _.file_name);
-        errdefer allocator.free(n);
+        const p = try unsafe { allocator.dupe(u8, _.path) };
+        errdefer { unsafe { allocator.free(p); } }
+        const n = try unsafe { allocator.dupe(u8, _.file_name) };
+        errdefer { unsafe { allocator.free(n); } }
         let d: ([]u8)? = null;
         if (mem := _.in_memory_data) {
-            d = try allocator.dupe(u8, mem);
+            d = try unsafe { allocator.dupe(u8, mem) };
         }
         return FileHandle { path: p, file_name: n, in_memory_data: d };
     }
@@ -441,15 +442,15 @@ pub struct FileHandle {
 
     pub fn readBytes(allocator: std.mem.Allocator): ![]u8 {
         if (mem := _.in_memory_data) {
-            return allocator.dupe(u8, mem);
+            return unsafe { allocator.dupe(u8, mem) };
         }
-        return allocator.dupe(u8, "");
+        return unsafe { allocator.dupe(u8, "") };
     }
 
     pub fn writeBytes(*_, allocator: std.mem.Allocator, data: []const u8): !void {
-        const dup = try allocator.dupe(u8, data);
+        const dup = try unsafe { allocator.dupe(u8, data) };
         if (old := _.in_memory_data) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
         }
         _.in_memory_data = dup;
     }
@@ -498,7 +499,7 @@ pub struct DialogOneshot {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (p of _.paths.items) {
-            allocator.free(p);
+            unsafe { allocator.free(p); }
         }
         _.paths.deinit(allocator);
     }
@@ -506,7 +507,7 @@ pub struct DialogOneshot {
     pub fn sendPaths(*_, allocator: std.mem.Allocator, items: []const []const u8): !void {
         if (_.completed) return RfdError.AlreadySent;
         for (item of items) {
-            try _.paths.append(allocator, try allocator.dupe(u8, item));
+            try _.paths.append(allocator, try unsafe { allocator.dupe(u8, item) });
         }
         _.completed = true;
     }

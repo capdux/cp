@@ -1,6 +1,8 @@
 // Cytoscape 2D Spatial Index: Uniform Spatial Hash Grid and Bounding Volume Hierarchy (BVH / R-Tree)
 // Enables O(log N) viewport culling, box selection, k-nearest-neighbor queries, and ray-element intersection.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Point, BoundingBox, sqdist, EPSILON } from "./math.cp";
 import { hashGridCell } from "./hash.cp";
 import { IndexedKey, sortIndexedKeysAsc, absF64 } from "./util.cp";
@@ -148,9 +150,8 @@ pub struct SpatialBvh {
         errdefer res.deinit(allocator);
         if (_.rootIdx == NO_BVH_NODE || qbox.isEmpty()) return res;
 
-        let stack = std.ArrayListUnmanaged(usize).empty;
-        defer stack.deinit(allocator);
-        try stack.append(allocator, _.rootIdx);
+        let stack = ManagedVec<usize>.init(allocator);
+        try stack.push(_.rootIdx);
 
         while (stack.items.len > 0) {
             const nIdx = stack.pop() orelse break;
@@ -167,8 +168,8 @@ pub struct SpatialBvh {
                     i += 1;
                 }
             } else {
-                if (node.left != NO_BVH_NODE) try stack.append(allocator, node.left);
-                if (node.right != NO_BVH_NODE) try stack.append(allocator, node.right);
+                if (node.left != NO_BVH_NODE) try stack.push(node.left);
+                if (node.right != NO_BVH_NODE) try stack.push(node.right);
             }
         }
         return res;
@@ -208,8 +209,8 @@ pub struct SpatialBvh {
         errdefer out.deinit(allocator);
         if (k == 0 || _.entries.items.len == 0) return out;
 
-        let all = try allocator.alloc(IndexedKey, _.entries.items.len);
-        defer allocator.free(all);
+        let all = try unsafe { allocator.alloc(IndexedKey, _.entries.items.len) };
+        defer { unsafe { allocator.free(all); } }
         let i: usize = 0;
         while (i < _.entries.items.len) {
             all[i] = IndexedKey{
@@ -235,9 +236,8 @@ pub struct SpatialBvh {
         errdefer res.deinit(allocator);
         if (_.rootIdx == NO_BVH_NODE) return res;
 
-        let stack = std.ArrayListUnmanaged(usize).empty;
-        defer stack.deinit(allocator);
-        try stack.append(allocator, _.rootIdx);
+        let stack = ManagedVec<usize>.init(allocator);
+        try stack.push(_.rootIdx);
 
         while (stack.items.len > 0) {
             const nIdx = stack.pop() orelse break;
@@ -254,8 +254,8 @@ pub struct SpatialBvh {
                     i += 1;
                 }
             } else {
-                if (node.left != NO_BVH_NODE) try stack.append(allocator, node.left);
-                if (node.right != NO_BVH_NODE) try stack.append(allocator, node.right);
+                if (node.left != NO_BVH_NODE) try stack.push(node.left);
+                if (node.right != NO_BVH_NODE) try stack.push(node.right);
             }
         }
         return res;

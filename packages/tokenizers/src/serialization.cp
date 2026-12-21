@@ -229,9 +229,9 @@ pub struct StreamingDecoder {
         }
 
         if (valid_end == 0) {
-            return alloc.alloc(u8, 0);
+            return unsafe { alloc.alloc(u8, 0) };
         }
-        const out = alloc.dupe(u8, buf[0..valid_end])?;
+        const out = unsafe { alloc.dupe(u8, buf[0..valid_end]) }?;
         const rem = buf.len - valid_end;
         if (rem > 0) {
             std.mem.copyForwards(u8, _.pending_bytes.items[0..rem], buf[valid_end..buf.len]);
@@ -241,7 +241,7 @@ pub struct StreamingDecoder {
     }
 
     pub fn flush(*_, alloc: std.mem.Allocator): ![]u8 {
-        const out = alloc.dupe(u8, _.pending_bytes.items)?;
+        const out = unsafe { alloc.dupe(u8, _.pending_bytes.items) }?;
         _.pending_bytes.clearRetainingCapacity();
         return out;
     }
@@ -254,8 +254,8 @@ pub fn convertByteOffsetsToCharOffsets(
     byte_offsets: []const Offsets,
 ): ![]Offsets {
     // Build byte_pos -> char_index lookup table
-    let map = alloc.alloc(usize, original.len + 1)?;
-    defer alloc.free(map);
+    let map = unsafe { alloc.alloc(usize, original.len + 1) }?;
+    defer { unsafe { alloc.free(map); } }
     let char_idx: usize = 0;
     let i: usize = 0;
     while (i < original.len) {
@@ -271,7 +271,7 @@ pub fn convertByteOffsetsToCharOffsets(
     }
     map[original.len] = char_idx;
 
-    let out = alloc.alloc(Offsets, byte_offsets.len)?;
+    let out = unsafe { alloc.alloc(Offsets, byte_offsets.len) }?;
     let j: usize = 0;
     while (j < byte_offsets.len) {
         const bo = byte_offsets[j];
@@ -303,7 +303,7 @@ pub struct TokenCache {
         while (cap < capacity_pow2 && cap < (1 << 20)) {
             cap <<= 1;
         }
-        let entries = alloc.alloc(TokenCacheEntry, cap)?;
+        let entries = unsafe { alloc.alloc(TokenCacheEntry, cap) }?;
         let i: usize = 0;
         while (i < cap) {
             entries[i] = TokenCacheEntry{};
@@ -320,12 +320,12 @@ pub struct TokenCache {
         let i: usize = 0;
         while (i < _.entries.len) {
             if (_.entries[i].occupied) {
-                _.alloc.free(_.entries[i].key);
-                _.alloc.free(_.entries[i].ids);
+                unsafe { _.alloc.free(_.entries[i].key); }
+                unsafe { _.alloc.free(_.entries[i].ids); }
             }
             i += 1;
         }
-        _.alloc.free(_.entries);
+        unsafe { _.alloc.free(_.entries); }
     }
 
     pub fn get(*_, key: string): ([]const u32)? {
@@ -345,13 +345,13 @@ pub struct TokenCache {
         const slot = (kh as usize) & _.mask;
         let e = &_.entries[slot];
         if (e.occupied) {
-            _.alloc.free(e.key);
-            _.alloc.free(e.ids);
+            unsafe { _.alloc.free(e.key); }
+            unsafe { _.alloc.free(e.ids); }
             e.occupied = false;
         }
-        const kdup = _.alloc.dupe(u8, key)?;
-        errdefer _.alloc.free(kdup);
-        const idup = _.alloc.dupe(u32, ids)?;
+        const kdup = unsafe { _.alloc.dupe(u8, key) }?;
+        errdefer { unsafe { _.alloc.free(kdup); } }
+        const idup = unsafe { _.alloc.dupe(u32, ids) }?;
         e.key = kdup;
         e.ids = idup;
         e.key_hash = kh;

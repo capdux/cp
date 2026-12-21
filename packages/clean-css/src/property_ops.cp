@@ -24,6 +24,8 @@ import {
 } from "./configuration.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ---------------------------------------------------------------------------
 // WrappedProperty — internal representation used by Level 1 & Level 2
 // ---------------------------------------------------------------------------
@@ -42,7 +44,7 @@ pub struct WrappedProperty {
     pub meta: SourceMeta = SourceMeta{},
 
     pub static fn init(allocator: std.mem.Allocator, name: string, meta: SourceMeta): WrappedProperty! {
-        let dup = allocator.dupe(u8, name)?;
+        let dup = unsafe { allocator.dupe(u8, name) }?;
         return WrappedProperty{
             name: dup,
             owns_name: true,
@@ -53,18 +55,18 @@ pub struct WrappedProperty {
     }
 
     pub fn addValue(*_, allocator: std.mem.Allocator, val: string)! {
-        let dup = allocator.dupe(u8, val)?;
+        let dup = unsafe { allocator.dupe(u8, val) }?;
         _.values.append(allocator, dup)?;
     }
 
     pub fn setSingleValue(*_, allocator: std.mem.Allocator, val: string)! {
         let i: usize = 0;
         while (i < _.values.items.len) {
-            allocator.free(_.values.items[i]);
+            unsafe { allocator.free(_.values.items[i]); }
             i += 1;
         }
         _.values.clearRetainingCapacity();
-        let dup = allocator.dupe(u8, val)?;
+        let dup = unsafe { allocator.dupe(u8, val) }?;
         _.values.append(allocator, dup)?;
         _.dirty = true;
     }
@@ -121,13 +123,13 @@ pub struct WrappedProperty {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owns_name && _.name.len > 0) {
-            allocator.free(_.name);
+            unsafe { allocator.free(_.name); }
         }
         _.name = "";
         _.owns_name = false;
         let i: usize = 0;
         while (i < _.values.items.len) {
-            allocator.free(_.values.items[i]);
+            unsafe { allocator.free(_.values.items[i]); }
             i += 1;
         }
         _.values.deinit(allocator);
@@ -266,8 +268,8 @@ pub fn restoreFromOptimizing(
         else if (wp.hack == HackKind.Underscore)
             (std.fmt.allocPrint(allocator, "_{s}", .{wp.name})?)
         else
-            (allocator.dupe(u8, wp.name)?);
-        defer allocator.free(full_name);
+            (unsafe { allocator.dupe(u8, wp.name) }?);
+        defer { unsafe { allocator.free(full_name); } }
 
         let name_tok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyName, full_name, wp.meta)?;
         ptok.body.append(allocator, name_tok)?;
@@ -968,14 +970,14 @@ pub fn restoreShorthandValues(
     if (prop.components.items.len == 0) return false;
     let desc = lookupPropertyConfig(prop.name) ?? return false;
 
-    let new_vals = std.ArrayList(string).empty;
+    let new_vals = ManagedVec<string>.init(allocator);
     errdefer {
         let idx: usize = 0;
         while (idx < new_vals.items.len) {
-            allocator.free(new_vals.items[idx]);
+            unsafe { allocator.free(new_vals.items[idx]); }
             idx += 1;
         }
-        new_vals.deinit(allocator);
+        new_vals.deinit();
     }
 
     switch (desc.restore) {
@@ -1008,7 +1010,7 @@ pub fn restoreShorthandValues(
     // Replace prop.values with new_vals
     let i: usize = 0;
     while (i < prop.values.items.len) {
-        allocator.free(prop.values.items[i]);
+        unsafe { allocator.free(prop.values.items[i]); }
         i += 1;
     }
     prop.values.deinit(allocator);
@@ -1029,19 +1031,19 @@ pub fn restoreFourValues(
     let v3 = if (comps[3].values.items.len > 0) comps[3].values.items[0] else "0";
 
     if (strEq(v0, v1) && strEq(v1, v2) && strEq(v2, v3)) {
-        out.append(allocator, allocator.dupe(u8, v0)?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
     } else if (strEq(v0, v2) && strEq(v1, v3)) {
-        out.append(allocator, allocator.dupe(u8, v0)?)?;
-        out.append(allocator, allocator.dupe(u8, v1)?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v1) }?)?;
     } else if (strEq(v1, v3)) {
-        out.append(allocator, allocator.dupe(u8, v0)?)?;
-        out.append(allocator, allocator.dupe(u8, v1)?)?;
-        out.append(allocator, allocator.dupe(u8, v2)?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v1) }?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v2) }?)?;
     } else {
-        out.append(allocator, allocator.dupe(u8, v0)?)?;
-        out.append(allocator, allocator.dupe(u8, v1)?)?;
-        out.append(allocator, allocator.dupe(u8, v2)?)?;
-        out.append(allocator, allocator.dupe(u8, v3)?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v1) }?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v2) }?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v3) }?)?;
     }
 }
 
@@ -1054,9 +1056,9 @@ pub fn restoreTwoValues(
     let v0 = if (comps[0].values.items.len > 0) comps[0].values.items[0] else "0";
     let v1 = if (comps[1].values.items.len > 0) comps[1].values.items[0] else "0";
 
-    out.append(allocator, allocator.dupe(u8, v0)?)?;
+    out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
     if (!strEq(v0, v1)) {
-        out.append(allocator, allocator.dupe(u8, v1)?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, v1) }?)?;
     }
 }
 
@@ -1075,7 +1077,7 @@ fn restoreWithoutDefaults(
         if (!is_default) {
             let j: usize = 0;
             while (j < comp.values.items.len) {
-                out.append(allocator, allocator.dupe(u8, comp.values.items[j])?)?;
+                out.append(allocator, unsafe { allocator.dupe(u8, comp.values.items[j]) }?)?;
                 j += 1;
             }
         }
@@ -1085,7 +1087,7 @@ fn restoreWithoutDefaults(
     if (out.items.len == 0) {
         let fallback = if (desc.shortest_value.len > 0) desc.shortest_value else desc.default_value;
         if (fallback.len > 0) {
-            out.append(allocator, allocator.dupe(u8, fallback)?)?;
+            out.append(allocator, unsafe { allocator.dupe(u8, fallback) }?)?;
         }
     }
 }
@@ -1108,11 +1110,11 @@ fn restoreBackground(
 
     // Color
     if (color.values.items.len > 0 && !eqIgnoreCase(color.values.items[0], "transparent")) {
-        out.append(allocator, allocator.dupe(u8, color.values.items[0])?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, color.values.items[0]) }?)?;
     }
     // Image
     if (image.values.items.len > 0 && !eqIgnoreCase(image.values.items[0], "none")) {
-        out.append(allocator, allocator.dupe(u8, image.values.items[0])?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, image.values.items[0]) }?)?;
     }
     // Position & Size
     let has_size = size.values.items.len > 0 && !eqIgnoreCase(size.values.items[0], "auto");
@@ -1122,14 +1124,14 @@ fn restoreBackground(
     if (!pos_is_default || has_size) {
         let p: usize = 0;
         while (p < position.values.items.len) {
-            out.append(allocator, allocator.dupe(u8, position.values.items[p])?)?;
+            out.append(allocator, unsafe { allocator.dupe(u8, position.values.items[p]) }?)?;
             p += 1;
         }
         if (has_size) {
-            out.append(allocator, allocator.dupe(u8, "/")?)?;
+            out.append(allocator, unsafe { allocator.dupe(u8, "/") }?)?;
             let s: usize = 0;
             while (s < size.values.items.len) {
-                out.append(allocator, allocator.dupe(u8, size.values.items[s])?)?;
+                out.append(allocator, unsafe { allocator.dupe(u8, size.values.items[s]) }?)?;
                 s += 1;
             }
         }
@@ -1138,28 +1140,28 @@ fn restoreBackground(
     if (repeat.values.items.len > 0 && !(repeat.values.items.len == 1 && eqIgnoreCase(repeat.values.items[0], "repeat"))) {
         let r: usize = 0;
         while (r < repeat.values.items.len) {
-            out.append(allocator, allocator.dupe(u8, repeat.values.items[r])?)?;
+            out.append(allocator, unsafe { allocator.dupe(u8, repeat.values.items[r]) }?)?;
             r += 1;
         }
     }
     // Attachment
     if (attachment.values.items.len > 0 && !eqIgnoreCase(attachment.values.items[0], "scroll")) {
-        out.append(allocator, allocator.dupe(u8, attachment.values.items[0])?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, attachment.values.items[0]) }?)?;
     }
     // Origin & Clip
     let orig_def = origin.values.items.len == 1 && eqIgnoreCase(origin.values.items[0], "padding-box");
     let clip_def = clip.values.items.len == 1 && eqIgnoreCase(clip.values.items[0], "border-box");
     if (!orig_def || !clip_def) {
         if (origin.values.items.len > 0) {
-            out.append(allocator, allocator.dupe(u8, origin.values.items[0])?)?;
+            out.append(allocator, unsafe { allocator.dupe(u8, origin.values.items[0]) }?)?;
         }
         if (clip.values.items.len > 0 && (origin.values.items.len == 0 || !eqIgnoreCase(clip.values.items[0], origin.values.items[0]))) {
-            out.append(allocator, allocator.dupe(u8, clip.values.items[0])?)?;
+            out.append(allocator, unsafe { allocator.dupe(u8, clip.values.items[0]) }?)?;
         }
     }
 
     if (out.items.len == 0) {
-        out.append(allocator, allocator.dupe(u8, "0 0")?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, "0 0") }?)?;
     }
 }
 
@@ -1173,22 +1175,22 @@ fn restoreFont(
     let i: usize = 0;
     while (i < 4) {
         if (comps[i].values.items.len > 0 && !eqIgnoreCase(comps[i].values.items[0], "normal")) {
-            out.append(allocator, allocator.dupe(u8, comps[i].values.items[0])?)?;
+            out.append(allocator, unsafe { allocator.dupe(u8, comps[i].values.items[0]) }?)?;
         }
         i += 1;
     }
     // size (/ line-height)
     if (comps[4].values.items.len > 0) {
-        out.append(allocator, allocator.dupe(u8, comps[4].values.items[0])?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, comps[4].values.items[0]) }?)?;
     }
     if (comps[5].values.items.len > 0 && !eqIgnoreCase(comps[5].values.items[0], "normal")) {
-        out.append(allocator, allocator.dupe(u8, "/")?)?;
-        out.append(allocator, allocator.dupe(u8, comps[5].values.items[0])?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, "/") }?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, comps[5].values.items[0]) }?)?;
     }
     // family
     let f: usize = 0;
     while (f < comps[6].values.items.len) {
-        out.append(allocator, allocator.dupe(u8, comps[6].values.items[f])?)?;
+        out.append(allocator, unsafe { allocator.dupe(u8, comps[6].values.items[f]) }?)?;
         f += 1;
     }
 }

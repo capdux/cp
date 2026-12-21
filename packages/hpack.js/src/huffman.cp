@@ -1,5 +1,7 @@
 // RFC 7541 Appendix B Huffman Code Table & Codec (ported from hpack.js/lib/hpack/huffman.js)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { HpackError } from "./utils.cp";
 
 pub struct HuffmanCode {
@@ -329,7 +331,7 @@ pub fn encodedHuffmanLen(input: []const u8): usize {
 /// Encode `input` bytes using RFC 7541 Huffman coding with 1-bit EOS padding.
 pub fn encodeHuffman(allocator: std.mem.Allocator, input: []const u8): HpackError![]u8 {
     const out_len = encodedHuffmanLen(input);
-    let out = allocator.alloc(u8, out_len) catch return HpackError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, out_len) } catch return HpackError.OutOfMemory;
     let out_idx: usize = 0;
     let acc: u64 = 0;
     let acc_bits: usize = 0;
@@ -359,8 +361,7 @@ pub fn encodeHuffman(allocator: std.mem.Allocator, input: []const u8): HpackErro
 /// Decode RFC 7541 Huffman-encoded bytes with strict EOS & padding validation.
 pub fn decodeHuffman(allocator: std.mem.Allocator, input: []const u8): HpackError![]u8 {
     const trie = HuffmanTrie.build();
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let cur: usize = 0;
     let pending_bits: usize = 0;
     let pending_all_ones = true;
@@ -385,7 +386,7 @@ pub fn decodeHuffman(allocator: std.mem.Allocator, input: []const u8): HpackErro
             const sym = trie.nodes[cur].sym;
             if (sym >= 0) {
                 if ((sym as usize) == HUFFMAN_EOS_SYMBOL) return HpackError.EosInEncoding;
-                out.append(allocator, sym as u8) catch return HpackError.OutOfMemory;
+                out.appendByte(sym as u8) catch return HpackError.OutOfMemory;
                 cur = 0;
                 pending_bits = 0;
                 pending_all_ones = true;
@@ -394,5 +395,5 @@ pub fn decodeHuffman(allocator: std.mem.Allocator, input: []const u8): HpackErro
     }
     if (pending_bits > 7) return HpackError.InvalidHuffmanPadding;
     if (pending_bits > 0 && !pending_all_ones) return HpackError.InvalidHuffmanPadding;
-    return out.toOwnedSlice(allocator) catch return HpackError.OutOfMemory;
+    return out.toOwnedSlice() catch return HpackError.OutOfMemory;
 }

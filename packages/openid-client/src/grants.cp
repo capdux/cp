@@ -47,7 +47,7 @@ pub fn buildAuthorizationUrl(
     }
     for (p of params) try list.set(allocator, p.key, p.value);
     const qs = try list.toQueryString(allocator);
-    defer allocator.free(qs);
+    defer { unsafe { allocator.free(qs); } }
 
     const sep: []const u8 = if (std.mem.indexOfScalar(u8, endpoint, '?') != null) "&" else "?";
     return try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ endpoint, sep, qs });
@@ -70,7 +70,7 @@ pub fn buildAuthorizationUrlWithJAR(
     try pl.set(allocator, "response_type", config.defaultResponseType());
     for (p of params) try pl.set(allocator, p.key, p.value);
     const request_jwt = try issueRequestObject(allocator, config.server, config.client, pl, alg, signing_secret, now_sec);
-    defer allocator.free(request_jwt);
+    defer { unsafe { allocator.free(request_jwt); } }
 
     let out_params = ParamList.init();
     defer out_params.deinit(allocator);
@@ -78,7 +78,7 @@ pub fn buildAuthorizationUrlWithJAR(
     try out_params.set(allocator, "request", request_jwt);
     if (scope := pl.get("scope")) try out_params.set(allocator, "scope", scope);
     const qs = try out_params.toQueryString(allocator);
-    defer allocator.free(qs);
+    defer { unsafe { allocator.free(qs); } }
 
     const sep: []const u8 = if (std.mem.indexOfScalar(u8, endpoint, '?') != null) "&" else "?";
     return try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ endpoint, sep, qs });
@@ -101,7 +101,7 @@ pub fn buildPushedAuthorizationRequest(
 
     const auth = try config.client_auth.toOAuthClientAuth(config.client);
     let dpop_proof: ([]u8)? = null;
-    defer if (p := dpop_proof) allocator.free(p);
+    defer if (p := dpop_proof) unsafe { allocator.free(p); }
     if (dp := dpop) dpop_proof = try dp.buildProof(allocator, "POST", par_ep, null, now_sec);
 
     const opts = RequestOptions{
@@ -126,7 +126,7 @@ pub fn buildAuthorizationUrlFromPARResponse(
     try out_params.set(allocator, "client_id", config.client.client_id);
     try out_params.set(allocator, "request_uri", parsed.request_uri);
     const qs = try out_params.toQueryString(allocator);
-    defer allocator.free(qs);
+    defer { unsafe { allocator.free(qs); } }
     const sep: []const u8 = if (std.mem.indexOfScalar(u8, endpoint, '?') != null) "&" else "?";
     return try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ endpoint, sep, qs });
 }
@@ -143,7 +143,7 @@ pub fn buildEndSessionUrl(
     try pl.set(allocator, "client_id", config.client.client_id);
     for (p of params) try pl.set(allocator, p.key, p.value);
     const qs = try pl.toQueryString(allocator);
-    defer allocator.free(qs);
+    defer { unsafe { allocator.free(qs); } }
     const sep: []const u8 = if (std.mem.indexOfScalar(u8, end_session_endpoint, '?') != null) "&" else "?";
     return try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ end_session_endpoint, sep, qs });
 }
@@ -166,11 +166,11 @@ pub struct TokenEndpointResponse {
     pub received_at: i64 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.access_token);
-        allocator.free(_.token_type);
-        if (rt := _.refresh_token) allocator.free(rt);
-        if (it := _.id_token) allocator.free(it);
-        if (sc := _.scope) allocator.free(sc);
+        unsafe { allocator.free(_.access_token); }
+        unsafe { allocator.free(_.token_type); }
+        if (rt := _.refresh_token) unsafe { allocator.free(rt); }
+        if (it := _.id_token) unsafe { allocator.free(it); }
+        if (sc := _.scope) unsafe { allocator.free(sc); }
     }
 
     pub fn hasIdToken(): bool { return _.id_token != null; }
@@ -187,7 +187,7 @@ pub struct TokenEndpointResponse {
         const tok = _.id_token orelse return null;
         let parts = try parseJwtCompact(allocator, tok);
         defer parts.deinit(allocator);
-        if (s := parts.claims.sub) return try allocator.dupe(u8, s);
+        if (s := parts.claims.sub) return try unsafe { allocator.dupe(u8, s) };
         return null;
     }
 }
@@ -224,7 +224,7 @@ pub fn buildAuthorizationCodeGrantRequest(
 
     const auth = try config.client_auth.toOAuthClientAuth(config.client);
     let dpop_proof: ([]u8)? = null;
-    defer if (p := dpop_proof) allocator.free(p);
+    defer if (p := dpop_proof) unsafe { allocator.free(p); }
     if (dp := dpop) dpop_proof = try dp.buildProof(allocator, "POST", token_ep, null, now_sec);
 
     const opts = RequestOptions{
@@ -249,7 +249,7 @@ pub fn buildAuthorizationCodeGrantRequest(
             let pl = try ParamList.parseQueryString(allocator, old_body);
             defer pl.deinit(allocator);
             for (p of extra_params) try pl.set(allocator, p.key, p.value);
-            allocator.free(old_body);
+            unsafe { allocator.free(old_body); }
             req.body = try pl.toQueryString(allocator);
         }
     }
@@ -295,15 +295,15 @@ pub fn processTokenGrantResponse(
     }
 
     let dup_rt: ([]u8)? = null;
-    if (rt := oauth_res.refresh_token) dup_rt = try allocator.dupe(u8, rt);
+    if (rt := oauth_res.refresh_token) dup_rt = try unsafe { allocator.dupe(u8, rt) };
     let dup_it: ([]u8)? = null;
-    if (it := oauth_res.id_token) dup_it = try allocator.dupe(u8, it);
+    if (it := oauth_res.id_token) dup_it = try unsafe { allocator.dupe(u8, it) };
     let dup_sc: ([]u8)? = null;
-    if (sc := oauth_res.scope) dup_sc = try allocator.dupe(u8, sc);
+    if (sc := oauth_res.scope) dup_sc = try unsafe { allocator.dupe(u8, sc) };
 
     return TokenEndpointResponse{
-        access_token: try allocator.dupe(u8, oauth_res.access_token),
-        token_type: try allocator.dupe(u8, oauth_res.token_type),
+        access_token: try unsafe { allocator.dupe(u8, oauth_res.access_token) },
+        token_type: try unsafe { allocator.dupe(u8, oauth_res.token_type) },
         expires_in: oauth_res.expires_in,
         refresh_token: dup_rt,
         id_token: dup_it,
@@ -323,7 +323,7 @@ pub fn buildGenericGrantRequest(
     const token_ep = config.server.token_endpoint orelse return error.MissingEndpoint;
     try config.validateUrlSecurity(token_ep);
 
-    let req = HttpRequest{ method: "POST", url: try allocator.dupe(u8, token_ep) };
+    let req = HttpRequest{ method: "POST", url: try unsafe { allocator.dupe(u8, token_ep) } };
     errdefer req.deinit(allocator);
     try req.setHeader(allocator, "accept", "application/json");
     try req.setHeader(allocator, "content-type", "application/x-www-form-urlencoded");
@@ -423,9 +423,9 @@ pub struct ImplicitAuthResult {
     pub claims_json: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.id_token);
-        if (s := _.state) allocator.free(s);
-        allocator.free(_.claims_json);
+        unsafe { allocator.free(_.id_token); }
+        if (s := _.state) unsafe { allocator.free(s); }
+        unsafe { allocator.free(_.claims_json); }
     }
 }
 
@@ -490,15 +490,15 @@ pub fn implicitAuthentication(
     }
 
     let dup_state: ([]u8)? = null;
-    if (s := state_param) dup_state = try allocator.dupe(u8, s);
+    if (s := state_param) dup_state = try unsafe { allocator.dupe(u8, s) };
     let sub_str: []u8 = undefined;
     if (sub_v := parsed_jwt.claims.sub) {
-        sub_str = try allocator.dupe(u8, sub_v);
+        sub_str = try unsafe { allocator.dupe(u8, sub_v) };
     } else {
-        sub_str = try allocator.dupe(u8, "");
+        sub_str = try unsafe { allocator.dupe(u8, "") };
     }
     return ImplicitAuthResult{
-        id_token: try allocator.dupe(u8, tok),
+        id_token: try unsafe { allocator.dupe(u8, tok) },
         state: dup_state,
         claims_json: sub_str,
     };

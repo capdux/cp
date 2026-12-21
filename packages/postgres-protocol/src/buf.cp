@@ -2,6 +2,8 @@
 // big-endian slice reader (`ByteCursor`), and hex/bounds helpers for `postgres-protocol`.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// A Postgres OID.
 pub type Oid = u32;
 
@@ -65,8 +67,8 @@ pub struct ByteBuf {
     }
 
     pub static fn withCapacity(alloc: std.mem.Allocator, cap: usize): !ByteBuf {
-        let list = std.ArrayList(u8).empty;
-        try list.ensureTotalCapacity(alloc, cap);
+        let list = OwnedBytes.init(alloc);
+        try list.reserve(cap);
         return ByteBuf {
             alloc: alloc,
             data: list,

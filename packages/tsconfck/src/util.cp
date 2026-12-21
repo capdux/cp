@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { joinPosix, isAbsolutePosix } from "cap:path";
 import { JSON, JsonValue, JsonField } from "cap:json";
 import { strEq, startsWith, endsWith } from "cap:ascii";
@@ -17,7 +19,7 @@ pub fn isInNodeModules(dir: []const u8): bool {
 }
 
 pub fn native2posix(allocator: std.mem.Allocator, filename: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, filename.len);
+    let out = try unsafe { allocator.alloc(u8, filename.len) };
     for (i of 0..filename.len) {
         out[i] = if (filename[i] == '\\') '/' else filename[i];
     }
@@ -25,13 +27,12 @@ pub fn native2posix(allocator: std.mem.Allocator, filename: []const u8): ![]u8 {
 }
 
 pub fn posix2native(allocator: std.mem.Allocator, filename: []const u8): ![]u8 {
-    return try allocator.dupe(u8, filename);
+    return try unsafe { allocator.dupe(u8, filename) };
 }
 
 pub fn normalizeTsPath(allocator: std.mem.Allocator, raw_path: []const u8): ![]u8 {
     const is_abs = raw_path.len > 0 && raw_path[0] == '/';
-    let segs: std.ArrayList([]const u8) = .empty;
-    defer segs.deinit(allocator);
+    let segs = ManagedVec<[]const u8>.init(allocator);
 
     let pos: usize = 0;
     while (pos <= raw_path.len) {
@@ -46,26 +47,25 @@ pub fn normalizeTsPath(allocator: std.mem.Allocator, raw_path: []const u8): ![]u
             if (segs.items.len > 0 && !strEq(segs.items[segs.items.len - 1], "..")) {
                 * = segs.pop();
             } else if (!is_abs) {
-                try segs.append(allocator, "..");
+                try segs.push("..");
             }
         } else {
-            try segs.append(allocator, seg);
+            try segs.push(seg);
         }
         if (end >= raw_path.len) break;
         pos = end + 1;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    if (is_abs) try out.append(allocator, '/');
+    let out = OwnedBytes.init(allocator);
+    if (is_abs) try out.appendByte('/');
     for (i of 0..segs.items.len) {
-        if (i > 0) try out.append(allocator, '/');
-        try out.appendSlice(allocator, segs.items[i]);
+        if (i > 0) try out.appendByte('/');
+        try out.appendSlice(segs.items[i]);
     }
     if (out.items.len == 0) {
-        try out.append(allocator, if (is_abs) '/' else '.');
+        try out.appendByte(if (is_abs) '/' else '.');
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn resolve2posix(allocator: std.mem.Allocator, dir_opt: ([]const u8)?, filename: []const u8): ![]u8 {
@@ -83,42 +83,41 @@ pub fn resolve2posix(allocator: std.mem.Allocator, dir_opt: ([]const u8)?, filen
 
 pub fn relativeTsPath(allocator: std.mem.Allocator, from_dir: []const u8, to_dir: []const u8): ![]u8 {
     const norm_from = try normalizeTsPath(allocator, from_dir);
-    defer allocator.free(norm_from);
+    defer { unsafe { allocator.free(norm_from); } }
     const norm_to = try normalizeTsPath(allocator, to_dir);
-    defer allocator.free(norm_to);
-    if (strEq(norm_from, norm_to)) return try allocator.dupe(u8, "");
+    defer { unsafe { allocator.free(norm_to); } }
+    if (strEq(norm_from, norm_to)) return try unsafe { allocator.dupe(u8, "") };
 
     let f_segs: std.ArrayList([]const u8) = .empty;
     defer f_segs.deinit(allocator);
     let t_segs: std.ArrayList([]const u8) = .empty;
     defer t_segs.deinit(allocator);
 
-    splitSegments(allocator, norm_from, &f_segs) catch return try allocator.dupe(u8, "");
-    splitSegments(allocator, norm_to, &t_segs) catch return try allocator.dupe(u8, "");
+    splitSegments(allocator, norm_from, &f_segs) catch return try unsafe { allocator.dupe(u8, "") };
+    splitSegments(allocator, norm_to, &t_segs) catch return try unsafe { allocator.dupe(u8, "") };
 
     let common: usize = 0;
     while (common < f_segs.items.len && common < t_segs.items.len && strEq(f_segs.items[common], t_segs.items[common])) {
         common += 1;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let first = true;
     let fi: usize = common;
     while (fi < f_segs.items.len) {
-        if (!first) try out.append(allocator, '/');
+        if (!first) try out.appendByte('/');
         first = false;
-        try out.appendSlice(allocator, "..");
+        try out.appendSlice("..");
         fi += 1;
     }
     let ti: usize = common;
     while (ti < t_segs.items.len) {
-        if (!first) try out.append(allocator, '/');
+        if (!first) try out.appendByte('/');
         first = false;
-        try out.appendSlice(allocator, t_segs.items[ti]);
+        try out.appendSlice(t_segs.items[ti]);
         ti += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn splitSegments(allocator: std.mem.Allocator, p: []const u8, out: *std.ArrayList([]const u8)): !void {
@@ -222,7 +221,7 @@ pub fn isGlobMatch(allocator: std.mem.Allocator, filename: []const u8, dir: []co
         }
 
         let eff_owned: ([]u8)? = null;
-        defer if (eo := eff_owned) allocator.free(eo);
+        defer if (eo := eff_owned) unsafe { allocator.free(eo); }
         let eff_pat = raw_pat;
 
         if (!has_ext && (!has_wildcard || (has_slash && last_wc < last_slash))) {
@@ -245,7 +244,7 @@ pub fn isGlobMatch(allocator: std.mem.Allocator, filename: []const u8, dir: []co
         }
 
         const resolved_pat = try resolve2posix(allocator, dir, eff_pat);
-        defer allocator.free(resolved_pat);
+        defer { unsafe { allocator.free(resolved_pat); } }
 
         if (!has_wildcard) {
             if (strEq(filename, resolved_pat)) return true;
@@ -291,24 +290,24 @@ pub fn setJsonField(allocator: std.mem.Allocator, obj: JsonValue, key: []const u
 
 pub fn cloneJsonValue(allocator: std.mem.Allocator, val: JsonValue): !JsonValue {
     if (val.tag == .Object) {
-        let fields = try allocator.alloc(JsonField, val.obj_val.len);
+        let fields = try unsafe { allocator.alloc(JsonField, val.obj_val.len) };
         for (i of 0..val.obj_val.len) {
             fields[i] = JsonField{
-                key: try allocator.dupe(u8, val.obj_val[i].key),
+                key: try unsafe { allocator.dupe(u8, val.obj_val[i].key) },
                 value: try cloneJsonValue(allocator, val.obj_val[i].value),
             };
         }
         return JsonValue{ tag: .Object, obj_val: fields };
     }
     if (val.tag == .Array) {
-        let items = try allocator.alloc(JsonValue, val.arr_val.len);
+        let items = try unsafe { allocator.alloc(JsonValue, val.arr_val.len) };
         for (i of 0..val.arr_val.len) {
             items[i] = try cloneJsonValue(allocator, val.arr_val[i]);
         }
         return JsonValue{ tag: .Array, arr_val: items };
     }
     if (val.tag == .String) {
-        return JsonValue{ tag: .String, str_val: try allocator.dupe(u8, val.str_val) };
+        return JsonValue{ tag: .String, str_val: try unsafe { allocator.dupe(u8, val.str_val) } };
     }
     return val;
 }
@@ -324,14 +323,14 @@ pub fn replaceConfigDirTokens(allocator: std.mem.Allocator, val: JsonValue, conf
         return val;
     }
     if (val.tag == .Array) {
-        let items = try allocator.alloc(JsonValue, val.arr_val.len);
+        let items = try unsafe { allocator.alloc(JsonValue, val.arr_val.len) };
         for (i of 0..val.arr_val.len) {
             items[i] = try replaceConfigDirTokens(allocator, val.arr_val[i], config_dir);
         }
         return JsonValue{ tag: .Array, arr_val: items };
     }
     if (val.tag == .Object) {
-        let fields = try allocator.alloc(JsonField, val.obj_val.len);
+        let fields = try unsafe { allocator.alloc(JsonField, val.obj_val.len) };
         for (i of 0..val.obj_val.len) {
             fields[i] = JsonField{
                 key: val.obj_val[i].key,

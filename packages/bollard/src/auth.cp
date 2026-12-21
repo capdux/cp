@@ -84,7 +84,7 @@ pub struct DockerCredentials {
     /// Encode this credential struct as the `X-Registry-Auth` base64-URL header value.
     pub fn encodeHeaderAlloc(alloc: std.mem.Allocator): ![]u8 {
         const json_payload = try _.toJsonAlloc(alloc);
-        defer alloc.free(json_payload);
+        defer { unsafe { alloc.free(json_payload); } }
         return base64UrlEncodeAlloc(alloc, json_payload);
     }
 
@@ -93,7 +93,7 @@ pub struct DockerCredentials {
         const u = _.username orelse return null;
         const p = _.password orelse "";
         const raw = try std.fmt.allocPrint(alloc, "{s}:{s}", .{ u, p });
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try base64StandardEncodeAlloc(alloc, raw);
     }
 }
@@ -164,7 +164,7 @@ pub struct DockerCredentialsHeader {
                 try appendJsonEscaped(alloc, &buf, _.config[i].registry);
                 try buf.append(alloc, ':');
                 const entry_json = try _.config[i].credentials.toJsonAlloc(alloc);
-                defer alloc.free(entry_json);
+                defer { unsafe { alloc.free(entry_json); } }
                 try buf.appendSlice(alloc, entry_json);
                 i += 1;
             }
@@ -222,7 +222,7 @@ fn appendJsonField(
 /// Encode payload with URL-safe base64 (with padding), matching `base64::engine::general_purpose::URL_SAFE`.
 pub fn base64UrlEncodeAlloc(alloc: std.mem.Allocator, payload: []const u8): ![]u8 {
     const out_len = url_safe.Encoder.calcSize(payload.len);
-    const out = try alloc.alloc(u8, out_len);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
     const written = url_safe.Encoder.encodeWithoutSizeCheck(out, payload);
     return out[0..written];
 }
@@ -230,7 +230,7 @@ pub fn base64UrlEncodeAlloc(alloc: std.mem.Allocator, payload: []const u8): ![]u
 /// Encode payload with standard base64 (with padding).
 pub fn base64StandardEncodeAlloc(alloc: std.mem.Allocator, payload: []const u8): ![]u8 {
     const out_len = standard.Encoder.calcSize(payload.len);
-    const out = try alloc.alloc(u8, out_len);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
     const written = standard.Encoder.encodeWithoutSizeCheck(out, payload);
     return out[0..written];
 }

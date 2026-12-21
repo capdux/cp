@@ -32,20 +32,20 @@ pub struct SwarmInitRequest {
         }
         if (p := _.data_path_port) {
             const s = try std.fmt.allocPrint(alloc, ",\"DataPathPort\":{d}", .{ p });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         }
         try out.appendSlice(alloc, ",\"ForceNewCluster\":");
         try out.appendSlice(alloc, if (_.force_new_cluster) "true" else "false");
         if (ss := _.subnet_size) {
             const s = try std.fmt.allocPrint(alloc, ",\"SubnetSize\":{d}", .{ ss });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         }
         if (_.default_addr_pool.len > 0) {
             try out.appendSlice(alloc, ",\"DefaultAddrPool\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.default_addr_pool);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         try out.append(alloc, '}');
@@ -77,7 +77,7 @@ pub struct SwarmJoinRequest {
         if (_.remote_addrs.len > 0) {
             try out.appendSlice(alloc, ",\"RemoteAddrs\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.remote_addrs);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         try out.appendSlice(alloc, ",\"JoinToken\":");
@@ -108,7 +108,7 @@ pub struct SwarmSpec {
             first = false;
             try out.appendSlice(alloc, "\"Labels\":");
             const j = try serializeStringMapJsonAlloc(alloc, _.labels);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (al := _.autolock_managers) {
@@ -159,7 +159,7 @@ pub fn buildInitSwarmRequest(
     config: SwarmInitRequest,
 ): !BuildRequestResult {
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, "/swarm/init", null, body);
 }
 
@@ -175,7 +175,7 @@ pub fn buildJoinSwarmRequest(
     config: SwarmJoinRequest,
 ): !BuildRequestResult {
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, "/swarm/join", null, body);
 }
 
@@ -187,7 +187,7 @@ pub fn buildLeaveSwarmRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, "/swarm/leave", if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, "/swarm/leave", null, null);
@@ -201,8 +201,8 @@ pub fn buildUpdateSwarmRequest(
     options: UpdateSwarmOptions,
 ): !BuildRequestResult {
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     const body = try spec.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, "/swarm/update", qs, body);
 }

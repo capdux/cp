@@ -100,7 +100,7 @@ pub struct ILexingResult {
         _.groups.deinit(_.allocator);
         _.errors.deinit(_.allocator);
         for (msg of _.owned_messages.items) {
-            _.allocator.free(msg);
+            unsafe { _.allocator.free(msg); }
         }
         _.owned_messages.deinit(_.allocator);
     }
@@ -1200,7 +1200,7 @@ pub struct Lexer {
 
         if (!config.skipValidations) {
             const val_errs = try validateLexerDefinition(allocator, mode_defs, default_mode_name, is_multi_mode);
-            defer allocator.free(val_errs);
+            defer { unsafe { allocator.free(val_errs); } }
             for (e of val_errs) {
                 try lex.lexerDefinitionErrors.append(allocator, e);
             }

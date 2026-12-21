@@ -1,5 +1,7 @@
 // CSS Stacking Context tree builder (port of render/stacking-context.ts)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { contains } from "../core/bitwise.cp";
 import { Overflow, Position, DISPLAY_LIST_ITEM } from "../css/property_descriptors.cp";
 import { getAbsoluteValue } from "../css/types/length.cp";
@@ -22,7 +24,7 @@ pub struct ElementPaint {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.effects.deinit(alloc);
         if (m := _.list_marker) {
-            alloc.free(m);
+            unsafe { alloc.free(m); }
             _.list_marker = null;
         }
     }
@@ -134,25 +136,24 @@ pub struct StackingTree {
 fn createElementPaint(st: *StackingTree, tree: *const ContainerTree, container_id: u32, parent_paint: u32): !u32 {
     const c = &tree.containers.items[container_id];
     const curves = BoundCurves.init(c.bounds, &c.styles);
-    let effects = std.ArrayListUnmanaged(RenderEffect).empty;
-    errdefer effects.deinit(st.alloc);
+    let effects = ManagedVec<RenderEffect>.init(st.alloc);
 
     if (c.styles.opacity < 1.0) {
-        try effects.append(st.alloc, RenderEffect.makeOpacity(c.styles.opacity));
+        try effects.push(RenderEffect.makeOpacity(c.styles.opacity));
     }
     if (mat := c.styles.transform) {
         const ox = c.bounds.left + getAbsoluteValue(c.styles.transform_origin.first, c.bounds.width);
         const oy = c.bounds.top + getAbsoluteValue(c.styles.transform_origin.second, c.bounds.height);
-        try effects.append(st.alloc, RenderEffect.transform(ox, oy, mat));
+        try effects.push(RenderEffect.transform(ox, oy, mat));
     }
     if (c.styles.overflow_x != Overflow.Visible || c.styles.overflow_y != Overflow.Visible) {
         const border_box = calculateBorderBoxPath(curves);
         const padding_box = calculatePaddingBoxPath(curves);
         if (equalQuadPath(border_box, padding_box)) {
-            try effects.append(st.alloc, RenderEffect.clip(border_box, EFFECT_TARGET_ALL));
+            try effects.push(RenderEffect.clip(border_box, EFFECT_TARGET_ALL));
         } else {
-            try effects.append(st.alloc, RenderEffect.clip(border_box, EFFECT_TARGET_BACKGROUND_BORDERS));
-            try effects.append(st.alloc, RenderEffect.clip(padding_box, EFFECT_TARGET_CONTENT));
+            try effects.push(RenderEffect.clip(border_box, EFFECT_TARGET_BACKGROUND_BORDERS));
+            try effects.push(RenderEffect.clip(padding_box, EFFECT_TARGET_CONTENT));
         }
     }
 
@@ -204,7 +205,7 @@ fn processListItems(st: *StackingTree, tree: *const ContainerTree, owner: *const
         }
         const marker = try createCounterText(st.alloc, numbering, item.styles.list_style_type, true);
         if (old := st.paints.items[paint_id].list_marker) {
-            st.alloc.free(old);
+            unsafe { st.alloc.free(old); }
         }
         st.paints.items[paint_id].list_marker = marker;
         numbering += if (reversed) -1 else 1;

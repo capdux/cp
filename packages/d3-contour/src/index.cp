@@ -1,5 +1,7 @@
 // Source: npm/d3-contour@4.0.3 (https://github.com/d3/d3-contour, ISC) | Upstream LOC: 413 -> CP LOC: 478 (115.7%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 pub const ContourError = error{ InvalidValue, InvalidSize, InvalidCellSize, InvalidBandwidth, OutOfMemory };
 pub struct Point { x: f64, y: f64, pub static fn init(x: f64, y: f64): Point { return Point{ x: x, y: y }; } }
 pub struct Segment { p0: Point, p1: Point, pub static fn init(x0: f64, y0: f64, x1: f64, y1: f64): Segment { return Segment{ p0: Point.init(x0, y0), p1: Point.init(x1, y1) }; } }
@@ -148,8 +150,8 @@ fn blur1D(src: []const f64, dst: []f64, start: usize, stop: usize, step: usize, 
 }
 pub fn blur2(allocator: std.mem.Allocator, data: []f64, width: usize, height: usize, radius: f64): ContourError!void {
     if (radius <= 0.0 || width == 0 || height == 0) return;
-    const tmp = try allocator.alloc(f64, width * height);
-    defer allocator.free(tmp);
+    const tmp = try unsafe { allocator.alloc(f64, width * height) };
+    defer { unsafe { allocator.free(tmp); } }
     for (_p of 0..3) {
         for (y of 0..height) blur1D(data, tmp, y * width, (y + 1) * width, 1, radius);
         @memcpy(data, tmp);
@@ -213,12 +215,12 @@ fn stitchSegment(alloc: std.mem.Allocator, byStart: *std.AutoHashMapUnmanaged(i6
             if (f == g) {
                 try f.ring.append(alloc, end);
                 try done.append(alloc, Ring{ points: f.ring });
-                alloc.destroy(f);
+                unsafe { alloc.destroy(f); }
             } else {
                 try f.ring.appendSlice(alloc, g.ring.items);
                 f.end = g.end;
                 g.ring.deinit(alloc);
-                alloc.destroy(g);
+                unsafe { alloc.destroy(g); }
                 try byStart.put(alloc, f.start, f);
                 try byEnd.put(alloc, f.end, f);
             }
@@ -234,9 +236,9 @@ fn stitchSegment(alloc: std.mem.Allocator, byStart: *std.AutoHashMapUnmanaged(i6
         f.start = si;
         try byStart.put(alloc, si, f);
     } else {
-        let frag = try alloc.create(Fragment);
+        let frag = try unsafe { alloc.create(Fragment) };
         frag.* = Fragment{ start: si, end: ei, ring: .empty };
-        errdefer { frag.ring.deinit(alloc); alloc.destroy(frag); }
+        errdefer { frag.ring.deinit(alloc); unsafe { alloc.destroy(frag); } }
         try frag.ring.append(alloc, start);
         try frag.ring.append(alloc, end);
         try byStart.put(alloc, si, frag);
@@ -255,7 +257,7 @@ fn isorings(alloc: std.mem.Allocator, values: []const f64, dx: usize, dy: usize,
     let byEnd: std.AutoHashMapUnmanaged(i64, *Fragment) = .empty;
     defer {
         let it = byStart.valueIterator();
-        while (ptr := it.next()) { ptr.*.ring.deinit(alloc); alloc.destroy(ptr.*); }
+        while (ptr := it.next()) { ptr.*.ring.deinit(alloc); unsafe { alloc.destroy(ptr.*); } }
         byStart.deinit(alloc);
         byEnd.deinit(alloc);
     }
@@ -321,8 +323,8 @@ pub struct Contours {
         try isorings(allocator, values, _.dx, _.dy, value, &rings);
         let result = ContourMultiPolygon.init(value);
         errdefer result.deinit(allocator);
-        let holes: std.ArrayListUnmanaged(Ring) = .empty;
-        defer { for (*h of holes.items) h.deinit(allocator); holes.deinit(allocator); }
+        let holes = ManagedVec<Ring>.init(allocator);
+        defer { for (*h of holes.items) h.deinit(allocator); holes.deinit(); }
         for (*r of rings.items) {
             if (_.smooth_enabled) smoothLinear(r, values, _.dx, _.dy, value);
             if (area(r.points.items) > 0.0) {
@@ -330,7 +332,7 @@ pub struct Contours {
                 errdefer poly.deinit(allocator);
                 try poly.rings.append(allocator, r);
                 try result.coordinates.append(allocator, poly);
-            } else try holes.append(allocator, r);
+            } else try holes.push(r);
         }
         for (hi of 0..holes.items.len) {
             for (pi of 0..result.coordinates.items.len) {
@@ -377,7 +379,7 @@ fn transformGeometry(geometry: *ContourMultiPolygon, k: u5, offset: f64) {
 
 pub struct DensityContours {
     values: []f64, n: usize, m: usize, k: u5, offset: f64, pow4k: f64,
-    pub fn deinit(*_, allocator: std.mem.Allocator) { allocator.free(_.values); }
+    pub fn deinit(*_, allocator: std.mem.Allocator) { unsafe { allocator.free(_.values); } }
     pub fn maxDensity(): f64 { return maxValue(_.values) / _.pow4k; }
     pub fn contour(allocator: std.mem.Allocator, value: f64): ContourError!ContourMultiPolygon {
         let gen = Contours.init();
@@ -422,7 +424,7 @@ pub struct ContourDensity {
 
     pub fn grid(allocator: std.mem.Allocator, data: []const DataPoint): ContourError![]f64 {
         const total = _.n * _.m;
-        let values = try allocator.alloc(f64, total);
+        let values = try unsafe { allocator.alloc(f64, total) };
         @memset(values, 0.0);
         const pow2k = std.math.pow(f64, 2.0, -@as(f64, @floatFromInt(_.k)));
         const nF: f64 = @floatFromInt(_.n);
@@ -454,7 +456,7 @@ pub struct ContourDensity {
     }
 
     pub fn compute(allocator: std.mem.Allocator, data: []const DataPoint): ContourError!std.ArrayListUnmanaged(ContourMultiPolygon) {
-        const values = try _.grid(allocator, data); defer allocator.free(values);
+        const values = try _.grid(allocator, data); defer unsafe { allocator.free(values); }
         const pow4k = std.math.pow(f64, 2.0, @as(f64, @floatFromInt(@as(usize, _.k) * 2)));
         let tz: std.ArrayListUnmanaged(f64) = .empty; defer tz.deinit(allocator);
         switch (_.threshold_spec) {

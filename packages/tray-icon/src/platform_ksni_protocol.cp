@@ -58,11 +58,11 @@ pub struct KsniToolTip {
     pub description: []u8,
 
     pub static fn init(allocator: std.mem.Allocator, title: []const u8, description: []const u8): !KsniToolTip {
-        const iname = try allocator.dupe(u8, "");
-        errdefer allocator.free(iname);
-        const t = try allocator.dupe(u8, title);
-        errdefer allocator.free(t);
-        const d = try allocator.dupe(u8, description);
+        const iname = try unsafe { allocator.dupe(u8, "") };
+        errdefer { unsafe { allocator.free(iname); } }
+        const t = try unsafe { allocator.dupe(u8, title) };
+        errdefer { unsafe { allocator.free(t); } }
+        const d = try unsafe { allocator.dupe(u8, description) };
         return KsniToolTip {
             icon_name: iname,
             title: t,
@@ -71,9 +71,9 @@ pub struct KsniToolTip {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.icon_name);
-        allocator.free(_.title);
-        allocator.free(_.description);
+        unsafe { allocator.free(_.icon_name); }
+        unsafe { allocator.free(_.title); }
+        unsafe { allocator.free(_.description); }
     }
 }
 
@@ -84,7 +84,7 @@ pub struct KsniSignal {
     pub payload: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.payload);
+        unsafe { allocator.free(_.payload); }
     }
 }
 
@@ -100,7 +100,7 @@ pub struct DbusLayoutNode {
     pub depth: u32,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.label);
+        unsafe { allocator.free(_.label); }
     }
 }
 
@@ -119,11 +119,11 @@ pub struct KsniProtocolService {
 
     pub static fn init(allocator: std.mem.Allocator, pid: u32, index: u32, id: []const u8): !KsniProtocolService {
         const sname = try std.fmt.allocPrint(allocator, "org.kde.StatusNotifierItem-{d}-{d}", .{ pid, index });
-        errdefer allocator.free(sname);
-        const idp = try allocator.dupe(u8, id);
-        errdefer allocator.free(idp);
-        const titlep = try allocator.dupe(u8, "");
-        errdefer allocator.free(titlep);
+        errdefer { unsafe { allocator.free(sname); } }
+        const idp = try unsafe { allocator.dupe(u8, id) };
+        errdefer { unsafe { allocator.free(idp); } }
+        const titlep = try unsafe { allocator.dupe(u8, "") };
+        errdefer { unsafe { allocator.free(titlep); } }
         const tip = try KsniToolTip.init(allocator, "", "");
         return KsniProtocolService {
             service_name: sname,
@@ -140,9 +140,9 @@ pub struct KsniProtocolService {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.service_name);
-        allocator.free(_.id_prop);
-        allocator.free(_.title_prop);
+        unsafe { allocator.free(_.service_name); }
+        unsafe { allocator.free(_.id_prop); }
+        unsafe { allocator.free(_.title_prop); }
         _.tooltip.deinit(allocator);
         for (*sig of _.signals.items) {
             sig.deinit(allocator);
@@ -157,7 +157,7 @@ pub struct KsniProtocolService {
     }
 
     pub fn emitSignal(*_, allocator: std.mem.Allocator, kind: KsniSignalKind, parent_id: i32, payload: []const u8): !void {
-        const dup = try allocator.dupe(u8, payload);
+        const dup = try unsafe { allocator.dupe(u8, payload) };
         try _.signals.append(allocator, KsniSignal {
             kind: kind,
             revision: _.menu_revision,
@@ -172,8 +172,8 @@ pub struct KsniProtocolService {
     }
 
     pub fn setTitle(*_, allocator: std.mem.Allocator, title: []const u8): !void {
-        const dup = try allocator.dupe(u8, title);
-        allocator.free(_.title_prop);
+        const dup = try unsafe { allocator.dupe(u8, title) };
+        unsafe { allocator.free(_.title_prop); }
         _.title_prop = dup;
         try _.emitSignal(allocator, KsniSignalKind.NewTitle, 0, title);
     }
@@ -239,7 +239,7 @@ fn collectLayoutRecursive(
         try out.append(allocator, DbusLayoutNode {
             id: item.id,
             kind_str: kind_str,
-            label: try allocator.dupe(u8, item.label),
+            label: try unsafe { allocator.dupe(u8, item.label) },
             enabled: item.enabled,
             visible: item.visible,
             toggle_type: toggle_type,

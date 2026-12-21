@@ -68,7 +68,7 @@ pub struct Spec {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.problems.deinit(allocator);
         _.source.deinit(allocator);
-        for (b of _.owned_bufs.items) allocator.free(b);
+        for (b of _.owned_bufs.items) unsafe { allocator.free(b); }
         _.owned_bufs.deinit(allocator);
     }
 
@@ -92,7 +92,7 @@ pub struct Block {
         _.tags.deinit(allocator);
         _.source.deinit(allocator);
         _.problems.deinit(allocator);
-        for (b of _.owned_bufs.items) allocator.free(b);
+        for (b of _.owned_bufs.items) unsafe { allocator.free(b); }
         _.owned_bufs.deinit(allocator);
     }
 
@@ -198,5 +198,5 @@ pub fn freeBlocks(allocator: std.mem.Allocator, blocks: []Block) {
     for (i of 0..blocks.len) {
         blocks[i].deinit(allocator);
     }
-    allocator.free(blocks);
+    unsafe { allocator.free(blocks); }
 }

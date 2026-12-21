@@ -18,6 +18,8 @@ import {
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// RFC 8484 §6 DNS wire format MIME media type.
 pub const MIME_APPLICATION_DNS: []const u8 = "application/dns-message";
 /// Default DoH URI template path (RFC 8484 §4.1).
@@ -226,7 +228,7 @@ pub struct HttpsRequest {
             return error.FormError;
         }
         let payload = dupeBytes(alloc, dns_wire)?;
-        errdefer alloc.free(payload);
+        errdefer { unsafe { alloc.free(payload); } }
         * = patchMessageId(payload, 0)?;
 
         let req = HttpsRequest {
@@ -254,13 +256,13 @@ pub struct HttpsRequest {
             return error.FormError;
         }
         let payload = dupeBytes(alloc, dns_wire)?;
-        defer alloc.free(payload);
+        defer { unsafe { alloc.free(payload); } }
         * = patchMessageId(payload, 0)?;
 
         const b64 = encodeAlloc(alloc, payload, Base64Variant.UrlSafeNoPad) catch return error.InvalidBase64;
-        defer alloc.free(b64);
+        defer { unsafe { alloc.free(b64); } }
 
-        let qbuf = alloc.alloc(u8, 4 + b64.len) catch return error.OutOfMemory;
+        let qbuf = unsafe { alloc.alloc(u8, 4 + b64.len) } catch return error.OutOfMemory;
         qbuf[0] = 'd';
         qbuf[1] = 'n';
         qbuf[2] = 's';
@@ -277,19 +279,19 @@ pub struct HttpsRequest {
             query_str_owned: true,
         };
         req.scheme_len = HttpsRequest.setFixed(req.scheme[0..8], "https") catch {
-            alloc.free(qbuf);
+            unsafe { alloc.free(qbuf); }
             return error.BufferTooSmall;
         };
         req.host_len = HttpsRequest.setFixed(req.host[0..256], host) catch {
-            alloc.free(qbuf);
+            unsafe { alloc.free(qbuf); }
             return error.BufferTooSmall;
         };
         req.path_len = HttpsRequest.setFixed(req.path[0..512], if (path.len == 0) DEFAULT_DOH_PATH else path) catch {
-            alloc.free(qbuf);
+            unsafe { alloc.free(qbuf); }
             return error.BufferTooSmall;
         };
         req.accept_len = HttpsRequest.setFixed(req.accept[0..64], MIME_APPLICATION_DNS) catch {
-            alloc.free(qbuf);
+            unsafe { alloc.free(qbuf); }
             return error.BufferTooSmall;
         };
         return req;
@@ -297,10 +299,10 @@ pub struct HttpsRequest {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.query_str_owned && _.query_str.len > 0) {
-            alloc.free(_.query_str);
+            unsafe { alloc.free(_.query_str); }
         }
         if (_.body_owned && _.body.len > 0) {
-            alloc.free(_.body);
+            unsafe { alloc.free(_.body); }
         }
         _.query_str = "";
         _.query_str_owned = false;
@@ -353,7 +355,7 @@ pub struct HttpsRequest {
         const b64_val = extractDnsQueryParam(_.query_str) orelse return error.FormError;
         const decoded = decodeAlloc(alloc, b64_val, Base64Variant.UrlSafeNoPad) catch return error.InvalidBase64;
         if (decoded.len < DNS_HEADER_LEN || decoded.len > MAX_DOH_PAYLOAD_LEN) {
-            alloc.free(decoded);
+            unsafe { alloc.free(decoded); }
             return error.FormError;
         }
         return decoded;
@@ -361,33 +363,32 @@ pub struct HttpsRequest {
 
     /// Serialize this DoH request to HTTP/1.1 wire bytes (useful for diagnostics & proxies).
     pub fn toHttp1Bytes(*_, alloc: std.mem.Allocator): ProtoErr![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        out.appendSlice(alloc, _.method.asStr()) catch return error.OutOfMemory;
-        out.appendSlice(alloc, " ") catch return error.OutOfMemory;
-        out.appendSlice(alloc, _.getPath()) catch return error.OutOfMemory;
+        out.appendSlice(_.method.asStr()) catch return error.OutOfMemory;
+        out.appendSlice(" ") catch return error.OutOfMemory;
+        out.appendSlice(_.getPath()) catch return error.OutOfMemory;
         if (_.method == HttpsMethod.Get && _.query_str.len > 0) {
-            out.appendSlice(alloc, "?") catch return error.OutOfMemory;
-            out.appendSlice(alloc, _.query_str) catch return error.OutOfMemory;
+            out.appendSlice("?") catch return error.OutOfMemory;
+            out.appendSlice(_.query_str) catch return error.OutOfMemory;
         }
-        out.appendSlice(alloc, " HTTP/1.1\r\nHost: ") catch return error.OutOfMemory;
-        out.appendSlice(alloc, _.getHost()) catch return error.OutOfMemory;
-        out.appendSlice(alloc, "\r\nAccept: ") catch return error.OutOfMemory;
-        out.appendSlice(alloc, _.getAccept()) catch return error.OutOfMemory;
+        out.appendSlice(" HTTP/1.1\r\nHost: ") catch return error.OutOfMemory;
+        out.appendSlice(_.getHost()) catch return error.OutOfMemory;
+        out.appendSlice("\r\nAccept: ") catch return error.OutOfMemory;
+        out.appendSlice(_.getAccept()) catch return error.OutOfMemory;
         if (_.method == HttpsMethod.Post) {
-            out.appendSlice(alloc, "\r\nContent-Type: ") catch return error.OutOfMemory;
-            out.appendSlice(alloc, _.getContentType()) catch return error.OutOfMemory;
-            out.appendSlice(alloc, "\r\nContent-Length: ") catch return error.OutOfMemory;
+            out.appendSlice("\r\nContent-Type: ") catch return error.OutOfMemory;
+            out.appendSlice(_.getContentType()) catch return error.OutOfMemory;
+            out.appendSlice("\r\nContent-Length: ") catch return error.OutOfMemory;
             let len_buf: [24]u8 = [0; 24];
             const len_pos = fmtU64Into(len_buf[0..24], 0, _.body.len as u64);
-            out.appendSlice(alloc, len_buf[0..len_pos]) catch return error.OutOfMemory;
-            out.appendSlice(alloc, "\r\n\r\n") catch return error.OutOfMemory;
-            out.appendSlice(alloc, _.body) catch return error.OutOfMemory;
+            out.appendSlice(len_buf[0..len_pos]) catch return error.OutOfMemory;
+            out.appendSlice("\r\n\r\n") catch return error.OutOfMemory;
+            out.appendSlice(_.body) catch return error.OutOfMemory;
         } else {
-            out.appendSlice(alloc, "\r\n\r\n") catch return error.OutOfMemory;
+            out.appendSlice("\r\n\r\n") catch return error.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 
@@ -429,7 +430,7 @@ pub struct HttpsResponse {
     /// `Cache-Control: max-age=<min_ttl>` per RFC 8484 §5.1.
     pub static fn fromDnsMessage(alloc: std.mem.Allocator, msg: *const DnsMessage): ProtoErr!HttpsResponse {
         const wire = msg.toBytes(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         return HttpsResponse.ok(alloc, wire, msg.minTtl());
     }
 
@@ -442,7 +443,7 @@ pub struct HttpsResponse {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.body_owned && _.body.len > 0) {
-            alloc.free(_.body);
+            unsafe { alloc.free(_.body); }
         }
         _.body = "";
         _.body_owned = false;
@@ -572,7 +573,7 @@ pub struct HttpsClientStream {
         }
         request.prepareForSend(alloc);
         const wire = request.message.toBytes(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
 
         let http_req: HttpsRequest = undefined;
         if (_.default_method == HttpsMethod.Get) {
@@ -649,7 +650,7 @@ pub struct HttpsServer {
             _.stats.http_errors += 1;
             return e;
         };
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         const msg = DnsMessage.fromBytes(alloc, wire) catch |e| {
             _.stats.http_errors += 1;
             return e;

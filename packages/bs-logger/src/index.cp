@@ -1,5 +1,7 @@
 // Source: npm/bs-logger@0.2.6 (https://github.com/huafu/bs-logger, MIT) | Upstream LOC: 632 -> CP LOC: 655 (103.6%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     LEVEL_TRACE, LEVEL_DEBUG, LEVEL_INFO, LEVEL_WARN, LEVEL_ERROR, LEVEL_FATAL, LEVEL_MIN,
     LogLevels, LogLevelNames, LogLevelValues, LogLevelsScale,
@@ -60,18 +62,18 @@ pub struct Logger {
         let ctx = try _.base_context.clone(alloc);
         errdefer ctx.deinit(alloc);
         try ctx.mergeSlice(alloc, extra);
-        let tgts: std.ArrayList(LogTarget) = .empty;
+        let tgts = ManagedVec<LogTarget>.init(alloc);
         errdefer {
             for (i of 0..tgts.items.len) tgts.items[i].deinit(alloc);
-            tgts.deinit(alloc);
+            tgts.deinit();
         }
         for (t of _.targets.items) {
-            try tgts.append(alloc, LogTarget {
-                path: try alloc.dupe(u8, t.path),
+            try tgts.push(LogTarget {
+                path: try unsafe { alloc.dupe(u8, t.path) },
                 kind: t.kind,
                 append: t.append,
                 min_level: t.min_level,
-                format_name: try alloc.dupe(u8, t.format_name),
+                format_name: try unsafe { alloc.dupe(u8, t.format_name) },
                 formatter: t.formatter,
                 mock: t.mock,
             });
@@ -113,7 +115,7 @@ pub struct Logger {
             context: ctx,
             time: _.fixed_time,
             sequence: seq,
-            text: try alloc.dupe(u8, text),
+            text: try unsafe { alloc.dupe(u8, text) },
         };
         defer msg.deinit(alloc);
 
@@ -127,7 +129,7 @@ pub struct Logger {
                 if (m := t.mock) try m.record(alloc, &msg);
             } else {
                 const formatted = try t.formatter(alloc, &msg);
-                defer alloc.free(formatted);
+                defer { unsafe { alloc.free(formatted); } }
             }
         }
     }
@@ -162,18 +164,18 @@ pub fn createLogger(alloc: std.mem.Allocator, reg: *const FormatterRegistry, opt
     errdefer ctx.deinit(alloc);
     if (entries := opts.context) try ctx.mergeSlice(alloc, entries);
 
-    let targets: std.ArrayList(LogTarget) = .empty;
+    let targets = ManagedVec<LogTarget>.init(alloc);
     errdefer {
         for (i of 0..targets.items.len) targets.items[i].deinit(alloc);
-        targets.deinit(alloc);
+        targets.deinit();
     }
     if (mock := opts.mock_target) {
-        try targets.append(alloc, LogTarget {
-            path: try alloc.dupe(u8, "mock"),
+        try targets.push(LogTarget {
+            path: try unsafe { alloc.dupe(u8, "mock") },
             kind: .Mock,
             append: false,
             min_level: mock.min_level,
-            format_name: try alloc.dupe(u8, "mock"),
+            format_name: try unsafe { alloc.dupe(u8, "mock") },
             formatter: formatSimple,
             mock: mock,
         });

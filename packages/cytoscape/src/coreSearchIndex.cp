@@ -9,10 +9,10 @@ pub fn levenshteinDistance(allocator: std.mem.Allocator, a: []const u8, b: []con
     if (a.len == 0) return b.len;
     if (b.len == 0) return a.len;
 
-    let prev = try allocator.alloc(usize, b.len + 1);
-    defer allocator.free(prev);
-    let curr = try allocator.alloc(usize, b.len + 1);
-    defer allocator.free(curr);
+    let prev = try unsafe { allocator.alloc(usize, b.len + 1) };
+    defer { unsafe { allocator.free(prev); } }
+    let curr = try unsafe { allocator.alloc(usize, b.len + 1) };
+    defer { unsafe { allocator.free(curr); } }
 
     let j: usize = 0;
     while (j <= b.len) {

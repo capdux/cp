@@ -37,13 +37,13 @@ pub struct Extensions {
     /// Inserts a typed value into the extensions map, returning the previous value if present.
     pub fn insert(*_, comptime T: type, value: T): (T?)! {
         const key = @typeName(T);
-        let box = try _.allocator.create(T);
+        let box = try unsafe { _.allocator.create(T) };
         box.* = value;
 
         const destroy_fn = struct {
             static fn call(alloc: std.mem.Allocator, raw: *anyopaque) {
                 const typed: *T = unsafe { @ptrCast(@alignCast(raw)) };
-                alloc.destroy(typed);
+                unsafe { alloc.destroy(typed); }
             }
         }.call;
 
@@ -51,7 +51,7 @@ pub struct Extensions {
             if (std.mem.eql(u8, _.entries.items[i].key, key)) {
                 const old_ptr: *T = unsafe { @ptrCast(@alignCast(_.entries.items[i].ptr)) };
                 const old_val = old_ptr.*;
-                _.allocator.destroy(old_ptr);
+                unsafe { _.allocator.destroy(old_ptr); }
                 _.entries.items[i].ptr = unsafe { @ptrCast(box) };
                 _.entries.items[i].destroy_fn = destroy_fn;
                 return old_val;
@@ -98,7 +98,7 @@ pub struct Extensions {
                 const entry = _.entries.orderedRemove(i);
                 const typed: *T = unsafe { @ptrCast(@alignCast(entry.ptr)) };
                 const val = typed.*;
-                _.allocator.destroy(typed);
+                unsafe { _.allocator.destroy(typed); }
                 return val;
             }
         }

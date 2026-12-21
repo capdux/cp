@@ -5,6 +5,8 @@
 // Ported from `minijinja@3.1.0/src/filters.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { cmpIgnoreCase, cmpBytes, UndefinedBehavior } from "./utils.cp";
@@ -26,17 +28,17 @@ pub fn filterLength(val: Value, args: []const Value): Result(Value) {
 pub fn filterReverse(alloc: std.mem.Allocator, val: Value, args: []const Value): Result(Value) {
     if (args.len > 0) return Result(Value){ .Err = MjError.tooManyArguments("reverse takes no arguments") };
     if (val.kind_val == ValueKind.String) {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(alloc);
         let i = val.str_val.len;
         while (i > 0) {
             i -= 1;
-            out.append(alloc, val.str_val[i]) catch {
-                out.deinit(alloc);
+            out.appendByte(val.str_val[i]) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
-        const owned = out.toOwnedSlice(alloc) catch {
-            out.deinit(alloc);
+        const owned = out.toOwnedSlice() catch {
+            out.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         return Result(Value){ .Ok = if (val.isSafe()) Value.fromSafeStrTake(owned) else Value.fromStrTake(owned) };
@@ -49,14 +51,14 @@ pub fn filterReverse(alloc: std.mem.Allocator, val: Value, args: []const Value):
             const c = items[i].clone(alloc) catch {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 seq.push(alloc, c) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -108,12 +110,12 @@ pub fn filterJoin(alloc: std.mem.Allocator, val: Value, args: []const Value): Re
     const attr_opt = sa.getStrArg(1, "attribute");
 
     const items = val.asSeqSlice() ?? return Result(Value){ .Ok = Value.fromStr("") };
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         if (i > 0 && sep.len > 0) {
-            out.appendSlice(alloc, sep) catch {
-                out.deinit(alloc);
+            out.appendSlice(sep) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -121,28 +123,28 @@ pub fn filterJoin(alloc: std.mem.Allocator, val: Value, args: []const Value): Re
             let av = lookupAttrPath(alloc, items[i], attr_path);
             defer av.deinit(alloc);
             const s = coerceToStringAlloc(alloc, av) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            defer alloc.free(s);
-            out.appendSlice(alloc, s) catch {
-                out.deinit(alloc);
+            defer { unsafe { alloc.free(s); } }
+            out.appendSlice(s) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         } else {
             const s = coerceToStringAlloc(alloc, items[i]) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            defer alloc.free(s);
-            out.appendSlice(alloc, s) catch {
-                out.deinit(alloc);
+            defer { unsafe { alloc.free(s); } }
+            out.appendSlice(s) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
     }
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = Value.fromStrTake(owned) };
@@ -162,14 +164,14 @@ pub fn filterList(alloc: std.mem.Allocator, val: Value, args: []const Value): Re
             const ck = entries[i].key.clone(alloc) catch {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 seq.push(alloc, ck) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -182,14 +184,14 @@ pub fn filterList(alloc: std.mem.Allocator, val: Value, args: []const Value): Re
             const ch = Value.fromStrOwned(alloc, s[i .. i + 1]) catch {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 seq.push(alloc, ch) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -209,16 +211,16 @@ pub fn filterItems(alloc: std.mem.Allocator, val: Value, args: []const Value): R
         const pair = SeqData.create(alloc) catch {
             unsafe {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         const ck = entries[i].key.clone(alloc) catch {
             unsafe {
                 pair.deinit(alloc);
-                alloc.destroy(pair);
+                unsafe { alloc.destroy(pair); }
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
@@ -227,30 +229,30 @@ pub fn filterItems(alloc: std.mem.Allocator, val: Value, args: []const Value): R
             k_tmp.deinit(alloc);
             unsafe {
                 pair.deinit(alloc);
-                alloc.destroy(pair);
+                unsafe { alloc.destroy(pair); }
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         unsafe {
             pair.push(alloc, ck) catch {
                 pair.deinit(alloc);
-                alloc.destroy(pair);
+                unsafe { alloc.destroy(pair); }
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             pair.push(alloc, cv) catch {
                 pair.deinit(alloc);
-                alloc.destroy(pair);
+                unsafe { alloc.destroy(pair); }
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             seq.push(alloc, Value.fromSeqPtr(pair)) catch {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -274,14 +276,14 @@ pub fn filterSort(alloc: std.mem.Allocator, val: Value, args: []const Value): Re
         const c = src[i].clone(alloc) catch {
             unsafe {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         unsafe {
             seq.push(alloc, c) catch {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -397,14 +399,14 @@ pub fn filterUnique(alloc: std.mem.Allocator, val: Value, args: []const Value): 
             const c = src[i].clone(alloc) catch {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 seq.push(alloc, c) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -456,7 +458,7 @@ pub fn filterBatch(alloc: std.mem.Allocator, val: Value, args: []const Value): R
         const chunk = SeqData.create(alloc) catch {
             unsafe {
                 outer.deinit(alloc);
-                alloc.destroy(outer);
+                unsafe { alloc.destroy(outer); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
@@ -466,18 +468,18 @@ pub fn filterBatch(alloc: std.mem.Allocator, val: Value, args: []const Value): R
                 const c = src[i].clone(alloc) catch {
                     unsafe {
                         chunk.deinit(alloc);
-                        alloc.destroy(chunk);
+                        unsafe { alloc.destroy(chunk); }
                         outer.deinit(alloc);
-                        alloc.destroy(outer);
+                        unsafe { alloc.destroy(outer); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     chunk.push(alloc, c) catch {
                         chunk.deinit(alloc);
-                        alloc.destroy(chunk);
+                        unsafe { alloc.destroy(chunk); }
                         outer.deinit(alloc);
-                        alloc.destroy(outer);
+                        unsafe { alloc.destroy(outer); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -486,18 +488,18 @@ pub fn filterBatch(alloc: std.mem.Allocator, val: Value, args: []const Value): R
                 const c = fill.clone(alloc) catch {
                     unsafe {
                         chunk.deinit(alloc);
-                        alloc.destroy(chunk);
+                        unsafe { alloc.destroy(chunk); }
                         outer.deinit(alloc);
-                        alloc.destroy(outer);
+                        unsafe { alloc.destroy(outer); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     chunk.push(alloc, c) catch {
                         chunk.deinit(alloc);
-                        alloc.destroy(chunk);
+                        unsafe { alloc.destroy(chunk); }
                         outer.deinit(alloc);
-                        alloc.destroy(outer);
+                        unsafe { alloc.destroy(outer); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -506,7 +508,7 @@ pub fn filterBatch(alloc: std.mem.Allocator, val: Value, args: []const Value): R
         unsafe {
             outer.push(alloc, Value.fromSeqPtr(chunk)) catch {
                 outer.deinit(alloc);
-                alloc.destroy(outer);
+                unsafe { alloc.destroy(outer); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -537,7 +539,7 @@ pub fn filterSlice(alloc: std.mem.Allocator, val: Value, args: []const Value): R
         const chunk = SeqData.create(alloc) catch {
             unsafe {
                 outer.deinit(alloc);
-                alloc.destroy(outer);
+                unsafe { alloc.destroy(outer); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
@@ -546,18 +548,18 @@ pub fn filterSlice(alloc: std.mem.Allocator, val: Value, args: []const Value): R
             const c = src[offset + k].clone(alloc) catch {
                 unsafe {
                     chunk.deinit(alloc);
-                    alloc.destroy(chunk);
+                    unsafe { alloc.destroy(chunk); }
                     outer.deinit(alloc);
-                    alloc.destroy(outer);
+                    unsafe { alloc.destroy(outer); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 chunk.push(alloc, c) catch {
                     chunk.deinit(alloc);
-                    alloc.destroy(chunk);
+                    unsafe { alloc.destroy(chunk); }
                     outer.deinit(alloc);
-                    alloc.destroy(outer);
+                    unsafe { alloc.destroy(outer); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -568,18 +570,18 @@ pub fn filterSlice(alloc: std.mem.Allocator, val: Value, args: []const Value): R
                 const c = fill.clone(alloc) catch {
                     unsafe {
                         chunk.deinit(alloc);
-                        alloc.destroy(chunk);
+                        unsafe { alloc.destroy(chunk); }
                         outer.deinit(alloc);
-                        alloc.destroy(outer);
+                        unsafe { alloc.destroy(outer); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     chunk.push(alloc, c) catch {
                         chunk.deinit(alloc);
-                        alloc.destroy(chunk);
+                        unsafe { alloc.destroy(chunk); }
                         outer.deinit(alloc);
-                        alloc.destroy(outer);
+                        unsafe { alloc.destroy(outer); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -588,7 +590,7 @@ pub fn filterSlice(alloc: std.mem.Allocator, val: Value, args: []const Value): R
         unsafe {
             outer.push(alloc, Value.fromSeqPtr(chunk)) catch {
                 outer.deinit(alloc);
-                alloc.destroy(outer);
+                unsafe { alloc.destroy(outer); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -663,14 +665,14 @@ pub fn filterChain(alloc: std.mem.Allocator, val: Value, args: []const Value): R
             const c = first[i].clone(alloc) catch {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 seq.push(alloc, c) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -684,14 +686,14 @@ pub fn filterChain(alloc: std.mem.Allocator, val: Value, args: []const Value): R
                 const c = more[i].clone(alloc) catch {
                     unsafe {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     seq.push(alloc, c) catch {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -717,25 +719,25 @@ pub fn filterZip(alloc: std.mem.Allocator, val: Value, args: []const Value): Res
         const tuple = SeqData.create(alloc) catch {
             unsafe {
                 outer.deinit(alloc);
-                alloc.destroy(outer);
+                unsafe { alloc.destroy(outer); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         const c0 = first[idx].clone(alloc) catch {
             unsafe {
                 tuple.deinit(alloc);
-                alloc.destroy(tuple);
+                unsafe { alloc.destroy(tuple); }
                 outer.deinit(alloc);
-                alloc.destroy(outer);
+                unsafe { alloc.destroy(outer); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         unsafe {
             tuple.push(alloc, c0) catch {
                 tuple.deinit(alloc);
-                alloc.destroy(tuple);
+                unsafe { alloc.destroy(tuple); }
                 outer.deinit(alloc);
-                alloc.destroy(outer);
+                unsafe { alloc.destroy(outer); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -745,18 +747,18 @@ pub fn filterZip(alloc: std.mem.Allocator, val: Value, args: []const Value): Res
             const ck = s[idx].clone(alloc) catch {
                 unsafe {
                     tuple.deinit(alloc);
-                    alloc.destroy(tuple);
+                    unsafe { alloc.destroy(tuple); }
                     outer.deinit(alloc);
-                    alloc.destroy(outer);
+                    unsafe { alloc.destroy(outer); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 tuple.push(alloc, ck) catch {
                     tuple.deinit(alloc);
-                    alloc.destroy(tuple);
+                    unsafe { alloc.destroy(tuple); }
                     outer.deinit(alloc);
-                    alloc.destroy(outer);
+                    unsafe { alloc.destroy(outer); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -764,7 +766,7 @@ pub fn filterZip(alloc: std.mem.Allocator, val: Value, args: []const Value): Res
         unsafe {
             outer.push(alloc, Value.fromSeqPtr(tuple)) catch {
                 outer.deinit(alloc);
-                alloc.destroy(outer);
+                unsafe { alloc.destroy(outer); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -808,7 +810,7 @@ pub fn filterGroupby(alloc: std.mem.Allocator, val: Value, args: []const Value):
             const c = src[i].clone(alloc) catch {
                 unsafe {
                     groups.deinit(alloc);
-                    alloc.destroy(groups);
+                    unsafe { alloc.destroy(groups); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
@@ -818,7 +820,7 @@ pub fn filterGroupby(alloc: std.mem.Allocator, val: Value, args: []const Value):
                     if (lst.seq_ptr != null) {
                         lst.seq_ptr.?.push(alloc, c) catch {
                             groups.deinit(alloc);
-                            alloc.destroy(groups);
+                            unsafe { alloc.destroy(groups); }
                             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                         };
                     }
@@ -829,7 +831,7 @@ pub fn filterGroupby(alloc: std.mem.Allocator, val: Value, args: []const Value):
                 key_val.deinit(alloc);
                 unsafe {
                     groups.deinit(alloc);
-                    alloc.destroy(groups);
+                    unsafe { alloc.destroy(groups); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
@@ -837,9 +839,9 @@ pub fn filterGroupby(alloc: std.mem.Allocator, val: Value, args: []const Value):
                 key_val.deinit(alloc);
                 unsafe {
                     gmap.deinit(alloc);
-                    alloc.destroy(gmap);
+                    unsafe { alloc.destroy(gmap); }
                     groups.deinit(alloc);
-                    alloc.destroy(groups);
+                    unsafe { alloc.destroy(groups); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
@@ -847,11 +849,11 @@ pub fn filterGroupby(alloc: std.mem.Allocator, val: Value, args: []const Value):
                 key_val.deinit(alloc);
                 unsafe {
                     glist.deinit(alloc);
-                    alloc.destroy(glist);
+                    unsafe { alloc.destroy(glist); }
                     gmap.deinit(alloc);
-                    alloc.destroy(gmap);
+                    unsafe { alloc.destroy(gmap); }
                     groups.deinit(alloc);
-                    alloc.destroy(groups);
+                    unsafe { alloc.destroy(groups); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
@@ -859,32 +861,32 @@ pub fn filterGroupby(alloc: std.mem.Allocator, val: Value, args: []const Value):
                 glist.push(alloc, c) catch {
                     key_val.deinit(alloc);
                     glist.deinit(alloc);
-                    alloc.destroy(glist);
+                    unsafe { alloc.destroy(glist); }
                     gmap.deinit(alloc);
-                    alloc.destroy(gmap);
+                    unsafe { alloc.destroy(gmap); }
                     groups.deinit(alloc);
-                    alloc.destroy(groups);
+                    unsafe { alloc.destroy(groups); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 gmap.setStr(alloc, "grouper", key_val) catch {
                     glist.deinit(alloc);
-                    alloc.destroy(glist);
+                    unsafe { alloc.destroy(glist); }
                     gmap.deinit(alloc);
-                    alloc.destroy(gmap);
+                    unsafe { alloc.destroy(gmap); }
                     groups.deinit(alloc);
-                    alloc.destroy(groups);
+                    unsafe { alloc.destroy(groups); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 gmap.setStr(alloc, "list", Value.fromSeqPtr(glist)) catch {
                     gmap.deinit(alloc);
-                    alloc.destroy(gmap);
+                    unsafe { alloc.destroy(gmap); }
                     groups.deinit(alloc);
-                    alloc.destroy(groups);
+                    unsafe { alloc.destroy(groups); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 groups.push(alloc, Value.fromMapPtr(gmap)) catch {
                     groups.deinit(alloc);
-                    alloc.destroy(groups);
+                    unsafe { alloc.destroy(groups); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -906,7 +908,7 @@ pub fn filterMapAttr(alloc: std.mem.Allocator, val: Value, attr_name: []const u8
                 av = def.clone(alloc) catch {
                     unsafe {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
@@ -916,7 +918,7 @@ pub fn filterMapAttr(alloc: std.mem.Allocator, val: Value, attr_name: []const u8
             seq.push(alloc, av) catch {
                 av.deinit(alloc);
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -935,14 +937,14 @@ pub fn filterSelectTruthy(alloc: std.mem.Allocator, val: Value, invert: bool): R
             const c = src[i].clone(alloc) catch {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 seq.push(alloc, c) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }

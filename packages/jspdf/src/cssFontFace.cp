@@ -104,7 +104,7 @@ pub fn cssNormalizeFontWeight(weight_in: u16): u16 {
 pub fn parseFontFamilyList(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
     let out = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
-        for (s of out.items) alloc.free(s);
+        for (s of out.items) unsafe { alloc.free(s); }
         out.deinit(alloc);
     }
 
@@ -124,7 +124,7 @@ pub fn parseFontFamilyList(alloc: std.mem.Allocator, input: []const u8): ![][]u8
             }
             const name = std.mem.trim(u8, input[start..pos], " \t");
             if (name.len > 0) {
-                try out.append(alloc, try alloc.dupe(u8, name));
+                try out.append(alloc, try unsafe { alloc.dupe(u8, name) });
             }
             if (pos < input.len) pos += 1;
         } else {
@@ -134,13 +134,13 @@ pub fn parseFontFamilyList(alloc: std.mem.Allocator, input: []const u8): ![][]u8
             }
             const name = std.mem.trim(u8, input[start..pos], " \t");
             if (name.len > 0) {
-                try out.append(alloc, try alloc.dupe(u8, name));
+                try out.append(alloc, try unsafe { alloc.dupe(u8, name) });
             }
         }
     }
 
     if (out.items.len == 0) {
-        try out.append(alloc, try alloc.dupe(u8, "times"));
+        try out.append(alloc, try unsafe { alloc.dupe(u8, "times") });
     }
     return out.toOwnedSlice(alloc);
 }

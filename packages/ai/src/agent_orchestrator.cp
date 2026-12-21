@@ -150,11 +150,11 @@ pub struct AgentCheckpoint {
 
 pub fn serializeAgentCheckpoint(allocator: std.mem.Allocator, agent: *const ToolLoopAgent): !string {
     let msgs = agent.memory.items();
-    let msg_vals = try allocator.alloc(JSONValue, msgs.len);
+    let msg_vals = try unsafe { allocator.alloc(JSONValue, msgs.len) };
     let i: usize = 0;
     while (i < msgs.len) {
         let txt = try msgs[i].extractText(allocator);
-        let me = try allocator.alloc(JSONEntry, 2);
+        let me = try unsafe { allocator.alloc(JSONEntry, 2) };
         me[0] = JSONEntry{ key: "role", value: JSONValue.fromString(messageRoleName(msgs[i].role)) };
         me[1] = JSONEntry{ key: "content", value: JSONValue.fromString(txt) };
         msg_vals[i] = JSONValue.fromObject(me);

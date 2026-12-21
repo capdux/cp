@@ -98,7 +98,7 @@ fn serializeInto(allocator: std.mem.Allocator, value: Value, no_quotes: bool, ou
         },
         .int => |n| {
             const s = try std.fmt.allocPrint(allocator, "{d}", .{ n });
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .float => |f| {
@@ -108,13 +108,13 @@ fn serializeInto(allocator: std.mem.Allocator, value: Value, no_quotes: bool, ou
                 try out.appendSlice(allocator, if (f < 0) "-Infinity" else "Infinity");
             } else {
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{ f });
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             }
         },
         .bigint => |bi| {
             const s = try std.fmt.allocPrint(allocator, "{d}n", .{ bi });
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .string => |str| {
@@ -143,11 +143,11 @@ fn serializeInto(allocator: std.mem.Allocator, value: Value, no_quotes: bool, ou
         },
         .set => |items| {
             try out.appendSlice(allocator, "Set[");
-            let serialized = try allocator.alloc([]u8, items.len);
+            let serialized = try unsafe { allocator.alloc([]u8, items.len) };
             defer {
                 let k: usize = 0;
-                while (k < items.len) : (k += 1) { allocator.free(serialized[k]); }
-                allocator.free(serialized);
+                while (k < items.len) : (k += 1) { unsafe { allocator.free(serialized[k]); } }
+                unsafe { allocator.free(serialized); }
             }
             let i: usize = 0;
             while (i < items.len) : (i += 1) { serialized[i] = try serialize(allocator, items[i]); }
@@ -167,13 +167,13 @@ fn serializeInto(allocator: std.mem.Allocator, value: Value, no_quotes: bool, ou
         },
         .map => |entries| {
             try out.appendSlice(allocator, "Map{");
-            let keys = try allocator.alloc([]u8, entries.len);
-            let indices = try allocator.alloc(usize, entries.len);
+            let keys = try unsafe { allocator.alloc([]u8, entries.len) };
+            let indices = try unsafe { allocator.alloc(usize, entries.len) };
             defer {
                 let k: usize = 0;
-                while (k < entries.len) : (k += 1) { allocator.free(keys[k]); }
-                allocator.free(keys);
-                allocator.free(indices);
+                while (k < entries.len) : (k += 1) { unsafe { allocator.free(keys[k]); } }
+                unsafe { allocator.free(keys); }
+                unsafe { allocator.free(indices); }
             }
             let i: usize = 0;
             while (i < entries.len) : (i += 1) {
@@ -228,7 +228,7 @@ fn serializeInto(allocator: std.mem.Allocator, value: Value, no_quotes: bool, ou
             while (i < buf.len) : (i += 1) {
                 if (i > 0) try out.append(allocator, ',');
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{ buf[i] });
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             }
             try out.append(allocator, ']');
@@ -239,7 +239,7 @@ fn serializeInto(allocator: std.mem.Allocator, value: Value, no_quotes: bool, ou
             while (i < buf.len) : (i += 1) {
                 if (i > 0) try out.append(allocator, ',');
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{ buf[i] });
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             }
             try out.append(allocator, ']');
@@ -250,7 +250,7 @@ fn serializeInto(allocator: std.mem.Allocator, value: Value, no_quotes: bool, ou
                 try out.appendSlice(allocator, "()[native]");
             } else {
                 const header = try std.fmt.allocPrint(allocator, "{s}({d})", .{ f.name, f.arity });
-                defer allocator.free(header);
+                defer { unsafe { allocator.free(header); } }
                 try out.appendSlice(allocator, header);
                 try out.appendSlice(allocator, f.body);
             }
@@ -263,8 +263,8 @@ fn serializeObjectEntries(
     entries: []const ObjectEntry,
     out: *std.ArrayList(u8),
 ): !void {
-    let indices = try allocator.alloc(usize, entries.len);
-    defer allocator.free(indices);
+    let indices = try unsafe { allocator.alloc(usize, entries.len) };
+    defer { unsafe { allocator.free(indices); } }
     let i: usize = 0;
     while (i < entries.len) : (i += 1) { indices[i] = i; }
     let a_idx: usize = 1;
@@ -306,7 +306,7 @@ const BASE64_URL_ALPHA: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop
 pub fn digest(allocator: std.mem.Allocator, message: []const u8): ![]u8 {
     let raw: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(message, &raw, .{});
-    let out = try allocator.alloc(u8, 43);
+    let out = try unsafe { allocator.alloc(u8, 43) };
     let out_idx: usize = 0;
     let i: usize = 0;
     while (i < 32) : (i += 3) {
@@ -327,7 +327,7 @@ pub fn digest(allocator: std.mem.Allocator, message: []const u8): ![]u8 {
 /// Serialize `input` and return its SHA-256 URL-safe Base64 digest.
 pub fn hash(allocator: std.mem.Allocator, input: Value): ![]u8 {
     const serialized = try serialize(allocator, input);
-    defer allocator.free(serialized);
+    defer { unsafe { allocator.free(serialized); } }
     return digest(allocator, serialized);
 }
 /// Alias for `hash`, preserving UnJS `ohash` v1 `objectHash` API.
@@ -375,15 +375,15 @@ pub fn murmurHash(key: []const u8, seed: u32): u32 {
 /// Serialize `input` and return its 32-bit MurmurHash3 value.
 pub fn murmurHashValue(allocator: std.mem.Allocator, input: Value, seed: u32): !u32 {
     const serialized = try serialize(allocator, input);
-    defer allocator.free(serialized);
+    defer { unsafe { allocator.free(serialized); } }
     return murmurHash(serialized, seed);
 }
 /// Returns `true` if `a` and `b` produce identical canonical `ohash` serializations.
 pub fn isEqual(allocator: std.mem.Allocator, a: Value, b: Value): !bool {
     const sa = try serialize(allocator, a);
-    defer allocator.free(sa);
+    defer { unsafe { allocator.free(sa); } }
     const sb = try serialize(allocator, b);
-    defer allocator.free(sb);
+    defer { unsafe { allocator.free(sb); } }
     return std.mem.eql(u8, sa, sb);
 }
 const PROTO_KEY: []const u8 = "__proto__";
@@ -415,11 +415,11 @@ pub struct DiffEntry {
 pub fn freeDiffEntries(allocator: std.mem.Allocator, entries: []DiffEntry) {
     let i: usize = 0;
     while (i < entries.len) : (i += 1) {
-        allocator.free(entries[i].key);
-        if (entries[i].old_value != null) { allocator.free(entries[i].old_value.?); }
-        if (entries[i].new_value != null) { allocator.free(entries[i].new_value.?); }
+        unsafe { allocator.free(entries[i].key); }
+        if (entries[i].old_value != null) { unsafe { allocator.free(entries[i].old_value.?); } }
+        if (entries[i].new_value != null) { unsafe { allocator.free(entries[i].new_value.?); } }
     }
-    allocator.free(entries);
+    unsafe { allocator.free(entries); }
 }
 fn findObjectEntry(entries: []const ObjectEntry, key: []const u8): Value? {
     let i: usize = 0;
@@ -447,10 +447,10 @@ fn diffRecursive(
             const child_key = if (key.len > 0)
                 try std.fmt.allocPrint(allocator, "{s}.{s}", .{ key, k })
             else
-                try allocator.dupe(u8, k);
+                try unsafe { allocator.dupe(u8, k) };
             const maybe_v2 = findObjectEntry(entries2, k);
             if (maybe_v2 != null) {
-                defer allocator.free(child_key);
+                defer { unsafe { allocator.free(child_key); } }
                 try diffRecursive(allocator, entries1[i].value, maybe_v2.?, child_key, out);
             } else {
                 const old_s = try serialize(allocator, entries1[i].value);
@@ -470,7 +470,7 @@ fn diffRecursive(
             const child_key = if (key.len > 0)
                 try std.fmt.allocPrint(allocator, "{s}.{s}", .{ key, k })
             else
-                try allocator.dupe(u8, k);
+                try unsafe { allocator.dupe(u8, k) };
             const new_s = try serialize(allocator, entries2[j].value);
             try out.append(allocator, DiffEntry {
                 key: child_key,
@@ -484,7 +484,7 @@ fn diffRecursive(
     const s1 = try serialize(allocator, v1);
     const s2 = try serialize(allocator, v2);
     if (!std.mem.eql(u8, s1, s2)) {
-        const owned_key = try allocator.dupe(u8, key);
+        const owned_key = try unsafe { allocator.dupe(u8, key) };
         try out.append(allocator, DiffEntry {
             key: owned_key,
             kind: DiffType.changed,
@@ -492,8 +492,8 @@ fn diffRecursive(
             new_value: s2,
         });
     } else {
-        allocator.free(s1);
-        allocator.free(s2);
+        unsafe { allocator.free(s1); }
+        unsafe { allocator.free(s2); }
     }
 }
 /// Compute a list of structural differences between `obj1` and `obj2`.
@@ -502,9 +502,9 @@ pub fn diff(allocator: std.mem.Allocator, obj1: Value, obj2: Value): ![]DiffEntr
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) : (i += 1) {
-            allocator.free(out.items[i].key);
-            if (out.items[i].old_value != null) allocator.free(out.items[i].old_value.?);
-            if (out.items[i].new_value != null) allocator.free(out.items[i].new_value.?);
+            unsafe { allocator.free(out.items[i].key); }
+            if (out.items[i].old_value != null) unsafe { allocator.free(out.items[i].old_value.?); }
+            if (out.items[i].new_value != null) unsafe { allocator.free(out.items[i].new_value.?); }
         }
         out.deinit(allocator);
     }

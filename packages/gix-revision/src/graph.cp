@@ -2,6 +2,8 @@
 // Avoids cross-module generic C-export issues while maintaining 1:1 `gix_revwalk::Graph` semantics.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ObjectId, Oid } from "../../gix-hash/src/index.cp";
 
 pub type SecondsSinceUnixEpoch = i64;
@@ -39,8 +41,7 @@ pub struct ParsedCommitInfo {
 
 /// Parse parent object IDs and committer timestamp from raw git commit bytes.
 pub fn parseRawCommit(alloc: std.mem.Allocator, raw: []const u8): !ParsedCommitInfo {
-    let parents: std.ArrayList(ObjectId) = .empty;
-    errdefer parents.deinit(alloc);
+    let parents = ManagedVec<ObjectId>.init(alloc);
     let commit_time: SecondsSinceUnixEpoch = 0;
 
     let pos: usize = 0;
@@ -54,7 +55,7 @@ pub fn parseRawCommit(alloc: std.mem.Allocator, raw: []const u8): !ParsedCommitI
         if (std.mem.startsWith(u8, line, "parent ")) {
             const hex = line[7..line.len];
             const decoded = ObjectId.fromHex(hex);
-            if (decoded.ok) try parents.append(alloc, decoded.value);
+            if (decoded.ok) try parents.push(decoded.value);
         } else if (std.mem.startsWith(u8, line, "committer ")) {
             // Format: `committer Name <email> <timestamp> <tz>`
             if (gt_pos := std.mem.lastIndexOfScalar(u8, line, '>')) {

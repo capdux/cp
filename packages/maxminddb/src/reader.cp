@@ -4,6 +4,8 @@
 // Ported from maxminddb-rust (src/reader.rs & src/result.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MaxMindDbError } from "./error.cp";
 import { Ipv4Addr, Ipv6Addr, IpAddr, Ipv4Net, Ipv6Net, IpNet } from "./ip.cp";
 import { Value, PathSegment } from "./value.cp";
@@ -111,7 +113,7 @@ pub struct Reader {
     /// Read a `.mmdb` file from disk into memory and open a `Reader` owning the buffer.
     pub static fn fromFile(alloc: std.mem.Allocator, path: []const u8): MaxMindDbError!Reader {
         const file_bytes = readWholeFile(alloc, path) catch return MaxMindDbError.IoError;
-        errdefer alloc.free(file_bytes);
+        errdefer { unsafe { alloc.free(file_bytes); } }
 
         let reader = try Reader.fromBuffer(alloc, file_bytes);
         reader.owned_buf = file_bytes;
@@ -121,7 +123,7 @@ pub struct Reader {
     pub fn deinit(*_) {
         _.metadata.deinit(_.alloc);
         if (owned := _.owned_buf) {
-            _.alloc.free(owned);
+            unsafe { _.alloc.free(owned); }
             _.owned_buf = null;
         }
     }
@@ -352,8 +354,7 @@ fn readWholeFile(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
         * = std.c.close(fd);
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let chunk: [16384]u8 = undefined;
     while (true) {
         const n = std.c.read(fd, &chunk, chunk.len);
@@ -363,7 +364,7 @@ fn readWholeFile(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
         if (n == 0) {
             break;
         }
-        try out.appendSlice(alloc, chunk[0..@as(usize, @intCast(n))]);
+        try out.appendSlice(chunk[0..@as(usize, @intCast(n))]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

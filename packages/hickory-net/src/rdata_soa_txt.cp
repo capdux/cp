@@ -27,7 +27,7 @@ pub struct RDataSOA {
         minimum: u32,
     ): RDataSOA! {
         const mn = normalizeDnsName(alloc, mname)?;
-        errdefer alloc.free(mn);
+        errdefer { unsafe { alloc.free(mn); } }
         return RDataSOA{
             mname: mn,
             rname: normalizeDnsName(alloc, rname)?,
@@ -40,8 +40,8 @@ pub struct RDataSOA {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.mname.len > 0) alloc.free(_.mname);
-        if (_.rname.len > 0) alloc.free(_.rname);
+        if (_.mname.len > 0) unsafe { alloc.free(_.mname); }
+        if (_.rname.len > 0) unsafe { alloc.free(_.rname); }
     }
 
     /// RFC 2308 Section 5 negative caching TTL = `min(soa_record_ttl, soa.minimum)`.
@@ -65,9 +65,9 @@ pub struct RDataSOA {
     pub static fn decode(alloc: std.mem.Allocator, rdata: []const u8): RDataSOA! {
         let pos: usize = 0;
         const mn = decodeDnsName(alloc, rdata, &pos)?;
-        errdefer alloc.free(mn);
+        errdefer { unsafe { alloc.free(mn); } }
         const rn = decodeDnsName(alloc, rdata, &pos)?;
-        errdefer alloc.free(rn);
+        errdefer { unsafe { alloc.free(rn); } }
         if (pos + 20 > rdata.len) return DnsNetErr.MessageTooShort;
         return RDataSOA{
             mname: mn,
@@ -88,20 +88,20 @@ pub struct RDataTXT {
     pub static fn init(): RDataTXT { return RDataTXT{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.strings.items) alloc.free(s);
+        for (s of _.strings.items) unsafe { alloc.free(s); }
         _.strings.deinit(alloc);
     }
 
     pub fn addString(*_, alloc: std.mem.Allocator, text: []const u8): !void {
         // Split strings > 255 bytes into valid RFC 1035 chunks
         if (text.len == 0) {
-            _.strings.append(alloc, alloc.dupe(u8, "")?)?;
+            _.strings.append(alloc, unsafe { alloc.dupe(u8, "") }?)?;
             return;
         }
         let pos: usize = 0;
         while (pos < text.len) {
             const chunk_len = if (text.len - pos > 255) 255 else text.len - pos;
-            _.strings.append(alloc, alloc.dupe(u8, text[pos .. pos + chunk_len])?)?;
+            _.strings.append(alloc, unsafe { alloc.dupe(u8, text[pos .. pos + chunk_len]) }?)?;
             pos += chunk_len;
         }
     }
@@ -124,7 +124,7 @@ pub struct RDataTXT {
             const len: usize = rdata[pos];
             pos += 1;
             if (pos + len > rdata.len) return DnsNetErr.MessageTooShort;
-            txt.strings.append(alloc, alloc.dupe(u8, rdata[pos .. pos + len])?)?;
+            txt.strings.append(alloc, unsafe { alloc.dupe(u8, rdata[pos .. pos + len]) }?)?;
             pos += len;
         }
         return txt;

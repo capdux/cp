@@ -1,6 +1,8 @@
 // packages/mockito/src/request.cp
 // HTTP request representation and HTTP/1.1 wire parser for mockito.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MockitoError } from "./error.cp";
 
 pub struct HeaderEntry {
@@ -8,14 +10,14 @@ pub struct HeaderEntry {
     pub value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !HeaderEntry {
-        const n = alloc.dupe(u8, _.name)?;
-        errdefer alloc.free(n);
-        const v = alloc.dupe(u8, _.value)?;
+        const n = unsafe { alloc.dupe(u8, _.name) }?;
+        errdefer { unsafe { alloc.free(n); } }
+        const v = unsafe { alloc.dupe(u8, _.value) }?;
         return HeaderEntry{ .name = n, .value = v };
     }
 }
@@ -35,11 +37,11 @@ pub struct Request {
         path_and_query_str: []const u8,
         body_bytes: ([]const u8)?,
     ): !Request {
-        const m = alloc.dupe(u8, method_str)?;
-        errdefer alloc.free(m);
-        const pq = alloc.dupe(u8, path_and_query_str)?;
-        errdefer alloc.free(pq);
-        const b: ([]u8)? = if (bb := body_bytes) alloc.dupe(u8, bb)? else null;
+        const m = unsafe { alloc.dupe(u8, method_str) }?;
+        errdefer { unsafe { alloc.free(m); } }
+        const pq = unsafe { alloc.dupe(u8, path_and_query_str) }?;
+        errdefer { unsafe { alloc.free(pq); } }
+        const b: ([]u8)? = if (bb := body_bytes) unsafe { alloc.dupe(u8, bb) }? else null;
         return Request{
             .alloc = alloc,
             .method_buf = m,
@@ -50,14 +52,14 @@ pub struct Request {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.method_buf);
-        _.alloc.free(_.path_and_query_buf);
+        unsafe { _.alloc.free(_.method_buf); }
+        unsafe { _.alloc.free(_.path_and_query_buf); }
         for (*h of _.header_list.items) {
             h.deinit(_.alloc);
         }
         _.header_list.deinit(_.alloc);
         if (b := _.body_buf) {
-            _.alloc.free(b);
+            unsafe { _.alloc.free(b); }
             _.body_buf = null;
         }
     }
@@ -73,18 +75,18 @@ pub struct Request {
 
     /// Add a header key/value pair (preserving multiple values for the same header name).
     pub fn addHeader(*_, name: []const u8, value: []const u8): !void {
-        const n = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(n);
-        const v = _.alloc.dupe(u8, value)?;
-        errdefer _.alloc.free(v);
+        const n = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(n); } }
+        const v = unsafe { _.alloc.dupe(u8, value) }?;
+        errdefer { unsafe { _.alloc.free(v); } }
         _.header_list.append(_.alloc, HeaderEntry{ .name = n, .value = v })?;
     }
 
     /// Replace or set the request body bytes.
     pub fn setBody(*_, data: []const u8): !void {
-        const dup = _.alloc.dupe(u8, data)?;
+        const dup = unsafe { _.alloc.dupe(u8, data) }?;
         if (old := _.body_buf) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
         }
         _.body_buf = dup;
     }
@@ -153,26 +155,25 @@ pub struct Request {
 
     /// Format the request in canonical HTTP wire form for mismatch diff diagnostics.
     pub fn formatted(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, "\r\n")?;
-        out.appendSlice(alloc, _.method_buf)?;
-        out.append(alloc, ' ')?;
-        out.appendSlice(alloc, _.path_and_query_buf)?;
-        out.appendSlice(alloc, "\r\n")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("\r\n")?;
+        out.appendSlice(_.method_buf)?;
+        out.appendByte(' ')?;
+        out.appendSlice(_.path_and_query_buf)?;
+        out.appendSlice("\r\n")?;
         for (h of _.header_list.items) {
-            out.appendSlice(alloc, h.name)?;
-            out.appendSlice(alloc, ": ")?;
-            out.appendSlice(alloc, h.value)?;
-            out.appendSlice(alloc, "\r\n")?;
+            out.appendSlice(h.name)?;
+            out.appendSlice(": ")?;
+            out.appendSlice(h.value)?;
+            out.appendSlice("\r\n")?;
         }
         if (b := _.body_buf) {
             if (b.len > 0) {
-                out.appendSlice(alloc, b)?;
-                out.appendSlice(alloc, "\r\n")?;
+                out.appendSlice(b)?;
+                out.appendSlice("\r\n")?;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Parse a raw HTTP/1.1 request message (request line, headers, and Content-Length / chunked body).
@@ -220,7 +221,7 @@ pub struct Request {
 
         if (is_chunked) {
             const decoded = decodeChunkedBody(alloc, rest)?;
-            defer alloc.free(decoded);
+            defer { unsafe { alloc.free(decoded); } }
             req.setBody(decoded)?;
         } else if (cl := content_len) {
             const take = @min(cl, rest.len);
@@ -234,8 +235,7 @@ pub struct Request {
 }
 
 fn decodeChunkedBody(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos < raw.len) {
         const nl = std.mem.indexOfPos(u8, raw, pos, "\r\n") orelse break;
@@ -245,11 +245,11 @@ fn decodeChunkedBody(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
         pos = nl + 2;
         if (chunk_len == 0) break;
         if (pos + chunk_len > raw.len) return error.InvalidHttpRequest;
-        out.appendSlice(alloc, raw[pos .. pos + chunk_len])?;
+        out.appendSlice(raw[pos .. pos + chunk_len])?;
         pos += chunk_len;
         if (pos + 2 <= raw.len and raw[pos] == '\r' and raw[pos + 1] == '\n') {
             pos += 2;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

@@ -22,7 +22,7 @@ pub struct ThreadAllocState {
             .tcache_enabled = true,
             .tcache_flush_count = 0,
             .prof_active = true,
-            .prof_name = try allocator.dupe(u8, ""),
+            .prof_name = try unsafe { allocator.dupe(u8, "") },
         };
     }
 
@@ -56,12 +56,12 @@ pub struct ThreadAllocState {
     }
 
     pub fn setProfName(*_, allocator: std.mem.Allocator, name: []const u8): !void {
-        allocator.free(_.prof_name);
-        _.prof_name = try allocator.dupe(u8, name);
+        unsafe { allocator.free(_.prof_name); }
+        _.prof_name = try unsafe { allocator.dupe(u8, name) };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.prof_name);
+        unsafe { allocator.free(_.prof_name); }
     }
 }
 

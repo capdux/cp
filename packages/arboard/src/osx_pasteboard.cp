@@ -1,27 +1,28 @@
 // arboard::osx_pasteboard — macOS file URL codec, TIFF header codec & pasteboard change watcher
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ArboardError, ImageData } from "./common.cp";
 import { OsxClipboard } from "./osx.cp";
 
 /// Encode a POSIX filesystem path into a macOS `NSURL` `file://` URL string (`public.file-url`).
 pub fn encodeMacFileUrl(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "file://");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("file://");
     for (c of path) {
         if (c == ' ') {
-            try out.appendSlice(allocator, "%20");
+            try out.appendSlice("%20");
         } else if (c == '%') {
-            try out.appendSlice(allocator, "%25");
+            try out.appendSlice("%25");
         } else if (c == '#') {
-            try out.appendSlice(allocator, "%23");
+            try out.appendSlice("%23");
         } else if (c == '?') {
-            try out.appendSlice(allocator, "%3F");
+            try out.appendSlice("%3F");
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Decode a macOS `file://` URL back into a POSIX filesystem path.
@@ -31,20 +32,19 @@ pub fn decodeMacFileUrl(allocator: std.mem.Allocator, url: []const u8): ![]u8 {
     if (std.mem.startsWith(u8, body, "localhost/")) {
         body = body[9..];
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < body.len) {
         if (body[i] == '%' and i + 2 < body.len) {
             const b = std.fmt.parseInt(u8, body[i + 1 .. i + 3], 16) catch return ArboardError.ConversionFailure;
-            try out.append(allocator, b);
+            try out.appendByte(b);
             i += 3;
         } else {
-            try out.append(allocator, body[i]);
+            try out.appendByte(body[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Parsed baseline TIFF header metadata (for `NSPasteboardTypeTIFF` / `public.tiff`).
@@ -82,7 +82,7 @@ pub struct TiffHeaderInfo {
 pub fn encodeMinimalTiffRgba(allocator: std.mem.Allocator, img: ImageData): ![]u8 {
     if (img.width == 0 or img.height == 0) return ArboardError.InvalidImageData;
     const hdr_len: usize = 8;
-    let out = try allocator.alloc(u8, hdr_len + img.bytes.len);
+    let out = try unsafe { allocator.alloc(u8, hdr_len + img.bytes.len) };
     out[0] = 'I';
     out[1] = 'I';
     std.mem.writeInt(u16, out[2..4], 42, .little);

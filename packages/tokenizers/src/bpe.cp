@@ -1,6 +1,8 @@
 // Byte-Pair Encoding (BPE) model, Word doubly-linked symbol list, MergeMap, and BpeTrainer
 // Ported from crates.io/tokenizers@0.23.2 src/models/bpe/{model,word,trainer}.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { TokErr, Offsets, Token, decodeUtf8Char, fnv1a64 } from "./types.cp";
 
 pub struct Symbol {
@@ -137,22 +139,22 @@ pub struct BPE {
     pub fn deinit(*_) {
         let it = _.vocab_r.valueIterator();
         while (ptr := it.next()) {
-            _.alloc.free(ptr.*);
+            unsafe { _.alloc.free(ptr.*); }
         }
         _.vocab.deinit(_.alloc);
         _.vocab_r.deinit(_.alloc);
         _.merges.deinit(_.alloc);
-        if (u := _.unk_token) { _.alloc.free(u); }
-        if (p := _.continuing_subword_prefix) { _.alloc.free(p); }
-        if (s := _.end_of_word_suffix) { _.alloc.free(s); }
+        if (u := _.unk_token) { unsafe { _.alloc.free(u); } }
+        if (p := _.continuing_subword_prefix) { unsafe { _.alloc.free(p); } }
+        if (s := _.end_of_word_suffix) { unsafe { _.alloc.free(s); } }
     }
 
     pub fn addVocabToken(*_, token: string, id: u32): !void {
         if (_.vocab.contains(token)) {
             return;
         }
-        const dup = _.alloc.dupe(u8, token)?;
-        errdefer _.alloc.free(dup);
+        const dup = unsafe { _.alloc.dupe(u8, token) }?;
+        errdefer { unsafe { _.alloc.free(dup); } }
         _.vocab.put(_.alloc, dup, id)?;
         _.vocab_r.put(_.alloc, id, dup)?;
     }
@@ -160,8 +162,8 @@ pub struct BPE {
     pub fn addMerge(*_, a: string, b: string, rank: u32): !void {
         const id_a = _.vocab.get(a) orelse return TokErr.TokenNotFound;
         const id_b = _.vocab.get(b) orelse return TokErr.TokenNotFound;
-        let merged = _.alloc.alloc(u8, a.len + b.len)?;
-        defer _.alloc.free(merged);
+        let merged = unsafe { _.alloc.alloc(u8, a.len + b.len) }?;
+        defer { unsafe { _.alloc.free(merged); } }
         @memcpy(merged[0..a.len], a);
         @memcpy(merged[a.len..], b);
         const new_id = _.vocab.get(merged) orelse return TokErr.TokenNotFound;
@@ -170,13 +172,13 @@ pub struct BPE {
     }
 
     pub fn setUnkToken(*_, unk: string): !void {
-        if (old := _.unk_token) { _.alloc.free(old); }
-        _.unk_token = _.alloc.dupe(u8, unk)?;
+        if (old := _.unk_token) { unsafe { _.alloc.free(old); } }
+        _.unk_token = unsafe { _.alloc.dupe(u8, unk) }?;
     }
 
     pub fn setEndOfWordSuffix(*_, suffix: string): !void {
-        if (old := _.end_of_word_suffix) { _.alloc.free(old); }
-        _.end_of_word_suffix = _.alloc.dupe(u8, suffix)?;
+        if (old := _.end_of_word_suffix) { unsafe { _.alloc.free(old); } }
+        _.end_of_word_suffix = unsafe { _.alloc.dupe(u8, suffix) }?;
     }
 
     pub fn tokenToId(token: string): u32? {
@@ -196,13 +198,13 @@ pub struct BPE {
 
     pub fn tokenize(alloc: std.mem.Allocator, sequence: string): ![]Token {
         if (sequence.len == 0) {
-            return alloc.alloc(Token, 0);
+            return unsafe { alloc.alloc(Token, 0) };
         }
         // Fast path: ignore_merges checks whole word directly
         if (_.ignore_merges) {
             if (whole_id := _.vocab.get(sequence)) {
-                let out = alloc.alloc(Token, 1)?;
-                out[0] = Token.init(whole_id, alloc.dupe(u8, sequence)?, Offsets.init(0, sequence.len));
+                let out = unsafe { alloc.alloc(Token, 1) }?;
+                out[0] = Token.init(whole_id, unsafe { alloc.dupe(u8, sequence) }?, Offsets.init(0, sequence.len));
                 return out;
             }
         }
@@ -226,8 +228,8 @@ pub struct BPE {
             let id_opt: u32? = null;
             if (is_last) {
                 if (suf := _.end_of_word_suffix) {
-                    let tmp = alloc.alloc(u8, step + suf.len)?;
-                    defer alloc.free(tmp);
+                    let tmp = unsafe { alloc.alloc(u8, step + suf.len) }?;
+                    defer { unsafe { alloc.free(tmp); } }
                     @memcpy(tmp[0..step], ch_slice);
                     @memcpy(tmp[step..], suf);
                     id_opt = _.vocab.get(tmp);
@@ -288,7 +290,7 @@ pub struct BPE {
             const sym = word.symbols.items[cur as usize];
             if (sym.len > 0) {
                 const tok_str = _.idToToken(sym.c) orelse "";
-                const dup = alloc.dupe(u8, tok_str)?;
+                const dup = unsafe { alloc.dupe(u8, tok_str) }?;
                 result.append(alloc, Token.init(sym.c, dup, Offsets.init(offset, offset + sym.len)))?;
                 offset += sym.len;
             }
@@ -358,14 +360,13 @@ pub struct BpeTrainer {
             }
             seqs.deinit(alloc);
         }
-        let counts = std.ArrayListUnmanaged(u64).empty;
-        defer counts.deinit(alloc);
+        let counts = ManagedVec<u64>.init(alloc);
 
         let w_it = word_counts.iterator();
         while (entry := w_it.next()) {
             const w = entry.key_ptr.*;
             const cnt = entry.value_ptr.*;
-            let seq = std.ArrayListUnmanaged(u32).empty;
+            let seq = ManagedVec<u32>.init(alloc);
             let pos: usize = 0;
             while (pos < w.len) {
                 const dc = decodeUtf8Char(w[pos..]);
@@ -379,11 +380,11 @@ pub struct BpeTrainer {
                     model.addVocabToken(ch, cid)?;
                     next_id += 1;
                 }
-                seq.append(alloc, cid)?;
+                seq.push(cid)?;
                 pos += step;
             }
             seqs.append(alloc, seq)?;
-            counts.append(alloc, cnt)?;
+            counts.push(cnt)?;
         }
 
         // 3. Iteratively find most frequent adjacent pair and merge
@@ -429,8 +430,8 @@ pub struct BpeTrainer {
             const id_b = (best_pair & 0xffffffff) as u32;
             const str_a = model.idToToken(id_a) orelse break;
             const str_b = model.idToToken(id_b) orelse break;
-            let merged_str = alloc.alloc(u8, str_a.len + str_b.len)?;
-            defer alloc.free(merged_str);
+            let merged_str = unsafe { alloc.alloc(u8, str_a.len + str_b.len) }?;
+            defer { unsafe { alloc.free(merged_str); } }
             @memcpy(merged_str[0..str_a.len], str_a);
             @memcpy(merged_str[str_a.len..], str_b);
 

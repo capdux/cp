@@ -91,11 +91,11 @@ pub fn foldMaybe(comptime A: type, comptime R: type, on_nothing: fn () R, on_jus
 /// Sequences `[]const Maybe(T)` into `Maybe([]T)` (`R.sequence` for Maybe).
 pub fn sequenceMaybe(comptime T: type, alloc: std.mem.Allocator, list: []const Maybe(T)): (Maybe([]T))! {
     const OutT = Maybe([]T);
-    let out = try alloc.alloc(T, list.len);
+    let out = try unsafe { alloc.alloc(T, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         if (!list[i].has_value) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return OutT{ has_value: false };
         }
         out[i] = list[i].val;
@@ -112,12 +112,12 @@ pub fn traverseMaybe(
     list: []const A,
 ): (Maybe([]B))! {
     const OutT = Maybe([]B);
-    let out = try alloc.alloc(B, list.len);
+    let out = try unsafe { alloc.alloc(B, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         const res = func(list[i]);
         if (!res.has_value) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return OutT{ has_value: false };
         }
         out[i] = res.val;
@@ -211,11 +211,11 @@ pub fn foldEither(
 /// Sequences `[]const Either(L, R)` into `Either(L, []R)` (short-circuits on first Left).
 pub fn sequenceEither(comptime L: type, comptime R: type, alloc: std.mem.Allocator, list: []const Either(L, R)): (Either(L, []R))! {
     const OutT = Either(L, []R);
-    let out = try alloc.alloc(R, list.len);
+    let out = try unsafe { alloc.alloc(R, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         if (!list[i].is_right) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return OutT{ is_right: false, left_val: list[i].left_val };
         }
         out[i] = list[i].right_val;
@@ -233,12 +233,12 @@ pub fn traverseEither(
     list: []const A,
 ): (Either(L, []B))! {
     const OutT = Either(L, []B);
-    let out = try alloc.alloc(B, list.len);
+    let out = try unsafe { alloc.alloc(B, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         const res = func(list[i]);
         if (!res.is_right) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return OutT{ is_right: false, left_val: res.left_val };
         }
         out[i] = res.right_val;
@@ -298,7 +298,7 @@ pub struct RSet {
 
     /// Exports all unique elements in insertion order as a newly allocated slice.
     pub fn toSlice(alloc: std.mem.Allocator): ([]RValue)! {
-        let out = try alloc.alloc(RValue, _.entries.items.len);
+        let out = try unsafe { alloc.alloc(RValue, _.entries.items.len) };
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             out[i] = _.entries.items[i].value;
@@ -428,7 +428,7 @@ pub fn construct(comptime Out: type, arity: usize, ctor: fn ([]const RValue) Out
 
 /// Sorts a copy of a string slice in ascending natural alphanumeric order (`"a2" < "a10"`).
 pub fn naturalSortAsc(alloc: std.mem.Allocator, list: []const []const u8): ([][]const u8)! {
-    let out = try alloc.dupe([]const u8, list);
+    let out = try unsafe { alloc.dupe([]const u8, list) };
     if (out.len <= 1) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -444,7 +444,7 @@ pub fn naturalSortAsc(alloc: std.mem.Allocator, list: []const []const u8): ([][]
 
 /// Sorts a copy of a string slice in descending natural alphanumeric order (`"a10" > "a2"`).
 pub fn naturalSortDesc(alloc: std.mem.Allocator, list: []const []const u8): ([][]const u8)! {
-    let out = try alloc.dupe([]const u8, list);
+    let out = try unsafe { alloc.dupe([]const u8, list) };
     if (out.len <= 1) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -461,7 +461,7 @@ pub fn naturalSortDesc(alloc: std.mem.Allocator, list: []const []const u8): ([][
 /// Returns a new `RValue.Obj` with its entries sorted lexicographically by key.
 pub fn sortObjectKeys(alloc: std.mem.Allocator, obj: RValue): RValue! {
     if (obj.tag != .Obj) return obj;
-    let out = try alloc.dupe(ObjEntry, obj.obj_v);
+    let out = try unsafe { alloc.dupe(ObjEntry, obj.obj_v) };
     if (out.len <= 1) return RValue.fromObj(out);
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -477,7 +477,7 @@ pub fn sortObjectKeys(alloc: std.mem.Allocator, obj: RValue): RValue! {
 
 /// Sorts an `[]const RValue` slice in ascending order using `compareValues`.
 pub fn sortValuesAsc(alloc: std.mem.Allocator, list: []const RValue): ([]RValue)! {
-    let out = try alloc.dupe(RValue, list);
+    let out = try unsafe { alloc.dupe(RValue, list) };
     if (out.len <= 1) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -493,7 +493,7 @@ pub fn sortValuesAsc(alloc: std.mem.Allocator, list: []const RValue): ([]RValue)
 
 /// Sorts an `[]const RValue` slice in descending order using `compareValues`.
 pub fn sortValuesDesc(alloc: std.mem.Allocator, list: []const RValue): ([]RValue)! {
-    let out = try alloc.dupe(RValue, list);
+    let out = try unsafe { alloc.dupe(RValue, list) };
     if (out.len <= 1) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -509,9 +509,9 @@ pub fn sortValuesDesc(alloc: std.mem.Allocator, list: []const RValue): ([]RValue
 
 /// Returns the sliding windows of an `RValue` list as a list of `RValue.List` values.
 pub fn apertureV(alloc: std.mem.Allocator, n: usize, list: []const RValue): ([]RValue)! {
-    if (n == 0 || n > list.len) return alloc.alloc(RValue, 0);
+    if (n == 0 || n > list.len) return unsafe { alloc.alloc(RValue, 0) };
     const elem_cnt = list.len - n + 1;
-    let out = try alloc.alloc(RValue, elem_cnt);
+    let out = try unsafe { alloc.alloc(RValue, elem_cnt) };
     let i: usize = 0;
     while (i < elem_cnt) : (i += 1) {
         out[i] = RValue.fromList(list[i .. i + n]);
@@ -521,9 +521,9 @@ pub fn apertureV(alloc: std.mem.Allocator, n: usize, list: []const RValue): ([]R
 
 /// Splits an `RValue` list into chunks of size `n` as a list of `RValue.List` values.
 pub fn splitEveryV(alloc: std.mem.Allocator, n: usize, list: []const RValue): ([]RValue)! {
-    if (n == 0 || list.len == 0) return alloc.alloc(RValue, 0);
+    if (n == 0 || list.len == 0) return unsafe { alloc.alloc(RValue, 0) };
     const elem_cnt = (list.len + n - 1) / n;
-    let out = try alloc.alloc(RValue, elem_cnt);
+    let out = try unsafe { alloc.alloc(RValue, elem_cnt) };
     let i: usize = 0;
     let pos: usize = 0;
     while (pos < list.len) : (i += 1) {

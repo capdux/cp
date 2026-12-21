@@ -12,7 +12,7 @@ pub struct InternedAtom {
     pub name: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -51,7 +51,7 @@ pub struct AtomTable {
         _.next_id += 1;
         try _.atoms.append(allocator, .{
             .id = id,
-            .name = try allocator.dupe(u8, name),
+            .name = try unsafe { allocator.dupe(u8, name) },
         });
         return id;
     }

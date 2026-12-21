@@ -235,7 +235,7 @@ pub struct JsBeautifier {
 
     pub fn beautify(*_, allocator: std.mem.Allocator): ([]u8)! {
         if (_.options.base.disabled) {
-            return try allocator.dupe(u8, _.source_text);
+            return try unsafe { allocator.dupe(u8, _.source_text) };
         }
 
         try _.reset(allocator);

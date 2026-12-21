@@ -43,7 +43,7 @@ pub class YAMLNode {
     ref_value: (*YAMLNode)?,
 
     pub static fn create(allocator: std.mem.Allocator, kind: Kind): !*YAMLNode {
-        let node = try allocator.create(YAMLNode);
+        let node = try unsafe { allocator.create(YAMLNode) };
         node.* = YAMLNode{
             allocator: allocator,
             kind: kind,
@@ -53,7 +53,7 @@ pub class YAMLNode {
             tag: null,
             parent: null,
             errors: std.ArrayList(YAMLException).empty,
-            value: try allocator.alloc(u8, 0),
+            value: try unsafe { allocator.alloc(u8, 0) },
             raw_value: "",
             double_quoted: false,
             single_quoted: false,
@@ -71,7 +71,7 @@ pub class YAMLNode {
     pub fn destroy(*_) {
         const alloc = _.allocator;
         _.errors.deinit(alloc);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.value); }
         if (k := _.key) {
             k.destroy();
         }
@@ -87,12 +87,12 @@ pub class YAMLNode {
         }
         _.items.deinit(alloc);
         // Note: ref_value is a non-owning reference to an anchored node in the AST
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn setValue(*_, val: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, val);
-        _.allocator.free(_.value);
+        const dup = try unsafe { _.allocator.dupe(u8, val) };
+        unsafe { _.allocator.free(_.value); }
         _.value = dup;
     }
 

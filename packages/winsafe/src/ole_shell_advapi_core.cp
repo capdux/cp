@@ -94,13 +94,13 @@ pub struct VARIANT {
             i8_val: 0,
             r8_val: 0.0,
             bool_val: false,
-            str_val: try allocator.dupe(u8, s),
+            str_val: try unsafe { allocator.dupe(u8, s) },
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (s := _.str_val) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
             _.str_val = null;
         }
     }
@@ -128,8 +128,8 @@ pub struct RegEntry {
     pub str_val: ([]u8)?,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        if (s := _.str_val) allocator.free(s);
+        unsafe { allocator.free(_.name); }
+        if (s := _.str_val) unsafe { allocator.free(s); }
     }
 }
 
@@ -140,13 +140,13 @@ pub struct HKEY {
 
     pub static fn open(allocator: std.mem.Allocator, path: []const u8): !HKEY {
         return HKEY {
-            path: try allocator.dupe(u8, path),
+            path: try unsafe { allocator.dupe(u8, path) },
             entries: .empty,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         for (*e of _.entries.items) e.deinit(allocator);
         _.entries.deinit(allocator);
     }
@@ -160,7 +160,7 @@ pub struct HKEY {
             }
         }
         try _.entries.append(allocator, RegEntry {
-            name: try allocator.dupe(u8, name),
+            name: try unsafe { allocator.dupe(u8, name) },
             kind: RegValKind.Dword,
             dword_val: val,
             qword_val: 0,
@@ -169,18 +169,18 @@ pub struct HKEY {
     }
 
     pub fn setSz(*_, allocator: std.mem.Allocator, name: []const u8, val: []const u8): !void {
-        const dup = try allocator.dupe(u8, val);
-        errdefer allocator.free(dup);
+        const dup = try unsafe { allocator.dupe(u8, val) };
+        errdefer { unsafe { allocator.free(dup); } }
         for (*e of _.entries.items) {
             if (std.ascii.eqlIgnoreCase(e.name, name)) {
-                if (old := e.str_val) allocator.free(old);
+                if (old := e.str_val) unsafe { allocator.free(old); }
                 e.kind = RegValKind.Sz;
                 e.str_val = dup;
                 return;
             }
         }
         try _.entries.append(allocator, RegEntry {
-            name: try allocator.dupe(u8, name),
+            name: try unsafe { allocator.dupe(u8, name) },
             kind: RegValKind.Sz,
             dword_val: 0,
             qword_val: 0,

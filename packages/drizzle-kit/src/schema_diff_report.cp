@@ -171,8 +171,8 @@ pub fn topologicalSortPgTables(
     errdefer result.deinit(allocator);
     if (n == 0) return result;
 
-    let in_degree = try allocator.alloc(usize, n);
-    defer allocator.free(in_degree);
+    let in_degree = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(in_degree); } }
     @memset(in_degree, 0);
 
     // Count how many distinct in-schema parent tables each table references
@@ -188,8 +188,8 @@ pub fn topologicalSortPgTables(
         i += 1;
     }
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
     let step: usize = 0;

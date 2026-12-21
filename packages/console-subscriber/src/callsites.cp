@@ -102,7 +102,7 @@ pub struct Callsites {
     /// Export all registered callsite IDs into a newly allocated slice.
     pub fn toSlice(alloc: std.mem.Allocator): ([]u64)! {
         const total = _.len();
-        let out = alloc.alloc(u64, total)?;
+        let out = unsafe { alloc.alloc(u64, total) }?;
         for (i of 0.._.inline_len) {
             out[i] = _.inline_ids[i];
         }

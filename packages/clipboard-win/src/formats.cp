@@ -50,7 +50,7 @@ pub struct RegisteredFormatEntry {
     pub name: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -79,7 +79,7 @@ pub struct FormatRegistry {
         _.next_id += 1;
         try _.entries.append(allocator, .{
             .id = id,
-            .name = try allocator.dupe(u8, name),
+            .name = try unsafe { allocator.dupe(u8, name) },
         });
         return id;
     }
@@ -129,7 +129,7 @@ pub struct FormatSlot {
     pub data: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.data);
+        unsafe { allocator.free(_.data); }
     }
 }
 

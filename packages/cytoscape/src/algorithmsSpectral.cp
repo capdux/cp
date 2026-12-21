@@ -15,9 +15,9 @@ pub struct DenseGraphMatrix {
     pub n: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.nodeIds.len > 0) allocator.free(_.nodeIds);
-        if (_.elemToDense.len > 0) allocator.free(_.elemToDense);
-        if (_.data.len > 0) allocator.free(_.data);
+        if (_.nodeIds.len > 0) unsafe { allocator.free(_.nodeIds); }
+        if (_.elemToDense.len > 0) unsafe { allocator.free(_.elemToDense); }
+        if (_.data.len > 0) unsafe { allocator.free(_.data); }
     }
 
     pub fn get(r: usize, c: usize): f64 {
@@ -52,8 +52,8 @@ pub fn buildAdjacencyMatrix(
     directed: bool,
 ): !DenseGraphMatrix {
     const total = store.elements.items.len;
-    let elemToDense = try allocator.alloc(usize, total);
-    errdefer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, total) };
+    errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
     let nodes = std.ArrayListUnmanaged(usize).empty;
@@ -67,9 +67,9 @@ pub fn buildAdjacencyMatrix(
 
     const n = nodes.items.len;
     const nodeIds = try nodes.toOwnedSlice(allocator);
-    errdefer allocator.free(nodeIds);
+    errdefer { unsafe { allocator.free(nodeIds); } }
 
-    let data = try allocator.alloc(f64, n * n);
+    let data = try unsafe { allocator.alloc(f64, n * n) };
     @memset(data, 0.0);
 
     for (idx of scope.ids.items) {
@@ -103,8 +103,8 @@ pub fn buildLaplacianMatrix(
     errdefer mat.deinit(allocator);
 
     const n = mat.n;
-    let deg = try allocator.alloc(f64, n);
-    defer allocator.free(deg);
+    let deg = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(deg); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -162,7 +162,7 @@ pub struct VectorCentralityResult {
     pub iterations: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.scores.len > 0) allocator.free(_.scores);
+        if (_.scores.len > 0) unsafe { allocator.free(_.scores); }
     }
 
     pub fn scoreOf(nodeIdx: usize): f64 {
@@ -179,8 +179,8 @@ pub fn eigenvectorCentrality(
     tol: f64,
 ): !VectorCentralityResult {
     const total = store.elements.items.len;
-    let scores = try allocator.alloc(f64, total);
-    errdefer allocator.free(scores);
+    let scores = try unsafe { allocator.alloc(f64, total) };
+    errdefer { unsafe { allocator.free(scores); } }
     @memset(scores, 0.0);
 
     let adj = try buildAdjacencyMatrix(allocator, store, scope, false);
@@ -188,10 +188,10 @@ pub fn eigenvectorCentrality(
     const n = adj.n;
     if (n == 0) return VectorCentralityResult{ scores: scores };
 
-    let x = try allocator.alloc(f64, n);
-    defer allocator.free(x);
-    let y = try allocator.alloc(f64, n);
-    defer allocator.free(y);
+    let x = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(x); } }
+    let y = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(y); } }
 
     const invSqrtN = 1.0 / @sqrt(@as(f64, @floatFromInt(n)));
     @memset(x, invSqrtN);
@@ -240,8 +240,8 @@ pub fn katzCentrality(
     tol: f64,
 ): !VectorCentralityResult {
     const total = store.elements.items.len;
-    let scores = try allocator.alloc(f64, total);
-    errdefer allocator.free(scores);
+    let scores = try unsafe { allocator.alloc(f64, total) };
+    errdefer { unsafe { allocator.free(scores); } }
     @memset(scores, 0.0);
 
     let adj = try buildAdjacencyMatrix(allocator, store, scope, false);
@@ -249,10 +249,10 @@ pub fn katzCentrality(
     const n = adj.n;
     if (n == 0) return VectorCentralityResult{ scores: scores };
 
-    let x = try allocator.alloc(f64, n);
-    defer allocator.free(x);
-    let y = try allocator.alloc(f64, n);
-    defer allocator.free(y);
+    let x = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(x); } }
+    let y = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(y); } }
     @memset(x, beta);
 
     let iter: usize = 0;
@@ -294,7 +294,7 @@ pub struct SpectralBisectionResult {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.partitionA.deinit(allocator);
         _.partitionB.deinit(allocator);
-        if (_.fiedlerValues.len > 0) allocator.free(_.fiedlerValues);
+        if (_.fiedlerValues.len > 0) unsafe { allocator.free(_.fiedlerValues); }
     }
 }
 
@@ -322,10 +322,10 @@ pub fn spectralBisection(
     }
     const shift = maxDiag * 2.0 + 1.0;
 
-    let v = try allocator.alloc(f64, n);
-    errdefer allocator.free(v);
-    let nextV = try allocator.alloc(f64, n);
-    defer allocator.free(nextV);
+    let v = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(v); } }
+    let nextV = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(nextV); } }
 
     // Deterministic non-constant initial vector orthogonal to 1
     i = 0;

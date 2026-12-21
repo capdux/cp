@@ -1,5 +1,7 @@
 // Netlink datagram codec (mirrors src/codecs.rs).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     NetlinkBuffer,
     NetlinkMessage,
@@ -21,8 +23,8 @@ pub struct ByteBuffer {
     }
 
     pub static fn initCapacity(allocator: std.mem.Allocator, cap: usize): ByteBuffer! {
-        let storage: std.ArrayListUnmanaged(u8) = .empty;
-        try storage.ensureTotalCapacity(allocator, cap);
+        let storage = OwnedBytes.init(allocator);
+        try storage.reserve(cap);
         return .{
             .allocator = allocator,
             .storage = storage,
@@ -85,7 +87,7 @@ pub struct ByteBuffer {
         }
         const start = _.offset;
         const end = start + at;
-        const out = try _.allocator.dupe(u8, _.storage.items[start..end]);
+        const out = try unsafe { _.allocator.dupe(u8, _.storage.items[start..end]) };
         _.offset = end;
         if (_.offset == _.storage.items.len) {
             _.storage.clearRetainingCapacity();
@@ -160,7 +162,7 @@ pub fn NetlinkCodec(comptime I: type): type {
                 }
 
                 const frame_bytes = try src.splitTo(msg_len);
-                defer allocator.free(frame_bytes);
+                defer { unsafe { allocator.free(frame_bytes); } }
 
                 const parsed = Msg.deserialize(allocator, frame_bytes) catch {
                     if (st := stats) {

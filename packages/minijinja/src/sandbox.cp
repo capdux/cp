@@ -43,7 +43,7 @@ pub struct SandboxViolation {
     span: Span = Span.zero(),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.detail); }
     }
 }
 
@@ -98,17 +98,17 @@ pub struct SandboxPolicy {
 
     pub fn allowFilter(*_, alloc: std.mem.Allocator, name: []const u8)! {
         _.strict_filter_allowlist = true;
-        _.allowed_filters.append(alloc, alloc.dupe(u8, name)?)?;
+        _.allowed_filters.append(alloc, unsafe { alloc.dupe(u8, name) }?)?;
     }
 
     pub fn allowTest(*_, alloc: std.mem.Allocator, name: []const u8)! {
         _.strict_test_allowlist = true;
-        _.allowed_tests.append(alloc, alloc.dupe(u8, name)?)?;
+        _.allowed_tests.append(alloc, unsafe { alloc.dupe(u8, name) }?)?;
     }
 
     pub fn allowFunction(*_, alloc: std.mem.Allocator, name: []const u8)! {
         _.strict_function_allowlist = true;
-        _.allowed_functions.append(alloc, alloc.dupe(u8, name)?)?;
+        _.allowed_functions.append(alloc, unsafe { alloc.dupe(u8, name) }?)?;
     }
 
     pub fn isAttributeAllowed(attr_name: []const u8): bool {
@@ -136,13 +136,13 @@ pub struct SandboxPolicy {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
-        while (i < _.allowed_filters.items.len) : (i += 1) alloc.free(_.allowed_filters.items[i]);
+        while (i < _.allowed_filters.items.len) : (i += 1) unsafe { alloc.free(_.allowed_filters.items[i]); }
         _.allowed_filters.deinit(alloc);
         let j: usize = 0;
-        while (j < _.allowed_tests.items.len) : (j += 1) alloc.free(_.allowed_tests.items[j]);
+        while (j < _.allowed_tests.items.len) : (j += 1) unsafe { alloc.free(_.allowed_tests.items[j]); }
         _.allowed_tests.deinit(alloc);
         let k: usize = 0;
-        while (k < _.allowed_functions.items.len) : (k += 1) alloc.free(_.allowed_functions.items[k]);
+        while (k < _.allowed_functions.items.len) : (k += 1) unsafe { alloc.free(_.allowed_functions.items[k]); }
         _.allowed_functions.deinit(alloc);
     }
 }
@@ -174,7 +174,7 @@ pub struct SandboxReport {
     pub fn add(*_, alloc: std.mem.Allocator, kind: ViolationKind, msg: []const u8, sp: Span)! {
         _.violations.append(alloc, SandboxViolation{
             kind: kind,
-            detail: alloc.dupe(u8, msg)?,
+            detail: unsafe { alloc.dupe(u8, msg) }?,
             span: sp,
         })?;
     }

@@ -2,6 +2,8 @@
 // Logger, registry/path utilities, Node release URL resolution, and download/CA helpers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { sha256 } from "cap:crypto";
 
@@ -129,18 +131,17 @@ pub struct Logger {
     }
 
     pub fn formatRecord(alloc: std.mem.Allocator, rec: LogRecord): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, rec.heading);
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, logLevelName(rec.level));
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(rec.heading);
+        try out.appendByte(' ');
+        try out.appendSlice(logLevelName(rec.level));
         if (rec.prefix.len > 0) {
-            try out.append(alloc, ' ');
-            try out.appendSlice(alloc, rec.prefix);
+            try out.appendByte(' ');
+            try out.appendSlice(rec.prefix);
         }
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, rec.message);
-        return out.toOwnedSlice(alloc);
+        try out.appendByte(' ');
+        try out.appendSlice(rec.message);
+        return out.toOwnedSlice();
     }
 
     pub fn countByLevel(lvl: LogLevel): usize {
@@ -197,42 +198,40 @@ pub fn semverGte(a: SemverTriple, b: SemverTriple): bool {
 
 /// Normalize backslashes to forward slashes and ensure trailing slash (`lib/process-release.js`).
 pub fn normalizeUrlPath(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
-        try out.append(alloc, if (ch == '\\') '/' else ch);
+        try out.appendByte(if (ch == '\\') '/' else ch);
         i += 1;
     }
     if (out.items.len == 0 || out.items[out.items.len - 1] != '/') {
-        try out.append(alloc, '/');
+        try out.appendByte('/');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Resolve Windows `node.lib` URL for a given arch and dist base URL (`resolveLibUrl`).
 pub fn resolveLibUrl(alloc: std.mem.Allocator, name: string, defaultUrl: string, arch: string, major: u32): []u8! {
     const base = try normalizeUrlPath(alloc, defaultUrl);
-    defer alloc.free(base);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, base);
+    defer { unsafe { alloc.free(base); } }
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(base);
     if (major >= 4) {
-        try out.appendSlice(alloc, "win-");
-        try out.appendSlice(alloc, arch);
-        try out.append(alloc, '/');
-        try out.appendSlice(alloc, name);
-        try out.appendSlice(alloc, ".lib");
+        try out.appendSlice("win-");
+        try out.appendSlice(arch);
+        try out.appendByte('/');
+        try out.appendSlice(name);
+        try out.appendSlice(".lib");
     } else if (std.mem.eql(u8, arch, "x64")) {
-        try out.appendSlice(alloc, "x64/");
-        try out.appendSlice(alloc, name);
-        try out.appendSlice(alloc, ".lib");
+        try out.appendSlice("x64/");
+        try out.appendSlice(name);
+        try out.appendSlice(".lib");
     } else {
-        try out.appendSlice(alloc, name);
-        try out.appendSlice(alloc, ".lib");
+        try out.appendSlice(name);
+        try out.appendSlice(".lib");
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Parsed Node.js release metadata (`lib/process-release.js`).
@@ -252,12 +251,12 @@ pub struct ReleaseInfo {
     pub libPathArm64: string = "win-arm64/node.lib";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.baseUrl.len > 0) alloc.free(_.baseUrl);
-        if (_.tarballUrl.len > 0) alloc.free(_.tarballUrl);
-        if (_.shasumsUrl.len > 0) alloc.free(_.shasumsUrl);
-        if (_.libUrl32.len > 0) alloc.free(_.libUrl32);
-        if (_.libUrl64.len > 0) alloc.free(_.libUrl64);
-        if (_.libUrlArm64.len > 0) alloc.free(_.libUrlArm64);
+        if (_.baseUrl.len > 0) unsafe { alloc.free(_.baseUrl); }
+        if (_.tarballUrl.len > 0) unsafe { alloc.free(_.tarballUrl); }
+        if (_.shasumsUrl.len > 0) unsafe { alloc.free(_.shasumsUrl); }
+        if (_.libUrl32.len > 0) unsafe { alloc.free(_.libUrl32); }
+        if (_.libUrl64.len > 0) unsafe { alloc.free(_.libUrl64); }
+        if (_.libUrlArm64.len > 0) unsafe { alloc.free(_.libUrlArm64); }
     }
 }
 
@@ -278,26 +277,26 @@ pub fn processRelease(
 
     const rootUrl = if (distUrlOpt.len > 0) distUrlOpt else "https://nodejs.org/download/release";
     const normRoot = try normalizeUrlPath(alloc, rootUrl);
-    defer alloc.free(normRoot);
+    defer { unsafe { alloc.free(normRoot); } }
 
     const baseUrl = try std.fmt.allocPrint(alloc, "{s}v{s}/", .{ normRoot, cleanVer });
-    errdefer alloc.free(baseUrl);
+    errdefer { unsafe { alloc.free(baseUrl); } }
 
     const tarballUrl = if (headersUrlOpt.len > 0)
-        try alloc.dupe(u8, headersUrlOpt)
+        try unsafe { alloc.dupe(u8, headersUrlOpt) }
     else
         try std.fmt.allocPrint(alloc, "{s}{s}-v{s}-headers.tar.gz", .{ baseUrl, name, cleanVer });
-    errdefer alloc.free(tarballUrl);
+    errdefer { unsafe { alloc.free(tarballUrl); } }
 
     const shasumsUrl = try std.fmt.allocPrint(alloc, "{s}SHASUMS256.txt", .{ baseUrl });
-    errdefer alloc.free(shasumsUrl);
+    errdefer { unsafe { alloc.free(shasumsUrl); } }
 
     const libUrl32 = try resolveLibUrl(alloc, name, baseUrl, "x86", sv.major);
-    errdefer alloc.free(libUrl32);
+    errdefer { unsafe { alloc.free(libUrl32); } }
     const libUrl64 = try resolveLibUrl(alloc, name, baseUrl, "x64", sv.major);
-    errdefer alloc.free(libUrl64);
+    errdefer { unsafe { alloc.free(libUrl64); } }
     const libUrlArm64 = try resolveLibUrl(alloc, name, baseUrl, "arm64", sv.major);
-    errdefer alloc.free(libUrlArm64);
+    errdefer { unsafe { alloc.free(libUrlArm64); } }
 
     return ReleaseInfo{
         version: cleanVer,
@@ -315,19 +314,19 @@ pub fn processRelease(
 
 /// Find Node.js root directory given `execPath` (`lib/find-node-directory.js`).
 pub fn findNodeDirectory(alloc: std.mem.Allocator, execPath: string, isWindows: bool): []u8! {
-    const dir = std.fs.path.dirname(execPath) orelse return alloc.dupe(u8, "");
+    const dir = std.fs.path.dirname(execPath) orelse return unsafe { alloc.dupe(u8, "") };
     const base = std.fs.path.basename(dir);
     if (std.mem.eql(u8, base, "bin") || (isWindows && eqIgnoreCase(base, "Release")) || (isWindows && eqIgnoreCase(base, "Debug"))) {
         const parent = std.fs.path.dirname(dir) orelse dir;
         if (isWindows && (eqIgnoreCase(base, "Release") || eqIgnoreCase(base, "Debug"))) {
             const pbase = std.fs.path.basename(parent);
             if (eqIgnoreCase(pbase, "out")) {
-                return alloc.dupe(u8, std.fs.path.dirname(parent) orelse parent);
+                return unsafe { alloc.dupe(u8, std.fs.path.dirname(parent) orelse parent) };
             }
         }
-        return alloc.dupe(u8, parent);
+        return unsafe { alloc.dupe(u8, parent) };
     }
-    return alloc.dupe(u8, dir);
+    return unsafe { alloc.dupe(u8, dir) };
 }
 
 /// Windows registry key-value entry (`lib/util.js`).

@@ -242,7 +242,7 @@ pub struct MemoryMigrationProvider {
     }
 
     fn getSortedMigrations(allocator: std.mem.Allocator): ([]const Migration)! {
-        let out = try allocator.dupe(Migration, _.migrations.items);
+        let out = try unsafe { allocator.dupe(Migration, _.migrations.items) };
         // Insertion sort lexicographically by migration name (matches Kysely's Object.keys().sort())
         let i: usize = 1;
         while (i < out.len) : (i += 1) {
@@ -356,7 +356,7 @@ pub struct Migrator {
     fn recordMigrationUp(*_, name: string)! {
         const ts = try _.nextTimestamp();
         try _.executed.append(_.allocator, ExecutedMigrationRecord{
-            name: try _.allocator.dupe(u8, name),
+            name: try unsafe { _.allocator.dupe(u8, name) },
             timestamp: ts,
         });
         const fields: []const SqlField = [
@@ -382,7 +382,7 @@ pub struct Migrator {
 
     fn getMigrations(*_): ([]const MigrationInfo)! {
         const sorted = try _.provider.getSortedMigrations(_.allocator);
-        let infos = try _.allocator.alloc(MigrationInfo, sorted.len);
+        let infos = try unsafe { _.allocator.alloc(MigrationInfo, sorted.len) };
         let i: usize = 0;
         while (i < sorted.len) : (i += 1) {
             infos[i] = MigrationInfo{

@@ -68,7 +68,7 @@ pub struct FileWithPath {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned_path) {
-            allocator.free(_.relative_path);
+            unsafe { allocator.free(_.relative_path); }
             _.owned_path = false;
         }
     }
@@ -125,8 +125,8 @@ pub struct FromEventResult {
         for (i of 0.._.files.len) {
             _.files[i].deinit(allocator);
         }
-        if (_.files.len > 0) allocator.free(_.files);
-        if (_.items.len > 0) allocator.free(_.items);
+        if (_.files.len > 0) unsafe { allocator.free(_.files); }
+        if (_.items.len > 0) unsafe { allocator.free(_.items); }
         _.files = &.{};
         _.items = &.{};
     }
@@ -140,7 +140,7 @@ pub fn toFileWithPath(allocator: std.mem.Allocator, file: File, path_override: (
     } else if (file.webkit_relative_path.len > 0) {
         rel_path = file.webkit_relative_path;
     } else {
-        let buf = try allocator.alloc(u8, file.name.len + 2);
+        let buf = try unsafe { allocator.alloc(u8, file.name.len + 2) };
         buf[0] = '.';
         buf[1] = '/';
         @memcpy(buf[2..], file.name);
@@ -188,19 +188,19 @@ pub fn withMimeType(file: FileWithPath, mime_types: []const MimeEntry): FileWith
 
 fn collectFromDirHandle(allocator: std.mem.Allocator, handle: FileSystemHandle, dir_path: []const u8, out: *std.ArrayList(FileWithPath)): !void {
     for (child of handle.children) {
-        let child_path = try allocator.alloc(u8, dir_path.len + 1 + child.name.len);
+        let child_path = try unsafe { allocator.alloc(u8, dir_path.len + 1 + child.name.len) };
         @memcpy(child_path[0..dir_path.len], dir_path);
         child_path[dir_path.len] = '/';
         @memcpy(child_path[dir_path.len + 1 ..], child.name);
         if (child.kind == .directory) {
-            defer allocator.free(child_path);
+            defer { unsafe { allocator.free(child_path); } }
             try collectFromDirHandle(allocator, child, child_path, out);
         } else if (f := child.file) {
             let fwp = try toFileWithPath(allocator, f, child_path, child);
             fwp.owned_path = true;
             try out.append(allocator, fwp);
         } else {
-            allocator.free(child_path);
+            unsafe { allocator.free(child_path); }
         }
     }
 }
@@ -227,8 +227,8 @@ fn collectFromDataTransferItem(
             if (is_secure_context) {
                 if (h := item.handle) {
                     if (h.kind == .directory) {
-                        let root_path = try allocator.alloc(u8, h.name.len + 1);
-                        defer allocator.free(root_path);
+                        let root_path = try unsafe { allocator.alloc(u8, h.name.len + 1) };
+                        defer { unsafe { allocator.free(root_path); } }
                         root_path[0] = '/';
                         @memcpy(root_path[1..], h.name);
                         try collectFromDirHandle(allocator, h, root_path, out);

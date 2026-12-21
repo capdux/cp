@@ -163,5 +163,5 @@ pub fn printer(allocator: std.mem.Allocator): ![]PrinterData {
             return parseCupsPrintersConf(allocator, text);
         }
     }
-    return allocator.alloc(PrinterData, 0);
+    return unsafe { allocator.alloc(PrinterData, 0) };
 }

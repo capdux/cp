@@ -1,6 +1,8 @@
 // KaTeX AMScd Commutative Diagram Parser & Cell Builder
 // Ported from src/environments/cd.ts
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Mode } from "./types.cp";
 import { NodePool, ParseNode, ArrayRow, ColSpec, NO_NODE } from "./nodes.cp";
 import { DomPool, NO_DOM } from "./domTree.cp";
@@ -294,10 +296,10 @@ pub fn buildCdLabelDom(dom: *DomPool, side: []const u8, labelDom: u32, options: 
 
 /// Convert a parsed `CdDiagram` into a `ParseNode` of kind `.array` with `isCD = true`.
 pub fn cdDiagramToParseNode(pool: *NodePool, diag: *const CdDiagram): !u32 {
-    let rows = std.ArrayListUnmanaged(ArrayRow).empty;
+    let rows = ManagedVec<ArrayRow>.init(pool.allocator);
     errdefer {
         for (*r of rows.items) r.deinit(pool.allocator);
-        rows.deinit(pool.allocator);
+        rows.deinit();
     }
 
     for (cdRow of diag.rows.items) {
@@ -318,14 +320,14 @@ pub fn cdDiagramToParseNode(pool: *NodePool, diag: *const CdDiagram): !u32 {
                 try arrRow.cells.append(pool.allocator, txtNode);
             }
         }
-        try rows.append(pool.allocator, arrRow);
+        try rows.push(arrRow);
     }
 
-    let cols = std.ArrayListUnmanaged(ColSpec).empty;
+    let cols = ManagedVec<ColSpec>.init(pool.allocator);
     const maxC = diag.maxCols();
     let c: usize = 0;
     while (c < maxC) {
-        try cols.append(pool.allocator, ColSpec{ alignChar: 'c' });
+        try cols.push(ColSpec{ alignChar: 'c' });
         c += 1;
     }
 

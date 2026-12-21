@@ -68,17 +68,17 @@ pub struct Utf8Stream {
     /// Any incomplete multi-byte character at the end is buffered for the next chunk.
     pub fn push(*_, allocator: std.mem.Allocator, chunk: []const u8): Utf8StreamError![]u8 {
         if (_.terminated) {
-            return try allocator.alloc(u8, 0);
+            return try unsafe { allocator.alloc(u8, 0) };
         }
         try _.buffer.appendSlice(allocator, chunk);
         const info = inspectUtf8Prefix(_.buffer.items);
         if (info.valid_up_to == _.buffer.items.len) {
-            const out = try allocator.dupe(u8, _.buffer.items);
+            const out = try unsafe { allocator.dupe(u8, _.buffer.items) };
             _.buffer.clearRetainingCapacity();
             return out;
         }
         if (info.incomplete_tail) {
-            const out = try allocator.dupe(u8, _.buffer.items[0..info.valid_up_to]);
+            const out = try unsafe { allocator.dupe(u8, _.buffer.items[0..info.valid_up_to]) };
             const rem_len = _.buffer.items.len - info.valid_up_to;
             std.mem.copyForwards(u8, _.buffer.items[0..rem_len], _.buffer.items[info.valid_up_to..]);
             _.buffer.items.len = rem_len;
@@ -100,7 +100,7 @@ pub struct Utf8Stream {
             _.buffer.clearRetainingCapacity();
             return Utf8StreamError.InvalidUtf8;
         }
-        const out = try allocator.dupe(u8, _.buffer.items);
+        const out = try unsafe { allocator.dupe(u8, _.buffer.items) };
         _.buffer.clearRetainingCapacity();
         return out;
     }

@@ -7,8 +7,8 @@ pub struct SvgAttr {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -19,14 +19,14 @@ pub struct SvgElement {
     pub children: std.ArrayListUnmanaged(usize) = std.ArrayListUnmanaged(usize).empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.tag);
+        unsafe { allocator.free(_.tag); }
         let i: usize = 0;
         while (i < _.attrs.items.len) {
             _.attrs.items[i].deinit(allocator);
             i += 1;
         }
         _.attrs.deinit(allocator);
-        if (_.textContent.len > 0) allocator.free(_.textContent);
+        if (_.textContent.len > 0) unsafe { allocator.free(_.textContent); }
         _.children.deinit(allocator);
     }
 }
@@ -43,9 +43,9 @@ pub struct SvgDocument {
         doc.rootIdx = root;
         try doc.setAttr(allocator, root, "xmlns", "http://www.w3.org/2000/svg");
         const wStr = try std.fmt.allocPrint(allocator, "{d:.0}", .{width});
-        defer allocator.free(wStr);
+        defer { unsafe { allocator.free(wStr); } }
         const hStr = try std.fmt.allocPrint(allocator, "{d:.0}", .{height});
-        defer allocator.free(hStr);
+        defer { unsafe { allocator.free(hStr); } }
         try doc.setAttr(allocator, root, "width", wStr);
         try doc.setAttr(allocator, root, "height", hStr);
         if (viewBox.len > 0) {
@@ -66,7 +66,7 @@ pub struct SvgDocument {
     pub fn createElement(*_, allocator: std.mem.Allocator, tag: []const u8): !usize {
         const idx = _.nodes.items.len;
         try _.nodes.append(allocator, SvgElement{
-            tag: try allocator.dupe(u8, tag),
+            tag: try unsafe { allocator.dupe(u8, tag) },
         });
         return idx;
     }
@@ -81,24 +81,24 @@ pub struct SvgDocument {
         let i: usize = 0;
         while (i < _.nodes.items[nodeIdx].attrs.items.len) {
             if (std.mem.eql(u8, _.nodes.items[nodeIdx].attrs.items[i].name, name)) {
-                allocator.free(_.nodes.items[nodeIdx].attrs.items[i].value);
-                _.nodes.items[nodeIdx].attrs.items[i].value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(_.nodes.items[nodeIdx].attrs.items[i].value); }
+                _.nodes.items[nodeIdx].attrs.items[i].value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
             i += 1;
         }
-        const nCopy = try allocator.dupe(u8, name);
-        errdefer allocator.free(nCopy);
-        const vCopy = try allocator.dupe(u8, value);
+        const nCopy = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(nCopy); } }
+        const vCopy = try unsafe { allocator.dupe(u8, value) };
         try _.nodes.items[nodeIdx].attrs.append(allocator, SvgAttr{ name: nCopy, value: vCopy });
     }
 
     pub fn setText(*_, allocator: std.mem.Allocator, nodeIdx: usize, text: []const u8): !void {
         if (nodeIdx >= _.nodes.items.len) return error.InvalidSvgNode;
         if (_.nodes.items[nodeIdx].textContent.len > 0) {
-            allocator.free(_.nodes.items[nodeIdx].textContent);
+            unsafe { allocator.free(_.nodes.items[nodeIdx].textContent); }
         }
-        _.nodes.items[nodeIdx].textContent = try allocator.dupe(u8, text);
+        _.nodes.items[nodeIdx].textContent = try unsafe { allocator.dupe(u8, text) };
     }
 
     /// Add a standard `<marker>` arrow definition inside `<defs>`.

@@ -1,5 +1,7 @@
 // Source: npm/bindings@1.5.0 (https://github.com/TooTallNate/node-bindings, MIT) | Upstream LOC: 221 -> CP LOC: 223 (100.9%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { endsWith, startsWith } from "cap:ascii";
 
 pub const BindingsError = error{ BindingsNotFound, ModuleRootNotFound, FileNameNotFound, InvalidFileUri, MalformedUri, OutOfMemory };
@@ -47,22 +49,21 @@ pub struct BindingsResult {
     pub arrow: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.resolved_path) alloc.free(p);
-        for (t of _.tries) alloc.free(t);
-        alloc.free(_.tries);
-        alloc.free(_.arrow);
+        if (p := _.resolved_path) unsafe { alloc.free(p); }
+        for (t of _.tries) unsafe { alloc.free(t); }
+        unsafe { alloc.free(_.tries); }
+        unsafe { alloc.free(_.arrow); }
     }
 
     pub fn formatError(alloc: std.mem.Allocator): BindingsError![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, "Could not locate the bindings file. Tried:\n") catch return BindingsError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("Could not locate the bindings file. Tried:\n") catch return BindingsError.OutOfMemory;
         for (i of 0.._.tries.len) {
-            if (i > 0) out.append(alloc, '\n') catch return BindingsError.OutOfMemory;
-            out.appendSlice(alloc, _.arrow) catch return BindingsError.OutOfMemory;
-            out.appendSlice(alloc, _.tries[i]) catch return BindingsError.OutOfMemory;
+            if (i > 0) out.appendByte('\n') catch return BindingsError.OutOfMemory;
+            out.appendSlice(_.arrow) catch return BindingsError.OutOfMemory;
+            out.appendSlice(_.tries[i]) catch return BindingsError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return BindingsError.OutOfMemory;
+        return out.toOwnedSlice() catch return BindingsError.OutOfMemory;
     }
 }
 
@@ -84,7 +85,7 @@ fn join2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): BindingsError!
 }
 
 pub fn ensureNodeExtension(alloc: std.mem.Allocator, name: []const u8): BindingsError![]u8 {
-    if (endsWith(name, ".node")) return alloc.dupe(u8, name) catch return BindingsError.OutOfMemory;
+    if (endsWith(name, ".node")) return unsafe { alloc.dupe(u8, name) } catch return BindingsError.OutOfMemory;
     return std.fmt.allocPrint(alloc, "{s}.node", .{name}) catch return BindingsError.OutOfMemory;
 }
 
@@ -99,22 +100,21 @@ fn decodeFileUri(alloc: std.mem.Allocator, uri: []const u8): BindingsError![]u8 
     if (uri.len <= 7 || !startsWith(uri, "file://")) return BindingsError.InvalidFileUri;
     let rest = uri[7..];
     if (startsWith(rest, "localhost/")) rest = rest[9..];
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < rest.len) {
         if (rest[i] == '%') {
             if (i + 2 >= rest.len) return BindingsError.MalformedUri;
             const hi = hexVal(rest[i + 1]) ?? return BindingsError.MalformedUri;
             const lo = hexVal(rest[i + 2]) ?? return BindingsError.MalformedUri;
-            out.append(alloc, (hi << 4) | lo) catch return BindingsError.OutOfMemory;
+            out.appendByte((hi << 4) | lo) catch return BindingsError.OutOfMemory;
             i += 3;
         } else {
-            out.append(alloc, rest[i]) catch return BindingsError.OutOfMemory;
+            out.appendByte(rest[i]) catch return BindingsError.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc) catch return BindingsError.OutOfMemory;
+    return out.toOwnedSlice() catch return BindingsError.OutOfMemory;
 }
 
 pub fn getFileName(alloc: std.mem.Allocator, stack_frames: []const []const u8, current_file: []const u8, calling_file: ([]const u8)?): BindingsError![]u8 {
@@ -128,33 +128,33 @@ pub fn getFileName(alloc: std.mem.Allocator, stack_frames: []const []const u8, c
     }
     const raw = found ?? return BindingsError.FileNameNotFound;
     if (startsWith(raw, "file://")) return decodeFileUri(alloc, raw);
-    return alloc.dupe(u8, raw) catch return BindingsError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, raw) } catch return BindingsError.OutOfMemory;
 }
 
 pub fn getRoot(alloc: std.mem.Allocator, file: []const u8): BindingsError![]u8 {
-    let dir = alloc.dupe(u8, std.fs.path.dirname(file) orelse ".") catch return BindingsError.OutOfMemory;
-    errdefer alloc.free(dir);
+    let dir = unsafe { alloc.dupe(u8, std.fs.path.dirname(file) orelse ".") } catch return BindingsError.OutOfMemory;
+    errdefer { unsafe { alloc.free(dir); } }
     while (true) {
         if (std.mem.eql(u8, dir, ".")) {
             const io = std.Io.Threaded.global_single_threaded.io();
             const cwd_z = std.Io.Dir.cwd().realPathFileAlloc(io, ".", alloc) catch return BindingsError.ModuleRootNotFound;
-            defer alloc.free(cwd_z);
-            const cwd = alloc.dupe(u8, cwd_z) catch return BindingsError.OutOfMemory;
-            alloc.free(dir);
+            defer { unsafe { alloc.free(cwd_z); } }
+            const cwd = unsafe { alloc.dupe(u8, cwd_z) } catch return BindingsError.OutOfMemory;
+            unsafe { alloc.free(dir); }
             dir = cwd;
         }
         const pkg = try join2(alloc, dir, "package.json");
         const has_pkg = pathExists(pkg);
-        alloc.free(pkg);
+        unsafe { alloc.free(pkg); }
         if (has_pkg) return dir;
         const nm = try join2(alloc, dir, "node_modules");
         const has_nm = pathExists(nm);
-        alloc.free(nm);
+        unsafe { alloc.free(nm); }
         if (has_nm) return dir;
         const parent = std.fs.path.dirname(dir) orelse return BindingsError.ModuleRootNotFound;
         if (std.mem.eql(u8, parent, dir)) return BindingsError.ModuleRootNotFound;
-        const next_dir = alloc.dupe(u8, parent) catch return BindingsError.OutOfMemory;
-        alloc.free(dir);
+        const next_dir = unsafe { alloc.dupe(u8, parent) } catch return BindingsError.OutOfMemory;
+        unsafe { alloc.free(dir); }
         dir = next_dir;
     }
 }
@@ -175,41 +175,40 @@ pub fn resolveBindings(alloc: std.mem.Allocator, opts: BindingsOptions): Binding
     const arrow_src = opts.arrow ?? getEnv("NODE_BINDINGS_ARROW") ?? " → ";
     const compiled_src = opts.compiled ?? getEnv("NODE_BINDINGS_COMPILED_DIR") ?? "compiled";
     const bindings_name = try ensureNodeExtension(alloc, opts.bindings);
-    defer alloc.free(bindings_name);
+    defer { unsafe { alloc.free(bindings_name); } }
     const npg_owned = if (opts.node_pre_gyp == null) (std.fmt.allocPrint(alloc, "node-v{s}-{s}-{s}", .{ opts.node_abi, opts.platform, opts.arch }) catch return BindingsError.OutOfMemory) else null;
-    defer if (npg := npg_owned) alloc.free(npg);
+    defer if (npg := npg_owned) unsafe { alloc.free(npg); }
     const node_pre_gyp = opts.node_pre_gyp ?? npg_owned.?;
 
     const templates = opts.tries ?? &DEFAULT_TRY_PATHS;
     let tried: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (t of tried.items) alloc.free(t);
+        for (t of tried.items) unsafe { alloc.free(t); }
         tried.deinit(alloc);
     }
 
     let resolved: ([]u8)? = null;
     for (tpl of templates) {
-        let segs: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer segs.deinit(alloc);
+        let segs = ManagedVec<[]const u8>.init(alloc);
         for (seg of tpl) {
             const sub = substituteSegment(seg, root_str, bindings_name, compiled_src, opts.version, opts.platform, opts.arch, node_pre_gyp);
-            segs.append(alloc, sub) catch return BindingsError.OutOfMemory;
+            segs.push(sub) catch return BindingsError.OutOfMemory;
         }
         const candidate = std.fs.path.join(alloc, segs.items) catch return BindingsError.OutOfMemory;
-        tried.append(alloc, candidate) catch { alloc.free(candidate); return BindingsError.OutOfMemory; };
+        tried.append(alloc, candidate) catch { unsafe { alloc.free(candidate); } return BindingsError.OutOfMemory; };
         if (pathExists(candidate)) {
-            resolved = alloc.dupe(u8, candidate) catch return BindingsError.OutOfMemory;
+            resolved = unsafe { alloc.dupe(u8, candidate) } catch return BindingsError.OutOfMemory;
             break;
         }
     }
 
-    const arrow_copy = alloc.dupe(u8, arrow_src) catch {
-        if (r := resolved) alloc.free(r);
+    const arrow_copy = unsafe { alloc.dupe(u8, arrow_src) } catch {
+        if (r := resolved) unsafe { alloc.free(r); }
         return BindingsError.OutOfMemory;
     };
     const tries_slice = tried.toOwnedSlice(alloc) catch {
-        if (r := resolved) alloc.free(r);
-        alloc.free(arrow_copy);
+        if (r := resolved) unsafe { alloc.free(r); }
+        unsafe { alloc.free(arrow_copy); }
         return BindingsError.OutOfMemory;
     };
     return BindingsResult{ .resolved_path = resolved, .tries = tries_slice, .arrow = arrow_copy };
@@ -219,5 +218,5 @@ pub fn bindings(alloc: std.mem.Allocator, opts: BindingsOptions): BindingsError!
     let res = try resolveBindings(alloc, opts);
     defer res.deinit(alloc);
     const found = res.resolved_path ?? return BindingsError.BindingsNotFound;
-    return alloc.dupe(u8, found) catch return BindingsError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, found) } catch return BindingsError.OutOfMemory;
 }

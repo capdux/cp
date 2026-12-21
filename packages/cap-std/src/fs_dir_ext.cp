@@ -1,6 +1,8 @@
 // High-level capability directory extensions: recursive tree copy, glob/extension search,
 // disk usage accounting, atomic writes, line I/O, and temp dir/file helpers.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     AtomicFileWriter,
     CapIoError,
@@ -98,7 +100,7 @@ pub fn copyDirTree(
         if (ent.file_type.isDir()) {
             const sub_rel = stripLeadingPrefix(ent.relPath(), src_root);
             const target = try joinRel(allocator, dst_root, sub_rel);
-            defer allocator.free(target);
+            defer { unsafe { allocator.free(target); } }
             try dst_dir.createDirAll(target);
             report.dirs_created += 1;
         }
@@ -114,7 +116,7 @@ pub fn copyDirTree(
         } else if (ent.file_type.isFile()) {
             const sub_rel = stripLeadingPrefix(ent.relPath(), src_root);
             const target = try joinRel(allocator, dst_root, sub_rel);
-            defer allocator.free(target);
+            defer { unsafe { allocator.free(target); } }
             const st = try copyWithOptions(allocator, src_dir.innerHandle(), ent.relPath(), dst_dir.innerHandle(), target, opts);
             report.files_copied += 1;
             report.bytes_copied += st.bytes_copied;
@@ -141,10 +143,10 @@ fn stripLeadingPrefix(full: []const u8, prefix: []const u8): []const u8 {
 
 fn joinRel(allocator: std.mem.Allocator, base: []const u8, sub: []const u8): ([]u8)! {
     if (std.mem.eql(u8, base, ".") || base.len == 0) {
-        return allocator.dupe(u8, sub);
+        return unsafe { allocator.dupe(u8, sub) };
     }
     if (std.mem.eql(u8, sub, ".") || sub.len == 0) {
-        return allocator.dupe(u8, base);
+        return unsafe { allocator.dupe(u8, base) };
     }
     return std.fmt.allocPrint(allocator, "{s}/{s}", .{ base, sub });
 }
@@ -163,7 +165,7 @@ pub fn findFilesByGlob(
     errdefer {
         let k: usize = 0;
         while (k < matches.items.len) {
-            allocator.free(matches.items[k]);
+            unsafe { allocator.free(matches.items[k]); }
             k += 1;
         }
         matches.deinit(allocator);
@@ -175,7 +177,7 @@ pub fn findFilesByGlob(
         if (ent.file_type.isFile()) {
             if (name := ent.fileName()) {
                 if (globMatch(glob_pattern, name)) {
-                    try matches.append(allocator, try allocator.dupe(u8, ent.relPath()));
+                    try matches.append(allocator, try unsafe { allocator.dupe(u8, ent.relPath()) });
                 }
             }
         }
@@ -198,7 +200,7 @@ pub fn findFilesByExt(
     errdefer {
         let k: usize = 0;
         while (k < matches.items.len) {
-            allocator.free(matches.items[k]);
+            unsafe { allocator.free(matches.items[k]); }
             k += 1;
         }
         matches.deinit(allocator);
@@ -208,7 +210,7 @@ pub fn findFilesByExt(
     while (i < entries.items.len) {
         const ent = entries.items[i];
         if (ent.file_type.isFile() && hasExtensionIgnoreCase(ent.relPath(), ext)) {
-            try matches.append(allocator, try allocator.dupe(u8, ent.relPath()));
+            try matches.append(allocator, try unsafe { allocator.dupe(u8, ent.relPath()) });
         }
         i += 1;
     }
@@ -219,7 +221,7 @@ pub fn findFilesByExt(
 pub fn freeStringList(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
     let i: usize = 0;
     while (i < list.items.len) {
-        allocator.free(list.items[i]);
+        unsafe { allocator.free(list.items[i]); }
         i += 1;
     }
     list.deinit(allocator);
@@ -245,7 +247,7 @@ pub fn readLinesAlloc(
     rel_path: []const u8,
 ): std.ArrayListUnmanaged([]u8)! {
     const raw = try dir.readToString(rel_path);
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
 
     let lines: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer freeStringList(allocator, &lines);
@@ -259,7 +261,7 @@ pub fn readLinesAlloc(
                 end -= 1;
             }
             if (i < raw.len || end > start) {
-                try lines.append(allocator, try allocator.dupe(u8, raw[start..end]));
+                try lines.append(allocator, try unsafe { allocator.dupe(u8, raw[start..end]) });
             }
             start = i + 1;
         }
@@ -275,13 +277,12 @@ pub fn writeLines(
     rel_path: []const u8,
     lines: []const []const u8,
 ): void! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < lines.len) {
-        try buf.appendSlice(allocator, lines[i]);
-        try buf.append(allocator, '\n');
+        try buf.appendSlice(lines[i]);
+        try buf.appendByte('\n');
         i += 1;
     }
     try dir.write(rel_path, buf.items);
@@ -300,7 +301,7 @@ pub fn createTempFile(allocator: std.mem.Allocator, dir: Dir, prefix: []const u8
 /// Compute FNV-1a 64-bit digest of a file beneath `dir`.
 pub fn fileDigest64(allocator: std.mem.Allocator, dir: Dir, rel_path: []const u8): u64! {
     const data = try dir.read(rel_path);
-    defer allocator.free(data);
+    defer { unsafe { allocator.free(data); } }
     return fnv1a64(data);
 }
 
@@ -320,7 +321,7 @@ pub fn clearDirContents(allocator: std.mem.Allocator, dir: Dir, rel_path: []cons
     let removed: usize = 0;
     while (ent := rd.next()) {
         const child_rel = try joinRel(allocator, rel_path, ent.fileName());
-        defer allocator.free(child_rel);
+        defer { unsafe { allocator.free(child_rel); } }
         if (ent.fileType().isDir()) {
             try dir.removeDirAll(child_rel);
         } else {

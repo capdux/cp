@@ -61,9 +61,9 @@ pub struct LoopbackBridge {
     }
 
     pub fn deinit(*_) {
-        for (f of _.client_to_server_frames.items) _.allocator.free(f);
+        for (f of _.client_to_server_frames.items) unsafe { _.allocator.free(f); }
         _.client_to_server_frames.deinit(_.allocator);
-        for (f of _.server_to_client_frames.items) _.allocator.free(f);
+        for (f of _.server_to_client_frames.items) unsafe { _.allocator.free(f); }
         _.server_to_client_frames.deinit(_.allocator);
     }
 
@@ -75,13 +75,13 @@ pub struct LoopbackBridge {
 
     static fn onClientSend(raw_json: []const u8, ctx: usize): anyerror!void {
         const bridge: *LoopbackBridge = unsafe { @ptrFromInt(ctx) };
-        try bridge.client_to_server_frames.append(bridge.allocator, try bridge.allocator.dupe(u8, raw_json));
+        try bridge.client_to_server_frames.append(bridge.allocator, try unsafe { bridge.allocator.dupe(u8, raw_json) });
         try bridge.server.handleMessage(raw_json);
     }
 
     static fn onServerSend(raw_json: []const u8, ctx: usize): anyerror!void {
         const bridge: *LoopbackBridge = unsafe { @ptrFromInt(ctx) };
-        try bridge.server_to_client_frames.append(bridge.allocator, try bridge.allocator.dupe(u8, raw_json));
+        try bridge.server_to_client_frames.append(bridge.allocator, try unsafe { bridge.allocator.dupe(u8, raw_json) });
         try bridge.client.handleIncoming(raw_json);
     }
 

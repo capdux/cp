@@ -3,6 +3,8 @@ import { strEq } from "cap:ascii";
 import { Value } from "./value.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub struct ValidationTypes {
     pub static const CUSTOM_VALIDATION: string = "customValidation";
     pub static const NESTED_VALIDATION: string = "nestedValidation";
@@ -80,7 +82,7 @@ pub struct ValidatorConstraintInterface {
         if (f := _.default_message_fn) {
             return try f(allocator, args);
         }
-        return try allocator.dupe(u8, _.default_message);
+        return try unsafe { allocator.dupe(u8, _.default_message) };
     }
 }
 
@@ -254,7 +256,7 @@ pub struct MetadataStorage {
     }
 
     fn groupByPropertyName(allocator: std.mem.Allocator, metadatas: []const ValidationMetadata): ([]PropertyMetadataGroup)! {
-        let names = std.ArrayList(string).empty;
+        let names = ManagedVec<string>.init(allocator);
         for (m of metadatas) {
             let exists = false;
             for (n of names.items) {
@@ -264,10 +266,10 @@ pub struct MetadataStorage {
                 }
             }
             if (!exists) {
-                try names.append(allocator, m.propertyName);
+                try names.push(m.propertyName);
             }
         }
-        let groups = try allocator.alloc(PropertyMetadataGroup, names.items.len);
+        let groups = try unsafe { allocator.alloc(PropertyMetadataGroup, names.items.len) };
         let i: usize = 0;
         while (i < names.items.len) : (i += 1) {
             let prop_name = names.items[i];
@@ -293,7 +295,7 @@ pub struct MetadataStorage {
         strictGroups: bool,
         groups: []const string,
     ): ([]ValidationMetadata)! {
-        let original = std.ArrayList(ValidationMetadata).empty;
+        let original = ManagedVec<ValidationMetadata>.init(allocator);
         for (m of _.validationMetadatas.items) {
             let match_target = strEq(m.target, targetConstructor);
             let match_schema = false;
@@ -302,11 +304,11 @@ pub struct MetadataStorage {
             }
             if (!match_target && !match_schema) continue;
             if (shouldIncludeMetadata(m, always, strictGroups, groups)) {
-                try original.append(allocator, m);
+                try original.push(m);
             }
         }
 
-        let inherited = std.ArrayList(ValidationMetadata).empty;
+        let inherited = ManagedVec<ValidationMetadata>.init(allocator);
         if (targetConstructor.len > 0) {
             for (m of _.validationMetadatas.items) {
                 if (strEq(m.target, targetConstructor)) continue;
@@ -323,13 +325,13 @@ pub struct MetadataStorage {
                     }
                 }
                 if (!overridden) {
-                    try inherited.append(allocator, m);
+                    try inherited.push(m);
                 }
             }
         }
 
         let total = original.items.len + inherited.items.len;
-        let out = try allocator.alloc(ValidationMetadata, total);
+        let out = try unsafe { allocator.alloc(ValidationMetadata, total) };
         let idx: usize = 0;
         for (m of original.items) {
             out[idx] = m;
@@ -497,19 +499,19 @@ pub fn constraintToString(allocator: std.mem.Allocator, constraint: Value): stri
 
 pub struct ValidationUtils {
     static fn replaceAll(allocator: std.mem.Allocator, input: string, needle: string, replacement: string): string! {
-        if (needle.len == 0) return try allocator.dupe(u8, input);
-        let out = std.ArrayList(u8).empty;
+        if (needle.len == 0) return try unsafe { allocator.dupe(u8, input) };
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < input.len) {
             if (i + needle.len <= input.len && strEq(input[i .. i + needle.len], needle)) {
-                try out.appendSlice(allocator, replacement);
+                try out.appendSlice(replacement);
                 i += needle.len;
             } else {
-                try out.append(allocator, input[i]);
+                try out.appendByte(input[i]);
                 i += 1;
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     static fn replaceMessageSpecialTokens(
@@ -522,9 +524,9 @@ pub struct ValidationUtils {
         if (mf := message_fn) {
             msg = try mf(allocator, args);
         } else if (m := message) {
-            msg = try allocator.dupe(u8, m);
+            msg = try unsafe { allocator.dupe(u8, m) };
         } else {
-            return try allocator.dupe(u8, "");
+            return try unsafe { allocator.dupe(u8, "") };
         }
 
         if (msg.len == 0) return msg;

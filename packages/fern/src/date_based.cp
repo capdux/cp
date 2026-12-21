@@ -209,9 +209,9 @@ pub struct DateBasedConfig {
 
     /// Open a log file in create + append mode (`0o644`), returning its POSIX fd.
     pub static fn openLogFile(alloc: std.mem.Allocator, path: []const u8): !i32 {
-        const path_z = try alloc.allocSentinel(u8, path.len, 0);
+        const path_z = try unsafe { alloc.allocSentinel(u8, path.len, 0) };
         @memcpy(path_z[0..path.len], path);
-        defer alloc.free(path_z);
+        defer { unsafe { alloc.free(path_z); } }
         const fd = std.c.open(
             path_z,
             .{ .ACCMODE = .WRONLY, .CREAT = true, .APPEND = true },
@@ -224,7 +224,7 @@ pub struct DateBasedConfig {
     /// Open the log file corresponding to `suffix`.
     pub fn openCurrentLogFile(alloc: std.mem.Allocator, suffix: []const u8): !i32 {
         const full_path = try _.computeFilePath(alloc, suffix);
-        defer alloc.free(full_path);
+        defer { unsafe { alloc.free(full_path); } }
         return DateBasedConfig.openLogFile(alloc, full_path);
     }
 }
@@ -247,7 +247,7 @@ pub struct DateBasedState {
         if (_.fd >= 0) {
             * = std.c.close(_.fd);
         }
-        alloc.free(_.current_suffix);
+        unsafe { alloc.free(_.current_suffix); }
         _.current_suffix = new_suffix;
         _.fd = new_fd;
     }
@@ -258,7 +258,7 @@ pub struct DateBasedState {
             * = std.c.close(_.fd);
             _.fd = -1;
         }
-        alloc.free(_.current_suffix);
+        unsafe { alloc.free(_.current_suffix); }
         _.current_suffix = "";
     }
 }
@@ -332,7 +332,7 @@ pub struct DateBased {
     /// Eagerly open the initial log file for the current timestamp.
     pub fn openInitial(*_): !void {
         const suffix = try _.config.computeCurrentSuffix(_.alloc);
-        errdefer _.alloc.free(suffix);
+        errdefer { unsafe { _.alloc.free(suffix); } }
         const fd = try _.config.openCurrentLogFile(_.alloc, suffix);
         if (_.initialized) {
             _.state.replaceFile(_.alloc, suffix, fd);
@@ -355,7 +355,7 @@ pub struct DateBased {
         const needs_rotate = !_.initialized or !std.mem.eql(u8, _.state.current_suffix, suffix);
         if (needs_rotate) {
             const new_fd = _.config.openCurrentLogFile(_.alloc, suffix) catch {
-                _.alloc.free(suffix);
+                unsafe { _.alloc.free(suffix); }
                 return;
             };
             if (_.initialized) {
@@ -365,7 +365,7 @@ pub struct DateBased {
                 _.initialized = true;
             }
         } else {
-            _.alloc.free(suffix);
+            unsafe { _.alloc.free(suffix); }
         }
 
         if (_.state.fd >= 0) {

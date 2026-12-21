@@ -6,6 +6,8 @@ import { strEq } from "cap:ascii";
 import { toLowerAlloc, trimWhitespace, containsStr } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // String & Edit Distance Metrics
 // ============================================================================
@@ -16,42 +18,41 @@ pub fn exactMatchScore(prediction: string, reference: string): f64 {
 
 pub fn normalizedMatchScore(allocator: std.mem.Allocator, prediction: string, reference: string): !f64 {
     let p = try normalizeEvalText(allocator, prediction);
-    defer allocator.free(p);
+    defer { unsafe { allocator.free(p); } }
     let r = try normalizeEvalText(allocator, reference);
-    defer allocator.free(r);
+    defer { unsafe { allocator.free(r); } }
     return if (strEq(p, r)) 1.0 else 0.0;
 }
 
 pub fn normalizeEvalText(allocator: std.mem.Allocator, text: string): !string {
     let lower = try toLowerAlloc(allocator, trimWhitespace(text));
-    defer allocator.free(lower);
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    defer { unsafe { allocator.free(lower); } }
+    let buf = OwnedBytes.init(allocator);
     let prev_ws: bool = false;
     for (c of lower) {
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
             if (!prev_ws && buf.items.len > 0) {
-                try buf.append(allocator, ' ');
+                try buf.appendByte(' ');
                 prev_ws = true;
             }
         } else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
-            try buf.append(allocator, c);
+            try buf.appendByte(c);
             prev_ws = false;
         }
     }
     if (buf.items.len > 0 && buf.items[buf.items.len - 1] == ' ') {
         * = buf.pop();
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn levenshteinDistance(allocator: std.mem.Allocator, a: string, b: string): !usize {
     if (a.len == 0) return b.len;
     if (b.len == 0) return a.len;
-    let prev = try allocator.alloc(usize, b.len + 1);
-    defer allocator.free(prev);
-    let curr = try allocator.alloc(usize, b.len + 1);
-    defer allocator.free(curr);
+    let prev = try unsafe { allocator.alloc(usize, b.len + 1) };
+    defer { unsafe { allocator.free(prev); } }
+    let curr = try unsafe { allocator.alloc(usize, b.len + 1) };
+    defer { unsafe { allocator.free(curr); } }
 
     let j: usize = 0;
     while (j <= b.len) {
@@ -97,7 +98,7 @@ pub struct TokenF1Score {
 
 fn splitEvalTokens(allocator: std.mem.Allocator, text: string): ![]string {
     let norm = try normalizeEvalText(allocator, text);
-    defer allocator.free(norm);
+    defer { unsafe { allocator.free(norm); } }
     let out = std.ArrayListUnmanaged(string).empty;
     errdefer out.deinit(allocator);
     let start: usize = 0;
@@ -105,7 +106,7 @@ fn splitEvalTokens(allocator: std.mem.Allocator, text: string): ![]string {
     while (i <= norm.len) {
         if (i == norm.len || norm[i] == ' ') {
             if (i > start) {
-                try out.append(allocator, try allocator.dupe(u8, norm[start..i]));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, norm[start..i]) });
             }
             start = i + 1;
         }
@@ -117,19 +118,19 @@ fn splitEvalTokens(allocator: std.mem.Allocator, text: string): ![]string {
 pub fn tokenF1Score(allocator: std.mem.Allocator, prediction: string, reference: string): !TokenF1Score {
     let p_toks = try splitEvalTokens(allocator, prediction);
     defer {
-        for (t of p_toks) allocator.free(t);
-        allocator.free(p_toks);
+        for (t of p_toks) unsafe { allocator.free(t); }
+        unsafe { allocator.free(p_toks); }
     }
     let r_toks = try splitEvalTokens(allocator, reference);
     defer {
-        for (t of r_toks) allocator.free(t);
-        allocator.free(r_toks);
+        for (t of r_toks) unsafe { allocator.free(t); }
+        unsafe { allocator.free(r_toks); }
     }
     if (p_toks.len == 0 && r_toks.len == 0) return TokenF1Score{ precision: 1.0, recall: 1.0, f1: 1.0 };
     if (p_toks.len == 0 || r_toks.len == 0) return TokenF1Score{};
 
-    let used = try allocator.alloc(bool, r_toks.len);
-    defer allocator.free(used);
+    let used = try unsafe { allocator.alloc(bool, r_toks.len) };
+    defer { unsafe { allocator.free(used); } }
     @memset(used, false);
 
     let overlap: usize = 0;
@@ -157,21 +158,21 @@ pub fn tokenF1Score(allocator: std.mem.Allocator, prediction: string, reference:
 pub fn rougeLScore(allocator: std.mem.Allocator, prediction: string, reference: string): !TokenF1Score {
     let p_toks = try splitEvalTokens(allocator, prediction);
     defer {
-        for (t of p_toks) allocator.free(t);
-        allocator.free(p_toks);
+        for (t of p_toks) unsafe { allocator.free(t); }
+        unsafe { allocator.free(p_toks); }
     }
     let r_toks = try splitEvalTokens(allocator, reference);
     defer {
-        for (t of r_toks) allocator.free(t);
-        allocator.free(r_toks);
+        for (t of r_toks) unsafe { allocator.free(t); }
+        unsafe { allocator.free(r_toks); }
     }
     if (p_toks.len == 0 && r_toks.len == 0) return TokenF1Score{ precision: 1.0, recall: 1.0, f1: 1.0 };
     if (p_toks.len == 0 || r_toks.len == 0) return TokenF1Score{};
 
-    let prev = try allocator.alloc(usize, r_toks.len + 1);
-    defer allocator.free(prev);
-    let curr = try allocator.alloc(usize, r_toks.len + 1);
-    defer allocator.free(curr);
+    let prev = try unsafe { allocator.alloc(usize, r_toks.len + 1) };
+    defer { unsafe { allocator.free(prev); } }
+    let curr = try unsafe { allocator.alloc(usize, r_toks.len + 1) };
+    defer { unsafe { allocator.free(curr); } }
     @memset(prev, 0);
 
     let i: usize = 1;

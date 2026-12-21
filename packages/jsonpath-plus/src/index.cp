@@ -95,21 +95,21 @@ pub struct JSONPathResult {
 
     /// Collect all matched values into a newly allocated slice (caller frees).
     pub fn values(alloc: std.mem.Allocator): ![]std.json.Value {
-        let out = try alloc.alloc(std.json.Value, _.matches.len);
+        let out = try unsafe { alloc.alloc(std.json.Value, _.matches.len) };
         for (i of 0.._.matches.len) out[i] = _.matches[i].value;
         return out;
     }
 
     /// Collect all matched canonical JSONPath strings into a newly allocated slice (caller frees).
     pub fn paths(alloc: std.mem.Allocator): ![][]const u8 {
-        let out = try alloc.alloc([]const u8, _.matches.len);
+        let out = try unsafe { alloc.alloc([]const u8, _.matches.len) };
         for (i of 0.._.matches.len) out[i] = _.matches[i].path;
         return out;
     }
 
     /// Collect all matched RFC 6901 JSON Pointers into a newly allocated slice (caller frees).
     pub fn pointers(alloc: std.mem.Allocator): ![][]const u8 {
-        let out = try alloc.alloc([]const u8, _.matches.len);
+        let out = try unsafe { alloc.alloc([]const u8, _.matches.len) };
         for (i of 0.._.matches.len) out[i] = _.matches[i].pointer;
         return out;
     }

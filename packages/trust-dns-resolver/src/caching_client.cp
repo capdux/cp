@@ -2,6 +2,8 @@
 // Mirrors trust-dns-resolver::caching_client, lookup_ip, and dns_sd.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import {
     Name,
@@ -659,7 +661,7 @@ pub struct CachingClient {
         const qclass = query.getQueryClass();
 
         // 4. Direct match for query's own name and type (or explicit CNAME query).
-        let collected = std.ArrayListUnmanaged(Record).empty;
+        let collected = ManagedVec<Record>.init(alloc);
         errdefer freeRecordList(alloc, *collected);
 
         const direct_count = findMatchingRecords(
@@ -760,7 +762,7 @@ pub struct CachingClient {
                 let cloned = sub_recs[k].clone(alloc) catch {
                     return ResolveErr.OutOfMemory;
                 };
-                collected.append(alloc, cloned) catch {
+                collected.push(cloned) catch {
                     cloned.deinit(alloc);
                     return ResolveErr.OutOfMemory;
                 };

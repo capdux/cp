@@ -2,6 +2,8 @@
 // Mirrors `src/registry.rs` and `src/collector.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { Counter, CounterWithExemplar, FloatCounter } from "./counter.cp";
 import { Info, StateSet, Summary } from "./exemplar.cp";
 import {
@@ -90,7 +92,7 @@ pub struct Registry {
         alloc: std.mem.Allocator,
         prefix: []const u8,
     ): Registry ! PrometheusError {
-        const pref = alloc.dupe(u8, prefix) catch return PrometheusError.OutOfMemory;
+        const pref = unsafe { alloc.dupe(u8, prefix) } catch return PrometheusError.OutOfMemory;
         return Registry {
             alloc: alloc,
             prefix: pref,
@@ -121,8 +123,8 @@ pub struct Registry {
         prefix: []const u8,
         labels: []const LabelPair,
     ): Registry ! PrometheusError {
-        const pref = alloc.dupe(u8, prefix) catch return PrometheusError.OutOfMemory;
-        errdefer alloc.free(pref);
+        const pref = unsafe { alloc.dupe(u8, prefix) } catch return PrometheusError.OutOfMemory;
+        errdefer { unsafe { alloc.free(pref); } }
         const lset = try LabelSet.fromSlice(alloc, labels);
         return Registry {
             alloc: alloc,
@@ -136,7 +138,7 @@ pub struct Registry {
     /// Release all descriptors, labels, and owned sub-registries.
     pub fn deinit(*_) {
         if (p := _.prefix) {
-            _.alloc.free(p);
+            unsafe { _.alloc.free(p); }
             _.prefix = null;
         }
         _.const_labels.deinit(_.alloc);
@@ -146,7 +148,7 @@ pub struct Registry {
         _.metrics.deinit(_.alloc);
         for (i of 0.._.sub_registries.items.len) {
             _.sub_registries.items[i].*.deinit();
-            _.alloc.destroy(_.sub_registries.items[i]);
+            unsafe { _.alloc.destroy(_.sub_registries.items[i]); }
         }
         _.sub_registries.deinit(_.alloc);
     }
@@ -157,30 +159,29 @@ pub struct Registry {
         name: []const u8,
         unit: Unit?,
     ): ([]u8) ! PrometheusError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
 
         if (pref := _.prefix) {
             if (pref.len > 0) {
-                out.appendSlice(_.alloc, pref) catch return PrometheusError.OutOfMemory;
-                out.append(_.alloc, '_') catch return PrometheusError.OutOfMemory;
+                out.appendSlice(pref) catch return PrometheusError.OutOfMemory;
+                out.appendByte('_') catch return PrometheusError.OutOfMemory;
             }
         }
-        out.appendSlice(_.alloc, name) catch return PrometheusError.OutOfMemory;
+        out.appendSlice(name) catch return PrometheusError.OutOfMemory;
 
         if (u := unit) {
             const u_str = u.asStr();
             if (u_str.len > 0) {
                 // Only append `_<unit>` if not already ending with it
                 const suffix = std.fmt.allocPrint(_.alloc, "_{s}", .{ u_str }) catch return PrometheusError.OutOfMemory;
-                defer _.alloc.free(suffix);
+                defer { unsafe { _.alloc.free(suffix); } }
                 if (!std.mem.endsWith(u8, out.items, suffix)) {
-                    out.appendSlice(_.alloc, suffix) catch return PrometheusError.OutOfMemory;
+                    out.appendSlice(suffix) catch return PrometheusError.OutOfMemory;
                 }
             }
         }
 
-        return out.toOwnedSlice(_.alloc) catch PrometheusError.OutOfMemory;
+        return out.toOwnedSlice() catch PrometheusError.OutOfMemory;
     }
 
     /// Register a metric with `name`, `help`, and optional `unit`.
@@ -195,13 +196,12 @@ pub struct Registry {
             return PrometheusError.InvalidMetricName;
         }
         const full_name = try _.buildFullName(name, unit);
-        defer _.alloc.free(full_name);
+        defer { unsafe { _.alloc.free(full_name); } }
 
         // Build borrowed label slice from const_labels
-        let pairs: std.ArrayList(LabelPair) = .empty;
-        defer pairs.deinit(_.alloc);
+        let pairs = ManagedVec<LabelPair>.init(_.alloc);
         for (i of 0.._.const_labels.pairs.items.len) {
-            pairs.append(_.alloc, _.const_labels.pairs.items[i].asPair()) catch {
+            pairs.push(_.const_labels.pairs.items[i].asPair()) catch {
                 return PrometheusError.OutOfMemory;
             };
         }
@@ -283,13 +283,13 @@ pub struct Registry {
         const combined_prefix = if (parent_pref := _.prefix)
             (std.fmt.allocPrint(_.alloc, "{s}_{s}", .{ parent_pref, sub_prefix }) catch return PrometheusError.OutOfMemory)
         else
-            (_.alloc.dupe(u8, sub_prefix) catch return PrometheusError.OutOfMemory);
-        errdefer _.alloc.free(combined_prefix);
+            (unsafe { _.alloc.dupe(u8, sub_prefix) } catch return PrometheusError.OutOfMemory);
+        errdefer { unsafe { _.alloc.free(combined_prefix); } }
 
         let cloned_labels = try _.const_labels.clone(_.alloc);
         errdefer cloned_labels.deinit(_.alloc);
 
-        let sub = _.alloc.create(Registry) catch return PrometheusError.OutOfMemory;
+        let sub = unsafe { _.alloc.create(Registry) } catch return PrometheusError.OutOfMemory;
         sub.* = Registry {
             alloc: _.alloc,
             prefix: combined_prefix,
@@ -299,7 +299,7 @@ pub struct Registry {
         };
         _.sub_registries.append(_.alloc, sub) catch {
             sub.*.deinit();
-            _.alloc.destroy(sub);
+            unsafe { _.alloc.destroy(sub); }
             return PrometheusError.OutOfMemory;
         };
         return sub;
@@ -322,11 +322,11 @@ pub struct Registry {
     ): (*Registry) ! PrometheusError {
         let cloned_pref: ([]u8)? = null;
         if (p := _.prefix) {
-            cloned_pref = _.alloc.dupe(u8, p) catch return PrometheusError.OutOfMemory;
+            cloned_pref = unsafe { _.alloc.dupe(u8, p) } catch return PrometheusError.OutOfMemory;
         }
         errdefer {
             if (cp := cloned_pref) {
-                _.alloc.free(cp);
+                unsafe { _.alloc.free(cp); }
             }
         }
 
@@ -336,7 +336,7 @@ pub struct Registry {
             try cloned_labels.add(_.alloc, extra_labels[i].name, extra_labels[i].value);
         }
 
-        let sub = _.alloc.create(Registry) catch return PrometheusError.OutOfMemory;
+        let sub = unsafe { _.alloc.create(Registry) } catch return PrometheusError.OutOfMemory;
         sub.* = Registry {
             alloc: _.alloc,
             prefix: cloned_pref,
@@ -346,7 +346,7 @@ pub struct Registry {
         };
         _.sub_registries.append(_.alloc, sub) catch {
             sub.*.deinit();
-            _.alloc.destroy(sub);
+            unsafe { _.alloc.destroy(sub); }
             return PrometheusError.OutOfMemory;
         };
         return sub;

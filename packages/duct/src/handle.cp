@@ -30,6 +30,8 @@ import {
 } from "./io_ctx.cp";
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 const c = std.c;
 const Mutex = mutexMod.Mutex;
 
@@ -62,9 +64,9 @@ pub struct ChildHandle {
     pub cached_status: ExitStatus,
 
     pub static fn init(allocator: std.mem.Allocator, pid: i32, desc: []const u8): !*ChildHandle {
-        let ptr = try allocator.create(ChildHandle);
-        errdefer allocator.destroy(ptr);
-        const dup_desc = try allocator.dupe(u8, desc);
+        let ptr = try unsafe { allocator.create(ChildHandle) };
+        errdefer { unsafe { allocator.destroy(ptr); } }
+        const dup_desc = try unsafe { allocator.dupe(u8, desc) };
         ptr.* = ChildHandle {
             pid: pid,
             command_desc: dup_desc,
@@ -78,8 +80,8 @@ pub struct ChildHandle {
 
     pub fn deinit(*_) {
         const alloc = _.allocator;
-        alloc.free(_.command_desc);
-        alloc.destroy(_);
+        unsafe { alloc.free(_.command_desc); }
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn id(): u32 {
@@ -206,21 +208,21 @@ pub fn spawnChildWithContext(
     }
 
     const resolved = try canonicalizeExePathForDir(allocator, program, ctx.dir);
-    defer allocator.free(resolved);
+    defer { unsafe { allocator.free(resolved); } }
 
     // Prepare null-terminated argv
-    let argv_strs = std.ArrayListUnmanaged([:0]u8).empty;
+    let argv_strs = ManagedVec<[:0]u8>.init(allocator);
     defer {
-        for (s of argv_strs.items) allocator.free(s);
-        argv_strs.deinit(allocator);
+        for (s of argv_strs.items) unsafe { allocator.free(s); }
+        argv_strs.deinit();
     }
-    try argv_strs.append(allocator, try dupeZ(allocator, resolved));
+    try argv_strs.push(try dupeZ(allocator, resolved));
     for (a of args) {
-        try argv_strs.append(allocator, try dupeZ(allocator, a));
+        try argv_strs.push(try dupeZ(allocator, a));
     }
 
-    let argv_ptrs = try allocator.alloc(([*:0]u8)?, argv_strs.items.len + 1);
-    defer allocator.free(argv_ptrs);
+    let argv_ptrs = try unsafe { allocator.alloc(([*:0]u8)?, argv_strs.items.len + 1) };
+    defer { unsafe { allocator.free(argv_ptrs); } }
     let ai: usize = 0;
     while (ai < argv_strs.items.len) {
         argv_ptrs[ai] = argv_strs.items[ai].ptr;
@@ -230,7 +232,7 @@ pub fn spawnChildWithContext(
 
     // Prepare optional dir
     let zdir: ([:0]u8)? = null;
-    defer if (d := zdir) allocator.free(d);
+    defer if (d := zdir) unsafe { allocator.free(d); }
     if (d := ctx.dir) {
         zdir = try dupeZ(allocator, d);
     }
@@ -266,16 +268,16 @@ pub fn spawnChildWithContext(
         }
     }
 
-    let envp_strs = std.ArrayListUnmanaged([:0]u8).empty;
+    let envp_strs = ManagedVec<[:0]u8>.init(allocator);
     defer {
-        for (s of envp_strs.items) allocator.free(s);
-        envp_strs.deinit(allocator);
+        for (s of envp_strs.items) unsafe { allocator.free(s); }
+        envp_strs.deinit();
     }
     let envp_buf: ([]([*:0]u8)?)? = null;
-    defer if (eb := envp_buf) { allocator.free(eb); }
+    defer if (eb := envp_buf) { unsafe { allocator.free(eb); } }
     if (need_custom_env) {
         envp_strs = try env_map.toPosixEnvp(allocator);
-        let eb = try allocator.alloc(([*:0]u8)?, envp_strs.items.len + 1);
+        let eb = try unsafe { allocator.alloc(([*:0]u8)?, envp_strs.items.len + 1) };
         let k: usize = 0;
         while (k < envp_strs.items.len) {
             eb[k] = envp_strs.items[k].ptr;
@@ -428,7 +430,7 @@ pub struct HandleNode {
     pub owned_stdin_buf: ([]u8)?,
 
     pub static fn fromChild(allocator: std.mem.Allocator, ch: *ChildHandle): !*HandleNode {
-        let node = try allocator.create(HandleNode);
+        let node = try unsafe { allocator.create(HandleNode) };
         node.* = HandleNode {
             kind: HandleInnerKind.Child,
             allocator: allocator,
@@ -443,7 +445,7 @@ pub struct HandleNode {
     }
 
     pub static fn fromPipe(allocator: std.mem.Allocator, left: *HandleNode, right: *HandleNode): !*HandleNode {
-        let node = try allocator.create(HandleNode);
+        let node = try unsafe { allocator.create(HandleNode) };
         node.* = HandleNode {
             kind: HandleInnerKind.Pipe,
             allocator: allocator,
@@ -458,7 +460,7 @@ pub struct HandleNode {
     }
 
     pub static fn fromUnchecked(allocator: std.mem.Allocator, inner: *HandleNode): !*HandleNode {
-        let node = try allocator.create(HandleNode);
+        let node = try unsafe { allocator.create(HandleNode) };
         node.* = HandleNode {
             kind: HandleInnerKind.Unchecked,
             allocator: allocator,
@@ -473,7 +475,7 @@ pub struct HandleNode {
     }
 
     pub static fn fromStdinBytes(allocator: std.mem.Allocator, inner: *HandleNode, thread: std.Thread?, buf: ([]u8)?): !*HandleNode {
-        let node = try allocator.create(HandleNode);
+        let node = try unsafe { allocator.create(HandleNode) };
         node.* = HandleNode {
             kind: HandleInnerKind.StdinBytes,
             allocator: allocator,
@@ -493,7 +495,7 @@ pub struct HandleNode {
             _.writer_thread = null;
         }
         if (b := _.owned_stdin_buf) {
-            _.allocator.free(b);
+            unsafe { _.allocator.free(b); }
             _.owned_stdin_buf = null;
         }
         if (ch := _.child) ch.deinit();
@@ -501,7 +503,7 @@ pub struct HandleNode {
         if (r := _.right) r.deinit();
         if (inn := _.inner) inn.deinit();
         const alloc = _.allocator;
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn wait(*_, mode: WaitMode): !ExpressionStatus? {
@@ -609,11 +611,11 @@ pub struct Handle {
             _.stderr_read_fd = -1;
         }
         if (so := _.captured_stdout) {
-            _.allocator.free(so);
+            unsafe { _.allocator.free(so); }
             _.captured_stdout = null;
         }
         if (se := _.captured_stderr) {
-            _.allocator.free(se);
+            unsafe { _.allocator.free(se); }
             _.captured_stderr = null;
         }
         _.inner.deinit();
@@ -640,8 +642,8 @@ pub struct Handle {
         const st_opt = try _.inner.wait(WaitMode.blocking());
         const st = st_opt.?;
         const exit_st = try st.check();
-        const so: []u8 = if (_.captured_stdout != null) try _.allocator.dupe(u8, _.captured_stdout.?) else try _.allocator.alloc(u8, 0);
-        const se: []u8 = if (_.captured_stderr != null) try _.allocator.dupe(u8, _.captured_stderr.?) else try _.allocator.alloc(u8, 0);
+        const so: []u8 = if (_.captured_stdout != null) try unsafe { _.allocator.dupe(u8, _.captured_stdout.?) } else try unsafe { _.allocator.alloc(u8, 0) };
+        const se: []u8 = if (_.captured_stderr != null) try unsafe { _.allocator.dupe(u8, _.captured_stderr.?) } else try unsafe { _.allocator.alloc(u8, 0) };
         return Output.init(_.allocator, exit_st, so, se);
     }
 
@@ -651,8 +653,8 @@ pub struct Handle {
         if (st_opt == null) return null;
         try _.drainCaptures();
         const exit_st = try st_opt.?.check();
-        const so: []u8 = if (_.captured_stdout != null) try _.allocator.dupe(u8, _.captured_stdout.?) else try _.allocator.alloc(u8, 0);
-        const se: []u8 = if (_.captured_stderr != null) try _.allocator.dupe(u8, _.captured_stderr.?) else try _.allocator.alloc(u8, 0);
+        const so: []u8 = if (_.captured_stdout != null) try unsafe { _.allocator.dupe(u8, _.captured_stdout.?) } else try unsafe { _.allocator.alloc(u8, 0) };
+        const se: []u8 = if (_.captured_stderr != null) try unsafe { _.allocator.dupe(u8, _.captured_stderr.?) } else try unsafe { _.allocator.alloc(u8, 0) };
         return Output.init(_.allocator, exit_st, so, se);
     }
 
@@ -663,8 +665,8 @@ pub struct Handle {
         if (st_opt == null) return null;
         try _.drainCaptures();
         const exit_st = try st_opt.?.check();
-        const so: []u8 = if (_.captured_stdout != null) try _.allocator.dupe(u8, _.captured_stdout.?) else try _.allocator.alloc(u8, 0);
-        const se: []u8 = if (_.captured_stderr != null) try _.allocator.dupe(u8, _.captured_stderr.?) else try _.allocator.alloc(u8, 0);
+        const so: []u8 = if (_.captured_stdout != null) try unsafe { _.allocator.dupe(u8, _.captured_stdout.?) } else try unsafe { _.allocator.alloc(u8, 0) };
+        const se: []u8 = if (_.captured_stderr != null) try unsafe { _.allocator.dupe(u8, _.captured_stderr.?) } else try unsafe { _.allocator.alloc(u8, 0) };
         return Output.init(_.allocator, exit_st, so, se);
     }
 
@@ -729,15 +731,14 @@ pub struct ReaderHandle {
 
     /// Read all remaining stdout bytes and wait for child completion.
     pub fn readToEnd(*_, allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let chunk: [4096]u8 = undefined;
         while (true) {
             const n = try _.read(chunk[0..]);
             if (n == 0) break;
-            try out.appendSlice(allocator, chunk[0..n]);
+            try out.appendSlice(chunk[0..n]);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn tryWait(*_): !Output? {

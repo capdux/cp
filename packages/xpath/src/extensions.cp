@@ -391,7 +391,7 @@ pub struct XPathCache {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            _.alloc.free(_.entries.items[i].key);
+            unsafe { _.alloc.free(_.entries.items[i].key); }
             _.entries.items[i].arena.deinit();
             i += 1;
         }
@@ -409,12 +409,12 @@ pub struct XPathCache {
         }
         _.misses += 1;
         if (_.entries.items.len >= _.max_entries) {
-            _.alloc.free(_.entries.items[0].key);
+            unsafe { _.alloc.free(_.entries.items[0].key); }
             _.entries.items[0].arena.deinit();
             * = _.entries.orderedRemove(0);
         }
-        const key = _.alloc.dupe(u8, expr_str) catch return XPathError.OutOfMemory;
-        errdefer _.alloc.free(key);
+        const key = unsafe { _.alloc.dupe(u8, expr_str) } catch return XPathError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(key); } }
         let arena = try parseExpression(_.alloc, expr_str);
         errdefer arena.deinit();
         _.entries.append(_.alloc, CacheEntry{ .key = key, .arena = arena }) catch return XPathError.OutOfMemory;

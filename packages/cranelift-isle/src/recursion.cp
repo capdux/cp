@@ -2,6 +2,8 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/recursion.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 fn mkVoid() {}
 import { IsleError, Span } from "./error.cp";
 import { TermId } from "./sema_types.cp";
@@ -76,17 +78,15 @@ pub fn termsInCycles(
         try edges.put(alloc, trs.term_id, deps);
     }
 
-    let stack = std.ArrayListUnmanaged(DfsEvent).empty;
-    defer stack.deinit(alloc);
+    let stack = ManagedVec<DfsEvent>.init(alloc);
     for (trs of terms) {
-        try stack.append(alloc, DfsEvent { kind: DfsEventKind.Enter, term_id: trs.term_id });
+        try stack.push(DfsEvent { kind: DfsEventKind.Enter, term_id: trs.term_id });
     }
 
     let states = std.AutoHashMapUnmanaged(TermId, VisitState).empty;
     defer states.deinit(alloc);
 
-    let path = std.ArrayListUnmanaged(TermId).empty;
-    defer path.deinit(alloc);
+    let path = ManagedVec<TermId>.init(alloc);
 
     let in_cycle = std.AutoHashMapUnmanaged(TermId, void).empty;
     errdefer in_cycle.deinit(alloc);
@@ -113,11 +113,11 @@ pub fn termsInCycles(
                     }
                 } else {
                     try states.put(alloc, ev.term_id, VisitState.Visiting);
-                    try path.append(alloc, ev.term_id);
-                    try stack.append(alloc, DfsEvent { kind: DfsEventKind.Exit, term_id: ev.term_id });
+                    try path.push(ev.term_id);
+                    try stack.push(DfsEvent { kind: DfsEventKind.Exit, term_id: ev.term_id });
                     if (deps := edges.get(ev.term_id)) {
                         for (dep of deps.items) {
-                            try stack.append(alloc, DfsEvent { kind: DfsEventKind.Enter, term_id: dep });
+                            try stack.push(DfsEvent { kind: DfsEventKind.Enter, term_id: dep });
                         }
                     }
                 }

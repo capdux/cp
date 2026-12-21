@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // Allocation report sorting, filtering, chunk inspection, and JSON serialization.
 // Port of crates.io/gpu-allocator/src/visualizer/{allocation_reports,memory_chunks}.rs.
 
@@ -187,8 +188,7 @@ pub fn inspectChunks(chunks: []const MemoryChunk): ChunkInspectorSummary {
 
 /// Serialize an `AllocatorReport` to a structured JSON string for tooling/telemetry.
 pub fn serializeReportJson(allocator: std.mem.Allocator, report: AllocatorReport): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let head = try std.fmt.allocPrint(
         allocator,
@@ -201,13 +201,13 @@ pub fn serializeReportJson(allocator: std.mem.Allocator, report: AllocatorReport
             report.dedicated_block_count,
         },
     );
-    defer allocator.free(head);
-    try out.appendSlice(allocator, head);
+    defer { unsafe { allocator.free(head); } }
+    try out.appendSlice(head);
 
     let bi: usize = 0;
     while (bi < report.blocks.items.len) : (bi += 1) {
         let b = report.blocks.items[bi];
-        if (bi > 0) { try out.append(allocator, ','); }
+        if (bi > 0) { try out.appendByte(','); }
         let bl = try std.fmt.allocPrint(
             allocator,
             "{{\"block_index\":{d},\"memory_type_index\":{d},\"size\":{d},\"allocated\":{d},\"is_dedicated\":{any},\"is_host_visible\":{any},\"allocation_count\":{d},\"free_chunk_count\":{d},\"largest_free_chunk\":{d}}}",
@@ -223,25 +223,25 @@ pub fn serializeReportJson(allocator: std.mem.Allocator, report: AllocatorReport
                 b.largest_free_chunk,
             },
         );
-        defer allocator.free(bl);
-        try out.appendSlice(allocator, bl);
+        defer { unsafe { allocator.free(bl); } }
+        try out.appendSlice(bl);
     }
 
-    try out.appendSlice(allocator, "],\"allocations\":[");
+    try out.appendSlice("],\"allocations\":[");
     let ai: usize = 0;
     while (ai < report.allocations.items.len) : (ai += 1) {
         let a = report.allocations.items[ai];
-        if (ai > 0) { try out.append(allocator, ','); }
+        if (ai > 0) { try out.appendByte(','); }
         let al = try std.fmt.allocPrint(
             allocator,
             "{{\"name\":\"{s}\",\"offset\":{d},\"size\":{d},\"type\":\"{s}\",\"chunk_id\":{d}}}",
             .{ a.name, a.offset, a.size, a.allocation_type.name(), a.chunk_id },
         );
-        defer allocator.free(al);
-        try out.appendSlice(allocator, al);
+        defer { unsafe { allocator.free(al); } }
+        try out.appendSlice(al);
     }
-    try out.appendSlice(allocator, "]}");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("]}");
+    return out.toOwnedSlice();
 }
 
 /// Find the top-N largest live allocations in an `AllocatorReport`.

@@ -3,6 +3,8 @@
 // Mirrors crates.io/pprof src/report.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Profile,
     Sample,
@@ -68,7 +70,7 @@ pub struct UnresolvedReport {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.entries);
+        unsafe { _.allocator.free(_.entries); }
     }
 
     pub fn totalSamples(): isize {
@@ -311,25 +313,23 @@ pub struct Report {
 
     /// Renders folded stack lines (`thread;fn_root;...;fn_leaf count\n`) for flamegraph tools.
     pub fn flamegraphFoldedAlloc(allocator: std.mem.Allocator, includeThread: bool): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let numBuf: [64]u8 = undefined;
         let i: usize = 0;
         while (i < _.data.items.len) : (i += 1) {
             const entry = _.data.items[i];
             const stack = try entry.frames.formatFoldedAlloc(allocator, includeThread);
-            defer allocator.free(stack);
-            try out.appendSlice(allocator, stack);
+            defer { unsafe { allocator.free(stack); } }
+            try out.appendSlice(stack);
             const suffix = std.fmt.bufPrint(&numBuf, " {d}\n", .{entry.count}) catch " 1\n";
-            try out.appendSlice(allocator, suffix);
+            try out.appendSlice(suffix);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Renders a standalone SVG flamegraph representing the collected stacks.
     pub fn flamegraphSvgAlloc(allocator: std.mem.Allocator, opts: FlamegraphOptions): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         const total = _.totalSamples();
         let maxDepth: usize = 1;
@@ -347,7 +347,7 @@ pub struct Report {
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{d}\" height=\"{d}\" viewBox=\"0 0 {d} {d}\">\n<rect width=\"100%\" height=\"100%\" fill=\"#fafafa\"/>\n<text x=\"20\" y=\"24\" font-family=\"monospace\" font-size=\"16\" font-weight=\"bold\">{s} ({d} samples)</text>\n",
             .{ opts.imageWidth, height, opts.imageWidth, height, opts.title, total },
         ) catch "<svg>\n";
-        try out.appendSlice(allocator, header);
+        try out.appendSlice(header);
 
         if (total > 0) {
             const usableW: f64 = @as(f64, @floatFromInt(opts.imageWidth)) - 20.0;
@@ -369,14 +369,14 @@ pub struct Report {
                             "<g><title>{s} ({d} samples)</title><rect x=\"{d:.1}\" y=\"{d}\" width=\"{d:.1}\" height=\"{d}\" fill=\"#e87d3e\" stroke=\"#fff\"/><text x=\"{d:.1}\" y=\"{d}\" font-family=\"monospace\" font-size=\"11\">{s}</text></g>\n",
                             .{ sym.displayName(), entry.count, curX, y, rectW, opts.frameHeight - 1, curX + 3.0, y + opts.frameHeight - 4, sym.displayName() },
                         ) catch "";
-                        try out.appendSlice(allocator, rectStr);
+                        try out.appendSlice(rectStr);
                     }
                 }
                 curX += rectW;
             }
         }
-        try out.appendSlice(allocator, "</svg>\n");
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice("</svg>\n");
+        return out.toOwnedSlice();
     }
 
     /// Computes per-function self and total sample counts sorted by selfSamples descending.

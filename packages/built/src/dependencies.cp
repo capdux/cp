@@ -1,5 +1,7 @@
 // built/src/dependencies.cp — Cargo.lock parsing and dependency metadata generation
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { BuiltError, NameVersion, fmtTupleArray, writeVariable, writeStrVariable } from "./util.cp";
 
 /// A single package entry parsed from `Cargo.lock`.
@@ -9,9 +11,9 @@ pub struct LockfilePackage {
     deps: std.ArrayListUnmanaged([]u8),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.version);
-        for (d of _.deps.items) alloc.free(d);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.version); }
+        for (d of _.deps.items) unsafe { alloc.free(d); }
         _.deps.deinit(alloc);
     }
 }
@@ -36,15 +38,15 @@ pub struct Dependencies {
 
         let cur_name: ([]u8)? = null;
         let cur_ver: ([]u8)? = null;
-        let cur_deps = std.ArrayListUnmanaged([]u8).empty;
+        let cur_deps = ManagedVec<[]u8>.init(alloc);
         let in_pkg = false;
         let in_deps_array = false;
 
         errdefer {
-            if (n := cur_name) alloc.free(n);
-            if (v := cur_ver) alloc.free(v);
-            for (d of cur_deps.items) alloc.free(d);
-            cur_deps.deinit(alloc);
+            if (n := cur_name) unsafe { alloc.free(n); }
+            if (v := cur_ver) unsafe { alloc.free(v); }
+            for (d of cur_deps.items) unsafe { alloc.free(d); }
+            cur_deps.deinit();
         }
 
         let lines = std.mem.splitScalar(u8, content, '\n');
@@ -79,7 +81,7 @@ pub struct Dependencies {
                     if (q2 := std.mem.indexOfScalarPos(u8, line, q1 + 1, '"')) {
                         const dep_spec = line[q1 + 1..q2];
                         const sp = std.mem.indexOfScalar(u8, dep_spec, ' ') orelse dep_spec.len;
-                        try cur_deps.append(alloc, try alloc.dupe(u8, dep_spec[0..sp]));
+                        try cur_deps.push(try unsafe { alloc.dupe(u8, dep_spec[0..sp]) });
                     }
                 }
                 continue;
@@ -87,13 +89,13 @@ pub struct Dependencies {
 
             if (std.mem.startsWith(u8, line, "name")) {
                 if (v := extractQuotedValue(line)) {
-                    if (old := cur_name) alloc.free(old);
-                    cur_name = try alloc.dupe(u8, v);
+                    if (old := cur_name) unsafe { alloc.free(old); }
+                    cur_name = try unsafe { alloc.dupe(u8, v) };
                 }
             } else if (std.mem.startsWith(u8, line, "version")) {
                 if (v := extractQuotedValue(line)) {
-                    if (old := cur_ver) alloc.free(old);
-                    cur_ver = try alloc.dupe(u8, v);
+                    if (old := cur_ver) unsafe { alloc.free(old); }
+                    cur_ver = try unsafe { alloc.dupe(u8, v) };
                 }
             } else if (std.mem.startsWith(u8, line, "dependencies")) {
                 if (std.mem.indexOfScalar(u8, line, '[') != null && std.mem.indexOfScalar(u8, line, ']') == null) {
@@ -117,7 +119,7 @@ pub struct Dependencies {
 
     /// Return sorted `(name, version)` pairs for all packages in the lockfile.
     pub fn toNameVersions(alloc: std.mem.Allocator): ![]NameVersion {
-        let out = try alloc.alloc(NameVersion, _.packages.items.len);
+        let out = try unsafe { alloc.alloc(NameVersion, _.packages.items.len) };
         let i: usize = 0;
         while (i < _.packages.items.len) {
             out[i] = NameVersion {
@@ -166,12 +168,12 @@ pub struct Dependencies {
         root_pkg: ([]const u8)?,
     ): !void {
         const all = try _.toNameVersions(alloc);
-        defer alloc.free(all);
+        defer { unsafe { alloc.free(all); } }
         try emitDepGroup(alloc, out, "DEPENDENCIES", "DEPENDENCIES_STR", all, "An array of effective dependencies as documented by `Cargo.lock`.");
 
         if (rp := root_pkg) {
             const direct = try _.directDependenciesOf(alloc, rp);
-            defer alloc.free(direct);
+            defer { unsafe { alloc.free(direct); } }
             try emitDepGroup(alloc, out, "DIRECT_DEPENDENCIES", "DIRECT_DEPENDENCIES_STR", direct, "An array of direct dependencies as documented by `Cargo.lock`.");
         }
     }
@@ -186,9 +188,9 @@ fn emitDepGroup(
     doc: []const u8,
 ): !void {
     const arr_type = try std.fmt.allocPrint(alloc, "[(&str, &str); {d}]", .{items.len});
-    defer alloc.free(arr_type);
+    defer { unsafe { alloc.free(arr_type); } }
     const arr_val = try fmtTupleArray(alloc, items);
-    defer alloc.free(arr_val);
+    defer { unsafe { alloc.free(arr_val); } }
     try writeVariable(alloc, out, arr_name, arr_type, arr_val, doc);
 
     let str_buf = std.ArrayListUnmanaged(u8).empty;

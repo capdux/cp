@@ -179,9 +179,9 @@ pub struct AstArena {
     }
 
     pub fn deinit(*_) {
-        for (s of _.owned_slices.items) _.alloc.free(s);
+        for (s of _.owned_slices.items) unsafe { _.alloc.free(s); }
         _.owned_slices.deinit(_.alloc);
-        for (c of _.owned_comments.items) _.alloc.free(c);
+        for (c of _.owned_comments.items) unsafe { _.alloc.free(c); }
         _.owned_comments.deinit(_.alloc);
         _.nodes.deinit(_.alloc);
     }
@@ -202,13 +202,13 @@ pub struct AstArena {
     }
 
     pub fn slice(*_, items: []const usize): ![]const usize {
-        const copy = try _.alloc.dupe(usize, items);
+        const copy = try unsafe { _.alloc.dupe(usize, items) };
         try _.owned_slices.append(_.alloc, copy);
         return copy;
     }
 
     pub fn commentsSlice(*_, items: []const Comment): ![]const Comment {
-        const copy = try _.alloc.dupe(Comment, items);
+        const copy = try unsafe { _.alloc.dupe(Comment, items) };
         try _.owned_comments.append(_.alloc, copy);
         return copy;
     }

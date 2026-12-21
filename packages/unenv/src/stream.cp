@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct Readable {
     alloc: std.mem.Allocator,
     chunks: std.ArrayList([]u8),
@@ -26,14 +28,14 @@ pub struct Readable {
     }
 
     pub fn deinit(*_) {
-        for (c of _.chunks.items) _.alloc.free(c);
+        for (c of _.chunks.items) unsafe { _.alloc.free(c); }
         _.chunks.deinit(_.alloc);
     }
 
     pub fn push(*_, chunk: ([]const u8)?): !bool {
         if (_.destroyed) return false;
         if (c := chunk) {
-            try _.chunks.append(_.alloc, try _.alloc.dupe(u8, c));
+            try _.chunks.append(_.alloc, try unsafe { _.alloc.dupe(u8, c) });
             return _.bufferedBytes() < _.highWaterMark;
         } else {
             _.ended = true;
@@ -195,8 +197,8 @@ pub struct Transform {
     pub fn write(*_, chunk: []const u8): !bool {
         * = try _.duplex.writable.write(chunk);
         if (_.uppercase) {
-            let up = try _.duplex.readable.alloc.alloc(u8, chunk.len);
-            defer _.duplex.readable.alloc.free(up);
+            let up = try unsafe { _.duplex.readable.alloc.alloc(u8, chunk.len) };
+            defer { unsafe { _.duplex.readable.alloc.free(up); } }
             for (i of 0..chunk.len) {
                 const c = chunk[i];
                 up[i] = if (c >= 'a' and c <= 'z') c - 32 else c;
@@ -218,12 +220,11 @@ pub struct Transform {
 
 /// stream/consumers: consume entire Readable into owned UTF-8 text slice.
 pub fn consumeText(alloc: std.mem.Allocator, stream: *Readable): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     while (chunk := stream.read()) {
-        try out.appendSlice(alloc, chunk);
+        try out.appendSlice(chunk);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Stateful UTF-8 StringDecoder (runtime/node/string_decoder).
@@ -242,13 +243,12 @@ pub struct StringDecoder {
     }
 
     pub fn write(*_, input: []const u8): ![]u8 {
-        let combined: std.ArrayList(u8) = .empty;
-        defer combined.deinit(_.alloc);
+        let combined = OwnedBytes.init(_.alloc);
         if (_.pending_len > 0) {
-            try combined.appendSlice(_.alloc, _.pending[0.._.pending_len]);
+            try combined.appendSlice(_.pending[0.._.pending_len]);
             _.pending_len = 0;
         }
-        try combined.appendSlice(_.alloc, input);
+        try combined.appendSlice(input);
 
         // Check trailing incomplete UTF-8 multibyte sequence
         const bytes = combined.items;
@@ -277,22 +277,21 @@ pub struct StringDecoder {
                 back += 1;
             }
         }
-        return try _.alloc.dupe(u8, bytes[0..valid_end]);
+        return try unsafe { _.alloc.dupe(u8, bytes[0..valid_end]) };
     }
 
     pub fn end(*_, input: ([]const u8)?): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         if (inp := input) {
             const w = try _.write(inp);
-            defer _.alloc.free(w);
-            try out.appendSlice(_.alloc, w);
+            defer { unsafe { _.alloc.free(w); } }
+            try out.appendSlice(w);
         }
         if (_.pending_len > 0) {
             // Emit UTF-8 replacement character U+FFFD for dangling bytes
-            try out.appendSlice(_.alloc, "\xEF\xBF\xBD");
+            try out.appendSlice("\xEF\xBF\xBD");
             _.pending_len = 0;
         }
-        return try out.toOwnedSlice(_.alloc);
+        return try out.toOwnedSlice();
     }
 }

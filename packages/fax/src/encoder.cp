@@ -1,5 +1,7 @@
 // CCITT Group 4 (T.6) encoder — 1:1 port of crates.io/fax@0.3.0 src/encoder.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Color,
     Bits,
@@ -72,14 +74,13 @@ pub struct Encoder {
     /// Encodes a single scanline of `Color` pixels of length `width`.
     pub fn encodeLine(*_, line_pels: []const Color, width: u32): !void {
         // Extract transition positions from the pixel slice.
-        let pel_transitions = std.ArrayList(u32).empty;
-        defer pel_transitions.deinit(_.alloc);
+        let pel_transitions = ManagedVec<u32>.init(_.alloc);
 
         let prev_c = Color.White;
         const limit: usize = if (line_pels.len < @as(usize, width)) line_pels.len else @intCast(width);
         for (i of 0..limit) {
             if (line_pels[i] != prev_c) {
-                try pel_transitions.append(_.alloc, @intCast(i));
+                try pel_transitions.push(@intCast(i));
                 prev_c = line_pels[i];
             }
         }

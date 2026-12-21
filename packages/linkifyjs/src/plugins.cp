@@ -1,6 +1,8 @@
 import { isAlpha, isDigit } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum PluginMatchKind {
     hashtag,
     mention,
@@ -32,13 +34,13 @@ pub fn findHashtags(alloc: std.mem.Allocator, input: []const u8, base_href: []co
             let j = i + 1;
             while (j < input.len && (isAlpha(input[j]) || isDigit(input[j]) || input[j] == '_')) : (j += 1) {}
             const tag_text = input[start..j];
-            let href_buf: std.ArrayList(u8) = .empty;
-            try href_buf.appendSlice(alloc, base_href);
-            try href_buf.appendSlice(alloc, input[start + 1 .. j]);
+            let href_buf = OwnedBytes.init(alloc);
+            try href_buf.appendSlice(base_href);
+            try href_buf.appendSlice(input[start + 1 .. j]);
             try out.append(alloc, PluginMatch{
                 kind: .hashtag,
                 value: tag_text,
-                href: try href_buf.toOwnedSlice(alloc),
+                href: try href_buf.toOwnedSlice(),
                 start: start,
                 end: j,
             });
@@ -59,13 +61,13 @@ pub fn findMentions(alloc: std.mem.Allocator, input: []const u8, base_href: []co
             while (j < input.len && (isAlpha(input[j]) || isDigit(input[j]) || input[j] == '_' || input[j] == '-')) : (j += 1) {}
             while (j > start + 1 && input[j - 1] == '-') : (j -= 1) {}
             const mention_text = input[start..j];
-            let href_buf: std.ArrayList(u8) = .empty;
-            try href_buf.appendSlice(alloc, base_href);
-            try href_buf.appendSlice(alloc, input[start + 1 .. j]);
+            let href_buf = OwnedBytes.init(alloc);
+            try href_buf.appendSlice(base_href);
+            try href_buf.appendSlice(input[start + 1 .. j]);
             try out.append(alloc, PluginMatch{
                 kind: .mention,
                 value: mention_text,
-                href: try href_buf.toOwnedSlice(alloc),
+                href: try href_buf.toOwnedSlice(),
                 start: start,
                 end: j,
             });
@@ -85,13 +87,13 @@ pub fn findTickets(alloc: std.mem.Allocator, input: []const u8, base_href: []con
             let j = i + 1;
             while (j < input.len && isDigit(input[j])) : (j += 1) {}
             const ticket_text = input[start..j];
-            let href_buf: std.ArrayList(u8) = .empty;
-            try href_buf.appendSlice(alloc, base_href);
-            try href_buf.appendSlice(alloc, input[start + 1 .. j]);
+            let href_buf = OwnedBytes.init(alloc);
+            try href_buf.appendSlice(base_href);
+            try href_buf.appendSlice(input[start + 1 .. j]);
             try out.append(alloc, PluginMatch{
                 kind: .ticket,
                 value: ticket_text,
-                href: try href_buf.toOwnedSlice(alloc),
+                href: try href_buf.toOwnedSlice(),
                 start: start,
                 end: j,
             });
@@ -145,14 +147,14 @@ pub fn findIpv4Addresses(alloc: std.mem.Allocator, input: []const u8, default_pr
                 if (port >= 1 && port <= 65535) end = p;
             }
             const ip_str = input[start..end];
-            let href_buf: std.ArrayList(u8) = .empty;
-            try href_buf.appendSlice(alloc, default_protocol);
-            try href_buf.appendSlice(alloc, "://");
-            try href_buf.appendSlice(alloc, ip_str);
+            let href_buf = OwnedBytes.init(alloc);
+            try href_buf.appendSlice(default_protocol);
+            try href_buf.appendSlice("://");
+            try href_buf.appendSlice(ip_str);
             try out.append(alloc, PluginMatch{
                 kind: .ip,
                 value: ip_str,
-                href: try href_buf.toOwnedSlice(alloc),
+                href: try href_buf.toOwnedSlice(),
                 start: start,
                 end: end,
             });

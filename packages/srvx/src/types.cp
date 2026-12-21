@@ -50,26 +50,26 @@ pub struct ServerHeaders {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            if (e.name.len > 0) allocator.free(e.name);
-            if (e.value.len > 0) allocator.free(e.value);
+            if (e.name.len > 0) unsafe { allocator.free(e.name); }
+            if (e.value.len > 0) unsafe { allocator.free(e.value); }
         }
         _.entries.deinit(allocator);
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8): !void {
-        let lower = try allocator.alloc(u8, name.len);
-        errdefer allocator.free(lower);
+        let lower = try unsafe { allocator.alloc(u8, name.len) };
+        errdefer { unsafe { allocator.free(lower); } }
         let i: usize = 0;
         while (i < name.len) : (i += 1) lower[i] = std.ascii.toLower(name[i]);
-        const val_dup = try allocator.dupe(u8, value);
-        errdefer allocator.free(val_dup);
+        const val_dup = try unsafe { allocator.dupe(u8, value) };
+        errdefer { unsafe { allocator.free(val_dup); } }
 
         // Remove any existing entries with the same name, then append
         let idx: usize = 0;
         while (idx < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[idx].name, lower)) {
-                allocator.free(_.entries.items[idx].name);
-                allocator.free(_.entries.items[idx].value);
+                unsafe { allocator.free(_.entries.items[idx].name); }
+                unsafe { allocator.free(_.entries.items[idx].value); }
                 * = _.entries.orderedRemove(idx);
             } else {
                 idx += 1;
@@ -79,12 +79,12 @@ pub struct ServerHeaders {
     }
 
     pub fn append(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8): !void {
-        let lower = try allocator.alloc(u8, name.len);
-        errdefer allocator.free(lower);
+        let lower = try unsafe { allocator.alloc(u8, name.len) };
+        errdefer { unsafe { allocator.free(lower); } }
         let i: usize = 0;
         while (i < name.len) : (i += 1) lower[i] = std.ascii.toLower(name[i]);
-        const val_dup = try allocator.dupe(u8, value);
-        errdefer allocator.free(val_dup);
+        const val_dup = try unsafe { allocator.dupe(u8, value) };
+        errdefer { unsafe { allocator.free(val_dup); } }
         try _.entries.append(allocator, HeaderPair{ name: lower, value: val_dup });
     }
 
@@ -115,8 +115,8 @@ pub struct ServerHeaders {
         let idx: usize = 0;
         while (idx < _.entries.items.len) {
             if (std.ascii.eqlIgnoreCase(_.entries.items[idx].name, name)) {
-                allocator.free(_.entries.items[idx].name);
-                allocator.free(_.entries.items[idx].value);
+                unsafe { allocator.free(_.entries.items[idx].name); }
+                unsafe { allocator.free(_.entries.items[idx].value); }
                 * = _.entries.orderedRemove(idx);
                 removed = true;
             } else {
@@ -190,37 +190,37 @@ pub struct ServerRequest {
     pub static fn init(allocator: std.mem.Allocator, method: []const u8, url: []const u8): !ServerRequest {
         return ServerRequest{
             method: method,
-            url: try allocator.dupe(u8, url),
+            url: try unsafe { allocator.dupe(u8, url) },
             owns_url: true,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owns_url && _.url.len > 0) allocator.free(_.url);
-        if (_.owns_body && _.body.len > 0) allocator.free(_.body);
+        if (_.owns_url && _.url.len > 0) unsafe { allocator.free(_.url); }
+        if (_.owns_body && _.body.len > 0) unsafe { allocator.free(_.body); }
         if (_.owns_ip) {
-            if (ip_val := _.ip) allocator.free(ip_val);
+            if (ip_val := _.ip) unsafe { allocator.free(ip_val); }
         }
         _.headers.deinit(allocator);
     }
 
     pub fn setBody(*_, allocator: std.mem.Allocator, data: []const u8): !void {
-        if (_.owns_body && _.body.len > 0) allocator.free(_.body);
-        _.body = try allocator.dupe(u8, data);
+        if (_.owns_body && _.body.len > 0) unsafe { allocator.free(_.body); }
+        _.body = try unsafe { allocator.dupe(u8, data) };
         _.owns_body = true;
     }
 
     pub fn setUrl(*_, allocator: std.mem.Allocator, new_url: []const u8): !void {
-        if (_.owns_url && _.url.len > 0) allocator.free(_.url);
-        _.url = try allocator.dupe(u8, new_url);
+        if (_.owns_url && _.url.len > 0) unsafe { allocator.free(_.url); }
+        _.url = try unsafe { allocator.dupe(u8, new_url) };
         _.owns_url = true;
     }
 
     pub fn setIp(*_, allocator: std.mem.Allocator, new_ip: []const u8): !void {
         if (_.owns_ip) {
-            if (old := _.ip) allocator.free(old);
+            if (old := _.ip) unsafe { allocator.free(old); }
         }
-        _.ip = try allocator.dupe(u8, new_ip);
+        _.ip = try unsafe { allocator.dupe(u8, new_ip) };
         _.owns_ip = true;
     }
 
@@ -241,7 +241,7 @@ pub struct ServerResponse {
         let resp = ServerResponse{
             status: status,
             status_text: statusTextFor(status),
-            body: try allocator.dupe(u8, content),
+            body: try unsafe { allocator.dupe(u8, content) },
             owns_body: true,
         };
         errdefer resp.deinit(allocator);
@@ -253,7 +253,7 @@ pub struct ServerResponse {
         let resp = ServerResponse{
             status: status,
             status_text: statusTextFor(status),
-            body: try allocator.dupe(u8, json_body),
+            body: try unsafe { allocator.dupe(u8, json_body) },
             owns_body: true,
         };
         errdefer resp.deinit(allocator);
@@ -265,7 +265,7 @@ pub struct ServerResponse {
         let resp = ServerResponse{
             status: status,
             status_text: statusTextFor(status),
-            body: try allocator.dupe(u8, html_body),
+            body: try unsafe { allocator.dupe(u8, html_body) },
             owns_body: true,
         };
         errdefer resp.deinit(allocator);
@@ -282,7 +282,7 @@ pub struct ServerResponse {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.headers.deinit(allocator);
-        if (_.owns_body && _.body.len > 0) allocator.free(_.body);
+        if (_.owns_body && _.body.len > 0) unsafe { allocator.free(_.body); }
     }
 }
 

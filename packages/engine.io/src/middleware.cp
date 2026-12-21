@@ -8,6 +8,8 @@ import { ServerRequest, ServerResponse, ServerErrorCode } from "./contrib.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const WS_GUID: []const u8 = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 pub const CompressionEncoding = enum(u8) {
@@ -76,12 +78,12 @@ pub fn computeWebSocketAccept(alloc: std.mem.Allocator, sec_key: []const u8): ![
     let digest: [20]u8 = undefined;
     hasher.final(&digest);
 
-    let out = try alloc.alloc(u8, 28);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, 28) };
+    errdefer { unsafe { alloc.free(out); } }
     const enc_len = Base64.encode(out, digest[0..]);
     if (enc_len == 28) return out;
-    const exact = try alloc.dupe(u8, out[0..enc_len]);
-    alloc.free(out);
+    const exact = try unsafe { alloc.dupe(u8, out[0..enc_len]) };
+    unsafe { alloc.free(out); }
     return exact;
 }
 
@@ -98,8 +100,8 @@ pub struct WebSocketResponse {
         value: []u8,
 
         pub fn deinit(*_, alloc: std.mem.Allocator) {
-            alloc.free(_.name);
-            alloc.free(_.value);
+            unsafe { alloc.free(_.name); }
+            unsafe { alloc.free(_.value); }
         }
     };
 
@@ -122,14 +124,14 @@ pub struct WebSocketResponse {
     pub fn setHeader(*_, name: []const u8, value: []const u8): !void {
         for (*h of _.headers.items) {
             if (std.ascii.eqlIgnoreCase(h.name, name)) {
-                _.alloc.free(h.value);
-                h.value = try _.alloc.dupe(u8, value);
+                unsafe { _.alloc.free(h.value); }
+                h.value = try unsafe { _.alloc.dupe(u8, value) };
                 return;
             }
         }
-        const k = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.headers.append(_.alloc, .{ name: k, value: v });
     }
 
@@ -142,7 +144,7 @@ pub struct WebSocketResponse {
 
     pub fn writeUpgradeHandshake(*_, sec_ws_key: []const u8, protocol: ([]const u8)?): ![]u8 {
         const accept = try computeWebSocketAccept(_.alloc, sec_ws_key);
-        defer _.alloc.free(accept);
+        defer { unsafe { _.alloc.free(accept); } }
 
         try _.setHeader("Upgrade", "websocket");
         try _.setHeader("Connection", "Upgrade");
@@ -151,30 +153,28 @@ pub struct WebSocketResponse {
             try _.setHeader("Sec-WebSocket-Protocol", proto);
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
-        try out.appendSlice(_.alloc, "HTTP/1.1 101 Switching Protocols\r\n");
+        let out = OwnedBytes.init(_.alloc);
+        try out.appendSlice("HTTP/1.1 101 Switching Protocols\r\n");
         for (h of _.headers.items) {
-            try out.appendSlice(_.alloc, h.name);
-            try out.appendSlice(_.alloc, ": ");
-            try out.appendSlice(_.alloc, h.value);
-            try out.appendSlice(_.alloc, "\r\n");
+            try out.appendSlice(h.name);
+            try out.appendSlice(": ");
+            try out.appendSlice(h.value);
+            try out.appendSlice("\r\n");
         }
-        try out.appendSlice(_.alloc, "\r\n");
+        try out.appendSlice("\r\n");
         _.finished = true;
-        return try out.toOwnedSlice(_.alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn writeError(*_, status: u16, msg: []const u8): ![]u8 {
         _.statusCode = status;
         _.aborted = true;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         let head_buf: [64]u8 = undefined;
         const head = std.fmt.bufPrint(&head_buf, "HTTP/1.1 {d} Error\r\nContent-Length: {d}\r\n\r\n", .{ status, msg.len }) catch "HTTP/1.1 400 Error\r\n\r\n";
-        try out.appendSlice(_.alloc, head);
-        try out.appendSlice(_.alloc, msg);
-        return try out.toOwnedSlice(_.alloc);
+        try out.appendSlice(head);
+        try out.appendSlice(msg);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -194,12 +194,12 @@ pub const MiddlewareRule = struct {
     block_origin: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        if (v := _.require_header) alloc.free(v);
-        if (v := _.expected_prefix) alloc.free(v);
-        if (v := _.inject_header_name) alloc.free(v);
-        if (v := _.inject_header_value) alloc.free(v);
-        if (v := _.block_origin) alloc.free(v);
+        unsafe { alloc.free(_.name); }
+        if (v := _.require_header) unsafe { alloc.free(v); }
+        if (v := _.expected_prefix) unsafe { alloc.free(v); }
+        if (v := _.inject_header_name) unsafe { alloc.free(v); }
+        if (v := _.inject_header_value) unsafe { alloc.free(v); }
+        if (v := _.block_origin) unsafe { alloc.free(v); }
     }
 };
 
@@ -224,11 +224,11 @@ pub struct MiddlewareChain {
     }
 
     pub fn addRequireHeader(*_, name: []const u8, header_name: []const u8, prefix: ([]const u8)?): !void {
-        const dup_name = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(dup_name);
-        const dup_hdr = try _.alloc.dupe(u8, header_name);
-        errdefer _.alloc.free(dup_hdr);
-        const dup_pfx: ([]u8)? = if (p := prefix) try _.alloc.dupe(u8, p) else null;
+        const dup_name = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(dup_name); } }
+        const dup_hdr = try unsafe { _.alloc.dupe(u8, header_name) };
+        errdefer { unsafe { _.alloc.free(dup_hdr); } }
+        const dup_pfx: ([]u8)? = if (p := prefix) try unsafe { _.alloc.dupe(u8, p) } else null;
         try _.rules.append(_.alloc, .{
             name: dup_name,
             require_header: dup_hdr,
@@ -237,11 +237,11 @@ pub struct MiddlewareChain {
     }
 
     pub fn addResponseHeader(*_, name: []const u8, header_name: []const u8, header_value: []const u8): !void {
-        const dup_name = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(dup_name);
-        const dup_k = try _.alloc.dupe(u8, header_name);
-        errdefer _.alloc.free(dup_k);
-        const dup_v = try _.alloc.dupe(u8, header_value);
+        const dup_name = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(dup_name); } }
+        const dup_k = try unsafe { _.alloc.dupe(u8, header_name) };
+        errdefer { unsafe { _.alloc.free(dup_k); } }
+        const dup_v = try unsafe { _.alloc.dupe(u8, header_value) };
         try _.rules.append(_.alloc, .{
             name: dup_name,
             inject_header_name: dup_k,
@@ -250,9 +250,9 @@ pub struct MiddlewareChain {
     }
 
     pub fn addBlockOrigin(*_, name: []const u8, origin: []const u8): !void {
-        const dup_name = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(dup_name);
-        const dup_o = try _.alloc.dupe(u8, origin);
+        const dup_name = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(dup_name); } }
+        const dup_o = try unsafe { _.alloc.dupe(u8, origin) };
         try _.rules.append(_.alloc, .{
             name: dup_name,
             block_origin: dup_o,

@@ -2,6 +2,8 @@
 // Ported from `minijinja@3.1.0/src/debug.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MjError, Span, DebugInfo, appendSourceExcerpt } from "./error.cp";
 import { Value } from "./value/value_core.cp";
 import { pprintValueAlloc } from "./formatting.cp";
@@ -94,18 +96,17 @@ pub fn formatErrorWithSource(
     err: MjError,
     source: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const head = err.toStringAlloc(alloc)?;
-    defer alloc.free(head);
-    out.appendSlice(alloc, head)?;
+    defer { unsafe { alloc.free(head); } }
+    out.appendSlice(head)?;
 
     if (ln := err.line()) {
-        out.appendSlice(alloc, "\n")?;
+        out.appendSlice("\n")?;
         appendSourceExcerpt(alloc, *out, source, ln, err.span())?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Formats a snapshot of named context variables for `{{ debug() }}`.
@@ -114,15 +115,14 @@ pub fn formatDebugContextAlloc(
     template_name: []const u8,
     context_val: Value,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, "State {\n    name: \"")?;
-    out.appendSlice(alloc, template_name)?;
-    out.appendSlice(alloc, "\",\n    context: ")?;
+    out.appendSlice("State {\n    name: \"")?;
+    out.appendSlice(template_name)?;
+    out.appendSlice("\",\n    context: ")?;
     const pretty = pprintValueAlloc(alloc, context_val)?;
-    defer alloc.free(pretty);
-    out.appendSlice(alloc, pretty)?;
-    out.appendSlice(alloc, ",\n}")?;
-    return out.toOwnedSlice(alloc);
+    defer { unsafe { alloc.free(pretty); } }
+    out.appendSlice(pretty)?;
+    out.appendSlice(",\n}")?;
+    return out.toOwnedSlice();
 }

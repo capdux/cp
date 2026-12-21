@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/resource_types.cp — Win32 Resource Language IDs, Icon/Cursor Groups, String Bundles & Dialog Headers
 
 import { GoblinError } from "../error.cp";
@@ -137,12 +138,11 @@ pub struct GrpIconDir {
         const typ = try greadU16(bytes, *off, LE);
         const count = try greadU16(bytes, *off, LE);
 
-        let entries = std.ArrayListUnmanaged(GrpIconDirEntry).empty;
-        errdefer entries.deinit(allocator);
+        let entries = ManagedVec<GrpIconDirEntry>.init(allocator);
         let i: u16 = 0;
         while (i < count) {
             const e = try GrpIconDirEntry.parse(bytes, *off);
-            entries.append(allocator, e) catch return GoblinError.OutOfMemory;
+            entries.push(e) catch return GoblinError.OutOfMemory;
             i += 1;
         }
         return GrpIconDir{
@@ -165,7 +165,7 @@ pub fn parseStringTableBundle(allocator: std.mem.Allocator, bytes: []const u8): 
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            allocator.free(out.items[k]);
+            unsafe { allocator.free(out.items[k]); }
             k += 1;
         }
         out.deinit(allocator);
@@ -197,7 +197,7 @@ pub fn parseStringTableBundle(allocator: std.mem.Allocator, bytes: []const u8): 
         }
         const owned = sbuf.toOwnedSlice(allocator) catch return GoblinError.OutOfMemory;
         out.append(allocator, owned) catch {
-            allocator.free(owned);
+            unsafe { allocator.free(owned); }
             return GoblinError.OutOfMemory;
         };
         slot += 1;

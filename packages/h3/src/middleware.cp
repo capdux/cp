@@ -3,56 +3,57 @@ import { H3Event, setResponseHeader, setResponseStatus, getRequestIP } from "./e
 import { sendJson } from "./response.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // URL / Path Normalization Utilities (matching h3/dist/path.mjs & _utils.mjs)
 // ============================================================================
 
 pub fn withLeadingSlash(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    if (input.len == 0) return try allocator.dupe(u8, "/");
-    if (input[0] == '/') return try allocator.dupe(u8, input);
+    if (input.len == 0) return try unsafe { allocator.dupe(u8, "/") };
+    if (input[0] == '/') return try unsafe { allocator.dupe(u8, input) };
     return try std.fmt.allocPrint(allocator, "/{s}", .{input});
 }
 
 pub fn withoutLeadingSlash(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     let i: usize = 0;
     while (i < input.len && input[i] == '/') i += 1;
-    return try allocator.dupe(u8, input[i..]);
+    return try unsafe { allocator.dupe(u8, input[i..]) };
 }
 
 pub fn withTrailingSlash(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    if (input.len == 0) return try allocator.dupe(u8, "/");
-    if (input[input.len - 1] == '/') return try allocator.dupe(u8, input);
+    if (input.len == 0) return try unsafe { allocator.dupe(u8, "/") };
+    if (input[input.len - 1] == '/') return try unsafe { allocator.dupe(u8, input) };
     return try std.fmt.allocPrint(allocator, "{s}/", .{input});
 }
 
 pub fn withoutTrailingSlash(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    if (input.len <= 1) return try allocator.dupe(u8, input);
+    if (input.len <= 1) return try unsafe { allocator.dupe(u8, input) };
     let end = input.len;
     while (end > 1 && input[end - 1] == '/') end -= 1;
-    return try allocator.dupe(u8, input[0..end]);
+    return try unsafe { allocator.dupe(u8, input[0..end]) };
 }
 
 pub fn cleanDoubleSlashes(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let prev_slash = false;
     for (c of input) {
         if (c == '/') {
-            if (!prev_slash) try out.append(allocator, '/');
+            if (!prev_slash) try out.appendByte('/');
             prev_slash = true;
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             prev_slash = false;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn joinUrlPath(allocator: std.mem.Allocator, base: []const u8, sub: []const u8): ![]u8 {
     if (base.len == 0) return try withLeadingSlash(allocator, sub);
     if (sub.len == 0) return try withLeadingSlash(allocator, base);
     const raw = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ base, sub });
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return try cleanDoubleSlashes(allocator, raw);
 }
 
@@ -67,10 +68,10 @@ pub struct TraceContext {
     pub trace_flags: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.version.len > 0) allocator.free(_.version);
-        if (_.trace_id.len > 0) allocator.free(_.trace_id);
-        if (_.parent_id.len > 0) allocator.free(_.parent_id);
-        if (_.trace_flags.len > 0) allocator.free(_.trace_flags);
+        if (_.version.len > 0) unsafe { allocator.free(_.version); }
+        if (_.trace_id.len > 0) unsafe { allocator.free(_.trace_id); }
+        if (_.parent_id.len > 0) unsafe { allocator.free(_.parent_id); }
+        if (_.trace_flags.len > 0) unsafe { allocator.free(_.trace_flags); }
     }
 
     pub fn isSampled(): bool {
@@ -97,10 +98,10 @@ pub fn parseTraceparent(allocator: std.mem.Allocator, header: []const u8): !Trac
     if (count != 4) return null;
     if (parts[0].len != 2 || parts[1].len != 32 || parts[2].len != 16 || parts[3].len != 2) return null;
     return TraceContext{
-        version: try allocator.dupe(u8, parts[0]),
-        trace_id: try allocator.dupe(u8, parts[1]),
-        parent_id: try allocator.dupe(u8, parts[2]),
-        trace_flags: try allocator.dupe(u8, parts[3]),
+        version: try unsafe { allocator.dupe(u8, parts[0]) },
+        trace_id: try unsafe { allocator.dupe(u8, parts[1]) },
+        parent_id: try unsafe { allocator.dupe(u8, parts[2]) },
+        trace_flags: try unsafe { allocator.dupe(u8, parts[3]) },
     };
 }
 
@@ -154,7 +155,7 @@ pub struct RateLimiter {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (b of _.buckets.items) allocator.free(b.key);
+        for (b of _.buckets.items) unsafe { allocator.free(b.key); }
         _.buckets.deinit(allocator);
     }
 
@@ -174,7 +175,7 @@ pub struct RateLimiter {
             }
         }
         try _.buckets.append(allocator, RateLimitBucket{
-            key: try allocator.dupe(u8, key),
+            key: try unsafe { allocator.dupe(u8, key) },
             count: 1,
             window_start: now_sec,
         });
@@ -184,12 +185,12 @@ pub struct RateLimiter {
     pub fn applyToEvent(*_, allocator: std.mem.Allocator, event: *H3Event, now_sec: i64): !bool {
         const ip = getRequestIP(event, true) orelse "anonymous";
         const limit_str = try std.fmt.allocPrint(allocator, "{d}", .{_.max_requests});
-        defer allocator.free(limit_str);
+        defer { unsafe { allocator.free(limit_str); } }
         try setResponseHeader(event, allocator, "x-ratelimit-limit", limit_str);
 
         if (rem := try _.check(allocator, ip, now_sec)) {
             const rem_str = try std.fmt.allocPrint(allocator, "{d}", .{rem});
-            defer allocator.free(rem_str);
+            defer { unsafe { allocator.free(rem_str); } }
             try setResponseHeader(event, allocator, "x-ratelimit-remaining", rem_str);
             return true;
         }

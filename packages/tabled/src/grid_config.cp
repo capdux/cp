@@ -3,6 +3,8 @@
 // and `tabled/src/grid/dimension/{complete_dimension.rs, const_dimension.rs, static_dimension.rs, zero_dimension.rs, pool_table_dimension.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     ANSIBuf,
     ANSIStr,
@@ -625,8 +627,7 @@ pub struct PoolTableDimension {
         let max_total: usize = 0;
 
         for (row of rows) {
-            let widths: std.ArrayList(usize) = .empty;
-            errdefer widths.deinit(alloc);
+            let widths = ManagedVec<usize>.init(alloc);
             let row_h: usize = 1;
             let row_total: usize = 0;
 
@@ -634,7 +635,7 @@ pub struct PoolTableDimension {
                 const dim = getTextDimension(cell);
                 const cw = dim.max_width + pad_h;
                 const ch = dim.count_lines + pad_v;
-                try widths.append(alloc, cw);
+                try widths.push(cw);
                 row_total += cw;
                 if (ch > row_h) row_h = ch;
             }

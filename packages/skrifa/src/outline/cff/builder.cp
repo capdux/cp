@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // CFF INDEX & Number Encoders
 // ============================================================================
@@ -191,16 +193,15 @@ pub fn buildMinimalCffTable(
     }
 
     // 5. Assemble final CFF v1 table
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     // CFF Header: major=1, minor=0, hdrSize=4, offSize=2
-    try out.appendSlice(allocator, &.{ 1, 0, 4, 2 });
-    try out.appendSlice(allocator, nameIndex.items);
-    try out.appendSlice(allocator, topDictIndex.items);
-    try out.appendSlice(allocator, &emptyIdx); // String INDEX
-    try out.appendSlice(allocator, &emptyIdx); // Global Subr INDEX
-    try out.appendSlice(allocator, csIndex.items);
-    try out.appendSlice(allocator, privDict.items);
+    try out.appendSlice(&.{ 1, 0, 4, 2 });
+    try out.appendSlice(nameIndex.items);
+    try out.appendSlice(topDictIndex.items);
+    try out.appendSlice(&emptyIdx); // String INDEX
+    try out.appendSlice(&emptyIdx); // Global Subr INDEX
+    try out.appendSlice(csIndex.items);
+    try out.appendSlice(privDict.items);
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

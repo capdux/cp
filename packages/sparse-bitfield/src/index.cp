@@ -51,14 +51,14 @@ pub struct Bitfield {
 
     pub fn deinit(*_) {
         let it = _.pages.valueIterator();
-        while (page := it.next()) _.allocator.free(page.buffer);
+        while (page := it.next()) unsafe { _.allocator.free(page.buffer); }
         _.pages.deinit();
     }
 
     fn getOrCreatePage(*_, index: usize): BitfieldError!*Page {
         const gop = try _.pages.getOrPut(index);
         if (!gop.found_existing) {
-            const mem = try _.allocator.alloc(u8, _.page_offset + _.page_size);
+            const mem = try unsafe { _.allocator.alloc(u8, _.page_offset + _.page_size) };
             @memset(mem, 0);
             gop.value_ptr.* = Page { offset: index * _.page_size, buffer: mem, updated: false };
             if (index + 1 > _.page_count) _.page_count = index + 1;
@@ -97,7 +97,7 @@ pub struct Bitfield {
     }
 
     pub fn toBuffer(allocator: std.mem.Allocator): ![]u8 {
-        let all = try allocator.alloc(u8, _.page_count * _.page_size);
+        let all = try unsafe { allocator.alloc(u8, _.page_count * _.page_size) };
         @memset(all, 0);
         for (i of 0.._.page_count) {
             if (page := _.pages.get(i)) {

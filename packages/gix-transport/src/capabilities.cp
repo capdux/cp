@@ -2,6 +2,8 @@
 // Ported from `crates.io/gix-transport@0.63.0` (`src/client/capabilities.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { PacketLineRef, TextRef, StreamingPeekableIter } from "gix-packetline";
 import { Protocol, ErrorClass, TransportError } from "./types.cp";
 
@@ -213,7 +215,7 @@ pub struct Capabilities {
         }
 
         const cap_slice = bytes[delimiter_pos + 1 ..];
-        const copy = alloc.dupe(u8, cap_slice) catch {
+        const copy = unsafe { alloc.dupe(u8, cap_slice) } catch {
             return CapabilitiesFromBytesResult.fail(TransportError.io(.OutOfMemory, "failed to allocate capabilities"));
         };
         return CapabilitiesFromBytesResult.success(Capabilities {
@@ -269,7 +271,7 @@ pub struct Capabilities {
         }
 
         const rest = trimmed[rest_start..];
-        const copy = alloc.dupe(u8, rest) catch {
+        const copy = unsafe { alloc.dupe(u8, rest) } catch {
             return CapabilitiesParseResult.fail(TransportError.io(.OutOfMemory, "failed to allocate capabilities"));
         };
         return CapabilitiesParseResult.success(Capabilities {
@@ -337,7 +339,7 @@ pub struct Capabilities {
 
     /// Clone this `Capabilities` using `alloc`.
     pub fn clone(alloc: std.mem.Allocator): Capabilities? {
-        const copy = alloc.dupe(u8, _.data) catch return null;
+        const copy = unsafe { alloc.dupe(u8, _.data) } catch return null;
         return Capabilities {
             data: copy,
             value_sep: _.value_sep,
@@ -348,7 +350,7 @@ pub struct Capabilities {
     /// Free owned capability bytes.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
         _.data = &.{};
         _.owned = false;
@@ -438,8 +440,7 @@ pub fn detectHandshakeFromIter(
                 };
             },
             .V2 => {
-                let buf = std.ArrayListUnmanaged(u8).empty;
-                defer buf.deinit(alloc);
+                let buf = OwnedBytes.init(alloc);
 
                 while (true) {
                     const line_opt = rd.readLine() catch |e| {
@@ -450,14 +451,14 @@ pub fn detectHandshakeFromIter(
                     };
                     const line = line_opt ?? break;
                     if (slice := line.asSlice()) {
-                        buf.appendSlice(alloc, slice) catch {
+                        buf.appendSlice(slice) catch {
                             return DetectedHandshake {
                                 ok: false,
                                 err: TransportError.io(.OutOfMemory, "failed to buffer V2 capabilities"),
                             };
                         };
                         if (buf.items.len == 0 || buf.items[buf.items.len - 1] != '\n') {
-                            buf.append(alloc, '\n') catch {
+                            buf.appendByte('\n') catch {
                                 return DetectedHandshake {
                                     ok: false,
                                     err: TransportError.io(.OutOfMemory, "failed to buffer V2 capabilities"),

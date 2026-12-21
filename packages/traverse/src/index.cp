@@ -22,38 +22,38 @@ pub struct Value {
     obj: std.ArrayListUnmanaged(Entry) = .empty,
 
     pub static fn makeNull(allocator: std.mem.Allocator): !*Value {
-        let v = try allocator.create(Value);
+        let v = try unsafe { allocator.create(Value) };
         v.* = Value{ tag: .Null };
         return v;
     }
 
     pub static fn makeBool(allocator: std.mem.Allocator, b: bool): !*Value {
-        let v = try allocator.create(Value);
+        let v = try unsafe { allocator.create(Value) };
         v.* = Value{ tag: .Bool, bool_val: b };
         return v;
     }
 
     pub static fn makeNumber(allocator: std.mem.Allocator, n: f64): !*Value {
-        let v = try allocator.create(Value);
+        let v = try unsafe { allocator.create(Value) };
         v.* = Value{ tag: .Number, num_val: n };
         return v;
     }
 
     pub static fn makeString(allocator: std.mem.Allocator, s: []const u8): !*Value {
-        let v = try allocator.create(Value);
-        const dup = try allocator.dupe(u8, s);
+        let v = try unsafe { allocator.create(Value) };
+        const dup = try unsafe { allocator.dupe(u8, s) };
         v.* = Value{ tag: .String, str_val: dup };
         return v;
     }
 
     pub static fn makeArray(allocator: std.mem.Allocator): !*Value {
-        let v = try allocator.create(Value);
+        let v = try unsafe { allocator.create(Value) };
         v.* = Value{ tag: .Array };
         return v;
     }
 
     pub static fn makeObject(allocator: std.mem.Allocator): !*Value {
-        let v = try allocator.create(Value);
+        let v = try unsafe { allocator.create(Value) };
         v.* = Value{ tag: .Object };
         return v;
     }
@@ -96,7 +96,7 @@ pub struct Value {
                     return;
                 }
             }
-            const kdup = try allocator.dupe(u8, key);
+            const kdup = try unsafe { allocator.dupe(u8, key) };
             try _.obj.append(allocator, Entry{ key: kdup, value: val });
             return;
         }
@@ -134,7 +134,7 @@ pub struct Value {
         if (_.tag == .Object) {
             for (i of 0.._.obj.items.len) {
                 if (std.mem.eql(u8, _.obj.items[i].key, key)) {
-                    allocator.free(_.obj.items[i].key);
+                    unsafe { allocator.free(_.obj.items[i].key); }
                     * = _.obj.orderedRemove(i);
                     return true;
                 }
@@ -168,21 +168,21 @@ fn deinitRec(node: *Value, allocator: std.mem.Allocator, visited: *std.ArrayList
     }
     visited.append(allocator, node) catch return;
     switch (node.tag) {
-        .String => allocator.free(node.str_val),
+        .String => unsafe { allocator.free(node.str_val) },
         .Array => {
             for (child of node.arr.items) deinitRec(child, allocator, visited);
             node.arr.deinit(allocator);
         },
         .Object => {
             for (e of node.obj.items) {
-                allocator.free(e.key);
+                unsafe { allocator.free(e.key); }
                 deinitRec(e.value, allocator, visited);
             }
             node.obj.deinit(allocator);
         },
         else => {},
     }
-    allocator.destroy(node);
+    unsafe { allocator.destroy(node); }
 }
 
 const MAX_ARRAY_LEN: u64 = 4294967295;
@@ -400,7 +400,7 @@ fn walkNode(
         let keys: std.ArrayListUnmanaged([]const u8) = .empty;
         defer {
             if (state.node.tag == .Array) {
-                for (k of keys.items) allocator.free(k);
+                for (k of keys.items) unsafe { allocator.free(k); }
             }
             keys.deinit(allocator);
         }
@@ -529,8 +529,8 @@ pub struct Traverse {
         let acc = PathsAcc{ allocator: allocator };
         errdefer {
             for (p of acc.list.items) {
-                for (s of p) allocator.free(s);
-                allocator.free(p);
+                for (s of p) unsafe { allocator.free(s); }
+                unsafe { allocator.free(p); }
             }
             acc.list.deinit(allocator);
         }
@@ -561,9 +561,9 @@ struct PathsAcc {
 
 fn collectPathsCb(ctx: *WalkContext, raw: *anyopaque) {
     let acc: *PathsAcc = unsafe { @ptrCast(@alignCast(raw)) };
-    let dup = acc.allocator.alloc([]const u8, ctx.path.len) catch return;
+    let dup = unsafe { acc.allocator.alloc([]const u8, ctx.path.len) } catch return;
     for (i of 0..ctx.path.len) {
-        dup[i] = acc.allocator.dupe(u8, ctx.path[i]) catch return;
+        dup[i] = unsafe { acc.allocator.dupe(u8, ctx.path[i]) } catch return;
     }
     acc.list.append(acc.allocator, dup) catch return;
 }

@@ -310,7 +310,7 @@ pub fn searchFstGlob(
     let count: usize = 0;
     while (item := try st.next()) {
         if (glob.eval(item.key)) {
-            const dup = try alloc.dupe(u8, item.key);
+            const dup = try unsafe { alloc.dupe(u8, item.key) };
             try out.append(alloc, dup);
             count += 1;
         }
@@ -330,7 +330,7 @@ pub fn searchFstUnion(
     let count: usize = 0;
     while (item := try st.next()) {
         if (aut.eval(item.key)) {
-            const dup = try alloc.dupe(u8, item.key);
+            const dup = try unsafe { alloc.dupe(u8, item.key) };
             try out.append(alloc, dup);
             count += 1;
         }
@@ -350,7 +350,7 @@ pub fn searchFstIntersection(
     let count: usize = 0;
     while (item := try st.next()) {
         if (aut.eval(item.key)) {
-            const dup = try alloc.dupe(u8, item.key);
+            const dup = try unsafe { alloc.dupe(u8, item.key) };
             try out.append(alloc, dup);
             count += 1;
         }
@@ -370,7 +370,7 @@ pub fn searchFstComplement(
     let count: usize = 0;
     while (item := try st.next()) {
         if (aut.eval(item.key)) {
-            const dup = try alloc.dupe(u8, item.key);
+            const dup = try unsafe { alloc.dupe(u8, item.key) };
             try out.append(alloc, dup);
             count += 1;
         }

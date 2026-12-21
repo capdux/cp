@@ -3,6 +3,8 @@
 // Ported 1:1 from annotate-snippets/src/renderer/graphics.rs.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { HeaderView } from "./level.cp";
 import {
     Report,
@@ -248,13 +250,12 @@ pub fn renderShortMessage(alloc: std.mem.Allocator, cfg: RenderConfig, groups: R
     defer buffer.deinit();
 
     if (groups.len == 0) {
-        return alloc.alloc(u8, 0);
+        return unsafe { alloc.alloc(u8, 0) };
     }
     const group = &groups[0];
-    const title = group.title orelse return alloc.alloc(u8, 0);
+    const title = group.title orelse return unsafe { alloc.alloc(u8, 0) };
 
-    let labels_buf: std.ArrayList(u8) = .empty;
-    defer labels_buf.deinit(alloc);
+    let labels_buf = OwnedBytes.init(alloc);
 
     for (i of 0..group.elements.items.len) {
         switch (group.elements.items[i]) {
@@ -266,9 +267,9 @@ pub fn renderShortMessage(alloc: std.mem.Allocator, cfg: RenderConfig, groups: R
                         if (msg := ann.label) {
                             if (trimWhitespace(msg).len > 0) {
                                 if (!first_lbl) {
-                                    try labels_buf.appendSlice(alloc, ", ");
+                                    try labels_buf.appendSlice(", ");
                                 }
-                                try labels_buf.appendSlice(alloc, msg);
+                                try labels_buf.appendSlice(msg);
                                 first_lbl = false;
                             }
                         }
@@ -322,7 +323,7 @@ pub fn renderShortMessage(alloc: std.mem.Allocator, cfg: RenderConfig, groups: R
                     }
 
                     const orig_str = try formatOrigin(alloc, origin, cfg.anonymized_origin_line_numbers);
-                    defer alloc.free(orig_str);
+                    defer { unsafe { alloc.free(orig_str); } }
                     try buffer.append(0, orig_str, ElementStyle.LineAndColumn);
                     try buffer.append(0, ": ", ElementStyle.LineAndColumn);
                 }
@@ -442,12 +443,12 @@ pub fn renderTitle(
         (max_line_num_len + 3 + label_width)
     else
         label_width;
-    let padding = try alloc.alloc(u8, pad_len);
-    defer alloc.free(padding);
+    let padding = try unsafe { alloc.alloc(u8, pad_len) };
+    defer { unsafe { alloc.free(padding); } }
     for (k of 0..pad_len) padding[k] = ' ';
 
     let owned_norm: ([]u8)? = null;
-    defer if (buf := owned_norm) alloc.free(buf);
+    defer if (buf := owned_norm) unsafe { alloc.free(buf); }
 
     let title_str: []const u8 = title.text;
     let body_style = title_element_style;
@@ -524,7 +525,7 @@ pub fn renderOrigin(
     }
 
     const orig_str = try formatOrigin(alloc, origin, cfg.anonymized_origin_line_numbers);
-    defer alloc.free(orig_str);
+    defer { unsafe { alloc.free(orig_str); } }
     try buffer.append(buffer_msg_line_offset, orig_str, ElementStyle.LineAndColumn);
 }
 
@@ -627,8 +628,7 @@ pub fn renderSnippetAnnotations(
         }
     }
 
-    let multilines: std.ArrayList(DepthStyle) = .empty;
-    defer multilines.deinit(alloc);
+    let multilines = ManagedVec<DepthStyle>.init(alloc);
 
     // Compute leading whitespace margin across non-blank annotated lines.
     const max_sentinel: usize = std.math.maxInt(usize);
@@ -717,8 +717,7 @@ pub fn renderSnippetAnnotations(
         );
         defer depths.deinit(alloc);
 
-        let to_add: std.ArrayList(DepthStyle) = .empty;
-        defer to_add.deinit(alloc);
+        let to_add = ManagedVec<DepthStyle>.init(alloc);
 
         for (d_i of 0..depths.items.len) {
             const ds = depths.items[d_i];
@@ -741,7 +740,7 @@ pub fn renderSnippetAnnotations(
                     }
                 }
                 if (!replaced) {
-                    try to_add.append(alloc, ds);
+                    try to_add.push(ds);
                 }
             }
         }
@@ -785,7 +784,7 @@ pub fn renderSnippetAnnotations(
             } else if (line_idx_delta == 2) {
                 const unannotated_line = sm.getLine(annotated_lines[idx].line_index + 1) orelse "";
                 const norm_unann = try normalizeWhitespace(alloc, unannotated_line);
-                defer alloc.free(norm_unann);
+                defer { unsafe { alloc.free(norm_unann); } }
                 const last_buf_line = buffer.numLines();
                 * = try drawLine(
                     alloc,
@@ -822,7 +821,7 @@ pub fn renderSnippetAnnotations(
         }
 
         for (t_i of 0..to_add.items.len) {
-            try multilines.append(alloc, to_add.items[t_i]);
+            try multilines.push(to_add.items[t_i]);
         }
     }
 }

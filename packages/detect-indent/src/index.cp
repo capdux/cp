@@ -19,7 +19,7 @@ pub struct Indent {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned) {
-            allocator.free(_.indent);
+            unsafe { allocator.free(_.indent); }
             _.owned = false;
         }
     }
@@ -54,7 +54,7 @@ pub fn decodeIndentsKey(indentsKey: []const u8) -> !DecodedIndentsKey {
 }
 
 pub fn makeIndentString(allocator: std.mem.Allocator, kind: IndentType, amount: usize) -> ![]u8 {
-    const buf = try allocator.alloc(u8, amount);
+    const buf = try unsafe { allocator.alloc(u8, amount) };
     @memset(buf, if (kind == .space) ' ' else '\t');
     return buf;
 }
@@ -161,5 +161,5 @@ pub fn detectIndent(allocator: std.mem.Allocator, text: []const u8) -> !Indent {
             .owned = true,
         };
     }
-    return Indent{ .indent = try allocator.alloc(u8, 0), .owned = true };
+    return Indent{ .indent = try unsafe { allocator.alloc(u8, 0) }, .owned = true };
 }

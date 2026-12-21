@@ -1,5 +1,7 @@
 // dtor::platform_matrix — Full 24-platform cfg & linker-section rule matrix (src/macros/features.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DtorMechanism, ObjectFormat, TargetEnv, TargetOs, TargetSpec } from "./target.cp";
 
 /// Platform rule describing section names, ABI quirks, and cfg predicates for a target family.
@@ -321,14 +323,13 @@ pub fn countPlatformsByFormat(fmt: ObjectFormat): usize {
 
 /// Emit a multi-target `#[cfg(...)]` linker section attribute block for a function.
 pub fn emitMultiTargetCfgBlock(allocator: std.mem.Allocator, at_module_exit: bool): ![]u8 {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (rule of PLATFORM_MATRIX) {
         if (rule.process_exit_mech == .Unsupported) continue;
         const sec = if (at_module_exit) rule.fini_section else rule.init_section;
         const line = try std.fmt.allocPrint(allocator, "#[cfg_attr({s}, link_section = \"{s}\")]\n", .{ rule.cfg_expr, sec });
-        defer allocator.free(line);
-        try buf.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try buf.appendSlice(line);
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }

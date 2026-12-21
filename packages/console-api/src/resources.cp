@@ -42,7 +42,7 @@ pub struct ResourceKind {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tag == .Other && _.other.len > 0) { alloc.free(_.other); _.other = ""; }
+        if (_.tag == .Other && _.other.len > 0) { unsafe { alloc.free(_.other); } _.other = ""; }
     }
 
     pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
@@ -61,7 +61,7 @@ pub struct ResourceKind {
             switch (tag.field_number) {
                 1 => { out.tag = .Known; out.known = reader.readI32()?; },
                 2 => {
-                    if (out.tag == .Other && out.other.len > 0) alloc.free(out.other);
+                    if (out.tag == .Other && out.other.len > 0) unsafe { alloc.free(out.other); }
                     out.tag = .Other;
                     out.other = dupeStr(alloc, reader.readBytes()?)?;
                 },
@@ -114,7 +114,7 @@ pub struct PollOp {
     is_ready: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = ""; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = ""; }
     }
 
     pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
@@ -135,7 +135,7 @@ pub struct PollOp {
             switch (tag.field_number) {
                 2 => { out.metadata = MetaId.decode(reader.readBytes()?)?; },
                 3 => { out.resource_id = Id.decode(reader.readBytes()?)?; },
-                4 => { if (out.name.len > 0) alloc.free(out.name); out.name = dupeStr(alloc, reader.readBytes()?)?; },
+                4 => { if (out.name.len > 0) unsafe { alloc.free(out.name); } out.name = dupeStr(alloc, reader.readBytes()?)?; },
                 5 => { out.task_id = Id.decode(reader.readBytes()?)?; },
                 6 => { out.async_op_id = Id.decode(reader.readBytes()?)?; },
                 7 => { out.is_ready = reader.readBool()?; },
@@ -156,7 +156,7 @@ pub struct Resource {
     is_internal: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.concrete_type.len > 0) { alloc.free(_.concrete_type); _.concrete_type = ""; }
+        if (_.concrete_type.len > 0) { unsafe { alloc.free(_.concrete_type); } _.concrete_type = ""; }
         if (*k := _.kind) k.deinit(alloc);
         if (*loc := _.location) loc.deinit(alloc);
     }
@@ -180,7 +180,7 @@ pub struct Resource {
             switch (tag.field_number) {
                 1 => { out.id = Id.decode(reader.readBytes()?)?; },
                 2 => { out.metadata = MetaId.decode(reader.readBytes()?)?; },
-                3 => { if (out.concrete_type.len > 0) alloc.free(out.concrete_type); out.concrete_type = dupeStr(alloc, reader.readBytes()?)?; },
+                3 => { if (out.concrete_type.len > 0) unsafe { alloc.free(out.concrete_type); } out.concrete_type = dupeStr(alloc, reader.readBytes()?)?; },
                 4 => { out.kind = ResourceKind.decode(alloc, reader.readBytes()?)?; },
                 5 => { out.location = Location.decode(alloc, reader.readBytes()?)?; },
                 6 => { out.parent_resource_id = Id.decode(reader.readBytes()?)?; },

@@ -9,6 +9,8 @@ import { isSensitiveKey, REDACTED_PLACEHOLDER } from "./logger.cp";
 import { currentTimeMs, appendEscapedJsonString } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // OpenTelemetry GenAI Semantic Convention Attribute Keys (gen_ai.*)
 // ============================================================================
@@ -47,7 +49,7 @@ pub fn attachGenAISemanticAttributes(
 // ============================================================================
 
 pub fn redactSpanAttributes(allocator: std.mem.Allocator, attrs: []const SpanAttribute): ![]SpanAttribute {
-    let out = try allocator.alloc(SpanAttribute, attrs.len);
+    let out = try unsafe { allocator.alloc(SpanAttribute, attrs.len) };
     let i: usize = 0;
     while (i < attrs.len) {
         let a = attrs[i];
@@ -205,17 +207,16 @@ pub struct MetricsRegistry {
     }
 
     pub fn exportPrometheusText(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (c of _.counters.items) {
             let line = try std.fmt.allocPrint(allocator, "# TYPE {s} counter\n{s} {d}\n", .{ c.name, c.name, c.value });
-            defer allocator.free(line);
-            try buf.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try buf.appendSlice(line);
         }
         for (g of _.gauges.items) {
             let line = try std.fmt.allocPrint(allocator, "# TYPE {s} gauge\n{s} {d}\n", .{ g.name, g.name, g.value });
-            defer allocator.free(line);
-            try buf.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try buf.appendSlice(line);
         }
         for (h of _.histograms.items) {
             let line = try std.fmt.allocPrint(
@@ -223,9 +224,9 @@ pub struct MetricsRegistry {
                 "# TYPE {s} summary\n{s}_count {d}\n{s}_sum {d}\n",
                 .{ h.name, h.name, h.count, h.name, h.sum }
             );
-            defer allocator.free(line);
-            try buf.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try buf.appendSlice(line);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 }

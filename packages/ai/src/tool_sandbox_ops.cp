@@ -29,6 +29,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 // ============================================================================
 // Section 1: Safe Recursive-Descent Arithmetic & Expression Evaluator
 // ============================================================================
@@ -485,15 +487,14 @@ pub fn sandboxReadFile(
     if (!isSafeSandboxPath(path)) return error.InvalidSandboxPath;
     let content = try session.readFile(path);
     if (start_line_opt == null && end_line_opt == null) {
-        return try allocator.dupe(u8, content);
+        return try unsafe { allocator.dupe(u8, content) };
     }
 
     let start_line: usize = if (start_line_opt != null && start_line_opt.? > 0) start_line_opt.? else 1;
     let end_line: usize = if (end_line_opt != null) end_line_opt.? else 1000000;
-    if (end_line < start_line) return try allocator.dupe(u8, "");
+    if (end_line < start_line) return try unsafe { allocator.dupe(u8, "") };
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let line_no: usize = 1;
     let line_start: usize = 0;
@@ -501,15 +502,15 @@ pub fn sandboxReadFile(
     while (i <= content.len) {
         if (i == content.len || content[i] == '\n') {
             if (line_no >= start_line && line_no <= end_line) {
-                if (out.items.len > 0) try out.append(allocator, '\n');
-                try out.appendSlice(allocator, content[line_start..i]);
+                if (out.items.len > 0) try out.appendByte('\n');
+                try out.appendSlice(content[line_start..i]);
             }
             line_no += 1;
             line_start = i + 1;
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn sandboxWriteFile(
@@ -528,7 +529,7 @@ pub fn sandboxWriteFile(
             return combined.len;
         }
     }
-    let owned = try allocator.dupe(u8, content);
+    let owned = try unsafe { allocator.dupe(u8, content) };
     try session.writeFile(allocator, path, owned);
     return owned.len;
 }
@@ -564,10 +565,10 @@ pub fn sandboxGrepFiles(
 ): ![]SandboxGrepMatch {
     if (pattern.len == 0) return [];
     let entries = try session.listDir(allocator, opts.path_prefix);
-    defer allocator.free(entries);
+    defer { unsafe { allocator.free(entries); } }
 
-    let needle_cmp = if (opts.case_sensitive) try allocator.dupe(u8, pattern) else try toLowerAlloc(allocator, pattern);
-    defer allocator.free(needle_cmp);
+    let needle_cmp = if (opts.case_sensitive) try unsafe { allocator.dupe(u8, pattern) } else try toLowerAlloc(allocator, pattern);
+    defer { unsafe { allocator.free(needle_cmp); } }
 
     let matches = std.ArrayListUnmanaged(SandboxGrepMatch).empty;
     errdefer matches.deinit(allocator);
@@ -586,7 +587,7 @@ pub fn sandboxGrepFiles(
                     col_opt = findSubstringColumn(line, needle_cmp);
                 } else {
                     let line_l = try toLowerAlloc(allocator, line);
-                    defer allocator.free(line_l);
+                    defer { unsafe { allocator.free(line_l); } }
                     col_opt = findSubstringColumn(line_l, needle_cmp);
                 }
                 if (col := col_opt) {
@@ -915,7 +916,7 @@ pub struct ScratchpadStore {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (strEq(_.entries.items[i].key, key)) {
-                _.entries.items[i].value = try allocator.dupe(u8, value);
+                _.entries.items[i].value = try unsafe { allocator.dupe(u8, value) };
                 _.entries.items[i].updated_at_ms = now;
                 _.entries.items[i].ttl_ms = ttl_ms;
                 _.entries.items[i].version += 1;
@@ -927,8 +928,8 @@ pub struct ScratchpadStore {
             * = _.entries.orderedRemove(0);
         }
         try _.entries.append(allocator, ScratchpadEntry{
-            key: try allocator.dupe(u8, key),
-            value: try allocator.dupe(u8, value),
+            key: try unsafe { allocator.dupe(u8, key) },
+            value: try unsafe { allocator.dupe(u8, value) },
             created_at_ms: now,
             updated_at_ms: now,
             ttl_ms: ttl_ms,
@@ -1081,14 +1082,13 @@ fn execMathEvalTool(
 ): !ToolExecOutput {
     * = opts;
     let expr = input.getStringField("expression") orelse return toolErrOutput("missing required string field 'expression'");
-    let vars_list = std.ArrayListUnmanaged(MathVar).empty;
-    defer vars_list.deinit(allocator);
+    let vars_list = ManagedVec<MathVar>.init(allocator);
 
     if (vars_val := input.getField("variables")) {
         if (entries := vars_val.asObject()) {
             for (e of entries) {
                 if (num := e.value.asFloat()) {
-                    try vars_list.append(allocator, MathVar{ name: e.key, value: num });
+                    try vars_list.push(MathVar{ name: e.key, value: num });
                 }
             }
         }
@@ -1100,7 +1100,7 @@ fn execMathEvalTool(
         return toolErrOutput("failed to evaluate math expression");
     };
 
-    let entries = try allocator.alloc(JSONEntry, 3);
+    let entries = try unsafe { allocator.alloc(JSONEntry, 3) };
     entries[0] = JSONEntry{ key: "value", value: JSONValue.fromFloat(eval_res.value) };
     entries[1] = JSONEntry{ key: "formatted", value: JSONValue.fromString(eval_res.formatted) };
     entries[2] = JSONEntry{ key: "is_integer", value: JSONValue.fromBool(eval_res.is_integer) };
@@ -1125,7 +1125,7 @@ fn execReadFileTool(
     let content = sandboxReadFile(allocator, sess, path, start_opt, end_opt) catch {
         return toolErrOutput("failed to read sandbox file");
     };
-    let entries = try allocator.alloc(JSONEntry, 2);
+    let entries = try unsafe { allocator.alloc(JSONEntry, 2) };
     entries[0] = JSONEntry{ key: "path", value: JSONValue.fromString(path) };
     entries[1] = JSONEntry{ key: "content", value: JSONValue.fromString(content) };
     return ToolExecOutput{ value: JSONValue.fromObject(entries) };
@@ -1143,7 +1143,7 @@ fn execWriteFileTool(
     let written = sandboxWriteFile(allocator, sess, path, content, append_flag) catch {
         return toolErrOutput("failed to write sandbox file");
     };
-    let entries = try allocator.alloc(JSONEntry, 2);
+    let entries = try unsafe { allocator.alloc(JSONEntry, 2) };
     entries[0] = JSONEntry{ key: "path", value: JSONValue.fromString(path) };
     entries[1] = JSONEntry{ key: "bytes_written", value: JSONValue.fromInt(@intCast(written)) };
     return ToolExecOutput{ value: JSONValue.fromObject(entries) };
@@ -1159,14 +1159,14 @@ fn execListDirTool(
     let list = sandboxListDir(allocator, sess, prefix) catch {
         return toolErrOutput("failed to list sandbox directory");
     };
-    defer allocator.free(list);
-    let arr = try allocator.alloc(JSONValue, list.len);
+    defer { unsafe { allocator.free(list); } }
+    let arr = try unsafe { allocator.alloc(JSONValue, list.len) };
     let i: usize = 0;
     while (i < list.len) {
         arr[i] = JSONValue.fromString(list[i].name);
         i += 1;
     }
-    let entries = try allocator.alloc(JSONEntry, 2);
+    let entries = try unsafe { allocator.alloc(JSONEntry, 2) };
     entries[0] = JSONEntry{ key: "count", value: JSONValue.fromInt(@intCast(list.len)) };
     entries[1] = JSONEntry{ key: "files", value: JSONValue.fromArray(arr) };
     return ToolExecOutput{ value: JSONValue.fromObject(entries) };
@@ -1187,12 +1187,12 @@ fn execGrepFilesTool(
     }) catch {
         return toolErrOutput("failed to search sandbox files");
     };
-    defer allocator.free(hits);
+    defer { unsafe { allocator.free(hits); } }
 
-    let arr = try allocator.alloc(JSONValue, hits.len);
+    let arr = try unsafe { allocator.alloc(JSONValue, hits.len) };
     let i: usize = 0;
     while (i < hits.len) {
-        let obj = try allocator.alloc(JSONEntry, 4);
+        let obj = try unsafe { allocator.alloc(JSONEntry, 4) };
         obj[0] = JSONEntry{ key: "path", value: JSONValue.fromString(hits[i].path) };
         obj[1] = JSONEntry{ key: "line", value: JSONValue.fromInt(@intCast(hits[i].line_number)) };
         obj[2] = JSONEntry{ key: "column", value: JSONValue.fromInt(@intCast(hits[i].column)) };
@@ -1200,7 +1200,7 @@ fn execGrepFilesTool(
         arr[i] = JSONValue.fromObject(obj);
         i += 1;
     }
-    let entries = try allocator.alloc(JSONEntry, 2);
+    let entries = try unsafe { allocator.alloc(JSONEntry, 2) };
     entries[0] = JSONEntry{ key: "match_count", value: JSONValue.fromInt(@intCast(hits.len)) };
     entries[1] = JSONEntry{ key: "matches", value: JSONValue.fromArray(arr) };
     return ToolExecOutput{ value: JSONValue.fromObject(entries) };
@@ -1216,7 +1216,7 @@ fn execDeleteFileTool(
     let deleted = sandboxDeleteFile(sess, path) catch {
         return toolErrOutput("invalid sandbox path");
     };
-    let entries = try allocator.alloc(JSONEntry, 2);
+    let entries = try unsafe { allocator.alloc(JSONEntry, 2) };
     entries[0] = JSONEntry{ key: "path", value: JSONValue.fromString(path) };
     entries[1] = JSONEntry{ key: "deleted", value: JSONValue.fromBool(deleted) };
     return ToolExecOutput{ value: JSONValue.fromObject(entries) };
@@ -1236,7 +1236,7 @@ fn execDateTimeTool(
         let delta = input.getIntField("seconds") orelse 0;
         let updated = addSeconds(dt, delta);
         let formatted = try formatIsoTimestamp(allocator, updated);
-        let entries = try allocator.alloc(JSONEntry, 3);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 3) };
         entries[0] = JSONEntry{ key: "timestamp", value: JSONValue.fromString(formatted) };
         entries[1] = JSONEntry{ key: "unix_seconds", value: JSONValue.fromInt(isoToUnixSeconds(updated)) };
         entries[2] = JSONEntry{ key: "day_of_week", value: JSONValue.fromString(weekdayName(dayOfWeek(updated))) };
@@ -1246,12 +1246,12 @@ fn execDateTimeTool(
         let other_ts = input.getStringField("other_timestamp") orelse return toolErrOutput("missing 'other_timestamp'");
         let other_dt = parseIsoTimestamp(other_ts) catch return toolErrOutput("invalid 'other_timestamp'");
         let delta = diffSeconds(dt, other_dt);
-        let entries = try allocator.alloc(JSONEntry, 1);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 1) };
         entries[0] = JSONEntry{ key: "diff_seconds", value: JSONValue.fromInt(delta) };
         return ToolExecOutput{ value: JSONValue.fromObject(entries) };
     }
     let formatted = try formatIsoTimestamp(allocator, dt);
-    let entries = try allocator.alloc(JSONEntry, 4);
+    let entries = try unsafe { allocator.alloc(JSONEntry, 4) };
     entries[0] = JSONEntry{ key: "timestamp", value: JSONValue.fromString(formatted) };
     entries[1] = JSONEntry{ key: "unix_seconds", value: JSONValue.fromInt(isoToUnixSeconds(dt)) };
     entries[2] = JSONEntry{ key: "day_of_week", value: JSONValue.fromString(weekdayName(dayOfWeek(dt))) };
@@ -1272,7 +1272,7 @@ fn execScratchpadTool(
         let val = input.getStringField("value") orelse return toolErrOutput("missing 'value'");
         let ttl = input.getIntField("ttl_ms") orelse 0;
         let ver = try store.set(allocator, key, val, ttl);
-        let entries = try allocator.alloc(JSONEntry, 2);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 2) };
         entries[0] = JSONEntry{ key: "key", value: JSONValue.fromString(key) };
         entries[1] = JSONEntry{ key: "version", value: JSONValue.fromInt(@intCast(ver)) };
         return ToolExecOutput{ value: JSONValue.fromObject(entries) };
@@ -1280,7 +1280,7 @@ fn execScratchpadTool(
     if (eqlIgnoreCase(action, "get")) {
         let key = input.getStringField("key") orelse return toolErrOutput("missing 'key'");
         let val_opt = store.get(key);
-        let entries = try allocator.alloc(JSONEntry, 2);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 2) };
         entries[0] = JSONEntry{ key: "found", value: JSONValue.fromBool(val_opt != null) };
         entries[1] = JSONEntry{
             key: "value",
@@ -1291,27 +1291,27 @@ fn execScratchpadTool(
     if (eqlIgnoreCase(action, "delete")) {
         let key = input.getStringField("key") orelse return toolErrOutput("missing 'key'");
         let ok = store.delete(key);
-        let entries = try allocator.alloc(JSONEntry, 1);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 1) };
         entries[0] = JSONEntry{ key: "deleted", value: JSONValue.fromBool(ok) };
         return ToolExecOutput{ value: JSONValue.fromObject(entries) };
     }
     if (eqlIgnoreCase(action, "clear")) {
         store.clear();
-        let entries = try allocator.alloc(JSONEntry, 1);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 1) };
         entries[0] = JSONEntry{ key: "cleared", value: JSONValue.fromBool(true) };
         return ToolExecOutput{ value: JSONValue.fromObject(entries) };
     }
     if (eqlIgnoreCase(action, "list")) {
         let prefix = input.getStringField("prefix") orelse "";
         let keys = try store.list(allocator, prefix);
-        defer allocator.free(keys);
-        let arr = try allocator.alloc(JSONValue, keys.len);
+        defer { unsafe { allocator.free(keys); } }
+        let arr = try unsafe { allocator.alloc(JSONValue, keys.len) };
         let i: usize = 0;
         while (i < keys.len) {
             arr[i] = JSONValue.fromString(keys[i]);
             i += 1;
         }
-        let entries = try allocator.alloc(JSONEntry, 2);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 2) };
         entries[0] = JSONEntry{ key: "count", value: JSONValue.fromInt(@intCast(keys.len)) };
         entries[1] = JSONEntry{ key: "keys", value: JSONValue.fromArray(arr) };
         return ToolExecOutput{ value: JSONValue.fromObject(entries) };

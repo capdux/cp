@@ -21,6 +21,8 @@ import {
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// A local variable declaration inside a function body.
 pub struct Local {
     pub id: Id?,
@@ -82,8 +84,7 @@ pub fn parseFuncBody(p: *Parser, span: Span): Func! {
     }
 
     // Parse `(local ...)*` declarations
-    let locals = std.ArrayListUnmanaged(Local).empty;
-    errdefer locals.deinit(alloc);
+    let locals = ManagedVec<Local>.init(alloc);
 
     while (p.peek2Keyword("local")) {
         let sub = try p.enterParens();
@@ -93,11 +94,11 @@ pub fn parseFuncBody(p: *Parser, span: Span): Func! {
             const lname = try sub.tryParseNameAnnotation();
             const vt = try parseValType(&sub);
             try sub.expectEmpty();
-            try locals.append(alloc, Local { id: lid, name: lname, ty: vt });
+            try locals.push(Local { id: lid, name: lname, ty: vt });
         } else {
             while (!sub.isEmpty()) {
                 const vt = try parseValType(&sub);
-                try locals.append(alloc, Local { id: null, name: null, ty: vt });
+                try locals.push(Local { id: null, name: null, ty: vt });
             }
         }
     }

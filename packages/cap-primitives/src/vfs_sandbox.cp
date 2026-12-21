@@ -1,6 +1,8 @@
 // Pure-memory capability-confined virtual filesystem (MemoryCapFs) for deterministic
 // sandbox testing, symlink-loop verification, and cross-platform capability simulation.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { CapabilityRights, SandboxPolicy } from "./ambient_authority.cp";
 import { CapIoError } from "./errors.cp";
 import {
@@ -31,7 +33,7 @@ pub struct VfsDirChild {
     inode: VfsInodeId;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -85,7 +87,7 @@ pub struct VfsInode {
     }
 
     pub static fn initSymlink(allocator: std.mem.Allocator, id: VfsInodeId, target: []const u8, now: SystemTime): VfsInode! {
-        const dup = try allocator.dupe(u8, target);
+        const dup = try unsafe { allocator.dupe(u8, target) };
         return .{
             .id = id,
             .kind = .symlink,
@@ -111,7 +113,7 @@ pub struct VfsInode {
         }
         _.children.deinit(allocator);
         if (t := _.symlink_target) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.symlink_target = null;
         }
     }
@@ -264,9 +266,8 @@ pub struct MemoryCapFs {
         let resolver = try ManualResolver.init(_.allocator, rel_path, follow_final, _.policy.max_symlink_depth);
         defer resolver.deinit();
 
-        let dir_stack: std.ArrayListUnmanaged(VfsInodeId) = .empty;
-        defer dir_stack.deinit(_.allocator);
-        try dir_stack.append(_.allocator, cap.root_inode);
+        let dir_stack = ManagedVec<VfsInodeId>.init(_.allocator);
+        try dir_stack.push(cap.root_inode);
 
         while (true) {
             const step = try resolver.nextStep();
@@ -281,16 +282,16 @@ pub struct MemoryCapFs {
                     }
                     const cur_dir = dir_stack.items[dir_stack.items.len - 1];
                     const child_id = _.lookupChild(cur_dir, info.name) catch |e| {
-                        _.allocator.free(info.name);
+                        unsafe { _.allocator.free(info.name); }
                         return e;
                     };
                     let child_node = _.inodes.getPtr(child_id) orelse {
-                        _.allocator.free(info.name);
+                        unsafe { _.allocator.free(info.name); }
                         return CapIoError.NotFound;
                     };
 
                     if (child_node.kind == .symlink && info.follow_symlink) {
-                        _.allocator.free(info.name);
+                        unsafe { _.allocator.free(info.name); }
                         if (!_.policy.allow_symlinks) {
                             return CapIoError.PermissionDenied;
                         }
@@ -300,16 +301,16 @@ pub struct MemoryCapFs {
                     }
 
                     if (!info.is_final && child_node.kind != .dir) {
-                        _.allocator.free(info.name);
+                        unsafe { _.allocator.free(info.name); }
                         return CapIoError.NotADirectory;
                     }
                     if (info.is_final && resolver.requiresDirectory() && child_node.kind != .dir) {
-                        _.allocator.free(info.name);
+                        unsafe { _.allocator.free(info.name); }
                         return CapIoError.NotADirectory;
                     }
 
                     try resolver.acceptComponent(info.name);
-                    try dir_stack.append(_.allocator, child_id);
+                    try dir_stack.push(child_id);
                 },
             }
         }
@@ -344,8 +345,8 @@ pub struct MemoryCapFs {
         }
 
         const new_id = _.allocInodeId();
-        const name_dup = try _.allocator.dupe(u8, target.baseName());
-        errdefer _.allocator.free(name_dup);
+        const name_dup = try unsafe { _.allocator.dupe(u8, target.baseName()) };
+        errdefer { unsafe { _.allocator.free(name_dup); } }
 
         try _.inodes.put(_.allocator, new_id, VfsInode.initDir(new_id, opts.unixMode(), _.current_time));
         let p2 = _.inodes.getPtr(parent_id).?;
@@ -362,9 +363,8 @@ pub struct MemoryCapFs {
         defer resolver.deinit();
 
         let cur_id = cap.root_inode;
-        let stack: std.ArrayListUnmanaged(VfsInodeId) = .empty;
-        defer stack.deinit(_.allocator);
-        try stack.append(_.allocator, cur_id);
+        let stack = ManagedVec<VfsInodeId>.init(_.allocator);
+        try stack.push(cur_id);
 
         while (true) {
             const step = try resolver.nextStep();
@@ -379,20 +379,20 @@ pub struct MemoryCapFs {
                     if (existing := cur_node.findChild(info.name)) {
                         let child = _.inodes.getPtr(existing).?;
                         if (child.kind != .dir) {
-                            _.allocator.free(info.name);
+                            unsafe { _.allocator.free(info.name); }
                             return CapIoError.NotADirectory;
                         }
                         try resolver.acceptComponent(info.name);
-                        try stack.append(_.allocator, existing);
+                        try stack.push(existing);
                     } else {
                         const new_id = _.allocInodeId();
-                        const name_dup = try _.allocator.dupe(u8, info.name);
-                        errdefer _.allocator.free(name_dup);
+                        const name_dup = try unsafe { _.allocator.dupe(u8, info.name) };
+                        errdefer { unsafe { _.allocator.free(name_dup); } }
                         try _.inodes.put(_.allocator, new_id, VfsInode.initDir(new_id, opts.unixMode(), _.current_time));
                         let p2 = _.inodes.getPtr(cur_id).?;
                         try p2.children.append(_.allocator, .{ .name = name_dup, .inode = new_id });
                         try resolver.acceptComponent(info.name);
-                        try stack.append(_.allocator, new_id);
+                        try stack.push(new_id);
                     }
                 },
             }
@@ -433,8 +433,8 @@ pub struct MemoryCapFs {
         }
 
         const new_id = _.allocInodeId();
-        const name_dup = try _.allocator.dupe(u8, target.baseName());
-        errdefer _.allocator.free(name_dup);
+        const name_dup = try unsafe { _.allocator.dupe(u8, target.baseName()) };
+        errdefer { unsafe { _.allocator.free(name_dup); } }
 
         let file_node = VfsInode.initFile(new_id, 0o644, _.current_time);
         errdefer file_node.deinit(_.allocator);
@@ -459,7 +459,7 @@ pub struct MemoryCapFs {
             return CapIoError.InvalidInput;
         }
         node.accessed = _.current_time;
-        return allocator.dupe(u8, node.data.items);
+        return unsafe { allocator.dupe(u8, node.data.items) };
     }
 
     pub fn createSymlink(*_, cap: VfsCapDir, target_path: []const u8, link_path: []const u8): void! {
@@ -482,8 +482,8 @@ pub struct MemoryCapFs {
         }
 
         const new_id = _.allocInodeId();
-        const name_dup = try _.allocator.dupe(u8, target.baseName());
-        errdefer _.allocator.free(name_dup);
+        const name_dup = try unsafe { _.allocator.dupe(u8, target.baseName()) };
+        errdefer { unsafe { _.allocator.free(name_dup); } }
 
         const sym_node = try VfsInode.initSymlink(_.allocator, new_id, target_path, _.current_time);
         try _.inodes.put(_.allocator, new_id, sym_node);
@@ -497,8 +497,8 @@ pub struct MemoryCapFs {
         defer target.deinit();
         const parent_id = try _.resolveInode(cap, target.parentRel(), .yes);
         const new_id = _.allocInodeId();
-        const name_dup = try _.allocator.dupe(u8, target.baseName());
-        errdefer _.allocator.free(name_dup);
+        const name_dup = try unsafe { _.allocator.dupe(u8, target.baseName()) };
+        errdefer { unsafe { _.allocator.free(name_dup); } }
         const sym_node = try VfsInode.initSymlink(_.allocator, new_id, raw_target, _.current_time);
         try _.inodes.put(_.allocator, new_id, sym_node);
         let p2 = _.inodes.getPtr(parent_id).?;
@@ -526,8 +526,8 @@ pub struct MemoryCapFs {
             return CapIoError.AlreadyExists;
         }
 
-        const name_dup = try _.allocator.dupe(u8, target.baseName());
-        errdefer _.allocator.free(name_dup);
+        const name_dup = try unsafe { _.allocator.dupe(u8, target.baseName()) };
+        errdefer { unsafe { _.allocator.free(name_dup); } }
         try parent_node.children.append(_.allocator, .{ .name = name_dup, .inode = src_id });
         let s2 = _.inodes.getPtr(src_id).?;
         s2.nlink += 1;

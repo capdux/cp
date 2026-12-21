@@ -34,7 +34,7 @@ pub fn disjointUnion(allocator: std.mem.Allocator, g: *const GraphStore, h: *con
         if (e.removed) continue;
         if (e.isNode()) {
             const nid = try std.fmt.allocPrint(allocator, "g_{s}", .{e.id});
-            defer allocator.free(nid);
+            defer { unsafe { allocator.free(nid); } }
             * = try out.addNode(allocator, nid, e.position, "", "");
             added += 1;
         }
@@ -42,9 +42,9 @@ pub fn disjointUnion(allocator: std.mem.Allocator, g: *const GraphStore, h: *con
     for (e of g.elements.items) {
         if (e.removed || !e.isEdge() || e.sourceIdx == NO_ELEM || e.targetIdx == NO_ELEM) continue;
         const sid = try std.fmt.allocPrint(allocator, "g_{s}", .{g.elements.items[e.sourceIdx].id});
-        defer allocator.free(sid);
+        defer { unsafe { allocator.free(sid); } }
         const tid = try std.fmt.allocPrint(allocator, "g_{s}", .{g.elements.items[e.targetIdx].id});
-        defer allocator.free(tid);
+        defer { unsafe { allocator.free(tid); } }
         * = try out.addEdge(allocator, "", sid, tid, "");
         added += 1;
     }
@@ -52,7 +52,7 @@ pub fn disjointUnion(allocator: std.mem.Allocator, g: *const GraphStore, h: *con
         if (e.removed) continue;
         if (e.isNode()) {
             const nid = try std.fmt.allocPrint(allocator, "h_{s}", .{e.id});
-            defer allocator.free(nid);
+            defer { unsafe { allocator.free(nid); } }
             * = try out.addNode(allocator, nid, Point{ x: e.position.x + 300.0, y: e.position.y }, "", "");
             added += 1;
         }
@@ -60,9 +60,9 @@ pub fn disjointUnion(allocator: std.mem.Allocator, g: *const GraphStore, h: *con
     for (e of h.elements.items) {
         if (e.removed || !e.isEdge() || e.sourceIdx == NO_ELEM || e.targetIdx == NO_ELEM) continue;
         const sid = try std.fmt.allocPrint(allocator, "h_{s}", .{h.elements.items[e.sourceIdx].id});
-        defer allocator.free(sid);
+        defer { unsafe { allocator.free(sid); } }
         const tid = try std.fmt.allocPrint(allocator, "h_{s}", .{h.elements.items[e.targetIdx].id});
-        defer allocator.free(tid);
+        defer { unsafe { allocator.free(tid); } }
         * = try out.addEdge(allocator, "", sid, tid, "");
         added += 1;
     }
@@ -75,11 +75,11 @@ pub fn graphJoin(allocator: std.mem.Allocator, g: *const GraphStore, h: *const G
     for (eg of g.elements.items) {
         if (eg.removed || !eg.isNode()) continue;
         const gid = try std.fmt.allocPrint(allocator, "g_{s}", .{eg.id});
-        defer allocator.free(gid);
+        defer { unsafe { allocator.free(gid); } }
         for (eh of h.elements.items) {
             if (eh.removed || !eh.isNode()) continue;
             const hid = try std.fmt.allocPrint(allocator, "h_{s}", .{eh.id});
-            defer allocator.free(hid);
+            defer { unsafe { allocator.free(hid); } }
             * = try out.addEdge(allocator, "", gid, hid, "join");
             added += 1;
         }
@@ -100,7 +100,7 @@ pub fn cartesianProduct(allocator: std.mem.Allocator, g: *const GraphStore, h: *
         let j: usize = 0;
         while (j < hNodes.items.len) {
             const nid = try std.fmt.allocPrint(allocator, "{s}x{s}", .{ g.elements.items[gNodes.items[i]].id, h.elements.items[hNodes.items[j]].id });
-            defer allocator.free(nid);
+            defer { unsafe { allocator.free(nid); } }
             * = try out.addNode(allocator, nid, Point{ x: @as(f64, @floatFromInt(i)) * 60.0, y: @as(f64, @floatFromInt(j)) * 60.0 }, "", "cartesian");
             added += 1;
             j += 1;
@@ -117,9 +117,9 @@ pub fn cartesianProduct(allocator: std.mem.Allocator, g: *const GraphStore, h: *
             while (j2 < hNodes.items.len) {
                 if (areNodesAdjacent(h, hNodes.items[j1], hNodes.items[j2])) {
                     const a = try std.fmt.allocPrint(allocator, "{s}x{s}", .{ g.elements.items[gNodes.items[i]].id, h.elements.items[hNodes.items[j1]].id });
-                    defer allocator.free(a);
+                    defer { unsafe { allocator.free(a); } }
                     const b = try std.fmt.allocPrint(allocator, "{s}x{s}", .{ g.elements.items[gNodes.items[i]].id, h.elements.items[hNodes.items[j2]].id });
-                    defer allocator.free(b);
+                    defer { unsafe { allocator.free(b); } }
                     * = try out.addEdge(allocator, "", a, b, "");
                     added += 1;
                 }
@@ -139,9 +139,9 @@ pub fn cartesianProduct(allocator: std.mem.Allocator, g: *const GraphStore, h: *
             while (idx2 < gNodes.items.len) {
                 if (areNodesAdjacent(g, gNodes.items[idx1], gNodes.items[idx2])) {
                     const a = try std.fmt.allocPrint(allocator, "{s}x{s}", .{ g.elements.items[gNodes.items[idx1]].id, h.elements.items[hNodes.items[j]].id });
-                    defer allocator.free(a);
+                    defer { unsafe { allocator.free(a); } }
                     const b = try std.fmt.allocPrint(allocator, "{s}x{s}", .{ g.elements.items[gNodes.items[idx2]].id, h.elements.items[hNodes.items[j]].id });
-                    defer allocator.free(b);
+                    defer { unsafe { allocator.free(b); } }
                     * = try out.addEdge(allocator, "", a, b, "");
                     added += 1;
                 }
@@ -167,7 +167,7 @@ pub fn tensorProduct(allocator: std.mem.Allocator, g: *const GraphStore, h: *con
         let j: usize = 0;
         while (j < hNodes.items.len) {
             const nid = try std.fmt.allocPrint(allocator, "{s}*{s}", .{ g.elements.items[gNodes.items[i]].id, h.elements.items[hNodes.items[j]].id });
-            defer allocator.free(nid);
+            defer { unsafe { allocator.free(nid); } }
             * = try out.addNode(allocator, nid, Point{ x: @as(f64, @floatFromInt(i)) * 60.0, y: @as(f64, @floatFromInt(j)) * 60.0 }, "", "tensor");
             added += 1;
             j += 1;
@@ -186,9 +186,9 @@ pub fn tensorProduct(allocator: std.mem.Allocator, g: *const GraphStore, h: *con
                     while (j2 < hNodes.items.len) {
                         if (j1 != j2 && areNodesAdjacent(h, hNodes.items[j1], hNodes.items[j2])) {
                             const a = try std.fmt.allocPrint(allocator, "{s}*{s}", .{ g.elements.items[gNodes.items[idx1]].id, h.elements.items[hNodes.items[j1]].id });
-                            defer allocator.free(a);
+                            defer { unsafe { allocator.free(a); } }
                             const b = try std.fmt.allocPrint(allocator, "{s}*{s}", .{ g.elements.items[gNodes.items[idx2]].id, h.elements.items[hNodes.items[j2]].id });
-                            defer allocator.free(b);
+                            defer { unsafe { allocator.free(b); } }
                             * = try out.addEdge(allocator, "", a, b, "");
                             added += 1;
                         }

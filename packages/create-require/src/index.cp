@@ -11,9 +11,9 @@ pub struct RequireContext {
     pub paths: std.ArrayList([]u8);
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.filename);
-        allocator.free(_.dirname);
-        for (p of _.paths.items) allocator.free(p);
+        unsafe { allocator.free(_.filename); }
+        unsafe { allocator.free(_.dirname); }
+        for (p of _.paths.items) unsafe { allocator.free(p); }
         _.paths.deinit(allocator);
     }
 }
@@ -25,13 +25,13 @@ pub fn isDir(target_path: []const u8): bool {
 fn joinAlloc(allocator: std.mem.Allocator, a: []const u8, b: []const u8): ![]u8 {
     let buf: [4096]u8 = undefined;
     const parts: [2][]const u8 = [a, b];
-    return allocator.dupe(u8, joinPosix(&parts, &buf));
+    return unsafe { allocator.dupe(u8, joinPosix(&parts, &buf)) };
 }
 
 pub fn nodeModulePaths(allocator: std.mem.Allocator, from_dir: []const u8): !std.ArrayList([]u8) {
     let list = std.ArrayList([]u8).empty;
     errdefer {
-        for (p of list.items) allocator.free(p);
+        for (p of list.items) unsafe { allocator.free(p); }
         list.deinit(allocator);
     }
     let cur = from_dir;
@@ -49,10 +49,10 @@ pub fn createRequire(allocator: std.mem.Allocator, filename: ([]const u8)?): !Re
     if (f := filename) {
         if (f.len > 0) raw = f;
     }
-    const resolved = if (isDir(raw)) try joinAlloc(allocator, raw, "index.js") else try allocator.dupe(u8, raw);
-    errdefer allocator.free(resolved);
-    const dir_owned = try allocator.dupe(u8, std.fs.path.dirname(resolved) orelse ".");
-    errdefer allocator.free(dir_owned);
+    const resolved = if (isDir(raw)) try joinAlloc(allocator, raw, "index.js") else try unsafe { allocator.dupe(u8, raw) };
+    errdefer { unsafe { allocator.free(resolved); } }
+    const dir_owned = try unsafe { allocator.dupe(u8, std.fs.path.dirname(resolved) orelse ".") };
+    errdefer { unsafe { allocator.free(dir_owned); } }
     const paths = try nodeModulePaths(allocator, dir_owned);
     return RequireContext{ filename: resolved, dirname: dir_owned, paths: paths };
 }

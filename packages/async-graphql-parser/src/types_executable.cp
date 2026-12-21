@@ -110,19 +110,19 @@ pub struct Selection {
     inline_fragment: (*InlineFragment)?,
 
     pub static fn fromField(alloc: std.mem.Allocator, f: Field): !Selection {
-        let p = try alloc.create(Field);
+        let p = try unsafe { alloc.create(Field) };
         p.* = f;
         return Selection { kind: SelectionKind.Field, field: p, fragment_spread: null, inline_fragment: null };
     }
 
     pub static fn fromFragmentSpread(alloc: std.mem.Allocator, fs: FragmentSpread): !Selection {
-        let p = try alloc.create(FragmentSpread);
+        let p = try unsafe { alloc.create(FragmentSpread) };
         p.* = fs;
         return Selection { kind: SelectionKind.FragmentSpread, field: null, fragment_spread: p, inline_fragment: null };
     }
 
     pub static fn fromInlineFragment(alloc: std.mem.Allocator, inf: InlineFragment): !Selection {
-        let p = try alloc.create(InlineFragment);
+        let p = try unsafe { alloc.create(InlineFragment) };
         p.* = inf;
         return Selection { kind: SelectionKind.InlineFragment, field: null, fragment_spread: null, inline_fragment: p };
     }
@@ -130,17 +130,17 @@ pub struct Selection {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (p := _.field) {
             p.deinit(alloc);
-            alloc.destroy(p);
+            unsafe { alloc.destroy(p); }
             _.field = null;
         }
         if (p := _.fragment_spread) {
             p.deinit(alloc);
-            alloc.destroy(p);
+            unsafe { alloc.destroy(p); }
             _.fragment_spread = null;
         }
         if (p := _.inline_fragment) {
             p.deinit(alloc);
-            alloc.destroy(p);
+            unsafe { alloc.destroy(p); }
             _.inline_fragment = null;
         }
     }

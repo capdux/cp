@@ -45,7 +45,7 @@ pub struct XMLBuilderCB {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.stack.items.len) {
-            _.alloc.free(_.stack.items[i].name);
+            unsafe { _.alloc.free(_.stack.items[i].name); }
             i += 1;
         }
         _.stack.deinit(_.alloc);
@@ -154,9 +154,9 @@ pub struct XMLBuilderCB {
         }
         try _.emit("<");
         try _.emit(name);
-        const dup_name = _.alloc.dupe(u8, name) catch return XmlBuilderError.OutOfMemory;
+        const dup_name = unsafe { _.alloc.dupe(u8, name) } catch return XmlBuilderError.OutOfMemory;
         _.stack.append(_.alloc, OpenFrame{ .name = dup_name }) catch {
-            _.alloc.free(dup_name);
+            unsafe { _.alloc.free(dup_name); }
             return XmlBuilderError.OutOfMemory;
         };
         _.started = true;
@@ -176,9 +176,9 @@ pub struct XMLBuilderCB {
         try appendJsonEscaped(_.alloc, &key_buf, name);
         try _.emit(key_buf.items);
         try _.emit(":{");
-        const dup_name = _.alloc.dupe(u8, name) catch return XmlBuilderError.OutOfMemory;
+        const dup_name = unsafe { _.alloc.dupe(u8, name) } catch return XmlBuilderError.OutOfMemory;
         _.stack.append(_.alloc, OpenFrame{ .name = dup_name, .tag_closed = true }) catch {
-            _.alloc.free(dup_name);
+            unsafe { _.alloc.free(dup_name); }
             return XmlBuilderError.OutOfMemory;
         };
         _.started = true;
@@ -195,9 +195,9 @@ pub struct XMLBuilderCB {
         }
         try _.emit(name);
         try _.emit(":");
-        const dup_name = _.alloc.dupe(u8, name) catch return XmlBuilderError.OutOfMemory;
+        const dup_name = unsafe { _.alloc.dupe(u8, name) } catch return XmlBuilderError.OutOfMemory;
         _.stack.append(_.alloc, OpenFrame{ .name = dup_name, .tag_closed = true }) catch {
-            _.alloc.free(dup_name);
+            unsafe { _.alloc.free(dup_name); }
             return XmlBuilderError.OutOfMemory;
         };
         _.started = true;
@@ -213,7 +213,7 @@ pub struct XMLBuilderCB {
             let kb = std.ArrayList(u8).empty;
             defer kb.deinit(_.alloc);
             const full_k = std.fmt.allocPrint(_.alloc, "{s}{s}", .{ _.opts.convert.att, name }) catch return XmlBuilderError.OutOfMemory;
-            defer _.alloc.free(full_k);
+            defer { unsafe { _.alloc.free(full_k); } }
             try appendJsonEscaped(_.alloc, &kb, full_k);
             try _.emit(kb.items);
             try _.emit(":");
@@ -239,7 +239,7 @@ pub struct XMLBuilderCB {
         }
         if (_.stack.items[top_idx].tag_closed) return XmlBuilderError.InvalidNodeOperation;
         const enc = try encodeAttributeValue(_.alloc, value, _.opts.no_double_encoding);
-        defer _.alloc.free(enc);
+        defer { unsafe { _.alloc.free(enc); } }
         try _.emit(" ");
         try _.emit(name);
         try _.emit("=\"");
@@ -272,7 +272,7 @@ pub struct XMLBuilderCB {
         }
         try _.ensureParentClosed();
         const enc = try encodeTextValue(_.alloc, content, _.opts.no_double_encoding);
-        defer _.alloc.free(enc);
+        defer { unsafe { _.alloc.free(enc); } }
         try _.emit(enc);
         return _;
     }
@@ -319,7 +319,7 @@ pub struct XMLBuilderCB {
     pub fn up(*_): (*XMLBuilderCB) ! XmlBuilderError {
         if (_.stack.items.len == 0) return _;
         const frame = _.stack.pop().?;
-        defer _.alloc.free(frame.name);
+        defer { unsafe { _.alloc.free(frame.name); } }
 
         if (_.opts.format == SerializeFormat.Json) {
             try _.emit("}");

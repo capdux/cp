@@ -2,6 +2,8 @@
 // Ported from contrib/copy-tex/katex2tex.ts
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct CopyDelimiters {
     inlineLeft: []const u8 = "$",
     inlineRight: []const u8 = "$",
@@ -110,28 +112,27 @@ pub fn katexHtmlToTex(
     delims: CopyDelimiters,
 ): ![]u8 {
     const anns = try findAllTexAnnotations(allocator, html);
-    defer allocator.free(anns);
+    defer { unsafe { allocator.free(anns); } }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < anns.len) {
-        if (i > 0) try out.append(allocator, ' ');
+        if (i > 0) try out.appendByte(' ');
         const ann = anns[i];
         const unesc = try unescapeHtmlEntities(allocator, ann.tex);
-        defer allocator.free(unesc);
+        defer { unsafe { allocator.free(unesc); } }
         if (ann.isDisplay) {
-            try out.appendSlice(allocator, delims.displayLeft);
-            try out.appendSlice(allocator, unesc);
-            try out.appendSlice(allocator, delims.displayRight);
+            try out.appendSlice(delims.displayLeft);
+            try out.appendSlice(unesc);
+            try out.appendSlice(delims.displayRight);
         } else {
-            try out.appendSlice(allocator, delims.inlineLeft);
-            try out.appendSlice(allocator, unesc);
-            try out.appendSlice(allocator, delims.inlineRight);
+            try out.appendSlice(delims.inlineLeft);
+            try out.appendSlice(unesc);
+            try out.appendSlice(delims.inlineRight);
         }
         i += 1;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

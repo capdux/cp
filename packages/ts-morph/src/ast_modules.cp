@@ -261,7 +261,7 @@ pub fn resolveModuleSpecifier(
 
     const base_dir = if (is_rel) getDirName(from_file_path) else if (base_url.len > 0) base_url else return null;
     const raw_target = try resolvePath(alloc, base_dir, specifier);
-    defer alloc.free(raw_target);
+    defer { unsafe { alloc.free(raw_target); } }
 
     // Candidate extensions in TypeScript resolution priority order
     const exts: [12]string = .{ "", ".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.d.ts", "/index.js" };
@@ -270,7 +270,7 @@ pub fn resolveModuleSpecifier(
         if (fs.fileExistsSync(candidate)) {
             return candidate;
         }
-        alloc.free(candidate);
+        unsafe { alloc.free(candidate); }
     }
 
     // Handle NodeNext `.js` -> `.ts` remapping
@@ -278,10 +278,10 @@ pub fn resolveModuleSpecifier(
         const stem = raw_target[0 .. raw_target.len - 3];
         const ts_cand = try std.fmt.allocPrint(alloc, "{s}.ts", .{stem});
         if (fs.fileExistsSync(ts_cand)) return ts_cand;
-        alloc.free(ts_cand);
+        unsafe { alloc.free(ts_cand); }
         const tsx_cand = try std.fmt.allocPrint(alloc, "{s}.tsx", .{stem});
         if (fs.fileExistsSync(tsx_cand)) return tsx_cand;
-        alloc.free(tsx_cand);
+        unsafe { alloc.free(tsx_cand); }
     }
 
     return null;

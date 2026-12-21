@@ -2,6 +2,8 @@
 // Operates on `Instructions` produced by `compiler/codegen.cp`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MjError, ErrorKind, Result } from "../error.cp";
 import { Value, ValueKind } from "../value/value_core.cp";
 import { opAdd, opSub, opMul, opDiv, opIntDiv, opRem, opPow, opNeg, opStringConcat, opEq, opNe } from "../value/value_ops.cp";
@@ -156,8 +158,8 @@ pub fn optimizeInstructions(alloc: std.mem.Allocator, instrs: *Instructions): Op
     if (n == 0) return report;
 
     // Mark all jump targets so we never fold across a basic block boundary
-    let is_target = alloc.alloc(bool, n + 1)?;
-    defer alloc.free(is_target);
+    let is_target = unsafe { alloc.alloc(bool, n + 1) }?;
+    defer { unsafe { alloc.free(is_target); } }
     @memset(is_target, false);
 
     let i: usize = 0;
@@ -238,10 +240,9 @@ pub fn optimizeInstructions(alloc: std.mem.Allocator, instrs: *Instructions): Op
             instrs.code.items[p + 1].kind == InstructionKind.EmitRaw)
         {
             const next = instrs.code.items[p + 1];
-            let combined: std.ArrayListUnmanaged(u8) = .empty;
-            defer combined.deinit(alloc);
-            combined.appendSlice(alloc, cur.name)?;
-            combined.appendSlice(alloc, next.name)?;
+            let combined = OwnedBytes.init(alloc);
+            combined.appendSlice(cur.name)?;
+            combined.appendSlice(next.name)?;
             const interned = instrs.internStr(alloc, combined.items)?;
             instrs.code.items[p].name = interned;
             instrs.code.items[p + 1] = Instruction{ kind: InstructionKind.Nop, span: next.span };

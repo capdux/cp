@@ -330,7 +330,7 @@ pub fn FixedBytes(comptime N: usize): type {
         }
 
         pub fn toJsonString(alloc: std.mem.Allocator): ![]u8 {
-            let out = alloc.alloc(u8, N * 2 + 4)?;
+            let out = unsafe { alloc.alloc(u8, N * 2 + 4) }?;
             out[0] = '"';
             const hex_buf = _.toHexPrefixedBuffer();
             @memcpy(out[1..(1 + hex_buf.len)], &hex_buf);
@@ -462,7 +462,7 @@ pub fn concatFixed(comptime A: usize, comptime B: usize, a: FixedBytes(A), b: Fi
 
 // Flatten a slice of FixedBytes(N) into a contiguous byte slice (matching bits/flatten.rs)
 pub fn flattenFixedBytes(comptime N: usize, alloc: std.mem.Allocator, items: []const FixedBytes(N)): ![]u8 {
-    let out = alloc.alloc(u8, items.len * N)?;
+    let out = unsafe { alloc.alloc(u8, items.len * N) }?;
     let i: usize = 0;
     while (i < items.len) {
         @memcpy(out[(i * N)..((i + 1) * N)], &items[i].bytes);
@@ -477,7 +477,7 @@ pub fn unflattenFixedBytes(comptime N: usize, alloc: std.mem.Allocator, raw: []c
         return AlloyErr.InvalidFixedBytesLength;
     }
     const count = raw.len / N;
-    let out = alloc.alloc(FixedBytes(N), count)?;
+    let out = unsafe { alloc.alloc(FixedBytes(N), count) }?;
     let i: usize = 0;
     while (i < count) {
         @memcpy(&out[i].bytes, raw[(i * N)..((i + 1) * N)]);

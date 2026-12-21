@@ -76,12 +76,12 @@ pub fn appendDisplayValue(
         .bool => try out.appendSlice(alloc, if (value) "true" else "false"),
         .int, .comptime_int => {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{value});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .float, .comptime_float => {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{value});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .pointer => |ptr| {
@@ -89,13 +89,13 @@ pub fn appendDisplayValue(
                 try out.appendSlice(alloc, value);
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{any}", .{value});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             }
         },
         else => {
             const s = try std.fmt.allocPrint(alloc, "{any}", .{value});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
     }
@@ -114,12 +114,12 @@ pub fn appendDebugValue(
         .bool => try out.appendSlice(alloc, if (value) "true" else "false"),
         .int, .comptime_int => {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{value});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .float, .comptime_float => {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{value});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .pointer => |ptr| {
@@ -127,13 +127,13 @@ pub fn appendDebugValue(
                 try appendEscapedQuoted(alloc, out, value);
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{any}", .{value});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             }
         },
         else => {
             const s = try std.fmt.allocPrint(alloc, "{any}", .{value});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
     }
@@ -156,7 +156,7 @@ pub fn appendEscapedQuoted(
             else => {
                 if (b < 0x20) {
                     const esc = try std.fmt.allocPrint(alloc, "\\u00{x:0>2}", .{b});
-                    defer alloc.free(esc);
+                    defer { unsafe { alloc.free(esc); } }
                     try out.appendSlice(alloc, esc);
                 } else {
                     try out.append(alloc, b);

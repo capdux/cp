@@ -2,6 +2,8 @@
 // LineAnnotation, OUTPUT_REPLACEMENTS, UTF-8 & display-width utilities.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SgrStyle } from "cap:ansi";
 import { charWidth as uwCharWidth } from "unicode-width";
 import { Stylesheet } from "./stylesheet.cp";
@@ -569,21 +571,20 @@ pub fn trimEndNewlines(s: []const u8): []const u8 {
 /// Normalize control characters, tabs (`-> 4 spaces`), ZWJ, and bidi overrides in `s`.
 /// Always returns a newly allocated `[]u8` owned by `alloc`.
 pub fn normalizeWhitespace(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, s.len);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(s.len);
 
     let pos: usize = 0;
     while (pos < s.len) {
         const d = decodeUtf8At(s, pos);
         if (rep := lookupOutputReplacement(d.cp)) {
-            try out.appendSlice(alloc, rep);
+            try out.appendSlice(rep);
         } else {
-            try out.appendSlice(alloc, s[pos .. pos + d.len]);
+            try out.appendSlice(s[pos .. pos + d.len]);
         }
         pos += d.len;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Display column width of a single Unicode codepoint, matching `annotate-snippets`

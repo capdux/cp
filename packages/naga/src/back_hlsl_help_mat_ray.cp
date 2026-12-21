@@ -897,7 +897,7 @@ pub fn writeImmediateUnpackStmts(
             let i: u32 = 0;
             while (i < count) {
                 const elem_dst = try std.fmt.allocPrint(allocator, "{s}[{d}]", [dst_expr, i]);
-                defer allocator.free(elem_dst);
+                defer { unsafe { allocator.free(elem_dst); } }
                 try writeImmediateUnpackStmts(
                     allocator,
                     out,
@@ -945,7 +945,7 @@ pub fn writeImmediateUnpackStmts(
                     }
                 } else {
                     const field_dst = try std.fmt.allocPrint(allocator, "{s}.{s}", [dst_expr, mname]);
-                    defer allocator.free(field_dst);
+                    defer { unsafe { allocator.free(field_dst); } }
                     try writeImmediateUnpackStmts(
                         allocator,
                         out,

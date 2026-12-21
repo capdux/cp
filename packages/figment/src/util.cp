@@ -3,6 +3,8 @@
 // Mirrors `figment::util`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import { Value, FigmentDict } from "./value/value.cp";
 
@@ -15,13 +17,12 @@ pub fn nest(alloc: std.mem.Allocator, key: []const u8, value: Value): Value! {
     }
 
     // Collect non-empty segments from left to right
-    let segs = std.ArrayList([]const u8).empty;
-    defer segs.deinit(alloc);
+    let segs = ManagedVec<[]const u8>.init(alloc);
 
     let it = std.mem.splitScalar(u8, key, '.');
     while (seg := it.next()) {
         if (seg.len == 0) break;
-        segs.append(alloc, seg)?;
+        segs.push(seg)?;
     }
 
     if (segs.items.len == 0) {
@@ -63,14 +64,14 @@ pub fn dictToTuples(alloc: std.mem.Allocator, dict: FigmentDict): std.ArrayList(
     let list = std.ArrayList(KeyValuePair).empty;
     errdefer {
         for (*item of list.items) {
-            alloc.free(item.key);
+            unsafe { alloc.free(item.key); }
             item.value.deinit(alloc);
         }
         list.deinit(alloc);
     }
     for (entry of dict.items()) {
-        const k = alloc.dupe(u8, entry.key)?;
-        errdefer alloc.free(k);
+        const k = unsafe { alloc.dupe(u8, entry.key) }?;
+        errdefer { unsafe { alloc.free(k); } }
         const v = entry.value.clone(alloc)?;
         list.append(alloc, KeyValuePair{ key: k, value: v })?;
     }
@@ -154,22 +155,21 @@ fn pathHasRoot(path: []const u8): bool {
 }
 
 fn joinPathComps(alloc: std.mem.Allocator, comps: []const PathComp): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < comps.len) : (i += 1) {
         const c = comps[i];
         if (c.kind == .Root) {
-            out.append(alloc, '/')?;
+            out.appendByte('/')?;
         } else {
             if (out.items.len > 0 && out.items[out.items.len - 1] != '/') {
-                out.append(alloc, '/')?;
+                out.appendByte('/')?;
             }
-            out.appendSlice(alloc, c.text)?;
+            out.appendSlice(c.text)?;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Determines the relative path to `path` from `base`.
@@ -186,8 +186,7 @@ pub fn diffPaths(alloc: std.mem.Allocator, path: []const u8, base: []const u8): 
     let comps_b = splitPathComps(alloc, base)?;
     defer comps_b.deinit(alloc);
 
-    let result = std.ArrayList(PathComp).empty;
-    defer result.deinit(alloc);
+    let result = ManagedVec<PathComp>.init(alloc);
 
     let ia: usize = 0;
     let ib: usize = 0;
@@ -197,12 +196,12 @@ pub fn diffPaths(alloc: std.mem.Allocator, path: []const u8, base: []const u8): 
         if (!has_a && !has_b) break;
         if (has_a && !has_b) {
             while (ia < comps_a.items.len) : (ia += 1) {
-                result.append(alloc, comps_a.items[ia])?;
+                result.push(comps_a.items[ia])?;
             }
             break;
         }
         if (!has_a && has_b) {
-            result.append(alloc, PathComp{ kind: .ParentDir, text: ".." })?;
+            result.push(PathComp{ kind: .ParentDir, text: ".." })?;
             ib += 1;
             continue;
         }
@@ -212,19 +211,19 @@ pub fn diffPaths(alloc: std.mem.Allocator, path: []const u8, base: []const u8): 
             ia += 1;
             ib += 1;
         } else if (cb.kind == .CurDir) {
-            result.append(alloc, ca)?;
+            result.push(ca)?;
             ia += 1;
             ib += 1;
         } else if (cb.kind == .ParentDir) {
             return null;
         } else {
-            result.append(alloc, PathComp{ kind: .ParentDir, text: ".." })?;
+            result.push(PathComp{ kind: .ParentDir, text: ".." })?;
             ib += 1;
             while (ib < comps_b.items.len) : (ib += 1) {
-                result.append(alloc, PathComp{ kind: .ParentDir, text: ".." })?;
+                result.push(PathComp{ kind: .ParentDir, text: ".." })?;
             }
             while (ia < comps_a.items.len) : (ia += 1) {
-                result.append(alloc, comps_a.items[ia])?;
+                result.push(comps_a.items[ia])?;
             }
             break;
         }
@@ -244,23 +243,22 @@ pub fn dedotPath(alloc: std.mem.Allocator, path: []const u8): ([]u8)! {
     let raw = splitPathComps(alloc, path)?;
     defer raw.deinit(alloc);
 
-    let out = std.ArrayList(PathComp).empty;
-    defer out.deinit(alloc);
+    let out = ManagedVec<PathComp>.init(alloc);
 
     for (c of raw.items) {
         if (c.kind == .Root) {
             out.clearRetainingCapacity();
-            out.append(alloc, c)?;
+            out.push(c)?;
         } else if (c.kind == .CurDir) {
             continue;
         } else if (c.kind == .ParentDir) {
             if (out.items.len > 0 && out.items[out.items.len - 1].kind == .Normal) {
                 * = out.pop();
             } else if (out.items.len == 0 || out.items[out.items.len - 1].kind != .Root) {
-                out.append(alloc, c)?;
+                out.push(c)?;
             }
         } else {
-            out.append(alloc, c)?;
+            out.push(c)?;
         }
     }
 
@@ -282,12 +280,11 @@ pub fn splitDotPath(alloc: std.mem.Allocator, dot_path: []const u8): std.ArrayLi
 
 /// Joins path segments with `.`.
 pub fn joinDotPath(alloc: std.mem.Allocator, segs: []const []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < segs.len) : (i += 1) {
-        if (i > 0) out.append(alloc, '.')?;
-        out.appendSlice(alloc, segs[i])?;
+        if (i > 0) out.appendByte('.')?;
+        out.appendSlice(segs[i])?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

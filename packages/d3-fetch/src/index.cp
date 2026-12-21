@@ -1,6 +1,8 @@
 // Source: npm/d3-fetch@3.0.2 (https://github.com/d3/d3-fetch, ISC) | Upstream LOC: 82 -> CP LOC: 92 (112.2%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct FetchResponse {
     pub ok: bool,
     pub status: u16,
@@ -17,9 +19,9 @@ pub struct DsvTable {
     pub rows: [][][]const u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.columns);
-        for (r of _.rows) allocator.free(r);
-        allocator.free(_.rows);
+        unsafe { allocator.free(_.columns); }
+        for (r of _.rows) unsafe { allocator.free(r); }
+        unsafe { allocator.free(_.rows); }
     }
 }
 
@@ -45,21 +47,20 @@ pub fn responseJson(allocator: std.mem.Allocator, response: *const FetchResponse
 }
 
 pub fn parseDsv(allocator: std.mem.Allocator, delimiter: u8, input: []const u8): !DsvTable {
-    let lines = std.ArrayList([]const u8).empty;
-    defer lines.deinit(allocator);
+    let lines = ManagedVec<[]const u8>.init(allocator);
     let lit = std.mem.splitScalar(u8, input, '\n');
     while (raw := lit.next()) {
         const line = std.mem.trimEnd(u8, raw, "\r");
-        if (line.len > 0) try lines.append(allocator, line);
+        if (line.len > 0) try lines.push(line);
     }
     if (lines.items.len == 0) {
         return DsvTable {
-            columns: try allocator.alloc([]const u8, 0),
-            rows: try allocator.alloc([][]const u8, 0),
+            columns: try unsafe { allocator.alloc([]const u8, 0) },
+            rows: try unsafe { allocator.alloc([][]const u8, 0) },
         };
     }
     const cols = try splitLine(allocator, delimiter, lines.items[0]);
-    let rows = try allocator.alloc([][]const u8, lines.items.len - 1);
+    let rows = try unsafe { allocator.alloc([][]const u8, lines.items.len - 1) };
     for (i of 1..lines.items.len) {
         const u = @as(usize, @intCast(i));
         rows[u - 1] = try splitLine(allocator, delimiter, lines.items[u]);

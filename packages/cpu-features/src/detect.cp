@@ -1,5 +1,7 @@
 // cpu-features::detect — Unified `cpuFeatures()` entrypoint matching `npm/cpu-features` API
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { X86Features, X86Info, getX86Microarchitecture, x86MicroarchName } from "./x86_features.cp";
 import { Aarch64Features, Aarch64Info } from "./aarch64_features.cp";
@@ -102,7 +104,7 @@ pub struct CpuFeaturesResult {
             .ppc => try _.ppc.collectFlagNames(allocator),
             .mips => try _.mips.collectFlagNames(allocator),
             .riscv => try _.riscv.collectFlagNames(allocator),
-            else => try allocator.alloc([]const u8, 0),
+            else => try unsafe { allocator.alloc([]const u8, 0) },
         };
     }
 
@@ -150,25 +152,24 @@ pub struct CpuFeaturesResult {
 
     /// Serialize `CpuFeaturesResult` to a JSON object string matching `mscdex/cpu-features`.
     pub fn toJson(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "{\"arch\":\"");
-        try out.appendSlice(allocator, _.arch.name());
-        try out.appendSlice(allocator, "\",\"brand\":\"");
-        try out.appendSlice(allocator, _.brand);
-        try out.appendSlice(allocator, "\",\"uarch\":\"");
-        try out.appendSlice(allocator, _.uarch);
-        try out.appendSlice(allocator, "\",\"flags\":{");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("{\"arch\":\"");
+        try out.appendSlice(_.arch.name());
+        try out.appendSlice("\",\"brand\":\"");
+        try out.appendSlice(_.brand);
+        try out.appendSlice("\",\"uarch\":\"");
+        try out.appendSlice(_.uarch);
+        try out.appendSlice("\",\"flags\":{");
         const names = try _.flagNames(allocator);
-        defer allocator.free(names);
+        defer { unsafe { allocator.free(names); } }
         let i: usize = 0;
         while (i < names.len) : (i += 1) {
-            if (i > 0) try out.append(allocator, ',');
-            try out.append(allocator, '"');
-            try out.appendSlice(allocator, names[i]);
-            try out.appendSlice(allocator, "\":true");
+            if (i > 0) try out.appendByte(',');
+            try out.appendByte('"');
+            try out.appendSlice(names[i]);
+            try out.appendSlice("\":true");
         }
-        try out.appendSlice(allocator, "}}");
+        try out.appendSlice("}}");
         return try out.toOwnedSlice(allocator);
     }
 }

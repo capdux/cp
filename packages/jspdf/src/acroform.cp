@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 AcroForm interactive form fields (TextField, PasswordField, CheckBox, RadioButton, ComboBox, ListBox, EditBox, PushButton) and Appearance streams.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Color, JsPdfError } from "./types.cp";
 import { pdfEscape, appendF2, transformY } from "./utils.cp";
 
@@ -95,8 +97,8 @@ pub struct ChoiceOption {
     display_value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.export_value.len > 0) alloc.free(_.export_value);
-        if (_.display_value.len > 0) alloc.free(_.display_value);
+        if (_.export_value.len > 0) unsafe { alloc.free(_.export_value); }
+        if (_.display_value.len > 0) unsafe { alloc.free(_.display_value); }
     }
 }
 
@@ -114,8 +116,8 @@ pub struct RadioButtonOption {
     off_ap_obj_num: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.appearance_state.len > 0) alloc.free(_.appearance_state);
-        if (_.caption.len > 0) alloc.free(_.caption);
+        if (_.appearance_state.len > 0) unsafe { alloc.free(_.appearance_state); }
+        if (_.caption.len > 0) unsafe { alloc.free(_.caption); }
     }
 }
 
@@ -163,7 +165,7 @@ pub struct AcroFormField {
             .y = y,
             .w = w,
             .h = h,
-            .field_name = try alloc.dupe(u8, name),
+            .field_name = try unsafe { alloc.dupe(u8, name) },
         };
     }
 
@@ -181,7 +183,7 @@ pub struct AcroFormField {
             .y = y,
             .w = w,
             .h = h,
-            .field_name = try alloc.dupe(u8, name),
+            .field_name = try unsafe { alloc.dupe(u8, name) },
         };
     }
 
@@ -191,7 +193,7 @@ pub struct AcroFormField {
         flags = setBitForPdf(flags, 15); // NoToggleToOff (bit 15)
         return .{
             .kind = .RadioButton,
-            .field_name = try alloc.dupe(u8, name),
+            .field_name = try unsafe { alloc.dupe(u8, name) },
             .field_flags = flags,
         };
     }
@@ -205,7 +207,7 @@ pub struct AcroFormField {
             .y = y,
             .w = w,
             .h = h,
-            .field_name = try alloc.dupe(u8, name),
+            .field_name = try unsafe { alloc.dupe(u8, name) },
             .field_flags = flags,
         };
     }
@@ -224,16 +226,16 @@ pub struct AcroFormField {
             .y = y,
             .w = w,
             .h = h,
-            .field_name = try alloc.dupe(u8, name),
+            .field_name = try unsafe { alloc.dupe(u8, name) },
         };
     }
 
     pub static fn initPushButton(alloc: std.mem.Allocator, name: []const u8, caption: []const u8, x: f64, y: f64, w: f64, h: f64): !AcroFormField {
         let flags: u32 = 0;
         flags = setBitForPdf(flags, 17); // Pushbutton flag (bit 17)
-        const name_copy = try alloc.dupe(u8, name);
-        errdefer alloc.free(name_copy);
-        const cap_copy = try alloc.dupe(u8, caption);
+        const name_copy = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(name_copy); } }
+        const cap_copy = try unsafe { alloc.dupe(u8, caption) };
         return .{
             .kind = .PushButton,
             .x = x,
@@ -247,12 +249,12 @@ pub struct AcroFormField {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.field_name.len > 0) alloc.free(_.field_name);
-        if (_.value.len > 0) alloc.free(_.value);
-        if (_.default_value.len > 0) alloc.free(_.default_value);
-        if (_.caption.len > 0) alloc.free(_.caption);
-        if (_.font_name.len > 0) alloc.free(_.font_name);
-        if (_.font_style.len > 0) alloc.free(_.font_style);
+        if (_.field_name.len > 0) unsafe { alloc.free(_.field_name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
+        if (_.default_value.len > 0) unsafe { alloc.free(_.default_value); }
+        if (_.caption.len > 0) unsafe { alloc.free(_.caption); }
+        if (_.font_name.len > 0) unsafe { alloc.free(_.font_name); }
+        if (_.font_style.len > 0) unsafe { alloc.free(_.font_style); }
         let i: usize = 0;
         while (i < _.options.items.len) {
             _.options.items[i].deinit(alloc);
@@ -268,13 +270,13 @@ pub struct AcroFormField {
     }
 
     pub fn setValue(*_, alloc: std.mem.Allocator, val: []const u8): !void {
-        if (_.value.len > 0) alloc.free(_.value);
-        _.value = try alloc.dupe(u8, val);
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
+        _.value = try unsafe { alloc.dupe(u8, val) };
     }
 
     pub fn setDefaultValue(*_, alloc: std.mem.Allocator, val: []const u8): !void {
-        if (_.default_value.len > 0) alloc.free(_.default_value);
-        _.default_value = try alloc.dupe(u8, val);
+        if (_.default_value.len > 0) unsafe { alloc.free(_.default_value); }
+        _.default_value = try unsafe { alloc.dupe(u8, val) };
     }
 
     pub fn setReadOnly(*_, v: bool) {
@@ -326,9 +328,9 @@ pub struct AcroFormField {
     }
 
     pub fn addOption(*_, alloc: std.mem.Allocator, export_val: []const u8, display_val: []const u8): !void {
-        const ev = try alloc.dupe(u8, export_val);
-        errdefer alloc.free(ev);
-        const dv = try alloc.dupe(u8, display_val);
+        const ev = try unsafe { alloc.dupe(u8, export_val) };
+        errdefer { unsafe { alloc.free(ev); } }
+        const dv = try unsafe { alloc.dupe(u8, display_val) };
         try _.options.append(alloc, .{ .export_value = ev, .display_value = dv });
     }
 
@@ -342,7 +344,7 @@ pub struct AcroFormField {
         appearance_state: []const u8,
         checked: bool,
     ): !usize {
-        const ap_copy = try alloc.dupe(u8, appearance_state);
+        const ap_copy = try unsafe { alloc.dupe(u8, appearance_state) };
         const idx = _.radio_options.items.len;
         try _.radio_options.append(alloc, .{
             .x = x,
@@ -374,7 +376,7 @@ pub fn buildCheckBoxAppearanceOff(alloc: std.mem.Allocator, w_pt: f64, h_pt: f64
 
 pub fn buildPushButtonAppearance(alloc: std.mem.Allocator, w_pt: f64, h_pt: f64, caption: []const u8): ![]u8 {
     const esc = try pdfEscape(alloc, caption);
-    defer alloc.free(esc);
+    defer { unsafe { alloc.free(esc); } }
     const font_size = @min(h_pt * 0.6, 12.0);
     const ty = (h_pt - font_size) / 2.0 + 2.0;
     return std.fmt.allocPrint(
@@ -386,7 +388,7 @@ pub fn buildPushButtonAppearance(alloc: std.mem.Allocator, w_pt: f64, h_pt: f64,
 
 pub fn buildTextFieldAppearance(alloc: std.mem.Allocator, w_pt: f64, h_pt: f64, text: []const u8, font_size_in: f64): ![]u8 {
     const esc = try pdfEscape(alloc, text);
-    defer alloc.free(esc);
+    defer { unsafe { alloc.free(esc); } }
     const font_size = if (font_size_in > 0.0) font_size_in else @min(h_pt * 0.65, 12.0);
     const ty = @max((h_pt - font_size) / 2.0 + 1.0, 2.0);
     return std.fmt.allocPrint(
@@ -449,7 +451,7 @@ pub struct AcroFormRegistry {
         try out.appendSlice(alloc, field.kind.pdfFieldType());
 
         const esc_name = try pdfEscape(alloc, field.field_name);
-        defer alloc.free(esc_name);
+        defer { unsafe { alloc.free(esc_name); } }
         try out.appendSlice(alloc, " /T (");
         try out.appendSlice(alloc, esc_name);
         try out.append(alloc, ')');
@@ -467,18 +469,18 @@ pub struct AcroFormRegistry {
         }
 
         const flags_s = try std.fmt.allocPrint(alloc, " /F {d} /Ff {d}", .{ field.annot_flags, field.field_flags });
-        defer alloc.free(flags_s);
+        defer { unsafe { alloc.free(flags_s); } }
         try out.appendSlice(alloc, flags_s);
 
         if (field.text_align != .Left) {
             const q_s = try std.fmt.allocPrint(alloc, " /Q {d}", .{field.text_align.pdfCode()});
-            defer alloc.free(q_s);
+            defer { unsafe { alloc.free(q_s); } }
             try out.appendSlice(alloc, q_s);
         }
 
         if (field.max_length > 0 and (field.kind == .TextField or field.kind == .PasswordField)) {
             const ml_s = try std.fmt.allocPrint(alloc, " /MaxLen {d}", .{field.max_length});
-            defer alloc.free(ml_s);
+            defer { unsafe { alloc.free(ml_s); } }
             try out.appendSlice(alloc, ml_s);
         }
 
@@ -493,7 +495,7 @@ pub struct AcroFormRegistry {
                 @as(f64, @floatFromInt(rgb[2])) / 255.0,
             },
         );
-        defer alloc.free(da_s);
+        defer { unsafe { alloc.free(da_s); } }
         try out.appendSlice(alloc, da_s);
 
         if (field.kind == .CheckBox) {
@@ -504,7 +506,7 @@ pub struct AcroFormRegistry {
             try out.appendSlice(alloc, state);
         } else if (field.value.len > 0) {
             const esc_val = try pdfEscape(alloc, field.value);
-            defer alloc.free(esc_val);
+            defer { unsafe { alloc.free(esc_val); } }
             try out.appendSlice(alloc, " /V (");
             try out.appendSlice(alloc, esc_val);
             try out.append(alloc, ')');
@@ -512,7 +514,7 @@ pub struct AcroFormRegistry {
 
         if (field.default_value.len > 0) {
             const esc_dv = try pdfEscape(alloc, field.default_value);
-            defer alloc.free(esc_dv);
+            defer { unsafe { alloc.free(esc_dv); } }
             try out.appendSlice(alloc, " /DV (");
             try out.appendSlice(alloc, esc_dv);
             try out.append(alloc, ')');
@@ -522,9 +524,9 @@ pub struct AcroFormRegistry {
             try out.appendSlice(alloc, " /Opt [");
             for (opt of field.options.items) {
                 const ev = try pdfEscape(alloc, opt.export_value);
-                defer alloc.free(ev);
+                defer { unsafe { alloc.free(ev); } }
                 const dv = try pdfEscape(alloc, opt.display_value);
-                defer alloc.free(dv);
+                defer { unsafe { alloc.free(dv); } }
                 try out.appendSlice(alloc, " [(");
                 try out.appendSlice(alloc, ev);
                 try out.appendSlice(alloc, ") (");
@@ -538,7 +540,7 @@ pub struct AcroFormRegistry {
             try out.appendSlice(alloc, " /MK <<");
             if (field.caption.len > 0) {
                 const esc_c = try pdfEscape(alloc, field.caption);
-                defer alloc.free(esc_c);
+                defer { unsafe { alloc.free(esc_c); } }
                 try out.appendSlice(alloc, " /CA (");
                 try out.appendSlice(alloc, esc_c);
                 try out.append(alloc, ')');
@@ -550,7 +552,7 @@ pub struct AcroFormRegistry {
                     @as(f64, @floatFromInt(bg_rgb[1])) / 255.0,
                     @as(f64, @floatFromInt(bg_rgb[2])) / 255.0,
                 });
-                defer alloc.free(bg_s);
+                defer { unsafe { alloc.free(bg_s); } }
                 try out.appendSlice(alloc, bg_s);
             }
             if (bc := field.border_color) {
@@ -560,7 +562,7 @@ pub struct AcroFormRegistry {
                     @as(f64, @floatFromInt(bc_rgb[1])) / 255.0,
                     @as(f64, @floatFromInt(bc_rgb[2])) / 255.0,
                 });
-                defer alloc.free(bc_s);
+                defer { unsafe { alloc.free(bc_s); } }
                 try out.appendSlice(alloc, bc_s);
             }
             try out.appendSlice(alloc, " >>");
@@ -571,7 +573,7 @@ pub struct AcroFormRegistry {
             for (ro of field.radio_options.items) {
                 if (ro.object_number > 0) {
                     const ks = try std.fmt.allocPrint(alloc, "{d} 0 R ", .{ro.object_number});
-                    defer alloc.free(ks);
+                    defer { unsafe { alloc.free(ks); } }
                     try out.appendSlice(alloc, ks);
                 }
             }
@@ -585,11 +587,11 @@ pub struct AcroFormRegistry {
                     " /AP << /N << /On {d} 0 R /Off {d} 0 R >> >>",
                     .{ field.ap_normal_obj_num, field.ap_off_obj_num },
                 );
-                defer alloc.free(ap_s);
+                defer { unsafe { alloc.free(ap_s); } }
                 try out.appendSlice(alloc, ap_s);
             } else {
                 const ap_s = try std.fmt.allocPrint(alloc, " /AP << /N {d} 0 R >>", .{field.ap_normal_obj_num});
-                defer alloc.free(ap_s);
+                defer { unsafe { alloc.free(ap_s); } }
                 try out.appendSlice(alloc, ap_s);
             }
         }
@@ -600,19 +602,18 @@ pub struct AcroFormRegistry {
 
     /// Serialize the top-level `/AcroForm` dictionary referenced by the PDF Catalog.
     pub fn serializeAcroFormDict(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "<< /Fields [");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("<< /Fields [");
         for (f of _.fields.items) {
             if (f.object_number > 0) {
                 const fs = try std.fmt.allocPrint(alloc, "{d} 0 R ", .{f.object_number});
-                defer alloc.free(fs);
-                try out.appendSlice(alloc, fs);
+                defer { unsafe { alloc.free(fs); } }
+                try out.appendSlice(fs);
             }
         }
-        try out.appendSlice(alloc, "] /NeedAppearances ");
-        try out.appendSlice(alloc, if (_.need_appearances) "true" else "false");
-        try out.appendSlice(alloc, " /DR << /Font << /ZaDb << /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >> >> >> >>");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice("] /NeedAppearances ");
+        try out.appendSlice(if (_.need_appearances) "true" else "false");
+        try out.appendSlice(" /DR << /Font << /ZaDb << /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >> >> >> >>");
+        return out.toOwnedSlice();
     }
 }

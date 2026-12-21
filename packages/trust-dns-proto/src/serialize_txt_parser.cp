@@ -17,6 +17,8 @@ import { parseRData } from "./serialize_txt_rdata.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Result of parsing a DNS master zone file.
 pub struct ParsedZone {
     origin: Name = Name.root();
@@ -335,8 +337,7 @@ pub fn validateZone(zone: *const ParsedZone): ZoneValidationReport {
 
 /// Serialize a `ParsedZone` back into canonical BIND master zone file text.
 pub fn serializeZoneAlloc(alloc: std.mem.Allocator, zone: *const ParsedZone): ProtoErr![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let line_buf: [4096]u8 = [0; 4096];
 
@@ -345,14 +346,14 @@ pub fn serializeZoneAlloc(alloc: std.mem.Allocator, zone: *const ParsedZone): Pr
     const orig_s = zone.origin.formatInto(line_buf[pos..4096])?;
     pos += orig_s.len;
     pos = fmtStrInto(line_buf[0..4096], pos, "\n");
-    out.appendSlice(alloc, line_buf[0..pos]) catch return error.OutOfMemory;
+    out.appendSlice(line_buf[0..pos]) catch return error.OutOfMemory;
 
     // Emit $TTL header if present
     if (ttl := zone.default_ttl) {
         pos = fmtStrInto(line_buf[0..4096], 0, "$TTL ");
         pos = fmtU64Into(line_buf[0..4096], pos, ttl as u64);
         pos = fmtStrInto(line_buf[0..4096], pos, "\n");
-        out.appendSlice(alloc, line_buf[0..pos]) catch return error.OutOfMemory;
+        out.appendSlice(line_buf[0..pos]) catch return error.OutOfMemory;
     }
 
     // Emit all records and their RRSIGs
@@ -364,22 +365,22 @@ pub fn serializeZoneAlloc(alloc: std.mem.Allocator, zone: *const ParsedZone): Pr
         let j: usize = 0;
         while (j < recs.len) {
             const formatted = recs[j].formatInto(line_buf[0..4095])?;
-            out.appendSlice(alloc, formatted) catch return error.OutOfMemory;
-            out.append(alloc, '\n') catch return error.OutOfMemory;
+            out.appendSlice(formatted) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
             j += 1;
         }
         const sigs = rrset.rrsigsSlice();
         j = 0;
         while (j < sigs.len) {
             const formatted = sigs[j].formatInto(line_buf[0..4095])?;
-            out.appendSlice(alloc, formatted) catch return error.OutOfMemory;
-            out.append(alloc, '\n') catch return error.OutOfMemory;
+            out.appendSlice(formatted) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
             j += 1;
         }
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 // ============================================================================

@@ -3,6 +3,8 @@
 // Geometry (Point/Box/Circle), Binary Arrays, and custom TypeRegistry.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU16BE, readU32BE, readU64BE, writeU16BE, writeU32BE, writeU64BE } from "cap:bin";
 import { OID_DATE, OID_TIME, OID_TIMESTAMP, OID_TIMESTAMPTZ, OID_INTERVAL, OID_NUMERIC, OID_INET, OID_CIDR, PG_EPOCH_OFFSET_US } from "./types.cp";
 
@@ -131,37 +133,36 @@ pub const NUMERIC_NINF: u16 = 0xF000;
 
 /// Decode PostgreSQL binary NUMERIC (base-10000 digit groups) into canonical decimal string.
 pub fn decodeNumericBinary(alloc: std.mem.Allocator, data: []const u8): []u8! {
-    if (data.len < 8) return alloc.dupe(u8, "0");
+    if (data.len < 8) return unsafe { alloc.dupe(u8, "0") };
     const ndigits = (readU16BE(data, 0) ?? 0);
     const weight: i16 = @bitCast((readU16BE(data, 2) ?? 0));
     const sign = (readU16BE(data, 4) ?? 0);
     const dscale = (readU16BE(data, 6) ?? 0);
 
-    if (sign == NUMERIC_NAN) return alloc.dupe(u8, "NaN");
-    if (sign == NUMERIC_PINF) return alloc.dupe(u8, "Infinity");
-    if (sign == NUMERIC_NINF) return alloc.dupe(u8, "-Infinity");
+    if (sign == NUMERIC_NAN) return unsafe { alloc.dupe(u8, "NaN") };
+    if (sign == NUMERIC_PINF) return unsafe { alloc.dupe(u8, "Infinity") };
+    if (sign == NUMERIC_NINF) return unsafe { alloc.dupe(u8, "-Infinity") };
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    if (sign == NUMERIC_NEG) try out.append(alloc, '-');
+    let out = OwnedBytes.init(alloc);
+    if (sign == NUMERIC_NEG) try out.appendByte('-');
 
     if (ndigits == 0) {
-        try out.append(alloc, '0');
+        try out.appendByte('0');
         if (dscale > 0) {
-            try out.append(alloc, '.');
+            try out.appendByte('.');
             let z: u16 = 0;
             while (z < dscale) {
-                try out.append(alloc, '0');
+                try out.appendByte('0');
                 z += 1;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     // Integer part
     let dIdx: usize = 0;
     if (weight < 0) {
-        try out.append(alloc, '0');
+        try out.appendByte('0');
     } else {
         let w: i32 = 0;
         while (w <= i32(weight)) {
@@ -172,12 +173,12 @@ pub fn decodeNumericBinary(alloc: std.mem.Allocator, data: []const u8): []u8! {
             dIdx += 1;
             if (w == 0) {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{ grp });
-                defer alloc.free(s);
-                try out.appendSlice(alloc, s);
+                defer { unsafe { alloc.free(s); } }
+                try out.appendSlice(s);
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{d:0>4}", .{ grp });
-                defer alloc.free(s);
-                try out.appendSlice(alloc, s);
+                defer { unsafe { alloc.free(s); } }
+                try out.appendSlice(s);
             }
             w += 1;
         }
@@ -185,14 +186,14 @@ pub fn decodeNumericBinary(alloc: std.mem.Allocator, data: []const u8): []u8! {
 
     // Fractional part
     if (dscale > 0) {
-        try out.append(alloc, '.');
+        try out.appendByte('.');
         let fracWritten: u16 = 0;
         if (weight < -1) {
             let padGroups: i32 = -1 - i32(weight);
             while (padGroups > 0 && fracWritten < dscale) {
                 let k: u16 = 0;
                 while (k < 4 && fracWritten < dscale) {
-                    try out.append(alloc, '0');
+                    try out.appendByte('0');
                     fracWritten += 1;
                     k += 1;
                 }
@@ -206,16 +207,16 @@ pub fn decodeNumericBinary(alloc: std.mem.Allocator, data: []const u8): []u8! {
                 0;
             dIdx += 1;
             const s = try std.fmt.allocPrint(alloc, "{d:0>4}", .{ grp });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             let k: usize = 0;
             while (k < 4 && fracWritten < dscale) {
-                try out.append(alloc, s[k]);
+                try out.appendByte(s[k]);
                 fracWritten += 1;
                 k += 1;
             }
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// PostgreSQL INET / CIDR binary representation (AF_INET=2, AF_INET6=3).

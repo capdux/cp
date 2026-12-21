@@ -162,7 +162,7 @@ pub struct XMLWriter {
             try _.writeElement(dom, n, level);
         } else if (n.kind == NodeKind.Text) {
             const enc = try encodeTextValue(_.alloc, n.data, _.opts.no_double_encoding);
-            defer _.alloc.free(enc);
+            defer { unsafe { _.alloc.free(enc); } }
             try _.appendStr(enc);
         } else if (n.kind == NodeKind.CData) {
             try _.appendStr("<![CDATA[");
@@ -214,7 +214,7 @@ pub struct XMLWriter {
         while (a < n.attrs.items.len) {
             const attr = n.attrs.items[a];
             const enc_val = try encodeAttributeValue(_.alloc, attr.value, _.opts.no_double_encoding);
-            defer _.alloc.free(enc_val);
+            defer { unsafe { _.alloc.free(enc_val); } }
 
             const attr_total_len = 1 + attr.name.len + 2 + enc_val.len + 1;
             if (_.opts.pretty_print and _.opts.width > 0 and _.line_len + attr_total_len > _.opts.width) {
@@ -306,7 +306,7 @@ pub struct CanonicalXmlWriter {
         const n = dom.getNode(node_id);
         if (n.kind == NodeKind.Text or n.kind == NodeKind.CData) {
             const enc = try encodeTextValue(_.alloc, n.data, false);
-            defer _.alloc.free(enc);
+            defer { unsafe { _.alloc.free(enc); } }
             _.out.appendSlice(_.alloc, enc) catch return XmlBuilderError.OutOfMemory;
         } else if (n.kind == NodeKind.Comment) {
             if (_.with_comments) {
@@ -327,8 +327,8 @@ pub struct CanonicalXmlWriter {
             _.out.appendSlice(_.alloc, n.name) catch return XmlBuilderError.OutOfMemory;
 
             // Sort attribute indices: xmlns declarations first, then normal attributes alphabetically
-            let order = _.alloc.alloc(usize, n.attrs.items.len) catch return XmlBuilderError.OutOfMemory;
-            defer _.alloc.free(order);
+            let order = unsafe { _.alloc.alloc(usize, n.attrs.items.len) } catch return XmlBuilderError.OutOfMemory;
+            defer { unsafe { _.alloc.free(order); } }
             let idx: usize = 0;
             while (idx < order.len) { order[idx] = idx; idx += 1; }
 
@@ -355,7 +355,7 @@ pub struct CanonicalXmlWriter {
             while (idx < order.len) {
                 const attr = n.attrs.items[order[idx]];
                 const enc = try encodeAttributeValue(_.alloc, attr.value, false);
-                defer _.alloc.free(enc);
+                defer { unsafe { _.alloc.free(enc); } }
                 _.out.append(_.alloc, ' ') catch return XmlBuilderError.OutOfMemory;
                 _.out.appendSlice(_.alloc, attr.name) catch return XmlBuilderError.OutOfMemory;
                 _.out.appendSlice(_.alloc, "=\"") catch return XmlBuilderError.OutOfMemory;

@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Errors returned during JSON string deserialization.
 pub error SerdeStringError {
     ExpectedOpeningQuote,
@@ -14,31 +16,30 @@ pub error SerdeStringError {
 
 /// Serializes any UTF-8 string slice as a JSON string literal (`"..."`).
 pub fn serializeJsonStr(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '"');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('"');
     for (b of s) {
         switch (b) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            0x08 => try out.appendSlice(alloc, "\\b"),
-            0x0c => try out.appendSlice(alloc, "\\f"),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            0x08 => try out.appendSlice("\\b"),
+            0x0c => try out.appendSlice("\\f"),
             else => {
                 if (b < 0x20) {
                     const esc = try std.fmt.allocPrint(alloc, "\\u00{x:0>2}", .{b});
-                    defer alloc.free(esc);
-                    try out.appendSlice(alloc, esc);
+                    defer { unsafe { alloc.free(esc); } }
+                    try out.appendSlice(esc);
                 } else {
-                    try out.append(alloc, b);
+                    try out.appendByte(b);
                 }
             },
         }
     }
-    try out.append(alloc, '"');
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte('"');
+    return try out.toOwnedSlice();
 }
 
 fn hexVal(b: u8): u8? {
@@ -63,28 +64,27 @@ pub fn deserializeJsonStr(alloc: std.mem.Allocator, json: []const u8): SerdeStri
     if (trimmed.len < 2 || trimmed[0] != '"') {
         return SerdeStringError.ExpectedOpeningQuote;
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 1;
     while (i < trimmed.len) {
         const b = trimmed[i];
         if (b == '"') {
-            return out.toOwnedSlice(alloc) catch return SerdeStringError.OutOfMemory;
+            return out.toOwnedSlice() catch return SerdeStringError.OutOfMemory;
         }
         if (b == '\\') {
             i += 1;
             if (i >= trimmed.len) return SerdeStringError.UnterminatedString;
             const esc = trimmed[i];
             switch (esc) {
-                '"' => out.append(alloc, '"') catch return SerdeStringError.OutOfMemory,
-                '\\' => out.append(alloc, '\\') catch return SerdeStringError.OutOfMemory,
-                '/' => out.append(alloc, '/') catch return SerdeStringError.OutOfMemory,
-                'n' => out.append(alloc, '\n') catch return SerdeStringError.OutOfMemory,
-                'r' => out.append(alloc, '\r') catch return SerdeStringError.OutOfMemory,
-                't' => out.append(alloc, '\t') catch return SerdeStringError.OutOfMemory,
-                'b' => out.append(alloc, 0x08) catch return SerdeStringError.OutOfMemory,
-                'f' => out.append(alloc, 0x0c) catch return SerdeStringError.OutOfMemory,
+                '"' => out.appendByte('"') catch return SerdeStringError.OutOfMemory,
+                '\\' => out.appendByte('\\') catch return SerdeStringError.OutOfMemory,
+                '/' => out.appendByte('/') catch return SerdeStringError.OutOfMemory,
+                'n' => out.appendByte('\n') catch return SerdeStringError.OutOfMemory,
+                'r' => out.appendByte('\r') catch return SerdeStringError.OutOfMemory,
+                't' => out.appendByte('\t') catch return SerdeStringError.OutOfMemory,
+                'b' => out.appendByte(0x08) catch return SerdeStringError.OutOfMemory,
+                'f' => out.appendByte(0x0c) catch return SerdeStringError.OutOfMemory,
                 'u' => {
                     if (i + 4 >= trimmed.len) return SerdeStringError.InvalidUnicodeEscape;
                     const code = parseHex4(trimmed[i + 1 .. i + 5]) ?? return SerdeStringError.InvalidUnicodeEscape;
@@ -92,14 +92,14 @@ pub fn deserializeJsonStr(alloc: std.mem.Allocator, json: []const u8): SerdeStri
                     const enc_len = std.unicode.utf8Encode(@intCast(code), &enc) catch {
                         return SerdeStringError.InvalidUnicodeEscape;
                     };
-                    out.appendSlice(alloc, enc[0..enc_len]) catch return SerdeStringError.OutOfMemory;
+                    out.appendSlice(enc[0..enc_len]) catch return SerdeStringError.OutOfMemory;
                     i += 4;
                 },
                 else => return SerdeStringError.InvalidEscape,
             }
             i += 1;
         } else {
-            out.append(alloc, b) catch return SerdeStringError.OutOfMemory;
+            out.appendByte(b) catch return SerdeStringError.OutOfMemory;
             i += 1;
         }
     }

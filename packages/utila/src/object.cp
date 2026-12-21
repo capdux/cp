@@ -32,7 +32,7 @@ pub struct GroupRule {
 }
 
 pub fn emptyObject(alloc: std.mem.Allocator): !JsonValue {
-    const empty_fields = try alloc.alloc(JsonField, 0);
+    const empty_fields = try unsafe { alloc.alloc(JsonField, 0) };
     return JsonValue { tag: .Object, obj_val: empty_fields };
 }
 
@@ -90,7 +90,7 @@ pub fn appendOnto(alloc: std.mem.Allocator, base: *JsonValue, to_append: JsonVal
             }
         } else {
             try out.append(alloc, JsonField {
-                key: try alloc.dupe(u8, field.key),
+                key: try unsafe { alloc.dupe(u8, field.key) },
                 value: try clone(alloc, field.value),
             });
         }
@@ -105,7 +105,7 @@ pub fn append(alloc: std.mem.Allocator, base: JsonValue, to_append: JsonValue): 
 }
 
 pub fn groupProps(alloc: std.mem.Allocator, obj: JsonValue, rules: []const GroupRule): !JsonValue {
-    let buckets = try alloc.alloc(std.ArrayList(JsonField), rules.len);
+    let buckets = try unsafe { alloc.alloc(std.ArrayList(JsonField), rules.len) };
     for (i of 0..rules.len) {
         buckets[i] = .empty;
     }
@@ -128,7 +128,7 @@ pub fn groupProps(alloc: std.mem.Allocator, obj: JsonValue, rules: []const Group
             }
         }
     }
-    let out_fields = try alloc.alloc(JsonField, rules.len + 1);
+    let out_fields = try unsafe { alloc.alloc(JsonField, rules.len + 1) };
     for (i of 0..rules.len) {
         out_fields[i] = JsonField {
             key: rules[i].name,

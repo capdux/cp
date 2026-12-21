@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const SprintfError = error { TooFewArguments, UnsupportedFlags, UnsupportedPrecision, NullOrUndefinedString, UnsupportedConversion, InvalidExceptionType, OutOfMemory };
 
 pub struct ExceptionInfo { pub name: []const u8, pub stack: []const u8, pub cause: (*const ExceptionInfo)? = null }
@@ -48,9 +50,9 @@ pub fn formatError(allocator: std.mem.Allocator, fmtstr: []const u8, convposn: u
 
 /// Pad `str` with `chr` to at least `width` bytes (right-padded if `left`, else left-padded).
 pub fn doPad(allocator: std.mem.Allocator, chr: u8, width: usize, left: bool, str: []const u8): SprintfError![]u8 {
-    if (str.len >= width) { return try allocator.dupe(u8, str); }
+    if (str.len >= width) { return try unsafe { allocator.dupe(u8, str) }; }
     const pad_len = width - str.len;
-    let out = try allocator.alloc(u8, width);
+    let out = try unsafe { allocator.alloc(u8, width) };
     if (left) {
         @memcpy(out[0..str.len], str);
         @memset(out[str.len..width], chr);
@@ -63,35 +65,34 @@ pub fn doPad(allocator: std.mem.Allocator, chr: u8, width: usize, left: bool, st
 
 /// Dump long stack traces for exceptions having a `cause` chain.
 pub fn dumpException(allocator: std.mem.Allocator, ex: *const ExceptionInfo): SprintfError![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "EXCEPTION: ");
-    try out.appendSlice(allocator, ex.name);
-    try out.appendSlice(allocator, ": ");
-    try out.appendSlice(allocator, ex.stack);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("EXCEPTION: ");
+    try out.appendSlice(ex.name);
+    try out.appendSlice(": ");
+    try out.appendSlice(ex.stack);
     if (cex := ex.cause) {
         const cause_str = try dumpException(allocator, cex);
-        defer allocator.free(cause_str);
-        try out.appendSlice(allocator, "\nCaused by: ");
-        try out.appendSlice(allocator, cause_str);
+        defer { unsafe { allocator.free(cause_str); } }
+        try out.appendSlice("\nCaused by: ");
+        try out.appendSlice(cause_str);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn formatArg(allocator: std.mem.Allocator, arg: FormatArg, inspect: bool): SprintfError![]u8 {
     return switch (arg) {
-        .str => |s| if (inspect) try std.fmt.allocPrint(allocator, "'{s}'", .{s}) else try allocator.dupe(u8, s),
+        .str => |s| if (inspect) try std.fmt.allocPrint(allocator, "'{s}'", .{s}) else try unsafe { allocator.dupe(u8, s) },
         .int => |v| try std.fmt.allocPrint(allocator, "{d}", .{v}),
         .uint => |v| try std.fmt.allocPrint(allocator, "{d}", .{v}),
         .float => |v| try std.fmt.allocPrint(allocator, "{d}", .{v}),
-        .boolean => |b| try allocator.dupe(u8, if (b) "true" else "false"),
-        .null_val => try allocator.dupe(u8, "null"),
-        .undefined_val => try allocator.dupe(u8, "undefined"),
+        .boolean => |b| try unsafe { allocator.dupe(u8, if (b) "true" else "false") },
+        .null_val => try unsafe { allocator.dupe(u8, "null") },
+        .undefined_val => try unsafe { allocator.dupe(u8, "undefined") },
         .exception => |ex| if (inspect)
             try std.fmt.allocPrint(allocator, "[{s}: {s}]", .{ ex.name, ex.stack })
         else
             try std.fmt.allocPrint(allocator, "{s}: {s}", .{ ex.name, ex.stack }),
-        .json_repr => |j| try allocator.dupe(u8, j),
+        .json_repr => |j| try unsafe { allocator.dupe(u8, j) },
     };
 }
 
@@ -113,7 +114,7 @@ fn argToHex(allocator: std.mem.Allocator, arg: FormatArg): SprintfError![]u8 {
             const iv: i64 = @intFromFloat(@trunc(v));
             break :blk if (iv < 0) try std.fmt.allocPrint(allocator, "-{x}", .{@as(u64, @intCast(-iv))}) else try std.fmt.allocPrint(allocator, "{x}", .{@as(u64, @intCast(iv))});
         },
-        else => try allocator.dupe(u8, "NaN"),
+        else => try unsafe { allocator.dupe(u8, "NaN") },
     };
 }
 
@@ -126,7 +127,7 @@ fn setErrMsg(allocator: std.mem.Allocator, err_msg_out: (*([]u8)?)?, ofmt: []con
 
 fn appendPadded(allocator: std.mem.Allocator, ret: *std.ArrayListUnmanaged(u8), pad: u8, width: usize, left: bool, raw: []const u8): SprintfError!void {
     const padded = try doPad(allocator, pad, width, left, raw);
-    defer allocator.free(padded);
+    defer { unsafe { allocator.free(padded); } }
     let r = ret;
     try r.appendSlice(allocator, padded);
 }
@@ -178,43 +179,43 @@ pub fn sprintfWithError(allocator: std.mem.Allocator, ofmt: []const u8, args: []
             's' => {
                 if (arg == .null_val || arg == .undefined_val) {
                     const reason = std.fmt.allocPrint(allocator, "attempted to print undefined or null as a string (argument {d} to sprintf)", .{argn}) catch "attempted to print undefined or null as a string";
-                    defer if (err_msg_out != null) allocator.free(reason);
+                    defer if (err_msg_out != null) unsafe { allocator.free(reason); }
                     setErrMsg(allocator, err_msg_out, ofmt, convposn, curconv, reason);
                     return error.NullOrUndefinedString;
                 }
                 const raw = try formatArg(allocator, arg, false);
-                defer allocator.free(raw);
+                defer { unsafe { allocator.free(raw); } }
                 try appendPadded(allocator, &ret, pad, m.width, left, raw);
             },
             'd' => {
                 const iv = argToFloorInt(arg);
                 if (show_sign && iv > 0) { try ret.append(allocator, '+'); }
                 const raw = try std.fmt.allocPrint(allocator, "{d}", .{iv});
-                defer allocator.free(raw);
+                defer { unsafe { allocator.free(raw); } }
                 try appendPadded(allocator, &ret, pad, m.width, left, raw);
             },
             'f' => {
                 const is_pos = switch (arg) { .int => |v| v > 0, .uint => |v| v > 0, .float => |v| v > 0.0, else => false };
                 if (show_sign && is_pos) { try ret.append(allocator, '+'); }
                 const raw = try formatArg(allocator, arg, false);
-                defer allocator.free(raw);
+                defer { unsafe { allocator.free(raw); } }
                 try appendPadded(allocator, &ret, pad, m.width, left, raw);
             },
             'x' => {
                 const raw = try argToHex(allocator, arg);
-                defer allocator.free(raw);
+                defer { unsafe { allocator.free(raw); } }
                 try appendPadded(allocator, &ret, pad, m.width, left, raw);
             },
             'j' => {
                 const raw = try formatArg(allocator, arg, true);
-                defer allocator.free(raw);
+                defer { unsafe { allocator.free(raw); } }
                 try ret.appendSlice(allocator, raw);
             },
             'r' => {
                 switch (arg) {
                     .exception => |ex| {
                         const dumped = try dumpException(allocator, ex);
-                        defer allocator.free(dumped);
+                        defer { unsafe { allocator.free(dumped); } }
                         try ret.appendSlice(allocator, dumped);
                     },
                     else => {
@@ -239,13 +240,13 @@ pub fn sprintf(allocator: std.mem.Allocator, ofmt: []const u8, args: []const For
 
 pub fn fprintf(allocator: std.mem.Allocator, out_buf: *std.ArrayListUnmanaged(u8), ofmt: []const u8, args: []const FormatArg): SprintfError!void {
     const rendered = try sprintf(allocator, ofmt, args);
-    defer allocator.free(rendered);
+    defer { unsafe { allocator.free(rendered); } }
     let buf = out_buf;
     try buf.appendSlice(allocator, rendered);
 }
 
 pub fn printf(allocator: std.mem.Allocator, ofmt: []const u8, args: []const FormatArg): SprintfError!void {
     const rendered = try sprintf(allocator, ofmt, args);
-    defer allocator.free(rendered);
+    defer { unsafe { allocator.free(rendered); } }
     if (rendered.len > 0) { * = std.c.write(1, rendered.ptr, rendered.len); }
 }

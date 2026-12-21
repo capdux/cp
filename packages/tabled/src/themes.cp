@@ -2,6 +2,8 @@
 // Ported from `tabled/src/settings/themes/{mod.rs, theme.rs, column_names.rs, row_names.rs, layout.rs, border_correction.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import {
     ANSIBuf,
@@ -199,17 +201,17 @@ pub struct ColumnNames {
         const n_cols = records.countColumns();
         if (n_cols == 0) return;
 
-        let extracted: std.ArrayList([]u8) = .empty;
+        let extracted = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of extracted.items) alloc.free(s);
-            extracted.deinit(alloc);
+            for (s of extracted.items) unsafe { alloc.free(s); }
+            extracted.deinit();
         }
 
         if (_.use_first_row && records.countRows() > 0) {
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try extracted.append(alloc, try alloc.dupe(u8, records.getText(Position.init(0, c))));
+                try extracted.push(try unsafe { alloc.dupe(u8, records.getText(Position.init(0, c))) });
             }
             records.removeRow(alloc, 0);
         }
@@ -306,17 +308,17 @@ pub struct RowNames {
         const n_rows = records.countRows();
         if (n_rows == 0) return;
 
-        let extracted: std.ArrayList([]u8) = .empty;
+        let extracted = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of extracted.items) alloc.free(s);
-            extracted.deinit(alloc);
+            for (s of extracted.items) unsafe { alloc.free(s); }
+            extracted.deinit();
         }
 
         if (_.use_first_column && records.countColumns() > 0) {
             let r: usize = 0;
             while (r < n_rows) {
                 defer r += 1;
-                try extracted.append(alloc, try alloc.dupe(u8, records.getText(Position.init(r, 0))));
+                try extracted.push(try unsafe { alloc.dupe(u8, records.getText(Position.init(r, 0))) });
             }
             records.removeColumn(alloc, 0);
         }
@@ -386,13 +388,12 @@ pub struct Layout {
             return;
         }
 
-        let row_cells: std.ArrayList([]const u8) = .empty;
-        defer row_cells.deinit(alloc);
-        try row_cells.append(alloc, _.text);
+        let row_cells = ManagedVec<[]const u8>.init(alloc);
+        try row_cells.push(_.text);
         let c: usize = 1;
         while (c < n_cols) {
             defer c += 1;
-            try row_cells.append(alloc, "");
+            try row_cells.push("");
         }
 
         if (_.is_footer) {

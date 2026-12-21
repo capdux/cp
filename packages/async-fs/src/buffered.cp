@@ -19,7 +19,7 @@ pub struct BufReader {
 
     pub static fn withCapacity(alloc: std.mem.Allocator, cap: usize, file: File): !BufReader {
         const eff_cap = if (cap == 0) DEFAULT_BUF_CAPACITY else cap;
-        const buf = try alloc.alloc(u8, eff_cap);
+        const buf = try unsafe { alloc.alloc(u8, eff_cap) };
         return BufReader {
             file: file,
             buf: buf,
@@ -111,7 +111,7 @@ pub struct BufReader {
         const f = _.file;
         _.file.is_open = false;
         if (_.buf.len > 0) {
-            alloc.free(_.buf);
+            unsafe { alloc.free(_.buf); }
             _.buf = "";
         }
         _.pos = 0;
@@ -122,7 +122,7 @@ pub struct BufReader {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.file.close();
         if (_.buf.len > 0) {
-            alloc.free(_.buf);
+            unsafe { alloc.free(_.buf); }
             _.buf = "";
         }
         _.pos = 0;
@@ -142,7 +142,7 @@ pub struct BufWriter {
 
     pub static fn withCapacity(alloc: std.mem.Allocator, cap: usize, file: File): !BufWriter {
         const eff_cap = if (cap == 0) DEFAULT_BUF_CAPACITY else cap;
-        const buf = try alloc.alloc(u8, eff_cap);
+        const buf = try unsafe { alloc.alloc(u8, eff_cap) };
         return BufWriter {
             file: file,
             buf: buf,
@@ -197,7 +197,7 @@ pub struct BufWriter {
         const f = _.file;
         _.file.is_open = false;
         if (_.buf.len > 0) {
-            alloc.free(_.buf);
+            unsafe { alloc.free(_.buf); }
             _.buf = "";
         }
         return f;
@@ -207,7 +207,7 @@ pub struct BufWriter {
         _.flush() catch {};
         _.file.close();
         if (_.buf.len > 0) {
-            alloc.free(_.buf);
+            unsafe { alloc.free(_.buf); }
             _.buf = "";
         }
         _.len = 0;

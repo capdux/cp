@@ -63,7 +63,7 @@ pub struct ParseError {
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.message_owned && _.message.len > 0) {
-            allocator.free(_.message);
+            unsafe { allocator.free(_.message); }
         }
         _.labels.deinit(allocator);
         _.notes.deinit(allocator);
@@ -105,7 +105,7 @@ pub struct ParseError {
     /// Emits a human-readable diagnostic summary to an owned byte slice with a custom path.
     fn emitToStringWithPath(allocator: std.mem.Allocator, source: string, path: string): ([]u8)! {
         const clean_source = try replaceControlChars(allocator, source);
-        defer allocator.free(clean_source);
+        defer { unsafe { allocator.free(clean_source); } }
 
         let out = std.ArrayListUnmanaged(u8).empty;
         errdefer out.deinit(allocator);
@@ -249,7 +249,7 @@ pub enum ExpectedToken {
                 try std.fmt.allocPrint(allocator, "bitshift (`{c}{c}=`)", [c, c])
             else
                 try std.fmt.allocPrint(allocator, "operation (`{c}=`)", [c]),
-            else => try allocator.dupe(u8, _.description()),
+            else => try unsafe { allocator.dupe(u8, _.description()) },
         };
     }
 }
@@ -602,7 +602,7 @@ pub fn formatError(input_err: Error, allocator: std.mem.Allocator, source: strin
     switch (input_err) {
             .Unexpected { span, expected } => {
                 const exp_str = try expected.formatInto(allocator);
-                defer allocator.free(exp_str);
+                defer { unsafe { allocator.free(exp_str); } }
                 const found_slice = span.slice(source);
                 const msg = if (found_slice.len == 0)
                     try std.fmt.allocPrint(allocator, "expected {s}, found end of file", [exp_str])

@@ -15,7 +15,7 @@ pub struct WatchRequest {
     filter: []const u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.filter.len > 0) { alloc.free(_.filter); _.filter = ""; }
+        if (_.filter.len > 0) { unsafe { alloc.free(_.filter); } _.filter = ""; }
     }
 
     pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
@@ -29,7 +29,7 @@ pub struct WatchRequest {
         while (!reader.isEof()) {
             const tag = reader.readTag()?;
             if (tag.field_number == 1) {
-                if (out.filter.len > 0) alloc.free(out.filter);
+                if (out.filter.len > 0) unsafe { alloc.free(out.filter); }
                 out.filter = dupeStr(alloc, reader.readBytes()?)?;
             } else {
                 reader.skipField(tag.wire_type)?;
@@ -49,7 +49,7 @@ pub struct RegisterThreads {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (entry of _.names.items) {
-            if (entry.name.len > 0) alloc.free(entry.name);
+            if (entry.name.len > 0) unsafe { alloc.free(entry.name); }
         }
         _.names.deinit(alloc);
     }
@@ -78,7 +78,7 @@ pub struct RegisterThreads {
                     if (etag.field_number == 1) {
                         entry.thread_id = er.readVarint()?;
                     } else if (etag.field_number == 2) {
-                        if (entry.name.len > 0) alloc.free(entry.name);
+                        if (entry.name.len > 0) unsafe { alloc.free(entry.name); }
                         entry.name = dupeStr(alloc, er.readBytes()?)?;
                     } else {
                         er.skipField(etag.wire_type)?;

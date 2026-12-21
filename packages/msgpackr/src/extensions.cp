@@ -79,7 +79,7 @@ pub struct TypedArrayData {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.raw_bytes.len > 0) allocator.free(_.raw_bytes);
+        if (_.raw_bytes.len > 0) unsafe { allocator.free(_.raw_bytes); }
         _.raw_bytes = "";
     }
 }
@@ -88,7 +88,7 @@ pub struct TypedArrayData {
 pub fn encodeTypedArrayExt(allocator: std.mem.Allocator, kind: TypedArrayKind, raw_bytes: []const u8): Value! {
     const es = typedArrayElementSize(kind);
     if (raw_bytes.len % es != 0) return MsgpackrError.InvalidExtension;
-    let payload = try allocator.alloc(u8, 1 + raw_bytes.len);
+    let payload = try unsafe { allocator.alloc(u8, 1 + raw_bytes.len) };
     payload[0] = typedArrayTagByte(kind);
     if (raw_bytes.len > 0) {
         @memcpy(payload[1..], raw_bytes);
@@ -108,14 +108,14 @@ pub fn decodeTypedArrayExt(allocator: std.mem.Allocator, val: Value): TypedArray
     const raw = val.bytes_val[1..];
     const es = typedArrayElementSize(kind);
     if (raw.len % es != 0) return MsgpackrError.InvalidExtension;
-    const dup = try allocator.dupe(u8, raw);
+    const dup = try unsafe { allocator.dupe(u8, raw) };
     return TypedArrayData { kind: kind, raw_bytes: dup };
 }
 
 /// Encodes a float64 slice as a little-endian Float64 TypedArray extension value.
 pub fn encodeFloat64Array(allocator: std.mem.Allocator, items: []const f64): Value! {
-    let raw = try allocator.alloc(u8, items.len * 8);
-    defer allocator.free(raw);
+    let raw = try unsafe { allocator.alloc(u8, items.len * 8) };
+    defer { unsafe { allocator.free(raw); } }
     for (i of 0..items.len) {
         const bits: u64 = @bitCast(items[i]);
         putU64BE(raw, i * 8, bits);
@@ -129,7 +129,7 @@ pub fn decodeFloat64Array(allocator: std.mem.Allocator, val: Value): ([]f64)! {
     defer ta.deinit(allocator);
     if (ta.kind != TypedArrayKind.Float64) return MsgpackrError.InvalidExtension;
     const count = ta.elementCount();
-    let out = try allocator.alloc(f64, count);
+    let out = try unsafe { allocator.alloc(f64, count) };
     for (i of 0..count) {
         const bits = try getU64BE(ta.raw_bytes, i * 8);
         out[i] = @bitCast(bits);
@@ -139,8 +139,8 @@ pub fn decodeFloat64Array(allocator: std.mem.Allocator, val: Value): ([]f64)! {
 
 /// Encodes an int32 slice as a big-endian Int32 TypedArray extension value.
 pub fn encodeInt32Array(allocator: std.mem.Allocator, items: []const i32): Value! {
-    let raw = try allocator.alloc(u8, items.len * 4);
-    defer allocator.free(raw);
+    let raw = try unsafe { allocator.alloc(u8, items.len * 4) };
+    defer { unsafe { allocator.free(raw); } }
     for (i of 0..items.len) {
         const bits: u32 = @bitCast(items[i]);
         putU32BE(raw, i * 4, bits);
@@ -154,7 +154,7 @@ pub fn decodeInt32Array(allocator: std.mem.Allocator, val: Value): ([]i32)! {
     defer ta.deinit(allocator);
     if (ta.kind != TypedArrayKind.Int32) return MsgpackrError.InvalidExtension;
     const count = ta.elementCount();
-    let out = try allocator.alloc(i32, count);
+    let out = try unsafe { allocator.alloc(i32, count) };
     for (i of 0..count) {
         const bits = try getU32BE(ta.raw_bytes, i * 4);
         out[i] = @bitCast(bits);
@@ -169,7 +169,7 @@ pub fn encodeBundledStrings(allocator: std.mem.Allocator, strings: []const []con
     for (i of 0..strings.len) {
         total += 4 + strings[i].len;
     }
-    let buf = try allocator.alloc(u8, total);
+    let buf = try unsafe { allocator.alloc(u8, total) };
     putU32BE(buf, 0, @intCast(strings.len));
     let off: usize = 4;
     for (i of 0..strings.len) {
@@ -191,11 +191,11 @@ pub fn decodeBundledStrings(allocator: std.mem.Allocator, val: Value): ([][]cons
     const raw = val.bytes_val;
     if (raw.len < 4) return MsgpackrError.UnexpectedEnd;
     const count: usize = try getU32BE(raw, 0);
-    let out = try allocator.alloc([]const u8, count);
+    let out = try unsafe { allocator.alloc([]const u8, count) };
     let built: usize = 0;
     errdefer {
-        for (j of 0..built) allocator.free(out[j]);
-        allocator.free(out);
+        for (j of 0..built) unsafe { allocator.free(out[j]); }
+        unsafe { allocator.free(out); }
     }
     let off: usize = 4;
     for (i of 0..count) {
@@ -203,7 +203,7 @@ pub fn decodeBundledStrings(allocator: std.mem.Allocator, val: Value): ([][]cons
         const slen: usize = try getU32BE(raw, off);
         off += 4;
         if (off + slen > raw.len) return MsgpackrError.UnexpectedEnd;
-        out[i] = try allocator.dupe(u8, raw[off..off + slen]);
+        out[i] = try unsafe { allocator.dupe(u8, raw[off..off + slen]) };
         off += slen;
         built += 1;
     }
@@ -212,22 +212,22 @@ pub fn decodeBundledStrings(allocator: std.mem.Allocator, val: Value): ([][]cons
 
 /// Persists a `StructureTable` to MessagePack bytes (mirrors `saveStructures`).
 pub fn serializeStructures(allocator: std.mem.Allocator, table: *const StructureTable): ([]u8)! {
-    let outer = try allocator.alloc(Value, table.structures.items.len);
+    let outer = try unsafe { allocator.alloc(Value, table.structures.items.len) };
     let built_outer: usize = 0;
     errdefer {
         for (j of 0..built_outer) outer[j].deinit(allocator);
-        allocator.free(outer);
+        unsafe { allocator.free(outer); }
     }
     for (i of 0..table.structures.items.len) {
         const rec = &table.structures.items[i];
-        let keys_arr = try allocator.alloc(Value, rec.keys.items.len);
+        let keys_arr = try unsafe { allocator.alloc(Value, rec.keys.items.len) };
         let built_k: usize = 0;
         errdefer {
             for (j of 0..built_k) keys_arr[j].deinit(allocator);
-            allocator.free(keys_arr);
+            unsafe { allocator.free(keys_arr); }
         }
         for (k of 0..rec.keys.items.len) {
-            keys_arr[k] = Value.fromStr(try allocator.dupe(u8, rec.keys.items[k]));
+            keys_arr[k] = Value.fromStr(try unsafe { allocator.dupe(u8, rec.keys.items[k]) });
             built_k += 1;
         }
         outer[i] = Value.fromArray(keys_arr);
@@ -254,8 +254,8 @@ pub fn deserializeStructures(allocator: std.mem.Allocator, data: []const u8, tab
     for (i of 0..root.array_val.len) {
         const item = root.array_val[i];
         if (item.kind != ValueKind.Array) return MsgpackrError.InvalidExtension;
-        let keys = try allocator.alloc([]const u8, item.array_val.len);
-        defer allocator.free(keys);
+        let keys = try unsafe { allocator.alloc([]const u8, item.array_val.len) };
+        defer { unsafe { allocator.free(keys); } }
         for (k of 0..item.array_val.len) {
             if (item.array_val[k].kind != ValueKind.Str) return MsgpackrError.InvalidExtension;
             keys[k] = item.array_val[k].bytes_val;
@@ -294,7 +294,7 @@ pub struct RefTable {
     }
 
     pub static fn makeRefPointer(allocator: std.mem.Allocator, id: u32): Value! {
-        let buf = try allocator.alloc(u8, 4);
+        let buf = try unsafe { allocator.alloc(u8, 4) };
         putU32BE(buf, 0, id);
         return Value.fromExt(REF_EXT_TYPE, buf);
     }

@@ -2,6 +2,8 @@
 import { eqIgnoreCase, trim } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct DigestChallenge {
     realm: []const u8 = "",
     nonce: []const u8 = "",
@@ -28,12 +30,12 @@ pub fn basicAuthHeader(allocator: std.mem.Allocator, user: []const u8, pass: ([]
     const raw = if (p := pass)
         try std.fmt.allocPrint(allocator, "{s}:{s}", .{ user, p })
     else
-        try allocator.dupe(u8, user);
-    defer allocator.free(raw);
+        try unsafe { allocator.dupe(u8, user) };
+    defer { unsafe { allocator.free(raw); } }
 
     const enc_len = std.base64.standard.Encoder.calcSize(raw.len);
-    const enc = try allocator.alloc(u8, enc_len);
-    defer allocator.free(enc);
+    const enc = try unsafe { allocator.alloc(u8, enc_len) };
+    defer { unsafe { allocator.free(enc); } }
     const b64 = std.base64.standard.Encoder.encode(enc, raw);
     return std.fmt.allocPrint(allocator, "Basic {s}", .{b64});
 }
@@ -119,7 +121,7 @@ pub fn generateDigestHeader(
     const ch = parseDigestChallenge(www_authenticate);
 
     const a1_raw = try std.fmt.allocPrint(allocator, "{s}:{s}:{s}", .{ user, ch.realm, pass });
-    defer allocator.free(a1_raw);
+    defer { unsafe { allocator.free(a1_raw); } }
     const ha1 = md5Hex(a1_raw);
 
     let upper_method: [16]u8 = undefined;
@@ -128,11 +130,10 @@ pub fn generateDigestHeader(
         upper_method[i] = std.ascii.toUpper(method[i]);
     }
     const a2_raw = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ upper_method[0..mlen], path });
-    defer allocator.free(a2_raw);
+    defer { unsafe { allocator.free(a2_raw); } }
     const ha2 = md5Hex(a2_raw);
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (qop_raw := ch.qop) {
         const qop = if (std.mem.indexOf(u8, qop_raw, "auth") != null) "auth" else qop_raw;
@@ -143,7 +144,7 @@ pub fn generateDigestHeader(
             "{s}:{s}:{s}:{s}:{s}:{s}",
             .{ ha1[0..], ch.nonce, nc[0..], cnonce, qop, ha2[0..] },
         );
-        defer allocator.free(resp_raw);
+        defer { unsafe { allocator.free(resp_raw); } }
         const response_hash = md5Hex(resp_raw);
 
         const base = try std.fmt.allocPrint(
@@ -151,11 +152,11 @@ pub fn generateDigestHeader(
             "Digest username=\"{s}\", realm=\"{s}\", nonce=\"{s}\", uri=\"{s}\", qop={s}, nc={s}, cnonce=\"{s}\", response=\"{s}\"",
             .{ user, ch.realm, ch.nonce, path, qop, nc[0..], cnonce, response_hash[0..] },
         );
-        defer allocator.free(base);
-        try out.appendSlice(allocator, base);
+        defer { unsafe { allocator.free(base); } }
+        try out.appendSlice(base);
     } else {
         const resp_raw = try std.fmt.allocPrint(allocator, "{s}:{s}:{s}", .{ ha1[0..], ch.nonce, ha2[0..] });
-        defer allocator.free(resp_raw);
+        defer { unsafe { allocator.free(resp_raw); } }
         const response_hash = md5Hex(resp_raw);
 
         const base = try std.fmt.allocPrint(
@@ -163,17 +164,17 @@ pub fn generateDigestHeader(
             "Digest username=\"{s}\", realm=\"{s}\", nonce=\"{s}\", uri=\"{s}\", response=\"{s}\"",
             .{ user, ch.realm, ch.nonce, path, response_hash[0..] },
         );
-        defer allocator.free(base);
-        try out.appendSlice(allocator, base);
+        defer { unsafe { allocator.free(base); } }
+        try out.appendSlice(base);
     }
 
     if (op := ch.opaque_val) {
         const op_part = try std.fmt.allocPrint(allocator, ", opaque=\"{s}\"", .{op});
-        defer allocator.free(op_part);
-        try out.appendSlice(allocator, op_part);
+        defer { unsafe { allocator.free(op_part); } }
+        try out.appendSlice(op_part);
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Dispatch Basic or Digest Authorization header generation from a `WWW-Authenticate` header.

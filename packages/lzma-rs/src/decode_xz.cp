@@ -3,6 +3,8 @@
 //! Format specification: https://tukaani.org/xz/xz-file-format.txt
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Crc32Hasher } from "crc32fast";
 import { Error } from "./error.cp";
 import { ByteCursor, ByteSink, crc32Range } from "./util.cp";
@@ -46,7 +48,7 @@ struct BlockHeader {
 
     pub fn deinit(*_) {
         for (f of _.filters.items) {
-            _.allocator.free(f.props);
+            unsafe { _.allocator.free(f.props); }
         }
         _.filters.deinit(_.allocator);
     }
@@ -289,12 +291,12 @@ fn readBlockHeader(
         unpacked_size = try getMultibyte(input);
     }
 
-    let filters = std.ArrayListUnmanaged(Filter).empty;
+    let filters = ManagedVec<Filter>.init(allocator);
     errdefer {
         for (f of filters.items) {
-            allocator.free(f.props);
+            unsafe { allocator.free(f.props); }
         }
-        filters.deinit(allocator);
+        filters.deinit();
     }
 
     let fi: usize = 0;
@@ -308,11 +310,11 @@ fn readBlockHeader(
         }
 
         const props_len: usize = @intCast(props_size);
-        const props_buf = allocator.alloc(u8, props_len) catch return error.OutOfMemory;
-        errdefer allocator.free(props_buf);
+        const props_buf = unsafe { allocator.alloc(u8, props_len) } catch return error.OutOfMemory;
+        errdefer { unsafe { allocator.free(props_buf); } }
 
         input.readExact(props_buf) catch return error.XzError;
-        filters.append(allocator, Filter {
+        filters.push(Filter {
             filter_id: filter_id,
             props: props_buf,
         }) catch return error.OutOfMemory;

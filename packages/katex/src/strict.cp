@@ -1,6 +1,8 @@
 // KaTeX Strict Mode Diagnostics & Error Catalog
 // Ported from src/strict.ts
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { StrictMode } from "./types.cp";
 import { Settings } from "./settings.cp";
 
@@ -99,18 +101,17 @@ pub struct StrictReporter {
     }
 
     pub fn formatWarnings(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (w of _.warnings.items) {
-            try out.appendSlice(allocator, "LaTeX-incompatible input and strict mode is set to '");
-            try out.appendSlice(allocator, _.mode.toString());
-            try out.appendSlice(allocator, "': ");
-            try out.appendSlice(allocator, w.message);
-            try out.appendSlice(allocator, " [");
-            try out.appendSlice(allocator, w.code.toString());
-            try out.appendSlice(allocator, "]\n");
+            try out.appendSlice("LaTeX-incompatible input and strict mode is set to '");
+            try out.appendSlice(_.mode.toString());
+            try out.appendSlice("': ");
+            try out.appendSlice(w.message);
+            try out.appendSlice(" [");
+            try out.appendSlice(w.code.toString());
+            try out.appendSlice("]\n");
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 

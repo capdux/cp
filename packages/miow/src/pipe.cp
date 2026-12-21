@@ -131,7 +131,7 @@ pub struct AnonPipePair {
 
 /// Creates a new anonymous in-memory pipe returning linked `(AnonRead, AnonWrite)` ends.
 pub fn anonymous(alloc: std.mem.Allocator, buffer_size: u32): !AnonPipePair {
-    let ch = try alloc.create(AnonPipeChannel);
+    let ch = try unsafe { alloc.create(AnonPipeChannel) };
     ch.* = AnonPipeChannel {
         alloc: alloc,
         buf: std.ArrayList(u8).empty,
@@ -292,7 +292,7 @@ pub struct NamedPipe {
             unregisterPipeInstance(_.name_utf8);
             _.state = PipeState.Closed;
         }
-        _.alloc.free(_.name_utf8);
+        unsafe { _.alloc.free(_.name_utf8); }
         _.handle.deinit();
     }
 
@@ -459,7 +459,7 @@ pub struct NamedPipeBuilder {
         const first_only = (_.dw_open_mode & FILE_FLAG_FIRST_PIPE_INSTANCE) != 0;
         const reg_err = registerPipeInstance(_.name_utf8, first_only, _.n_max_instances);
         if (reg_err.isErr()) return NamedPipeCreateResult { err: reg_err, pipe: null };
-        const name_copy = _.alloc.dupe(u8, _.name_utf8) catch {
+        const name_copy = unsafe { _.alloc.dupe(u8, _.name_utf8) } catch {
             unregisterPipeInstance(_.name_utf8);
             return NamedPipeCreateResult { err: MiowError.fromOsError(ERROR_NOT_ENOUGH_MEMORY), pipe: null };
         };

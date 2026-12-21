@@ -63,7 +63,7 @@ pub struct ParseBuffer {
         _.tokens.deinit(_.alloc);
         _.annotations.deinit(_.alloc);
         for (s of _.owned_strings.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.owned_strings.deinit(_.alloc);
         if (_.last_error != null) {

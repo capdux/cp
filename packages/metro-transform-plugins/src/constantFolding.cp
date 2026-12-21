@@ -1,5 +1,7 @@
 // Constant folding plugin for metro-transform-plugins (port of constant-folding-plugin.js).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ConstValue, ValueKind, EvalResult, Expr, ExprKind, Stmt, StmtKind, Program, makeLiteral, allocStmt } from "./ast.cp";
 
 pub struct ConstantFoldingStats {
@@ -225,8 +227,7 @@ pub fn constantFoldingPlugin(allocator: std.mem.Allocator, program: *Program): !
         keep_going = false;
         stats.passes += 1;
         let stripped = false;
-        let next_body = std.ArrayList(*Stmt).empty;
-        errdefer next_body.deinit(allocator);
+        let next_body = ManagedVec<*Stmt>.init(allocator);
 
         for (stmt of program.body.items) {
             if (stmt.kind == StmtKind.Removed) continue;
@@ -245,15 +246,15 @@ pub fn constantFoldingPlugin(allocator: std.mem.Allocator, program: *Program): !
                     try collectHoistedVars(allocator, dropped, &hoisted);
                     for (h_name of hoisted.items) {
                         if (isIdentifierReferencedInStmts(program.body.items, h_name, stmt)) {
-                            try next_body.append(allocator, try allocStmt(allocator, Stmt{ kind: StmtKind.VarDecl, var_kind: "var", id: h_name }));
+                            try next_body.push(try allocStmt(allocator, Stmt{ kind: StmtKind.VarDecl, var_kind: "var", id: h_name }));
                             stats.vars_hoisted += 1;
                         }
                     }
-                    for (k of kept) try next_body.append(allocator, k);
+                    for (k of kept) try next_body.push(k);
                     continue;
                 }
             }
-            try next_body.append(allocator, stmt);
+            try next_body.push(stmt);
         }
 
         program.body.deinit(allocator);

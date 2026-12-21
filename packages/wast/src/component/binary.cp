@@ -74,7 +74,7 @@ pub fn encodeComponent(alloc: std.mem.Allocator, comp: *Component, opts: EncodeO
         switch (f.kind) {
             ComponentFieldKind.CoreModule => {
                 const mod_bytes = try encodeCoreModule(alloc, &f.core_module.?, opts);
-                defer alloc.free(mod_bytes);
+                defer { unsafe { alloc.free(mod_bytes); } }
                 try out.writeSection(COMP_SEC_CORE_MODULE, mod_bytes);
             },
             ComponentFieldKind.CoreInstance => {
@@ -161,7 +161,7 @@ pub fn encodeComponent(alloc: std.mem.Allocator, comp: *Component, opts: EncodeO
             ComponentFieldKind.Custom => {
                 const c = &f.custom.?;
                 const payload = try c.encodePayload(alloc);
-                defer alloc.free(payload);
+                defer { unsafe { alloc.free(payload); } }
                 try out.writeCustomSection(c.name(), payload);
             },
             else => {},

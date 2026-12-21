@@ -2,6 +2,8 @@
 // Lazy-compiled cached regex engine reusing `packages/regex-lite` (`LazyRegex`, `RegexCache`, `regexIsMatch`, `regexFind`, `regexReplace`, `regexReplaceAll`, `regexRemove`, `regexSplit`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { RegexLite, RegexMatch } from "../../regex-lite/src/index.cp";
 
 export { RegexLite, RegexMatch };
@@ -116,7 +118,7 @@ pub struct RegexCache {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            _.allocator.free(_.entries.items[i].pattern);
+            unsafe { _.allocator.free(_.entries.items[i].pattern); }
             i += 1;
         }
         _.entries.deinit(_.allocator);
@@ -134,8 +136,8 @@ pub struct RegexCache {
         _.misses += 1;
         const re = RegexLite.compile(pattern);
         if (!re.isOk()) return LazyRegexError.InvalidPattern;
-        const pat_copy = try _.allocator.dupe(u8, pattern);
-        errdefer _.allocator.free(pat_copy);
+        const pat_copy = try unsafe { _.allocator.dupe(u8, pattern) };
+        errdefer { unsafe { _.allocator.free(pat_copy); } }
         try _.entries.append(_.allocator, CacheEntry{ .pattern = pat_copy, .regex = re });
         return re;
     }
@@ -169,7 +171,7 @@ pub struct RegexCache {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            _.allocator.free(_.entries.items[i].pattern);
+            unsafe { _.allocator.free(_.entries.items[i].pattern); }
             i += 1;
         }
         _.entries.clearRetainingCapacity();
@@ -229,13 +231,12 @@ pub fn replaceFirstWith(
     replacement: []const u8,
 ): ![]u8 {
     const m = re.findAt(text, 0);
-    if (!m.matched) return allocator.dupe(u8, text);
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, text[0..m.start]);
-    try out.appendSlice(allocator, replacement);
-    try out.appendSlice(allocator, text[m.end..]);
-    return out.toOwnedSlice(allocator);
+    if (!m.matched) return unsafe { allocator.dupe(u8, text) };
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(text[0..m.start]);
+    try out.appendSlice(replacement);
+    try out.appendSlice(text[m.end..]);
+    return out.toOwnedSlice();
 }
 
 /// Replace all non-overlapping occurrences matching `re` in `text` with `replacement`.
@@ -245,30 +246,29 @@ pub fn replaceAllWith(
     text: []const u8,
     replacement: []const u8,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let last_end: usize = 0;
     let pos: usize = 0;
     while (pos <= text.len) {
         const m = re.findAt(text, pos);
         if (!m.matched) break;
-        try out.appendSlice(allocator, text[last_end..m.start]);
-        try out.appendSlice(allocator, replacement);
+        try out.appendSlice(text[last_end..m.start]);
+        try out.appendSlice(replacement);
         last_end = m.end;
         if (m.end > pos) {
             pos = m.end;
         } else {
             if (pos < text.len) {
-                try out.append(allocator, text[pos]);
+                try out.appendByte(text[pos]);
                 last_end = pos + 1;
             }
             pos += 1;
         }
     }
     if (last_end <= text.len) {
-        try out.appendSlice(allocator, text[last_end..]);
+        try out.appendSlice(text[last_end..]);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Split `text` on every match of `re`.
@@ -385,32 +385,31 @@ pub fn replaceAllCallback(
     ctx: anytype,
     replacer: *const fn (@TypeOf(ctx), std.mem.Allocator, []const u8) anyerror![]u8,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let last_end: usize = 0;
     let pos: usize = 0;
     while (pos <= text.len) {
         const m = re.findAt(text, pos);
         if (!m.matched) break;
-        try out.appendSlice(allocator, text[last_end..m.start]);
+        try out.appendSlice(text[last_end..m.start]);
         const rep = try replacer(ctx, allocator, text[m.start..m.end]);
-        defer allocator.free(rep);
-        try out.appendSlice(allocator, rep);
+        defer { unsafe { allocator.free(rep); } }
+        try out.appendSlice(rep);
         last_end = m.end;
         if (m.end > pos) {
             pos = m.end;
         } else {
             if (pos < text.len) {
-                try out.append(allocator, text[pos]);
+                try out.appendByte(text[pos]);
                 last_end = pos + 1;
             }
             pos += 1;
         }
     }
     if (last_end <= text.len) {
-        try out.appendSlice(allocator, text[last_end..]);
+        try out.appendSlice(text[last_end..]);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Extract all matching substrings into an allocated slice of slices.
@@ -418,8 +417,8 @@ pub fn extractAll(allocator: std.mem.Allocator, pattern: []const u8, text: []con
     const re = RegexLite.compile(pattern);
     if (!re.isOk()) return LazyRegexError.InvalidPattern;
     const matches = try findAllWith(allocator, re, text);
-    defer allocator.free(matches);
-    let out = try allocator.alloc([]const u8, matches.len);
+    defer { unsafe { allocator.free(matches); } }
+    let out = try unsafe { allocator.alloc([]const u8, matches.len) };
     let i: usize = 0;
     while (i < matches.len) {
         out[i] = text[matches[i].start..matches[i].end];
@@ -457,7 +456,7 @@ pub fn trimMatches(allocator: std.mem.Allocator, pattern: []const u8, text: []co
     let end: usize = text.len;
     while (end > start) {
         const matches = try findAllWith(allocator, re, text[start..end]);
-        defer allocator.free(matches);
+        defer { unsafe { allocator.free(matches); } }
         if (matches.len == 0) break;
         const last = matches[matches.len - 1];
         if (start + last.end == end and last.end > last.start) {
@@ -466,7 +465,7 @@ pub fn trimMatches(allocator: std.mem.Allocator, pattern: []const u8, text: []co
             break;
         }
     }
-    return allocator.dupe(u8, text[start..end]);
+    return unsafe { allocator.dupe(u8, text[start..end]) };
 }
 
 /// Check if any of the given `patterns` matches `text`.

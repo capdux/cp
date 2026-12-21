@@ -501,7 +501,7 @@ pub fn gregorianToJalaliBatch(
     allocator: std.mem.Allocator,
     gregorian_dates: []const GregorianParts,
 ): ([]JalaaliParts)! {
-    let out = try allocator.alloc(JalaaliParts, gregorian_dates.len);
+    let out = try unsafe { allocator.alloc(JalaaliParts, gregorian_dates.len) };
     let i: usize = 0;
     while (i < gregorian_dates.len) : (i += 1) {
         const g = gregorian_dates[i];
@@ -515,7 +515,7 @@ pub fn jalaliToGregorianBatch(
     allocator: std.mem.Allocator,
     jalali_dates: []const JalaaliParts,
 ): ([]GregorianParts)! {
-    let out = try allocator.alloc(GregorianParts, jalali_dates.len);
+    let out = try unsafe { allocator.alloc(GregorianParts, jalali_dates.len) };
     let i: usize = 0;
     while (i < jalali_dates.len) : (i += 1) {
         const j = jalali_dates[i];

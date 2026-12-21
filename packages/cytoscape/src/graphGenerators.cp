@@ -1,6 +1,8 @@
 // Cytoscape Classic Graph & Network Generators (Complete, Cycle, Path, Star, Wheel, Grid, Hypercube,
 // Bipartite, Erdos-Renyi, Barabasi-Albert, Watts-Strogatz, Balanced Tree, Compound Hierarchy, Geometric)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore } from "./element.cp";
 import { Point, PI, TWO_PI, dist } from "./math.cp";
 import { Rng } from "./util.cp";
@@ -15,10 +17,10 @@ pub fn generateCompleteGraph(allocator: std.mem.Allocator, store: *GraphStore, n
     let stats = GeneratorStats{};
     if (n == 0) return stats;
 
-    let ids = try allocator.alloc([]u8, n);
+    let ids = try unsafe { allocator.alloc([]u8, n) };
     defer {
-        { let _fi: usize = 0; while (_fi < ids.len) { allocator.free(ids[_fi]); _fi += 1; } }
-        allocator.free(ids);
+        { let _fi: usize = 0; while (_fi < ids.len) { unsafe { allocator.free(ids[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(ids); }
     }
 
     let i: usize = 0;
@@ -35,7 +37,7 @@ pub fn generateCompleteGraph(allocator: std.mem.Allocator, store: *GraphStore, n
         let j = i + 1;
         while (j < n) {
             const eid = try std.fmt.allocPrint(allocator, "ke_{d}_{d}", .{ i, j });
-            defer allocator.free(eid);
+            defer { unsafe { allocator.free(eid); } }
             * = try store.addEdge(allocator, eid, ids[i], ids[j], "");
             stats.edgesCreated += 1;
             j += 1;
@@ -50,10 +52,10 @@ pub fn generateCycleGraph(allocator: std.mem.Allocator, store: *GraphStore, n: u
     let stats = GeneratorStats{};
     if (n == 0) return stats;
 
-    let ids = try allocator.alloc([]u8, n);
+    let ids = try unsafe { allocator.alloc([]u8, n) };
     defer {
-        { let _fi: usize = 0; while (_fi < ids.len) { allocator.free(ids[_fi]); _fi += 1; } }
-        allocator.free(ids);
+        { let _fi: usize = 0; while (_fi < ids.len) { unsafe { allocator.free(ids[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(ids); }
     }
 
     let i: usize = 0;
@@ -70,7 +72,7 @@ pub fn generateCycleGraph(allocator: std.mem.Allocator, store: *GraphStore, n: u
         while (i < n) {
             const nxt = (i + 1) % n;
             const eid = try std.fmt.allocPrint(allocator, "ce_{d}_{d}", .{ i, nxt });
-            defer allocator.free(eid);
+            defer { unsafe { allocator.free(eid); } }
             * = try store.addEdge(allocator, eid, ids[i], ids[nxt], "");
             stats.edgesCreated += 1;
             i += 1;
@@ -85,7 +87,7 @@ pub fn generatePathGraph(allocator: std.mem.Allocator, store: *GraphStore, n: us
     if (n == 0) return stats;
 
     let prevId: []u8 = "";
-    defer if (prevId.len > 0) allocator.free(prevId);
+    defer if (prevId.len > 0) unsafe { allocator.free(prevId); }
 
     let i: usize = 0;
     while (i < n) {
@@ -94,10 +96,10 @@ pub fn generatePathGraph(allocator: std.mem.Allocator, store: *GraphStore, n: us
         stats.nodesCreated += 1;
         if (i > 0) {
             const eid = try std.fmt.allocPrint(allocator, "pe_{d}_{d}", .{ i - 1, i });
-            defer allocator.free(eid);
+            defer { unsafe { allocator.free(eid); } }
             * = try store.addEdge(allocator, eid, prevId, curId, "");
             stats.edgesCreated += 1;
-            allocator.free(prevId);
+            unsafe { allocator.free(prevId); }
         }
         prevId = curId;
         i += 1;
@@ -117,13 +119,13 @@ pub fn generateStarGraph(allocator: std.mem.Allocator, store: *GraphStore, total
     let i: usize = 0;
     while (i < leaves) {
         const lid = try std.fmt.allocPrint(allocator, "leaf{d}", .{i});
-        defer allocator.free(lid);
+        defer { unsafe { allocator.free(lid); } }
         const theta = TWO_PI * @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(@max(leaves, @as(usize, 1))));
         * = try store.addNode(allocator, lid, Point{ x: radius * @cos(theta), y: radius * @sin(theta) }, "", "leaf");
         stats.nodesCreated += 1;
 
         const eid = try std.fmt.allocPrint(allocator, "se_{d}", .{i});
-        defer allocator.free(eid);
+        defer { unsafe { allocator.free(eid); } }
         * = try store.addEdge(allocator, eid, "hub", lid, "");
         stats.edgesCreated += 1;
         i += 1;
@@ -140,10 +142,10 @@ pub fn generateWheelGraph(allocator: std.mem.Allocator, store: *GraphStore, tota
     stats.nodesCreated += 1;
 
     const rim = totalNodes - 1;
-    let ids = try allocator.alloc([]u8, rim);
+    let ids = try unsafe { allocator.alloc([]u8, rim) };
     defer {
-        { let _fi: usize = 0; while (_fi < ids.len) { allocator.free(ids[_fi]); _fi += 1; } }
-        allocator.free(ids);
+        { let _fi: usize = 0; while (_fi < ids.len) { unsafe { allocator.free(ids[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(ids); }
     }
 
     let i: usize = 0;
@@ -153,7 +155,7 @@ pub fn generateWheelGraph(allocator: std.mem.Allocator, store: *GraphStore, tota
         * = try store.addNode(allocator, ids[i], Point{ x: radius * @cos(theta), y: radius * @sin(theta) }, "", "rim");
         stats.nodesCreated += 1;
         const spokeId = try std.fmt.allocPrint(allocator, "ws_{d}", .{i});
-        defer allocator.free(spokeId);
+        defer { unsafe { allocator.free(spokeId); } }
         * = try store.addEdge(allocator, spokeId, "w_hub", ids[i], "");
         stats.edgesCreated += 1;
         i += 1;
@@ -163,7 +165,7 @@ pub fn generateWheelGraph(allocator: std.mem.Allocator, store: *GraphStore, tota
     while (i < rim) {
         const nxt = (i + 1) % rim;
         const rimId = try std.fmt.allocPrint(allocator, "wr_{d}_{d}", .{ i, nxt });
-        defer allocator.free(rimId);
+        defer { unsafe { allocator.free(rimId); } }
         * = try store.addEdge(allocator, rimId, ids[i], ids[nxt], "");
         stats.edgesCreated += 1;
         i += 1;
@@ -176,10 +178,10 @@ pub fn generateGridGraph(allocator: std.mem.Allocator, store: *GraphStore, rows:
     let stats = GeneratorStats{};
     if (rows == 0 || cols == 0) return stats;
 
-    let ids = try allocator.alloc([]u8, rows * cols);
+    let ids = try unsafe { allocator.alloc([]u8, rows * cols) };
     defer {
-        { let _fi: usize = 0; while (_fi < ids.len) { allocator.free(ids[_fi]); _fi += 1; } }
-        allocator.free(ids);
+        { let _fi: usize = 0; while (_fi < ids.len) { unsafe { allocator.free(ids[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(ids); }
     }
 
     let r: usize = 0;
@@ -208,13 +210,13 @@ pub fn generateGridGraph(allocator: std.mem.Allocator, store: *GraphStore, rows:
             const idx = r * cols + c;
             if (c + 1 < cols) {
                 const eid = try std.fmt.allocPrint(allocator, "gh_{d}_{d}", .{ r, c });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try store.addEdge(allocator, eid, ids[idx], ids[idx + 1], "");
                 stats.edgesCreated += 1;
             }
             if (r + 1 < rows) {
                 const eid = try std.fmt.allocPrint(allocator, "gv_{d}_{d}", .{ r, c });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try store.addEdge(allocator, eid, ids[idx], ids[idx + cols], "");
                 stats.edgesCreated += 1;
             }
@@ -228,15 +230,15 @@ pub fn generateGridGraph(allocator: std.mem.Allocator, store: *GraphStore, rows:
 /// Generate a complete bipartite graph K_{m, n}.
 pub fn generateCompleteBipartite(allocator: std.mem.Allocator, store: *GraphStore, m: usize, n: usize, spacing: f64): !GeneratorStats {
     let stats = GeneratorStats{};
-    let leftIds = try allocator.alloc([]u8, m);
+    let leftIds = try unsafe { allocator.alloc([]u8, m) };
     defer {
-        { let _fi: usize = 0; while (_fi < leftIds.len) { allocator.free(leftIds[_fi]); _fi += 1; } }
-        allocator.free(leftIds);
+        { let _fi: usize = 0; while (_fi < leftIds.len) { unsafe { allocator.free(leftIds[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(leftIds); }
     }
-    let rightIds = try allocator.alloc([]u8, n);
+    let rightIds = try unsafe { allocator.alloc([]u8, n) };
     defer {
-        { let _fi: usize = 0; while (_fi < rightIds.len) { allocator.free(rightIds[_fi]); _fi += 1; } }
-        allocator.free(rightIds);
+        { let _fi: usize = 0; while (_fi < rightIds.len) { unsafe { allocator.free(rightIds[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(rightIds); }
     }
 
     let i: usize = 0;
@@ -259,7 +261,7 @@ pub fn generateCompleteBipartite(allocator: std.mem.Allocator, store: *GraphStor
         j = 0;
         while (j < n) {
             const eid = try std.fmt.allocPrint(allocator, "be_{d}_{d}", .{ i, j });
-            defer allocator.free(eid);
+            defer { unsafe { allocator.free(eid); } }
             * = try store.addEdge(allocator, eid, leftIds[i], rightIds[j], "");
             stats.edgesCreated += 1;
             j += 1;
@@ -276,11 +278,11 @@ pub fn generateBalancedTree(allocator: std.mem.Allocator, store: *GraphStore, br
 
     let curLevel = std.ArrayListUnmanaged([]u8).empty;
     defer {
-        for (s of curLevel.items) allocator.free(s);
+        for (s of curLevel.items) unsafe { allocator.free(s); }
         curLevel.deinit(allocator);
     }
 
-    const rootId = try allocator.dupe(u8, "t0");
+    const rootId = try unsafe { allocator.dupe(u8, "t0") };
     * = try store.addNode(allocator, rootId, Point.zero(), "", "root");
     try curLevel.append(allocator, rootId);
     stats.nodesCreated += 1;
@@ -288,10 +290,10 @@ pub fn generateBalancedTree(allocator: std.mem.Allocator, store: *GraphStore, br
     let nextNum: usize = 1;
     let d: usize = 0;
     while (d < depth) {
-        let nextLevel = std.ArrayListUnmanaged([]u8).empty;
+        let nextLevel = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (s of nextLevel.items) allocator.free(s);
-            nextLevel.deinit(allocator);
+            for (s of nextLevel.items) unsafe { allocator.free(s); }
+            nextLevel.deinit();
         }
 
         for (pId of curLevel.items) {
@@ -303,19 +305,19 @@ pub fn generateBalancedTree(allocator: std.mem.Allocator, store: *GraphStore, br
                 stats.nodesCreated += 1;
 
                 const eid = try std.fmt.allocPrint(allocator, "te_{s}_{s}", .{ pId, cId });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try store.addEdge(allocator, eid, pId, cId, "");
                 stats.edgesCreated += 1;
 
-                try nextLevel.append(allocator, cId);
+                try nextLevel.push(cId);
                 k += 1;
             }
         }
 
-        for (s of curLevel.items) allocator.free(s);
+        for (s of curLevel.items) unsafe { allocator.free(s); }
         curLevel.clearRetainingCapacity();
         try curLevel.appendSlice(allocator, nextLevel.items);
-        nextLevel.deinit(allocator);
+        nextLevel.deinit();
         d += 1;
     }
     return stats;
@@ -327,10 +329,10 @@ pub fn generateErdosRenyi(allocator: std.mem.Allocator, store: *GraphStore, n: u
     if (n == 0) return stats;
 
     let rng = Rng.init(seed);
-    let ids = try allocator.alloc([]u8, n);
+    let ids = try unsafe { allocator.alloc([]u8, n) };
     defer {
-        { let _fi: usize = 0; while (_fi < ids.len) { allocator.free(ids[_fi]); _fi += 1; } }
-        allocator.free(ids);
+        { let _fi: usize = 0; while (_fi < ids.len) { unsafe { allocator.free(ids[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(ids); }
     }
 
     let i: usize = 0;
@@ -347,7 +349,7 @@ pub fn generateErdosRenyi(allocator: std.mem.Allocator, store: *GraphStore, n: u
         while (j < n) {
             if (rng.nextF64() < prob) {
                 const eid = try std.fmt.allocPrint(allocator, "ere_{d}_{d}", .{ i, j });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try store.addEdge(allocator, eid, ids[i], ids[j], "");
                 stats.edgesCreated += 1;
             }
@@ -365,13 +367,13 @@ pub fn generateBarabasiAlbert(allocator: std.mem.Allocator, store: *GraphStore, 
     if (n <= m) return try generateCompleteGraph(allocator, store, n, 150.0);
 
     let rng = Rng.init(seed);
-    let ids = try allocator.alloc([]u8, n);
+    let ids = try unsafe { allocator.alloc([]u8, n) };
     defer {
-        { let _fi: usize = 0; while (_fi < ids.len) { allocator.free(ids[_fi]); _fi += 1; } }
-        allocator.free(ids);
+        { let _fi: usize = 0; while (_fi < ids.len) { unsafe { allocator.free(ids[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(ids); }
     }
-    let degrees = try allocator.alloc(usize, n);
-    defer allocator.free(degrees);
+    let degrees = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(degrees); } }
     @memset(degrees, 0);
 
     let i: usize = 0;
@@ -390,7 +392,7 @@ pub fn generateBarabasiAlbert(allocator: std.mem.Allocator, store: *GraphStore, 
         let j = i + 1;
         while (j < initK) {
             const eid = try std.fmt.allocPrint(allocator, "bae_{d}_{d}", .{ i, j });
-            defer allocator.free(eid);
+            defer { unsafe { allocator.free(eid); } }
             * = try store.addEdge(allocator, eid, ids[i], ids[j], "");
             degrees[i] += 1;
             degrees[j] += 1;
@@ -404,8 +406,7 @@ pub fn generateBarabasiAlbert(allocator: std.mem.Allocator, store: *GraphStore, 
     // Attach remaining nodes proportionally to existing degree
     let cur = initK;
     while (cur < n) {
-        let attached = std.ArrayListUnmanaged(usize).empty;
-        defer attached.deinit(allocator);
+        let attached = ManagedVec<usize>.init(allocator);
         let attempts: usize = 0;
         while (attached.items.len < m && attempts < m * 20) {
             attempts += 1;
@@ -428,9 +429,9 @@ pub fn generateBarabasiAlbert(allocator: std.mem.Allocator, store: *GraphStore, 
                 }
             }
             if (!dup) {
-                try attached.append(allocator, target);
+                try attached.push(target);
                 const eid = try std.fmt.allocPrint(allocator, "bae_{d}_{d}", .{ cur, target });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try store.addEdge(allocator, eid, ids[cur], ids[target], "");
                 degrees[cur] += 1;
                 degrees[target] += 1;
@@ -449,10 +450,10 @@ pub fn generateWattsStrogatz(allocator: std.mem.Allocator, store: *GraphStore, n
     if (n < 3) return try generateCycleGraph(allocator, store, n, 150.0);
 
     let rng = Rng.init(seed);
-    let ids = try allocator.alloc([]u8, n);
+    let ids = try unsafe { allocator.alloc([]u8, n) };
     defer {
-        { let _fi: usize = 0; while (_fi < ids.len) { allocator.free(ids[_fi]); _fi += 1; } }
-        allocator.free(ids);
+        { let _fi: usize = 0; while (_fi < ids.len) { unsafe { allocator.free(ids[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(ids); }
     }
 
     let i: usize = 0;
@@ -475,7 +476,7 @@ pub fn generateWattsStrogatz(allocator: std.mem.Allocator, store: *GraphStore, n
                 if (cand != i) tgt = cand;
             }
             const eid = try std.fmt.allocPrint(allocator, "wse_{d}_{d}_{d}", .{ i, tgt, step });
-            defer allocator.free(eid);
+            defer { unsafe { allocator.free(eid); } }
             * = try store.addEdge(allocator, eid, ids[i], ids[tgt], "");
             stats.edgesCreated += 1;
             step += 1;
@@ -491,13 +492,13 @@ pub fn generateRandomGeometric(allocator: std.mem.Allocator, store: *GraphStore,
     if (n == 0) return stats;
 
     let rng = Rng.init(seed);
-    let ids = try allocator.alloc([]u8, n);
+    let ids = try unsafe { allocator.alloc([]u8, n) };
     defer {
-        { let _fi: usize = 0; while (_fi < ids.len) { allocator.free(ids[_fi]); _fi += 1; } }
-        allocator.free(ids);
+        { let _fi: usize = 0; while (_fi < ids.len) { unsafe { allocator.free(ids[_fi]); } _fi += 1; } }
+        unsafe { allocator.free(ids); }
     }
-    let pts = try allocator.alloc(Point, n);
-    defer allocator.free(pts);
+    let pts = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(pts); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -514,7 +515,7 @@ pub fn generateRandomGeometric(allocator: std.mem.Allocator, store: *GraphStore,
         while (j < n) {
             if (dist(pts[i].x, pts[i].y, pts[j].x, pts[j].y) <= radius) {
                 const eid = try std.fmt.allocPrint(allocator, "rge_{d}_{d}", .{ i, j });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try store.addEdge(allocator, eid, ids[i], ids[j], "");
                 stats.edgesCreated += 1;
             }

@@ -5,49 +5,49 @@ import { strEq } from "cap:ascii";
 import { JSONValue, JSONEntry, jsonEqual, cloneJson } from "./types.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // RFC 6901 JSON Pointer Escape / Unescape / Resolve
 // ============================================================================
 
 pub fn escapeJsonPointerToken(allocator: std.mem.Allocator, token: string): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (c of token) {
         if (c == '~') {
-            try buf.appendSlice(allocator, "~0");
+            try buf.appendSlice("~0");
         } else if (c == '/') {
-            try buf.appendSlice(allocator, "~1");
+            try buf.appendSlice("~1");
         } else {
-            try buf.append(allocator, c);
+            try buf.appendByte(c);
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn unescapeJsonPointerToken(allocator: std.mem.Allocator, token: string): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < token.len) {
         if (token[i] == '~' && i + 1 < token.len) {
             if (token[i + 1] == '1') {
-                try buf.append(allocator, '/');
+                try buf.appendByte('/');
                 i += 2;
                 continue;
             } else if (token[i + 1] == '0') {
-                try buf.append(allocator, '~');
+                try buf.appendByte('~');
                 i += 2;
                 continue;
             }
         }
-        try buf.append(allocator, token[i]);
+        try buf.appendByte(token[i]);
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn splitJsonPointer(allocator: std.mem.Allocator, pointer: string): ![]string {
-    if (pointer.len == 0) return try allocator.alloc(string, 0);
+    if (pointer.len == 0) return try unsafe { allocator.alloc(string, 0) };
     if (pointer[0] != '/') return error.InvalidJsonPointer;
 
     let parts = std.ArrayListUnmanaged(string).empty;
@@ -70,8 +70,8 @@ pub fn resolveJsonPointer(allocator: std.mem.Allocator, root: JSONValue, pointer
     if (pointer.len == 0) return root;
     let segs = try splitJsonPointer(allocator, pointer);
     defer {
-        for (s of segs) allocator.free(s);
-        allocator.free(segs);
+        for (s of segs) unsafe { allocator.free(s); }
+        unsafe { allocator.free(segs); }
     }
     let cur = root;
     for (seg of segs) {
@@ -152,8 +152,8 @@ fn applySinglePatchOp(allocator: std.mem.Allocator, doc: JSONValue, op: JsonPatc
             if (op.path.len == 0) return try cloneJson(allocator, op.value);
             let segs = try splitJsonPointer(allocator, op.path);
             defer {
-                for (s of segs) allocator.free(s);
-                allocator.free(segs);
+                for (s of segs) unsafe { allocator.free(s); }
+                unsafe { allocator.free(segs); }
             }
             return try setAtSegments(allocator, doc, segs, op.value, true);
         },
@@ -161,8 +161,8 @@ fn applySinglePatchOp(allocator: std.mem.Allocator, doc: JSONValue, op: JsonPatc
             if (op.path.len == 0) return try cloneJson(allocator, op.value);
             let segs = try splitJsonPointer(allocator, op.path);
             defer {
-                for (s of segs) allocator.free(s);
-                allocator.free(segs);
+                for (s of segs) unsafe { allocator.free(s); }
+                unsafe { allocator.free(segs); }
             }
             return try setAtSegments(allocator, doc, segs, op.value, false);
         },
@@ -170,8 +170,8 @@ fn applySinglePatchOp(allocator: std.mem.Allocator, doc: JSONValue, op: JsonPatc
             if (op.path.len == 0) return JSONValue.nil();
             let segs = try splitJsonPointer(allocator, op.path);
             defer {
-                for (s of segs) allocator.free(s);
-                allocator.free(segs);
+                for (s of segs) unsafe { allocator.free(s); }
+                unsafe { allocator.free(segs); }
             }
             return try removeAtSegments(allocator, doc, segs);
         },
@@ -216,7 +216,7 @@ fn setAtSegments(
         if (!found) {
             if (!allow_insert || tail.len > 0) return error.JsonPatchPathNotFound;
             try out.append(allocator, JSONEntry{
-                key: try allocator.dupe(u8, head),
+                key: try unsafe { allocator.dupe(u8, head) },
                 value: try cloneJson(allocator, val),
             });
         }

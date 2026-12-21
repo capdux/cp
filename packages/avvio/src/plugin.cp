@@ -107,13 +107,13 @@ pub struct PluginRecord {
         timeout_ms: u64,
     ): !*PluginRecord {
         const resolved = resolvePluginName(name, opts);
-        let rec = try alloc.create(PluginRecord);
-        errdefer alloc.destroy(rec);
+        let rec = try unsafe { alloc.create(PluginRecord) };
+        errdefer { unsafe { alloc.destroy(rec); } }
         rec.* = PluginRecord{
             id: id,
             kind: .Plugin,
-            name: try alloc.dupe(u8, resolved),
-            parent_name: if (pn := parent_name) try alloc.dupe(u8, pn) else null,
+            name: try unsafe { alloc.dupe(u8, resolved) },
+            parent_name: if (pn := parent_name) try unsafe { alloc.dupe(u8, pn) } else null,
             opts: opts,
             is_after: false,
             timeout_ms: timeout_ms,
@@ -130,13 +130,13 @@ pub struct PluginRecord {
         after_fn: *const fn (err_msg: ([]const u8)?, ctx: ContextPtr) HookResult,
         timeout_ms: u64,
     ): !*PluginRecord {
-        let rec = try alloc.create(PluginRecord);
-        errdefer alloc.destroy(rec);
+        let rec = try unsafe { alloc.create(PluginRecord) };
+        errdefer { unsafe { alloc.destroy(rec); } }
         rec.* = PluginRecord{
             id: id,
             kind: .After,
-            name: try alloc.dupe(u8, "bound _after"),
-            parent_name: if (pn := parent_name) try alloc.dupe(u8, pn) else null,
+            name: try unsafe { alloc.dupe(u8, "bound _after") },
+            parent_name: if (pn := parent_name) try unsafe { alloc.dupe(u8, pn) } else null,
             opts: PluginOpts{},
             is_after: true,
             timeout_ms: timeout_ms,
@@ -147,16 +147,16 @@ pub struct PluginRecord {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        if (pn := _.parent_name) alloc.free(pn);
-        if (tn := _.time_node_id) alloc.free(tn);
+        unsafe { alloc.free(_.name); }
+        if (pn := _.parent_name) unsafe { alloc.free(pn); }
+        if (tn := _.time_node_id) unsafe { alloc.free(tn); }
         if (_.err_detail != null) {
             _.err_detail.?.deinit(alloc);
             _.err_detail = null;
         }
         for (i of 0.._.children.items.len) {
             _.children.items[i].deinit(alloc);
-            alloc.destroy(_.children.items[i]);
+            unsafe { alloc.destroy(_.children.items[i]); }
         }
         _.children.deinit(alloc);
     }

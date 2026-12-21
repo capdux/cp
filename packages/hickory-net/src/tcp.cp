@@ -39,7 +39,7 @@ pub struct TcpFrameDecoder {
         const msg_len: usize = readU16Be(_.buf.items, 0);
         if (_.buf.items.len < 2 + msg_len) return null;
 
-        const payload = alloc.dupe(u8, _.buf.items[2 .. 2 + msg_len])?;
+        const payload = unsafe { alloc.dupe(u8, _.buf.items[2 .. 2 + msg_len]) }?;
         const remaining = _.buf.items.len - (2 + msg_len);
         for (i of 0..remaining) {
             const idx: usize = @intCast(i);
@@ -83,9 +83,9 @@ pub struct TcpDnsStream {
     pub fn sendMessage(*_, alloc: std.mem.Allocator, msg: *const DnsMessage): !void {
         if (_.closed) return DnsNetErr.ConnectionClosed;
         const wire = msg.toBytes(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         const frame = encodeTcpDnsFrame(alloc, wire)?;
-        defer alloc.free(frame);
+        defer { unsafe { alloc.free(frame); } }
         _.outbound_wire.appendSlice(alloc, frame)?;
     }
 
@@ -96,7 +96,7 @@ pub struct TcpDnsStream {
 
     pub fn nextMessage(*_, alloc: std.mem.Allocator): DnsMessage?! {
         const frame = (_.decoder.nextFrame(alloc)?) orelse return null;
-        defer alloc.free(frame);
+        defer { unsafe { alloc.free(frame); } }
         return DnsMessage.fromBytes(alloc, frame)?;
     }
 

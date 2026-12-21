@@ -31,8 +31,8 @@ pub struct Directory {
         const entrySelector = try s.readU16();
         const rangeShift = try s.readU16();
 
-        let tables = try allocator.alloc(TableEntry, @as(usize, numTables));
-        errdefer allocator.free(tables);
+        let tables = try unsafe { allocator.alloc(TableEntry, @as(usize, numTables)) };
+        errdefer { unsafe { allocator.free(tables); } }
         let i: usize = 0;
         while (i < @as(usize, numTables)) {
             const tTag = try s.readTag();
@@ -59,7 +59,7 @@ pub struct Directory {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.tables);
+        unsafe { _.allocator.free(_.tables); }
     }
 
     pub fn findTable(name: []const u8): TableEntry? {
@@ -243,8 +243,8 @@ pub struct HmtxTable {
     pub static fn parse(allocator: std.mem.Allocator, data: []const u8, numberOfMetrics: u16, numGlyphs: u16): !HmtxTable {
         let s = DecodeStream.init(data);
         const mCount = @as(usize, numberOfMetrics);
-        let metrics = try allocator.alloc(HmtxEntry, mCount);
-        errdefer allocator.free(metrics);
+        let metrics = try unsafe { allocator.alloc(HmtxEntry, mCount) };
+        errdefer { unsafe { allocator.free(metrics); } }
         let i: usize = 0;
         while (i < mCount) {
             const adv = try s.readU16();
@@ -253,8 +253,8 @@ pub struct HmtxTable {
             i += 1;
         }
         const remGlyphs = if (numGlyphs > numberOfMetrics) @as(usize, numGlyphs - numberOfMetrics) else 0;
-        let bearings = try allocator.alloc(i16, remGlyphs);
-        errdefer allocator.free(bearings);
+        let bearings = try unsafe { allocator.alloc(i16, remGlyphs) };
+        errdefer { unsafe { allocator.free(bearings); } }
         let j: usize = 0;
         while (j < remGlyphs) {
             bearings[j] = if (s.remaining() >= 2) try s.readI16() else 0;
@@ -268,8 +268,8 @@ pub struct HmtxTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.metrics);
-        _.allocator.free(_.bearings);
+        unsafe { _.allocator.free(_.metrics); }
+        unsafe { _.allocator.free(_.bearings); }
     }
 
     pub fn getAdvanceWidth(glyphId: u16): u16 {
@@ -449,7 +449,7 @@ pub struct NameTable {
         errdefer {
             let k: usize = 0;
             while (k < list.items.len) {
-                allocator.free(list.items[k].text);
+                unsafe { allocator.free(list.items[k].text); }
                 k += 1;
             }
             list.deinit(allocator);
@@ -488,10 +488,10 @@ pub struct NameTable {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.records.len) {
-            _.allocator.free(_.records[i].text);
+            unsafe { _.allocator.free(_.records[i].text); }
             i += 1;
         }
-        _.allocator.free(_.records);
+        unsafe { _.allocator.free(_.records); }
     }
 
     /// Retrieve name string by nameID and preferred language (fallback to "en" or first match).
@@ -545,13 +545,13 @@ pub struct PostTable {
         const minMemType1 = try s.readU32();
         const maxMemType1 = try s.readU32();
 
-        let glyphNameIndex = try allocator.alloc(u16, 0);
-        let names = try allocator.alloc([]u8, 0);
+        let glyphNameIndex = try unsafe { allocator.alloc(u16, 0) };
+        let names = try unsafe { allocator.alloc([]u8, 0) };
 
         if (version == 0x00020000 and s.remaining() >= 2) {
-            allocator.free(glyphNameIndex);
+            unsafe { allocator.free(glyphNameIndex); }
             const numGlyphs = try s.readU16();
-            glyphNameIndex = try allocator.alloc(u16, @as(usize, numGlyphs));
+            glyphNameIndex = try unsafe { allocator.alloc(u16, @as(usize, numGlyphs)) };
             let i: usize = 0;
             while (i < @as(usize, numGlyphs)) {
                 glyphNameIndex[i] = if (s.remaining() >= 2) try s.readU16() else 0;
@@ -562,10 +562,10 @@ pub struct PostTable {
                 const nLen = try s.readU8();
                 if (s.remaining() < @as(usize, nLen)) break;
                 const raw = try s.readBytes(@as(usize, nLen));
-                const dup = try allocator.dupe(u8, raw);
+                const dup = try unsafe { allocator.dupe(u8, raw) };
                 try nameList.append(allocator, dup);
             }
-            allocator.free(names);
+            unsafe { allocator.free(names); }
             names = try nameList.toOwnedSlice(allocator);
         }
 
@@ -586,13 +586,13 @@ pub struct PostTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.glyphNameIndex);
+        unsafe { _.allocator.free(_.glyphNameIndex); }
         let i: usize = 0;
         while (i < _.names.len) {
-            _.allocator.free(_.names[i]);
+            unsafe { _.allocator.free(_.names[i]); }
             i += 1;
         }
-        _.allocator.free(_.names);
+        unsafe { _.allocator.free(_.names); }
     }
 
     pub fn getGlyphName(glyphId: u16): ([]const u8)? {
@@ -619,8 +619,8 @@ pub struct LocaTable {
     pub static fn parse(allocator: std.mem.Allocator, data: []const u8, indexToLocFormat: i16, numGlyphs: u16): !LocaTable {
         let s = DecodeStream.init(data);
         const count = @as(usize, numGlyphs) + 1;
-        let offsets = try allocator.alloc(u32, count);
-        errdefer allocator.free(offsets);
+        let offsets = try unsafe { allocator.alloc(u32, count) };
+        errdefer { unsafe { allocator.free(offsets); } }
         let i: usize = 0;
         while (i < count) {
             if (indexToLocFormat == 0) {
@@ -635,7 +635,7 @@ pub struct LocaTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.offsets);
+        unsafe { _.allocator.free(_.offsets); }
     }
 }
 
@@ -657,8 +657,8 @@ pub struct CmapTable {
         let s = DecodeStream.init(data);
         const version = try s.readU16();
         const numSubtables = try s.readU16();
-        let subs = try allocator.alloc(CmapSubtableHeader, @as(usize, numSubtables));
-        errdefer allocator.free(subs);
+        let subs = try unsafe { allocator.alloc(CmapSubtableHeader, @as(usize, numSubtables)) };
+        errdefer { unsafe { allocator.free(subs); } }
         let i: usize = 0;
         while (i < @as(usize, numSubtables)) {
             const pid = try s.readU16();
@@ -687,7 +687,7 @@ pub struct CmapTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.subtables);
+        unsafe { _.allocator.free(_.subtables); }
     }
 }
 
@@ -727,7 +727,7 @@ pub struct KernTable {
         errdefer {
             let k: usize = 0;
             while (k < subs.items.len) {
-                allocator.free(subs.items[k].pairs);
+                unsafe { allocator.free(subs.items[k].pairs); }
                 k += 1;
             }
             subs.deinit(allocator);
@@ -762,7 +762,7 @@ pub struct KernTable {
             if (format == 0 and s.remaining() >= 8) {
                 const nPairs = @as(usize, try s.readU16());
                 s.skip(6); // searchRange, entrySelector, rangeShift
-                let pairs = try allocator.alloc(KernPair, nPairs);
+                let pairs = try unsafe { allocator.alloc(KernPair, nPairs) };
                 let p: usize = 0;
                 while (p < nPairs and s.remaining() >= 6) {
                     const left = try s.readU16();
@@ -798,10 +798,10 @@ pub struct KernTable {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.subtables.len) {
-            _.allocator.free(_.subtables[i].pairs);
+            unsafe { _.allocator.free(_.subtables[i].pairs); }
             i += 1;
         }
-        _.allocator.free(_.subtables);
+        unsafe { _.allocator.free(_.subtables); }
     }
 }
 
@@ -825,8 +825,8 @@ pub struct CpalTable {
         * = try s.readU16(); // numPalettes
         const numColorRecords = try s.readU16();
         const firstColorRecordOffset = try s.readU32();
-        let colors = try allocator.alloc(ColorRGBA, @as(usize, numColorRecords));
-        errdefer allocator.free(colors);
+        let colors = try unsafe { allocator.alloc(ColorRGBA, @as(usize, numColorRecords)) };
+        errdefer { unsafe { allocator.free(colors); } }
         s.seek(@as(usize, firstColorRecordOffset));
         let i: usize = 0;
         while (i < @as(usize, numColorRecords)) {
@@ -846,7 +846,7 @@ pub struct CpalTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.colorRecords);
+        unsafe { _.allocator.free(_.colorRecords); }
     }
 }
 
@@ -875,8 +875,8 @@ pub struct ColrTable {
         const layerOff = try s.readU32();
         const numLayers = try s.readU16();
 
-        let baseRecs = try allocator.alloc(BaseGlyphRecord, @as(usize, numBase));
-        errdefer allocator.free(baseRecs);
+        let baseRecs = try unsafe { allocator.alloc(BaseGlyphRecord, @as(usize, numBase)) };
+        errdefer { unsafe { allocator.free(baseRecs); } }
         s.seek(@as(usize, baseOff));
         let i: usize = 0;
         while (i < @as(usize, numBase)) {
@@ -888,8 +888,8 @@ pub struct ColrTable {
             i += 1;
         }
 
-        let layerRecs = try allocator.alloc(LayerRecord, @as(usize, numLayers));
-        errdefer allocator.free(layerRecs);
+        let layerRecs = try unsafe { allocator.alloc(LayerRecord, @as(usize, numLayers)) };
+        errdefer { unsafe { allocator.free(layerRecs); } }
         s.seek(@as(usize, layerOff));
         let j: usize = 0;
         while (j < @as(usize, numLayers)) {
@@ -909,8 +909,8 @@ pub struct ColrTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.baseGlyphRecords);
-        _.allocator.free(_.layerRecords);
+        unsafe { _.allocator.free(_.baseGlyphRecords); }
+        unsafe { _.allocator.free(_.layerRecords); }
     }
 }
 
@@ -928,8 +928,8 @@ pub struct GaspTable {
         let s = DecodeStream.init(data);
         const version = try s.readU16();
         const numRanges = try s.readU16();
-        let ranges = try allocator.alloc(GaspRange, @as(usize, numRanges));
-        errdefer allocator.free(ranges);
+        let ranges = try unsafe { allocator.alloc(GaspRange, @as(usize, numRanges)) };
+        errdefer { unsafe { allocator.free(ranges); } }
         let i: usize = 0;
         while (i < @as(usize, numRanges)) {
             ranges[i] = GaspRange {
@@ -942,6 +942,6 @@ pub struct GaspTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.ranges);
+        unsafe { _.allocator.free(_.ranges); }
     }
 }

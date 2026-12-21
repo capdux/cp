@@ -285,14 +285,14 @@ pub struct Callback {
     }
 
     pub fn addPathItem(*_, alloc: std.mem.Allocator, expression: []const u8, item: RefOrPathItem): !void {
-        let ptr = try alloc.create(RefOrPathItem);
+        let ptr = try unsafe { alloc.create(RefOrPathItem) };
         ptr.* = item;
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].expression, expression)) {
                 if (old := _.entries.items[i].path_item) {
                     old.deinit(alloc);
-                    alloc.destroy(old);
+                    unsafe { alloc.destroy(old); }
                 }
                 _.entries.items[i].path_item = ptr;
                 return;
@@ -310,7 +310,7 @@ pub struct Callback {
         while (i < _.entries.items.len) {
             if (ptr := _.entries.items[i].path_item) {
                 ptr.deinit(alloc);
-                alloc.destroy(ptr);
+                unsafe { alloc.destroy(ptr); }
             }
             i += 1;
         }
@@ -1049,7 +1049,7 @@ pub struct Paths {
         let i: usize = 0;
         while (i < _.paths.items.len) {
             if (std.mem.eql(u8, _.paths.items[i].path, path_str)) {
-                if (owned_path) alloc.free(path_str);
+                if (owned_path) unsafe { alloc.free(path_str); }
                 try _.paths.items[i].item.mergeOperations(alloc, item);
                 return;
             }
@@ -1098,7 +1098,7 @@ pub struct Paths {
         let i: usize = 0;
         while (i < _.paths.items.len) {
             if (_.paths.items[i].owned_path) {
-                alloc.free(_.paths.items[i].path);
+                unsafe { alloc.free(_.paths.items[i].path); }
             }
             _.paths.items[i].item.deinit(alloc);
             i += 1;

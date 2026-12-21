@@ -62,7 +62,7 @@ pub struct Duration {
 /// Sanitizes a StatsD metric key or tag value by replacing reserved delimiters
 /// (`:`, `|`, `@`, `\n`, `\r`, `,`) with `replacement` (typically `'_'`).
 pub fn sanitizeWireToken(alloc: std.mem.Allocator, raw: []const u8, replacement: u8): ![]u8 {
-    let out = try alloc.alloc(u8, raw.len);
+    let out = try unsafe { alloc.alloc(u8, raw.len) };
     for (i of 0..raw.len) {
         const c = raw[i];
         if (c == ':' || c == '|' || c == '@' || c == '\n' || c == '\r' || c == ',') {
@@ -94,8 +94,8 @@ pub fn formatPackedDurations(
     durations: []const Duration,
     metric_type: MetricType,
 ): ![]u8 {
-    let ms_vals = try alloc.alloc(u64, durations.len);
-    defer alloc.free(ms_vals);
+    let ms_vals = try unsafe { alloc.alloc(u64, durations.len) };
+    defer { unsafe { alloc.free(ms_vals); } }
     for (i of 0..durations.len) {
         ms_vals[i] = durations[i].asMillis();
     }
@@ -106,13 +106,13 @@ pub fn formatPackedDurations(
 
 /// Joins multiple pre-formatted StatsD metric lines into a single newline-delimited datagram.
 pub fn joinMetricDatagram(alloc: std.mem.Allocator, lines: []const []const u8): ![]u8 {
-    if (lines.len == 0) return alloc.alloc(u8, 0);
+    if (lines.len == 0) return unsafe { alloc.alloc(u8, 0) };
     let total: usize = 0;
     for (i of 0..lines.len) {
         total += lines[i].len;
         if (i > 0) total += 1;
     }
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let pos: usize = 0;
     for (i of 0..lines.len) {
         if (i > 0) {
@@ -174,7 +174,7 @@ pub struct MetricBatch {
         let fmt = MetricFormatter.init(_.allocator, prefix, key, val, metric_type);
         defer fmt.deinit();
         const wire = try fmt.format();
-        defer _.allocator.free(wire);
+        defer { unsafe { _.allocator.free(wire); } }
         try _.pushLine(wire);
     }
 

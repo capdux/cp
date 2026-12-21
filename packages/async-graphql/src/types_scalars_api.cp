@@ -1,5 +1,7 @@
 // Built-in GraphQL Scalar & Composite Type Metadata (ID, Json, MaybeUndefined, Upload, MergedObject)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GqlErr, appendEscapedJsonString } from "./value.cp";
 
 fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
@@ -190,19 +192,18 @@ pub struct MaybeUndefinedMeta {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"is_undefined\":")?;
-        out.appendSlice(alloc, if (_.is_undefined) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"is_null\":")?;
-        out.appendSlice(alloc, if (_.is_null) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"is_value\":")?;
-        out.appendSlice(alloc, if (_.is_value) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"is_undefined\":")?;
+        out.appendSlice(if (_.is_undefined) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"is_null\":")?;
+        out.appendSlice(if (_.is_null) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"is_value\":")?;
+        out.appendSlice(if (_.is_value) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

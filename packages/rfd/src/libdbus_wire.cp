@@ -370,7 +370,7 @@ pub struct PortalResponsePayload {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (u of _.uris.items) allocator.free(u);
+        for (u of _.uris.items) unsafe { allocator.free(u); }
         _.uris.deinit(allocator);
     }
 
@@ -419,7 +419,7 @@ pub struct PortalResponsePayload {
                 if (arr_end > dict_end) return RfdError.DbusError;
                 while (r.pos < arr_end) {
                     const uri = try r.readString();
-                    try payload.uris.append(allocator, try allocator.dupe(u8, uri));
+                    try payload.uris.append(allocator, try unsafe { allocator.dupe(u8, uri) });
                 }
             } else {
                 break;

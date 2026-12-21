@@ -727,7 +727,7 @@ pub struct ReflectionInfo {
     fn deinit(*_, allocator: std.mem.Allocator) {
         for (item of _.entry_point_names.items) {
             switch (item) {
-                .Ok => |s| allocator.free(s),
+                .Ok => |s| unsafe { allocator.free(s) },
                 .Err => {},
             }
         }
@@ -736,7 +736,7 @@ pub struct ReflectionInfo {
     }
 
     fn pushOk(*_, allocator: std.mem.Allocator, stage: ShaderStage, original_name: string, hlsl_name: string): void! {
-        const dup = try allocator.dupe(u8, hlsl_name);
+        const dup = try unsafe { allocator.dupe(u8, hlsl_name) };
         try _.entry_point_names.append(allocator, .Ok(dup));
         try _.entry_point_bindings.append(allocator, EntryPointBinding{
             stage: stage,
@@ -1051,7 +1051,7 @@ pub struct Wrapped {
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.types.deinit(allocator);
         for (e of _.sampler_index_buffers.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.sampler_index_buffers.deinit(allocator);
     }
@@ -1060,7 +1060,7 @@ pub struct Wrapped {
         _.types.clearRetainingCapacity();
         _.sampler_heaps = false;
         for (e of _.sampler_index_buffers.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.sampler_index_buffers.clearRetainingCapacity();
     }
@@ -1097,12 +1097,12 @@ pub struct Wrapped {
     fn putSamplerIndexBufferName(*_, allocator: std.mem.Allocator, key: SamplerIndexBufferKey, name: string): void! {
         for (*e of _.sampler_index_buffers.items) {
             if (e.key.eql(key)) {
-                allocator.free(e.name);
-                e.name = try allocator.dupe(u8, name);
+                unsafe { allocator.free(e.name); }
+                e.name = try unsafe { allocator.dupe(u8, name) };
                 return;
             }
         }
-        const dup = try allocator.dupe(u8, name);
+        const dup = try unsafe { allocator.dupe(u8, name) };
         try _.sampler_index_buffers.append(allocator, SamplerIndexBufferNameEntry{
             key: key,
             name: dup,
@@ -1144,10 +1144,10 @@ pub struct EntryPointInterface {
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         if (s := _.arg_struct_name) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
         }
         if (s := _.ret_struct_name) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
         }
         _.input_members.deinit(allocator);
         _.output_members.deinit(allocator);

@@ -35,6 +35,8 @@ import { InsertQueryBuilder, UpdateQueryBuilder, DeleteQueryBuilder } from "./dm
 import { CreateTableBuilder, DropTableBuilder } from "./schema_builder.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // Errors
 // ============================================================================
@@ -344,14 +346,14 @@ pub struct InMemoryTable {
     next_auto_id: i64 = 1,
 
     static fn init(allocator: std.mem.Allocator, name: string, columns: []const string): InMemoryTable! {
-        let cols_copy = try allocator.alloc(string, columns.len);
+        let cols_copy = try unsafe { allocator.alloc(string, columns.len) };
         let i: usize = 0;
         while (i < columns.len) : (i += 1) {
-            cols_copy[i] = try allocator.dupe(u8, columns[i]);
+            cols_copy[i] = try unsafe { allocator.dupe(u8, columns[i]) };
         }
         return InMemoryTable{
             allocator: allocator,
-            name: try allocator.dupe(u8, name),
+            name: try unsafe { allocator.dupe(u8, name) },
             columns: cols_copy,
         };
     }
@@ -425,7 +427,7 @@ pub struct InMemoryDatabase {
             if (ct.if_not_exists) return QueryResult.empty();
             return err.TableAlreadyExists;
         }
-        let col_names = try _.allocator.alloc(string, ct.columns.len);
+        let col_names = try unsafe { _.allocator.alloc(string, ct.columns.len) };
         let i: usize = 0;
         while (i < ct.columns.len) : (i += 1) {
             col_names[i] = ct.columns[i].column.column.name;
@@ -455,7 +457,7 @@ pub struct InMemoryDatabase {
                 let f: usize = 0;
                 while (f < row.fields.len) : (f += 1) {
                     try fields.append(_.allocator, SqlField{
-                        key: try _.allocator.dupe(u8, row.fields[f].key),
+                        key: try unsafe { _.allocator.dupe(u8, row.fields[f].key) },
                         value: try row.fields[f].value.clone(_.allocator),
                     });
                 }
@@ -463,7 +465,7 @@ pub struct InMemoryDatabase {
                 let f: usize = 0;
                 while (f < row.fields.len) : (f += 1) {
                     try fields.append(_.allocator, SqlField{
-                        key: try _.allocator.dupe(u8, row.fields[f].key),
+                        key: try unsafe { _.allocator.dupe(u8, row.fields[f].key) },
                         value: try row.fields[f].value.clone(_.allocator),
                     });
                 }
@@ -472,7 +474,7 @@ pub struct InMemoryDatabase {
                     const out_key = if (a.alias.kind == .IdentifierNode) a.alias.identifier.name else "col";
                     const val = evalExprValue(a.node, row);
                     try fields.append(_.allocator, SqlField{
-                        key: try _.allocator.dupe(u8, out_key),
+                        key: try unsafe { _.allocator.dupe(u8, out_key) },
                         value: try val.clone(_.allocator),
                     });
                 }
@@ -480,7 +482,7 @@ pub struct InMemoryDatabase {
                 const out_key = if (c := sel_node.reference.column) c.column.name else "col";
                 const val = evalExprValue(sel_node, row);
                 try fields.append(_.allocator, SqlField{
-                    key: try _.allocator.dupe(u8, out_key),
+                    key: try unsafe { _.allocator.dupe(u8, out_key) },
                     value: try val.clone(_.allocator),
                 });
             } else {
@@ -512,7 +514,7 @@ pub struct InMemoryDatabase {
                     let c: usize = 0;
                     while (c < q.columns.len && c < vals.len) : (c += 1) {
                         try fields.append(_.allocator, SqlField{
-                            key: try _.allocator.dupe(u8, q.columns[c].column.name),
+                            key: try unsafe { _.allocator.dupe(u8, q.columns[c].column.name) },
                             value: try vals[c].clone(_.allocator),
                         });
                     }
@@ -522,7 +524,7 @@ pub struct InMemoryDatabase {
                     while (c < q.columns.len && c < vals.len) : (c += 1) {
                         const ev = evalExprValue(vals[c], SqlRow.empty());
                         try fields.append(_.allocator, SqlField{
-                            key: try _.allocator.dupe(u8, q.columns[c].column.name),
+                            key: try unsafe { _.allocator.dupe(u8, q.columns[c].column.name) },
                             value: try ev.clone(_.allocator),
                         });
                     }
@@ -545,7 +547,7 @@ pub struct InMemoryDatabase {
     }
 
     fn executeSelect(*_, q: SelectQueryNode): QueryResult! {
-        let working_rows: std.ArrayListUnmanaged(SqlRow) = .empty;
+        let working_rows = ManagedVec<SqlRow>.init(_.allocator);
 
         if (f := q.from) {
             if (f.froms.len > 0) {
@@ -563,16 +565,16 @@ pub struct InMemoryDatabase {
                             value: try src.fields[fi].value.clone(_.allocator),
                         });
                         try fields.append(_.allocator, SqlField{
-                            key: try _.allocator.dupe(u8, src.fields[fi].key),
+                            key: try unsafe { _.allocator.dupe(u8, src.fields[fi].key) },
                             value: try src.fields[fi].value.clone(_.allocator),
                         });
                     }
-                    try working_rows.append(_.allocator, SqlRow.fromFields(try fields.toOwnedSlice(_.allocator)));
+                    try working_rows.push(SqlRow.fromFields(try fields.toOwnedSlice(_.allocator)));
                 }
             }
         } else {
             // SELECT without FROM -> single empty row
-            try working_rows.append(_.allocator, SqlRow.empty());
+            try working_rows.push(SqlRow.empty());
         }
 
         // Apply JOINs (InnerJoin / LeftJoin / CrossJoin)
@@ -582,7 +584,7 @@ pub struct InMemoryDatabase {
             const j_name = _.extractTableName(jn.table);
             const j_alias = _.extractTableAlias(jn.table);
             const jtidx = _.findTableIndex(j_name) ?? return err.TableNotFound;
-            let joined: std.ArrayListUnmanaged(SqlRow) = .empty;
+            let joined = ManagedVec<SqlRow>.init(_.allocator);
 
             let li: usize = 0;
             while (li < working_rows.items.len) : (li += 1) {
@@ -607,24 +609,24 @@ pub struct InMemoryDatabase {
                     const ok = if (on_n := jn.on) evalPredicate(on_n.on, cand) else true;
                     if (ok) {
                         matched_any = true;
-                        try joined.append(_.allocator, cand);
+                        try joined.push(cand);
                     }
                 }
                 if (!matched_any && jn.join_type == .LeftJoin) {
-                    try joined.append(_.allocator, lrow);
+                    try joined.push(lrow);
                 }
             }
             working_rows = joined;
         }
 
         // Apply WHERE filter
-        let filtered: std.ArrayListUnmanaged(SqlRow) = .empty;
+        let filtered = ManagedVec<SqlRow>.init(_.allocator);
         let wi: usize = 0;
         while (wi < working_rows.items.len) : (wi += 1) {
             if (wh := q.where) {
                 if (!evalPredicate(wh.where, working_rows.items[wi])) continue;
             }
-            try filtered.append(_.allocator, working_rows.items[wi]);
+            try filtered.push(working_rows.items[wi]);
         }
 
         // Apply ORDER BY (insertion sort)
@@ -689,7 +691,7 @@ pub struct InMemoryDatabase {
             if (wh := q.where) {
                 if (!evalPredicate(wh.where, cur_row)) continue;
             }
-            let new_fields = try _.allocator.alloc(SqlField, cur_row.fields.len);
+            let new_fields = try unsafe { _.allocator.alloc(SqlField, cur_row.fields.len) };
             let fi: usize = 0;
             while (fi < cur_row.fields.len) : (fi += 1) {
                 new_fields[fi] = SqlField{
@@ -728,7 +730,7 @@ pub struct InMemoryDatabase {
         const tidx = _.findTableIndex(tname) ?? return err.TableNotFound;
         let deleted_count: u64 = 0;
         let ret_rows: std.ArrayListUnmanaged(SqlRow) = .empty;
-        let kept: std.ArrayListUnmanaged(SqlRow) = .empty;
+        let kept = ManagedVec<SqlRow>.init(_.allocator);
 
         let r: usize = 0;
         while (r < _.tables.items[tidx].rows.items.len) : (r += 1) {
@@ -740,7 +742,7 @@ pub struct InMemoryDatabase {
                     try ret_rows.append(_.allocator, try _.projectRow(cur_row, ret.selections));
                 }
             } else {
-                try kept.append(_.allocator, cur_row);
+                try kept.push(cur_row);
             }
         }
 

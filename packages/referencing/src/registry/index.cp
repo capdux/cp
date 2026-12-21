@@ -103,13 +103,13 @@ pub struct RegistryIndex {
         let it = _.anchors.iterator();
         while (kv := it.next()) {
             kv.value_ptr.deinit();
-            _.allocator.free(kv.key_ptr.*);
+            unsafe { _.allocator.free(kv.key_ptr.*); }
         }
         _.anchors.deinit();
         let dit = _.nested_dialects.iterator();
         while (kv := dit.next()) {
-            _.allocator.free(kv.key_ptr.*);
-            _.allocator.free(kv.value_ptr.*);
+            unsafe { _.allocator.free(kv.key_ptr.*); }
+            unsafe { _.allocator.free(kv.value_ptr.*); }
         }
         _.nested_dialects.deinit();
     }
@@ -142,15 +142,15 @@ pub struct RegistryIndex {
 
         let bucket_ptr = _.anchors.getPtr(uri);
         if (bucket_ptr == null) {
-            const key_dup = try _.allocator.dupe(u8, uri);
-            errdefer _.allocator.free(key_dup);
+            const key_dup = try unsafe { _.allocator.dupe(u8, uri) };
+            errdefer { unsafe { _.allocator.free(key_dup); } }
             try _.anchors.put(key_dup, AnchorBucket.init(_.allocator));
             bucket_ptr = _.anchors.getPtr(key_dup);
         }
 
         if (bptr := bucket_ptr) {
             while (a := alist.next()) {
-                const name_dup = try _.allocator.dupe(u8, a.name);
+                const name_dup = try unsafe { _.allocator.dupe(u8, a.name) };
                 try bptr.insert(name_dup, IndexedAnchor.fromAnchor(a, name_dup));
             }
         }
@@ -159,14 +159,14 @@ pub struct RegistryIndex {
     /// Register a nested dialect override for a subschema key.
     pub fn registerNestedDialect(*_, schema_key: []const u8, dialect_uri: []const u8): void! {
         if (existing := _.nested_dialects.getPtr(schema_key)) {
-            _.allocator.free(existing.*);
-            existing.* = try _.allocator.dupe(u8, dialect_uri);
+            unsafe { _.allocator.free(existing.*); }
+            existing.* = try unsafe { _.allocator.dupe(u8, dialect_uri) };
             return;
         }
-        const k = try _.allocator.dupe(u8, schema_key);
-        errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, dialect_uri);
-        errdefer _.allocator.free(v);
+        const k = try unsafe { _.allocator.dupe(u8, schema_key) };
+        errdefer { unsafe { _.allocator.free(k); } }
+        const v = try unsafe { _.allocator.dupe(u8, dialect_uri) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.nested_dialects.put(k, v);
     }
 
@@ -193,7 +193,7 @@ pub struct RegistryIndex {
         if (bucket := _.anchors.get(uri)) {
             return bucket.keysAlloc(allocator);
         }
-        return allocator.alloc([]const u8, 0);
+        return unsafe { allocator.alloc([]const u8, 0) };
     }
 
     /// Collect all dynamic anchor names registered under `uri`.
@@ -202,7 +202,7 @@ pub struct RegistryIndex {
         errdefer out.deinit(allocator);
         if (bucket := _.anchors.get(uri)) {
             const entries = try bucket.entries.entriesAlloc(allocator);
-            defer allocator.free(entries);
+            defer { unsafe { allocator.free(entries); } }
             for (e of entries) {
                 if (e.value.kind == .Dynamic) {
                     try out.append(allocator, e.value.name);

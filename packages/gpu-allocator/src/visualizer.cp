@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // GPU memory visualizer and allocation breakdown report renderer.
 // Port of crates.io/gpu-allocator/src/visualizer/*, vulkan/visualizer.rs, d3d12/visualizer.rs, metal/visualizer.rs.
 
@@ -102,7 +103,7 @@ pub struct MemoryBlockLayout {
     /// Render a single-line ASCII bar of width `cols` ('.' = free, 'L' = linear, 'N' = non-linear).
     pub fn renderAsciiBar(allocator: std.mem.Allocator, cols: usize): ![]u8 {
         let width: usize = if (cols == 0) { 64 } else { cols };
-        let bar = try allocator.alloc(u8, width);
+        let bar = try unsafe { allocator.alloc(u8, width) };
         let i: usize = 0;
         while (i < width) : (i += 1) {
             bar[i] = '.';
@@ -189,13 +190,12 @@ pub struct AllocatorVisualizer {
         backend_name: string,
         report: AllocatorReport,
     ): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let alloc_str = try formatByteSize(allocator, report.total_allocated_bytes);
-        defer allocator.free(alloc_str);
+        defer { unsafe { allocator.free(alloc_str); } }
         let res_str = try formatByteSize(allocator, report.total_reserved_bytes);
-        defer allocator.free(res_str);
+        defer { unsafe { allocator.free(res_str); } }
 
         let header = try std.fmt.allocPrint(
             allocator,
@@ -210,8 +210,8 @@ pub struct AllocatorVisualizer {
                 report.live_allocation_count,
             },
         );
-        defer allocator.free(header);
-        try out.appendSlice(allocator, header);
+        defer { unsafe { allocator.free(header); } }
+        try out.appendSlice(header);
 
         let i: usize = 0;
         while (i < report.blocks.items.len) : (i += 1) {
@@ -232,8 +232,8 @@ pub struct AllocatorVisualizer {
                     b.largest_free_chunk,
                 },
             );
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
 
         let j: usize = 0;
@@ -244,10 +244,10 @@ pub struct AllocatorVisualizer {
                 "    - [{s}] id={d} off={d} size={d} type={s}\n",
                 .{ a.name, a.chunk_id, a.offset, a.size, a.allocation_type.name() },
             );
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
 
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

@@ -10,6 +10,8 @@ import { ServerPolling, ServerWebSocket, ServerWebTransport } from "./transports
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const ServerSocketReadyState = enum(u8) {
     opening = 0,
     open = 1,
@@ -48,8 +50,8 @@ pub const ServerSocketEvent = struct {
     detail: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.data); }
+        unsafe { alloc.free(_.detail); }
     }
 };
 
@@ -60,7 +62,7 @@ pub const ServerQueuedPacket = struct {
     compress: bool = true,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 
     pub fn toParserPacket(): Packet {
@@ -157,9 +159,9 @@ pub struct ServerSocket {
         remote: []const u8,
         timing: SocketTimingConfig,
     ): !ServerSocket {
-        const dup_id = try alloc.dupe(u8, id);
-        errdefer alloc.free(dup_id);
-        const dup_remote = try alloc.dupe(u8, remote);
+        const dup_id = try unsafe { alloc.dupe(u8, id) };
+        errdefer { unsafe { alloc.free(dup_id); } }
+        const dup_remote = try unsafe { alloc.dupe(u8, remote) };
         return .{
             alloc: alloc,
             id: dup_id,
@@ -180,8 +182,8 @@ pub struct ServerSocket {
 
     pub fn deinit(*_) {
         _.transport.deinit();
-        _.alloc.free(_.id);
-        _.alloc.free(_.remoteAddress);
+        unsafe { _.alloc.free(_.id); }
+        unsafe { _.alloc.free(_.remoteAddress); }
         for (*p of _.writeBuffer.items) p.deinit(_.alloc);
         _.writeBuffer.deinit(_.alloc);
         for (*ev of _.events.items) ev.deinit(_.alloc);
@@ -191,8 +193,8 @@ pub struct ServerSocket {
     fn emit(*_, kind: ServerSocketEventKind, data: []const u8, detail: []const u8): !void {
         try _.events.append(_.alloc, .{
             kind: kind,
-            data: try _.alloc.dupe(u8, data),
-            detail: try _.alloc.dupe(u8, detail),
+            data: try unsafe { _.alloc.dupe(u8, data) },
+            detail: try unsafe { _.alloc.dupe(u8, detail) },
         });
     }
 
@@ -202,17 +204,16 @@ pub struct ServerSocket {
     }
 
     pub fn formatHandshakeJson(upgrades: []const []const u8): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
-        try out.appendSlice(_.alloc, "{\"sid\":\"");
-        try out.appendSlice(_.alloc, _.id);
-        try out.appendSlice(_.alloc, "\",\"upgrades\":[");
+        let out = OwnedBytes.init(_.alloc);
+        try out.appendSlice("{\"sid\":\"");
+        try out.appendSlice(_.id);
+        try out.appendSlice("\",\"upgrades\":[");
         let idx: usize = 0;
         for (u of upgrades) {
-            if (idx > 0) try out.append(_.alloc, ',');
-            try out.append(_.alloc, '"');
-            try out.appendSlice(_.alloc, u);
-            try out.append(_.alloc, '"');
+            if (idx > 0) try out.appendByte(',');
+            try out.appendByte('"');
+            try out.appendSlice(u);
+            try out.appendByte('"');
             idx += 1;
         }
         let num_buf: [128]u8 = undefined;
@@ -221,14 +222,14 @@ pub struct ServerSocket {
             "],\"pingInterval\":{d},\"pingTimeout\":{d},\"maxPayload\":{d}}}",
             .{ _.timing.pingInterval, _.timing.pingTimeout, _.timing.maxHttpBufferSize },
         ) catch "]}";
-        try out.appendSlice(_.alloc, tail);
-        return try out.toOwnedSlice(_.alloc);
+        try out.appendSlice(tail);
+        return try out.toOwnedSlice();
     }
 
     pub fn onOpen(*_, upgrades: []const []const u8, now_ms: i64): !void {
         _.readyState = .open;
         const hs = try _.formatHandshakeJson(upgrades);
-        defer _.alloc.free(hs);
+        defer { unsafe { _.alloc.free(hs); } }
         try _.sendPacket(.open, hs, false);
         try _.emit(.open, _.id, _.transport.name());
         if (_.protocol == 3) {
@@ -351,7 +352,7 @@ pub struct ServerSocket {
         if (_.readyState == .closing or _.readyState == .closed) return;
         try _.writeBuffer.append(_.alloc, .{
             packetType: ptype,
-            data: try _.alloc.dupe(u8, data),
+            data: try unsafe { _.alloc.dupe(u8, data) },
             is_binary: is_binary,
             compress: true,
         });
@@ -362,8 +363,8 @@ pub struct ServerSocket {
         if (_.readyState == .closed or _.writeBuffer.items.len == 0) return;
         if (!_.transport.isWritable()) return;
 
-        let pkts = try _.alloc.alloc(Packet, _.writeBuffer.items.len);
-        defer _.alloc.free(pkts);
+        let pkts = try unsafe { _.alloc.alloc(Packet, _.writeBuffer.items.len) };
+        defer { unsafe { _.alloc.free(pkts); } }
         for (i of 0.._.writeBuffer.items.len) {
             pkts[i] = _.writeBuffer.items[i].toParserPacket();
         }

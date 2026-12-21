@@ -179,7 +179,7 @@ pub fn computeHunkRanges(
     errdefer hunks.deinit(alloc);
 
     const edits = DiffEngine.diffLines(alloc, before, after) catch return error.DiffEngineFailed;
-    defer alloc.free(edits);
+    defer { unsafe { alloc.free(edits); } }
 
     let b_idx: u32 = 0;
     let a_idx: u32 = 0;

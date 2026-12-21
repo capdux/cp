@@ -20,9 +20,9 @@ pub fn splitNamespace(full_name: []const u8): SplitNamespace {
 /// Join a namespace path and a local task/child name into a canonical full name.
 pub fn joinNamespace(allocator: std.mem.Allocator, ns_path: []const u8, local_name: []const u8): ![]u8 {
     if (ns_path.len == 0 || std.mem.eql(u8, ns_path, "default")) {
-        return try allocator.dupe(u8, local_name);
+        return try unsafe { allocator.dupe(u8, local_name) };
     }
-    if (local_name.len == 0) return try allocator.dupe(u8, ns_path);
+    if (local_name.len == 0) return try unsafe { allocator.dupe(u8, ns_path) };
     return try std.fmt.allocPrint(allocator, "{s}:{s}", .{ ns_path, local_name });
 }
 
@@ -33,12 +33,12 @@ pub fn resolveNamespaceName(
     current_ns: []const u8,
     raw_name: []const u8,
 ): ![]u8 {
-    if (raw_name.len == 0) return try allocator.dupe(u8, "");
+    if (raw_name.len == 0) return try unsafe { allocator.dupe(u8, "") };
     if (raw_name[0] == '^') {
-        return try allocator.dupe(u8, raw_name[1..]);
+        return try unsafe { allocator.dupe(u8, raw_name[1..]) };
     }
     if (std.mem.indexOfScalar(u8, raw_name, ':') != null) {
-        return try allocator.dupe(u8, raw_name);
+        return try unsafe { allocator.dupe(u8, raw_name) };
     }
     return try joinNamespace(allocator, current_ns, raw_name);
 }
@@ -53,10 +53,10 @@ pub struct Namespace {
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8, parent_path: []const u8): !Namespace {
         const full = try joinNamespace(allocator, parent_path, name);
-        errdefer allocator.free(full);
-        const ndup = try allocator.dupe(u8, name);
-        errdefer allocator.free(ndup);
-        const pdup = if (parent_path.len > 0) try allocator.dupe(u8, parent_path) else try allocator.alloc(u8, 0);
+        errdefer { unsafe { allocator.free(full); } }
+        const ndup = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(ndup); } }
+        const pdup = if (parent_path.len > 0) try unsafe { allocator.dupe(u8, parent_path) } else try unsafe { allocator.alloc(u8, 0) };
         return Namespace{
             name: ndup,
             full_path: full,
@@ -69,9 +69,9 @@ pub struct Namespace {
 
     pub static fn initRoot(allocator: std.mem.Allocator): !Namespace {
         return Namespace{
-            name: try allocator.dupe(u8, "default"),
-            full_path: try allocator.alloc(u8, 0),
-            parent_path: try allocator.alloc(u8, 0),
+            name: try unsafe { allocator.dupe(u8, "default") },
+            full_path: try unsafe { allocator.alloc(u8, 0) },
+            parent_path: try unsafe { allocator.alloc(u8, 0) },
             task_full_names: std.ArrayList([]u8).empty,
             child_ns_paths: std.ArrayList([]u8).empty,
             rule_indices: std.ArrayList(usize).empty,
@@ -79,12 +79,12 @@ pub struct Namespace {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.full_path.len > 0) allocator.free(_.full_path);
-        if (_.parent_path.len > 0) allocator.free(_.parent_path);
-        for (t of _.task_full_names.items) allocator.free(t);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.full_path.len > 0) unsafe { allocator.free(_.full_path); }
+        if (_.parent_path.len > 0) unsafe { allocator.free(_.parent_path); }
+        for (t of _.task_full_names.items) unsafe { allocator.free(t); }
         _.task_full_names.deinit(allocator);
-        for (c of _.child_ns_paths.items) allocator.free(c);
+        for (c of _.child_ns_paths.items) unsafe { allocator.free(c); }
         _.child_ns_paths.deinit(allocator);
         _.rule_indices.deinit(allocator);
     }
@@ -97,14 +97,14 @@ pub struct Namespace {
         for (t of _.task_full_names.items) {
             if (std.mem.eql(u8, t, full_name)) return;
         }
-        try _.task_full_names.append(allocator, try allocator.dupe(u8, full_name));
+        try _.task_full_names.append(allocator, try unsafe { allocator.dupe(u8, full_name) });
     }
 
     pub fn addChildNamespace(*_, allocator: std.mem.Allocator, child_path: []const u8): !void {
         for (c of _.child_ns_paths.items) {
             if (std.mem.eql(u8, c, child_path)) return;
         }
-        try _.child_ns_paths.append(allocator, try allocator.dupe(u8, child_path));
+        try _.child_ns_paths.append(allocator, try unsafe { allocator.dupe(u8, child_path) });
     }
 
     pub fn addRule(*_, allocator: std.mem.Allocator, rule_idx: usize): !void {

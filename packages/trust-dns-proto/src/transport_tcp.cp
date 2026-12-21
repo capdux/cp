@@ -45,7 +45,7 @@ pub fn encodeTcpFrame(alloc: std.mem.Allocator, dns_payload: []const u8): ProtoE
     if (dns_payload.len == 0 || dns_payload.len > TCP_MAX_FRAME_PAYLOAD) {
         return error.MaxBufferSizeExceeded;
     }
-    let out = alloc.alloc(u8, TCP_LENGTH_PREFIX_SIZE + dns_payload.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, TCP_LENGTH_PREFIX_SIZE + dns_payload.len) } catch return error.OutOfMemory;
     * = writeU16BE(out[0..2], 0, dns_payload.len as u16);
     let i: usize = 0;
     while (i < dns_payload.len) {

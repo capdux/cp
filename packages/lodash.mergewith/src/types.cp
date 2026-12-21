@@ -195,7 +195,7 @@ pub struct JsObject {
             p.is_inherited = false;
             return;
         }
-        const key_dup = try alloc.dupe(u8, key);
+        const key_dup = try unsafe { alloc.dupe(u8, key) };
         try _.props.append(alloc, JsProp.named(key_dup, val));
     }
 

@@ -291,7 +291,7 @@ pub fn pgSchemaToTypeScript(
     // Emit enums
     for (en of schema.enums.items) {
         const var_name = try formatJsName(allocator, en.name, casing);
-        defer allocator.free(var_name);
+        defer { unsafe { allocator.free(var_name); } }
         try sb.append(allocator, "export const ");
         try sb.append(allocator, var_name);
         try sb.append(allocator, " = pgEnum(\"");
@@ -309,7 +309,7 @@ pub fn pgSchemaToTypeScript(
     // Emit sequences
     for (seq of schema.sequences.items) {
         const var_name = try formatJsName(allocator, seq.name, casing);
-        defer allocator.free(var_name);
+        defer { unsafe { allocator.free(var_name); } }
         try sb.append(allocator, "export const ");
         try sb.append(allocator, var_name);
         try sb.append(allocator, " = pgSequence(\"");
@@ -324,7 +324,7 @@ pub fn pgSchemaToTypeScript(
     // Emit tables
     for (t of schema.tables.items) {
         const t_var = try formatJsName(allocator, t.name, casing);
-        defer allocator.free(t_var);
+        defer { unsafe { allocator.free(t_var); } }
         try sb.append(allocator, "export const ");
         try sb.append(allocator, t_var);
         try sb.append(allocator, " = pgTable(\"");
@@ -332,7 +332,7 @@ pub fn pgSchemaToTypeScript(
         try sb.append(allocator, "\", {\n");
         for (col of t.columns.items) {
             const c_var = try formatJsName(allocator, col.name, casing);
-            defer allocator.free(c_var);
+            defer { unsafe { allocator.free(c_var); } }
             const builder = pgTypeToDrizzleBuilder(col.col_type);
             try sb.append(allocator, "\t");
             try sb.append(allocator, c_var);
@@ -360,7 +360,7 @@ pub fn pgSchemaToTypeScript(
     // Emit views
     for (v of schema.views.items) {
         const v_var = try formatJsName(allocator, v.name, casing);
-        defer allocator.free(v_var);
+        defer { unsafe { allocator.free(v_var); } }
         try sb.append(allocator, "export const ");
         try sb.append(allocator, v_var);
         try sb.append(allocator, " = pgView(\"");
@@ -399,7 +399,7 @@ pub fn pgRelationsToTypeScript(
     while (ti < schema.tables.items.len) {
         if (ti > 0) try sb.append(allocator, ", ");
         const t_var = try formatJsName(allocator, schema.tables.items[ti].name, casing);
-        defer allocator.free(t_var);
+        defer { unsafe { allocator.free(t_var); } }
         try sb.append(allocator, t_var);
         ti += 1;
     }
@@ -408,7 +408,7 @@ pub fn pgRelationsToTypeScript(
     for (t of schema.tables.items) {
         if (t.foreign_keys.items.len == 0) continue;
         const t_var = try formatJsName(allocator, t.name, casing);
-        defer allocator.free(t_var);
+        defer { unsafe { allocator.free(t_var); } }
         try sb.append(allocator, "export const ");
         try sb.append(allocator, t_var);
         try sb.append(allocator, "Relations = relations(");
@@ -416,7 +416,7 @@ pub fn pgRelationsToTypeScript(
         try sb.append(allocator, ", ({ one }) => ({\n");
         for (fk of t.foreign_keys.items) {
             const ref_var = try formatJsName(allocator, fk.table_to, casing);
-            defer allocator.free(ref_var);
+            defer { unsafe { allocator.free(ref_var); } }
             try sb.append(allocator, "\t");
             try sb.append(allocator, ref_var);
             try sb.append(allocator, ": one(");
@@ -426,7 +426,7 @@ pub fn pgRelationsToTypeScript(
             while (ci < fk.columns_from.items.len) {
                 if (ci > 0) try sb.append(allocator, ", ");
                 const cf_var = try formatJsName(allocator, fk.columns_from.items[ci], casing);
-                defer allocator.free(cf_var);
+                defer { unsafe { allocator.free(cf_var); } }
                 try sb.append(allocator, t_var);
                 try sb.appendByte(allocator, '.');
                 try sb.append(allocator, cf_var);
@@ -437,7 +437,7 @@ pub fn pgRelationsToTypeScript(
             while (ri < fk.columns_to.items.len) {
                 if (ri > 0) try sb.append(allocator, ", ");
                 const ct_var = try formatJsName(allocator, fk.columns_to.items[ri], casing);
-                defer allocator.free(ct_var);
+                defer { unsafe { allocator.free(ct_var); } }
                 try sb.append(allocator, ref_var);
                 try sb.appendByte(allocator, '.');
                 try sb.append(allocator, ct_var);
@@ -455,7 +455,7 @@ fn formatJsName(allocator: std.mem.Allocator, raw: []const u8, casing: Introspec
     if (casing == .camel) {
         return try toCamelCase(allocator, raw);
     }
-    return try allocator.dupe(u8, raw);
+    return try unsafe { allocator.dupe(u8, raw) };
 }
 
 fn addUniqueStr(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged([]const u8), val: []const u8): !void {

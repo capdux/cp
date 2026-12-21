@@ -1,6 +1,8 @@
 // Web/WASM File System Access API & <input type="file"> backend + Unified Dispatcher
 // Ported from crates.io/rfd@0.18.0/src/backend/{wasm.rs,mod.rs}
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     RfdError,
     DialogOperation,
@@ -47,25 +49,24 @@ pub struct WasmFileDialogSpec {
     pub is_directory: bool,
 
     pub static fn build(allocator: std.mem.Allocator, op: DialogOperation, cfg: FileDialogConfig): !WasmFileDialogSpec {
-        let accept: std.ArrayList(u8) = .empty;
-        errdefer accept.deinit(allocator);
+        let accept = OwnedBytes.init(allocator);
         let first = true;
         for (f of cfg.filters.items) {
             for (ext of f.extensions.items) {
-                if (!first) try accept.append(allocator, ',');
+                if (!first) try accept.appendByte(',');
                 first = false;
                 if (std.mem.eql(u8, ext, "*")) {
-                    try accept.appendSlice(allocator, "*/*");
+                    try accept.appendSlice("*/*");
                 } else {
-                    try accept.append(allocator, '.');
-                    try accept.appendSlice(allocator, ext);
+                    try accept.appendByte('.');
+                    try accept.appendSlice(ext);
                 }
             }
         }
         let sname: ([]u8)? = null;
-        if (n := cfg.file_name) sname = try allocator.dupe(u8, n);
+        if (n := cfg.file_name) sname = try unsafe { allocator.dupe(u8, n) };
         return WasmFileDialogSpec {
-            accept_attr: try accept.toOwnedSlice(allocator),
+            accept_attr: try accept.toOwnedSlice(),
             multiple: op == DialogOperation.PickFiles or op == DialogOperation.PickFolders,
             suggested_name: sname,
             is_save: op == DialogOperation.SaveFile,
@@ -74,8 +75,8 @@ pub struct WasmFileDialogSpec {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.accept_attr);
-        if (s := _.suggested_name) allocator.free(s);
+        unsafe { allocator.free(_.accept_attr); }
+        if (s := _.suggested_name) unsafe { allocator.free(s); }
     }
 }
 
@@ -110,15 +111,15 @@ pub struct RfdDispatcher {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (p of _.scripted_paths.items) allocator.free(p);
+        for (p of _.scripted_paths.items) unsafe { allocator.free(p); }
         _.scripted_paths.deinit(allocator);
     }
 
     pub fn setScriptedPaths(*_, allocator: std.mem.Allocator, paths: []const []const u8): !void {
-        for (p of _.scripted_paths.items) allocator.free(p);
+        for (p of _.scripted_paths.items) unsafe { allocator.free(p); }
         _.scripted_paths.clearRetainingCapacity();
         for (p of paths) {
-            try _.scripted_paths.append(allocator, try allocator.dupe(u8, p));
+            try _.scripted_paths.append(allocator, try unsafe { allocator.dupe(u8, p) });
         }
     }
 
@@ -189,7 +190,7 @@ pub struct RfdDispatcher {
             }
         } else if (op == DialogOperation.SaveFile) {
             const def = try dialog.config.resolveDefaultSavePath(allocator);
-            defer allocator.free(def);
+            defer { unsafe { allocator.free(def); } }
             try results.append(allocator, try FileHandle.fromPath(allocator, def));
         }
         return results;

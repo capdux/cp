@@ -9,10 +9,11 @@ import { MimeHeader, MimeNode } from "./mime_node.cp";
 
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// Decode RFC 2047 encoded-words (`=?charset?Q?...?=` and `=?charset?B?...?=`).
 pub fn decodeMimeWords(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -24,8 +25,8 @@ pub fn decodeMimeWords(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
                         const body = input[q2 + 1 .. end];
                         if (enc.len == 1 and (enc[0] == 'B' or enc[0] == 'b')) {
                             if (decoded := base64Decode(alloc, body) catch null) {
-                                defer alloc.free(decoded);
-                                try out.appendSlice(alloc, decoded);
+                                defer { unsafe { alloc.free(decoded); } }
+                                try out.appendSlice(decoded);
                                 i = end + 2;
                                 let ws = i;
                                 while (ws < input.len and (input[ws] == ' ' or input[ws] == '\t')) ws += 1;
@@ -33,14 +34,14 @@ pub fn decodeMimeWords(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
                                 continue;
                             }
                         } else if (enc.len == 1 and (enc[0] == 'Q' or enc[0] == 'q')) {
-                            let q_buf = try alloc.alloc(u8, body.len);
-                            defer alloc.free(q_buf);
+                            let q_buf = try unsafe { alloc.alloc(u8, body.len) };
+                            defer { unsafe { alloc.free(q_buf); } }
                             for (k of 0..body.len) {
                                 q_buf[k] = if (body[k] == '_') ' ' else body[k];
                             }
                             if (decoded := qpDecode(alloc, q_buf) catch null) {
-                                defer alloc.free(decoded);
-                                try out.appendSlice(alloc, decoded);
+                                defer { unsafe { alloc.free(decoded); } }
+                                try out.appendSlice(decoded);
                                 i = end + 2;
                                 let ws = i;
                                 while (ws < input.len and (input[ws] == ' ' or input[ws] == '\t')) ws += 1;
@@ -52,10 +53,10 @@ pub fn decodeMimeWords(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
                 }
             }
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Sanitize attachment filename to prevent path traversal and header injection.
@@ -73,7 +74,7 @@ pub fn sanitizeFilename(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
             try out.append(alloc, c);
         }
     }
-    if (out.items.len == 0) return try alloc.dupe(u8, "attachment.bin");
+    if (out.items.len == 0) return try unsafe { alloc.dupe(u8, "attachment.bin") };
     return try out.toOwnedSlice(alloc);
 }
 
@@ -85,49 +86,47 @@ pub fn buildRfc2231Continuation(
     max_chunk_len: usize,
 ): ![]u8 {
     const limit = if (max_chunk_len < 16) 50 else max_chunk_len;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (value.len <= limit) {
-        try out.appendSlice(alloc, param_name);
-        try out.appendSlice(alloc, "=\"");
-        try out.appendSlice(alloc, value);
-        try out.append(alloc, '"');
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice(param_name);
+        try out.appendSlice("=\"");
+        try out.appendSlice(value);
+        try out.appendByte('"');
+        return try out.toOwnedSlice();
     }
 
     let seg: usize = 0;
     let pos: usize = 0;
     while (pos < value.len) {
-        if (seg > 0) try out.appendSlice(alloc, ";\r\n ");
+        if (seg > 0) try out.appendSlice(";\r\n ");
         const end = @min(pos + limit, value.len);
         let idx_buf: [24]u8 = undefined;
         const idx_str = std.fmt.bufPrint(&idx_buf, "*{d}=\"", .{seg}) catch "*0=\"";
-        try out.appendSlice(alloc, param_name);
-        try out.appendSlice(alloc, idx_str);
-        try out.appendSlice(alloc, value[pos..end]);
-        try out.append(alloc, '"');
+        try out.appendSlice(param_name);
+        try out.appendSlice(idx_str);
+        try out.appendSlice(value[pos..end]);
+        try out.appendByte('"');
         pos = end;
         seg += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Format an RFC 2369 List-* header value (`<url> (comment)`).
 pub fn formatListHeaderEntry(alloc: std.mem.Allocator, url: []const u8, comment: ([]const u8)?): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '<');
-    try out.appendSlice(alloc, url);
-    try out.append(alloc, '>');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('<');
+    try out.appendSlice(url);
+    try out.appendByte('>');
     if (c := comment) {
         if (c.len > 0) {
-            try out.appendSlice(alloc, " (");
-            try out.appendSlice(alloc, c);
-            try out.append(alloc, ')');
+            try out.appendSlice(" (");
+            try out.appendSlice(c);
+            try out.appendByte(')');
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 // --- Raw RFC 5322 MIME Message Parser & Multipart Splitter ---
@@ -142,10 +141,10 @@ pub const ParsedMimePart = struct {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*h of _.headers.items) h.deinit(alloc);
         _.headers.deinit(alloc);
-        alloc.free(_.body);
-        alloc.free(_.content_type);
-        alloc.free(_.transfer_encoding);
-        if (b := _.boundary) alloc.free(b);
+        unsafe { alloc.free(_.body); }
+        unsafe { alloc.free(_.content_type); }
+        unsafe { alloc.free(_.transfer_encoding); }
+        if (b := _.boundary) unsafe { alloc.free(b); }
     }
 
     pub fn getHeader(name: []const u8): ([]const u8)? {
@@ -162,7 +161,7 @@ pub const ParsedMimePart = struct {
         if (std.ascii.eqlIgnoreCase(_.transfer_encoding, "quoted-printable")) {
             return try qpDecode(alloc, _.body);
         }
-        return try alloc.dupe(u8, _.body);
+        return try unsafe { alloc.dupe(u8, _.body) };
     }
 };
 
@@ -177,17 +176,15 @@ pub fn parseRawMimePart(alloc: std.mem.Allocator, raw: []const u8): !ParsedMimeP
         body_start = pos + 2;
     }
 
-    let headers: std.ArrayList(MimeHeader) = .empty;
+    let headers = ManagedVec<MimeHeader>.init(alloc);
     errdefer {
         for (*h of headers.items) h.deinit(alloc);
-        headers.deinit(alloc);
+        headers.deinit();
     }
 
     const hdr_block = raw[0..hdr_end];
-    let cur_key: std.ArrayList(u8) = .empty;
-    defer cur_key.deinit(alloc);
-    let cur_val: std.ArrayList(u8) = .empty;
-    defer cur_val.deinit(alloc);
+    let cur_key = OwnedBytes.init(alloc);
+    let cur_val = OwnedBytes.init(alloc);
 
     let it = std.mem.splitScalar(u8, hdr_block, '\n');
     while (line_raw := it.next()) {
@@ -196,51 +193,51 @@ pub fn parseRawMimePart(alloc: std.mem.Allocator, raw: []const u8): !ParsedMimeP
         else
             line_raw;
         if (line.len > 0 and (line[0] == ' ' or line[0] == '\t') and cur_key.items.len > 0) {
-            try cur_val.append(alloc, ' ');
-            try cur_val.appendSlice(alloc, trim(line));
+            try cur_val.appendByte(' ');
+            try cur_val.appendSlice(trim(line));
         } else {
             if (cur_key.items.len > 0) {
-                const dk = try alloc.dupe(u8, cur_key.items);
-                errdefer alloc.free(dk);
-                const dv = try alloc.dupe(u8, trim(cur_val.items));
-                try headers.append(alloc, .{ key: dk, value: dv });
+                const dk = try unsafe { alloc.dupe(u8, cur_key.items) };
+                errdefer { unsafe { alloc.free(dk); } }
+                const dv = try unsafe { alloc.dupe(u8, trim(cur_val.items)) };
+                try headers.push(.{ key: dk, value: dv });
                 cur_key.clearRetainingCapacity();
                 cur_val.clearRetainingCapacity();
             }
             if (col := std.mem.indexOfScalar(u8, line, ':')) {
-                try cur_key.appendSlice(alloc, trim(line[0..col]));
-                try cur_val.appendSlice(alloc, trim(line[col + 1 ..]));
+                try cur_key.appendSlice(trim(line[0..col]));
+                try cur_val.appendSlice(trim(line[col + 1 ..]));
             }
         }
     }
     if (cur_key.items.len > 0) {
-        const dk = try alloc.dupe(u8, cur_key.items);
-        errdefer alloc.free(dk);
-        const dv = try alloc.dupe(u8, trim(cur_val.items));
-        try headers.append(alloc, .{ key: dk, value: dv });
+        const dk = try unsafe { alloc.dupe(u8, cur_key.items) };
+        errdefer { unsafe { alloc.free(dk); } }
+        const dv = try unsafe { alloc.dupe(u8, trim(cur_val.items)) };
+        try headers.push(.{ key: dk, value: dv });
     }
 
     let ct_slice: []const u8 = "text/plain";
     let te_slice: []const u8 = "7bit";
     let boundary: ([]u8)? = null;
-    errdefer if (b := boundary) alloc.free(b);
+    errdefer if (b := boundary) unsafe { alloc.free(b); }
 
     for (h of headers.items) {
         if (std.ascii.eqlIgnoreCase(h.key, "Content-Type")) {
             ct_slice = h.value;
             if (b := extractBoundaryParam(h.value)) {
-                boundary = try alloc.dupe(u8, b);
+                boundary = try unsafe { alloc.dupe(u8, b) };
             }
         } else if (std.ascii.eqlIgnoreCase(h.key, "Content-Transfer-Encoding")) {
             te_slice = h.value;
         }
     }
 
-    const dup_body = try alloc.dupe(u8, raw[body_start..]);
-    errdefer alloc.free(dup_body);
-    const dup_ct = try alloc.dupe(u8, ct_slice);
-    errdefer alloc.free(dup_ct);
-    const dup_te = try alloc.dupe(u8, te_slice);
+    const dup_body = try unsafe { alloc.dupe(u8, raw[body_start..]) };
+    errdefer { unsafe { alloc.free(dup_body); } }
+    const dup_ct = try unsafe { alloc.dupe(u8, ct_slice) };
+    errdefer { unsafe { alloc.free(dup_ct); } }
+    const dup_te = try unsafe { alloc.dupe(u8, te_slice) };
 
     return .{
         headers: headers,
@@ -313,10 +310,9 @@ pub fn buildSmimeSignedNode(
     pkcs7_signature: []const u8,
     micalg: []const u8,
 ): !MimeNode {
-    let ct: std.ArrayList(u8) = .empty;
-    defer ct.deinit(alloc);
-    try ct.appendSlice(alloc, "multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=");
-    try ct.appendSlice(alloc, micalg);
+    let ct = OwnedBytes.init(alloc);
+    try ct.appendSlice("multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=");
+    try ct.appendSlice(micalg);
 
     let root = try MimeNode.init(alloc, ct.items, null);
     errdefer root.deinit();

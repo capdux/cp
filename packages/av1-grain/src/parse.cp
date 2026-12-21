@@ -2,6 +2,8 @@
 // Strictly validates headers, E/p/sY/sCb/sCr/cY/cCb/cCr records, field counts, and AV1 spec ranges.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     NUM_Y_POINTS,
     NUM_UV_POINTS,
@@ -142,81 +144,81 @@ pub fn parseGrainTable(alloc: std.mem.Allocator, input: []const u8): ParseGrainT
         return failResult(ParseErrorKind.InvalidHeader, hdr.number, "expected 'filmgrn1' header");
     }
 
-    let segments = std.ArrayList(GrainTableSegment).empty;
+    let segments = ManagedVec<GrainTableSegment>.init(alloc);
     let idx: usize = 1;
     while (idx < lines.items.len) {
         // 1. E <start_time> <end_time> <apply_grain> <random_seed> <update_grain>
         const e_line = lines.items[idx];
         idx += 1;
         if (!std.mem.eql(u8, e_line.fields.items[0], "E")) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.UnexpectedTag, e_line.number, "expected 'E' segment header");
         }
         if (e_line.fields.items.len != 6) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidFieldCount, e_line.number, "E line requires 5 parameters");
         }
         const start_time = parseU64Field(e_line.fields.items[1]) orelse {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidInteger, e_line.number, "invalid start_time");
         };
         const end_time = parseU64Field(e_line.fields.items[2]) orelse {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidInteger, e_line.number, "invalid end_time");
         };
         const apply_grain = parseU8Field(e_line.fields.items[3]) orelse {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidInteger, e_line.number, "invalid apply_grain");
         };
         const random_seed = parseU16Field(e_line.fields.items[4]) orelse {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidInteger, e_line.number, "invalid random_seed");
         };
         const update_grain = parseU8Field(e_line.fields.items[5]) orelse {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidInteger, e_line.number, "invalid update_grain");
         };
         if (apply_grain > 1 or update_grain > 1) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.OutOfRange, e_line.number, "apply_grain/update_grain must be 0 or 1");
         }
         if (start_time >= end_time) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidOrder, e_line.number, "start_time must be < end_time");
         }
 
         // 2. p <ar_coeff_lag> <ar_coeff_shift> <grain_scale_shift> <scaling_shift> <chroma_from_luma> <overlap> <cb_mult> <cb_luma_mult> <cb_offset> <cr_mult> <cr_luma_mult> <cr_offset>
         if (idx >= lines.items.len) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.UnexpectedEof, e_line.number, "missing 'p' line");
         }
         const p_line = lines.items[idx];
         idx += 1;
         if (!std.mem.eql(u8, p_line.fields.items[0], "p") or p_line.fields.items.len != 13) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidFieldCount, p_line.number, "p line requires 12 parameters");
         }
-        const ar_coeff_lag = parseU8Field(p_line.fields.items[1]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid ar_coeff_lag"); };
-        const ar_coeff_shift = parseU8Field(p_line.fields.items[2]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid ar_coeff_shift"); };
-        const grain_scale_shift = parseU8Field(p_line.fields.items[3]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid grain_scale_shift"); };
-        const scaling_shift = parseU8Field(p_line.fields.items[4]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid scaling_shift"); };
-        const chroma_fl = parseU8Field(p_line.fields.items[5]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid chroma_scaling_from_luma"); };
-        const overlap = parseU8Field(p_line.fields.items[6]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid overlap_flag"); };
-        const cb_mult = parseU8Field(p_line.fields.items[7]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cb_mult"); };
-        const cb_luma_mult = parseU8Field(p_line.fields.items[8]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cb_luma_mult"); };
-        const cb_offset = parseU16Field(p_line.fields.items[9]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cb_offset"); };
-        const cr_mult = parseU8Field(p_line.fields.items[10]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cr_mult"); };
-        const cr_luma_mult = parseU8Field(p_line.fields.items[11]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cr_luma_mult"); };
-        const cr_offset = parseU16Field(p_line.fields.items[12]) orelse { segments.deinit(alloc); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cr_offset"); };
+        const ar_coeff_lag = parseU8Field(p_line.fields.items[1]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid ar_coeff_lag"); };
+        const ar_coeff_shift = parseU8Field(p_line.fields.items[2]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid ar_coeff_shift"); };
+        const grain_scale_shift = parseU8Field(p_line.fields.items[3]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid grain_scale_shift"); };
+        const scaling_shift = parseU8Field(p_line.fields.items[4]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid scaling_shift"); };
+        const chroma_fl = parseU8Field(p_line.fields.items[5]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid chroma_scaling_from_luma"); };
+        const overlap = parseU8Field(p_line.fields.items[6]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid overlap_flag"); };
+        const cb_mult = parseU8Field(p_line.fields.items[7]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cb_mult"); };
+        const cb_luma_mult = parseU8Field(p_line.fields.items[8]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cb_luma_mult"); };
+        const cb_offset = parseU16Field(p_line.fields.items[9]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cb_offset"); };
+        const cr_mult = parseU8Field(p_line.fields.items[10]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cr_mult"); };
+        const cr_luma_mult = parseU8Field(p_line.fields.items[11]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cr_luma_mult"); };
+        const cr_offset = parseU16Field(p_line.fields.items[12]) orelse { segments.deinit(); return failResult(ParseErrorKind.InvalidInteger, p_line.number, "invalid cr_offset"); };
 
         if (ar_coeff_lag > 3 or ar_coeff_shift < 6 or ar_coeff_shift > 9 or grain_scale_shift > 3 or scaling_shift < 8 or scaling_shift > 11 or chroma_fl > 1 or overlap > 1 or cb_offset > 511 or cr_offset > 511) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.OutOfRange, p_line.number, "p line parameter out of AV1 range");
         }
 
         // 3. sY, sCb, sCr
         if (idx + 6 > lines.items.len) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.UnexpectedEof, p_line.number, "incomplete segment lines");
         }
 
@@ -224,7 +226,7 @@ pub fn parseGrainTable(alloc: std.mem.Allocator, input: []const u8): ParseGrainT
         const sy_line = lines.items[idx];
         idx += 1;
         if (!parseScalingLineY(sy_line, &sy)) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidFieldCount, sy_line.number, "invalid sY line");
         }
 
@@ -232,7 +234,7 @@ pub fn parseGrainTable(alloc: std.mem.Allocator, input: []const u8): ParseGrainT
         const scb_line = lines.items[idx];
         idx += 1;
         if (!parseScalingLineUv(scb_line, "sCb", &scb)) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidFieldCount, scb_line.number, "invalid sCb line");
         }
 
@@ -240,7 +242,7 @@ pub fn parseGrainTable(alloc: std.mem.Allocator, input: []const u8): ParseGrainT
         const scr_line = lines.items[idx];
         idx += 1;
         if (!parseScalingLineUv(scr_line, "sCr", &scr)) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidFieldCount, scr_line.number, "invalid sCr line");
         }
 
@@ -252,7 +254,7 @@ pub fn parseGrainTable(alloc: std.mem.Allocator, input: []const u8): ParseGrainT
         const cy_line = lines.items[idx];
         idx += 1;
         if (!parseCoeffsLineY(cy_line, expected_y_coeffs, &cy)) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidFieldCount, cy_line.number, "invalid cY line");
         }
 
@@ -260,7 +262,7 @@ pub fn parseGrainTable(alloc: std.mem.Allocator, input: []const u8): ParseGrainT
         const ccb_line = lines.items[idx];
         idx += 1;
         if (!parseCoeffsLineUv(ccb_line, "cCb", expected_uv_coeffs, &ccb)) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidFieldCount, ccb_line.number, "invalid cCb line");
         }
 
@@ -268,11 +270,11 @@ pub fn parseGrainTable(alloc: std.mem.Allocator, input: []const u8): ParseGrainT
         const ccr_line = lines.items[idx];
         idx += 1;
         if (!parseCoeffsLineUv(ccr_line, "cCr", expected_uv_coeffs, &ccr)) {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.InvalidFieldCount, ccr_line.number, "invalid cCr line");
         }
 
-        segments.append(alloc, GrainTableSegment {
+        segments.push(GrainTableSegment {
             start_time: start_time,
             end_time: end_time,
             scaling_points_y: sy,
@@ -295,7 +297,7 @@ pub fn parseGrainTable(alloc: std.mem.Allocator, input: []const u8): ParseGrainT
             grain_scale_shift: grain_scale_shift,
             random_seed: random_seed,
         }) catch {
-            segments.deinit(alloc);
+            segments.deinit();
             return failResult(ParseErrorKind.AllocationFailed, e_line.number, "oom");
         };
     }

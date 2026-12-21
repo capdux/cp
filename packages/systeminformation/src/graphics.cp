@@ -75,11 +75,11 @@ pub struct GraphicsData {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.controllers.len > 0) {
-            allocator.free(_.controllers);
+            unsafe { allocator.free(_.controllers); }
             _.controllers = &.{};
         }
         if (_.displays.len > 0) {
-            allocator.free(_.displays);
+            unsafe { allocator.free(_.displays); }
             _.displays = &.{};
         }
     }

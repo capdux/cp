@@ -167,7 +167,7 @@ pub struct SourceMapGenerator {
     /// Serialize the full SourceMap v3 JSON document.
     pub fn toJson(alloc: std.mem.Allocator): []u8! {
         const vlq_str = try _.encodeMappings(alloc);
-        defer alloc.free(vlq_str);
+        defer { unsafe { alloc.free(vlq_str); } }
 
         let w = CodeBlockWriter.initDefault(alloc);
         defer w.deinit();

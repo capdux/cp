@@ -2,6 +2,8 @@
 // Force-Directed Edge Bundling (FDEB — Holten & van Wijk), Chaikin Corner-Cutting Spline Smoothing,
 // and Catmull-Rom Spline Interpolation
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, dist, EPSILON } from "./math.cp";
@@ -92,8 +94,8 @@ pub fn bundleEdges(
     if (m <= 1) return paths;
 
     // Precompute pairwise compatibility matrix
-    let compat = try allocator.alloc(f64, m * m);
-    defer allocator.free(compat);
+    let compat = try unsafe { allocator.alloc(f64, m * m) };
+    defer { unsafe { allocator.free(compat); } }
     @memset(compat, 0.0);
 
     let i: usize = 0;
@@ -114,8 +116,8 @@ pub fn bundleEdges(
         i += 1;
     }
 
-    let forces = try allocator.alloc(Point, segs + 1);
-    defer allocator.free(forces);
+    let forces = try unsafe { allocator.alloc(Point, segs + 1) };
+    defer { unsafe { allocator.free(forces); } }
 
     let iter: usize = 0;
     while (iter < opts.iterations) {
@@ -168,7 +170,7 @@ pub fn bundleEdges(
 /// Chaikin's corner-cutting algorithm to smooth a polyline (preserving start & end points).
 pub fn smoothPolylineChaikin(allocator: std.mem.Allocator, input: []const Point, iterations: usize): ![]Point {
     if (input.len <= 2 || iterations == 0) {
-        return try allocator.dupe(Point, input);
+        return try unsafe { allocator.dupe(Point, input) };
     }
     let cur = std.ArrayListUnmanaged(Point).empty;
     errdefer cur.deinit(allocator);
@@ -176,18 +178,17 @@ pub fn smoothPolylineChaikin(allocator: std.mem.Allocator, input: []const Point,
 
     let iter: usize = 0;
     while (iter < iterations) {
-        let next = std.ArrayListUnmanaged(Point).empty;
-        errdefer next.deinit(allocator);
-        try next.append(allocator, cur.items[0]);
+        let next = ManagedVec<Point>.init(allocator);
+        try next.push(cur.items[0]);
         let i: usize = 0;
         while (i + 1 < cur.items.len) {
             const p = cur.items[i];
             const q = cur.items[i + 1];
-            try next.append(allocator, Point{ x: 0.75 * p.x + 0.25 * q.x, y: 0.75 * p.y + 0.25 * q.y });
-            try next.append(allocator, Point{ x: 0.25 * p.x + 0.75 * q.x, y: 0.25 * p.y + 0.75 * q.y });
+            try next.push(Point{ x: 0.75 * p.x + 0.25 * q.x, y: 0.75 * p.y + 0.25 * q.y });
+            try next.push(Point{ x: 0.25 * p.x + 0.75 * q.x, y: 0.25 * p.y + 0.75 * q.y });
             i += 1;
         }
-        try next.append(allocator, cur.items[cur.items.len - 1]);
+        try next.push(cur.items[cur.items.len - 1]);
         cur.deinit(allocator);
         cur = next;
         iter += 1;

@@ -67,7 +67,7 @@ pub fn level1Optimize(
             .AtRule => {
                 if (l1.tidy_at_rules) {
                     let tidied = tidyAtRule(allocator, tok.value)?;
-                    defer allocator.free(tidied);
+                    defer { unsafe { allocator.free(tidied); } }
                     tok.setValue(allocator, tidied)?;
                 }
                 if (l1.cleanup_charsets && startsWithIgnoreCase(tok.value, "@charset")) {
@@ -82,7 +82,7 @@ pub fn level1Optimize(
             .AtRuleBlock => {
                 if (l1.tidy_block_scopes && tok.scopes.items.len > 0) {
                     let tidied = tidyBlockScope(allocator, tok.scopes.items[0].value, context.options)?;
-                    defer allocator.free(tidied);
+                    defer { unsafe { allocator.free(tidied); } }
                     tok.scopes.items[0].setValue(allocator, tidied)?;
                 }
                 optimizeDeclarationBody(allocator, *tok.body, context)?;
@@ -95,7 +95,7 @@ pub fn level1Optimize(
                     let s: usize = 0;
                     while (s < tok.scopes.items.len) {
                         let tidied = tidyBlockScope(allocator, tok.scopes.items[s].value, context.options)?;
-                        defer allocator.free(tidied);
+                        defer { unsafe { allocator.free(tidied); } }
                         tok.scopes.items[s].setValue(allocator, tidied)?;
                         s += 1;
                     }
@@ -270,7 +270,7 @@ fn optimizeWrappedProperty(
     if (!prop.isCustomProperty()) {
         let lower_name = toLowerAlloc(allocator, prop.name)?;
         if (prop.owns_name && prop.name.len > 0) {
-            allocator.free(prop.name);
+            unsafe { allocator.free(prop.name); }
         }
         prop.name = lower_name;
         prop.owns_name = true;
@@ -286,7 +286,7 @@ fn optimizeWrappedProperty(
     while (j < prop.values.items.len) {
         let old_v = prop.values.items[j];
         let new_v = optimizeSingleValue(allocator, prop.name, old_v, options)?;
-        allocator.free(old_v);
+        unsafe { allocator.free(old_v); }
         prop.values.items[j] = new_v;
         j += 1;
     }
@@ -432,7 +432,7 @@ pub fn tidyRuleScopes(
     let i: usize = 0;
     while (i < scopes.items.len) {
         let tidied = tidySingleSelector(allocator, scopes.items[i].value, options)?;
-        defer allocator.free(tidied);
+        defer { unsafe { allocator.free(tidied); } }
         scopes.items[i].setValue(allocator, tidied)?;
         i += 1;
     }
@@ -640,8 +640,8 @@ pub fn tidySingleSelector(
     // Simplify "* + *" / "*.foo" -> ".foo" (when universal selector '*' precedes '.', '#', '[', ':')
     let res = out.toOwnedSlice(allocator)?;
     if (res.len >= 2 && res[0] == '*' && (res[1] == '.' || res[1] == '#' || res[1] == '[' || res[1] == ':')) {
-        let stripped = allocator.dupe(u8, res[1..])?;
-        allocator.free(res);
+        let stripped = unsafe { allocator.dupe(u8, res[1..]) }?;
+        unsafe { allocator.free(res); }
         return stripped;
     }
     return res;

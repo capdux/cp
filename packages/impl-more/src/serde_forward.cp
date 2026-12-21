@@ -1,5 +1,7 @@
 // impl_more::serde_forward — Code generators for Serialize / Deserialize forwarding on newtypes & unit enums
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FieldSelector, ImplMoreError, TypeSpec, renderImplBlock } from "./generics.cp";
 
 /// String-tagged enum serialization arm (`Variant <-> "wire_name"`).
@@ -11,7 +13,7 @@ pub struct SerdeEnumArm {
 /// Generate `impl serde::Serialize for Newtype` forwarding directly to the inner field.
 pub fn genForwardSerialize(allocator: std.mem.Allocator, ty: TypeSpec, field: FieldSelector): ![]u8 {
     const access = try field.formatSelfAccess(allocator);
-    defer allocator.free(access);
+    defer { unsafe { allocator.free(access); } }
     const body = try std.fmt.allocPrint(
         allocator,
         \\    fn serialize<S>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error>
@@ -24,7 +26,7 @@ pub fn genForwardSerialize(allocator: std.mem.Allocator, ty: TypeSpec, field: Fi
         ,
         .{access},
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return try renderImplBlock(allocator, ty, "::serde::Serialize", body);
 }
 
@@ -38,15 +40,15 @@ pub fn genForwardDeserialize(
     if (inner_type.len == 0) return ImplMoreError.EmptyTypeName;
     try ty.validate();
     const full_ty = try ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const where_cl = try ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
 
     const ctor = if (fname := field_name)
         try std.fmt.allocPrint(allocator, "Self {{ {s}: val }}", .{fname})
     else
-        try allocator.dupe(u8, "Self(val)");
-    defer allocator.free(ctor);
+        try unsafe { allocator.dupe(u8, "Self(val)") };
+    defer { unsafe { allocator.free(ctor); } }
 
     return try std.fmt.allocPrint(
         allocator,
@@ -72,12 +74,9 @@ pub fn genSerializeStringEnum(
     arms: []const SerdeEnumArm,
 ): ![]u8 {
     if (arms.len == 0) return ImplMoreError.EmptyVariantList;
-    let body: std.ArrayList(u8) = .empty;
-    errdefer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
 
-    try body.appendSlice(
-        allocator,
-        \\    fn serialize<S>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error>
+    try body.appendSlice(\\    fn serialize<S>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error>
         \\    where
         \\        S: ::serde::Serializer,
         \\    {
@@ -90,12 +89,10 @@ pub fn genSerializeStringEnum(
             "            Self::{s} => \"{s}\",\n",
             .{ arm.variant_name, arm.wire_name },
         );
-        defer allocator.free(line);
-        try body.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try body.appendSlice(line);
     }
-    try body.appendSlice(
-        allocator,
-        \\        };
+    try body.appendSlice(\\        };
         \\        serializer.serialize_str(s)
         \\    }
         \\
@@ -107,9 +104,9 @@ pub fn genSerializeStringEnum(
 pub fn genDeserializeViaFromStr(allocator: std.mem.Allocator, ty: TypeSpec): ![]u8 {
     try ty.validate();
     const full_ty = try ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const where_cl = try ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
 
     return try std.fmt.allocPrint(
         allocator,
@@ -136,12 +133,12 @@ pub fn genSerdeNewtypeBundle(
     inner_type: []const u8,
 ): ![]u8 {
     const ser = try genForwardSerialize(allocator, ty, field);
-    defer allocator.free(ser);
+    defer { unsafe { allocator.free(ser); } }
     const fname: ([]const u8)? = switch (field) {
         .named => |n| n,
         .tuple_index => null,
     };
     const de = try genForwardDeserialize(allocator, ty, inner_type, fname);
-    defer allocator.free(de);
+    defer { unsafe { allocator.free(de); } }
     return try std.fmt.allocPrint(allocator, "{s}\n{s}", .{ ser, de });
 }

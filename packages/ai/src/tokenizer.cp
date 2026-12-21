@@ -7,6 +7,8 @@ import { CoreMessage, MessageRole } from "./prompt.cp";
 import { eqlIgnoreCase, startsWith } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub enum TokenizerEncoding {
     Cl100kBase,
     O200kBase,
@@ -222,14 +224,13 @@ pub fn trimMessagesToTokenBudget(
     max_input_tokens: u64,
     keep_min_recent: usize
 ): ![]CoreMessage {
-    if (messages.len == 0) return try allocator.alloc(CoreMessage, 0);
+    if (messages.len == 0) return try unsafe { allocator.alloc(CoreMessage, 0) };
     let spec = lookupModelContextSpec(model_id);
     let sys_cost: u64 = if (system.len > 0) spec.tokens_per_message + countTokens(system, spec.encoding) else 0;
     let budget = if (max_input_tokens > sys_cost + 3) max_input_tokens - sys_cost - 3 else 0;
 
     // Walk backwards from most recent message and keep as many as fit
-    let kept_rev = std.ArrayListUnmanaged(CoreMessage).empty;
-    defer kept_rev.deinit(allocator);
+    let kept_rev = ManagedVec<CoreMessage>.init(allocator);
 
     let used: u64 = 0;
     let idx = messages.len;
@@ -240,12 +241,12 @@ pub fn trimMessagesToTokenBudget(
         if (kept_rev.items.len >= keep_min_recent && used + cost > budget) {
             break;
         }
-        try kept_rev.append(allocator, m);
+        try kept_rev.push(m);
         used += cost;
     }
 
     // Reverse into chronological order
-    let out = try allocator.alloc(CoreMessage, kept_rev.items.len);
+    let out = try unsafe { allocator.alloc(CoreMessage, kept_rev.items.len) };
     let i: usize = 0;
     while (i < kept_rev.items.len) {
         out[i] = kept_rev.items[kept_rev.items.len - 1 - i];

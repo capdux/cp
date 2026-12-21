@@ -1,6 +1,8 @@
 // SourceMap v3 JSON + VLQ decoder, encoder, data URL codec, and reference detector.
 // Reuses `cap:json` (JSON.parse, JsonValue, quoteJsonString) and `cap:base64` (encodeAlloc, decodeAlloc).
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { JSON, JsonValue, quoteJsonString } from "cap:json";
 import { encodeAlloc, decodeAlloc } from "cap:base64";
 import { DebugId, NO_ID, SourceMapError } from "./errors.cp";
@@ -99,34 +101,33 @@ pub fn decodeDataUrl(allocator: std.mem.Allocator, url: []const u8): DecodedMap!
     if (std.mem.indexOf(u8, header, ";base64") != null) {
         // Strip whitespace/percent-encoded spaces if any, then decode via cap:base64
         const decoded_bytes = decodeAlloc(allocator, payload, .Standard) catch return error.InvalidDataUrl;
-        defer allocator.free(decoded_bytes);
+        defer { unsafe { allocator.free(decoded_bytes); } }
         return decodeSlice(allocator, decoded_bytes);
     }
 
     // Plain percent-encoded or raw JSON payload
     const unescaped = try percentDecodeUrl(allocator, payload);
-    defer allocator.free(unescaped);
+    defer { unsafe { allocator.free(unescaped); } }
     return decodeSlice(allocator, unescaped);
 }
 
 fn percentDecodeUrl(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' and i + 2 < input.len) {
             const hi = hexNibble(input[i + 1]);
             const lo = hexNibble(input[i + 2]);
             if (hi != null and lo != null) {
-                try out.append(allocator, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn hexNibble(b: u8): u8? {
@@ -208,7 +209,7 @@ pub fn encodeSourceMap(allocator: std.mem.Allocator, sm: *const SourceMap): ([]u
 
     // mappings (VLQ encoded)
     const mappings = try serializeMappings(allocator, sm.tokens.items);
-    defer allocator.free(mappings);
+    defer { unsafe { allocator.free(mappings); } }
     try out.appendSlice(allocator, ",\"mappings\":");
     try appendJsonQuoted(allocator, &out, mappings);
 
@@ -222,7 +223,7 @@ pub fn encodeSourceMap(allocator: std.mem.Allocator, sm: *const SourceMap): ([]u
     }
     if (has_range) {
         const rm = try serializeRangeMappings(allocator, sm.tokens.items);
-        defer allocator.free(rm);
+        defer { unsafe { allocator.free(rm); } }
         try out.appendSlice(allocator, ",\"rangeMappings\":");
         try appendJsonQuoted(allocator, &out, rm);
     }
@@ -235,9 +236,9 @@ pub fn encodeSourceMap(allocator: std.mem.Allocator, sm: *const SourceMap): ([]u
 /// using `cap:base64`.
 pub fn encodeDataUrl(allocator: std.mem.Allocator, sm: *const SourceMap): ([]u8)! {
     const json_bytes = try encodeSourceMap(allocator, sm);
-    defer allocator.free(json_bytes);
+    defer { unsafe { allocator.free(json_bytes); } }
     const b64 = encodeAlloc(allocator, json_bytes, .Standard) catch return error.InvalidBase64;
-    defer allocator.free(b64);
+    defer { unsafe { allocator.free(b64); } }
     return std.fmt.allocPrint(allocator, "data:application/json;charset=utf-8;base64,{s}", .{ b64 });
 }
 
@@ -269,7 +270,7 @@ pub fn encodeSourceMapIndex(allocator: std.mem.Allocator, idx: *const SourceMapI
         }
         if (sm := sec.getSourceMap()) {
             const sub = try encodeSourceMap(allocator, sm);
-            defer allocator.free(sub);
+            defer { unsafe { allocator.free(sub); } }
             try out.appendSlice(allocator, ",\"map\":");
             try out.appendSlice(allocator, sub);
         }
@@ -280,8 +281,8 @@ pub fn encodeSourceMapIndex(allocator: std.mem.Allocator, idx: *const SourceMapI
 }
 
 fn appendJsonQuoted(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8)! {
-    let tmp = try allocator.alloc(u8, s.len * 6 + 2);
-    defer allocator.free(tmp);
+    let tmp = try unsafe { allocator.alloc(u8, s.len * 6 + 2) };
+    defer { unsafe { allocator.free(tmp); } }
     const quoted = quoteJsonString(s, tmp) orelse return error.OutOfMemory;
     try out.appendSlice(allocator, quoted);
 }
@@ -345,8 +346,7 @@ fn serializeRangeMappings(allocator: std.mem.Allocator, tokens: []const RawToken
     let cur_line: u32 = 0;
     let seg_on_line: u32 = 0;
     let last_marked: u32 = 0;
-    let vals = std.ArrayList(u32).empty;
-    defer vals.deinit(allocator);
+    let vals = ManagedVec<u32>.init(allocator);
 
     for (i of 0..tokens.len) {
         const tok = tokens[i];
@@ -363,7 +363,7 @@ fn serializeRangeMappings(allocator: std.mem.Allocator, tokens: []const RawToken
             last_marked = 0;
         }
         if (tok.is_range) {
-            try vals.append(allocator, seg_on_line - last_marked);
+            try vals.push(seg_on_line - last_marked);
             last_marked = seg_on_line;
         }
         seg_on_line += 1;
@@ -400,7 +400,7 @@ fn decodeRegularFromJson(allocator: std.mem.Allocator, root: JsonValue): SourceM
         if (arr := srcs.asArray()) {
             for (i of 0..arr.len) {
                 const s = arr[i].asString() orelse "<unknown>";
-                try sm.sources.append(allocator, try allocator.dupe(u8, s));
+                try sm.sources.append(allocator, try unsafe { allocator.dupe(u8, s) });
                 try sm.source_contents.append(allocator, null);
                 try sm.source_views.append(allocator, null);
             }
@@ -421,7 +421,7 @@ fn decodeRegularFromJson(allocator: std.mem.Allocator, root: JsonValue): SourceM
         if (arr := nms.asArray()) {
             for (i of 0..arr.len) {
                 if (s := arr[i].asString()) {
-                    try sm.names.append(allocator, try allocator.dupe(u8, s));
+                    try sm.names.append(allocator, try unsafe { allocator.dupe(u8, s) });
                 }
             }
         }
@@ -479,7 +479,7 @@ fn decodeMappingsInto(
                 }
             }
         }
-        defer if (has_range_alloc) allocator.free(range_indices);
+        defer if (has_range_alloc) unsafe { allocator.free(range_indices); }
 
         // Convert delta-encoded range indices to absolute segment indices
         let range_cursor: usize = 0;
@@ -553,7 +553,7 @@ fn decodeIndexFromJson(allocator: std.mem.Allocator, root: JsonValue): SourceMap
     errdefer idx.deinit(allocator);
 
     if (f := root.get("file")) {
-        if (s := f.asString()) idx.file = try allocator.dupe(u8, s);
+        if (s := f.asString()) idx.file = try unsafe { allocator.dupe(u8, s) };
     }
     if (did := root.get("debugId")) {
         if (s := did.asString()) idx.debug_id = DebugId.parse(s);
@@ -587,9 +587,9 @@ fn decodeIndexFromJson(allocator: std.mem.Allocator, root: JsonValue): SourceMap
                 }
                 let url_owned: ([]u8)? = null;
                 if (u := sec_obj.get("url")) {
-                    if (us := u.asString()) url_owned = try allocator.dupe(u8, us);
+                    if (us := u.asString()) url_owned = try unsafe { allocator.dupe(u8, us) };
                 }
-                errdefer if (u := url_owned) allocator.free(u);
+                errdefer if (u := url_owned) unsafe { allocator.free(u); }
 
                 let sub_map: SourceMap? = null;
                 if (m := sec_obj.get("map")) {
@@ -634,7 +634,7 @@ fn decodeHermesFromJson(allocator: std.mem.Allocator, sm: SourceMap, fb_sources:
             if (narr := nms.asArray()) {
                 for (j of 0..narr.len) {
                     if (ns := narr[j].asString()) {
-                        try fmap.names.append(allocator, try allocator.dupe(u8, ns));
+                        try fmap.names.append(allocator, try unsafe { allocator.dupe(u8, ns) });
                     }
                 }
             }
@@ -678,8 +678,8 @@ pub const SourceMapRef = union(enum) {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .regular => |s| allocator.free(s),
-            .legacy => |s| allocator.free(s),
+            .regular => |s| unsafe { allocator.free(s) },
+            .legacy => |s| unsafe { allocator.free(s) },
         }
     }
 
@@ -717,11 +717,11 @@ pub fn locateSourceMapReferenceSlice(allocator: std.mem.Allocator, slice: []cons
         const line = std.mem.trimEnd(u8, raw_line, "\r");
         if (std.mem.startsWith(u8, line, "//# sourceMappingURL=")) {
             const url = std.mem.trim(u8, line[21..], " \t");
-            return SourceMapRef { .regular = try allocator.dupe(u8, url) };
+            return SourceMapRef { .regular = try unsafe { allocator.dupe(u8, url) } };
         }
         if (std.mem.startsWith(u8, line, "//@ sourceMappingURL=")) {
             const url = std.mem.trim(u8, line[21..], " \t");
-            return SourceMapRef { .legacy = try allocator.dupe(u8, url) };
+            return SourceMapRef { .legacy = try unsafe { allocator.dupe(u8, url) } };
         }
     }
     return null;

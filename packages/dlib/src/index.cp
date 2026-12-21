@@ -57,7 +57,7 @@ pub struct ErrorDetail {
 pub fn libraryFilename(allocator: std.mem.Allocator, base_name: []const u8): ![]u8 {
     if (base_name.len == 0) return DlError.InvalidName;
     if (std.mem.indexOfScalar(u8, base_name, '/') != null or std.mem.indexOfScalar(u8, base_name, '.') != null) {
-        return allocator.dupe(u8, base_name);
+        return unsafe { allocator.dupe(u8, base_name) };
     }
     const os_tag = @import("builtin").os.tag;
     return switch (os_tag) {
@@ -109,8 +109,8 @@ pub struct DynLib {
             return DlError.UnsupportedPlatform;
         }
         if (lib_name.len == 0) return DlError.InvalidName;
-        let zbuf = try allocator.alloc(u8, lib_name.len + 1);
-        defer allocator.free(zbuf);
+        let zbuf = try unsafe { allocator.alloc(u8, lib_name.len + 1) };
+        defer { unsafe { allocator.free(zbuf); } }
         @memcpy(zbuf[0..lib_name.len], lib_name);
         zbuf[lib_name.len] = 0;
         const cpath: [*:0]const u8 = unsafe { @ptrCast(zbuf.ptr) };
@@ -142,8 +142,8 @@ pub struct DynLib {
     pub fn symbolRaw(allocator: std.mem.Allocator, sym_name: []const u8): !(*anyopaque) {
         if (_.handle == null) return DlError.AlreadyClosed;
         if (sym_name.len == 0) return DlError.InvalidName;
-        let zbuf = try allocator.alloc(u8, sym_name.len + 1);
-        defer allocator.free(zbuf);
+        let zbuf = try unsafe { allocator.alloc(u8, sym_name.len + 1) };
+        defer { unsafe { allocator.free(zbuf); } }
         @memcpy(zbuf[0..sym_name.len], sym_name);
         zbuf[sym_name.len] = 0;
         const csym: [*:0]const u8 = unsafe { @ptrCast(zbuf.ptr) };
@@ -341,8 +341,8 @@ pub fn isDynamicLibraryPath(path: []const u8): bool {
 /// Join a directory path and a library base name into a host-formatted shared library path.
 pub fn libraryPathInDir(allocator: std.mem.Allocator, dir: []const u8, base_name: []const u8): ![]u8 {
     const fname = try libraryFilename(allocator, base_name);
-    defer allocator.free(fname);
-    if (dir.len == 0) return allocator.dupe(u8, fname);
+    defer { unsafe { allocator.free(fname); } }
+    if (dir.len == 0) return unsafe { allocator.dupe(u8, fname) };
     if (dir[dir.len - 1] == '/') {
         return std.fmt.allocPrint(allocator, "{s}{s}", .{ dir, fname });
     }

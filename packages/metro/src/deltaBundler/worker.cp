@@ -224,7 +224,7 @@ pub struct RamSourceMapMetadata {
         _.x_facebook_offsets.deinit(allocator);
         _.x_metro_module_paths.deinit(allocator);
         if (_.json.len > 0) {
-            allocator.free(_.json);
+            unsafe { allocator.free(_.json); }
             _.json = &.{};
         }
     }
@@ -252,7 +252,7 @@ pub fn buildRamSourcemapWithMetadata(
         if (!first_section) { try out.append(allocator, ','); }
         first_section = false;
         const sec = try formatSimpleSectionJson(allocator, line_offset, m.source_path, m.code);
-        defer allocator.free(sec);
+        defer { unsafe { allocator.free(sec); } }
         try out.appendSlice(allocator, sec);
         line_offset += countLines(m.code);
         meta.section_count += 1;
@@ -262,7 +262,7 @@ pub fn buildRamSourcemapWithMetadata(
         if (!first_section) { try out.append(allocator, ','); }
         first_section = false;
         const sec = try formatSimpleSectionJson(allocator, line_offset, m.source_path, m.code);
-        defer allocator.free(sec);
+        defer { unsafe { allocator.free(sec); } }
         try out.appendSlice(allocator, sec);
         line_offset += countLines(m.code);
         meta.section_count += 1;
@@ -272,7 +272,7 @@ pub fn buildRamSourcemapWithMetadata(
         if (!first_section) { try out.append(allocator, ','); }
         first_section = false;
         const sec = try formatSimpleSectionJson(allocator, line_offset, m.source_path, m.code);
-        defer allocator.free(sec);
+        defer { unsafe { allocator.free(sec); } }
         try out.appendSlice(allocator, sec);
         line_offset += countLines(m.code);
         meta.section_count += 1;
@@ -287,7 +287,7 @@ pub fn buildRamSourcemapWithMetadata(
         if (!first_section) { try out.append(allocator, ','); }
         first_section = false;
         const sec = try formatSimpleSectionJson(allocator, line_offset, m.source_path, m.code);
-        defer allocator.free(sec);
+        defer { unsafe { allocator.free(sec); } }
         try out.appendSlice(allocator, sec);
         line_offset += countLines(m.code);
         meta.section_count += 1;
@@ -298,7 +298,7 @@ pub fn buildRamSourcemapWithMetadata(
     for (off_val of meta.x_facebook_offsets.items) {
         if (off_idx > 0) { try out.append(allocator, ','); }
         const s = try std.fmt.allocPrint(allocator, "{d}", .{off_val});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         off_idx += 1;
     }
@@ -335,7 +335,7 @@ fn formatSimpleSectionJson(
 
     const sm = try gen.toMap(allocator, null, ToMapOptions{});
     const sm_json = try serializeBasicSourceMapJson(allocator, sm);
-    defer allocator.free(sm_json);
+    defer { unsafe { allocator.free(sm_json); } }
 
     return try std.fmt.allocPrint(
         allocator,

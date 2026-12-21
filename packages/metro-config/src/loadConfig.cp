@@ -313,10 +313,10 @@ pub fn parseConfigJson(allocator: std.mem.Allocator, content: []const u8, from_p
     }
     const obj = root_obj.?;
     if (v := obj.get("projectRoot")) {
-        if (v == .string) { ov.project_root = try allocator.dupe(u8, v.string); }
+        if (v == .string) { ov.project_root = try unsafe { allocator.dupe(u8, v.string) }; }
     }
     if (v := obj.get("cacheVersion")) {
-        if (v == .string) { ov.cache_version = try allocator.dupe(u8, v.string); }
+        if (v == .string) { ov.cache_version = try unsafe { allocator.dupe(u8, v.string) }; }
     }
     if (v := obj.get("maxWorkers")) {
         if (v == .integer && v.integer > 0) { ov.max_workers = @intCast(v.integer); }
@@ -328,7 +328,7 @@ pub fn parseConfigJson(allocator: std.mem.Allocator, content: []const u8, from_p
         if (v == .bool) { ov.sticky_workers = v.bool; }
     }
     if (v := obj.get("transformerPath")) {
-        if (v == .string) { ov.transformer_path = try allocator.dupe(u8, v.string); }
+        if (v == .string) { ov.transformer_path = try unsafe { allocator.dupe(u8, v.string) }; }
     }
     if (srv_val := obj.get("server")) {
         if (srv_val == .object) {
@@ -346,10 +346,10 @@ pub fn parseConfigJson(allocator: std.mem.Allocator, content: []const u8, from_p
         if (tr_val == .object) {
             let t = TransformerOverrides{};
             if (mp := tr_val.object.get("minifierPath")) {
-                if (mp == .string) { t.minifier_path = try allocator.dupe(u8, mp.string); }
+                if (mp == .string) { t.minifier_path = try unsafe { allocator.dupe(u8, mp.string) }; }
             }
             if (gp := tr_val.object.get("globalPrefix")) {
-                if (gp == .string) { t.global_prefix = try allocator.dupe(u8, gp.string); }
+                if (gp == .string) { t.global_prefix = try unsafe { allocator.dupe(u8, gp.string) }; }
             }
             if (hp := tr_val.object.get("hermesParser")) {
                 if (hp == .bool) { t.hermes_parser = hp.bool; }
@@ -380,7 +380,7 @@ pub fn loadConfigFile(allocator: std.mem.Allocator, absolute_path: []const u8): 
     }
     return ConfigResult{
         is_empty: false,
-        filepath: try allocator.dupe(u8, absolute_path),
+        filepath: try unsafe { allocator.dupe(u8, absolute_path) },
         overrides: ov,
     };
 }
@@ -401,12 +401,12 @@ pub fn searchForConfigFile(
                     if (std.mem.indexOf(u8, content, "\"metro\"") != null) {
                         return full;
                     }
-                    allocator.free(full);
+                    unsafe { allocator.free(full); }
                 } else {
                     return full;
                 }
             } else {
-                allocator.free(full);
+                unsafe { allocator.free(full); }
             }
         }
         if (strEq(current, stop_dir) || strEq(current, "/") || strEq(current, ".")) {
@@ -430,7 +430,7 @@ pub fn resolveConfig(
         return try loadConfigFile(allocator, fp);
     }
     if (found := try searchForConfigFile(allocator, base_dir, "/")) {
-        defer allocator.free(found);
+        defer { unsafe { allocator.free(found); } }
         return try loadConfigFile(allocator, found);
     }
     const stub = try std.fmt.allocPrint(allocator, "{s}/metro.config.stub.js", .{base_dir});

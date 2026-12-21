@@ -134,7 +134,7 @@ pub struct ViewWriter {
 pub fn concatBuffers(alloc: std.mem.Allocator, buffers: []const []const u8): ([]u8)! {
     let total: usize = 0;
     for (b of buffers) total += b.len;
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let offset: usize = 0;
     for (b of buffers) {
         if (b.len > 0) {
@@ -149,7 +149,7 @@ pub fn bytesEqual(a: []const u8, b: []const u8): bool { return bytesEq(a, b); }
 
 pub fn bytesToHex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     const digits = "0123456789abcdef";
-    let out = try alloc.alloc(u8, data.len * 2);
+    let out = try unsafe { alloc.alloc(u8, data.len * 2) };
     for (i of 0..data.len) {
         out[i * 2] = digits[data[i] >> 4];
         out[i * 2 + 1] = digits[data[i] & 0x0F];
@@ -159,7 +159,7 @@ pub fn bytesToHex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
 
 pub fn bytesToHexUpper(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     const digits = "0123456789ABCDEF";
-    let out = try alloc.alloc(u8, data.len * 2);
+    let out = try unsafe { alloc.alloc(u8, data.len * 2) };
     for (i of 0..data.len) {
         out[i * 2] = digits[data[i] >> 4];
         out[i * 2 + 1] = digits[data[i] & 0x0F];
@@ -187,8 +187,8 @@ pub fn hexToBytes(alloc: std.mem.Allocator, hex_str: []const u8): ([]u8)! {
     }
     if (clean.items.len % 2 != 0) return Asn1Error.InvalidHex;
     const out_len = clean.items.len / 2;
-    let out = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, out_len) };
+    errdefer { unsafe { alloc.free(out); } }
     let j: usize = 0; while (j < out_len) : (j += 1) {
         const hi = hexNibble(clean.items[j * 2]) orelse return Asn1Error.InvalidHex;
         const lo = hexNibble(clean.items[j * 2 + 1]) orelse return Asn1Error.InvalidHex;
@@ -231,7 +231,7 @@ pub fn decodeBase128(digits: []const u8): u128? {
 
 pub fn encodeBase128(alloc: std.mem.Allocator, value: u128): ([]u8)! {
     if (value == 0) {
-        let out = try alloc.alloc(u8, 1);
+        let out = try unsafe { alloc.alloc(u8, 1) };
         out[0] = 0;
         return out;
     }
@@ -243,7 +243,7 @@ pub fn encodeBase128(alloc: std.mem.Allocator, value: u128): ([]u8)! {
         v = v >> 7;
         count += 1;
     }
-    let out = try alloc.alloc(u8, count);
+    let out = try unsafe { alloc.alloc(u8, count) };
     let i: usize = 0;
     while (i < count) : (i += 1) out[i] = tmp[count - 1 - i];
     return out;
@@ -258,7 +258,7 @@ pub fn decodeUintBE(view: []const u8): u64? {
 
 pub fn encodeUintBE(alloc: std.mem.Allocator, value: u64): ([]u8)! {
     if (value == 0) {
-        let out = try alloc.alloc(u8, 1);
+        let out = try unsafe { alloc.alloc(u8, 1) };
         out[0] = 0;
         return out;
     }
@@ -270,7 +270,7 @@ pub fn encodeUintBE(alloc: std.mem.Allocator, value: u64): ([]u8)! {
         v = v >> 8;
         count += 1;
     }
-    let out = try alloc.alloc(u8, count);
+    let out = try unsafe { alloc.alloc(u8, count) };
     let i: usize = 0;
     while (i < count) : (i += 1) out[i] = tmp[count - 1 - i];
     return out;
@@ -306,16 +306,16 @@ pub fn signedI64ToBytes(alloc: std.mem.Allocator, value: i64): ([]u8)! {
         }
     }
     const len = 8 - start;
-    let out = try alloc.alloc(u8, len);
+    let out = try unsafe { alloc.alloc(u8, len) };
     @memcpy(out, raw[start..8]);
     return out;
 }
 
 pub fn bytesToBigIntDecimal(alloc: std.mem.Allocator, view: []const u8): ([]u8)! {
-    if (view.len == 0) return alloc.dupe(u8, "0");
+    if (view.len == 0) return unsafe { alloc.dupe(u8, "0") };
     const is_neg = (view[0] & 0x80) != 0;
-    let mag = try alloc.alloc(u8, view.len);
-    defer alloc.free(mag);
+    let mag = try unsafe { alloc.alloc(u8, view.len) };
+    defer { unsafe { alloc.free(mag); } }
     if (is_neg) {
         let carry: u16 = 1;
         let idx: usize = view.len;
@@ -345,9 +345,9 @@ pub fn bytesToBigIntDecimal(alloc: std.mem.Allocator, view: []const u8): ([]u8)!
         }
         try digits.append(alloc, u8('0') + u8(rem));
     }
-    if (digits.items.len == 0) return alloc.dupe(u8, "0");
+    if (digits.items.len == 0) return unsafe { alloc.dupe(u8, "0") };
     const total = digits.items.len + (if (is_neg) @as(usize, 1) else @as(usize, 0));
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let pos: usize = 0;
     if (is_neg) { out[0] = '-'; pos = 1; }
     let di: usize = 0;
@@ -386,18 +386,18 @@ pub fn bigIntDecimalToBytes(alloc: std.mem.Allocator, dec_str: []const u8): ([]u
     while (start + 1 < mag.items.len && mag.items[start] == 0) start += 1;
     const trimmed = mag.items[start..];
     if (trimmed.len == 1 && trimmed[0] == 0) {
-        let out = try alloc.alloc(u8, 1);
+        let out = try unsafe { alloc.alloc(u8, 1) };
         out[0] = 0;
         return out;
     }
     if (!is_neg) {
         if ((trimmed[0] & 0x80) != 0) {
-            let out = try alloc.alloc(u8, trimmed.len + 1);
+            let out = try unsafe { alloc.alloc(u8, trimmed.len + 1) };
             out[0] = 0x00;
             @memcpy(out[1..], trimmed);
             return out;
         }
-        return alloc.dupe(u8, trimmed);
+        return unsafe { alloc.dupe(u8, trimmed) };
     }
 
     let need_sign = (trimmed[0] & 0x80) != 0;
@@ -409,7 +409,7 @@ pub fn bigIntDecimalToBytes(alloc: std.mem.Allocator, dec_str: []const u8): ([]u
         if (rest_zero) need_sign = false;
     }
     const out_len = trimmed.len + (if (need_sign) @as(usize, 1) else @as(usize, 0));
-    let out = try alloc.alloc(u8, out_len);
+    let out = try unsafe { alloc.alloc(u8, out_len) };
     if (need_sign) { out[0] = 0x00; @memcpy(out[1..], trimmed); } else { @memcpy(out, trimmed); }
     let carry: u16 = 1;
     let k: usize = out.len;

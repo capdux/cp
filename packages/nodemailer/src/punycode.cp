@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const PUNYCODE_BASE: u32 = 36;
 pub const PUNYCODE_TMIN: u32 = 1;
 pub const PUNYCODE_TMAX: u32 = 26;
@@ -50,35 +52,33 @@ pub fn utf8ToCodepoints(alloc: std.mem.Allocator, input: []const u8): ![]u21 {
 }
 
 pub fn codepointsToUtf8(alloc: std.mem.Allocator, cps: []const u21): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let buf: [4]u8 = undefined;
     for (cp of cps) {
         const n = std.unicode.utf8Encode(cp, &buf) catch return error.InvalidCodepoint;
-        try out.appendSlice(alloc, buf[0..n]);
+        try out.appendSlice(buf[0..n]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Encode a single Unicode label (without xn-- prefix) into RFC 3492 Punycode.
 pub fn punycodeEncode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     const cps = try utf8ToCodepoints(alloc, input);
-    defer alloc.free(cps);
+    defer { unsafe { alloc.free(cps); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let basic_count: u32 = 0;
     for (cp of cps) {
         if (cp < 0x80) {
-            try out.append(alloc, @truncate(cp));
+            try out.appendByte(@truncate(cp));
             basic_count += 1;
         }
     }
 
     let handled: u32 = basic_count;
     if (basic_count > 0) {
-        try out.append(alloc, PUNYCODE_DELIMITER);
+        try out.appendByte(PUNYCODE_DELIMITER);
     }
 
     let n: u32 = PUNYCODE_INITIAL_N;
@@ -117,11 +117,11 @@ pub fn punycodeEncode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
                     if (q < t) break;
                     const q_minus_t = q - t;
                     const base_minus_t = PUNYCODE_BASE - t;
-                    try out.append(alloc, digitToBasic(t + (q_minus_t % base_minus_t)));
+                    try out.appendByte(digitToBasic(t + (q_minus_t % base_minus_t)));
                     q = q_minus_t / base_minus_t;
                     k += PUNYCODE_BASE;
                 }
-                try out.append(alloc, digitToBasic(q));
+                try out.appendByte(digitToBasic(q));
                 bias = adaptBias(delta, handled + 1, handled == basic_count);
                 delta = 0;
                 handled += 1;
@@ -131,13 +131,12 @@ pub fn punycodeEncode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         n += 1;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Decode a single RFC 3492 Punycode label (without xn-- prefix) into UTF-8.
 pub fn punycodeDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let cps: std.ArrayList(u21) = .empty;
-    defer cps.deinit(alloc);
+    let cps = ManagedVec<u21>.init(alloc);
 
     let basic_end: usize = 0;
     if (delim := std.mem.lastIndexOfScalar(u8, input, PUNYCODE_DELIMITER)) {
@@ -145,7 +144,7 @@ pub fn punycodeDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         for (idx of 0..basic_end) {
             const ch = input[idx];
             if (ch >= 0x80) return error.InvalidInput;
-            try cps.append(alloc, ch);
+            try cps.push(ch);
         }
     }
 
@@ -186,7 +185,7 @@ pub fn punycodeDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         n += i / out_len;
         i %= out_len;
         if (n > 0x10FFFF) return error.InvalidCodepoint;
-        try cps.insert(alloc, usize(i), @intCast(n));
+        try cps.insert(usize(i), @intCast(n));
         i += 1;
     }
 
@@ -206,35 +205,33 @@ pub fn punycodeToASCII(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         const local = input[0..at];
         const domain = input[at + 1 ..];
         const ascii_dom = try domainToASCII(alloc, domain);
-        defer alloc.free(ascii_dom);
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, local);
-        try out.append(alloc, '@');
-        try out.appendSlice(alloc, ascii_dom);
-        return try out.toOwnedSlice(alloc);
+        defer { unsafe { alloc.free(ascii_dom); } }
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(local);
+        try out.appendByte('@');
+        try out.appendSlice(ascii_dom);
+        return try out.toOwnedSlice();
     }
     return try domainToASCII(alloc, input);
 }
 
 pub fn domainToASCII(alloc: std.mem.Allocator, domain: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let it = std.mem.splitScalar(u8, domain, '.');
     let first = true;
     while (label := it.next()) {
-        if (!first) try out.append(alloc, '.');
+        if (!first) try out.appendByte('.');
         first = false;
         if (hasNonAscii(label)) {
-            try out.appendSlice(alloc, "xn--");
+            try out.appendSlice("xn--");
             const enc = try punycodeEncode(alloc, label);
-            defer alloc.free(enc);
-            try out.appendSlice(alloc, enc);
+            defer { unsafe { alloc.free(enc); } }
+            try out.appendSlice(enc);
         } else {
-            for (c of label) try out.append(alloc, std.ascii.toLower(c));
+            for (c of label) try out.appendByte(std.ascii.toLower(c));
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Convert a Punycode ASCII domain name or email address back to Unicode UTF-8.
@@ -243,32 +240,30 @@ pub fn punycodeToUnicode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         const local = input[0..at];
         const domain = input[at + 1 ..];
         const uni_dom = try domainToUnicode(alloc, domain);
-        defer alloc.free(uni_dom);
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, local);
-        try out.append(alloc, '@');
-        try out.appendSlice(alloc, uni_dom);
-        return try out.toOwnedSlice(alloc);
+        defer { unsafe { alloc.free(uni_dom); } }
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(local);
+        try out.appendByte('@');
+        try out.appendSlice(uni_dom);
+        return try out.toOwnedSlice();
     }
     return try domainToUnicode(alloc, input);
 }
 
 pub fn domainToUnicode(alloc: std.mem.Allocator, domain: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let it = std.mem.splitScalar(u8, domain, '.');
     let first = true;
     while (label := it.next()) {
-        if (!first) try out.append(alloc, '.');
+        if (!first) try out.appendByte('.');
         first = false;
         if (label.len >= 4 and std.ascii.eqlIgnoreCase(label[0..4], "xn--")) {
             const decoded = try punycodeDecode(alloc, label[4..]);
-            defer alloc.free(decoded);
-            try out.appendSlice(alloc, decoded);
+            defer { unsafe { alloc.free(decoded); } }
+            try out.appendSlice(decoded);
         } else {
-            try out.appendSlice(alloc, label);
+            try out.appendSlice(label);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

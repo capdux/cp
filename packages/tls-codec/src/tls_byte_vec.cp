@@ -3,6 +3,8 @@
 // TlsByteSliceU8, TlsByteSliceU16, TlsByteSliceU24, TlsByteSliceU32.
 // Ported 1:1 from Rust `tls_codec` 0.5.0 (`src/tls_vec.rs`).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     TlsError,
     U24,
@@ -230,9 +232,8 @@ pub fn TlsByteVec(comptime LEN_BYTES: usize): type {
 
         /// Create a new `TlsByteVec` by copying `slice`.
         pub static fn fromSlice(alloc: std.mem.Allocator, slice: []const u8): !Self {
-            let buf: std.ArrayList(u8) = .empty;
-            errdefer buf.deinit(alloc);
-            try buf.appendSlice(alloc, slice);
+            let buf = OwnedBytes.init(alloc);
+            try buf.appendSlice(slice);
             return Self { vec: buf };
         }
 

@@ -3,6 +3,8 @@
 // `featureDetection.js`, and `util.js`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 
 /// `google.type.Expr` CEL condition attached to an IAM binding.
@@ -142,26 +144,24 @@ pub fn detectCapabilities(): RuntimeCapabilities {
 
 /// Convert `camelCase` field name to `snake_case` (`src/util.js` `camelToSnakeCase`).
 pub fn camelToSnakeCase(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
         if (ch >= 'A' && ch <= 'Z') {
-            if (i > 0) try out.append(alloc, '_');
-            try out.append(alloc, ch + 32);
+            if (i > 0) try out.appendByte('_');
+            try out.appendByte(ch + 32);
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Convert `snake_case` field name to `camelCase` (`src/util.js` `snakeToCamelCase`).
 pub fn snakeToCamelCase(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let upperNext = false;
     let i: usize = 0;
     while (i < input.len) {
@@ -169,20 +169,20 @@ pub fn snakeToCamelCase(alloc: std.mem.Allocator, input: string): []u8! {
         if (ch == '_') {
             upperNext = true;
         } else if (upperNext && ch >= 'a' && ch <= 'z') {
-            try out.append(alloc, ch - 32);
+            try out.appendByte(ch - 32);
             upperNext = false;
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
             upperNext = false;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Normalize HTTP/gRPC header key to lowercase (`normalizeHeaderKey`).
 pub fn normalizeHeaderKey(alloc: std.mem.Allocator, key: string): []u8! {
-    let out = try alloc.dupe(u8, key);
+    let out = try unsafe { alloc.dupe(u8, key) };
     let i: usize = 0;
     while (i < out.len) {
         if (out[i] >= 'A' && out[i] <= 'Z') out[i] += 32;

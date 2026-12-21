@@ -288,7 +288,7 @@ pub fn baseFlatten(
 /// Flattens `array` a single level deep.
 pub fn flatten(alloc: std.mem.Allocator, array: []const FlatVal): FlattenError![]FlatVal {
     if (array.len == 0) {
-        return alloc.alloc(FlatVal, 0) catch return FlattenError.OutOfMemory;
+        return unsafe { alloc.alloc(FlatVal, 0) } catch return FlattenError.OutOfMemory;
     }
     return baseFlatten(alloc, array, 1, null, false);
 }
@@ -296,7 +296,7 @@ pub fn flatten(alloc: std.mem.Allocator, array: []const FlatVal): FlattenError![
 /// Recursively flattens `array` up to `depth` times.
 pub fn flattenDepth(alloc: std.mem.Allocator, array: []const FlatVal, depth: usize): FlattenError![]FlatVal {
     if (array.len == 0) {
-        return alloc.alloc(FlatVal, 0) catch return FlattenError.OutOfMemory;
+        return unsafe { alloc.alloc(FlatVal, 0) } catch return FlattenError.OutOfMemory;
     }
     return baseFlatten(alloc, array, depth, null, false);
 }
@@ -304,7 +304,7 @@ pub fn flattenDepth(alloc: std.mem.Allocator, array: []const FlatVal, depth: usi
 /// Recursively flattens `array` completely.
 pub fn flattenDeep(alloc: std.mem.Allocator, array: []const FlatVal): FlattenError![]FlatVal {
     if (array.len == 0) {
-        return alloc.alloc(FlatVal, 0) catch return FlattenError.OutOfMemory;
+        return unsafe { alloc.alloc(FlatVal, 0) } catch return FlattenError.OutOfMemory;
     }
     return baseFlatten(alloc, array, std.math.maxInt(usize), null, false);
 }
@@ -318,7 +318,7 @@ pub fn arrayPushTyped(comptime T: type, alloc: std.mem.Allocator, list: *std.Arr
 pub fn flattenSlices(comptime T: type, alloc: std.mem.Allocator, slices: []const []const T): FlattenError![]T {
     let total: usize = 0;
     for (s of slices) total += s.len;
-    let out = alloc.alloc(T, total) catch return FlattenError.OutOfMemory;
+    let out = unsafe { alloc.alloc(T, total) } catch return FlattenError.OutOfMemory;
     let offset: usize = 0;
     for (s of slices) {
         @memcpy(out[offset .. offset + s.len], s);

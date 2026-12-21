@@ -1,5 +1,7 @@
 // Source: npm/comment-parser@1.4.11 (https://github.com/yavorskiy/comment-parser, MIT) | Upstream LOC: 1134 -> CP LOC: 1103 (97.3%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 export {
     BlockMarkers,
     DEFAULT_MARKERS,
@@ -265,15 +267,14 @@ pub fn joinTokens(allocator: std.mem.Allocator, t: Tokens): ![]u8 {
 
 /// Reconstruct the comment block source string from its tokenized lines.
 pub fn stringify(allocator: std.mem.Allocator, block: Block): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..block.source.items.len) {
-        if (i > 0) try out.append(allocator, '\n');
+        if (i > 0) try out.appendByte('\n');
         const line_str = try joinTokens(allocator, block.source.items[i].tokens);
-        defer allocator.free(line_str);
-        try out.appendSlice(allocator, line_str);
+        defer { unsafe { allocator.free(line_str); } }
+        try out.appendSlice(line_str);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn tokenFieldValue(t: Tokens, col: usize): []const u8 {
@@ -297,7 +298,7 @@ fn formatRepr(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
     if (isSpaceStr(s)) {
         return std.fmt.allocPrint(allocator, "{{{d}}}", .{s.len});
     }
-    return allocator.dupe(u8, s);
+    return unsafe { allocator.dupe(u8, s) };
 }
 
 fn appendPadded(allocator: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), s: []const u8, width: usize): !void {
@@ -312,7 +313,7 @@ fn appendPadded(allocator: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), 
 
 /// Render an ASCII diagnostic table of every line and token in a parsed Block.
 pub fn inspect(allocator: std.mem.Allocator, block: Block): ![]u8 {
-    if (block.source.items.len == 0) return allocator.dupe(u8, "");
+    if (block.source.items.len == 0) return unsafe { allocator.dupe(u8, "") };
 
     const headers: [12][]const u8 = [
         "start", "delimiter", "postDelimiter", "tag", "postTag",
@@ -324,11 +325,11 @@ pub fn inspect(allocator: std.mem.Allocator, block: Block): ![]u8 {
 
     for (ln of block.source.items) {
         const num_s = try std.fmt.allocPrint(allocator, "{d}", .{ln.number});
-        defer allocator.free(num_s);
+        defer { unsafe { allocator.free(num_s); } }
         if (num_s.len > line_w) line_w = num_s.len;
         for (c of 0..12) {
             const r = try formatRepr(allocator, tokenFieldValue(ln.tokens, @as(usize, @intCast(c))));
-            defer allocator.free(r);
+            defer { unsafe { allocator.free(r); } }
             if (r.len > widths[c]) widths[c] = r.len;
         }
     }
@@ -357,7 +358,7 @@ pub fn inspect(allocator: std.mem.Allocator, block: Block): ![]u8 {
     for (ln of block.source.items) {
         try out.appendSlice(allocator, "\n|");
         const num_s = try std.fmt.allocPrint(allocator, "{d}", .{ln.number});
-        defer allocator.free(num_s);
+        defer { unsafe { allocator.free(num_s); } }
         if (line_w > num_s.len) {
             for (_k of 0..(line_w - num_s.len)) { * = _k; try out.append(allocator, ' '); }
         }
@@ -365,7 +366,7 @@ pub fn inspect(allocator: std.mem.Allocator, block: Block): ![]u8 {
         for (c of 0..12) {
             try out.append(allocator, '|');
             const r = try formatRepr(allocator, tokenFieldValue(ln.tokens, @as(usize, @intCast(c))));
-            defer allocator.free(r);
+            defer { unsafe { allocator.free(r); } }
             try appendPadded(allocator, &out, r, widths[c]);
         }
         try out.append(allocator, '|');
@@ -376,7 +377,7 @@ pub fn inspect(allocator: std.mem.Allocator, block: Block): ![]u8 {
 
 fn makeSpacesOwned(allocator: std.mem.Allocator, block: *Block, count: usize): ![]const u8 {
     if (count == 0) return "";
-    let buf = try allocator.alloc(u8, count);
+    let buf = try unsafe { allocator.alloc(u8, count) };
     @memset(buf, ' ');
     return block.trackOwned(allocator, buf);
 }

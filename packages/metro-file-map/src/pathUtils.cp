@@ -3,12 +3,14 @@
 // normalizePathSeparatorsToSystem.js, sorting.js, rootRelativeCacheKeys.js).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { md5 } from "cap:crypto";
 import { FileMapError } from "./constants.cp";
 
 /// Convert all backslash path separators to POSIX forward slashes `/`.
 pub fn normalizePathSeparatorsToPosix(allocator: std.mem.Allocator, file_path: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, file_path.len);
+    let out = try unsafe { allocator.alloc(u8, file_path.len) };
     let i: usize = 0;
     while (i < file_path.len) : (i += 1) {
         out[i] = if (file_path[i] == '\\') '/' else file_path[i];
@@ -19,7 +21,7 @@ pub fn normalizePathSeparatorsToPosix(allocator: std.mem.Allocator, file_path: [
 /// Convert path separators to the host system separator (`/` on POSIX, `\` on Windows).
 pub fn normalizePathSeparatorsToSystem(allocator: std.mem.Allocator, file_path: []const u8): ([]u8)! {
     const sep: u8 = std.fs.path.sep;
-    let out = try allocator.alloc(u8, file_path.len);
+    let out = try unsafe { allocator.alloc(u8, file_path.len) };
     let i: usize = 0;
     while (i < file_path.len) : (i += 1) {
         const c = file_path[i];
@@ -65,11 +67,10 @@ pub fn binarySearchStrings(sorted: []const []const u8, target: []const u8): usiz
 /// Clean and resolve `.` and `..` segments in a POSIX path, preserving leading `/` if absolute.
 pub fn cleanPosixPath(allocator: std.mem.Allocator, raw_path: []const u8): ([]u8)! {
     const posix = try normalizePathSeparatorsToPosix(allocator, raw_path);
-    defer allocator.free(posix);
+    defer { unsafe { allocator.free(posix); } }
 
     const is_abs = posix.len > 0 && posix[0] == '/';
-    let parts = std.ArrayList([]const u8).empty;
-    defer parts.deinit(allocator);
+    let parts = ManagedVec<[]const u8>.init(allocator);
 
     let it = std.mem.splitScalar(u8, posix, '/');
     while (seg := it.next()) {
@@ -78,25 +79,24 @@ pub fn cleanPosixPath(allocator: std.mem.Allocator, raw_path: []const u8): ([]u8
             if (parts.items.len > 0 && !std.mem.eql(u8, parts.items[parts.items.len - 1], "..")) {
                 * = parts.pop();
             } else if (!is_abs) {
-                try parts.append(allocator, "..");
+                try parts.push("..");
             }
         } else {
-            try parts.append(allocator, seg);
+            try parts.push(seg);
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (is_abs) try out.append(allocator, '/');
+    let out = OwnedBytes.init(allocator);
+    if (is_abs) try out.appendByte('/');
     let i: usize = 0;
     while (i < parts.items.len) : (i += 1) {
-        if (i > 0) try out.append(allocator, '/');
-        try out.appendSlice(allocator, parts.items[i]);
+        if (i > 0) try out.appendByte('/');
+        try out.appendSlice(parts.items[i]);
     }
     if (out.items.len == 0) {
-        try out.append(allocator, if (is_abs) '/' else '.');
+        try out.appendByte(if (is_abs) '/' else '.');
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Return parent directory of a normalized POSIX path (or `""` for top-level entries).
@@ -125,8 +125,8 @@ pub struct RootPathUtils {
         let cleaned = try cleanPosixPath(allocator, root_dir);
         // Strip trailing slash unless root is "/"
         if (cleaned.len > 1 && cleaned[cleaned.len - 1] == '/') {
-            const trimmed = try allocator.dupe(u8, cleaned[0 .. cleaned.len - 1]);
-            allocator.free(cleaned);
+            const trimmed = try unsafe { allocator.dupe(u8, cleaned[0 .. cleaned.len - 1]) };
+            unsafe { allocator.free(cleaned); }
             cleaned = trimmed;
         }
         let parts = std.ArrayList([]const u8).empty;
@@ -142,82 +142,80 @@ pub struct RootPathUtils {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.root_parts.len > 0) allocator.free(_.root_parts);
-        if (_.root_dir.len > 0) allocator.free(_.root_dir);
+        if (_.root_parts.len > 0) unsafe { allocator.free(_.root_parts); }
+        if (_.root_dir.len > 0) unsafe { allocator.free(_.root_dir); }
     }
 
     /// Convert a root-relative normal path (e.g. `src/index.js` or `../other/a.js`) to an absolute path.
     pub fn normalToAbsolute(allocator: std.mem.Allocator, normal_path: []const u8): ([]u8)! {
         if (normal_path.len == 0 || std.mem.eql(u8, normal_path, ".")) {
-            return allocator.dupe(u8, _.root_dir);
+            return unsafe { allocator.dupe(u8, _.root_dir) };
         }
         const combined = if (std.mem.eql(u8, _.root_dir, "/"))
             try std.fmt.allocPrint(allocator, "/{s}", .{normal_path})
         else
             try std.fmt.allocPrint(allocator, "{s}/{s}", .{ _.root_dir, normal_path });
-        defer allocator.free(combined);
+        defer { unsafe { allocator.free(combined); } }
         return cleanPosixPath(allocator, combined);
     }
 
     /// Convert an absolute path to a normal path relative to `root_dir` (using `../` if outside root).
     pub fn absoluteToNormal(allocator: std.mem.Allocator, abs_path: []const u8): ([]u8)! {
         const cleaned = try cleanPosixPath(allocator, abs_path);
-        defer allocator.free(cleaned);
+        defer { unsafe { allocator.free(cleaned); } }
 
         if (std.mem.eql(u8, cleaned, _.root_dir)) {
-            return allocator.dupe(u8, "");
+            return unsafe { allocator.dupe(u8, "") };
         }
         // Fast path: inside root_dir
         if (std.mem.startsWith(u8, cleaned, _.root_dir)) {
             if (std.mem.eql(u8, _.root_dir, "/")) {
-                return allocator.dupe(u8, cleaned[1..]);
+                return unsafe { allocator.dupe(u8, cleaned[1..]) };
             }
             if (cleaned.len > _.root_dir.len && cleaned[_.root_dir.len] == '/') {
-                return allocator.dupe(u8, cleaned[_.root_dir.len + 1 ..]);
+                return unsafe { allocator.dupe(u8, cleaned[_.root_dir.len + 1 ..]) };
             }
         }
 
         // General path: compute common prefix and emit `../` segments
-        let target_parts = std.ArrayList([]const u8).empty;
-        defer target_parts.deinit(allocator);
+        let target_parts = ManagedVec<[]const u8>.init(allocator);
         let it = std.mem.splitScalar(u8, cleaned, '/');
         while (seg := it.next()) {
-            if (seg.len > 0) try target_parts.append(allocator, seg);
+            if (seg.len > 0) try target_parts.push(seg);
         }
 
         let common: usize = 0;
         const max_common = @min(_.root_parts.len, target_parts.items.len);
         while (common < max_common && std.mem.eql(u8, _.root_parts[common], target_parts.items[common])) : (common += 1) {}
 
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let up = _.root_parts.len - common;
         let first = true;
         while (up > 0) : (up -= 1) {
-            if (!first) try out.append(allocator, '/');
-            try out.appendSlice(allocator, "..");
+            if (!first) try out.appendByte('/');
+            try out.appendSlice("..");
             first = false;
         }
         let j = common;
         while (j < target_parts.items.len) : (j += 1) {
-            if (!first) try out.append(allocator, '/');
-            try out.appendSlice(allocator, target_parts.items[j]);
+            if (!first) try out.appendByte('/');
+            try out.appendSlice(target_parts.items[j]);
             first = false;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Convert a path that may be absolute or relative into a normal root-relative path.
     pub fn relativeToNormal(allocator: std.mem.Allocator, any_path: []const u8): ([]u8)! {
         const posix = try normalizePathSeparatorsToPosix(allocator, any_path);
-        defer allocator.free(posix);
+        defer { unsafe { allocator.free(posix); } }
         if (posix.len > 0 && posix[0] == '/') {
             return _.absoluteToNormal(allocator, posix);
         }
         const cleaned = try cleanPosixPath(allocator, posix);
         if (std.mem.eql(u8, cleaned, ".")) {
-            allocator.free(cleaned);
-            return allocator.dupe(u8, "");
+            unsafe { allocator.free(cleaned); }
+            return unsafe { allocator.dupe(u8, "") };
         }
         return cleaned;
     }
@@ -237,16 +235,16 @@ pub struct RootPathUtils {
         raw_target: []const u8,
     ): ([]u8)! {
         const target_posix = try normalizePathSeparatorsToPosix(allocator, raw_target);
-        defer allocator.free(target_posix);
+        defer { unsafe { allocator.free(target_posix); } }
         if (target_posix.len > 0 && target_posix[0] == '/') {
             return _.absoluteToNormal(allocator, target_posix);
         }
         const dir = dirnamePosix(link_normal_path);
         const joined = if (dir.len == 0)
-            try allocator.dupe(u8, target_posix)
+            try unsafe { allocator.dupe(u8, target_posix) }
         else
             try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dir, target_posix });
-        defer allocator.free(joined);
+        defer { unsafe { allocator.free(joined); } }
         return cleanPosixPath(allocator, joined);
     }
 }
@@ -272,35 +270,34 @@ pub fn computeRootRelativeCacheKey(
     let utils = try RootPathUtils.init(allocator, root_dir);
     defer utils.deinit(allocator);
 
-    let buf = std.ArrayList(u8).empty;
-    defer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
-    try buf.appendSlice(allocator, "metro-file-map@0.88.1:");
-    try buf.appendSlice(allocator, cfg.build_parameters_id);
-    try buf.append(allocator, '|');
-    try buf.appendSlice(allocator, cfg.cache_breaker);
-    try buf.append(allocator, '|');
-    try buf.appendSlice(allocator, if (cfg.compute_sha1) "sha1:1" else "sha1:0");
-    try buf.appendSlice(allocator, if (cfg.enable_symlinks) "|sym:1" else "|sym:0");
-    try buf.appendSlice(allocator, if (cfg.retain_all_files) "|ret:1" else "|ret:0");
+    try buf.appendSlice("metro-file-map@0.88.1:");
+    try buf.appendSlice(cfg.build_parameters_id);
+    try buf.appendByte('|');
+    try buf.appendSlice(cfg.cache_breaker);
+    try buf.appendByte('|');
+    try buf.appendSlice(if (cfg.compute_sha1) "sha1:1" else "sha1:0");
+    try buf.appendSlice(if (cfg.enable_symlinks) "|sym:1" else "|sym:0");
+    try buf.appendSlice(if (cfg.retain_all_files) "|ret:1" else "|ret:0");
 
     for (r of cfg.roots) {
         const norm = try utils.relativeToNormal(allocator, r);
-        defer allocator.free(norm);
-        try buf.append(allocator, '|');
-        try buf.appendSlice(allocator, norm);
+        defer { unsafe { allocator.free(norm); } }
+        try buf.appendByte('|');
+        try buf.appendSlice(norm);
     }
-    try buf.appendSlice(allocator, "|ext:");
+    try buf.appendSlice("|ext:");
     for (e of cfg.extensions) {
-        try buf.append(allocator, ',');
-        try buf.appendSlice(allocator, e);
+        try buf.appendByte(',');
+        try buf.appendSlice(e);
     }
-    try buf.appendSlice(allocator, "|plat:");
+    try buf.appendSlice("|plat:");
     for (p of cfg.platforms) {
-        try buf.append(allocator, ',');
-        try buf.appendSlice(allocator, p);
+        try buf.appendByte(',');
+        try buf.appendSlice(p);
     }
 
     const digest = md5(buf.items);
-    return allocator.dupe(u8, digest);
+    return unsafe { allocator.dupe(u8, digest) };
 }

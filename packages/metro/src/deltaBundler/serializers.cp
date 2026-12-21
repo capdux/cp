@@ -17,6 +17,8 @@
 //   - src/DeltaBundler/Serializers/sourceMapObject.js
 //   - src/DeltaBundler/Serializers/sourceMapString.js
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { ModuleIdFactory } from "../../../metro-config/src/index.cp";
 import {
@@ -89,14 +91,14 @@ pub fn injectDefineParams(
     defer params.deinit(allocator);
 
     const id_str = try std.fmt.allocPrint(allocator, ",{d},[", .{module_id});
-    defer allocator.free(id_str);
+    defer { unsafe { allocator.free(id_str); } }
     try params.appendSlice(allocator, id_str);
 
     let idx: usize = 0;
     for (did of dep_ids) {
         if (idx > 0) { try params.append(allocator, ','); }
         const ds = try std.fmt.allocPrint(allocator, "{d}", .{did});
-        defer allocator.free(ds);
+        defer { unsafe { allocator.free(ds); } }
         try params.appendSlice(allocator, ds);
         idx += 1;
     }
@@ -117,7 +119,7 @@ pub fn injectDefineParams(
         const prefix = trimmed[0 .. trimmed.len - 1];
         return try std.fmt.allocPrint(allocator, "{s}{s})", .{ prefix, params.items });
     }
-    return try allocator.dupe(u8, code);
+    return try unsafe { allocator.dupe(u8, code) };
 }
 
 /// Wrap a GraphModule for bundle serialization (port of `helpers/js.js:wrapModule`).
@@ -129,20 +131,19 @@ pub fn wrapModuleForBundle(
 ): ![]u8 {
     const js_out = try getJsOutput(mod);
     if (isJsScriptType(js_out.output_type)) {
-        return try allocator.dupe(u8, js_out.code);
+        return try unsafe { allocator.dupe(u8, js_out.code) };
     }
 
     const module_id: i64 = @intCast(try id_factory.getId(mod.path));
-    let dep_ids = std.ArrayListUnmanaged(i64).empty;
-    defer dep_ids.deinit(allocator);
+    let dep_ids = ManagedVec<i64>.init(allocator);
 
     for (dep_key of mod.dependency_order.items) {
         if (dep := mod.dependencies.get(dep_key)) {
             if (dep.is_resolved && dep.absolute_path.len > 0) {
                 const dep_id: i64 = @intCast(try id_factory.getId(dep.absolute_path));
-                try dep_ids.append(allocator, dep_id);
+                try dep_ids.push(dep_id);
             } else {
-                try dep_ids.append(allocator, -1);
+                try dep_ids.push(-1);
             }
         }
     }
@@ -200,8 +201,8 @@ pub fn processModules(
 pub fn getInlineSourceMappingURL(allocator: std.mem.Allocator, source_map_json: []const u8): ![]u8 {
     const encoder = std.base64.standard.Encoder;
     const encoded_len = encoder.calcSize(source_map_json.len);
-    const b64 = try allocator.alloc(u8, encoded_len);
-    defer allocator.free(b64);
+    const b64 = try unsafe { allocator.alloc(u8, encoded_len) };
+    defer { unsafe { allocator.free(b64); } }
     * = encoder.encode(b64, source_map_json);
     return try std.fmt.allocPrint(allocator, "data:application/json;charset=utf-8;base64,{s}", .{b64});
 }
@@ -322,13 +323,12 @@ pub fn sourceMapString(
     id_factory: *ModuleIdFactory,
     options: SerializerOptions,
 ): ![]u8 {
-    let infos = std.ArrayListUnmanaged(SourceMapModuleInfo).empty;
-    defer infos.deinit(allocator);
+    let infos = ManagedVec<SourceMapModuleInfo>.init(allocator);
 
     if (!options.modules_only) {
         for (p of pre) {
             if (out := p.getJsOutput()) {
-                try infos.append(allocator, getSourceMapInfo(p, out.code, out.code, options.exclude_source, false));
+                try infos.push(getSourceMapInfo(p, out.code, out.code, options.exclude_source, false));
             }
         }
     }
@@ -341,7 +341,7 @@ pub fn sourceMapString(
             if (!isJsModule(mod)) { continue; }
             const wrapped = try wrapModuleForBundle(allocator, mod, id_factory, options);
             const raw_src = if (o := mod.getJsOutput()) o.code else "";
-            try infos.append(allocator, getSourceMapInfo(mod, wrapped, raw_src, options.exclude_source, options.should_add_to_ignore_list));
+            try infos.push(getSourceMapInfo(mod, wrapped, raw_src, options.exclude_source, options.should_add_to_ignore_list));
         }
     }
 
@@ -366,19 +366,18 @@ pub fn baseJSBundle(
 
     // 1. Pre section (prelude + require polyfill + user polyfills)
     if (!options.modules_only) {
-        let pre_buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer pre_buf.deinit(allocator);
+        let pre_buf = OwnedBytes.init(allocator);
         let idx: usize = 0;
         for (p of pre) {
             if (out := p.getJsOutput()) {
                 if (idx > 0 && pre_buf.items.len > 0) {
-                    try pre_buf.append(allocator, '\n');
+                    try pre_buf.appendByte('\n');
                 }
-                try pre_buf.appendSlice(allocator, out.code);
+                try pre_buf.appendSlice(out.code);
             }
             idx += 1;
         }
-        bundle.pre = try pre_buf.toOwnedSlice(allocator);
+        bundle.pre = try pre_buf.toOwnedSlice();
     }
 
     // 2. Modules in deterministic DFS order
@@ -404,20 +403,19 @@ pub fn baseJSBundle(
         entry_id_opt = @intCast(try id_factory.getId(entry_point));
     }
 
-    let run_before_ids = std.ArrayListUnmanaged(i64).empty;
-    defer run_before_ids.deinit(allocator);
+    let run_before_ids = ManagedVec<i64>.init(allocator);
     for (rb of options.run_before_main_module) {
         if (graph.dependencies.contains(rb)) {
-            try run_before_ids.append(allocator, @intCast(try id_factory.getId(rb)));
+            try run_before_ids.push(@intCast(try id_factory.getId(rb)));
         }
     }
 
     let inline_b64: ([]const u8)? = null;
     if (options.inline_source_map) {
         const sm_json = try sourceMapString(allocator, pre, graph, id_factory, options);
-        defer allocator.free(sm_json);
+        defer { unsafe { allocator.free(sm_json); } }
         const enc = std.base64.standard.Encoder;
-        const b64 = try allocator.alloc(u8, enc.calcSize(sm_json.len));
+        const b64 = try unsafe { allocator.alloc(u8, enc.calcSize(sm_json.len)) };
         * = enc.encode(b64, sm_json);
         inline_b64 = b64;
     }
@@ -435,19 +433,18 @@ pub fn baseJSBundle(
     });
     defer append_mods.deinit(allocator);
 
-    let post_buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer post_buf.deinit(allocator);
+    let post_buf = OwnedBytes.init(allocator);
     let post_idx: usize = 0;
     for (am of append_mods.items) {
         if (out := am.getJsOutput()) {
             if (post_idx > 0 && post_buf.items.len > 0) {
-                try post_buf.append(allocator, '\n');
+                try post_buf.appendByte('\n');
             }
-            try post_buf.appendSlice(allocator, out.code);
+            try post_buf.appendSlice(out.code);
         }
         post_idx += 1;
     }
-    bundle.post = try post_buf.toOwnedSlice(allocator);
+    bundle.post = try post_buf.toOwnedSlice();
 
     return bundle;
 }
@@ -464,26 +461,25 @@ pub fn buildLazyModuleSwitchBundle(
     let base = try baseJSBundle(allocator, entry_point, pre, graph, id_factory, options);
     defer base.deinit(allocator);
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (base.pre.len > 0) {
-        try out.appendSlice(allocator, base.pre);
-        try out.append(allocator, '\n');
+        try out.appendSlice(base.pre);
+        try out.appendByte('\n');
     }
 
-    try out.appendSlice(allocator, "var __metroLazyModules = function(id) {\n  switch (id) {\n");
+    try out.appendSlice("var __metroLazyModules = function(id) {\n  switch (id) {\n");
     for (m of base.modules.items) {
         const header = try std.fmt.allocPrint(allocator, "    case {d}: return {s}\n", .{ m.id, m.code });
-        defer allocator.free(header);
-        try out.appendSlice(allocator, header);
+        defer { unsafe { allocator.free(header); } }
+        try out.appendSlice(header);
     }
-    try out.appendSlice(allocator, "    default: return null;\n  }\n};\n");
+    try out.appendSlice("    default: return null;\n  }\n};\n");
 
     if (base.post.len > 0) {
-        try out.appendSlice(allocator, base.post);
+        try out.appendSlice(base.post);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Convenience helper producing a single plain JS bundle string (like `plainJSBundle`).
@@ -579,7 +575,7 @@ pub fn serializeHmrUpdateJson(allocator: std.mem.Allocator, payload: HmrUpdatePa
     for (item of payload.added.items) {
         if (ai > 0) { try out.append(allocator, ','); }
         const id_s = try std.fmt.allocPrint(allocator, "{{\"module\":[{d},", .{item.module_id});
-        defer allocator.free(id_s);
+        defer { unsafe { allocator.free(id_s); } }
         try out.appendSlice(allocator, id_s);
         try appendJsonString(allocator, &out, item.code);
         try out.appendSlice(allocator, "],\"sourceURL\":");
@@ -593,7 +589,7 @@ pub fn serializeHmrUpdateJson(allocator: std.mem.Allocator, payload: HmrUpdatePa
     for (item of payload.modified.items) {
         if (mi > 0) { try out.append(allocator, ','); }
         const id_s = try std.fmt.allocPrint(allocator, "{{\"module\":[{d},", .{item.module_id});
-        defer allocator.free(id_s);
+        defer { unsafe { allocator.free(id_s); } }
         try out.appendSlice(allocator, id_s);
         try appendJsonString(allocator, &out, item.code);
         try out.appendSlice(allocator, "],\"sourceURL\":");
@@ -607,7 +603,7 @@ pub fn serializeHmrUpdateJson(allocator: std.mem.Allocator, payload: HmrUpdatePa
     for (did of payload.deleted.items) {
         if (di > 0) { try out.append(allocator, ','); }
         const ds = try std.fmt.allocPrint(allocator, "{d}", .{did});
-        defer allocator.free(ds);
+        defer { unsafe { allocator.free(ds); } }
         try out.appendSlice(allocator, ds);
         di += 1;
     }

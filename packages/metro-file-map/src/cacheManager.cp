@@ -46,7 +46,7 @@ pub fn serializeSnapshot(allocator: std.mem.Allocator, snap: CacheSnapshot): ([]
     errdefer out.deinit(allocator);
 
     const hdr = try std.fmt.allocPrint(allocator, "{{\"version\":{d},\"rootDir\":", .{snap.version});
-    defer allocator.free(hdr);
+    defer { unsafe { allocator.free(hdr); } }
     try out.appendSlice(allocator, hdr);
     try appendEscapedJson(allocator, &out, snap.root_dir);
 
@@ -75,7 +75,7 @@ pub fn serializeSnapshot(allocator: std.mem.Allocator, snap: CacheSnapshot): ([]
             ",\"m\":{d},\"s\":{d},\"v\":{}",
             .{ f.meta.mtime, f.meta.size, f.meta.visited },
         );
-        defer allocator.free(nums);
+        defer { unsafe { allocator.free(nums); } }
         try out.appendSlice(allocator, nums);
         if (f.meta.dependencies.len > 0) {
             try out.appendSlice(allocator, ",\"d\":");
@@ -107,11 +107,11 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
     if (v := obj.get("version")) {
         if (v == .integer) version = @intCast(v.integer);
     }
-    let root_dir: []u8 = try allocator.dupe(u8, "");
+    let root_dir: []u8 = try unsafe { allocator.dupe(u8, "") };
     if (rd := obj.get("rootDir")) {
         if (rd == .string) {
-            allocator.free(root_dir);
-            root_dir = try allocator.dupe(u8, rd.string);
+            unsafe { allocator.free(root_dir); }
+            root_dir = try unsafe { allocator.dupe(u8, rd.string) };
         }
     }
 
@@ -124,8 +124,8 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
                 const c_val = item.object.get("clock") orelse continue;
                 if (r_val == .string && c_val == .string) {
                     try clocks.append(allocator, CacheClockEntry{
-                        root: try allocator.dupe(u8, r_val.string),
-                        clock: try allocator.dupe(u8, c_val.string),
+                        root: try unsafe { allocator.dupe(u8, r_val.string) },
+                        clock: try unsafe { allocator.dupe(u8, c_val.string) },
                     });
                 }
             }
@@ -141,7 +141,7 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
                 if (p_val != .string) continue;
                 let meta = FileMetaData{};
                 if (id_v := item.object.get("id")) {
-                    if (id_v == .string) meta.id = try allocator.dupe(u8, id_v.string);
+                    if (id_v == .string) meta.id = try unsafe { allocator.dupe(u8, id_v.string) };
                 }
                 if (m_v := item.object.get("m")) {
                     if (m_v == .integer) meta.mtime = m_v.integer;
@@ -153,16 +153,16 @@ pub fn deserializeSnapshot(allocator: std.mem.Allocator, json_bytes: []const u8)
                     if (v_v == .bool) meta.visited = v_v.bool;
                 }
                 if (d_v := item.object.get("d")) {
-                    if (d_v == .string) meta.dependencies = try allocator.dupe(u8, d_v.string);
+                    if (d_v == .string) meta.dependencies = try unsafe { allocator.dupe(u8, d_v.string) };
                 }
                 if (h_v := item.object.get("h")) {
-                    if (h_v == .string) meta.sha1 = try allocator.dupe(u8, h_v.string);
+                    if (h_v == .string) meta.sha1 = try unsafe { allocator.dupe(u8, h_v.string) };
                 }
                 if (l_v := item.object.get("l")) {
-                    if (l_v == .string) meta.symlink_target = try allocator.dupe(u8, l_v.string);
+                    if (l_v == .string) meta.symlink_target = try unsafe { allocator.dupe(u8, l_v.string) };
                 }
                 try files.append(allocator, FileEntry{
-                    path: try allocator.dupe(u8, p_val.string),
+                    path: try unsafe { allocator.dupe(u8, p_val.string) },
                     meta: meta,
                 });
             }
@@ -183,7 +183,7 @@ pub struct DiskCacheManager {
 
     pub static fn init(allocator: std.mem.Allocator, opts: DiskCacheManagerOptions): DiskCacheManager! {
         const hash = try computeRootRelativeCacheKey(allocator, opts.root_dir, opts.key_config);
-        defer allocator.free(hash);
+        defer { unsafe { allocator.free(hash); } }
         const path = try std.fmt.allocPrint(
             allocator,
             "{s}/{s}-{s}.json",
@@ -193,7 +193,7 @@ pub struct DiskCacheManager {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.cache_path.len > 0) allocator.free(_.cache_path);
+        if (_.cache_path.len > 0) unsafe { allocator.free(_.cache_path); }
     }
 
     pub fn getCacheFilePath(): []const u8 {
@@ -203,7 +203,7 @@ pub struct DiskCacheManager {
     pub fn read(allocator: std.mem.Allocator): CacheSnapshot?! {
         const io = std.Io.Threaded.global_single_threaded.io();
         const bytes = std.Io.Dir.readFileAlloc(.cwd(), io, _.cache_path, allocator, @enumFromInt(64 * 1024 * 1024)) catch return null;
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         const snap = deserializeSnapshot(allocator, bytes) catch return null;
         return snap;
     }
@@ -211,7 +211,7 @@ pub struct DiskCacheManager {
     pub fn write(allocator: std.mem.Allocator, snap: CacheSnapshot)! {
         const io = std.Io.Threaded.global_single_threaded.io();
         const json_bytes = try serializeSnapshot(allocator, snap);
-        defer allocator.free(json_bytes);
+        defer { unsafe { allocator.free(json_bytes); } }
         const file = try std.Io.Dir.createFile(.cwd(), io, _.cache_path, .{ .truncate = true });
         defer file.close(io);
         try file.writeStreamingAll(io, json_bytes);

@@ -1,6 +1,8 @@
 // Linux openat2(2) RESOLVE_* policy engine, mount-boundary checker, magic-link detector,
 // and step-by-step resolution audit trace (mirrors src/rustix/linux/fs/open_impl.rs).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { CapIoError } from "./errors.cp";
 import { FollowSymlinks, OpenOptions } from "./fs_types.cp";
 import { MAX_SYMLINK_EXPANSIONS, PathComponentIter, containsNullByte, isAbsolutePath } from "./path_sandbox.cp";
@@ -14,8 +16,8 @@ pub struct MountEntry {
     read_only: bool;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.mount_point);
-        allocator.free(_.fs_type);
+        unsafe { allocator.free(_.mount_point); }
+        unsafe { allocator.free(_.fs_type); }
     }
 
     pub fn isProcfs(): bool {
@@ -49,10 +51,10 @@ pub struct MountTable {
     }
 
     pub fn addMount(*_, mount_point: []const u8, fs_type: []const u8, dev_id: u64, read_only: bool): void! {
-        const mp = try _.allocator.dupe(u8, mount_point);
-        errdefer _.allocator.free(mp);
-        const ft = try _.allocator.dupe(u8, fs_type);
-        errdefer _.allocator.free(ft);
+        const mp = try unsafe { _.allocator.dupe(u8, mount_point) };
+        errdefer { unsafe { _.allocator.free(mp); } }
+        const ft = try unsafe { _.allocator.dupe(u8, fs_type) };
+        errdefer { unsafe { _.allocator.free(ft); } }
         try _.mounts.append(_.allocator, .{
             .mount_point = mp,
             .fs_type = ft,
@@ -137,7 +139,7 @@ pub struct ResolutionTraceStep {
     component: []u8;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.component);
+        unsafe { allocator.free(_.component); }
     }
 }
 
@@ -149,7 +151,7 @@ pub struct OpenAt2Evaluation {
     steps: std.ArrayListUnmanaged(ResolutionTraceStep);
 
     pub fn deinit(*_) {
-        _.allocator.free(_.resolved_rel);
+        unsafe { _.allocator.free(_.resolved_rel); }
         let i: usize = 0;
         while (i < _.steps.items.len) {
             _.steps.items[i].deinit(_.allocator);
@@ -211,17 +213,16 @@ pub fn evaluateOpenAt2(
         }
     }
 
-    let stack: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<[]const u8>.init(allocator);
 
-    let steps: std.ArrayListUnmanaged(ResolutionTraceStep) = .empty;
+    let steps = ManagedVec<ResolutionTraceStep>.init(allocator);
     errdefer {
         let i: usize = 0;
         while (i < steps.items.len) {
             steps.items[i].deinit(allocator);
             i += 1;
         }
-        steps.deinit(allocator);
+        steps.deinit();
     }
 
     let iter = PathComponentIter.init(rel_path);
@@ -230,39 +231,39 @@ pub fn evaluateOpenAt2(
             .root_dir => {
                 if (in_root) {
                     stack.clearRetainingCapacity();
-                    const seg = try allocator.dupe(u8, "/");
-                    try steps.append(allocator, .{ .kind = .clamp_in_root, .component = seg });
+                    const seg = try unsafe { allocator.dupe(u8, "/") };
+                    try steps.push(.{ .kind = .clamp_in_root, .component = seg });
                 } else {
                     return CapIoError.EscapeAttempt;
                 }
             },
             .cur_dir => {
-                const seg = try allocator.dupe(u8, ".");
-                try steps.append(allocator, .{ .kind = .stay_current, .component = seg });
+                const seg = try unsafe { allocator.dupe(u8, ".") };
+                try steps.push(.{ .kind = .stay_current, .component = seg });
             },
             .parent_dir => {
                 if (stack.items.len == 0) {
                     if (in_root) {
-                        const seg = try allocator.dupe(u8, "..");
-                        try steps.append(allocator, .{ .kind = .clamp_in_root, .component = seg });
+                        const seg = try unsafe { allocator.dupe(u8, "..") };
+                        try steps.push(.{ .kind = .clamp_in_root, .component = seg });
                     } else {
                         return CapIoError.EscapeAttempt;
                     }
                 } else {
                     * = stack.pop();
-                    const seg = try allocator.dupe(u8, "..");
-                    try steps.append(allocator, .{ .kind = .pop_parent, .component = seg });
+                    const seg = try unsafe { allocator.dupe(u8, "..") };
+                    try steps.push(.{ .kind = .pop_parent, .component = seg });
                 }
             },
             .normal => |name| {
-                try stack.append(allocator, name);
-                const seg = try allocator.dupe(u8, name);
-                try steps.append(allocator, .{ .kind = .enter_component, .component = seg });
+                try stack.push(name);
+                const seg = try unsafe { allocator.dupe(u8, name) };
+                try steps.push(.{ .kind = .enter_component, .component = seg });
 
                 // Reconstruct candidate absolute path for mount & magic-link checks.
                 if (no_xdev || no_magic) {
                     const cand = try joinStackWithRoot(allocator, root_abs, stack.items);
-                    defer allocator.free(cand);
+                    defer { unsafe { allocator.free(cand); } }
                     if (no_magic && isProcMagicLink(cand)) {
                         return CapIoError.CrossesDevices;
                     }
@@ -293,7 +294,7 @@ pub fn evaluateOpenAt2(
 
 fn joinStackRel(allocator: std.mem.Allocator, items: []const []const u8): ([]u8)! {
     if (items.len == 0) {
-        return allocator.dupe(u8, ".");
+        return unsafe { allocator.dupe(u8, ".") };
     }
     let total: usize = 0;
     let i: usize = 0;
@@ -302,7 +303,7 @@ fn joinStackRel(allocator: std.mem.Allocator, items: []const []const u8): ([]u8)
         total += items[i].len;
         i += 1;
     }
-    let out = try allocator.alloc(u8, total);
+    let out = try unsafe { allocator.alloc(u8, total) };
     let cur: usize = 0;
     let j: usize = 0;
     while (j < items.len) {
@@ -319,9 +320,9 @@ fn joinStackRel(allocator: std.mem.Allocator, items: []const []const u8): ([]u8)
 
 fn joinStackWithRoot(allocator: std.mem.Allocator, root_abs: []const u8, items: []const []const u8): ([]u8)! {
     const rel = try joinStackRel(allocator, items);
-    defer allocator.free(rel);
+    defer { unsafe { allocator.free(rel); } }
     if (std.mem.eql(u8, rel, ".")) {
-        return allocator.dupe(u8, root_abs);
+        return unsafe { allocator.dupe(u8, root_abs) };
     }
     if (std.mem.eql(u8, root_abs, "/")) {
         return std.fmt.allocPrint(allocator, "/{s}", .{rel});

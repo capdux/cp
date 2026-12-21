@@ -6,6 +6,8 @@ import { EmitFlags, KVEntry } from "./types.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const RemoteSocket = struct {
     alloc: std.mem.Allocator,
     id: []u8,
@@ -15,9 +17,9 @@ pub const RemoteSocket = struct {
     connected: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8, nsp: []const u8): !RemoteSocket {
-        const dup_id = try alloc.dupe(u8, id);
-        errdefer alloc.free(dup_id);
-        const dup_nsp = try alloc.dupe(u8, nsp);
+        const dup_id = try unsafe { alloc.dupe(u8, id) };
+        errdefer { unsafe { alloc.free(dup_id); } }
+        const dup_nsp = try unsafe { alloc.dupe(u8, nsp) };
         return .{
             alloc: alloc,
             id: dup_id,
@@ -29,9 +31,9 @@ pub const RemoteSocket = struct {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.id);
-        _.alloc.free(_.nsp);
-        for (r of _.rooms.items) _.alloc.free(r);
+        unsafe { _.alloc.free(_.id); }
+        unsafe { _.alloc.free(_.nsp); }
+        for (r of _.rooms.items) unsafe { _.alloc.free(r); }
         _.rooms.deinit(_.alloc);
         for (*d of _.data.items) d.deinit(_.alloc);
         _.data.deinit(_.alloc);
@@ -41,7 +43,7 @@ pub const RemoteSocket = struct {
         for (r of _.rooms.items) {
             if (std.mem.eql(u8, r, room)) return;
         }
-        try _.rooms.append(_.alloc, try _.alloc.dupe(u8, room));
+        try _.rooms.append(_.alloc, try unsafe { _.alloc.dupe(u8, room) });
     }
 
     pub fn hasRoom(room: []const u8): bool {
@@ -54,14 +56,14 @@ pub const RemoteSocket = struct {
     pub fn setData(*_, key: []const u8, val: []const u8): !void {
         for (*d of _.data.items) {
             if (std.mem.eql(u8, d.key, key)) {
-                _.alloc.free(d.value);
-                d.value = try _.alloc.dupe(u8, val);
+                unsafe { _.alloc.free(d.value); }
+                d.value = try unsafe { _.alloc.dupe(u8, val) };
                 return;
             }
         }
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, val);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, val) };
         try _.data.append(_.alloc, .{ key: k, value: v });
     }
 
@@ -91,11 +93,11 @@ pub const BroadcastAction = struct {
     close_underlying: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.event);
-        alloc.free(_.payload);
-        for (r of _.rooms.items) alloc.free(r);
+        unsafe { alloc.free(_.event); }
+        unsafe { alloc.free(_.payload); }
+        for (r of _.rooms.items) unsafe { alloc.free(r); }
         _.rooms.deinit(alloc);
-        for (e of _.except_rooms.items) alloc.free(e);
+        for (e of _.except_rooms.items) unsafe { alloc.free(e); }
         _.except_rooms.deinit(alloc);
     }
 
@@ -128,7 +130,7 @@ pub struct BroadcastOperator {
     pub static fn init(alloc: std.mem.Allocator, nsp: []const u8): !BroadcastOperator {
         return .{
             alloc: alloc,
-            nsp: try alloc.dupe(u8, nsp),
+            nsp: try unsafe { alloc.dupe(u8, nsp) },
             rooms: .empty,
             except_rooms: .empty,
             flags: .{},
@@ -136,10 +138,10 @@ pub struct BroadcastOperator {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.nsp);
-        for (r of _.rooms.items) _.alloc.free(r);
+        unsafe { _.alloc.free(_.nsp); }
+        for (r of _.rooms.items) unsafe { _.alloc.free(r); }
         _.rooms.deinit(_.alloc);
-        for (e of _.except_rooms.items) _.alloc.free(e);
+        for (e of _.except_rooms.items) unsafe { _.alloc.free(e); }
         _.except_rooms.deinit(_.alloc);
     }
 
@@ -148,10 +150,10 @@ pub struct BroadcastOperator {
         errdefer copy.deinit();
         copy.flags = _.flags;
         for (r of _.rooms.items) {
-            try copy.rooms.append(_.alloc, try _.alloc.dupe(u8, r));
+            try copy.rooms.append(_.alloc, try unsafe { _.alloc.dupe(u8, r) });
         }
         for (e of _.except_rooms.items) {
-            try copy.except_rooms.append(_.alloc, try _.alloc.dupe(u8, e));
+            try copy.except_rooms.append(_.alloc, try unsafe { _.alloc.dupe(u8, e) });
         }
         return copy;
     }
@@ -160,7 +162,7 @@ pub struct BroadcastOperator {
         for (r of _.rooms.items) {
             if (std.mem.eql(u8, r, room)) return _;
         }
-        try _.rooms.append(_.alloc, try _.alloc.dupe(u8, room));
+        try _.rooms.append(_.alloc, try unsafe { _.alloc.dupe(u8, room) });
         return _;
     }
 
@@ -172,7 +174,7 @@ pub struct BroadcastOperator {
         for (e of _.except_rooms.items) {
             if (std.mem.eql(u8, e, room)) return _;
         }
-        try _.except_rooms.append(_.alloc, try _.alloc.dupe(u8, room));
+        try _.except_rooms.append(_.alloc, try unsafe { _.alloc.dupe(u8, room) });
         return _;
     }
 
@@ -197,27 +199,27 @@ pub struct BroadcastOperator {
     }
 
     pub fn buildEmitAction(event: []const u8, payload: []const u8): !BroadcastAction {
-        let rooms_copy: std.ArrayList([]u8) = .empty;
+        let rooms_copy = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
-            for (r of rooms_copy.items) _.alloc.free(r);
-            rooms_copy.deinit(_.alloc);
+            for (r of rooms_copy.items) unsafe { _.alloc.free(r); }
+            rooms_copy.deinit();
         }
         for (r of _.rooms.items) {
-            try rooms_copy.append(_.alloc, try _.alloc.dupe(u8, r));
+            try rooms_copy.push(try unsafe { _.alloc.dupe(u8, r) });
         }
 
-        let except_copy: std.ArrayList([]u8) = .empty;
+        let except_copy = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
-            for (e of except_copy.items) _.alloc.free(e);
-            except_copy.deinit(_.alloc);
+            for (e of except_copy.items) unsafe { _.alloc.free(e); }
+            except_copy.deinit();
         }
         for (e of _.except_rooms.items) {
-            try except_copy.append(_.alloc, try _.alloc.dupe(u8, e));
+            try except_copy.push(try unsafe { _.alloc.dupe(u8, e) });
         }
 
-        const ev = try _.alloc.dupe(u8, event);
-        errdefer _.alloc.free(ev);
-        const pl = try _.alloc.dupe(u8, payload);
+        const ev = try unsafe { _.alloc.dupe(u8, event) };
+        errdefer { unsafe { _.alloc.free(ev); } }
+        const pl = try unsafe { _.alloc.dupe(u8, payload) };
         return .{
             kind: .emit,
             event: ev,

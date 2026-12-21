@@ -40,7 +40,7 @@ pub struct Logger {
 
     pub fn deinit(*_) {
         for (entry of _.entries.items) {
-            _.alloc.free(entry.message);
+            unsafe { _.alloc.free(entry.message); }
         }
         _.entries.deinit(_.alloc);
     }
@@ -52,14 +52,14 @@ pub struct Logger {
 
     fn record(*_, level: LogLevel, msg: []const u8) {
         if (!_.enabled) return;
-        const copy = _.alloc.dupe(u8, msg) catch return;
+        const copy = unsafe { _.alloc.dupe(u8, msg) } catch return;
         const elapsed = _.getTime();
         _.entries.append(_.alloc, LogEntry {
             level: level,
             elapsed_ms: elapsed,
             message: copy,
         }) catch {
-            _.alloc.free(copy);
+            unsafe { _.alloc.free(copy); }
         };
     }
 
@@ -85,7 +85,7 @@ pub struct Logger {
 
     pub fn clear(*_) {
         for (entry of _.entries.items) {
-            _.alloc.free(entry.message);
+            unsafe { _.alloc.free(entry.message); }
         }
         _.entries.clearRetainingCapacity();
     }

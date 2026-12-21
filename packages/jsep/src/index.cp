@@ -1,5 +1,7 @@
 // Source: npm/jsep@1.6.0 (https://github.com/EricSmekens/jsep, MIT) | Upstream LOC: 1128 -> CP LOC: 1232 (109.2%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { isDigit } from "cap:ascii";
 import * as ast from "./ast.cp";
 import * as cfg from "./config.cp";
@@ -311,10 +313,10 @@ pub struct Jsep {
         const right_opt = try _.gobbleToken();
         const right = right_opt ?? return _.fail(ast.JsepError.ExpectedExpression, "Expected expression after binary op");
 
-        let stack: std.ArrayList(StackItem) = .empty;
-        try stack.append(_.arena, StackItem{ expr: left });
-        try stack.append(_.arena, StackItem{ op: biop_info });
-        try stack.append(_.arena, StackItem{ expr: right });
+        let stack = ManagedVec<StackItem>.init(_.arena);
+        try stack.push(StackItem{ expr: left });
+        try stack.push(StackItem{ op: biop_info });
+        try stack.push(StackItem{ expr: right });
 
         while (next_biop := try _.gobbleBinaryOp()) {
             const prec = _.config.binaryPrecedence(next_biop);
@@ -348,14 +350,14 @@ pub struct Jsep {
                         right: rhs,
                     },
                 });
-                try stack.append(_.arena, StackItem{ expr: bin_node });
+                try stack.push(StackItem{ expr: bin_node });
             }
 
             const next_rhs_opt = try _.gobbleToken();
             const next_rhs = next_rhs_opt ?? return _.fail(ast.JsepError.ExpectedExpression, "Expected expression after binary op");
 
-            try stack.append(_.arena, StackItem{ op: cur_info });
-            try stack.append(_.arena, StackItem{ expr: next_rhs });
+            try stack.push(StackItem{ op: cur_info });
+            try stack.push(StackItem{ expr: next_rhs });
         }
 
         let i: usize = stack.items.len - 1;
@@ -581,7 +583,7 @@ pub struct Jsep {
 
     /// Parses single- or double-quoted string literals with standard escape sequences.
     pub fn gobbleStringLiteral(*_): anyerror!*ast.Expr {
-        let buf: std.ArrayList(u8) = .empty;
+        let buf = OwnedBytes.init(_.arena);
         const start_index = _.index;
         const quote = _.expr[_.index];
         _.index += 1;
@@ -599,16 +601,16 @@ pub struct Jsep {
                 ch = _.expr[_.index];
                 _.index += 1;
                 switch (ch) {
-                    'n' => try buf.append(_.arena, '\n'),
-                    'r' => try buf.append(_.arena, '\r'),
-                    't' => try buf.append(_.arena, '\t'),
-                    'b' => try buf.append(_.arena, 0x08),
-                    'f' => try buf.append(_.arena, 0x0C),
-                    'v' => try buf.append(_.arena, 0x0B),
-                    else => try buf.append(_.arena, ch),
+                    'n' => try buf.appendByte('\n'),
+                    'r' => try buf.appendByte('\r'),
+                    't' => try buf.appendByte('\t'),
+                    'b' => try buf.appendByte(0x08),
+                    'f' => try buf.appendByte(0x0C),
+                    'v' => try buf.appendByte(0x0B),
+                    else => try buf.appendByte(ch),
                 }
             } else {
-                try buf.append(_.arena, ch);
+                try buf.appendByte(ch);
             }
         }
 
@@ -616,7 +618,7 @@ pub struct Jsep {
             return _.fail(ast.JsepError.UnclosedQuote, "Unclosed quote");
         }
 
-        const str_val = try buf.toOwnedSlice(_.arena);
+        const str_val = try buf.toOwnedSlice();
         return try ast.allocExpr(_.arena, ast.Expr{
             literal: ast.LiteralExpr{
                 value: ast.LiteralValue{ str: str_val },

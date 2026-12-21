@@ -2,6 +2,8 @@
 // Port of crates.io/procfs@0.18.0 (lib.rs & procfs_core helpers).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { isSpace, isDigit, hexVal } from "cap:ascii";
 import { startsWithBytes, findByteInBytes } from "cap:bin";
@@ -67,8 +69,7 @@ pub fn procFileExists(path: []const u8): bool {
 pub fn readProcFile(alloc: std.mem.Allocator, path: []const u8, max_bytes: usize): ![]u8 {
     const fd = try openProcReadonlyFd(path);
     defer * = std.c.close(fd);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let chunk: [4096]u8 = undefined;
     while (out.items.len < max_bytes) {
         const remaining = max_bytes - out.items.len;
@@ -77,9 +78,9 @@ pub fn readProcFile(alloc: std.mem.Allocator, path: []const u8, max_bytes: usize
         if (n < 0) return mapErrno(std.c._errno().*);
         if (n == 0) break;
         const got: usize = @intCast(n);
-        try out.appendSlice(alloc, chunk[0..got]);
+        try out.appendSlice(chunk[0..got]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Writes `data` to a `/proc` control file path.
@@ -115,7 +116,7 @@ pub fn readProcLink(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
         if (err == .ACCES || err == .PERM) return ProcError.PermissionDenied;
         return ProcError.IoError;
     }
-    return try alloc.dupe(u8, link_buf[0..rc]);
+    return try unsafe { alloc.dupe(u8, link_buf[0..rc]) };
 }
 
 pub fn trimAscii(s: []const u8): []const u8 {
@@ -206,45 +207,45 @@ pub fn parseFloat32(s: []const u8): !f32 {
 
 pub fn readProcString(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
     const raw = try readProcFile(alloc, path, 65536);
-    defer alloc.free(raw);
-    return try alloc.dupe(u8, trimAscii(raw));
+    defer { unsafe { alloc.free(raw); } }
+    return try unsafe { alloc.dupe(u8, trimAscii(raw)) };
 }
 
 pub fn readProcU64(alloc: std.mem.Allocator, path: []const u8): !u64 {
     const raw = try readProcFile(alloc, path, 256);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseDecU64(raw);
 }
 
 pub fn readProcI32(alloc: std.mem.Allocator, path: []const u8): !i32 {
     const raw = try readProcFile(alloc, path, 256);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseDecI32(raw);
 }
 
 pub fn readProcU32(alloc: std.mem.Allocator, path: []const u8): !u32 {
     const raw = try readProcFile(alloc, path, 256);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseDecU32(raw);
 }
 
 pub fn readProcU16(alloc: std.mem.Allocator, path: []const u8): !u16 {
     const raw = try readProcFile(alloc, path, 256);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseDecU16(raw);
 }
 
 pub fn readProcI16(alloc: std.mem.Allocator, path: []const u8): !i16 {
     const raw = try readProcFile(alloc, path, 256);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseDecI16(raw);
 }
 
 pub fn hexToBytes(alloc: std.mem.Allocator, hex: []const u8): ![]u8 {
     const s = trimAscii(hex);
     if ((s.len % 2) != 0) return ProcError.ParseError;
-    let out = try alloc.alloc(u8, s.len / 2);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, s.len / 2) };
+    errdefer { unsafe { alloc.free(out); } }
     let i: usize = 0;
     while (i < out.len) : (i += 1) {
         const hi = hexVal(s[i * 2]) ?? return ProcError.ParseError;

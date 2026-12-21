@@ -2,6 +2,8 @@
 // Ported from svgo@4.1.0 plugins/remove*.js
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isSpace, eqIgnoreCase } from "cap:ascii";
 import { XastDoc, XastNodeKind, NO_NODE, querySelectorAll } from "./xast.cp";
 import {
@@ -29,7 +31,7 @@ import { collectStylesheet, computeStyle } from "./style.cp";
 
 pub fn runRemoveDoctype(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const nodes = try doc.collectAllNodes(alloc, doc.root_id);
-    defer alloc.free(nodes);
+    defer { unsafe { alloc.free(nodes); } }
 
     let i: usize = 0;
     while (i < nodes.len) : (i += 1) {
@@ -47,7 +49,7 @@ pub fn runRemoveDoctype(alloc: std.mem.Allocator, doc: *XastDoc): void! {
 
 pub fn runRemoveXMLProcInst(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const nodes = try doc.collectAllNodes(alloc, doc.root_id);
-    defer alloc.free(nodes);
+    defer { unsafe { alloc.free(nodes); } }
 
     let i: usize = 0;
     while (i < nodes.len) : (i += 1) {
@@ -71,7 +73,7 @@ pub struct RemoveCommentsParams {
 
 pub fn runRemoveComments(alloc: std.mem.Allocator, doc: *XastDoc, params: RemoveCommentsParams): void! {
     const nodes = try doc.collectAllNodes(alloc, doc.root_id);
-    defer alloc.free(nodes);
+    defer { unsafe { alloc.free(nodes); } }
 
     let i: usize = 0;
     while (i < nodes.len) : (i += 1) {
@@ -103,7 +105,7 @@ pub fn runRemoveComments(alloc: std.mem.Allocator, doc: *XastDoc, params: Remove
 
 pub fn runRemoveMetadata(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -121,7 +123,7 @@ pub fn runRemoveMetadata(alloc: std.mem.Allocator, doc: *XastDoc): void! {
 
 pub fn runRemoveTitle(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -149,7 +151,7 @@ fn isStandardEditorDesc(text: []const u8): bool {
 
 pub fn runRemoveDesc(alloc: std.mem.Allocator, doc: *XastDoc, params: RemoveDescParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -162,7 +164,7 @@ pub fn runRemoveDesc(alloc: std.mem.Allocator, doc: *XastDoc, params: RemoveDesc
             continue;
         }
         const txt = try doc.getTextContent(alloc, nid);
-        defer alloc.free(txt);
+        defer { unsafe { alloc.free(txt); } }
         if (txt.len == 0 || isStandardEditorDesc(txt)) {
             * = doc.removeNode(nid);
         }
@@ -185,7 +187,7 @@ fn subtreeHasId(doc: *const XastDoc, node_id: usize): bool {
 
 pub fn runRemoveUselessDefs(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -200,8 +202,7 @@ pub fn runRemoveUselessDefs(alloc: std.mem.Allocator, doc: *XastDoc): void! {
 
         if (is_defs) {
             // Collect only useful children (those with id or <style>)
-            let kept: std.ArrayListUnmanaged(usize) = .empty;
-            defer kept.deinit(alloc);
+            let kept = ManagedVec<usize>.init(alloc);
 
             let ci: usize = 0;
             while (ci < node.children.items.len) : (ci += 1) {
@@ -210,7 +211,7 @@ pub fn runRemoveUselessDefs(alloc: std.mem.Allocator, doc: *XastDoc): void! {
                 if (child.kind == .Element &&
                     (std.mem.eql(u8, child.name, "style") || subtreeHasId(doc, cid)))
                 {
-                    try kept.append(alloc, cid);
+                    try kept.push(cid);
                 }
             }
 
@@ -249,11 +250,10 @@ fn isEditorNsUri(uri: []const u8, extra: []const []const u8): bool {
 
 pub fn runRemoveEditorsNSData(alloc: std.mem.Allocator, doc: *XastDoc, params: RemoveEditorsNSDataParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     // 1. Collect prefixes bound to editor namespaces on <svg> (or any element)
-    let prefixes: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer prefixes.deinit(alloc);
+    let prefixes = ManagedVec<[]const u8>.init(alloc);
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -266,7 +266,7 @@ pub fn runRemoveEditorsNSData(alloc: std.mem.Allocator, doc: *XastDoc, params: R
                 isEditorNsUri(attr.value, params.additional_namespaces))
             {
                 const pref = attr.name[6..];
-                try prefixes.append(alloc, pref);
+                try prefixes.push(pref);
                 * = doc.removeAttr(nid, attr.name);
             } else {
                 ai += 1;
@@ -328,7 +328,7 @@ pub fn runRemoveEditorsNSData(alloc: std.mem.Allocator, doc: *XastDoc, params: R
 
 pub fn runRemoveEmptyAttrs(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -382,7 +382,7 @@ pub fn runRemoveHiddenElems(alloc: std.mem.Allocator, doc: *XastDoc, params: Rem
     defer sheet.deinit(alloc);
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -482,7 +482,7 @@ pub struct RemoveEmptyTextParams {
 
 pub fn runRemoveEmptyText(alloc: std.mem.Allocator, doc: *XastDoc, params: RemoveEmptyTextParams): void! {
     const elems = try doc.collectElementsPostOrder(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -508,7 +508,7 @@ pub fn runRemoveEmptyText(alloc: std.mem.Allocator, doc: *XastDoc, params: Remov
 
 pub fn runRemoveEmptyContainers(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElementsPostOrder(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -536,7 +536,7 @@ pub fn runRemoveEmptyContainers(alloc: std.mem.Allocator, doc: *XastDoc): void! 
 
 pub fn runRemoveViewBox(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -587,24 +587,23 @@ pub fn runRemoveViewBox(alloc: std.mem.Allocator, doc: *XastDoc): void! {
 pub fn runRemoveUnusedNS(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const svg_id = doc.findFirstElement("svg") orelse return;
     const elems = try doc.collectElements(alloc, svg_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     // Collect all xmlns:<prefix> declarations on <svg>
-    let declared: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer declared.deinit(alloc);
+    let declared = ManagedVec<[]const u8>.init(alloc);
 
     const svg_node = doc.getNode(svg_id);
     let ai: usize = 0;
     while (ai < svg_node.attrs.items.len) : (ai += 1) {
         const aname = svg_node.attrs.items[ai].name;
         if (std.mem.startsWith(u8, aname, "xmlns:") && aname.len > 6) {
-            try declared.append(alloc, aname[6..]);
+            try declared.push(aname[6..]);
         }
     }
     if (declared.items.len == 0) return;
 
-    let used = try alloc.alloc(bool, declared.items.len);
-    defer alloc.free(used);
+    let used = try unsafe { alloc.alloc(bool, declared.items.len) };
+    defer { unsafe { alloc.free(used); } }
     let u: usize = 0;
     while (u < used.len) : (u += 1) used[u] = false;
 
@@ -650,7 +649,7 @@ pub fn runRemoveUnusedNS(alloc: std.mem.Allocator, doc: *XastDoc): void! {
 
 pub fn runRemoveXMLNS(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -686,7 +685,7 @@ pub fn runRemoveUnknownsAndDefaults(
     defer sheet.deinit(alloc);
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -797,7 +796,7 @@ pub fn runRemoveUnknownsAndDefaults(
 
 pub fn runRemoveNonInheritableGroupAttrs(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -845,7 +844,7 @@ pub fn runRemoveUselessStrokeAndFill(
     defer sheet.deinit(alloc);
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -928,7 +927,7 @@ pub fn runRemoveUselessStrokeAndFill(
 
 pub fn runRemoveDimensions(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -949,7 +948,7 @@ pub fn runRemoveDimensions(alloc: std.mem.Allocator, doc: *XastDoc): void! {
                     const hn = std.fmt.parseFloat(f64, h) catch continue;
                     if (wn > 0.0 && hn > 0.0) {
                         const vb = try std.fmt.allocPrint(alloc, "0 0 {s} {s}", .{ w, h });
-                        defer alloc.free(vb);
+                        defer { unsafe { alloc.free(vb); } }
                         try doc.setAttr(nid, "viewBox", vb);
                         * = doc.removeAttr(nid, "width");
                         * = doc.removeAttr(nid, "height");
@@ -979,7 +978,7 @@ pub fn runRemoveAttrs(alloc: std.mem.Allocator, doc: *XastDoc, params: RemoveAtt
     if (params.attrs.len == 0) return;
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1050,7 +1049,7 @@ pub fn runRemoveAttributesBySelector(
     while (ri < params.rules.len) : (ri += 1) {
         const rule = params.rules[ri];
         const matched = try querySelectorAll(alloc, doc, doc.root_id, rule.selector);
-        defer alloc.free(matched);
+        defer { unsafe { alloc.free(matched); } }
 
         let mi: usize = 0;
         while (mi < matched.len) : (mi += 1) {
@@ -1080,7 +1079,7 @@ pub fn runRemoveElementsByAttr(
     if (params.ids.len == 0 && params.classes.len == 0) return;
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1163,7 +1162,7 @@ pub fn runRemoveOffCanvasPaths(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     if (!canvas.valid) return;
 
     const elems = try doc.collectElements(alloc, svg_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1202,7 +1201,7 @@ fn isRasterHref(href: []const u8): bool {
 
 pub fn runRemoveRasterImages(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1224,7 +1223,7 @@ pub fn runRemoveRasterImages(alloc: std.mem.Allocator, doc: *XastDoc): void! {
 
 pub fn runRemoveScripts(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1264,7 +1263,7 @@ pub fn runRemoveScriptElement(alloc: std.mem.Allocator, doc: *XastDoc): void! {
 
 pub fn runRemoveStyleElement(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1286,7 +1285,7 @@ pub struct RemoveXlinkParams {
 
 pub fn runRemoveXlink(alloc: std.mem.Allocator, doc: *XastDoc, params: RemoveXlinkParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     const legacy_elems_arr: [6][]const u8 = [ "cursor", "feImage", "filter", "font-face-uri", "glyphRef", "tref" ];
     const legacy_elems: []const []const u8 = &legacy_elems_arr;
@@ -1315,8 +1314,8 @@ pub fn runRemoveXlink(alloc: std.mem.Allocator, doc: *XastDoc, params: RemoveXli
                 }
             }
             if (!is_legacy || params.include_legacy) {
-                const copy = try alloc.dupe(u8, xh);
-                defer alloc.free(copy);
+                const copy = try unsafe { alloc.dupe(u8, xh) };
+                defer { unsafe { alloc.free(copy); } }
                 if (!doc.hasAttr(nid, "href")) {
                     try doc.setAttr(nid, "href", copy);
                 }
@@ -1360,7 +1359,7 @@ pub fn runRemoveDeprecatedAttrs(
     params: RemoveDeprecatedAttrsParams,
 ): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {

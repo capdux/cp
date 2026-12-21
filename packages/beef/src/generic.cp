@@ -118,8 +118,8 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
             if (slice.len == 0) {
                 return Self.default();
             }
-            const copy = try alloc.dupe(T, slice);
-            errdefer alloc.free(copy);
+            const copy = try unsafe { alloc.dupe(T, slice) };
+            errdefer { unsafe { alloc.free(copy); } }
             const parts = try Cap.store(copy.len, copy.len);
             return Self {
                 ptr: copy.ptr,
@@ -133,8 +133,8 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
             if (initial_cap == 0) {
                 return Self.default();
             }
-            const buf = try alloc.alloc(T, initial_cap);
-            errdefer alloc.free(buf);
+            const buf = try unsafe { alloc.alloc(T, initial_cap) };
+            errdefer { unsafe { alloc.free(buf); } }
             const parts = try Cap.store(0, buf.len);
             return Self {
                 ptr: buf.ptr,
@@ -162,7 +162,7 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
             if (nz := Cap.maybe(_.fat, _.cap)) {
                 const u = Cap.unpack(_.fat, nz);
                 const full: []T = @constCast(_.ptr)[0..u.cap];
-                alloc.free(full);
+                unsafe { alloc.free(full); }
             }
         }
 
@@ -193,7 +193,7 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
             if (s.len == 0) {
                 return ListT.empty;
             }
-            const copy = try alloc.dupe(T, s);
+            const copy = try unsafe { alloc.dupe(T, s) };
             let res = ListT.empty;
             res.items = copy;
             res.capacity = copy.len;
@@ -203,7 +203,7 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
         /// Returns a newly allocated owned slice `[]T` containing a copy of the data,
         /// leaving `self` intact.
         pub fn toOwnedSlice(alloc: std.mem.Allocator) -> ![]T {
-            return try alloc.dupe(T, _.asSlice());
+            return try unsafe { alloc.dupe(T, _.asSlice()) };
         }
 
         /// Extracts the borrowed slice, returning `BeefError.NotBorrowed` if owned.
@@ -226,8 +226,8 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
             if (s.len == 0) {
                 return @constCast(_.ptr)[0..0];
             }
-            const copy = try alloc.dupe(T, s);
-            errdefer alloc.free(copy);
+            const copy = try unsafe { alloc.dupe(T, s) };
+            errdefer { unsafe { alloc.free(copy); } }
             const parts = try Cap.store(copy.len, copy.len);
             _.ptr = copy.ptr;
             _.fat = parts.fat;
@@ -307,15 +307,15 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
                 return;
             }
             const next_cap = @max(needed, if (cur_cap == 0) @max(cur_len * 2, 8) else cur_cap * 2);
-            let new_buf = try alloc.alloc(T, next_cap);
-            errdefer alloc.free(new_buf);
+            let new_buf = try unsafe { alloc.alloc(T, next_cap) };
+            errdefer { unsafe { alloc.free(new_buf); } }
             const cur_slice = _.asSlice();
             if (cur_slice.len > 0) {
                 @memcpy(new_buf[0..cur_slice.len], cur_slice);
             }
             const parts = try Cap.store(cur_slice.len, new_buf.len);
             if (_.isOwned()) {
-                alloc.free(@constCast(_.ptr)[0..cur_cap]);
+                unsafe { alloc.free(@constCast(_.ptr)[0..cur_cap]); }
             }
             _.ptr = new_buf.ptr;
             _.fat = parts.fat;
@@ -378,10 +378,10 @@ export fn GenericCow(comptime T: type, comptime Cap: type) -> type {
                 _.clearAndFree(alloc);
                 return;
             }
-            const shrunk = try alloc.dupe(T, _.asSlice());
-            errdefer alloc.free(shrunk);
+            const shrunk = try unsafe { alloc.dupe(T, _.asSlice()) };
+            errdefer { unsafe { alloc.free(shrunk); } }
             const parts = try Cap.store(shrunk.len, shrunk.len);
-            alloc.free(@constCast(_.ptr)[0..cur_cap]);
+            unsafe { alloc.free(@constCast(_.ptr)[0..cur_cap]); }
             _.ptr = shrunk.ptr;
             _.fat = parts.fat;
             _.cap = parts.cap;

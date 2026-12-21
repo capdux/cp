@@ -7,6 +7,8 @@ import { strEq, startsWith, endsWith } from "cap:ascii";
 export { startsWith, endsWith } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DEFAULT_ID_ALPHABET: string = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 pub const DEFAULT_ID_SIZE: usize = 16;
 
@@ -64,7 +66,7 @@ pub struct IdGenerator {
         if (_.prefix.len > 0) {
             total_len += _.prefix.len + _.separator.len;
         }
-        let buf = try allocator.alloc(u8, total_len);
+        let buf = try unsafe { allocator.alloc(u8, total_len) };
         let pos: usize = 0;
         if (_.prefix.len > 0) {
             @memcpy(buf[pos .. pos + _.prefix.len], _.prefix);
@@ -158,7 +160,7 @@ fn encodeBase64WithAlphabet(
     alphabet: string,
     pad: bool
 ): !string {
-    if (input.len == 0) return try allocator.dupe(u8, "");
+    if (input.len == 0) return try unsafe { allocator.dupe(u8, "") };
     let full_groups = input.len / 3;
     let rem = input.len % 3;
     let out_len = full_groups * 4;
@@ -167,7 +169,7 @@ fn encodeBase64WithAlphabet(
     } else if (rem == 2) {
         out_len += if (pad) @as(usize, 4) else @as(usize, 3);
     }
-    let out = try allocator.alloc(u8, out_len);
+    let out = try unsafe { allocator.alloc(u8, out_len) };
     let in_idx: usize = 0;
     let out_idx: usize = 0;
     while (in_idx + 3 <= input.len) {
@@ -213,8 +215,7 @@ fn decodeB64Char(c: u8): u8? {
 }
 
 pub fn decodeBase64(allocator: std.mem.Allocator, input: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let quad: [4]u8 = [0, 0, 0, 0];
     let q_len: usize = 0;
     let i: usize = 0;
@@ -227,9 +228,9 @@ pub fn decodeBase64(allocator: std.mem.Allocator, input: string): ![]u8 {
             quad[q_len] = v;
             q_len += 1;
             if (q_len == 4) {
-                try out.append(allocator, (quad[0] << 2) | (quad[1] >> 4));
-                try out.append(allocator, (quad[1] << 4) | (quad[2] >> 2));
-                try out.append(allocator, (quad[2] << 6) | quad[3]);
+                try out.appendByte((quad[0] << 2) | (quad[1] >> 4));
+                try out.appendByte((quad[1] << 4) | (quad[2] >> 2));
+                try out.appendByte((quad[2] << 6) | quad[3]);
                 q_len = 0;
             }
         } else {
@@ -237,14 +238,14 @@ pub fn decodeBase64(allocator: std.mem.Allocator, input: string): ![]u8 {
         }
     }
     if (q_len == 2) {
-        try out.append(allocator, (quad[0] << 2) | (quad[1] >> 4));
+        try out.appendByte((quad[0] << 2) | (quad[1] >> 4));
     } else if (q_len == 3) {
-        try out.append(allocator, (quad[0] << 2) | (quad[1] >> 4));
-        try out.append(allocator, (quad[1] << 4) | (quad[2] >> 2));
+        try out.appendByte((quad[0] << 2) | (quad[1] >> 4));
+        try out.appendByte((quad[1] << 4) | (quad[2] >> 2));
     } else if (q_len == 1) {
         return error.InvalidBase64;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn isValidBase64(input: string): bool {
@@ -293,7 +294,7 @@ pub fn formatDataUrl(
     bytes: []const u8
 ): !string {
     let b64 = try encodeBase64(allocator, bytes);
-    defer allocator.free(b64);
+    defer { unsafe { allocator.free(b64); } }
     let mt = if (media_type.len > 0) media_type else detectMediaType(bytes);
     return try std.fmt.allocPrint(allocator, "data:{s};base64,{s}", .{ mt, b64 });
 }
@@ -442,9 +443,9 @@ pub struct SseParser {
         _.cur_data.deinit(allocator);
         _.cur_id.deinit(allocator);
         for (ev of _.events.items) {
-            if (ev.event.len > 0) allocator.free(ev.event);
-            if (ev.data.len > 0) allocator.free(ev.data);
-            if (ev.id.len > 0) allocator.free(ev.id);
+            if (ev.event.len > 0) unsafe { allocator.free(ev.event); }
+            if (ev.data.len > 0) unsafe { allocator.free(ev.data); }
+            if (ev.id.len > 0) unsafe { allocator.free(ev.id); }
         }
         _.events.deinit(allocator);
     }
@@ -522,9 +523,9 @@ pub struct SseParser {
     }
 
     fn dispatchEvent(*_, allocator: std.mem.Allocator)! {
-        let ev_str = if (_.cur_event.items.len > 0) try allocator.dupe(u8, _.cur_event.items) else "";
-        let data_str = if (_.cur_data.items.len > 0) try allocator.dupe(u8, _.cur_data.items) else "";
-        let id_str = if (_.cur_id.items.len > 0) try allocator.dupe(u8, _.cur_id.items) else "";
+        let ev_str = if (_.cur_event.items.len > 0) try unsafe { allocator.dupe(u8, _.cur_event.items) } else "";
+        let data_str = if (_.cur_data.items.len > 0) try unsafe { allocator.dupe(u8, _.cur_data.items) } else "";
+        let id_str = if (_.cur_id.items.len > 0) try unsafe { allocator.dupe(u8, _.cur_id.items) } else "";
         try _.events.append(allocator, SseEvent{
             event: ev_str,
             data: data_str,
@@ -557,36 +558,35 @@ pub fn parseSseStream(allocator: std.mem.Allocator, raw: string): ![]SseEvent {
 }
 
 pub fn formatSseEvent(allocator: std.mem.Allocator, ev: SseEvent): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     if (ev.id.len > 0) {
-        try buf.appendSlice(allocator, "id: ");
-        try buf.appendSlice(allocator, ev.id);
-        try buf.append(allocator, '\n');
+        try buf.appendSlice("id: ");
+        try buf.appendSlice(ev.id);
+        try buf.appendByte('\n');
     }
     if (ev.event.len > 0) {
-        try buf.appendSlice(allocator, "event: ");
-        try buf.appendSlice(allocator, ev.event);
-        try buf.append(allocator, '\n');
+        try buf.appendSlice("event: ");
+        try buf.appendSlice(ev.event);
+        try buf.appendByte('\n');
     }
     if (r := ev.retry_ms) {
         let line = try std.fmt.allocPrint(allocator, "retry: {d}\n", .{r});
-        defer allocator.free(line);
-        try buf.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try buf.appendSlice(line);
     }
     let start: usize = 0;
     let i: usize = 0;
     while (i <= ev.data.len) {
         if (i == ev.data.len || ev.data[i] == '\n') {
-            try buf.appendSlice(allocator, "data: ");
-            try buf.appendSlice(allocator, ev.data[start..i]);
-            try buf.append(allocator, '\n');
+            try buf.appendSlice("data: ");
+            try buf.appendSlice(ev.data[start..i]);
+            try buf.appendByte('\n');
             start = i + 1;
         }
         i += 1;
     }
-    try buf.append(allocator, '\n');
-    return try buf.toOwnedSlice(allocator);
+    try buf.appendByte('\n');
+    return try buf.toOwnedSlice();
 }
 
 pub fn formatSseData(allocator: std.mem.Allocator, data: string): !string {
@@ -644,12 +644,11 @@ pub struct StringStream {
     }
 
     pub fn collectAll(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (c of _.chunks.items) {
-            try buf.appendSlice(allocator, c);
+            try buf.appendSlice(c);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     pub fn tee(*_, allocator: std.mem.Allocator): !StringStream {
@@ -809,8 +808,8 @@ pub fn isDataUrl(s: string): bool {
 pub fn joinUrl(allocator: std.mem.Allocator, base: string, path: string): !string {
     let b = std.mem.trimEnd(u8, base, "/");
     let p = std.mem.trimStart(u8, path, "/");
-    if (b.len == 0) return try allocator.dupe(u8, p);
-    if (p.len == 0) return try allocator.dupe(u8, b);
+    if (b.len == 0) return try unsafe { allocator.dupe(u8, p) };
+    if (p.len == 0) return try unsafe { allocator.dupe(u8, b) };
     return try std.fmt.allocPrint(allocator, "{s}/{s}", .{ b, p });
 }
 
@@ -856,7 +855,7 @@ pub fn trimWhitespace(s: string): string {
 }
 
 pub fn toLowerAlloc(allocator: std.mem.Allocator, s: string): !string {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         let c = s[i];
@@ -867,7 +866,7 @@ pub fn toLowerAlloc(allocator: std.mem.Allocator, s: string): !string {
 }
 
 pub fn toUpperAlloc(allocator: std.mem.Allocator, s: string): !string {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         let c = s[i];
@@ -902,7 +901,7 @@ pub fn appendEscapedJsonString(
             else => {
                 if (c < 0x20) {
                     let esc = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{@as(u16, c)});
-                    defer allocator.free(esc);
+                    defer { unsafe { allocator.free(esc); } }
                     try buf.appendSlice(allocator, esc);
                 } else {
                     try buf.append(allocator, c);

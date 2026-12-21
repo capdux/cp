@@ -1,6 +1,8 @@
 // GraphQL Query AST pretty-printer and minifier matching `graphql_parser::query::{format, minify}`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Style, Formatter } from "./format.cp";
 import { TokenStream, Kind } from "./tokenizer.cp";
 import { ParseError, mapTokenErr, Directive } from "./common.cp";
@@ -172,18 +174,17 @@ fn formatInlineFragment(f: *Formatter, inf: InlineFragment): (void)! {
 /// while preserving a single space between adjacent non-punctuator tokens.
 pub fn minifyQuery(allocator: std.mem.Allocator, src: []const u8): ![]u8 {
     let ts = TokenStream.init(src);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let prev_was_punct = true;
     while (!ts.isEof()) {
         const tok = ts.nextToken() catch |e| return mapTokenErr(e);
         const is_punct = tok.kind == .Punctuator;
         if (!prev_was_punct and !is_punct) {
-            out.append(allocator, ' ') catch return ParseError.OutOfMemory;
+            out.appendByte(' ') catch return ParseError.OutOfMemory;
         }
-        out.appendSlice(allocator, tok.value) catch return ParseError.OutOfMemory;
+        out.appendSlice(tok.value) catch return ParseError.OutOfMemory;
         prev_was_punct = is_punct;
     }
-    return out.toOwnedSlice(allocator) catch return ParseError.OutOfMemory;
+    return out.toOwnedSlice() catch return ParseError.OutOfMemory;
 }

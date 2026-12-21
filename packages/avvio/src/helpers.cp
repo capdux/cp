@@ -94,7 +94,7 @@ pub struct DebugLogger {
 
     pub fn deinit(*_) {
         for (i of 0.._.entries.items.len) {
-            _.alloc.free(_.entries.items[i]);
+            unsafe { _.alloc.free(_.entries.items[i]); }
         }
         _.entries.deinit(_.alloc);
     }

@@ -3,6 +3,8 @@
 // subsection escaping/validation, and case-insensitive `SectionName` / `ValueName`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlpha, isAlnum, isSpace, eqIgnoreCase, strEq } from "cap:ascii";
 import { LookupError } from "./lookup.cp";
 
@@ -52,13 +54,13 @@ pub struct NormalizedValue {
 
     /// Return an owned copy of the bytes regardless of whether this value is borrowed or owned.
     pub fn toOwned(alloc: std.mem.Allocator): ([]u8)? {
-        return alloc.dupe(u8, _.bytes) catch null;
+        return unsafe { alloc.dupe(u8, _.bytes) } catch null;
     }
 
     /// Free the buffer if owned.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (buf := _.owned_buf) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
         }
         _.bytes = "";
         _.owned_buf = null;
@@ -83,9 +85,8 @@ pub fn normalizeCow(alloc: std.mem.Allocator, input: []const u8): NormalizedValu
         return NormalizedValue.borrowed(input);
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, input.len) catch return null;
+    let out = OwnedBytes.init(alloc);
+    out.reserve(input.len) catch return null;
 
     let i: usize = 0;
     let is_in_quotes = false;
@@ -97,13 +98,13 @@ pub fn normalizeCow(alloc: std.mem.Allocator, input: []const u8): NormalizedValu
             const esc = input[i];
             i += 1;
             if (esc == 'n') {
-                out.append(alloc, '\n') catch return null;
+                out.appendByte('\n') catch return null;
             } else if (esc == 't') {
-                out.append(alloc, '\t') catch return null;
+                out.appendByte('\t') catch return null;
             } else if (esc == 'b') {
-                out.append(alloc, 0x08) catch return null;
+                out.appendByte(0x08) catch return null;
             } else {
-                out.append(alloc, esc) catch return null;
+                out.appendByte(esc) catch return null;
             }
         } else if (c == '"') {
             is_in_quotes = !is_in_quotes;
@@ -111,7 +112,7 @@ pub fn normalizeCow(alloc: std.mem.Allocator, input: []const u8): NormalizedValu
             // Empty quotes contribute no bytes, so Git keeps ignoring unquoted leading whitespace after them.
             continue;
         } else {
-            out.append(alloc, c) catch return null;
+            out.appendByte(c) catch return null;
         }
     }
 
@@ -125,7 +126,7 @@ pub fn normalize(alloc: std.mem.Allocator, input: []const u8): ([]u8)? {
     if (buf := cow.owned_buf) {
         return buf;
     }
-    return alloc.dupe(u8, cow.bytes) catch null;
+    return unsafe { alloc.dupe(u8, cow.bytes) } catch null;
 }
 
 /// Return true if `value` requires surrounding double quotes when written to a git-config file
@@ -140,35 +141,34 @@ pub fn needsQuoting(value: []const u8): bool {
 /// Caller owns the returned slice.
 pub fn escapeValue(alloc: std.mem.Allocator, value: []const u8): ([]u8)? {
     const quote = needsQuoting(value);
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     const pad: usize = if (quote) 2 else 0;
-    buf.ensureTotalCapacity(alloc, value.len + pad) catch return null;
+    buf.reserve(value.len + pad) catch return null;
 
     if (quote) {
-        buf.append(alloc, '"') catch return null;
+        buf.appendByte('"') catch return null;
     }
 
     for (i of 0..value.len) {
         const b = value[i];
         if (b == '\n') {
-            buf.appendSlice(alloc, "\\n") catch return null;
+            buf.appendSlice("\\n") catch return null;
         } else if (b == '\t') {
-            buf.appendSlice(alloc, "\\t") catch return null;
+            buf.appendSlice("\\t") catch return null;
         } else if (b == '"') {
-            buf.appendSlice(alloc, "\\\"") catch return null;
+            buf.appendSlice("\\\"") catch return null;
         } else if (b == '\\') {
-            buf.appendSlice(alloc, "\\\\") catch return null;
+            buf.appendSlice("\\\\") catch return null;
         } else {
-            buf.append(alloc, b) catch return null;
+            buf.appendByte(b) catch return null;
         }
     }
 
     if (quote) {
-        buf.append(alloc, '"') catch return null;
+        buf.appendByte('"') catch return null;
     }
 
-    return buf.toOwnedSlice(alloc) catch null;
+    return buf.toOwnedSlice() catch null;
 }
 
 /// Append `name` escaped for a quoted subsection header (`\` -> `\\`, `"` -> `\"`) into `out`.
@@ -252,7 +252,7 @@ pub fn hashIgnoreAsciiCase(bytes: []const u8): u64 {
 
 /// Convert `bytes` to an owned lowercase ASCII copy allocated with `alloc`.
 pub fn toAsciiLowerOwned(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)? {
-    let out = alloc.alloc(u8, bytes.len) catch return null;
+    let out = unsafe { alloc.alloc(u8, bytes.len) } catch return null;
     for (i of 0..bytes.len) {
         out[i] = std.ascii.toLower(bytes[i]);
     }
@@ -279,7 +279,7 @@ pub struct SectionName {
         if (!isValidSectionName(s)) {
             return SectionNameResult { err: LookupError.invalidSectionName() };
         }
-        const dup = alloc.dupe(u8, s) catch {
+        const dup = unsafe { alloc.dupe(u8, s) } catch {
             return SectionNameResult { err: LookupError.outOfMemory() };
         };
         return SectionNameResult { value: SectionName { bytes: dup, owned: true } };
@@ -302,13 +302,13 @@ pub struct SectionName {
     }
 
     pub fn clone(alloc: std.mem.Allocator): SectionName? {
-        const dup = alloc.dupe(u8, _.bytes) catch return null;
+        const dup = unsafe { alloc.dupe(u8, _.bytes) } catch return null;
         return SectionName { bytes: dup, owned: true };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            alloc.free(_.bytes);
+            unsafe { alloc.free(_.bytes); }
         }
         _.bytes = "";
         _.owned = false;
@@ -344,7 +344,7 @@ pub struct ValueName {
         if (!isValidValueName(s)) {
             return ValueNameResult { err: LookupError.invalidValueName() };
         }
-        const dup = alloc.dupe(u8, s) catch {
+        const dup = unsafe { alloc.dupe(u8, s) } catch {
             return ValueNameResult { err: LookupError.outOfMemory() };
         };
         return ValueNameResult { value: ValueName { bytes: dup, owned: true } };
@@ -367,13 +367,13 @@ pub struct ValueName {
     }
 
     pub fn clone(alloc: std.mem.Allocator): ValueName? {
-        const dup = alloc.dupe(u8, _.bytes) catch return null;
+        const dup = unsafe { alloc.dupe(u8, _.bytes) } catch return null;
         return ValueName { bytes: dup, owned: true };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            alloc.free(_.bytes);
+            unsafe { alloc.free(_.bytes); }
         }
         _.bytes = "";
         _.owned = false;

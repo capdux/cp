@@ -293,10 +293,10 @@ pub struct Tree {
         if (last := _.nodes.items[parent_id.value].last_child) {
             if (_.nodes.items[last.value].data.kind == NodeKind.Text) {
                 const old = _.nodes.items[last.value].data.text;
-                let combined = try _.alloc.alloc(u8, old.len + text.len);
+                let combined = try unsafe { _.alloc.alloc(u8, old.len + text.len) };
                 @memcpy(combined[0..old.len], old);
                 @memcpy(combined[old.len..], text);
-                if (old.len > 0) _.alloc.free(old);
+                if (old.len > 0) unsafe { _.alloc.free(old); }
                 _.nodes.items[last.value].data.text = combined;
                 return last;
             }

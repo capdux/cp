@@ -2,6 +2,8 @@
 // Ported 1:1 from `crates.io/libflate@2.3.2` (`src/gzip.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FlateError, ReadResult, ByteReader, ByteWriter } from "./error.cp";
 import { Finish } from "./finish.cp";
 import { Crc32 } from "./checksum.cp";
@@ -133,9 +135,9 @@ pub struct ExtraSubField {
     data: std.ArrayListUnmanaged(u8);
 
     pub static fn new(alloc: std.mem.Allocator, id: [2]u8, payload: []const u8): ExtraSubField {
-        let d: std.ArrayListUnmanaged(u8) = .empty;
+        let d = OwnedBytes.init(alloc);
         if (payload.len > 0) {
-            d.appendSlice(alloc, payload) catch @panic("libflate: out of memory");
+            d.appendSlice(payload) catch @panic("libflate: out of memory");
         }
         return ExtraSubField { id: id, data: d };
     }
@@ -234,17 +236,17 @@ fn readExtraField(alloc: std.mem.Allocator, reader: *ByteReader, out: *ExtraFiel
         if (4 + sf_len > remaining) {
             return FlateError.unexpectedEof("Truncated GZIP extra subfield data");
         }
-        let data_buf: std.ArrayListUnmanaged(u8) = .empty;
+        let data_buf = OwnedBytes.init(alloc);
         if (sf_len > 0) {
-            let tmp = alloc.alloc(u8, sf_len) catch return FlateError.outOfMemory();
-            defer alloc.free(tmp);
+            let tmp = unsafe { alloc.alloc(u8, sf_len) } catch return FlateError.outOfMemory();
+            defer { unsafe { alloc.free(tmp); } }
             const de = reader.readExact(tmp);
             if (de.isErr()) {
-                data_buf.deinit(alloc);
+                data_buf.deinit();
                 return de;
             }
-            data_buf.appendSlice(alloc, tmp) catch {
-                data_buf.deinit(alloc);
+            data_buf.appendSlice(tmp) catch {
+                data_buf.deinit();
                 return FlateError.outOfMemory();
             };
         }
@@ -335,13 +337,13 @@ pub struct GzipHeader {
     }
 
     pub fn clone(alloc: std.mem.Allocator): GzipHeader {
-        let fn_copy: std.ArrayListUnmanaged(u8) = .empty;
+        let fn_copy = OwnedBytes.init(alloc);
         if (_.has_filename && _.filename.items.len > 0) {
-            fn_copy.appendSlice(alloc, _.filename.items) catch @panic("libflate: out of memory");
+            fn_copy.appendSlice(_.filename.items) catch @panic("libflate: out of memory");
         }
-        let cm_copy: std.ArrayListUnmanaged(u8) = .empty;
+        let cm_copy = OwnedBytes.init(alloc);
         if (_.has_comment && _.comment.items.len > 0) {
-            cm_copy.appendSlice(alloc, _.comment.items) catch @panic("libflate: out of memory");
+            cm_copy.appendSlice(_.comment.items) catch @panic("libflate: out of memory");
         }
         return GzipHeader {
             modification_time: _.modification_time,

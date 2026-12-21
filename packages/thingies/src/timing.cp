@@ -115,7 +115,7 @@ pub struct Locks {
     pub fn deinit(*_) {
         let it = _.store.keyIterator();
         while (k := it.next()) {
-            _.allocator.free(k.*);
+            unsafe { _.allocator.free(k.*); }
         }
         _.store.deinit(_.allocator);
     }
@@ -128,7 +128,7 @@ pub struct Locks {
     pub fn acquire(*_, id: []const u8, ms: i64, now: i64): !i64? {
         if (ms <= 0) return null;
         const key = try _.makeKey(id);
-        defer _.allocator.free(key);
+        defer { unsafe { _.allocator.free(key); } }
 
         if (until := _.store.get(key)) {
             if (until > now) return null;
@@ -138,8 +138,8 @@ pub struct Locks {
             let ptr = _.store.getPtr(key).?;
             ptr.* = next_until;
         } else {
-            const owned = try _.allocator.dupe(u8, key);
-            errdefer _.allocator.free(owned);
+            const owned = try unsafe { _.allocator.dupe(u8, key) };
+            errdefer { unsafe { _.allocator.free(owned); } }
             try _.store.put(_.allocator, owned, next_until);
         }
         return next_until;
@@ -147,18 +147,18 @@ pub struct Locks {
 
     pub fn isLocked(id: []const u8, now: i64): !bool {
         const key = try _.makeKey(id);
-        defer _.allocator.free(key);
+        defer { unsafe { _.allocator.free(key); } }
         const until = _.store.get(key) orelse return false;
         return until > now;
     }
 
     pub fn release(*_, id: []const u8, token: i64): !bool {
         const key = try _.makeKey(id);
-        defer _.allocator.free(key);
+        defer { unsafe { _.allocator.free(key); } }
         const until = _.store.get(key) orelse return false;
         if (until != token) return false;
         if (kv := _.store.fetchRemove(key)) {
-            _.allocator.free(kv.key);
+            unsafe { _.allocator.free(kv.key); }
             return true;
         }
         return false;

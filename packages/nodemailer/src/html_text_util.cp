@@ -6,6 +6,8 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Decode common named and numeric HTML entities (`&amp;`, `&lt;`, `&#39;`, `&#x27;`, etc.).
 pub fn decodeHtmlEntities(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     let out: std.ArrayList(u8) = .empty;
@@ -68,8 +70,7 @@ pub fn decodeHtmlEntities(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 
 /// Convert an HTML email body into a readable plain-text fallback.
 pub fn htmlToPlainText(alloc: std.mem.Allocator, html: []const u8): ![]u8 {
-    let raw: std.ArrayList(u8) = .empty;
-    defer raw.deinit(alloc);
+    let raw = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     let in_skip_tag = false;
@@ -87,47 +88,46 @@ pub fn htmlToPlainText(alloc: std.mem.Allocator, html: []const u8): ![]u8 {
                     startsWithTag(tag_inner, "/h1") or startsWithTag(tag_inner, "/h2") or
                     startsWithTag(tag_inner, "/h3") or startsWithTag(tag_inner, "/li"))
                 {
-                    try raw.append(alloc, '\n');
+                    try raw.appendByte('\n');
                 } else if (startsWithTag(tag_inner, "li")) {
-                    try raw.appendSlice(alloc, "- ");
+                    try raw.appendSlice("- ");
                 }
             }
             i = gt + 1;
             continue;
         }
         if (!in_skip_tag) {
-            try raw.append(alloc, html[i]);
+            try raw.appendByte(html[i]);
         }
         i += 1;
     }
 
     const decoded = try decodeHtmlEntities(alloc, raw.items);
-    defer alloc.free(decoded);
+    defer { unsafe { alloc.free(decoded); } }
 
     // Collapse runs of horizontal spaces and excess blank lines
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let prev_space = false;
     let nl_count: usize = 0;
     for (c of decoded) {
         if (c == '\r') continue;
         if (c == '\n') {
-            if (nl_count < 2) try out.append(alloc, '\n');
+            if (nl_count < 2) try out.appendByte('\n');
             nl_count += 1;
             prev_space = false;
         } else if (c == ' ' or c == '\t') {
             if (!prev_space and nl_count == 0 and out.items.len > 0) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
                 prev_space = true;
             }
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             prev_space = false;
             nl_count = 0;
         }
     }
     const final_trimmed = trim(out.items);
-    return try alloc.dupe(u8, final_trimmed);
+    return try unsafe { alloc.dupe(u8, final_trimmed) };
 }
 
 fn startsWithTag(tag_inner: []const u8, name: []const u8): bool {
@@ -142,7 +142,7 @@ fn startsWithTag(tag_inner: []const u8, name: []const u8): bool {
 pub fn extractCidReferences(alloc: std.mem.Allocator, html: []const u8): !std.ArrayList([]u8) {
     let cids: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (c of cids.items) alloc.free(c);
+        for (c of cids.items) unsafe { alloc.free(c); }
         cids.deinit(alloc);
     }
 
@@ -163,7 +163,7 @@ pub fn extractCidReferences(alloc: std.mem.Allocator, html: []const u8): !std.Ar
                     break;
                 }
             }
-            if (!dup) try cids.append(alloc, try alloc.dupe(u8, cid));
+            if (!dup) try cids.append(alloc, try unsafe { alloc.dupe(u8, cid) });
         }
         pos = end;
     }

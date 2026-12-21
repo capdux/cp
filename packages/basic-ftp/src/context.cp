@@ -2,6 +2,8 @@
 // multiline response buffering, and pluggable transport adapter (including in-memory MockTransport).
 import { trim } from "cap:ascii";
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     FTPResponse,
     FtpErrorKind,
@@ -52,16 +54,16 @@ pub struct MockFtpTransport {
     }
 
     pub fn deinit(*_) {
-        for (cmd of _.sent_commands.items) _.allocator.free(cmd);
+        for (cmd of _.sent_commands.items) unsafe { _.allocator.free(cmd); }
         _.sent_commands.deinit(_.allocator);
-        for (r of _.queued_responses.items) _.allocator.free(r);
+        for (r of _.queued_responses.items) unsafe { _.allocator.free(r); }
         _.queued_responses.deinit(_.allocator);
         _.data_download_payload.deinit(_.allocator);
         _.data_upload_sink.deinit(_.allocator);
     }
 
     pub fn enqueueResponse(*_, raw: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, raw);
+        const dup = try unsafe { _.allocator.dupe(u8, raw) };
         try _.queued_responses.append(_.allocator, dup);
     }
 
@@ -109,7 +111,7 @@ pub struct MockFtpTransport {
 
     pub fn writeCommand(*_, raw_line: []const u8): !void {
         if (!_.connected) return FtpErrorKind.FtpNotConnected;
-        const dup = try _.allocator.dupe(u8, raw_line);
+        const dup = try unsafe { _.allocator.dupe(u8, raw_line) };
         try _.sent_commands.append(_.allocator, dup);
     }
 
@@ -163,12 +165,12 @@ pub struct FTPContext {
 
     pub fn deinit(*_) {
         _.pending_rest.deinit(_.allocator);
-        for (m of _.message_queue.items) _.allocator.free(m);
+        for (m of _.message_queue.items) unsafe { _.allocator.free(m); }
         _.message_queue.deinit(_.allocator);
-        for (l of _.log_entries.items) _.allocator.free(l);
+        for (l of _.log_entries.items) unsafe { _.allocator.free(l); }
         _.log_entries.deinit(_.allocator);
         if (_.last_message.len > 0) {
-            _.allocator.free(_.last_message);
+            unsafe { _.allocator.free(_.last_message); }
             _.last_message = &.{};
         }
     }
@@ -179,7 +181,7 @@ pub struct FTPContext {
 
     pub fn log(*_, text: []const u8): !void {
         if (!_.verbose) return;
-        const dup = try _.allocator.dupe(u8, text);
+        const dup = try unsafe { _.allocator.dupe(u8, text) };
         try _.log_entries.append(_.allocator, dup);
     }
 
@@ -231,14 +233,14 @@ pub struct FTPContext {
         if (_.closed) return FtpErrorKind.FtpClosed;
         const tr = _.transport orelse return FtpErrorKind.FtpNotConnected;
         const framed = try std.fmt.allocPrint(_.allocator, "{s}\r\n", .{command});
-        defer _.allocator.free(framed);
+        defer { unsafe { _.allocator.free(framed); } }
         try tr.writeCommand(framed);
         if (_.verbose) {
             if (std.mem.startsWith(u8, command, "PASS ")) {
                 try _.log("> PASS ***");
             } else {
                 const msg = try std.fmt.allocPrint(_.allocator, "> {s}", .{command});
-                defer _.allocator.free(msg);
+                defer { unsafe { _.allocator.free(msg); } }
                 try _.log(msg);
             }
         }
@@ -259,22 +261,22 @@ pub struct FTPContext {
             try _.pending_rest.appendSlice(_.allocator, parsed.rest);
 
             for (m of parsed.messages.items) {
-                const dup = try _.allocator.dupe(u8, m);
+                const dup = try unsafe { _.allocator.dupe(u8, m) };
                 try _.message_queue.append(_.allocator, dup);
             }
         }
 
         const msg = _.message_queue.orderedRemove(0);
-        defer _.allocator.free(msg);
+        defer { unsafe { _.allocator.free(msg); } }
 
         const code = parseResponseCode(msg) orelse return FtpErrorKind.FtpInvalidResponse;
         _.last_code = code;
-        if (_.last_message.len > 0) _.allocator.free(_.last_message);
-        _.last_message = try _.allocator.dupe(u8, msg);
+        if (_.last_message.len > 0) unsafe { _.allocator.free(_.last_message); }
+        _.last_message = try unsafe { _.allocator.dupe(u8, msg) };
 
         if (_.verbose) {
             const entry = try std.fmt.allocPrint(_.allocator, "< {s}", .{msg});
-            defer _.allocator.free(entry);
+            defer { unsafe { _.allocator.free(entry); } }
             try _.log(entry);
         }
 
@@ -303,17 +305,16 @@ pub struct FTPContext {
     /// Extract quoted path from a 257 response like `257 "/pub/files" is current directory.`
     pub static fn extractQuotedPath(allocator: std.mem.Allocator, response_msg: []const u8): ![]u8 {
         const first = std.mem.indexOfScalar(u8, response_msg, '"') orelse return FtpErrorKind.FtpInvalidResponse;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i = first + 1;
         while (i < response_msg.len) {
             if (response_msg[i] == '"') {
                 if (i + 1 < response_msg.len and response_msg[i + 1] == '"') {
-                    try out.append(allocator, '"');
+                    try out.appendByte('"');
                     i += 2;
                     continue;
                 }
-                return out.toOwnedSlice(allocator);
+                return out.toOwnedSlice();
             }
             try out.append(allocator, response_msg[i]);
             i += 1;
@@ -325,7 +326,7 @@ pub struct FTPContext {
     pub static fn parseFeatures(allocator: std.mem.Allocator, msg: []const u8): !std.ArrayListUnmanaged([]u8) {
         let feats: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
-            for (f of feats.items) allocator.free(f);
+            for (f of feats.items) unsafe { allocator.free(f); }
             feats.deinit(allocator);
         }
         let it = std.mem.splitScalar(u8, msg, '\n');
@@ -334,7 +335,7 @@ pub struct FTPContext {
             if (line_idx > 0) {
                 const t = trim(line);
                 if (t.len > 0 and !std.mem.startsWith(u8, t, "211 ")) {
-                    const dup = try allocator.dupe(u8, t);
+                    const dup = try unsafe { allocator.dupe(u8, t) };
                     try feats.append(allocator, dup);
                 }
             }

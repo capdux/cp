@@ -33,7 +33,7 @@ pub fn objectGetByBorrowedKey(obj: *const Object, key: BorrowedKey): Value? {
 }
 
 pub fn objectKeys(alloc: std.mem.Allocator, obj: *const Object): ![]Value {
-    let out = try alloc.alloc(Value, obj.len());
+    let out = try unsafe { alloc.alloc(Value, obj.len()) };
     for (i of 0..obj.entries().len) {
         out[i] = obj.entries()[i].key;
     }
@@ -41,7 +41,7 @@ pub fn objectKeys(alloc: std.mem.Allocator, obj: *const Object): ![]Value {
 }
 
 pub fn objectValues(alloc: std.mem.Allocator, obj: *const Object): ![]Value {
-    let out = try alloc.alloc(Value, obj.len());
+    let out = try unsafe { alloc.alloc(Value, obj.len()) };
     for (i of 0..obj.entries().len) {
         out[i] = obj.entries()[i].value;
     }

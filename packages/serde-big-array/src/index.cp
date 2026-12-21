@@ -124,7 +124,7 @@ pub fn writeJsonElement(comptime T: type, allocator: std.mem.Allocator, out: *st
         },
         else => {
             const encoded = try JSON.stringify(allocator, val);
-            defer allocator.free(encoded);
+            defer { unsafe { allocator.free(encoded); } }
             try out.appendSlice(allocator, encoded);
         },
     }
@@ -161,7 +161,7 @@ pub fn decodeJsonElement(comptime T: type, allocator: std.mem.Allocator, jv: Jso
         .pointer => |ptr_info| {
             if (ptr_info.size == .slice and ptr_info.child == u8) {
                 if (jv.tag == .String) {
-                    return try allocator.dupe(u8, jv.str_val);
+                    return try unsafe { allocator.dupe(u8, jv.str_val) };
                 }
                 return BigArrayError.InvalidElement;
             }

@@ -1,5 +1,7 @@
 // Source: npm/get-port-please@3.2.0 (https://github.com/unjs/get-port-please, MIT) | Upstream LOC: 430 -> CP LOC: 446 (103.7%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { isAlpha, isDigit } from "cap:ascii";
 import { startsWithBytes } from "cap:bin";
 import { Ipv4Addr } from "cap:net";
@@ -146,10 +148,10 @@ fn logVerbose(verbose: bool, msg: []const u8) {
 
 pub fn generateRange(alloc: std.mem.Allocator, start_port: u16, end_port: u16): ([]u16)!GetPortError {
     if (end_port < start_port) {
-        return alloc.alloc(u16, 0) catch return GetPortError.OutOfMemory;
+        return unsafe { alloc.alloc(u16, 0) } catch return GetPortError.OutOfMemory;
     }
     const count: usize = (end_port - start_port) as usize + 1;
-    let out = alloc.alloc(u16, count) catch return GetPortError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u16, count) } catch return GetPortError.OutOfMemory;
     for (i of 0..count) {
         out[i] = start_port + (i as u16);
     }
@@ -190,7 +192,7 @@ pub fn fmtOnHost(alloc: std.mem.Allocator, hostname: ([]const u8)?): ([]u8)!GetP
             return std.fmt.allocPrint(alloc, "on host \"{s}\"", .{h}) catch return GetPortError.OutOfMemory;
         }
     }
-    return alloc.dupe(u8, "on any host") catch return GetPortError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "on any host") } catch return GetPortError.OutOfMemory;
 }
 
 fn getEnvSlice(key: [*:0]const u8): ([]const u8)? {
@@ -325,12 +327,11 @@ pub fn getPort(alloc: std.mem.Allocator, user_opts: GetPortOptions): u16!GetPort
         return getRandomPort(host);
     }
 
-    let ports_to_check: std.ArrayListUnmanaged(u16) = .empty;
-    defer ports_to_check.deinit(alloc);
+    let ports_to_check = ManagedVec<u16>.init(alloc);
 
     if (resolved_port != 0) {
         if (isSafePort(resolved_port)) {
-            ports_to_check.append(alloc, resolved_port) catch return GetPortError.OutOfMemory;
+            ports_to_check.push(resolved_port) catch return GetPortError.OutOfMemory;
         } else {
             logVerbose(user_opts.verbose, "Ignoring unsafe port");
         }
@@ -339,23 +340,23 @@ pub fn getPort(alloc: std.mem.Allocator, user_opts: GetPortOptions): u16!GetPort
         const p = user_opts.ports[i];
         if (p == 0) continue;
         if (isSafePort(p)) {
-            ports_to_check.append(alloc, p) catch return GetPortError.OutOfMemory;
+            ports_to_check.push(p) catch return GetPortError.OutOfMemory;
         } else {
             logVerbose(user_opts.verbose, "Ignoring unsafe port");
         }
     }
     if (pr := user_opts.port_range) {
         const range = try generateRange(alloc, pr[0], pr[1]);
-        defer alloc.free(range);
+        defer { unsafe { alloc.free(range); } }
         for (i of 0..range.len) {
             const p = range[i];
             if (p != 0 && isSafePort(p)) {
-                ports_to_check.append(alloc, p) catch return GetPortError.OutOfMemory;
+                ports_to_check.push(p) catch return GetPortError.OutOfMemory;
             }
         }
     }
     if (ports_to_check.items.len == 0) {
-        ports_to_check.append(alloc, 3000) catch return GetPortError.OutOfMemory;
+        ports_to_check.push(3000) catch return GetPortError.OutOfMemory;
     }
 
     let available = findPort(ports_to_check.items, host);
@@ -364,7 +365,7 @@ pub fn getPort(alloc: std.mem.Allocator, user_opts: GetPortOptions): u16!GetPort
     if (available == null) {
         if (ar := alt_range) {
             const alt = try generateRange(alloc, ar[0], ar[1]);
-            defer alloc.free(alt);
+            defer { unsafe { alloc.free(alt); } }
             available = findPort(alt, host);
         }
     }
@@ -398,25 +399,24 @@ pub fn waitForPort(port: u16, opts: WaitForPortOptions): void!GetPortError {
 let socket_rand_counter: u64 = 1337;
 
 pub fn getSocketAddress(alloc: std.mem.Allocator, opts: SocketAddressOptions): ([]u8)!GetPortError {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     const base_name = if (opts.name.len > 0) opts.name else "get-port";
-    buf.appendSlice(alloc, base_name) catch return GetPortError.OutOfMemory;
+    buf.appendSlice(base_name) catch return GetPortError.OutOfMemory;
 
     if (opts.pid) {
         const pid_val = std.os.linux.getpid();
         const pid_str = std.fmt.allocPrint(alloc, "-{d}", .{pid_val}) catch return GetPortError.OutOfMemory;
-        defer alloc.free(pid_str);
-        buf.appendSlice(alloc, pid_str) catch return GetPortError.OutOfMemory;
+        defer { unsafe { alloc.free(pid_str); } }
+        buf.appendSlice(pid_str) catch return GetPortError.OutOfMemory;
     }
     if (opts.random) {
         socket_rand_counter = (socket_rand_counter * 1103515245 + 12345) % 10000;
         const rnd_str = std.fmt.allocPrint(alloc, "-{d}", .{socket_rand_counter}) catch return GetPortError.OutOfMemory;
-        defer alloc.free(rnd_str);
-        buf.appendSlice(alloc, rnd_str) catch return GetPortError.OutOfMemory;
+        defer { unsafe { alloc.free(rnd_str); } }
+        buf.appendSlice(rnd_str) catch return GetPortError.OutOfMemory;
     }
-    buf.appendSlice(alloc, ".sock") catch return GetPortError.OutOfMemory;
+    buf.appendSlice(".sock") catch return GetPortError.OutOfMemory;
 
     const tmp_dir = getEnvSlice("TMPDIR") orelse "/tmp";
     return std.fs.path.join(alloc, &.{ tmp_dir, buf.items }) catch return GetPortError.OutOfMemory;
@@ -432,7 +432,7 @@ pub fn cleanSocket(path: []const u8) {
 
 pub fn isSocketSupported(alloc: std.mem.Allocator): bool {
     const addr = getSocketAddress(alloc, SocketAddressOptions{ name: "get-port", random: true }) catch return false;
-    defer alloc.free(addr);
+    defer { unsafe { alloc.free(addr); } }
     const fd = std.c.socket(std.c.AF.UNIX, std.c.SOCK.STREAM | std.c.SOCK.CLOEXEC, 0);
     if (fd < 0) return false;
     defer { * = std.c.close(fd); }

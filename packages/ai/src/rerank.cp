@@ -13,6 +13,8 @@ import { HeaderPair } from "./util.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct RankedDocument {
     original_index: usize = 0,
     score: f64 = 0.0,
@@ -64,11 +66,10 @@ pub fn rerank(allocator: std.mem.Allocator, opts: RerankOptions): !RerankResult 
         return RerankResult{ original_documents: opts.documents, err_info: ei };
     }
 
-    let ranked = std.ArrayListUnmanaged(RankedDocument).empty;
-    errdefer ranked.deinit(allocator);
+    let ranked = ManagedVec<RankedDocument>.init(allocator);
     for (item of res.ranking) {
         if (item.index < opts.documents.len) {
-            try ranked.append(allocator, RankedDocument{
+            try ranked.push(RankedDocument{
                 original_index: item.index,
                 score: item.relevance_score,
                 document: opts.documents[item.index],
@@ -83,15 +84,15 @@ pub fn rerank(allocator: std.mem.Allocator, opts: RerankOptions): !RerankResult 
         if (tn < limit) limit = tn;
     }
 
-    let final_ranking = try allocator.alloc(RankedDocument, limit);
-    let reranked_docs = try allocator.alloc(string, limit);
+    let final_ranking = try unsafe { allocator.alloc(RankedDocument, limit) };
+    let reranked_docs = try unsafe { allocator.alloc(string, limit) };
     let i: usize = 0;
     while (i < limit) {
         final_ranking[i] = ranked.items[i];
         reranked_docs[i] = ranked.items[i].document;
         i += 1;
     }
-    ranked.deinit(allocator);
+    ranked.deinit();
 
     return RerankResult{
         ranking: final_ranking,
@@ -118,7 +119,7 @@ pub fn sortRankedDocumentsDesc(items: []RankedDocument) {
 }
 
 pub fn minMaxNormalizeScores(allocator: std.mem.Allocator, items: []const RankedDocument): ![]RankedDocument {
-    let out = try allocator.alloc(RankedDocument, items.len);
+    let out = try unsafe { allocator.alloc(RankedDocument, items.len) };
     if (items.len == 0) return out;
     let min_s = items[0].score;
     let max_s = items[0].score;
@@ -143,8 +144,8 @@ pub fn reciprocalRankFusion(
     k_constant: f64
 ): ![]RankedDocument {
     let k = if (k_constant > 0.0) k_constant else 60.0;
-    let scores = try allocator.alloc(f64, doc_count);
-    defer allocator.free(scores);
+    let scores = try unsafe { allocator.alloc(f64, doc_count) };
+    defer { unsafe { allocator.free(scores); } }
     @memset(scores, 0.0);
 
     for (ranking of rankings) {
@@ -158,7 +159,7 @@ pub fn reciprocalRankFusion(
         }
     }
 
-    let out = try allocator.alloc(RankedDocument, doc_count);
+    let out = try unsafe { allocator.alloc(RankedDocument, doc_count) };
     let i: usize = 0;
     while (i < doc_count) {
         out[i] = RankedDocument{

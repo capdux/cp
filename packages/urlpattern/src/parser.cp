@@ -2,6 +2,8 @@
 // Mirrors crates.io/urlpattern@0.6.0 src/parser.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { UrlPatternErr } from "./error.cp";
 import { Token, TokenType, TokenizePolicy, tokenize } from "./tokenizer.cp";
 
@@ -38,10 +40,10 @@ pub struct Part {
     suffix: []u8;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.value);
-        allocator.free(_.name);
-        allocator.free(_.prefix);
-        allocator.free(_.suffix);
+        unsafe { allocator.free(_.value); }
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.prefix); }
+        unsafe { allocator.free(_.suffix); }
     }
 }
 
@@ -75,49 +77,47 @@ pub struct PatternOptions {
 pub const EncodeFn = *const fn (std.mem.Allocator, []const u8) anyerror![]u8;
 
 pub fn identityEncode(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    return allocator.dupe(u8, input);
+    return unsafe { allocator.dupe(u8, input) };
 }
 
 /// Escapes special ECMA-262 regular expression metacharacters in `input`.
 pub fn escapeRegexpString(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         switch (c) {
             '.', '+', '*', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\', '/' => {
-                try out.append(allocator, '\\');
-                try out.append(allocator, c);
+                try out.appendByte('\\');
+                try out.appendByte(c);
             },
-            else => try out.append(allocator, c),
+            else => try out.appendByte(c),
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Escapes URLPattern syntax characters when reconstructing a normalized pattern string.
 pub fn escapePatternString(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         switch (c) {
             '+', '*', '?', ':', '{', '}', '(', ')', '\\' => {
-                try out.append(allocator, '\\');
-                try out.append(allocator, c);
+                try out.appendByte('\\');
+                try out.appendByte(c);
             },
-            else => try out.append(allocator, c),
+            else => try out.appendByte(c),
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Generates the segment wildcard regex string (e.g. `[^\/]+?` for pathname, `[^\.]+?` for hostname, `.+?` otherwise).
 pub fn generateSegmentWildcardRegexp(allocator: std.mem.Allocator, opts: PatternOptions): ([]u8)! {
     if (!opts.hasDelimiter()) {
-        return allocator.dupe(u8, ".+?");
+        return unsafe { allocator.dupe(u8, ".+?") };
     }
     let delim_arr: [1]u8 = [ opts.delimiter ];
     const escaped = try escapeRegexpString(allocator, &delim_arr);
-    defer allocator.free(escaped);
+    defer { unsafe { allocator.free(escaped); } }
     return std.fmt.allocPrint(allocator, "[^{s}]+?", .{escaped});
 }
 
@@ -153,29 +153,28 @@ struct ParserState {
     }
 
     fn consumeText(*_, allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         while (true) {
             if (t := _.tryConsumeToken(TokenType.Char)) {
-                try out.appendSlice(allocator, t.value);
+                try out.appendSlice(t.value);
                 continue;
             }
             if (t := _.tryConsumeToken(TokenType.EscapedChar)) {
-                try out.appendSlice(allocator, t.value);
+                try out.appendSlice(t.value);
                 continue;
             }
             break;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     fn flushPendingFixed(*_, allocator: std.mem.Allocator): void! {
         if (_.pending_fixed.items.len == 0) return;
         const encoded = try _.encode_fn(allocator, _.pending_fixed.items);
         _.pending_fixed.clearRetainingCapacity();
-        const empty1 = try allocator.alloc(u8, 0);
-        const empty2 = try allocator.alloc(u8, 0);
-        const empty3 = try allocator.alloc(u8, 0);
+        const empty1 = try unsafe { allocator.alloc(u8, 0) };
+        const empty2 = try unsafe { allocator.alloc(u8, 0) };
+        const empty3 = try unsafe { allocator.alloc(u8, 0) };
         try _.parts.append(allocator, Part {
             .kind = PartType.FixedText,
             .value = encoded,
@@ -221,9 +220,9 @@ struct ParserState {
         if (name_tok == null and re_or_wild_tok == null) {
             if (prefix_raw.len == 0) return;
             const encoded = try _.encode_fn(allocator, prefix_raw);
-            const e1 = try allocator.alloc(u8, 0);
-            const e2 = try allocator.alloc(u8, 0);
-            const e3 = try allocator.alloc(u8, 0);
+            const e1 = try unsafe { allocator.alloc(u8, 0) };
+            const e2 = try unsafe { allocator.alloc(u8, 0) };
+            const e3 = try unsafe { allocator.alloc(u8, 0) };
             try _.parts.append(allocator, Part {
                 .kind = PartType.FixedText,
                 .value = encoded,
@@ -245,30 +244,30 @@ struct ParserState {
         }
 
         const seg_re = try generateSegmentWildcardRegexp(allocator, _.options);
-        defer allocator.free(seg_re);
+        defer { unsafe { allocator.free(seg_re); } }
 
         let part_kind = PartType.Regexp;
         let part_val: []u8 = undefined;
         if (re_val.len == 0 or std.mem.eql(u8, re_val, seg_re)) {
             part_kind = PartType.SegmentWildcard;
-            part_val = try allocator.alloc(u8, 0);
+            part_val = try unsafe { allocator.alloc(u8, 0) };
         } else if (std.mem.eql(u8, re_val, ".*")) {
             part_kind = PartType.FullWildcard;
-            part_val = try allocator.alloc(u8, 0);
+            part_val = try unsafe { allocator.alloc(u8, 0) };
         } else {
             part_kind = PartType.Regexp;
-            part_val = try allocator.dupe(u8, re_val);
+            part_val = try unsafe { allocator.dupe(u8, re_val) };
         }
-        errdefer allocator.free(part_val);
+        errdefer { unsafe { allocator.free(part_val); } }
 
         let name_owned: []u8 = undefined;
         if (nt := name_tok) {
-            name_owned = try allocator.dupe(u8, nt.value);
+            name_owned = try unsafe { allocator.dupe(u8, nt.value) };
         } else {
             name_owned = try std.fmt.allocPrint(allocator, "{d}", .{_.next_numeric_name});
             _.next_numeric_name += 1;
         }
-        errdefer allocator.free(name_owned);
+        errdefer { unsafe { allocator.free(name_owned); } }
 
         if (_.hasDuplicateName(name_owned)) {
             return UrlPatternErr.DuplicateName;
@@ -276,9 +275,9 @@ struct ParserState {
         try _.seen_names.append(allocator, name_owned);
 
         const enc_prefix = try _.encode_fn(allocator, prefix_raw);
-        errdefer allocator.free(enc_prefix);
+        errdefer { unsafe { allocator.free(enc_prefix); } }
         const enc_suffix = try _.encode_fn(allocator, suffix_raw);
-        errdefer allocator.free(enc_suffix);
+        errdefer { unsafe { allocator.free(enc_suffix); } }
 
         try _.parts.append(allocator, Part {
             .kind = part_kind,
@@ -323,11 +322,11 @@ struct ParserState {
             const open_tok = _.tryConsumeToken(TokenType.Open);
             if (open_tok != null) {
                 const prefix = try _.consumeText(allocator);
-                defer allocator.free(prefix);
+                defer { unsafe { allocator.free(prefix); } }
                 const g_name = _.tryConsumeToken(TokenType.Name);
                 const g_re = _.tryConsumeRegexpOrWildcard(g_name != null);
                 const suffix = try _.consumeText(allocator);
-                defer allocator.free(suffix);
+                defer { unsafe { allocator.free(suffix); } }
                 if (_.tryConsumeToken(TokenType.Close) == null) {
                     return UrlPatternErr.ExpectedToken;
                 }
@@ -353,7 +352,7 @@ pub fn parsePatternString(
     encode_fn: EncodeFn,
 ): ([]Part)! {
     const tokens = try tokenize(allocator, input, TokenizePolicy.Strict);
-    defer allocator.free(tokens);
+    defer { unsafe { allocator.free(tokens); } }
 
     let st = ParserState {
         .tokens = tokens,
@@ -378,7 +377,7 @@ pub fn freeParts(allocator: std.mem.Allocator, parts: []Part) {
     for (i of 0..parts.len) {
         parts[i].deinit(allocator);
     }
-    allocator.free(parts);
+    unsafe { allocator.free(parts); }
 }
 
 /// Result of compiling a `Part` list into a regex pattern string + ordered capture group names.
@@ -388,11 +387,11 @@ pub struct CompiledRegexSpec {
     has_regexp_groups: bool;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.regex);
+        unsafe { allocator.free(_.regex); }
         for (n of _.group_names) {
-            allocator.free(n);
+            unsafe { allocator.free(n); }
         }
-        allocator.free(_.group_names);
+        unsafe { allocator.free(_.group_names); }
     }
 }
 
@@ -402,31 +401,30 @@ pub fn generateRegexAndNameList(
     parts: []const Part,
     options: PatternOptions,
 ): CompiledRegexSpec! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let names: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (n of names.items) allocator.free(n);
+        for (n of names.items) unsafe { allocator.free(n); }
         names.deinit(allocator);
     }
 
     const seg_re = try generateSegmentWildcardRegexp(allocator, options);
-    defer allocator.free(seg_re);
+    defer { unsafe { allocator.free(seg_re); } }
 
     let has_re_groups = false;
-    try out.append(allocator, '^');
+    try out.appendByte('^');
 
     for (part of parts) {
         if (part.kind == PartType.FixedText) {
             const esc = try escapeRegexpString(allocator, part.value);
-            defer allocator.free(esc);
+            defer { unsafe { allocator.free(esc); } }
             if (part.modifier == PartModifier.None) {
-                try out.appendSlice(allocator, esc);
+                try out.appendSlice(esc);
             } else {
-                try out.appendSlice(allocator, "(?:");
-                try out.appendSlice(allocator, esc);
-                try out.append(allocator, ')');
-                try out.appendSlice(allocator, part.modifier.toStr());
+                try out.appendSlice("(?:");
+                try out.appendSlice(esc);
+                try out.appendByte(')');
+                try out.appendSlice(part.modifier.toStr());
             }
             continue;
         }
@@ -435,7 +433,7 @@ pub fn generateRegexAndNameList(
             has_re_groups = true;
         }
 
-        try names.append(allocator, try allocator.dupe(u8, part.name));
+        try names.append(allocator, try unsafe { allocator.dupe(u8, part.name) });
 
         const body: []const u8 = switch (part.kind) {
             PartType.SegmentWildcard => seg_re,
@@ -446,56 +444,56 @@ pub fn generateRegexAndNameList(
 
         if (part.prefix.len == 0 and part.suffix.len == 0) {
             if (part.modifier == PartModifier.None or part.modifier == PartModifier.Optional) {
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, body);
-                try out.append(allocator, ')');
-                try out.appendSlice(allocator, part.modifier.toStr());
+                try out.appendByte('(');
+                try out.appendSlice(body);
+                try out.appendByte(')');
+                try out.appendSlice(part.modifier.toStr());
             } else {
-                try out.appendSlice(allocator, "((?:");
-                try out.appendSlice(allocator, body);
-                try out.append(allocator, ')');
-                try out.appendSlice(allocator, part.modifier.toStr());
-                try out.append(allocator, ')');
+                try out.appendSlice("((?:");
+                try out.appendSlice(body);
+                try out.appendByte(')');
+                try out.appendSlice(part.modifier.toStr());
+                try out.appendByte(')');
             }
             continue;
         }
 
         const esc_prefix = try escapeRegexpString(allocator, part.prefix);
-        defer allocator.free(esc_prefix);
+        defer { unsafe { allocator.free(esc_prefix); } }
         const esc_suffix = try escapeRegexpString(allocator, part.suffix);
-        defer allocator.free(esc_suffix);
+        defer { unsafe { allocator.free(esc_suffix); } }
 
         if (part.modifier == PartModifier.None or part.modifier == PartModifier.Optional) {
-            try out.appendSlice(allocator, "(?:");
-            try out.appendSlice(allocator, esc_prefix);
-            try out.append(allocator, '(');
-            try out.appendSlice(allocator, body);
-            try out.append(allocator, ')');
-            try out.appendSlice(allocator, esc_suffix);
-            try out.append(allocator, ')');
-            try out.appendSlice(allocator, part.modifier.toStr());
+            try out.appendSlice("(?:");
+            try out.appendSlice(esc_prefix);
+            try out.appendByte('(');
+            try out.appendSlice(body);
+            try out.appendByte(')');
+            try out.appendSlice(esc_suffix);
+            try out.appendByte(')');
+            try out.appendSlice(part.modifier.toStr());
         } else {
-            try out.appendSlice(allocator, "(?:");
-            try out.appendSlice(allocator, esc_prefix);
-            try out.appendSlice(allocator, "((?:");
-            try out.appendSlice(allocator, body);
-            try out.appendSlice(allocator, ")(?:");
-            try out.appendSlice(allocator, esc_suffix);
-            try out.appendSlice(allocator, esc_prefix);
-            try out.appendSlice(allocator, "(?:");
-            try out.appendSlice(allocator, body);
-            try out.appendSlice(allocator, "))*)");
-            try out.appendSlice(allocator, esc_suffix);
-            try out.append(allocator, ')');
+            try out.appendSlice("(?:");
+            try out.appendSlice(esc_prefix);
+            try out.appendSlice("((?:");
+            try out.appendSlice(body);
+            try out.appendSlice(")(?:");
+            try out.appendSlice(esc_suffix);
+            try out.appendSlice(esc_prefix);
+            try out.appendSlice("(?:");
+            try out.appendSlice(body);
+            try out.appendSlice("))*)");
+            try out.appendSlice(esc_suffix);
+            try out.appendByte(')');
             if (part.modifier == PartModifier.ZeroOrMore) {
-                try out.append(allocator, '?');
+                try out.appendByte('?');
             }
         }
     }
 
-    try out.append(allocator, '$');
+    try out.appendByte('$');
     return CompiledRegexSpec {
-        .regex = try out.toOwnedSlice(allocator),
+        .regex = try out.toOwnedSlice(),
         .group_names = try names.toOwnedSlice(allocator),
         .has_regexp_groups = has_re_groups,
     };
@@ -503,21 +501,20 @@ pub fn generateRegexAndNameList(
 
 /// Reconstructs a normalized WHATWG URLPattern pattern string from parsed `Part` nodes.
 pub fn generatePatternString(allocator: std.mem.Allocator, parts: []const Part, options: PatternOptions): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     for (i of 0..parts.len) {
         const part = parts[i];
         if (part.kind == PartType.FixedText) {
             const esc = try escapePatternString(allocator, part.value);
-            defer allocator.free(esc);
+            defer { unsafe { allocator.free(esc); } }
             if (part.modifier == PartModifier.None) {
-                try out.appendSlice(allocator, esc);
+                try out.appendSlice(esc);
             } else {
-                try out.append(allocator, '{');
-                try out.appendSlice(allocator, esc);
-                try out.append(allocator, '}');
-                try out.appendSlice(allocator, part.modifier.toStr());
+                try out.appendByte('{');
+                try out.appendSlice(esc);
+                try out.appendByte('}');
+                try out.appendSlice(part.modifier.toStr());
             }
             continue;
         }
@@ -526,47 +523,47 @@ pub fn generatePatternString(allocator: std.mem.Allocator, parts: []const Part, 
         let needs_grouping = part.suffix.len > 0 or
             (part.prefix.len > 0 and !(options.hasPrefix() and part.prefix.len == 1 and part.prefix[0] == options.prefix));
 
-        if (needs_grouping) try out.append(allocator, '{');
+        if (needs_grouping) try out.appendByte('{');
         if (part.prefix.len > 0) {
             const ep = try escapePatternString(allocator, part.prefix);
-            defer allocator.free(ep);
-            try out.appendSlice(allocator, ep);
+            defer { unsafe { allocator.free(ep); } }
+            try out.appendSlice(ep);
         }
         if (custom_name) {
-            try out.append(allocator, ':');
-            try out.appendSlice(allocator, part.name);
+            try out.appendByte(':');
+            try out.appendSlice(part.name);
         }
         switch (part.kind) {
             PartType.Regexp => {
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, part.value);
-                try out.append(allocator, ')');
+                try out.appendByte('(');
+                try out.appendSlice(part.value);
+                try out.appendByte(')');
             },
             PartType.SegmentWildcard => {
                 if (!custom_name) {
                     const seg = try generateSegmentWildcardRegexp(allocator, options);
-                    defer allocator.free(seg);
-                    try out.append(allocator, '(');
-                    try out.appendSlice(allocator, seg);
-                    try out.append(allocator, ')');
+                    defer { unsafe { allocator.free(seg); } }
+                    try out.appendByte('(');
+                    try out.appendSlice(seg);
+                    try out.appendByte(')');
                 }
             },
             PartType.FullWildcard => {
                 if (!custom_name) {
-                    try out.append(allocator, '*');
+                    try out.appendByte('*');
                 } else {
-                    try out.appendSlice(allocator, "(.*)");
+                    try out.appendSlice("(.*)");
                 }
             },
             PartType.FixedText => {},
         }
         if (part.suffix.len > 0) {
             const es = try escapePatternString(allocator, part.suffix);
-            defer allocator.free(es);
-            try out.appendSlice(allocator, es);
+            defer { unsafe { allocator.free(es); } }
+            try out.appendSlice(es);
         }
-        if (needs_grouping) try out.append(allocator, '}');
-        try out.appendSlice(allocator, part.modifier.toStr());
+        if (needs_grouping) try out.appendByte('}');
+        try out.appendSlice(part.modifier.toStr());
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

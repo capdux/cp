@@ -1,6 +1,8 @@
 import { ModelError } from "./attrs.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct MatchEdge {
     pub type_name: []u8 = "",
     pub next_state: usize = 0,
@@ -21,7 +23,7 @@ pub struct ContentState {
         for (i of 0.._.edges.items.len) {
             const idx = @as(usize, @intCast(i));
             if (_.edges.items[idx].type_name.len > 0) {
-                allocator.free(_.edges.items[idx].type_name);
+                unsafe { allocator.free(_.edges.items[idx].type_name); }
             }
         }
         _.edges.deinit(allocator);
@@ -63,7 +65,7 @@ pub struct ContentAutomaton {
             errdefer nst.deinit(allocator);
             for (e of st.edges.items) {
                 try nst.edges.append(allocator, MatchEdge{
-                    type_name: try allocator.dupe(u8, e.type_name),
+                    type_name: try unsafe { allocator.dupe(u8, e.type_name) },
                     next_state: e.next_state,
                 });
             }
@@ -218,10 +220,10 @@ pub struct ContentMatch {
         defer acc.deinit(allocator);
 
         if (try _.searchFill(allocator, _.state_idx, after_types, to_end, &seen, &acc)) {
-            let res = try allocator.alloc([]u8, acc.items.len);
+            let res = try unsafe { allocator.alloc([]u8, acc.items.len) };
             for (i of 0..acc.items.len) {
                 const idx = @as(usize, @intCast(i));
-                res[idx] = try allocator.dupe(u8, acc.items[idx]);
+                res[idx] = try unsafe { allocator.dupe(u8, acc.items[idx]) };
             }
             return res;
         }
@@ -359,32 +361,30 @@ struct ExprParser {
     }
 
     fn parseChoice(*_): !usize {
-        let exprs = std.ArrayList(usize).empty;
-        errdefer exprs.deinit(_.allocator);
+        let exprs = ManagedVec<usize>.init(_.allocator);
         while (true) {
-            try exprs.append(_.allocator, try _.parseSeq());
+            try exprs.push(try _.parseSeq());
             if (!_.eat("|")) break;
         }
         if (exprs.items.len == 1) {
             const single = exprs.items[0];
-            exprs.deinit(_.allocator);
+            exprs.deinit();
             return single;
         }
         return try _.addNode(ExprNode{ kind: ExprKind.Choice, children: exprs });
     }
 
     fn parseSeq(*_): !usize {
-        let exprs = std.ArrayList(usize).empty;
-        errdefer exprs.deinit(_.allocator);
+        let exprs = ManagedVec<usize>.init(_.allocator);
         while (true) {
             const next = _.peekToken();
             if (next == null) break;
             if (std.mem.eql(u8, next.?, "|") || std.mem.eql(u8, next.?, ")")) break;
-            try exprs.append(_.allocator, try _.parseSubscript());
+            try exprs.push(try _.parseSubscript());
         }
         if (exprs.items.len == 1) {
             const single = exprs.items[0];
-            exprs.deinit(_.allocator);
+            exprs.deinit();
             return single;
         }
         return try _.addNode(ExprNode{ kind: ExprKind.Seq, children: exprs });
@@ -432,8 +432,8 @@ struct ExprParser {
             }
         }
         if (!_.eat("}")) return ModelError.InvalidSyntax;
-        let ch = std.ArrayList(usize).empty;
-        try ch.append(_.allocator, inner);
+        let ch = ManagedVec<usize>.init(_.allocator);
+        try ch.push(inner);
         return try _.addNode(ExprNode{
             kind: ExprKind.Range,
             children: ch,
@@ -456,10 +456,9 @@ struct ExprParser {
                 if (g.members.len == 1) {
                     return try _.addNode(ExprNode{ kind: ExprKind.Name, name: g.members[0] });
                 }
-                let ch = std.ArrayList(usize).empty;
-                errdefer ch.deinit(_.allocator);
+                let ch = ManagedVec<usize>.init(_.allocator);
                 for (m of g.members) {
-                    try ch.append(_.allocator, try _.addNode(ExprNode{ kind: ExprKind.Name, name: m }));
+                    try ch.push(try _.addNode(ExprNode{ kind: ExprKind.Name, name: m }));
                 }
                 return try _.addNode(ExprNode{ kind: ExprKind.Choice, children: ch });
             }
@@ -579,13 +578,12 @@ struct NfaBuilder {
 fn epsilonClosure(allocator: std.mem.Allocator, nfa: *const NfaBuilder, seeds: []const usize): ![]usize {
     let set = std.ArrayList(usize).empty;
     errdefer set.deinit(allocator);
-    let stack = std.ArrayList(usize).empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<usize>.init(allocator);
 
     for (s of seeds) {
         if (!containsUsize(set.items, s)) {
             try set.append(allocator, s);
-            try stack.append(allocator, s);
+            try stack.push(s);
         }
     }
     while (stack.items.len > 0) {
@@ -594,7 +592,7 @@ fn epsilonClosure(allocator: std.mem.Allocator, nfa: *const NfaBuilder, seeds: [
             if (e.term == null) {
                 if (!containsUsize(set.items, e.to)) {
                     try set.append(allocator, e.to);
-                    try stack.append(allocator, e.to);
+                    try stack.push(e.to);
                 }
             }
         }
@@ -638,23 +636,22 @@ fn dfaFromNfa(allocator: std.mem.Allocator, nfa: *const NfaBuilder, accept_state
     let dfa = ContentAutomaton.init();
     errdefer dfa.deinit(allocator);
 
-    let dfa_sets = std.ArrayList([]usize).empty;
+    let dfa_sets = ManagedVec<[]usize>.init(allocator);
     defer {
-        for (s of dfa_sets.items) allocator.free(s);
-        dfa_sets.deinit(allocator);
+        for (s of dfa_sets.items) unsafe { allocator.free(s); }
+        dfa_sets.deinit();
     }
 
     const start_seed: [1]usize = [0];
     const start_set = try epsilonClosure(allocator, nfa, &start_seed);
-    try dfa_sets.append(allocator, start_set);
+    try dfa_sets.push(start_set);
     try dfa.states.append(allocator, ContentState.init(containsUsize(start_set, accept_state)));
 
     let cursor: usize = 0;
     while (cursor < dfa_sets.items.len) {
         const cur_set = dfa_sets.items[cursor];
         // Gather distinct edge labels from_pos cur_set
-        let labels = std.ArrayList([]const u8).empty;
-        defer labels.deinit(allocator);
+        let labels = ManagedVec<[]const u8>.init(allocator);
         for (st of cur_set) {
             for (e of nfa.states.items[st].items) {
                 if (t := e.term) {
@@ -665,19 +662,18 @@ fn dfaFromNfa(allocator: std.mem.Allocator, nfa: *const NfaBuilder, accept_state
                             break;
                         }
                     }
-                    if (!found) try labels.append(allocator, t);
+                    if (!found) try labels.push(t);
                 }
             }
         }
 
         for (label of labels.items) {
-            let targets = std.ArrayList(usize).empty;
-            defer targets.deinit(allocator);
+            let targets = ManagedVec<usize>.init(allocator);
             for (st of cur_set) {
                 for (e of nfa.states.items[st].items) {
                     if (t := e.term) {
                         if (std.mem.eql(u8, t, label)) {
-                            try targets.append(allocator, e.to);
+                            try targets.push(e.to);
                         }
                     }
                 }
@@ -692,17 +688,17 @@ fn dfaFromNfa(allocator: std.mem.Allocator, nfa: *const NfaBuilder, accept_state
                 }
             }
             if (tid := target_idx) {
-                allocator.free(next_set);
+                unsafe { allocator.free(next_set); }
                 try dfa.states.items[cursor].edges.append(allocator, MatchEdge{
-                    type_name: try allocator.dupe(u8, label),
+                    type_name: try unsafe { allocator.dupe(u8, label) },
                     next_state: tid,
                 });
             } else {
                 const new_id = dfa_sets.items.len;
-                try dfa_sets.append(allocator, next_set);
+                try dfa_sets.push(next_set);
                 try dfa.states.append(allocator, ContentState.init(containsUsize(next_set, accept_state)));
                 try dfa.states.items[cursor].edges.append(allocator, MatchEdge{
-                    type_name: try allocator.dupe(u8, label),
+                    type_name: try unsafe { allocator.dupe(u8, label) },
                     next_state: new_id,
                 });
             }

@@ -1,6 +1,8 @@
 // Bitwise, endianness, encoding, and 32/64-bit modular arithmetic utilities for hash.js.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlnum, hexVal, strEq } from "cap:ascii";
 import { Hex } from "cap:encoding";
 import { readU32BE, readU32LE, writeU32BE, writeU32LE } from "cap:bin";
@@ -18,21 +20,20 @@ pub const HashUtilsError = error{
 /// Convert an input byte/UTF-8 or hex string into an owned byte slice.
 pub fn toArray(alloc: std.mem.Allocator, msg: []const u8, enc: ([]const u8)?): ![]u8 {
     if (msg.len == 0) {
-        return alloc.alloc(u8, 0);
+        return unsafe { alloc.alloc(u8, 0) };
     }
     if (enc != null && strEq(enc.?, "hex")) {
-        let clean: std.ArrayListUnmanaged(u8) = .empty;
-        defer clean.deinit(alloc);
+        let clean = OwnedBytes.init(alloc);
         for (ch of msg) {
             if (isAlnum(ch)) {
-                try clean.append(alloc, ch);
+                try clean.appendByte(ch);
             }
         }
         if ((clean.items.len & 1) != 0) {
-            try clean.insert(alloc, 0, '0');
+            try clean.insert(0, '0');
         }
         const out_len = clean.items.len / 2;
-        let out = try alloc.alloc(u8, out_len);
+        let out = try unsafe { alloc.alloc(u8, out_len) };
         let i: usize = 0;
         while (i < out_len) : (i += 1) {
             const hi = hexVal(clean.items[i * 2]) ?? 0;
@@ -41,7 +42,7 @@ pub fn toArray(alloc: std.mem.Allocator, msg: []const u8, enc: ([]const u8)?): !
         }
         return out;
     }
-    return alloc.dupe(u8, msg);
+    return unsafe { alloc.dupe(u8, msg) };
 }
 
 /// Encode bytes to lowercase hexadecimal string.
@@ -60,20 +61,20 @@ pub fn htonl(w: u32): u32 {
 /// Left-pad a 1-char hex nibble string to 2 characters.
 pub fn zero2(alloc: std.mem.Allocator, word: []const u8): ![]u8 {
     if (word.len == 1) {
-        let out = try alloc.alloc(u8, 2);
+        let out = try unsafe { alloc.alloc(u8, 2) };
         out[0] = '0';
         out[1] = word[0];
         return out;
     }
-    return alloc.dupe(u8, word);
+    return unsafe { alloc.dupe(u8, word) };
 }
 
 /// Left-pad a hex string to 8 characters.
 pub fn zero8(alloc: std.mem.Allocator, word: []const u8): ![]u8 {
     if (word.len >= 8) {
-        return alloc.dupe(u8, word);
+        return unsafe { alloc.dupe(u8, word) };
     }
-    let out = try alloc.alloc(u8, 8);
+    let out = try unsafe { alloc.alloc(u8, 8) };
     const pad = 8 - word.len;
     for (i of 0..pad) {
         out[i] = '0';
@@ -85,7 +86,7 @@ pub fn zero8(alloc: std.mem.Allocator, word: []const u8): ![]u8 {
 /// Encode a slice of u32 words as lowercase hex according to endianness.
 pub fn toHex32(alloc: std.mem.Allocator, words: []const u32, endian: Endian): ![]u8 {
     let bytes = try split32(alloc, words, endian);
-    defer alloc.free(bytes);
+    defer { unsafe { alloc.free(bytes); } }
     return Hex.encodeAlloc(alloc, bytes);
 }
 
@@ -99,7 +100,7 @@ pub fn join32(alloc: std.mem.Allocator, msg: []const u8, start: usize, end: usiz
         return HashUtilsError.InvalidLength;
     }
     const count = span / 4;
-    let out = try alloc.alloc(u32, count);
+    let out = try unsafe { alloc.alloc(u32, count) };
     for (i of 0..count) {
         const off = start + i * 4;
         out[i] = if (endian == Endian.big) {
@@ -113,7 +114,7 @@ pub fn join32(alloc: std.mem.Allocator, msg: []const u8, start: usize, end: usiz
 
 /// Unpack a slice of u32 words into bytes according to endianness.
 pub fn split32(alloc: std.mem.Allocator, words: []const u32, endian: Endian): ![]u8 {
-    let out = try alloc.alloc(u8, words.len * 4);
+    let out = try unsafe { alloc.alloc(u8, words.len * 4) };
     for (i of 0..words.len) {
         const off = i * 4;
         if (endian == Endian.big) {
@@ -130,7 +131,7 @@ pub fn encodeDigest(alloc: std.mem.Allocator, digest: []const u8, enc: ([]const 
     if (enc != null && strEq(enc.?, "hex")) {
         return toHex(alloc, digest);
     }
-    return alloc.dupe(u8, digest);
+    return unsafe { alloc.dupe(u8, digest) };
 }
 
 pub fn rotr32(w: u32, b: u5): u32 {

@@ -1,5 +1,7 @@
 // nan::date_regexp — V8 Date & RegExp value helpers and flag bitmasks
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NanValue } from "./value.cp";
 
 pub const REGEXP_FLAG_NONE: u32 = 0;
@@ -33,16 +35,15 @@ pub struct NanRegExp {
     pub fn isDotAll(): bool { return (_.flags & REGEXP_FLAG_DOT_ALL) != 0; }
 
     pub fn formatFlags(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        if ((_.flags & REGEXP_FLAG_HAS_INDICES) != 0) try out.append(allocator, 'd');
-        if (_.isGlobal()) try out.append(allocator, 'g');
-        if (_.isIgnoreCase()) try out.append(allocator, 'i');
-        if (_.isMultiline()) try out.append(allocator, 'm');
-        if (_.isDotAll()) try out.append(allocator, 's');
-        if (_.isUnicode()) try out.append(allocator, 'u');
-        if (_.isSticky()) try out.append(allocator, 'y');
-        return try out.toOwnedSlice(allocator);
+        let out = OwnedBytes.init(allocator);
+        if ((_.flags & REGEXP_FLAG_HAS_INDICES) != 0) try out.appendByte('d');
+        if (_.isGlobal()) try out.appendByte('g');
+        if (_.isIgnoreCase()) try out.appendByte('i');
+        if (_.isMultiline()) try out.appendByte('m');
+        if (_.isDotAll()) try out.appendByte('s');
+        if (_.isUnicode()) try out.appendByte('u');
+        if (_.isSticky()) try out.appendByte('y');
+        return try out.toOwnedSlice();
     }
 
     /// Literal substring test respecting `ignoreCase` and `lastIndex`.

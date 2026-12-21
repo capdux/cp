@@ -90,8 +90,8 @@ fn stableHashInto(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), va
         },
         .object_val => |fields| {
             try out.append(alloc, '#');
-            let sorted = try alloc.alloc(usize, fields.len);
-            defer alloc.free(sorted);
+            let sorted = try unsafe { alloc.alloc(usize, fields.len) };
+            defer { unsafe { alloc.free(sorted); } }
             let idx: usize = 0;
             while (idx < fields.len) : (idx += 1) {
                 sorted[idx] = idx;
@@ -137,25 +137,25 @@ pub const SerializedKey = struct {
     pub isEmpty: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
+        unsafe { alloc.free(_.key); }
     }
 };
 
 pub fn serializeKey(alloc: std.mem.Allocator, val: HashValue): !SerializedKey {
     switch (val) {
         .null_val, .undefined_val => {
-            return SerializedKey{ key: try alloc.dupe(u8, ""), isEmpty: true };
+            return SerializedKey{ key: try unsafe { alloc.dupe(u8, "") }, isEmpty: true };
         },
         .bool_val => |b| {
-            if (!b) return SerializedKey{ key: try alloc.dupe(u8, ""), isEmpty: true };
-            return SerializedKey{ key: try alloc.dupe(u8, "true"), isEmpty: false };
+            if (!b) return SerializedKey{ key: try unsafe { alloc.dupe(u8, "") }, isEmpty: true };
+            return SerializedKey{ key: try unsafe { alloc.dupe(u8, "true") }, isEmpty: false };
         },
         .string_val => |s| {
-            return SerializedKey{ key: try alloc.dupe(u8, s), isEmpty: s.len == 0 };
+            return SerializedKey{ key: try unsafe { alloc.dupe(u8, s) }, isEmpty: s.len == 0 };
         },
         .array_val => |items| {
             if (items.len == 0) {
-                return SerializedKey{ key: try alloc.dupe(u8, ""), isEmpty: true };
+                return SerializedKey{ key: try unsafe { alloc.dupe(u8, "") }, isEmpty: true };
             }
             const h = try stableHash(alloc, val);
             return SerializedKey{ key: h, isEmpty: h.len == 0 };

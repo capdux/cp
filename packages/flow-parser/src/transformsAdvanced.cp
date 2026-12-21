@@ -1,5 +1,7 @@
 // flow-parser/src/transformsAdvanced.cp — TransformComponentSyntax & TransformMatchSyntax
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     AstNode,
     FlowParserError,
@@ -67,12 +69,12 @@ fn mapComponentDeclaration(
     const body = node.getChild("body") orelse try blockStatement(alloc, &.{}, null);
     const isReact18 = options.reactRuntimeTarget == .v18;
 
-    let propPatterns = std.ArrayListUnmanaged(*AstNode).empty;
+    let propPatterns = ManagedVec<*AstNode>.init(alloc);
     let refLocal: (*AstNode)? = null;
 
     for (param of params) {
         if (param.kind == .RestElement) {
-            try propPatterns.append(alloc, param);
+            try propPatterns.push(param);
             continue;
         }
         if (param.kind == .ComponentParameter) {
@@ -85,22 +87,22 @@ fn mapComponentDeclaration(
             const shorthand = nameNode.kind == .Identifier && localNode.kind == .Identifier &&
                 std.mem.eql(u8, nameNode.name, localNode.name);
             const prop = try property(alloc, nameNode, localNode, shorthand, false, NodeBuildInfo{ loc: param.loc, range: param.range });
-            try propPatterns.append(alloc, prop);
+            try propPatterns.push(prop);
         }
     }
 
-    let fnParams = std.ArrayListUnmanaged(*AstNode).empty;
+    let fnParams = ManagedVec<*AstNode>.init(alloc);
     if (propPatterns.items.len > 0) {
         const objPat = try AstNode.create(alloc, .ObjectPattern);
         try objPat.setChildList(alloc, "properties", propPatterns.items);
-        try fnParams.append(alloc, objPat);
+        try fnParams.push(objPat);
     } else if (refLocal != null) {
         const emptyObj = try AstNode.create(alloc, .ObjectPattern);
-        try fnParams.append(alloc, emptyObj);
+        try fnParams.push(emptyObj);
     }
 
     if (refL := refLocal) {
-        try fnParams.append(alloc, refL);
+        try fnParams.push(refL);
     }
 
     if (isReact18 && refLocal != null) {
@@ -130,7 +132,7 @@ fn mapComponentDeclaration(
         const dnAssign = try assignmentExpression(alloc, "=", dnLhs, dnRhs, null);
         const dnStmt = try expressionStatement(alloc, dnAssign, null);
 
-        let out = try alloc.alloc(*AstNode, 2);
+        let out = try unsafe { alloc.alloc(*AstNode, 2) };
         out[0] = varDecl;
         out[1] = dnStmt;
         return out;
@@ -144,7 +146,7 @@ fn mapComponentDeclaration(
     try fnDecl.setChild(alloc, "typeParameters", node.getChild("typeParameters"));
     try fnDecl.setChild(alloc, "returnType", node.getChild("rendersType"));
 
-    let out = try alloc.alloc(*AstNode, 1);
+    let out = try unsafe { alloc.alloc(*AstNode, 1) };
     out[0] = fnDecl;
     return out;
 }
@@ -167,7 +169,7 @@ fn transformComponentCallback(alloc: std.mem.Allocator, ctxPtr: *anyopaque, node
                     const cid = decl.getChild("id") orelse try ident(alloc, "Component", null);
                     const expClone = try shallowCloneNode(alloc, node, null);
                     try expClone.setChild(alloc, "declaration", try ident(alloc, cid.name, null));
-                    let out = try alloc.alloc(*AstNode, mapped.len + 1);
+                    let out = try unsafe { alloc.alloc(*AstNode, mapped.len + 1) };
                     let i: usize = 0;
                     while (i < mapped.len) {
                         out[i] = mapped[i];
@@ -275,15 +277,15 @@ fn compileMatchPattern(
         },
         .MatchOrPattern => {
             const subPats = pattern.getChildList("patterns");
-            let branchTests = std.ArrayListUnmanaged(*AstNode).empty;
+            let branchTests = ManagedVec<*AstNode>.init(alloc);
             for (sp of subPats) {
                 let sub = CompiledPattern{};
                 try compileMatchPattern(alloc, sp, argRef, &sub);
                 if (sub.tests.items.len > 0) {
                     const conj = try conjunction(alloc, sub.tests.items);
-                    try branchTests.append(alloc, conj);
+                    try branchTests.push(conj);
                 } else {
-                    try branchTests.append(alloc, try booleanLiteral(alloc, true, null));
+                    try branchTests.push(try booleanLiteral(alloc, true, null));
                 }
             }
             if (branchTests.items.len > 0) {
@@ -383,19 +385,19 @@ fn buildMatchIfChain(
             try compiled.tests.append(alloc, guard);
         }
 
-        let bodyStmts = std.ArrayListUnmanaged(*AstNode).empty;
+        let bodyStmts = ManagedVec<*AstNode>.init(alloc);
         for (b of compiled.bindings.items) {
-            try bodyStmts.append(alloc, b);
+            try bodyStmts.push(b);
         }
         if (body := c.getChild("body")) {
             if (isExpression) {
-                try bodyStmts.append(alloc, try returnStatement(alloc, body, null));
+                try bodyStmts.push(try returnStatement(alloc, body, null));
             } else if (body.kind == .BlockStatement) {
                 for (st of body.getChildList("body")) {
-                    try bodyStmts.append(alloc, st);
+                    try bodyStmts.push(st);
                 }
             } else {
-                try bodyStmts.append(alloc, body);
+                try bodyStmts.push(body);
             }
         }
         const consBlock = try blockStatement(alloc, bodyStmts.items, null);

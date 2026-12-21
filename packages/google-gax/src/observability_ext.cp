@@ -3,6 +3,8 @@
 // exponential latency histograms, Cloud Logging JSON formatter, and rate-limited trace sampling.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { ObsSeverity, obsSeverityName, TraceContext } from "./observability.cp";
 import { Status, statusName } from "./status.cp";
@@ -62,17 +64,16 @@ pub struct TraceState {
     }
 
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, _.entries.items[i].key);
-            try out.append(alloc, '=');
-            try out.appendSlice(alloc, _.entries.items[i].value);
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice(_.entries.items[i].key);
+            try out.appendByte('=');
+            try out.appendSlice(_.entries.items[i].value);
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -124,15 +125,14 @@ pub fn formatCloudLogJson(
     durationMs: u64,
     message: string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const head = try std.fmt.allocPrint(
         alloc,
         "{{\"severity\":\"{s}\",\"message\":\"{s}\",\"rpc.service\":\"{s}\",\"rpc.method\":\"{s}\",\"rpc.grpc.status_code\":\"{s}\",\"duration_ms\":{d}",
         .{ obsSeverityName(severity), message, rpcService, rpcMethod, statusName(status), durationMs },
     );
-    defer alloc.free(head);
-    try out.appendSlice(alloc, head);
+    defer { unsafe { alloc.free(head); } }
+    try out.appendSlice(head);
 
     if (traceCtx.valid && projectId.len > 0) {
         const traceField = try std.fmt.allocPrint(
@@ -140,10 +140,10 @@ pub fn formatCloudLogJson(
             ",\"logging.googleapis.com/trace\":\"projects/{s}/traces/{s}\",\"logging.googleapis.com/spanId\":\"{s}\"",
             .{ projectId, traceCtx.traceId, traceCtx.spanId },
         );
-        defer alloc.free(traceField);
-        try out.appendSlice(alloc, traceField);
+        defer { unsafe { alloc.free(traceField); } }
+        try out.appendSlice(traceField);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
     return out.toOwnedSlice(alloc);
 }
 

@@ -58,9 +58,9 @@ pub fn makeRelativeSymlinkTargetAlloc(
         return CapIoError.AbsolutePathNotAllowed;
     }
     const norm_link = try normalizeLexicalAlloc(allocator, link_rel_path);
-    defer allocator.free(norm_link);
+    defer { unsafe { allocator.free(norm_link); } }
     const norm_dest = try normalizeLexicalAlloc(allocator, dest_rel_path);
-    defer allocator.free(norm_dest);
+    defer { unsafe { allocator.free(norm_dest); } }
 
     if (std.mem.startsWith(u8, norm_link, "..") || std.mem.startsWith(u8, norm_dest, "..")) {
         return CapIoError.EscapeAttempt;

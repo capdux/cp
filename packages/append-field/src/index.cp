@@ -13,7 +13,7 @@ export struct PathStep {
 
 export fn deinitValue(alloc: std.mem.Allocator, val: *std.json.Value) {
     switch (val.*) {
-        .string => |s| alloc.free(s),
+        .string => |s| unsafe { alloc.free(s) },
         .array => |*arr| {
             let i: usize = 0;
             while (i < arr.items.len) { deinitValue(alloc, &arr.items[i]); i += 1; }
@@ -21,7 +21,7 @@ export fn deinitValue(alloc: std.mem.Allocator, val: *std.json.Value) {
         },
         .object => |*obj| {
             let it = obj.iterator();
-            while (e := it.next()) { alloc.free(e.key_ptr.*); deinitValue(alloc, e.value_ptr); }
+            while (e := it.next()) { unsafe { alloc.free(e.key_ptr.*); } deinitValue(alloc, e.value_ptr); }
             obj.deinit(alloc);
         },
         else => {},
@@ -30,7 +30,7 @@ export fn deinitValue(alloc: std.mem.Allocator, val: *std.json.Value) {
 }
 
 fn makeFailurePath(alloc: std.mem.Allocator, key: []const u8): ![]PathStep {
-    let out = try alloc.alloc(PathStep, 1);
+    let out = try unsafe { alloc.alloc(PathStep, 1) };
     out[0] = PathStep{ .step_type = StepType.object, .key = key, .last = true };
     return out;
 }
@@ -76,8 +76,8 @@ fn ensureSlot(alloc: std.mem.Allocator, context: *std.json.Value, step: PathStep
     switch (context.*) {
         .object => |*obj| {
             if (ptr := obj.getPtr(step.key)) return ptr;
-            const k = try alloc.dupe(u8, step.key);
-            errdefer alloc.free(k);
+            const k = try unsafe { alloc.dupe(u8, step.key) };
+            errdefer { unsafe { alloc.free(k); } }
             try obj.put(alloc, k, .null);
             return obj.getPtr(k).?;
         },
@@ -93,7 +93,7 @@ fn setLastValue(alloc: std.mem.Allocator, context: *std.json.Value, step: PathSt
     let slot = try ensureSlot(alloc, context, step);
     switch (slot.*) {
         .null => {
-            const sv = std.json.Value{ .string = try alloc.dupe(u8, val) };
+            const sv = std.json.Value{ .string = try unsafe { alloc.dupe(u8, val) } };
             if (step.append) {
                 let arr = std.json.Array.init(alloc);
                 errdefer arr.deinit();
@@ -101,13 +101,13 @@ fn setLastValue(alloc: std.mem.Allocator, context: *std.json.Value, step: PathSt
                 slot.* = std.json.Value{ .array = arr };
             } else slot.* = sv;
         },
-        .array => |*arr| try arr.append(std.json.Value{ .string = try alloc.dupe(u8, val) }),
+        .array => |*arr| try arr.append(std.json.Value{ .string = try unsafe { alloc.dupe(u8, val) } }),
         .object => return setLastValue(alloc, slot, PathStep{ .step_type = StepType.object, .key = "", .last = true }, val),
         .string => {
             let arr = std.json.Array.init(alloc);
             errdefer arr.deinit();
             try arr.append(slot.*);
-            try arr.append(std.json.Value{ .string = try alloc.dupe(u8, val) });
+            try arr.append(std.json.Value{ .string = try unsafe { alloc.dupe(u8, val) } });
             slot.* = std.json.Value{ .array = arr };
         },
         else => {},
@@ -137,7 +137,7 @@ export fn setValue(alloc: std.mem.Allocator, context: *std.json.Value, step: Pat
         },
         .string => {
             let obj = std.json.ObjectMap.empty;
-            try obj.put(alloc, try alloc.dupe(u8, ""), slot.*);
+            try obj.put(alloc, try unsafe { alloc.dupe(u8, "") }, slot.*);
             slot.* = std.json.Value{ .object = obj };
         },
         else => {},
@@ -147,7 +147,7 @@ export fn setValue(alloc: std.mem.Allocator, context: *std.json.Value, step: Pat
 
 export fn appendField(alloc: std.mem.Allocator, store: *std.json.Value, key: []const u8, value: []const u8): !void {
     const steps = try parsePath(alloc, key);
-    defer alloc.free(steps);
+    defer { unsafe { alloc.free(steps); } }
     let ctx = store;
     for (step of steps) { ctx = try setValue(alloc, ctx, step, value); }
 }

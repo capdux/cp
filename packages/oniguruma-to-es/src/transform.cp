@@ -18,6 +18,8 @@ import {
 } from "./options.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct CaptureInfo {
     orig_index: u32,
     es_index: u32,
@@ -180,12 +182,12 @@ class Transformer {
         let js_name: []const u8 = "";
         if (orig_name.len > 0) {
             if (is_dup) {
-                let buf: std.ArrayList(u8) = .empty;
-                try buf.appendSlice(_.alloc, try sanitizeJsGroupName(_.alloc, orig_name, es_idx));
+                let buf = OwnedBytes.init(_.alloc);
+                try buf.appendSlice(try sanitizeJsGroupName(_.alloc, orig_name, es_idx));
                 let nbuf: [16]u8 = undefined;
                 const ns = std.fmt.bufPrint(&nbuf, "_d{d}", .{es_idx}) catch "";
-                try buf.appendSlice(_.alloc, ns);
-                js_name = try buf.toOwnedSlice(_.alloc);
+                try buf.appendSlice(ns);
+                js_name = try buf.toOwnedSlice();
             } else {
                 js_name = try sanitizeJsGroupName(_.alloc, orig_name, es_idx);
             }
@@ -282,7 +284,7 @@ class Transformer {
                         while (j < alt.body.len) : (j += 1) {
                             try rest_nodes.append(_.alloc, try _.transformElement(alt.body[j], next_flags));
                         }
-                        let inner_alt = try _.alloc.alloc(EsNode, 1);
+                        let inner_alt = try unsafe { _.alloc.alloc(EsNode, 1) };
                         inner_alt[0] = EsNode{ kind: .alternative, body: try rest_nodes.toOwnedSlice(_.alloc) };
                         try out.append(_.alloc, EsNode{
                             kind: .non_capturing_group,
@@ -316,16 +318,16 @@ class Transformer {
             capture_number: hidden_idx,
             body: inner_alts,
         };
-        let cap_alt_elems = try _.alloc.alloc(EsNode, 1);
+        let cap_alt_elems = try unsafe { _.alloc.alloc(EsNode, 1) };
         cap_alt_elems[0] = cap_node;
-        let la_alts = try _.alloc.alloc(EsNode, 1);
+        let la_alts = try unsafe { _.alloc.alloc(EsNode, 1) };
         la_alts[0] = EsNode{ kind: .alternative, body: cap_alt_elems };
 
-        let seq = try _.alloc.alloc(EsNode, 2);
+        let seq = try unsafe { _.alloc.alloc(EsNode, 2) };
         seq[0] = EsNode{ kind: .lookaround, lookbehind: false, negate: false, body: la_alts };
         seq[1] = EsNode{ kind: .backreference, value: hidden_idx };
 
-        let outer_alt = try _.alloc.alloc(EsNode, 1);
+        let outer_alt = try unsafe { _.alloc.alloc(EsNode, 1) };
         outer_alt[0] = EsNode{ kind: .alternative, body: seq };
         return EsNode{ kind: .non_capturing_group, body: outer_alt };
     }
@@ -393,7 +395,7 @@ class Transformer {
                 return EsNode{ kind: .raw_pattern, raw: "" };
             }
             const inner = try _.transformElement(node.body[0], cur_flags);
-            let qbody = try _.alloc.alloc(EsNode, 1);
+            let qbody = try unsafe { _.alloc.alloc(EsNode, 1) };
             qbody[0] = inner;
             const qnode = EsNode{
                 kind: .quantifier,
@@ -404,9 +406,9 @@ class Transformer {
                 body: qbody,
             };
             if (node.quantifier_kind == .possessive) {
-                let p_elems = try _.alloc.alloc(EsNode, 1);
+                let p_elems = try unsafe { _.alloc.alloc(EsNode, 1) };
                 p_elems[0] = qnode;
-                let p_alts = try _.alloc.alloc(EsNode, 1);
+                let p_alts = try unsafe { _.alloc.alloc(EsNode, 1) };
                 p_alts[0] = EsNode{ kind: .alternative, body: p_elems };
                 return _.wrapAtomic(p_alts);
             }
@@ -459,12 +461,12 @@ class Transformer {
             for (a of node.body) {
                 try neg_alts.append(_.alloc, try _.transformAlternative(a, cur_flags, false));
             }
-            let seq = try _.alloc.alloc(EsNode, 2);
+            let seq = try unsafe { _.alloc.alloc(EsNode, 2) };
             seq[0] = EsNode{ kind: .lookaround, negate: true, lookbehind: false, body: try neg_alts.toOwnedSlice(_.alloc) };
             seq[1] = EsNode{ kind: .raw_pattern, raw: "[\\s\\S]" };
-            let grp_alts = try _.alloc.alloc(EsNode, 1);
+            let grp_alts = try unsafe { _.alloc.alloc(EsNode, 1) };
             grp_alts[0] = EsNode{ kind: .alternative, body: seq };
-            let grp = try _.alloc.alloc(EsNode, 1);
+            let grp = try unsafe { _.alloc.alloc(EsNode, 1) };
             grp[0] = EsNode{ kind: .non_capturing_group, body: grp_alts };
             return EsNode{ kind: .quantifier, min: 0, has_max: false, body: grp };
         }
@@ -579,13 +581,13 @@ import { posixToEsFragment, unicodePropertyToEs } from "./unicode.cp";
 fn posixToEsStandalone(alloc: std.mem.Allocator, name: []const u8, ascii: bool, negate: bool): ![]u8 {
     const frag = posixToEsFragment(name, ascii, negate);
     if (frag.len > 0 && (frag[0] == '[' || frag[0] == '\\')) {
-        if (frag[0] == '[') return alloc.dupe(u8, frag);
+        if (frag[0] == '[') return unsafe { alloc.dupe(u8, frag) };
     }
-    let out: std.ArrayList(u8) = .empty;
-    try out.append(alloc, '[');
-    try out.appendSlice(alloc, frag);
-    try out.append(alloc, ']');
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('[');
+    try out.appendSlice(frag);
+    try out.appendByte(']');
+    return out.toOwnedSlice();
 }
 
 pub fn transform(alloc: std.mem.Allocator, ast: AstNode, opts: ResolvedOptions): !TransformResult {

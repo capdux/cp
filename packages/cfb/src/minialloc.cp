@@ -1,6 +1,8 @@
 // CFB MiniAllocator (MiniFAT + MiniStream allocation/freeing/validation) and MiniChain (64-byte mini-sector I/O).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { writeU32LE } from "cap:bin";
 import {
     MINI_SECTOR_LEN,
@@ -661,8 +663,7 @@ pub struct MiniChain {
         minialloc: *MiniAllocator,
         start_sector_id: u32,
     ): !MiniChain {
-        let ids: std.ArrayList(u32) = .empty;
-        errdefer ids.deinit(alloc);
+        let ids = ManagedVec<u32>.init(alloc);
         let cur = start_sector_id;
         let seen: std.AutoHashMapUnmanaged(u32, u8) = .empty;
         defer seen.deinit(alloc);
@@ -671,7 +672,7 @@ pub struct MiniChain {
                 return CfbError.LoopInChain;
             }
             try seen.put(alloc, cur, 1);
-            try ids.append(alloc, cur);
+            try ids.push(cur);
             cur = try minialloc.nextMiniSector(cur);
         }
         return MiniChain{

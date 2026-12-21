@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { EditorState, docTextSlice, selectionFrom, selectionTo } from "prosemirror-state";
 
 pub const SliceMeta = struct {
@@ -13,8 +15,8 @@ pub const SerializedClipboard = struct {
     pub sliceMeta: SliceMeta,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.html);
-        alloc.free(_.text);
+        unsafe { alloc.free(_.html); }
+        unsafe { alloc.free(_.text); }
     }
 };
 
@@ -25,7 +27,7 @@ pub const ParsedClipboard = struct {
     pub fromProseMirror: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
     }
 };
 
@@ -120,13 +122,13 @@ pub fn serializeForClipboard(
     const selected = fullText[startPos..to];
 
     const escaped = try escapeHtmlAlloc(alloc, selected);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const sliceAttr = try formatSliceAttribute(alloc, openStart, openEnd);
-    defer alloc.free(sliceAttr);
+    defer { unsafe { alloc.free(sliceAttr); } }
 
     const html = try std.fmt.allocPrint(alloc, "<p data-pm-slice=\"{s}\">{s}</p>", .{ sliceAttr, escaped });
-    errdefer alloc.free(html);
-    const plain = try alloc.dupe(u8, selected);
+    errdefer { unsafe { alloc.free(html); } }
+    const plain = try unsafe { alloc.dupe(u8, selected) };
 
     return SerializedClipboard{
         html: html,
@@ -191,7 +193,7 @@ pub fn parseFromClipboard(
     }
 
     const decoded = try unescapeHtmlAlloc(alloc, stripped.items);
-    defer alloc.free(decoded);
+    defer { unsafe { alloc.free(decoded); } }
     const normalized = try normalizeNewlinesAlloc(alloc, decoded);
 
     return ParsedClipboard{
@@ -203,21 +205,20 @@ pub fn parseFromClipboard(
 }
 
 pub fn normalizeNewlinesAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '\r') {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             if (i + 1 < input.len && input[i + 1] == '\n') {
                 i += 2;
             } else {
                 i += 1;
             }
         } else {
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

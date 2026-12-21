@@ -10,6 +10,8 @@ import { AIError } from "./errors.cp";
 import { HeaderPair, appendEscapedJsonString, eqlIgnoreCase, encodeBase64, decodeBase64, detectMediaType } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // JSONValue — Dynamic JSON Representation, Parser & Serializer
 // ============================================================================
@@ -229,9 +231,9 @@ pub fn cloneJson(allocator: std.mem.Allocator, val: JSONValue): !JSONValue {
         .Bool => return JSONValue.fromBool(val.bool_val),
         .Int => return JSONValue.fromInt(val.int_val),
         .Float => return JSONValue.fromFloat(val.float_val),
-        .String => return JSONValue.fromString(try allocator.dupe(u8, val.str_val)),
+        .String => return JSONValue.fromString(try unsafe { allocator.dupe(u8, val.str_val) }),
         .Array => {
-            let items = try allocator.alloc(JSONValue, val.arr_val.len);
+            let items = try unsafe { allocator.alloc(JSONValue, val.arr_val.len) };
             let i: usize = 0;
             while (i < val.arr_val.len) {
                 items[i] = try cloneJson(allocator, val.arr_val[i]);
@@ -240,11 +242,11 @@ pub fn cloneJson(allocator: std.mem.Allocator, val: JSONValue): !JSONValue {
             return JSONValue.fromArray(items);
         },
         .Object => {
-            let entries = try allocator.alloc(JSONEntry, val.obj_val.len);
+            let entries = try unsafe { allocator.alloc(JSONEntry, val.obj_val.len) };
             let i: usize = 0;
             while (i < val.obj_val.len) {
                 entries[i] = JSONEntry{
-                    key: try allocator.dupe(u8, val.obj_val[i].key),
+                    key: try unsafe { allocator.dupe(u8, val.obj_val[i].key) },
                     value: try cloneJson(allocator, val.obj_val[i].value),
                 };
                 i += 1;
@@ -267,12 +269,12 @@ pub fn mergeJsonObjects(allocator: std.mem.Allocator, base: JSONValue, patch: JS
             else
                 try cloneJson(allocator, vp);
             try out.append(allocator, JSONEntry{
-                key: try allocator.dupe(u8, eb.key),
+                key: try unsafe { allocator.dupe(u8, eb.key) },
                 value: merged,
             });
         } else {
             try out.append(allocator, JSONEntry{
-                key: try allocator.dupe(u8, eb.key),
+                key: try unsafe { allocator.dupe(u8, eb.key) },
                 value: try cloneJson(allocator, eb.value),
             });
         }
@@ -280,7 +282,7 @@ pub fn mergeJsonObjects(allocator: std.mem.Allocator, base: JSONValue, patch: JS
     for (ep of patch.obj_val) {
         if (!base.hasField(ep.key)) {
             try out.append(allocator, JSONEntry{
-                key: try allocator.dupe(u8, ep.key),
+                key: try unsafe { allocator.dupe(u8, ep.key) },
                 value: try cloneJson(allocator, ep.value),
             });
         }
@@ -345,7 +347,7 @@ fn writeJsonCompact(allocator: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u
         .Bool => try buf.appendSlice(allocator, if (val.bool_val) "true" else "false"),
         .Int => {
             let s = try std.fmt.allocPrint(allocator, "{d}", .{val.int_val});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try buf.appendSlice(allocator, s);
         },
         .Float => {
@@ -353,7 +355,7 @@ fn writeJsonCompact(allocator: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u
                 try buf.appendSlice(allocator, "null");
             } else {
                 let s = try std.fmt.allocPrint(allocator, "{d}", .{val.float_val});
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try buf.appendSlice(allocator, s);
             }
         },
@@ -503,27 +505,26 @@ struct JsonParser {
     fn parseString(*_, allocator: std.mem.Allocator): !string {
         if (_.pos >= _.src.len || _.src[_.pos] != '"') return error.ExpectedString;
         _.pos += 1;
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         while (_.pos < _.src.len) {
             let c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                return try buf.toOwnedSlice(allocator);
+                return try buf.toOwnedSlice();
             }
             if (c == '\\') {
                 if (_.pos >= _.src.len) return error.UnterminatedEscape;
                 let esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => try buf.append(allocator, '"'),
-                    '\\' => try buf.append(allocator, '\\'),
-                    '/' => try buf.append(allocator, '/'),
-                    'b' => try buf.append(allocator, 0x08),
-                    'f' => try buf.append(allocator, 0x0C),
-                    'n' => try buf.append(allocator, '\n'),
-                    'r' => try buf.append(allocator, '\r'),
-                    't' => try buf.append(allocator, '\t'),
+                    '"' => try buf.appendByte('"'),
+                    '\\' => try buf.appendByte('\\'),
+                    '/' => try buf.appendByte('/'),
+                    'b' => try buf.appendByte(0x08),
+                    'f' => try buf.appendByte(0x0C),
+                    'n' => try buf.appendByte('\n'),
+                    'r' => try buf.appendByte('\r'),
+                    't' => try buf.appendByte('\t'),
                     'u' => {
                         if (_.pos + 4 > _.src.len) return error.InvalidUnicodeEscape;
                         let hex = _.src[_.pos .. _.pos + 4];
@@ -531,12 +532,12 @@ struct JsonParser {
                         let cp = std.fmt.parseInt(u21, hex, 16) catch return error.InvalidUnicodeEscape;
                         let utf8_buf: [4]u8 = [0, 0, 0, 0];
                         let n = std.unicode.utf8Encode(cp, &utf8_buf) catch return error.InvalidUnicodeEscape;
-                        try buf.appendSlice(allocator, utf8_buf[0..n]);
+                        try buf.appendSlice(utf8_buf[0..n]);
                     },
                     else => return error.InvalidEscapeSequence,
                 }
             } else {
-                try buf.append(allocator, c);
+                try buf.appendByte(c);
             }
         }
         return error.UnterminatedString;

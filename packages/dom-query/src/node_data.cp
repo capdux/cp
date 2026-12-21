@@ -1,6 +1,8 @@
 // DOM NodeId, Element, NodeData, and TreeNode storage structures.
 // Mirrors crates.io/dom_query node/node_data.rs, node/inner.rs, and node/id_provider.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Attr, allocAsciiLower, isHtmlWhitespace, containsWhitespaceToken } from "./entities.cp";
 
 /// Strongly-typed index of a node inside a `Tree`.
@@ -50,7 +52,7 @@ pub struct Element {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
         _.name = "";
         for (*a of _.attrs.items) a.deinit(alloc);
         _.attrs.deinit(alloc);
@@ -58,7 +60,7 @@ pub struct Element {
 
     pub fn clone(alloc: std.mem.Allocator): !Element {
         let out = Element {
-            name: try alloc.dupe(u8, _.name),
+            name: try unsafe { alloc.dupe(u8, _.name) },
             namespace: _.namespace,
             attrs: .empty,
         };
@@ -77,7 +79,7 @@ pub struct Element {
 
     pub fn rename(*_, alloc: std.mem.Allocator, new_name: []const u8): !void {
         const lower = try allocAsciiLower(alloc, new_name);
-        if (_.name.len > 0) alloc.free(_.name);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
         _.name = lower;
     }
 
@@ -107,8 +109,8 @@ pub struct Element {
             }
         }
         const lower_name = try allocAsciiLower(alloc, attr_name);
-        errdefer alloc.free(lower_name);
-        const dup_val = try alloc.dupe(u8, val);
+        errdefer { unsafe { alloc.free(lower_name); } }
+        const dup_val = try unsafe { alloc.dupe(u8, val) };
         try _.attrs.append(alloc, Attr { name: lower_name, value: dup_val });
     }
 
@@ -175,9 +177,8 @@ pub struct Element {
     /// Add one or more whitespace-separated class names to the `class` attribute without duplicates.
     pub fn addClass(*_, alloc: std.mem.Allocator, class_str: []const u8): !void {
         const cur = _.getAttr("class") orelse "";
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(alloc);
-        if (cur.len > 0) try buf.appendSlice(alloc, cur);
+        let buf = OwnedBytes.init(alloc);
+        if (cur.len > 0) try buf.appendSlice(cur);
 
         let i: usize = 0;
         while (i < class_str.len) {
@@ -187,8 +188,8 @@ pub struct Element {
             if (i > start) {
                 const tok = class_str[start..i];
                 if (!containsWhitespaceToken(buf.items, tok, false)) {
-                    if (buf.items.len > 0) try buf.append(alloc, ' ');
-                    try buf.appendSlice(alloc, tok);
+                    if (buf.items.len > 0) try buf.appendByte(' ');
+                    try buf.appendSlice(tok);
                 }
             }
         }
@@ -198,8 +199,7 @@ pub struct Element {
     /// Remove one or more whitespace-separated class names from the `class` attribute.
     pub fn removeClass(*_, alloc: std.mem.Allocator, class_str: []const u8): !void {
         const cur = _.getAttr("class") orelse return;
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
         let i: usize = 0;
         while (i < cur.len) {
@@ -209,8 +209,8 @@ pub struct Element {
             if (i > start) {
                 const tok = cur[start..i];
                 if (!containsWhitespaceToken(class_str, tok, false)) {
-                    if (buf.items.len > 0) try buf.append(alloc, ' ');
-                    try buf.appendSlice(alloc, tok);
+                    if (buf.items.len > 0) try buf.appendByte(' ');
+                    try buf.appendSlice(tok);
                 }
             }
         }
@@ -260,25 +260,25 @@ pub struct NodeData {
     pub static fn textNode(alloc: std.mem.Allocator, s: []const u8): !NodeData {
         let d = NodeData.document();
         d.kind = NodeKind.Text;
-        d.text = try alloc.dupe(u8, s);
+        d.text = try unsafe { alloc.dupe(u8, s) };
         return d;
     }
 
     pub static fn commentNode(alloc: std.mem.Allocator, s: []const u8): !NodeData {
         let d = NodeData.document();
         d.kind = NodeKind.Comment;
-        d.text = try alloc.dupe(u8, s);
+        d.text = try unsafe { alloc.dupe(u8, s) };
         return d;
     }
 
     pub static fn doctypeNode(alloc: std.mem.Allocator, name: []const u8, pub_id: []const u8, sys_id: []const u8): !NodeData {
         let d = NodeData.document();
         d.kind = NodeKind.Doctype;
-        d.doctype_name = try alloc.dupe(u8, name);
-        errdefer alloc.free(d.doctype_name);
-        d.doctype_public_id = try alloc.dupe(u8, pub_id);
-        errdefer alloc.free(d.doctype_public_id);
-        d.doctype_system_id = try alloc.dupe(u8, sys_id);
+        d.doctype_name = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(d.doctype_name); } }
+        d.doctype_public_id = try unsafe { alloc.dupe(u8, pub_id) };
+        errdefer { unsafe { alloc.free(d.doctype_public_id); } }
+        d.doctype_system_id = try unsafe { alloc.dupe(u8, sys_id) };
         return d;
     }
 
@@ -290,10 +290,10 @@ pub struct NodeData {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) alloc.free(_.text);
-        if (_.doctype_name.len > 0) alloc.free(_.doctype_name);
-        if (_.doctype_public_id.len > 0) alloc.free(_.doctype_public_id);
-        if (_.doctype_system_id.len > 0) alloc.free(_.doctype_system_id);
+        if (_.text.len > 0) unsafe { alloc.free(_.text); }
+        if (_.doctype_name.len > 0) unsafe { alloc.free(_.doctype_name); }
+        if (_.doctype_public_id.len > 0) unsafe { alloc.free(_.doctype_public_id); }
+        if (_.doctype_system_id.len > 0) unsafe { alloc.free(_.doctype_system_id); }
         _.text = "";
         _.doctype_name = "";
         _.doctype_public_id = "";

@@ -17,7 +17,7 @@ pub struct PageCursorToken {
 /// Encode a `PageCursorToken` into a URL-safe base64 opaque page token string.
 pub fn encodePageCursor(alloc: std.mem.Allocator, offset: u64, pageSize: u32): []u8! {
     const raw = try std.fmt.allocPrint(alloc, "v1:{d}:{d}", .{ offset, pageSize });
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return Base64.encodeAlloc(alloc, raw);
 }
 
@@ -26,7 +26,7 @@ pub fn decodePageCursor(alloc: std.mem.Allocator, tokenB64: string): PageCursorT
     const s = trim(tokenB64);
     if (s.len == 0) return PageCursorToken{};
     const raw = Base64.decodeAlloc(alloc, s) catch return PageCursorToken{};
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
 
     let it = std.mem.splitScalar(u8, raw, ':');
     const verStr = it.next() orelse return PageCursorToken{};

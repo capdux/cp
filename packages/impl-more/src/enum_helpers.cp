@@ -1,5 +1,7 @@
 // impl_more::enum_helpers — Enum predicate (is_*), accessor (as_*), unwrap (into_*) & ALL/COUNT generators
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { upperCamelToSnake } from "./format_spec.cp";
 import { ImplMoreError, TypeSpec } from "./generics.cp";
 
@@ -26,26 +28,25 @@ pub fn genEnumIsPredicates(
     if (variants.len == 0) return ImplMoreError.EmptyVariantList;
     try enum_ty.validate();
     const impl_gen = try enum_ty.formatImplGenerics(allocator);
-    defer allocator.free(impl_gen);
+    defer { unsafe { allocator.free(impl_gen); } }
     const full_ty = try enum_ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const where_cl = try enum_ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
 
-    let body: std.ArrayList(u8) = .empty;
-    errdefer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
 
     for (v of variants) {
         const snake = try upperCamelToSnake(allocator, v.name);
-        defer allocator.free(snake);
+        defer { unsafe { allocator.free(snake); } }
         const pat_suffix: []const u8 = if (v.payload_type != null) "(_)" else "";
         const m = try std.fmt.allocPrint(
             allocator,
             "    pub fn is_{s}(&self) -> bool {{\n        ::core::matches!(self, Self::{s}{s})\n    }}\n\n",
             .{ snake, v.name, pat_suffix },
         );
-        defer allocator.free(m);
-        try body.appendSlice(allocator, m);
+        defer { unsafe { allocator.free(m); } }
+        try body.appendSlice(m);
     }
 
     return try std.fmt.allocPrint(
@@ -65,19 +66,18 @@ pub fn genEnumAccessors(
     if (variants.len == 0) return ImplMoreError.EmptyVariantList;
     try enum_ty.validate();
     const impl_gen = try enum_ty.formatImplGenerics(allocator);
-    defer allocator.free(impl_gen);
+    defer { unsafe { allocator.free(impl_gen); } }
     const full_ty = try enum_ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const where_cl = try enum_ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
 
-    let body: std.ArrayList(u8) = .empty;
-    errdefer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
 
     for (v of variants) {
         const pty = v.payload_type orelse continue;
         const snake = try upperCamelToSnake(allocator, v.name);
-        defer allocator.free(snake);
+        defer { unsafe { allocator.free(snake); } }
 
         const as_fn = try std.fmt.allocPrint(
             allocator,
@@ -92,8 +92,8 @@ pub fn genEnumAccessors(
             ,
             .{ snake, pty, v.name },
         );
-        defer allocator.free(as_fn);
-        try body.appendSlice(allocator, as_fn);
+        defer { unsafe { allocator.free(as_fn); } }
+        try body.appendSlice(as_fn);
 
         const into_fn = try std.fmt.allocPrint(
             allocator,
@@ -108,8 +108,8 @@ pub fn genEnumAccessors(
             ,
             .{ snake, pty, v.name },
         );
-        defer allocator.free(into_fn);
-        try body.appendSlice(allocator, into_fn);
+        defer { unsafe { allocator.free(into_fn); } }
+        try body.appendSlice(into_fn);
     }
 
     return try std.fmt.allocPrint(
@@ -128,14 +128,13 @@ pub fn genEnumAllAndCount(
     if (variants.len == 0) return ImplMoreError.EmptyVariantList;
     try enum_ty.validate();
     const full_ty = try enum_ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
 
-    let list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(allocator);
+    let list = OwnedBytes.init(allocator);
     for (v of variants) {
         const item = try std.fmt.allocPrint(allocator, "        Self::{s},\n", .{v.name});
-        defer allocator.free(item);
-        try list.appendSlice(allocator, item);
+        defer { unsafe { allocator.free(item); } }
+        try list.appendSlice(item);
     }
 
     return try std.fmt.allocPrint(
@@ -160,21 +159,20 @@ pub fn genEnumAsStr(
     if (variants.len == 0) return ImplMoreError.EmptyVariantList;
     try enum_ty.validate();
     const impl_gen = try enum_ty.formatImplGenerics(allocator);
-    defer allocator.free(impl_gen);
+    defer { unsafe { allocator.free(impl_gen); } }
     const full_ty = try enum_ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const where_cl = try enum_ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
 
-    let arms: std.ArrayList(u8) = .empty;
-    errdefer arms.deinit(allocator);
+    let arms = OwnedBytes.init(allocator);
     for (v of variants) {
         const snake = try upperCamelToSnake(allocator, v.name);
-        defer allocator.free(snake);
+        defer { unsafe { allocator.free(snake); } }
         const pat: []const u8 = if (v.payload_type != null) "(_)" else "";
         const line = try std.fmt.allocPrint(allocator, "            Self::{s}{s} => \"{s}\",\n", .{ v.name, pat, snake });
-        defer allocator.free(line);
-        try arms.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try arms.appendSlice(line);
     }
 
     return try std.fmt.allocPrint(
@@ -200,21 +198,20 @@ pub fn genEnumDiscriminantIndex(
     if (variants.len == 0) return ImplMoreError.EmptyVariantList;
     try enum_ty.validate();
     const impl_gen = try enum_ty.formatImplGenerics(allocator);
-    defer allocator.free(impl_gen);
+    defer { unsafe { allocator.free(impl_gen); } }
     const full_ty = try enum_ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const where_cl = try enum_ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
 
-    let arms: std.ArrayList(u8) = .empty;
-    errdefer arms.deinit(allocator);
+    let arms = OwnedBytes.init(allocator);
     let idx: usize = 0;
     while (idx < variants.len) : (idx += 1) {
         const v = variants[idx];
         const pat: []const u8 = if (v.payload_type != null) "(_)" else "";
         const line = try std.fmt.allocPrint(allocator, "            Self::{s}{s} => {d},\n", .{ v.name, pat, idx });
-        defer allocator.free(line);
-        try arms.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try arms.appendSlice(line);
     }
 
     return try std.fmt.allocPrint(

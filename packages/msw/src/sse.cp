@@ -4,6 +4,8 @@
 // and `SseClient` / `SseServer` event emitters.
 // Mirrors npm/msw@3.0.10 src/sse/sse.ts & src/sse/index.ts.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     eqIgnoreCase,
     isDigit,
@@ -71,9 +73,9 @@ pub struct SseParsedEvent {
     retry: u64? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.event.len > 0) alloc.free(_.event);
-        if (_.data.len > 0) alloc.free(_.data);
-        if (_.id.len > 0) alloc.free(_.id);
+        if (_.event.len > 0) unsafe { alloc.free(_.event); }
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
         _.event = "";
         _.data = "";
         _.id = "";
@@ -82,9 +84,9 @@ pub struct SseParsedEvent {
     pub fn clone(alloc: std.mem.Allocator): SseParsedEvent! {
         let out = SseParsedEvent { retry: _.retry };
         errdefer out.deinit(alloc);
-        if (_.event.len > 0) out.event = try alloc.dupe(u8, _.event);
-        if (_.data.len > 0) out.data = try alloc.dupe(u8, _.data);
-        if (_.id.len > 0) out.id = try alloc.dupe(u8, _.id);
+        if (_.event.len > 0) out.event = try unsafe { alloc.dupe(u8, _.event) };
+        if (_.data.len > 0) out.data = try unsafe { alloc.dupe(u8, _.data) };
+        if (_.id.len > 0) out.id = try unsafe { alloc.dupe(u8, _.id) };
         return out;
     }
 
@@ -97,8 +99,7 @@ pub struct SseParsedEvent {
 /// Formats an `SseEventMessage` into WHATWG `text/event-stream` wire bytes.
 /// Splits multi-line `data` across separate `data: ` lines and terminates with `\n\n`.
 pub fn formatSseMessage(alloc: std.mem.Allocator, msg: SseEventMessage): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     if (comment := msg.comment) {
         let pos: usize = 0;
@@ -108,37 +109,37 @@ pub fn formatSseMessage(alloc: std.mem.Allocator, msg: SseEventMessage): ([]u8)!
             if (line.len > 0 && line[line.len - 1] == '\r') {
                 line = line[0 .. line.len - 1];
             }
-            try buf.appendSlice(alloc, ": ");
-            try buf.appendSlice(alloc, line);
-            try buf.append(alloc, '\n');
+            try buf.appendSlice(": ");
+            try buf.appendSlice(line);
+            try buf.appendByte('\n');
             if (nl >= comment.len) break;
             pos = nl + 1;
         }
     }
 
     if (id := msg.id) {
-        try buf.appendSlice(alloc, "id: ");
-        try buf.appendSlice(alloc, id);
-        try buf.append(alloc, '\n');
+        try buf.appendSlice("id: ");
+        try buf.appendSlice(id);
+        try buf.appendByte('\n');
     }
 
     if (ev := msg.event) {
         if (ev.len > 0 && !bytesEq(ev, "message")) {
-            try buf.appendSlice(alloc, "event: ");
-            try buf.appendSlice(alloc, ev);
-            try buf.append(alloc, '\n');
+            try buf.appendSlice("event: ");
+            try buf.appendSlice(ev);
+            try buf.appendByte('\n');
         }
     }
 
     if (retry_ms := msg.retry) {
-        try buf.appendSlice(alloc, "retry: ");
+        try buf.appendSlice("retry: ");
         try appendUint(alloc, *buf, retry_ms);
-        try buf.append(alloc, '\n');
+        try buf.appendByte('\n');
     }
 
     if (data := msg.data) {
         if (data.len == 0) {
-            try buf.appendSlice(alloc, "data:\n");
+            try buf.appendSlice("data:\n");
         } else {
             let pos: usize = 0;
             while (pos <= data.len) {
@@ -147,9 +148,9 @@ pub fn formatSseMessage(alloc: std.mem.Allocator, msg: SseEventMessage): ([]u8)!
                 if (line.len > 0 && line[line.len - 1] == '\r') {
                     line = line[0 .. line.len - 1];
                 }
-                try buf.appendSlice(alloc, "data: ");
-                try buf.appendSlice(alloc, line);
-                try buf.append(alloc, '\n');
+                try buf.appendSlice("data: ");
+                try buf.appendSlice(line);
+                try buf.appendByte('\n');
                 if (nl >= data.len) break;
                 pos = nl + 1;
             }
@@ -157,8 +158,8 @@ pub fn formatSseMessage(alloc: std.mem.Allocator, msg: SseEventMessage): ([]u8)!
     }
 
     // Blank line terminates the SSE event block
-    try buf.append(alloc, '\n');
-    return try buf.toOwnedSlice(alloc);
+    try buf.appendByte('\n');
+    return try buf.toOwnedSlice();
 }
 
 /// Incremental WHATWG EventSource stream parser.
@@ -179,8 +180,8 @@ pub struct SseStreamParser {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.line_buf.deinit(alloc);
         _.data_buf.deinit(alloc);
-        if (_.cur_event.len > 0) alloc.free(_.cur_event);
-        if (_.last_event_id.len > 0) alloc.free(_.last_event_id);
+        if (_.cur_event.len > 0) unsafe { alloc.free(_.cur_event); }
+        if (_.last_event_id.len > 0) unsafe { alloc.free(_.last_event_id); }
         let i: usize = 0;
         while (i < _.events.items.len) : (i += 1) {
             _.events.items[i].deinit(alloc);
@@ -256,13 +257,13 @@ pub struct SseStreamParser {
             try _.data_buf.appendSlice(alloc, value);
             _.has_data = true;
         } else if (bytesEq(field, "event")) {
-            if (_.cur_event.len > 0) alloc.free(_.cur_event);
-            _.cur_event = try alloc.dupe(u8, value);
+            if (_.cur_event.len > 0) unsafe { alloc.free(_.cur_event); }
+            _.cur_event = try unsafe { alloc.dupe(u8, value) };
         } else if (bytesEq(field, "id")) {
             // Per WHATWG spec, ignore `id` containing NUL byte
             if (findByte(value, 0, 0) == null) {
-                if (_.last_event_id.len > 0) alloc.free(_.last_event_id);
-                _.last_event_id = try alloc.dupe(u8, value);
+                if (_.last_event_id.len > 0) unsafe { alloc.free(_.last_event_id); }
+                _.last_event_id = try unsafe { alloc.dupe(u8, value) };
             }
         } else if (bytesEq(field, "retry")) {
             if (parsed := parseUintDecimal(value)) {
@@ -274,16 +275,16 @@ pub struct SseStreamParser {
     fn dispatchEvent(*_, alloc: std.mem.Allocator): void! {
         if (!_.has_data && _.cur_retry == null) {
             if (_.cur_event.len > 0) {
-                alloc.free(_.cur_event);
+                unsafe { alloc.free(_.cur_event); }
                 _.cur_event = "";
             }
             return;
         }
 
         let ev = SseParsedEvent {
-            event: if (_.cur_event.len > 0) try alloc.dupe(u8, _.cur_event) else try alloc.dupe(u8, "message"),
-            data: if (_.data_buf.items.len > 0) try alloc.dupe(u8, _.data_buf.items) else "",
-            id: if (_.last_event_id.len > 0) try alloc.dupe(u8, _.last_event_id) else "",
+            event: if (_.cur_event.len > 0) try unsafe { alloc.dupe(u8, _.cur_event) } else try unsafe { alloc.dupe(u8, "message") },
+            data: if (_.data_buf.items.len > 0) try unsafe { alloc.dupe(u8, _.data_buf.items) } else "",
+            id: if (_.last_event_id.len > 0) try unsafe { alloc.dupe(u8, _.last_event_id) } else "",
             retry: _.cur_retry,
         };
         errdefer ev.deinit(alloc);
@@ -293,7 +294,7 @@ pub struct SseStreamParser {
         _.data_buf.clearRetainingCapacity();
         _.has_data = false;
         if (_.cur_event.len > 0) {
-            alloc.free(_.cur_event);
+            unsafe { alloc.free(_.cur_event); }
             _.cur_event = "";
         }
         _.cur_retry = null;
@@ -353,7 +354,7 @@ pub struct SseClient {
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8): SseClient! {
         return SseClient {
-            id: try alloc.dupe(u8, id),
+            id: try unsafe { alloc.dupe(u8, id) },
             state: SseClientState.Open,
             last_event_id: "",
             retry_ms: null,
@@ -363,8 +364,8 @@ pub struct SseClient {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.last_event_id.len > 0) alloc.free(_.last_event_id);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.last_event_id.len > 0) unsafe { alloc.free(_.last_event_id); }
         _.raw_stream.deinit(alloc);
         _.id = "";
         _.last_event_id = "";
@@ -378,11 +379,11 @@ pub struct SseClient {
     pub fn send(*_, alloc: std.mem.Allocator, msg: SseEventMessage): void! {
         if (_.state != SseClientState.Open) return error.ConnectionClosed;
         const framed = try formatSseMessage(alloc, msg);
-        defer alloc.free(framed);
+        defer { unsafe { alloc.free(framed); } }
         try _.raw_stream.appendSlice(alloc, framed);
         if (id := msg.id) {
-            if (_.last_event_id.len > 0) alloc.free(_.last_event_id);
-            _.last_event_id = try alloc.dupe(u8, id);
+            if (_.last_event_id.len > 0) unsafe { alloc.free(_.last_event_id); }
+            _.last_event_id = try unsafe { alloc.dupe(u8, id) };
         }
         if (r := msg.retry) {
             _.retry_ms = r;
@@ -445,13 +446,13 @@ pub struct SseServer {
 
     pub static fn init(alloc: std.mem.Allocator, url: []const u8): SseServer! {
         return SseServer {
-            url: if (url.len > 0) try alloc.dupe(u8, url) else "",
+            url: if (url.len > 0) try unsafe { alloc.dupe(u8, url) } else "",
             connected: false,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.url.len > 0) alloc.free(_.url);
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
         _.url = "";
     }
 
@@ -500,10 +501,10 @@ pub struct SseHandler {
         const o = opts ?? RequestHandlerOptions {};
         const id = try createRequestId(alloc, g_sse_handler_counter);
         g_sse_handler_counter += 1;
-        errdefer alloc.free(id);
+        errdefer { unsafe { alloc.free(id); } }
         const hdr = try std.fmt.allocPrint(alloc, "SSE {s}", .{ path_pattern });
-        errdefer alloc.free(hdr);
-        const pat = try alloc.dupe(u8, path_pattern);
+        errdefer { unsafe { alloc.free(hdr); } }
+        const pat = try unsafe { alloc.dupe(u8, path_pattern) };
 
         return SseHandler {
             base: RequestHandlerBase {
@@ -530,10 +531,10 @@ pub struct SseHandler {
         const o = opts ?? RequestHandlerOptions {};
         const id = try createRequestId(alloc, g_sse_handler_counter);
         g_sse_handler_counter += 1;
-        errdefer alloc.free(id);
+        errdefer { unsafe { alloc.free(id); } }
         const rx = try SimpleRegex.compile(alloc, regex_pattern, ignore_case);
         const hdr = try std.fmt.allocPrint(alloc, "SSE /{s}/", .{ regex_pattern });
-        errdefer alloc.free(hdr);
+        errdefer { unsafe { alloc.free(hdr); } }
 
         return SseHandler {
             base: RequestHandlerBase {
@@ -552,7 +553,7 @@ pub struct SseHandler {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.base.deinit(alloc);
-        if (_.path_pattern.len > 0) alloc.free(_.path_pattern);
+        if (_.path_pattern.len > 0) unsafe { alloc.free(_.path_pattern); }
         if (rx := _.path_regex) {
             let owned = rx;
             owned.deinit(alloc);
@@ -564,7 +565,7 @@ pub struct SseHandler {
     pub fn clone(alloc: std.mem.Allocator): SseHandler! {
         let out = SseHandler {
             base: try _.base.clone(alloc),
-            path_pattern: if (_.path_pattern.len > 0) try alloc.dupe(u8, _.path_pattern) else "",
+            path_pattern: if (_.path_pattern.len > 0) try unsafe { alloc.dupe(u8, _.path_pattern) } else "",
             is_regex: _.is_regex,
             path_regex: null,
             resolver: _.resolver,
@@ -642,9 +643,9 @@ pub struct SseHandler {
         let log_entry: []u8 = "";
         if (!context.quiet) {
             const ts = try formatTimestamp(alloc, context.epoch_ms, false);
-            defer alloc.free(ts);
+            defer { unsafe { alloc.free(ts); } }
             const pub_url = try toPublicUrl(alloc, request.url, context.base_url);
-            defer alloc.free(pub_url);
+            defer { unsafe { alloc.free(pub_url); } }
             log_entry = try std.fmt.allocPrint(
                 alloc,
                 "[MSW] {s} SSE {s} ({d} events)",
@@ -654,7 +655,7 @@ pub struct SseHandler {
 
         return HandlerExecutionResult {
             matched: true,
-            handler_header: try alloc.dupe(u8, _.base.header),
+            handler_header: try unsafe { alloc.dupe(u8, _.base.header) },
             response: response,
             is_passthrough: false,
             log_entry: log_entry,
@@ -709,9 +710,9 @@ pub struct SseHistoryEntry {
     data: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.event.len > 0) alloc.free(_.event);
-        if (_.data.len > 0) alloc.free(_.data);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.event.len > 0) unsafe { alloc.free(_.event); }
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
         _.id = "";
         _.event = "";
         _.data = "";
@@ -736,7 +737,7 @@ pub struct SseReconnectTracker {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.last_event_id.len > 0) alloc.free(_.last_event_id);
+        if (_.last_event_id.len > 0) unsafe { alloc.free(_.last_event_id); }
         let i: usize = 0;
         while (i < _.history.items.len) : (i += 1) {
             _.history.items[i].deinit(alloc);
@@ -755,14 +756,14 @@ pub struct SseReconnectTracker {
     ): void! {
         let entry = SseHistoryEntry {};
         errdefer entry.deinit(alloc);
-        if (id.len > 0) entry.id = try alloc.dupe(u8, id);
-        if (event.len > 0) entry.event = try alloc.dupe(u8, event);
-        if (data.len > 0) entry.data = try alloc.dupe(u8, data);
+        if (id.len > 0) entry.id = try unsafe { alloc.dupe(u8, id) };
+        if (event.len > 0) entry.event = try unsafe { alloc.dupe(u8, event) };
+        if (data.len > 0) entry.data = try unsafe { alloc.dupe(u8, data) };
         try _.history.append(alloc, entry);
 
         if (id.len > 0) {
-            const dup_id = try alloc.dupe(u8, id);
-            if (_.last_event_id.len > 0) alloc.free(_.last_event_id);
+            const dup_id = try unsafe { alloc.dupe(u8, id) };
+            if (_.last_event_id.len > 0) unsafe { alloc.free(_.last_event_id); }
             _.last_event_id = dup_id;
         }
     }

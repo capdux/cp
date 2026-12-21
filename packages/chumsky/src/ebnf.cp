@@ -2,6 +2,8 @@
 // Parses EBNF rules (`name = expr ;`) and compiles them directly into executable chumsky Parser nodes.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isSpace, isAlpha, isAlnum } from "cap:ascii";
 import { SimpleSpan } from "./span.cp";
 import { RepeatBounds, ContainerKind } from "./container.cp";
@@ -115,8 +117,8 @@ pub struct EbnfGrammar {
     fn compile(alloc: std.mem.Allocator, engine: *ParserEngine, entry_rule: string): Parser?! {
         const entry_idx = _.findRule(entry_rule) ?? return null;
         // Pre-declare recursive slots for all rules so forward & mutual recursion works
-        let slots = try alloc.alloc(Recursive, _.rules.items.len);
-        defer alloc.free(slots);
+        let slots = try unsafe { alloc.alloc(Recursive, _.rules.items.len) };
+        defer { unsafe { alloc.free(slots); } }
         let i: usize = 0;
         while (i < _.rules.items.len) : (i += 1) {
             slots[i] = try Recursive.declare(engine, _.rules.items[i].name);
@@ -208,17 +210,16 @@ fn readIdent(src: string, pos: *usize): string? {
 }
 
 fn parseAlt(alloc: std.mem.Allocator, g: *EbnfGrammar, src: string, pos: *usize): usize?! {
-    let branches: std.ArrayListUnmanaged(usize) = .empty;
-    defer branches.deinit(alloc);
+    let branches = ManagedVec<usize>.init(alloc);
     const first = (try parseSeq(alloc, g, src, pos)) ?? return null;
-    try branches.append(alloc, first);
+    try branches.push(first);
     while (true) {
         skipWsAndComments(src, pos);
         if (pos.* < src.len && src[pos.*] == '|') {
             pos.* += 1;
             skipWsAndComments(src, pos);
             const next_b = (try parseSeq(alloc, g, src, pos)) ?? return null;
-            try branches.append(alloc, next_b);
+            try branches.push(next_b);
         } else {
             break;
         }
@@ -236,13 +237,12 @@ fn parseAlt(alloc: std.mem.Allocator, g: *EbnfGrammar, src: string, pos: *usize)
 }
 
 fn parseSeq(alloc: std.mem.Allocator, g: *EbnfGrammar, src: string, pos: *usize): usize?! {
-    let items: std.ArrayListUnmanaged(usize) = .empty;
-    defer items.deinit(alloc);
+    let items = ManagedVec<usize>.init(alloc);
     while (true) {
         skipWsAndComments(src, pos);
         if (pos.* >= src.len || src[pos.*] == ';' || src[pos.*] == '|' || src[pos.*] == ')') break;
         const item = (try parsePostfix(alloc, g, src, pos)) ?? break;
-        try items.append(alloc, item);
+        try items.push(item);
     }
     if (items.items.len == 0) return null;
     if (items.items.len == 1) return items.items[0];

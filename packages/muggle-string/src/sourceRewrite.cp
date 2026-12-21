@@ -1,6 +1,8 @@
 // High-performance source rewriter with ranked writers, cuts, and cycle detection (npm/muggle-string@1.0.6)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { MuggleError, Source, RangePiece, Piece, PieceSink, PieceProducer, isRange } from "./piece.cp";
 
 pub const CORE_RANK: i32 = 0x7fffffff;
@@ -99,11 +101,11 @@ struct Edits {
         if (_.sorted) return;
         const size = _.code.items.len;
         const order = try sortOrder(alloc, _.keys.items, size, 1, 4);
-        defer alloc.free(order);
-        let sk = try alloc.alloc(i32, size);
-        defer alloc.free(sk);
-        let sc = try alloc.alloc(StoredCode, size);
-        defer alloc.free(sc);
+        defer { unsafe { alloc.free(order); } }
+        let sk = try unsafe { alloc.alloc(i32, size) };
+        defer { unsafe { alloc.free(sk); } }
+        let sc = try unsafe { alloc.alloc(StoredCode, size) };
+        defer { unsafe { alloc.free(sc); } }
         for (i of 0..size) {
             const idx: usize = @intCast(order[i]);
             sk[i] = _.keys.items[idx];
@@ -146,7 +148,7 @@ pub struct SourceRewrite {
     merged_code: std.ArrayList(StoredCode) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator, source: *const Source): !*SourceRewrite {
-        let rw = try alloc.create(SourceRewrite);
+        let rw = try unsafe { alloc.create(SourceRewrite) };
         rw.* = SourceRewrite{ alloc: alloc, source: source, content_ptr: source.content.ptr, content_len: source.content.len };
         errdefer rw.deinit();
         * = try rw.getOrCreateEdits(CORE_RANK);
@@ -157,25 +159,25 @@ pub struct SourceRewrite {
         let it = _.edits_by_rank.valueIterator();
         while (ed := it.next()) {
             ed.*.deinit(_.alloc);
-            _.alloc.destroy(ed.*);
+            unsafe { _.alloc.destroy(ed.*); }
         }
         _.edits_by_rank.deinit(_.alloc);
         _.removals.deinit(_.alloc);
         for (i of 0.._.cuts.items.len) {
             _.cuts.items[i].deinit(_.alloc);
-            _.alloc.destroy(_.cuts.items[i]);
+            unsafe { _.alloc.destroy(_.cuts.items[i]); }
         }
         _.cuts.deinit(_.alloc);
         _.roots.deinit(_.alloc);
         _.merged_keys.deinit(_.alloc);
         _.merged_code.deinit(_.alloc);
-        _.alloc.destroy(_);
+        unsafe { _.alloc.destroy(_); }
     }
 
     fn getOrCreateEdits(*_, rank: i32): !*Edits {
         const gop = try _.edits_by_rank.getOrPut(_.alloc, rank);
         if (!gop.found_existing) {
-            let ed = try _.alloc.create(Edits);
+            let ed = try unsafe { _.alloc.create(Edits) };
             ed.* = Edits{ rank: rank };
             gop.value_ptr.* = ed;
         }
@@ -328,7 +330,7 @@ pub struct SourceRewrite {
                 }
             }
 
-            let new_cut = try _.alloc.create(Cut);
+            let new_cut = try unsafe { _.alloc.create(Cut) };
             new_cut.* = Cut{ rewrite: _, parent: parent, start: start, end: end, data: data, placeholder: placeholder };
             placeholder = .empty;
 
@@ -495,13 +497,12 @@ pub struct SourceRewrite {
             return MuggleError.SourceContentChanged;
         }
         if (_.frozen) return;
-        let writers: std.ArrayList(*Edits) = .empty;
-        defer writers.deinit(_.alloc);
+        let writers = ManagedVec<*Edits>.init(_.alloc);
         let it = _.edits_by_rank.valueIterator();
         while (ed := it.next()) {
             if (ed.*.code.items.len > 0) {
                 try ed.*.sort(_.alloc);
-                try writers.append(_.alloc, ed.*);
+                try writers.push(ed.*);
             }
         }
         try _.mergeRemovals();
@@ -523,8 +524,7 @@ pub struct SourceRewrite {
         let removal: usize = 0;
         let path: std.ArrayList((*Cut)?) = .empty;
         defer path.deinit(_.alloc);
-        let next_child: std.ArrayList(usize) = .empty;
-        defer next_child.deinit(_.alloc);
+        let next_child = ManagedVec<usize>.init(_.alloc);
         let owner: (*Cut)? = null;
         let children: []const *Cut = _.roots.items;
         let index: usize = 0;
@@ -546,7 +546,7 @@ pub struct SourceRewrite {
                 c.first_edit = edit;
                 c.first_removal = removal;
                 try path.append(_.alloc, owner);
-                try next_child.append(_.alloc, index + 1);
+                try next_child.push(index + 1);
                 children = c.children.items;
                 owner = c;
                 index = 0;
@@ -569,9 +569,9 @@ pub struct SourceRewrite {
         if (pairs == 0) { _.removals_sorted = true; return; }
         if (!_.removals_sorted) {
             const order = try sortOrder(_.alloc, _.removals.items, pairs, 2, 0);
-            defer _.alloc.free(order);
-            let copy = try _.alloc.alloc(i32, 2 * pairs);
-            defer _.alloc.free(copy);
+            defer { unsafe { _.alloc.free(order); } }
+            let copy = try unsafe { _.alloc.alloc(i32, 2 * pairs) };
+            defer { unsafe { _.alloc.free(copy); } }
             for (i of 0..pairs) {
                 const idx: usize = @intCast(order[i]);
                 copy[2 * i] = _.removals.items[2 * idx];
@@ -597,8 +597,8 @@ pub struct SourceRewrite {
 }
 
 fn sortOrder(alloc: std.mem.Allocator, values: []const i32, size: usize, stride: usize, bias: i32): ![]i32 {
-    let order = try alloc.alloc(i32, size);
-    errdefer alloc.free(order);
+    let order = try unsafe { alloc.alloc(i32, size) };
+    errdefer { unsafe { alloc.free(order); } }
     for (i of 0..size) order[i] = @intCast(i);
     if (size <= 16) {
         for (i of 1..size) {
@@ -612,8 +612,8 @@ fn sortOrder(alloc: std.mem.Allocator, values: []const i32, size: usize, stride:
         }
         return order;
     }
-    let next = try alloc.alloc(i32, size);
-    defer alloc.free(next);
+    let next = try unsafe { alloc.alloc(i32, size) };
+    defer { unsafe { alloc.free(next); } }
     let counts: [256]usize = undefined;
     let shift: u5 = 0;
     while (true) {
@@ -650,8 +650,8 @@ fn mergeEdits(alloc: std.mem.Allocator, writers: []const *Edits, out_keys: *std.
     for (ed of writers) total += ed.code.items.len;
     try out_keys.ensureTotalCapacity(alloc, total);
     try out_code.ensureTotalCapacity(alloc, total);
-    let next = try alloc.alloc(usize, writers.len);
-    defer alloc.free(next);
+    let next = try unsafe { alloc.alloc(usize, writers.len) };
+    defer { unsafe { alloc.free(next); } }
     for (i of 0..writers.len) next[i] = 0;
 
     while (true) {
@@ -691,7 +691,7 @@ fn mergeEdits(alloc: std.mem.Allocator, writers: []const *Edits, out_keys: *std.
 
 fn freeStoredCode(alloc: std.mem.Allocator, stored: StoredCode) {
     switch (stored) {
-        .many => |arr| alloc.free(arr),
+        .many => |arr| unsafe { alloc.free(arr) },
         else => {},
     }
 }
@@ -744,9 +744,8 @@ fn renders(alloc: std.mem.Allocator, slice: *Cut, owner: *Cut): !bool {
     let seen: std.AutoHashMapUnmanaged(usize, void) = .{};
     defer seen.deinit(alloc);
     try seen.put(alloc, unsafe { @intFromPtr(owner) }, {});
-    let walk: std.ArrayList(*Cut) = .empty;
-    defer walk.deinit(alloc);
-    try walk.append(alloc, owner);
+    let walk = ManagedVec<*Cut>.init(alloc);
+    try walk.push(owner);
 
     while (walk.items.len > 0) {
         const cur = walk.pop().?;
@@ -760,7 +759,7 @@ fn renders(alloc: std.mem.Allocator, slice: *Cut, owner: *Cut): !bool {
                 const key: usize = unsafe { @intFromPtr(by) };
                 if (!seen.contains(key)) {
                     try seen.put(alloc, key, {});
-                    try walk.append(alloc, by);
+                    try walk.push(by);
                 }
             }
         }

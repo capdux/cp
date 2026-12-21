@@ -3,6 +3,8 @@
 // Pure CP port of js-base64@3.9.8 backed by cap:base64.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Base64Variant, encodeAlloc, decodeAlloc } from "cap:base64";
 
 pub const version: []const u8 = "3.9.8";
@@ -39,47 +41,44 @@ fn isUrlB64Char(ch: u8): bool {
 
 /// Convert standard Base64 string to URL-and-filename-safe Base64 (RFC 4648 §5).
 pub fn mkUriSafe(allocator: std.mem.Allocator, src: []const u8) -> ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of src) {
         if (ch == '=') continue;
         if (ch == '+') {
-            try out.append(allocator, '-');
+            try out.appendByte('-');
         } else if (ch == '/') {
-            try out.append(allocator, '_');
+            try out.appendByte('_');
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Strip all characters outside `[A-Za-z0-9+/]`.
 pub fn tidyB64(allocator: std.mem.Allocator, s: []const u8) -> ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of s) {
         if (isStdB64Char(ch)) {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Normalize URL-safe Base64 (`-` -> `+`, `_` -> `/`) and strip non-Base64 characters.
 pub fn unURI(allocator: std.mem.Allocator, a: []const u8) -> ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of a) {
         if (ch == '-') {
-            try out.append(allocator, '+');
+            try out.appendByte('+');
         } else if (ch == '_') {
-            try out.append(allocator, '/');
+            try out.appendByte('/');
         } else if (isStdB64Char(ch)) {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Polyfill version of `btoa`: encodes a binary byte slice into standard Base64 via `cap:base64`.
@@ -100,12 +99,12 @@ pub fn fromUint8Array(allocator: std.mem.Allocator, u8a: []const u8, urlsafe: bo
 
 /// Deprecated UTF-16/UTF-8 compatibility helper (`utob`).
 pub fn utob(allocator: std.mem.Allocator, src: []const u8) -> ![]u8 {
-    return try allocator.dupe(u8, src);
+    return try unsafe { allocator.dupe(u8, src) };
 }
 
 /// Deprecated UTF-8/UTF-16 compatibility helper (`btou`).
 pub fn btou(allocator: std.mem.Allocator, src: []const u8) -> ![]u8 {
-    return try allocator.dupe(u8, src);
+    return try unsafe { allocator.dupe(u8, src) };
 }
 
 /// Converts a UTF-8-encoded string to a Base64 string.
@@ -130,17 +129,16 @@ pub fn encodeURL(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8
 
 /// Polyfill version of `atob`: decodes a Base64 string into raw binary bytes via `cap:base64`.
 pub fn atobPolyfill(allocator: std.mem.Allocator, asc: []const u8) -> anyerror![]u8 {
-    let cleaned = std.ArrayList(u8).empty;
-    defer cleaned.deinit(allocator);
+    let cleaned = OwnedBytes.init(allocator);
     for (ch of asc) {
         if (!isAsciiWhitespace(ch)) {
-            try cleaned.append(allocator, ch);
+            try cleaned.appendByte(ch);
         }
     }
 
     const s = cleaned.items;
     if (s.len == 0) {
-        return try allocator.alloc(u8, 0);
+        return try unsafe { allocator.alloc(u8, 0) };
     }
 
     let pad: usize = 0;
@@ -165,9 +163,9 @@ pub fn atobPolyfill(allocator: std.mem.Allocator, asc: []const u8) -> anyerror![
 
     const missingPad = (4 - (s.len & 3)) & 3;
     if (missingPad == 1) {
-        try cleaned.append(allocator, '=');
+        try cleaned.appendByte('=');
     } else if (missingPad == 2) {
-        try cleaned.appendSlice(allocator, "==");
+        try cleaned.appendSlice("==");
     }
 
     return decodeAlloc(allocator, cleaned.items, Base64Variant.Standard) catch |e| {
@@ -179,14 +177,14 @@ pub fn atobPolyfill(allocator: std.mem.Allocator, asc: []const u8) -> anyerror![
 /// Does what `window.atob` of web browsers do (tidies non-Base64 chars first).
 pub fn atob(allocator: std.mem.Allocator, asc: []const u8) -> anyerror![]u8 {
     const tidied = try tidyB64(allocator, asc);
-    defer allocator.free(tidied);
+    defer { unsafe { allocator.free(tidied); } }
     return try atobPolyfill(allocator, tidied);
 }
 
 /// Converts a Base64 string (standard or URL-safe) to a raw byte slice (`Uint8Array`).
 pub fn toUint8Array(allocator: std.mem.Allocator, src: []const u8) -> anyerror![]u8 {
     const normalized = try unURI(allocator, src);
-    defer allocator.free(normalized);
+    defer { unsafe { allocator.free(normalized); } }
     return try atobPolyfill(allocator, normalized);
 }
 

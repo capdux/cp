@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     FEATURE_ARROW_FUNCTION, FEATURE_PROMISE, FEATURE_SYMBOL,
     FEATURE_ARRAY_PROTOTYPE_VALUES, isFeatureEnabled,
@@ -48,26 +50,25 @@ pub fn emitFunctionString(
     body: []const u8,
     disabled_features: u32,
 ): ![]u8 {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     const use_arrow = isFeatureEnabled(disabled_features, FEATURE_ARROW_FUNCTION);
     if (use_arrow) {
-        try buf.append(allocator, '(');
+        try buf.appendByte('(');
     } else {
-        try buf.appendSlice(allocator, "function(");
+        try buf.appendSlice("function(");
     }
     let i: usize = 0;
     while (i < params.len) : (i += 1) {
-        if (i > 0) try buf.append(allocator, ',');
-        try buf.appendSlice(allocator, params[i]);
+        if (i > 0) try buf.appendByte(',');
+        try buf.appendSlice(params[i]);
     }
     if (use_arrow) {
-        try buf.appendSlice(allocator, ")=>{");
+        try buf.appendSlice(")=>{");
     } else {
-        try buf.appendSlice(allocator, "){");
+        try buf.appendSlice("){");
     }
-    try buf.appendSlice(allocator, body);
-    try buf.append(allocator, '}');
+    try buf.appendSlice(body);
+    try buf.appendByte('}');
     return try buf.toOwnedSlice(allocator);
 }
 

@@ -49,7 +49,7 @@ pub struct SortResult {
 
     pub fn deinit(*_) {
         if (_.items.len > 0) {
-            _.alloc.free(_.items);
+            unsafe { _.alloc.free(_.items); }
         }
     }
 
@@ -211,7 +211,7 @@ pub fn baseSortBy(
     const ctx = OrderSortCtx { orders: orders };
     std.sort.pdq(SortEntry, entries, ctx, entryLessThan);
 
-    let out = try alloc.alloc(*const JsValue, entries.len);
+    let out = try unsafe { alloc.alloc(*const JsValue, entries.len) };
     for (i of 0..entries.len) {
         out[i] = entries[i].value;
     }
@@ -263,7 +263,7 @@ pub fn baseOrderBy(
         return SortResult.empty(alloc);
     }
     const raw_values = try collectValues(alloc, collection);
-    defer alloc.free(raw_values);
+    defer { unsafe { alloc.free(raw_values); } }
 
     if (raw_values.len == 0) {
         return SortResult.empty(alloc);
@@ -272,18 +272,18 @@ pub fn baseOrderBy(
     const default_iters: []const SortIteratee = [SortIteratee.id()];
     const effective_iters: []const SortIteratee = if (iteratees.len > 0) iteratees else default_iters;
 
-    let entries = try alloc.alloc(SortEntry, raw_values.len);
+    let entries = try unsafe { alloc.alloc(SortEntry, raw_values.len) };
     let initialized: usize = 0;
     defer {
         for (k of 0..initialized) {
-            alloc.free(entries[k].criteria);
+            unsafe { alloc.free(entries[k].criteria); }
         }
-        alloc.free(entries);
+        unsafe { alloc.free(entries); }
     }
 
     for (idx of 0..raw_values.len) {
         const val = raw_values[idx];
-        let crit = try alloc.alloc(JsValue, effective_iters.len);
+        let crit = try unsafe { alloc.alloc(JsValue, effective_iters.len) };
         for (j of 0..effective_iters.len) {
             crit[j] = try evalSortIteratee(alloc, effective_iters[j], val);
         }
@@ -340,8 +340,8 @@ pub fn sortByProp(alloc: std.mem.Allocator, collection: *const JsValue, path: []
 
 /// Convenience wrapper: sort collection by multiple property paths in order (e.g. `["user", "age"]`).
 pub fn sortByProps(alloc: std.mem.Allocator, collection: *const JsValue, paths: []const []const u8): !SortResult {
-    let iters = try alloc.alloc(SortIteratee, paths.len);
-    defer alloc.free(iters);
+    let iters = try unsafe { alloc.alloc(SortIteratee, paths.len) };
+    defer { unsafe { alloc.free(iters); } }
     for (i of 0..paths.len) {
         iters[i] = SortIteratee.fromProp(paths[i]);
     }
@@ -369,7 +369,7 @@ pub fn sortByMatchesProperty(
 pub type TimesCallbackFn = fn(usize): JsValue;
 
 pub fn baseTimes(alloc: std.mem.Allocator, n: usize, f: TimesCallbackFn): ![]JsValue {
-    let out = try alloc.alloc(JsValue, n);
+    let out = try unsafe { alloc.alloc(JsValue, n) };
     for (i of 0..n) {
         out[i] = f(i);
     }

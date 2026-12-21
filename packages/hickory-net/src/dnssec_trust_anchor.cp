@@ -17,19 +17,19 @@ pub struct TrustAnchorKey {
     public_key: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, zone: []const u8, key_tag: u16, alg: DnssecAlgorithm, pub_key: []const u8): TrustAnchorKey! {
-        const z = alloc.dupe(u8, zone)?;
-        errdefer alloc.free(z);
+        const z = unsafe { alloc.dupe(u8, zone) }?;
+        errdefer { unsafe { alloc.free(z); } }
         return TrustAnchorKey{
             zone: z,
             key_tag: key_tag,
             algorithm: alg,
-            public_key: alloc.dupe(u8, pub_key)?,
+            public_key: unsafe { alloc.dupe(u8, pub_key) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.zone.len > 0) alloc.free(_.zone);
-        if (_.public_key.len > 0) alloc.free(_.public_key);
+        if (_.zone.len > 0) unsafe { alloc.free(_.zone); }
+        if (_.public_key.len > 0) unsafe { alloc.free(_.public_key); }
     }
 }
 
@@ -74,7 +74,7 @@ pub struct ValidationCacheEntry {
     expires_at_secs: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
     }
 }
 
@@ -122,7 +122,7 @@ pub struct ValidationCache {
             oldest.deinit(alloc);
         }
         _.entries.append(alloc, ValidationCacheEntry{
-            name: alloc.dupe(u8, name)?,
+            name: unsafe { alloc.dupe(u8, name) }?,
             rr_type: rr_type,
             proof: proof,
             expires_at_secs: now_secs +| ttl_secs,

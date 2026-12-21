@@ -1,5 +1,7 @@
 // Source: npm/text-segmentation@1.0.3 (https://github.com/niklasvh/text-segmentation, MIT) | Upstream LOC: 233 -> CP LOC: 252 (108.2%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     GraphemeCat,
     Graphemes,
@@ -53,20 +55,19 @@ pub fn toCodePoints(alloc: std.mem.Allocator, str: []const u8): ([]u32) ! anyerr
 
 /// Encode a slice of Unicode scalar code points into a UTF-8 byte slice.
 pub fn fromCodePoint(alloc: std.mem.Allocator, code_points: []const u32): ([]u8) ! anyerror {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let buf: [4]u8 = [0, 0, 0, 0];
     for (cp of code_points) {
         if (cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF)) {
             const n = std.unicode.utf8Encode(@intCast(cp), &buf) catch continue;
-            try out.appendSlice(alloc, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         } else {
             // Replacement character U+FFFD for invalid surrogate/out-of-range scalar
-            try out.appendSlice(alloc, "\xef\xbf\xbd");
+            try out.appendSlice("\xef\xbf\xbd");
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Map a Unicode scalar code point to its UAX #29 `GraphemeClass` via `unicode-segmentation`.

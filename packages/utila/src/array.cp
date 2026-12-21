@@ -90,8 +90,8 @@ pub fn pluckByCallback(list: *std.ArrayList(JsonValue), cb: *const fn (JsonValue
 
 pub fn pluckMultiple(alloc: std.mem.Allocator, list: *std.ArrayList(JsonValue), indexes: []const usize): !void {
     if (list.items.len == 0 || indexes.len == 0) return;
-    let sorted = try alloc.dupe(usize, indexes);
-    defer alloc.free(sorted);
+    let sorted = try unsafe { alloc.dupe(usize, indexes) };
+    defer { unsafe { alloc.free(sorted); } }
     std.mem.sort(usize, sorted, {}, std.sort.asc(usize));
     let removed_so_far: usize = 0;
     for (idx of sorted) {

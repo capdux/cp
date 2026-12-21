@@ -290,7 +290,7 @@ pub struct UnixNetEntry {
         const rest = sp.restTrimmed();
         let path_opt: ([]u8)? = null;
         if (rest.len > 0) {
-            path_opt = try alloc.dupe(u8, rest);
+            path_opt = try unsafe { alloc.dupe(u8, rest) };
         }
         return UnixNetEntry {
             ref_count: try parseHexU32(ref_s),
@@ -303,7 +303,7 @@ pub struct UnixNetEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (p := _.path) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
             _.path = null;
         }
     }
@@ -364,12 +364,12 @@ pub struct ARPEntry {
             hw_type: try parseHexU32(hw_t_s),
             flags: try parseHexU32(flg_s),
             hw_address: mac,
-            device: try alloc.dupe(u8, dev_s),
+            device: try unsafe { alloc.dupe(u8, dev_s) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.device.len > 0) { alloc.free(_.device); _.device = &.{}; }
+        if (_.device.len > 0) { unsafe { alloc.free(_.device); } _.device = &.{}; }
     }
 }
 
@@ -426,7 +426,7 @@ pub struct DeviceStatus {
         const dev_name = trimAscii(pair.left);
         let sp = SplitWhitespace.init(pair.right);
         return DeviceStatus {
-            name: try alloc.dupe(u8, dev_name),
+            name: try unsafe { alloc.dupe(u8, dev_name) },
             recv_bytes: try parseU64(sp.next() orelse return error.Incomplete),
             recv_packets: try parseU64(sp.next() orelse return error.Incomplete),
             recv_errs: try parseU64(sp.next() orelse return error.Incomplete),
@@ -447,7 +447,7 @@ pub struct DeviceStatus {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
     }
 }
 
@@ -504,7 +504,7 @@ pub struct RouteEntry {
         let sp = SplitWhitespace.init(line);
         const iface_s = sp.next() orelse return error.Incomplete;
         return RouteEntry {
-            iface: try alloc.dupe(u8, iface_s),
+            iface: try unsafe { alloc.dupe(u8, iface_s) },
             destination: try parseHexU32(sp.next() orelse return error.Incomplete),
             gateway: try parseHexU32(sp.next() orelse return error.Incomplete),
             flags: try parseHexU32(sp.next() orelse return error.Incomplete),
@@ -519,7 +519,7 @@ pub struct RouteEntry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.iface.len > 0) { alloc.free(_.iface); _.iface = &.{}; }
+        if (_.iface.len > 0) { unsafe { alloc.free(_.iface); } _.iface = &.{}; }
     }
 }
 
@@ -563,8 +563,8 @@ pub struct SnmpCounter {
     value: i64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.group.len > 0) { alloc.free(_.group); _.group = &.{}; }
-        if (_.key.len > 0) { alloc.free(_.key); _.key = &.{}; }
+        if (_.group.len > 0) { unsafe { alloc.free(_.group); } _.group = &.{}; }
+        if (_.key.len > 0) { unsafe { alloc.free(_.key); } _.key = &.{}; }
     }
 }
 
@@ -588,9 +588,9 @@ pub struct Snmp {
             while (k_tok := h_sp.next()) {
                 const v_tok = v_sp.next() orelse break;
                 const val = parseI64(v_tok) catch 0;
-                const grp_c = try alloc.dupe(u8, grp);
-                errdefer alloc.free(grp_c);
-                const key_c = try alloc.dupe(u8, k_tok);
+                const grp_c = try unsafe { alloc.dupe(u8, grp) };
+                errdefer { unsafe { alloc.free(grp_c); } }
+                const key_c = try unsafe { alloc.dupe(u8, k_tok) };
                 try out.counters.append(alloc, SnmpCounter { group: grp_c, key: key_c, value: val });
             }
         }
@@ -628,9 +628,9 @@ pub struct Snmp6 {
             const k = sp.next() orelse continue;
             const v_s = sp.next() orelse continue;
             const val = parseI64(v_s) catch 0;
-            const grp_c = try alloc.dupe(u8, "Snmp6");
-            errdefer alloc.free(grp_c);
-            const key_c = try alloc.dupe(u8, k);
+            const grp_c = try unsafe { alloc.dupe(u8, "Snmp6") };
+            errdefer { unsafe { alloc.free(grp_c); } }
+            const key_c = try unsafe { alloc.dupe(u8, k) };
             try out.counters.append(alloc, SnmpCounter { group: grp_c, key: key_c, value: val });
         }
         return out;

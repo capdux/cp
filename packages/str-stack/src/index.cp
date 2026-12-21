@@ -6,6 +6,8 @@
 // Ported 1:1 from Rust `str_stack` 0.1.1 to pure CP.
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// Size hint returned by `Iter.sizeHint()`.
 pub struct SizeHint {
     pub lower: usize,
@@ -107,7 +109,7 @@ pub struct Writer {
     /// Append formatted text to the string currently being built.
     pub fn writeFmt(*_, comptime fmt: []const u8, args: anytype): !void {
         const formatted = try std.fmt.allocPrint(_.stack.alloc, fmt, args);
-        defer _.stack.alloc.free(formatted);
+        defer { unsafe { _.stack.alloc.free(formatted); } }
         try _.stack.data.appendSlice(_.stack.alloc, formatted);
     }
 
@@ -148,15 +150,13 @@ pub struct StrStack {
     ///
     /// You will be able to push `bytes` bytes and create `strings` strings before reallocating.
     pub static fn withCapacity(alloc: std.mem.Allocator, bytes: usize, strings: usize): !StrStack {
-        let data_buf: std.ArrayList(u8) = .empty;
-        errdefer data_buf.deinit(alloc);
+        let data_buf = OwnedBytes.init(alloc);
         if (bytes > 0) {
-            try data_buf.ensureTotalCapacity(alloc, bytes);
+            try data_buf.reserve(bytes);
         }
 
-        let ends_buf: std.ArrayList(usize) = .empty;
-        errdefer ends_buf.deinit(alloc);
-        try ends_buf.ensureTotalCapacity(alloc, strings + 1);
+        let ends_buf = ManagedVec<usize>.init(alloc);
+        try ends_buf.reserve(strings + 1);
         // Putting the initial 0 sentinel avoids branch checks during indexing and iteration.
         ends_buf.appendAssumeCapacity(0);
 
@@ -175,9 +175,8 @@ pub struct StrStack {
 
     /// Clone this `StrStack` using `alloc`.
     pub fn clone(alloc: std.mem.Allocator): !StrStack {
-        let data_copy: std.ArrayList(u8) = .empty;
-        errdefer data_copy.deinit(alloc);
-        try data_copy.appendSlice(alloc, _.data.items);
+        let data_copy = OwnedBytes.init(alloc);
+        try data_copy.appendSlice(_.data.items);
 
         let ends_copy: std.ArrayList(usize) = .empty;
         errdefer ends_copy.deinit(alloc);
@@ -319,9 +318,8 @@ pub struct StrStack {
 
     /// Format the stack as a debug list `["a", "b", ...]` into a newly allocated string.
     pub fn formatDebug(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '[');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('[');
         let it = _.iter();
         let first = true;
         while (true) {
@@ -330,14 +328,14 @@ pub struct StrStack {
                 break;
             }
             if (!first) {
-                try out.appendSlice(alloc, ", ");
+                try out.appendSlice(", ");
             }
             first = false;
-            try out.append(alloc, '"');
-            try out.appendSlice(alloc, next_opt.?);
-            try out.append(alloc, '"');
+            try out.appendByte('"');
+            try out.appendSlice(next_opt.?);
+            try out.appendByte('"');
         }
-        try out.append(alloc, ']');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte(']');
+        return out.toOwnedSlice();
     }
 }

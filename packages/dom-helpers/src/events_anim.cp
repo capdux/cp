@@ -3,6 +3,8 @@ import { DomNode, DomEventFn, DomEventListener } from "./dom.cp";
 import { getStyle, setStyle, hyphenate, isTransform, parsePx } from "./style.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn addEventListener(node: *DomNode, event_type: []const u8, handler: DomEventFn, ctx: (*anyopaque)?, capture: bool): !void {
     try node.listeners.append(node.allocator, DomEventListener{
         .event_type = event_type,
@@ -95,35 +97,33 @@ pub struct AnimateProp {
 }
 
 pub fn animate(node: *DomNode, props: []const AnimateProp, duration_ms: u64, easing: []const u8): !void {
-    let css_props = std.ArrayListUnmanaged(u8).empty;
-    defer css_props.deinit(node.allocator);
-    let transforms = std.ArrayListUnmanaged(u8).empty;
-    defer transforms.deinit(node.allocator);
+    let css_props = OwnedBytes.init(node.allocator);
+    let transforms = OwnedBytes.init(node.allocator);
 
     for (p in props) {
         if (isTransform(p.name)) {
-            try transforms.appendSlice(node.allocator, p.name);
-            try transforms.append(node.allocator, '(');
-            try transforms.appendSlice(node.allocator, p.value);
-            try transforms.appendSlice(node.allocator, ") ");
+            try transforms.appendSlice(p.name);
+            try transforms.appendByte('(');
+            try transforms.appendSlice(p.value);
+            try transforms.appendSlice(") ");
         } else {
             try setStyle(node, p.name, p.value);
             const hyph = try hyphenate(node.allocator, p.name);
-            defer node.allocator.free(hyph);
-            if (css_props.items.len > 0) try css_props.appendSlice(node.allocator, ", ");
-            try css_props.appendSlice(node.allocator, hyph);
+            defer { unsafe { node.allocator.free(hyph); } }
+            if (css_props.items.len > 0) try css_props.appendSlice(", ");
+            try css_props.appendSlice(hyph);
         }
     }
     if (transforms.items.len > 0) {
         try setStyle(node, "transform", transforms.items);
-        if (css_props.items.len > 0) try css_props.appendSlice(node.allocator, ", ");
-        try css_props.appendSlice(node.allocator, "transform");
+        if (css_props.items.len > 0) try css_props.appendSlice(", ");
+        try css_props.appendSlice("transform");
     }
     if (duration_ms > 0) {
         try setStyle(node, "transition", css_props.items);
         const dur_s: f64 = @as(f64, @floatFromInt(duration_ms)) / 1000.0;
         const dur_str = try std.fmt.allocPrint(node.allocator, "{d:.3}s", .{dur_s});
-        defer node.allocator.free(dur_str);
+        defer { unsafe { node.allocator.free(dur_str); } }
         try setStyle(node, "transition-duration", dur_str);
         try setStyle(node, "transition-delay", "0s");
         try setStyle(node, "transition-timing-function", if (easing.len > 0) easing else "linear");

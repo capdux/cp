@@ -30,7 +30,7 @@ pub struct CarrierMap {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.owned_values.items.len) : (i += 1) {
-            allocator.free(_.owned_values.items[i]);
+            unsafe { allocator.free(_.owned_values.items[i]); }
         }
         _.owned_values.deinit(allocator);
         _.entries.deinit(allocator);
@@ -77,7 +77,7 @@ pub struct TraceContextPropagator {
         let sc = ctx.activeSpanContext();
         if (!sc.isValid()) { return; }
         let tp_arr = sc.formatTraceparent();
-        let tp_buf = try allocator.alloc(u8, 55);
+        let tp_buf = try unsafe { allocator.alloc(u8, 55) };
         let i: usize = 0;
         while (i < 55) : (i += 1) { tp_buf[i] = tp_arr[i]; }
         try carrier.setOwned(allocator, HEADER_TRACEPARENT, tp_buf);

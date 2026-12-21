@@ -2,6 +2,8 @@
 // PAC (Proxy Auto-Config) directive parser, credential sanitizer, SHA-1 cache, and proxy fallback routing.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { sha1 } from "cap:crypto";
 import { eqIgnoreCase } from "cap:ascii";
 
@@ -57,31 +59,30 @@ pub fn resolveServername(explicit_servername: ([]const u8)?, host: []const u8): 
 
 /// Sanitize embedded credentials in PAC proxy results (e.g. `PROXY user:pass@h:80` -> `PROXY <credentials>@h:80`).
 pub fn sanitizeProxyResultCredentials(allocator: std.mem.Allocator, result: []const u8): ![]u8 {
-    if (result.len == 0) return allocator.dupe(u8, "");
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    if (result.len == 0) return unsafe { allocator.dupe(u8, "") };
+    let out = OwnedBytes.init(allocator);
 
     let first = true;
     let it = std.mem.splitScalar(u8, result, ';');
     while (raw_part := it.next()) {
         const part = std.mem.trim(u8, raw_part, " \t\r\n");
         if (part.len == 0) continue;
-        if (!first) try out.appendSlice(allocator, "; ");
+        if (!first) try out.appendSlice("; ");
         first = false;
 
         if (sp := std.mem.indexOfAny(u8, part, " \t")) {
             const kw = part[0..sp];
             const rest = std.mem.trimStart(u8, part[sp..], " \t");
             if (at := std.mem.indexOfScalar(u8, rest, '@')) {
-                try out.appendSlice(allocator, kw);
-                try out.appendSlice(allocator, " <credentials>@");
-                try out.appendSlice(allocator, rest[at + 1 ..]);
+                try out.appendSlice(kw);
+                try out.appendSlice(" <credentials>@");
+                try out.appendSlice(rest[at + 1 ..]);
                 continue;
             }
         }
-        try out.appendSlice(allocator, part);
+        try out.appendSlice(part);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Parse a PAC `FindProxyForURL` result string into ordered `ProxyDirective` entries.
@@ -92,7 +93,7 @@ pub fn parsePacResult(
 ): !std.ArrayList(ProxyDirective) {
     let list = std.ArrayList(ProxyDirective).empty;
     errdefer {
-        for (d of list.items) allocator.free(d.target);
+        for (d of list.items) unsafe { allocator.free(d.target); }
         list.deinit(allocator);
     }
 
@@ -126,14 +127,14 @@ pub fn parsePacResult(
 
         try list.append(allocator, ProxyDirective{
             kind: kind,
-            target: try allocator.dupe(u8, target),
+            target: try unsafe { allocator.dupe(u8, target) },
         });
     }
 
     if (fallback_to_direct && !has_direct) {
         try list.append(allocator, ProxyDirective{
             kind: ProxyDirectiveKind.Direct,
-            target: try allocator.dupe(u8, ""),
+            target: try unsafe { allocator.dupe(u8, "") },
         });
     }
     return list;
@@ -149,16 +150,16 @@ pub struct PacProxyAgent {
     pub static fn init(allocator: std.mem.Allocator, raw_uri: []const u8, opts: PacOptions): !PacProxyAgent {
         const stripped = stripPacPrefix(raw_uri);
         return PacProxyAgent{
-            uri: try allocator.dupe(u8, stripped),
+            uri: try unsafe { allocator.dupe(u8, stripped) },
             opts: opts,
-            resolver_hash: try allocator.dupe(u8, ""),
+            resolver_hash: try unsafe { allocator.dupe(u8, "") },
             reload_count: 0,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.uri);
-        allocator.free(_.resolver_hash);
+        unsafe { allocator.free(_.uri); }
+        unsafe { allocator.free(_.resolver_hash); }
     }
 
     /// Update the cached PAC script if its SHA-1 digest changed; returns true on reload, false on cache hit.
@@ -167,8 +168,8 @@ pub struct PacProxyAgent {
         if (std.mem.eql(u8, _.resolver_hash, digest)) {
             return false;
         }
-        allocator.free(_.resolver_hash);
-        _.resolver_hash = try allocator.dupe(u8, digest);
+        unsafe { allocator.free(_.resolver_hash); }
+        _.resolver_hash = try unsafe { allocator.dupe(u8, digest) };
         _.reload_count += 1;
         return true;
     }

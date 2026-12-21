@@ -78,9 +78,9 @@ pub struct DispatchEntry {
     pub loaded: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.alias);
-        allocator.free(_.symbol_name);
-        allocator.free(_.group_name);
+        unsafe { allocator.free(_.alias); }
+        unsafe { allocator.free(_.symbol_name); }
+        unsafe { allocator.free(_.group_name); }
     }
 
     pub fn isCallable(): bool {
@@ -112,7 +112,7 @@ pub struct ApiGroupStatus {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.group_name);
+        unsafe { allocator.free(_.group_name); }
     }
 }
 
@@ -125,7 +125,7 @@ pub struct DynamicDispatchTable {
     pub static fn init(allocator: std.mem.Allocator, library_name: []const u8): !DynamicDispatchTable {
         return .{
             .entries = .empty,
-            .library_name = try allocator.dupe(u8, library_name),
+            .library_name = try unsafe { allocator.dupe(u8, library_name) },
         };
     }
 
@@ -156,9 +156,9 @@ pub struct DynamicDispatchTable {
             }
 
             try _.entries.append(allocator, .{
-                .alias = try allocator.dupe(u8, spec.alias),
-                .symbol_name = try allocator.dupe(u8, spec.symbol_name),
-                .group_name = try allocator.dupe(u8, spec.group_name),
+                .alias = try unsafe { allocator.dupe(u8, spec.alias) },
+                .symbol_name = try unsafe { allocator.dupe(u8, spec.symbol_name) },
+                .group_name = try unsafe { allocator.dupe(u8, spec.group_name) },
                 .ptr = resolved_ptr,
                 .required = spec.required,
                 .loaded = loaded_ok,
@@ -201,7 +201,7 @@ pub struct DynamicDispatchTable {
             }
         }
         return .{
-            .group_name = try allocator.dupe(u8, group_name),
+            .group_name = try unsafe { allocator.dupe(u8, group_name) },
             .total_symbols = total,
             .loaded_symbols = loaded,
             .required_missing = req_missing,
@@ -224,7 +224,7 @@ pub struct DynamicDispatchTable {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) _.entries.items[i].deinit(allocator);
         _.entries.deinit(allocator);
-        allocator.free(_.library_name);
+        unsafe { allocator.free(_.library_name); }
     }
 }
 
@@ -238,7 +238,7 @@ pub struct LibraryFallbackChain {
     }
 
     pub fn addCandidate(*_, allocator: std.mem.Allocator, name: []const u8): !void {
-        try _.candidates.append(allocator, try allocator.dupe(u8, name));
+        try _.candidates.append(allocator, try unsafe { allocator.dupe(u8, name) });
     }
 
     pub fn addPlatformBaseName(*_, allocator: std.mem.Allocator, base_name: []const u8): !void {
@@ -262,7 +262,7 @@ pub struct LibraryFallbackChain {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (c of _.candidates.items) allocator.free(c);
+        for (c of _.candidates.items) unsafe { allocator.free(c); }
         _.candidates.deinit(allocator);
     }
 }

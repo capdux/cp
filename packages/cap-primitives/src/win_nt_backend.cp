@@ -1,6 +1,8 @@
 // Windows NT status codes, path normalizer, symlink confinement classifier, and FindData layout
 // (mirrors src/windows/fs/open_unchecked.rs, dir_entry_inner.rs, stat_impl.rs, symlink.rs).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { CapErrorKind, CapIoError } from "./errors.cp";
 import { FileType } from "./fs_types.cp";
 import {
@@ -144,8 +146,7 @@ pub fn normalizeWinRelPathAlloc(allocator: std.mem.Allocator, raw_path: []const 
         return CapIoError.AbsolutePathNotAllowed;
     }
 
-    let stack: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<[]const u8>.init(allocator);
 
     let pos: usize = 0;
     while (pos < raw_path.len) {
@@ -169,11 +170,11 @@ pub fn normalizeWinRelPathAlloc(allocator: std.mem.Allocator, raw_path: []const 
             continue;
         }
         try validateWinComponent(seg);
-        try stack.append(allocator, seg);
+        try stack.push(seg);
     }
 
     if (stack.items.len == 0) {
-        return allocator.dupe(u8, ".");
+        return unsafe { allocator.dupe(u8, ".") };
     }
 
     let total: usize = 0;
@@ -184,7 +185,7 @@ pub fn normalizeWinRelPathAlloc(allocator: std.mem.Allocator, raw_path: []const 
         i += 1;
     }
 
-    let out = try allocator.alloc(u8, total);
+    let out = try unsafe { allocator.alloc(u8, total) };
     let cur: usize = 0;
     let j: usize = 0;
     while (j < stack.items.len) {
@@ -217,7 +218,7 @@ pub struct WinFindData {
         reparse_tag: u32,
         file_size: u64,
     ): WinFindData! {
-        const dup = try allocator.dupe(u8, name);
+        const dup = try unsafe { allocator.dupe(u8, name) };
         return .{
             .file_attributes = attrs,
             .creation_time = .{},
@@ -230,7 +231,7 @@ pub struct WinFindData {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.file_name);
+        unsafe { allocator.free(_.file_name); }
     }
 
     pub fn fileType(): FileType {

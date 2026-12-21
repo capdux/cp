@@ -35,9 +35,9 @@ pub struct BalloonNotification {
         icon_kind: BalloonIconKind,
         timeout_ms: u32,
     ): !BalloonNotification {
-        const t = try allocator.dupe(u8, title);
-        errdefer allocator.free(t);
-        const b = try allocator.dupe(u8, body);
+        const t = try unsafe { allocator.dupe(u8, title) };
+        errdefer { unsafe { allocator.free(t); } }
+        const b = try unsafe { allocator.dupe(u8, body) };
         return BalloonNotification {
             title: t,
             body: b,
@@ -48,8 +48,8 @@ pub struct BalloonNotification {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.title);
-        allocator.free(_.body);
+        unsafe { allocator.free(_.title); }
+        unsafe { allocator.free(_.body); }
     }
 }
 

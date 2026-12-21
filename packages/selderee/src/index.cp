@@ -1,5 +1,7 @@
 // Source: npm/selderee@0.12.0 (https://github.com/mxxii/selderee, MIT) | Upstream LOC: 447 -> CP LOC: 504 (112.8%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Specificity,
     compareSpecificity,
@@ -148,21 +150,21 @@ fn flattenCompound(allocator: std.mem.Allocator, comp: CompoundSelector, steps: 
 }
 
 fn buildChain(allocator: std.mem.Allocator, steps: []const Step, vctr: ValueContainer): ![]DecisionTreeNode {
-    let cur = try allocator.alloc(DecisionTreeNode, 1);
+    let cur = try unsafe { allocator.alloc(DecisionTreeNode, 1) };
     cur[0] = DecisionTreeNode{ .kind = .Terminal, .valueContainer = vctr };
     let idx: usize = steps.len;
     while (idx > 0) {
         idx -= 1;
         const st = steps[idx];
-        let next = try allocator.alloc(DecisionTreeNode, 1);
+        let next = try unsafe { allocator.alloc(DecisionTreeNode, 1) };
         next[0] = switch (st.kind) {
             .TagName => blk: {
-                let vs = try allocator.alloc(VariantNode, 1);
+                let vs = try unsafe { allocator.alloc(VariantNode, 1) };
                 vs[0] = VariantNode{ .value = st.value, .cont = cur };
                 break :blk DecisionTreeNode{ .kind = .TagName, .variants = vs };
             },
             .AttrValue => blk: {
-                let ms = try allocator.alloc(MatcherNode, 1);
+                let ms = try unsafe { allocator.alloc(MatcherNode, 1) };
                 ms[0] = MatcherNode{ .matcher = st.matcher, .value = st.value, .modifier = st.modifier, .cont = cur };
                 break :blk DecisionTreeNode{ .kind = .AttrValue, .name = st.name, .matchers = ms };
             },
@@ -295,26 +297,25 @@ fn combStr(c: CombinatorKind): []const u8 {
 }
 
 fn prefixItems(allocator: std.mem.Allocator, tpl: LineTemplate, items: []const []u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < items.len) {
-        if (i > 0) try out.append(allocator, '\n');
+        if (i > 0) try out.appendByte('\n');
         const is_tail = i + 1 == items.len;
-        try out.appendSlice(allocator, if (is_tail) tpl.tail_head else tpl.mid_head);
+        try out.appendSlice(if (is_tail) tpl.tail_head else tpl.mid_head);
         let it = std.mem.splitScalar(u8, items[i], '\n');
         let first = true;
         while (line := it.next()) {
             if (!first) {
-                try out.append(allocator, '\n');
-                try out.appendSlice(allocator, if (is_tail) tpl.tail_body else tpl.mid_body);
+                try out.appendByte('\n');
+                try out.appendSlice(if (is_tail) tpl.tail_body else tpl.mid_body);
             }
-            try out.appendSlice(allocator, line);
+            try out.appendSlice(line);
             first = false;
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn treeifyNode(allocator: std.mem.Allocator, node: *const DecisionTreeNode): ![]u8 {
@@ -323,60 +324,60 @@ fn treeifyNode(allocator: std.mem.Allocator, node: *const DecisionTreeNode): ![]
             node.valueContainer.index, node.valueContainer.specificity[0], node.valueContainer.specificity[1], node.valueContainer.specificity[2], node.valueContainer.value,
         }),
         .TagName => {
-            let rendered = try allocator.alloc([]u8, node.variants.len);
-            defer { for (r of rendered) allocator.free(r); allocator.free(rendered); }
+            let rendered = try unsafe { allocator.alloc([]u8, node.variants.len) };
+            defer { for (r of rendered) unsafe { allocator.free(r); } unsafe { allocator.free(rendered); } }
             let i: usize = 0;
             for (v of node.variants) {
                 const sub = try treeifyArray(allocator, v.cont, HEAVY_LINES);
-                defer allocator.free(sub);
+                defer { unsafe { allocator.free(sub); } }
                 rendered[i] = try std.fmt.allocPrint(allocator, "◇ = {s}\n{s}", .{ v.value, sub });
                 i += 1;
             }
             const body = try prefixItems(allocator, DOUBLE_LINES, rendered);
-            defer allocator.free(body);
+            defer { unsafe { allocator.free(body); } }
             return std.fmt.allocPrint(allocator, "◻ Tag name\n{s}", .{body});
         },
         .AttrValue => {
-            let rendered = try allocator.alloc([]u8, node.matchers.len);
-            defer { for (r of rendered) allocator.free(r); allocator.free(rendered); }
+            let rendered = try unsafe { allocator.alloc([]u8, node.matchers.len) };
+            defer { for (r of rendered) unsafe { allocator.free(r); } unsafe { allocator.free(rendered); } }
             let i: usize = 0;
             for (m of node.matchers) {
                 const sub = try treeifyArray(allocator, m.cont, HEAVY_LINES);
-                defer allocator.free(sub);
+                defer { unsafe { allocator.free(sub); } }
                 const mod_s: []const u8 = if (md := m.modifier) (if (md == .i) " i" else " s") else "";
                 rendered[i] = try std.fmt.allocPrint(allocator, "◈ {s} \"{s}\"{s}\n{s}", .{ matcherStr(m.matcher), m.value, mod_s, sub });
                 i += 1;
             }
             const body = try prefixItems(allocator, DOUBLE_LINES, rendered);
-            defer allocator.free(body);
+            defer { unsafe { allocator.free(body); } }
             return std.fmt.allocPrint(allocator, "▣ Attr value: {s}\n{s}", .{ node.name, body });
         },
         .AttrPresence => {
             const sub = try treeifyArray(allocator, node.cont, HEAVY_LINES);
-            defer allocator.free(sub);
+            defer { unsafe { allocator.free(sub); } }
             return std.fmt.allocPrint(allocator, "◨ Attr presence: {s}\n{s}", .{ node.name, sub });
         },
         .PseudoClass => {
             const sub = try treeifyArray(allocator, node.cont, HEAVY_LINES);
-            defer allocator.free(sub);
+            defer { unsafe { allocator.free(sub); } }
             return std.fmt.allocPrint(allocator, "◪ Pseudo-class: {s}\n{s}", .{ node.name, sub });
         },
         .PushElement => {
             const sub = try treeifyArray(allocator, node.cont, THIN_LINES);
-            defer allocator.free(sub);
+            defer { unsafe { allocator.free(sub); } }
             return std.fmt.allocPrint(allocator, "◉ Push element: {s}\n{s}", .{ combStr(node.combinator), sub });
         },
         .PopElement => {
             const sub = try treeifyArray(allocator, node.cont, THIN_LINES);
-            defer allocator.free(sub);
+            defer { unsafe { allocator.free(sub); } }
             return std.fmt.allocPrint(allocator, "◌ Pop element\n{s}", .{sub});
         },
     };
 }
 
 fn treeifyArray(allocator: std.mem.Allocator, nodes: []const DecisionTreeNode, tpl: LineTemplate): ![]u8 {
-    let rendered = try allocator.alloc([]u8, nodes.len);
-    defer { for (r of rendered) allocator.free(r); allocator.free(rendered); }
+    let rendered = try unsafe { allocator.alloc([]u8, nodes.len) };
+    defer { for (r of rendered) unsafe { allocator.free(r); } unsafe { allocator.free(rendered); } }
     let i: usize = 0;
     for (n of nodes) { rendered[i] = try treeifyNode(allocator, &n); i += 1; }
     return prefixItems(allocator, tpl, rendered);
@@ -384,7 +385,7 @@ fn treeifyArray(allocator: std.mem.Allocator, nodes: []const DecisionTreeNode, t
 
 pub fn treeify(allocator: std.mem.Allocator, nodes: []const DecisionTreeNode): ![]u8 {
     const body = try treeifyArray(allocator, nodes, THIN_LINES);
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return std.fmt.allocPrint(allocator, "▽\n{s}", .{body});
 }
 
@@ -493,7 +494,7 @@ pub struct Picker {
     }
     pub fn pick1(allocator: std.mem.Allocator, el: *const DomElement, prefer_first: bool): !([]const u8)? {
         const results = try evaluateTree(allocator, _.branches, el);
-        defer allocator.free(results);
+        defer { unsafe { allocator.free(results); } }
         if (results.len == 0) return null;
         let best = results[0];
         for (next of results[1..]) {

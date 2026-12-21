@@ -41,7 +41,7 @@ pub struct BuildkitChannel {
     ): !BuildkitChannel {
         return BuildkitChannel {
             endpoint_kind: kind,
-            endpoint_uri: try alloc.dupe(u8, uri),
+            endpoint_uri: try unsafe { alloc.dupe(u8, uri) },
             timeout_secs: 300,
             max_decoding_message_size: 16 * 1024 * 1024,
         };
@@ -49,7 +49,7 @@ pub struct BuildkitChannel {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.endpoint_uri.len > 0) {
-            alloc.free(_.endpoint_uri);
+            unsafe { alloc.free(_.endpoint_uri); }
             _.endpoint_uri = [];
         }
     }
@@ -97,8 +97,8 @@ pub struct ControlSolveResponse {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.exporter_response.items.len) {
-            alloc.free(_.exporter_response.items[i].key);
-            alloc.free(_.exporter_response.items[i].value);
+            unsafe { alloc.free(_.exporter_response.items[i].key); }
+            unsafe { alloc.free(_.exporter_response.items[i].value); }
             i += 1;
         }
         _.exporter_response.deinit(alloc);

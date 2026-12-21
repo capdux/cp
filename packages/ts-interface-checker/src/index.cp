@@ -265,7 +265,7 @@ export struct CheckerSuite {
     pub fn deinit(*_) {
         _.checkers.deinit();
         _.suite.deinit();
-        _.allocator.destroy(_.suite);
+        unsafe { _.allocator.destroy(_.suite); }
     }
 
     pub fn get(type_name: []const u8): Checker? {
@@ -279,8 +279,8 @@ export struct CheckerSuite {
 
 /// Combines one or more NamedTypeEntry slices into a CheckerSuite.
 export fn createCheckers(allocator: std.mem.Allocator, entries: []const NamedTypeEntry): !CheckerSuite {
-    let suite = try allocator.create(TypeSuite);
-    errdefer allocator.destroy(suite);
+    let suite = try unsafe { allocator.create(TypeSuite) };
+    errdefer { unsafe { allocator.destroy(suite); } }
     suite.* = TypeSuite.init(allocator);
     errdefer suite.deinit();
 

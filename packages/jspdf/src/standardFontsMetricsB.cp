@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 Standard 14 PDF Font Metrics (Part B: Times-Italic/BoldItalic, Courier, Symbol, ZapfDingbats & lookup).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     CharWidthEntry,
     KerningPair,
@@ -956,17 +958,16 @@ pub fn unicodeToMacRoman(cp: u21): u8 {
 
 /// Convert a UTF-8 string to WinAnsiEncoding bytes.
 pub fn encodeWinAnsi(alloc: std.mem.Allocator, utf8_text: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_text.len) {
         const seq_len = std.unicode.utf8ByteSequenceLength(utf8_text[i]) catch 1;
         const end = @min(i + seq_len, utf8_text.len);
         const cp: u21 = std.unicode.utf8Decode(utf8_text[i..end]) catch utf8_text[i];
-        try out.append(alloc, unicodeToWinAnsi(cp));
+        try out.appendByte(unicodeToWinAnsi(cp));
         i = end;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Lookup a character's advance width in a StandardFontMetrics table (normalized to 1pt font size).

@@ -56,7 +56,7 @@ pub struct ConfigSpec {
             first = false;
             try out.appendSlice(alloc, "\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
-            defer alloc.free(lj);
+            defer { unsafe { alloc.free(lj); } }
             try out.appendSlice(alloc, lj);
         }
         if (d := _.data) {
@@ -72,7 +72,7 @@ pub struct ConfigSpec {
             if (tpl.options.len > 0) {
                 try out.appendSlice(alloc, ",\"Options\":");
                 const oj = try serializeStringMapJsonAlloc(alloc, tpl.options);
-                defer alloc.free(oj);
+                defer { unsafe { alloc.free(oj); } }
                 try out.appendSlice(alloc, oj);
             }
             try out.append(alloc, '}');
@@ -104,7 +104,7 @@ pub struct ListConfigsOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -135,7 +135,7 @@ pub fn buildListConfigsRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/configs", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/configs", null);
@@ -148,7 +148,7 @@ pub fn buildCreateConfigRequest(
     spec: ConfigSpec,
 ): !BuildRequestResult {
     const body = try spec.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, "/configs/create", null, body);
 }
 
@@ -161,7 +161,7 @@ pub fn buildCreateConfigFromBytesRequest(
     labels: []const StringPair,
 ): !BuildRequestResult {
     const b64 = try base64StandardEncodeAlloc(alloc, raw_data);
-    defer alloc.free(b64);
+    defer { unsafe { alloc.free(b64); } }
     let spec = ConfigSpec.init(name, b64);
     spec.labels = labels;
     return buildCreateConfigRequest(alloc, docker, spec);
@@ -174,9 +174,9 @@ pub fn buildInspectConfigRequest(
     config_id: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, config_id);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/configs/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -187,9 +187,9 @@ pub fn buildDeleteConfigRequest(
     config_id: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, config_id);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/configs/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildDelete(alloc, path, null);
 }
 
@@ -202,12 +202,12 @@ pub fn buildUpdateConfigRequest(
     options: UpdateConfigOptions,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, config_id);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/configs/{s}/update", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     const body = try spec.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, path, qs, body);
 }

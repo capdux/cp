@@ -1,6 +1,8 @@
 // Extended DOM tree operations, normalization, deep equality, statistics, and full validator.
 // Mirrors crates.io/dom_query dom_tree/{ops,validation,helpers}.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isHtmlWhitespace, containsWhitespaceToken } from "./entities.cp";
 import { NodeId, NodeKind, TreeNode } from "./node_data.cp";
 import { Tree, ValidationError, ValidationErrorKind } from "./tree.cp";
@@ -85,13 +87,12 @@ pub fn validateTreeFull(alloc: std.mem.Allocator, tree: *const Tree): !Validatio
     }
 
     const total = tree.nodeCount();
-    let visited = try alloc.alloc(bool, total);
-    defer alloc.free(visited);
+    let visited = try unsafe { alloc.alloc(bool, total) };
+    defer { unsafe { alloc.free(visited); } }
     @memset(visited, false);
 
-    let stack: std.ArrayListUnmanaged(NodeId) = .empty;
-    defer stack.deinit(alloc);
-    try stack.append(alloc, tree.rootId());
+    let stack = ManagedVec<NodeId>.init(alloc);
+    try stack.push(tree.rootId());
 
     let seen_ids: std.StringHashMapUnmanaged(u8) = .empty;
     defer seen_ids.deinit(alloc);
@@ -183,7 +184,7 @@ pub fn validateTreeFull(alloc: std.mem.Allocator, tree: *const Tree): !Validatio
                     };
                 }
             }
-            try stack.append(alloc, cid);
+            try stack.push(cid);
             prev = cid;
             child = cn.next_sibling;
         }
@@ -213,10 +214,10 @@ pub fn normalizeTextNodes(tree: *Tree, root_id: NodeId): !usize {
                 if (nn.isText()) {
                     const t1 = cn.data.text;
                     const t2 = nn.data.text;
-                    let comb = try tree.alloc.alloc(u8, t1.len + t2.len);
+                    let comb = try unsafe { tree.alloc.alloc(u8, t1.len + t2.len) };
                     @memcpy(comb[0..t1.len], t1);
                     @memcpy(comb[t1.len..], t2);
-                    if (t1.len > 0) tree.alloc.free(t1);
+                    if (t1.len > 0) unsafe { tree.alloc.free(t1); }
                     tree.nodes.items[cid.value].data.text = comb;
                     tree.removeFromParent(nid);
                     merged += 1;

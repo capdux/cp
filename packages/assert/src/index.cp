@@ -176,9 +176,9 @@ pub fn failWith(
 pub fn ifError(alloc: std.mem.Allocator, val: Value): !AssertResult {
     if (val.isNullish()) return AssertResult.pass();
     const inspected = try inspectValue(alloc, val, false);
-    defer alloc.free(inspected);
+    defer { unsafe { alloc.free(inspected); } }
     const full_msg = try std.fmt.allocPrint(alloc, "ifError got unwanted exception: {s}", .{ inspected });
-    defer alloc.free(full_msg);
+    defer { unsafe { alloc.free(full_msg); } }
     return makeFailure(alloc, val, Value.nil(), "ifError", full_msg);
 }
 
@@ -552,7 +552,7 @@ pub struct CallTracker {
 
     pub fn verify(alloc: std.mem.Allocator): !AssertResult {
         const failed_calls = try _.report(alloc);
-        defer alloc.free(failed_calls);
+        defer { unsafe { alloc.free(failed_calls); } }
         if (failed_calls.len == 0) return AssertResult.pass();
         const first = failed_calls[0];
         const msg = try std.fmt.allocPrint(
@@ -560,7 +560,7 @@ pub struct CallTracker {
             "Expected the {s} function to be executed {d} time(s) but was executed {d} time(s).",
             .{ first.name, first.expected, first.actual },
         );
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         return makeFailure(
             alloc,
             Value.int(@intCast(first.actual)),

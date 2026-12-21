@@ -237,9 +237,9 @@ pub fn fsSize(allocator: std.mem.Allocator): ![]FsSizeData {
 
     if (comptime builtin.os.tag == .linux) {
         const text = readFileAlloc(allocator, "/proc/mounts", 256 * 1024) catch return list.toOwnedSlice(allocator);
-        defer allocator.free(text);
+        defer { unsafe { allocator.free(text); } }
         const mounts = parseProcMounts(allocator, text, false)?;
-        defer allocator.free(mounts);
+        defer { unsafe { allocator.free(mounts); } }
 
         for (m of mounts) {
             let item = FsSizeData{};
@@ -351,7 +351,7 @@ pub fn parseProcDiskStatsIo(text: []const u8): DisksIoData {
 pub fn fsStats(allocator: std.mem.Allocator): FsStatsData {
     if (comptime builtin.os.tag == .linux) {
         const text = readFileAlloc(allocator, "/proc/diskstats", 256 * 1024) catch return FsStatsData{};
-        defer allocator.free(text);
+        defer { unsafe { allocator.free(text); } }
         return parseProcDiskStatsFs(text);
     }
     return FsStatsData{};
@@ -361,7 +361,7 @@ pub fn fsStats(allocator: std.mem.Allocator): FsStatsData {
 pub fn disksIO(allocator: std.mem.Allocator): DisksIoData {
     if (comptime builtin.os.tag == .linux) {
         const text = readFileAlloc(allocator, "/proc/diskstats", 256 * 1024) catch return DisksIoData{};
-        defer allocator.free(text);
+        defer { unsafe { allocator.free(text); } }
         return parseProcDiskStatsIo(text);
     }
     return DisksIoData{};

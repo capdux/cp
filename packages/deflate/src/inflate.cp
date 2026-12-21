@@ -288,7 +288,7 @@ pub fn inflateBytesZlib(allocator: std.mem.Allocator, compressed: []const u8): !
 
     const payload = compressed[2 .. compressed.len - 4];
     const out = try inflateBytes(allocator, payload);
-    errdefer allocator.free(out);
+    errdefer { unsafe { allocator.free(out); } }
 
     const expected: u32 = (@as(u32, compressed[compressed.len - 4]) << 24) |
         (@as(u32, compressed[compressed.len - 3]) << 16) |
@@ -326,7 +326,7 @@ pub fn inflateBytesGzip(allocator: std.mem.Allocator, compressed: []const u8): !
 
     const payload = compressed[pos .. compressed.len - 8];
     const out = try inflateBytes(allocator, payload);
-    errdefer allocator.free(out);
+    errdefer { unsafe { allocator.free(out); } }
 
     const t = compressed[compressed.len - 8 ..];
     const expected_crc: u32 = @as(u32, t[0]) | (@as(u32, t[1]) << 8) | (@as(u32, t[2]) << 16) | (@as(u32, t[3]) << 24);

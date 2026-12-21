@@ -4,6 +4,8 @@
 // lookup, lexicographical ordering, and fast prefix queries.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 // ============================================================================
@@ -337,8 +339,7 @@ pub struct CritbitTreeMap<V> {
         }
 
         // Collect all leaves under `top` and double-check prefix match
-        let raw: std.ArrayListUnmanaged(CritbitEntry<V>) = .empty;
-        defer raw.deinit(allocator);
+        let raw = ManagedVec<CritbitEntry<V>>.init(allocator);
         try _.collectSubtree(allocator, top, *raw);
         let i: usize = 0;
         while (i < raw.items.len) : (i += 1) {
@@ -361,8 +362,8 @@ pub struct CritbitTreeMap<V> {
     /// Return all keys sorted in ascending lexicographical order.
     pub fn keys(allocator: std.mem.Allocator): ([][]const u8)! {
         const all = try _.entries(allocator);
-        defer allocator.free(all);
-        let out = try allocator.alloc([]const u8, all.len);
+        defer { unsafe { allocator.free(all); } }
+        let out = try unsafe { allocator.alloc([]const u8, all.len) };
         let i: usize = 0;
         while (i < all.len) : (i += 1) {
             out[i] = all[i].key;
@@ -399,8 +400,8 @@ pub struct FixedCritbitTreeMap<V> {
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): FixedCritbitTreeMap<V>! {
         const cap = if (capacity == 0) 1 else capacity;
         const max_nodes = cap * 2;
-        let nodes = try allocator.alloc(CritbitNode(V), max_nodes);
-        let free_slots = try allocator.alloc(usize, max_nodes);
+        let nodes = try unsafe { allocator.alloc(CritbitNode(V), max_nodes) };
+        let free_slots = try unsafe { allocator.alloc(usize, max_nodes) };
         @memset(free_slots, 0);
         return FixedCritbitTreeMap<V>{
             nodes: nodes,
@@ -416,8 +417,8 @@ pub struct FixedCritbitTreeMap<V> {
 
     /// Free pre-allocated node buffers.
     pub fn deinit(*_) {
-        _.allocator.free(_.nodes);
-        _.allocator.free(_.free_slots);
+        unsafe { _.allocator.free(_.nodes); }
+        unsafe { _.allocator.free(_.free_slots); }
         _.nodes = [];
         _.free_slots = [];
         _.capacity = 0;

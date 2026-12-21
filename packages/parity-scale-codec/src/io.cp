@@ -3,6 +3,8 @@
 // `DepthTrackingInput`, `MemTrackingInput`, `PrefixInput`, `DecodeFinished`, and `TypeInfo`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     DECODE_MAX_DEPTH_MSG,
     DECODE_OOM_MSG,
@@ -309,8 +311,8 @@ pub struct VecOutput {
     }
 
     pub static fn initCapacity(allocator: std.mem.Allocator, cap: usize): !VecOutput {
-        let list: std.ArrayListUnmanaged(u8) = .empty;
-        try list.ensureTotalCapacity(allocator, cap);
+        let list = OwnedBytes.init(allocator);
+        try list.reserve(cap);
         return VecOutput {
             allocator: allocator,
             buf: list,

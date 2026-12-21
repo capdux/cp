@@ -1,5 +1,7 @@
 // packages/epaint/src/text/text_layout_ext.cp — Extended text layout utilities: line break analysis, elision, selection geometry, decoration meshes, cursor navigation & tab expansion (epaint::text::text_layout)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Align, Pos2, pos2, Rect, Vec2, vec2 } from "../../../emath/src/index.cp";
 import { Color32 } from "../../../ecolor/src/index.cp";
 import { Mesh, Vertex, WHITE_UV } from "../mesh.cp";
@@ -97,17 +99,16 @@ pub fn elideTextToChars(
     ellipsis: []const u8,
 ): []u8! {
     // Collect byte offsets of each codepoint boundary
-    let offsets: std.ArrayListUnmanaged(usize) = .empty;
-    defer offsets.deinit(alloc);
+    let offsets = ManagedVec<usize>.init(alloc);
     let bi: usize = 0;
-    try offsets.append(alloc, 0);
+    try offsets.push(0);
     while (bi < text.len) {
         if (nextCodepoint(text, &bi) == null) break;
-        try offsets.append(alloc, bi);
+        try offsets.push(bi);
     }
     const total_chars = offsets.items.len - 1;
     if (total_chars <= max_chars) {
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
 
     // Count ellipsis codepoints
@@ -126,36 +127,35 @@ pub fn elideTextToChars(
             if (nextCodepoint(ellipsis, &cut) == null) break;
             cnt += 1;
         }
-        return try alloc.dupe(u8, ellipsis[0..cut]);
+        return try unsafe { alloc.dupe(u8, ellipsis[0..cut]) };
     }
 
     const keep = max_chars - ell_chars;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     switch (mode) {
         .End => {
             const cut_b = offsets.items[keep];
-            try out.appendSlice(alloc, text[0..cut_b]);
-            try out.appendSlice(alloc, ellipsis);
+            try out.appendSlice(text[0..cut_b]);
+            try out.appendSlice(ellipsis);
         },
         .Start => {
             const start_c = total_chars - keep;
             const start_b = offsets.items[start_c];
-            try out.appendSlice(alloc, ellipsis);
-            try out.appendSlice(alloc, text[start_b..]);
+            try out.appendSlice(ellipsis);
+            try out.appendSlice(text[start_b..]);
         },
         .Middle => {
             const head_c = (keep + 1) / 2;
             const tail_c = keep - head_c;
             const head_b = offsets.items[head_c];
             const tail_b = offsets.items[total_chars - tail_c];
-            try out.appendSlice(alloc, text[0..head_b]);
-            try out.appendSlice(alloc, ellipsis);
-            try out.appendSlice(alloc, text[tail_b..]);
+            try out.appendSlice(text[0..head_b]);
+            try out.appendSlice(ellipsis);
+            try out.appendSlice(text[tail_b..]);
         },
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Summary metrics computed over a laid-out `Galley`.
@@ -444,8 +444,7 @@ pub struct TabStopConfig {
 /// Expand all `\t` characters in `text` to aligned columns using `cfg`.
 pub fn expandTabsToColumns(alloc: std.mem.Allocator, text: []const u8, cfg: TabStopConfig): []u8! {
     const tw = @max(1, cfg.tab_width);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let col: usize = 0;
     for (b of text) {
@@ -453,19 +452,19 @@ pub fn expandTabsToColumns(alloc: std.mem.Allocator, text: []const u8, cfg: TabS
             const spaces = tw - (col % tw);
             for (sp_i of 0..spaces) {
                 * = sp_i;
-                try out.append(alloc, cfg.fill_byte);
+                try out.appendByte(cfg.fill_byte);
             }
             col += spaces;
         } else if (b == '\n') {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             col = 0;
         } else {
-            try out.append(alloc, b);
+            try out.appendByte(b);
             // Count only UTF-8 leading bytes toward column index
             if ((b & 0xC0) != 0x80) col += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Map a 2D logical point `pos` inside `galley` to the nearest `LayoutCursor` (row + column).

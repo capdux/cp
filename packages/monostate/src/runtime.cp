@@ -158,7 +158,7 @@ pub const MonostateValue = union(enum) {
 
     pub fn display(allocator: std.mem.Allocator): ([]u8)! {
         switch (_.*) {
-            .bool_val => |v| return allocator.dupe(u8, if (v) "true" else "false"),
+            .bool_val => |v| return unsafe { allocator.dupe(u8, if (v) "true" else "false") },
             .char_val => |v| return encodeCharUtf8(allocator, v),
             .u8_val => |v| return formatUnsignedRadix(allocator, v, 10, false, ""),
             .u16_val => |v| return formatUnsignedRadix(allocator, v, 10, false, ""),
@@ -170,7 +170,7 @@ pub const MonostateValue = union(enum) {
             .i32_val => |v| return formatSignedDec(allocator, v),
             .i64_val => |v| return formatSignedDec(allocator, v),
             .i128_val => |v| return formatSignedDec(allocator, v),
-            .str_val => |v| return allocator.dupe(u8, v),
+            .str_val => |v| return unsafe { allocator.dupe(u8, v) },
         }
     }
 
@@ -224,7 +224,7 @@ pub const MonostateValue = union(enum) {
         switch (_.*) {
             .char_val => |v| {
                 const utf8 = try encodeCharUtf8(allocator, v);
-                defer allocator.free(utf8);
+                defer { unsafe { allocator.free(utf8); } }
                 let out: std.ArrayList(u8) = .empty;
                 errdefer out.deinit(allocator);
                 try writeJsonQuotedStr(allocator, &out, utf8);

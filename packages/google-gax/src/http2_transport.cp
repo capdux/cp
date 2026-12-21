@@ -156,8 +156,8 @@ pub struct GrpcHttp2RequestHeaders {
     pub headers: std.ArrayListUnmanaged(KeyValueParam) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) alloc.free(_.path);
-        if (_.timeoutHeader.len > 0) alloc.free(_.timeoutHeader);
+        if (_.path.len > 0) unsafe { alloc.free(_.path); }
+        if (_.timeoutHeader.len > 0) unsafe { alloc.free(_.timeoutHeader); }
         _.headers.deinit(alloc);
     }
 

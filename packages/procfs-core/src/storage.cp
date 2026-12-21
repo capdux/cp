@@ -2,6 +2,8 @@
 // Mirrors crates.io/procfs-core/src/mounts.rs, partitions.rs, diskstats.rs, devices.rs, locks.rs, sysvipc_shm.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { startsWith } from "cap:ascii";
 import {
     LineIter,
@@ -39,23 +41,23 @@ pub struct MountEntry {
         const pass_s = sp.next() orelse return error.Incomplete;
 
         const spec_c = try unescapeOctalPath(alloc, spec_s);
-        errdefer alloc.free(spec_c);
+        errdefer { unsafe { alloc.free(spec_c); } }
         const file_c = try unescapeOctalPath(alloc, file_s);
-        errdefer alloc.free(file_c);
-        const type_c = try alloc.dupe(u8, type_s);
-        errdefer alloc.free(type_c);
+        errdefer { unsafe { alloc.free(file_c); } }
+        const type_c = try unsafe { alloc.dupe(u8, type_s) };
+        errdefer { unsafe { alloc.free(type_c); } }
 
-        let opts = std.ArrayListUnmanaged([]u8).empty;
+        let opts = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (o of opts.items) { alloc.free(o); }
-            opts.deinit(alloc);
+            for (o of opts.items) { unsafe { alloc.free(o); } }
+            opts.deinit();
         }
         let start: usize = 0;
         while (start < opts_s.len) {
             let end = start;
             while (end < opts_s.len and opts_s[end] != ',') { end += 1; }
             if (end > start) {
-                try opts.append(alloc, try alloc.dupe(u8, opts_s[start..end]));
+                try opts.push(try unsafe { alloc.dupe(u8, opts_s[start..end]) });
             }
             start = if (end < opts_s.len) end + 1 else opts_s.len;
         }
@@ -71,10 +73,10 @@ pub struct MountEntry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.fs_spec.len > 0) { alloc.free(_.fs_spec); _.fs_spec = &.{}; }
-        if (_.fs_file.len > 0) { alloc.free(_.fs_file); _.fs_file = &.{}; }
-        if (_.fs_vfstype.len > 0) { alloc.free(_.fs_vfstype); _.fs_vfstype = &.{}; }
-        for (o of _.fs_mntops.items) { alloc.free(o); }
+        if (_.fs_spec.len > 0) { unsafe { alloc.free(_.fs_spec); } _.fs_spec = &.{}; }
+        if (_.fs_file.len > 0) { unsafe { alloc.free(_.fs_file); } _.fs_file = &.{}; }
+        if (_.fs_vfstype.len > 0) { unsafe { alloc.free(_.fs_vfstype); } _.fs_vfstype = &.{}; }
+        for (o of _.fs_mntops.items) { unsafe { alloc.free(o); } }
         _.fs_mntops.deinit(alloc);
     }
 
@@ -121,7 +123,7 @@ pub struct PartitionEntry {
     name: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
     }
 }
 
@@ -144,7 +146,7 @@ pub struct Partitions {
                 major: @intCast(try parseU32(maj_s)),
                 minor: @intCast(try parseU32(min_s)),
                 blocks: try parseU64(blk_s),
-                name: try alloc.dupe(u8, name_s),
+                name: try unsafe { alloc.dupe(u8, name_s) },
             });
         }
         return out;
@@ -219,7 +221,7 @@ pub struct DiskStat {
         return DiskStat {
             major: maj,
             minor: min,
-            name: try alloc.dupe(u8, name_s),
+            name: try unsafe { alloc.dupe(u8, name_s) },
             reads: reads,
             merged: merged,
             sectors_read: sec_r,
@@ -241,7 +243,7 @@ pub struct DiskStat {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
     }
 }
 
@@ -277,7 +279,7 @@ pub struct DeviceEntry {
     name: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
     }
 }
 
@@ -311,14 +313,14 @@ pub struct Devices {
             const name_s = sp.next() orelse continue;
             const entry = DeviceEntry {
                 major: try parseU32(maj_s),
-                name: try alloc.dupe(u8, name_s),
+                name: try unsafe { alloc.dupe(u8, name_s) },
             };
             if (mode == 1) {
                 try out.char_devices.append(alloc, entry);
             } else if (mode == 2) {
                 try out.block_devices.append(alloc, entry);
             } else {
-                alloc.free(entry.name);
+                unsafe { alloc.free(entry.name); }
             }
         }
         return out;

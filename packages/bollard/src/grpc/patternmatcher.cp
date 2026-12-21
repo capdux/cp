@@ -6,6 +6,8 @@
 // path cleaning (`.` / `..` normalization), and ancestor directory matching.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 
 /// A single compiled `.dockerignore` rule.
@@ -15,7 +17,7 @@ pub struct CompiledPattern {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.raw.len > 0) {
-            alloc.free(_.raw);
+            unsafe { alloc.free(_.raw); }
             _.raw = [];
         }
     }
@@ -84,7 +86,7 @@ pub struct PatternMatcher {
 
             const cleaned = try cleanPatternAlloc(alloc, line);
             if (cleaned.len == 0) {
-                alloc.free(cleaned);
+                unsafe { alloc.free(cleaned); }
                 freeCompiledList(alloc, &compiled);
                 return PatternMatcherResult {
                     ok: false,
@@ -95,7 +97,7 @@ pub struct PatternMatcher {
             }
 
             if (!validatePatternSyntax(cleaned)) {
-                alloc.free(cleaned);
+                unsafe { alloc.free(cleaned); }
                 freeCompiledList(alloc, &compiled);
                 return PatternMatcherResult {
                     ok: false,
@@ -131,14 +133,13 @@ pub struct PatternMatcher {
 
     /// Parse raw `.dockerignore` file text (ignoring `#` comment lines and blank lines).
     pub static fn fromDockerignoreText(alloc: std.mem.Allocator, content: []const u8): !PatternMatcherResult {
-        let lines = std.ArrayList([]const u8).empty;
-        defer lines.deinit(alloc);
+        let lines = ManagedVec<[]const u8>.init(alloc);
 
         let iter = std.mem.splitScalar(u8, content, '\n');
         while (raw_line := iter.next()) {
             const trimmed = std.mem.trim(u8, raw_line, " \t\r");
             if (trimmed.len == 0 || trimmed[0] == '#') continue;
-            try lines.append(alloc, trimmed);
+            try lines.push(trimmed);
         }
         return PatternMatcher.init(alloc, lines.items);
     }
@@ -199,14 +200,13 @@ pub fn matchComponent(pattern: []const u8, value: []const u8): bool {
 
 /// Clean a pattern path by normalizing `.` and `..` segments and collapsing repeated `/`.
 pub fn cleanPatternAlloc(alloc: std.mem.Allocator, value: []const u8): ![]u8 {
-    let parts = std.ArrayList([]const u8).empty;
-    defer parts.deinit(alloc);
+    let parts = ManagedVec<[]const u8>.init(alloc);
 
     let norm_buf: ([]u8)? = null;
-    defer if (nb := norm_buf) alloc.free(nb);
+    defer if (nb := norm_buf) unsafe { alloc.free(nb); }
     let source = value;
     if (builtin.os.tag == .windows) {
-        let dup = try alloc.dupe(u8, value);
+        let dup = try unsafe { alloc.dupe(u8, value) };
         let k: usize = 0;
         while (k < dup.len) {
             if (dup[k] == '\\') dup[k] = '/';
@@ -226,19 +226,18 @@ pub fn cleanPatternAlloc(alloc: std.mem.Allocator, value: []const u8): ![]u8 {
                 * = parts.pop();
             }
         } else {
-            try parts.append(alloc, comp);
+            try parts.push(comp);
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < parts.items.len) {
-        if (i > 0) try out.append(alloc, '/');
-        try out.appendSlice(alloc, parts.items[i]);
+        if (i > 0) try out.appendByte('/');
+        try out.appendSlice(parts.items[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Validate bracket character classes in `pattern` (reject unclosed `[` or `/` inside `[...]`).

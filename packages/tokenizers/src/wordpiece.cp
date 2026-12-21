@@ -1,6 +1,8 @@
 // WordPiece (BERT) and WordLevel tokenization models & trainers
 // Ported from crates.io/tokenizers@0.23.2 src/models/wordpiece/*.rs & src/models/wordlevel/*.rs
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { TokErr, Offsets, Token, decodeUtf8Char, utf8CharCount } from "./types.cp";
 
 pub struct WordPiece {
@@ -12,9 +14,9 @@ pub struct WordPiece {
     pub max_input_chars_per_word: usize = 100;
 
     pub static fn init(alloc: std.mem.Allocator): !WordPiece {
-        const unk = alloc.dupe(u8, "[UNK]")?;
-        errdefer alloc.free(unk);
-        const prefix = alloc.dupe(u8, "##")?;
+        const unk = unsafe { alloc.dupe(u8, "[UNK]") }?;
+        errdefer { unsafe { alloc.free(unk); } }
+        const prefix = unsafe { alloc.dupe(u8, "##") }?;
         return WordPiece{
             alloc: alloc,
             vocab: std.StringHashMapUnmanaged(u32).empty,
@@ -28,31 +30,31 @@ pub struct WordPiece {
     pub fn deinit(*_) {
         let it = _.vocab_r.valueIterator();
         while (ptr := it.next()) {
-            _.alloc.free(ptr.*);
+            unsafe { _.alloc.free(ptr.*); }
         }
         _.vocab.deinit(_.alloc);
         _.vocab_r.deinit(_.alloc);
-        _.alloc.free(_.unk_token);
-        _.alloc.free(_.continuing_subword_prefix);
+        unsafe { _.alloc.free(_.unk_token); }
+        unsafe { _.alloc.free(_.continuing_subword_prefix); }
     }
 
     pub fn addVocabToken(*_, token: string, id: u32): !void {
         if (_.vocab.contains(token)) { return; }
-        const dup = _.alloc.dupe(u8, token)?;
-        errdefer _.alloc.free(dup);
+        const dup = unsafe { _.alloc.dupe(u8, token) }?;
+        errdefer { unsafe { _.alloc.free(dup); } }
         _.vocab.put(_.alloc, dup, id)?;
         _.vocab_r.put(_.alloc, id, dup)?;
     }
 
     pub fn setUnkToken(*_, unk: string): !void {
-        const dup = _.alloc.dupe(u8, unk)?;
-        _.alloc.free(_.unk_token);
+        const dup = unsafe { _.alloc.dupe(u8, unk) }?;
+        unsafe { _.alloc.free(_.unk_token); }
         _.unk_token = dup;
     }
 
     pub fn setContinuingSubwordPrefix(*_, prefix: string): !void {
-        const dup = _.alloc.dupe(u8, prefix)?;
-        _.alloc.free(_.continuing_subword_prefix);
+        const dup = unsafe { _.alloc.dupe(u8, prefix) }?;
+        unsafe { _.alloc.free(_.continuing_subword_prefix); }
         _.continuing_subword_prefix = dup;
     }
 
@@ -72,26 +74,25 @@ pub struct WordPiece {
     // Greedy longest-match-first WordPiece algorithm (Devlin et al., BERT)
     pub fn tokenize(alloc: std.mem.Allocator, sequence: string): ![]Token {
         if (sequence.len == 0) {
-            return alloc.alloc(Token, 0);
+            return unsafe { alloc.alloc(Token, 0) };
         }
         const char_len = utf8CharCount(sequence);
         if (char_len > _.max_input_chars_per_word) {
             const unk_id = _.vocab.get(_.unk_token) orelse return TokErr.MissingUnkToken;
-            let out = alloc.alloc(Token, 1)?;
-            out[0] = Token.init(unk_id, alloc.dupe(u8, _.unk_token)?, Offsets.init(0, sequence.len));
+            let out = unsafe { alloc.alloc(Token, 1) }?;
+            out[0] = Token.init(unk_id, unsafe { alloc.dupe(u8, _.unk_token) }?, Offsets.init(0, sequence.len));
             return out;
         }
 
         // Collect UTF-8 character byte boundaries
-        let boundaries = std.ArrayListUnmanaged(usize).empty;
-        defer boundaries.deinit(alloc);
+        let boundaries = ManagedVec<usize>.init(alloc);
         let pos: usize = 0;
         while (pos < sequence.len) {
-            boundaries.append(alloc, pos)?;
+            boundaries.push(pos)?;
             const dc = decodeUtf8Char(sequence[pos..]);
             pos += if (dc.byte_len == 0) 1 as usize else dc.byte_len;
         }
-        boundaries.append(alloc, sequence.len)?;
+        boundaries.push(sequence.len)?;
 
         let sub_tokens = std.ArrayListUnmanaged(Token).empty;
         errdefer {
@@ -106,8 +107,7 @@ pub struct WordPiece {
         let is_bad = false;
         let start_char: usize = 0;
         const total_chars = boundaries.items.len - 1;
-        let candidate_buf = std.ArrayListUnmanaged(u8).empty;
-        defer candidate_buf.deinit(alloc);
+        let candidate_buf = OwnedBytes.init(alloc);
 
         while (start_char < total_chars) {
             let end_char = total_chars;
@@ -120,12 +120,12 @@ pub struct WordPiece {
                 const end_byte = boundaries.items[end_char];
                 candidate_buf.clearRetainingCapacity();
                 if (start_char > 0) {
-                    candidate_buf.appendSlice(alloc, _.continuing_subword_prefix)?;
+                    candidate_buf.appendSlice(_.continuing_subword_prefix)?;
                 }
-                candidate_buf.appendSlice(alloc, sequence[start_byte..end_byte])?;
+                candidate_buf.appendSlice(sequence[start_byte..end_byte])?;
                 if (tid := _.vocab.get(candidate_buf.items)) {
                     found_id = tid;
-                    found_str = alloc.dupe(u8, candidate_buf.items)?;
+                    found_str = unsafe { alloc.dupe(u8, candidate_buf.items) }?;
                     found_end_byte = end_byte;
                     break;
                 }
@@ -150,8 +150,8 @@ pub struct WordPiece {
             }
             sub_tokens.deinit(alloc);
             const unk_id = _.vocab.get(_.unk_token) orelse return TokErr.MissingUnkToken;
-            let out = alloc.alloc(Token, 1)?;
-            out[0] = Token.init(unk_id, alloc.dupe(u8, _.unk_token)?, Offsets.init(0, sequence.len));
+            let out = unsafe { alloc.alloc(Token, 1) }?;
+            out[0] = Token.init(unk_id, unsafe { alloc.dupe(u8, _.unk_token) }?, Offsets.init(0, sequence.len));
             return out;
         }
         return sub_tokens.toOwnedSlice(alloc);
@@ -166,7 +166,7 @@ pub struct WordLevel {
     pub unk_token: []u8;
 
     pub static fn init(alloc: std.mem.Allocator): !WordLevel {
-        const unk = alloc.dupe(u8, "<unk>")?;
+        const unk = unsafe { alloc.dupe(u8, "<unk>") }?;
         return WordLevel{
             alloc: alloc,
             vocab: std.StringHashMapUnmanaged(u32).empty,
@@ -178,24 +178,24 @@ pub struct WordLevel {
     pub fn deinit(*_) {
         let it = _.vocab_r.valueIterator();
         while (ptr := it.next()) {
-            _.alloc.free(ptr.*);
+            unsafe { _.alloc.free(ptr.*); }
         }
         _.vocab.deinit(_.alloc);
         _.vocab_r.deinit(_.alloc);
-        _.alloc.free(_.unk_token);
+        unsafe { _.alloc.free(_.unk_token); }
     }
 
     pub fn addVocabToken(*_, token: string, id: u32): !void {
         if (_.vocab.contains(token)) { return; }
-        const dup = _.alloc.dupe(u8, token)?;
-        errdefer _.alloc.free(dup);
+        const dup = unsafe { _.alloc.dupe(u8, token) }?;
+        errdefer { unsafe { _.alloc.free(dup); } }
         _.vocab.put(_.alloc, dup, id)?;
         _.vocab_r.put(_.alloc, id, dup)?;
     }
 
     pub fn setUnkToken(*_, unk: string): !void {
-        const dup = _.alloc.dupe(u8, unk)?;
-        _.alloc.free(_.unk_token);
+        const dup = unsafe { _.alloc.dupe(u8, unk) }?;
+        unsafe { _.alloc.free(_.unk_token); }
         _.unk_token = dup;
     }
 
@@ -210,18 +210,18 @@ pub struct WordLevel {
 
     pub fn tokenize(alloc: std.mem.Allocator, sequence: string): ![]Token {
         if (sequence.len == 0) {
-            return alloc.alloc(Token, 0);
+            return unsafe { alloc.alloc(Token, 0) };
         }
-        let out = alloc.alloc(Token, 1)?;
+        let out = unsafe { alloc.alloc(Token, 1) }?;
         if (tid := _.vocab.get(sequence)) {
-            out[0] = Token.init(tid, alloc.dupe(u8, sequence)?, Offsets.init(0, sequence.len));
+            out[0] = Token.init(tid, unsafe { alloc.dupe(u8, sequence) }?, Offsets.init(0, sequence.len));
             return out;
         }
         const unk_id = _.vocab.get(_.unk_token) orelse {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return TokErr.MissingUnkToken;
         };
-        out[0] = Token.init(unk_id, alloc.dupe(u8, _.unk_token)?, Offsets.init(0, sequence.len));
+        out[0] = Token.init(unk_id, unsafe { alloc.dupe(u8, _.unk_token) }?, Offsets.init(0, sequence.len));
         return out;
     }
 }

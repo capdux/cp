@@ -35,11 +35,11 @@ pub fn parseQuery(allocator: std.mem.Allocator, src: []const u8): !QueryDocument
 
 /// Parses a GraphQL query document with an explicit recursion limit.
 pub fn parseQueryWithLimit(allocator: std.mem.Allocator, src: []const u8, recursion_limit: usize): !QueryDocument {
-    let arena = allocator.create(std.heap.ArenaAllocator) catch return ParseError.OutOfMemory;
+    let arena = unsafe { allocator.create(std.heap.ArenaAllocator) } catch return ParseError.OutOfMemory;
     arena.* = std.heap.ArenaAllocator.init(allocator);
     errdefer {
         arena.deinit();
-        allocator.destroy(arena);
+        unsafe { allocator.destroy(arena); }
     }
     const aa = arena.allocator();
 

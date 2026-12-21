@@ -166,14 +166,14 @@ pub struct OffsetTables {
         reader: *SliceReader,
         headers: []const Header,
     ): OffsetTables ! ExrError {
-        let tables = allocator.alloc([]u64, headers.len) catch return ExrError.OutOfMemory;
+        let tables = unsafe { allocator.alloc([]u64, headers.len) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < i) : (j += 1) {
-                allocator.free(tables[j]);
+                unsafe { allocator.free(tables[j]); }
             }
-            allocator.free(tables);
+            unsafe { allocator.free(tables); }
         }
 
         while (i < headers.len) : (i += 1) {
@@ -199,9 +199,9 @@ pub struct OffsetTables {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (tbl of _.tables) {
-            if (tbl.len > 0) allocator.free(tbl);
+            if (tbl.len > 0) unsafe { allocator.free(tbl); }
         }
-        if (_.tables.len > 0) allocator.free(_.tables);
+        if (_.tables.len > 0) unsafe { allocator.free(_.tables); }
         _.tables = &[];
     }
 }
@@ -222,10 +222,10 @@ pub struct MetaData {
 
     /// Create `MetaData` for a single `Header` (allocates a 1-element header slice).
     pub static fn fromSingleHeader(allocator: std.mem.Allocator, header: Header): MetaData ! ExrError {
-        let slice = allocator.alloc(Header, 1) catch return ExrError.OutOfMemory;
+        let slice = unsafe { allocator.alloc(Header, 1) } catch return ExrError.OutOfMemory;
         slice[0] = header;
         return MetaData.fromHeaders(slice) catch |e| {
-            allocator.free(slice);
+            unsafe { allocator.free(slice); }
             return e;
         };
     }
@@ -356,7 +356,7 @@ pub struct MetaData {
                 },
                 .tiles => |td| {
                     const levels = collectLevelIndices(allocator, h.layer_size, td) catch |e| return e;
-                    defer allocator.free(levels);
+                    defer { unsafe { allocator.free(levels); } }
                     for (lvl of levels) {
                         const lvl_w = computeLevelSize(td.rounding_mode, h.layer_size.x, lvl.x);
                         const lvl_h = computeLevelSize(td.rounding_mode, h.layer_size.y, lvl.y);
@@ -387,7 +387,7 @@ pub struct MetaData {
     }
 
     pub fn clone(allocator: std.mem.Allocator): MetaData ! ExrError {
-        let out = allocator.alloc(Header, _.headers.len) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(Header, _.headers.len) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < _.headers.len) : (i += 1) {
             out[i] = _.headers[i].clone(allocator) catch |e| {
@@ -395,7 +395,7 @@ pub struct MetaData {
                 while (j < i) : (j += 1) {
                     out[j].deinit(allocator);
                 }
-                allocator.free(out);
+                unsafe { allocator.free(out); }
                 return e;
             };
         }
@@ -410,7 +410,7 @@ pub struct MetaData {
         while (i < _.headers.len) : (i += 1) {
             _.headers[i].deinit(allocator);
         }
-        if (_.headers.len > 0) allocator.free(_.headers);
+        if (_.headers.len > 0) unsafe { allocator.free(_.headers); }
         _.headers = &[];
     }
 }

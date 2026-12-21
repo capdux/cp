@@ -6,6 +6,8 @@ import { strEq } from "cap:ascii";
 import { trimWhitespace } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct TemplateVar {
     key: string,
     value: string,
@@ -16,21 +18,20 @@ pub fn renderPromptTemplate(
     template: string,
     vars: []const TemplateVar
 ): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let pos: usize = 0;
     while (pos < template.len) {
         let open_opt = std.mem.indexOfPos(u8, template, pos, "{{");
         if (open_opt == null) {
-            try buf.appendSlice(allocator, template[pos..]);
+            try buf.appendSlice(template[pos..]);
             break;
         }
         let op = open_opt.?;
-        try buf.appendSlice(allocator, template[pos..op]);
+        try buf.appendSlice(template[pos..op]);
         let close_opt = std.mem.indexOfPos(u8, template, op + 2, "}}");
         if (close_opt == null) {
-            try buf.appendSlice(allocator, template[op..]);
+            try buf.appendSlice(template[op..]);
             break;
         }
         let cl = close_opt.?;
@@ -49,20 +50,20 @@ pub fn renderPromptTemplate(
             let cond_val = lookupTemplateVar(vars, cond_name);
             if (cond_val != null && cond_val.?.len > 0 && !strEq(cond_val.?, "false") && !strEq(cond_val.?, "0")) {
                 let rendered_inner = try renderPromptTemplate(allocator, inner, vars);
-                defer allocator.free(rendered_inner);
-                try buf.appendSlice(allocator, rendered_inner);
+                defer { unsafe { allocator.free(rendered_inner); } }
+                try buf.appendSlice(rendered_inner);
             }
             pos = ep + end_tag.len;
             continue;
         }
 
         if (v := lookupTemplateVar(vars, tag)) {
-            try buf.appendSlice(allocator, v);
+            try buf.appendSlice(v);
         }
         pos = cl + 2;
     }
 
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 fn lookupTemplateVar(vars: []const TemplateVar, key: string): string? {
@@ -105,37 +106,36 @@ pub struct SystemPromptBuilder {
     }
 
     pub fn build(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
 
         if (_.persona.len > 0) {
-            try buf.appendSlice(allocator, _.persona);
-            try buf.appendSlice(allocator, "\n");
+            try buf.appendSlice(_.persona);
+            try buf.appendSlice("\n");
         }
         if (_.rules.items.len > 0) {
-            try buf.appendSlice(allocator, "\nRules:\n");
+            try buf.appendSlice("\nRules:\n");
             for (r of _.rules.items) {
-                try buf.appendSlice(allocator, "- ");
-                try buf.appendSlice(allocator, r);
-                try buf.append(allocator, '\n');
+                try buf.appendSlice("- ");
+                try buf.appendSlice(r);
+                try buf.appendByte('\n');
             }
         }
         if (_.examples.items.len > 0) {
-            try buf.appendSlice(allocator, "\nExamples:\n");
+            try buf.appendSlice("\nExamples:\n");
             for (ex of _.examples.items) {
-                try buf.appendSlice(allocator, "Input: ");
-                try buf.appendSlice(allocator, ex.input);
-                try buf.appendSlice(allocator, "\nOutput: ");
-                try buf.appendSlice(allocator, ex.output);
-                try buf.appendSlice(allocator, "\n\n");
+                try buf.appendSlice("Input: ");
+                try buf.appendSlice(ex.input);
+                try buf.appendSlice("\nOutput: ");
+                try buf.appendSlice(ex.output);
+                try buf.appendSlice("\n\n");
             }
         }
         if (_.output_format.len > 0) {
-            try buf.appendSlice(allocator, "\nOutput Format:\n");
-            try buf.appendSlice(allocator, _.output_format);
-            try buf.append(allocator, '\n');
+            try buf.appendSlice("\nOutput Format:\n");
+            try buf.appendSlice(_.output_format);
+            try buf.appendByte('\n');
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 }
 

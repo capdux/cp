@@ -131,7 +131,7 @@ pub struct FsKeyStore {
     entries: std.ArrayListUnmanaged(StoredKeyEntry);
 
     pub static fn createOrOpen(allocator: std.mem.Allocator, rootPath: string): !FsKeyStore {
-        const ownedPath = try allocator.dupe(u8, rootPath);
+        const ownedPath = try unsafe { allocator.dupe(u8, rootPath) };
         return FsKeyStore{
             .allocator = allocator,
             .rootPath = ownedPath,
@@ -144,10 +144,10 @@ pub struct FsKeyStore {
         while (i < _.entries.items.len) : (i += 1) {
             // Zeroize key material before freeing
             @memset(_.entries.items[i].pkcs8Der, 0);
-            _.allocator.free(_.entries.items[i].pkcs8Der);
+            unsafe { _.allocator.free(_.entries.items[i].pkcs8Der); }
         }
         _.entries.deinit(_.allocator);
-        _.allocator.free(_.rootPath);
+        unsafe { _.allocator.free(_.rootPath); }
     }
 
     /// Formats the canonical `.pkcs8.pem` file path for a key name under `rootPath`.
@@ -165,8 +165,8 @@ pub struct FsKeyStore {
         if (!parsed.ok or parsed.err != PK8_OK) {
             return error.Pkcs8Error;
         }
-        const copy = try _.allocator.dupe(u8, derBytes);
-        errdefer _.allocator.free(copy);
+        const copy = try unsafe { _.allocator.dupe(u8, derBytes) };
+        errdefer { unsafe { _.allocator.free(copy); } }
         const keyInfo = KeyInfo.init(name, algorithm, false);
         try _.entries.append(_.allocator, StoredKeyEntry{
             .name = name,
@@ -181,8 +181,8 @@ pub struct FsKeyStore {
         if (_.findIndex(name) != null) {
             return error.DuplicateKey;
         }
-        const copy = try _.allocator.dupe(u8, bytes);
-        errdefer _.allocator.free(copy);
+        const copy = try unsafe { _.allocator.dupe(u8, bytes) };
+        errdefer { unsafe { _.allocator.free(copy); } }
         const keyInfo = KeyInfo.init(name, algorithm, encrypted);
         try _.entries.append(_.allocator, StoredKeyEntry{
             .name = name,
@@ -212,7 +212,7 @@ pub struct FsKeyStore {
     pub fn delete(*_, name: KeyName): !void {
         if (idx := _.findIndex(name)) {
             @memset(_.entries.items[idx].pkcs8Der, 0);
-            _.allocator.free(_.entries.items[idx].pkcs8Der);
+            unsafe { _.allocator.free(_.entries.items[idx].pkcs8Der); }
             * = _.entries.orderedRemove(idx);
             return;
         }

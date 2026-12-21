@@ -197,7 +197,7 @@ pub union(enum) ToGitOutcome {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .unchanged => {},
-            .buffer => |b| alloc.free(b),
+            .buffer => |b| unsafe { alloc.free(b) },
         }
     }
 }
@@ -214,7 +214,7 @@ pub union(enum) ToWorktreeOutcome {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .unchanged => {},
-            .buffer => |b| alloc.free(b),
+            .buffer => |b| unsafe { alloc.free(b) },
             .delayed => |*k| k.deinit(alloc),
         }
     }
@@ -360,7 +360,7 @@ pub struct Pipeline {
         }
 
         if (!changed) return ToGitOutcome.unchanged;
-        return ToGitOutcome { .buffer = try _.alloc.dupe(u8, current) };
+        return ToGitOutcome { .buffer = try unsafe { _.alloc.dupe(u8, current) } };
     }
 
     /// Convert canonical Git object bytes `src` into worktree bytes using `attrs`.
@@ -399,7 +399,7 @@ pub struct Pipeline {
                     .unchanged => {},
                     .delayed => |key| return ToWorktreeOutcome { .delayed = key },
                     .buffer => |b| {
-                        defer _.alloc.free(b);
+                        defer { unsafe { _.alloc.free(b); } }
                         _.bufs.src.clearRetainingCapacity();
                         try _.bufs.src.appendSlice(_.alloc, b);
                         current = _.bufs.src.items;
@@ -437,6 +437,6 @@ pub struct Pipeline {
         }
 
         if (!changed) return ToWorktreeOutcome.unchanged;
-        return ToWorktreeOutcome { .buffer = try _.alloc.dupe(u8, current) };
+        return ToWorktreeOutcome { .buffer = try unsafe { _.alloc.dupe(u8, current) } };
     }
 }

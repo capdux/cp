@@ -161,17 +161,17 @@ pub struct B3Propagator {
             let val = try std.fmt.allocPrint(allocator, "{s}-{s}-{c}", .{ tid_hex[0..32], sid_hex[0..16], sampled_ch });
             try carrier.setOwned(allocator, HEADER_B3_SINGLE, val);
         } else {
-            let t_buf = try allocator.alloc(u8, 32);
+            let t_buf = try unsafe { allocator.alloc(u8, 32) };
             let i: usize = 0;
             while (i < 32) : (i += 1) { t_buf[i] = tid_hex[i]; }
             try carrier.setOwned(allocator, HEADER_B3_TRACE_ID, t_buf);
 
-            let s_buf = try allocator.alloc(u8, 16);
+            let s_buf = try unsafe { allocator.alloc(u8, 16) };
             let j: usize = 0;
             while (j < 16) : (j += 1) { s_buf[j] = sid_hex[j]; }
             try carrier.setOwned(allocator, HEADER_B3_SPAN_ID, s_buf);
 
-            let f_buf = try allocator.alloc(u8, 1);
+            let f_buf = try unsafe { allocator.alloc(u8, 1) };
             f_buf[0] = sampled_ch;
             try carrier.setOwned(allocator, HEADER_B3_SAMPLED, f_buf);
         }

@@ -27,8 +27,8 @@ pub struct FileEntry {
     allocator: std.mem.Allocator,
 
     pub fn deinit() {
-        _.allocator.free(_.rel_path);
-        _.allocator.free(_.full_canonical_path);
+        unsafe { _.allocator.free(_.rel_path); }
+        unsafe { _.allocator.free(_.full_canonical_path); }
     }
 }
 
@@ -128,7 +128,7 @@ pub struct EmbeddedFile {
     pub fn deinit(*_) {
         if (_.owned_data) {
             if (alloc := _.allocator) {
-                alloc.free(_.data);
+                unsafe { alloc.free(_.data); }
             }
             _.owned_data = false;
         }
@@ -184,7 +184,7 @@ pub struct PathMatcher {
 
 /// Normalizes Windows backslashes `\` to POSIX forward slashes `/`.
 pub fn normalizeRelPath(alloc: std.mem.Allocator, raw_path: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, raw_path.len);
+    let out = try unsafe { alloc.alloc(u8, raw_path.len) };
     for (i of 0..raw_path.len) {
         out[i] = if (raw_path[i] == '\\') '/' else raw_path[i];
     }
@@ -250,12 +250,12 @@ pub fn getFiles(alloc: std.mem.Allocator, folder_path: []const u8, matcher: Path
         if (entry.kind != .file) continue;
         const norm_rel = try normalizeRelPath(alloc, entry.path);
         if (!matcher.isPathIncluded(norm_rel)) {
-            alloc.free(norm_rel);
+            unsafe { alloc.free(norm_rel); }
             continue;
         }
         const join_parts: [2][]const u8 = [folder_path, entry.path];
         const full_path = std.fs.path.join(alloc, &join_parts) catch {
-            alloc.free(norm_rel);
+            unsafe { alloc.free(norm_rel); }
             return EmbedUtilsError.OutOfMemory;
         };
         list.append(alloc, FileEntry{
@@ -263,8 +263,8 @@ pub fn getFiles(alloc: std.mem.Allocator, folder_path: []const u8, matcher: Path
             .full_canonical_path = full_path,
             .allocator = alloc,
         }) catch {
-            alloc.free(norm_rel);
-            alloc.free(full_path);
+            unsafe { alloc.free(norm_rel); }
+            unsafe { alloc.free(full_path); }
             return EmbedUtilsError.OutOfMemory;
         };
     }
@@ -277,5 +277,5 @@ pub fn freeFileEntries(alloc: std.mem.Allocator, entries: []FileEntry) {
     for (i of 0..entries.len) {
         entries[i].deinit();
     }
-    alloc.free(entries);
+    unsafe { alloc.free(entries); }
 }

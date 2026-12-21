@@ -2,6 +2,8 @@
 // Split from graphics.cp to keep every module cleanly under 1200 lines.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import {
     Snippet,
     Origin,
@@ -69,36 +71,35 @@ pub fn formatOrigin(
     origin: Origin,
     anonymized_origin_line_numbers: bool,
 ): []u8! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (p := origin.path) {
-        try out.appendSlice(alloc, p);
+        try out.appendSlice(p);
     }
     if (sec := origin.section) {
         if (out.items.len > 0) {
-            try out.append(alloc, ':');
+            try out.appendByte(':');
         }
-        try out.appendSlice(alloc, sec);
+        try out.appendSlice(sec);
     }
     if (ln := origin.line) {
-        try out.append(alloc, ':');
+        try out.appendByte(':');
         if (anonymized_origin_line_numbers) {
-            try out.appendSlice(alloc, ANONYMIZED_LINE_NUM);
+            try out.appendSlice(ANONYMIZED_LINE_NUM);
         } else {
             let tmp: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&tmp, "{d}", .{ln}) catch "";
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
         if (col := origin.char_column) {
-            try out.append(alloc, ':');
+            try out.appendByte(':');
             let tmp: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&tmp, "{d}", .{col}) catch "";
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Split `s` into logical lines matching Rust's `str::lines()` (handles `\n` and `\r\n`).
@@ -154,7 +155,7 @@ pub fn emitSuggestionDefault(
         origin.line = loc.line;
         origin.char_column = loc.char_col + 1;
         const msg = try formatOrigin(alloc, origin, cfg.anonymized_origin_line_numbers);
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         try buffer.append(row_num - 1, msg, ElementStyle.LineAndColumn);
 
         try drawColSeparatorNoSpace(cfg, buffer, row_num, max_line_num_len + 1);
@@ -199,12 +200,12 @@ pub fn emitSuggestionDefault(
         while (ln <= line_end.line) {
             const target_row = row_num - 1 + (ln - line_start.line);
             const ln_str = try maybeAnonymized(alloc, cfg, ln, max_line_num_len, suggestion.line_numbering);
-            defer alloc.free(ln_str);
+            defer { unsafe { alloc.free(ln_str); } }
             try buffer.puts(target_row, 0, ln_str, ElementStyle.LineNumber);
             try buffer.puts(target_row, max_line_num_len + 1, "- ", ElementStyle.Removal);
             const orig_ln = sm.getLine(ln) orelse "";
             const norm = try normalizeWhitespace(alloc, orig_ln);
-            defer alloc.free(norm);
+            defer { unsafe { alloc.free(norm); } }
             try buffer.puts(target_row, max_line_num_len + 3, norm, ElementStyle.Removal);
             ln += 1;
         }
@@ -212,8 +213,7 @@ pub fn emitSuggestionDefault(
     }
 
     const zip_len = minUsize(complete_lines.items.len, spliced_lines.highlights.items.len);
-    let unhighlighted_lines: std.ArrayList(UnhighlightedLine) = .empty;
-    defer unhighlighted_lines.deinit(alloc);
+    let unhighlighted_lines = ManagedVec<UnhighlightedLine>.init(alloc);
 
     const empty_hl: [0]SubstitutionHighlight = [];
     const empty_rep: [0]std.ArrayList(SubstitutionHighlight) = [];
@@ -223,7 +223,7 @@ pub fn emitSuggestionDefault(
         const highlight_parts = spliced_lines.highlights.items[line_pos].items;
 
         if (highlight_parts.len == 0 && suggestion.fold) {
-            try unhighlighted_lines.append(alloc, UnhighlightedLine {
+            try unhighlighted_lines.push(UnhighlightedLine {
                 line_pos: line_pos,
                 line_text: line_text,
             });
@@ -316,8 +316,7 @@ pub fn emitSuggestionDefault(
     }
 
     // Draw suggestion underlines (`+` for insertion, `~`/`±` for replacement).
-    let offsets: std.ArrayList(PatchOffset) = .empty;
-    defer offsets.deinit(alloc);
+    let offsets = ManagedVec<PatchOffset>.init(alloc);
 
     if (show_code_change == DisplaySuggestion.Diff ||
         show_code_change == DisplaySuggestion.Underline ||
@@ -363,7 +362,7 @@ pub fn emitSuggestionDefault(
 
             const full_sub_len: isize = @intCast(strWidth(part.replacement));
             const snippet_len: isize = @as(isize, @intCast(span_end_pos)) - @as(isize, @intCast(span_start_pos));
-            try offsets.append(alloc, PatchOffset {
+            try offsets.push(PatchOffset {
                 span_end: span_end_pos,
                 delta: full_sub_len - snippet_len,
             });

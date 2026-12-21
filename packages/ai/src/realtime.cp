@@ -7,6 +7,8 @@ import { ToolSet } from "./tool.cp";
 import { generatePrefixedId, encodeBase64, decodeBase64, currentTimeMs, eqlIgnoreCase } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub enum RealtimeSessionState {
     Disconnected,
     Connecting,
@@ -183,35 +185,34 @@ pub struct RealtimeEvent {
     timestamp_ms: i64 = 0,
 
     pub fn toJson(allocator: std.mem.Allocator): !string {
-        let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-        defer entries.deinit(allocator);
-        try entries.append(allocator, JSONEntry{ key: "type", value: JSONValue.fromString(realtimeEventName(_.kind)) });
+        let entries = ManagedVec<JSONEntry>.init(allocator);
+        try entries.push(JSONEntry{ key: "type", value: JSONValue.fromString(realtimeEventName(_.kind)) });
         if (_.event_id.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "event_id", value: JSONValue.fromString(_.event_id) });
+            try entries.push(JSONEntry{ key: "event_id", value: JSONValue.fromString(_.event_id) });
         }
         if (_.item_id.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "item_id", value: JSONValue.fromString(_.item_id) });
+            try entries.push(JSONEntry{ key: "item_id", value: JSONValue.fromString(_.item_id) });
         }
         if (_.response_id.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "response_id", value: JSONValue.fromString(_.response_id) });
+            try entries.push(JSONEntry{ key: "response_id", value: JSONValue.fromString(_.response_id) });
         }
         if (_.delta.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "delta", value: JSONValue.fromString(_.delta) });
+            try entries.push(JSONEntry{ key: "delta", value: JSONValue.fromString(_.delta) });
         }
         if (_.audio_base64.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "audio", value: JSONValue.fromString(_.audio_base64) });
+            try entries.push(JSONEntry{ key: "audio", value: JSONValue.fromString(_.audio_base64) });
         }
         if (_.tool_call_id.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "call_id", value: JSONValue.fromString(_.tool_call_id) });
+            try entries.push(JSONEntry{ key: "call_id", value: JSONValue.fromString(_.tool_call_id) });
         }
         if (_.tool_name.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "name", value: JSONValue.fromString(_.tool_name) });
+            try entries.push(JSONEntry{ key: "name", value: JSONValue.fromString(_.tool_name) });
         }
         if (_.arguments_json.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "arguments", value: JSONValue.fromString(_.arguments_json) });
+            try entries.push(JSONEntry{ key: "arguments", value: JSONValue.fromString(_.arguments_json) });
         }
         if (_.error_message.len > 0) {
-            try entries.append(allocator, JSONEntry{ key: "error", value: JSONValue.fromString(_.error_message) });
+            try entries.push(JSONEntry{ key: "error", value: JSONValue.fromString(_.error_message) });
         }
         return try stringifyJson(allocator, JSONValue.fromObject(entries.items));
     }
@@ -409,13 +410,13 @@ pub struct RealtimeSession {
             .ResponseAudioDelta => {
                 if (ev.audio_base64.len > 0) {
                     let decoded = try decodeBase64(allocator, ev.audio_base64);
-                    defer allocator.free(decoded);
+                    defer { unsafe { allocator.free(decoded); } }
                     try _.output_audio_buf.appendSlice(allocator, decoded);
                 }
             },
             .ResponseDone => {
                 _.is_response_active = false;
-                let text_copy = try allocator.dupe(u8, _.transcript_buf.items);
+                let text_copy = try unsafe { allocator.dupe(u8, _.transcript_buf.items) };
                 let item_id = if (ev.item_id.len > 0) ev.item_id else try generatePrefixedId(allocator, "item", 10);
                 try _.conversation.append(allocator, RealtimeConversationItem{
                     id: item_id,

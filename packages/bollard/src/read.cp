@@ -21,28 +21,28 @@ pub struct LogOutput {
     pub static fn stdIn(alloc: std.mem.Allocator, data: []const u8): !LogOutput {
         return LogOutput {
             kind: LogOutputKind.StdIn,
-            message: try alloc.dupe(u8, data),
+            message: try unsafe { alloc.dupe(u8, data) },
         };
     }
 
     pub static fn stdOut(alloc: std.mem.Allocator, data: []const u8): !LogOutput {
         return LogOutput {
             kind: LogOutputKind.StdOut,
-            message: try alloc.dupe(u8, data),
+            message: try unsafe { alloc.dupe(u8, data) },
         };
     }
 
     pub static fn stdErr(alloc: std.mem.Allocator, data: []const u8): !LogOutput {
         return LogOutput {
             kind: LogOutputKind.StdErr,
-            message: try alloc.dupe(u8, data),
+            message: try unsafe { alloc.dupe(u8, data) },
         };
     }
 
     pub static fn console(alloc: std.mem.Allocator, data: []const u8): !LogOutput {
         return LogOutput {
             kind: LogOutputKind.Console,
-            message: try alloc.dupe(u8, data),
+            message: try unsafe { alloc.dupe(u8, data) },
         };
     }
 
@@ -75,7 +75,7 @@ pub struct LogOutput {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
             _.message = [];
         }
     }
@@ -87,7 +87,7 @@ pub fn encodeMultiplexedFrameAlloc(
     stream_type: LogOutputKind,
     payload: []const u8,
 ): ![]u8 {
-    let out = try alloc.alloc(u8, 8 + payload.len);
+    let out = try unsafe { alloc.alloc(u8, 8 + payload.len) };
     const tag: u8 = if (stream_type == LogOutputKind.StdIn)
         0
     else if (stream_type == LogOutputKind.StdOut)
@@ -187,7 +187,7 @@ pub struct NewlineLogOutputDecoder {
 
                 if (_.framing == StreamFraming.Raw) {
                     if (_.is_tcp) {
-                        const msg = try alloc.dupe(u8, src.items);
+                        const msg = try unsafe { alloc.dupe(u8, src.items) };
                         src.clearRetainingCapacity();
                         return LogDecodeResult.some(LogOutput {
                             kind: LogOutputKind.Console,
@@ -196,7 +196,7 @@ pub struct NewlineLogOutputDecoder {
                     }
                     if (pos := std.mem.indexOfScalar(u8, src.items, '\n')) {
                         const take = pos + 1;
-                        const msg = try alloc.dupe(u8, src.items[0..take]);
+                        const msg = try unsafe { alloc.dupe(u8, src.items[0..take]) };
                         consumeFront(src, take);
                         return LogDecodeResult.some(LogOutput {
                             kind: LogOutputKind.Console,
@@ -232,7 +232,7 @@ pub struct NewlineLogOutputDecoder {
                 if (src.items.len < needed) {
                     return LogDecodeResult.needMore();
                 }
-                const msg = try alloc.dupe(u8, src.items[0..needed]);
+                const msg = try unsafe { alloc.dupe(u8, src.items[0..needed]) };
                 consumeFront(src, needed);
                 const kind = if (_.pending_stream_type == 0)
                     LogOutputKind.StdIn
@@ -258,7 +258,7 @@ pub struct NewlineLogOutputDecoder {
             return res;
         }
         if (src.items.len > 0) {
-            const msg = try alloc.dupe(u8, src.items);
+            const msg = try unsafe { alloc.dupe(u8, src.items) };
             src.clearRetainingCapacity();
             return LogDecodeResult.some(LogOutput {
                 kind: LogOutputKind.Console,
@@ -386,7 +386,7 @@ pub struct JsonLineDecoder {
             return JsonLineDecodeResult.needMore();
         }
 
-        const item = try alloc.dupe(u8, src.items[0..end_pos]);
+        const item = try unsafe { alloc.dupe(u8, src.items[0..end_pos]) };
         consumeFront(src, end_pos);
         _.total_decoded += 1;
         return JsonLineDecodeResult.some(item);
@@ -474,7 +474,7 @@ pub struct StreamReader {
     pub fn readAllAlloc(*_, alloc: std.mem.Allocator): ![]u8 {
         const rest = _.data[_.offset..];
         _.offset = _.data.len;
-        return alloc.dupe(u8, rest);
+        return unsafe { alloc.dupe(u8, rest) };
     }
 }
 

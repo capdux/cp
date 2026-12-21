@@ -6,6 +6,8 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CdpEndpoint, CdpConnectionState } from "cap:cdp";
 import { JSON, JsonValue, JsonField } from "cap:json";
 import { ChromeTraceRecorder, ChromeTraceEvent, ChromeTracePhase } from "cap:obs/chromeTrace";
@@ -67,7 +69,7 @@ pub struct Tracing {
         _.events.deinit(_.allocator);
         _.events = .empty;
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -80,9 +82,9 @@ pub struct Tracing {
 
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         return duped;
@@ -171,7 +173,7 @@ pub struct Tracing {
         defer arena.deinit();
         const aa = arena.allocator();
 
-        let ndjson: std.ArrayList(u8) = .empty;
+        let ndjson = OwnedBytes.init(aa);
         for (ev of _.events.items) {
             let fields = aa.alloc(JsonField, 5) catch return PlaywrightError.OutOfMemory;
             fields[0] = JsonField{ key: "type", value: JsonValue{ tag: .String, str_val: ev.event_type } };
@@ -181,8 +183,8 @@ pub struct Tracing {
             fields[4] = JsonField{ key: "detail", value: JsonValue{ tag: .String, str_val: ev.detail_json } };
 
             const line = JSON.stringifyValue(aa, JsonValue{ tag: .Object, obj_val: fields }) catch return PlaywrightError.OutOfMemory;
-            ndjson.appendSlice(aa, line) catch return PlaywrightError.OutOfMemory;
-            ndjson.append(aa, '\n') catch return PlaywrightError.OutOfMemory;
+            ndjson.appendSlice(line) catch return PlaywrightError.OutOfMemory;
+            ndjson.appendByte('\n') catch return PlaywrightError.OutOfMemory;
         }
 
         let zw = ZipWriter.init();
@@ -196,8 +198,8 @@ pub struct Tracing {
         if (!zw.addStored("trace.meta.json", meta)) return PlaywrightError.OutOfMemory;
 
         const raw_zip = zw.finish();
-        const out_zip = _.allocator.dupe(u8, raw_zip) catch return PlaywrightError.OutOfMemory;
-        errdefer _.allocator.free(out_zip);
+        const out_zip = unsafe { _.allocator.dupe(u8, raw_zip) } catch return PlaywrightError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(out_zip); } }
 
         if (out_path.len > 0) {
             writeFileSync(out_path, out_zip);
@@ -224,6 +226,6 @@ pub struct Tracing {
         }
 
         _.recording = false;
-        return _.allocator.alloc(u8, 0) catch return PlaywrightError.OutOfMemory;
+        return unsafe { _.allocator.alloc(u8, 0) } catch return PlaywrightError.OutOfMemory;
     }
 }

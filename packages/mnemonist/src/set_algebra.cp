@@ -56,7 +56,7 @@ pub struct IntSet {
     }
 
     pub fn toSlice(allocator: std.mem.Allocator): ([]u64)! {
-        let out = try allocator.alloc(u64, _.map.count());
+        let out = try unsafe { allocator.alloc(u64, _.map.count()) };
         let it = _.map.keyIterator();
         let i: usize = 0;
         while (k_ptr := it.next()) {
@@ -194,7 +194,7 @@ pub static struct IntSetOps {
 
     /// Compute the Cartesian product `A × B`.
     pub fn cartesianProduct(allocator: std.mem.Allocator, a: IntSet, b: IntSet): ([]IntPair)! {
-        let out = try allocator.alloc(IntPair, a.size() * b.size());
+        let out = try unsafe { allocator.alloc(IntPair, a.size() * b.size()) };
         let idx: usize = 0;
         let it_a = a.map.keyIterator();
         while (ka := it_a.next()) {

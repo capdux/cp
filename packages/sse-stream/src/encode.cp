@@ -71,7 +71,7 @@ struct TextLines {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned != null) {
-            alloc.free(_.owned.?);
+            unsafe { alloc.free(_.owned.?); }
             _.owned = null;
         }
     }

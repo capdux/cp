@@ -1,6 +1,8 @@
 // Cytoscape Style Transitions, CSS Serializer (`toCssString`), and Style Diff Engine
 // Ported from cytoscape/src/style/{json.mjs, string-sheet.mjs, get-for-ele.mjs} & collection/animation.mjs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { StyleSheet, StyleRule, ComputedStyle } from "./styleSheet.cp";
 import { RgbaColor, lerpColor } from "./colors.cp";
 import { EasingSpec, easeScalar, easeColor } from "./easings.cp";
@@ -73,22 +75,21 @@ pub fn interpolateComputedStyle(a: ComputedStyle, b: ComputedStyle, percent: f64
 
 /// Serialize a `StyleSheet` back into canonical Cytoscape CSS text.
 pub fn styleSheetToCss(allocator: std.mem.Allocator, sheet: *const StyleSheet): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     for (rule of sheet.rules.items) {
-        try out.appendSlice(allocator, rule.selector.text());
-        try out.appendSlice(allocator, " {\n");
+        try out.appendSlice(rule.selector.text());
+        try out.appendSlice(" {\n");
         for (decl of rule.declarations.items) {
-            try out.appendSlice(allocator, "  ");
-            try out.appendSlice(allocator, decl.name);
-            try out.appendSlice(allocator, ": ");
-            try out.appendSlice(allocator, decl.value.raw);
-            try out.appendSlice(allocator, ";\n");
+            try out.appendSlice("  ");
+            try out.appendSlice(decl.name);
+            try out.appendSlice(": ");
+            try out.appendSlice(decl.value.raw);
+            try out.appendSlice(";\n");
         }
-        try out.appendSlice(allocator, "}\n");
+        try out.appendSlice("}\n");
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Detect whether two `ComputedStyle` snapshots differ in visual appearance (for texture cache invalidation).

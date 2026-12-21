@@ -25,7 +25,7 @@ pub struct PackrStream {
 
     pub fn write(*_, val: Value): void! {
         const encoded = try _.packr.pack(val, 0);
-        defer _.allocator.free(encoded);
+        defer { unsafe { _.allocator.free(encoded); } }
         try _.output.appendSlice(_.allocator, encoded);
     }
 
@@ -69,7 +69,7 @@ pub struct UnpackrStream {
 
     pub fn writeChunk(*_, chunk: []const u8): usize! {
         const decoded = try unpackChunk(&_.state, chunk);
-        defer if (decoded.len > 0) _.allocator.free(decoded);
+        defer if (decoded.len > 0) unsafe { _.allocator.free(decoded); }
         for (i of 0..decoded.len) {
             try _.values.append(_.allocator, decoded[i]);
         }

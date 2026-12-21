@@ -2,6 +2,8 @@
 // Full CSS3/CSS4 selector parser and DOM matcher matching crates.io/scraper@0.29.0 (src/selector.rs).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { eqIgnoreCase, isSpace, isAlnum, isDigit, startsWith, endsWith } from "cap:ascii";
 import { SelectorErrorKind, ScraperError, SelectorError } from "./error.cp";
 import { CaseSensitivity, eqWithCase, NodeKind, ElementData, NONE_ID, DomTree } from "./node.cp";
@@ -88,9 +90,9 @@ pub struct SimpleSelector {
     pub sub_selector: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.value.len > 0) allocator.free(_.value);
-        if (_.sub_selector.len > 0) allocator.free(_.sub_selector);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.value.len > 0) unsafe { allocator.free(_.value); }
+        if (_.sub_selector.len > 0) unsafe { allocator.free(_.sub_selector); }
     }
 }
 
@@ -168,14 +170,14 @@ pub struct Selector {
     /// Parses a CSS selector list, populating `err_out` on failure.
     pub static fn parseWithError(allocator: std.mem.Allocator, input: []const u8, err_out: *SelectorError): !Selector {
         let parser = SelectorParser.init(allocator, input, err_out);
-        let list: std.ArrayList(ComplexSelector) = .empty;
+        let list = ManagedVec<ComplexSelector>.init(allocator);
         errdefer {
             let i: usize = 0;
             while (i < list.items.len) {
                 list.items[i].deinit(allocator);
                 i += 1;
             }
-            list.deinit(allocator);
+            list.deinit();
         }
 
         parser.skipWs();
@@ -186,7 +188,7 @@ pub struct Selector {
 
         while (true) {
             const complex = try parser.parseComplex();
-            try list.append(allocator, complex);
+            try list.push(complex);
             parser.skipWs();
             if (parser.isEof()) break;
             if (parser.peek() == ',') {
@@ -202,7 +204,7 @@ pub struct Selector {
             return ScraperError.UnexpectedToken;
         }
 
-        const src_dup = try allocator.dupe(u8, input);
+        const src_dup = try unsafe { allocator.dupe(u8, input) };
         return Selector {
             allocator: allocator,
             source: src_dup,
@@ -217,7 +219,7 @@ pub struct Selector {
             i += 1;
         }
         _.selectors.deinit(_.allocator);
-        _.allocator.free(_.source);
+        unsafe { _.allocator.free(_.source); }
     }
 
     /// Returns true if the element at `node_id` in `tree` matches any selector in this list.
@@ -370,7 +372,7 @@ struct SelectorParser {
                 const id_name = try _.parseIdent();
                 try comp.simples.append(_.allocator, SimpleSelector {
                     kind: SimpleKind.Id,
-                    name: try _.allocator.dupe(u8, id_name), value: &.{}, attr_op: AttrOp.Exists,
+                    name: try unsafe { _.allocator.dupe(u8, id_name) }, value: &.{}, attr_op: AttrOp.Exists,
                     case_sensitivity: CaseSensitivity.CaseSensitive,
                     pseudo_kind: PseudoKind.Root, nth: AnPlusB { a: 0, b: 0 }, sub_selector: &.{},
                 });
@@ -380,7 +382,7 @@ struct SelectorParser {
                 const cls_name = try _.parseIdent();
                 try comp.simples.append(_.allocator, SimpleSelector {
                     kind: SimpleKind.Class,
-                    name: try _.allocator.dupe(u8, cls_name), value: &.{}, attr_op: AttrOp.Exists,
+                    name: try unsafe { _.allocator.dupe(u8, cls_name) }, value: &.{}, attr_op: AttrOp.Exists,
                     case_sensitivity: CaseSensitivity.CaseSensitive,
                     pseudo_kind: PseudoKind.Root, nth: AnPlusB { a: 0, b: 0 }, sub_selector: &.{},
                 });
@@ -397,7 +399,7 @@ struct SelectorParser {
                 const tag = try _.parseIdent();
                 try comp.simples.append(_.allocator, SimpleSelector {
                     kind: SimpleKind.Type,
-                    name: try _.allocator.dupe(u8, tag), value: &.{}, attr_op: AttrOp.Exists,
+                    name: try unsafe { _.allocator.dupe(u8, tag) }, value: &.{}, attr_op: AttrOp.Exists,
                     case_sensitivity: CaseSensitivity.AsciiCaseInsensitive,
                     pseudo_kind: PseudoKind.Root, nth: AnPlusB { a: 0, b: 0 }, sub_selector: &.{},
                 });
@@ -456,8 +458,8 @@ struct SelectorParser {
 
         return SimpleSelector {
             kind: SimpleKind.Attribute,
-            name: try _.allocator.dupe(u8, attr_name),
-            value: if (val.len > 0) try _.allocator.dupe(u8, val) else &.{} ,
+            name: try unsafe { _.allocator.dupe(u8, attr_name) },
+            value: if (val.len > 0) try unsafe { _.allocator.dupe(u8, val) } else &.{} ,
             attr_op: op,
             case_sensitivity: cs,
             pseudo_kind: PseudoKind.Root,
@@ -526,7 +528,7 @@ struct SelectorParser {
             // Validate inner selector syntax immediately.
             let sub_compiled = try Selector.parseWithError(_.allocator, raw, _.err_out);
             sub_compiled.deinit();
-            sub_sel = try _.allocator.dupe(u8, raw);
+            sub_sel = try unsafe { _.allocator.dupe(u8, raw) };
         } else {
             return _.fail(SelectorErrorKind.UnsupportedPseudoClass);
         }

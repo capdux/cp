@@ -75,7 +75,7 @@ pub struct ServerConnection {
     }
 
     pub fn deinit(*_) {
-        for (op of _.active_ops.items) _.allocator.free(op);
+        for (op of _.active_ops.items) unsafe { _.allocator.free(op); }
         _.active_ops.deinit(_.allocator);
     }
 
@@ -89,7 +89,7 @@ pub struct ServerConnection {
         if (_.closed) return;
         const sf = _.send_fn orelse return GqlWsError.NotConnected;
         const json = try stringifyMessage(_.allocator, msg);
-        defer _.allocator.free(json);
+        defer { unsafe { _.allocator.free(json); } }
         try sf(json, _.transport_ctx);
     }
 
@@ -114,7 +114,7 @@ pub struct ServerConnection {
         while (i < _.active_ops.items.len) {
             if (std.mem.eql(u8, _.active_ops.items[i], id)) {
                 const removed = _.active_ops.orderedRemove(i);
-                _.allocator.free(removed);
+                unsafe { _.allocator.free(removed); }
                 return;
             }
             i += 1;
@@ -194,7 +194,7 @@ pub struct ServerConnection {
                     _.closeWith(CloseCode.SubscriberAlreadyExists, CloseCode.reason(CloseCode.SubscriberAlreadyExists));
                     return;
                 }
-                try _.active_ops.append(_.allocator, try _.allocator.dupe(u8, id));
+                try _.active_ops.append(_.allocator, try unsafe { _.allocator.dupe(u8, id) });
                 if (on_sub := _.options.on_subscribe) {
                     const payload = msg.payload_json orelse "{}";
                     try on_sub(_.allocator, id, payload, _, _.options.hook_ctx);

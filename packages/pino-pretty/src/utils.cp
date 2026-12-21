@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { CustomLevelEntry, CustomColorEntry, DATE_FORMAT, DATE_FORMAT_SIMPLE, defaultLevelNumber } from "./constants.cp";
 
@@ -9,8 +11,7 @@ pub fn isObjectValue(val: std.json.Value): bool {
 }
 
 pub fn stripUnsafeControlChars(allocator: std.mem.Allocator, input: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         const b = input[i];
@@ -21,7 +22,7 @@ pub fn stripUnsafeControlChars(allocator: std.mem.Allocator, input: string): !st
                     j += 1;
                 }
                 if (j < input.len && input[j] == 'm') {
-                    try out.appendSlice(allocator, input[i .. j + 1]);
+                    try out.appendSlice(input[i .. j + 1]);
                     i = j + 1;
                     continue;
                 }
@@ -33,70 +34,68 @@ pub fn stripUnsafeControlChars(allocator: std.mem.Allocator, input: string): !st
             i += 1;
             continue;
         }
-        try out.append(allocator, b);
+        try out.appendByte(b);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn splitPropertyKey(allocator: std.mem.Allocator, key: string): ![]string {
     let parts = std.ArrayListUnmanaged(string).empty;
     errdefer {
-        for (p of parts.items) allocator.free(p);
+        for (p of parts.items) unsafe { allocator.free(p); }
         parts.deinit(allocator);
     }
-    let cur = std.ArrayListUnmanaged(u8).empty;
-    errdefer cur.deinit(allocator);
+    let cur = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < key.len) {
         if (key[i] == '\\' && i + 1 < key.len && key[i + 1] == '.') {
-            try cur.append(allocator, '.');
+            try cur.appendByte('.');
             i += 2;
             continue;
         }
         if (key[i] == '.') {
-            try parts.append(allocator, try cur.toOwnedSlice(allocator));
+            try parts.append(allocator, try cur.toOwnedSlice());
             i += 1;
             continue;
         }
-        try cur.append(allocator, key[i]);
+        try cur.appendByte(key[i]);
         i += 1;
     }
     if (cur.items.len > 0 || parts.items.len > 0) {
-        try parts.append(allocator, try cur.toOwnedSlice(allocator));
+        try parts.append(allocator, try cur.toOwnedSlice());
     } else {
-        cur.deinit(allocator);
+        cur.deinit();
     }
     return try parts.toOwnedSlice(allocator);
 }
 
 pub fn freeSplitKeys(allocator: std.mem.Allocator, parts: []string) {
-    for (p of parts) allocator.free(p);
-    allocator.free(parts);
+    for (p of parts) unsafe { allocator.free(p); }
+    unsafe { allocator.free(parts); }
 }
 
 pub fn joinLinesWithIndentation(allocator: std.mem.Allocator, input: string, ident: string, eol: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '\r' && i + 1 < input.len && input[i + 1] == '\n') {
-            try out.appendSlice(allocator, eol);
-            try out.appendSlice(allocator, ident);
+            try out.appendSlice(eol);
+            try out.appendSlice(ident);
             i += 2;
             continue;
         }
         if (input[i] == '\n') {
-            try out.appendSlice(allocator, eol);
-            try out.appendSlice(allocator, ident);
+            try out.appendSlice(eol);
+            try out.appendSlice(ident);
             i += 1;
             continue;
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn getPropertyValue(obj: *const std.json.ObjectMap, property: string, allocator: std.mem.Allocator): !std.json.Value? {
@@ -143,8 +142,8 @@ pub fn cloneJsonValue(allocator: std.mem.Allocator, val: std.json.Value): !std.j
         .bool => |b| std.json.Value { .bool = b },
         .integer => |n| std.json.Value { .integer = n },
         .float => |f| std.json.Value { .float = f },
-        .number_string => |s| std.json.Value { .number_string = try allocator.dupe(u8, s) },
-        .string => |s| std.json.Value { .string = try allocator.dupe(u8, s) },
+        .number_string => |s| std.json.Value { .number_string = try unsafe { allocator.dupe(u8, s) } },
+        .string => |s| std.json.Value { .string = try unsafe { allocator.dupe(u8, s) } },
         .array => |arr| {
             let next = std.json.Array.init(allocator);
             for (item of arr.items) {
@@ -156,7 +155,7 @@ pub fn cloneJsonValue(allocator: std.mem.Allocator, val: std.json.Value): !std.j
             let next = std.json.ObjectMap.empty;
             let it = map.iterator();
             while (entry := it.next()) {
-                const k = try allocator.dupe(u8, entry.key_ptr.*);
+                const k = try unsafe { allocator.dupe(u8, entry.key_ptr.*) };
                 const v = try cloneJsonValue(allocator, entry.value_ptr.*);
                 try next.put(allocator, k, v);
             }
@@ -168,7 +167,7 @@ pub fn cloneJsonValue(allocator: std.mem.Allocator, val: std.json.Value): !std.j
 fn setLogPropertyParts(allocator: std.mem.Allocator, obj: *std.json.ObjectMap, parts: []const string, value: std.json.Value): !void {
     if (parts.len == 0) return;
     if (parts.len == 1) {
-        const lastKey = try allocator.dupe(u8, parts[0]);
+        const lastKey = try unsafe { allocator.dupe(u8, parts[0]) };
         try obj.put(allocator, lastKey, try cloneJsonValue(allocator, value));
         return;
     }
@@ -179,7 +178,7 @@ fn setLogPropertyParts(allocator: std.mem.Allocator, obj: *std.json.ObjectMap, p
         }
         try setLogPropertyParts(allocator, &existing.object, parts[1..], value);
     } else {
-        const k = try allocator.dupe(u8, seg);
+        const k = try unsafe { allocator.dupe(u8, seg) };
         try obj.put(allocator, k, std.json.Value { .object = std.json.ObjectMap.empty });
         const nextPtr = obj.getPtr(k).?;
         try setLogPropertyParts(allocator, &nextPtr.object, parts[1..], value);
@@ -226,7 +225,7 @@ pub fn parseCustomLevels(allocator: std.mem.Allocator, spec: string): ![]CustomL
         const rawName = trim(cleaned[0..colon]);
         const rawNum = trim(cleaned[colon + 1 ..]);
         const num = std.fmt.parseInt(i64, rawNum, 10) catch continue;
-        let upper = try allocator.alloc(u8, rawName.len);
+        let upper = try unsafe { allocator.alloc(u8, rawName.len) };
         let idx: usize = 0;
         while (idx < rawName.len) {
             const ch = rawName[idx];
@@ -276,28 +275,27 @@ pub fn parseCustomColors(
 
 pub fn jsonScalarToString(allocator: std.mem.Allocator, val: std.json.Value): !string? {
     return switch (val) {
-        .string => |s| try allocator.dupe(u8, s),
+        .string => |s| try unsafe { allocator.dupe(u8, s) },
         .integer => |n| try std.fmt.allocPrint(allocator, "{d}", .{n}),
         .float => |f| try std.fmt.allocPrint(allocator, "{d}", .{f}),
-        .bool => |b| try allocator.dupe(u8, if (b) "true" else "false"),
-        .number_string => |s| try allocator.dupe(u8, s),
+        .bool => |b| try unsafe { allocator.dupe(u8, if (b) "true" else "false") },
+        .number_string => |s| try unsafe { allocator.dupe(u8, s) },
         else => null,
     };
 }
 
 pub fn interpretConditionals(allocator: std.mem.Allocator, template: string, logObj: *const std.json.ObjectMap): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < template.len) {
         if (i + 4 < template.len && std.mem.eql(u8, template[i .. i + 4], "{if ")) {
             const closeCond = std.mem.indexOfScalarPos(u8, template, i + 4, '}') orelse {
-                try out.append(allocator, template[i]);
+                try out.appendByte(template[i]);
                 i += 1;
                 continue;
             };
             const endTag = std.mem.indexOfPos(u8, template, closeCond + 1, "{end}") orelse {
-                try out.append(allocator, template[i]);
+                try out.appendByte(template[i]);
                 i += 1;
                 continue;
             };
@@ -317,13 +315,13 @@ pub fn interpretConditionals(allocator: std.mem.Allocator, template: string, log
             }
             if (truthy) {
                 const nested = try interpretConditionals(allocator, inner, logObj);
-                defer allocator.free(nested);
-                try out.appendSlice(allocator, nested);
+                defer { unsafe { allocator.free(nested); } }
+                try out.appendSlice(nested);
             }
             i = endTag + 5;
             continue;
         }
-        try out.append(allocator, template[i]);
+        try out.appendByte(template[i]);
         i += 1;
     }
     return try out.toOwnedSlice(allocator);
@@ -381,53 +379,52 @@ pub fn formatTime(allocator: std.mem.Allocator, epochMs: i64, formatSpec: string
         fmt = DATE_FORMAT;
     }
     const p = epochMsToUtcParts(epochMs);
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < fmt.len) {
         if (i + 4 <= fmt.len && std.mem.eql(u8, fmt[i .. i + 4], "yyyy")) {
             const yAbs: u64 = if (p.year >= 0) (p.year as u64) else ((-p.year) as u64);
             const s = try std.fmt.allocPrint(allocator, "{d:0>4}", .{yAbs});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 4;
         } else if (i + 2 <= fmt.len && std.mem.eql(u8, fmt[i .. i + 2], "mm")) {
             const s = try std.fmt.allocPrint(allocator, "{d:0>2}", .{p.month});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 2;
         } else if (i + 2 <= fmt.len && std.mem.eql(u8, fmt[i .. i + 2], "dd")) {
             const s = try std.fmt.allocPrint(allocator, "{d:0>2}", .{p.day});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 2;
         } else if (i + 2 <= fmt.len && std.mem.eql(u8, fmt[i .. i + 2], "HH")) {
             const s = try std.fmt.allocPrint(allocator, "{d:0>2}", .{p.hour});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 2;
         } else if (i + 2 <= fmt.len && std.mem.eql(u8, fmt[i .. i + 2], "MM")) {
             const s = try std.fmt.allocPrint(allocator, "{d:0>2}", .{p.minute});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 2;
         } else if (i + 2 <= fmt.len && std.mem.eql(u8, fmt[i .. i + 2], "ss")) {
             const s = try std.fmt.allocPrint(allocator, "{d:0>2}", .{p.second});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 2;
         } else if (fmt[i] == 'l') {
             const s = try std.fmt.allocPrint(allocator, "{d:0>3}", .{p.millis});
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 1;
         } else if (fmt[i] == 'o') {
-            try out.appendSlice(allocator, "+0000");
+            try out.appendSlice("+0000");
             i += 1;
         } else {
-            try out.append(allocator, fmt[i]);
+            try out.appendByte(fmt[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

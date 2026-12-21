@@ -3,6 +3,8 @@
 // FileProcessor, HastePlugin, MockPlugin, DependencyPlugin, and Watcher.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     VERSION,
     FileMetaData,
@@ -181,16 +183,16 @@ pub struct FileMap {
             _.haste_plugin.onRemovedFile(rem_path);
             _.mock_plugin.onRemovedFile(rem_path);
             _.dep_plugin.onRemovedFile(rem_path);
-            _.allocator.free(rem_path);
+            unsafe { _.allocator.free(rem_path); }
         }
-        _.allocator.free(crawl_res.removed_files);
+        unsafe { _.allocator.free(crawl_res.removed_files); }
 
         // 4. Process changed/added files (SHA-1, Haste @providesModule / package.json, dependencies)
         for (entry of crawl_res.changed_files) {
             let meta = entry.meta;
             if (!meta.isSymlink()) {
                 const abs_path = try _.tree_fs.path_utils.normalToAbsolute(_.allocator, entry.path);
-                defer _.allocator.free(abs_path);
+                defer { unsafe { _.allocator.free(abs_path); } }
                 if (proc := _.processor.processFileOnDisk(_.allocator, abs_path) catch null) {
                     meta.visited = true;
                     if (sh := proc.sha1) meta.sha1 = sh;
@@ -204,26 +206,25 @@ pub struct FileMap {
             try _.dep_plugin.onChanged(entry.path, meta);
             stats.files_processed += 1;
         }
-        _.allocator.free(crawl_res.changed_files);
-        _.allocator.free(crawl_res.clocks);
+        unsafe { _.allocator.free(crawl_res.changed_files); }
+        unsafe { _.allocator.free(crawl_res.clocks); }
 
         // 5. Validate Haste conflicts if requested
         if (_.options.fail_validation_on_conflicts) {
             const conflicts = try _.haste_plugin.computeConflicts(_.allocator);
             defer {
-                for (c of conflicts) _.allocator.free(c.absolute_paths);
-                _.allocator.free(conflicts);
+                for (c of conflicts) unsafe { _.allocator.free(c.absolute_paths); }
+                unsafe { _.allocator.free(conflicts); }
             }
             if (conflicts.len > 0) return FileMapError.HasteConflicts;
         }
 
         // 6. Persist updated snapshot to disk cache
         if (cm := _.cache_manager) {
-            let entries = std.ArrayList(FileEntry).empty;
-            defer entries.deinit(_.allocator);
+            let entries = ManagedVec<FileEntry>.init(_.allocator);
             let it = _.tree_fs.files.iterator();
             while (kv := it.next()) {
-                try entries.append(_.allocator, FileEntry{
+                try entries.push(FileEntry{
                     path: kv.key_ptr.*,
                     meta: kv.value_ptr.*,
                 });
@@ -264,7 +265,7 @@ pub struct FileMap {
             try agg.addEvent(rc);
         }
         const coalesced = try agg.flush(_.allocator);
-        defer _.allocator.free(coalesced);
+        defer { unsafe { _.allocator.free(coalesced); } }
 
         let evt = FileMapChangeEvent{};
         for (ch of coalesced) {
@@ -284,7 +285,7 @@ pub struct FileMap {
                     };
                     if (!ch.is_symlink) {
                         const abs_path = try _.tree_fs.path_utils.normalToAbsolute(_.allocator, ch.relative_path);
-                        defer _.allocator.free(abs_path);
+                        defer { unsafe { _.allocator.free(abs_path); } }
                         if (proc := _.processor.processFileOnDisk(_.allocator, abs_path) catch null) {
                             meta.visited = true;
                             if (sh := proc.sha1) meta.sha1 = sh;
@@ -308,8 +309,8 @@ pub struct FileMap {
         if (*w := _.watcher) {
             const changes = try w.pollChanges(_.allocator);
             defer {
-                for (c of changes) _.allocator.free(c.relative_path);
-                _.allocator.free(changes);
+                for (c of changes) unsafe { _.allocator.free(c.relative_path); }
+                unsafe { _.allocator.free(changes); }
             }
             if (changes.len == 0) return FileMapChangeEvent{};
             return _.applyFileChanges(changes);

@@ -22,8 +22,8 @@ pub struct OwnedWorkspaceFolder {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.uri);
-        _.allocator.free(_.name);
+        unsafe { _.allocator.free(_.uri); }
+        unsafe { _.allocator.free(_.name); }
     }
 
     pub fn asProtocol(): WorkspaceFolder {
@@ -66,10 +66,10 @@ pub struct WorkspaceFolderStore {
 
     pub fn addFolder(*_, uri: URI, name: []const u8): void! {
         if (_.findIndex(uri) != null) { return; }
-        const u = try _.allocator.dupe(u8, uri);
-        errdefer _.allocator.free(u);
-        const n = try _.allocator.dupe(u8, name);
-        errdefer _.allocator.free(n);
+        const u = try unsafe { _.allocator.dupe(u8, uri) };
+        errdefer { unsafe { _.allocator.free(u); } }
+        const n = try unsafe { _.allocator.dupe(u8, name) };
+        errdefer { unsafe { _.allocator.free(n); } }
         try _.folders.append(_.allocator, OwnedWorkspaceFolder{
             .uri = u,
             .name = n,
@@ -128,9 +128,9 @@ pub struct ConfigEntry {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.scope_uri);
-        _.allocator.free(_.section);
-        _.allocator.free(_.value_json);
+        unsafe { _.allocator.free(_.scope_uri); }
+        unsafe { _.allocator.free(_.section); }
+        unsafe { _.allocator.free(_.value_json); }
     }
 }
 
@@ -159,17 +159,17 @@ pub struct ConfigurationCache {
             if (std.mem.eql(u8, _.entries.items[i].scope_uri, scope_uri) and
                 std.mem.eql(u8, _.entries.items[i].section, section))
             {
-                _.allocator.free(_.entries.items[i].value_json);
-                _.entries.items[i].value_json = try _.allocator.dupe(u8, value_json);
+                unsafe { _.allocator.free(_.entries.items[i].value_json); }
+                _.entries.items[i].value_json = try unsafe { _.allocator.dupe(u8, value_json) };
                 return;
             }
         }
-        const s_uri = try _.allocator.dupe(u8, scope_uri);
-        errdefer _.allocator.free(s_uri);
-        const sec = try _.allocator.dupe(u8, section);
-        errdefer _.allocator.free(sec);
-        const val = try _.allocator.dupe(u8, value_json);
-        errdefer _.allocator.free(val);
+        const s_uri = try unsafe { _.allocator.dupe(u8, scope_uri) };
+        errdefer { unsafe { _.allocator.free(s_uri); } }
+        const sec = try unsafe { _.allocator.dupe(u8, section) };
+        errdefer { unsafe { _.allocator.free(sec); } }
+        const val = try unsafe { _.allocator.dupe(u8, value_json) };
+        errdefer { unsafe { _.allocator.free(val); } }
         try _.entries.append(_.allocator, ConfigEntry{
             .scope_uri = s_uri,
             .section = sec,

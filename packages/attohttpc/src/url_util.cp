@@ -2,6 +2,8 @@
 // HTTP/HTTPS URL parser, relative redirect resolution, and form-urlencoded builder.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, isAlnum, hexCharUpper, toLowerByte } from "cap:ascii";
 import { AttoErrorSet } from "./error.cp";
 
@@ -22,8 +24,8 @@ pub struct ParsedUrl {
         const scheme_sep = std.mem.indexOf(u8, raw, "://") ?? return AttoErrorSet.InvalidBaseUrl;
         if (scheme_sep == 0) return AttoErrorSet.InvalidBaseUrl;
 
-        let scheme = try allocator.alloc(u8, scheme_sep);
-        errdefer allocator.free(scheme);
+        let scheme = try unsafe { allocator.alloc(u8, scheme_sep) };
+        errdefer { unsafe { allocator.free(scheme); } }
         let si: usize = 0;
         while (si < scheme_sep) {
             scheme[si] = toLowerByte(raw[si]);
@@ -93,37 +95,37 @@ pub struct ParsedUrl {
         return ParsedUrl {
             allocator: allocator,
             scheme: scheme,
-            username: try allocator.dupe(u8, user_slice),
-            password: try allocator.dupe(u8, pass_slice),
-            host: try allocator.dupe(u8, host_slice),
+            username: try unsafe { allocator.dupe(u8, user_slice) },
+            password: try unsafe { allocator.dupe(u8, pass_slice) },
+            host: try unsafe { allocator.dupe(u8, host_slice) },
             port: port_opt,
-            path: try allocator.dupe(u8, path_slice),
-            query: try allocator.dupe(u8, query_slice),
-            fragment: try allocator.dupe(u8, frag_slice),
+            path: try unsafe { allocator.dupe(u8, path_slice) },
+            query: try unsafe { allocator.dupe(u8, query_slice) },
+            fragment: try unsafe { allocator.dupe(u8, frag_slice) },
         };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.scheme);
-        _.allocator.free(_.username);
-        _.allocator.free(_.password);
-        _.allocator.free(_.host);
-        _.allocator.free(_.path);
-        _.allocator.free(_.query);
-        _.allocator.free(_.fragment);
+        unsafe { _.allocator.free(_.scheme); }
+        unsafe { _.allocator.free(_.username); }
+        unsafe { _.allocator.free(_.password); }
+        unsafe { _.allocator.free(_.host); }
+        unsafe { _.allocator.free(_.path); }
+        unsafe { _.allocator.free(_.query); }
+        unsafe { _.allocator.free(_.fragment); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !ParsedUrl {
         return ParsedUrl {
             allocator: allocator,
-            scheme: try allocator.dupe(u8, _.scheme),
-            username: try allocator.dupe(u8, _.username),
-            password: try allocator.dupe(u8, _.password),
-            host: try allocator.dupe(u8, _.host),
+            scheme: try unsafe { allocator.dupe(u8, _.scheme) },
+            username: try unsafe { allocator.dupe(u8, _.username) },
+            password: try unsafe { allocator.dupe(u8, _.password) },
+            host: try unsafe { allocator.dupe(u8, _.host) },
             port: _.port,
-            path: try allocator.dupe(u8, _.path),
-            query: try allocator.dupe(u8, _.query),
-            fragment: try allocator.dupe(u8, _.fragment),
+            path: try unsafe { allocator.dupe(u8, _.path) },
+            query: try unsafe { allocator.dupe(u8, _.query) },
+            fragment: try unsafe { allocator.dupe(u8, _.fragment) },
         };
     }
 
@@ -150,7 +152,7 @@ pub struct ParsedUrl {
                 return std.fmt.allocPrint(allocator, "{s}:{d}", .{ _.host, p });
             }
         }
-        return allocator.dupe(u8, _.host);
+        return unsafe { allocator.dupe(u8, _.host) };
     }
 
     /// Formats the origin-form request target (`path?query`).
@@ -158,60 +160,58 @@ pub struct ParsedUrl {
         if (_.query.len > 0) {
             return std.fmt.allocPrint(allocator, "{s}?{s}", .{ _.path, _.query });
         }
-        return allocator.dupe(u8, _.path);
+        return unsafe { allocator.dupe(u8, _.path) };
     }
 
     /// Formats the full canonical URL string.
     pub fn toStringAlloc(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.scheme);
-        try out.appendSlice(allocator, "://");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.scheme);
+        try out.appendSlice("://");
         if (_.username.len > 0) {
-            try out.appendSlice(allocator, _.username);
+            try out.appendSlice(_.username);
             if (_.password.len > 0) {
-                try out.append(allocator, ':');
-                try out.appendSlice(allocator, _.password);
+                try out.appendByte(':');
+                try out.appendSlice(_.password);
             }
-            try out.append(allocator, '@');
+            try out.appendByte('@');
         }
-        try out.appendSlice(allocator, _.host);
+        try out.appendSlice(_.host);
         if (p := _.port) {
             const pstr = try std.fmt.allocPrint(allocator, ":{d}", .{p});
-            defer allocator.free(pstr);
-            try out.appendSlice(allocator, pstr);
+            defer { unsafe { allocator.free(pstr); } }
+            try out.appendSlice(pstr);
         }
-        try out.appendSlice(allocator, _.path);
+        try out.appendSlice(_.path);
         if (_.query.len > 0) {
-            try out.append(allocator, '?');
-            try out.appendSlice(allocator, _.query);
+            try out.appendByte('?');
+            try out.appendSlice(_.query);
         }
         if (_.fragment.len > 0) {
-            try out.append(allocator, '#');
-            try out.appendSlice(allocator, _.fragment);
+            try out.appendByte('#');
+            try out.appendSlice(_.fragment);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Appends a URL-encoded query parameter `key=value`.
     pub fn appendQueryParam(*_, key: []const u8, value: []const u8): !void {
         const enc_k = try formUrlEncodeAlloc(_.allocator, key);
-        defer _.allocator.free(enc_k);
+        defer { unsafe { _.allocator.free(enc_k); } }
         const enc_v = try formUrlEncodeAlloc(_.allocator, value);
-        defer _.allocator.free(enc_v);
+        defer { unsafe { _.allocator.free(enc_v); } }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
         if (_.query.len > 0) {
-            try out.appendSlice(_.allocator, _.query);
-            try out.append(_.allocator, '&');
+            try out.appendSlice(_.query);
+            try out.appendByte('&');
         }
-        try out.appendSlice(_.allocator, enc_k);
-        try out.append(_.allocator, '=');
-        try out.appendSlice(_.allocator, enc_v);
+        try out.appendSlice(enc_k);
+        try out.appendByte('=');
+        try out.appendSlice(enc_v);
 
-        const next_q = try out.toOwnedSlice(_.allocator);
-        _.allocator.free(_.query);
+        const next_q = try out.toOwnedSlice();
+        unsafe { _.allocator.free(_.query); }
         _.query = next_q;
     }
 
@@ -224,7 +224,7 @@ pub struct ParsedUrl {
         }
         if (loc.len >= 2 and loc[0] == '/' and loc[1] == '/') {
             const full = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ _.scheme, loc });
-            defer allocator.free(full);
+            defer { unsafe { allocator.free(full); } }
             return ParsedUrl.parse(allocator, full);
         }
 
@@ -233,31 +233,31 @@ pub struct ParsedUrl {
 
         let path_and_q = loc;
         if (fpos := std.mem.indexOfScalar(u8, path_and_q, '#')) {
-            allocator.free(target.fragment);
-            target.fragment = try allocator.dupe(u8, path_and_q[fpos + 1 ..]);
+            unsafe { allocator.free(target.fragment); }
+            target.fragment = try unsafe { allocator.dupe(u8, path_and_q[fpos + 1 ..]) };
             path_and_q = path_and_q[0..fpos];
         } else {
-            allocator.free(target.fragment);
-            target.fragment = try allocator.dupe(u8, "");
+            unsafe { allocator.free(target.fragment); }
+            target.fragment = try unsafe { allocator.dupe(u8, "") };
         }
 
         if (qpos := std.mem.indexOfScalar(u8, path_and_q, '?')) {
-            allocator.free(target.query);
-            target.query = try allocator.dupe(u8, path_and_q[qpos + 1 ..]);
+            unsafe { allocator.free(target.query); }
+            target.query = try unsafe { allocator.dupe(u8, path_and_q[qpos + 1 ..]) };
             path_and_q = path_and_q[0..qpos];
         } else {
-            allocator.free(target.query);
-            target.query = try allocator.dupe(u8, "");
+            unsafe { allocator.free(target.query); }
+            target.query = try unsafe { allocator.dupe(u8, "") };
         }
 
         if (path_and_q.len > 0) {
             if (path_and_q[0] == '/') {
-                allocator.free(target.path);
-                target.path = try allocator.dupe(u8, path_and_q);
+                unsafe { allocator.free(target.path); }
+                target.path = try unsafe { allocator.dupe(u8, path_and_q) };
             } else {
                 const last_slash = std.mem.lastIndexOfScalar(u8, _.path, '/') ?? 0;
                 const joined = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ _.path[0..last_slash], path_and_q });
-                allocator.free(target.path);
+                unsafe { allocator.free(target.path); }
                 target.path = joined;
             }
         }
@@ -276,20 +276,19 @@ pub struct ParsedUrl {
 
 /// Encodes a string using `application/x-www-form-urlencoded` rules.
 pub fn formUrlEncodeAlloc(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (b of raw) {
         if (isAlnum(b) or b == '-' or b == '_' or b == '.' or b == '~') {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         } else if (b == ' ') {
-            try out.append(allocator, '+');
+            try out.appendByte('+');
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hexCharUpper((b >> 4) & 0xF));
-            try out.append(allocator, hexCharUpper(b & 0xF));
+            try out.appendByte('%');
+            try out.appendByte(hexCharUpper((b >> 4) & 0xF));
+            try out.appendByte(hexCharUpper(b & 0xF));
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Key-value pair for query parameters or URL-encoded form bodies.
@@ -300,21 +299,20 @@ pub struct FormPair {
 
 /// Serializes a slice of `FormPair`s into `application/x-www-form-urlencoded`.
 pub fn encodeFormPairsAlloc(allocator: std.mem.Allocator, pairs: []const FormPair): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let idx: usize = 0;
     for (p of pairs) {
-        if (idx > 0) try out.append(allocator, '&');
+        if (idx > 0) try out.appendByte('&');
         const ek = try formUrlEncodeAlloc(allocator, p.key);
-        defer allocator.free(ek);
+        defer { unsafe { allocator.free(ek); } }
         const ev = try formUrlEncodeAlloc(allocator, p.value);
-        defer allocator.free(ev);
-        try out.appendSlice(allocator, ek);
-        try out.append(allocator, '=');
-        try out.appendSlice(allocator, ev);
+        defer { unsafe { allocator.free(ev); } }
+        try out.appendSlice(ek);
+        try out.appendByte('=');
+        try out.appendSlice(ev);
         idx += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 export {

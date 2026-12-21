@@ -1,6 +1,8 @@
 // Source: npm/iterare@1.2.1 (https://github.com/felixfbecker/iterare, ISC) | Upstream LOC: 378 -> CP LOC: 448 (118.5%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct ZipPair<A, B> {
     pub first: A,
     pub second: B,
@@ -407,15 +409,14 @@ pub struct Chain<Iter, T> {
     }
 
     pub fn join(*_, allocator: std.mem.Allocator, sep: []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let first = true;
         while (item := _.source.next()) {
-            if (!first) try out.appendSlice(allocator, sep);
+            if (!first) try out.appendSlice(sep);
             first = false;
-            try out.appendSlice(allocator, item);
+            try out.appendSlice(item);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

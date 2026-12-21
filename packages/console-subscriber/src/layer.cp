@@ -192,7 +192,7 @@ pub struct ConsoleLayer {
                     res.inherit_child_attrs,
                     at_ns,
                 )?;
-                if (res.concrete_type.len > 0) alloc.free(res.concrete_type);
+                if (res.concrete_type.len > 0) unsafe { alloc.free(res.concrete_type); }
                 if (*loc := res.location) loc.deinit(alloc);
                 _.active_spans.append(alloc, ActiveSpanEntry{
                     span_id: sid,

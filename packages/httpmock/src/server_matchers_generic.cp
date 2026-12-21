@@ -174,7 +174,7 @@ pub fn matchSingleString(
         let mm = try Mismatch.init(alloc, entity, matcher_method);
         errdefer mm.deinit(alloc);
         const act_str = try formatOptStr(alloc, actual);
-        defer alloc.free(act_str);
+        defer { unsafe { alloc.free(act_str); } }
         mm.comparison = try SingleValueComparison.init(alloc, op.label(), expected, act_str);
         if (with_diff && !op.isNegated()) {
             mm.diff = try diffStr(alloc, expected, act_str, tokenizer);
@@ -248,7 +248,7 @@ pub fn matchRegexList(
                 let mm = try Mismatch.init(alloc, entity, matcher_method);
                 errdefer mm.deinit(alloc);
                 const act_str = try formatOptStr(alloc, actual);
-                defer alloc.free(act_str);
+                defer { unsafe { alloc.free(act_str); } }
                 mm.comparison = try SingleValueComparison.init(alloc, "matches regex", re.asStr(), act_str);
                 try out.append(alloc, mm);
             }
@@ -281,9 +281,9 @@ pub fn matchSingleU16(
         let mm = try Mismatch.init(alloc, entity, matcher_method);
         errdefer mm.deinit(alloc);
         const exp_s = try formatU16(alloc, expected);
-        defer alloc.free(exp_s);
+        defer { unsafe { alloc.free(exp_s); } }
         const act_s = try formatU16(alloc, actual);
-        defer alloc.free(act_s);
+        defer { unsafe { alloc.free(act_s); } }
         mm.comparison = try SingleValueComparison.init(
             alloc,
             if (negated) "not equals" else "equals",
@@ -343,9 +343,9 @@ pub fn matchBytesExpectation(
         let mm = try Mismatch.init(alloc, entity, matcher_method);
         errdefer mm.deinit(alloc);
         const exp_s = try formatBytesForMismatch(alloc, expected);
-        defer alloc.free(exp_s);
+        defer { unsafe { alloc.free(exp_s); } }
         const act_s = try formatBytesForMismatch(alloc, actual);
-        defer alloc.free(act_s);
+        defer { unsafe { alloc.free(act_s); } }
         mm.comparison = try SingleValueComparison.init(alloc, op.label(), exp_s, act_s);
         if (with_diff && expected.isUtf8() && actual.isUtf8()) {
             mm.diff = try diffStr(alloc, exp_s, act_s, Tokenizer.Line);
@@ -665,12 +665,12 @@ pub fn matchJsonExpectation(
         let mm = try Mismatch.init(alloc, entity, matcher_method);
         errdefer mm.deinit(alloc);
         const exp_s = try expected.stringifyPretty(alloc);
-        defer alloc.free(exp_s);
+        defer { unsafe { alloc.free(exp_s); } }
         const act_s = if (a := actual)
             try a.stringifyPretty(alloc)
         else
-            try alloc.dupe(u8, "<invalid or empty JSON>");
-        defer alloc.free(act_s);
+            try unsafe { alloc.dupe(u8, "<invalid or empty JSON>") };
+        defer { unsafe { alloc.free(act_s); } }
         const op_lbl = if (partial)
             (if (negated) "excludes JSON" else "includes JSON")
         else

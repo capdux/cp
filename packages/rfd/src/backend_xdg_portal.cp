@@ -1,6 +1,8 @@
 // XDG Desktop Portal backend (org.freedesktop.portal.FileChooser + WindowIdentifier + libdbus wire)
 // Ported from crates.io/rfd@0.18.0/src/backend/xdg_desktop_portal/
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { RfdError, FileFilter, RawWindowHandle, RawWindowKind, DialogOperation } from "./common.cp";
 import { FileDialogConfig } from "./file_dialog.cp";
 
@@ -34,7 +36,7 @@ pub fn formatWindowIdentifier(allocator: std.mem.Allocator, parent: RawWindowHan
             return std.fmt.allocPrint(allocator, "wayland:{s}", .{tok});
         }
     }
-    return allocator.dupe(u8, "");
+    return unsafe { allocator.dupe(u8, "") };
 }
 
 /// Decode a `file://` URI returned by XDG Desktop Portal into a local filesystem path.
@@ -46,8 +48,7 @@ pub fn decodeFileUri(allocator: std.mem.Allocator, uri: []const u8): ![]u8 {
     if (std.mem.startsWith(u8, rest, "localhost/")) {
         rest = rest[9..];
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < rest.len) {
@@ -56,22 +57,21 @@ pub fn decodeFileUri(allocator: std.mem.Allocator, uri: []const u8): ![]u8 {
             const lo = hexNibble(rest[i + 2]);
             if (hi != null and lo != null) {
                 const byte: u8 = (@as(u8, hi.?) << 4) | @as(u8, lo.?);
-                try out.append(allocator, byte);
+                try out.appendByte(byte);
                 i += 3;
                 continue;
             }
         }
-        try out.append(allocator, rest[i]);
+        try out.appendByte(rest[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Percent-encode a local path into a `file://` URI.
 pub fn encodeFileUri(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "file://");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("file://");
     const hex_chars = "0123456789ABCDEF";
     for (b of path) {
         const unreserved = (b >= 'a' and b <= 'z') or
@@ -79,14 +79,14 @@ pub fn encodeFileUri(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
             (b >= '0' and b <= '9') or
             b == '/' or b == '-' or b == '_' or b == '.' or b == '~';
         if (unreserved) {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hex_chars[b >> 4]);
-            try out.append(allocator, hex_chars[b & 0x0F]);
+            try out.appendByte('%');
+            try out.appendByte(hex_chars[b >> 4]);
+            try out.appendByte(hex_chars[b & 0x0F]);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn hexNibble(ch: u8): u4? {
@@ -102,7 +102,7 @@ pub struct PortalFilterRule {
     pub pattern: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.pattern);
+        unsafe { allocator.free(_.pattern); }
     }
 }
 
@@ -112,19 +112,19 @@ pub struct PortalFilterGroup {
     pub rules: std.ArrayList(PortalFilterRule),
 
     pub static fn fromFileFilter(allocator: std.mem.Allocator, f: FileFilter): !PortalFilterGroup {
-        const lbl = try allocator.dupe(u8, f.name);
-        errdefer allocator.free(lbl);
-        let rules: std.ArrayList(PortalFilterRule) = .empty;
+        const lbl = try unsafe { allocator.dupe(u8, f.name) };
+        errdefer { unsafe { allocator.free(lbl); } }
+        let rules = ManagedVec<PortalFilterRule>.init(allocator);
         errdefer {
             for (*r of rules.items) r.deinit(allocator);
-            rules.deinit(allocator);
+            rules.deinit();
         }
         for (ext of f.extensions.items) {
             const pat = if (std.mem.eql(u8, ext, "*"))
-                try allocator.dupe(u8, "*")
+                try unsafe { allocator.dupe(u8, "*") }
             else
                 try std.fmt.allocPrint(allocator, "*.{s}", .{ext});
-            try rules.append(allocator, PortalFilterRule {
+            try rules.push(PortalFilterRule {
                 rule_type: PORTAL_FILTER_TYPE_GLOB,
                 pattern: pat,
             });
@@ -133,7 +133,7 @@ pub struct PortalFilterGroup {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.label);
+        unsafe { allocator.free(_.label); }
         for (*r of _.rules.items) {
             r.deinit(allocator);
         }
@@ -162,27 +162,27 @@ pub struct XdgPortalFileRequest {
     ): !XdgPortalFileRequest {
         const method: []const u8 = if (op == DialogOperation.SaveFile) "SaveFile" else "OpenFile";
         const parent_str = try formatWindowIdentifier(allocator, cfg.parent, null);
-        errdefer allocator.free(parent_str);
-        const title_str = try allocator.dupe(u8, cfg.title orelse (if (op == DialogOperation.SaveFile) "Save File" else "Open File"));
-        errdefer allocator.free(title_str);
+        errdefer { unsafe { allocator.free(parent_str); } }
+        const title_str = try unsafe { allocator.dupe(u8, cfg.title orelse (if (op == DialogOperation.SaveFile) "Save File" else "Open File")) };
+        errdefer { unsafe { allocator.free(title_str); } }
         const tok = try std.fmt.allocPrint(allocator, "rfd_{d}", .{token_seq});
-        errdefer allocator.free(tok);
+        errdefer { unsafe { allocator.free(tok); } }
 
         let cur_name: ([]u8)? = null;
-        if (fn_str := cfg.file_name) cur_name = try allocator.dupe(u8, fn_str);
-        errdefer if (s := cur_name) allocator.free(s);
+        if (fn_str := cfg.file_name) cur_name = try unsafe { allocator.dupe(u8, fn_str) };
+        errdefer if (s := cur_name) unsafe { allocator.free(s); }
 
         let cur_folder: ([]u8)? = null;
-        if (dir_str := cfg.starting_directory) cur_folder = try allocator.dupe(u8, dir_str);
-        errdefer if (s := cur_folder) allocator.free(s);
+        if (dir_str := cfg.starting_directory) cur_folder = try unsafe { allocator.dupe(u8, dir_str) };
+        errdefer if (s := cur_folder) unsafe { allocator.free(s); }
 
-        let filters: std.ArrayList(PortalFilterGroup) = .empty;
+        let filters = ManagedVec<PortalFilterGroup>.init(allocator);
         errdefer {
             for (*g of filters.items) g.deinit(allocator);
-            filters.deinit(allocator);
+            filters.deinit();
         }
         for (f of cfg.filters.items) {
-            try filters.append(allocator, try PortalFilterGroup.fromFileFilter(allocator, f));
+            try filters.push(try PortalFilterGroup.fromFileFilter(allocator, f));
         }
 
         return XdgPortalFileRequest {
@@ -200,11 +200,11 @@ pub struct XdgPortalFileRequest {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.parent_window);
-        allocator.free(_.title);
-        allocator.free(_.handle_token);
-        if (s := _.current_name) allocator.free(s);
-        if (s := _.current_folder) allocator.free(s);
+        unsafe { allocator.free(_.parent_window); }
+        unsafe { allocator.free(_.title); }
+        unsafe { allocator.free(_.handle_token); }
+        if (s := _.current_name) unsafe { allocator.free(s); }
+        if (s := _.current_folder) unsafe { allocator.free(s); }
         for (*g of _.filters.items) {
             g.deinit(allocator);
         }
@@ -213,11 +213,10 @@ pub struct XdgPortalFileRequest {
 
     /// Build expected D-Bus Request object path (`/org/freedesktop/portal/desktop/request/<sender>/<token>`).
     pub fn buildRequestObjectPath(allocator: std.mem.Allocator, unique_sender: []const u8): ![]u8 {
-        let sanitized: std.ArrayList(u8) = .empty;
-        defer sanitized.deinit(allocator);
+        let sanitized = OwnedBytes.init(allocator);
         const trimmed = std.mem.trimStart(u8, unique_sender, ":");
         for (ch of trimmed) {
-            try sanitized.append(allocator, if (ch == '.') '_' else ch);
+            try sanitized.appendByte(if (ch == '.') '_' else ch);
         }
         return std.fmt.allocPrint(
             allocator,

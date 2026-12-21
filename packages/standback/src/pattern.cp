@@ -1,5 +1,7 @@
 // standback::pattern — Two-Way substring searcher, SearchStep & Pattern matching (src/pattern/mod.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { memchr, memrchr } from "./memchr.cp";
 
 /// Step yielded by a `Searcher` (`core::str::pattern::SearchStep`).
@@ -181,17 +183,16 @@ pub fn countMatches(haystack: []const u8, needle: []const u8): usize {
 
 /// Replace all occurrences of `needle_from` with `to` in `haystack`.
 pub fn replaceAll(allocator: std.mem.Allocator, haystack: []const u8, needle_from: []const u8, to: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let s = StrSearcher.init(haystack, needle_from);
     let last_end: usize = 0;
     while (m := s.nextMatch()) {
-        try out.appendSlice(allocator, haystack[last_end..m.start]);
-        try out.appendSlice(allocator, to);
+        try out.appendSlice(haystack[last_end..m.start]);
+        try out.appendSlice(to);
         last_end = m.end;
     }
-    try out.appendSlice(allocator, haystack[last_end..]);
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice(haystack[last_end..]);
+    return try out.toOwnedSlice();
 }
 
 /// Split `haystack` into inclusive slices where each piece retains its trailing `delim` (`str::split_inclusive`, Rust 1.51).

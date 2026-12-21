@@ -1,6 +1,8 @@
 // HTML-to-Markdown serializer configuration, context, and text/line utilities.
 // Mirrors crates.io/dom_query serializing/md/{constants,ctx,heading,lines,text_utils}.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isHtmlWhitespace, trimHtmlWhitespace } from "./entities.cp";
 
 pub enum HeadingStyle: u8 {
@@ -81,38 +83,36 @@ pub fn computeBacktickFenceLen(code: []const u8, min_len: usize): usize {
 
 /// Collapse runs of HTML whitespace into a single ASCII space.
 pub fn collapseInlineWhitespace(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let prev_ws = false;
     for (c of text) {
         if (isHtmlWhitespace(c)) {
             if (!prev_ws) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
                 prev_ws = true;
             }
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             prev_ws = false;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Escape Markdown special inline characters in plain text.
 pub fn escapeMdText(alloc: std.mem.Allocator, text: []const u8, escape_misc: bool): ![]u8 {
-    if (!escape_misc) return try alloc.dupe(u8, text);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (!escape_misc) return try unsafe { alloc.dupe(u8, text) };
+    let out = OwnedBytes.init(alloc);
     for (c of text) {
         switch (c) {
             '\\', '`', '*', '_', '[', ']' => {
-                try out.append(alloc, '\\');
-                try out.append(alloc, c);
+                try out.appendByte('\\');
+                try out.appendByte(c);
             },
-            else => try out.append(alloc, c),
+            else => try out.appendByte(c),
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Escape parentheses/spaces in Markdown link destinations.
@@ -128,37 +128,35 @@ pub fn formatMdUrl(alloc: std.mem.Allocator, url: []const u8): ![]u8 {
     if (needs_angles) {
         return try std.fmt.allocPrint(alloc, "<{s}>", .{trimmed});
     }
-    return try alloc.dupe(u8, trimmed);
+    return try unsafe { alloc.dupe(u8, trimmed) };
 }
 
 /// Prefix every line in `text` with `prefix` (used for blockquotes `> ` and list continuations).
 pub fn prefixLines(alloc: std.mem.Allocator, text: []const u8, prefix: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let start: usize = 0;
     let i: usize = 0;
     while (i <= text.len) {
         if (i == text.len || text[i] == '\n') {
             const line = text[start..i];
             if (line.len == 0 && std.mem.eql(u8, prefix, "> ")) {
-                try out.append(alloc, '>');
+                try out.appendByte('>');
             } else {
-                try out.appendSlice(alloc, prefix);
-                try out.appendSlice(alloc, line);
+                try out.appendSlice(prefix);
+                try out.appendSlice(line);
             }
-            if (i < text.len) try out.append(alloc, '\n');
+            if (i < text.len) try out.appendByte('\n');
             start = i + 1;
         }
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Normalize blank lines in final Markdown output (at most 2 consecutive newlines, trimmed ends).
 pub fn normalizeMdOutput(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     const trimmed = trimHtmlWhitespace(raw);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let nl_count: usize = 0;
     for (c of trimmed) {
@@ -169,16 +167,16 @@ pub fn normalizeMdOutput(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
                 * = out.pop();
             }
             nl_count += 1;
-            if (nl_count <= 2) try out.append(alloc, '\n');
+            if (nl_count <= 2) try out.appendByte('\n');
         } else {
             nl_count = 0;
-            try out.append(alloc, c);
+            try out.appendByte(c);
         }
     }
     while (out.items.len > 0 && isHtmlWhitespace(out.items[out.items.len - 1])) {
         * = out.pop();
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Extract language identifier from a `class` attribute (e.g. `language-rust` or `lang-js`).

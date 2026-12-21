@@ -15,7 +15,7 @@ pub struct RDataA {
     }
 
     pub fn encode(*_, alloc: std.mem.Allocator): ([]u8)! {
-        return alloc.dupe(u8, &_.addr.octets);
+        return unsafe { alloc.dupe(u8, &_.addr.octets) };
     }
 
     pub fn format(alloc: std.mem.Allocator): ([]u8)! {
@@ -34,7 +34,7 @@ pub struct RDataAAAA {
     }
 
     pub fn encode(*_, alloc: std.mem.Allocator): ([]u8)! {
-        return alloc.dupe(u8, &_.addr.bytes);
+        return unsafe { alloc.dupe(u8, &_.addr.bytes) };
     }
 
     pub fn format(alloc: std.mem.Allocator): ([]u8)! {
@@ -56,7 +56,7 @@ pub struct RDataName {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.target.len > 0) { alloc.free(_.target); _.target = []; }
+        if (_.target.len > 0) { unsafe { alloc.free(_.target); } _.target = []; }
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
@@ -105,7 +105,7 @@ pub fn parentDnsZone(alloc: std.mem.Allocator, fqdn: []const u8): ([]u8)?! {
     if (dot := std.mem.indexOfScalar(u8, trimmed, '.')) {
         return std.fmt.allocPrint(alloc, "{s}.", .{trimmed[dot + 1 ..]})?;
     }
-    return alloc.dupe(u8, ".")?;
+    return unsafe { alloc.dupe(u8, ".") }?;
 }
 
 /// Count the number of DNS labels in an FQDN (excluding root `.`, e.g. `www.example.com.` -> 3).

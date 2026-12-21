@@ -46,7 +46,7 @@ pub fn appendF2(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), numb
     let v = number;
     if (@abs(v) < 0.005) v = 0.0;
     const s = try std.fmt.allocPrint(alloc, "{d:.2}", .{v});
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     try out.appendSlice(alloc, s);
 }
 
@@ -55,7 +55,7 @@ pub fn appendF3(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), numb
     let v = number;
     if (@abs(v) < 0.0005) v = 0.0;
     const s = try std.fmt.allocPrint(alloc, "{d:.3}", .{v});
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     try out.appendSlice(alloc, s);
 }
 
@@ -64,7 +64,7 @@ pub fn appendF5(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), numb
     let v = number;
     if (@abs(v) < 0.000005) v = 0.0;
     const s = try std.fmt.allocPrint(alloc, "{d:.5}", .{v});
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     try out.appendSlice(alloc, s);
 }
 
@@ -149,7 +149,7 @@ pub fn toPDFName(alloc: std.mem.Allocator, str: []const u8): ![]u8 {
 /// Encode bytes to lowercase hexadecimal string.
 pub fn bytesToHex(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     const hex_chars = "0123456789abcdef";
-    let out = try alloc.alloc(u8, data.len * 2);
+    let out = try unsafe { alloc.alloc(u8, data.len * 2) };
     let idx: usize = 0;
     while (idx < data.len) {
         const b = data[idx];
@@ -163,7 +163,7 @@ pub fn bytesToHex(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
 /// Encode bytes to uppercase hexadecimal string.
 pub fn bytesToHexUpper(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     const hex_chars = "0123456789ABCDEF";
-    let out = try alloc.alloc(u8, data.len * 2);
+    let out = try unsafe { alloc.alloc(u8, data.len * 2) };
     let idx: usize = 0;
     while (idx < data.len) {
         const b = data[idx];

@@ -2,6 +2,8 @@
 // Complements core StatsD metrics for Datadog / DogStatsD-compatible collectors.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CadenceError } from "./types.cp";
 import { TagEntry } from "./builder.cp";
 import { MetricSink } from "./sinks_core.cp";
@@ -125,60 +127,59 @@ pub struct EventFormatter {
     /// Formats the DogStatsD event datagram into an owned byte slice.
     pub fn format(): ![]u8 {
         if (_.title.len == 0) return CadenceError.InvalidInput;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
 
         let hdr_buf: [64]u8 = undefined;
         const hdr = std.fmt.bufPrint(&hdr_buf, "_e{{{d},{d}}}:", .{ _.title.len, _.text.len }) catch return CadenceError.EncodingError;
-        try out.appendSlice(_.allocator, hdr);
-        try out.appendSlice(_.allocator, _.title);
-        try out.append(_.allocator, '|');
-        try out.appendSlice(_.allocator, _.text);
+        try out.appendSlice(hdr);
+        try out.appendSlice(_.title);
+        try out.appendByte('|');
+        try out.appendSlice(_.text);
 
         if (ts := _.timestamp) {
             let ts_buf: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&ts_buf, "|d:{d}", .{ts}) catch return CadenceError.EncodingError;
-            try out.appendSlice(_.allocator, s);
+            try out.appendSlice(s);
         }
         if (h := _.hostname) {
-            try out.appendSlice(_.allocator, "|h:");
-            try out.appendSlice(_.allocator, h);
+            try out.appendSlice("|h:");
+            try out.appendSlice(h);
         }
         if (k := _.aggregation_key) {
-            try out.appendSlice(_.allocator, "|k:");
-            try out.appendSlice(_.allocator, k);
+            try out.appendSlice("|k:");
+            try out.appendSlice(k);
         }
         if (p := _.priority) {
-            try out.appendSlice(_.allocator, "|p:");
-            try out.appendSlice(_.allocator, p.wireStr());
+            try out.appendSlice("|p:");
+            try out.appendSlice(p.wireStr());
         }
         if (s := _.source_type) {
-            try out.appendSlice(_.allocator, "|s:");
-            try out.appendSlice(_.allocator, s);
+            try out.appendSlice("|s:");
+            try out.appendSlice(s);
         }
         if (a := _.alert_type) {
-            try out.appendSlice(_.allocator, "|t:");
-            try out.appendSlice(_.allocator, a.wireStr());
+            try out.appendSlice("|t:");
+            try out.appendSlice(a.wireStr());
         }
         if (_.tags.items.len > 0) {
-            try out.appendSlice(_.allocator, "|#");
+            try out.appendSlice("|#");
             for (i of 0.._.tags.items.len) {
-                if (i > 0) try out.append(_.allocator, ',');
+                if (i > 0) try out.appendByte(',');
                 const entry = _.tags.items[i];
                 if (ek := entry.key) {
-                    try out.appendSlice(_.allocator, ek);
-                    try out.append(_.allocator, ':');
+                    try out.appendSlice(ek);
+                    try out.appendByte(':');
                 }
-                try out.appendSlice(_.allocator, entry.value);
+                try out.appendSlice(entry.value);
             }
         }
-        return out.toOwnedSlice(_.allocator);
+        return out.toOwnedSlice();
     }
 
     /// Formats and emits the event directly to `sink`.
     pub fn emitTo(sink: MetricSink): CadenceError!usize {
         const wire = _.format() catch return CadenceError.EncodingError;
-        defer _.allocator.free(wire);
+        defer { unsafe { _.allocator.free(wire); } }
         return sink.emit(wire);
     }
 
@@ -232,46 +233,45 @@ pub struct ServiceCheckFormatter {
 
     pub fn format(): ![]u8 {
         if (_.name.len == 0) return CadenceError.InvalidInput;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
 
-        try out.appendSlice(_.allocator, "_sc|");
-        try out.appendSlice(_.allocator, _.name);
+        try out.appendSlice("_sc|");
+        try out.appendSlice(_.name);
         let code_buf: [8]u8 = undefined;
         const code_s = std.fmt.bufPrint(&code_buf, "|{d}", .{_.status.wireCode()}) catch return CadenceError.EncodingError;
-        try out.appendSlice(_.allocator, code_s);
+        try out.appendSlice(code_s);
 
         if (ts := _.timestamp) {
             let ts_buf: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&ts_buf, "|d:{d}", .{ts}) catch return CadenceError.EncodingError;
-            try out.appendSlice(_.allocator, s);
+            try out.appendSlice(s);
         }
         if (h := _.hostname) {
-            try out.appendSlice(_.allocator, "|h:");
-            try out.appendSlice(_.allocator, h);
+            try out.appendSlice("|h:");
+            try out.appendSlice(h);
         }
         if (_.tags.items.len > 0) {
-            try out.appendSlice(_.allocator, "|#");
+            try out.appendSlice("|#");
             for (i of 0.._.tags.items.len) {
-                if (i > 0) try out.append(_.allocator, ',');
+                if (i > 0) try out.appendByte(',');
                 const entry = _.tags.items[i];
                 if (ek := entry.key) {
-                    try out.appendSlice(_.allocator, ek);
-                    try out.append(_.allocator, ':');
+                    try out.appendSlice(ek);
+                    try out.appendByte(':');
                 }
-                try out.appendSlice(_.allocator, entry.value);
+                try out.appendSlice(entry.value);
             }
         }
         if (m := _.note) {
-            try out.appendSlice(_.allocator, "|m:");
-            try out.appendSlice(_.allocator, m);
+            try out.appendSlice("|m:");
+            try out.appendSlice(m);
         }
-        return out.toOwnedSlice(_.allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn emitTo(sink: MetricSink): CadenceError!usize {
         const wire = _.format() catch return CadenceError.EncodingError;
-        defer _.allocator.free(wire);
+        defer { unsafe { _.allocator.free(wire); } }
         return sink.emit(wire);
     }
 

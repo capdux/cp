@@ -1,5 +1,7 @@
 // Source: npm/ignore-walk@9.0.1 (https://github.com/npm/ignore-walk, ISC) | Upstream LOC: 310 -> CP LOC: 342 (110.3%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { trim } from "cap:ascii";
 import { readFileSync } from "cap:fs";
 import { PosixPath } from "cap:path";
@@ -140,11 +142,10 @@ struct WalkerNode {
 
     fn loadIgnoreFile(*_, file_name: []const u8): !void {
         const full_path = try joinPath(_.alloc, _.path, file_name);
-        defer _.alloc.free(full_path);
+        defer { unsafe { _.alloc.free(full_path); } }
 
         const data = readFileSync(full_path);
-        let rules: std.ArrayListUnmanaged(IgnoreRule) = .empty;
-        errdefer rules.deinit(_.alloc);
+        let rules = ManagedVec<IgnoreRule>.init(_.alloc);
 
         let start: usize = 0;
         let i: usize = 0;
@@ -153,7 +154,7 @@ struct WalkerNode {
                 let end = i;
                 if (end > start && data[end - 1] == '\r') end -= 1;
                 if (rule := IgnoreRule.parse(data[start..end])) {
-                    try rules.append(_.alloc, rule);
+                    try rules.push(rule);
                 }
                 start = i + 1;
             }
@@ -204,14 +205,14 @@ struct WalkerNode {
         if (rel[0] == '@') {
             try _.results.append(_.alloc, try std.fmt.allocPrint(_.alloc, "./{s}", .{rel}));
         } else {
-            try _.results.append(_.alloc, try _.alloc.dupe(u8, rel));
+            try _.results.append(_.alloc, try unsafe { _.alloc.dupe(u8, rel) });
         }
     }
 
     fn run(*_): !void {
         let entries = try readDirEntries(_.alloc, _.path, _.opts.follow);
         defer {
-            for (ent of entries.items) _.alloc.free(ent.name);
+            for (ent of entries.items) unsafe { _.alloc.free(ent.name); }
             entries.deinit(_.alloc);
         }
         if (entries.items.len == 0) {
@@ -229,7 +230,7 @@ struct WalkerNode {
             if (!pass_file && !pass_dir) continue;
 
             const child_abs = try joinPath(_.alloc, _.path, ent.name);
-            defer _.alloc.free(child_abs);
+            defer { unsafe { _.alloc.free(child_abs); } }
 
             if (!ent.is_dir) {
                 if (pass_file) try _.addRelativeResult(child_abs);
@@ -263,7 +264,7 @@ fn sliceRelative(root: []const u8, abs_path: []const u8): []const u8 {
 fn readDirEntries(alloc: std.mem.Allocator, dir_path: []const u8, follow: bool): (std.ArrayListUnmanaged(DirEntry))! {
     let list: std.ArrayListUnmanaged(DirEntry) = .empty;
     errdefer {
-        for (ent of list.items) alloc.free(ent.name);
+        for (ent of list.items) unsafe { alloc.free(ent.name); }
         list.deinit(alloc);
     }
     let c_path_buf: [4096]u8 = undefined;
@@ -297,7 +298,7 @@ fn readDirEntries(alloc: std.mem.Allocator, dir_path: []const u8, follow: bool):
                 }
             }
         }
-        try list.append(alloc, DirEntry { name: try alloc.dupe(u8, name), is_dir: is_dir, is_symlink: is_symlink });
+        try list.append(alloc, DirEntry { name: try unsafe { alloc.dupe(u8, name) }, is_dir: is_dir, is_symlink: is_symlink });
     }
     return list;
 }
@@ -322,7 +323,7 @@ pub struct Walker {
 pub fn walkSync(alloc: std.mem.Allocator, opts: WalkOptions): ([][]u8)! {
     let results: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (item of results.items) alloc.free(item);
+        for (item of results.items) unsafe { alloc.free(item); }
         results.deinit(alloc);
     }
     let root = WalkerNode.init(alloc, opts.path, opts, false, null, &results);
@@ -337,6 +338,6 @@ pub fn walk(alloc: std.mem.Allocator, opts: WalkOptions): ([][]u8)! {
 }
 
 pub fn freeResults(alloc: std.mem.Allocator, results: [][]u8) {
-    for (item of results) alloc.free(item);
-    alloc.free(results);
+    for (item of results) unsafe { alloc.free(item); }
+    unsafe { alloc.free(results); }
 }

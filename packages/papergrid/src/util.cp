@@ -3,6 +3,8 @@
 // Reuses `cap:utf8` for RFC 3629 UTF-8 decoding.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeCodepoint } from "cap:utf8";
 import { hasAnsi, scanAnsiSequence } from "./ansi.cp";
 
@@ -301,21 +303,20 @@ pub fn replaceTab(alloc: std.mem.Allocator, text: []const u8, n: usize): ![]u8 {
         }
     }
     if (!has_tab) {
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (n == 4) {
         for (b of text) {
             if (b == '\t') {
-                try out.appendSlice(alloc, "    ");
+                try out.appendSlice("    ");
             } else {
-                try out.append(alloc, b);
+                try out.appendByte(b);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     let i: usize = 0;
@@ -323,22 +324,22 @@ pub fn replaceTab(alloc: std.mem.Allocator, text: []const u8, n: usize): ![]u8 {
         if (text[i] == '\t') {
             const is_escaped = i > 0 && text[i - 1] == '\\';
             if (is_escaped) {
-                try out.append(alloc, '\t');
+                try out.appendByte('\t');
             } else {
                 let k: usize = 0;
                 while (k < n) {
                     defer k += 1;
                     * = k;
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                 }
             }
         } else {
-            try out.append(alloc, text[i]);
+            try out.appendByte(text[i]);
         }
         i += 1;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Trims leading and trailing whitespace from `text`.

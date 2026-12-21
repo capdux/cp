@@ -79,7 +79,7 @@ pub struct ManagedSession {
     pub signal_count: u32,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.label);
+        unsafe { allocator.free(_.label); }
         if (_.child != null) _.child.?.deinit(allocator);
         _.pty.deinit(allocator);
     }
@@ -104,8 +104,8 @@ pub struct PtySessionManager {
         _.next_id += 1;
         let pty = try _.system.openUnixPty(allocator, size);
         errdefer pty.deinit(allocator);
-        const dup_label = try allocator.dupe(u8, label);
-        errdefer allocator.free(dup_label);
+        const dup_label = try unsafe { allocator.dupe(u8, label) };
+        errdefer { unsafe { allocator.free(dup_label); } }
 
         try _.sessions.append(allocator, .{
             .id = id,

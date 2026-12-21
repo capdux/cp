@@ -60,7 +60,7 @@ pub struct DeflateDecoder {
         const out = try inflateBytes(_.allocator, _.input_buf.items);
         if (lim := _.max_output_bytes) {
             if (out.len > lim) {
-                _.allocator.free(out);
+                unsafe { _.allocator.free(out); }
                 return error.OutputLimitExceeded;
             }
         }
@@ -124,7 +124,7 @@ pub struct ZlibDecoder {
         const out = try inflateBytesZlib(_.allocator, _.input_buf.items);
         if (lim := _.max_output_bytes) {
             if (out.len > lim) {
-                _.allocator.free(out);
+                unsafe { _.allocator.free(out); }
                 return error.OutputLimitExceeded;
             }
         }
@@ -193,7 +193,7 @@ pub struct GzipDecoder {
         const out = try inflateBytesGzip(_.allocator, _.input_buf.items);
         if (lim := _.max_output_bytes) {
             if (out.len > lim) {
-                _.allocator.free(out);
+                unsafe { _.allocator.free(out); }
                 return error.OutputLimitExceeded;
             }
         }

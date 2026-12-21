@@ -117,7 +117,7 @@ fn writeDoubleQuoted(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: [
             try out.appendSlice(allocator, "\\0");
         } else if (c < 0x20 || c == 0x7F) {
             const hex_esc = try std.fmt.allocPrint(allocator, "\\x{x:0>2}", .{ c });
-            defer allocator.free(hex_esc);
+            defer { unsafe { allocator.free(hex_esc); } }
             try out.appendSlice(allocator, hex_esc);
         } else {
             try out.append(allocator, c);
@@ -225,8 +225,8 @@ fn writeNode(allocator: std.mem.Allocator, out: *std.ArrayList(u8), node: &YAMLN
             return;
         }
         // Build index order (optionally sorted by key)
-        let order = try allocator.alloc(usize, node.mappings.items.len);
-        defer allocator.free(order);
+        let order = try unsafe { allocator.alloc(usize, node.mappings.items.len) };
+        defer { unsafe { allocator.free(order); } }
         for (i of 0..order.len) order[i] = i;
         if (opts.sort_keys && order.len > 1) {
             for (i of 0..order.len) {

@@ -360,7 +360,7 @@ pub fn matchesObject(alloc: std.mem.Allocator, object: *const JsValue, source: *
         else => return eq(object, source),
     };
     const data = try getMatchData(alloc, src_obj);
-    defer alloc.free(data);
+    defer { unsafe { alloc.free(data); } }
     if (data.len == 1 && data[0].strict_comparable) {
         return matchesStrictComparable(object, data[0].key, data[0].val);
     }

@@ -36,7 +36,7 @@ pub fn buildAcquireMigrationLockSql(allocator: std.mem.Allocator, dialect: Diale
             "SELECT GET_LOCK('{s}', 30);",
             .{DEFAULT_MYSQL_LOCK_NAME},
         ),
-        .sqlite, .turso => try allocator.dupe(u8, "BEGIN IMMEDIATE;"),
+        .sqlite, .turso => try unsafe { allocator.dupe(u8, "BEGIN IMMEDIATE;") },
     };
 }
 
@@ -53,7 +53,7 @@ pub fn buildReleaseMigrationLockSql(allocator: std.mem.Allocator, dialect: Diale
             "SELECT RELEASE_LOCK('{s}');",
             .{DEFAULT_MYSQL_LOCK_NAME},
         ),
-        .sqlite, .turso => try allocator.dupe(u8, "COMMIT;"),
+        .sqlite, .turso => try unsafe { allocator.dupe(u8, "COMMIT;") },
     };
 }
 
@@ -70,7 +70,7 @@ pub struct MigrationExecutionStep {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.statements.deinit(allocator);
-        if (_.record_insert_sql.len > 0) allocator.free(_.record_insert_sql);
+        if (_.record_insert_sql.len > 0) unsafe { allocator.free(_.record_insert_sql); }
     }
 }
 
@@ -85,7 +85,7 @@ pub struct MigrationExecutionPlan {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.init_table_sql.len > 0) allocator.free(_.init_table_sql);
+        if (_.init_table_sql.len > 0) unsafe { allocator.free(_.init_table_sql); }
         for (*s of _.steps.items) s.deinit(allocator);
         _.steps.deinit(allocator);
     }

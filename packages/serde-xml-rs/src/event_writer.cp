@@ -16,16 +16,16 @@ pub struct WriteAttribute {
 fn appendEscapedText(out: *std.ArrayList(u8), alloc: std.mem.Allocator, text: []const u8): !void {
     if (text.len == 0) return;
     // Worst-case expansion is 6x (`&quot;` / `&apos;` / `&amp;` / `&lt;` / `&gt;`)
-    let tmp = try alloc.alloc(u8, text.len * 6 + 16);
-    defer alloc.free(tmp);
+    let tmp = try unsafe { alloc.alloc(u8, text.len * 6 + 16) };
+    defer { unsafe { alloc.free(tmp); } }
     const escaped = escapeXmlText(text, tmp) orelse return error.Writer;
     try out.appendSlice(alloc, escaped);
 }
 
 fn appendEscapedAttr(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: []const u8): !void {
     if (val.len == 0) return;
-    let tmp = try alloc.alloc(u8, val.len * 6 + 16);
-    defer alloc.free(tmp);
+    let tmp = try unsafe { alloc.alloc(u8, val.len * 6 + 16) };
+    defer { unsafe { alloc.free(tmp); } }
     const escaped = escapeXmlAttr(val, tmp) orelse return error.Writer;
     try out.appendSlice(alloc, escaped);
 }
@@ -65,7 +65,7 @@ pub struct EventWriter {
         _.out.deinit(alloc);
         _.namespaces.deinit(alloc);
         for (t of _.tag_stack.items) {
-            alloc.free(t);
+            unsafe { alloc.free(t); }
         }
         _.tag_stack.deinit(alloc);
         _.has_child_elements.deinit(alloc);
@@ -160,8 +160,8 @@ pub struct EventWriter {
             try _.out.append(alloc, '"');
         }
 
-        const saved = try alloc.dupe(u8, name);
-        errdefer alloc.free(saved);
+        const saved = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(saved); } }
         try _.tag_stack.append(alloc, saved);
         try _.has_child_elements.append(alloc, false);
 
@@ -179,7 +179,7 @@ pub struct EventWriter {
             return error.Writer;
         }
         const tag_name = _.tag_stack.pop().?;
-        defer alloc.free(tag_name);
+        defer { unsafe { alloc.free(tag_name); } }
         const had_children = _.has_child_elements.pop().?;
 
         if (_.tag_open && _.config.normalize_empty_elements) {

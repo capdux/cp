@@ -93,7 +93,7 @@ pub struct DomPool {
         }
         _.nodes.deinit(_.allocator);
         for (s of _.ownedStrings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.ownedStrings.deinit(_.allocator);
     }
@@ -114,15 +114,15 @@ pub struct DomPool {
     }
 
     pub fn dupeString(*_, s: []const u8): ![]const u8 {
-        const copy = try _.allocator.dupe(u8, s);
+        const copy = try unsafe { _.allocator.dupe(u8, s) };
         try _.ownedStrings.append(_.allocator, copy);
         return copy;
     }
 
     pub fn makeEmStr(*_, val: f64): ![]const u8 {
         const num = try formatFixed4(_.allocator, val);
-        defer _.allocator.free(num);
-        let buf = try _.allocator.alloc(u8, num.len + 2);
+        defer { unsafe { _.allocator.free(num); } }
+        let buf = try unsafe { _.allocator.alloc(u8, num.len + 2) };
         @memcpy(buf[0..num.len], num);
         buf[num.len] = 'e';
         buf[num.len + 1] = 'm';
@@ -364,7 +364,7 @@ pub struct DomPool {
             while (i < n.styles.items.len) {
                 if (i > 0) try out.append(allocator, ';');
                 const hy = try hyphenate(allocator, n.styles.items[i].name);
-                defer allocator.free(hy);
+                defer { unsafe { allocator.free(hy); } }
                 try out.appendSlice(allocator, hy);
                 try out.append(allocator, ':');
                 try appendEscapedHtml(allocator, out, n.styles.items[i].value);

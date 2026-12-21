@@ -80,7 +80,7 @@ pub struct Binary {
 
     /// Encode a float32 slice as a BSON Binary Vector (subtype 9, type 0x27).
     pub static fn fromFloat32Array(alloc: std.mem.Allocator, floats: []const f32): !Binary {
-        let buf = try alloc.alloc(u8, 2 + floats.len * 4);
+        let buf = try unsafe { alloc.alloc(u8, 2 + floats.len * 4) };
         buf[0] = BSON_VECTOR_TYPE_FLOAT32;
         buf[1] = 0; // padding = 0
         for (i of 0..floats.len) {
@@ -96,7 +96,7 @@ pub struct Binary {
         if (data[0] != BSON_VECTOR_TYPE_FLOAT32 or data[1] != 0) return BSONError.InvalidVector;
         if ((data.len - 2) % 4 != 0) return BSONError.InvalidVector;
         const count = (data.len - 2) / 4;
-        let out = try alloc.alloc(f32, count);
+        let out = try unsafe { alloc.alloc(f32, count) };
         for (i of 0..count) {
             out[i] = try getFloat32LE(data, 2 + i * 4);
         }
@@ -105,7 +105,7 @@ pub struct Binary {
 
     /// Encode an int8 slice as a BSON Binary Vector (subtype 9, type 0x03).
     pub static fn fromInt8Array(alloc: std.mem.Allocator, vals: []const i8): !Binary {
-        let buf = try alloc.alloc(u8, 2 + vals.len);
+        let buf = try unsafe { alloc.alloc(u8, 2 + vals.len) };
         buf[0] = BSON_VECTOR_TYPE_INT8;
         buf[1] = 0;
         for (i of 0..vals.len) {
@@ -120,7 +120,7 @@ pub struct Binary {
         if (_.sub_type != BSON_BINARY_SUBTYPE_VECTOR or data.len < 2) return BSONError.InvalidVector;
         if (data[0] != BSON_VECTOR_TYPE_INT8 or data[1] != 0) return BSONError.InvalidVector;
         const count = data.len - 2;
-        let out = try alloc.alloc(i8, count);
+        let out = try unsafe { alloc.alloc(i8, count) };
         for (i of 0..count) {
             out[i] = @bitCast(data[2 + i]);
         }
@@ -135,7 +135,7 @@ pub struct Binary {
             const mask: u8 = (@as(u8, 1) << @as(u3, @intCast(padding))) - 1;
             if ((packed_bytes[packed_bytes.len - 1] & mask) != 0) return BSONError.InvalidVector;
         }
-        let buf = try alloc.alloc(u8, 2 + packed_bytes.len);
+        let buf = try unsafe { alloc.alloc(u8, 2 + packed_bytes.len) };
         buf[0] = BSON_VECTOR_TYPE_PACKED_BIT;
         buf[1] = padding;
         @memcpy(buf[2..], packed_bytes);
@@ -145,7 +145,7 @@ pub struct Binary {
     /// Format as Extended JSON `{"$binary":{"base64":"...","subType":"xx"}}`.
     pub fn toExtendedJSON(alloc: std.mem.Allocator): ![]u8 {
         const b64 = try _.toBase64String(alloc);
-        defer alloc.free(b64);
+        defer { unsafe { alloc.free(b64); } }
         return try std.fmt.allocPrint(alloc, "{{\"$binary\":{{\"base64\":\"{s}\",\"subType\":\"{x:0>2}\"}}}}", .{ b64, _.sub_type });
     }
 }
@@ -232,7 +232,7 @@ pub struct UUID {
     pub fn toHexString(alloc: std.mem.Allocator, include_dashes: bool): ![]u8 {
         const raw_hex = try toHex(alloc, &_.bytes);
         if (!include_dashes) return raw_hex;
-        defer alloc.free(raw_hex);
+        defer { unsafe { alloc.free(raw_hex); } }
         return try std.fmt.allocPrint(
             alloc,
             "{s}-{s}-{s}-{s}-{s}",

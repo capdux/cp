@@ -1,6 +1,8 @@
 // Core NATS Client, Message, Subscription, Queue Group Router, and In-Process NatsBroker
 // Ported from crates.io/async-nats@0.53.0 src/{client,message,lib}.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { NatsErr, StatusCode } from "./errors.cp";
 import { isValidPublishSubject, isValidSubscribeSubject, subjectMatches, Nuid } from "./subject.cp";
 import { HeaderMap } from "./header.cp";
@@ -22,16 +24,16 @@ pub struct NatsMessage {
         payload: []const u8,
         headers: HeaderMap?,
     ): !NatsMessage {
-        const sdup = alloc.dupe(u8, subject)?;
-        errdefer alloc.free(sdup);
+        const sdup = unsafe { alloc.dupe(u8, subject) }?;
+        errdefer { unsafe { alloc.free(sdup); } }
         let rdup: ([]u8)? = null;
         if (r := reply) {
-            rdup = alloc.dupe(u8, r)?;
+            rdup = unsafe { alloc.dupe(u8, r) }?;
         }
         errdefer {
-            if (rd := rdup) { alloc.free(rd); }
+            if (rd := rdup) { unsafe { alloc.free(rd); } }
         }
-        const pdup = alloc.dupe(u8, payload)?;
+        const pdup = unsafe { alloc.dupe(u8, payload) }?;
         let st: StatusCode? = null;
         if (h := headers) {
             st = h.status;
@@ -49,14 +51,14 @@ pub struct NatsMessage {
     }
 
     pub fn deinit(*_) {
-        if (_.subject.len > 0) { _.alloc.free(_.subject); }
-        if (r := _.reply) { _.alloc.free(r); }
-        if (_.payload.len > 0) { _.alloc.free(_.payload); }
+        if (_.subject.len > 0) { unsafe { _.alloc.free(_.subject); } }
+        if (r := _.reply) { unsafe { _.alloc.free(r); } }
+        if (_.payload.len > 0) { unsafe { _.alloc.free(_.payload); } }
         if (h := _.headers) {
             let hm = h;
             hm.deinit();
         }
-        if (d := _.description) { _.alloc.free(d); }
+        if (d := _.description) { unsafe { _.alloc.free(d); } }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !NatsMessage {
@@ -88,8 +90,8 @@ pub struct SubscriptionEntry {
     pub inbox: std.ArrayListUnmanaged(NatsMessage);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.subject);
-        if (q := _.queue_group) { alloc.free(q); }
+        unsafe { alloc.free(_.subject); }
+        if (q := _.queue_group) { unsafe { alloc.free(q); } }
         let i: usize = 0;
         while (i < _.inbox.items.len) {
             _.inbox.items[i].deinit();
@@ -149,11 +151,11 @@ pub struct Client {
         if (!isValidSubscribeSubject(subject)) { return NatsErr.InvalidSubject; }
         const sid = _.next_sid;
         _.next_sid += 1;
-        const sdup = _.alloc.dupe(u8, subject)?;
-        errdefer _.alloc.free(sdup);
+        const sdup = unsafe { _.alloc.dupe(u8, subject) }?;
+        errdefer { unsafe { _.alloc.free(sdup); } }
         let qdup: ([]u8)? = null;
         if (q := queue_group) {
-            qdup = _.alloc.dupe(u8, q)?;
+            qdup = unsafe { _.alloc.dupe(u8, q) }?;
         }
         _.subs.append(_.alloc, SubscriptionEntry{
             sid: sid,
@@ -225,15 +227,14 @@ pub struct Client {
                     continue;
                 }
                 // Collect all active matching subscribers in this queue group and pick one round-robin
-                let group_indices = std.ArrayListUnmanaged(usize).empty;
-                defer group_indices.deinit(_.alloc);
+                let group_indices = ManagedVec<usize>.init(_.alloc);
                 let j = i;
                 while (j < _.subs.items.len) {
                     const cand = &_.subs.items[j];
                     if (cand.active && subjectMatches(cand.subject, subject)) {
                         if (cq := cand.queue_group) {
                             if (std.mem.eql(u8, cq, qg)) {
-                                group_indices.append(_.alloc, j)?;
+                                group_indices.push(j)?;
                             }
                         }
                     }

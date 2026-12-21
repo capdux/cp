@@ -17,8 +17,8 @@ fn writeHash(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: Js
         },
         .Object => {
             try out.append(alloc, '#');
-            let fields = try alloc.dupe(JsonField, val.obj_val);
-            defer alloc.free(fields);
+            let fields = try unsafe { alloc.dupe(JsonField, val.obj_val) };
+            defer { unsafe { alloc.free(fields); } }
             std.mem.sort(JsonField, fields, {}, fieldKeyDesc);
             for (field of fields) {
                 try out.appendSlice(alloc, field.key);
@@ -31,7 +31,7 @@ fn writeHash(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: Js
         },
         else => {
             const prim = try JSON.stringifyValue(alloc, val);
-            defer alloc.free(prim);
+            defer { unsafe { alloc.free(prim); } }
             try out.appendSlice(alloc, prim);
         },
     }

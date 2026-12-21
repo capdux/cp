@@ -2,6 +2,8 @@
 // Mirrors crates.io/gix-worktree/src/add.rs.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { exists, isDirectory, mkdir, readFileSync, writeFileSync, remove as fsRemove, rmdir } from "cap:fs";
 import { mkdirAll } from "./lock.cp";
 
@@ -82,7 +84,7 @@ pub struct PreparedWorktree {
 
         // Remove `<work_dir>/.git` linking file.
         if (dot_git := std.fmt.allocPrint(_.alloc, "{s}/.git", .{_.work_dir_buf}) catch null) {
-            defer _.alloc.free(dot_git);
+            defer { unsafe { _.alloc.free(dot_git); } }
             if (exists(dot_git)) fsRemove(dot_git);
         }
         if (_.work_dir_cleanup == WorkDirCleanup.remove_directory) {
@@ -95,12 +97,12 @@ pub struct PreparedWorktree {
         const admin_files: [5][]const u8 = ["gitdir", "commondir", "HEAD", "locked", "info/sparse-checkout"];
         for (rel of admin_files) {
             if (p := std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ _.git_dir_buf, rel }) catch null) {
-                defer _.alloc.free(p);
+                defer { unsafe { _.alloc.free(p); } }
                 if (exists(p)) fsRemove(p);
             }
         }
         if (info_dir := std.fmt.allocPrint(_.alloc, "{s}/info", .{_.git_dir_buf}) catch null) {
-            defer _.alloc.free(info_dir);
+            defer { unsafe { _.alloc.free(info_dir); } }
             if (exists(info_dir) && isDirectory(info_dir)) rmdir(info_dir);
         }
         if (exists(_.git_dir_buf) && isDirectory(_.git_dir_buf)) {
@@ -112,9 +114,9 @@ pub struct PreparedWorktree {
         if (_.rollback_armed) {
             _.rollback();
         }
-        _.alloc.free(_.common_dir_buf);
-        _.alloc.free(_.git_dir_buf);
-        _.alloc.free(_.work_dir_buf);
+        unsafe { _.alloc.free(_.common_dir_buf); }
+        unsafe { _.alloc.free(_.git_dir_buf); }
+        unsafe { _.alloc.free(_.work_dir_buf); }
     }
 }
 
@@ -141,21 +143,19 @@ pub fn sanitizeWorktreeId(name: []const u8): []const u8 {
 /// Falls back to duplicating `target_path` if either path is not absolute.
 pub fn computeRelativePath(alloc: std.mem.Allocator, from_dir: []const u8, target_path: []const u8): ![]u8 {
     if (from_dir.len == 0 || target_path.len == 0 || from_dir[0] != '/' || target_path[0] != '/') {
-        return try alloc.dupe(u8, target_path);
+        return try unsafe { alloc.dupe(u8, target_path) };
     }
 
-    let from_parts = std.ArrayListUnmanaged([]const u8).empty;
-    defer from_parts.deinit(alloc);
-    let to_parts = std.ArrayListUnmanaged([]const u8).empty;
-    defer to_parts.deinit(alloc);
+    let from_parts = ManagedVec<[]const u8>.init(alloc);
+    let to_parts = ManagedVec<[]const u8>.init(alloc);
 
     let it1 = std.mem.splitScalar(u8, from_dir, '/');
     while (p := it1.next()) {
-        if (p.len > 0 && !std.mem.eql(u8, p, ".")) try from_parts.append(alloc, p);
+        if (p.len > 0 && !std.mem.eql(u8, p, ".")) try from_parts.push(p);
     }
     let it2 = std.mem.splitScalar(u8, target_path, '/');
     while (p := it2.next()) {
-        if (p.len > 0 && !std.mem.eql(u8, p, ".")) try to_parts.append(alloc, p);
+        if (p.len > 0 && !std.mem.eql(u8, p, ".")) try to_parts.push(p);
     }
 
     let common: usize = 0;
@@ -164,29 +164,28 @@ pub fn computeRelativePath(alloc: std.mem.Allocator, from_dir: []const u8, targe
         common += 1;
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let up: usize = common;
     while (up < from_parts.items.len) {
-        if (out.items.len > 0) try out.append(alloc, '/');
-        try out.appendSlice(alloc, "..");
+        if (out.items.len > 0) try out.appendByte('/');
+        try out.appendSlice("..");
         up += 1;
     }
     let down: usize = common;
     while (down < to_parts.items.len) {
-        if (out.items.len > 0) try out.append(alloc, '/');
-        try out.appendSlice(alloc, to_parts.items[down]);
+        if (out.items.len > 0) try out.appendByte('/');
+        try out.appendSlice(to_parts.items[down]);
         down += 1;
     }
-    if (out.items.len == 0) try out.append(alloc, '.');
-    return out.toOwnedSlice(alloc);
+    if (out.items.len == 0) try out.appendByte('.');
+    return out.toOwnedSlice();
 }
 
 /// Reserve a unique administrative directory `<common_dir>/worktrees/<id>` for a new linked worktree.
 pub fn reserveWorktreeGitDir(alloc: std.mem.Allocator, common_dir: []const u8, base_name: []const u8): ![]u8 {
     const worktrees_root = try std.fmt.allocPrint(alloc, "{s}/worktrees", .{common_dir});
-    defer alloc.free(worktrees_root);
+    defer { unsafe { alloc.free(worktrees_root); } }
     if (!exists(worktrees_root)) {
         mkdirAll(worktrees_root);
     }
@@ -203,7 +202,7 @@ pub fn reserveWorktreeGitDir(alloc: std.mem.Allocator, common_dir: []const u8, b
             mkdir(candidate);
             return candidate;
         }
-        alloc.free(candidate);
+        unsafe { alloc.free(candidate); }
         suffix += 1;
     }
     return error.WorktreeIdExhausted;
@@ -237,19 +236,19 @@ pub fn prepareWorktree(
         return error.DestinationNotDirectory;
     } else {
         const dot_git_check = try std.fmt.allocPrint(alloc, "{s}/.git", .{destination});
-        defer alloc.free(dot_git_check);
+        defer { unsafe { alloc.free(dot_git_check); } }
         if (exists(dot_git_check)) return error.DestinationAlreadyGitWorktree;
         cleanup = WorkDirCleanup.clear_contents;
     }
 
     const base_name = basenameOf(destination);
     const git_dir = try reserveWorktreeGitDir(alloc, ctx.common_dir, base_name);
-    errdefer alloc.free(git_dir);
+    errdefer { unsafe { alloc.free(git_dir); } }
 
-    const common_dup = try alloc.dupe(u8, ctx.common_dir);
-    errdefer alloc.free(common_dup);
-    const work_dup = try alloc.dupe(u8, destination);
-    errdefer alloc.free(work_dup);
+    const common_dup = try unsafe { alloc.dupe(u8, ctx.common_dir) };
+    errdefer { unsafe { alloc.free(common_dup); } }
+    const work_dup = try unsafe { alloc.dupe(u8, destination) };
+    errdefer { unsafe { alloc.free(work_dup); } }
 
     let prepared = PreparedWorktree {
         alloc: alloc,
@@ -262,50 +261,50 @@ pub fn prepareWorktree(
     errdefer prepared.rollback();
 
     const work_dot_git = try std.fmt.allocPrint(alloc, "{s}/.git", .{destination});
-    defer alloc.free(work_dot_git);
+    defer { unsafe { alloc.free(work_dot_git); } }
 
     // Write `<git_dir>/gitdir`
     const gitdir_target = if (opts.relative_paths)
         try computeRelativePath(alloc, git_dir, work_dot_git)
     else
-        try alloc.dupe(u8, work_dot_git);
-    defer alloc.free(gitdir_target);
+        try unsafe { alloc.dupe(u8, work_dot_git) };
+    defer { unsafe { alloc.free(gitdir_target); } }
     const gitdir_file = try std.fmt.allocPrint(alloc, "{s}/gitdir", .{git_dir});
-    defer alloc.free(gitdir_file);
+    defer { unsafe { alloc.free(gitdir_file); } }
     const gitdir_body = try std.fmt.allocPrint(alloc, "{s}\n", .{gitdir_target});
-    defer alloc.free(gitdir_body);
+    defer { unsafe { alloc.free(gitdir_body); } }
     writeFileSync(gitdir_file, gitdir_body);
 
     // Write `<git_dir>/commondir`
     const commondir_file = try std.fmt.allocPrint(alloc, "{s}/commondir", .{git_dir});
-    defer alloc.free(commondir_file);
+    defer { unsafe { alloc.free(commondir_file); } }
     writeFileSync(commondir_file, "../..\n");
 
     // Write `<git_dir>/HEAD`
     const head_file = try std.fmt.allocPrint(alloc, "{s}/HEAD", .{git_dir});
-    defer alloc.free(head_file);
+    defer { unsafe { alloc.free(head_file); } }
     writeFileSync(head_file, head_contents orelse "ref: refs/heads/main\n");
 
     // Write `<destination>/.git`
     const link_target = if (opts.relative_paths)
         try computeRelativePath(alloc, destination, git_dir)
     else
-        try alloc.dupe(u8, git_dir);
-    defer alloc.free(link_target);
+        try unsafe { alloc.dupe(u8, git_dir) };
+    defer { unsafe { alloc.free(link_target); } }
     const dot_git_body = try std.fmt.allocPrint(alloc, "gitdir: {s}\n", .{link_target});
-    defer alloc.free(dot_git_body);
+    defer { unsafe { alloc.free(dot_git_body); } }
     writeFileSync(work_dot_git, dot_git_body);
 
     // Inherit sparse-checkout patterns if source `git_dir` has `info/sparse-checkout`.
     if (src_gd := ctx.git_dir) {
         const src_sparse = try std.fmt.allocPrint(alloc, "{s}/info/sparse-checkout", .{src_gd});
-        defer alloc.free(src_sparse);
+        defer { unsafe { alloc.free(src_sparse); } }
         if (exists(src_sparse) && !isDirectory(src_sparse)) {
             const dst_info = try std.fmt.allocPrint(alloc, "{s}/info", .{git_dir});
-            defer alloc.free(dst_info);
+            defer { unsafe { alloc.free(dst_info); } }
             mkdirAll(dst_info);
             const dst_sparse = try std.fmt.allocPrint(alloc, "{s}/sparse-checkout", .{dst_info});
-            defer alloc.free(dst_sparse);
+            defer { unsafe { alloc.free(dst_sparse); } }
             const sparse_bytes = readFileSync(src_sparse);
             writeFileSync(dst_sparse, sparse_bytes);
         }

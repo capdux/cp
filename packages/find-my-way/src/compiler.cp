@@ -30,13 +30,13 @@ pub struct CompiledMethodTable {
 
     pub fn deinit(*_) {
         let it = _.static_leaves.keyIterator();
-        while (k := it.next()) _.alloc.free(k.*);
+        while (k := it.next()) unsafe { _.alloc.free(k.*); }
         _.static_leaves.deinit();
     }
 
     pub fn compileFromRoot(*_, root: *const Node): !void {
         let it = _.static_leaves.keyIterator();
-        while (k := it.next()) _.alloc.free(k.*);
+        while (k := it.next()) unsafe { _.alloc.free(k.*); }
         _.static_leaves.clearRetainingCapacity();
         _.stats = CompilerStats {};
 
@@ -60,10 +60,10 @@ pub struct CompiledMethodTable {
         const is_static_here = pure_static && node.kind == NodeKind.Static;
         if (is_static_here && node.is_leaf) {
             if (hs := node.handler_storage) {
-                const key = try _.alloc.dupe(u8, path_buf.items);
-                errdefer _.alloc.free(key);
+                const key = try unsafe { _.alloc.dupe(u8, path_buf.items) };
+                errdefer { unsafe { _.alloc.free(key); } }
                 if (prev := _.static_leaves.fetchRemove(key)) {
-                    _.alloc.free(prev.key);
+                    unsafe { _.alloc.free(prev.key); }
                 }
                 try _.static_leaves.put(key, hs);
                 _.stats.static_routes += 1;
@@ -110,9 +110,9 @@ pub struct CompiledRouter {
     pub fn clear(*_) {
         let it = _.tables.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
             entry.value_ptr.*.deinit();
-            _.alloc.destroy(entry.value_ptr.*);
+            unsafe { _.alloc.destroy(entry.value_ptr.*); }
         }
         _.tables.clearRetainingCapacity();
         _.valid = false;
@@ -123,10 +123,10 @@ pub struct CompiledRouter {
             try existing.compileFromRoot(root);
             return;
         }
-        const m_dup = try _.alloc.dupe(u8, method);
-        errdefer _.alloc.free(m_dup);
-        let tbl = try _.alloc.create(CompiledMethodTable);
-        errdefer _.alloc.destroy(tbl);
+        const m_dup = try unsafe { _.alloc.dupe(u8, method) };
+        errdefer { unsafe { _.alloc.free(m_dup); } }
+        let tbl = try unsafe { _.alloc.create(CompiledMethodTable) };
+        errdefer { unsafe { _.alloc.destroy(tbl); } }
         tbl.* = CompiledMethodTable.init(_.alloc);
         errdefer tbl.deinit();
         try tbl.compileFromRoot(root);

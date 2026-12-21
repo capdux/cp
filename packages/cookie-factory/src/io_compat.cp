@@ -2,6 +2,8 @@
 // Mirrors crates.io/cookie-factory@0.3.3 `src/io_compat.rs` and `std::io` writer adapters.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error set for cookie-factory generator and IO operations.
 pub error GenError {
     /// Output buffer does not have enough remaining capacity.
@@ -232,8 +234,8 @@ pub struct VecWriter {
 
     /// Initialize a `VecWriter` with pre-allocated capacity.
     pub static fn withCapacity(allocator: std.mem.Allocator, cap: usize): !VecWriter {
-        let buf: std.ArrayList(u8) = .empty;
-        buf.ensureTotalCapacity(allocator, cap) catch return GenError.OutOfMemory;
+        let buf = OwnedBytes.init(allocator);
+        buf.reserve(cap) catch return GenError.OutOfMemory;
         return VecWriter { allocator: allocator, buf: buf };
     }
 

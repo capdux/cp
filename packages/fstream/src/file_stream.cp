@@ -2,6 +2,8 @@ import { exists, readFileSync, writeFileSync } from "cap:fs";
 import { AbstractStream, EntryType, FstreamProps, ensureParentDirs } from "./types.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Chunked streaming file reader backed by cap:fs (port of fstream/lib/file-reader.js).
 pub struct FileReader {
     allocator: std.mem.Allocator,
@@ -25,7 +27,7 @@ pub struct FileReader {
         if (_.base.aborted) return error.Aborted;
         if (!exists(_.props.path)) return error.IoFailed;
         const raw = readFileSync(_.props.path);
-        const owned = try _.allocator.dupe(u8, raw);
+        const owned = try unsafe { _.allocator.dupe(u8, raw) };
         _.content = owned;
         _.file_size = owned.len;
         const start_idx: usize = @intCast(@min(_.props.start, owned.len));
@@ -65,18 +67,17 @@ pub struct FileReader {
 
     pub fn readAll(*_, out_alloc: std.mem.Allocator): ![]u8 {
         if (_.content == null) try _.open();
-        let all = std.ArrayList(u8).empty;
-        errdefer all.deinit(out_alloc);
+        let all = OwnedBytes.init(out_alloc);
         while (true) {
             const maybe_chunk = try _.readChunk(out_alloc);
             if (chunk := maybe_chunk) {
                 defer out_alloc.free(chunk);
-                try all.appendSlice(out_alloc, chunk);
+                try all.appendSlice(chunk);
             } else {
                 break;
             }
         }
-        return try all.toOwnedSlice(out_alloc);
+        return try all.toOwnedSlice();
     }
 
     pub fn pause(*_) {
@@ -94,7 +95,7 @@ pub struct FileReader {
 
     pub fn close(*_) {
         if (buf := _.content) {
-            _.allocator.free(buf);
+            unsafe { _.allocator.free(buf); }
             _.content = null;
         }
         _.base.markClosed();

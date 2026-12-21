@@ -48,14 +48,14 @@ pub fn serializeStaticMockFullYaml(
     // Port
     if (p := w.port) {
         const s = try std.fmt.allocPrint(alloc, "  port: {d}\n", .{p});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
     if (w.port_not.items.len > 0) {
         try out.appendSlice(alloc, "  port_not:\n");
         for (pn of w.port_not.items) {
             const s = try std.fmt.allocPrint(alloc, "    - {d}\n", .{pn});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         }
     }
@@ -131,19 +131,19 @@ pub fn serializeStaticMockFullYaml(
 
     if (jb := w.json_body) {
         const js = try jb.stringify(alloc);
-        defer alloc.free(js);
+        defer { unsafe { alloc.free(js); } }
         try writeYamlField(alloc, &out, "  json_body", js);
     }
     if (jbn := w.json_body_not) {
         const js = try jbn.stringify(alloc);
-        defer alloc.free(js);
+        defer { unsafe { alloc.free(js); } }
         try writeYamlField(alloc, &out, "  json_body_not", js);
     }
     if (w.json_body_includes.items.len > 0) {
         try out.appendSlice(alloc, "  json_body_includes:\n");
         for (j of w.json_body_includes.items) {
             const js = try j.stringify(alloc);
-            defer alloc.free(js);
+            defer { unsafe { alloc.free(js); } }
             try writeYamlSeqItem(alloc, &out, js);
         }
     }
@@ -151,7 +151,7 @@ pub fn serializeStaticMockFullYaml(
         try out.appendSlice(alloc, "  json_body_excludes:\n");
         for (j of w.json_body_excludes.items) {
             const js = try j.stringify(alloc);
-            defer alloc.free(js);
+            defer { unsafe { alloc.free(js); } }
             try writeYamlSeqItem(alloc, &out, js);
         }
     }
@@ -174,7 +174,7 @@ pub fn serializeStaticMockFullYaml(
     try out.appendSlice(alloc, "then:\n");
     if (st := sd.then.status) {
         const s = try std.fmt.allocPrint(alloc, "  status: {d}\n", .{st});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
     try writeYamlPairSeq(alloc, &out, "  header", sd.then.header.items);
@@ -183,12 +183,12 @@ pub fn serializeStaticMockFullYaml(
     if (bf := sd.then.body_file) try writeYamlField(alloc, &out, "  body_file", bf);
     if (d := sd.then.delay_ms) {
         const s = try std.fmt.allocPrint(alloc, "  delay: {d}\n", .{d});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
     if (n := sd.up_to_n_times) {
         const s = try std.fmt.allocPrint(alloc, "up_to_n_times: {d}\n", .{n});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
 
@@ -292,7 +292,7 @@ fn writeYamlTripleSeq(
         try writeYamlField(alloc, out, "    - name", t.name);
         try writeYamlField(alloc, out, "      value", t.value);
         const cs = try std.fmt.allocPrint(alloc, "      count: {d}\n", .{t.count});
-        defer alloc.free(cs);
+        defer { unsafe { alloc.free(cs); } }
         try out.appendSlice(alloc, cs);
     }
 }

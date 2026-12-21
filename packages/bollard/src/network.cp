@@ -73,13 +73,13 @@ pub struct NetworkCreateRequest {
         if (_.options.len > 0) {
             try out.appendSlice(alloc, ",\"Options\":");
             const oj = try serializeStringMapJsonAlloc(alloc, _.options);
-            defer alloc.free(oj);
+            defer { unsafe { alloc.free(oj); } }
             try out.appendSlice(alloc, oj);
         }
         if (_.labels.len > 0) {
             try out.appendSlice(alloc, ",\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
-            defer alloc.free(lj);
+            defer { unsafe { alloc.free(lj); } }
             try out.appendSlice(alloc, lj);
         }
         try out.append(alloc, '}');
@@ -110,7 +110,7 @@ pub struct ListNetworksOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -135,7 +135,7 @@ pub struct NetworkConnectRequest {
             if (_.aliases.len > 0) {
                 try out.appendSlice(alloc, "\"Aliases\":");
                 const aj = try serializeStringArrayJsonAlloc(alloc, _.aliases);
-                defer alloc.free(aj);
+                defer { unsafe { alloc.free(aj); } }
                 try out.appendSlice(alloc, aj);
                 first = false;
             }
@@ -188,7 +188,7 @@ pub struct PruneNetworksOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -202,7 +202,7 @@ pub fn buildCreateNetworkRequest(
     config: NetworkCreateRequest,
 ): !BuildRequestResult {
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, "/networks/create", null, body);
 }
 
@@ -213,9 +213,9 @@ pub fn buildRemoveNetworkRequest(
     network_name: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, network_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/networks/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildDelete(alloc, path, null);
 }
 
@@ -227,12 +227,12 @@ pub fn buildInspectNetworkRequest(
     options: InspectNetworkOptions?,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, network_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/networks/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, path, null);
@@ -246,7 +246,7 @@ pub fn buildListNetworksRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/networks", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/networks", null);
@@ -260,11 +260,11 @@ pub fn buildConnectNetworkRequest(
     config: NetworkConnectRequest,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, network_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/networks/{s}/connect", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, path, null, body);
 }
 
@@ -276,11 +276,11 @@ pub fn buildDisconnectNetworkRequest(
     config: NetworkDisconnectRequest,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, network_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/networks/{s}/disconnect", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, path, null, body);
 }
 
@@ -292,7 +292,7 @@ pub fn buildPruneNetworksRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, "/networks/prune", if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, "/networks/prune", null, null);

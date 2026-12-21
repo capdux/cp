@@ -1,53 +1,53 @@
 // application/x-www-form-urlencoded MultiMap query parser, editor, sorter, and serializer.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isUnreserved, getPercentEncodedValue, HEX_UPPER } from "./utility.cp";
 import { Query } from "./query.cp";
 
 /// Decodes an `application/x-www-form-urlencoded` component (`+` -> space, `%XX` -> byte).
 pub fn formUrlDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, input.len);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(input.len);
 
     let i: usize = 0;
     while (i < input.len) {
         const b = input[i];
         if (b == '+') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             i += 1;
         } else if (b == '%' && i + 2 < input.len) {
             if (p := getPercentEncodedValue(input[i + 1], input[i + 2])) {
-                try out.append(alloc, p.value);
+                try out.appendByte(p.value);
                 i += 3;
             } else {
-                try out.append(alloc, b);
+                try out.appendByte(b);
                 i += 1;
             }
         } else {
-            try out.append(alloc, b);
+            try out.appendByte(b);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Encodes a byte slice in `application/x-www-form-urlencoded` form (` ` -> `+`, unreserved kept).
 pub fn formUrlEncode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..input.len) {
         const b = input[i];
         if (b == ' ') {
-            try out.append(alloc, '+');
+            try out.appendByte('+');
         } else if (isUnreserved(b) || b == '*') {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
-            try out.append(alloc, '%');
-            try out.append(alloc, HEX_UPPER[@as(usize, b >> 4)]);
-            try out.append(alloc, HEX_UPPER[@as(usize, b & 0x0F)]);
+            try out.appendByte('%');
+            try out.appendByte(HEX_UPPER[@as(usize, b >> 4)]);
+            try out.appendByte(HEX_UPPER[@as(usize, b & 0x0F)]);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// An owned decoded `(key, value)` entry inside `FormQuery`.
@@ -56,8 +56,8 @@ pub struct FormEntry {
     pub value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -83,15 +83,15 @@ pub struct FormQuery {
             if (chunk.len == 0) continue;
             if (eq := std.mem.indexOfScalar(u8, chunk, '=')) {
                 const k = try formUrlDecode(alloc, chunk[0..eq]);
-                errdefer alloc.free(k);
+                errdefer { unsafe { alloc.free(k); } }
                 const v = try formUrlDecode(alloc, chunk[eq + 1 ..]);
-                errdefer alloc.free(v);
+                errdefer { unsafe { alloc.free(v); } }
                 try fq.entries.append(alloc, FormEntry { key: k, value: v });
             } else {
                 const k = try formUrlDecode(alloc, chunk);
-                errdefer alloc.free(k);
-                const v = try alloc.dupe(u8, "");
-                errdefer alloc.free(v);
+                errdefer { unsafe { alloc.free(k); } }
+                const v = try unsafe { alloc.dupe(u8, "") };
+                errdefer { unsafe { alloc.free(v); } }
                 try fq.entries.append(alloc, FormEntry { key: k, value: v });
             }
         }
@@ -155,10 +155,10 @@ pub struct FormQuery {
 
     /// Appends a new `(key, value)` pair without removing existing entries for `key`.
     pub fn append(*_, key: []const u8, value: []const u8): !void {
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
-        errdefer _.alloc.free(v);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
+        errdefer { unsafe { _.alloc.free(v); } }
         try _.entries.append(_.alloc, FormEntry { key: k, value: v });
     }
 
@@ -169,8 +169,8 @@ pub struct FormQuery {
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].key, key)) {
                 if (!found_first) {
-                    const nv = try _.alloc.dupe(u8, value);
-                    _.alloc.free(_.entries.items[i].value);
+                    const nv = try unsafe { _.alloc.dupe(u8, value) };
+                    unsafe { _.alloc.free(_.entries.items[i].value); }
                     _.entries.items[i].value = nv;
                     found_first = true;
                     i += 1;
@@ -222,19 +222,18 @@ pub struct FormQuery {
 
     /// Serializes all entries into an `application/x-www-form-urlencoded` string.
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (i of 0.._.entries.items.len) {
-            if (i > 0) try out.append(alloc, '&');
+            if (i > 0) try out.appendByte('&');
             const ek = try formUrlEncode(alloc, _.entries.items[i].key);
-            defer alloc.free(ek);
+            defer { unsafe { alloc.free(ek); } }
             const ev = try formUrlEncode(alloc, _.entries.items[i].value);
-            defer alloc.free(ev);
-            try out.appendSlice(alloc, ek);
-            try out.append(alloc, '=');
-            try out.appendSlice(alloc, ev);
+            defer { unsafe { alloc.free(ev); } }
+            try out.appendSlice(ek);
+            try out.appendByte('=');
+            try out.appendSlice(ev);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Converts this `FormQuery` into a validated RFC 3986 `Query`.

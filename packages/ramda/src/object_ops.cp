@@ -15,6 +15,8 @@ import {
 import { strEq } from "cap:ascii";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // Shallow Merging: mergeLeft, mergeRight, mergeAll, mergeWith, mergeWithKey
 // ============================================================================
@@ -294,7 +296,7 @@ pub struct EvolveRule {
 /// Properties not mentioned in `rules` are preserved unchanged; rules for absent keys are skipped.
 pub fn evolve(alloc: std.mem.Allocator, rules: []const EvolveRule, obj: RValue): RValue! {
     if (obj.tag != .Obj) return obj;
-    let out = try alloc.alloc(ObjEntry, obj.obj_v.len);
+    let out = try unsafe { alloc.alloc(ObjEntry, obj.obj_v.len) };
     let i: usize = 0;
     while (i < obj.obj_v.len) : (i += 1) {
         const e = obj.obj_v[i];
@@ -384,7 +386,7 @@ pub struct SpecRule {
 
 /// Applies a spec of functions to `input`, producing a new `RValue.Obj` (`R.applySpec`).
 pub fn applySpec(alloc: std.mem.Allocator, spec: []const SpecRule, input: RValue): RValue! {
-    let out = try alloc.alloc(ObjEntry, spec.len);
+    let out = try unsafe { alloc.alloc(ObjEntry, spec.len) };
     let i: usize = 0;
     while (i < spec.len) : (i += 1) {
         const rule = spec[i];
@@ -414,9 +416,8 @@ fn valueToKeyStr(alloc: std.mem.Allocator, v: RValue): ([]const u8)! {
 /// Inverts an object, mapping each stringified value to a list of keys that had that value (`R.invert`).
 pub fn invert(alloc: std.mem.Allocator, obj: RValue): RValue! {
     if (obj.tag != .Obj) return RValue.fromObj([]);
-    let keys_out: std.ArrayList([]const u8) = .empty;
+    let keys_out = ManagedVec<[]const u8>.init(alloc);
     let buckets: std.ArrayList(std.ArrayList(RValue)) = .empty;
-    defer keys_out.deinit(alloc);
     defer buckets.deinit(alloc);
 
     let i: usize = 0;
@@ -433,13 +434,13 @@ pub fn invert(alloc: std.mem.Allocator, obj: RValue): RValue! {
         if (idx := found) {
             try buckets.items[idx].append(alloc, RValue.fromStr(obj.obj_v[i].key));
         } else {
-            try keys_out.append(alloc, val_key);
-            let b: std.ArrayList(RValue) = .empty;
-            try b.append(alloc, RValue.fromStr(obj.obj_v[i].key));
+            try keys_out.push(val_key);
+            let b = ManagedVec<RValue>.init(alloc);
+            try b.push(RValue.fromStr(obj.obj_v[i].key));
             try buckets.append(alloc, b);
         }
     }
-    let out = try alloc.alloc(ObjEntry, keys_out.items.len);
+    let out = try unsafe { alloc.alloc(ObjEntry, keys_out.items.len) };
     let k: usize = 0;
     while (k < keys_out.items.len) : (k += 1) {
         out[k] = ObjEntry{
@@ -480,7 +481,7 @@ pub fn mapObjIndexed(
     obj: RValue,
 ): RValue! {
     if (obj.tag != .Obj) return RValue.fromObj([]);
-    let out = try alloc.alloc(ObjEntry, obj.obj_v.len);
+    let out = try unsafe { alloc.alloc(ObjEntry, obj.obj_v.len) };
     let i: usize = 0;
     while (i < obj.obj_v.len) : (i += 1) {
         const e = obj.obj_v[i];

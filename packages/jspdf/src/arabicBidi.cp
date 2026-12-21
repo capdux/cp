@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 Arabic contextual shaping parser & Unicode BiDi reordering engine.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { JsPdfError } from "./types.cp";
 
 /// Arabic contextual presentation forms for a base Unicode code point.
@@ -212,19 +214,18 @@ pub fn resolveArabicLigatures(alloc: std.mem.Allocator, cps: []const u21): ![]u2
 /// Shape UTF-8 Arabic text into contextual Unicode Presentation Forms-B + ligatures (jsPDF `processArabic`).
 pub fn processArabic(alloc: std.mem.Allocator, utf8_text: []const u8): ![]u8 {
     // Decode UTF-8 to code points
-    let cps = std.ArrayListUnmanaged(u21).empty;
-    defer cps.deinit(alloc);
+    let cps = ManagedVec<u21>.init(alloc);
     let i: usize = 0;
     while (i < utf8_text.len) {
         const seq_len = std.unicode.utf8ByteSequenceLength(utf8_text[i]) catch 1;
         const end = @min(i + seq_len, utf8_text.len);
         const cp: u21 = std.unicode.utf8Decode(utf8_text[i..end]) catch utf8_text[i];
-        try cps.append(alloc, cp);
+        try cps.push(cp);
         i = end;
     }
 
-    let shaped = try alloc.alloc(u21, cps.items.len);
-    defer alloc.free(shaped);
+    let shaped = try unsafe { alloc.alloc(u21, cps.items.len) };
+    defer { unsafe { alloc.free(shaped); } }
 
     let idx: usize = 0;
     while (idx < cps.items.len) {
@@ -248,17 +249,16 @@ pub fn processArabic(alloc: std.mem.Allocator, utf8_text: []const u8): ![]u8 {
     }
 
     const with_ligs = try resolveArabicLigatures(alloc, shaped);
-    defer alloc.free(with_ligs);
+    defer { unsafe { alloc.free(with_ligs); } }
 
     // Re-encode to UTF-8
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (cp of with_ligs) {
         let buf: [4]u8 = undefined;
         const n = std.unicode.utf8Encode(cp, &buf) catch 0;
-        if (n > 0) try out.appendSlice(alloc, buf[0..n]);
+        if (n > 0) try out.appendSlice(buf[0..n]);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -318,8 +318,7 @@ pub struct BidiOptions {
 
 /// Perform BiDi logical-to-visual reordering on a UTF-8 string (keeping LTR/number runs intact inside RTL text).
 pub fn doBidiReorder(alloc: std.mem.Allocator, utf8_text: []const u8, opts: BidiOptions): ![]u8 {
-    let cps = std.ArrayListUnmanaged(u21).empty;
-    defer cps.deinit(alloc);
+    let cps = ManagedVec<u21>.init(alloc);
     let has_rtl = opts.is_input_rtl;
 
     let i: usize = 0;
@@ -329,17 +328,17 @@ pub fn doBidiReorder(alloc: std.mem.Allocator, utf8_text: []const u8, opts: Bidi
         const cp: u21 = std.unicode.utf8Decode(utf8_text[i..end]) catch utf8_text[i];
         const cls = classifyBidiChar(cp);
         if (cls == .R or cls == .AL) has_rtl = true;
-        try cps.append(alloc, cp);
+        try cps.push(cp);
         i = end;
     }
 
     if (!has_rtl or cps.items.len <= 1) {
-        return alloc.dupe(u8, utf8_text);
+        return unsafe { alloc.dupe(u8, utf8_text) };
     }
 
     // Reverse full sequence for RTL base direction, then restore LTR/number runs
-    let visual = try alloc.dupe(u21, cps.items);
-    defer alloc.free(visual);
+    let visual = try unsafe { alloc.dupe(u21, cps.items) };
+    defer { unsafe { alloc.free(visual); } }
 
     if (opts.is_input_rtl) {
         std.mem.reverse(u21, visual);
@@ -398,12 +397,11 @@ pub fn doBidiReorder(alloc: std.mem.Allocator, utf8_text: []const u8, opts: Bidi
         }
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (cp of visual) {
         let buf: [4]u8 = undefined;
         const n = std.unicode.utf8Encode(cp, &buf) catch 0;
-        if (n > 0) try out.appendSlice(alloc, buf[0..n]);
+        if (n > 0) try out.appendSlice(buf[0..n]);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

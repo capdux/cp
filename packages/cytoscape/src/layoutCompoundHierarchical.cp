@@ -1,5 +1,7 @@
 // Cytoscape Compound Hierarchy Layouts: Squarified Treemap Layout & Nested Circle Packing Layout
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, BoundingBox, TWO_PI } from "./math.cp";
@@ -88,13 +90,12 @@ pub fn runTreemapLayout(
     scope: *const Collection,
     opts: TreemapLayoutOptions,
 ): !LayoutRunStats {
-    let topLevel = std.ArrayListUnmanaged(usize).empty;
-    defer topLevel.deinit(allocator);
+    let topLevel = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed &&
             store.elements.items[idx].isNode() && store.elements.items[idx].isOrphan()) {
-            try topLevel.append(allocator, idx);
+            try topLevel.push(idx);
         }
     }
 
@@ -119,13 +120,12 @@ pub fn runCirclePackingLayout(
     bounds: LayoutBounds,
     padding: f64,
 ): !LayoutRunStats {
-    let topLevel = std.ArrayListUnmanaged(usize).empty;
-    defer topLevel.deinit(allocator);
+    let topLevel = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed &&
             store.elements.items[idx].isNode() && store.elements.items[idx].isOrphan()) {
-            try topLevel.append(allocator, idx);
+            try topLevel.push(idx);
         }
     }
 

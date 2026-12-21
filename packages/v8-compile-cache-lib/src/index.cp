@@ -3,6 +3,8 @@ import { exists, isDirectory, readFileSync, writeFileSync, remove, mkdir } from 
 import { sha1 } from "cap:crypto";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct BlobRange {
     pub invalidationKey: []const u8,
     pub start: usize,
@@ -27,28 +29,27 @@ pub struct FileSystemBlobStore {
     pub dirty: bool,
 
     pub static fn init(allocator: std.mem.Allocator, directory: []const u8, prefix: ([]const u8)?): !FileSystemBlobStore {
-        let nameBuf = std.ArrayList(u8).empty;
-        defer nameBuf.deinit(allocator);
+        let nameBuf = OwnedBytes.init(allocator);
         if (p := prefix) {
             if (p.len > 0) {
                 const withDot = try std.fmt.allocPrint(allocator, "{s}.", .{p});
-                defer allocator.free(withDot);
+                defer { unsafe { allocator.free(withDot); } }
                 const esc = try slashEscape(allocator, withDot);
-                defer allocator.free(esc);
-                try nameBuf.appendSlice(allocator, esc);
+                defer { unsafe { allocator.free(esc); } }
+                try nameBuf.appendSlice(esc);
             }
         }
         const blobName = try std.fmt.allocPrint(allocator, "{s}/{s}BLOB", .{ directory, nameBuf.items });
         const mapName = try std.fmt.allocPrint(allocator, "{s}/{s}MAP", .{ directory, nameBuf.items });
         const lockName = try std.fmt.allocPrint(allocator, "{s}/{s}LOCK", .{ directory, nameBuf.items });
-        const dirCopy = try allocator.dupe(u8, directory);
+        const dirCopy = try unsafe { allocator.dupe(u8, directory) };
         let store = FileSystemBlobStore {
             allocator: allocator,
             blobFilename: blobName,
             mapFilename: mapName,
             lockFilename: lockName,
             directory: dirCopy,
-            storedBlob: try allocator.alloc(u8, 0),
+            storedBlob: try unsafe { allocator.alloc(u8, 0) },
             storedMap: std.StringHashMap(BlobRange).init(allocator),
             memoryBlobs: std.StringHashMap([]u8).init(allocator),
             invalidationKeys: std.StringHashMap([]u8).init(allocator),
@@ -59,27 +60,27 @@ pub struct FileSystemBlobStore {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.blobFilename);
-        _.allocator.free(_.mapFilename);
-        _.allocator.free(_.lockFilename);
-        _.allocator.free(_.directory);
-        _.allocator.free(_.storedBlob);
+        unsafe { _.allocator.free(_.blobFilename); }
+        unsafe { _.allocator.free(_.mapFilename); }
+        unsafe { _.allocator.free(_.lockFilename); }
+        unsafe { _.allocator.free(_.directory); }
+        unsafe { _.allocator.free(_.storedBlob); }
         let itS = _.storedMap.iterator();
         while (e := itS.next()) {
-            _.allocator.free(e.key_ptr.*);
-            _.allocator.free(e.value_ptr.invalidationKey);
+            unsafe { _.allocator.free(e.key_ptr.*); }
+            unsafe { _.allocator.free(e.value_ptr.invalidationKey); }
         }
         _.storedMap.deinit();
         let itM = _.memoryBlobs.iterator();
         while (e := itM.next()) {
-            _.allocator.free(e.key_ptr.*);
-            _.allocator.free(e.value_ptr.*);
+            unsafe { _.allocator.free(e.key_ptr.*); }
+            unsafe { _.allocator.free(e.value_ptr.*); }
         }
         _.memoryBlobs.deinit();
         let itK = _.invalidationKeys.iterator();
         while (e := itK.next()) {
-            _.allocator.free(e.key_ptr.*);
-            _.allocator.free(e.value_ptr.*);
+            unsafe { _.allocator.free(e.key_ptr.*); }
+            unsafe { _.allocator.free(e.value_ptr.*); }
         }
         _.invalidationKeys.deinit();
     }
@@ -113,17 +114,17 @@ pub struct FileSystemBlobStore {
 
     pub fn set(*_, key: []const u8, invalidationKey: []const u8, buffer: []const u8): !void {
         if (old := _.memoryBlobs.fetchRemove(key)) {
-            _.allocator.free(old.key);
-            _.allocator.free(old.value);
+            unsafe { _.allocator.free(old.key); }
+            unsafe { _.allocator.free(old.value); }
         }
         if (old := _.invalidationKeys.fetchRemove(key)) {
-            _.allocator.free(old.key);
-            _.allocator.free(old.value);
+            unsafe { _.allocator.free(old.key); }
+            unsafe { _.allocator.free(old.value); }
         }
-        const k1 = try _.allocator.dupe(u8, key);
-        const k2 = try _.allocator.dupe(u8, key);
-        const inv = try _.allocator.dupe(u8, invalidationKey);
-        const buf = try _.allocator.dupe(u8, buffer);
+        const k1 = try unsafe { _.allocator.dupe(u8, key) };
+        const k2 = try unsafe { _.allocator.dupe(u8, key) };
+        const inv = try unsafe { _.allocator.dupe(u8, invalidationKey) };
+        const buf = try unsafe { _.allocator.dupe(u8, buffer) };
         try _.invalidationKeys.put(k1, inv);
         try _.memoryBlobs.put(k2, buf);
         _.dirty = true;
@@ -132,18 +133,18 @@ pub struct FileSystemBlobStore {
     pub fn delete(*_, key: []const u8) {
         if (old := _.memoryBlobs.fetchRemove(key)) {
             _.dirty = true;
-            _.allocator.free(old.key);
-            _.allocator.free(old.value);
+            unsafe { _.allocator.free(old.key); }
+            unsafe { _.allocator.free(old.value); }
         }
         if (old := _.invalidationKeys.fetchRemove(key)) {
             _.dirty = true;
-            _.allocator.free(old.key);
-            _.allocator.free(old.value);
+            unsafe { _.allocator.free(old.key); }
+            unsafe { _.allocator.free(old.value); }
         }
         if (old := _.storedMap.fetchRemove(key)) {
             _.dirty = true;
-            _.allocator.free(old.key);
-            _.allocator.free(old.value.invalidationKey);
+            unsafe { _.allocator.free(old.key); }
+            unsafe { _.allocator.free(old.value.invalidationKey); }
         }
     }
 
@@ -153,8 +154,8 @@ pub struct FileSystemBlobStore {
 
     pub fn save(*_): !bool {
         const dump = try _.getDump();
-        defer _.allocator.free(dump.blob);
-        defer _.allocator.free(dump.mapJson);
+        defer { unsafe { _.allocator.free(dump.blob); } }
+        defer { unsafe { _.allocator.free(dump.mapJson); } }
 
         mkdirpSync(_.directory) catch return false;
         if (exists(_.lockFilename)) return false;
@@ -173,15 +174,15 @@ pub struct FileSystemBlobStore {
         }
         const blobSlice = readFileSync(_.blobFilename);
         const mapSlice = readFileSync(_.mapFilename);
-        const blobData = _.allocator.dupe(u8, blobSlice) catch {
+        const blobData = unsafe { _.allocator.dupe(u8, blobSlice) } catch {
             _.dirty = false;
             return;
         };
-        _.allocator.free(_.storedBlob);
+        unsafe { _.allocator.free(_.storedBlob); }
         _.storedBlob = blobData;
         _.parseMapJson(mapSlice) catch {
-            _.allocator.free(_.storedBlob);
-            _.storedBlob = _.allocator.alloc(u8, 0) catch unreachable;
+            unsafe { _.allocator.free(_.storedBlob); }
+            _.storedBlob = unsafe { _.allocator.alloc(u8, 0) } catch unreachable;
         };
         _.dirty = false;
     }
@@ -196,8 +197,8 @@ pub struct FileSystemBlobStore {
             const arr = entry.value_ptr.array.items;
             if (arr.len < 3) continue;
             if (arr[0] != .string || arr[1] != .integer || arr[2] != .integer) continue;
-            const k = try _.allocator.dupe(u8, entry.key_ptr.*);
-            const inv = try _.allocator.dupe(u8, arr[0].string);
+            const k = try unsafe { _.allocator.dupe(u8, entry.key_ptr.*) };
+            const inv = try unsafe { _.allocator.dupe(u8, arr[0].string) };
             const start: usize = @intCast(arr[1].integer);
             const end: usize = @intCast(arr[2].integer);
             try _.storedMap.put(k, BlobRange { invalidationKey: inv, start: start, end: end });
@@ -205,8 +206,7 @@ pub struct FileSystemBlobStore {
     }
 
     pub fn getDump(*_): !DumpResult {
-        let blobBuf = std.ArrayList(u8).empty;
-        errdefer blobBuf.deinit(_.allocator);
+        let blobBuf = OwnedBytes.init(_.allocator);
         let mapBuf = std.ArrayList(u8).empty;
         errdefer mapBuf.deinit(_.allocator);
         let seen = std.StringHashMap(bool).init(_.allocator);
@@ -224,7 +224,7 @@ pub struct FileSystemBlobStore {
             if (!first) try mapBuf.append(_.allocator, ',');
             first = false;
             try appendJsonEntry(_.allocator, &mapBuf, key, inv, offset, offset + buf.len);
-            try blobBuf.appendSlice(_.allocator, buf);
+            try blobBuf.appendSlice(buf);
             offset += buf.len;
             try seen.put(key, true);
         }
@@ -239,13 +239,13 @@ pub struct FileSystemBlobStore {
             if (!first) try mapBuf.append(_.allocator, ',');
             first = false;
             try appendJsonEntry(_.allocator, &mapBuf, key, m.invalidationKey, offset, offset + buf.len);
-            try blobBuf.appendSlice(_.allocator, buf);
+            try blobBuf.appendSlice(buf);
             offset += buf.len;
         }
 
         try mapBuf.append(_.allocator, '}');
         return DumpResult {
-            blob: try blobBuf.toOwnedSlice(_.allocator),
+            blob: try blobBuf.toOwnedSlice(),
             mapJson: try mapBuf.toOwnedSlice(_.allocator),
         };
     }
@@ -256,7 +256,7 @@ fn appendJsonEntry(allocator: std.mem.Allocator, out: *std.ArrayList(u8), key: [
     try out.appendSlice(allocator, ":[");
     try appendJsonStr(allocator, out, inv);
     const tail = try std.fmt.allocPrint(allocator, ",{d},{d}]", .{ start, end });
-    defer allocator.free(tail);
+    defer { unsafe { allocator.free(tail); } }
     try out.appendSlice(allocator, tail);
 }
 
@@ -320,7 +320,7 @@ pub struct NativeCompileCache {
                 cached = buf;
             } else {
                 const synthesized = try std.fmt.allocPrint(allocator, "V8BC:{s}:{d}", .{ invSlice, wrapper.len });
-                defer allocator.free(synthesized);
+                defer { unsafe { allocator.free(synthesized); } }
                 try store.set(filename, invSlice, synthesized);
                 cached = store.get(filename, invSlice) orelse "";
             }
@@ -360,24 +360,23 @@ pub fn mkdirpSync(p: []const u8): !void {
 }
 
 pub fn slashEscape(allocator: std.mem.Allocator, str: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of str) {
         if (c == '\\') {
-            try out.appendSlice(allocator, "zB");
+            try out.appendSlice("zB");
         } else if (c == ':') {
-            try out.appendSlice(allocator, "zC");
+            try out.appendSlice("zC");
         } else if (c == '/') {
-            try out.appendSlice(allocator, "zS");
+            try out.appendSlice("zS");
         } else if (c == 0) {
-            try out.appendSlice(allocator, "z0");
+            try out.appendSlice("z0");
         } else if (c == 'z') {
-            try out.appendSlice(allocator, "zZ");
+            try out.appendSlice("zZ");
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn supportsCachedData(): bool {
@@ -387,14 +386,14 @@ pub fn supportsCachedData(): bool {
 pub fn getCacheDir(allocator: std.mem.Allocator): ![]u8 {
     if (ptr := std.c.getenv("V8_COMPILE_CACHE_CACHE_DIR")) {
         const dir = std.mem.span(ptr);
-        if (dir.len > 0) return try allocator.dupe(u8, dir);
+        if (dir.len > 0) return try unsafe { allocator.dupe(u8, dir) };
     }
     const tmp = if (p := std.c.getenv("TMPDIR")) std.mem.span(p) else "/tmp";
     return try std.fmt.allocPrint(allocator, "{s}/v8-compile-cache/cp-v8", .{tmp});
 }
 
 pub fn getMainName(allocator: std.mem.Allocator): ![]u8 {
-    return try allocator.dupe(u8, ".");
+    return try unsafe { allocator.dupe(u8, ".") };
 }
 
 pub struct InstallOptions {
@@ -427,10 +426,10 @@ pub fn install(allocator: std.mem.Allocator, opts: InstallOptions): !InstallHand
         if (std.mem.span(ptr).len > 0) return null;
     }
     if (!supportsCachedData()) return null;
-    const cacheDir = if (d := opts.cacheDir) try allocator.dupe(u8, d) else try getCacheDir(allocator);
-    defer allocator.free(cacheDir);
-    const prefix = if (p := opts.prefix) try allocator.dupe(u8, p) else try getMainName(allocator);
-    defer allocator.free(prefix);
+    const cacheDir = if (d := opts.cacheDir) try unsafe { allocator.dupe(u8, d) } else try getCacheDir(allocator);
+    defer { unsafe { allocator.free(cacheDir); } }
+    const prefix = if (p := opts.prefix) try unsafe { allocator.dupe(u8, p) } else try getMainName(allocator);
+    defer { unsafe { allocator.free(prefix); } }
     let handle = InstallHandle {
         store: try FileSystemBlobStore.init(allocator, cacheDir, prefix),
         cache: NativeCompileCache.init(),

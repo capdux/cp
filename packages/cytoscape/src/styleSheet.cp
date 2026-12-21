@@ -27,7 +27,7 @@ pub struct StyleRule {
 
     pub fn setProp(*_, allocator: std.mem.Allocator, name: []const u8, valStr: []const u8): !void {
         const canon = try camelToDash(allocator, name);
-        defer allocator.free(canon);
+        defer { unsafe { allocator.free(canon); } }
         const parsed = try parseStyleValue(allocator, valStr);
         let i: usize = 0;
         while (i < _.declarations.items.len) {
@@ -38,7 +38,7 @@ pub struct StyleRule {
             }
             i += 1;
         }
-        const nameCopy = try allocator.dupe(u8, canon);
+        const nameCopy = try unsafe { allocator.dupe(u8, canon) };
         try _.declarations.append(allocator, StyleDecl{ name: nameCopy, value: parsed });
     }
 }
@@ -112,7 +112,7 @@ pub struct ComputedStyle {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.label.len > 0) allocator.free(_.label);
+        if (_.label.len > 0) unsafe { allocator.free(_.label); }
         _.label = "";
     }
 
@@ -192,7 +192,7 @@ pub struct ComputedStyle {
         } else if (eqlIgnoreCase(name, "loop-sweep")) {
             _.loopSweep = val.evalNumber(data, -1.5707963267948966);
         } else if (eqlIgnoreCase(name, "label") || eqlIgnoreCase(name, "content")) {
-            if (_.label.len > 0) allocator.free(_.label);
+            if (_.label.len > 0) unsafe { allocator.free(_.label); }
             _.label = try val.evalString(allocator, data);
         } else if (eqlIgnoreCase(name, "color")) {
             _.color = val.evalColor(allocator, data, _.color);

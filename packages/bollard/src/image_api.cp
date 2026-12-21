@@ -33,7 +33,7 @@ pub fn buildListImagesRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/images/json", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/images/json", null);
@@ -48,7 +48,7 @@ pub fn buildCreateImageRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     let qs_owned: ([]u8)? = null;
-    defer if (q := qs_owned) alloc.free(q);
+    defer if (q := qs_owned) unsafe { alloc.free(q); }
     if (opts := options) {
         qs_owned = try opts.toQueryAlloc(alloc);
     }
@@ -71,9 +71,9 @@ pub fn buildInspectImageRequest(
     image_name: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, image_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/images/{s}/json", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -85,9 +85,9 @@ pub fn buildInspectRegistryImageRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, image_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/distribution/{s}/json", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildRequest(
         alloc,
         path,
@@ -107,7 +107,7 @@ pub fn buildPruneImagesRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, "/images/prune", if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, "/images/prune", null, null);
@@ -120,9 +120,9 @@ pub fn buildImageHistoryRequest(
     image_name: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, image_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/images/{s}/history", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -133,7 +133,7 @@ pub fn buildSearchImagesRequest(
     options: SearchImagesOptions,
 ): !BuildRequestResult {
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildGet(alloc, "/images/search", qs);
 }
 
@@ -146,11 +146,11 @@ pub fn buildRemoveImageRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, image_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/images/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     let qs_owned: ([]u8)? = null;
-    defer if (q := qs_owned) alloc.free(q);
+    defer if (q := qs_owned) unsafe { alloc.free(q); }
     if (opts := options) {
         qs_owned = try opts.toQueryAlloc(alloc);
     }
@@ -173,11 +173,11 @@ pub fn buildTagImageRequest(
     options: TagImageOptions,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, image_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/images/{s}/tag", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildPostJson(alloc, path, qs, null);
 }
 
@@ -190,11 +190,11 @@ pub fn buildPushImageRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, image_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/images/{s}/push", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     let qs_owned: ([]u8)? = null;
-    defer if (q := qs_owned) alloc.free(q);
+    defer if (q := qs_owned) unsafe { alloc.free(q); }
     if (opts := options) {
         qs_owned = try opts.toQueryAlloc(alloc);
     }
@@ -217,9 +217,9 @@ pub fn buildCommitContainerRequest(
     config: ContainerCreateBody,
 ): !BuildRequestResult {
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, "/commit", qs, body);
 }
 
@@ -247,7 +247,7 @@ pub fn buildBuildImageRequest(
     }
 
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     const body = if (tc := tar_context) try BodyType.full(alloc, tc) else BodyType.empty();
     const creds_hdr = if (credentials.len > 0)
         DockerCredentialsHeader.fromConfig(credentials)
@@ -272,7 +272,7 @@ pub fn buildPruneBuildRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, "/build/prune", if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, "/build/prune", null, null);
@@ -288,7 +288,7 @@ pub fn buildCancelBuildRequest(
     defer qb.deinit(alloc);
     try qb.add(alloc, "id", build_id);
     const qs = try qb.toOwnedSlice(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildPostJson(alloc, "/build/cancel", qs, null);
 }
 
@@ -299,9 +299,9 @@ pub fn buildExportImageRequest(
     image_name: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, image_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/images/{s}/get", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -312,7 +312,7 @@ pub fn buildExportImagesRequest(
     options: ExportImagesOptions,
 ): !BuildRequestResult {
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildGet(alloc, "/images/get", if (qs.len > 0) qs else null);
 }
 
@@ -324,7 +324,7 @@ pub fn buildImportImageRequest(
     tar_payload: []const u8,
 ): !BuildRequestResult {
     let qs_owned: ([]u8)? = null;
-    defer if (q := qs_owned) alloc.free(q);
+    defer if (q := qs_owned) unsafe { alloc.free(q); }
     if (opts := options) {
         qs_owned = try opts.toQueryAlloc(alloc);
     }

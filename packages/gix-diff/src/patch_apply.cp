@@ -1,6 +1,8 @@
 // Unified diff parser, hunk applier, and `--stat` ASCII histogram renderer.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { FileDiffStat } from "./patch_format.cp";
 
 /// Kind of line inside a parsed unified diff hunk.
@@ -17,7 +19,7 @@ pub struct HunkLine {
     pub has_newline: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
     }
 }
 
@@ -31,7 +33,7 @@ pub struct ParsedHunk {
     pub lines: std.ArrayList(HunkLine),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.header_context);
+        unsafe { alloc.free(_.header_context); }
         for (i of 0.._.lines.items.len) {
             _.lines.items[i].deinit(alloc);
         }
@@ -69,8 +71,8 @@ pub struct ParsedFilePatch {
 
     pub static fn init(alloc: std.mem.Allocator): !ParsedFilePatch {
         return ParsedFilePatch {
-            old_path: try alloc.dupe(u8, ""),
-            new_path: try alloc.dupe(u8, ""),
+            old_path: try unsafe { alloc.dupe(u8, "") },
+            new_path: try unsafe { alloc.dupe(u8, "") },
             is_binary: false,
             is_new_file: false,
             is_deleted_file: false,
@@ -82,8 +84,8 @@ pub struct ParsedFilePatch {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.old_path);
-        alloc.free(_.new_path);
+        unsafe { alloc.free(_.old_path); }
+        unsafe { alloc.free(_.new_path); }
         for (i of 0.._.hunks.items.len) {
             _.hunks.items[i].deinit(alloc);
         }
@@ -141,7 +143,7 @@ fn parseHunkHeaderLine(alloc: std.mem.Allocator, line: []const u8): !ParsedHunk?
         old_count: old_pair.count,
         new_start: new_pair.start,
         new_count: new_pair.count,
-        header_context: try alloc.dupe(u8, ctx_raw),
+        header_context: try unsafe { alloc.dupe(u8, ctx_raw) },
         lines: std.ArrayList(HunkLine).empty,
     };
 }
@@ -180,10 +182,10 @@ pub fn parseUnifiedPatch(alloc: std.mem.Allocator, patch_text: []const u8): !std
             const rest = line[11..];
             if (sp := std.mem.indexOfScalar(u8, rest, ' ')) {
                 let f = &files.items[cur_file.?];
-                alloc.free(f.old_path);
-                alloc.free(f.new_path);
-                f.old_path = try alloc.dupe(u8, stripDiffPrefix(rest[0..sp]));
-                f.new_path = try alloc.dupe(u8, stripDiffPrefix(rest[sp + 1 ..]));
+                unsafe { alloc.free(f.old_path); }
+                unsafe { alloc.free(f.new_path); }
+                f.old_path = try unsafe { alloc.dupe(u8, stripDiffPrefix(rest[0..sp])) };
+                f.new_path = try unsafe { alloc.dupe(u8, stripDiffPrefix(rest[sp + 1 ..])) };
             }
             continue;
         }
@@ -196,8 +198,8 @@ pub fn parseUnifiedPatch(alloc: std.mem.Allocator, patch_text: []const u8): !std
             }
             let f = &files.items[cur_file.?];
             const path_raw = line[4..];
-            alloc.free(f.old_path);
-            f.old_path = try alloc.dupe(u8, stripDiffPrefix(path_raw));
+            unsafe { alloc.free(f.old_path); }
+            f.old_path = try unsafe { alloc.dupe(u8, stripDiffPrefix(path_raw)) };
             if (std.mem.eql(u8, path_raw, "/dev/null")) f.is_new_file = true;
             continue;
         }
@@ -210,8 +212,8 @@ pub fn parseUnifiedPatch(alloc: std.mem.Allocator, patch_text: []const u8): !std
             }
             let f = &files.items[cur_file.?];
             const path_raw = line[4..];
-            alloc.free(f.new_path);
-            f.new_path = try alloc.dupe(u8, stripDiffPrefix(path_raw));
+            unsafe { alloc.free(f.new_path); }
+            f.new_path = try unsafe { alloc.dupe(u8, stripDiffPrefix(path_raw)) };
             if (std.mem.eql(u8, path_raw, "/dev/null")) f.is_deleted_file = true;
             continue;
         }
@@ -229,26 +231,26 @@ pub fn parseUnifiedPatch(alloc: std.mem.Allocator, patch_text: []const u8): !std
                 }
                 if (std.mem.startsWith(u8, line, "rename from ")) {
                     f.is_rename = true;
-                    alloc.free(f.old_path);
-                    f.old_path = try alloc.dupe(u8, line[12..]);
+                    unsafe { alloc.free(f.old_path); }
+                    f.old_path = try unsafe { alloc.dupe(u8, line[12..]) };
                     continue;
                 }
                 if (std.mem.startsWith(u8, line, "rename to ")) {
                     f.is_rename = true;
-                    alloc.free(f.new_path);
-                    f.new_path = try alloc.dupe(u8, line[10..]);
+                    unsafe { alloc.free(f.new_path); }
+                    f.new_path = try unsafe { alloc.dupe(u8, line[10..]) };
                     continue;
                 }
                 if (std.mem.startsWith(u8, line, "copy from ")) {
                     f.is_copy = true;
-                    alloc.free(f.old_path);
-                    f.old_path = try alloc.dupe(u8, line[10..]);
+                    unsafe { alloc.free(f.old_path); }
+                    f.old_path = try unsafe { alloc.dupe(u8, line[10..]) };
                     continue;
                 }
                 if (std.mem.startsWith(u8, line, "copy to ")) {
                     f.is_copy = true;
-                    alloc.free(f.new_path);
-                    f.new_path = try alloc.dupe(u8, line[8..]);
+                    unsafe { alloc.free(f.new_path); }
+                    f.new_path = try unsafe { alloc.dupe(u8, line[8..]) };
                     continue;
                 }
                 if (std.mem.startsWith(u8, line, "similarity index ")) {
@@ -288,7 +290,7 @@ pub fn parseUnifiedPatch(alloc: std.mem.Allocator, patch_text: []const u8): !std
                         };
                         try h.lines.append(alloc, HunkLine {
                             kind: lkind,
-                            text: try alloc.dupe(u8, line[1..]),
+                            text: try unsafe { alloc.dupe(u8, line[1..]) },
                             has_newline: true,
                         });
                     }
@@ -307,30 +309,27 @@ pub fn applyParsedHunks(
     original_text: []const u8,
     hunks: []const ParsedHunk,
 ): ![]u8 {
-    let orig_lines = std.ArrayList([]const u8).empty;
-    defer orig_lines.deinit(alloc);
-    let orig_has_nl = std.ArrayList(bool).empty;
-    defer orig_has_nl.deinit(alloc);
+    let orig_lines = ManagedVec<[]const u8>.init(alloc);
+    let orig_has_nl = ManagedVec<bool>.init(alloc);
 
     if (original_text.len > 0) {
         let start: usize = 0;
         let i: usize = 0;
         while (i < original_text.len) {
             if (original_text[i] == '\n') {
-                try orig_lines.append(alloc, original_text[start..i]);
-                try orig_has_nl.append(alloc, true);
+                try orig_lines.push(original_text[start..i]);
+                try orig_has_nl.push(true);
                 start = i + 1;
             }
             i += 1;
         }
         if (start < original_text.len) {
-            try orig_lines.append(alloc, original_text[start..]);
-            try orig_has_nl.append(alloc, false);
+            try orig_lines.push(original_text[start..]);
+            try orig_has_nl.push(false);
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let orig_cursor: usize = 0;
     for (h of hunks) {
@@ -341,9 +340,9 @@ pub fn applyParsedHunks(
 
         // Copy untouched lines prior to this hunk.
         while (orig_cursor < target_idx) {
-            try out.appendSlice(alloc, orig_lines.items[orig_cursor]);
+            try out.appendSlice(orig_lines.items[orig_cursor]);
             if (orig_has_nl.items[orig_cursor]) {
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             }
             orig_cursor += 1;
         }
@@ -357,8 +356,8 @@ pub fn applyParsedHunks(
                     {
                         return error.PatchContextMismatch;
                     }
-                    try out.appendSlice(alloc, hl.text);
-                    if (hl.has_newline) try out.append(alloc, '\n');
+                    try out.appendSlice(hl.text);
+                    if (hl.has_newline) try out.appendByte('\n');
                     orig_cursor += 1;
                 },
                 HunkLineKind.Removal => {
@@ -370,8 +369,8 @@ pub fn applyParsedHunks(
                     orig_cursor += 1;
                 },
                 HunkLineKind.Addition => {
-                    try out.appendSlice(alloc, hl.text);
-                    if (hl.has_newline) try out.append(alloc, '\n');
+                    try out.appendSlice(hl.text);
+                    if (hl.has_newline) try out.appendByte('\n');
                 },
             }
         }
@@ -379,14 +378,14 @@ pub fn applyParsedHunks(
 
     // Copy remaining untouched tail lines.
     while (orig_cursor < orig_lines.items.len) {
-        try out.appendSlice(alloc, orig_lines.items[orig_cursor]);
+        try out.appendSlice(orig_lines.items[orig_cursor]);
         if (orig_has_nl.items[orig_cursor]) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         orig_cursor += 1;
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Renders a Git `--stat` visual bar-graph table (`path | N +++---`) up to `graph_width` columns.
@@ -395,9 +394,8 @@ pub fn renderDiffStat(
     file_stats: []const FileDiffStat,
     graph_width: usize,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    if (file_stats.len == 0) return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    if (file_stats.len == 0) return out.toOwnedSlice();
 
     let max_path_len: usize = 0;
     let max_changes: u32 = 0;
@@ -411,23 +409,23 @@ pub fn renderDiffStat(
     let tmp: [64]u8 = undefined;
 
     for (fs of file_stats) {
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, fs.path);
+        try out.appendByte(' ');
+        try out.appendSlice(fs.path);
         let pad = max_path_len - fs.path.len;
         while (pad > 0) {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             pad -= 1;
         }
-        try out.appendSlice(alloc, " | ");
+        try out.appendSlice(" | ");
 
         if (fs.stats.is_binary) {
-            try out.appendSlice(alloc, "Bin\n");
+            try out.appendSlice("Bin\n");
             continue;
         }
 
         const tot = fs.stats.totalChangedLines();
         const cnt_str = std.fmt.bufPrint(&tmp, "{d} ", .{tot}) catch "";
-        try out.appendSlice(alloc, cnt_str);
+        try out.appendSlice(cnt_str);
 
         let plus_count: usize = @as(usize, fs.stats.insertions);
         let minus_count: usize = @as(usize, fs.stats.removals);
@@ -440,18 +438,18 @@ pub fn renderDiffStat(
 
         let p: usize = 0;
         while (p < plus_count) {
-            try out.append(alloc, '+');
+            try out.appendByte('+');
             p += 1;
         }
         let m: usize = 0;
         while (m < minus_count) {
-            try out.append(alloc, '-');
+            try out.appendByte('-');
             m += 1;
         }
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Aggregate summary computed from a slice of `ParsedFilePatch`es.
@@ -519,7 +517,7 @@ pub fn reverseParsedHunks(alloc: std.mem.Allocator, hunks: []const ParsedHunk): 
             };
             try rev_lines.append(alloc, HunkLine {
                 kind: rev_kind,
-                text: try alloc.dupe(u8, l.text),
+                text: try unsafe { alloc.dupe(u8, l.text) },
                 has_newline: l.has_newline,
             });
         }
@@ -529,7 +527,7 @@ pub fn reverseParsedHunks(alloc: std.mem.Allocator, hunks: []const ParsedHunk): 
             old_count: h.new_count,
             new_start: h.old_start,
             new_count: h.old_count,
-            header_context: try alloc.dupe(u8, h.header_context),
+            header_context: try unsafe { alloc.dupe(u8, h.header_context) },
             lines: rev_lines,
         });
     }
@@ -539,25 +537,24 @@ pub fn reverseParsedHunks(alloc: std.mem.Allocator, hunks: []const ParsedHunk): 
 
 /// Serializes a `ParsedFilePatch` back into unified diff text.
 pub fn serializeParsedFilePatch(alloc: std.mem.Allocator, patch: *const ParsedFilePatch): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "--- ");
+    try out.appendSlice("--- ");
     if (patch.is_new_file) {
-        try out.appendSlice(alloc, "/dev/null\n");
+        try out.appendSlice("/dev/null\n");
     } else {
-        try out.appendSlice(alloc, "a/");
-        try out.appendSlice(alloc, patch.old_path);
-        try out.append(alloc, '\n');
+        try out.appendSlice("a/");
+        try out.appendSlice(patch.old_path);
+        try out.appendByte('\n');
     }
 
-    try out.appendSlice(alloc, "+++ ");
+    try out.appendSlice("+++ ");
     if (patch.is_deleted_file) {
-        try out.appendSlice(alloc, "/dev/null\n");
+        try out.appendSlice("/dev/null\n");
     } else {
-        try out.appendSlice(alloc, "b/");
-        try out.appendSlice(alloc, patch.new_path);
-        try out.append(alloc, '\n');
+        try out.appendSlice("b/");
+        try out.appendSlice(patch.new_path);
+        try out.appendByte('\n');
     }
 
     let tmp: [64]u8 = undefined;
@@ -567,12 +564,12 @@ pub fn serializeParsedFilePatch(alloc: std.mem.Allocator, patch: *const ParsedFi
             "@@ -{d},{d} +{d},{d} @@",
             .{ h.old_start, h.old_count, h.new_start, h.new_count },
         ) catch "";
-        try out.appendSlice(alloc, hdr);
+        try out.appendSlice(hdr);
         if (h.header_context.len > 0) {
-            try out.append(alloc, ' ');
-            try out.appendSlice(alloc, h.header_context);
+            try out.appendByte(' ');
+            try out.appendSlice(h.header_context);
         }
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
 
         for (l of h.lines.items) {
             const pfx: u8 = switch (l.kind) {
@@ -580,14 +577,14 @@ pub fn serializeParsedFilePatch(alloc: std.mem.Allocator, patch: *const ParsedFi
                 HunkLineKind.Removal => '-',
                 HunkLineKind.Addition => '+',
             };
-            try out.append(alloc, pfx);
-            try out.appendSlice(alloc, l.text);
-            try out.append(alloc, '\n');
+            try out.appendByte(pfx);
+            try out.appendSlice(l.text);
+            try out.appendByte('\n');
             if (!l.has_newline) {
-                try out.appendSlice(alloc, "\\ No newline at end of file\n");
+                try out.appendSlice("\\ No newline at end of file\n");
             }
         }
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

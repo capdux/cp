@@ -8,6 +8,8 @@ import { eqlIgnoreCase, trimWhitespace } from "./util.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct LanguageEntry {
     code: string,
     name: string,
@@ -82,39 +84,38 @@ pub struct TranslateResult {
 }
 
 pub fn translate(allocator: std.mem.Allocator, opts: TranslateOptions): !TranslateResult {
-    let sys_buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer sys_buf.deinit(allocator);
+    let sys_buf = OwnedBytes.init(allocator);
 
     let target_name = getLanguageName(opts.target_language) orelse opts.target_language;
-    try sys_buf.appendSlice(allocator, "You are a professional translator. Translate the user text into ");
-    try sys_buf.appendSlice(allocator, target_name);
+    try sys_buf.appendSlice("You are a professional translator. Translate the user text into ");
+    try sys_buf.appendSlice(target_name);
     if (opts.source_language.len > 0) {
         let src_name = getLanguageName(opts.source_language) orelse opts.source_language;
-        try sys_buf.appendSlice(allocator, " from ");
-        try sys_buf.appendSlice(allocator, src_name);
+        try sys_buf.appendSlice(" from ");
+        try sys_buf.appendSlice(src_name);
     }
-    try sys_buf.appendSlice(allocator, ". Output ONLY the translated text with no extra commentary.");
+    try sys_buf.appendSlice(". Output ONLY the translated text with no extra commentary.");
     if (opts.tone.len > 0) {
-        try sys_buf.appendSlice(allocator, " Tone: ");
-        try sys_buf.appendSlice(allocator, opts.tone);
-        try sys_buf.append(allocator, '.');
+        try sys_buf.appendSlice(" Tone: ");
+        try sys_buf.appendSlice(opts.tone);
+        try sys_buf.appendByte('.');
     }
     if (opts.context.len > 0) {
-        try sys_buf.appendSlice(allocator, " Context: ");
-        try sys_buf.appendSlice(allocator, opts.context);
+        try sys_buf.appendSlice(" Context: ");
+        try sys_buf.appendSlice(opts.context);
     }
     if (opts.glossary.len > 0) {
-        try sys_buf.appendSlice(allocator, "\nGlossary:\n");
+        try sys_buf.appendSlice("\nGlossary:\n");
         for (g of opts.glossary) {
-            try sys_buf.appendSlice(allocator, "- ");
-            try sys_buf.appendSlice(allocator, g.source_term);
-            try sys_buf.appendSlice(allocator, " => ");
-            try sys_buf.appendSlice(allocator, g.target_term);
-            try sys_buf.append(allocator, '\n');
+            try sys_buf.appendSlice("- ");
+            try sys_buf.appendSlice(g.source_term);
+            try sys_buf.appendSlice(" => ");
+            try sys_buf.appendSlice(g.target_term);
+            try sys_buf.appendByte('\n');
         }
     }
 
-    let sys_prompt = try sys_buf.toOwnedSlice(allocator);
+    let sys_prompt = try sys_buf.toOwnedSlice();
     let gen = try generateText(allocator, GenerateTextOptions{
         model: opts.model,
         system: sys_prompt,
@@ -152,7 +153,7 @@ pub fn translateMany(
     source_language: string,
     target_language: string
 ): !TranslateManyResult {
-    let out = try allocator.alloc(string, texts.len);
+    let out = try unsafe { allocator.alloc(string, texts.len) };
     let total_usage = LanguageModelUsage.zero();
     let i: usize = 0;
     while (i < texts.len) {

@@ -154,26 +154,26 @@ pub struct PreparedRequest {
     pub timeout_ms: u32 = 30000,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.url);
+        unsafe { allocator.free(_.url); }
         for (h of _.headers.items) {
-            allocator.free(h.name);
-            allocator.free(h.value);
+            unsafe { allocator.free(h.name); }
+            unsafe { allocator.free(h.value); }
         }
         _.headers.deinit(allocator);
-        if (b := _.body) allocator.free(b);
+        if (b := _.body) unsafe { allocator.free(b); }
     }
 
     pub fn setHeader(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8): !void {
         for (*h of _.headers.items) {
             if (eqIgnoreCase(h.name, name)) {
-                allocator.free(h.value);
-                h.value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(h.value); }
+                h.value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
         try _.headers.append(allocator, HeaderEntry{
-            name: try allocator.dupe(u8, name),
-            value: try allocator.dupe(u8, value),
+            name: try unsafe { allocator.dupe(u8, name) },
+            value: try unsafe { allocator.dupe(u8, value) },
         });
     }
 
@@ -193,8 +193,8 @@ pub struct GaxiosResponse {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (h of _.headers.items) {
-            allocator.free(h.name);
-            allocator.free(h.value);
+            unsafe { allocator.free(h.name); }
+            unsafe { allocator.free(h.value); }
         }
         _.headers.deinit(allocator);
     }

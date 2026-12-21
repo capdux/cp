@@ -1,5 +1,7 @@
 // Source: npm/sort-keys@6.0.1 (https://github.com/sindresorhus/sort-keys, MIT) | Upstream LOC: 177 -> CP LOC: 202 (114.1%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 pub const SortKeysError = error{
@@ -49,8 +51,8 @@ fn cloneValue(allocator: std.mem.Allocator, value: std.json.Value): SortKeysErro
         .bool => |b| return std.json.Value{ .bool = b },
         .integer => |n| return std.json.Value{ .integer = n },
         .float => |f| return std.json.Value{ .float = f },
-        .number_string => |s| return std.json.Value{ .number_string = try allocator.dupe(u8, s) },
-        .string => |s| return std.json.Value{ .string = try allocator.dupe(u8, s) },
+        .number_string => |s| return std.json.Value{ .number_string = try unsafe { allocator.dupe(u8, s) } },
+        .string => |s| return std.json.Value{ .string = try unsafe { allocator.dupe(u8, s) } },
         .array => |arr| {
             let out = std.json.Array.init(allocator);
             errdefer out.deinit();
@@ -64,7 +66,7 @@ fn cloneValue(allocator: std.mem.Allocator, value: std.json.Value): SortKeysErro
             errdefer out.deinit(allocator);
             let it = obj.iterator();
             while (entry := it.next()) {
-                const k = try allocator.dupe(u8, entry.key_ptr.*);
+                const k = try unsafe { allocator.dupe(u8, entry.key_ptr.*) };
                 const v = try cloneValue(allocator, entry.value_ptr.*);
                 try out.put(allocator, k, v);
             }
@@ -74,7 +76,7 @@ fn cloneValue(allocator: std.mem.Allocator, value: std.json.Value): SortKeysErro
 }
 
 fn buildPath(allocator: std.mem.Allocator, parent_path: []const string, key: string): SortKeysError![]string {
-    let next = try allocator.alloc(string, parent_path.len + 1);
+    let next = try unsafe { allocator.alloc(string, parent_path.len + 1) };
     for (i of 0..parent_path.len) {
         next[i] = parent_path[i];
     }
@@ -108,7 +110,7 @@ fn deepSortArray(
         let idx_buf: [32]u8 = undefined;
         const idx_key = std.fmt.bufPrint(&idx_buf, "{d}", .{index}) catch "0";
         const item_path = try buildPath(allocator, current_path, idx_key);
-        defer allocator.free(item_path);
+        defer { unsafe { allocator.free(item_path); } }
         const ctx_depth = current_depth + 1;
         const ctx = KeyContext{
             key: idx_key,
@@ -143,22 +145,20 @@ fn sortObject(
     current_depth: i32,
     options: Options,
 ): SortKeysError!std.json.Value {
-    let ignored_keys = std.ArrayList(string).empty;
-    defer ignored_keys.deinit(allocator);
-    let keys_to_sort = std.ArrayList(string).empty;
-    defer keys_to_sort.deinit(allocator);
+    let ignored_keys = ManagedVec<string>.init(allocator);
+    let keys_to_sort = ManagedVec<string>.init(allocator);
 
     let it = obj.iterator();
     while (entry := it.next()) {
         const key = entry.key_ptr.*;
         const value = entry.value_ptr.*;
         const key_path = try buildPath(allocator, current_path, key);
-        defer allocator.free(key_path);
+        defer { unsafe { allocator.free(key_path); } }
         const ctx = KeyContext{ key: key, value: value, path: key_path, depth: current_depth };
         if (shouldIgnoreKey(options, ctx)) {
-            try ignored_keys.append(allocator, key);
+            try ignored_keys.push(key);
         } else {
-            try keys_to_sort.append(allocator, key);
+            try keys_to_sort.push(key);
         }
     }
 
@@ -173,7 +173,7 @@ fn sortObject(
         for (key of group) {
             const value = obj.get(key).?;
             const key_path = try buildPath(allocator, current_path, key);
-            defer allocator.free(key_path);
+            defer { unsafe { allocator.free(key_path); } }
             const ctx = KeyContext{ key: key, value: value, path: key_path, depth: current_depth };
 
             let new_val: std.json.Value = undefined;
@@ -184,7 +184,7 @@ fn sortObject(
             } else {
                 new_val = try cloneValue(allocator, value);
             }
-            try result.put(allocator, try allocator.dupe(u8, key), new_val);
+            try result.put(allocator, try unsafe { allocator.dupe(u8, key) }, new_val);
         }
     }
     return std.json.Value{ .object = result };

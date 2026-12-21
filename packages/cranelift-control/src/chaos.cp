@@ -186,7 +186,7 @@ pub struct ChaosControlPlane {
 
     /// Returns a newly allocated slice containing `items` in shuffled order.
     pub fn shuffled(*_, comptime T: type, alloc: std.mem.Allocator, items: []const T): ![]T {
-        const out = try alloc.dupe(T, items);
+        const out = try unsafe { alloc.dupe(T, items) };
         _.shuffle(T, out);
         return out;
     }

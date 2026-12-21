@@ -48,7 +48,7 @@ pub struct AttrValue {
     }
 
     pub static fn initString(allocator: std.mem.Allocator, s: []const u8): !AttrValue {
-        const dup = try allocator.dupe(u8, s);
+        const dup = try unsafe { allocator.dupe(u8, s) };
         return AttrValue{
             kind: AttrKind.String,
             str_val: dup,
@@ -84,7 +84,7 @@ pub struct AttrValue {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.kind == AttrKind.String && _.owns_str && _.str_val.len > 0) {
-            allocator.free(_.str_val);
+            unsafe { allocator.free(_.str_val); }
         }
         _.str_val = "";
         _.owns_str = false;
@@ -132,12 +132,12 @@ pub struct AttrValue {
             }
             .Int => {
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{_.int_val});
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             }
             .Float => {
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{_.float_val});
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             }
             .String => {
@@ -183,7 +183,7 @@ pub struct Attrs {
         for (i of 0.._.entries.items.len) {
             const idx = @as(usize, @intCast(i));
             if (_.entries.items[idx].key.len > 0) {
-                allocator.free(_.entries.items[idx].key);
+                unsafe { allocator.free(_.entries.items[idx].key); }
             }
             _.entries.items[idx].value.deinit(allocator);
         }
@@ -241,8 +241,8 @@ pub struct Attrs {
                 return;
             }
         }
-        const kdup = try allocator.dupe(u8, key);
-        errdefer allocator.free(kdup);
+        const kdup = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(kdup); } }
         const vdup = try value.clone(allocator);
         try _.entries.append(allocator, AttrEntry{ key: kdup, value: vdup });
     }
@@ -267,7 +267,7 @@ pub struct Attrs {
         for (i of 0.._.entries.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.entries.items[idx].key, key)) {
-                allocator.free(_.entries.items[idx].key);
+                unsafe { allocator.free(_.entries.items[idx].key); }
                 _.entries.items[idx].value.deinit(allocator);
                 * = _.entries.orderedRemove(idx);
                 return true;

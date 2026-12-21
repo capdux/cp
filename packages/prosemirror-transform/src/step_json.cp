@@ -18,6 +18,8 @@ import { Step } from "./step.cp";
 import { Transform } from "./transform.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Replace a range with a slice, expanding to cover open block boundaries when appropriate.
 pub fn replaceRange(tr: *Transform, allocator: std.mem.Allocator, from_pos: usize, to_pos: usize, slice: Slice): !void {
     if (slice.size() == 0) {
@@ -88,16 +90,16 @@ pub fn clearIncompatible(
     const parent_nt = tr.schema.nodeType(parent_type_name) orelse return;
     const node = tr.doc.nodeAt(pos) orelse return;
     let cur_pos = pos + 1;
-    let to_remove = std.ArrayList(RemoveMarkStep).empty;
+    let to_remove = ManagedVec<RemoveMarkStep>.init(allocator);
     defer {
         for (i of 0..to_remove.items.len) to_remove.items[@as(usize, @intCast(i))].deinit(allocator);
-        to_remove.deinit(allocator);
+        to_remove.deinit();
     }
     for (ch of node.content.content) {
         const end = cur_pos + ch.nodeSize();
         for (m of ch.marks) {
             if (!parent_nt.allowsMarkType(m.type_name)) {
-                try to_remove.append(allocator, try RemoveMarkStep.init(allocator, cur_pos, end, m));
+                try to_remove.push(try RemoveMarkStep.init(allocator, cur_pos, end, m));
             }
         }
         cur_pos = end;

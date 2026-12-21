@@ -1,5 +1,7 @@
 // Source: npm/launch-editor@2.14.2 (https://github.com/vitejs/launch-editor, MIT) | Upstream LOC: 541 -> CP LOC: 595 (110.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, trim, eqIgnoreCase } from "cap:ascii";
 import { startsWithBytes, endsWithBytes } from "cap:bin";
 
@@ -129,9 +131,9 @@ pub struct ParsedFile {
     pub column_number: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.file_name.len > 0) alloc.free(_.file_name);
-        if (ln := _.line_number) alloc.free(ln);
-        if (cn := _.column_number) alloc.free(cn);
+        if (_.file_name.len > 0) unsafe { alloc.free(_.file_name); }
+        if (ln := _.line_number) unsafe { alloc.free(ln); }
+        if (cn := _.column_number) unsafe { alloc.free(cn); }
         _.file_name = "";
         _.line_number = null;
         _.column_number = null;
@@ -182,14 +184,14 @@ pub fn parseFile(alloc: std.mem.Allocator, raw_input: []const u8): ParsedFile!La
 
     const unresolved = file[0..base_end];
     const resolved = if (unresolved.len == 0)
-        (alloc.alloc(u8, 0) catch return LaunchEditorError.OutOfMemory)
+        (unsafe { alloc.alloc(u8, 0) } catch return LaunchEditorError.OutOfMemory)
     else
         (std.fs.path.resolve(alloc, &.{unresolved}) catch return LaunchEditorError.OutOfMemory);
-    errdefer alloc.free(resolved);
+    errdefer { unsafe { alloc.free(resolved); } }
 
-    const owned_line: ([]u8)? = if (ls := line_slice) (alloc.dupe(u8, ls) catch return LaunchEditorError.OutOfMemory) else null;
-    errdefer if (ol := owned_line) alloc.free(ol);
-    const owned_col: ([]u8)? = if (cs := col_slice) (alloc.dupe(u8, cs) catch return LaunchEditorError.OutOfMemory) else null;
+    const owned_line: ([]u8)? = if (ls := line_slice) (unsafe { alloc.dupe(u8, ls) } catch return LaunchEditorError.OutOfMemory) else null;
+    errdefer if (ol := owned_line) unsafe { alloc.free(ol); }
+    const owned_col: ([]u8)? = if (cs := col_slice) (unsafe { alloc.dupe(u8, cs) } catch return LaunchEditorError.OutOfMemory) else null;
 
     return ParsedFile{
         file_name: resolved,
@@ -207,16 +209,15 @@ fn isCmdSpecial(c: u8): bool {
 }
 
 pub fn escapeCmdArgs(alloc: std.mem.Allocator, cmd_arg: []const u8): ([]u8)!LaunchEditorError {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..cmd_arg.len) {
         const c = cmd_arg[i];
         if (isCmdSpecial(c)) {
-            out.append(alloc, '^') catch return LaunchEditorError.OutOfMemory;
+            out.appendByte('^') catch return LaunchEditorError.OutOfMemory;
         }
-        out.append(alloc, c) catch return LaunchEditorError.OutOfMemory;
+        out.appendByte(c) catch return LaunchEditorError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return LaunchEditorError.OutOfMemory;
+    return out.toOwnedSlice() catch return LaunchEditorError.OutOfMemory;
 }
 
 pub fn doubleQuoteIfNeeded(alloc: std.mem.Allocator, s: []const u8): ([]u8)!LaunchEditorError {
@@ -226,7 +227,7 @@ pub fn doubleQuoteIfNeeded(alloc: std.mem.Allocator, s: []const u8): ([]u8)!Laun
     if (std.mem.indexOfScalar(u8, s, ' ') != null) {
         return std.fmt.allocPrint(alloc, "\"{s}\"", .{s}) catch return LaunchEditorError.OutOfMemory;
     }
-    return alloc.dupe(u8, s) catch return LaunchEditorError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return LaunchEditorError.OutOfMemory;
 }
 
 pub fn constructWindowsLaunchCommand(
@@ -246,22 +247,21 @@ pub fn constructWindowsLaunchCommand(
         }
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const quoted_editor = try doubleQuoteIfNeeded(alloc, editor);
-    defer alloc.free(quoted_editor);
-    out.appendSlice(alloc, quoted_editor) catch return LaunchEditorError.OutOfMemory;
+    defer { unsafe { alloc.free(quoted_editor); } }
+    out.appendSlice(quoted_editor) catch return LaunchEditorError.OutOfMemory;
 
     for (i of 0..args.len) {
-        out.append(alloc, ' ') catch return LaunchEditorError.OutOfMemory;
+        out.appendByte(' ') catch return LaunchEditorError.OutOfMemory;
         const escaped = try escapeCmdArgs(alloc, args[i]);
-        defer alloc.free(escaped);
+        defer { unsafe { alloc.free(escaped); } }
         const quoted = try doubleQuoteIfNeeded(alloc, escaped);
-        defer alloc.free(quoted);
-        out.appendSlice(alloc, quoted) catch return LaunchEditorError.OutOfMemory;
+        defer { unsafe { alloc.free(quoted); } }
+        out.appendSlice(quoted) catch return LaunchEditorError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return LaunchEditorError.OutOfMemory;
+    return out.toOwnedSlice() catch return LaunchEditorError.OutOfMemory;
 }
 
 // ============================================================================
@@ -317,18 +317,18 @@ fn isJetbrainsEditor(name: []const u8): bool {
 }
 
 fn pushOwnedArg(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8), s: []const u8): void!LaunchEditorError {
-    const owned = alloc.dupe(u8, s) catch return LaunchEditorError.OutOfMemory;
+    const owned = unsafe { alloc.dupe(u8, s) } catch return LaunchEditorError.OutOfMemory;
     list.append(alloc, owned) catch {
-        alloc.free(owned);
+        unsafe { alloc.free(owned); }
         return LaunchEditorError.OutOfMemory;
     };
 }
 
 pub fn freeStringSlice(alloc: std.mem.Allocator, items: [][]u8) {
     for (i of 0..items.len) {
-        alloc.free(items[i]);
+        unsafe { alloc.free(items[i]); }
     }
-    alloc.free(items);
+    unsafe { alloc.free(items); }
 }
 
 pub fn getArgumentsForFile(
@@ -339,11 +339,11 @@ pub fn getArgumentsForFile(
     column_number: ([]const u8)?,
 ): ([][]u8)!LaunchEditorError {
     const file_name = std.fs.path.resolve(alloc, &.{raw_file_name}) catch return LaunchEditorError.OutOfMemory;
-    defer alloc.free(file_name);
+    defer { unsafe { alloc.free(file_name); } }
 
     let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (i of 0..out.items.len) alloc.free(out.items[i]);
+        for (i of 0..out.items.len) unsafe { alloc.free(out.items[i]); }
         out.deinit(alloc);
     }
 
@@ -356,24 +356,24 @@ pub fn getArgumentsForFile(
 
     if (isColonStyleEditor(base)) {
         const spec = std.fmt.allocPrint(alloc, "{s}:{s}:{s}", .{ file_name, line, col }) catch return LaunchEditorError.OutOfMemory;
-        out.append(alloc, spec) catch { alloc.free(spec); return LaunchEditorError.OutOfMemory; };
+        out.append(alloc, spec) catch { unsafe { alloc.free(spec); } return LaunchEditorError.OutOfMemory; };
     } else if (std.mem.eql(u8, base, "notepad++")) {
         const a1 = std.fmt.allocPrint(alloc, "-n{s}", .{line}) catch return LaunchEditorError.OutOfMemory;
-        out.append(alloc, a1) catch { alloc.free(a1); return LaunchEditorError.OutOfMemory; };
+        out.append(alloc, a1) catch { unsafe { alloc.free(a1); } return LaunchEditorError.OutOfMemory; };
         const a2 = std.fmt.allocPrint(alloc, "-c{s}", .{col}) catch return LaunchEditorError.OutOfMemory;
-        out.append(alloc, a2) catch { alloc.free(a2); return LaunchEditorError.OutOfMemory; };
+        out.append(alloc, a2) catch { unsafe { alloc.free(a2); } return LaunchEditorError.OutOfMemory; };
         try pushOwnedArg(alloc, &out, file_name);
     } else if (std.mem.eql(u8, base, "vim") || std.mem.eql(u8, base, "mvim")) {
         const a1 = std.fmt.allocPrint(alloc, "+call cursor({s}, {s})", .{ line, col }) catch return LaunchEditorError.OutOfMemory;
-        out.append(alloc, a1) catch { alloc.free(a1); return LaunchEditorError.OutOfMemory; };
+        out.append(alloc, a1) catch { unsafe { alloc.free(a1); } return LaunchEditorError.OutOfMemory; };
         try pushOwnedArg(alloc, &out, file_name);
     } else if (std.mem.eql(u8, base, "joe") || std.mem.eql(u8, base, "gvim")) {
         const a1 = std.fmt.allocPrint(alloc, "+{s}", .{line}) catch return LaunchEditorError.OutOfMemory;
-        out.append(alloc, a1) catch { alloc.free(a1); return LaunchEditorError.OutOfMemory; };
+        out.append(alloc, a1) catch { unsafe { alloc.free(a1); } return LaunchEditorError.OutOfMemory; };
         try pushOwnedArg(alloc, &out, file_name);
     } else if (std.mem.eql(u8, base, "emacs") || std.mem.eql(u8, base, "emacsclient")) {
         const a1 = std.fmt.allocPrint(alloc, "+{s}:{s}", .{ line, col }) catch return LaunchEditorError.OutOfMemory;
-        out.append(alloc, a1) catch { alloc.free(a1); return LaunchEditorError.OutOfMemory; };
+        out.append(alloc, a1) catch { unsafe { alloc.free(a1); } return LaunchEditorError.OutOfMemory; };
         try pushOwnedArg(alloc, &out, file_name);
     } else if (std.mem.eql(u8, base, "rmate") || std.mem.eql(u8, base, "mate") || std.mem.eql(u8, base, "mine")) {
         try pushOwnedArg(alloc, &out, "--line");
@@ -383,7 +383,7 @@ pub fn getArgumentsForFile(
         try pushOwnedArg(alloc, &out, "-r");
         try pushOwnedArg(alloc, &out, "-g");
         const spec = std.fmt.allocPrint(alloc, "{s}:{s}:{s}", .{ file_name, line, col }) catch return LaunchEditorError.OutOfMemory;
-        out.append(alloc, spec) catch { alloc.free(spec); return LaunchEditorError.OutOfMemory; };
+        out.append(alloc, spec) catch { unsafe { alloc.free(spec); } return LaunchEditorError.OutOfMemory; };
     } else if (isJetbrainsEditor(base)) {
         try pushOwnedArg(alloc, &out, "--line");
         try pushOwnedArg(alloc, &out, line);
@@ -465,7 +465,7 @@ pub fn getEditorFromLinuxProcesses(output: []const u8): ([]const u8)? {
 pub fn shellQuoteParse(alloc: std.mem.Allocator, input: []const u8): ([][]u8)!LaunchEditorError {
     let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (i of 0..out.items.len) alloc.free(out.items[i]);
+        for (i of 0..out.items.len) unsafe { alloc.free(out.items[i]); }
         out.deinit(alloc);
     }
     let cur: std.ArrayListUnmanaged(u8) = .empty;
@@ -486,7 +486,7 @@ pub fn shellQuoteParse(alloc: std.mem.Allocator, input: []const u8): ([][]u8)!La
         } else if ((c == ' ' || c == '\t') && !in_single && !in_double) {
             if (cur.items.len > 0) {
                 const owned = cur.toOwnedSlice(alloc) catch return LaunchEditorError.OutOfMemory;
-                out.append(alloc, owned) catch { alloc.free(owned); return LaunchEditorError.OutOfMemory; };
+                out.append(alloc, owned) catch { unsafe { alloc.free(owned); } return LaunchEditorError.OutOfMemory; };
             }
         } else {
             cur.append(alloc, c) catch return LaunchEditorError.OutOfMemory;
@@ -494,7 +494,7 @@ pub fn shellQuoteParse(alloc: std.mem.Allocator, input: []const u8): ([][]u8)!La
     }
     if (cur.items.len > 0) {
         const owned = cur.toOwnedSlice(alloc) catch return LaunchEditorError.OutOfMemory;
-        out.append(alloc, owned) catch { alloc.free(owned); return LaunchEditorError.OutOfMemory; };
+        out.append(alloc, owned) catch { unsafe { alloc.free(owned); } return LaunchEditorError.OutOfMemory; };
     }
     return out.toOwnedSlice(alloc) catch return LaunchEditorError.OutOfMemory;
 }
@@ -507,7 +507,7 @@ pub fn guessEditor(alloc: std.mem.Allocator, specified_editor: ([]const u8)?): (
     }
     let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (i of 0..out.items.len) alloc.free(out.items[i]);
+        for (i of 0..out.items.len) unsafe { alloc.free(out.items[i]); }
         out.deinit(alloc);
     }
     if (le := getEnvSlice("LAUNCH_EDITOR")) {
@@ -520,8 +520,8 @@ pub fn guessEditor(alloc: std.mem.Allocator, specified_editor: ([]const u8)?): (
     const io = threaded.io();
     const ps_argv: [5][]const u8 = [ "ps", "x", "--no-heading", "-o", "comm" ];
     if (res := std.process.run(alloc, io, .{ .argv = &ps_argv }) catch null) {
-        defer alloc.free(res.stdout);
-        defer alloc.free(res.stderr);
+        defer { unsafe { alloc.free(res.stdout); } }
+        defer { unsafe { alloc.free(res.stderr); } }
         if (found := getEditorFromLinuxProcesses(res.stdout)) {
             try pushOwnedArg(alloc, &out, found);
             return out.toOwnedSlice(alloc) catch return LaunchEditorError.OutOfMemory;
@@ -570,8 +570,8 @@ pub fn launchEditor(alloc: std.mem.Allocator, file: []const u8, specified_editor
     const extra_args = try getArgumentsForFile(alloc, editor, parsed.file_name, parsed.line_number, parsed.column_number);
     defer freeStringSlice(alloc, extra_args);
 
-    let argv = alloc.alloc([]const u8, guessed.len + extra_args.len) catch return LaunchEditorError.OutOfMemory;
-    defer alloc.free(argv);
+    let argv = unsafe { alloc.alloc([]const u8, guessed.len + extra_args.len) } catch return LaunchEditorError.OutOfMemory;
+    defer { unsafe { alloc.free(argv); } }
     for (i of 0..guessed.len) {
         argv[i] = guessed[i];
     }
@@ -585,8 +585,8 @@ pub fn launchEditor(alloc: std.mem.Allocator, file: []const u8, specified_editor
     const res = std.process.run(alloc, io, .{ .argv = argv }) catch {
         return LaunchEditorError.SpawnFailed;
     };
-    defer alloc.free(res.stdout);
-    defer alloc.free(res.stderr);
+    defer { unsafe { alloc.free(res.stdout); } }
+    defer { unsafe { alloc.free(res.stderr); } }
 
     return switch (res.term) {
         .exited => |code| if (code == 0) (0 as i32) else return LaunchEditorError.EditorExitedWithError,

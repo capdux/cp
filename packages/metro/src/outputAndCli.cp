@@ -17,6 +17,8 @@
 //   - src/cli.js, cli-utils.js
 //   - src/index.flow.js
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { sha1Raw } from "cap:crypto";
 import {
@@ -57,7 +59,7 @@ pub const META_ENCODING_UTF8: u8 = 0;
 pub fn createBundleMeta(allocator: std.mem.Allocator, code: []const u8): ![]u8 {
     let digest: [20]u8 = std.mem.zeroes([20]u8);
     sha1Raw(&digest, code);
-    let out = try allocator.alloc(u8, digest.len + 1);
+    let out = try unsafe { allocator.alloc(u8, digest.len + 1) };
     @memcpy(out[0..digest.len], &digest);
     out[digest.len] = META_ENCODING_UTF8;
     return out;
@@ -74,17 +76,16 @@ pub fn formatBundleName(entry_name: []const u8, platform: ([]const u8)?, dev: bo
 // ---------------------------------------------------------------------------
 
 pub fn joinRamModules(allocator: std.mem.Allocator, modules: []const RamModuleEntry): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     for (m of modules) {
         if (i > 0 && out.items.len > 0) {
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
-        try out.appendSlice(allocator, m.code);
+        try out.appendSlice(m.code);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -101,22 +102,21 @@ fn writeU32LE(buf: []u8, off: usize, val: u32) {
 
 pub fn encodeIndexedRamBundle(allocator: std.mem.Allocator, info: RamBundleInfo): ![]u8 {
     // 1. Assemble startup code = pre + startup_modules + post + '\0'
-    let startup = std.ArrayListUnmanaged(u8).empty;
-    defer startup.deinit(allocator);
+    let startup = OwnedBytes.init(allocator);
 
     for (m of info.pre.items) {
-        if (startup.items.len > 0) { try startup.append(allocator, '\n'); }
-        try startup.appendSlice(allocator, m.code);
+        if (startup.items.len > 0) { try startup.appendByte('\n'); }
+        try startup.appendSlice(m.code);
     }
     for (m of info.startup_modules.items) {
-        if (startup.items.len > 0) { try startup.append(allocator, '\n'); }
-        try startup.appendSlice(allocator, m.code);
+        if (startup.items.len > 0) { try startup.appendByte('\n'); }
+        try startup.appendSlice(m.code);
     }
     for (m of info.post.items) {
-        if (startup.items.len > 0) { try startup.append(allocator, '\n'); }
-        try startup.appendSlice(allocator, m.code);
+        if (startup.items.len > 0) { try startup.appendByte('\n'); }
+        try startup.appendSlice(m.code);
     }
-    try startup.append(allocator, 0); // NUL terminator
+    try startup.appendByte(0); // NUL terminator
 
     // 2. Determine max module id across lazy_modules
     let max_id: i64 = -1;
@@ -128,20 +128,19 @@ pub fn encodeIndexedRamBundle(allocator: std.mem.Allocator, info: RamBundleInfo)
     const num_entries: usize = if (max_id < 0) 0 else @as(usize, @intCast(max_id + 1));
 
     // 3. Build payload buffer (startup + each lazy module NUL-terminated) and TOC
-    let toc = try allocator.alloc(u32, num_entries * 2);
-    defer allocator.free(toc);
+    let toc = try unsafe { allocator.alloc(u32, num_entries * 2) };
+    defer { unsafe { allocator.free(toc); } }
     @memset(toc, 0);
 
-    let payload = std.ArrayListUnmanaged(u8).empty;
-    defer payload.deinit(allocator);
-    try payload.appendSlice(allocator, startup.items);
+    let payload = OwnedBytes.init(allocator);
+    try payload.appendSlice(startup.items);
 
     for (m of info.lazy_modules.items) {
         if (m.id < 0) { continue; }
         const uid: usize = @intCast(m.id);
         const mod_off: u32 = @intCast(payload.items.len);
-        try payload.appendSlice(allocator, m.code);
-        try payload.append(allocator, 0);
+        try payload.appendSlice(m.code);
+        try payload.appendByte(0);
         const mod_len: u32 = @intCast(m.code.len + 1);
         toc[uid * 2] = mod_off;
         toc[uid * 2 + 1] = mod_len;
@@ -149,7 +148,7 @@ pub fn encodeIndexedRamBundle(allocator: std.mem.Allocator, info: RamBundleInfo)
 
     // 4. Write header + TOC + payload
     const header_bytes = (RAM_HEADER_SIZE + num_entries * 2) * RAM_SIZEOF_UINT32;
-    let out = try allocator.alloc(u8, header_bytes + payload.items.len);
+    let out = try unsafe { allocator.alloc(u8, header_bytes + payload.items.len) };
     writeU32LE(out, 0, RAM_BUNDLE_MAGIC_NUMBER);
     writeU32LE(out, 4, @intCast(num_entries));
     writeU32LE(out, 8, @intCast(startup.items.len));
@@ -173,8 +172,8 @@ pub struct RamAssetFile {
     pub content: []u8 = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.relative_path.len > 0) { allocator.free(_.relative_path); }
-        if (_.content.len > 0) { allocator.free(_.content); }
+        if (_.relative_path.len > 0) { unsafe { allocator.free(_.relative_path); } }
+        if (_.content.len > 0) { unsafe { allocator.free(_.content); } }
     }
 }
 
@@ -184,7 +183,7 @@ pub struct RamAssetsBundleOutput {
     pub module_files: std.ArrayListUnmanaged(RamAssetFile) = std.ArrayListUnmanaged(RamAssetFile).empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.startup_code.len > 0) { allocator.free(_.startup_code); }
+        if (_.startup_code.len > 0) { unsafe { allocator.free(_.startup_code); } }
         let i: usize = 0;
         while (i < _.module_files.items.len) : (i += 1) {
             _.module_files.items[i].deinit(allocator);
@@ -194,29 +193,27 @@ pub struct RamAssetsBundleOutput {
 }
 
 pub fn buildRamAssetsOutput(allocator: std.mem.Allocator, info: RamBundleInfo): !RamAssetsBundleOutput {
-    let startup = std.ArrayListUnmanaged(u8).empty;
-    errdefer startup.deinit(allocator);
+    let startup = OwnedBytes.init(allocator);
 
     for (m of info.pre.items) {
-        if (startup.items.len > 0) { try startup.append(allocator, '\n'); }
-        try startup.appendSlice(allocator, m.code);
+        if (startup.items.len > 0) { try startup.appendByte('\n'); }
+        try startup.appendSlice(m.code);
     }
     for (m of info.startup_modules.items) {
-        if (startup.items.len > 0) { try startup.append(allocator, '\n'); }
-        try startup.appendSlice(allocator, m.code);
+        if (startup.items.len > 0) { try startup.appendByte('\n'); }
+        try startup.appendSlice(m.code);
     }
     for (m of info.post.items) {
-        if (startup.items.len > 0) { try startup.append(allocator, '\n'); }
-        try startup.appendSlice(allocator, m.code);
+        if (startup.items.len > 0) { try startup.appendByte('\n'); }
+        try startup.appendSlice(m.code);
     }
 
-    let files = std.ArrayListUnmanaged(RamAssetFile).empty;
-    errdefer files.deinit(allocator);
+    let files = ManagedVec<RamAssetFile>.init(allocator);
     for (m of info.lazy_modules.items) {
         const rel = try std.fmt.allocPrint(allocator, "js-modules/{d}.js", .{m.id});
-        try files.append(allocator, RamAssetFile{
+        try files.push(RamAssetFile{
             relative_path: rel,
-            content: try allocator.dupe(u8, m.code),
+            content: try unsafe { allocator.dupe(u8, m.code) },
         });
     }
 
@@ -224,7 +221,7 @@ pub fn buildRamAssetsOutput(allocator: std.mem.Allocator, info: RamBundleInfo): 
     writeU32LE(&magic, 0, RAM_BUNDLE_MAGIC_NUMBER);
 
     return RamAssetsBundleOutput{
-        startup_code: try startup.toOwnedSlice(allocator),
+        startup_code: try startup.toOwnedSlice(),
         magic_file_bytes: magic,
         module_files: files,
     };
@@ -374,7 +371,7 @@ pub fn runMetro(
     options: RunServerOptions,
 ): !*MetroServer {
     const ib = try IncrementalBundler.init(allocator, project_root, worker_config, 4);
-    let srv = try allocator.create(MetroServer);
+    let srv = try unsafe { allocator.create(MetroServer) };
     srv.* = try MetroServer.init(allocator, project_root, ib, options.port);
     try srv.reporter.update(allocator, ReportableEvent{
         event_type: ReportEventType.InitializeStarted,
@@ -423,7 +420,7 @@ pub fn runBuild(
     if (options.source_map) {
         map_opt = built.map;
     } else {
-        allocator.free(built.map);
+        unsafe { allocator.free(built.map); }
     }
 
     return BuildOutput{

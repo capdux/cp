@@ -6,6 +6,8 @@
 // Pairs with `SfntBuilder` to construct valid binary SFNT fonts in memory.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Tag, Fixed } from "../../../font-types/src/index.cp";
 
 // ============================================================================
@@ -51,7 +53,7 @@ pub fn buildHeadTable(
     macStyle: u16,
     indexToLocFormat: i16,
 ): ([]u8)! {
-    let out = try allocator.alloc(u8, 54);
+    let out = try unsafe { allocator.alloc(u8, 54) };
     @memset(out, 0);
     std.mem.writeInt(u32, out[0..4], 0x0001_0000, .big);   // majorVersion=1, minorVersion=0
     std.mem.writeInt(u32, out[4..8], 0x0001_0000, .big);   // fontRevision=1.0
@@ -79,7 +81,7 @@ pub fn buildMaxpV10Table(
     maxStorage: u16,
     maxTwilightPoints: u16,
 ): ([]u8)! {
-    let out = try allocator.alloc(u8, 32);
+    let out = try unsafe { allocator.alloc(u8, 32) };
     @memset(out, 0);
     std.mem.writeInt(u32, out[0..4], 0x0001_0000, .big);
     std.mem.writeInt(u16, out[4..6], numGlyphs, .big);
@@ -108,7 +110,7 @@ pub fn buildHheaTable(
     advanceWidthMax: u16,
     numberOfHMetrics: u16,
 ): ([]u8)! {
-    let out = try allocator.alloc(u8, 36);
+    let out = try unsafe { allocator.alloc(u8, 36) };
     @memset(out, 0);
     std.mem.writeInt(u32, out[0..4], 0x0001_0000, .big);
     std.mem.writeInt(i16, out[4..6], ascender, .big);
@@ -150,7 +152,7 @@ pub fn buildOs2V4Table(
     sxHeight: i16,
     sCapHeight: i16,
 ): ([]u8)! {
-    let out = try allocator.alloc(u8, 96);
+    let out = try unsafe { allocator.alloc(u8, 96) };
     @memset(out, 0);
     std.mem.writeInt(u16, out[0..2], 4, .big); // version 4
     std.mem.writeInt(i16, out[2..4], xAvgCharWidth, .big);
@@ -179,7 +181,7 @@ pub fn buildPostV3Table(
     underlineThickness: i16,
     isFixedPitch: u32,
 ): ([]u8)! {
-    let out = try allocator.alloc(u8, 32);
+    let out = try unsafe { allocator.alloc(u8, 32) };
     @memset(out, 0);
     std.mem.writeInt(u32, out[0..4], 0x0003_0000, .big); // version 3.0
     const angleFixed = Fixed.fromF64(@as(f64, italicAngleDeg)).toBits();
@@ -204,8 +206,7 @@ pub struct NameTableEntry {
 pub fn buildNameTable(allocator: std.mem.Allocator, entries: []const NameTableEntry): ([]u8)! {
     let buf = std.ArrayListUnmanaged(u8).empty;
     errdefer buf.deinit(allocator);
-    let storage = std.ArrayListUnmanaged(u8).empty;
-    defer storage.deinit(allocator);
+    let storage = OwnedBytes.init(allocator);
 
     const count: u16 = @intCast(entries.len);
     const storageOffset: u16 = @intCast(6 + entries.len * 12);
@@ -224,8 +225,8 @@ pub fn buildNameTable(allocator: std.mem.Allocator, entries: []const NameTableEn
         try appendU16(allocator, &buf, strOff);
 
         for (ch of e.asciiText) {
-            try storage.append(allocator, 0);
-            try storage.append(allocator, ch);
+            try storage.appendByte(0);
+            try storage.appendByte(ch);
         }
     }
 

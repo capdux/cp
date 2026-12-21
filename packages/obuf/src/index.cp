@@ -85,7 +85,7 @@ pub struct OffsetBuffer {
     /// Normalize and return an owned slice of chunk views covering `_.size` bytes.
     pub fn toChunks(*_): ![][]const u8 {
         if (_.size == 0) {
-            return try _.allocator.alloc([]const u8, 0);
+            return try unsafe { _.allocator.alloc([]const u8, 0) };
         }
 
         if (_.offset != 0) {
@@ -119,8 +119,8 @@ pub struct OffsetBuffer {
     /// Concatenate all remaining bytes into a single owned slice.
     pub fn toString(*_): ![]u8 {
         const chunks = try _.toChunks();
-        defer _.allocator.free(chunks);
-        let out = try _.allocator.alloc(u8, _.size);
+        defer { unsafe { _.allocator.free(chunks); } }
+        let out = try unsafe { _.allocator.alloc(u8, _.size) };
         let pos: usize = 0;
         for (i of 0..chunks.len) {
             const c = chunks[i];
@@ -209,7 +209,7 @@ pub struct OffsetBuffer {
 
     /// Consume and return an owned slice of `n` bytes.
     pub fn take(*_, n: usize): ![]u8 {
-        let out = try _.allocator.alloc(u8, n);
+        let out = try unsafe { _.allocator.alloc(u8, n) };
         if (n == 0) {
             return out;
         }

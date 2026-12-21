@@ -14,6 +14,8 @@ import {
 } from "./gast.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// Invalid CST node ID sentinel.
 pub const INVALID_CST_NODE_ID: usize = std.math.maxInt(usize);
 
@@ -319,12 +321,11 @@ pub struct CstTree {
 
     /// Formats the CST tree into an indented human-readable representation for debugging/testing.
     fn formatToString(allocator: std.mem.Allocator): string! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         if (_.root_id != INVALID_CST_NODE_ID && _.root_id < _.nodes.items.len) {
             try _.formatNodeRecursive(allocator, *buf, _.root_id, 0);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     fn formatNodeRecursive(
@@ -347,7 +348,7 @@ pub struct CstTree {
                 if (el.isToken()) {
                     try writeIndentSpaces(allocator, buf, (depth + 1) * 2);
                     const line = try std.fmt.allocPrint(allocator, "{s}: \"{s}\"\n", .{ entry.key, el.token.image });
-                    defer allocator.free(line);
+                    defer { unsafe { allocator.free(line); } }
                     try buf.appendSlice(allocator, line);
                 } else {
                     try _.formatNodeRecursive(allocator, buf, el.node_id, depth + 1);
@@ -569,10 +570,9 @@ pub fn generateCstDts(
     allocator: std.mem.Allocator,
     model: *const GrammarModel,
 ): string! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
-    try buf.appendSlice(allocator, "import type { CstNode, ICstVisitor, IToken } from \"chevrotain\";\n\n");
+    try buf.appendSlice("import type { CstNode, ICstVisitor, IToken } from \"chevrotain\";\n\n");
 
     for (rid of model.rules.items) {
         const rule = model.nodes.items[rid];
@@ -581,34 +581,32 @@ pub fn generateCstDts(
             "export interface {s}CstNode extends CstNode {{\n  name: \"{s}\";\n  children: {s}CstChildren;\n}}\n\n",
             .{ rule.name, rule.name, rule.name },
         );
-        defer allocator.free(header);
-        try buf.appendSlice(allocator, header);
+        defer { unsafe { allocator.free(header); } }
+        try buf.appendSlice(header);
 
         const ch_hdr = try std.fmt.allocPrint(allocator, "export type {s}CstChildren = {{\n", .{rule.name});
-        defer allocator.free(ch_hdr);
-        try buf.appendSlice(allocator, ch_hdr);
+        defer { unsafe { allocator.free(ch_hdr); } }
+        try buf.appendSlice(ch_hdr);
 
-        let term_names: std.ArrayListUnmanaged(string) = .empty;
-        defer term_names.deinit(allocator);
-        let sub_names: std.ArrayListUnmanaged(string) = .empty;
-        defer sub_names.deinit(allocator);
+        let term_names = ManagedVec<string>.init(allocator);
+        let sub_names = ManagedVec<string>.init(allocator);
 
         try collectRuleChildNames(allocator, model, rid, *term_names, *sub_names);
 
         for (tn of term_names.items) {
             const line = try std.fmt.allocPrint(allocator, "  {s}?: IToken[];\n", .{tn});
-            defer allocator.free(line);
-            try buf.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try buf.appendSlice(line);
         }
         for (sn of sub_names.items) {
             const line = try std.fmt.allocPrint(allocator, "  {s}?: {s}CstNode[];\n", .{ sn, sn });
-            defer allocator.free(line);
-            try buf.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try buf.appendSlice(line);
         }
-        try buf.appendSlice(allocator, "};\n\n");
+        try buf.appendSlice("};\n\n");
     }
 
-    try buf.appendSlice(allocator, "export interface ICstNodeVisitor<IN, OUT> extends ICstVisitor<IN, OUT> {\n");
+    try buf.appendSlice("export interface ICstNodeVisitor<IN, OUT> extends ICstVisitor<IN, OUT> {\n");
     for (rid of model.rules.items) {
         const rule = model.nodes.items[rid];
         const line = try std.fmt.allocPrint(
@@ -616,12 +614,12 @@ pub fn generateCstDts(
             "  {s}(children: {s}CstChildren, param?: IN): OUT;\n",
             .{ rule.name, rule.name },
         );
-        defer allocator.free(line);
-        try buf.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try buf.appendSlice(line);
     }
-    try buf.appendSlice(allocator, "}\n");
+    try buf.appendSlice("}\n");
 
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 fn collectRuleChildNames(

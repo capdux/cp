@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct FracResult {
     whole: i64,
     num: i64,
@@ -43,19 +45,18 @@ pub fn frac(x: f64, D: i64, mixed: bool): FracResult {
 }
 
 pub fn commaify(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    if (s.len <= 3) return try allocator.dupe(u8, s);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    if (s.len <= 3) return try unsafe { allocator.dupe(u8, s) };
+    let out = OwnedBytes.init(allocator);
     let j = s.len % 3;
     if (j > 0) {
-        try out.appendSlice(allocator, s[0..j]);
+        try out.appendSlice(s[0..j]);
     }
     while (j < s.len) {
-        if (out.items.len > 0) try out.append(allocator, ',');
-        try out.appendSlice(allocator, s[j..j + 3]);
+        if (out.items.len > 0) try out.appendByte(',');
+        try out.appendSlice(s[j..j + 3]);
         j += 3;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn generalFmtInt(allocator: std.mem.Allocator, v: i64): ![]u8 {
@@ -63,7 +64,7 @@ pub fn generalFmtInt(allocator: std.mem.Allocator, v: i64): ![]u8 {
 }
 
 pub fn generalFmtNum(allocator: std.mem.Allocator, v: f64): ![]u8 {
-    if (v == 0.0) return try allocator.dupe(u8, "0");
+    if (v == 0.0) return try unsafe { allocator.dupe(u8, "0") };
     const absV = @abs(v);
     const rounded = @round(v);
     if (@abs(v - rounded) < 1e-12 && absV < 1e11) {
@@ -81,14 +82,14 @@ pub fn generalFmtNum(allocator: std.mem.Allocator, v: f64): ![]u8 {
         return try std.fmt.allocPrint(allocator, "{d:.5}E{c}{d}", .{ mant, signChar, absExp });
     }
     let buf = try std.fmt.allocPrint(allocator, "{d:.10}", .{v});
-    defer allocator.free(buf);
+    defer { unsafe { allocator.free(buf); } }
     if (std.mem.indexOfScalar(u8, buf, '.') != null) {
         let end = buf.len;
         while (end > 0 && buf[end - 1] == '0') end -= 1;
         if (end > 0 && buf[end - 1] == '.') end -= 1;
-        return try allocator.dupe(u8, buf[0..end]);
+        return try unsafe { allocator.dupe(u8, buf[0..end]) };
     }
-    return try allocator.dupe(u8, buf);
+    return try unsafe { allocator.dupe(u8, buf) };
 }
 
 fn formatFixed(allocator: std.mem.Allocator, val: f64, decimals: usize): ![]u8 {
@@ -104,25 +105,24 @@ fn formatFixed(allocator: std.mem.Allocator, val: f64, decimals: usize): ![]u8 {
         return try std.fmt.allocPrint(allocator, "{d}", .{intPart});
     }
     const fracScaled: u64 = @intFromFloat(@round((av - @floor(av + 1e-12)) * scale));
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (isNeg && (intPart > 0 || fracScaled > 0)) try out.append(allocator, '-');
+    let out = OwnedBytes.init(allocator);
+    if (isNeg && (intPart > 0 || fracScaled > 0)) try out.appendByte('-');
     const intStr = try std.fmt.allocPrint(allocator, "{d}", .{intPart});
-    defer allocator.free(intStr);
-    try out.appendSlice(allocator, intStr);
-    try out.append(allocator, '.');
+    defer { unsafe { allocator.free(intStr); } }
+    try out.appendSlice(intStr);
+    try out.appendByte('.');
     const fracStr = try std.fmt.allocPrint(allocator, "{d}", .{fracScaled});
-    defer allocator.free(fracStr);
+    defer { unsafe { allocator.free(fracStr); } }
     if (fracStr.len < decimals) {
         for (i of 0..(decimals - fracStr.len)) {
             * = i;
-            try out.append(allocator, '0');
+            try out.appendByte('0');
         }
-        try out.appendSlice(allocator, fracStr);
+        try out.appendSlice(fracStr);
     } else {
-        try out.appendSlice(allocator, fracStr[0..decimals]);
+        try out.appendSlice(fracStr[0..decimals]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn writeNumExp(allocator: std.mem.Allocator, fmt: []const u8, val: f64): ![]u8 {
@@ -158,29 +158,28 @@ fn writeNumExp(allocator: std.mem.Allocator, fmt: []const u8, val: f64): ![]u8 {
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (isNeg) try out.append(allocator, '-');
+    let out = OwnedBytes.init(allocator);
+    if (isNeg) try out.appendByte('-');
     const mantStr = try formatFixed(allocator, mant, decPlaces);
-    defer allocator.free(mantStr);
-    try out.appendSlice(allocator, mantStr);
-    try out.append(allocator, 'E');
+    defer { unsafe { allocator.free(mantStr); } }
+    try out.appendSlice(mantStr);
+    try out.appendByte('E');
     if (expVal < 0) {
-        try out.append(allocator, '-');
+        try out.appendByte('-');
     } else if (showPlus) {
-        try out.append(allocator, '+');
+        try out.appendByte('+');
     }
     const absExp: u32 = @intCast(if (expVal < 0) -expVal else expVal);
     const expNumStr = try std.fmt.allocPrint(allocator, "{d}", .{absExp});
-    defer allocator.free(expNumStr);
+    defer { unsafe { allocator.free(expNumStr); } }
     if (expNumStr.len < minExpWidth) {
         for (i of 0..(minExpWidth - expNumStr.len)) {
             * = i;
-            try out.append(allocator, '0');
+            try out.appendByte('0');
         }
     }
-    try out.appendSlice(allocator, expNumStr);
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice(expNumStr);
+    return try out.toOwnedSlice();
 }
 
 fn writeNumFrac(allocator: std.mem.Allocator, fmt: []const u8, val: f64): ![]u8 {
@@ -210,29 +209,28 @@ fn writeNumFrac(allocator: std.mem.Allocator, fmt: []const u8, val: f64): ![]u8 
     }
 
     const fr = frac(av, maxDen, mixed);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (isNeg) try out.append(allocator, '-');
+    let out = OwnedBytes.init(allocator);
+    if (isNeg) try out.appendByte('-');
     if (mixed) {
         if (fr.whole != 0) {
             const wStr = try std.fmt.allocPrint(allocator, "{d}", .{fr.whole});
-            defer allocator.free(wStr);
-            try out.appendSlice(allocator, wStr);
+            defer { unsafe { allocator.free(wStr); } }
+            try out.appendSlice(wStr);
         }
         if (fr.num != 0) {
-            if (fr.whole != 0) try out.append(allocator, ' ');
+            if (fr.whole != 0) try out.appendByte(' ');
             const fStr = try std.fmt.allocPrint(allocator, "{d}/{d}", .{ fr.num, fr.den });
-            defer allocator.free(fStr);
-            try out.appendSlice(allocator, fStr);
+            defer { unsafe { allocator.free(fStr); } }
+            try out.appendSlice(fStr);
         } else if (fr.whole == 0) {
-            try out.append(allocator, '0');
+            try out.appendByte('0');
         }
     } else {
         const fStr = try std.fmt.allocPrint(allocator, "{d}/{d}", .{ fr.num, fr.den });
-        defer allocator.free(fStr);
-        try out.appendSlice(allocator, fStr);
+        defer { unsafe { allocator.free(fStr); } }
+        try out.appendSlice(fStr);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn writeNum(allocator: std.mem.Allocator, fmt: []const u8, rawVal: f64): ![]u8 {
@@ -242,22 +240,20 @@ pub fn writeNum(allocator: std.mem.Allocator, fmt: []const u8, rawVal: f64): ![]
         if (c == '%') pctCount += 1;
     }
     if (pctCount > 0) {
-        let stripped = std.ArrayList(u8).empty;
-        defer stripped.deinit(allocator);
+        let stripped = OwnedBytes.init(allocator);
         for (c of fmt) {
-            if (c != '%') try stripped.append(allocator, c);
+            if (c != '%') try stripped.appendByte(c);
         }
         const scaled = rawVal * std.math.pow(f64, 100.0, @floatFromInt(pctCount));
         const inner = try writeNum(allocator, stripped.items, scaled);
-        defer allocator.free(inner);
-        let res = std.ArrayList(u8).empty;
-        errdefer res.deinit(allocator);
-        try res.appendSlice(allocator, inner);
+        defer { unsafe { allocator.free(inner); } }
+        let res = OwnedBytes.init(allocator);
+        try res.appendSlice(inner);
         for (i of 0..pctCount) {
             * = i;
-            try res.append(allocator, '%');
+            try res.appendByte('%');
         }
-        return try res.toOwnedSlice(allocator);
+        return try res.toOwnedSlice();
     }
 
     // Handle trailing commas (thousands scaling)
@@ -306,7 +302,7 @@ pub fn writeNum(allocator: std.mem.Allocator, fmt: []const u8, rawVal: f64): ![]
     const isNeg = rawVal < 0.0;
     const av = if (isNeg) -rawVal else rawVal;
     const fixed = try formatFixed(allocator, av, maxFracDigits);
-    defer allocator.free(fixed);
+    defer { unsafe { allocator.free(fixed); } }
 
     const fDot = std.mem.indexOfScalar(u8, fixed, '.');
     let intPart = if (dp := fDot) fixed[0..dp] else fixed;
@@ -318,30 +314,28 @@ pub fn writeNum(allocator: std.mem.Allocator, fmt: []const u8, rawVal: f64): ![]
     fracPart = fracPart[0..fracEnd];
 
     // Pad integer part with leading zeros if needed
-    let paddedInt = std.ArrayList(u8).empty;
-    defer paddedInt.deinit(allocator);
+    let paddedInt = OwnedBytes.init(allocator);
     if (minIntDigits == 0 && std.mem.eql(u8, intPart, "0") && fracPart.len > 0) {
         // e.g. ".00" with 0.5 -> ".50"
     } else {
         if (intPart.len < minIntDigits) {
             for (i of 0..(minIntDigits - intPart.len)) {
                 * = i;
-                try paddedInt.append(allocator, '0');
+                try paddedInt.appendByte('0');
             }
         }
-        try paddedInt.appendSlice(allocator, intPart);
+        try paddedInt.appendSlice(intPart);
     }
 
-    const groupedInt = if (useComma) try commaify(allocator, paddedInt.items) else try allocator.dupe(u8, paddedInt.items);
-    defer allocator.free(groupedInt);
+    const groupedInt = if (useComma) try commaify(allocator, paddedInt.items) else try unsafe { allocator.dupe(u8, paddedInt.items) };
+    defer { unsafe { allocator.free(groupedInt); } }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (isNeg) try out.append(allocator, '-');
-    try out.appendSlice(allocator, groupedInt);
+    let out = OwnedBytes.init(allocator);
+    if (isNeg) try out.appendByte('-');
+    try out.appendSlice(groupedInt);
     if (dotPos != null && (fracPart.len > 0 || minFracDigits > 0)) {
-        try out.append(allocator, '.');
-        try out.appendSlice(allocator, fracPart);
+        try out.appendByte('.');
+        try out.appendSlice(fracPart);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

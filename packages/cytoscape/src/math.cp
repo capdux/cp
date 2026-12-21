@@ -1,6 +1,8 @@
 // Cytoscape 2D geometry, bounding boxes, bezier curves, line/polygon/ellipse intersections, and convex hull
 // Faithful port of cytoscape/src/math.mjs (1582 upstream LOC)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { absF64, clampF64, isFiniteF64 } from "./util.cp";
 
 pub const PI: f64 = std.math.pi;
@@ -846,7 +848,7 @@ pub fn intersectLineNormalizedPolygon(
 
 /// Expand a convex/simple polygon outward by `pad` along vertex normals (Cytoscape `expandPolygon`).
 pub fn expandPolygon(allocator: std.mem.Allocator, pts: []const Point, pad: f64): ![]Point {
-    let out = try allocator.alloc(Point, pts.len);
+    let out = try unsafe { allocator.alloc(Point, pts.len) };
     if (pts.len < 3 || absF64(pad) <= EPSILON) {
         @memcpy(out, pts);
         return out;
@@ -879,10 +881,10 @@ pub fn expandPolygon(allocator: std.mem.Allocator, pts: []const Point, pad: f64)
 /// Compute 2D Convex Hull using Andrew's Monotone Chain algorithm (O(n log n)).
 pub fn convexHull(allocator: std.mem.Allocator, input: []const Point): ![]Point {
     if (input.len <= 1) {
-        return try allocator.dupe(Point, input);
+        return try unsafe { allocator.dupe(Point, input) };
     }
-    let pts = try allocator.dupe(Point, input);
-    defer allocator.free(pts);
+    let pts = try unsafe { allocator.dupe(Point, input) };
+    defer { unsafe { allocator.free(pts); } }
 
     // Insertion sort by (x, y)
     let i: usize = 1;
@@ -897,8 +899,7 @@ pub fn convexHull(allocator: std.mem.Allocator, input: []const Point): ![]Point 
         i += 1;
     }
 
-    let lower = std.ArrayListUnmanaged(Point).empty;
-    defer lower.deinit(allocator);
+    let lower = ManagedVec<Point>.init(allocator);
     for (p of pts) {
         while (lower.items.len >= 2) {
             const o = lower.items[lower.items.len - 2];
@@ -910,11 +911,10 @@ pub fn convexHull(allocator: std.mem.Allocator, input: []const Point): ![]Point 
                 break;
             }
         }
-        try lower.append(allocator, p);
+        try lower.push(p);
     }
 
-    let upper = std.ArrayListUnmanaged(Point).empty;
-    defer upper.deinit(allocator);
+    let upper = ManagedVec<Point>.init(allocator);
     let idx: usize = pts.len;
     while (idx > 0) {
         idx -= 1;
@@ -929,7 +929,7 @@ pub fn convexHull(allocator: std.mem.Allocator, input: []const Point): ![]Point 
                 break;
             }
         }
-        try upper.append(allocator, p);
+        try upper.push(p);
     }
 
     if (lower.items.len > 0) * = lower.pop();

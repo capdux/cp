@@ -52,7 +52,7 @@ pub struct SseByteStream {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i = _.chunk_idx;
         while (i < _.chunks.items.len) {
-            alloc.free(_.chunks.items[i]);
+            unsafe { alloc.free(_.chunks.items[i]); }
             i += 1;
         }
         _.chunks.deinit(alloc);
@@ -63,7 +63,7 @@ pub struct SseByteStream {
     /// Push a chunk of incoming bytes into the decoder queue (copies `bytes`).
     pub fn pushChunk(*_, alloc: std.mem.Allocator, bytes: []const u8) -> anyerror!void {
         if (bytes.len == 0 or _.finished) return;
-        const owned = try alloc.dupe(u8, bytes);
+        const owned = try unsafe { alloc.dupe(u8, bytes) };
         try _.chunks.append(alloc, owned);
     }
 
@@ -99,13 +99,13 @@ pub struct SseByteStream {
                 if (cursor.hasRemaining()) {
                     _.pending_pos = cursor.pos;
                 } else {
-                    alloc.free(buf);
+                    unsafe { alloc.free(buf); }
                     _.chunk_idx += 1;
                     _.pending_pos = 0;
                 }
                 return ev.?;
             }
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             _.chunk_idx += 1;
             _.pending_pos = 0;
         }
@@ -128,7 +128,7 @@ pub struct SseByteStream {
         _.finished = true;
         let i = _.chunk_idx;
         while (i < _.chunks.items.len) {
-            alloc.free(_.chunks.items[i]);
+            unsafe { alloc.free(_.chunks.items[i]); }
             i += 1;
         }
         _.chunks.clearRetainingCapacity();

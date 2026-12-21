@@ -36,7 +36,7 @@ pub fn toJsonAlloc(
         buf.appendSlice(alloc, name) catch return EnumMapError.OutOfMemory;
         buf.appendSlice(alloc, "\":") catch return EnumMapError.OutOfMemory;
         const val_str = fmtVal(alloc, map.array[i])?;
-        defer alloc.free(val_str);
+        defer { unsafe { alloc.free(val_str); } }
         buf.appendSlice(alloc, val_str) catch return EnumMapError.OutOfMemory;
     }
     buf.append(alloc, '}') catch return EnumMapError.OutOfMemory;

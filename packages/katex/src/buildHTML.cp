@@ -1,6 +1,8 @@
 // KaTeX HTML Builder (ParseNode -> DomNode tree)
 // Ported from src/buildHTML.ts and src/functions/*.ts htmlBuilder implementations
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Mode, DomType, Measurement } from "./types.cp";
 import { Style, DISPLAY_STYLE, TEXT_STYLE } from "./style.cp";
 import { Options } from "./options.cp";
@@ -64,14 +66,13 @@ pub fn buildExpression(
     isRealGroup: bool,
 ): ![]u32 {
     * = isRealGroup;
-    let rawGroups = std.ArrayListUnmanaged(u32).empty;
-    defer rawGroups.deinit(dom.allocator);
+    let rawGroups = ManagedVec<u32>.init(dom.allocator);
 
     for (nodeId of expr) {
         if (nodeId == NO_NODE) continue;
         const g = try buildGroup(pool, dom, nodeId, options, options);
         if (g != NO_DOM) {
-            try rawGroups.append(dom.allocator, g);
+            try rawGroups.push(g);
         }
     }
 
@@ -148,7 +149,7 @@ fn buildGroupInner(
     switch (node.kind) {
         .ordgroup => {
             const kids = try buildExpression(pool, dom, node.children.items, options, true);
-            defer dom.allocator.free(kids);
+            defer { unsafe { dom.allocator.free(kids); } }
             const classes: [1][]const u8 = ["mord"];
             const spanId = try dom.makeSpan(&classes, kids);
             dom.sizeElementFromChildren(spanId);
@@ -216,7 +217,7 @@ fn buildGroupInner(
         .color => {
             const newOpts = options.withColor(node.color);
             const kids = try buildExpression(pool, dom, node.children.items, newOpts, false);
-            defer dom.allocator.free(kids);
+            defer { unsafe { dom.allocator.free(kids); } }
             const spanId = try dom.makeSpan(&EMPTY_STRS, kids);
             try dom.setStyle(spanId, "color", node.color);
             dom.sizeElementFromChildren(spanId);
@@ -229,7 +230,7 @@ fn buildGroupInner(
         .sizing => {
             const newOpts = options.havingSize(node.sizeIndex);
             const kids = try buildExpression(pool, dom, node.children.items, newOpts, false);
-            defer dom.allocator.free(kids);
+            defer { unsafe { dom.allocator.free(kids); } }
             const spanId = try dom.makeSpan(&EMPTY_STRS, kids);
             try applySizingClasses(dom, spanId, newOpts, options);
             dom.sizeElementFromChildren(spanId);
@@ -239,7 +240,7 @@ fn buildGroupInner(
             const newStyle = Style.fromStyleStr(node.styleStr);
             const newOpts = options.havingStyle(newStyle);
             const kids = try buildExpression(pool, dom, node.children.items, newOpts, false);
-            defer dom.allocator.free(kids);
+            defer { unsafe { dom.allocator.free(kids); } }
             const spanId = try dom.makeSpan(&EMPTY_STRS, kids);
             try applySizingClasses(dom, spanId, newOpts, options);
             dom.sizeElementFromChildren(spanId);
@@ -770,7 +771,7 @@ fn buildOp(dom: *DomPool, node: *const ParseNode, options: Options): !u32 {
 
 fn buildLeftRight(pool: *const NodePool, dom: *DomPool, node: *const ParseNode, options: Options): !u32 {
     const inner = try buildExpression(pool, dom, node.children.items, options, true);
-    defer dom.allocator.free(inner);
+    defer { unsafe { dom.allocator.free(inner); } }
 
     let innerH: f64 = 0.0;
     let innerD: f64 = 0.0;
@@ -783,13 +784,12 @@ fn buildLeftRight(pool: *const NodePool, dom: *DomPool, node: *const ParseNode, 
     const leftId = try leftRightDelim(dom, node.delim, innerH, innerD, options, node.mode, "mopen");
     const rightId = try leftRightDelim(dom, node.rightDelim, innerH, innerD, options, node.mode, "mclose");
 
-    let allKids = std.ArrayListUnmanaged(u32).empty;
-    defer allKids.deinit(dom.allocator);
-    try allKids.append(dom.allocator, leftId);
+    let allKids = ManagedVec<u32>.init(dom.allocator);
+    try allKids.push(leftId);
     for (cid of inner) {
-        try allKids.append(dom.allocator, cid);
+        try allKids.push(cid);
     }
-    try allKids.append(dom.allocator, rightId);
+    try allKids.push(rightId);
 
     const classes: [1][]const u8 = ["minner"];
     const spanId = try dom.makeSpan(&classes, allKids.items);
@@ -804,13 +804,11 @@ fn buildArray(pool: *const NodePool, dom: *DomPool, node: *const ParseNode, opti
         if (r.cells.items.len > numCols) numCols = r.cells.items.len;
     }
 
-    let colSpans = std.ArrayListUnmanaged(u32).empty;
-    defer colSpans.deinit(dom.allocator);
+    let colSpans = ManagedVec<u32>.init(dom.allocator);
 
     let c: usize = 0;
     while (c < numCols) {
-        let colRows = std.ArrayListUnmanaged(VListChild).empty;
-        defer colRows.deinit(dom.allocator);
+        let colRows = ManagedVec<VListChild>.init(dom.allocator);
 
         let rIdx: usize = 0;
         while (rIdx < numRows) {
@@ -820,7 +818,7 @@ fn buildArray(pool: *const NodePool, dom: *DomPool, node: *const ParseNode, opti
             else
                 try dom.makeSpan(&EMPTY_STRS, &EMPTY_U32);
             const yShift: f64 = @as(f64, @floatFromInt(rIdx)) * 1.2 * node.arraystretch;
-            try colRows.append(dom.allocator, VListChild{
+            try colRows.push(VListChild{
                 domId: cellDom,
                 shift: yShift,
             });
@@ -837,7 +835,7 @@ fn buildArray(pool: *const NodePool, dom: *DomPool, node: *const ParseNode, opti
         const colClasses: [1][]const u8 = [alignCls];
         const colKids: [1]u32 = [colVlist];
         const colSpan = try dom.makeSpan(&colClasses, &colKids);
-        try colSpans.append(dom.allocator, colSpan);
+        try colSpans.push(colSpan);
         c += 1;
     }
 
@@ -855,7 +853,7 @@ fn buildArray(pool: *const NodePool, dom: *DomPool, node: *const ParseNode, opti
 /// Top-level HTML builder: wraps root expression inside `.katex-html` and `.base`.
 pub fn buildHTML(pool: *const NodePool, dom: *DomPool, tree: []const u32, options: Options): !u32 {
     const kids = try buildExpression(pool, dom, tree, options, true);
-    defer dom.allocator.free(kids);
+    defer { unsafe { dom.allocator.free(kids); } }
 
     const baseClasses: [1][]const u8 = ["base"];
     const baseSpan = try dom.makeSpan(&baseClasses, kids);

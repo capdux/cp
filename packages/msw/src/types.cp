@@ -3,6 +3,8 @@
 // Multipart parser, Status messages, LifeCycleEvents, and shared utilities
 // for npm/msw@3.0.10 pure-CP port.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     eqIgnoreCase,
     isSpace,
@@ -236,16 +238,16 @@ pub struct HeaderEntry {
     value: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.name = "";
         _.value = "";
     }
 
     pub fn clone(alloc: std.mem.Allocator): HeaderEntry! {
-        const n = try alloc.dupe(u8, _.name);
-        errdefer alloc.free(n);
-        const v = try alloc.dupe(u8, _.value);
+        const n = try unsafe { alloc.dupe(u8, _.name) };
+        errdefer { unsafe { alloc.free(n); } }
+        const v = try unsafe { alloc.dupe(u8, _.value) };
         return HeaderEntry { name: n, value: v };
     }
 }
@@ -310,24 +312,23 @@ pub struct MswHeaders {
 
     /// Collects all values matching `name` joined by `, ` (caller owns returned slice).
     pub fn getCombined(alloc: std.mem.Allocator, name: []const u8): ([]u8)?! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let found: bool = false;
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             if (eqIgnoreCase(_.entries.items[i].name, name)) {
                 if (found) {
-                    try buf.appendSlice(alloc, ", ");
+                    try buf.appendSlice(", ");
                 }
-                try buf.appendSlice(alloc, _.entries.items[i].value);
+                try buf.appendSlice(_.entries.items[i].value);
                 found = true;
             }
         }
         if (!found) {
-            buf.deinit(alloc);
+            buf.deinit();
             return null;
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     /// Sets header `name` to `value`, replacing any existing entries with the same name.
@@ -341,9 +342,9 @@ pub struct MswHeaders {
     /// so `set-cookie` and multi-value inspection remain lossless.
     pub fn append(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): void! {
         const lower_name = try dupeLowercase(alloc, trim(name));
-        errdefer alloc.free(lower_name);
-        const trimmed_val = try alloc.dupe(u8, trim(value));
-        errdefer alloc.free(trimmed_val);
+        errdefer { unsafe { alloc.free(lower_name); } }
+        const trimmed_val = try unsafe { alloc.dupe(u8, trim(value)) };
+        errdefer { unsafe { alloc.free(trimmed_val); } }
         try _.entries.append(alloc, HeaderEntry {
             name: lower_name,
             value: trimmed_val,
@@ -361,12 +362,12 @@ pub struct MswHeaders {
             if (eqIgnoreCase(_.entries.items[i].name, name)) {
                 const old = _.entries.items[i].value;
                 const trimmed = trim(value);
-                let joined = try alloc.alloc(u8, old.len + 2 + trimmed.len);
+                let joined = try unsafe { alloc.alloc(u8, old.len + 2 + trimmed.len) };
                 std.mem.copyForwards(u8, joined[0..old.len], old);
                 joined[old.len] = ',';
                 joined[old.len + 1] = ' ';
                 std.mem.copyForwards(u8, joined[old.len + 2 ..], trimmed);
-                alloc.free(old);
+                unsafe { alloc.free(old); }
                 _.entries.items[i].value = joined;
                 return;
             }
@@ -402,16 +403,15 @@ pub struct MswHeaders {
 
     /// Serializes all headers as `name: value\r\n` lines.
     pub fn formatWire(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            try buf.appendSlice(alloc, _.entries.items[i].name);
-            try buf.appendSlice(alloc, ": ");
-            try buf.appendSlice(alloc, _.entries.items[i].value);
-            try buf.appendSlice(alloc, "\r\n");
+            try buf.appendSlice(_.entries.items[i].name);
+            try buf.appendSlice(": ");
+            try buf.appendSlice(_.entries.items[i].value);
+            try buf.appendSlice("\r\n");
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     /// Parses raw HTTP header block (`Name: Value\r\n...`) into MswHeaders.
@@ -447,16 +447,16 @@ pub struct StringPair {
     value: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.key = "";
         _.value = "";
     }
 
     pub fn clone(alloc: std.mem.Allocator): StringPair! {
-        const k = try alloc.dupe(u8, _.key);
-        errdefer alloc.free(k);
-        const v = try alloc.dupe(u8, _.value);
+        const k = try unsafe { alloc.dupe(u8, _.key) };
+        errdefer { unsafe { alloc.free(k); } }
+        const v = try unsafe { alloc.dupe(u8, _.value) };
         return StringPair { key: k, value: v };
     }
 }
@@ -491,22 +491,22 @@ pub struct PathParams {
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
             if (bytesEq(_.items.items[i].key, key)) {
-                const dup_v = try alloc.dupe(u8, value);
-                if (_.items.items[i].value.len > 0) alloc.free(_.items.items[i].value);
+                const dup_v = try unsafe { alloc.dupe(u8, value) };
+                if (_.items.items[i].value.len > 0) unsafe { alloc.free(_.items.items[i].value); }
                 _.items.items[i].value = dup_v;
                 return;
             }
         }
-        const k = try alloc.dupe(u8, key);
-        errdefer alloc.free(k);
-        const v = try alloc.dupe(u8, value);
+        const k = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(k); } }
+        const v = try unsafe { alloc.dupe(u8, value) };
         try _.items.append(alloc, StringPair { key: k, value: v });
     }
 
     pub fn append(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): void! {
-        const k = try alloc.dupe(u8, key);
-        errdefer alloc.free(k);
-        const v = try alloc.dupe(u8, value);
+        const k = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(k); } }
+        const v = try unsafe { alloc.dupe(u8, value) };
         try _.items.append(alloc, StringPair { key: k, value: v });
     }
 
@@ -591,11 +591,11 @@ pub struct MswCookie {
     same_site: CookieSameSite = CookieSameSite.Lax,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
-        if (_.domain.len > 0) alloc.free(_.domain);
-        if (_.path.len > 0) alloc.free(_.path);
-        if (_.expires.len > 0) alloc.free(_.expires);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
+        if (_.domain.len > 0) unsafe { alloc.free(_.domain); }
+        if (_.path.len > 0) unsafe { alloc.free(_.path); }
+        if (_.expires.len > 0) unsafe { alloc.free(_.expires); }
         _.name = "";
         _.value = "";
         _.domain = "";
@@ -611,46 +611,45 @@ pub struct MswCookie {
             same_site: _.same_site,
         };
         errdefer out.deinit(alloc);
-        if (_.name.len > 0) out.name = try alloc.dupe(u8, _.name);
-        if (_.value.len > 0) out.value = try alloc.dupe(u8, _.value);
-        if (_.domain.len > 0) out.domain = try alloc.dupe(u8, _.domain);
-        if (_.path.len > 0) out.path = try alloc.dupe(u8, _.path);
-        if (_.expires.len > 0) out.expires = try alloc.dupe(u8, _.expires);
+        if (_.name.len > 0) out.name = try unsafe { alloc.dupe(u8, _.name) };
+        if (_.value.len > 0) out.value = try unsafe { alloc.dupe(u8, _.value) };
+        if (_.domain.len > 0) out.domain = try unsafe { alloc.dupe(u8, _.domain) };
+        if (_.path.len > 0) out.path = try unsafe { alloc.dupe(u8, _.path) };
+        if (_.expires.len > 0) out.expires = try unsafe { alloc.dupe(u8, _.expires) };
         return out;
     }
 
     /// Serializes this cookie as a `Set-Cookie` header value.
     pub fn formatSetCookie(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, _.name);
-        try buf.append(alloc, '=');
-        try buf.appendSlice(alloc, _.value);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(_.name);
+        try buf.appendByte('=');
+        try buf.appendSlice(_.value);
         if (_.path.len > 0) {
-            try buf.appendSlice(alloc, "; Path=");
-            try buf.appendSlice(alloc, _.path);
+            try buf.appendSlice("; Path=");
+            try buf.appendSlice(_.path);
         }
         if (_.domain.len > 0) {
-            try buf.appendSlice(alloc, "; Domain=");
-            try buf.appendSlice(alloc, _.domain);
+            try buf.appendSlice("; Domain=");
+            try buf.appendSlice(_.domain);
         }
         if (ma := _.max_age) {
-            try buf.appendSlice(alloc, "; Max-Age=");
+            try buf.appendSlice("; Max-Age=");
             try appendSignedInt(alloc, *buf, ma);
         }
         if (_.expires.len > 0) {
-            try buf.appendSlice(alloc, "; Expires=");
-            try buf.appendSlice(alloc, _.expires);
+            try buf.appendSlice("; Expires=");
+            try buf.appendSlice(_.expires);
         }
         if (_.secure) {
-            try buf.appendSlice(alloc, "; Secure");
+            try buf.appendSlice("; Secure");
         }
         if (_.http_only) {
-            try buf.appendSlice(alloc, "; HttpOnly");
+            try buf.appendSlice("; HttpOnly");
         }
-        try buf.appendSlice(alloc, "; SameSite=");
-        try buf.appendSlice(alloc, _.same_site.asStr());
-        return try buf.toOwnedSlice(alloc);
+        try buf.appendSlice("; SameSite=");
+        try buf.appendSlice(_.same_site.asStr());
+        return try buf.toOwnedSlice();
     }
 
     /// Parses a `Set-Cookie` header value into an `MswCookie`.
@@ -672,8 +671,8 @@ pub struct MswCookie {
                     const cname = trim(part[0..eq_idx]);
                     const cval = trim(part[eq_idx + 1 ..]);
                     if (cname.len == 0) return error.InvalidCookie;
-                    cookie.name = try alloc.dupe(u8, cname);
-                    cookie.value = try alloc.dupe(u8, cval);
+                    cookie.name = try unsafe { alloc.dupe(u8, cname) };
+                    cookie.value = try unsafe { alloc.dupe(u8, cval) };
                 } else {
                     return error.InvalidCookie;
                 }
@@ -682,16 +681,16 @@ pub struct MswCookie {
                     const attr_name = trim(part[0..eq_idx]);
                     const attr_val = trim(part[eq_idx + 1 ..]);
                     if (eqIgnoreCase(attr_name, "path")) {
-                        if (cookie.path.len > 0) alloc.free(cookie.path);
-                        cookie.path = try alloc.dupe(u8, attr_val);
+                        if (cookie.path.len > 0) unsafe { alloc.free(cookie.path); }
+                        cookie.path = try unsafe { alloc.dupe(u8, attr_val) };
                     } else if (eqIgnoreCase(attr_name, "domain")) {
-                        if (cookie.domain.len > 0) alloc.free(cookie.domain);
-                        cookie.domain = try alloc.dupe(u8, attr_val);
+                        if (cookie.domain.len > 0) unsafe { alloc.free(cookie.domain); }
+                        cookie.domain = try unsafe { alloc.dupe(u8, attr_val) };
                     } else if (eqIgnoreCase(attr_name, "max-age")) {
                         cookie.max_age = parseIntDecimal(attr_val);
                     } else if (eqIgnoreCase(attr_name, "expires")) {
-                        if (cookie.expires.len > 0) alloc.free(cookie.expires);
-                        cookie.expires = try alloc.dupe(u8, attr_val);
+                        if (cookie.expires.len > 0) unsafe { alloc.free(cookie.expires); }
+                        cookie.expires = try unsafe { alloc.dupe(u8, attr_val) };
                     } else if (eqIgnoreCase(attr_name, "samesite")) {
                         cookie.same_site = CookieSameSite.fromStr(attr_val);
                     }
@@ -739,15 +738,15 @@ pub struct CookieMap {
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
             if (bytesEq(_.items.items[i].key, name)) {
-                const dup_v = try alloc.dupe(u8, value);
-                if (_.items.items[i].value.len > 0) alloc.free(_.items.items[i].value);
+                const dup_v = try unsafe { alloc.dupe(u8, value) };
+                if (_.items.items[i].value.len > 0) unsafe { alloc.free(_.items.items[i].value); }
                 _.items.items[i].value = dup_v;
                 return;
             }
         }
-        const k = try alloc.dupe(u8, name);
-        errdefer alloc.free(k);
-        const v = try alloc.dupe(u8, value);
+        const k = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(k); } }
+        const v = try unsafe { alloc.dupe(u8, value) };
         try _.items.append(alloc, StringPair { key: k, value: v });
     }
 
@@ -859,10 +858,10 @@ pub struct CookieStore {
         let cookie = try MswCookie.parseSetCookie(alloc, set_cookie_header);
         defer cookie.deinit(alloc);
         if (cookie.domain.len == 0 && default_domain.len > 0) {
-            cookie.domain = try alloc.dupe(u8, default_domain);
+            cookie.domain = try unsafe { alloc.dupe(u8, default_domain) };
         }
         if (cookie.path.len == 0) {
-            cookie.path = try alloc.dupe(u8, if (default_path.len > 0) default_path else "/");
+            cookie.path = try unsafe { alloc.dupe(u8, if (default_path.len > 0) default_path else "/") };
         }
         try _.set(alloc, cookie);
     }
@@ -977,8 +976,8 @@ pub struct MswRequest {
 
     pub static fn init(alloc: std.mem.Allocator, method: []const u8, url: []const u8): MswRequest! {
         const m = try dupeUppercase(alloc, method);
-        errdefer alloc.free(m);
-        const u = try alloc.dupe(u8, url);
+        errdefer { unsafe { alloc.free(m); } }
+        const u = try unsafe { alloc.dupe(u8, url) };
         return MswRequest {
             method: m,
             url: u,
@@ -1000,17 +999,17 @@ pub struct MswRequest {
         let req = try MswRequest.init(alloc, method, url);
         errdefer req.deinit(alloc);
         if (body.len > 0) {
-            req.body = try alloc.dupe(u8, body);
+            req.body = try unsafe { alloc.dupe(u8, body) };
         }
         return req;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.method.len > 0) alloc.free(_.method);
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.body.len > 0) alloc.free(_.body);
-        if (_.destination.len > 0) alloc.free(_.destination);
-        if (_.referrer.len > 0) alloc.free(_.referrer);
+        if (_.method.len > 0) unsafe { alloc.free(_.method); }
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
+        if (_.destination.len > 0) unsafe { alloc.free(_.destination); }
+        if (_.referrer.len > 0) unsafe { alloc.free(_.referrer); }
         _.headers.deinit(alloc);
         _.method = "";
         _.url = "";
@@ -1025,11 +1024,11 @@ pub struct MswRequest {
             keepalive: _.keepalive,
         };
         errdefer out.deinit(alloc);
-        if (_.method.len > 0) out.method = try alloc.dupe(u8, _.method);
-        if (_.url.len > 0) out.url = try alloc.dupe(u8, _.url);
-        if (_.body.len > 0) out.body = try alloc.dupe(u8, _.body);
-        if (_.destination.len > 0) out.destination = try alloc.dupe(u8, _.destination);
-        if (_.referrer.len > 0) out.referrer = try alloc.dupe(u8, _.referrer);
+        if (_.method.len > 0) out.method = try unsafe { alloc.dupe(u8, _.method) };
+        if (_.url.len > 0) out.url = try unsafe { alloc.dupe(u8, _.url) };
+        if (_.body.len > 0) out.body = try unsafe { alloc.dupe(u8, _.body) };
+        if (_.destination.len > 0) out.destination = try unsafe { alloc.dupe(u8, _.destination) };
+        if (_.referrer.len > 0) out.referrer = try unsafe { alloc.dupe(u8, _.referrer) };
         out.headers = try _.headers.clone(alloc);
         return out;
     }
@@ -1051,14 +1050,14 @@ pub struct MswRequest {
     }
 
     pub fn setBody(*_, alloc: std.mem.Allocator, data: []const u8): void! {
-        const dup = try alloc.dupe(u8, data);
-        if (_.body.len > 0) alloc.free(_.body);
+        const dup = try unsafe { alloc.dupe(u8, data) };
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.body = dup;
     }
 
     pub fn setDestination(*_, alloc: std.mem.Allocator, dest: []const u8): void! {
-        const dup = try alloc.dupe(u8, dest);
-        if (_.destination.len > 0) alloc.free(_.destination);
+        const dup = try unsafe { alloc.dupe(u8, dest) };
+        if (_.destination.len > 0) unsafe { alloc.free(_.destination); }
         _.destination = dup;
     }
 
@@ -1088,12 +1087,11 @@ pub struct MswRequest {
 
     /// Serializes request summary for MSW logging.
     pub fn serializeForLog(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, _.method);
-        try buf.append(alloc, ' ');
-        try buf.appendSlice(alloc, _.url);
-        return try buf.toOwnedSlice(alloc);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(_.method);
+        try buf.appendByte(' ');
+        try buf.appendSlice(_.url);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -1119,9 +1117,9 @@ pub struct MswResponse {
 
     pub static fn init(alloc: std.mem.Allocator, status: u16, body: []const u8): MswResponse! {
         const reason = getHttpStatusMessage(status);
-        const st = try alloc.dupe(u8, reason);
-        errdefer alloc.free(st);
-        const b: []u8 = if (body.len > 0) try alloc.dupe(u8, body) else &.{};
+        const st = try unsafe { alloc.dupe(u8, reason) };
+        errdefer { unsafe { alloc.free(st); } }
+        const b: []u8 = if (body.len > 0) try unsafe { alloc.dupe(u8, body) } else &.{};
         return MswResponse {
             status: status,
             status_text: st,
@@ -1136,8 +1134,8 @@ pub struct MswResponse {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.status_text.len > 0) alloc.free(_.status_text);
-        if (_.body.len > 0) alloc.free(_.body);
+        if (_.status_text.len > 0) unsafe { alloc.free(_.status_text); }
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.headers.deinit(alloc);
         _.status_text = "";
         _.body = "";
@@ -1153,8 +1151,8 @@ pub struct MswResponse {
             delay_ms: _.delay_ms,
         };
         errdefer out.deinit(alloc);
-        if (_.status_text.len > 0) out.status_text = try alloc.dupe(u8, _.status_text);
-        if (_.body.len > 0) out.body = try alloc.dupe(u8, _.body);
+        if (_.status_text.len > 0) out.status_text = try unsafe { alloc.dupe(u8, _.status_text) };
+        if (_.body.len > 0) out.body = try unsafe { alloc.dupe(u8, _.body) };
         out.headers = try _.headers.clone(alloc);
         return out;
     }
@@ -1192,20 +1190,19 @@ pub struct MswResponse {
     }
 
     pub fn setStatusText(*_, alloc: std.mem.Allocator, text_val: []const u8): void! {
-        const dup = try alloc.dupe(u8, text_val);
-        if (_.status_text.len > 0) alloc.free(_.status_text);
+        const dup = try unsafe { alloc.dupe(u8, text_val) };
+        if (_.status_text.len > 0) unsafe { alloc.free(_.status_text); }
         _.status_text = dup;
     }
 
     pub fn serializeForLog(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         try appendUint(alloc, *buf, _.status);
         if (_.status_text.len > 0) {
-            try buf.append(alloc, ' ');
-            try buf.appendSlice(alloc, _.status_text);
+            try buf.appendByte(' ');
+            try buf.appendSlice(_.status_text);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -1215,7 +1212,7 @@ pub struct AcceptedMimeType {
     quality: f64 = 1.0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.mime_type.len > 0) alloc.free(_.mime_type);
+        if (_.mime_type.len > 0) unsafe { alloc.free(_.mime_type); }
         _.mime_type = "";
     }
 }
@@ -1249,7 +1246,7 @@ pub fn getAllAcceptedMimeTypes(alloc: std.mem.Allocator, accept_header: []const 
             }
         }
         if (mime_part.len > 0) {
-            const dup = try alloc.dupe(u8, mime_part);
+            const dup = try unsafe { alloc.dupe(u8, mime_part) };
             try list.append(alloc, AcceptedMimeType { mime_type: dup, quality: q });
         }
     }
@@ -1293,10 +1290,10 @@ pub struct MultipartField {
     data: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.filename.len > 0) alloc.free(_.filename);
-        if (_.content_type.len > 0) alloc.free(_.content_type);
-        if (_.data.len > 0) alloc.free(_.data);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.filename.len > 0) unsafe { alloc.free(_.filename); }
+        if (_.content_type.len > 0) unsafe { alloc.free(_.content_type); }
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
         _.name = "";
         _.filename = "";
         _.content_type = "";
@@ -1338,10 +1335,9 @@ pub fn parseMultipartData(
 ): ([]MultipartField)! {
     if (boundary.len == 0) return error.InvalidMultipart;
 
-    let delim_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer delim_buf.deinit(alloc);
-    try delim_buf.appendSlice(alloc, "--");
-    try delim_buf.appendSlice(alloc, boundary);
+    let delim_buf = OwnedBytes.init(alloc);
+    try delim_buf.appendSlice("--");
+    try delim_buf.appendSlice(boundary);
     const delim = delim_buf.items;
 
     let fields: std.ArrayListUnmanaged(MultipartField) = .empty;
@@ -1400,17 +1396,17 @@ pub fn parseMultipartData(
 
         if (disp := part_headers.get("content-disposition")) {
             if (n := extractQuotedOrTokenParam(disp, "name")) {
-                field.name = try alloc.dupe(u8, n);
+                field.name = try unsafe { alloc.dupe(u8, n) };
             }
             if (f := extractQuotedOrTokenParam(disp, "filename")) {
-                field.filename = try alloc.dupe(u8, f);
+                field.filename = try unsafe { alloc.dupe(u8, f) };
             }
         }
         if (ct := part_headers.get("content-type")) {
-            field.content_type = try alloc.dupe(u8, ct);
+            field.content_type = try unsafe { alloc.dupe(u8, ct) };
         }
         if (body_start <= part.len) {
-            field.data = try alloc.dupe(u8, part[body_start..]);
+            field.data = try unsafe { alloc.dupe(u8, part[body_start..]) };
         }
 
         if (field.name.len > 0) {
@@ -1499,10 +1495,10 @@ pub struct LifeCycleEventRecord {
     error_message: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.request_id.len > 0) alloc.free(_.request_id);
-        if (_.method.len > 0) alloc.free(_.method);
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.error_message.len > 0) alloc.free(_.error_message);
+        if (_.request_id.len > 0) unsafe { alloc.free(_.request_id); }
+        if (_.method.len > 0) unsafe { alloc.free(_.method); }
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.error_message.len > 0) unsafe { alloc.free(_.error_message); }
         _.request_id = "";
         _.method = "";
         _.url = "";
@@ -1588,10 +1584,10 @@ pub struct LifeCycleEvents {
                 status: payload.status,
             };
             errdefer rec.deinit(alloc);
-            if (payload.request_id.len > 0) rec.request_id = try alloc.dupe(u8, payload.request_id);
-            if (payload.method.len > 0) rec.method = try alloc.dupe(u8, payload.method);
-            if (payload.url.len > 0) rec.url = try alloc.dupe(u8, payload.url);
-            if (payload.error_message.len > 0) rec.error_message = try alloc.dupe(u8, payload.error_message);
+            if (payload.request_id.len > 0) rec.request_id = try unsafe { alloc.dupe(u8, payload.request_id) };
+            if (payload.method.len > 0) rec.method = try unsafe { alloc.dupe(u8, payload.method) };
+            if (payload.url.len > 0) rec.url = try unsafe { alloc.dupe(u8, payload.url) };
+            if (payload.error_message.len > 0) rec.error_message = try unsafe { alloc.dupe(u8, payload.error_message) };
             try _.history.append(alloc, rec);
         }
         let i: usize = 0;
@@ -1702,7 +1698,7 @@ pub fn getStatusCodeColor(status: u16): []const u8 {
 /// Mirrors `core/utils/internal/dev-utils.ts`.
 pub fn formatMswMessage(alloc: std.mem.Allocator, msg: []const u8): ([]u8)! {
     const prefix = "[MSW] ";
-    let out = try alloc.alloc(u8, prefix.len + msg.len);
+    let out = try unsafe { alloc.alloc(u8, prefix.len + msg.len) };
     std.mem.copyForwards(u8, out[0..prefix.len], prefix);
     std.mem.copyForwards(u8, out[prefix.len..], msg);
     return out;
@@ -1736,7 +1732,7 @@ pub fn isStringEqual(a: []const u8, b: []const u8): bool {
 
 /// Duplicates `s` converted to ASCII lowercase.
 pub fn dupeLowercase(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         out[i] = toLowerByte(s[i]);
@@ -1746,7 +1742,7 @@ pub fn dupeLowercase(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
 
 /// Duplicates `s` converted to ASCII uppercase.
 pub fn dupeUppercase(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         out[i] = toUpperByte(s[i]);
@@ -1952,21 +1948,20 @@ pub fn skipJsonValue(s: []const u8, pos: usize): usize? {
 
 /// Unescapes the inner content of a JSON string literal.
 pub fn unescapeJsonString(alloc: std.mem.Allocator, inner: []const u8): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < inner.len) {
         if (inner[i] == '\\' && i + 1 < inner.len) {
             const next = inner[i + 1];
             switch (next) {
-                '"' => { try buf.append(alloc, '"'); i += 2; },
-                '\\' => { try buf.append(alloc, '\\'); i += 2; },
-                '/' => { try buf.append(alloc, '/'); i += 2; },
-                'n' => { try buf.append(alloc, '\n'); i += 2; },
-                'r' => { try buf.append(alloc, '\r'); i += 2; },
-                't' => { try buf.append(alloc, '\t'); i += 2; },
-                'b' => { try buf.append(alloc, 0x08); i += 2; },
-                'f' => { try buf.append(alloc, 0x0C); i += 2; },
+                '"' => { try buf.appendByte('"'); i += 2; },
+                '\\' => { try buf.appendByte('\\'); i += 2; },
+                '/' => { try buf.appendByte('/'); i += 2; },
+                'n' => { try buf.appendByte('\n'); i += 2; },
+                'r' => { try buf.appendByte('\r'); i += 2; },
+                't' => { try buf.appendByte('\t'); i += 2; },
+                'b' => { try buf.appendByte(0x08); i += 2; },
+                'f' => { try buf.appendByte(0x0C); i += 2; },
                 'u' => {
                     if (i + 5 < inner.len) {
                         const h0 = hexVal(inner[i + 2]) ?? 0;
@@ -1975,28 +1970,28 @@ pub fn unescapeJsonString(alloc: std.mem.Allocator, inner: []const u8): ([]u8)! 
                         const h3 = hexVal(inner[i + 5]) ?? 0;
                         const cp: u32 = ((h0 as u32) << 12) | ((h1 as u32) << 8) | ((h2 as u32) << 4) | (h3 as u32);
                         if (cp < 0x80) {
-                            try buf.append(alloc, cp as u8);
+                            try buf.appendByte(cp as u8);
                         } else if (cp < 0x800) {
-                            try buf.append(alloc, (0xC0 | (cp >> 6)) as u8);
-                            try buf.append(alloc, (0x80 | (cp & 0x3F)) as u8);
+                            try buf.appendByte((0xC0 | (cp >> 6)) as u8);
+                            try buf.appendByte((0x80 | (cp & 0x3F)) as u8);
                         } else {
-                            try buf.append(alloc, (0xE0 | (cp >> 12)) as u8);
-                            try buf.append(alloc, (0x80 | ((cp >> 6) & 0x3F)) as u8);
-                            try buf.append(alloc, (0x80 | (cp & 0x3F)) as u8);
+                            try buf.appendByte((0xE0 | (cp >> 12)) as u8);
+                            try buf.appendByte((0x80 | ((cp >> 6) & 0x3F)) as u8);
+                            try buf.appendByte((0x80 | (cp & 0x3F)) as u8);
                         }
                         i += 6;
                     } else {
-                        try buf.append(alloc, inner[i]);
+                        try buf.appendByte(inner[i]);
                         i += 1;
                     }
                 },
                 else => {
-                    try buf.append(alloc, next);
+                    try buf.appendByte(next);
                     i += 2;
                 },
             }
         } else {
-            try buf.append(alloc, inner[i]);
+            try buf.appendByte(inner[i]);
             i += 1;
         }
     }

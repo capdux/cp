@@ -1,6 +1,8 @@
 // Cytoscape Additional Graph Interchange Formats:
 // Graphviz DOT Importer, Pajek (.net) Exporter/Importer, Matrix Market (.mtx) Exporter, and Mermaid Flowchart Exporter
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Point } from "./math.cp";
 import { trimAscii, isAsciiSpace, isAsciiAlnum, parseFloatLoose } from "./util.cp";
@@ -103,17 +105,16 @@ pub fn importDot(allocator: std.mem.Allocator, store: *GraphStore, dotSrc: []con
 
 /// Export graph in Mermaid flowchart syntax (`flowchart TD` or `flowchart LR`).
 pub fn exportMermaid(allocator: std.mem.Allocator, store: *const GraphStore, leftToRight: bool): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, if (leftToRight) "flowchart LR\n" else "flowchart TD\n");
+    try out.appendSlice(if (leftToRight) "flowchart LR\n" else "flowchart TD\n");
 
     for (elem of store.elements.items) {
         if (elem.removed || !elem.isNode()) continue;
         const lbl = if (elem.style.label.len > 0) elem.style.label else elem.id;
         const line = try std.fmt.allocPrint(allocator, "  {s}[\"{s}\"]\n", .{ elem.id, lbl });
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
     }
 
     for (elem of store.elements.items) {
@@ -122,47 +123,45 @@ pub fn exportMermaid(allocator: std.mem.Allocator, store: *const GraphStore, lef
             store.elements.items[elem.sourceIdx].id,
             store.elements.items[elem.targetIdx].id,
         });
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Export graph in Pajek `.net` format (`*Vertices N` / `*Arcs`).
 pub fn exportPajek(allocator: std.mem.Allocator, store: *const GraphStore, directed: bool): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const total = store.elements.items.len;
-    let elemToOneBased = try allocator.alloc(usize, total);
-    defer allocator.free(elemToOneBased);
+    let elemToOneBased = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(elemToOneBased); } }
     @memset(elemToOneBased, 0);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     let i: usize = 0;
     while (i < total) {
         if (!store.elements.items[i].removed && store.elements.items[i].isNode()) {
             elemToOneBased[i] = nodes.items.len + 1;
-            try nodes.append(allocator, i);
+            try nodes.push(i);
         }
         i += 1;
     }
 
     const hdr = try std.fmt.allocPrint(allocator, "*Vertices {d}\n", .{nodes.items.len});
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try out.appendSlice(hdr);
 
     i = 0;
     while (i < nodes.items.len) {
         const line = try std.fmt.allocPrint(allocator, "{d} \"{s}\"\n", .{ i + 1, store.elements.items[nodes.items[i]].id });
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
         i += 1;
     }
 
-    try out.appendSlice(allocator, if (directed) "*Arcs\n" else "*Edges\n");
+    try out.appendSlice(if (directed) "*Arcs\n" else "*Edges\n");
     for (elem of store.elements.items) {
         if (elem.removed || !elem.isEdge() || elem.sourceIdx == NO_ELEM || elem.targetIdx == NO_ELEM) continue;
         const u = elemToOneBased[elem.sourceIdx];
@@ -170,10 +169,10 @@ pub fn exportPajek(allocator: std.mem.Allocator, store: *const GraphStore, direc
         if (u > 0 && v > 0) {
             const w = elem.data.getFloat("weight") orelse 1.0;
             const line = try std.fmt.allocPrint(allocator, "{d} {d} {d:.4}\n", .{ u, v, w });
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

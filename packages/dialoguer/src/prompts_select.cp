@@ -2,6 +2,8 @@
 // Ported from crates.io/dialoguer@0.12.1 (src/prompts/{select,multi_select,fuzzy_select,sort}.rs)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 import { Key, KeyKind } from "./error.cp";
@@ -354,8 +356,8 @@ pub struct MultiSelect {
         let size_vec = try collectSplitLineLengths(_.alloc, _.items_list.items);
         defer size_vec.deinit(_.alloc);
 
-        let checked = try _.alloc.alloc(bool, n);
-        defer _.alloc.free(checked);
+        let checked = try unsafe { _.alloc.alloc(bool, n) };
+        defer { unsafe { _.alloc.free(checked); } }
         for (i of 0..n) {
             checked[i] = if (i < _.defaults_list.items.len) _.defaults_list.items[i] else false;
         }
@@ -422,11 +424,10 @@ pub struct MultiSelect {
                 }
                 if (prompt := _.prompt_text) {
                     if (_.report_flag) {
-                        let sel_labels = std.ArrayList([]const u8).empty;
-                        defer sel_labels.deinit(_.alloc);
+                        let sel_labels = ManagedVec<[]const u8>.init(_.alloc);
                         for (i of 0..n) {
                             if (checked[i]) {
-                                try sel_labels.append(_.alloc, _.items_list.items[i]);
+                                try sel_labels.push(_.items_list.items[i]);
                             }
                         }
                         try render.multiSelectPromptSelection(prompt, sel_labels.items);
@@ -641,13 +642,12 @@ pub struct FuzzySelect {
             try render.clear();
             try render.fuzzySelectPrompt(_.prompt_text, search_buf.items, byte_indices.items[cursor]);
 
-            let filtered = std.ArrayList(ScoredItem).empty;
-            defer filtered.deinit(_.alloc);
+            let filtered = ManagedVec<ScoredItem>.init(_.alloc);
             let fi: usize = 0;
             while (fi < _.items_list.items.len) : (fi += 1) {
                 const text = _.items_list.items[fi];
                 if (score := try matcher.fuzzyMatch(_.alloc, text, search_buf.items)) {
-                    try filtered.append(_.alloc, ScoredItem{
+                    try filtered.push(ScoredItem{
                         orig_index: fi,
                         text: text,
                         score: score,
@@ -656,8 +656,7 @@ pub struct FuzzySelect {
             }
             sortScoredItemsDescending(filtered.items);
 
-            let size_vec = std.ArrayList(usize).empty;
-            defer size_vec.deinit(_.alloc);
+            let size_vec = ManagedVec<usize>.init(_.alloc);
 
             const vis_end = if (starting_row + visible_term_rows < filtered.items.len)
                 starting_row + visible_term_rows
@@ -668,7 +667,7 @@ pub struct FuzzySelect {
                 let idx: usize = starting_row;
                 while (idx < vis_end) : (idx += 1) {
                     const item_text = filtered.items[idx].text;
-                    try size_vec.append(_.alloc, measureTextWidth(item_text));
+                    try size_vec.push(measureTextWidth(item_text));
                     let is_active = false;
                     if (s := sel) {
                         is_active = (s == idx);
@@ -890,8 +889,8 @@ pub struct Sort {
             try size_vec.append(_.alloc, _.items_list.items[i].len);
         }
 
-        let order = try _.alloc.alloc(usize, n);
-        errdefer _.alloc.free(order);
+        let order = try unsafe { _.alloc.alloc(usize, n) };
+        errdefer { unsafe { _.alloc.free(order); } }
         let oi: usize = 0;
         while (oi < n) : (oi += 1) {
             order[oi] = oi;
@@ -1002,7 +1001,7 @@ pub struct Sort {
                     }
                     try term.showCursor();
                     try term.flush();
-                    _.alloc.free(order);
+                    unsafe { _.alloc.free(order); }
                     return null;
                 }
             } else if (key.kind == .enter) {

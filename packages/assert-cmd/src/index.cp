@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 export {
     ColorChoice,
     Palette,
@@ -97,19 +99,18 @@ pub struct BinFixtureConfig {
     }
 
     pub fn run(alloc: std.mem.Allocator, stdin_data: ([]const u8)?): !Output {
-        let out_buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer out_buf.deinit(alloc);
+        let out_buf = OwnedBytes.init(alloc);
         if (_.stdout_text.len > 0) {
-            try out_buf.appendSlice(alloc, _.stdout_text);
+            try out_buf.appendSlice(_.stdout_text);
         }
         if (_.echo_stdin) {
             if (s := stdin_data) {
-                try out_buf.appendSlice(alloc, s);
+                try out_buf.appendSlice(s);
             }
         }
-        const out_slice = try out_buf.toOwnedSlice(alloc);
-        errdefer alloc.free(out_slice);
-        const err_slice = try alloc.dupe(u8, _.stderr_text);
+        const out_slice = try out_buf.toOwnedSlice();
+        errdefer { unsafe { alloc.free(out_slice); } }
+        const err_slice = try unsafe { alloc.dupe(u8, _.stderr_text) };
         return Output.fromOwnedBuffers(ExitStatus.fromCode(_.exit_code), out_slice, err_slice);
     }
 }

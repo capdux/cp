@@ -1,5 +1,7 @@
 // POSIX shell command-line parser for `gix-command` (1:1 port of `src/parse.rs`).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isAlpha, isAlnum } from "cap:ascii";
 
 /// A key-value environment variable pair.
@@ -20,13 +22,13 @@ pub struct Outcome {
     /// Release all heap memory owned by this `Outcome`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (entry of _.env.items) {
-            alloc.free(entry.key);
-            alloc.free(entry.value);
+            unsafe { alloc.free(entry.key); }
+            unsafe { alloc.free(entry.value); }
         }
         _.env.deinit(alloc);
-        alloc.free(_.command);
+        unsafe { alloc.free(_.command); }
         for (arg of _.args.items) {
-            alloc.free(arg);
+            unsafe { alloc.free(arg); }
         }
         _.args.deinit(alloc);
     }
@@ -77,7 +79,7 @@ pub fn commandLine(alloc: std.mem.Allocator, input: []const u8): !Outcome {
     let words = parseWords(alloc, input)?;
     defer {
         for (w of words.items) {
-            alloc.free(w.value);
+            unsafe { alloc.free(w.value); }
         }
         words.deinit(alloc);
     }
@@ -91,39 +93,39 @@ pub fn commandLine(alloc: std.mem.Allocator, input: []const u8): !Outcome {
         return ParseError.MissingCommand;
     }
 
-    let env: std.ArrayList(EnvEntry) = .empty;
+    let env = ManagedVec<EnvEntry>.init(alloc);
     errdefer {
         for (e of env.items) {
-            alloc.free(e.key);
-            alloc.free(e.value);
+            unsafe { alloc.free(e.key); }
+            unsafe { alloc.free(e.value); }
         }
-        env.deinit(alloc);
+        env.deinit();
     }
 
     let i: usize = 0;
     while (i < assignment_count) : (i += 1) {
         const w = words.items[i];
         const sep = w.assignment_separator.?;
-        const k = alloc.dupe(u8, w.value[0..sep])?;
-        errdefer alloc.free(k);
-        const v = alloc.dupe(u8, w.value[sep + 1..])?;
-        errdefer alloc.free(v);
-        env.append(alloc, EnvEntry{ .key = k, .value = v })?;
+        const k = unsafe { alloc.dupe(u8, w.value[0..sep]) }?;
+        errdefer { unsafe { alloc.free(k); } }
+        const v = unsafe { alloc.dupe(u8, w.value[sep + 1..]) }?;
+        errdefer { unsafe { alloc.free(v); } }
+        env.push(EnvEntry{ .key = k, .value = v })?;
     }
 
-    const command = alloc.dupe(u8, words.items[assignment_count].value)?;
-    errdefer alloc.free(command);
+    const command = unsafe { alloc.dupe(u8, words.items[assignment_count].value) }?;
+    errdefer { unsafe { alloc.free(command); } }
 
-    let args: std.ArrayList([]u8) = .empty;
+    let args = ManagedVec<[]u8>.init(alloc);
     errdefer {
-        for (a of args.items) alloc.free(a);
-        args.deinit(alloc);
+        for (a of args.items) unsafe { alloc.free(a); }
+        args.deinit();
     }
 
     let j: usize = assignment_count + 1;
     while (j < words.items.len) : (j += 1) {
-        const dup = alloc.dupe(u8, words.items[j].value)?;
-        args.append(alloc, dup)?;
+        const dup = unsafe { alloc.dupe(u8, words.items[j].value) }?;
+        args.push(dup)?;
     }
 
     return Outcome{
@@ -140,7 +142,7 @@ pub fn arguments(alloc: std.mem.Allocator, input: []const u8): !std.ArrayList([]
 
     let out: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (a of out.items) alloc.free(a);
+        for (a of out.items) unsafe { alloc.free(a); }
         out.deinit(alloc);
     }
     for (w of words.items) {
@@ -153,7 +155,7 @@ pub fn arguments(alloc: std.mem.Allocator, input: []const u8): !std.ArrayList([]
 fn parseWords(alloc: std.mem.Allocator, input: []const u8): !std.ArrayList(Word) {
     let words: std.ArrayList(Word) = .empty;
     errdefer {
-        for (w of words.items) alloc.free(w.value);
+        for (w of words.items) unsafe { alloc.free(w.value); }
         words.deinit(alloc);
     }
 

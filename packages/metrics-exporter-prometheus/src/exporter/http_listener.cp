@@ -1,6 +1,8 @@
 // packages/metrics-exporter-prometheus/src/exporter/http_listener.cp
 // HTTP scrape handler with IPv4 CIDR allowlist validation and Accept content negotiation (text vs protobuf).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { PrometheusRecorder } from "../recorder.cp";
 import pbMod from "../protobuf.cp";
 
@@ -91,7 +93,7 @@ pub struct HttpScrapeResponse {
     alloc: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.alloc.free(_.body);
+        unsafe { _.alloc.free(_.body); }
     }
 
     /// Format as a complete HTTP/1.1 response message.
@@ -102,17 +104,16 @@ pub struct HttpScrapeResponse {
             405 => "Method Not Allowed",
             else => "Internal Server Error",
         };
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const head = std.fmt.allocPrint(
             alloc,
             "HTTP/1.1 {d} {s}\r\nContent-Type: {s}\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n",
             .{ _.status, reason, _.content_type, _.body.len },
         )?;
-        defer alloc.free(head);
-        out.appendSlice(alloc, head)?;
-        out.appendSlice(alloc, _.body)?;
-        return out.toOwnedSlice(alloc);
+        defer { unsafe { alloc.free(head); } }
+        out.appendSlice(head)?;
+        out.appendSlice(_.body)?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -125,7 +126,7 @@ pub struct HttpExporterHandler {
 
     pub static fn init(alloc: std.mem.Allocator, host: []const u8, port: u16): !HttpExporterHandler {
         return HttpExporterHandler{
-            .listen_host = alloc.dupe(u8, host)?,
+            .listen_host = unsafe { alloc.dupe(u8, host) }?,
             .listen_port = port,
             .allowed_addresses = .empty,
             .alloc = alloc,
@@ -133,7 +134,7 @@ pub struct HttpExporterHandler {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.listen_host);
+        unsafe { _.alloc.free(_.listen_host); }
         _.allowed_addresses.deinit(_.alloc);
     }
 
@@ -160,7 +161,7 @@ pub struct HttpExporterHandler {
             return HttpScrapeResponse{
                 .status = 403,
                 .content_type = "text/plain; charset=utf-8",
-                .body = alloc.dupe(u8, "Forbidden\n")?,
+                .body = unsafe { alloc.dupe(u8, "Forbidden\n") }?,
                 .alloc = alloc,
             };
         }
@@ -168,7 +169,7 @@ pub struct HttpExporterHandler {
             return HttpScrapeResponse{
                 .status = 405,
                 .content_type = "text/plain; charset=utf-8",
-                .body = alloc.dupe(u8, "Method Not Allowed\n")?,
+                .body = unsafe { alloc.dupe(u8, "Method Not Allowed\n") }?,
                 .alloc = alloc,
             };
         }

@@ -4,6 +4,8 @@ import { isDigit, strEq, eqIgnoreCase, startsWith, endsWith, findByte } from "ca
 import { NameMatcher, CompileOptions, CompiledFunction, compile } from "../../degenerator/src/index.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const PacError = error{
     MissingHost,
     InvalidFamily,
@@ -539,15 +541,14 @@ pub struct PacResolver {
 /// automatically injecting `async`/`await` for async PAC builtins (`dnsResolve`,
 /// `isInNet`, `isResolvable`, `myIpAddress`) and any user-provided async names.
 pub fn createPacResolver(alloc: std.mem.Allocator, script: string, opts: PacResolverOptions): !PacResolver {
-    let async_names: std.ArrayListUnmanaged(NameMatcher) = .empty;
-    defer async_names.deinit(alloc);
+    let async_names = ManagedVec<NameMatcher>.init(alloc);
 
-    try async_names.append(alloc, NameMatcher.exact("dnsResolve"));
-    try async_names.append(alloc, NameMatcher.exact("isInNet"));
-    try async_names.append(alloc, NameMatcher.exact("isResolvable"));
-    try async_names.append(alloc, NameMatcher.exact("myIpAddress"));
+    try async_names.push(NameMatcher.exact("dnsResolve"));
+    try async_names.push(NameMatcher.exact("isInNet"));
+    try async_names.push(NameMatcher.exact("isResolvable"));
+    try async_names.push(NameMatcher.exact("myIpAddress"));
     for (i of 0..opts.extra_async_names.len) {
-        try async_names.append(alloc, opts.extra_async_names[i]);
+        try async_names.push(opts.extra_async_names[i]);
     }
 
     const compiled = try compile(alloc, script, "FindProxyForURL", CompileOptions{

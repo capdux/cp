@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Maximum payload bytes in a single Git pkt-line frame (`65520 - 4`).
 pub const MAX_PKT_DATA_LEN: usize = 65516;
 
@@ -62,7 +64,7 @@ pub fn writeKeyValuePkt(
     value: []const u8,
 ): !void {
     const line = try std.fmt.allocPrint(alloc, "{s}={s}", .{ key, value });
-    defer alloc.free(line);
+    defer { unsafe { alloc.free(line); } }
     try writeTextPkt(alloc, out, line);
 }
 
@@ -205,8 +207,8 @@ pub struct HeaderPair {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -221,12 +223,12 @@ pub struct ProcessRequest {
     payload: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.command);
-        if (v := _.pathname) alloc.free(v);
-        if (v := _.ref_name) alloc.free(v);
-        if (v := _.treeish) alloc.free(v);
-        if (v := _.blob) alloc.free(v);
-        alloc.free(_.payload);
+        unsafe { alloc.free(_.command); }
+        if (v := _.pathname) unsafe { alloc.free(v); }
+        if (v := _.ref_name) unsafe { alloc.free(v); }
+        if (v := _.treeish) unsafe { alloc.free(v); }
+        if (v := _.blob) unsafe { alloc.free(v); }
+        unsafe { alloc.free(_.payload); }
     }
 }
 
@@ -238,8 +240,8 @@ pub struct ProcessResponse {
     available_pathnames: std.ArrayListUnmanaged([]u8),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.payload);
-        for (p of _.available_pathnames.items) alloc.free(p);
+        unsafe { alloc.free(_.payload); }
+        for (p of _.available_pathnames.items) unsafe { alloc.free(p); }
         _.available_pathnames.deinit(alloc);
     }
 
@@ -343,11 +345,11 @@ pub fn decodeProcessRequest(alloc: std.mem.Allocator, reader: *PacketReader): !P
     let treeish: ([]u8)? = null;
     let blob: ([]u8)? = null;
     errdefer {
-        if (v := command) alloc.free(v);
-        if (v := pathname) alloc.free(v);
-        if (v := ref_name) alloc.free(v);
-        if (v := treeish) alloc.free(v);
-        if (v := blob) alloc.free(v);
+        if (v := command) unsafe { alloc.free(v); }
+        if (v := pathname) unsafe { alloc.free(v); }
+        if (v := ref_name) unsafe { alloc.free(v); }
+        if (v := treeish) unsafe { alloc.free(v); }
+        if (v := blob) unsafe { alloc.free(v); }
     }
 
     let got_any = false;
@@ -360,22 +362,22 @@ pub fn decodeProcessRequest(alloc: std.mem.Allocator, reader: *PacketReader): !P
             const k = line[0..eq];
             const v = line[eq + 1 ..];
             if (std.mem.eql(u8, k, "command")) {
-                if (old := command) alloc.free(old);
-                command = try alloc.dupe(u8, v);
+                if (old := command) unsafe { alloc.free(old); }
+                command = try unsafe { alloc.dupe(u8, v) };
             } else if (std.mem.eql(u8, k, "pathname")) {
-                if (old := pathname) alloc.free(old);
-                pathname = try alloc.dupe(u8, v);
+                if (old := pathname) unsafe { alloc.free(old); }
+                pathname = try unsafe { alloc.dupe(u8, v) };
             } else if (std.mem.eql(u8, k, "can-delay")) {
                 can_delay = std.mem.eql(u8, v, "1");
             } else if (std.mem.eql(u8, k, "ref")) {
-                if (old := ref_name) alloc.free(old);
-                ref_name = try alloc.dupe(u8, v);
+                if (old := ref_name) unsafe { alloc.free(old); }
+                ref_name = try unsafe { alloc.dupe(u8, v) };
             } else if (std.mem.eql(u8, k, "treeish")) {
-                if (old := treeish) alloc.free(old);
-                treeish = try alloc.dupe(u8, v);
+                if (old := treeish) unsafe { alloc.free(old); }
+                treeish = try unsafe { alloc.dupe(u8, v) };
             } else if (std.mem.eql(u8, k, "blob")) {
-                if (old := blob) alloc.free(old);
-                blob = try alloc.dupe(u8, v);
+                if (old := blob) unsafe { alloc.free(old); }
+                blob = try unsafe { alloc.dupe(u8, v) };
             }
         }
     }
@@ -433,10 +435,10 @@ pub fn decodeProcessResponse(
     is_list_available: bool,
 ): !ProcessResponse {
     let status = ProcessStatus.unknown;
-    let paths = std.ArrayListUnmanaged([]u8).empty;
+    let paths = ManagedVec<[]u8>.init(alloc);
     errdefer {
-        for (p of paths.items) alloc.free(p);
-        paths.deinit(alloc);
+        for (p of paths.items) unsafe { alloc.free(p); }
+        paths.deinit();
     }
 
     while (frame := try reader.next()) {
@@ -449,7 +451,7 @@ pub fn decodeProcessResponse(
             if (std.mem.eql(u8, k, "status")) {
                 status = ProcessStatus.parse(v);
             } else if (std.mem.eql(u8, k, "pathname")) {
-                try paths.append(alloc, try alloc.dupe(u8, v));
+                try paths.push(try unsafe { alloc.dupe(u8, v) });
             }
         }
     }
@@ -530,8 +532,8 @@ pub struct ProcessServer {
     /// Enqueue a ready delayed blob (pathname -> payload) so `list_available_blobs` and subsequent fetch can serve it.
     pub fn enqueueDelayedResult(*_, pathname: []const u8, payload: []const u8): !void {
         try _.delayed_queue.append(_.alloc, HeaderPair {
-            key: try _.alloc.dupe(u8, pathname),
-            value: try _.alloc.dupe(u8, payload),
+            key: try unsafe { _.alloc.dupe(u8, pathname) },
+            value: try unsafe { _.alloc.dupe(u8, payload) },
         });
     }
 
@@ -581,7 +583,7 @@ pub struct ProcessServer {
                 return true;
             };
             if (res_bytes := res_opt) {
-                defer _.alloc.free(res_bytes);
+                defer { unsafe { _.alloc.free(res_bytes); } }
                 try encodeProcessResponse(_.alloc, ProcessStatus.success, res_bytes, ProcessStatus.success, &.{}, out);
             } else if (req.can_delay && _.negotiated.delay) {
                 try encodeProcessResponse(_.alloc, ProcessStatus.delayed, "", null, &.{}, out);

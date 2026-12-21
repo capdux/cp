@@ -1,6 +1,8 @@
 // Source: npm/tree-dump@1.1.0 (https://github.com/streamich/tree-dump, Apache-2.0) | Upstream LOC: 47 -> CP LOC: 55 (117.0%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct TreeNode {
     pub label: []const u8,
     pub children: []const TreeNode? = &.{},
@@ -49,7 +51,7 @@ pub fn printBinary(a: std.mem.Allocator, tab: []const u8, left: TreeNode?, right
 
 pub fn printJson(a: std.mem.Allocator, tab: []const u8, jsonText: []const u8): ![]u8 {
     const src = if (jsonText.len == 0) "nil" else jsonText;
-    let out = std.ArrayList(u8).empty; errdefer out.deinit(a);
-    for (i of 0..src.len) { try out.append(a, src[i]); if (src[i] == '\n') try out.appendSlice(a, tab); }
-    return out.toOwnedSlice(a);
+    let out = OwnedBytes.init(a); errdefer out.deinit();
+    for (i of 0..src.len) { try out.appendByte(src[i]); if (src[i] == '\n') try out.appendSlice(tab); }
+    return out.toOwnedSlice();
 }

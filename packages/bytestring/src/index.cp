@@ -14,6 +14,8 @@
 //! - JSON string serialization/deserialization mirroring `src/serde.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Bytes,
     BytesMut,
@@ -669,25 +671,24 @@ pub struct ByteString {
 
     /// Allocates an owned copy of the string bytes (`From<ByteString> for String`).
     pub fn toOwnedString(alloc: std.mem.Allocator): ![]u8 {
-        return alloc.dupe(u8, _.asStr());
+        return unsafe { alloc.dupe(u8, _.asStr()) };
     }
 
     /// Serializes this `ByteString` as a JSON string literal (mirroring `src/serde.rs`).
     pub fn serializeJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '"');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('"');
         const s = _.asStr();
         for (i of 0..s.len) {
             const c = s[i];
             switch (c) {
-                '"' => try out.appendSlice(alloc, "\\\""),
-                '\\' => try out.appendSlice(alloc, "\\\\"),
-                0x08 => try out.appendSlice(alloc, "\\b"),
-                0x0C => try out.appendSlice(alloc, "\\f"),
-                '\n' => try out.appendSlice(alloc, "\\n"),
-                '\r' => try out.appendSlice(alloc, "\\r"),
-                '\t' => try out.appendSlice(alloc, "\\t"),
+                '"' => try out.appendSlice("\\\""),
+                '\\' => try out.appendSlice("\\\\"),
+                0x08 => try out.appendSlice("\\b"),
+                0x0C => try out.appendSlice("\\f"),
+                '\n' => try out.appendSlice("\\n"),
+                '\r' => try out.appendSlice("\\r"),
+                '\t' => try out.appendSlice("\\t"),
                 else => {
                     if (c < 0x20) {
                         const hex = "0123456789abcdef";
@@ -699,15 +700,15 @@ pub struct ByteString {
                             hex[c >> 4],
                             hex[c & 0x0F],
                         ];
-                        try out.appendSlice(alloc, &esc);
+                        try out.appendSlice(&esc);
                     } else {
-                        try out.append(alloc, c);
+                        try out.appendByte(c);
                     }
                 },
             }
         }
-        try out.append(alloc, '"');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('"');
+        return out.toOwnedSlice();
     }
 
     /// Deserializes a JSON string literal into a `ByteString` (mirroring `src/serde.rs`).
@@ -716,8 +717,7 @@ pub struct ByteString {
         if (trimmed.len < 2 or trimmed[0] != '"' or trimmed[trimmed.len - 1] != '"') {
             return error.InvalidJsonString;
         }
-        let out = std.ArrayList(u8).empty;
-        defer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const body = trimmed[1 .. trimmed.len - 1];
         let i: usize = 0;
@@ -730,14 +730,14 @@ pub struct ByteString {
                 }
                 const esc = body[i];
                 switch (esc) {
-                    '"' => try out.append(alloc, '"'),
-                    '\\' => try out.append(alloc, '\\'),
-                    '/' => try out.append(alloc, '/'),
-                    'b' => try out.append(alloc, 0x08),
-                    'f' => try out.append(alloc, 0x0C),
-                    'n' => try out.append(alloc, '\n'),
-                    'r' => try out.append(alloc, '\r'),
-                    't' => try out.append(alloc, '\t'),
+                    '"' => try out.appendByte('"'),
+                    '\\' => try out.appendByte('\\'),
+                    '/' => try out.appendByte('/'),
+                    'b' => try out.appendByte(0x08),
+                    'f' => try out.appendByte(0x0C),
+                    'n' => try out.appendByte('\n'),
+                    'r' => try out.appendByte('\r'),
+                    't' => try out.appendByte('\t'),
                     'u' => {
                         if (i + 4 >= body.len) {
                             return error.InvalidJsonEscape;
@@ -749,14 +749,14 @@ pub struct ByteString {
                         const n = std.unicode.utf8Encode(cp, &utf8_buf) catch {
                             return error.InvalidJsonEscape;
                         };
-                        try out.appendSlice(alloc, utf8_buf[0..n]);
+                        try out.appendSlice(utf8_buf[0..n]);
                         i += 4;
                     },
                     else => return error.InvalidJsonEscape,
                 }
                 i += 1;
             } else {
-                try out.append(alloc, c);
+                try out.appendByte(c);
                 i += 1;
             }
         }

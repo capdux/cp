@@ -1,5 +1,7 @@
 // RFC 6068 `mailto:` URI parser and builder (recipients, cc, bcc, subject, body, custom headers).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { percentDecode, percentEncodeUnreserved } from "./utility.cp";
 
 pub error MailtoError {
@@ -15,8 +17,8 @@ pub struct MailtoHeader {
     pub value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -61,7 +63,7 @@ pub struct MailtoUri {
             let it = std.mem.splitScalar(u8, to_part, ',');
             while (raw_addr := it.next()) {
                 const decoded = percentDecode(alloc, raw_addr) catch return MailtoError.InvalidPercentEncoding;
-                errdefer alloc.free(decoded);
+                errdefer { unsafe { alloc.free(decoded); } }
                 if (!isValidEmailAddr(decoded)) return MailtoError.InvalidAddress;
                 try m.to.append(alloc, decoded);
             }
@@ -73,15 +75,15 @@ pub struct MailtoUri {
                 if (pair.len == 0) continue;
                 if (eq := std.mem.indexOfScalar(u8, pair, '=')) {
                     const k = percentDecode(alloc, pair[0..eq]) catch return MailtoError.InvalidPercentEncoding;
-                    errdefer alloc.free(k);
+                    errdefer { unsafe { alloc.free(k); } }
                     const v = percentDecode(alloc, pair[eq + 1 ..]) catch return MailtoError.InvalidPercentEncoding;
-                    errdefer alloc.free(v);
+                    errdefer { unsafe { alloc.free(v); } }
                     try m.headers.append(alloc, MailtoHeader { name: k, value: v });
                 } else {
                     const k = percentDecode(alloc, pair) catch return MailtoError.InvalidPercentEncoding;
-                    errdefer alloc.free(k);
-                    const v = try alloc.dupe(u8, "");
-                    errdefer alloc.free(v);
+                    errdefer { unsafe { alloc.free(k); } }
+                    const v = try unsafe { alloc.dupe(u8, "") };
+                    errdefer { unsafe { alloc.free(v); } }
                     try m.headers.append(alloc, MailtoHeader { name: k, value: v });
                 }
             }
@@ -90,7 +92,7 @@ pub struct MailtoUri {
     }
 
     pub fn deinit(*_) {
-        for (i of 0.._.to.items.len) _.alloc.free(_.to.items[i]);
+        for (i of 0.._.to.items.len) unsafe { _.alloc.free(_.to.items[i]); }
         _.to.deinit(_.alloc);
         for (i of 0.._.headers.items.len) _.headers.items[i].deinit(_.alloc);
         _.headers.deinit(_.alloc);
@@ -98,14 +100,14 @@ pub struct MailtoUri {
 
     pub fn addTo(*_, addr: []const u8): !void {
         if (!isValidEmailAddr(addr)) return MailtoError.InvalidAddress;
-        try _.to.append(_.alloc, try _.alloc.dupe(u8, addr));
+        try _.to.append(_.alloc, try unsafe { _.alloc.dupe(u8, addr) });
     }
 
     pub fn addHeader(*_, name: []const u8, value: []const u8): !void {
-        const k = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
-        errdefer _.alloc.free(v);
+        const k = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
+        errdefer { unsafe { _.alloc.free(v); } }
         try _.headers.append(_.alloc, MailtoHeader { name: k, value: v });
     }
 
@@ -124,26 +126,25 @@ pub struct MailtoUri {
     pub fn bcc(): ([]const u8)? { return _.getHeader("bcc"); }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "mailto:");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("mailto:");
         for (i of 0.._.to.items.len) {
-            if (i > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, _.to.items[i]);
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice(_.to.items[i]);
         }
         if (_.headers.items.len > 0) {
-            try out.append(alloc, '?');
+            try out.appendByte('?');
             for (i of 0.._.headers.items.len) {
-                if (i > 0) try out.append(alloc, '&');
+                if (i > 0) try out.appendByte('&');
                 const ek = try percentEncodeUnreserved(alloc, _.headers.items[i].name);
-                defer alloc.free(ek);
+                defer { unsafe { alloc.free(ek); } }
                 const ev = try percentEncodeUnreserved(alloc, _.headers.items[i].value);
-                defer alloc.free(ev);
-                try out.appendSlice(alloc, ek);
-                try out.append(alloc, '=');
-                try out.appendSlice(alloc, ev);
+                defer { unsafe { alloc.free(ev); } }
+                try out.appendSlice(ek);
+                try out.appendByte('=');
+                try out.appendSlice(ev);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }

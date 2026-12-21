@@ -7,6 +7,8 @@ import { mimeTypeForExt, sendNoContent } from "./response.cp";
 import { computeEtag } from "./cache.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct ServeAdapterOptions {
     pub runtime: RuntimeKind = RuntimeKind.Generic,
     pub hostname: []const u8 = "0.0.0.0",
@@ -105,20 +107,19 @@ pub fn parseByteRange(header: []const u8, total_size: usize): ByteRange {
 /// Sanitize a request path for static file lookup, rejecting any `..` traversal or null bytes.
 pub fn sanitizeStaticPath(allocator: std.mem.Allocator, raw_path: []const u8): !([]u8)? {
     if (std.mem.indexOfScalar(u8, raw_path, 0) != null) return null;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let it = std.mem.splitScalar(u8, raw_path, '/');
     while (seg := it.next()) {
         if (seg.len == 0 || std.mem.eql(u8, seg, ".")) continue;
         if (std.mem.eql(u8, seg, "..")) {
-            out.deinit(allocator);
+            out.deinit();
             return null;
         }
-        try out.append(allocator, '/');
-        try out.appendSlice(allocator, seg);
+        try out.appendByte('/');
+        try out.appendSlice(seg);
     }
-    if (out.items.len == 0) try out.append(allocator, '/');
-    return try out.toOwnedSlice(allocator);
+    if (out.items.len == 0) try out.appendByte('/');
+    return try out.toOwnedSlice();
 }
 
 pub struct StaticEntry {
@@ -128,10 +129,10 @@ pub struct StaticEntry {
     pub body: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.path.len > 0) allocator.free(_.path);
-        if (_.content_type.len > 0) allocator.free(_.content_type);
-        if (_.etag.len > 0) allocator.free(_.etag);
-        if (_.body.len > 0) allocator.free(_.body);
+        if (_.path.len > 0) unsafe { allocator.free(_.path); }
+        if (_.content_type.len > 0) unsafe { allocator.free(_.content_type); }
+        if (_.etag.len > 0) unsafe { allocator.free(_.etag); }
+        if (_.body.len > 0) unsafe { allocator.free(_.body); }
     }
 }
 
@@ -159,12 +160,12 @@ pub struct StaticAssetRouter {
         const ext = extractExt(path);
         const ct = content_type_opt orelse mimeTypeForExt(ext);
         const etag = try computeEtag(allocator, body, false);
-        errdefer allocator.free(etag);
+        errdefer { unsafe { allocator.free(etag); } }
         try _.entries.append(allocator, StaticEntry{
-            path: try allocator.dupe(u8, path),
-            content_type: try allocator.dupe(u8, ct),
+            path: try unsafe { allocator.dupe(u8, path) },
+            content_type: try unsafe { allocator.dupe(u8, ct) },
             etag: etag,
-            body: try allocator.dupe(u8, body),
+            body: try unsafe { allocator.dupe(u8, body) },
         });
     }
 
@@ -183,7 +184,7 @@ pub struct StaticAssetRouter {
             return false;
         }
         const safe = (try sanitizeStaticPath(allocator, event.path())) orelse return false;
-        defer allocator.free(safe);
+        defer { unsafe { allocator.free(safe); } }
 
         let entry_opt = _.find(safe);
         if (entry_opt == null) {
@@ -191,7 +192,7 @@ pub struct StaticAssetRouter {
                 try std.fmt.allocPrint(allocator, "/{s}", .{_.index_file})
             else
                 try std.fmt.allocPrint(allocator, "{s}/{s}", .{ safe, _.index_file });
-            defer allocator.free(idx_path);
+            defer { unsafe { allocator.free(idx_path); } }
             entry_opt = _.find(idx_path);
         }
         const entry = entry_opt orelse return false;
@@ -214,11 +215,11 @@ pub struct StaticAssetRouter {
             if (br.valid) {
                 const slice = entry.body[br.start .. br.end + 1];
                 const cr = try std.fmt.allocPrint(allocator, "bytes {d}-{d}/{d}", .{ br.start, br.end, entry.body.len });
-                defer allocator.free(cr);
+                defer { unsafe { allocator.free(cr); } }
                 try setResponseStatus(event, allocator, 206, "Partial Content");
                 try setResponseHeader(event, allocator, "content-range", cr);
                 const cl = try std.fmt.allocPrint(allocator, "{d}", .{slice.len});
-                defer allocator.free(cl);
+                defer { unsafe { allocator.free(cl); } }
                 try setResponseHeader(event, allocator, "content-length", cl);
                 if (eqIgnoreCase(event.req.method, "HEAD")) {
                     try event.setBody(allocator, "");
@@ -230,7 +231,7 @@ pub struct StaticAssetRouter {
         }
 
         const cl = try std.fmt.allocPrint(allocator, "{d}", .{entry.body.len});
-        defer allocator.free(cl);
+        defer { unsafe { allocator.free(cl); } }
         try setResponseHeader(event, allocator, "content-length", cl);
         if (eqIgnoreCase(event.req.method, "HEAD")) {
             try event.setBody(allocator, "");

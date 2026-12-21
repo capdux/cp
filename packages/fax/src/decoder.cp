@@ -187,14 +187,14 @@ pub fn decodeG3Lines(alloc: std.mem.Allocator, input: []const u8): !std.ArrayLis
     let lines = std.ArrayList([]u32).empty;
     errdefer {
         for (i of 0..lines.items.len) {
-            alloc.free(lines.items[i]);
+            unsafe { alloc.free(lines.items[i]); }
         }
         lines.deinit(alloc);
     }
 
     while (true) {
         const status = decoder.advance() catch break;
-        const copy = try alloc.dupe(u32, decoder.transitions());
+        const copy = try unsafe { alloc.dupe(u32, decoder.transitions()) };
         try lines.append(alloc, copy);
         if (status == DecodeStatus.End) {
             return lines;
@@ -336,7 +336,7 @@ pub fn decodeG4Lines(
     let lines = std.ArrayList([]u32).empty;
     errdefer {
         for (i of 0..lines.items.len) {
-            alloc.free(lines.items[i]);
+            unsafe { alloc.free(lines.items[i]); }
         }
         lines.deinit(alloc);
     }
@@ -349,14 +349,14 @@ pub fn decodeG4Lines(
         if (status == DecodeStatus.End) {
             break;
         }
-        const copy = try alloc.dupe(u32, decoder.transition());
+        const copy = try unsafe { alloc.dupe(u32, decoder.transition()) };
         try lines.append(alloc, copy);
         lines_emitted += 1;
     }
 
     if (h := height) {
         while (lines_emitted < h) {
-            const empty_line = try alloc.alloc(u32, 0);
+            const empty_line = try unsafe { alloc.alloc(u32, 0) };
             try lines.append(alloc, empty_line);
             lines_emitted += 1;
         }

@@ -1,5 +1,7 @@
 // Source: npm/named-placeholders@1.1.6 (https://github.com/mysqljs/named-placeholders, MIT) | Upstream LOC: 179 -> CP LOC: 210 (117.3%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub struct Param { key: []const u8, value: []const u8 }
 pub struct CompilerConfig { placeholder: []const u8 = "?", cache_size: usize = 100, enable_cache: bool = true }
 struct ParamMatch { index: usize, end: usize, name: ([]const u8)? }
@@ -9,16 +11,16 @@ pub struct ParseResult {
     parts: [][]const u8,
     tokens: [][]const u8,
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.parts);
-        for (i of 0.._.tokens.len) alloc.free(_.tokens[i]);
-        alloc.free(_.tokens);
+        unsafe { alloc.free(_.parts); }
+        for (i of 0.._.tokens.len) unsafe { alloc.free(_.tokens[i]); }
+        unsafe { alloc.free(_.tokens); }
     }
 }
 
 pub struct CompileResult {
     sql: []const u8,
     values: [][]const u8,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.sql); alloc.free(_.values); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.sql); } unsafe { alloc.free(_.values); } }
 }
 
 fn isAlpha(c: u8): bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
@@ -49,7 +51,7 @@ pub fn parse(alloc: std.mem.Allocator, query: []const u8): !ParseResult {
     let parts: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer parts.deinit(alloc);
     let tokens: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer { for (i of 0..tokens.items.len) alloc.free(tokens.items[i]); tokens.deinit(alloc); }
+    errdefer { for (i of 0..tokens.items.len) unsafe { alloc.free(tokens.items[i]); } tokens.deinit(alloc); }
 
     let curpos: usize = 0;
     let start: usize = 0;
@@ -75,7 +77,7 @@ pub fn parse(alloc: std.mem.Allocator, query: []const u8): !ParseResult {
         if (!in_quote) {
             try parts.append(alloc, query[start..m.index]);
             if (nm := m.name) {
-                try tokens.append(alloc, try alloc.dupe(u8, nm));
+                try tokens.append(alloc, try unsafe { alloc.dupe(u8, nm) });
             } else {
                 try tokens.append(alloc, try std.fmt.allocPrint(alloc, "{d}", .{qcnt}));
                 qcnt += 1;
@@ -97,22 +99,21 @@ fn noTrailingColon(s: []const u8): []const u8 {
     return if (s.len > 0 && s[s.len - 1] == ':') s[0..(s.len - 1)] else s;
 }
 fn joinTree(alloc: std.mem.Allocator, parsed: ParseResult, placeholder: []const u8): ![]const u8 {
-    if (parsed.tokens.len == 0) return try alloc.dupe(u8, parsed.parts[0]);
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    try buf.appendSlice(alloc, noTrailingColon(parsed.parts[0]));
+    if (parsed.tokens.len == 0) return try unsafe { alloc.dupe(u8, parsed.parts[0]) };
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice(noTrailingColon(parsed.parts[0]));
     for (i of 1..parsed.parts.len) {
         const prev = parsed.parts[i - 1];
-        if (prev.len > 0 && prev[prev.len - 1] == ':') try buf.appendSlice(alloc, placeholder);
-        try buf.appendSlice(alloc, placeholder);
-        try buf.appendSlice(alloc, noTrailingColon(parsed.parts[i]));
+        if (prev.len > 0 && prev[prev.len - 1] == ':') try buf.appendSlice(placeholder);
+        try buf.appendSlice(placeholder);
+        try buf.appendSlice(noTrailingColon(parsed.parts[i]));
     }
     const last = parsed.parts[parsed.parts.len - 1];
     if (parsed.parts.len == parsed.tokens.len) {
-        if (last.len > 0 && last[last.len - 1] == ':') try buf.appendSlice(alloc, placeholder);
-        try buf.appendSlice(alloc, placeholder);
+        if (last.len > 0 && last[last.len - 1] == ':') try buf.appendSlice(placeholder);
+        try buf.appendSlice(placeholder);
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 fn lookupParam(params: []const Param, key: []const u8): []const u8 {
@@ -121,11 +122,11 @@ fn lookupParam(params: []const Param, key: []const u8): []const u8 {
 }
 
 fn toArrayParams(alloc: std.mem.Allocator, sql: []const u8, tokens: []const []const u8, params: ([]const Param)?): !CompileResult {
-    const out_sql = try alloc.dupe(u8, sql);
-    errdefer alloc.free(out_sql);
-    if (tokens.len == 0) return CompileResult { sql: out_sql, values: try alloc.alloc([]const u8, 0) };
+    const out_sql = try unsafe { alloc.dupe(u8, sql) };
+    errdefer { unsafe { alloc.free(out_sql); } }
+    if (tokens.len == 0) return CompileResult { sql: out_sql, values: try unsafe { alloc.alloc([]const u8, 0) } };
     const p = params orelse return error.MissingParameters;
-    let values = try alloc.alloc([]const u8, tokens.len);
+    let values = try unsafe { alloc.alloc([]const u8, tokens.len) };
     for (i of 0..tokens.len) values[i] = lookupParam(p, tokens[i]);
     return CompileResult { sql: out_sql, values: values };
 }
@@ -149,10 +150,10 @@ pub struct Compiler {
     pub fn deinit(*_) {
         let it = _.cache.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.sql);
-            for (i of 0..entry.value_ptr.tokens.len) _.alloc.free(entry.value_ptr.tokens[i]);
-            _.alloc.free(entry.value_ptr.tokens);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.free(entry.value_ptr.sql); }
+            for (i of 0..entry.value_ptr.tokens.len) unsafe { _.alloc.free(entry.value_ptr.tokens[i]); }
+            unsafe { _.alloc.free(entry.value_ptr.tokens); }
         }
         _.cache.deinit(_.alloc);
     }
@@ -161,15 +162,15 @@ pub struct Compiler {
             if (cached := _.cache.get(query)) return try toArrayParams(alloc, cached.sql, cached.tokens, params);
         }
         let parsed = try parse(_.alloc, query);
-        defer _.alloc.free(parsed.parts);
+        defer { unsafe { _.alloc.free(parsed.parts); } }
         const joined = try joinTree(_.alloc, parsed, _.placeholder);
         const res = try toArrayParams(alloc, joined, parsed.tokens, params);
         if (_.enable_cache && _.cache_size > 0 && _.cache.count() < _.cache_size) {
-            try _.cache.put(_.alloc, try _.alloc.dupe(u8, query), CachedTree { sql: joined, tokens: parsed.tokens });
+            try _.cache.put(_.alloc, try unsafe { _.alloc.dupe(u8, query) }, CachedTree { sql: joined, tokens: parsed.tokens });
         } else {
-            _.alloc.free(joined);
-            for (i of 0..parsed.tokens.len) _.alloc.free(parsed.tokens[i]);
-            _.alloc.free(parsed.tokens);
+            unsafe { _.alloc.free(joined); }
+            for (i of 0..parsed.tokens.len) unsafe { _.alloc.free(parsed.tokens[i]); }
+            unsafe { _.alloc.free(parsed.tokens); }
         }
         return res;
     }
@@ -179,16 +180,14 @@ pub fn toNumbered(alloc: std.mem.Allocator, query: []const u8, params: []const P
     let parsed = try parse(alloc, query);
     defer parsed.deinit(alloc);
     if (parsed.tokens.len == 0) {
-        return CompileResult { sql: try alloc.dupe(u8, parsed.parts[0]), values: try alloc.alloc([]const u8, 0) };
+        return CompileResult { sql: try unsafe { alloc.dupe(u8, parsed.parts[0]) }, values: try unsafe { alloc.alloc([]const u8, 0) } };
     }
     let p_indexes: std.StringHashMapUnmanaged(usize) = .{};
     defer p_indexes.deinit(alloc);
-    let var_names: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer var_names.deinit(alloc);
-    let qs: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer qs.deinit(alloc);
+    let var_names = ManagedVec<[]const u8>.init(alloc);
+    let qs = OwnedBytes.init(alloc);
     for (i of 0..parsed.parts.len) {
-        try qs.appendSlice(alloc, parsed.parts[i]);
+        try qs.appendSlice(parsed.parts[i]);
         if (i < parsed.tokens.len) {
             const tok = parsed.tokens[i];
             let var_idx: usize = 0;
@@ -197,14 +196,14 @@ pub fn toNumbered(alloc: std.mem.Allocator, query: []const u8, params: []const P
             } else {
                 var_idx = var_names.items.len + 1;
                 try p_indexes.put(alloc, tok, var_idx);
-                try var_names.append(alloc, tok);
+                try var_names.push(tok);
             }
             const num = try std.fmt.allocPrint(alloc, "${d}", .{var_idx});
-            defer alloc.free(num);
-            try qs.appendSlice(alloc, num);
+            defer { unsafe { alloc.free(num); } }
+            try qs.appendSlice(num);
         }
     }
-    let values = try alloc.alloc([]const u8, var_names.items.len);
+    let values = try unsafe { alloc.alloc([]const u8, var_names.items.len) };
     for (i of 0..var_names.items.len) values[i] = lookupParam(params, var_names.items[i]);
-    return CompileResult { sql: try qs.toOwnedSlice(alloc), values: values };
+    return CompileResult { sql: try qs.toOwnedSlice(), values: values };
 }

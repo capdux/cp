@@ -1,6 +1,8 @@
 // standback::path_ops — Rust std::path / std::ffi / std::collections backport helpers
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Split a POSIX/Windows path into `(parent, file_name)`.
 pub struct PathSplit {
     pub parent: []const u8,
@@ -100,11 +102,11 @@ pub fn pathIsRelative(path: []const u8): bool {
 
 /// `Path::join` allocating a normalized joined path.
 pub fn pathJoin(allocator: std.mem.Allocator, base: []const u8, child: []const u8): ![]u8 {
-    if (child.len == 0) return try allocator.dupe(u8, base);
-    if (pathIsAbsolute(child) or base.len == 0) return try allocator.dupe(u8, child);
+    if (child.len == 0) return try unsafe { allocator.dupe(u8, base) };
+    if (pathIsAbsolute(child) or base.len == 0) return try unsafe { allocator.dupe(u8, child) };
     let needs_sep = !isPathSep(base[base.len - 1]);
     let total = base.len + child.len + (if (needs_sep) @as(usize, 1) else @as(usize, 0));
-    let out = try allocator.alloc(u8, total);
+    let out = try unsafe { allocator.alloc(u8, total) };
     @memcpy(out[0..base.len], base);
     let pos = base.len;
     if (needs_sep) {
@@ -118,21 +120,20 @@ pub fn pathJoin(allocator: std.mem.Allocator, base: []const u8, child: []const u
 /// `Path::with_extension` allocating a new path with replaced extension.
 pub fn pathWithExtension(allocator: std.mem.Allocator, path: []const u8, ext: []const u8): ![]u8 {
     let sp = splitPath(path);
-    let stem = pathFileStem(path) orelse return try allocator.dupe(u8, path);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let stem = pathFileStem(path) orelse return try unsafe { allocator.dupe(u8, path) };
+    let out = OwnedBytes.init(allocator);
     if (sp.parent.len > 0) {
-        try out.appendSlice(allocator, sp.parent);
+        try out.appendSlice(sp.parent);
         if (!isPathSep(sp.parent[sp.parent.len - 1])) {
-            try out.append(allocator, '/');
+            try out.appendByte('/');
         }
     }
-    try out.appendSlice(allocator, stem);
+    try out.appendSlice(stem);
     if (ext.len > 0) {
-        try out.append(allocator, '.');
-        try out.appendSlice(allocator, ext);
+        try out.appendByte('.');
+        try out.appendSlice(ext);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// `Path::components` simple forward iterator over non-empty path segments.

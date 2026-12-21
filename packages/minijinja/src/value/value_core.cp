@@ -94,7 +94,7 @@ pub struct SeqData {
     items: std.ArrayListUnmanaged(Value) = .empty,
 
     pub static fn create(alloc: std.mem.Allocator): (*SeqData!)! {
-        let ptr = alloc.create(SeqData)?;
+        let ptr = unsafe { alloc.create(SeqData) }?;
         ptr.* = SeqData{ items: .empty };
         return ptr;
     }
@@ -122,13 +122,13 @@ pub struct MapData {
     is_kwargs: bool = false,
 
     pub static fn create(alloc: std.mem.Allocator): (*MapData!)! {
-        let ptr = alloc.create(MapData)?;
+        let ptr = unsafe { alloc.create(MapData) }?;
         ptr.* = MapData{ entries: .empty, is_kwargs: false };
         return ptr;
     }
 
     pub static fn createKwargs(alloc: std.mem.Allocator): (*MapData!)! {
-        let ptr = alloc.create(MapData)?;
+        let ptr = unsafe { alloc.create(MapData) }?;
         ptr.* = MapData{ entries: .empty, is_kwargs: true };
         return ptr;
     }
@@ -316,7 +316,7 @@ pub struct Value {
 
     /// Creates an owned string `Value` by duplicating `s` with `alloc`.
     pub static fn fromStrOwned(alloc: std.mem.Allocator, s: []const u8): Value! {
-        const copy = alloc.dupe(u8, s)?;
+        const copy = unsafe { alloc.dupe(u8, s) }?;
         return Value{
             kind_val: ValueKind.String,
             str_type: StringType.Normal,
@@ -347,7 +347,7 @@ pub struct Value {
 
     /// Creates an owned `safe` string `Value` by duplicating `s` with `alloc`.
     pub static fn fromSafeStrOwned(alloc: std.mem.Allocator, s: []const u8): Value! {
-        const copy = alloc.dupe(u8, s)?;
+        const copy = unsafe { alloc.dupe(u8, s) }?;
         return Value{
             kind_val: ValueKind.String,
             str_type: StringType.Safe,
@@ -377,7 +377,7 @@ pub struct Value {
 
     /// Creates an owned bytes `Value` by duplicating `b`.
     pub static fn fromBytesOwned(alloc: std.mem.Allocator, b: []const u8): Value! {
-        const copy = alloc.dupe(u8, b)?;
+        const copy = unsafe { alloc.dupe(u8, b) }?;
         return Value{
             kind_val: ValueKind.Bytes,
             str_val: copy,
@@ -710,7 +710,7 @@ pub struct Value {
                 errdefer {
                     unsafe {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                     }
                 }
                 if (items := _.asSeqSlice()) {
@@ -735,7 +735,7 @@ pub struct Value {
                 errdefer {
                     unsafe {
                         new_map.deinit(alloc);
-                        alloc.destroy(new_map);
+                        unsafe { alloc.destroy(new_map); }
                     }
                 }
                 if (entries := _.asMapEntries()) {
@@ -758,7 +758,7 @@ pub struct Value {
         switch (_.kind_val) {
             .String, .Bytes => {
                 if (_.str_owned && _.str_val.len > 0) {
-                    alloc.free(_.str_val);
+                    unsafe { alloc.free(_.str_val); }
                 }
                 _.str_val = "";
                 _.str_owned = false;
@@ -768,7 +768,7 @@ pub struct Value {
                     unsafe {
                         const ptr = _.seq_ptr.?;
                         ptr.deinit(alloc);
-                        alloc.destroy(ptr);
+                        unsafe { alloc.destroy(ptr); }
                     }
                     _.seq_ptr = null;
                 }
@@ -778,7 +778,7 @@ pub struct Value {
                     unsafe {
                         const ptr = _.map_ptr.?;
                         ptr.deinit(alloc);
-                        alloc.destroy(ptr);
+                        unsafe { alloc.destroy(ptr); }
                     }
                     _.map_ptr = null;
                 }

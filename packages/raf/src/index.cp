@@ -62,8 +62,8 @@ pub struct RafScheduler {
     /// Flush all queued non-cancelled callbacks for the current frame, clearing the queue first
     /// so callbacks that schedule new frames enqueue into the subsequent frame.
     pub fn flush(*_, allocator: std.mem.Allocator): !usize {
-        const snapshot = try allocator.dupe(FrameEntry, _.queue.items);
-        defer allocator.free(snapshot);
+        const snapshot = try unsafe { allocator.dupe(FrameEntry, _.queue.items) };
+        defer { unsafe { allocator.free(snapshot); } }
         _.queue.clearRetainingCapacity();
 
         let executed: usize = 0;

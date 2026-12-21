@@ -10,6 +10,8 @@
 // - Preserved whitespace mode for inline text elements.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error set returned by `XmlWriter` operations.
 pub const XmlWriterError = error {
     DeclarationAlreadyWritten,
@@ -117,8 +119,8 @@ pub struct XmlWriter {
 
     /// Creates a new `XmlWriter` with a pre-allocated buffer capacity.
     pub static fn withCapacity(allocator: std.mem.Allocator, capacity: usize, opt: Options): XmlWriterError!XmlWriter {
-        let buf: std.ArrayList(u8) = .empty;
-        buf.ensureTotalCapacity(allocator, capacity) catch return XmlWriterError.OutOfMemory;
+        let buf = OwnedBytes.init(allocator);
+        buf.reserve(capacity) catch return XmlWriterError.OutOfMemory;
         return XmlWriter {
             allocator: allocator,
             buf: buf,
@@ -197,7 +199,7 @@ pub struct XmlWriter {
     /// Writes a formatted XML comment (`<!--...-->`).
     pub fn writeCommentFmt(*_, comptime fmt: []const u8, args: anytype): XmlWriterError!void {
         const rendered = std.fmt.allocPrint(_.allocator, fmt, args) catch return XmlWriterError.OutOfMemory;
-        defer _.allocator.free(rendered);
+        defer { unsafe { _.allocator.free(rendered); } }
         try _.writeComment(rendered);
     }
 
@@ -258,7 +260,7 @@ pub struct XmlWriter {
         }
 
         const rendered = std.fmt.allocPrint(_.allocator, fmt, args) catch return XmlWriterError.OutOfMemory;
-        defer _.allocator.free(rendered);
+        defer { unsafe { _.allocator.free(rendered); } }
 
         try _.writeAttributePrefix(name);
         const start = _.buf.items.len;
@@ -392,7 +394,7 @@ pub struct XmlWriter {
     /// `<` characters in the formatted output are escaped to `&lt;`.
     pub fn writeTextFmt(*_, comptime fmt: []const u8, args: anytype): XmlWriterError!void {
         const rendered = std.fmt.allocPrint(_.allocator, fmt, args) catch return XmlWriterError.OutOfMemory;
-        defer _.allocator.free(rendered);
+        defer { unsafe { _.allocator.free(rendered); } }
         try _.writeText(rendered);
     }
 

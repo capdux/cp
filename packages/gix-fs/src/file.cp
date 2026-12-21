@@ -1,6 +1,8 @@
 // packages/gix-fs/src/file.cp — No-follow file opening and Windows readonly clearing (mirrors gix_fs::file)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { FsErrorKind, mapErrno } from "./permissions.cp";
 import { isSymlink } from "./symlink.cp";
@@ -34,22 +36,22 @@ pub struct FileOrSymlink {
     /// Read all remaining bytes from the opened file handle into an allocated buffer.
     pub fn readAll(alloc: std.mem.Allocator): ([]u8)? {
         if (_.kind != FileOrSymlinkKind.File or _.fd < 0) return null;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(alloc);
         let chunk: [4096]u8 = undefined;
         while (true) {
             const n = std.c.read(_.fd, &chunk, chunk.len);
             if (n < 0) {
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             }
             if (n == 0) break;
-            out.appendSlice(alloc, chunk[0..@as(usize, @intCast(n))]) catch {
-                out.deinit(alloc);
+            out.appendSlice(chunk[0..@as(usize, @intCast(n))]) catch {
+                out.deinit();
                 return null;
             };
         }
-        return out.toOwnedSlice(alloc) catch {
-            out.deinit(alloc);
+        return out.toOwnedSlice() catch {
+            out.deinit();
             return null;
         };
     }
@@ -71,7 +73,7 @@ pub fn openReadOnlyNoFollow(alloc: std.mem.Allocator, path: string): FileOrSymli
         kind: FileOrSymlinkKind.Err,
         err: FsErrorKind.Other,
     };
-    defer alloc.free(zpath);
+    defer { unsafe { alloc.free(zpath); } }
 
     const rc = std.posix.system.open(
         zpath.ptr,

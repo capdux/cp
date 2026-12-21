@@ -102,7 +102,7 @@ pub struct ConcatStream {
     pub fn getBodyBytes(*_, alloc: std.mem.Allocator): ![]u8 {
         _.finished = true;
         if (_.encoding == Encoding.auto && _.body.items.len == 0) {
-            return try alloc.alloc(u8, 0);
+            return try unsafe { alloc.alloc(u8, 0) };
         }
         if (_.should_infer_encoding) _.encoding = _.inferEncoding(null);
         if (_.encoding == Encoding.string_enc) return try stringConcat(alloc, _.body.items);
@@ -130,7 +130,7 @@ pub fn stringConcat(alloc: std.mem.Allocator, parts: []const Chunk): ![]u8 {
 pub fn bufferConcat(alloc: std.mem.Allocator, parts: []const Chunk): ![]u8 {
     let total: usize = 0;
     for (i of 0..parts.len) total += parts[i].bytes.len;
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let offset: usize = 0;
     for (i of 0..parts.len) {
         const b = parts[i].bytes;
@@ -147,7 +147,7 @@ pub fn u8Concat(alloc: std.mem.Allocator, parts: []const Chunk): ![]u8 {
 pub fn arrayConcat(alloc: std.mem.Allocator, parts: []const Chunk): ![][]const u8 {
     let total: usize = 0;
     for (i of 0..parts.len) total += parts[i].items.len;
-    let out = try alloc.alloc([]const u8, total);
+    let out = try unsafe { alloc.alloc([]const u8, total) };
     let offset: usize = 0;
     for (i of 0..parts.len) {
         for (j of 0..parts[i].items.len) {

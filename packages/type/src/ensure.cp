@@ -8,6 +8,8 @@ import {
 } from "./value.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub struct ValidationDatum {
     name: string;
     value: JsValue;
@@ -21,8 +23,8 @@ pub struct EnsureBatchResult {
     err_detail: TypeErrorDetail;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.values.len > 0) allocator.free(_.values);
-        if (!_.ok && _.err_detail.message.len > 0) allocator.free(_.err_detail.message);
+        if (_.values.len > 0) unsafe { allocator.free(_.values); }
+        if (!_.ok && _.err_detail.message.len > 0) unsafe { allocator.free(_.err_detail.message); }
     }
 }
 
@@ -87,14 +89,13 @@ fn mergeOptions(name: string, global_opt: EnsureOptions?, local_opt: EnsureOptio
 pub fn ensure(allocator: std.mem.Allocator, data: []const ValidationDatum, global_options: EnsureOptions?): EnsureBatchResult ! anyerror {
     let results = std.ArrayList(JsValue).empty;
     errdefer results.deinit(allocator);
-    let errors = std.ArrayList(TypeErrorDetail).empty;
-    defer errors.deinit(allocator);
+    let errors = ManagedVec<TypeErrorDetail>.init(allocator);
 
     for (datum of data) {
         let opts = mergeOptions(datum.name, global_options, datum.options);
         let res = try datum.validator(allocator, datum.value, opts);
         if (!res.ok) {
-            try errors.append(allocator, res.err_detail);
+            try errors.push(res.err_detail);
             continue;
         }
         if (errors.items.len == 0) {
@@ -119,19 +120,18 @@ pub fn ensure(allocator: std.mem.Allocator, data: []const ValidationDatum, globa
         };
     }
 
-    let buf = std.ArrayList(u8).empty;
-    defer buf.deinit(allocator);
-    try buf.appendSlice(allocator, "Approached following errors:");
+    let buf = OwnedBytes.init(allocator);
+    try buf.appendSlice("Approached following errors:");
     for (e of errors.items) {
-        try buf.appendSlice(allocator, "\n - ");
+        try buf.appendSlice("\n - ");
         for (ch of e.message) {
             if (ch == '\n') {
-                try buf.appendSlice(allocator, "\n   ");
+                try buf.appendSlice("\n   ");
             } else {
-                try buf.append(allocator, ch);
+                try buf.appendByte(ch);
             }
         }
-        allocator.free(e.message);
+        unsafe { allocator.free(e.message); }
     }
     let ename = if (global_options != null && global_options.?.error_name.len > 0)
         global_options.?.error_name
@@ -141,7 +141,7 @@ pub fn ensure(allocator: std.mem.Allocator, data: []const ValidationDatum, globa
         ok: false,
         values: &.{},
         err_detail: TypeErrorDetail{
-            message: try buf.toOwnedSlice(allocator),
+            message: try buf.toOwnedSlice(),
             code: if (global_options != null) global_options.?.error_code else "",
             error_name: ename,
         },

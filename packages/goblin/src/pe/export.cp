@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/export.cp — PE Export Directory Table and Exported Symbols
 
 import { GoblinError } from "../error.cp";
@@ -117,8 +118,7 @@ pub struct ExportData {
             dll_name = preadCStr(bytes, name_off) catch "";
         }
 
-        let eat = std.ArrayListUnmanaged(u32).empty;
-        errdefer eat.deinit(allocator);
+        let eat = ManagedVec<u32>.init(allocator);
         if (edt.address_table_entries > 0) {
             if (eat_off := findOffset(@as(usize, edt.export_address_table_rva), sections, file_alignment, opts)) {
                 let i: u32 = 0;
@@ -126,16 +126,14 @@ pub struct ExportData {
                     const entry_off = try checkedAdd(eat_off, @as(usize, i) * 4);
                     if (entry_off + 4 > bytes.len) break;
                     const rva = try preadU32(bytes, entry_off, LE);
-                    eat.append(allocator, rva) catch return GoblinError.OutOfMemory;
+                    eat.push(rva) catch return GoblinError.OutOfMemory;
                     i += 1;
                 }
             }
         }
 
-        let npt = std.ArrayListUnmanaged(u32).empty;
-        errdefer npt.deinit(allocator);
-        let ord_tbl = std.ArrayListUnmanaged(u16).empty;
-        errdefer ord_tbl.deinit(allocator);
+        let npt = ManagedVec<u32>.init(allocator);
+        let ord_tbl = ManagedVec<u16>.init(allocator);
 
         if (edt.number_of_name_pointers > 0) {
             const npt_off_opt = findOffset(@as(usize, edt.name_pointer_rva), sections, file_alignment, opts);
@@ -148,15 +146,14 @@ pub struct ExportData {
                     const noff = try checkedAdd(npt_off, @as(usize, i) * 4);
                     const ooff = try checkedAdd(ord_off, @as(usize, i) * 2);
                     if (noff + 4 > bytes.len or ooff + 2 > bytes.len) break;
-                    npt.append(allocator, try preadU32(bytes, noff, LE)) catch return GoblinError.OutOfMemory;
-                    ord_tbl.append(allocator, try preadU16(bytes, ooff, LE)) catch return GoblinError.OutOfMemory;
+                    npt.push(try preadU32(bytes, noff, LE)) catch return GoblinError.OutOfMemory;
+                    ord_tbl.push(try preadU16(bytes, ooff, LE)) catch return GoblinError.OutOfMemory;
                     i += 1;
                 }
             }
         }
 
-        let exports = std.ArrayListUnmanaged(PeExport).empty;
-        errdefer exports.deinit(allocator);
+        let exports = ManagedVec<PeExport>.init(allocator);
 
         const count = if (npt.items.len < ord_tbl.items.len) npt.items.len else ord_tbl.items.len;
         let idx: usize = 0;
@@ -178,7 +175,7 @@ pub struct ExportData {
                     }
                 }
                 const sym_off = findOffset(sym_rva, sections, file_alignment, opts);
-                exports.append(allocator, PeExport{
+                exports.push(PeExport{
                     name: sym_name,
                     offset: sym_off,
                     rva: sym_rva,

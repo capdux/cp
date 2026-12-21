@@ -58,7 +58,7 @@ pub struct ErrorChainCodegen {
             "#[derive(Debug)]\npub struct {s}(pub {s}, pub error_chain::State);\n\n",
             .{ def.error_type_name, def.kind_type_name },
         );
-        defer alloc.free(decl);
+        defer { unsafe { alloc.free(decl); } }
         try out.appendSlice(alloc, decl);
     }
 
@@ -72,7 +72,7 @@ pub struct ErrorChainCodegen {
             "impl error_chain::ChainedError for {s} {{\n    type ErrorKind = {s};\n",
             .{ def.error_type_name, def.kind_type_name },
         );
-        defer alloc.free(header);
+        defer { unsafe { alloc.free(header); } }
         try out.appendSlice(alloc, header);
 
         const body = try std.fmt.allocPrint(
@@ -94,7 +94,7 @@ pub struct ErrorChainCodegen {
                 "    }}\n",
             .{ def.kind_type_name, def.error_type_name, def.error_type_name },
         );
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         try out.appendSlice(alloc, body);
 
         if (_.opts.include_backtrace) {
@@ -105,7 +105,7 @@ pub struct ErrorChainCodegen {
                     "        if let Some(err) = e.downcast_ref::<{s}>() {{ return Some(err.1.backtrace.clone()); }}\n",
                     .{cl.target_error_type},
                 );
-                defer alloc.free(branch);
+                defer { unsafe { alloc.free(branch); } }
                 try out.appendSlice(alloc, branch);
             }
             try out.appendSlice(alloc, "        None\n    }\n");
@@ -122,23 +122,23 @@ pub struct ErrorChainCodegen {
             try out.appendSlice(alloc, "/// The kind of an error.\n");
         }
         const hdr = try std.fmt.allocPrint(alloc, "#[derive(Debug)]\npub enum {s} {{\n", .{def.kind_type_name});
-        defer alloc.free(hdr);
+        defer { unsafe { alloc.free(hdr); } }
         try out.appendSlice(alloc, hdr);
         try out.appendSlice(alloc, "    Msg(String),\n");
 
         for (cl of def.chain_links.items) {
             const line = try std.fmt.allocPrint(alloc, "    {s}({s}),\n", .{ cl.variant_name, cl.target_kind_type });
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
             try out.appendSlice(alloc, line);
         }
         for (fl of def.foreign_links.items) {
             const line = try std.fmt.allocPrint(alloc, "    {s}({s}),\n", .{ fl.variant_name, fl.source_type });
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
             try out.appendSlice(alloc, line);
         }
         for (ce of def.custom_errors.items) {
             const line = try std.fmt.allocPrint(alloc, "    {s},\n", .{ce.variant_name});
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
             try out.appendSlice(alloc, line);
         }
         try out.appendSlice(alloc, "    __Nonexhaustive {},\n}\n\n");
@@ -154,10 +154,10 @@ pub struct ErrorChainCodegen {
             "impl {s} {{\n    pub fn description(&self) -> &str {{\n        match *self {{\n",
             .{def.kind_type_name},
         );
-        defer alloc.free(hdr);
+        defer { unsafe { alloc.free(hdr); } }
         try out.appendSlice(alloc, hdr);
         const msg_arm = try std.fmt.allocPrint(alloc, "            {s}::Msg(ref s) => s,\n", .{def.kind_type_name});
-        defer alloc.free(msg_arm);
+        defer { unsafe { alloc.free(msg_arm); } }
         try out.appendSlice(alloc, msg_arm);
 
         for (cl of def.chain_links.items) {
@@ -166,7 +166,7 @@ pub struct ErrorChainCodegen {
                 "            {s}::{s}(ref e) => e.description(),\n",
                 .{ def.kind_type_name, cl.variant_name },
             );
-            defer alloc.free(arm);
+            defer { unsafe { alloc.free(arm); } }
             try out.appendSlice(alloc, arm);
         }
         for (fl of def.foreign_links.items) {
@@ -175,7 +175,7 @@ pub struct ErrorChainCodegen {
                 "            {s}::{s}(ref e) => std::error::Error::description(e),\n",
                 .{ def.kind_type_name, fl.variant_name },
             );
-            defer alloc.free(arm);
+            defer { unsafe { alloc.free(arm); } }
             try out.appendSlice(alloc, arm);
         }
         for (ce of def.custom_errors.items) {
@@ -184,7 +184,7 @@ pub struct ErrorChainCodegen {
                 "            {s}::{s} => \"{s}\",\n",
                 .{ def.kind_type_name, ce.variant_name, ce.description_template },
             );
-            defer alloc.free(arm);
+            defer { unsafe { alloc.free(arm); } }
             try out.appendSlice(alloc, arm);
         }
         const tail = try std.fmt.allocPrint(
@@ -192,7 +192,7 @@ pub struct ErrorChainCodegen {
             "            {s}::__Nonexhaustive {{}} => unreachable!(),\n        }}\n    }}\n}}\n\n",
             .{def.kind_type_name},
         );
-        defer alloc.free(tail);
+        defer { unsafe { alloc.free(tail); } }
         try out.appendSlice(alloc, tail);
     }
 
@@ -207,7 +207,7 @@ pub struct ErrorChainCodegen {
                 "impl From<{s}> for {s} {{\n    fn from(e: {s}) -> Self {{\n        {s}::from_kind({s}::{s}(e))\n    }}\n}}\n\n",
                 .{ fl.source_type, def.error_type_name, fl.source_type, def.error_type_name, def.kind_type_name, fl.variant_name },
             );
-            defer alloc.free(block);
+            defer { unsafe { alloc.free(block); } }
             try out.appendSlice(alloc, block);
         }
         for (cl of def.chain_links.items) {
@@ -216,7 +216,7 @@ pub struct ErrorChainCodegen {
                 "impl From<{s}> for {s} {{\n    fn from(e: {s}) -> Self {{\n        {s}({s}::{s}(e.0), e.1)\n    }}\n}}\n\n",
                 .{ cl.target_error_type, def.error_type_name, cl.target_error_type, def.error_type_name, def.kind_type_name, cl.variant_name },
             );
-            defer alloc.free(block);
+            defer { unsafe { alloc.free(block); } }
             try out.appendSlice(alloc, block);
         }
     }
@@ -231,7 +231,7 @@ pub struct ErrorChainCodegen {
             "pub trait {s}<T> {{\n    fn chain_err<F, EK>(self, callback: F) -> std::result::Result<T, {s}>\n    where\n        F: FnOnce() -> EK,\n        EK: Into<{s}>;\n}}\n\n",
             .{ def.result_ext_name, def.error_type_name, def.kind_type_name },
         );
-        defer alloc.free(block);
+        defer { unsafe { alloc.free(block); } }
         try out.appendSlice(alloc, block);
     }
 
@@ -245,7 +245,7 @@ pub struct ErrorChainCodegen {
             "pub type Result<T> = std::result::Result<T, {s}>;\n",
             .{def.error_type_name},
         );
-        defer alloc.free(alias);
+        defer { unsafe { alloc.free(alias); } }
         try out.appendSlice(alloc, alias);
     }
 }

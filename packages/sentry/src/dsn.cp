@@ -2,6 +2,8 @@
 // Mirrors `sentry-types` DSN / Auth / Scheme used throughout `crates.io/sentry@0.49.6`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, trim } from "cap:ascii";
 
 pub const SENTRY_PROTOCOL_VERSION: u16 = 7;
@@ -60,33 +62,32 @@ pub struct Auth {
 
     /// Format the `X-Sentry-Auth` header value.
     pub fn toHeaderString(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        try buf.appendSlice(alloc, "Sentry sentry_key=");
-        try buf.appendSlice(alloc, _.public_key);
-        try buf.appendSlice(alloc, ", sentry_version=");
+        try buf.appendSlice("Sentry sentry_key=");
+        try buf.appendSlice(_.public_key);
+        try buf.appendSlice(", sentry_version=");
         let ver_buf: [16]u8 = undefined;
-        try buf.appendSlice(alloc, std.fmt.bufPrint(&ver_buf, "{d}", .{_.version}) catch "7");
+        try buf.appendSlice(std.fmt.bufPrint(&ver_buf, "{d}", .{_.version}) catch "7");
 
         if (sec := _.secret_key) {
             if (sec.len > 0) {
-                try buf.appendSlice(alloc, ", sentry_secret=");
-                try buf.appendSlice(alloc, sec);
+                try buf.appendSlice(", sentry_secret=");
+                try buf.appendSlice(sec);
             }
         }
         if (agent := _.client_agent) {
             if (agent.len > 0) {
-                try buf.appendSlice(alloc, ", sentry_client=");
-                try buf.appendSlice(alloc, agent);
+                try buf.appendSlice(", sentry_client=");
+                try buf.appendSlice(agent);
             }
         }
         if (ts := _.timestamp) {
-            try buf.appendSlice(alloc, ", sentry_timestamp=");
+            try buf.appendSlice(", sentry_timestamp=");
             let ts_buf: [32]u8 = undefined;
-            try buf.appendSlice(alloc, std.fmt.bufPrint(&ts_buf, "{d}", .{ts}) catch "0");
+            try buf.appendSlice(std.fmt.bufPrint(&ts_buf, "{d}", .{ts}) catch "0");
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -126,13 +127,13 @@ pub struct Dsn {
     }
 
     pub fn deinit(*_) {
-        if (_.public_key.len > 0) _.alloc.free(_.public_key);
+        if (_.public_key.len > 0) unsafe { _.alloc.free(_.public_key); }
         if (sec := _.secret_key) {
-            if (sec.len > 0) _.alloc.free(sec);
+            if (sec.len > 0) unsafe { _.alloc.free(sec); }
         }
-        if (_.host.len > 0) _.alloc.free(_.host);
-        if (_.path.len > 0) _.alloc.free(_.path);
-        if (_.project_id.len > 0) _.alloc.free(_.project_id);
+        if (_.host.len > 0) unsafe { _.alloc.free(_.host); }
+        if (_.path.len > 0) unsafe { _.alloc.free(_.path); }
+        if (_.project_id.len > 0) unsafe { _.alloc.free(_.project_id); }
         _.public_key = &.{};
         _.secret_key = null;
         _.host = &.{};
@@ -141,16 +142,16 @@ pub struct Dsn {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Dsn {
-        const pub_copy = try alloc.dupe(u8, _.public_key);
-        errdefer alloc.free(pub_copy);
+        const pub_copy = try unsafe { alloc.dupe(u8, _.public_key) };
+        errdefer { unsafe { alloc.free(pub_copy); } }
         let sec_copy: ([]u8)? = null;
-        if (s := _.secret_key) sec_copy = try alloc.dupe(u8, s);
-        errdefer if (s := sec_copy) alloc.free(s);
-        const host_copy = try alloc.dupe(u8, _.host);
-        errdefer alloc.free(host_copy);
-        const path_copy = try alloc.dupe(u8, _.path);
-        errdefer alloc.free(path_copy);
-        const proj_copy = try alloc.dupe(u8, _.project_id);
+        if (s := _.secret_key) sec_copy = try unsafe { alloc.dupe(u8, s) };
+        errdefer if (s := sec_copy) unsafe { alloc.free(s); }
+        const host_copy = try unsafe { alloc.dupe(u8, _.host) };
+        errdefer { unsafe { alloc.free(host_copy); } }
+        const path_copy = try unsafe { alloc.dupe(u8, _.path) };
+        errdefer { unsafe { alloc.free(path_copy); } }
+        const proj_copy = try unsafe { alloc.dupe(u8, _.project_id) };
         return Dsn {
             alloc: alloc, scheme: _.scheme, public_key: pub_copy, secret_key: sec_copy,
             host: host_copy, port: _.port, path: path_copy, project_id: proj_copy,
@@ -219,30 +220,30 @@ pub struct Dsn {
         if (proj_slice.len == 0) return dsnFail(alloc, DsnError.NoProjectId);
         const prefix_path = stripped[0 .. last_slash + 1];
 
-        const pub_owned = alloc.dupe(u8, pub_slice) catch return dsnFail(alloc, DsnError.InvalidUrl);
+        const pub_owned = unsafe { alloc.dupe(u8, pub_slice) } catch return dsnFail(alloc, DsnError.InvalidUrl);
         let sec_owned: ([]u8)? = null;
         if (s := sec_slice) {
-            sec_owned = alloc.dupe(u8, s) catch {
-                alloc.free(pub_owned);
+            sec_owned = unsafe { alloc.dupe(u8, s) } catch {
+                unsafe { alloc.free(pub_owned); }
                 return dsnFail(alloc, DsnError.InvalidUrl);
             };
         }
-        const host_owned = alloc.dupe(u8, host_slice) catch {
-            alloc.free(pub_owned);
-            if (s := sec_owned) alloc.free(s);
+        const host_owned = unsafe { alloc.dupe(u8, host_slice) } catch {
+            unsafe { alloc.free(pub_owned); }
+            if (s := sec_owned) unsafe { alloc.free(s); }
             return dsnFail(alloc, DsnError.InvalidUrl);
         };
-        const path_owned = alloc.dupe(u8, prefix_path) catch {
-            alloc.free(pub_owned);
-            if (s := sec_owned) alloc.free(s);
-            alloc.free(host_owned);
+        const path_owned = unsafe { alloc.dupe(u8, prefix_path) } catch {
+            unsafe { alloc.free(pub_owned); }
+            if (s := sec_owned) unsafe { alloc.free(s); }
+            unsafe { alloc.free(host_owned); }
             return dsnFail(alloc, DsnError.InvalidUrl);
         };
-        const proj_owned = alloc.dupe(u8, proj_slice) catch {
-            alloc.free(pub_owned);
-            if (s := sec_owned) alloc.free(s);
-            alloc.free(host_owned);
-            alloc.free(path_owned);
+        const proj_owned = unsafe { alloc.dupe(u8, proj_slice) } catch {
+            unsafe { alloc.free(pub_owned); }
+            if (s := sec_owned) unsafe { alloc.free(s); }
+            unsafe { alloc.free(host_owned); }
+            unsafe { alloc.free(path_owned); }
             return dsnFail(alloc, DsnError.InvalidUrl);
         };
 
@@ -274,44 +275,42 @@ pub struct Dsn {
     }
 
     fn buildEndpointUrl(alloc: std.mem.Allocator, endpoint: []const u8): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, _.scheme.asStr());
-        try buf.appendSlice(alloc, "://");
-        try buf.appendSlice(alloc, _.host);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(_.scheme.asStr());
+        try buf.appendSlice("://");
+        try buf.appendSlice(_.host);
         if (_.port != _.scheme.defaultPort()) {
-            try buf.append(alloc, ':');
+            try buf.appendByte(':');
             let pbuf: [16]u8 = undefined;
-            try buf.appendSlice(alloc, std.fmt.bufPrint(&pbuf, "{d}", .{_.port}) catch "");
+            try buf.appendSlice(std.fmt.bufPrint(&pbuf, "{d}", .{_.port}) catch "");
         }
-        try buf.appendSlice(alloc, if (_.path.len > 0) _.path else "/");
-        try buf.appendSlice(alloc, "api/");
-        try buf.appendSlice(alloc, _.project_id);
-        try buf.append(alloc, '/');
-        try buf.appendSlice(alloc, endpoint);
-        try buf.append(alloc, '/');
-        return try buf.toOwnedSlice(alloc);
+        try buf.appendSlice(if (_.path.len > 0) _.path else "/");
+        try buf.appendSlice("api/");
+        try buf.appendSlice(_.project_id);
+        try buf.appendByte('/');
+        try buf.appendSlice(endpoint);
+        try buf.appendByte('/');
+        return try buf.toOwnedSlice();
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, _.scheme.asStr());
-        try buf.appendSlice(alloc, "://");
-        try buf.appendSlice(alloc, _.public_key);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(_.scheme.asStr());
+        try buf.appendSlice("://");
+        try buf.appendSlice(_.public_key);
         if (sec := _.secret_key) {
-            try buf.append(alloc, ':');
-            try buf.appendSlice(alloc, sec);
+            try buf.appendByte(':');
+            try buf.appendSlice(sec);
         }
-        try buf.append(alloc, '@');
-        try buf.appendSlice(alloc, _.host);
+        try buf.appendByte('@');
+        try buf.appendSlice(_.host);
         if (_.port != _.scheme.defaultPort()) {
-            try buf.append(alloc, ':');
+            try buf.appendByte(':');
             let pbuf: [16]u8 = undefined;
-            try buf.appendSlice(alloc, std.fmt.bufPrint(&pbuf, "{d}", .{_.port}) catch "");
+            try buf.appendSlice(std.fmt.bufPrint(&pbuf, "{d}", .{_.port}) catch "");
         }
-        try buf.appendSlice(alloc, if (_.path.len > 0) _.path else "/");
-        try buf.appendSlice(alloc, _.project_id);
-        return try buf.toOwnedSlice(alloc);
+        try buf.appendSlice(if (_.path.len > 0) _.path else "/");
+        try buf.appendSlice(_.project_id);
+        return try buf.toOwnedSlice();
     }
 }

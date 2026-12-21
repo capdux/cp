@@ -127,11 +127,11 @@ pub struct SourceMetadataMapConsumer {
         _.metadata_by_source.deinit();
         _.decoded_cache.deinit();
         for (k of _.owned_keys.items) {
-            _.allocator.free(k);
+            unsafe { _.allocator.free(k); }
         }
         _.owned_keys.deinit(_.allocator);
         for (sl of _.owned_slices.items) {
-            _.allocator.free(sl);
+            unsafe { _.allocator.free(sl); }
         }
         _.owned_slices.deinit(_.allocator);
     }
@@ -146,7 +146,7 @@ pub struct SourceMetadataMapConsumer {
                     try _.owned_keys.append(_.allocator, norm);
                     try _.metadata_by_source.put(norm, fmap);
                 } else {
-                    _.allocator.free(norm);
+                    unsafe { _.allocator.free(norm); }
                 }
             }
             i += 1;
@@ -193,7 +193,7 @@ pub struct SourceMetadataMapConsumer {
     /// Re-encode `x_facebook_sources` metadata aligned to a target `sources` slice.
     pub fn toArray(*_, allocator: std.mem.Allocator, sources: []const []const u8): ![]FunctionMap? {
         try _.ensureBuilt();
-        let out = try allocator.alloc(FunctionMap?, sources.len);
+        let out = try unsafe { allocator.alloc(FunctionMap?, sources.len) };
         let i: usize = 0;
         while (i < sources.len) {
             out[i] = _.metadata_by_source.get(sources[i]);

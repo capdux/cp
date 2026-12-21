@@ -157,7 +157,7 @@ pub struct OwnedTokenBuf {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.arena_slices.items.len) {
-            _.allocator.free(_.arena_slices.items[i]);
+            unsafe { _.allocator.free(_.arena_slices.items[i]); }
             i += 1;
         }
         _.arena_slices.deinit(_.allocator);
@@ -166,11 +166,11 @@ pub struct OwnedTokenBuf {
 
     fn dupeBytes(*_, src: []const u8): ([]const u8)? {
         if (src.len == 0) return "";
-        const copy = _.allocator.dupe(u8, src) catch {
+        const copy = unsafe { _.allocator.dupe(u8, src) } catch {
             return null;
         };
         _.arena_slices.append(_.allocator, copy) catch {
-            _.allocator.free(copy);
+            unsafe { _.allocator.free(copy); }
             return null;
         };
         return copy;

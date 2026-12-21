@@ -72,36 +72,36 @@ pub struct MemoryItem {
     content_hash: u64 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.id.len > 0) allocator.free(_.id);
-        if (_.content.len > 0) allocator.free(_.content);
-        if (_.actor_id.len > 0) allocator.free(_.actor_id);
-        if (_.session_id.len > 0) allocator.free(_.session_id);
-        for (t of _.tags) allocator.free(t);
-        if (_.tags.len > 0) allocator.free(_.tags);
-        if (_.embedding.len > 0) allocator.free(_.embedding);
-        if (_.superseded_by.len > 0) allocator.free(_.superseded_by);
+        if (_.id.len > 0) unsafe { allocator.free(_.id); }
+        if (_.content.len > 0) unsafe { allocator.free(_.content); }
+        if (_.actor_id.len > 0) unsafe { allocator.free(_.actor_id); }
+        if (_.session_id.len > 0) unsafe { allocator.free(_.session_id); }
+        for (t of _.tags) unsafe { allocator.free(t); }
+        if (_.tags.len > 0) unsafe { allocator.free(_.tags); }
+        if (_.embedding.len > 0) unsafe { allocator.free(_.embedding); }
+        if (_.superseded_by.len > 0) unsafe { allocator.free(_.superseded_by); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !MemoryItem {
-        let tags_copy = try allocator.alloc(string, _.tags.len);
+        let tags_copy = try unsafe { allocator.alloc(string, _.tags.len) };
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
-            while (k < built) { allocator.free(tags_copy[k]); k += 1; }
-            allocator.free(tags_copy);
+            while (k < built) { unsafe { allocator.free(tags_copy[k]); } k += 1; }
+            unsafe { allocator.free(tags_copy); }
         }
         while (built < _.tags.len) {
-            tags_copy[built] = try allocator.dupe(u8, _.tags[built]);
+            tags_copy[built] = try unsafe { allocator.dupe(u8, _.tags[built]) };
             built += 1;
         }
 
-        let emb_copy = if (_.embedding.len > 0) try allocator.dupe(f64, _.embedding) else try allocator.alloc(f64, 0);
+        let emb_copy = if (_.embedding.len > 0) try unsafe { allocator.dupe(f64, _.embedding) } else try unsafe { allocator.alloc(f64, 0) };
         return MemoryItem{
-            id: try allocator.dupe(u8, _.id),
+            id: try unsafe { allocator.dupe(u8, _.id) },
             kind: _.kind,
-            content: try allocator.dupe(u8, _.content),
-            actor_id: if (_.actor_id.len > 0) try allocator.dupe(u8, _.actor_id) else "",
-            session_id: if (_.session_id.len > 0) try allocator.dupe(u8, _.session_id) else "",
+            content: try unsafe { allocator.dupe(u8, _.content) },
+            actor_id: if (_.actor_id.len > 0) try unsafe { allocator.dupe(u8, _.actor_id) } else "",
+            session_id: if (_.session_id.len > 0) try unsafe { allocator.dupe(u8, _.session_id) } else "",
             tags: tags_copy,
             embedding: emb_copy,
             importance: _.importance,
@@ -110,7 +110,7 @@ pub struct MemoryItem {
             access_count: _.access_count,
             decay_rate: _.decay_rate,
             pinned: _.pinned,
-            superseded_by: if (_.superseded_by.len > 0) try allocator.dupe(u8, _.superseded_by) else "",
+            superseded_by: if (_.superseded_by.len > 0) try unsafe { allocator.dupe(u8, _.superseded_by) } else "",
             content_hash: _.content_hash,
         };
     }
@@ -171,13 +171,13 @@ pub fn lexicalMemoryRelevance(allocator: std.mem.Allocator, query: string, conte
     if (q_trim.len == 0) return 0.5;
     let q_toks = try tokenizeForBm25(allocator, q_trim);
     defer {
-        for (t of q_toks) allocator.free(t);
-        allocator.free(q_toks);
+        for (t of q_toks) unsafe { allocator.free(t); }
+        unsafe { allocator.free(q_toks); }
     }
     let c_toks = try tokenizeForBm25(allocator, content);
     defer {
-        for (t of c_toks) allocator.free(t);
-        allocator.free(c_toks);
+        for (t of c_toks) unsafe { allocator.free(t); }
+        unsafe { allocator.free(c_toks); }
     }
     if (q_toks.len == 0 || c_toks.len == 0) return 0.0;
 
@@ -366,7 +366,7 @@ pub struct WorkingMemory {
             if (i > 0) try out.append(allocator, '\n');
             let pin_tag = if (it.pinned) "[PINNED] " else "";
             let line = try std.fmt.allocPrint(allocator, "- {s}({s}) {s}", .{ pin_tag, memoryKindName(it.kind), it.content });
-            defer allocator.free(line);
+            defer { unsafe { allocator.free(line); } }
             try out.appendSlice(allocator, line);
             i += 1;
         }
@@ -483,7 +483,7 @@ pub struct EpisodicMemoryStore {
         opts: RecallOptions,
     ): ![]ScoredMemoryHit {
         if (_.items.items.len == 0 || opts.top_k == 0) {
-            return try allocator.alloc(ScoredMemoryHit, 0);
+            return try unsafe { allocator.alloc(ScoredMemoryHit, 0) };
         }
         let now = if (opts.now_ms > 0) opts.now_ms else currentTimeMs();
 
@@ -514,7 +514,7 @@ pub struct EpisodicMemoryStore {
 
         sortScoredHitsDesc(scored.items);
         let limit = if (opts.top_k < scored.items.len) opts.top_k else scored.items.len;
-        let out = try allocator.alloc(ScoredMemoryHit, limit);
+        let out = try unsafe { allocator.alloc(ScoredMemoryHit, limit) };
         let k: usize = 0;
         while (k < limit) {
             out[k] = scored.items[k];
@@ -642,21 +642,21 @@ pub struct SemanticFact {
     version: u32 = 1,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.fact_id.len > 0) allocator.free(_.fact_id);
-        if (_.category.len > 0) allocator.free(_.category);
-        if (_.key.len > 0) allocator.free(_.key);
-        if (_.value.len > 0) allocator.free(_.value);
-        if (_.source_memory_id.len > 0) allocator.free(_.source_memory_id);
+        if (_.fact_id.len > 0) unsafe { allocator.free(_.fact_id); }
+        if (_.category.len > 0) unsafe { allocator.free(_.category); }
+        if (_.key.len > 0) unsafe { allocator.free(_.key); }
+        if (_.value.len > 0) unsafe { allocator.free(_.value); }
+        if (_.source_memory_id.len > 0) unsafe { allocator.free(_.source_memory_id); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !SemanticFact {
         return SemanticFact{
-            fact_id: try allocator.dupe(u8, _.fact_id),
-            category: try allocator.dupe(u8, _.category),
-            key: try allocator.dupe(u8, _.key),
-            value: try allocator.dupe(u8, _.value),
+            fact_id: try unsafe { allocator.dupe(u8, _.fact_id) },
+            category: try unsafe { allocator.dupe(u8, _.category) },
+            key: try unsafe { allocator.dupe(u8, _.key) },
+            value: try unsafe { allocator.dupe(u8, _.value) },
             confidence: _.confidence,
-            source_memory_id: if (_.source_memory_id.len > 0) try allocator.dupe(u8, _.source_memory_id) else "",
+            source_memory_id: if (_.source_memory_id.len > 0) try unsafe { allocator.dupe(u8, _.source_memory_id) } else "",
             updated_at_ms: _.updated_at_ms,
             version: _.version,
         };
@@ -702,11 +702,11 @@ pub struct SemanticFactStore {
         while (i < _.facts.items.len) {
             if (eqlIgnoreCase(_.facts.items[i].category, category) && eqlIgnoreCase(_.facts.items[i].key, key)) {
                 let next_ver = _.facts.items[i].version + 1;
-                if (_.facts.items[i].value.len > 0) _.allocator.free(_.facts.items[i].value);
-                _.facts.items[i].value = try _.allocator.dupe(u8, value);
+                if (_.facts.items[i].value.len > 0) unsafe { _.allocator.free(_.facts.items[i].value); }
+                _.facts.items[i].value = try unsafe { _.allocator.dupe(u8, value) };
                 _.facts.items[i].confidence = conf;
-                if (_.facts.items[i].source_memory_id.len > 0) _.allocator.free(_.facts.items[i].source_memory_id);
-                _.facts.items[i].source_memory_id = if (source_memory_id.len > 0) try _.allocator.dupe(u8, source_memory_id) else "";
+                if (_.facts.items[i].source_memory_id.len > 0) unsafe { _.allocator.free(_.facts.items[i].source_memory_id); }
+                _.facts.items[i].source_memory_id = if (source_memory_id.len > 0) try unsafe { _.allocator.dupe(u8, source_memory_id) } else "";
                 _.facts.items[i].updated_at_ms = now;
                 _.facts.items[i].version = next_ver;
                 return next_ver;
@@ -715,14 +715,14 @@ pub struct SemanticFactStore {
         }
 
         let fid = try std.fmt.allocPrint(_.allocator, "fact:{s}:{s}", .{ category, key });
-        errdefer _.allocator.free(fid);
+        errdefer { unsafe { _.allocator.free(fid); } }
         try _.facts.append(_.allocator, SemanticFact{
             fact_id: fid,
-            category: try _.allocator.dupe(u8, category),
-            key: try _.allocator.dupe(u8, key),
-            value: try _.allocator.dupe(u8, value),
+            category: try unsafe { _.allocator.dupe(u8, category) },
+            key: try unsafe { _.allocator.dupe(u8, key) },
+            value: try unsafe { _.allocator.dupe(u8, value) },
             confidence: conf,
-            source_memory_id: if (source_memory_id.len > 0) try _.allocator.dupe(u8, source_memory_id) else "",
+            source_memory_id: if (source_memory_id.len > 0) try unsafe { _.allocator.dupe(u8, source_memory_id) } else "",
             updated_at_ms: now,
             version: 1,
         });
@@ -798,20 +798,20 @@ pub struct KnowledgeGraphTriple {
     source_id: string = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.subject.len > 0) allocator.free(_.subject);
-        if (_.predicate.len > 0) allocator.free(_.predicate);
-        if (_.object.len > 0) allocator.free(_.object);
-        if (_.source_id.len > 0) allocator.free(_.source_id);
+        if (_.subject.len > 0) unsafe { allocator.free(_.subject); }
+        if (_.predicate.len > 0) unsafe { allocator.free(_.predicate); }
+        if (_.object.len > 0) unsafe { allocator.free(_.object); }
+        if (_.source_id.len > 0) unsafe { allocator.free(_.source_id); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !KnowledgeGraphTriple {
         return KnowledgeGraphTriple{
-            subject: try allocator.dupe(u8, _.subject),
-            predicate: try allocator.dupe(u8, _.predicate),
-            object: try allocator.dupe(u8, _.object),
+            subject: try unsafe { allocator.dupe(u8, _.subject) },
+            predicate: try unsafe { allocator.dupe(u8, _.predicate) },
+            object: try unsafe { allocator.dupe(u8, _.object) },
             confidence: _.confidence,
             timestamp_ms: _.timestamp_ms,
-            source_id: if (_.source_id.len > 0) try allocator.dupe(u8, _.source_id) else "",
+            source_id: if (_.source_id.len > 0) try unsafe { allocator.dupe(u8, _.source_id) } else "",
         };
     }
 }
@@ -824,9 +824,9 @@ pub struct GraphNeighborNode {
     confidence: f64,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.entity.len > 0) allocator.free(_.entity);
-        if (_.via_predicate.len > 0) allocator.free(_.via_predicate);
-        if (_.from_entity.len > 0) allocator.free(_.from_entity);
+        if (_.entity.len > 0) unsafe { allocator.free(_.entity); }
+        if (_.via_predicate.len > 0) unsafe { allocator.free(_.via_predicate); }
+        if (_.from_entity.len > 0) unsafe { allocator.free(_.from_entity); }
     }
 }
 
@@ -839,10 +839,10 @@ pub struct GraphPathResult {
     min_confidence: f64 = 0.0,
 
     pub fn deinit(*_) {
-        for (e of _.entities) _.allocator.free(e);
-        if (_.entities.len > 0) _.allocator.free(_.entities);
-        for (p of _.predicates) _.allocator.free(p);
-        if (_.predicates.len > 0) _.allocator.free(_.predicates);
+        for (e of _.entities) unsafe { _.allocator.free(e); }
+        if (_.entities.len > 0) unsafe { _.allocator.free(_.entities); }
+        for (p of _.predicates) unsafe { _.allocator.free(p); }
+        if (_.predicates.len > 0) unsafe { _.allocator.free(_.predicates); }
     }
 }
 
@@ -904,9 +904,9 @@ pub struct KnowledgeGraphStore {
         }
 
         try _.triples.append(_.allocator, KnowledgeGraphTriple{
-            subject: try _.allocator.dupe(u8, trimWhitespace(subject)),
-            predicate: try _.allocator.dupe(u8, trimWhitespace(predicate)),
-            object: try _.allocator.dupe(u8, trimWhitespace(object)),
+            subject: try unsafe { _.allocator.dupe(u8, trimWhitespace(subject)) },
+            predicate: try unsafe { _.allocator.dupe(u8, trimWhitespace(predicate)) },
+            object: try unsafe { _.allocator.dupe(u8, trimWhitespace(object)) },
             confidence: conf,
             timestamp_ms: ts,
         });
@@ -1012,10 +1012,10 @@ pub struct KnowledgeGraphStore {
                         confidence: tr.confidence,
                     });
                     try result.append(allocator, GraphNeighborNode{
-                        entity: try allocator.dupe(u8, ne),
+                        entity: try unsafe { allocator.dupe(u8, ne) },
                         depth: cur.depth + 1,
-                        via_predicate: try allocator.dupe(u8, tr.predicate),
-                        from_entity: try allocator.dupe(u8, cur.entity),
+                        via_predicate: try unsafe { allocator.dupe(u8, tr.predicate) },
+                        from_entity: try unsafe { allocator.dupe(u8, cur.entity) },
                         confidence: tr.confidence,
                     });
                 }
@@ -1033,14 +1033,14 @@ pub struct KnowledgeGraphStore {
         undirected: bool,
     ): !GraphPathResult {
         if (eqlIgnoreCase(start_entity, target_entity)) {
-            let ents = try allocator.alloc(string, 1);
-            ents[0] = try allocator.dupe(u8, start_entity);
+            let ents = try unsafe { allocator.alloc(string, 1) };
+            ents[0] = try unsafe { allocator.dupe(u8, start_entity) };
             return GraphPathResult{
                 allocator: allocator,
                 found: true,
                 hops: 0,
                 entities: ents,
-                predicates: try allocator.alloc(string, 0),
+                predicates: try unsafe { allocator.alloc(string, 0) },
                 min_confidence: 1.0,
             };
         }
@@ -1114,17 +1114,17 @@ pub struct KnowledgeGraphStore {
             trace_opt = node.parent_idx;
         }
 
-        let ents = try allocator.alloc(string, rev_ents.items.len);
+        let ents = try unsafe { allocator.alloc(string, rev_ents.items.len) };
         let ei: usize = 0;
         while (ei < rev_ents.items.len) {
-            ents[ei] = try allocator.dupe(u8, rev_ents.items[rev_ents.items.len - 1 - ei]);
+            ents[ei] = try unsafe { allocator.dupe(u8, rev_ents.items[rev_ents.items.len - 1 - ei]) };
             ei += 1;
         }
 
-        let preds = try allocator.alloc(string, rev_preds.items.len);
+        let preds = try unsafe { allocator.alloc(string, rev_preds.items.len) };
         let pi: usize = 0;
         while (pi < rev_preds.items.len) {
-            preds[pi] = try allocator.dupe(u8, rev_preds.items[rev_preds.items.len - 1 - pi]);
+            preds[pi] = try unsafe { allocator.dupe(u8, rev_preds.items[rev_preds.items.len - 1 - pi]) };
             pi += 1;
         }
 
@@ -1141,15 +1141,15 @@ pub struct KnowledgeGraphStore {
     pub fn collectUniqueEntities(allocator: std.mem.Allocator): ![]string {
         let out: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
         errdefer {
-            for (s of out.items) allocator.free(s);
+            for (s of out.items) unsafe { allocator.free(s); }
             out.deinit(allocator);
         }
         for (tr of _.triples.items) {
             if (!containsEntityIgnoreCase(out.items, tr.subject)) {
-                try out.append(allocator, try allocator.dupe(u8, tr.subject));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, tr.subject) });
             }
             if (!containsEntityIgnoreCase(out.items, tr.object)) {
-                try out.append(allocator, try allocator.dupe(u8, tr.object));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, tr.object) });
             }
         }
         return try out.toOwnedSlice(allocator);
@@ -1233,7 +1233,7 @@ fn appendMemoryItemJson(
     while (vi < item.embedding.len) {
         if (vi > 0) try out.append(allocator, ',');
         let ns = try std.fmt.allocPrint(allocator, "{d:.6}", .{item.embedding[vi]});
-        defer allocator.free(ns);
+        defer { unsafe { allocator.free(ns); } }
         try out.appendSlice(allocator, ns);
         vi += 1;
     }
@@ -1248,7 +1248,7 @@ fn appendMemoryItemJson(
             if (item.pinned) "true" else "false",
         },
     );
-    defer allocator.free(meta);
+    defer { unsafe { allocator.free(meta); } }
     try out.appendSlice(allocator, meta);
 }
 
@@ -1270,7 +1270,7 @@ fn appendSemanticFactJson(
         "\",\"confidence\":{d:.4},\"updated_at_ms\":{d},\"version\":{d}}}",
         .{ fact.confidence, fact.updated_at_ms, fact.version },
     );
-    defer allocator.free(tail);
+    defer { unsafe { allocator.free(tail); } }
     try out.appendSlice(allocator, tail);
 }
 
@@ -1290,7 +1290,7 @@ fn appendTripleJson(
         "\",\"confidence\":{d:.4},\"timestamp_ms\":{d}}}",
         .{ tr.confidence, tr.timestamp_ms },
     );
-    defer allocator.free(tail);
+    defer { unsafe { allocator.free(tail); } }
     try out.appendSlice(allocator, tail);
 }
 
@@ -1465,7 +1465,7 @@ pub struct AgentMemoryManager {
         errdefer out.deinit(allocator);
 
         let wm_text = try _.working.renderPromptSection(allocator);
-        defer allocator.free(wm_text);
+        defer { unsafe { allocator.free(wm_text); } }
         if (wm_text.len > 0) {
             try out.appendSlice(allocator, "### Working Memory\n");
             try out.appendSlice(allocator, wm_text);
@@ -1475,7 +1475,7 @@ pub struct AgentMemoryManager {
         let hits = try _.episodic.recallTopK(allocator, query_text, query_embedding, RecallOptions{
             top_k: top_k_episodic,
         });
-        defer allocator.free(hits);
+        defer { unsafe { allocator.free(hits); } }
         if (hits.len > 0) {
             try out.appendSlice(allocator, "### Relevant Long-Term Memories\n");
             for (h of hits) {
@@ -1485,7 +1485,7 @@ pub struct AgentMemoryManager {
                     "- [{s} score={d:.2}] {s}\n",
                     .{ memoryKindName(it.kind), h.breakdown.total_score, it.content },
                 );
-                defer allocator.free(line);
+                defer { unsafe { allocator.free(line); } }
                 try out.appendSlice(allocator, line);
             }
             try out.append(allocator, '\n');
@@ -1496,7 +1496,7 @@ pub struct AgentMemoryManager {
             defer {
                 let k: usize = 0;
                 while (k < neighbors.len) { neighbors[k].deinit(allocator); k += 1; }
-                allocator.free(neighbors);
+                unsafe { allocator.free(neighbors); }
             }
             if (neighbors.len > 0) {
                 try out.appendSlice(allocator, "### Related Knowledge Graph Facts\n");
@@ -1506,7 +1506,7 @@ pub struct AgentMemoryManager {
                         "- {s} --[{s}]--> {s} (conf={d:.2})\n",
                         .{ nb.from_entity, nb.via_predicate, nb.entity, nb.confidence },
                     );
-                    defer allocator.free(line);
+                    defer { unsafe { allocator.free(line); } }
                     try out.appendSlice(allocator, line);
                 }
             }

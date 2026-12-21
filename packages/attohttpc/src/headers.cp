@@ -129,13 +129,13 @@ pub struct HeaderEntry {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
 fn lowerDup(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         out[i] = toLowerByte(s[i]);
@@ -185,9 +185,9 @@ pub struct HeaderMap {
     /// Appends a header without removing existing entries of the same name.
     pub fn append(*_, name: []const u8, value: []const u8): !void {
         const n = try lowerDup(_.allocator, name);
-        errdefer _.allocator.free(n);
-        const v = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v);
+        errdefer { unsafe { _.allocator.free(n); } }
+        const v = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.entries.append(_.allocator, HeaderEntry { name: n, value: v });
     }
 

@@ -1,5 +1,7 @@
 // metro-symbolicate/src/chromeHeapSnapshot.cp — Chrome DevTools heap snapshot string table, record accessor, iterator, and processor
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 pub err HeapSnapshotError {
@@ -18,13 +20,12 @@ pub struct ChromeHeapSnapshotStringTable {
     index_cache: std.StringHashMap(usize),
 
     pub static fn init(allocator: std.mem.Allocator, initial: []const []const u8): !ChromeHeapSnapshotStringTable {
-        let strings = std.ArrayList([]const u8).empty;
-        errdefer strings.deinit(allocator);
+        let strings = ManagedVec<[]const u8>.init(allocator);
         let index_cache = std.StringHashMap(usize).init(allocator);
         errdefer index_cache.deinit();
         for (s of initial) {
             const idx = strings.items.len;
-            try strings.append(allocator, s);
+            try strings.push(s);
             if (!index_cache.contains(s)) {
                 try index_cache.put(s, idx);
             }

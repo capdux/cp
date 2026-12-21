@@ -1,5 +1,7 @@
 // packages/regress/src/vm.cp — Bytecode compiler, iterative backtracking VM, and high-level Regex API (mirrors regress::emit, classicalbacktrack, api)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Interval,
     intervalsContain,
@@ -297,8 +299,7 @@ pub struct Regex {
 
     /// Execute compiled bytecode starting at `startPc` and byte offset `startPos` in `text`.
     fn execAt(text: []const u8, startPos: usize, startPc: usize): Match? {
-        let stack = std.ArrayListUnmanaged(VmState).empty;
-        defer stack.deinit(_.allocator);
+        let stack = ManagedVec<VmState>.init(_.allocator);
 
         let cur = VmState.init(startPc, startPos);
         let steps: usize = 0;
@@ -418,7 +419,7 @@ pub struct Regex {
                 .Split => {
                     let altState = cur;
                     altState.pc = insn.target2;
-                    stack.append(_.allocator, altState) catch return null;
+                    stack.push(altState) catch return null;
                     cur.pc = insn.target1;
                 },
                 .BeginCapture => {
@@ -722,8 +723,7 @@ struct BytecodeEmitter {
             .Alt => {
                 const ch = _.ir.childrenOf(id);
                 if (ch.len == 0) return true;
-                let endJumps = std.ArrayListUnmanaged(usize).empty;
-                defer endJumps.deinit(_.allocator);
+                let endJumps = ManagedVec<usize>.init(_.allocator);
 
                 let i: usize = 0;
                 while (i < ch.len) {
@@ -732,7 +732,7 @@ struct BytecodeEmitter {
                         _.insns.items[splitIdx].target1 = _.insns.items.len;
                         if (!_.emitNode(ch[i])) return false;
                         const jmpIdx = _.emit(Insn.init(.Jump)) orelse return false;
-                        endJumps.append(_.allocator, jmpIdx) catch return false;
+                        endJumps.push(jmpIdx) catch return false;
                         _.insns.items[splitIdx].target2 = _.insns.items.len;
                     } else {
                         if (!_.emitNode(ch[i])) return false;

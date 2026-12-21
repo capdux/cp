@@ -2,6 +2,8 @@
 // Ported from `naga-31.0.1/src/front/glsl/{token,lex}.rs` + integrated preprocessor.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Span } from "./span.cp";
 import {
     Scalar,
@@ -518,10 +520,9 @@ pub struct Preprocessor {
         params: []const string,
         body: string,
     ): void! {
-        let param_list = std.ArrayListUnmanaged(string).empty;
-        errdefer param_list.deinit(allocator);
+        let param_list = ManagedVec<string>.init(allocator);
         for (p of params) {
-            try param_list.append(allocator, p);
+            try param_list.push(p);
         }
         for (*m of _.macros.items) {
             if (std.mem.eql(u8, m.name, name)) {
@@ -834,8 +835,7 @@ pub struct Preprocessor {
         // Function-like macro requires '(' immediately after name (no whitespace)
         if (p < rest.len && rest[p] == '(') {
             p += 1;
-            let params = std.ArrayListUnmanaged(string).empty;
-            defer params.deinit(allocator);
+            let params = ManagedVec<string>.init(allocator);
             while (p < rest.len) {
                 skipSpaces(rest, &p);
                 if (p < rest.len && rest[p] == ')') {
@@ -847,7 +847,7 @@ pub struct Preprocessor {
                     p += 1;
                 }
                 if (p > ps) {
-                    try params.append(allocator, rest[ps..p]);
+                    try params.push(rest[ps..p]);
                 }
                 skipSpaces(rest, &p);
                 if (p < rest.len && rest[p] == ',') {
@@ -1382,7 +1382,7 @@ pub struct GlslLexer {
                         if (look < _.source.len && _.source[look] == '(') {
                             _.pos = look + 1;
                             const expanded = try _.expandFunctionMacro(allocator, m, span);
-                            defer allocator.free(expanded);
+                            defer { unsafe { allocator.free(expanded); } }
                             if (expanded.len > 0) {
                                 try _.expandMacroBody(allocator, expanded, span, out);
                             }
@@ -1440,8 +1440,7 @@ pub struct GlslLexer {
         m: *const MacroDef,
         span: Span,
     ): ([]u8)! {
-        let args = std.ArrayListUnmanaged(string).empty;
-        defer args.deinit(allocator);
+        let args = ManagedVec<string>.init(allocator);
 
         let depth: u32 = 1;
         let arg_start = _.pos;
@@ -1454,13 +1453,13 @@ pub struct GlslLexer {
                 if (depth == 0) {
                     const piece = trimAscii(_.source[arg_start.._.pos]);
                     if (piece.len > 0 || args.items.len > 0) {
-                        try args.append(allocator, piece);
+                        try args.push(piece);
                     }
                     _.pos += 1;
                     break;
                 }
             } else if (c == ',' && depth == 1) {
-                try args.append(allocator, trimAscii(_.source[arg_start.._.pos]));
+                try args.push(trimAscii(_.source[arg_start.._.pos]));
                 arg_start = _.pos + 1;
             }
             _.pos += 1;
@@ -1468,12 +1467,11 @@ pub struct GlslLexer {
 
         if (_.expansion_depth >= GlslLexer.MAX_EXPANSION_DEPTH) {
             try _.pp.errors.append(allocator, PreprocessorError.new(.MacroRecursionLimit, m.name, span));
-            return try allocator.alloc(u8, 0);
+            return try unsafe { allocator.alloc(u8, 0) };
         }
 
         // Substitute parameter identifiers in macro body
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < m.body.len) {
             if (isIdentStart(m.body[i])) {
@@ -1488,7 +1486,7 @@ pub struct GlslLexer {
                 while (pi < m.params.items.len) {
                     if (std.mem.eql(u8, m.params.items[pi], word)) {
                         if (pi < args.items.len) {
-                            try buf.appendSlice(allocator, args.items[pi]);
+                            try buf.appendSlice(args.items[pi]);
                         }
                         replaced = true;
                         break;
@@ -1496,14 +1494,14 @@ pub struct GlslLexer {
                     pi += 1;
                 }
                 if (!replaced) {
-                    try buf.appendSlice(allocator, word);
+                    try buf.appendSlice(word);
                 }
             } else {
-                try buf.append(allocator, m.body[i]);
+                try buf.appendByte(m.body[i]);
                 i += 1;
             }
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 
     /// Scans an integer or floating-point literal starting at `_.pos`.

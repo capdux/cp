@@ -1045,7 +1045,7 @@ pub enum EntryPointTranslationResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .Ok(ep_name) => allocator.free(ep_name),
+            .Ok(ep_name) => unsafe { allocator.free(ep_name) },
             .Err => {},
         }
     }
@@ -1079,9 +1079,9 @@ pub struct EntryPointArgument {
     init: Handle(Expression)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.ty_name);
-        allocator.free(_.name);
-        allocator.free(_.binding);
+        unsafe { allocator.free(_.ty_name); }
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.binding); }
     }
 }
 

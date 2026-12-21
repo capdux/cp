@@ -560,7 +560,7 @@ pub struct ContinueForwardCtx {
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         for (name of _.owned_names.items) {
-            allocator.free(name);
+            unsafe { allocator.free(name); }
         }
         _.owned_names.deinit(allocator);
         _.stack.deinit(allocator);
@@ -569,7 +569,7 @@ pub struct ContinueForwardCtx {
     /// Resets internal state for reuse between writing sessions.
     fn clear(*_, allocator: std.mem.Allocator) {
         for (name of _.owned_names.items) {
-            allocator.free(name);
+            unsafe { allocator.free(name); }
         }
         _.owned_names.clearRetainingCapacity();
         _.stack.clearRetainingCapacity();
@@ -623,7 +623,7 @@ pub struct ContinueForwardCtx {
             .Loop => {
                 const fresh = namer.call(allocator, "should_continue") catch return error.OutOfMemory;
                 _.owned_names.append(allocator, fresh) catch {
-                    allocator.free(fresh);
+                    unsafe { allocator.free(fresh); }
                     return error.OutOfMemory;
                 };
                 _.stack.append(allocator, .Switch {
@@ -993,7 +993,7 @@ pub fn adjustExpr(
     switch (expr.*) {
         .Compose => |*c| {
             if (c.components.len > 0) {
-                let updated = try allocator.alloc(Handle(Expression), c.components.len);
+                let updated = try unsafe { allocator.alloc(Handle(Expression), c.components.len) };
                 let i: usize = 0;
                 while (i < c.components.len) {
                     let h = c.components[i];

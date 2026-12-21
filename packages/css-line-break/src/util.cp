@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 
 pub const LETTER_NUMBER_MODIFIER: u8 = 50;
@@ -70,16 +72,15 @@ pub fn toCodePoints(allocator: std.mem.Allocator, str: []const u8): ![]u32 {
 }
 
 pub fn fromCodePoint(allocator: std.mem.Allocator, codePoints: []const u32): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let buf: [4]u8 = undefined;
     for (cp of codePoints) {
         const n = encodeCodepoint(cp, &buf);
         if (n > 0) {
-            try out.appendSlice(allocator, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn lookupClassWithCategory(cp: u32): u8 {

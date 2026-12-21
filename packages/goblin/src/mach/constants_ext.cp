@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/mach/constants_ext.cp — Mach-O STABS Debug Symbols, Indirect Symbols & Code Signature SuperBlob
 
 import { GoblinError } from "../error.cp";
@@ -121,14 +122,13 @@ pub struct CodeSignatureSuperBlob {
         const length = try greadU32(bytes, *cur, BE);
         const count = try greadU32(bytes, *cur, BE);
 
-        let blobs = std.ArrayListUnmanaged(BlobIndex).empty;
-        errdefer blobs.deinit(allocator);
+        let blobs = ManagedVec<BlobIndex>.init(allocator);
 
         let i: u32 = 0;
         while (i < count and cur + 8 <= bytes.len) {
             const st = try greadU32(bytes, *cur, BE);
             const boff = try greadU32(bytes, *cur, BE);
-            blobs.append(allocator, BlobIndex{ slot_type: st, offset: boff }) catch return GoblinError.OutOfMemory;
+            blobs.push(BlobIndex{ slot_type: st, offset: boff }) catch return GoblinError.OutOfMemory;
             i += 1;
         }
 

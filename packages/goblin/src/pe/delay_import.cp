@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/delay_import.cp — PE Delay-Load Imports, Bound Imports, and Optional Header Writer
 
 import { GoblinError } from "../error.cp";
@@ -33,8 +34,7 @@ pub struct BoundImportData {
         file_alignment: u32,
         opts: PeOptions,
     ): !BoundImportData {
-        let out = std.ArrayListUnmanaged(BoundImportDescriptor).empty;
-        errdefer out.deinit(allocator);
+        let out = ManagedVec<BoundImportDescriptor>.init(allocator);
 
         const base_off = findOffset(@as(usize, dd.virtual_address), sections, file_alignment, opts) orelse return GoblinError.Malformed;
         const end = try checkedAdd(base_off, @as(usize, dd.size));
@@ -49,7 +49,7 @@ pub struct BoundImportData {
 
             const abs_name = try checkedAdd(base_off, @as(usize, name_off));
             const mname = preadCStr(bytes, abs_name) catch "";
-            out.append(allocator, BoundImportDescriptor{
+            out.push(BoundImportDescriptor{
                 time_date_stamp: ts,
                 offset_module_name: name_off,
                 number_of_module_forwarder_refs: num_fwd,
@@ -90,10 +90,8 @@ pub struct DelayImportData {
         is_64: bool,
         opts: PeOptions,
     ): !DelayImportData {
-        let descriptors = std.ArrayListUnmanaged(DelayLoadImportDirectoryEntry).empty;
-        errdefer descriptors.deinit(allocator);
-        let symbols = std.ArrayListUnmanaged(DelayImportSymbol).empty;
-        errdefer symbols.deinit(allocator);
+        let descriptors = ManagedVec<DelayLoadImportDirectoryEntry>.init(allocator);
+        let symbols = ManagedVec<DelayImportSymbol>.init(allocator);
 
         const base_off = findOffset(@as(usize, dd.virtual_address), sections, file_alignment, opts) orelse return GoblinError.Malformed;
         let cur: usize = base_off + 0;
@@ -102,7 +100,7 @@ pub struct DelayImportData {
         while (cur + 32 <= bytes.len) {
             const desc = try DelayLoadImportDirectoryEntry.parse(bytes, *cur);
             if (desc.isNull()) break;
-            descriptors.append(allocator, desc) catch return GoblinError.OutOfMemory;
+            descriptors.push(desc) catch return GoblinError.OutOfMemory;
 
             let dll_name: []const u8 = "";
             if (noff := findOffset(@as(usize, desc.dll_name_rva), sections, file_alignment, opts)) {
@@ -124,7 +122,7 @@ pub struct DelayImportData {
                         ((@as(u32, @truncate(raw_val))) & BITFIELD_ORDINAL_IMPORT_32) != 0;
 
                     if (is_ord) {
-                        symbols.append(allocator, DelayImportSymbol{
+                        symbols.push(DelayImportSymbol{
                             dll: dll_name,
                             name: "",
                             ordinal: @truncate(raw_val & 0xffff),
@@ -134,7 +132,7 @@ pub struct DelayImportData {
                         const hint_rva: usize = @intCast(raw_val & 0x7fff_ffff);
                         if (hoff := findOffset(hint_rva, sections, file_alignment, opts)) {
                             if (hne := HintNameTableEntry.parse(bytes, hoff) catch null) {
-                                symbols.append(allocator, DelayImportSymbol{
+                                symbols.push(DelayImportSymbol{
                                     dll: dll_name,
                                     name: hne.name,
                                     ordinal: hne.hint,

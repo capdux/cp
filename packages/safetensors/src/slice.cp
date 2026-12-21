@@ -2,6 +2,8 @@
 // Ported 1:1 from Rust `safetensors` 0.8.0 (`src/slice.rs`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Dtype, dtypeBitsize } from "./dtype.cp";
 
 /// Error representing an invalid tensor slicing attempt.
@@ -143,8 +145,8 @@ pub struct SliceResult {
     pub newshape: []usize,
 
     pub fn deinit(*_) {
-        if (_.ranges.len > 0) _.allocator.free(_.ranges);
-        if (_.newshape.len > 0) _.allocator.free(_.newshape);
+        if (_.ranges.len > 0) unsafe { _.allocator.free(_.ranges); }
+        if (_.newshape.len > 0) unsafe { _.allocator.free(_.newshape); }
         _.ranges = @as([]ByteRange, &.{});
         _.newshape = @as([]usize, &.{});
     }
@@ -188,8 +190,7 @@ pub fn sliceByteRanges(
         return InvalidSlice.TooManySlices;
     }
 
-    let rev_shape: std.ArrayListUnmanaged(usize) = .empty;
-    defer rev_shape.deinit(allocator);
+    let rev_shape = ManagedVec<usize>.init(allocator);
 
     let indices: std.ArrayListUnmanaged(ByteRange) = .empty;
     errdefer indices.deinit(allocator);
@@ -202,7 +203,7 @@ pub fn sliceByteRanges(
         const dim: usize = shape[i];
 
         if (i >= slices.len) {
-            try rev_shape.append(allocator, dim);
+            try rev_shape.push(dim);
         } else {
             const sl = slices[i];
             let start: usize = 0;
@@ -225,7 +226,7 @@ pub fn sliceByteRanges(
             }
 
             if (sl.kind != TensorIndexerKind.Select) {
-                try rev_shape.append(allocator, divCeilUsize(stop - start, step));
+                try rev_shape.push(divCeilUsize(stop - start, step));
             }
 
             if (indices.items.len == 0) {
@@ -253,9 +254,8 @@ pub fn sliceByteRanges(
                 }
             } else {
                 const count: usize = divCeilUsize(stop - start, step);
-                let new_indices: std.ArrayListUnmanaged(ByteRange) = .empty;
-                errdefer new_indices.deinit(allocator);
-                try new_indices.ensureTotalCapacity(allocator, count * indices.items.len);
+                let new_indices = ManagedVec<ByteRange>.init(allocator);
+                try new_indices.reserve(count * indices.items.len);
 
                 let n: usize = start;
                 while (n < stop) {
@@ -287,7 +287,7 @@ pub fn sliceByteRanges(
     }
 
     // Reverse `rev_shape` into final `newshape`.
-    let newshape = try allocator.alloc(usize, rev_shape.items.len);
+    let newshape = try unsafe { allocator.alloc(usize, rev_shape.items.len) };
     for (k of 0..rev_shape.items.len) {
         newshape[k] = rev_shape.items[rev_shape.items.len - 1 - k];
     }
@@ -326,8 +326,8 @@ pub struct SliceIterator {
     }
 
     pub fn deinit(*_) {
-        if (_.ranges.len > 0) _.allocator.free(_.ranges);
-        if (_.shape.len > 0) _.allocator.free(_.shape);
+        if (_.ranges.len > 0) unsafe { _.allocator.free(_.ranges); }
+        if (_.shape.len > 0) unsafe { _.allocator.free(_.shape); }
         _.ranges = @as([]ByteRange, &.{});
         _.shape = @as([]usize, &.{});
     }
@@ -357,7 +357,7 @@ pub struct SliceIterator {
     /// Materialize all remaining chunks into a single dense owned byte buffer.
     pub fn collectBytes(*_, allocator: std.mem.Allocator): ![]u8 {
         const total: usize = _.remainingByteLen();
-        let out = try allocator.alloc(u8, total);
+        let out = try unsafe { allocator.alloc(u8, total) };
         let pos: usize = 0;
         while (chunk := _.next()) {
             @memcpy(out[pos..(pos + chunk.len)], chunk);

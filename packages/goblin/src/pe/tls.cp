@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/tls.cp — PE Thread Local Storage (TLS) Directory
 
 import { GoblinError } from "../error.cp";
@@ -92,8 +93,7 @@ pub struct TlsData {
             }
         }
 
-        let callbacks = std.ArrayListUnmanaged(u64).empty;
-        errdefer callbacks.deinit(allocator);
+        let callbacks = ManagedVec<u64>.init(allocator);
         if (dir.address_of_callbacks >= image_base and dir.address_of_callbacks != 0) {
             const cb_rva: usize = @intCast(dir.address_of_callbacks - image_base);
             if (cboff := findOffset(cb_rva, sections, file_alignment, opts)) {
@@ -105,7 +105,7 @@ pub struct TlsData {
                     else
                         @as(u64, try preadU32(bytes, cur, LE));
                     if (va == 0) break;
-                    callbacks.append(allocator, va) catch return GoblinError.OutOfMemory;
+                    callbacks.push(va) catch return GoblinError.OutOfMemory;
                     cur += step;
                 }
             }

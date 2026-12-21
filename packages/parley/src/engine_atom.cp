@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Source: /data/dev/capsurf/vendor/parley/parley_engine/src/shape/{atom,cluster,data,cache}.rs
 // Copyright 2025-2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -2094,12 +2095,12 @@ pub struct ShapeInstanceId {
 
     /// Clones a borrowed [`ShapeInstanceKey`] into an owned `ShapeInstanceId`.
     static fn fromKey(allocator: std.mem.Allocator, key: ShapeInstanceKey): ShapeInstanceId! {
-        let vars: std.ArrayList(FontVariation) = .empty;
+        let vars = ManagedVec<FontVariation>.init(allocator);
         if (key.variations.len > 0) {
-            try vars.ensureTotalCapacity(allocator, key.variations.len);
+            try vars.reserve(key.variations.len);
             let i: usize = 0;
             while (i < key.variations.len) {
-                try vars.append(allocator, key.variations[i]);
+                try vars.push(key.variations[i]);
                 i += 1;
             }
         }

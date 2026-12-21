@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 export {
     MAX_IFRAME_FALLBACK_DEPTH,
     SanitizeError,
@@ -94,7 +96,7 @@ struct Frame {
     media_children_count: usize = 0,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tag);
+        unsafe { alloc.free(_.tag); }
         _.text.deinit(alloc);
     }
 }
@@ -106,10 +108,10 @@ struct ParsedTag {
     attrs: std.ArrayList(HtmlAttr) = std.ArrayList(HtmlAttr).empty,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         for (i of 0.._.attrs.items.len) {
-            alloc.free(_.attrs.items[i].name);
-            alloc.free(_.attrs.items[i].value);
+            unsafe { alloc.free(_.attrs.items[i].name); }
+            unsafe { alloc.free(_.attrs.items[i].value); }
         }
         _.attrs.deinit(alloc);
     }
@@ -191,7 +193,7 @@ fn parseTagAt(alloc: std.mem.Allocator, input: []const u8, start: usize, options
     while (i < input.len and !isAsciiSpace(input[i]) and input[i] != '>' and input[i] != '/') i += 1;
     const raw_name = input[name_start..i];
     const lower_name = if (options.xml_mode)
-        (alloc.dupe(u8, raw_name) catch return SanitizeError.OutOfMemory)
+        (unsafe { alloc.dupe(u8, raw_name) } catch return SanitizeError.OutOfMemory)
     else
         try toLowerAlloc(alloc, raw_name);
 
@@ -226,14 +228,14 @@ fn parseTagAt(alloc: std.mem.Allocator, input: []const u8, start: usize, options
         }
         const raw_aname = input[aname_start..i];
         const aname = if (options.xml_mode)
-            (alloc.dupe(u8, raw_aname) catch return SanitizeError.OutOfMemory)
+            (unsafe { alloc.dupe(u8, raw_aname) } catch return SanitizeError.OutOfMemory)
         else
             try toLowerAlloc(alloc, raw_aname);
 
         while (i < input.len and isAsciiSpace(input[i])) i += 1;
         let has_value = false;
-        let aval: []u8 = alloc.alloc(u8, 0) catch {
-            alloc.free(aname);
+        let aval: []u8 = unsafe { alloc.alloc(u8, 0) } catch {
+            unsafe { alloc.free(aname); }
             return SanitizeError.OutOfMemory;
         };
 
@@ -254,28 +256,28 @@ fn parseTagAt(alloc: std.mem.Allocator, input: []const u8, start: usize, options
                 while (i < input.len and !isAsciiSpace(input[i]) and input[i] != '>') i += 1;
                 raw_val = input[vstart..i];
             }
-            alloc.free(aval);
+            unsafe { alloc.free(aval); }
             aval = if (options.decode_entities)
                 (unescapeHtmlAlloc(alloc, raw_val) catch |e| {
-                    alloc.free(aname);
+                    unsafe { alloc.free(aname); }
                     return e;
                 })
             else
-                (alloc.dupe(u8, raw_val) catch {
-                    alloc.free(aname);
+                (unsafe { alloc.dupe(u8, raw_val) } catch {
+                    unsafe { alloc.free(aname); }
                     return SanitizeError.OutOfMemory;
                 });
         }
 
         if (!is_closing) {
             parsed.attrs.append(alloc, HtmlAttr{ .name = aname, .value = aval, .has_value = has_value }) catch {
-                alloc.free(aname);
-                alloc.free(aval);
+                unsafe { alloc.free(aname); }
+                unsafe { alloc.free(aval); }
                 return SanitizeError.OutOfMemory;
             };
         } else {
-            alloc.free(aname);
-            alloc.free(aval);
+            unsafe { alloc.free(aname); }
+            unsafe { alloc.free(aval); }
         }
     }
 
@@ -311,22 +313,21 @@ fn sanitizeHtmlInternal(
     iframe_fallback_depth: usize,
 ): ([]u8) ! SanitizeError {
     if (dirty.len == 0) {
-        return alloc.alloc(u8, 0) catch return SanitizeError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return SanitizeError.OutOfMemory;
     }
 
     const work_html = if (!options.xml_mode)
         try replaceCdataOutsideXml(alloc, dirty)
     else
-        (alloc.dupe(u8, dirty) catch return SanitizeError.OutOfMemory);
-    defer alloc.free(work_html);
+        (unsafe { alloc.dupe(u8, dirty) } catch return SanitizeError.OutOfMemory);
+    defer { unsafe { alloc.free(work_html); } }
 
-    let result = std.ArrayList(u8).empty;
-    errdefer result.deinit(alloc);
+    let result = OwnedBytes.init(alloc);
 
-    let stack = std.ArrayList(Frame).empty;
+    let stack = ManagedVec<Frame>.init(alloc);
     defer {
         for (s of 0..stack.items.len) stack.items[s].deinit(alloc);
-        stack.deinit(alloc);
+        stack.deinit();
     }
 
     let skip_map_depth: usize = 0;
@@ -379,15 +380,15 @@ fn sanitizeHtmlInternal(
                     }
 
                     // Apply transformTags
-                    let eff_name = alloc.dupe(u8, tag.name) catch return SanitizeError.OutOfMemory;
-                    defer alloc.free(eff_name);
+                    let eff_name = unsafe { alloc.dupe(u8, tag.name) } catch return SanitizeError.OutOfMemory;
+                    defer { unsafe { alloc.free(eff_name); } }
                     if (tr := findTransform(tag.name, options)) {
-                        alloc.free(eff_name);
-                        eff_name = alloc.dupe(u8, tr.to_tag) catch return SanitizeError.OutOfMemory;
+                        unsafe { alloc.free(eff_name); }
+                        eff_name = unsafe { alloc.dupe(u8, tr.to_tag) } catch return SanitizeError.OutOfMemory;
                         if (!tr.merge_attribs) {
                             for (a of 0..tag.attrs.items.len) {
-                                alloc.free(tag.attrs.items[a].name);
-                                alloc.free(tag.attrs.items[a].value);
+                                unsafe { alloc.free(tag.attrs.items[a].name); }
+                                unsafe { alloc.free(tag.attrs.items[a].value); }
                             }
                             tag.attrs.clearRetainingCapacity();
                         }
@@ -396,22 +397,22 @@ fn sanitizeHtmlInternal(
                             let replaced = false;
                             for (k of 0..tag.attrs.items.len) {
                                 if (std.mem.eql(u8, tag.attrs.items[k].name, sa.name)) {
-                                    alloc.free(tag.attrs.items[k].value);
-                                    tag.attrs.items[k].value = alloc.dupe(u8, sa.value) catch return SanitizeError.OutOfMemory;
+                                    unsafe { alloc.free(tag.attrs.items[k].value); }
+                                    tag.attrs.items[k].value = unsafe { alloc.dupe(u8, sa.value) } catch return SanitizeError.OutOfMemory;
                                     tag.attrs.items[k].has_value = true;
                                     replaced = true;
                                     break;
                                 }
                             }
                             if (!replaced) {
-                                const k_dup = alloc.dupe(u8, sa.name) catch return SanitizeError.OutOfMemory;
-                                const v_dup = alloc.dupe(u8, sa.value) catch {
-                                    alloc.free(k_dup);
+                                const k_dup = unsafe { alloc.dupe(u8, sa.name) } catch return SanitizeError.OutOfMemory;
+                                const v_dup = unsafe { alloc.dupe(u8, sa.value) } catch {
+                                    unsafe { alloc.free(k_dup); }
                                     return SanitizeError.OutOfMemory;
                                 };
                                 tag.attrs.append(alloc, HtmlAttr{ .name = k_dup, .value = v_dup, .has_value = true }) catch {
-                                    alloc.free(k_dup);
-                                    alloc.free(v_dup);
+                                    unsafe { alloc.free(k_dup); }
+                                    unsafe { alloc.free(v_dup); }
                                     return SanitizeError.OutOfMemory;
                                 };
                             }
@@ -459,23 +460,23 @@ fn sanitizeHtmlInternal(
                         if (options.disallowed_tags_mode == DisallowedTagsMode.Escape or
                             options.disallowed_tags_mode == DisallowedTagsMode.RecursiveEscape)
                         {
-                            result.appendSlice(alloc, "&lt;") catch return SanitizeError.OutOfMemory;
-                            result.appendSlice(alloc, eff_name) catch return SanitizeError.OutOfMemory;
+                            result.appendSlice("&lt;") catch return SanitizeError.OutOfMemory;
+                            result.appendSlice(eff_name) catch return SanitizeError.OutOfMemory;
                             for (a of 0..tag.attrs.items.len) {
                                 const attr = tag.attrs.items[a];
                                 if (!isValidHtmlAttributeName(attr.name)) continue;
-                                result.append(alloc, ' ') catch return SanitizeError.OutOfMemory;
-                                result.appendSlice(alloc, attr.name) catch return SanitizeError.OutOfMemory;
+                                result.appendByte(' ') catch return SanitizeError.OutOfMemory;
+                                result.appendSlice(attr.name) catch return SanitizeError.OutOfMemory;
                                 if (attr.has_value) {
                                     const esc_v = try escapeHtmlAlloc(alloc, attr.value, true);
-                                    defer alloc.free(esc_v);
-                                    result.appendSlice(alloc, "=\"") catch return SanitizeError.OutOfMemory;
-                                    result.appendSlice(alloc, esc_v) catch return SanitizeError.OutOfMemory;
-                                    result.append(alloc, '"') catch return SanitizeError.OutOfMemory;
+                                    defer { unsafe { alloc.free(esc_v); } }
+                                    result.appendSlice("=\"") catch return SanitizeError.OutOfMemory;
+                                    result.appendSlice(esc_v) catch return SanitizeError.OutOfMemory;
+                                    result.appendByte('"') catch return SanitizeError.OutOfMemory;
                                 }
                             }
-                            if (is_self_closing) result.appendSlice(alloc, " /") catch return SanitizeError.OutOfMemory;
-                            result.appendSlice(alloc, "&gt;") catch return SanitizeError.OutOfMemory;
+                            if (is_self_closing) result.appendSlice(" /") catch return SanitizeError.OutOfMemory;
+                            result.appendSlice("&gt;") catch return SanitizeError.OutOfMemory;
                             if (!is_self_closing) skip_map_depth += 1;
                             continue;
                         }
@@ -530,9 +531,9 @@ fn sanitizeHtmlInternal(
                         } else if (std.mem.eql(u8, attr.name, "style") and options.parse_style_attributes) {
                             final_val = try filterStyleAttribute(alloc, eff_name, attr.value, options.allowed_styles);
                         } else {
-                            final_val = alloc.dupe(u8, attr.value) catch return SanitizeError.OutOfMemory;
+                            final_val = unsafe { alloc.dupe(u8, attr.value) } catch return SanitizeError.OutOfMemory;
                         }
-                        defer alloc.free(final_val);
+                        defer { unsafe { alloc.free(final_val); } }
 
                         if (final_val.len == 0 and !listContains(options.allowed_empty_attributes, attr.name)) {
                             if (listContains(options.non_boolean_attributes, attr.name) or attr.has_value) {
@@ -544,7 +545,7 @@ fn sanitizeHtmlInternal(
                         result.appendSlice(alloc, attr.name) catch return SanitizeError.OutOfMemory;
                         if (final_val.len > 0 or listContains(options.allowed_empty_attributes, attr.name)) {
                             const esc_v = try escapeHtmlAlloc(alloc, final_val, true);
-                            defer alloc.free(esc_v);
+                            defer { unsafe { alloc.free(esc_v); } }
                             result.appendSlice(alloc, "=\"") catch return SanitizeError.OutOfMemory;
                             result.appendSlice(alloc, esc_v) catch return SanitizeError.OutOfMemory;
                             result.append(alloc, '"') catch return SanitizeError.OutOfMemory;
@@ -563,14 +564,14 @@ fn sanitizeHtmlInternal(
                         }
                     } else {
                         result.append(alloc, '>') catch return SanitizeError.OutOfMemory;
-                        const frame_name = alloc.dupe(u8, eff_name) catch return SanitizeError.OutOfMemory;
+                        const frame_name = unsafe { alloc.dupe(u8, eff_name) } catch return SanitizeError.OutOfMemory;
                         stack.append(alloc, Frame{
                             .tag = frame_name,
                             .tag_position = tag_pos,
                             .opening_tag_length = result.items.len - tag_pos,
                             .attrib_count = kept_attrs,
                         }) catch {
-                            alloc.free(frame_name);
+                            unsafe { alloc.free(frame_name); }
                             return SanitizeError.OutOfMemory;
                         };
                         depth += 1;
@@ -654,23 +655,23 @@ fn sanitizeHtmlInternal(
         const decoded_text = if (options.decode_entities)
             try unescapeHtmlAlloc(alloc, raw_text)
         else
-            (alloc.dupe(u8, raw_text) catch return SanitizeError.OutOfMemory);
-        defer alloc.free(decoded_text);
+            (unsafe { alloc.dupe(u8, raw_text) } catch return SanitizeError.OutOfMemory);
+        defer { unsafe { alloc.free(decoded_text); } }
 
         if (in_discarded_iframe and iframe_fallback_depth < MAX_IFRAME_FALLBACK_DEPTH) {
             const sub = try sanitizeHtmlInternal(alloc, decoded_text, options, depth, iframe_fallback_depth + 1);
-            defer alloc.free(sub);
+            defer { unsafe { alloc.free(sub); } }
             result.appendSlice(alloc, sub) catch return SanitizeError.OutOfMemory;
             continue;
         }
 
         let escaped = try escapeHtmlAlloc(alloc, decoded_text, false);
-        defer alloc.free(escaped);
+        defer { unsafe { alloc.free(escaped); } }
 
         const parent_tag: []const u8 = if (stack.items.len > 0) stack.items[stack.items.len - 1].tag else "";
         if (tf := options.text_filter) {
             const filtered = try tf(alloc, escaped, parent_tag);
-            defer alloc.free(filtered);
+            defer { unsafe { alloc.free(filtered); } }
             result.appendSlice(alloc, filtered) catch return SanitizeError.OutOfMemory;
             if (stack.items.len > 0) {
                 stack.items[stack.items.len - 1].text.appendSlice(alloc, filtered) catch return SanitizeError.OutOfMemory;

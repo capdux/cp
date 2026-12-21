@@ -1,6 +1,8 @@
 // Source: npm/style-mod@4.1.5 (https://code.haverbeke.berlin/marijn/style-mod, MIT) | Upstream LOC: 202 -> CP LOC: 223 (110.4%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 const NAME_PREFIX: []const u8 = "\xcd\xbc"; // U+037C
 let g_name_counter: std.atomic.Value(u64) = std.atomic.Value(u64).init(1);
 
@@ -28,9 +30,9 @@ pub struct StyleOptions { prefix: ([]const u8)? = null; }
 
 pub fn splitSelector(alloc: std.mem.Allocator, selector: []const u8): ![][]u8 {
     let result: std.ArrayList([]u8) = .empty;
-    errdefer { for (s of result.items) alloc.free(s); result.deinit(alloc); }
+    errdefer { for (s of result.items) unsafe { alloc.free(s); } result.deinit(alloc); }
     if (selector.len > 0 && selector[0] == '@') {
-        try result.append(alloc, try alloc.dupe(u8, selector));
+        try result.append(alloc, try unsafe { alloc.dupe(u8, selector) });
         return result.toOwnedSlice(alloc);
     }
     let depth: usize = 0;
@@ -53,7 +55,7 @@ pub fn splitSelector(alloc: std.mem.Allocator, selector: []const u8): ![][]u8 {
             if (depth > 0) depth -= 1;
         } else if (next == ',' && depth == 0 && in_str == 0) {
             const end = if (last_non_space > cut) last_non_space else cut;
-            try result.append(alloc, try alloc.dupe(u8, selector[cut..end]));
+            try result.append(alloc, try unsafe { alloc.dupe(u8, selector[cut..end]) });
             cut = i + 1;
         }
         if (next != ' ' && next != '\t' && next != '\n' && next != '\r') last_non_space = i + 1
@@ -61,30 +63,29 @@ pub fn splitSelector(alloc: std.mem.Allocator, selector: []const u8): ![][]u8 {
         i += 1;
     }
     const end = if (last_non_space > cut) last_non_space else cut;
-    try result.append(alloc, try alloc.dupe(u8, selector[cut..end]));
+    try result.append(alloc, try unsafe { alloc.dupe(u8, selector[cut..end]) });
     return result.toOwnedSlice(alloc);
 }
 
 fn freeSlices(alloc: std.mem.Allocator, slices: [][]u8) {
-    for (s of slices) alloc.free(s);
-    alloc.free(slices);
+    for (s of slices) unsafe { alloc.free(s); }
+    unsafe { alloc.free(slices); }
 }
 
 fn formatPropName(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    if (std.mem.startsWith(u8, raw, "--")) return try alloc.dupe(u8, raw);
+    if (std.mem.startsWith(u8, raw, "--")) return try unsafe { alloc.dupe(u8, raw) };
     const base = if (u := std.mem.indexOfScalar(u8, raw, '_')) raw[0..u] else raw;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (ch of base) {
-        if (ch >= 'A' && ch <= 'Z') { try out.append(alloc, '-'); try out.append(alloc, ch + 32); }
-        else try out.append(alloc, ch);
+        if (ch >= 'A' && ch <= 'Z') { try out.appendByte('-'); try out.appendByte(ch + 32); }
+        else try out.appendByte(ch);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn expandAmpersand(alloc: std.mem.Allocator, prop: []const u8, parents: []const []const u8): ![][]u8 {
     let out: std.ArrayList([]u8) = .empty;
-    errdefer { for (s of out.items) alloc.free(s); out.deinit(alloc); }
+    errdefer { for (s of out.items) unsafe { alloc.free(s); } out.deinit(alloc); }
     let it = std.mem.splitScalar(u8, prop, ',');
     while (raw_part := it.next()) {
         const part = std.mem.trimStart(u8, raw_part, " \t");
@@ -92,7 +93,7 @@ fn expandAmpersand(alloc: std.mem.Allocator, prop: []const u8, parents: []const 
             if (amp := std.mem.indexOfScalar(u8, part, '&')) {
                 try out.append(alloc, try std.mem.concat(alloc, u8, &.{ part[0..amp], sel, part[amp + 1..] }));
             } else {
-                try out.append(alloc, try alloc.dupe(u8, part));
+                try out.append(alloc, try unsafe { alloc.dupe(u8, part) });
             }
         }
     }
@@ -115,7 +116,7 @@ fn renderRule(
         return;
     }
     let local: std.ArrayList([]u8) = .empty;
-    defer { for (s of local.items) alloc.free(s); local.deinit(alloc); }
+    defer { for (s of local.items) unsafe { alloc.free(s); } local.deinit(alloc); }
     for (entry of entries) {
         if (std.mem.indexOfScalar(u8, entry.key, '&') != null) {
             const expanded = try expandAmpersand(alloc, entry.key, selectors);
@@ -128,7 +129,7 @@ fn renderRule(
             try renderRule(alloc, sub_sels, entry.children, entry.kind == StyleEntryKind.AtEmpty, &local, keyframes, opts);
         } else {
             const pname = try formatPropName(alloc, entry.key);
-            defer alloc.free(pname);
+            defer { unsafe { alloc.free(pname); } }
             try local.append(alloc, try std.mem.concat(alloc, u8, &.{ pname, ": ", entry.value, ";" }));
         }
     }
@@ -165,7 +166,7 @@ pub struct StyleModule {
         return m;
     }
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (r of _.rules.items) alloc.free(r);
+        for (r of _.rules.items) unsafe { alloc.free(r); }
         _.rules.deinit(alloc);
     }
     pub fn getRules(alloc: std.mem.Allocator): ![]u8 {
@@ -178,7 +179,7 @@ pub struct StyleModule {
         let v = id;
         let len: usize = 0;
         while (v > 0 || len == 0) { digits[len] = alphabet[@as(usize, @intCast(v % 36))]; len += 1; v /= 36; }
-        let out = try alloc.alloc(u8, NAME_PREFIX.len + len);
+        let out = try unsafe { alloc.alloc(u8, NAME_PREFIX.len + len) };
         @memcpy(out[0..NAME_PREFIX.len], NAME_PREFIX);
         for (i of 0..len) out[NAME_PREFIX.len + i] = digits[len - 1 - i];
         return out;
@@ -190,10 +191,10 @@ pub struct StyleSet {
     nonce: ([]u8)? = null;
 
     pub static fn init(): StyleSet { return StyleSet {}; }
-    pub fn deinit(*_, alloc: std.mem.Allocator) { _.modules.deinit(alloc); if (n := _.nonce) alloc.free(n); }
+    pub fn deinit(*_, alloc: std.mem.Allocator) { _.modules.deinit(alloc); if (n := _.nonce) unsafe { alloc.free(n); } }
     pub fn setNonce(*_, alloc: std.mem.Allocator, value: []const u8): !void {
-        if (old := _.nonce) { if (std.mem.eql(u8, old, value)) return; alloc.free(old); }
-        _.nonce = try alloc.dupe(u8, value);
+        if (old := _.nonce) { if (std.mem.eql(u8, old, value)) return; unsafe { alloc.free(old); } }
+        _.nonce = try unsafe { alloc.dupe(u8, value) };
     }
     pub fn mount(*_, alloc: std.mem.Allocator, mods: []const *const StyleModule): !bool {
         let j: usize = 0;
@@ -210,14 +211,13 @@ pub struct StyleSet {
         return changed;
     }
     pub fn renderText(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (m of _.modules.items) {
             const rules_text = try m.getRules(alloc);
-            defer alloc.free(rules_text);
-            try out.appendSlice(alloc, rules_text);
-            try out.append(alloc, '\n');
+            defer { unsafe { alloc.free(rules_text); } }
+            try out.appendSlice(rules_text);
+            try out.appendByte('\n');
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

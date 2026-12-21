@@ -1,5 +1,7 @@
 // tikv_jemalloc_ctl::keys — Name, Mib, MibStr, and hierarchical MIB lookup/translation (src/keys.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JemallocError } from "./error.cp";
 
 /// Maximum numeric MIB depth supported by jemalloc (`[usize; 8]`).
@@ -14,7 +16,7 @@ pub struct Name {
         if (trimmed.len == 0) return JemallocError.InvalidKeyName;
         if (std.mem.indexOfScalar(u8, trimmed, 0) != null) return JemallocError.InvalidKeyName;
         if (trimmed[0] == '.' or trimmed[trimmed.len - 1] == '.') return JemallocError.InvalidKeyName;
-        return .{ .raw = try allocator.dupe(u8, trimmed) };
+        return .{ .raw = try unsafe { allocator.dupe(u8, trimmed) } };
     }
 
     pub fn asStr(): []const u8 {
@@ -38,11 +40,11 @@ pub struct Name {
     }
 
     pub fn clone(allocator: std.mem.Allocator): !Name {
-        return .{ .raw = try allocator.dupe(u8, _.raw) };
+        return .{ .raw = try unsafe { allocator.dupe(u8, _.raw) } };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.raw);
+        unsafe { allocator.free(_.raw); }
     }
 }
 
@@ -86,18 +88,17 @@ pub struct Mib {
     }
 
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.append(allocator, '[');
+        let out = OwnedBytes.init(allocator);
+        try out.appendByte('[');
         let i: usize = 0;
         while (i < _.len) : (i += 1) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             const num = try std.fmt.allocPrint(allocator, "{d}", .{_.ids[i]});
-            defer allocator.free(num);
-            try out.appendSlice(allocator, num);
+            defer { unsafe { allocator.free(num); } }
+            try out.appendSlice(num);
         }
-        try out.append(allocator, ']');
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte(']');
+        return try out.toOwnedSlice();
     }
 }
 
@@ -107,7 +108,7 @@ pub struct MibMapping {
     pub mib: Mib,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -165,7 +166,7 @@ pub struct MibTable {
         }
 
         try _.entries.append(allocator, .{
-            .name = try allocator.dupe(u8, clean),
+            .name = try unsafe { allocator.dupe(u8, clean) },
             .mib = mib,
         });
         return mib;

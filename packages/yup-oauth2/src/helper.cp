@@ -1,6 +1,8 @@
 // Helper utilities: JSON helpers, form-urlencoded codec, scope normalization, file I/O, PEM/DER helpers
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { hexCharUpper, hexVal, isSpace, strEq, trim } from "cap:ascii";
 import { Base64Variant, decodeAlloc } from "cap:base64";
 import { exists, readFileSync, writeFileSync } from "cap:fs";
@@ -19,8 +21,8 @@ pub struct OwnedFormPair {
     value: []u8 = [],
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.key = [];
         _.value = [];
     }
@@ -28,11 +30,11 @@ pub struct OwnedFormPair {
 
 /// Joins a slice of strings with `separator` (matches upstream `helper::join`).
 pub fn joinStrings(alloc: std.mem.Allocator, pieces: []const ([]const u8), separator: []const u8): ([]u8)! {
-    if (pieces.len == 0) return alloc.alloc(u8, 0);
+    if (pieces.len == 0) return unsafe { alloc.alloc(u8, 0) };
     let total: usize = separator.len * (pieces.len - 1);
     for (p of pieces) total += p.len;
 
-    let out = alloc.alloc(u8, total)?;
+    let out = unsafe { alloc.alloc(u8, total) }?;
     let pos: usize = 0;
     let idx: usize = 0;
     while (idx < pieces.len) : (idx += 1) {
@@ -51,9 +53,9 @@ pub fn joinStrings(alloc: std.mem.Allocator, pieces: []const ([]const u8), separ
 
 /// Normalizes a list of scopes by sorting lexicographically and deduplicating.
 pub fn normalizeScopes(alloc: std.mem.Allocator, scopes: []const ([]const u8)): ([][]const u8)! {
-    if (scopes.len == 0) return alloc.alloc([]const u8, 0);
-    let tmp = alloc.alloc([]const u8, scopes.len)?;
-    defer alloc.free(tmp);
+    if (scopes.len == 0) return unsafe { alloc.alloc([]const u8, 0) };
+    let tmp = unsafe { alloc.alloc([]const u8, scopes.len) }?;
+    defer { unsafe { alloc.free(tmp); } }
     for (i of 0..scopes.len) tmp[i] = scopes[i];
 
     let a: usize = 1;
@@ -75,7 +77,7 @@ pub fn normalizeScopes(alloc: std.mem.Allocator, scopes: []const ([]const u8)): 
             w += 1;
         }
     }
-    let result = alloc.alloc([]const u8, w)?;
+    let result = unsafe { alloc.alloc([]const u8, w) }?;
     for (k of 0..w) result[k] = tmp[k];
     return result;
 }
@@ -103,43 +105,41 @@ pub fn appendFormEncoded(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: [
 
 /// Encodes key-value pairs as `application/x-www-form-urlencoded`.
 pub fn formUrlEncodePairs(alloc: std.mem.Allocator, pairs: []const FormPair): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     for (idx of 0..pairs.len) {
-        if (idx > 0) buf.append(alloc, '&')?;
+        if (idx > 0) buf.appendByte('&')?;
         appendFormEncoded(alloc, *buf, pairs[idx].key)?;
-        buf.append(alloc, '=')?;
+        buf.appendByte('=')?;
         appendFormEncoded(alloc, *buf, pairs[idx].value)?;
     }
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 /// Decodes a single `application/x-www-form-urlencoded` component (`+` -> space, `%XX` -> byte).
 pub fn formUrlDecodeComponent(alloc: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const b = input[i];
         if (b == '+') {
-            buf.append(alloc, ' ')?;
+            buf.appendByte(' ')?;
             i += 1;
         } else if (b == '%' && i + 2 < input.len) {
             const hi = hexVal(input[i + 1]);
             const lo = hexVal(input[i + 2]);
             if (hi != null && lo != null) {
-                buf.append(alloc, (hi.? << 4) | lo.?)?;
+                buf.appendByte((hi.? << 4) | lo.?)?;
                 i += 3;
             } else {
-                buf.append(alloc, b)?;
+                buf.appendByte(b)?;
                 i += 1;
             }
         } else {
-            buf.append(alloc, b)?;
+            buf.appendByte(b)?;
             i += 1;
         }
     }
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 /// Parses an `application/x-www-form-urlencoded` query/body string into owned key-value pairs.
@@ -162,7 +162,7 @@ pub fn formUrlDecodePairs(alloc: std.mem.Allocator, query: []const u8): ([]Owned
             const raw_k = if (eq := eq_pos) seg[0..eq] else seg;
             const raw_v = if (eq := eq_pos) seg[eq + 1 ..] else "";
             const k = formUrlDecodeComponent(alloc, raw_k)?;
-            errdefer alloc.free(k);
+            errdefer { unsafe { alloc.free(k); } }
             const v = formUrlDecodeComponent(alloc, raw_v)?;
             list.append(alloc, OwnedFormPair{ key: k, value: v })?;
         }
@@ -277,7 +277,7 @@ pub fn parseApplicationSecret(alloc: std.mem.Allocator, secret_bytes: []const u8
 /// Reads an ApplicationSecret from a JSON file on disk.
 pub fn readApplicationSecret(alloc: std.mem.Allocator, path: []const u8): ApplicationSecret! {
     const data = readFileBytes(alloc, path)?;
-    defer alloc.free(data);
+    defer { unsafe { alloc.free(data); } }
     return parseApplicationSecret(alloc, data);
 }
 
@@ -285,7 +285,7 @@ pub fn readApplicationSecret(alloc: std.mem.Allocator, path: []const u8): Applic
 pub fn readFileBytes(alloc: std.mem.Allocator, path: []const u8): ([]u8)! {
     if (!exists(path)) return OAuthErr.LowLevelError;
     const raw = readFileSync(path);
-    return alloc.dupe(u8, raw);
+    return unsafe { alloc.dupe(u8, raw) };
 }
 
 /// Writes bytes to a file on disk via `cap:fs`.
@@ -302,8 +302,8 @@ pub struct DecodedPemKey {
     fn isPkcs1Rsa(): bool { return strEq(_.label, "RSA PRIVATE KEY"); }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.label.len > 0) alloc.free(_.label);
-        if (_.der.len > 0) alloc.free(_.der);
+        if (_.label.len > 0) unsafe { alloc.free(_.label); }
+        if (_.der.len > 0) unsafe { alloc.free(_.der); }
         _.label = [];
         _.der = [];
     }
@@ -393,15 +393,14 @@ pub fn parsePemPrivateKey(alloc: std.mem.Allocator, pem_text: []const u8): Decod
     const raw_body = trimmed[body_start .. body_start + end_rel];
 
     // Strip ASCII whitespace from base64 body before decoding.
-    let clean_b64 = std.ArrayList(u8).empty;
-    defer clean_b64.deinit(alloc);
+    let clean_b64 = OwnedBytes.init(alloc);
     for (b of raw_body) {
-        if (!isSpace(b)) clean_b64.append(alloc, b)?;
+        if (!isSpace(b)) clean_b64.appendByte(b)?;
     }
     if (clean_b64.items.len == 0) return OAuthErr.SigningError;
 
     const der = decodeAlloc(alloc, clean_b64.items, Base64Variant.Standard) catch return OAuthErr.SigningError;
-    errdefer alloc.free(der);
-    const label_copy = alloc.dupe(u8, label)?;
+    errdefer { unsafe { alloc.free(der); } }
+    const label_copy = unsafe { alloc.dupe(u8, label) }?;
     return DecodedPemKey{ label: label_copy, der: der };
 }

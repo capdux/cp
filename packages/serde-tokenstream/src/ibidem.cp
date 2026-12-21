@@ -1,5 +1,7 @@
 // serde_tokenstream::ibidem — TokenStreamWrapper, ParseWrapper<P>, and lightweight syn-style parsers
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { SerdeTokenStreamError, Span } from "./error.cp";
 import { Delimiter, Ident, TokenStream, TokenTree, tokenize } from "./token.cp";
 
@@ -66,17 +68,17 @@ pub struct ParsedPath {
             }
         }
 
-        let segs: std.ArrayList([]u8) = .empty;
+        let segs = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (s of segs.items) allocator.free(s);
-            segs.deinit(allocator);
+            for (s of segs.items) unsafe { allocator.free(s); }
+            segs.deinit();
         }
 
         const start_span = trees[0].span();
         while (idx < trees.len) {
             switch (trees[idx]) {
                 .ident => |id| {
-                    try segs.append(allocator, try allocator.dupe(u8, id.name));
+                    try segs.push(try unsafe { allocator.dupe(u8, id.name) });
                     idx += 1;
                 },
                 else => return SerdeTokenStreamError.ExpectedIdent,
@@ -107,15 +109,14 @@ pub struct ParsedPath {
     }
 
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(allocator);
-        if (_.leading_colon) try buf.appendSlice(allocator, "::");
+        let buf = OwnedBytes.init(allocator);
+        if (_.leading_colon) try buf.appendSlice("::");
         let i: usize = 0;
         while (i < _.segments.items.len) : (i += 1) {
-            if (i > 0) try buf.appendSlice(allocator, "::");
-            try buf.appendSlice(allocator, _.segments.items[i]);
+            if (i > 0) try buf.appendSlice("::");
+            try buf.appendSlice(_.segments.items[i]);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     pub fn segmentCount(): usize {
@@ -123,7 +124,7 @@ pub struct ParsedPath {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (s of _.segments.items) allocator.free(s);
+        for (s of _.segments.items) unsafe { allocator.free(s); }
         _.segments.deinit(allocator);
     }
 }
@@ -187,8 +188,8 @@ pub struct WrapperBridge {
     }
 
     pub fn setParseError(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
-        if (old := _.last_error_msg) allocator.free(old);
-        _.last_error_msg = try allocator.dupe(u8, msg);
+        if (old := _.last_error_msg) unsafe { allocator.free(old); }
+        _.last_error_msg = try unsafe { allocator.dupe(u8, msg) };
     }
 
     pub fn takeParseError(*_): ([]u8)? {
@@ -203,7 +204,7 @@ pub struct WrapperBridge {
             _.staged_tokens = null;
         }
         if (old := _.last_error_msg) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.last_error_msg = null;
         }
     }

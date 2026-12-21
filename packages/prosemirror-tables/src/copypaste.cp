@@ -6,6 +6,8 @@ import { addColumn, addRow } from "./commands.cp";
 import { TableRect , mapSince } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct Area {
     pub width: usize = 0,
     pub height: usize = 0,
@@ -15,7 +17,7 @@ pub struct Area {
         for (i of 0.._.rows.len) {
             _.rows[@as(usize, @intCast(i))].deinit(allocator);
         }
-        if (_.rows.len > 0) allocator.free(_.rows);
+        if (_.rows.len > 0) unsafe { allocator.free(_.rows); }
         _.rows = [];
         _.width = 0;
         _.height = 0;
@@ -79,27 +81,27 @@ pub fn clipCells(
     target_width: usize,
     target_height: usize,
 ): !Area {
-    let out_rows = try allocator.alloc(Fragment, target_height);
+    let out_rows = try unsafe { allocator.alloc(Fragment, target_height) };
     let built: usize = 0;
     errdefer {
         for (i of 0..built) out_rows[@as(usize, @intCast(i))].deinit(allocator);
-        allocator.free(out_rows);
+        unsafe { allocator.free(out_rows); }
     }
 
     let r: usize = 0;
     while (r < target_height) {
         const src_row = area.rows[r % area.height];
-        let cells = std.ArrayList(Node).empty;
+        let cells = ManagedVec<Node>.init(allocator);
         defer {
             for (i of 0..cells.items.len) cells.items[@as(usize, @intCast(i))].deinit(allocator);
-            cells.deinit(allocator);
+            cells.deinit();
         }
         let c: usize = 0;
         while (c < target_width) {
             if (c < src_row.childCount()) {
-                try cells.append(allocator, try src_row.content[c].clone(allocator));
+                try cells.push(try src_row.content[c].clone(allocator));
             } else {
-                try cells.append(allocator, try createEmptyCell(allocator, schema, false));
+                try cells.push(try createEmptyCell(allocator, schema, false));
             }
             c += 1;
         }
@@ -187,7 +189,7 @@ pub fn computeColumnWidths(
 ): ![]usize {
     let map = try TableMap.compute(allocator, table);
     defer map.deinit(allocator);
-    let widths = try allocator.alloc(usize, map.width);
+    let widths = try unsafe { allocator.alloc(usize, map.width) };
     for (i of 0..map.width) widths[@as(usize, @intCast(i))] = default_min_width;
 
     if (map.height > 0) {

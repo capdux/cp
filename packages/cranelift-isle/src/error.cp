@@ -85,12 +85,12 @@ pub struct Diagnostic {
     /// Free all owned memory in this diagnostic.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (msg := _.message) {
-            alloc.free(msg);
+            unsafe { alloc.free(msg); }
             _.message = null;
         }
         _.labels.deinit(alloc);
         for (note of _.notes.items) {
-            alloc.free(note);
+            unsafe { alloc.free(note); }
         }
         _.notes.deinit(alloc);
     }
@@ -98,9 +98,9 @@ pub struct Diagnostic {
     /// Set the diagnostic message (takes ownership of an allocated copy).
     pub fn withMessage(*_, alloc: std.mem.Allocator, msg: []const u8): !void {
         if (old := _.message) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
         }
-        _.message = try alloc.dupe(u8, msg);
+        _.message = try unsafe { alloc.dupe(u8, msg) };
     }
 
     /// Append a label to this diagnostic.
@@ -110,8 +110,8 @@ pub struct Diagnostic {
 
     /// Append a note string to this diagnostic.
     pub fn addNote(*_, alloc: std.mem.Allocator, note: []const u8): !void {
-        const dup = try alloc.dupe(u8, note);
-        errdefer alloc.free(dup);
+        const dup = try unsafe { alloc.dupe(u8, note) };
+        errdefer { unsafe { alloc.free(dup); } }
         try _.notes.append(alloc, dup);
     }
 }
@@ -142,11 +142,11 @@ pub struct IsleError {
     /// Free all heap allocations owned by this error.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (m := _.msg) {
-            alloc.free(m);
+            unsafe { alloc.free(m); }
             _.msg = null;
         }
         if (d := _.io_detail) {
-            alloc.free(d);
+            unsafe { alloc.free(d); }
             _.io_detail = null;
         }
         _.spans.deinit(alloc);
@@ -159,9 +159,9 @@ pub struct IsleError {
 
     /// Construct an `IoError`.
     pub static fn ioError(alloc: std.mem.Allocator, context: []const u8, detail: []const u8): !IsleError {
-        const m = try alloc.dupe(u8, context);
-        errdefer alloc.free(m);
-        const d = try alloc.dupe(u8, detail);
+        const m = try unsafe { alloc.dupe(u8, context) };
+        errdefer { unsafe { alloc.free(m); } }
+        const d = try unsafe { alloc.dupe(u8, detail) };
         return IsleError {
             kind: ErrorKind.IoError,
             msg: m,
@@ -173,7 +173,7 @@ pub struct IsleError {
     pub static fn parseError(alloc: std.mem.Allocator, msg: []const u8, span: Span): !IsleError {
         return IsleError {
             kind: ErrorKind.ParseError,
-            msg: try alloc.dupe(u8, msg),
+            msg: try unsafe { alloc.dupe(u8, msg) },
             span: span,
         };
     }
@@ -182,7 +182,7 @@ pub struct IsleError {
     pub static fn typeError(alloc: std.mem.Allocator, msg: []const u8, span: Span): !IsleError {
         return IsleError {
             kind: ErrorKind.TypeError,
-            msg: try alloc.dupe(u8, msg),
+            msg: try unsafe { alloc.dupe(u8, msg) },
             span: span,
         };
     }
@@ -191,15 +191,15 @@ pub struct IsleError {
     pub static fn unreachableError(alloc: std.mem.Allocator, msg: []const u8, span: Span): !IsleError {
         return IsleError {
             kind: ErrorKind.UnreachableError,
-            msg: try alloc.dupe(u8, msg),
+            msg: try unsafe { alloc.dupe(u8, msg) },
             span: span,
         };
     }
 
     /// Construct an `OverlapError`.
     pub static fn overlapError(alloc: std.mem.Allocator, msg: []const u8, rules: []const Span): !IsleError {
-        const m = try alloc.dupe(u8, msg);
-        errdefer alloc.free(m);
+        const m = try unsafe { alloc.dupe(u8, msg) };
+        errdefer { unsafe { alloc.free(m); } }
         let list = std.ArrayListUnmanaged(Span).empty;
         errdefer list.deinit(alloc);
         try list.appendSlice(alloc, rules);
@@ -214,7 +214,7 @@ pub struct IsleError {
     pub static fn recursionError(alloc: std.mem.Allocator, msg: []const u8, span: Span): !IsleError {
         return IsleError {
             kind: ErrorKind.RecursionError,
-            msg: try alloc.dupe(u8, msg),
+            msg: try unsafe { alloc.dupe(u8, msg) },
             span: span,
         };
     }
@@ -309,25 +309,25 @@ pub struct Errors {
                 },
                 .ParseError => {
                     const m = try std.fmt.allocPrint(alloc, "parse error: {s}", .{msg_slice});
-                    defer alloc.free(m);
+                    defer { unsafe { alloc.free(m); } }
                     try diag.withMessage(alloc, m);
                     try diag.addLabel(alloc, Label.primary(e.span.from_pos.file, e.span));
                 },
                 .TypeError => {
                     const m = try std.fmt.allocPrint(alloc, "type error: {s}", .{msg_slice});
-                    defer alloc.free(m);
+                    defer { unsafe { alloc.free(m); } }
                     try diag.withMessage(alloc, m);
                     try diag.addLabel(alloc, Label.primary(e.span.from_pos.file, e.span));
                 },
                 .UnreachableError => {
                     const m = try std.fmt.allocPrint(alloc, "unreachable rule: {s}", .{msg_slice});
-                    defer alloc.free(m);
+                    defer { unsafe { alloc.free(m); } }
                     try diag.withMessage(alloc, m);
                     try diag.addLabel(alloc, Label.primary(e.span.from_pos.file, e.span));
                 },
                 .OverlapError => {
                     const m = try std.fmt.allocPrint(alloc, "overlap error: {s}", .{msg_slice});
-                    defer alloc.free(m);
+                    defer { unsafe { alloc.free(m); } }
                     try diag.withMessage(alloc, m);
                     if (e.spans.items.len > 0) {
                         try diag.addLabel(alloc, Label.primary(e.spans.items[0].from_pos.file, e.spans.items[0]));
@@ -340,7 +340,7 @@ pub struct Errors {
                 },
                 .RecursionError => {
                     const m = try std.fmt.allocPrint(alloc, "recursion error: {s}", .{msg_slice});
-                    defer alloc.free(m);
+                    defer { unsafe { alloc.free(m); } }
                     try diag.withMessage(alloc, m);
                     try diag.addLabel(alloc, Label.primary(e.span.from_pos.file, e.span));
                 },
@@ -358,7 +358,7 @@ pub struct Errors {
 
         if (_.errors.items.len > 1) {
             const summary = try std.fmt.allocPrint(alloc, "found {d} errors\n", .{_.errors.items.len});
-            defer alloc.free(summary);
+            defer { unsafe { alloc.free(summary); } }
             try out.appendSlice(alloc, summary);
         }
 
@@ -393,7 +393,7 @@ fn emitDiagnostic(
                     "{s}:{d}:{d}: {s}",
                     .{ fname, line0 + 1, col, text[safe_start..safe_end] },
                 );
-                defer alloc.free(line_str);
+                defer { unsafe { alloc.free(line_str); } }
                 try out.appendSlice(alloc, line_str);
                 if (safe_end == safe_start or text[safe_end - 1] != '\n') {
                     try out.append(alloc, '\n');

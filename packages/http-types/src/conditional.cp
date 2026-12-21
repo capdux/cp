@@ -18,6 +18,8 @@ import { HttpDateTime, trimOws } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // ETag (from src/conditional/etag.rs)
 // ============================================================================
@@ -30,13 +32,13 @@ pub struct ETag {
 
     /// Construct a strong `ETag` (e.g. `"xyzzy"`).
     pub static fn strong(allocator: std.mem.Allocator, tag_in: []const u8): !ETag {
-        const dup = try allocator.dupe(u8, tag_in);
+        const dup = try unsafe { allocator.dupe(u8, tag_in) };
         return ETag { tag_str: dup, weak: false, allocator: allocator };
     }
 
     /// Construct a weak `ETag` (e.g. `W/"xyzzy"`).
     pub static fn weakTag(allocator: std.mem.Allocator, tag_in: []const u8): !ETag {
-        const dup = try allocator.dupe(u8, tag_in);
+        const dup = try unsafe { allocator.dupe(u8, tag_in) };
         return ETag { tag_str: dup, weak: true, allocator: allocator };
     }
 
@@ -57,7 +59,7 @@ pub struct ETag {
             if (!(b == 0x21 || (b >= 0x23 && b <= 0x7E) || b >= 0x80)) return null;
             i += 1;
         }
-        const dup = allocator.dupe(u8, inner) catch return null;
+        const dup = unsafe { allocator.dupe(u8, inner) } catch return null;
         return ETag { tag_str: dup, weak: is_weak, allocator: allocator };
     }
 
@@ -67,11 +69,11 @@ pub struct ETag {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.tag_str);
+        unsafe { _.allocator.free(_.tag_str); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !ETag {
-        const dup = try allocator.dupe(u8, _.tag_str);
+        const dup = try unsafe { allocator.dupe(u8, _.tag_str) };
         return ETag { tag_str: dup, weak: _.weak, allocator: allocator };
     }
 
@@ -99,18 +101,17 @@ pub struct ETag {
 
     /// Format as `"tag"` or `W/"tag"`.
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        if (_.weak) try out.appendSlice(allocator, "W/");
-        try out.append(allocator, '"');
-        try out.appendSlice(allocator, _.tag_str);
-        try out.append(allocator, '"');
-        return out.toOwnedSlice(allocator);
+        let out = OwnedBytes.init(allocator);
+        if (_.weak) try out.appendSlice("W/");
+        try out.appendByte('"');
+        try out.appendSlice(_.tag_str);
+        try out.appendByte('"');
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(ETAG, val);
     }
 }
@@ -195,18 +196,17 @@ pub struct ETagList {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        if (_.is_any) return allocator.dupe(u8, "*");
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        if (_.is_any) return unsafe { allocator.dupe(u8, "*") };
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.tags.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             const s = try _.tags.items[i].toHeaderValue(allocator);
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -253,7 +253,7 @@ pub struct IfMatch {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(IF_MATCH, val);
     }
 }
@@ -302,7 +302,7 @@ pub struct IfNoneMatch {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(IF_NONE_MATCH, val);
     }
 }
@@ -336,12 +336,12 @@ pub struct IfModifiedSince {
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
         let buf: [32]u8 = undefined;
-        return allocator.dupe(u8, _.date.formatImf(&buf));
+        return unsafe { allocator.dupe(u8, _.date.formatImf(&buf)) };
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(IF_MODIFIED_SINCE, val);
     }
 }
@@ -371,12 +371,12 @@ pub struct IfUnmodifiedSince {
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
         let buf: [32]u8 = undefined;
-        return allocator.dupe(u8, _.date.formatImf(&buf));
+        return unsafe { allocator.dupe(u8, _.date.formatImf(&buf)) };
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(IF_UNMODIFIED_SINCE, val);
     }
 }
@@ -401,12 +401,12 @@ pub struct LastModified {
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
         let buf: [32]u8 = undefined;
-        return allocator.dupe(u8, _.date.formatImf(&buf));
+        return unsafe { allocator.dupe(u8, _.date.formatImf(&buf)) };
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(LAST_MODIFIED, val);
     }
 }
@@ -498,21 +498,20 @@ pub struct Vary {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        if (_.is_any) return allocator.dupe(u8, "*");
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        if (_.is_any) return unsafe { allocator.dupe(u8, "*") };
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.names.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.names.items[i].asStr());
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.names.items[i].asStr());
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(VARY, val);
     }
 }

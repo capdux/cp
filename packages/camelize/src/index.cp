@@ -1,14 +1,15 @@
 // Source: npm/camelize@1.0.1 (https://github.com/ljharb/camelize, MIT) | Upstream LOC: 61 -> CP LOC: 64 (104.9%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 fn isWordChar(c: u8): bool {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
 
 /// Convert a string to camelCase matching `/[_.-](\w|$)/g`.
 pub fn camelCase(alloc: std.mem.Allocator, str: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < str.len) {
         const c = str[i];
@@ -18,15 +19,15 @@ pub fn camelCase(alloc: std.mem.Allocator, str: []const u8): ![]u8 {
                 continue;
             }
             if (isWordChar(str[i + 1])) {
-                try out.append(alloc, std.ascii.toUpper(str[i + 1]));
+                try out.appendByte(std.ascii.toUpper(str[i + 1]));
                 i += 2;
                 continue;
             }
         }
-        try out.append(alloc, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Recursively walk a `std.json.Value`, transforming all object keys to camelCase.
@@ -51,8 +52,8 @@ pub fn walk(alloc: std.mem.Allocator, val: std.json.Value): !std.json.Value {
             }
             return std.json.Value { .object = next };
         },
-        .string => |s| return std.json.Value { .string = try alloc.dupe(u8, s) },
-        .number_string => |s| return std.json.Value { .number_string = try alloc.dupe(u8, s) },
+        .string => |s| return std.json.Value { .string = try unsafe { alloc.dupe(u8, s) } },
+        .number_string => |s| return std.json.Value { .number_string = try unsafe { alloc.dupe(u8, s) } },
         else => return val,
     }
 }

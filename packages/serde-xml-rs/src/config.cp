@@ -153,14 +153,14 @@ pub struct NamespaceEntry {
     uri: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.prefix);
-        alloc.free(_.uri);
+        unsafe { alloc.free(_.prefix); }
+        unsafe { alloc.free(_.uri); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !NamespaceEntry {
-        const p = try alloc.dupe(u8, _.prefix);
-        errdefer alloc.free(p);
-        const u = try alloc.dupe(u8, _.uri);
+        const p = try unsafe { alloc.dupe(u8, _.prefix) };
+        errdefer { unsafe { alloc.free(p); } }
+        const u = try unsafe { alloc.dupe(u8, _.uri) };
         return NamespaceEntry { prefix: p, uri: u };
     }
 }
@@ -198,16 +198,16 @@ pub struct Namespaces {
     pub fn put(*_, alloc: std.mem.Allocator, prefix: []const u8, uri: []const u8): !void {
         for (i of 0.._.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].prefix, prefix)) {
-                const new_uri = try alloc.dupe(u8, uri);
-                alloc.free(_.entries.items[i].uri);
+                const new_uri = try unsafe { alloc.dupe(u8, uri) };
+                unsafe { alloc.free(_.entries.items[i].uri); }
                 _.entries.items[i].uri = new_uri;
                 return;
             }
         }
-        const dup_prefix = try alloc.dupe(u8, prefix);
-        errdefer alloc.free(dup_prefix);
-        const dup_uri = try alloc.dupe(u8, uri);
-        errdefer alloc.free(dup_uri);
+        const dup_prefix = try unsafe { alloc.dupe(u8, prefix) };
+        errdefer { unsafe { alloc.free(dup_prefix); } }
+        const dup_uri = try unsafe { alloc.dupe(u8, uri) };
+        errdefer { unsafe { alloc.free(dup_uri); } }
         try _.entries.append(alloc, NamespaceEntry { prefix: dup_prefix, uri: dup_uri });
     }
 

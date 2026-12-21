@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const FsConstants = struct {
     pub const F_OK: u32 = 0;
     pub const R_OK: u32 = 4;
@@ -141,12 +143,12 @@ pub struct NetSocket {
     }
 
     pub fn deinit(*_) {
-        if (ra := _.remoteAddress) _.alloc.free(ra);
+        if (ra := _.remoteAddress) unsafe { _.alloc.free(ra); }
     }
 
     pub fn connect(*_, port: u16, host: []const u8): !void {
-        if (old := _.remoteAddress) _.alloc.free(old);
-        _.remoteAddress = try _.alloc.dupe(u8, host);
+        if (old := _.remoteAddress) unsafe { _.alloc.free(old); }
+        _.remoteAddress = try unsafe { _.alloc.dupe(u8, host) };
         _.remotePort = port;
         _.connecting = true;
     }
@@ -182,12 +184,11 @@ pub fn pathIsAbsolute(p: []const u8): bool {
 }
 
 pub fn pathNormalize(alloc: std.mem.Allocator, p: []const u8): ![]u8 {
-    if (p.len == 0) return try alloc.dupe(u8, ".");
+    if (p.len == 0) return try unsafe { alloc.dupe(u8, ".") };
     const is_abs = p[0] == '/';
     const trailing_slash = p.len > 1 and p[p.len - 1] == '/';
 
-    let segs: std.ArrayList([]const u8) = .empty;
-    defer segs.deinit(alloc);
+    let segs = ManagedVec<[]const u8>.init(alloc);
 
     let it = std.mem.splitScalar(u8, p, '/');
     while (seg := it.next()) {
@@ -196,38 +197,36 @@ pub fn pathNormalize(alloc: std.mem.Allocator, p: []const u8): ![]u8 {
             if (segs.items.len > 0 and !std.mem.eql(u8, segs.items[segs.items.len - 1], "..")) {
                 * = segs.pop();
             } else if (!is_abs) {
-                try segs.append(alloc, "..");
+                try segs.push("..");
             }
         } else {
-            try segs.append(alloc, seg);
+            try segs.push(seg);
         }
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    if (is_abs) try out.append(alloc, '/');
+    let out = OwnedBytes.init(alloc);
+    if (is_abs) try out.appendByte('/');
     let idx: usize = 0;
     for (s of segs.items) {
-        if (idx > 0) try out.append(alloc, '/');
-        try out.appendSlice(alloc, s);
+        if (idx > 0) try out.appendByte('/');
+        try out.appendSlice(s);
         idx += 1;
     }
-    if (out.items.len == 0) return try alloc.dupe(u8, ".");
+    if (out.items.len == 0) return try unsafe { alloc.dupe(u8, ".") };
     if (trailing_slash and out.items[out.items.len - 1] != '/') {
-        try out.append(alloc, '/');
+        try out.appendByte('/');
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn pathJoin(alloc: std.mem.Allocator, parts: []const []const u8): ![]u8 {
-    let joined: std.ArrayList(u8) = .empty;
-    defer joined.deinit(alloc);
+    let joined = OwnedBytes.init(alloc);
     for (p of parts) {
         if (p.len == 0) continue;
-        if (joined.items.len > 0) try joined.append(alloc, '/');
-        try joined.appendSlice(alloc, p);
+        if (joined.items.len > 0) try joined.appendByte('/');
+        try joined.appendSlice(p);
     }
-    if (joined.items.len == 0) return try alloc.dupe(u8, ".");
+    if (joined.items.len == 0) return try unsafe { alloc.dupe(u8, ".") };
     return try pathNormalize(alloc, joined.items);
 }
 

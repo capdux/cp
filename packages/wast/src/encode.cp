@@ -282,7 +282,7 @@ pub struct EncodedSection {
     pub data: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 }
 

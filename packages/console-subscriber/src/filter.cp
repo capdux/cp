@@ -44,7 +44,7 @@ pub struct FilterDirective {
     level: LevelFilter = .Info,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.target.len > 0) { alloc.free(_.target); _.target = []; }
+        if (_.target.len > 0) { unsafe { alloc.free(_.target); } _.target = []; }
     }
 
     /// Check if this directive matches a tracing target string (exact match or `target::...` prefix).
@@ -127,7 +127,7 @@ pub struct ConsoleFilter {
             }
         }
         _.directives.append(alloc, FilterDirective{
-            target: alloc.dupe(u8, target)?,
+            target: unsafe { alloc.dupe(u8, target) }?,
             level: level,
         })?;
     }

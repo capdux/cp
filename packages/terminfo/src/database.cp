@@ -2,6 +2,8 @@
 // 1:1 port of terminfo/src/database.rs
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { TerminfoError } from "./error.cp";
 import { Value } from "./capability.cp";
 import { resolveAlias } from "./names.cp";
@@ -34,24 +36,24 @@ pub struct Database {
             return TerminfoError.NotFound;
         }
         const first = term[0];
-        let search: std.ArrayList([]u8) = .empty;
+        let search = ManagedVec<[]u8>.init(allocator);
         defer {
             for (p of search.items) {
-                allocator.free(p);
+                unsafe { allocator.free(p); }
             }
-            search.deinit(allocator);
+            search.deinit();
         }
 
         if (ti_ptr := std.c.getenv("TERMINFO")) {
-            const dup = allocator.dupe(u8, std.mem.span(ti_ptr)) catch return TerminfoError.OutOfMemory;
-            search.append(allocator, dup) catch {
-                allocator.free(dup);
+            const dup = unsafe { allocator.dupe(u8, std.mem.span(ti_ptr)) } catch return TerminfoError.OutOfMemory;
+            search.push(dup) catch {
+                unsafe { allocator.free(dup); }
                 return TerminfoError.OutOfMemory;
             };
         } else if (home_ptr := std.c.getenv("HOME")) {
             const joined = std.fmt.allocPrint(allocator, "{s}/.terminfo", .{ std.mem.span(home_ptr) }) catch return TerminfoError.OutOfMemory;
-            search.append(allocator, joined) catch {
-                allocator.free(joined);
+            search.push(joined) catch {
+                unsafe { allocator.free(joined); }
                 return TerminfoError.OutOfMemory;
             };
         }
@@ -60,9 +62,9 @@ pub struct Database {
             let it = std.mem.splitScalar(u8, std.mem.span(dirs_ptr), ':');
             while (dir := it.next()) {
                 if (dir.len > 0) {
-                    const dup = allocator.dupe(u8, dir) catch return TerminfoError.OutOfMemory;
-                    search.append(allocator, dup) catch {
-                        allocator.free(dup);
+                    const dup = unsafe { allocator.dupe(u8, dir) } catch return TerminfoError.OutOfMemory;
+                    search.push(dup) catch {
+                        unsafe { allocator.free(dup); }
                         return TerminfoError.OutOfMemory;
                     };
                 }
@@ -74,8 +76,8 @@ pub struct Database {
             const suffixes: [3][]const u8 = ["etc/terminfo", "lib/terminfo", "share/terminfo"];
             for (suf of suffixes) {
                 const joined = std.fmt.allocPrint(allocator, "{s}/{s}", .{ pfx, suf }) catch return TerminfoError.OutOfMemory;
-                search.append(allocator, joined) catch {
-                    allocator.free(joined);
+                search.push(joined) catch {
+                    unsafe { allocator.free(joined); }
                     return TerminfoError.OutOfMemory;
                 };
             }
@@ -90,9 +92,9 @@ pub struct Database {
             "/boot/system/data/terminfo",
         ];
         for (d of std_dirs) {
-            const dup = allocator.dupe(u8, d) catch return TerminfoError.OutOfMemory;
-            search.append(allocator, dup) catch {
-                allocator.free(dup);
+            const dup = unsafe { allocator.dupe(u8, d) } catch return TerminfoError.OutOfMemory;
+            search.push(dup) catch {
+                unsafe { allocator.free(dup); }
                 return TerminfoError.OutOfMemory;
             };
         }
@@ -100,14 +102,14 @@ pub struct Database {
         for (base_dir of search.items) {
             // Standard location: <dir>/<first_char>/<term>
             const p1 = std.fmt.allocPrint(allocator, "{s}/{c}/{s}", .{ base_dir, first, term }) catch return TerminfoError.OutOfMemory;
-            defer allocator.free(p1);
+            defer { unsafe { allocator.free(p1); } }
             if (db := Database.fromPath(allocator, p1) catch null) {
                 return db;
             }
 
             // Non-standard (macOS/Darwin hex) location: <dir>/<hex>/<term>
             const p2 = std.fmt.allocPrint(allocator, "{s}/{x}/{s}", .{ base_dir, first, term }) catch return TerminfoError.OutOfMemory;
-            defer allocator.free(p2);
+            defer { unsafe { allocator.free(p2); } }
             if (db := Database.fromPath(allocator, p2) catch null) {
                 return db;
             }
@@ -121,7 +123,7 @@ pub struct Database {
         let file = std.fs.openFileAbsolute(path, .{}) catch return TerminfoError.Io;
         defer file.close();
         const bytes = file.readToEndAlloc(allocator, 4 * 1024 * 1024) catch return TerminfoError.Io;
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return Database.fromBuffer(allocator, bytes);
     }
 
@@ -134,16 +136,16 @@ pub struct Database {
 
     /// Releases all memory owned by this `Database`.
     pub fn deinit(*_) {
-        _.allocator.free(_.term_name);
+        unsafe { _.allocator.free(_.term_name); }
         for (a of _.term_aliases.items) {
-            _.allocator.free(a);
+            unsafe { _.allocator.free(a); }
         }
         _.term_aliases.deinit(_.allocator);
-        _.allocator.free(_.term_description);
+        unsafe { _.allocator.free(_.term_description); }
 
         let it = _.inner.iterator();
         while (entry := it.next()) {
-            _.allocator.free(entry.key_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
             entry.value_ptr.deinit(_.allocator);
         }
         _.inner.deinit();
@@ -199,20 +201,20 @@ pub struct Builder {
     /// Releases all owned buffers if `build()` was not called.
     pub fn deinit(*_) {
         if (n := _.term_name) {
-            _.allocator.free(n);
+            unsafe { _.allocator.free(n); }
             _.term_name = null;
         }
         for (a of _.term_aliases.items) {
-            _.allocator.free(a);
+            unsafe { _.allocator.free(a); }
         }
         _.term_aliases.deinit(_.allocator);
         if (d := _.term_description) {
-            _.allocator.free(d);
+            unsafe { _.allocator.free(d); }
             _.term_description = null;
         }
         let it = _.inner.iterator();
         while (entry := it.next()) {
-            _.allocator.free(entry.key_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
             entry.value_ptr.deinit(_.allocator);
         }
         _.inner.deinit();
@@ -221,22 +223,22 @@ pub struct Builder {
     /// Sets the terminal name.
     pub fn name(*_, value: []const u8) -> TerminfoError!*Builder {
         if (old := _.term_name) {
-            _.allocator.free(old);
+            unsafe { _.allocator.free(old); }
         }
-        _.term_name = _.allocator.dupe(u8, value) catch return TerminfoError.OutOfMemory;
+        _.term_name = unsafe { _.allocator.dupe(u8, value) } catch return TerminfoError.OutOfMemory;
         return _;
     }
 
     /// Sets the terminal aliases.
     pub fn aliases(*_, list: []const []const u8) -> TerminfoError!*Builder {
         for (a of _.term_aliases.items) {
-            _.allocator.free(a);
+            unsafe { _.allocator.free(a); }
         }
         _.term_aliases.clearRetainingCapacity();
         for (item of list) {
-            const dup = _.allocator.dupe(u8, item) catch return TerminfoError.OutOfMemory;
+            const dup = unsafe { _.allocator.dupe(u8, item) } catch return TerminfoError.OutOfMemory;
             _.term_aliases.append(_.allocator, dup) catch {
-                _.allocator.free(dup);
+                unsafe { _.allocator.free(dup); }
                 return TerminfoError.OutOfMemory;
             };
         }
@@ -246,9 +248,9 @@ pub struct Builder {
     /// Sets the terminal description.
     pub fn description(*_, value: []const u8) -> TerminfoError!*Builder {
         if (old := _.term_description) {
-            _.allocator.free(old);
+            unsafe { _.allocator.free(old); }
         }
-        _.term_description = _.allocator.dupe(u8, value) catch return TerminfoError.OutOfMemory;
+        _.term_description = unsafe { _.allocator.dupe(u8, value) } catch return TerminfoError.OutOfMemory;
         return _;
     }
 
@@ -259,13 +261,13 @@ pub struct Builder {
         if (!_.inner.contains(cname)) {
             const maybe_val = cap_value.intoValue(_.allocator) catch return TerminfoError.OutOfMemory;
             if (val := maybe_val) {
-                const key = _.allocator.dupe(u8, cname) catch {
+                const key = unsafe { _.allocator.dupe(u8, cname) } catch {
                     let mut_v: *Value = unsafe { @constCast(&val) };
                     mut_v.deinit(_.allocator);
                     return TerminfoError.OutOfMemory;
                 };
                 _.inner.put(key, val) catch {
-                    _.allocator.free(key);
+                    unsafe { _.allocator.free(key); }
                     let mut_v: *Value = unsafe { @constCast(&val) };
                     mut_v.deinit(_.allocator);
                     return TerminfoError.OutOfMemory;
@@ -284,9 +286,9 @@ pub struct Builder {
             mut_v.deinit(_.allocator);
             return _;
         }
-        const key = _.allocator.dupe(u8, canonical) catch return TerminfoError.OutOfMemory;
+        const key = unsafe { _.allocator.dupe(u8, canonical) } catch return TerminfoError.OutOfMemory;
         _.inner.put(key, value) catch {
-            _.allocator.free(key);
+            unsafe { _.allocator.free(key); }
             return TerminfoError.OutOfMemory;
         };
         return _;
@@ -295,7 +297,7 @@ pub struct Builder {
     /// Consumes the builder's accumulated state and produces a [`Database`].
     pub fn build(*_) -> TerminfoError!Database {
         const n = _.term_name orelse return TerminfoError.MissingName;
-        const d = _.term_description orelse (_.allocator.dupe(u8, "") catch return TerminfoError.OutOfMemory);
+        const d = _.term_description orelse (unsafe { _.allocator.dupe(u8, "") } catch return TerminfoError.OutOfMemory);
         const db = Database {
             term_name: n,
             term_aliases: _.term_aliases,

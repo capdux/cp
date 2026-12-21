@@ -3,6 +3,8 @@ import { Readable, Writable } from "./node_streams.cp";
 import { ReadableStream, WritableStream } from "./web_streams.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn readableToWeb(r: Readable): ReadableStream {
     return ReadableStream.fromReadable(r);
 }
@@ -23,13 +25,12 @@ pub fn writableFromWeb(ws: *WritableStream, sig: (*const AbortSignal)?): *Writab
 }
 
 pub fn collectReadable(allocator: std.mem.Allocator, r: *Readable): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     while (chunk := r.read()) {
-        defer r.allocator.free(chunk);
-        try out.appendSlice(allocator, chunk);
+        defer { unsafe { r.allocator.free(chunk); } }
+        try out.appendSlice(chunk);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn isReadableStreamErrored(rs: *const ReadableStream): bool {

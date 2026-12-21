@@ -50,16 +50,16 @@ fn mergeSortSlice(alloc: std.mem.Allocator, comptime T: type, buf: []T, tmp: []T
 }
 
 pub fn sort(alloc: std.mem.Allocator, comptime T: type, data: []const T, cmp: fn (T, T) i32): ![]T {
-    let out = try alloc.dupe(T, data);
+    let out = try unsafe { alloc.dupe(T, data) };
     if (out.len <= 1) return out;
-    let tmp = try alloc.alloc(T, out.len);
-    defer alloc.free(tmp);
+    let tmp = try unsafe { alloc.alloc(T, out.len) };
+    defer { unsafe { alloc.free(tmp); } }
     mergeSortSlice(alloc, T, out, tmp, cmp);
     return out;
 }
 
 pub fn sortByScore(alloc: std.mem.Allocator, comptime T: type, data: []const T, score: fn (T) f64, dir: SortDirection): ![]T {
-    let out = try alloc.dupe(T, data);
+    let out = try unsafe { alloc.dupe(T, data) };
     if (out.len <= 1) return out;
     // Stable insertion sort for simplicity and zero extra comparator closure overhead
     let i: usize = 1;
@@ -184,16 +184,16 @@ pub fn firstBy(comptime T: type, data: []const T, score: fn (T) f64, dir: SortDi
 pub fn takeFirstBy(alloc: std.mem.Allocator, comptime T: type, data: []const T, n: usize, score: fn (T) f64, dir: SortDirection): ![]T {
     if (n == 0 || data.len == 0) return &.{};
     const sorted = try sortByScore(alloc, T, data, score, dir);
-    defer alloc.free(sorted);
+    defer { unsafe { alloc.free(sorted); } }
     const count = if (n < sorted.len) n else sorted.len;
-    return alloc.dupe(T, sorted[0..count]);
+    return unsafe { alloc.dupe(T, sorted[0..count]) };
 }
 
 pub fn dropFirstBy(alloc: std.mem.Allocator, comptime T: type, data: []const T, n: usize, score: fn (T) f64, dir: SortDirection): ![]T {
     if (n >= data.len) return &.{};
     const sorted = try sortByScore(alloc, T, data, score, dir);
-    defer alloc.free(sorted);
-    return alloc.dupe(T, sorted[n..]);
+    defer { unsafe { alloc.free(sorted); } }
+    return unsafe { alloc.dupe(T, sorted[n..]) };
 }
 
 pub fn nthBy(alloc: std.mem.Allocator, comptime T: type, data: []const T, index: isize, score: fn (T) f64, dir: SortDirection): !T? {
@@ -202,7 +202,7 @@ pub fn nthBy(alloc: std.mem.Allocator, comptime T: type, data: []const T, index:
     const idx = if (index < 0) slen + index else index;
     if (idx < 0 || idx >= slen) return null;
     const sorted = try sortByScore(alloc, T, data, score, dir);
-    defer alloc.free(sorted);
+    defer { unsafe { alloc.free(sorted); } }
     const uidx: usize = @intCast(idx);
     return sorted[uidx];
 }

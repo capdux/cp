@@ -1,5 +1,7 @@
 // arboard::platform::linux::x11 — X11 ICCCM/EWMH selection protocol, INCR transfers & URI-list codec (src/platform/linux/x11.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ArboardError, ImageData, LinuxClipboardKind, PrivacyFlags } from "./common.cp";
 
 /// Well-known X11 clipboard atom identifiers & MIME target names.
@@ -29,8 +31,8 @@ pub struct X11TargetEntry {
     pub payload: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.mime);
-        allocator.free(_.payload);
+        unsafe { allocator.free(_.mime); }
+        unsafe { allocator.free(_.payload); }
     }
 }
 
@@ -101,14 +103,14 @@ pub struct X11SelectionSlot {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.entries.items[i].mime, mime)) {
-                allocator.free(_.entries.items[i].payload);
-                _.entries.items[i].payload = try allocator.dupe(u8, payload);
+                unsafe { allocator.free(_.entries.items[i].payload); }
+                _.entries.items[i].payload = try unsafe { allocator.dupe(u8, payload) };
                 return;
             }
         }
-        const dm = try allocator.dupe(u8, mime);
-        errdefer allocator.free(dm);
-        const dp = try allocator.dupe(u8, payload);
+        const dm = try unsafe { allocator.dupe(u8, mime) };
+        errdefer { unsafe { allocator.free(dm); } }
+        const dp = try unsafe { allocator.dupe(u8, payload) };
         try _.entries.append(allocator, .{ .mime = dm, .payload = dp });
     }
 
@@ -139,7 +141,7 @@ pub struct X11Clipboard {
             .primary_slot = X11SelectionSlot.init(.Primary),
             .secondary_slot = X11SelectionSlot.init(.Secondary),
             .server_clock = 1,
-            .display_name = try allocator.dupe(u8, display_name),
+            .display_name = try unsafe { allocator.dupe(u8, display_name) },
         };
     }
 
@@ -167,9 +169,9 @@ pub struct X11Clipboard {
 
     pub fn getText(*_, allocator: std.mem.Allocator, kind: LinuxClipboardKind): ![]u8 {
         const slot = _.slotMut(kind);
-        if (s := slot.getTarget(X11Atoms.UTF8_STRING)) return try allocator.dupe(u8, s);
-        if (s := slot.getTarget(X11Atoms.TEXT_PLAIN_UTF8)) return try allocator.dupe(u8, s);
-        if (s := slot.getTarget(X11Atoms.STRING)) return try allocator.dupe(u8, s);
+        if (s := slot.getTarget(X11Atoms.UTF8_STRING)) return try unsafe { allocator.dupe(u8, s) };
+        if (s := slot.getTarget(X11Atoms.TEXT_PLAIN_UTF8)) return try unsafe { allocator.dupe(u8, s) };
+        if (s := slot.getTarget(X11Atoms.STRING)) return try unsafe { allocator.dupe(u8, s) };
         return ArboardError.ContentNotAvailable;
     }
 
@@ -192,7 +194,7 @@ pub struct X11Clipboard {
 
     pub fn getHtml(*_, allocator: std.mem.Allocator, kind: LinuxClipboardKind): ![]u8 {
         const slot = _.slotMut(kind);
-        if (h := slot.getTarget(X11Atoms.TEXT_HTML)) return try allocator.dupe(u8, h);
+        if (h := slot.getTarget(X11Atoms.TEXT_HTML)) return try unsafe { allocator.dupe(u8, h) };
         return ArboardError.ContentNotAvailable;
     }
 
@@ -218,7 +220,7 @@ pub struct X11Clipboard {
         let slot = _.slotMut(kind);
         slot.clear(allocator);
         const encoded = try encodeFileUriList(allocator, paths);
-        defer allocator.free(encoded);
+        defer { unsafe { allocator.free(encoded); } }
         try slot.putTarget(allocator, X11Atoms.TEXT_URI_LIST, encoded);
         slot.timestamp = ts;
     }
@@ -238,37 +240,36 @@ pub struct X11Clipboard {
         _.clipboard_slot.deinit(allocator);
         _.primary_slot.deinit(allocator);
         _.secondary_slot.deinit(allocator);
-        allocator.free(_.display_name);
+        unsafe { allocator.free(_.display_name); }
     }
 }
 
 /// Encode filesystem paths into RFC 2483 `text/uri-list` (`file:///path/to/file\r\n`).
 pub fn encodeFileUriList(allocator: std.mem.Allocator, paths: []const []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (p of paths) {
-        try out.appendSlice(allocator, "file://");
+        try out.appendSlice("file://");
         for (c of p) {
             if (c == ' ') {
-                try out.appendSlice(allocator, "%20");
+                try out.appendSlice("%20");
             } else if (c == '%') {
-                try out.appendSlice(allocator, "%25");
+                try out.appendSlice("%25");
             } else if (c == '#') {
-                try out.appendSlice(allocator, "%23");
+                try out.appendSlice("%23");
             } else {
-                try out.append(allocator, c);
+                try out.appendByte(c);
             }
         }
-        try out.appendSlice(allocator, "\r\n");
+        try out.appendSlice("\r\n");
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Decode an RFC 2483 `text/uri-list` payload into owned filesystem path strings.
 pub fn decodeFileUriList(allocator: std.mem.Allocator, uri_list: []const u8): ![][]u8 {
     let paths: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (p of paths.items) allocator.free(p);
+        for (p of paths.items) unsafe { allocator.free(p); }
         paths.deinit(allocator);
     }
     let it = std.mem.splitScalar(u8, uri_list, '\n');
@@ -276,24 +277,23 @@ pub fn decodeFileUriList(allocator: std.mem.Allocator, uri_list: []const u8): ![
         const line = std.mem.trim(u8, raw_line, " \t\r");
         if (line.len == 0 or line[0] == '#') continue;
         const body = if (std.mem.startsWith(u8, line, "file://")) line[7..] else line;
-        let dec_buf: std.ArrayList(u8) = .empty;
-        errdefer dec_buf.deinit(allocator);
+        let dec_buf = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < body.len) {
             if (body[i] == '%' and i + 2 < body.len) {
                 const byte_val = std.fmt.parseInt(u8, body[i + 1 .. i + 3], 16) catch {
-                    try dec_buf.append(allocator, body[i]);
+                    try dec_buf.appendByte(body[i]);
                     i += 1;
                     continue;
                 };
-                try dec_buf.append(allocator, byte_val);
+                try dec_buf.appendByte(byte_val);
                 i += 3;
             } else {
-                try dec_buf.append(allocator, body[i]);
+                try dec_buf.appendByte(body[i]);
                 i += 1;
             }
         }
-        try paths.append(allocator, try dec_buf.toOwnedSlice(allocator));
+        try paths.append(allocator, try dec_buf.toOwnedSlice());
     }
     return try paths.toOwnedSlice(allocator);
 }

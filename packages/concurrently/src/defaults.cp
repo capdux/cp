@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, trim } from "cap:ascii";
 
 pub const DEFAULT_INPUT_TARGET: usize = 0;
@@ -59,24 +61,22 @@ pub struct ConcurrentlyOptions {
 }
 
 pub fn escapeRegExp(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         switch (c) {
             '.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\' => {
-                try out.append(allocator, '\\');
-                try out.append(allocator, c);
+                try out.appendByte('\\');
+                try out.appendByte(c);
             },
-            else => try out.append(allocator, c),
+            else => try out.appendByte(c),
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // Strip // line comments, /* */ block comments, and trailing commas from JSONC/JSON5 text.
 pub fn stripJsonc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let stripped: std.ArrayList(u8) = .empty;
-    defer stripped.deinit(allocator);
+    let stripped = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     let in_str = false;
@@ -84,10 +84,10 @@ pub fn stripJsonc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     while (i < input.len) {
         const c = input[i];
         if (in_str) {
-            try stripped.append(allocator, c);
+            try stripped.appendByte(c);
             if (c == '\\' && i + 1 < input.len) {
                 i += 1;
-                try stripped.append(allocator, input[i]);
+                try stripped.appendByte(input[i]);
             } else if (c == str_quote) {
                 in_str = false;
             }
@@ -97,7 +97,7 @@ pub fn stripJsonc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         if (c == '"' || c == '\'') {
             in_str = true;
             str_quote = c;
-            try stripped.append(allocator, c);
+            try stripped.appendByte(c);
             i += 1;
             continue;
         }
@@ -112,7 +112,7 @@ pub fn stripJsonc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
             if (i + 1 < input.len) i += 2;
             continue;
         }
-        try stripped.append(allocator, c);
+        try stripped.appendByte(c);
         i += 1;
     }
 
@@ -159,23 +159,22 @@ pub fn stripJsonc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
 
 // Mirrors dist/bin/normalize-cli-command.js: collapse multi-line CLI command strings.
 pub fn normalizeCliCommand(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const trimmed = trim(raw);
     let i: usize = 0;
     while (i < trimmed.len) {
         const c = trimmed[i];
         if (c == '\r' || c == '\n') {
             if (out.items.len > 0 && out.items[out.items.len - 1] != ' ') {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
             }
             while (i < trimmed.len && (trimmed[i] == '\r' || trimmed[i] == '\n' || trimmed[i] == ' ' || trimmed[i] == '\t')) {
                 i += 1;
             }
             continue;
         }
-        try out.append(allocator, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

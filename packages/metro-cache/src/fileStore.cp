@@ -1,5 +1,7 @@
 // metro-cache/src/fileStore.cp — FileStore & AutoCleanFileStore with 256-bucket layout
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { fillRandom } from "cap:crypto";
 import { exists, mkdir, readFileSync, remove, rename, writeFileSync } from "cap:fs";
 import { CacheValue, CacheValueKind } from "./types.cp";
@@ -20,8 +22,8 @@ fn ensureDirRecursive(allocator: std.mem.Allocator, path: []const u8): !void {
         if (i == path.len || path[i] == '/') {
             const sub = path[0..i];
             if (sub.len > 0 && !exists(sub)) {
-                const sub_z = try allocator.dupe(u8, sub);
-                defer allocator.free(sub_z);
+                const sub_z = try unsafe { allocator.dupe(u8, sub) };
+                defer { unsafe { allocator.free(sub_z); } }
                 mkdir(sub_z);
             }
         }
@@ -40,16 +42,16 @@ pub struct FileStore {
     pub fn getFilePath(allocator: std.mem.Allocator, key: []const u8): ![]u8 {
         if (key.len < 2) return error.InvalidKey;
         const bucket = try bytesToHex(allocator, key[0..1]);
-        defer allocator.free(bucket);
+        defer { unsafe { allocator.free(bucket); } }
         const rest = try bytesToHex(allocator, key[1..]);
-        defer allocator.free(rest);
+        defer { unsafe { allocator.free(rest); } }
         const parts: [3][]const u8 = [_.root, bucket, rest];
         return try std.fs.path.join(allocator, &parts);
     }
 
     pub fn get(allocator: std.mem.Allocator, key: []const u8): !CacheValue? {
         const file_path = try _.getFilePath(allocator, key);
-        defer allocator.free(file_path);
+        defer { unsafe { allocator.free(file_path); } }
         if (!exists(file_path)) return null;
 
         const data = readFileSync(file_path);
@@ -65,7 +67,7 @@ pub struct FileStore {
 
     pub fn set(allocator: std.mem.Allocator, key: []const u8, value: *const CacheValue): !void {
         const file_path = try _.getFilePath(allocator, key);
-        defer allocator.free(file_path);
+        defer { unsafe { allocator.free(file_path); } }
         if (dir_name := std.fs.path.dirname(file_path)) {
             try ensureDirRecursive(allocator, dir_name);
         }
@@ -73,17 +75,16 @@ pub struct FileStore {
         let rnd: [8]u8 = undefined;
         fillRandom(&rnd);
         const suffix = try bytesToHex(allocator, &rnd);
-        defer allocator.free(suffix);
+        defer { unsafe { allocator.free(suffix); } }
         const temp_path = try std.fmt.allocPrint(allocator, "{s}.{s}.tmp", .{ file_path, suffix });
-        defer allocator.free(temp_path);
+        defer { unsafe { allocator.free(temp_path); } }
 
-        let payload: std.ArrayList(u8) = .empty;
-        defer payload.deinit(allocator);
+        let payload = OwnedBytes.init(allocator);
         if (value.kind == CacheValueKind.Binary) {
-            try payload.append(allocator, BINARY_MARKER);
-            try payload.appendSlice(allocator, value.data);
+            try payload.appendByte(BINARY_MARKER);
+            try payload.appendSlice(value.data);
         } else {
-            try payload.appendSlice(allocator, if (value.data.len == 0) "null" else value.data);
+            try payload.appendSlice(if (value.data.len == 0) "null" else value.data);
         }
         writeFileSync(temp_path, payload.items);
         rename(temp_path, file_path);
@@ -102,7 +103,7 @@ pub struct FileStore {
                 i += 1;
                 continue;
             };
-            defer allocator.free(dir_path);
+            defer { unsafe { allocator.free(dir_path); } }
             if (exists(dir_path)) {
                 cleanBucketDir(allocator, dir_path, 0, true);
             }
@@ -112,7 +113,7 @@ pub struct FileStore {
 }
 
 fn dupCStr(allocator: std.mem.Allocator, s: []const u8): ![:0]u8 {
-    let out = try allocator.allocSentinel(u8, s.len, 0);
+    let out = try unsafe { allocator.allocSentinel(u8, s.len, 0) };
     @memcpy(out[0..s.len], s);
     return out;
 }
@@ -120,7 +121,7 @@ fn dupCStr(allocator: std.mem.Allocator, s: []const u8): ![:0]u8 {
 fn cleanBucketDir(allocator: std.mem.Allocator, dir_path: []const u8, min_mtime_sec: i64, remove_all: bool): CleanupStats {
     let stats = CleanupStats{};
     const dir_z = dupCStr(allocator, dir_path) catch return stats;
-    defer allocator.free(dir_z);
+    defer { unsafe { allocator.free(dir_z); } }
     const dir = std.c.opendir(dir_z) orelse return stats;
     defer { * = std.c.closedir(dir); }
 
@@ -131,13 +132,13 @@ fn cleanBucketDir(allocator: std.mem.Allocator, dir_path: []const u8, min_mtime_
 
         const full_parts: [2][]const u8 = [dir_path, name];
         const full_path = std.fs.path.join(allocator, &full_parts) catch continue;
-        defer allocator.free(full_path);
+        defer { unsafe { allocator.free(full_path); } }
         stats.scanned += 1;
 
         let should_delete = remove_all;
         if (!should_delete) {
             const full_z = dupCStr(allocator, full_path) catch continue;
-            defer allocator.free(full_z);
+            defer { unsafe { allocator.free(full_z); } }
             let st: std.os.linux.Statx = undefined;
             if (std.os.linux.statx(std.os.linux.AT.FDCWD, full_z.ptr, 0, .{ .MTIME = true }, &st) == 0) {
                 if (st.mtime.sec < min_mtime_sec) {
@@ -206,7 +207,7 @@ pub struct AutoCleanFileStore {
             };
             const parts: [2][]const u8 = [_.store.root, bucket];
             const dir_path = try std.fs.path.join(allocator, &parts);
-            defer allocator.free(dir_path);
+            defer { unsafe { allocator.free(dir_path); } }
             if (exists(dir_path)) {
                 const s = cleanBucketDir(allocator, dir_path, min_mtime_sec, false);
                 total.scanned += s.scanned;

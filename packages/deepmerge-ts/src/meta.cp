@@ -107,7 +107,7 @@ pub fn defaultFilterValues(alloc: std.mem.Allocator, values: []const *MergeValue
     for (i of 0..values.len) {
         if (values[i].kind == .Undefined) { has_undef = true; break; }
     }
-    if (!has_undef) return try alloc.dupe(*MergeValue, values);
+    if (!has_undef) return try unsafe { alloc.dupe(*MergeValue, values) };
     let out: std.ArrayList(*MergeValue) = .empty;
     errdefer out.deinit(alloc);
     for (i of 0..values.len) {
@@ -117,7 +117,7 @@ pub fn defaultFilterValues(alloc: std.mem.Allocator, values: []const *MergeValue
 }
 
 pub fn applyFilterValues(alloc: std.mem.Allocator, opts: *const MergeOptions, values: []const *MergeValue, meta: (*const MetaData)?): anyerror![]*MergeValue {
-    if (opts.disable_filter_values) return try alloc.dupe(*MergeValue, values);
+    if (opts.disable_filter_values) return try unsafe { alloc.dupe(*MergeValue, values) };
     if (fv := opts.filter_values) return try fv(alloc, values, meta);
     return try defaultFilterValues(alloc, values, meta);
 }
@@ -157,7 +157,7 @@ pub fn getCyclicDepths(alloc: std.mem.Allocator, values: []const *MergeValue, me
     const hierarchy = getMetaDataHierarchy(meta);
     if (hierarchy.len == 0) return null;
     let found_any = false;
-    let depths = alloc.alloc(usize, values.len) catch return null;
+    let depths = unsafe { alloc.alloc(usize, values.len) } catch return null;
     for (i of 0..values.len) {
         if (d := getCyclicReferenceDepth(values[i], hierarchy, i)) {
             depths[i] = d;
@@ -167,7 +167,7 @@ pub fn getCyclicDepths(alloc: std.mem.Allocator, values: []const *MergeValue, me
         }
     }
     if (!found_any) {
-        alloc.free(depths);
+        unsafe { alloc.free(depths); }
         return null;
     }
     return depths;

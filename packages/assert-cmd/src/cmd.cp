@@ -24,11 +24,11 @@ pub struct EnvEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.key.len > 0) {
-            alloc.free(_.key);
+            unsafe { alloc.free(_.key); }
             _.key = &.{};
         }
         if (_.val.len > 0) {
-            alloc.free(_.val);
+            unsafe { alloc.free(_.val); }
             _.val = &.{};
         }
     }
@@ -60,7 +60,7 @@ pub struct Command {
 
     /// Create a new Command for the given executable path or name.
     pub static fn init(alloc: std.mem.Allocator, program: []const u8): !Command {
-        const prog_copy = try alloc.dupe(u8, program);
+        const prog_copy = try unsafe { alloc.dupe(u8, program) };
         return Command {
             program: prog_copy,
             args_list: std.ArrayListUnmanaged([]u8).empty,
@@ -79,11 +79,11 @@ pub struct Command {
     /// Release all heap-allocated memory owned by this Command.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.program.len > 0) {
-            alloc.free(_.program);
+            unsafe { alloc.free(_.program); }
             _.program = &.{};
         }
         for (a of _.args_list.items) {
-            alloc.free(a);
+            unsafe { alloc.free(a); }
         }
         _.args_list.deinit(alloc);
 
@@ -93,23 +93,23 @@ pub struct Command {
         _.env_entries.deinit(alloc);
 
         if (d := _.current_dir_path) {
-            alloc.free(d);
+            unsafe { alloc.free(d); }
             _.current_dir_path = null;
         }
         if (b := _.stdin_buf) {
-            alloc.free(b);
+            unsafe { alloc.free(b); }
             _.stdin_buf = null;
         }
         if (f := _.stdin_file) {
-            alloc.free(f);
+            unsafe { alloc.free(f); }
             _.stdin_file = null;
         }
     }
 
     /// Add a single command-line argument.
     pub fn arg(*_, alloc: std.mem.Allocator, value: []const u8): !*Command {
-        const copy = try alloc.dupe(u8, value);
-        errdefer alloc.free(copy);
+        const copy = try unsafe { alloc.dupe(u8, value) };
+        errdefer { unsafe { alloc.free(copy); } }
         try _.args_list.append(alloc, copy);
         return _;
     }
@@ -126,10 +126,10 @@ pub struct Command {
 
     /// Set an environment variable for the child process.
     pub fn env(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !*Command {
-        const k_copy = try alloc.dupe(u8, key);
-        errdefer alloc.free(k_copy);
-        const v_copy = try alloc.dupe(u8, val);
-        errdefer alloc.free(v_copy);
+        const k_copy = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(k_copy); } }
+        const v_copy = try unsafe { alloc.dupe(u8, val) };
+        errdefer { unsafe { alloc.free(v_copy); } }
         try _.env_entries.append(alloc, EnvEntry {
             kind: EnvActionKind.set_var,
             key: k_copy,
@@ -151,8 +151,8 @@ pub struct Command {
 
     /// Remove an environment variable for the child process.
     pub fn envRemove(*_, alloc: std.mem.Allocator, key: []const u8): !*Command {
-        const k_copy = try alloc.dupe(u8, key);
-        errdefer alloc.free(k_copy);
+        const k_copy = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(k_copy); } }
         try _.env_entries.append(alloc, EnvEntry {
             kind: EnvActionKind.remove_var,
             key: k_copy,
@@ -179,23 +179,23 @@ pub struct Command {
     /// Set the working directory for the child process.
     pub fn currentDir(*_, alloc: std.mem.Allocator, dir: []const u8): !*Command {
         if (prev := _.current_dir_path) {
-            alloc.free(prev);
+            unsafe { alloc.free(prev); }
         }
-        _.current_dir_path = try alloc.dupe(u8, dir);
+        _.current_dir_path = try unsafe { alloc.dupe(u8, dir) };
         return _;
     }
 
     /// Write raw bytes to the child process's stdin.
     pub fn writeStdin(*_, alloc: std.mem.Allocator, data: []const u8): !*Command {
         if (prev := _.stdin_buf) {
-            alloc.free(prev);
+            unsafe { alloc.free(prev); }
             _.stdin_buf = null;
         }
         if (prev_f := _.stdin_file) {
-            alloc.free(prev_f);
+            unsafe { alloc.free(prev_f); }
             _.stdin_file = null;
         }
-        _.stdin_buf = try alloc.dupe(u8, data);
+        _.stdin_buf = try unsafe { alloc.dupe(u8, data) };
         _.stdin_kind = StdinKind.bytes;
         return _;
     }
@@ -203,19 +203,19 @@ pub struct Command {
     /// Pipe the contents of a file into the child process's stdin.
     pub fn pipeStdin(*_, alloc: std.mem.Allocator, file_path: []const u8): !*Command {
         if (prev := _.stdin_buf) {
-            alloc.free(prev);
+            unsafe { alloc.free(prev); }
             _.stdin_buf = null;
         }
         if (prev_f := _.stdin_file) {
-            alloc.free(prev_f);
+            unsafe { alloc.free(prev_f); }
             _.stdin_file = null;
         }
         if (!exists(file_path)) {
             return error.FileNotFound;
         }
-        _.stdin_file = try alloc.dupe(u8, file_path);
+        _.stdin_file = try unsafe { alloc.dupe(u8, file_path) };
         const contents = readFileSync(file_path);
-        _.stdin_buf = try alloc.dupe(u8, contents);
+        _.stdin_buf = try unsafe { alloc.dupe(u8, contents) };
         _.stdin_kind = StdinKind.file_path;
         return _;
     }
@@ -323,7 +323,7 @@ pub struct Command {
 
     /// Build the argv slice `[program, arg0, arg1, ...]`. Caller owns the returned outer slice.
     pub fn buildArgv(alloc: std.mem.Allocator): ![][]const u8 {
-        let argv = try alloc.alloc([]const u8, 1 + _.args_list.items.len);
+        let argv = try unsafe { alloc.alloc([]const u8, 1 + _.args_list.items.len) };
         argv[0] = _.program;
         let i: usize = 0;
         while (i < _.args_list.items.len) {
@@ -341,7 +341,7 @@ pub struct Command {
         }
 
         const argv = try _.buildArgv(alloc);
-        defer alloc.free(argv);
+        defer { unsafe { alloc.free(argv); } }
 
         // If stdin bytes or env/cwd overrides are configured, wrap via /bin/sh when needed,
         // otherwise invoke std.process.run directly.
@@ -419,7 +419,7 @@ pub struct Command {
     /// Execute the command and return OutputResult (Ok if exit code 0, Err(OutputError) otherwise).
     pub fn ok(alloc: std.mem.Allocator): !OutputResult {
         const cmd_repr = try _.formatCommandAlloc(alloc);
-        defer alloc.free(cmd_repr);
+        defer { unsafe { alloc.free(cmd_repr); } }
 
         const out = _.output(alloc) catch |e| {
             const msg = @errorName(e);

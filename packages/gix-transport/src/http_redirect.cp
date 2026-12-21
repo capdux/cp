@@ -2,6 +2,8 @@
 // Ported from `crates.io/gix-transport@0.63.0` (`src/client/blocking_io/http/redirect.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Url, SchemeKind, parse as parseUrl } from "gix-url";
 import { ErrorClass, IoErrorKind, TransportError, AuthenticationRequired } from "./types.cp";
 
@@ -113,7 +115,7 @@ pub struct BaseUrlResult {
     /// Free owned memory.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.base_url.len > 0) {
-            alloc.free(_.base_url);
+            unsafe { alloc.free(_.base_url); }
             _.base_url = &.{};
         }
         _.err.deinit(alloc);
@@ -166,7 +168,7 @@ pub fn reconcileBaseUrl(
     }
 
     const new_base = redirect_url[0 .. redirect_url.len - tail.len];
-    const copy = alloc.dupe(u8, new_base) catch {
+    const copy = unsafe { alloc.dupe(u8, new_base) } catch {
         return BaseUrlResult {
             ok: false,
             err: TransportError.io(.OutOfMemory, "failed to allocate redirected base url"),
@@ -189,25 +191,23 @@ pub fn swapTails(
 ): ([]u8)? {
     if (eff := effective_base_url) {
         const tail = if (url.len >= base_url.len) url[base_url.len..] else "";
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, eff) catch return null;
-        out.appendSlice(alloc, tail) catch return null;
-        return out.toOwnedSlice(alloc) catch null;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice(eff) catch return null;
+        out.appendSlice(tail) catch return null;
+        return out.toOwnedSlice() catch null;
     }
-    return alloc.dupe(u8, url) catch null;
+    return unsafe { alloc.dupe(u8, url) } catch null;
 }
 
 /// Append `suffix` to `base`, inserting `'/'` if `base` does not already end with `'/'`.
 pub fn appendUrl(alloc: std.mem.Allocator, base: []const u8, suffix: []const u8): ([]u8)? {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, base) catch return null;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice(base) catch return null;
     if (base.len == 0 || base[base.len - 1] != '/') {
-        out.append(alloc, '/') catch return null;
+        out.appendByte('/') catch return null;
     }
-    out.appendSlice(alloc, suffix) catch return null;
-    return out.toOwnedSlice(alloc) catch null;
+    out.appendSlice(suffix) catch return null;
+    return out.toOwnedSlice() catch null;
 }
 
 /// Extract all `WWW-Authenticate` header values (case-insensitive header name) from a raw HTTP

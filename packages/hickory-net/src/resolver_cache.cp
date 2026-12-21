@@ -14,7 +14,7 @@ pub struct DnsCacheEntry {
     is_negative: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.qname.len > 0) alloc.free(_.qname);
+        if (_.qname.len > 0) unsafe { alloc.free(_.qname); }
         _.response.deinit(alloc);
     }
 
@@ -85,8 +85,8 @@ pub struct DnsResolverCache {
             let oldest = _.entries.orderedRemove(0);
             oldest.deinit(alloc);
         }
-        const qn = alloc.dupe(u8, qname)?;
-        errdefer alloc.free(qn);
+        const qn = unsafe { alloc.dupe(u8, qname) }?;
+        errdefer { unsafe { alloc.free(qn); } }
         _.entries.append(alloc, DnsCacheEntry{
             qname: qn,
             qtype: qtype,

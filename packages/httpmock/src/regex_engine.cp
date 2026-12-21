@@ -5,6 +5,8 @@
 // grouping ((...), (?:...)), inline flags ((?i), (?-i)), and unmatched-length scoring
 // for httpmock regex distance calculations.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { isDigit, isAlpha, isAlnum, isSpace } from "cap:ascii";
 
 pub const RegexError = error {
@@ -149,8 +151,8 @@ pub const CompiledRegex = struct {
     default_dot_all: bool = false,
 
     pub static fn compile(alloc: std.mem.Allocator, pattern: []const u8): CompiledRegex! {
-        let pat_copy = try alloc.dupe(u8, pattern);
-        errdefer alloc.free(pat_copy);
+        let pat_copy = try unsafe { alloc.dupe(u8, pattern) };
+        errdefer { unsafe { alloc.free(pat_copy); } }
 
         let re = CompiledRegex {
             alloc: alloc,
@@ -187,7 +189,7 @@ pub const CompiledRegex = struct {
         _.child_indices.deinit(_.alloc);
         _.nodes.deinit(_.alloc);
         if (_.pattern.len > 0) {
-            _.alloc.free(_.pattern);
+            unsafe { _.alloc.free(_.pattern); }
         }
         _.pattern = "";
     }
@@ -481,17 +483,16 @@ const RegexParser = struct {
         if (_.depth > 128) return error.PatternTooComplex;
         defer _.depth -= 1;
 
-        let branches: std.ArrayListUnmanaged(usize) = .empty;
-        defer branches.deinit(_.re.alloc);
+        let branches = ManagedVec<usize>.init(_.re.alloc);
 
         const first = try _.parseSequence();
-        try branches.append(_.re.alloc, first);
+        try branches.push(first);
 
         while (c := _.peek()) {
             if (c != '|') break;
             _.pos += 1;
             const next_branch = try _.parseSequence();
-            try branches.append(_.re.alloc, next_branch);
+            try branches.push(next_branch);
         }
 
         if (branches.items.len == 1) {
@@ -508,13 +509,12 @@ const RegexParser = struct {
     }
 
     fn parseSequence(*_): usize! {
-        let items: std.ArrayListUnmanaged(usize) = .empty;
-        defer items.deinit(_.re.alloc);
+        let items = ManagedVec<usize>.init(_.re.alloc);
 
         while (c := _.peek()) {
             if (c == ')' || c == '|') break;
             const atom = try _.parseQuantifiedAtom();
-            try items.append(_.re.alloc, atom);
+            try items.push(atom);
         }
 
         if (items.items.len == 0) {
@@ -859,16 +859,15 @@ pub fn regexIsMatch(alloc: std.mem.Allocator, pattern: []const u8, text: []const
 
 /// Escape regex metacharacters in `literal` so it matches literally.
 pub fn escapeRegex(alloc: std.mem.Allocator, literal: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (c of literal) {
         if (c == '\\' || c == '.' || c == '+' || c == '*' || c == '?' ||
             c == '(' || c == ')' || c == '|' || c == '[' || c == ']' ||
             c == '{' || c == '}' || c == '^' || c == '$')
         {
-            try out.append(alloc, '\\');
+            try out.appendByte('\\');
         }
-        try out.append(alloc, c);
+        try out.appendByte(c);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

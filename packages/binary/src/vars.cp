@@ -81,11 +81,11 @@ pub struct Vars {
     pub fn clear(*_) {
         let it = _.entries.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
             if (entry.value_ptr.tag == .Map) {
                 if (child := entry.value_ptr.map_val) {
                     child.deinit();
-                    _.alloc.destroy(child);
+                    unsafe { _.alloc.destroy(child); }
                 }
             }
         }
@@ -102,13 +102,13 @@ pub struct Vars {
                 if (m := existing.map_val) return m;
             }
         }
-        let child = try _.alloc.create(Vars);
+        let child = try unsafe { _.alloc.create(Vars) };
         child.* = Vars.init(_.alloc);
-        const dup_key = try _.alloc.dupe(u8, seg);
+        const dup_key = try unsafe { _.alloc.dupe(u8, seg) };
         if (old := _.entries.fetchRemove(seg)) {
-            _.alloc.free(old.key);
+            unsafe { _.alloc.free(old.key); }
             if (old.value.tag == .Map) {
-                if (om := old.value.map_val) { om.deinit(); _.alloc.destroy(om); }
+                if (om := old.value.map_val) { om.deinit(); unsafe { _.alloc.destroy(om); } }
             }
         }
         try _.entries.put(_.alloc, dup_key, VarValue.fromMap(child));
@@ -124,12 +124,12 @@ pub struct Vars {
             rest = rest[dot + 1..];
         }
         if (old := node.entries.fetchRemove(rest)) {
-            node.alloc.free(old.key);
+            unsafe { node.alloc.free(old.key); }
             if (old.value.tag == .Map) {
-                if (om := old.value.map_val) { om.deinit(); node.alloc.destroy(om); }
+                if (om := old.value.map_val) { om.deinit(); unsafe { node.alloc.destroy(om); } }
             }
         }
-        const dup_key = try node.alloc.dupe(u8, rest);
+        const dup_key = try unsafe { node.alloc.dupe(u8, rest) };
         try node.entries.put(node.alloc, dup_key, value);
     }
 

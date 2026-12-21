@@ -2,6 +2,8 @@
 // and TableSnapshot state capture.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import {
     AlignmentHorizontal,
@@ -77,12 +79,11 @@ pub struct PagedTable {
         const data_start_offset: usize = if (_.repeat_header) 1 else 0;
 
         if (_.repeat_header && _.source.countRows() > 0) {
-            let hdr: std.ArrayList([]const u8) = .empty;
-            defer hdr.deinit(alloc);
+            let hdr = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try hdr.append(alloc, _.source.records.getText(Position.init(0, c)));
+                try hdr.push(_.source.records.getText(Position.init(0, c)));
             }
             * = try b.pushRecord(alloc, hdr.items);
         }
@@ -94,12 +95,11 @@ pub struct PagedTable {
         let r = row_lo;
         while (r < row_hi) {
             defer r += 1;
-            let row_cells: std.ArrayList([]const u8) = .empty;
-            defer row_cells.deinit(alloc);
+            let row_cells = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try row_cells.append(alloc, _.source.records.getText(Position.init(r, c)));
+                try row_cells.push(_.source.records.getText(Position.init(r, c)));
             }
             * = try b.pushRecord(alloc, row_cells.items);
         }
@@ -110,7 +110,7 @@ pub struct PagedTable {
 
         if (_.show_page_footer) {
             const footer_txt = try std.fmt.allocPrint(alloc, "Page {d} / {d}", .{ page_index + 1, total_pages });
-            defer alloc.free(footer_txt);
+            defer { unsafe { alloc.free(footer_txt); } }
             * = try tbl.withPanel(alloc, Panel.footer(footer_txt).alignHorizontal(.Right));
         }
 
@@ -266,7 +266,7 @@ pub struct TableSnapshot {
 
     pub static fn capture(alloc: std.mem.Allocator, table: *Table): !TableSnapshot {
         const txt = try table.toString(alloc);
-        errdefer alloc.free(txt);
+        errdefer { unsafe { alloc.free(txt); } }
         const w = try table.totalWidth(alloc);
         const h = try table.totalHeight(alloc);
         return TableSnapshot {
@@ -279,7 +279,7 @@ pub struct TableSnapshot {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.rendered);
+        unsafe { alloc.free(_.rendered); }
     }
 
     pub fn eql(other: TableSnapshot): bool {

@@ -1,5 +1,7 @@
 // CSSOM full CSS parser state machine & stylesheet clone/insertRule
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { strEq, isAlpha, isDigit } from "cap:ascii";
 import {
     CssomError,
@@ -104,8 +106,8 @@ fn matchAtKeyframes(token: []const u8, pos: usize): struct { matched: bool, tota
 }
 
 fn makeRule(alloc: std.mem.Allocator, kind: CSSRuleKind, starts: usize): (*CSSRule)! {
-    let r = try alloc.create(CSSRule);
-    errdefer alloc.destroy(r);
+    let r = try unsafe { alloc.create(CSSRule) };
+    errdefer { unsafe { alloc.destroy(r); } }
     r.* = CSSRule { kind: kind, starts: starts };
     if (kind == .style) r.style_rule = CSSStyleRule.init(alloc);
     else if (kind == .import_rule) r.import_rule = CSSImportRule.init(alloc);
@@ -121,7 +123,7 @@ fn makeRule(alloc: std.mem.Allocator, kind: CSSRuleKind, starts: usize): (*CSSRu
 
 fn destroyRule(alloc: std.mem.Allocator, r: *CSSRule) {
     r.deinit();
-    alloc.destroy(r);
+    unsafe { alloc.destroy(r); }
 }
 
 fn clearRuleSlot(alloc: std.mem.Allocator, slot: *((*CSSRule)?)) {
@@ -137,17 +139,15 @@ pub fn parse(alloc: std.mem.Allocator, token: []const u8): CSSStyleSheet! {
     errdefer sheet.deinit();
 
     let state = ParseState.before_selector;
-    let buffer: std.ArrayList(u8) = .empty;
-    defer buffer.deinit(alloc);
-    let prop_name: std.ArrayList(u8) = .empty;
-    defer prop_name.deinit(alloc);
+    let buffer = OwnedBytes.init(alloc);
+    let prop_name = OwnedBytes.init(alloc);
     let priority: []const u8 = "";
     let value_paren_depth: usize = 0;
 
-    let ancestor_rules: std.ArrayList(*CSSRule) = .empty;
+    let ancestor_rules = ManagedVec<*CSSRule>.init(alloc);
     defer {
         for (k of 0..ancestor_rules.items.len) destroyRule(alloc, ancestor_rules.items[k]);
-        ancestor_rules.deinit(alloc);
+        ancestor_rules.deinit();
     }
 
     let current_scope: (*CSSRule)? = null; // null == sheet
@@ -162,7 +162,7 @@ pub fn parse(alloc: std.mem.Allocator, token: []const u8): CSSStyleSheet! {
         const ch = token[i];
 
         if (isCssSpace(ch)) {
-            if (isSignificantWhitespace(state)) try buffer.append(alloc, ch);
+            if (isSignificantWhitespace(state)) try buffer.appendByte(ch);
             i += 1;
             continue;
         }
@@ -182,7 +182,7 @@ pub fn parse(alloc: std.mem.Allocator, token: []const u8): CSSStyleSheet! {
             if (!found) {
                 return if (quote == '"') CssomError.UnmatchedDoubleQuote else CssomError.UnmatchedSingleQuote;
             }
-            try buffer.appendSlice(alloc, token[i..idx]);
+            try buffer.appendSlice(token[i..idx]);
             i = idx;
             if (state == .before_value) state = .value
             else if (state == .import_rule_begin) state = .import_rule;
@@ -354,7 +354,7 @@ pub fn parse(alloc: std.mem.Allocator, token: []const u8): CSSStyleSheet! {
                 if (strEq(trimCss(buffer.items), "expression")) {
                     const expr_parser = CSSValueExpression.init(token, i);
                     const info = try expr_parser.parse(alloc);
-                    defer alloc.free(info.expression);
+                    defer { unsafe { alloc.free(info.expression); } }
                     try buffer.appendSlice(alloc, info.expression);
                     i = info.idx + 1;
                     continue;

@@ -9,6 +9,8 @@ import { getDirName, getBaseName, getBaseNameWithoutExtension, isPathAncestor } 
 import { emitDeclarationFile } from "./emit.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Generate a barrel `index.ts` file re-exporting all sibling `.ts` files in `dir_path`.
 pub fn generateBarrelFile(
     alloc: std.mem.Allocator,
@@ -19,8 +21,7 @@ pub fn generateBarrelFile(
     let w = CodeBlockWriter.init(alloc, settings.toWriterOptions());
     defer w.deinit();
 
-    let stems = std.ArrayListUnmanaged(string).empty;
-    defer stems.deinit(alloc);
+    let stems = ManagedVec<string>.init(alloc);
 
     for (sf of project.getSourceFiles()) {
         const fp = sf.getFilePath();
@@ -28,7 +29,7 @@ pub fn generateBarrelFile(
         const base = getBaseName(fp);
         if (strEq(base, "index.ts") or strEq(base, "index.tsx")) continue;
         if (!std.mem.endsWith(u8, base, ".ts") and !std.mem.endsWith(u8, base, ".tsx")) continue;
-        try stems.append(alloc, getBaseNameWithoutExtension(fp));
+        try stems.push(getBaseNameWithoutExtension(fp));
     }
 
     // Sort alphabetically for deterministic barrel output
@@ -45,7 +46,7 @@ pub fn generateBarrelFile(
     for (stem of stems.items) {
         try w.write("export * from ");
         const spec = try std.fmt.allocPrint(alloc, "./{s}", .{stem});
-        defer alloc.free(spec);
+        defer { unsafe { alloc.free(spec); } }
         try w.quote(spec);
         try w.writeLine(";");
     }
@@ -74,7 +75,7 @@ pub fn generateTypeGuard(
     try w.writeLine("const obj = value as Record<string, unknown>;");
 
     const props = try iface.getProperties(alloc);
-    defer alloc.free(props);
+    defer { unsafe { alloc.free(props); } }
 
     for (prop of props) {
         const pname = prop.getName();
@@ -135,7 +136,7 @@ pub fn generateBuilderClass(
 
     const name = iface.getName();
     const props = try iface.getProperties(alloc);
-    defer alloc.free(props);
+    defer { unsafe { alloc.free(props); } }
 
     try w.write("export class ");
     try w.write(name);
@@ -151,7 +152,7 @@ pub fn generateBuilderClass(
         const pname = prop.getName();
         const ptype = prop.getTypeText() orelse "unknown";
         const cap_name = try capitalizeFirst(alloc, pname);
-        defer alloc.free(cap_name);
+        defer { unsafe { alloc.free(cap_name); } }
 
         try w.write("with");
         try w.write(cap_name);
@@ -192,7 +193,7 @@ pub fn generateMockFactory(
 
     const name = iface.getName();
     const props = try iface.getProperties(alloc);
-    defer alloc.free(props);
+    defer { unsafe { alloc.free(props); } }
 
     try w.write("export function createMock");
     try w.write(name);
@@ -243,7 +244,7 @@ pub fn generateDtsBundle(alloc: std.mem.Allocator, project: *Project): []u8! {
     for (sf of project.getSourceFiles()) {
         if (sf.isDeclarationFile()) continue;
         const dts = try emitDeclarationFile(alloc, &sf.tree);
-        defer alloc.free(dts);
+        defer { unsafe { alloc.free(dts); } }
         const trimmed = std.mem.trim(u8, dts, " \t\r\n");
         if (trimmed.len == 0) continue;
         try w.write("// Module: ");
@@ -255,7 +256,7 @@ pub fn generateDtsBundle(alloc: std.mem.Allocator, project: *Project): []u8! {
 }
 
 fn capitalizeFirst(alloc: std.mem.Allocator, s: string): []u8! {
-    let out = try alloc.dupe(u8, s);
+    let out = try unsafe { alloc.dupe(u8, s) };
     if (out.len > 0 and out[0] >= 'a' and out[0] <= 'z') {
         out[0] = out[0] - 'a' + 'A';
     }

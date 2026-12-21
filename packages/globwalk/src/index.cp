@@ -4,6 +4,8 @@
 //! Pure CP 1:1 port of `crates.io/globwalk@0.9.1`, composing `packages/globset`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { GlobOverride, GlobSetOptions, OVERRIDE_NONE, OVERRIDE_WHITELIST, OVERRIDE_IGNORE } from "../../globset/src/index.cp";
 
 fn getIo(): std.Io {
@@ -69,8 +71,8 @@ pub struct DirEntry {
 
     /// Releases owned path buffers.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.full_path);
-        alloc.free(_.rel_path);
+        unsafe { alloc.free(_.full_path); }
+        unsafe { alloc.free(_.rel_path); }
     }
 }
 
@@ -139,21 +141,21 @@ pub struct GlobWalkerBuilder {
         base: []const u8,
         patterns: []const []const u8,
     ): !GlobWalkerBuilder {
-        const root_copy = try alloc.dupe(u8, base);
-        errdefer alloc.free(root_copy);
+        const root_copy = try unsafe { alloc.dupe(u8, base) };
+        errdefer { unsafe { alloc.free(root_copy); } }
 
-        let pat_list = std.ArrayList([]u8).empty;
+        let pat_list = ManagedVec<[]u8>.init(alloc);
         errdefer {
             for (i of 0..pat_list.items.len) {
-                alloc.free(pat_list.items[i]);
+                unsafe { alloc.free(pat_list.items[i]); }
             }
-            pat_list.deinit(alloc);
+            pat_list.deinit();
         }
 
         for (i of 0..patterns.len) {
             const norm = normalizePattern(patterns[i]);
-            const dup = try alloc.dupe(u8, norm);
-            try pat_list.append(alloc, dup);
+            const dup = try unsafe { alloc.dupe(u8, norm) };
+            try pat_list.push(dup);
         }
 
         return GlobWalkerBuilder {
@@ -173,9 +175,9 @@ pub struct GlobWalkerBuilder {
 
     /// Releases builder resources if `build()` is not called (or after `build()`).
     pub fn deinit(*_) {
-        _.alloc.free(_.root);
+        unsafe { _.alloc.free(_.root); }
         for (i of 0.._.patterns.items.len) {
-            _.alloc.free(_.patterns.items[i]);
+            unsafe { _.alloc.free(_.patterns.items[i]); }
         }
         _.patterns.deinit(_.alloc);
     }
@@ -234,12 +236,12 @@ pub struct GlobWalkerBuilder {
         opts.case_insensitive = _.case_insensitive_val;
 
         let ov = GlobOverride.withOptions(opts);
-        let owned_rules = std.ArrayList([]u8).empty;
+        let owned_rules = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             for (k of 0..owned_rules.items.len) {
-                _.alloc.free(owned_rules.items[k]);
+                unsafe { _.alloc.free(owned_rules.items[k]); }
             }
-            owned_rules.deinit(_.alloc);
+            owned_rules.deinit();
         }
         for (i of 0.._.patterns.items.len) {
             const raw_pat = _.patterns.items[i];
@@ -260,9 +262,9 @@ pub struct GlobWalkerBuilder {
                 const rule = if (is_neg)
                     try std.fmt.allocPrint(_.alloc, "!{s}", .{clean_body})
                 else
-                    try _.alloc.dupe(u8, clean_body);
-                errdefer _.alloc.free(rule);
-                try owned_rules.append(_.alloc, rule);
+                    try unsafe { _.alloc.dupe(u8, clean_body) };
+                errdefer { unsafe { _.alloc.free(rule); } }
+                try owned_rules.push(rule);
                 if (!ov.add(rule)) {
                     return error.TooManyPatterns;
                 }
@@ -271,9 +273,9 @@ pub struct GlobWalkerBuilder {
                 const r1 = if (is_neg)
                     try std.fmt.allocPrint(_.alloc, "!{s}", .{clean_body})
                 else
-                    try _.alloc.dupe(u8, clean_body);
-                errdefer _.alloc.free(r1);
-                try owned_rules.append(_.alloc, r1);
+                    try unsafe { _.alloc.dupe(u8, clean_body) };
+                errdefer { unsafe { _.alloc.free(r1); } }
+                try owned_rules.push(r1);
                 if (!ov.add(r1)) {
                     return error.TooManyPatterns;
                 }
@@ -281,8 +283,8 @@ pub struct GlobWalkerBuilder {
                     try std.fmt.allocPrint(_.alloc, "!**/{s}", .{clean_body})
                 else
                     try std.fmt.allocPrint(_.alloc, "**/{s}", .{clean_body});
-                errdefer _.alloc.free(r2);
-                try owned_rules.append(_.alloc, r2);
+                errdefer { unsafe { _.alloc.free(r2); } }
+                try owned_rules.push(r2);
                 if (!ov.add(r2)) {
                     return error.TooManyPatterns;
                 }
@@ -291,7 +293,7 @@ pub struct GlobWalkerBuilder {
 
         let walker = GlobWalker {
             alloc: _.alloc,
-            root: try _.alloc.dupe(u8, _.root),
+            root: try unsafe { _.alloc.dupe(u8, _.root) },
             override_rules: ov,
             owned_rules: owned_rules,
             min_depth_val: _.min_depth_val,
@@ -329,9 +331,9 @@ pub struct GlobWalker {
 
     /// Releases all memory owned by this walker and any unconsumed entries.
     pub fn deinit(*_) {
-        _.alloc.free(_.root);
+        unsafe { _.alloc.free(_.root); }
         for (k of 0.._.owned_rules.items.len) {
-            _.alloc.free(_.owned_rules.items[k]);
+            unsafe { _.alloc.free(_.owned_rules.items[k]); }
         }
         _.owned_rules.deinit(_.alloc);
         for (i of 0.._.entries.items.len) {
@@ -386,12 +388,12 @@ pub struct GlobWalker {
         const io = getIo();
         const trimmed_root = std.mem.trimEnd(u8, _.root, "/");
         const open_path = if (rel_dir.len == 0)
-            try _.alloc.dupe(u8, _.root)
+            try unsafe { _.alloc.dupe(u8, _.root) }
         else if (trimmed_root.len == 0)
             try std.fmt.allocPrint(_.alloc, "/{s}", .{rel_dir})
         else
             try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ trimmed_root, rel_dir });
-        defer _.alloc.free(open_path);
+        defer { unsafe { _.alloc.free(open_path); } }
 
         let dir = std.Io.Dir.openDir(.cwd(), io, open_path, .{ .iterate = true }) catch return;
         defer dir.close(io);
@@ -414,16 +416,16 @@ pub struct GlobWalker {
             };
 
             const child_rel = if (rel_dir.len == 0)
-                try _.alloc.dupe(u8, ent.name)
+                try unsafe { _.alloc.dupe(u8, ent.name) }
             else
                 try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ rel_dir, ent.name });
-            errdefer _.alloc.free(child_rel);
+            errdefer { unsafe { _.alloc.free(child_rel); } }
 
             const child_full = if (trimmed_root.len == 0)
                 try std.fmt.allocPrint(_.alloc, "/{s}", .{child_rel})
             else
                 try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ trimmed_root, child_rel });
-            errdefer _.alloc.free(child_full);
+            errdefer { unsafe { _.alloc.free(child_full); } }
 
             try children.append(_.alloc, DirEntry {
                 full_path: child_full,
@@ -465,8 +467,8 @@ pub struct GlobWalker {
 
             if (!_.contents_first_val and should_emit) {
                 try _.entries.append(_.alloc, DirEntry {
-                    full_path: try _.alloc.dupe(u8, item.full_path),
-                    rel_path: try _.alloc.dupe(u8, item.rel_path),
+                    full_path: try unsafe { _.alloc.dupe(u8, item.full_path) },
+                    rel_path: try unsafe { _.alloc.dupe(u8, item.rel_path) },
                     depth_val: item.depth_val,
                     ftype: item.ftype,
                 });
@@ -480,8 +482,8 @@ pub struct GlobWalker {
 
             if (_.contents_first_val and should_emit) {
                 try _.entries.append(_.alloc, DirEntry {
-                    full_path: try _.alloc.dupe(u8, item.full_path),
-                    rel_path: try _.alloc.dupe(u8, item.rel_path),
+                    full_path: try unsafe { _.alloc.dupe(u8, item.full_path) },
+                    rel_path: try unsafe { _.alloc.dupe(u8, item.rel_path) },
                     depth_val: item.depth_val,
                     ftype: item.ftype,
                 });
@@ -497,10 +499,8 @@ pub struct GlobWalker {
 /// Mirrors `globwalk::glob_builder`.
 pub fn globBuilder(alloc: std.mem.Allocator, pattern: []const u8): !GlobWalkerBuilder {
     if (pattern.len > 0 and pattern[0] == '/') {
-        let base_buf = std.ArrayList(u8).empty;
-        defer base_buf.deinit(alloc);
-        let pat_buf = std.ArrayList(u8).empty;
-        defer pat_buf.deinit(alloc);
+        let base_buf = OwnedBytes.init(alloc);
+        let pat_buf = OwnedBytes.init(alloc);
 
         let globbing = false;
         let it = std.mem.splitScalar(u8, pattern[1..], '/');
@@ -513,12 +513,12 @@ pub fn globBuilder(alloc: std.mem.Allocator, pattern: []const u8): !GlobWalkerBu
             }
             if (globbing) {
                 if (pat_buf.items.len > 0) {
-                    try pat_buf.append(alloc, '/');
+                    try pat_buf.appendByte('/');
                 }
-                try pat_buf.appendSlice(alloc, comp);
+                try pat_buf.appendSlice(comp);
             } else {
-                try base_buf.append(alloc, '/');
-                try base_buf.appendSlice(alloc, comp);
+                try base_buf.appendByte('/');
+                try base_buf.appendSlice(comp);
             }
         }
         const base_str: []const u8 = if (base_buf.items.len == 0) "/" else base_buf.items;

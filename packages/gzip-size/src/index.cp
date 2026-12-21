@@ -30,7 +30,7 @@ pub fn gzipSize(alloc: std.mem.Allocator, input: []const u8, options: GzipSizeOp
 /// Synchronously get the gzipped byte size of `input` using `cap:zlib`.
 pub fn gzipSizeSync(alloc: std.mem.Allocator, input: []const u8, options: GzipSizeOptions?): usize ! ZlibError {
     const compressed = try gzipSync(alloc, input, toZlibOptions(options));
-    defer alloc.free(compressed);
+    defer { unsafe { alloc.free(compressed); } }
     return compressed.len;
 }
 

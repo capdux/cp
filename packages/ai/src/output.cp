@@ -8,6 +8,8 @@ import { Schema, JsonSchema, safeParseJSON, parsePartialJson, PartialJsonState, 
 import { trimWhitespace, stripMarkdownCodeFence } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum OutputSpecKind {
     Text,
     Object,
@@ -262,20 +264,19 @@ pub fn injectJsonInstruction(
     else
         "You MUST answer with a JSON object that matches the JSON schema above.";
 
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     if (system_prompt.len > 0) {
-        try buf.appendSlice(allocator, system_prompt);
-        try buf.appendSlice(allocator, "\n\n");
+        try buf.appendSlice(system_prompt);
+        try buf.appendSlice("\n\n");
     }
     if (schema_json.len > 0) {
-        try buf.appendSlice(allocator, prefix);
-        try buf.append(allocator, '\n');
-        try buf.appendSlice(allocator, schema_json);
-        try buf.append(allocator, '\n');
-        try buf.appendSlice(allocator, suffix);
+        try buf.appendSlice(prefix);
+        try buf.appendByte('\n');
+        try buf.appendSlice(schema_json);
+        try buf.appendByte('\n');
+        try buf.appendSlice(suffix);
     } else {
-        try buf.appendSlice(allocator, "You MUST answer with valid JSON.");
+        try buf.appendSlice("You MUST answer with valid JSON.");
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
@@ -93,7 +94,7 @@ fn fcLoadFileBytes(alloc: std.mem.Allocator, path: []const u8, max_bytes: usize)
     if (path.len == 0 || path.len >= 4095) return null;
     const data = readFileSync(path);
     if (data.len == 0 || data.len > max_bytes) return null;
-    return alloc.dupe(u8, data) catch return null;
+    return unsafe { alloc.dupe(u8, data) } catch return null;
 }
 
 // ============================================================================
@@ -155,7 +156,7 @@ pub struct FontiqueFamilyName {
 
     /// Clones this family name using the given allocator.
     pub fn clone(alloc: std.mem.Allocator): FontiqueFamilyName! {
-        const dup = alloc.dupe(u8, _.name_buf)?;
+        const dup = unsafe { alloc.dupe(u8, _.name_buf) }?;
         return FontiqueFamilyName{
             id_val: _.id_val,
             name_buf: dup,
@@ -165,7 +166,7 @@ pub struct FontiqueFamilyName {
     /// Frees memory owned by this family name.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name_buf.len > 0) {
-            alloc.free(_.name_buf);
+            unsafe { alloc.free(_.name_buf); }
             _.name_buf = [];
         }
     }
@@ -191,7 +192,7 @@ pub struct FontiqueFamilyNameMap {
     /// Frees all owned family names and lowercase lookup keys.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) {
-            if (e.key_lower.len > 0) alloc.free(e.key_lower);
+            if (e.key_lower.len > 0) unsafe { alloc.free(e.key_lower); }
             e.family_name.deinit(alloc);
         }
         _.entries.deinit(alloc);
@@ -200,7 +201,7 @@ pub struct FontiqueFamilyNameMap {
     /// Clears all entries from the map.
     pub fn clear(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) {
-            if (e.key_lower.len > 0) alloc.free(e.key_lower);
+            if (e.key_lower.len > 0) unsafe { alloc.free(e.key_lower); }
             e.family_name.deinit(alloc);
         }
         _.entries.clearRetainingCapacity();
@@ -237,14 +238,14 @@ pub struct FontiqueFamilyNameMap {
         if (existing := _.get(name)) {
             return existing;
         }
-        let key_lower = alloc.alloc(u8, name.len)?;
-        errdefer alloc.free(key_lower);
+        let key_lower = unsafe { alloc.alloc(u8, name.len) }?;
+        errdefer { unsafe { alloc.free(key_lower); } }
         let i: usize = 0;
         while (i < name.len) : (i += 1) {
             key_lower[i] = fcAsciiLower(name[i]);
         }
-        const name_copy = alloc.dupe(u8, name)?;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) }?;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
         const new_name = FontiqueFamilyName{
             id_val: FontiqueFamilyId.new(),
@@ -261,14 +262,14 @@ pub struct FontiqueFamilyNameMap {
     /// Inserts a family name with a specific existing identifier if not already present.
     pub fn insertWithId(*_, alloc: std.mem.Allocator, id: FontiqueFamilyId, name: []const u8, is_alias: bool): void! {
         if (_.get(name) != null) return;
-        let key_lower = alloc.alloc(u8, name.len)?;
-        errdefer alloc.free(key_lower);
+        let key_lower = unsafe { alloc.alloc(u8, name.len) }?;
+        errdefer { unsafe { alloc.free(key_lower); } }
         let i: usize = 0;
         while (i < name.len) : (i += 1) {
             key_lower[i] = fcAsciiLower(name[i]);
         }
-        const name_copy = alloc.dupe(u8, name)?;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) }?;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
         _.entries.append(alloc, FontiqueFamilyNameEntry{
             key_lower: key_lower,
@@ -284,14 +285,14 @@ pub struct FontiqueFamilyNameMap {
     pub fn addAlias(*_, alloc: std.mem.Allocator, id: FontiqueFamilyId, name: []const u8): void! {
         if (_.getById(id) == null) return;
         if (_.get(name) != null) return;
-        let key_lower = alloc.alloc(u8, name.len)?;
-        errdefer alloc.free(key_lower);
+        let key_lower = unsafe { alloc.alloc(u8, name.len) }?;
+        errdefer { unsafe { alloc.free(key_lower); } }
         let i: usize = 0;
         while (i < name.len) : (i += 1) {
             key_lower[i] = fcAsciiLower(name[i]);
         }
-        const name_copy = alloc.dupe(u8, name)?;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) }?;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
         _.entries.append(alloc, FontiqueFamilyNameEntry{
             key_lower: key_lower,
@@ -471,7 +472,7 @@ pub struct FontiqueSourcePathMap {
     /// Frees all owned path buffers.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (e of _.entries.items) {
-            if (e.path_owned.len > 0) alloc.free(e.path_owned);
+            if (e.path_owned.len > 0) unsafe { alloc.free(e.path_owned); }
         }
         _.entries.deinit(alloc);
     }
@@ -484,8 +485,8 @@ pub struct FontiqueSourcePathMap {
                 return FontiqueSourceInfo.new(e.source_id, FontiqueSourceKind{ Path: e.path_owned });
             }
         }
-        const dup = alloc.dupe(u8, path)?;
-        errdefer alloc.free(dup);
+        const dup = unsafe { alloc.dupe(u8, path) }?;
+        errdefer { unsafe { alloc.free(dup); } }
         const sid = FontiqueSourceId.new();
         _.entries.append(alloc, FontiqueSourcePathEntry{
             path_owned: dup,
@@ -557,7 +558,7 @@ pub struct FontiqueSourceCache {
     /// Frees all cached font file buffers.
     pub fn deinit(*_) {
         for (e of _.entries.items) {
-            if (e.font_data.len > 0) _.alloc.free(e.font_data);
+            if (e.font_data.len > 0) unsafe { _.alloc.free(e.font_data); }
         }
         _.entries.deinit(_.alloc);
     }
@@ -592,7 +593,7 @@ pub struct FontiqueSourceCache {
                         font_data: loaded,
                         serial: _.serial,
                     }) catch {
-                        _.alloc.free(loaded);
+                        unsafe { _.alloc.free(loaded); }
                         return null;
                     };
                     return _.entries.items[_.entries.items.len - 1].font_data;
@@ -623,7 +624,7 @@ pub struct FontiqueSourceCache {
                 _.entries.items[write_idx] = e;
                 write_idx += 1;
             } else {
-                if (e.font_data.len > 0) _.alloc.free(e.font_data);
+                if (e.font_data.len > 0) unsafe { _.alloc.free(e.font_data); }
             }
         }
         _.entries.items.len = write_idx;
@@ -668,7 +669,7 @@ pub struct FontiqueSourceCache {
     /// Frees all cached font blobs and resets the cache entries.
     pub fn clear(*_) {
         for (e of _.entries.items) {
-            if (e.font_data.len > 0) _.alloc.free(e.font_data);
+            if (e.font_data.len > 0) unsafe { _.alloc.free(e.font_data); }
         }
         _.entries.clearRetainingCapacity();
     }
@@ -1143,10 +1144,9 @@ pub struct FontiqueFamilyInfo {
             let tmp = cloned_name;
             tmp.deinit(alloc);
         }
-        let list: std.ArrayListUnmanaged(FontiqueFontInfo) = .empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<FontiqueFontInfo>.init(alloc);
         for (f of init_fonts) {
-            list.append(alloc, f)?;
+            list.push(f)?;
         }
         let info = FontiqueFamilyInfo{
             name_val: cloned_name,
@@ -1211,12 +1211,11 @@ pub struct FontiqueFamilyInfo {
         synthesize_style: bool
     ): usize? {
         if (_.fonts_list.items.len == 0) return null;
-        let cands: std.ArrayListUnmanaged(FontMatchCandidate) = .empty;
-        defer cands.deinit(alloc);
+        let cands = ManagedVec<FontMatchCandidate>.init(alloc);
         let i: usize = 0;
         while (i < _.fonts_list.items.len) : (i += 1) {
             const f = _.fonts_list.items[i];
-            cands.append(alloc, FontMatchCandidate{
+            cands.push(FontMatchCandidate{
                 index: i,
                 width_pct: (f.width_val.ratio * 100.0) as i32,
                 style: f.style_val,
@@ -1763,8 +1762,8 @@ pub struct FontiqueScannedFace {
     font_info: FontiqueFontInfo = FontiqueFontInfo{},
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.family_name.len > 0) alloc.free(_.family_name);
-        if (_.postscript_name.len > 0) alloc.free(_.postscript_name);
+        if (_.family_name.len > 0) unsafe { alloc.free(_.family_name); }
+        if (_.postscript_name.len > 0) unsafe { alloc.free(_.postscript_name); }
     }
 }
 
@@ -1796,7 +1795,7 @@ pub struct FontiqueScannedCollection {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.family_names.deinit(alloc);
         for (e of _.postscript_names.items) {
-            if (e.ps_name.len > 0) alloc.free(e.ps_name);
+            if (e.ps_name.len > 0) unsafe { alloc.free(e.ps_name); }
         }
         _.postscript_names.deinit(alloc);
         _.data_paths.deinit(alloc);
@@ -1888,10 +1887,10 @@ pub struct FontiqueScanner {
         let ps_buf: [256]u8 = undefined;
         const ps_slice = extractEnglishOrFirstNameAt(data, sfnt_off, FONTIQUE_NAME_ID_POSTSCRIPT, &ps_buf) ?? "";
 
-        const fam_owned = alloc.dupe(u8, fam_slice)?;
-        errdefer alloc.free(fam_owned);
-        const ps_owned = if (ps_slice.len > 0) alloc.dupe(u8, ps_slice)? else [];
-        errdefer if (ps_owned.len > 0) alloc.free(ps_owned);
+        const fam_owned = unsafe { alloc.dupe(u8, fam_slice) }?;
+        errdefer { unsafe { alloc.free(fam_owned); } }
+        const ps_owned = if (ps_slice.len > 0) unsafe { alloc.dupe(u8, ps_slice) }? else [];
+        errdefer if (ps_owned.len > 0) unsafe { alloc.free(ps_owned); }
 
         out_faces.append(alloc, FontiqueScannedFace{
             face_index: face_index,
@@ -1970,7 +1969,7 @@ pub struct FontiqueScanner {
         out_col: *FontiqueScannedCollection
     ): void! {
         const bytes = fcLoadFileBytes(alloc, file_path, _.max_file_bytes) ?? return;
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
 
         const source = out_col.data_paths.getOrInsert(alloc, file_path)?;
         let faces: std.ArrayListUnmanaged(FontiqueScannedFace) = .empty;
@@ -1983,7 +1982,7 @@ pub struct FontiqueScanner {
         for (face of faces.items) {
             const fam_name = out_col.family_names.getOrInsert(alloc, face.family_name)?;
             if (face.postscript_name.len > 0 && out_col.familyIdByPostScript(face.postscript_name) == null) {
-                const ps_dup = alloc.dupe(u8, face.postscript_name)?;
+                const ps_dup = unsafe { alloc.dupe(u8, face.postscript_name) }?;
                 out_col.postscript_names.append(alloc, FontiquePostScriptEntry{
                     ps_name: ps_dup,
                     family_id: fam_name.id(),
@@ -2148,7 +2147,7 @@ pub struct FontiqueCollection {
         _.fallbacks.deinit(_.alloc);
         _.source_paths.deinit(_.alloc);
         for (blob of _.owned_blobs.items) {
-            if (blob.len > 0) _.alloc.free(blob);
+            if (blob.len > 0) unsafe { _.alloc.free(blob); }
         }
         _.owned_blobs.deinit(_.alloc);
     }
@@ -2197,8 +2196,8 @@ pub struct FontiqueCollection {
         info_override: FontiqueFontInfoOverride?,
         out_registered: (*std.ArrayListUnmanaged(FontiqueRegisteredFamily))?
     ): usize! {
-        const owned = _.alloc.dupe(u8, data)?;
-        errdefer _.alloc.free(owned);
+        const owned = unsafe { _.alloc.dupe(u8, data) }?;
+        errdefer { unsafe { _.alloc.free(owned); } }
         _.owned_blobs.append(_.alloc, owned)?;
 
         const source = FontiqueSourceInfo.fromMemory(owned);
@@ -2398,7 +2397,7 @@ pub struct FontiqueCollection {
         _.generic_families.clear();
         _.fallbacks.clear(_.alloc);
         for (blob of _.owned_blobs.items) {
-            if (blob.len > 0) _.alloc.free(blob);
+            if (blob.len > 0) unsafe { _.alloc.free(blob); }
         }
         _.owned_blobs.clearRetainingCapacity();
     }

@@ -1,5 +1,7 @@
 // portable_pty::cmdbuilder — Cross-platform CommandBuilder, env management & Win32/POSIX argv quoting (src/cmdbuilder.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { PtyError } from "./types.cp";
 
 /// Environment variable delta recorded on a `CommandBuilder`.
@@ -8,8 +10,8 @@ pub struct EnvEntry {
     pub value: ([]u8)?, // null means explicitly removed (`env_remove`)
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        if (v := _.value) allocator.free(v);
+        unsafe { allocator.free(_.key); }
+        if (v := _.value) unsafe { allocator.free(v); }
     }
 }
 
@@ -65,7 +67,7 @@ pub struct CommandBuilder {
 
     /// Append a single command-line argument.
     pub fn arg(*_, allocator: std.mem.Allocator, a: []const u8): !void {
-        try _.args.append(allocator, try allocator.dupe(u8, a));
+        try _.args.append(allocator, try unsafe { allocator.dupe(u8, a) });
     }
 
     /// Append multiple command-line arguments.
@@ -80,14 +82,14 @@ pub struct CommandBuilder {
         let i: usize = 0;
         while (i < _.envs.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.envs.items[i].key, key)) {
-                if (old := _.envs.items[i].value) allocator.free(old);
-                _.envs.items[i].value = try allocator.dupe(u8, val);
+                if (old := _.envs.items[i].value) unsafe { allocator.free(old); }
+                _.envs.items[i].value = try unsafe { allocator.dupe(u8, val) };
                 return;
             }
         }
-        const k = try allocator.dupe(u8, key);
-        errdefer allocator.free(k);
-        const v = try allocator.dupe(u8, val);
+        const k = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(k); } }
+        const v = try unsafe { allocator.dupe(u8, val) };
         try _.envs.append(allocator, .{ .key = k, .value = v });
     }
 
@@ -96,13 +98,13 @@ pub struct CommandBuilder {
         let i: usize = 0;
         while (i < _.envs.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.envs.items[i].key, key)) {
-                if (old := _.envs.items[i].value) allocator.free(old);
+                if (old := _.envs.items[i].value) unsafe { allocator.free(old); }
                 _.envs.items[i].value = null;
                 return;
             }
         }
         try _.envs.append(allocator, .{
-            .key = try allocator.dupe(u8, key),
+            .key = try unsafe { allocator.dupe(u8, key) },
             .value = null,
         });
     }
@@ -133,8 +135,8 @@ pub struct CommandBuilder {
 
     /// Set the working directory for the child process (`cwd`).
     pub fn cwd(*_, allocator: std.mem.Allocator, dir: []const u8): !void {
-        if (old := _.cwd_path) allocator.free(old);
-        _.cwd_path = try allocator.dupe(u8, dir);
+        if (old := _.cwd_path) unsafe { allocator.free(old); }
+        _.cwd_path = try unsafe { allocator.dupe(u8, dir) };
     }
 
     pub fn getCwd(): ([]const u8)? {
@@ -192,18 +194,17 @@ pub struct CommandBuilder {
 
     /// Build a NUL-separated `KEY=VALUE\0...\0\0` environment block for Windows `CreateProcessW`.
     pub fn buildEnvBlock(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (e of _.envs.items) {
             if (v := e.value) {
-                try out.appendSlice(allocator, e.key);
-                try out.append(allocator, '=');
-                try out.appendSlice(allocator, v);
-                try out.append(allocator, 0);
+                try out.appendSlice(e.key);
+                try out.appendByte('=');
+                try out.appendSlice(v);
+                try out.appendByte(0);
             }
         }
-        try out.append(allocator, 0);
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte(0);
+        return try out.toOwnedSlice();
     }
 
     pub fn clone(allocator: std.mem.Allocator): !CommandBuilder {
@@ -211,7 +212,7 @@ pub struct CommandBuilder {
             .args = .empty,
             .envs = .empty,
             .clear_env = _.clear_env,
-            .cwd_path = if (c := _.cwd_path) try allocator.dupe(u8, c) else null,
+            .cwd_path = if (c := _.cwd_path) try unsafe { allocator.dupe(u8, c) } else null,
             .umask_val = _.umask_val,
             .is_default_prog = _.is_default_prog,
             .controlling_tty = _.controlling_tty,
@@ -231,12 +232,12 @@ pub struct CommandBuilder {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (a of _.args.items) allocator.free(a);
+        for (a of _.args.items) unsafe { allocator.free(a); }
         _.args.deinit(allocator);
         let i: usize = 0;
         while (i < _.envs.items.len) : (i += 1) _.envs.items[i].deinit(allocator);
         _.envs.deinit(allocator);
-        if (c := _.cwd_path) allocator.free(c);
+        if (c := _.cwd_path) unsafe { allocator.free(c); }
     }
 }
 

@@ -4,6 +4,8 @@
 //  `src/client/async_io/connect.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Url, Scheme, SchemeKind, parse as parseUrl, expandPathForShell } from "gix-url";
 import { Credentials } from "gix-sec";
 import {
@@ -49,19 +51,18 @@ pub const ENV_VARS_TO_REMOVE: [16][]const u8 = [
 
 /// POSIX single-quote a path for remote SSH shell execution (mirrors `gix_quote::single`).
 pub fn singleQuoteForShell(alloc: std.mem.Allocator, input: []const u8): ([]u8)? {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.append(alloc, '\'') catch return null;
+    out.appendByte('\'') catch return null;
     for (b of input) {
         if (b == '\'') {
-            out.appendSlice(alloc, "'\\''") catch return null;
+            out.appendSlice("'\\''") catch return null;
         } else {
-            out.append(alloc, b) catch return null;
+            out.appendByte(b) catch return null;
         }
     }
-    out.append(alloc, '\'') catch return null;
-    return out.toOwnedSlice(alloc) catch null;
+    out.appendByte('\'') catch return null;
+    return out.toOwnedSlice() catch null;
 }
 
 /// Result of preparing a `SpawnProcessOnDemand` command.
@@ -98,12 +99,12 @@ pub struct SpawnProcessOnDemand {
         desired_version: Protocol,
         trace: bool,
     ): SpawnProcessOnDemand? {
-        const path_copy = alloc.dupe(u8, path) catch return null;
+        const path_copy = unsafe { alloc.dupe(u8, path) } catch return null;
         const url = Url.fromPartsUnchecked(Scheme.file(), null, null, null, null, path_copy, true);
         let proto_env: ([]u8)? = null;
         if (desired_version != .V1) {
-            proto_env = alloc.dupe(u8, desired_version.asParamStr()) catch {
-                alloc.free(path_copy);
+            proto_env = unsafe { alloc.dupe(u8, desired_version.asParamStr()) } catch {
+                unsafe { alloc.free(path_copy); }
                 return null;
             };
         }
@@ -131,9 +132,9 @@ pub struct SpawnProcessOnDemand {
         desired_version: Protocol,
         trace: bool,
     ): SpawnProcessOnDemand? {
-        const path_copy = alloc.dupe(u8, path) catch return null;
-        const prog_copy = alloc.dupe(u8, program) catch {
-            alloc.free(path_copy);
+        const path_copy = unsafe { alloc.dupe(u8, path) } catch return null;
+        const prog_copy = unsafe { alloc.dupe(u8, program) } catch {
+            unsafe { alloc.free(path_copy); }
             return null;
         };
         return SpawnProcessOnDemand {
@@ -183,7 +184,7 @@ pub struct SpawnProcessOnDemand {
                 };
             }
             const quoted = quoted_opt.?;
-            defer alloc.free(quoted);
+            defer { unsafe { alloc.free(quoted); } }
             * = inv.command.pushArg(alloc, quoted);
             return PrepareSpawnCommandResult {
                 ok: true,
@@ -275,15 +276,15 @@ pub struct SpawnProcessOnDemand {
     /// Free owned memory.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) {
-            alloc.free(_.path);
+            unsafe { alloc.free(_.path); }
             _.path = &.{};
         }
         if (cmd := _.ssh_cmd) {
-            alloc.free(cmd);
+            unsafe { alloc.free(cmd); }
             _.ssh_cmd = null;
         }
         if (env := _.git_protocol_env) {
-            alloc.free(env);
+            unsafe { alloc.free(env); }
             _.git_protocol_env = null;
         }
     }
@@ -312,7 +313,7 @@ pub fn sshConnect(
 ): SshConnectResult {
     if (url.scheme.kind != .Ssh || url.getHost() == null) {
         const ustr = url.toBString(alloc) catch "";
-        defer if (ustr.len > 0) alloc.free(ustr);
+        defer if (ustr.len > 0) unsafe { alloc.free(ustr); }
         return SshConnectResult {
             ok: false,
             err: SshError.unsupportedScheme(alloc, ustr),
@@ -337,7 +338,7 @@ pub fn sshConnect(
             err: SshError.prepareCommand("failed to expand path for shell"),
         };
     };
-    defer alloc.free(expanded);
+    defer { unsafe { alloc.free(expanded); } }
 
     const transport_opt = SpawnProcessOnDemand.newSsh(
         alloc,

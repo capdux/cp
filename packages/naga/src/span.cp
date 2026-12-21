@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// A `u32` guaranteed never to be `0xFFFF_FFFF` (`std.math.maxInt(u32)`).
 /// Mirrors `naga::non_max_u32::NonMaxU32`.
 pub struct NonMaxU32 {
@@ -356,16 +358,15 @@ pub fn ShaderError(comptime E: type): type {
 /// Replaces ASCII control characters (except `\n`, `\r`, `\t`) with the Unicode
 /// replacement character `U+FFFD` to match `naga::error::replace_control_chars`.
 pub fn replaceControlChars(allocator: std.mem.Allocator, input: string): ([]u8)! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (b of input) {
         if ((b < 0x20 && b != '\n' && b != '\r' && b != '\t') || b == 0x7F) {
-            try out.appendSlice(allocator, "\xEF\xBF\xBD");
+            try out.appendSlice("\xEF\xBF\xBD");
         } else {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Returns the text of the 1-based line `target_line` in `source`.

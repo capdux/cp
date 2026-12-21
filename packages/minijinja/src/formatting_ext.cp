@@ -4,6 +4,8 @@
 // Complements `minijinja@3.1.0/src/formatting.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { isDigit, isAlpha } from "cap:ascii";
 import { MjError, ErrorKind, Result } from "./error.cp";
@@ -143,15 +145,15 @@ pub fn formatBraceAlloc(
     args: []const Value,
     kwargs_map: Value?,
 ): Result([]u8) {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let auto_idx: usize = 0;
     let i: usize = 0;
 
     while (i < pattern.len) {
         if (pattern[i] == '{') {
             if (i + 1 < pattern.len && pattern[i + 1] == '{') {
-                out.append(alloc, '{') catch {
-                    out.deinit(alloc);
+                out.appendByte('{') catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 i += 2;
@@ -161,7 +163,7 @@ pub fn formatBraceAlloc(
             let end = start;
             while (end < pattern.len && pattern[end] != '}') : (end += 1) {}
             if (end >= pattern.len) {
-                out.deinit(alloc);
+                out.deinit();
                 return Result([]u8){ .Err = MjError.invalidOperation("unclosed '{' in format string") };
             }
             const field = pattern[start..end];
@@ -183,18 +185,18 @@ pub fn formatBraceAlloc(
             let target_val: Value? = null;
             if (field_name.len == 0) {
                 if (auto_idx >= args.len) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.missingArgument("not enough positional arguments for format") };
                 }
                 target_val = args[auto_idx];
                 auto_idx += 1;
             } else if (isAllDigits(field_name)) {
                 const idx = std.fmt.parseInt(usize, field_name, 10) catch {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.invalidOperation("invalid positional index in format") };
                 };
                 if (idx >= args.len) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.missingArgument("positional format index out of range") };
                 }
                 target_val = args[idx];
@@ -207,35 +209,35 @@ pub fn formatBraceAlloc(
             }
 
             if (target_val == null) {
-                out.deinit(alloc);
+                out.deinit();
                 return Result([]u8){ .Err = MjError.missingArgument("missing named format argument") };
             }
 
             const spec_res = BraceFormatSpec.parse(spec_str);
             if (spec_res.isErr()) {
-                out.deinit(alloc);
+                out.deinit();
                 return Result([]u8){ .Err = spec_res.unwrapErr() };
             }
             if (ferr := formatSingleBraceValue(alloc, *out, target_val.?, spec_res.unwrap())) {
-                out.deinit(alloc);
+                out.deinit();
                 return Result([]u8){ .Err = ferr };
             }
             continue;
         }
         if (pattern[i] == '}') {
             if (i + 1 < pattern.len && pattern[i + 1] == '}') {
-                out.append(alloc, '}') catch {
-                    out.deinit(alloc);
+                out.appendByte('}') catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 i += 2;
                 continue;
             }
-            out.deinit(alloc);
+            out.deinit();
             return Result([]u8){ .Err = MjError.invalidOperation("unmatched '}' in format string") };
         }
-        out.append(alloc, pattern[i]) catch {
-            out.deinit(alloc);
+        out.appendByte(pattern[i]) catch {
+            out.deinit();
             return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         i += 1;
@@ -277,7 +279,7 @@ fn formatSingleBraceValue(
         'd' => {
             const n = val.asI64() ?? return MjError.invalidOperation("format 'd' requires integer");
             const s = formatIntWithCommas(alloc, n, spec.grouping_comma, spec.sign) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             raw.appendSlice(alloc, s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'x', 'X' => {
@@ -291,7 +293,7 @@ fn formatSingleBraceValue(
                 std.fmt.allocPrint(alloc, "{X}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory")
             else
                 std.fmt.allocPrint(alloc, "{x}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             raw.appendSlice(alloc, s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'b' => {
@@ -300,7 +302,7 @@ fn formatSingleBraceValue(
             if (n < 0) raw.append(alloc, '-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
             if (spec.alt_form) raw.appendSlice(alloc, "0b") catch return MjError.new(ErrorKind.InternalError, "out of memory");
             const s = std.fmt.allocPrint(alloc, "{b}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             raw.appendSlice(alloc, s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'f', 'F' => {
@@ -375,30 +377,29 @@ pub fn formatIntWithCommas(alloc: std.mem.Allocator, n: i64, commas: bool, sign:
     const neg = n < 0;
     const mag: u64 = if (neg) ((-n) as u64) else (n as u64);
     const digits = std.fmt.allocPrint(alloc, "{d}", .{mag})?;
-    defer alloc.free(digits);
+    defer { unsafe { alloc.free(digits); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (neg) {
-        out.append(alloc, '-')?;
+        out.appendByte('-')?;
     } else if (sign == FormatSign.Always) {
-        out.append(alloc, '+')?;
+        out.appendByte('+')?;
     } else if (sign == FormatSign.SpaceForPos) {
-        out.append(alloc, ' ')?;
+        out.appendByte(' ')?;
     }
 
     if (!commas || digits.len <= 3) {
-        out.appendSlice(alloc, digits)?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice(digits)?;
+        return out.toOwnedSlice();
     }
     let i: usize = 0;
     while (i < digits.len) : (i += 1) {
         if (i > 0 && (digits.len - i) % 3 == 0) {
-            out.append(alloc, ',')?;
+            out.appendByte(',')?;
         }
-        out.append(alloc, digits[i])?;
+        out.appendByte(digits[i])?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Formats an integer as an English ordinal (`1` -> `"1st"`, `2` -> `"2nd"`, `11` -> `"11th"`).

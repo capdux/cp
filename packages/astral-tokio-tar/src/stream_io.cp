@@ -1,5 +1,7 @@
 // Streaming I/O primitives for TAR entries: SliceReader, ChunkedReader, EntryIo, SparseReader.
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { SparseExtent, SparseMap } from "./sparse.cp";
 
 /// Streaming byte reader over an in-memory slice with cursor tracking and skipping.
@@ -68,15 +70,14 @@ pub const ChunkedReader = struct {
     }
 
     pub fn readAll(*_, allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let tmp: [256]u8 = undefined;
         while (true) {
             const n = _.read(&tmp);
             if (n == 0) break;
-            out.appendSlice(allocator, tmp[0..n])?;
+            out.appendSlice(tmp[0..n])?;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn remaining(): usize {
@@ -102,10 +103,9 @@ pub const EntryIo = struct {
     total_read: u64,
 
     pub static fn fromSlice(allocator: std.mem.Allocator, data: []const u8): !EntryIo {
-        let segs = std.ArrayListUnmanaged(EntryIoSegment).empty;
-        errdefer segs.deinit(allocator);
+        let segs = ManagedVec<EntryIoSegment>.init(allocator);
         if (data.len > 0) {
-            segs.append(allocator, EntryIoSegment { .Data = data })?;
+            segs.push(EntryIoSegment { .Data = data })?;
         }
         return EntryIo {
             allocator: allocator,
@@ -121,24 +121,23 @@ pub const EntryIo = struct {
         map: *const SparseMap,
         packed_data: []const u8,
     ): !EntryIo {
-        let segs = std.ArrayListUnmanaged(EntryIoSegment).empty;
-        errdefer segs.deinit(allocator);
+        let segs = ManagedVec<EntryIoSegment>.init(allocator);
 
         let logical_pos: u64 = 0;
         let packed_pos: usize = 0;
         for (ext in map.extents.items) {
             if (ext.offset > logical_pos) {
-                segs.append(allocator, EntryIoSegment { .Pad = ext.offset - logical_pos })?;
+                segs.push(EntryIoSegment { .Pad = ext.offset - logical_pos })?;
                 logical_pos = ext.offset;
             }
             const len_usize: usize = @intCast(ext.numbytes);
             if (packed_pos + len_usize > packed_data.len) return error.SparseMapMalformed;
-            segs.append(allocator, EntryIoSegment { .Data = packed_data[packed_pos .. packed_pos + len_usize] })?;
+            segs.push(EntryIoSegment { .Data = packed_data[packed_pos .. packed_pos + len_usize] })?;
             packed_pos += len_usize;
             logical_pos += ext.numbytes;
         }
         if (map.real_size > logical_pos) {
-            segs.append(allocator, EntryIoSegment { .Pad = map.real_size - logical_pos })?;
+            segs.push(EntryIoSegment { .Pad = map.real_size - logical_pos })?;
         }
 
         return EntryIo {
@@ -202,14 +201,13 @@ pub const EntryIo = struct {
     }
 
     pub fn readAll(*_, allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let buf: [512]u8 = undefined;
         while (true) {
             const n = _.read(&buf);
             if (n == 0) break;
-            out.appendSlice(allocator, buf[0..n])?;
+            out.appendSlice(buf[0..n])?;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 };

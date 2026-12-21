@@ -135,15 +135,15 @@ pub fn detectResponseType(raw_content_type: []const u8): ResponseType {
 
 pub fn withBaseUrl(allocator: std.mem.Allocator, request_url: []const u8, base_url: []const u8): ![]u8 {
     if (base_url.len == 0 || hasProtocol(request_url)) {
-        return try allocator.dupe(u8, request_url);
+        return try unsafe { allocator.dupe(u8, request_url) };
     }
     let buf: [4096]u8 = undefined;
     const n = joinUrl(base_url, request_url, buf[0..]);
-    return try allocator.dupe(u8, buf[0..n]);
+    return try unsafe { allocator.dupe(u8, buf[0..n]) };
 }
 
 pub fn withQueryParams(allocator: std.mem.Allocator, url: []const u8, params: []const QueryEntry): ![]u8 {
-    if (params.len == 0) return try allocator.dupe(u8, url);
+    if (params.len == 0) return try unsafe { allocator.dupe(u8, url) };
     let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.appendSlice(allocator, url);
@@ -198,7 +198,7 @@ pub struct FetchErrorInfo {
     pub cause: ([]const u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.message);
+        unsafe { allocator.free(_.message); }
     }
 }
 
@@ -284,7 +284,7 @@ pub struct FetchOutcome {
         if (_.fetch_error != null) {
             _.fetch_error.?.deinit(allocator);
         }
-        allocator.free(_.resolved_url);
+        unsafe { allocator.free(_.resolved_url); }
     }
 
     pub fn isOk(): bool {
@@ -352,8 +352,8 @@ pub struct OFetch {
         try all_query.appendSlice(allocator, opts.query);
 
         let final_url = try withQueryParams(allocator, url_with_base, all_query.items);
-        allocator.free(url_with_base);
-        errdefer allocator.free(final_url);
+        unsafe { allocator.free(url_with_base); }
+        errdefer { unsafe { allocator.free(final_url); } }
 
         const body = opts.body orelse _.defaults.body;
         const body_is_json = opts.body_is_json || _.defaults.body_is_json;

@@ -1,6 +1,8 @@
 // Core OAuth 2.0 token and application secret types for yup-oauth2
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, strEq } from "cap:ascii";
 import { AuthError, OAuthError, OAuthErr } from "./error.cp";
 import { appendJsonEscapedString, appendInt64, jsonGetField, jsonGetString, jsonGetI64, nowUnixSec, parseJsonValue } from "./helper.cp";
@@ -36,10 +38,10 @@ pub struct RequestError {
     message: []u8 = [],
 
     static fn init(alloc: std.mem.Allocator, status_code: u16, body: []const u8, msg: []const u8): Self! {
-        const body_copy = alloc.dupe(u8, body)?;
-        errdefer alloc.free(body_copy);
-        const msg_copy = alloc.dupe(u8, msg)?;
-        errdefer alloc.free(msg_copy);
+        const body_copy = unsafe { alloc.dupe(u8, body) }?;
+        errdefer { unsafe { alloc.free(body_copy); } }
+        const msg_copy = unsafe { alloc.dupe(u8, msg) }?;
+        errdefer { unsafe { alloc.free(msg_copy); } }
         return RequestError{
             status_code: status_code,
             body: body_copy,
@@ -49,8 +51,8 @@ pub struct RequestError {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.body.len > 0) alloc.free(_.body);
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
         _.body = [];
         _.message = [];
         if (ae := _.auth_error) {
@@ -67,7 +69,7 @@ pub struct AccessToken {
     expires_at: i64? = null,
 
     static fn init(alloc: std.mem.Allocator, token_str: ([]const u8)?, expires_at: i64?): AccessToken! {
-        const tok_copy: ([]u8)? = if (t := token_str) alloc.dupe(u8, t)? else null;
+        const tok_copy: ([]u8)? = if (t := token_str) unsafe { alloc.dupe(u8, t) }? else null;
         return AccessToken{ access_token: tok_copy, expires_at: expires_at };
     }
 
@@ -99,7 +101,7 @@ pub struct AccessToken {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (t := _.access_token) alloc.free(t);
+        if (t := _.access_token) unsafe { alloc.free(t); }
         _.access_token = null;
     }
 }
@@ -133,11 +135,11 @@ pub struct TokenInfo {
         expires_at: i64?,
         id_token: ([]const u8)?,
     ): TokenInfo! {
-        const at: ([]u8)? = if (a := access_token) alloc.dupe(u8, a)? else null;
-        errdefer if (a := at) alloc.free(a);
-        const rt: ([]u8)? = if (r := refresh_token) alloc.dupe(u8, r)? else null;
-        errdefer if (r := rt) alloc.free(r);
-        const id: ([]u8)? = if (i := id_token) alloc.dupe(u8, i)? else null;
+        const at: ([]u8)? = if (a := access_token) unsafe { alloc.dupe(u8, a) }? else null;
+        errdefer if (a := at) unsafe { alloc.free(a); }
+        const rt: ([]u8)? = if (r := refresh_token) unsafe { alloc.dupe(u8, r) }? else null;
+        errdefer if (r := rt) unsafe { alloc.free(r); }
+        const id: ([]u8)? = if (i := id_token) unsafe { alloc.dupe(u8, i) }? else null;
         return TokenInfo{ access_token: at, refresh_token: rt, expires_at: expires_at, id_token: id };
     }
 
@@ -205,34 +207,33 @@ pub struct TokenInfo {
     }
 
     fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.append(alloc, '{')?;
+        let buf = OwnedBytes.init(alloc);
+        buf.appendByte('{')?;
         let first: bool = true;
         if (at := _.access_token) {
-            buf.appendSlice(alloc, "\"access_token\":")?;
+            buf.appendSlice("\"access_token\":")?;
             appendJsonEscapedString(alloc, *buf, at)?;
             first = false;
         }
         if (rt := _.refresh_token) {
-            if (!first) buf.append(alloc, ',')?;
-            buf.appendSlice(alloc, "\"refresh_token\":")?;
+            if (!first) buf.appendByte(',')?;
+            buf.appendSlice("\"refresh_token\":")?;
             appendJsonEscapedString(alloc, *buf, rt)?;
             first = false;
         }
         if (exp := _.expires_at) {
-            if (!first) buf.append(alloc, ',')?;
-            buf.appendSlice(alloc, "\"expires_at\":")?;
+            if (!first) buf.appendByte(',')?;
+            buf.appendSlice("\"expires_at\":")?;
             appendInt64(alloc, *buf, exp)?;
             first = false;
         }
         if (id := _.id_token) {
-            if (!first) buf.append(alloc, ',')?;
-            buf.appendSlice(alloc, "\"id_token\":")?;
+            if (!first) buf.appendByte(',')?;
+            buf.appendSlice("\"id_token\":")?;
             appendJsonEscapedString(alloc, *buf, id)?;
         }
-        buf.append(alloc, '}')?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendByte('}')?;
+        return buf.toOwnedSlice();
     }
 
     fn isExpiredAt(now_unix_sec: i64): bool {
@@ -247,7 +248,7 @@ pub struct TokenInfo {
     }
 
     fn setRefreshTokenIfMissing(*_, alloc: std.mem.Allocator, fallback: []const u8): ! {
-        if (_.refresh_token == null) _.refresh_token = alloc.dupe(u8, fallback)?;
+        if (_.refresh_token == null) _.refresh_token = unsafe { alloc.dupe(u8, fallback) }?;
     }
 
     fn clone(alloc: std.mem.Allocator): TokenInfo! {
@@ -269,9 +270,9 @@ pub struct TokenInfo {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (a := _.access_token) alloc.free(a);
-        if (r := _.refresh_token) alloc.free(r);
-        if (i := _.id_token) alloc.free(i);
+        if (a := _.access_token) unsafe { alloc.free(a); }
+        if (r := _.refresh_token) unsafe { alloc.free(r); }
+        if (i := _.id_token) unsafe { alloc.free(i); }
         _.access_token = null;
         _.refresh_token = null;
         _.id_token = null;
@@ -298,10 +299,10 @@ pub struct ApplicationSecret {
         const auri = jsonGetString(val, "auth_uri") ?? return OAuthErr.JsonError;
 
         let out = ApplicationSecret{
-            client_id: alloc.dupe(u8, cid)?,
-            client_secret: alloc.dupe(u8, csec)?,
-            token_uri: alloc.dupe(u8, turi)?,
-            auth_uri: alloc.dupe(u8, auri)?,
+            client_id: unsafe { alloc.dupe(u8, cid) }?,
+            client_secret: unsafe { alloc.dupe(u8, csec) }?,
+            token_uri: unsafe { alloc.dupe(u8, turi) }?,
+            auth_uri: unsafe { alloc.dupe(u8, auri) }?,
         };
         errdefer out.deinit(alloc);
 
@@ -309,10 +310,10 @@ pub struct ApplicationSecret {
             switch (arr_val) {
                 .array arr => {
                     let list = std.ArrayList([]u8).empty;
-                    errdefer { for (s of list.items) alloc.free(s); list.deinit(alloc); }
+                    errdefer { for (s of list.items) unsafe { alloc.free(s); } list.deinit(alloc); }
                     for (item of arr.items) {
                         switch (item) {
-                            .string s => list.append(alloc, alloc.dupe(u8, s)?)?,
+                            .string s => list.append(alloc, unsafe { alloc.dupe(u8, s) }?)?,
                             else => {},
                         }
                     }
@@ -321,45 +322,45 @@ pub struct ApplicationSecret {
                 else => {},
             }
         }
-        if (v := jsonGetString(val, "project_id")) out.project_id = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(val, "client_email")) out.client_email = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(val, "auth_provider_x509_cert_url")) out.auth_provider_x509_cert_url = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(val, "client_x509_cert_url")) out.client_x509_cert_url = alloc.dupe(u8, v)?;
+        if (v := jsonGetString(val, "project_id")) out.project_id = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(val, "client_email")) out.client_email = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(val, "auth_provider_x509_cert_url")) out.auth_provider_x509_cert_url = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(val, "client_x509_cert_url")) out.client_x509_cert_url = unsafe { alloc.dupe(u8, v) }?;
         return out;
     }
 
     fn clone(alloc: std.mem.Allocator): ApplicationSecret! {
         let out = ApplicationSecret{
-            client_id: alloc.dupe(u8, _.client_id)?,
-            client_secret: alloc.dupe(u8, _.client_secret)?,
-            token_uri: alloc.dupe(u8, _.token_uri)?,
-            auth_uri: alloc.dupe(u8, _.auth_uri)?,
+            client_id: unsafe { alloc.dupe(u8, _.client_id) }?,
+            client_secret: unsafe { alloc.dupe(u8, _.client_secret) }?,
+            token_uri: unsafe { alloc.dupe(u8, _.token_uri) }?,
+            auth_uri: unsafe { alloc.dupe(u8, _.auth_uri) }?,
         };
         errdefer out.deinit(alloc);
         if (_.redirect_uris.len > 0) {
             let list = std.ArrayList([]u8).empty;
-            errdefer { for (s of list.items) alloc.free(s); list.deinit(alloc); }
-            for (u of _.redirect_uris) list.append(alloc, alloc.dupe(u8, u)?)?;
+            errdefer { for (s of list.items) unsafe { alloc.free(s); } list.deinit(alloc); }
+            for (u of _.redirect_uris) list.append(alloc, unsafe { alloc.dupe(u8, u) }?)?;
             out.redirect_uris = list.toOwnedSlice(alloc)?;
         }
-        if (v := _.project_id) out.project_id = alloc.dupe(u8, v)?;
-        if (v := _.client_email) out.client_email = alloc.dupe(u8, v)?;
-        if (v := _.auth_provider_x509_cert_url) out.auth_provider_x509_cert_url = alloc.dupe(u8, v)?;
-        if (v := _.client_x509_cert_url) out.client_x509_cert_url = alloc.dupe(u8, v)?;
+        if (v := _.project_id) out.project_id = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.client_email) out.client_email = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.auth_provider_x509_cert_url) out.auth_provider_x509_cert_url = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.client_x509_cert_url) out.client_x509_cert_url = unsafe { alloc.dupe(u8, v) }?;
         return out;
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.client_id.len > 0) alloc.free(_.client_id);
-        if (_.client_secret.len > 0) alloc.free(_.client_secret);
-        if (_.token_uri.len > 0) alloc.free(_.token_uri);
-        if (_.auth_uri.len > 0) alloc.free(_.auth_uri);
-        for (u of _.redirect_uris) alloc.free(u);
-        if (_.redirect_uris.len > 0) alloc.free(_.redirect_uris);
-        if (v := _.project_id) alloc.free(v);
-        if (v := _.client_email) alloc.free(v);
-        if (v := _.auth_provider_x509_cert_url) alloc.free(v);
-        if (v := _.client_x509_cert_url) alloc.free(v);
+        if (_.client_id.len > 0) unsafe { alloc.free(_.client_id); }
+        if (_.client_secret.len > 0) unsafe { alloc.free(_.client_secret); }
+        if (_.token_uri.len > 0) unsafe { alloc.free(_.token_uri); }
+        if (_.auth_uri.len > 0) unsafe { alloc.free(_.auth_uri); }
+        for (u of _.redirect_uris) unsafe { alloc.free(u); }
+        if (_.redirect_uris.len > 0) unsafe { alloc.free(_.redirect_uris); }
+        if (v := _.project_id) unsafe { alloc.free(v); }
+        if (v := _.client_email) unsafe { alloc.free(v); }
+        if (v := _.auth_provider_x509_cert_url) unsafe { alloc.free(v); }
+        if (v := _.client_x509_cert_url) unsafe { alloc.free(v); }
         _.client_id = [];
         _.client_secret = [];
         _.token_uri = [];

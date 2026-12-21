@@ -783,7 +783,7 @@ pub struct TXT {
         }
         const owned = dupeBytes(alloc, seg)?;
         _.txt_data.append(alloc, owned) catch {
-            alloc.free(owned);
+            unsafe { alloc.free(owned); }
             return error.OutOfMemory;
         };
     }
@@ -804,7 +804,7 @@ pub struct TXT {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.txt_data.items.len) {
-            alloc.free(_.txt_data.items[i]);
+            unsafe { alloc.free(_.txt_data.items[i]); }
             i += 1;
         }
         _.txt_data.deinit(alloc);
@@ -840,7 +840,7 @@ pub struct TXT {
             total += _.txt_data.items[i].len;
             i += 1;
         }
-        let out = alloc.alloc(u8, total) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total) } catch return error.OutOfMemory;
         let pos: usize = 0;
         i = 0;
         while (i < _.txt_data.items.len) {
@@ -954,7 +954,7 @@ pub struct NULL {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.anything.len > 0) {
-            alloc.free(_.anything);
+            unsafe { alloc.free(_.anything); }
         }
         _.anything = "";
         _.owned = false;
@@ -1018,7 +1018,7 @@ pub struct HINFO {
         }
         const c = dupeBytes(alloc, cpu)?;
         const o = dupeBytes(alloc, os) catch {
-            alloc.free(c);
+            unsafe { alloc.free(c); }
             return error.OutOfMemory;
         };
         return HINFO { cpu: c, os: o, owned: true };
@@ -1026,8 +1026,8 @@ pub struct HINFO {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            if (_.cpu.len > 0) { alloc.free(_.cpu); }
-            if (_.os.len > 0) { alloc.free(_.os); }
+            if (_.cpu.len > 0) { unsafe { alloc.free(_.cpu); } }
+            if (_.os.len > 0) { unsafe { alloc.free(_.os); } }
         }
         _.cpu = "";
         _.os = "";
@@ -1097,7 +1097,7 @@ pub struct OPENPGPKEY {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.public_key.len > 0) {
-            alloc.free(_.public_key);
+            unsafe { alloc.free(_.public_key); }
         }
         _.public_key = "";
         _.owned = false;

@@ -52,8 +52,8 @@ pub const SparseMap = struct {
     /// Expands `packed_data` into a full zero-filled buffer of `real_size` bytes.
     pub fn expand(allocator: std.mem.Allocator, packed_data: []const u8): ![]u8 {
         const real_usize: usize = @intCast(_.real_size);
-        let out = allocator.alloc(u8, real_usize)?;
-        errdefer allocator.free(out);
+        let out = unsafe { allocator.alloc(u8, real_usize) }?;
+        errdefer { unsafe { allocator.free(out); } }
         @memset(out, 0);
 
         let src_pos: usize = 0;

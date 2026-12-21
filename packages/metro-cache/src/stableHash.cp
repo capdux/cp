@@ -5,7 +5,7 @@ import { md5Raw } from "cap:crypto";
 const HEX_CHARS = "0123456789abcdef";
 
 pub fn bytesToHex(allocator: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, bytes.len * 2);
+    let out = try unsafe { allocator.alloc(u8, bytes.len * 2) };
     let i: usize = 0;
     while (i < bytes.len) {
         const b = bytes[i];
@@ -25,8 +25,8 @@ pub fn hexNibble(c: u8): u8? {
 
 pub fn hexToBytes(allocator: std.mem.Allocator, hex: []const u8): ![]u8 {
     if ((hex.len % 2) != 0) return error.InvalidHex;
-    let out = try allocator.alloc(u8, hex.len / 2);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(u8, hex.len / 2) };
+    errdefer { unsafe { allocator.free(out); } }
     let i: usize = 0;
     while (i < out.len) {
         const hi = hexNibble(hex[i * 2]) orelse return error.InvalidHex;
@@ -125,7 +125,7 @@ pub fn canonicalizeJson(allocator: std.mem.Allocator, json_text: []const u8): ![
 
 pub fn stableHash(allocator: std.mem.Allocator, json_text: []const u8): ![16]u8 {
     const canon = try canonicalizeJson(allocator, json_text);
-    defer allocator.free(canon);
+    defer { unsafe { allocator.free(canon); } }
     let digest: [16]u8 = undefined;
     md5Raw(&digest, canon);
     return digest;

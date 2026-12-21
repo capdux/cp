@@ -1,5 +1,7 @@
 // GraphQL Extensions Framework (ApolloTracing, APQ, Analyzer, Logger, OpenTelemetry)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GqlErr, appendEscapedJsonString } from "./value.cp";
 
 fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
@@ -593,22 +595,21 @@ pub struct LoggerExtensionConfig {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"log_queries\":")?;
-        out.appendSlice(alloc, if (_.log_queries) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"log_variables\":")?;
-        out.appendSlice(alloc, if (_.log_variables) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"log_errors\":")?;
-        out.appendSlice(alloc, if (_.log_errors) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"log_timings\":")?;
-        out.appendSlice(alloc, if (_.log_timings) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"log_queries\":")?;
+        out.appendSlice(if (_.log_queries) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"log_variables\":")?;
+        out.appendSlice(if (_.log_variables) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"log_errors\":")?;
+        out.appendSlice(if (_.log_errors) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"log_timings\":")?;
+        out.appendSlice(if (_.log_timings) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

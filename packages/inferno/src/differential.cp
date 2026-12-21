@@ -3,6 +3,8 @@
 // mirroring `inferno::differential`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, isHexDigit } from "cap:ascii";
 import {
     LineReader,
@@ -32,25 +34,24 @@ pub struct DifferentialOptions {
 
 /// Replace all hex address substrings like `"0x45ef2173"` with `"0x..."`.
 pub fn stripHexAddress(alloc: std.mem.Allocator, stack_in: []const u8): ([]u8)! {
-    let stripped: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer stripped.deinit(alloc);
-    try stripped.ensureTotalCapacity(alloc, stack_in.len);
+    let stripped = OwnedBytes.init(alloc);
+    try stripped.reserve(stack_in.len);
 
     let stack = stack_in;
     while (idx := std.mem.indexOf(u8, stack, "0x")) {
-        try stripped.appendSlice(alloc, stack[0 .. idx + 2]);
+        try stripped.appendSlice(stack[0 .. idx + 2]);
         let ndigits: usize = 0;
         const after = stack[idx + 2 ..];
         while (ndigits < after.len && isHexDigit(after[ndigits])) {
             ndigits += 1;
         }
         if (ndigits > 0) {
-            try stripped.appendSlice(alloc, "...");
+            try stripped.appendSlice("...");
         }
         stack = stack[idx + 2 + ndigits ..];
     }
-    try stripped.appendSlice(alloc, stack);
-    return stripped.toOwnedSlice(alloc);
+    try stripped.appendSlice(stack);
+    return stripped.toOwnedSlice();
 }
 
 struct ParsedDiffLine {
@@ -82,7 +83,7 @@ fn parseDiffLine(
     const stack_owned = if (strip_hex)
         try stripHexAddress(alloc, raw_stack)
     else
-        try alloc.dupe(u8, raw_stack);
+        try unsafe { alloc.dupe(u8, raw_stack) };
 
     return ParsedDiffLine {
         stack: stack_owned,
@@ -103,7 +104,7 @@ fn parseStackCounts(
     while (raw_line := reader.readLine()) {
         const parsed = (try parseDiffLine(alloc, raw_line, opt.strip_hex)) ?? continue;
         if (ptr := stack_counts.getPtr(parsed.stack)) {
-            alloc.free(parsed.stack);
+            unsafe { alloc.free(parsed.stack); }
             if (is_first) {
                 ptr.first += parsed.count;
             } else {
@@ -147,7 +148,7 @@ pub fn diffFromSlices(
     defer {
         let kit = stack_counts.keyIterator();
         while (k := kit.next()) {
-            alloc.free(k.*);
+            unsafe { alloc.free(k.*); }
         }
         stack_counts.deinit(alloc);
     }
@@ -195,8 +196,8 @@ pub fn diffFromFiles(
     out: *std.ArrayListUnmanaged(u8),
 )! {
     const data1 = try readFileBytes(alloc, file_before, 256 * 1024 * 1024);
-    defer alloc.free(data1);
+    defer { unsafe { alloc.free(data1); } }
     const data2 = try readFileBytes(alloc, file_after, 256 * 1024 * 1024);
-    defer alloc.free(data2);
+    defer { unsafe { alloc.free(data2); } }
     try diffFromSlices(alloc, opt, data1, data2, out);
 }

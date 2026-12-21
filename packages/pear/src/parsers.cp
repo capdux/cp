@@ -2,6 +2,8 @@
 // Mirrors crates.io/pear src/parsers.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ParserInfo, Expected, PearErr } from "./error.cp";
 import { PearStr, PearBytes } from "./pear.cp";
 
@@ -443,12 +445,11 @@ pub fn parseEscapedString(allocator: std.mem.Allocator, input: *PearStr): ![]u8 
         input.exit(false);
     }
     * = try eat(input, '"');
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     while (ch := input.cursor.eatAnyChar()) {
         if (ch == '"') {
             input.exit(true);
-            return out.toOwnedSlice(allocator);
+            return out.toOwnedSlice();
         }
         if (ch == '\\') {
             const esc = input.cursor.eatAnyChar() orelse return input.fail(info, Expected.other("unterminated escape sequence"), error.UnexpectedEof);
@@ -461,11 +462,11 @@ pub fn parseEscapedString(allocator: std.mem.Allocator, input: *PearStr): ![]u8 
                 '0' => 0,
                 else => return input.fail(info, Expected.other("unknown escape sequence"), error.UnexpectedToken),
             };
-            try out.append(allocator, byte);
+            try out.appendByte(byte);
         } else {
             let tmp: [4]u8 = undefined;
             const n = std.unicode.utf8Encode(ch, &tmp) catch 0;
-            try out.appendSlice(allocator, tmp[0..n]);
+            try out.appendSlice(tmp[0..n]);
         }
     }
     return input.fail(info, Expected.tokenChar('"', null), error.UnexpectedEof);

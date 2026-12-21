@@ -3,6 +3,8 @@
 // non-blocking I/O, anonymous pipes, Unix socketpairs, stdio redirection, and poll(2).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FD } from "cap:sys";
 import {
     RawFileDescriptor,
@@ -245,16 +247,15 @@ pub struct FileDescriptor {
 
     /// Reads all remaining bytes until EOF into a newly allocated buffer (up to `max_bytes`).
     pub fn readToEnd(alloc: std.mem.Allocator, max_bytes: usize): FdError![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let chunk: [4096]u8 = undefined;
         while (out.items.len < max_bytes) {
             const want = @min(chunk.len, max_bytes - out.items.len);
             const n = try _.handle.read(chunk[0..want]);
             if (n == 0) break;
-            out.appendSlice(alloc, chunk[0..n]) catch return FdError.OutOfMemory;
+            out.appendSlice(chunk[0..n]) catch return FdError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return FdError.OutOfMemory;
+        return out.toOwnedSlice() catch return FdError.OutOfMemory;
     }
 
     /// Writes up to `data.len` bytes from `data`.

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Hierarchy } from "./node.cp";
 
 pub struct Lcg {
@@ -158,8 +160,8 @@ fn extendBasis(basis: BasisBuf, p: Circle): BasisBuf {
 
 pub fn packEncloseRandom(alloc: std.mem.Allocator, circles_in: []const Circle, rng: *Lcg): !Circle? {
     if (circles_in.len == 0) return null;
-    let circles = try alloc.dupe(Circle, circles_in);
-    defer alloc.free(circles);
+    let circles = try unsafe { alloc.dupe(Circle, circles_in) };
+    defer { unsafe { alloc.free(circles); } }
     shuffleCircles(circles, rng);
 
     let basis = BasisBuf {};
@@ -247,8 +249,8 @@ pub fn packSiblingsRandom(alloc: std.mem.Allocator, circles: *[]Circle, rng: *Lc
 
     placeCircle(circles[1], circles[0], &circles[2]);
 
-    let chain = try alloc.alloc(ChainNode, n);
-    defer alloc.free(chain);
+    let chain = try unsafe { alloc.alloc(ChainNode, n) };
+    defer { unsafe { alloc.free(chain); } }
     chain[0] = ChainNode { circle_idx: 0, next: 1, prev: 2 };
     chain[1] = ChainNode { circle_idx: 1, next: 2, prev: 0 };
     chain[2] = ChainNode { circle_idx: 2, next: 0, prev: 1 };
@@ -310,12 +312,11 @@ pub fn packSiblingsRandom(alloc: std.mem.Allocator, circles: *[]Circle, rng: *Lc
         i += 1;
     }
 
-    let front: std.ArrayListUnmanaged(Circle) = .empty;
-    defer front.deinit(alloc);
-    try front.append(alloc, circles[chain[b_node].circle_idx]);
+    let front = ManagedVec<Circle>.init(alloc);
+    try front.push(circles[chain[b_node].circle_idx]);
     let cur_f = chain[b_node].next;
     while (cur_f != b_node) {
-        try front.append(alloc, circles[chain[cur_f].circle_idx]);
+        try front.push(circles[chain[cur_f].circle_idx]);
         cur_f = chain[cur_f].next;
     }
 
@@ -340,7 +341,7 @@ pub struct PackLayout {
     pub fn layout(alloc: std.mem.Allocator, h: *Hierarchy): !void {
         let rng = Lcg {};
         const post = try h.postOrder(alloc, h.root);
-        defer alloc.free(post);
+        defer { unsafe { alloc.free(post); } }
 
         for (i of 0..post.len) {
             const idx = post[i];
@@ -349,8 +350,8 @@ pub struct PackLayout {
                 const v = h.nodes.items[idx].value;
                 h.nodes.items[idx].r = if (v > 0.0) @sqrt(v) else 0.0;
             } else {
-                let circles = try alloc.alloc(Circle, ch.len);
-                defer alloc.free(circles);
+                let circles = try unsafe { alloc.alloc(Circle, ch.len) };
+                defer { unsafe { alloc.free(circles); } }
                 for (j of 0..ch.len) {
                     circles[j] = Circle { r: h.nodes.items[ch[j]].r + _.padding };
                 }
@@ -370,7 +371,7 @@ pub struct PackLayout {
         h.nodes.items[h.root].r = root_r * k;
 
         const pre = try h.preOrder(alloc, h.root);
-        defer alloc.free(pre);
+        defer { unsafe { alloc.free(pre); } }
         for (i of 1..pre.len) {
             const idx = pre[i];
             const p = h.nodes.items[idx].parent.?;

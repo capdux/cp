@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 
 pub struct HeaderEntry {
@@ -11,16 +13,16 @@ pub struct Headers {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (i of 0.._.entries.items.len) {
-            alloc.free(_.entries.items[i].name);
-            alloc.free(_.entries.items[i].value);
+            unsafe { alloc.free(_.entries.items[i].name); }
+            unsafe { alloc.free(_.entries.items[i].value); }
         }
         _.entries.deinit(alloc);
     }
 
     pub fn clear(*_, alloc: std.mem.Allocator) {
         for (i of 0.._.entries.items.len) {
-            alloc.free(_.entries.items[i].name);
-            alloc.free(_.entries.items[i].value);
+            unsafe { alloc.free(_.entries.items[i].name); }
+            unsafe { alloc.free(_.entries.items[i].value); }
         }
         _.entries.clearRetainingCapacity();
     }
@@ -28,15 +30,15 @@ pub struct Headers {
     pub fn set(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): !void {
         for (i of 0.._.entries.items.len) {
             if (eqIgnoreCase(_.entries.items[i].name, name)) {
-                const vdup = try alloc.dupe(u8, value);
-                alloc.free(_.entries.items[i].value);
+                const vdup = try unsafe { alloc.dupe(u8, value) };
+                unsafe { alloc.free(_.entries.items[i].value); }
                 _.entries.items[i].value = vdup;
                 return;
             }
         }
-        const ndup = try alloc.dupe(u8, name);
-        errdefer alloc.free(ndup);
-        const vdup = try alloc.dupe(u8, value);
+        const ndup = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(ndup); } }
+        const vdup = try unsafe { alloc.dupe(u8, value) };
         try _.entries.append(alloc, HeaderEntry { name: ndup, value: vdup });
     }
 
@@ -44,12 +46,12 @@ pub struct Headers {
         for (i of 0.._.entries.items.len) {
             if (eqIgnoreCase(_.entries.items[i].name, name)) {
                 const old = _.entries.items[i].value;
-                let combined = try alloc.alloc(u8, old.len + 2 + value.len);
+                let combined = try unsafe { alloc.alloc(u8, old.len + 2 + value.len) };
                 @memcpy(combined[0..old.len], old);
                 combined[old.len] = ',';
                 combined[old.len + 1] = ' ';
                 @memcpy(combined[old.len + 2..], value);
-                alloc.free(old);
+                unsafe { alloc.free(old); }
                 _.entries.items[i].value = combined;
                 return;
             }
@@ -71,15 +73,14 @@ pub struct Headers {
     }
 
     pub fn toWireString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (i of 0.._.entries.items.len) {
-            try out.appendSlice(alloc, _.entries.items[i].name);
-            try out.appendSlice(alloc, ": ");
-            try out.appendSlice(alloc, _.entries.items[i].value);
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice(_.entries.items[i].name);
+            try out.appendSlice(": ");
+            try out.appendSlice(_.entries.items[i].value);
+            try out.appendSlice("\r\n");
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -111,9 +112,9 @@ pub struct StreamReader {
     }
 
     pub fn read(*_, alloc: std.mem.Allocator, length: usize): !([]u8)? {
-        if (length == 0) return try alloc.alloc(u8, 0);
+        if (length == 0) return try unsafe { alloc.alloc(u8, 0) };
         if (_.available() < length) return null;
-        const out = try alloc.dupe(u8, _.buf.items[_.offset.._.offset + length]);
+        const out = try unsafe { alloc.dupe(u8, _.buf.items[_.offset.._.offset + length]) };
         _.offset += length;
         _.compact();
         return out;

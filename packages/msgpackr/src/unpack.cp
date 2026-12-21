@@ -88,23 +88,23 @@ pub struct Unpackr {
 
     fn readStrValue(*_, len: usize): Value! {
         const s = try _.readSlice(len);
-        const dup = try _.allocator.dupe(u8, s);
+        const dup = try unsafe { _.allocator.dupe(u8, s) };
         return Value.fromStr(dup);
     }
 
     fn readBinValue(*_, len: usize): Value! {
         const b = try _.readSlice(len);
-        const dup = try _.allocator.dupe(u8, b);
+        const dup = try unsafe { _.allocator.dupe(u8, b) };
         return Value.fromBin(dup);
     }
 
     fn readArrayValue(*_, len: usize, depth: usize): Value! {
         if (len == 0) return Value.fromArray(&[]);
-        let items = try _.allocator.alloc(Value, len);
+        let items = try unsafe { _.allocator.alloc(Value, len) };
         let built: usize = 0;
         errdefer {
             for (j of 0..built) items[j].deinit(_.allocator);
-            _.allocator.free(items);
+            unsafe { _.allocator.free(items); }
         }
         for (i of 0..len) {
             items[i] = try _.readValue(depth + 1);
@@ -115,14 +115,14 @@ pub struct Unpackr {
 
     fn readMapValue(*_, len: usize, depth: usize): Value! {
         if (len == 0) return Value.fromMap(&[]);
-        let entries = try _.allocator.alloc(MapEntry, len);
+        let entries = try unsafe { _.allocator.alloc(MapEntry, len) };
         let built: usize = 0;
         errdefer {
             for (j of 0..built) {
                 entries[j].key.deinit(_.allocator);
                 entries[j].val.deinit(_.allocator);
             }
-            _.allocator.free(entries);
+            unsafe { _.allocator.free(entries); }
         }
         for (i of 0..len) {
             let k = try _.readValue(depth + 1);
@@ -142,27 +142,27 @@ pub struct Unpackr {
         if (count == 0) return Value.fromMap(&[]);
 
         // Snapshot key slices before recursive readValue calls (in case nested definitions reallocate structures)
-        let key_copies = try _.allocator.alloc([]const u8, count);
+        let key_copies = try unsafe { _.allocator.alloc([]const u8, count) };
         let kbuilt: usize = 0;
         errdefer {
-            for (j of 0..kbuilt) _.allocator.free(key_copies[j]);
-            _.allocator.free(key_copies);
+            for (j of 0..kbuilt) unsafe { _.allocator.free(key_copies[j]); }
+            unsafe { _.allocator.free(key_copies); }
         }
         for (i of 0..count) {
-            key_copies[i] = try _.allocator.dupe(u8, rec.keys.items[i]);
+            key_copies[i] = try unsafe { _.allocator.dupe(u8, rec.keys.items[i]) };
             kbuilt += 1;
         }
 
-        let entries = try _.allocator.alloc(MapEntry, count);
+        let entries = try unsafe { _.allocator.alloc(MapEntry, count) };
         let built: usize = 0;
         errdefer {
             for (j of 0..built) {
                 entries[j].key.deinit(_.allocator);
                 entries[j].val.deinit(_.allocator);
             }
-            _.allocator.free(entries);
-            for (j of built..count) _.allocator.free(key_copies[j]);
-            _.allocator.free(key_copies);
+            unsafe { _.allocator.free(entries); }
+            for (j of built..count) unsafe { _.allocator.free(key_copies[j]); }
+            unsafe { _.allocator.free(key_copies); }
         }
         for (i of 0..count) {
             let v = try _.readValue(depth + 1);
@@ -172,7 +172,7 @@ pub struct Unpackr {
             };
             built += 1;
         }
-        _.allocator.free(key_copies);
+        unsafe { _.allocator.free(key_copies); }
         return Value.fromMap(entries);
     }
 
@@ -239,8 +239,8 @@ pub struct Unpackr {
             defer keys_val.deinit(_.allocator);
             if (keys_val.kind != ValueKind.Array) return MsgpackrError.InvalidExtension;
 
-            let key_slices = try _.allocator.alloc([]const u8, keys_val.array_val.len);
-            defer _.allocator.free(key_slices);
+            let key_slices = try unsafe { _.allocator.alloc([]const u8, keys_val.array_val.len) };
+            defer { unsafe { _.allocator.free(key_slices); } }
             for (i of 0..keys_val.array_val.len) {
                 if (keys_val.array_val[i].kind != ValueKind.Str) return MsgpackrError.InvalidExtension;
                 key_slices[i] = keys_val.array_val[i].bytes_val;
@@ -272,9 +272,9 @@ pub struct Unpackr {
             defer arr.deinit(_.allocator);
             if (arr.kind == ValueKind.Array && arr.array_val.len >= 2 &&
                 arr.array_val[0].kind == ValueKind.Str && arr.array_val[1].kind == ValueKind.Str) {
-                const pat = try _.allocator.dupe(u8, arr.array_val[0].bytes_val);
-                errdefer _.allocator.free(pat);
-                const flg = try _.allocator.dupe(u8, arr.array_val[1].bytes_val);
+                const pat = try unsafe { _.allocator.dupe(u8, arr.array_val[0].bytes_val) };
+                errdefer { unsafe { _.allocator.free(pat); } }
+                const flg = try unsafe { _.allocator.dupe(u8, arr.array_val[1].bytes_val) };
                 return Value.fromRegExp(pat, flg);
             }
             return MsgpackrError.InvalidExtension;
@@ -287,9 +287,9 @@ pub struct Unpackr {
             defer arr.deinit(_.allocator);
             if (arr.kind == ValueKind.Array && arr.array_val.len >= 2 &&
                 arr.array_val[0].kind == ValueKind.Str && arr.array_val[1].kind == ValueKind.Str) {
-                const name = try _.allocator.dupe(u8, arr.array_val[0].bytes_val);
-                errdefer _.allocator.free(name);
-                const msg = try _.allocator.dupe(u8, arr.array_val[1].bytes_val);
+                const name = try unsafe { _.allocator.dupe(u8, arr.array_val[0].bytes_val) };
+                errdefer { unsafe { _.allocator.free(name); } }
+                const msg = try unsafe { _.allocator.dupe(u8, arr.array_val[1].bytes_val) };
                 return Value.fromErrorVal(name, msg);
             }
             return MsgpackrError.InvalidExtension;
@@ -305,7 +305,7 @@ pub struct Unpackr {
             }
         }
 
-        const dup = try _.allocator.dupe(u8, data);
+        const dup = try unsafe { _.allocator.dupe(u8, data) };
         return Value.fromExt(ext_type, dup);
     }
 

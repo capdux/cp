@@ -2,6 +2,8 @@
 // Mirrors crates.io/assert_cmd/src/output.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isPrintable, hexCharLower } from "cap:ascii";
 import { Palette } from "./color.cp";
 
@@ -102,9 +104,9 @@ pub struct Output {
 
     /// Create an owned Output by duplicating stdout and stderr slices.
     pub static fn initOwned(alloc: std.mem.Allocator, status: ExitStatus, stdout_data: []const u8, stderr_data: []const u8): !Output {
-        const out_copy = try alloc.dupe(u8, stdout_data);
-        errdefer alloc.free(out_copy);
-        const err_copy = try alloc.dupe(u8, stderr_data);
+        const out_copy = try unsafe { alloc.dupe(u8, stdout_data) };
+        errdefer { unsafe { alloc.free(out_copy); } }
+        const err_copy = try unsafe { alloc.dupe(u8, stderr_data) };
         return Output {
             status: status,
             stdout: out_copy,
@@ -142,10 +144,10 @@ pub struct Output {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
             if (_.stdout.len > 0) {
-                alloc.free(_.stdout);
+                unsafe { alloc.free(_.stdout); }
             }
             if (_.stderr.len > 0) {
-                alloc.free(_.stderr);
+                unsafe { alloc.free(_.stderr); }
             }
             _.stdout = &.{};
             _.stderr = &.{};
@@ -189,9 +191,9 @@ pub struct OutputError {
 
     /// Create an OutputError for a command that exited with non-zero status.
     pub static fn withOutput(alloc: std.mem.Allocator, cmd_repr: []const u8, output: Output): !OutputError {
-        const cmd_copy = try alloc.dupe(u8, cmd_repr);
-        errdefer alloc.free(cmd_copy);
-        const msg = try alloc.dupe(u8, "command exited with non-zero status");
+        const cmd_copy = try unsafe { alloc.dupe(u8, cmd_repr) };
+        errdefer { unsafe { alloc.free(cmd_copy); } }
+        const msg = try unsafe { alloc.dupe(u8, "command exited with non-zero status") };
         return OutputError {
             cmd_repr: cmd_copy,
             stdin_data: null,
@@ -204,9 +206,9 @@ pub struct OutputError {
 
     /// Create an OutputError for an IO / spawn / timeout failure.
     pub static fn withCause(alloc: std.mem.Allocator, cmd_repr: []const u8, kind: OutputCauseKind, message: []const u8): !OutputError {
-        const cmd_copy = try alloc.dupe(u8, cmd_repr);
-        errdefer alloc.free(cmd_copy);
-        const msg_copy = try alloc.dupe(u8, message);
+        const cmd_copy = try unsafe { alloc.dupe(u8, cmd_repr) };
+        errdefer { unsafe { alloc.free(cmd_copy); } }
+        const msg_copy = try unsafe { alloc.dupe(u8, message) };
         return OutputError {
             cmd_repr: cmd_copy,
             stdin_data: null,
@@ -220,9 +222,9 @@ pub struct OutputError {
     /// Attach stdin bytes for diagnostic display.
     pub fn setStdin(*_, alloc: std.mem.Allocator, data: []const u8): !void {
         if (prev := _.stdin_data) {
-            alloc.free(prev);
+            unsafe { alloc.free(prev); }
         }
-        _.stdin_data = try alloc.dupe(u8, data);
+        _.stdin_data = try unsafe { alloc.dupe(u8, data) };
     }
 
     /// Override the ANSI palette used for formatting this error.
@@ -253,15 +255,15 @@ pub struct OutputError {
     /// Free all owned memory in OutputError.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.cmd_repr.len > 0) {
-            alloc.free(_.cmd_repr);
+            unsafe { alloc.free(_.cmd_repr); }
             _.cmd_repr = &.{};
         }
         if (_.cause_msg.len > 0) {
-            alloc.free(_.cause_msg);
+            unsafe { alloc.free(_.cause_msg); }
             _.cause_msg = &.{};
         }
         if (s := _.stdin_data) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
             _.stdin_data = null;
         }
         if (_.output_val != null) {
@@ -459,29 +461,28 @@ pub fn formatDebugBytes(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
 /// Format a byte buffer as a lossy UTF-8 string (replacing invalid sequences with U+FFFD).
 pub fn formatUtf8Lossy(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     if (std.unicode.utf8ValidateSlice(data)) {
-        return try alloc.dupe(u8, data);
+        return try unsafe { alloc.dupe(u8, data) };
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < data.len) {
         const seq_len = std.unicode.utf8ByteSequenceLength(data[i]) catch {
-            try out.appendSlice(alloc, "\xef\xbf\xbd");
+            try out.appendSlice("\xef\xbf\xbd");
             i += 1;
             continue;
         };
         if (i + seq_len > data.len) {
-            try out.appendSlice(alloc, "\xef\xbf\xbd");
+            try out.appendSlice("\xef\xbf\xbd");
             i += 1;
             continue;
         }
         * = std.unicode.utf8Decode(data[i..i + seq_len]) catch {
-            try out.appendSlice(alloc, "\xef\xbf\xbd");
+            try out.appendSlice("\xef\xbf\xbd");
             i += 1;
             continue;
         };
-        try out.appendSlice(alloc, data[i..i + seq_len]);
+        try out.appendSlice(data[i..i + seq_len]);
         i += seq_len;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

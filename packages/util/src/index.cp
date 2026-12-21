@@ -1,5 +1,7 @@
 // Source: npm/util@0.12.5 (https://github.com/browserify/node-util, MIT) | Upstream LOC: 1057 -> CP LOC: 927 (87.7%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import {
     JsValueKind, JsProp, JsValue,
@@ -43,11 +45,11 @@ pub const MONTHS: [12][]const u8 = [
 ];
 
 fn valueToString(allocator: std.mem.Allocator, v: JsValue): ![]u8 {
-    if (isString(v)) return try allocator.dupe(u8, v.str_val);
+    if (isString(v)) return try unsafe { allocator.dupe(u8, v.str_val) };
     if (isNumber(v)) return try formatNumberAlloc(allocator, v.num_val);
-    if (isBoolean(v)) return try allocator.dupe(u8, if (v.bool_val) "true" else "false");
-    if (isNull(v)) return try allocator.dupe(u8, "null");
-    if (isUndefined(v)) return try allocator.dupe(u8, "undefined");
+    if (isBoolean(v)) return try unsafe { allocator.dupe(u8, if (v.bool_val) "true" else "false") };
+    if (isNull(v)) return try unsafe { allocator.dupe(u8, "null") };
+    if (isUndefined(v)) return try unsafe { allocator.dupe(u8, "undefined") };
     return try inspect(allocator, v, InspectOptions{});
 }
 
@@ -55,14 +57,14 @@ fn valueToJson(allocator: std.mem.Allocator, v: JsValue, seen: *std.ArrayList(us
     if (v.id != 0) {
         let si: usize = 0;
         while (si < seen.items.len) : (si += 1) {
-            if (seen.items[si] == v.id) return try allocator.dupe(u8, "[Circular]");
+            if (seen.items[si] == v.id) return try unsafe { allocator.dupe(u8, "[Circular]") };
         }
     }
-    if (isNull(v)) return try allocator.dupe(u8, "null");
-    if (isUndefined(v)) return try allocator.dupe(u8, "undefined");
-    if (isBoolean(v)) return try allocator.dupe(u8, if (v.bool_val) "true" else "false");
+    if (isNull(v)) return try unsafe { allocator.dupe(u8, "null") };
+    if (isUndefined(v)) return try unsafe { allocator.dupe(u8, "undefined") };
+    if (isBoolean(v)) return try unsafe { allocator.dupe(u8, if (v.bool_val) "true" else "false") };
     if (isNumber(v)) {
-        if (std.math.isNan(v.num_val) || std.math.isInf(v.num_val)) return try allocator.dupe(u8, "null");
+        if (std.math.isNan(v.num_val) || std.math.isInf(v.num_val)) return try unsafe { allocator.dupe(u8, "null") };
         return try formatNumberAlloc(allocator, v.num_val);
     }
     if (isString(v)) {
@@ -91,7 +93,7 @@ fn valueToJson(allocator: std.mem.Allocator, v: JsValue, seen: *std.ArrayList(us
         while (i < v.items.len) : (i += 1) {
             if (i > 0) try buf.append(allocator, ',');
             const part = try valueToJson(allocator, v.items[i], seen);
-            defer allocator.free(part);
+            defer { unsafe { allocator.free(part); } }
             try buf.appendSlice(allocator, part);
         }
         try buf.append(allocator, ']');
@@ -114,30 +116,29 @@ fn valueToJson(allocator: std.mem.Allocator, v: JsValue, seen: *std.ArrayList(us
             try buf.appendSlice(allocator, p.key);
             try buf.appendSlice(allocator, "\":");
             const pv = try valueToJson(allocator, p.value, seen);
-            defer allocator.free(pv);
+            defer { unsafe { allocator.free(pv); } }
             try buf.appendSlice(allocator, pv);
         }
         try buf.append(allocator, '}');
         if (v.id != 0) * = seen.pop();
         return try buf.toOwnedSlice(allocator);
     }
-    return try allocator.dupe(u8, "null");
+    return try unsafe { allocator.dupe(u8, "null") };
 }
 
 pub fn format(allocator: std.mem.Allocator, args: []const JsValue): ![]u8 {
-    if (args.len == 0) return try allocator.dupe(u8, "");
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    if (args.len == 0) return try unsafe { allocator.dupe(u8, "") };
+    let buf = OwnedBytes.init(allocator);
 
     if (!isString(args[0])) {
         let i: usize = 0;
         while (i < args.len) : (i += 1) {
-            if (i > 0) try buf.append(allocator, ' ');
+            if (i > 0) try buf.appendByte(' ');
             const s = try inspect(allocator, args[i], InspectOptions{});
-            defer allocator.free(s);
-            try buf.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try buf.appendSlice(s);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     const fmt_str = args[0].str_val;
@@ -147,7 +148,7 @@ pub fn format(allocator: std.mem.Allocator, args: []const JsValue): ![]u8 {
         if (fmt_str[i] == '%' && i + 1 < fmt_str.len) {
             const spec = fmt_str[i + 1];
             if (spec == '%') {
-                try buf.append(allocator, '%');
+                try buf.appendByte('%');
                 i += 2;
                 continue;
             }
@@ -156,46 +157,46 @@ pub fn format(allocator: std.mem.Allocator, args: []const JsValue): ![]u8 {
                 arg_idx += 1;
                 if (spec == 's') {
                     const s = try valueToString(allocator, arg);
-                    defer allocator.free(s);
-                    try buf.appendSlice(allocator, s);
+                    defer { unsafe { allocator.free(s); } }
+                    try buf.appendSlice(s);
                 } else if (spec == 'd') {
                     const ns = if (isNumber(arg))
                         try formatNumberAlloc(allocator, arg.num_val)
                     else if (isBoolean(arg))
-                        try allocator.dupe(u8, if (arg.bool_val) "1" else "0")
+                        try unsafe { allocator.dupe(u8, if (arg.bool_val) "1" else "0") }
                     else
-                        try allocator.dupe(u8, "NaN");
-                    defer allocator.free(ns);
-                    try buf.appendSlice(allocator, ns);
+                        try unsafe { allocator.dupe(u8, "NaN") };
+                    defer { unsafe { allocator.free(ns); } }
+                    try buf.appendSlice(ns);
                 } else {
                     let seen: std.ArrayList(usize) = .empty;
                     defer seen.deinit(allocator);
                     const js = try valueToJson(allocator, arg, &seen);
-                    defer allocator.free(js);
-                    try buf.appendSlice(allocator, js);
+                    defer { unsafe { allocator.free(js); } }
+                    try buf.appendSlice(js);
                 }
                 i += 2;
                 continue;
             }
         }
-        try buf.append(allocator, fmt_str[i]);
+        try buf.appendByte(fmt_str[i]);
         i += 1;
     }
 
     while (arg_idx < args.len) : (arg_idx += 1) {
         const extra = args[arg_idx];
-        try buf.append(allocator, ' ');
+        try buf.appendByte(' ');
         if (isNull(extra) || !isObject(extra)) {
             const s = try valueToString(allocator, extra);
-            defer allocator.free(s);
-            try buf.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try buf.appendSlice(s);
         } else {
             const s = try inspect(allocator, extra, InspectOptions{});
-            defer allocator.free(s);
-            try buf.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try buf.appendSlice(s);
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 fn matchWildcardCI(pattern: []const u8, text: []const u8): bool {
@@ -229,15 +230,15 @@ pub fn debuglogEnabled(node_debug_env: []const u8, section: []const u8): bool {
 
 pub fn formatDebuglog(allocator: std.mem.Allocator, node_debug_env: []const u8, section: []const u8, pid: u32, args: []const JsValue): !([]u8)? {
     if (!debuglogEnabled(node_debug_env, section)) return null;
-    let upper = try allocator.alloc(u8, section.len);
-    defer allocator.free(upper);
+    let upper = try unsafe { allocator.alloc(u8, section.len) };
+    defer { unsafe { allocator.free(upper); } }
     let i: usize = 0;
     while (i < section.len) : (i += 1) {
         const c = section[i];
         upper[i] = if (c >= 'a' && c <= 'z') c - 32 else c;
     }
     const msg = try format(allocator, args);
-    defer allocator.free(msg);
+    defer { unsafe { allocator.free(msg); } }
     return try std.fmt.allocPrint(allocator, "{s} {d}: {s}", .{ upper, pid, msg });
 }
 

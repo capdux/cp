@@ -39,7 +39,7 @@ pub struct EmitIterator {
     done: bool;
 
     pub fn deinit(*_) {
-        _.emitter.alloc.free(_.snapshot_ids);
+        unsafe { _.emitter.alloc.free(_.snapshot_ids); }
     }
 
     pub fn next(*_): ListenerResult? {
@@ -193,7 +193,7 @@ pub struct Emitter {
     /// Removes the first active listener matching `(event_type, cb)`.
     pub fn removeListener(*_, event_type: []const u8, cb: EventListenerFn): bool {
         const ids = _.lens.snapshotExactIds(_.alloc, event_type) catch return false;
-        defer _.alloc.free(ids);
+        defer { unsafe { _.alloc.free(ids); } }
         for (lens_id of ids) {
             const slot_idx = _.lens.findPayloadById(lens_id) orelse continue;
             if (slot_idx < _.slots.items.len && _.slots.items[slot_idx].active && _.slots.items[slot_idx].cb == cb) {
@@ -217,7 +217,7 @@ pub struct Emitter {
     pub fn removeAllListeners(*_, event_type: ([]const u8)?) {
         if (et := event_type) {
             const ids = _.lens.snapshotExactIds(_.alloc, et) catch return;
-            defer _.alloc.free(ids);
+            defer { unsafe { _.alloc.free(ids); } }
             for (lens_id of ids) {
                 if (slot_idx := _.lens.findPayloadById(lens_id)) {
                     * = _.removeBySlotIndex(slot_idx);
@@ -226,7 +226,7 @@ pub struct Emitter {
             return;
         }
         const all_slots = _.lens.getAll(_.alloc) catch return;
-        defer _.alloc.free(all_slots);
+        defer { unsafe { _.alloc.free(all_slots); } }
         for (slot_idx of all_slots) {
             * = _.removeBySlotIndex(slot_idx);
         }
@@ -236,7 +236,7 @@ pub struct Emitter {
     /// Returns the list of active listeners for `event_type` (or all if null).
     pub fn listeners(alloc: std.mem.Allocator, event_type: ([]const u8)?): ![]ListenerHandle {
         const slot_indices = try _.lens.get(alloc, event_type);
-        defer alloc.free(slot_indices);
+        defer { unsafe { alloc.free(slot_indices); } }
         let out: std.ArrayList(ListenerHandle) = .empty;
         errdefer out.deinit(alloc);
         for (idx of slot_indices) {
@@ -307,7 +307,7 @@ pub struct Emitter {
         if (_.lens.isEmpty()) return false;
         const has_listeners = _.listenerCount(ev.event_type) > 0;
         const snapshot = try _.lens.snapshotMatchingIds(_.alloc, ev.event_type);
-        defer _.alloc.free(snapshot);
+        defer { unsafe { _.alloc.free(snapshot); } }
         for (lens_id of snapshot) {
             if (ev.isStoppedForOtherEmitter(_.emitter_id)) return false;
             if (ev.isImmediateStopped()) break;
@@ -332,7 +332,7 @@ pub struct Emitter {
         errdefer out.deinit(alloc);
         if (_.lens.isEmpty()) return out.toOwnedSlice(alloc);
         const snapshot = try _.lens.snapshotMatchingIds(_.alloc, ev.event_type);
-        defer _.alloc.free(snapshot);
+        defer { unsafe { _.alloc.free(snapshot); } }
         for (lens_id of snapshot) {
             if (ev.isStoppedForOtherEmitter(_.emitter_id)) break;
             if (ev.isImmediateStopped()) break;

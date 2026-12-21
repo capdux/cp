@@ -3,6 +3,8 @@ import { Declaration, CssNode, NodeKind, toLowerAlloc } from "./ast.cp";
 import { shortestRepresentationForHex, shortestRepresentationForName, compressHslFunction } from "./colors.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub struct NamedColor {
     pub name: []const u8,
     pub hex: []const u8,
@@ -79,44 +81,44 @@ const EXTRA_NAMED_COLORS: [28]NamedColor = .{
 };
 
 pub fn compressHexColor(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    if (raw.len == 0 or raw[0] != '#') return alloc.dupe(u8, raw);
+    if (raw.len == 0 or raw[0] != '#') return unsafe { alloc.dupe(u8, raw) };
     const lc = try toLowerAlloc(alloc, raw);
     if (lc.len == 7) {
         if (lc[1] == lc[2] and lc[3] == lc[4] and lc[5] == lc[6]) {
-            let short = try alloc.alloc(u8, 4);
+            let short = try unsafe { alloc.alloc(u8, 4) };
             short[0] = '#';
             short[1] = lc[1];
             short[2] = lc[3];
             short[3] = lc[5];
-            alloc.free(lc);
+            unsafe { alloc.free(lc); }
             if (strEq(short, "#f00")) {
-                alloc.free(short);
-                return alloc.dupe(u8, "red");
+                unsafe { alloc.free(short); }
+                return unsafe { alloc.dupe(u8, "red") };
             }
             return short;
         }
         for (nc of SHORT_NAMED_COLORS) {
             if (strEq(lc, nc.hex) and nc.name.len < lc.len) {
-                alloc.free(lc);
-                return alloc.dupe(u8, nc.name);
+                unsafe { alloc.free(lc); }
+                return unsafe { alloc.dupe(u8, nc.name) };
             }
         }
         for (nc of EXTRA_NAMED_COLORS) {
             if (strEq(lc, nc.hex) and nc.name.len < lc.len) {
-                alloc.free(lc);
-                return alloc.dupe(u8, nc.name);
+                unsafe { alloc.free(lc); }
+                return unsafe { alloc.dupe(u8, nc.name) };
             }
         }
         return lc;
     }
     if (lc.len == 4 and strEq(lc, "#f00")) {
-        alloc.free(lc);
-        return alloc.dupe(u8, "red");
+        unsafe { alloc.free(lc); }
+        return unsafe { alloc.dupe(u8, "red") };
     }
     if (lc.len == 9 and lc[7] == 'f' and lc[8] == 'f') {
-        const rgb6 = try alloc.dupe(u8, lc[0..7]);
-        alloc.free(lc);
-        defer alloc.free(rgb6);
+        const rgb6 = try unsafe { alloc.dupe(u8, lc[0..7]) };
+        unsafe { alloc.free(lc); }
+        defer { unsafe { alloc.free(rgb6); } }
         return compressHexColor(alloc, rgb6);
     }
     return lc;
@@ -125,14 +127,14 @@ pub fn compressHexColor(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
 pub fn compressNamedColor(alloc: std.mem.Allocator, word: []const u8): !([]u8)? {
     for (nc of SHORT_NAMED_COLORS) {
         if (eqIgnoreCase(word, nc.name)) {
-            if (nc.hex.len < nc.name.len) return try alloc.dupe(u8, nc.hex);
-            return try alloc.dupe(u8, nc.name);
+            if (nc.hex.len < nc.name.len) return try unsafe { alloc.dupe(u8, nc.hex) };
+            return try unsafe { alloc.dupe(u8, nc.name) };
         }
     }
     for (nc of EXTRA_NAMED_COLORS) {
         if (eqIgnoreCase(word, nc.name)) {
-            if (nc.hex.len < nc.name.len) return try alloc.dupe(u8, nc.hex);
-            return try alloc.dupe(u8, nc.name);
+            if (nc.hex.len < nc.name.len) return try unsafe { alloc.dupe(u8, nc.hex) };
+            return try unsafe { alloc.dupe(u8, nc.name) };
         }
     }
     return null;
@@ -168,7 +170,7 @@ pub fn compressRgbFunction(alloc: std.mem.Allocator, fn_name: []const u8, args_s
         const g = parseColorChannel(parts[1]) orelse return null;
         const b = parseColorChannel(parts[2]) orelse return null;
         const hex = try std.fmt.allocPrint(alloc, "#{x:0>2}{x:0>2}{x:0>2}", .{ clampByte(r), clampByte(g), clampByte(b) });
-        defer alloc.free(hex);
+        defer { unsafe { alloc.free(hex); } }
         return try compressHexColor(alloc, hex);
     }
     if (eqIgnoreCase(fn_name, "rgba") and count == 4) {
@@ -177,15 +179,15 @@ pub fn compressRgbFunction(alloc: std.mem.Allocator, fn_name: []const u8, args_s
         const b = parseColorChannel(parts[2]) orelse return null;
         const a = std.fmt.parseFloat(f64, parts[3]) catch return null;
         if (a <= 0.0 and r == 0.0 and g == 0.0 and b == 0.0) {
-            return try alloc.dupe(u8, "transparent");
+            return try unsafe { alloc.dupe(u8, "transparent") };
         }
         if (a >= 1.0) {
             const hex = try std.fmt.allocPrint(alloc, "#{x:0>2}{x:0>2}{x:0>2}", .{ clampByte(r), clampByte(g), clampByte(b) });
-            defer alloc.free(hex);
+            defer { unsafe { alloc.free(hex); } }
             return try compressHexColor(alloc, hex);
         }
         const a_str = try compressNumber(alloc, parts[3]);
-        defer alloc.free(a_str);
+        defer { unsafe { alloc.free(a_str); } }
         return try std.fmt.allocPrint(alloc, "rgba({d},{d},{d},{s})", .{ clampByte(r), clampByte(g), clampByte(b), a_str });
     }
     return null;
@@ -211,20 +213,20 @@ pub fn compressNumber(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     while (frac_part.len > 0 and frac_part[frac_part.len - 1] == '0') frac_part = frac_part[0 .. frac_part.len - 1];
 
     const is_zero = (int_part.len == 0 or strEq(int_part, "0")) and frac_part.len == 0;
-    if (is_zero) return alloc.dupe(u8, "0");
+    if (is_zero) return unsafe { alloc.dupe(u8, "0") };
 
-    let out: std.ArrayList(u8) = .empty;
-    if (neg) try out.append(alloc, '-');
+    let out = OwnedBytes.init(alloc);
+    if (neg) try out.appendByte('-');
     if (frac_part.len > 0) {
         if (int_part.len > 0 and !strEq(int_part, "0")) {
-            try out.appendSlice(alloc, int_part);
+            try out.appendSlice(int_part);
         }
-        try out.append(alloc, '.');
-        try out.appendSlice(alloc, frac_part);
+        try out.appendByte('.');
+        try out.appendSlice(frac_part);
     } else {
-        try out.appendSlice(alloc, int_part);
+        try out.appendSlice(int_part);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn isRemovableZeroUnit(unit: []const u8): bool {
@@ -253,7 +255,7 @@ pub fn compressDimensionToken(alloc: std.mem.Allocator, tok: []const u8): ![]u8 
         i += 1;
         while (i < tok.len and isDigit(tok[i])) { i += 1; saw_digit = true; }
     }
-    if (!saw_digit) return alloc.dupe(u8, tok);
+    if (!saw_digit) return unsafe { alloc.dupe(u8, tok) };
     const num_part = tok[0..i];
     const unit_part = tok[i..];
     const cnum = try compressNumber(alloc, num_part);
@@ -262,8 +264,8 @@ pub fn compressDimensionToken(alloc: std.mem.Allocator, tok: []const u8): ![]u8 
         return cnum;
     }
     const unit_lc = try toLowerAlloc(alloc, unit_part);
-    defer alloc.free(unit_lc);
-    defer alloc.free(cnum);
+    defer { unsafe { alloc.free(unit_lc); } }
+    defer { unsafe { alloc.free(cnum); } }
     return std.mem.concat(alloc, u8, &.{ cnum, unit_lc });
 }
 
@@ -287,7 +289,7 @@ pub fn compressUrlFunction(alloc: std.mem.Allocator, args_str: []const u8): ![]u
 }
 
 fn splitValueTokens(alloc: std.mem.Allocator, val: []const u8): ![][]const u8 {
-    let toks: std.ArrayList([]const u8) = .empty;
+    let toks = ManagedVec<[]const u8>.init(alloc);
     let i: usize = 0;
     while (i < val.len) {
         while (i < val.len and isSpace(val[i])) i += 1;
@@ -313,13 +315,13 @@ fn splitValueTokens(alloc: std.mem.Allocator, val: []const u8): ![][]const u8 {
             }
             i += 1;
         }
-        try toks.append(alloc, val[start..i]);
+        try toks.push(val[start..i]);
     }
     return toks.toOwnedSlice(alloc);
 }
 
 fn compressSingleToken(alloc: std.mem.Allocator, tok: []const u8, prop: []const u8): ![]u8 {
-    if (tok.len == 0) return alloc.dupe(u8, "");
+    if (tok.len == 0) return unsafe { alloc.dupe(u8, "") };
     if (tok[0] == '#') return shortestRepresentationForHex(alloc, tok);
 
     const lp = std.mem.indexOfScalar(u8, tok, '(');
@@ -335,7 +337,7 @@ fn compressSingleToken(alloc: std.mem.Allocator, tok: []const u8, prop: []const 
             const c = try compressHslFunction(alloc, fname, fargs);
             if (c != null) return c.?;
         }
-        return alloc.dupe(u8, tok);
+        return unsafe { alloc.dupe(u8, tok) };
     }
 
     if (isDigit(tok[0]) or ((tok[0] == '.' or tok[0] == '-' or tok[0] == '+') and tok.len > 1 and (isDigit(tok[1]) or tok[1] == '.'))) {
@@ -361,7 +363,7 @@ fn compressSingleToken(alloc: std.mem.Allocator, tok: []const u8, prop: []const 
             if (nc != null) return nc.?;
         }
     }
-    return alloc.dupe(u8, tok);
+    return unsafe { alloc.dupe(u8, tok) };
 }
 
 pub fn compressFourSided(alloc: std.mem.Allocator, toks: []const []const u8): !([]u8)? {
@@ -375,7 +377,7 @@ pub fn compressFourSided(alloc: std.mem.Allocator, toks: []const []const u8): !(
     let d = if (toks.len == 4) toks[3] else b;
 
     if (strEq(a, b) and strEq(b, c) and strEq(c, d)) {
-        return try alloc.dupe(u8, a);
+        return try unsafe { alloc.dupe(u8, a) };
     }
     if (strEq(a, c) and strEq(b, d)) {
         return try std.fmt.allocPrint(alloc, "{s} {s}", .{ a, b });
@@ -387,24 +389,24 @@ pub fn compressFourSided(alloc: std.mem.Allocator, toks: []const []const u8): !(
 }
 
 pub fn compressDeclarationValue(alloc: std.mem.Allocator, prop: []const u8, val: []const u8): ![]u8 {
-    if (startsWith(prop, "--")) return alloc.dupe(u8, val);
+    if (startsWith(prop, "--")) return unsafe { alloc.dupe(u8, val) };
 
     if (strEq(prop, "font-weight")) {
-        if (eqIgnoreCase(val, "normal")) return alloc.dupe(u8, "400");
-        if (eqIgnoreCase(val, "bold")) return alloc.dupe(u8, "700");
+        if (eqIgnoreCase(val, "normal")) return unsafe { alloc.dupe(u8, "400") };
+        if (eqIgnoreCase(val, "bold")) return unsafe { alloc.dupe(u8, "700") };
     }
     if (strEq(prop, "border") or strEq(prop, "border-top") or strEq(prop, "border-right") or strEq(prop, "border-bottom") or strEq(prop, "border-left") or strEq(prop, "outline")) {
-        if (eqIgnoreCase(val, "none")) return alloc.dupe(u8, "0");
+        if (eqIgnoreCase(val, "none")) return unsafe { alloc.dupe(u8, "0") };
     }
     if (strEq(prop, "background")) {
-        if (eqIgnoreCase(val, "none") or eqIgnoreCase(val, "transparent")) return alloc.dupe(u8, "0 0");
+        if (eqIgnoreCase(val, "none") or eqIgnoreCase(val, "transparent")) return unsafe { alloc.dupe(u8, "0 0") };
     }
 
     const raw_toks = try splitValueTokens(alloc, val);
-    defer alloc.free(raw_toks);
-    if (raw_toks.len == 0) return alloc.dupe(u8, val);
+    defer { unsafe { alloc.free(raw_toks); } }
+    if (raw_toks.len == 0) return unsafe { alloc.dupe(u8, val) };
 
-    let comp_toks = try alloc.alloc([]const u8, raw_toks.len);
+    let comp_toks = try unsafe { alloc.alloc([]const u8, raw_toks.len) };
     for (i of 0..raw_toks.len) {
         comp_toks[i] = try compressSingleToken(alloc, raw_toks[i], prop);
     }
@@ -412,28 +414,28 @@ pub fn compressDeclarationValue(alloc: std.mem.Allocator, prop: []const u8, val:
     if (strEq(prop, "margin") or strEq(prop, "padding") or strEq(prop, "border-width") or strEq(prop, "border-style")) {
         const collapsed = try compressFourSided(alloc, comp_toks);
         if (collapsed != null) {
-            alloc.free(comp_toks);
+            unsafe { alloc.free(comp_toks); }
             return collapsed.?;
         }
     }
 
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     for (i of 0..comp_toks.len) {
         const tok = comp_toks[i];
         if (i > 0) {
             const prev = comp_toks[i - 1];
             if (!strEq(tok, ",") and !strEq(prev, ",") and !strEq(tok, "/") and !strEq(prev, "/")) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
             }
         }
-        try out.appendSlice(alloc, tok);
+        try out.appendSlice(tok);
     }
-    alloc.free(comp_toks);
-    return out.toOwnedSlice(alloc);
+    unsafe { alloc.free(comp_toks); }
+    return out.toOwnedSlice();
 }
 
 pub fn compressAttributeSelector(alloc: std.mem.Allocator, sel: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < sel.len) {
         if (sel[i] == '[') {
@@ -451,10 +453,10 @@ pub fn compressAttributeSelector(alloc: std.mem.Allocator, sel: []const u8): ![]
                             if (!isAlnum(c) and c != '-' and c != '_') { safe = false; break; }
                         }
                         if (safe) {
-                            try out.append(alloc, '[');
-                            try out.appendSlice(alloc, lhs);
-                            try out.appendSlice(alloc, inner);
-                            try out.append(alloc, ']');
+                            try out.appendByte('[');
+                            try out.appendSlice(lhs);
+                            try out.appendSlice(inner);
+                            try out.appendByte(']');
                             i = close.? + 1;
                             continue;
                         }
@@ -462,10 +464,10 @@ pub fn compressAttributeSelector(alloc: std.mem.Allocator, sel: []const u8): ![]
                 }
             }
         }
-        try out.append(alloc, sel[i]);
+        try out.appendByte(sel[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn replacePassNodes(alloc: std.mem.Allocator, nodes: *[]CssNode, in_keyframes: bool): !void {

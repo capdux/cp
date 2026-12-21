@@ -35,8 +35,8 @@ pub struct StringList {
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, s: []const u8): ! {
-        const dup = try alloc.dupe(u8, s);
-        errdefer alloc.free(dup);
+        const dup = try unsafe { alloc.dupe(u8, s) };
+        errdefer { unsafe { alloc.free(dup); } }
         try _.items.append(alloc, dup);
     }
 
@@ -51,7 +51,7 @@ pub struct StringList {
         while (i < _.items.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.items.items[i], needle)) {
                 const removed = _.items.orderedRemove(i);
-                if (removed.len > 0) alloc.free(removed);
+                if (removed.len > 0) unsafe { alloc.free(removed); }
                 return true;
             }
         }
@@ -59,7 +59,7 @@ pub struct StringList {
     }
 
     pub fn clear(*_, alloc: std.mem.Allocator) {
-        for (s of _.items.items) { if (s.len > 0) alloc.free(s); }
+        for (s of _.items.items) { if (s.len > 0) unsafe { alloc.free(s); } }
         _.items.clearRetainingCapacity();
     }
 
@@ -101,7 +101,7 @@ pub struct StringList {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.items.items) { if (s.len > 0) alloc.free(s); }
+        for (s of _.items.items) { if (s.len > 0) unsafe { alloc.free(s); } }
         _.items.deinit(alloc);
     }
 }
@@ -143,8 +143,8 @@ pub struct OrderedMap<V> {
                 return;
             }
         }
-        const k_dup = try alloc.dupe(u8, key);
-        errdefer alloc.free(k_dup);
+        const k_dup = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(k_dup); } }
         try _.entries.append(alloc, MapEntry<V> { key: k_dup, value: val });
     }
 
@@ -159,7 +159,7 @@ pub struct OrderedMap<V> {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.entries.items) {
-            if (e.key.len > 0) alloc.free(e.key);
+            if (e.key.len > 0) unsafe { alloc.free(e.key); }
             e.value.deinit(alloc);
         }
         _.entries.deinit(alloc);
@@ -182,7 +182,7 @@ pub struct RawValue {
     pub static fn fromBool(v: bool): RawValue { return RawValue { kind: .Boolean, bool_val: v }; }
 
     pub static fn fromStr(alloc: std.mem.Allocator, s: []const u8): !RawValue {
-        return RawValue { kind: .String, str_val: try alloc.dupe(u8, s) };
+        return RawValue { kind: .String, str_val: try unsafe { alloc.dupe(u8, s) } };
     }
 
     pub static fn fromTomlValue(alloc: std.mem.Allocator, tv: TomlValue): !RawValue {
@@ -207,7 +207,7 @@ pub struct RawValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == .String && _.str_val.len > 0) {
-            alloc.free(_.str_val);
+            unsafe { alloc.free(_.str_val); }
             _.str_val = "";
         }
         _.kind = .Null;
@@ -314,7 +314,7 @@ pub struct OptionalFile {
     pub static fn fromFlag(val: bool): OptionalFile { return OptionalFile { kind: .Flag, flag: val }; }
 
     pub static fn fromPath(alloc: std.mem.Allocator, p: []const u8): !OptionalFile {
-        return OptionalFile { kind: .Path, flag: true, path: try alloc.dupe(u8, p) };
+        return OptionalFile { kind: .Path, flag: true, path: try unsafe { alloc.dupe(u8, p) } };
     }
 
     pub fn display(): []const u8 {
@@ -334,7 +334,7 @@ pub struct OptionalFile {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.kind == .Path && _.path.len > 0) { alloc.free(_.path); _.path = ""; }
+        if (_.kind == .Path && _.path.len > 0) { unsafe { alloc.free(_.path); } _.path = ""; }
         _.kind = .Flag;
         _.flag = true;
     }
@@ -460,11 +460,11 @@ pub struct Profile {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.opt_level != null) { _.opt_level.?.deinit(alloc); _.opt_level = null; }
-        if (s := _.split_debuginfo) { if (s.len > 0) alloc.free(s); _.split_debuginfo = null; }
-        if (p := _.panic) { if (p.len > 0) alloc.free(p); _.panic = null; }
+        if (s := _.split_debuginfo) { if (s.len > 0) unsafe { alloc.free(s); } _.split_debuginfo = null; }
+        if (p := _.panic) { if (p.len > 0) unsafe { alloc.free(p); } _.panic = null; }
         _.package.deinit(alloc);
         if (_.build_override != null) { _.build_override.?.deinit(alloc); _.build_override = null; }
-        if (inh := _.inherits) { if (inh.len > 0) alloc.free(inh); _.inherits = null; }
+        if (inh := _.inherits) { if (inh.len > 0) unsafe { alloc.free(inh); } _.inherits = null; }
     }
 }
 
@@ -530,13 +530,13 @@ pub struct Badge {
     project_name: ([]const u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.repository.len > 0) { alloc.free(_.repository); _.repository = ""; }
-        if (_.owned_branch && _.branch.len > 0) alloc.free(_.branch);
+        if (_.repository.len > 0) { unsafe { alloc.free(_.repository); } _.repository = ""; }
+        if (_.owned_branch && _.branch.len > 0) unsafe { alloc.free(_.branch); }
         _.branch = "master";
         _.owned_branch = false;
-        if (s := _.service) { if (s.len > 0) alloc.free(s); _.service = null; }
-        if (s := _.id) { if (s.len > 0) alloc.free(s); _.id = null; }
-        if (s := _.project_name) { if (s.len > 0) alloc.free(s); _.project_name = null; }
+        if (s := _.service) { if (s.len > 0) unsafe { alloc.free(s); } _.service = null; }
+        if (s := _.id) { if (s.len > 0) unsafe { alloc.free(s); } _.id = null; }
+        if (s := _.project_name) { if (s.len > 0) unsafe { alloc.free(s); } _.project_name = null; }
     }
 }
 
@@ -654,14 +654,14 @@ pub struct Product {
             required_features: try _.required_features.clone(alloc),
         };
         errdefer out.deinit(alloc);
-        if (p := _.path) { out.path = try alloc.dupe(u8, p); }
-        if (n := _.name) { out.name = try alloc.dupe(u8, n); }
+        if (p := _.path) { out.path = try unsafe { alloc.dupe(u8, p) }; }
+        if (n := _.name) { out.name = try unsafe { alloc.dupe(u8, n) }; }
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.path) { if (p.len > 0) alloc.free(p); _.path = null; }
-        if (n := _.name) { if (n.len > 0) alloc.free(n); _.name = null; }
+        if (p := _.path) { if (p.len > 0) unsafe { alloc.free(p); } _.path = null; }
+        if (n := _.name) { if (n.len > 0) unsafe { alloc.free(n); } _.name = null; }
         _.crate_type.deinit(alloc);
         _.required_features.deinit(alloc);
     }
@@ -714,28 +714,28 @@ pub struct DependencyDetail {
             unstable: try _.unstable.clone(alloc),
         };
         errdefer out.deinit(alloc);
-        if (v := _.version) { out.version = try alloc.dupe(u8, v); }
-        if (v := _.package) { out.package = try alloc.dupe(u8, v); }
-        if (v := _.registry) { out.registry = try alloc.dupe(u8, v); }
-        if (v := _.registry_index) { out.registry_index = try alloc.dupe(u8, v); }
-        if (v := _.path) { out.path = try alloc.dupe(u8, v); }
-        if (v := _.git) { out.git = try alloc.dupe(u8, v); }
-        if (v := _.branch) { out.branch = try alloc.dupe(u8, v); }
-        if (v := _.tag) { out.tag = try alloc.dupe(u8, v); }
-        if (v := _.rev) { out.rev = try alloc.dupe(u8, v); }
+        if (v := _.version) { out.version = try unsafe { alloc.dupe(u8, v) }; }
+        if (v := _.package) { out.package = try unsafe { alloc.dupe(u8, v) }; }
+        if (v := _.registry) { out.registry = try unsafe { alloc.dupe(u8, v) }; }
+        if (v := _.registry_index) { out.registry_index = try unsafe { alloc.dupe(u8, v) }; }
+        if (v := _.path) { out.path = try unsafe { alloc.dupe(u8, v) }; }
+        if (v := _.git) { out.git = try unsafe { alloc.dupe(u8, v) }; }
+        if (v := _.branch) { out.branch = try unsafe { alloc.dupe(u8, v) }; }
+        if (v := _.tag) { out.tag = try unsafe { alloc.dupe(u8, v) }; }
+        if (v := _.rev) { out.rev = try unsafe { alloc.dupe(u8, v) }; }
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.version) { if (v.len > 0) alloc.free(v); _.version = null; }
-        if (v := _.package) { if (v.len > 0) alloc.free(v); _.package = null; }
-        if (v := _.registry) { if (v.len > 0) alloc.free(v); _.registry = null; }
-        if (v := _.registry_index) { if (v.len > 0) alloc.free(v); _.registry_index = null; }
-        if (v := _.path) { if (v.len > 0) alloc.free(v); _.path = null; }
-        if (v := _.git) { if (v.len > 0) alloc.free(v); _.git = null; }
-        if (v := _.branch) { if (v.len > 0) alloc.free(v); _.branch = null; }
-        if (v := _.tag) { if (v.len > 0) alloc.free(v); _.tag = null; }
-        if (v := _.rev) { if (v.len > 0) alloc.free(v); _.rev = null; }
+        if (v := _.version) { if (v.len > 0) unsafe { alloc.free(v); } _.version = null; }
+        if (v := _.package) { if (v.len > 0) unsafe { alloc.free(v); } _.package = null; }
+        if (v := _.registry) { if (v.len > 0) unsafe { alloc.free(v); } _.registry = null; }
+        if (v := _.registry_index) { if (v.len > 0) unsafe { alloc.free(v); } _.registry_index = null; }
+        if (v := _.path) { if (v.len > 0) unsafe { alloc.free(v); } _.path = null; }
+        if (v := _.git) { if (v.len > 0) unsafe { alloc.free(v); } _.git = null; }
+        if (v := _.branch) { if (v.len > 0) unsafe { alloc.free(v); } _.branch = null; }
+        if (v := _.tag) { if (v.len > 0) unsafe { alloc.free(v); } _.tag = null; }
+        if (v := _.rev) { if (v.len > 0) unsafe { alloc.free(v); } _.rev = null; }
         _.features.deinit(alloc);
         _.unstable.deinit(alloc);
     }
@@ -750,7 +750,7 @@ pub struct Dependency {
     detailed: DependencyDetail = DependencyDetail.initDefault(),
 
     pub static fn fromSimple(alloc: std.mem.Allocator, ver: []const u8): !Dependency {
-        return Dependency { kind: .Simple, simple_version: try alloc.dupe(u8, ver) };
+        return Dependency { kind: .Simple, simple_version: try unsafe { alloc.dupe(u8, ver) } };
     }
 
     pub static fn fromInherited(inh: InheritedDependencyDetail): Dependency {
@@ -831,7 +831,7 @@ pub struct Dependency {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.kind) {
-            .Simple => { if (_.simple_version.len > 0) { alloc.free(_.simple_version); _.simple_version = ""; } },
+            .Simple => { if (_.simple_version.len > 0) { unsafe { alloc.free(_.simple_version); } _.simple_version = ""; } },
             .Inherited => _.inherited_detail.deinit(alloc),
             .Detailed => _.detailed.deinit(alloc),
         }
@@ -899,19 +899,19 @@ pub struct PackageTemplate {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.authors != null) { _.authors.?.deinit(alloc); _.authors = null; }
         if (_.categories != null) { _.categories.?.deinit(alloc); _.categories = null; }
-        if (v := _.description) { if (v.len > 0) alloc.free(v); _.description = null; }
-        if (v := _.documentation) { if (v.len > 0) alloc.free(v); _.documentation = null; }
+        if (v := _.description) { if (v.len > 0) unsafe { alloc.free(v); } _.description = null; }
+        if (v := _.documentation) { if (v.len > 0) unsafe { alloc.free(v); } _.documentation = null; }
         if (_.exclude != null) { _.exclude.?.deinit(alloc); _.exclude = null; }
-        if (v := _.homepage) { if (v.len > 0) alloc.free(v); _.homepage = null; }
+        if (v := _.homepage) { if (v.len > 0) unsafe { alloc.free(v); } _.homepage = null; }
         if (_.include != null) { _.include.?.deinit(alloc); _.include = null; }
         if (_.keywords != null) { _.keywords.?.deinit(alloc); _.keywords = null; }
-        if (v := _.license) { if (v.len > 0) alloc.free(v); _.license = null; }
-        if (v := _.license_file) { if (v.len > 0) alloc.free(v); _.license_file = null; }
+        if (v := _.license) { if (v.len > 0) unsafe { alloc.free(v); } _.license = null; }
+        if (v := _.license_file) { if (v.len > 0) unsafe { alloc.free(v); } _.license_file = null; }
         _.publish.deinit(alloc);
         _.readme.deinit(alloc);
-        if (v := _.repository) { if (v.len > 0) alloc.free(v); _.repository = null; }
-        if (v := _.rust_version) { if (v.len > 0) alloc.free(v); _.rust_version = null; }
-        if (v := _.version) { if (v.len > 0) alloc.free(v); _.version = null; }
+        if (v := _.repository) { if (v.len > 0) unsafe { alloc.free(v); } _.repository = null; }
+        if (v := _.rust_version) { if (v.len > 0) unsafe { alloc.free(v); } _.rust_version = null; }
+        if (v := _.version) { if (v.len > 0) unsafe { alloc.free(v); } _.version = null; }
     }
 }
 
@@ -969,11 +969,11 @@ pub struct Package {
     metadata: RawValueMap? = null,
 
     pub static fn init(alloc: std.mem.Allocator, pkg_name: []const u8, pkg_version: []const u8): !Package {
-        const name_dup = try alloc.dupe(u8, pkg_name);
-        errdefer alloc.free(name_dup);
+        const name_dup = try unsafe { alloc.dupe(u8, pkg_name) };
+        errdefer { unsafe { alloc.free(name_dup); } }
         return Package {
             name: name_dup,
-            version: Inheritable<[]const u8>.setVal(try alloc.dupe(u8, pkg_version)),
+            version: Inheritable<[]const u8>.setVal(try unsafe { alloc.dupe(u8, pkg_version) }),
             edition: Inheritable<Edition>.setVal(.E2021),
         };
     }
@@ -1012,13 +1012,13 @@ pub struct Package {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = ""; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = ""; }
         deinitInheritableString(alloc, &_.version);
         deinitOptInheritableString(alloc, &_.rust_version);
         if (_.build != null) { _.build.?.deinit(alloc); _.build = null; }
-        if (w := _.workspace) { if (w.len > 0) alloc.free(w); _.workspace = null; }
+        if (w := _.workspace) { if (w.len > 0) unsafe { alloc.free(w); } _.workspace = null; }
         if (_.authors.isSet()) { _.authors.value.?.deinit(alloc); _.authors.value = null; }
-        if (l := _.links) { if (l.len > 0) alloc.free(l); _.links = null; }
+        if (l := _.links) { if (l.len > 0) unsafe { alloc.free(l); } _.links = null; }
         deinitOptInheritableString(alloc, &_.description);
         deinitOptInheritableString(alloc, &_.homepage);
         deinitOptInheritableString(alloc, &_.documentation);
@@ -1030,7 +1030,7 @@ pub struct Package {
         deinitOptInheritableString(alloc, &_.license);
         deinitOptInheritableString(alloc, &_.license_file);
         deinitOptInheritableString(alloc, &_.repository);
-        if (dr := _.default_run) { if (dr.len > 0) alloc.free(dr); _.default_run = null; }
+        if (dr := _.default_run) { if (dr.len > 0) unsafe { alloc.free(dr); } _.default_run = null; }
         if (_.publish.isSet()) { _.publish.value.?.deinit(alloc); _.publish.value = null; }
         if (_.metadata != null) { _.metadata.?.deinit(alloc); _.metadata = null; }
     }

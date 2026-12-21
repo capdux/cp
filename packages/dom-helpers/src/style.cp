@@ -2,21 +2,22 @@ import { eqIgnoreCase } from "cap:ascii";
 import { DomNode, KvEntry } from "./dom.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn camelize(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let cap_next = false;
     for (c in input) {
         if (c == '-') {
             cap_next = true;
         } else if (cap_next) {
-            try out.append(allocator, std.ascii.toUpper(c));
+            try out.appendByte(std.ascii.toUpper(c));
             cap_next = false;
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn camelizeStyleName(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
@@ -29,24 +30,23 @@ pub fn camelizeStyleName(allocator: std.mem.Allocator, input: []const u8): ![]u8
 }
 
 pub fn hyphenate(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c in input) {
         if (std.ascii.isUpper(c)) {
-            try out.append(allocator, '-');
-            try out.append(allocator, std.ascii.toLower(c));
+            try out.appendByte('-');
+            try out.appendByte(std.ascii.toLower(c));
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn hyphenateStyleName(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     const raw = try hyphenate(allocator, input);
     if (std.mem.startsWith(u8, raw, "ms-")) {
         const prefixed = try std.fmt.allocPrint(allocator, "-{s}", .{raw});
-        allocator.free(raw);
+        unsafe { allocator.free(raw); }
         return prefixed;
     }
     return raw;
@@ -78,20 +78,20 @@ pub fn setStyle(node: *DomNode, prop: []const u8, value: []const u8): !void {
         if (eqIgnoreCase(node.styles.items[i].key, prop)) {
             if (value.len == 0) {
                 const removed = node.styles.orderedRemove(i);
-                node.allocator.free(removed.key);
-                node.allocator.free(removed.value);
+                unsafe { node.allocator.free(removed.key); }
+                unsafe { node.allocator.free(removed.value); }
                 return;
             }
-            node.allocator.free(node.styles.items[i].value);
-            node.styles.items[i].value = try node.allocator.dupe(u8, value);
+            unsafe { node.allocator.free(node.styles.items[i].value); }
+            node.styles.items[i].value = try unsafe { node.allocator.dupe(u8, value) };
             return;
         }
         i += 1;
     }
     if (value.len == 0) return;
     try node.styles.append(node.allocator, KvEntry{
-        .key = try node.allocator.dupe(u8, prop),
-        .value = try node.allocator.dupe(u8, value),
+        .key = try unsafe { node.allocator.dupe(u8, prop) },
+        .value = try unsafe { node.allocator.dupe(u8, value) },
     });
 }
 

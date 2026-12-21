@@ -11,7 +11,7 @@ fn makeCacheKey(
     base: []const u8,
     reference: []const u8,
 ): ([]u8)! {
-    let key = try allocator.alloc(u8, base.len + 1 + reference.len);
+    let key = try unsafe { allocator.alloc(u8, base.len + 1 + reference.len) };
     std.mem.copyForwards(u8, key[0..base.len], base);
     key[base.len] = 0;
     std.mem.copyForwards(u8, key[base.len + 1..], reference);
@@ -71,8 +71,8 @@ pub struct UriCache {
     pub fn deinit(*_) {
         let it = _.entries.iterator();
         while (kv := it.next()) {
-            _.allocator.free(kv.key_ptr.*);
-            _.allocator.free(kv.value_ptr.*);
+            unsafe { _.allocator.free(kv.key_ptr.*); }
+            unsafe { _.allocator.free(kv.value_ptr.*); }
         }
         _.entries.deinit();
     }
@@ -88,8 +88,8 @@ pub struct UriCache {
     pub fn clear(*_) {
         let it = _.entries.iterator();
         while (kv := it.next()) {
-            _.allocator.free(kv.key_ptr.*);
-            _.allocator.free(kv.value_ptr.*);
+            unsafe { _.allocator.free(kv.key_ptr.*); }
+            unsafe { _.allocator.free(kv.value_ptr.*); }
         }
         _.entries.clearRetainingCapacity();
         _.hits = 0;
@@ -102,7 +102,7 @@ pub struct UriCache {
             return CachedUriResult.failure(RefError.outOfMemory());
         };
         if (cached := _.entries.get(key)) {
-            _.allocator.free(key);
+            unsafe { _.allocator.free(key); }
             _.hits += 1;
             return CachedUriResult.success(cached);
         }
@@ -110,13 +110,13 @@ pub struct UriCache {
         _.misses += 1;
         const resolved = uriResolveAgainst(_.allocator, base_uri, reference);
         if (resolved.isErr()) {
-            _.allocator.free(key);
+            unsafe { _.allocator.free(key); }
             return CachedUriResult.failure(resolved.err);
         }
 
         _.entries.put(key, resolved.value) catch {
-            _.allocator.free(key);
-            _.allocator.free(resolved.value);
+            unsafe { _.allocator.free(key); }
+            unsafe { _.allocator.free(resolved.value); }
             return CachedUriResult.failure(RefError.outOfMemory());
         };
         return CachedUriResult.success(resolved.value);
@@ -125,7 +125,7 @@ pub struct UriCache {
     /// Look up a pre-cached resolution without mutating the cache.
     pub fn get(base_uri: []const u8, reference: []const u8): ([]const u8)? {
         const key = makeCacheKey(_.allocator, base_uri, reference) catch return null;
-        defer _.allocator.free(key);
+        defer { unsafe { _.allocator.free(key); } }
         return _.entries.get(key);
     }
 
@@ -134,10 +134,10 @@ pub struct UriCache {
         errdefer out.deinit();
         let it = _.entries.iterator();
         while (kv := it.next()) {
-            const k = try allocator.dupe(u8, kv.key_ptr.*);
-            errdefer allocator.free(k);
-            const v = try allocator.dupe(u8, kv.value_ptr.*);
-            errdefer allocator.free(v);
+            const k = try unsafe { allocator.dupe(u8, kv.key_ptr.*) };
+            errdefer { unsafe { allocator.free(k); } }
+            const v = try unsafe { allocator.dupe(u8, kv.value_ptr.*) };
+            errdefer { unsafe { allocator.free(v); } }
             try out.entries.put(k, v);
         }
         out.hits = _.hits;
@@ -201,7 +201,7 @@ pub struct SharedUriCache {
         reference: []const u8,
     ): UriStringResult {
         if (cached := _.inner.get(base_uri, reference)) {
-            const dup = allocator.dupe(u8, cached) catch return UriStringResult.failure(RefError.outOfMemory());
+            const dup = unsafe { allocator.dupe(u8, cached) } catch return UriStringResult.failure(RefError.outOfMemory());
             return UriStringResult.success(dup);
         }
         return uriResolveAgainst(allocator, base_uri, reference);

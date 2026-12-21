@@ -1,5 +1,7 @@
 // Source: npm/moo@0.5.3 (https://github.com/tjvr/moo, BSD-3-Clause) | Upstream LOC: 645 -> CP LOC: 675 (104.7%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, startsWith, findByte, rfindByte } from "cap:ascii";
 import { RegexLite, RegexMatch } from "../../regex-lite/src/index.cp";
 
@@ -64,19 +66,18 @@ pub fn fallbackRule(type_name: string): RuleSpec { return RuleSpec{ type_name: t
 pub fn includeState(state_name: string): RuleSpec { return RuleSpec{ include: state_name }; }
 
 pub fn reEscape(allocator: std.mem.Allocator, s: string): MooError![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of s) {
         if (ch == '-') {
-            try out.appendSlice(allocator, "\\x2d");
+            try out.appendSlice("\\x2d");
         } else if (findByte("/\\^$*+?.()|[]{}", ch, 0) != null) {
-            try out.append(allocator, '\\');
-            try out.append(allocator, ch);
+            try out.appendByte('\\');
+            try out.appendByte(ch);
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn countCaptureGroups(pat: string): usize {
@@ -94,8 +95,8 @@ pub fn countCaptureGroups(pat: string): usize {
 }
 
 fn padLeft(allocator: std.mem.Allocator, s: string, length: usize): MooError![]u8 {
-    if (s.len >= length) return allocator.dupe(u8, s);
-    let out = try allocator.alloc(u8, length);
+    if (s.len >= length) return unsafe { allocator.dupe(u8, s) };
+    let out = try unsafe { allocator.alloc(u8, length) };
     const pad_len = length - s.len;
     for (i of 0..pad_len) out[i] = ' ';
     for (i of 0..s.len) out[pad_len + i] = s[i];
@@ -180,7 +181,7 @@ fn compileRegexPattern(allocator: std.mem.Allocator, pat: string, line_breaks: b
     if (unanchored.findAt("", 0).matched) return MooError.EmptyMatchPattern;
     if (!line_breaks && unanchored.findAt("\n", 0).matched) return MooError.MissingLineBreaks;
     const anchored_pat = try std.fmt.allocPrint(allocator, "^(?:{s})", .{pat});
-    defer allocator.free(anchored_pat);
+    defer { unsafe { allocator.free(anchored_pat); } }
     const anchored = RegexLite.compile(anchored_pat);
     if (!anchored.isOk()) return MooError.InvalidPattern;
     return CompiledRegex{ anchored: anchored, unanchored: unanchored };
@@ -188,10 +189,10 @@ fn compileRegexPattern(allocator: std.mem.Allocator, pat: string, line_breaks: b
 
 fn freeState(allocator: std.mem.Allocator, st: *CompiledState) {
     for (g of st.groups) {
-        if (g.matchers.len > 0) allocator.free(g.matchers);
+        if (g.matchers.len > 0) unsafe { allocator.free(g.matchers); }
     }
-    allocator.free(st.groups);
-    allocator.free(st.fast_groups);
+    unsafe { allocator.free(st.groups); }
+    unsafe { allocator.free(st.fast_groups); }
 }
 
 fn compileRulesList(allocator: std.mem.Allocator, name: string, rules: []const RuleSpec, has_states: bool): MooError!CompiledState {
@@ -202,7 +203,7 @@ fn compileRulesList(allocator: std.mem.Allocator, name: string, rules: []const R
 
     let groups = std.ArrayList(CompiledGroup).empty;
     errdefer {
-        for (g of groups.items) { if (g.matchers.len > 0) allocator.free(g.matchers); }
+        for (g of groups.items) { if (g.matchers.len > 0) unsafe { allocator.free(g.matchers); } }
         groups.deinit(allocator);
     }
     let fast_groups = std.ArrayList(CompiledGroup).empty;
@@ -238,8 +239,8 @@ fn compileRulesList(allocator: std.mem.Allocator, name: string, rules: []const R
         }
         if (spec.match.len == 0) continue;
 
-        let sorted = try allocator.dupe(Pattern, spec.match);
-        defer allocator.free(sorted);
+        let sorted = try unsafe { allocator.dupe(Pattern, spec.match) };
+        defer { unsafe { allocator.free(sorted); } }
         std.mem.sort(Pattern, sorted, {}, patternLessThan);
 
         let start_idx: usize = 0;
@@ -307,8 +308,8 @@ fn checkStateGroup(g: CompiledGroup, states: []const CompiledState): MooError!vo
 }
 
 pub fn compile(allocator: std.mem.Allocator, rules: []const RuleSpec): MooError!Lexer {
-    let states = try allocator.alloc(CompiledState, 1);
-    errdefer allocator.free(states);
+    let states = try unsafe { allocator.alloc(CompiledState, 1) };
+    errdefer { unsafe { allocator.free(states); } }
     states[0] = try compileRulesList(allocator, "start", rules, false);
     return Lexer.initInternal(allocator, states, 0);
 }
@@ -322,12 +323,12 @@ pub fn compileStates(allocator: std.mem.Allocator, raw_states: []const StateSpec
     }
     if (state_count == 0) return MooError.MissingState;
 
-    let names = try allocator.alloc(string, state_count);
-    defer allocator.free(names);
-    let expanded = try allocator.alloc(std.ArrayList(RuleSpec), state_count);
+    let names = try unsafe { allocator.alloc(string, state_count) };
+    defer { unsafe { allocator.free(names); } }
+    let expanded = try unsafe { allocator.alloc(std.ArrayList(RuleSpec), state_count) };
     defer {
         for (i of 0..state_count) expanded[i].deinit(allocator);
-        allocator.free(expanded);
+        unsafe { allocator.free(expanded); }
     }
 
     let idx: usize = 0;
@@ -367,11 +368,11 @@ pub fn compileStates(allocator: std.mem.Allocator, raw_states: []const StateSpec
         }
     }
 
-    let compiled = try allocator.alloc(CompiledState, state_count);
+    let compiled = try unsafe { allocator.alloc(CompiledState, state_count) };
     let built: usize = 0;
     errdefer {
         for (i of 0..built) freeState(allocator, &compiled[i]);
-        allocator.free(compiled);
+        unsafe { allocator.free(compiled); }
     }
     for (i of 0..state_count) {
         compiled[i] = try compileRulesList(allocator, names[i], expanded[i].items, true);
@@ -409,7 +410,7 @@ pub struct LexerState {
     queued_group: usize?;
     queued_text: string;
 
-    pub fn deinit(allocator: std.mem.Allocator) { allocator.free(_.stack); }
+    pub fn deinit(allocator: std.mem.Allocator) { unsafe { allocator.free(_.stack); } }
 }
 
 pub struct Lexer {
@@ -436,7 +437,7 @@ pub struct Lexer {
     pub fn deinit(*_) {
         _.stack.deinit(_.allocator);
         for (i of 0.._.states.len) freeState(_.allocator, &_.states[i]);
-        _.allocator.free(_.states);
+        unsafe { _.allocator.free(_.states); }
     }
 
     pub fn currentState(): string { return _.states[_.state_idx].name; }
@@ -464,7 +465,7 @@ pub struct Lexer {
     pub fn save(allocator: std.mem.Allocator): MooError!LexerState {
         return LexerState{
             line: _.line, col: _.col, state: _.states[_.state_idx].name,
-            stack: try allocator.dupe(usize, _.stack.items),
+            stack: try unsafe { allocator.dupe(usize, _.stack.items) },
             queued_group: _.queued_group, queued_text: _.queued_text,
         };
     }
@@ -618,14 +619,13 @@ pub struct Lexer {
         const last_digits = last_digits_s.len;
 
         const all_lines = try lastNLines(allocator, _.buffer, (_.line - tok.line) + num_around + 1);
-        defer allocator.free(all_lines);
+        defer { unsafe { allocator.free(all_lines); } }
         const show_count = if (all_lines.len > 5) 5 else all_lines.len;
 
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         const hdr = try std.fmt.allocPrint(allocator, "{s} at line {d} col {d}:\n\n", .{ message, tok.line, tok.col });
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
+        defer { unsafe { allocator.free(hdr); } }
+        try out.appendSlice(hdr);
 
         let i: usize = 0;
         while (i < show_count) : (i += 1) {
@@ -633,41 +633,41 @@ pub struct Lexer {
             let num_buf: [32]u8 = undefined;
             const num_str: []const u8 = std.fmt.bufPrint(&num_buf, "{d}", .{line_no}) catch "0";
             const padded = try padLeft(allocator, num_str, last_digits);
-            defer allocator.free(padded);
-            if (i > 0) try out.append(allocator, '\n');
-            try out.appendSlice(allocator, padded);
-            try out.appendSlice(allocator, "  ");
-            try out.appendSlice(allocator, all_lines[i]);
+            defer { unsafe { allocator.free(padded); } }
+            if (i > 0) try out.appendByte('\n');
+            try out.appendSlice(padded);
+            try out.appendSlice("  ");
+            try out.appendSlice(all_lines[i]);
             if (line_no == tok.line) {
-                try out.append(allocator, '\n');
+                try out.appendByte('\n');
                 const spaces = try padLeft(allocator, "", last_digits + tok.col + 1);
-                defer allocator.free(spaces);
-                try out.appendSlice(allocator, spaces);
-                try out.append(allocator, '^');
+                defer { unsafe { allocator.free(spaces); } }
+                try out.appendSlice(spaces);
+                try out.appendByte('^');
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn has(token_type: string): bool { * = token_type; return true; }
 
     pub fn clone(allocator: std.mem.Allocator): MooError!Lexer {
-        let copied = try allocator.alloc(CompiledState, _.states.len);
+        let copied = try unsafe { allocator.alloc(CompiledState, _.states.len) };
         let built: usize = 0;
         errdefer {
             for (i of 0..built) freeState(allocator, &copied[i]);
-            allocator.free(copied);
+            unsafe { allocator.free(copied); }
         }
         for (i of 0.._.states.len) {
             const src = _.states[i];
-            let grps = try allocator.alloc(CompiledGroup, src.groups.len);
+            let grps = try unsafe { allocator.alloc(CompiledGroup, src.groups.len) };
             for (gi of 0..src.groups.len) {
                 grps[gi] = src.groups[gi];
-                grps[gi].matchers = if (src.groups[gi].matchers.len > 0) try allocator.dupe(CompiledMatcher, src.groups[gi].matchers) else &.{};
+                grps[gi].matchers = if (src.groups[gi].matchers.len > 0) try unsafe { allocator.dupe(CompiledMatcher, src.groups[gi].matchers) } else &.{};
             }
             copied[i] = CompiledState{
                 name: src.name, groups: grps,
-                fast_groups: try allocator.dupe(CompiledGroup, src.fast_groups),
+                fast_groups: try unsafe { allocator.dupe(CompiledGroup, src.fast_groups) },
                 fast: src.fast, error_group: src.error_group, has_fallback: src.has_fallback,
             };
             built += 1;

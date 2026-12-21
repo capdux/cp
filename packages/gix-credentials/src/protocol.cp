@@ -33,14 +33,14 @@ pub union(enum) Credentials {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
             .username_password => |up| {
-                allocator.free(up.username);
-                allocator.free(up.password);
-                if (tok := up.oauth_refresh_token) allocator.free(tok);
+                unsafe { allocator.free(up.username); }
+                unsafe { allocator.free(up.password); }
+                if (tok := up.oauth_refresh_token) unsafe { allocator.free(tok); }
             },
             .encoded => |enc| {
-                allocator.free(enc.authtype);
-                allocator.free(enc.credential);
-                if (tok := enc.oauth_refresh_token) allocator.free(tok);
+                unsafe { allocator.free(enc.authtype); }
+                unsafe { allocator.free(enc.credential); }
+                if (tok := enc.oauth_refresh_token) unsafe { allocator.free(tok); }
             },
         }
     }
@@ -61,14 +61,14 @@ pub union(enum) Capability {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
             .authtype => {},
-            .unsupported => |name| allocator.free(name),
+            .unsupported => |name| unsafe { allocator.free(name) },
         }
     }
 
     pub fn clone(allocator: std.mem.Allocator): Capability! {
         return switch (_) {
             .authtype => Capability { .authtype = {} },
-            .unsupported => |name| Capability { .unsupported = try allocator.dupe(u8, name) },
+            .unsupported => |name| Capability { .unsupported = try unsafe { allocator.dupe(u8, name) } },
         };
     }
 
@@ -106,14 +106,14 @@ pub struct ContextOptions {
 
 fn freeOptSlice(allocator: std.mem.Allocator, slot: *(([]u8)?)) {
     if (s := slot.*) {
-        allocator.free(s);
+        unsafe { allocator.free(s); }
         slot.* = null;
     }
 }
 
 fn dupOptSlice(allocator: std.mem.Allocator, src: ([]const u8)?): (([]u8)?)! {
     if (s := src) {
-        return try allocator.dupe(u8, s);
+        return try unsafe { allocator.dupe(u8, s) };
     }
     return null;
 }
@@ -162,7 +162,7 @@ pub struct Context {
 
     pub static fn fromUrl(allocator: std.mem.Allocator, url_str: []const u8, options: ContextOptions): Context! {
         let ctx = Context.init(options);
-        ctx.url = try allocator.dupe(u8, url_str);
+        ctx.url = try unsafe { allocator.dupe(u8, url_str) };
         return ctx;
     }
 
@@ -180,7 +180,7 @@ pub struct Context {
         freeOptSlice(allocator, &_.credential);
         freeOptSlice(allocator, &_.oauth_refresh_token);
         for (i of 0.._.www_authenticate.items.len) {
-            allocator.free(_.www_authenticate.items[i]);
+            unsafe { allocator.free(_.www_authenticate.items[i]); }
         }
         _.www_authenticate.deinit(allocator);
         freeOptSlice(allocator, &_.url);
@@ -203,7 +203,7 @@ pub struct Context {
         out.oauth_refresh_token = try dupOptSlice(allocator, _.oauth_refresh_token);
         out.password_expiry_utc = _.password_expiry_utc;
         for (i of 0.._.www_authenticate.items.len) {
-            try out.www_authenticate.append(allocator, try allocator.dupe(u8, _.www_authenticate.items[i]));
+            try out.www_authenticate.append(allocator, try unsafe { allocator.dupe(u8, _.www_authenticate.items[i]) });
         }
         out.url = try dupOptSlice(allocator, _.url);
         out.quit = _.quit;
@@ -250,7 +250,7 @@ pub struct Context {
 
     pub fn clearWwwAuthenticate(*_, allocator: std.mem.Allocator) {
         for (i of 0.._.www_authenticate.items.len) {
-            allocator.free(_.www_authenticate.items[i]);
+            unsafe { allocator.free(_.www_authenticate.items[i]); }
         }
         _.www_authenticate.clearRetainingCapacity();
     }
@@ -260,57 +260,57 @@ pub struct Context {
         errdefer out.deinit(allocator);
         if (out.password != null) {
             freeOptSlice(allocator, &out.password);
-            out.password = try allocator.dupe(u8, "<redacted>");
+            out.password = try unsafe { allocator.dupe(u8, "<redacted>") };
         }
         if (out.credential != null) {
             freeOptSlice(allocator, &out.credential);
-            out.credential = try allocator.dupe(u8, "<redacted>");
+            out.credential = try unsafe { allocator.dupe(u8, "<redacted>") };
         }
         if (out.oauth_refresh_token != null) {
             freeOptSlice(allocator, &out.oauth_refresh_token);
-            out.oauth_refresh_token = try allocator.dupe(u8, "<redacted>");
+            out.oauth_refresh_token = try unsafe { allocator.dupe(u8, "<redacted>") };
         }
         return out;
     }
 
     pub fn setProtocol(*_, allocator: std.mem.Allocator, val: []const u8)! {
         freeOptSlice(allocator, &_.protocol);
-        _.protocol = try allocator.dupe(u8, val);
+        _.protocol = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setHost(*_, allocator: std.mem.Allocator, val: []const u8)! {
         freeOptSlice(allocator, &_.host);
-        _.host = try allocator.dupe(u8, val);
+        _.host = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setPath(*_, allocator: std.mem.Allocator, val: []const u8)! {
         freeOptSlice(allocator, &_.path);
-        _.path = try allocator.dupe(u8, val);
+        _.path = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setUsername(*_, allocator: std.mem.Allocator, val: []const u8)! {
         freeOptSlice(allocator, &_.username);
-        _.username = try allocator.dupe(u8, val);
+        _.username = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setPassword(*_, allocator: std.mem.Allocator, val: []const u8)! {
         freeOptSlice(allocator, &_.password);
-        _.password = try allocator.dupe(u8, val);
+        _.password = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setAuthtype(*_, allocator: std.mem.Allocator, val: []const u8)! {
         freeOptSlice(allocator, &_.authtype);
-        _.authtype = try allocator.dupe(u8, val);
+        _.authtype = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setCredential(*_, allocator: std.mem.Allocator, val: []const u8)! {
         freeOptSlice(allocator, &_.credential);
-        _.credential = try allocator.dupe(u8, val);
+        _.credential = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setOauthRefreshToken(*_, allocator: std.mem.Allocator, val: []const u8)! {
         freeOptSlice(allocator, &_.oauth_refresh_token);
-        _.oauth_refresh_token = try allocator.dupe(u8, val);
+        _.oauth_refresh_token = try unsafe { allocator.dupe(u8, val) };
     }
 
     /// Convert all relevant fields into a URL (omitting password). Returns null if `protocol` is missing.
@@ -341,7 +341,7 @@ pub struct Context {
     /// Compute an interactive prompt string for the given field (e.g. `"Username"` -> `"Username for https://example.com: "`).
     pub fn toPrompt(allocator: std.mem.Allocator, field: []const u8): ([]u8)! {
         if (u := try _.toUrl(allocator)) {
-            defer allocator.free(u);
+            defer { unsafe { allocator.free(u); } }
             return std.fmt.allocPrint(allocator, "{s} for {s}: ", .{ field, u });
         }
         return std.fmt.allocPrint(allocator, "{s}: ", .{ field });
@@ -364,7 +364,7 @@ pub struct Context {
             const trimmed_path = std.mem.trim(u8, parsed.path, "/");
             freeOptSlice(allocator, &_.path);
             if (trimmed_path.len > 0) {
-                _.path = try allocator.dupe(u8, trimmed_path);
+                _.path = try unsafe { allocator.dupe(u8, trimmed_path) };
             }
         }
         if (from_components) return;
@@ -372,11 +372,11 @@ pub struct Context {
         try _.setProtocol(allocator, parsed.scheme);
         freeOptSlice(allocator, &_.username);
         if (u := parsed.user) {
-            _.username = try allocator.dupe(u8, u);
+            _.username = try unsafe { allocator.dupe(u8, u) };
         }
         freeOptSlice(allocator, &_.password);
         if (pw := parsed.password) {
-            _.password = try allocator.dupe(u8, pw);
+            _.password = try unsafe { allocator.dupe(u8, pw) };
         }
         freeOptSlice(allocator, &_.host);
         if (h := parsed.host) {
@@ -385,10 +385,10 @@ pub struct Context {
                 if (def_port == null or def_port.? != port) {
                     _.host = try std.fmt.allocPrint(allocator, "{s}:{d}", .{ h, port });
                 } else {
-                    _.host = try allocator.dupe(u8, h);
+                    _.host = try unsafe { allocator.dupe(u8, h) };
                 }
             } else {
-                _.host = try allocator.dupe(u8, h);
+                _.host = try unsafe { allocator.dupe(u8, h) };
             }
         }
     }
@@ -500,7 +500,7 @@ pub struct Context {
                 if (std.mem.eql(u8, val, "authtype")) {
                     try ctx.capability.append(allocator, Capability { .authtype = {} });
                 } else {
-                    try ctx.capability.append(allocator, Capability { .unsupported = try allocator.dupe(u8, val) });
+                    try ctx.capability.append(allocator, Capability { .unsupported = try unsafe { allocator.dupe(u8, val) } });
                 }
             } else if (std.mem.eql(u8, key, "protocol")) {
                 if (!std.unicode.utf8ValidateSlice(val)) return error.InvalidUtf8;
@@ -527,11 +527,11 @@ pub struct Context {
                 ctx.password_expiry_utc = std.fmt.parseInt(i64, val, 10) catch null;
             } else if (std.mem.eql(u8, key, "url")) {
                 freeOptSlice(allocator, &ctx.url);
-                ctx.url = try allocator.dupe(u8, val);
+                ctx.url = try unsafe { allocator.dupe(u8, val) };
             } else if (std.mem.eql(u8, key, "path")) {
                 try ctx.setPath(allocator, val);
             } else if (std.mem.eql(u8, key, "wwwauth[]")) {
-                try ctx.www_authenticate.append(allocator, try allocator.dupe(u8, val));
+                try ctx.www_authenticate.append(allocator, try unsafe { allocator.dupe(u8, val) });
             } else if (std.mem.eql(u8, key, "quit")) {
                 ctx.quit = parseGitBool(val);
             } else if (std.mem.eql(u8, key, "ephemeral")) {

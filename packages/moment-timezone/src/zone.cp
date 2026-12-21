@@ -24,31 +24,31 @@ pub struct UnpackedZone {
     pub population: i64,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        for (a of _.abbrs) allocator.free(a);
-        allocator.free(_.abbrs);
-        allocator.free(_.offsets);
-        allocator.free(_.untils);
+        unsafe { allocator.free(_.name); }
+        for (a of _.abbrs) unsafe { allocator.free(a); }
+        unsafe { allocator.free(_.abbrs); }
+        unsafe { allocator.free(_.offsets); }
+        unsafe { allocator.free(_.untils); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): UnpackedZone! {
-        const name_copy = try allocator.dupe(u8, _.name);
-        errdefer allocator.free(name_copy);
-        let abbrs_copy = try allocator.alloc([]u8, _.abbrs.len);
+        const name_copy = try unsafe { allocator.dupe(u8, _.name) };
+        errdefer { unsafe { allocator.free(name_copy); } }
+        let abbrs_copy = try unsafe { allocator.alloc([]u8, _.abbrs.len) };
         let filled: usize = 0;
         errdefer {
             let k: usize = 0;
-            while (k < filled) : (k += 1) allocator.free(abbrs_copy[k]);
-            allocator.free(abbrs_copy);
+            while (k < filled) : (k += 1) unsafe { allocator.free(abbrs_copy[k]); }
+            unsafe { allocator.free(abbrs_copy); }
         }
         let idx: usize = 0;
         while (idx < _.abbrs.len) : (idx += 1) {
-            abbrs_copy[idx] = try allocator.dupe(u8, _.abbrs[idx]);
+            abbrs_copy[idx] = try unsafe { allocator.dupe(u8, _.abbrs[idx]) };
             filled += 1;
         }
-        const offsets_copy = try allocator.dupe(f64, _.offsets);
-        errdefer allocator.free(offsets_copy);
-        const untils_copy = try allocator.dupe(f64, _.untils);
+        const offsets_copy = try unsafe { allocator.dupe(f64, _.offsets) };
+        errdefer { unsafe { allocator.free(offsets_copy); } }
+        const untils_copy = try unsafe { allocator.dupe(f64, _.untils) };
         return UnpackedZone{
             .name = name_copy,
             .abbrs = abbrs_copy,
@@ -95,32 +95,32 @@ pub fn splitByChar(allocator: std.mem.Allocator, text: string, delim: u8): ([][]
 /// Unpack a Moment Timezone packed string: `"Name|ABBRS|OFFSETS|INDICES|UNTILS|POP"`.
 pub fn unpack(allocator: std.mem.Allocator, packed_str: string): UnpackedZone! {
     const fields = try splitByChar(allocator, packed_str, '|');
-    defer allocator.free(fields);
+    defer { unsafe { allocator.free(fields); } }
     if (fields.len < 5) return error.InvalidPackedZone;
 
     const abbr_pool = try splitByChar(allocator, fields[1], ' ');
-    defer allocator.free(abbr_pool);
+    defer { unsafe { allocator.free(abbr_pool); } }
     const offset_pool = try decodeBase60SpaceList(allocator, fields[2]);
-    defer allocator.free(offset_pool);
+    defer { unsafe { allocator.free(offset_pool); } }
     const idx_str = fields[3];
     const count = idx_str.len;
     if (count == 0) return error.InvalidPackedZone;
 
     const until_deltas = try decodeBase60SpaceList(allocator, fields[4]);
-    defer allocator.free(until_deltas);
+    defer { unsafe { allocator.free(until_deltas); } }
     const pop: i64 = if (fields.len > 5) parsePopulation(fields[5]) else 0;
 
-    const name_copy = try allocator.dupe(u8, fields[0]);
-    errdefer allocator.free(name_copy);
-    let abbrs = try allocator.alloc([]u8, count);
+    const name_copy = try unsafe { allocator.dupe(u8, fields[0]) };
+    errdefer { unsafe { allocator.free(name_copy); } }
+    let abbrs = try unsafe { allocator.alloc([]u8, count) };
     let filled: usize = 0;
     errdefer {
         let k: usize = 0;
-        while (k < filled) : (k += 1) allocator.free(abbrs[k]);
-        allocator.free(abbrs);
+        while (k < filled) : (k += 1) unsafe { allocator.free(abbrs[k]); }
+        unsafe { allocator.free(abbrs); }
     }
-    let offsets = try allocator.alloc(f64, count);
-    errdefer allocator.free(offsets);
+    let offsets = try unsafe { allocator.alloc(f64, count) };
+    errdefer { unsafe { allocator.free(offsets); } }
 
     let i: usize = 0;
     while (i < count) : (i += 1) {
@@ -128,7 +128,7 @@ pub fn unpack(allocator: std.mem.Allocator, packed_str: string): UnpackedZone! {
         if (raw_idx < 0) return error.InvalidPackedZone;
         const pool_idx = @as(usize, @intCast(raw_idx));
         if (pool_idx >= abbr_pool.len || pool_idx >= offset_pool.len) return error.InvalidPackedZone;
-        abbrs[i] = try allocator.dupe(u8, abbr_pool[pool_idx]);
+        abbrs[i] = try unsafe { allocator.dupe(u8, abbr_pool[pool_idx]) };
         filled += 1;
         offsets[i] = offset_pool[pool_idx];
     }
@@ -161,26 +161,26 @@ pub struct Zone {
     }
 
     pub static fn createUtcDefault(allocator: std.mem.Allocator): Zone! {
-        const name_copy = try allocator.dupe(u8, "UTC");
-        errdefer allocator.free(name_copy);
-        let abbrs = try allocator.alloc([]u8, 1);
-        errdefer allocator.free(abbrs);
-        abbrs[0] = try allocator.dupe(u8, "UTC");
-        errdefer allocator.free(abbrs[0]);
-        let offsets = try allocator.alloc(f64, 1);
-        errdefer allocator.free(offsets);
+        const name_copy = try unsafe { allocator.dupe(u8, "UTC") };
+        errdefer { unsafe { allocator.free(name_copy); } }
+        let abbrs = try unsafe { allocator.alloc([]u8, 1) };
+        errdefer { unsafe { allocator.free(abbrs); } }
+        abbrs[0] = try unsafe { allocator.dupe(u8, "UTC") };
+        errdefer { unsafe { allocator.free(abbrs[0]); } }
+        let offsets = try unsafe { allocator.alloc(f64, 1) };
+        errdefer { unsafe { allocator.free(offsets); } }
         offsets[0] = 0.0;
-        let untils = try allocator.alloc(f64, 1);
+        let untils = try unsafe { allocator.alloc(f64, 1) };
         untils[0] = INF_UNTIL_MS;
         return Zone{ .name = name_copy, .abbrs = abbrs, .offsets = offsets, .untils = untils, .population = 0 };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        for (a of _.abbrs) allocator.free(a);
-        allocator.free(_.abbrs);
-        allocator.free(_.offsets);
-        allocator.free(_.untils);
+        unsafe { allocator.free(_.name); }
+        for (a of _.abbrs) unsafe { allocator.free(a); }
+        unsafe { allocator.free(_.abbrs); }
+        unsafe { allocator.free(_.offsets); }
+        unsafe { allocator.free(_.untils); }
     }
 
     pub fn transitionIndex(timestamp_ms: f64): usize? {
@@ -242,9 +242,9 @@ pub struct Country {
     pub zones: [][]u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        for (z of _.zones) allocator.free(z);
-        allocator.free(_.zones);
+        unsafe { allocator.free(_.name); }
+        for (z of _.zones) unsafe { allocator.free(z); }
+        unsafe { allocator.free(_.zones); }
     }
 }
 

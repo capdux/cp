@@ -49,7 +49,7 @@ pub struct Transparency {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (idx := _.indexed) {
-            alloc.free(idx);
+            unsafe { alloc.free(idx); }
             _.indexed = null;
         }
     }
@@ -69,7 +69,7 @@ pub struct ApngFrame {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.data.deinit(alloc);
         if (img := _.image_data) {
-            alloc.free(img);
+            unsafe { alloc.free(img); }
             _.image_data = null;
         }
     }
@@ -95,13 +95,13 @@ pub struct ImageSurface {
 
     pub static fn init(alloc: std.mem.Allocator, width: u32, height: u32): ImageSurface ! PngJsError {
         const total = @as(usize, width) * @as(usize, height) * 4;
-        let buf = alloc.alloc(u8, total) catch return PngJsError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, total) } catch return PngJsError.OutOfMemory;
         @memset(buf, 0);
         return ImageSurface{ .width = width, .height = height, .data = buf, .alloc = alloc };
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.data);
+        unsafe { _.alloc.free(_.data); }
     }
 
     pub fn clearRect(*_, x: u32, y: u32, w: u32, h: u32) {
@@ -302,7 +302,7 @@ pub struct PNG {
                 png.transparency = Transparency{};
                 if (png.color_type == 3) {
                     const out_len = @max(chunk_size, 255);
-                    let idx_buf = alloc.alloc(u8, out_len) catch return PngJsError.OutOfMemory;
+                    let idx_buf = unsafe { alloc.alloc(u8, out_len) } catch return PngJsError.OutOfMemory;
                     @memcpy(idx_buf[0..chunk_size], payload);
                     if (out_len > chunk_size) @memset(idx_buf[chunk_size..out_len], 255);
                     png.transparency.indexed = idx_buf;
@@ -323,14 +323,14 @@ pub struct PNG {
                 const payload = png.data[png.pos .. png.pos + chunk_size];
                 png.pos += chunk_size;
                 if (nul_idx := std.mem.indexOfScalar(u8, payload, 0)) {
-                    const key = alloc.dupe(u8, payload[0..nul_idx]) catch return PngJsError.OutOfMemory;
-                    const val = alloc.dupe(u8, payload[nul_idx + 1 ..]) catch {
-                        alloc.free(key);
+                    const key = unsafe { alloc.dupe(u8, payload[0..nul_idx]) } catch return PngJsError.OutOfMemory;
+                    const val = unsafe { alloc.dupe(u8, payload[nul_idx + 1 ..]) } catch {
+                        unsafe { alloc.free(key); }
                         return PngJsError.OutOfMemory;
                     };
                     png.text.append(alloc, TextEntry{ .key = key, .value = val }) catch {
-                        alloc.free(key);
-                        alloc.free(val);
+                        unsafe { alloc.free(key); }
+                        unsafe { alloc.free(val); }
                         return PngJsError.OutOfMemory;
                     };
                 }
@@ -368,11 +368,11 @@ pub struct PNG {
 
     pub fn deinit(*_) {
         _.palette.deinit(_.alloc);
-        if (dp := _.decoded_palette) { _.alloc.free(dp); _.decoded_palette = null; }
+        if (dp := _.decoded_palette) { unsafe { _.alloc.free(dp); } _.decoded_palette = null; }
         _.img_data.deinit(_.alloc);
         _.transparency.deinit(_.alloc);
         if (*anim := _.animation) { anim.deinit(_.alloc); _.animation = null; }
-        for (i of 0.._.text.items.len) { _.alloc.free(_.text.items[i].key); _.alloc.free(_.text.items[i].value); }
+        for (i of 0.._.text.items.len) { unsafe { _.alloc.free(_.text.items[i].key); } unsafe { _.alloc.free(_.text.items[i].value); } }
         _.text.deinit(_.alloc);
     }
 
@@ -393,15 +393,15 @@ pub struct PNG {
 
     pub fn decodePixelsForSize(custom_data: ([]const u8)?, target_w: u32, target_h: u32): ([]u8) ! PngJsError {
         const src = custom_data orelse _.img_data.items;
-        if (src.len == 0) return _.alloc.alloc(u8, 0) catch return PngJsError.OutOfMemory;
+        if (src.len == 0) return unsafe { _.alloc.alloc(u8, 0) } catch return PngJsError.OutOfMemory;
 
         const raw = decompressZlib(_.alloc, src) catch return PngJsError.DecompressionFailed;
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
 
         const bpp: usize = @max(@as(usize, 1), @as(usize, _.pixel_bitlength) / 8);
         const total_bytes = @as(usize, target_w) * @as(usize, target_h) * bpp;
-        let pixels = _.alloc.alloc(u8, total_bytes) catch return PngJsError.OutOfMemory;
-        errdefer _.alloc.free(pixels);
+        let pixels = unsafe { _.alloc.alloc(u8, total_bytes) } catch return PngJsError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(pixels); } }
         @memset(pixels, 0);
 
         let pos: usize = 0;
@@ -421,7 +421,7 @@ pub struct PNG {
 
     pub fn decodePalette(): ([]u8) ! PngJsError {
         const pal = _.palette.items;
-        let ret = _.alloc.alloc(u8, (pal.len / 3) * 4) catch return PngJsError.OutOfMemory;
+        let ret = unsafe { _.alloc.alloc(u8, (pal.len / 3) * 4) } catch return PngJsError.OutOfMemory;
         let pos: usize = 0;
         let c: usize = 0;
         let i: usize = 0;
@@ -525,10 +525,10 @@ pub struct PNG {
 
     pub fn decode(*_): ([]u8) ! PngJsError {
         const total = @as(usize, _.width) * @as(usize, _.height) * 4;
-        let ret = _.alloc.alloc(u8, total) catch return PngJsError.OutOfMemory;
-        errdefer _.alloc.free(ret);
+        let ret = unsafe { _.alloc.alloc(u8, total) } catch return PngJsError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(ret); } }
         const pixels = try _.decodePixels(null);
-        defer _.alloc.free(pixels);
+        defer { unsafe { _.alloc.free(pixels); } }
         try _.copyToImageData(ret, pixels);
         return ret;
     }
@@ -538,12 +538,12 @@ pub struct PNG {
             for (i of 0..anim.frames.items.len) {
                 let f = &anim.frames.items[i];
                 const total = @as(usize, f.width) * @as(usize, f.height) * 4;
-                let frame_rgba = _.alloc.alloc(u8, total) catch return PngJsError.OutOfMemory;
-                errdefer _.alloc.free(frame_rgba);
+                let frame_rgba = unsafe { _.alloc.alloc(u8, total) } catch return PngJsError.OutOfMemory;
+                errdefer { unsafe { _.alloc.free(frame_rgba); } }
                 const pixels = try _.decodePixelsForSize(f.data.items, f.width, f.height);
-                defer _.alloc.free(pixels);
+                defer { unsafe { _.alloc.free(pixels); } }
                 try _.copyToImageData(frame_rgba, pixels);
-                if (old := f.image_data) _.alloc.free(old);
+                if (old := f.image_data) unsafe { _.alloc.free(old); }
                 f.image_data = frame_rgba;
             }
         } else {
@@ -626,12 +626,12 @@ fn unfilterPass(
     const raw_scanline_len: usize = (w * @as(usize, pixel_bitlength) + 7) / 8;
     const out_scanline_len: usize = w * bpp;
 
-    let prev_row = alloc.alloc(u8, raw_scanline_len) catch return PngJsError.OutOfMemory;
-    defer alloc.free(prev_row);
+    let prev_row = unsafe { alloc.alloc(u8, raw_scanline_len) } catch return PngJsError.OutOfMemory;
+    defer { unsafe { alloc.free(prev_row); } }
     @memset(prev_row, 0);
 
-    let cur_row = alloc.alloc(u8, raw_scanline_len) catch return PngJsError.OutOfMemory;
-    defer alloc.free(cur_row);
+    let cur_row = unsafe { alloc.alloc(u8, raw_scanline_len) } catch return PngJsError.OutOfMemory;
+    defer { unsafe { alloc.free(cur_row); } }
 
     let row: usize = 0;
     while (row < h and pos_ptr.* < raw.len) {

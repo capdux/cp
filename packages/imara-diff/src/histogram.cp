@@ -4,6 +4,8 @@
 // src/histogram/list_pool.rs).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Token } from "./intern.cp";
 import * as myers from "./myers.cp";
 
@@ -101,8 +103,8 @@ struct ListPool {
     generation: u32,
 
     pub static fn init(alloc: std.mem.Allocator, capacity: u32): !ListPool {
-        let data: std.ArrayList(u32) = .empty;
-        try data.ensureTotalCapacity(alloc, @as(usize, capacity));
+        let data = ManagedVec<u32>.init(alloc);
+        try data.reserve(@as(usize, capacity));
         let free_lists: [NUM_SIZE_CLASS]u32 = undefined;
         for (i of 0..NUM_SIZE_CLASS) {
             free_lists[i] = std.math.maxInt(u32);
@@ -311,11 +313,11 @@ struct Histogram {
 
     pub static fn init(alloc: std.mem.Allocator, num_buckets: u32): !Histogram {
         const count: usize = @as(usize, num_buckets);
-        let handles = try alloc.alloc(ListHandle, count);
+        let handles = try unsafe { alloc.alloc(ListHandle, count) };
         for (i of 0..count) {
             handles[i] = ListHandle.default();
         }
-        errdefer alloc.free(handles);
+        errdefer { unsafe { alloc.free(handles); } }
         let pool = try ListPool.init(alloc, 2 * num_buckets);
         return Histogram {
             alloc: alloc,
@@ -325,7 +327,7 @@ struct Histogram {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.token_occurrences);
+        unsafe { _.alloc.free(_.token_occurrences); }
         _.pool.deinit();
     }
 

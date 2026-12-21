@@ -2,6 +2,8 @@
 // JSON Schema Draft 2019-09 & Draft 2020-12 vocabularies and `VocabularySet`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsonValue } from "cap:json";
 import { RefError } from "./error.cp";
 import { fromStr } from "./uri.cp";
@@ -150,7 +152,7 @@ pub struct Vocabulary {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned_uri && _.custom_uri.len > 0) {
-            allocator.free(_.custom_uri);
+            unsafe { allocator.free(_.custom_uri); }
             _.custom_uri = "";
             _.owned_uri = false;
         }
@@ -227,7 +229,7 @@ pub struct VocabularySet {
 
     pub fn deinit(*_) {
         for (u of _.custom.items) {
-            _.allocator.free(u);
+            unsafe { _.allocator.free(u); }
         }
         _.custom.deinit(_.allocator);
     }
@@ -247,7 +249,7 @@ pub struct VocabularySet {
                 for (existing of _.custom.items) {
                     if (std.mem.eql(u8, existing, vocab.custom_uri)) return;
                 }
-                const dup = try _.allocator.dupe(u8, vocab.custom_uri);
+                const dup = try unsafe { _.allocator.dupe(u8, vocab.custom_uri) };
                 try _.custom.append(_.allocator, dup);
             },
         }
@@ -293,7 +295,7 @@ pub struct VocabularySet {
         let out = VocabularySet.fromKnown(allocator, _.known);
         errdefer out.deinit();
         for (u of _.custom.items) {
-            const dup = try allocator.dupe(u8, u);
+            const dup = try unsafe { allocator.dupe(u8, u) };
             try out.custom.append(allocator, dup);
         }
         return out;
@@ -317,9 +319,8 @@ pub struct VocabularySet {
 
     /// Format as debug list `["core", "applicator", ...]`.
     pub fn formatDebug(allocator: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.append(allocator, '[');
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendByte('[');
         let first = true;
         const known_bits = [
             VOCAB_BIT_CORE,
@@ -345,22 +346,22 @@ pub struct VocabularySet {
         ];
         for (i of 0..9) {
             if ((_.known & known_bits[i]) != 0) {
-                if (!first) try buf.appendSlice(allocator, ", ");
+                if (!first) try buf.appendSlice(", ");
                 first = false;
-                try buf.append(allocator, '"');
-                try buf.appendSlice(allocator, known_names[i]);
-                try buf.append(allocator, '"');
+                try buf.appendByte('"');
+                try buf.appendSlice(known_names[i]);
+                try buf.appendByte('"');
             }
         }
         for (u of _.custom.items) {
-            if (!first) try buf.appendSlice(allocator, ", ");
+            if (!first) try buf.appendSlice(", ");
             first = false;
-            try buf.append(allocator, '"');
-            try buf.appendSlice(allocator, u);
-            try buf.append(allocator, '"');
+            try buf.appendByte('"');
+            try buf.appendSlice(u);
+            try buf.appendByte('"');
         }
-        try buf.append(allocator, ']');
-        return buf.toOwnedSlice(allocator);
+        try buf.appendByte(']');
+        return buf.toOwnedSlice();
     }
 }
 

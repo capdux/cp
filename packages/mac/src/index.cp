@@ -98,7 +98,7 @@ pub struct CowStr {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (buf := _.owned_buf) {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             _.owned_buf = null;
             _.bytes = "";
         }
@@ -131,7 +131,7 @@ pub struct InspectRecord {
     pub formatted: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.formatted);
+        unsafe { allocator.free(_.formatted); }
         _.formatted = "";
     }
 }
@@ -163,7 +163,7 @@ pub fn inspectTap(
 ): !T {
     if (out := sink) {
         const msg = try std.fmt.allocPrint(allocator, "{s}{any}\n", .{ prefix, value });
-        defer allocator.free(msg);
+        defer { unsafe { allocator.free(msg); } }
         try out.appendSlice(allocator, msg);
     }
     return value;

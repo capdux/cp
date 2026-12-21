@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Align, BoxSizing, Direction, Display, Edge, FlexDirection, Gutter, Justify, MeasureMode, PositionType, Unit, Wrap, Value } from "./enums.cp";
 import { Node, ComputedLayout } from "./node.cp";
 
@@ -116,12 +118,9 @@ fn layoutNode(node: *Node, owner_w: f32, owner_h: f32, inherited_dir: Direction,
     const main_gap = gaps[0];
     const cross_gap = gaps[1];
 
-    let flow_idx = std.ArrayListUnmanaged(usize).empty;
-    defer flow_idx.deinit(node.allocator);
-    let base_m = std.ArrayListUnmanaged(f32).empty;
-    defer base_m.deinit(node.allocator);
-    let base_c = std.ArrayListUnmanaged(f32).empty;
-    defer base_c.deinit(node.allocator);
+    let flow_idx = ManagedVec<usize>.init(node.allocator);
+    let base_m = ManagedVec<f32>.init(node.allocator);
+    let base_c = ManagedVec<f32>.init(node.allocator);
 
     let idx: usize = 0;
     while (idx < node.children.items.len) {
@@ -130,19 +129,16 @@ fn layoutNode(node: *Node, owner_w: f32, owner_h: f32, inherited_dir: Direction,
         if (ch.style.position_type == PositionType.Absolute) { idx += 1; continue; }
         layoutNode(ch, inner_w, inner_h, dir, false);
         const cm = ch.style.flex_basis.resolve(avail_main) orelse (if (is_row) ch.layout.width else ch.layout.height);
-        flow_idx.append(node.allocator, idx) catch {};
-        base_m.append(node.allocator, cm) catch {};
-        base_c.append(node.allocator, if (is_row) ch.layout.height else ch.layout.width) catch {};
+        flow_idx.push(idx) catch {};
+        base_m.push(cm) catch {};
+        base_c.push(if (is_row) ch.layout.height else ch.layout.width) catch {};
         idx += 1;
     }
 
     const can_wrap = node.style.flex_wrap != Wrap.NoWrap and !std.math.isNan(avail_main);
-    let l_start = std.ArrayListUnmanaged(usize).empty;
-    defer l_start.deinit(node.allocator);
-    let l_end = std.ArrayListUnmanaged(usize).empty;
-    defer l_end.deinit(node.allocator);
-    let l_cross = std.ArrayListUnmanaged(f32).empty;
-    defer l_cross.deinit(node.allocator);
+    let l_start = ManagedVec<usize>.init(node.allocator);
+    let l_end = ManagedVec<usize>.init(node.allocator);
+    let l_cross = ManagedVec<f32>.init(node.allocator);
 
     let i: usize = 0;
     while (i < flow_idx.items.len) {
@@ -159,9 +155,9 @@ fn layoutNode(node: *Node, owner_w: f32, owner_h: f32, inherited_dir: Direction,
             mc = @max(mc, base_c.items[i] + cm);
             i += 1;
         }
-        l_start.append(node.allocator, start) catch {};
-        l_end.append(node.allocator, i) catch {};
-        l_cross.append(node.allocator, mc) catch {};
+        l_start.push(start) catch {};
+        l_end.push(i) catch {};
+        l_cross.push(mc) catch {};
     }
 
     let max_lm: f32 = 0.0;

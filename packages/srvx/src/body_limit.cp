@@ -9,7 +9,7 @@ pub struct BodyTooLargeInfo {
     pub owned: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owned && _.message.len > 0) allocator.free(_.message);
+        if (_.owned && _.message.len > 0) unsafe { allocator.free(_.message); }
     }
 }
 

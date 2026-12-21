@@ -102,12 +102,12 @@ pub fn normalizeMysqlType(allocator: std.mem.Allocator, raw: []const u8): ![]u8 
         keep_params = false;
     } else if (eqlIgnoreCase(b, "tinyint")) {
         if (std.mem.eql(u8, p.params, "1") and !p.is_unsigned) {
-            return try allocator.dupe(u8, "boolean");
+            return try unsafe { allocator.dupe(u8, "boolean") };
         }
         canonical = "tinyint";
         keep_params = false;
     } else if (eqlIgnoreCase(b, "bool") or eqlIgnoreCase(b, "boolean")) {
-        return try allocator.dupe(u8, "boolean");
+        return try unsafe { allocator.dupe(u8, "boolean") };
     } else if (eqlIgnoreCase(b, "dec") or eqlIgnoreCase(b, "numeric") or eqlIgnoreCase(b, "decimal")) {
         canonical = "decimal";
     } else if (eqlIgnoreCase(b, "float")) {
@@ -153,7 +153,7 @@ pub fn normalizeMysqlType(allocator: std.mem.Allocator, raw: []const u8): ![]u8 
         canonical = "year";
         keep_params = false;
     } else if (eqlIgnoreCase(b, "serial")) {
-        return try allocator.dupe(u8, "serial");
+        return try unsafe { allocator.dupe(u8, "serial") };
     }
 
     let sb = SqlBuilder.init();
@@ -210,9 +210,9 @@ pub fn classifyMysqlType(raw: []const u8): MysqlTypeCategory {
 
 /// Formats a MySQL default value for SQL DDL emission.
 pub fn formatMysqlDefaultValue(allocator: std.mem.Allocator, col: MysqlColumn): ![]u8 {
-    const raw = col.default_val orelse return try allocator.dupe(u8, "");
+    const raw = col.default_val orelse return try unsafe { allocator.dupe(u8, "") };
     const t = trimSpaces(raw);
-    if (t.len == 0) return try allocator.dupe(u8, "''");
+    if (t.len == 0) return try unsafe { allocator.dupe(u8, "''") };
 
     if (t[0] == '\'' or t[0] == '(' or
         eqlIgnoreCase(t, "null") or
@@ -221,12 +221,12 @@ pub fn formatMysqlDefaultValue(allocator: std.mem.Allocator, col: MysqlColumn): 
         startsWithIgnoreCase(t, "current_timestamp") or
         eqlIgnoreCase(t, "now()"))
     {
-        return try allocator.dupe(u8, t);
+        return try unsafe { allocator.dupe(u8, t) };
     }
 
     const cat = classifyMysqlType(col.col_type);
     if (cat == .integer or cat == .floating or cat == .decimal) {
-        return try allocator.dupe(u8, t);
+        return try unsafe { allocator.dupe(u8, t) };
     }
 
     let sb = SqlBuilder.init();

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, trim } from "cap:ascii";
 
 pub err BuildCheckError {
@@ -76,7 +78,7 @@ pub fn isHeaderDecorated(header: []const u8): bool {
 pub fn normalizeHeader(allocator: std.mem.Allocator, header: []const u8): ![]u8 {
     if (header.len == 0) return error.InvalidHeader;
     if (isHeaderDecorated(header)) {
-        return try allocator.dupe(u8, header);
+        return try unsafe { allocator.dupe(u8, header) };
     }
     return try std.fmt.allocPrint(allocator, "<{s}>", .{header});
 }
@@ -89,40 +91,38 @@ pub fn stripHeaderDecoration(header: []const u8): []const u8 {
 }
 
 pub fn renderHeaders(allocator: std.mem.Allocator, headers: []const []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (hdr of headers) {
         if (hdr.len == 0) return error.InvalidHeader;
         const norm = try normalizeHeader(allocator, hdr);
-        defer allocator.free(norm);
-        try out.appendSlice(allocator, "#include ");
-        try out.appendSlice(allocator, norm);
-        try out.append(allocator, '\n');
+        defer { unsafe { allocator.free(norm); } }
+        try out.appendSlice("#include ");
+        try out.appendSlice(norm);
+        try out.appendByte('\n');
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn makeDefine(allocator: std.mem.Allocator, name: []const u8, rendered: bool): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     if (rendered) {
-        try out.appendSlice(allocator, "HAVE_");
+        try out.appendSlice("HAVE_");
     }
     for (c of name) {
         if (c == '*') {
-            try out.append(allocator, 'P');
+            try out.appendByte('P');
         } else if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else if (c >= 'a' && c <= 'z') {
-            try out.append(allocator, c - 32);
+            try out.appendByte(c - 32);
         } else {
-            try out.append(allocator, '_');
+            try out.appendByte('_');
         }
     }
     if (rendered) {
-        try out.appendSlice(allocator, "=1");
+        try out.appendSlice("=1");
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn formatDeclName(symbol_name: []const u8): []const u8 {
@@ -135,30 +135,29 @@ pub fn formatDeclName(symbol_name: []const u8): []const u8 {
 }
 
 pub fn formatDeclUse(allocator: std.mem.Allocator, symbol_name: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let replaced_open = false;
     let replaced_close = false;
     for (c of symbol_name) {
         if (c == '(' && !replaced_open) {
-            try out.appendSlice(allocator, "((");
+            try out.appendSlice("((");
             replaced_open = true;
         } else if (c == ')' && !replaced_close) {
-            try out.appendSlice(allocator, ") 0)");
+            try out.appendSlice(") 0)");
             replaced_close = true;
         } else if (c == ',') {
-            try out.appendSlice(allocator, ") 0, (");
+            try out.appendSlice(") 0, (");
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn buildDeclaredCheckCode(allocator: std.mem.Allocator, headers_list: []const u8, symbol_name: []const u8): ![]u8 {
     const decl_name = formatDeclName(symbol_name);
     const decl_use = try formatDeclUse(allocator, symbol_name);
-    defer allocator.free(decl_use);
+    defer { unsafe { allocator.free(decl_use); } }
     return try std.fmt.allocPrint(
         allocator,
         "\n{s}\n\nint\nmain ()\n{{\n#ifndef {s}\n#ifdef __cplusplus\n  (void) {s};\n#else\n  (void) {s};\n#endif\n#endif\n\n  ;\n  return 0;\n}}",

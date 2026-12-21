@@ -1,5 +1,7 @@
 // Core Output, OutputLine, and IndentStringCache for js-beautify
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { BaseOptions } from "./options.cp";
 import { Token } from "./token.cp";
 
@@ -18,31 +20,29 @@ pub struct IndentStringCache {
         };
         errdefer self_val.deinit(allocator);
 
-        let indent_buf: std.ArrayList(u8) = .empty;
-        errdefer indent_buf.deinit(allocator);
+        let indent_buf = OwnedBytes.init(allocator);
         if (options.indent_with_tabs) {
-            try indent_buf.appendSlice(allocator, options.indent_char);
+            try indent_buf.appendSlice(options.indent_char);
         } else {
             let i: usize = 0;
             while (i < options.indent_size) : (i += 1) {
-                try indent_buf.appendSlice(allocator, options.indent_char);
+                try indent_buf.appendSlice(options.indent_char);
             }
         }
-        self_val.indent_string = try indent_buf.toOwnedSlice(allocator);
+        self_val.indent_string = try indent_buf.toOwnedSlice();
 
-        let base_buf: std.ArrayList(u8) = .empty;
-        errdefer base_buf.deinit(allocator);
+        let base_buf = OwnedBytes.init(allocator);
         if (options.indent_level > 0) {
             let lvl: usize = 0;
             while (lvl < options.indent_level) : (lvl += 1) {
-                try base_buf.appendSlice(allocator, self_val.indent_string ?? "");
+                try base_buf.appendSlice(self_val.indent_string ?? "");
             }
         } else if (base_indent_string.len > 0) {
-            try base_buf.appendSlice(allocator, base_indent_string);
+            try base_buf.appendSlice(base_indent_string);
         }
-        self_val.base_string = try base_buf.toOwnedSlice(allocator);
+        self_val.base_string = try base_buf.toOwnedSlice();
 
-        const empty_entry = try allocator.dupe(u8, "");
+        const empty_entry = try unsafe { allocator.dupe(u8, "") };
         try self_val.cache.append(allocator, empty_entry);
 
         return self_val;
@@ -50,14 +50,14 @@ pub struct IndentStringCache {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (entry of _.cache.items) {
-            allocator.free(entry);
+            unsafe { allocator.free(entry); }
         }
         _.cache.deinit(allocator);
         if (s := _.indent_string) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
         }
         if (b := _.base_string) {
-            allocator.free(b);
+            unsafe { allocator.free(b); }
         }
     }
 
@@ -109,25 +109,24 @@ pub struct IndentStringCache {
 
     fn addColumn(*_, allocator: std.mem.Allocator)! {
         let col = _.cache.items.len;
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
 
         if (_.indent_size > 0 and col >= _.indent_size) {
             const ind = col / _.indent_size;
             col -= ind * _.indent_size;
             let i: usize = 0;
             while (i < ind) : (i += 1) {
-                try buf.appendSlice(allocator, _.indent_string ?? "");
+                try buf.appendSlice(_.indent_string ?? "");
             }
         }
         if (col > 0) {
             let j: usize = 0;
             while (j < col) : (j += 1) {
-                try buf.append(allocator, ' ');
+                try buf.appendByte(' ');
             }
         }
-        const owned = try buf.toOwnedSlice(allocator);
-        errdefer allocator.free(owned);
+        const owned = try buf.toOwnedSlice();
+        errdefer { unsafe { allocator.free(owned); } }
         try _.cache.append(allocator, owned);
     }
 }
@@ -338,7 +337,7 @@ pub struct Output {
         _.lines.deinit(allocator);
         _.next_line.deinit(allocator);
         for (chunk of _.owned_chunks.items) {
-            allocator.free(chunk);
+            unsafe { allocator.free(chunk); }
         }
         _.owned_chunks.deinit(allocator);
         _.indent_cache.deinit(allocator);
@@ -350,8 +349,8 @@ pub struct Output {
     }
 
     pub fn dupeSlice(*_, allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
-        const copy = try allocator.dupe(u8, s);
-        errdefer allocator.free(copy);
+        const copy = try unsafe { allocator.dupe(u8, s) };
+        errdefer { unsafe { allocator.free(copy); } }
         try _.owned_chunks.append(allocator, copy);
         return copy;
     }
@@ -563,17 +562,16 @@ pub struct Output {
         }
 
         if (!std.mem.eql(u8, eol, "\n")) {
-            let replaced: std.ArrayList(u8) = .empty;
-            errdefer replaced.deinit(allocator);
+            let replaced = OwnedBytes.init(allocator);
             for (b of buf.items) {
                 if (b == '\n') {
-                    try replaced.appendSlice(allocator, eol);
+                    try replaced.appendSlice(eol);
                 } else {
-                    try replaced.append(allocator, b);
+                    try replaced.appendByte(b);
                 }
             }
             buf.deinit(allocator);
-            return try replaced.toOwnedSlice(allocator);
+            return try replaced.toOwnedSlice();
         }
 
         return try buf.toOwnedSlice(allocator);

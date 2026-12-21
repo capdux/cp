@@ -1,5 +1,7 @@
 // HTML Beautifier for js-beautify
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, toLowerByte } from "cap:ascii";
 import { sliceInList, sliceContains, leadingHorizontalWhitespace } from "../core/input_scanner.cp";
 import { Token, TokenType, TokenStream, NO_TOKEN } from "../core/token.cp";
@@ -112,7 +114,7 @@ pub struct HtmlPrinter {
     pub fn getFullIndentOwned(*_, allocator: std.mem.Allocator, delta: isize): ([]u8)! {
         const level = _.indent_level + delta;
         if (level < 1) {
-            return try allocator.dupe(u8, "");
+            return try unsafe { allocator.dupe(u8, "") };
         }
         return try _.output.indent_cache.getIndentStringOwned(allocator, level, 0);
     }
@@ -299,7 +301,7 @@ fn getCustomBeautifierName(stream: *const TokenStream, tag_check: []const u8, ra
 }
 
 fn toLowerOwned(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         out[i] = toLowerByte(s[i]);
@@ -338,7 +340,7 @@ pub struct HtmlBeautifier {
         _.tag_tokens.deinit(allocator);
         _.tag_stack.deinit(allocator);
         for (s of _.owned_strings.items) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
         }
         _.owned_strings.deinit(allocator);
     }
@@ -374,7 +376,7 @@ pub struct HtmlBeautifier {
 
     pub fn beautify(*_, allocator: std.mem.Allocator): ([]u8)! {
         if (_.options.base.disabled) {
-            return try allocator.dupe(u8, _.source_text);
+            return try unsafe { allocator.dupe(u8, _.source_text) };
         }
 
         let eol = _.options.base.eol;
@@ -386,7 +388,7 @@ pub struct HtmlBeautifier {
         }
 
         const norm_src = try normalizeAsciiLineBreaks(allocator, _.source_text);
-        defer allocator.free(norm_src);
+        defer { unsafe { allocator.free(norm_src); } }
 
         const base_indent = leadingHorizontalWhitespace(norm_src);
 
@@ -560,13 +562,13 @@ pub struct HtmlBeautifier {
         }
 
         const indentation = try printer.getFullIndentOwned(allocator, script_indent_level);
-        defer allocator.free(indentation);
+        defer { unsafe { allocator.free(indentation); } }
 
         let text = stripTrailingEmptyLine(raw_token.text);
         let pre: ([]u8)? = null;
-        defer if (p := pre) allocator.free(p);
+        defer if (p := pre) unsafe { allocator.free(p); }
         let post: ([]u8)? = null;
-        defer if (p := post) allocator.free(p);
+        defer if (p := post) unsafe { allocator.free(p); }
 
         // Handle <!-- ... --> or <![CDATA[ ... ]]> wrapped content
         if (last_tag.custom_beautifier_name != .Html and text.len > 0 and text[0] == '<') {
@@ -591,18 +593,16 @@ pub struct HtmlBeautifier {
                 }
             }
             if (found_wrap) {
-                let pre_buf: std.ArrayList(u8) = .empty;
-                errdefer pre_buf.deinit(allocator);
-                try pre_buf.appendSlice(allocator, indentation);
-                try pre_buf.appendSlice(allocator, text[0..open_end]);
-                try pre_buf.append(allocator, '\n');
-                pre = try pre_buf.toOwnedSlice(allocator);
+                let pre_buf = OwnedBytes.init(allocator);
+                try pre_buf.appendSlice(indentation);
+                try pre_buf.appendSlice(text[0..open_end]);
+                try pre_buf.appendByte('\n');
+                pre = try pre_buf.toOwnedSlice();
 
-                let post_buf: std.ArrayList(u8) = .empty;
-                errdefer post_buf.deinit(allocator);
-                try post_buf.appendSlice(allocator, indentation);
-                try post_buf.appendSlice(allocator, text[close_start..]);
-                post = try post_buf.toOwnedSlice(allocator);
+                let post_buf = OwnedBytes.init(allocator);
+                try post_buf.appendSlice(indentation);
+                try post_buf.appendSlice(text[close_start..]);
+                post = try post_buf.toOwnedSlice();
 
                 text = text[open_end..close_start];
                 while (text.len > 0 and (text[0] == ' ' or text[0] == '\t' or text[0] == '\n')) {
@@ -613,18 +613,17 @@ pub struct HtmlBeautifier {
         }
 
         let formatted: ([]u8)? = null;
-        defer if (f := formatted) allocator.free(f);
+        defer if (f := formatted) unsafe { allocator.free(f); }
 
         if (text.len > 0) {
             if (last_tag.custom_beautifier_name == .Javascript or
                 last_tag.custom_beautifier_name == .Css or
                 last_tag.custom_beautifier_name == .Html) {
-                let input_buf: std.ArrayList(u8) = .empty;
-                errdefer input_buf.deinit(allocator);
-                try input_buf.appendSlice(allocator, indentation);
-                try input_buf.appendSlice(allocator, text);
-                const sub_in = try input_buf.toOwnedSlice(allocator);
-                defer allocator.free(sub_in);
+                let input_buf = OwnedBytes.init(allocator);
+                try input_buf.appendSlice(indentation);
+                try input_buf.appendSlice(text);
+                const sub_in = try input_buf.toOwnedSlice();
+                defer { unsafe { allocator.free(sub_in); } }
 
                 if (last_tag.custom_beautifier_name == .Javascript) {
                     formatted = try jsBeautify(allocator, sub_in, _.options.js);
@@ -637,46 +636,44 @@ pub struct HtmlBeautifier {
                 }
             } else {
                 // Null beautifier: simply indent lines
-                let ind_buf: std.ArrayList(u8) = .empty;
-                errdefer ind_buf.deinit(allocator);
-                try ind_buf.appendSlice(allocator, indentation);
+                let ind_buf = OwnedBytes.init(allocator);
+                try ind_buf.appendSlice(indentation);
                 for (b of text) {
-                    try ind_buf.append(allocator, b);
+                    try ind_buf.appendByte(b);
                     if (b == '\n') {
-                        try ind_buf.appendSlice(allocator, indentation);
+                        try ind_buf.appendSlice(indentation);
                     }
                 }
-                formatted = try ind_buf.toOwnedSlice(allocator);
+                formatted = try ind_buf.toOwnedSlice();
             }
         }
 
-        let final_buf: std.ArrayList(u8) = .empty;
-        errdefer final_buf.deinit(allocator);
+        let final_buf = OwnedBytes.init(allocator);
         if (p_pre := pre) {
-            try final_buf.appendSlice(allocator, p_pre);
+            try final_buf.appendSlice(p_pre);
             if (f := formatted) {
                 if (f.len > 0) {
-                    try final_buf.appendSlice(allocator, f);
-                    try final_buf.append(allocator, '\n');
+                    try final_buf.appendSlice(f);
+                    try final_buf.appendByte('\n');
                 }
             }
             if (p_post := post) {
-                try final_buf.appendSlice(allocator, p_post);
+                try final_buf.appendSlice(p_post);
             }
         } else if (f := formatted) {
             if (f.len > 0) {
-                try final_buf.appendSlice(allocator, f);
+                try final_buf.appendSlice(f);
             }
         }
 
         try printer.printNewline(allocator, false);
         if (final_buf.items.len > 0) {
-            const owned = try printer.output.ownSlice(allocator, try final_buf.toOwnedSlice(allocator));
+            const owned = try printer.output.ownSlice(allocator, try final_buf.toOwnedSlice());
             let tok = Token.init(.Text, owned, 0, "");
             try printer.addRawToken(allocator, tok);
             try printer.printNewline(allocator, true);
         } else {
-            final_buf.deinit(allocator);
+            final_buf.deinit();
         }
     }
 

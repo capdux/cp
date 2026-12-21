@@ -36,8 +36,8 @@ pub fn parseVersions(
     alloc: std.mem.Allocator,
     entries: []const NameVersion,
 ): ![]ParsedDependencyVersion {
-    let out = try alloc.alloc(ParsedDependencyVersion, entries.len);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(ParsedDependencyVersion, entries.len) };
+    errdefer { unsafe { alloc.free(out); } }
     let i: usize = 0;
     while (i < entries.len) {
         const ver = Version.parse(entries[i].version) catch return BuiltError.InvalidSemver;
@@ -69,7 +69,7 @@ pub fn appendEscapedDefault(
                     try out.append(alloc, b);
                 } else {
                     const hex = try std.fmt.allocPrint(alloc, "\\u{{{x}}}", .{b});
-                    defer alloc.free(hex);
+                    defer { unsafe { alloc.free(hex); } }
                     try out.appendSlice(alloc, hex);
                 }
             },
@@ -95,7 +95,7 @@ pub fn fmtOptionStr(alloc: std.mem.Allocator, opt: ([]const u8)?): ![]u8 {
         try buf.appendSlice(alloc, "\")");
         return buf.toOwnedSlice(alloc);
     }
-    return alloc.dupe(u8, "None");
+    return unsafe { alloc.dupe(u8, "None") };
 }
 
 /// Format an `Option<bool>` literal (`Some(true)`, `Some(false)`, or `None`).

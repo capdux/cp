@@ -2,6 +2,8 @@
 // Extends chumsky's binary (`number`) and semantic-indentation (`text`) parsing capabilities.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { SimpleSpan } from "./span.cp";
 import { Rich } from "./error.cp";
@@ -232,8 +234,7 @@ pub struct IndentBlock {
 
 /// Parse indentation-delimited text into a hierarchical forest of `IndentBlock` trees.
 pub fn parseIndentBlocks(alloc: std.mem.Allocator, source: string): ([]IndentBlock)! {
-    let lines: std.ArrayListUnmanaged(IndentLine) = .empty;
-    defer lines.deinit(alloc);
+    let lines = ManagedVec<IndentLine>.init(alloc);
 
     let pos: usize = 0;
     while (pos < source.len) {
@@ -249,7 +250,7 @@ pub fn parseIndentBlocks(alloc: std.mem.Allocator, source: string): ([]IndentBlo
             ind += if (source[text_start] == '\t') usize(4) else usize(1);
         }
         if (text_start < line_end) {
-            try lines.append(alloc, IndentLine{
+            try lines.push(IndentLine{
                 indent: ind,
                 text: source[text_start..line_end],
                 span: SimpleSpan.new(line_start, line_end),

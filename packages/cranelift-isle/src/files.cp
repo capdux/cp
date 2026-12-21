@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// A prefix to replace when formatting source file names in generated code and diagnostics.
 pub struct Prefix {
     /// The path prefix to match.
@@ -81,12 +83,11 @@ pub struct LineMap {
 
     /// Build a `LineMap` by scanning `text` for newline (`\n`) bytes.
     pub static fn fromStr(alloc: std.mem.Allocator, text: []const u8): !LineMap {
-        let line_ends = std.ArrayListUnmanaged(usize).empty;
-        errdefer line_ends.deinit(alloc);
+        let line_ends = ManagedVec<usize>.init(alloc);
         let i: usize = 0;
         while (i < text.len) {
             if (text[i] == '\n') {
-                try line_ends.append(alloc, i + 1);
+                try line_ends.push(i + 1);
             }
             i += 1;
         }
@@ -162,7 +163,7 @@ pub fn replacePrefixes(alloc: std.mem.Allocator, prefixes: []const Prefix, path:
             return std.fmt.allocPrint(alloc, "{s}{s}", .{ p.name, rest });
         }
     }
-    return alloc.dupe(u8, path);
+    return unsafe { alloc.dupe(u8, path) };
 }
 
 /// Arena of input ISLE source files, their names, texts, and line maps.
@@ -182,11 +183,11 @@ pub struct Files {
     /// Free all owned strings and line maps.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (name of _.file_names.items) {
-            alloc.free(name);
+            unsafe { alloc.free(name); }
         }
         _.file_names.deinit(alloc);
         for (text of _.file_texts.items) {
-            alloc.free(text);
+            unsafe { alloc.free(text); }
         }
         _.file_texts.deinit(alloc);
         let i: usize = 0;
@@ -199,10 +200,10 @@ pub struct Files {
 
     /// Add a single file `(name, contents)` to the arena and return its file index.
     pub fn addFile(*_, alloc: std.mem.Allocator, name: []const u8, contents: []const u8): !usize {
-        const dup_name = try alloc.dupe(u8, name);
-        errdefer alloc.free(dup_name);
-        const dup_text = try alloc.dupe(u8, contents);
-        errdefer alloc.free(dup_text);
+        const dup_name = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(dup_name); } }
+        const dup_text = try unsafe { alloc.dupe(u8, contents) };
+        errdefer { unsafe { alloc.free(dup_text); } }
         let lm = try LineMap.fromStr(alloc, dup_text);
         errdefer lm.deinit(alloc);
 
@@ -233,9 +234,9 @@ pub struct Files {
         errdefer files.deinit(alloc);
         for (path of paths) {
             const contents = try std.fs.cwd().readFileAlloc(alloc, path, 64 * 1024 * 1024);
-            errdefer alloc.free(contents);
+            errdefer { unsafe { alloc.free(contents); } }
             const display_name = try replacePrefixes(alloc, prefixes, path);
-            errdefer alloc.free(display_name);
+            errdefer { unsafe { alloc.free(display_name); } }
             let lm = try LineMap.fromStr(alloc, contents);
             errdefer lm.deinit(alloc);
             try files.file_names.append(alloc, display_name);

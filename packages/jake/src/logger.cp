@@ -40,7 +40,7 @@ pub struct Logger {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (r of _.records.items) {
-            if (r.message.len > 0) allocator.free(r.message);
+            if (r.message.len > 0) unsafe { allocator.free(r.message); }
         }
         _.records.deinit(allocator);
     }
@@ -50,7 +50,7 @@ pub struct Logger {
         if (_.capture) {
             try _.records.append(allocator, LogRecord{
                 level: LogLevel.Info,
-                message: try allocator.dupe(u8, msg),
+                message: try unsafe { allocator.dupe(u8, msg) },
             });
         }
     }
@@ -60,7 +60,7 @@ pub struct Logger {
         if (_.capture) {
             try _.records.append(allocator, LogRecord{
                 level: LogLevel.Warn,
-                message: try allocator.dupe(u8, msg),
+                message: try unsafe { allocator.dupe(u8, msg) },
             });
         }
     }
@@ -69,14 +69,14 @@ pub struct Logger {
         if (_.capture) {
             try _.records.append(allocator, LogRecord{
                 level: LogLevel.Error,
-                message: try allocator.dupe(u8, msg),
+                message: try unsafe { allocator.dupe(u8, msg) },
             });
         }
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
         for (r of _.records.items) {
-            if (r.message.len > 0) allocator.free(r.message);
+            if (r.message.len > 0) unsafe { allocator.free(r.message); }
         }
         _.records.clearRetainingCapacity();
     }

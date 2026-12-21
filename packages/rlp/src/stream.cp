@@ -1,6 +1,8 @@
 // Streaming RLP encoder (mirrors `src/stream.rs` & `src/impls.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { EncoderError } from "./error.cp";
 
 struct ListInfo {
@@ -138,8 +140,8 @@ pub struct RlpStream {
         alloc: std.mem.Allocator,
         capacity: usize,
     ): RlpStream ! EncoderError {
-        let buf: std.ArrayList(u8) = .empty;
-        buf.ensureTotalCapacity(alloc, capacity) catch return EncoderError.OutOfMemory;
+        let buf = OwnedBytes.init(alloc);
+        buf.reserve(capacity) catch return EncoderError.OutOfMemory;
         return RlpStream {
             alloc: alloc,
             unfinished_lists: .empty,
@@ -367,7 +369,7 @@ pub struct RlpStream {
         if (!_.isFinished()) {
             return EncoderError.UnfinishedList;
         }
-        return alloc.dupe(u8, _.buffer.items) catch EncoderError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, _.buffer.items) } catch EncoderError.OutOfMemory;
     }
 
     /// Transfer ownership of the finished internal byte slice out of the stream.

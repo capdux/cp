@@ -2,6 +2,8 @@
 // Ported from `papergrid/src/records/{mod.rs, exact_records.rs, into_records.rs, iter_records.rs, peekable_records.rs, vec_records/mod.rs, vec_records/cell.rs, vec_records/text.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Position } from "./config_types.cp";
 import { countLines as utilCountLines, getLineAt, getLines, getLineWidth as utilGetLineWidth, getTextWidth } from "./util.cp";
 
@@ -73,7 +75,7 @@ pub struct Text {
 
     /// Creates a new `Text` cell owning a heap-duplicated copy of `text`.
     pub static fn initOwned(alloc: std.mem.Allocator, text: []const u8): !Text {
-        const dup = try alloc.dupe(u8, text);
+        const dup = try unsafe { alloc.dupe(u8, text) };
         let info = Text {
             text: dup,
             owned_text: dup,
@@ -120,7 +122,7 @@ pub struct Text {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.lines.deinit(alloc);
         if (buf := _.owned_text) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             _.owned_text = null;
         }
         _.text = "";
@@ -219,18 +221,18 @@ pub struct VecRecords {
 
         try recs.data.ensureTotalCapacity(alloc, rows.len);
         for (row_slice of rows) {
-            let row_list: std.ArrayList(Text) = .empty;
+            let row_list = ManagedVec<Text>.init(alloc);
             errdefer {
                 for (c of row_list.items) {
                     let mc = c;
                     mc.deinit(alloc);
                 }
-                row_list.deinit(alloc);
+                row_list.deinit();
             }
-            try row_list.ensureTotalCapacity(alloc, row_slice.len);
+            try row_list.reserve(row_slice.len);
             for (cell_str of row_slice) {
                 const cell = try Text.init(alloc, cell_str);
-                try row_list.append(alloc, cell);
+                try row_list.push(cell);
             }
             try recs.data.append(alloc, row_list);
         }
@@ -248,18 +250,18 @@ pub struct VecRecords {
 
         try recs.data.ensureTotalCapacity(alloc, rows.len);
         for (row_slice of rows) {
-            let row_list: std.ArrayList(Text) = .empty;
+            let row_list = ManagedVec<Text>.init(alloc);
             errdefer {
                 for (c of row_list.items) {
                     let mc = c;
                     mc.deinit(alloc);
                 }
-                row_list.deinit(alloc);
+                row_list.deinit();
             }
-            try row_list.ensureTotalCapacity(alloc, row_slice.len);
+            try row_list.reserve(row_slice.len);
             for (cell_str of row_slice) {
                 const cell = try Text.initOwned(alloc, cell_str);
-                try row_list.append(alloc, cell);
+                try row_list.push(cell);
             }
             try recs.data.append(alloc, row_list);
         }
@@ -295,19 +297,19 @@ pub struct VecRecords {
 
     /// Appends a new row of borrowed strings to this `VecRecords`.
     pub fn pushRow(*_, alloc: std.mem.Allocator, row_cells: []const []const u8): !void {
-        let row_list: std.ArrayList(Text) = .empty;
+        let row_list = ManagedVec<Text>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < row_list.items.len) {
                 defer i += 1;
                 row_list.items[i].deinit(alloc);
             }
-            row_list.deinit(alloc);
+            row_list.deinit();
         }
-        try row_list.ensureTotalCapacity(alloc, row_cells.len);
+        try row_list.reserve(row_cells.len);
         for (cell_str of row_cells) {
             const cell = try Text.init(alloc, cell_str);
-            try row_list.append(alloc, cell);
+            try row_list.push(cell);
         }
         if (_.count_rows == 0) {
             _.count_cols = row_cells.len;
@@ -318,19 +320,19 @@ pub struct VecRecords {
 
     /// Appends a new row of owned strings to this `VecRecords`.
     pub fn pushRowOwned(*_, alloc: std.mem.Allocator, row_cells: []const []const u8): !void {
-        let row_list: std.ArrayList(Text) = .empty;
+        let row_list = ManagedVec<Text>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < row_list.items.len) {
                 defer i += 1;
                 row_list.items[i].deinit(alloc);
             }
-            row_list.deinit(alloc);
+            row_list.deinit();
         }
-        try row_list.ensureTotalCapacity(alloc, row_cells.len);
+        try row_list.reserve(row_cells.len);
         for (cell_str of row_cells) {
             const cell = try Text.initOwned(alloc, cell_str);
-            try row_list.append(alloc, cell);
+            try row_list.push(cell);
         }
         if (_.count_rows == 0) {
             _.count_cols = row_cells.len;

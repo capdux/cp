@@ -28,7 +28,7 @@ pub struct GoogleIgnoreListConsumer {
     pub fn deinit(*_) {
         _.ignored_set.deinit();
         for (k of _.owned_keys.items) {
-            _.allocator.free(k);
+            unsafe { _.allocator.free(k); }
         }
         _.owned_keys.deinit(_.allocator);
     }
@@ -42,7 +42,7 @@ pub struct GoogleIgnoreListConsumer {
                     try _.owned_keys.append(_.allocator, norm);
                     try _.ignored_set.put(norm, true);
                 } else {
-                    _.allocator.free(norm);
+                    unsafe { _.allocator.free(norm); }
                 }
             }
         }

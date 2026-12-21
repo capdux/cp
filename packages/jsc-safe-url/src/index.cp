@@ -1,5 +1,7 @@
 // Source: npm/jsc-safe-url@0.2.4 (https://github.com/robhogan/jsc-safe-url, 0BSD) | Upstream LOC: 96 -> CP LOC: 97 (101.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 pub const JscSafeUrlError = error{ EmptyPath };
@@ -59,39 +61,37 @@ pub fn isJscSafeUrl(url: []const u8): bool {
 
 pub fn toNormalUrl(alloc: std.mem.Allocator, url_to_normalize: []const u8): ![]u8 {
     const parsed = rfc3986Parse(url_to_normalize);
-    const marker_pos = std.mem.indexOf(u8, parsed.path, "//&") orelse return try alloc.dupe(u8, url_to_normalize);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, parsed.scheme_and_authority);
-    try out.appendSlice(alloc, parsed.path[0..marker_pos]);
-    try out.append(alloc, '?');
-    try out.appendSlice(alloc, parsed.path[marker_pos + 3 ..]);
+    const marker_pos = std.mem.indexOf(u8, parsed.path, "//&") orelse return try unsafe { alloc.dupe(u8, url_to_normalize) };
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(parsed.scheme_and_authority);
+    try out.appendSlice(parsed.path[0..marker_pos]);
+    try out.appendByte('?');
+    try out.appendSlice(parsed.path[marker_pos + 3 ..]);
     if (parsed.query_without_question_mark.len > 0) {
-        try out.append(alloc, '&');
-        try out.appendSlice(alloc, parsed.query_without_question_mark);
+        try out.appendByte('&');
+        try out.appendSlice(parsed.query_without_question_mark);
     }
-    try out.appendSlice(alloc, parsed.fragment_with_hash);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(parsed.fragment_with_hash);
+    return try out.toOwnedSlice();
 }
 
 pub fn toJscSafeUrl(alloc: std.mem.Allocator, url_to_convert: []const u8): ![]u8 {
-    if (!rfc3986Parse(url_to_convert).has_query_part) return try alloc.dupe(u8, url_to_convert);
+    if (!rfc3986Parse(url_to_convert).has_query_part) return try unsafe { alloc.dupe(u8, url_to_convert) };
     const normalized = try toNormalUrl(alloc, url_to_convert);
-    defer alloc.free(normalized);
+    defer { unsafe { alloc.free(normalized); } }
     const parsed = rfc3986Parse(normalized);
     if (parsed.query_without_question_mark.len > 0 && (parsed.path.len == 0 || strEq(parsed.path, "/"))) {
         return JscSafeUrlError.EmptyPath;
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, parsed.scheme_and_authority);
-    try out.appendSlice(alloc, parsed.path);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(parsed.scheme_and_authority);
+    try out.appendSlice(parsed.path);
     if (parsed.query_without_question_mark.len > 0) {
-        try out.appendSlice(alloc, "//&");
+        try out.appendSlice("//&");
         for (ch of parsed.query_without_question_mark) {
-            if (ch == '?') try out.appendSlice(alloc, "%3F") else try out.append(alloc, ch);
+            if (ch == '?') try out.appendSlice("%3F") else try out.appendByte(ch);
         }
     }
-    try out.appendSlice(alloc, parsed.fragment_with_hash);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(parsed.fragment_with_hash);
+    return try out.toOwnedSlice();
 }

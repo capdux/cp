@@ -133,8 +133,8 @@ pub struct PersistenceStore {
     pub fn deinit(*_) {
         let it = _.map.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.free(entry.value_ptr.*); }
         }
         _.map.deinit();
     }
@@ -145,22 +145,22 @@ pub struct PersistenceStore {
 
     pub fn set(*_, key: []const u8, value: []const u8): !void {
         if (entry := _.map.getEntry(key)) {
-            const new_val = try _.alloc.dupe(u8, value);
-            _.alloc.free(entry.value_ptr.*);
+            const new_val = try unsafe { _.alloc.dupe(u8, value) };
+            unsafe { _.alloc.free(entry.value_ptr.*); }
             entry.value_ptr.* = new_val;
             return;
         }
-        const k_dup = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k_dup);
-        const v_dup = try _.alloc.dupe(u8, value);
-        errdefer _.alloc.free(v_dup);
+        const k_dup = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k_dup); } }
+        const v_dup = try unsafe { _.alloc.dupe(u8, value) };
+        errdefer { unsafe { _.alloc.free(v_dup); } }
         try _.map.put(k_dup, v_dup);
     }
 
     pub fn remove(*_, key: []const u8) {
         if (kv := _.map.fetchRemove(key)) {
-            _.alloc.free(kv.key);
-            _.alloc.free(kv.value);
+            unsafe { _.alloc.free(kv.key); }
+            unsafe { _.alloc.free(kv.value); }
         }
     }
 }
@@ -306,7 +306,7 @@ pub struct LogRegistry {
     pub loggers: std.StringHashMap(*Logger),
 
     pub static fn init(alloc: std.mem.Allocator, factory: MethodFactory, ctx: (*anyopaque)?): !*LogRegistry {
-        let reg = try alloc.create(LogRegistry);
+        let reg = try unsafe { alloc.create(LogRegistry) };
         reg.alloc = alloc;
         reg.store = PersistenceStore.init(alloc);
         reg.loggers = std.StringHashMap(*Logger).init(alloc);
@@ -317,22 +317,22 @@ pub struct LogRegistry {
     pub fn deinit(*_) {
         let it = _.loggers.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.destroy(entry.value_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.destroy(entry.value_ptr.*); }
         }
         _.loggers.deinit();
         _.store.deinit();
         const alloc = _.alloc;
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn getLogger(*_, name: []const u8): !*Logger {
         if (name.len == 0) return LevelError.EmptyLoggerName;
         if (existing := _.loggers.get(name)) return existing;
-        const key = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(key);
-        let child = try _.alloc.create(Logger);
-        errdefer _.alloc.destroy(child);
+        const key = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(key); } }
+        let child = try unsafe { _.alloc.create(Logger) };
+        errdefer { unsafe { _.alloc.destroy(child); } }
         child.* = Logger.init(key, _.root.getLevel(), _.root.method_factory, _.root.ctx, &_.store);
         try _.loggers.put(key, child);
         return child;

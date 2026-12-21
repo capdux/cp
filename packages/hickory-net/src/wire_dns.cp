@@ -214,7 +214,7 @@ pub struct DnsQuery {
 
     pub fn clone(alloc: std.mem.Allocator): DnsQuery! {
         return DnsQuery{
-            name: alloc.dupe(u8, _.name)?,
+            name: unsafe { alloc.dupe(u8, _.name) }?,
             query_type: _.query_type,
             query_class: _.query_class,
             mdns_unicast_response: _.mdns_unicast_response,
@@ -222,7 +222,7 @@ pub struct DnsQuery {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = []; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = []; }
     }
 
     pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
@@ -244,13 +244,13 @@ pub struct DnsRecord {
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, rr_type: RecordType, ttl: u32, rdata: []const u8): DnsRecord! {
         const n = normalizeDnsName(alloc, name)?;
-        errdefer alloc.free(n);
+        errdefer { unsafe { alloc.free(n); } }
         return DnsRecord{
             name: n,
             rr_type: rr_type,
             dns_class: .IN,
             ttl: ttl,
-            rdata: alloc.dupe(u8, rdata)?,
+            rdata: unsafe { alloc.dupe(u8, rdata) }?,
         };
     }
 
@@ -263,20 +263,20 @@ pub struct DnsRecord {
     }
 
     pub fn clone(alloc: std.mem.Allocator): DnsRecord! {
-        const n = alloc.dupe(u8, _.name)?;
-        errdefer alloc.free(n);
+        const n = unsafe { alloc.dupe(u8, _.name) }?;
+        errdefer { unsafe { alloc.free(n); } }
         return DnsRecord{
             name: n,
             rr_type: _.rr_type,
             dns_class: _.dns_class,
             ttl: _.ttl,
-            rdata: alloc.dupe(u8, _.rdata)?,
+            rdata: unsafe { alloc.dupe(u8, _.rdata) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = []; }
-        if (_.rdata.len > 0) { alloc.free(_.rdata); _.rdata = []; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = []; }
+        if (_.rdata.len > 0) { unsafe { alloc.free(_.rdata); } _.rdata = []; }
     }
 
     pub fn asIpv4(): Ipv4Addr? {
@@ -410,7 +410,7 @@ pub struct DnsMessage {
         for (qi of 0..hdr.query_count) {
             * = qi;
             const qname = decodeDnsName(alloc, wire, &pos)?;
-            errdefer alloc.free(qname);
+            errdefer { unsafe { alloc.free(qname); } }
             if (pos + 4 > wire.len) return DnsNetErr.MessageTooShort;
             const qt = RecordType.fromU16(readU16Be(wire, pos));
             const raw_cls = readU16Be(wire, pos + 2);
@@ -454,7 +454,7 @@ pub struct DnsMessage {
 
 fn decodeRecord(alloc: std.mem.Allocator, wire: []const u8, pos: *usize): DnsRecord! {
     const name = decodeDnsName(alloc, wire, pos)?;
-    errdefer alloc.free(name);
+    errdefer { unsafe { alloc.free(name); } }
     if (pos.* + 10 > wire.len) return DnsNetErr.MessageTooShort;
     const rr_type = RecordType.fromU16(readU16Be(wire, pos.*));
     const dns_cls = DnsClass.fromU16(readU16Be(wire, pos.* + 2));
@@ -462,7 +462,7 @@ fn decodeRecord(alloc: std.mem.Allocator, wire: []const u8, pos: *usize): DnsRec
     const rdlen: usize = readU16Be(wire, pos.* + 8);
     pos.* += 10;
     if (pos.* + rdlen > wire.len) return DnsNetErr.MessageTooShort;
-    const rdata = alloc.dupe(u8, wire[pos.* .. pos.* + rdlen])?;
+    const rdata = unsafe { alloc.dupe(u8, wire[pos.* .. pos.* + rdlen]) }?;
     pos.* += rdlen;
     return DnsRecord{
         name: name,
@@ -475,8 +475,8 @@ fn decodeRecord(alloc: std.mem.Allocator, wire: []const u8, pos: *usize): DnsRec
 
 /// Normalize a DNS domain name to trailing-dot FQDN form (e.g. `"example.com"` -> `"example.com."`).
 pub fn normalizeDnsName(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    if (raw.len == 0 || strEq(raw, ".")) return alloc.dupe(u8, ".");
-    if (raw[raw.len - 1] == '.') return alloc.dupe(u8, raw);
+    if (raw.len == 0 || strEq(raw, ".")) return unsafe { alloc.dupe(u8, ".") };
+    if (raw[raw.len - 1] == '.') return unsafe { alloc.dupe(u8, raw) };
     return std.fmt.allocPrint(alloc, "{s}.", .{raw});
 }
 

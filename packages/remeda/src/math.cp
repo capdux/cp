@@ -146,8 +146,8 @@ pub fn meanBy(comptime T: type, data: []const T, f: fn (T) f64): f64? {
 
 pub fn median(alloc: std.mem.Allocator, data: []const f64): !f64? {
     if (data.len == 0) return null;
-    let copy = try alloc.dupe(f64, data);
-    defer alloc.free(copy);
+    let copy = try unsafe { alloc.dupe(f64, data) };
+    defer { unsafe { alloc.free(copy); } }
     // Insertion sort for small slices, shell/merge sort for larger
     let i: usize = 1;
     while (i < copy.len) : (i += 1) {
@@ -168,7 +168,7 @@ pub fn median(alloc: std.mem.Allocator, data: []const f64): !f64? {
 pub fn range(alloc: std.mem.Allocator, start: i64, end: i64): ![]i64 {
     if (end <= start) return &.{};
     const count: usize = @intCast(end - start);
-    let out = try alloc.alloc(i64, count);
+    let out = try unsafe { alloc.alloc(i64, count) };
     let i: usize = 0;
     while (i < count) : (i += 1) {
         out[i] = start + @as(i64, @intCast(i));

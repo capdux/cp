@@ -20,7 +20,7 @@ pub struct FixedQueue<T> {
     /// Allocate a FixedQueue with exact `capacity`.
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): FixedQueue<T>! {
         const cap = if (capacity == 0) 1 else capacity;
-        const buf = try allocator.alloc(T, cap);
+        const buf = try unsafe { allocator.alloc(T, cap) };
         return FixedQueue<T>{
             items: buf,
             capacity: cap,
@@ -32,7 +32,7 @@ pub struct FixedQueue<T> {
 
     /// Free the backing buffer.
     pub fn deinit(*_) {
-        _.allocator.free(_.items);
+        unsafe { _.allocator.free(_.items); }
         _.items = [];
         _.capacity = 0;
         _.head = 0;
@@ -113,7 +113,7 @@ pub struct FixedQueue<T> {
 
     /// Copy elements in FIFO order into a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         let i: usize = 0;
         while (i < _.length) : (i += 1) {
             out[i] = _.items[(_.head + i) % _.capacity];
@@ -150,7 +150,7 @@ pub struct RingDeque<T> {
         while (cap < min_cap) {
             cap <<= 1;
         }
-        const buf = try allocator.alloc(T, cap);
+        const buf = try unsafe { allocator.alloc(T, cap) };
         return RingDeque<T>{
             items: buf,
             head: 0,
@@ -162,7 +162,7 @@ pub struct RingDeque<T> {
     /// Free the backing buffer.
     pub fn deinit(*_) {
         if (_.items.len > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
         }
         _.items = [];
         _.head = 0;
@@ -187,7 +187,7 @@ pub struct RingDeque<T> {
     fn grow(*_)! {
         const old_cap = _.items.len;
         const new_cap: usize = if (old_cap == 0) 8 else old_cap * 2;
-        let new_buf = try _.allocator.alloc(T, new_cap);
+        let new_buf = try unsafe { _.allocator.alloc(T, new_cap) };
         if (_.length > 0 && old_cap > 0) {
             const mask = old_cap - 1;
             let i: usize = 0;
@@ -196,7 +196,7 @@ pub struct RingDeque<T> {
             }
         }
         if (old_cap > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
         }
         _.items = new_buf;
         _.head = 0;
@@ -275,7 +275,7 @@ pub struct RingDeque<T> {
 
     /// Copy elements front-to-back into a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         if (_.length == 0) return out;
         const mask = _.items.len - 1;
         let i: usize = 0;
@@ -316,10 +316,10 @@ pub struct IntLRUCache<V> {
     /// Allocate an IntLRUCache with fixed maximum `capacity`.
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): IntLRUCache<V>! {
         const cap = if (capacity == 0) 1 else capacity;
-        let keys = try allocator.alloc(u64, cap);
-        let values = try allocator.alloc(V, cap);
-        let forward = try allocator.alloc(usize, cap);
-        let backward = try allocator.alloc(usize, cap);
+        let keys = try unsafe { allocator.alloc(u64, cap) };
+        let values = try unsafe { allocator.alloc(V, cap) };
+        let forward = try unsafe { allocator.alloc(usize, cap) };
+        let backward = try unsafe { allocator.alloc(usize, cap) };
         @memset(keys, 0);
         @memset(forward, ILRU_NONE);
         @memset(backward, ILRU_NONE);
@@ -338,10 +338,10 @@ pub struct IntLRUCache<V> {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.keys);
-        _.allocator.free(_.values);
-        _.allocator.free(_.forward);
-        _.allocator.free(_.backward);
+        unsafe { _.allocator.free(_.keys); }
+        unsafe { _.allocator.free(_.values); }
+        unsafe { _.allocator.free(_.forward); }
+        unsafe { _.allocator.free(_.backward); }
         _.items.deinit(_.allocator);
         _.capacity = 0;
         _.length = 0;
@@ -462,11 +462,11 @@ pub struct IntLRUCacheWithDelete<V> {
 
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): IntLRUCacheWithDelete<V>! {
         const cap = if (capacity == 0) 1 else capacity;
-        let keys = try allocator.alloc(u64, cap);
-        let values = try allocator.alloc(V, cap);
-        let forward = try allocator.alloc(usize, cap);
-        let backward = try allocator.alloc(usize, cap);
-        let free_slots = try allocator.alloc(usize, cap);
+        let keys = try unsafe { allocator.alloc(u64, cap) };
+        let values = try unsafe { allocator.alloc(V, cap) };
+        let forward = try unsafe { allocator.alloc(usize, cap) };
+        let backward = try unsafe { allocator.alloc(usize, cap) };
+        let free_slots = try unsafe { allocator.alloc(usize, cap) };
         @memset(keys, 0);
         @memset(forward, ILRU_NONE);
         @memset(backward, ILRU_NONE);
@@ -489,11 +489,11 @@ pub struct IntLRUCacheWithDelete<V> {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.keys);
-        _.allocator.free(_.values);
-        _.allocator.free(_.forward);
-        _.allocator.free(_.backward);
-        _.allocator.free(_.free_slots);
+        unsafe { _.allocator.free(_.keys); }
+        unsafe { _.allocator.free(_.values); }
+        unsafe { _.allocator.free(_.forward); }
+        unsafe { _.allocator.free(_.backward); }
+        unsafe { _.allocator.free(_.free_slots); }
         _.items.deinit(_.allocator);
         _.capacity = 0;
         _.length = 0;
@@ -648,7 +648,7 @@ pub struct CountingBloomFilter {
         const k_f = @round((@as(f64, @floatFromInt(m)) / cap_f) * ln2);
         const k: u32 = if (k_f < 1.0) 1 else (if (k_f > 32.0) 32 else @intFromFloat(k_f));
 
-        let counters = try allocator.alloc(u8, m);
+        let counters = try unsafe { allocator.alloc(u8, m) };
         @memset(counters, 0);
         return CountingBloomFilter{
             counters: counters,
@@ -659,7 +659,7 @@ pub struct CountingBloomFilter {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.counters);
+        unsafe { _.allocator.free(_.counters); }
         _.counters = [];
         _.items_count = 0;
     }

@@ -3,6 +3,8 @@
 // mirroring `inferno::collapse::perf`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, isHexDigit, isSpace } from "cap:ascii";
 import {
     DEFAULT_NTHREADS,
@@ -75,13 +77,13 @@ pub fn withModuleFallback(
     include_addrs: bool,
 ): ([]u8)! {
     if (!std.mem.eql(u8, func, "[unknown]")) {
-        return alloc.dupe(u8, func);
+        return unsafe { alloc.dupe(u8, func) };
     }
 
     let mod_name: []const u8 = "";
     if (std.mem.eql(u8, module, "[unknown]")) {
         if (!include_addrs) {
-            return alloc.dupe(u8, func);
+            return unsafe { alloc.dupe(u8, func) };
         }
         mod_name = "unknown";
     } else {
@@ -102,7 +104,7 @@ pub fn withModuleFallback(
 /// while preserving Go method receivers `.(*Client)` and C++ `(anonymous namespace)`.
 pub fn tidyGeneric(alloc: std.mem.Allocator, func_in: []const u8): ([]u8)! {
     const replaced = try replaceAllOwned(alloc, func_in, ";", ":");
-    errdefer alloc.free(replaced);
+    errdefer { unsafe { alloc.free(replaced); } }
 
     let bracket_depth: i32 = 0;
     let last_dot_index: usize? = null;
@@ -136,17 +138,17 @@ pub fn tidyGeneric(alloc: std.mem.Allocator, func_in: []const u8): ([]u8)! {
     if (length_without_parameters == replaced.len) {
         return replaced;
     }
-    const truncated = try alloc.dupe(u8, replaced[0..length_without_parameters]);
-    alloc.free(replaced);
+    const truncated = try unsafe { alloc.dupe(u8, replaced[0..length_without_parameters]) };
+    unsafe { alloc.free(replaced); }
     return truncated;
 }
 
 /// Strip leading `L` from Java class paths such as `Lorg/mozilla/javascript/ContextFactory;`.
 pub fn tidyJava(alloc: std.mem.Allocator, func_in: []const u8): ([]u8)! {
     if (func_in.len > 0 && func_in[0] == 'L' && std.mem.indexOfScalar(u8, func_in, '/') != null) {
-        return alloc.dupe(u8, func_in[1..]);
+        return unsafe { alloc.dupe(u8, func_in[1..]) };
     }
-    return alloc.dupe(u8, func_in);
+    return unsafe { alloc.dupe(u8, func_in) };
 }
 
 /// A stack collapser for the output of `perf script`.
@@ -193,22 +195,22 @@ pub struct PerfFolder {
 
     pub fn deinit(*_) {
         for (s of _.cache_line.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.cache_line.deinit(_.alloc);
         if (ef := _.event_filter_owned) {
-            _.alloc.free(ef);
+            unsafe { _.alloc.free(ef); }
         }
         _.pname.deinit(_.alloc);
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.deinit(_.alloc);
     }
 
     fn clearStack(*_) {
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.clearRetainingCapacity();
     }
@@ -361,7 +363,7 @@ pub struct PerfFolder {
                     return;
                 }
             } else {
-                _.event_filter_owned = try _.alloc.dupe(u8, event_name);
+                _.event_filter_owned = try unsafe { _.alloc.dupe(u8, event_name) };
             }
         }
 
@@ -440,12 +442,12 @@ pub struct PerfFolder {
             let func = try withModuleFallback(_.alloc, parts.module, func_part, parts.pc, _.opt.include_addrs);
             if (TIDY_GENERIC) {
                 const tidied = try tidyGeneric(_.alloc, func);
-                _.alloc.free(func);
+                unsafe { _.alloc.free(func); }
                 func = tidied;
             }
             if (TIDY_JAVA && std.mem.startsWith(u8, _.pname.items, "java")) {
                 const tidied_j = try tidyJava(_.alloc, func);
-                _.alloc.free(func);
+                unsafe { _.alloc.free(func); }
                 func = tidied_j;
             }
 
@@ -453,12 +455,12 @@ pub struct PerfFolder {
             if (_.cache_line.items.len > 0) {
                 if (std.mem.indexOf(u8, func, "_[i]") == null) {
                     const ann = try std.fmt.allocPrint(_.alloc, "{s}_[i]", .{func});
-                    _.alloc.free(func);
+                    unsafe { _.alloc.free(func); }
                     func = ann;
                 }
             } else if (_.opt.annotate_kernel && isKernel(parts.module)) {
                 const ann = try std.fmt.allocPrint(_.alloc, "{s}_[k]", .{func});
-                _.alloc.free(func);
+                unsafe { _.alloc.free(func); }
                 func = ann;
             } else if (_.opt.annotate_jit
                 && ((std.mem.startsWith(u8, parts.module, "/tmp/perf-") && std.mem.endsWith(u8, parts.module, ".map"))
@@ -466,7 +468,7 @@ pub struct PerfFolder {
                 && std.mem.indexOf(u8, func, "_[j]") == null)
             {
                 const ann = try std.fmt.allocPrint(_.alloc, "{s}_[j]", .{func});
-                _.alloc.free(func);
+                unsafe { _.alloc.free(func); }
                 func = ann;
             }
 
@@ -489,21 +491,20 @@ pub struct PerfFolder {
 
     fn afterEvent(*_, occurrences: *Occurrences)! {
         if (_.stack.items.len > 0) {
-            let stack_str: std.ArrayListUnmanaged(u8) = .empty;
-            defer stack_str.deinit(_.alloc);
+            let stack_str = OwnedBytes.init(_.alloc);
 
             if (_.stack_filter != StackFilter.SkipRemaining) {
-                try stack_str.appendSlice(_.alloc, _.pname.items);
-                try stack_str.append(_.alloc, ';');
+                try stack_str.appendSlice(_.pname.items);
+                try stack_str.appendByte(';');
             }
 
             // Emit frames in reverse (root-first) matching Rust's VecDeque::push_front + drain(..).
             let idx = _.stack.items.len;
             while (idx > 0) {
                 idx -= 1;
-                try stack_str.appendSlice(_.alloc, _.stack.items[idx]);
+                try stack_str.appendSlice(_.stack.items[idx]);
                 if (idx > 0) {
-                    try stack_str.append(_.alloc, ';');
+                    try stack_str.appendByte(';');
                 }
             }
 

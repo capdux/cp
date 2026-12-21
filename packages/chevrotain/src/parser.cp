@@ -74,6 +74,8 @@ import {
 } from "./parser_core.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Callback function implementing a grammar rule body.
 pub type RuleImplFn = fn (parser: *ParserEngine, user_ctx: *!?) ActionValue;
 
@@ -214,7 +216,7 @@ pub struct ParserEngine {
         }
         _.errors.clearRetainingCapacity();
         for (m of _.ownedErrorMessages.items) {
-            _.allocator.free(m);
+            unsafe { _.allocator.free(m); }
         }
         _.ownedErrorMessages.clearRetainingCapacity();
     }
@@ -309,7 +311,7 @@ pub struct ParserEngine {
         // Stage 2: Resolve NonTerminal references
         try _.perfTracer.beginPhase("resolveGrammar");
         const res_errs = try resolveGrammar(_.allocator, *_.grammar);
-        _.allocator.free(res_errs);
+        unsafe { _.allocator.free(res_errs); }
         _.perfTracer.endPhase();
 
         // Stage 3: Validate grammar (unless skipValidations)
@@ -348,20 +350,18 @@ pub struct ParserEngine {
 
     /// Constructs a `BaseCstVisitor` pre-populated with this parser's grammar rule names.
     fn getBaseCstVisitorConstructor(allocator: std.mem.Allocator): BaseCstVisitor! {
-        let names: std.ArrayListUnmanaged(string) = .empty;
-        defer names.deinit(allocator);
+        let names = ManagedVec<string>.init(allocator);
         for (r of _.rules.items) {
-            try names.append(allocator, r.name);
+            try names.push(r.name);
         }
         return try BaseCstVisitor.init(allocator, names.items);
     }
 
     /// Constructs a `BaseCstVisitorWithDefaults` pre-populated with this parser's rule names.
     fn getBaseCstVisitorConstructorWithDefaults(allocator: std.mem.Allocator): BaseCstVisitor! {
-        let names: std.ArrayListUnmanaged(string) = .empty;
-        defer names.deinit(allocator);
+        let names = ManagedVec<string>.init(allocator);
         for (r of _.rules.items) {
-            try names.append(allocator, r.name);
+            try names.push(r.name);
         }
         return try BaseCstVisitor.initWithDefaults(allocator, names.items);
     }
@@ -566,7 +566,7 @@ pub struct ParserEngine {
         // Mismatch: build and record MismatchedTokenException
         const prev_tok = _.lexerAdapter.lastConsumedToken();
         const msg = if (opts.ERR_MSG.len > 0)
-            (_.allocator.dupe(u8, opts.ERR_MSG) catch opts.ERR_MSG)
+            (unsafe { _.allocator.dupe(u8, opts.ERR_MSG) } catch opts.ERR_MSG)
         else
             (DefaultParserErrorProvider.buildMismatchTokenMessage(
                 _.allocator,

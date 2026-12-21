@@ -16,6 +16,8 @@ import { BinaryWriter } from "../encode.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Discriminant for a parsed custom section in a Core WebAssembly module.
 pub enum CustomKind {
     Raw,
@@ -44,12 +46,11 @@ pub struct RawCustomSection {
     }
 
     pub fn encodePayload(alloc: std.mem.Allocator): []u8! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (chunk of _.data.items) {
-            try out.appendSlice(alloc, chunk);
+            try out.appendSlice(chunk);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 

@@ -1,5 +1,7 @@
 // devalue/src/base64.cp — Base64 ArrayBuffer codec backed by cap:base64
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Base64Variant, encodeAlloc, decodeAlloc } from "cap:base64";
 
 pub const Base64Err = error{ InvalidBase64, OutOfMemory };
@@ -9,13 +11,12 @@ pub fn encode64(allocator: std.mem.Allocator, bytes: []const u8) -> ![]u8 {
 }
 
 pub fn decode64(allocator: std.mem.Allocator, base64: []const u8) -> Base64Err![]u8 {
-    let cleaned = std.ArrayList(u8).empty;
-    defer cleaned.deinit(allocator);
+    let cleaned = OwnedBytes.init(allocator);
     for (ch of base64) {
         if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') continue;
-        try cleaned.append(allocator, ch);
+        try cleaned.appendByte(ch);
     }
-    if (cleaned.items.len == 0) return try allocator.alloc(u8, 0);
+    if (cleaned.items.len == 0) return try unsafe { allocator.alloc(u8, 0) };
     return decodeAlloc(allocator, cleaned.items, Base64Variant.Standard) catch |e| {
         if (e == error.OutOfMemory) return Base64Err.OutOfMemory;
         return Base64Err.InvalidBase64;

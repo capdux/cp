@@ -1,6 +1,8 @@
 // packages/local-ip-address/src/procfs.cp — Linux /proc/net/* parsers reusing cap:fs
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readFileSync, exists } from "cap:fs";
 import { Ipv4Addr, Ipv6Addr, IpAddr, NetIfa, NetIfaList, LocalIpError } from "./ip.cp";
 
@@ -18,7 +20,7 @@ pub struct RouteEntry {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.iface);
+        unsafe { alloc.free(_.iface); }
     }
 }
 
@@ -28,9 +30,9 @@ pub struct RouteTable {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         for (r of _.items) {
-            alloc.free(r.iface);
+            unsafe { alloc.free(r.iface); }
         }
-        alloc.free(_.items);
+        unsafe { alloc.free(_.items); }
     }
 }
 
@@ -56,7 +58,7 @@ fn nextToken(line: []const u8, pos: *usize): ([]const u8)? {
 pub fn parseProcNetIfInet6(alloc: std.mem.Allocator, content: []const u8): LocalIpError!NetIfaList {
     let out = std.ArrayList(NetIfa).empty;
     errdefer {
-        for (item of out.items) { alloc.free(item.name); }
+        for (item of out.items) { unsafe { alloc.free(item.name); } }
         out.deinit(alloc);
     }
 
@@ -79,7 +81,7 @@ pub fn parseProcNetIfInet6(alloc: std.mem.Allocator, content: []const u8): Local
             let if_index = std.fmt.parseInt(u32, idx_tok, 16) catch 0;
             let prefix_len = std.fmt.parseInt(u8, pfx_tok, 16) catch 0;
             let scope = std.fmt.parseInt(u8, scope_tok, 16) catch 0;
-            let name_copy = alloc.dupe(u8, ifname) catch return error.OutOfMemory;
+            let name_copy = unsafe { alloc.dupe(u8, ifname) } catch return error.OutOfMemory;
 
             out.append(alloc, NetIfa {
                 name: name_copy,
@@ -101,7 +103,7 @@ pub fn parseProcNetIfInet6(alloc: std.mem.Allocator, content: []const u8): Local
 pub fn parseProcNetRoute(alloc: std.mem.Allocator, content: []const u8): LocalIpError!RouteTable {
     let out = std.ArrayList(RouteEntry).empty;
     errdefer {
-        for (r of out.items) { alloc.free(r.iface); }
+        for (r of out.items) { unsafe { alloc.free(r.iface); } }
         out.deinit(alloc);
     }
 
@@ -130,7 +132,7 @@ pub fn parseProcNetRoute(alloc: std.mem.Allocator, content: []const u8): LocalIp
             let flags = std.fmt.parseInt(u32, flags_tok, 16) catch 0;
             let metric = std.fmt.parseInt(u32, metric_tok, 10) catch 0;
             let mask_le = std.fmt.parseInt(u32, mask_tok, 16) catch continue;
-            let iface_copy = alloc.dupe(u8, iface) catch return error.OutOfMemory;
+            let iface_copy = unsafe { alloc.dupe(u8, iface) } catch return error.OutOfMemory;
 
             out.append(alloc, RouteEntry {
                 iface: iface_copy,
@@ -151,28 +153,27 @@ fn readProcFile(alloc: std.mem.Allocator, path: [*:0]const u8): LocalIpError![]u
     const fd = std.c.open(path, .{}, @as(std.c.mode_t, 0));
     if (fd < 0) return error.StrategyError;
     defer { * = std.c.close(fd); }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let buf: [4096]u8 = undefined;
     while (true) {
         const n = std.c.read(fd, &buf, buf.len);
         if (n <= 0) break;
-        out.appendSlice(alloc, buf[0..@as(usize, @intCast(n))]) catch return error.OutOfMemory;
+        out.appendSlice(buf[0..@as(usize, @intCast(n))]) catch return error.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Read `/proc/net/if_inet6` and parse all IPv6 interfaces.
 pub fn procfsReadIpv6Interfaces(alloc: std.mem.Allocator): LocalIpError!NetIfaList {
     let content = try readProcFile(alloc, "/proc/net/if_inet6");
-    defer alloc.free(content);
+    defer { unsafe { alloc.free(content); } }
     return parseProcNetIfInet6(alloc, content);
 }
 
 /// Read `/proc/net/route` and return the default route interface name (if present).
 pub fn procfsDefaultRouteIface(alloc: std.mem.Allocator): LocalIpError!([]u8)? {
     let content = readProcFile(alloc, "/proc/net/route") catch return null;
-    defer alloc.free(content);
+    defer { unsafe { alloc.free(content); } }
     let table = try parseProcNetRoute(alloc, content);
     defer table.deinit(alloc);
 
@@ -186,7 +187,7 @@ pub fn procfsDefaultRouteIface(alloc: std.mem.Allocator): LocalIpError!([]u8)? {
         }
     }
     if (idx := best_idx) {
-        return alloc.dupe(u8, table.items[idx].iface) catch return error.OutOfMemory;
+        return unsafe { alloc.dupe(u8, table.items[idx].iface) } catch return error.OutOfMemory;
     }
     return null;
 }

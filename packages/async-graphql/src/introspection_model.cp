@@ -1,5 +1,7 @@
 // GraphQL Introspection System Model (__Schema, __Type, __Field, __InputValue, __EnumValue, __Directive)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GqlErr, appendEscapedJsonString } from "./value.cp";
 
 fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
@@ -971,31 +973,30 @@ pub struct DirectiveLocationFlags {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"query\":")?;
-        out.appendSlice(alloc, if (_.query) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"mutation\":")?;
-        out.appendSlice(alloc, if (_.mutation) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"subscription\":")?;
-        out.appendSlice(alloc, if (_.subscription) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"field\":")?;
-        out.appendSlice(alloc, if (_.field) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"fragment_spread\":")?;
-        out.appendSlice(alloc, if (_.fragment_spread) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"inline_fragment\":")?;
-        out.appendSlice(alloc, if (_.inline_fragment) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"object\":")?;
-        out.appendSlice(alloc, if (_.object) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"query\":")?;
+        out.appendSlice(if (_.query) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"mutation\":")?;
+        out.appendSlice(if (_.mutation) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"subscription\":")?;
+        out.appendSlice(if (_.subscription) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"field\":")?;
+        out.appendSlice(if (_.field) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"fragment_spread\":")?;
+        out.appendSlice(if (_.fragment_spread) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"inline_fragment\":")?;
+        out.appendSlice(if (_.inline_fragment) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"object\":")?;
+        out.appendSlice(if (_.object) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

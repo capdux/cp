@@ -176,12 +176,12 @@ pub fn wifiConnections(allocator: std.mem.Allocator): ![]WifiConnectionData {
             return parseProcNetWireless(allocator, text);
         }
     }
-    return allocator.alloc(WifiConnectionData, 0);
+    return unsafe { allocator.alloc(WifiConnectionData, 0) };
 }
 
 /// Returns scanned Wi-Fi networks (empty without active scan privilege; use `parseNmcliWifi` / `parseNetshWifi`).
 pub fn wifiNetworks(allocator: std.mem.Allocator): ![]WifiNetworkData {
-    return allocator.alloc(WifiNetworkData, 0);
+    return unsafe { allocator.alloc(WifiNetworkData, 0) };
 }
 
 // ============================================================================

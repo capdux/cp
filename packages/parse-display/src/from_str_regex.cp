@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Regular expression matching any string (non-greedy, dot matches newline). Equivalent to `"(?s:.*?)"`.
 pub const ANY_REGEX: []const u8 = "(?s:.*?)";
 pub const CHAR_REGEX: []const u8 = "(?s:.)";
@@ -82,19 +84,18 @@ pub fn isSignedIntName(name: []const u8): bool {
 
 /// Escape regex metacharacters in a literal template fragment so it matches verbatim.
 pub fn escapeRegexLiteral(allocator: std.mem.Allocator, literal: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < literal.len) {
         const ch = literal[i];
         const special = ch == '\\' or ch == '.' or ch == '+' or ch == '*' or ch == '?' or
             ch == '(' or ch == ')' or ch == '|' or ch == '[' or ch == ']' or
             ch == '{' or ch == '}' or ch == '^' or ch == '$';
-        if (special) try out.append(allocator, '\\');
-        try out.append(allocator, ch);
+        if (special) try out.appendByte('\\');
+        try out.appendByte(ch);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Check whether `value` matches the scalar pattern for `type_name` (unsigned int, signed int, bool, float, char).

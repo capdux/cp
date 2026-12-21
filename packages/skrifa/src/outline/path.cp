@@ -4,6 +4,8 @@
 // Ported from `skrifa::outline::{pen, path, hint, metrics}` (crates.io/skrifa@0.50.0).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     BoundingBoxF32,
     PointF32,
@@ -203,13 +205,12 @@ pub struct OutlinePen {
 
     /// Formats the recorded path as an SVG path `d` attribute string.
     pub fn toSvgPath(allocator: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let tmp: [128]u8 = undefined;
         let first = true;
         for (cmd of _.commands.items) {
             if (!first) {
-                try buf.append(allocator, ' ');
+                try buf.appendByte(' ');
             }
             first = false;
             const part = switch (cmd.kind) {
@@ -219,9 +220,9 @@ pub struct OutlinePen {
                 .CurveTo => std.fmt.bufPrint(&tmp, "C{d:.2},{d:.2} {d:.2},{d:.2} {d:.2},{d:.2}", .{ cmd.x0, cmd.y0, cmd.x1, cmd.y1, cmd.x2, cmd.y2 }) catch "",
                 .Close => "Z",
             };
-            try buf.appendSlice(allocator, part);
+            try buf.appendSlice(part);
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 }
 

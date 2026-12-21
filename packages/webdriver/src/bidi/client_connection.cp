@@ -290,7 +290,7 @@ pub struct BidiConnection {
         _.pipes.deinit(_.allocator);
         _.pipes = .empty;
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -302,9 +302,9 @@ pub struct BidiConnection {
 
     fn intern(*_, s: []const u8): ([]const u8)!BidiError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return BidiError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return BidiError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return BidiError.OutOfMemory;
         };
         return duped;

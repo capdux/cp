@@ -334,7 +334,7 @@ pub struct ForeignObjectRenderer {
     pub fn deinit(*_) {
         _.canvas.deinit();
         if (_.svg_output.len > 0) {
-            _.alloc.free(_.svg_output);
+            unsafe { _.alloc.free(_.svg_output); }
             _.svg_output = "";
         }
     }
@@ -346,7 +346,7 @@ pub struct ForeignObjectRenderer {
             }
         }
         if (_.svg_output.len > 0) {
-            _.alloc.free(_.svg_output);
+            unsafe { _.alloc.free(_.svg_output); }
         }
         _.svg_output = try createForeignObjectSVG(_.alloc, doc, root_dom_id, _.options.width, _.options.height, _.options.x, _.options.y);
     }
@@ -361,7 +361,7 @@ pub fn createForeignObjectSVG(alloc: std.mem.Allocator, doc: *const DomDocument,
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{d}\" height=\"{d}\"><foreignObject width=\"{d}\" height=\"{d}\" x=\"{d}\" y=\"{d}\">",
         .{ width, height, width, height, x, y },
     );
-    defer alloc.free(hdr);
+    defer { unsafe { alloc.free(hdr); } }
     try out.appendSlice(alloc, hdr);
     try serializeDomSubtree(alloc, &out, doc, root_id);
     try out.appendSlice(alloc, "</foreignObject></svg>");

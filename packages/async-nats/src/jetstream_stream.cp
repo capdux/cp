@@ -1,6 +1,8 @@
 // NATS JetStream Stream Engine: StreamConfig, StreamState, PublishAck, deduplication, CAS, retention & purge
 // Ported from crates.io/async-nats@0.53.0 src/jetstream/{stream,publish,account,response}.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { NatsErr } from "./errors.cp";
 import { subjectMatches } from "./subject.cp";
 import {
@@ -76,13 +78,13 @@ pub struct StoredMessage {
     pub deleted: bool = false;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.subject);
-        alloc.free(_.payload);
+        unsafe { alloc.free(_.subject); }
+        unsafe { alloc.free(_.payload); }
         if (h := _.headers) {
             let hm = h;
             hm.deinit();
         }
-        if (mid := _.msg_id) { alloc.free(mid); }
+        if (mid := _.msg_id) { unsafe { alloc.free(mid); } }
     }
 }
 
@@ -100,17 +102,17 @@ pub struct JetStreamStream {
     pub deleted_count: u64 = 0;
 
     pub static fn init(alloc: std.mem.Allocator, cfg: StreamConfig): !JetStreamStream {
-        const ndup = alloc.dupe(u8, cfg.name)?;
-        errdefer alloc.free(ndup);
-        let subs = std.ArrayListUnmanaged([]u8).empty;
+        const ndup = unsafe { alloc.dupe(u8, cfg.name) }?;
+        errdefer { unsafe { alloc.free(ndup); } }
+        let subs = ManagedVec<[]u8>.init(alloc);
         errdefer {
             let k: usize = 0;
-            while (k < subs.items.len) { alloc.free(subs.items[k]); k += 1; }
-            subs.deinit(alloc);
+            while (k < subs.items.len) { unsafe { alloc.free(subs.items[k]); } k += 1; }
+            subs.deinit();
         }
         let i: usize = 0;
         while (i < cfg.subjects.len) {
-            subs.append(alloc, alloc.dupe(u8, cfg.subjects[i])?)?;
+            subs.push(unsafe { alloc.dupe(u8, cfg.subjects[i]) }?)?;
             i += 1;
         }
         return JetStreamStream{
@@ -125,15 +127,15 @@ pub struct JetStreamStream {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.name);
+        unsafe { _.alloc.free(_.name); }
         let i: usize = 0;
-        while (i < _.subjects.items.len) { _.alloc.free(_.subjects.items[i]); i += 1; }
+        while (i < _.subjects.items.len) { unsafe { _.alloc.free(_.subjects.items[i]); } i += 1; }
         _.subjects.deinit(_.alloc);
         i = 0;
         while (i < _.messages.items.len) { _.messages.items[i].deinit(_.alloc); i += 1; }
         _.messages.deinit(_.alloc);
         let kit = _.last_seq_by_subject.keyIterator();
-        while (kp := kit.next()) { _.alloc.free(kp.*); }
+        while (kp := kit.next()) { unsafe { _.alloc.free(kp.*); } }
         _.last_seq_by_subject.deinit(_.alloc);
         _.msg_id_index.deinit(_.alloc);
     }
@@ -211,17 +213,17 @@ pub struct JetStreamStream {
 
         _.last_seq += 1;
         const seq = _.last_seq;
-        const sdup = _.alloc.dupe(u8, subject)?;
-        errdefer _.alloc.free(sdup);
-        const pdup = _.alloc.dupe(u8, payload)?;
-        errdefer _.alloc.free(pdup);
+        const sdup = unsafe { _.alloc.dupe(u8, subject) }?;
+        errdefer { unsafe { _.alloc.free(sdup); } }
+        const pdup = unsafe { _.alloc.dupe(u8, payload) }?;
+        errdefer { unsafe { _.alloc.free(pdup); } }
         let hclone: HeaderMap? = null;
         if (hptr := headers) {
             hclone = hptr.clone(_.alloc)?;
         }
         let mid_dup: ([]u8)? = null;
         if (ms := msg_id_str) {
-            mid_dup = _.alloc.dupe(u8, ms)?;
+            mid_dup = unsafe { _.alloc.dupe(u8, ms) }?;
         }
 
         _.messages.append(_.alloc, StoredMessage{
@@ -240,7 +242,7 @@ pub struct JetStreamStream {
         if (existing_ptr := _.last_seq_by_subject.getPtr(subject)) {
             existing_ptr.* = seq;
         } else {
-            const skey = _.alloc.dupe(u8, subject)?;
+            const skey = unsafe { _.alloc.dupe(u8, subject) }?;
             _.last_seq_by_subject.put(_.alloc, skey, seq)?;
         }
 

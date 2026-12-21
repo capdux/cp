@@ -423,7 +423,7 @@ pub struct PhysicalMemoryMap {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = &.{};
         }
     }
@@ -466,7 +466,7 @@ pub struct Iomem {
             const dash = splitOnce(trimAscii(colon.left), '-') orelse continue;
             const start_a = try parseHexU64(dash.left);
             const end_a = try parseHexU64(dash.right);
-            const name_c = try alloc.dupe(u8, trimAscii(colon.right));
+            const name_c = try unsafe { alloc.dupe(u8, trimAscii(colon.right)) };
             try out.entries.append(alloc, IomemEntry {
                 indent: spaces / 2,
                 map: PhysicalMemoryMap {

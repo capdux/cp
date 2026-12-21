@@ -2,6 +2,8 @@
 // Mirrors `figment::Metadata` and `figment::Source`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { toUpperByte } from "cap:ascii";
 import { Profile } from "./profile.cp";
 
@@ -19,7 +21,7 @@ pub struct SourceLocation {
 
     /// Constructs an owned `SourceLocation` duplicating `file`.
     static fn initOwned(alloc: std.mem.Allocator, file: []const u8, line: u32, column: u32): SourceLocation! {
-        const dup = alloc.dupe(u8, file)?;
+        const dup = unsafe { alloc.dupe(u8, file) }?;
         return SourceLocation{ file: dup, line: line, column: column, owned: true };
     }
 
@@ -40,7 +42,7 @@ pub struct SourceLocation {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.file.len > 0) {
-            alloc.free(_.file);
+            unsafe { alloc.free(_.file); }
         }
         _.file = "";
         _.owned = false;
@@ -69,7 +71,7 @@ pub struct Source {
 
     /// Constructs an owned `Source.File` by duplicating `path`.
     static fn fileOwned(alloc: std.mem.Allocator, path: []const u8): Source! {
-        const dup = alloc.dupe(u8, path)?;
+        const dup = unsafe { alloc.dupe(u8, path) }?;
         return Source{ kind: .File, path_str: dup, owned: true };
     }
 
@@ -85,7 +87,7 @@ pub struct Source {
 
     /// Constructs an owned `Source.Custom` by duplicating `text`.
     static fn customOwned(alloc: std.mem.Allocator, text: []const u8): Source! {
-        const dup = alloc.dupe(u8, text)?;
+        const dup = unsafe { alloc.dupe(u8, text) }?;
         return Source{ kind: .Custom, custom_str: dup, owned: true };
     }
 
@@ -120,9 +122,9 @@ pub struct Source {
     /// Formats the source for display.
     fn formatAlloc(alloc: std.mem.Allocator): ([]u8)! {
         return switch (_.kind) {
-            .File => alloc.dupe(u8, _.path_str),
+            .File => unsafe { alloc.dupe(u8, _.path_str) },
             .Code => _.code_loc.formatAlloc(alloc),
-            .Custom => alloc.dupe(u8, _.custom_str),
+            .Custom => unsafe { alloc.dupe(u8, _.custom_str) },
         };
     }
 
@@ -139,9 +141,9 @@ pub struct Source {
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
             if (_.kind == .File && _.path_str.len > 0) {
-                alloc.free(_.path_str);
+                unsafe { alloc.free(_.path_str); }
             } else if (_.kind == .Custom && _.custom_str.len > 0) {
-                alloc.free(_.custom_str);
+                unsafe { alloc.free(_.custom_str); }
             }
         }
         if (_.kind == .Code) {
@@ -165,33 +167,31 @@ pub enum InterpolaterKind {
 
 /// Default interpolater: `"{profile}.{k0}.{k1}..."`.
 pub fn defaultInterpolater(alloc: std.mem.Allocator, profile: Profile, keys: []const []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, profile.asStr())?;
-    out.append(alloc, '.')?;
+    out.appendSlice(profile.asStr())?;
+    out.appendByte('.')?;
     let i: usize = 0;
     while (i < keys.len) : (i += 1) {
-        if (i > 0) out.append(alloc, '.')?;
-        out.appendSlice(alloc, keys[i])?;
+        if (i > 0) out.appendByte('.')?;
+        out.appendSlice(keys[i])?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Environment variable interpolater: uppercases all key segments and joins with `.`.
 pub fn envInterpolater(alloc: std.mem.Allocator, profile: Profile, keys: []const []const u8): ([]u8)! {
     * = profile;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < keys.len) : (i += 1) {
-        if (i > 0) out.append(alloc, '.')?;
+        if (i > 0) out.appendByte('.')?;
         for (b of keys[i]) {
-            out.append(alloc, toUpperByte(b))?;
+            out.appendByte(toUpperByte(b))?;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Metadata about a configuration value: its source's name, location,
@@ -235,7 +235,7 @@ pub struct Metadata {
 
     /// Creates a new `Metadata` with an owned copy of `name`.
     static fn namedOwned(alloc: std.mem.Allocator, name: []const u8): Metadata! {
-        const dup = alloc.dupe(u8, name)?;
+        const dup = unsafe { alloc.dupe(u8, name) }?;
         return Metadata{
             name: dup,
             name_owned: true,
@@ -260,7 +260,7 @@ pub struct Metadata {
 
     /// Creates a new `Metadata` with an owned `name` and `source`.
     static fn fromOwned(alloc: std.mem.Allocator, name: []const u8, source: Source): Metadata! {
-        const dup = alloc.dupe(u8, name)?;
+        const dup = unsafe { alloc.dupe(u8, name) }?;
         return Metadata{
             name: dup,
             name_owned: true,
@@ -340,8 +340,8 @@ pub struct Metadata {
 
     /// Clones this `Metadata`.
     fn clone(alloc: std.mem.Allocator): Metadata! {
-        const cloned_name: []const u8 = if (_.name_owned) alloc.dupe(u8, _.name)? else _.name;
-        errdefer if (_.name_owned) alloc.free(cloned_name);
+        const cloned_name: []const u8 = if (_.name_owned) unsafe { alloc.dupe(u8, _.name) }? else _.name;
+        errdefer if (_.name_owned) unsafe { alloc.free(cloned_name); }
 
         let cloned_source: Source? = null;
         if (s := _.source) {
@@ -370,7 +370,7 @@ pub struct Metadata {
     /// Frees any owned memory.
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name_owned && _.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         if (s := _.source) {
             let mut_s = s;

@@ -133,7 +133,7 @@ pub const DomainBucket = struct {
     max_conns: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.domain);
+        unsafe { alloc.free(_.domain); }
     }
 };
 
@@ -169,7 +169,7 @@ pub struct DomainThrottleTable {
             }
         }
         try _.buckets.append(_.alloc, .{
-            domain: try _.alloc.dupe(u8, domain),
+            domain: try unsafe { _.alloc.dupe(u8, domain) },
             max_per_window: max_per_window,
             window_ms: window_ms,
             window_start_ms: 0,

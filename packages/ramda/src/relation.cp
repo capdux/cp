@@ -236,7 +236,7 @@ pub fn sortWith(
     comparators: []const (fn (T, T) i32),
     list: []const T,
 ): ([]T)! {
-    let out = try alloc.dupe(T, list);
+    let out = try unsafe { alloc.dupe(T, list) };
     if (out.len <= 1 || comparators.len == 0) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -359,10 +359,10 @@ pub fn differenceWith(
 /// Finds the set of all elements not contained in both lists (`R.symmetricDifference`).
 pub fn symmetricDifference(comptime T: type, alloc: std.mem.Allocator, first: []const T, second: []const T): ([]T)! {
     const left = try difference(T, alloc, first, second);
-    defer alloc.free(left);
+    defer { unsafe { alloc.free(left); } }
     const right = try difference(T, alloc, second, first);
-    defer alloc.free(right);
-    let out = try alloc.alloc(T, left.len + right.len);
+    defer { unsafe { alloc.free(right); } }
+    let out = try unsafe { alloc.alloc(T, left.len + right.len) };
     let i: usize = 0;
     while (i < left.len) : (i += 1) {
         out[i] = left[i];
@@ -388,10 +388,10 @@ pub fn symmetricDifferenceWith(
     second: []const T,
 ): ([]T)! {
     const left = try differenceWith(T, alloc, eq_fn, first, second);
-    defer alloc.free(left);
+    defer { unsafe { alloc.free(left); } }
     const right = try differenceWith(T, alloc, eq_fn, second, first);
-    defer alloc.free(right);
-    let out = try alloc.alloc(T, left.len + right.len);
+    defer { unsafe { alloc.free(right); } }
+    let out = try unsafe { alloc.alloc(T, left.len + right.len) };
     let i: usize = 0;
     while (i < left.len) : (i += 1) {
         out[i] = left[i];
@@ -569,8 +569,8 @@ pub fn countByV(
     list: []const RValue,
 ): RValue! {
     const counts = try countBy(RValue, alloc, key_fn, list);
-    defer alloc.free(counts);
-    let entries = try alloc.alloc(ObjEntry, counts.len);
+    defer { unsafe { alloc.free(counts); } }
+    let entries = try unsafe { alloc.alloc(ObjEntry, counts.len) };
     let i: usize = 0;
     while (i < counts.len) : (i += 1) {
         entries[i] = ObjEntry{ key: counts[i].key, value: RValue.fromInt(@intCast(counts[i].count)) };

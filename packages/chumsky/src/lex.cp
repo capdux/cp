@@ -2,6 +2,8 @@
 // Provides full two-stage lex -> parse pipelines with exact SimpleSpan tracking and error recovery.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isSpace, isAlpha, isDigit, isAlnum, isHexDigit } from "cap:ascii";
 import { bytesEq, startsWithBytes } from "cap:bin";
 import { SimpleSpan } from "./span.cp";
@@ -169,9 +171,8 @@ pub struct Lexer {
         };
         errdefer res.deinit(alloc);
 
-        let indent_stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer indent_stack.deinit(alloc);
-        try indent_stack.append(alloc, 0);
+        let indent_stack = ManagedVec<usize>.init(alloc);
+        try indent_stack.push(0);
 
         let pos: usize = 0;
         let at_line_start = true;
@@ -192,7 +193,7 @@ pub struct Lexer {
                     const top = indent_stack.items[indent_stack.items.len - 1];
                     const sp = SimpleSpan.init(_.config.context_id, indent_start, pos);
                     if (col > top) {
-                        try indent_stack.append(alloc, col);
+                        try indent_stack.push(col);
                         try emitTok(alloc, *res, .Whitespace, TOK_INDENT, source[indent_start..pos], sp);
                     } else {
                         while (indent_stack.items.len > 1 && col < indent_stack.items[indent_stack.items.len - 1]) {

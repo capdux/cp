@@ -3,6 +3,8 @@ import { JakeError } from "./logger.cp";
 import { SemverBump, bumpSemverVersion } from "./package_task.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct Semver {
     pub major: u64 = 0,
     pub minor: u64 = 0,
@@ -50,7 +52,7 @@ pub fn parsePackageJsonVersion(allocator: std.mem.Allocator, pkg_json: []const u
     const start = i;
     while (i < pkg_json.len && pkg_json[i] != '"') i += 1;
     if (i >= pkg_json.len) return JakeError.InvalidVersion;
-    return try allocator.dupe(u8, pkg_json[start..i]);
+    return try unsafe { allocator.dupe(u8, pkg_json[start..i]) };
 }
 
 /// Rewrite `"version": "<old>"` to `"version": "<new>"` in a `package.json` string, preserving formatting.
@@ -68,12 +70,11 @@ pub fn updatePackageJsonVersion(allocator: std.mem.Allocator, pkg_json: []const 
     while (val_end < pkg_json.len && pkg_json[val_end] != '"') val_end += 1;
     if (val_end >= pkg_json.len) return JakeError.InvalidVersion;
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, pkg_json[0..val_start]);
-    try out.appendSlice(allocator, new_version);
-    try out.appendSlice(allocator, pkg_json[val_end..]);
-    return try out.toOwnedSlice(allocator);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(pkg_json[0..val_start]);
+    try out.appendSlice(new_version);
+    try out.appendSlice(pkg_json[val_end..]);
+    return try out.toOwnedSlice();
 }
 
 pub struct GitStatusSummary {
@@ -115,13 +116,13 @@ pub struct PublishPlan {
     pub steps: std.ArrayList(PublishPlanStep) = std.ArrayList(PublishPlanStep).empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.package_name.len > 0) allocator.free(_.package_name);
-        if (_.old_version.len > 0) allocator.free(_.old_version);
-        if (_.new_version.len > 0) allocator.free(_.new_version);
-        if (_.branch.len > 0) allocator.free(_.branch);
+        if (_.package_name.len > 0) unsafe { allocator.free(_.package_name); }
+        if (_.old_version.len > 0) unsafe { allocator.free(_.old_version); }
+        if (_.new_version.len > 0) unsafe { allocator.free(_.new_version); }
+        if (_.branch.len > 0) unsafe { allocator.free(_.branch); }
         for (s of _.steps.items) {
-            allocator.free(s.label);
-            allocator.free(s.command);
+            unsafe { allocator.free(s.label); }
+            unsafe { allocator.free(s.command); }
         }
         _.steps.deinit(allocator);
     }
@@ -142,16 +143,16 @@ pub fn buildPublishPlan(
     npm_cmd: []const u8,
 ): !PublishPlan {
     const next_ver = try bumpSemverVersion(allocator, current_version, bump);
-    errdefer allocator.free(next_ver);
+    errdefer { unsafe { allocator.free(next_ver); } }
     const br = if (branch.len > 0) branch else "main";
     const g = if (git_cmd.len > 0) git_cmd else "git";
     const n = if (npm_cmd.len > 0) npm_cmd else "npm";
 
     let plan = PublishPlan{
-        package_name: try allocator.dupe(u8, package_name),
-        old_version: try allocator.dupe(u8, current_version),
+        package_name: try unsafe { allocator.dupe(u8, package_name) },
+        old_version: try unsafe { allocator.dupe(u8, current_version) },
         new_version: next_ver,
-        branch: try allocator.dupe(u8, br),
+        branch: try unsafe { allocator.dupe(u8, br) },
         steps: std.ArrayList(PublishPlanStep).empty,
     };
     errdefer plan.deinit(allocator);
@@ -164,8 +165,8 @@ pub fn buildPublishPlan(
 }
 
 fn appendPlanStep(allocator: std.mem.Allocator, plan: *PublishPlan, label: []const u8, cmd_owned: []u8): !void {
-    errdefer allocator.free(cmd_owned);
-    const ldup = try allocator.dupe(u8, label);
-    errdefer allocator.free(ldup);
+    errdefer { unsafe { allocator.free(cmd_owned); } }
+    const ldup = try unsafe { allocator.dupe(u8, label) };
+    errdefer { unsafe { allocator.free(ldup); } }
     try plan.steps.append(allocator, PublishPlanStep{ label: ldup, command: cmd_owned });
 }

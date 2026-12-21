@@ -2,6 +2,8 @@
 // Ported 1:1 from Rust `micromap` 0.3.0 (`src/map/serialization.rs`, `src/set/serialization.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     MicroMapError,
     appendDebugValue,
@@ -65,30 +67,29 @@ struct JsonCursor {
             return MicroMapSerdeError.ExpectedString;
         }
         _.pos += 1;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         while (_.pos < _.src.len) {
             const b = _.src[_.pos];
             _.pos += 1;
             if (b == '"') {
-                return out.toOwnedSlice(alloc) catch return MicroMapSerdeError.OutOfMemory;
+                return out.toOwnedSlice() catch return MicroMapSerdeError.OutOfMemory;
             }
             if (b == '\\') {
                 if (_.pos >= _.src.len) return MicroMapSerdeError.UnexpectedEof;
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => out.append(alloc, '"') catch return MicroMapSerdeError.OutOfMemory,
-                    '\\' => out.append(alloc, '\\') catch return MicroMapSerdeError.OutOfMemory,
-                    '/' => out.append(alloc, '/') catch return MicroMapSerdeError.OutOfMemory,
-                    'n' => out.append(alloc, '\n') catch return MicroMapSerdeError.OutOfMemory,
-                    'r' => out.append(alloc, '\r') catch return MicroMapSerdeError.OutOfMemory,
-                    't' => out.append(alloc, '\t') catch return MicroMapSerdeError.OutOfMemory,
+                    '"' => out.appendByte('"') catch return MicroMapSerdeError.OutOfMemory,
+                    '\\' => out.appendByte('\\') catch return MicroMapSerdeError.OutOfMemory,
+                    '/' => out.appendByte('/') catch return MicroMapSerdeError.OutOfMemory,
+                    'n' => out.appendByte('\n') catch return MicroMapSerdeError.OutOfMemory,
+                    'r' => out.appendByte('\r') catch return MicroMapSerdeError.OutOfMemory,
+                    't' => out.appendByte('\t') catch return MicroMapSerdeError.OutOfMemory,
                     else => return MicroMapSerdeError.InvalidEscape,
                 }
             } else {
-                out.append(alloc, b) catch return MicroMapSerdeError.OutOfMemory;
+                out.appendByte(b) catch return MicroMapSerdeError.OutOfMemory;
             }
         }
         return MicroMapSerdeError.UnexpectedEof;
@@ -352,15 +353,15 @@ pub fn deserializeOwnedStrIntMapJson(
     while (true) {
         const key = try cur.parseStringAlloc(alloc);
         if (!cur.consumeByte(':')) {
-            alloc.free(key);
+            unsafe { alloc.free(key); }
             return MicroMapSerdeError.ExpectedColon;
         }
         const val = cur.parseInt(IntV) catch |e| {
-            alloc.free(key);
+            unsafe { alloc.free(key); }
             return e;
         };
         * = out.insertChecked(key, val) catch {
-            alloc.free(key);
+            unsafe { alloc.free(key); }
             return MicroMapSerdeError.CapacityExceeded;
         };
 

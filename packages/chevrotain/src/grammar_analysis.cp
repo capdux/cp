@@ -20,6 +20,8 @@ import {
 } from "./gast.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // FIRST Set Computation (mirrors `parse/grammar/first.ts`)
 // ============================================================================
@@ -238,7 +240,7 @@ pub struct FollowEntry {
     tokens: std.ArrayListUnmanaged(TokenType) = .empty,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
         _.tokens.deinit(allocator);
     }
 }
@@ -265,7 +267,7 @@ pub struct FollowMap {
     fn put(*_, key_owned: string, tokens: []const TokenType)! {
         for (*e of _.entries.items) {
             if (strEq(e.key, key_owned)) {
-                _.allocator.free(key_owned);
+                unsafe { _.allocator.free(key_owned); }
                 for (t of tokens) {
                     try appendUniqueTokenType(_.allocator, *e.tokens, t);
                 }
@@ -349,40 +351,40 @@ pub struct RestWalker {
                 },
                 .Option => {
                     let combined = try concatSlices(allocator, curr_rest, prev_rest);
-                    defer allocator.free(combined);
+                    defer { unsafe { allocator.free(combined); } }
                     try _.walk(allocator, model, sub_id, combined);
                 },
                 .Alternation => {
                     let combined = try concatSlices(allocator, curr_rest, prev_rest);
-                    defer allocator.free(combined);
+                    defer { unsafe { allocator.free(combined); } }
                     for (alt_id of sub.definition.items) {
                         try _.walk(allocator, model, alt_id, combined);
                     }
                 },
                 .Alternative => {
                     let combined = try concatSlices(allocator, curr_rest, prev_rest);
-                    defer allocator.free(combined);
+                    defer { unsafe { allocator.free(combined); } }
                     try _.walk(allocator, model, sub_id, combined);
                 },
                 .Repetition => {
                     // Inside MANY, after one iteration we can repeat `sub_id` or continue with curr_rest + prev_rest
                     let combined = try concatWithSelf(allocator, sub_id, curr_rest, prev_rest);
-                    defer allocator.free(combined);
+                    defer { unsafe { allocator.free(combined); } }
                     try _.walk(allocator, model, sub_id, combined);
                 },
                 .RepetitionMandatory => {
                     let combined = try concatWithSelf(allocator, sub_id, curr_rest, prev_rest);
-                    defer allocator.free(combined);
+                    defer { unsafe { allocator.free(combined); } }
                     try _.walk(allocator, model, sub_id, combined);
                 },
                 .RepetitionWithSeparator => {
                     let combined = try concatWithSelf(allocator, sub_id, curr_rest, prev_rest);
-                    defer allocator.free(combined);
+                    defer { unsafe { allocator.free(combined); } }
                     try _.walk(allocator, model, sub_id, combined);
                 },
                 .RepetitionMandatoryWithSeparator => {
                     let combined = try concatWithSelf(allocator, sub_id, curr_rest, prev_rest);
-                    defer allocator.free(combined);
+                    defer { unsafe { allocator.free(combined); } }
                     try _.walk(allocator, model, sub_id, combined);
                 },
                 .Rule => {
@@ -394,7 +396,7 @@ pub struct RestWalker {
 }
 
 fn concatSlices(allocator: std.mem.Allocator, a: []const usize, b: []const usize): ([]usize)! {
-    let buf = try allocator.alloc(usize, a.len + b.len);
+    let buf = try unsafe { allocator.alloc(usize, a.len + b.len) };
     let idx: usize = 0;
     for (x of a) {
         buf[idx] = x;
@@ -413,7 +415,7 @@ fn concatWithSelf(
     a: []const usize,
     b: []const usize,
 ): ([]usize)! {
-    let buf = try allocator.alloc(usize, 1 + a.len + b.len);
+    let buf = try unsafe { allocator.alloc(usize, 1 + a.len + b.len) };
     buf[0] = self_id;
     let idx: usize = 1;
     for (x of a) {
@@ -465,10 +467,10 @@ fn collectRuleFollows(
         switch (sub.kind) {
             .NonTerminal => {
                 const prefix = try buildBetweenProdsFollowPrefix(allocator, sub.name, sub.idx);
-                defer allocator.free(prefix);
+                defer { unsafe { allocator.free(prefix); } }
                 const full_key = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prefix, top_rule_name });
                 let full_rest = try concatSlices(allocator, curr_rest, prev_rest);
-                defer allocator.free(full_rest);
+                defer { unsafe { allocator.free(full_rest); } }
                 let first_set = try firstForSequence(allocator, model, full_rest);
                 defer first_set.deinit(allocator);
                 try follows.put(full_key, first_set.items);
@@ -476,40 +478,40 @@ fn collectRuleFollows(
             .Terminal => {},
             .Option => {
                 let combined = try concatSlices(allocator, curr_rest, prev_rest);
-                defer allocator.free(combined);
+                defer { unsafe { allocator.free(combined); } }
                 try collectRuleFollows(allocator, model, sub_id, top_rule_name, combined, follows);
             },
             .Alternation => {
                 let combined = try concatSlices(allocator, curr_rest, prev_rest);
-                defer allocator.free(combined);
+                defer { unsafe { allocator.free(combined); } }
                 for (alt_id of sub.definition.items) {
                     try collectRuleFollows(allocator, model, alt_id, top_rule_name, combined, follows);
                 }
             },
             .Alternative => {
                 let combined = try concatSlices(allocator, curr_rest, prev_rest);
-                defer allocator.free(combined);
+                defer { unsafe { allocator.free(combined); } }
                 try collectRuleFollows(allocator, model, sub_id, top_rule_name, combined, follows);
             },
             .Repetition => {
                 let combined = try concatWithSelf(allocator, sub_id, curr_rest, prev_rest);
-                defer allocator.free(combined);
+                defer { unsafe { allocator.free(combined); } }
                 try collectRuleFollows(allocator, model, sub_id, top_rule_name, combined, follows);
             },
             .RepetitionMandatory => {
                 let combined = try concatWithSelf(allocator, sub_id, curr_rest, prev_rest);
-                defer allocator.free(combined);
+                defer { unsafe { allocator.free(combined); } }
                 try collectRuleFollows(allocator, model, sub_id, top_rule_name, combined, follows);
             },
             .RepetitionWithSeparator => {
                 // Inside MANY_SEP, separator can follow the body
                 let combined = try concatSlices(allocator, curr_rest, prev_rest);
-                defer allocator.free(combined);
+                defer { unsafe { allocator.free(combined); } }
                 try collectRuleFollows(allocator, model, sub_id, top_rule_name, combined, follows);
             },
             .RepetitionMandatoryWithSeparator => {
                 let combined = try concatSlices(allocator, curr_rest, prev_rest);
-                defer allocator.free(combined);
+                defer { unsafe { allocator.free(combined); } }
                 try collectRuleFollows(allocator, model, sub_id, top_rule_name, combined, follows);
             },
             .Rule => {
@@ -531,8 +533,7 @@ pub fn buildTopProductionToFollows(
 
     for (rid of model.rules.items) {
         const rname = model.nodes.items[rid].name;
-        let combined: std.ArrayListUnmanaged(TokenType) = .empty;
-        defer combined.deinit(allocator);
+        let combined = ManagedVec<TokenType>.init(allocator);
 
         // Match any entry whose key starts with `<rname><digit>..._~IN~_`
         for (e of all_follows.entries.items) {
@@ -545,7 +546,7 @@ pub fn buildTopProductionToFollows(
                 }
             }
         }
-        const key_copy = try allocator.dupe(u8, rname);
+        const key_copy = try unsafe { allocator.dupe(u8, rname) };
         try result.put(key_copy, combined.items);
     }
 
@@ -709,7 +710,7 @@ fn collectPathsFromSeq(
             const target_def = model.nodes.items[prod.referencedRuleId].definition.items;
             const tail = nextSkipProd(seq, seq_idx);
             let merged = try concatSlices(allocator, target_def, tail);
-            defer allocator.free(merged);
+            defer { unsafe { allocator.free(merged); } }
             try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len + 1, out);
         },
         .Alternation => {
@@ -718,27 +719,27 @@ fn collectPathsFromSeq(
                 if (alt_id >= model.nodes.items.len) continue;
                 const alt_def = model.nodes.items[alt_id].definition.items;
                 let merged = try concatSlices(allocator, alt_def, tail);
-                defer allocator.free(merged);
+                defer { unsafe { allocator.free(merged); } }
                 try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len, out);
             }
         },
         .Alternative => {
             const tail = nextSkipProd(seq, seq_idx);
             let merged = try concatSlices(allocator, prod.definition.items, tail);
-            defer allocator.free(merged);
+            defer { unsafe { allocator.free(merged); } }
             try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len, out);
         },
         .Rule => {
             const tail = nextSkipProd(seq, seq_idx);
             let merged = try concatSlices(allocator, prod.definition.items, tail);
-            defer allocator.free(merged);
+            defer { unsafe { allocator.free(merged); } }
             try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len, out);
         },
         .Option => {
             const tail = nextSkipProd(seq, seq_idx);
             // Branch 1: take the option
             let merged = try concatSlices(allocator, prod.definition.items, tail);
-            defer allocator.free(merged);
+            defer { unsafe { allocator.free(merged); } }
             try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len, out);
             // Branch 2: skip the option
             try collectPathsFromSeq(allocator, model, seq, seq_idx + 1, max_len, curr_path, rule_stack, stack_len, out);
@@ -747,7 +748,7 @@ fn collectPathsFromSeq(
             const tail = nextSkipProd(seq, seq_idx);
             // Branch 1: 1 iteration then tail
             let merged = try concatSlices(allocator, prod.definition.items, tail);
-            defer allocator.free(merged);
+            defer { unsafe { allocator.free(merged); } }
             try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len, out);
             // Branch 2: 0 iterations
             try collectPathsFromSeq(allocator, model, seq, seq_idx + 1, max_len, curr_path, rule_stack, stack_len, out);
@@ -755,14 +756,14 @@ fn collectPathsFromSeq(
         .RepetitionMandatory => {
             const tail = nextSkipProd(seq, seq_idx);
             let merged = try concatSlices(allocator, prod.definition.items, tail);
-            defer allocator.free(merged);
+            defer { unsafe { allocator.free(merged); } }
             try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len, out);
         },
         .RepetitionWithSeparator => {
             const tail = nextSkipProd(seq, seq_idx);
             // Branch 1: 1 iteration then tail
             let merged = try concatSlices(allocator, prod.definition.items, tail);
-            defer allocator.free(merged);
+            defer { unsafe { allocator.free(merged); } }
             try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len, out);
             // Branch 2: 0 iterations
             try collectPathsFromSeq(allocator, model, seq, seq_idx + 1, max_len, curr_path, rule_stack, stack_len, out);
@@ -770,7 +771,7 @@ fn collectPathsFromSeq(
         .RepetitionMandatoryWithSeparator => {
             const tail = nextSkipProd(seq, seq_idx);
             let merged = try concatSlices(allocator, prod.definition.items, tail);
-            defer allocator.free(merged);
+            defer { unsafe { allocator.free(merged); } }
             try collectPathsFromSeq(allocator, model, merged, 0, max_len, curr_path, rule_stack, stack_len, out);
         },
     }
@@ -807,7 +808,7 @@ fn findNextAfterTarget(
         const sub_id = def[i];
         const curr_rest = nextSkipProd(def, i);
         let full_rest = try concatSlices(allocator, curr_rest, prev_rest);
-        defer allocator.free(full_rest);
+        defer { unsafe { allocator.free(full_rest); } }
 
         if (sub_id == target_id) {
             let fset = try firstForSequence(allocator, model, full_rest);
@@ -867,7 +868,7 @@ pub struct GrammarValidationResult {
     fn deinit(*_) {
         _.errors.deinit(_.allocator);
         for (m of _.owned_messages.items) {
-            _.allocator.free(m);
+            unsafe { _.allocator.free(m); }
         }
         _.owned_messages.deinit(_.allocator);
     }
@@ -945,7 +946,7 @@ pub fn identifyProductionForDuplicates(
         .RepetitionMandatory => try std.fmt.allocPrint(allocator, "AT_LEAST_ONE:{d}", .{prod.idx}),
         .RepetitionWithSeparator => try std.fmt.allocPrint(allocator, "MANY_SEP:{d}", .{prod.idx}),
         .RepetitionMandatoryWithSeparator => try std.fmt.allocPrint(allocator, "AT_LEAST_ONE_SEP:{d}", .{prod.idx}),
-        else => try allocator.dupe(u8, ""),
+        else => try unsafe { allocator.dupe(u8, "") },
     };
 }
 
@@ -959,10 +960,10 @@ pub fn validateNoDuplicateProductions(
     if (rule_id >= model.nodes.items.len) return;
     const rule_name = model.nodes.items[rule_id].name;
 
-    let seen_keys: std.ArrayListUnmanaged(string) = .empty;
+    let seen_keys = ManagedVec<string>.init(allocator);
     defer {
-        for (k of seen_keys.items) allocator.free(k);
-        seen_keys.deinit(allocator);
+        for (k of seen_keys.items) unsafe { allocator.free(k); }
+        seen_keys.deinit();
     }
 
     try collectDuplicateCheck(allocator, model, rule_id, rule_name, *seen_keys, result);
@@ -990,7 +991,7 @@ fn collectDuplicateCheck(
                 }
             }
             if (duplicate) {
-                allocator.free(key);
+                unsafe { allocator.free(key); }
                 const msg = try std.fmt.allocPrint(
                     allocator,
                     "Duplicate occurrence: ->{s}<- with index {d} in rule ->{s}<-. Use numbered DSL suffixes (e.g. {s}2).",
@@ -1001,7 +1002,7 @@ fn collectDuplicateCheck(
                 try seen_keys.append(allocator, key);
             }
         } else {
-            allocator.free(key);
+            unsafe { allocator.free(key); }
         }
     }
 
@@ -1125,12 +1126,12 @@ pub fn validateAlternationsInRule(
         // Ambiguous alternatives check (unless IGNORE_AMBIGUITIES or gated predicates)
         if (!prod.ignoreAmbiguities && !prod.hasPredicates && alts.len >= 2) {
             const k = if (prod.maxLookahead > 0) prod.maxLookahead else max_lookahead;
-            let alt_paths = try allocator.alloc(PathCollection, alts.len);
+            let alt_paths = try unsafe { allocator.alloc(PathCollection, alts.len) };
             let built: usize = 0;
             errdefer {
                 let c: usize = 0;
                 while (c < built) : (c += 1) alt_paths[c].deinit();
-                allocator.free(alt_paths);
+                unsafe { allocator.free(alt_paths); }
             }
 
             let a: usize = 0;
@@ -1145,7 +1146,7 @@ pub fn validateAlternationsInRule(
             defer {
                 let c: usize = 0;
                 while (c < built) : (c += 1) alt_paths[c].deinit();
-                allocator.free(alt_paths);
+                unsafe { allocator.free(alt_paths); }
             }
 
             // Pairwise overlap detection
@@ -1199,13 +1200,12 @@ pub fn validateGrammar(
     errdefer result.deinit();
 
     // 1. Check duplicate rule names
-    let seen_rules: std.ArrayListUnmanaged(string) = .empty;
-    defer seen_rules.deinit(allocator);
+    let seen_rules = ManagedVec<string>.init(allocator);
 
     for (rid of model.rules.items) {
         const rname = model.nodes.items[rid].name;
         try validateRuleDoesNotAlreadyExist(allocator, rname, seen_rules.items, *result);
-        try seen_rules.append(allocator, rname);
+        try seen_rules.push(rname);
     }
 
     // 2. Per-rule checks: unresolved subrules, duplicate occurrences, left recursion, alternations

@@ -2,6 +2,8 @@
 // 1:1 port of `src/name.rs`, `src/state.rs`, `src/assignment.rs`, `src/source.rs`.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error set for `gix-attributes` validation and parsing operations.
 pub error AttrError {
     /// Attribute name contains invalid bytes or starts with `-`.
@@ -57,7 +59,7 @@ pub struct NameRef {
 
     /// Convert to an owned `Name` allocated with `alloc`.
     pub fn toOwned(alloc: std.mem.Allocator): !Name {
-        const dup = alloc.dupe(u8, _.raw)?;
+        const dup = unsafe { alloc.dupe(u8, _.raw) }?;
         return Name{ .raw = dup };
     }
 
@@ -79,13 +81,13 @@ pub struct Name {
 
     /// Free the owned name buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.raw);
+        unsafe { alloc.free(_.raw); }
         _.raw = &.{};
     }
 
     /// Deep-clone this `Name`.
     pub fn clone(alloc: std.mem.Allocator): !Name {
-        const dup = alloc.dupe(u8, _.raw)?;
+        const dup = unsafe { alloc.dupe(u8, _.raw) }?;
         return Name{ .raw = dup };
     }
 
@@ -120,7 +122,7 @@ pub struct ValueRef {
 
     /// Convert to an owned `Value`.
     pub fn toOwned(alloc: std.mem.Allocator): !Value {
-        const dup = alloc.dupe(u8, _.raw)?;
+        const dup = unsafe { alloc.dupe(u8, _.raw) }?;
         return Value{ .raw = dup };
     }
 
@@ -134,17 +136,17 @@ pub struct Value {
     raw: []u8,
 
     pub static fn fromBytes(alloc: std.mem.Allocator, input: []const u8): !Value {
-        const dup = alloc.dupe(u8, input)?;
+        const dup = unsafe { alloc.dupe(u8, input) }?;
         return Value{ .raw = dup };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.raw);
+        unsafe { alloc.free(_.raw); }
         _.raw = &.{};
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Value {
-        const dup = alloc.dupe(u8, _.raw)?;
+        const dup = unsafe { alloc.dupe(u8, _.raw) }?;
         return Value{ .raw = dup };
     }
 
@@ -299,25 +301,24 @@ pub struct AssignmentRef {
 
     /// Format as Git attribute assignment syntax: `attr`, `-attr`, `attr=val`, or `!attr`.
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         switch (_.state) {
-            .set => out.appendSlice(alloc, _.name.asStr())?,
+            .set => out.appendSlice(_.name.asStr())?,
             .unset => {
-                out.append(alloc, '-')?;
-                out.appendSlice(alloc, _.name.asStr())?;
+                out.appendByte('-')?;
+                out.appendSlice(_.name.asStr())?;
             },
             .value => |v| {
-                out.appendSlice(alloc, _.name.asStr())?;
-                out.append(alloc, '=')?;
-                out.appendSlice(alloc, v.asBytes())?;
+                out.appendSlice(_.name.asStr())?;
+                out.appendByte('=')?;
+                out.appendSlice(v.asBytes())?;
             },
             .unspecified => {
-                out.append(alloc, '!')?;
-                out.appendSlice(alloc, _.name.asStr())?;
+                out.appendByte('!')?;
+                out.appendSlice(_.name.asStr())?;
             },
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn eql(other: AssignmentRef): bool {
@@ -381,7 +382,7 @@ pub enum Source {
                 if (git_attr_nosystem) return null;
                 const pfx = system_prefix orelse "/etc";
                 if (std.mem.eql(u8, pfx, "/etc")) {
-                    return alloc.dupe(u8, "/etc/gitattributes")?;
+                    return unsafe { alloc.dupe(u8, "/etc/gitattributes") }?;
                 }
                 return std.fs.path.join(alloc, &.{ pfx, "etc/gitattributes" })?;
             },
@@ -398,7 +399,7 @@ pub enum Source {
                 }
                 return null;
             },
-            Source.Local => alloc.dupe(u8, "info/attributes")?,
+            Source.Local => unsafe { alloc.dupe(u8, "info/attributes") }?,
         };
     }
 }

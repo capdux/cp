@@ -3,6 +3,8 @@ import { strEq } from "cap:ascii";
 import { TsMorphErr } from "./errors.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 /// Entry type for directory listing matching ts-morph RuntimeDirEntry.
 pub struct RuntimeDirEntry {
     name: string = "",
@@ -13,10 +15,10 @@ pub struct RuntimeDirEntry {
 
 /// Normalize backslashes, duplicate slashes, `.` and `..` segments into a standardized POSIX path.
 pub fn standardizePath(alloc: std.mem.Allocator, raw_path: string): ![]u8 {
-    if (raw_path.len == 0) return try alloc.dupe(u8, "/");
+    if (raw_path.len == 0) return try unsafe { alloc.dupe(u8, "/") };
 
-    let normalized = try alloc.alloc(u8, raw_path.len);
-    defer alloc.free(normalized);
+    let normalized = try unsafe { alloc.alloc(u8, raw_path.len) };
+    defer { unsafe { alloc.free(normalized); } }
     let i: usize = 0;
 
     while (i < raw_path.len) : (i += 1) {
@@ -26,8 +28,7 @@ pub fn standardizePath(alloc: std.mem.Allocator, raw_path: string): ![]u8 {
     }
 
     const is_abs = normalized.len > 0 and normalized[0] == '/';
-    let parts = std.ArrayListUnmanaged(string).empty;
-    defer parts.deinit(alloc);
+    let parts = ManagedVec<string>.init(alloc);
 
     let it = std.mem.splitScalar(u8, normalized, '/');
     while (seg := it.next()) {
@@ -36,30 +37,29 @@ pub fn standardizePath(alloc: std.mem.Allocator, raw_path: string): ![]u8 {
             if (parts.items.len > 0 and !strEq(parts.items[parts.items.len - 1], "..")) {
                 * = parts.pop();
             } else if (!is_abs) {
-                try parts.append(alloc, "..");
+                try parts.push("..");
             }
             continue;
         }
-        try parts.append(alloc, seg);
+        try parts.push(seg);
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (is_abs) {
-        try out.append(alloc, '/');
+        try out.appendByte('/');
     }
     let idx: usize = 0;
 
     while (idx < parts.items.len) : (idx += 1) {
 
         const part = parts.items[idx];
-        if (idx > 0) try out.append(alloc, '/');
-        try out.appendSlice(alloc, part);
+        if (idx > 0) try out.appendByte('/');
+        try out.appendSlice(part);
     }
     if (out.items.len == 0) {
-        try out.append(alloc, if (is_abs) '/' else '.');
+        try out.appendByte(if (is_abs) '/' else '.');
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Resolve a path against a base directory (`cwd`), returning a standardized absolute path.
@@ -68,7 +68,7 @@ pub fn resolvePath(alloc: std.mem.Allocator, base_dir: string, target: string): 
         return try standardizePath(alloc, target);
     }
     const combined = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ base_dir, target });
-    defer alloc.free(combined);
+    defer { unsafe { alloc.free(combined); } }
     return try standardizePath(alloc, combined);
 }
 
@@ -77,7 +77,7 @@ pub fn joinPaths(alloc: std.mem.Allocator, a: string, b: string): ![]u8 {
     if (a.len == 0) return try standardizePath(alloc, b);
     if (b.len == 0) return try standardizePath(alloc, a);
     const combined = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ a, b });
-    defer alloc.free(combined);
+    defer { unsafe { alloc.free(combined); } }
     return try standardizePath(alloc, combined);
 }
 
@@ -141,22 +141,20 @@ pub fn isPathAncestor(ancestor: string, descendant: string): bool {
 /// Compute a relative POSIX path from `from_dir` to `to_path`.
 pub fn getRelativePath(alloc: std.mem.Allocator, from_dir: string, to_path: string): string! {
     const norm_from = try standardizePath(alloc, from_dir);
-    defer alloc.free(norm_from);
+    defer { unsafe { alloc.free(norm_from); } }
     const norm_to = try standardizePath(alloc, to_path);
-    defer alloc.free(norm_to);
+    defer { unsafe { alloc.free(norm_to); } }
 
-    let from_parts = std.ArrayListUnmanaged(string).empty;
-    defer from_parts.deinit(alloc);
-    let to_parts = std.ArrayListUnmanaged(string).empty;
-    defer to_parts.deinit(alloc);
+    let from_parts = ManagedVec<string>.init(alloc);
+    let to_parts = ManagedVec<string>.init(alloc);
 
     let it1 = std.mem.splitScalar(u8, norm_from, '/');
     while (s := it1.next()) {
-        if (s.len > 0) try from_parts.append(alloc, s);
+        if (s.len > 0) try from_parts.push(s);
     }
     let it2 = std.mem.splitScalar(u8, norm_to, '/');
     while (s := it2.next()) {
-        if (s.len > 0) try to_parts.append(alloc, s);
+        if (s.len > 0) try to_parts.push(s);
     }
 
     let common: usize = 0;
@@ -165,33 +163,32 @@ pub fn getRelativePath(alloc: std.mem.Allocator, from_dir: string, to_path: stri
         common += 1;
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let up = from_parts.items.len - common;
     let first = true;
     while (up > 0) : (up -= 1) {
-        if (!first) try out.append(alloc, '/');
-        try out.appendSlice(alloc, "..");
+        if (!first) try out.appendByte('/');
+        try out.appendSlice("..");
         first = false;
     }
     let j = common;
     while (j < to_parts.items.len) : (j += 1) {
-        if (!first) try out.append(alloc, '/');
-        try out.appendSlice(alloc, to_parts.items[j]);
+        if (!first) try out.appendByte('/');
+        try out.appendSlice(to_parts.items[j]);
         first = false;
     }
     if (out.items.len == 0) {
-        try out.append(alloc, '.');
+        try out.appendByte('.');
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Compute a TypeScript module specifier (e.g. `./foo`, `../bar/baz`) from `from_file` to `to_file`.
 pub fn getRelativePathAsModuleSpecifier(alloc: std.mem.Allocator, from_file: string, to_file: string): string! {
     const from_dir = getDirName(from_file);
     const rel = try getRelativePath(alloc, from_dir, to_file);
-    defer alloc.free(rel);
+    defer { unsafe { alloc.free(rel); } }
 
     const ext = getExtension(rel);
     let stripped = rel;
@@ -205,7 +202,7 @@ pub fn getRelativePathAsModuleSpecifier(alloc: std.mem.Allocator, from_file: str
     }
 
     if (std.mem.startsWith(u8, stripped, "../") or std.mem.startsWith(u8, stripped, "./") or strEq(stripped, ".")) {
-        return try alloc.dupe(u8, stripped);
+        return try unsafe { alloc.dupe(u8, stripped) };
     }
     return try std.fmt.allocPrint(alloc, "./{s}", .{stripped});
 }
@@ -319,28 +316,28 @@ pub struct InMemoryFileSystemHost {
     case_sensitive: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): InMemoryFileSystemHost! {
-        const root_cwd = try alloc.dupe(u8, "/");
-        errdefer alloc.free(root_cwd);
+        const root_cwd = try unsafe { alloc.dupe(u8, "/") };
+        errdefer { unsafe { alloc.free(root_cwd); } }
         let host = InMemoryFileSystemHost{
             alloc: alloc,
             cwd: root_cwd,
         };
-        const root_dir = try alloc.dupe(u8, "/");
+        const root_dir = try unsafe { alloc.dupe(u8, "/") };
         try host.directories.append(alloc, root_dir);
         return host;
     }
 
     pub fn deinit(*_) {
         for (f of _.files.items) {
-            _.alloc.free(f.path);
-            _.alloc.free(f.content);
+            unsafe { _.alloc.free(f.path); }
+            unsafe { _.alloc.free(f.content); }
         }
         _.files.deinit(_.alloc);
         for (d of _.directories.items) {
-            _.alloc.free(d);
+            unsafe { _.alloc.free(d); }
         }
         _.directories.deinit(_.alloc);
-        _.alloc.free(_.cwd);
+        unsafe { _.alloc.free(_.cwd); }
     }
 
     pub fn isCaseSensitive(): bool {
@@ -353,7 +350,7 @@ pub struct InMemoryFileSystemHost {
 
     pub fn setCurrentDirectory(*_, dir_path: string): !void {
         const norm = try resolvePath(_.alloc, _.cwd, dir_path);
-        _.alloc.free(_.cwd);
+        unsafe { _.alloc.free(_.cwd); }
         _.cwd = norm;
         try _.ensureDirInternal(norm);
     }
@@ -394,36 +391,36 @@ pub struct InMemoryFileSystemHost {
                 try _.ensureDirInternal(parent);
             }
         }
-        const dup = try _.alloc.dupe(u8, norm_dir);
+        const dup = try unsafe { _.alloc.dupe(u8, norm_dir) };
         try _.directories.append(_.alloc, dup);
     }
 
     /// Create a directory and all missing parent directories.
     pub fn mkdirSync(*_, dir_path: string): !void {
         const norm = try resolvePath(_.alloc, _.cwd, dir_path);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         try _.ensureDirInternal(norm);
     }
 
     /// Write a file (creating parent directories automatically).
     pub fn writeFileSync(*_, file_path: string, content: string): !void {
         const norm = try resolvePath(_.alloc, _.cwd, file_path);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         const parent = getDirName(norm);
         try _.ensureDirInternal(parent);
 
         if (idx := _.findFileIndex(norm)) {
-            const new_content = try _.alloc.dupe(u8, content);
-            _.alloc.free(_.files.items[idx].content);
+            const new_content = try unsafe { _.alloc.dupe(u8, content) };
+            unsafe { _.alloc.free(_.files.items[idx].content); }
             _.files.items[idx].content = new_content;
             return;
         }
 
-        const dup_path = try _.alloc.dupe(u8, norm);
-        errdefer _.alloc.free(dup_path);
-        const dup_content = try _.alloc.dupe(u8, content);
-        errdefer _.alloc.free(dup_content);
+        const dup_path = try unsafe { _.alloc.dupe(u8, norm) };
+        errdefer { unsafe { _.alloc.free(dup_path); } }
+        const dup_content = try unsafe { _.alloc.dupe(u8, content) };
+        errdefer { unsafe { _.alloc.free(dup_content); } }
         try _.files.append(_.alloc, VirtualFile{
             .path = dup_path,
             .content = dup_content,
@@ -433,7 +430,7 @@ pub struct InMemoryFileSystemHost {
     /// Read a file's contents synchronously. Returns FileNotFoundError if absent.
     pub fn readFileSync(file_path: string): TsMorphErr!string {
         const norm = resolvePath(_.alloc, _.cwd, file_path) catch return TsMorphErr.OutOfMemory;
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         if (idx := _.findFileIndex(norm)) {
             return _.files.items[idx].content;
         }
@@ -443,26 +440,26 @@ pub struct InMemoryFileSystemHost {
     /// Check if a file exists at `file_path`.
     pub fn fileExistsSync(file_path: string): bool {
         const norm = resolvePath(_.alloc, _.cwd, file_path) catch return false;
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         return _.findFileIndex(norm) != null;
     }
 
     /// Check if a directory exists at `dir_path`.
     pub fn directoryExistsSync(dir_path: string): bool {
         const norm = resolvePath(_.alloc, _.cwd, dir_path) catch return false;
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         return _.findDirIndex(norm) != null;
     }
 
     /// Delete a file or directory (recursively for directories).
     pub fn deleteSync(*_, target_path: string): !void {
         const norm = try resolvePath(_.alloc, _.cwd, target_path);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         if (idx := _.findFileIndex(norm)) {
             const f = _.files.orderedRemove(idx);
-            _.alloc.free(f.path);
-            _.alloc.free(f.content);
+            unsafe { _.alloc.free(f.path); }
+            unsafe { _.alloc.free(f.content); }
             return;
         }
 
@@ -472,8 +469,8 @@ pub struct InMemoryFileSystemHost {
             while (i < _.files.items.len) {
                 if (isPathAncestor(norm, _.files.items[i].path)) {
                     const f = _.files.orderedRemove(i);
-                    _.alloc.free(f.path);
-                    _.alloc.free(f.content);
+                    unsafe { _.alloc.free(f.path); }
+                    unsafe { _.alloc.free(f.content); }
                 } else {
                     i += 1;
                 }
@@ -483,7 +480,7 @@ pub struct InMemoryFileSystemHost {
             while (d < _.directories.items.len) {
                 if (_.pathEq(_.directories.items[d], norm) or isPathAncestor(norm, _.directories.items[d])) {
                     const dp = _.directories.orderedRemove(d);
-                    _.alloc.free(dp);
+                    unsafe { _.alloc.free(dp); }
                 } else {
                     d += 1;
                 }
@@ -497,13 +494,13 @@ pub struct InMemoryFileSystemHost {
     /// Copy a file or directory tree from `src_path` to `dest_path`.
     pub fn copySync(*_, src_path: string, dest_path: string): !void {
         const norm_src = try resolvePath(_.alloc, _.cwd, src_path);
-        defer _.alloc.free(norm_src);
+        defer { unsafe { _.alloc.free(norm_src); } }
         const norm_dest = try resolvePath(_.alloc, _.cwd, dest_path);
-        defer _.alloc.free(norm_dest);
+        defer { unsafe { _.alloc.free(norm_dest); } }
 
         if (idx := _.findFileIndex(norm_src)) {
-            const content_copy = try _.alloc.dupe(u8, _.files.items[idx].content);
-            defer _.alloc.free(content_copy);
+            const content_copy = try unsafe { _.alloc.dupe(u8, _.files.items[idx].content) };
+            defer { unsafe { _.alloc.free(content_copy); } }
             try _.writeFileSync(norm_dest, content_copy);
             return;
         }
@@ -511,23 +508,22 @@ pub struct InMemoryFileSystemHost {
         if (_.findDirIndex(norm_src) != null) {
             try _.ensureDirInternal(norm_dest);
             // Collect files to copy first to avoid mutating while iterating
-            let to_copy = std.ArrayListUnmanaged(usize).empty;
-            defer to_copy.deinit(_.alloc);
+            let to_copy = ManagedVec<usize>.init(_.alloc);
             let i: usize = 0;
 
             while (i < _.files.items.len) : (i += 1) {
 
                 const f = _.files.items[i];
                 if (isPathAncestor(norm_src, f.path)) {
-                    try to_copy.append(_.alloc, i);
+                    try to_copy.push(i);
                 }
             }
             for (fi of to_copy.items) {
                 const rel = _.files.items[fi].path[norm_src.len..];
                 const new_path = try std.fmt.allocPrint(_.alloc, "{s}{s}", .{ norm_dest, rel });
-                defer _.alloc.free(new_path);
-                const content_copy = try _.alloc.dupe(u8, _.files.items[fi].content);
-                defer _.alloc.free(content_copy);
+                defer { unsafe { _.alloc.free(new_path); } }
+                const content_copy = try unsafe { _.alloc.dupe(u8, _.files.items[fi].content) };
+                defer { unsafe { _.alloc.free(content_copy); } }
                 try _.writeFileSync(new_path, content_copy);
             }
             return;
@@ -545,7 +541,7 @@ pub struct InMemoryFileSystemHost {
     /// Read immediate entries (files and subdirectories) of `dir_path`.
     pub fn readDirSync(alloc: std.mem.Allocator, dir_path: string): ![]RuntimeDirEntry {
         const norm = try resolvePath(_.alloc, _.cwd, dir_path);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         if (_.findDirIndex(norm) == null) {
             return TsMorphErr.DirectoryNotFoundError;
@@ -588,13 +584,13 @@ pub struct InMemoryFileSystemHost {
                 if (pat.len > 0 and pat[0] == '!') {
                     const neg = pat[1..];
                     const norm_neg = try resolvePath(_.alloc, _.cwd, neg);
-                    defer _.alloc.free(norm_neg);
+                    defer { unsafe { _.alloc.free(norm_neg); } }
                     if (matchGlob(norm_neg, f.path) or matchGlob(neg, f.path)) {
                         included = false;
                     }
                 } else {
                     const norm_pat = try resolvePath(_.alloc, _.cwd, pat);
-                    defer _.alloc.free(norm_pat);
+                    defer { unsafe { _.alloc.free(norm_pat); } }
                     if (matchGlob(norm_pat, f.path) or matchGlob(pat, f.path)) {
                         included = true;
                     }
@@ -619,7 +615,7 @@ pub struct InMemoryFileSystemHost {
 
     /// Collect all file paths stored in the VFS.
     pub fn getAllFilePaths(alloc: std.mem.Allocator): ![]string {
-        let out = try alloc.alloc(string, _.files.items.len);
+        let out = try unsafe { alloc.alloc(string, _.files.items.len) };
         let i: usize = 0;
 
         while (i < _.files.items.len) : (i += 1) {
@@ -632,7 +628,7 @@ pub struct InMemoryFileSystemHost {
 
     /// Collect all directory paths stored in the VFS.
     pub fn getAllDirectoryPaths(alloc: std.mem.Allocator): ![]string {
-        let out = try alloc.alloc(string, _.directories.items.len);
+        let out = try unsafe { alloc.alloc(string, _.directories.items.len) };
         let i: usize = 0;
 
         while (i < _.directories.items.len) : (i += 1) {

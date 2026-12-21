@@ -54,7 +54,7 @@ pub struct FSWatcher {
 
     pub fn deinit(*_) {
         _.close();
-        _.sb.alloc.free(_.target_path);
+        unsafe { _.sb.alloc.free(_.target_path); }
         _.target_path = &.{};
     }
 
@@ -142,18 +142,18 @@ pub struct FSWatcher {
     /// Return the relative filename of an event relative to the watched target
     pub fn relativeEventName(alloc: std.mem.Allocator, event_path: []const u8): ([]u8)! {
         if (std.mem.eql(u8, event_path, _.target_path)) {
-            return alloc.dupe(u8, basename(event_path));
+            return unsafe { alloc.dupe(u8, basename(event_path)) };
         }
         if (std.mem.eql(u8, _.target_path, "/")) {
             if (event_path.len > 1 && event_path[0] == SEP) {
-                return alloc.dupe(u8, event_path[1..event_path.len]);
+                return unsafe { alloc.dupe(u8, event_path[1..event_path.len]) };
             }
-            return alloc.dupe(u8, event_path);
+            return unsafe { alloc.dupe(u8, event_path) };
         }
         if (std.mem.startsWith(u8, event_path, _.target_path) && event_path.len > _.target_path.len + 1) {
-            return alloc.dupe(u8, event_path[(_.target_path.len + 1)..event_path.len]);
+            return unsafe { alloc.dupe(u8, event_path[(_.target_path.len + 1)..event_path.len]) };
         }
-        return alloc.dupe(u8, basename(event_path));
+        return unsafe { alloc.dupe(u8, basename(event_path)) };
     }
 }
 
@@ -207,7 +207,7 @@ pub struct StatWatcher {
 
     pub fn deinit(*_) {
         _.stop();
-        _.sb.alloc.free(_.path);
+        unsafe { _.sb.alloc.free(_.path); }
         _.path = &.{};
     }
 

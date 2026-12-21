@@ -5,6 +5,8 @@
 // Ported from `minijinja@3.1.0/src/filters.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { isSpace, isAlpha, isAlnum, toLowerByte, toUpperByte } from "cap:ascii";
 import { MjError, ErrorKind, Result } from "./error.cp";
@@ -84,7 +86,7 @@ pub fn filterTrim(alloc: std.mem.Allocator, val: Value, args: []const Value): Re
     if (err := sa.expectMaxPos(1)) return Result(Value){ .Err = err };
 
     const s = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
 
     const chars_opt = sa.getStrArg(0, "chars");
     let start: usize = 0;
@@ -97,7 +99,7 @@ pub fn filterTrim(alloc: std.mem.Allocator, val: Value, args: []const Value): Re
         while (start < end && isSpace(s[start])) : (start += 1) {}
         while (end > start && isSpace(s[end - 1])) : (end -= 1) {}
     }
-    const trimmed = alloc.dupe(u8, s[start..end]) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
+    const trimmed = unsafe { alloc.dupe(u8, s[start..end]) } catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     return Result(Value){ .Ok = Value.fromStrTake(trimmed) };
 }
 
@@ -120,24 +122,24 @@ pub fn filterReplace(alloc: std.mem.Allocator, val: Value, args: []const Value):
     const max_count: usize? = sa.getUsizeArg(2, "count");
 
     const src = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(src);
+    defer { unsafe { alloc.free(src); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     if (from_str.len == 0) {
         // Insert `to_str` between every byte (and at start/end) up to max_count
         let replaced: usize = 0;
         let i: usize = 0;
         while (i <= src.len) : (i += 1) {
             if (max_count == null || replaced < max_count.?) {
-                out.appendSlice(alloc, to_str) catch {
-                    out.deinit(alloc);
+                out.appendSlice(to_str) catch {
+                    out.deinit();
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 replaced += 1;
             }
             if (i < src.len) {
-                out.append(alloc, src[i]) catch {
-                    out.deinit(alloc);
+                out.appendByte(src[i]) catch {
+                    out.deinit();
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -147,27 +149,27 @@ pub fn filterReplace(alloc: std.mem.Allocator, val: Value, args: []const Value):
         let replaced: usize = 0;
         while (pos <= src.len) {
             if (max_count != null && replaced >= max_count.?) {
-                out.appendSlice(alloc, src[pos..]) catch {
-                    out.deinit(alloc);
+                out.appendSlice(src[pos..]) catch {
+                    out.deinit();
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 break;
             }
             const found_opt = indexOfSlice(src[pos..], from_str);
             if (found_opt == null) {
-                out.appendSlice(alloc, src[pos..]) catch {
-                    out.deinit(alloc);
+                out.appendSlice(src[pos..]) catch {
+                    out.deinit();
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 break;
             }
             const rel = found_opt.?;
-            out.appendSlice(alloc, src[pos .. pos + rel]) catch {
-                out.deinit(alloc);
+            out.appendSlice(src[pos .. pos + rel]) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            out.appendSlice(alloc, to_str) catch {
-                out.deinit(alloc);
+            out.appendSlice(to_str) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             pos += rel + from_str.len;
@@ -175,8 +177,8 @@ pub fn filterReplace(alloc: std.mem.Allocator, val: Value, args: []const Value):
         }
     }
 
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = if (val.isSafe()) Value.fromSafeStrTake(owned) else Value.fromStrTake(owned) };
@@ -189,7 +191,7 @@ pub fn filterSplit(alloc: std.mem.Allocator, val: Value, args: []const Value): R
     if (err := sa.expectMaxPos(2)) return Result(Value){ .Err = err };
 
     const src = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(src);
+    defer { unsafe { alloc.free(src); } }
 
     const sep_opt = sa.getStrArg(0, "sep");
     const maxsplit_opt = sa.getUsizeArg(1, "maxsplit");
@@ -199,7 +201,7 @@ pub fn filterSplit(alloc: std.mem.Allocator, val: Value, args: []const Value): R
         if (sep.len == 0) {
             unsafe {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
             return Result(Value){ .Err = MjError.invalidOperation("split separator cannot be empty") };
         }
@@ -210,14 +212,14 @@ pub fn filterSplit(alloc: std.mem.Allocator, val: Value, args: []const Value): R
                 const v = Value.fromStrOwned(alloc, src[pos..]) catch {
                     unsafe {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     seq.push(alloc, v) catch {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -228,14 +230,14 @@ pub fn filterSplit(alloc: std.mem.Allocator, val: Value, args: []const Value): R
                 const v = Value.fromStrOwned(alloc, src[pos..]) catch {
                     unsafe {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     seq.push(alloc, v) catch {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -245,14 +247,14 @@ pub fn filterSplit(alloc: std.mem.Allocator, val: Value, args: []const Value): R
             const v = Value.fromStrOwned(alloc, src[pos .. pos + rel]) catch {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 seq.push(alloc, v) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -272,14 +274,14 @@ pub fn filterSplit(alloc: std.mem.Allocator, val: Value, args: []const Value): R
                 const v = Value.fromStrOwned(alloc, src[pos..end]) catch {
                     unsafe {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     seq.push(alloc, v) catch {
                         seq.deinit(alloc);
-                        alloc.destroy(seq);
+                        unsafe { alloc.destroy(seq); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -290,14 +292,14 @@ pub fn filterSplit(alloc: std.mem.Allocator, val: Value, args: []const Value): R
             const v = Value.fromStrOwned(alloc, src[start..pos]) catch {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 seq.push(alloc, v) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -311,7 +313,7 @@ pub fn filterSplit(alloc: std.mem.Allocator, val: Value, args: []const Value): R
 pub fn filterLines(alloc: std.mem.Allocator, val: Value, args: []const Value): Result(Value) {
     if (args.len > 0) return Result(Value){ .Err = MjError.tooManyArguments("lines takes no arguments") };
     const src = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(src);
+    defer { unsafe { alloc.free(src); } }
 
     const seq = SeqData.create(alloc) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     let pos: usize = 0;
@@ -323,14 +325,14 @@ pub fn filterLines(alloc: std.mem.Allocator, val: Value, args: []const Value): R
         const line_v = Value.fromStrOwned(alloc, src[pos..content_end]) catch {
             unsafe {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         unsafe {
             seq.push(alloc, line_v) catch {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -347,14 +349,14 @@ pub fn filterIndent(alloc: std.mem.Allocator, val: Value, args: []const Value): 
     if (err := sa.expectMaxPos(3)) return Result(Value){ .Err = err };
 
     let prefix_owned: ([]u8)? = null;
-    defer if (p := prefix_owned) alloc.free(p);
+    defer if (p := prefix_owned) unsafe { alloc.free(p); }
 
     let prefix: []const u8 = "    ";
     if (w_val := sa.getValueArg(0, "width")) {
         if (ps := w_val.asStr()) {
             prefix = ps;
         } else if (wn := w_val.asUsize()) {
-            const buf = alloc.alloc(u8, wn) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
+            const buf = unsafe { alloc.alloc(u8, wn) } catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             @memset(buf, ' ');
             prefix_owned = buf;
             prefix = buf;
@@ -364,9 +366,9 @@ pub fn filterIndent(alloc: std.mem.Allocator, val: Value, args: []const Value): 
     const indent_blank = sa.getBoolArg(2, "blank") ?? false;
 
     const src = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(src);
+    defer { unsafe { alloc.free(src); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let line_num: usize = 0;
     let pos: usize = 0;
     while (pos <= src.len) {
@@ -377,18 +379,18 @@ pub fn filterIndent(alloc: std.mem.Allocator, val: Value, args: []const Value): 
         const is_blank = line.len == 0 || (line.len == 1 && line[0] == '\r');
         const should_indent = (line_num > 0 || indent_first) && (!is_blank || indent_blank);
         if (should_indent) {
-            out.appendSlice(alloc, prefix) catch {
-                out.deinit(alloc);
+            out.appendSlice(prefix) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
-        out.appendSlice(alloc, line) catch {
-            out.deinit(alloc);
+        out.appendSlice(line) catch {
+            out.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         if (end < src.len) {
-            out.append(alloc, '\n') catch {
-                out.deinit(alloc);
+            out.appendByte('\n') catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             pos = end + 1;
@@ -398,8 +400,8 @@ pub fn filterIndent(alloc: std.mem.Allocator, val: Value, args: []const Value): 
         }
     }
 
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = Value.fromStrTake(owned) };
@@ -409,54 +411,54 @@ pub fn filterIndent(alloc: std.mem.Allocator, val: Value, args: []const Value): 
 pub fn filterUrlencode(alloc: std.mem.Allocator, val: Value, args: []const Value): Result(Value) {
     if (args.len > 0) return Result(Value){ .Err = MjError.tooManyArguments("urlencode takes no arguments") };
     if (entries := val.asMapEntries()) {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < entries.len) : (i += 1) {
-            if (i > 0) out.append(alloc, '&') catch {
-                out.deinit(alloc);
+            if (i > 0) out.appendByte('&') catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             const ks = coerceToStringAlloc(alloc, entries[i].key) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            defer alloc.free(ks);
+            defer { unsafe { alloc.free(ks); } }
             const kenc = urlEncodeAlloc(alloc, ks) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            defer alloc.free(kenc);
+            defer { unsafe { alloc.free(kenc); } }
             const vs = coerceToStringAlloc(alloc, entries[i].val) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            defer alloc.free(vs);
+            defer { unsafe { alloc.free(vs); } }
             const venc = urlEncodeAlloc(alloc, vs) catch {
-                out.deinit(alloc);
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            defer alloc.free(venc);
-            out.appendSlice(alloc, kenc) catch {
-                out.deinit(alloc);
+            defer { unsafe { alloc.free(venc); } }
+            out.appendSlice(kenc) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            out.append(alloc, '=') catch {
-                out.deinit(alloc);
+            out.appendByte('=') catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            out.appendSlice(alloc, venc) catch {
-                out.deinit(alloc);
+            out.appendSlice(venc) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
-        const owned = out.toOwnedSlice(alloc) catch {
-            out.deinit(alloc);
+        const owned = out.toOwnedSlice() catch {
+            out.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         return Result(Value){ .Ok = Value.fromStrTake(owned) };
     }
     const s = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     const enc = urlEncodeAlloc(alloc, s) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     return Result(Value){ .Ok = Value.fromStrTake(enc) };
 }
@@ -469,7 +471,7 @@ pub fn filterEscape(alloc: std.mem.Allocator, val: Value, args: []const Value): 
         return Result(Value){ .Ok = cloned };
     }
     const s = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     const esc = escapeHtmlAlloc(alloc, s) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     return Result(Value){ .Ok = Value.fromSafeStrTake(esc) };
 }
@@ -491,7 +493,7 @@ pub fn filterString(alloc: std.mem.Allocator, val: Value, args: []const Value): 
 /// Applies Python `%`-style formatting (`{{ "Hi %s!" | format("CP") }}`).
 pub fn filterFormat(alloc: std.mem.Allocator, val: Value, args: []const Value): Result(Value) {
     const fmt_s = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(fmt_s);
+    defer { unsafe { alloc.free(fmt_s); } }
     const res = formatPrintfAlloc(alloc, fmt_s, args);
     if (res.isErr()) return Result(Value){ .Err = res.unwrapErr() };
     return Result(Value){ .Ok = Value.fromStrTake(res.unwrap()) };
@@ -508,10 +510,10 @@ pub fn filterTruncate(alloc: std.mem.Allocator, val: Value, args: []const Value)
     const end_str = sa.getStrArg(2, "end") ?? "...";
 
     const s = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
 
     if (s.len <= max_len) {
-        const dup = alloc.dupe(u8, s) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
+        const dup = unsafe { alloc.dupe(u8, s) } catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         return Result(Value){ .Ok = Value.fromStrTake(dup) };
     }
     const target = if (max_len > end_str.len) max_len - end_str.len else 0;
@@ -520,17 +522,17 @@ pub fn filterTruncate(alloc: std.mem.Allocator, val: Value, args: []const Value)
         while (cut > 0 && !isSpace(s[cut])) : (cut -= 1) {}
         if (cut == 0) cut = target;
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    out.appendSlice(alloc, s[0..cut]) catch {
-        out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice(s[0..cut]) catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
-    out.appendSlice(alloc, end_str) catch {
-        out.deinit(alloc);
+    out.appendSlice(end_str) catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = Value.fromStrTake(owned) };
@@ -544,35 +546,35 @@ pub fn filterCenter(alloc: std.mem.Allocator, val: Value, args: []const Value): 
     const width = sa.getUsizeArg(0, "width") ?? 80;
 
     const s = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     if (s.len >= width) {
-        const dup = alloc.dupe(u8, s) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
+        const dup = unsafe { alloc.dupe(u8, s) } catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         return Result(Value){ .Ok = Value.fromStrTake(dup) };
     }
     const total_pad = width - s.len;
     const left_pad = total_pad / 2;
     const right_pad = total_pad - left_pad;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < left_pad) : (i += 1) {
-        out.append(alloc, ' ') catch {
-            out.deinit(alloc);
+        out.appendByte(' ') catch {
+            out.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
     }
-    out.appendSlice(alloc, s) catch {
-        out.deinit(alloc);
+    out.appendSlice(s) catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     let j: usize = 0;
     while (j < right_pad) : (j += 1) {
-        out.append(alloc, ' ') catch {
-            out.deinit(alloc);
+        out.appendByte(' ') catch {
+            out.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
     }
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = Value.fromStrTake(owned) };
@@ -582,9 +584,9 @@ pub fn filterCenter(alloc: std.mem.Allocator, val: Value, args: []const Value): 
 pub fn filterStriptags(alloc: std.mem.Allocator, val: Value, args: []const Value): Result(Value) {
     if (args.len > 0) return Result(Value){ .Err = MjError.tooManyArguments("striptags takes no arguments") };
     const s = coerceToStringAlloc(alloc, val) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let in_tag = false;
     let last_ws = true;
     let i: usize = 0;
@@ -601,15 +603,15 @@ pub fn filterStriptags(alloc: std.mem.Allocator, val: Value, args: []const Value
         if (in_tag) continue;
         if (isSpace(b)) {
             if (!last_ws) {
-                out.append(alloc, ' ') catch {
-                    out.deinit(alloc);
+                out.appendByte(' ') catch {
+                    out.deinit();
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 last_ws = true;
             }
         } else {
-            out.append(alloc, b) catch {
-                out.deinit(alloc);
+            out.appendByte(b) catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             last_ws = false;
@@ -618,8 +620,8 @@ pub fn filterStriptags(alloc: std.mem.Allocator, val: Value, args: []const Value
     while (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
         * = out.pop();
     }
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = Value.fromStrTake(owned) };

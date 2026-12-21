@@ -151,7 +151,7 @@ fn writeCompoundCss(alloc: std.mem.Allocator, comp: *const CompoundSelector, out
 fn writeNthCss(alloc: std.mem.Allocator, nth: NthExpr, out: *std.ArrayListUnmanaged(u8)): !void {
     if (nth.a == 0) {
         const s = try std.fmt.allocPrint(alloc, "{d}", .{nth.b});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
         return;
     }
@@ -169,16 +169,16 @@ fn writeNthCss(alloc: std.mem.Allocator, nth: NthExpr, out: *std.ArrayListUnmana
         try out.appendSlice(alloc, "-n");
     } else {
         const a_s = try std.fmt.allocPrint(alloc, "{d}n", .{nth.a});
-        defer alloc.free(a_s);
+        defer { unsafe { alloc.free(a_s); } }
         try out.appendSlice(alloc, a_s);
     }
     if (nth.b > 0) {
         const b_s = try std.fmt.allocPrint(alloc, "+{d}", .{nth.b});
-        defer alloc.free(b_s);
+        defer { unsafe { alloc.free(b_s); } }
         try out.appendSlice(alloc, b_s);
     } else if (nth.b < 0) {
         const b_s = try std.fmt.allocPrint(alloc, "{d}", .{nth.b});
-        defer alloc.free(b_s);
+        defer { unsafe { alloc.free(b_s); } }
         try out.appendSlice(alloc, b_s);
     }
 }

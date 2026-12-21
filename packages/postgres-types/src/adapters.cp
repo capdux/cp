@@ -7,6 +7,8 @@
 // - `BitVec` (`bit_vec_06.rs` .. `bit_vec_09.rs`)
 // - `SmolStr` (`smol_str_01.rs`)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     IsNull,
     ByteBuf,
@@ -352,8 +354,8 @@ pub struct GeoLineString {
 
     pub fn toSql(alloc: std.mem.Allocator, ty: Type, out: *ByteBuf): !IsNull {
         if (!GeoLineString.accepts(ty)) return error.WrongType;
-        let pts = try alloc.alloc(Point, _.points.items.len);
-        defer alloc.free(pts);
+        let pts = try unsafe { alloc.alloc(Point, _.points.items.len) };
+        defer { unsafe { alloc.free(pts); } }
         for (i of 0.._.points.items.len) {
             pts[i] = Point { x_val: _.points.items[i].x, y_val: _.points.items[i].y };
         }
@@ -413,8 +415,8 @@ pub struct BitVec {
     pub data: std.ArrayList(u8),
 
     pub static fn fromBytes(alloc: std.mem.Allocator, bit_len: usize, bytes: []const u8): !BitVec {
-        let list = std.ArrayList(u8).empty;
-        try list.appendSlice(alloc, bytes);
+        let list = OwnedBytes.init(alloc);
+        try list.appendSlice(bytes);
         return BitVec { alloc: alloc, bit_len: bit_len, data: list };
     }
 
@@ -467,14 +469,14 @@ pub struct SmolStr {
         if (s.len <= 24) {
             @memcpy(out.inline_buf[0..s.len], s);
         } else {
-            out.heap_buf = try alloc.dupe(u8, s);
+            out.heap_buf = try unsafe { alloc.dupe(u8, s) };
         }
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (hb := _.heap_buf) {
-            alloc.free(hb);
+            unsafe { alloc.free(hb); }
             _.heap_buf = null;
         }
     }

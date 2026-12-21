@@ -177,7 +177,7 @@ pub struct Tree {
         id: ObjectId,
         num_entries: u32?,
     ): !Tree {
-        const owned = try alloc.dupe(u8, name_slice);
+        const owned = try unsafe { alloc.dupe(u8, name_slice) };
         return Tree{
             name: owned,
             id: id,
@@ -195,7 +195,7 @@ pub struct Tree {
         }
         _.children.deinit(alloc);
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         _.name = emptyMutBytes();
     }

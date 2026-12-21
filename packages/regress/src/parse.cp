@@ -1,5 +1,7 @@
 // packages/regress/src/parse.cp — Full ECMAScript Regular Expression parser (mirrors regress::parse)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Interval,
     CodePointSet,
@@ -114,9 +116,8 @@ struct RegexParser {
             return first;
         }
 
-        let alts = std.ArrayListUnmanaged(IrId).empty;
-        defer alts.deinit(_.arena.allocator);
-        alts.append(_.arena.allocator, first.id) catch {
+        let alts = ManagedVec<IrId>.init(_.arena.allocator);
+        alts.push(first.id) catch {
             return NodeParseResult.fail(CompileError.init(.OutOfMemory, "out of memory", _.pos));
         };
 
@@ -124,7 +125,7 @@ struct RegexParser {
             _.pos += 1;
             const next = _.parseAlternative(depth + 1);
             if (next.err != null) return next;
-            alts.append(_.arena.allocator, next.id) catch {
+            alts.push(next.id) catch {
                 return NodeParseResult.fail(CompileError.init(.OutOfMemory, "out of memory", _.pos));
             };
         }
@@ -143,15 +144,14 @@ struct RegexParser {
     }
 
     fn parseAlternative(*_, depth: usize): NodeParseResult {
-        let terms = std.ArrayListUnmanaged(IrId).empty;
-        defer terms.deinit(_.arena.allocator);
+        let terms = ManagedVec<IrId>.init(_.arena.allocator);
 
         while (_.pos < _.pattern.len) {
             const c = _.pattern[_.pos];
             if (c == '|' or c == ')') break;
             const term = _.parseTerm(depth + 1);
             if (term.err != null) return term;
-            terms.append(_.arena.allocator, term.id) catch {
+            terms.push(term.id) catch {
                 return NodeParseResult.fail(CompileError.init(.OutOfMemory, "out of memory", _.pos));
             };
         }

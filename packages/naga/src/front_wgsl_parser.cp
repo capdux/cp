@@ -2,6 +2,8 @@
 // Ported from `naga-31.0.1/src/front/wgsl/parse/mod.rs` and `naga-31.0.1/src/front/wgsl/index.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span } from "./span.cp";
 import { Handle, Arena } from "./arena.cp";
 import { SymbolTable } from "./front_common.cp";
@@ -333,9 +335,8 @@ pub struct Index {
     /// Generates an `Index` for `tu`, performing cycle detection and topological sorting.
     static fn generate(allocator: std.mem.Allocator, tu: *const TranslationUnit): ParseResult(Index)! {
         const count = tu.decls.len();
-        let globals = std.ArrayListUnmanaged(GlobalNameEntry).empty;
-        defer globals.deinit(allocator);
-        try globals.ensureTotalCapacity(allocator, count);
+        let globals = ManagedVec<GlobalNameEntry>.init(allocator);
+        try globals.reserve(count);
 
         let idx: usize = 0;
         while (idx < count) {
@@ -349,7 +350,7 @@ pub struct Index {
                         return .Err(.Redefinition { previous: prev_span, current: ident.span });
                     }
                 }
-                try globals.append(allocator, GlobalNameEntry{ name: ident.name, handle: handle });
+                try globals.push(GlobalNameEntry{ name: ident.name, handle: handle });
             }
             idx += 1;
         }
@@ -381,12 +382,12 @@ pub struct DependencySolver {
         tu: *const TranslationUnit,
     ): DependencySolver! {
         const len = tu.decls.len();
-        const visited = try allocator.alloc(bool, len);
-        errdefer allocator.free(visited);
+        const visited = try unsafe { allocator.alloc(bool, len) };
+        errdefer { unsafe { allocator.free(visited); } }
         @memset(visited, false);
 
-        const temp_visited = try allocator.alloc(bool, len);
-        errdefer allocator.free(temp_visited);
+        const temp_visited = try unsafe { allocator.alloc(bool, len) };
+        errdefer { unsafe { allocator.free(temp_visited); } }
         @memset(temp_visited, false);
 
         return DependencySolver{
@@ -402,8 +403,8 @@ pub struct DependencySolver {
     }
 
     fn deinit(*_) {
-        _.allocator.free(_.visited);
-        _.allocator.free(_.temp_visited);
+        unsafe { _.allocator.free(_.visited); }
+        unsafe { _.allocator.free(_.temp_visited); }
         _.path.deinit(_.allocator);
         _.out.deinit(_.allocator);
         _.cycle_edges.deinit(_.allocator);
@@ -953,8 +954,7 @@ pub struct Parser {
 
     fn unaryExpression(*_, lexer: *Lexer, ctx: *ParsingContext): Handle(Expression)! {
         try _.pushRuleSpan(.UnaryExpr, lexer);
-        let ops = std.ArrayListUnmanaged(UnaryOpEntry).empty;
-        defer ops.deinit(ctx.allocator);
+        let ops = ManagedVec<UnaryOpEntry>.init(ctx.allocator);
 
         let expr: Handle(Expression) = Handle(Expression).fromUsize(0);
         while (true) {
@@ -962,11 +962,11 @@ pub struct Parser {
             let pushed = false;
             switch (ts.token) {
                 .Operation(c) => {
-                    if (c == '-') { try ops.append(ctx.allocator, UnaryOpEntry{ op: .Negate, span: ts.span }); pushed = true; }
-                    else if (c == '!') { try ops.append(ctx.allocator, UnaryOpEntry{ op: .LogicalNot, span: ts.span }); pushed = true; }
-                    else if (c == '~') { try ops.append(ctx.allocator, UnaryOpEntry{ op: .BitwiseNot, span: ts.span }); pushed = true; }
-                    else if (c == '*') { try ops.append(ctx.allocator, UnaryOpEntry{ op: .Deref, span: ts.span }); pushed = true; }
-                    else if (c == '&') { try ops.append(ctx.allocator, UnaryOpEntry{ op: .AddrOf, span: ts.span }); pushed = true; }
+                    if (c == '-') { try ops.push(UnaryOpEntry{ op: .Negate, span: ts.span }); pushed = true; }
+                    else if (c == '!') { try ops.push(UnaryOpEntry{ op: .LogicalNot, span: ts.span }); pushed = true; }
+                    else if (c == '~') { try ops.push(UnaryOpEntry{ op: .BitwiseNot, span: ts.span }); pushed = true; }
+                    else if (c == '*') { try ops.push(UnaryOpEntry{ op: .Deref, span: ts.span }); pushed = true; }
+                    else if (c == '&') { try ops.push(UnaryOpEntry{ op: .AddrOf, span: ts.span }); pushed = true; }
                 },
                 else => {},
             }
@@ -1354,8 +1354,7 @@ pub struct Parser {
         const condition = try _.expression(lexer, ctx);
         const accept = (try _.block(lexer, ctx, brace_nesting_level)).block;
 
-        let elsif_stack = std.ArrayListUnmanaged(ElsifEntry).empty;
-        defer elsif_stack.deinit(ctx.allocator);
+        let elsif_stack = ManagedVec<ElsifEntry>.init(ctx.allocator);
 
         let elseif_span_start = lexer.startByteOffset();
         let reject = Block.init();
@@ -1368,7 +1367,7 @@ pub struct Parser {
             }
             const other_cond = try _.expression(lexer, ctx);
             const other_blk = try _.block(lexer, ctx, brace_nesting_level);
-            try elsif_stack.append(ctx.allocator, ElsifEntry{
+            try elsif_stack.push(ElsifEntry{
                 span_start: elseif_span_start, condition: other_cond, accept: other_blk.block,
             });
             elseif_span_start = lexer.startByteOffset();
@@ -1393,10 +1392,10 @@ pub struct Parser {
         const brace_span = try lexer.expectSpan(.Paren('{'));
         const nested_level = try _.increaseBraceNesting(brace_nesting_level, brace_span);
 
-        let cases = std.ArrayListUnmanaged(SwitchCase).empty;
+        let cases = ManagedVec<SwitchCase>.init(ctx.allocator);
         errdefer {
             for (*c of cases.items) c.deinit(ctx.allocator);
-            cases.deinit(ctx.allocator);
+            cases.deinit();
         }
 
         while (true) {
@@ -1411,7 +1410,7 @@ pub struct Parser {
                             last_val = sv;
                             break;
                         }
-                        try cases.append(ctx.allocator, SwitchCase{ value: sv, body: Block.init(), fall_through: true });
+                        try cases.push(SwitchCase{ value: sv, body: Block.init(), fall_through: true });
                     } else {
                         last_val = sv;
                         break;
@@ -1419,11 +1418,11 @@ pub struct Parser {
                 }
                 * = try lexer.nextIf(.Separator(':'));
                 const body_res = try _.block(lexer, ctx, nested_level);
-                try cases.append(ctx.allocator, SwitchCase{ value: last_val, body: body_res.block, fall_through: false });
+                try cases.push(SwitchCase{ value: last_val, body: body_res.block, fall_through: false });
             } else if (ts.token.eql(.Word("default"))) {
                 * = try lexer.nextIf(.Separator(':'));
                 const body_res = try _.block(lexer, ctx, nested_level);
-                try cases.append(ctx.allocator, SwitchCase{ value: .Default, body: body_res.block, fall_through: false });
+                try cases.push(SwitchCase{ value: .Default, body: body_res.block, fall_through: false });
             } else if (ts.token.eql(.Paren('}'))) {
                 break;
             } else {
@@ -1760,10 +1759,10 @@ pub struct Parser {
         defer ctx.local_table.popScope();
         ctx.local_table.reduceLookupScope();
 
-        let args = std.ArrayListUnmanaged(FunctionArgument).empty;
+        let args = ManagedVec<FunctionArgument>.init(allocator);
         errdefer {
             for (*a of args.items) a.deinit(allocator);
-            args.deinit(allocator);
+            args.deinit();
         }
 
         try lexer.expect(.Paren('('));
@@ -1778,7 +1777,7 @@ pub struct Parser {
             try lexer.expect(.Separator(':'));
             const param_ty = try _.typeSpecifier(lexer, &ctx);
             const handle = try ctx.declareLocal(_, param_name);
-            try args.append(allocator, FunctionArgument{
+            try args.push(FunctionArgument{
                 name: param_name, ty: param_ty, binding: binding, handle: handle,
             });
             ready = try lexer.nextIf(.Separator(','));

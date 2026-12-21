@@ -6,6 +6,8 @@ import { strEq } from "cap:ascii";
 import { eqlIgnoreCase, containsStr, appendEscapedJsonString, currentTimeMs } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum LogLevel {
     Debug,
     Info,
@@ -56,22 +58,21 @@ pub struct LogEntry {
     fields: []const LogField = [],
 
     pub fn formatText(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let head = try std.fmt.allocPrint(
             allocator,
             "[{d}] [{s}] [{s}] {s}",
             .{ _.timestamp_ms, logLevelName(_.level), _.namespace, _.message }
         );
-        defer allocator.free(head);
-        try buf.appendSlice(allocator, head);
+        defer { unsafe { allocator.free(head); } }
+        try buf.appendSlice(head);
         for (f of _.fields) {
-            try buf.append(allocator, ' ');
-            try buf.appendSlice(allocator, f.key);
-            try buf.append(allocator, '=');
-            try buf.appendSlice(allocator, f.value);
+            try buf.appendByte(' ');
+            try buf.appendSlice(f.key);
+            try buf.appendByte('=');
+            try buf.appendSlice(f.value);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     pub fn formatJson(allocator: std.mem.Allocator): !string {
@@ -81,7 +82,7 @@ pub struct LogEntry {
             _.timestamp_ms,
             logLevelName(_.level),
         });
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try buf.appendSlice(allocator, head);
         try appendEscapedJsonString(allocator, &buf, _.namespace);
         try buf.appendSlice(allocator, ",\"message\":");
@@ -142,13 +143,12 @@ pub fn redactFieldValue(key: string, value: string): string {
 
 pub fn redactTextAlloc(allocator: std.mem.Allocator, text: string): !string {
     // Redact inline "Bearer <token>" or "sk-<key>" occurrences
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < text.len) {
         if (i + 7 <= text.len && eqlIgnoreCase(text[i .. i + 7], "bearer ")) {
-            try out.appendSlice(allocator, "Bearer ");
-            try out.appendSlice(allocator, REDACTED_PLACEHOLDER);
+            try out.appendSlice("Bearer ");
+            try out.appendSlice(REDACTED_PLACEHOLDER);
             i += 7;
             while (i < text.len && text[i] != ' ' && text[i] != '\n' && text[i] != '\r' && text[i] != '"' && text[i] != ',') {
                 i += 1;
@@ -156,17 +156,17 @@ pub fn redactTextAlloc(allocator: std.mem.Allocator, text: string): !string {
             continue;
         }
         if (i + 3 <= text.len && strEq(text[i .. i + 3], "sk-")) {
-            try out.appendSlice(allocator, REDACTED_PLACEHOLDER);
+            try out.appendSlice(REDACTED_PLACEHOLDER);
             i += 3;
             while (i < text.len && text[i] != ' ' && text[i] != '\n' && text[i] != '\r' && text[i] != '"' && text[i] != ',') {
                 i += 1;
             }
             continue;
         }
-        try out.append(allocator, text[i]);
+        try out.appendByte(text[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct LoggerOptions {
@@ -200,7 +200,7 @@ pub struct Logger {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.bound_fields.deinit(allocator);
         for (slice of _.owned_field_slices.items) {
-            allocator.free(slice);
+            unsafe { allocator.free(slice); }
         }
         _.owned_field_slices.deinit(allocator);
         _.entries.deinit(allocator);
@@ -224,7 +224,7 @@ pub struct Logger {
         let total = _.bound_fields.items.len + fields.len;
         let merged_slice: []const LogField = [];
         if (total > 0) {
-            let arr = try allocator.alloc(LogField, total);
+            let arr = try unsafe { allocator.alloc(LogField, total) };
             let pos: usize = 0;
             for (bf of _.bound_fields.items) {
                 arr[pos] = bf;
@@ -253,7 +253,7 @@ pub struct Logger {
         }
         if (_.write_to_stderr) {
             let line = try entry.formatText(allocator);
-            defer allocator.free(line);
+            defer { unsafe { allocator.free(line); } }
             std.debug.print("{s}\n", .{line});
         }
     }

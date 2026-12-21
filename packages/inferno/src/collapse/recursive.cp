@@ -3,6 +3,8 @@
 // mirroring `inferno::collapse::recursive`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     DEFAULT_NTHREADS,
     DEFAULT_NSTACKS_PER_JOB,
@@ -81,9 +83,8 @@ pub struct RecursiveFolder {
             return CowStr.borrowed(stack);
         }
 
-        let result: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer result.deinit(alloc);
-        try result.ensureTotalCapacity(alloc, stack.len);
+        let result = OwnedBytes.init(alloc);
+        try result.reserve(stack.len);
 
         let last: ([]const u8)? = null;
         let first = true;
@@ -92,15 +93,15 @@ pub struct RecursiveFolder {
             const is_dup = if (prev := last) std.mem.eql(u8, prev, frame) else false;
             if (!is_dup) {
                 if (!first) {
-                    try result.append(alloc, ';');
+                    try result.appendByte(';');
                 }
                 first = false;
-                try result.appendSlice(alloc, frame);
+                try result.appendSlice(frame);
             }
             last = frame;
         }
 
-        const owned = try result.toOwnedSlice(alloc);
+        const owned = try result.toOwnedSlice();
         return CowStr.fromOwned(owned);
     }
 

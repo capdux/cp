@@ -5,6 +5,8 @@
 // buffer formatting (`\x1B[<code>m<text>\x1B[0m`) matching `colored` crate output.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Level } from "./log_types";
 
 /// ANSI terminal foreground/background color palette matching `colored::Color`.
@@ -318,8 +320,7 @@ pub struct ColoredLevelConfig {
 
 /// Strip ANSI CSI SGR escape sequences (`\x1B[...m`) from `input`.
 pub fn stripAnsiSgr(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == 0x1b and i + 1 < input.len and input[i + 1] == '[') {
@@ -332,8 +333,8 @@ pub fn stripAnsiSgr(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
             }
             continue;
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

@@ -3,6 +3,8 @@
 // matching crates.io/scraper@0.29.0 (src/node.rs).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { eqIgnoreCase, isSpace } from "cap:ascii";
 
 /// Case-sensitivity mode for attribute / class / tag matching (`selectors::attr::CaseSensitivity`).
@@ -37,9 +39,9 @@ pub struct Doctype {
     pub system_id: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.public_id.len > 0) allocator.free(_.public_id);
-        if (_.system_id.len > 0) allocator.free(_.system_id);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.public_id.len > 0) unsafe { allocator.free(_.public_id); }
+        if (_.system_id.len > 0) unsafe { allocator.free(_.system_id); }
     }
 }
 
@@ -49,8 +51,8 @@ pub struct Attr {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -61,7 +63,7 @@ pub struct ElementData {
     pub id_cache: ([]const u8)?,
 
     pub static fn init(allocator: std.mem.Allocator, tag_name: []const u8): !ElementData {
-        const dup = try allocator.dupe(u8, tag_name);
+        const dup = try unsafe { allocator.dupe(u8, tag_name) };
         return ElementData {
             tag_name: dup,
             attrs: .empty,
@@ -70,7 +72,7 @@ pub struct ElementData {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.tag_name);
+        unsafe { allocator.free(_.tag_name); }
         for (a of _.attrs.items) {
             let mut_a = a;
             mut_a.deinit(allocator);
@@ -94,8 +96,8 @@ pub struct ElementData {
         while (i < _.attrs.items.len) {
             if (std.mem.eql(u8, _.attrs.items[i].name, attr_name)) {
                 if (preserve_first) return;
-                allocator.free(_.attrs.items[i].value);
-                _.attrs.items[i].value = try allocator.dupe(u8, attr_val);
+                unsafe { allocator.free(_.attrs.items[i].value); }
+                _.attrs.items[i].value = try unsafe { allocator.dupe(u8, attr_val) };
                 if (std.mem.eql(u8, attr_name, "id")) {
                     _.id_cache = _.attrs.items[i].value;
                 }
@@ -103,10 +105,10 @@ pub struct ElementData {
             }
             i += 1;
         }
-        const n_dup = try allocator.dupe(u8, attr_name);
-        errdefer allocator.free(n_dup);
-        const v_dup = try allocator.dupe(u8, attr_val);
-        errdefer allocator.free(v_dup);
+        const n_dup = try unsafe { allocator.dupe(u8, attr_name) };
+        errdefer { unsafe { allocator.free(n_dup); } }
+        const v_dup = try unsafe { allocator.dupe(u8, attr_val) };
+        errdefer { unsafe { allocator.free(v_dup); } }
         try _.attrs.append(allocator, Attr { name: n_dup, value: v_dup });
         if (std.mem.eql(u8, attr_name, "id")) {
             _.id_cache = _.attrs.items[_.attrs.items.len - 1].value;
@@ -171,8 +173,8 @@ pub struct ProcessingInstruction {
     pub data: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.target.len > 0) allocator.free(_.target);
-        if (_.data.len > 0) allocator.free(_.data);
+        if (_.target.len > 0) unsafe { allocator.free(_.target); }
+        if (_.data.len > 0) unsafe { allocator.free(_.data); }
     }
 }
 
@@ -203,14 +205,14 @@ pub struct Node {
     pub static fn makeText(allocator: std.mem.Allocator, txt: []const u8): !Node {
         let n = Node.makeDocument();
         n.kind = NodeKind.Text;
-        n.text_data = try allocator.dupe(u8, txt);
+        n.text_data = try unsafe { allocator.dupe(u8, txt) };
         return n;
     }
 
     pub static fn makeComment(allocator: std.mem.Allocator, txt: []const u8): !Node {
         let n = Node.makeDocument();
         n.kind = NodeKind.Comment;
-        n.text_data = try allocator.dupe(u8, txt);
+        n.text_data = try unsafe { allocator.dupe(u8, txt) };
         return n;
     }
 
@@ -218,9 +220,9 @@ pub struct Node {
         let n = Node.makeDocument();
         n.kind = NodeKind.Doctype;
         n.doctype = Doctype {
-            name: if (name.len > 0) try allocator.dupe(u8, name) else &.{} ,
-            public_id: if (pub_id.len > 0) try allocator.dupe(u8, pub_id) else &.{} ,
-            system_id: if (sys_id.len > 0) try allocator.dupe(u8, sys_id) else &.{} ,
+            name: if (name.len > 0) try unsafe { allocator.dupe(u8, name) } else &.{} ,
+            public_id: if (pub_id.len > 0) try unsafe { allocator.dupe(u8, pub_id) } else &.{} ,
+            system_id: if (sys_id.len > 0) try unsafe { allocator.dupe(u8, sys_id) } else &.{} ,
         };
         return n;
     }
@@ -236,8 +238,8 @@ pub struct Node {
         let n = Node.makeDocument();
         n.kind = NodeKind.ProcessingInstruction;
         n.pi = ProcessingInstruction {
-            target: if (target.len > 0) try allocator.dupe(u8, target) else &.{} ,
-            data: if (data.len > 0) try allocator.dupe(u8, data) else &.{} ,
+            target: if (target.len > 0) try unsafe { allocator.dupe(u8, target) } else &.{} ,
+            data: if (data.len > 0) try unsafe { allocator.dupe(u8, data) } else &.{} ,
         };
         return n;
     }
@@ -245,7 +247,7 @@ pub struct Node {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.kind) {
             NodeKind.Text, NodeKind.Comment => {
-                if (_.text_data.len > 0) allocator.free(_.text_data);
+                if (_.text_data.len > 0) unsafe { allocator.free(_.text_data); }
             },
             NodeKind.Doctype => _.doctype.deinit(allocator),
             NodeKind.Element => _.element.deinit(allocator),
@@ -295,9 +297,8 @@ pub struct DomTree {
     pub nodes: std.ArrayList(TreeNode),
 
     pub static fn init(allocator: std.mem.Allocator, root_val: Node): !DomTree {
-        let nodes: std.ArrayList(TreeNode) = .empty;
-        errdefer nodes.deinit(allocator);
-        try nodes.append(allocator, TreeNode {
+        let nodes = ManagedVec<TreeNode>.init(allocator);
+        try nodes.push(TreeNode {
             id: 0,
             parent: NONE_ID,
             prev_sibling: NONE_ID,
@@ -390,10 +391,10 @@ pub struct DomTree {
         const last = _.nodes.items[parent_id].last_child;
         if (last != NONE_ID and _.nodes.items[last].value.kind == NodeKind.Text) {
             const old = _.nodes.items[last].value.text_data;
-            const merged = try _.allocator.alloc(u8, old.len + text.len);
+            const merged = try unsafe { _.allocator.alloc(u8, old.len + text.len) };
             @memcpy(merged[0..old.len], old);
             @memcpy(merged[old.len..], text);
-            _.allocator.free(old);
+            unsafe { _.allocator.free(old); }
             _.nodes.items[last].value.text_data = merged;
             return;
         }

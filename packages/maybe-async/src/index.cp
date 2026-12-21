@@ -2,6 +2,8 @@
 // Unified sync/async attribute expansion: `maybeAsync`, `mustBeSync`, `mustBeAsync`, `syncImpl`, `asyncImpl`, and `expandTest`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import * as visit from "./visit.cp";
 import * as parse_mod from "./parse.cp";
 
@@ -85,7 +87,7 @@ pub fn maybeAsync(
 /// Expand `#[must_be_sync]`: always strips `async`, `async move`, `.await`, `#[async_trait]`, and AFIT `impl Future`.
 pub fn mustBeSync(allocator: std.mem.Allocator, item_src: []const u8): ![]u8 {
     const no_attr = try visit.stripAsyncTraitAttr(allocator, item_src);
-    defer allocator.free(no_attr);
+    defer { unsafe { allocator.free(no_attr); } }
     return visit.convertToSync(allocator, no_attr);
 }
 
@@ -99,13 +101,13 @@ pub fn mustBeAsync(allocator: std.mem.Allocator, raw_arg: []const u8, item_src: 
             return std.fmt.allocPrint(allocator, "{s}\n{s}", .{ attr, item_src });
         }
     }
-    return allocator.dupe(u8, item_src);
+    return unsafe { allocator.dupe(u8, item_src) };
 }
 
 /// Expand `#[sync_impl]`: emitted only when `mode.is_sync == true`, otherwise erased to empty string.
 pub fn syncImpl(allocator: std.mem.Allocator, mode: BuildMode, item_src: []const u8): ![]u8 {
-    if (!mode.is_sync) return allocator.dupe(u8, "");
-    return allocator.dupe(u8, item_src);
+    if (!mode.is_sync) return unsafe { allocator.dupe(u8, "") };
+    return unsafe { allocator.dupe(u8, item_src) };
 }
 
 /// Expand `#[async_impl]` (with optional `Send` / `?Send` / `AFIT`): emitted only when `mode.is_sync == false`.
@@ -115,7 +117,7 @@ pub fn asyncImpl(
     raw_arg: []const u8,
     item_src: []const u8,
 ): ![]u8 {
-    if (mode.is_sync) return allocator.dupe(u8, "");
+    if (mode.is_sync) return unsafe { allocator.dupe(u8, "") };
     return mustBeAsync(allocator, raw_arg, item_src);
 }
 
@@ -155,54 +157,53 @@ pub struct TestConfig {
 /// Expand `#[maybe_async::test(...)]` into both sync (`#[cfg(<sync_cond>)] #[test]`) and async
 /// (`#[cfg(<async_cond>)] #[<runtime::test>]`) test function definitions.
 pub fn expandTest(allocator: std.mem.Allocator, cfg: TestConfig, test_fn_src: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     // 1. Sync test branch
     const sync_fn = try mustBeSync(allocator, test_fn_src);
-    defer allocator.free(sync_fn);
+    defer { unsafe { allocator.free(sync_fn); } }
 
     const sync_hdr = try std.fmt.allocPrint(allocator, "#[cfg({s})]\n#[{s}]\n", .{
         cfg.sync_condition,
         cfg.sync_test_attr,
     });
-    defer allocator.free(sync_hdr);
-    try out.appendSlice(allocator, sync_hdr);
-    try out.appendSlice(allocator, sync_fn);
+    defer { unsafe { allocator.free(sync_hdr); } }
+    try out.appendSlice(sync_hdr);
+    try out.appendSlice(sync_fn);
 
     // 2. Async test branch (if any async runtimes specified)
     if (cfg.async_cases.len > 0) {
-        try out.appendSlice(allocator, "\n\n");
+        try out.appendSlice("\n\n");
         if (cfg.async_cases.len == 1) {
             const c0 = cfg.async_cases[0];
             const hdr = try std.fmt.allocPrint(allocator, "#[cfg({s})]\n#[{s}]\n", .{ c0.condition, c0.test_attr });
-            defer allocator.free(hdr);
-            try out.appendSlice(allocator, hdr);
+            defer { unsafe { allocator.free(hdr); } }
+            try out.appendSlice(hdr);
         } else {
             // Multiple async runtimes: emit `#[cfg(any(...))]` + per-runtime `#[cfg_attr(cond, attr)]`
-            try out.appendSlice(allocator, "#[cfg(any(");
+            try out.appendSlice("#[cfg(any(");
             let i: usize = 0;
             while (i < cfg.async_cases.len) {
-                if (i > 0) try out.appendSlice(allocator, ", ");
-                try out.appendSlice(allocator, cfg.async_cases[i].condition);
+                if (i > 0) try out.appendSlice(", ");
+                try out.appendSlice(cfg.async_cases[i].condition);
                 i += 1;
             }
-            try out.appendSlice(allocator, "))]\n");
+            try out.appendSlice("))]\n");
             let j: usize = 0;
             while (j < cfg.async_cases.len) {
                 const line = try std.fmt.allocPrint(allocator, "#[cfg_attr({s}, {s})]\n", .{
                     cfg.async_cases[j].condition,
                     cfg.async_cases[j].test_attr,
                 });
-                defer allocator.free(line);
-                try out.appendSlice(allocator, line);
+                defer { unsafe { allocator.free(line); } }
+                try out.appendSlice(line);
                 j += 1;
             }
         }
-        try out.appendSlice(allocator, test_fn_src);
+        try out.appendSlice(test_fn_src);
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Transform a complete module containing multiple `#[maybe_async]`, `#[sync_impl]`, and `#[async_impl]` items.
@@ -211,8 +212,7 @@ pub fn transformModule(
     mode: BuildMode,
     items: []const ModuleItem,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < items.len) {
@@ -224,14 +224,14 @@ pub fn transformModule(
             .SyncImpl => try syncImpl(allocator, mode, it.source),
             .AsyncImpl => try asyncImpl(allocator, mode, it.arg, it.source),
         };
-        defer allocator.free(expanded);
+        defer { unsafe { allocator.free(expanded); } }
         if (expanded.len > 0) {
-            if (out.items.len > 0) try out.appendSlice(allocator, "\n\n");
-            try out.appendSlice(allocator, expanded);
+            if (out.items.len > 0) try out.appendSlice("\n\n");
+            try out.appendSlice(expanded);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Attribute kind attached to a `ModuleItem`.
@@ -268,7 +268,7 @@ pub fn describeMode(mode: BuildMode): []const u8 {
 /// Convenience helper: transform an async function with `maybeAsync` in sync mode and verify cleanliness.
 pub fn convertAndVerifySync(allocator: std.mem.Allocator, async_src: []const u8): ![]u8 {
     const sync_src = try mustBeSync(allocator, async_src);
-    errdefer allocator.free(sync_src);
+    errdefer { unsafe { allocator.free(sync_src); } }
     const clean = try verifySyncClean(allocator, sync_src);
     if (!clean) return error.ResidualAsyncConstruct;
     return sync_src;

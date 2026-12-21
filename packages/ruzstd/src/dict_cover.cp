@@ -2,6 +2,8 @@
 // Mirrors crates.io/ruzstd/src/dictionary/{cover.rs,mod.rs}.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { DICT_MAGIC_NUMBER } from "./blocks.cp";
 import {
     PREDEFINED_LL_DIST,
@@ -60,8 +62,8 @@ pub fn trainCoverContent(
 
     // 1. Build a fixed-size hash table of d-mer frequencies across all samples
     const ht_size: usize = 4096;
-    let dmer_counts = try alloc.alloc(u32, ht_size);
-    defer alloc.free(dmer_counts);
+    let dmer_counts = try unsafe { alloc.alloc(u32, ht_size) };
+    defer { unsafe { alloc.free(dmer_counts); } }
     @memset(dmer_counts, 0);
 
     for (sample of samples) {
@@ -75,8 +77,7 @@ pub fn trainCoverContent(
     }
 
     // 2. Score non-overlapping k-byte candidate segments across samples
-    let candidates = std.ArrayListUnmanaged(ScoredSegment).empty;
-    defer candidates.deinit(alloc);
+    let candidates = ManagedVec<ScoredSegment>.init(alloc);
 
     let s_idx: usize = 0;
     while (s_idx < samples.len) {
@@ -96,7 +97,7 @@ pub fn trainCoverContent(
                     score += @as(u64, dmer_counts[h]);
                     p += 2;
                 }
-                try candidates.append(alloc, ScoredSegment {
+                try candidates.push(ScoredSegment {
                     sample_idx: s_idx,
                     offset: pos,
                     length: seg_len,
@@ -122,16 +123,15 @@ pub fn trainCoverContent(
     }
 
     // 4. Pack highest-scoring segments into the dictionary buffer (up to max_dict_size)
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (cand of candidates.items) {
         if (out.items.len >= params.max_dict_size) { break; }
         const src = samples[cand.sample_idx][cand.offset..cand.offset + cand.length];
         const rem = params.max_dict_size - out.items.len;
         const take = if (src.len <= rem) src.len else rem;
-        try out.appendSlice(alloc, src[0..take]);
+        try out.appendSlice(src[0..take]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Build a complete RFC 8878 Section 5 formatted Zstandard dictionary (`0xEC30A437` magic)

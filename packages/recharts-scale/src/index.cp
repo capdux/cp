@@ -343,7 +343,7 @@ pub fn getTickValues(
     const cormax = iv.max;
 
     if (cormin == -std.math.inf(f64) || cormax == std.math.inf(f64)) {
-        let out = try alloc.alloc(f64, 2);
+        let out = try unsafe { alloc.alloc(f64, 2) };
         out[0] = min;
         out[1] = max;
         return out;
@@ -382,14 +382,14 @@ pub fn getTickValuesFixedDomain(
     const cormax = iv.max;
 
     if (cormin == -std.math.inf(f64) || cormax == std.math.inf(f64)) {
-        let out = try alloc.alloc(f64, 2);
+        let out = try unsafe { alloc.alloc(f64, 2) };
         out[0] = min;
         out[1] = max;
         return out;
     }
 
     if (cormin == cormax) {
-        let out = try alloc.alloc(f64, 1);
+        let out = try unsafe { alloc.alloc(f64, 1) };
         out[0] = cormin;
         return out;
     }
@@ -397,9 +397,9 @@ pub fn getTickValuesFixedDomain(
     const count: usize = if (tick_count < 2) 2 else tick_count;
     const step = getFormatStep(dDiv(dSub(cormax, cormin), @floatFromInt(count - 1)), allow_decimals, 0);
     const body = try rangeStep(alloc, cormin, dSub(cormax, dMul(0.99, step)), step);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
 
-    let out = try alloc.alloc(f64, body.len + 1);
+    let out = try unsafe { alloc.alloc(f64, body.len + 1) };
     for (i of 0..body.len) {
         out[i] = body[i];
     }
@@ -425,7 +425,7 @@ pub struct NiceTickCache {
 
     pub fn deinit(*_) {
         if (_.has_entry) {
-            _.alloc.free(_.last_result);
+            unsafe { _.alloc.free(_.last_result); }
             _.has_entry = false;
             _.last_result = [];
         }
@@ -442,7 +442,7 @@ pub struct NiceTickCache {
         }
         const computed = try getNiceTickValues(_.alloc, min, max, tick_count, allow_decimals);
         if (_.has_entry) {
-            _.alloc.free(_.last_result);
+            unsafe { _.alloc.free(_.last_result); }
         }
         _.has_entry = true;
         _.last_min = min;

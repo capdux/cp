@@ -23,7 +23,7 @@ pub struct YupDate {
     fn getTime(): i64 { return _.timestamp_ms; }
 
     fn toIsoString(allocator: std.mem.Allocator): string! {
-        if (!_.valid) return try allocator.dupe(u8, "Invalid Date");
+        if (!_.valid) return try unsafe { allocator.dupe(u8, "Invalid Date") };
         let total_ms: i64 = _.timestamp_ms;
         let rem_ms: i64 = @mod(total_ms, 1000);
         let total_sec: i64 = @divFloor(total_ms, 1000);
@@ -155,9 +155,9 @@ pub struct YupValue {
 }
 
 pub fn printNumber(allocator: std.mem.Allocator, val: f64): string! {
-    if (std.math.isNan(val)) return try allocator.dupe(u8, "NaN");
-    if (val == 0.0 && std.math.signbit(val)) return try allocator.dupe(u8, "-0");
-    if (std.math.isInf(val)) return try allocator.dupe(u8, if (val < 0.0) "-Infinity" else "Infinity");
+    if (std.math.isNan(val)) return try unsafe { allocator.dupe(u8, "NaN") };
+    if (val == 0.0 && std.math.signbit(val)) return try unsafe { allocator.dupe(u8, "-0") };
+    if (std.math.isInf(val)) return try unsafe { allocator.dupe(u8, if (val < 0.0) "-Infinity" else "Infinity") };
     if (@trunc(val) == val && val >= -9007199254740991.0 && val <= 9007199254740991.0) {
         let int_v: i64 = @intFromFloat(val);
         return try std.fmt.allocPrint(allocator, "{d}", .{int_v});
@@ -167,11 +167,11 @@ pub fn printNumber(allocator: std.mem.Allocator, val: f64): string! {
 
 pub fn printSimpleValue(allocator: std.mem.Allocator, val: YupValue, quote_strings: bool): string?! {
     switch (val.kind) {
-        .Undefined => return try allocator.dupe(u8, "undefined"),
-        .Null => return try allocator.dupe(u8, "null"),
-        .Boolean => return try allocator.dupe(u8, if (val.bool_val) "true" else "false"),
+        .Undefined => return try unsafe { allocator.dupe(u8, "undefined") },
+        .Null => return try unsafe { allocator.dupe(u8, "null") },
+        .Boolean => return try unsafe { allocator.dupe(u8, if (val.bool_val) "true" else "false") },
         .Number => return try printNumber(allocator, val.num_val),
-        .String => return if (quote_strings) try std.fmt.allocPrint(allocator, "\"{s}\"", .{val.str_val}) else try allocator.dupe(u8, val.str_val),
+        .String => return if (quote_strings) try std.fmt.allocPrint(allocator, "\"{s}\"", .{val.str_val}) else try unsafe { allocator.dupe(u8, val.str_val) },
         .Date => return try val.date_val.toIsoString(allocator),
         .Array, .Object => return null,
     }
@@ -231,20 +231,20 @@ pub fn cloneValue(allocator: std.mem.Allocator, val: YupValue): YupValue! {
         .Null => return YupValue.nil(),
         .Boolean => return YupValue.fromBool(val.bool_val),
         .Number => return YupValue.fromNumber(val.num_val),
-        .String => return YupValue.fromString(try allocator.dupe(u8, val.str_val)),
+        .String => return YupValue.fromString(try unsafe { allocator.dupe(u8, val.str_val) }),
         .Date => return YupValue.fromDate(val.date_val),
         .Array => {
-            let items = try allocator.alloc(YupValue, val.arr_val.len);
+            let items = try unsafe { allocator.alloc(YupValue, val.arr_val.len) };
             let i: usize = 0;
             while (i < val.arr_val.len) : (i += 1) items[i] = try cloneValue(allocator, val.arr_val[i]);
             return YupValue.fromArray(items);
         },
         .Object => {
-            let entries = try allocator.alloc(YupEntry, val.obj_val.len);
+            let entries = try unsafe { allocator.alloc(YupEntry, val.obj_val.len) };
             let i: usize = 0;
             while (i < val.obj_val.len) : (i += 1) {
                 entries[i] = YupEntry{
-                    key: try allocator.dupe(u8, val.obj_val[i].key),
+                    key: try unsafe { allocator.dupe(u8, val.obj_val[i].key) },
                     value: try cloneValue(allocator, val.obj_val[i].value),
                 };
             }
@@ -263,20 +263,20 @@ fn convertStdJson(allocator: std.mem.Allocator, jv: std.json.Value): YupValue! {
             let f = std.fmt.parseFloat(f64, ns) catch 0.0;
             return YupValue.fromNumber(f);
         },
-        .string s => return YupValue.fromString(try allocator.dupe(u8, s)),
+        .string s => return YupValue.fromString(try unsafe { allocator.dupe(u8, s) }),
         .array arr => {
-            let items = try allocator.alloc(YupValue, arr.items.len);
+            let items = try unsafe { allocator.alloc(YupValue, arr.items.len) };
             let i: usize = 0;
             while (i < arr.items.len) : (i += 1) items[i] = try convertStdJson(allocator, arr.items[i]);
             return YupValue.fromArray(items);
         },
         .object obj => {
-            let entries = try allocator.alloc(YupEntry, obj.count());
+            let entries = try unsafe { allocator.alloc(YupEntry, obj.count()) };
             let it = obj.iterator();
             let i: usize = 0;
             while (kv := it.next()) {
                 entries[i] = YupEntry{
-                    key: try allocator.dupe(u8, kv.key_ptr.*),
+                    key: try unsafe { allocator.dupe(u8, kv.key_ptr.*) },
                     value: try convertStdJson(allocator, kv.value_ptr.*),
                 };
                 i += 1;

@@ -2,6 +2,8 @@
 // Ported from fontkit@3.0.0 src/subset/{Subset,TTFSubset,CFFSubset}.js and src/glyph/TTFGlyphEncoder.js.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { EncodeStream, computeTableChecksum, tagToU32 } from "./utils.cp";
 import { Point } from "./bbox_path.cp";
 import { TTFFont } from "./ttf_font.cp";
@@ -21,17 +23,16 @@ pub struct TTFGlyphEncoder {
         yMax: i16,
         points: []const Point,
     ): ![]u8 {
-        if (points.len == 0) return try allocator.alloc(u8, 0);
-        let endPts = std.ArrayListUnmanaged(u16).empty;
-        defer endPts.deinit(allocator);
+        if (points.len == 0) return try unsafe { allocator.alloc(u8, 0) };
+        let endPts = ManagedVec<u16>.init(allocator);
         let i: usize = 0;
         while (i < points.len) {
             if (points[i].endContour) {
-                try endPts.append(allocator, @as(u16, @intCast(i)));
+                try endPts.push(@as(u16, @intCast(i)));
             }
             i += 1;
         }
-        if (endPts.items.len == 0) return try allocator.alloc(u8, 0);
+        if (endPts.items.len == 0) return try unsafe { allocator.alloc(u8, 0) };
 
         let es = EncodeStream.init(allocator);
         errdefer es.deinit();
@@ -88,9 +89,8 @@ pub struct TTFSubset {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, font: *const TTFFont): !TTFSubset {
-        let g = std.ArrayListUnmanaged(u16).empty;
-        errdefer g.deinit(allocator);
-        try g.append(allocator, 0); // Always include .notdef as glyph 0
+        let g = ManagedVec<u16>.init(allocator);
+        try g.push(0); // Always include .notdef as glyph 0
         return TTFSubset {
             font: font,
             glyphs: g,
@@ -228,7 +228,7 @@ pub struct TTFSubset {
         defer {
             let t: usize = 0;
             while (t < tables.len) {
-                _.allocator.free(tables[t].data);
+                unsafe { _.allocator.free(tables[t].data); }
                 t += 1;
             }
         }
@@ -288,9 +288,8 @@ pub struct CFFSubset {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, font: *const TTFFont): !CFFSubset {
-        let g = std.ArrayListUnmanaged(u16).empty;
-        errdefer g.deinit(allocator);
-        try g.append(allocator, 0);
+        let g = ManagedVec<u16>.init(allocator);
+        try g.push(0);
         return CFFSubset { font: font, glyphs: g, allocator: allocator };
     }
 

@@ -3,6 +3,8 @@
 // mirroring `inferno::collapse::sample`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     LineReader,
     Occurrences,
@@ -68,14 +70,14 @@ pub struct SampleFolder {
 
     pub fn deinit(*_) {
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.deinit(_.alloc);
     }
 
     fn clearStack(*_) {
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.clearRetainingCapacity();
     }
@@ -139,12 +141,11 @@ pub struct SampleFolder {
                 return;
             }
         }
-        let joined: std.ArrayListUnmanaged(u8) = .empty;
-        defer joined.deinit(_.alloc);
+        let joined = OwnedBytes.init(_.alloc);
         let i: usize = 0;
         while (i < _.stack.items.len) : (i += 1) {
-            if (i > 0) try joined.append(_.alloc, ';');
-            try joined.appendSlice(_.alloc, _.stack.items[i]);
+            if (i > 0) try joined.appendByte(';');
+            try joined.appendSlice(_.stack.items[i]);
         }
         * = try occurrences.insert(joined.items, _.current_samples);
     }
@@ -173,7 +174,7 @@ pub struct SampleFolder {
             let p: usize = 0;
             while (p < pop_count) : (p += 1) {
                 const popped = _.stack.pop().?;
-                _.alloc.free(popped);
+                unsafe { _.alloc.free(popped); }
             }
         } else if (depth > prev_depth + 1) {
             return error.InvalidData;
@@ -187,7 +188,7 @@ pub struct SampleFolder {
         defer fixed_func.deinit(_.alloc);
 
         const frame = if (parts.module.len == 0)
-            try _.alloc.dupe(u8, fixed_func.slice)
+            try unsafe { _.alloc.dupe(u8, fixed_func.slice) }
         else
             try std.fmt.allocPrint(_.alloc, "{s}`{s}", .{ parts.module, fixed_func.slice });
         try _.stack.append(_.alloc, frame);

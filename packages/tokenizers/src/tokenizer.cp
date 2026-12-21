@@ -1,6 +1,8 @@
 // High-level `Tokenizer` pipeline combining Normalizer -> PreTokenizer -> Model -> PostProcessor -> Padding/Truncation -> Decoder
 // Ported from crates.io/tokenizers@0.23.2 src/tokenizer/{mod,serialization}.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { TokErr, Offsets, Token, AddedToken } from "./types.cp";
 import { NormalizedString } from "./normalized_string.cp";
 import { Encoding } from "./encoding.cp";
@@ -254,7 +256,7 @@ pub struct Tokenizer {
                     t.deinit(alloc);
                     ti += 1;
                 }
-                alloc.free(toks);
+                unsafe { alloc.free(toks); }
             }
             let ti: usize = 0;
             while (ti < toks.len) {
@@ -356,7 +358,7 @@ pub struct Tokenizer {
         texts: []const string,
         add_special_tokens: bool,
     ): ![]Encoding {
-        let out = alloc.alloc(Encoding, texts.len)?;
+        let out = unsafe { alloc.alloc(Encoding, texts.len) }?;
         let count: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -364,7 +366,7 @@ pub struct Tokenizer {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         while (count < texts.len) {
             out[count] = _.encode(alloc, texts[count], add_special_tokens)?;
@@ -377,8 +379,7 @@ pub struct Tokenizer {
     }
 
     pub fn decode(alloc: std.mem.Allocator, ids: []const u32, skip_special_tokens: bool): ![]u8 {
-        let tok_slices = std.ArrayListUnmanaged([]const u8).empty;
-        defer tok_slices.deinit(alloc);
+        let tok_slices = ManagedVec<[]const u8>.init(alloc);
         let i: usize = 0;
         while (i < ids.len) {
             const id = ids[i];
@@ -387,7 +388,7 @@ pub struct Tokenizer {
                 continue;
             }
             if (tok := _.idToToken(id)) {
-                tok_slices.append(alloc, tok)?;
+                tok_slices.push(tok)?;
             }
             i += 1;
         }

@@ -11,8 +11,8 @@ pub struct DefineMacro {
     pub value: ([]u8)?;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        if (v := _.value) alloc.free(v);
+        unsafe { alloc.free(_.name); }
+        if (v := _.value) unsafe { alloc.free(v); }
     }
 }
 
@@ -42,7 +42,7 @@ pub struct CcBuilder {
             .defines = std.ArrayList(DefineMacro).empty,
             .flags = std.ArrayList([]u8).empty,
             .cpp_mode = true,
-            .cxx_std = try alloc.dupe(u8, "c++17"),
+            .cxx_std = try unsafe { alloc.dupe(u8, "c++17") },
             .opt_level = 0,
             .debug_info = true,
             .pic = true,
@@ -55,42 +55,42 @@ pub struct CcBuilder {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.target.deinit(alloc);
-        for (f of _.files.items) alloc.free(f);
+        for (f of _.files.items) unsafe { alloc.free(f); }
         _.files.deinit(alloc);
-        for (i of _.includes.items) alloc.free(i);
+        for (i of _.includes.items) unsafe { alloc.free(i); }
         _.includes.deinit(alloc);
         for (*d of _.defines.items) d.deinit(alloc);
         _.defines.deinit(alloc);
-        for (fl of _.flags.items) alloc.free(fl);
+        for (fl of _.flags.items) unsafe { alloc.free(fl); }
         _.flags.deinit(alloc);
-        alloc.free(_.cxx_std);
+        unsafe { alloc.free(_.cxx_std); }
     }
 
     pub fn file(*_, alloc: std.mem.Allocator, path: []const u8): !void {
-        try _.files.append(alloc, try alloc.dupe(u8, path));
+        try _.files.append(alloc, try unsafe { alloc.dupe(u8, path) });
     }
 
     pub fn include(*_, alloc: std.mem.Allocator, dir: []const u8): !void {
         for (existing of _.includes.items) {
             if (std.mem.eql(u8, existing, dir)) return;
         }
-        try _.includes.append(alloc, try alloc.dupe(u8, dir));
+        try _.includes.append(alloc, try unsafe { alloc.dupe(u8, dir) });
     }
 
     pub fn define(*_, alloc: std.mem.Allocator, name: []const u8, val: ([]const u8)?): !void {
         try _.defines.append(alloc, DefineMacro{
-            .name = try alloc.dupe(u8, name),
-            .value = if (val != null) try alloc.dupe(u8, val.?) else null,
+            .name = try unsafe { alloc.dupe(u8, name) },
+            .value = if (val != null) try unsafe { alloc.dupe(u8, val.?) } else null,
         });
     }
 
     pub fn flag(*_, alloc: std.mem.Allocator, fl: []const u8): !void {
-        try _.flags.append(alloc, try alloc.dupe(u8, fl));
+        try _.flags.append(alloc, try unsafe { alloc.dupe(u8, fl) });
     }
 
     pub fn setStd(*_, alloc: std.mem.Allocator, std_ver: []const u8): !void {
-        alloc.free(_.cxx_std);
-        _.cxx_std = try alloc.dupe(u8, std_ver);
+        unsafe { alloc.free(_.cxx_std); }
+        _.cxx_std = try unsafe { alloc.dupe(u8, std_ver) };
     }
 
     pub fn setOptLevel(*_, level: u8) {
@@ -108,7 +108,7 @@ pub struct CcBuilder {
     pub fn buildArgsAlloc(alloc: std.mem.Allocator, output_lib_name: []const u8): !std.ArrayList([]u8) {
         let args = std.ArrayList([]u8).empty;
         errdefer {
-            for (a of args.items) alloc.free(a);
+            for (a of args.items) unsafe { alloc.free(a); }
             args.deinit(alloc);
         }
 
@@ -121,29 +121,29 @@ pub struct CcBuilder {
 
         if (is_msvc) {
             if (_.opt_level >= 2) {
-                try args.append(alloc, try alloc.dupe(u8, "/O2"));
+                try args.append(alloc, try unsafe { alloc.dupe(u8, "/O2") });
             } else if (_.opt_level == 1) {
-                try args.append(alloc, try alloc.dupe(u8, "/O1"));
+                try args.append(alloc, try unsafe { alloc.dupe(u8, "/O1") });
             } else {
-                try args.append(alloc, try alloc.dupe(u8, "/Od"));
+                try args.append(alloc, try unsafe { alloc.dupe(u8, "/Od") });
             }
-            if (_.debug_info) try args.append(alloc, try alloc.dupe(u8, "/Z7"));
-            if (_.warnings) try args.append(alloc, try alloc.dupe(u8, "/W4"));
-            if (_.warnings_into_errors) try args.append(alloc, try alloc.dupe(u8, "/WX"));
+            if (_.debug_info) try args.append(alloc, try unsafe { alloc.dupe(u8, "/Z7") });
+            if (_.warnings) try args.append(alloc, try unsafe { alloc.dupe(u8, "/W4") });
+            if (_.warnings_into_errors) try args.append(alloc, try unsafe { alloc.dupe(u8, "/WX") });
             if (_.static_crt) {
-                try args.append(alloc, try alloc.dupe(u8, "/MT"));
+                try args.append(alloc, try unsafe { alloc.dupe(u8, "/MT") });
             } else {
-                try args.append(alloc, try alloc.dupe(u8, "/MD"));
+                try args.append(alloc, try unsafe { alloc.dupe(u8, "/MD") });
             }
-            try args.append(alloc, try alloc.dupe(u8, "/EHsc"));
+            try args.append(alloc, try unsafe { alloc.dupe(u8, "/EHsc") });
         } else {
             const opt_s = try std.fmt.allocPrint(alloc, "-O{d}", .{_.opt_level});
             try args.append(alloc, opt_s);
-            if (_.debug_info) try args.append(alloc, try alloc.dupe(u8, "-g"));
-            if (_.pic) try args.append(alloc, try alloc.dupe(u8, "-fPIC"));
-            if (_.warnings) try args.append(alloc, try alloc.dupe(u8, "-Wall"));
-            if (_.extra_warnings) try args.append(alloc, try alloc.dupe(u8, "-Wextra"));
-            if (_.warnings_into_errors) try args.append(alloc, try alloc.dupe(u8, "-Werror"));
+            if (_.debug_info) try args.append(alloc, try unsafe { alloc.dupe(u8, "-g") });
+            if (_.pic) try args.append(alloc, try unsafe { alloc.dupe(u8, "-fPIC") });
+            if (_.warnings) try args.append(alloc, try unsafe { alloc.dupe(u8, "-Wall") });
+            if (_.extra_warnings) try args.append(alloc, try unsafe { alloc.dupe(u8, "-Wextra") });
+            if (_.warnings_into_errors) try args.append(alloc, try unsafe { alloc.dupe(u8, "-Werror") });
         }
 
         for (inc of _.includes.items) {
@@ -163,11 +163,11 @@ pub struct CcBuilder {
         }
 
         for (fl of _.flags.items) {
-            try args.append(alloc, try alloc.dupe(u8, fl));
+            try args.append(alloc, try unsafe { alloc.dupe(u8, fl) });
         }
 
         for (f of _.files.items) {
-            try args.append(alloc, try alloc.dupe(u8, f));
+            try args.append(alloc, try unsafe { alloc.dupe(u8, f) });
         }
 
         const out_flag = if (is_msvc)
@@ -196,22 +196,22 @@ pub struct CargoBuildEnv {
         target: []const u8,
     ): !CargoBuildEnv {
         return CargoBuildEnv{
-            .out_dir = try alloc.dupe(u8, out_dir),
-            .target = try alloc.dupe(u8, target),
-            .host = try alloc.dupe(u8, target),
-            .pkg_name = try alloc.dupe(u8, pkg_name),
-            .manifest_dir = try alloc.dupe(u8, "."),
+            .out_dir = try unsafe { alloc.dupe(u8, out_dir) },
+            .target = try unsafe { alloc.dupe(u8, target) },
+            .host = try unsafe { alloc.dupe(u8, target) },
+            .pkg_name = try unsafe { alloc.dupe(u8, pkg_name) },
+            .manifest_dir = try unsafe { alloc.dupe(u8, ".") },
             .opt_level = 0,
             .debug = true,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.out_dir);
-        alloc.free(_.target);
-        alloc.free(_.host);
-        alloc.free(_.pkg_name);
-        alloc.free(_.manifest_dir);
+        unsafe { alloc.free(_.out_dir); }
+        unsafe { alloc.free(_.target); }
+        unsafe { alloc.free(_.host); }
+        unsafe { alloc.free(_.pkg_name); }
+        unsafe { alloc.free(_.manifest_dir); }
     }
 
     pub fn isCrossCompiling(): bool {

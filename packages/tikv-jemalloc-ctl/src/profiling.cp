@@ -11,7 +11,7 @@ pub struct HeapProfileDump {
     pub total_samples: u64,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
     }
 }
 
@@ -76,11 +76,11 @@ pub struct ProfController {
     /// Trigger a heap profile dump to `path` (`prof.dump`).
     pub fn dump(*_, allocator: std.mem.Allocator, eng: *MallctlEngine, path: []const u8): !void {
         if (path.len == 0) return JemallocError.InvalidArgument;
-        const dup = try allocator.dupe(u8, path);
-        defer allocator.free(dup);
+        const dup = try unsafe { allocator.dupe(u8, path) };
+        defer { unsafe { allocator.free(dup); } }
         try eng.write(allocator, "prof.dump", .{ .str_val = dup });
         try _.dumps.append(allocator, .{
-            .path = try allocator.dupe(u8, path),
+            .path = try unsafe { allocator.dupe(u8, path) },
             .epoch = eng.epoch_counter,
             .lg_sample = _.lg_sample,
             .total_samples = _.sample_counter,

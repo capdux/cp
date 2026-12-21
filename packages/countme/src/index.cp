@@ -124,7 +124,7 @@ pub struct AllCounts {
     alloc: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.alloc.free(_.entries);
+        unsafe { _.alloc.free(_.entries); }
         _.entries = &.{};
     }
 

@@ -2,6 +2,8 @@
 // Mirrors crates.io/color-eyre/src/handler.rs and lib.rs.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Style, ThemeColor, EnvSection, IndentedWriter } from "./writers.cp";
 import { HelpSection, SectionList } from "./section_help.cp";
 import { Theme, Verbosity, Backtrace, EyreHook, HookBuilder, HooksPair } from "./config.cp";
@@ -22,15 +24,15 @@ pub struct SpanEntry {
         file: ([]const u8)?,
         line: u32?,
     ): !SpanEntry {
-        const t_copy = try alloc.dupe(u8, target);
-        errdefer alloc.free(t_copy);
-        const n_copy = try alloc.dupe(u8, name);
-        errdefer alloc.free(n_copy);
-        const fld_copy = try alloc.dupe(u8, fields);
-        errdefer alloc.free(fld_copy);
+        const t_copy = try unsafe { alloc.dupe(u8, target) };
+        errdefer { unsafe { alloc.free(t_copy); } }
+        const n_copy = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(n_copy); } }
+        const fld_copy = try unsafe { alloc.dupe(u8, fields) };
+        errdefer { unsafe { alloc.free(fld_copy); } }
         let f_copy: ([]u8)? = null;
         if (fp := file) {
-            f_copy = try alloc.dupe(u8, fp);
+            f_copy = try unsafe { alloc.dupe(u8, fp) };
         }
         return SpanEntry {
             target: t_copy,
@@ -50,10 +52,10 @@ pub struct SpanEntry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.target.len > 0) { alloc.free(_.target); _.target = &.{}; }
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
-        if (_.fields.len > 0) { alloc.free(_.fields); _.fields = &.{}; }
-        if (fp := _.file) { alloc.free(fp); _.file = null; }
+        if (_.target.len > 0) { unsafe { alloc.free(_.target); } _.target = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
+        if (_.fields.len > 0) { unsafe { alloc.free(_.fields); } _.fields = &.{}; }
+        if (fp := _.file) { unsafe { alloc.free(fp); } _.file = null; }
     }
 }
 
@@ -233,11 +235,10 @@ pub struct Report {
 
     /// Create a new Report from a root error message.
     pub static fn init(alloc: std.mem.Allocator, message: []const u8): !Report {
-        let list = std.ArrayListUnmanaged([]u8).empty;
-        errdefer list.deinit(alloc);
-        const msg_copy = try alloc.dupe(u8, message);
-        errdefer alloc.free(msg_copy);
-        try list.append(alloc, msg_copy);
+        let list = ManagedVec<[]u8>.init(alloc);
+        const msg_copy = try unsafe { alloc.dupe(u8, message) };
+        errdefer { unsafe { alloc.free(msg_copy); } }
+        try list.push(msg_copy);
         return Report {
             causes: list,
             handler: Handler.empty(),
@@ -246,7 +247,7 @@ pub struct Report {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (c of _.causes.items) {
-            alloc.free(c);
+            unsafe { alloc.free(c); }
         }
         _.causes.deinit(alloc);
         _.handler.deinit(alloc);
@@ -254,8 +255,8 @@ pub struct Report {
 
     /// Wrap this error with a higher-level context message (prepended to the cause chain).
     pub fn wrapErr(*_, alloc: std.mem.Allocator, context: []const u8): !*Report {
-        const ctx_copy = try alloc.dupe(u8, context);
-        errdefer alloc.free(ctx_copy);
+        const ctx_copy = try unsafe { alloc.dupe(u8, context) };
+        errdefer { unsafe { alloc.free(ctx_copy); } }
         try _.causes.insert(alloc, 0, ctx_copy);
         return _;
     }
@@ -336,22 +337,21 @@ pub struct Report {
 
     /// Format compact single-line display (`Display` / `{}`): outermost message only.
     pub fn formatDisplay(alloc: std.mem.Allocator): ![]u8 {
-        return try alloc.dupe(u8, _.topMessage());
+        return try unsafe { alloc.dupe(u8, _.topMessage()) };
     }
 
     /// Format alternate single-line display (`{:#}`): `outer: middle: root`.
     pub fn formatAlternate(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.causes.items.len) {
             if (i > 0) {
-                try out.appendSlice(alloc, ": ");
+                try out.appendSlice(": ");
             }
-            try out.appendSlice(alloc, _.causes.items[i]);
+            try out.appendSlice(_.causes.items[i]);
             i += 1;
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Format full color-eyre debug report (`{:?}`) using the given `EyreHook`.

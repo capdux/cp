@@ -53,7 +53,7 @@ pub struct Ident {
         const is_raw = std.mem.startsWith(u8, name, "r#");
         const clean = if (is_raw) name[2..] else name;
         return .{
-            .name = try allocator.dupe(u8, clean),
+            .name = try unsafe { allocator.dupe(u8, clean) },
             .is_raw = is_raw,
             .span = span,
         };
@@ -65,14 +65,14 @@ pub struct Ident {
 
     pub fn clone(allocator: std.mem.Allocator): !Ident {
         return .{
-            .name = try allocator.dupe(u8, _.name),
+            .name = try unsafe { allocator.dupe(u8, _.name) },
             .is_raw = _.is_raw,
             .span = _.span,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -107,7 +107,7 @@ pub struct Literal {
     pub static fn init(allocator: std.mem.Allocator, kind: LiteralKind, raw: []const u8, span: Span): !Literal {
         return .{
             .kind = kind,
-            .raw = try allocator.dupe(u8, raw),
+            .raw = try unsafe { allocator.dupe(u8, raw) },
             .span = span,
         };
     }
@@ -115,13 +115,13 @@ pub struct Literal {
     pub fn clone(allocator: std.mem.Allocator): !Literal {
         return .{
             .kind = _.kind,
-            .raw = try allocator.dupe(u8, _.raw),
+            .raw = try unsafe { allocator.dupe(u8, _.raw) },
             .span = _.span,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.raw);
+        unsafe { allocator.free(_.raw); }
     }
 }
 

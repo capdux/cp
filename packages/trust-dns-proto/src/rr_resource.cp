@@ -804,7 +804,7 @@ pub fn collectGlueRecords(
 
 /// Return all `RrKey`s in `map` sorted in RFC 4034 §6.1 canonical DNS order.
 pub fn sortedRrsetKeysAlloc(alloc: std.mem.Allocator, map: *const RrsetMap): ProtoErr![]RrKey {
-    let keys = alloc.alloc(RrKey, map.entries.items.len) catch return error.OutOfMemory;
+    let keys = unsafe { alloc.alloc(RrKey, map.entries.items.len) } catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < map.entries.items.len) {
         keys[i] = map.entries.items[i].key;

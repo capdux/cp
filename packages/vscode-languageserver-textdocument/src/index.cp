@@ -1,6 +1,8 @@
 // Source: npm/vscode-languageserver-textdocument@1.0.16 (https://github.com/Microsoft/vscode-languageserver-node, MIT) | Upstream LOC: 298 -> CP LOC: 307 (103.0%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DocumentUri = []const u8;
 pub const TextDocumentError = error{ UnknownChangeEvent, OverlappingEdit, OutOfMemory };
 pub const CHAR_CODE_CR: u8 = 13;
@@ -99,11 +101,11 @@ pub struct TextDocument {
         doc_version: i64,
         content: []const u8,
     ) -> !TextDocument {
-        const uri_copy = try allocator.dupe(u8, doc_uri);
-        errdefer allocator.free(uri_copy);
-        const lang_copy = try allocator.dupe(u8, language_id);
-        errdefer allocator.free(lang_copy);
-        const content_copy = try allocator.dupe(u8, content);
+        const uri_copy = try unsafe { allocator.dupe(u8, doc_uri) };
+        errdefer { unsafe { allocator.free(uri_copy); } }
+        const lang_copy = try unsafe { allocator.dupe(u8, language_id) };
+        errdefer { unsafe { allocator.free(lang_copy); } }
+        const content_copy = try unsafe { allocator.dupe(u8, content) };
         return TextDocument{
             .allocator = allocator,
             ._uri = uri_copy,
@@ -115,9 +117,9 @@ pub struct TextDocument {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_._uri);
-        _.allocator.free(_._languageId);
-        _.allocator.free(_._content);
+        unsafe { _.allocator.free(_._uri); }
+        unsafe { _.allocator.free(_._languageId); }
+        unsafe { _.allocator.free(_._content); }
         _.clearLineOffsets();
     }
 
@@ -154,11 +156,11 @@ pub struct TextDocument {
                 const end_offset = try _.offsetAt(range.end);
 
                 const new_len = start_offset + change.text.len + (_._content.len - end_offset);
-                let new_content = try _.allocator.alloc(u8, new_len);
+                let new_content = try unsafe { _.allocator.alloc(u8, new_len) };
                 @memcpy(new_content[0..start_offset], _._content[0..start_offset]);
                 @memcpy(new_content[start_offset .. start_offset + change.text.len], change.text);
                 @memcpy(new_content[start_offset + change.text.len .. new_len], _._content[end_offset..]);
-                _.allocator.free(_._content);
+                unsafe { _.allocator.free(_._content); }
                 _._content = new_content;
 
                 const ins_end = start_offset + change.text.len;
@@ -202,8 +204,8 @@ pub struct TextDocument {
                 }
                 _._lineOffsets = lo;
             } else if (TextDocument.isFull(change)) {
-                const new_content = try _.allocator.dupe(u8, change.text);
-                _.allocator.free(_._content);
+                const new_content = try unsafe { _.allocator.dupe(u8, change.text) };
+                unsafe { _.allocator.free(_._content); }
                 _._content = new_content;
                 _.clearLineOffsets();
             } else {
@@ -280,8 +282,8 @@ pub struct TextDocument {
 
     pub static fn applyEdits(allocator: std.mem.Allocator, doc: *TextDocument, edits: []const TextEdit) -> TextDocumentError![]u8 {
         const text = try doc.getText(null);
-        let sorted = try allocator.alloc(TextEdit, edits.len);
-        defer allocator.free(sorted);
+        let sorted = try unsafe { allocator.alloc(TextEdit, edits.len) };
+        defer { unsafe { allocator.free(sorted); } }
         let idx: usize = 0;
         while (idx < edits.len) {
             sorted[idx] = getWellformedEdit(edits[idx]);
@@ -290,17 +292,16 @@ pub struct TextDocument {
         try mergeSortEdits(allocator, sorted);
 
         let last_off: usize = 0;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (e of sorted) {
             const start_off = try doc.offsetAt(e.range.start);
             if (start_off < last_off) return TextDocumentError.OverlappingEdit;
-            if (start_off > last_off) try out.appendSlice(allocator, text[last_off..start_off]);
-            if (e.newText.len > 0) try out.appendSlice(allocator, e.newText);
+            if (start_off > last_off) try out.appendSlice(text[last_off..start_off]);
+            if (e.newText.len > 0) try out.appendSlice(e.newText);
             last_off = try doc.offsetAt(e.range.end);
         }
-        try out.appendSlice(allocator, text[last_off..]);
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice(text[last_off..]);
+        return out.toOwnedSlice();
     }
 }
 

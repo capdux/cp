@@ -1,6 +1,8 @@
 // GPT-2 / Llama-3 / Cl100k_base deterministic pre-tokenization state machine,
 // SplitPreTokenizer (all 5 SplitDelimiterBehavior modes), CharDelimiterSplit, and SequencePreTokenizer
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     TokErr, Offsets, SplitDelimiterBehavior, decodeUtf8Char, isWhitespaceCp,
 } from "./types.cp";
@@ -139,24 +141,23 @@ pub struct Gpt2RegexSplitter {
     }
 
     pub fn preTokenize(pts: *PreTokenizedString): !void {
-        let next = std.ArrayListUnmanaged(SplitPiece).empty;
-        errdefer next.deinit(pts.alloc);
+        let next = ManagedVec<SplitPiece>.init(pts.alloc);
         let si: usize = 0;
         while (si < pts.splits.items.len) {
             if (pts.splits.items[si].is_special) {
                 let sp = SplitPiece.init(pts.splits.items[si].normalized.clone(pts.alloc)?);
                 sp.is_special = true;
-                next.append(pts.alloc, sp)?;
+                next.push(sp)?;
                 si += 1;
                 continue;
             }
             const ns = &pts.splits.items[si].normalized;
             const spans = _.splitText(pts.alloc, ns.get())?;
-            defer pts.alloc.free(spans);
+            defer { unsafe { pts.alloc.free(spans); } }
             let k: usize = 0;
             while (k < spans.len) {
                 const sub = ns.slice(pts.alloc, spans[k].start, spans[k].end)?;
-                next.append(pts.alloc, SplitPiece.init(sub))?;
+                next.push(SplitPiece.init(sub))?;
                 k += 1;
             }
             si += 1;
@@ -183,27 +184,24 @@ pub struct SplitPreTokenizer {
 
     pub fn preTokenize(pts: *PreTokenizedString): !void {
         if (_.pattern.len == 0) { return; }
-        let next = std.ArrayListUnmanaged(SplitPiece).empty;
-        errdefer next.deinit(pts.alloc);
+        let next = ManagedVec<SplitPiece>.init(pts.alloc);
         let si: usize = 0;
         while (si < pts.splits.items.len) {
             const ns = &pts.splits.items[si].normalized;
             const text = ns.get();
-            let spans = std.ArrayListUnmanaged(Offsets).empty;
-            defer spans.deinit(pts.alloc);
-            let is_match = std.ArrayListUnmanaged(bool).empty;
-            defer is_match.deinit(pts.alloc);
+            let spans = ManagedVec<Offsets>.init(pts.alloc);
+            let is_match = ManagedVec<bool>.init(pts.alloc);
 
             let pos: usize = 0;
             let plain_start: usize = 0;
             while (pos < text.len) {
                 if (pos + _.pattern.len <= text.len && std.mem.eql(u8, text[pos..(pos + _.pattern.len)], _.pattern)) {
                     if (pos > plain_start) {
-                        spans.append(pts.alloc, Offsets.init(plain_start, pos))?;
-                        is_match.append(pts.alloc, _.invert)?;
+                        spans.push(Offsets.init(plain_start, pos))?;
+                        is_match.push(_.invert)?;
                     }
-                    spans.append(pts.alloc, Offsets.init(pos, pos + _.pattern.len))?;
-                    is_match.append(pts.alloc, !_.invert)?;
+                    spans.push(Offsets.init(pos, pos + _.pattern.len))?;
+                    is_match.push(!_.invert)?;
                     pos += _.pattern.len;
                     plain_start = pos;
                 } else {
@@ -211,8 +209,8 @@ pub struct SplitPreTokenizer {
                 }
             }
             if (plain_start < text.len) {
-                spans.append(pts.alloc, Offsets.init(plain_start, text.len))?;
-                is_match.append(pts.alloc, _.invert)?;
+                spans.push(Offsets.init(plain_start, text.len))?;
+                is_match.push(_.invert)?;
             }
 
             // Apply SplitDelimiterBehavior
@@ -223,30 +221,30 @@ pub struct SplitPreTokenizer {
                 switch (_.behavior) {
                     .Removed => {
                         if (!matched) {
-                            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, sp.start, sp.end)?))?;
+                            next.push(SplitPiece.init(ns.slice(pts.alloc, sp.start, sp.end)?))?;
                         }
                     },
                     .Isolated => {
-                        next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, sp.start, sp.end)?))?;
+                        next.push(SplitPiece.init(ns.slice(pts.alloc, sp.start, sp.end)?))?;
                     },
                     .MergedWithPrevious => {
                         if (matched && i > 0 && !is_match.items[i - 1]) {
                             // Already merged when emitting previous
                         } else if (!matched && i + 1 < spans.items.len && is_match.items[i + 1]) {
                             const merged_end = spans.items[i + 1].end;
-                            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, sp.start, merged_end)?))?;
+                            next.push(SplitPiece.init(ns.slice(pts.alloc, sp.start, merged_end)?))?;
                             i += 1;
                         } else {
-                            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, sp.start, sp.end)?))?;
+                            next.push(SplitPiece.init(ns.slice(pts.alloc, sp.start, sp.end)?))?;
                         }
                     },
                     .MergedWithNext => {
                         if (matched && i + 1 < spans.items.len && !is_match.items[i + 1]) {
                             const merged_end = spans.items[i + 1].end;
-                            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, sp.start, merged_end)?))?;
+                            next.push(SplitPiece.init(ns.slice(pts.alloc, sp.start, merged_end)?))?;
                             i += 1;
                         } else {
-                            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, sp.start, sp.end)?))?;
+                            next.push(SplitPiece.init(ns.slice(pts.alloc, sp.start, sp.end)?))?;
                         }
                     },
                     .Contiguous => {
@@ -255,7 +253,7 @@ pub struct SplitPreTokenizer {
                             i += 1;
                             end = spans.items[i].end;
                         }
-                        next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, sp.start, end)?))?;
+                        next.push(SplitPiece.init(ns.slice(pts.alloc, sp.start, end)?))?;
                     },
                 }
                 i += 1;

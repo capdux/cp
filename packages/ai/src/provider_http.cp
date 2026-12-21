@@ -8,6 +8,8 @@ import { JSONValue, parseJson } from "./types.cp";
 import { HeaderPair, parseSseStream, trimWhitespace, generatePrefixedId } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // URL & Query String Utilities (withoutTrailingSlash, percent-encode, query builder)
 // ============================================================================
@@ -17,8 +19,7 @@ pub fn withoutTrailingSlash(url: string): string {
 }
 
 pub fn percentEncodeUriComponent(allocator: std.mem.Allocator, input: string): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     const HEX = "0123456789ABCDEF";
     for (c of input) {
         let unreserved = (c >= 'A' && c <= 'Z') ||
@@ -26,38 +27,37 @@ pub fn percentEncodeUriComponent(allocator: std.mem.Allocator, input: string): !
             (c >= '0' && c <= '9') ||
             c == '-' || c == '_' || c == '.' || c == '~';
         if (unreserved) {
-            try buf.append(allocator, c);
+            try buf.appendByte(c);
         } else {
-            try buf.append(allocator, '%');
-            try buf.append(allocator, HEX[(c >> 4) & 0x0F]);
-            try buf.append(allocator, HEX[c & 0x0F]);
+            try buf.appendByte('%');
+            try buf.appendByte(HEX[(c >> 4) & 0x0F]);
+            try buf.appendByte(HEX[c & 0x0F]);
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn percentDecodeUriComponent(allocator: std.mem.Allocator, input: string): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             let hi = httpHexVal(input[i + 1]);
             let lo = httpHexVal(input[i + 2]);
             if (hi != null && lo != null) {
-                try buf.append(allocator, (hi.? << 4) | lo.?);
+                try buf.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         } else if (input[i] == '+') {
-            try buf.append(allocator, ' ');
+            try buf.appendByte(' ');
             i += 1;
             continue;
         }
-        try buf.append(allocator, input[i]);
+        try buf.appendByte(input[i]);
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 fn httpHexVal(c: u8): u8? {
@@ -77,24 +77,23 @@ pub fn buildUrlWithQuery(
     base_url: string,
     params: []const QueryParam
 ): !string {
-    if (params.len == 0) return try allocator.dupe(u8, base_url);
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
-    try buf.appendSlice(allocator, base_url);
+    if (params.len == 0) return try unsafe { allocator.dupe(u8, base_url) };
+    let buf = OwnedBytes.init(allocator);
+    try buf.appendSlice(base_url);
     let has_q = std.mem.indexOfScalar(u8, base_url, '?') != null;
     let i: usize = 0;
     while (i < params.len) {
-        try buf.append(allocator, if (i == 0 && !has_q) '?' else '&');
+        try buf.appendByte(if (i == 0 && !has_q) '?' else '&');
         let ek = try percentEncodeUriComponent(allocator, params[i].key);
-        defer allocator.free(ek);
+        defer { unsafe { allocator.free(ek); } }
         let ev = try percentEncodeUriComponent(allocator, params[i].value);
-        defer allocator.free(ev);
-        try buf.appendSlice(allocator, ek);
-        try buf.append(allocator, '=');
-        try buf.appendSlice(allocator, ev);
+        defer { unsafe { allocator.free(ev); } }
+        try buf.appendSlice(ek);
+        try buf.appendByte('=');
+        try buf.appendSlice(ev);
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 // ============================================================================
@@ -120,33 +119,32 @@ pub fn buildMultipartFormData(
     fields: []const MultipartField
 ): !MultipartPayload {
     let boundary = try generatePrefixedId(allocator, "----CPAISDKBoundary", 16);
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     for (f of fields) {
-        try buf.appendSlice(allocator, "--");
-        try buf.appendSlice(allocator, boundary);
-        try buf.appendSlice(allocator, "\r\nContent-Disposition: form-data; name=\"");
-        try buf.appendSlice(allocator, f.name);
-        try buf.append(allocator, '"');
+        try buf.appendSlice("--");
+        try buf.appendSlice(boundary);
+        try buf.appendSlice("\r\nContent-Disposition: form-data; name=\"");
+        try buf.appendSlice(f.name);
+        try buf.appendByte('"');
         if (f.filename.len > 0) {
-            try buf.appendSlice(allocator, "; filename=\"");
-            try buf.appendSlice(allocator, f.filename);
-            try buf.append(allocator, '"');
+            try buf.appendSlice("; filename=\"");
+            try buf.appendSlice(f.filename);
+            try buf.appendByte('"');
         }
-        try buf.appendSlice(allocator, "\r\n");
+        try buf.appendSlice("\r\n");
         if (f.content_type.len > 0) {
-            try buf.appendSlice(allocator, "Content-Type: ");
-            try buf.appendSlice(allocator, f.content_type);
-            try buf.appendSlice(allocator, "\r\n");
+            try buf.appendSlice("Content-Type: ");
+            try buf.appendSlice(f.content_type);
+            try buf.appendSlice("\r\n");
         }
-        try buf.appendSlice(allocator, "\r\n");
+        try buf.appendSlice("\r\n");
         if (f.file_bytes.len > 0) {
-            try buf.appendSlice(allocator, f.file_bytes);
+            try buf.appendSlice(f.file_bytes);
         } else {
-            try buf.appendSlice(allocator, f.value);
+            try buf.appendSlice(f.value);
         }
-        try buf.appendSlice(allocator, "\r\n");
+        try buf.appendSlice("\r\n");
     }
 
     try buf.appendSlice(allocator, "--");
@@ -217,7 +215,7 @@ pub fn parseJsonEventStream(
     sse_raw: string
 ): ![]JsonEventStreamItem {
     let events = try parseSseStream(allocator, sse_raw);
-    defer allocator.free(events);
+    defer { unsafe { allocator.free(events); } }
 
     let out = std.ArrayListUnmanaged(JsonEventStreamItem).empty;
     errdefer out.deinit(allocator);

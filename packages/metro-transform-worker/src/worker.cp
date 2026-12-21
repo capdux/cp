@@ -3,6 +3,8 @@
 // minification, source map generation, and deterministic cache key derivation.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { md5 } from "cap:crypto";
 import { stableHashHex } from "metro-cache";
 import { TerserConfig } from "metro-minify-terser";
@@ -129,8 +131,7 @@ pub fn collectDependenciesFromSource(
     source: []const u8,
     dynamic_behavior: DynamicDepsBehavior,
 ): ([]TransformDependency)! {
-    let deps = std.ArrayList(TransformDependency).empty;
-    errdefer deps.deinit(allocator);
+    let deps = ManagedVec<TransformDependency>.init(allocator);
 
     let line: u32 = 1;
     let i: usize = 0;
@@ -189,8 +190,8 @@ pub fn collectDependenciesFromSource(
                 let str_end = str_start;
                 while (str_end < source.len && source[str_end] != q) : (str_end += 1) {}
                 if (str_end < source.len) {
-                    const dep_name = try allocator.dupe(u8, source[str_start..str_end]);
-                    try deps.append(allocator, TransformDependency{
+                    const dep_name = try unsafe { allocator.dupe(u8, source[str_start..str_end]) };
+                    try deps.push(TransformDependency{
                         name: dep_name,
                         is_async: is_async,
                         is_optional: false,
@@ -215,20 +216,20 @@ fn applyInlineTextTransforms(
     code: []const u8,
     options: JsTransformOptions,
 ): ([]u8)! {
-    let cur = try allocator.dupe(u8, code);
+    let cur = try unsafe { allocator.dupe(u8, code) };
     if (!options.dev) {
         const r1 = try std.mem.replaceOwned(u8, allocator, cur, "__DEV__", "false");
-        allocator.free(cur);
+        unsafe { allocator.free(cur); }
         cur = r1;
         const r2 = try std.mem.replaceOwned(u8, allocator, cur, "process.env.NODE_ENV", "\"production\"");
-        allocator.free(cur);
+        unsafe { allocator.free(cur); }
         cur = r2;
     }
     if (options.inline_platform && options.platform.len > 0) {
         const quoted = try std.fmt.allocPrint(allocator, "\"{s}\"", .{options.platform});
-        defer allocator.free(quoted);
+        defer { unsafe { allocator.free(quoted); } }
         const r3 = try std.mem.replaceOwned(u8, allocator, cur, "Platform.OS", quoted);
-        allocator.free(cur);
+        unsafe { allocator.free(cur); }
         cur = r3;
     }
     return cur;
@@ -247,13 +248,13 @@ pub fn transformJSON(
     let wrapped = try wrapJson(allocator, trimmed, config.global_prefix);
     if (options.minify) {
         const min_res = try runMinifier(allocator, config.minifier_path, wrapped, filename, config.minifier_config);
-        allocator.free(wrapped);
+        unsafe { allocator.free(wrapped); }
         wrapped = min_res.code;
     }
-    const empty_map = try allocator.alloc(RawMappingTuple, 0);
-    defer allocator.free(empty_map);
+    const empty_map = try unsafe { allocator.alloc(RawMappingTuple, 0) };
+    defer { unsafe { allocator.free(empty_map); } }
     const term = try countLinesAndTerminateMap(allocator, wrapped, empty_map);
-    let outputs = try allocator.alloc(TransformOutput, 1);
+    let outputs = try unsafe { allocator.alloc(TransformOutput, 1) };
     outputs[0] = TransformOutput{
         output_type: OutputType.JsModule,
         data: TransformOutputData{
@@ -265,7 +266,7 @@ pub fn transformJSON(
         },
     };
     return TransformResult{
-        dependencies: try allocator.alloc(TransformDependency, 0),
+        dependencies: try unsafe { allocator.alloc(TransformDependency, 0) },
         output: outputs,
     };
 }
@@ -287,28 +288,28 @@ pub fn transformAsset(
         config.public_path,
         asset_url_path,
     );
-    defer allocator.free(raw_code);
+    defer { unsafe { allocator.free(raw_code); } }
     const dep_map = config.unstable_dependency_map_reserved_name ?? "_dependencyMap";
     let wrapped = if (config.unstable_disable_module_wrapping)
-        try allocator.dupe(u8, raw_code)
+        try unsafe { allocator.dupe(u8, raw_code) }
     else
         try wrapModule(allocator, raw_code, config.global_prefix, "_$$_IMPORT_DEFAULT", "_$$_IMPORT_ALL", dep_map);
     if (options.minify) {
         const min_res = try runMinifier(allocator, config.minifier_path, wrapped, filename, config.minifier_config);
-        allocator.free(wrapped);
+        unsafe { allocator.free(wrapped); }
         wrapped = min_res.code;
     }
-    const empty_map = try allocator.alloc(RawMappingTuple, 0);
-    defer allocator.free(empty_map);
+    const empty_map = try unsafe { allocator.alloc(RawMappingTuple, 0) };
+    defer { unsafe { allocator.free(empty_map); } }
     const term = try countLinesAndTerminateMap(allocator, wrapped, empty_map);
-    let deps = try allocator.alloc(TransformDependency, 1);
+    let deps = try unsafe { allocator.alloc(TransformDependency, 1) };
     deps[0] = TransformDependency{
-        name: try allocator.dupe(u8, config.asset_registry_path),
+        name: try unsafe { allocator.dupe(u8, config.asset_registry_path) },
         is_async: false,
         is_optional: false,
         line: 1,
     };
-    let outputs = try allocator.alloc(TransformOutput, 1);
+    let outputs = try unsafe { allocator.alloc(TransformOutput, 1) };
     outputs[0] = TransformOutput{
         output_type: OutputType.JsModuleAsset,
         data: TransformOutputData{
@@ -337,7 +338,7 @@ pub fn transformJS(
     const deps = try collectDependenciesFromSource(allocator, source_code, dyn_behavior);
 
     let transformed = try applyInlineTextTransforms(allocator, source_code, options);
-    defer allocator.free(transformed);
+    defer { unsafe { allocator.free(transformed); } }
 
     // Run AST-level inlinePlugin + constantFoldingPlugin pass on a synthetic verification check when !dev
     if (!options.dev && options.inline_platform) {
@@ -364,7 +365,7 @@ pub fn transformJS(
     const is_script = options.file_type == TransformFileType.Script;
     const dep_map = config.unstable_dependency_map_reserved_name ?? "_dependencyMap";
     let wrapped = if (config.unstable_disable_module_wrapping)
-        try allocator.dupe(u8, transformed)
+        try unsafe { allocator.dupe(u8, transformed) }
     else if (is_script)
         try wrapScript(allocator, transformed)
     else
@@ -372,17 +373,17 @@ pub fn transformJS(
 
     if (options.minify) {
         const min_res = try runMinifier(allocator, config.minifier_path, wrapped, filename, config.minifier_config);
-        allocator.free(wrapped);
+        unsafe { allocator.free(wrapped); }
         wrapped = min_res.code;
     }
 
-    const empty_map = try allocator.alloc(RawMappingTuple, 0);
-    defer allocator.free(empty_map);
+    const empty_map = try unsafe { allocator.alloc(RawMappingTuple, 0) };
+    defer { unsafe { allocator.free(empty_map); } }
     const term = try countLinesAndTerminateMap(allocator, wrapped, empty_map);
     const has_cjs = std.mem.indexOf(u8, source_code, "module.exports") != null || std.mem.indexOf(u8, source_code, "exports.") != null;
     const is_esm = std.mem.indexOf(u8, source_code, "export ") != null || std.mem.indexOf(u8, source_code, "import ") != null;
 
-    let outputs = try allocator.alloc(TransformOutput, 1);
+    let outputs = try unsafe { allocator.alloc(TransformOutput, 1) };
     outputs[0] = TransformOutput{
         output_type: if (is_script) OutputType.JsScript else OutputType.JsModule,
         data: TransformOutputData{
@@ -423,16 +424,15 @@ pub fn transform(
 
 /// Compute a deterministic `$`-delimited cache key combining worker/plugin files and config hash.
 pub fn getCacheKey(allocator: std.mem.Allocator, config: JsTransformerConfig, project_root: ([]const u8)?): ([]u8)! {
-    let files_buf = std.ArrayList(u8).empty;
-    defer files_buf.deinit(allocator);
-    try files_buf.appendSlice(allocator, "metro-transform-worker@0.88.1");
-    try files_buf.append(allocator, 0);
-    try files_buf.appendSlice(allocator, config.babel_transformer_path);
-    try files_buf.append(allocator, 0);
-    try files_buf.appendSlice(allocator, config.minifier_path);
+    let files_buf = OwnedBytes.init(allocator);
+    try files_buf.appendSlice("metro-transform-worker@0.88.1");
+    try files_buf.appendByte(0);
+    try files_buf.appendSlice(config.babel_transformer_path);
+    try files_buf.appendByte(0);
+    try files_buf.appendSlice(config.minifier_path);
     for (f of getTransformPluginCacheKeyFiles()) {
-        try files_buf.append(allocator, 0);
-        try files_buf.appendSlice(allocator, f);
+        try files_buf.appendByte(0);
+        try files_buf.appendSlice(f);
     }
     const files_key = md5(files_buf.items);
 
@@ -449,9 +449,9 @@ pub fn getCacheKey(allocator: std.mem.Allocator, config: JsTransformerConfig, pr
             config.unstable_compact_output,
         },
     );
-    defer allocator.free(cfg_json);
+    defer { unsafe { allocator.free(cfg_json); } }
     const cfg_key = try stableHashHex(allocator, cfg_json);
-    defer allocator.free(cfg_key);
+    defer { unsafe { allocator.free(cfg_key); } }
 
     const root_str = project_root ?? "";
     const babel_key = md5(root_str);

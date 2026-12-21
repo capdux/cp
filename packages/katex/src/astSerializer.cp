@@ -1,6 +1,8 @@
 // KaTeX AST Serializer, Inspector, Validator & Chemistry Helper
 // Pure CP utilities for AST round-tripping, inspection, and \ce chemistry formatting
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Mode } from "./types.cp";
 import { SettingsOptions } from "./settings.cp";
 import { NodePool, ParseNode, NodeType, NO_NODE } from "./nodes.cp";
@@ -205,39 +207,38 @@ pub fn validateTex(allocator: std.mem.Allocator, expression: []const u8, opts: S
     let parser = Parser.init(allocator, expression, settings) catch return false;
     defer parser.deinit();
     const roots = parser.parse() catch return false;
-    allocator.free(roots);
+    unsafe { allocator.free(roots); }
     return true;
 }
 
 /// Convert a simple chemical formula (like `H2O`, `CO2 + C -> 2 CO`, `SO4^2-`) into LaTeX math.
 pub fn formatChemicalFormula(allocator: std.mem.Allocator, formula: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     let prevWasElement = false;
     while (i < formula.len) {
         // Reaction arrows: <->, <=>, ->, <-
         if (i + 3 <= formula.len && std.mem.eql(u8, formula[i .. i + 3], "<=>")) {
-            try out.appendSlice(allocator, "\\rightleftharpoons ");
+            try out.appendSlice("\\rightleftharpoons ");
             prevWasElement = false;
             i += 3;
             continue;
         }
         if (i + 3 <= formula.len && std.mem.eql(u8, formula[i .. i + 3], "<->")) {
-            try out.appendSlice(allocator, "\\leftrightarrow ");
+            try out.appendSlice("\\leftrightarrow ");
             prevWasElement = false;
             i += 3;
             continue;
         }
         if (i + 2 <= formula.len && std.mem.eql(u8, formula[i .. i + 2], "->")) {
-            try out.appendSlice(allocator, "\\rightarrow ");
+            try out.appendSlice("\\rightarrow ");
             prevWasElement = false;
             i += 2;
             continue;
         }
         if (i + 2 <= formula.len && std.mem.eql(u8, formula[i .. i + 2], "<-")) {
-            try out.appendSlice(allocator, "\\leftarrow ");
+            try out.appendSlice("\\leftarrow ");
             prevWasElement = false;
             i += 2;
             continue;
@@ -250,9 +251,9 @@ pub fn formatChemicalFormula(allocator: std.mem.Allocator, formula: []const u8):
             while (i < formula.len && (formula[i] >= 'a' && formula[i] <= 'z')) {
                 i += 1;
             }
-            try out.appendSlice(allocator, "\\mathrm{");
-            try out.appendSlice(allocator, formula[start..i]);
-            try out.append(allocator, '}');
+            try out.appendSlice("\\mathrm{");
+            try out.appendSlice(formula[start..i]);
+            try out.appendByte('}');
             prevWasElement = true;
             continue;
         }
@@ -262,9 +263,9 @@ pub fn formatChemicalFormula(allocator: std.mem.Allocator, formula: []const u8):
             while (i < formula.len && isAsciiDigit(formula[i])) {
                 i += 1;
             }
-            try out.appendSlice(allocator, "_{");
-            try out.appendSlice(allocator, formula[start..i]);
-            try out.append(allocator, '}');
+            try out.appendSlice("_{");
+            try out.appendSlice(formula[start..i]);
+            try out.appendByte('}');
             prevWasElement = false;
             continue;
         }

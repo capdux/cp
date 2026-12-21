@@ -147,12 +147,12 @@ pub struct GtkMenuBackend {
     pub static fn initFromMenu(allocator: std.mem.Allocator, menu: Menu, is_gtk4: bool): !GtkMenuBackend {
         let actions: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (a of actions.items) allocator.free(a);
+            for (a of actions.items) unsafe { allocator.free(a); }
             actions.deinit(allocator);
         }
         let accels: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (a of accels.items) allocator.free(a);
+            for (a of accels.items) unsafe { allocator.free(a); }
             accels.deinit(allocator);
         }
         for (item of menu.items.items) {
@@ -167,9 +167,9 @@ pub struct GtkMenuBackend {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (a of _.action_names.items) allocator.free(a);
+        for (a of _.action_names.items) unsafe { allocator.free(a); }
         _.action_names.deinit(allocator);
-        for (a of _.accel_strings.items) allocator.free(a);
+        for (a of _.accel_strings.items) unsafe { allocator.free(a); }
         _.accel_strings.deinit(allocator);
     }
 

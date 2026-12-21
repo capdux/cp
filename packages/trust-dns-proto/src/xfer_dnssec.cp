@@ -24,6 +24,8 @@ import {
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Maximum CNAME/DNAME chase depth before declaring a loop (RFC 1034 / RFC 6672).
 pub const MAX_CNAME_CHASE_DEPTH: usize = 16;
 /// Maximum DNSKEY zones retained in the in-memory `DnssecKeyCache`.
@@ -636,12 +638,11 @@ pub struct DnssecDnsHandle {
                 }
 
                 // Collect all records belonging to this RRset
-                let group = std.ArrayListUnmanaged(Record).empty;
-                defer group.deinit(alloc);
+                let group = ManagedVec<Record>.init(alloc);
                 let g: usize = idx;
                 while (g < answers.len) {
                     if (answers[g].getName().equals(owner) && answers[g].getRecordType().equals(rt)) {
-                        group.append(alloc, answers[g]) catch return error.OutOfMemory;
+                        group.push(answers[g]) catch return error.OutOfMemory;
                     }
                     g += 1;
                 }

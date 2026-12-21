@@ -7,6 +7,8 @@ import { SmtpConnection, SmtpConnectionOptions, SmtpSendResult } from "./smtp_co
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const SmtpPoolOptions = struct {
     maxConnections: usize = 5,
     maxMessages: usize = 100,
@@ -80,10 +82,10 @@ pub const QueuedMailEntry = struct {
     enqueued_ms: i64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.sender);
-        for (r of _.to.items) alloc.free(r);
+        unsafe { alloc.free(_.sender); }
+        for (r of _.to.items) unsafe { alloc.free(r); }
         _.to.deinit(alloc);
-        alloc.free(_.raw_message);
+        unsafe { alloc.free(_.raw_message); }
     }
 };
 
@@ -158,7 +160,7 @@ pub struct SmtpPool {
     pub fn deinit(*_) {
         for (r of _.resources.items) {
             r.deinit();
-            _.alloc.destroy(r);
+            unsafe { _.alloc.destroy(r); }
         }
         _.resources.deinit(_.alloc);
         for (*q of _.queue.items) q.deinit(_.alloc);
@@ -179,18 +181,18 @@ pub struct SmtpPool {
         const id = _.next_mail_id;
         _.next_mail_id += 1;
 
-        let to_list: std.ArrayList([]u8) = .empty;
+        let to_list = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
-            for (r of to_list.items) _.alloc.free(r);
-            to_list.deinit(_.alloc);
+            for (r of to_list.items) unsafe { _.alloc.free(r); }
+            to_list.deinit();
         }
         for (addr of to) {
-            try to_list.append(_.alloc, try _.alloc.dupe(u8, addr));
+            try to_list.push(try unsafe { _.alloc.dupe(u8, addr) });
         }
 
-        const f = try _.alloc.dupe(u8, sender);
-        errdefer _.alloc.free(f);
-        const msg = try _.alloc.dupe(u8, raw_message);
+        const f = try unsafe { _.alloc.dupe(u8, sender) };
+        errdefer { unsafe { _.alloc.free(f); } }
+        const msg = try unsafe { _.alloc.dupe(u8, raw_message) };
 
         try _.queue.append(_.alloc, .{
             id: id,
@@ -209,7 +211,7 @@ pub struct SmtpPool {
             if (_.resources.items[i].closed) {
                 const ptr = _.resources.orderedRemove(i);
                 ptr.deinit();
-                _.alloc.destroy(ptr);
+                unsafe { _.alloc.destroy(ptr); }
                 continue;
             }
             i += 1;
@@ -220,8 +222,8 @@ pub struct SmtpPool {
         }
 
         if (_.resources.items.len < _.opts.maxConnections) {
-            let ptr = try _.alloc.create(PoolResource);
-            errdefer _.alloc.destroy(ptr);
+            let ptr = try unsafe { _.alloc.create(PoolResource) };
+            errdefer { unsafe { _.alloc.destroy(ptr); } }
             const cid = _.next_conn_id;
             _.next_conn_id += 1;
             ptr.* = PoolResource.init(_.alloc, cid, _.opts.connection, _.opts.maxMessages, now_ms);
@@ -243,8 +245,8 @@ pub struct SmtpPool {
         defer entry.deinit(_.alloc);
 
         // Convert [][]u8 to [][]const u8 slice for SmtpConnection
-        let rcpts = try _.alloc.alloc([]const u8, entry.to.items.len);
-        defer _.alloc.free(rcpts);
+        let rcpts = try unsafe { _.alloc.alloc([]const u8, entry.to.items.len) };
+        defer { unsafe { _.alloc.free(rcpts); } }
         for (i of 0..entry.to.items.len) rcpts[i] = entry.to.items[i];
 
         let send_res = try res.conn.sendTransaction(entry.sender, rcpts, entry.raw_message, "250 2.0.0 OK queued as pool-1");

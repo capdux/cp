@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // 1. Heap<T> (heap.js) — Binary Heap with Custom Comparator
 // ============================================================================
@@ -170,7 +172,7 @@ pub struct Heap<T> {
     /// Drain all elements in priority order into a newly allocated slice.
     pub fn consume(*_, allocator: std.mem.Allocator): ([]T)! {
         const n = _.items.items.len;
-        let out = try allocator.alloc(T, n);
+        let out = try unsafe { allocator.alloc(T, n) };
         let i: usize = 0;
         while (i < n) : (i += 1) {
             out[i] = _.pop().?;
@@ -180,7 +182,7 @@ pub struct Heap<T> {
 
     /// Return a copy of the underlying heap-order array (without mutating heap).
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.items.items.len);
+        let out = try unsafe { allocator.alloc(T, _.items.items.len) };
         if (_.items.items.len > 0) {
             @memcpy(out, _.items.items);
         }
@@ -217,12 +219,12 @@ pub fn heapifySlice(comptime T: type, slice: []T, cmp: fn(T, T) i32) {
 
 /// Return the `k` smallest elements of `source` in ascending order (O(N log K)).
 pub fn nsmallest(comptime T: type, allocator: std.mem.Allocator, k: usize, source: []const T, cmp: fn(T, T) i32): ([]T)! {
-    if (k == 0 || source.len == 0) return try allocator.alloc(T, 0);
+    if (k == 0 || source.len == 0) return try unsafe { allocator.alloc(T, 0) };
     const limit = if (k < source.len) k else source.len;
 
     // Build a max-heap (reverse of cmp) of size `limit`
-    let buf = try allocator.alloc(T, limit);
-    defer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(T, limit) };
+    defer { unsafe { allocator.free(buf); } }
     @memcpy(buf, source[0..limit]);
 
     // Sift-down helper for max-heap under `cmp` (largest at root)
@@ -273,7 +275,7 @@ pub fn nsmallest(comptime T: type, allocator: std.mem.Allocator, k: usize, sourc
     }
 
     // Extract sorted ascending by heap-sorting `buf`
-    let out = try allocator.alloc(T, limit);
+    let out = try unsafe { allocator.alloc(T, limit) };
     let rem = limit;
     while (rem > 0) {
         rem -= 1;
@@ -303,12 +305,12 @@ pub fn nsmallest(comptime T: type, allocator: std.mem.Allocator, k: usize, sourc
 
 /// Return the `k` largest elements of `source` in descending order (O(N log K)).
 pub fn nlargest(comptime T: type, allocator: std.mem.Allocator, k: usize, source: []const T, cmp: fn(T, T) i32): ([]T)! {
-    if (k == 0 || source.len == 0) return try allocator.alloc(T, 0);
+    if (k == 0 || source.len == 0) return try unsafe { allocator.alloc(T, 0) };
     const limit = if (k < source.len) k else source.len;
 
     // Build a min-heap (smallest at root) of size `limit`
-    let buf = try allocator.alloc(T, limit);
-    defer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(T, limit) };
+    defer { unsafe { allocator.free(buf); } }
     @memcpy(buf, source[0..limit]);
     heapifySlice(T, buf, cmp);
 
@@ -336,7 +338,7 @@ pub fn nlargest(comptime T: type, allocator: std.mem.Allocator, k: usize, source
     }
 
     // Extract sorted descending
-    let out = try allocator.alloc(T, limit);
+    let out = try unsafe { allocator.alloc(T, limit) };
     let rem = limit;
     while (rem > 0) {
         rem -= 1;
@@ -527,7 +529,7 @@ pub struct FixedReverseHeap<T> {
 
     /// Allocate a FixedReverseHeap with exact capacity `capacity`.
     pub static fn init(allocator: std.mem.Allocator, capacity: usize, cmp: fn(T, T) i32): FixedReverseHeap<T>! {
-        const buf = try allocator.alloc(T, capacity);
+        const buf = try unsafe { allocator.alloc(T, capacity) };
         return FixedReverseHeap<T>{
             items: buf,
             capacity: capacity,
@@ -539,7 +541,7 @@ pub struct FixedReverseHeap<T> {
 
     /// Free the backing array.
     pub fn deinit(*_) {
-        _.allocator.free(_.items);
+        unsafe { _.allocator.free(_.items); }
         _.items = [];
         _.capacity = 0;
         _.length = 0;
@@ -647,7 +649,7 @@ pub struct FixedReverseHeap<T> {
     /// Consume all retained elements into a sorted slice (best-to-worst under `cmp`).
     pub fn consume(*_, allocator: std.mem.Allocator): ([]T)! {
         const n = _.length;
-        let out = try allocator.alloc(T, n);
+        let out = try unsafe { allocator.alloc(T, n) };
         let i = n;
         while (i > 0) {
             i -= 1;
@@ -810,13 +812,12 @@ pub struct FibonacciHeap<T> {
         let degree_table: [64]usize = [FIB_NONE; 64];
 
         // Collect current roots into a temporary list
-        let roots: std.ArrayListUnmanaged(usize) = .empty;
-        defer roots.deinit(_.allocator);
+        let roots = ManagedVec<usize>.init(_.allocator);
 
         let start = _.min_idx;
         let cur = start;
         while (true) {
-            roots.append(_.allocator, cur) catch break;
+            roots.push(cur) catch break;
             cur = _.nodes.items[cur].right;
             if (cur == start) break;
         }
@@ -860,12 +861,11 @@ pub struct FibonacciHeap<T> {
         // Move all children of z into the root list
         if (_.nodes.items[z].child != FIB_NONE) {
             let child = _.nodes.items[z].child;
-            let children_buf: std.ArrayListUnmanaged(usize) = .empty;
-            defer children_buf.deinit(_.allocator);
+            let children_buf = ManagedVec<usize>.init(_.allocator);
 
             const first_c = child;
             while (true) {
-                children_buf.append(_.allocator, child) catch break;
+                children_buf.push(child) catch break;
                 child = _.nodes.items[child].right;
                 if (child == first_c) break;
             }
@@ -910,7 +910,7 @@ pub struct FibonacciHeap<T> {
 
     /// Drain all elements in priority order into a newly allocated slice.
     pub fn consume(*_, allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.count);
+        let out = try unsafe { allocator.alloc(T, _.count) };
         let i: usize = 0;
         while (v := _.pop()) {
             out[i] = v;

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     DEFAULT_CONDITIONS,
     DEFAULT_EXTENSIONS,
@@ -115,18 +117,17 @@ fn validateTargetString(target: []const u8, internal: bool): bool {
 }
 
 fn substitutePattern(alloc: std.mem.Allocator, target: []const u8, pattern_match: ([]const u8)?): ![]u8 {
-    if (pattern_match == null) return try alloc.dupe(u8, target);
+    if (pattern_match == null) return try unsafe { alloc.dupe(u8, target) };
     const pm = pattern_match.?;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..target.len) {
         if (target[i] == '*') {
-            try out.appendSlice(alloc, pm);
+            try out.appendSlice(pm);
         } else {
-            try out.append(alloc, target[i]);
+            try out.appendByte(target[i]);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn resolvePackageTarget(
@@ -141,12 +142,12 @@ pub fn resolvePackageTarget(
         const t_str = target.string;
         if (!validateTargetString(t_str, internal)) return ResolveError.InvalidPackageTarget;
         const expanded = try substitutePattern(alloc, t_str, pattern_match);
-        defer alloc.free(expanded);
+        defer { unsafe { alloc.free(expanded); } }
         if (std.mem.startsWith(u8, expanded, "./")) {
             const parts: [2][]const u8 = [pkg_dir, expanded];
             return try std.fs.path.resolve(alloc, &parts);
         }
-        return try alloc.dupe(u8, expanded);
+        return try unsafe { alloc.dupe(u8, expanded) };
     }
 
     if (target == .array) {
@@ -267,17 +268,17 @@ pub fn packageImportsResolve(
 }
 
 pub fn readPackageTypeSync(alloc: std.mem.Allocator, start_dir: []const u8): !PackageType {
-    let cur = try alloc.dupe(u8, start_dir);
-    defer alloc.free(cur);
+    let cur = try unsafe { alloc.dupe(u8, start_dir) };
+    defer { unsafe { alloc.free(cur); } }
 
     while (true) {
         const parts: [2][]const u8 = [cur, "package.json"];
         const pjson = try std.fs.path.resolve(alloc, &parts);
-        defer alloc.free(pjson);
+        defer { unsafe { alloc.free(pjson); } }
         if (fileExistsSync(pjson)) {
             const raw_opt = try readFileTextSync(alloc, pjson);
             if (raw_opt != null) {
-                defer alloc.free(raw_opt.?);
+                defer { unsafe { alloc.free(raw_opt.?); } }
                 let parsed = std.json.parseFromSlice(std.json.Value, alloc, raw_opt.?, .{}) catch {
                     return PackageType.none;
                 };
@@ -295,8 +296,8 @@ pub fn readPackageTypeSync(alloc: std.mem.Allocator, start_dir: []const u8): !Pa
         }
         const parent = std.fs.path.dirname(cur) orelse break;
         if (std.mem.eql(u8, parent, cur)) break;
-        const next_cur = try alloc.dupe(u8, parent);
-        alloc.free(cur);
+        const next_cur = try unsafe { alloc.dupe(u8, parent) };
+        unsafe { alloc.free(cur); }
         cur = next_cur;
     }
     return PackageType.none;
@@ -304,17 +305,17 @@ pub fn readPackageTypeSync(alloc: std.mem.Allocator, start_dir: []const u8): !Pa
 
 pub fn tryResolveFileWithExtensions(alloc: std.mem.Allocator, base_path: []const u8, extensions: []const []const u8): !([]u8)? {
     if (fileExistsSync(base_path)) {
-        return try alloc.dupe(u8, base_path);
+        return try unsafe { alloc.dupe(u8, base_path) };
     }
     for (i of 0..extensions.len) {
         const cand = try std.fmt.allocPrint(alloc, "{s}{s}", .{ base_path, extensions[i] });
         if (fileExistsSync(cand)) return cand;
-        alloc.free(cand);
+        unsafe { alloc.free(cand); }
     }
     for (i of 0..extensions.len) {
         const cand = try std.fmt.allocPrint(alloc, "{s}/index{s}", .{ base_path, extensions[i] });
         if (fileExistsSync(cand)) return cand;
-        alloc.free(cand);
+        unsafe { alloc.free(cand); }
     }
     return null;
 }
@@ -330,20 +331,20 @@ pub fn moduleResolveSync(
     const exts = if (extensions.len > 0) extensions else &DEFAULT_EXTENSIONS;
 
     if (isNodeBuiltin(specifier)) {
-        if (std.mem.startsWith(u8, specifier, "node:")) return try alloc.dupe(u8, specifier);
+        if (std.mem.startsWith(u8, specifier, "node:")) return try unsafe { alloc.dupe(u8, specifier) };
         return try std.fmt.allocPrint(alloc, "node:{s}", .{ specifier });
     }
 
     if (std.mem.startsWith(u8, specifier, "file://")) {
         const fp = try fileURLToPath(alloc, specifier);
-        defer alloc.free(fp);
+        defer { unsafe { alloc.free(fp); } }
         return try tryResolveFileWithExtensions(alloc, fp, exts);
     }
 
     if (isRelativeSpecifier(specifier) || std.mem.startsWith(u8, specifier, "/")) {
         const parts: [2][]const u8 = [base_dir, specifier];
         const abs = try std.fs.path.resolve(alloc, &parts);
-        defer alloc.free(abs);
+        defer { unsafe { alloc.free(abs); } }
         return try tryResolveFileWithExtensions(alloc, abs, exts);
     }
 
@@ -352,24 +353,24 @@ pub fn moduleResolveSync(
     const subpath_dot = if (parsed_pkg.package_subpath.len > 0)
         try std.fmt.allocPrint(alloc, ".{s}", .{ parsed_pkg.package_subpath })
     else
-        try alloc.dupe(u8, ".");
-    defer alloc.free(subpath_dot);
+        try unsafe { alloc.dupe(u8, ".") };
+    defer { unsafe { alloc.free(subpath_dot); } }
 
-    let cur = try alloc.dupe(u8, base_dir);
-    defer alloc.free(cur);
+    let cur = try unsafe { alloc.dupe(u8, base_dir) };
+    defer { unsafe { alloc.free(cur); } }
     while (true) {
         const pkg_parts: [3][]const u8 = [cur, "node_modules", parsed_pkg.package_name];
         const pkg_dir = try std.fs.path.resolve(alloc, &pkg_parts);
-        defer alloc.free(pkg_dir);
+        defer { unsafe { alloc.free(pkg_dir); } }
 
         const pjson_parts: [2][]const u8 = [pkg_dir, "package.json"];
         const pjson_path = try std.fs.path.resolve(alloc, &pjson_parts);
-        defer alloc.free(pjson_path);
+        defer { unsafe { alloc.free(pjson_path); } }
 
         if (fileExistsSync(pjson_path)) {
             const raw_opt = try readFileTextSync(alloc, pjson_path);
             if (raw_opt != null) {
-                defer alloc.free(raw_opt.?);
+                defer { unsafe { alloc.free(raw_opt.?); } }
                 let parsed = std.json.parseFromSlice(std.json.Value, alloc, raw_opt.?, .{}) catch null;
                 if (parsed != null) {
                     defer parsed.?.deinit();
@@ -383,7 +384,7 @@ pub fn moduleResolveSync(
                                 if (main_val == .string) {
                                     const mp: [2][]const u8 = [pkg_dir, main_val.string];
                                     const m_abs = try std.fs.path.resolve(alloc, &mp);
-                                    defer alloc.free(m_abs);
+                                    defer { unsafe { alloc.free(m_abs); } }
                                     const found = try tryResolveFileWithExtensions(alloc, m_abs, exts);
                                     if (found != null) return found;
                                 }
@@ -394,15 +395,15 @@ pub fn moduleResolveSync(
             }
             const sub_parts: [2][]const u8 = [pkg_dir, subpath_dot];
             const sub_abs = try std.fs.path.resolve(alloc, &sub_parts);
-            defer alloc.free(sub_abs);
+            defer { unsafe { alloc.free(sub_abs); } }
             const found = try tryResolveFileWithExtensions(alloc, sub_abs, exts);
             if (found != null) return found;
         }
 
         const parent = std.fs.path.dirname(cur) orelse break;
         if (std.mem.eql(u8, parent, cur)) break;
-        const next_cur = try alloc.dupe(u8, parent);
-        alloc.free(cur);
+        const next_cur = try unsafe { alloc.dupe(u8, parent) };
+        unsafe { alloc.free(cur); }
         cur = next_cur;
     }
     return null;
@@ -416,7 +417,7 @@ pub fn resolveToFileUrlSync(
     extensions: []const []const u8,
 ): !([]u8)? {
     const p = (try moduleResolveSync(alloc, specifier, base_dir, conditions, extensions)) orelse return null;
-    defer alloc.free(p);
-    if (std.mem.startsWith(u8, p, "node:")) return try alloc.dupe(u8, p);
+    defer { unsafe { alloc.free(p); } }
+    if (std.mem.startsWith(u8, p, "node:")) return try unsafe { alloc.dupe(u8, p) };
     return try pathToFileURL(alloc, p);
 }

@@ -91,20 +91,20 @@ pub struct ChunkQueue {
 
     pub fn deinit(*_) {
         for (c in _.chunks.items) {
-            _.allocator.free(c);
+            unsafe { _.allocator.free(c); }
         }
         _.chunks.deinit(_.allocator);
         _.buffered_bytes = 0;
     }
 
     pub fn pushBack(*_, data: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, data);
+        const dup = try unsafe { _.allocator.dupe(u8, data) };
         try _.chunks.append(_.allocator, dup);
         _.buffered_bytes += dup.len;
     }
 
     pub fn pushFront(*_, data: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, data);
+        const dup = try unsafe { _.allocator.dupe(u8, data) };
         try _.chunks.insert(_.allocator, 0, dup);
         _.buffered_bytes += dup.len;
     }
@@ -126,7 +126,7 @@ pub struct ChunkQueue {
 
     pub fn clear(*_) {
         for (c in _.chunks.items) {
-            _.allocator.free(c);
+            unsafe { _.allocator.free(c); }
         }
         _.chunks.clearRetainingCapacity();
         _.buffered_bytes = 0;

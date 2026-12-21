@@ -56,7 +56,7 @@ pub struct Span {
 
     /// Convert this span into an owned copy using `backing`.
     pub fn toOwnedIn(alloc: std.mem.Allocator, backing: []const u8): ([]u8)? {
-        return alloc.dupe(u8, _.asSliceIn(backing)) catch null;
+        return unsafe { alloc.dupe(u8, _.asSliceIn(backing)) } catch null;
     }
 
     /// Copy the bytes referenced by this span from `source` into `target` and return the new `Span`.
@@ -123,7 +123,7 @@ pub struct MaybeDecoded {
 
     pub fn clone(alloc: std.mem.Allocator): MaybeDecoded? {
         if (d := _.decoded) {
-            const dup = alloc.dupe(u8, d) catch return null;
+            const dup = unsafe { alloc.dupe(u8, d) } catch return null;
             return MaybeDecoded { raw: _.raw, decoded: dup };
         }
         return MaybeDecoded { raw: _.raw, decoded: null };
@@ -136,7 +136,7 @@ pub struct MaybeDecoded {
     ): MaybeDecoded? {
         const new_raw = _.raw.copyToBackingIn(alloc, source, target) ?? return null;
         if (d := _.decoded) {
-            const dup = alloc.dupe(u8, d) catch return null;
+            const dup = unsafe { alloc.dupe(u8, d) } catch return null;
             return MaybeDecoded { raw: new_raw, decoded: dup };
         }
         return MaybeDecoded { raw: new_raw, decoded: null };
@@ -144,7 +144,7 @@ pub struct MaybeDecoded {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (d := _.decoded) {
-            alloc.free(d);
+            unsafe { alloc.free(d); }
         }
         _.decoded = null;
     }
@@ -215,7 +215,7 @@ pub struct HeaderData {
             };
             let maybe_dec: MaybeDecoded = MaybeDecoded.fromRaw(raw_span);
             if (!strEq(raw_buf.items, sub)) {
-                const sub_owned = alloc.dupe(u8, sub) catch {
+                const sub_owned = unsafe { alloc.dupe(u8, sub) } catch {
                     return HeaderDataResult { err: LookupError.outOfMemory() };
                 };
                 maybe_dec = MaybeDecoded.fromDecoded(raw_span, sub_owned);
@@ -696,7 +696,7 @@ pub struct ParseError {
         node: ParseNode,
         remaining_slice: []const u8,
     ): ParseError {
-        const owned = alloc.dupe(u8, remaining_slice) catch null;
+        const owned = unsafe { alloc.dupe(u8, remaining_slice) } catch null;
         return ParseError {
             kind: ParseErrorKind.Parse,
             raw_line: zero_based_line,
@@ -748,10 +748,10 @@ pub struct ParseError {
             ) catch null;
         }
         if (_.kind == ParseErrorKind.OutOfMemory) {
-            return alloc.dupe(u8, "Out of memory while parsing git-config") catch null;
+            return unsafe { alloc.dupe(u8, "Out of memory while parsing git-config") } catch null;
         }
         if (_.kind == ParseErrorKind.None) {
-            return alloc.dupe(u8, "") catch null;
+            return unsafe { alloc.dupe(u8, "") } catch null;
         }
         const rem = _.remainingData();
         if (rem.len > 10) {
@@ -770,7 +770,7 @@ pub struct ParseError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (r := _.remaining) {
-            alloc.free(r);
+            unsafe { alloc.free(r); }
         }
         _.remaining = null;
     }

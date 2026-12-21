@@ -242,7 +242,7 @@ pub struct LinkSummary {
     has_mac: bool;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.name);
+        unsafe { _.allocator.free(_.name); }
     }
 
     pub static fn fromLinkMessage(allocator: std.mem.Allocator, msg: *const LinkMessage): LinkSummary! {
@@ -266,7 +266,7 @@ pub struct LinkSummary {
         return .{
             .allocator = allocator,
             .index = msg.header.index,
-            .name = try allocator.dupe(u8, name_slice),
+            .name = try unsafe { allocator.dupe(u8, name_slice) },
             .mtu = mtu,
             .flags = LinkFlags.fromBits(msg.header.flags),
             .layer_type = LinkLayerType.fromRaw(msg.header.link_layer_type),

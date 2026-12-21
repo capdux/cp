@@ -35,7 +35,7 @@ pub struct MacroObject {
         default_vals: []const Value,
     ): MacroObject! {
         let obj = MacroObject{
-            name: alloc.dupe(u8, macro_name)?,
+            name: unsafe { alloc.dupe(u8, macro_name) }?,
             name_owned: true,
             instrs: instrs,
             body_ip: body_ip,
@@ -47,7 +47,7 @@ pub struct MacroObject {
 
         let i: usize = 0;
         while (i < params.len) : (i += 1) {
-            obj.param_names.append(alloc, alloc.dupe(u8, params[i])?)?;
+            obj.param_names.append(alloc, unsafe { alloc.dupe(u8, params[i]) }?)?;
         }
         let d: usize = 0;
         while (d < default_vals.len) : (d += 1) {
@@ -105,7 +105,7 @@ pub struct MacroObject {
             const c = sa.positional[extra_i].clone(alloc) catch {
                 unsafe {
                     varargs_seq.deinit(alloc);
-                    alloc.destroy(varargs_seq);
+                    unsafe { alloc.destroy(varargs_seq); }
                 }
                 frame.deinit(alloc);
                 return Result(Frame){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
@@ -113,7 +113,7 @@ pub struct MacroObject {
             unsafe {
                 varargs_seq.push(alloc, c) catch {
                     varargs_seq.deinit(alloc);
-                    alloc.destroy(varargs_seq);
+                    unsafe { alloc.destroy(varargs_seq); }
                     frame.deinit(alloc);
                     return Result(Frame){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
@@ -145,7 +145,7 @@ pub struct MacroObject {
                     const cv = ent.val.clone(alloc) catch {
                         unsafe {
                             kwargs_map.deinit(alloc);
-                            alloc.destroy(kwargs_map);
+                            unsafe { alloc.destroy(kwargs_map); }
                         }
                         frame.deinit(alloc);
                         return Result(Frame){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
@@ -153,7 +153,7 @@ pub struct MacroObject {
                     unsafe {
                         kwargs_map.setStr(alloc, ks, cv) catch {
                             kwargs_map.deinit(alloc);
-                            alloc.destroy(kwargs_map);
+                            unsafe { alloc.destroy(kwargs_map); }
                             frame.deinit(alloc);
                             return Result(Frame){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                         };
@@ -170,10 +170,10 @@ pub struct MacroObject {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name_owned && _.name.len > 0) alloc.free(_.name);
+        if (_.name_owned && _.name.len > 0) unsafe { alloc.free(_.name); }
         let i: usize = 0;
         while (i < _.param_names.items.len) : (i += 1) {
-            alloc.free(_.param_names.items[i]);
+            unsafe { alloc.free(_.param_names.items[i]); }
         }
         _.param_names.deinit(alloc);
         let d: usize = 0;

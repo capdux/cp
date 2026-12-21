@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 
 pub struct HeaderEntry {
@@ -51,9 +53,9 @@ pub fn headersNew(): Headers {
 
 pub fn headersDeinit(h: *Headers, allocator: std.mem.Allocator) {
     for (*entry of h.entries.items) {
-        allocator.free(entry.name);
+        unsafe { allocator.free(entry.name); }
         for (v of entry.values.items) {
-            allocator.free(v);
+            unsafe { allocator.free(v); }
         }
         entry.values.deinit(allocator);
     }
@@ -72,14 +74,14 @@ fn findHeaderIndex(h: *const Headers, name: string): usize? {
 pub fn headersAppend(h: *Headers, allocator: std.mem.Allocator, name: string, value: string): !void {
     try validateHeaderName(name);
     try validateHeaderValue(value);
-    const valCopy = try allocator.dupe(u8, value);
-    errdefer allocator.free(valCopy);
+    const valCopy = try unsafe { allocator.dupe(u8, value) };
+    errdefer { unsafe { allocator.free(valCopy); } }
     if (idx := findHeaderIndex(h, name)) {
         try h.entries.items[idx].values.append(allocator, valCopy);
         return;
     }
-    const nameCopy = try allocator.dupe(u8, name);
-    errdefer allocator.free(nameCopy);
+    const nameCopy = try unsafe { allocator.dupe(u8, name) };
+    errdefer { unsafe { allocator.free(nameCopy); } }
     let entry = HeaderEntry { name: nameCopy, values: .empty };
     try entry.values.append(allocator, valCopy);
     try h.entries.append(allocator, entry);
@@ -88,18 +90,18 @@ pub fn headersAppend(h: *Headers, allocator: std.mem.Allocator, name: string, va
 pub fn headersSet(h: *Headers, allocator: std.mem.Allocator, name: string, value: string): !void {
     try validateHeaderName(name);
     try validateHeaderValue(value);
-    const valCopy = try allocator.dupe(u8, value);
-    errdefer allocator.free(valCopy);
+    const valCopy = try unsafe { allocator.dupe(u8, value) };
+    errdefer { unsafe { allocator.free(valCopy); } }
     if (idx := findHeaderIndex(h, name)) {
         for (v of h.entries.items[idx].values.items) {
-            allocator.free(v);
+            unsafe { allocator.free(v); }
         }
         h.entries.items[idx].values.clearRetainingCapacity();
         try h.entries.items[idx].values.append(allocator, valCopy);
         return;
     }
-    const nameCopy = try allocator.dupe(u8, name);
-    errdefer allocator.free(nameCopy);
+    const nameCopy = try unsafe { allocator.dupe(u8, name) };
+    errdefer { unsafe { allocator.free(nameCopy); } }
     let entry = HeaderEntry { name: nameCopy, values: .empty };
     try entry.values.append(allocator, valCopy);
     try h.entries.append(allocator, entry);
@@ -114,9 +116,9 @@ pub fn headersDelete(h: *Headers, allocator: std.mem.Allocator, name: string): !
     try validateHeaderName(name);
     if (idx := findHeaderIndex(h, name)) {
         let removed = h.entries.orderedRemove(idx);
-        allocator.free(removed.name);
+        unsafe { allocator.free(removed.name); }
         for (v of removed.values.items) {
-            allocator.free(v);
+            unsafe { allocator.free(v); }
         }
         removed.values.deinit(allocator);
     }
@@ -127,15 +129,14 @@ pub fn headersGet(h: *const Headers, allocator: std.mem.Allocator, name: string)
     const idx = findHeaderIndex(h, name) orelse return null;
     const vals = h.entries.items[idx].values.items;
     if (vals.len == 0) return null;
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < vals.len) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
-        try out.appendSlice(allocator, vals[i]);
+        if (i > 0) try out.appendSlice(", ");
+        try out.appendSlice(vals[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn headersGetRaw(h: *const Headers, name: string): []const string {
@@ -179,7 +180,7 @@ pub fn headersCount(h: *const Headers): usize {
 }
 
 fn toLowerDup(allocator: std.mem.Allocator, s: string): !string {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         const ch = s[i];
@@ -193,25 +194,24 @@ pub fn exportNodeCompatibleHeaders(h: *const Headers, allocator: std.mem.Allocat
     let out = std.ArrayListUnmanaged(HeaderPair).empty;
     errdefer {
         for (p of out.items) {
-            allocator.free(p.name);
-            allocator.free(p.value);
+            unsafe { allocator.free(p.name); }
+            unsafe { allocator.free(p.value); }
         }
         out.deinit(allocator);
     }
     for (entry of h.entries.items) {
         const lname = try toLowerDup(allocator, entry.name);
-        errdefer allocator.free(lname);
-        let joined = std.ArrayListUnmanaged(u8).empty;
-        errdefer joined.deinit(allocator);
+        errdefer { unsafe { allocator.free(lname); } }
+        let joined = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < entry.values.items.len) {
-            if (i > 0) try joined.appendSlice(allocator, ", ");
-            try joined.appendSlice(allocator, entry.values.items[i]);
+            if (i > 0) try joined.appendSlice(", ");
+            try joined.appendSlice(entry.values.items[i]);
             i += 1;
         }
         try out.append(allocator, HeaderPair {
             name: lname,
-            value: try joined.toOwnedSlice(allocator),
+            value: try joined.toOwnedSlice(),
         });
     }
     return try out.toOwnedSlice(allocator);
@@ -219,8 +219,8 @@ pub fn exportNodeCompatibleHeaders(h: *const Headers, allocator: std.mem.Allocat
 
 pub fn freeHeaderPairs(allocator: std.mem.Allocator, pairs: []HeaderPair) {
     for (p of pairs) {
-        allocator.free(p.name);
-        allocator.free(p.value);
+        unsafe { allocator.free(p.name); }
+        unsafe { allocator.free(p.value); }
     }
-    allocator.free(pairs);
+    unsafe { allocator.free(pairs); }
 }

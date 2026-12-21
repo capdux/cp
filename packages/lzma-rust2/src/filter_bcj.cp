@@ -1307,8 +1307,8 @@ pub struct BcjReader {
     /// Reads and decodes all remaining bytes into a newly allocated slice.
     pub fn readToEndAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
         const total = _.remaining();
-        const out = try allocator.alloc(u8, total);
-        errdefer allocator.free(out);
+        const out = try unsafe { allocator.alloc(u8, total) };
+        errdefer { unsafe { allocator.free(out); } }
         let filled: usize = 0;
         while (filled < total) {
             const n = _.read(out[filled..]);
@@ -1318,9 +1318,9 @@ pub struct BcjReader {
         if (filled == total) {
             return out;
         }
-        const trimmed = try allocator.alloc(u8, filled);
+        const trimmed = try unsafe { allocator.alloc(u8, filled) };
         @memcpy(trimmed, out[0..filled]);
-        allocator.free(out);
+        unsafe { allocator.free(out); }
         return trimmed;
     }
 }
@@ -1490,8 +1490,8 @@ pub fn bcjEncodeAlloc(
     start_offset: usize,
     src: []const u8,
 ): ![]u8 {
-    const out = try allocator.alloc(u8, src.len);
-    errdefer allocator.free(out);
+    const out = try unsafe { allocator.alloc(u8, src.len) };
+    errdefer { unsafe { allocator.free(out); } }
     if (src.len > 0) {
         @memcpy(out, src);
         let filter = BcjFilter.init(kind, start_offset, true);
@@ -1508,8 +1508,8 @@ pub fn bcjDecodeAlloc(
     start_offset: usize,
     src: []const u8,
 ): ![]u8 {
-    const out = try allocator.alloc(u8, src.len);
-    errdefer allocator.free(out);
+    const out = try unsafe { allocator.alloc(u8, src.len) };
+    errdefer { unsafe { allocator.free(out); } }
     if (src.len > 0) {
         @memcpy(out, src);
         let filter = BcjFilter.init(kind, start_offset, false);
@@ -1537,8 +1537,8 @@ pub fn applyFilterChainEncodeAlloc(
     configs: []const FilterConfig,
     src: []const u8,
 ): ![]u8 {
-    const buf = try allocator.alloc(u8, src.len);
-    errdefer allocator.free(buf);
+    const buf = try unsafe { allocator.alloc(u8, src.len) };
+    errdefer { unsafe { allocator.free(buf); } }
     if (src.len > 0) {
         @memcpy(buf, src);
     }
@@ -1577,8 +1577,8 @@ pub fn applyFilterChainDecodeAlloc(
     configs: []const FilterConfig,
     src: []const u8,
 ): ![]u8 {
-    const buf = try allocator.alloc(u8, src.len);
-    errdefer allocator.free(buf);
+    const buf = try unsafe { allocator.alloc(u8, src.len) };
+    errdefer { unsafe { allocator.free(buf); } }
     if (src.len > 0) {
         @memcpy(buf, src);
     }

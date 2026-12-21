@@ -90,7 +90,7 @@ pub struct Parser {
     }
 
     fn finishNumber(*_, alloc: std.mem.Allocator, out: *std.ArrayList(Token)): !void {
-        const val_copy = try alloc.dupe(u8, _.num_buf.items);
+        const val_copy = try unsafe { alloc.dupe(u8, _.num_buf.items) };
         if (_.options.stream_numbers) {
             try _.emit(alloc, out, TokenName.numberChunk, val_copy);
             try _.emit(alloc, out, TokenName.endNumber, "");
@@ -118,7 +118,7 @@ pub struct Parser {
             switch (_.state) {
                 .in_string => {
                     if (c == '"') {
-                        const val_copy = try alloc.dupe(u8, _.str_buf.items);
+                        const val_copy = try unsafe { alloc.dupe(u8, _.str_buf.items) };
                         if (_.is_key_string) {
                             if (_.options.stream_keys) {
                                 if (val_copy.len > 0) try _.emit(alloc, out, TokenName.stringChunk, val_copy);

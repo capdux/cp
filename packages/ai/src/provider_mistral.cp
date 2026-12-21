@@ -15,6 +15,8 @@ import { serializeToOpenAIChatRequest } from "./prompt_converter.cp";
 import { parseOpenAIChatResponse, parseOpenAIChatSseStream } from "./compat_openai.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct MistralFimRequest {
     model: string = "codestral-latest",
     prompt: string,
@@ -27,34 +29,33 @@ pub struct MistralFimRequest {
 }
 
 pub fn serializeMistralFimRequest(allocator: std.mem.Allocator, req: MistralFimRequest): !string {
-    let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer entries.deinit(allocator);
+    let entries = ManagedVec<JSONEntry>.init(allocator);
 
-    try entries.append(allocator, JSONEntry{ key: "model", value: JSONValue.fromString(req.model) });
-    try entries.append(allocator, JSONEntry{ key: "prompt", value: JSONValue.fromString(req.prompt) });
+    try entries.push(JSONEntry{ key: "model", value: JSONValue.fromString(req.model) });
+    try entries.push(JSONEntry{ key: "prompt", value: JSONValue.fromString(req.prompt) });
     if (req.suffix.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "suffix", value: JSONValue.fromString(req.suffix) });
+        try entries.push(JSONEntry{ key: "suffix", value: JSONValue.fromString(req.suffix) });
     }
     if (mt := req.max_tokens) {
-        try entries.append(allocator, JSONEntry{ key: "max_tokens", value: JSONValue.fromInt(@intCast(mt)) });
+        try entries.push(JSONEntry{ key: "max_tokens", value: JSONValue.fromInt(@intCast(mt)) });
     }
     if (temp := req.temperature) {
-        try entries.append(allocator, JSONEntry{ key: "temperature", value: JSONValue.fromFloat(temp) });
+        try entries.push(JSONEntry{ key: "temperature", value: JSONValue.fromFloat(temp) });
     }
     if (tp := req.top_p) {
-        try entries.append(allocator, JSONEntry{ key: "top_p", value: JSONValue.fromFloat(tp) });
+        try entries.push(JSONEntry{ key: "top_p", value: JSONValue.fromFloat(tp) });
     }
     if (seed := req.random_seed) {
-        try entries.append(allocator, JSONEntry{ key: "random_seed", value: JSONValue.fromInt(seed) });
+        try entries.push(JSONEntry{ key: "random_seed", value: JSONValue.fromInt(seed) });
     }
     if (req.stop.len > 0) {
-        let sarr = try allocator.alloc(JSONValue, req.stop.len);
+        let sarr = try unsafe { allocator.alloc(JSONValue, req.stop.len) };
         let i: usize = 0;
         while (i < req.stop.len) {
             sarr[i] = JSONValue.fromString(req.stop[i]);
             i += 1;
         }
-        try entries.append(allocator, JSONEntry{ key: "stop", value: JSONValue.fromArray(sarr) });
+        try entries.push(JSONEntry{ key: "stop", value: JSONValue.fromArray(sarr) });
     }
     return try stringifyJson(allocator, JSONValue.fromObject(entries.items));
 }

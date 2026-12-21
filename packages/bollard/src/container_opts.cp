@@ -107,7 +107,7 @@ pub struct HostConfig {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"Binds\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.binds);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (nm := _.network_mode) {
@@ -180,28 +180,28 @@ pub struct HostConfig {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"ExtraHosts\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.extra_hosts);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (_.dns.len > 0) {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"Dns\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.dns);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (_.cap_add.len > 0) {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"CapAdd\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.cap_add);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (_.cap_drop.len > 0) {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"CapDrop\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.cap_drop);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         try out.append(alloc, '}');
@@ -267,21 +267,21 @@ pub struct ContainerCreateBody {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"Env\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.env);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (_.cmd.len > 0) {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"Cmd\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.cmd);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (_.entrypoint.len > 0) {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"Entrypoint\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.entrypoint);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (v := _.image) {
@@ -293,7 +293,7 @@ pub struct ContainerCreateBody {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"Labels\":");
             const j = try serializeStringMapJsonAlloc(alloc, _.labels);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (v := _.working_dir) {
@@ -315,7 +315,7 @@ pub struct ContainerCreateBody {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"HostConfig\":");
             const hj = try hc.toJsonAlloc(alloc);
-            defer alloc.free(hj);
+            defer { unsafe { alloc.free(hj); } }
             try out.appendSlice(alloc, hj);
         }
         try out.append(alloc, '}');
@@ -400,7 +400,7 @@ pub struct ListContainersOptions {
         if (_.size) try qb.addBool(alloc, "size", true);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -636,7 +636,7 @@ pub struct PruneContainersOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);

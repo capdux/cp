@@ -95,7 +95,7 @@ pub struct StringWriter {
     /// Writes a formatted string (`StrWrite::write_fmt`).
     pub fn writeFmt(*_, @comptime fmt_str: []const u8, args: auto)! {
         const formatted = try std.fmt.allocPrint(_.alloc, fmt_str, args);
-        defer _.alloc.free(formatted);
+        defer { unsafe { _.alloc.free(formatted); } }
         try _.buf.appendSlice(_.alloc, formatted);
     }
 

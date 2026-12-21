@@ -59,14 +59,14 @@ pub struct LocationVisitor {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (f := _.file) { alloc.free(f); _.file = null; }
+        if (f := _.file) { unsafe { alloc.free(f); } _.file = null; }
     }
 
     pub fn visit(*_, alloc: std.mem.Allocator, f: VisitField): bool! {
         if (strEq(f.name, LOCATION_FILE)) {
             if (f.value.tag == .StrVal || f.value.tag == .DebugVal) {
-                if (old := _.file) alloc.free(old);
-                _.file = alloc.dupe(u8, f.value.str_val)?;
+                if (old := _.file) unsafe { alloc.free(old); }
+                _.file = unsafe { alloc.dupe(u8, f.value.str_val) }?;
                 return true;
             }
         } else if (strEq(f.name, LOCATION_LINE)) {
@@ -111,12 +111,12 @@ pub struct FieldVisitor {
     }
 
     pub fn record(*_, alloc: std.mem.Allocator, f: VisitField): !void {
-        const name_copy = alloc.dupe(u8, f.name)?;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, f.name) }?;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
         let val_copy = f.value;
         if ((val_copy.tag == .StrVal || val_copy.tag == .DebugVal) && val_copy.str_val.len > 0) {
-            val_copy.str_val = alloc.dupe(u8, val_copy.str_val)?;
+            val_copy.str_val = unsafe { alloc.dupe(u8, val_copy.str_val) }?;
         }
         errdefer val_copy.deinit(alloc);
 
@@ -149,18 +149,18 @@ pub struct TaskVisitor {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.field_visitor.deinit(alloc);
         _.location_visitor.deinit(alloc);
-        if (n := _.task_name) { alloc.free(n); _.task_name = null; }
-        if (k := _.task_kind) { alloc.free(k); _.task_kind = null; }
+        if (n := _.task_name) { unsafe { alloc.free(n); } _.task_name = null; }
+        if (k := _.task_kind) { unsafe { alloc.free(k); } _.task_kind = null; }
     }
 
     pub fn visit(*_, alloc: std.mem.Allocator, f: VisitField): !void {
         if (_.location_visitor.visit(alloc, f)?) return;
         if (strEq(f.name, TASK_NAME_FIELD) && (f.value.tag == .StrVal || f.value.tag == .DebugVal)) {
-            if (old := _.task_name) alloc.free(old);
-            _.task_name = alloc.dupe(u8, f.value.str_val)?;
+            if (old := _.task_name) unsafe { alloc.free(old); }
+            _.task_name = unsafe { alloc.dupe(u8, f.value.str_val) }?;
         } else if (strEq(f.name, TASK_KIND_FIELD) && (f.value.tag == .StrVal || f.value.tag == .DebugVal)) {
-            if (old := _.task_kind) alloc.free(old);
-            _.task_kind = alloc.dupe(u8, f.value.str_val)?;
+            if (old := _.task_kind) unsafe { alloc.free(old); }
+            _.task_kind = unsafe { alloc.dupe(u8, f.value.str_val) }?;
         } else if (strEq(f.name, TASK_ID_FIELD) && f.value.tag == .U64Val) {
             _.task_id = f.value.u64_val;
         }
@@ -184,7 +184,7 @@ pub struct ResourceVisitorResult {
     inherit_child_attrs: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.concrete_type.len > 0) { alloc.free(_.concrete_type); _.concrete_type = []; }
+        if (_.concrete_type.len > 0) { unsafe { alloc.free(_.concrete_type); } _.concrete_type = []; }
         _.kind.deinit(alloc);
         if (*loc := _.location) loc.deinit(alloc);
     }
@@ -203,7 +203,7 @@ pub struct ResourceVisitor {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (ct := _.concrete_type) { alloc.free(ct); _.concrete_type = null; }
+        if (ct := _.concrete_type) { unsafe { alloc.free(ct); } _.concrete_type = null; }
         if (*k := _.kind) k.deinit(alloc);
         _.location_visitor.deinit(alloc);
     }
@@ -212,8 +212,8 @@ pub struct ResourceVisitor {
         if (_.location_visitor.visit(alloc, f)?) return;
         if (strEq(f.name, RES_CONCRETE_TYPE_FIELD_NAME)) {
             if (f.value.tag == .StrVal || f.value.tag == .DebugVal) {
-                if (old := _.concrete_type) alloc.free(old);
-                _.concrete_type = alloc.dupe(u8, f.value.str_val)?;
+                if (old := _.concrete_type) unsafe { alloc.free(old); }
+                _.concrete_type = unsafe { alloc.dupe(u8, f.value.str_val) }?;
             }
         } else if (strEq(f.name, RES_KIND_FIELD_NAME)) {
             if (f.value.tag == .StrVal || f.value.tag == .DebugVal) {
@@ -221,7 +221,7 @@ pub struct ResourceVisitor {
                 if (strEq(f.value.str_val, RES_KIND_TIMER)) {
                     _.kind = ResourceKind.fromKnown(.Timer);
                 } else {
-                    _.kind = ResourceKind.fromOther(alloc.dupe(u8, f.value.str_val)?);
+                    _.kind = ResourceKind.fromOther(unsafe { alloc.dupe(u8, f.value.str_val) }?);
                 }
             }
         } else if (strEq(f.name, RES_VIZ_FIELD_NAME) && f.value.tag == .BoolVal) {
@@ -233,7 +233,7 @@ pub struct ResourceVisitor {
 
     pub fn result(*_, alloc: std.mem.Allocator): ResourceVisitorResult?! {
         const ct = _.concrete_type orelse return null;
-        const k = _.kind orelse ResourceKind.fromOther(alloc.dupe(u8, "unknown")?);
+        const k = _.kind orelse ResourceKind.fromOther(unsafe { alloc.dupe(u8, "unknown") }?);
         _.concrete_type = null;
         _.kind = null;
         return ResourceVisitorResult{
@@ -254,14 +254,14 @@ pub struct AsyncOpVisitor {
     pub static fn init(): AsyncOpVisitor { return AsyncOpVisitor{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (s := _.source) { alloc.free(s); _.source = null; }
+        if (s := _.source) { unsafe { alloc.free(s); } _.source = null; }
     }
 
     pub fn visit(*_, alloc: std.mem.Allocator, f: VisitField): !void {
         if (strEq(f.name, ASYNC_OP_SOURCE_FIELD)) {
             if (f.value.tag == .StrVal || f.value.tag == .DebugVal) {
-                if (old := _.source) alloc.free(old);
-                _.source = alloc.dupe(u8, f.value.str_val)?;
+                if (old := _.source) unsafe { alloc.free(old); }
+                _.source = unsafe { alloc.dupe(u8, f.value.str_val) }?;
             }
         } else if (strEq(f.name, INHERIT_FIELD_NAME) && f.value.tag == .BoolVal) {
             _.inherit_child_attrs = f.value.bool_val;
@@ -307,13 +307,13 @@ pub struct PollOpVisitor {
     pub static fn init(): PollOpVisitor { return PollOpVisitor{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (n := _.op_name) { alloc.free(n); _.op_name = null; }
+        if (n := _.op_name) { unsafe { alloc.free(n); } _.op_name = null; }
     }
 
     pub fn visit(*_, alloc: std.mem.Allocator, f: VisitField): !void {
         if (strEq(f.name, POLL_OP_NAME_FIELD) && (f.value.tag == .StrVal || f.value.tag == .DebugVal)) {
-            if (old := _.op_name) alloc.free(old);
-            _.op_name = alloc.dupe(u8, f.value.str_val)?;
+            if (old := _.op_name) unsafe { alloc.free(old); }
+            _.op_name = unsafe { alloc.dupe(u8, f.value.str_val) }?;
         } else if (strEq(f.name, POLL_OP_IS_READY_FIELD) && f.value.tag == .BoolVal) {
             _.is_ready = f.value.bool_val;
         }
@@ -334,8 +334,8 @@ pub struct StateUpdateVisitor {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (u := _.unit) { alloc.free(u); _.unit = null; }
-        if (n := _.attr_name) { alloc.free(n); _.attr_name = null; }
+        if (u := _.unit) { unsafe { alloc.free(u); } _.unit = null; }
+        if (n := _.attr_name) { unsafe { alloc.free(n); } _.attr_name = null; }
         if (*v := _.attr_value) { v.deinit(alloc); _.attr_value = null; }
     }
 
@@ -349,17 +349,17 @@ pub struct StateUpdateVisitor {
                 _.op = .Override;
             }
         } else if (strEq(f.name, STATE_UPDATE_UNIT_FIELD) && (f.value.tag == .StrVal || f.value.tag == .DebugVal)) {
-            if (old := _.unit) alloc.free(old);
-            _.unit = alloc.dupe(u8, f.value.str_val)?;
+            if (old := _.unit) unsafe { alloc.free(old); }
+            _.unit = unsafe { alloc.dupe(u8, f.value.str_val) }?;
         } else if (strEq(f.name, INHERIT_FIELD_NAME) && f.value.tag == .BoolVal) {
             _.inherit_child_attrs = f.value.bool_val;
         } else {
-            if (old := _.attr_name) alloc.free(old);
-            _.attr_name = alloc.dupe(u8, f.name)?;
+            if (old := _.attr_name) unsafe { alloc.free(old); }
+            _.attr_name = unsafe { alloc.dupe(u8, f.name) }?;
             if (*old_v := _.attr_value) old_v.deinit(alloc);
             let v_copy = f.value;
             if ((v_copy.tag == .StrVal || v_copy.tag == .DebugVal) && v_copy.str_val.len > 0) {
-                v_copy.str_val = alloc.dupe(u8, v_copy.str_val)?;
+                v_copy.str_val = unsafe { alloc.dupe(u8, v_copy.str_val) }?;
             }
             _.attr_value = v_copy;
         }

@@ -189,7 +189,7 @@ pub fn parseNetlinkLinksBuf(alloc: std.mem.Allocator, buf: []const u8, out: *std
                 if (rta_type == IFLA_IFNAME && rta_len > 4) {
                     let raw = buf[(attr_off + 4)..(attr_off + rta_len)];
                     let trimmed = std.mem.trimEnd(u8, raw, "\x00");
-                    let name_copy = alloc.dupe(u8, trimmed) catch return error.OutOfMemory;
+                    let name_copy = unsafe { alloc.dupe(u8, trimmed) } catch return error.OutOfMemory;
                     out.append(alloc, LinkEntry {
                         if_index: @intCast(info.ifi_index),
                         name: name_copy,
@@ -284,7 +284,7 @@ pub fn parseNetlinkAddrsBuf(
                             }
                         }
                     }
-                    let name_copy = alloc.dupe(u8, resolved_name) catch return error.OutOfMemory;
+                    let name_copy = unsafe { alloc.dupe(u8, resolved_name) } catch return error.OutOfMemory;
                     out.append(alloc, NetIfa {
                         name: name_copy,
                         addr: chosen,
@@ -383,7 +383,7 @@ pub fn netlinkListAfinetNetifasInfo(alloc: std.mem.Allocator): LocalIpError!NetI
 
     let links = std.ArrayList(LinkEntry).empty;
     defer {
-        for (lnk of links.items) { alloc.free(lnk.name); }
+        for (lnk of links.items) { unsafe { alloc.free(lnk.name); } }
         links.deinit(alloc);
     }
 
@@ -411,7 +411,7 @@ pub fn netlinkListAfinetNetifasInfo(alloc: std.mem.Allocator): LocalIpError!NetI
 
     let ifas = std.ArrayList(NetIfa).empty;
     errdefer {
-        for (item of ifas.items) { alloc.free(item.name); }
+        for (item of ifas.items) { unsafe { alloc.free(item.name); } }
         ifas.deinit(alloc);
     }
 

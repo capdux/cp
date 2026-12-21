@@ -74,7 +74,7 @@ pub struct ListLocationsPage {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.locations.deinit(alloc);
-        if (_.nextPageToken.len > 0) alloc.free(_.nextPageToken);
+        if (_.nextPageToken.len > 0) unsafe { alloc.free(_.nextPageToken); }
     }
 }
 

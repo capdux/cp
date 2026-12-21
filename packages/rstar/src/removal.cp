@@ -25,8 +25,8 @@ pub fn collectAndFreeSubtree2(
             try out.append(allocator, item);
         }
     } else {
-        const children = try allocator.dupe(usize, pool.nodes.items[node_id].children.items);
-        defer allocator.free(children);
+        const children = try unsafe { allocator.dupe(usize, pool.nodes.items[node_id].children.items) };
+        defer { unsafe { allocator.free(children); } }
         for (cid of children) {
             try collectAndFreeSubtree2(T, allocator, pool, cid, out);
         }

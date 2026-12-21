@@ -238,13 +238,13 @@ pub fn shortenHexAtom(allocator: std.mem.Allocator, value: string): string! {
             let entry = CSS_COLOR_TABLE[i];
             if (eqIgnoreCase(value, entry.name)) {
                 if (entry.hex.len <= entry.name.len) {
-                    return allocator.dupe(u8, entry.hex);
+                    return unsafe { allocator.dupe(u8, entry.hex) };
                 }
-                return allocator.dupe(u8, entry.name);
+                return unsafe { allocator.dupe(u8, entry.name) };
             }
             i += 1;
         }
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
 
     // 2. Hex color: lowercase + 6->3 / 8->4 + hex -> shorter named color (e.g. "#f00" -> "red")
@@ -293,15 +293,15 @@ pub fn shortenHexAtom(allocator: std.mem.Allocator, value: string): string! {
             while (j < CSS_COLOR_TABLE.len) {
                 let entry = CSS_COLOR_TABLE[j];
                 if (strEq(cand, entry.hex) && entry.name.len < cand.len) {
-                    return allocator.dupe(u8, entry.name);
+                    return unsafe { allocator.dupe(u8, entry.name) };
                 }
                 j += 1;
             }
-            return allocator.dupe(u8, cand);
+            return unsafe { allocator.dupe(u8, cand) };
         }
     }
 
-    return allocator.dupe(u8, value);
+    return unsafe { allocator.dupe(u8, value) };
 }
 
 // Optimize a full CSS value token for colors (rgb/rgba/hsl/hsla/hex/named)
@@ -312,11 +312,11 @@ pub fn optimizeColorValue(
     options: CleanCssOptions,
 ): string! {
     if (!options.compatibility.properties.colors) {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
 
     let t = trim(value);
-    if (t.len == 0) return allocator.dupe(u8, t);
+    if (t.len == 0) return unsafe { allocator.dupe(u8, t) };
 
     // Handle rgb(...) / rgba(...)
     if (startsWithIgnoreCase(t, "rgb(") && t[t.len - 1] == ')') {
@@ -347,7 +347,7 @@ pub fn optimizeColorValue(
         return shortenHexAtom(allocator, t);
     }
 
-    return allocator.dupe(u8, value);
+    return unsafe { allocator.dupe(u8, value) };
 }
 
 fn isAllAlpha(s: string): bool {
@@ -388,7 +388,7 @@ fn tryShortenRgbCall(
         let a_f = parseFloatStrict(trim(parts.items[3])) ?? return null;
         if (a_f == 0.0 && r_f == 0.0 && g_f == 0.0 && b_f == 0.0) {
             if (options.compatibility.colors.opacity && !containsSliceIgnoreCase(prop_name, "background")) {
-                let res = allocator.dupe(u8, "transparent")?;
+                let res = unsafe { allocator.dupe(u8, "transparent") }?;
                 return res;
             }
             return null;
@@ -432,7 +432,7 @@ fn tryShortenHslCall(
         let a_f = parseFloatStrict(trim(parts.items[3])) ?? return null;
         if (a_f == 0.0 && h_f == 0.0 && s_f == 0.0 && l_f == 0.0) {
             if (options.compatibility.colors.opacity && !containsSliceIgnoreCase(prop_name, "background")) {
-                let res = allocator.dupe(u8, "transparent")?;
+                let res = unsafe { allocator.dupe(u8, "transparent") }?;
                 return res;
             }
             return null;
@@ -457,7 +457,7 @@ pub fn optimizeWhitespaceValue(
     options: CleanCssOptions,
 ): string! {
     if (!options.level.level1.remove_whitespace) {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
 
     // Preserve spaces around + and - inside calc()
@@ -558,7 +558,7 @@ pub fn optimizeWhitespaceValue(
 // ---------------------------------------------------------------------------
 pub fn optimizeFractionValue(allocator: std.mem.Allocator, value: string): string! {
     let p = parseNumericPart(value);
-    if (!p.valid) return allocator.dupe(u8, value);
+    if (!p.valid) return unsafe { allocator.dupe(u8, value) };
 
     let num = p.num_str;
     let unit = p.unit_str;
@@ -572,7 +572,7 @@ pub fn optimizeFractionValue(allocator: std.mem.Allocator, value: string): strin
         || (num.len >= 3 && num[0] == '-' && num[1] == '0' && num[2] == '.');
 
     if (!has_dot && !has_plus && !has_leading_zero) {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
 
     let neg = num[0] == '-';
@@ -623,16 +623,16 @@ pub fn optimizePrecisionValue(
     value: string,
     rp: RoundingPrecision,
 ): string! {
-    if (!rp.isEnabled()) return allocator.dupe(u8, value);
+    if (!rp.isEnabled()) return unsafe { allocator.dupe(u8, value) };
     let p = parseNumericPart(value);
-    if (!p.valid || !containsByte(p.num_str, '.')) return allocator.dupe(u8, value);
+    if (!p.valid || !containsByte(p.num_str, '.')) return unsafe { allocator.dupe(u8, value) };
 
     let prec = rp.forUnit(p.unit_str);
-    if (prec == PRECISION_OFF) return allocator.dupe(u8, value);
+    if (prec == PRECISION_OFF) return unsafe { allocator.dupe(u8, value) };
 
-    let num_f = parseFloatStrict(p.num_str) ?? return allocator.dupe(u8, value);
+    let num_f = parseFloatStrict(p.num_str) ?? return unsafe { allocator.dupe(u8, value) };
     let formatted = formatFloatPrecision(allocator, num_f, prec)?;
-    defer allocator.free(formatted);
+    defer { unsafe { allocator.free(formatted); } }
 
     return std.fmt.allocPrint(allocator, "{s}{s}", .{ formatted, p.unit_str });
 }
@@ -647,18 +647,18 @@ pub fn optimizeZeroValue(
     options: CleanCssOptions,
 ): string! {
     if (!options.level.level1.replace_zero_units || !options.compatibility.properties.zero_units) {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
 
     let p = parseNumericPart(value);
-    if (!p.valid) return allocator.dupe(u8, value);
+    if (!p.valid) return unsafe { allocator.dupe(u8, value) };
 
-    let num_f = parseFloatStrict(p.num_str) ?? return allocator.dupe(u8, value);
-    if (num_f != 0.0) return allocator.dupe(u8, value);
+    let num_f = parseFloatStrict(p.num_str) ?? return unsafe { allocator.dupe(u8, value) };
+    if (num_f != 0.0) return unsafe { allocator.dupe(u8, value) };
 
     // -0 -> 0
     if (p.unit_str.len == 0) {
-        return allocator.dupe(u8, "0");
+        return unsafe { allocator.dupe(u8, "0") };
     }
 
     // Preserve 0% for flex, flex-basis, opacity, and color/gradient properties
@@ -668,15 +668,15 @@ pub fn optimizeZeroValue(
             || strEq(prop_name, "max-height") || strEq(prop_name, "width")
             || strEq(prop_name, "min-width") || strEq(prop_name, "max-width"))
         {
-            return allocator.dupe(u8, "0%");
+            return unsafe { allocator.dupe(u8, "0%") };
         }
-        return allocator.dupe(u8, "0");
+        return unsafe { allocator.dupe(u8, "0") };
     }
 
     // Preserve 0s / 0ms in animation/transition duration/delay
     if (eqIgnoreCase(p.unit_str, "s") || eqIgnoreCase(p.unit_str, "ms")) {
         if (startsWithIgnoreCase(prop_name, "animation") || startsWithIgnoreCase(prop_name, "transition")) {
-            return allocator.dupe(u8, "0s");
+            return unsafe { allocator.dupe(u8, "0s") };
         }
     }
 
@@ -691,10 +691,10 @@ pub fn optimizeZeroValue(
         || eqIgnoreCase(p.unit_str, "deg") || eqIgnoreCase(p.unit_str, "rad")
         || eqIgnoreCase(p.unit_str, "grad") || eqIgnoreCase(p.unit_str, "turn"))
     {
-        return allocator.dupe(u8, "0");
+        return unsafe { allocator.dupe(u8, "0") };
     }
 
-    return allocator.dupe(u8, value);
+    return unsafe { allocator.dupe(u8, value) };
 }
 
 pub fn optimizeTimeValue(
@@ -703,45 +703,45 @@ pub fn optimizeTimeValue(
     options: CleanCssOptions,
 ): string! {
     if (!options.level.level1.replace_time_units) {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
     let p = parseNumericPart(value);
-    if (!p.valid) return allocator.dupe(u8, value);
+    if (!p.valid) return unsafe { allocator.dupe(u8, value) };
 
     if (eqIgnoreCase(p.unit_str, "ms")) {
-        let ms = parseFloatStrict(p.num_str) ?? return allocator.dupe(u8, value);
-        if (ms == 0.0) return allocator.dupe(u8, "0s");
+        let ms = parseFloatStrict(p.num_str) ?? return unsafe { allocator.dupe(u8, value) };
+        if (ms == 0.0) return unsafe { allocator.dupe(u8, "0s") };
         let secs = ms / 1000.0;
         let sec_num = formatFloatPrecision(allocator, secs, 4)?;
-        defer allocator.free(sec_num);
+        defer { unsafe { allocator.free(sec_num); } }
         let cand = std.fmt.allocPrint(allocator, "{s}s", .{sec_num})?;
         if (cand.len <= value.len) {
             return cand;
         }
-        allocator.free(cand);
+        unsafe { allocator.free(cand); }
     } else if (eqIgnoreCase(p.unit_str, "s")) {
-        let s = parseFloatStrict(p.num_str) ?? return allocator.dupe(u8, value);
-        if (s == 0.0) return allocator.dupe(u8, "0s");
+        let s = parseFloatStrict(p.num_str) ?? return unsafe { allocator.dupe(u8, value) };
+        if (s == 0.0) return unsafe { allocator.dupe(u8, "0s") };
         let ms = s * 1000.0;
         let ms_num = formatFloatPrecision(allocator, ms, 2)?;
-        defer allocator.free(ms_num);
+        defer { unsafe { allocator.free(ms_num); } }
         let cand = std.fmt.allocPrint(allocator, "{s}ms", .{ms_num})?;
         if (cand.len < value.len) {
             return cand;
         }
-        allocator.free(cand);
+        unsafe { allocator.free(cand); }
     }
-    return allocator.dupe(u8, value);
+    return unsafe { allocator.dupe(u8, value) };
 }
 
 pub fn optimizeDegreesValue(allocator: std.mem.Allocator, value: string): string! {
     let p = parseNumericPart(value);
-    if (!p.valid || !eqIgnoreCase(p.unit_str, "deg")) return allocator.dupe(u8, value);
-    let deg = parseFloatStrict(p.num_str) ?? return allocator.dupe(u8, value);
+    if (!p.valid || !eqIgnoreCase(p.unit_str, "deg")) return unsafe { allocator.dupe(u8, value) };
+    let deg = parseFloatStrict(p.num_str) ?? return unsafe { allocator.dupe(u8, value) };
     if (deg == 360.0 || deg == -360.0 || deg == 0.0) {
-        return allocator.dupe(u8, "0");
+        return unsafe { allocator.dupe(u8, "0") };
     }
-    return allocator.dupe(u8, value);
+    return unsafe { allocator.dupe(u8, value) };
 }
 
 pub fn optimizeShorterLengthUnit(
@@ -750,31 +750,31 @@ pub fn optimizeShorterLengthUnit(
     options: CleanCssOptions,
 ): string! {
     if (!options.compatibility.properties.shorter_length_units) {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
     let p = parseNumericPart(value);
-    if (!p.valid || !eqIgnoreCase(p.unit_str, "px")) return allocator.dupe(u8, value);
-    let px = parseFloatStrict(p.num_str) ?? return allocator.dupe(u8, value);
-    if (px == 0.0) return allocator.dupe(u8, value);
+    if (!p.valid || !eqIgnoreCase(p.unit_str, "px")) return unsafe { allocator.dupe(u8, value) };
+    let px = parseFloatStrict(p.num_str) ?? return unsafe { allocator.dupe(u8, value) };
+    if (px == 0.0) return unsafe { allocator.dupe(u8, value) };
 
     // 96px = 1in, 16px = 1pc, 4px = 3pt
     let inches = px / 96.0;
     if (inches == @floor(inches) && options.compatibility.units.inch) {
         let s = formatFloatPrecision(allocator, inches, 0)?;
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         let cand = std.fmt.allocPrint(allocator, "{s}in", .{s})?;
         if (cand.len < value.len) return cand;
-        allocator.free(cand);
+        unsafe { allocator.free(cand); }
     }
     let picas = px / 16.0;
     if (picas == @floor(picas) && options.compatibility.units.pc) {
         let s = formatFloatPrecision(allocator, picas, 0)?;
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         let cand = std.fmt.allocPrint(allocator, "{s}pc", .{s})?;
         if (cand.len < value.len) return cand;
-        allocator.free(cand);
+        unsafe { allocator.free(cand); }
     }
-    return allocator.dupe(u8, value);
+    return unsafe { allocator.dupe(u8, value) };
 }
 
 // ---------------------------------------------------------------------------
@@ -786,10 +786,10 @@ pub fn optimizeUrlValue(
     options: CleanCssOptions,
 ): string! {
     if (!startsWithIgnoreCase(value, "url(") || value[value.len - 1] != ')') {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
     if (!options.level.level1.normalize_urls) {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
 
     let inner = trim(value[4..(value.len - 1)]);
@@ -830,22 +830,22 @@ pub fn optimizeTextQuotesValue(
     options: CleanCssOptions,
 ): string! {
     if (!options.level.level1.remove_quotes) {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
     if (!strEq(prop_name, "font-family") && !strEq(prop_name, "animation")
         && !strEq(prop_name, "animation-name") && !strEq(prop_name, "font"))
     {
-        return allocator.dupe(u8, value);
+        return unsafe { allocator.dupe(u8, value) };
     }
     if (value.len >= 2 && ((value[0] == '"' && value[value.len - 1] == '"')
         || (value[0] == '\'' && value[value.len - 1] == '\'')))
     {
         let inner = value[1..(value.len - 1)];
         if (isSafeUnquotedIdent(inner)) {
-            return allocator.dupe(u8, inner);
+            return unsafe { allocator.dupe(u8, inner) };
         }
     }
-    return allocator.dupe(u8, value);
+    return unsafe { allocator.dupe(u8, value) };
 }
 
 fn isSafeUnquotedIdent(s: string): bool {
@@ -872,39 +872,39 @@ pub fn optimizeSingleValue(
     let cur = optimizeWhitespaceValue(allocator, raw_value, options)?;
 
     let next1 = optimizeUrlValue(allocator, cur, options)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next1;
 
     let next2 = optimizeTextQuotesValue(allocator, prop_name, cur, options)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next2;
 
     let next3 = optimizePrecisionValue(allocator, cur, options.level.level1.rounding_precision)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next3;
 
     let next4 = optimizeFractionValue(allocator, cur)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next4;
 
     let next5 = optimizeTimeValue(allocator, cur, options)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next5;
 
     let next6 = optimizeDegreesValue(allocator, cur)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next6;
 
     let next7 = optimizeZeroValue(allocator, prop_name, cur, options)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next7;
 
     let next8 = optimizeShorterLengthUnit(allocator, cur, options)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next8;
 
     let next9 = optimizeColorValue(allocator, prop_name, cur, options)?;
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     cur = next9;
 
     return cur;
@@ -985,8 +985,8 @@ pub fn optimizeLevel1Property(
             && strEq(prop.values.items[0], "0") && strEq(prop.values.items[1], "0")
             && strEq(prop.values.items[2], "0") && strEq(prop.values.items[3], "0"))
         {
-            allocator.free(prop.values.items[3]);
-            allocator.free(prop.values.items[2]);
+            unsafe { allocator.free(prop.values.items[3]); }
+            unsafe { allocator.free(prop.values.items[2]); }
             prop.values.shrinkRetainingCapacity(2);
         }
     }
@@ -998,7 +998,7 @@ pub fn optimizeLevel1Property(
             let prefix_len: usize = 48;
             if (v.len > prefix_len) {
                 let short_alpha = std.fmt.allocPrint(allocator, "alpha(opacity={s}", .{v[prefix_len..]})?;
-                defer allocator.free(short_alpha);
+                defer { unsafe { allocator.free(short_alpha); } }
                 prop.setSingleValue(allocator, short_alpha)?;
             }
         }
@@ -1012,7 +1012,7 @@ pub fn collapseFourValuesInPlace(allocator: std.mem.Allocator, values: *std.Arra
     if (n == 4) {
         // top right bottom left: if right == left -> drop left
         if (strEq(values.items[1], values.items[3])) {
-            allocator.free(values.items[3]);
+            unsafe { allocator.free(values.items[3]); }
             values.shrinkRetainingCapacity(3);
             n = 3;
         }
@@ -1020,7 +1020,7 @@ pub fn collapseFourValuesInPlace(allocator: std.mem.Allocator, values: *std.Arra
     if (n == 3) {
         // top right bottom: if top == bottom -> drop bottom
         if (strEq(values.items[0], values.items[2])) {
-            allocator.free(values.items[2]);
+            unsafe { allocator.free(values.items[2]); }
             values.shrinkRetainingCapacity(2);
             n = 2;
         }
@@ -1028,7 +1028,7 @@ pub fn collapseFourValuesInPlace(allocator: std.mem.Allocator, values: *std.Arra
     if (n == 2) {
         // top right: if top == right -> drop right
         if (strEq(values.items[0], values.items[1])) {
-            allocator.free(values.items[1]);
+            unsafe { allocator.free(values.items[1]); }
             values.shrinkRetainingCapacity(1);
         }
     }
@@ -1055,7 +1055,7 @@ fn optimizeBorderRadiusValues(allocator: std.mem.Allocator, values: *std.ArrayLi
     defer {
         let li: usize = 0;
         while (li < left.items.len) {
-            allocator.free(left.items[li]);
+            unsafe { allocator.free(left.items[li]); }
             li += 1;
         }
         left.deinit(allocator);
@@ -1064,7 +1064,7 @@ fn optimizeBorderRadiusValues(allocator: std.mem.Allocator, values: *std.ArrayLi
     defer {
         let ri: usize = 0;
         while (ri < right.items.len) {
-            allocator.free(right.items[ri]);
+            unsafe { allocator.free(right.items[ri]); }
             ri += 1;
         }
         right.deinit(allocator);
@@ -1072,12 +1072,12 @@ fn optimizeBorderRadiusValues(allocator: std.mem.Allocator, values: *std.ArrayLi
 
     let a: usize = 0;
     while (a < s) {
-        left.append(allocator, allocator.dupe(u8, values.items[a])?)?;
+        left.append(allocator, unsafe { allocator.dupe(u8, values.items[a]) }?)?;
         a += 1;
     }
     let b = s + 1;
     while (b < values.items.len) {
-        right.append(allocator, allocator.dupe(u8, values.items[b])?)?;
+        right.append(allocator, unsafe { allocator.dupe(u8, values.items[b]) }?)?;
         b += 1;
     }
 
@@ -1100,21 +1100,21 @@ fn optimizeBorderRadiusValues(allocator: std.mem.Allocator, values: *std.ArrayLi
     // Rebuild values
     let old_i: usize = 0;
     while (old_i < values.items.len) {
-        allocator.free(values.items[old_i]);
+        unsafe { allocator.free(values.items[old_i]); }
         old_i += 1;
     }
     values.clearRetainingCapacity();
 
     let li2: usize = 0;
     while (li2 < left.items.len) {
-        values.append(allocator, allocator.dupe(u8, left.items[li2])?)?;
+        values.append(allocator, unsafe { allocator.dupe(u8, left.items[li2]) }?)?;
         li2 += 1;
     }
     if (!identical) {
-        values.append(allocator, allocator.dupe(u8, "/")?)?;
+        values.append(allocator, unsafe { allocator.dupe(u8, "/") }?)?;
         let ri2: usize = 0;
         while (ri2 < right.items.len) {
-            values.append(allocator, allocator.dupe(u8, right.items[ri2])?)?;
+            values.append(allocator, unsafe { allocator.dupe(u8, right.items[ri2]) }?)?;
             ri2 += 1;
         }
     }

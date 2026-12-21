@@ -66,8 +66,8 @@ pub const ServerTransportEvent = struct {
     detail: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.data); }
+        unsafe { alloc.free(_.detail); }
     }
 };
 
@@ -101,10 +101,10 @@ pub struct ServerTransport {
     }
 
     pub fn deinit(*_) {
-        if (s := _.sid) _.alloc.free(s);
+        if (s := _.sid) unsafe { _.alloc.free(s); }
         for (*ev of _.events.items) ev.deinit(_.alloc);
         _.events.deinit(_.alloc);
-        for (f of _.sent_frames.items) _.alloc.free(f);
+        for (f of _.sent_frames.items) unsafe { _.alloc.free(f); }
         _.sent_frames.deinit(_.alloc);
     }
 
@@ -121,8 +121,8 @@ pub struct ServerTransport {
     }
 
     pub fn setSid(*_, sid: []const u8): !void {
-        if (old := _.sid) _.alloc.free(old);
-        _.sid = try _.alloc.dupe(u8, sid);
+        if (old := _.sid) unsafe { _.alloc.free(old); }
+        _.sid = try unsafe { _.alloc.dupe(u8, sid) };
     }
 
     pub fn discard(*_) {
@@ -133,8 +133,8 @@ pub struct ServerTransport {
         try _.events.append(_.alloc, .{
             kind: kind,
             packet_type: pt,
-            data: try _.alloc.dupe(u8, data),
-            detail: try _.alloc.dupe(u8, detail),
+            data: try unsafe { _.alloc.dupe(u8, data) },
+            detail: try unsafe { _.alloc.dupe(u8, detail) },
         });
     }
 

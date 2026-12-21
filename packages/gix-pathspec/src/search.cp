@@ -1,5 +1,7 @@
 // Pathspec Search lifecycle, prefix pruning, and glob/verbatim matching (gix-pathspec/src/search/*)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { MagicSignature, SearchMode, Case, AttrOutcome, PathspecError } from "./index.cp";
 import { Pattern } from "./pattern.cp";
 import { fromLiteral } from "./parse.cp";
@@ -35,23 +37,23 @@ pub struct Search {
 
     pub static fn fromSpecs(allocator: std.mem.Allocator, pathspecs: []const Pattern, prefix_opt: ([]const u8)?, root: []const u8) -> PathspecError!Search {
         const prefix = prefix_opt orelse "";
-        let mappings: std.ArrayList(SearchMapping) = .empty;
+        let mappings = ManagedVec<SearchMapping>.init(allocator);
         errdefer {
             for (m of mappings.items) { let item = m; item.deinit(); }
-            mappings.deinit(allocator);
+            mappings.deinit();
         }
 
         let idx: usize = 0;
         while (idx < pathspecs.len) : (idx += 1) {
             const cloned = pathspecs[idx].clone(allocator) catch return PathspecError.OutOfMemory;
             const mapping = try buildMapping(allocator, cloned, prefix, root, idx);
-            mappings.append(allocator, mapping) catch { let mm = mapping; mm.deinit(); return PathspecError.OutOfMemory; };
+            mappings.push(mapping) catch { let mm = mapping; mm.deinit(); return PathspecError.OutOfMemory; };
         }
 
         if (mappings.items.len == 0 and prefix.len > 0) {
             const lit = try fromLiteral(allocator, "", MagicSignature.fromBits(MagicSignature.MUST_BE_DIR));
             const mapping = try buildMapping(allocator, lit, prefix, root, 0);
-            mappings.append(allocator, mapping) catch { let mm = mapping; mm.deinit(); return PathspecError.OutOfMemory; };
+            mappings.push(mapping) catch { let mm = mapping; mm.deinit(); return PathspecError.OutOfMemory; };
         }
 
         // Stable partition: excluded patterns first

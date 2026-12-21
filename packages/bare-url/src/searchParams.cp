@@ -1,5 +1,7 @@
 // WHATWG URLSearchParams implementation for bare-url (npm/bare-url@2.7.0)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { hexCharUpper, hexVal, isAlnum } from "cap:ascii";
 import { URLSearchParams as CapSearchParams } from "cap:url";
 
@@ -19,47 +21,45 @@ fn isFormSafeByte(c: u8): bool {
 }
 
 pub fn encodeFormComponent(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         if (c == ' ') {
-            try out.append(allocator, '+');
+            try out.appendByte('+');
         } else if (isFormSafeByte(c)) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hexCharUpper((c >> 4) & 0x0F));
-            try out.append(allocator, hexCharUpper(c & 0x0F));
+            try out.appendByte('%');
+            try out.appendByte(hexCharUpper((c >> 4) & 0x0F));
+            try out.appendByte(hexCharUpper(c & 0x0F));
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn decodeFormComponent(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         const c = input[i];
         if (c == '+') {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             i += 1;
         } else if (c == '%' && i + 2 < input.len) {
             const hi = hexVal(input[i + 1]);
             const lo = hexVal(input[i + 2]);
             if (hi != null && lo != null) {
-                try out.append(allocator, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
             } else {
-                try out.append(allocator, c);
+                try out.appendByte(c);
                 i += 1;
             }
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub struct BareURLSearchParams {
@@ -101,9 +101,9 @@ pub struct BareURLSearchParams {
         for (i of 0..cap_sp.count()) {
             const raw = cap_sp.getEntry(i);
             const dec_k = try decodeFormComponent(_.allocator, raw.key);
-            errdefer _.allocator.free(dec_k);
+            errdefer { unsafe { _.allocator.free(dec_k); } }
             const dec_v = try decodeFormComponent(_.allocator, raw.value);
-            errdefer _.allocator.free(dec_v);
+            errdefer { unsafe { _.allocator.free(dec_v); } }
             try _.entries.append(_.allocator, SearchParamEntry {
                 name: dec_k,
                 value: dec_v,
@@ -120,10 +120,10 @@ pub struct BareURLSearchParams {
     }
 
     pub fn append(*_, name: []const u8, value: []const u8): !void {
-        const k = try _.allocator.dupe(u8, name);
-        errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v);
+        const k = try unsafe { _.allocator.dupe(u8, name) };
+        errdefer { unsafe { _.allocator.free(k); } }
+        const v = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.entries.append(_.allocator, SearchParamEntry { name: k, value: v });
     }
 
@@ -131,8 +131,8 @@ pub struct BareURLSearchParams {
         let write_idx: usize = 0;
         for (i of 0.._.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].name, name)) {
-                _.allocator.free(_.entries.items[i].name);
-                _.allocator.free(_.entries.items[i].value);
+                unsafe { _.allocator.free(_.entries.items[i].name); }
+                unsafe { _.allocator.free(_.entries.items[i].value); }
             } else {
                 _.entries.items[write_idx] = _.entries.items[i];
                 write_idx += 1;
@@ -147,8 +147,8 @@ pub struct BareURLSearchParams {
             const match_k = std.mem.eql(u8, _.entries.items[i].name, name);
             const match_v = std.mem.eql(u8, _.entries.items[i].value, value);
             if (match_k && match_v) {
-                _.allocator.free(_.entries.items[i].name);
-                _.allocator.free(_.entries.items[i].value);
+                unsafe { _.allocator.free(_.entries.items[i].name); }
+                unsafe { _.allocator.free(_.entries.items[i].value); }
             } else {
                 _.entries.items[write_idx] = _.entries.items[i];
                 write_idx += 1;
@@ -194,15 +194,15 @@ pub struct BareURLSearchParams {
         for (i of 0.._.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].name, name)) {
                 if (!found) {
-                    const new_val = try _.allocator.dupe(u8, value);
-                    _.allocator.free(_.entries.items[i].value);
+                    const new_val = try unsafe { _.allocator.dupe(u8, value) };
+                    unsafe { _.allocator.free(_.entries.items[i].value); }
                     _.entries.items[i].value = new_val;
                     _.entries.items[write_idx] = _.entries.items[i];
                     write_idx += 1;
                     found = true;
                 } else {
-                    _.allocator.free(_.entries.items[i].name);
-                    _.allocator.free(_.entries.items[i].value);
+                    unsafe { _.allocator.free(_.entries.items[i].name); }
+                    unsafe { _.allocator.free(_.entries.items[i].value); }
                 }
             } else {
                 _.entries.items[write_idx] = _.entries.items[i];
@@ -232,25 +232,24 @@ pub struct BareURLSearchParams {
     }
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (i of 0.._.entries.items.len) {
-            if (i > 0) try out.append(allocator, '&');
+            if (i > 0) try out.appendByte('&');
             const ek = try encodeFormComponent(allocator, _.entries.items[i].name);
-            defer allocator.free(ek);
+            defer { unsafe { allocator.free(ek); } }
             const ev = try encodeFormComponent(allocator, _.entries.items[i].value);
-            defer allocator.free(ev);
-            try out.appendSlice(allocator, ek);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, ev);
+            defer { unsafe { allocator.free(ev); } }
+            try out.appendSlice(ek);
+            try out.appendByte('=');
+            try out.appendSlice(ev);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn clear(*_) {
         for (e of _.entries.items) {
-            _.allocator.free(e.name);
-            _.allocator.free(e.value);
+            unsafe { _.allocator.free(e.name); }
+            unsafe { _.allocator.free(e.value); }
         }
         _.entries.clearRetainingCapacity();
     }

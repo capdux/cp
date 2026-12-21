@@ -84,7 +84,7 @@ pub struct NewtypeBlueprint {
 }
 
 fn appendSection(allocator: std.mem.Allocator, out: *std.ArrayList(u8), part: []u8): !void {
-    defer allocator.free(part);
+    defer { unsafe { allocator.free(part); } }
     if (out.items.len > 0) try out.append(allocator, '\n');
     try out.appendSlice(allocator, part);
 }

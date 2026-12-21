@@ -29,7 +29,7 @@ pub struct Pumpify {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.stages.deinit(allocator);
-        for (chunk of _.output.items) allocator.free(chunk);
+        for (chunk of _.output.items) unsafe { allocator.free(chunk); }
         _.output.deinit(allocator);
     }
 
@@ -47,10 +47,10 @@ pub struct Pumpify {
     pub fn write(*_, allocator: std.mem.Allocator, chunk: []const u8): !void {
         if (_.destroyed) return error.StreamDestroyed;
         if (_.ended) return error.WriteAfterEnd;
-        let cur = try allocator.dupe(u8, chunk);
+        let cur = try unsafe { allocator.dupe(u8, chunk) };
         for (stage of _.stages.items) {
-            const next = stage(allocator, cur) catch |e| { allocator.free(cur); _.destroy(); return e; };
-            allocator.free(cur);
+            const next = stage(allocator, cur) catch |e| { unsafe { allocator.free(cur); } _.destroy(); return e; };
+            unsafe { allocator.free(cur); }
             cur = next;
         }
         try _.output.append(allocator, cur);

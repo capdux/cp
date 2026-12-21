@@ -2,6 +2,8 @@ import { strEq } from "cap:ascii";
 import { SchemaType, SchemaFormat, SchemaNode, RefResolver } from "./schema.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum CodegenOpKind {
     emit_literal,
     emit_string,
@@ -144,7 +146,7 @@ pub fn compileSchemaPlan(alloc: std.mem.Allocator, root: *const SchemaNode, reso
 }
 
 pub fn formatPlanDebug(alloc: std.mem.Allocator, plan: CompiledPlan): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     const hdr = try std.fmt.allocPrint(
         alloc,
         "// fast-json-stringify plan: ops={d}, max_depth={d}, uses_ref={s}, uses_validator={s}\n",
@@ -155,16 +157,16 @@ pub fn formatPlanDebug(alloc: std.mem.Allocator, plan: CompiledPlan): ![]u8 {
             if (plan.uses_validator) "true" else "false",
         },
     );
-    defer alloc.free(hdr);
-    try out.appendSlice(alloc, hdr);
+    defer { unsafe { alloc.free(hdr); } }
+    try out.appendSlice(hdr);
     for (inst of plan.instructions) {
         const line = try std.fmt.allocPrint(
             alloc,
             "  {s} \"{s}\" (nullable={s})\n",
             .{ @tagName(inst.op), inst.arg, if (inst.nullable) "true" else "false" },
         );
-        defer alloc.free(line);
-        try out.appendSlice(alloc, line);
+        defer { unsafe { alloc.free(line); } }
+        try out.appendSlice(line);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

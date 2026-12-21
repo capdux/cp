@@ -15,7 +15,7 @@ pub const ToposortError = error {
 /// Topological sort of a directed acyclic graph represented by `edges`.
 pub fn toposort(allocator: std.mem.Allocator, edges: []const Edge): ToposortError![][]const u8 {
     const nodes = try uniqueNodes(allocator, edges);
-    defer allocator.free(nodes);
+    defer { unsafe { allocator.free(nodes); } }
     return try array(allocator, nodes, edges);
 }
 
@@ -47,10 +47,10 @@ pub fn array(allocator: std.mem.Allocator, nodes: []const []const u8, edges: []c
         if (!gop1.found_existing) gop1.value_ptr.* = std.ArrayList([]const u8).empty;
     }
 
-    let sorted = try allocator.alloc([]const u8, nodes.len);
-    errdefer allocator.free(sorted);
-    let visited = try allocator.alloc(bool, nodes.len);
-    defer allocator.free(visited);
+    let sorted = try unsafe { allocator.alloc([]const u8, nodes.len) };
+    errdefer { unsafe { allocator.free(sorted); } }
+    let visited = try unsafe { allocator.alloc(bool, nodes.len) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
     let predecessors = std.StringHashMap(void).init(allocator);

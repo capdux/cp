@@ -1,6 +1,8 @@
 // Ergonomic FluentTableBuilder, column-oriented ColumnBuilder, and read-only RecordsView.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { AlignmentHorizontal, AlignmentVertical, Entity, Position } from "../../papergrid/src/index.cp";
 import { Alignment, Margin, Padding } from "./alignment.cp";
 import { BorderColor, Color } from "./color.cp";
@@ -23,18 +25,18 @@ pub struct ColumnSpec {
 
     pub static fn init(alloc: std.mem.Allocator, header: []const u8): !ColumnSpec {
         return ColumnSpec {
-            .header = try alloc.dupe(u8, header),
+            .header = try unsafe { alloc.dupe(u8, header) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.header);
-        for (c of _.cells.items) alloc.free(c);
+        unsafe { alloc.free(_.header); }
+        for (c of _.cells.items) unsafe { alloc.free(c); }
         _.cells.deinit(alloc);
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, val: []const u8): !void {
-        try _.cells.append(alloc, try alloc.dupe(u8, val));
+        try _.cells.append(alloc, try unsafe { alloc.dupe(u8, val) });
     }
 }
 
@@ -98,10 +100,9 @@ pub struct ColumnBuilder {
         }
 
         // Header row
-        let hdr: std.ArrayList([]const u8) = .empty;
-        defer hdr.deinit(alloc);
+        let hdr = ManagedVec<[]const u8>.init(alloc);
         for (col of _.columns.items) {
-            try hdr.append(alloc, col.header);
+            try hdr.push(col.header);
         }
         * = try b.pushRecord(alloc, hdr.items);
 
@@ -109,14 +110,13 @@ pub struct ColumnBuilder {
         let r: usize = 0;
         while (r < max_rows) {
             defer r += 1;
-            let row: std.ArrayList([]const u8) = .empty;
-            defer row.deinit(alloc);
+            let row = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
                 const col = &_.columns.items[c];
                 const val = if (r < col.cells.items.len) col.cells.items[r] else _.default_empty;
-                try row.append(alloc, val);
+                try row.push(val);
             }
             * = try b.pushRecord(alloc, row.items);
         }
@@ -326,12 +326,11 @@ pub struct RecordsView {
         let r: usize = 0;
         while (r < _.row_limit) {
             defer r += 1;
-            let row_cells: std.ArrayList([]const u8) = .empty;
-            defer row_cells.deinit(alloc);
+            let row_cells = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < _.col_limit) {
                 defer c += 1;
-                try row_cells.append(alloc, _.getText(Position.init(r, c)));
+                try row_cells.push(_.getText(Position.init(r, c)));
             }
             * = try b.pushRecord(alloc, row_cells.items);
         }

@@ -79,7 +79,7 @@ fn collectMatches(node: *DomNode, allocator: std.mem.Allocator, selector: []cons
 }
 
 pub fn childNodes(node: *const DomNode, allocator: std.mem.Allocator): ![]*DomNode {
-    return try allocator.dupe(*DomNode, node.children.items);
+    return try unsafe { allocator.dupe(*DomNode, node.children.items) };
 }
 
 pub fn childElements(node: *const DomNode, allocator: std.mem.Allocator): ![]*DomNode {

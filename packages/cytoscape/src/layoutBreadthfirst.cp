@@ -1,6 +1,8 @@
 // Cytoscape Breadthfirst Layout: hierarchical BFS tree/DAG layering (grid or concentric circle mode)
 // Ported from cytoscape/src/extensions/layout/breadthfirst.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { roots as findRoots } from "./collectionTraversing.cp";
@@ -32,12 +34,11 @@ pub fn runBreadthfirstLayout(
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
-    let depth = try allocator.alloc(usize, total);
-    defer allocator.free(depth);
+    let depth = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(depth); } }
     @memset(depth, NO_ELEM);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     // Seed roots
     if (opts.rootIds.len > 0) {
@@ -45,7 +46,7 @@ pub fn runBreadthfirstLayout(
             if (idx := store.getIndexById(rid)) {
                 if (scope.contains(idx) && store.elements.items[idx].isNode() && depth[idx] == NO_ELEM) {
                     depth[idx] = 0;
-                    try queue.append(allocator, idx);
+                    try queue.push(idx);
                 }
             }
         }
@@ -55,14 +56,14 @@ pub fn runBreadthfirstLayout(
         for (idx of rCol.ids.items) {
             if (!store.elements.items[idx].isParent() && depth[idx] == NO_ELEM) {
                 depth[idx] = 0;
-                try queue.append(allocator, idx);
+                try queue.push(idx);
             }
         }
     }
 
     if (queue.items.len == 0) {
         depth[nodes.items[0]] = 0;
-        try queue.append(allocator, nodes.items[0]);
+        try queue.push(nodes.items[0]);
     }
 
     // BFS across all components
@@ -84,7 +85,7 @@ pub fn runBreadthfirstLayout(
 
                 if (depth[v] == NO_ELEM) {
                     depth[v] = dU + 1;
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 } else if (opts.maximal && dU + 1 > depth[v] && dU + 1 < n) {
                     // Push node deeper for maximal acyclic layering
                     depth[v] = dU + 1;
@@ -103,19 +104,19 @@ pub fn runBreadthfirstLayout(
         }
         if (nextUnvisited == NO_ELEM) break;
         depth[nextUnvisited] = 0;
-        try queue.append(allocator, nextUnvisited);
+        try queue.push(nextUnvisited);
     }
 
     // Bucket nodes by depth
     const numLayers = maxDepth + 1;
-    let layers = try allocator.alloc(std.ArrayListUnmanaged(usize), numLayers);
+    let layers = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), numLayers) };
     defer {
         let li: usize = 0;
         while (li < numLayers) {
             layers[li].deinit(allocator);
             li += 1;
         }
-        allocator.free(layers);
+        unsafe { allocator.free(layers); }
     }
     let li: usize = 0;
     while (li < numLayers) {
@@ -132,10 +133,8 @@ pub fn runBreadthfirstLayout(
         if (s > maxNodeSize) maxNodeSize = s;
     }
 
-    let orderedIds = std.ArrayListUnmanaged(usize).empty;
-    defer orderedIds.deinit(allocator);
-    let positions = std.ArrayListUnmanaged(Point).empty;
-    defer positions.deinit(allocator);
+    let orderedIds = ManagedVec<usize>.init(allocator);
+    let positions = ManagedVec<Point>.init(allocator);
 
     const minDist = maxNodeSize * opts.spacingFactor;
     const center = opts.bounds.center();
@@ -145,16 +144,16 @@ pub fn runBreadthfirstLayout(
         while (d < numLayers) {
             const lv = layers[d].items;
             if (d == 0 && lv.len == 1) {
-                try orderedIds.append(allocator, lv[0]);
-                try positions.append(allocator, center);
+                try orderedIds.push(lv[0]);
+                try positions.push(center);
             } else {
                 const r = @as(f64, @floatFromInt(d + 1)) * minDist;
                 const dTheta = TWO_PI / @as(f64, @floatFromInt(@max(lv.len, @as(usize, 1))));
                 let j: usize = 0;
                 while (j < lv.len) {
                     const theta = 1.5 * PI + @as(f64, @floatFromInt(j)) * dTheta;
-                    try orderedIds.append(allocator, lv[j]);
-                    try positions.append(allocator, Point{
+                    try orderedIds.push(lv[j]);
+                    try positions.push(Point{
                         x: center.x + r * @cos(theta),
                         y: center.y + r * @sin(theta),
                     });
@@ -181,8 +180,8 @@ pub fn runBreadthfirstLayout(
 
             let j: usize = 0;
             while (j < lv.len) {
-                try orderedIds.append(allocator, lv[j]);
-                try positions.append(allocator, Point{
+                try orderedIds.push(lv[j]);
+                try positions.push(Point{
                     x: startX + @as(f64, @floatFromInt(j)) * colStep,
                     y: y,
                 });

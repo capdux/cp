@@ -1,6 +1,8 @@
 // Source: npm/text-table@0.2.0 (https://github.com/substack/text-table, MIT) | Upstream LOC: 86 -> CP LOC: 99 (115.1%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub type StringLengthFn = *const fn (string): usize;
 
 pub struct Options {
@@ -30,15 +32,15 @@ fn dotPad(c: string, dotsize: usize, f: StringLengthFn?): usize {
 }
 
 pub fn table(allocator: std.mem.Allocator, rows: []const []const string, opts: Options): ![]u8 {
-    if (rows.len == 0) return try allocator.alloc(u8, 0);
+    if (rows.len == 0) return try unsafe { allocator.alloc(u8, 0) };
 
     let max_cols: usize = 0;
     for (row of rows) {
         if (row.len > max_cols) max_cols = row.len;
     }
 
-    let dotsizes = try allocator.alloc(usize, max_cols);
-    defer allocator.free(dotsizes);
+    let dotsizes = try unsafe { allocator.alloc(usize, max_cols) };
+    defer { unsafe { allocator.free(dotsizes); } }
     @memset(dotsizes, 0);
 
     for (row of rows) {
@@ -49,8 +51,8 @@ pub fn table(allocator: std.mem.Allocator, rows: []const []const string, opts: O
         }
     }
 
-    let sizes = try allocator.alloc(usize, max_cols);
-    defer allocator.free(sizes);
+    let sizes = try unsafe { allocator.alloc(usize, max_cols) };
+    defer { unsafe { allocator.free(sizes); } }
     @memset(sizes, 0);
 
     for (row of rows) {
@@ -63,8 +65,7 @@ pub fn table(allocator: std.mem.Allocator, rows: []const []const string, opts: O
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let line = std.ArrayList(u8).empty;
     defer line.deinit(allocator);
 
@@ -92,8 +93,8 @@ pub fn table(allocator: std.mem.Allocator, rows: []const []const string, opts: O
                 try line.appendNTimes(allocator, ' ', n);
             }
         }
-        try out.appendSlice(allocator, std.mem.trimEnd(u8, line.items, " \t\r\n\x0b\x0c"));
-        if (r + 1 < rows.len) try out.append(allocator, '\n');
+        try out.appendSlice(std.mem.trimEnd(u8, line.items, " \t\r\n\x0b\x0c"));
+        if (r + 1 < rows.len) try out.appendByte('\n');
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

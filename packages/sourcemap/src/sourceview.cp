@@ -1,5 +1,7 @@
 // SourceView: indexed line access and JS identifier / function name resolution on source text.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { extractJsIdentifier, isJsIdentifierContinue, isJsIdentifierStart } from "./utils.cp";
 
 /// Indexed view over an embedded JavaScript/TypeScript source file (`sourcesContent[i]`).
@@ -8,15 +10,14 @@ pub struct SourceView {
     pub line_starts: std.ArrayList(usize),
 
     pub static fn init(allocator: std.mem.Allocator, src: []const u8): SourceView! {
-        const owned = try allocator.dupe(u8, src);
-        errdefer allocator.free(owned);
-        let starts = std.ArrayList(usize).empty;
-        errdefer starts.deinit(allocator);
+        const owned = try unsafe { allocator.dupe(u8, src) };
+        errdefer { unsafe { allocator.free(owned); } }
+        let starts = ManagedVec<usize>.init(allocator);
 
-        try starts.append(allocator, 0);
+        try starts.push(0);
         for (i of 0..owned.len) {
             if (owned[i] == '\n') {
-                try starts.append(allocator, i + 1);
+                try starts.push(i + 1);
             }
         }
         return SourceView {
@@ -26,7 +27,7 @@ pub struct SourceView {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.source);
+        unsafe { allocator.free(_.source); }
         _.line_starts.deinit(allocator);
     }
 

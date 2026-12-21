@@ -3,6 +3,8 @@
 // bulk mutations, incremental diffs, glob/substring file matching, and directory listing.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { FileMetaData, FileEntry, FileSystemDelta, FileMapError } from "./constants.cp";
 import { RootPathUtils, dirnamePosix, basenamePosix, sortStrings, cleanPosixPath } from "./pathUtils.cp";
 
@@ -85,13 +87,13 @@ pub struct TreeFS {
     pub fn deinit(*_) {
         _.files.deinit();
         _.dirs.deinit();
-        for (s of _.owned_strings.items) _.allocator.free(s);
+        for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
         _.owned_strings.deinit(_.allocator);
         _.path_utils.deinit(_.allocator);
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
-        const dup = try _.allocator.dupe(u8, s);
+        const dup = try unsafe { _.allocator.dupe(u8, s) };
         try _.owned_strings.append(_.allocator, dup);
         return dup;
     }
@@ -150,7 +152,7 @@ pub struct TreeFS {
     /// Add or update a file entry by normal (root-relative) or absolute path.
     pub fn addOrModify(*_, file_path: []const u8, meta: FileMetaData)! {
         const norm = try _.path_utils.relativeToNormal(_.allocator, file_path);
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         const cloned = try _.cloneMeta(meta);
         if (existing := _.files.getPtr(norm)) {
             existing.* = cloned;
@@ -171,7 +173,7 @@ pub struct TreeFS {
     /// Remove a file from TreeFS; returns the removed metadata if it existed.
     pub fn remove(*_, file_path: []const u8): FileMetaData?! {
         const norm = try _.path_utils.relativeToNormal(_.allocator, file_path);
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         if (kv := _.files.fetchRemove(norm)) {
             _.unregisterParentDirs(norm);
             return kv.value;
@@ -181,13 +183,13 @@ pub struct TreeFS {
 
     /// Resolve a normal path following symlinks (up to MAX_SYMLINK_DEPTH).
     pub fn resolveRealNormal(allocator: std.mem.Allocator, start_normal: []const u8): ([]u8)! {
-        let cur = try allocator.dupe(u8, start_normal);
+        let cur = try unsafe { allocator.dupe(u8, start_normal) };
         let depth: usize = 0;
         while (depth < MAX_SYMLINK_DEPTH) : (depth += 1) {
             if (fmeta := _.files.get(cur)) {
                 if (sym := fmeta.symlink_target) {
                     const next = try _.path_utils.resolveSymlinkNormal(allocator, cur, sym);
-                    allocator.free(cur);
+                    unsafe { allocator.free(cur); }
                     cur = next;
                     continue;
                 }
@@ -202,15 +204,15 @@ pub struct TreeFS {
                     if (pmeta := _.files.get(prefix)) {
                         if (sym := pmeta.symlink_target) {
                             const target_prefix = try _.path_utils.resolveSymlinkNormal(allocator, prefix, sym);
-                            defer allocator.free(target_prefix);
+                            defer { unsafe { allocator.free(target_prefix); } }
                             const rest = cur[scan + 1 ..];
                             const combined = if (target_prefix.len == 0)
-                                try allocator.dupe(u8, rest)
+                                try unsafe { allocator.dupe(u8, rest) }
                             else
                                 try std.fmt.allocPrint(allocator, "{s}/{s}", .{ target_prefix, rest });
-                            defer allocator.free(combined);
+                            defer { unsafe { allocator.free(combined); } }
                             const cleaned = try cleanPosixPath(allocator, combined);
-                            allocator.free(cur);
+                            unsafe { allocator.free(cur); }
                             cur = cleaned;
                             resolved_ancestor = true;
                             break;
@@ -220,16 +222,16 @@ pub struct TreeFS {
             }
             if (!resolved_ancestor) return cur;
         }
-        allocator.free(cur);
+        unsafe { allocator.free(cur); }
         return FileMapError.SymlinkLoop;
     }
 
     /// Look up a file or directory (following symlinks) and return rich LookupResult.
     pub fn lookup(allocator: std.mem.Allocator, file_path: []const u8): LookupResult! {
         const norm = try _.path_utils.relativeToNormal(allocator, file_path);
-        defer allocator.free(norm);
+        defer { unsafe { allocator.free(norm); } }
         const real_norm = try _.resolveRealNormal(allocator, norm);
-        defer allocator.free(real_norm);
+        defer { unsafe { allocator.free(real_norm); } }
 
         if (fmeta := _.files.get(real_norm)) {
             return LookupResult{
@@ -252,25 +254,25 @@ pub struct TreeFS {
 
     pub fn exists(file_path: []const u8): bool {
         const norm = _.path_utils.relativeToNormal(_.allocator, file_path) catch return false;
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         if (_.files.contains(norm) || _.dirs.contains(norm)) return true;
         const real = _.resolveRealNormal(_.allocator, norm) catch return false;
-        defer _.allocator.free(real);
+        defer { unsafe { _.allocator.free(real); } }
         return _.files.contains(real) || _.dirs.contains(real);
     }
 
     pub fn directoryExists(dir_path: []const u8): bool {
         const norm = _.path_utils.relativeToNormal(_.allocator, dir_path) catch return false;
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         return _.dirs.contains(norm);
     }
 
     pub fn getFileMeta(file_path: []const u8): FileMetaData? {
         const norm = _.path_utils.relativeToNormal(_.allocator, file_path) catch return null;
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         if (m := _.files.get(norm)) return m;
         const real = _.resolveRealNormal(_.allocator, norm) catch return null;
-        defer _.allocator.free(real);
+        defer { unsafe { _.allocator.free(real); } }
         return _.files.get(real);
     }
 
@@ -303,14 +305,13 @@ pub struct TreeFS {
 
     /// Return sorted list of all absolute file paths in TreeFS.
     pub fn getAllFiles(allocator: std.mem.Allocator): ([][]u8)! {
-        let list = std.ArrayList([]const u8).empty;
-        defer list.deinit(allocator);
+        let list = ManagedVec<[]const u8>.init(allocator);
         let it = _.files.keyIterator();
         while (k_ptr := it.next()) {
-            try list.append(allocator, k_ptr.*);
+            try list.push(k_ptr.*);
         }
         sortStrings(list.items);
-        let out = try allocator.alloc([]u8, list.items.len);
+        let out = try unsafe { allocator.alloc([]u8, list.items.len) };
         let i: usize = 0;
         while (i < list.items.len) : (i += 1) {
             out[i] = try _.path_utils.normalToAbsolute(allocator, list.items[i]);
@@ -333,7 +334,7 @@ pub struct TreeFS {
     /// List direct children (files and subdirectories) of `dir_path`.
     pub fn listDirectory(allocator: std.mem.Allocator, dir_path: []const u8): ([][]const u8)! {
         const norm = try _.path_utils.relativeToNormal(allocator, dir_path);
-        defer allocator.free(norm);
+        defer { unsafe { allocator.free(norm); } }
 
         let seen = std.StringHashMap(bool).init(allocator);
         defer seen.deinit();
@@ -368,8 +369,7 @@ pub struct TreeFS {
         glob_pattern: ([]const u8)?,
         opts: MatchFilesOptions,
     ): ([][]u8)! {
-        let matched = std.ArrayList([]const u8).empty;
-        defer matched.deinit(allocator);
+        let matched = ManagedVec<[]const u8>.init(allocator);
 
         let it = _.files.iterator();
         while (entry := it.next()) {
@@ -398,10 +398,10 @@ pub struct TreeFS {
             if (pat := glob_pattern) {
                 if (!matchGlob(pat, norm)) continue;
             }
-            try matched.append(allocator, norm);
+            try matched.push(norm);
         }
         sortStrings(matched.items);
-        let out = try allocator.alloc([]u8, matched.items.len);
+        let out = try unsafe { allocator.alloc([]u8, matched.items.len) };
         let i: usize = 0;
         while (i < matched.items.len) : (i += 1) {
             out[i] = try _.path_utils.normalToAbsolute(allocator, matched.items[i]);

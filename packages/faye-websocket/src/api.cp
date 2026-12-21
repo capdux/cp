@@ -121,8 +121,8 @@ pub struct WebSocket {
             const hdr = FrameHeader.decode(_.in_buf.items) catch return;
             const total = hdr.header_len + @as(usize, @intCast(hdr.payload_len));
             if (_.in_buf.items.len < total) return;
-            const payload_raw = try _.allocator.dupe(u8, _.in_buf.items[hdr.header_len..total]);
-            defer _.allocator.free(payload_raw);
+            const payload_raw = try unsafe { _.allocator.dupe(u8, _.in_buf.items[hdr.header_len..total]) };
+            defer { unsafe { _.allocator.free(payload_raw); } }
             if (hdr.masked) Mask.apply(payload_raw, hdr.mask_key);
             const rem = _.in_buf.items.len - total;
             if (rem > 0) std.mem.copyForwards(u8, _.in_buf.items[0..rem], _.in_buf.items[total..]);
@@ -149,8 +149,8 @@ pub struct WebSocket {
 
     fn appendFrame(*_, op: Opcode, payload: []const u8, mask_key: ([4]u8)?): !void {
         const cap_needed = payload.len + 16;
-        const tmp = try _.allocator.alloc(u8, cap_needed);
-        defer _.allocator.free(tmp);
+        const tmp = try unsafe { _.allocator.alloc(u8, cap_needed) };
+        defer { unsafe { _.allocator.free(tmp); } }
         const n = try FrameBuilder.build(tmp, op, payload, mask_key);
         try _.out_buf.appendSlice(_.allocator, tmp[0..n]);
     }
@@ -189,7 +189,7 @@ pub struct WebSocket {
     }
 
     pub fn takeOutput(*_, alloc: std.mem.Allocator): ![]u8 {
-        const out = try alloc.dupe(u8, _.out_buf.items);
+        const out = try unsafe { alloc.dupe(u8, _.out_buf.items) };
         _.out_buf.clearRetainingCapacity();
         return out;
     }

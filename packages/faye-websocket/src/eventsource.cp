@@ -60,9 +60,9 @@ pub struct EventSource {
         const scheme = if (eqIgnoreCase(trim(proto), "https")) "https:" else "http:";
         const host = findHeader(req_headers, "host") ?? "localhost";
         const full_url = try std.fmt.allocPrint(allocator, "{s}//{s}{s}", .{ scheme, host, request_url });
-        errdefer allocator.free(full_url);
-        const last_id = try allocator.dupe(u8, findHeader(req_headers, "last-event-id") ?? "");
-        errdefer allocator.free(last_id);
+        errdefer { unsafe { allocator.free(full_url); } }
+        const last_id = try unsafe { allocator.dupe(u8, findHeader(req_headers, "last-event-id") ?? "") };
+        errdefer { unsafe { allocator.free(last_id); } }
 
         let es = EventSource{
             .allocator = allocator, .target = EventTarget.init(allocator),
@@ -77,14 +77,14 @@ pub struct EventSource {
             try es.out_buf.appendSlice(allocator, "\r\n");
         }
         const tail = try std.fmt.allocPrint(allocator, "\r\nretry: {d}\r\n\r\n", .{@as(u64, es.retry_s) * 1000});
-        defer allocator.free(tail);
+        defer { unsafe { allocator.free(tail); } }
         try es.out_buf.appendSlice(allocator, tail);
         return es;
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.url);
-        _.allocator.free(_.lastEventId);
+        unsafe { _.allocator.free(_.url); }
+        unsafe { _.allocator.free(_.lastEventId); }
         _.out_buf.deinit(_.allocator);
         _.target.deinit();
     }
@@ -163,7 +163,7 @@ pub struct EventSource {
     }
 
     pub fn takeOutput(*_, alloc: std.mem.Allocator): ![]u8 {
-        const out = try alloc.dupe(u8, _.out_buf.items);
+        const out = try unsafe { alloc.dupe(u8, _.out_buf.items) };
         _.out_buf.clearRetainingCapacity();
         return out;
     }

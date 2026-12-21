@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Source: /data/dev/capsurf/vendor/parley/parley_engine/src/bidi.rs
 // Copyright 2021 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -722,12 +723,11 @@ pub struct EngineBidiResolver {
 
     /// Resolves UTF-8 text with the specified base direction by classifying codepoints on the fly.
     pub fn resolveText(*_, text: []const u8, base_direction: BaseDirection): void! {
-        let inputs: std.ArrayListUnmanaged(EngineBidiCharInput) = .empty;
-        defer inputs.deinit(_.allocator);
+        let inputs = ManagedVec<EngineBidiCharInput>.init(_.allocator);
         let offset: usize = 0;
         while (offset < text.len) {
             const decoded = decodeUtf8Next(text, offset);
-            inputs.append(_.allocator, EngineBidiCharInput{
+            inputs.push(EngineBidiCharInput{
                 cp: decoded.cp,
                 bidi_class: engineBidiClassForCodepoint(decoded.cp),
                 bracket: engineBidiMirroringGlyph(decoded.cp),

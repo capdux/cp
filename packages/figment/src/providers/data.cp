@@ -3,6 +3,8 @@
 // Mirrors `figment::providers::data`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { JSON, JsonValue, JsonTag } from "cap:json";
 import { TomlParser, TomlDoc, TomlValue, TomlKind, TomlTable } from "cap:toml";
 import { YamlParser, YamlDoc, YamlValue, YamlKind } from "cap:yaml";
@@ -61,14 +63,14 @@ pub fn jsonToFigmentValue(alloc: std.mem.Allocator, jv: JsonValue): Value! {
         },
         .String => Value.fromStrOwned(alloc, jv.str_val),
         .Array => blk: {
-            let arr = std.ArrayList(Value).empty;
+            let arr = ManagedVec<Value>.init(alloc);
             errdefer {
                 for (*item of arr.items) item.deinit(alloc);
-                arr.deinit(alloc);
+                arr.deinit();
             }
             for (elem of jv.arr_val) {
                 const converted = jsonToFigmentValue(alloc, elem)?;
-                arr.append(alloc, converted)?;
+                arr.push(converted)?;
             }
             break :blk Value.fromArray(arr);
         },
@@ -109,14 +111,14 @@ pub fn tomlToFigmentValue(alloc: std.mem.Allocator, tv: TomlValue): Value! {
         .Float => Value.fromF64(tv.float_val),
         .Boolean => Value.fromBool(tv.bool_val),
         .Array => blk: {
-            let arr = std.ArrayList(Value).empty;
+            let arr = ManagedVec<Value>.init(alloc);
             errdefer {
                 for (*item of arr.items) item.deinit(alloc);
-                arr.deinit(alloc);
+                arr.deinit();
             }
             for (elem of tv.arr_val.items.items) {
                 const converted = tomlToFigmentValue(alloc, elem)?;
-                arr.append(alloc, converted)?;
+                arr.push(converted)?;
             }
             break :blk Value.fromArray(arr);
         },
@@ -139,14 +141,14 @@ pub fn yamlToFigmentValue(alloc: std.mem.Allocator, yv: YamlValue, apply_merge: 
         .Float => Value.fromF64(yv.float_val),
         .String => Value.fromStrOwned(alloc, yv.str_val),
         .Sequence => blk: {
-            let arr = std.ArrayList(Value).empty;
+            let arr = ManagedVec<Value>.init(alloc);
             errdefer {
                 for (*item of arr.items) item.deinit(alloc);
-                arr.deinit(alloc);
+                arr.deinit();
             }
             for (elem of yv.seq_val) {
                 const converted = yamlToFigmentValue(alloc, elem, apply_merge)?;
-                arr.append(alloc, converted)?;
+                arr.push(converted)?;
             }
             break :blk Value.fromArray(arr);
         },
@@ -231,7 +233,7 @@ fn parentDir(p: []const u8): ([]const u8)? {
 pub fn searchFileUpward(alloc: std.mem.Allocator, start_dir: []const u8, rel_path: []const u8): ([]u8)?! {
     if (isAbsPath(rel_path)) {
         if (fsExists(rel_path) && !fsIsDir(rel_path)) {
-            return alloc.dupe(u8, rel_path)?;
+            return unsafe { alloc.dupe(u8, rel_path) }?;
         }
         return null;
     }
@@ -246,7 +248,7 @@ pub fn searchFileUpward(alloc: std.mem.Allocator, start_dir: []const u8, rel_pat
         if (fsExists(candidate) && !fsIsDir(candidate)) {
             return candidate;
         }
-        alloc.free(candidate);
+        unsafe { alloc.free(candidate); }
 
         cur_dir = parentDir(cur_dir) orelse break;
     }
@@ -257,7 +259,7 @@ pub fn searchFileUpward(alloc: std.mem.Allocator, start_dir: []const u8, rel_pat
 pub fn searchFileFromCwd(alloc: std.mem.Allocator, path: []const u8): ([]u8)?! {
     if (isAbsPath(path)) {
         if (fsExists(path) && !fsIsDir(path)) {
-            return alloc.dupe(u8, path)?;
+            return unsafe { alloc.dupe(u8, path) }?;
         }
         return null;
     }
@@ -265,7 +267,7 @@ pub fn searchFileFromCwd(alloc: std.mem.Allocator, path: []const u8): ([]u8)?! {
     const ptr = std.c.getcwd(&cwd_buf, cwd_buf.len);
     if (ptr == null) {
         if (fsExists(path) && !fsIsDir(path)) {
-            return alloc.dupe(u8, path)?;
+            return unsafe { alloc.dupe(u8, path) }?;
         }
         return null;
     }
@@ -383,7 +385,7 @@ pub struct Data {
                 defer arena.deinit();
                 const jv = JSON.parse(arena.allocator(), src) catch {
                     const msg = std.fmt.allocPrint(alloc, "JSON parse error", .{})?;
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     return ProviderData.fromErr(FigmentDiagnostic.fromMessageOwned(alloc, msg)?);
                 };
                 root_val = jsonToFigmentValue(alloc, jv)?;
@@ -391,7 +393,7 @@ pub struct Data {
             .Toml => {
                 let doc = TomlParser.parse(alloc, src) catch {
                     const msg = std.fmt.allocPrint(alloc, "TOML parse error", .{})?;
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     return ProviderData.fromErr(FigmentDiagnostic.fromMessageOwned(alloc, msg)?);
                 };
                 defer doc.deinit();
@@ -401,7 +403,7 @@ pub struct Data {
             .Yaml => {
                 let doc = YamlParser.parse(alloc, src) catch {
                     const msg = std.fmt.allocPrint(alloc, "YAML parse error", .{})?;
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     return ProviderData.fromErr(FigmentDiagnostic.fromMessageOwned(alloc, msg)?);
                 };
                 defer doc.deinit();
@@ -410,7 +412,7 @@ pub struct Data {
             .YamlExtended => {
                 let doc = YamlParser.parse(alloc, src) catch {
                     const msg = std.fmt.allocPrint(alloc, "YAML Extended parse error", .{})?;
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     return ProviderData.fromErr(FigmentDiagnostic.fromMessageOwned(alloc, msg)?);
                 };
                 defer doc.deinit();
@@ -481,7 +483,7 @@ pub struct Data {
             },
             .FileFound => blk: {
                 const n = std.fmt.allocPrint(alloc, "{s} file", .{ _.format.name() })?;
-                errdefer alloc.free(n);
+                errdefer { unsafe { alloc.free(n); } }
                 const src = Source.fileOwned(alloc, _.payload)?;
                 break :blk Metadata{
                     name: n,
@@ -502,16 +504,16 @@ pub struct Data {
             .FileFound => blk: {
                 if (!fsExists(_.payload) || fsIsDir(_.payload)) {
                     const msg = std.fmt.allocPrint(alloc, "file not found: {s}", .{ _.payload })?;
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     break :blk ProviderData.fromErr(FigmentDiagnostic.fromMessageOwned(alloc, msg)?);
                 }
                 const contents_opt = fsReadFileAlloc(alloc, _.payload)?;
                 const contents = contents_opt orelse {
                     const msg = std.fmt.allocPrint(alloc, "failed to read file: {s}", .{ _.payload })?;
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     break :blk ProviderData.fromErr(FigmentDiagnostic.fromMessageOwned(alloc, msg)?);
                 };
-                defer alloc.free(contents);
+                defer { unsafe { alloc.free(contents); } }
                 break :blk _.parseSourceDict(alloc, contents);
             },
         };
@@ -528,7 +530,7 @@ pub struct Data {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.payload_owned && _.payload.len > 0) {
-            alloc.free(_.payload);
+            unsafe { alloc.free(_.payload); }
         }
         _.payload = "";
         _.payload_owned = false;

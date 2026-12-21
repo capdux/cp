@@ -54,8 +54,8 @@ pub struct CallExpression {
     }
     pub fn getArguments(alloc: std.mem.Allocator): ![]Node {
         const ids = _.node.getChildIds();
-        if (ids.len <= 1) return try alloc.alloc(Node, 0);
-        let out = try alloc.alloc(Node, ids.len - 1);
+        if (ids.len <= 1) return try unsafe { alloc.alloc(Node, 0) };
+        let out = try unsafe { alloc.alloc(Node, ids.len - 1) };
         let i: usize = 1;
         while (i < ids.len) : (i += 1) {
             out[i - 1] = Node{ tree: _.node.tree, id: ids[i] };
@@ -76,8 +76,8 @@ pub struct NewExpression {
     pub fn getExpression(): Node? { return _.node.getAuxNode(); }
     pub fn getArguments(alloc: std.mem.Allocator): ![]Node {
         const ids = _.node.getChildIds();
-        if (ids.len <= 1) return try alloc.alloc(Node, 0);
-        let out = try alloc.alloc(Node, ids.len - 1);
+        if (ids.len <= 1) return try unsafe { alloc.alloc(Node, 0) };
+        let out = try unsafe { alloc.alloc(Node, ids.len - 1) };
         let i: usize = 1;
         while (i < ids.len) : (i += 1) {
             out[i - 1] = Node{ tree: _.node.tree, id: ids[i] };
@@ -220,10 +220,10 @@ pub struct TypeNode {
     }
 
     pub fn getTypeArguments(alloc: std.mem.Allocator): ![]TypeNode {
-        if (!_.isTypeReference()) return try alloc.alloc(TypeNode, 0);
+        if (!_.isTypeReference()) return try unsafe { alloc.alloc(TypeNode, 0) };
         const ids = _.node.getChildIds();
-        if (ids.len <= 1) return try alloc.alloc(TypeNode, 0);
-        let out = try alloc.alloc(TypeNode, ids.len - 1);
+        if (ids.len <= 1) return try unsafe { alloc.alloc(TypeNode, 0) };
+        let out = try unsafe { alloc.alloc(TypeNode, ids.len - 1) };
         let i: usize = 1;
         while (i < ids.len) : (i += 1) {
             out[i - 1] = TypeNode{ node: Node{ tree: _.node.tree, id: ids[i] } };
@@ -232,9 +232,9 @@ pub struct TypeNode {
     }
 
     pub fn getUnionOrIntersectionTypes(alloc: std.mem.Allocator): ![]TypeNode {
-        if (!_.isUnionType() and !_.isIntersectionType()) return try alloc.alloc(TypeNode, 0);
+        if (!_.isUnionType() and !_.isIntersectionType()) return try unsafe { alloc.alloc(TypeNode, 0) };
         const ids = _.node.getChildIds();
-        let out = try alloc.alloc(TypeNode, ids.len);
+        let out = try unsafe { alloc.alloc(TypeNode, ids.len) };
         let i: usize = 0;
         while (i < ids.len) : (i += 1) {
             out[i] = TypeNode{ node: Node{ tree: _.node.tree, id: ids[i] } };

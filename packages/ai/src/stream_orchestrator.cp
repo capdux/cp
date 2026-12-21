@@ -160,7 +160,7 @@ pub struct ToolStreamAssembler {
         while (i < _.entries.items.len) {
             if (strEq(_.entries.items[i].tool_call_id, tool_call_id)) {
                 _.entries.items[i].completed = true;
-                let raw = try allocator.dupe(u8, _.entries.items[i].args_buf.items);
+                let raw = try unsafe { allocator.dupe(u8, _.entries.items[i].args_buf.items) };
                 let parsed = parseJson(allocator, if (raw.len > 0) raw else "{}") catch JSONValue.nil();
                 return ToolCall{
                     tool_call_id: _.entries.items[i].tool_call_id,
@@ -271,7 +271,7 @@ pub struct StreamRecorder {
             if (i > 0) try buf.append(allocator, ',');
             let f = _.frames.items[i];
             let head = try std.fmt.allocPrint(allocator, "{{\"offsetMs\":{d},\"type\":", .{f.offset_ms});
-            defer allocator.free(head);
+            defer { unsafe { allocator.free(head); } }
             try buf.appendSlice(allocator, head);
             try appendEscapedJsonString(allocator, &buf, textStreamPartKindName(f.part.kind));
             if (f.part.text.len > 0) {
@@ -295,7 +295,7 @@ pub fn mergeTextStreams(
     stream_a: []const TextStreamPart,
     stream_b: []const TextStreamPart
 ): ![]TextStreamPart {
-    let out = try allocator.alloc(TextStreamPart, stream_a.len + stream_b.len);
+    let out = try unsafe { allocator.alloc(TextStreamPart, stream_a.len + stream_b.len) };
     let pos: usize = 0;
     for (p of stream_a) {
         out[pos] = p;

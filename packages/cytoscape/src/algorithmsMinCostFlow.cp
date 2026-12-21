@@ -2,6 +2,8 @@
 // Dinic's Max Flow (O(V^2 E)), Successive Shortest Path Min-Cost Max-Flow (SPFA),
 // and Gomory-Hu All-Pairs Min-Cut Tree
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { defaultEdgeWeight } from "./algorithmsShortestPath.cp";
@@ -21,7 +23,7 @@ pub struct FlowNetwork {
     pub numNodes: usize = 0,
 
     pub static fn init(allocator: std.mem.Allocator, n: usize): !FlowNetwork {
-        let adj = try allocator.alloc(std.ArrayListUnmanaged(FlowEdge), n);
+        let adj = try unsafe { allocator.alloc(std.ArrayListUnmanaged(FlowEdge), n) };
         let i: usize = 0;
         while (i < n) {
             adj[i] = std.ArrayListUnmanaged(FlowEdge).empty;
@@ -36,7 +38,7 @@ pub struct FlowNetwork {
             _.adj[i].deinit(allocator);
             i += 1;
         }
-        if (_.adj.len > 0) allocator.free(_.adj);
+        if (_.adj.len > 0) unsafe { allocator.free(_.adj); }
         _.adj = &.{};
         _.numNodes = 0;
     }
@@ -52,19 +54,18 @@ pub struct FlowNetwork {
     /// Run Dinic's algorithm from `source` to `sink`.
     pub fn dinicMaxFlow(*_, allocator: std.mem.Allocator, source: usize, sink: usize): !f64 {
         if (source >= _.numNodes || sink >= _.numNodes || source == sink) return 0.0;
-        let level = try allocator.alloc(i32, _.numNodes);
-        defer allocator.free(level);
-        let ptr = try allocator.alloc(usize, _.numNodes);
-        defer allocator.free(ptr);
-        let queue = std.ArrayListUnmanaged(usize).empty;
-        defer queue.deinit(allocator);
+        let level = try unsafe { allocator.alloc(i32, _.numNodes) };
+        defer { unsafe { allocator.free(level); } }
+        let ptr = try unsafe { allocator.alloc(usize, _.numNodes) };
+        defer { unsafe { allocator.free(ptr); } }
+        let queue = ManagedVec<usize>.init(allocator);
 
         let totalFlow: f64 = 0.0;
         while (true) {
             @memset(level, -1);
             level[source] = 0;
             queue.clearRetainingCapacity();
-            try queue.append(allocator, source);
+            try queue.push(source);
 
             let head: usize = 0;
             while (head < queue.items.len) {
@@ -73,7 +74,7 @@ pub struct FlowNetwork {
                 for (e of _.adj[u].items) {
                     if (e.cap - e.flow > 1e-12 && level[e.to] < 0) {
                         level[e.to] = level[u] + 1;
-                        try queue.append(allocator, e.to);
+                        try queue.push(e.to);
                     }
                 }
             }
@@ -113,16 +114,15 @@ pub struct FlowNetwork {
         let res = MinCostFlowResult{};
         if (source >= _.numNodes || sink >= _.numNodes || source == sink) return res;
 
-        let distArr = try allocator.alloc(f64, _.numNodes);
-        defer allocator.free(distArr);
-        let inQueue = try allocator.alloc(bool, _.numNodes);
-        defer allocator.free(inQueue);
-        let parentNode = try allocator.alloc(usize, _.numNodes);
-        defer allocator.free(parentNode);
-        let parentEdge = try allocator.alloc(usize, _.numNodes);
-        defer allocator.free(parentEdge);
-        let queue = std.ArrayListUnmanaged(usize).empty;
-        defer queue.deinit(allocator);
+        let distArr = try unsafe { allocator.alloc(f64, _.numNodes) };
+        defer { unsafe { allocator.free(distArr); } }
+        let inQueue = try unsafe { allocator.alloc(bool, _.numNodes) };
+        defer { unsafe { allocator.free(inQueue); } }
+        let parentNode = try unsafe { allocator.alloc(usize, _.numNodes) };
+        defer { unsafe { allocator.free(parentNode); } }
+        let parentEdge = try unsafe { allocator.alloc(usize, _.numNodes) };
+        defer { unsafe { allocator.free(parentEdge); } }
+        let queue = ManagedVec<usize>.init(allocator);
 
         while (res.flow < maxFlowLimit - 1e-12) {
             @memset(distArr, std.math.inf(f64));
@@ -133,7 +133,7 @@ pub struct FlowNetwork {
 
             distArr[source] = 0.0;
             inQueue[source] = true;
-            try queue.append(allocator, source);
+            try queue.push(source);
 
             let head: usize = 0;
             let relaxGuard: usize = 0;
@@ -153,7 +153,7 @@ pub struct FlowNetwork {
                         parentEdge[e.to] = ei;
                         if (!inQueue[e.to]) {
                             inQueue[e.to] = true;
-                            try queue.append(allocator, e.to);
+                            try queue.push(e.to);
                         }
                     }
                     ei += 1;
@@ -205,8 +205,8 @@ pub fn buildFlowNetworkFromStore(
     directed: bool,
 ): !struct { net: FlowNetwork, elemToDense: []usize, nodeIds: []usize } {
     const total = store.elements.items.len;
-    let elemToDense = try allocator.alloc(usize, total);
-    errdefer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, total) };
+    errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
     let nodes = std.ArrayListUnmanaged(usize).empty;
@@ -220,7 +220,7 @@ pub fn buildFlowNetworkFromStore(
 
     const n = nodes.items.len;
     const nodeIds = try nodes.toOwnedSlice(allocator);
-    errdefer allocator.free(nodeIds);
+    errdefer { unsafe { allocator.free(nodeIds); } }
 
     let net = try FlowNetwork.init(allocator, n);
     errdefer net.deinit(allocator);
@@ -254,8 +254,8 @@ pub fn dinicMaxFlowOnStore(
 ): !f64 {
     let built = try buildFlowNetworkFromStore(allocator, store, scope, directed);
     defer built.net.deinit(allocator);
-    defer allocator.free(built.elemToDense);
-    defer allocator.free(built.nodeIds);
+    defer { unsafe { allocator.free(built.elemToDense); } }
+    defer { unsafe { allocator.free(built.nodeIds); } }
 
     if (sourceElemIdx >= built.elemToDense.len || sinkElemIdx >= built.elemToDense.len) return 0.0;
     const s = built.elemToDense[sourceElemIdx];
@@ -275,8 +275,8 @@ pub fn minCostMaxFlowOnStore(
 ): !MinCostFlowResult {
     let built = try buildFlowNetworkFromStore(allocator, store, scope, directed);
     defer built.net.deinit(allocator);
-    defer allocator.free(built.elemToDense);
-    defer allocator.free(built.nodeIds);
+    defer { unsafe { allocator.free(built.elemToDense); } }
+    defer { unsafe { allocator.free(built.nodeIds); } }
 
     if (sourceElemIdx >= built.elemToDense.len || sinkElemIdx >= built.elemToDense.len) return MinCostFlowResult{};
     const s = built.elemToDense[sourceElemIdx];

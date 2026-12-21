@@ -1,6 +1,8 @@
 // Exact Unicode printable character classification tables ported 1:1 from upstream `const-str/src/printable.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeUtf8Char, encodeUtf8Char } from "./utf8.cp";
 
 pub struct UpperEntry {
@@ -71,23 +73,22 @@ pub fn isAllPrintable(s: []const u8): bool {
 
 /// Replaces non-printable Unicode scalars in `s` with `replacement`.
 pub fn sanitizePrintable(allocator: std.mem.Allocator, s: []const u8, replacement: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < s.len) {
         const decoded = decodeUtf8Char(s[i..]) catch {
-            try buf.appendSlice(allocator, replacement);
+            try buf.appendSlice(replacement);
             i += 1;
             continue;
         };
         if (isPrintable(decoded.codepoint)) {
-            try buf.appendSlice(allocator, s[i .. i + decoded.byte_len]);
+            try buf.appendSlice(s[i .. i + decoded.byte_len]);
         } else {
-            try buf.appendSlice(allocator, replacement);
+            try buf.appendSlice(replacement);
         }
         i += decoded.byte_len;
     }
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 const SINGLETONS0U: [40]UpperEntry = [

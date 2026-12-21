@@ -1,6 +1,8 @@
 // dtor::attrs — Attribute parser for #[dtor(...)], used(linker), link_section, crate_path, anonymous
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Errors produced when parsing `#[dtor(...)]` attributes or function declarations.
 pub const DtorError = error{
     InvalidAttribute,
@@ -64,8 +66,8 @@ pub struct DtorAttr {
     pub fn clone(allocator: std.mem.Allocator): !DtorAttr {
         return .{
             .used_mode = _.used_mode,
-            .link_section = if (s := _.link_section) try allocator.dupe(u8, s) else null,
-            .crate_path = if (p := _.crate_path) try allocator.dupe(u8, p) else null,
+            .link_section = if (s := _.link_section) try unsafe { allocator.dupe(u8, s) } else null,
+            .crate_path = if (p := _.crate_path) try unsafe { allocator.dupe(u8, p) } else null,
             .anonymous = _.anonymous,
             .at_module_exit = _.at_module_exit,
             .priority = _.priority,
@@ -73,51 +75,50 @@ pub struct DtorAttr {
     }
 
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "#[dtor(");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("#[dtor(");
         let first = true;
         if (_.used_mode == .Linker) {
-            try out.appendSlice(allocator, "used(linker)");
+            try out.appendSlice("used(linker)");
             first = false;
         }
         if (sec := _.link_section) {
-            if (!first) try out.appendSlice(allocator, ", ");
+            if (!first) try out.appendSlice(", ");
             const part = try std.fmt.allocPrint(allocator, "link_section = \"{s}\"", .{sec});
-            defer allocator.free(part);
-            try out.appendSlice(allocator, part);
+            defer { unsafe { allocator.free(part); } }
+            try out.appendSlice(part);
             first = false;
         }
         if (cp := _.crate_path) {
-            if (!first) try out.appendSlice(allocator, ", ");
+            if (!first) try out.appendSlice(", ");
             const part = try std.fmt.allocPrint(allocator, "crate_path = {s}", .{cp});
-            defer allocator.free(part);
-            try out.appendSlice(allocator, part);
+            defer { unsafe { allocator.free(part); } }
+            try out.appendSlice(part);
             first = false;
         }
         if (_.anonymous) {
-            if (!first) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, "anonymous");
+            if (!first) try out.appendSlice(", ");
+            try out.appendSlice("anonymous");
             first = false;
         }
         if (_.at_module_exit) {
-            if (!first) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, "at_module_exit");
+            if (!first) try out.appendSlice(", ");
+            try out.appendSlice("at_module_exit");
             first = false;
         }
         if (prio := _.priority) {
-            if (!first) try out.appendSlice(allocator, ", ");
+            if (!first) try out.appendSlice(", ");
             const part = try std.fmt.allocPrint(allocator, "priority = {d}", .{prio});
-            defer allocator.free(part);
-            try out.appendSlice(allocator, part);
+            defer { unsafe { allocator.free(part); } }
+            try out.appendSlice(part);
         }
-        try out.appendSlice(allocator, ")]");
-        return try out.toOwnedSlice(allocator);
+        try out.appendSlice(")]");
+        return try out.toOwnedSlice();
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.link_section) allocator.free(s);
-        if (p := _.crate_path) allocator.free(p);
+        if (s := _.link_section) unsafe { allocator.free(s); }
+        if (p := _.crate_path) unsafe { allocator.free(p); }
     }
 }
 
@@ -130,7 +131,7 @@ fn parseQuotedStr(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
     if (t.len < 2 or t[0] != '"' or t[t.len - 1] != '"') {
         return DtorError.ExpectedStringLiteral;
     }
-    return try allocator.dupe(u8, t[1 .. t.len - 1]);
+    return try unsafe { allocator.dupe(u8, t[1 .. t.len - 1]) };
 }
 
 /// Split top-level comma-separated attribute arguments respecting quotes and parentheses.
@@ -173,7 +174,7 @@ pub fn parseDtorAttribute(allocator: std.mem.Allocator, raw_args: []const u8): !
     if (trimmed.len == 0) return attr;
 
     const parts = try splitAttrArgs(allocator, trimmed);
-    defer allocator.free(parts);
+    defer { unsafe { allocator.free(parts); } }
 
     let seen_used = false;
     let seen_section = false;
@@ -210,7 +211,7 @@ pub fn parseDtorAttribute(allocator: std.mem.Allocator, raw_args: []const u8): !
                 if (seen_crate) return DtorError.DuplicateAttributeKey;
                 seen_crate = true;
                 if (val.len == 0) return DtorError.ExpectedPath;
-                attr.crate_path = try allocator.dupe(u8, val);
+                attr.crate_path = try unsafe { allocator.dupe(u8, val) };
             } else if (std.mem.eql(u8, key, "priority")) {
                 if (seen_prio) return DtorError.DuplicateAttributeKey;
                 seen_prio = true;

@@ -2,6 +2,8 @@
 // Request history querying, mock coverage/audit reporting, and recorded YAML
 // playback verification utilities.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { HttpMockRequest, HttpMockResponse } from "./common_types.cp";
 import { RequestRequirements } from "./common_model.cp";
 import { parseStaticMocksYaml } from "./common_static_mock.cp";
@@ -132,8 +134,7 @@ pub fn computeCoverageReport(
 
 /// Render a human-readable coverage summary table.
 pub fn formatCoverageReport(alloc: std.mem.Allocator, rep: *const CoverageReport): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const pct = rep.coverageRatio() * 100.0;
     const hdr = try std.fmt.allocPrint(
@@ -141,8 +142,8 @@ pub fn formatCoverageReport(alloc: std.mem.Allocator, rep: *const CoverageReport
         "Mock Coverage: {d}/{d} ({d:.1}%) | Total Hits: {d} | History: {d}\n",
         .{ rep.matched_mocks, rep.total_mocks, pct, rep.total_hits, rep.history_requests },
     );
-    defer alloc.free(hdr);
-    try out.appendSlice(alloc, hdr);
+    defer { unsafe { alloc.free(hdr); } }
+    try out.appendSlice(hdr);
 
     for (e of rep.entries.items) {
         const line = try std.fmt.allocPrint(
@@ -155,10 +156,10 @@ pub fn formatCoverageReport(alloc: std.mem.Allocator, rep: *const CoverageReport
                 if (e.exhausted) "true" else "false",
             },
         );
-        defer alloc.free(line);
-        try out.appendSlice(alloc, line);
+        defer { unsafe { alloc.free(line); } }
+        try out.appendSlice(line);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -204,14 +205,13 @@ pub fn verifyRecordedYamlPlayback(
         const path_s: []const u8 = def.request.path ?? "/";
 
         // Reconstruct URI with query params
-        let uri_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer uri_buf.deinit(alloc);
-        try uri_buf.appendSlice(alloc, path_s);
+        let uri_buf = OwnedBytes.init(alloc);
+        try uri_buf.appendSlice(path_s);
         for (qi of 0..def.request.query_param.items.len) {
-            try uri_buf.append(alloc, if (qi == 0) '?' else '&');
-            try uri_buf.appendSlice(alloc, def.request.query_param.items[qi].key);
-            try uri_buf.append(alloc, '=');
-            try uri_buf.appendSlice(alloc, def.request.query_param.items[qi].value);
+            try uri_buf.appendByte(if (qi == 0) '?' else '&');
+            try uri_buf.appendSlice(def.request.query_param.items[qi].key);
+            try uri_buf.appendByte('=');
+            try uri_buf.appendSlice(def.request.query_param.items[qi].value);
         }
 
         let req = try HttpMockRequest.init(alloc, method_s, uri_buf.items);

@@ -1,6 +1,8 @@
 // Full-automatic tuple trait implementation generator mirroring `full_automatic.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import {
     ImplTuplesError,
     buildImplGenerics,
@@ -120,32 +122,31 @@ pub fn collectNonReferenceArgTypes(allocator: std.mem.Allocator, def: TraitDef):
 /// Build the combined `where` clause adding `T: Clone` for each non-reference parameter type.
 pub fn buildFullAutoWhereClause(allocator: std.mem.Allocator, def: TraitDef): ![]u8 {
     const clone_tys = try collectNonReferenceArgTypes(allocator, def);
-    defer allocator.free(clone_tys);
+    defer { unsafe { allocator.free(clone_tys); } }
 
     const existing = std.mem.trim(u8, def.where_clause, " \t\r\n");
-    if (existing.len == 0 and clone_tys.len == 0) return allocator.dupe(u8, "");
+    if (existing.len == 0 and clone_tys.len == 0) return unsafe { allocator.dupe(u8, "") };
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (existing.len > 0) {
-        try out.appendSlice(allocator, existing);
+        try out.appendSlice(existing);
         if (clone_tys.len > 0) {
-            if (existing[existing.len - 1] != ',') try out.append(allocator, ',');
-            try out.append(allocator, ' ');
+            if (existing[existing.len - 1] != ',') try out.appendByte(',');
+            try out.appendByte(' ');
         }
     } else {
-        try out.appendSlice(allocator, " where ");
+        try out.appendSlice(" where ");
     }
 
     let i: usize = 0;
     while (i < clone_tys.len) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
-        try out.appendSlice(allocator, clone_tys[i]);
-        try out.appendSlice(allocator, ": Clone");
+        if (i > 0) try out.appendSlice(", ");
+        try out.appendSlice(clone_tys[i]);
+        try out.appendSlice(": Clone");
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Generate a single delegated trait method body calling `self.0.foo(...)` or `TupleElement0::foo(...)`.
@@ -156,22 +157,20 @@ pub fn generateDelegateMethod(
 ): ![]u8 {
     const has_self = method.args.len > 0 and method.args[0].is_receiver;
 
-    let sig_args: std.ArrayListUnmanaged(u8) = .empty;
-    defer sig_args.deinit(allocator);
-    let call_args: std.ArrayListUnmanaged(u8) = .empty;
-    defer call_args.deinit(allocator);
+    let sig_args = OwnedBytes.init(allocator);
+    let call_args = OwnedBytes.init(allocator);
 
     let unique_id: usize = 0;
     let call_count: usize = 0;
     let a: usize = 0;
     while (a < method.args.len) {
         const arg = method.args[a];
-        if (a > 0) try sig_args.appendSlice(allocator, ", ");
+        if (a > 0) try sig_args.appendSlice(", ");
         if (arg.is_receiver) {
-            try sig_args.appendSlice(allocator, arg.pat);
+            try sig_args.appendSlice(arg.pat);
         } else {
             let arg_name_owned: ([]u8)? = null;
-            defer if (o := arg_name_owned) allocator.free(o);
+            defer if (o := arg_name_owned) unsafe { allocator.free(o); }
             let arg_name = std.mem.trim(u8, arg.pat, " \t\r\n");
             if (std.mem.eql(u8, arg_name, "_")) {
                 const gen = try std.fmt.allocPrint(allocator, "tuple_element_unique_ident_{d}", .{unique_id});
@@ -179,22 +178,21 @@ pub fn generateDelegateMethod(
                 arg_name_owned = gen;
                 arg_name = gen;
             }
-            try sig_args.appendSlice(allocator, arg_name);
-            try sig_args.appendSlice(allocator, ": ");
-            try sig_args.appendSlice(allocator, arg.ty);
+            try sig_args.appendSlice(arg_name);
+            try sig_args.appendSlice(": ");
+            try sig_args.appendSlice(arg.ty);
 
-            if (call_count > 0) try call_args.appendSlice(allocator, ", ");
-            try call_args.appendSlice(allocator, arg_name);
+            if (call_count > 0) try call_args.appendSlice(", ");
+            try call_args.appendSlice(arg_name);
             if (!isReferenceType(arg.ty)) {
-                try call_args.appendSlice(allocator, ".clone()");
+                try call_args.appendSlice(".clone()");
             }
             call_count += 1;
         }
         a += 1;
     }
 
-    let body: std.ArrayListUnmanaged(u8) = .empty;
-    defer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
     let t: usize = 0;
     while (t < tuples.len) {
         if (has_self) {
@@ -203,16 +201,16 @@ pub fn generateDelegateMethod(
                 "        self.{d}.{s}({s});\n",
                 .{ t, method.ident, call_args.items },
             );
-            defer allocator.free(line);
-            try body.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try body.appendSlice(line);
         } else {
             const line = try std.fmt.allocPrint(
                 allocator,
                 "        {s}::{s}({s});\n",
                 .{ tuples[t], method.ident, call_args.items },
             );
-            defer allocator.free(line);
-            try body.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try body.appendSlice(line);
         }
         t += 1;
     }
@@ -222,8 +220,8 @@ pub fn generateDelegateMethod(
     const ret_part = if (method.return_type.len > 0)
         try std.fmt.allocPrint(allocator, " -> {s}", .{method.return_type})
     else
-        try allocator.dupe(u8, "");
-    defer allocator.free(ret_part);
+        try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(ret_part); } }
 
     return std.fmt.allocPrint(
         allocator,
@@ -239,25 +237,24 @@ pub fn generateTupleImpl(
     tuples: []const []const u8,
 ): ![]u8 {
     const trait_bound = try std.fmt.allocPrint(allocator, "{s}{s}", .{ def.ident, def.ty_generics });
-    defer allocator.free(trait_bound);
+    defer { unsafe { allocator.free(trait_bound); } }
 
     const impl_generics = try buildImplGenerics(allocator, def.generics, tuples, trait_bound);
-    defer allocator.free(impl_generics);
+    defer { unsafe { allocator.free(impl_generics); } }
 
     const self_ty = try formatTupleSelfType(allocator, tuples, false);
-    defer allocator.free(self_ty);
+    defer { unsafe { allocator.free(self_ty); } }
 
     const where_clause = try buildFullAutoWhereClause(allocator, def);
-    defer allocator.free(where_clause);
+    defer { unsafe { allocator.free(where_clause); } }
 
-    let methods_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer methods_buf.deinit(allocator);
+    let methods_buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < def.items.len) {
         if (m := def.items[i].method) {
             const rendered = try generateDelegateMethod(allocator, m, tuples);
-            defer allocator.free(rendered);
-            try methods_buf.appendSlice(allocator, rendered);
+            defer { unsafe { allocator.free(rendered); } }
+            try methods_buf.appendSlice(rendered);
         }
         i += 1;
     }
@@ -281,25 +278,23 @@ pub fn fullAutomaticImpl(
     const idents = try generateTupleElementIdents(allocator, max_len);
     defer freeOwnedStrings(allocator, idents);
 
-    let const_idents: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer const_idents.deinit(allocator);
+    let const_idents = ManagedVec<[]const u8>.init(allocator);
     let k: usize = 0;
     while (k < idents.len) {
-        try const_idents.append(allocator, idents[k]);
+        try const_idents.push(idents[k]);
         k += 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const start = min_len orelse 0;
     let n = start;
     while (n <= max_len) {
         const block = try generateTupleImpl(allocator, def, const_idents.items[0..n]);
-        defer allocator.free(block);
-        if (out.items.len > 0) try out.appendSlice(allocator, "\n\n");
-        try out.appendSlice(allocator, block);
+        defer { unsafe { allocator.free(block); } }
+        if (out.items.len > 0) try out.appendSlice("\n\n");
+        try out.appendSlice(block);
         n += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

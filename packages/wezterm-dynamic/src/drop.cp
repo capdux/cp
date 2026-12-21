@@ -4,12 +4,13 @@
 import { Value } from "./value.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Iteratively drops a Value tree without risking stack overflow on deeply nested containers.
 pub fn dropSafely(alloc: std.mem.Allocator, root: *Value) {
-    let stack = std.ArrayListUnmanaged(Value).empty;
-    defer stack.deinit(alloc);
+    let stack = ManagedVec<Value>.init(alloc);
 
-    stack.append(alloc, root.*) catch {
+    stack.push(root.*) catch {
         root.deinit(alloc);
         return;
     };
@@ -19,11 +20,11 @@ pub fn dropSafely(alloc: std.mem.Allocator, root: *Value) {
         let cur = stack.pop().?;
         switch (cur) {
             Value.String => |s| {
-                alloc.free(s);
+                unsafe { alloc.free(s); }
             },
             Value.Array => |*arr| {
                 for (item of arr.items_list.items) {
-                    stack.append(alloc, item) catch {
+                    stack.push(item) catch {
                         let tmp = item;
                         tmp.deinit(alloc);
                     };
@@ -32,11 +33,11 @@ pub fn dropSafely(alloc: std.mem.Allocator, root: *Value) {
             },
             Value.Object => |*obj| {
                 for (entry of obj.entries_list.items) {
-                    stack.append(alloc, entry.key) catch {
+                    stack.push(entry.key) catch {
                         let tk = entry.key;
                         tk.deinit(alloc);
                     };
-                    stack.append(alloc, entry.value) catch {
+                    stack.push(entry.value) catch {
                         let tv = entry.value;
                         tv.deinit(alloc);
                     };

@@ -170,16 +170,16 @@ pub fn sqliteSchemaToTypeScript(
     try sb.append(allocator, " } from \"drizzle-orm/sqlite-core\";\n\n");
 
     for (t of schema.tables.items) {
-        const t_var = if (casing == .camel) try toCamelCase(allocator, t.name) else try allocator.dupe(u8, t.name);
-        defer allocator.free(t_var);
+        const t_var = if (casing == .camel) try toCamelCase(allocator, t.name) else try unsafe { allocator.dupe(u8, t.name) };
+        defer { unsafe { allocator.free(t_var); } }
         try sb.append(allocator, "export const ");
         try sb.append(allocator, t_var);
         try sb.append(allocator, " = sqliteTable(\"");
         try sb.append(allocator, t.name);
         try sb.append(allocator, "\", {\n");
         for (col of t.columns.items) {
-            const c_var = if (casing == .camel) try toCamelCase(allocator, col.name) else try allocator.dupe(u8, col.name);
-            defer allocator.free(c_var);
+            const c_var = if (casing == .camel) try toCamelCase(allocator, col.name) else try unsafe { allocator.dupe(u8, col.name) };
+            defer { unsafe { allocator.free(c_var); } }
             const builder = sqliteTypeToDrizzleBuilder(col.col_type);
             try sb.append(allocator, "\t");
             try sb.append(allocator, c_var);

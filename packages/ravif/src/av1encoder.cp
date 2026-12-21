@@ -2,6 +2,8 @@
 // Mirrors `crates.io/ravif@0.13.0/src/av1encoder.rs`, reusing `avif-serialize` and `imgref`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Img, ImgRef } from "imgref";
 import { RavifError, ErrorKind } from "./error.cp";
 import { RGB8, RGBA8, blurredDirtyAlpha } from "./dirtyalpha.cp";
@@ -178,7 +180,7 @@ pub struct EncodedImage {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.avif_file.len > 0) {
-            alloc.free(_.avif_file);
+            unsafe { alloc.free(_.avif_file); }
             _.avif_file = _.avif_file[0..0];
         }
     }
@@ -576,12 +578,12 @@ pub struct Encoder {
 
         // Convert / clean alpha according to `alpha_color_mode`
         let owned_rgba: ([]RGBA8)? = null;
-        defer if (buf := owned_rgba) alloc.free(buf);
+        defer if (buf := owned_rgba) unsafe { alloc.free(buf); }
 
         if (_.alpha_color_mode == AlphaColorMode.UnassociatedClean) {
             owned_rgba = blurredDirtyAlpha(alloc, in_buffer) catch null;
         } else if (_.alpha_color_mode == AlphaColorMode.Premultiplied) {
-            let prem = alloc.alloc(RGBA8, w * h) catch {
+            let prem = unsafe { alloc.alloc(RGBA8, w * h) } catch {
                 return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.encodingError(1) };
             };
             let y: usize = 0;
@@ -623,15 +625,15 @@ pub struct Encoder {
         const mc = if (_.color_model == ColorModel.YCbCr) MatrixCoefficients.BT601 else MatrixCoefficients.Identity;
         const depth: u8 = if (_.output_depth == BitDepth.Eight) 8 else 10;
 
-        let color_samples = alloc.alloc(u16, w * h * 3) catch {
+        let color_samples = unsafe { alloc.alloc(u16, w * h * 3) } catch {
             return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.encodingError(1) };
         };
-        defer alloc.free(color_samples);
+        defer { unsafe { alloc.free(color_samples); } }
 
-        let alpha_samples: ([]u16)? = if (use_alpha) (alloc.alloc(u16, w * h) catch {
+        let alpha_samples: ([]u16)? = if (use_alpha) (unsafe { alloc.alloc(u16, w * h) } catch {
             return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.encodingError(1) };
         }) else null;
-        defer if (a := alpha_samples) alloc.free(a);
+        defer if (a := alpha_samples) unsafe { alloc.free(a); }
 
         let y: usize = 0;
         while (y < h) {
@@ -671,10 +673,10 @@ pub struct Encoder {
         const mc = if (_.color_model == ColorModel.YCbCr) MatrixCoefficients.BT601 else MatrixCoefficients.Identity;
         const depth: u8 = if (_.output_depth == BitDepth.Eight) 8 else 10;
 
-        let color_samples = alloc.alloc(u16, w * h * 3) catch {
+        let color_samples = unsafe { alloc.alloc(u16, w * h * 3) } catch {
             return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.encodingError(1) };
         };
-        defer alloc.free(color_samples);
+        defer { unsafe { alloc.free(color_samples); } }
 
         let y: usize = 0;
         while (y < h) {
@@ -719,10 +721,10 @@ pub struct Encoder {
                 return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.tooFewPixels() };
             }
         }
-        let color_samples = alloc.alloc(u16, width * height * 3) catch {
+        let color_samples = unsafe { alloc.alloc(u16, width * height * 3) } catch {
             return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.encodingError(1) };
         };
-        defer alloc.free(color_samples);
+        defer { unsafe { alloc.free(color_samples); } }
         let i: usize = 0;
         while (i < width * height) {
             color_samples[i * 3] = planes[i][0];
@@ -731,9 +733,9 @@ pub struct Encoder {
             i += 1;
         }
         let alpha_u16: ([]u16)? = null;
-        defer if (au := alpha_u16) alloc.free(au);
+        defer if (au := alpha_u16) unsafe { alloc.free(au); }
         if (a := alpha) {
-            let ab = alloc.alloc(u16, width * height) catch {
+            let ab = unsafe { alloc.alloc(u16, width * height) } catch {
                 return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.encodingError(1) };
             };
             let j: usize = 0;
@@ -761,10 +763,10 @@ pub struct Encoder {
                 return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.tooFewPixels() };
             }
         }
-        let color_samples = alloc.alloc(u16, width * height * 3) catch {
+        let color_samples = unsafe { alloc.alloc(u16, width * height * 3) } catch {
             return EncodeResult { ok: false, image: EncodedImage.empty(), err: RavifError.encodingError(1) };
         };
-        defer alloc.free(color_samples);
+        defer { unsafe { alloc.free(color_samples); } }
         let i: usize = 0;
         while (i < width * height) {
             color_samples[i * 3] = planes[i][0];
@@ -798,9 +800,8 @@ pub struct Encoder {
         let color_av1 = encodeAv1PlanePayload(alloc, color_cfg, color_samples, 3);
         defer color_av1.deinit(alloc);
 
-        let alpha_av1: std.ArrayList(u8) = .empty;
+        let alpha_av1 = OwnedBytes.init(alloc);
         let has_alpha = false;
-        defer alpha_av1.deinit(alloc);
         if (asamp := alpha_samples) {
             const alpha_cfg = Av1EncodeConfig {
                 width: width,

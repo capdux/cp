@@ -22,12 +22,12 @@ pub struct StoredMetadata {
     sent_to_live: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = []; }
-        if (_.target.len > 0) { alloc.free(_.target); _.target = []; }
-        if (_.module_path.len > 0) { alloc.free(_.module_path); _.module_path = []; }
-        if (f := _.file) { alloc.free(f); _.file = null; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = []; }
+        if (_.target.len > 0) { unsafe { alloc.free(_.target); } _.target = []; }
+        if (_.module_path.len > 0) { unsafe { alloc.free(_.module_path); } _.module_path = []; }
+        if (f := _.file) { unsafe { alloc.free(f); } _.file = null; }
         for (fn_name of _.field_names.items) {
-            if (fn_name.len > 0) alloc.free(fn_name);
+            if (fn_name.len > 0) unsafe { alloc.free(fn_name); }
         }
         _.field_names.deinit(alloc);
     }
@@ -45,18 +45,18 @@ pub struct StoredMetadata {
         let loc: Location? = null;
         if (_.file != null || _.line != null || _.column != null || _.module_path.len > 0) {
             let f_dup: ([]const u8)? = null;
-            if (f := _.file) f_dup = alloc.dupe(u8, f)?;
-            errdefer if (fd := f_dup) alloc.free(fd);
+            if (f := _.file) f_dup = unsafe { alloc.dupe(u8, f) }?;
+            errdefer if (fd := f_dup) unsafe { alloc.free(fd); }
             let m_dup: ([]const u8)? = null;
-            if (_.module_path.len > 0) m_dup = alloc.dupe(u8, _.module_path)?;
+            if (_.module_path.len > 0) m_dup = unsafe { alloc.dupe(u8, _.module_path) }?;
             loc = Location.init(f_dup, m_dup, _.line, _.column);
         }
         errdefer if (*l := loc) l.deinit(alloc);
 
         let meta = Metadata{
-            name: alloc.dupe(u8, _.name)?,
-            target: alloc.dupe(u8, _.target)?,
-            module_path: alloc.dupe(u8, _.module_path)?,
+            name: unsafe { alloc.dupe(u8, _.name) }?,
+            target: unsafe { alloc.dupe(u8, _.target) }?,
+            module_path: unsafe { alloc.dupe(u8, _.module_path) }?,
             location: loc,
             kind: @intFromEnum(_.kind),
             level: @intFromEnum(_.level),
@@ -64,7 +64,7 @@ pub struct StoredMetadata {
         errdefer meta.deinit(alloc);
 
         for (fn_name of _.field_names.items) {
-            meta.field_names.append(alloc, alloc.dupe(u8, fn_name)?)?;
+            meta.field_names.append(alloc, unsafe { alloc.dupe(u8, fn_name) }?)?;
         }
 
         return NewMetadata{
@@ -138,9 +138,9 @@ pub struct MetadataRegistry {
 
         let stored = StoredMetadata{
             id: input.id,
-            name: alloc.dupe(u8, input.name)?,
-            target: alloc.dupe(u8, input.target)?,
-            module_path: alloc.dupe(u8, input.module_path)?,
+            name: unsafe { alloc.dupe(u8, input.name) }?,
+            target: unsafe { alloc.dupe(u8, input.target) }?,
+            module_path: unsafe { alloc.dupe(u8, input.module_path) }?,
             line: input.line,
             column: input.column,
             kind: input.kind,
@@ -150,10 +150,10 @@ pub struct MetadataRegistry {
         errdefer stored.deinit(alloc);
 
         if (f := input.file) {
-            stored.file = alloc.dupe(u8, f)?;
+            stored.file = unsafe { alloc.dupe(u8, f) }?;
         }
         for (fn_name of input.field_names) {
-            stored.field_names.append(alloc, alloc.dupe(u8, fn_name)?)?;
+            stored.field_names.append(alloc, unsafe { alloc.dupe(u8, fn_name) }?)?;
         }
 
         _.entries.append(alloc, stored)?;

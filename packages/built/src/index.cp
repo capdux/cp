@@ -130,11 +130,11 @@ pub fn writeBuiltToBuffer(
     }
 
     const used_ov = try envmap.usedOverrideVars(alloc);
-    defer alloc.free(used_ov);
+    defer { unsafe { alloc.free(used_ov); } }
     const ov_type = try std.fmt.allocPrint(alloc, "[&str; {d}]", .{used_ov.len});
-    defer alloc.free(ov_type);
+    defer { unsafe { alloc.free(ov_type); } }
     const ov_val = try fmtStrArray(alloc, used_ov);
-    defer alloc.free(ov_val);
+    defer { unsafe { alloc.free(ov_val); } }
     try writeVariable(alloc, &out, "OVERRIDE_VARIABLES_USED", ov_type, ov_val, "The override-variables that were used during compilation.");
     try out.appendSlice(alloc, "//\n// EVERYTHING ABOVE THIS POINT WAS AUTO-GENERATED DURING COMPILATION. DO NOT MODIFY.\n//\n");
     return out.toOwnedSlice(alloc);
@@ -148,6 +148,6 @@ pub fn writeBuiltFileWithOpts(
     dst_path: []const u8,
 ): !void {
     const content = try writeBuiltToBuffer(alloc, envmap, opts);
-    defer alloc.free(content);
+    defer { unsafe { alloc.free(content); } }
     try writeFile(dst_path, content, 0o644);
 }

@@ -278,7 +278,7 @@ pub struct OpMsgFrame {
 pub fn encodeOpMsg(alloc: std.mem.Allocator, request_id: i32, response_to: i32, flags: u32, body_bson: []const u8): ![]u8 {
     // 16-byte MsgHeader + 4-byte flagBits + 1-byte section kind (0) + body_bson
     const total_len: usize = 16 + 4 + 1 + body_bson.len;
-    let out = try alloc.alloc(u8, total_len);
+    let out = try unsafe { alloc.alloc(u8, total_len) };
     std.mem.writeInt(i32, out[0..4], @intCast(total_len), .little);
     std.mem.writeInt(i32, out[4..8], request_id, .little);
     std.mem.writeInt(i32, out[8..12], response_to, .little);

@@ -4,6 +4,8 @@
 //   - src/node-haste/lib/parsePlatformFilePath.js
 //   - src/Assets.js
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { md5 } from "cap:crypto";
 import { MetroError, MetroAssetData } from "./types.cp";
@@ -161,11 +163,11 @@ pub fn buildAssetHttpServerLocation(
     asset_dir: []const u8,
 ): ![]u8 {
     const rel = try relativePosixPath(allocator, project_root, asset_dir);
-    defer allocator.free(rel);
+    defer { unsafe { allocator.free(rel); } }
 
     const clean_pub = stripTrailingSlash(public_path);
     if (rel.len == 0) {
-        return try allocator.dupe(u8, clean_pub);
+        return try unsafe { allocator.dupe(u8, clean_pub) };
     }
 
     // Replace leading `../` segments with `/..` normalized URL prefix matching Metro's `..` handling
@@ -177,13 +179,12 @@ pub fn buildAssetHttpServerLocation(
 
 /// Compute MD5 hex hash across all variant file contents in scale order.
 pub fn hashAssetContents(allocator: std.mem.Allocator, contents: []const []const u8): ![]u8 {
-    let combined = std.ArrayListUnmanaged(u8).empty;
-    defer combined.deinit(allocator);
+    let combined = OwnedBytes.init(allocator);
     for (c of contents) {
-        try combined.appendSlice(allocator, c);
+        try combined.appendSlice(c);
     }
     const digest_hex = md5(combined.items);
-    return try allocator.dupe(u8, digest_hex);
+    return try unsafe { allocator.dupe(u8, digest_hex) };
 }
 
 /// Select the best scale variant for a requested resolution (prefer exact or smallest >= target, else largest).
@@ -292,13 +293,12 @@ pub fn getAssetData(
     data.name = parsed.name;
     data.asset_type = parsed.asset_type;
 
-    let content_slices = std.ArrayListUnmanaged([]const u8).empty;
-    defer content_slices.deinit(allocator);
+    let content_slices = ManagedVec<[]const u8>.init(allocator);
 
     for (v of resolved.items) {
         try data.scales.append(allocator, v.resolution);
         try data.files.append(allocator, v.file_path);
-        try content_slices.append(allocator, v.content);
+        try content_slices.push(v.content);
     }
 
     data.hash = try hashAssetContents(allocator, content_slices.items);

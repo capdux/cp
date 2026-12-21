@@ -1,6 +1,8 @@
 // Source: npm/bplist-parser@0.7.0 (https://github.com/joeferner/node-bplist-parser, MIT) | Upstream LOC: 398 -> CP LOC: 397 (99.7%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const EPOCH: i64 = 978307200000;
 pub const DEFAULT_MAX_OBJECT_SIZE: usize = 100 * 1000 * 1000;
 pub const DEFAULT_MAX_OBJECT_COUNT: usize = 32768;
@@ -73,22 +75,22 @@ pub union(enum) PlistValue {
 
     pub fn deinit(allocator: std.mem.Allocator) {
         switch (_) {
-            PlistValue.Data => |buf| allocator.free(buf),
-            PlistValue.String => |s| allocator.free(s),
+            PlistValue.Data => |buf| unsafe { allocator.free(buf) },
+            PlistValue.String => |s| unsafe { allocator.free(s) },
             PlistValue.Array => |items| {
                 for (item of items) {
                     let elem = item;
                     elem.deinit(allocator);
                 }
-                allocator.free(items);
+                unsafe { allocator.free(items); }
             },
             PlistValue.Dict => |entries| {
                 for (e of entries) {
-                    allocator.free(e.key);
+                    unsafe { allocator.free(e.key); }
                     let val = e.value;
                     val.deinit(allocator);
                 }
-                allocator.free(entries);
+                unsafe { allocator.free(entries); }
             },
             else => {},
         }
@@ -140,8 +142,7 @@ pub fn swapBytes(buf: []u8) {
 
 pub fn utf16BeToUtf8(allocator: std.mem.Allocator, bytes: []const u8) -> ![]u8 {
     if ((bytes.len & 1) != 0) return error.InvalidUtf16;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < bytes.len) {
         const unit1: u16 = (@as(u16, bytes[i]) << 8) | @as(u16, bytes[i + 1]);
@@ -160,9 +161,9 @@ pub fn utf16BeToUtf8(allocator: std.mem.Allocator, bytes: []const u8) -> ![]u8 {
         }
         let utf8_buf: [4]u8 = [0; 4];
         const n = std.unicode.utf8Encode(cp, &utf8_buf) catch 0;
-        if (n > 0) try out.appendSlice(allocator, utf8_buf[0..n]);
+        if (n > 0) try out.appendSlice(utf8_buf[0..n]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseTrailer(buffer: []const u8, config: ParserConfig) -> !Trailer {
@@ -266,7 +267,7 @@ struct ParseContext {
             const info = try _.readLengthAndOffset(offset, obj_info);
             if (info.length > @as(u64, _.config.max_object_size)) return error.MaxObjectSizeExceeded;
             const slice = try _.readObjectBytes(offset + info.data_offset, @as(usize, @intCast(info.length)));
-            const copy = try _.allocator.dupe(u8, slice);
+            const copy = try unsafe { _.allocator.dupe(u8, slice) };
             return if (obj_type == 0x4) PlistValue { Data: copy } else PlistValue { String: copy };
         }
         if (obj_type == 0x6) {
@@ -287,11 +288,11 @@ struct ParseContext {
             if (refs_size > @as(u128, _.config.max_object_size)) return error.MaxObjectSizeExceeded;
             const count: usize = @as(usize, @intCast(info.length));
             const refs = try _.readObjectBytes(offset + info.data_offset, @as(usize, @intCast(refs_size)));
-            let items = try _.allocator.alloc(PlistValue, count);
+            let items = try unsafe { _.allocator.alloc(PlistValue, count) };
             let filled: usize = 0;
             errdefer {
                 for (k of 0..filled) items[k].deinit(_.allocator);
-                _.allocator.free(items);
+                unsafe { _.allocator.free(items); }
             }
             for (i of 0..count) {
                 const ref_start = i * _.object_ref_size;
@@ -307,14 +308,14 @@ struct ParseContext {
             if (refs_size > @as(u128, _.config.max_object_size)) return error.MaxObjectSizeExceeded;
             const count: usize = @as(usize, @intCast(info.length));
             const refs = try _.readObjectBytes(offset + info.data_offset, @as(usize, @intCast(refs_size)));
-            let entries = try _.allocator.alloc(DictEntry, count);
+            let entries = try unsafe { _.allocator.alloc(DictEntry, count) };
             let filled: usize = 0;
             errdefer {
                 for (k of 0..filled) {
-                    _.allocator.free(entries[k].key);
+                    unsafe { _.allocator.free(entries[k].key); }
                     entries[k].value.deinit(_.allocator);
                 }
-                _.allocator.free(entries);
+                unsafe { _.allocator.free(entries); }
             }
             for (i of 0..count) {
                 const key_start = i * _.object_ref_size;
@@ -323,7 +324,7 @@ struct ParseContext {
                 const val_ref: usize = @intCast(readUInt(refs[val_start..(val_start + _.object_ref_size)]));
                 let key_obj = try _.parseObject(key_ref);
                 const key_str = try plistValueToKeyString(_.allocator, &key_obj);
-                errdefer _.allocator.free(key_str);
+                errdefer { unsafe { _.allocator.free(key_str); } }
                 entries[i] = DictEntry { key: key_str, value: try _.parseObject(val_ref) };
                 filled += 1;
             }
@@ -337,12 +338,12 @@ fn plistValueToKeyString(allocator: std.mem.Allocator, key_obj: *PlistValue) -> 
     switch (key_obj.*) {
         PlistValue.String => |s| return s,
         PlistValue.Int => |n| return try std.fmt.allocPrint(allocator, "{d}", .{n}),
-        PlistValue.Bool => |b| return try allocator.dupe(u8, if (b) "true" else "false"),
-        PlistValue.Null => return try allocator.dupe(u8, "null"),
+        PlistValue.Bool => |b| return try unsafe { allocator.dupe(u8, if (b) "true" else "false") },
+        PlistValue.Null => return try unsafe { allocator.dupe(u8, "null") },
         PlistValue.Uid => |u| return try std.fmt.allocPrint(allocator, "UID({d})", .{u.id}),
         else => {
             key_obj.deinit(allocator);
-            return try allocator.dupe(u8, "");
+            return try unsafe { allocator.dupe(u8, "") };
         },
     }
 }
@@ -353,8 +354,8 @@ pub fn parseBufferWithConfig(allocator: std.mem.Allocator, buffer: []const u8, c
     const offset_size: usize = @intCast(trailer.offset_size);
     const offset_table_offset: usize = @intCast(trailer.offset_table_offset);
 
-    let offset_table = try allocator.alloc(usize, num_objects);
-    defer allocator.free(offset_table);
+    let offset_table = try unsafe { allocator.alloc(usize, num_objects) };
+    defer { unsafe { allocator.free(offset_table); } }
     for (i of 0..num_objects) {
         const start = offset_table_offset + i * offset_size;
         const obj_offset = readUInt(buffer[start..(start + offset_size)]);
@@ -362,8 +363,8 @@ pub fn parseBufferWithConfig(allocator: std.mem.Allocator, buffer: []const u8, c
         offset_table[i] = @intCast(obj_offset);
     }
 
-    let objects_being_parsed = try allocator.alloc(bool, num_objects);
-    defer allocator.free(objects_being_parsed);
+    let objects_being_parsed = try unsafe { allocator.alloc(bool, num_objects) };
+    defer { unsafe { allocator.free(objects_being_parsed); } }
     @memset(objects_being_parsed, false);
 
     let ctx = ParseContext {
@@ -385,13 +386,13 @@ pub fn parseBuffer(allocator: std.mem.Allocator, buffer: []const u8) -> !PlistVa
 
 pub fn parseBufferList(allocator: std.mem.Allocator, buffer: []const u8) -> ![]PlistValue {
     const root = try parseBuffer(allocator, buffer);
-    let list = try allocator.alloc(PlistValue, 1);
+    let list = try unsafe { allocator.alloc(PlistValue, 1) };
     list[0] = root;
     return list;
 }
 
 pub fn parseFileSync(allocator: std.mem.Allocator, file_path: []const u8) -> !PlistValue {
     const data = try std.fs.cwd().readFileAlloc(allocator, file_path, maxObjectSize);
-    defer allocator.free(data);
+    defer { unsafe { allocator.free(data); } }
     return try parseBuffer(allocator, data);
 }

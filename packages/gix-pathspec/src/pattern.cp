@@ -1,5 +1,7 @@
 // Pattern representation, normalization, and formatting (gix-pathspec/src/pattern.rs)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { MagicSignature, SearchMode, AttrAssignment, PathspecError } from "./index.cp";
 
 pub struct Pattern {
@@ -63,28 +65,28 @@ pub struct Pattern {
 
     pub fn normalize(*_, prefix: []const u8, root: []const u8) -> PathspecError!void {
         const cur_path = _.raw_path.items;
-        let combined: std.ArrayList(u8) = .empty; defer combined.deinit(_.allocator);
+        let combined = OwnedBytes.init(_.allocator); defer combined.deinit();
         let num_prefix_components: usize = 0;
         let was_absolute = false;
 
         if (cur_path.len > 0 and cur_path[0] == '/') {
             was_absolute = true;
             const stripped = stripRootPrefix(cur_path, root) orelse return PathspecError.PathOutsideWorktree;
-            combined.appendSlice(_.allocator, stripped) catch return PathspecError.OutOfMemory;
+            combined.appendSlice(stripped) catch return PathspecError.OutOfMemory;
         } else if (prefix.len > 0 and !_.signature.contains(MagicSignature.TOP)) {
             const pc = countNormalComponents(prefix);
             const sub = prefixComponentsToSubtract(cur_path);
             num_prefix_components = if (pc > sub) (pc - sub) else 0;
-            combined.appendSlice(_.allocator, prefix) catch return PathspecError.OutOfMemory;
+            combined.appendSlice(prefix) catch return PathspecError.OutOfMemory;
             if (cur_path.len > 0) {
-                if (combined.items.len > 0 and combined.items[combined.items.len - 1] != '/') combined.append(_.allocator, '/') catch return PathspecError.OutOfMemory;
-                combined.appendSlice(_.allocator, cur_path) catch return PathspecError.OutOfMemory;
+                if (combined.items.len > 0 and combined.items[combined.items.len - 1] != '/') combined.appendByte('/') catch return PathspecError.OutOfMemory;
+                combined.appendSlice(cur_path) catch return PathspecError.OutOfMemory;
             }
         } else {
-            combined.appendSlice(_.allocator, cur_path) catch return PathspecError.OutOfMemory;
+            combined.appendSlice(cur_path) catch return PathspecError.OutOfMemory;
         }
 
-        let comps: std.ArrayList([]const u8) = .empty; defer comps.deinit(_.allocator);
+        let comps = ManagedVec<[]const u8>.init(_.allocator); defer comps.deinit();
         let had_dot_only = false;
         let it = std.mem.splitScalar(u8, combined.items, '/');
         while (seg := it.next()) {
@@ -95,7 +97,7 @@ pub struct Pattern {
                 * = comps.pop();
                 continue;
             }
-            comps.append(_.allocator, seg) catch return PathspecError.OutOfMemory;
+            comps.push(seg) catch return PathspecError.OutOfMemory;
         }
 
         if (was_absolute) {

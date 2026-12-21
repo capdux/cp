@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum NodeErrCode {
     ERR_INVALID_MODULE_SPECIFIER,
     ERR_INVALID_PACKAGE_CONFIG,
@@ -55,24 +57,23 @@ pub fn isNotFoundErrorCodeStr(code: []const u8): bool {
 }
 
 pub fn formatList(alloc: std.mem.Allocator, items: []const []const u8, conj: []const u8): ![]u8 {
-    if (items.len == 0) return try alloc.alloc(u8, 0);
-    if (items.len == 1) return try alloc.dupe(u8, items[0]);
+    if (items.len == 0) return try unsafe { alloc.alloc(u8, 0) };
+    if (items.len == 1) return try unsafe { alloc.dupe(u8, items[0]) };
     if (items.len == 2) {
         return try std.fmt.allocPrint(alloc, "{s} {s} {s}", .{ items[0], conj, items[1] });
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..items.len) {
         if (i == items.len - 1) {
-            try out.appendSlice(alloc, ", ");
-            try out.appendSlice(alloc, conj);
-            try out.appendSlice(alloc, " ");
+            try out.appendSlice(", ");
+            try out.appendSlice(conj);
+            try out.appendSlice(" ");
         } else if (i > 0) {
-            try out.appendSlice(alloc, ", ");
+            try out.appendSlice(", ");
         }
-        try out.appendSlice(alloc, items[i]);
+        try out.appendSlice(items[i]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub struct MllyDiagnostic {
@@ -80,7 +81,7 @@ pub struct MllyDiagnostic {
     pub message: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.message);
+        unsafe { alloc.free(_.message); }
     }
 }
 

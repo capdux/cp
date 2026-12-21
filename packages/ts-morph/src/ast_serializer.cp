@@ -215,7 +215,7 @@ pub fn computeSyntaxKindHistogram(alloc: std.mem.Allocator, sf: *SourceFile): ![
 
     const root = sf.getRootNode() orelse return try entries.toOwnedSlice(alloc);
     const all = try root.getDescendants(alloc);
-    defer alloc.free(all);
+    defer { unsafe { alloc.free(all); } }
 
     for (n of all) {
         const k = n.getKind();

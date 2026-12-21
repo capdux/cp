@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const WASM_MAGIC: []const u8 = "\x00asm";
 pub const WASM_VERSION: []const u8 = "\x01\x00\x00\x00";
 
@@ -171,7 +173,7 @@ pub struct ErrorDetail {
         if (p := _.path) {
             return std.fmt.allocPrint(allocator, "failed to parse `{s}`: {s}", .{ p, _.message });
         }
-        return allocator.dupe(u8, _.message);
+        return unsafe { allocator.dupe(u8, _.message) };
     }
 }
 
@@ -191,7 +193,7 @@ pub struct Parser {
         if (input.len >= 4 and
             input[0] == 0x00 and input[1] == 'a' and input[2] == 's' and input[3] == 'm')
         {
-            return allocator.dupe(u8, input);
+            return unsafe { allocator.dupe(u8, input) };
         }
         if (!std.unicode.utf8ValidateSlice(input)) {
             return WatError.InvalidUtf8;
@@ -213,10 +215,8 @@ pub struct Parser {
         try out.appendSlice(allocator, WASM_VERSION);
 
         let func_count: u32 = 0;
-        let export_names = std.ArrayListUnmanaged([]const u8).empty;
-        defer export_names.deinit(allocator);
-        let export_indices = std.ArrayListUnmanaged(u32).empty;
-        defer export_indices.deinit(allocator);
+        let export_names = ManagedVec<[]const u8>.init(allocator);
+        let export_indices = ManagedVec<u32>.init(allocator);
         let memory_pages: u32? = null;
 
         let depth: usize = 1;
@@ -243,8 +243,8 @@ pub struct Parser {
                                 if (sub.kind == .keyword and std.mem.eql(u8, sub.text, "export")) {
                                     const ename = (try lex.next()) orelse return WatError.UnexpectedEof;
                                     if (ename.kind == .string and ename.text.len >= 2) {
-                                        try export_names.append(allocator, ename.text[1 .. ename.text.len - 1]);
-                                        try export_indices.append(allocator, this_idx);
+                                        try export_names.push(ename.text[1 .. ename.text.len - 1]);
+                                        try export_indices.push(this_idx);
                                     }
                                 } else if (sub.kind == .rparen) {
                                     f_depth -= 1;
@@ -350,13 +350,12 @@ pub struct Parser {
         const io = std.Io.Threaded.global_single_threaded.io();
         const file = std.Io.Dir.openFile(.cwd(), io, file_path, .{}) catch return WatError.IoFailed;
         defer file.close(io);
-        let data = std.ArrayListUnmanaged(u8).empty;
-        defer data.deinit(allocator);
+        let data = OwnedBytes.init(allocator);
         let buf: [4096]u8 = undefined;
         while (true) {
             const n = file.readStreaming(io, &.{&buf}) catch return WatError.IoFailed;
             if (n == 0) break;
-            try data.appendSlice(allocator, buf[0..n]);
+            try data.appendSlice(buf[0..n]);
         }
         return _.parseBytes(allocator, data.items);
     }

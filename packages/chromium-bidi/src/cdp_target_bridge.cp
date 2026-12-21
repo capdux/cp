@@ -3,6 +3,8 @@
 // PreloadScript CDP handle tracking, Fetch.RequestPattern translation, target hierarchy, and domain bootstrap.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CdpTarget, CdpTargetKind, CdpConnection } from "./cdp_connection.cp";
 import { BidiUrlPattern, InterceptPhase } from "./network_core.cp";
 
@@ -12,7 +14,7 @@ pub struct CdpFetchPattern {
     pub requestStage: string = "Request", // "Request" or "Response"
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.urlPattern.len > 0) alloc.free(_.urlPattern);
+        if (_.urlPattern.len > 0) unsafe { alloc.free(_.urlPattern); }
     }
 }
 
@@ -21,40 +23,39 @@ pub fn bidiPatternToCdpFetchPattern(alloc: std.mem.Allocator, pat: BidiUrlPatter
     const stage: string = if (phase == InterceptPhase.ResponseStarted) "Response" else "Request";
     if (pat.isExactString) {
         return CdpFetchPattern{
-            urlPattern: try alloc.dupe(u8, pat.exactPattern),
+            urlPattern: try unsafe { alloc.dupe(u8, pat.exactPattern) },
             requestStage: stage,
         };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (pat.protocol.len > 0) {
-        try out.appendSlice(alloc, pat.protocol);
-        try out.appendSlice(alloc, "://");
+        try out.appendSlice(pat.protocol);
+        try out.appendSlice("://");
     } else {
-        try out.appendSlice(alloc, "*://");
+        try out.appendSlice("*://");
     }
     if (pat.hostname.len > 0) {
-        try out.appendSlice(alloc, pat.hostname);
+        try out.appendSlice(pat.hostname);
     } else {
-        try out.append(alloc, '*');
+        try out.appendByte('*');
     }
     if (pat.port.len > 0) {
-        try out.append(alloc, ':');
-        try out.appendSlice(alloc, pat.port);
+        try out.appendByte(':');
+        try out.appendSlice(pat.port);
     }
     if (pat.pathname.len > 0) {
-        if (pat.pathname[0] != '/') try out.append(alloc, '/');
-        try out.appendSlice(alloc, pat.pathname);
+        if (pat.pathname[0] != '/') try out.appendByte('/');
+        try out.appendSlice(pat.pathname);
     } else {
-        try out.appendSlice(alloc, "/*");
+        try out.appendSlice("/*");
     }
     if (pat.search.len > 0) {
-        try out.append(alloc, '?');
-        try out.appendSlice(alloc, pat.search);
+        try out.appendByte('?');
+        try out.appendSlice(pat.search);
     }
     return CdpFetchPattern{
-        urlPattern: try out.toOwnedSlice(alloc),
+        urlPattern: try out.toOwnedSlice(),
         requestStage: stage,
     };
 }

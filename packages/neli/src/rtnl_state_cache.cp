@@ -23,7 +23,7 @@ pub struct CachedLink {
     has_mac: bool;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.name);
+        unsafe { _.allocator.free(_.name); }
     }
 
     pub fn isUp(): bool {
@@ -169,8 +169,8 @@ pub struct RtnlStateCache {
                 while (i < _.links.items.len) {
                     if (_.links.items[i].ifindex == info.ifi_index) {
                         if (name_str.len > 0) {
-                            const ndup = try _.allocator.dupe(u8, name_str);
-                            _.allocator.free(_.links.items[i].name);
+                            const ndup = try unsafe { _.allocator.dupe(u8, name_str) };
+                            unsafe { _.allocator.free(_.links.items[i].name); }
                             _.links.items[i].name = ndup;
                         }
                         _.links.items[i].mtu = mtu;
@@ -188,7 +188,7 @@ pub struct RtnlStateCache {
                 try _.links.append(_.allocator, .{
                     .allocator = _.allocator,
                     .ifindex = info.ifi_index,
-                    .name = try _.allocator.dupe(u8, name_str),
+                    .name = try unsafe { _.allocator.dupe(u8, name_str) },
                     .mtu = mtu,
                     .flags = info.ifi_flags,
                     .mac = mac,

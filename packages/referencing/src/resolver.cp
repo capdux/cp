@@ -3,6 +3,8 @@
 // JSON Pointers, and subresources against a prepared `Registry`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsonValue } from "cap:json";
 import { Draft } from "./draft.cp";
 import { Anchor, AnchorKind } from "./anchor.cp";
@@ -40,15 +42,15 @@ pub struct Target {
 
     pub fn deinit(*_) {
         if (_.document.len > 0) {
-            _.allocator.free(_.document);
+            unsafe { _.allocator.free(_.document); }
             _.document = "";
         }
         if (_.base_uri.len > 0) {
-            _.allocator.free(_.base_uri);
+            unsafe { _.allocator.free(_.base_uri); }
             _.base_uri = "";
         }
         if (_.anchor_name.len > 0) {
-            _.allocator.free(_.anchor_name);
+            unsafe { _.allocator.free(_.anchor_name); }
             _.anchor_name = "";
         }
     }
@@ -211,15 +213,15 @@ pub struct Resolver {
 
     pub fn deinit(*_) {
         if (_.base_uri.len > 0) {
-            _.allocator.free(_.base_uri);
+            unsafe { _.allocator.free(_.base_uri); }
             _.base_uri = "";
         }
         _.scopes.deinit();
     }
 
     pub fn clone(): Resolver! {
-        const uri_dup = try _.allocator.dupe(u8, _.base_uri);
-        errdefer _.allocator.free(uri_dup);
+        const uri_dup = try unsafe { _.allocator.dupe(u8, _.base_uri) };
+        errdefer { unsafe { _.allocator.free(uri_dup); } }
         const scopes_dup = try _.scopes.clone();
         return Resolver{
             allocator: _.allocator,
@@ -273,10 +275,9 @@ pub struct Resolver {
         if (name.len > 0 && name[0] == '#') {
             return _.lookupDynamicRef(name);
         }
-        let buf = std.ArrayList(u8).empty;
-        defer buf.deinit(_.allocator);
-        buf.append(_.allocator, '#') catch return ResolvedResult.failure(RefError.outOfMemory());
-        buf.appendSlice(_.allocator, name) catch return ResolvedResult.failure(RefError.outOfMemory());
+        let buf = OwnedBytes.init(_.allocator);
+        buf.appendByte('#') catch return ResolvedResult.failure(RefError.outOfMemory());
+        buf.appendSlice(name) catch return ResolvedResult.failure(RefError.outOfMemory());
         return _.lookupDynamicRef(buf.items);
     }
 
@@ -286,7 +287,7 @@ pub struct Resolver {
         let fragment: []const u8 = "";
 
         if (reference.len > 0 && reference[0] == '#') {
-            doc_uri = _.allocator.dupe(u8, _.base_uri) catch {
+            doc_uri = unsafe { _.allocator.dupe(u8, _.base_uri) } catch {
                 return TargetResult.failure(RefError.outOfMemory());
             };
             fragment = reference[1..];
@@ -299,7 +300,7 @@ pub struct Resolver {
             doc_uri = resolved_uri.value;
             fragment = split.fragment;
         }
-        errdefer _.allocator.free(doc_uri);
+        errdefer { unsafe { _.allocator.free(doc_uri); } }
 
         const retrieved_opt = _.registry.resourceByUri(doc_uri);
         if (retrieved_opt == null) {
@@ -307,7 +308,7 @@ pub struct Resolver {
                 doc_uri,
                 "Retrieving external resources is not supported once the registry is populated",
             );
-            _.allocator.free(doc_uri);
+            unsafe { _.allocator.free(doc_uri); }
             return TargetResult.failure(err);
         }
         const retrieved = retrieved_opt.?;
@@ -319,13 +320,13 @@ pub struct Resolver {
                 const canonical = canonical_res.value;
                 if (canon_res := _.registry.resourceByUri(canonical)) {
                     if (canon_res.contents.equals(retrieved.contents)) {
-                        _.allocator.free(doc_uri);
+                        unsafe { _.allocator.free(doc_uri); }
                         doc_uri = canonical;
                     } else {
-                        _.allocator.free(canonical);
+                        unsafe { _.allocator.free(canonical); }
                     }
                 } else {
-                    _.allocator.free(canonical);
+                    unsafe { _.allocator.free(canonical); }
                 }
             }
         }
@@ -333,20 +334,20 @@ pub struct Resolver {
         // Case 1: JSON Pointer fragment (`#/foo/bar`)
         if (fragment.len > 0 && fragment[0] == '/') {
             let evolved = _.evolve(doc_uri) catch {
-                _.allocator.free(doc_uri);
+                unsafe { _.allocator.free(doc_uri); }
                 return TargetResult.failure(RefError.outOfMemory());
             };
             defer evolved.deinit();
 
             let ptr_res = evolved.pointerResolve(retrieved, fragment);
             if (ptr_res.isErr()) {
-                _.allocator.free(doc_uri);
+                unsafe { _.allocator.free(doc_uri); }
                 return TargetResult.failure(ptr_res.err);
             }
             defer ptr_res.value.deinit();
 
-            const base_copy = _.allocator.dupe(u8, ptr_res.value.resolver.base_uri) catch {
-                _.allocator.free(doc_uri);
+            const base_copy = unsafe { _.allocator.dupe(u8, ptr_res.value.resolver.base_uri) } catch {
+                unsafe { _.allocator.free(doc_uri); }
                 return TargetResult.failure(RefError.outOfMemory());
             };
             return TargetResult.success(Target{
@@ -365,13 +366,13 @@ pub struct Resolver {
         if (fragment.len > 0) {
             const anchor_res = _.registry.anchor(_.allocator, doc_uri, fragment);
             if (anchor_res.isErr()) {
-                _.allocator.free(doc_uri);
+                unsafe { _.allocator.free(doc_uri); }
                 return TargetResult.failure(anchor_res.err);
             }
             const a = anchor_res.value;
             if (a.kind == .Default) {
-                const base_copy = _.allocator.dupe(u8, doc_uri) catch {
-                    _.allocator.free(doc_uri);
+                const base_copy = unsafe { _.allocator.dupe(u8, doc_uri) } catch {
+                    unsafe { _.allocator.free(doc_uri); }
                     return TargetResult.failure(RefError.outOfMemory());
                 };
                 return TargetResult.success(Target{
@@ -386,8 +387,8 @@ pub struct Resolver {
                 });
             }
             // Dynamic anchor
-            const name_copy = _.allocator.dupe(u8, a.name) catch {
-                _.allocator.free(doc_uri);
+            const name_copy = unsafe { _.allocator.dupe(u8, a.name) } catch {
+                unsafe { _.allocator.free(doc_uri); }
                 return TargetResult.failure(RefError.outOfMemory());
             };
             return TargetResult.success(Target{
@@ -403,8 +404,8 @@ pub struct Resolver {
         }
 
         // Case 3: Whole document (empty fragment)
-        const base_copy = _.allocator.dupe(u8, doc_uri) catch {
-            _.allocator.free(doc_uri);
+        const base_copy = unsafe { _.allocator.dupe(u8, doc_uri) } catch {
+            unsafe { _.allocator.free(doc_uri); }
             return TargetResult.failure(RefError.outOfMemory());
         };
         return TargetResult.success(Target{
@@ -529,7 +530,7 @@ pub struct Resolver {
                 return ResolverResult.failure(next_uri.err);
             }
             const scopes_dup = _.scopes.clone() catch {
-                _.allocator.free(next_uri.value);
+                unsafe { _.allocator.free(next_uri.value); }
                 return ResolverResult.failure(RefError.outOfMemory());
             };
             return ResolverResult.success(Resolver.initRaw(
@@ -562,12 +563,12 @@ pub struct Resolver {
 
         let next_scopes = if (same_uri || already_head)
             (_.scopes.clone() catch {
-                _.allocator.free(next_uri.value);
+                unsafe { _.allocator.free(next_uri.value); }
                 return ResolverResult.failure(RefError.outOfMemory());
             })
         else
             (_.scopes.pushFront(_.base_uri) catch {
-                _.allocator.free(next_uri.value);
+                unsafe { _.allocator.free(next_uri.value); }
                 return ResolverResult.failure(RefError.outOfMemory());
             });
 
@@ -593,7 +594,7 @@ pub struct Resolver {
     /// Whether the resource at `_.base_uri` declares a `$dynamicAnchor` not yet declared in `_.scopes`.
     fn addsDynamicAnchors(): bool {
         const names = _.registry.dynamicAnchorNames(_.allocator, _.base_uri) catch return false;
-        defer _.allocator.free(names);
+        defer { unsafe { _.allocator.free(names); } }
         for (name of names) {
             if (!_.declaresDynamicAnchor(_.scopes, name)) {
                 return true;
@@ -620,7 +621,7 @@ pub struct Resolver {
         while (uri := added.next()) {
             if (outer.contains(uri)) continue;
             const names = _.registry.dynamicAnchorNames(_.allocator, uri) catch return false;
-            defer _.allocator.free(names);
+            defer { unsafe { _.allocator.free(names); } }
             for (name of names) {
                 if (!_.declaresDynamicAnchor(outer, name)) {
                     return false;
@@ -636,8 +637,8 @@ pub struct Resolver {
     }
 
     fn moved(next_base_uri: []const u8, leaves: bool): Resolver! {
-        const uri_dup = try _.allocator.dupe(u8, next_base_uri);
-        errdefer _.allocator.free(uri_dup);
+        const uri_dup = try unsafe { _.allocator.dupe(u8, next_base_uri) };
+        errdefer { unsafe { _.allocator.free(uri_dup); } }
         if (_.base_uri.len > 0 && (_.scopes.isEmpty() || leaves)) {
             const next_scopes = try _.scopes.pushFront(_.base_uri);
             return Resolver.initRaw(_.allocator, _.registry, uri_dup, next_scopes);
@@ -679,7 +680,7 @@ pub struct Resolver {
             return ResolvedResult.failure(decoded_res.err);
         }
         const decoded = decoded_res.value;
-        defer _.allocator.free(decoded);
+        defer { unsafe { _.allocator.free(decoded); } }
 
         let contents = resource.contents;
         let draft = resource.draft;
@@ -719,7 +720,7 @@ pub struct Resolver {
                     cur_resolver.deinit();
                     return ResolvedResult.failure(RefError.outOfMemory());
                 };
-                defer _.allocator.free(unescaped);
+                defer { unsafe { _.allocator.free(unescaped); } }
                 const next_opt = contents.get(unescaped);
                 if (next_opt == null) {
                     cur_resolver.deinit();
@@ -759,7 +760,7 @@ pub struct Resolver {
     /// `Resolver { base_uri: "...", scopes: "[...]" }`.
     pub fn formatDebug(allocator: std.mem.Allocator): ([]u8)! {
         const scopes_str = try _.scopes.formatAlloc(allocator);
-        defer allocator.free(scopes_str);
+        defer { unsafe { allocator.free(scopes_str); } }
         return std.fmt.allocPrint(
             allocator,
             "Resolver {{ base_uri: \"{s}\", scopes: \"{s}\" }}",

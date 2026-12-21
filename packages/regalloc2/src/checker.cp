@@ -2,6 +2,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/checker.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Block, Inst, u64Key } from "./entity_index.cp";
 import {
     Allocation,
@@ -133,12 +135,11 @@ pub struct CheckerValue {
             _.vregs = try other.vregs.clone(alloc);
             return;
         }
-        let to_remove = std.ArrayListUnmanaged(u32).empty;
-        defer to_remove.deinit(alloc);
+        let to_remove = ManagedVec<u32>.init(alloc);
         let it = _.vregs.keyIterator();
         while (k := it.next()) {
             if (!other.vregs.contains(k.*)) {
-                try to_remove.append(alloc, k.*);
+                try to_remove.push(k.*);
             }
         }
         for (rk of to_remove.items) {
@@ -278,12 +279,11 @@ pub struct CheckerState {
             _.allocs = cloned.allocs;
             return;
         }
-        let to_remove = std.ArrayListUnmanaged(u32).empty;
-        defer to_remove.deinit(alloc);
+        let to_remove = ManagedVec<u32>.init(alloc);
         let it = _.allocs.keyIterator();
         while (k := it.next()) {
             if (!other.allocs.contains(k.*)) {
-                try to_remove.append(alloc, k.*);
+                try to_remove.push(k.*);
             }
         }
         for (rk of to_remove.items) {
@@ -725,8 +725,7 @@ pub struct Checker {
         const alloc = _.alloc;
         const nb = _.func.numBlocks();
 
-        let queue = std.ArrayListUnmanaged(Block).empty;
-        defer queue.deinit(alloc);
+        let queue = ManagedVec<Block>.init(alloc);
         let queue_set = std.AutoHashMapUnmanaged(u32, void).empty;
         defer queue_set.deinit(alloc);
 
@@ -734,7 +733,7 @@ pub struct Checker {
         while (bi > 0) {
             bi -= 1;
             const blk = Block.new(bi);
-            try queue.append(alloc, blk);
+            try queue.push(blk);
             try queue_set.put(alloc, blk.raw, VOID_UNIT);
         }
 
@@ -767,7 +766,7 @@ pub struct Checker {
                     _.bb_in.items[succ.index()] = new_state;
                     let gop = try queue_set.getOrPut(alloc, succ.raw);
                     if (!gop.found_existing) {
-                        try queue.append(alloc, succ);
+                        try queue.push(succ);
                     }
                 } else {
                     new_state.deinit(alloc);

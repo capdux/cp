@@ -47,7 +47,7 @@ pub fn resolveFormatterFromSnapshot(
     order: []const []const u8,
 ): !FormatterDef? {
     const ordered = try orderFormatters(allocator, order);
-    defer allocator.free(ordered);
+    defer { unsafe { allocator.free(ordered); } }
 
     // 1. Config files in directories (in walk-up order)
     for (dir of snapshot.directories) {
@@ -90,7 +90,7 @@ pub fn parsePackageJsonFormatter(
     order: []const []const u8,
 ): !FormatterDef? {
     const ordered = try orderFormatters(allocator, order);
-    defer allocator.free(ordered);
+    defer { unsafe { allocator.free(ordered); } }
     let arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const root = JsonParser.parse(arena.allocator(), pkg_json_src) catch return null;
@@ -129,22 +129,22 @@ pub fn walkUpDirectories(
 ): !std.ArrayList([]const u8) {
     let dirs: std.ArrayList([]const u8) = .empty;
     errdefer {
-        for (d of dirs.items) allocator.free(d);
+        for (d of dirs.items) unsafe { allocator.free(d); }
         dirs.deinit(allocator);
     }
     if (stop_directory == null) {
-        try dirs.append(allocator, try allocator.dupe(u8, cwd));
+        try dirs.append(allocator, try unsafe { allocator.dupe(u8, cwd) });
         return dirs;
     }
     const stop = stop_directory.?;
-    let current = try allocator.dupe(u8, cwd);
+    let current = try unsafe { allocator.dupe(u8, cwd) };
     while (true) {
         const matched = std.mem.eql(u8, current, stop);
         try dirs.append(allocator, current);
         if (matched) return dirs;
         const parent = std.fs.path.dirname(current) ?? return FormatlyError.RootReachedWithoutStopDirectory;
         if (std.mem.eql(u8, parent, current)) return FormatlyError.RootReachedWithoutStopDirectory;
-        current = try allocator.dupe(u8, parent);
+        current = try unsafe { allocator.dupe(u8, parent) };
     }
 }
 
@@ -154,7 +154,7 @@ pub fn resolveFormatter(allocator: std.mem.Allocator, cwd: []const u8, options: 
     }
     let walked = try walkUpDirectories(allocator, cwd, options.stop_directory);
     defer {
-        for (d of walked.items) allocator.free(d);
+        for (d of walked.items) unsafe { allocator.free(d); }
         walked.deinit(allocator);
     }
     return null;
@@ -183,9 +183,9 @@ pub fn resolvePackageCommand(
     errdefer spec.deinit(allocator);
 
     if (!formatter.is_package_command) {
-        spec.command = try allocator.dupe(u8, formatter.command);
+        spec.command = try unsafe { allocator.dupe(u8, formatter.command) };
         spec.owns_command = true;
-        for (a of base_args) try spec.args.append(allocator, try allocator.dupe(u8, a));
+        for (a of base_args) try spec.args.append(allocator, try unsafe { allocator.dupe(u8, a) });
         return spec;
     }
 
@@ -194,7 +194,7 @@ pub fn resolvePackageCommand(
             if (std.mem.eql(u8, bin, formatter.command)) {
                 spec.command = try std.fmt.allocPrint(allocator, "node_modules/.bin/{s}", .{formatter.command});
                 spec.owns_command = true;
-                for (a of base_args) try spec.args.append(allocator, try allocator.dupe(u8, a));
+                for (a of base_args) try spec.args.append(allocator, try unsafe { allocator.dupe(u8, a) });
                 return spec;
             }
         }
@@ -204,35 +204,35 @@ pub fn resolvePackageCommand(
             formatter.command;
         switch (snap.agent) {
             PackageAgent.Npm => {
-                spec.command = try allocator.dupe(u8, "npx");
+                spec.command = try unsafe { allocator.dupe(u8, "npx") };
                 spec.owns_command = true;
-                try spec.args.append(allocator, try allocator.dupe(u8, exec_target));
+                try spec.args.append(allocator, try unsafe { allocator.dupe(u8, exec_target) });
             },
             PackageAgent.Bun => {
-                spec.command = try allocator.dupe(u8, "bun");
+                spec.command = try unsafe { allocator.dupe(u8, "bun") };
                 spec.owns_command = true;
-                try spec.args.append(allocator, try allocator.dupe(u8, "x"));
-                try spec.args.append(allocator, try allocator.dupe(u8, exec_target));
+                try spec.args.append(allocator, try unsafe { allocator.dupe(u8, "x") });
+                try spec.args.append(allocator, try unsafe { allocator.dupe(u8, exec_target) });
             },
             PackageAgent.Pnpm => {
-                spec.command = try allocator.dupe(u8, "pnpm");
+                spec.command = try unsafe { allocator.dupe(u8, "pnpm") };
                 spec.owns_command = true;
-                try spec.args.append(allocator, try allocator.dupe(u8, "exec"));
-                try spec.args.append(allocator, try allocator.dupe(u8, exec_target));
+                try spec.args.append(allocator, try unsafe { allocator.dupe(u8, "exec") });
+                try spec.args.append(allocator, try unsafe { allocator.dupe(u8, exec_target) });
             },
             PackageAgent.Yarn => {
-                spec.command = try allocator.dupe(u8, "yarn");
+                spec.command = try unsafe { allocator.dupe(u8, "yarn") };
                 spec.owns_command = true;
-                try spec.args.append(allocator, try allocator.dupe(u8, exec_target));
+                try spec.args.append(allocator, try unsafe { allocator.dupe(u8, exec_target) });
             },
         }
-        for (a of base_args) try spec.args.append(allocator, try allocator.dupe(u8, a));
+        for (a of base_args) try spec.args.append(allocator, try unsafe { allocator.dupe(u8, a) });
         return spec;
     }
 
-    spec.command = try allocator.dupe(u8, "npx");
+    spec.command = try unsafe { allocator.dupe(u8, "npx") };
     spec.owns_command = true;
-    try spec.args.append(allocator, try allocator.dupe(u8, formatter.package_name));
-    for (a of base_args) try spec.args.append(allocator, try allocator.dupe(u8, a));
+    try spec.args.append(allocator, try unsafe { allocator.dupe(u8, formatter.package_name) });
+    for (a of base_args) try spec.args.append(allocator, try unsafe { allocator.dupe(u8, a) });
     return spec;
 }

@@ -1,6 +1,8 @@
 // nan::bigint_ops — V8 BigInt (i64/u64/multi-word) & SafeInteger conversion utilities
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MAX_SAFE_INTEGER: i64 = 9007199254740991;
 pub const MIN_SAFE_INTEGER: i64 = -9007199254740991;
 
@@ -93,11 +95,10 @@ pub struct NanBigInt {
     }
 
     pub fn toHexString(allocator: std.mem.Allocator): ![]u8 {
-        if (_.word_count == 0) return try allocator.dupe(u8, "0x0");
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        if (_.sign_bit) try out.append(allocator, '-');
-        try out.appendSlice(allocator, "0x");
+        if (_.word_count == 0) return try unsafe { allocator.dupe(u8, "0x0") };
+        let out = OwnedBytes.init(allocator);
+        if (_.sign_bit) try out.appendByte('-');
+        try out.appendSlice("0x");
         let i = _.word_count;
         let first = true;
         while (i > 0) {
@@ -107,10 +108,10 @@ pub struct NanBigInt {
                 std.fmt.bufPrint(&buf, "{x}", .{_.words[i]}) catch ""
             else
                 std.fmt.bufPrint(&buf, "{x:0>16}", .{_.words[i]}) catch "";
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
             first = false;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 

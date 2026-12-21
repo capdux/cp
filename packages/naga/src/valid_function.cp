@@ -2,6 +2,8 @@
 // Ported from `naga-31.0.1/src/valid/{expression,function}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena, HandleSet, HandleVec } from "./arena.cp";
 import {
@@ -468,11 +470,10 @@ pub struct ExpressionValidator {
                 }
             },
             .Compose { ty, components } => {
-                let comp_res = std.ArrayListUnmanaged(TypeResolution).empty;
-                defer comp_res.deinit(allocator);
+                let comp_res = ManagedVec<TypeResolution>.init(allocator);
                 for (c of components) {
                     const r = try _.resolveExpr(resolved, c);
-                    comp_res.append(allocator, r) catch return error.OutOfMemory;
+                    comp_res.push(r) catch return error.OutOfMemory;
                 }
                 let ce: ComposeError? = null;
                 validateCompose(ty, &module.types, comp_res.items, &ce) catch {

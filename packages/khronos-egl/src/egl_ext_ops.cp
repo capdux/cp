@@ -143,8 +143,8 @@ pub struct BlobCacheEntry {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -188,9 +188,9 @@ pub struct EglBlobCache {
             evicted.deinit(allocator);
         }
 
-        const dk = try allocator.dupe(u8, key);
-        errdefer allocator.free(dk);
-        const dv = try allocator.dupe(u8, value);
+        const dk = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(dk); } }
+        const dv = try unsafe { allocator.dupe(u8, value) };
         try _.entries.append(allocator, .{ .key = dk, .value = dv });
         _.used_bytes += entry_sz;
     }

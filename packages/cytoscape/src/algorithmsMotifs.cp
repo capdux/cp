@@ -2,6 +2,8 @@
 // Directed Reciprocity, Global Transitivity, Degree Assortativity (Newman),
 // Rich-Club Coefficient, and Directed Triad Census (all 16 MAN triad classes)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { absF64 } from "./util.cp";
@@ -107,11 +109,10 @@ pub struct TriadCensus {
 /// Compute exact 16-class directed triad census over `scope`.
 pub fn directedTriadCensus(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !TriadCensus {
     let census = TriadCensus{};
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
     const n = nodes.items.len;

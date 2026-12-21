@@ -484,7 +484,7 @@ pub fn searchFstRegex(
     let count: usize = 0;
     while (item := try st.next()) {
         if (re.eval(item.key)) {
-            const dup = try alloc.dupe(u8, item.key);
+            const dup = try unsafe { alloc.dupe(u8, item.key) };
             try out.append(alloc, dup);
             count += 1;
         }

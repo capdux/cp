@@ -74,7 +74,7 @@ pub fn formatNavigationInfoJson(
         try out.appendSlice(alloc, ",\"navigation\":null");
     }
     const ts = try std.fmt.allocPrint(alloc, ",\"timestamp\":{d},\"url\":", .{ timestampMs });
-    defer alloc.free(ts);
+    defer { unsafe { alloc.free(ts); } }
     try out.appendSlice(alloc, ts);
     try appendJsonQuoted(alloc, &out, url);
     try out.append(alloc, '}');
@@ -194,7 +194,7 @@ pub fn formatLogEntryAddedJson(
     try out.appendSlice(alloc, ",\"text\":");
     try appendJsonQuoted(alloc, &out, text);
     const ts = try std.fmt.allocPrint(alloc, ",\"timestamp\":{d},\"source\":{{\"realm\":", .{ timestampMs });
-    defer alloc.free(ts);
+    defer { unsafe { alloc.free(ts); } }
     try out.appendSlice(alloc, ts);
     try appendJsonQuoted(alloc, &out, realmId);
     if (contextId.len > 0) {
@@ -223,7 +223,7 @@ pub fn formatNetworkFetchErrorJson(
     try out.appendSlice(alloc, ",\"url\":");
     try appendJsonQuoted(alloc, &out, url);
     const ts = try std.fmt.allocPrint(alloc, "}},\"timestamp\":{d},\"errorText\":", .{ timestampMs });
-    defer alloc.free(ts);
+    defer { unsafe { alloc.free(ts); } }
     try out.appendSlice(alloc, ts);
     try appendJsonQuoted(alloc, &out, errorText);
     try out.append(alloc, '}');

@@ -6,6 +6,8 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const AddressTokenKind = enum(u8) {
     operator = 0,
     text = 1,
@@ -16,7 +18,7 @@ pub const AddressToken = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.value);
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -26,8 +28,8 @@ pub const ParsedAddress = struct {
     group: std.ArrayList(ParsedAddress),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.address);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.address); }
         for (*g of _.group.items) g.deinit(alloc);
         _.group.deinit(alloc);
     }
@@ -109,14 +111,14 @@ pub fn tokenizeAddresses(alloc: std.mem.Allocator, input: []const u8): !std.Arra
                     if (flushed.len > 0) {
                         try tokens.append(alloc, .{
                             kind: .text,
-                            value: try alloc.dupe(u8, flushed),
+                            value: try unsafe { alloc.dupe(u8, flushed) },
                         });
                     }
                     current.clearRetainingCapacity();
                     const op_slice: [1]u8 = [ch];
                     try tokens.append(alloc, .{
                         kind: .operator,
-                        value: try alloc.dupe(u8, op_slice[0..]),
+                        value: try unsafe { alloc.dupe(u8, op_slice[0..]) },
                     });
                 } else {
                     try current.append(alloc, ch);
@@ -129,7 +131,7 @@ pub fn tokenizeAddresses(alloc: std.mem.Allocator, input: []const u8): !std.Arra
     if (tail.len > 0) {
         try tokens.append(alloc, .{
             kind: .text,
-            value: try alloc.dupe(u8, tail),
+            value: try unsafe { alloc.dupe(u8, tail) },
         });
     }
     return tokens;
@@ -154,7 +156,7 @@ pub fn parseAddresses(alloc: std.mem.Allocator, input: []const u8, flatten: bool
 
     let in_group = false;
     let group_name: ([]u8)? = null;
-    defer if (gn := group_name) alloc.free(gn);
+    defer if (gn := group_name) unsafe { alloc.free(gn); }
     let group_members: std.ArrayList(ParsedAddress) = .empty;
     defer {
         for (*m of group_members.items) m.deinit(alloc);
@@ -167,7 +169,7 @@ pub fn parseAddresses(alloc: std.mem.Allocator, input: []const u8, flatten: bool
             if (op == ':' and !in_group) {
                 // Start of group
                 const gname = try joinSegmentText(alloc, seg.items);
-                if (old := group_name) alloc.free(old);
+                if (old := group_name) unsafe { alloc.free(old); }
                 group_name = gname;
                 seg.clearRetainingCapacity();
                 in_group = true;
@@ -193,10 +195,10 @@ pub fn parseAddresses(alloc: std.mem.Allocator, input: []const u8, flatten: bool
                     } else {
                         let members_moved = group_members;
                         group_members = .empty;
-                        const gname_owned = if (gn := group_name) try alloc.dupe(u8, gn) else try alloc.dupe(u8, "");
+                        const gname_owned = if (gn := group_name) try unsafe { alloc.dupe(u8, gn) } else try unsafe { alloc.dupe(u8, "") };
                         try result.append(alloc, .{
                             name: gname_owned,
-                            address: try alloc.dupe(u8, ""),
+                            address: try unsafe { alloc.dupe(u8, "") },
                             group: members_moved,
                         });
                     }
@@ -238,10 +240,10 @@ pub fn parseAddresses(alloc: std.mem.Allocator, input: []const u8, flatten: bool
         } else {
             let members_moved = group_members;
             group_members = .empty;
-            const gname_owned = if (gn := group_name) try alloc.dupe(u8, gn) else try alloc.dupe(u8, "");
+            const gname_owned = if (gn := group_name) try unsafe { alloc.dupe(u8, gn) } else try unsafe { alloc.dupe(u8, "") };
             try result.append(alloc, .{
                 name: gname_owned,
-                address: try alloc.dupe(u8, ""),
+                address: try unsafe { alloc.dupe(u8, "") },
                 group: members_moved,
             });
         }
@@ -251,22 +253,19 @@ pub fn parseAddresses(alloc: std.mem.Allocator, input: []const u8, flatten: bool
 }
 
 fn joinSegmentText(alloc: std.mem.Allocator, seg: []const AddressToken): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (t of seg) {
         if (t.kind == .text) {
-            if (out.items.len > 0) try out.append(alloc, ' ');
-            try out.appendSlice(alloc, t.value);
+            if (out.items.len > 0) try out.appendByte(' ');
+            try out.appendSlice(t.value);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn parseSingleSegment(alloc: std.mem.Allocator, seg: []const AddressToken): !ParsedAddress? {
-    let name_buf: std.ArrayList(u8) = .empty;
-    defer name_buf.deinit(alloc);
-    let addr_buf: std.ArrayList(u8) = .empty;
-    defer addr_buf.deinit(alloc);
+    let name_buf = OwnedBytes.init(alloc);
+    let addr_buf = OwnedBytes.init(alloc);
 
     let in_angle = false;
     let found_angle = false;
@@ -285,7 +284,7 @@ fn parseSingleSegment(alloc: std.mem.Allocator, seg: []const AddressToken): !Par
         }
         if (tok.kind == .text) {
             if (in_angle) {
-                try addr_buf.appendSlice(alloc, tok.value);
+                try addr_buf.appendSlice(tok.value);
             } else if (!found_angle and std.mem.indexOfScalar(u8, tok.value, '@') != null) {
                 // Bare email address possibly mixed with name words
                 let it = std.mem.splitScalar(u8, tok.value, ' ');
@@ -293,15 +292,15 @@ fn parseSingleSegment(alloc: std.mem.Allocator, seg: []const AddressToken): !Par
                     const w = trim(word);
                     if (w.len == 0) continue;
                     if (std.mem.indexOfScalar(u8, w, '@') != null and addr_buf.items.len == 0) {
-                        try addr_buf.appendSlice(alloc, w);
+                        try addr_buf.appendSlice(w);
                     } else {
-                        if (name_buf.items.len > 0) try name_buf.append(alloc, ' ');
-                        try name_buf.appendSlice(alloc, w);
+                        if (name_buf.items.len > 0) try name_buf.appendByte(' ');
+                        try name_buf.appendSlice(w);
                     }
                 }
             } else {
-                if (name_buf.items.len > 0) try name_buf.append(alloc, ' ');
-                try name_buf.appendSlice(alloc, tok.value);
+                if (name_buf.items.len > 0) try name_buf.appendByte(' ');
+                try name_buf.appendSlice(tok.value);
             }
         }
     }
@@ -310,9 +309,9 @@ fn parseSingleSegment(alloc: std.mem.Allocator, seg: []const AddressToken): !Par
     const addr_clean = trim(addr_buf.items);
     if (name_clean.len == 0 and addr_clean.len == 0) return null;
 
-    const dup_name = try alloc.dupe(u8, name_clean);
-    errdefer alloc.free(dup_name);
-    const dup_addr = try alloc.dupe(u8, addr_clean);
+    const dup_name = try unsafe { alloc.dupe(u8, name_clean) };
+    errdefer { unsafe { alloc.free(dup_name); } }
+    const dup_addr = try unsafe { alloc.dupe(u8, addr_clean) };
     return .{
         name: dup_name,
         address: dup_addr,
@@ -321,7 +320,7 @@ fn parseSingleSegment(alloc: std.mem.Allocator, seg: []const AddressToken): !Par
 }
 
 pub fn formatAddress(alloc: std.mem.Allocator, name: []const u8, address: []const u8): ![]u8 {
-    if (name.len == 0) return try alloc.dupe(u8, address);
+    if (name.len == 0) return try unsafe { alloc.dupe(u8, address) };
     let needs_quote = false;
     for (c of name) {
         if (c == ',' or c == ';' or c == ':' or c == '<' or c == '>' or c == '"' or c == '\\' or c == '.' or c == '@') {

@@ -49,7 +49,7 @@ pub struct EncodedJpeg {
     allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.data);
+        unsafe { _.allocator.free(_.data); }
     }
 }
 
@@ -70,10 +70,10 @@ pub struct DecodedImage {
     allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.data);
-        for (c of _.comments.items) _.allocator.free(c);
+        unsafe { _.allocator.free(_.data); }
+        for (c of _.comments.items) unsafe { _.allocator.free(c); }
         _.comments.deinit(_.allocator);
-        if (ex := _.exif_buffer) _.allocator.free(ex);
+        if (ex := _.exif_buffer) unsafe { _.allocator.free(ex); }
     }
 }
 

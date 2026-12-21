@@ -21,7 +21,7 @@ pub struct Chunk {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
         _.data = emptyMutBytes();
         _.pos = 0;
     }
@@ -104,7 +104,7 @@ pub struct Chunks {
     /// Appends an owned byte slice to the back of the queue.
     pub fn pushOwned(*_, alloc: std.mem.Allocator, buf: []u8): !void {
         if (buf.len == 0) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return;
         }
         _.total_raw_len += buf.len;
@@ -114,8 +114,8 @@ pub struct Chunks {
     /// Copies `bytes` and appends them as a new chunk.
     pub fn pushCopy(*_, alloc: std.mem.Allocator, bytes: []const u8): !void {
         if (bytes.len == 0) return;
-        const dup = try alloc.dupe(u8, bytes);
-        errdefer alloc.free(dup);
+        const dup = try unsafe { alloc.dupe(u8, bytes) };
+        errdefer { unsafe { alloc.free(dup); } }
         try _.pushOwned(alloc, dup);
     }
 

@@ -61,9 +61,9 @@ pub struct Annotation {
     object_number: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.title.len > 0) alloc.free(_.title);
-        if (_.contents.len > 0) alloc.free(_.contents);
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.title.len > 0) unsafe { alloc.free(_.title); }
+        if (_.contents.len > 0) unsafe { alloc.free(_.contents); }
     }
 }
 
@@ -102,12 +102,12 @@ pub struct AnnotationRegistry {
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, page_number: usize, opts: AnnotationOptions): !usize {
-        const url_copy = if (opts.url.len > 0) try alloc.dupe(u8, opts.url) else "";
-        errdefer if (url_copy.len > 0) alloc.free(url_copy);
-        const title_copy = if (opts.title.len > 0) try alloc.dupe(u8, opts.title) else "";
-        errdefer if (title_copy.len > 0) alloc.free(title_copy);
-        const contents_copy = if (opts.contents.len > 0) try alloc.dupe(u8, opts.contents) else "";
-        errdefer if (contents_copy.len > 0) alloc.free(contents_copy);
+        const url_copy = if (opts.url.len > 0) try unsafe { alloc.dupe(u8, opts.url) } else "";
+        errdefer if (url_copy.len > 0) unsafe { alloc.free(url_copy); }
+        const title_copy = if (opts.title.len > 0) try unsafe { alloc.dupe(u8, opts.title) } else "";
+        errdefer if (title_copy.len > 0) unsafe { alloc.free(title_copy); }
+        const contents_copy = if (opts.contents.len > 0) try unsafe { alloc.dupe(u8, opts.contents) } else "";
+        errdefer if (contents_copy.len > 0) unsafe { alloc.free(contents_copy); }
 
         const idx = _.items.items.len;
         try _.items.append(alloc, .{
@@ -216,7 +216,7 @@ pub fn serializeAnnotationDict(
 
     // Border array
     const bw_s = try std.fmt.allocPrint(alloc, " /Border [0 0 {d:.2}]", .{ann.border_width});
-    defer alloc.free(bw_s);
+    defer { unsafe { alloc.free(bw_s); } }
     try out.appendSlice(alloc, bw_s);
 
     // Optional color
@@ -227,14 +227,14 @@ pub fn serializeAnnotationDict(
             @as(f64, @floatFromInt(rgb[1])) / 255.0,
             @as(f64, @floatFromInt(rgb[2])) / 255.0,
         });
-        defer alloc.free(cs);
+        defer { unsafe { alloc.free(cs); } }
         try out.appendSlice(alloc, cs);
     }
 
     if (ann.ann_type == .Link) {
         if (ann.url.len > 0) {
             const esc = try pdfEscape(alloc, ann.url);
-            defer alloc.free(esc);
+            defer { unsafe { alloc.free(esc); } }
             try out.appendSlice(alloc, " /A << /S /URI /URI (");
             try out.appendSlice(alloc, esc);
             try out.appendSlice(alloc, ") >>");
@@ -244,11 +244,11 @@ pub fn serializeAnnotationDict(
                 if (top := ann.target_top) {
                     const top_pt = transformY(top, page_height_pt, scale_factor);
                     const dest = try std.fmt.allocPrint(alloc, " /Dest [{d} 0 R /XYZ 0 {d:.2} null]", .{ target_obj, top_pt });
-                    defer alloc.free(dest);
+                    defer { unsafe { alloc.free(dest); } }
                     try out.appendSlice(alloc, dest);
                 } else {
                     const dest = try std.fmt.allocPrint(alloc, " /Dest [{d} 0 R /Fit]", .{target_obj});
-                    defer alloc.free(dest);
+                    defer { unsafe { alloc.free(dest); } }
                     try out.appendSlice(alloc, dest);
                 }
             }
@@ -256,14 +256,14 @@ pub fn serializeAnnotationDict(
     } else {
         if (ann.title.len > 0) {
             const esc = try pdfEscape(alloc, ann.title);
-            defer alloc.free(esc);
+            defer { unsafe { alloc.free(esc); } }
             try out.appendSlice(alloc, " /T (");
             try out.appendSlice(alloc, esc);
             try out.append(alloc, ')');
         }
         if (ann.contents.len > 0) {
             const esc = try pdfEscape(alloc, ann.contents);
-            defer alloc.free(esc);
+            defer { unsafe { alloc.free(esc); } }
             try out.appendSlice(alloc, " /Contents (");
             try out.appendSlice(alloc, esc);
             try out.append(alloc, ')');

@@ -2,6 +2,8 @@
 // Ported 1:1 from `gix-discover/src/upwards/mod.rs`, `types.rs`, and `util.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { stat } from "cap:sys";
 import { Trust } from "gix-sec";
 import {
@@ -98,13 +100,13 @@ export fn parseCeilingDirs(alloc: std.mem.Allocator, raw: []const u8): std.Array
             let rp_mut = realpath(alloc, entry);
             if (rp_mut.isOk()) {
                 defer rp_mut.deinit();
-                const dup = alloc.dupe(u8, rp_mut.asSlice()) catch continue;
-                out.append(alloc, dup) catch alloc.free(dup);
+                const dup = unsafe { alloc.dupe(u8, rp_mut.asSlice()) } catch continue;
+                out.append(alloc, dup) catch unsafe { alloc.free(dup); }
                 continue;
             }
         }
-        const dup = alloc.dupe(u8, entry) catch continue;
-        out.append(alloc, dup) catch alloc.free(dup);
+        const dup = unsafe { alloc.dupe(u8, entry) } catch continue;
+        out.append(alloc, dup) catch unsafe { alloc.free(dup); }
     }
     return out;
 }
@@ -141,21 +143,20 @@ fn stripPathPrefix(path_str: []const u8, prefix: []const u8): ([]const u8)? {
 /// Shorten an absolute `.../.git` path to `../../.git` relative to `cwd` when shorter.
 /// Mirrors `gix_discover::upwards::util::shorten_path_with_cwd`.
 export fn shortenPathWithCwd(alloc: std.mem.Allocator, cursor: []const u8, cwd: []const u8): ([]u8)? {
-    const parent = parentDir(cursor) orelse return alloc.dupe(u8, cursor) catch null;
+    const parent = parentDir(cursor) orelse return unsafe { alloc.dupe(u8, cursor) } catch null;
     if (rel := stripPathPrefix(cwd, parent)) {
         const rel_comps = countComponents(rel);
         if (rel_comps * 2 < cursor.len) {
-            let buf: std.ArrayList(u8) = .empty;
-            errdefer buf.deinit(alloc);
+            let buf = OwnedBytes.init(alloc);
             for (i of 0..rel_comps) {
                 * = i;
-                buf.appendSlice(alloc, "../") catch return null;
+                buf.appendSlice("../") catch return null;
             }
-            buf.appendSlice(alloc, DOT_GIT_DIR) catch return null;
-            return buf.toOwnedSlice(alloc) catch null;
+            buf.appendSlice(DOT_GIT_DIR) catch return null;
+            return buf.toOwnedSlice() catch null;
         }
     }
-    return alloc.dupe(u8, cursor) catch null;
+    return unsafe { alloc.dupe(u8, cursor) } catch null;
 }
 
 /// Find the minimum number of parent components between `search_dir` and any entry in `ceiling_dirs`.
@@ -170,14 +171,14 @@ export fn findCeilingHeight(
 
     let search_owned: ([]u8)? = null;
     defer {
-        if (s := search_owned) alloc.free(s);
+        if (s := search_owned) unsafe { alloc.free(s); }
     }
     let eff_search: []const u8 = search_dir;
     if (!isAbsolute(search_dir)) {
         let rp = realpathOpts(alloc, search_dir, cwd, MAX_SYMLINKS);
         if (!rp.isOk()) return null;
         defer rp.deinit();
-        const dup = alloc.dupe(u8, rp.asSlice()) catch return null;
+        const dup = unsafe { alloc.dupe(u8, rp.asSlice()) } catch return null;
         search_owned = dup;
         eff_search = dup;
     }
@@ -189,15 +190,15 @@ export fn findCeilingHeight(
 
         let eff_ceil_owned: ([]u8)? = null;
         defer {
-            if (p := eff_ceil_owned) alloc.free(p);
+            if (p := eff_ceil_owned) unsafe { alloc.free(p); }
         }
         let eff_ceil: []const u8 = norm1.asSlice();
         if (!isAbsolute(eff_ceil)) {
             const joined = joinPath(alloc, cwd, eff_ceil) orelse continue;
-            defer alloc.free(joined);
+            defer { unsafe { alloc.free(joined); } }
             let norm2 = normalize(alloc, joined, cwd) orelse continue;
             defer norm2.deinit();
-            eff_ceil_owned = alloc.dupe(u8, norm2.asSlice()) catch continue;
+            eff_ceil_owned = unsafe { alloc.dupe(u8, norm2.asSlice()) } catch continue;
             eff_ceil = eff_ceil_owned.?;
         }
 
@@ -239,11 +240,11 @@ fn resolvedForParentTraversal(alloc: std.mem.Allocator, directory: []const u8, c
     defer resolved_cow.deinit();
     const resolved = resolved_cow.asSlice();
     const abs = joinOrAbs(alloc, cwd, directory) orelse return null;
-    defer alloc.free(abs);
+    defer { unsafe { alloc.free(abs); } }
     let cleaned = normalizeAndClean(alloc, abs, cwd) orelse return null;
     defer cleaned.deinit();
     if (std.mem.eql(u8, cleaned.asSlice(), resolved)) return null;
-    return alloc.dupe(u8, resolved) catch null;
+    return unsafe { alloc.dupe(u8, resolved) } catch null;
 }
 
 /// Probe result from `SearchPath.probeRepository`.
@@ -275,7 +276,7 @@ export fn upwardsOptsWithTrust(
 ): DiscoverResult {
     let owned_cwd: ([]const u8)? = null;
     defer {
-        if (c := owned_cwd) alloc.free(c);
+        if (c := owned_cwd) unsafe { alloc.free(c); }
     }
     let cwd: []const u8 = "";
     if (provided := options.current_dir) {
@@ -288,11 +289,11 @@ export fn upwardsOptsWithTrust(
 
     let logical_cow = normalize(alloc, directory, cwd) orelse return DiscoverResult { err: DiscoverError.PathEscapesRoot };
     defer logical_cow.deinit();
-    const logical = alloc.dupe(u8, logical_cow.asSlice()) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
-    defer alloc.free(logical);
+    const logical = unsafe { alloc.dupe(u8, logical_cow.asSlice()) } catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+    defer { unsafe { alloc.free(logical); } }
 
     const dir_to_access = joinOrAbs(alloc, cwd, directory) orelse return DiscoverResult { err: DiscoverError.OutOfMemory };
-    defer alloc.free(dir_to_access);
+    defer { unsafe { alloc.free(dir_to_access); } }
 
     const start_st = stat(dir_to_access) catch return DiscoverResult { err: DiscoverError.NotFound };
     if ((start_st.mode & std.posix.S.IFMT) != std.posix.S.IFDIR) {
@@ -302,17 +303,17 @@ export fn upwardsOptsWithTrust(
 
     const resolved_opt = resolvedForParentTraversal(alloc, directory, cwd);
     defer {
-        if (r := resolved_opt) alloc.free(r);
+        if (r := resolved_opt) unsafe { alloc.free(r); }
     }
 
-    let current = alloc.dupe(u8, logical) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
-    defer alloc.free(current);
+    let current = unsafe { alloc.dupe(u8, logical) } catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+    defer { unsafe { alloc.free(current); } }
     let physical_steps: usize? = null;
 
     if (pathContainsParentDir(directory)) {
         if (r := resolved_opt) {
-            alloc.free(current);
-            current = alloc.dupe(u8, r) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+            unsafe { alloc.free(current); }
+            current = unsafe { alloc.dupe(u8, r) } catch return DiscoverResult { err: DiscoverError.OutOfMemory };
             physical_steps = 0;
         }
     }
@@ -357,12 +358,12 @@ export fn upwardsOptsWithTrust(
             const dot_git = joinPath(alloc, current, DOT_GIT_DIR) orelse return DiscoverResult { err: DiscoverError.OutOfMemory };
             switch (isGitWithCwd(alloc, dot_git, cwd)) {
                 .ok => |k| {
-                    alloc.free(current);
+                    unsafe { alloc.free(current); }
                     current = dot_git;
                     probe = ProbeResult { kind: k, appended_dot_git: true };
                 },
                 .err => {
-                    alloc.free(dot_git);
+                    unsafe { alloc.free(dot_git); }
                     if (!options.dot_git_only) {
                         switch (isGitWithMetadata(alloc, current, false, cwd)) {
                             .ok => |k| {
@@ -426,7 +427,7 @@ export fn upwardsOptsWithTrust(
             // Shorten candidate relative to cwd when caller passed a relative path
             let candidate_owned: ([]u8)? = null;
             defer {
-                if (co := candidate_owned) alloc.free(co);
+                if (co := candidate_owned) unsafe { alloc.free(co); }
             }
             let candidate_path: []const u8 = current;
             if (!isAbsolute(directory) && isAbsolute(current) && pr.appended_dot_git) {
@@ -444,20 +445,20 @@ export fn upwardsOptsWithTrust(
 
         if (height == 0 && physical_steps == null) {
             if (r := resolved_opt) {
-                alloc.free(current);
-                current = alloc.dupe(u8, r) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+                unsafe { alloc.free(current); }
+                current = unsafe { alloc.dupe(u8, r) } catch return DiscoverResult { err: DiscoverError.OutOfMemory };
                 physical_steps = 0;
             }
         }
 
         if (current.len == 0 || std.mem.eql(u8, current, ".")) {
-            alloc.free(current);
-            current = alloc.dupe(u8, cwd) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+            unsafe { alloc.free(current); }
+            current = unsafe { alloc.dupe(u8, cwd) } catch return DiscoverResult { err: DiscoverError.OutOfMemory };
         }
 
         if (par := parentDir(current)) {
-            const next_cur = alloc.dupe(u8, par) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
-            alloc.free(current);
+            const next_cur = unsafe { alloc.dupe(u8, par) } catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+            unsafe { alloc.free(current); }
             current = next_cur;
             if (steps := physical_steps) physical_steps = steps + 1;
         } else {
@@ -466,8 +467,8 @@ export fn upwardsOptsWithTrust(
             }
             let norm = normalize(alloc, current, cwd) orelse return DiscoverResult { err: DiscoverError.PathEscapesRoot };
             defer norm.deinit();
-            const next_cur = alloc.dupe(u8, norm.asSlice()) catch return DiscoverResult { err: DiscoverError.OutOfMemory };
-            alloc.free(current);
+            const next_cur = unsafe { alloc.dupe(u8, norm.asSlice()) } catch return DiscoverResult { err: DiscoverError.OutOfMemory };
+            unsafe { alloc.free(current); }
             current = next_cur;
         }
         height += 1;

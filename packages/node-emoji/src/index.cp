@@ -1,5 +1,7 @@
 // Source: npm/node-emoji@2.2.0 (https://github.com/omnidan/node-emoji, MIT) | Upstream LOC: 174 -> CP LOC: 198 (113.8%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeCodepoint, utf8SeqLen } from "cap:utf8";
 
 pub struct EmojiMatch { emoji: []const u8; key: []const u8; }
@@ -86,7 +88,7 @@ pub fn has(code_or_name: []const u8): bool { return findByName(code_or_name) != 
 pub fn which(alloc: std.mem.Allocator, emoji: []const u8, markdown: bool): !([]u8)? {
     const found = findByCode(emoji) orelse return null;
     if (markdown) return try std.mem.concat(alloc, u8, &.{ ":", found.key, ":" });
-    return try alloc.dupe(u8, found.key);
+    return try unsafe { alloc.dupe(u8, found.key) };
 }
 
 pub fn random(seed: u64): EmojiMatch {
@@ -99,8 +101,7 @@ fn isShortcodeChar(c: u8): bool {
 }
 
 pub fn emojify(alloc: std.mem.Allocator, input: []const u8, fallback: ([]const u8)?): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == ':') {
@@ -109,20 +110,20 @@ pub fn emojify(alloc: std.mem.Allocator, input: []const u8, fallback: ([]const u
             if (j > i + 1 && j < input.len && input[j] == ':') {
                 const token = input[i..j + 1];
                 if (m := findByName(token)) {
-                    try out.appendSlice(alloc, m.emoji);
+                    try out.appendSlice(m.emoji);
                 } else if (fb := fallback) {
-                    try out.appendSlice(alloc, fb);
+                    try out.appendSlice(fb);
                 } else {
-                    try out.appendSlice(alloc, token);
+                    try out.appendSlice(token);
                 }
                 i = j + 1;
                 continue;
             }
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn nextEmojiClusterLen(input: []const u8, start: usize): usize {
@@ -139,24 +140,23 @@ fn nextEmojiClusterLen(input: []const u8, start: usize): usize {
 }
 
 pub fn replace(alloc: std.mem.Allocator, input: []const u8, replacement: []const u8, preserve_spaces: bool): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const clen = nextEmojiClusterLen(input, i);
         const cluster = input[i..i + clen];
         if (findByCode(cluster) != null) {
-            try out.appendSlice(alloc, replacement);
+            try out.appendSlice(replacement);
             i += clen;
             if (!preserve_spaces && i < input.len && input[i] == ' ') i += 1;
             continue;
         }
         const step = utf8SeqLen(input[i]);
         const adv = if (step > 0 && i + step <= input.len) step else 1;
-        try out.appendSlice(alloc, input[i..i + adv]);
+        try out.appendSlice(input[i..i + adv]);
         i += adv;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn strip(alloc: std.mem.Allocator, input: []const u8, preserve_spaces: bool): ![]u8 {
@@ -164,25 +164,24 @@ pub fn strip(alloc: std.mem.Allocator, input: []const u8, preserve_spaces: bool)
 }
 
 pub fn unemojify(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const clen = nextEmojiClusterLen(input, i);
         const cluster = input[i..i + clen];
         if (m := findByCode(cluster)) {
-            try out.append(alloc, ':');
-            try out.appendSlice(alloc, m.key);
-            try out.append(alloc, ':');
+            try out.appendByte(':');
+            try out.appendSlice(m.key);
+            try out.appendByte(':');
             i += clen;
             continue;
         }
         const step = utf8SeqLen(input[i]);
         const adv = if (step > 0 && i + step <= input.len) step else 1;
-        try out.appendSlice(alloc, input[i..i + adv]);
+        try out.appendSlice(input[i..i + adv]);
         i += adv;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn search(alloc: std.mem.Allocator, keyword: []const u8): ![]EmojiMatch {

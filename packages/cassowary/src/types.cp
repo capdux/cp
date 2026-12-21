@@ -7,6 +7,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Global atomic counter for unique `Variable` IDs.
 let g_variable_id: std.atomic.Value(usize) = std.atomic.Value(usize).init(1);
 
@@ -104,8 +106,8 @@ pub struct Expression {
 
     /// Constructs an expression from a single `Term` (`coeff * var + 0.0`).
     pub static fn fromTerm(alloc: std.mem.Allocator, term: Term): Expression {
-        let terms: std.ArrayListUnmanaged(Term) = .empty;
-        terms.append(alloc, term) catch @panic("cassowary: out of memory");
+        let terms = ManagedVec<Term>.init(alloc);
+        terms.push(term) catch @panic("cassowary: out of memory");
         return Expression {
             terms: terms,
             constant: 0.0,

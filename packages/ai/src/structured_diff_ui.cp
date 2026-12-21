@@ -12,6 +12,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Section 1: Core UI Message, Part, Structured Diff & Revision Types
 // ============================================================================
@@ -237,8 +239,8 @@ pub fn diffMessageParts(
     let diff = StructuredPartDiff{};
     errdefer diff.deinit(allocator);
 
-    let matched = try allocator.alloc(bool, after.len);
-    defer allocator.free(matched);
+    let matched = try unsafe { allocator.alloc(bool, after.len) };
+    defer { unsafe { allocator.free(matched); } }
     let k: usize = 0;
     while (k < matched.len) {
         matched[k] = false;
@@ -417,19 +419,19 @@ pub struct UIMessageStore {
         _.messages.deinit(_.allocator);
         _.transactions.deinit(_.allocator);
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
     }
 
     fn allocOwned(*_, text: string): !string {
-        let dup = try _.allocator.dupe(u8, text);
+        let dup = try unsafe { _.allocator.dupe(u8, text) };
         try _.owned_strings.append(_.allocator, dup);
         return dup;
     }
 
     fn allocConcat(*_, a: string, b: string): !string {
-        let buf = try _.allocator.alloc(u8, a.len + b.len);
+        let buf = try unsafe { _.allocator.alloc(u8, a.len + b.len) };
         @memcpy(buf[0..a.len], a);
         @memcpy(buf[a.len..a.len + b.len], b);
         try _.owned_strings.append(_.allocator, buf);
@@ -1155,33 +1157,32 @@ fn appendEscapedHtml(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(
 }
 
 pub fn redactSensitiveText(allocator: std.mem.Allocator, input: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         let rest = input[i..];
         if (startsWith(rest, "sk-") && rest.len >= 12) {
-            try out.appendSlice(allocator, "sk-[REDACTED]");
+            try out.appendSlice("sk-[REDACTED]");
             i += 3;
             while (i < input.len && isTokenChar(input[i])) { i += 1; }
             continue;
         }
         if (startsWith(rest, "Bearer ") && rest.len >= 16) {
-            try out.appendSlice(allocator, "Bearer [REDACTED]");
+            try out.appendSlice("Bearer [REDACTED]");
             i += 7;
             while (i < input.len && isTokenChar(input[i])) { i += 1; }
             continue;
         }
         if (startsWith(rest, "ghp_") && rest.len >= 16) {
-            try out.appendSlice(allocator, "ghp_[REDACTED]");
+            try out.appendSlice("ghp_[REDACTED]");
             i += 4;
             while (i < input.len && isTokenChar(input[i])) { i += 1; }
             continue;
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn isTokenChar(c: u8): bool {
@@ -1190,28 +1191,26 @@ fn isTokenChar(c: u8): bool {
 }
 
 fn formatTruncated(allocator: std.mem.Allocator, raw: string, max_len: usize, redact: bool): !string {
-    let base = if (redact) try redactSensitiveText(allocator, raw) else try allocator.dupe(u8, raw);
+    let base = if (redact) try redactSensitiveText(allocator, raw) else try unsafe { allocator.dupe(u8, raw) };
     if (max_len == 0 || base.len <= max_len) { return base; }
-    defer allocator.free(base);
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, base[0..max_len]);
-    try out.appendSlice(allocator, "... [truncated]");
-    return try out.toOwnedSlice(allocator);
+    defer { unsafe { allocator.free(base); } }
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(base[0..max_len]);
+    try out.appendSlice("... [truncated]");
+    return try out.toOwnedSlice();
 }
 
 pub fn exportChatToMarkdown(allocator: std.mem.Allocator, messages: []const StoreUIMessage, opts: ExportOptions): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (opts.include_frontmatter) {
         let fm = try std.fmt.allocPrint(allocator, "---\ntitle: \"{s}\"\nmessage_count: {d}\n---\n\n", .{ opts.title, messages.len });
-        defer allocator.free(fm);
-        try out.appendSlice(allocator, fm);
+        defer { unsafe { allocator.free(fm); } }
+        try out.appendSlice(fm);
     }
-    try out.appendSlice(allocator, "# ");
-    try out.appendSlice(allocator, opts.title);
-    try out.appendSlice(allocator, "\n\n");
+    try out.appendSlice("# ");
+    try out.appendSlice(opts.title);
+    try out.appendSlice("\n\n");
 
     let msg_num: usize = 0;
     for (m of messages) {
@@ -1221,55 +1220,55 @@ pub fn exportChatToMarkdown(allocator: std.mem.Allocator, messages: []const Stor
             try std.fmt.allocPrint(allocator, "## {d}. {s} (`{s}`, ts={d})\n\n", .{ msg_num, roleDisplayName(m.role), m.id, m.created_at_ms })
         else
             try std.fmt.allocPrint(allocator, "## {d}. {s}\n\n", .{ msg_num, roleDisplayName(m.role) });
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
+        defer { unsafe { allocator.free(hdr); } }
+        try out.appendSlice(hdr);
 
         for (p of m.parts.items) {
             switch (p.kind) {
                 .Text => {
-                    let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try allocator.dupe(u8, p.text);
-                    defer allocator.free(body);
-                    try out.appendSlice(allocator, body);
-                    try out.appendSlice(allocator, "\n\n");
+                    let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try unsafe { allocator.dupe(u8, p.text) };
+                    defer { unsafe { allocator.free(body); } }
+                    try out.appendSlice(body);
+                    try out.appendSlice("\n\n");
                 },
                 .Reasoning => {
                     if (opts.include_reasoning && p.text.len > 0) {
-                        let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try allocator.dupe(u8, p.text);
-                        defer allocator.free(body);
-                        try out.appendSlice(allocator, "<details>\n<summary>Reasoning</summary>\n\n");
-                        try out.appendSlice(allocator, body);
-                        try out.appendSlice(allocator, "\n\n</details>\n\n");
+                        let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try unsafe { allocator.dupe(u8, p.text) };
+                        defer { unsafe { allocator.free(body); } }
+                        try out.appendSlice("<details>\n<summary>Reasoning</summary>\n\n");
+                        try out.appendSlice(body);
+                        try out.appendSlice("\n\n</details>\n\n");
                     }
                 },
                 .ToolCall => {
                     if (opts.include_tool_calls) {
                         let th = try std.fmt.allocPrint(allocator, "### Tool: `{s}` (`{s}`)\n\n```json\n", .{ p.tool_name, p.tool_state.toString() });
-                        defer allocator.free(th);
-                        try out.appendSlice(allocator, th);
+                        defer { unsafe { allocator.free(th); } }
+                        try out.appendSlice(th);
                         let inp = try formatTruncated(allocator, p.input_json, opts.max_tool_output_chars, opts.redact_secrets);
-                        defer allocator.free(inp);
-                        try out.appendSlice(allocator, inp);
-                        try out.appendSlice(allocator, "\n```\n\n");
+                        defer { unsafe { allocator.free(inp); } }
+                        try out.appendSlice(inp);
+                        try out.appendSlice("\n```\n\n");
                         if (p.output_json.len > 0) {
                             let outp = try formatTruncated(allocator, p.output_json, opts.max_tool_output_chars, opts.redact_secrets);
-                            defer allocator.free(outp);
-                            try out.appendSlice(allocator, "**Output:**\n```json\n");
-                            try out.appendSlice(allocator, outp);
-                            try out.appendSlice(allocator, "\n```\n\n");
+                            defer { unsafe { allocator.free(outp); } }
+                            try out.appendSlice("**Output:**\n```json\n");
+                            try out.appendSlice(outp);
+                            try out.appendSlice("\n```\n\n");
                         }
                     }
                 },
                 .File => {
                     let fl = try std.fmt.allocPrint(allocator, "- Attachment: [{s}]({s}) (`{s}`)\n\n", .{ p.title, p.url, p.media_type });
-                    defer allocator.free(fl);
-                    try out.appendSlice(allocator, fl);
+                    defer { unsafe { allocator.free(fl); } }
+                    try out.appendSlice(fl);
                 },
                 else => {},
             }
         }
-        try out.appendSlice(allocator, "---\n\n");
+        try out.appendSlice("---\n\n");
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn exportChatToHtml(allocator: std.mem.Allocator, messages: []const StoreUIMessage, opts: ExportOptions): !string {
@@ -1289,7 +1288,7 @@ pub fn exportChatToHtml(allocator: std.mem.Allocator, messages: []const StoreUIM
         "body{{font-family:system-ui,sans-serif;background:{s};color:{s};max-width:860px;margin:2rem auto;padding:0 1rem;}}.msg{{background:{s};border:1px solid {s};border-radius:10px;padding:1rem;margin-bottom:1rem;}}.role{{font-weight:700;font-size:0.75rem;text-transform:uppercase;}}pre{{overflow-x:auto;padding:0.75rem;border-radius:6px;background:rgba(100,116,139,0.12);}}",
         .{ bg, fg, card_bg, border }
     );
-    defer allocator.free(css);
+    defer { unsafe { allocator.free(css); } }
     try out.appendSlice(allocator, css);
     try out.appendSlice(allocator, "</style></head><body><h1>");
     try appendEscapedHtml(allocator, &out, opts.title);
@@ -1301,15 +1300,15 @@ pub fn exportChatToHtml(allocator: std.mem.Allocator, messages: []const StoreUIM
         try appendEscapedHtml(allocator, &out, roleDisplayName(m.role));
         if (opts.include_timestamps) {
             let ts = try std.fmt.allocPrint(allocator, " &middot; {d}", .{m.created_at_ms});
-            defer allocator.free(ts);
+            defer { unsafe { allocator.free(ts); } }
             try out.appendSlice(allocator, ts);
         }
         try out.appendSlice(allocator, "</div>");
         for (p of m.parts.items) {
             switch (p.kind) {
                 .Text => {
-                    let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try allocator.dupe(u8, p.text);
-                    defer allocator.free(body);
+                    let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try unsafe { allocator.dupe(u8, p.text) };
+                    defer { unsafe { allocator.free(body); } }
                     try out.appendSlice(allocator, "<p>");
                     try appendEscapedHtml(allocator, &out, body);
                     try out.appendSlice(allocator, "</p>");
@@ -1327,7 +1326,7 @@ pub fn exportChatToHtml(allocator: std.mem.Allocator, messages: []const StoreUIM
                         try appendEscapedHtml(allocator, &out, p.tool_name);
                         try out.appendSlice(allocator, "</strong><pre>");
                         let inp = try formatTruncated(allocator, p.input_json, opts.max_tool_output_chars, opts.redact_secrets);
-                        defer allocator.free(inp);
+                        defer { unsafe { allocator.free(inp); } }
                         try appendEscapedHtml(allocator, &out, inp);
                         try out.appendSlice(allocator, "</pre></div>");
                     }
@@ -1342,50 +1341,49 @@ pub fn exportChatToHtml(allocator: std.mem.Allocator, messages: []const StoreUIM
 }
 
 pub fn exportChatToPlainText(allocator: std.mem.Allocator, messages: []const StoreUIMessage, opts: ExportOptions): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "=== ");
-    try out.appendSlice(allocator, opts.title);
-    try out.appendSlice(allocator, " ===\n\n");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("=== ");
+    try out.appendSlice(opts.title);
+    try out.appendSlice(" ===\n\n");
 
     for (m of messages) {
         if (m.status == .Deleted || (m.role == .System && !opts.include_system)) { continue; }
-        try out.appendSlice(allocator, "[");
-        try out.appendSlice(allocator, roleDisplayName(m.role));
+        try out.appendSlice("[");
+        try out.appendSlice(roleDisplayName(m.role));
         if (opts.include_timestamps) {
             let ts = try std.fmt.allocPrint(allocator, " @ {d}", .{m.created_at_ms});
-            defer allocator.free(ts);
-            try out.appendSlice(allocator, ts);
+            defer { unsafe { allocator.free(ts); } }
+            try out.appendSlice(ts);
         }
-        try out.appendSlice(allocator, "]\n");
+        try out.appendSlice("]\n");
         for (p of m.parts.items) {
             switch (p.kind) {
                 .Text => {
-                    let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try allocator.dupe(u8, p.text);
-                    defer allocator.free(body);
-                    try out.appendSlice(allocator, body);
-                    try out.appendSlice(allocator, "\n");
+                    let body = if (opts.redact_secrets) try redactSensitiveText(allocator, p.text) else try unsafe { allocator.dupe(u8, p.text) };
+                    defer { unsafe { allocator.free(body); } }
+                    try out.appendSlice(body);
+                    try out.appendSlice("\n");
                 },
                 .Reasoning => {
                     if (opts.include_reasoning && p.text.len > 0) {
-                        try out.appendSlice(allocator, "  (reasoning) ");
-                        try out.appendSlice(allocator, p.text);
-                        try out.appendSlice(allocator, "\n");
+                        try out.appendSlice("  (reasoning) ");
+                        try out.appendSlice(p.text);
+                        try out.appendSlice("\n");
                     }
                 },
                 .ToolCall => {
                     if (opts.include_tool_calls) {
                         let tl = try std.fmt.allocPrint(allocator, "  [tool:{s} state={s}] {s}\n", .{ p.tool_name, p.tool_state.toString(), p.input_json });
-                        defer allocator.free(tl);
-                        try out.appendSlice(allocator, tl);
+                        defer { unsafe { allocator.free(tl); } }
+                        try out.appendSlice(tl);
                     }
                 },
                 else => {},
             }
         }
-        try out.appendSlice(allocator, "\n");
+        try out.appendSlice("\n");
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn exportChatToJson(allocator: std.mem.Allocator, messages: []const StoreUIMessage, opts: ExportOptions): !string {
@@ -1418,7 +1416,7 @@ fn appendMessageJson(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(
         ",\"createdAtMs\":{d},\"updatedAtMs\":{d},\"inputTokens\":{d},\"outputTokens\":{d}",
         .{ m.created_at_ms, m.updated_at_ms, m.input_tokens, m.output_tokens }
     );
-    defer allocator.free(nums);
+    defer { unsafe { allocator.free(nums); } }
     try out.appendSlice(allocator, nums);
     try out.appendSlice(allocator, ",\"parts\":[");
     let i: usize = 0;
@@ -1432,7 +1430,7 @@ fn appendMessageJson(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(
         try out.appendSlice(allocator, ",\"text\":");
         if (redact && p.text.len > 0) {
             let red = try redactSensitiveText(allocator, p.text);
-            defer allocator.free(red);
+            defer { unsafe { allocator.free(red); } }
             try appendEscapedJsonString(allocator, out, red);
         } else {
             try appendEscapedJsonString(allocator, out, p.text);
@@ -1552,7 +1550,7 @@ pub fn serializeSessionSnapshot(allocator: std.mem.Allocator, snap: *const Sessi
         "CPSNAP|v={d}|ver={d}|ts={d}|chk={x:0>16}\n",
         .{ snap.schema_version, snap.store_version, snap.saved_at_ms, checksum }
     );
-    defer allocator.free(header);
+    defer { unsafe { allocator.free(header); } }
     try out.appendSlice(allocator, header);
 
     try out.appendSlice(allocator, "META|sid=");
@@ -1566,7 +1564,7 @@ pub fn serializeSessionSnapshot(allocator: std.mem.Allocator, snap: *const Sessi
     try out.appendSlice(allocator, "|draft=");
     try appendEscapedField(allocator, &out, snap.tab_state.draft_input);
     let scroll_str = try std.fmt.allocPrint(allocator, "|scroll={d}\n", .{snap.tab_state.scroll_offset_px});
-    defer allocator.free(scroll_str);
+    defer { unsafe { allocator.free(scroll_str); } }
     try out.appendSlice(allocator, scroll_str);
 
     for (m of snap.messages.items) {
@@ -1581,7 +1579,7 @@ pub fn serializeSessionSnapshot(allocator: std.mem.Allocator, snap: *const Sessi
             "|cts={d}|uts={d}|br={d}|in={d}|out={d}|pin={d}\n",
             .{ m.created_at_ms, m.updated_at_ms, m.branch_index, m.input_tokens, m.output_tokens, if (m.pinned) @as(u8, 1) else @as(u8, 0) }
         );
-        defer allocator.free(mnums);
+        defer { unsafe { allocator.free(mnums); } }
         try out.appendSlice(allocator, mnums);
 
         for (p of m.parts.items) {
@@ -1617,7 +1615,7 @@ pub fn serializeSessionSnapshot(allocator: std.mem.Allocator, snap: *const Sessi
         try out.appendSlice(allocator, "|st=");
         try out.appendSlice(allocator, req.status.toString());
         let exp_str = try std.fmt.allocPrint(allocator, "|exp={d}\n", .{req.expires_at_ms});
-        defer allocator.free(exp_str);
+        defer { unsafe { allocator.free(exp_str); } }
         try out.appendSlice(allocator, exp_str);
     }
     return try out.toOwnedSlice(allocator);
@@ -1630,7 +1628,7 @@ pub struct DeserializedSnapshot {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.snapshot.deinit(allocator);
-        for (s of _.owned_strings.items) { allocator.free(s); }
+        for (s of _.owned_strings.items) { unsafe { allocator.free(s); } }
         _.owned_strings.deinit(allocator);
     }
 }
@@ -1750,8 +1748,7 @@ fn appendEscapedField(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged
 }
 
 fn unescapeField(allocator: std.mem.Allocator, input: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
@@ -1759,15 +1756,15 @@ fn unescapeField(allocator: std.mem.Allocator, input: string): ![]u8 {
             let lo = uiHexVal(input[i + 2]);
             if (hi != null && lo != null) {
                 let byte_val: u8 = (hi.? << 4) | lo.?;
-                try out.append(allocator, byte_val);
+                try out.appendByte(byte_val);
                 i += 3;
                 continue;
             }
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn uiHexVal(c: u8): u8? {

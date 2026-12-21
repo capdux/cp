@@ -2,6 +2,8 @@
 // Header, Sectors, Allocator, Directory, MiniAllocator, Entries, and Stream.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { readU32LE, writeU32LE } from "cap:bin";
 import {
     HEADER_LEN,
@@ -140,10 +142,9 @@ pub struct CompoundFile {
         try header.writeTo(buf.items[0..HEADER_LEN]);
 
         // Sector 0 (bytes sector_len..2*sector_len): Initial FAT sector.
-        let fat: std.ArrayList(u32) = .empty;
-        errdefer fat.deinit(alloc);
-        try fat.append(alloc, FAT_SECTOR);
-        try fat.append(alloc, END_OF_CHAIN);
+        let fat = ManagedVec<u32>.init(alloc);
+        try fat.push(FAT_SECTOR);
+        try fat.push(END_OF_CHAIN);
 
         const fat_off = sector_len;
         const fat_entries_per_sector = sector_len / 4;
@@ -153,9 +154,8 @@ pub struct CompoundFile {
             * = writeU32LE(buf.items, fat_off + i * 4, val);
         }
 
-        let difat: std.ArrayList(u32) = .empty;
-        errdefer difat.deinit(alloc);
-        try difat.append(alloc, 0);
+        let difat = ManagedVec<u32>.init(alloc);
+        try difat.push(0);
 
         const difat_sector_ids: std.ArrayList(u32) = .empty;
 
@@ -170,15 +170,15 @@ pub struct CompoundFile {
             try unalloc.writeTo(buf.items, dir_off + i * DIR_ENTRY_LEN);
         }
 
-        let dir_entries: std.ArrayList(DirEntry) = .empty;
+        let dir_entries = ManagedVec<DirEntry>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < dir_entries.items.len) : (k += 1) {
                 dir_entries.items[k].deinit(alloc);
             }
-            dir_entries.deinit(alloc);
+            dir_entries.deinit();
         }
-        try dir_entries.append(alloc, root_entry);
+        try dir_entries.push(root_entry);
 
         const sectors = try Sectors.initOwned(ver, buf);
         const allocator = try Allocator.init(alloc, sectors, difat_sector_ids, difat, fat, .Strict);
@@ -242,8 +242,8 @@ pub struct CompoundFile {
         const num_sectors = sectors.numSectors();
 
         const entries_per_sector = sector_len / 4;
-        let sector_buf = try alloc.alloc(u8, sector_len);
-        defer alloc.free(sector_buf);
+        let sector_buf = try unsafe { alloc.alloc(u8, sector_len) };
+        defer { unsafe { alloc.free(sector_buf); } }
 
         // 2. Read DIFAT (109 header entries + linked DIFAT sectors).
         let difat: std.ArrayList(u32) = .empty;
@@ -255,10 +255,10 @@ pub struct CompoundFile {
 
         let seen_difat: std.AutoHashMapUnmanaged(u32, u8) = .empty;
         defer seen_difat.deinit(alloc);
-        let difat_sector_ids: std.ArrayList(u32) = .empty;
+        let difat_sector_ids = ManagedVec<u32>.init(alloc);
         let difat_ids_owned = true;
         errdefer {
-            if (difat_ids_owned) difat_sector_ids.deinit(alloc);
+            if (difat_ids_owned) difat_sector_ids.deinit();
         }
 
         let current_difat_sector = header.first_difat_sector;
@@ -273,7 +273,7 @@ pub struct CompoundFile {
                 return CfbError.DuplicateSector;
             }
             try seen_difat.put(alloc, current_difat_sector, 1);
-            try difat_sector_ids.append(alloc, current_difat_sector);
+            try difat_sector_ids.push(current_difat_sector);
 
             try sectors.readSectorBytes(current_difat_sector, 0, sector_buf);
             let k: usize = 0;
@@ -311,10 +311,10 @@ pub struct CompoundFile {
         }
 
         // 3. Read FAT sectors listed in DIFAT.
-        let fat: std.ArrayList(u32) = .empty;
+        let fat = ManagedVec<u32>.init(alloc);
         let fat_owned = true;
         errdefer {
-            if (fat_owned) fat.deinit(alloc);
+            if (fat_owned) fat.deinit();
         }
         let seen_fat: std.AutoHashMapUnmanaged(u32, u8) = .empty;
         defer seen_fat.deinit(alloc);
@@ -336,7 +336,7 @@ pub struct CompoundFile {
             let k: usize = 0;
             while (k < entries_per_sector) : (k += 1) {
                 const fat_val = readU32LE(sector_buf, k * 4) ?? return CfbError.UnexpectedEof;
-                try fat.append(alloc, fat_val);
+                try fat.push(fat_val);
             }
         }
 
@@ -357,7 +357,7 @@ pub struct CompoundFile {
             * = fat.pop();
         }
         while (fat.items.len < (num_sectors as usize)) {
-            try fat.append(alloc, FREE_SECTOR);
+            try fat.push(FREE_SECTOR);
         }
 
         sectors_owned = false;
@@ -372,7 +372,7 @@ pub struct CompoundFile {
         }
 
         // 4. Read Directory chain.
-        let dir_entries: std.ArrayList(DirEntry) = .empty;
+        let dir_entries = ManagedVec<DirEntry>.init(alloc);
         let dir_entries_owned = true;
         errdefer {
             if (dir_entries_owned) {
@@ -380,7 +380,7 @@ pub struct CompoundFile {
                 while (k < dir_entries.items.len) : (k += 1) {
                     dir_entries.items[k].deinit(alloc);
                 }
-                dir_entries.deinit(alloc);
+                dir_entries.deinit();
             }
         }
 
@@ -418,7 +418,7 @@ pub struct CompoundFile {
                     header.version,
                     validation,
                 );
-                try dir_entries.append(alloc, de);
+                try dir_entries.push(de);
             }
             current_dir_sector = try allocator.next(current_dir_sector);
             dir_sector_count += 1;
@@ -434,10 +434,10 @@ pub struct CompoundFile {
         }
 
         // 5. Read MiniFAT chain.
-        let minifat: std.ArrayList(u32) = .empty;
+        let minifat = ManagedVec<u32>.init(alloc);
         let minifat_owned = true;
         errdefer {
-            if (minifat_owned) minifat.deinit(alloc);
+            if (minifat_owned) minifat.deinit();
         }
         {
             let chain = try directory.openChain(alloc, header.first_minifat_sector, .Fat);
@@ -447,14 +447,14 @@ pub struct CompoundFile {
             }
             const total_mf_bytes = chain.len() as usize;
             if (total_mf_bytes > 0) {
-                let mf_buf = try alloc.alloc(u8, total_mf_bytes);
-                defer alloc.free(mf_buf);
+                let mf_buf = try unsafe { alloc.alloc(u8, total_mf_bytes) };
+                defer { unsafe { alloc.free(mf_buf); } }
                 try chain.readExact(mf_buf);
                 const num_entries = total_mf_bytes / 4;
                 let k: usize = 0;
                 while (k < num_entries) : (k += 1) {
                     const mf_val = readU32LE(mf_buf, k * 4) ?? return CfbError.UnexpectedEof;
-                    try minifat.append(alloc, mf_val);
+                    try minifat.push(mf_val);
                 }
                 while (minifat.items.len > 0 && minifat.items[minifat.items.len - 1] == FREE_SECTOR) {
                     * = minifat.pop();
@@ -512,8 +512,8 @@ pub struct CompoundFile {
     /// Returns metadata for the root storage object (`"/"`).
     pub fn rootEntry(alloc: std.mem.Allocator): !Entry {
         const root = _.minialloc.rootDirEntry();
-        const root_path = try alloc.dupe(u8, "/");
-        errdefer alloc.free(root_path);
+        const root_path = try unsafe { alloc.dupe(u8, "/") };
+        errdefer { unsafe { alloc.free(root_path); } }
         return Entry.fromDirEntry(alloc, &root, root_path);
     }
 
@@ -522,7 +522,7 @@ pub struct CompoundFile {
         let names = try nameChainFromPath(alloc, path);
         defer names.deinit(alloc);
         const canon_path = try pathFromNameChain(alloc, names.items);
-        errdefer alloc.free(canon_path);
+        errdefer { unsafe { alloc.free(canon_path); } }
         const stream_id = (try _.minialloc.streamIdForNameChain(alloc, names.items)) ?? return CfbError.NotFound;
         const de = _.minialloc.dirEntry(stream_id);
         return Entry.fromDirEntry(alloc, &de, canon_path);
@@ -573,7 +573,7 @@ pub struct CompoundFile {
         let names = try nameChainFromPath(alloc, path);
         defer names.deinit(alloc);
         const canon_path = try pathFromNameChain(alloc, names.items);
-        defer alloc.free(canon_path);
+        defer { unsafe { alloc.free(canon_path); } }
         const stream_id = (try _.minialloc.streamIdForNameChain(alloc, names.items)) ?? return CfbError.NotFound;
         const de = _.minialloc.dirEntry(stream_id);
         if (de.obj_type == .Stream) {
@@ -599,7 +599,7 @@ pub struct CompoundFile {
         else
             names.items;
         const parent_path = try pathFromNameChain(alloc, parent_slice);
-        defer alloc.free(parent_path);
+        defer { unsafe { alloc.free(parent_path); } }
         return _.collectEntries(alloc, .Preorder, parent_path, stream_id);
     }
 
@@ -611,7 +611,7 @@ pub struct CompoundFile {
     ): !void {
         let cur = start_id;
         while (cur != NO_STREAM) {
-            const pcopy = try alloc.dupe(u8, parent_path);
+            const pcopy = try unsafe { alloc.dupe(u8, parent_path) };
             try stack.append(alloc, WalkFrame{
                 parent_path: pcopy,
                 stream_id: cur,
@@ -627,19 +627,19 @@ pub struct CompoundFile {
         base_parent_path: string,
         start_id: u32,
     ): !Entries {
-        let result: std.ArrayList(Entry) = .empty;
+        let result = ManagedVec<Entry>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < result.items.len) : (k += 1) {
                 result.items[k].deinit(alloc);
             }
-            result.deinit(alloc);
+            result.deinit();
         }
         let stack: std.ArrayList(WalkFrame) = .empty;
         defer {
             let k: usize = 0;
             while (k < stack.items.len) : (k += 1) {
-                alloc.free(stack.items[k].parent_path);
+                unsafe { alloc.free(stack.items[k].parent_path); }
             }
             stack.deinit(alloc);
         }
@@ -649,7 +649,7 @@ pub struct CompoundFile {
                 try _.stackLeftSpine(alloc, &stack, base_parent_path, start_id);
             },
             .Preorder => {
-                const pcopy = try alloc.dupe(u8, base_parent_path);
+                const pcopy = try unsafe { alloc.dupe(u8, base_parent_path) };
                 try stack.append(alloc, WalkFrame{
                     parent_path: pcopy,
                     stream_id: start_id,
@@ -660,13 +660,13 @@ pub struct CompoundFile {
 
         while (stack.items.len > 0) {
             const frame = stack.pop().?;
-            defer alloc.free(frame.parent_path);
+            defer { unsafe { alloc.free(frame.parent_path); } }
             const de = _.minialloc.dirEntry(frame.stream_id);
             const full_path = if (de.obj_type == .Root)
-                try alloc.dupe(u8, "/")
+                try unsafe { alloc.dupe(u8, "/") }
             else
                 try joinPath(alloc, frame.parent_path, de.name);
-            errdefer alloc.free(full_path);
+            errdefer { unsafe { alloc.free(full_path); } }
 
             if (frame.visit_siblings && de.right_sibling != NO_STREAM) {
                 try _.stackLeftSpine(alloc, &stack, frame.parent_path, de.right_sibling);
@@ -676,7 +676,7 @@ pub struct CompoundFile {
             }
 
             const entry_item = try Entry.fromDirEntry(alloc, &de, full_path);
-            try result.append(alloc, entry_item);
+            try result.push(entry_item);
         }
 
         return Entries.fromList(alloc, result);
@@ -716,7 +716,7 @@ pub struct CompoundFile {
         let length: usize = 1;
         while (length < (names.items.len + 1)) : (length += 1) {
             const prefix = try pathFromNameChain(_.alloc, names.items[0..length]);
-            defer _.alloc.free(prefix);
+            defer { unsafe { _.alloc.free(prefix); } }
             if (_.isStorage(prefix)) continue;
             try _.createStorage(prefix);
         }

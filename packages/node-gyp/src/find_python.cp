@@ -2,6 +2,8 @@
 // Pure-CP port of node-gyp `lib/find-python.js` PythonFinder.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Logger, SemverTriple, parseSemver, semverGte } from "./log_util.cp";
 
@@ -34,7 +36,7 @@ pub struct PythonFindResult {
     pub errorSummary: []u8 = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.errorSummary.len > 0) alloc.free(_.errorSummary);
+        if (_.errorSummary.len > 0) unsafe { alloc.free(_.errorSummary); }
     }
 }
 
@@ -201,19 +203,18 @@ pub struct PythonFinder {
 
     /// Format actionable error message matching node-gyp PythonFinder `fail()`.
     pub fn formatFailureReport(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "Could not find any Python installation to use (requires >= 3.8.0).\n");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("Could not find any Python installation to use (requires >= 3.8.0).\n");
         let i: usize = 0;
         while (i < _.failures.items.len) {
-            try out.appendSlice(alloc, "  - ");
-            try out.appendSlice(alloc, _.failures.items[i].candidate);
-            try out.appendSlice(alloc, ": ");
-            try out.appendSlice(alloc, _.failures.items[i].reason);
-            try out.append(alloc, '\n');
+            try out.appendSlice("  - ");
+            try out.appendSlice(_.failures.items[i].candidate);
+            try out.appendSlice(": ");
+            try out.appendSlice(_.failures.items[i].reason);
+            try out.appendByte('\n');
             i += 1;
         }
-        try out.appendSlice(alloc, "Set the PYTHON environment variable or pass --python=/path/to/python3.");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice("Set the PYTHON environment variable or pass --python=/path/to/python3.");
+        return out.toOwnedSlice();
     }
 }

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isSpace, isDigit, hexVal } from "cap:ascii";
 import {
     SerovalConstant, SerovalNodeType, ObjectFlag, WellKnownSymbol,
@@ -35,24 +37,23 @@ struct JsonCursor {
         _.skipWs();
         if (_.pos >= _.src.len || _.src[_.pos] != '"') return error.MalformedNode;
         _.pos += 1;
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
-            if (c == '"') return try buf.toOwnedSlice(allocator);
+            if (c == '"') return try buf.toOwnedSlice();
             if (c == '\\') {
                 if (_.pos >= _.src.len) return error.MalformedNode;
                 const esc = _.src[_.pos];
                 _.pos += 1;
-                if (esc == '"') try buf.append(allocator, '"')
-                else if (esc == '\\') try buf.append(allocator, '\\')
-                else if (esc == '/') try buf.append(allocator, '/')
-                else if (esc == 'n') try buf.append(allocator, '\n')
-                else if (esc == 'r') try buf.append(allocator, '\r')
-                else if (esc == 't') try buf.append(allocator, '\t')
-                else if (esc == 'b') try buf.append(allocator, 0x08)
-                else if (esc == 'f') try buf.append(allocator, 0x0C)
+                if (esc == '"') try buf.appendByte('"')
+                else if (esc == '\\') try buf.appendByte('\\')
+                else if (esc == '/') try buf.appendByte('/')
+                else if (esc == 'n') try buf.appendByte('\n')
+                else if (esc == 'r') try buf.appendByte('\r')
+                else if (esc == 't') try buf.appendByte('\t')
+                else if (esc == 'b') try buf.appendByte(0x08)
+                else if (esc == 'f') try buf.appendByte(0x0C)
                 else if (esc == 'u') {
                     if (_.pos + 4 > _.src.len) return error.MalformedNode;
                     const h0 = hexVal(_.src[_.pos]) ?? return error.MalformedNode;
@@ -62,18 +63,18 @@ struct JsonCursor {
                     _.pos += 4;
                     const cp: u16 = (@as(u16, h0) << 12) | (@as(u16, h1) << 8) | (@as(u16, h2) << 4) | @as(u16, h3);
                     if (cp < 0x80) {
-                        try buf.append(allocator, @intCast(cp));
+                        try buf.appendByte(@intCast(cp));
                     } else if (cp < 0x800) {
-                        try buf.append(allocator, @intCast(0xC0 | (cp >> 6)));
-                        try buf.append(allocator, @intCast(0x80 | (cp & 0x3F)));
+                        try buf.appendByte(@intCast(0xC0 | (cp >> 6)));
+                        try buf.appendByte(@intCast(0x80 | (cp & 0x3F)));
                     } else {
-                        try buf.append(allocator, @intCast(0xE0 | (cp >> 12)));
-                        try buf.append(allocator, @intCast(0x80 | ((cp >> 6) & 0x3F)));
-                        try buf.append(allocator, @intCast(0x80 | (cp & 0x3F)));
+                        try buf.appendByte(@intCast(0xE0 | (cp >> 12)));
+                        try buf.appendByte(@intCast(0x80 | ((cp >> 6) & 0x3F)));
+                        try buf.appendByte(@intCast(0x80 | (cp & 0x3F)));
                     }
                 } else return error.MalformedNode;
             } else {
-                try buf.append(allocator, c);
+                try buf.appendByte(c);
             }
         }
         return error.MalformedNode;
@@ -173,7 +174,7 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
     if (cur.peek() != '}') {
         while (true) {
             const key = try cur.parseStringAlloc(allocator);
-            defer allocator.free(key);
+            defer { unsafe { allocator.free(key); } }
             try cur.consume(':');
             cur.skipWs();
 
@@ -187,7 +188,7 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
             } else if (std.mem.eql(u8, key, "s")) {
                 if (cur.peek() == '"') {
                     const s = try cur.parseStringAlloc(allocator);
-                    if (node.owned_s && node.s_str.len > 0) allocator.free(node.s_str);
+                    if (node.owned_s && node.s_str.len > 0) unsafe { allocator.free(node.s_str); }
                     node.s_str = s;
                     node.owned_s = s.len > 0;
                 } else {
@@ -196,7 +197,7 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
             } else if (std.mem.eql(u8, key, "c")) {
                 if (cur.peek() == '"') {
                     const s = try cur.parseStringAlloc(allocator);
-                    if (node.owned_c && node.c_str.len > 0) allocator.free(node.c_str);
+                    if (node.owned_c && node.c_str.len > 0) unsafe { allocator.free(node.c_str); }
                     node.c_str = s;
                     node.owned_c = s.len > 0;
                 } else {
@@ -204,7 +205,7 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
                 }
             } else if (std.mem.eql(u8, key, "m")) {
                 const s = try cur.parseStringAlloc(allocator);
-                if (node.owned_m && node.m_str.len > 0) allocator.free(node.m_str);
+                if (node.owned_m && node.m_str.len > 0) unsafe { allocator.free(node.m_str); }
                 node.m_str = s;
                 node.owned_m = s.len > 0;
             } else if (std.mem.eql(u8, key, "b")) {
@@ -230,26 +231,25 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
                 try cur.consume(']');
             } else if (std.mem.eql(u8, key, "p")) {
                 try cur.consume('{');
-                let keys_list: std.ArrayList([]u8) = .empty;
+                let keys_list = ManagedVec<[]u8>.init(allocator);
                 defer {
                     let ki: usize = 0;
-                    while (ki < keys_list.items.len) : (ki += 1) allocator.free(keys_list.items[ki]);
-                    keys_list.deinit(allocator);
+                    while (ki < keys_list.items.len) : (ki += 1) unsafe { allocator.free(keys_list.items[ki]); }
+                    keys_list.deinit();
                 }
-                let vals_list: std.ArrayList(usize) = .empty;
-                defer vals_list.deinit(allocator);
+                let vals_list = ManagedVec<usize>.init(allocator);
                 cur.skipWs();
                 if (cur.peek() != '}') {
                     while (true) {
                         const pk = try cur.parseStringAlloc(allocator);
-                        defer allocator.free(pk);
+                        defer { unsafe { allocator.free(pk); } }
                         try cur.consume(':');
                         if (std.mem.eql(u8, pk, "k")) {
                             try cur.consume('[');
                             cur.skipWs();
                             if (cur.peek() != ']') {
                                 while (true) {
-                                    try keys_list.append(allocator, try cur.parseStringAlloc(allocator));
+                                    try keys_list.push(try cur.parseStringAlloc(allocator));
                                     cur.skipWs();
                                     if (cur.peek() == ',') { cur.pos += 1; continue; }
                                     break;
@@ -261,7 +261,7 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
                             cur.skipWs();
                             if (cur.peek() != ']') {
                                 while (true) {
-                                    try vals_list.append(allocator, try parseNodeFromCursor(allocator, cur, arena, depth + 1));
+                                    try vals_list.push(try parseNodeFromCursor(allocator, cur, arena, depth + 1));
                                     cur.skipWs();
                                     if (cur.peek() == ',') { cur.pos += 1; continue; }
                                     break;
@@ -281,28 +281,26 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
                 let pi: usize = 0;
                 while (pi < keys_list.items.len) : (pi += 1) {
                     try node.p_props.append(allocator, NodeProp{
-                        key: try allocator.dupe(u8, keys_list.items[pi]),
+                        key: try unsafe { allocator.dupe(u8, keys_list.items[pi]) },
                         value_node: vals_list.items[pi],
                     });
                 }
             } else if (std.mem.eql(u8, key, "e")) {
                 try cur.consume('{');
-                let k_nodes: std.ArrayList(usize) = .empty;
-                defer k_nodes.deinit(allocator);
-                let v_nodes: std.ArrayList(usize) = .empty;
-                defer v_nodes.deinit(allocator);
+                let k_nodes = ManagedVec<usize>.init(allocator);
+                let v_nodes = ManagedVec<usize>.init(allocator);
                 cur.skipWs();
                 if (cur.peek() != '}') {
                     while (true) {
                         const ek = try cur.parseStringAlloc(allocator);
-                        defer allocator.free(ek);
+                        defer { unsafe { allocator.free(ek); } }
                         try cur.consume(':');
                         if (std.mem.eql(u8, ek, "k")) {
                             try cur.consume('[');
                             cur.skipWs();
                             if (cur.peek() != ']') {
                                 while (true) {
-                                    try k_nodes.append(allocator, try parseNodeFromCursor(allocator, cur, arena, depth + 1));
+                                    try k_nodes.push(try parseNodeFromCursor(allocator, cur, arena, depth + 1));
                                     cur.skipWs();
                                     if (cur.peek() == ',') { cur.pos += 1; continue; }
                                     break;
@@ -314,7 +312,7 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
                             cur.skipWs();
                             if (cur.peek() != ']') {
                                 while (true) {
-                                    try v_nodes.append(allocator, try parseNodeFromCursor(allocator, cur, arena, depth + 1));
+                                    try v_nodes.push(try parseNodeFromCursor(allocator, cur, arena, depth + 1));
                                     cur.skipWs();
                                     if (cur.peek() == ',') { cur.pos += 1; continue; }
                                     break;
@@ -382,7 +380,7 @@ fn parseNodeFromCursor(allocator: std.mem.Allocator, cur: *JsonCursor, arena: *N
 
     if (node.t == SerovalNodeType.Error || node.t == SerovalNodeType.AggregateError) {
         // In JSON format, 'c' holds error name string, swap into s_str
-        if (node.owned_s && node.s_str.len > 0) allocator.free(node.s_str);
+        if (node.owned_s && node.s_str.len > 0) unsafe { allocator.free(node.s_str); }
         node.s_str = node.c_str;
         node.owned_s = node.owned_c;
         node.c_str = "";
@@ -402,7 +400,7 @@ pub fn parseJsonTree(allocator: std.mem.Allocator, json_str: []const u8): !Parse
     if (cur.peek() != '}') {
         while (true) {
             const key = try cur.parseStringAlloc(allocator);
-            defer allocator.free(key);
+            defer { unsafe { allocator.free(key); } }
             try cur.consume(':');
             if (std.mem.eql(u8, key, "f")) {
                 tree.features = @intCast(try cur.parseUsize());

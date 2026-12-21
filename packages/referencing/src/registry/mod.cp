@@ -83,10 +83,10 @@ pub struct RegistryBuilder {
     pub fn deinit(*_) {
         for (item of _.pending.items) {
             if (item.uri.len > 0) {
-                _.allocator.free(item.uri);
+                unsafe { _.allocator.free(item.uri); }
             }
             if (item.json_text.len > 0) {
-                _.allocator.free(item.json_text);
+                unsafe { _.allocator.free(item.json_text); }
             }
         }
         _.pending.deinit(_.allocator);
@@ -130,7 +130,7 @@ pub struct RegistryBuilder {
             return VoidResult.failure(parsed.err);
         }
         _.pending.append(_.allocator, PendingResource.fromResource(parsed.value, resource)) catch {
-            _.allocator.free(parsed.value);
+            unsafe { _.allocator.free(parsed.value); }
             return VoidResult.failure(RefError.outOfMemory());
         };
         return VoidResult.success();
@@ -154,7 +154,7 @@ pub struct RegistryBuilder {
             return VoidResult.failure(parsed.err);
         }
         _.pending.append(_.allocator, PendingResource.fromValue(parsed.value, value)) catch {
-            _.allocator.free(parsed.value);
+            unsafe { _.allocator.free(parsed.value); }
             return VoidResult.failure(RefError.outOfMemory());
         };
         return VoidResult.success();
@@ -167,13 +167,13 @@ pub struct RegistryBuilder {
         if (parsed.isErr()) {
             return VoidResult.failure(parsed.err);
         }
-        const src_dup = _.allocator.dupe(u8, json_src) catch {
-            _.allocator.free(parsed.value);
+        const src_dup = unsafe { _.allocator.dupe(u8, json_src) } catch {
+            unsafe { _.allocator.free(parsed.value); }
             return VoidResult.failure(RefError.outOfMemory());
         };
         _.pending.append(_.allocator, PendingResource.fromJsonText(parsed.value, src_dup)) catch {
-            _.allocator.free(parsed.value);
-            _.allocator.free(src_dup);
+            unsafe { _.allocator.free(parsed.value); }
+            unsafe { _.allocator.free(src_dup); }
             return VoidResult.failure(RefError.outOfMemory());
         };
         return VoidResult.success();
@@ -186,13 +186,13 @@ pub struct RegistryBuilder {
         if (parsed.isErr()) {
             return VoidResult.failure(parsed.err);
         }
-        const src_dup = _.allocator.dupe(u8, json_src) catch {
-            _.allocator.free(parsed.value);
+        const src_dup = unsafe { _.allocator.dupe(u8, json_src) } catch {
+            unsafe { _.allocator.free(parsed.value); }
             return VoidResult.failure(RefError.outOfMemory());
         };
         _.pending.append(_.allocator, PendingResource.fromJsonTextWithDraft(parsed.value, src_dup, d)) catch {
-            _.allocator.free(parsed.value);
-            _.allocator.free(src_dup);
+            unsafe { _.allocator.free(parsed.value); }
+            unsafe { _.allocator.free(src_dup); }
             return VoidResult.failure(RefError.outOfMemory());
         };
         return VoidResult.success();
@@ -214,7 +214,7 @@ pub struct RegistryBuilder {
 
     /// Crawl all added resources, fetch external references, and build a prepared `Registry`.
     pub fn prepare(*_): RegistryResult {
-        let arena_ptr = _.allocator.create(std.heap.ArenaAllocator) catch {
+        let arena_ptr = unsafe { _.allocator.create(std.heap.ArenaAllocator) } catch {
             return RegistryResult.failure(RefError.outOfMemory());
         };
         arena_ptr.* = std.heap.ArenaAllocator.init(_.allocator);
@@ -232,14 +232,14 @@ pub struct RegistryBuilder {
         if (base := _.baseline) {
             const keys = base.index.resources.keysAlloc(_.allocator) catch {
                 arena_ptr.deinit();
-                _.allocator.destroy(arena_ptr);
+                unsafe { _.allocator.destroy(arena_ptr); }
                 return RegistryResult.failure(RefError.outOfMemory());
             };
-            defer _.allocator.free(keys);
+            defer { unsafe { _.allocator.free(keys); } }
             for (k of keys) {
                 state.markKnown(k) catch {
                     arena_ptr.deinit();
-                    _.allocator.destroy(arena_ptr);
+                    unsafe { _.allocator.destroy(arena_ptr); }
                     return RegistryResult.failure(RefError.outOfMemory());
                 };
             }
@@ -253,7 +253,7 @@ pub struct RegistryBuilder {
         );
         if (build_res.isErr()) {
             arena_ptr.deinit();
-            _.allocator.destroy(arena_ptr);
+            unsafe { _.allocator.destroy(arena_ptr); }
             return RegistryResult.failure(build_res.err);
         }
 
@@ -297,7 +297,7 @@ pub struct Registry {
 
     /// Create a prepared `Registry` pre-loaded with the built-in meta-schemas for a single `Draft`.
     pub static fn fromDraftMetaSchemas(allocator: std.mem.Allocator, d: Draft): RegistryResult {
-        let arena_ptr = allocator.create(std.heap.ArenaAllocator) catch {
+        let arena_ptr = unsafe { allocator.create(std.heap.ArenaAllocator) } catch {
             return RegistryResult.failure(RefError.outOfMemory());
         };
         arena_ptr.* = std.heap.ArenaAllocator.init(allocator);
@@ -308,7 +308,7 @@ pub struct Registry {
         const inj = injectBundledDraft(&state, d);
         if (inj.isErr()) {
             arena_ptr.deinit();
-            allocator.destroy(arena_ptr);
+            unsafe { allocator.destroy(arena_ptr); }
             return RegistryResult.failure(inj.err);
         }
 
@@ -336,7 +336,7 @@ pub struct Registry {
     pub fn containsResource(allocator: std.mem.Allocator, uri: []const u8): bool {
         const parsed = fromStr(allocator, trimTrailingHash(uri));
         if (parsed.isErr()) return false;
-        defer allocator.free(parsed.value);
+        defer { unsafe { allocator.free(parsed.value); } }
         return _.resourceByUri(parsed.value) != null;
     }
 
@@ -363,7 +363,7 @@ pub struct Registry {
                 if (canonical.isErr()) {
                     return AnchorResult.failure(canonical.err);
                 }
-                defer allocator.free(canonical.value);
+                defer { unsafe { allocator.free(canonical.value); } }
                 if (a := _.anchorExact(canonical.value, name)) {
                     return AnchorResult.success(a);
                 }
@@ -398,7 +398,7 @@ pub struct Registry {
                 if (!std.mem.eql(u8, id_str, uri)) {
                     const canonical = fromStr(allocator, id_str);
                     if (canonical.isOk()) {
-                        defer allocator.free(canonical.value);
+                        defer { unsafe { allocator.free(canonical.value); } }
                         try _.collectDynamicAnchorsInto(allocator, canonical.value, *out);
                     }
                 }
@@ -414,7 +414,7 @@ pub struct Registry {
         out: *std.ArrayList([]const u8),
     ): void! {
         const local = try _.index.dynamicAnchorNamesForUri(allocator, uri);
-        defer allocator.free(local);
+        defer { unsafe { allocator.free(local); } }
         for (name of local) {
             let exists = false;
             for (prev of out.items) {
@@ -459,7 +459,7 @@ pub struct Registry {
             if (spec_uri := declared) {
                 const parsed = fromStr(allocator, stripFragmentStr(spec_uri));
                 if (parsed.isOk()) {
-                    defer allocator.free(parsed.value);
+                    defer { unsafe { allocator.free(parsed.value); } }
                     if (res := _.resourceByUri(parsed.value)) {
                         const found = findVocabularies(allocator, res.contents);
                         if (found.isOk() && found.has_value) {

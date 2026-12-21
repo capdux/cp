@@ -51,7 +51,7 @@ pub struct DiffCopyPacket {
         return DiffCopyPacket {
             packet_type: DiffCopyPacketType.PacketStat,
             id: entry.id,
-            stat_path: try alloc.dupe(u8, entry.stat.path),
+            stat_path: try unsafe { alloc.dupe(u8, entry.stat.path) },
             stat_mode: entry.stat.mode.bits,
             stat_size: entry.stat.size,
             stat_mtime_ns: entry.stat.mod_time_ns,
@@ -83,7 +83,7 @@ pub struct DiffCopyPacket {
         return DiffCopyPacket {
             packet_type: DiffCopyPacketType.PacketData,
             id: entry_id,
-            data: if (chunk.len > 0) try alloc.dupe(u8, chunk) else [],
+            data: if (chunk.len > 0) try unsafe { alloc.dupe(u8, chunk) } else [],
         };
     }
 
@@ -99,13 +99,13 @@ pub struct DiffCopyPacket {
         return DiffCopyPacket {
             packet_type: DiffCopyPacketType.PacketErr,
             id: 0,
-            data: try alloc.dupe(u8, msg),
+            data: try unsafe { alloc.dupe(u8, msg) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (sp := _.stat_path) alloc.free(sp);
-        if (_.data.len > 0) alloc.free(_.data);
+        if (sp := _.stat_path) unsafe { alloc.free(sp); }
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
         _.stat_path = null;
         _.data = [];
     }
@@ -118,8 +118,8 @@ pub struct FileSyncDirSource {
     pub limits: WalkLimits,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.root_dir.len > 0) alloc.free(_.root_dir);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.root_dir.len > 0) unsafe { alloc.free(_.root_dir); }
         _.name = [];
         _.root_dir = [];
     }
@@ -187,7 +187,7 @@ pub struct DiffCopySession {
             try out.append(alloc, try DiffCopyPacket.errPacket(alloc, "failed to read file for DiffCopy"));
             return out;
         };
-        defer alloc.free(contents);
+        defer { unsafe { alloc.free(contents); } }
 
         let offset: usize = 0;
         while (offset < contents.len) {
@@ -236,15 +236,15 @@ pub struct FileSyncServer {
         let i: usize = 0;
         while (i < _.dirs.items.len) {
             if (std.mem.eql(u8, _.dirs.items[i].name, name)) {
-                alloc.free(_.dirs.items[i].root_dir);
-                _.dirs.items[i].root_dir = try alloc.dupe(u8, root_dir);
+                unsafe { alloc.free(_.dirs.items[i].root_dir); }
+                _.dirs.items[i].root_dir = try unsafe { alloc.dupe(u8, root_dir) };
                 return;
             }
             i += 1;
         }
         try _.dirs.append(alloc, FileSyncDirSource {
-            name: try alloc.dupe(u8, name),
-            root_dir: try alloc.dupe(u8, root_dir),
+            name: try unsafe { alloc.dupe(u8, name) },
+            root_dir: try unsafe { alloc.dupe(u8, root_dir) },
             limits: _.default_limits,
         });
     }

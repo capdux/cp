@@ -7,6 +7,8 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const ServerErrorCode = enum(u8) {
     UNKNOWN_TRANSPORT = 0,
     UNKNOWN_SID = 1,
@@ -56,37 +58,36 @@ pub const CookieOptions = struct {
 };
 
 pub fn serializeCookie(alloc: std.mem.Allocator, name: []const u8, value: []const u8, opts: CookieOptions): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, name);
-    try out.append(alloc, '=');
-    try out.appendSlice(alloc, value);
+    try out.appendSlice(name);
+    try out.appendByte('=');
+    try out.appendSlice(value);
 
     if (ma := opts.maxAge) {
         let buf: [32]u8 = undefined;
         const s = std.fmt.bufPrint(&buf, "; Max-Age={d}", .{ma}) catch "";
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
     if (dom := opts.domain) {
-        try out.appendSlice(alloc, "; Domain=");
-        try out.appendSlice(alloc, dom);
+        try out.appendSlice("; Domain=");
+        try out.appendSlice(dom);
     }
     if (p := opts.path) {
-        try out.appendSlice(alloc, "; Path=");
-        try out.appendSlice(alloc, p);
+        try out.appendSlice("; Path=");
+        try out.appendSlice(p);
     }
     if (opts.httpOnly) {
-        try out.appendSlice(alloc, "; HttpOnly");
+        try out.appendSlice("; HttpOnly");
     }
     if (opts.secure) {
-        try out.appendSlice(alloc, "; Secure");
+        try out.appendSlice("; Secure");
     }
     if (ss := opts.sameSite) {
-        try out.appendSlice(alloc, "; SameSite=");
-        try out.appendSlice(alloc, ss.toString());
+        try out.appendSlice("; SameSite=");
+        try out.appendSlice(ss.toString());
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub struct Base64Id {
@@ -118,8 +119,8 @@ pub struct Base64Id {
         raw[13] = @truncate(_.sequenceNumber >> 8);
         raw[14] = @truncate(_.sequenceNumber);
 
-        let out = try alloc.alloc(u8, 20);
-        errdefer alloc.free(out);
+        let out = try unsafe { alloc.alloc(u8, 20) };
+        errdefer { unsafe { alloc.free(out); } }
         const n = Base64.encode(out, raw[0..]);
         for (i of 0..n) {
             if (out[i] == '+') {
@@ -137,8 +138,8 @@ pub const HeaderKV = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -147,8 +148,8 @@ pub const QueryKV = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -173,13 +174,13 @@ pub struct ServerRequest {
 
         let req = ServerRequest{
             alloc: alloc,
-            method: try alloc.dupe(u8, method),
-            url: try alloc.dupe(u8, url),
-            path: try alloc.dupe(u8, path_part),
-            remoteAddress: try alloc.dupe(u8, remote),
+            method: try unsafe { alloc.dupe(u8, method) },
+            url: try unsafe { alloc.dupe(u8, url) },
+            path: try unsafe { alloc.dupe(u8, path_part) },
+            remoteAddress: try unsafe { alloc.dupe(u8, remote) },
             headers: .empty,
             query: .empty,
-            body: try alloc.dupe(u8, ""),
+            body: try unsafe { alloc.dupe(u8, "") },
             is_upgrade: false,
         };
         errdefer req.deinit();
@@ -189,14 +190,14 @@ pub struct ServerRequest {
             while (pair := it.next()) {
                 if (pair.len == 0) continue;
                 if (eq := std.mem.indexOfScalar(u8, pair, '=')) {
-                    const k = try alloc.dupe(u8, pair[0..eq]);
-                    errdefer alloc.free(k);
-                    const v = try alloc.dupe(u8, pair[eq + 1 ..]);
+                    const k = try unsafe { alloc.dupe(u8, pair[0..eq]) };
+                    errdefer { unsafe { alloc.free(k); } }
+                    const v = try unsafe { alloc.dupe(u8, pair[eq + 1 ..]) };
                     try req.query.append(alloc, .{ key: k, value: v });
                 } else {
-                    const k = try alloc.dupe(u8, pair);
-                    errdefer alloc.free(k);
-                    const v = try alloc.dupe(u8, "");
+                    const k = try unsafe { alloc.dupe(u8, pair) };
+                    errdefer { unsafe { alloc.free(k); } }
+                    const v = try unsafe { alloc.dupe(u8, "") };
                     try req.query.append(alloc, .{ key: k, value: v });
                 }
             }
@@ -205,11 +206,11 @@ pub struct ServerRequest {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.method);
-        _.alloc.free(_.url);
-        _.alloc.free(_.path);
-        _.alloc.free(_.remoteAddress);
-        _.alloc.free(_.body);
+        unsafe { _.alloc.free(_.method); }
+        unsafe { _.alloc.free(_.url); }
+        unsafe { _.alloc.free(_.path); }
+        unsafe { _.alloc.free(_.remoteAddress); }
+        unsafe { _.alloc.free(_.body); }
         for (*h of _.headers.items) h.deinit(_.alloc);
         _.headers.deinit(_.alloc);
         for (*q of _.query.items) q.deinit(_.alloc);
@@ -217,9 +218,9 @@ pub struct ServerRequest {
     }
 
     pub fn setHeader(*_, name: []const u8, value: []const u8): !void {
-        const k = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.headers.append(_.alloc, .{ name: k, value: v });
     }
 
@@ -238,8 +239,8 @@ pub struct ServerRequest {
     }
 
     pub fn setBody(*_, data: []const u8): !void {
-        _.alloc.free(_.body);
-        _.body = try _.alloc.dupe(u8, data);
+        unsafe { _.alloc.free(_.body); }
+        _.body = try unsafe { _.alloc.dupe(u8, data) };
     }
 
     pub fn protocolRevision(): u8 {
@@ -280,14 +281,14 @@ pub struct ServerResponse {
     pub fn setHeader(*_, name: []const u8, value: []const u8): !void {
         for (*h of _.headers.items) {
             if (std.ascii.eqlIgnoreCase(h.name, name)) {
-                _.alloc.free(h.value);
-                h.value = try _.alloc.dupe(u8, value);
+                unsafe { _.alloc.free(h.value); }
+                h.value = try unsafe { _.alloc.dupe(u8, value) };
                 return;
             }
         }
-        const k = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.headers.append(_.alloc, .{ name: k, value: v });
     }
 

@@ -59,26 +59,26 @@ pub struct WebSocketData {
     pub static fn text(alloc: std.mem.Allocator, content: []const u8): WebSocketData! {
         return WebSocketData {
             kind: WebSocketDataKind.Text,
-            payload: if (content.len > 0) try alloc.dupe(u8, content) else "",
+            payload: if (content.len > 0) try unsafe { alloc.dupe(u8, content) } else "",
         };
     }
 
     pub static fn binary(alloc: std.mem.Allocator, bytes: []const u8): WebSocketData! {
         return WebSocketData {
             kind: WebSocketDataKind.Binary,
-            payload: if (bytes.len > 0) try alloc.dupe(u8, bytes) else "",
+            payload: if (bytes.len > 0) try unsafe { alloc.dupe(u8, bytes) } else "",
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.payload.len > 0) alloc.free(_.payload);
+        if (_.payload.len > 0) unsafe { alloc.free(_.payload); }
         _.payload = "";
     }
 
     pub fn clone(alloc: std.mem.Allocator): WebSocketData! {
         return WebSocketData {
             kind: _.kind,
-            payload: if (_.payload.len > 0) try alloc.dupe(u8, _.payload) else "",
+            payload: if (_.payload.len > 0) try unsafe { alloc.dupe(u8, _.payload) } else "",
         };
     }
 
@@ -142,20 +142,20 @@ pub struct WebSocketCloseEvent {
     pub static fn init(alloc: std.mem.Allocator, code: u16, reason: []const u8): WebSocketCloseEvent! {
         return WebSocketCloseEvent {
             code: code,
-            reason: if (reason.len > 0) try alloc.dupe(u8, reason) else "",
+            reason: if (reason.len > 0) try unsafe { alloc.dupe(u8, reason) } else "",
             was_clean: code == 1000 || code == 1001,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.reason.len > 0) alloc.free(_.reason);
+        if (_.reason.len > 0) unsafe { alloc.free(_.reason); }
         _.reason = "";
     }
 
     pub fn clone(alloc: std.mem.Allocator): WebSocketCloseEvent! {
         return WebSocketCloseEvent {
             code: _.code,
-            reason: if (_.reason.len > 0) try alloc.dupe(u8, _.reason) else "",
+            reason: if (_.reason.len > 0) try unsafe { alloc.dupe(u8, _.reason) } else "",
             was_clean: _.was_clean,
         };
     }
@@ -177,14 +177,14 @@ pub struct WebSocketMessageEvent {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.data.deinit(alloc);
-        if (_.origin.len > 0) alloc.free(_.origin);
+        if (_.origin.len > 0) unsafe { alloc.free(_.origin); }
         _.origin = "";
     }
 
     pub fn clone(alloc: std.mem.Allocator): WebSocketMessageEvent! {
         return WebSocketMessageEvent {
             data: try _.data.clone(alloc),
-            origin: if (_.origin.len > 0) try alloc.dupe(u8, _.origin) else "",
+            origin: if (_.origin.len > 0) try unsafe { alloc.dupe(u8, _.origin) } else "",
             direction: _.direction,
             timestamp_ms: _.timestamp_ms,
         };
@@ -202,9 +202,9 @@ pub fn getMessageLength(data: *const WebSocketData): usize {
 pub fn truncateMessage(alloc: std.mem.Allocator, message: []const u8, max_len: usize): ([]u8)! {
     const limit = if (max_len == 0) WS_DEFAULT_TRUNCATE_LIMIT else max_len;
     if (message.len <= limit) {
-        return try alloc.dupe(u8, message);
+        return try unsafe { alloc.dupe(u8, message) };
     }
-    let out = try alloc.alloc(u8, limit + 3);
+    let out = try unsafe { alloc.alloc(u8, limit + 3) };
     std.mem.copyForwards(u8, out[0..limit], message[0..limit]);
     out[limit] = '.';
     out[limit + 1] = '.';
@@ -230,9 +230,9 @@ pub fn formatWebSocketLog(
     epoch_ms: u64,
 ): ([]u8)! {
     const ts = try formatTimestamp(alloc, epoch_ms, true);
-    defer alloc.free(ts);
+    defer { unsafe { alloc.free(ts); } }
     const pub_data = try getPublicData(alloc, data);
-    defer alloc.free(pub_data);
+    defer { unsafe { alloc.free(pub_data); } }
     return try std.fmt.allocPrint(
         alloc,
         "[MSW] {s} {s} {s} ({d}B) {s}",
@@ -252,11 +252,11 @@ pub struct WebSocketClientHandle {
     close_event: WebSocketCloseEvent? = null,
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8, url: []const u8, protocol: []const u8): WebSocketClientHandle! {
-        const id_dup = try alloc.dupe(u8, id);
-        errdefer alloc.free(id_dup);
-        const url_dup = try alloc.dupe(u8, url);
-        errdefer alloc.free(url_dup);
-        const proto_dup: []u8 = if (protocol.len > 0) try alloc.dupe(u8, protocol) else &.{};
+        const id_dup = try unsafe { alloc.dupe(u8, id) };
+        errdefer { unsafe { alloc.free(id_dup); } }
+        const url_dup = try unsafe { alloc.dupe(u8, url) };
+        errdefer { unsafe { alloc.free(url_dup); } }
+        const proto_dup: []u8 = if (protocol.len > 0) try unsafe { alloc.dupe(u8, protocol) } else &.{};
 
         return WebSocketClientHandle {
             id: id_dup,
@@ -270,9 +270,9 @@ pub struct WebSocketClientHandle {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.protocol.len > 0) alloc.free(_.protocol);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.protocol.len > 0) unsafe { alloc.free(_.protocol); }
         let i: usize = 0;
         while (i < _.sent_to_client.items.len) : (i += 1) {
             _.sent_to_client.items[i].deinit(alloc);
@@ -374,14 +374,14 @@ pub struct WebSocketServerHandle {
 
     pub static fn init(alloc: std.mem.Allocator, url: []const u8): WebSocketServerHandle! {
         return WebSocketServerHandle {
-            url: if (url.len > 0) try alloc.dupe(u8, url) else "",
+            url: if (url.len > 0) try unsafe { alloc.dupe(u8, url) } else "",
             connected: false,
             sent_to_server: .empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.url.len > 0) alloc.free(_.url);
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
         let i: usize = 0;
         while (i < _.sent_to_server.items.len) : (i += 1) {
             _.sent_to_server.items[i].deinit(alloc);
@@ -626,8 +626,8 @@ pub struct WebSocketHandler {
     pub static fn init(alloc: std.mem.Allocator, url_pattern: []const u8): WebSocketHandler! {
         const id = try createRequestId(alloc, g_ws_handler_counter);
         g_ws_handler_counter += 1;
-        errdefer alloc.free(id);
-        const pat = try alloc.dupe(u8, url_pattern);
+        errdefer { unsafe { alloc.free(id); } }
+        const pat = try unsafe { alloc.dupe(u8, url_pattern) };
 
         return WebSocketHandler {
             id: id,
@@ -646,7 +646,7 @@ pub struct WebSocketHandler {
     pub static fn initRegex(alloc: std.mem.Allocator, regex_pattern: []const u8, ignore_case: bool): WebSocketHandler! {
         const id = try createRequestId(alloc, g_ws_handler_counter);
         g_ws_handler_counter += 1;
-        errdefer alloc.free(id);
+        errdefer { unsafe { alloc.free(id); } }
         const rx = try SimpleRegex.compile(alloc, regex_pattern, ignore_case);
         const pat = try std.fmt.allocPrint(alloc, "/{s}/", .{ regex_pattern });
 
@@ -665,8 +665,8 @@ pub struct WebSocketHandler {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.url_pattern.len > 0) alloc.free(_.url_pattern);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.url_pattern.len > 0) unsafe { alloc.free(_.url_pattern); }
         if (rx := _.url_regex) {
             let owned = rx;
             owned.deinit(alloc);
@@ -678,7 +678,7 @@ pub struct WebSocketHandler {
         _.close_listeners.deinit(alloc);
         let i: usize = 0;
         while (i < _.logs.items.len) : (i += 1) {
-            alloc.free(_.logs.items[i]);
+            unsafe { alloc.free(_.logs.items[i]); }
         }
         _.logs.deinit(alloc);
         _.id = "";
@@ -709,11 +709,11 @@ pub struct WebSocketHandler {
 
         // Strip `/socket.io/` prefix per MSW WebSocketHandler.parse()
         const stripped_path = try stripSocketIoPrefix(alloc, parsed_client.pathname);
-        if (parsed_client.pathname.len > 0) alloc.free(parsed_client.pathname);
+        if (parsed_client.pathname.len > 0) unsafe { alloc.free(parsed_client.pathname); }
         parsed_client.pathname = stripped_path;
 
         const clean_client_url = try parsed_client.cleanUrl(alloc);
-        defer alloc.free(clean_client_url);
+        defer { unsafe { alloc.free(clean_client_url); } }
 
         if (_.is_regex) {
             if (rx := _.url_regex) {
@@ -723,7 +723,7 @@ pub struct WebSocketHandler {
         }
 
         const resolved_pattern = try resolveWebSocketUrl(alloc, _.url_pattern, base_url);
-        defer alloc.free(resolved_pattern);
+        defer { unsafe { alloc.free(resolved_pattern); } }
 
         return try matchRequestUrl(alloc, clean_client_url, resolved_pattern, base_url);
     }
@@ -743,7 +743,7 @@ pub struct WebSocketHandler {
 
         const client_id = try createRequestId(alloc, g_ws_client_counter);
         g_ws_client_counter += 1;
-        errdefer alloc.free(client_id);
+        errdefer { unsafe { alloc.free(client_id); } }
 
         const handle = try WebSocketClientHandle.init(alloc, client_id, client_url, protocol);
         try _.clients.addClient(alloc, handle);
@@ -865,10 +865,10 @@ pub struct WebSocketRoom {
     client_ids: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
         let i: usize = 0;
         while (i < _.client_ids.items.len) : (i += 1) {
-            alloc.free(_.client_ids.items[i]);
+            unsafe { alloc.free(_.client_ids.items[i]); }
         }
         _.client_ids.deinit(alloc);
         _.name = "";
@@ -884,7 +884,7 @@ pub struct WebSocketRoom {
 
     pub fn addClient(*_, alloc: std.mem.Allocator, client_id: []const u8): void! {
         if (_.hasClient(client_id)) return;
-        try _.client_ids.append(alloc, try alloc.dupe(u8, client_id));
+        try _.client_ids.append(alloc, try unsafe { alloc.dupe(u8, client_id) });
     }
 
     pub fn removeClient(*_, alloc: std.mem.Allocator, client_id: []const u8): bool {
@@ -892,7 +892,7 @@ pub struct WebSocketRoom {
         while (i < _.client_ids.items.len) : (i += 1) {
             if (bytesEq(_.client_ids.items[i], client_id)) {
                 const removed = _.client_ids.orderedRemove(i);
-                alloc.free(removed);
+                unsafe { alloc.free(removed); }
                 return true;
             }
         }
@@ -926,7 +926,7 @@ pub struct WebSocketRoomManager {
             }
         }
         let room = WebSocketRoom {
-            name: try alloc.dupe(u8, room_name),
+            name: try unsafe { alloc.dupe(u8, room_name) },
             client_ids: .empty,
         };
         errdefer room.deinit(alloc);
@@ -998,7 +998,7 @@ pub fn parseWebSocketProtocols(alloc: std.mem.Allocator, header_val: []const u8)
     errdefer {
         let j: usize = 0;
         while (j < out.items.len) : (j += 1) {
-            alloc.free(out.items[j]);
+            unsafe { alloc.free(out.items[j]); }
         }
         out.deinit(alloc);
     }
@@ -1008,7 +1008,7 @@ pub fn parseWebSocketProtocols(alloc: std.mem.Allocator, header_val: []const u8)
         const part = trim(header_val[pos..comma]);
         pos = if (comma < header_val.len) comma + 1 else header_val.len;
         if (part.len > 0) {
-            try out.append(alloc, try alloc.dupe(u8, part));
+            try out.append(alloc, try unsafe { alloc.dupe(u8, part) });
         }
     }
     return try out.toOwnedSlice(alloc);

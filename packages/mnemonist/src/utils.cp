@@ -808,8 +808,8 @@ pub fn radixSortU32(allocator: std.mem.Allocator, slice: []u32)! {
         insertionSort(u32, slice);
         return;
     }
-    const aux = try allocator.alloc(u32, slice.len);
-    defer allocator.free(aux);
+    const aux = try unsafe { allocator.alloc(u32, slice.len) };
+    defer { unsafe { allocator.free(aux); } }
 
     let src: []u32 = slice;
     let dst: []u32 = aux;
@@ -849,8 +849,8 @@ pub fn radixSortU64(allocator: std.mem.Allocator, slice: []u64)! {
         insertionSort(u64, slice);
         return;
     }
-    const aux = try allocator.alloc(u64, slice.len);
-    defer allocator.free(aux);
+    const aux = try unsafe { allocator.alloc(u64, slice.len) };
+    defer { unsafe { allocator.free(aux); } }
 
     let src: []u64 = slice;
     let dst: []u64 = aux;
@@ -889,7 +889,7 @@ pub fn radixSortU64(allocator: std.mem.Allocator, slice: []u64)! {
 
 /// Merge two sorted slices into a newly allocated sorted slice (ascending).
 pub fn mergeSortedSlices(comptime T: type, allocator: std.mem.Allocator, a: []const T, b: []const T): ([]T)! {
-    let out = try allocator.alloc(T, a.len + b.len);
+    let out = try unsafe { allocator.alloc(T, a.len + b.len) };
     let i: usize = 0;
     let j: usize = 0;
     let k: usize = 0;
@@ -922,7 +922,7 @@ pub fn mergeSortedSlicesBy(
     b: []const T,
     cmp: fn(T, T) i32,
 ): ([]T)! {
-    let out = try allocator.alloc(T, a.len + b.len);
+    let out = try unsafe { allocator.alloc(T, a.len + b.len) };
     let i: usize = 0;
     let j: usize = 0;
     let k: usize = 0;
@@ -1033,11 +1033,11 @@ pub fn kWayMerge(comptime T: type, allocator: std.mem.Allocator, lists: []const 
     while (l < lists.len) : (l += 1) {
         total += lists[l].len;
     }
-    if (total == 0) return try allocator.alloc(T, 0);
+    if (total == 0) return try unsafe { allocator.alloc(T, 0) };
 
-    let out = try allocator.alloc(T, total);
-    let cursors = try allocator.alloc(usize, lists.len);
-    defer allocator.free(cursors);
+    let out = try unsafe { allocator.alloc(T, total) };
+    let cursors = try unsafe { allocator.alloc(usize, lists.len) };
+    defer { unsafe { allocator.free(cursors); } }
     @memset(cursors, 0);
 
     let out_idx: usize = 0;
@@ -1071,8 +1071,8 @@ pub fn mergeSortBy(comptime T: type, allocator: std.mem.Allocator, slice: []T, c
         insertionSortBy(T, slice, cmp);
         return;
     }
-    let aux = try allocator.alloc(T, n);
-    defer allocator.free(aux);
+    let aux = try unsafe { allocator.alloc(T, n) };
+    defer { unsafe { allocator.free(aux); } }
 
     let width: usize = 1;
     while (width < n) : (width <<= 1) {
@@ -1145,7 +1145,7 @@ pub fn levenshteinDistance(a: []const u8, b: []const u8): usize {
     let heap_row: ([]usize)? = null;
     defer {
         if (hr := heap_row) {
-            std.heap.page_allocator.free(hr);
+            unsafe { std.heap.page_allocator.free(hr); }
         }
     }
 
@@ -1153,7 +1153,7 @@ pub fn levenshteinDistance(a: []const u8, b: []const u8): usize {
     if (m <= 256) {
         row = stack_row[0 .. m + 1];
     } else {
-        const allocated = std.heap.page_allocator.alloc(usize, m + 1) catch {
+        const allocated = unsafe { std.heap.page_allocator.alloc(usize, m + 1) } catch {
             return if (m > n) m else n;
         };
         heap_row = allocated;
@@ -1209,8 +1209,8 @@ pub fn damerauLevenshteinDistance(a: []const u8, b: []const u8): usize {
     const n = b.len;
     const cols = n + 1;
     const alloc = std.heap.page_allocator;
-    let mat = alloc.alloc(usize, (m + 1) * cols) catch return levenshteinDistance(a, b);
-    defer alloc.free(mat);
+    let mat = unsafe { alloc.alloc(usize, (m + 1) * cols) } catch return levenshteinDistance(a, b);
+    defer { unsafe { alloc.free(mat); } }
 
     let i: usize = 0;
     while (i <= m) : (i += 1) {

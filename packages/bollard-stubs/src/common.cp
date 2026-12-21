@@ -84,7 +84,7 @@ pub struct JsonBuffer {
         if (v := val) {
             try _.writeKey(alloc, key);
             const s = try std.fmt.allocPrint(alloc, "{d}", .{v});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try _.buf.appendSlice(alloc, s);
         }
     }

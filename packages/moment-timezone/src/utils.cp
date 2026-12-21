@@ -2,6 +2,8 @@
 // Ported from moment-timezone-utils.js (v0.6.6) with cap:time reuse
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { INF_UNTIL_MS, TzError, packBase60, packPopulation } from "./base60.cp";
 import { Country, UnpackedZone } from "./zone.cp";
 
@@ -110,35 +112,32 @@ pub fn validatePackData(source: UnpackedZone): void! {
 }
 
 pub fn packUntils(allocator: std.mem.Allocator, untils: []const f64): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (untils.len <= 1) return out.toOwnedSlice(allocator);
+    let out = OwnedBytes.init(allocator);
+    if (untils.len <= 1) return out.toOwnedSlice();
     let last: f64 = 0.0;
     let i: usize = 0;
     while (i + 1 < untils.len) : (i += 1) {
-        if (i > 0) try out.append(allocator, ' ');
+        if (i > 0) try out.appendByte(' ');
         const enc = try packBase60(allocator, @round((untils[i] - last) / 1000.0) / 60.0, 1);
-        defer allocator.free(enc);
-        try out.appendSlice(allocator, enc);
+        defer { unsafe { allocator.free(enc); } }
+        try out.appendSlice(enc);
         last = untils[i];
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn packAbbrsAndOffsets(allocator: std.mem.Allocator, source: UnpackedZone): ([]u8)! {
-    let abbrs = std.ArrayList([]const u8).empty;
-    defer abbrs.deinit(allocator);
-    let offsets = std.ArrayList([]u8).empty;
+    let abbrs = ManagedVec<[]const u8>.init(allocator);
+    let offsets = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (s of offsets.items) allocator.free(s);
-        offsets.deinit(allocator);
+        for (s of offsets.items) unsafe { allocator.free(s); }
+        offsets.deinit();
     }
-    let indices = std.ArrayList(u8).empty;
-    defer indices.deinit(allocator);
+    let indices = OwnedBytes.init(allocator);
     let key_map = std.StringHashMap(usize).init(allocator);
     defer {
         let it = key_map.keyIterator();
-        while (k := it.next()) allocator.free(k.*);
+        while (k := it.next()) unsafe { allocator.free(k.*); }
         key_map.deinit();
     }
 
@@ -147,61 +146,59 @@ pub fn packAbbrsAndOffsets(allocator: std.mem.Allocator, source: UnpackedZone): 
     while (i < source.abbrs.len) : (i += 1) {
         const key = try std.fmt.allocPrint(allocator, "{s}|{d}", .{ source.abbrs[i], source.offsets[i] });
         if (existing := key_map.get(key)) {
-            allocator.free(key);
+            unsafe { allocator.free(key); }
             const enc_idx = try packBase60(allocator, @as(f64, @floatFromInt(existing)), 0);
-            defer allocator.free(enc_idx);
-            try indices.appendSlice(allocator, enc_idx);
+            defer { unsafe { allocator.free(enc_idx); } }
+            try indices.appendSlice(enc_idx);
         } else {
             try key_map.put(key, next_index);
-            try abbrs.append(allocator, source.abbrs[i]);
-            try offsets.append(allocator, try packBase60(allocator, @round(source.offsets[i] * 60.0) / 60.0, 1));
+            try abbrs.push(source.abbrs[i]);
+            try offsets.push(try packBase60(allocator, @round(source.offsets[i] * 60.0) / 60.0, 1));
             const enc_idx = try packBase60(allocator, @as(f64, @floatFromInt(next_index)), 0);
-            defer allocator.free(enc_idx);
-            try indices.appendSlice(allocator, enc_idx);
+            defer { unsafe { allocator.free(enc_idx); } }
+            try indices.appendSlice(enc_idx);
             next_index += 1;
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let ai: usize = 0;
     while (ai < abbrs.items.len) : (ai += 1) {
-        if (ai > 0) try out.append(allocator, ' ');
-        try out.appendSlice(allocator, abbrs.items[ai]);
+        if (ai > 0) try out.appendByte(' ');
+        try out.appendSlice(abbrs.items[ai]);
     }
-    try out.append(allocator, '|');
+    try out.appendByte('|');
     let oi: usize = 0;
     while (oi < offsets.items.len) : (oi += 1) {
-        if (oi > 0) try out.append(allocator, ' ');
-        try out.appendSlice(allocator, offsets.items[oi]);
+        if (oi > 0) try out.appendByte(' ');
+        try out.appendSlice(offsets.items[oi]);
     }
-    try out.append(allocator, '|');
-    try out.appendSlice(allocator, indices.items);
-    return out.toOwnedSlice(allocator);
+    try out.appendByte('|');
+    try out.appendSlice(indices.items);
+    return out.toOwnedSlice();
 }
 
 pub fn pack(allocator: std.mem.Allocator, source: UnpackedZone): ([]u8)! {
     try validatePackData(source);
     const mid = try packAbbrsAndOffsets(allocator, source);
-    defer allocator.free(mid);
+    defer { unsafe { allocator.free(mid); } }
     const untils_str = try packUntils(allocator, source.untils);
-    defer allocator.free(untils_str);
+    defer { unsafe { allocator.free(untils_str); } }
     const pop_str = try packPopulation(allocator, source.population);
-    defer allocator.free(pop_str);
+    defer { unsafe { allocator.free(pop_str); } }
     return try std.fmt.allocPrint(allocator, "{s}|{s}|{s}|{s}", .{ source.name, mid, untils_str, pop_str });
 }
 
 pub fn packCountry(allocator: std.mem.Allocator, country: Country): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, country.name);
-    try out.append(allocator, '|');
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(country.name);
+    try out.appendByte('|');
     let idx: usize = 0;
     while (idx < country.zones.len) : (idx += 1) {
-        if (idx > 0) try out.append(allocator, ' ');
-        try out.appendSlice(allocator, country.zones[idx]);
+        if (idx > 0) try out.appendByte(' ');
+        try out.appendSlice(country.zones[idx]);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn f64SlicesEqual(a: []const f64, b: []const f64): bool {
@@ -233,11 +230,11 @@ pub struct LinkBundle {
     pub links: [][]u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.version);
+        unsafe { allocator.free(_.version); }
         for (*z of _.zones) z.deinit(allocator);
-        allocator.free(_.zones);
-        for (l of _.links) allocator.free(l);
-        allocator.free(_.links);
+        unsafe { allocator.free(_.zones); }
+        for (l of _.links) unsafe { allocator.free(l); }
+        unsafe { allocator.free(_.links); }
     }
 }
 
@@ -270,8 +267,8 @@ pub fn createLinks(
             }
         }
         if (!found) {
-            let new_g = std.ArrayList(usize).empty;
-            try new_g.append(allocator, i);
+            let new_g = ManagedVec<usize>.init(allocator);
+            try new_g.push(i);
             try groups.append(allocator, new_g);
         }
     }
@@ -283,10 +280,10 @@ pub fn createLinks(
     }
     let out_links = std.ArrayList([]u8).empty;
     errdefer {
-        for (l of out_links.items) allocator.free(l);
+        for (l of out_links.items) unsafe { allocator.free(l); }
         out_links.deinit(allocator);
     }
-    for (el of existing_links) try out_links.append(allocator, try allocator.dupe(u8, el));
+    for (el of existing_links) try out_links.append(allocator, try unsafe { allocator.dupe(u8, el) });
     for (g of groups.items) {
         const leader = input_zones[g.items[0]];
         try out_zones.append(allocator, try leader.clone(allocator));
@@ -297,7 +294,7 @@ pub fn createLinks(
     }
     std.mem.sort([]u8, out_links.items, {}, lessThanBytes);
     return LinkBundle{
-        .version = try allocator.dupe(u8, version),
+        .version = try unsafe { allocator.dupe(u8, version) },
         .zones = try out_zones.toOwnedSlice(allocator),
         .links = try out_links.toOwnedSlice(allocator),
     };
@@ -329,22 +326,22 @@ pub fn findStartAndEndIndex(untils: []const f64, start_in: i32, end_in: i32): st
 pub fn filterYears(allocator: std.mem.Allocator, source: UnpackedZone, start_year: i32, end_year: i32): UnpackedZone! {
     const range = findStartAndEndIndex(source.untils, start_year, end_year);
     const len = range.end - range.start;
-    const name_copy = try allocator.dupe(u8, source.name);
-    errdefer allocator.free(name_copy);
-    let abbrs = try allocator.alloc([]u8, len);
+    const name_copy = try unsafe { allocator.dupe(u8, source.name) };
+    errdefer { unsafe { allocator.free(name_copy); } }
+    let abbrs = try unsafe { allocator.alloc([]u8, len) };
     let filled: usize = 0;
     errdefer {
         let k: usize = 0;
-        while (k < filled) : (k += 1) allocator.free(abbrs[k]);
-        allocator.free(abbrs);
+        while (k < filled) : (k += 1) unsafe { allocator.free(abbrs[k]); }
+        unsafe { allocator.free(abbrs); }
     }
-    let offsets = try allocator.alloc(f64, len);
-    errdefer allocator.free(offsets);
-    let untils = try allocator.alloc(f64, len);
+    let offsets = try unsafe { allocator.alloc(f64, len) };
+    errdefer { unsafe { allocator.free(offsets); } }
+    let untils = try unsafe { allocator.alloc(f64, len) };
     let i: usize = 0;
     while (i < len) : (i += 1) {
         const src_i = range.start + i;
-        abbrs[i] = try allocator.dupe(u8, source.abbrs[src_i]);
+        abbrs[i] = try unsafe { allocator.dupe(u8, source.abbrs[src_i]) };
         filled += 1;
         offsets[i] = source.offsets[src_i];
         untils[i] = if (i + 1 == len) INF_UNTIL_MS else source.untils[src_i];
@@ -359,13 +356,13 @@ pub struct PackedBundle {
     pub countries: [][]u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.version);
-        for (z of _.zones) allocator.free(z);
-        allocator.free(_.zones);
-        for (l of _.links) allocator.free(l);
-        allocator.free(_.links);
-        for (c of _.countries) allocator.free(c);
-        allocator.free(_.countries);
+        unsafe { allocator.free(_.version); }
+        for (z of _.zones) unsafe { allocator.free(z); }
+        unsafe { allocator.free(_.zones); }
+        for (l of _.links) unsafe { allocator.free(l); }
+        unsafe { allocator.free(_.links); }
+        for (c of _.countries) unsafe { allocator.free(c); }
+        unsafe { allocator.free(_.countries); }
     }
 }
 
@@ -378,12 +375,12 @@ pub fn filterLinkPack(
     start_year: i32,
     end_year: i32,
 ): PackedBundle! {
-    let filtered = try allocator.alloc(UnpackedZone, input_zones.len);
+    let filtered = try unsafe { allocator.alloc(UnpackedZone, input_zones.len) };
     let filled: usize = 0;
     defer {
         let k: usize = 0;
         while (k < filled) : (k += 1) filtered[k].deinit(allocator);
-        allocator.free(filtered);
+        unsafe { allocator.free(filtered); }
     }
     let idx: usize = 0;
     while (idx < input_zones.len) : (idx += 1) {
@@ -393,12 +390,12 @@ pub fn filterLinkPack(
     let linked = try createLinks(allocator, version, filtered, input_links);
     defer linked.deinit(allocator);
 
-    let packed_zones = try allocator.alloc([]u8, linked.zones.len);
+    let packed_zones = try unsafe { allocator.alloc([]u8, linked.zones.len) };
     let pz: usize = 0;
     errdefer {
         let k: usize = 0;
-        while (k < pz) : (k += 1) allocator.free(packed_zones[k]);
-        allocator.free(packed_zones);
+        while (k < pz) : (k += 1) unsafe { allocator.free(packed_zones[k]); }
+        unsafe { allocator.free(packed_zones); }
     }
     let pi: usize = 0;
     while (pi < linked.zones.len) : (pi += 1) {
@@ -406,25 +403,25 @@ pub fn filterLinkPack(
         pz += 1;
     }
 
-    let links_copy = try allocator.alloc([]u8, linked.links.len);
+    let links_copy = try unsafe { allocator.alloc([]u8, linked.links.len) };
     let lc: usize = 0;
     errdefer {
         let k: usize = 0;
-        while (k < lc) : (k += 1) allocator.free(links_copy[k]);
-        allocator.free(links_copy);
+        while (k < lc) : (k += 1) unsafe { allocator.free(links_copy[k]); }
+        unsafe { allocator.free(links_copy); }
     }
     let li: usize = 0;
     while (li < linked.links.len) : (li += 1) {
-        links_copy[li] = try allocator.dupe(u8, linked.links[li]);
+        links_copy[li] = try unsafe { allocator.dupe(u8, linked.links[li]) };
         lc += 1;
     }
 
-    let packed_countries = try allocator.alloc([]u8, input_countries.len);
+    let packed_countries = try unsafe { allocator.alloc([]u8, input_countries.len) };
     let pc: usize = 0;
     errdefer {
         let k: usize = 0;
-        while (k < pc) : (k += 1) allocator.free(packed_countries[k]);
-        allocator.free(packed_countries);
+        while (k < pc) : (k += 1) unsafe { allocator.free(packed_countries[k]); }
+        unsafe { allocator.free(packed_countries); }
     }
     let ci: usize = 0;
     while (ci < input_countries.len) : (ci += 1) {
@@ -433,7 +430,7 @@ pub fn filterLinkPack(
     }
 
     return PackedBundle{
-        .version = try allocator.dupe(u8, version),
+        .version = try unsafe { allocator.dupe(u8, version) },
         .zones = packed_zones,
         .links = links_copy,
         .countries = packed_countries,

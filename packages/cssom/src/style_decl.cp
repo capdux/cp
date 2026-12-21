@@ -1,5 +1,7 @@
 // CSSOM CSSStyleDeclaration implementation
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { CssomError, isCssSpace, trimCss } from "./types.cp";
 
@@ -26,9 +28,9 @@ pub struct CSSStyleDeclaration {
 
     pub fn clear(*_) {
         for (i of 0.._.props.items.len) {
-            _.alloc.free(_.props.items[i].name);
-            _.alloc.free(_.props.items[i].value);
-            _.alloc.free(_.props.items[i].priority);
+            unsafe { _.alloc.free(_.props.items[i].name); }
+            unsafe { _.alloc.free(_.props.items[i].value); }
+            unsafe { _.alloc.free(_.props.items[i].priority); }
         }
         _.props.clearRetainingCapacity();
     }
@@ -63,22 +65,22 @@ pub struct CSSStyleDeclaration {
     pub fn setProperty(*_, name: []const u8, value: []const u8, priority: []const u8): void! {
         for (i of 0.._.props.items.len) {
             if (strEq(_.props.items[i].name, name)) {
-                const new_val = try _.alloc.dupe(u8, value);
-                errdefer _.alloc.free(new_val);
-                const new_pri = try _.alloc.dupe(u8, priority);
-                _.alloc.free(_.props.items[i].value);
-                _.alloc.free(_.props.items[i].priority);
+                const new_val = try unsafe { _.alloc.dupe(u8, value) };
+                errdefer { unsafe { _.alloc.free(new_val); } }
+                const new_pri = try unsafe { _.alloc.dupe(u8, priority) };
+                unsafe { _.alloc.free(_.props.items[i].value); }
+                unsafe { _.alloc.free(_.props.items[i].priority); }
                 _.props.items[i].value = new_val;
                 _.props.items[i].priority = new_pri;
                 return;
             }
         }
-        const n = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(n);
-        const v = try _.alloc.dupe(u8, value);
-        errdefer _.alloc.free(v);
-        const p = try _.alloc.dupe(u8, priority);
-        errdefer _.alloc.free(p);
+        const n = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(n); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
+        errdefer { unsafe { _.alloc.free(v); } }
+        const p = try unsafe { _.alloc.dupe(u8, priority) };
+        errdefer { unsafe { _.alloc.free(p); } }
         try _.props.append(_.alloc, StyleProperty { name: n, value: v, priority: p });
     }
 
@@ -86,32 +88,31 @@ pub struct CSSStyleDeclaration {
         for (i of 0.._.props.items.len) {
             if (strEq(_.props.items[i].name, name)) {
                 const removed = _.props.orderedRemove(i);
-                const prev_val = try alloc.dupe(u8, removed.value);
-                _.alloc.free(removed.name);
-                _.alloc.free(removed.value);
-                _.alloc.free(removed.priority);
+                const prev_val = try unsafe { alloc.dupe(u8, removed.value) };
+                unsafe { _.alloc.free(removed.name); }
+                unsafe { _.alloc.free(removed.value); }
+                unsafe { _.alloc.free(removed.priority); }
                 return prev_val;
             }
         }
-        return alloc.dupe(u8, "");
+        return unsafe { alloc.dupe(u8, "") };
     }
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (i of 0.._.props.items.len) {
-            if (i > 0) try buf.append(alloc, ' ');
+            if (i > 0) try buf.appendByte(' ');
             const prop = _.props.items[i];
-            try buf.appendSlice(alloc, prop.name);
-            try buf.appendSlice(alloc, ": ");
-            try buf.appendSlice(alloc, prop.value);
+            try buf.appendSlice(prop.name);
+            try buf.appendSlice(": ");
+            try buf.appendSlice(prop.value);
             if (prop.priority.len > 0) {
-                try buf.appendSlice(alloc, " !");
-                try buf.appendSlice(alloc, prop.priority);
+                try buf.appendSlice(" !");
+                try buf.appendSlice(prop.priority);
             }
-            try buf.append(alloc, ';');
+            try buf.appendByte(';');
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub fn setCssText(*_, text: []const u8): void! {
@@ -135,10 +136,8 @@ pub struct CSSStyleDeclaration {
 pub fn parseDeclarationsInto(decl: *CSSStyleDeclaration, text: []const u8): void! {
     let i: usize = 0;
     let state: u8 = 0; // 0 = name, 1 = value
-    let buf: std.ArrayList(u8) = .empty;
-    defer buf.deinit(decl.alloc);
-    let prop_name: std.ArrayList(u8) = .empty;
-    defer prop_name.deinit(decl.alloc);
+    let buf = OwnedBytes.init(decl.alloc);
+    let prop_name = OwnedBytes.init(decl.alloc);
     let priority: []const u8 = "";
     let paren_depth: usize = 0;
 
@@ -157,7 +156,7 @@ pub fn parseDeclarationsInto(decl: *CSSStyleDeclaration, text: []const u8): void
                 end += 1;
             }
             if (!closed) return if (quote == '"') CssomError.UnmatchedDoubleQuote else CssomError.UnmatchedSingleQuote;
-            try buf.appendSlice(decl.alloc, text[i..end]);
+            try buf.appendSlice(text[i..end]);
             i = end;
             continue;
         }
@@ -168,7 +167,7 @@ pub fn parseDeclarationsInto(decl: *CSSStyleDeclaration, text: []const u8): void
         }
         if (c == ':' && state == 0) {
             prop_name.clearRetainingCapacity();
-            try prop_name.appendSlice(decl.alloc, trimCss(buf.items));
+            try prop_name.appendSlice(trimCss(buf.items));
             buf.clearRetainingCapacity();
             state = 1;
             i += 1;
@@ -176,13 +175,13 @@ pub fn parseDeclarationsInto(decl: *CSSStyleDeclaration, text: []const u8): void
         }
         if (c == '(' && state == 1) {
             paren_depth += 1;
-            try buf.append(decl.alloc, c);
+            try buf.appendByte(c);
             i += 1;
             continue;
         }
         if (c == ')' && state == 1) {
             if (paren_depth > 0) paren_depth -= 1;
-            try buf.append(decl.alloc, c);
+            try buf.appendByte(c);
             i += 1;
             continue;
         }
@@ -203,9 +202,9 @@ pub fn parseDeclarationsInto(decl: *CSSStyleDeclaration, text: []const u8): void
             continue;
         }
         if (isCssSpace(c)) {
-            if (state == 1 && buf.items.len > 0) try buf.append(decl.alloc, c);
+            if (state == 1 && buf.items.len > 0) try buf.appendByte(c);
         } else {
-            try buf.append(decl.alloc, c);
+            try buf.appendByte(c);
         }
         i += 1;
     }

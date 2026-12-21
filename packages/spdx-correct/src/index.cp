@@ -1,5 +1,7 @@
 // Source: npm/spdx-correct@4.0.0 (jslicense/spdx-correct.js, Apache-2.0) | Upstream LOC: 386 -> CP LOC: 411 (106.5%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isValidSpdxExpression } from "../../spdx-expression-parse/src/index.cp";
 import { strEq, isSpace, isDigit, isAlpha } from "cap:ascii";
 
@@ -110,31 +112,30 @@ fn eqlIgnoreCase(a: []const u8, b: []const u8): bool {
 }
 
 fn replaceFirst(alloc: std.mem.Allocator, s: []const u8, needle: []const u8, repl: []const u8): []u8! {
-    if (needle.len == 0) return alloc.dupe(u8, s);
+    if (needle.len == 0) return unsafe { alloc.dupe(u8, s) };
     if (pos := std.mem.indexOf(u8, s, needle)) {
-        let out = try alloc.alloc(u8, s.len - needle.len + repl.len);
+        let out = try unsafe { alloc.alloc(u8, s.len - needle.len + repl.len) };
         @memcpy(out[0..pos], s[0..pos]);
         @memcpy(out[pos..(pos + repl.len)], repl);
         @memcpy(out[(pos + repl.len)..], s[(pos + needle.len)..]);
         return out;
     }
-    return alloc.dupe(u8, s);
+    return unsafe { alloc.dupe(u8, s) };
 }
 
 fn replaceWhitespaceRuns(alloc: std.mem.Allocator, s: []const u8, repl: []const u8): []u8! {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < s.len) {
         if (isSpace(s[i])) {
             while (i < s.len && isSpace(s[i])) i += 1;
-            try buf.appendSlice(alloc, repl);
+            try buf.appendSlice(repl);
         } else {
-            try buf.append(alloc, s[i]);
+            try buf.appendByte(s[i]);
             i += 1;
         }
     }
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 fn replaceVersionPrefix(alloc: std.mem.Allocator, s: []const u8, append_dot0: bool): []u8! {
@@ -155,7 +156,7 @@ fn replaceVersionPrefix(alloc: std.mem.Allocator, s: []const u8, append_dot0: bo
             }
         }
     }
-    return alloc.dupe(u8, s);
+    return unsafe { alloc.dupe(u8, s) };
 }
 
 fn replaceCommaSpaceDigit(alloc: std.mem.Allocator, s: []const u8, append_dot0: bool): []u8! {
@@ -168,7 +169,7 @@ fn replaceCommaSpaceDigit(alloc: std.mem.Allocator, s: []const u8, append_dot0: 
             return std.fmt.allocPrint(alloc, "{s}-{c}{s}{s}", .{ s[0..i], s[j], tail, s[(j + 1)..] });
         }
     }
-    return alloc.dupe(u8, s);
+    return unsafe { alloc.dupe(u8, s) };
 }
 
 fn replaceBsdVariant(alloc: std.mem.Allocator, s: []const u8, keywords: []const []const u8, repl: []const u8, include_kw: bool): []u8! {
@@ -188,54 +189,52 @@ fn replaceBsdVariant(alloc: std.mem.Allocator, s: []const u8, keywords: []const 
             return std.fmt.allocPrint(alloc, "{s}{s}{s}", .{ s[0..i], repl, s[j..] });
         }
     }
-    return alloc.dupe(u8, s);
+    return unsafe { alloc.dupe(u8, s) };
 }
 
 fn transformAttribution(alloc: std.mem.Allocator, s: []const u8, wrap_cc: bool): []u8! {
     let cur = try replaceFirst(alloc, s, "Attribution", "BY");
     let next = try replaceFirst(alloc, cur, "NonCommercial", "NC");
-    alloc.free(cur);
+    unsafe { alloc.free(cur); }
     cur = next;
     next = try replaceFirst(alloc, cur, "NoDerivatives", "ND");
-    alloc.free(cur);
+    unsafe { alloc.free(cur); }
     cur = next;
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let replaced_sp = false;
     for (i of 0..cur.len) {
         if (!replaced_sp && cur[i] == ' ' && i + 1 < cur.len && isDigit(cur[i + 1])) {
-            try buf.append(alloc, '-');
+            try buf.appendByte('-');
             replaced_sp = true;
         } else {
-            try buf.append(alloc, cur[i]);
+            try buf.appendByte(cur[i]);
         }
     }
-    alloc.free(cur);
-    cur = try buf.toOwnedSlice(alloc);
+    unsafe { alloc.free(cur); }
+    cur = try buf.toOwnedSlice();
     next = try replaceFirst(alloc, cur, " International", "");
-    alloc.free(cur);
+    unsafe { alloc.free(cur); }
     cur = next;
     next = try replaceFirst(alloc, cur, "International", "");
-    alloc.free(cur);
+    unsafe { alloc.free(cur); }
     if (!wrap_cc) return next;
-    defer alloc.free(next);
+    defer { unsafe { alloc.free(next); } }
     return std.fmt.allocPrint(alloc, "CC-{s}-4.0", .{next});
 }
 
 fn applyTransform(alloc: std.mem.Allocator, idx: usize, arg: []const u8): []u8! {
     if (idx == 0) {
-        let out = try alloc.dupe(u8, arg);
+        let out = try unsafe { alloc.dupe(u8, arg) };
         for (i of 0..out.len) out[i] = std.ascii.toUpper(out[i]);
         return out;
     } else if (idx == 1) {
-        return alloc.dupe(u8, trimSlice(arg));
+        return unsafe { alloc.dupe(u8, trimSlice(arg)) };
     } else if (idx == 2) {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (i of 0..arg.len) {
-            if (arg[i] != '.') try buf.append(alloc, arg[i]);
+            if (arg[i] != '.') try buf.appendByte(arg[i]);
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     } else if (idx == 3) {
         return replaceWhitespaceRuns(alloc, arg, "");
     } else if (idx == 4) {
@@ -251,16 +250,16 @@ fn applyTransform(alloc: std.mem.Allocator, idx: usize, arg: []const u8): []u8! 
     } else if (idx == 9) {
         return replaceVersionPrefix(alloc, arg, true);
     } else if (idx == 10) {
-        let out = try alloc.dupe(u8, arg);
+        let out = try unsafe { alloc.dupe(u8, arg) };
         if (out.len > 0) out[0] = std.ascii.toUpper(out[0]);
         return out;
     } else if (idx == 11) {
         return replaceFirst(alloc, arg, "/", "-");
     } else if (idx == 12) {
         const tmp = try replaceVersionPrefix(alloc, arg, false);
-        defer alloc.free(tmp);
+        defer { unsafe { alloc.free(tmp); } }
         if (tmp.len > 0 && isDigit(tmp[tmp.len - 1])) return std.fmt.allocPrint(alloc, "{s}.0", .{tmp});
-        return alloc.dupe(u8, tmp);
+        return unsafe { alloc.dupe(u8, tmp) };
     } else if (idx == 13) {
         if (std.mem.indexOf(u8, arg, "3.0") != null) return std.fmt.allocPrint(alloc, "{s}-or-later", .{arg});
         return std.fmt.allocPrint(alloc, "{s}-only", .{arg});
@@ -270,14 +269,14 @@ fn applyTransform(alloc: std.mem.Allocator, idx: usize, arg: []const u8): []u8! 
         if (arg.len > 0 && isDigit(arg[arg.len - 1])) {
             return std.fmt.allocPrint(alloc, "{s}-{c}.0", .{ arg[0..(arg.len - 1)], arg[arg.len - 1] });
         }
-        return alloc.dupe(u8, arg);
+        return unsafe { alloc.dupe(u8, arg) };
     } else if (idx == 16) {
         if (arg.len > 0 && isDigit(arg[arg.len - 1])) {
             let cut = arg.len - 1;
             if (cut > 0 && (arg[cut - 1] == '-' || arg[cut - 1] == ' ')) cut -= 1;
             return std.fmt.allocPrint(alloc, "{s}-{c}-Clause", .{ arg[0..cut], arg[arg.len - 1] });
         }
-        return alloc.dupe(u8, arg);
+        return unsafe { alloc.dupe(u8, arg) };
     } else if (idx == 17) {
         for (i of 0..arg.len) {
             if ((arg[i] == '-' || arg[i] == ' ') && i + 8 < arg.len &&
@@ -287,7 +286,7 @@ fn applyTransform(alloc: std.mem.Allocator, idx: usize, arg: []const u8): []u8! 
                 return std.fmt.allocPrint(alloc, "{s}-{c}-Clause{s}", .{ arg[0..i], arg[i + 8], arg[(i + 9)..] });
             }
         }
-        return alloc.dupe(u8, arg);
+        return unsafe { alloc.dupe(u8, arg) };
     } else if (idx == 18) {
         const kws: [3][]const u8 = ["Modified", "New", "Revised"];
         return replaceBsdVariant(alloc, arg, kws[0..], "BSD-3-Clause", false);
@@ -317,22 +316,22 @@ fn applyTransform(alloc: std.mem.Allocator, idx: usize, arg: []const u8): []u8! 
 fn validTransformation(alloc: std.mem.Allocator, identifier: []const u8): (([]u8)?)! {
     for (i of 0..27) {
         const raw = try applyTransform(alloc, @as(usize, @intCast(i)), identifier);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         const trimmed = trimSlice(raw);
         if (!strEq(trimmed, identifier) && valid(trimmed)) {
-            return try alloc.dupe(u8, trimmed);
+            return try unsafe { alloc.dupe(u8, trimmed) };
         }
     }
     return null;
 }
 
 fn validLastResort(alloc: std.mem.Allocator, identifier: []const u8): (([]u8)?)! {
-    let upper = try alloc.dupe(u8, identifier);
-    defer alloc.free(upper);
+    let upper = try unsafe { alloc.dupe(u8, identifier) };
+    defer { unsafe { alloc.free(upper); } }
     for (i of 0..upper.len) upper[i] = std.ascii.toUpper(upper[i]);
     for (i of 0..LAST_RESORTS.len) {
         if (std.mem.indexOf(u8, upper, LAST_RESORTS[i].pattern) != null) {
-            return try alloc.dupe(u8, LAST_RESORTS[i].replacement);
+            return try unsafe { alloc.dupe(u8, LAST_RESORTS[i].replacement) };
         }
     }
     return null;
@@ -344,7 +343,7 @@ fn anyCorrectionTransform(alloc: std.mem.Allocator, identifier: []const u8): (([
         if (std.mem.indexOf(u8, identifier, tr.pattern) != null) {
             const corrected = try replaceFirst(alloc, identifier, tr.pattern, tr.replacement);
             if (valid(corrected)) return corrected;
-            defer alloc.free(corrected);
+            defer { unsafe { alloc.free(corrected); } }
             if (res := try validTransformation(alloc, corrected)) return res;
         }
     }
@@ -356,7 +355,7 @@ fn anyCorrectionLastResort(alloc: std.mem.Allocator, identifier: []const u8): ((
         const tr = TRANSPOSITIONS[i];
         if (std.mem.indexOf(u8, identifier, tr.pattern) != null) {
             const corrected = try replaceFirst(alloc, identifier, tr.pattern, tr.replacement);
-            defer alloc.free(corrected);
+            defer { unsafe { alloc.free(corrected); } }
             if (res := try validLastResort(alloc, corrected)) return res;
         }
     }
@@ -380,12 +379,12 @@ pub fn upgradeGPLs(alloc: std.mem.Allocator, value: []const u8): []u8! {
     for (i of 0..later_list.len) {
         if (strEq(value, later_list[i])) return std.fmt.allocPrint(alloc, "{s}-or-later", .{value});
     }
-    return alloc.dupe(u8, value);
+    return unsafe { alloc.dupe(u8, value) };
 }
 
 fn postprocess(alloc: std.mem.Allocator, owned_val: []u8, upgrade: bool): []u8! {
     if (!upgrade) return owned_val;
-    defer alloc.free(owned_val);
+    defer { unsafe { alloc.free(owned_val); } }
     return upgradeGPLs(alloc, owned_val);
 }
 
@@ -393,11 +392,11 @@ pub fn spdxCorrect(alloc: std.mem.Allocator, identifier_in: []const u8, options:
     const identifier = trimSlice(identifier_in);
     if (identifier.len == 0) return SpdxCorrectError.InvalidArgument;
     if (valid(identifier)) {
-        return try postprocess(alloc, try alloc.dupe(u8, identifier), options.upgrade);
+        return try postprocess(alloc, try unsafe { alloc.dupe(u8, identifier) }, options.upgrade);
     }
     if (identifier[identifier.len - 1] == '+') {
         const no_plus = trimSlice(identifier[0..(identifier.len - 1)]);
-        if (valid(no_plus)) return try postprocess(alloc, try alloc.dupe(u8, no_plus), options.upgrade);
+        if (valid(no_plus)) return try postprocess(alloc, try unsafe { alloc.dupe(u8, no_plus) }, options.upgrade);
     }
     if (res := try validTransformation(alloc, identifier)) return try postprocess(alloc, res, options.upgrade);
     if (res := try anyCorrectionTransform(alloc, identifier)) return try postprocess(alloc, res, options.upgrade);

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Source: /data/dev/capsurf/vendor/parley/parley/src/layout/{mod,layout,line,line_break,alignment,data}.rs, builder.rs, context.rs, parley_engine/src/glyph.rs
 // Core inline text layout engine: LayoutContext, RangedBuilder, LineBreaker, and Layout.
 // Aligned with crates.io:parley 0.11.0.
@@ -325,12 +326,12 @@ pub struct Layout {
             for (*it of ln.items) {
                 switch (it) {
                     .GlyphRun => |*gr| {
-                        if (gr.glyphs.len > 0) _.alloc.free(gr.glyphs);
+                        if (gr.glyphs.len > 0) unsafe { _.alloc.free(gr.glyphs); }
                     },
                     .InlineBox => {},
                 }
             }
-            if (ln.items.len > 0) _.alloc.free(ln.items);
+            if (ln.items.len > 0) unsafe { _.alloc.free(ln.items); }
         }
         _.lines_list.clearRetainingCapacity();
         _.layout_width = 0.0;
@@ -343,7 +344,7 @@ pub struct Layout {
         _.clearLines();
         _.atoms.clearRetainingCapacity();
         if (_.text_buf.len > 0) {
-            _.alloc.free(_.text_buf);
+            unsafe { _.alloc.free(_.text_buf); }
             _.text_buf = [];
         }
         _.base_level = 0;
@@ -811,12 +812,12 @@ pub struct LineBreaker {
                 for (*it of line.items) {
                     switch (it) {
                         .GlyphRun => |*gr| {
-                            if (gr.glyphs.len > 0) _.layout.alloc.free(gr.glyphs);
+                            if (gr.glyphs.len > 0) unsafe { _.layout.alloc.free(gr.glyphs); }
                         },
                         .InlineBox => {},
                     }
                 }
-                if (line.items.len > 0) _.layout.alloc.free(line.items);
+                if (line.items.len > 0) unsafe { _.layout.alloc.free(line.items); }
                 _.done = true;
                 return YieldData{ MaxHeightExceeded: _.current_y };
             }
@@ -903,25 +904,23 @@ pub struct LineBreaker {
 
         // Visual BiDi reordering (UAX #9 L2) over non-trailing-whitespace atoms
         const vis_count = trimmed_end - start_idx;
-        let items_list: std.ArrayListUnmanaged(PositionedLayoutItem) = .empty;
-        errdefer items_list.deinit(alloc);
+        let items_list = ManagedVec<PositionedLayoutItem>.init(alloc);
 
         let pen_x = line_indent;
 
         if (vis_count > 0) {
-            let line_levels = try alloc.alloc(u8, vis_count);
-            defer alloc.free(line_levels);
+            let line_levels = try unsafe { alloc.alloc(u8, vis_count) };
+            defer { unsafe { alloc.free(line_levels); } }
             let li: usize = 0;
             while (li < vis_count) : (li += 1) {
                 line_levels[li] = atoms[start_idx + li].bidi_level;
             }
 
             const vis_order = try reorderVisualRuns(alloc, line_levels);
-            defer alloc.free(vis_order);
+            defer { unsafe { alloc.free(vis_order); } }
 
             // Build merged GlyphRuns and PositionedInlineBoxes in visual order
-            let glyph_buf: std.ArrayListUnmanaged(Glyph) = .empty;
-            defer glyph_buf.deinit(alloc);
+            let glyph_buf = ManagedVec<Glyph>.init(alloc);
             let active_run: GlyphRun? = null;
 
             let vi: usize = 0;
@@ -931,10 +930,10 @@ pub struct LineBreaker {
                     // Flush pending GlyphRun
                     if (ar := active_run) {
                         let finished = ar;
-                        const gslice = try alloc.alloc(Glyph, glyph_buf.items.len);
+                        const gslice = try unsafe { alloc.alloc(Glyph, glyph_buf.items.len) };
                         @memcpy(gslice, glyph_buf.items);
                         finished.glyphs = gslice;
-                        try items_list.append(alloc, PositionedLayoutItem{ GlyphRun: finished });
+                        try items_list.push(PositionedLayoutItem{ GlyphRun: finished });
                         glyph_buf.clearRetainingCapacity();
                         active_run = null;
                     }
@@ -947,7 +946,7 @@ pub struct LineBreaker {
                         max_ascent,
                         max_descent
                     );
-                    try items_list.append(alloc, PositionedLayoutItem{
+                    try items_list.push(PositionedLayoutItem{
                         InlineBox: PositionedInlineBox{
                             id: a.inline_box.id,
                             x: pen_x,
@@ -963,10 +962,10 @@ pub struct LineBreaker {
                     if (ar := active_run) {
                         if (!canMergeIntoRun(&ar, a)) {
                             let finished = ar;
-                            const gslice = try alloc.alloc(Glyph, glyph_buf.items.len);
+                            const gslice = try unsafe { alloc.alloc(Glyph, glyph_buf.items.len) };
                             @memcpy(gslice, glyph_buf.items);
                             finished.glyphs = gslice;
-                            try items_list.append(alloc, PositionedLayoutItem{ GlyphRun: finished });
+                            try items_list.push(PositionedLayoutItem{ GlyphRun: finished });
                             glyph_buf.clearRetainingCapacity();
                             active_run = null;
                         }
@@ -988,7 +987,7 @@ pub struct LineBreaker {
                     g.x = pen_x;
                     g.y = baseline;
                     g.advance = a.advance;
-                    try glyph_buf.append(alloc, g);
+                    try glyph_buf.push(g);
                     pen_x += a.advance;
                     active_run.?.advance += a.advance;
                 }
@@ -996,20 +995,20 @@ pub struct LineBreaker {
 
             if (ar := active_run) {
                 let finished = ar;
-                const gslice = try alloc.alloc(Glyph, glyph_buf.items.len);
+                const gslice = try unsafe { alloc.alloc(Glyph, glyph_buf.items.len) };
                 @memcpy(gslice, glyph_buf.items);
                 finished.glyphs = gslice;
-                try items_list.append(alloc, PositionedLayoutItem{ GlyphRun: finished });
+                try items_list.push(PositionedLayoutItem{ GlyphRun: finished });
                 glyph_buf.clearRetainingCapacity();
             }
         }
 
         const eff_advance = pen_x - line_indent;
-        const items_slice = try alloc.alloc(PositionedLayoutItem, items_list.items.len);
+        const items_slice = try unsafe { alloc.alloc(PositionedLayoutItem, items_list.items.len) };
         if (items_list.items.len > 0) {
             @memcpy(items_slice, items_list.items);
         }
-        items_list.deinit(alloc);
+        items_list.deinit();
 
         return Line{
             text_start: text_start,
@@ -1120,7 +1119,7 @@ pub struct RangedBuilder {
         layout.base_direction = _.base_direction;
 
         if (text.len > 0) {
-            const copy = try layout.alloc.alloc(u8, text.len);
+            const copy = try unsafe { layout.alloc.alloc(u8, text.len) };
             @memcpy(copy, text);
             layout.text_buf = copy;
         }

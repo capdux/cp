@@ -4,6 +4,8 @@
 // `tabled/src/iter/layout_iterator.rs`, and `tabled/src/grid/records/into_records/either_string.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     ANSI_RESET,
     ANSIBuf,
@@ -51,7 +53,7 @@ pub const EitherString = union(EitherStringTag) {
 
     /// Duplicates `s` into an owned `EitherString`.
     pub static fn dupe(alloc: std.mem.Allocator, s: []const u8): !EitherString {
-        const copy = try alloc.dupe(u8, s);
+        const copy = try unsafe { alloc.dupe(u8, s) };
         return EitherString { .Owned = copy };
     }
 
@@ -97,7 +99,7 @@ pub const EitherString = union(EitherStringTag) {
     /// Converts into an owned slice, allocating if currently borrowed.
     pub fn intoOwned(alloc: std.mem.Allocator): ![]u8 {
         switch (_) {
-            .Borrowed => |s| return try alloc.dupe(u8, s),
+            .Borrowed => |s| return try unsafe { alloc.dupe(u8, s) },
             .Owned => |s| return s,
         }
     }
@@ -106,7 +108,7 @@ pub const EitherString = union(EitherStringTag) {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .Owned => |s| {
-                alloc.free(s);
+                unsafe { alloc.free(s); }
                 _.* = EitherString { .Borrowed = "" };
             },
             .Borrowed => {},
@@ -285,11 +287,10 @@ pub fn splitAtWidth(text: []const u8, max_width: usize): SplitWidthResult {
 pub fn cutStr(alloc: std.mem.Allocator, text: []const u8, max_width: usize): ![]u8 {
     if (!containsAnsi(text)) {
         const sp = splitAtWidth(text, max_width);
-        return try alloc.dupe(u8, sp.left);
+        return try unsafe { alloc.dupe(u8, sp.left) };
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     let width: usize = 0;
@@ -300,7 +301,7 @@ pub fn cutStr(alloc: std.mem.Allocator, text: []const u8, max_width: usize): ![]
             const seq = scanAnsiSequence(text, i);
             if (seq > 0) {
                 const slice = text[i..i + seq];
-                try out.appendSlice(alloc, slice);
+                try out.appendSlice(slice);
                 if (std.mem.eql(u8, slice, ANSI_RESET)) {
                     ansi_open = false;
                 } else {
@@ -316,16 +317,16 @@ pub fn cutStr(alloc: std.mem.Allocator, text: []const u8, max_width: usize): ![]
         if (width + cw > max_width) {
             break;
         }
-        try out.appendSlice(alloc, text[i..i + decoded.len]);
+        try out.appendSlice(text[i..i + decoded.len]);
         width += cw;
         i += decoded.len;
     }
 
     if (ansi_open) {
-        try out.appendSlice(alloc, ANSI_RESET);
+        try out.appendSlice(ANSI_RESET);
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Returns the prefix of `text` up to `max_width` display columns, followed by `suffix`
@@ -339,7 +340,7 @@ pub fn truncateLine(
 ): ![]u8 {
     const lw = getLineWidth(line);
     if (lw <= max_width) {
-        return try alloc.dupe(u8, line);
+        return try unsafe { alloc.dupe(u8, line) };
     }
 
     const sw = getLineWidth(suffix);
@@ -347,7 +348,7 @@ pub fn truncateLine(
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
         const cut_suf = try cutStr(alloc, suffix, max_width);
-        defer alloc.free(cut_suf);
+        defer { unsafe { alloc.free(cut_suf); } }
         if (sc := suffix_color) {
             try sc.fmtWrapped(alloc, &out, cut_suf);
         } else {
@@ -358,7 +359,7 @@ pub fn truncateLine(
 
     const keep_w = max_width - sw;
     const prefix = try cutStr(alloc, line, keep_w);
-    defer alloc.free(prefix);
+    defer { unsafe { alloc.free(prefix); } }
 
     let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(alloc);
@@ -381,39 +382,36 @@ pub fn truncateMultiline(
     suffix: []const u8,
     suffix_color: ANSIStr?,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let it = getLines(text);
     let first = true;
     while (ln := it.next()) {
         if (!first) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         first = false;
         const truncated = try truncateLine(alloc, ln, max_width, suffix, suffix_color);
-        defer alloc.free(truncated);
-        try out.appendSlice(alloc, truncated);
+        defer { unsafe { alloc.free(truncated); } }
+        try out.appendSlice(truncated);
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Splits a string into chunks of at most `max_width` display columns (hard character wrap),
 /// preserving ANSI sequences across wrapped lines.
 pub fn wrapLineHard(alloc: std.mem.Allocator, line: []const u8, max_width: usize): ![]u8 {
     if (max_width == 0) {
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
     if (getLineWidth(line) <= max_width) {
-        return try alloc.dupe(u8, line);
+        return try unsafe { alloc.dupe(u8, line) };
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    let active_ansi: std.ArrayList(u8) = .empty;
-    defer active_ansi.deinit(alloc);
+    let active_ansi = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     let cur_w: usize = 0;
@@ -427,9 +425,9 @@ pub fn wrapLineHard(alloc: std.mem.Allocator, line: []const u8, max_width: usize
                 if (std.mem.eql(u8, esc, ANSI_RESET)) {
                     active_ansi.clearRetainingCapacity();
                 } else {
-                    try active_ansi.appendSlice(alloc, esc);
+                    try active_ansi.appendSlice(esc);
                 }
-                try out.appendSlice(alloc, esc);
+                try out.appendSlice(esc);
                 i += seq;
                 continue;
             }
@@ -440,38 +438,37 @@ pub fn wrapLineHard(alloc: std.mem.Allocator, line: []const u8, max_width: usize
 
         if (cur_w > 0 && cur_w + cw > max_width) {
             if (active_ansi.items.len > 0) {
-                try out.appendSlice(alloc, ANSI_RESET);
+                try out.appendSlice(ANSI_RESET);
             }
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             cur_w = 0;
             need_prefix = active_ansi.items.len > 0;
         }
 
         if (need_prefix) {
-            try out.appendSlice(alloc, active_ansi.items);
+            try out.appendSlice(active_ansi.items);
             need_prefix = false;
         }
 
-        try out.appendSlice(alloc, line[i..i + decoded.len]);
+        try out.appendSlice(line[i..i + decoded.len]);
         cur_w += cw;
         i += decoded.len;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Wraps a single line at word boundaries (`' '`, `'\t'`) up to `max_width` display columns.
 /// Words wider than `max_width` are hard-wrapped onto subsequent lines.
 pub fn wrapLineKeepWords(alloc: std.mem.Allocator, line: []const u8, max_width: usize): ![]u8 {
     if (max_width == 0) {
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
     if (getLineWidth(line) <= max_width) {
-        return try alloc.dupe(u8, line);
+        return try unsafe { alloc.dupe(u8, line) };
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let cur_w: usize = 0;
     let i: usize = 0;
@@ -514,13 +511,13 @@ pub fn wrapLineKeepWords(alloc: std.mem.Allocator, line: []const u8, max_width: 
 
         if (first_word_on_line) {
             if (word_w <= max_width) {
-                try out.appendSlice(alloc, word);
+                try out.appendSlice(word);
                 cur_w = word_w;
                 first_word_on_line = false;
             } else {
                 const hard = try wrapLineHard(alloc, word, max_width);
-                defer alloc.free(hard);
-                try out.appendSlice(alloc, hard);
+                defer { unsafe { alloc.free(hard); } }
+                try out.appendSlice(hard);
                 // Find width of last line of `hard`
                 let last_w: usize = 0;
                 let lit = getLines(hard);
@@ -534,19 +531,19 @@ pub fn wrapLineKeepWords(alloc: std.mem.Allocator, line: []const u8, max_width: 
             const sep_w: usize = if (had_space) 1 else 0;
             if (cur_w + sep_w + word_w <= max_width) {
                 if (had_space) {
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                 }
-                try out.appendSlice(alloc, word);
+                try out.appendSlice(word);
                 cur_w += sep_w + word_w;
             } else {
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
                 if (word_w <= max_width) {
-                    try out.appendSlice(alloc, word);
+                    try out.appendSlice(word);
                     cur_w = word_w;
                 } else {
                     const hard = try wrapLineHard(alloc, word, max_width);
-                    defer alloc.free(hard);
-                    try out.appendSlice(alloc, hard);
+                    defer { unsafe { alloc.free(hard); } }
+                    try out.appendSlice(hard);
                     let last_w: usize = 0;
                     let lit = getLines(hard);
                     while (hln := lit.next()) {
@@ -558,30 +555,29 @@ pub fn wrapLineKeepWords(alloc: std.mem.Allocator, line: []const u8, max_width: 
         }
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Wraps every line of multi-line `text` to `max_width` display columns.
 pub fn wrapText(alloc: std.mem.Allocator, text: []const u8, max_width: usize, keep_words: bool): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let it = getLines(text);
     let first = true;
     while (ln := it.next()) {
         if (!first) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
         first = false;
         const wrapped = if (keep_words)
             try wrapLineKeepWords(alloc, ln, max_width)
         else
             try wrapLineHard(alloc, ln, max_width);
-        defer alloc.free(wrapped);
-        try out.appendSlice(alloc, wrapped);
+        defer { unsafe { alloc.free(wrapped); } }
+        try out.appendSlice(wrapped);
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Escapes control characters (`\n`, `\r`, `\t`, `\\`, `\"`) in `text` for debug/extended display.
@@ -626,8 +622,7 @@ pub fn escapeDebug(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
 
 /// Strips `\r` characters and optionally replaces tabs or cleans non-printable ASCII control bytes.
 pub fn cleanCharset(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < text.len) {
@@ -637,65 +632,63 @@ pub fn cleanCharset(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
             continue;
         }
         if (b == '\n' || b == '\t' || b >= 0x20) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         }
         i += 1;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Limits a multi-line string to at most `max_lines` lines.
 pub fn limitLines(alloc: std.mem.Allocator, text: []const u8, max_lines: usize): ![]u8 {
     if (max_lines == 0) {
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
     const n = countLines(text);
     if (n <= max_lines) {
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let it = getLines(text);
     let idx: usize = 0;
     while (ln := it.next()) {
         if (idx >= max_lines) break;
         if (idx > 0) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
-        try out.appendSlice(alloc, ln);
+        try out.appendSlice(ln);
         idx += 1;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Increases the number of lines in `text` to at least `min_lines` by appending empty lines.
 pub fn increaseLines(alloc: std.mem.Allocator, text: []const u8, min_lines: usize): ![]u8 {
     const n = countLines(text);
     if (n >= min_lines) {
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
 
     const extra = min_lines - n;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, text);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(text);
 
     let i: usize = 0;
     while (i < extra) {
         defer i += 1;
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Converts ASCII letters in `text` to uppercase, preserving ANSI escape sequences.
 pub fn toUpperAscii(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, text);
+    let out = try unsafe { alloc.dupe(u8, text) };
     let i: usize = 0;
     while (i < out.len) {
         if (out[i] == 0x1b) {
@@ -715,7 +708,7 @@ pub fn toUpperAscii(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
 
 /// Converts ASCII letters in `text` to lowercase, preserving ANSI escape sequences.
 pub fn toLowerAscii(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, text);
+    let out = try unsafe { alloc.dupe(u8, text) };
     let i: usize = 0;
     while (i < out.len) {
         if (out[i] == 0x1b) {
@@ -761,7 +754,7 @@ pub fn padLeftWidth(alloc: std.mem.Allocator, text: []const u8, target_width: us
 pub fn padCenterWidth(alloc: std.mem.Allocator, text: []const u8, target_width: usize, fill: u21): ![]u8 {
     const w = getLineWidth(text);
     if (w >= target_width) {
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
     const diff = target_width - w;
     const left_pad = diff / 2;

@@ -177,28 +177,28 @@ pub fn parseUdpTable(alloc: std.mem.Allocator, content: []const u8, little_endia
 
 pub fn netTcp(alloc: std.mem.Allocator): ![]TcpNetEntry {
     const raw = try readProcFile(alloc, "/proc/net/tcp", 4 * 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseTcpTable(alloc, raw, isLittleEndian());
 }
 pub fn netTcp6(alloc: std.mem.Allocator): ![]TcpNetEntry {
     const raw = try readProcFile(alloc, "/proc/net/tcp6", 4 * 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseTcpTable(alloc, raw, isLittleEndian());
 }
 pub fn netUdp(alloc: std.mem.Allocator): ![]UdpNetEntry {
     const raw = try readProcFile(alloc, "/proc/net/udp", 4 * 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseUdpTable(alloc, raw, isLittleEndian());
 }
 pub fn netUdp6(alloc: std.mem.Allocator): ![]UdpNetEntry {
     const raw = try readProcFile(alloc, "/proc/net/udp6", 4 * 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseUdpTable(alloc, raw, isLittleEndian());
 }
 
 pub struct UnixNetEntry {
     ref_count: u32, protocol: u32, flags: u32, socket_type: u16, state: u8, inode: u64, path: ([]u8)?,
-    pub fn deinit(alloc: std.mem.Allocator) { if (p := _.path) alloc.free(p); }
+    pub fn deinit(alloc: std.mem.Allocator) { if (p := _.path) unsafe { alloc.free(p); } }
 }
 
 pub fn parseUnixTable(alloc: std.mem.Allocator, content: []const u8): ![]UnixNetEntry {
@@ -218,8 +218,8 @@ pub fn parseUnixTable(alloc: std.mem.Allocator, content: []const u8): ![]UnixNet
         const state_t = nextToken(trimmed, &tc) ?? continue;
         const ino_t = nextToken(trimmed, &tc) ?? continue;
         const rest = trimAscii(trimmed[tc..trimmed.len]);
-        let path_owned: ([]u8)? = if (rest.len > 0) try alloc.dupe(u8, rest) else null;
-        errdefer if (p := path_owned) alloc.free(p);
+        let path_owned: ([]u8)? = if (rest.len > 0) try unsafe { alloc.dupe(u8, rest) } else null;
+        errdefer if (p := path_owned) unsafe { alloc.free(p); }
         try list.append(alloc, UnixNetEntry {
             ref_count: try parseHexU32(ref_t), protocol: try parseHexU32(proto_t), flags: try parseHexU32(flags_t),
             socket_type: try parseHexU16(type_t), state: try parseHexU8(state_t), inode: try parseDecU64(ino_t), path: path_owned,
@@ -230,7 +230,7 @@ pub fn parseUnixTable(alloc: std.mem.Allocator, content: []const u8): ![]UnixNet
 
 pub fn netUnix(alloc: std.mem.Allocator): ![]UnixNetEntry {
     const raw = try readProcFile(alloc, "/proc/net/unix", 4 * 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseUnixTable(alloc, raw);
 }
 
@@ -240,7 +240,7 @@ pub struct DeviceStatus {
     recv_fifo: u64, recv_frame: u64, recv_compressed: u64, recv_multicast: u64,
     sent_bytes: u64, sent_packets: u64, sent_errs: u64, sent_drop: u64,
     sent_fifo: u64, sent_colls: u64, sent_carrier: u64, sent_compressed: u64,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } }
 }
 
 pub fn parseDevStatus(alloc: std.mem.Allocator, content: []const u8): ![]DeviceStatus {
@@ -259,7 +259,7 @@ pub fn parseDevStatus(alloc: std.mem.Allocator, content: []const u8): ![]DeviceS
         let i: usize = 0;
         while (i < 16) : (i += 1) { vals[i] = try parseDecU64(nextToken(rest, &c) ?? return ProcError.ParseError); }
         try list.append(alloc, DeviceStatus {
-            name: try alloc.dupe(u8, iface_name),
+            name: try unsafe { alloc.dupe(u8, iface_name) },
             recv_bytes: vals[0], recv_packets: vals[1], recv_errs: vals[2], recv_drop: vals[3],
             recv_fifo: vals[4], recv_frame: vals[5], recv_compressed: vals[6], recv_multicast: vals[7],
             sent_bytes: vals[8], sent_packets: vals[9], sent_errs: vals[10], sent_drop: vals[11],
@@ -271,13 +271,13 @@ pub fn parseDevStatus(alloc: std.mem.Allocator, content: []const u8): ![]DeviceS
 
 pub fn netDevStatus(alloc: std.mem.Allocator): ![]DeviceStatus {
     const raw = try readProcFile(alloc, "/proc/net/dev", 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseDevStatus(alloc, raw);
 }
 
 pub struct ARPEntry {
     ip_address: []u8, hw_type: u32, flags: u32, hw_address: []u8, mask: []u8, device: []u8,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.ip_address); alloc.free(_.hw_address); alloc.free(_.mask); alloc.free(_.device); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.ip_address); } unsafe { alloc.free(_.hw_address); } unsafe { alloc.free(_.mask); } unsafe { alloc.free(_.device); } }
 }
 
 pub fn parseArpTable(alloc: std.mem.Allocator, content: []const u8): ![]ARPEntry {
@@ -295,10 +295,10 @@ pub fn parseArpTable(alloc: std.mem.Allocator, content: []const u8): ![]ARPEntry
         const hw_a = nextToken(trimmed, &c) ?? continue;
         const msk = nextToken(trimmed, &c) ?? continue;
         const dev = nextToken(trimmed, &c) ?? continue;
-        const ip_o = try alloc.dupe(u8, ip); errdefer alloc.free(ip_o);
-        const hw_o = try alloc.dupe(u8, hw_a); errdefer alloc.free(hw_o);
-        const msk_o = try alloc.dupe(u8, msk); errdefer alloc.free(msk_o);
-        const dev_o = try alloc.dupe(u8, dev); errdefer alloc.free(dev_o);
+        const ip_o = try unsafe { alloc.dupe(u8, ip) }; errdefer unsafe { alloc.free(ip_o); }
+        const hw_o = try unsafe { alloc.dupe(u8, hw_a) }; errdefer unsafe { alloc.free(hw_o); }
+        const msk_o = try unsafe { alloc.dupe(u8, msk) }; errdefer unsafe { alloc.free(msk_o); }
+        const dev_o = try unsafe { alloc.dupe(u8, dev) }; errdefer unsafe { alloc.free(dev_o); }
         try list.append(alloc, ARPEntry { ip_address: ip_o, hw_type: try parseHexU32(hw_t), flags: try parseHexU32(flg), hw_address: hw_o, mask: msk_o, device: dev_o });
     }
     return try list.toOwnedSlice(alloc);
@@ -306,14 +306,14 @@ pub fn parseArpTable(alloc: std.mem.Allocator, content: []const u8): ![]ARPEntry
 
 pub fn netArp(alloc: std.mem.Allocator): ![]ARPEntry {
     const raw = try readProcFile(alloc, "/proc/net/arp", 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseArpTable(alloc, raw);
 }
 
 pub struct RouteEntry {
     iface: []u8, destination: IpAddrV4, gateway: IpAddrV4, flags: u32,
     refcnt: u32, use: u32, metric: u32, mask: IpAddrV4, mtu: u32, window: u32, irtt: u32,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.iface); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.iface); } }
 }
 
 pub fn parseRouteTable(alloc: std.mem.Allocator, content: []const u8, little_endian: bool): ![]RouteEntry {
@@ -337,7 +337,7 @@ pub fn parseRouteTable(alloc: std.mem.Allocator, content: []const u8, little_end
         const win = nextToken(trimmed, &c) ?? continue;
         const irtt = nextToken(trimmed, &c) ?? continue;
         try list.append(alloc, RouteEntry {
-            iface: try alloc.dupe(u8, iface), destination: try IpAddrV4.fromProcHex(dest, little_endian),
+            iface: try unsafe { alloc.dupe(u8, iface) }, destination: try IpAddrV4.fromProcHex(dest, little_endian),
             gateway: try IpAddrV4.fromProcHex(gw, little_endian), flags: try parseHexU32(flags),
             refcnt: try parseDecU32(refcnt), use: try parseDecU32(use_t), metric: try parseDecU32(metric),
             mask: try IpAddrV4.fromProcHex(mask, little_endian), mtu: try parseDecU32(mtu),
@@ -349,13 +349,13 @@ pub fn parseRouteTable(alloc: std.mem.Allocator, content: []const u8, little_end
 
 pub fn netRoute(alloc: std.mem.Allocator): ![]RouteEntry {
     const raw = try readProcFile(alloc, "/proc/net/route", 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseRouteTable(alloc, raw, isLittleEndian());
 }
 
 pub struct SnmpCounter {
     group: []u8, key: []u8, value: i64,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.group); alloc.free(_.key); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.group); } unsafe { alloc.free(_.key); } }
 }
 
 pub struct SnmpTable {
@@ -368,7 +368,7 @@ pub struct SnmpTable {
         for (e of _.entries) { if (bytesEq(e.key, key)) return e.value; }
         return null;
     }
-    pub fn deinit(alloc: std.mem.Allocator) { for (e of _.entries) e.deinit(alloc); alloc.free(_.entries); }
+    pub fn deinit(alloc: std.mem.Allocator) { for (e of _.entries) e.deinit(alloc); unsafe { alloc.free(_.entries); } }
 }
 
 pub fn parseSnmpPaired(alloc: std.mem.Allocator, content: []const u8): !SnmpTable {
@@ -387,8 +387,8 @@ pub fn parseSnmpPaired(alloc: std.mem.Allocator, content: []const u8): !SnmpTabl
         while (k_tok := nextToken(h_rest, &hc)) {
             const v_tok = nextToken(v_rest, &vc) ?? break;
             const val = parseDecI64(v_tok) catch continue;
-            const g_o = try alloc.dupe(u8, group); errdefer alloc.free(g_o);
-            const k_o = try alloc.dupe(u8, k_tok); errdefer alloc.free(k_o);
+            const g_o = try unsafe { alloc.dupe(u8, group) }; errdefer unsafe { alloc.free(g_o); }
+            const k_o = try unsafe { alloc.dupe(u8, k_tok) }; errdefer unsafe { alloc.free(k_o); }
             try list.append(alloc, SnmpCounter { group: g_o, key: k_o, value: val });
         }
     }
@@ -404,8 +404,8 @@ pub fn parseSnmp6(alloc: std.mem.Allocator, content: []const u8): !SnmpTable {
         const k_tok = nextToken(line, &c) ?? continue;
         const v_tok = nextToken(line, &c) ?? continue;
         const val = parseDecI64(v_tok) catch continue;
-        const g_o = try alloc.dupe(u8, "Snmp6"); errdefer alloc.free(g_o);
-        const k_o = try alloc.dupe(u8, k_tok); errdefer alloc.free(k_o);
+        const g_o = try unsafe { alloc.dupe(u8, "Snmp6") }; errdefer unsafe { alloc.free(g_o); }
+        const k_o = try unsafe { alloc.dupe(u8, k_tok) }; errdefer unsafe { alloc.free(k_o); }
         try list.append(alloc, SnmpCounter { group: g_o, key: k_o, value: val });
     }
     return SnmpTable { entries: try list.toOwnedSlice(alloc) };
@@ -413,23 +413,23 @@ pub fn parseSnmp6(alloc: std.mem.Allocator, content: []const u8): !SnmpTable {
 
 pub fn netSnmp(alloc: std.mem.Allocator): !SnmpTable {
     const raw = try readProcFile(alloc, "/proc/net/snmp", 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseSnmpPaired(alloc, raw);
 }
 pub fn netSnmp6(alloc: std.mem.Allocator): !SnmpTable {
     const raw = try readProcFile(alloc, "/proc/net/snmp6", 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseSnmp6(alloc, raw);
 }
 pub fn netNetstat(alloc: std.mem.Allocator): !SnmpTable {
     const raw = try readProcFile(alloc, "/proc/net/netstat", 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseSnmpPaired(alloc, raw);
 }
 
 pub struct WirelessEntry {
     iface: []u8, status: u32, link_quality: f32, signal_level: f32, noise_level: f32,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.iface); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.iface); } }
 }
 
 pub fn parseWireless(alloc: std.mem.Allocator, content: []const u8): ![]WirelessEntry {
@@ -449,7 +449,7 @@ pub fn parseWireless(alloc: std.mem.Allocator, content: []const u8): ![]Wireless
         const sl_t = nextToken(rest, &c) ?? continue;
         const nl_t = nextToken(rest, &c) ?? continue;
         try list.append(alloc, WirelessEntry {
-            iface: try alloc.dupe(u8, iface), status: try parseHexU32(st_t),
+            iface: try unsafe { alloc.dupe(u8, iface) }, status: try parseHexU32(st_t),
             link_quality: try parseFloat32(lq_t), signal_level: try parseFloat32(sl_t), noise_level: try parseFloat32(nl_t),
         });
     }
@@ -458,6 +458,6 @@ pub fn parseWireless(alloc: std.mem.Allocator, content: []const u8): ![]Wireless
 
 pub fn netWireless(alloc: std.mem.Allocator): ![]WirelessEntry {
     const raw = try readProcFile(alloc, "/proc/net/wireless", 256 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseWireless(alloc, raw);
 }

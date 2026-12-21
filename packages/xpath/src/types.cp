@@ -80,11 +80,11 @@ pub struct DomNode {
     namespaces: std.ArrayList(NodeId) = std.ArrayList(NodeId).empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.node_name.len > 0) alloc.free(_.node_name);
-        if (_.local_name.len > 0) alloc.free(_.local_name);
-        if (_.prefix.len > 0) alloc.free(_.prefix);
-        if (_.namespace_uri.len > 0) alloc.free(_.namespace_uri);
-        if (_.node_value.len > 0) alloc.free(_.node_value);
+        if (_.node_name.len > 0) unsafe { alloc.free(_.node_name); }
+        if (_.local_name.len > 0) unsafe { alloc.free(_.local_name); }
+        if (_.prefix.len > 0) unsafe { alloc.free(_.prefix); }
+        if (_.namespace_uri.len > 0) unsafe { alloc.free(_.namespace_uri); }
+        if (_.node_value.len > 0) unsafe { alloc.free(_.node_value); }
         _.children.deinit(alloc);
         _.attributes.deinit(alloc);
         _.namespaces.deinit(alloc);
@@ -121,7 +121,7 @@ fn splitQName(qname: []const u8): struct { prefix: []const u8, local: []const u8
 
 fn dupeOrEmpty(alloc: std.mem.Allocator, s: []const u8): ([]u8) ! XPathError {
     if (s.len == 0) return &.{};
-    return alloc.dupe(u8, s) catch return XPathError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return XPathError.OutOfMemory;
 }
 
 /// Arena-owned DOM Document supporting XPath 1.0 queries, namespaces, attributes, comments, and PIs.
@@ -141,7 +141,7 @@ pub struct DomDocument {
             .node_name = root_name,
             .doc_order = 0,
         }) catch {
-            if (root_name.len > 0) alloc.free(root_name);
+            if (root_name.len > 0) unsafe { alloc.free(root_name); }
             return XPathError.OutOfMemory;
         };
         doc.root_id = 0;
@@ -348,7 +348,7 @@ pub struct DomDocument {
             node.node_type == DomNodeType.PROCESSING_INSTRUCTION_NODE or
             node.node_type == DomNodeType.NAMESPACE_NODE)
         {
-            return alloc.dupe(u8, node.node_value) catch return XPathError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, node.node_value) } catch return XPathError.OutOfMemory;
         }
         let buf = std.ArrayList(u8).empty;
         errdefer buf.deinit(alloc);
@@ -441,7 +441,7 @@ pub struct DomDocument {
         // Resolve element namespace URI from in-scope bindings
         const parts = splitQName(xnode.tag);
         if (resolved := _.lookupNamespaceURI(elem_id, parts.prefix)) {
-            if (_.nodes.items[elem_id].namespace_uri.len > 0) _.alloc.free(_.nodes.items[elem_id].namespace_uri);
+            if (_.nodes.items[elem_id].namespace_uri.len > 0) unsafe { _.alloc.free(_.nodes.items[elem_id].namespace_uri); }
             _.nodes.items[elem_id].namespace_uri = try dupeOrEmpty(_.alloc, resolved);
         }
 

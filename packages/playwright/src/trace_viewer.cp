@@ -7,6 +7,8 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JSON, JsonValue, JsonField } from "cap:json";
 import { ZipReader } from "cap:pack";
 import { readFileSync, exists } from "cap:fs";
@@ -37,7 +39,7 @@ pub struct TraceHttpResponse {
 
     pub fn deinit(*_) {
         if (_.body.len > 0) {
-            _.allocator.free(_.body);
+            unsafe { _.allocator.free(_.body); }
             _.body = &.{};
         }
     }
@@ -140,25 +142,24 @@ fn hexVal(c: u8): u8? {
 }
 
 fn decodeQueryValue(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!PlaywrightError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < raw.len) : (i += 1) {
         if (raw[i] == '%' && i + 2 < raw.len) {
             if (hi := hexVal(raw[i + 1])) {
                 if (lo := hexVal(raw[i + 2])) {
-                    out.append(alloc, (hi << 4) | lo) catch return PlaywrightError.OutOfMemory;
+                    out.appendByte((hi << 4) | lo) catch return PlaywrightError.OutOfMemory;
                     i += 2;
                     continue;
                 }
             }
         } else if (raw[i] == '+') {
-            out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
+            out.appendByte(' ') catch return PlaywrightError.OutOfMemory;
             continue;
         }
-        out.append(alloc, raw[i]) catch return PlaywrightError.OutOfMemory;
+        out.appendByte(raw[i]) catch return PlaywrightError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
 }
 
 fn extractQueryParam(query: []const u8, key: []const u8): ([]const u8)? {
@@ -263,7 +264,7 @@ pub struct TraceViewerServer {
         _.entries.deinit(_.allocator);
         _.entries = .empty;
         if (_.zip_bytes.len > 0) {
-            _.allocator.free(_.zip_bytes);
+            unsafe { _.allocator.free(_.zip_bytes); }
             _.zip_bytes = &.{};
         }
         _.trace_ndjson = "";
@@ -287,7 +288,7 @@ pub struct TraceViewerServer {
         if (raw_zip.len < 22) return PlaywrightError.ProtocolError;
         _.clearArchive();
 
-        _.zip_bytes = _.allocator.dupe(u8, raw_zip) catch return PlaywrightError.OutOfMemory;
+        _.zip_bytes = unsafe { _.allocator.dupe(u8, raw_zip) } catch return PlaywrightError.OutOfMemory;
         errdefer _.clearArchive();
 
         let zr = ZipReader.init(_.zip_bytes);
@@ -369,7 +370,7 @@ pub struct TraceViewerServer {
         path_and_query: []const u8,
     ): TraceHttpResponse!PlaywrightError {
         if (!std.mem.eql(u8, method, "GET") && !std.mem.eql(u8, method, "HEAD")) {
-            const msg = alloc.dupe(u8, "Method Not Allowed") catch return PlaywrightError.OutOfMemory;
+            const msg = unsafe { alloc.dupe(u8, "Method Not Allowed") } catch return PlaywrightError.OutOfMemory;
             return TraceHttpResponse{
                 allocator: alloc,
                 status: 405,
@@ -386,7 +387,7 @@ pub struct TraceViewerServer {
             std.mem.eql(u8, route_path, "/index.html") ||
             std.mem.eql(u8, route_path, "/trace/index.html"))
         {
-            const html = alloc.dupe(u8, TRACE_VIEWER_HTML) catch return PlaywrightError.OutOfMemory;
+            const html = unsafe { alloc.dupe(u8, TRACE_VIEWER_HTML) } catch return PlaywrightError.OutOfMemory;
             return TraceHttpResponse{
                 allocator: alloc,
                 status: 200,
@@ -406,7 +407,7 @@ pub struct TraceViewerServer {
         }
 
         if (std.mem.eql(u8, route_path, "/trace/events")) {
-            const ev_body = alloc.dupe(u8, _.trace_ndjson) catch return PlaywrightError.OutOfMemory;
+            const ev_body = unsafe { alloc.dupe(u8, _.trace_ndjson) } catch return PlaywrightError.OutOfMemory;
             return TraceHttpResponse{
                 allocator: alloc,
                 status: 200,
@@ -417,7 +418,7 @@ pub struct TraceViewerServer {
 
         if (std.mem.eql(u8, route_path, "/trace/file")) {
             const raw_param = extractQueryParam(query_str, "path") orelse {
-                const nf = alloc.dupe(u8, "Missing path query parameter") catch return PlaywrightError.OutOfMemory;
+                const nf = unsafe { alloc.dupe(u8, "Missing path query parameter") } catch return PlaywrightError.OutOfMemory;
                 return TraceHttpResponse{
                     allocator: alloc,
                     status: 400,
@@ -426,10 +427,10 @@ pub struct TraceViewerServer {
                 };
             };
             const decoded = decodeQueryValue(alloc, raw_param)?;
-            defer alloc.free(decoded);
+            defer { unsafe { alloc.free(decoded); } }
 
             if (!isSafeTraceEntryPath(decoded)) {
-                const forb = alloc.dupe(u8, "Forbidden path") catch return PlaywrightError.OutOfMemory;
+                const forb = unsafe { alloc.dupe(u8, "Forbidden path") } catch return PlaywrightError.OutOfMemory;
                 return TraceHttpResponse{
                     allocator: alloc,
                     status: 403,
@@ -439,7 +440,7 @@ pub struct TraceViewerServer {
             }
 
             if (entry := _.findEntry(decoded)) {
-                const payload = alloc.dupe(u8, entry.data) catch return PlaywrightError.OutOfMemory;
+                const payload = unsafe { alloc.dupe(u8, entry.data) } catch return PlaywrightError.OutOfMemory;
                 return TraceHttpResponse{
                     allocator: alloc,
                     status: 200,
@@ -448,7 +449,7 @@ pub struct TraceViewerServer {
                 };
             }
 
-            const nf = alloc.dupe(u8, "Trace entry not found") catch return PlaywrightError.OutOfMemory;
+            const nf = unsafe { alloc.dupe(u8, "Trace entry not found") } catch return PlaywrightError.OutOfMemory;
             return TraceHttpResponse{
                 allocator: alloc,
                 status: 404,
@@ -458,7 +459,7 @@ pub struct TraceViewerServer {
         }
 
         if (std.mem.eql(u8, route_path, "/health")) {
-            const ok = alloc.dupe(u8, "{\"status\":\"ok\"}") catch return PlaywrightError.OutOfMemory;
+            const ok = unsafe { alloc.dupe(u8, "{\"status\":\"ok\"}") } catch return PlaywrightError.OutOfMemory;
             return TraceHttpResponse{
                 allocator: alloc,
                 status: 200,
@@ -467,7 +468,7 @@ pub struct TraceViewerServer {
             };
         }
 
-        const nf = alloc.dupe(u8, "Not Found") catch return PlaywrightError.OutOfMemory;
+        const nf = unsafe { alloc.dupe(u8, "Not Found") } catch return PlaywrightError.OutOfMemory;
         return TraceHttpResponse{
             allocator: alloc,
             status: 404,
@@ -478,9 +479,9 @@ pub struct TraceViewerServer {
 
     pub fn startServer(*_): void!PlaywrightError {
         if (_.listening) return;
-        let app_ptr = _.allocator.create(App) catch return PlaywrightError.OutOfMemory;
+        let app_ptr = unsafe { _.allocator.create(App) } catch return PlaywrightError.OutOfMemory;
         app_ptr.* = App.init();
-        errdefer _.allocator.destroy(app_ptr);
+        errdefer { unsafe { _.allocator.destroy(app_ptr); } }
 
         * = app_ptr
             .state(unsafe { @intFromPtr(_) })
@@ -490,7 +491,7 @@ pub struct TraceViewerServer {
             .get("/trace/file", webHandleFile)
             .get("/health", webHandleHealth);
 
-        let ws_ptr = _.allocator.create(WebServer) catch return PlaywrightError.OutOfMemory;
+        let ws_ptr = unsafe { _.allocator.create(WebServer) } catch return PlaywrightError.OutOfMemory;
         ws_ptr.* = WebServer.init(ServerConfig{
             port: _.options.port,
             workers: if (_.options.workers == 0) 1 else _.options.workers,
@@ -498,7 +499,7 @@ pub struct TraceViewerServer {
             pin_cpu: false,
             shutdown_grace_ms: 50,
         });
-        errdefer _.allocator.destroy(ws_ptr);
+        errdefer { unsafe { _.allocator.destroy(ws_ptr); } }
 
         const ok = ws_ptr.start(app_ptr);
         if (!ok) return PlaywrightError.ProtocolError;
@@ -523,11 +524,11 @@ pub struct TraceViewerServer {
             _.listening = false;
         }
         if (ws := _.web_server) {
-            _.allocator.destroy(ws);
+            unsafe { _.allocator.destroy(ws); }
             _.web_server = null;
         }
         if (a := _.app) {
-            _.allocator.destroy(a);
+            unsafe { _.allocator.destroy(a); }
             _.app = null;
         }
     }

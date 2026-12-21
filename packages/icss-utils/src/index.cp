@@ -2,6 +2,8 @@
 // ICSS (Interoperable CSS) utilities: replaceValueSymbols, replaceSymbols, extractICSS, createICSSRules.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum IcssMode { Auto, Rule, AtRule }
 pub enum CssNodeKind { Rule, AtRule, Decl }
 pub struct CssRaws { pub before: ([]const u8)? = null, pub after: ([]const u8)? = null }
@@ -64,8 +66,7 @@ fn isWordOrDash(ch: u8): bool {
 
 /// Replace ICSS symbol tokens matching `/[$]?[\w-]+/g` in `value` using `replacements`.
 pub fn replaceValueSymbols(allocator: std.mem.Allocator, value: []const u8, replacements: *const StringMap): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < value.len) {
         const start = i;
@@ -78,13 +79,13 @@ pub fn replaceValueSymbols(allocator: std.mem.Allocator, value: []const u8, repl
             while (i < value.len and isWordOrDash(value[i])) i += 1;
             const token = value[start..i];
             const rep = replacements.get(token);
-            try out.appendSlice(allocator, if (rep != null and rep.?.len > 0) rep.? else token);
+            try out.appendSlice(if (rep != null and rep.?.len > 0) rep.? else token);
         } else {
-            try out.append(allocator, value[i]);
+            try out.appendByte(value[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn walkAndReplace(allocator: std.mem.Allocator, node: *CssNode, replacements: *const StringMap): !void {
@@ -128,8 +129,8 @@ pub fn matchImportSelector(selector: []const u8): ([]const u8)? {
 }
 
 fn stripQuotes(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    for (ch of raw) { if (ch != '\'' and ch != '"') try out.append(allocator, ch); }
+    let out = OwnedBytes.init(allocator);
+    for (ch of raw) { if (ch != '\'' and ch != '"') try out.appendByte(ch); }
     return out.toOwnedSlice(allocator);
 }
 

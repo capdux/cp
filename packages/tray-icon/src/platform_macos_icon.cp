@@ -44,7 +44,7 @@ pub struct NSBitmapImageRep {
     pub rgba: []u8,
 
     pub static fn fromRgbaIcon(allocator: std.mem.Allocator, icon: RgbaIcon, scale_factor: u8): !NSBitmapImageRep {
-        const dup = try allocator.dupe(u8, icon.rgba);
+        const dup = try unsafe { allocator.dupe(u8, icon.rgba) };
         return NSBitmapImageRep {
             scale_factor: if (scale_factor == 0) 1 else scale_factor,
             pixels_wide: icon.width,
@@ -58,7 +58,7 @@ pub struct NSBitmapImageRep {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rgba);
+        unsafe { allocator.free(_.rgba); }
     }
 
     pub fn logicalSize(): LogicalSize {
@@ -129,7 +129,7 @@ pub struct NSImageContainer {
         dark_menu_bar: bool,
     ): !RgbaIcon {
         const fill: u8 = if (dark_menu_bar) 255 else 0;
-        let out = try allocator.alloc(u8, icon.rgba.len);
+        let out = try unsafe { allocator.alloc(u8, icon.rgba.len) };
         let i: usize = 0;
         while (i < icon.rgba.len) : (i += 4) {
             const alpha = icon.rgba[i + 3];

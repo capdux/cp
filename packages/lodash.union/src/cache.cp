@@ -546,7 +546,7 @@ pub struct SetCache {
 
     /// Converts the `SetCache` into a newly allocated slice preserving insertion order.
     pub fn toArray(alloc: std.mem.Allocator): ![]JsVal {
-        return alloc.dupe(JsVal, _.order.items) catch return UnionError.OutOfMemory;
+        return unsafe { alloc.dupe(JsVal, _.order.items) } catch return UnionError.OutOfMemory;
     }
 }
 

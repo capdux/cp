@@ -112,7 +112,7 @@ pub struct ImageRegistryOutput {
         }
         if (lvl := _.compression_level) {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{ lvl });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try pushAttr(alloc, &attrs, "compression-level", s);
         }
         if (_.force_compression) {
@@ -131,7 +131,7 @@ pub struct ImageRegistryOutput {
         let i: usize = 0;
         while (i < _.annotations.items.len) {
             const k = try std.fmt.allocPrint(alloc, "annotation.{s}", .{ _.annotations.items[i].key });
-            defer alloc.free(k);
+            defer { unsafe { alloc.free(k); } }
             try pushAttr(alloc, &attrs, k, _.annotations.items[i].value);
             i += 1;
         }

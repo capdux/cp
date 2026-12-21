@@ -3,6 +3,8 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/serialize.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Pos } from "./files.cp";
 import { DisjointSets } from "./disjointsets.cp";
 import {
@@ -94,11 +96,10 @@ pub struct Block {
 
 /// Decompose a `RuleSet` into a sequential control-flow tree (`Block`).
 pub fn serialize(alloc: std.mem.Allocator, rules: *const RuleSet): !Block {
-    let order = std.ArrayListUnmanaged(usize).empty;
-    defer order.deinit(alloc);
+    let order = ManagedVec<usize>.init(alloc);
     let i: usize = 0;
     while (i < rules.rules.items.len) {
-        try order.append(alloc, i);
+        try order.push(i);
         i += 1;
     }
 
@@ -483,14 +484,14 @@ struct Decomposition {
                     i += 1;
                 }
 
-                let arms = std.ArrayListUnmanaged(MatchArm).empty;
+                let arms = ManagedVec<MatchArm>.init(alloc);
                 errdefer {
                     let k: usize = 0;
                     while (k < arms.items.len) {
                         arms.items[k].deinit(alloc);
                         k += 1;
                     }
-                    arms.deinit(alloc);
+                    arms.deinit();
                 }
 
                 let start: usize = 0;
@@ -510,13 +511,12 @@ struct Decomposition {
                     let nested = try con.bindingsFor(alloc, source);
                     defer nested.deinit(alloc);
 
-                    let arm_bindings = std.ArrayListUnmanaged(BindingId?).empty;
-                    errdefer arm_bindings.deinit(alloc);
+                    let arm_bindings = ManagedVec<BindingId?>.init(alloc);
 
                     let changed = false;
                     for (nb of nested.items) {
                         const found = child.rules.findBinding(&nb);
-                        try arm_bindings.append(alloc, found);
+                        try arm_bindings.push(found);
                         if (fb := found) {
                             try child.setReady(alloc, fb, BindingState.Emitted);
                             changed = true;
@@ -528,7 +528,7 @@ struct Decomposition {
 
                     let sub_order = order[start..end];
                     const body = try child.sort(alloc, sub_order);
-                    try arms.append(alloc, MatchArm {
+                    try arms.push(MatchArm {
                         constraint: con,
                         bindings: arm_bindings,
                         body: body,

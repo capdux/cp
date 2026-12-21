@@ -1,6 +1,8 @@
 // Streaming SAX-style XML 1.0 event scanner, document splitter, and fragment merger for xmlbuilder2@4.1.0.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     XmlBuilderError,
     BuilderOptions,
@@ -267,7 +269,7 @@ pub fn splitXmlByTag(
     let out = std.ArrayList([]u8).empty;
     errdefer {
         let k: usize = 0;
-        while (k < out.items.len) { alloc.free(out.items[k]); k += 1; }
+        while (k < out.items.len) { unsafe { alloc.free(out.items[k]); } k += 1; }
         out.deinit(alloc);
     }
 
@@ -280,7 +282,7 @@ pub fn splitXmlByTag(
             if (child.kind == NodeKind.Element and std.mem.eql(u8, child.name, item_tag)) {
                 const ser = try XMLWriter.serializeNode(alloc, &dom, cid, writer_opts);
                 out.append(alloc, ser) catch {
-                    alloc.free(ser);
+                    unsafe { alloc.free(ser); }
                     return XmlBuilderError.OutOfMemory;
                 };
             }
@@ -296,13 +298,12 @@ pub fn extractTagTextsStreaming(alloc: std.mem.Allocator, xml: []const u8, tag_n
     let results = std.ArrayList([]u8).empty;
     errdefer {
         let k: usize = 0;
-        while (k < results.items.len) { alloc.free(results.items[k]); k += 1; }
+        while (k < results.items.len) { unsafe { alloc.free(results.items[k]); } k += 1; }
         results.deinit(alloc);
     }
 
     let in_target = false;
-    let cur = std.ArrayList(u8).empty;
-    defer cur.deinit(alloc);
+    let cur = OwnedBytes.init(alloc);
 
     while (true) {
         let ev = try scanner.next();
@@ -312,19 +313,19 @@ pub fn extractTagTextsStreaming(alloc: std.mem.Allocator, xml: []const u8, tag_n
             in_target = true;
             cur.clearRetainingCapacity();
         } else if (ev.kind == XmlEventKind.EndElement and std.mem.eql(u8, ev.name, tag_name) and in_target) {
-            const owned = cur.toOwnedSlice(alloc) catch return XmlBuilderError.OutOfMemory;
+            const owned = cur.toOwnedSlice() catch return XmlBuilderError.OutOfMemory;
             results.append(alloc, owned) catch {
-                alloc.free(owned);
+                unsafe { alloc.free(owned); }
                 return XmlBuilderError.OutOfMemory;
             };
             in_target = false;
         } else if (in_target and (ev.kind == XmlEventKind.Text or ev.kind == XmlEventKind.CData)) {
             if (ev.kind == XmlEventKind.Text) {
                 const decoded = try decodeXmlEntities(alloc, ev.data);
-                defer alloc.free(decoded);
-                cur.appendSlice(alloc, decoded) catch return XmlBuilderError.OutOfMemory;
+                defer { unsafe { alloc.free(decoded); } }
+                cur.appendSlice(decoded) catch return XmlBuilderError.OutOfMemory;
             } else {
-                cur.appendSlice(alloc, ev.data) catch return XmlBuilderError.OutOfMemory;
+                cur.appendSlice(ev.data) catch return XmlBuilderError.OutOfMemory;
             }
         }
     }

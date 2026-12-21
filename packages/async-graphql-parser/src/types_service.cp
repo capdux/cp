@@ -84,7 +84,7 @@ pub struct InputValueDefinition {
     directives: std.ArrayListUnmanaged(ConstDirective),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (desc := _.description) alloc.free(desc);
+        if (desc := _.description) unsafe { alloc.free(desc); }
         _.description = null;
         _.name.deinit(alloc);
         _.ty.deinit(alloc);
@@ -107,7 +107,7 @@ pub struct FieldDefinition {
     directives: std.ArrayListUnmanaged(ConstDirective),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (desc := _.description) alloc.free(desc);
+        if (desc := _.description) unsafe { alloc.free(desc); }
         _.description = null;
         _.name.deinit(alloc);
         for (*a of _.arguments.items) a.deinit(alloc);
@@ -125,7 +125,7 @@ pub struct EnumValueDefinition {
     directives: std.ArrayListUnmanaged(ConstDirective),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (desc := _.description) alloc.free(desc);
+        if (desc := _.description) unsafe { alloc.free(desc); }
         _.description = null;
         _.value.deinit(alloc);
         for (*d of _.directives.items) d.deinit(alloc);
@@ -172,7 +172,7 @@ pub struct TypeDefinition {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (desc := _.description) alloc.free(desc);
+        if (desc := _.description) unsafe { alloc.free(desc); }
         _.description = null;
         _.name.deinit(alloc);
         for (*d of _.directives.items) d.deinit(alloc);
@@ -200,7 +200,7 @@ pub struct SchemaDefinition {
     subscription: Name?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (desc := _.description) alloc.free(desc);
+        if (desc := _.description) unsafe { alloc.free(desc); }
         _.description = null;
         for (*d of _.directives.items) d.deinit(alloc);
         _.directives.deinit(alloc);
@@ -219,7 +219,7 @@ pub struct DirectiveDefinition {
     locations: std.ArrayListUnmanaged(DirectiveLocation),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (desc := _.description) alloc.free(desc);
+        if (desc := _.description) unsafe { alloc.free(desc); }
         _.description = null;
         _.name.deinit(alloc);
         for (*a of _.arguments.items) a.deinit(alloc);
@@ -241,27 +241,27 @@ pub struct TypeSystemDefinition {
     directive: (*DirectiveDefinition)?,
 
     pub static fn fromSchema(alloc: std.mem.Allocator, s: SchemaDefinition): !TypeSystemDefinition {
-        let p = try alloc.create(SchemaDefinition);
+        let p = try unsafe { alloc.create(SchemaDefinition) };
         p.* = s;
         return TypeSystemDefinition { kind: TypeSystemDefinitionKind.Schema, schema: p, type_def: null, directive: null };
     }
 
     pub static fn fromType(alloc: std.mem.Allocator, t: TypeDefinition): !TypeSystemDefinition {
-        let p = try alloc.create(TypeDefinition);
+        let p = try unsafe { alloc.create(TypeDefinition) };
         p.* = t;
         return TypeSystemDefinition { kind: TypeSystemDefinitionKind.Type, schema: null, type_def: p, directive: null };
     }
 
     pub static fn fromDirective(alloc: std.mem.Allocator, d: DirectiveDefinition): !TypeSystemDefinition {
-        let p = try alloc.create(DirectiveDefinition);
+        let p = try unsafe { alloc.create(DirectiveDefinition) };
         p.* = d;
         return TypeSystemDefinition { kind: TypeSystemDefinitionKind.Directive, schema: null, type_def: null, directive: p };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.schema) { p.deinit(alloc); alloc.destroy(p); _.schema = null; }
-        if (p := _.type_def) { p.deinit(alloc); alloc.destroy(p); _.type_def = null; }
-        if (p := _.directive) { p.deinit(alloc); alloc.destroy(p); _.directive = null; }
+        if (p := _.schema) { p.deinit(alloc); unsafe { alloc.destroy(p); } _.schema = null; }
+        if (p := _.type_def) { p.deinit(alloc); unsafe { alloc.destroy(p); } _.type_def = null; }
+        if (p := _.directive) { p.deinit(alloc); unsafe { alloc.destroy(p); } _.directive = null; }
     }
 }
 

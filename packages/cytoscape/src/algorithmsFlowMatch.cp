@@ -2,6 +2,8 @@
 // Edmonds-Karp Max Flow, Triangle Counting & Clustering Coefficient, k-Core Decomposition,
 // Label Propagation Communities, Modularity, Eigenvector Centrality, Eccentricity/Radius/Center/Periphery
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { defaultEdgeWeight, floydWarshall, FloydWarshallOptions } from "./algorithmsShortestPath.cp";
@@ -35,16 +37,15 @@ pub fn edmondsKarpMaxFlow(
     const total = store.elements.items.len;
     if (sourceIdx >= total || sinkIdx >= total || sourceIdx == sinkIdx) return res;
 
-    let elemToDense = try allocator.alloc(usize, total);
-    defer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < total && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodes.items.len;
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
@@ -53,8 +54,8 @@ pub fn edmondsKarpMaxFlow(
     const t = elemToDense[sinkIdx];
     if (s == NO_ELEM || t == NO_ELEM || n < 2) return res;
 
-    let cap = try allocator.alloc(f64, n * n);
-    defer allocator.free(cap);
+    let cap = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(cap); } }
     @memset(cap, 0.0);
 
     for (idx of scope.ids.items) {
@@ -69,16 +70,15 @@ pub fn edmondsKarpMaxFlow(
         if (!directed) cap[v * n + u] += c;
     }
 
-    let parent = try allocator.alloc(usize, n);
-    defer allocator.free(parent);
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let parent = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(parent); } }
+    let queue = ManagedVec<usize>.init(allocator);
 
     while (true) {
         @memset(parent, NO_ELEM);
         parent[s] = s;
         queue.clearRetainingCapacity();
-        try queue.append(allocator, s);
+        try queue.push(s);
 
         let head: usize = 0;
         while (head < queue.items.len && parent[t] == NO_ELEM) {
@@ -88,7 +88,7 @@ pub fn edmondsKarpMaxFlow(
             while (v < n) {
                 if (parent[v] == NO_ELEM && cap[u * n + v] > 1e-12) {
                     parent[v] = u;
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 }
                 v += 1;
             }
@@ -137,7 +137,7 @@ pub struct ClusteringCoeffResult {
     pub averageClustering: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.localCoeff.len > 0) allocator.free(_.localCoeff);
+        if (_.localCoeff.len > 0) unsafe { allocator.free(_.localCoeff); }
     }
 
     pub fn ofNode(nodeIdx: usize): f64 {
@@ -160,16 +160,15 @@ fn areNeighbors(store: *const GraphStore, scope: *const Collection, u: usize, v:
 
 pub fn clusteringCoefficients(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !ClusteringCoeffResult {
     const n = store.elements.items.len;
-    let coeffs = try allocator.alloc(f64, n);
-    errdefer allocator.free(coeffs);
+    let coeffs = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(coeffs); } }
     @memset(coeffs, 0.0);
 
     let sumCoeff: f64 = 0.0;
     let nodeCount: usize = 0;
     let triangleTripleCount: usize = 0;
 
-    let neighbors = std.ArrayListUnmanaged(usize).empty;
-    defer neighbors.deinit(allocator);
+    let neighbors = ManagedVec<usize>.init(allocator);
 
     for (u of scope.ids.items) {
         if (u >= n || store.elements.items[u].removed || !store.elements.items[u].isNode()) continue;
@@ -189,7 +188,7 @@ pub fn clusteringCoefficients(allocator: std.mem.Allocator, store: *const GraphS
                     break;
                 }
             }
-            if (!dup) try neighbors.append(allocator, v);
+            if (!dup) try neighbors.push(v);
         }
 
         const k = neighbors.items.len;
@@ -229,7 +228,7 @@ pub struct CorenessResult {
     pub degeneracy: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.coreNumbers.len > 0) allocator.free(_.coreNumbers);
+        if (_.coreNumbers.len > 0) unsafe { allocator.free(_.coreNumbers); }
     }
 
     pub fn coreOf(nodeIdx: usize): usize {
@@ -240,24 +239,23 @@ pub struct CorenessResult {
 
 pub fn kCoreDecomposition(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !CorenessResult {
     const n = store.elements.items.len;
-    let core = try allocator.alloc(usize, n);
-    errdefer allocator.free(core);
+    let core = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(core); } }
     @memset(core, 0);
 
-    let deg = try allocator.alloc(usize, n);
-    defer allocator.free(deg);
+    let deg = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(deg); } }
     @memset(deg, 0);
 
-    let removed = try allocator.alloc(bool, n);
-    defer allocator.free(removed);
+    let removed = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(removed); } }
     @memset(removed, false);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
 
     for (u of scope.ids.items) {
         if (u >= n || store.elements.items[u].removed || !store.elements.items[u].isNode()) continue;
-        try nodes.append(allocator, u);
+        try nodes.push(u);
         let d: usize = 0;
         for (eIdx of store.elements.items[u].incidentEdges.items) {
             const edge = &store.elements.items[eIdx];
@@ -312,7 +310,7 @@ pub struct CommunityResult {
     pub iterations: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.labels.len > 0) allocator.free(_.labels);
+        if (_.labels.len > 0) unsafe { allocator.free(_.labels); }
     }
 
     pub fn communityOf(nodeIdx: usize): usize {
@@ -328,11 +326,10 @@ pub fn labelPropagationCommunities(
     maxIter: usize,
 ): !CommunityResult {
     const n = store.elements.items.len;
-    let labels = try allocator.alloc(usize, n);
-    errdefer allocator.free(labels);
+    let labels = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(labels); } }
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     let i: usize = 0;
     while (i < n) {
         labels[i] = i;
@@ -340,7 +337,7 @@ pub fn labelPropagationCommunities(
     }
     for (u of scope.ids.items) {
         if (u < n && !store.elements.items[u].removed && store.elements.items[u].isNode()) {
-            try nodes.append(allocator, u);
+            try nodes.push(u);
         }
     }
 
@@ -429,8 +426,8 @@ pub fn computeGraphMetrics(allocator: std.mem.Allocator, store: *const GraphStor
     const n = fw.numNodes;
     if (n == 0) return res;
 
-    let ecc = try allocator.alloc(f64, n);
-    defer allocator.free(ecc);
+    let ecc = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(ecc); } }
 
     let diam: f64 = 0.0;
     let rad: f64 = std.math.inf(f64);

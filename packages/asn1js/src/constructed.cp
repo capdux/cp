@@ -48,14 +48,14 @@ pub struct LocalConstructedValueBlock {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (child of _.value.items) {
             child.deinit(alloc);
-            alloc.destroy(child);
+            unsafe { alloc.destroy(child); }
         }
         _.value.deinit(alloc);
         _.base.deinit(alloc);
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, node: Asn1Node): void! {
-        let ptr = try alloc.create(Asn1Node);
+        let ptr = try unsafe { alloc.create(Asn1Node) };
         ptr.* = node;
         try _.value.append(alloc, ptr);
     }
@@ -112,7 +112,7 @@ pub struct Constructed {
 
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const id_buf = try _.id_block.toBER(alloc, size_only);
-        defer alloc.free(id_buf);
+        defer { unsafe { alloc.free(id_buf); } }
         try writer.write(alloc, id_buf);
         if (_.len_block.is_indefinite_form) {
             try writer.writeByte(alloc, if (size_only) 0 else 0x80);
@@ -120,10 +120,10 @@ pub struct Constructed {
             try writer.writeZeros(alloc, 2);
         } else {
             const val_buf = try _.value_block.toBER(alloc, size_only);
-            defer alloc.free(val_buf);
+            defer { unsafe { alloc.free(val_buf); } }
             _.len_block.length = val_buf.len;
             const len_buf = try _.len_block.toBER(alloc, size_only);
-            defer alloc.free(len_buf);
+            defer { unsafe { alloc.free(len_buf); } }
             try writer.write(alloc, len_buf);
             try writer.write(alloc, val_buf);
         }
@@ -134,7 +134,7 @@ pub struct Constructed {
         errdefer out.deinit(alloc);
         if (_.id_block.tag_class == TAG_CLASS_CONTEXT_SPECIFIC) {
             const hdr = try std.fmt.allocPrint(alloc, "[{d}] :", .{ _.id_block.tag_number });
-            defer alloc.free(hdr);
+            defer { unsafe { alloc.free(hdr); } }
             try out.appendSlice(alloc, hdr);
         } else {
             try out.appendSlice(alloc, display_name);
@@ -142,9 +142,9 @@ pub struct Constructed {
         }
         for (child of _.value_block.value.items) {
             const child_ascii = try child.onAsciiEncoding(alloc);
-            defer alloc.free(child_ascii);
+            defer { unsafe { alloc.free(child_ascii); } }
             const indented = try indentLines(alloc, child_ascii);
-            defer alloc.free(indented);
+            defer { unsafe { alloc.free(indented); } }
             try out.append(alloc, '\n');
             try out.appendSlice(alloc, indented);
         }
@@ -195,17 +195,17 @@ pub struct LocalOctetStringValueBlock {
     pub fn toBER(*_, alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
         if (_.is_constructed) return _.constructed.toBER(alloc, size_only);
         if (size_only) {
-            let out = try alloc.alloc(u8, _.hex.value_hex_view.len);
+            let out = try unsafe { alloc.alloc(u8, _.hex.value_hex_view.len) };
             @memset(out, 0);
             return out;
         }
-        return alloc.dupe(u8, _.hex.value_hex_view);
+        return unsafe { alloc.dupe(u8, _.hex.value_hex_view) };
     }
 
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         if (_.is_constructed) { try _.constructed.toBERWithWriter(alloc, size_only, writer); return; }
         const buf = try _.toBER(alloc, size_only);
-        defer alloc.free(buf);
+        defer { unsafe { alloc.free(buf); } }
         try writer.write(alloc, buf);
     }
 }
@@ -235,7 +235,7 @@ pub struct OctetString {
     }
 
     pub fn getValue(alloc: std.mem.Allocator): ([]u8)! {
-        if (!_.id_block.is_constructed) return alloc.dupe(u8, _.value_block.hex.value_hex_view);
+        if (!_.id_block.is_constructed) return unsafe { alloc.dupe(u8, _.value_block.hex.value_hex_view) };
         let parts = SliceList.empty;
         defer parts.deinit(alloc);
         for (child of _.value_block.constructed.value.items) {
@@ -256,7 +256,7 @@ pub struct OctetString {
 
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const id_buf = try _.id_block.toBER(alloc, size_only);
-        defer alloc.free(id_buf);
+        defer { unsafe { alloc.free(id_buf); } }
         try writer.write(alloc, id_buf);
         if (_.len_block.is_indefinite_form) {
             try writer.writeByte(alloc, if (size_only) 0 else 0x80);
@@ -264,10 +264,10 @@ pub struct OctetString {
             try writer.writeZeros(alloc, 2);
         } else {
             const val_buf = try _.value_block.toBER(alloc, size_only);
-            defer alloc.free(val_buf);
+            defer { unsafe { alloc.free(val_buf); } }
             _.len_block.length = val_buf.len;
             const len_buf = try _.len_block.toBER(alloc, size_only);
-            defer alloc.free(len_buf);
+            defer { unsafe { alloc.free(len_buf); } }
             try writer.write(alloc, len_buf);
             try writer.write(alloc, val_buf);
         }
@@ -280,16 +280,16 @@ pub struct OctetString {
             try out.appendSlice(alloc, "OCTET STRING :");
             for (child of _.value_block.constructed.value.items) {
                 const ca = try child.onAsciiEncoding(alloc);
-                defer alloc.free(ca);
+                defer { unsafe { alloc.free(ca); } }
                 const ind = try indentLines(alloc, ca);
-                defer alloc.free(ind);
+                defer { unsafe { alloc.free(ind); } }
                 try out.append(alloc, '\n');
                 try out.appendSlice(alloc, ind);
             }
             return out.toOwnedSlice(alloc);
         }
         const hx = try bytesToHex(alloc, _.value_block.hex.value_hex_view);
-        defer alloc.free(hx);
+        defer { unsafe { alloc.free(hx); } }
         return std.fmt.allocPrint(alloc, "OCTET STRING : {s}", .{ hx });
     }
 }
@@ -320,16 +320,16 @@ pub struct LocalBitStringValueBlock {
     pub fn toBER(*_, alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
         if (_.is_constructed) return _.constructed.toBER(alloc, size_only);
         if (size_only) {
-            let out = try alloc.alloc(u8, _.hex.value_hex_view.len + 1);
+            let out = try unsafe { alloc.alloc(u8, _.hex.value_hex_view.len + 1) };
             @memset(out, 0);
             return out;
         }
         if (_.hex.value_hex_view.len == 0) {
-            let empty = try alloc.alloc(u8, 1);
+            let empty = try unsafe { alloc.alloc(u8, 1) };
             empty[0] = 0;
             return empty;
         }
-        let ret = try alloc.alloc(u8, _.hex.value_hex_view.len + 1);
+        let ret = try unsafe { alloc.alloc(u8, _.hex.value_hex_view.len + 1) };
         ret[0] = _.unused_bits;
         @memcpy(ret[1..], _.hex.value_hex_view);
         return ret;
@@ -338,7 +338,7 @@ pub struct LocalBitStringValueBlock {
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         if (_.is_constructed) { try _.constructed.toBERWithWriter(alloc, size_only, writer); return; }
         const buf = try _.toBER(alloc, size_only);
-        defer alloc.free(buf);
+        defer { unsafe { alloc.free(buf); } }
         try writer.write(alloc, buf);
     }
 }
@@ -376,7 +376,7 @@ pub struct BitString {
 
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const id_buf = try _.id_block.toBER(alloc, size_only);
-        defer alloc.free(id_buf);
+        defer { unsafe { alloc.free(id_buf); } }
         try writer.write(alloc, id_buf);
         if (_.len_block.is_indefinite_form) {
             try writer.writeByte(alloc, if (size_only) 0 else 0x80);
@@ -384,10 +384,10 @@ pub struct BitString {
             try writer.writeZeros(alloc, 2);
         } else {
             const val_buf = try _.value_block.toBER(alloc, size_only);
-            defer alloc.free(val_buf);
+            defer { unsafe { alloc.free(val_buf); } }
             _.len_block.length = val_buf.len;
             const len_buf = try _.len_block.toBER(alloc, size_only);
-            defer alloc.free(len_buf);
+            defer { unsafe { alloc.free(len_buf); } }
             try writer.write(alloc, len_buf);
             try writer.write(alloc, val_buf);
         }
@@ -400,9 +400,9 @@ pub struct BitString {
             try out.appendSlice(alloc, "BIT STRING :");
             for (child of _.value_block.constructed.value.items) {
                 const ca = try child.onAsciiEncoding(alloc);
-                defer alloc.free(ca);
+                defer { unsafe { alloc.free(ca); } }
                 const ind = try indentLines(alloc, ca);
-                defer alloc.free(ind);
+                defer { unsafe { alloc.free(ind); } }
                 try out.append(alloc, '\n');
                 try out.appendSlice(alloc, ind);
             }
@@ -411,8 +411,8 @@ pub struct BitString {
         const raw = _.value_block.hex.value_hex_view;
         const total_bits = raw.len * 8;
         const used_bits = if (total_bits >= _.value_block.unused_bits) total_bits - _.value_block.unused_bits else 0;
-        let bits = try alloc.alloc(u8, used_bits);
-        defer alloc.free(bits);
+        let bits = try unsafe { alloc.alloc(u8, used_bits) };
+        defer { unsafe { alloc.free(bits); } }
         for (i of 0..used_bits) {
             const shift: u3 = @intCast(7 - (i % 8));
             bits[i] = if (((raw[i / 8] >> shift) & 1) != 0) '1' else '0';
@@ -626,9 +626,9 @@ pub union(BlockKind) Asn1Node {
     pub fn isEqual(*_, other: *Asn1Node, alloc: std.mem.Allocator): bool! {
         if (_.blockKind() != other.blockKind()) return false;
         const a = try _.toBER(alloc, false);
-        defer alloc.free(a);
+        defer { unsafe { alloc.free(a); } }
         const b = try other.toBER(alloc, false);
-        defer alloc.free(b);
+        defer { unsafe { alloc.free(b); } }
         return bytesEqual(a, b);
     }
 }

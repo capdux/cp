@@ -1,5 +1,7 @@
 // Cytoscape DSATUR (Degree of Saturation) Graph Coloring & Coloring Verification Utilities
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { ColoringResult } from "./algorithmsSubgraph.cp";
@@ -7,23 +9,22 @@ import { ColoringResult } from "./algorithmsSubgraph.cp";
 /// DSATUR graph coloring: always colors the uncolored vertex with highest saturation degree (number of distinct neighbor colors).
 pub fn dsaturGraphColoring(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !ColoringResult {
     const n = store.elements.items.len;
-    let colors = try allocator.alloc(usize, n);
-    errdefer allocator.free(colors);
+    let colors = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(colors); } }
     @memset(colors, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const numNodes = nodes.items.len;
     if (numNodes == 0) return ColoringResult{ colors: colors, numColors: 0 };
 
-    let used = try allocator.alloc(bool, numNodes + 1);
-    defer allocator.free(used);
+    let used = try unsafe { allocator.alloc(bool, numNodes + 1) };
+    defer { unsafe { allocator.free(used); } }
 
     let coloredCount: usize = 0;
     let maxColor: usize = 0;

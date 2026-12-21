@@ -1,6 +1,8 @@
 // Cytoscape Extended Matching & Covering Algorithms:
 // Greedy Maximum-Weight Matching, Greedy Edge Coloring, Minimum Edge Cover, and Konig Bipartite Vertex Cover
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { defaultEdgeWeight } from "./algorithmsShortestPath.cp";
@@ -22,21 +24,20 @@ pub fn greedyMaxWeightMatching(allocator: std.mem.Allocator, store: *const Graph
     let res = WeightedMatchingResult{};
     errdefer res.deinit(allocator);
 
-    let edges = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer edges.deinit(allocator);
+    let edges = ManagedVec<IndexedKey>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx >= n || store.elements.items[idx].removed || !store.elements.items[idx].isEdge()) continue;
         const e = &store.elements.items[idx];
         if (!e.isLoop() && e.sourceIdx != NO_ELEM && e.targetIdx != NO_ELEM &&
             scope.contains(e.sourceIdx) && scope.contains(e.targetIdx)) {
             const w = defaultEdgeWeight(store, idx);
-            if (w > 0.0) try edges.append(allocator, IndexedKey{ index: idx, key: w });
+            if (w > 0.0) try edges.push(IndexedKey{ index: idx, key: w });
         }
     }
     sortIndexedKeysDesc(edges.items);
 
-    let used = try allocator.alloc(bool, n);
-    defer allocator.free(used);
+    let used = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(used); } }
     @memset(used, false);
 
     for (ek of edges.items) {
@@ -57,7 +58,7 @@ pub struct EdgeColoringResult {
     pub chromaticIndex: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.edgeColors.len > 0) allocator.free(_.edgeColors);
+        if (_.edgeColors.len > 0) unsafe { allocator.free(_.edgeColors); }
     }
 
     pub fn colorOf(edgeIdx: usize): usize {
@@ -68,8 +69,8 @@ pub struct EdgeColoringResult {
 
 pub fn greedyEdgeColoring(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !EdgeColoringResult {
     const n = store.elements.items.len;
-    let colors = try allocator.alloc(usize, n);
-    errdefer allocator.free(colors);
+    let colors = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(colors); } }
     @memset(colors, NO_ELEM);
 
     let maxDeg: usize = 1;
@@ -81,8 +82,8 @@ pub fn greedyEdgeColoring(allocator: std.mem.Allocator, store: *const GraphStore
     }
 
     const paletteCap = maxDeg * 2 + 2;
-    let used = try allocator.alloc(bool, paletteCap);
-    defer allocator.free(used);
+    let used = try unsafe { allocator.alloc(bool, paletteCap) };
+    defer { unsafe { allocator.free(used); } }
 
     let maxColor: usize = 0;
     for (eIdx of scope.ids.items) {
@@ -121,26 +122,25 @@ pub fn konigBipartiteVertexCover(
     let matchRes = try hopcroftKarp(allocator, store, scope, leftNodes);
     defer matchRes.deinit(allocator);
 
-    let mate = try allocator.alloc(usize, n);
-    defer allocator.free(mate);
+    let mate = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(mate); } }
     @memset(mate, NO_ELEM);
     for (p of matchRes.pairs.items) {
         mate[p.leftIdx] = p.rightIdx;
         mate[p.rightIdx] = p.leftIdx;
     }
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     // Start alternating BFS from all unmatched left vertices
     for (u of leftNodes.ids.items) {
         if (u < n && mate[u] == NO_ELEM) {
             visited[u] = true;
-            try queue.append(allocator, u);
+            try queue.push(u);
         }
     }
 
@@ -156,7 +156,7 @@ pub fn konigBipartiteVertexCover(
                 const v = if (edge.sourceIdx == u) edge.targetIdx else edge.sourceIdx;
                 if (v != NO_ELEM && scope.contains(v) && !leftNodes.contains(v) && mate[u] != v && !visited[v]) {
                     visited[v] = true;
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 }
             }
         } else {
@@ -164,7 +164,7 @@ pub fn konigBipartiteVertexCover(
             const m = mate[u];
             if (m != NO_ELEM && !visited[m]) {
                 visited[m] = true;
-                try queue.append(allocator, m);
+                try queue.push(m);
             }
         }
     }

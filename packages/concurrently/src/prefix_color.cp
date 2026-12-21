@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { endsWith, startsWith, strEq, trim } from "cap:ascii";
 
 pub const ACCEPTABLE_CONSOLE_COLORS: [5][]const u8 = .{
@@ -149,10 +151,9 @@ pub fn ansiCodeForToken(token: []const u8): ([]const u8)? {
 // Wrap text in ANSI SGR codes for a dot-chained color spec (e.g. "bgBlue.bold.white" or "cyan").
 pub fn applyAnsiColor(allocator: std.mem.Allocator, text: []const u8, color_spec: []const u8): ![]u8 {
     const spec = trim(color_spec);
-    if (spec.len == 0) return try allocator.dupe(u8, text);
+    if (spec.len == 0) return try unsafe { allocator.dupe(u8, text) };
 
-    let codes: std.ArrayList(u8) = .empty;
-    defer codes.deinit(allocator);
+    let codes = OwnedBytes.init(allocator);
 
     let pos: usize = 0;
     let code_count: usize = 0;
@@ -161,14 +162,14 @@ pub fn applyAnsiColor(allocator: std.mem.Allocator, text: []const u8, color_spec
         while (end < spec.len && spec[end] != '.') end += 1;
         const tok = spec[pos..end];
         if (code := ansiCodeForToken(tok)) {
-            if (code_count > 0) try codes.append(allocator, ';');
-            try codes.appendSlice(allocator, code);
+            if (code_count > 0) try codes.appendByte(';');
+            try codes.appendSlice(code);
             code_count += 1;
         }
         if (end >= spec.len) break;
         pos = end + 1;
     }
 
-    if (code_count == 0) return try allocator.dupe(u8, text);
+    if (code_count == 0) return try unsafe { allocator.dupe(u8, text) };
     return try std.fmt.allocPrint(allocator, "\x1b[{s}m{s}\x1b[0m", .{ codes.items, text });
 }

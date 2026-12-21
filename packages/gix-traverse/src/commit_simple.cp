@@ -1,6 +1,8 @@
 // Simple commit ancestry traversal (`Simple`, `CommitTimeOrder`, `SimpleSorting`, `computeHiddenFrontier`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Kind as HashKind, Oid, ObjectId } from "gix-hash";
 import {
     GENERATION_NUMBER_INFINITY,
@@ -394,16 +396,15 @@ pub struct Simple {
         _.hidden_initialized = true;
         if (_.state.hidden_tips.items.len == 0) return;
 
-        let visible_tips = std.ArrayList(ObjectId).empty;
-        defer visible_tips.deinit(alloc);
+        let visible_tips = ManagedVec<ObjectId>.init(alloc);
 
         let i = _.state.next_head;
         while (i < _.state.next.items.len) {
-            visible_tips.append(alloc, _.state.next.items[i]) catch return error.OutOfMemory;
+            visible_tips.push(_.state.next.items[i]) catch return error.OutOfMemory;
             i += 1;
         }
         for (item of _.state.queue.items.items) {
-            visible_tips.append(alloc, item.value) catch return error.OutOfMemory;
+            visible_tips.push(item.value) catch return error.OutOfMemory;
         }
         sortObjectIds(visible_tips.items);
 

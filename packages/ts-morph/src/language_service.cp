@@ -77,8 +77,8 @@ pub struct QuickInfo {
     length: usize = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.display_text.len > 0) alloc.free(_.display_text);
-        if (_.documentation.len > 0) alloc.free(_.documentation);
+        if (_.display_text.len > 0) unsafe { alloc.free(_.display_text); }
+        if (_.documentation.len > 0) unsafe { alloc.free(_.documentation); }
     }
 }
 
@@ -152,9 +152,9 @@ pub struct LanguageService {
         file_path: string,
         pos: usize,
     ): ![]DefinitionInfo {
-        const sf = _.project.getSourceFile(file_path) orelse return try alloc.alloc(DefinitionInfo, 0);
+        const sf = _.project.getSourceFile(file_path) orelse return try unsafe { alloc.alloc(DefinitionInfo, 0) };
         const tok_opt = try _.getWordAtPosition(alloc, sf, pos);
-        const tok = tok_opt orelse return try alloc.alloc(DefinitionInfo, 0);
+        const tok = tok_opt orelse return try unsafe { alloc.alloc(DefinitionInfo, 0) };
         const word = tok.getText(sf.getFullText());
         return try _.getDefinitionsByName(alloc, word);
     }
@@ -172,7 +172,7 @@ pub struct LanguageService {
                 if (k == .VariableStatement) {
                     const vs = VariableStatement{ node: n };
                     const decls = try vs.getDeclarations(alloc);
-                    defer alloc.free(decls);
+                    defer { unsafe { alloc.free(decls); } }
                     for (d of decls) {
                         if (strEq(d.getName(), symbol_name)) {
                             const lc = sf.getLineAndColumnAtPos(d.node.getStart());
@@ -214,7 +214,7 @@ pub struct LanguageService {
 
         for (sf of _.project.getSourceFiles()) {
             const classes = try sf.getClasses(alloc);
-            defer alloc.free(classes);
+            defer { unsafe { alloc.free(classes); } }
             for (cls of classes) {
                 let matches = false;
                 if (ext := cls.getExtends()) {
@@ -222,7 +222,7 @@ pub struct LanguageService {
                 }
                 if (!matches) {
                     const impls = try cls.getImplements(alloc);
-                    defer alloc.free(impls);
+                    defer { unsafe { alloc.free(impls); } }
                     for (imp of impls) {
                         if (strEq(imp.getText(), target_name)) {
                             matches = true;
@@ -280,7 +280,7 @@ pub struct LanguageService {
         file_path: string,
         pos: usize,
     ): ![]CompletionEntry {
-        const sf = _.project.getSourceFile(file_path) orelse return try alloc.alloc(CompletionEntry, 0);
+        const sf = _.project.getSourceFile(file_path) orelse return try unsafe { alloc.alloc(CompletionEntry, 0) };
         const src = sf.getFullText();
 
         // Extract identifier prefix ending at `pos`
@@ -333,8 +333,8 @@ pub struct LanguageService {
 
     /// Build a flat document outline / navigation tree for a `SourceFile`.
     pub fn getNavigationTree(*_, alloc: std.mem.Allocator, file_path: string): ![]NavigationTreeItem {
-        const sf = _.project.getSourceFile(file_path) orelse return try alloc.alloc(NavigationTreeItem, 0);
-        const root = sf.getRootNode() orelse return try alloc.alloc(NavigationTreeItem, 0);
+        const sf = _.project.getSourceFile(file_path) orelse return try unsafe { alloc.alloc(NavigationTreeItem, 0) };
+        const root = sf.getRootNode() orelse return try unsafe { alloc.alloc(NavigationTreeItem, 0) };
 
         let items = std.ArrayListUnmanaged(NavigationTreeItem).empty;
         errdefer items.deinit(alloc);
@@ -353,7 +353,7 @@ pub struct LanguageService {
                     depth: 0,
                 });
                 const props = try cls.getProperties(alloc);
-                defer alloc.free(props);
+                defer { unsafe { alloc.free(props); } }
                 for (p of props) {
                     try items.append(alloc, NavigationTreeItem{
                         text: p.getName(),
@@ -365,7 +365,7 @@ pub struct LanguageService {
                     });
                 }
                 const methods = try cls.getMethods(alloc);
-                defer alloc.free(methods);
+                defer { unsafe { alloc.free(methods); } }
                 for (m of methods) {
                     try items.append(alloc, NavigationTreeItem{
                         text: m.getName(),
@@ -387,7 +387,7 @@ pub struct LanguageService {
                     depth: 0,
                 });
                 const props = try iface.getProperties(alloc);
-                defer alloc.free(props);
+                defer { unsafe { alloc.free(props); } }
                 for (p of props) {
                     try items.append(alloc, NavigationTreeItem{
                         text: p.getName(),
@@ -431,7 +431,7 @@ pub struct LanguageService {
             } else if (k == .VariableStatement) {
                 const vs = VariableStatement{ node: n };
                 const decls = try vs.getDeclarations(alloc);
-                defer alloc.free(decls);
+                defer { unsafe { alloc.free(decls); } }
                 for (d of decls) {
                     try items.append(alloc, NavigationTreeItem{
                         text: d.getName(),
@@ -454,15 +454,15 @@ pub struct LanguageService {
         file_path: string,
         pos: usize,
     ): ![]RenameLocation {
-        const sf = _.project.getSourceFile(file_path) orelse return try alloc.alloc(RenameLocation, 0);
+        const sf = _.project.getSourceFile(file_path) orelse return try unsafe { alloc.alloc(RenameLocation, 0) };
         const tok_opt = try _.getWordAtPosition(alloc, sf, pos);
-        const tok = tok_opt orelse return try alloc.alloc(RenameLocation, 0);
+        const tok = tok_opt orelse return try unsafe { alloc.alloc(RenameLocation, 0) };
         const word = tok.getText(sf.getFullText());
 
         const refs = try findSymbolReferencesInProject(alloc, _.project, word);
-        defer alloc.free(refs);
+        defer { unsafe { alloc.free(refs); } }
 
-        let out = try alloc.alloc(RenameLocation, refs.len);
+        let out = try unsafe { alloc.alloc(RenameLocation, refs.len) };
         let i: usize = 0;
         while (i < refs.len) : (i += 1) {
             out[i] = RenameLocation{
@@ -479,7 +479,7 @@ pub struct LanguageService {
     /// Suggest code fixes for diagnostics at a given file path (e.g. adding `: unknown` for TS7006 implicit any).
     pub fn getCodeFixesForFile(*_, alloc: std.mem.Allocator, file_path: string): ![]CodeFixAction {
         const all_diags = try _.project.getPreEmitDiagnostics(alloc);
-        defer alloc.free(all_diags);
+        defer { unsafe { alloc.free(all_diags); } }
 
         let fixes = std.ArrayListUnmanaged(CodeFixAction).empty;
         errdefer fixes.deinit(alloc);

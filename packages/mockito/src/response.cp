@@ -1,6 +1,8 @@
 // packages/mockito/src/response.cp
 // Mock HTTP response model (static or request-driven status, headers, body, and HTTP/1.1 serialization).
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { Request, HeaderEntry } from "./request.cp";
 import { isValidStatusCode } from "./error.cp";
 
@@ -26,14 +28,14 @@ pub const ResponseHeaderValue = union(enum) {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .static_str => |s| alloc.free(s),
+            .static_str => |s| unsafe { alloc.free(s) },
             .fn_with_request => {},
         }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !ResponseHeaderValue {
         return switch (_) {
-            .static_str => |s| .{ .static_str = alloc.dupe(u8, s)? },
+            .static_str => |s| .{ .static_str = unsafe { alloc.dupe(u8, s) }? },
             .fn_with_request => |f| .{ .fn_with_request = f },
         };
     }
@@ -44,13 +46,13 @@ pub struct ResponseHeaderEntry {
     pub value: ResponseHeaderValue,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.value.deinit(alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): !ResponseHeaderEntry {
-        const n = alloc.dupe(u8, _.name)?;
-        errdefer alloc.free(n);
+        const n = unsafe { alloc.dupe(u8, _.name) }?;
+        errdefer { unsafe { alloc.free(n); } }
         const v = _.value.clone(alloc)?;
         return ResponseHeaderEntry{ .name = n, .value = v };
     }
@@ -63,32 +65,32 @@ pub const ResponseBody = union(enum) {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .bytes => |b| alloc.free(b),
+            .bytes => |b| unsafe { alloc.free(b) },
             .fn_with_request => {},
             .chunked => |chunks| {
-                for (c of chunks) alloc.free(c);
-                alloc.free(chunks);
+                for (c of chunks) unsafe { alloc.free(c); }
+                unsafe { alloc.free(chunks); }
             },
         }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !ResponseBody {
         return switch (_) {
-            .bytes => |b| .{ .bytes = alloc.dupe(u8, b)? },
+            .bytes => |b| .{ .bytes = unsafe { alloc.dupe(u8, b) }? },
             .fn_with_request => |f| .{ .fn_with_request = f },
             .chunked => |chunks| {
-                let copy = alloc.alloc([]u8, chunks.len)?;
+                let copy = unsafe { alloc.alloc([]u8, chunks.len) }?;
                 let i: usize = 0;
                 errdefer {
                     let k: usize = 0;
                     while (k < i) {
-                        alloc.free(copy[k]);
+                        unsafe { alloc.free(copy[k]); }
                         k += 1;
                     }
-                    alloc.free(copy);
+                    unsafe { alloc.free(copy); }
                 }
                 while (i < chunks.len) {
-                    copy[i] = alloc.dupe(u8, chunks[i])?;
+                    copy[i] = unsafe { alloc.dupe(u8, chunks[i]) }?;
                     i += 1;
                 }
                 return .{ .chunked = copy };
@@ -108,7 +110,7 @@ pub struct ResolvedResponse {
     pub fn deinit(*_) {
         for (*h of _.headers.items) h.deinit(_.alloc);
         _.headers.deinit(_.alloc);
-        _.alloc.free(_.body);
+        unsafe { _.alloc.free(_.body); }
     }
 
     pub fn headerValue(name: []const u8): ([]const u8)? {
@@ -120,47 +122,46 @@ pub struct ResolvedResponse {
 
     /// Serialize this response to an HTTP/1.1 wire buffer.
     pub fn toHttp1Bytes(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const reason = statusReasonPhrase(_.status);
         const status_line = std.fmt.allocPrint(alloc, "HTTP/1.1 {d} {s}\r\n", .{ _.status, reason })?;
-        defer alloc.free(status_line);
-        out.appendSlice(alloc, status_line)?;
+        defer { unsafe { alloc.free(status_line); } }
+        out.appendSlice(status_line)?;
 
         let has_content_len = false;
         let has_transfer_enc = false;
         for (h of _.headers.items) {
             if (std.ascii.eqlIgnoreCase(h.name, "content-length")) has_content_len = true;
             if (std.ascii.eqlIgnoreCase(h.name, "transfer-encoding")) has_transfer_enc = true;
-            out.appendSlice(alloc, h.name)?;
-            out.appendSlice(alloc, ": ")?;
-            out.appendSlice(alloc, h.value)?;
-            out.appendSlice(alloc, "\r\n")?;
+            out.appendSlice(h.name)?;
+            out.appendSlice(": ")?;
+            out.appendSlice(h.value)?;
+            out.appendSlice("\r\n")?;
         }
 
         if (_.is_chunked) {
             if (!has_transfer_enc) {
-                out.appendSlice(alloc, "transfer-encoding: chunked\r\n")?;
+                out.appendSlice("transfer-encoding: chunked\r\n")?;
             }
-            out.appendSlice(alloc, "\r\n")?;
+            out.appendSlice("\r\n")?;
             if (_.body.len > 0) {
                 const sz = std.fmt.allocPrint(alloc, "{x}\r\n", .{_.body.len})?;
-                defer alloc.free(sz);
-                out.appendSlice(alloc, sz)?;
-                out.appendSlice(alloc, _.body)?;
-                out.appendSlice(alloc, "\r\n")?;
+                defer { unsafe { alloc.free(sz); } }
+                out.appendSlice(sz)?;
+                out.appendSlice(_.body)?;
+                out.appendSlice("\r\n")?;
             }
-            out.appendSlice(alloc, "0\r\n\r\n")?;
+            out.appendSlice("0\r\n\r\n")?;
         } else {
             if (!has_content_len) {
                 const cl = std.fmt.allocPrint(alloc, "content-length: {d}\r\n", .{_.body.len})?;
-                defer alloc.free(cl);
-                out.appendSlice(alloc, cl)?;
+                defer { unsafe { alloc.free(cl); } }
+                out.appendSlice(cl)?;
             }
-            out.appendSlice(alloc, "\r\n")?;
-            out.appendSlice(alloc, _.body)?;
+            out.appendSlice("\r\n")?;
+            out.appendSlice(_.body)?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -173,8 +174,8 @@ pub struct Response {
     alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator): !Response {
-        const empty_body = alloc.alloc(u8, 0)?;
-        errdefer alloc.free(empty_body);
+        const empty_body = unsafe { alloc.alloc(u8, 0) }?;
+        errdefer { unsafe { alloc.free(empty_body); } }
         let resp = Response{
             .status = .{ .status_code = 200 },
             .headers = .empty,
@@ -193,13 +194,13 @@ pub struct Response {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Response {
-        let headers: std.ArrayList(ResponseHeaderEntry) = .empty;
+        let headers = ManagedVec<ResponseHeaderEntry>.init(alloc);
         errdefer {
             for (*h of headers.items) h.deinit(alloc);
-            headers.deinit(alloc);
+            headers.deinit();
         }
         for (h of _.headers.items) {
-            headers.append(alloc, h.clone(alloc)?)?;
+            headers.push(h.clone(alloc)?)?;
         }
         const body_copy = _.body.clone(alloc)?;
         return Response{
@@ -224,16 +225,16 @@ pub struct Response {
         // Replace existing header with same case-insensitive name, or append.
         for (*h of _.headers.items) {
             if (std.ascii.eqlIgnoreCase(h.name, name)) {
-                const v = _.alloc.dupe(u8, value)?;
+                const v = unsafe { _.alloc.dupe(u8, value) }?;
                 h.value.deinit(_.alloc);
                 h.value = .{ .static_str = v };
                 return;
             }
         }
-        const n = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(n);
-        const v = _.alloc.dupe(u8, value)?;
-        errdefer _.alloc.free(v);
+        const n = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(n); } }
+        const v = unsafe { _.alloc.dupe(u8, value) }?;
+        errdefer { unsafe { _.alloc.free(v); } }
         _.headers.append(_.alloc, ResponseHeaderEntry{
             .name = n,
             .value = .{ .static_str = v },
@@ -248,8 +249,8 @@ pub struct Response {
                 return;
             }
         }
-        const n = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(n);
+        const n = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(n); } }
         _.headers.append(_.alloc, ResponseHeaderEntry{
             .name = n,
             .value = .{ .fn_with_request = f },
@@ -257,7 +258,7 @@ pub struct Response {
     }
 
     pub fn setBody(*_, data: []const u8): !void {
-        const dup = _.alloc.dupe(u8, data)?;
+        const dup = unsafe { _.alloc.dupe(u8, data) }?;
         _.body.deinit(_.alloc);
         _.body = .{ .bytes = dup };
     }
@@ -268,18 +269,18 @@ pub struct Response {
     }
 
     pub fn setChunkedBody(*_, chunks: []const []const u8): !void {
-        let list = _.alloc.alloc([]u8, chunks.len)?;
+        let list = unsafe { _.alloc.alloc([]u8, chunks.len) }?;
         let i: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < i) {
-                _.alloc.free(list[k]);
+                unsafe { _.alloc.free(list[k]); }
                 k += 1;
             }
-            _.alloc.free(list);
+            unsafe { _.alloc.free(list); }
         }
         while (i < chunks.len) {
-            list[i] = _.alloc.dupe(u8, chunks[i])?;
+            list[i] = unsafe { _.alloc.dupe(u8, chunks[i]) }?;
             i += 1;
         }
         _.body.deinit(_.alloc);
@@ -289,30 +290,29 @@ pub struct Response {
     /// Materialize this template response against a concrete incoming `Request`.
     pub fn resolve(alloc: std.mem.Allocator, req: *const Request): !ResolvedResponse {
         const code = _.status.resolve(req);
-        let hdrs: std.ArrayList(HeaderEntry) = .empty;
+        let hdrs = ManagedVec<HeaderEntry>.init(alloc);
         errdefer {
             for (*h of hdrs.items) h.deinit(alloc);
-            hdrs.deinit(alloc);
+            hdrs.deinit();
         }
         for (h of _.headers.items) {
-            const n = alloc.dupe(u8, h.name)?;
-            errdefer alloc.free(n);
+            const n = unsafe { alloc.dupe(u8, h.name) }?;
+            errdefer { unsafe { alloc.free(n); } }
             const v = switch (h.value) {
-                .static_str => |s| alloc.dupe(u8, s)?,
+                .static_str => |s| unsafe { alloc.dupe(u8, s) }?,
                 .fn_with_request => |f| f(alloc, req)?,
             };
-            hdrs.append(alloc, HeaderEntry{ .name = n, .value = v })?;
+            hdrs.push(HeaderEntry{ .name = n, .value = v })?;
         }
         let is_chunked = false;
         const body_bytes = switch (_.body) {
-            .bytes => |b| alloc.dupe(u8, b)?,
+            .bytes => |b| unsafe { alloc.dupe(u8, b) }?,
             .fn_with_request => |f| f(alloc, req)?,
             .chunked => |chunks| blk: {
                 is_chunked = true;
-                let joined: std.ArrayList(u8) = .empty;
-                errdefer joined.deinit(alloc);
-                for (c of chunks) joined.appendSlice(alloc, c)?;
-                break :blk joined.toOwnedSlice(alloc)?;
+                let joined = OwnedBytes.init(alloc);
+                for (c of chunks) joined.appendSlice(c)?;
+                break :blk joined.toOwnedSlice()?;
             },
         };
         return ResolvedResponse{

@@ -34,8 +34,8 @@ pub fn appendEscapedHtml(allocator: std.mem.Allocator, out: *std.ArrayList(u8), 
         try out.appendSlice(allocator, stack_buf[0..n]);
         return;
     }
-    const heap_buf = try allocator.alloc(u8, text.len * 6 + 16);
-    defer allocator.free(heap_buf);
+    const heap_buf = try unsafe { allocator.alloc(u8, text.len * 6 + 16) };
+    defer { unsafe { allocator.free(heap_buf); } }
     const n = escapeHtml(text, heap_buf);
     try out.appendSlice(allocator, heap_buf[0..n]);
 }
@@ -229,7 +229,7 @@ pub struct ElementRef {
     /// Returns the first descendant element matching `selector`, or `null`.
     pub fn selectFirst(allocator: std.mem.Allocator, selector: *const Selector): !ElementRef? {
         const all = try _.selectAlloc(allocator, selector);
-        defer allocator.free(all);
+        defer { unsafe { allocator.free(all); } }
         return if (all.len > 0) all[0] else null;
     }
 

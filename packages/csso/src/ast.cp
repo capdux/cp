@@ -1,6 +1,8 @@
 import { isSpace, isDigit, isAlpha, isAlnum, trim, strEq, eqIgnoreCase, startsWith, toLowerByte } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub struct Specificity {
     pub a: u32 = 0,
     pub b: u32 = 0,
@@ -79,7 +81,7 @@ pub fn sliceContainsStr(list: []const []const u8, target: []const u8, ignore_cas
 }
 
 pub fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     for (i of 0..s.len) {
         out[i] = toLowerByte(s[i]);
     }
@@ -164,7 +166,7 @@ pub fn computeSpecificity(sel: []const u8): Specificity {
 }
 
 pub fn normalizeSelectorWhitespace(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     let quote: u8 = 0;
     let pending_space = false;
@@ -172,10 +174,10 @@ pub fn normalizeSelectorWhitespace(alloc: std.mem.Allocator, raw: []const u8): !
     while (i < trimmed.len) {
         const c = trimmed[i];
         if (quote != 0) {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             if (c == '\\' and i + 1 < trimmed.len) {
                 i += 1;
-                try out.append(alloc, trimmed[i]);
+                try out.appendByte(trimmed[i]);
             } else if (c == quote) {
                 quote = 0;
             }
@@ -183,10 +185,10 @@ pub fn normalizeSelectorWhitespace(alloc: std.mem.Allocator, raw: []const u8): !
             continue;
         }
         if (c == '"' or c == '\'') {
-            if (pending_space and out.items.len > 0) try out.append(alloc, ' ');
+            if (pending_space and out.items.len > 0) try out.appendByte(' ');
             pending_space = false;
             quote = c;
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
@@ -197,7 +199,7 @@ pub fn normalizeSelectorWhitespace(alloc: std.mem.Allocator, raw: []const u8): !
         }
         if (c == '>' or c == '+' or c == '~' or c == ',') {
             pending_space = false;
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
             while (i < trimmed.len and isSpace(trimmed[i])) i += 1;
             continue;
@@ -205,14 +207,14 @@ pub fn normalizeSelectorWhitespace(alloc: std.mem.Allocator, raw: []const u8): !
         if (pending_space and out.items.len > 0) {
             const prev = out.items[out.items.len - 1];
             if (prev != '>' and prev != '+' and prev != '~' and prev != ',' and prev != '(' and prev != '[' and prev != ':') {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
             }
         }
         pending_space = false;
-        try out.append(alloc, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn parseSelectorList(alloc: std.mem.Allocator, raw: []const u8): ![]SelectorEntry {
@@ -255,16 +257,16 @@ pub fn parseSelectorList(alloc: std.mem.Allocator, raw: []const u8): ![]Selector
 }
 
 fn stripCommentsInline(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     let quote: u8 = 0;
     while (i < raw.len) {
         const c = raw[i];
         if (quote != 0) {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             if (c == '\\' and i + 1 < raw.len) {
                 i += 1;
-                try out.append(alloc, raw[i]);
+                try out.appendByte(raw[i]);
             } else if (c == quote) {
                 quote = 0;
             }
@@ -273,7 +275,7 @@ fn stripCommentsInline(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
         }
         if (c == '"' or c == '\'') {
             quote = c;
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
@@ -283,16 +285,16 @@ fn stripCommentsInline(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
             if (i + 1 < raw.len) i += 2 else i = raw.len;
             continue;
         }
-        try out.append(alloc, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn parseDeclarationList(alloc: std.mem.Allocator, raw: []const u8): ![]Declaration {
     const cleaned = try stripCommentsInline(alloc, raw);
-    defer alloc.free(cleaned);
-    let decls: std.ArrayList(Declaration) = .empty;
+    defer { unsafe { alloc.free(cleaned); } }
+    let decls = ManagedVec<Declaration>.init(alloc);
     let start: usize = 0;
     let i: usize = 0;
     let paren: usize = 0;
@@ -329,9 +331,9 @@ pub fn parseDeclarationList(alloc: std.mem.Allocator, raw: []const u8): ![]Decla
                     }
                 }
                 if (raw_prop.len > 0 and raw_val.len > 0) {
-                    const prop_lc = if (startsWith(raw_prop, "--")) try alloc.dupe(u8, raw_prop) else try toLowerAlloc(alloc, raw_prop);
-                    const val_copy = try alloc.dupe(u8, raw_val);
-                    try decls.append(alloc, Declaration{
+                    const prop_lc = if (startsWith(raw_prop, "--")) try unsafe { alloc.dupe(u8, raw_prop) } else try toLowerAlloc(alloc, raw_prop);
+                    const val_copy = try unsafe { alloc.dupe(u8, raw_val) };
+                    try decls.push(Declaration{
                         .property = prop_lc,
                         .value = val_copy,
                         .important = imp,
@@ -403,7 +405,7 @@ pub fn parseNodes(alloc: std.mem.Allocator, src: []const u8): ![]CssNode {
             const is_imp = (body.len > 0 and body[0] == '!');
             try nodes.append(alloc, CssNode{
                 .kind = NodeKind.comment,
-                .text = try alloc.dupe(u8, body),
+                .text = try unsafe { alloc.dupe(u8, body) },
                 .important_comment = is_imp,
             });
             continue;
@@ -486,7 +488,7 @@ pub fn parseNodes(alloc: std.mem.Allocator, src: []const u8): ![]CssNode {
         }
         if (i >= src.len) break;
         const sel_raw = try stripCommentsInline(alloc, src[sel_start..i]);
-        defer alloc.free(sel_raw);
+        defer { unsafe { alloc.free(sel_raw); } }
         const close = findMatchingBrace(src, i) orelse src.len;
         const block_raw = src[i + 1 .. close];
         i = if (close < src.len) close + 1 else src.len;

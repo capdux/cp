@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error category for Zstandard frame header parsing.
 pub enum FrameHeaderError: u8 {
     not_enough_bytes,
@@ -259,8 +261,7 @@ pub struct ZstdDiagnostic {
     }
 
     pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let num_buf: [32]u8 = undefined;
         const dom_s = switch (_.domain) {
             ZstdErrorDomain.frame_header => "FrameHeader",
@@ -274,13 +275,13 @@ pub struct ZstdDiagnostic {
             ZstdErrorDomain.bit_io => "BitIo",
             ZstdErrorDomain.compression => "Compression",
         };
-        try out.appendSlice(alloc, "ZstdError[");
-        try out.appendSlice(alloc, dom_s);
-        try out.appendSlice(alloc, " @");
+        try out.appendSlice("ZstdError[");
+        try out.appendSlice(dom_s);
+        try out.appendSlice(" @");
         const off_s = std.fmt.bufPrint(&num_buf, "{d}", .{_.byte_offset}) catch "?";
-        try out.appendSlice(alloc, off_s);
-        try out.appendSlice(alloc, "]: ");
-        try out.appendSlice(alloc, _.detail);
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice(off_s);
+        try out.appendSlice("]: ");
+        try out.appendSlice(_.detail);
+        return try out.toOwnedSlice();
     }
 }

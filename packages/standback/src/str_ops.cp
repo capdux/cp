@@ -1,5 +1,7 @@
 // standback::str_ops — Rust 1.40 - 1.60 &str and char backports (strip_prefix/suffix, split_once, rsplit_once, char boundaries)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { findStr, rfindStr } from "./pattern.cp";
 
 /// Pair of string slices returned by `splitOnce` / `rsplitOnce` (`str::split_once`, Rust 1.52).
@@ -96,29 +98,28 @@ pub fn charToDigit(ch: u8, radix: u32): u32? {
 
 /// Escape ASCII control characters and quotes for debug formatting (`str::escape_debug`).
 pub fn escapeDebugStr(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (b of s) {
         switch (b) {
-            '\t' => try out.appendSlice(allocator, "\\t"),
-            '\r' => try out.appendSlice(allocator, "\\r"),
-            '\n' => try out.appendSlice(allocator, "\\n"),
-            '\\' => try out.appendSlice(allocator, "\\\\"),
-            '"' => try out.appendSlice(allocator, "\\\""),
-            '\'' => try out.appendSlice(allocator, "\\'"),
-            0 => try out.appendSlice(allocator, "\\0"),
+            '\t' => try out.appendSlice("\\t"),
+            '\r' => try out.appendSlice("\\r"),
+            '\n' => try out.appendSlice("\\n"),
+            '\\' => try out.appendSlice("\\\\"),
+            '"' => try out.appendSlice("\\\""),
+            '\'' => try out.appendSlice("\\'"),
+            0 => try out.appendSlice("\\0"),
             else => {
                 if (b >= 0x20 and b <= 0x7E) {
-                    try out.append(allocator, b);
+                    try out.appendByte(b);
                 } else {
                     const hex = try std.fmt.allocPrint(allocator, "\\x{x:0>2}", .{b});
-                    defer allocator.free(hex);
-                    try out.appendSlice(allocator, hex);
+                    defer { unsafe { allocator.free(hex); } }
+                    try out.appendSlice(hex);
                 }
             },
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Trim leading bytes matching any character in `chars` (`str::trim_start_matches`).

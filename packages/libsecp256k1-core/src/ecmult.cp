@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Secp256k1 ECMultContext & ECMultGenContext (wNAF scalar multiplication).
 // 1:1 port of crates.io/libsecp256k1-core/src/ecmult.rs
 
@@ -14,9 +15,9 @@ pub const WNAF_BITS: usize = 256;
 /// Compute batch modular inverses of a slice of field elements using Montgomery's trick.
 pub fn invAllVar(allocator: std.mem.Allocator, fields: []const Field): ![]Field {
     if (fields.len == 0) {
-        return try allocator.alloc(Field, 0);
+        return try unsafe { allocator.alloc(Field, 0) };
     }
-    let ret = try allocator.alloc(Field, fields.len);
+    let ret = try unsafe { allocator.alloc(Field, fields.len) };
     ret[0] = fields[0];
     let i: usize = 1;
     while (i < fields.len) : (i += 1) {
@@ -34,18 +35,17 @@ pub fn invAllVar(allocator: std.mem.Allocator, fields: []const Field): ![]Field 
 
 /// Convert a batch of Jacobian points to Affine points using a single field inversion.
 pub fn setAllGejVar(allocator: std.mem.Allocator, a: []const Jacobian): ![]Affine {
-    let az = std.ArrayListUnmanaged(Field).empty;
-    defer az.deinit(allocator);
+    let az = ManagedVec<Field>.init(allocator);
     let i: usize = 0;
     while (i < a.len) : (i += 1) {
         if (!a[i].isInfinity()) {
-            try az.append(allocator, a[i].z);
+            try az.push(a[i].z);
         }
     }
     let azi = try invAllVar(allocator, az.items);
-    defer allocator.free(azi);
+    defer { unsafe { allocator.free(azi); } }
 
-    let ret = try allocator.alloc(Affine, a.len);
+    let ret = try unsafe { allocator.alloc(Affine, a.len) };
     let count: usize = 0;
     i = 0;
     while (i < a.len) : (i += 1) {
@@ -84,12 +84,12 @@ pub fn oddMultiplesTable(prej: []Jacobian, zr: []Field, a: Jacobian) {
 }
 
 fn oddMultiplesTableStorageVar(allocator: std.mem.Allocator, pre: []AffineStorage, a: Jacobian): !void {
-    let prej = try allocator.alloc(Jacobian, pre.len);
-    defer allocator.free(prej);
-    let prea = try allocator.alloc(Affine, pre.len);
-    defer allocator.free(prea);
-    let zr = try allocator.alloc(Field, pre.len);
-    defer allocator.free(zr);
+    let prej = try unsafe { allocator.alloc(Jacobian, pre.len) };
+    defer { unsafe { allocator.free(prej); } }
+    let prea = try unsafe { allocator.alloc(Affine, pre.len) };
+    defer { unsafe { allocator.free(prea); } }
+    let zr = try unsafe { allocator.alloc(Field, pre.len) };
+    defer { unsafe { allocator.free(zr); } }
 
     let i: usize = 0;
     while (i < pre.len) : (i += 1) {
@@ -235,8 +235,8 @@ pub struct ECMultContext {
     pub static fn initWithWindow(allocator: std.mem.Allocator, window_g: usize): !ECMultContext {
         let shift: u5 = @as(u5, @truncate(window_g - 2));
         let table_len: usize = @as(usize, 1) << shift;
-        let pre_g = try allocator.alloc(AffineStorage, table_len);
-        errdefer allocator.free(pre_g);
+        let pre_g = try unsafe { allocator.alloc(AffineStorage, table_len) };
+        errdefer { unsafe { allocator.free(pre_g); } }
         let i: usize = 0;
         while (i < table_len) : (i += 1) {
             pre_g[i] = AffineStorage.default();
@@ -254,7 +254,7 @@ pub struct ECMultContext {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.pre_g);
+        unsafe { allocator.free(_.pre_g); }
     }
 
     /// Compute `r = na * a + ng * G`.
@@ -378,8 +378,8 @@ pub struct ECMultGenContext {
     pub initial: Jacobian,
 
     pub static fn newBoxed(allocator: std.mem.Allocator): !ECMultGenContext {
-        let prec = try allocator.alloc(AffineStorage, 64 * 16);
-        errdefer allocator.free(prec);
+        let prec = try unsafe { allocator.alloc(AffineStorage, 64 * 16) };
+        errdefer { unsafe { allocator.free(prec); } }
 
         let gj = Jacobian.fromGe(Affine.generator());
         let nums_str = "The scalar for this x is unknown";
@@ -395,8 +395,8 @@ pub struct ECMultGenContext {
         let nums_gej = Jacobian.fromGe(nums_ge);
         nums_gej = nums_gej.addGeVar(Affine.generator(), null);
 
-        let precj = try allocator.alloc(Jacobian, 1024);
-        defer allocator.free(precj);
+        let precj = try unsafe { allocator.alloc(Jacobian, 1024) };
+        defer { unsafe { allocator.free(precj); } }
         let gbase = gj;
         let numsbase = nums_gej;
         let j: usize = 0;
@@ -417,7 +417,7 @@ pub struct ECMultGenContext {
             }
         }
         let prec_aff = try setAllGejVar(allocator, precj);
-        defer allocator.free(prec_aff);
+        defer { unsafe { allocator.free(prec_aff); } }
 
         j = 0;
         while (j < 64) : (j += 1) {
@@ -435,7 +435,7 @@ pub struct ECMultGenContext {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.prec);
+        unsafe { allocator.free(_.prec); }
     }
 
     /// Compute `r = gn * G` in constant time using the precomputed 64x16 table.

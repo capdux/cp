@@ -210,7 +210,7 @@ pub struct RefBox<T> {
     /// Allocate a new reference-counted `T` with `strong = 1`.
     pub static fn new(allocator: std.mem.Allocator, value: T): !RefBox<T> {
         const proto: RefInner<T> = undefined;
-        let cell = allocator.create(@TypeOf(proto)) catch return ImError.OutOfMemory;
+        let cell = unsafe { allocator.create(@TypeOf(proto)) } catch return ImError.OutOfMemory;
         cell.* = RefInner<T> {
             strong: 1,
             value: value,
@@ -260,7 +260,7 @@ pub struct RefBox<T> {
     pub fn makeMutShallow(*_, allocator: std.mem.Allocator): !*T {
         if (_.inner.strong > 1) {
             const proto: RefInner<T> = undefined;
-            let copy_cell = allocator.create(@TypeOf(proto)) catch return ImError.OutOfMemory;
+            let copy_cell = unsafe { allocator.create(@TypeOf(proto)) } catch return ImError.OutOfMemory;
             copy_cell.* = RefInner<T> {
                 strong: 1,
                 value: _.inner.value,
@@ -276,7 +276,7 @@ pub struct RefBox<T> {
         if (_.inner.strong > 1) {
             const cloned_val = try clone_fn(&_.inner.value, allocator);
             const proto: RefInner<T> = undefined;
-            let copy_cell = allocator.create(@TypeOf(proto)) catch return ImError.OutOfMemory;
+            let copy_cell = unsafe { allocator.create(@TypeOf(proto)) } catch return ImError.OutOfMemory;
             copy_cell.* = RefInner<T> {
                 strong: 1,
                 value: cloned_val,
@@ -290,7 +290,7 @@ pub struct RefBox<T> {
     /// Decrement the strong reference count and free the allocation if it reaches 0.
     pub fn release(*_, allocator: std.mem.Allocator) {
         if (_.inner.strong <= 1) {
-            allocator.destroy(_.inner);
+            unsafe { allocator.destroy(_.inner); }
         } else {
             _.inner.strong -= 1;
         }
@@ -300,7 +300,7 @@ pub struct RefBox<T> {
     pub fn releaseWith(*_, allocator: std.mem.Allocator, drop_fn: fn(*T, std.mem.Allocator)) {
         if (_.inner.strong <= 1) {
             drop_fn(&_.inner.value, allocator);
-            allocator.destroy(_.inner);
+            unsafe { allocator.destroy(_.inner); }
         } else {
             _.inner.strong -= 1;
         }
@@ -350,10 +350,10 @@ pub struct Pool<T> {
     pub fn fill(*_): !void {
         const proto: RefInner<T> = undefined;
         while (_.free_list.items.len < _.max_size) {
-            let cell = _.allocator.create(@TypeOf(proto)) catch return ImError.OutOfMemory;
+            let cell = unsafe { _.allocator.create(@TypeOf(proto)) } catch return ImError.OutOfMemory;
             cell.strong = 0;
             _.free_list.append(_.allocator, cell) catch {
-                _.allocator.destroy(cell);
+                unsafe { _.allocator.destroy(cell); }
                 return ImError.OutOfMemory;
             };
         }
@@ -378,10 +378,10 @@ pub struct Pool<T> {
         if (_.free_list.items.len < _.max_size) {
             cell.strong = 0;
             _.free_list.append(_.allocator, cell) catch {
-                _.allocator.destroy(cell);
+                unsafe { _.allocator.destroy(cell); }
             };
         } else {
-            _.allocator.destroy(cell);
+            unsafe { _.allocator.destroy(cell); }
         }
     }
 
@@ -389,7 +389,7 @@ pub struct Pool<T> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.free_list.items.len) {
-            _.allocator.destroy(_.free_list.items[i]);
+            unsafe { _.allocator.destroy(_.free_list.items[i]); }
             i += 1;
         }
         _.free_list.deinit(_.allocator);

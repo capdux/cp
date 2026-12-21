@@ -619,7 +619,7 @@ fn parseOpVectorShuffle(
     }
 
     // General case: build Compose from v1 and v2 elements
-    let comps = try state.allocator.alloc(Handle(Expression), usize(comp_count));
+    let comps = try unsafe { state.allocator.alloc(Handle(Expression), usize(comp_count)) };
     let k: usize = 0;
     while (k < usize(comp_count)) {
         const idx = if (k < 4) raw_indices[k] else 0;
@@ -738,7 +738,7 @@ fn parseOpCompositeConstruct(
     const span = state.spanFromWithOp(start_offset);
 
     const res_ty = try resolveType(state, result_type_id);
-    let comps = try state.allocator.alloc(Handle(Expression), usize(comp_count));
+    let comps = try unsafe { state.allocator.alloc(Handle(Expression), usize(comp_count)) };
     let i: usize = 0;
     while (i < usize(comp_count)) {
         const cid = try state.next();

@@ -2,6 +2,8 @@
 // statistics (`TreeStats`, `collectTreeStats`) for diagnostics and inspection.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { MaxMindDbError } from "./error.cp";
 import { Value } from "./value.cp";
 import { Metadata } from "./metadata.cp";
@@ -255,9 +257,8 @@ pub fn collectTreeStats(alloc: std.mem.Allocator, reader: *const Reader): MaxMin
     let seen_offsets: std.AutoHashMapUnmanaged(usize, void) = .empty;
     defer seen_offsets.deinit(alloc);
 
-    let stack: std.ArrayList(WalkFrame) = .empty;
-    defer stack.deinit(alloc);
-    try stack.append(alloc, WalkFrame { node: 0, depth: 0 });
+    let stack = ManagedVec<WalkFrame>.init(alloc);
+    try stack.push(WalkFrame { node: 0, depth: 0 });
 
     const max_allowed_depth: u8 = if (reader.metadata.ip_version == 6) 128 else 32;
 
@@ -280,8 +281,8 @@ pub fn collectTreeStats(alloc: std.mem.Allocator, reader: *const Reader): MaxMin
             return MaxMindDbError.InvalidDatabase;
         }
         const rec = try reader.readNode(frame.node);
-        try stack.append(alloc, WalkFrame { node: rec.right, depth: frame.depth + 1 });
-        try stack.append(alloc, WalkFrame { node: rec.left, depth: frame.depth + 1 });
+        try stack.push(WalkFrame { node: rec.right, depth: frame.depth + 1 });
+        try stack.push(WalkFrame { node: rec.left, depth: frame.depth + 1 });
     }
 
     stats.unique_data_offsets = seen_offsets.count();

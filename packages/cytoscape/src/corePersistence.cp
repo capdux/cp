@@ -1,6 +1,8 @@
 // Cytoscape Compact Binary Graph Codec ("CYTO" v1) & Matrix Market (.mtx) Exporter
 // Enables ultra-fast zero-JSON-overhead serialization & deserialization of GraphStore snapshots
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Point } from "./math.cp";
 import { fnv1a32 } from "./hash.cp";
@@ -94,7 +96,7 @@ pub fn encodeGraphBinary(allocator: std.mem.Allocator, store: *const GraphStore)
             "";
         try writeStr(allocator, &out, parentId);
         const cls = try elem.classes.join(allocator, " ");
-        defer allocator.free(cls);
+        defer { unsafe { allocator.free(cls); } }
         try writeStr(allocator, &out, cls);
         try writeF64Le(allocator, &out, elem.position.x);
         try writeF64Le(allocator, &out, elem.position.y);
@@ -108,7 +110,7 @@ pub fn encodeGraphBinary(allocator: std.mem.Allocator, store: *const GraphStore)
         try writeStr(allocator, &out, store.elements.items[elem.sourceIdx].id);
         try writeStr(allocator, &out, store.elements.items[elem.targetIdx].id);
         const cls = try elem.classes.join(allocator, " ");
-        defer allocator.free(cls);
+        defer { unsafe { allocator.free(cls); } }
         try writeStr(allocator, &out, cls);
         const w = elem.data.getFloat("weight") orelse 1.0;
         try writeF64Le(allocator, &out, w);
@@ -173,12 +175,11 @@ pub fn decodeGraphBinary(allocator: std.mem.Allocator, store: *GraphStore, data:
 
 /// Export graph in Matrix Market Coordinate Real General (`.mtx`) format.
 pub fn exportMatrixMarket(allocator: std.mem.Allocator, store: *const GraphStore): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const total = store.elements.items.len;
-    let elemToOne = try allocator.alloc(usize, total);
-    defer allocator.free(elemToOne);
+    let elemToOne = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(elemToOne); } }
     @memset(elemToOne, 0);
 
     let n: usize = 0;
@@ -197,8 +198,8 @@ pub fn exportMatrixMarket(allocator: std.mem.Allocator, store: *const GraphStore
     }
 
     const hdr = try std.fmt.allocPrint(allocator, "%%MatrixMarket matrix coordinate real general\n{d} {d} {d}\n", .{ n, n, nnz });
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try out.appendSlice(hdr);
 
     for (e of store.elements.items) {
         if (e.removed || !e.isEdge() || e.sourceIdx == NO_ELEM || e.targetIdx == NO_ELEM) continue;
@@ -207,9 +208,9 @@ pub fn exportMatrixMarket(allocator: std.mem.Allocator, store: *const GraphStore
         if (u > 0 && v > 0) {
             const w = e.data.getFloat("weight") orelse 1.0;
             const line = try std.fmt.allocPrint(allocator, "{d} {d} {d:.6}\n", .{ u, v, w });
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

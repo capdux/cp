@@ -1,6 +1,8 @@
 // Cytoscape Community Detection & Cluster Quality Evaluation:
 // Louvain Modularity Optimization, Conductance, Cut Ratio, and Rand Index / Adjusted Rand Index (ARI)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { defaultEdgeWeight } from "./algorithmsShortestPath.cp";
@@ -13,7 +15,7 @@ pub struct LouvainResult {
     pub passes: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.communities.len > 0) allocator.free(_.communities);
+        if (_.communities.len > 0) unsafe { allocator.free(_.communities); }
     }
 
     pub fn communityOf(nodeIdx: usize): usize {
@@ -30,13 +32,12 @@ pub fn louvainCommunities(
     maxPasses: usize,
 ): !LouvainResult {
     const n = store.elements.items.len;
-    let comm = try allocator.alloc(usize, n);
-    errdefer allocator.free(comm);
+    let comm = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(comm); } }
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
-    let nodeWeight = try allocator.alloc(f64, n);
-    defer allocator.free(nodeWeight);
+    let nodes = ManagedVec<usize>.init(allocator);
+    let nodeWeight = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(nodeWeight); } }
     @memset(nodeWeight, 0.0);
 
     let totalWeight: f64 = 0.0;
@@ -49,7 +50,7 @@ pub fn louvainCommunities(
     for (idx of scope.ids.items) {
         if (idx >= n || store.elements.items[idx].removed) continue;
         if (store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         } else {
             const e = &store.elements.items[idx];
             if (e.sourceIdx != NO_ELEM && e.targetIdx != NO_ELEM && scope.contains(e.sourceIdx) && scope.contains(e.targetIdx)) {
@@ -66,8 +67,8 @@ pub fn louvainCommunities(
     }
 
     const twoM = 2.0 * totalWeight;
-    let commTotWeight = try allocator.alloc(f64, n);
-    defer allocator.free(commTotWeight);
+    let commTotWeight = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(commTotWeight); } }
     @memcpy(commTotWeight, nodeWeight);
 
     let pass: usize = 0;
@@ -118,8 +119,8 @@ pub fn louvainCommunities(
     }
 
     // Relabel communities densely 0..K-1 and compute final modularity Q
-    let denseMap = try allocator.alloc(usize, n);
-    defer allocator.free(denseMap);
+    let denseMap = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(denseMap); } }
     @memset(denseMap, NO_ELEM);
     let nextLabel: usize = 0;
     for (u of nodes.items) {

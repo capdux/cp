@@ -2,6 +2,8 @@
 // Pretty-print structured JSON/object values into readable JS-like literal strings.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsonValue, JsonField, JsonParser } from "cap:json";
 import { isAlpha, isAlnum, hexCharLower } from "cap:ascii";
 import { isRegexp } from "is-regexp";
@@ -34,13 +36,12 @@ pub fn isRegexpTag(to_string_tag: []const u8): bool {
 }
 
 pub fn quoteJsString(alloc: std.mem.Allocator, input: []const u8, single_quotes: bool): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const quote: u8 = if (single_quotes) '\'' else '"';
-    try out.append(alloc, quote);
+    try out.appendByte(quote);
     for (i of 0..input.len) {
         const c = input[i];
-        if (c == '\\') { try out.appendSlice(alloc, "\\\\"); }
+        if (c == '\\') { try out.appendSlice("\\\\"); }
         else if (c == quote) { try out.append(alloc, '\\'); try out.append(alloc, quote); }
         else if (c == '\n') { try out.appendSlice(alloc, "\\n"); }
         else if (c == '\r') { try out.appendSlice(alloc, "\\r"); }
@@ -60,19 +61,18 @@ pub fn quoteJsString(alloc: std.mem.Allocator, input: []const u8, single_quotes:
 }
 
 fn replaceAllAlloc(alloc: std.mem.Allocator, src: []const u8, needle: []const u8, repl: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos < src.len) {
         if (pos + needle.len <= src.len && std.mem.eql(u8, src[pos .. pos + needle.len], needle)) {
-            try out.appendSlice(alloc, repl);
+            try out.appendSlice(repl);
             pos += needle.len;
         } else {
-            try out.append(alloc, src[pos]);
+            try out.appendByte(src[pos]);
             pos += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn expandWhitespace(
@@ -82,29 +82,29 @@ fn expandWhitespace(
     pad: []const u8,
     next_pad: []const u8,
 ): ![]u8 {
-    const limit = opts.inline_character_limit orelse return try alloc.dupe(u8, raw);
+    const limit = opts.inline_character_limit orelse return try unsafe { alloc.dupe(u8, raw) };
     const s1 = try replaceAllAlloc(alloc, raw, TOKEN_NEWLINE, "");
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     const s2 = try replaceAllAlloc(alloc, s1, TOKEN_NL_OR_SPACE, " ");
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     const s3 = try replaceAllAlloc(alloc, s2, TOKEN_PAD, "");
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     const one_lined = try replaceAllAlloc(alloc, s3, TOKEN_INDENT, "");
     if (one_lined.len <= limit) return one_lined;
-    alloc.free(one_lined);
+    unsafe { alloc.free(one_lined); }
 
     const m1 = try replaceAllAlloc(alloc, raw, TOKEN_NEWLINE, "\n");
-    defer alloc.free(m1);
+    defer { unsafe { alloc.free(m1); } }
     const m2 = try replaceAllAlloc(alloc, m1, TOKEN_NL_OR_SPACE, "\n");
-    defer alloc.free(m2);
+    defer { unsafe { alloc.free(m2); } }
     const m3 = try replaceAllAlloc(alloc, m2, TOKEN_PAD, pad);
-    defer alloc.free(m3);
+    defer { unsafe { alloc.free(m3); } }
     return try replaceAllAlloc(alloc, m3, TOKEN_INDENT, next_pad);
 }
 
 fn formatNumber(alloc: std.mem.Allocator, v: f64): ![]u8 {
-    if (std.math.isNan(v)) return try alloc.dupe(u8, "NaN");
-    if (std.math.isInf(v)) return try alloc.dupe(u8, if (v < 0) "-Infinity" else "Infinity");
+    if (std.math.isNan(v)) return try unsafe { alloc.dupe(u8, "NaN") };
+    if (std.math.isInf(v)) return try unsafe { alloc.dupe(u8, if (v < 0) "-Infinity" else "Infinity") };
     const truncated = @trunc(v);
     if (truncated == v && v >= -9007199254740991.0 && v <= 9007199254740991.0) {
         const iv: i64 = @intFromFloat(v);
@@ -128,11 +128,11 @@ fn stringifyRec(
     seen: *std.ArrayList(usize),
 ): anyerror![]u8 {
     const addr = unsafe { @intFromPtr(input) };
-    if (hasSeen(seen.items, addr)) return try alloc.dupe(u8, "\"[Circular]\"");
+    if (hasSeen(seen.items, addr)) return try unsafe { alloc.dupe(u8, "\"[Circular]\"") };
 
     const use_tokens = opts.inline_character_limit != null;
     const next_pad = try std.fmt.allocPrint(alloc, "{s}{s}", .{ pad, opts.indent });
-    defer alloc.free(next_pad);
+    defer { unsafe { alloc.free(next_pad); } }
 
     const tok_nl: []const u8 = if (use_tokens) TOKEN_NEWLINE else "\n";
     const tok_nls: []const u8 = if (use_tokens) TOKEN_NL_OR_SPACE else "\n";
@@ -140,12 +140,12 @@ fn stringifyRec(
     const tok_ind: []const u8 = if (use_tokens) TOKEN_INDENT else next_pad;
 
     switch (input.tag) {
-        .Null => return try alloc.dupe(u8, "null"),
-        .Bool => return try alloc.dupe(u8, if (input.bool_val) "true" else "false"),
+        .Null => return try unsafe { alloc.dupe(u8, "null") },
+        .Bool => return try unsafe { alloc.dupe(u8, if (input.bool_val) "true" else "false") },
         .Number => return try formatNumber(alloc, input.num_val),
         .String => return try quoteJsString(alloc, input.str_val, opts.single_quotes),
         .Array => {
-            if (input.arr_val.len == 0) return try alloc.dupe(u8, "[]");
+            if (input.arr_val.len == 0) return try unsafe { alloc.dupe(u8, "[]") };
             try seen.append(alloc, addr);
             defer * = seen.pop();
 
@@ -156,7 +156,7 @@ fn stringifyRec(
             for (i of 0..input.arr_val.len) {
                 if (i > 0) { try buf.append(alloc, ','); try buf.appendSlice(alloc, tok_nls); }
                 const elem_s = try stringifyRec(alloc, &input.arr_val[i], opts, next_pad, seen);
-                defer alloc.free(elem_s);
+                defer { unsafe { alloc.free(elem_s); } }
                 try buf.appendSlice(alloc, tok_ind);
                 try buf.appendSlice(alloc, elem_s);
             }
@@ -164,7 +164,7 @@ fn stringifyRec(
             try buf.appendSlice(alloc, tok_pad);
             try buf.append(alloc, ']');
             const raw = try buf.toOwnedSlice(alloc);
-            defer alloc.free(raw);
+            defer { unsafe { alloc.free(raw); } }
             return try expandWhitespace(alloc, raw, opts, pad, next_pad);
         },
         .Object => {
@@ -178,7 +178,7 @@ fn stringifyRec(
                 }
                 try keys.append(alloc, i);
             }
-            if (keys.items.len == 0) return try alloc.dupe(u8, "{}");
+            if (keys.items.len == 0) return try unsafe { alloc.dupe(u8, "{}") };
 
             try seen.append(alloc, addr);
             defer * = seen.pop();
@@ -195,19 +195,19 @@ fn stringifyRec(
                     try buf.appendSlice(alloc, field.key);
                 } else {
                     const qk = try quoteJsString(alloc, field.key, opts.single_quotes);
-                    defer alloc.free(qk);
+                    defer { unsafe { alloc.free(qk); } }
                     try buf.appendSlice(alloc, qk);
                 }
                 try buf.appendSlice(alloc, ": ");
                 const val_s = try stringifyRec(alloc, &field.value, opts, next_pad, seen);
-                defer alloc.free(val_s);
+                defer { unsafe { alloc.free(val_s); } }
                 try buf.appendSlice(alloc, val_s);
             }
             try buf.appendSlice(alloc, tok_nl);
             try buf.appendSlice(alloc, tok_pad);
             try buf.append(alloc, '}');
             const raw = try buf.toOwnedSlice(alloc);
-            defer alloc.free(raw);
+            defer { unsafe { alloc.free(raw); } }
             return try expandWhitespace(alloc, raw, opts, pad, next_pad);
         },
     }

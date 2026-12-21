@@ -4,6 +4,8 @@ import { H3Event, setResponseStatus, setResponseHeader, defaultContentType } fro
 import { H3Error, sanitizeStatusCode } from "./error.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct EventStreamMessage {
     pub id: []const u8 = "",
     pub event_name: []const u8 = "",
@@ -40,7 +42,7 @@ pub struct EventStream {
         }
         if (r := msg.retry) {
             const rs = try std.fmt.allocPrint(allocator, "retry: {d}\n", .{r});
-            defer allocator.free(rs);
+            defer { unsafe { allocator.free(rs); } }
             try _.buffer.appendSlice(allocator, rs);
         }
         let it = std.mem.splitScalar(u8, msg.data, '\n');
@@ -93,7 +95,7 @@ pub fn sendRedirect(event: *H3Event, allocator: std.mem.Allocator, location: []c
     try setResponseHeader(event, allocator, "location", location);
     try setResponseHeader(event, allocator, "content-type", "text/html; charset=utf-8");
     const html = try std.fmt.allocPrint(allocator, "<!DOCTYPE html><html><head><meta http-equiv=\"refresh\" content=\"0; url={s}\"></head></html>", .{location});
-    defer allocator.free(html);
+    defer { unsafe { allocator.free(html); } }
     try event.setBody(allocator, html);
 }
 
@@ -119,7 +121,7 @@ pub fn sendError(event: *H3Event, allocator: std.mem.Allocator, err_val: *const 
     try setResponseStatus(event, allocator, err_val.status, err_val.status_text);
     try setResponseHeader(event, allocator, "content-type", "application/json; charset=utf-8");
     const json = try err_val.toJson(allocator);
-    defer allocator.free(json);
+    defer { unsafe { allocator.free(json); } }
     try event.setBody(allocator, json);
 }
 
@@ -132,10 +134,9 @@ pub fn sendWebResponse(event: *H3Event, allocator: std.mem.Allocator, resp: *con
 }
 
 pub fn sendIterable(event: *H3Event, allocator: std.mem.Allocator, chunks: []const []const u8): !void {
-    let out = std.ArrayList(u8).empty;
-    defer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of chunks) {
-        try out.appendSlice(allocator, ch);
+        try out.appendSlice(ch);
     }
     try event.setBody(allocator, out.items);
 }
@@ -183,7 +184,7 @@ pub fn serveStaticAsset(event: *H3Event, allocator: std.mem.Allocator, asset: St
     }
     try setResponseHeader(event, allocator, "content-type", asset.content_type);
     const cl = try std.fmt.allocPrint(allocator, "{d}", .{asset.content.len});
-    defer allocator.free(cl);
+    defer { unsafe { allocator.free(cl); } }
     try setResponseHeader(event, allocator, "content-length", cl);
     if (eqIgnoreCase(event.req.method, "HEAD")) {
         try event.setBody(allocator, "");

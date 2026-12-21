@@ -7,6 +7,8 @@
 //   - src/ModuleGraph/worker/traverseFile.js
 //   - src/ModuleGraph/worker/visitDependencyUses.js
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { appendJsonString } from "../../metro-source-map/src/index.cp";
 import {
@@ -29,14 +31,14 @@ pub struct ImportNames {
 
 pub fn generateImportNames(allocator: std.mem.Allocator, source: []const u8): !ImportNames {
     let suffix: usize = 0;
-    let default_name: []u8 = try allocator.dupe(u8, "$$_IMPORT_DEFAULT");
-    let all_name: []u8 = try allocator.dupe(u8, "$$_IMPORT_ALL");
+    let default_name: []u8 = try unsafe { allocator.dupe(u8, "$$_IMPORT_DEFAULT") };
+    let all_name: []u8 = try unsafe { allocator.dupe(u8, "$$_IMPORT_ALL") };
 
     while (std.mem.indexOf(u8, source, default_name) != null ||
         std.mem.indexOf(u8, source, all_name) != null)
     {
-        allocator.free(default_name);
-        allocator.free(all_name);
+        unsafe { allocator.free(default_name); }
+        unsafe { allocator.free(all_name); }
         suffix += 1;
         default_name = try std.fmt.allocPrint(allocator, "$$_IMPORT_DEFAULT_{d}", .{suffix});
         all_name = try std.fmt.allocPrint(allocator, "$$_IMPORT_ALL_{d}", .{suffix});
@@ -177,7 +179,7 @@ pub struct WrappedModuleResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.code.len > 0) {
-            allocator.free(_.code);
+            unsafe { allocator.free(_.code); }
             _.code = &.{};
         }
     }
@@ -190,7 +192,7 @@ pub fn wrapJsModule(
 ): !WrappedModuleResult {
     if (options.skip_wrapper) {
         return WrappedModuleResult{
-            code: try allocator.dupe(u8, body_code),
+            code: try unsafe { allocator.dupe(u8, body_code) },
             require_param: WRAP_REQUIRE_PARAM,
             import_default_param: options.import_default_name,
             import_all_param: options.import_all_name,
@@ -286,7 +288,7 @@ pub struct CollectDependenciesResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.code.len > 0) {
-            allocator.free(_.code);
+            unsafe { allocator.free(_.code); }
             _.code = &.{};
         }
         let i: usize = 0;
@@ -383,8 +385,8 @@ fn findOrInsertDependency(
     }
     const new_idx = deps.items.len;
     let dep = CollectedDependency{
-        name: try allocator.dupe(u8, name),
-        key: try allocator.dupe(u8, name),
+        name: try unsafe { allocator.dupe(u8, name) },
+        key: try unsafe { allocator.dupe(u8, name) },
         index: new_idx,
         async_type: async_type,
         is_esm_import: is_esm,
@@ -407,8 +409,7 @@ pub fn collectDependencies(
     let result = CollectDependenciesResult.init(options.dependency_map_name);
     errdefer result.deinit(allocator);
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     let line: u32 = 1;
@@ -418,7 +419,7 @@ pub fn collectDependencies(
     while (i < source.len) {
         const c = source[i];
         if (c == '\n') {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             line += 1;
             line_start = i + 1;
             i += 1;
@@ -429,7 +430,7 @@ pub fn collectDependencies(
         if (c == '/' && i + 1 < source.len && source[i + 1] == '/') {
             const start = i;
             while (i < source.len && source[i] != '\n') { i += 1; }
-            try out.appendSlice(allocator, source[start..i]);
+            try out.appendSlice(source[start..i]);
             continue;
         }
 
@@ -442,7 +443,7 @@ pub fn collectDependencies(
                 i += 1;
             }
             if (i + 1 < source.len) { i += 2; }
-            try out.appendSlice(allocator, source[start..i]);
+            try out.appendSlice(source[start..i]);
             continue;
         }
 
@@ -450,7 +451,7 @@ pub fn collectDependencies(
         if (c == '"' || c == '\'' || c == '`') {
             const start = i;
             i = skipJsString(source, i, &line, &line_start);
-            try out.appendSlice(allocator, source[start..i]);
+            try out.appendSlice(source[start..i]);
             continue;
         }
 
@@ -483,8 +484,8 @@ pub fn collectDependencies(
                                     SourceLocation{ start_line: line, start_column: call_col, end_line: line, end_column: call_col },
                                 );
                                 const repl = try std.fmt.allocPrint(allocator, "{s}[{d}]", .{ options.dependency_map_name, dep_idx });
-                                defer allocator.free(repl);
-                                try out.appendSlice(allocator, repl);
+                                defer { unsafe { allocator.free(repl); } }
+                                try out.appendSlice(repl);
                                 i = close + 1;
                                 continue;
                             }
@@ -524,8 +525,8 @@ pub fn collectDependencies(
                                     SourceLocation{ start_line: line, start_column: call_col, end_line: line, end_column: call_col },
                                 );
                                 const repl = try std.fmt.allocPrint(allocator, "require({s}[{d}])", .{ options.dependency_map_name, dep_idx });
-                                defer allocator.free(repl);
-                                try out.appendSlice(allocator, repl);
+                                defer { unsafe { allocator.free(repl); } }
+                                try out.appendSlice(repl);
                                 i = close + 1;
                                 continue;
                             }
@@ -558,16 +559,16 @@ pub fn collectDependencies(
                                 "require({s}[{d}], \"{s}\")",
                                 .{ options.dependency_map_name, dep_idx, lit.value },
                             );
-                            defer allocator.free(repl);
-                            try out.appendSlice(allocator, repl);
+                            defer { unsafe { allocator.free(repl); } }
+                            try out.appendSlice(repl);
                         } else {
                             const repl = try std.fmt.allocPrint(
                                 allocator,
                                 "require({s}[{d}])",
                                 .{ options.dependency_map_name, dep_idx },
                             );
-                            defer allocator.free(repl);
-                            try out.appendSlice(allocator, repl);
+                            defer { unsafe { allocator.free(repl); } }
+                            try out.appendSlice(repl);
                         }
                         i = close + 1;
                         continue;
@@ -606,8 +607,8 @@ pub fn collectDependencies(
                             "require({s}[{d}])({s}[{d}])",
                             .{ options.dependency_map_name, dep_idx, options.dependency_map_name, dep_idx },
                         );
-                        defer allocator.free(repl);
-                        try out.appendSlice(allocator, repl);
+                        defer { unsafe { allocator.free(repl); } }
+                        try out.appendSlice(repl);
                         i = close + 1;
                         continue;
                     }
@@ -615,7 +616,7 @@ pub fn collectDependencies(
             }
         }
 
-        try out.append(allocator, c);
+        try out.appendByte(c);
         i += 1;
     }
 
@@ -694,14 +695,14 @@ pub fn visitDependencyUses(
                 if (lhs.len > 0 && isIdentStart(lhs[0]) && std.mem.startsWith(u8, rhs, "require(")) {
                     if (lit := readJsStringLiteral(rhs, "require(".len)) {
                         let info = DependencyUsageInfo{
-                            local_binding: try allocator.dupe(u8, lhs),
-                            specifier: try allocator.dupe(u8, lit.value),
+                            local_binding: try unsafe { allocator.dupe(u8, lhs) },
+                            specifier: try unsafe { allocator.dupe(u8, lit.value) },
                             property_accesses: std.ArrayListUnmanaged([]const u8).empty,
                             escapes_scope: false,
                         };
                         // Find `<lhs>.<prop>` occurrences across source
                         const needle = try std.fmt.allocPrint(allocator, "{s}.", .{lhs});
-                        defer allocator.free(needle);
+                        defer { unsafe { allocator.free(needle); } }
                         let pos: usize = 0;
                         while (pos < source.len) {
                             const hit = std.mem.indexOfPos(u8, source, pos, needle) ?? break;
@@ -716,7 +717,7 @@ pub fn visitDependencyUses(
                                         if (strEq(existing, prop)) { dup = true; break; }
                                     }
                                     if (!dup) {
-                                        try info.property_accesses.append(allocator, try allocator.dupe(u8, prop));
+                                        try info.property_accesses.append(allocator, try unsafe { allocator.dupe(u8, prop) });
                                     }
                                 }
                             }

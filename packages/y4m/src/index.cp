@@ -8,6 +8,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MAX_PARAMS_SIZE: usize = 1024;
 pub const FILE_MAGICK: []const u8 = "YUV4MPEG2 ";
 pub const FRAME_MAGICK: []const u8 = "FRAME";
@@ -147,7 +149,7 @@ pub struct VendorExtensionString {
         if (std.mem.indexOfScalar(u8, val, FIELD_SEP) != null) {
             return Error.BadInput;
         }
-        const copy = allocator.dupe(u8, val) catch return Error.OutOfMemory;
+        const copy = unsafe { allocator.dupe(u8, val) } catch return Error.OutOfMemory;
         return VendorExtensionString {
             allocator: allocator,
             bytes: copy,
@@ -161,7 +163,7 @@ pub struct VendorExtensionString {
 
     /// Free the owned byte slice.
     pub fn deinit(*_) {
-        _.allocator.free(_.bytes);
+        unsafe { _.allocator.free(_.bytes); }
         _.bytes = &.{};
     }
 }
@@ -407,7 +409,7 @@ pub struct Frame {
     pub fn deinit(*_) {
         if (owned := _.owned_params) {
             if (alloc := _.allocator) {
-                alloc.free(owned);
+                unsafe { alloc.free(owned); }
             }
             _.owned_params = null;
             _.raw_params = null;
@@ -445,10 +447,10 @@ pub struct Decoder {
             return Error.InvalidY4M;
         }
 
-        const raw_params = allocator.dupe(u8, params_buf[FILE_MAGICK.len..end_params_pos]) catch {
+        const raw_params = unsafe { allocator.dupe(u8, params_buf[FILE_MAGICK.len..end_params_pos]) } catch {
             return Error.OutOfMemory;
         };
-        errdefer allocator.free(raw_params);
+        errdefer { unsafe { allocator.free(raw_params); } }
 
         let width: usize = 0;
         let height: usize = 0;
@@ -485,7 +487,7 @@ pub struct Decoder {
             return Error.OutOfMemory;
         }
 
-        const frame_buf = allocator.alloc(u8, frame_size) catch return Error.OutOfMemory;
+        const frame_buf = unsafe { allocator.alloc(u8, frame_size) } catch return Error.OutOfMemory;
         @memset(frame_buf, 0);
 
         return Decoder {
@@ -518,12 +520,12 @@ pub struct Decoder {
             if (_.params_buf[start_params_pos] != FIELD_SEP) {
                 return Error.InvalidY4M;
             }
-            owned_params = _.allocator.dupe(u8, _.params_buf[start_params_pos + 1 .. end_params_pos]) catch {
+            owned_params = unsafe { _.allocator.dupe(u8, _.params_buf[start_params_pos + 1 .. end_params_pos]) } catch {
                 return Error.OutOfMemory;
             };
         }
         errdefer {
-            if (p := owned_params) _.allocator.free(p);
+            if (p := owned_params) unsafe { _.allocator.free(p); }
         }
 
         try _.reader.readExact(_.frame_buf);
@@ -577,8 +579,8 @@ pub struct Decoder {
 
     /// Frees internal buffers owned by this `Decoder`.
     pub fn deinit(*_) {
-        _.allocator.free(_.frame_buf);
-        _.allocator.free(_.raw_params);
+        unsafe { _.allocator.free(_.frame_buf); }
+        unsafe { _.allocator.free(_.raw_params); }
     }
 }
 
@@ -663,7 +665,7 @@ pub struct EncoderBuilder {
     /// Append a validated vendor extension (`X<value>`). Transfers ownership of `x_option`.
     pub fn appendVendorExtension(*_, x_option: VendorExtensionString) -> Y4mError!*EncoderBuilder {
         _.vendor_extensions.append(_.allocator, x_option.bytes) catch {
-            _.allocator.free(x_option.bytes);
+            unsafe { _.allocator.free(x_option.bytes); }
             return Error.OutOfMemory;
         };
         return _;
@@ -673,17 +675,16 @@ pub struct EncoderBuilder {
     /// Frees the builder's temporary vendor extension list upon completion.
     pub fn writeHeader(*_) -> Y4mError!Encoder {
         defer _.deinit();
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(_.allocator);
+        let buf = OwnedBytes.init(_.allocator);
 
-        buf.appendSlice(_.allocator, FILE_MAGICK) catch return Error.OutOfMemory;
+        buf.appendSlice(FILE_MAGICK) catch return Error.OutOfMemory;
         const header_core = std.fmt.allocPrint(
             _.allocator,
             "W{d} H{d} F{d}:{d}",
             .{ _.width, _.height, _.framerate.num, _.framerate.den },
         ) catch return Error.OutOfMemory;
-        defer _.allocator.free(header_core);
-        buf.appendSlice(_.allocator, header_core) catch return Error.OutOfMemory;
+        defer { unsafe { _.allocator.free(header_core); } }
+        buf.appendSlice(header_core) catch return Error.OutOfMemory;
 
         if (_.pixel_aspect.num != 1 or _.pixel_aspect.den != 1) {
             const aspect_str = std.fmt.allocPrint(
@@ -691,18 +692,18 @@ pub struct EncoderBuilder {
                 " A{d}:{d}",
                 .{ _.pixel_aspect.num, _.pixel_aspect.den },
             ) catch return Error.OutOfMemory;
-            defer _.allocator.free(aspect_str);
-            buf.appendSlice(_.allocator, aspect_str) catch return Error.OutOfMemory;
+            defer { unsafe { _.allocator.free(aspect_str); } }
+            buf.appendSlice(aspect_str) catch return Error.OutOfMemory;
         }
 
         for (ext of _.vendor_extensions.items) {
-            buf.appendSlice(_.allocator, " X") catch return Error.OutOfMemory;
-            buf.appendSlice(_.allocator, ext) catch return Error.OutOfMemory;
+            buf.appendSlice(" X") catch return Error.OutOfMemory;
+            buf.appendSlice(ext) catch return Error.OutOfMemory;
         }
 
-        buf.append(_.allocator, FIELD_SEP) catch return Error.OutOfMemory;
-        buf.appendSlice(_.allocator, _.colorspace.headerTag()) catch return Error.OutOfMemory;
-        buf.append(_.allocator, TERMINATOR) catch return Error.OutOfMemory;
+        buf.appendByte(FIELD_SEP) catch return Error.OutOfMemory;
+        buf.appendSlice(_.colorspace.headerTag()) catch return Error.OutOfMemory;
+        buf.appendByte(TERMINATOR) catch return Error.OutOfMemory;
 
         const sizes = getPlaneSizes(_.width, _.height, _.colorspace);
         return Encoder {
@@ -717,7 +718,7 @@ pub struct EncoderBuilder {
     /// Frees any unconsumed vendor extension buffers.
     pub fn deinit(*_) {
         for (ext of _.vendor_extensions.items) {
-            _.allocator.free(ext);
+            unsafe { _.allocator.free(ext); }
         }
         _.vendor_extensions.deinit(_.allocator);
     }

@@ -8,6 +8,8 @@ import { cosineSimilarity, dotProduct, euclideanDistance, normalizeVector } from
 import { eqlIgnoreCase, toLowerAlloc, containsStr, fnv1aHash64, currentTimeMs, trimWhitespace } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // Metadata Filter DSL (Eq, Neq, Gt, Gte, Lt, Lte, Contains, In, And, Or, Not)
 // ============================================================================
@@ -228,8 +230,7 @@ pub struct InMemoryVectorStore {
         if (_.dimensions > 0 && query_vec.len != _.dimensions) {
             return error.VectorDimensionMismatch;
         }
-        let hits = std.ArrayListUnmanaged(VectorSearchHit).empty;
-        errdefer hits.deinit(allocator);
+        let hits = ManagedVec<VectorSearchHit>.init(allocator);
 
         let i: usize = 0;
         while (i < _.records.items.len) {
@@ -255,7 +256,7 @@ pub struct InMemoryVectorStore {
                     continue;
                 }
             }
-            try hits.append(allocator, VectorSearchHit{
+            try hits.push(VectorSearchHit{
                 id: rec.id,
                 text: rec.text,
                 score: score,
@@ -267,13 +268,13 @@ pub struct InMemoryVectorStore {
 
         sortHitsDesc(hits.items);
         let limit = if (opts.top_k > 0 && opts.top_k < hits.items.len) opts.top_k else hits.items.len;
-        let out = try allocator.alloc(VectorSearchHit, limit);
+        let out = try unsafe { allocator.alloc(VectorSearchHit, limit) };
         let k: usize = 0;
         while (k < limit) {
             out[k] = hits.items[k];
             k += 1;
         }
-        hits.deinit(allocator);
+        hits.deinit();
         return out;
     }
 
@@ -288,13 +289,13 @@ pub struct InMemoryVectorStore {
             top_k: if (fetch_k > top_k) fetch_k else top_k * 3,
             metric: .Cosine,
         });
-        defer allocator.free(initial);
-        if (initial.len == 0) return try allocator.alloc(VectorSearchHit, 0);
+        defer { unsafe { allocator.free(initial); } }
+        if (initial.len == 0) return try unsafe { allocator.alloc(VectorSearchHit, 0) };
 
         let selected = std.ArrayListUnmanaged(VectorSearchHit).empty;
         errdefer selected.deinit(allocator);
-        let used = try allocator.alloc(bool, initial.len);
-        defer allocator.free(used);
+        let used = try unsafe { allocator.alloc(bool, initial.len) };
+        defer { unsafe { allocator.free(used); } }
         @memset(used, false);
 
         let target = if (top_k > 0 && top_k < initial.len) top_k else initial.len;
@@ -375,8 +376,8 @@ pub struct Bm25Index {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (d of _.docs.items) {
-            for (t of d.tokens) allocator.free(t);
-            allocator.free(d.tokens);
+            for (t of d.tokens) unsafe { allocator.free(t); }
+            unsafe { allocator.free(d.tokens); }
         }
         _.docs.deinit(allocator);
     }
@@ -407,19 +408,18 @@ pub struct Bm25Index {
         top_k: usize
     ): ![]VectorSearchHit {
         let n_docs = _.docs.items.len;
-        if (n_docs == 0) return try allocator.alloc(VectorSearchHit, 0);
+        if (n_docs == 0) return try unsafe { allocator.alloc(VectorSearchHit, 0) };
 
         let q_toks = try tokenizeForBm25(allocator, query);
         defer {
-            for (qt of q_toks) allocator.free(qt);
-            allocator.free(q_toks);
+            for (qt of q_toks) unsafe { allocator.free(qt); }
+            unsafe { allocator.free(q_toks); }
         }
-        if (q_toks.len == 0) return try allocator.alloc(VectorSearchHit, 0);
+        if (q_toks.len == 0) return try unsafe { allocator.alloc(VectorSearchHit, 0) };
 
         let avgdl = _.avgDocLen();
         let n_f: f64 = @floatFromInt(n_docs);
-        let hits = std.ArrayListUnmanaged(VectorSearchHit).empty;
-        errdefer hits.deinit(allocator);
+        let hits = ManagedVec<VectorSearchHit>.init(allocator);
 
         let di: usize = 0;
         while (di < n_docs) {
@@ -452,7 +452,7 @@ pub struct Bm25Index {
             }
 
             if (score > 0.0) {
-                try hits.append(allocator, VectorSearchHit{
+                try hits.push(VectorSearchHit{
                     id: doc.id,
                     text: doc.text,
                     score: score,
@@ -465,13 +465,13 @@ pub struct Bm25Index {
 
         sortHitsDesc(hits.items);
         let limit = if (top_k > 0 && top_k < hits.items.len) top_k else hits.items.len;
-        let out = try allocator.alloc(VectorSearchHit, limit);
+        let out = try unsafe { allocator.alloc(VectorSearchHit, limit) };
         let k: usize = 0;
         while (k < limit) {
             out[k] = hits.items[k];
             k += 1;
         }
-        hits.deinit(allocator);
+        hits.deinit();
         return out;
     }
 }
@@ -493,7 +493,7 @@ pub fn tokenizeForBm25(allocator: std.mem.Allocator, text: string): ![]string {
             if (word.len > 0) {
                 try out.append(allocator, word);
             } else {
-                allocator.free(word);
+                unsafe { allocator.free(word); }
             }
             in_tok = false;
         }
@@ -540,7 +540,7 @@ pub fn hybridFuseSearchHits(
 
     sortHitsDesc(combined.items);
     let limit = if (top_k > 0 && top_k < combined.items.len) top_k else combined.items.len;
-    let out = try allocator.alloc(VectorSearchHit, limit);
+    let out = try unsafe { allocator.alloc(VectorSearchHit, limit) };
     let idx: usize = 0;
     while (idx < limit) {
         out[idx] = combined.items[idx];

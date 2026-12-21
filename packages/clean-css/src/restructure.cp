@@ -29,6 +29,8 @@ import {
 } from "./property_ops.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ---------------------------------------------------------------------------
 // Tidy duplicate selectors within each rule (mirrors tidy-rule-duplicates.js)
 // ---------------------------------------------------------------------------
@@ -86,20 +88,19 @@ pub fn restoreWithComponents(
 // Property signature helper for restructuring matching
 // ---------------------------------------------------------------------------
 pub fn propertySignature(allocator: std.mem.Allocator, prop: CssToken): string! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (prop.kind == TokenKind.Property && prop.body.items.len > 0) {
-        out.appendSlice(allocator, prop.body.items[0].value)?;
-        out.append(allocator, ':')?;
+        out.appendSlice(prop.body.items[0].value)?;
+        out.appendByte(':')?;
         let j: usize = 1;
         while (j < prop.body.items.len) {
-            if (j > 1) out.append(allocator, ' ')?;
-            out.appendSlice(allocator, prop.body.items[j].value)?;
+            if (j > 1) out.appendByte(' ')?;
+            out.appendSlice(prop.body.items[j].value)?;
             j += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -123,7 +124,7 @@ fn canMovePropertyAcross(
         let other_name = other.propertyName();
         if (propertiesConflict(prop_name, other_name)) {
             let other_sig = propertySignature(allocator, other)?;
-            defer allocator.free(other_sig);
+            defer { unsafe { allocator.free(other_sig); } }
             if (!strEq(prop_sig, other_sig)) {
                 return false;
             }
@@ -161,7 +162,7 @@ fn findSharedProperties(
             continue;
         }
         let sig_a = propertySignature(allocator, pa)?;
-        defer allocator.free(sig_a);
+        defer { unsafe { allocator.free(sig_a); } }
         let name_a = pa.propertyName();
 
         let j: usize = 0;
@@ -173,7 +174,7 @@ fn findSharedProperties(
             }
             if (strEq(name_a, pb.propertyName())) {
                 let sig_b = propertySignature(allocator, pb)?;
-                defer allocator.free(sig_b);
+                defer { unsafe { allocator.free(sig_b); } }
                 if (strEq(sig_a, sig_b)) {
                     // Verify no intervening rule conflicts with moving this property
                     let movable = true;
@@ -279,9 +280,9 @@ pub fn restructureRules(
             }
 
             let scopes_a_key = serializeScopesKey(allocator, tokens.items[i].scopes.items)?;
-            defer allocator.free(scopes_a_key);
+            defer { unsafe { allocator.free(scopes_a_key); } }
             let scopes_b_key = serializeScopesKey(allocator, tokens.items[j].scopes.items)?;
-            defer allocator.free(scopes_b_key);
+            defer { unsafe { allocator.free(scopes_b_key); } }
 
             // Overhead of adding a new rule "selA,selB{}" unless one of the rules becomes completely empty
             let a_emptied = shared.items.len == countActiveProperties(tokens.items[i].body.items);

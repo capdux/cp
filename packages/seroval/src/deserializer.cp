@@ -119,7 +119,7 @@ pub struct DeserializerContext {
         }
         if (n.t == SerovalNodeType.ArrayBuffer) {
             const raw = try decodeArrayBufferBase64(_.allocator, n.s_str, _.options.max_base64_length);
-            defer _.allocator.free(raw);
+            defer { unsafe { _.allocator.free(raw); } }
             const vid = try _.pool.addArrayBuffer(_.allocator, raw);
             try _.assignSlot(n.i, vid);
             return vid;

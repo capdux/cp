@@ -7,6 +7,8 @@ import { QueryParam, encodeQueryString, randomString } from "./contrib.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const TransportReadyState = enum(u8) {
     opening = 0,
     open = 1,
@@ -54,16 +56,16 @@ pub const TransportError = struct {
 
     pub fn init(alloc: std.mem.Allocator, msg: []const u8, desc: []const u8, code: i32, tname: []const u8): !TransportError {
         return .{
-            message: try alloc.dupe(u8, msg),
-            description: try alloc.dupe(u8, desc),
+            message: try unsafe { alloc.dupe(u8, msg) },
+            description: try unsafe { alloc.dupe(u8, desc) },
             code: code,
             transport_name: tname,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.message);
-        alloc.free(_.description);
+        unsafe { alloc.free(_.message); }
+        unsafe { alloc.free(_.description); }
     }
 };
 
@@ -72,8 +74,8 @@ pub const HeaderPair = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -112,7 +114,7 @@ pub const TransportEvent = struct {
     code: i32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 };
 
@@ -148,7 +150,7 @@ pub struct Transport {
         _.query.deinit(_.alloc);
         for (*ev of _.events.items) ev.deinit(_.alloc);
         _.events.deinit(_.alloc);
-        for (w of _.sent_wire.items) _.alloc.free(w);
+        for (w of _.sent_wire.items) unsafe { _.alloc.free(w); }
         _.sent_wire.deinit(_.alloc);
     }
 
@@ -159,14 +161,14 @@ pub struct Transport {
     pub fn setQueryParam(*_, key: []const u8, value: []const u8): !void {
         for (*q of _.query.items) {
             if (std.mem.eql(u8, q.key, key)) {
-                _.alloc.free(q.value);
-                q.value = try _.alloc.dupe(u8, value);
+                unsafe { _.alloc.free(q.value); }
+                q.value = try unsafe { _.alloc.dupe(u8, value) };
                 return;
             }
         }
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.query.append(_.alloc, .{ key: k, value: v });
     }
 
@@ -174,7 +176,7 @@ pub struct Transport {
         try _.events.append(_.alloc, .{
             kind: kind,
             packet_type: ptype,
-            data: try _.alloc.dupe(u8, data),
+            data: try unsafe { _.alloc.dupe(u8, data) },
             code: code,
         });
     }
@@ -237,8 +239,8 @@ pub struct Transport {
         // Copy user query params
         for (q of _.query.items) {
             try params.append(_.alloc, .{
-                key: try _.alloc.dupe(u8, q.key),
-                value: try _.alloc.dupe(u8, q.value),
+                key: try unsafe { _.alloc.dupe(u8, q.key) },
+                value: try unsafe { _.alloc.dupe(u8, q.value) },
             });
         }
 
@@ -253,7 +255,7 @@ pub struct Transport {
         if (_.opts.timestampRequests) {
             _.seq_counter += 1;
             const ts = try randomString(_.alloc, _.seq_counter * 1000003);
-            defer _.alloc.free(ts);
+            defer { unsafe { _.alloc.free(ts); } }
             try appendOrReplaceParam(_.alloc, &params, _.opts.timestampParam, ts);
         }
         if (!_.supportsBinary) {
@@ -261,34 +263,33 @@ pub struct Transport {
         }
 
         const qs = try encodeQueryString(_.alloc, params.items);
-        defer _.alloc.free(qs);
+        defer { unsafe { _.alloc.free(qs); } }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
 
-        try out.appendSlice(_.alloc, schema);
-        try out.appendSlice(_.alloc, "://");
+        try out.appendSlice(schema);
+        try out.appendSlice("://");
         if (_.opts.ipv6) {
-            try out.append(_.alloc, '[');
-            try out.appendSlice(_.alloc, _.opts.hostname);
-            try out.append(_.alloc, ']');
+            try out.appendByte('[');
+            try out.appendSlice(_.opts.hostname);
+            try out.appendByte(']');
         } else {
-            try out.appendSlice(_.alloc, _.opts.hostname);
+            try out.appendSlice(_.opts.hostname);
         }
 
         const is_default_port = (_.opts.secure and _.opts.port == 443) or (!_.opts.secure and _.opts.port == 80);
         if (!is_default_port and _.opts.port != 0) {
             let pbuf: [12]u8 = undefined;
             const pstr = std.fmt.bufPrint(&pbuf, ":{d}", .{_.opts.port}) catch "";
-            try out.appendSlice(_.alloc, pstr);
+            try out.appendSlice(pstr);
         }
 
-        try out.appendSlice(_.alloc, _.opts.path);
+        try out.appendSlice(_.opts.path);
         if (qs.len > 0) {
-            try out.append(_.alloc, '?');
-            try out.appendSlice(_.alloc, qs);
+            try out.appendByte('?');
+            try out.appendSlice(qs);
         }
-        return try out.toOwnedSlice(_.alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn clearEvents(*_) {
@@ -300,13 +301,13 @@ pub struct Transport {
 fn appendOrReplaceParam(alloc: std.mem.Allocator, list: *std.ArrayList(QueryParam), key: []const u8, value: []const u8): !void {
     for (*q of list.items) {
         if (std.mem.eql(u8, q.key, key)) {
-            alloc.free(q.value);
-            q.value = try alloc.dupe(u8, value);
+            unsafe { alloc.free(q.value); }
+            q.value = try unsafe { alloc.dupe(u8, value) };
             return;
         }
     }
-    const k = try alloc.dupe(u8, key);
-    errdefer alloc.free(k);
-    const v = try alloc.dupe(u8, value);
+    const k = try unsafe { alloc.dupe(u8, key) };
+    errdefer { unsafe { alloc.free(k); } }
+    const v = try unsafe { alloc.dupe(u8, value) };
     try list.append(alloc, .{ key: k, value: v });
 }

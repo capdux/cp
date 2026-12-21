@@ -123,7 +123,7 @@ pub struct WgslWriter {
 
     fn clearBakedNames(*_, allocator: std.mem.Allocator) {
         for (e of _.baked_names.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.baked_names.clearRetainingCapacity();
     }
@@ -131,7 +131,7 @@ pub struct WgslWriter {
     fn registerBakedName(*_, allocator: std.mem.Allocator, handle: Handle(Expression), name: []u8): void! {
         for (*e of _.baked_names.items) {
             if (e.handle.eql(handle)) {
-                allocator.free(e.name);
+                unsafe { allocator.free(e.name); }
                 e.name = name;
                 return;
             }

@@ -50,7 +50,7 @@ pub struct DelayedRenderManager {
                 if (rfn := _.slots.items[i].renderer) {
                     if (ctx := _.slots.items[i].user_ctx) {
                         const data = try rfn(allocator, ctx);
-                        defer allocator.free(data);
+                        defer { unsafe { allocator.free(data); } }
                         try clip.setBytes(allocator, format_id, data, ClipboardOptions.noClear());
                         _.slots.items[i].rendered = true;
                         _.slots.items[i].render_count += 1;
@@ -114,9 +114,9 @@ pub struct ClipboardHistory {
         }
         if (_.items.items.len >= _.max_entries) {
             const evicted = _.items.orderedRemove(0);
-            allocator.free(evicted);
+            unsafe { allocator.free(evicted); }
         }
-        try _.items.append(allocator, try allocator.dupe(u8, text));
+        try _.items.append(allocator, try unsafe { allocator.dupe(u8, text) });
         return true;
     }
 
@@ -135,7 +135,7 @@ pub struct ClipboardHistory {
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
-        for (s of _.items.items) allocator.free(s);
+        for (s of _.items.items) unsafe { allocator.free(s); }
         _.items.clearRetainingCapacity();
     }
 

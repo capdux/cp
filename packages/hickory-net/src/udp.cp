@@ -14,7 +14,7 @@ pub const MIN_UDP_PAYLOAD: u16 = 512;
 /// Apply DNS 0x20 bit case randomization (draft-vixie-dnsext-dns0x20) to a domain name
 /// to harden UDP queries against off-path spoofing.
 pub fn randomizeQueryCase(alloc: std.mem.Allocator, name: []const u8, rt: *RuntimeContext): ([]u8)! {
-    let out = alloc.dupe(u8, name)?;
+    let out = unsafe { alloc.dupe(u8, name) }?;
     let bits = rt.nextU64();
     let bit_idx: u6 = 0;
     for (i of 0..out.len) {
@@ -68,11 +68,11 @@ pub struct UdpDatagram {
     bytes: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, peer: SocketAddr, data: []const u8): UdpDatagram! {
-        return UdpDatagram{ peer: peer, bytes: alloc.dupe(u8, data)? };
+        return UdpDatagram{ peer: peer, bytes: unsafe { alloc.dupe(u8, data) }? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.bytes.len > 0) { alloc.free(_.bytes); _.bytes = []; }
+        if (_.bytes.len > 0) { unsafe { alloc.free(_.bytes); } _.bytes = []; }
     }
 }
 
@@ -98,7 +98,7 @@ pub struct UdpStream {
 
     pub fn sendMessage(*_, alloc: std.mem.Allocator, msg: *const DnsMessage): !void {
         const wire = msg.toBytes(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         _.outbound.append(alloc, UdpDatagram.init(alloc, _.remote_addr, wire)?)?;
     }
 
@@ -192,7 +192,7 @@ pub struct UdpClientStream {
         if (opts.case_randomization && msg.queries.items.len > 0) {
             const orig = msg.queries.items[0].name;
             const rand_name = randomizeQueryCase(alloc, orig, rt)?;
-            alloc.free(orig);
+            unsafe { alloc.free(orig); }
             msg.queries.items[0].name = rand_name;
         }
         _.queries_sent += 1;

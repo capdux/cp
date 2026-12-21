@@ -1,6 +1,8 @@
 // Core `delegate!` codegen engine mirroring `delegate/src/lib.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     AssociatedConstant,
     DelegateError,
@@ -40,8 +42,8 @@ fn renderDelegatedCallExpr(
         const ret_sig = if (method.return_type.len > 0)
             try std.fmt.allocPrint(allocator, " -> {s}", .{method.return_type})
         else
-            try allocator.dupe(u8, "");
-        defer allocator.free(ret_sig);
+            try unsafe { allocator.dupe(u8, "") };
+        defer { unsafe { allocator.free(ret_sig); } }
         body = try std.fmt.allocPrint(
             allocator,
             "{{ const fn get_const<T: {s}>(t: &T){s} {{ <T as {s}>::{s} }} get_const({s}) }}",
@@ -64,7 +66,7 @@ fn renderDelegatedCallExpr(
 
     if (generate_await) {
         const awaited = try std.fmt.allocPrint(allocator, "{s}.await", .{body});
-        allocator.free(body);
+        unsafe { allocator.free(body); }
         body = awaited;
     }
 
@@ -87,7 +89,7 @@ fn renderDelegatedCallExpr(
                 next = try std.fmt.allocPrint(allocator, "{s}.unwrap()", .{body});
             },
         }
-        allocator.free(body);
+        unsafe { allocator.free(body); }
         body = next;
         i += 1;
     }
@@ -107,10 +109,8 @@ pub fn expandDelegatedMethod(
     try combineAttributes(allocator, &attrs, seg_attrs);
 
     // Build signature parameters (merging closure additional params after receiver) and call arguments
-    let sig_params: std.ArrayListUnmanaged(u8) = .empty;
-    defer sig_params.deinit(allocator);
-    let call_args: std.ArrayListUnmanaged(u8) = .empty;
-    defer call_args.deinit(allocator);
+    let sig_params = OwnedBytes.init(allocator);
+    let call_args = OwnedBytes.init(allocator);
 
     let sig_count: usize = 0;
     let arg_count: usize = 0;
@@ -120,10 +120,10 @@ pub fn expandDelegatedMethod(
     if (appendClosureParams and !method.hasReceiver()) {
         let cp: usize = 0;
         while (cp < target.closure_params.len) {
-            if (sig_count > 0) try sig_params.appendSlice(allocator, ", ");
-            try sig_params.appendSlice(allocator, target.closure_params[cp].name_or_expr);
-            try sig_params.appendSlice(allocator, ": ");
-            try sig_params.appendSlice(allocator, target.closure_params[cp].ty);
+            if (sig_count > 0) try sig_params.appendSlice(", ");
+            try sig_params.appendSlice(target.closure_params[cp].name_or_expr);
+            try sig_params.appendSlice(": ");
+            try sig_params.appendSlice(target.closure_params[cp].ty);
             sig_count += 1;
             cp += 1;
         }
@@ -135,16 +135,16 @@ pub fn expandDelegatedMethod(
         const inp = method.inputs[i];
         switch (inp.kind) {
             .Receiver => {
-                if (sig_count > 0) try sig_params.appendSlice(allocator, ", ");
-                try sig_params.appendSlice(allocator, inp.name_or_expr);
+                if (sig_count > 0) try sig_params.appendSlice(", ");
+                try sig_params.appendSlice(inp.name_or_expr);
                 sig_count += 1;
                 if (appendClosureParams and !closure_inserted) {
                     let cp: usize = 0;
                     while (cp < target.closure_params.len) {
-                        try sig_params.appendSlice(allocator, ", ");
-                        try sig_params.appendSlice(allocator, target.closure_params[cp].name_or_expr);
-                        try sig_params.appendSlice(allocator, ": ");
-                        try sig_params.appendSlice(allocator, target.closure_params[cp].ty);
+                        try sig_params.appendSlice(", ");
+                        try sig_params.appendSlice(target.closure_params[cp].name_or_expr);
+                        try sig_params.appendSlice(": ");
+                        try sig_params.appendSlice(target.closure_params[cp].ty);
                         sig_count += 1;
                         cp += 1;
                     }
@@ -152,23 +152,23 @@ pub fn expandDelegatedMethod(
                 }
             },
             .TypedParam => {
-                if (sig_count > 0) try sig_params.appendSlice(allocator, ", ");
-                try sig_params.appendSlice(allocator, inp.name_or_expr);
-                try sig_params.appendSlice(allocator, ": ");
-                try sig_params.appendSlice(allocator, inp.ty);
+                if (sig_count > 0) try sig_params.appendSlice(", ");
+                try sig_params.appendSlice(inp.name_or_expr);
+                try sig_params.appendSlice(": ");
+                try sig_params.appendSlice(inp.ty);
                 sig_count += 1;
 
                 if (!std.mem.eql(u8, inp.name_or_expr, "self")) {
                     const arg_s = try inp.modifier.applyToArg(allocator, inp.name_or_expr);
-                    defer allocator.free(arg_s);
-                    if (arg_count > 0) try call_args.appendSlice(allocator, ", ");
-                    try call_args.appendSlice(allocator, arg_s);
+                    defer { unsafe { allocator.free(arg_s); } }
+                    if (arg_count > 0) try call_args.appendSlice(", ");
+                    try call_args.appendSlice(arg_s);
                     arg_count += 1;
                 }
             },
             .BracketedArg => {
-                if (arg_count > 0) try call_args.appendSlice(allocator, ", ");
-                try call_args.appendSlice(allocator, inp.name_or_expr);
+                if (arg_count > 0) try call_args.appendSlice(", ");
+                try call_args.appendSlice(inp.name_or_expr);
                 arg_count += 1;
             },
         }
@@ -177,13 +177,12 @@ pub fn expandDelegatedMethod(
 
     const member_name = if (ts := attrs.target_specifier) ts.getMember(method.ident) else method.ident;
     const turbofish = try formatTurbofishGenerics(allocator, method.generics);
-    defer allocator.free(turbofish);
+    defer { unsafe { allocator.free(turbofish); } }
     const gen_await = attrs.generate_await orelse method.is_async;
 
     let body: []u8 = undefined;
     if (target.kind == .Match) {
-        let arms_buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer arms_buf.deinit(allocator);
+        let arms_buf = OwnedBytes.init(allocator);
         let a: usize = 0;
         while (a < target.match_arms.len) {
             const arm = target.match_arms[a];
@@ -197,16 +196,16 @@ pub fn expandDelegatedMethod(
                 call_args.items,
                 gen_await,
             );
-            defer allocator.free(arm_expr);
-            try arms_buf.appendSlice(allocator, "        ");
-            try arms_buf.appendSlice(allocator, arm.pattern);
-            try arms_buf.appendSlice(allocator, " => ");
-            try arms_buf.appendSlice(allocator, arm_expr);
-            try arms_buf.appendSlice(allocator, ",\n");
+            defer { unsafe { allocator.free(arm_expr); } }
+            try arms_buf.appendSlice("        ");
+            try arms_buf.appendSlice(arm.pattern);
+            try arms_buf.appendSlice(" => ");
+            try arms_buf.appendSlice(arm_expr);
+            try arms_buf.appendSlice(",\n");
             a += 1;
         }
         body = try std.fmt.allocPrint(allocator, "match {s} {{\n{s}    }}", .{ target.expr, arms_buf.items });
-        arms_buf.deinit(allocator);
+        arms_buf.deinit();
     } else {
         body = try renderDelegatedCallExpr(
             allocator,
@@ -222,56 +221,55 @@ pub fn expandDelegatedMethod(
 
     if (method.return_type.len == 0) {
         const with_semi = try std.fmt.allocPrint(allocator, "{s};", .{body});
-        allocator.free(body);
+        unsafe { allocator.free(body); }
         body = with_semi;
     }
 
     if (tmpl := attrs.expr_attr) {
         const expanded = try tmpl.expandTemplate(allocator, body);
-        allocator.free(body);
+        unsafe { allocator.free(body); }
         body = expanded;
     }
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let ai: usize = 0;
     while (ai < attrs.other_attrs.items.len) {
-        try out.appendSlice(allocator, "#[");
-        try out.appendSlice(allocator, attrs.other_attrs.items[ai]);
-        try out.appendSlice(allocator, "]\n");
+        try out.appendSlice("#[");
+        try out.appendSlice(attrs.other_attrs.items[ai]);
+        try out.appendSlice("]\n");
         ai += 1;
     }
     if (!attrs.hasInlineAttribute()) {
-        try out.appendSlice(allocator, "#[inline]\n");
+        try out.appendSlice("#[inline]\n");
     }
 
     if (method.visibility.len > 0) {
-        try out.appendSlice(allocator, method.visibility);
-        try out.append(allocator, ' ');
+        try out.appendSlice(method.visibility);
+        try out.appendByte(' ');
     }
-    if (method.is_const) try out.appendSlice(allocator, "const ");
-    if (method.is_async) try out.appendSlice(allocator, "async ");
-    if (method.is_unsafe) try out.appendSlice(allocator, "unsafe ");
-    try out.appendSlice(allocator, "fn ");
-    try out.appendSlice(allocator, method.ident);
-    try out.appendSlice(allocator, method.generics);
-    try out.append(allocator, '(');
-    try out.appendSlice(allocator, sig_params.items);
-    try out.append(allocator, ')');
+    if (method.is_const) try out.appendSlice("const ");
+    if (method.is_async) try out.appendSlice("async ");
+    if (method.is_unsafe) try out.appendSlice("unsafe ");
+    try out.appendSlice("fn ");
+    try out.appendSlice(method.ident);
+    try out.appendSlice(method.generics);
+    try out.appendByte('(');
+    try out.appendSlice(sig_params.items);
+    try out.appendByte(')');
     if (method.return_type.len > 0) {
-        try out.appendSlice(allocator, " -> ");
-        try out.appendSlice(allocator, method.return_type);
+        try out.appendSlice(" -> ");
+        try out.appendSlice(method.return_type);
     }
     if (method.where_clause.len > 0) {
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, method.where_clause);
+        try out.appendByte(' ');
+        try out.appendSlice(method.where_clause);
     }
-    try out.appendSlice(allocator, " {\n    ");
-    try out.appendSlice(allocator, body);
-    try out.appendSlice(allocator, "\n}");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice(" {\n    ");
+    try out.appendSlice(body);
+    try out.appendSlice("\n}");
+    return out.toOwnedSlice();
 }
 
 /// Expand all methods in a single `to <target> { ... }` segment.
@@ -279,30 +277,28 @@ pub fn expandDelegatedSegment(allocator: std.mem.Allocator, seg: DelegatedSegmen
     let seg_attrs = try parseSegmentAttributes(allocator, seg.attrs);
     defer seg_attrs.deinit(allocator);
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < seg.methods.len) {
         const rendered = try expandDelegatedMethod(allocator, seg.target, seg_attrs, seg.methods[i]);
-        defer allocator.free(rendered);
-        if (i > 0) try out.appendSlice(allocator, "\n\n");
-        try out.appendSlice(allocator, rendered);
+        defer { unsafe { allocator.free(rendered); } }
+        if (i > 0) try out.appendSlice("\n\n");
+        try out.appendSlice(rendered);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Expand a complete `delegate! { to ... { ... } ... }` block across all segments.
 pub fn expandDelegationBlock(allocator: std.mem.Allocator, segments: []const DelegatedSegment): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < segments.len) {
         const rendered = try expandDelegatedSegment(allocator, segments[i]);
-        defer allocator.free(rendered);
-        if (i > 0 and rendered.len > 0) try out.appendSlice(allocator, "\n\n");
-        try out.appendSlice(allocator, rendered);
+        defer { unsafe { allocator.free(rendered); } }
+        if (i > 0 and rendered.len > 0) try out.appendSlice("\n\n");
+        try out.appendSlice(rendered);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

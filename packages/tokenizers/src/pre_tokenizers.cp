@@ -3,6 +3,8 @@
 // Metaspace (U+2581), ByteLevel (GPT-2 256-byte bijection), FixedLength, UnicodeScripts, Sequence
 // Ported from crates.io/tokenizers@0.23.2 src/pre_tokenizers/*.rs & src/tokenizer/pre_tokenizer.rs
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import {
     TokErr, Offsets, Token, SplitDelimiterBehavior,
     decodeUtf8Char, encodeUtf8Char, isWhitespaceCp, isPunctuationCp, isDigitCp, isAlnumCp,
@@ -41,13 +43,12 @@ pub struct PreTokenizedString {
     pub splits: std.ArrayListUnmanaged(SplitPiece);
 
     pub static fn init(alloc: std.mem.Allocator, text: string): !PreTokenizedString {
-        const orig = alloc.dupe(u8, text)?;
-        errdefer alloc.free(orig);
+        const orig = unsafe { alloc.dupe(u8, text) }?;
+        errdefer { unsafe { alloc.free(orig); } }
         let ns = NormalizedString.init(alloc, text)?;
         errdefer ns.deinit();
-        let splits = std.ArrayListUnmanaged(SplitPiece).empty;
-        errdefer splits.deinit(alloc);
-        splits.append(alloc, SplitPiece.init(ns))?;
+        let splits = ManagedVec<SplitPiece>.init(alloc);
+        splits.push(SplitPiece.init(ns))?;
         return PreTokenizedString{
             alloc: alloc,
             original: orig,
@@ -56,11 +57,10 @@ pub struct PreTokenizedString {
     }
 
     pub static fn fromNormalized(alloc: std.mem.Allocator, ns: NormalizedString): !PreTokenizedString {
-        const orig = alloc.dupe(u8, ns.getOriginal())?;
-        errdefer alloc.free(orig);
-        let splits = std.ArrayListUnmanaged(SplitPiece).empty;
-        errdefer splits.deinit(alloc);
-        splits.append(alloc, SplitPiece.init(ns))?;
+        const orig = unsafe { alloc.dupe(u8, ns.getOriginal()) }?;
+        errdefer { unsafe { alloc.free(orig); } }
+        let splits = ManagedVec<SplitPiece>.init(alloc);
+        splits.push(SplitPiece.init(ns))?;
         return PreTokenizedString{
             alloc: alloc,
             original: orig,
@@ -70,7 +70,7 @@ pub struct PreTokenizedString {
 
     pub fn deinit(*_) {
         if (_.original.len > 0) {
-            _.alloc.free(_.original);
+            unsafe { _.alloc.free(_.original); }
         }
         let i: usize = 0;
         while (i < _.splits.items.len) {
@@ -136,48 +136,45 @@ pub fn unicodeCpToByte(cp: u32): u8? {
 
 // Encode raw bytes using GPT-2 ByteLevel alphabet into UTF-8 string
 pub fn byteLevelEncode(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < raw.len) {
         const cp = byteToUnicodeCp(raw[i]);
         let buf: [4]u8 = [0; 4];
         const n = encodeUtf8Char(cp, &buf);
-        out.appendSlice(alloc, buf[0..n])?;
+        out.appendSlice(buf[0..n])?;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // Decode GPT-2 ByteLevel UTF-8 string back to original raw bytes
 pub fn byteLevelDecode(alloc: std.mem.Allocator, text: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < text.len) {
         const dc = decodeUtf8Char(text[i..]);
         if (dc.byte_len == 0) { break; }
         if (b := unicodeCpToByte(dc.cp)) {
-            out.append(alloc, b)?;
+            out.appendByte(b)?;
         } else {
-            out.appendSlice(alloc, text[i..(i + dc.byte_len)])?;
+            out.appendSlice(text[i..(i + dc.byte_len)])?;
         }
         i += dc.byte_len;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // WhitespaceSplit: split on whitespace, discarding whitespace characters
 pub fn preTokenizeWhitespaceSplit(pts: *PreTokenizedString): !void {
-    let next = std.ArrayListUnmanaged(SplitPiece).empty;
-    errdefer next.deinit(pts.alloc);
+    let next = ManagedVec<SplitPiece>.init(pts.alloc);
     let s_idx: usize = 0;
     while (s_idx < pts.splits.items.len) {
         if (pts.splits.items[s_idx].is_special) {
             const ns_clone = pts.splits.items[s_idx].normalized.clone(pts.alloc)?;
             let sp = SplitPiece.init(ns_clone);
             sp.is_special = true;
-            next.append(pts.alloc, sp)?;
+            next.push(sp)?;
             s_idx += 1;
             continue;
         }
@@ -191,7 +188,7 @@ pub fn preTokenizeWhitespaceSplit(pts: *PreTokenizedString): !void {
             if (isWhitespaceCp(dc.cp)) {
                 if (ws := word_start) {
                     const sub = ns.slice(pts.alloc, ws, i)?;
-                    next.append(pts.alloc, SplitPiece.init(sub))?;
+                    next.push(SplitPiece.init(sub))?;
                     word_start = null;
                 }
             } else {
@@ -203,7 +200,7 @@ pub fn preTokenizeWhitespaceSplit(pts: *PreTokenizedString): !void {
         }
         if (ws := word_start) {
             const sub = ns.slice(pts.alloc, ws, text.len)?;
-            next.append(pts.alloc, SplitPiece.init(sub))?;
+            next.push(SplitPiece.init(sub))?;
         }
         s_idx += 1;
     }
@@ -218,15 +215,14 @@ pub fn preTokenizeWhitespaceSplit(pts: *PreTokenizedString): !void {
 
 // Whitespace pre-tokenizer: splits words (\w+) and individual punctuation, removing whitespace
 pub fn preTokenizeWhitespace(pts: *PreTokenizedString): !void {
-    let next = std.ArrayListUnmanaged(SplitPiece).empty;
-    errdefer next.deinit(pts.alloc);
+    let next = ManagedVec<SplitPiece>.init(pts.alloc);
     let s_idx: usize = 0;
     while (s_idx < pts.splits.items.len) {
         if (pts.splits.items[s_idx].is_special) {
             const ns_clone = pts.splits.items[s_idx].normalized.clone(pts.alloc)?;
             let sp = SplitPiece.init(ns_clone);
             sp.is_special = true;
-            next.append(pts.alloc, sp)?;
+            next.push(sp)?;
             s_idx += 1;
             continue;
         }
@@ -252,10 +248,10 @@ pub fn preTokenizeWhitespace(pts: *PreTokenizedString): !void {
                     i += step2;
                 }
                 const sub = ns.slice(pts.alloc, start, i)?;
-                next.append(pts.alloc, SplitPiece.init(sub))?;
+                next.push(SplitPiece.init(sub))?;
             } else {
                 const sub = ns.slice(pts.alloc, i, i + step)?;
-                next.append(pts.alloc, SplitPiece.init(sub))?;
+                next.push(SplitPiece.init(sub))?;
                 i += step;
             }
         }
@@ -278,15 +274,14 @@ pub fn preTokenizeBert(pts: *PreTokenizedString): !void {
 
 // Punctuation pre-tokenizer: isolates punctuation characters
 pub fn preTokenizePunctuation(pts: *PreTokenizedString): !void {
-    let next = std.ArrayListUnmanaged(SplitPiece).empty;
-    errdefer next.deinit(pts.alloc);
+    let next = ManagedVec<SplitPiece>.init(pts.alloc);
     let s_idx: usize = 0;
     while (s_idx < pts.splits.items.len) {
         if (pts.splits.items[s_idx].is_special) {
             const ns_clone = pts.splits.items[s_idx].normalized.clone(pts.alloc)?;
             let sp = SplitPiece.init(ns_clone);
             sp.is_special = true;
-            next.append(pts.alloc, sp)?;
+            next.push(sp)?;
             s_idx += 1;
             continue;
         }
@@ -299,17 +294,17 @@ pub fn preTokenizePunctuation(pts: *PreTokenizedString): !void {
             const step = if (dc.byte_len == 0) 1 as usize else dc.byte_len;
             if (isPunctuationCp(dc.cp)) {
                 if (rs := run_start) {
-                    next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, rs, i)?))?;
+                    next.push(SplitPiece.init(ns.slice(pts.alloc, rs, i)?))?;
                     run_start = null;
                 }
-                next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, i, i + step)?))?;
+                next.push(SplitPiece.init(ns.slice(pts.alloc, i, i + step)?))?;
             } else {
                 if (run_start == null) { run_start = i; }
             }
             i += step;
         }
         if (rs := run_start) {
-            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, rs, text.len)?))?;
+            next.push(SplitPiece.init(ns.slice(pts.alloc, rs, text.len)?))?;
         }
         s_idx += 1;
     }
@@ -324,8 +319,7 @@ pub fn preTokenizePunctuation(pts: *PreTokenizedString): !void {
 
 // Digits pre-tokenizer: splits digits individually or as contiguous groups
 pub fn preTokenizeDigits(pts: *PreTokenizedString, individual_digits: bool): !void {
-    let next = std.ArrayListUnmanaged(SplitPiece).empty;
-    errdefer next.deinit(pts.alloc);
+    let next = ManagedVec<SplitPiece>.init(pts.alloc);
     let s_idx: usize = 0;
     while (s_idx < pts.splits.items.len) {
         const ns = &pts.splits.items[s_idx].normalized;
@@ -336,7 +330,7 @@ pub fn preTokenizeDigits(pts: *PreTokenizedString, individual_digits: bool): !vo
             const step = if (dc.byte_len == 0) 1 as usize else dc.byte_len;
             if (isDigitCp(dc.cp)) {
                 if (individual_digits) {
-                    next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, i, i + step)?))?;
+                    next.push(SplitPiece.init(ns.slice(pts.alloc, i, i + step)?))?;
                     i += step;
                 } else {
                     const start = i;
@@ -346,7 +340,7 @@ pub fn preTokenizeDigits(pts: *PreTokenizedString, individual_digits: bool): !vo
                         if (!isDigitCp(dc2.cp)) { break; }
                         i += if (dc2.byte_len == 0) 1 as usize else dc2.byte_len;
                     }
-                    next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, start, i)?))?;
+                    next.push(SplitPiece.init(ns.slice(pts.alloc, start, i)?))?;
                 }
             } else {
                 const start = i;
@@ -356,7 +350,7 @@ pub fn preTokenizeDigits(pts: *PreTokenizedString, individual_digits: bool): !vo
                     if (isDigitCp(dc2.cp)) { break; }
                     i += if (dc2.byte_len == 0) 1 as usize else dc2.byte_len;
                 }
-                next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, start, i)?))?;
+                next.push(SplitPiece.init(ns.slice(pts.alloc, start, i)?))?;
             }
         }
         s_idx += 1;
@@ -374,8 +368,7 @@ pub fn preTokenizeDigits(pts: *PreTokenizedString, individual_digits: bool): !vo
 pub const METASPACE_UTF8: string = "\xe2\x96\x81";
 
 pub fn preTokenizeMetaspace(pts: *PreTokenizedString, add_prefix_space: bool): !void {
-    let next = std.ArrayListUnmanaged(SplitPiece).empty;
-    errdefer next.deinit(pts.alloc);
+    let next = ManagedVec<SplitPiece>.init(pts.alloc);
     let s_idx: usize = 0;
     while (s_idx < pts.splits.items.len) {
         let ns = pts.splits.items[s_idx].normalized.clone(pts.alloc)?;
@@ -389,7 +382,7 @@ pub fn preTokenizeMetaspace(pts: *PreTokenizedString, add_prefix_space: bool): !
         let start: usize = 0;
         while (i < text.len) {
             if (i > start && i + 3 <= text.len && std.mem.eql(u8, text[i..(i + 3)], METASPACE_UTF8)) {
-                next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, start, i)?))?;
+                next.push(SplitPiece.init(ns.slice(pts.alloc, start, i)?))?;
                 start = i;
                 i += 3;
             } else {
@@ -397,7 +390,7 @@ pub fn preTokenizeMetaspace(pts: *PreTokenizedString, add_prefix_space: bool): !
             }
         }
         if (start < text.len) {
-            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, start, text.len)?))?;
+            next.push(SplitPiece.init(ns.slice(pts.alloc, start, text.len)?))?;
         }
         s_idx += 1;
     }
@@ -412,8 +405,7 @@ pub fn preTokenizeMetaspace(pts: *PreTokenizedString, add_prefix_space: bool): !
 
 // ByteLevel pre-tokenizer (GPT-2 / RoBERTa / Llama-3): optional prefix space, split, then byte-to-unicode map
 pub fn preTokenizeByteLevel(pts: *PreTokenizedString, add_prefix_space: bool): !void {
-    let next = std.ArrayListUnmanaged(SplitPiece).empty;
-    errdefer next.deinit(pts.alloc);
+    let next = ManagedVec<SplitPiece>.init(pts.alloc);
     let s_idx: usize = 0;
     while (s_idx < pts.splits.items.len) {
         let ns = pts.splits.items[s_idx].normalized.clone(pts.alloc)?;
@@ -448,12 +440,12 @@ pub fn preTokenizeByteLevel(pts: *PreTokenizedString, add_prefix_space: bool): !
             }
             const raw_sub = ns.slice(pts.alloc, piece_start, i)?;
             const encoded = byteLevelEncode(pts.alloc, raw_sub.get())?;
-            defer pts.alloc.free(encoded);
+            defer { unsafe { pts.alloc.free(encoded); } }
             let mapped = NormalizedString.init(pts.alloc, encoded)?;
             mapped.original_shift = raw_sub.original_shift;
             let raw_mut = raw_sub;
             raw_mut.deinit();
-            next.append(pts.alloc, SplitPiece.init(mapped))?;
+            next.push(SplitPiece.init(mapped))?;
         }
         s_idx += 1;
     }
@@ -468,8 +460,7 @@ pub fn preTokenizeByteLevel(pts: *PreTokenizedString, add_prefix_space: bool): !
 
 // UnicodeScripts pre-tokenizer: splits whenever adjacent codepoints belong to different Unicode Scripts
 pub fn preTokenizeUnicodeScripts(pts: *PreTokenizedString): !void {
-    let next = std.ArrayListUnmanaged(SplitPiece).empty;
-    errdefer next.deinit(pts.alloc);
+    let next = ManagedVec<SplitPiece>.init(pts.alloc);
     let s_idx: usize = 0;
     while (s_idx < pts.splits.items.len) {
         const ns = &pts.splits.items[s_idx].normalized;
@@ -483,7 +474,7 @@ pub fn preTokenizeUnicodeScripts(pts: *PreTokenizedString): !void {
             const sc = fixedScript(dc.cp);
             if (ls := last_script) {
                 if (sc != .Any && ls != .Any && sc != ls) {
-                    next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, run_start, i)?))?;
+                    next.push(SplitPiece.init(ns.slice(pts.alloc, run_start, i)?))?;
                     run_start = i;
                 }
             }
@@ -493,7 +484,7 @@ pub fn preTokenizeUnicodeScripts(pts: *PreTokenizedString): !void {
             i += step;
         }
         if (run_start < text.len) {
-            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, run_start, text.len)?))?;
+            next.push(SplitPiece.init(ns.slice(pts.alloc, run_start, text.len)?))?;
         }
         s_idx += 1;
     }
@@ -509,8 +500,7 @@ pub fn preTokenizeUnicodeScripts(pts: *PreTokenizedString): !void {
 // FixedLength pre-tokenizer: splits into chunks of `length` codepoints
 pub fn preTokenizeFixedLength(pts: *PreTokenizedString, chunk_len: usize): !void {
     if (chunk_len == 0) { return; }
-    let next = std.ArrayListUnmanaged(SplitPiece).empty;
-    errdefer next.deinit(pts.alloc);
+    let next = ManagedVec<SplitPiece>.init(pts.alloc);
     let s_idx: usize = 0;
     while (s_idx < pts.splits.items.len) {
         const ns = &pts.splits.items[s_idx].normalized;
@@ -524,7 +514,7 @@ pub fn preTokenizeFixedLength(pts: *PreTokenizedString, chunk_len: usize): !void
                 i += if (dc.byte_len == 0) 1 as usize else dc.byte_len;
                 count += 1;
             }
-            next.append(pts.alloc, SplitPiece.init(ns.slice(pts.alloc, start, i)?))?;
+            next.push(SplitPiece.init(ns.slice(pts.alloc, start, i)?))?;
         }
         s_idx += 1;
     }

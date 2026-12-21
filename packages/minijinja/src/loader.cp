@@ -3,6 +3,8 @@
 // Ported from `minijinja@3.1.0/src/loader.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { startsWith } from "./utils.cp";
@@ -44,23 +46,23 @@ pub fn safeJoinTemplatePath(alloc: std.mem.Allocator, base_dir: []const u8, tpl_
         pos = end + 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    out.appendSlice(alloc, base_dir) catch {
-        out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice(base_dir) catch {
+        out.deinit();
         return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     if (base_dir.len > 0 && base_dir[base_dir.len - 1] != '/') {
-        out.append(alloc, '/') catch {
-            out.deinit(alloc);
+        out.appendByte('/') catch {
+            out.deinit();
             return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
     }
-    out.appendSlice(alloc, tpl_name) catch {
-        out.deinit(alloc);
+    out.appendSlice(tpl_name) catch {
+        out.deinit();
         return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result([]u8){ .Ok = owned };
@@ -84,15 +86,15 @@ pub struct MemoryLoader {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             if (bytesEq(_.entries.items[i].name, tpl_name)) {
-                alloc.free(_.entries.items[i].source);
-                _.entries.items[i].source = alloc.dupe(u8, tpl_source)?;
+                unsafe { alloc.free(_.entries.items[i].source); }
+                _.entries.items[i].source = unsafe { alloc.dupe(u8, tpl_source) }?;
                 return;
             }
         }
-        const n_copy = alloc.dupe(u8, tpl_name)?;
-        errdefer alloc.free(n_copy);
-        const s_copy = alloc.dupe(u8, tpl_source)?;
-        errdefer alloc.free(s_copy);
+        const n_copy = unsafe { alloc.dupe(u8, tpl_name) }?;
+        errdefer { unsafe { alloc.free(n_copy); } }
+        const s_copy = unsafe { alloc.dupe(u8, tpl_source) }?;
+        errdefer { unsafe { alloc.free(s_copy); } }
         _.entries.append(alloc, MemoryTemplateEntry{ name: n_copy, source: s_copy })?;
     }
 
@@ -100,7 +102,7 @@ pub struct MemoryLoader {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             if (bytesEq(_.entries.items[i].name, tpl_name)) {
-                const copy = alloc.dupe(u8, _.entries.items[i].source) catch {
+                const copy = unsafe { alloc.dupe(u8, _.entries.items[i].source) } catch {
                     return Result(([]u8)?){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 return Result(([]u8)?){ .Ok = copy };
@@ -116,8 +118,8 @@ pub struct MemoryLoader {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            alloc.free(_.entries.items[i].name);
-            alloc.free(_.entries.items[i].source);
+            unsafe { alloc.free(_.entries.items[i].name); }
+            unsafe { alloc.free(_.entries.items[i].source); }
         }
         _.entries.deinit(alloc);
     }
@@ -131,7 +133,7 @@ pub struct PathLoader {
 
     pub static fn init(alloc: std.mem.Allocator, dir: []const u8): PathLoader! {
         return PathLoader{
-            base_dir: alloc.dupe(u8, dir)?,
+            base_dir: unsafe { alloc.dupe(u8, dir) }?,
             max_file_bytes: 16 * 1024 * 1024,
         };
     }
@@ -141,12 +143,12 @@ pub struct PathLoader {
         const path_res = safeJoinTemplatePath(alloc, _.base_dir, tpl_name);
         if (path_res.isErr()) return Result(([]u8)?){ .Ok = null };
         const full_path = path_res.unwrap();
-        defer alloc.free(full_path);
+        defer { unsafe { alloc.free(full_path); } }
 
-        const c_path = alloc.dupeZ(u8, full_path) catch {
+        const c_path = unsafe { alloc.dupeZ(u8, full_path) } catch {
             return Result(([]u8)?){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
-        defer alloc.free(c_path);
+        defer { unsafe { alloc.free(c_path); } }
 
         const fd = std.c.open(c_path.ptr, .{}, 0);
         if (fd < 0) {
@@ -156,33 +158,33 @@ pub struct PathLoader {
             * = std.c.close(fd);
         }
 
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
+        let buf = OwnedBytes.init(alloc);
         let chunk: [4096]u8 = undefined;
         while (true) {
             const n = std.c.read(fd, &chunk, chunk.len);
             if (n < 0) {
-                buf.deinit(alloc);
+                buf.deinit();
                 return Result(([]u8)?){ .Err = MjError.new(ErrorKind.InvalidOperation, "failed to read template file") };
             }
             if (n == 0) break;
             const un: usize = usize(n);
             if (buf.items.len + un > _.max_file_bytes) {
-                buf.deinit(alloc);
+                buf.deinit();
                 return Result(([]u8)?){ .Err = MjError.new(ErrorKind.InvalidOperation, "template file exceeds size limit") };
             }
-            buf.appendSlice(alloc, chunk[0..un]) catch {
-                buf.deinit(alloc);
+            buf.appendSlice(chunk[0..un]) catch {
+                buf.deinit();
                 return Result(([]u8)?){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
-        const owned = buf.toOwnedSlice(alloc) catch {
-            buf.deinit(alloc);
+        const owned = buf.toOwnedSlice() catch {
+            buf.deinit();
             return Result(([]u8)?){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         return Result(([]u8)?){ .Ok = owned };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.base_dir);
+        unsafe { alloc.free(_.base_dir); }
     }
 }

@@ -18,11 +18,11 @@ pub enum ColumnTransform {
 /// Transform a column identifier according to `ColumnTransform`.
 pub fn transformColumnName(alloc: std.mem.Allocator, name: string, mode: ColumnTransform): []u8! {
     switch (mode) {
-        ColumnTransform.None => return alloc.dupe(u8, name),
+        ColumnTransform.None => return unsafe { alloc.dupe(u8, name) },
         ColumnTransform.CamelCase => return toCamel(alloc, name),
         ColumnTransform.SnakeCase => return fromCamel(alloc, name),
         ColumnTransform.LowerCase => {
-            let out = try alloc.dupe(u8, name);
+            let out = try unsafe { alloc.dupe(u8, name) };
             let i: usize = 0;
             while (i < out.len) {
                 if (out[i] >= 'A' && out[i] <= 'Z') out[i] += 32;
@@ -46,7 +46,7 @@ pub struct RewrittenNamedQuery {
     pub missingNames: std.ArrayListUnmanaged(string) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.sql.len > 0) alloc.free(_.sql);
+        if (_.sql.len > 0) unsafe { alloc.free(_.sql); }
         _.values.deinit(alloc);
         _.missingNames.deinit(alloc);
     }
@@ -130,7 +130,7 @@ pub fn rewriteNamedParams(alloc: std.mem.Allocator, sql: string, bindings: []con
 
             if (idx := existingIdx) {
                 const ph = try std.fmt.allocPrint(alloc, "${d}", .{ idx });
-                defer alloc.free(ph);
+                defer { unsafe { alloc.free(ph); } }
                 try buf.appendSlice(alloc, ph);
             } else {
                 let foundVal: PgValue? = null;
@@ -146,7 +146,7 @@ pub fn rewriteNamedParams(alloc: std.mem.Allocator, sql: string, bindings: []con
                     try assignedNames.append(alloc, pname);
                     try out.values.append(alloc, fv);
                     const ph = try std.fmt.allocPrint(alloc, "${d}", .{ out.values.items.len });
-                    defer alloc.free(ph);
+                    defer { unsafe { alloc.free(ph); } }
                     try buf.appendSlice(alloc, ph);
                 } else {
                     try out.missingNames.append(alloc, pname);

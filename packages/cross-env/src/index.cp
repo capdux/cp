@@ -1,6 +1,8 @@
 // Source: npm/cross-env@10.1.0 (https://github.com/kentcdodds/cross-env, MIT) | Upstream LOC: 208 -> CP LOC: 243 (116.8%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const CrossEnvError = error{ MissingCommand, OutOfMemory };
 pub struct EnvEntry { key: []const u8, value: []const u8 }
 pub struct CrossEnvOptions { shell: bool = false, is_windows: bool = false }
@@ -10,11 +12,11 @@ pub struct ParsedCommand {
     command: ([]const u8)?,
     command_args: [][]const u8,
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (i of 0.._.env_setters.len) { alloc.free(_.env_setters[i].key); alloc.free(_.env_setters[i].value); }
-        alloc.free(_.env_setters);
-        if (cmd := _.command) alloc.free(cmd);
-        for (i of 0.._.command_args.len) alloc.free(_.command_args[i]);
-        alloc.free(_.command_args);
+        for (i of 0.._.env_setters.len) { unsafe { alloc.free(_.env_setters[i].key); } unsafe { alloc.free(_.env_setters[i].value); } }
+        unsafe { alloc.free(_.env_setters); }
+        if (cmd := _.command) unsafe { alloc.free(cmd); }
+        for (i of 0.._.command_args.len) unsafe { alloc.free(_.command_args[i]); }
+        unsafe { alloc.free(_.command_args); }
     }
 }
 
@@ -25,11 +27,11 @@ pub struct CrossEnvPlan {
     shell: bool,
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let it = _.env.iterator();
-        while (entry := it.next()) { alloc.free(entry.key_ptr.*); alloc.free(entry.value_ptr.*); }
+        while (entry := it.next()) { unsafe { alloc.free(entry.key_ptr.*); } unsafe { alloc.free(entry.value_ptr.*); } }
         _.env.deinit();
-        if (cmd := _.command) alloc.free(cmd);
-        for (i of 0.._.command_args.len) alloc.free(_.command_args[i]);
-        alloc.free(_.command_args);
+        if (cmd := _.command) unsafe { alloc.free(cmd); }
+        for (i of 0.._.command_args.len) unsafe { alloc.free(_.command_args[i]); }
+        unsafe { alloc.free(_.command_args); }
     }
 }
 
@@ -54,7 +56,7 @@ fn scanVarRef(s: []const u8, dollar_pos: usize): VarRef? {
 }
 
 pub fn replaceListDelimiters(alloc: std.mem.Allocator, var_value: []const u8, var_name: []const u8, win: bool): []u8! {
-    if (!isPathLikeVar(var_name)) return try alloc.dupe(u8, var_value);
+    if (!isPathLikeVar(var_name)) return try unsafe { alloc.dupe(u8, var_value) };
     const sep: u8 = if (win) ';' else ':';
     let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(alloc);
@@ -102,25 +104,24 @@ pub fn resolveEnvVars(alloc: std.mem.Allocator, var_value: []const u8, env: *con
 
 pub fn varValueConvert(alloc: std.mem.Allocator, original_value: []const u8, original_name: []const u8, env: *const std.StringHashMap([]const u8), win: bool): []u8! {
     const step1 = try replaceListDelimiters(alloc, original_value, original_name, win);
-    defer alloc.free(step1);
+    defer { unsafe { alloc.free(step1); } }
     return try resolveEnvVars(alloc, step1, env);
 }
 
 fn normalizeWindowsPath(alloc: std.mem.Allocator, input: []const u8): []u8! {
-    let out = try alloc.dupe(u8, input);
+    let out = try unsafe { alloc.dupe(u8, input) };
     for (i of 0..out.len) { if (out[i] == '/') out[i] = '\\'; }
     if (out.len >= 2 and out[0] == '.' and out[1] == '\\') {
-        const trimmed = try alloc.dupe(u8, out[2..]);
-        alloc.free(out);
+        const trimmed = try unsafe { alloc.dupe(u8, out[2..]) };
+        unsafe { alloc.free(out); }
         return trimmed;
     }
     return out;
 }
 
 pub fn commandConvert(alloc: std.mem.Allocator, command: []const u8, env: *const std.StringHashMap([]const u8), normalize: bool, win: bool): []u8! {
-    if (!win) return try alloc.dupe(u8, command);
-    let pass1: std.ArrayList(u8) = .empty;
-    defer pass1.deinit(alloc);
+    if (!win) return try unsafe { alloc.dupe(u8, command) };
+    let pass1 = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < command.len) {
         if (i + 2 < command.len and command[i] == '$' and command[i + 1] == '{') {
@@ -132,31 +133,30 @@ pub fn commandConvert(alloc: std.mem.Allocator, command: []const u8, env: *const
                     const def_val = command[p + 2 .. close];
                     let chosen = def_val;
                     if (ev := env.get(vname)) { if (ev.len > 0) chosen = ev; }
-                    try pass1.appendSlice(alloc, chosen);
+                    try pass1.appendSlice(chosen);
                     i = close + 1;
                     continue;
                 }
             }
         }
-        try pass1.append(alloc, command[i]);
+        try pass1.appendByte(command[i]);
         i += 1;
     }
-    let pass2: std.ArrayList(u8) = .empty;
-    errdefer pass2.deinit(alloc);
+    let pass2 = OwnedBytes.init(alloc);
     const s = pass1.items;
     i = 0;
     while (i < s.len) {
         if (vref := scanVarRef(s, i)) {
-            if (ev := env.get(vref.name)) { if (ev.len > 0) { try pass2.append(alloc, '%'); try pass2.appendSlice(alloc, vref.name); try pass2.append(alloc, '%'); } }
+            if (ev := env.get(vref.name)) { if (ev.len > 0) { try pass2.appendByte('%'); try pass2.appendSlice(vref.name); try pass2.appendByte('%'); } }
             i = vref.end;
             continue;
         }
-        try pass2.append(alloc, s[i]);
+        try pass2.appendByte(s[i]);
         i += 1;
     }
-    const raw = try pass2.toOwnedSlice(alloc);
+    const raw = try pass2.toOwnedSlice();
     if (!normalize) return raw;
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try normalizeWindowsPath(alloc, raw);
 }
 
@@ -195,16 +195,16 @@ pub fn parseCommand(alloc: std.mem.Allocator, args: []const []const u8): ParsedC
                 if (raw_val.len >= 2 and ((raw_val[0] == '\'' and raw_val[raw_val.len - 1] == '\'') or (raw_val[0] == '"' and raw_val[raw_val.len - 1] == '"'))) {
                     raw_val = raw_val[1 .. raw_val.len - 1];
                 }
-                try setters.append(alloc, EnvEntry { key: try alloc.dupe(u8, arg[0..eq]), value: try alloc.dupe(u8, raw_val) });
+                try setters.append(alloc, EnvEntry { key: try unsafe { alloc.dupe(u8, arg[0..eq]) }, value: try unsafe { alloc.dupe(u8, raw_val) } });
                 continue;
             }
         }
         for (j of i..args.len) {
             const unesc = try unescapeArg(alloc, args[j]);
             if (j == i) {
-                if (unesc.len == 0) { alloc.free(unesc); return CrossEnvError.MissingCommand; }
+                if (unesc.len == 0) { unsafe { alloc.free(unesc); } return CrossEnvError.MissingCommand; }
                 cmd = unesc;
-            } else if (unesc.len > 0) { try cmd_args.append(alloc, unesc); } else { alloc.free(unesc); }
+            } else if (unesc.len > 0) { try cmd_args.append(alloc, unesc); } else { unsafe { alloc.free(unesc); } }
         }
         break;
     }
@@ -224,12 +224,12 @@ pub fn buildCrossEnv(alloc: std.mem.Allocator, args: []const []const u8, base_en
     let env_view = std.StringHashMap([]const u8).init(alloc);
     defer env_view.deinit();
     let it = base_env.iterator();
-    while (e := it.next()) { const k = try alloc.dupe(u8, e.key_ptr.*); const v = try alloc.dupe(u8, e.value_ptr.*); try env_map.put(k, v); try env_view.put(k, v); }
+    while (e := it.next()) { const k = try unsafe { alloc.dupe(u8, e.key_ptr.*) }; const v = try unsafe { alloc.dupe(u8, e.value_ptr.*) }; try env_map.put(k, v); try env_view.put(k, v); }
     for (i of 0..parsed.env_setters.len) {
         const setter = parsed.env_setters[i];
         const converted = try varValueConvert(alloc, setter.value, setter.key, base_env, opts.is_windows);
-        if (old := env_map.fetchRemove(setter.key)) { alloc.free(old.key); alloc.free(old.value); }
-        const k = try alloc.dupe(u8, setter.key);
+        if (old := env_map.fetchRemove(setter.key)) { unsafe { alloc.free(old.key); } unsafe { alloc.free(old.value); } }
+        const k = try unsafe { alloc.dupe(u8, setter.key) };
         try env_map.put(k, converted); try env_view.put(k, converted);
     }
     let final_cmd: ([]u8)? = null;

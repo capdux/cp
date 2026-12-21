@@ -2,6 +2,8 @@
 // Mirrors crates.io/procfs-core/src/lib.rs, uptime.rs, cpuinfo.rs, and sys/kernel/mod.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { startsWith } from "cap:ascii";
 import {
     LineIter,
@@ -97,7 +99,7 @@ pub struct ConfigSetting {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.val.len > 0) {
-            alloc.free(_.val);
+            unsafe { alloc.free(_.val); }
             _.val = &.{};
         }
     }
@@ -109,7 +111,7 @@ pub struct ConfigEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.key.len > 0) {
-            alloc.free(_.key);
+            unsafe { alloc.free(_.key); }
             _.key = &.{};
         }
         _.setting.deinit(alloc);
@@ -130,8 +132,8 @@ pub struct KernelConfig {
                 continue;
             }
             if (pair := splitOnce(trimmed, '=')) {
-                const k_copy = try alloc.dupe(u8, pair.left);
-                errdefer alloc.free(k_copy);
+                const k_copy = try unsafe { alloc.dupe(u8, pair.left) };
+                errdefer { unsafe { alloc.free(k_copy); } }
                 let setting: ConfigSetting = undefined;
                 if (std.mem.eql(u8, pair.right, "y")) {
                     setting = ConfigSetting { kind: ConfigSettingKind.yes, val: &.{} };
@@ -140,7 +142,7 @@ pub struct KernelConfig {
                 } else {
                     setting = ConfigSetting {
                         kind: ConfigSettingKind.value,
-                        val: try alloc.dupe(u8, pair.right),
+                        val: try unsafe { alloc.dupe(u8, pair.right) },
                     };
                 }
                 try out.entries.append(alloc, ConfigEntry { key: k_copy, setting: setting });
@@ -266,8 +268,7 @@ pub struct KernelStats {
             user: 0, nice: 0, system: 0, idle: 0,
             iowait: null, irq: null, softirq: null, steal: null, guest: null, guest_nice: null,
         };
-        let cpus = std.ArrayListUnmanaged(CpuTime).empty;
-        errdefer cpus.deinit(alloc);
+        let cpus = ManagedVec<CpuTime>.init(alloc);
         let ctxt: u64 = 0;
         let btime: u64 = 0;
         let processes: u64 = 0;
@@ -283,7 +284,7 @@ pub struct KernelStats {
                 has_total = true;
             } else if (startsWith(trimmed, "cpu")) {
                 const ct = try CpuTime.parse(trimmed);
-                try cpus.append(alloc, ct);
+                try cpus.push(ct);
             } else if (startsWith(trimmed, "ctxt ")) {
                 let sp = SplitWhitespace.init(trimmed);
                 * = sp.next();
@@ -339,7 +340,7 @@ pub struct VmStatEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.key.len > 0) {
-            alloc.free(_.key);
+            unsafe { alloc.free(_.key); }
             _.key = &.{};
         }
     }
@@ -358,8 +359,8 @@ pub struct VmStat {
             const k = sp.next() orelse continue;
             const v_s = sp.next() orelse continue;
             const v = try parseI64(v_s);
-            const k_copy = try alloc.dupe(u8, k);
-            errdefer alloc.free(k_copy);
+            const k_copy = try unsafe { alloc.dupe(u8, k) };
+            errdefer { unsafe { alloc.free(k_copy); } }
             try out.entries.append(alloc, VmStatEntry { key: k_copy, value: v });
         }
         return out;
@@ -400,10 +401,10 @@ pub struct KernelModule {
     memory_offset: u64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
-        for (u of _.used_by.items) { alloc.free(u); }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
+        for (u of _.used_by.items) { unsafe { alloc.free(u); } }
         _.used_by.deinit(alloc);
-        if (_.state.len > 0) { alloc.free(_.state); _.state = &.{}; }
+        if (_.state.len > 0) { unsafe { alloc.free(_.state); } _.state = &.{}; }
     }
 }
 
@@ -425,15 +426,15 @@ pub struct KernelModules {
             const state_s = sp.next() orelse "Live";
             const addr_s = sp.next() orelse "0x0";
 
-            const name_c = try alloc.dupe(u8, name_s);
-            errdefer alloc.free(name_c);
-            const state_c = try alloc.dupe(u8, state_s);
-            errdefer alloc.free(state_c);
+            const name_c = try unsafe { alloc.dupe(u8, name_s) };
+            errdefer { unsafe { alloc.free(name_c); } }
+            const state_c = try unsafe { alloc.dupe(u8, state_s) };
+            errdefer { unsafe { alloc.free(state_c); } }
 
-            let used_list = std.ArrayListUnmanaged([]u8).empty;
+            let used_list = ManagedVec<[]u8>.init(alloc);
             errdefer {
-                for (u of used_list.items) { alloc.free(u); }
-                used_list.deinit(alloc);
+                for (u of used_list.items) { unsafe { alloc.free(u); } }
+                used_list.deinit();
             }
             if (!std.mem.eql(u8, used_s, "-")) {
                 let start: usize = 0;
@@ -443,8 +444,8 @@ pub struct KernelModules {
                         end += 1;
                     }
                     if (end > start) {
-                        const dep = try alloc.dupe(u8, used_s[start..end]);
-                        try used_list.append(alloc, dep);
+                        const dep = try unsafe { alloc.dupe(u8, used_s[start..end]) };
+                        try used_list.push(dep);
                     }
                     start = if (end < used_s.len) end + 1 else used_s.len;
                 }
@@ -497,7 +498,7 @@ pub struct KernelCmdline {
         errdefer out.deinit(alloc);
         let sp = SplitWhitespace.init(data);
         while (tok := sp.next()) {
-            const copy = try alloc.dupe(u8, tok);
+            const copy = try unsafe { alloc.dupe(u8, tok) };
             try out.args.append(alloc, copy);
         }
         return out;
@@ -505,7 +506,7 @@ pub struct KernelCmdline {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (a of _.args.items) {
-            alloc.free(a);
+            unsafe { alloc.free(a); }
         }
         _.args.deinit(alloc);
     }
@@ -544,8 +545,8 @@ pub struct CpuField {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) { alloc.free(_.key); _.key = &.{}; }
-        if (_.value.len > 0) { alloc.free(_.value); _.value = &.{}; }
+        if (_.key.len > 0) { unsafe { alloc.free(_.key); } _.key = &.{}; }
+        if (_.value.len > 0) { unsafe { alloc.free(_.value); } _.value = &.{}; }
     }
 }
 
@@ -595,9 +596,9 @@ pub struct CpuInfo {
             if (pair := splitOnce(trimmed, ':')) {
                 const k = trimAscii(pair.left);
                 const v = trimAscii(pair.right);
-                const k_c = try alloc.dupe(u8, k);
-                errdefer alloc.free(k_c);
-                const v_c = try alloc.dupe(u8, v);
+                const k_c = try unsafe { alloc.dupe(u8, k) };
+                errdefer { unsafe { alloc.free(k_c); } }
+                const v_c = try unsafe { alloc.dupe(u8, v) };
                 try current.fields.append(alloc, CpuField { key: k_c, value: v_c });
             }
         }
@@ -689,7 +690,7 @@ pub struct BuildInfo {
 
     pub static fn parse(alloc: std.mem.Allocator, data: []const u8): !BuildInfo {
         const trimmed = trimAscii(data);
-        const copy = try alloc.dupe(u8, trimmed);
+        const copy = try unsafe { alloc.dupe(u8, trimmed) };
         return BuildInfo {
             version: copy,
             smp: std.mem.indexOf(u8, trimmed, "SMP") != null,
@@ -700,7 +701,7 @@ pub struct BuildInfo {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.version.len > 0) {
-            alloc.free(_.version);
+            unsafe { alloc.free(_.version); }
             _.version = &.{};
         }
     }

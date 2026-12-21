@@ -134,7 +134,7 @@ pub struct IconImage {
         const num_pixels = @as(u64, w) * @as(u64, h);
         if (num_pixels > MAX_PIXELS) return IcoError.ImageTooLarge;
         const byte_len: usize = @intCast(num_pixels * 4);
-        let buf = allocator.alloc(u8, byte_len) catch return IcoError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(u8, byte_len) } catch return IcoError.OutOfMemory;
         @memset(buf, 0);
         return IconImage {
             allocator: allocator,
@@ -150,7 +150,7 @@ pub struct IconImage {
         if (w < MIN_WIDTH || h < MIN_HEIGHT) return IcoError.InvalidInput;
         const expected: u64 = @as(u64, w) * @as(u64, h) * 4;
         if (@as(u64, rgba_bytes.len) != expected) return IcoError.InvalidInput;
-        const dup = allocator.dupe(u8, rgba_bytes) catch return IcoError.OutOfMemory;
+        const dup = unsafe { allocator.dupe(u8, rgba_bytes) } catch return IcoError.OutOfMemory;
         return IconImage {
             allocator: allocator,
             img_width: w,
@@ -177,7 +177,7 @@ pub struct IconImage {
     /// Frees the underlying RGBA pixel buffer.
     pub fn deinit(*_) {
         if (_.pixels.len > 0) {
-            _.allocator.free(_.pixels);
+            unsafe { _.allocator.free(_.pixels); }
             _.pixels = &.{};
         }
     }
@@ -250,8 +250,8 @@ pub struct IconImage {
         if (decoded.bit_depth != 8) return IcoError.UnsupportedFormat;
 
         const num_pixels: usize = @as(usize, decoded.width) * @as(usize, decoded.height);
-        let rgba = allocator.alloc(u8, num_pixels * 4) catch return IcoError.OutOfMemory;
-        errdefer allocator.free(rgba);
+        let rgba = unsafe { allocator.alloc(u8, num_pixels * 4) } catch return IcoError.OutOfMemory;
+        errdefer { unsafe { allocator.free(rgba); } }
 
         switch (decoded.color_type) {
             ColorType.Rgba => {
@@ -310,8 +310,8 @@ pub struct IconImage {
             return PngEncodeResult { bits_per_pixel: 32, data: bytes };
         }
         const num_pixels: usize = _.pixels.len / 4;
-        let rgb = allocator.alloc(u8, num_pixels * 3) catch return IcoError.OutOfMemory;
-        defer allocator.free(rgb);
+        let rgb = unsafe { allocator.alloc(u8, num_pixels * 3) } catch return IcoError.OutOfMemory;
+        defer { unsafe { allocator.free(rgb); } }
         for (i of 0..num_pixels) {
             rgb[i * 3] = _.pixels[i * 4];
             rgb[i * 3 + 1] = _.pixels[i * 4 + 1];
@@ -360,8 +360,8 @@ pub struct IconImage {
         const num_colors: usize = if (colors_used == 0 || @as(usize, colors_used) > max_colors) max_colors else @as(usize, colors_used);
 
         // Read BGRA color table entries.
-        let color_table = allocator.alloc(Rgb, num_colors) catch return IcoError.OutOfMemory;
-        defer allocator.free(color_table);
+        let color_table = unsafe { allocator.alloc(Rgb, num_colors) } catch return IcoError.OutOfMemory;
+        defer { unsafe { allocator.free(color_table); } }
         for (i of 0..num_colors) {
             const blue = try reader.readU8();
             const green = try reader.readU8();
@@ -374,8 +374,8 @@ pub struct IconImage {
         if (num_pixels_u64 > MAX_PIXELS) return IcoError.ImageTooLarge;
         const num_pixels: usize = @intCast(num_pixels_u64);
 
-        let rgba = allocator.alloc(u8, num_pixels * 4) catch return IcoError.OutOfMemory;
-        errdefer allocator.free(rgba);
+        let rgba = unsafe { allocator.alloc(u8, num_pixels * 4) } catch return IcoError.OutOfMemory;
+        errdefer { unsafe { allocator.free(rgba); } }
         @memset(rgba, 255);
 
         const row_data_size: u32 = divCeilU32(w * @as(u32, bits_per_pixel), 8);

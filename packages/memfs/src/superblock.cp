@@ -3,6 +3,8 @@
 // Migrated from @jsonjoy.com/fs-core/lib/Superblock.js
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import {
     S_IFMT,
     S_IFREG,
@@ -86,7 +88,7 @@ pub struct Superblock {
     /// Initialize a new empty Superblock with root directory "/"
     pub static fn init(alloc: std.mem.Allocator, opts: SuperblockOptions): Superblock! {
         const norm_cwd = try normalizePath(alloc, if (opts.cwd.len == 0) "/" else opts.cwd);
-        errdefer alloc.free(norm_cwd);
+        errdefer { unsafe { alloc.free(norm_cwd); } }
 
         let sb = Superblock{
             .alloc = alloc,
@@ -151,7 +153,7 @@ pub struct Superblock {
             mut_err.deinit(_.alloc);
             _.last_error = null;
         }
-        _.alloc.free(_.cwd);
+        unsafe { _.alloc.free(_.cwd); }
         _.cwd = &.{};
     }
 
@@ -217,7 +219,7 @@ pub struct Superblock {
 
     pub fn setCwd(*_, new_cwd: []const u8): void! {
         const resolved = try resolvePath(_.alloc, _.cwd, new_cwd);
-        _.alloc.free(_.cwd);
+        unsafe { _.alloc.free(_.cwd); }
         _.cwd = resolved;
     }
 
@@ -336,18 +338,18 @@ pub struct Superblock {
     ): u64! {
         const now = _.nowMs();
         // Copy parent steps slice before mutating links map
-        let parent_steps_copy = std.ArrayListUnmanaged([]u8).empty;
+        let parent_steps_copy = ManagedVec<[]u8>.init(_.alloc);
         defer {
             for (i of 0..parent_steps_copy.items.len) {
-                _.alloc.free(parent_steps_copy.items[i]);
+                unsafe { _.alloc.free(parent_steps_copy.items[i]); }
             }
-            parent_steps_copy.deinit(_.alloc);
+            parent_steps_copy.deinit();
         }
         let parent_ino: u64 = 0;
         if (parent := _.links.getPtr(parent_link_id)) {
             parent_ino = parent.node_ino;
             for (i of 0..parent.steps.items.len) {
-                try parent_steps_copy.append(_.alloc, try _.alloc.dupe(u8, parent.steps.items[i]));
+                try parent_steps_copy.push(try unsafe { _.alloc.dupe(u8, parent.steps.items[i]) });
             }
         } else {
             return FsError.ENOENT;
@@ -402,13 +404,13 @@ pub struct Superblock {
 
         if (link := _.links.getPtr(link_id)) {
             parent_id_opt = link.parent_id;
-            child_name_opt = try _.alloc.dupe(u8, link.name);
+            child_name_opt = try unsafe { _.alloc.dupe(u8, link.name) };
             target_ino = link.node_ino;
         } else {
             return FsError.ENOENT;
         }
         const child_name = child_name_opt.?;
-        defer _.alloc.free(child_name);
+        defer { unsafe { _.alloc.free(child_name); } }
 
         const is_dir = if (tn := _.inodes.getPtr(target_ino)) tn.isDirectory() else false;
 
@@ -442,24 +444,23 @@ pub struct Superblock {
 
     /// Recursively rebuild cached `steps` for a Link and all its descendants (used after rename)
     pub fn syncSubtreeSteps(*_, link_id: u64): void! {
-        let child_ids = std.ArrayListUnmanaged(u64).empty;
-        defer child_ids.deinit(_.alloc);
+        let child_ids = ManagedVec<u64>.init(_.alloc);
 
-        let cur_steps_copy = std.ArrayListUnmanaged([]u8).empty;
+        let cur_steps_copy = ManagedVec<[]u8>.init(_.alloc);
         defer {
             for (i of 0..cur_steps_copy.items.len) {
-                _.alloc.free(cur_steps_copy.items[i]);
+                unsafe { _.alloc.free(cur_steps_copy.items[i]); }
             }
-            cur_steps_copy.deinit(_.alloc);
+            cur_steps_copy.deinit();
         }
 
         if (link := _.links.getPtr(link_id)) {
             for (i of 0..link.steps.items.len) {
-                try cur_steps_copy.append(_.alloc, try _.alloc.dupe(u8, link.steps.items[i]));
+                try cur_steps_copy.push(try unsafe { _.alloc.dupe(u8, link.steps.items[i]) });
             }
             let it = link.children.valueIterator();
             while (cid := it.next()) {
-                try child_ids.append(_.alloc, cid.*);
+                try child_ids.push(cid.*);
             }
         } else {
             return;
@@ -468,8 +469,8 @@ pub struct Superblock {
         for (i of 0..child_ids.items.len) {
             const cid = child_ids.items[i];
             if (child := _.links.getPtr(cid)) {
-                const name_copy = try _.alloc.dupe(u8, child.name);
-                defer _.alloc.free(name_copy);
+                const name_copy = try unsafe { _.alloc.dupe(u8, child.name) };
+                defer { unsafe { _.alloc.free(name_copy); } }
                 try child.rebuildSteps(_.alloc, cur_steps_copy.items, name_copy);
             }
             try _.syncSubtreeSteps(cid);
@@ -493,7 +494,7 @@ pub struct Superblock {
         }
         const must_be_dir = endsWithSep(raw_path);
         const abs_path = try resolvePath(_.alloc, _.cwd, raw_path);
-        defer _.alloc.free(abs_path);
+        defer { unsafe { _.alloc.free(abs_path); } }
 
         const link_id = try _.walkPathSteps(abs_path, follow_last || must_be_dir, 0, syscall);
         if (must_be_dir) {
@@ -549,30 +550,29 @@ pub struct Superblock {
 
                 // Resolve symlink target relative to the directory containing the symlink
                 const parent_path = try cur_link.getPath(_.alloc);
-                defer _.alloc.free(parent_path);
+                defer { unsafe { _.alloc.free(parent_path); } }
 
                 let resolved_target = if (isAbsolute(target))
                     try normalizePath(_.alloc, target)
                 else
                     try joinPaths(_.alloc, parent_path, target);
-                defer _.alloc.free(resolved_target);
+                defer { unsafe { _.alloc.free(resolved_target); } }
 
                 if (is_last) {
                     return _.walkPathSteps(resolved_target, follow_last, hops + 1, syscall);
                 }
 
                 // Append remaining unconsumed path steps after the symlink
-                let combined = std.ArrayListUnmanaged(u8).empty;
-                defer combined.deinit(_.alloc);
-                try combined.appendSlice(_.alloc, resolved_target);
+                let combined = OwnedBytes.init(_.alloc);
+                try combined.appendSlice(resolved_target);
                 for (rem of (idx + 1)..steps.items.len) {
                     if (combined.items.len == 0 || combined.items[combined.items.len - 1] != '/') {
-                        try combined.append(_.alloc, '/');
+                        try combined.appendByte('/');
                     }
-                    try combined.appendSlice(_.alloc, steps.items[rem]);
+                    try combined.appendSlice(steps.items[rem]);
                 }
                 const next_abs = try normalizePath(_.alloc, combined.items);
-                defer _.alloc.free(next_abs);
+                defer { unsafe { _.alloc.free(next_abs); } }
                 return _.walkPathSteps(next_abs, follow_last, hops + 1, syscall);
             }
 
@@ -593,12 +593,12 @@ pub struct Superblock {
             return _.recordError(ErrorCode.ENOENT, syscall, raw_path, "");
         }
         const abs_path = try resolvePath(_.alloc, _.cwd, raw_path);
-        defer _.alloc.free(abs_path);
+        defer { unsafe { _.alloc.free(abs_path); } }
 
         if (std.mem.eql(u8, abs_path, "/")) {
             return ParentResolution{
                 .parent_link_id = _.root_link_id,
-                .base_name = try _.alloc.dupe(u8, ""),
+                .base_name = try unsafe { _.alloc.dupe(u8, "") },
                 .is_root = true,
             };
         }
@@ -617,7 +617,7 @@ pub struct Superblock {
 
         return ParentResolution{
             .parent_link_id = parent_id,
-            .base_name = try _.alloc.dupe(u8, base_part),
+            .base_name = try unsafe { _.alloc.dupe(u8, base_part) },
             .is_root = false,
         };
     }
@@ -627,7 +627,7 @@ pub struct Superblock {
     pub fn emitEvent(*_, kind: FsEventType, link_id: u64) {
         if (link := _.links.getPtr(link_id)) {
             const full_path = link.getPath(_.alloc) catch return;
-            defer _.alloc.free(full_path);
+            defer { unsafe { _.alloc.free(full_path); } }
             const now = _.nowMs();
             _.events.emit(_.alloc, kind, full_path, link.name, link.node_ino, now) catch {};
         }
@@ -725,7 +725,7 @@ pub struct Superblock {
 
         const fd = try _.allocFd();
         const path_snap = try link.getPath(_.alloc);
-        defer _.alloc.free(path_snap);
+        defer { unsafe { _.alloc.free(path_snap); } }
 
         let file = try File.init(_.alloc, fd, link_id, link.node_ino, flags, path_snap);
         if (flagsHasAppend(flags)) {
@@ -789,7 +789,7 @@ pub struct ParentResolution {
     pub is_root: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.base_name);
+        unsafe { alloc.free(_.base_name); }
         _.base_name = &.{};
     }
 }

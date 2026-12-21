@@ -75,6 +75,8 @@ import {
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Concatenate multiple tokens (e.g., Base64 or hex split across whitespace/lines) into a single buffer.
 fn concatTokensAlloc(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr![]u8 {
     let total: usize = 0;
@@ -83,7 +85,7 @@ fn concatTokensAlloc(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!
         total += tokens[i].asStr().len;
         i += 1;
     }
-    let out = alloc.alloc(u8, total) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total) } catch return error.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < tokens.len) {
@@ -105,7 +107,7 @@ fn decodeBase64TokensAlloc(alloc: std.mem.Allocator, tokens: []const Token): Pro
         return error.ParseError;
     }
     const joined = concatTokensAlloc(alloc, tokens)?;
-    defer alloc.free(joined);
+    defer { unsafe { alloc.free(joined); } }
     return decodeAlloc(alloc, joined, Base64Variant.Standard) catch return error.InvalidBase64;
 }
 
@@ -115,7 +117,7 @@ fn decodeHexTokensAlloc(alloc: std.mem.Allocator, tokens: []const Token): ProtoE
         return error.ParseError;
     }
     const joined = concatTokensAlloc(alloc, tokens)?;
-    defer alloc.free(joined);
+    defer { unsafe { alloc.free(joined); } }
     return decodeHexAlloc(alloc, joined);
 }
 
@@ -185,7 +187,7 @@ pub fn parseHINFO(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!HIN
 
 pub fn parseOPENPGPKEY(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!OPENPGPKEY {
     const raw = decodeBase64TokensAlloc(alloc, tokens)?;
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return OPENPGPKEY.init(alloc, raw);
 }
 
@@ -238,7 +240,7 @@ pub fn parseSSHFP(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!SSH
     const alg = SshfpAlgorithm.fromU8(parseU8Strict(tokens[0].asStr())?);
     const fpt = SshfpFingerprintType.fromU8(parseU8Strict(tokens[1].asStr())?);
     const fp = decodeHexTokensAlloc(alloc, tokens[2..tokens.len])?;
-    defer alloc.free(fp);
+    defer { unsafe { alloc.free(fp); } }
     return SSHFP.init(alloc, alg, fpt, fp);
 }
 
@@ -248,7 +250,7 @@ pub fn parseTLSA(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!TLSA
     const sel = Selector.fromU8(parseU8Strict(tokens[1].asStr())?);
     const mat = Matching.fromU8(parseU8Strict(tokens[2].asStr())?);
     const data = decodeHexTokensAlloc(alloc, tokens[3..tokens.len])?;
-    defer alloc.free(data);
+    defer { unsafe { alloc.free(data); } }
     return TLSA.init(alloc, usage, sel, mat, data);
 }
 
@@ -322,7 +324,7 @@ fn parseSvcParamToken(alloc: std.mem.Allocator, raw: []const u8): ProtoErr!SvcPa
             },
             .EchConfigList => blk: {
                 const decoded = decodeAlloc(alloc, val_str, Base64Variant.Standard) catch return error.InvalidBase64;
-                defer alloc.free(decoded);
+                defer { unsafe { alloc.free(decoded); } }
                 break :blk SvcParam.echConfig(alloc, decoded);
             },
             .NoDefaultAlpn => error.InvalidSvcParam,
@@ -371,7 +373,7 @@ pub fn parseDNSKEY(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!DN
     const protocol = parseU8Strict(tokens[1].asStr())?;
     const alg = Algorithm.fromStr(tokens[2].asStr())?;
     const pk = decodeBase64TokensAlloc(alloc, tokens[3..tokens.len])?;
-    defer alloc.free(pk);
+    defer { unsafe { alloc.free(pk); } }
     return DNSKEY.withFlags(alloc, flags, protocol, alg, pk);
 }
 
@@ -381,7 +383,7 @@ pub fn parseCDNSKEY(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!C
     const protocol = parseU8Strict(tokens[1].asStr())?;
     const alg = Algorithm.fromStr(tokens[2].asStr())?;
     const pk = decodeBase64TokensAlloc(alloc, tokens[3..tokens.len])?;
-    defer alloc.free(pk);
+    defer { unsafe { alloc.free(pk); } }
     return CDNSKEY.init(alloc, flags, protocol, alg, pk);
 }
 
@@ -391,7 +393,7 @@ pub fn parseDS(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!DS {
     const alg = Algorithm.fromStr(tokens[1].asStr())?;
     const dt = DigestType.fromStr(tokens[2].asStr())?;
     const digest = decodeHexTokensAlloc(alloc, tokens[3..tokens.len])?;
-    defer alloc.free(digest);
+    defer { unsafe { alloc.free(digest); } }
     return DS.init(alloc, key_tag, alg, dt, digest);
 }
 
@@ -401,7 +403,7 @@ pub fn parseCDS(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!CDS {
     const alg = Algorithm.fromStr(tokens[1].asStr())?;
     const dt = DigestType.fromStr(tokens[2].asStr())?;
     const digest = decodeHexTokensAlloc(alloc, tokens[3..tokens.len])?;
-    defer alloc.free(digest);
+    defer { unsafe { alloc.free(digest); } }
     return CDS.init(alloc, key_tag, alg, dt, digest);
 }
 
@@ -411,7 +413,7 @@ pub fn parseKEY(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!KEY {
     const protocol = parseU8Strict(tokens[1].asStr())?;
     const alg = Algorithm.fromStr(tokens[2].asStr())?;
     const pk = decodeBase64TokensAlloc(alloc, tokens[3..tokens.len])?;
-    defer alloc.free(pk);
+    defer { unsafe { alloc.free(pk); } }
     return KEY.init(alloc, flags, protocol, alg, pk);
 }
 
@@ -426,7 +428,7 @@ pub fn parseRRSIG(alloc: std.mem.Allocator, tokens: []const Token, origin: Name?
     const key_tag = parseU16Strict(tokens[6].asStr())?;
     const signer_name = Name.parse(tokens[7].asStr(), origin)?;
     const sig = decodeBase64TokensAlloc(alloc, tokens[8..tokens.len])?;
-    defer alloc.free(sig);
+    defer { unsafe { alloc.free(sig); } }
     return RRSIG.init(
         alloc,
         type_covered,
@@ -471,10 +473,10 @@ pub fn parseNSEC3(alloc: std.mem.Allocator, tokens: []const Token): ProtoErr!NSE
         salt = decodeHexAlloc(alloc, salt_tok)?;
         salt_owned = true;
     }
-    defer if (salt_owned) { alloc.free(salt); }
+    defer if (salt_owned) { unsafe { alloc.free(salt); } }
 
     const next_hash = decodeBase32HexAlloc(alloc, tokens[4].asStr())?;
-    defer alloc.free(next_hash);
+    defer { unsafe { alloc.free(next_hash); } }
 
     let tbm = TypeBitMap.empty();
     let i: usize = 5;
@@ -498,7 +500,7 @@ pub fn parseNSEC3PARAM(alloc: std.mem.Allocator, tokens: []const Token): ProtoEr
         return NSEC3PARAM.init(alloc, alg, opt_out, iterations, "");
     }
     const salt = decodeHexAlloc(alloc, salt_tok)?;
-    defer alloc.free(salt);
+    defer { unsafe { alloc.free(salt); } }
     return NSEC3PARAM.init(alloc, alg, opt_out, iterations, salt);
 }
 
@@ -517,7 +519,7 @@ pub fn parseRfc3597RData(alloc: std.mem.Allocator, record_type: RecordType, toke
         raw = decodeHexTokensAlloc(alloc, tokens[2..tokens.len])?;
         raw_owned = true;
     }
-    defer if (raw_owned) { alloc.free(raw); }
+    defer if (raw_owned) { unsafe { alloc.free(raw); } }
     if (raw.len != expected_len) {
         return error.IncorrectRDataLengthRead;
     }
@@ -594,13 +596,12 @@ pub fn parseRDataFromStr(
     let stream = lexer.tokenizeAll(alloc)?;
     defer stream.deinit(alloc);
 
-    let data_toks = std.ArrayListUnmanaged(Token).empty;
-    defer data_toks.deinit(alloc);
+    let data_toks = ManagedVec<Token>.init(alloc);
     let i: usize = 0;
     while (i < stream.tokens.items.len) {
         const tok = stream.tokens.items[i];
         if (tok.kind == TokenKind.CharData || tok.kind == TokenKind.QuotedString || tok.kind == TokenKind.At) {
-            data_toks.append(alloc, tok) catch return error.OutOfMemory;
+            data_toks.push(tok) catch return error.OutOfMemory;
         }
         i += 1;
     }

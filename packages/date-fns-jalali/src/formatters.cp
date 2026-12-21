@@ -3,6 +3,8 @@
 // _lib/format/longFormatters.js, _lib/protectedTokens.js, _lib/addLeadingZeros.js).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     DateTime,
     WeekOptions,
@@ -102,7 +104,7 @@ pub fn formatEraToken(
     const width = if (token.len <= 3) LocaleWidth.Abbreviated
         else if (token.len == 4) LocaleWidth.Wide
         else LocaleWidth.Narrow;
-    return try allocator.dupe(u8, localizeEra(locale, era, width));
+    return try unsafe { allocator.dupe(u8, localizeEra(locale, era, width)) };
 }
 
 /// Formats the Jalali calendar year token (`y`, `yo`, `yy`, `yyy`, `yyyy`).
@@ -184,7 +186,7 @@ pub fn formatQuarterToken(
     const width = if (token.len == 3) LocaleWidth.Abbreviated
         else if (token.len == 4) LocaleWidth.Wide
         else LocaleWidth.Narrow;
-    return try allocator.dupe(u8, localizeQuarter(locale, q, width));
+    return try unsafe { allocator.dupe(u8, localizeQuarter(locale, q, width)) };
 }
 
 /// Formats the Jalali month token (`M`, `Mo`, `MM`, `MMM`, `MMMM`, `MMMMM` or `L..`).
@@ -205,7 +207,7 @@ pub fn formatMonthToken(
     const width = if (token.len == 3) LocaleWidth.Abbreviated
         else if (token.len == 4) LocaleWidth.Wide
         else LocaleWidth.Narrow;
-    return try allocator.dupe(u8, localizeMonth(locale, p.month, width));
+    return try unsafe { allocator.dupe(u8, localizeMonth(locale, p.month, width)) };
 }
 
 /// Formats the local week of Jalali year token (`w`, `wo`, `ww`).
@@ -282,7 +284,7 @@ pub fn formatDayOfWeekToken(
         else if (token.len == 4) LocaleWidth.Wide
         else if (token.len == 5) LocaleWidth.Narrow
         else LocaleWidth.Short;
-    return try allocator.dupe(u8, localizeDay(locale, p.weekday, width));
+    return try unsafe { allocator.dupe(u8, localizeDay(locale, p.weekday, width)) };
 }
 
 /// Formats the local day of week token (`e..eeeeee` or `c..cccccc`).
@@ -337,7 +339,7 @@ pub fn formatAMPMToken(
     const width = if (token.len <= 3) LocaleWidth.Abbreviated
         else if (token.len == 4) LocaleWidth.Wide
         else LocaleWidth.Narrow;
-    return try allocator.dupe(u8, localizeDayPeriod(locale, period, width, true));
+    return try unsafe { allocator.dupe(u8, localizeDayPeriod(locale, period, width, true)) };
 }
 
 /// Formats the 12-hour clock token (`h`, `ho`, `hh`).
@@ -408,7 +410,7 @@ pub fn formatLongPatternToken(
     token: []const u8,
     locale: LocaleCode,
 ): ([]u8)! {
-    if (token.len == 0) return try allocator.dupe(u8, "");
+    if (token.len == 0) return try unsafe { allocator.dupe(u8, "") };
     if (token[0] == 'P') {
         let p_upper: usize = 0;
         while (p_upper < token.len && token[p_upper] == 'P') : (p_upper += 1) {}
@@ -417,7 +419,7 @@ pub fn formatLongPatternToken(
             else if (p_upper == 3) LongFormatWidth.Long
             else LongFormatWidth.Full;
         if (p_upper == token.len) {
-            return try allocator.dupe(u8, formatLongDate(locale, d_width));
+            return try unsafe { allocator.dupe(u8, formatLongDate(locale, d_width)) };
         }
         const p_lower = token.len - p_upper;
         const t_width = if (p_lower == 1) LongFormatWidth.Short
@@ -427,29 +429,28 @@ pub fn formatLongPatternToken(
         const d_pat = formatLongDate(locale, d_width);
         const t_pat = formatLongTime(locale, t_width);
         const tpl = formatLongDateTime(locale, d_width);
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let k: usize = 0;
         while (k < tpl.len) {
             if (k + 8 <= tpl.len && std.mem.eql(u8, tpl[k .. k + 8], "{{date}}")) {
-                try out.appendSlice(allocator, d_pat);
+                try out.appendSlice(d_pat);
                 k += 8;
             } else if (k + 8 <= tpl.len && std.mem.eql(u8, tpl[k .. k + 8], "{{time}}")) {
-                try out.appendSlice(allocator, t_pat);
+                try out.appendSlice(t_pat);
                 k += 8;
             } else {
-                try out.append(allocator, tpl[k]);
+                try out.appendByte(tpl[k]);
                 k += 1;
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
     if (token[0] == 'p') {
         const t_width = if (token.len == 1) LongFormatWidth.Short
             else if (token.len == 2) LongFormatWidth.Medium
             else if (token.len == 3) LongFormatWidth.Long
             else LongFormatWidth.Full;
-        return try allocator.dupe(u8, formatLongTime(locale, t_width));
+        return try unsafe { allocator.dupe(u8, formatLongTime(locale, t_width)) };
     }
-    return try allocator.dupe(u8, token);
+    return try unsafe { allocator.dupe(u8, token) };
 }

@@ -2,18 +2,19 @@
 // Gabriel Graph & Relative Neighborhood Graph (RNG) Construction, Procrustes Layout Alignment
 // (optimal translation + rotation + scaling for mental-map stability), and Mental-Map Drift Metrics
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore } from "./element.cp";
 import { Point, sqdist, dist, EPSILON } from "./math.cp";
 import { absF64 } from "./util.cp";
 
 /// Build a Gabriel Graph over existing node positions in `store` (connects (u, v) iff no third node lies inside diameter circle of uv).
 pub fn buildGabrielEdges(allocator: std.mem.Allocator, store: *GraphStore): !usize {
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     let i: usize = 0;
     while (i < store.elements.items.len) {
         if (!store.elements.items[i].removed && store.elements.items[i].isNode()) {
-            try nodes.append(allocator, i);
+            try nodes.push(i);
         }
         i += 1;
     }
@@ -46,7 +47,7 @@ pub fn buildGabrielEdges(allocator: std.mem.Allocator, store: *GraphStore): !usi
 
             if (emptyCircle) {
                 const eid = try std.fmt.allocPrint(allocator, "gab_{d}_{d}", .{ i, j });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try store.addEdge(allocator, eid, store.elements.items[u].id, store.elements.items[v].id, "gabriel");
                 added += 1;
             }
@@ -59,12 +60,11 @@ pub fn buildGabrielEdges(allocator: std.mem.Allocator, store: *GraphStore): !usi
 
 /// Build a Relative Neighborhood Graph (RNG) over existing node positions (connects (u, v) iff no w has max(d(u,w), d(v,w)) < d(u,v)).
 pub fn buildRelativeNeighborhoodEdges(allocator: std.mem.Allocator, store: *GraphStore): !usize {
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     let i: usize = 0;
     while (i < store.elements.items.len) {
         if (!store.elements.items[i].removed && store.elements.items[i].isNode()) {
-            try nodes.append(allocator, i);
+            try nodes.push(i);
         }
         i += 1;
     }
@@ -97,7 +97,7 @@ pub fn buildRelativeNeighborhoodEdges(allocator: std.mem.Allocator, store: *Grap
 
             if (emptyLune) {
                 const eid = try std.fmt.allocPrint(allocator, "rng_{d}_{d}", .{ i, j });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try store.addEdge(allocator, eid, store.elements.items[u].id, store.elements.items[v].id, "rng");
                 added += 1;
             }

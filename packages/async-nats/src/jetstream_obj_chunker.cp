@@ -874,7 +874,7 @@ pub struct ObjectIntegrityReport {
 // Format SHA-256 digest as JetStream Object Store standard 'SHA-256=<base64url>' string
 pub fn formatObjectDigest(alloc: std.mem.Allocator, sha256_bytes: [32]u8): ![]u8 {
     const b64_len = std.base64.url_safe.Encoder.calcSize(32);
-    let out = alloc.alloc(u8, 8 + b64_len)?;
+    let out = unsafe { alloc.alloc(u8, 8 + b64_len) }?;
     @memcpy(out[0..8], "SHA-256=");
     * = std.base64.url_safe.Encoder.encode(out[8..], &sha256_bytes);
     return out;

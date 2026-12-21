@@ -526,9 +526,9 @@ pub struct RecoveryContext {
             const parent_rule = _.ruleStack.items[depth - 2];
 
             const prefix = try buildBetweenProdsFollowPrefix(allocator, child_rule, child_occ);
-            defer allocator.free(prefix);
+            defer { unsafe { allocator.free(prefix); } }
             const full_key = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prefix, parent_rule });
-            defer allocator.free(full_key);
+            defer { unsafe { allocator.free(full_key); } }
 
             const follow_toks = _.reSyncFollows.get(full_key);
             for (t of follow_toks) {

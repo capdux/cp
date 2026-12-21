@@ -109,12 +109,12 @@ pub struct AxisLayout {
     pub font_family: string,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.domain_path);
+        unsafe { allocator.free(_.domain_path); }
         for (i of 0.._.ticks.len) {
-            allocator.free(_.ticks[i].transform);
-            allocator.free(_.ticks[i].label);
+            unsafe { allocator.free(_.ticks[i].transform); }
+            unsafe { allocator.free(_.ticks[i].label); }
         }
-        allocator.free(_.ticks);
+        unsafe { allocator.free(_.ticks); }
     }
 }
 
@@ -168,7 +168,7 @@ pub struct Axis {
         const band_off = if (_.scale_val.band_width > 0.0) centerOffset(_.scale_val, _.offset_val) else 0.0;
 
         let owned_vals: ([]f64)? = null;
-        defer if (ov := owned_vals) allocator.free(ov);
+        defer if (ov := owned_vals) unsafe { allocator.free(ov); }
         let vals: []const f64 = undefined;
         if (tv := _.tick_values_slice) {
             vals = tv;
@@ -179,8 +179,8 @@ pub struct Axis {
         }
 
         const dpath = try _.domainPath(allocator);
-        errdefer allocator.free(dpath);
-        let items = try allocator.alloc(TickLayout, vals.len);
+        errdefer { unsafe { allocator.free(dpath); } }
+        let items = try unsafe { allocator.alloc(TickLayout, vals.len) };
         for (i of 0..vals.len) {
             const pos = _.scale_val.apply(vals[i]) + band_off + _.offset_val;
             const tr = if (is_vert) try translateY(allocator, pos) else try translateX(allocator, pos);

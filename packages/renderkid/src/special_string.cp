@@ -1,5 +1,7 @@
 // Tag-aware string wrapper for RenderKid layout engine (port of lib/layout/SpecialString.js)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 fn isTagAt(s: []const u8, pos: usize): usize? {
@@ -78,8 +80,8 @@ pub struct SpecialString {
 
     pub fn prepend(*_, alloc: std.mem.Allocator, s: []const u8): !void {
         if (s.len == 0) return;
-        const old = try alloc.dupe(u8, _.buf.items);
-        defer alloc.free(old);
+        const old = try unsafe { alloc.dupe(u8, _.buf.items) };
+        defer { unsafe { alloc.free(old); } }
         _.buf.clearRetainingCapacity();
         try _.buf.appendSlice(alloc, s);
         try _.buf.appendSlice(alloc, old);
@@ -115,41 +117,39 @@ pub struct SpecialString {
     /// Return the visible plain text with all `<...>` markup tags stripped.
     pub fn stripTags(alloc: std.mem.Allocator): ![]u8 {
         const s = _.buf.items;
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < s.len) {
             if (next_tag := isTagAt(s, i)) {
                 i = next_tag;
             } else {
-                try out.append(alloc, s[i]);
+                try out.appendByte(s[i]);
                 i += 1;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Trim leading visible spaces while preserving leading markup tags.
     pub fn trimLeft(*_, alloc: std.mem.Allocator): !void {
         const s = _.buf.items;
-        let out = std.ArrayList(u8).empty;
-        defer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         let trimming = true;
         while (i < s.len) {
             if (next_tag := isTagAt(s, i)) {
-                try out.appendSlice(alloc, s[i..next_tag]);
+                try out.appendSlice(s[i..next_tag]);
                 i = next_tag;
             } else if (trimming) {
                 if (next_sp := isVisibleSpaceAt(s, i)) {
                     i = next_sp;
                 } else {
                     trimming = false;
-                    try out.append(alloc, s[i]);
+                    try out.appendByte(s[i]);
                     i += 1;
                 }
             } else {
-                try out.append(alloc, s[i]);
+                try out.appendByte(s[i]);
                 i += 1;
             }
         }
@@ -175,14 +175,13 @@ pub struct SpecialString {
                 i += 1;
             }
         }
-        let out = std.ArrayList(u8).empty;
-        defer out.deinit(alloc);
-        try out.appendSlice(alloc, s[0..last_non_ws_end]);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(s[0..last_non_ws_end]);
         // Preserve any closing/markup tags after last visible char
         let k = last_non_ws_end;
         while (k < s.len) {
             if (next_tag := isTagAt(s, k)) {
-                try out.appendSlice(alloc, s[k..next_tag]);
+                try out.appendSlice(s[k..next_tag]);
                 k = next_tag;
             } else {
                 k += 1;
@@ -195,12 +194,10 @@ pub struct SpecialString {
     /// Cut visible columns `[start_col, end_col)` (preserving tags encountered inside).
     pub fn cut(alloc: std.mem.Allocator, start_col: usize, end_col: usize): !SpecialString {
         const s = _.buf.items;
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         // Track open tags before `start_col` so cut slice stays well-formed
-        let open_tags = std.ArrayList([]const u8).empty;
-        defer open_tags.deinit(alloc);
+        let open_tags = ManagedVec<[]const u8>.init(alloc);
 
         let col: usize = 0;
         let i: usize = 0;
@@ -212,14 +209,14 @@ pub struct SpecialString {
                     if (tag_slice.len >= 3 and tag_slice[1] == '/') {
                         if (open_tags.items.len > 0) * = open_tags.pop();
                     } else {
-                        try open_tags.append(alloc, tag_slice);
+                        try open_tags.push(tag_slice);
                     }
                 } else if (col < end_col) {
-                    try out.appendSlice(alloc, tag_slice);
+                    try out.appendSlice(tag_slice);
                     if (tag_slice.len >= 3 and tag_slice[1] == '/') {
                         if (open_tags.items.len > 0) * = open_tags.pop();
                     } else {
-                        try open_tags.append(alloc, tag_slice);
+                        try open_tags.push(tag_slice);
                     }
                 }
                 i = next_tag;
@@ -231,10 +228,10 @@ pub struct SpecialString {
                 if (!started) {
                     started = true;
                     for (t of 0..open_tags.items.len) {
-                        try out.appendSlice(alloc, open_tags.items[t]);
+                        try out.appendSlice(open_tags.items[t]);
                     }
                 }
-                try out.appendSlice(alloc, s[i..step_end]);
+                try out.appendSlice(s[i..step_end]);
             }
             col += 1;
             i = step_end;
@@ -246,8 +243,8 @@ pub struct SpecialString {
                 k -= 1;
                 const tag = open_tags.items[k];
                 if (tag.len >= 2) {
-                    try out.appendSlice(alloc, "</");
-                    try out.appendSlice(alloc, tag[1..]);
+                    try out.appendSlice("</");
+                    try out.appendSlice(tag[1..]);
                 }
             }
         }

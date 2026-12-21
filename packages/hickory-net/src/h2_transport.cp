@@ -35,18 +35,18 @@ pub struct HttpsClientStream {
     total_requests: u64 = 0,
 
     pub static fn init(alloc: std.mem.Allocator, ns: SocketAddr, dns_name: []const u8, endpoint: []const u8): HttpsClientStream! {
-        const dn = alloc.dupe(u8, dns_name)?;
-        errdefer alloc.free(dn);
+        const dn = unsafe { alloc.dupe(u8, dns_name) }?;
+        errdefer { unsafe { alloc.free(dn); } }
         return HttpsClientStream{
             name_server: ns,
             dns_name: dn,
-            http_endpoint: alloc.dupe(u8, if (endpoint.len > 0) endpoint else DEFAULT_DNS_QUERY_PATH)?,
+            http_endpoint: unsafe { alloc.dupe(u8, if (endpoint.len > 0) endpoint else DEFAULT_DNS_QUERY_PATH) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.dns_name.len > 0) alloc.free(_.dns_name);
-        if (_.http_endpoint.len > 0) alloc.free(_.http_endpoint);
+        if (_.dns_name.len > 0) unsafe { alloc.free(_.dns_name); }
+        if (_.http_endpoint.len > 0) unsafe { alloc.free(_.http_endpoint); }
         _.streams.deinit(alloc);
     }
 

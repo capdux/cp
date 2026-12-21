@@ -1,5 +1,7 @@
 // cpu-features::feature_catalog — Cross-architecture CPU feature metadata, descriptions, and report formatter
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CpuArch, CpuFeaturesResult } from "./detect.cp";
 
 /// Static metadata describing a single CPU instruction set extension.
@@ -93,42 +95,41 @@ pub fn lookupRiscvFeatureMeta(name: []const u8): FeatureDescriptor? {
 
 /// Format a human-readable multi-line diagnostic report for a `CpuFeaturesResult`.
 pub fn formatFeatureReport(allocator: std.mem.Allocator, res: CpuFeaturesResult): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "arch        : ");
-    try out.appendSlice(allocator, res.arch.name());
-    try out.append(allocator, '\n');
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("arch        : ");
+    try out.appendSlice(res.arch.name());
+    try out.appendByte('\n');
     if (res.brand.len > 0) {
-        try out.appendSlice(allocator, "brand       : ");
-        try out.appendSlice(allocator, res.brand);
-        try out.append(allocator, '\n');
+        try out.appendSlice("brand       : ");
+        try out.appendSlice(res.brand);
+        try out.appendByte('\n');
     }
     if (res.uarch.len > 0) {
-        try out.appendSlice(allocator, "uarch       : ");
-        try out.appendSlice(allocator, res.uarch);
-        try out.append(allocator, '\n');
+        try out.appendSlice("uarch       : ");
+        try out.appendSlice(res.uarch);
+        try out.appendByte('\n');
     }
     if (res.psabi_level.len > 0) {
-        try out.appendSlice(allocator, "psabi_level : ");
-        try out.appendSlice(allocator, res.psabi_level);
-        try out.append(allocator, '\n');
+        try out.appendSlice("psabi_level : ");
+        try out.appendSlice(res.psabi_level);
+        try out.appendByte('\n');
     }
-    try out.appendSlice(allocator, "flags       : ");
+    try out.appendSlice("flags       : ");
     const names = try res.flagNames(allocator);
-    defer allocator.free(names);
+    defer { unsafe { allocator.free(names); } }
     let i: usize = 0;
     while (i < names.len) : (i += 1) {
-        if (i > 0) try out.append(allocator, ' ');
-        try out.appendSlice(allocator, names[i]);
+        if (i > 0) try out.appendByte(' ');
+        try out.appendSlice(names[i]);
     }
-    try out.append(allocator, '\n');
-    return try out.toOwnedSlice(allocator);
+    try out.appendByte('\n');
+    return try out.toOwnedSlice();
 }
 
 /// Filter enabled flags from a `CpuFeaturesResult` by category (e.g. `"crypto"`, `"simd"`, `"ai"`).
 pub fn filterFlagsByCategory(allocator: std.mem.Allocator, res: CpuFeaturesResult, category: []const u8): ![][]const u8 {
     const all_names = try res.flagNames(allocator);
-    defer allocator.free(all_names);
+    defer { unsafe { allocator.free(all_names); } }
     let out: std.ArrayList([]const u8) = .empty;
     errdefer out.deinit(allocator);
 

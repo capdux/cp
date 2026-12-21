@@ -226,7 +226,7 @@ pub struct TrayIconEventChannel {
         _.total_emitted += 1;
         if (cb := _.handler) {
             cb(_.handler_user_data, &event);
-            allocator.free(event.id.value);
+            unsafe { allocator.free(event.id.value); }
             return;
         }
         try _.queue.append(allocator, event);

@@ -548,7 +548,7 @@ pub fn safeLoadAll(allocator: std.mem.Allocator, input: []const u8, opts: LoadOp
 
 pub fn load(allocator: std.mem.Allocator, input: []const u8, opts: LoadOptions): !((*YAMLNode)?) {
     const docs = try loadAll(allocator, input, opts);
-    defer allocator.free(docs);
+    defer { unsafe { allocator.free(docs); } }
     if (docs.len == 0) return null;
     for (i of 1..docs.len) {
         docs[i].destroy();

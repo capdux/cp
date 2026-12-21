@@ -163,7 +163,7 @@ pub fn stringSize(input: []const u8): usize {
 
 /// Converts an ASCII `input` string into an array of 1-byte slices (`asciiToArray`).
 pub fn asciiToArray(allocator: std.mem.Allocator, input: []const u8): ![][]const u8 {
-    let out = try allocator.alloc([]const u8, input.len);
+    let out = try unsafe { allocator.alloc([]const u8, input.len) };
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
         out[i] = input[i .. i + 1];
@@ -212,7 +212,7 @@ pub fn baseSlice(
     const out_len: usize = if (start > end) 0 else @intCast(end - start);
     const start_u: usize = if (start < 0) 0 else @intCast(start);
 
-    let result = try allocator.alloc([]const u8, out_len);
+    let result = try unsafe { allocator.alloc([]const u8, out_len) };
     let idx: usize = 0;
     while (idx < out_len) : (idx += 1) {
         result[idx] = items[idx + start_u];
@@ -230,7 +230,7 @@ pub fn castSlice(
     const len_i64: i64 = @intCast(items.len);
     const end = end_opt orelse len_i64;
     if (start == 0 && end >= len_i64) {
-        return try allocator.dupe([]const u8, items);
+        return try unsafe { allocator.dupe([]const u8, items) };
     }
     return try baseSlice(allocator, items, start, end);
 }
@@ -503,7 +503,7 @@ fn joinSlices(allocator: std.mem.Allocator, slices: []const []const u8): ![]u8 {
     for (i of 0..slices.len) {
         total += slices[i].len;
     }
-    let out = try allocator.alloc(u8, total);
+    let out = try unsafe { allocator.alloc(u8, total) };
     let offset: usize = 0;
     for (i of 0..slices.len) {
         const s = slices[i];
@@ -529,7 +529,7 @@ pub fn truncate(
 
     let str_length: usize = input.len;
     let str_symbols: ([][]const u8)? = null;
-    defer if (syms := str_symbols) { allocator.free(syms); }
+    defer if (syms := str_symbols) { unsafe { allocator.free(syms); } }
 
     if (hasUnicode(input)) {
         const syms = try stringToArray(allocator, input);
@@ -538,26 +538,26 @@ pub fn truncate(
     }
 
     if (length >= @as(i64, @intCast(str_length))) {
-        return try allocator.dupe(u8, input);
+        return try unsafe { allocator.dupe(u8, input) };
     }
 
     const omission_size: i64 = @intCast(stringSize(omission));
     const end_i64: i64 = length - omission_size;
     if (end_i64 < 1) {
-        return try allocator.dupe(u8, omission);
+        return try unsafe { allocator.dupe(u8, omission) };
     }
     let end: usize = @intCast(end_i64);
 
     let result_buf: []u8 = undefined;
     if (syms := str_symbols) {
         const sliced = try castSlice(allocator, syms, 0, end_i64);
-        defer allocator.free(sliced);
+        defer { unsafe { allocator.free(sliced); } }
         result_buf = try joinSlices(allocator, sliced);
         end += (result_buf.len - end);
     } else {
-        result_buf = try allocator.dupe(u8, input[0..end]);
+        result_buf = try unsafe { allocator.dupe(u8, input[0..end]) };
     }
-    defer allocator.free(result_buf);
+    defer { unsafe { allocator.free(result_buf); } }
 
     let result_slice: []const u8 = result_buf;
 
@@ -590,7 +590,7 @@ pub fn truncate(
         },
     }
 
-    let out = try allocator.alloc(u8, result_slice.len + omission.len);
+    let out = try unsafe { allocator.alloc(u8, result_slice.len + omission.len) };
     @memcpy(out[0..result_slice.len], result_slice);
     @memcpy(out[result_slice.len..], omission);
     return out;

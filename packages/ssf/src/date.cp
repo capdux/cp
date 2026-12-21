@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct Options {
     date1904: bool = false,
     dateNF: ([]const u8)? = null,
@@ -133,8 +135,8 @@ pub fn parseDateCode(v: f64, opts: Options, b2: bool): DateCode? {
 pub fn pad0Int(allocator: std.mem.Allocator, v: i64, width: usize): ![]u8 {
     const raw = try std.fmt.allocPrint(allocator, "{d}", .{v});
     if (raw.len >= width) return raw;
-    defer allocator.free(raw);
-    let out = try allocator.alloc(u8, width);
+    defer { unsafe { allocator.free(raw); } }
+    let out = try unsafe { allocator.alloc(u8, width) };
     const pad = width - raw.len;
     for (i of 0..pad) out[i] = '0';
     @memcpy(out[pad..], raw);
@@ -155,14 +157,14 @@ pub fn writeDate(allocator: std.mem.Allocator, kind: u8, fmt: []const u8, val: D
     if (kind == 'm') {
         const mi: usize = if (val.m >= 1 && val.m <= 12) @intCast(val.m - 1) else 0;
         if (fmt.len <= 2) return try pad0Int(allocator, val.m, fmt.len);
-        if (fmt.len == 3) return try allocator.dupe(u8, MONTHS_SHORT[mi]);
-        if (fmt.len == 5) return try allocator.dupe(u8, MONTHS_LETTER[mi]);
-        return try allocator.dupe(u8, MONTHS_LONG[mi]);
+        if (fmt.len == 3) return try unsafe { allocator.dupe(u8, MONTHS_SHORT[mi]) };
+        if (fmt.len == 5) return try unsafe { allocator.dupe(u8, MONTHS_LETTER[mi]) };
+        return try unsafe { allocator.dupe(u8, MONTHS_LONG[mi]) };
     }
     if (kind == 'd') {
         const qi: usize = if (val.q >= 0 && val.q <= 6) @intCast(val.q) else 0;
         if (fmt.len <= 2) return try pad0Int(allocator, val.d, fmt.len);
-        return try allocator.dupe(u8, if (fmt.len == 3) DAYS_SHORT[qi] else DAYS_LONG[qi]);
+        return try unsafe { allocator.dupe(u8, if (fmt.len == 3) DAYS_SHORT[qi] else DAYS_LONG[qi]) };
     }
     if (kind == 'h') return try pad0Int(allocator, 1 + @rem(val.H + 11, 12), if (fmt.len >= 2) 2 else 1);
     if (kind == 'H') return try pad0Int(allocator, val.H, if (fmt.len >= 2) 2 else 1);
@@ -176,24 +178,23 @@ pub fn writeDate(allocator: std.mem.Allocator, kind: u8, fmt: []const u8, val: D
         let ss: i64 = @intFromFloat(@round(@as(f64, @floatFromInt(tt)) * (@as(f64, @floatFromInt(val.S)) + val.u)));
         if (ss >= 60 * tt) ss = 0;
         if (std.mem.eql(u8, fmt, "s")) {
-            if (ss == 0) return try allocator.dupe(u8, "0");
+            if (ss == 0) return try unsafe { allocator.dupe(u8, "0") };
             if (tt == 1) return try std.fmt.allocPrint(allocator, "{d}", .{ss});
             return try std.fmt.allocPrint(allocator, "{d}", .{@as(f64, @floatFromInt(ss)) / @as(f64, @floatFromInt(tt))});
         }
         const o = try pad0Int(allocator, ss, 2 + ss0);
-        defer allocator.free(o);
+        defer { unsafe { allocator.free(o); } }
         if (std.mem.eql(u8, fmt, "ss")) {
-            return try allocator.dupe(u8, o[0..@min(2, o.len)]);
+            return try unsafe { allocator.dupe(u8, o[0..@min(2, o.len)]) };
         }
         const fracLen = fmt.len - 1;
-        let res = std.ArrayList(u8).empty;
-        errdefer res.deinit(allocator);
-        try res.append(allocator, '.');
+        let res = OwnedBytes.init(allocator);
+        try res.appendByte('.');
         if (o.len > 2) {
             const avail = o[2..];
-            try res.appendSlice(allocator, avail[0..@min(fracLen, avail.len)]);
+            try res.appendSlice(avail[0..@min(fracLen, avail.len)]);
         }
-        return try res.toOwnedSlice(allocator);
+        return try res.toOwnedSlice();
     }
 
     if (kind == 'Z') {
@@ -212,14 +213,14 @@ pub fn writeDate(allocator: std.mem.Allocator, kind: u8, fmt: []const u8, val: D
             const totalS = ((val.D * 24 + val.H) * 60 + val.M) * 60 + @as(i64, @intFromFloat(@round(@as(f64, @floatFromInt(val.S)) + val.u)));
             return try pad0Int(allocator, totalS, width);
         }
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
 
     if (kind == 'e') {
         return try pad0Int(allocator, y, 1);
     }
 
-    return try allocator.dupe(u8, "");
+    return try unsafe { allocator.dupe(u8, "") };
 }
 
 pub fn isGeneral(s: []const u8, i: usize): bool {

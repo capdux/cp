@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MAX_DEPTH: usize = 128;
 pub const MAX_THREAD_NAME: usize = 16;
 
@@ -267,11 +269,10 @@ pub struct Frames {
 
     /// Formats the stack as a folded flamegraph line (root-to-leaf, semicolon-separated).
     pub fn formatFoldedAlloc(allocator: std.mem.Allocator, includeThread: bool): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let wroteAny = false;
         if (includeThread and _.threadNameLen > 0) {
-            try out.appendSlice(allocator, _.threadName[0.._.threadNameLen]);
+            try out.appendSlice(_.threadName[0.._.threadNameLen]);
             wroteAny = true;
         }
         // Frames are stored leaf-first (like backtrace); flamegraph expects root-first
@@ -279,12 +280,12 @@ pub struct Frames {
         while (i > 0) {
             i -= 1;
             if (wroteAny) {
-                try out.append(allocator, ';');
+                try out.appendByte(';');
             }
-            try out.appendSlice(allocator, _.symbols.items[i].displayName());
+            try out.appendSlice(_.symbols.items[i].displayName());
             wroteAny = true;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

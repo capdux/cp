@@ -13,8 +13,8 @@ pub struct BacktraceFrame {
     pub static fn unresolved(alloc: std.mem.Allocator, ip: usize): !BacktraceFrame {
         return BacktraceFrame {
             ip: ip,
-            symbol: try alloc.dupe(u8, "<unresolved>"),
-            file: try alloc.dupe(u8, ""),
+            symbol: try unsafe { alloc.dupe(u8, "<unresolved>") },
+            file: try unsafe { alloc.dupe(u8, "") },
             line: 0,
             column: 0,
             resolved: false,
@@ -29,9 +29,9 @@ pub struct BacktraceFrame {
         line: u32,
         column: u32,
     ): !BacktraceFrame {
-        const sym_dup = try alloc.dupe(u8, symbol);
-        errdefer alloc.free(sym_dup);
-        const file_dup = try alloc.dupe(u8, file);
+        const sym_dup = try unsafe { alloc.dupe(u8, symbol) };
+        errdefer { unsafe { alloc.free(sym_dup); } }
+        const file_dup = try unsafe { alloc.dupe(u8, file) };
         return BacktraceFrame {
             ip: ip,
             symbol: sym_dup,
@@ -43,9 +43,9 @@ pub struct BacktraceFrame {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !BacktraceFrame {
-        const sym_dup = try alloc.dupe(u8, _.symbol);
-        errdefer alloc.free(sym_dup);
-        const file_dup = try alloc.dupe(u8, _.file);
+        const sym_dup = try unsafe { alloc.dupe(u8, _.symbol) };
+        errdefer { unsafe { alloc.free(sym_dup); } }
+        const file_dup = try unsafe { alloc.dupe(u8, _.file) };
         return BacktraceFrame {
             ip: _.ip,
             symbol: sym_dup,
@@ -59,26 +59,26 @@ pub struct BacktraceFrame {
     pub fn resolve(*_, alloc: std.mem.Allocator): !void {
         if (_.resolved) return;
         const sym_hex = try std.fmt.allocPrint(alloc, "0x{x}", .{_.ip});
-        alloc.free(_.symbol);
+        unsafe { alloc.free(_.symbol); }
         _.symbol = sym_hex;
         _.resolved = true;
     }
 
     pub fn formatInto(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), index: usize): !void {
         const header = try std.fmt.allocPrint(alloc, "  {d:>2}: {s}", .{ index, _.symbol });
-        defer alloc.free(header);
+        defer { unsafe { alloc.free(header); } }
         try out.appendSlice(alloc, header);
         if (_.file.len > 0) {
             const loc = try std.fmt.allocPrint(alloc, "\n      at {s}:{d}:{d}", .{ _.file, _.line, _.column });
-            defer alloc.free(loc);
+            defer { unsafe { alloc.free(loc); } }
             try out.appendSlice(alloc, loc);
         }
         try out.append(alloc, '\n');
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.symbol.len > 0) alloc.free(_.symbol);
-        if (_.file.len > 0) alloc.free(_.file);
+        if (_.symbol.len > 0) unsafe { alloc.free(_.symbol); }
+        if (_.file.len > 0) unsafe { alloc.free(_.file); }
         _.symbol = "";
         _.file = "";
     }

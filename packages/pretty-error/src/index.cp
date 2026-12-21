@@ -40,9 +40,9 @@ fn replaceFirst(
     needle: []const u8,
     replacement: []const u8,
 ): anyerror![]u8 {
-    if (needle.len == 0) return alloc.dupe(u8, haystack);
-    const pos = std.mem.indexOf(u8, haystack, needle) ?? return alloc.dupe(u8, haystack);
-    let out = try alloc.alloc(u8, haystack.len - needle.len + replacement.len);
+    if (needle.len == 0) return unsafe { alloc.dupe(u8, haystack) };
+    const pos = std.mem.indexOf(u8, haystack, needle) ?? return unsafe { alloc.dupe(u8, haystack) };
+    let out = try unsafe { alloc.alloc(u8, haystack.len - needle.len + replacement.len) };
     std.mem.copyForwards(u8, out[0..pos], haystack[0..pos]);
     std.mem.copyForwards(u8, out[pos..(pos + replacement.len)], replacement);
     std.mem.copyForwards(u8, out[(pos + replacement.len)..], haystack[(pos + needle.len)..]);

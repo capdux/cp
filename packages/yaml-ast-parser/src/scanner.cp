@@ -1,5 +1,7 @@
 // YAML 1.2 lexical scanner, escape decoder, and scalar readers, ported from yaml-ast-parser (Apache-2.0).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Mark, YAMLException } from "./mark.cp";
 import { YAMLNode, Kind, newScalar } from "./ast.cp";
 import { SchemaKind } from "./types.cp";
@@ -531,8 +533,7 @@ pub class LoaderState {
         if (isEol(_.current())) _.readLineBreak();
 
         let block_indent: i64 = if (explicit_indent > 0) (node_indent + explicit_indent) else -1;
-        let out = std.ArrayList(u8).empty;
-        defer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
 
         let empty_lines: usize = 0;
         let prev_more_indented = false;
@@ -570,35 +571,35 @@ pub class LoaderState {
             if (has_any_content) {
                 if (folding && !prev_more_indented && !cur_more_indented) {
                     if (empty_lines == 0) {
-                        try out.append(_.allocator, ' ');
+                        try out.appendByte(' ');
                     } else {
                         for (k of 0..empty_lines) {
                             * = k;
-                            try out.append(_.allocator, '\n');
+                            try out.appendByte('\n');
                         }
                     }
                 } else {
                     for (k of 0..(empty_lines + 1)) {
                         * = k;
-                        try out.append(_.allocator, '\n');
+                        try out.appendByte('\n');
                     }
                 }
             } else if (empty_lines > 0) {
                 for (k of 0..empty_lines) {
                     * = k;
-                    try out.append(_.allocator, '\n');
+                    try out.appendByte('\n');
                 }
             }
             empty_lines = 0;
 
             for (k of 0..extra_spaces) {
                 * = k;
-                try out.append(_.allocator, ' ');
+                try out.appendByte(' ');
             }
 
             const content_start = _.position;
             while (_.current() != 0 && !isEol(_.current())) _.position += 1;
-            try out.appendSlice(_.allocator, _.input[content_start.._.position]);
+            try out.appendSlice(_.input[content_start.._.position]);
             has_any_content = true;
             prev_more_indented = cur_more_indented;
 
@@ -607,12 +608,12 @@ pub class LoaderState {
 
         // Apply chomping
         if (chomping == CHOMPING_CLIP) {
-            if (has_any_content) try out.append(_.allocator, '\n');
+            if (has_any_content) try out.appendByte('\n');
         } else if (chomping == CHOMPING_KEEP) {
-            if (has_any_content) try out.append(_.allocator, '\n');
+            if (has_any_content) try out.appendByte('\n');
             for (k of 0..empty_lines) {
                 * = k;
-                try out.append(_.allocator, '\n');
+                try out.appendByte('\n');
             }
         }
 

@@ -1,6 +1,8 @@
 // Source: npm/abab@2.0.6 (https://github.com/jsdom/abab, BSD-3-Clause) | Upstream LOC: 174 -> CP LOC: 147 (84.5%)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Base64Variant,
     STANDARD_ALPHABET,
@@ -37,14 +39,13 @@ fn isBase64Char(c: u8): bool {
 
 /// Implementation of `atob()` per WHATWG HTML & Infra specs (returns `null` instead of throwing).
 pub fn atob(allocator: std.mem.Allocator, data: []const u8): !([]u8)? {
-    let cleaned = std.ArrayListUnmanaged(u8).empty;
-    defer cleaned.deinit(allocator);
+    let cleaned = OwnedBytes.init(allocator);
 
     let k: usize = 0;
     while (k < data.len) {
         const ch = data[k];
         if (!isAsciiWhitespace(ch)) {
-            try cleaned.append(allocator, ch);
+            try cleaned.appendByte(ch);
         }
         k += 1;
     }
@@ -71,8 +72,7 @@ pub fn atob(allocator: std.mem.Allocator, data: []const u8): !([]u8)? {
         v += 1;
     }
 
-    let output = std.ArrayListUnmanaged(u8).empty;
-    errdefer output.deinit(allocator);
+    let output = OwnedBytes.init(allocator);
 
     let buffer: u32 = 0;
     let accumulated_bits: u8 = 0;
@@ -84,9 +84,9 @@ pub fn atob(allocator: std.mem.Allocator, data: []const u8): !([]u8)? {
         accumulated_bits += 6;
 
         if (accumulated_bits == 24) {
-            try output.append(allocator, @as(u8, @intCast((buffer >> 16) & 0xff)));
-            try output.append(allocator, @as(u8, @intCast((buffer >> 8) & 0xff)));
-            try output.append(allocator, @as(u8, @intCast(buffer & 0xff)));
+            try output.appendByte(@as(u8, @intCast((buffer >> 16) & 0xff)));
+            try output.appendByte(@as(u8, @intCast((buffer >> 8) & 0xff)));
+            try output.appendByte(@as(u8, @intCast(buffer & 0xff)));
             buffer = 0;
             accumulated_bits = 0;
         }
@@ -95,14 +95,14 @@ pub fn atob(allocator: std.mem.Allocator, data: []const u8): !([]u8)? {
 
     if (accumulated_bits == 12) {
         buffer >>= 4;
-        try output.append(allocator, @as(u8, @intCast(buffer & 0xff)));
+        try output.appendByte(@as(u8, @intCast(buffer & 0xff)));
     } else if (accumulated_bits == 18) {
         buffer >>= 2;
-        try output.append(allocator, @as(u8, @intCast((buffer >> 8) & 0xff)));
-        try output.append(allocator, @as(u8, @intCast(buffer & 0xff)));
+        try output.appendByte(@as(u8, @intCast((buffer >> 8) & 0xff)));
+        try output.appendByte(@as(u8, @intCast(buffer & 0xff)));
     }
 
-    return try output.toOwnedSlice(allocator);
+    return try output.toOwnedSlice();
 }
 
 /// Encode a raw Latin-1 byte sequence (0..255) into standard Base64 via `cap:base64`.
@@ -112,15 +112,14 @@ pub fn btoaBytes(allocator: std.mem.Allocator, data: []const u8): ![]u8 {
 
 /// `btoa()` over Unicode scalar values (`u21`); returns `null` if any code point > U+00FF.
 pub fn btoaCodePoints(allocator: std.mem.Allocator, codepoints: []const u21): !([]u8)? {
-    let latin1 = std.ArrayListUnmanaged(u8).empty;
-    defer latin1.deinit(allocator);
+    let latin1 = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < codepoints.len) {
         if (codepoints[i] > 255) {
             return null;
         }
-        try latin1.append(allocator, @as(u8, @intCast(codepoints[i])));
+        try latin1.appendByte(@as(u8, @intCast(codepoints[i])));
         i += 1;
     }
 
@@ -129,8 +128,7 @@ pub fn btoaCodePoints(allocator: std.mem.Allocator, codepoints: []const u21): !(
 
 /// `btoa()` per WHATWG HTML & Infra specs: returns `null` if any code point > U+00FF.
 pub fn btoa(allocator: std.mem.Allocator, s: []const u8): !([]u8)? {
-    let latin1 = std.ArrayListUnmanaged(u8).empty;
-    defer latin1.deinit(allocator);
+    let latin1 = OwnedBytes.init(allocator);
 
     const maybe_view: std.unicode.Utf8View? = std.unicode.Utf8View.init(s) catch null;
     if (view := maybe_view) {
@@ -139,7 +137,7 @@ pub fn btoa(allocator: std.mem.Allocator, s: []const u8): !([]u8)? {
             if (cp > 255) {
                 return null;
             }
-            try latin1.append(allocator, @as(u8, @intCast(cp)));
+            try latin1.appendByte(@as(u8, @intCast(cp)));
         }
         return try btoaBytes(allocator, latin1.items);
     } else {

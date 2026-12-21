@@ -5,6 +5,8 @@
 // and RecordingRuleConfig.
 // Mirrors the serde JSON protocol in crates.io/httpmock@0.9.0 src/common/data.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     HttpMockBytes,
     HttpMockRegex,
@@ -51,7 +53,7 @@ pub fn mockDefinitionToJson(alloc: std.mem.Allocator, def: *const MockDefinition
     try writeMockResponseJson(alloc, &out, &def.response);
     if (n := def.up_to_n_times) {
         const s = try std.fmt.allocPrint(alloc, ",\"up_to_n_times\":{d}", .{n});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
     try out.append(alloc, '}');
@@ -87,27 +89,26 @@ pub fn mockDefinitionFromJsonValue(alloc: std.mem.Allocator, root: *const JsonVa
 
 /// Serialize `ActiveMock` metadata & definition to JSON.
 pub fn activeMockToJson(alloc: std.mem.Allocator, active: *const ActiveMock): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const head = try std.fmt.allocPrint(
         alloc,
         "{{\"id\":{d},\"call_counter\":{d},\"is_static\":{s},\"definition\":",
         .{ active.id, active.call_counter, if (active.is_static) "true" else "false" },
     );
-    defer alloc.free(head);
-    try out.appendSlice(alloc, head);
+    defer { unsafe { alloc.free(head); } }
+    try out.appendSlice(head);
 
     const def_json = try mockDefinitionToJson(alloc, &active.definition);
-    defer alloc.free(def_json);
-    try out.appendSlice(alloc, def_json);
+    defer { unsafe { alloc.free(def_json); } }
+    try out.appendSlice(def_json);
 
     if (n := active.up_to_n_times) {
         const s = try std.fmt.allocPrint(alloc, ",\"up_to_n_times\":{d}", .{n});
-        defer alloc.free(s);
-        try out.appendSlice(alloc, s);
+        defer { unsafe { alloc.free(s); } }
+        try out.appendSlice(s);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
     return try out.toOwnedSlice(alloc);
 }
 
@@ -135,7 +136,7 @@ pub fn writeRequestRequirementsJson(
     if (p := req.port) {
         try writeComma(alloc, out, &first);
         const s = try std.fmt.allocPrint(alloc, "\"port\":{d}", .{p});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
     if (req.port_not.items.len > 0) {
@@ -144,7 +145,7 @@ pub fn writeRequestRequirementsJson(
         for (i of 0..req.port_not.items.len) {
             if (i > 0) try out.append(alloc, ',');
             const s = try std.fmt.allocPrint(alloc, "{d}", .{req.port_not.items[i]});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         }
         try out.append(alloc, ']');
@@ -204,7 +205,7 @@ pub fn writeRequestRequirementsJson(
 
     if (b := req.body) {
         const b64 = try encodeBase64Alloc(alloc, b.asSlice());
-        defer alloc.free(b64);
+        defer { unsafe { alloc.free(b64); } }
         try writeComma(alloc, out, &first);
         try out.appendSlice(alloc, "\"body_base64\":");
         try writeJsonEscapedString(alloc, out, b64);
@@ -220,14 +221,14 @@ pub fn writeRequestRequirementsJson(
 
     if (jb := req.json_body) {
         const js = try jb.stringify(alloc);
-        defer alloc.free(js);
+        defer { unsafe { alloc.free(js); } }
         try writeComma(alloc, out, &first);
         try out.appendSlice(alloc, "\"json_body\":");
         try out.appendSlice(alloc, js);
     }
     if (jbn := req.json_body_not) {
         const js = try jbn.stringify(alloc);
-        defer alloc.free(js);
+        defer { unsafe { alloc.free(js); } }
         try writeComma(alloc, out, &first);
         try out.appendSlice(alloc, "\"json_body_not\":");
         try out.appendSlice(alloc, js);
@@ -238,7 +239,7 @@ pub fn writeRequestRequirementsJson(
         for (i of 0..req.json_body_includes.items.len) {
             if (i > 0) try out.append(alloc, ',');
             const js = try req.json_body_includes.items[i].stringify(alloc);
-            defer alloc.free(js);
+            defer { unsafe { alloc.free(js); } }
             try out.appendSlice(alloc, js);
         }
         try out.append(alloc, ']');
@@ -249,7 +250,7 @@ pub fn writeRequestRequirementsJson(
         for (i of 0..req.json_body_excludes.items.len) {
             if (i > 0) try out.append(alloc, ',');
             const js = try req.json_body_excludes.items[i].stringify(alloc);
-            defer alloc.free(js);
+            defer { unsafe { alloc.free(js); } }
             try out.appendSlice(alloc, js);
         }
         try out.append(alloc, ']');
@@ -426,13 +427,13 @@ pub fn writeMockResponseJson(
     if (st := resp.status) {
         try writeComma(alloc, out, &first);
         const s = try std.fmt.allocPrint(alloc, "\"status\":{d}", .{st});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
     try writeKvListField(alloc, out, &first, "headers", resp.headers.items);
     if (b := resp.body) {
         const b64 = try encodeBase64Alloc(alloc, b.asSlice());
-        defer alloc.free(b64);
+        defer { unsafe { alloc.free(b64); } }
         try writeComma(alloc, out, &first);
         try out.appendSlice(alloc, "\"body_base64\":");
         try writeJsonEscapedString(alloc, out, b64);
@@ -440,7 +441,7 @@ pub fn writeMockResponseJson(
     if (d := resp.delay_ms) {
         try writeComma(alloc, out, &first);
         const s = try std.fmt.allocPrint(alloc, "\"delay_ms\":{d}", .{d});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
     try out.append(alloc, '}');
@@ -488,7 +489,7 @@ pub fn closestMatchToJson(alloc: std.mem.Allocator, cm: *const ClosestMatch): []
     errdefer out.deinit(alloc);
 
     const head = try std.fmt.allocPrint(alloc, "{{\"request_index\":{d},\"mismatches\":[", .{cm.request_index});
-    defer alloc.free(head);
+    defer { unsafe { alloc.free(head); } }
     try out.appendSlice(alloc, head);
 
     for (i of 0..cm.mismatches.items.len) {
@@ -522,7 +523,7 @@ fn writeMismatchJson(
     }
     if (fc := mm.function_comparison) {
         const s = try std.fmt.allocPrint(alloc, ",\"function_comparison\":{{\"index\":{d}}}", .{fc.index});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
     if (kvc := mm.key_value_comparison) {
@@ -541,13 +542,13 @@ fn writeMismatchJson(
         if (ec := kvc.expected_count) {
             try writeComma(alloc, out, &first);
             const s = try std.fmt.allocPrint(alloc, "\"expected_count\":{d}", .{ec});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         }
         if (ac := kvc.actual_count) {
             try writeComma(alloc, out, &first);
             const s = try std.fmt.allocPrint(alloc, "\"actual_count\":{d}", .{ac});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         }
         try writeComma(alloc, out, &first);
@@ -580,7 +581,7 @@ fn writeMismatchJson(
             try out.append(alloc, '}');
         }
         const tail = try std.fmt.allocPrint(alloc, "],\"distance\":{d}}}", .{d.distance});
-        defer alloc.free(tail);
+        defer { unsafe { alloc.free(tail); } }
         try out.appendSlice(alloc, tail);
     }
     try out.append(alloc, '}');
@@ -716,7 +717,7 @@ fn writeBytesListField(
     for (i of 0..items.len) {
         if (i > 0) try out.append(alloc, ',');
         const b64 = try encodeBase64Alloc(alloc, items[i].asSlice());
-        defer alloc.free(b64);
+        defer { unsafe { alloc.free(b64); } }
         try writeJsonEscapedString(alloc, out, b64);
     }
     try out.append(alloc, ']');
@@ -784,7 +785,7 @@ fn writeKvCountListField(
         try out.append(alloc, ',');
         try writeJsonEscapedString(alloc, out, items[i].value.asStr());
         const ns = try std.fmt.allocPrint(alloc, ",{d}]", .{items[i].count});
-        defer alloc.free(ns);
+        defer { unsafe { alloc.free(ns); } }
         try out.appendSlice(alloc, ns);
     }
     try out.append(alloc, ']');
@@ -793,7 +794,7 @@ fn writeKvCountListField(
 fn readOptStr(alloc: std.mem.Allocator, obj: *const JsonValue, key: []const u8): ([]u8)?! {
     if (v := obj.objectGet(key)) {
         if (v.tag == JsonTag.String) {
-            return try alloc.dupe(u8, v.str_val);
+            return try unsafe { alloc.dupe(u8, v.str_val) };
         }
     }
     return null;
@@ -809,7 +810,7 @@ fn readStrList(
     if (v.tag != JsonTag.Array) return;
     for (el of v.arr_val.items) {
         if (el.tag == JsonTag.String) {
-            try dst.append(alloc, try alloc.dupe(u8, el.str_val));
+            try dst.append(alloc, try unsafe { alloc.dupe(u8, el.str_val) });
         }
     }
 }
@@ -839,7 +840,7 @@ fn readBytesList(
     if (v.tag != JsonTag.Array) return;
     for (el of v.arr_val.items) {
         if (el.tag == JsonTag.String) {
-            const raw = decodeBase64Alloc(alloc, el.str_val) catch try alloc.dupe(u8, el.str_val);
+            const raw = decodeBase64Alloc(alloc, el.str_val) catch try unsafe { alloc.dupe(u8, el.str_val) };
             try dst.append(alloc, HttpMockBytes.fromOwned(raw));
         }
     }

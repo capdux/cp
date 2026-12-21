@@ -81,9 +81,9 @@ pub struct SentRequest {
     pub url: []u8, pub auth_header: []u8, pub payload: []u8, pub compressed: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.auth_header.len > 0) alloc.free(_.auth_header);
-        if (_.payload.len > 0) alloc.free(_.payload);
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.auth_header.len > 0) unsafe { alloc.free(_.auth_header); }
+        if (_.payload.len > 0) unsafe { alloc.free(_.payload); }
         _.url = &.{}; _.auth_header = &.{}; _.payload = &.{};
     }
 }
@@ -98,9 +98,9 @@ pub struct BackgroundTransportQueue {
 
     pub static fn init(alloc: std.mem.Allocator, target_url: []const u8, auth_header: []const u8, capacity: usize, gzip_enabled: bool): !BackgroundTransportQueue {
         const clamped: usize = if (capacity == 0) 1 else capacity;
-        const url_copy = try alloc.dupe(u8, target_url);
-        errdefer alloc.free(url_copy);
-        const auth_copy = try alloc.dupe(u8, auth_header);
+        const url_copy = try unsafe { alloc.dupe(u8, target_url) };
+        errdefer { unsafe { alloc.free(url_copy); } }
+        const auth_copy = try unsafe { alloc.dupe(u8, auth_header) };
         return BackgroundTransportQueue {
             alloc: alloc, capacity: clamped, shutdown_flag: false,
             queue: std.ArrayList(Envelope).empty, rate_limiter: RateLimiter.new(),
@@ -119,8 +119,8 @@ pub struct BackgroundTransportQueue {
         while (j < _.sent_requests.items.len) { _.sent_requests.items[j].deinit(_.alloc); j += 1; }
         _.sent_requests.deinit(_.alloc);
         _.recorder.deinit();
-        if (_.target_url.len > 0) _.alloc.free(_.target_url);
-        if (_.auth_header.len > 0) _.alloc.free(_.auth_header);
+        if (_.target_url.len > 0) unsafe { _.alloc.free(_.target_url); }
+        if (_.auth_header.len > 0) unsafe { _.alloc.free(_.auth_header); }
     }
 
     pub fn enqueue(*_, envelope: *const Envelope): TransportSendResult {
@@ -187,13 +187,13 @@ pub struct BackgroundTransportQueue {
                 const resp = _.simulated_response orelse HttpResponse.ok();
                 const res = _.processHttpResponse(&filtered, resp, now_ms);
                 if (res == TransportSendResult.Ok) {
-                    const ucopy = _.alloc.dupe(u8, _.target_url) catch { _.alloc.free(payload); i += 1; continue; };
-                    const acopy = _.alloc.dupe(u8, _.auth_header) catch { _.alloc.free(payload); _.alloc.free(ucopy); i += 1; continue; };
+                    const ucopy = unsafe { _.alloc.dupe(u8, _.target_url) } catch { unsafe { _.alloc.free(payload); } i += 1; continue; };
+                    const acopy = unsafe { _.alloc.dupe(u8, _.auth_header) } catch { unsafe { _.alloc.free(payload); } unsafe { _.alloc.free(ucopy); } i += 1; continue; };
                     _.sent_requests.append(_.alloc, SentRequest { url: ucopy, auth_header: acopy, payload: payload, compressed: _.gzip_enabled }) catch {
-                        _.alloc.free(payload); _.alloc.free(ucopy); _.alloc.free(acopy);
+                        unsafe { _.alloc.free(payload); } unsafe { _.alloc.free(ucopy); } unsafe { _.alloc.free(acopy); }
                     };
                     delivered += 1;
-                } else { _.alloc.free(payload); }
+                } else { unsafe { _.alloc.free(payload); } }
             }
             i += 1;
         }
@@ -221,9 +221,9 @@ pub struct BackgroundTransportQueue {
 
 fn initQueueFromConfig(alloc: std.mem.Allocator, cfg: *const HttpTransportConfig, cap_override: usize?): !BackgroundTransportQueue {
     const url = try cfg.envelopeUrl(alloc);
-    defer alloc.free(url);
+    defer { unsafe { alloc.free(url); } }
     const auth = try cfg.buildAuthHeader(alloc);
-    defer alloc.free(auth);
+    defer { unsafe { alloc.free(auth); } }
     return try BackgroundTransportQueue.init(alloc, url, auth, cap_override orelse cfg.channel_capacity, cfg.gzip_enabled);
 }
 

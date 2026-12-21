@@ -1,5 +1,7 @@
 // Source: npm/dashdash@2.0.0 (https://github.com/trentm/node-dashdash, MIT) | Upstream LOC: 1123 -> CP LOC: 1108 (98.7%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 export {
     DashdashError,
     OptionTypeKind,
@@ -57,29 +59,28 @@ import {
 pub fn textwrap(allocator: std.mem.Allocator, input: []const u8, width: usize): ![][]u8 {
     let lines: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (ln of lines.items) allocator.free(ln);
+        for (ln of lines.items) unsafe { allocator.free(ln); }
         lines.deinit(allocator);
     }
     const trimmed = std.mem.trim(u8, input, " \t\r\n");
     if (trimmed.len == 0) {
-        try lines.append(allocator, try allocator.dupe(u8, ""));
+        try lines.append(allocator, try unsafe { allocator.dupe(u8, "") });
         return lines.toOwnedSlice(allocator);
     }
 
-    let cur: std.ArrayListUnmanaged(u8) = .empty;
-    defer cur.deinit(allocator);
+    let cur = OwnedBytes.init(allocator);
 
     let it = std.mem.tokenizeAny(u8, trimmed, " \t\r\n");
     while (word := it.next()) {
         const needed = cur.items.len + word.len + (if (cur.items.len > 0) @as(usize, 1) else @as(usize, 0));
         if (needed > width and cur.items.len > 0) {
-            try lines.append(allocator, try allocator.dupe(u8, cur.items));
+            try lines.append(allocator, try unsafe { allocator.dupe(u8, cur.items) });
             cur.clearRetainingCapacity();
         }
-        if (cur.items.len > 0) try cur.append(allocator, ' ');
-        try cur.appendSlice(allocator, word);
+        if (cur.items.len > 0) try cur.appendByte(' ');
+        try cur.appendSlice(word);
     }
-    try lines.append(allocator, try allocator.dupe(u8, cur.items));
+    try lines.append(allocator, try unsafe { allocator.dupe(u8, cur.items) });
     return lines.toOwnedSlice(allocator);
 }
 
@@ -203,7 +204,7 @@ pub struct OptionParser {
         src: ValueSource,
     ): !void {
         const key = try optionKeyFromName(allocator, spec.names[0]);
-        errdefer allocator.free(key);
+        errdefer { unsafe { allocator.free(key); } }
         const tinfo = getOptionTypeInfo(spec.opt_type);
 
         let single_val = OptVal {};
@@ -228,12 +229,12 @@ pub struct OptionParser {
             },
         }
 
-        const order_key = try allocator.dupe(u8, key);
+        const order_key = try unsafe { allocator.dupe(u8, key) };
         try opts.order.append(allocator, OrderItem { key: order_key, value: single_val, source: src });
 
         if (!tinfo.is_array) {
             if (idx := findEntryIndex(opts, key)) {
-                allocator.free(key);
+                unsafe { allocator.free(key); }
                 opts.entries.items[idx].value.deinit(allocator);
                 opts.entries.items[idx].value = single_val;
             } else {
@@ -245,7 +246,7 @@ pub struct OptionParser {
         // Array option accumulation
         let entry_idx: usize = 0;
         if (idx := findEntryIndex(opts, key)) {
-            allocator.free(key);
+            unsafe { allocator.free(key); }
             entry_idx = idx;
         } else {
             let init_arr = OptVal {};
@@ -389,7 +390,7 @@ pub struct OptionParser {
             const val = env_val orelse continue;
             const spec = _.options[binding.opt_idx];
             const key = try optionKeyFromName(allocator, spec.names[0]);
-            defer allocator.free(key);
+            defer { unsafe { allocator.free(key); } }
             if (findEntryIndex(&opts, key) != null) continue;
 
             if (_.optionTakesArg(spec)) {
@@ -406,7 +407,7 @@ pub struct OptionParser {
             if (def := spec.default_val) {
                 const key = try optionKeyFromName(allocator, spec.names[0]);
                 if (findEntryIndex(&opts, key) != null) {
-                    allocator.free(key);
+                    unsafe { allocator.free(key); }
                 } else {
                     try opts.entries.append(allocator, ParsedOptEntry { key: key, value: def });
                 }
@@ -423,7 +424,7 @@ pub struct OptionParser {
         let left_cols: std.ArrayListUnmanaged(([]u8)?) = .empty;
         defer {
             for (item of left_cols.items) {
-                if (s := item) allocator.free(s);
+                if (s := item) unsafe { allocator.free(s); }
             }
             left_cols.deinit(allocator);
         }
@@ -438,35 +439,34 @@ pub struct OptionParser {
             const tinfo = getOptionTypeInfo(o.opt_type);
             const arg_label = o.help_arg orelse (if (tinfo.help_arg.len > 0) tinfo.help_arg else "ARG");
 
-            let sorted_names = try allocator.dupe([]const u8, o.names);
-            defer allocator.free(sorted_names);
+            let sorted_names = try unsafe { allocator.dupe([]const u8, o.names) };
+            defer { unsafe { allocator.free(sorted_names); } }
             if (cfg.sort_by_length) {
                 std.mem.sort([]const u8, sorted_names, {}, sortNamesByLen);
             }
 
-            let col: std.ArrayListUnmanaged(u8) = .empty;
-            errdefer col.deinit(allocator);
+            let col = OwnedBytes.init(allocator);
             for (ni of 0..sorted_names.len) {
-                if (ni > 0) try col.appendSlice(allocator, ", ");
+                if (ni > 0) try col.appendSlice(", ");
                 const nm = sorted_names[ni];
                 if (nm.len == 1) {
-                    try col.append(allocator, '-');
-                    try col.appendSlice(allocator, nm);
+                    try col.appendByte('-');
+                    try col.appendSlice(nm);
                     if (tinfo.takes_arg) {
-                        try col.append(allocator, ' ');
-                        try col.appendSlice(allocator, arg_label);
+                        try col.appendByte(' ');
+                        try col.appendSlice(arg_label);
                     }
                 } else {
-                    try col.appendSlice(allocator, "--");
-                    try col.appendSlice(allocator, nm);
+                    try col.appendSlice("--");
+                    try col.appendSlice(nm);
                     if (tinfo.takes_arg) {
-                        try col.append(allocator, '=');
-                        try col.appendSlice(allocator, arg_label);
+                        try col.appendByte('=');
+                        try col.appendSlice(arg_label);
                     }
                 }
             }
             if (col.items.len > max_width) max_width = col.items.len;
-            try left_cols.append(allocator, try col.toOwnedSlice(allocator));
+            try left_cols.append(allocator, try col.toOwnedSlice());
         }
 
         let help_col: usize = 0;
@@ -518,47 +518,46 @@ pub struct OptionParser {
                 try appendSpaces(allocator, &out, help_col);
             }
 
-            let desc: std.ArrayListUnmanaged(u8) = .empty;
-            defer desc.deinit(allocator);
+            let desc = OwnedBytes.init(allocator);
             const trimmed_help = std.mem.trim(u8, o.help, " \t\r\n");
             if (trimmed_help.len > 0) {
-                try desc.appendSlice(allocator, trimmed_help);
+                try desc.appendSlice(trimmed_help);
             }
             if (has_env) {
-                if (desc.items.len > 0) try desc.append(allocator, ' ');
-                try desc.appendSlice(allocator, "Environment: ");
+                if (desc.items.len > 0) try desc.appendByte(' ');
+                try desc.appendSlice("Environment: ");
                 const tinfo = getOptionTypeInfo(o.opt_type);
                 const arg_label = o.help_arg orelse (if (tinfo.help_arg.len > 0) tinfo.help_arg else "ARG");
                 for (ei of 0..o.env.len) {
-                    if (ei > 0) try desc.appendSlice(allocator, ", ");
-                    try desc.appendSlice(allocator, o.env[ei]);
+                    if (ei > 0) try desc.appendSlice(", ");
+                    try desc.appendSlice(o.env[ei]);
                     if (tinfo.takes_arg) {
-                        try desc.append(allocator, '=');
-                        try desc.appendSlice(allocator, arg_label);
+                        try desc.appendByte('=');
+                        try desc.appendSlice(arg_label);
                     } else {
-                        try desc.appendSlice(allocator, "=1");
+                        try desc.appendSlice("=1");
                     }
                 }
             }
             if (has_def) {
-                if (desc.items.len > 0) try desc.append(allocator, ' ');
+                if (desc.items.len > 0) try desc.appendByte(' ');
                 const dv = o.default_val.?;
                 switch (dv.kind) {
-                    .bool_v => try desc.appendSlice(allocator, if (dv.bool_val) "Default: true" else "Default: false"),
+                    .bool_v => try desc.appendSlice(if (dv.bool_val) "Default: true" else "Default: false"),
                     .str_v => {
                         const s = try std.fmt.allocPrint(allocator, "Default: \"{s}\"", .{dv.str_val});
-                        defer allocator.free(s);
-                        try desc.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try desc.appendSlice(s);
                     },
                     .int_v => {
                         const s = try std.fmt.allocPrint(allocator, "Default: {d}", .{dv.int_val});
-                        defer allocator.free(s);
-                        try desc.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try desc.appendSlice(s);
                     },
                     .num_v => {
                         const s = try std.fmt.allocPrint(allocator, "Default: {d}", .{dv.num_val});
-                        defer allocator.free(s);
-                        try desc.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try desc.appendSlice(s);
                     },
                     else => {},
                 }
@@ -567,8 +566,8 @@ pub struct OptionParser {
             if (o.help_wrap and cfg.help_wrap and cfg.max_col > help_col) {
                 const wrapped = try textwrap(allocator, desc.items, cfg.max_col - help_col);
                 defer {
-                    for (w of wrapped) allocator.free(w);
-                    allocator.free(wrapped);
+                    for (w of wrapped) unsafe { allocator.free(w); }
+                    unsafe { allocator.free(wrapped); }
                 }
                 for (wi of 0..wrapped.len) {
                     if (wi > 0) {
@@ -611,30 +610,29 @@ pub fn synopsisFromOpt(allocator: std.mem.Allocator, o: OptionSpec): !([]u8)? {
     const tinfo = getOptionTypeInfo(o.opt_type);
     const help_arg = o.help_arg orelse (if (tinfo.help_arg.len > 0) tinfo.help_arg else "ARG");
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "[ ");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("[ ");
     for (i of 0..o.names.len) {
-        if (i > 0) try out.appendSlice(allocator, " | ");
+        if (i > 0) try out.appendSlice(" | ");
         const nm = o.names[i];
         if (nm.len == 1) {
-            try out.append(allocator, '-');
-            try out.appendSlice(allocator, nm);
+            try out.appendByte('-');
+            try out.appendSlice(nm);
             if (tinfo.takes_arg) {
-                try out.append(allocator, ' ');
-                try out.appendSlice(allocator, help_arg);
+                try out.appendByte(' ');
+                try out.appendSlice(help_arg);
             }
         } else {
-            try out.appendSlice(allocator, "--");
-            try out.appendSlice(allocator, nm);
+            try out.appendSlice("--");
+            try out.appendSlice(nm);
             if (tinfo.takes_arg) {
-                try out.append(allocator, '=');
-                try out.appendSlice(allocator, help_arg);
+                try out.appendByte('=');
+                try out.appendSlice(help_arg);
             }
         }
     }
-    try out.appendSlice(allocator, " ]");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice(" ]");
+    return try out.toOwnedSlice();
 }
 
 /// Build the Bash completion spec block (`local cmd_shortopts=...`, `cmd_longopts`, `cmd_optargs`).
@@ -643,20 +641,20 @@ pub fn bashCompletionSpecFromOptions(
     options: []const OptionSpec,
     args: BashCompletionArgs,
 ): ![]u8 {
-    let shortopts: std.ArrayListUnmanaged([]u8) = .empty;
+    let shortopts = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (s of shortopts.items) allocator.free(s);
-        shortopts.deinit(allocator);
+        for (s of shortopts.items) unsafe { allocator.free(s); }
+        shortopts.deinit();
     }
-    let longopts: std.ArrayListUnmanaged([]u8) = .empty;
+    let longopts = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (s of longopts.items) allocator.free(s);
-        longopts.deinit(allocator);
+        for (s of longopts.items) unsafe { allocator.free(s); }
+        longopts.deinit();
     }
-    let optargs: std.ArrayListUnmanaged([]u8) = .empty;
+    let optargs = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (s of optargs.items) allocator.free(s);
-        optargs.deinit(allocator);
+        for (s of optargs.items) unsafe { allocator.free(s); }
+        optargs.deinit();
     }
 
     for (o of options) {
@@ -666,17 +664,17 @@ pub fn bashCompletionSpecFromOptions(
         for (nm of o.names) {
             if (nm.len == 1) {
                 if (args.include_hidden or !o.hidden) {
-                    try shortopts.append(allocator, try std.fmt.allocPrint(allocator, "-{s}", .{nm}));
+                    try shortopts.push(try std.fmt.allocPrint(allocator, "-{s}", .{nm}));
                 }
                 if (tinfo.takes_arg) {
-                    try optargs.append(allocator, try std.fmt.allocPrint(allocator, "-{s}={s}", .{ nm, comp_type }));
+                    try optargs.push(try std.fmt.allocPrint(allocator, "-{s}={s}", .{ nm, comp_type }));
                 }
             } else {
                 if (args.include_hidden or !o.hidden) {
-                    try longopts.append(allocator, try std.fmt.allocPrint(allocator, "--{s}", .{nm}));
+                    try longopts.push(try std.fmt.allocPrint(allocator, "--{s}", .{nm}));
                 }
                 if (tinfo.takes_arg) {
-                    try optargs.append(allocator, try std.fmt.allocPrint(allocator, "--{s}={s}", .{ nm, comp_type }));
+                    try optargs.push(try std.fmt.allocPrint(allocator, "--{s}={s}", .{ nm, comp_type }));
                 }
             }
         }
@@ -687,33 +685,32 @@ pub fn bashCompletionSpecFromOptions(
     std.mem.sort([]u8, optargs.items, {}, sortStringsLex);
 
     const s_joined = try std.mem.join(allocator, " ", shortopts.items);
-    defer allocator.free(s_joined);
+    defer { unsafe { allocator.free(s_joined); } }
     const l_joined = try std.mem.join(allocator, " ", longopts.items);
-    defer allocator.free(l_joined);
+    defer { unsafe { allocator.free(l_joined); } }
     const a_joined = try std.mem.join(allocator, " ", optargs.items);
-    defer allocator.free(a_joined);
+    defer { unsafe { allocator.free(a_joined); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const l1 = try std.fmt.allocPrint(allocator, "local cmd{s}_shortopts=\"{s}\"\n", .{ args.context, s_joined });
-    defer allocator.free(l1);
-    try out.appendSlice(allocator, l1);
+    defer { unsafe { allocator.free(l1); } }
+    try out.appendSlice(l1);
     const l2 = try std.fmt.allocPrint(allocator, "local cmd{s}_longopts=\"{s}\"\n", .{ args.context, l_joined });
-    defer allocator.free(l2);
-    try out.appendSlice(allocator, l2);
+    defer { unsafe { allocator.free(l2); } }
+    try out.appendSlice(l2);
     const l3 = try std.fmt.allocPrint(allocator, "local cmd{s}_optargs=\"{s}\"", .{ args.context, a_joined });
-    defer allocator.free(l3);
-    try out.appendSlice(allocator, l3);
+    defer { unsafe { allocator.free(l3); } }
+    try out.appendSlice(l3);
 
     if (args.argtypes.len > 0) {
         const at_joined = try std.mem.join(allocator, " ", args.argtypes);
-        defer allocator.free(at_joined);
+        defer { unsafe { allocator.free(at_joined); } }
         const l4 = try std.fmt.allocPrint(allocator, "\nlocal cmd{s}_argtypes=\"{s}\"", .{ args.context, at_joined });
-        defer allocator.free(l4);
-        try out.appendSlice(allocator, l4);
+        defer { unsafe { allocator.free(l4); } }
+        try out.appendSlice(l4);
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 const BASH_COMPLETION_TEMPLATE =
@@ -738,15 +735,15 @@ pub fn bashCompletionFromOptions(
     args: BashCompletionArgs,
 ): ![]u8 {
     const base_spec = try bashCompletionSpecFromOptions(allocator, options, args);
-    defer allocator.free(base_spec);
+    defer { unsafe { allocator.free(base_spec); } }
 
     let full_spec: []u8 = undefined;
     if (extra := args.spec_extra) {
         full_spec = try std.fmt.allocPrint(allocator, "{s}\n\n{s}", .{ base_spec, extra });
     } else {
-        full_spec = try allocator.dupe(u8, base_spec);
+        full_spec = try unsafe { allocator.dupe(u8, base_spec) };
     }
-    defer allocator.free(full_spec);
+    defer { unsafe { allocator.free(full_spec); } }
 
     const vars: [2]EnvEntry = [
         EnvEntry { key: "name", value: args.name },

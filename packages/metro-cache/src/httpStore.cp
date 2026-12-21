@@ -1,5 +1,7 @@
 // metro-cache/src/httpStore.cp — HttpStore & HttpGetStore with framing, retry policy & URL resolution
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { CacheValue, CacheValueKind, HttpError, NetworkError } from "./types.cp";
 import { bytesToHex } from "./stableHash.cp";
@@ -89,35 +91,34 @@ pub struct HttpEndpointConfig {
 
     pub fn buildRequestPath(allocator: std.mem.Allocator, key: []const u8, extra_params: []const KeyValuePair): ![]u8 {
         const hex_key = try bytesToHex(allocator, key);
-        defer allocator.free(hex_key);
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        defer { unsafe { allocator.free(hex_key); } }
+        let out = OwnedBytes.init(allocator);
 
-        try out.appendSlice(allocator, _.path);
+        try out.appendSlice(_.path);
         if (_.path.len == 0 || _.path[_.path.len - 1] != '/') {
-            try out.append(allocator, '/');
+            try out.appendByte('/');
         }
-        try out.appendSlice(allocator, hex_key);
+        try out.appendSlice(hex_key);
 
         if (_.params.len + extra_params.len > 0) {
-            try out.append(allocator, '?');
+            try out.appendByte('?');
             let first = true;
             for (p of _.params) {
-                if (!first) try out.append(allocator, '&');
-                try out.appendSlice(allocator, p.key);
-                try out.append(allocator, '=');
-                try out.appendSlice(allocator, p.value);
+                if (!first) try out.appendByte('&');
+                try out.appendSlice(p.key);
+                try out.appendByte('=');
+                try out.appendSlice(p.value);
                 first = false;
             }
             for (p of extra_params) {
-                if (!first) try out.append(allocator, '&');
-                try out.appendSlice(allocator, p.key);
-                try out.append(allocator, '=');
-                try out.appendSlice(allocator, p.value);
+                if (!first) try out.appendByte('&');
+                try out.appendSlice(p.key);
+                try out.appendByte('=');
+                try out.appendSlice(p.value);
                 first = false;
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -128,15 +129,14 @@ pub struct HttpResponseMock {
 }
 
 pub fn encodeWirePayload(allocator: std.mem.Allocator, value: *const CacheValue): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     if (value.kind == CacheValueKind.Binary) {
-        try out.append(allocator, NULL_BYTE);
-        try out.appendSlice(allocator, value.data);
+        try out.appendByte(NULL_BYTE);
+        try out.appendSlice(value.data);
     } else {
-        try out.appendSlice(allocator, if (value.data.len == 0) "null" else value.data);
+        try out.appendSlice(if (value.data.len == 0) "null" else value.data);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn decodeWirePayload(allocator: std.mem.Allocator, raw: []const u8): !CacheValue {
@@ -204,8 +204,8 @@ pub struct HttpStore {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let it = _.memory_backing.iterator();
         while (entry := it.next()) {
-            allocator.free(entry.key_ptr.*);
-            allocator.free(entry.value_ptr.*);
+            unsafe { allocator.free(entry.key_ptr.*); }
+            unsafe { allocator.free(entry.value_ptr.*); }
         }
         _.memory_backing.deinit(allocator);
     }
@@ -238,19 +238,19 @@ pub struct HttpStore {
 
     pub fn get(allocator: std.mem.Allocator, key: []const u8): !CacheValue? {
         const path = try _.get_endpoint.buildRequestPath(allocator, key, &.{});
-        defer allocator.free(path);
+        defer { unsafe { allocator.free(path); } }
         if (raw := _.memory_backing.get(path)) return try decodeWirePayload(allocator, raw);
         return null;
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, key: []const u8, value: *const CacheValue): !void {
         const path = try _.set_endpoint.buildRequestPath(allocator, key, &.{});
-        errdefer allocator.free(path);
+        errdefer { unsafe { allocator.free(path); } }
         const wire = try encodeWirePayload(allocator, value);
-        errdefer allocator.free(wire);
+        errdefer { unsafe { allocator.free(wire); } }
         if (old := _.memory_backing.fetchRemove(path)) {
-            allocator.free(old.key);
-            allocator.free(old.value);
+            unsafe { allocator.free(old.key); }
+            unsafe { allocator.free(old.value); }
         }
         try _.memory_backing.put(allocator, path, wire);
     }
@@ -258,8 +258,8 @@ pub struct HttpStore {
     pub fn clear(*_, allocator: std.mem.Allocator) {
         let it = _.memory_backing.iterator();
         while (entry := it.next()) {
-            allocator.free(entry.key_ptr.*);
-            allocator.free(entry.value_ptr.*);
+            unsafe { allocator.free(entry.key_ptr.*); }
+            unsafe { allocator.free(entry.value_ptr.*); }
         }
         _.memory_backing.clearRetainingCapacity();
     }

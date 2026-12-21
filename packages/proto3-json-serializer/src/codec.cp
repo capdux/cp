@@ -112,13 +112,13 @@ pub fn googleProtobufAnyToProto3JSON(
 
     const converted = try toProto3JSON(alloc, registry, payload, opts);
     if (isSpecialAnyJsonType(type_name)) {
-        let out = alloc.alloc(JsonField, 2) catch return Proto3Error.OutOfMemory;
+        let out = unsafe { alloc.alloc(JsonField, 2) } catch return Proto3Error.OutOfMemory;
         out[0] = JsonField{ .key = "@type", .value = JsonValue.strVal(type_url) };
         out[1] = JsonField{ .key = "value", .value = converted };
         return JsonValue.objectVal(out);
     }
     if (converted.kind != JsonKind.object_val) return Proto3Error.InvalidAny;
-    let out = alloc.alloc(JsonField, converted.obj_v.len + 1) catch return Proto3Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(JsonField, converted.obj_v.len + 1) } catch return Proto3Error.OutOfMemory;
     out[0] = JsonField{ .key = "@type", .value = JsonValue.strVal(type_url) };
     let i: usize = 0;
     while (i < converted.obj_v.len) : (i += 1) {
@@ -144,7 +144,7 @@ pub fn googleProtobufAnyFromProto3JSON(
         inner_json = j.get("value") orelse return Proto3Error.InvalidAny;
     }
     const decoded_val = try fromProto3JSON(alloc, registry, target_type, inner_json);
-    let fields = alloc.alloc(ProtoFieldVal, 2) catch return Proto3Error.OutOfMemory;
+    let fields = unsafe { alloc.alloc(ProtoFieldVal, 2) } catch return Proto3Error.OutOfMemory;
     fields[0] = ProtoFieldVal{ .key = "type_url", .value = ProtoValue.strVal(type_url) };
     fields[1] = ProtoFieldVal{ .key = "value", .value = decoded_val };
     return ProtoValue.messageVal(".google.protobuf.Any", fields);
@@ -182,8 +182,8 @@ pub fn toProto3JSON(
     }
     if (strEq(type_name, ".google.protobuf.FieldMask")) {
         const pv = obj.getField("paths") orelse return JsonValue.strVal("");
-        let paths = alloc.alloc([]const u8, pv.list_v.len) catch return Proto3Error.OutOfMemory;
-        defer alloc.free(paths);
+        let paths = unsafe { alloc.alloc([]const u8, pv.list_v.len) } catch return Proto3Error.OutOfMemory;
+        defer { unsafe { alloc.free(paths); } }
         let i: usize = 0;
         while (i < pv.list_v.len) : (i += 1) {
             paths[i] = pv.list_v[i].str_v;
@@ -204,7 +204,7 @@ pub fn toProto3JSON(
         }
         if (entry.value.kind == ProtoValKind.list_v) {
             if (entry.value.list_v.len == 0) continue;
-            let arr = alloc.alloc(JsonValue, entry.value.list_v.len) catch return Proto3Error.OutOfMemory;
+            let arr = unsafe { alloc.alloc(JsonValue, entry.value.list_v.len) } catch return Proto3Error.OutOfMemory;
             let i: usize = 0;
             while (i < entry.value.list_v.len) : (i += 1) {
                 const elem = entry.value.list_v[i];
@@ -218,7 +218,7 @@ pub fn toProto3JSON(
             continue;
         }
         if (field_desc.is_map and entry.value.kind == ProtoValKind.map_v) {
-            let map_out = alloc.alloc(JsonField, entry.value.map_v.len) catch return Proto3Error.OutOfMemory;
+            let map_out = unsafe { alloc.alloc(JsonField, entry.value.map_v.len) } catch return Proto3Error.OutOfMemory;
             let i: usize = 0;
             while (i < entry.value.map_v.len) : (i += 1) {
                 const me = entry.value.map_v[i];
@@ -307,7 +307,7 @@ pub fn fromProto3JSON(
     if (strEq(type_name, ".google.protobuf.Duration")) {
         if (j.kind != JsonKind.string_val) return Proto3Error.InvalidDuration;
         const d = try googleProtobufDurationFromProto3JSON(j.str_v);
-        let fields = alloc.alloc(ProtoFieldVal, 2) catch return Proto3Error.OutOfMemory;
+        let fields = unsafe { alloc.alloc(ProtoFieldVal, 2) } catch return Proto3Error.OutOfMemory;
         fields[0] = ProtoFieldVal{ .key = "seconds", .value = ProtoValue.int64Val(d.seconds) };
         fields[1] = ProtoFieldVal{ .key = "nanos", .value = ProtoValue.int64Val(d.nanos) };
         return ProtoValue.messageVal(type_name, fields);
@@ -315,7 +315,7 @@ pub fn fromProto3JSON(
     if (strEq(type_name, ".google.protobuf.Timestamp")) {
         if (j.kind != JsonKind.string_val) return Proto3Error.InvalidTimestamp;
         const ts = try googleProtobufTimestampFromProto3JSON(j.str_v);
-        let fields = alloc.alloc(ProtoFieldVal, 2) catch return Proto3Error.OutOfMemory;
+        let fields = unsafe { alloc.alloc(ProtoFieldVal, 2) } catch return Proto3Error.OutOfMemory;
         fields[0] = ProtoFieldVal{ .key = "seconds", .value = ProtoValue.int64Val(ts.seconds) };
         fields[1] = ProtoFieldVal{ .key = "nanos", .value = ProtoValue.int64Val(ts.nanos) };
         return ProtoValue.messageVal(type_name, fields);
@@ -323,12 +323,12 @@ pub fn fromProto3JSON(
     if (strEq(type_name, ".google.protobuf.FieldMask")) {
         if (j.kind != JsonKind.string_val) return Proto3Error.InvalidFieldMask;
         const paths = try googleProtobufFieldMaskFromProto3JSON(alloc, j.str_v);
-        let items = alloc.alloc(ProtoValue, paths.len) catch return Proto3Error.OutOfMemory;
+        let items = unsafe { alloc.alloc(ProtoValue, paths.len) } catch return Proto3Error.OutOfMemory;
         let i: usize = 0;
         while (i < paths.len) : (i += 1) {
             items[i] = ProtoValue.strVal(paths[i]);
         }
-        let fields = alloc.alloc(ProtoFieldVal, 1) catch return Proto3Error.OutOfMemory;
+        let fields = unsafe { alloc.alloc(ProtoFieldVal, 1) } catch return Proto3Error.OutOfMemory;
         fields[0] = ProtoFieldVal{ .key = "paths", .value = ProtoValue.listVal(items) };
         return ProtoValue.messageVal(type_name, fields);
     }
@@ -343,7 +343,7 @@ pub fn fromProto3JSON(
                 continue;
             }
             if (jf.value.kind != JsonKind.array_val) return Proto3Error.TypeMismatch;
-            let items = alloc.alloc(ProtoValue, jf.value.arr_v.len) catch return Proto3Error.OutOfMemory;
+            let items = unsafe { alloc.alloc(ProtoValue, jf.value.arr_v.len) } catch return Proto3Error.OutOfMemory;
             let i: usize = 0;
             while (i < jf.value.arr_v.len) : (i += 1) {
                 items[i] = try convertSingleJsonToProto(alloc, registry, field_desc, jf.value.arr_v[i]);
@@ -351,7 +351,7 @@ pub fn fromProto3JSON(
             out_fields.append(alloc, ProtoFieldVal{ .key = jf.key, .value = ProtoValue.listVal(items) }) catch return Proto3Error.OutOfMemory;
         } else if (field_desc.is_map) {
             if (jf.value.kind != JsonKind.object_val) return Proto3Error.TypeMismatch;
-            let entries = alloc.alloc(ProtoFieldVal, jf.value.obj_v.len) catch return Proto3Error.OutOfMemory;
+            let entries = unsafe { alloc.alloc(ProtoFieldVal, jf.value.obj_v.len) } catch return Proto3Error.OutOfMemory;
             let i: usize = 0;
             while (i < jf.value.obj_v.len) : (i += 1) {
                 entries[i] = ProtoFieldVal{

@@ -1,6 +1,8 @@
 // Linux / XDG Base Directory & XDG User Directories implementation.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { exists, readFileSync } from "cap:fs";
 import {
     BaseDirs,
@@ -16,38 +18,38 @@ pub fn baseDirs(allocator: std.mem.Allocator, env: EnvSnapshot): (BaseDirs?)! {
     const home = env.home orelse return null;
     if (home.len == 0) return null;
 
-    const home_dir = try allocator.dupe(u8, home);
-    errdefer allocator.free(home_dir);
+    const home_dir = try unsafe { allocator.dupe(u8, home) };
+    errdefer { unsafe { allocator.free(home_dir); } }
 
     const cache_dir = if (p := isAbsolutePosixPath(env.xdg_cache_home))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else
         try joinWithSep(allocator, home, ".cache", '/');
-    errdefer allocator.free(cache_dir);
+    errdefer { unsafe { allocator.free(cache_dir); } }
 
     const config_dir = if (p := isAbsolutePosixPath(env.xdg_config_home))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else
         try joinWithSep(allocator, home, ".config", '/');
-    errdefer allocator.free(config_dir);
+    errdefer { unsafe { allocator.free(config_dir); } }
 
     const data_dir = if (p := isAbsolutePosixPath(env.xdg_data_home))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else
         try joinWithSep(allocator, home, ".local/share", '/');
-    errdefer allocator.free(data_dir);
+    errdefer { unsafe { allocator.free(data_dir); } }
 
-    const data_local_dir = try allocator.dupe(u8, data_dir);
-    errdefer allocator.free(data_local_dir);
+    const data_local_dir = try unsafe { allocator.dupe(u8, data_dir) };
+    errdefer { unsafe { allocator.free(data_local_dir); } }
 
     const runtime_dir: ([]u8)? = if (p := isAbsolutePosixPath(env.xdg_runtime_dir))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else
         null;
-    errdefer if (r := runtime_dir) allocator.free(r);
+    errdefer if (r := runtime_dir) unsafe { allocator.free(r); }
 
     const executable_dir = if (p := isAbsolutePosixPath(env.xdg_bin_home))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else blk: {
         const parent = popPosixParent(data_dir);
         break :blk try joinWithSep(allocator, parent, "bin", '/');
@@ -69,14 +71,14 @@ pub fn userDirs(allocator: std.mem.Allocator, env: EnvSnapshot): (UserDirs?)! {
     const home = env.home orelse return null;
     if (home.len == 0) return null;
 
-    const home_dir = try allocator.dupe(u8, home);
-    errdefer allocator.free(home_dir);
+    const home_dir = try unsafe { allocator.dupe(u8, home) };
+    errdefer { unsafe { allocator.free(home_dir); } }
 
     const data_dir = if (p := isAbsolutePosixPath(env.xdg_data_home))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else
         try joinWithSep(allocator, home, ".local/share", '/');
-    defer allocator.free(data_dir);
+    defer { unsafe { allocator.free(data_dir); } }
 
     const font_dir = try joinWithSep(allocator, data_dir, "fonts", '/');
 
@@ -92,16 +94,16 @@ pub fn userDirs(allocator: std.mem.Allocator, env: EnvSnapshot): (UserDirs?)! {
         try parseXdgUserDirs(allocator, home, content, &ud);
     } else {
         const cfg_base = if (p := isAbsolutePosixPath(env.xdg_config_home))
-            try allocator.dupe(u8, p)
+            try unsafe { allocator.dupe(u8, p) }
         else
             try joinWithSep(allocator, home, ".config", '/');
-        defer allocator.free(cfg_base);
+        defer { unsafe { allocator.free(cfg_base); } }
 
         const cfg_file = try joinWithSep(allocator, cfg_base, "user-dirs.dirs", '/');
-        defer allocator.free(cfg_file);
+        defer { unsafe { allocator.free(cfg_file); } }
 
         if (file_bytes := readSmallFile(allocator, cfg_file)) {
-            defer allocator.free(file_bytes);
+            defer { unsafe { allocator.free(file_bytes); } }
             try parseXdgUserDirs(allocator, home, file_bytes, &ud);
         }
     }
@@ -112,7 +114,7 @@ pub fn userDirs(allocator: std.mem.Allocator, env: EnvSnapshot): (UserDirs?)! {
 fn readSmallFile(allocator: std.mem.Allocator, path: []const u8): ([]u8)? {
     if (!exists(path)) return null;
     const content = readFileSync(path);
-    return allocator.dupe(u8, content) catch null;
+    return unsafe { allocator.dupe(u8, content) } catch null;
 }
 
 /// Parses freedesktop `user-dirs.dirs` lines like `XDG_MUSIC_DIR="$HOME/Music"`.
@@ -139,38 +141,38 @@ fn parseXdgUserDirs(allocator: std.mem.Allocator, home: []const u8, content: []c
         } else if (std.mem.eql(u8, val, "$HOME")) {
             continue;
         } else if (val[0] == '/') {
-            resolved = try allocator.dupe(u8, val);
+            resolved = try unsafe { allocator.dupe(u8, val) };
         } else {
             continue;
         }
 
         if (r := resolved) {
             if (std.mem.eql(u8, name, "MUSIC")) {
-                if (old := out._audio_dir) allocator.free(old);
+                if (old := out._audio_dir) unsafe { allocator.free(old); }
                 out._audio_dir = r;
             } else if (std.mem.eql(u8, name, "DESKTOP")) {
-                if (old := out._desktop_dir) allocator.free(old);
+                if (old := out._desktop_dir) unsafe { allocator.free(old); }
                 out._desktop_dir = r;
             } else if (std.mem.eql(u8, name, "DOCUMENTS")) {
-                if (old := out._document_dir) allocator.free(old);
+                if (old := out._document_dir) unsafe { allocator.free(old); }
                 out._document_dir = r;
             } else if (std.mem.eql(u8, name, "DOWNLOAD")) {
-                if (old := out._download_dir) allocator.free(old);
+                if (old := out._download_dir) unsafe { allocator.free(old); }
                 out._download_dir = r;
             } else if (std.mem.eql(u8, name, "PICTURES")) {
-                if (old := out._picture_dir) allocator.free(old);
+                if (old := out._picture_dir) unsafe { allocator.free(old); }
                 out._picture_dir = r;
             } else if (std.mem.eql(u8, name, "PUBLICSHARE")) {
-                if (old := out._public_dir) allocator.free(old);
+                if (old := out._public_dir) unsafe { allocator.free(old); }
                 out._public_dir = r;
             } else if (std.mem.eql(u8, name, "TEMPLATES")) {
-                if (old := out._template_dir) allocator.free(old);
+                if (old := out._template_dir) unsafe { allocator.free(old); }
                 out._template_dir = r;
             } else if (std.mem.eql(u8, name, "VIDEOS")) {
-                if (old := out._video_dir) allocator.free(old);
+                if (old := out._video_dir) unsafe { allocator.free(old); }
                 out._video_dir = r;
             } else {
-                allocator.free(r);
+                unsafe { allocator.free(r); }
             }
         }
     }
@@ -180,35 +182,35 @@ pub fn projectDirsFromPath(allocator: std.mem.Allocator, project_path: []const u
     const home = env.home orelse return null;
     if (home.len == 0) return null;
 
-    const ppath = try allocator.dupe(u8, project_path);
-    errdefer allocator.free(ppath);
+    const ppath = try unsafe { allocator.dupe(u8, project_path) };
+    errdefer { unsafe { allocator.free(ppath); } }
 
     const cache_base = if (p := isAbsolutePosixPath(env.xdg_cache_home))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else
         try joinWithSep(allocator, home, ".cache", '/');
-    defer allocator.free(cache_base);
+    defer { unsafe { allocator.free(cache_base); } }
     const cache_dir = try joinWithSep(allocator, cache_base, project_path, '/');
-    errdefer allocator.free(cache_dir);
+    errdefer { unsafe { allocator.free(cache_dir); } }
 
     const config_base = if (p := isAbsolutePosixPath(env.xdg_config_home))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else
         try joinWithSep(allocator, home, ".config", '/');
-    defer allocator.free(config_base);
+    defer { unsafe { allocator.free(config_base); } }
     const config_dir = try joinWithSep(allocator, config_base, project_path, '/');
-    errdefer allocator.free(config_dir);
+    errdefer { unsafe { allocator.free(config_dir); } }
 
     const data_base = if (p := isAbsolutePosixPath(env.xdg_data_home))
-        try allocator.dupe(u8, p)
+        try unsafe { allocator.dupe(u8, p) }
     else
         try joinWithSep(allocator, home, ".local/share", '/');
-    defer allocator.free(data_base);
+    defer { unsafe { allocator.free(data_base); } }
     const data_dir = try joinWithSep(allocator, data_base, project_path, '/');
-    errdefer allocator.free(data_dir);
+    errdefer { unsafe { allocator.free(data_dir); } }
 
-    const data_local_dir = try allocator.dupe(u8, data_dir);
-    errdefer allocator.free(data_local_dir);
+    const data_local_dir = try unsafe { allocator.dupe(u8, data_dir) };
+    errdefer { unsafe { allocator.free(data_local_dir); } }
 
     const runtime_dir: ([]u8)? = if (p := isAbsolutePosixPath(env.xdg_runtime_dir))
         try joinWithSep(allocator, p, project_path, '/')
@@ -228,28 +230,27 @@ pub fn projectDirsFromPath(allocator: std.mem.Allocator, project_path: []const u
 
 pub fn projectDirsFrom(allocator: std.mem.Allocator, _qualifier: []const u8, _organization: []const u8, application: []const u8, env: EnvSnapshot): (ProjectDirs?)! {
     const slug = try trimAndLowercaseThenReplaceSpaces(allocator, application, "");
-    defer allocator.free(slug);
+    defer { unsafe { allocator.free(slug); } }
     return projectDirsFromPath(allocator, slug, env);
 }
 
 /// Trims whitespace, lowercases ASCII letters, and joins tokens with `replacement`.
 pub fn trimAndLowercaseThenReplaceSpaces(allocator: std.mem.Allocator, name: []const u8, replacement: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let first = true;
     let i: usize = 0;
     while (i < name.len) {
         while (i < name.len and isAsciiSpace(name[i])) : (i += 1) {}
         if (i >= name.len) break;
         if (!first and replacement.len > 0) {
-            try buf.appendSlice(allocator, replacement);
+            try buf.appendSlice(replacement);
         }
         first = false;
         while (i < name.len and !isAsciiSpace(name[i])) : (i += 1) {
-            try buf.append(allocator, std.ascii.toLower(name[i]));
+            try buf.appendByte(std.ascii.toLower(name[i]));
         }
     }
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 fn isAsciiSpace(c: u8): bool {

@@ -35,6 +35,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 // ============================================================================
 // SECTION 1: Call Settings Normalizer & Validator (prepareCallSettings)
 // ============================================================================
@@ -359,7 +361,7 @@ struct ExpectedToolCall {
 }
 
 fn concatTwoStrings(allocator: std.mem.Allocator, a: string, b: string): !string {
-    let buf = try allocator.alloc(u8, a.len + b.len);
+    let buf = try unsafe { allocator.alloc(u8, a.len + b.len) };
     std.mem.copyForwards(u8, buf[0..a.len], a);
     std.mem.copyForwards(u8, buf[a.len..], b);
     return buf;
@@ -375,8 +377,7 @@ fn normalizeMessageParts(
 
     let out_parts = std.ArrayListUnmanaged(ContentPart).empty;
     errdefer out_parts.deinit(allocator);
-    let seen_call_ids = std.ArrayListUnmanaged(string).empty;
-    defer seen_call_ids.deinit(allocator);
+    let seen_call_ids = ManagedVec<string>.init(allocator);
 
     for (part of msg.parts) {
         if (opts.strip_empty_text_parts && part.kind == .Text && part.text.len == 0) {
@@ -395,7 +396,7 @@ fn normalizeMessageParts(
                 stats.deduplicated_tool_calls += 1;
                 continue;
             }
-            try seen_call_ids.append(allocator, part.tool_call_id);
+            try seen_call_ids.push(part.tool_call_id);
         }
 
         // Merge adjacent text parts on assistant messages
@@ -651,7 +652,7 @@ fn attachAnthropicCacheControl(
         try cc_entries.append(allocator, JSONEntry{ key: "ttl", value: JSONValue.fromString("5m") });
     }
 
-    let anth_e = try allocator.alloc(JSONEntry, 1);
+    let anth_e = try unsafe { allocator.alloc(JSONEntry, 1) };
     anth_e[0] = JSONEntry{ key: "cacheControl", value: JSONValue.fromObject(try cc_entries.toOwnedSlice(allocator)) };
 
     let new_entries = std.ArrayListUnmanaged(ProviderMetadataEntry).empty;
@@ -683,7 +684,7 @@ fn attachGeminiCacheHint(
     ttl: CacheTtlKind
 ): !ProviderMetadata {
     let ttl_secs: i64 = if (ttl == .OneHour) 3600 else 300;
-    let g_e = try allocator.alloc(JSONEntry, 2);
+    let g_e = try unsafe { allocator.alloc(JSONEntry, 2) };
     g_e[0] = JSONEntry{ key: "cachedContent", value: JSONValue.fromBool(true) };
     g_e[1] = JSONEntry{ key: "ttlSeconds", value: JSONValue.fromInt(ttl_secs) };
 
@@ -708,7 +709,7 @@ pub fn injectPromptCacheBreakpoints(
     tool_tokens_estimate: u64,
     opts: CacheInjectionOptions
 ): !CacheInjectionResult {
-    let out_msgs = try allocator.alloc(CoreMessage, messages.len);
+    let out_msgs = try unsafe { allocator.alloc(CoreMessage, messages.len) };
     let i: usize = 0;
     while (i < messages.len) {
         out_msgs[i] = messages[i];
@@ -759,8 +760,8 @@ pub fn injectPromptCacheBreakpoints(
     }
 
     // 3. Compute cumulative tokens per message
-    let cum_tokens = try allocator.alloc(u64, out_msgs.len);
-    defer allocator.free(cum_tokens);
+    let cum_tokens = try unsafe { allocator.alloc(u64, out_msgs.len) };
+    defer { unsafe { allocator.free(cum_tokens); } }
     i = 0;
     while (i < out_msgs.len) {
         running_tokens += out_msgs[i].estimateTokenCount();
@@ -1046,7 +1047,7 @@ pub struct StepBudgetProjector {
 
     pub fn toJsonReport(allocator: std.mem.Allocator): !string {
         let proj = _.projectNextStep();
-        let entries = try allocator.alloc(JSONEntry, 7);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 7) };
         entries[0] = JSONEntry{ key: "stepsCompleted", value: JSONValue.fromInt(@intCast(proj.steps_completed)) };
         entries[1] = JSONEntry{ key: "stepsRemaining", value: JSONValue.fromInt(@intCast(proj.steps_remaining_by_limit)) };
         entries[2] = JSONEntry{ key: "totalTokensUsed", value: JSONValue.fromInt(@intCast(proj.total_tokens_used)) };
@@ -1222,8 +1223,7 @@ fn stripTrailingCommasAndBalance(
 ): !string {
     let out = std.ArrayListUnmanaged(u8).empty;
     errdefer out.deinit(allocator);
-    let stack = std.ArrayListUnmanaged(u8).empty;
-    defer stack.deinit(allocator);
+    let stack = OwnedBytes.init(allocator);
 
     let in_str = false;
     let escaped = false;
@@ -1265,9 +1265,9 @@ fn stripTrailingCommasAndBalance(
         }
 
         if (c == '{') {
-            try stack.append(allocator, '}');
+            try stack.appendByte('}');
         } else if (c == '[') {
-            try stack.append(allocator, ']');
+            try stack.appendByte(']');
         } else if (c == '}' || c == ']') {
             if (stack.items.len > 0 && stack.items[stack.items.len - 1] == c) {
                 * = stack.pop();
@@ -1353,7 +1353,7 @@ pub fn sanitizeToolArgumentsJson(
 
     // Step 3: repair single quotes, Python/JS literals, unquoted keys
     let pass1 = try repairSingleQuotesAndLiterals(allocator, extracted, &repairs);
-    defer allocator.free(pass1);
+    defer { unsafe { allocator.free(pass1); } }
 
     // Step 4: strip trailing commas and close truncated braces/brackets
     let pass2 = try stripTrailingCommasAndBalance(allocator, pass1, &repairs);
@@ -1361,7 +1361,7 @@ pub fn sanitizeToolArgumentsJson(
     let pass2_parsed: JSONValue? = parseJson(allocator, pass2) catch null;
     if (parsed := pass2_parsed) {
         let canon = try stringifyJson(allocator, parsed);
-        allocator.free(pass2);
+        unsafe { allocator.free(pass2); }
         return SanitizedToolArguments{
             raw_input: raw,
             sanitized_json: canon,
@@ -1371,10 +1371,10 @@ pub fn sanitizeToolArgumentsJson(
             was_repaired: true,
         };
     }
-    allocator.free(pass2);
+    unsafe { allocator.free(pass2); }
 
     // Step 5: Fallback wrap raw payload into {"_raw": "..."} so tool execution can inspect it
-    let wrap_e = try allocator.alloc(JSONEntry, 1);
+    let wrap_e = try unsafe { allocator.alloc(JSONEntry, 1) };
     wrap_e[0] = JSONEntry{ key: "_raw", value: JSONValue.fromString(trimmed) };
     let wrap_val = JSONValue.fromObject(wrap_e);
     let wrap_json = try stringifyJson(allocator, wrap_val);

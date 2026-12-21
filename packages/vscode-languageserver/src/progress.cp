@@ -28,7 +28,7 @@ pub struct ProgressNotificationRecord {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.payload_json);
+        unsafe { _.allocator.free(_.payload_json); }
     }
 }
 
@@ -162,7 +162,7 @@ pub struct ResultProgressReporter {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.chunks.items.len) : (i += 1) {
-            _.allocator.free(_.chunks.items[i]);
+            unsafe { _.allocator.free(_.chunks.items[i]); }
         }
         _.chunks.deinit(_.allocator);
     }

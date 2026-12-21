@@ -3,6 +3,8 @@
 // and MIME / Content-Encoding classifiers (`NetworkUtils.js` + `StorageProcessor.js`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Base64 } from "cap:encoding";
 import { BidiCookie, CookieSameSite, sameSiteStr } from "./storage_cookies.cp";
@@ -60,32 +62,31 @@ pub fn parseSetCookieHeader(header: string, defaultDomain: string): BidiCookie? 
 
 /// Format a `BidiCookie` as an HTTP `Set-Cookie` response header value.
 pub fn formatSetCookieHeader(alloc: std.mem.Allocator, c: BidiCookie): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, c.name);
-    try out.append(alloc, '=');
-    try out.appendSlice(alloc, c.value);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(c.name);
+    try out.appendByte('=');
+    try out.appendSlice(c.value);
     if (c.domain.len > 0) {
-        try out.appendSlice(alloc, "; Domain=");
-        try out.appendSlice(alloc, c.domain);
+        try out.appendSlice("; Domain=");
+        try out.appendSlice(c.domain);
     }
     if (c.path.len > 0) {
-        try out.appendSlice(alloc, "; Path=");
-        try out.appendSlice(alloc, c.path);
+        try out.appendSlice("; Path=");
+        try out.appendSlice(c.path);
     }
-    if (c.secure) try out.appendSlice(alloc, "; Secure");
-    if (c.httpOnly) try out.appendSlice(alloc, "; HttpOnly");
-    try out.appendSlice(alloc, "; SameSite=");
-    try out.appendSlice(alloc, sameSiteStr(c.sameSite));
-    return out.toOwnedSlice(alloc);
+    if (c.secure) try out.appendSlice("; Secure");
+    if (c.httpOnly) try out.appendSlice("; HttpOnly");
+    try out.appendSlice("; SameSite=");
+    try out.appendSlice(sameSiteStr(c.sameSite));
+    return out.toOwnedSlice();
 }
 
 /// Encode HTTP Basic authentication header (`"Basic " + base64(user + ":" + pass)`).
 pub fn encodeBasicAuthHeader(alloc: std.mem.Allocator, username: string, password: string): []u8! {
     const raw = try std.fmt.allocPrint(alloc, "{s}:{s}", .{ username, password });
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     const b64 = try Base64.encode(alloc, raw);
-    defer alloc.free(b64);
+    defer { unsafe { alloc.free(b64); } }
     return std.fmt.allocPrint(alloc, "Basic {s}", .{ b64 });
 }
 

@@ -230,12 +230,12 @@ fn matchPseudo(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId, s: 
         },
         PseudoKind.Contains => {
             const txt = extractText(alloc, tree, node_id) catch return false;
-            defer alloc.free(txt);
+            defer { unsafe { alloc.free(txt); } }
             return containsStr(txt, s.attr_val, false);
         },
         PseudoKind.ContainsOwn => {
             const txt = extractImmediateText(alloc, tree, node_id) catch return false;
-            defer alloc.free(txt);
+            defer { unsafe { alloc.free(txt); } }
             return containsStr(txt, s.attr_val, false);
         },
     }

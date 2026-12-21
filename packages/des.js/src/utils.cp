@@ -2,6 +2,8 @@
 // Ported from indutny/des.js/lib/des/utils.js.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU32BE, writeU32BE } from "cap:bin";
 
 pub fn readUInt32BE(bytes: []const u8, off: usize): u32 {
@@ -250,16 +252,15 @@ pub fn permute(num: u32): u32 {
 }
 
 pub fn padSplit(alloc: std.mem.Allocator, num: u32, size: usize, group: usize): ![]u8 {
-    let list: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer list.deinit(alloc);
+    let list = OwnedBytes.init(alloc);
     let idx: usize = 0;
     while (idx < size) : (idx += 1) {
         if (idx > 0 && group > 0 && (idx % group) == 0) {
-            try list.append(alloc, ' ');
+            try list.appendByte(' ');
         }
         const bit_pos: usize = size - 1 - idx;
         const bit: u8 = if (bit_pos < 32 && ((num >> @as(u5, @intCast(bit_pos))) & 1) != 0) { '1' } else { '0' };
-        try list.append(alloc, bit);
+        try list.appendByte(bit);
     }
-    return list.toOwnedSlice(alloc);
+    return list.toOwnedSlice();
 }

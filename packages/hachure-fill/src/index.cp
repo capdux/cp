@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct Point {
     pub x: f64,
     pub y: f64,
@@ -76,8 +78,7 @@ pub fn straightHachureLines(allocator: std.mem.Allocator, polygons: []const []co
     errdefer lines.deinit(allocator);
     const gap: f64 = if (gap_in > 0.1) gap_in else 0.1;
 
-    let edges: std.ArrayListUnmanaged(EdgeEntry) = .empty;
-    defer edges.deinit(allocator);
+    let edges = ManagedVec<EdgeEntry>.init(allocator);
     for (polygon of polygons) {
         if (polygon.len < 2) { continue; }
         const closed = areSamePoints(polygon[0], polygon[polygon.len - 1]);
@@ -90,7 +91,7 @@ pub fn straightHachureLines(allocator: std.mem.Allocator, polygons: []const []co
             if (p1.y != p2.y) {
                 const ymin: f64 = if (p1.y < p2.y) p1.y else p2.y;
                 const ymax: f64 = if (p1.y > p2.y) p1.y else p2.y;
-                try edges.append(allocator, EdgeEntry { ymin: ymin, ymax: ymax, x: if (ymin == p1.y) p1.x else p2.x, islope: (p2.x - p1.x) / (p2.y - p1.y) });
+                try edges.push(EdgeEntry { ymin: ymin, ymax: ymax, x: if (ymin == p1.y) p1.x else p2.x, islope: (p2.x - p1.x) / (p2.y - p1.y) });
             }
             i += 1;
         }
@@ -99,15 +100,14 @@ pub fn straightHachureLines(allocator: std.mem.Allocator, polygons: []const []co
     std.mem.sort(EdgeEntry, edges.items, {}, edgeLessThan);
     if (edges.items.len == 0) { return try lines.toOwnedSlice(allocator); }
 
-    let active_edges: std.ArrayListUnmanaged(ActiveEdgeEntry) = .empty;
-    defer active_edges.deinit(allocator);
+    let active_edges = ManagedVec<ActiveEdgeEntry>.init(allocator);
     let edge_cursor: usize = 0;
     let y: f64 = edges.items[0].ymin;
     let iteration: usize = 0;
 
     while (active_edges.items.len > 0 || edge_cursor < edges.items.len) {
         while (edge_cursor < edges.items.len && edges.items[edge_cursor].ymin <= y) {
-            try active_edges.append(allocator, ActiveEdgeEntry { s: y, edge: edges.items[edge_cursor] });
+            try active_edges.push(ActiveEdgeEntry { s: y, edge: edges.items[edge_cursor] });
             edge_cursor += 1;
         }
         let write_idx: usize = 0;
@@ -143,16 +143,16 @@ pub fn hachureLines(allocator: std.mem.Allocator, polygons: []const []const Poin
     const center = Point.init(0.0, 0.0);
     if (hachure_angle == 0.0) { return try straightHachureLines(allocator, polygons, gap, hachure_step_offset); }
 
-    let cloned_polys = try allocator.alloc([]Point, polygons.len);
-    let cloned_const = try allocator.alloc([]const Point, polygons.len);
+    let cloned_polys = try unsafe { allocator.alloc([]Point, polygons.len) };
+    let cloned_const = try unsafe { allocator.alloc([]const Point, polygons.len) };
     let built: usize = 0;
     defer {
-        for (j of 0..built) { allocator.free(cloned_polys[j]); }
-        allocator.free(cloned_polys);
-        allocator.free(cloned_const);
+        for (j of 0..built) { unsafe { allocator.free(cloned_polys[j]); } }
+        unsafe { allocator.free(cloned_polys); }
+        unsafe { allocator.free(cloned_const); }
     }
     for (i of 0..polygons.len) {
-        const copy = try allocator.dupe(Point, polygons[i]);
+        const copy = try unsafe { allocator.dupe(Point, polygons[i]) };
         rotatePoints(copy, center, hachure_angle);
         cloned_polys[i] = copy;
         cloned_const[i] = copy;

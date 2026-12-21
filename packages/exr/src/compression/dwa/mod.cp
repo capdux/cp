@@ -2,6 +2,8 @@
 // Ported from crates.io/exr@1.74.3 `src/compression/dwa/mod.rs` and `chunk_header.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ExrError, usizeToI32, u64ToUsize } from "../../error.cp";
 import { Vec2Usize, F16, f16BitsToF32, f32ToF16Bits, modP, minUsize } from "../../math.cp";
 import { SliceReader, BufferWriter } from "../../io.cp";
@@ -123,14 +125,14 @@ pub fn compress(
     compression_level: f32,
 ): ([]u8) ! ExrError {
     if (uncompressed_ne.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
     const plans = buildChannelPlans(allocator, channels) catch |e| return e;
-    defer allocator.free(plans);
+    defer { unsafe { allocator.free(plans); } }
 
-    let ch_bufs = allocator.alloc(DwaChannelBuffer, channels.list.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(ch_bufs);
+    let ch_bufs = unsafe { allocator.alloc(DwaChannelBuffer, channels.list.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(ch_bufs); } }
 
     let total_planar: usize = 0;
     let ci: usize = 0;
@@ -149,8 +151,8 @@ pub fn compress(
         total_planar += bytes;
     }
 
-    let planar = allocator.alloc(u8, total_planar) catch return ExrError.OutOfMemory;
-    defer allocator.free(planar);
+    let planar = unsafe { allocator.alloc(u8, total_planar) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(planar); } }
 
     // De-interleave scanlines into planar channel buffers
     const end_pt = rectangle.end() catch |e| return e;
@@ -169,10 +171,8 @@ pub fn compress(
         }
     }
 
-    let unknown_raw = std.ArrayListUnmanaged(u8).empty;
-    defer unknown_raw.deinit(allocator);
-    let rle_raw = std.ArrayListUnmanaged(u8).empty;
-    defer rle_raw.deinit(allocator);
+    let unknown_raw = OwnedBytes.init(allocator);
+    let rle_raw = OwnedBytes.init(allocator);
     let dc_coeffs = std.ArrayListUnmanaged(u16).empty;
     defer dc_coeffs.deinit(allocator);
     let ac_coeffs = std.ArrayListUnmanaged(u16).empty;
@@ -181,8 +181,8 @@ pub fn compress(
     const base_tol: f32 = if (compression_level > 0.0) compression_level / 100000.0 else 0.0;
 
     // Encode each channel according to its DWA scheme
-    let handled = allocator.alloc(bool, ch_bufs.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(handled);
+    let handled = unsafe { allocator.alloc(bool, ch_bufs.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(handled); } }
     @memset(handled, false);
 
     ci = 0;
@@ -194,11 +194,11 @@ pub fn compress(
 
         switch (cb.plan.scheme) {
             .unknown => {
-                unknown_raw.appendSlice(allocator, ch_slice) catch return ExrError.OutOfMemory;
+                unknown_raw.appendSlice(ch_slice) catch return ExrError.OutOfMemory;
                 handled[ci] = true;
             },
             .rle => {
-                rle_raw.appendSlice(allocator, ch_slice) catch return ExrError.OutOfMemory;
+                rle_raw.appendSlice(ch_slice) catch return ExrError.OutOfMemory;
                 handled[ci] = true;
             },
             .lossy_dct => {
@@ -247,25 +247,25 @@ pub fn compress(
     const unk_cmp = if (unknown_raw.items.len > 0)
         compressZlibRaw(allocator, unknown_raw.items) catch |e| return e
     else
-        allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
-    defer allocator.free(unk_cmp);
+        unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(unk_cmp); } }
 
     const rle_packed = if (rle_raw.items.len > 0)
         packRleTokens(allocator, rle_raw.items) catch |e| return e
     else
-        allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
-    defer allocator.free(rle_packed);
+        unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(rle_packed); } }
 
     const rle_cmp = if (rle_packed.len > 0)
         compressZlibRaw(allocator, rle_packed) catch |e| return e
     else
-        allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
-    defer allocator.free(rle_cmp);
+        unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(rle_cmp); } }
 
     // DC section: delta-encode then zlib-compress little-endian bytes
     encodeDcDeltas(dc_coeffs.items);
-    let dc_raw = allocator.alloc(u8, dc_coeffs.items.len * 2) catch return ExrError.OutOfMemory;
-    defer allocator.free(dc_raw);
+    let dc_raw = unsafe { allocator.alloc(u8, dc_coeffs.items.len * 2) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(dc_raw); } }
     let di: usize = 0;
     while (di < dc_coeffs.items.len) : (di += 1) {
         std.mem.writeInt(u16, dc_raw[di * 2 .. di * 2 + 2][0..2], dc_coeffs.items[di], .little);
@@ -273,15 +273,15 @@ pub fn compress(
     const dc_cmp = if (dc_raw.len > 0)
         compressZlibRaw(allocator, dc_raw) catch |e| return e
     else
-        allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
-    defer allocator.free(dc_cmp);
+        unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(dc_cmp); } }
 
     // AC section: Huffman compress u16 symbols
     const ac_cmp = if (ac_coeffs.items.len > 0)
         huffmanCompress(allocator, ac_coeffs.items) catch |e| return e
     else
-        allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
-    defer allocator.free(ac_cmp);
+        unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(ac_cmp); } }
 
     const hdr = DwaHeader {
         version: 2,
@@ -318,7 +318,7 @@ pub fn decompress(
     pedantic: bool,
 ): ([]u8) ! ExrError {
     if (expected_byte_size == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
     let reader = SliceReader.init(compressed_le);
@@ -336,8 +336,8 @@ pub fn decompress(
     const unk_raw = if (hdr.unknown_compressed_size > 0)
         decompressZlibRaw(allocator, unk_cmp) catch |e| return e
     else
-        allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
-    defer allocator.free(unk_raw);
+        unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(unk_raw); } }
     if (unk_raw.len != hdr.unknown_uncompressed_size) return ExrError.InvalidDwaData;
 
     // Decompress AC section
@@ -346,24 +346,24 @@ pub fn decompress(
             break :blk huffmanDecompress(allocator, ac_cmp, hdr.ac_count) catch |e| return e;
         } else {
             const ac_bytes = decompressZlibRaw(allocator, ac_cmp) catch |e| return e;
-            defer allocator.free(ac_bytes);
+            defer { unsafe { allocator.free(ac_bytes); } }
             if (ac_bytes.len != hdr.ac_count * 2) return ExrError.InvalidDwaData;
-            let vals = allocator.alloc(u16, hdr.ac_count) catch return ExrError.OutOfMemory;
+            let vals = unsafe { allocator.alloc(u16, hdr.ac_count) } catch return ExrError.OutOfMemory;
             let k: usize = 0;
             while (k < hdr.ac_count) : (k += 1) {
                 vals[k] = std.mem.readInt(u16, ac_bytes[k * 2 .. k * 2 + 2][0..2], .little);
             }
             break :blk vals;
         }
-    } else allocator.alloc(u16, 0) catch return ExrError.OutOfMemory;
-    defer allocator.free(ac_coeffs);
+    } else unsafe { allocator.alloc(u16, 0) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(ac_coeffs); } }
 
     // Decompress DC section
-    let dc_coeffs = allocator.alloc(u16, hdr.dc_count) catch return ExrError.OutOfMemory;
-    defer allocator.free(dc_coeffs);
+    let dc_coeffs = unsafe { allocator.alloc(u16, hdr.dc_count) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(dc_coeffs); } }
     if (hdr.dc_count > 0) {
         const dc_bytes = decompressZlibRaw(allocator, dc_cmp) catch |e| return e;
-        defer allocator.free(dc_bytes);
+        defer { unsafe { allocator.free(dc_bytes); } }
         if (dc_bytes.len != hdr.dc_count * 2) return ExrError.InvalidDwaData;
         let k: usize = 0;
         while (k < hdr.dc_count) : (k += 1) {
@@ -375,17 +375,17 @@ pub fn decompress(
     // Decompress RLE section
     const rle_raw = if (hdr.rle_raw_size > 0) blk: {
         const rle_packed = decompressZlibRaw(allocator, rle_cmp) catch |e| return e;
-        defer allocator.free(rle_packed);
+        defer { unsafe { allocator.free(rle_packed); } }
         break :blk unpackRleTokens(allocator, rle_packed, hdr.rle_raw_size, pedantic) catch |e| return e;
-    } else allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
-    defer allocator.free(rle_raw);
+    } else unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(rle_raw); } }
 
     // Prepare planar output buffers
     const plans = buildChannelPlans(allocator, channels) catch |e| return e;
-    defer allocator.free(plans);
+    defer { unsafe { allocator.free(plans); } }
 
-    let ch_bufs = allocator.alloc(DwaChannelBuffer, channels.list.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(ch_bufs);
+    let ch_bufs = unsafe { allocator.alloc(DwaChannelBuffer, channels.list.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(ch_bufs); } }
 
     let total_planar: usize = 0;
     let ci: usize = 0;
@@ -404,12 +404,12 @@ pub fn decompress(
         total_planar += bytes;
     }
 
-    let planar = allocator.alloc(u8, total_planar) catch return ExrError.OutOfMemory;
-    defer allocator.free(planar);
+    let planar = unsafe { allocator.alloc(u8, total_planar) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(planar); } }
     @memset(planar, 0);
 
-    let handled = allocator.alloc(bool, ch_bufs.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(handled);
+    let handled = unsafe { allocator.alloc(bool, ch_bufs.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(handled); } }
     @memset(handled, false);
 
     let unk_cursor: usize = 0;
@@ -479,8 +479,8 @@ pub fn decompress(
     }
 
     // Re-interleave planar channels back into scanline order
-    let out = allocator.alloc(u8, expected_byte_size) catch return ExrError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, expected_byte_size) } catch return ExrError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     const end_pt = rectangle.end() catch |e| return e;
     let write_pos: usize = 0;

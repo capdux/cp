@@ -1,6 +1,8 @@
 // Serializers for slog: KeyValueTextSerializer (logfmt), JsonSerializer (RFC 8259),
 // CountingSerializer, and CollectingSerializer.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Key, LogValue, LogValueTag, BytesKind, appendJsonEscapedString } from "./key.cp";
 import { SingleKV, BorrowedKV, OwnedKVList } from "./kv.cp";
 import { Record } from "./record.cp";
@@ -77,7 +79,7 @@ pub struct TextSerializer {
         try _.buf.appendSlice(alloc, k.asStr());
         try _.buf.append(alloc, '=');
         const txt = try v.formatText(alloc);
-        defer alloc.free(txt);
+        defer { unsafe { alloc.free(txt); } }
         if (v.tag == LogValueTag.str_val || v.tag == LogValueTag.err_val) {
             try appendLogfmtValue(alloc, &_.buf, txt);
         } else {
@@ -190,27 +192,26 @@ pub struct TextSerializer {
         logger_kvs: OwnedKVList,
     ): ![]u8 {
         _.reset();
-        let line = std.ArrayListUnmanaged(u8).empty;
-        errdefer line.deinit(alloc);
+        let line = OwnedBytes.init(alloc);
 
-        try line.appendSlice(alloc, rec.level().asShortStr());
-        try line.append(alloc, ' ');
+        try line.appendSlice(rec.level().asShortStr());
+        try line.appendByte(' ');
         if (rec.tag().len > 0) {
-            try line.append(alloc, '[');
-            try line.appendSlice(alloc, rec.tag());
-            try line.appendSlice(alloc, "] ");
+            try line.appendByte('[');
+            try line.appendSlice(rec.tag());
+            try line.appendSlice("] ");
         }
-        try line.appendSlice(alloc, rec.msg());
+        try line.appendSlice(rec.msg());
 
         try _.emitOwnedKvList(alloc, logger_kvs);
         try _.emitBorrowedKv(alloc, rec.kv());
 
         if (_.buf.items.len > 0) {
-            try line.appendSlice(alloc, ", ");
-            try line.appendSlice(alloc, _.buf.items);
+            try line.appendSlice(", ");
+            try line.appendSlice(_.buf.items);
         }
-        try line.append(alloc, '\n');
-        return try line.toOwnedSlice(alloc);
+        try line.appendByte('\n');
+        return try line.toOwnedSlice();
     }
 }
 
@@ -298,7 +299,7 @@ pub struct JsonSerializer {
             try _.emitValue(alloc, kv.key, kv.value);
         }
         try _.buf.appendSlice(alloc, "}\n");
-        return try alloc.dupe(u8, _.buf.items);
+        return try unsafe { alloc.dupe(u8, _.buf.items) };
     }
 }
 
@@ -337,8 +338,8 @@ pub struct CollectedField {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -360,8 +361,8 @@ pub struct CollectingSerializer {
     }
 
     pub fn emitValue(*_, alloc: std.mem.Allocator, k: Key, v: LogValue): !void {
-        const k_dup = try alloc.dupe(u8, k.asStr());
-        errdefer alloc.free(k_dup);
+        const k_dup = try unsafe { alloc.dupe(u8, k.asStr()) };
+        errdefer { unsafe { alloc.free(k_dup); } }
         const v_txt = try v.formatText(alloc);
         try _.fields.append(alloc, CollectedField { key: k_dup, value: v_txt });
     }

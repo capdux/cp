@@ -78,105 +78,105 @@ pub struct LogInfo {
 
     pub static fn init(alloc: std.mem.Allocator, level: []const u8, message: []const u8): LogInfo! {
         return LogInfo {
-            level: try alloc.dupe(u8, level),
-            raw_level: try alloc.dupe(u8, level),
-            message: try alloc.dupe(u8, message),
+            level: try unsafe { alloc.dupe(u8, level) },
+            raw_level: try unsafe { alloc.dupe(u8, level) },
+            message: try unsafe { alloc.dupe(u8, message) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.level);
-        alloc.free(_.raw_level);
-        alloc.free(_.message);
-        if (r := _.rendered) alloc.free(r);
-        for (i of 0.._.splat.len) alloc.free(_.splat[i]);
-        if (_.splat.len > 0) alloc.free(_.splat);
+        unsafe { alloc.free(_.level); }
+        unsafe { alloc.free(_.raw_level); }
+        unsafe { alloc.free(_.message); }
+        if (r := _.rendered) unsafe { alloc.free(r); }
+        for (i of 0.._.splat.len) unsafe { alloc.free(_.splat[i]); }
+        if (_.splat.len > 0) unsafe { alloc.free(_.splat); }
         for (i of 0.._.fields.items.len) {
-            alloc.free(_.fields.items[i].key);
-            if (_.fields.items[i].str_val.len > 0) alloc.free(_.fields.items[i].str_val);
+            unsafe { alloc.free(_.fields.items[i].key); }
+            if (_.fields.items[i].str_val.len > 0) unsafe { alloc.free(_.fields.items[i].str_val); }
         }
         _.fields.deinit(alloc);
-        if (s := _.err_stack) alloc.free(s);
-        if (c := _.err_cause) alloc.free(c);
+        if (s := _.err_stack) unsafe { alloc.free(s); }
+        if (c := _.err_cause) unsafe { alloc.free(c); }
     }
 
     pub fn setRendered(*_, alloc: std.mem.Allocator, text: []const u8): void! {
-        if (old := _.rendered) alloc.free(old);
-        _.rendered = try alloc.dupe(u8, text);
+        if (old := _.rendered) unsafe { alloc.free(old); }
+        _.rendered = try unsafe { alloc.dupe(u8, text) };
     }
 
     pub fn setMessage(*_, alloc: std.mem.Allocator, text: []const u8): void! {
-        alloc.free(_.message);
-        _.message = try alloc.dupe(u8, text);
+        unsafe { alloc.free(_.message); }
+        _.message = try unsafe { alloc.dupe(u8, text) };
     }
 
     pub fn setLevel(*_, alloc: std.mem.Allocator, text: []const u8): void! {
-        alloc.free(_.level);
-        _.level = try alloc.dupe(u8, text);
+        unsafe { alloc.free(_.level); }
+        _.level = try unsafe { alloc.dupe(u8, text) };
     }
 
     pub fn setSplat(*_, alloc: std.mem.Allocator, items: []const []const u8): void! {
-        for (i of 0.._.splat.len) alloc.free(_.splat[i]);
-        if (_.splat.len > 0) alloc.free(_.splat);
-        let arr = try alloc.alloc([]u8, items.len);
-        for (i of 0..items.len) arr[i] = try alloc.dupe(u8, items[i]);
+        for (i of 0.._.splat.len) unsafe { alloc.free(_.splat[i]); }
+        if (_.splat.len > 0) unsafe { alloc.free(_.splat); }
+        let arr = try unsafe { alloc.alloc([]u8, items.len) };
+        for (i of 0..items.len) arr[i] = try unsafe { alloc.dupe(u8, items[i]) };
         _.splat = arr;
     }
 
     pub fn setFieldStr(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): void! {
         for (i of 0.._.fields.items.len) {
             if (std.mem.eql(u8, _.fields.items[i].key, key)) {
-                if (_.fields.items[i].str_val.len > 0) alloc.free(_.fields.items[i].str_val);
+                if (_.fields.items[i].str_val.len > 0) unsafe { alloc.free(_.fields.items[i].str_val); }
                 _.fields.items[i].kind = .str;
-                _.fields.items[i].str_val = try alloc.dupe(u8, val);
+                _.fields.items[i].str_val = try unsafe { alloc.dupe(u8, val) };
                 return;
             }
         }
         try _.fields.append(alloc, FieldEntry {
-            key: try alloc.dupe(u8, key),
+            key: try unsafe { alloc.dupe(u8, key) },
             kind: .str,
-            str_val: try alloc.dupe(u8, val),
+            str_val: try unsafe { alloc.dupe(u8, val) },
         });
     }
 
     pub fn setFieldRawJson(*_, alloc: std.mem.Allocator, key: []const u8, raw: []const u8): void! {
         for (i of 0.._.fields.items.len) {
             if (std.mem.eql(u8, _.fields.items[i].key, key)) {
-                if (_.fields.items[i].str_val.len > 0) alloc.free(_.fields.items[i].str_val);
+                if (_.fields.items[i].str_val.len > 0) unsafe { alloc.free(_.fields.items[i].str_val); }
                 _.fields.items[i].kind = .raw_json;
-                _.fields.items[i].str_val = try alloc.dupe(u8, raw);
+                _.fields.items[i].str_val = try unsafe { alloc.dupe(u8, raw) };
                 return;
             }
         }
         try _.fields.append(alloc, FieldEntry {
-            key: try alloc.dupe(u8, key),
+            key: try unsafe { alloc.dupe(u8, key) },
             kind: .raw_json,
-            str_val: try alloc.dupe(u8, raw),
+            str_val: try unsafe { alloc.dupe(u8, raw) },
         });
     }
 
     pub fn setFieldInt(*_, alloc: std.mem.Allocator, key: []const u8, val: i64): void! {
         for (i of 0.._.fields.items.len) {
             if (std.mem.eql(u8, _.fields.items[i].key, key)) {
-                if (_.fields.items[i].str_val.len > 0) { alloc.free(_.fields.items[i].str_val); _.fields.items[i].str_val = &.{}; }
+                if (_.fields.items[i].str_val.len > 0) { unsafe { alloc.free(_.fields.items[i].str_val); } _.fields.items[i].str_val = &.{}; }
                 _.fields.items[i].kind = .int;
                 _.fields.items[i].int_val = val;
                 return;
             }
         }
-        try _.fields.append(alloc, FieldEntry { key: try alloc.dupe(u8, key), kind: .int, int_val: val });
+        try _.fields.append(alloc, FieldEntry { key: try unsafe { alloc.dupe(u8, key) }, kind: .int, int_val: val });
     }
 
     pub fn setFieldBool(*_, alloc: std.mem.Allocator, key: []const u8, val: bool): void! {
         for (i of 0.._.fields.items.len) {
             if (std.mem.eql(u8, _.fields.items[i].key, key)) {
-                if (_.fields.items[i].str_val.len > 0) { alloc.free(_.fields.items[i].str_val); _.fields.items[i].str_val = &.{}; }
+                if (_.fields.items[i].str_val.len > 0) { unsafe { alloc.free(_.fields.items[i].str_val); } _.fields.items[i].str_val = &.{}; }
                 _.fields.items[i].kind = .boolean;
                 _.fields.items[i].bool_val = val;
                 return;
             }
         }
-        try _.fields.append(alloc, FieldEntry { key: try alloc.dupe(u8, key), kind: .boolean, bool_val: val });
+        try _.fields.append(alloc, FieldEntry { key: try unsafe { alloc.dupe(u8, key) }, kind: .boolean, bool_val: val });
     }
 
     pub fn getFieldStr(key: []const u8): ([]const u8)? {
@@ -193,8 +193,8 @@ pub struct LogInfo {
         for (i of 0.._.fields.items.len) {
             if (std.mem.eql(u8, _.fields.items[i].key, key)) {
                 const removed = _.fields.orderedRemove(i);
-                alloc.free(removed.key);
-                if (removed.str_val.len > 0) alloc.free(removed.str_val);
+                unsafe { alloc.free(removed.key); }
+                if (removed.str_val.len > 0) unsafe { alloc.free(removed.str_val); }
                 return true;
             }
         }

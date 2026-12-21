@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct EnumEntry {
     name: []const u8,
     value: []const u8,
@@ -19,10 +21,8 @@ pub struct FlowEnum {
     reverse_map: std.StringHashMap([]const u8),
 
     pub static fn init(allocator: std.mem.Allocator, entries: []const EnumEntry): !FlowEnum {
-        let names = std.ArrayList([]const u8).empty;
-        errdefer names.deinit(allocator);
-        let values = std.ArrayList([]const u8).empty;
-        errdefer values.deinit(allocator);
+        let names = ManagedVec<[]const u8>.init(allocator);
+        let values = ManagedVec<[]const u8>.init(allocator);
         let forward_map = std.StringHashMap([]const u8).init(allocator);
         errdefer forward_map.deinit();
         let reverse_map = std.StringHashMap([]const u8).init(allocator);
@@ -30,8 +30,8 @@ pub struct FlowEnum {
 
         for (entry of entries) {
             if (!forward_map.contains(entry.name)) {
-                try names.append(allocator, entry.name);
-                try values.append(allocator, entry.value);
+                try names.push(entry.name);
+                try values.push(entry.value);
                 try forward_map.put(entry.name, entry.value);
                 try reverse_map.put(entry.value, entry.name);
             }
@@ -50,10 +50,8 @@ pub struct FlowEnum {
     // Mirrored enum (string enum with no member initializers):
     // keys and values are identical.
     pub static fn mirroredInit(allocator: std.mem.Allocator, member_names: []const []const u8): !FlowEnum {
-        let names = std.ArrayList([]const u8).empty;
-        errdefer names.deinit(allocator);
-        let values = std.ArrayList([]const u8).empty;
-        errdefer values.deinit(allocator);
+        let names = ManagedVec<[]const u8>.init(allocator);
+        let values = ManagedVec<[]const u8>.init(allocator);
         let forward_map = std.StringHashMap([]const u8).init(allocator);
         errdefer forward_map.deinit();
         let reverse_map = std.StringHashMap([]const u8).init(allocator);
@@ -61,8 +59,8 @@ pub struct FlowEnum {
 
         for (name of member_names) {
             if (!forward_map.contains(name)) {
-                try names.append(allocator, name);
-                try values.append(allocator, name);
+                try names.push(name);
+                try values.push(name);
                 try forward_map.put(name, name);
             }
         }

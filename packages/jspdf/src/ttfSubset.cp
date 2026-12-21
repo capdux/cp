@@ -289,8 +289,8 @@ pub fn parseHmtxTable(
     let r = TtfDataReader.init(font_data);
     try r.seek(rec.offset);
 
-    let metrics = try alloc.alloc(HMetric, num_glyphs);
-    errdefer alloc.free(metrics);
+    let metrics = try unsafe { alloc.alloc(HMetric, num_glyphs) };
+    errdefer { unsafe { alloc.free(metrics); } }
 
     let last_advance: u16 = 0;
     let i: usize = 0;
@@ -321,8 +321,8 @@ pub fn parseLocaTable(
     try r.seek(rec.offset);
 
     const count: usize = @as(usize, num_glyphs) + 1;
-    let offsets = try alloc.alloc(u32, count);
-    errdefer alloc.free(offsets);
+    let offsets = try unsafe { alloc.alloc(u32, count) };
+    errdefer { unsafe { alloc.free(offsets); } }
 
     let i: usize = 0;
     while (i < count) {

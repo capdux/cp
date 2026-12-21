@@ -96,7 +96,7 @@ pub struct GetEnv {
     }
 
     pub fn array(alloc: std.mem.Allocator, var_name: string, value_type: ValueType, fallback: string?, separator: u8): GetEnvError![]TypedValue {
-        const val = (try _.rawValue(var_name, fallback)) orelse return try alloc.alloc(TypedValue, 0);
+        const val = (try _.rawValue(var_name, fallback)) orelse return try unsafe { alloc.alloc(TypedValue, 0) };
         let list: std.ArrayListUnmanaged(TypedValue) = .empty;
         errdefer list.deinit(alloc);
         let it = std.mem.splitScalar(u8, val, separator);
@@ -108,8 +108,8 @@ pub struct GetEnv {
     }
 
     pub fn multi(alloc: std.mem.Allocator, specs: []const MultiSpec): GetEnvError![]MultiEntry {
-        let out = try alloc.alloc(MultiEntry, specs.len);
-        errdefer alloc.free(out);
+        let out = try unsafe { alloc.alloc(MultiEntry, specs.len) };
+        errdefer { unsafe { alloc.free(out); } }
         for (i of 0..specs.len) {
             const s = specs[i];
             const raw = try _.rawValue(s.var_name, s.fallback);

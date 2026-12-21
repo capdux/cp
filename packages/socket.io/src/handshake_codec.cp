@@ -7,6 +7,8 @@ import { KVEntry } from "./types.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Parse a flat JSON object string (e.g. `{"token":"abc","pid":"p1","offset":"o2"}`)
 /// from a Socket.IO v4 CONNECT packet into key-value auth entries.
 pub fn parseConnectAuthJson(alloc: std.mem.Allocator, raw: []const u8): !std.ArrayList(KVEntry) {
@@ -61,9 +63,9 @@ pub fn parseConnectAuthJson(alloc: std.mem.Allocator, raw: []const u8): !std.Arr
             val_slice = trim(inner[v_start..i]);
         }
 
-        const k = try alloc.dupe(u8, key_slice);
-        errdefer alloc.free(k);
-        const v = try alloc.dupe(u8, val_slice);
+        const k = try unsafe { alloc.dupe(u8, key_slice) };
+        errdefer { unsafe { alloc.free(k); } }
+        const v = try unsafe { alloc.dupe(u8, val_slice) };
         try entries.append(alloc, .{ key: k, value: v });
     }
     return entries;
@@ -78,14 +80,14 @@ pub const BroadcastAckRequest = struct {
     timed_out: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.request_id);
-        for (r of _.responses.items) alloc.free(r);
+        unsafe { alloc.free(_.request_id); }
+        for (r of _.responses.items) unsafe { alloc.free(r); }
         _.responses.deinit(alloc);
     }
 
     pub fn addResponse(*_, alloc: std.mem.Allocator, payload: []const u8): !bool {
         if (_.completed or _.timed_out) return false;
-        try _.responses.append(alloc, try alloc.dupe(u8, payload));
+        try _.responses.append(alloc, try unsafe { alloc.dupe(u8, payload) });
         if (_.responses.items.len >= _.expected_clients) {
             _.completed = true;
             return true;
@@ -127,14 +129,14 @@ pub struct BroadcastAckCoordinator {
         _.seq += 1;
 
         try _.requests.append(_.alloc, .{
-            request_id: try _.alloc.dupe(u8, rid),
+            request_id: try unsafe { _.alloc.dupe(u8, rid) },
             expected_clients: expected_clients,
             deadline_ms: now_ms + i64(timeout_ms),
             responses: .empty,
             completed: expected_clients == 0,
             timed_out: false,
         });
-        return try _.alloc.dupe(u8, rid);
+        return try unsafe { _.alloc.dupe(u8, rid) };
     }
 
     pub fn recordResponse(*_, request_id: []const u8, payload: []const u8): !bool {
@@ -173,16 +175,15 @@ pub struct BroadcastAckCoordinator {
 }
 
 pub fn formatConnectResponseJson(alloc: std.mem.Allocator, sid: []const u8, pid: ([]const u8)?): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "{\"sid\":\"");
-    try out.appendSlice(alloc, sid);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("{\"sid\":\"");
+    try out.appendSlice(sid);
     if (p := pid) {
-        try out.appendSlice(alloc, "\",\"pid\":\"");
-        try out.appendSlice(alloc, p);
+        try out.appendSlice("\",\"pid\":\"");
+        try out.appendSlice(p);
     }
-    try out.appendSlice(alloc, "\"}");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("\"}");
+    return try out.toOwnedSlice();
 }
 
 pub fn isValidNamespaceName(name: []const u8): bool {

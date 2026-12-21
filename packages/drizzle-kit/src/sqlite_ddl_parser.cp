@@ -3,6 +3,8 @@
 // GENERATED ALWAYS AS, CHECK constraints, and FOREIGN KEY definitions.
 // Ported from drizzle-kit@0.31.11 (src/serializer/sqliteSerializer.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     SqlBuilder,
     trimSpaces,
@@ -100,7 +102,7 @@ pub fn parseSqliteColumnClause(allocator: std.mem.Allocator, clause: []const u8)
     const norm_type = if (type_tok.token.len > 0)
         try normalizeSqliteType(allocator, type_tok.token)
     else
-        try allocator.dupe(u8, "text");
+        try unsafe { allocator.dupe(u8, "text") };
     const rest = trimSpaces(type_tok.rest);
 
     let col = SqliteColumn.init(col_name, norm_type);
@@ -154,13 +156,12 @@ fn parseSqliteTableFk(
     const after_ref = trimSpaces(clause[ref_pos + "REFERENCES".len ..]);
 
     // Source columns inside FOREIGN KEY (...)
-    let from_cols = std.ArrayListUnmanaged([]const u8).empty;
-    defer from_cols.deinit(allocator);
+    let from_cols = ManagedVec<[]const u8>.init(allocator);
     if (inner := extractFirstParenContent(before_ref)) {
         let parts = try splitTopLevelCommas(allocator, inner);
         defer parts.deinit(allocator);
         for (p of parts.items) {
-            try from_cols.append(allocator, stripOuterQuotes(trimSpaces(p)));
+            try from_cols.push(stripOuterQuotes(trimSpaces(p)));
         }
     }
 
@@ -169,13 +170,12 @@ fn parseSqliteTableFk(
     fk.table_to = stripOuterQuotes(target_tok.token);
     const after_target = trimSpaces(target_tok.rest);
 
-    let to_cols = std.ArrayListUnmanaged([]const u8).empty;
-    defer to_cols.deinit(allocator);
+    let to_cols = ManagedVec<[]const u8>.init(allocator);
     if (inner := extractFirstParenContent(after_target)) {
         let parts = try splitTopLevelCommas(allocator, inner);
         defer parts.deinit(allocator);
         for (p of parts.items) {
-            try to_cols.append(allocator, stripOuterQuotes(trimSpaces(p)));
+            try to_cols.push(stripOuterQuotes(trimSpaces(p)));
         }
     }
 

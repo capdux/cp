@@ -49,7 +49,7 @@ pub struct DecodedSchemaObject {
             _.fields[i].value.deinit(allocator);
             i += 1;
         }
-        allocator.free(_.fields);
+        unsafe { allocator.free(_.fields); }
     }
 
     pub fn get(*_, key: []const u8): (*const Asn1Value)? {

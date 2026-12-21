@@ -154,12 +154,12 @@ pub struct OwnedContextField {
     pub s: []u8 = "",
 
     pub static fn fromField(allocator: std.mem.Allocator, field: ContextField): !OwnedContextField {
-        const kcopy = try allocator.dupe(u8, field.key);
-        errdefer allocator.free(kcopy);
+        const kcopy = try unsafe { allocator.dupe(u8, field.key) };
+        errdefer { unsafe { allocator.free(kcopy); } }
         const scopy: []u8 = if (field.value.kind == .str_val || field.value.kind == .raw_json)
-            try allocator.dupe(u8, field.value.s)
+            try unsafe { allocator.dupe(u8, field.value.s) }
         else
-            try allocator.alloc(u8, 0);
+            try unsafe { allocator.alloc(u8, 0) };
         return OwnedContextField {
             key: kcopy,
             kind: field.value.kind,
@@ -171,12 +171,12 @@ pub struct OwnedContextField {
     }
 
     pub fn clone(allocator: std.mem.Allocator): !OwnedContextField {
-        const kcopy = try allocator.dupe(u8, _.key);
-        errdefer allocator.free(kcopy);
+        const kcopy = try unsafe { allocator.dupe(u8, _.key) };
+        errdefer { unsafe { allocator.free(kcopy); } }
         const scopy: []u8 = if (_.kind == .str_val || _.kind == .raw_json)
-            try allocator.dupe(u8, _.s)
+            try unsafe { allocator.dupe(u8, _.s) }
         else
-            try allocator.alloc(u8, 0);
+            try unsafe { allocator.alloc(u8, 0) };
         return OwnedContextField {
             key: kcopy,
             kind: _.kind,
@@ -188,9 +188,9 @@ pub struct OwnedContextField {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
         if ((_.kind == .str_val || _.kind == .raw_json) && _.s.len > 0) {
-            allocator.free(_.s);
+            unsafe { allocator.free(_.s); }
         }
     }
 }
@@ -211,8 +211,8 @@ pub struct RoarrRecord {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.sequence);
-        allocator.free(_.text);
+        unsafe { allocator.free(_.sequence); }
+        unsafe { allocator.free(_.text); }
         for (i of 0.._.context_fields.items.len) {
             _.context_fields.items[i].deinit(allocator);
         }
@@ -283,25 +283,25 @@ pub struct RoarrGlobalState {
         if (_.hasOnceKey(key)) return false;
         if (_.once_keys.items.len >= MAX_ONCE_ENTRIES) {
             for (k of _.once_keys.items) {
-                _.allocator.free(k);
+                unsafe { _.allocator.free(k); }
             }
             _.once_keys.clearRetainingCapacity();
         }
-        const dup = try _.allocator.dupe(u8, key);
+        const dup = try unsafe { _.allocator.dupe(u8, key) };
         try _.once_keys.append(_.allocator, dup);
         return true;
     }
 
     pub fn clearOnceKeys(*_) {
         for (k of _.once_keys.items) {
-            _.allocator.free(k);
+            unsafe { _.allocator.free(k); }
         }
         _.once_keys.clearRetainingCapacity();
     }
 
     pub fn deinit(*_) {
         if (root := _.sequence_root) {
-            _.allocator.free(root);
+            unsafe { _.allocator.free(root); }
             _.sequence_root = null;
         }
         _.clearOnceKeys();

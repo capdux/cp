@@ -21,9 +21,9 @@ pub fn trimRelPath(p: []const u8): []const u8 {
 
 /// Join two POSIX-style paths cleanly without duplicate `/`.
 pub fn joinPath(alloc: std.mem.Allocator, base: []const u8, rel: []const u8): ![]u8 {
-    if (base.len == 0 || std.mem.eql(u8, base, ".")) return try alloc.dupe(u8, rel);
-    if (rel.len == 0 || std.mem.eql(u8, rel, ".")) return try alloc.dupe(u8, base);
-    if (rel[0] == '/') return try alloc.dupe(u8, rel);
+    if (base.len == 0 || std.mem.eql(u8, base, ".")) return try unsafe { alloc.dupe(u8, rel) };
+    if (rel.len == 0 || std.mem.eql(u8, rel, ".")) return try unsafe { alloc.dupe(u8, base) };
+    if (rel[0] == '/') return try unsafe { alloc.dupe(u8, rel) };
     let trimmed = base;
     while (trimmed.len > 1 && trimmed[trimmed.len - 1] == '/') {
         trimmed = trimmed[0 .. trimmed.len - 1];
@@ -62,8 +62,8 @@ pub struct WorkspaceRawResult {
     base_path: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.content.len > 0) { alloc.free(_.content); _.content = ""; }
-        if (_.base_path.len > 0) { alloc.free(_.base_path); _.base_path = ""; }
+        if (_.content.len > 0) { unsafe { alloc.free(_.content); } _.content = ""; }
+        if (_.base_path.len > 0) { unsafe { alloc.free(_.base_path); } _.base_path = ""; }
     }
 }
 
@@ -99,10 +99,10 @@ pub struct FsFilesystem {
     pub fn fileNamesIn(alloc: std.mem.Allocator, rel_path: []const u8): !FileNameSet {
         const io = getGlobalIo();
         const target = if (rel_path.len == 0)
-            try alloc.dupe(u8, _.root_path)
+            try unsafe { alloc.dupe(u8, _.root_path) }
         else
             try joinPath(alloc, _.root_path, rel_path);
-        defer alloc.free(target);
+        defer { unsafe { alloc.free(target); } }
 
         let dir = std.Io.Dir.openDir(.cwd(), io, target, .{ .iterate = true }) catch {
             return CargoTomlError.NotFound;
@@ -127,21 +127,21 @@ pub struct FsFilesystem {
     pub fn readRootWorkspaceRaw(alloc: std.mem.Allocator, rel_path_hint: ([]const u8)?): !WorkspaceRawResult {
         if (hint := rel_path_hint) {
             const ws_dir = try joinPath(alloc, _.root_path, hint);
-            errdefer alloc.free(ws_dir);
+            errdefer { unsafe { alloc.free(ws_dir); } }
             const toml_path = try joinPath(alloc, ws_dir, "Cargo.toml");
-            defer alloc.free(toml_path);
+            defer { unsafe { alloc.free(toml_path); } }
             const data = _.readFile(alloc, toml_path) catch return CargoTomlError.Workspace;
             return WorkspaceRawResult { content: data, base_path: ws_dir };
         }
         let cur_opt = parentPath(_.root_path);
         while (cur := cur_opt) {
             const toml_path = try joinPath(alloc, cur, "Cargo.toml");
-            defer alloc.free(toml_path);
+            defer { unsafe { alloc.free(toml_path); } }
             if (data := _.readFile(alloc, toml_path) catch null) {
                 if (std.mem.indexOf(u8, data, "[workspace]") != null) {
-                    return WorkspaceRawResult { content: data, base_path: try alloc.dupe(u8, cur) };
+                    return WorkspaceRawResult { content: data, base_path: try unsafe { alloc.dupe(u8, cur) } };
                 }
-                alloc.free(data);
+                unsafe { alloc.free(data); }
             }
             if (cur.len == 0 || std.mem.eql(u8, cur, "/")) break;
             cur_opt = parentPath(cur);
@@ -170,15 +170,15 @@ pub struct MemoryFilesystem {
         const norm = trimRelPath(rel_path);
         for (*e of _.files.items) {
             if (std.mem.eql(u8, e.path, norm)) {
-                if (e.content.len > 0) alloc.free(e.content);
-                e.content = try alloc.dupe(u8, content);
+                if (e.content.len > 0) unsafe { alloc.free(e.content); }
+                e.content = try unsafe { alloc.dupe(u8, content) };
                 return;
             }
         }
-        const p_dup = try alloc.dupe(u8, norm);
-        errdefer alloc.free(p_dup);
-        const c_dup = try alloc.dupe(u8, content);
-        errdefer alloc.free(c_dup);
+        const p_dup = try unsafe { alloc.dupe(u8, norm) };
+        errdefer { unsafe { alloc.free(p_dup); } }
+        const c_dup = try unsafe { alloc.dupe(u8, content) };
+        errdefer { unsafe { alloc.free(c_dup); } }
         try _.files.append(alloc, MemoryFileEntry { path: p_dup, content: c_dup });
     }
 
@@ -187,10 +187,10 @@ pub struct MemoryFilesystem {
     }
 
     pub fn setRootWorkspace(*_, alloc: std.mem.Allocator, base_path: []const u8, content: []const u8): ! {
-        if (old := _.workspace_toml) { if (old.len > 0) alloc.free(old); _.workspace_toml = null; }
-        if (_.workspace_base_path.len > 0) { alloc.free(_.workspace_base_path); _.workspace_base_path = ""; }
-        _.workspace_toml = try alloc.dupe(u8, content);
-        _.workspace_base_path = try alloc.dupe(u8, base_path);
+        if (old := _.workspace_toml) { if (old.len > 0) unsafe { alloc.free(old); } _.workspace_toml = null; }
+        if (_.workspace_base_path.len > 0) { unsafe { alloc.free(_.workspace_base_path); } _.workspace_base_path = ""; }
+        _.workspace_toml = try unsafe { alloc.dupe(u8, content) };
+        _.workspace_base_path = try unsafe { alloc.dupe(u8, base_path) };
     }
 
     pub fn fileNamesIn(alloc: std.mem.Allocator, rel_path: []const u8): !FileNameSet {
@@ -229,21 +229,21 @@ pub struct MemoryFilesystem {
     pub fn readRootWorkspaceRaw(alloc: std.mem.Allocator, rel_path_hint: ([]const u8)?): !WorkspaceRawResult {
         * = rel_path_hint;
         if (ws := _.workspace_toml) {
-            const c_dup = try alloc.dupe(u8, ws);
-            errdefer alloc.free(c_dup);
-            return WorkspaceRawResult { content: c_dup, base_path: try alloc.dupe(u8, _.workspace_base_path) };
+            const c_dup = try unsafe { alloc.dupe(u8, ws) };
+            errdefer { unsafe { alloc.free(c_dup); } }
+            return WorkspaceRawResult { content: c_dup, base_path: try unsafe { alloc.dupe(u8, _.workspace_base_path) } };
         }
         return CargoTomlError.NotFound;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*e of _.files.items) {
-            if (e.path.len > 0) alloc.free(e.path);
-            if (e.content.len > 0) alloc.free(e.content);
+            if (e.path.len > 0) unsafe { alloc.free(e.path); }
+            if (e.content.len > 0) unsafe { alloc.free(e.content); }
         }
         _.files.deinit(alloc);
-        if (ws := _.workspace_toml) { if (ws.len > 0) alloc.free(ws); _.workspace_toml = null; }
-        if (_.workspace_base_path.len > 0) { alloc.free(_.workspace_base_path); _.workspace_base_path = ""; }
+        if (ws := _.workspace_toml) { if (ws.len > 0) unsafe { alloc.free(ws); } _.workspace_toml = null; }
+        if (_.workspace_base_path.len > 0) { unsafe { alloc.free(_.workspace_base_path); } _.workspace_base_path = ""; }
     }
 }
 

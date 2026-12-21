@@ -122,7 +122,7 @@ pub struct MemoryTransport {
     }
 
     fn takeOutgoing(*_, alloc: std.mem.Allocator): ([]u8)! {
-        const out = alloc.dupe(u8, _.tx.items)?;
+        const out = unsafe { alloc.dupe(u8, _.tx.items) }?;
         _.tx.clearRetainingCapacity();
         return out;
     }

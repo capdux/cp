@@ -1,5 +1,7 @@
 // High-level symbolication, bundle sourceMappingURL manipulation, and sourcemap merging.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DebugId, NO_ID } from "./errors.cp";
 import { DecodedMap, RawToken, SourceMap, SourceMapIndex, SourceMapSection, Token } from "./types.cp";
 import { encodeDataUrl } from "./codec.cp";
@@ -32,12 +34,12 @@ pub struct ResolvedFrame {
     pub debug_id: DebugId?,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.source) allocator.free(s);
-        if (f := _.function_name) allocator.free(f);
-        if (c := _.context_line) allocator.free(c);
-        for (i of 0.._.pre_context.items.len) allocator.free(_.pre_context.items[i]);
+        if (s := _.source) unsafe { allocator.free(s); }
+        if (f := _.function_name) unsafe { allocator.free(f); }
+        if (c := _.context_line) unsafe { allocator.free(c); }
+        for (i of 0.._.pre_context.items.len) unsafe { allocator.free(_.pre_context.items[i]); }
         _.pre_context.deinit(allocator);
-        for (i of 0.._.post_context.items.len) allocator.free(_.post_context.items[i]);
+        for (i of 0.._.post_context.items.len) unsafe { allocator.free(_.post_context.items[i]); }
         _.post_context.deinit(allocator);
     }
 }
@@ -66,7 +68,7 @@ pub fn symbolicateFrame(
     errdefer res.deinit(allocator);
 
     if (src := tok.getSource()) {
-        res.source = try allocator.dupe(u8, src);
+        res.source = try unsafe { allocator.dupe(u8, src) };
     }
     if (tok.getSrcId() != NO_ID) {
         res.is_ignored = tok.sm.isIgnoredSource(tok.getSrcId());
@@ -87,21 +89,21 @@ pub fn symbolicateFrame(
         resolved_fn = frame.minified_function;
     }
     if (fn_name := resolved_fn) {
-        res.function_name = try allocator.dupe(u8, fn_name);
+        res.function_name = try unsafe { allocator.dupe(u8, fn_name) };
     }
 
     // Extract source context lines if SourceView is available
     if (sv := tok.getSourceView()) {
         const target_line = tok.getSrcLine();
         if (cl := sv.getLine(target_line)) {
-            res.context_line = try allocator.dupe(u8, cl);
+            res.context_line = try unsafe { allocator.dupe(u8, cl) };
         }
         if (context_radius > 0) {
             const start_pre: u32 = if (target_line > context_radius) target_line - context_radius else 0;
             let l = start_pre;
             while (l < target_line) {
                 if (pl := sv.getLine(l)) {
-                    try res.pre_context.append(allocator, try allocator.dupe(u8, pl));
+                    try res.pre_context.append(allocator, try unsafe { allocator.dupe(u8, pl) });
                 }
                 l += 1;
             }
@@ -109,7 +111,7 @@ pub fn symbolicateFrame(
             let p = target_line + 1;
             while (p <= end_post) {
                 if (postl := sv.getLine(p)) {
-                    try res.post_context.append(allocator, try allocator.dupe(u8, postl));
+                    try res.post_context.append(allocator, try unsafe { allocator.dupe(u8, postl) });
                 } else {
                     break;
                 }
@@ -128,13 +130,13 @@ pub fn symbolicateTrace(
     frames: []const StackFrame,
     context_radius: u32,
 ): ([]ResolvedFrame?)! {
-    let out = try allocator.alloc(ResolvedFrame?, frames.len);
+    let out = try unsafe { allocator.alloc(ResolvedFrame?, frames.len) };
     for (i of 0..frames.len) out[i] = null;
     errdefer {
         for (i of 0..frames.len) {
             if (out[i] != null) out[i].?.deinit(allocator);
         }
-        allocator.free(out);
+        unsafe { allocator.free(out); }
     }
     for (i of 0..frames.len) {
         out[i] = try symbolicateFrame(allocator, decoded, frames[i], context_radius);
@@ -168,15 +170,15 @@ pub fn mergeSourceMaps(
         const chunk = chunks[ci];
         const sm = chunk.map;
 
-        let src_remap = try allocator.alloc(u32, sm.sources.items.len);
-        defer allocator.free(src_remap);
+        let src_remap = try unsafe { allocator.alloc(u32, sm.sources.items.len) };
+        defer { unsafe { allocator.free(src_remap); } }
         for (i of 0..sm.sources.items.len) {
             const s = sm.sources.items[i];
             if (existing := src_map.get(s)) {
                 src_remap[i] = existing;
             } else {
                 const new_id: u32 = @intCast(out.sources.items.len);
-                const owned = try allocator.dupe(u8, s);
+                const owned = try unsafe { allocator.dupe(u8, s) };
                 try out.sources.append(allocator, owned);
                 try src_map.put(owned, new_id);
                 if (i < sm.source_contents.items.len) {
@@ -192,15 +194,15 @@ pub fn mergeSourceMaps(
             }
         }
 
-        let name_remap = try allocator.alloc(u32, sm.names.items.len);
-        defer allocator.free(name_remap);
+        let name_remap = try unsafe { allocator.alloc(u32, sm.names.items.len) };
+        defer { unsafe { allocator.free(name_remap); } }
         for (i of 0..sm.names.items.len) {
             const nm = sm.names.items[i];
             if (existing := name_map.get(nm)) {
                 name_remap[i] = existing;
             } else {
                 const new_id: u32 = @intCast(out.names.items.len);
-                const owned = try allocator.dupe(u8, nm);
+                const owned = try unsafe { allocator.dupe(u8, nm) };
                 try out.names.append(allocator, owned);
                 try name_map.put(owned, new_id);
                 name_remap[i] = new_id;
@@ -237,8 +239,7 @@ pub fn mergeSourceMaps(
 
 /// Strips any `//# sourceMappingURL=...` or `//@ sourceMappingURL=...` comment lines from JS source.
 pub fn stripSourceMapComments(allocator: std.mem.Allocator, js_source: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let first = true;
     let it = std.mem.splitScalar(u8, js_source, '\n');
     while (line := it.next()) {
@@ -248,11 +249,11 @@ pub fn stripSourceMapComments(allocator: std.mem.Allocator, js_source: []const u
         {
             continue;
         }
-        if (!first) try out.append(allocator, '\n');
+        if (!first) try out.appendByte('\n');
         first = false;
-        try out.appendSlice(allocator, line);
+        try out.appendSlice(line);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Appends an inline base64 data-URL `//# sourceMappingURL=...` comment to a JavaScript bundle.
@@ -262,7 +263,7 @@ pub fn appendInlineSourceMapComment(
     sm: *const SourceMap,
 ): ([]u8)! {
     const data_url = try encodeDataUrl(allocator, sm);
-    defer allocator.free(data_url);
+    defer { unsafe { allocator.free(data_url); } }
     const needs_nl = js_source.len > 0 and js_source[js_source.len - 1] != '\n';
     if (needs_nl) {
         return std.fmt.allocPrint(allocator, "{s}\n//# sourceMappingURL={s}\n", .{ js_source, data_url });

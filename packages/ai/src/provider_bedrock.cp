@@ -20,6 +20,8 @@ import {
 import { currentTimeMs } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub fn mapBedrockStopReason(raw: string): FinishReason {
     if (strEq(raw, "end_turn") || strEq(raw, "stop_sequence")) return .Stop;
     if (strEq(raw, "max_tokens")) return .Length;
@@ -32,78 +34,75 @@ pub fn serializeToBedrockConverseRequest(
     allocator: std.mem.Allocator,
     opts: LanguageModelV2CallOptions
 ): !string {
-    let root = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer root.deinit(allocator);
+    let root = ManagedVec<JSONEntry>.init(allocator);
 
     if (opts.system.len > 0) {
-        let se = try allocator.alloc(JSONEntry, 1);
+        let se = try unsafe { allocator.alloc(JSONEntry, 1) };
         se[0] = JSONEntry{ key: "text", value: JSONValue.fromString(opts.system) };
-        let sarr = try allocator.alloc(JSONValue, 1);
+        let sarr = try unsafe { allocator.alloc(JSONValue, 1) };
         sarr[0] = JSONValue.fromObject(se);
-        try root.append(allocator, JSONEntry{ key: "system", value: JSONValue.fromArray(sarr) });
+        try root.push(JSONEntry{ key: "system", value: JSONValue.fromArray(sarr) });
     }
 
-    let msgs = std.ArrayListUnmanaged(JSONValue).empty;
-    defer msgs.deinit(allocator);
+    let msgs = ManagedVec<JSONValue>.init(allocator);
     for (pm of opts.prompt_messages) {
         if (strEq(pm.role, "system")) continue;
         let role = if (strEq(pm.role, "assistant")) "assistant" else "user";
-        let block_e = try allocator.alloc(JSONEntry, 1);
+        let block_e = try unsafe { allocator.alloc(JSONEntry, 1) };
         block_e[0] = JSONEntry{ key: "text", value: JSONValue.fromString(if (strEq(pm.role, "tool")) pm.tool_output_json else pm.content) };
-        let barr = try allocator.alloc(JSONValue, 1);
+        let barr = try unsafe { allocator.alloc(JSONValue, 1) };
         barr[0] = JSONValue.fromObject(block_e);
 
-        let me = try allocator.alloc(JSONEntry, 2);
+        let me = try unsafe { allocator.alloc(JSONEntry, 2) };
         me[0] = JSONEntry{ key: "role", value: JSONValue.fromString(role) };
         me[1] = JSONEntry{ key: "content", value: JSONValue.fromArray(barr) };
-        try msgs.append(allocator, JSONValue.fromObject(me));
+        try msgs.push(JSONValue.fromObject(me));
     }
-    try root.append(allocator, JSONEntry{ key: "messages", value: JSONValue.fromArray(msgs.items) });
+    try root.push(JSONEntry{ key: "messages", value: JSONValue.fromArray(msgs.items) });
 
-    let inf = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer inf.deinit(allocator);
+    let inf = ManagedVec<JSONEntry>.init(allocator);
     if (mt := opts.max_output_tokens) {
-        try inf.append(allocator, JSONEntry{ key: "maxTokens", value: JSONValue.fromInt(@intCast(mt)) });
+        try inf.push(JSONEntry{ key: "maxTokens", value: JSONValue.fromInt(@intCast(mt)) });
     }
     if (temp := opts.temperature) {
-        try inf.append(allocator, JSONEntry{ key: "temperature", value: JSONValue.fromFloat(temp) });
+        try inf.push(JSONEntry{ key: "temperature", value: JSONValue.fromFloat(temp) });
     }
     if (tp := opts.top_p) {
-        try inf.append(allocator, JSONEntry{ key: "topP", value: JSONValue.fromFloat(tp) });
+        try inf.push(JSONEntry{ key: "topP", value: JSONValue.fromFloat(tp) });
     }
     if (opts.stop_sequences.len > 0) {
-        let ss = try allocator.alloc(JSONValue, opts.stop_sequences.len);
+        let ss = try unsafe { allocator.alloc(JSONValue, opts.stop_sequences.len) };
         let i: usize = 0;
         while (i < opts.stop_sequences.len) {
             ss[i] = JSONValue.fromString(opts.stop_sequences[i]);
             i += 1;
         }
-        try inf.append(allocator, JSONEntry{ key: "stopSequences", value: JSONValue.fromArray(ss) });
+        try inf.push(JSONEntry{ key: "stopSequences", value: JSONValue.fromArray(ss) });
     }
     if (inf.items.len > 0) {
-        try root.append(allocator, JSONEntry{ key: "inferenceConfig", value: JSONValue.fromObject(inf.items) });
+        try root.push(JSONEntry{ key: "inferenceConfig", value: JSONValue.fromObject(inf.items) });
     }
 
     if (opts.tools.len > 0) {
-        let tlist = try allocator.alloc(JSONValue, opts.tools.len);
+        let tlist = try unsafe { allocator.alloc(JSONValue, opts.tools.len) };
         let i: usize = 0;
         while (i < opts.tools.len) {
             let t = opts.tools[i];
             let schema_jv = parseJson(allocator, t.input_schema_json) catch JSONValue.nil();
-            let j_e = try allocator.alloc(JSONEntry, 1);
+            let j_e = try unsafe { allocator.alloc(JSONEntry, 1) };
             j_e[0] = JSONEntry{ key: "json", value: schema_jv };
-            let spec_e = try allocator.alloc(JSONEntry, 3);
+            let spec_e = try unsafe { allocator.alloc(JSONEntry, 3) };
             spec_e[0] = JSONEntry{ key: "name", value: JSONValue.fromString(t.name) };
             spec_e[1] = JSONEntry{ key: "description", value: JSONValue.fromString(t.description) };
             spec_e[2] = JSONEntry{ key: "inputSchema", value: JSONValue.fromObject(j_e) };
-            let wrap_e = try allocator.alloc(JSONEntry, 1);
+            let wrap_e = try unsafe { allocator.alloc(JSONEntry, 1) };
             wrap_e[0] = JSONEntry{ key: "toolSpec", value: JSONValue.fromObject(spec_e) };
             tlist[i] = JSONValue.fromObject(wrap_e);
             i += 1;
         }
-        let tc_e = try allocator.alloc(JSONEntry, 1);
+        let tc_e = try unsafe { allocator.alloc(JSONEntry, 1) };
         tc_e[0] = JSONEntry{ key: "tools", value: JSONValue.fromArray(tlist) };
-        try root.append(allocator, JSONEntry{ key: "toolConfig", value: JSONValue.fromObject(tc_e) });
+        try root.push(JSONEntry{ key: "toolConfig", value: JSONValue.fromObject(tc_e) });
     }
 
     return try stringifyJson(allocator, JSONValue.fromObject(root.items));

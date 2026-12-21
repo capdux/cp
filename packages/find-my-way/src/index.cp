@@ -1,6 +1,8 @@
 // Source: npm/find-my-way@9.10.2 (https://github.com/delvedor/find-my-way, MIT) | Upstream LOC: 2934 -> CP LOC: 2791 (95.1%)
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 export {
     HTTP_METHODS,
     COMMON_METHODS,
@@ -128,10 +130,10 @@ pub struct FindResult {
     pub params: std.ArrayList(ParamEntry),
 
     pub fn deinit(*_) {
-        _.alloc.free(_.querystring);
+        unsafe { _.alloc.free(_.querystring); }
         for (p of _.params.items) {
-            _.alloc.free(p.key);
-            _.alloc.free(p.value);
+            unsafe { _.alloc.free(p.key); }
+            unsafe { _.alloc.free(p.value); }
         }
         _.params.deinit(_.alloc);
     }
@@ -155,10 +157,10 @@ struct ParsedParamSegment {
     consumed_len: usize,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        for (pn of _.param_names.items) alloc.free(pn);
+        for (pn of _.param_names.items) unsafe { alloc.free(pn); }
         _.param_names.deinit(alloc);
         _.spec.deinit(alloc);
-        alloc.free(_.label);
+        unsafe { alloc.free(_.label); }
     }
 }
 
@@ -182,20 +184,20 @@ fn isParamNameChar(c: u8): bool {
 ///   `:lat-:lng`
 ///   `:from(\d+)-:to(\d+).json`
 fn parseParametricSegment(alloc: std.mem.Allocator, seg: []const u8): !ParsedParamSegment {
-    let names = std.ArrayList([]u8).empty;
+    let names = ManagedVec<[]u8>.init(alloc);
     errdefer {
-        for (n of names.items) alloc.free(n);
-        names.deinit(alloc);
+        for (n of names.items) unsafe { alloc.free(n); }
+        names.deinit();
     }
-    let patterns = std.ArrayList([]u8).empty;
+    let patterns = ManagedVec<[]u8>.init(alloc);
     defer {
-        for (p of patterns.items) alloc.free(p);
-        patterns.deinit(alloc);
+        for (p of patterns.items) unsafe { alloc.free(p); }
+        patterns.deinit();
     }
-    let seps = std.ArrayList([]u8).empty;
+    let seps = ManagedVec<[]u8>.init(alloc);
     defer {
-        for (s of seps.items) alloc.free(s);
-        seps.deinit(alloc);
+        for (s of seps.items) unsafe { alloc.free(s); }
+        seps.deinit();
     }
 
     let pos: usize = 0;
@@ -207,7 +209,7 @@ fn parseParametricSegment(alloc: std.mem.Allocator, seg: []const u8): !ParsedPar
         const name_start = pos;
         while (pos < seg.len && isParamNameChar(seg[pos])) pos += 1;
         if (pos == name_start) return RouterError.InvalidParamSyntax;
-        try names.append(alloc, try alloc.dupe(u8, seg[name_start..pos]));
+        try names.push(try unsafe { alloc.dupe(u8, seg[name_start..pos]) });
 
         // Optional inline regex constraint `(...)`
         let rx: []const u8 = "";
@@ -228,7 +230,7 @@ fn parseParametricSegment(alloc: std.mem.Allocator, seg: []const u8): !ParsedPar
             rx = seg[rx_start..pos];
             pos += 1; // skip closing ')'
         }
-        try patterns.append(alloc, try alloc.dupe(u8, rx));
+        try patterns.push(try unsafe { alloc.dupe(u8, rx) });
 
         if (pos >= seg.len) break;
 
@@ -239,18 +241,18 @@ fn parseParametricSegment(alloc: std.mem.Allocator, seg: []const u8): !ParsedPar
         if (pos < seg.len) {
             // There is another parameter after this literal separator
             if (lit.len == 0) return RouterError.InvalidParamSyntax;
-            try seps.append(alloc, try alloc.dupe(u8, lit));
+            try seps.push(try unsafe { alloc.dupe(u8, lit) });
         } else {
             trailing_suffix = lit;
         }
     }
 
-    let pat_slices = try alloc.alloc([]const u8, patterns.items.len);
-    defer alloc.free(pat_slices);
+    let pat_slices = try unsafe { alloc.alloc([]const u8, patterns.items.len) };
+    defer { unsafe { alloc.free(pat_slices); } }
     for (i of 0..patterns.items.len) pat_slices[i] = patterns.items[i];
 
-    let sep_slices = try alloc.alloc([]const u8, seps.items.len);
-    defer alloc.free(sep_slices);
+    let sep_slices = try unsafe { alloc.alloc([]const u8, seps.items.len) };
+    defer { unsafe { alloc.free(sep_slices); } }
     for (i of 0..seps.items.len) sep_slices[i] = seps.items[i];
 
     const suf_opt: ([]const u8)? = if (trailing_suffix.len > 0) trailing_suffix else null;
@@ -263,7 +265,7 @@ fn parseParametricSegment(alloc: std.mem.Allocator, seg: []const u8): !ParsedPar
     }
     errdefer spec.deinit(alloc);
 
-    const label = try alloc.dupe(u8, seg);
+    const label = try unsafe { alloc.dupe(u8, seg) };
     return ParsedParamSegment {
         param_names: names,
         spec: spec,
@@ -296,7 +298,7 @@ pub struct Router {
         _.compiled.deinit();
         let it = _.trees.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
             entry.value_ptr.*.deinit();
         }
         _.trees.deinit();
@@ -308,7 +310,7 @@ pub struct Router {
         _.compiled.clear();
         let it = _.trees.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
             entry.value_ptr.*.deinit();
         }
         _.trees.clearRetainingCapacity();
@@ -330,8 +332,8 @@ pub struct Router {
 
     fn getOrCreateRoot(*_, method: []const u8): !*Node {
         if (existing := _.trees.get(method)) return existing;
-        const m_dup = try _.alloc.dupe(u8, method);
-        errdefer _.alloc.free(m_dup);
+        const m_dup = try unsafe { _.alloc.dupe(u8, method) };
+        errdefer { unsafe { _.alloc.free(m_dup); } }
         let root = try Node.initStatic(_.alloc, "/");
         errdefer root.deinit();
         try _.trees.put(m_dup, root);
@@ -381,7 +383,7 @@ pub struct Router {
         route_opts: RouteOptions,
     ): !void {
         let work_owned: ([]u8)? = null;
-        defer if (w := work_owned) _.alloc.free(w);
+        defer if (w := work_owned) unsafe { _.alloc.free(w); }
         let path: []const u8 = raw_path;
 
         if (_.opts.ignore_duplicate_slashes && std.mem.indexOf(u8, path, "//") != null) {
@@ -393,7 +395,7 @@ pub struct Router {
         }
         if (!_.opts.case_sensitive) {
             const lower = try lowercaseStaticPortions(_.alloc, path);
-            if (w := work_owned) _.alloc.free(w);
+            if (w := work_owned) unsafe { _.alloc.free(w); }
             work_owned = lower;
             path = lower;
         }
@@ -410,10 +412,10 @@ pub struct Router {
         route_opts: RouteOptions,
     ): !void {
         let cur = try _.getOrCreateRoot(method);
-        let param_names = std.ArrayList([]u8).empty;
+        let param_names = ManagedVec<[]u8>.init(_.alloc);
         defer {
-            for (pn of param_names.items) _.alloc.free(pn);
-            param_names.deinit(_.alloc);
+            for (pn of param_names.items) unsafe { _.alloc.free(pn); }
+            param_names.deinit();
         }
 
         // Root node always holds prefix "/"
@@ -424,7 +426,7 @@ pub struct Router {
             if (c == '*') {
                 if (pos + 1 != path.len) return RouterError.WildcardNotAtEnd;
                 cur = try cur.getOrCreateWildcardChild();
-                try param_names.append(_.alloc, try _.alloc.dupe(u8, "*"));
+                try param_names.push(try unsafe { _.alloc.dupe(u8, "*") });
                 pos += 1;
                 break;
             }
@@ -435,7 +437,7 @@ pub struct Router {
                 errdefer parsed.deinit(_.alloc);
 
                 for (pn of parsed.param_names.items) {
-                    try param_names.append(_.alloc, try _.alloc.dupe(u8, pn));
+                    try param_names.push(try unsafe { _.alloc.dupe(u8, pn) });
                 }
                 if (existing := cur.findParametricChild(parsed.spec.signature)) {
                     parsed.deinit(_.alloc);
@@ -443,9 +445,9 @@ pub struct Router {
                 } else {
                     const spec = parsed.spec;
                     const label = parsed.label;
-                    for (pn of parsed.param_names.items) _.alloc.free(pn);
-                    parsed.param_names.deinit(_.alloc);
-                    defer _.alloc.free(label);
+                    for (pn of parsed.param_names.items) unsafe { _.alloc.free(pn); }
+                    parsed.param_names.deinit();
+                    defer { unsafe { _.alloc.free(label); } }
                     cur = try cur.addParametricChild(label, spec);
                 }
                 pos = seg_end;
@@ -468,8 +470,8 @@ pub struct Router {
             }
         }
 
-        let name_slices = try _.alloc.alloc([]const u8, param_names.items.len);
-        defer _.alloc.free(name_slices);
+        let name_slices = try unsafe { _.alloc.alloc([]const u8, param_names.items.len) };
+        defer { unsafe { _.alloc.free(name_slices); } }
         for (i of 0..param_names.items.len) name_slices[i] = param_names.items[i];
 
         const handler = try RouteHandler.init(
@@ -579,7 +581,7 @@ pub struct Router {
             _.opts.ignore_trailing_slash,
             _.opts.case_sensitive,
         );
-        defer if (no := norm_owned) _.alloc.free(no);
+        defer if (no := norm_owned) unsafe { _.alloc.free(no); }
         const lookup_path: []const u8 = norm_owned ?? sanitized.path;
 
         // O(1) compiled static fast-path
@@ -592,7 +594,7 @@ pub struct Router {
                     store: static_h.store,
                     route_path: static_h.path,
                     method: static_h.method,
-                    querystring: try _.alloc.dupe(u8, sanitized.querystring),
+                    querystring: try unsafe { _.alloc.dupe(u8, sanitized.querystring) },
                     params: std.ArrayList(ParamEntry).empty,
                 };
             }
@@ -606,21 +608,21 @@ pub struct Router {
         const matched_opt = try _.searchNode(root, lookup_path, 1, constraints, &captured);
         const matched = matched_opt ?? return null;
 
-        let params = std.ArrayList(ParamEntry).empty;
+        let params = ManagedVec<ParamEntry>.init(_.alloc);
         errdefer {
-            for (p of params.items) { _.alloc.free(p.key); _.alloc.free(p.value); }
-            params.deinit(_.alloc);
+            for (p of params.items) { unsafe { _.alloc.free(p.key); } unsafe { _.alloc.free(p.value); } }
+            params.deinit();
         }
 
         const pcount = @min(matched.params.items.len, captured.items.len);
         for (i of 0..pcount) {
-            const k_dup = try _.alloc.dupe(u8, matched.params.items[i]);
-            errdefer _.alloc.free(k_dup);
+            const k_dup = try unsafe { _.alloc.dupe(u8, matched.params.items[i]) };
+            errdefer { unsafe { _.alloc.free(k_dup); } }
             const v_dup = if (sanitized.should_decode_param)
                 (safeDecodeParam(_.alloc, captured.items[i]) catch return null)
             else
-                try _.alloc.dupe(u8, captured.items[i]);
-            try params.append(_.alloc, ParamEntry { key: k_dup, value: v_dup });
+                try unsafe { _.alloc.dupe(u8, captured.items[i]) };
+            try params.push(ParamEntry { key: k_dup, value: v_dup });
         }
 
         return FindResult {
@@ -630,7 +632,7 @@ pub struct Router {
             store: matched.store,
             route_path: matched.path,
             method: matched.method,
-            querystring: try _.alloc.dupe(u8, sanitized.querystring),
+            querystring: try unsafe { _.alloc.dupe(u8, sanitized.querystring) },
             params: params,
         };
     }
@@ -727,18 +729,17 @@ pub struct Router {
             return try prettyPrintFlat(alloc, _.routes.items, opts);
         }
         if (m := opts.method) {
-            const root = _.trees.get(m) ?? return try alloc.dupe(u8, "");
+            const root = _.trees.get(m) ?? return try unsafe { alloc.dupe(u8, "") };
             return try prettyPrintTree(alloc, root, opts);
         }
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let it = _.trees.iterator();
         while (entry := it.next()) {
             const sub = try prettyPrintTree(alloc, entry.value_ptr.*, opts);
-            defer alloc.free(sub);
-            try out.appendSlice(alloc, sub);
+            defer { unsafe { alloc.free(sub); } }
+            try out.appendSlice(sub);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -763,7 +764,7 @@ fn insertStaticChunk(alloc: std.mem.Allocator, parent: *Node, chunk: []const u8)
 }
 
 fn lowercaseStaticPortions(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, path.len);
+    let out = try unsafe { alloc.alloc(u8, path.len) };
     let in_param = false;
     for (i of 0..path.len) {
         const c = path[i];

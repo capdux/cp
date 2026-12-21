@@ -27,9 +27,9 @@ pub struct NormalizedRequest {
     pub max_redirects: usize;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.method); allocator.free(_.protocol); allocator.free(_.hostname); allocator.free(_.path);
-        if (b := _.body) allocator.free(b);
-        for (h of _.headers.items) { allocator.free(h.name); allocator.free(h.value); }
+        unsafe { allocator.free(_.method); } unsafe { allocator.free(_.protocol); } unsafe { allocator.free(_.hostname); } unsafe { allocator.free(_.path); }
+        if (b := _.body) unsafe { allocator.free(b); }
+        for (h of _.headers.items) { unsafe { allocator.free(h.name); } unsafe { allocator.free(h.value); } }
         _.headers.deinit(allocator);
     }
 
@@ -41,22 +41,22 @@ pub struct NormalizedRequest {
     pub fn setHeader(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8): !void {
         for (i of 0.._.headers.items.len) {
             if (eqIgnoreCase(_.headers.items[i].name, name)) {
-                allocator.free(_.headers.items[i].value);
-                _.headers.items[i].value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(_.headers.items[i].value); }
+                _.headers.items[i].value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
-        let low = try allocator.alloc(u8, name.len);
+        let low = try unsafe { allocator.alloc(u8, name.len) };
         for (i of 0..name.len) low[i] = toLowerByte(name[i]);
-        try _.headers.append(allocator, Header{ name: low, value: try allocator.dupe(u8, value) });
+        try _.headers.append(allocator, Header{ name: low, value: try unsafe { allocator.dupe(u8, value) } });
     }
 
     pub fn removeHeader(*_, allocator: std.mem.Allocator, name: []const u8) {
         let i: usize = 0;
         while (i < _.headers.items.len) {
             if (eqIgnoreCase(_.headers.items[i].name, name)) {
-                allocator.free(_.headers.items[i].name);
-                allocator.free(_.headers.items[i].value);
+                unsafe { allocator.free(_.headers.items[i].name); }
+                unsafe { allocator.free(_.headers.items[i].value); }
                 * = _.headers.orderedRemove(i);
             } else i += 1;
         }
@@ -82,15 +82,15 @@ pub fn normalizeRequest(allocator: std.mem.Allocator, opts: RequestOptions): !No
     const parts = parseUrlParts(opts.url);
     const has_body = opts.body != null || opts.form != null;
     const raw_method = if (opts.method.len > 0) opts.method else if (has_body) "POST" else "GET";
-    let upper_method = try allocator.alloc(u8, raw_method.len);
+    let upper_method = try unsafe { allocator.alloc(u8, raw_method.len) };
     for (i of 0..raw_method.len) upper_method[i] = toUpperByte(raw_method[i]);
 
     let req = NormalizedRequest{
         method: upper_method,
-        protocol: try allocator.dupe(u8, parts.protocol),
-        hostname: try allocator.dupe(u8, parts.host),
-        path: try allocator.dupe(u8, parts.path),
-        body: if (b := opts.body) try allocator.dupe(u8, b) else if (f := opts.form) try allocator.dupe(u8, f) else null,
+        protocol: try unsafe { allocator.dupe(u8, parts.protocol) },
+        hostname: try unsafe { allocator.dupe(u8, parts.host) },
+        path: try unsafe { allocator.dupe(u8, parts.path) },
+        body: if (b := opts.body) try unsafe { allocator.dupe(u8, b) } else if (f := opts.form) try unsafe { allocator.dupe(u8, f) } else null,
         headers: std.ArrayList(Header).empty,
         follow_redirects: opts.follow_redirects,
         max_redirects: opts.max_redirects,
@@ -114,13 +114,13 @@ pub fn applyRedirect(allocator: std.mem.Allocator, req: *NormalizedRequest, stat
     if (next.host.len > 0 && !std.mem.eql(u8, next.host, req.hostname)) {
         req.removeHeader(allocator, "cookie");
         req.removeHeader(allocator, "authorization");
-        allocator.free(req.hostname);
-        req.hostname = try allocator.dupe(u8, next.host);
+        unsafe { allocator.free(req.hostname); }
+        req.hostname = try unsafe { allocator.dupe(u8, next.host) };
     }
-    allocator.free(req.path);
-    req.path = try allocator.dupe(u8, next.path);
+    unsafe { allocator.free(req.path); }
+    req.path = try unsafe { allocator.dupe(u8, next.path) };
     if (std.mem.eql(u8, req.method, "POST") && (status_code == 301 || status_code == 302)) {
-        allocator.free(req.method); req.method = try allocator.dupe(u8, "GET");
+        unsafe { allocator.free(req.method); } req.method = try unsafe { allocator.dupe(u8, "GET") };
         req.removeHeader(allocator, "content-length"); req.removeHeader(allocator, "content-type");
     }
 }

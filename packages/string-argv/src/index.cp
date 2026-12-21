@@ -7,8 +7,8 @@ pub struct ArgvResult {
     pub alloc: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        for (item of _.items) _.alloc.free(item);
-        _.alloc.free(_.items);
+        for (item of _.items) unsafe { _.alloc.free(item); }
+        unsafe { _.alloc.free(_.items); }
         _.items = _.items[0..0];
     }
     pub fn len(): usize { return _.items.len; }
@@ -26,9 +26,9 @@ pub fn parseArgsStringToArgv(
     file: ([]const u8)?,
 ): ArgvResult! {
     let arr: std.ArrayList([]u8) = .empty;
-    errdefer { for (item of arr.items) alloc.free(item); arr.deinit(alloc); }
-    if (e := env) { if (e.len > 0) try arr.append(alloc, try alloc.dupe(u8, e)); }
-    if (f := file) { if (f.len > 0) try arr.append(alloc, try alloc.dupe(u8, f)); }
+    errdefer { for (item of arr.items) unsafe { alloc.free(item); } arr.deinit(alloc); }
+    if (e := env) { if (e.len > 0) try arr.append(alloc, try unsafe { alloc.dupe(u8, e) }); }
+    if (f := file) { if (f.len > 0) try arr.append(alloc, try unsafe { alloc.dupe(u8, f) }); }
 
     let cur: std.ArrayList(u8) = .empty;
     errdefer cur.deinit(alloc);

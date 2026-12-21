@@ -1,5 +1,7 @@
 // asn1.js/src/derDecoder.cp — ASN.1 DER tag/length/primitive/constructed decoder
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, isDigit } from "cap:ascii";
 import {
     Asn1Error,
@@ -23,7 +25,7 @@ pub struct BitString {
     pub data: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.data);
+        unsafe { allocator.free(_.data); }
     }
 }
 
@@ -72,10 +74,10 @@ pub struct Asn1Value {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.bytes_val.len > 0) {
-            allocator.free(_.bytes_val);
+            unsafe { allocator.free(_.bytes_val); }
         }
         if (_.oid_val.len > 0) {
-            allocator.free(_.oid_val);
+            unsafe { allocator.free(_.oid_val); }
         }
         if (_.children.len > 0) {
             let i: usize = 0;
@@ -83,7 +85,7 @@ pub struct Asn1Value {
                 _.children[i].deinit(allocator);
                 i += 1;
             }
-            allocator.free(_.children);
+            unsafe { allocator.free(_.children); }
         }
     }
 }
@@ -216,7 +218,7 @@ pub fn decodeIntBody(body: *DecoderBuffer): !i64 {
 pub fn decodeBitStrBody(allocator: std.mem.Allocator, body: *DecoderBuffer): !BitString {
     const unused = try body.readUInt8("Failed to read bitstr unused count");
     if (unused > 7) { return Asn1Error.InvalidBitString; }
-    const data = try allocator.dupe(u8, body.readAll());
+    const data = try unsafe { allocator.dupe(u8, body.readAll()) };
     return BitString{ unused: unused, data: data };
 }
 
@@ -300,17 +302,16 @@ pub fn decodeTimeBody(body: *DecoderBuffer, is_utc: bool): !Asn1Time {
 pub fn decodeBmpStrBody(allocator: std.mem.Allocator, body: *DecoderBuffer): ![]u8 {
     const raw = body.readAll();
     if (raw.len % 2 != 0) { return Asn1Error.InvalidString; }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i + 1 < raw.len) {
         const cp: u21 = (@as(u21, raw[i]) << 8) | @as(u21, raw[i + 1]);
         let utf8_buf: [4]u8 = undefined;
         const n = std.unicode.utf8Encode(cp, &utf8_buf) catch return Asn1Error.InvalidString;
-        try out.appendSlice(allocator, utf8_buf[0..n]);
+        try out.appendSlice(utf8_buf[0..n]);
         i += 2;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Recursively decode any DER-encoded ASN.1 element into an `Asn1Value` tree.
@@ -341,7 +342,7 @@ pub fn decodeDerValue(allocator: std.mem.Allocator, buf: *DecoderBuffer): !Asn1V
             kind: Asn1ValueKind.ContextSpecific,
             tag_class: tag.tag_class,
             tag_num: tag.tag_num,
-            bytes_val: try allocator.dupe(u8, body.readAll()),
+            bytes_val: try unsafe { allocator.dupe(u8, body.readAll()) },
         };
     }
 
@@ -356,34 +357,34 @@ pub fn decodeDerValue(allocator: std.mem.Allocator, buf: *DecoderBuffer): !Asn1V
         if (raw.len <= 8) {
             return Asn1Value{ kind: Asn1ValueKind.Int, tag_num: tag.tag_num, int_val: try decodeIntBody(&body) };
         }
-        return Asn1Value{ kind: Asn1ValueKind.BigInt, tag_num: tag.tag_num, bytes_val: try allocator.dupe(u8, body.readAll()) };
+        return Asn1Value{ kind: Asn1ValueKind.BigInt, tag_num: tag.tag_num, bytes_val: try unsafe { allocator.dupe(u8, body.readAll()) } };
     }
     if (tag.tag_num == 0x03) {
         const bs = try decodeBitStrBody(allocator, &body);
         return Asn1Value{ kind: Asn1ValueKind.BitStr, tag_num: 0x03, unused_bits: bs.unused, bytes_val: bs.data };
     }
     if (tag.tag_num == 0x04) {
-        return Asn1Value{ kind: Asn1ValueKind.OctStr, tag_num: 0x04, bytes_val: try allocator.dupe(u8, body.readAll()) };
+        return Asn1Value{ kind: Asn1ValueKind.OctStr, tag_num: 0x04, bytes_val: try unsafe { allocator.dupe(u8, body.readAll()) } };
     }
     if (tag.tag_num == 0x06 || tag.tag_num == 0x0d) {
         const oids = try decodeObjidBody(allocator, &body, tag.tag_num == 0x0d);
         return Asn1Value{ kind: Asn1ValueKind.ObjId, tag_num: tag.tag_num, oid_val: oids };
     }
     if (tag.tag_num == 0x0c) {
-        return Asn1Value{ kind: Asn1ValueKind.Utf8Str, tag_num: 0x0c, bytes_val: try allocator.dupe(u8, body.readAll()) };
+        return Asn1Value{ kind: Asn1ValueKind.Utf8Str, tag_num: 0x0c, bytes_val: try unsafe { allocator.dupe(u8, body.readAll()) } };
     }
     if (tag.tag_num == 0x12) {
         const raw = body.readAll();
         if (!isNumstr(raw)) { return Asn1Error.InvalidString; }
-        return Asn1Value{ kind: Asn1ValueKind.NumStr, tag_num: 0x12, bytes_val: try allocator.dupe(u8, raw) };
+        return Asn1Value{ kind: Asn1ValueKind.NumStr, tag_num: 0x12, bytes_val: try unsafe { allocator.dupe(u8, raw) } };
     }
     if (tag.tag_num == 0x13) {
         const raw = body.readAll();
         if (!isPrintstr(raw)) { return Asn1Error.InvalidString; }
-        return Asn1Value{ kind: Asn1ValueKind.PrintStr, tag_num: 0x13, bytes_val: try allocator.dupe(u8, raw) };
+        return Asn1Value{ kind: Asn1ValueKind.PrintStr, tag_num: 0x13, bytes_val: try unsafe { allocator.dupe(u8, raw) } };
     }
     if (tag.tag_num == 0x16) {
-        return Asn1Value{ kind: Asn1ValueKind.Ia5Str, tag_num: 0x16, bytes_val: try allocator.dupe(u8, body.readAll()) };
+        return Asn1Value{ kind: Asn1ValueKind.Ia5Str, tag_num: 0x16, bytes_val: try unsafe { allocator.dupe(u8, body.readAll()) } };
     }
     if (tag.tag_num == 0x1e) {
         const s = try decodeBmpStrBody(allocator, &body);
@@ -413,7 +414,7 @@ pub fn decodeDerValue(allocator: std.mem.Allocator, buf: *DecoderBuffer): !Asn1V
             children: try children.toOwnedSlice(allocator),
         };
     }
-    return Asn1Value{ kind: Asn1ValueKind.Raw, tag_num: tag.tag_num, bytes_val: try allocator.dupe(u8, body.readAll()) };
+    return Asn1Value{ kind: Asn1ValueKind.Raw, tag_num: tag.tag_num, bytes_val: try unsafe { allocator.dupe(u8, body.readAll()) } };
 }
 
 /// Top-level DER decoder facade (`DERDecoder`).

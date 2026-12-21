@@ -1,5 +1,7 @@
 // Source: npm/matcher@7.0.0 (https://github.com/sindresorhus/matcher, MIT) | Upstream LOC: 221 -> CP LOC: 251 (113.6%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { toUpperByte } from "cap:ascii";
 
 pub const MAXIMUM_CACHE_SIZE: usize = 1000;
@@ -14,30 +16,29 @@ pub struct MatcherOptions {
 pub fn splitOnWildcards(alloc: std.mem.Allocator, pattern: []const u8): ![][]u8 {
     let parts: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (p of parts.items) alloc.free(p);
+        for (p of parts.items) unsafe { alloc.free(p); }
         parts.deinit(alloc);
     }
 
-    let cur: std.ArrayList(u8) = .empty;
-    defer cur.deinit(alloc);
+    let cur = OwnedBytes.init(alloc);
     let slice_start: usize = 0;
     let idx: usize = 0;
 
     while (idx < pattern.len) : (idx += 1) {
         const ch = pattern[idx];
         if (ch == '*') {
-            try cur.appendSlice(alloc, pattern[slice_start..idx]);
-            try parts.append(alloc, try cur.toOwnedSlice(alloc));
+            try cur.appendSlice(pattern[slice_start..idx]);
+            try parts.append(alloc, try cur.toOwnedSlice());
             slice_start = idx + 1;
         } else if (ch == '\\' && idx + 1 < pattern.len) {
-            try cur.appendSlice(alloc, pattern[slice_start..idx]);
+            try cur.appendSlice(pattern[slice_start..idx]);
             slice_start = idx + 1;
             idx += 1;
         }
     }
 
-    try cur.appendSlice(alloc, pattern[slice_start..]);
-    try parts.append(alloc, try cur.toOwnedSlice(alloc));
+    try cur.appendSlice(pattern[slice_start..]);
+    try parts.append(alloc, try cur.toOwnedSlice());
     return try parts.toOwnedSlice(alloc);
 }
 
@@ -80,10 +81,10 @@ pub fn matchesParts(input: []const u8, parts: []const []const u8): bool {
 /// (`ß`, `ı`, `ſ`) unchanged so they do not match ASCII patterns.
 pub fn normalizeCase(alloc: std.mem.Allocator, input: []const u8, case_sensitive: bool): ![]u8 {
     if (case_sensitive) {
-        return try alloc.dupe(u8, input);
+        return try unsafe { alloc.dupe(u8, input) };
     }
 
-    let out = try alloc.alloc(u8, input.len);
+    let out = try unsafe { alloc.alloc(u8, input.len) };
     let i: usize = 0;
     while (i < input.len) {
         const b = input[i];
@@ -120,7 +121,7 @@ pub struct CompiledPattern {
             pat = pat[1..];
         }
         const norm = try normalizeCase(alloc, pat, case_sensitive);
-        defer alloc.free(norm);
+        defer { unsafe { alloc.free(norm); } }
         const parts = try splitOnWildcards(alloc, norm);
         return CompiledPattern{
             negated: negated,
@@ -133,8 +134,8 @@ pub struct CompiledPattern {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        for (p of _.parts) alloc.free(p);
-        alloc.free(_.parts);
+        for (p of _.parts) unsafe { alloc.free(p); }
+        unsafe { alloc.free(_.parts); }
     }
 }
 
@@ -189,7 +190,7 @@ pub struct CompiledMatcher {
         if (!_.has_patterns) return false;
 
         const comparable = try normalizeCase(alloc, input, _.case_sensitive);
-        defer alloc.free(comparable);
+        defer { unsafe { alloc.free(comparable); } }
 
         // Check negated patterns first (immediate exclusion)
         for (pat of _.negated) {
@@ -214,9 +215,9 @@ pub struct CompiledMatcher {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         for (p of _.negated) p.deinit(alloc);
-        if (_.negated.len > 0) alloc.free(_.negated);
+        if (_.negated.len > 0) unsafe { alloc.free(_.negated); }
         for (p of _.positive) p.deinit(alloc);
-        if (_.positive.len > 0) alloc.free(_.positive);
+        if (_.positive.len > 0) unsafe { alloc.free(_.positive); }
     }
 }
 

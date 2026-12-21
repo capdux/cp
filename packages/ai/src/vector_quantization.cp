@@ -112,7 +112,7 @@ pub struct QuantizedVectorI8 {
     dim: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.values.len > 0) allocator.free(_.values);
+        if (_.values.len > 0) unsafe { allocator.free(_.values); }
     }
 
     pub fn byteSize(): usize {
@@ -121,7 +121,7 @@ pub struct QuantizedVectorI8 {
 
     pub fn clone(allocator: std.mem.Allocator): !QuantizedVectorI8 {
         return QuantizedVectorI8{
-            values: try allocator.dupe(i8, _.values),
+            values: try unsafe { allocator.dupe(i8, _.values) },
             norm_sq: _.norm_sq,
             scale_hint: _.scale_hint,
             dim: _.dim,
@@ -149,10 +149,10 @@ pub struct ScalarQuantizer {
     }
 
     pub fn deinit(*_) {
-        if (_.min_vals.len > 0) _.allocator.free(_.min_vals);
-        if (_.max_vals.len > 0) _.allocator.free(_.max_vals);
-        if (_.scales.len > 0) _.allocator.free(_.scales);
-        if (_.offsets.len > 0) _.allocator.free(_.offsets);
+        if (_.min_vals.len > 0) unsafe { _.allocator.free(_.min_vals); }
+        if (_.max_vals.len > 0) unsafe { _.allocator.free(_.max_vals); }
+        if (_.scales.len > 0) unsafe { _.allocator.free(_.scales); }
+        if (_.offsets.len > 0) unsafe { _.allocator.free(_.offsets); }
         _.fitted = false;
     }
 
@@ -165,19 +165,19 @@ pub struct ScalarQuantizer {
             if (v.len != dim) return error.DimensionMismatch;
         }
 
-        if (_.min_vals.len > 0) _.allocator.free(_.min_vals);
-        if (_.max_vals.len > 0) _.allocator.free(_.max_vals);
-        if (_.scales.len > 0) _.allocator.free(_.scales);
-        if (_.offsets.len > 0) _.allocator.free(_.offsets);
+        if (_.min_vals.len > 0) unsafe { _.allocator.free(_.min_vals); }
+        if (_.max_vals.len > 0) unsafe { _.allocator.free(_.max_vals); }
+        if (_.scales.len > 0) unsafe { _.allocator.free(_.scales); }
+        if (_.offsets.len > 0) unsafe { _.allocator.free(_.offsets); }
 
-        let mins = try _.allocator.alloc(f64, dim);
-        errdefer _.allocator.free(mins);
-        let maxs = try _.allocator.alloc(f64, dim);
-        errdefer _.allocator.free(maxs);
-        let scales = try _.allocator.alloc(f64, dim);
-        errdefer _.allocator.free(scales);
-        let offsets = try _.allocator.alloc(f64, dim);
-        errdefer _.allocator.free(offsets);
+        let mins = try unsafe { _.allocator.alloc(f64, dim) };
+        errdefer { unsafe { _.allocator.free(mins); } }
+        let maxs = try unsafe { _.allocator.alloc(f64, dim) };
+        errdefer { unsafe { _.allocator.free(maxs); } }
+        let scales = try unsafe { _.allocator.alloc(f64, dim) };
+        errdefer { unsafe { _.allocator.free(scales); } }
+        let offsets = try unsafe { _.allocator.alloc(f64, dim) };
+        errdefer { unsafe { _.allocator.free(offsets); } }
 
         let d: usize = 0;
         while (d < dim) {
@@ -238,8 +238,8 @@ pub struct ScalarQuantizer {
         if (!_.fitted) return error.QuantizerNotFitted;
         if (vec.len != _.dim) return error.DimensionMismatch;
 
-        let out = try allocator.alloc(i8, _.dim);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc(i8, _.dim) };
+        errdefer { unsafe { allocator.free(out); } }
 
         let norm_sq: f64 = 0.0;
         let i: usize = 0;
@@ -264,8 +264,8 @@ pub struct ScalarQuantizer {
         if (!_.fitted) return error.QuantizerNotFitted;
         if (qvec.values.len != _.dim) return error.DimensionMismatch;
 
-        let out = try allocator.alloc(f64, _.dim);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc(f64, _.dim) };
+        errdefer { unsafe { allocator.free(out); } }
 
         let i: usize = 0;
         while (i < _.dim) {
@@ -280,7 +280,7 @@ pub struct ScalarQuantizer {
         allocator: std.mem.Allocator,
         vectors: []const []const f64,
     ): ![]QuantizedVectorI8 {
-        let out = try allocator.alloc(QuantizedVectorI8, vectors.len);
+        let out = try unsafe { allocator.alloc(QuantizedVectorI8, vectors.len) };
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -288,7 +288,7 @@ pub struct ScalarQuantizer {
                 out[k].deinit(allocator);
                 k += 1;
             }
-            allocator.free(out);
+            unsafe { allocator.free(out); }
         }
 
         while (built < vectors.len) {
@@ -410,7 +410,7 @@ pub struct BinaryVector {
     popcount_total: u32 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.words.len > 0) allocator.free(_.words);
+        if (_.words.len > 0) unsafe { allocator.free(_.words); }
     }
 
     pub fn byteSize(): usize {
@@ -441,7 +441,7 @@ pub struct BinaryVector {
 
     pub fn clone(allocator: std.mem.Allocator): !BinaryVector {
         return BinaryVector{
-            words: try allocator.dupe(u64, _.words),
+            words: try unsafe { allocator.dupe(u64, _.words) },
             dim: _.dim,
             popcount_total: _.popcount_total,
         };
@@ -455,8 +455,8 @@ pub struct BinaryVector {
 pub fn quantizeBinary(allocator: std.mem.Allocator, vec: []const f64, threshold: f64): !BinaryVector {
     let dim = vec.len;
     let num_words = (dim + 63) / 64;
-    let words = try allocator.alloc(u64, num_words);
-    errdefer allocator.free(words);
+    let words = try unsafe { allocator.alloc(u64, num_words) };
+    errdefer { unsafe { allocator.free(words); } }
 
     let w: usize = 0;
     while (w < num_words) {
@@ -499,8 +499,8 @@ pub fn quantizeBinaryPerDimThresholds(
     if (vec.len != thresholds.len) return error.DimensionMismatch;
     let dim = vec.len;
     let num_words = (dim + 63) / 64;
-    let words = try allocator.alloc(u64, num_words);
-    errdefer allocator.free(words);
+    let words = try unsafe { allocator.alloc(u64, num_words) };
+    errdefer { unsafe { allocator.free(words); } }
 
     let w: usize = 0;
     while (w < num_words) {
@@ -564,7 +564,7 @@ pub fn jaccardBinarySimilarity(a: BinaryVector, b: BinaryVector): !f64 {
 }
 
 pub fn reconstructFromBinary(allocator: std.mem.Allocator, bv: BinaryVector, scale: f64): ![]f64 {
-    let out = try allocator.alloc(f64, bv.dim);
+    let out = try unsafe { allocator.alloc(f64, bv.dim) };
     let i: usize = 0;
     while (i < bv.dim) {
         out[i] = if (bv.getBit(i)) scale else -scale;
@@ -590,7 +590,7 @@ pub fn truncateMatryoshka(
     if (renormalize) {
         return try normalizeVector(allocator, prefix);
     }
-    return try allocator.dupe(f64, prefix);
+    return try unsafe { allocator.dupe(f64, prefix) };
 }
 
 pub fn truncateMatryoshkaBatch(
@@ -599,12 +599,12 @@ pub fn truncateMatryoshkaBatch(
     target_dim: usize,
     renormalize: bool,
 ): ![][]f64 {
-    let out = try allocator.alloc([]f64, vectors.len);
+    let out = try unsafe { allocator.alloc([]f64, vectors.len) };
     let built: usize = 0;
     errdefer {
         let k: usize = 0;
-        while (k < built) { allocator.free(out[k]); k += 1; }
-        allocator.free(out);
+        while (k < built) { unsafe { allocator.free(out[k]); } k += 1; }
+        unsafe { allocator.free(out); }
     }
     while (built < vectors.len) {
         out[built] = try truncateMatryoshka(allocator, vectors[built], target_dim, renormalize);
@@ -628,13 +628,13 @@ pub fn evaluateMatryoshkaRetention(
 ): !f64 {
     if (candidates.len == 0) return 1.0;
     let trunc_q = try truncateMatryoshka(allocator, query, target_dim, true);
-    defer allocator.free(trunc_q);
+    defer { unsafe { allocator.free(trunc_q); } }
 
     let total_err: f64 = 0.0;
     for (cand of candidates) {
         let full_sim = try cosineSimilarity(query, cand);
         let trunc_c = try truncateMatryoshka(allocator, cand, target_dim, true);
-        defer allocator.free(trunc_c);
+        defer { unsafe { allocator.free(trunc_c); } }
         let trunc_sim = try cosineSimilarity(trunc_q, trunc_c);
         total_err += @abs(full_sim - trunc_sim);
     }
@@ -666,10 +666,10 @@ pub struct KMeansResult {
     converged: bool = false,
 
     pub fn deinit(*_) {
-        for (c of _.centroids) _.allocator.free(c);
-        _.allocator.free(_.centroids);
-        _.allocator.free(_.assignments);
-        _.allocator.free(_.cluster_sizes);
+        for (c of _.centroids) unsafe { _.allocator.free(c); }
+        unsafe { _.allocator.free(_.centroids); }
+        unsafe { _.allocator.free(_.assignments); }
+        unsafe { _.allocator.free(_.cluster_sizes); }
     }
 
     pub fn predictNearest(vec: []const f64): !usize {
@@ -710,22 +710,22 @@ pub fn kMeansCluster(
     let k = if (opts.k == 0) 1 else if (opts.k > vectors.len) vectors.len else opts.k;
     let rng = XorShift64.init(opts.seed);
 
-    let centroids = try allocator.alloc([]f64, k);
+    let centroids = try unsafe { allocator.alloc([]f64, k) };
     let init_built: usize = 0;
     errdefer {
         let ci: usize = 0;
-        while (ci < init_built) { allocator.free(centroids[ci]); ci += 1; }
-        allocator.free(centroids);
+        while (ci < init_built) { unsafe { allocator.free(centroids[ci]); } ci += 1; }
+        unsafe { allocator.free(centroids); }
     }
 
     if (opts.use_kmeans_plus_plus) {
         // K-Means++ seeding: first centroid uniform, subsequent proportional to D(x)^2
         let first_idx = rng.nextIndex(vectors.len);
-        centroids[0] = try allocator.dupe(f64, vectors[first_idx]);
+        centroids[0] = try unsafe { allocator.dupe(f64, vectors[first_idx]) };
         init_built = 1;
 
-        let min_dists = try allocator.alloc(f64, vectors.len);
-        defer allocator.free(min_dists);
+        let min_dists = try unsafe { allocator.alloc(f64, vectors.len) };
+        defer { unsafe { allocator.free(min_dists); } }
         let vi: usize = 0;
         while (vi < vectors.len) {
             min_dists[vi] = try squaredL2Distance(vectors[vi], centroids[0]);
@@ -751,7 +751,7 @@ pub fn kMeansCluster(
                 }
             }
 
-            centroids[init_built] = try allocator.dupe(f64, vectors[chosen_idx]);
+            centroids[init_built] = try unsafe { allocator.dupe(f64, vectors[chosen_idx]) };
             let new_c = centroids[init_built];
             init_built += 1;
 
@@ -765,18 +765,18 @@ pub fn kMeansCluster(
     } else {
         while (init_built < k) {
             let pick = (init_built * vectors.len) / k;
-            centroids[init_built] = try allocator.dupe(f64, vectors[pick]);
+            centroids[init_built] = try unsafe { allocator.dupe(f64, vectors[pick]) };
             init_built += 1;
         }
     }
 
-    let assignments = try allocator.alloc(usize, vectors.len);
-    errdefer allocator.free(assignments);
-    let cluster_sizes = try allocator.alloc(usize, k);
-    errdefer allocator.free(cluster_sizes);
+    let assignments = try unsafe { allocator.alloc(usize, vectors.len) };
+    errdefer { unsafe { allocator.free(assignments); } }
+    let cluster_sizes = try unsafe { allocator.alloc(usize, k) };
+    errdefer { unsafe { allocator.free(cluster_sizes); } }
 
-    let accum = try allocator.alloc(f64, k * dim);
-    defer allocator.free(accum);
+    let accum = try unsafe { allocator.alloc(f64, k * dim) };
+    defer { unsafe { allocator.free(accum); } }
 
     let inertia: f64 = 0.0;
     let converged = false;
@@ -885,7 +885,7 @@ pub struct PqCode {
     codes: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.codes.len > 0) allocator.free(_.codes);
+        if (_.codes.len > 0) unsafe { allocator.free(_.codes); }
     }
 
     pub fn byteSize(): usize {
@@ -893,7 +893,7 @@ pub struct PqCode {
     }
 
     pub fn clone(allocator: std.mem.Allocator): !PqCode {
-        return PqCode{ codes: try allocator.dupe(u8, _.codes) };
+        return PqCode{ codes: try unsafe { allocator.dupe(u8, _.codes) } };
     }
 }
 
@@ -904,7 +904,7 @@ pub struct PqDistanceTable {
     table: []f64,
 
     pub fn deinit(*_) {
-        if (_.table.len > 0) _.allocator.free(_.table);
+        if (_.table.len > 0) unsafe { _.allocator.free(_.table); }
     }
 
     pub fn lookup(subspace: usize, code: u8): f64 {
@@ -944,7 +944,7 @@ pub struct PqCodebook {
     }
 
     pub fn deinit(*_) {
-        if (_.centroids.len > 0) _.allocator.free(_.centroids);
+        if (_.centroids.len > 0) unsafe { _.allocator.free(_.centroids); }
         _.trained = false;
     }
 
@@ -962,12 +962,12 @@ pub struct PqCodebook {
         let k_req = if (config.centroids_per_subspace == 0) 1 else if (config.centroids_per_subspace > 256) 256 else config.centroids_per_subspace;
         let k_eff = if (k_req > vectors.len) vectors.len else k_req;
 
-        if (_.centroids.len > 0) _.allocator.free(_.centroids);
-        let flat_centroids = try _.allocator.alloc(f64, m * k_eff * dsub);
-        errdefer _.allocator.free(flat_centroids);
+        if (_.centroids.len > 0) unsafe { _.allocator.free(_.centroids); }
+        let flat_centroids = try unsafe { _.allocator.alloc(f64, m * k_eff * dsub) };
+        errdefer { unsafe { _.allocator.free(flat_centroids); } }
 
-        let sub_views = try _.allocator.alloc([]const f64, vectors.len);
-        defer _.allocator.free(sub_views);
+        let sub_views = try unsafe { _.allocator.alloc([]const f64, vectors.len) };
+        defer { unsafe { _.allocator.free(sub_views); } }
 
         let sub: usize = 0;
         while (sub < m) {
@@ -1017,8 +1017,8 @@ pub struct PqCodebook {
         if (!_.trained) return error.CodebookNotTrained;
         if (vec.len != _.dim) return error.DimensionMismatch;
 
-        let codes = try allocator.alloc(u8, _.num_subspaces);
-        errdefer allocator.free(codes);
+        let codes = try unsafe { allocator.alloc(u8, _.num_subspaces) };
+        errdefer { unsafe { allocator.free(codes); } }
 
         let m: usize = 0;
         while (m < _.num_subspaces) {
@@ -1046,8 +1046,8 @@ pub struct PqCodebook {
         if (!_.trained) return error.CodebookNotTrained;
         if (pq_code.codes.len != _.num_subspaces) return error.DimensionMismatch;
 
-        let out = try allocator.alloc(f64, _.dim);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc(f64, _.dim) };
+        errdefer { unsafe { allocator.free(out); } }
 
         let m: usize = 0;
         while (m < _.num_subspaces) {
@@ -1072,8 +1072,8 @@ pub struct PqCodebook {
         if (!_.trained) return error.CodebookNotTrained;
         if (query.len != _.dim) return error.DimensionMismatch;
 
-        let table = try allocator.alloc(f64, _.num_subspaces * _.centroids_per_subspace);
-        errdefer allocator.free(table);
+        let table = try unsafe { allocator.alloc(f64, _.num_subspaces * _.centroids_per_subspace) };
+        errdefer { unsafe { allocator.free(table); } }
 
         let m: usize = 0;
         while (m < _.num_subspaces) {
@@ -1167,7 +1167,7 @@ pub struct ScalarQuantizedEntry {
     qvec: QuantizedVectorI8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.id.len > 0) allocator.free(_.id);
+        if (_.id.len > 0) unsafe { allocator.free(_.id); }
         _.qvec.deinit(allocator);
     }
 }
@@ -1210,7 +1210,7 @@ pub struct ScalarQuantizedIndex {
             let qv = try _.quantizer.quantize(_.allocator, vectors[k]);
             errdefer qv.deinit(_.allocator);
             try _.entries.append(_.allocator, ScalarQuantizedEntry{
-                id: try _.allocator.dupe(u8, ids[k]),
+                id: try unsafe { _.allocator.dupe(u8, ids[k]) },
                 qvec: qv,
             });
             k += 1;
@@ -1221,7 +1221,7 @@ pub struct ScalarQuantizedIndex {
         let qv = try _.quantizer.quantize(_.allocator, vec);
         errdefer qv.deinit(_.allocator);
         try _.entries.append(_.allocator, ScalarQuantizedEntry{
-            id: try _.allocator.dupe(u8, id),
+            id: try unsafe { _.allocator.dupe(u8, id) },
             qvec: qv,
         });
     }
@@ -1242,13 +1242,13 @@ pub struct ScalarQuantizedIndex {
         top_k: usize,
     ): ![]QuantizedSearchHit {
         if (_.entries.items.len == 0 || top_k == 0) {
-            return try allocator.alloc(QuantizedSearchHit, 0);
+            return try unsafe { allocator.alloc(QuantizedSearchHit, 0) };
         }
         let q_quant = try _.quantizer.quantize(allocator, query);
         defer q_quant.deinit(allocator);
 
-        let all = try allocator.alloc(QuantizedSearchHit, _.entries.items.len);
-        defer allocator.free(all);
+        let all = try unsafe { allocator.alloc(QuantizedSearchHit, _.entries.items.len) };
+        defer { unsafe { allocator.free(all); } }
 
         let i: usize = 0;
         while (i < _.entries.items.len) {
@@ -1265,7 +1265,7 @@ pub struct ScalarQuantizedIndex {
 
         sortHitsDescending(all);
         let limit = if (top_k < all.len) top_k else all.len;
-        let out = try allocator.alloc(QuantizedSearchHit, limit);
+        let out = try unsafe { allocator.alloc(QuantizedSearchHit, limit) };
         let k: usize = 0;
         while (k < limit) {
             out[k] = all[k];
@@ -1281,9 +1281,9 @@ pub struct BinaryQuantizedEntry {
     raw_vec: ([]f64)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.id.len > 0) allocator.free(_.id);
+        if (_.id.len > 0) unsafe { allocator.free(_.id); }
         _.bvec.deinit(allocator);
-        if (rv := _.raw_vec) allocator.free(rv);
+        if (rv := _.raw_vec) unsafe { allocator.free(rv); }
     }
 }
 
@@ -1313,9 +1313,9 @@ pub struct BinaryQuantizedIndex {
     pub fn add(*_, id: string, vec: []const f64): !void {
         let bv = try quantizeBinary(_.allocator, vec, _.threshold);
         errdefer bv.deinit(_.allocator);
-        let raw_opt: ([]f64)? = if (_.keep_raw_for_rescore) try _.allocator.dupe(f64, vec) else null;
+        let raw_opt: ([]f64)? = if (_.keep_raw_for_rescore) try unsafe { _.allocator.dupe(f64, vec) } else null;
         try _.entries.append(_.allocator, BinaryQuantizedEntry{
-            id: try _.allocator.dupe(u8, id),
+            id: try unsafe { _.allocator.dupe(u8, id) },
             bvec: bv,
             raw_vec: raw_opt,
         });
@@ -1332,13 +1332,13 @@ pub struct BinaryQuantizedIndex {
         oversample_factor: usize,
     ): ![]QuantizedSearchHit {
         if (_.entries.items.len == 0 || top_k == 0) {
-            return try allocator.alloc(QuantizedSearchHit, 0);
+            return try unsafe { allocator.alloc(QuantizedSearchHit, 0) };
         }
         let q_bin = try quantizeBinary(allocator, query, _.threshold);
         defer q_bin.deinit(allocator);
 
-        let all = try allocator.alloc(QuantizedSearchHit, _.entries.items.len);
-        defer allocator.free(all);
+        let all = try unsafe { allocator.alloc(QuantizedSearchHit, _.entries.items.len) };
+        defer { unsafe { allocator.free(all); } }
 
         let i: usize = 0;
         while (i < _.entries.items.len) {
@@ -1376,7 +1376,7 @@ pub struct BinaryQuantizedIndex {
         }
 
         let limit = if (top_k < shortlist_len) top_k else shortlist_len;
-        let out = try allocator.alloc(QuantizedSearchHit, limit);
+        let out = try unsafe { allocator.alloc(QuantizedSearchHit, limit) };
         let k: usize = 0;
         while (k < limit) {
             out[k] = all[k];
@@ -1391,7 +1391,7 @@ pub struct ProductQuantizedEntry {
     code: PqCode,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.id.len > 0) allocator.free(_.id);
+        if (_.id.len > 0) unsafe { allocator.free(_.id); }
         _.code.deinit(allocator);
     }
 }
@@ -1439,7 +1439,7 @@ pub struct ProductQuantizedIndex {
             let code = try _.codebook.encode(_.allocator, vectors[k]);
             errdefer code.deinit(_.allocator);
             try _.entries.append(_.allocator, ProductQuantizedEntry{
-                id: try _.allocator.dupe(u8, ids[k]),
+                id: try unsafe { _.allocator.dupe(u8, ids[k]) },
                 code: code,
             });
             k += 1;
@@ -1452,13 +1452,13 @@ pub struct ProductQuantizedIndex {
         top_k: usize,
     ): ![]QuantizedSearchHit {
         if (_.entries.items.len == 0 || top_k == 0) {
-            return try allocator.alloc(QuantizedSearchHit, 0);
+            return try unsafe { allocator.alloc(QuantizedSearchHit, 0) };
         }
         let adc_table = try _.codebook.buildAsymmetricDistanceTable(allocator, query);
         defer adc_table.deinit();
 
-        let all = try allocator.alloc(QuantizedSearchHit, _.entries.items.len);
-        defer allocator.free(all);
+        let all = try unsafe { allocator.alloc(QuantizedSearchHit, _.entries.items.len) };
+        defer { unsafe { allocator.free(all); } }
 
         let i: usize = 0;
         while (i < _.entries.items.len) {
@@ -1475,7 +1475,7 @@ pub struct ProductQuantizedIndex {
 
         sortHitsDescending(all);
         let limit = if (top_k < all.len) top_k else all.len;
-        let out = try allocator.alloc(QuantizedSearchHit, limit);
+        let out = try unsafe { allocator.alloc(QuantizedSearchHit, limit) };
         let k: usize = 0;
         while (k < limit) {
             out[k] = all[k];
@@ -1500,7 +1500,7 @@ pub struct IvfPartition {
     codes: std.ArrayListUnmanaged(PqCode) = std.ArrayListUnmanaged(PqCode).empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (id of _.ids.items) allocator.free(id);
+        for (id of _.ids.items) unsafe { allocator.free(id); }
         _.ids.deinit(allocator);
         let i: usize = 0;
         while (i < _.codes.items.len) {
@@ -1527,14 +1527,14 @@ pub struct IvfPqIndex {
     }
 
     pub fn deinit(*_) {
-        for (c of _.coarse_centroids) _.allocator.free(c);
-        if (_.coarse_centroids.len > 0) _.allocator.free(_.coarse_centroids);
+        for (c of _.coarse_centroids) unsafe { _.allocator.free(c); }
+        if (_.coarse_centroids.len > 0) unsafe { _.allocator.free(_.coarse_centroids); }
         let i: usize = 0;
         while (i < _.partitions.len) {
             _.partitions[i].deinit(_.allocator);
             i += 1;
         }
-        if (_.partitions.len > 0) _.allocator.free(_.partitions);
+        if (_.partitions.len > 0) unsafe { _.allocator.free(_.partitions); }
         _.codebook.deinit();
         _.trained = false;
     }
@@ -1558,18 +1558,18 @@ pub struct IvfPqIndex {
         defer km.deinit();
 
         // Compute residuals (x - coarse_centroid[assignment])
-        let residuals = try _.allocator.alloc([]f64, vectors.len);
+        let residuals = try unsafe { _.allocator.alloc([]f64, vectors.len) };
         let res_built: usize = 0;
         defer {
             let r: usize = 0;
-            while (r < res_built) { _.allocator.free(residuals[r]); r += 1; }
-            _.allocator.free(residuals);
+            while (r < res_built) { unsafe { _.allocator.free(residuals[r]); } r += 1; }
+            unsafe { _.allocator.free(residuals); }
         }
-        let res_views = try _.allocator.alloc([]const f64, vectors.len);
-        defer _.allocator.free(res_views);
+        let res_views = try unsafe { _.allocator.alloc([]const f64, vectors.len) };
+        defer { unsafe { _.allocator.free(res_views); } }
 
         while (res_built < vectors.len) {
-            let rv = try _.allocator.alloc(f64, dim);
+            let rv = try unsafe { _.allocator.alloc(f64, dim) };
             let c_idx = km.assignments[res_built];
             let d: usize = 0;
             while (d < dim) {
@@ -1584,19 +1584,19 @@ pub struct IvfPqIndex {
         try _.codebook.train(res_views, pq_config);
 
         // Save coarse centroids
-        let saved_c = try _.allocator.alloc([]f64, km.k);
+        let saved_c = try unsafe { _.allocator.alloc([]f64, km.k) };
         let sc: usize = 0;
         errdefer {
             let j: usize = 0;
-            while (j < sc) { _.allocator.free(saved_c[j]); j += 1; }
-            _.allocator.free(saved_c);
+            while (j < sc) { unsafe { _.allocator.free(saved_c[j]); } j += 1; }
+            unsafe { _.allocator.free(saved_c); }
         }
         while (sc < km.k) {
-            saved_c[sc] = try _.allocator.dupe(f64, km.centroids[sc]);
+            saved_c[sc] = try unsafe { _.allocator.dupe(f64, km.centroids[sc]) };
             sc += 1;
         }
 
-        let parts = try _.allocator.alloc(IvfPartition, km.k);
+        let parts = try unsafe { _.allocator.alloc(IvfPartition, km.k) };
         let pi: usize = 0;
         while (pi < km.k) {
             parts[pi] = IvfPartition{};
@@ -1608,7 +1608,7 @@ pub struct IvfPqIndex {
             let list_id = km.assignments[vi];
             let code = try _.codebook.encode(_.allocator, residuals[vi]);
             errdefer code.deinit(_.allocator);
-            try parts[list_id].ids.append(_.allocator, try _.allocator.dupe(u8, ids[vi]));
+            try parts[list_id].ids.append(_.allocator, try unsafe { _.allocator.dupe(u8, ids[vi]) });
             try parts[list_id].codes.append(_.allocator, code);
             vi += 1;
         }
@@ -1626,13 +1626,13 @@ pub struct IvfPqIndex {
         nprobe: usize,
     ): ![]QuantizedSearchHit {
         if (!_.trained || _.partitions.len == 0 || top_k == 0) {
-            return try allocator.alloc(QuantizedSearchHit, 0);
+            return try unsafe { allocator.alloc(QuantizedSearchHit, 0) };
         }
         if (query.len != _.dim) return error.DimensionMismatch;
 
         // Rank coarse centroids by distance to query
-        let list_scores = try allocator.alloc(QuantizedSearchHit, _.coarse_centroids.len);
-        defer allocator.free(list_scores);
+        let list_scores = try unsafe { allocator.alloc(QuantizedSearchHit, _.coarse_centroids.len) };
+        defer { unsafe { allocator.free(list_scores); } }
 
         let c: usize = 0;
         while (c < _.coarse_centroids.len) {
@@ -1651,8 +1651,8 @@ pub struct IvfPqIndex {
         let candidates: std.ArrayListUnmanaged(QuantizedSearchHit) = std.ArrayListUnmanaged(QuantizedSearchHit).empty;
         defer candidates.deinit(allocator);
 
-        let q_res = try allocator.alloc(f64, _.dim);
-        defer allocator.free(q_res);
+        let q_res = try unsafe { allocator.alloc(f64, _.dim) };
+        defer { unsafe { allocator.free(q_res); } }
 
         let p: usize = 0;
         while (p < probes) {
@@ -1684,7 +1684,7 @@ pub struct IvfPqIndex {
 
         sortHitsDescending(candidates.items);
         let limit = if (top_k < candidates.items.len) top_k else candidates.items.len;
-        let out = try allocator.alloc(QuantizedSearchHit, limit);
+        let out = try unsafe { allocator.alloc(QuantizedSearchHit, limit) };
         let k: usize = 0;
         while (k < limit) {
             out[k] = candidates.items[k];
@@ -1723,7 +1723,7 @@ pub fn evaluateScalarQuantizerQuality(
         let qv = try quantizer.quantize(allocator, v);
         defer qv.deinit(allocator);
         let recon = try quantizer.dequantize(allocator, qv);
-        defer allocator.free(recon);
+        defer { unsafe { allocator.free(recon); } }
 
         sum_mse += try vectorMeanSquareError(v, recon);
         sum_sqnr += try signalToQuantizationNoiseRatioDb(v, recon);

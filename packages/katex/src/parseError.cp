@@ -1,6 +1,8 @@
 // KaTeX ParseError
 // Ported from src/ParseError.ts
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SourceLocation } from "./sourceLocation.cp";
 import { Token } from "./token.cp";
 import { ErrorCode } from "./types.cp";
@@ -15,7 +17,7 @@ pub struct ParseErrorInfo {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.ownedMessage && _.message.len > 0) {
-            allocator.free(_.message);
+            unsafe { allocator.free(_.message); }
             _.message = "";
             _.ownedMessage = false;
         }
@@ -27,11 +29,10 @@ pub struct ParseErrorInfo {
         rawMessage: []const u8,
         loc: SourceLocation?,
     ): !ParseErrorInfo {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
-        try out.appendSlice(allocator, "KaTeX parse error: ");
-        try out.appendSlice(allocator, rawMessage);
+        try out.appendSlice("KaTeX parse error: ");
+        try out.appendSlice(rawMessage);
 
         let pos: usize? = null;
         let len: usize = 0;
@@ -45,33 +46,33 @@ pub struct ParseErrorInfo {
 
             let posBuf: [32]u8 = undefined;
             const posStr = try std.fmt.bufPrint(&posBuf, " at position {d}: ", .{start + 1});
-            try out.appendSlice(allocator, posStr);
+            try out.appendSlice(posStr);
 
             // Context window around error position (up to 15 bytes before/after)
             const ctxStart = if (start > 15) start - 15 else 0;
             const ctxEnd = if (end + 15 < input.len) end + 15 else input.len;
 
             if (ctxStart > 0) {
-                try out.appendSlice(allocator, "...");
+                try out.appendSlice("...");
             }
             if (ctxStart < start) {
-                try out.appendSlice(allocator, input[ctxStart..start]);
+                try out.appendSlice(input[ctxStart..start]);
             }
             // Underline the offending span with combining low line or markers
-            try out.appendSlice(allocator, "»");
+            try out.appendSlice("»");
             if (start < end) {
-                try out.appendSlice(allocator, input[start..end]);
+                try out.appendSlice(input[start..end]);
             }
-            try out.appendSlice(allocator, "«");
+            try out.appendSlice("«");
             if (end < ctxEnd) {
-                try out.appendSlice(allocator, input[end..ctxEnd]);
+                try out.appendSlice(input[end..ctxEnd]);
             }
             if (ctxEnd < input.len) {
-                try out.appendSlice(allocator, "...");
+                try out.appendSlice("...");
             }
         }
 
-        const msg = try out.toOwnedSlice(allocator);
+        const msg = try out.toOwnedSlice();
         return ParseErrorInfo{
             code: code,
             rawMessage: rawMessage,

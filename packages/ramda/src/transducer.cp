@@ -259,8 +259,8 @@ pub fn transduce(
     init_acc: Acc,
     list: []const RValue,
 ): Acc! {
-    let states = try alloc.alloc(StageState, ops.len);
-    defer alloc.free(states);
+    let states = try unsafe { alloc.alloc(StageState, ops.len) };
+    defer { unsafe { alloc.free(states); } }
     let s: usize = 0;
     while (s < ops.len) : (s += 1) {
         states[s] = StageState{};
@@ -289,8 +289,8 @@ pub fn transduceV(
     init_acc: RValue,
     list: []const RValue,
 ): RValue! {
-    let states = try alloc.alloc(StageState, ops.len);
-    defer alloc.free(states);
+    let states = try unsafe { alloc.alloc(StageState, ops.len) };
+    defer { unsafe { alloc.free(states); } }
     let s: usize = 0;
     while (s < ops.len) : (s += 1) {
         states[s] = StageState{};
@@ -519,8 +519,8 @@ pub fn into(alloc: std.mem.Allocator, accumulator: RValue, ops: []const Transduc
     switch (accumulator.tag) {
         .List => {
             const added = try intoList(alloc, ops, list);
-            defer alloc.free(added);
-            let out = try alloc.alloc(RValue, accumulator.list_v.len + added.len);
+            defer { unsafe { alloc.free(added); } }
+            let out = try unsafe { alloc.alloc(RValue, accumulator.list_v.len + added.len) };
             let i: usize = 0;
             while (i < accumulator.list_v.len) : (i += 1) {
                 out[i] = accumulator.list_v[i];
@@ -533,8 +533,8 @@ pub fn into(alloc: std.mem.Allocator, accumulator: RValue, ops: []const Transduc
         },
         .Str => {
             const added = try intoStr(alloc, ops, list);
-            defer alloc.free(added);
-            let out = try alloc.alloc(u8, accumulator.str_v.len + added.len);
+            defer { unsafe { alloc.free(added); } }
+            let out = try unsafe { alloc.alloc(u8, accumulator.str_v.len + added.len) };
             std.mem.copyForwards(u8, out[0..accumulator.str_v.len], accumulator.str_v);
             std.mem.copyForwards(u8, out[accumulator.str_v.len..], added);
             return RValue.fromStr(out);
@@ -554,7 +554,7 @@ pub fn into(alloc: std.mem.Allocator, accumulator: RValue, ops: []const Transduc
 
 /// Composes two slices of `TransducerOp` into a single combined pipeline (`R.compose` for transducers).
 pub fn composeXf(alloc: std.mem.Allocator, first: []const TransducerOp, second: []const TransducerOp): ([]TransducerOp)! {
-    let out = try alloc.alloc(TransducerOp, first.len + second.len);
+    let out = try unsafe { alloc.alloc(TransducerOp, first.len + second.len) };
     let i: usize = 0;
     while (i < first.len) : (i += 1) {
         out[i] = first[i];

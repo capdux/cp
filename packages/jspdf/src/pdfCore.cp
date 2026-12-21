@@ -93,8 +93,8 @@ pub struct VfsEntry {
     content: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.filename.len > 0) alloc.free(_.filename);
-        if (_.content.len > 0) alloc.free(_.content);
+        if (_.filename.len > 0) unsafe { alloc.free(_.filename); }
+        if (_.content.len > 0) unsafe { alloc.free(_.content); }
     }
 }
 
@@ -105,7 +105,7 @@ pub struct RegisteredGState {
     object_number: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
     }
 }
 
@@ -139,7 +139,7 @@ pub struct PdfObjectWriter {
         const obj_num = _.object_count;
         try _.offsets.append(alloc, _.buf.items.len);
         const hdr = try std.fmt.allocPrint(alloc, "{d} 0 obj\n", .{obj_num});
-        defer alloc.free(hdr);
+        defer { unsafe { alloc.free(hdr); } }
         try _.buf.appendSlice(alloc, hdr);
         return obj_num;
     }
@@ -154,7 +154,7 @@ pub struct PdfObjectWriter {
         }
         _.offsets.items[obj_num - 1] = _.buf.items.len;
         const hdr = try std.fmt.allocPrint(alloc, "{d} 0 obj\n", .{obj_num});
-        defer alloc.free(hdr);
+        defer { unsafe { alloc.free(hdr); } }
         try _.buf.appendSlice(alloc, hdr);
     }
 
@@ -178,14 +178,14 @@ pub struct PdfObjectWriter {
         const xref_offset = _.buf.items.len;
         const total_entries = _.object_count + 1;
         const xref_hdr = try std.fmt.allocPrint(alloc, "xref\n0 {d}\n0000000000 65535 f \n", .{total_entries});
-        defer alloc.free(xref_hdr);
+        defer { unsafe { alloc.free(xref_hdr); } }
         try _.buf.appendSlice(alloc, xref_hdr);
 
         let i: usize = 0;
         while (i < _.object_count) {
             const off = if (i < _.offsets.items.len) _.offsets.items[i] else 0;
             const entry = try std.fmt.allocPrint(alloc, "{d:0>10} 00000 n \n", .{off});
-            defer alloc.free(entry);
+            defer { unsafe { alloc.free(entry); } }
             try _.buf.appendSlice(alloc, entry);
             i += 1;
         }
@@ -194,19 +194,19 @@ pub struct PdfObjectWriter {
         const size_s = try std.fmt.allocPrint(alloc, "/Size {d}\n/Root {d} 0 R\n/Info {d} 0 R\n", .{
             total_entries, root_obj, info_obj,
         });
-        defer alloc.free(size_s);
+        defer { unsafe { alloc.free(size_s); } }
         try _.buf.appendSlice(alloc, size_s);
 
         if (enc := encrypt_obj) {
             const enc_s = try std.fmt.allocPrint(alloc, "/Encrypt {d} 0 R\n", .{enc});
-            defer alloc.free(enc_s);
+            defer { unsafe { alloc.free(enc_s); } }
             try _.buf.appendSlice(alloc, enc_s);
         }
 
         const id_s = try std.fmt.allocPrint(alloc, "/ID [ <{s}> <{s}> ]\n>>\nstartxref\n{d}\n%%EOF\n", .{
             file_id_hex, file_id_hex, xref_offset,
         });
-        defer alloc.free(id_s);
+        defer { unsafe { alloc.free(id_s); } }
         try _.buf.appendSlice(alloc, id_s);
     }
 }
@@ -335,13 +335,13 @@ pub struct JsPDF {
         }
         _.vfs.deinit(_.alloc);
 
-        if (_.language.len > 0) _.alloc.free(_.language);
-        if (_.creation_date.len > 0) _.alloc.free(_.creation_date);
-        if (_.file_id.len > 0) _.alloc.free(_.file_id);
-        if (_.xmp_metadata.len > 0) _.alloc.free(_.xmp_metadata);
-        if (_.xmp_namespace_uri.len > 0) _.alloc.free(_.xmp_namespace_uri);
-        if (_.javascript.len > 0) _.alloc.free(_.javascript);
-        if (_.auto_print_mode.len > 0) _.alloc.free(_.auto_print_mode);
+        if (_.language.len > 0) unsafe { _.alloc.free(_.language); }
+        if (_.creation_date.len > 0) unsafe { _.alloc.free(_.creation_date); }
+        if (_.file_id.len > 0) unsafe { _.alloc.free(_.file_id); }
+        if (_.xmp_metadata.len > 0) unsafe { _.alloc.free(_.xmp_metadata); }
+        if (_.xmp_namespace_uri.len > 0) unsafe { _.alloc.free(_.xmp_namespace_uri); }
+        if (_.javascript.len > 0) unsafe { _.alloc.free(_.javascript); }
+        if (_.auto_print_mode.len > 0) unsafe { _.alloc.free(_.auto_print_mode); }
     }
 
     // -----------------------------------------------------------------------
@@ -502,8 +502,8 @@ pub struct JsPDF {
         if (opts.max_width > 0.0) {
             const wrapped = try _.fonts.splitTextToSize(_.alloc, content, opts.max_width, _.scale_factor);
             defer {
-                for (l of wrapped) _.alloc.free(l);
-                _.alloc.free(wrapped);
+                for (l of wrapped) unsafe { _.alloc.free(l); }
+                unsafe { _.alloc.free(wrapped); }
             }
             const lh_user = _.fonts.getFontSize() * opts.line_height_factor / _.scale_factor;
             let idx: usize = 0;
@@ -566,40 +566,40 @@ pub struct JsPDF {
         const py = transformY(y, page.height_pt, _.scale_factor) - baseline_offset_pt;
 
         const esc = try pdfEscape(_.alloc, text_line);
-        defer _.alloc.free(esc);
+        defer { unsafe { _.alloc.free(esc); } }
 
         let stream = &page.content;
         try stream.appendSlice(_.alloc, "BT\n");
 
         // Font & size
         const tf_s = try std.fmt.allocPrint(_.alloc, "/{s} {d:.2} Tf\n", .{ font.id, font_size });
-        defer _.alloc.free(tf_s);
+        defer { unsafe { _.alloc.free(tf_s); } }
         try stream.appendSlice(_.alloc, tf_s);
 
         // Text color
         const tc_op = try _.graphics.state.text_color.toPdfOperator(_.alloc, false);
-        defer _.alloc.free(tc_op);
+        defer { unsafe { _.alloc.free(tc_op); } }
         try stream.appendSlice(_.alloc, tc_op);
         try stream.append(_.alloc, '\n');
 
         // Optional rendering mode
         if (opts.rendering_mode != .Fill) {
             const tr_s = try std.fmt.allocPrint(_.alloc, "{d} Tr\n", .{opts.rendering_mode.pdfCode()});
-            defer _.alloc.free(tr_s);
+            defer { unsafe { _.alloc.free(tr_s); } }
             try stream.appendSlice(_.alloc, tr_s);
         }
 
         // Optional character spacing
         if (@abs(opts.char_space) > 1e-6) {
             const tc_s = try std.fmt.allocPrint(_.alloc, "{d:.3} Tc\n", .{opts.char_space * _.scale_factor});
-            defer _.alloc.free(tc_s);
+            defer { unsafe { _.alloc.free(tc_s); } }
             try stream.appendSlice(_.alloc, tc_s);
         }
 
         // Optional horizontal scaling
         if (@abs(opts.horizontal_scale - 1.0) > 1e-6) {
             const tz_s = try std.fmt.allocPrint(_.alloc, "{d:.2} Tz\n", .{opts.horizontal_scale * 100.0});
-            defer _.alloc.free(tz_s);
+            defer { unsafe { _.alloc.free(tz_s); } }
             try stream.appendSlice(_.alloc, tz_s);
         }
 
@@ -611,11 +611,11 @@ pub struct JsPDF {
             const tm_s = try std.fmt.allocPrint(_.alloc, "{d:.5} {d:.5} {d:.5} {d:.5} {d:.2} {d:.2} Tm\n", .{
                 c, s, -s, c, px, py,
             });
-            defer _.alloc.free(tm_s);
+            defer { unsafe { _.alloc.free(tm_s); } }
             try stream.appendSlice(_.alloc, tm_s);
         } else {
             const td_s = try std.fmt.allocPrint(_.alloc, "{d:.2} {d:.2} Td\n", .{ px, py });
-            defer _.alloc.free(td_s);
+            defer { unsafe { _.alloc.free(td_s); } }
             try stream.appendSlice(_.alloc, td_s);
         }
 
@@ -682,7 +682,7 @@ pub struct JsPDF {
             }
         }
         const id = try std.fmt.allocPrint(_.alloc, "GS{d}", .{_.gstates.items.len + 1});
-        errdefer _.alloc.free(id);
+        errdefer { unsafe { _.alloc.free(id); } }
         try _.gstates.append(_.alloc, .{ .id = id, .state = gs });
         try _.graphics.applyGStateRef(_.alloc, _.currentPageStream(), id);
     }
@@ -800,14 +800,14 @@ pub struct JsPDF {
             "q\n{d:.2} 0 0 {d:.2} {d:.2} {d:.2} cm\n/I{d} Do\nQ\n",
             .{ pw, ph, px, py, resolved_idx },
         );
-        defer _.alloc.free(op);
+        defer { unsafe { _.alloc.free(op); } }
         try page.content.appendSlice(_.alloc, op);
     }
 
     /// Decode a base64 / data URI image using `cap:base64` and embed it at (x, y, w, h).
     pub fn addImageDataUri(*_, data_uri: []const u8, x: f64, y: f64, w: f64, h: f64, alias: []const u8): !void {
         const bytes = try decodeImageDataUri(_.alloc, data_uri);
-        defer _.alloc.free(bytes);
+        defer { unsafe { _.alloc.free(bytes); } }
         try _.addImage(bytes, x, y, w, h, alias);
     }
 
@@ -865,18 +865,18 @@ pub struct JsPDF {
     }
 
     pub fn setLanguage(*_, lang_code: []const u8): !void {
-        if (_.language.len > 0) _.alloc.free(_.language);
-        _.language = try _.alloc.dupe(u8, lang_code);
+        if (_.language.len > 0) unsafe { _.alloc.free(_.language); }
+        _.language = try unsafe { _.alloc.dupe(u8, lang_code) };
     }
 
     pub fn setCreationDate(*_, pdf_date: []const u8): !void {
-        if (_.creation_date.len > 0) _.alloc.free(_.creation_date);
-        _.creation_date = try _.alloc.dupe(u8, pdf_date);
+        if (_.creation_date.len > 0) unsafe { _.alloc.free(_.creation_date); }
+        _.creation_date = try unsafe { _.alloc.dupe(u8, pdf_date) };
     }
 
     pub fn setFileId(*_, hex_id: []const u8): !void {
-        if (_.file_id.len > 0) _.alloc.free(_.file_id);
-        _.file_id = try _.alloc.dupe(u8, hex_id);
+        if (_.file_id.len > 0) unsafe { _.alloc.free(_.file_id); }
+        _.file_id = try unsafe { _.alloc.dupe(u8, hex_id) };
     }
 
     pub fn getFileId(): []const u8 {
@@ -884,26 +884,26 @@ pub struct JsPDF {
     }
 
     pub fn addMetadata(*_, metadata: []const u8, namespace_uri: []const u8): !void {
-        if (_.xmp_metadata.len > 0) _.alloc.free(_.xmp_metadata);
-        if (_.xmp_namespace_uri.len > 0) _.alloc.free(_.xmp_namespace_uri);
-        _.xmp_metadata = try _.alloc.dupe(u8, metadata);
-        _.xmp_namespace_uri = try _.alloc.dupe(u8, if (namespace_uri.len > 0) namespace_uri else "http://jspdf.default.namespaceuri/");
+        if (_.xmp_metadata.len > 0) unsafe { _.alloc.free(_.xmp_metadata); }
+        if (_.xmp_namespace_uri.len > 0) unsafe { _.alloc.free(_.xmp_namespace_uri); }
+        _.xmp_metadata = try unsafe { _.alloc.dupe(u8, metadata) };
+        _.xmp_namespace_uri = try unsafe { _.alloc.dupe(u8, if (namespace_uri.len > 0) namespace_uri else "http://jspdf.default.namespaceuri/") };
     }
 
     pub fn addJS(*_, script: []const u8): !void {
-        if (_.javascript.len > 0) _.alloc.free(_.javascript);
-        _.javascript = try _.alloc.dupe(u8, script);
+        if (_.javascript.len > 0) unsafe { _.alloc.free(_.javascript); }
+        _.javascript = try unsafe { _.alloc.dupe(u8, script) };
     }
 
     pub fn autoPrint(*_, variant: []const u8): !void {
-        if (_.auto_print_mode.len > 0) _.alloc.free(_.auto_print_mode);
-        _.auto_print_mode = try _.alloc.dupe(u8, if (variant.len > 0) variant else "non-conform");
+        if (_.auto_print_mode.len > 0) unsafe { _.alloc.free(_.auto_print_mode); }
+        _.auto_print_mode = try unsafe { _.alloc.dupe(u8, if (variant.len > 0) variant else "non-conform") };
     }
 
     /// Replace all occurrences of `placeholder` (e.g. `"{total_pages}"`) across all page streams with actual page count.
     pub fn putTotalPages(*_, placeholder: []const u8): !void {
         const total_str = try std.fmt.allocPrint(_.alloc, "{d}", .{_.pages.items.len});
-        defer _.alloc.free(total_str);
+        defer { unsafe { _.alloc.free(total_str); } }
         let p: usize = 0;
         while (p < _.pages.items.len) {
             const content = _.pages.items[p].content.items;
@@ -921,15 +921,15 @@ pub struct JsPDF {
         let i: usize = 0;
         while (i < _.vfs.items.len) {
             if (std.mem.eql(u8, _.vfs.items[i].filename, filename)) {
-                _.alloc.free(_.vfs.items[i].content);
-                _.vfs.items[i].content = try _.alloc.dupe(u8, content);
+                unsafe { _.alloc.free(_.vfs.items[i].content); }
+                _.vfs.items[i].content = try unsafe { _.alloc.dupe(u8, content) };
                 return;
             }
             i += 1;
         }
-        const fn_copy = try _.alloc.dupe(u8, filename);
-        errdefer _.alloc.free(fn_copy);
-        const c_copy = try _.alloc.dupe(u8, content);
+        const fn_copy = try unsafe { _.alloc.dupe(u8, filename) };
+        errdefer { unsafe { _.alloc.free(fn_copy); } }
+        const c_copy = try unsafe { _.alloc.dupe(u8, content) };
         try _.vfs.append(_.alloc, .{ .filename = fn_copy, .content = c_copy });
     }
 
@@ -954,15 +954,15 @@ pub struct JsPDF {
         switch (format) {
             .RawBytes => return pdf_bytes,
             .Base64String => {
-                defer _.alloc.free(pdf_bytes);
+                defer { unsafe { _.alloc.free(pdf_bytes); } }
                 return encodeAlloc(_.alloc, pdf_bytes, Base64Variant.Standard) catch return JsPdfError.InvalidBase64;
             },
             .DataUriString => {
-                defer _.alloc.free(pdf_bytes);
+                defer { unsafe { _.alloc.free(pdf_bytes); } }
                 return encodeDataUri(_.alloc, "application/pdf;filename=generated.pdf", pdf_bytes);
             },
             .DataUrlString => {
-                defer _.alloc.free(pdf_bytes);
+                defer { unsafe { _.alloc.free(pdf_bytes); } }
                 return encodeDataUri(_.alloc, "application/pdf", pdf_bytes);
             },
         }
@@ -981,10 +981,10 @@ pub struct JsPDF {
         try writer.offsets.append(_.alloc, 0);
 
         // Reserve object numbers for pages + content streams
-        let page_obj_nums = try _.alloc.alloc(u32, _.pages.items.len);
-        defer _.alloc.free(page_obj_nums);
-        let page_heights = try _.alloc.alloc(f64, _.pages.items.len);
-        defer _.alloc.free(page_heights);
+        let page_obj_nums = try unsafe { _.alloc.alloc(u32, _.pages.items.len) };
+        defer { unsafe { _.alloc.free(page_obj_nums); } }
+        let page_heights = try unsafe { _.alloc.alloc(f64, _.pages.items.len) };
+        defer { unsafe { _.alloc.free(page_heights); } }
 
         let p: usize = 0;
         while (p < _.pages.items.len) {
@@ -1012,7 +1012,7 @@ pub struct JsPDF {
                     "<< /Type /Font /Subtype /Type1 /BaseFont /{s} /Encoding /{s} >>",
                     .{ f.postscript_name, f.encoding.asPdfName() },
                 );
-                defer _.alloc.free(dict);
+                defer { unsafe { _.alloc.free(dict); } }
                 try writer.writeRaw(_.alloc, dict);
                 try writer.endObject(_.alloc);
             }
@@ -1025,7 +1025,7 @@ pub struct JsPDF {
             const gs_obj = try writer.beginObject(_.alloc);
             _.gstates.items[gs_i].object_number = gs_obj;
             const dict = try _.gstates.items[gs_i].state.toPdfDict(_.alloc);
-            defer _.alloc.free(dict);
+            defer { unsafe { _.alloc.free(dict); } }
             try writer.writeRaw(_.alloc, dict);
             try writer.endObject(_.alloc);
             gs_i += 1;
@@ -1040,7 +1040,7 @@ pub struct JsPDF {
                 img.smask_object_number = sm_obj;
                 let sm_bytes: []const u8 = sm;
                 let enc_sm: ([]u8)? = null;
-                defer if (e := enc_sm) _.alloc.free(e);
+                defer if (e := enc_sm) unsafe { _.alloc.free(e); }
                 if (sec := _.security) {
                     enc_sm = try sec.encryptObject(_.alloc, sm_obj, sm);
                     sm_bytes = enc_sm.?;
@@ -1050,7 +1050,7 @@ pub struct JsPDF {
                     "<< /Type /XObject /Subtype /Image /Width {d} /Height {d} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {d} >>\nstream\n",
                     .{ img.width, img.height, sm_bytes.len },
                 );
-                defer _.alloc.free(sm_hdr);
+                defer { unsafe { _.alloc.free(sm_hdr); } }
                 try writer.writeRaw(_.alloc, sm_hdr);
                 try writer.writeRaw(_.alloc, sm_bytes);
                 try writer.writeRaw(_.alloc, "\nendstream");
@@ -1061,7 +1061,7 @@ pub struct JsPDF {
             img.object_number = img_obj;
             let img_bytes: []const u8 = img.data;
             let enc_img: ([]u8)? = null;
-            defer if (e := enc_img) _.alloc.free(e);
+            defer if (e := enc_img) unsafe { _.alloc.free(e); }
             if (sec := _.security) {
                 enc_img = try sec.encryptObject(_.alloc, img_obj, img.data);
                 img_bytes = enc_img.?;
@@ -1072,7 +1072,7 @@ pub struct JsPDF {
                     "<< /Type /XObject /Subtype /Image /Width {d} /Height {d} /ColorSpace {s} /BitsPerComponent {d} /Filter {s} /SMask {d} 0 R /Length {d} >>\nstream\n",
                     .{ img.width, img.height, img.color_space.pdfName(), img.bits_per_component, img.filter, img.smask_object_number, img_bytes.len },
                 );
-                defer _.alloc.free(hdr);
+                defer { unsafe { _.alloc.free(hdr); } }
                 try writer.writeRaw(_.alloc, hdr);
             } else {
                 const hdr = try std.fmt.allocPrint(
@@ -1080,7 +1080,7 @@ pub struct JsPDF {
                     "<< /Type /XObject /Subtype /Image /Width {d} /Height {d} /ColorSpace {s} /BitsPerComponent {d} /Filter {s} /Length {d} >>\nstream\n",
                     .{ img.width, img.height, img.color_space.pdfName(), img.bits_per_component, img.filter, img_bytes.len },
                 );
-                defer _.alloc.free(hdr);
+                defer { unsafe { _.alloc.free(hdr); } }
                 try writer.writeRaw(_.alloc, hdr);
             }
             try writer.writeRaw(_.alloc, img_bytes);
@@ -1097,7 +1097,7 @@ pub struct JsPDF {
             ann.object_number = ann_obj;
             const p_h = if (ann.page_number >= 1 and ann.page_number <= page_heights.len) page_heights[ann.page_number - 1] else 841.89;
             const dict = try serializeAnnotationDict(_.alloc, ann.*, p_h, _.scale_factor, page_obj_nums);
-            defer _.alloc.free(dict);
+            defer { unsafe { _.alloc.free(dict); } }
             try writer.writeRaw(_.alloc, dict);
             try writer.endObject(_.alloc);
             ann_i += 1;
@@ -1114,19 +1114,19 @@ pub struct JsPDF {
 
                 if (field.kind == .CheckBox) {
                     const on_stream = try buildCheckBoxAppearanceOn(_.alloc, w_pt, h_pt, field.check_style);
-                    defer _.alloc.free(on_stream);
+                    defer { unsafe { _.alloc.free(on_stream); } }
                     field.ap_normal_obj_num = try _.writeFormXObjectStream(&writer, w_pt, h_pt, on_stream);
 
                     const off_stream = try buildCheckBoxAppearanceOff(_.alloc, w_pt, h_pt);
-                    defer _.alloc.free(off_stream);
+                    defer { unsafe { _.alloc.free(off_stream); } }
                     field.ap_off_obj_num = try _.writeFormXObjectStream(&writer, w_pt, h_pt, off_stream);
                 } else if (field.kind == .PushButton and field.caption.len > 0) {
                     const btn_stream = try buildPushButtonAppearance(_.alloc, w_pt, h_pt, field.caption);
-                    defer _.alloc.free(btn_stream);
+                    defer { unsafe { _.alloc.free(btn_stream); } }
                     field.ap_normal_obj_num = try _.writeFormXObjectStream(&writer, w_pt, h_pt, btn_stream);
                 } else if (field.kind == .TextField and field.value.len > 0) {
                     const tx_stream = try buildTextFieldAppearance(_.alloc, w_pt, h_pt, field.value, field.font_size);
-                    defer _.alloc.free(tx_stream);
+                    defer { unsafe { _.alloc.free(tx_stream); } }
                     field.ap_normal_obj_num = try _.writeFormXObjectStream(&writer, w_pt, h_pt, tx_stream);
                 }
 
@@ -1134,7 +1134,7 @@ pub struct JsPDF {
                 field.object_number = f_obj;
                 const p_h = if (field.page_number >= 1 and field.page_number <= page_heights.len) page_heights[field.page_number - 1] else 841.89;
                 const f_dict = try AcroFormRegistry.serializeFieldDict(_.alloc, field.*, p_h, _.scale_factor);
-                defer _.alloc.free(f_dict);
+                defer { unsafe { _.alloc.free(f_dict); } }
                 try writer.writeRaw(_.alloc, f_dict);
                 try writer.endObject(_.alloc);
                 f_i += 1;
@@ -1143,7 +1143,7 @@ pub struct JsPDF {
             _.acroform.acroform_dict_obj_num = af_obj;
             acroform_obj = af_obj;
             const af_dict = try _.acroform.serializeAcroFormDict(_.alloc);
-            defer _.alloc.free(af_dict);
+            defer { unsafe { _.alloc.free(af_dict); } }
             try writer.writeRaw(_.alloc, af_dict);
             try writer.endObject(_.alloc);
         }
@@ -1154,7 +1154,7 @@ pub struct JsPDF {
         for (f of _.fonts.fonts.items) {
             if (f.object_number > 0) {
                 const fs = try std.fmt.allocPrint(_.alloc, "/{s} {d} 0 R ", .{ f.id, f.object_number });
-                defer _.alloc.free(fs);
+                defer { unsafe { _.alloc.free(fs); } }
                 try writer.writeRaw(_.alloc, fs);
             }
         }
@@ -1164,7 +1164,7 @@ pub struct JsPDF {
             for (img of _.images.items) {
                 if (img.object_number > 0) {
                     const is = try std.fmt.allocPrint(_.alloc, "/I{d} {d} 0 R ", .{ img.index, img.object_number });
-                    defer _.alloc.free(is);
+                    defer { unsafe { _.alloc.free(is); } }
                     try writer.writeRaw(_.alloc, is);
                 }
             }
@@ -1175,7 +1175,7 @@ pub struct JsPDF {
             for (gs of _.gstates.items) {
                 if (gs.object_number > 0) {
                     const gss = try std.fmt.allocPrint(_.alloc, "/{s} {d} 0 R ", .{ gs.id, gs.object_number });
-                    defer _.alloc.free(gss);
+                    defer { unsafe { _.alloc.free(gss); } }
                     try writer.writeRaw(_.alloc, gss);
                 }
             }
@@ -1189,11 +1189,11 @@ pub struct JsPDF {
         try writer.writeRaw(_.alloc, "<< /Type /Pages /Kids [");
         for (p_obj of page_obj_nums) {
             const ks = try std.fmt.allocPrint(_.alloc, "{d} 0 R ", .{p_obj});
-            defer _.alloc.free(ks);
+            defer { unsafe { _.alloc.free(ks); } }
             try writer.writeRaw(_.alloc, ks);
         }
         const cnt_s = try std.fmt.allocPrint(_.alloc, "] /Count {d} >>", .{_.pages.items.len});
-        defer _.alloc.free(cnt_s);
+        defer { unsafe { _.alloc.free(cnt_s); } }
         try writer.writeRaw(_.alloc, cnt_s);
         try writer.endObject(_.alloc);
 
@@ -1207,7 +1207,7 @@ pub struct JsPDF {
             try writer.beginFixedObject(_.alloc, page.content_object_number);
             let raw_stream: []const u8 = page.content.items;
             let comp_buf: ([]u8)? = null;
-            defer if (c := comp_buf) _.alloc.free(c);
+            defer if (c := comp_buf) unsafe { _.alloc.free(c); }
             let used_flate = false;
             if (_.compress and raw_stream.len > 0) {
                 comp_buf = compressZlib(_.alloc, raw_stream) catch return JsPdfError.CompressionFailed;
@@ -1215,18 +1215,18 @@ pub struct JsPDF {
                 used_flate = true;
             }
             let enc_buf: ([]u8)? = null;
-            defer if (e := enc_buf) _.alloc.free(e);
+            defer if (e := enc_buf) unsafe { _.alloc.free(e); }
             if (sec := _.security) {
                 enc_buf = try sec.encryptObject(_.alloc, page.content_object_number, raw_stream);
                 raw_stream = enc_buf.?;
             }
             if (used_flate) {
                 const hdr = try std.fmt.allocPrint(_.alloc, "<< /Filter /FlateDecode /Length {d} >>\nstream\n", .{raw_stream.len});
-                defer _.alloc.free(hdr);
+                defer { unsafe { _.alloc.free(hdr); } }
                 try writer.writeRaw(_.alloc, hdr);
             } else {
                 const hdr = try std.fmt.allocPrint(_.alloc, "<< /Length {d} >>\nstream\n", .{raw_stream.len});
-                defer _.alloc.free(hdr);
+                defer { unsafe { _.alloc.free(hdr); } }
                 try writer.writeRaw(_.alloc, hdr);
             }
             try writer.writeRaw(_.alloc, raw_stream);
@@ -1240,12 +1240,12 @@ pub struct JsPDF {
                 "<< /Type /Page /Parent {d} 0 R /Resources {d} 0 R /MediaBox [0 0 {d:.2} {d:.2}] /Contents {d} 0 R",
                 .{ pages_obj_num, resources_obj, page.width_pt, page.height_pt, page.content_object_number },
             );
-            defer _.alloc.free(p_hdr);
+            defer { unsafe { _.alloc.free(p_hdr); } }
             try writer.writeRaw(_.alloc, p_hdr);
 
             if (@abs(_.user_unit - 1.0) > 1e-6) {
                 const uu = try std.fmt.allocPrint(_.alloc, " /UserUnit {d:.4}", .{_.user_unit});
-                defer _.alloc.free(uu);
+                defer { unsafe { _.alloc.free(uu); } }
                 try writer.writeRaw(_.alloc, uu);
             }
 
@@ -1262,14 +1262,14 @@ pub struct JsPDF {
                 for (ann of _.annotations.items.items) {
                     if (ann.page_number == page_num and ann.object_number > 0) {
                         const rs = try std.fmt.allocPrint(_.alloc, "{d} 0 R ", .{ann.object_number});
-                        defer _.alloc.free(rs);
+                        defer { unsafe { _.alloc.free(rs); } }
                         try writer.writeRaw(_.alloc, rs);
                     }
                 }
                 for (fld of _.acroform.fields.items) {
                     if (fld.page_number == page_num and fld.object_number > 0) {
                         const rs = try std.fmt.allocPrint(_.alloc, "{d} 0 R ", .{fld.object_number});
-                        defer _.alloc.free(rs);
+                        defer { unsafe { _.alloc.free(rs); } }
                         try writer.writeRaw(_.alloc, rs);
                     }
                 }
@@ -1290,7 +1290,7 @@ pub struct JsPDF {
 
             try writer.beginFixedObject(_.alloc, _.outline.root_object_number);
             const r_dict = try _.outline.serializeRootDict(_.alloc);
-            defer _.alloc.free(r_dict);
+            defer { unsafe { _.alloc.free(r_dict); } }
             try writer.writeRaw(_.alloc, r_dict);
             try writer.endObject(_.alloc);
 
@@ -1299,7 +1299,7 @@ pub struct JsPDF {
                 const o_obj = _.outline.items.items[o_i].object_number;
                 try writer.beginFixedObject(_.alloc, o_obj);
                 const item_dict = try _.outline.serializeItemDict(_.alloc, o_i, page_obj_nums, page_heights);
-                defer _.alloc.free(item_dict);
+                defer { unsafe { _.alloc.free(item_dict); } }
                 try writer.writeRaw(_.alloc, item_dict);
                 try writer.endObject(_.alloc);
                 o_i += 1;
@@ -1310,17 +1310,17 @@ pub struct JsPDF {
         let xmp_obj: u32? = null;
         if (_.xmp_metadata.len > 0) {
             const esc_meta = try escapeXml(_.alloc, _.xmp_metadata);
-            defer _.alloc.free(esc_meta);
+            defer { unsafe { _.alloc.free(esc_meta); } }
             const packet = try std.fmt.allocPrint(
                 _.alloc,
                 "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:jspdf=\"{s}\"><jspdf:metadata>{s}</jspdf:metadata></rdf:Description></rdf:RDF></x:xmpmeta>\n<?xpacket end=\"w\"?>",
                 .{ _.xmp_namespace_uri, esc_meta },
             );
-            defer _.alloc.free(packet);
+            defer { unsafe { _.alloc.free(packet); } }
             const m_obj = try writer.beginObject(_.alloc);
             xmp_obj = m_obj;
             const m_hdr = try std.fmt.allocPrint(_.alloc, "<< /Type /Metadata /Subtype /XML /Length {d} >>\nstream\n", .{packet.len});
-            defer _.alloc.free(m_hdr);
+            defer { unsafe { _.alloc.free(m_hdr); } }
             try writer.writeRaw(_.alloc, m_hdr);
             try writer.writeRaw(_.alloc, packet);
             try writer.writeRaw(_.alloc, "\nendstream");
@@ -1346,7 +1346,7 @@ pub struct JsPDF {
             const e_obj = try writer.beginObject(_.alloc);
             encrypt_obj = e_obj;
             const e_dict = try sec.toEncryptDict(_.alloc);
-            defer _.alloc.free(e_dict);
+            defer { unsafe { _.alloc.free(e_dict); } }
             try writer.writeRaw(_.alloc, e_dict);
             try writer.endObject(_.alloc);
         }
@@ -1358,41 +1358,41 @@ pub struct JsPDF {
             "<< /Type /Catalog /Pages {d} 0 R /PageLayout {s} /PageMode {s}",
             .{ pages_obj_num, _.display_mode.layout.asPdfName(), _.display_mode.page_mode.asPdfName() },
         );
-        defer _.alloc.free(cat_base);
+        defer { unsafe { _.alloc.free(cat_base); } }
         try writer.writeRaw(_.alloc, cat_base);
 
         if (_.language.len > 0) {
             const esc_lang = try pdfEscape(_.alloc, _.language);
-            defer _.alloc.free(esc_lang);
+            defer { unsafe { _.alloc.free(esc_lang); } }
             try writer.writeRaw(_.alloc, " /Lang (");
             try writer.writeRaw(_.alloc, esc_lang);
             try writer.writeRaw(_.alloc, ")");
         }
         if (o_root := outline_root_obj) {
             const os = try std.fmt.allocPrint(_.alloc, " /Outlines {d} 0 R", .{o_root});
-            defer _.alloc.free(os);
+            defer { unsafe { _.alloc.free(os); } }
             try writer.writeRaw(_.alloc, os);
         }
         if (af := acroform_obj) {
             const afs = try std.fmt.allocPrint(_.alloc, " /AcroForm {d} 0 R", .{af});
-            defer _.alloc.free(afs);
+            defer { unsafe { _.alloc.free(afs); } }
             try writer.writeRaw(_.alloc, afs);
         }
         if (xm := xmp_obj) {
             const xms = try std.fmt.allocPrint(_.alloc, " /Metadata {d} 0 R", .{xm});
-            defer _.alloc.free(xms);
+            defer { unsafe { _.alloc.free(xms); } }
             try writer.writeRaw(_.alloc, xms);
         }
         if (!_.viewer_prefs.isEmpty()) {
             const vp = try _.viewer_prefs.toPdfDict(_.alloc);
-            defer _.alloc.free(vp);
+            defer { unsafe { _.alloc.free(vp); } }
             try writer.writeRaw(_.alloc, " /ViewerPreferences ");
             try writer.writeRaw(_.alloc, vp);
         }
         if (_.javascript.len > 0 or _.auto_print_mode.len > 0) {
             const js_body: []const u8 = if (_.javascript.len > 0) _.javascript else "print({});";
             const esc_js = try pdfEscape(_.alloc, js_body);
-            defer _.alloc.free(esc_js);
+            defer { unsafe { _.alloc.free(esc_js); } }
             try writer.writeRaw(_.alloc, " /OpenAction << /S /JavaScript /JS (");
             try writer.writeRaw(_.alloc, esc_js);
             try writer.writeRaw(_.alloc, ") >>");
@@ -1411,13 +1411,13 @@ pub struct JsPDF {
         try writer.writeRaw(_.alloc, key);
         if (sec := _.security) {
             const hex = try sec.encryptObjectHex(_.alloc, obj_num, val);
-            defer _.alloc.free(hex);
+            defer { unsafe { _.alloc.free(hex); } }
             try writer.writeRaw(_.alloc, " <");
             try writer.writeRaw(_.alloc, hex);
             try writer.writeRaw(_.alloc, ">");
         } else {
             const esc = try pdfEscape(_.alloc, val);
-            defer _.alloc.free(esc);
+            defer { unsafe { _.alloc.free(esc); } }
             try writer.writeRaw(_.alloc, " (");
             try writer.writeRaw(_.alloc, esc);
             try writer.writeRaw(_.alloc, ")");
@@ -1431,7 +1431,7 @@ pub struct JsPDF {
             "<< /Type /XObject /Subtype /Form /BBox [0 0 {d:.2} {d:.2}] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /ZaDb << /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >> >> >> /Length {d} >>\nstream\n",
             .{ w_pt, h_pt, stream_data.len },
         );
-        defer _.alloc.free(hdr);
+        defer { unsafe { _.alloc.free(hdr); } }
         try writer.writeRaw(_.alloc, hdr);
         try writer.writeRaw(_.alloc, stream_data);
         try writer.writeRaw(_.alloc, "\nendstream");

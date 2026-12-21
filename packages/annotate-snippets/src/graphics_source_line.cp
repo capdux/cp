@@ -3,6 +3,8 @@
 // Split from graphics.cp to keep every module cleanly under 1200 lines.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Margin } from "./margin.cp";
 import {
     ElementStyle,
@@ -107,7 +109,7 @@ pub fn renderSourceLine(
     line_numbering: bool,
 ): std.ArrayList(DepthStyle)! {
     const source_string = try normalizeWhitespace(alloc, line_info.line);
-    defer alloc.free(source_string);
+    defer { unsafe { alloc.free(source_string); } }
 
     const line_offset = buffer.numLines();
     const left = try drawLine(
@@ -132,8 +134,7 @@ pub fn renderSourceLine(
     }
 
     // Simplified single-character multiline start (`/ fn foo() {`) when only whitespace precedes start.
-    let buffer_ops: std.ArrayList(BufferOp) = .empty;
-    defer buffer_ops.deinit(alloc);
+    let buffer_ops = ManagedVec<BufferOp>.init(alloc);
     let short_depths: std.ArrayList(DepthStyle) = .empty;
     errdefer short_depths.deinit(alloc);
 
@@ -157,7 +158,7 @@ pub fn renderSourceLine(
                 if (all_ws) {
                     const uline = cfg.decor_style.underline(ann.isPrimary());
                     try short_depths.append(alloc, DepthStyle { depth: depth, style: uline.style });
-                    try buffer_ops.append(alloc, BufferOp {
+                    try buffer_ops.push(BufferOp {
                         y: line_offset,
                         x: width_offset + depth - 1,
                         ch: uline.multiline_whole_line,
@@ -189,12 +190,11 @@ pub fn renderSourceLine(
     try annotations.appendSlice(alloc, line_info.annotations.items);
     sortAnnotationsReverseStart(annotations.items);
 
-    let overlap_flags = try alloc.alloc(bool, annotations.items.len);
-    defer alloc.free(overlap_flags);
+    let overlap_flags = try unsafe { alloc.alloc(bool, annotations.items.len) };
+    defer { unsafe { alloc.free(overlap_flags); } }
     for (i of 0..overlap_flags.len) overlap_flags[i] = false;
 
-    let annotations_position: std.ArrayList(PositionedAnnotation) = .empty;
-    defer annotations_position.deinit(alloc);
+    let annotations_position = ManagedVec<PositionedAnnotation>.init(alloc);
 
     let line_len: usize = 0;
     let p: usize = 0;
@@ -223,7 +223,7 @@ pub fn renderSourceLine(
                 break;
             }
         }
-        try annotations_position.append(alloc, PositionedAnnotation { pos: p, ann: annotation });
+        try annotations_position.push(PositionedAnnotation { pos: p, ann: annotation });
         for (j of (i + 1)..annotations.items.len) {
             const next = annotations.items[j];
             let l_pad: usize = 0;

@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// Raw error descriptor passed to `ParsedError` and `PrettyError.render`.
 pub struct ErrorInput {
     kind: ([]const u8)? = null,
@@ -49,23 +51,22 @@ fn trimWs(s: []const u8): []const u8 {
 
 /// Normalizes Windows backslashes (`\` or `\\`) to forward slashes `/`.
 pub fn fixPath(alloc: std.mem.Allocator, raw: []const u8): anyerror![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < raw.len) {
         if (raw[i] == '\\') {
-            try out.append(alloc, '/');
+            try out.appendByte('/');
             if (i + 1 < raw.len && raw[i + 1] == '\\') {
                 i += 2;
             } else {
                 i += 1;
             }
         } else {
-            try out.append(alloc, raw[i]);
+            try out.appendByte(raw[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn pathBasename(p: []const u8): []const u8 {
@@ -116,26 +117,25 @@ pub fn rectifyPath(
     const first_pos = std.mem.indexOf(u8, raw_path, needle);
     if (first_pos == null) {
         return RectifiedPath {
-            path: try alloc.dupe(u8, raw_path),
-            packages: try alloc.alloc([]const u8, 0),
+            path: try unsafe { alloc.dupe(u8, raw_path) },
+            packages: try unsafe { alloc.alloc([]const u8, 0) },
         };
     }
 
-    let parts: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer parts.deinit(alloc);
+    let parts = ManagedVec<[]const u8>.init(alloc);
     let pkgs: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer pkgs.deinit(alloc);
 
     const before = raw_path[0..first_pos.?];
     if (cur := current_pkg_name) {
         const bracketed = try std.fmt.allocPrint(alloc, "[{s}]", .{cur});
-        try parts.append(alloc, bracketed);
+        try parts.push(bracketed);
         try pkgs.append(alloc, bracketed);
     } else {
         const seg = pathBasename(before);
         const bracketed = try std.fmt.allocPrint(alloc, "[{s}]", .{seg});
-        try parts.append(alloc, bracketed);
-        try pkgs.append(alloc, try alloc.dupe(u8, seg));
+        try parts.push(bracketed);
+        try pkgs.append(alloc, try unsafe { alloc.dupe(u8, seg) });
     }
 
     let rest = raw_path[(first_pos.? + needle.len)..];
@@ -143,28 +143,27 @@ pub fn rectifyPath(
         const pkg = rest[0..next_nm];
         const pkg_name = pathBasename(pkg);
         const bracketed = try std.fmt.allocPrint(alloc, "[{s}]", .{pkg_name});
-        try parts.append(alloc, bracketed);
-        try pkgs.append(alloc, try alloc.dupe(u8, pkg_name));
+        try parts.push(bracketed);
+        try pkgs.append(alloc, try unsafe { alloc.dupe(u8, pkg_name) });
         rest = rest[(next_nm + needle.len)..];
     }
 
     if (slash := std.mem.indexOfScalar(u8, rest, '/')) {
         const pkg_name = rest[0..slash];
         const bracketed = try std.fmt.allocPrint(alloc, "[{s}]", .{pkg_name});
-        try parts.append(alloc, bracketed);
-        try pkgs.append(alloc, try alloc.dupe(u8, pkg_name));
+        try parts.push(bracketed);
+        try pkgs.append(alloc, try unsafe { alloc.dupe(u8, pkg_name) });
         rest = rest[(slash + 1)..];
     }
-    try parts.append(alloc, rest);
+    try parts.push(rest);
 
-    let joined: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer joined.deinit(alloc);
+    let joined = OwnedBytes.init(alloc);
     for (idx of 0..parts.items.len) {
-        if (idx > 0) try joined.append(alloc, '/');
-        try joined.appendSlice(alloc, parts.items[idx]);
+        if (idx > 0) try joined.appendByte('/');
+        try joined.appendSlice(parts.items[idx]);
     }
     return RectifiedPath {
-        path: try joined.toOwnedSlice(alloc),
+        path: try joined.toOwnedSlice(),
         packages: try pkgs.toOwnedSlice(alloc),
     };
 }
@@ -189,17 +188,17 @@ pub struct ParsedError {
         const alloc = pe.arena.allocator();
 
         if (w := input.wrapper) {
-            pe.wrapper = try alloc.dupe(u8, w);
+            pe.wrapper = try unsafe { alloc.dupe(u8, w) };
         }
         if (k := input.kind) {
-            pe.kind = try alloc.dupe(u8, k);
+            pe.kind = try unsafe { alloc.dupe(u8, k) };
         } else if (st := input.stack) {
             if (detected := detectKindFromStack(st)) {
-                pe.kind = try alloc.dupe(u8, detected);
+                pe.kind = try unsafe { alloc.dupe(u8, detected) };
             }
         }
         if (m := input.message) {
-            pe.message = try alloc.dupe(u8, m);
+            pe.message = try unsafe { alloc.dupe(u8, m) };
         }
         if (st := input.stack) {
             try pe.parseStack(st);
@@ -221,7 +220,7 @@ pub struct ParsedError {
 
     fn parseStack(*_, stack_text: []const u8): anyerror!void {
         const alloc = _.arena.allocator();
-        let msg_lines: std.ArrayListUnmanaged([]const u8) = .empty;
+        let msg_lines = ManagedVec<[]const u8>.init(alloc);
         let reached_trace = false;
         let lines_it = std.mem.splitScalar(u8, stack_text, '\n');
 
@@ -240,17 +239,17 @@ pub struct ParsedError {
                     }
                 } else {
                     if (_.message.len == 0 || std.mem.indexOf(u8, _.message, trimmed) == null) {
-                        try msg_lines.append(alloc, trimmed);
+                        try msg_lines.push(trimmed);
                     }
                 }
             }
         }
 
         if (msg_lines.items.len > 0) {
-            let buf: std.ArrayListUnmanaged(u8) = .empty;
+            let buf = OwnedBytes.init(alloc);
             for (idx of 0..msg_lines.items.len) {
-                if (idx > 0) try buf.append(alloc, '\n');
-                try buf.appendSlice(alloc, msg_lines.items[idx]);
+                if (idx > 0) try buf.appendByte('\n');
+                try buf.appendSlice(msg_lines.items[idx]);
             }
             let extracted: []const u8 = buf.items;
             if (std.mem.startsWith(u8, extracted, _.kind)) {
@@ -263,7 +262,7 @@ pub struct ParsedError {
                 if (_.message.len > 0) {
                     _.message = try std.fmt.allocPrint(alloc, "{s}\n{s}", .{ _.message, extracted });
                 } else {
-                    _.message = try alloc.dupe(u8, extracted);
+                    _.message = try unsafe { alloc.dupe(u8, extracted) };
                 }
             }
         }
@@ -286,8 +285,8 @@ fn parseTraceLine(alloc: std.mem.Allocator, trimmed: []const u8): anyerror!Trace
     if (!std.mem.startsWith(u8, trimmed, "at ")) {
         return TraceItem {
             is_custom: true,
-            custom_text: try alloc.dupe(u8, trimmed),
-            original: try alloc.dupe(u8, trimmed),
+            custom_text: try unsafe { alloc.dupe(u8, trimmed) },
+            original: try unsafe { alloc.dupe(u8, trimmed) },
         };
     }
 
@@ -299,7 +298,7 @@ fn parseTraceLine(alloc: std.mem.Allocator, trimmed: []const u8): anyerror!Trace
     }
 
     let item = TraceItem {
-        original: try alloc.dupe(u8, body),
+        original: try unsafe { alloc.dupe(u8, body) },
     };
 
     let raw_addr: []const u8 = body;
@@ -308,7 +307,7 @@ fn parseTraceLine(alloc: std.mem.Allocator, trimmed: []const u8): anyerror!Trace
             raw_addr = trimWs(body[(open_paren + 1)..(body.len - 1)]);
             const what_slice = trimWs(body[0..open_paren]);
             if (what_slice.len > 0) {
-                item.what = try alloc.dupe(u8, what_slice);
+                item.what = try unsafe { alloc.dupe(u8, what_slice) };
             }
         }
     }
@@ -331,9 +330,9 @@ fn parseTraceLine(alloc: std.mem.Allocator, trimmed: []const u8): anyerror!Trace
         item.col = lc.col;
         const p = try fixPath(alloc, lc.prefix);
         item.path = p;
-        item.file = try alloc.dupe(u8, pathBasename(p));
+        item.file = try unsafe { alloc.dupe(u8, pathBasename(p)) };
         const d = pathDirname(p);
-        item.dir = if (std.mem.eql(u8, d, ".")) "" else try alloc.dupe(u8, d);
+        item.dir = if (std.mem.eql(u8, d, ".")) "" else try unsafe { alloc.dupe(u8, d) };
         if (item.js_line == null) {
             item.js_line = lc.line;
             item.js_col = lc.col;

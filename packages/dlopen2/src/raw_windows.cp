@@ -1,5 +1,7 @@
 // dlopen2::raw::windows — Windows LoadLibraryExW / GetProcAddress / ErrorMode / UTF-16 helpers
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DlopenError, ErrorDetail, ErrorKind } from "./err.cp";
 
 /// Windows `LoadLibraryExW` flag constants (`<libloaderapi.h>`).
@@ -68,9 +70,8 @@ pub struct WinLoadFlags {
     }
 
     pub fn describe(allocator: std.mem.Allocator): ![]u8 {
-        if (_.raw_mask == 0) return try allocator.dupe(u8, "NONE");
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(allocator);
+        if (_.raw_mask == 0) return try unsafe { allocator.dupe(u8, "NONE") };
+        let buf = OwnedBytes.init(allocator);
         let first = true;
         const FlagEntry = struct { bit: u32, name: []const u8 };
         const entries: [9]FlagEntry = .{
@@ -86,15 +87,15 @@ pub struct WinLoadFlags {
         };
         for (e of entries) {
             if ((_.raw_mask & e.bit) != 0) {
-                if (!first) try buf.append(allocator, '|');
-                try buf.appendSlice(allocator, e.name);
+                if (!first) try buf.appendByte('|');
+                try buf.appendSlice(e.name);
                 first = false;
             }
         }
         if (first) {
             return try std.fmt.allocPrint(allocator, "0x{x}", .{_.raw_mask});
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -150,8 +151,7 @@ pub fn utf8ToWideNullTerminated(allocator: std.mem.Allocator, path: []const u8):
 pub fn wideToUtf8(allocator: std.mem.Allocator, wide: []const u16): ![]u8 {
     let end: usize = 0;
     while (end < wide.len and wide[end] != 0) : (end += 1) {}
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < end) {
@@ -175,14 +175,14 @@ pub fn wideToUtf8(allocator: std.mem.Allocator, wide: []const u16): ![]u8 {
         }
         let enc_buf: [4]u8 = std.mem.zeroes([4]u8);
         const n = std.unicode.utf8Encode(cp, &enc_buf) catch 0;
-        if (n > 0) try out.appendSlice(allocator, enc_buf[0..n]);
+        if (n > 0) try out.appendSlice(enc_buf[0..n]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Normalize forward slashes to Windows backslashes for DLL paths.
 pub fn normalizeWinDllPath(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out = try allocator.dupe(u8, path);
+    let out = try unsafe { allocator.dupe(u8, path) };
     let idx: usize = 0;
     while (idx < out.len) : (idx += 1) {
         if (out[idx] == '/') out[idx] = '\\';
@@ -216,7 +216,7 @@ pub fn describeWin32Error(code: u32): []const u8 {
 /// Convert a Win32 error code into an `ErrorDetail`.
 pub fn win32ErrorDetail(allocator: std.mem.Allocator, kind: ErrorKind, code: u32): !ErrorDetail {
     const msg = try std.fmt.allocPrint(allocator, "Win32 error {d}: {s}", .{ code, describeWin32Error(code) });
-    defer allocator.free(msg);
+    defer { unsafe { allocator.free(msg); } }
     return ErrorDetail.init(allocator, kind, msg);
 }
 
@@ -224,7 +224,7 @@ pub fn win32ErrorDetail(allocator: std.mem.Allocator, kind: ErrorKind, code: u32
 pub fn buildWinCandidateNames(allocator: std.mem.Allocator, base_name: []const u8): ![][]u8 {
     let list: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (it of list.items) allocator.free(it);
+        for (it of list.items) unsafe { allocator.free(it); }
         list.deinit(allocator);
     }
 
@@ -235,7 +235,7 @@ pub fn buildWinCandidateNames(allocator: std.mem.Allocator, base_name: []const u
 
     const has_ext = std.mem.endsWith(u8, base_name, ".dll") or std.mem.endsWith(u8, base_name, ".DLL");
     if (has_ext) {
-        try list.append(allocator, try allocator.dupe(u8, base_name));
+        try list.append(allocator, try unsafe { allocator.dupe(u8, base_name) });
     } else {
         try list.append(allocator, try std.fmt.allocPrint(allocator, "{s}.dll", .{base_name}));
         if (!std.mem.startsWith(u8, base_name, "lib")) {
@@ -267,7 +267,7 @@ pub const WinExportKey = union(enum) {
 
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
         return switch (_) {
-            .name => |n| try allocator.dupe(u8, n),
+            .name => |n| try unsafe { allocator.dupe(u8, n) },
             .ordinal => |o| try std.fmt.allocPrint(allocator, "#{d}", .{o}),
         };
     }
@@ -292,7 +292,7 @@ pub struct WinModuleDescriptor {
 
     pub static fn initSelf(allocator: std.mem.Allocator): !WinModuleDescriptor {
         return .{
-            .path = try allocator.dupe(u8, ""),
+            .path = try unsafe { allocator.dupe(u8, "") },
             .flags = .{ .raw_mask = 0 },
             .is_self = true,
             .ref_count = 1,
@@ -309,6 +309,6 @@ pub struct WinModuleDescriptor {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
     }
 }

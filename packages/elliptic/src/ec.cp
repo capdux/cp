@@ -157,15 +157,15 @@ pub struct Signature {
 
     pub static fn fromDERHex(alloc: std.mem.Allocator, hex_str: string): Signature! {
         const bytes = try toArray(alloc, hex_str, .Hex);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         return Signature.fromDER(bytes);
     }
 
     pub fn toDER(alloc: std.mem.Allocator): ([]u8)! {
         const r_raw = try _.r.toBytesBEAlloc(alloc, 1);
-        defer alloc.free(r_raw);
+        defer { unsafe { alloc.free(r_raw); } }
         const s_raw = try _.s.toBytesBEAlloc(alloc, 1);
-        defer alloc.free(s_raw);
+        defer { unsafe { alloc.free(s_raw); } }
 
         const r_trimmed = derTrimPadding(r_raw);
         const s_trimmed = derTrimPadding(s_raw);
@@ -198,12 +198,12 @@ pub struct Signature {
 
     pub fn toDERHex(alloc: std.mem.Allocator): ([]u8)! {
         const der = try _.toDER(alloc);
-        defer alloc.free(der);
+        defer { unsafe { alloc.free(der); } }
         return toHex(alloc, der);
     }
 
     pub fn toCompact(alloc: std.mem.Allocator, coord_len: usize): ([]u8)! {
-        let out = try alloc.alloc(u8, coord_len * 2);
+        let out = try unsafe { alloc.alloc(u8, coord_len * 2) };
         _.r.toBytesBE(out[0..coord_len]);
         _.s.toBytesBE(out[coord_len .. coord_len * 2]);
         return out;
@@ -532,7 +532,7 @@ pub struct EC {
 
     pub fn signHex(alloc: std.mem.Allocator, msg_hex: string, kp: KeyPair, opts: SignOptions): Signature! {
         const msg_bytes = try toArray(alloc, msg_hex, .Hex);
-        defer alloc.free(msg_bytes);
+        defer { unsafe { alloc.free(msg_bytes); } }
         return _.sign(msg_bytes, kp, opts);
     }
 
@@ -568,7 +568,7 @@ pub struct EC {
 
     pub fn verifyHex(alloc: std.mem.Allocator, msg_hex: string, sig: Signature, kp: *KeyPair): bool {
         const msg_bytes = toArray(alloc, msg_hex, .Hex) catch return false;
-        defer alloc.free(msg_bytes);
+        defer { unsafe { alloc.free(msg_bytes); } }
         return _.verify(msg_bytes, sig, kp, null);
     }
 

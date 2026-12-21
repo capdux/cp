@@ -5,6 +5,8 @@ import { parseMultiTokens, MultiToken, MultiTokenKind } from "./parser.cp";
 import { LinkifyOptions, appendHtmlEscaped, renderAnchorTag, shouldLinkifyToken } from "./options.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DEFAULT_IGNORED_HTML_TAGS: [6][]const u8 = [
     "a", "script", "style", "code", "pre", "textarea",
 ];
@@ -22,9 +24,9 @@ fn isIgnoredTag(tag_name: []const u8, extra_ignored: []const []const u8): bool {
 /// Linkifies plain text into HTML (escaping HTML special characters and wrapping links in `<a>` tags).
 pub fn linkifyStr(alloc: std.mem.Allocator, input: []const u8, opts: LinkifyOptions): ![]u8 {
     const raw_tokens = try scanTokens(alloc, input, opts.custom_schemes);
-    defer alloc.free(raw_tokens);
+    defer { unsafe { alloc.free(raw_tokens); } }
     const multi = try parseMultiTokens(alloc, input, raw_tokens);
-    defer alloc.free(multi);
+    defer { unsafe { alloc.free(multi); } }
 
     let out: std.ArrayList(u8) = .empty;
     for (tok of multi) {
@@ -84,7 +86,7 @@ fn isSelfClosingTag(tag_slice: []const u8): bool {
 /// Linkifies text nodes inside an HTML string while preserving existing tags, attributes,
 /// HTML comments, and skipping content inside `<a>`, `<script>`, `<style>`, `<code>`, `<pre>`.
 pub fn linkifyHtml(alloc: std.mem.Allocator, html: []const u8, opts: LinkifyOptions, extra_ignored_tags: []const []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let ignore_depth: usize = 0;
     let i: usize = 0;
 
@@ -93,10 +95,10 @@ pub fn linkifyHtml(alloc: std.mem.Allocator, html: []const u8, opts: LinkifyOpti
             // HTML comment <!-- ... -->
             if (i + 4 <= html.len && std.mem.eql(u8, html[i .. i + 4], "<!--")) {
                 if (end_idx := std.mem.indexOfPos(u8, html, i + 4, "-->")) {
-                    try out.appendSlice(alloc, html[i .. end_idx + 3]);
+                    try out.appendSlice(html[i .. end_idx + 3]);
                     i = end_idx + 3;
                 } else {
-                    try out.appendSlice(alloc, html[i..]);
+                    try out.appendSlice(html[i..]);
                     i = html.len;
                 }
                 continue;
@@ -111,7 +113,7 @@ pub fn linkifyHtml(alloc: std.mem.Allocator, html: []const u8, opts: LinkifyOpti
                     ignore_depth += 1;
                 }
             }
-            try out.appendSlice(alloc, tag_slice);
+            try out.appendSlice(tag_slice);
             i = tag_end;
             continue;
         }
@@ -121,13 +123,13 @@ pub fn linkifyHtml(alloc: std.mem.Allocator, html: []const u8, opts: LinkifyOpti
         while (i < html.len && html[i] != '<') : (i += 1) {}
         const text_seg = html[text_start..i];
         if (ignore_depth > 0) {
-            try out.appendSlice(alloc, text_seg);
+            try out.appendSlice(text_seg);
         } else {
             const linked = try linkifyStr(alloc, text_seg, opts);
-            defer alloc.free(linked);
-            try out.appendSlice(alloc, linked);
+            defer { unsafe { alloc.free(linked); } }
+            try out.appendSlice(linked);
         }
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

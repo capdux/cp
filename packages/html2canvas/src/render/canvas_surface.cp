@@ -1,5 +1,7 @@
 // Software RGBA Framebuffer Canvas2D & FontMetrics (pure CP rendering backend)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Color, Rgba, unpack, packBytes, isTransparent } from "../css/types/color.cp";
 import { ColorStop } from "../css/types/image.cp";
 import { Bounds } from "../css/layout/bounds.cp";
@@ -46,7 +48,7 @@ pub struct Canvas2D {
         const safe_w: u32 = if (width == 0) 1 else width;
         const safe_h: u32 = if (height == 0) 1 else height;
         const byte_len: usize = (safe_w as usize) * (safe_h as usize) * 4;
-        const buf = try alloc.alloc(u8, byte_len);
+        const buf = try unsafe { alloc.alloc(u8, byte_len) };
         @memset(buf, 0);
         return Canvas2D {
             width: safe_w,
@@ -60,7 +62,7 @@ pub struct Canvas2D {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.pixels);
+        unsafe { _.alloc.free(_.pixels); }
         _.state_stack.deinit(_.alloc);
     }
 
@@ -346,20 +348,19 @@ pub struct Canvas2D {
     }
 
     pub fn toPpm(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const header = try std.fmt.allocPrint(alloc, "P6\n{d} {d}\n255\n", .{ _.width, _.height });
-        defer alloc.free(header);
-        try out.appendSlice(alloc, header);
+        defer { unsafe { alloc.free(header); } }
+        try out.appendSlice(header);
 
         let i: usize = 0;
         while (i + 3 < _.pixels.len) {
-            try out.append(alloc, _.pixels[i]);
-            try out.append(alloc, _.pixels[i + 1]);
-            try out.append(alloc, _.pixels[i + 2]);
+            try out.appendByte(_.pixels[i]);
+            try out.appendByte(_.pixels[i + 1]);
+            try out.appendByte(_.pixels[i + 2]);
             i += 4;
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 

@@ -2,26 +2,27 @@
 // ByteFallbackDecoder (<0xNN>), CTCDecoder, FuseDecoder, StripDecoder, ReplaceDecoder
 // Ported from crates.io/tokenizers@0.23.2 src/decoders/*.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { TokErr } from "./types.cp";
 import { byteLevelDecode, METASPACE_UTF8 } from "./pre_tokenizers.cp";
 
 pub fn decodeBpe(alloc: std.mem.Allocator, tokens: []const []const u8, suffix: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < tokens.len) {
         const tok = tokens[i];
         if (suffix.len > 0 && std.mem.endsWith(u8, tok, suffix)) {
-            out.appendSlice(alloc, tok[0..(tok.len - suffix.len)])?;
+            out.appendSlice(tok[0..(tok.len - suffix.len)])?;
             if (i + 1 < tokens.len) {
-                out.append(alloc, ' ')?;
+                out.appendByte(' ')?;
             }
         } else {
-            out.appendSlice(alloc, tok)?;
+            out.appendSlice(tok)?;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn decodeWordPiece(
@@ -30,35 +31,33 @@ pub fn decodeWordPiece(
     prefix: string,
     cleanup: bool,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < tokens.len) {
         const tok = tokens[i];
         if (i > 0) {
             if (prefix.len > 0 && std.mem.startsWith(u8, tok, prefix)) {
-                out.appendSlice(alloc, tok[prefix.len..])?;
+                out.appendSlice(tok[prefix.len..])?;
             } else {
-                out.append(alloc, ' ')?;
-                out.appendSlice(alloc, tok)?;
+                out.appendByte(' ')?;
+                out.appendSlice(tok)?;
             }
         } else {
-            out.appendSlice(alloc, tok)?;
+            out.appendSlice(tok)?;
         }
         i += 1;
     }
     if (!cleanup) {
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
-    const raw = out.toOwnedSlice(alloc)?;
-    defer alloc.free(raw);
+    const raw = out.toOwnedSlice()?;
+    defer { unsafe { alloc.free(raw); } }
     return cleanUpTokenization(alloc, raw);
 }
 
 // Standard HuggingFace WordPiece / BERT tokenization artifact cleanup
 pub fn cleanUpTokenization(alloc: std.mem.Allocator, text: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < text.len) {
         if (text[i] == ' ' && i + 1 < text.len) {
@@ -68,10 +67,10 @@ pub fn cleanUpTokenization(alloc: std.mem.Allocator, text: string): ![]u8 {
                 continue;
             }
         }
-        out.append(alloc, text[i])?;
+        out.appendByte(text[i])?;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn decodeMetaspace(
@@ -79,37 +78,34 @@ pub fn decodeMetaspace(
     tokens: []const []const u8,
     add_prefix_space: bool,
 ): ![]u8 {
-    let joined = std.ArrayListUnmanaged(u8).empty;
-    defer joined.deinit(alloc);
+    let joined = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < tokens.len) {
-        joined.appendSlice(alloc, tokens[i])?;
+        joined.appendSlice(tokens[i])?;
         i += 1;
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const src = joined.items;
     let pos: usize = 0;
     while (pos < src.len) {
         if (pos + 3 <= src.len && std.mem.eql(u8, src[pos..(pos + 3)], METASPACE_UTF8)) {
             if (!(pos == 0 && add_prefix_space)) {
-                out.append(alloc, ' ')?;
+                out.appendByte(' ')?;
             }
             pos += 3;
         } else {
-            out.append(alloc, src[pos])?;
+            out.appendByte(src[pos])?;
             pos += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn decodeByteLevel(alloc: std.mem.Allocator, tokens: []const []const u8): ![]u8 {
-    let joined = std.ArrayListUnmanaged(u8).empty;
-    defer joined.deinit(alloc);
+    let joined = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < tokens.len) {
-        joined.appendSlice(alloc, tokens[i])?;
+        joined.appendSlice(tokens[i])?;
         i += 1;
     }
     return byteLevelDecode(alloc, joined.items);
@@ -117,22 +113,21 @@ pub fn decodeByteLevel(alloc: std.mem.Allocator, tokens: []const []const u8): ![
 
 // ByteFallback decoder: converts <0xNN> tokens back to raw UTF-8 bytes
 pub fn decodeByteFallback(alloc: std.mem.Allocator, tokens: []const []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < tokens.len) {
         const tok = tokens[i];
         if (tok.len == 6 && tok[0] == '<' && tok[1] == '0' && tok[2] == 'x' && tok[5] == '>') {
             if (b := parseHexByte(tok[3], tok[4])) {
-                out.append(alloc, b)?;
+                out.appendByte(b)?;
                 i += 1;
                 continue;
             }
         }
-        out.appendSlice(alloc, tok)?;
+        out.appendSlice(tok)?;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn parseHexByte(hi_c: u8, lo_c: u8): u8? {
@@ -156,8 +151,7 @@ pub fn decodeCtc(
     word_delimiter_token: string,
     cleanup: bool,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let prev: string? = null;
     let i: usize = 0;
     while (i < tokens.len) {
@@ -174,29 +168,28 @@ pub fn decodeCtc(
             continue;
         }
         if (word_delimiter_token.len > 0 && std.mem.eql(u8, tok, word_delimiter_token)) {
-            out.append(alloc, ' ')?;
+            out.appendByte(' ')?;
         } else {
-            out.appendSlice(alloc, tok)?;
+            out.appendSlice(tok)?;
         }
         i += 1;
     }
     if (!cleanup) {
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
-    const raw = out.toOwnedSlice(alloc)?;
-    defer alloc.free(raw);
+    const raw = out.toOwnedSlice()?;
+    defer { unsafe { alloc.free(raw); } }
     return cleanUpTokenization(alloc, raw);
 }
 
 pub fn decodeFuse(alloc: std.mem.Allocator, tokens: []const []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < tokens.len) {
-        out.appendSlice(alloc, tokens[i])?;
+        out.appendSlice(tokens[i])?;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub enum DecoderKind {

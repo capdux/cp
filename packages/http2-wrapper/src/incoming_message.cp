@@ -62,9 +62,9 @@ pub struct IncomingMessage {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.headers.deinit(allocator);
         _.trailers.deinit(allocator);
-        for (s of _.raw_headers.items) allocator.free(s);
+        for (s of _.raw_headers.items) unsafe { allocator.free(s); }
         _.raw_headers.deinit(allocator);
-        for (s of _.raw_trailers.items) allocator.free(s);
+        for (s of _.raw_trailers.items) unsafe { allocator.free(s); }
         _.raw_trailers.deinit(allocator);
         _.body.deinit(allocator);
     }
@@ -75,8 +75,8 @@ pub struct IncomingMessage {
     }
 
     pub fn addHeader(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8): !void {
-        try _.raw_headers.append(allocator, try allocator.dupe(u8, name));
-        try _.raw_headers.append(allocator, try allocator.dupe(u8, value));
+        try _.raw_headers.append(allocator, try unsafe { allocator.dupe(u8, name) });
+        try _.raw_headers.append(allocator, try unsafe { allocator.dupe(u8, value) });
         if (std.mem.eql(u8, name, ":status")) {
             const parsed = std.fmt.parseInt(u16, value, 10) catch 200;
             _.setStatus(parsed);
@@ -86,8 +86,8 @@ pub struct IncomingMessage {
     }
 
     pub fn addTrailer(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8): !void {
-        try _.raw_trailers.append(allocator, try allocator.dupe(u8, name));
-        try _.raw_trailers.append(allocator, try allocator.dupe(u8, value));
+        try _.raw_trailers.append(allocator, try unsafe { allocator.dupe(u8, name) });
+        try _.raw_trailers.append(allocator, try unsafe { allocator.dupe(u8, value) });
         try _.trailers.setRaw(allocator, name, value);
     }
 

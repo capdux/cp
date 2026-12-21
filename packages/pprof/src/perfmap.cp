@@ -36,7 +36,7 @@ pub struct PerfMap {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            _.allocator.free(_.entries.items[i].name);
+            unsafe { _.allocator.free(_.entries.items[i].name); }
         }
         _.entries.deinit(_.allocator);
     }
@@ -79,8 +79,8 @@ pub struct PerfMap {
 
     /// Inserts a symbol range into the PerfMap.
     pub fn addEntry(*_, startAddr: usize, size: usize, name: string): !void {
-        const owned = try _.allocator.dupe(u8, name);
-        errdefer _.allocator.free(owned);
+        const owned = try unsafe { _.allocator.dupe(u8, name) };
+        errdefer { unsafe { _.allocator.free(owned); } }
         try _.entries.append(_.allocator, PerfMapEntry{
             .startAddr = startAddr,
             .size = size,

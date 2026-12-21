@@ -467,7 +467,7 @@ pub struct Header {
                 header.nonce = field.value.string_val;
             } else if (strEql(field.key, "x5c") && field.value.tag == .array) {
                 const arr = field.value.array_val;
-                let certs = alloc.alloc(string, arr.len) catch {
+                let certs = unsafe { alloc.alloc(string, arr.len) } catch {
                     return JwtResult<Header>.fail(JwtError.from_json("out of memory parsing x5c"));
                 };
                 let k: usize = 0;
@@ -481,7 +481,7 @@ pub struct Header {
                 header.x5c = certs;
             } else if (strEql(field.key, "crit") && field.value.tag == .array) {
                 const arr = field.value.array_val;
-                let crits = alloc.alloc(string, arr.len) catch {
+                let crits = unsafe { alloc.alloc(string, arr.len) } catch {
                     return JwtResult<Header>.fail(JwtError.from_json("out of memory parsing crit"));
                 };
                 let k: usize = 0;
@@ -551,12 +551,12 @@ pub struct Header {
                 .Str(s) => { * = appendJsonEscapedString(&buf, alloc, s); },
                 .Int(n) => {
                     const num_s = std.fmt.allocPrint(alloc, "{}", .{n}) catch "";
-                    defer if (num_s.len > 0) alloc.free(num_s);
+                    defer if (num_s.len > 0) unsafe { alloc.free(num_s); }
                     * = appendJsonBytes(&buf, alloc, num_s);
                 },
                 .Float(f) => {
                     const num_s = std.fmt.allocPrint(alloc, "{d}", .{f}) catch "";
-                    defer if (num_s.len > 0) alloc.free(num_s);
+                    defer if (num_s.len > 0) unsafe { alloc.free(num_s); }
                     * = appendJsonBytes(&buf, alloc, num_s);
                 },
                 .RawJson(raw) => { * = appendJsonBytes(&buf, alloc, if (raw.len > 0) { raw } else { "null" }); },
@@ -582,7 +582,7 @@ pub struct Header {
             return json_res;
         }
         const json_bytes = json_res.unwrap();
-        defer alloc.free(json_bytes);
+        defer { unsafe { alloc.free(json_bytes); } }
         return b64_encode(alloc, json_bytes);
     }
 
@@ -591,7 +591,7 @@ pub struct Header {
     /// Mirrors `jsonwebtoken::Header::x5c_der`.
     pub fn x5c_der(alloc: std.mem.Allocator): JwtResult<([][]u8)?> {
         if (certs := _.x5c) {
-            let out = alloc.alloc([]u8, certs.len) catch {
+            let out = unsafe { alloc.alloc([]u8, certs.len) } catch {
                 return JwtResult<([][]u8)?>.fail(JwtError.from_base64("out of memory decoding x5c"));
             };
             let i: usize = 0;
@@ -600,10 +600,10 @@ pub struct Header {
                 if (der_res.is_err()) {
                     let j: usize = 0;
                     while (j < i) {
-                        alloc.free(out[j]);
+                        unsafe { alloc.free(out[j]); }
                         j += 1;
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                     return JwtResult<([][]u8)?>.fail(der_res.unwrap_err());
                 }
                 out[i] = der_res.unwrap();

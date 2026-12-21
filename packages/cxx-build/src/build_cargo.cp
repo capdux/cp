@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct CargoDirectives {
     pub lines: std.ArrayList([]u8);
 
@@ -14,7 +16,7 @@ pub struct CargoDirectives {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (l of _.lines.items) alloc.free(l);
+        for (l of _.lines.items) unsafe { alloc.free(l); }
         _.lines.deinit(alloc);
     }
 
@@ -39,13 +41,12 @@ pub struct CargoDirectives {
     }
 
     pub fn renderAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (l of _.lines.items) {
-            try buf.appendSlice(alloc, l);
-            try buf.append(alloc, '\n');
+            try buf.appendSlice(l);
+            try buf.appendByte('\n');
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     pub fn len(): usize {
@@ -62,16 +63,16 @@ pub struct OutLayout {
 
     pub static fn fromOutDir(alloc: std.mem.Allocator, out_dir: []const u8, pkg_name: []const u8): !OutLayout {
         const inc = try joinPathAlloc(alloc, out_dir, "cxxbridge/include");
-        errdefer alloc.free(inc);
+        errdefer { unsafe { alloc.free(inc); } }
         const src = try joinPathAlloc(alloc, out_dir, "cxxbridge/sources");
-        errdefer alloc.free(src);
+        errdefer { unsafe { alloc.free(src); } }
         const cr = try joinPathAlloc(alloc, inc, pkg_name);
-        errdefer alloc.free(cr);
+        errdefer { unsafe { alloc.free(cr); } }
         const hdr = try joinPathAlloc(alloc, inc, "rust/cxx.h");
-        errdefer alloc.free(hdr);
+        errdefer { unsafe { alloc.free(hdr); } }
 
         return OutLayout{
-            .out_dir = try alloc.dupe(u8, out_dir),
+            .out_dir = try unsafe { alloc.dupe(u8, out_dir) },
             .include_dir = inc,
             .sources_dir = src,
             .crate_dir = cr,
@@ -80,16 +81,16 @@ pub struct OutLayout {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.out_dir);
-        alloc.free(_.include_dir);
-        alloc.free(_.sources_dir);
-        alloc.free(_.crate_dir);
-        alloc.free(_.rust_cxx_h_path);
+        unsafe { alloc.free(_.out_dir); }
+        unsafe { alloc.free(_.include_dir); }
+        unsafe { alloc.free(_.sources_dir); }
+        unsafe { alloc.free(_.crate_dir); }
+        unsafe { alloc.free(_.rust_cxx_h_path); }
     }
 
     pub fn headerPathForBridgeAlloc(alloc: std.mem.Allocator, include_prefix: []const u8, rel_rs_path: []const u8): ![]u8 {
         const norm = try normalizeRelPathAlloc(alloc, rel_rs_path);
-        defer alloc.free(norm);
+        defer { unsafe { alloc.free(norm); } }
         if (include_prefix.len > 0) {
             return try std.fmt.allocPrint(alloc, "{s}/{s}/{s}.h", .{ _.include_dir, include_prefix, norm });
         }
@@ -98,7 +99,7 @@ pub struct OutLayout {
 
     pub fn sourcePathForBridgeAlloc(alloc: std.mem.Allocator, include_prefix: []const u8, rel_rs_path: []const u8): ![]u8 {
         const norm = try normalizeRelPathAlloc(alloc, rel_rs_path);
-        defer alloc.free(norm);
+        defer { unsafe { alloc.free(norm); } }
         if (include_prefix.len > 0) {
             return try std.fmt.allocPrint(alloc, "{s}/{s}/{s}.cc", .{ _.sources_dir, include_prefix, norm });
         }
@@ -107,30 +108,29 @@ pub struct OutLayout {
 }
 
 pub fn joinPathAlloc(alloc: std.mem.Allocator, a: []const u8, b: []const u8): ![]u8 {
-    if (a.len == 0) return try alloc.dupe(u8, b);
-    if (b.len == 0) return try alloc.dupe(u8, a);
+    if (a.len == 0) return try unsafe { alloc.dupe(u8, b) };
+    if (b.len == 0) return try unsafe { alloc.dupe(u8, a) };
     const a_trim = std.mem.trimEnd(u8, a, "/\\");
     const b_trim = std.mem.trimStart(u8, b, "/\\");
     return try std.fmt.allocPrint(alloc, "{s}/{s}", .{ a_trim, b_trim });
 }
 
 pub fn normalizeRelPathAlloc(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < raw.len) {
         const c = raw[i];
         if (c == '\\') {
-            try buf.append(alloc, '/');
+            try buf.appendByte('/');
         } else {
-            try buf.append(alloc, c);
+            try buf.appendByte(c);
         }
         i += 1;
     }
-    const owned = try buf.toOwnedSlice(alloc);
-    defer alloc.free(owned);
+    const owned = try buf.toOwnedSlice();
+    defer { unsafe { alloc.free(owned); } }
     const trimmed = std.mem.trimStart(u8, owned, "./");
-    return try alloc.dupe(u8, trimmed);
+    return try unsafe { alloc.dupe(u8, trimmed) };
 }
 
 pub struct GeneratedFileArtifact {
@@ -139,7 +139,7 @@ pub struct GeneratedFileArtifact {
     pub is_header: bool;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.content);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.content); }
     }
 }

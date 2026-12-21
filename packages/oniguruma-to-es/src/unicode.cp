@@ -2,6 +2,8 @@ import { isAscii } from "cap:ascii";
 import { resolveUnicodePropertyAlias, slugifyUnicodeName } from "../../oniguruma-parser/src/index.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct CodePointRange {
     min: u32,
     max: u32,
@@ -142,10 +144,10 @@ pub fn posixToEsFragment(name: []const u8, ascii_only: bool, negate: bool): []co
 pub fn isEsScript(alloc: std.mem.Allocator, name: []const u8): !bool {
     if (!isAscii(name)) return false;
     const slug = try slugifyUnicodeName(alloc, name);
-    defer alloc.free(slug);
+    defer { unsafe { alloc.free(slug); } }
     for (sc of ES_SCRIPTS) {
         const sc_slug = try slugifyUnicodeName(alloc, sc);
-        defer alloc.free(sc_slug);
+        defer { unsafe { alloc.free(sc_slug); } }
         if (std.mem.eql(u8, slug, sc_slug)) return true;
     }
     return false;
@@ -154,10 +156,10 @@ pub fn isEsScript(alloc: std.mem.Allocator, name: []const u8): !bool {
 pub fn isEsBinaryProp(alloc: std.mem.Allocator, name: []const u8): !bool {
     if (!isAscii(name)) return false;
     const slug = try slugifyUnicodeName(alloc, name);
-    defer alloc.free(slug);
+    defer { unsafe { alloc.free(slug); } }
     for (bp of ES_BINARY_PROPS) {
         const bp_slug = try slugifyUnicodeName(alloc, bp);
-        defer alloc.free(bp_slug);
+        defer { unsafe { alloc.free(bp_slug); } }
         if (std.mem.eql(u8, slug, bp_slug)) return true;
     }
     return false;
@@ -165,31 +167,31 @@ pub fn isEsBinaryProp(alloc: std.mem.Allocator, name: []const u8): !bool {
 
 pub fn unicodePropertyToEs(alloc: std.mem.Allocator, raw_name: []const u8, negate: bool): ![]u8 {
     const slug = try slugifyUnicodeName(alloc, raw_name);
-    defer alloc.free(slug);
+    defer { unsafe { alloc.free(slug); } }
     for (sp of ONIG_SPECIAL_PROPS) {
         if (std.mem.eql(u8, slug, sp.slug)) {
-            return alloc.dupe(u8, if (negate) sp.negated_es_pattern else sp.es_pattern);
+            return unsafe { alloc.dupe(u8, if (negate) sp.negated_es_pattern else sp.es_pattern) };
         }
     }
-    let out: std.ArrayList(u8) = .empty;
-    try out.appendSlice(alloc, if (negate) "\\P{" else "\\p{");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(if (negate) "\\P{" else "\\p{");
     if (try isEsScript(alloc, raw_name)) {
-        try out.appendSlice(alloc, "sc=");
-        try out.appendSlice(alloc, raw_name);
+        try out.appendSlice("sc=");
+        try out.appendSlice(raw_name);
     } else if (try isEsBinaryProp(alloc, raw_name)) {
-        try out.appendSlice(alloc, raw_name);
+        try out.appendSlice(raw_name);
     } else {
         const canon = try resolveUnicodePropertyAlias(alloc, raw_name);
-        try out.appendSlice(alloc, canon);
+        try out.appendSlice(canon);
     }
-    try out.append(alloc, '}');
+    try out.appendByte('}');
     return out.toOwnedSlice(alloc);
 }
 
 pub fn getCodePointRangesFromChars(alloc: std.mem.Allocator, chars: []const u32): ![]CodePointRange {
     if (chars.len == 0) return &.{};
-    let sorted = try alloc.dupe(u32, chars);
-    defer alloc.free(sorted);
+    let sorted = try unsafe { alloc.dupe(u32, chars) };
+    defer { unsafe { alloc.free(sorted); } }
     // Insertion sort (ranges are small)
     let i: usize = 1;
     while (i < sorted.len) : (i += 1) {

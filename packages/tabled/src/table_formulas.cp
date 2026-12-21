@@ -2,6 +2,8 @@
 // (thousands grouping, SI units, currency, signed delta coloring, rank, percent-of-total, running total).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Entity, Position } from "../../papergrid/src/index.cp";
 import { Color } from "./color.cp";
 import { parseLooseFloat } from "./settings_pipeline.cp";
@@ -15,24 +17,23 @@ pub struct ComputedColumn {
         const n_rows = table.countRows();
         if (n_rows == 0) return;
 
-        let owned: std.ArrayList([]u8) = .empty;
+        let owned = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of owned.items) alloc.free(s);
-            owned.deinit(alloc);
+            for (s of owned.items) unsafe { alloc.free(s); }
+            owned.deinit();
         }
-        let slices: std.ArrayList([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
 
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
             if (has_header && r == 0) {
-                try slices.append(alloc, title);
+                try slices.push(title);
             } else {
                 const num = if (has_header) r else r + 1;
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{ num });
-                try owned.append(alloc, s);
-                try slices.append(alloc, s);
+                try owned.push(s);
+                try slices.push(s);
             }
         }
         try table.records.insertColumn(alloc, 0, slices.items);
@@ -60,15 +61,14 @@ pub struct ComputedColumn {
             }
         }
 
-        let owned: std.ArrayList([]u8) = .empty;
+        let owned = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of owned.items) alloc.free(s);
-            owned.deinit(alloc);
+            for (s of owned.items) unsafe { alloc.free(s); }
+            owned.deinit();
         }
-        let slices: std.ArrayList([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
 
-        if (has_header) try slices.append(alloc, header_name);
+        if (has_header) try slices.push(header_name);
 
         r = start;
         while (r < n_rows) {
@@ -76,10 +76,10 @@ pub struct ComputedColumn {
             if (v := parseLooseFloat(table.records.getText(Position.init(r, source_col)))) {
                 const pct = if (sum == 0.0) 0.0 else (v / sum) * 100.0;
                 const s = try std.fmt.allocPrint(alloc, "{d:.1}%", .{ pct });
-                try owned.append(alloc, s);
-                try slices.append(alloc, s);
+                try owned.push(s);
+                try slices.push(s);
             } else {
-                try slices.append(alloc, "-");
+                try slices.push("-");
             }
         }
 
@@ -99,15 +99,14 @@ pub struct ComputedColumn {
         if (n_rows == 0 || source_col >= table.countColumns()) return;
         const start: usize = if (has_header) 1 else 0;
 
-        let owned: std.ArrayList([]u8) = .empty;
+        let owned = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of owned.items) alloc.free(s);
-            owned.deinit(alloc);
+            for (s of owned.items) unsafe { alloc.free(s); }
+            owned.deinit();
         }
-        let slices: std.ArrayList([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
 
-        if (has_header) try slices.append(alloc, header_name);
+        if (has_header) try slices.push(header_name);
 
         let running: f64 = 0.0;
         let r = start;
@@ -116,10 +115,10 @@ pub struct ComputedColumn {
             if (v := parseLooseFloat(table.records.getText(Position.init(r, source_col)))) {
                 running += v;
                 const s = try std.fmt.allocPrint(alloc, "{d:.2}", .{ running });
-                try owned.append(alloc, s);
-                try slices.append(alloc, s);
+                try owned.push(s);
+                try slices.push(s);
             } else {
-                try slices.append(alloc, "-");
+                try slices.push("-");
             }
         }
 
@@ -143,15 +142,14 @@ pub struct ComputedColumn {
         const start: usize = if (has_header) 1 else 0;
         const new_col = n_cols;
 
-        let owned: std.ArrayList([]u8) = .empty;
+        let owned = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of owned.items) alloc.free(s);
-            owned.deinit(alloc);
+            for (s of owned.items) unsafe { alloc.free(s); }
+            owned.deinit();
         }
-        let slices: std.ArrayList([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
 
-        if (has_header) try slices.append(alloc, header_name);
+        if (has_header) try slices.push(header_name);
 
         let r = start;
         while (r < n_rows) {
@@ -165,8 +163,8 @@ pub struct ComputedColumn {
                         try std.fmt.allocPrint(alloc, "+{d:.2}", .{ diff })
                     else
                         try std.fmt.allocPrint(alloc, "{d:.2}", .{ diff });
-                    try owned.append(alloc, s);
-                    try slices.append(alloc, s);
+                    try owned.push(s);
+                    try slices.push(s);
                     if (colorize) {
                         if (diff > 0.0) {
                             try Color.FG_GREEN.applyEntity(alloc, &table.cfg, Entity.cell(r, new_col));
@@ -177,7 +175,7 @@ pub struct ComputedColumn {
                     continue;
                 }
             }
-            try slices.append(alloc, "-");
+            try slices.push("-");
         }
 
         try table.records.pushColumn(alloc, slices.items);
@@ -206,15 +204,14 @@ pub struct ComputedColumn {
             }
         }
 
-        let owned: std.ArrayList([]u8) = .empty;
+        let owned = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of owned.items) alloc.free(s);
-            owned.deinit(alloc);
+            for (s of owned.items) unsafe { alloc.free(s); }
+            owned.deinit();
         }
-        let slices: std.ArrayList([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
 
-        if (has_header) try slices.append(alloc, header_name);
+        if (has_header) try slices.push(header_name);
 
         const bar_fmt = BarChartCell.init(bar_width).withPercent(false);
         r = start;
@@ -223,10 +220,10 @@ pub struct ComputedColumn {
             if (v := parseLooseFloat(table.records.getText(Position.init(r, source_col)))) {
                 const ratio = if (max_v <= 0.0) 0.0 else v / max_v;
                 const s = try bar_fmt.format(alloc, ratio);
-                try owned.append(alloc, s);
-                try slices.append(alloc, s);
+                try owned.push(s);
+                try slices.push(s);
             } else {
-                try slices.append(alloc, "");
+                try slices.push("");
             }
         }
 
@@ -240,29 +237,28 @@ pub struct NumericFormatter {
     /// Formats an integer with ASCII thousands separators (e.g. `1234567` -> `"1,234,567"`).
     pub static fn formatGroupedInt(alloc: std.mem.Allocator, val: i64, sep: u8): ![]u8 {
         const raw = try std.fmt.allocPrint(alloc, "{d}", .{ val });
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
 
         const neg = raw.len > 0 && raw[0] == '-';
         const digits = if (neg) raw[1..] else raw;
-        if (digits.len <= 3) return try alloc.dupe(u8, raw);
+        if (digits.len <= 3) return try unsafe { alloc.dupe(u8, raw) };
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        if (neg) try out.append(alloc, '-');
+        let out = OwnedBytes.init(alloc);
+        if (neg) try out.appendByte('-');
 
         const first_group = digits.len % 3;
         let i: usize = 0;
         if (first_group > 0) {
-            try out.appendSlice(alloc, digits[0..first_group]);
+            try out.appendSlice(digits[0..first_group]);
             i = first_group;
-            if (i < digits.len) try out.append(alloc, sep);
+            if (i < digits.len) try out.appendByte(sep);
         }
         while (i < digits.len) {
-            try out.appendSlice(alloc, digits[i..i + 3]);
+            try out.appendSlice(digits[i..i + 3]);
             i += 3;
-            if (i < digits.len) try out.append(alloc, sep);
+            if (i < digits.len) try out.appendByte(sep);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Formats a number in compact SI notation (`1.2K`, `3.4M`, `5.6G`, `7.8T`).
@@ -293,7 +289,7 @@ pub struct NumericFormatter {
             const pos = Position.init(r, col);
             if (v := parseLooseFloat(table.records.getText(pos))) {
                 const s = try formatSi(alloc, v);
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try table.records.setCell(alloc, pos, s);
             }
         }

@@ -35,7 +35,7 @@ pub fn calcIco(alloc: std.mem.Allocator, view: View, type_name: []const u8): Ima
     if (count == 1) {
         return ImageResult { width: w0, height: h0, type_name: type_name };
     }
-    let imgs = alloc.alloc(ImageDim, count) catch return ImageSizeError.OutOfMemory;
+    let imgs = unsafe { alloc.alloc(ImageDim, count) } catch return ImageSizeError.OutOfMemory;
     for (i of 0..count) {
         const off = ICO_HEADER_SIZE + i * ICO_ENTRY_SIZE;
         imgs[i] = ImageDim {

@@ -8,15 +8,16 @@ import { parseMessageIdList } from "./header_validator.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Escape lines beginning with `From ` (or `>*From `) per MBOXRD (RFC 4155).
 pub fn mboxEscapeBody(alloc: std.mem.Allocator, raw_eml: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let it = std.mem.splitScalar(u8, raw_eml, '\n');
     let first = true;
     while (line_raw := it.next()) {
-        if (!first) try out.append(alloc, '\n');
+        if (!first) try out.appendByte('\n');
         first = false;
         const line = if (line_raw.len > 0 and line_raw[line_raw.len - 1] == '\r')
             line_raw[0 .. line_raw.len - 1]
@@ -24,22 +25,21 @@ pub fn mboxEscapeBody(alloc: std.mem.Allocator, raw_eml: []const u8): ![]u8 {
             line_raw;
 
         if (isMboxFromLine(line)) {
-            try out.append(alloc, '>');
+            try out.appendByte('>');
         }
-        try out.appendSlice(alloc, line);
+        try out.appendSlice(line);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Unescape MBOXRD `>From ` lines back to original RFC 5322 message text.
 pub fn mboxUnescapeBody(alloc: std.mem.Allocator, mbox_body: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let it = std.mem.splitScalar(u8, mbox_body, '\n');
     let first = true;
     while (line_raw := it.next()) {
-        if (!first) try out.append(alloc, '\n');
+        if (!first) try out.appendByte('\n');
         first = false;
         const line = if (line_raw.len > 0 and line_raw[line_raw.len - 1] == '\r')
             line_raw[0 .. line_raw.len - 1]
@@ -47,12 +47,12 @@ pub fn mboxUnescapeBody(alloc: std.mem.Allocator, mbox_body: []const u8): ![]u8 
             line_raw;
 
         if (line.len > 0 and line[0] == '>' and isMboxFromLine(line[1..])) {
-            try out.appendSlice(alloc, line[1..]);
+            try out.appendSlice(line[1..]);
         } else {
-            try out.appendSlice(alloc, line);
+            try out.appendSlice(line);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn isMboxFromLine(line: []const u8): bool {
@@ -67,9 +67,9 @@ pub const MboxEntry = struct {
     raw_message: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.envelope_sender);
-        alloc.free(_.timestamp_str);
-        alloc.free(_.raw_message);
+        unsafe { alloc.free(_.envelope_sender); }
+        unsafe { alloc.free(_.timestamp_str); }
+        unsafe { alloc.free(_.raw_message); }
     }
 };
 
@@ -87,11 +87,11 @@ pub struct MboxArchive {
     }
 
     pub fn appendMessage(*_, sender: []const u8, timestamp: []const u8, raw_eml: []const u8): !void {
-        const s = try _.alloc.dupe(u8, if (sender.len > 0) sender else "MAILER-DAEMON");
-        errdefer _.alloc.free(s);
-        const ts = try _.alloc.dupe(u8, if (timestamp.len > 0) timestamp else "Thu Jan  1 00:00:00 1970");
-        errdefer _.alloc.free(ts);
-        const msg = try _.alloc.dupe(u8, raw_eml);
+        const s = try unsafe { _.alloc.dupe(u8, if (sender.len > 0) sender else "MAILER-DAEMON") };
+        errdefer { unsafe { _.alloc.free(s); } }
+        const ts = try unsafe { _.alloc.dupe(u8, if (timestamp.len > 0) timestamp else "Thu Jan  1 00:00:00 1970") };
+        errdefer { unsafe { _.alloc.free(ts); } }
+        const msg = try unsafe { _.alloc.dupe(u8, raw_eml) };
         try _.entries.append(_.alloc, .{
             envelope_sender: s,
             timestamp_str: ts,
@@ -100,23 +100,22 @@ pub struct MboxArchive {
     }
 
     pub fn serialize(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (e of _.entries.items) {
-            try out.appendSlice(alloc, "From ");
-            try out.appendSlice(alloc, e.envelope_sender);
-            try out.append(alloc, ' ');
-            try out.appendSlice(alloc, e.timestamp_str);
-            try out.append(alloc, '\n');
+            try out.appendSlice("From ");
+            try out.appendSlice(e.envelope_sender);
+            try out.appendByte(' ');
+            try out.appendSlice(e.timestamp_str);
+            try out.appendByte('\n');
             const escaped = try mboxEscapeBody(alloc, e.raw_message);
-            defer alloc.free(escaped);
-            try out.appendSlice(alloc, escaped);
+            defer { unsafe { alloc.free(escaped); } }
+            try out.appendSlice(escaped);
             if (escaped.len == 0 or escaped[escaped.len - 1] != '\n') {
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             }
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub static fn parse(alloc: std.mem.Allocator, raw_mbox: []const u8): !MboxArchive {
@@ -124,11 +123,10 @@ pub struct MboxArchive {
         errdefer arch.deinit();
 
         let cur_sender: ([]u8)? = null;
-        defer if (s := cur_sender) alloc.free(s);
+        defer if (s := cur_sender) unsafe { alloc.free(s); }
         let cur_ts: ([]u8)? = null;
-        defer if (t := cur_ts) alloc.free(t);
-        let cur_body: std.ArrayList(u8) = .empty;
-        defer cur_body.deinit(alloc);
+        defer if (t := cur_ts) unsafe { alloc.free(t); }
+        let cur_body = OwnedBytes.init(alloc);
         let have_msg = false;
 
         let it = std.mem.splitScalar(u8, raw_mbox, '\n');
@@ -141,26 +139,26 @@ pub struct MboxArchive {
             if (std.mem.startsWith(u8, line, "From ")) {
                 if (have_msg) {
                     const unesc = try mboxUnescapeBody(alloc, trimTrailingBlank(cur_body.items));
-                    defer alloc.free(unesc);
+                    defer { unsafe { alloc.free(unesc); } }
                     try arch.appendMessage(cur_sender orelse "", cur_ts orelse "", unesc);
                     cur_body.clearRetainingCapacity();
                 }
                 const rest = line["From ".len..];
                 const sp = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
-                if (old := cur_sender) alloc.free(old);
-                if (old := cur_ts) alloc.free(old);
-                cur_sender = try alloc.dupe(u8, rest[0..sp]);
-                cur_ts = try alloc.dupe(u8, if (sp < rest.len) trim(rest[sp + 1 ..]) else "");
+                if (old := cur_sender) unsafe { alloc.free(old); }
+                if (old := cur_ts) unsafe { alloc.free(old); }
+                cur_sender = try unsafe { alloc.dupe(u8, rest[0..sp]) };
+                cur_ts = try unsafe { alloc.dupe(u8, if (sp < rest.len) trim(rest[sp + 1 ..]) else "") };
                 have_msg = true;
             } else if (have_msg) {
-                if (cur_body.items.len > 0) try cur_body.append(alloc, '\n');
-                try cur_body.appendSlice(alloc, line);
+                if (cur_body.items.len > 0) try cur_body.appendByte('\n');
+                try cur_body.appendSlice(line);
             }
         }
 
         if (have_msg) {
             const unesc = try mboxUnescapeBody(alloc, trimTrailingBlank(cur_body.items));
-            defer alloc.free(unesc);
+            defer { unsafe { alloc.free(unesc); } }
             try arch.appendMessage(cur_sender orelse "", cur_ts orelse "", unesc);
         }
         return arch;
@@ -211,8 +209,8 @@ pub const ThreadSummary = struct {
     message_count: usize = 1,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.root_message_id);
-        alloc.free(_.normalized_subject);
+        unsafe { alloc.free(_.root_message_id); }
+        unsafe { alloc.free(_.normalized_subject); }
     }
 };
 
@@ -221,21 +219,21 @@ pub fn extractThreadRootId(alloc: std.mem.Allocator, part: *const ParsedMimePart
     if (refs := part.getHeader("References")) {
         let ids = try parseMessageIdList(alloc, refs);
         defer {
-            for (id of ids.items) alloc.free(id);
+            for (id of ids.items) unsafe { alloc.free(id); }
             ids.deinit(alloc);
         }
-        if (ids.items.len > 0) return try alloc.dupe(u8, ids.items[0]);
+        if (ids.items.len > 0) return try unsafe { alloc.dupe(u8, ids.items[0]) };
     }
     if (irt := part.getHeader("In-Reply-To")) {
         let ids = try parseMessageIdList(alloc, irt);
         defer {
-            for (id of ids.items) alloc.free(id);
+            for (id of ids.items) unsafe { alloc.free(id); }
             ids.deinit(alloc);
         }
-        if (ids.items.len > 0) return try alloc.dupe(u8, ids.items[0]);
+        if (ids.items.len > 0) return try unsafe { alloc.dupe(u8, ids.items[0]) };
     }
     if (mid := part.getHeader("Message-ID")) {
-        return try alloc.dupe(u8, trim(mid));
+        return try unsafe { alloc.dupe(u8, trim(mid)) };
     }
-    return try alloc.dupe(u8, "");
+    return try unsafe { alloc.dupe(u8, "") };
 }

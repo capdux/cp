@@ -375,7 +375,7 @@ pub fn joinDescriptions(
     spacing: Spacing,
     markers: BlockMarkers,
 ): ![]u8 {
-    if (lines.len == 0) return allocator.dupe(u8, "");
+    if (lines.len == 0) return unsafe { allocator.dupe(u8, "") };
 
     if (spacing == Spacing.compact) {
         let out: std.ArrayListUnmanaged(u8) = .empty;

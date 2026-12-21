@@ -1,6 +1,8 @@
 // JetStream Consumers (Pull & Push), Key-Value Store (KV), Object Store, and NATS Micro Services
 // Ported from crates.io/async-nats@0.53.0 src/jetstream/{consumer/*,kv/*,object_store/*,context}.rs & src/service/*.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NatsErr } from "./errors.cp";
 import { subjectMatches } from "./subject.cp";
 import { HeaderMap, HDR_KV_OPERATION, HDR_NATS_EXPECTED_LAST_SUBJECT_SEQ } from "./header.cp";
@@ -70,7 +72,7 @@ pub struct PullConsumer {
         }
         return PullConsumer{
             alloc: alloc,
-            name: alloc.dupe(u8, nm)?,
+            name: unsafe { alloc.dupe(u8, nm) }?,
             config: cfg,
             stream: stream,
             next_stream_seq: start_seq,
@@ -80,7 +82,7 @@ pub struct PullConsumer {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.name);
+        unsafe { _.alloc.free(_.name); }
         _.pending_acks.deinit(_.alloc);
         _.redeliver_queue.deinit(_.alloc);
     }
@@ -174,26 +176,23 @@ pub struct KvStore {
     pub stream: JetStreamStream;
 
     pub static fn init(alloc: std.mem.Allocator, bucket: string): !KvStore {
-        const bdup = alloc.dupe(u8, bucket)?;
-        errdefer alloc.free(bdup);
-        let pbuf = std.ArrayListUnmanaged(u8).empty;
-        errdefer pbuf.deinit(alloc);
-        pbuf.appendSlice(alloc, "$KV.")?;
-        pbuf.appendSlice(alloc, bucket)?;
-        pbuf.append(alloc, '.')?;
-        const prefix = pbuf.toOwnedSlice(alloc)?;
-        errdefer alloc.free(prefix);
+        const bdup = unsafe { alloc.dupe(u8, bucket) }?;
+        errdefer { unsafe { alloc.free(bdup); } }
+        let pbuf = OwnedBytes.init(alloc);
+        pbuf.appendSlice("$KV.")?;
+        pbuf.appendSlice(bucket)?;
+        pbuf.appendByte('.')?;
+        const prefix = pbuf.toOwnedSlice()?;
+        errdefer { unsafe { alloc.free(prefix); } }
 
-        let pat_buf = std.ArrayListUnmanaged(u8).empty;
-        defer pat_buf.deinit(alloc);
-        pat_buf.appendSlice(alloc, prefix)?;
-        pat_buf.append(alloc, '>')?;
+        let pat_buf = OwnedBytes.init(alloc);
+        pat_buf.appendSlice(prefix)?;
+        pat_buf.appendByte('>')?;
         const subj_arr: [1]string = [ pat_buf.items ];
 
-        let sname_buf = std.ArrayListUnmanaged(u8).empty;
-        defer sname_buf.deinit(alloc);
-        sname_buf.appendSlice(alloc, "KV_")?;
-        sname_buf.appendSlice(alloc, bucket)?;
+        let sname_buf = OwnedBytes.init(alloc);
+        sname_buf.appendSlice("KV_")?;
+        sname_buf.appendSlice(bucket)?;
 
         const stream = JetStreamStream.init(alloc, StreamConfig{
             name: sname_buf.items,
@@ -208,13 +207,13 @@ pub struct KvStore {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.bucket);
-        _.alloc.free(_.prefix);
+        unsafe { _.alloc.free(_.bucket); }
+        unsafe { _.alloc.free(_.prefix); }
         _.stream.deinit();
     }
 
     fn keySubject(alloc: std.mem.Allocator, key: string): ![]u8 {
-        let out = alloc.alloc(u8, _.prefix.len + key.len)?;
+        let out = unsafe { alloc.alloc(u8, _.prefix.len + key.len) }?;
         @memcpy(out[0.._.prefix.len], _.prefix);
         @memcpy(out[_.prefix.len..], key);
         return out;
@@ -222,7 +221,7 @@ pub struct KvStore {
 
     pub fn put(*_, key: string, value: []const u8): !u64 {
         const subj = _.keySubject(_.alloc, key)?;
-        defer _.alloc.free(subj);
+        defer { unsafe { _.alloc.free(subj); } }
         const ack = _.stream.publish(subj, null, value)?;
         return ack.sequence;
     }
@@ -230,7 +229,7 @@ pub struct KvStore {
     // Create only if key does not exist (CAS expected_last_subject_seq == 0)
     pub fn create(*_, key: string, value: []const u8): !u64 {
         const subj = _.keySubject(_.alloc, key)?;
-        defer _.alloc.free(subj);
+        defer { unsafe { _.alloc.free(subj); } }
         let hdrs = HeaderMap.init(_.alloc);
         defer hdrs.deinit();
         hdrs.insert(HDR_NATS_EXPECTED_LAST_SUBJECT_SEQ, "0")?;
@@ -241,7 +240,7 @@ pub struct KvStore {
     // Update only if current revision matches `last_revision` (CAS)
     pub fn update(*_, key: string, value: []const u8, last_revision: u64): !u64 {
         const subj = _.keySubject(_.alloc, key)?;
-        defer _.alloc.free(subj);
+        defer { unsafe { _.alloc.free(subj); } }
         let hdrs = HeaderMap.init(_.alloc);
         defer hdrs.deinit();
         let rev_buf: [32]u8 = [0; 32];
@@ -253,7 +252,7 @@ pub struct KvStore {
 
     pub fn delete(*_, key: string): !u64 {
         const subj = _.keySubject(_.alloc, key)?;
-        defer _.alloc.free(subj);
+        defer { unsafe { _.alloc.free(subj); } }
         let hdrs = HeaderMap.init(_.alloc);
         defer hdrs.deinit();
         hdrs.insert(HDR_KV_OPERATION, "DEL")?;
@@ -263,7 +262,7 @@ pub struct KvStore {
 
     pub fn entry(key: string): !KvEntry? {
         const subj = _.keySubject(_.alloc, key)?;
-        defer _.alloc.free(subj);
+        defer { unsafe { _.alloc.free(subj); } }
         const msg = _.stream.getLastMessageForSubject(subj) orelse return null;
         let op = KvOperation.Put;
         if (h := msg.headers) {
@@ -298,8 +297,8 @@ pub struct ObjectInfo {
     pub deleted: bool = false;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.bucket);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.bucket); }
     }
 }
 
@@ -313,7 +312,7 @@ pub struct ObjectStore {
     pub static fn init(alloc: std.mem.Allocator, bucket: string, chunk_size: usize): !ObjectStore {
         return ObjectStore{
             alloc: alloc,
-            bucket: alloc.dupe(u8, bucket)?,
+            bucket: unsafe { alloc.dupe(u8, bucket) }?,
             chunk_size: if (chunk_size > 0) chunk_size else 131072,
             metas: std.StringHashMapUnmanaged(ObjectInfo).empty,
             blobs: std.StringHashMapUnmanaged([]u8).empty,
@@ -321,14 +320,14 @@ pub struct ObjectStore {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.bucket);
+        unsafe { _.alloc.free(_.bucket); }
         let mit = _.metas.valueIterator();
         while (mp := mit.next()) { mp.deinit(_.alloc); }
         _.metas.deinit(_.alloc);
         let bit = _.blobs.iterator();
         while (be := bit.next()) {
-            _.alloc.free(be.key_ptr.*);
-            _.alloc.free(be.value_ptr.*);
+            unsafe { _.alloc.free(be.key_ptr.*); }
+            unsafe { _.alloc.free(be.value_ptr.*); }
         }
         _.blobs.deinit(_.alloc);
     }
@@ -338,8 +337,8 @@ pub struct ObjectStore {
         std.crypto.hash.sha2.Sha256.hash(data, &digest, .{});
         const chunks = if (data.len == 0) 0 as usize else (data.len + _.chunk_size - 1) / _.chunk_size;
         const info = ObjectInfo{
-            name: _.alloc.dupe(u8, name)?,
-            bucket: _.alloc.dupe(u8, _.bucket)?,
+            name: unsafe { _.alloc.dupe(u8, name) }?,
+            bucket: unsafe { _.alloc.dupe(u8, _.bucket) }?,
             size: data.len,
             chunks: chunks,
             digest_sha256: digest,
@@ -351,12 +350,12 @@ pub struct ObjectStore {
         } else {
             _.metas.put(_.alloc, info.name, info)?;
         }
-        const bdup = _.alloc.dupe(u8, data)?;
+        const bdup = unsafe { _.alloc.dupe(u8, data) }?;
         if (old_b := _.blobs.getPtr(name)) {
-            _.alloc.free(old_b.*);
+            unsafe { _.alloc.free(old_b.*); }
             old_b.* = bdup;
         } else {
-            const kdup = _.alloc.dupe(u8, name)?;
+            const kdup = unsafe { _.alloc.dupe(u8, name) }?;
             _.blobs.put(_.alloc, kdup, bdup)?;
         }
         return info;
@@ -371,7 +370,7 @@ pub struct ObjectStore {
         if (!std.mem.eql(u8, &check, &meta.digest_sha256)) {
             return NatsErr.DigestMismatch;
         }
-        return alloc.dupe(u8, blob);
+        return unsafe { alloc.dupe(u8, blob) };
     }
 
     pub fn delete(*_, name: string): !void {
@@ -389,8 +388,8 @@ pub struct EndpointStats {
     pub total_processing_ns: u64 = 0;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.subject);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.subject); }
     }
 
     pub fn avgProcessingNs(): u64 {
@@ -409,17 +408,17 @@ pub struct MicroService {
     pub static fn init(alloc: std.mem.Allocator, name: string, version: string, description: string): !MicroService {
         return MicroService{
             alloc: alloc,
-            name: alloc.dupe(u8, name)?,
-            version: alloc.dupe(u8, version)?,
-            description: alloc.dupe(u8, description)?,
+            name: unsafe { alloc.dupe(u8, name) }?,
+            version: unsafe { alloc.dupe(u8, version) }?,
+            description: unsafe { alloc.dupe(u8, description) }?,
             endpoints: std.ArrayListUnmanaged(EndpointStats).empty,
         };
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.name);
-        _.alloc.free(_.version);
-        _.alloc.free(_.description);
+        unsafe { _.alloc.free(_.name); }
+        unsafe { _.alloc.free(_.version); }
+        unsafe { _.alloc.free(_.description); }
         let i: usize = 0;
         while (i < _.endpoints.items.len) {
             _.endpoints.items[i].deinit(_.alloc);
@@ -430,8 +429,8 @@ pub struct MicroService {
 
     pub fn addEndpoint(*_, ep_name: string, subject: string): !void {
         _.endpoints.append(_.alloc, EndpointStats{
-            name: _.alloc.dupe(u8, ep_name)?,
-            subject: _.alloc.dupe(u8, subject)?,
+            name: unsafe { _.alloc.dupe(u8, ep_name) }?,
+            subject: unsafe { _.alloc.dupe(u8, subject) }?,
         })?;
     }
 

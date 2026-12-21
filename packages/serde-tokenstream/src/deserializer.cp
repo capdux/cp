@@ -93,7 +93,7 @@ pub struct TokenDe {
             let key_name: []u8 = undefined;
             switch (key_tt) {
                 .ident => |id| {
-                    key_name = try allocator.dupe(u8, id.name);
+                    key_name = try unsafe { allocator.dupe(u8, id.name) };
                 },
                 .literal => |lit| {
                     if (lit.kind == .Str or lit.kind == .RawStr) {
@@ -108,7 +108,7 @@ pub struct TokenDe {
                     return SerdeTokenStreamError.ExpectedIdent;
                 },
             }
-            defer allocator.free(key_name);
+            defer { unsafe { allocator.free(key_name); } }
 
             let val: Value = undefined;
             if (_.eatPunct('=')) {
@@ -296,7 +296,7 @@ pub struct TokenDe {
                         else => {},
                     }
                 }
-                return .{ .string_val = try allocator.dupe(u8, id.name) };
+                return .{ .string_val = try unsafe { allocator.dupe(u8, id.name) } };
             },
             .group => |g| {
                 return try _.deserializeGroupValue(allocator, g);

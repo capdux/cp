@@ -4,6 +4,8 @@
 // 1:1 port of dtolnay/cxx gen/build/src/lib.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CodegenOpt, GeneratedCode, generateFromSource } from "./bridge_write.cp";
 import { RuntimeHeaderConfig, generateCxxRuntimeHeaderAlloc } from "./bridge_runtime_hdr.cp";
 import { BuildCfg, BuildTarget, DependencyHeaders } from "./build_cfg.cp";
@@ -43,11 +45,11 @@ pub struct CcBuildPlan {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.target.deinit(alloc);
-        for (d of _.include_dirs.items) alloc.free(d);
+        for (d of _.include_dirs.items) unsafe { alloc.free(d); }
         _.include_dirs.deinit(alloc);
-        for (f of _.cpp_files.items) alloc.free(f);
+        for (f of _.cpp_files.items) unsafe { alloc.free(f); }
         _.cpp_files.deinit(alloc);
-        for (fl of _.flags.items) alloc.free(fl);
+        for (fl of _.flags.items) unsafe { alloc.free(fl); }
         _.flags.deinit(alloc);
         for (*a of _.artifacts.items) a.deinit(alloc);
         _.artifacts.deinit(alloc);
@@ -58,21 +60,21 @@ pub struct CcBuildPlan {
         for (existing of _.include_dirs.items) {
             if (std.mem.eql(u8, existing, dir)) return;
         }
-        try _.include_dirs.append(alloc, try alloc.dupe(u8, dir));
+        try _.include_dirs.append(alloc, try unsafe { alloc.dupe(u8, dir) });
     }
 
     pub fn addCppFile(*_, alloc: std.mem.Allocator, path: []const u8): !void {
-        try _.cpp_files.append(alloc, try alloc.dupe(u8, path));
+        try _.cpp_files.append(alloc, try unsafe { alloc.dupe(u8, path) });
     }
 
     pub fn addFlag(*_, alloc: std.mem.Allocator, flag: []const u8): !void {
-        try _.flags.append(alloc, try alloc.dupe(u8, flag));
+        try _.flags.append(alloc, try unsafe { alloc.dupe(u8, flag) });
     }
 
     pub fn addArtifact(*_, alloc: std.mem.Allocator, path: []const u8, content: []const u8, is_header: bool): !void {
         try _.artifacts.append(alloc, GeneratedFileArtifact{
-            .path = try alloc.dupe(u8, path),
-            .content = try alloc.dupe(u8, content),
+            .path = try unsafe { alloc.dupe(u8, path) },
+            .content = try unsafe { alloc.dupe(u8, content) },
             .is_header = is_header,
         });
     }
@@ -89,24 +91,23 @@ pub struct CcBuildPlan {
     }
 
     pub fn formatCompilerCommandAlloc(alloc: std.mem.Allocator, compiler: []const u8): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, compiler);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(compiler);
         for (fl of _.flags.items) {
-            try buf.append(alloc, ' ');
-            try buf.appendSlice(alloc, fl);
+            try buf.appendByte(' ');
+            try buf.appendSlice(fl);
         }
         for (inc of _.include_dirs.items) {
             const flag = try _.target.includeDirFlagAlloc(alloc, inc);
-            defer alloc.free(flag);
-            try buf.append(alloc, ' ');
-            try buf.appendSlice(alloc, flag);
+            defer { unsafe { alloc.free(flag); } }
+            try buf.appendByte(' ');
+            try buf.appendSlice(flag);
         }
         for (src of _.cpp_files.items) {
-            try buf.append(alloc, ' ');
-            try buf.appendSlice(alloc, src);
+            try buf.appendByte(' ');
+            try buf.appendSlice(src);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -126,7 +127,7 @@ pub fn buildBridges(
     defer layout.deinit(alloc);
 
     const std_flag = try plan.target.cppStdFlagAlloc(alloc, cfg.cxx_std);
-    defer alloc.free(std_flag);
+    defer { unsafe { alloc.free(std_flag); } }
     try plan.addFlag(alloc, std_flag);
 
     try plan.addIncludeDir(alloc, layout.include_dir);
@@ -142,7 +143,7 @@ pub fn buildBridges(
 
     // Emit `rust/cxx.h`
     const rt_hdr = try generateCxxRuntimeHeaderAlloc(alloc, RuntimeHeaderConfig.default());
-    defer alloc.free(rt_hdr);
+    defer { unsafe { alloc.free(rt_hdr); } }
     try plan.addArtifact(alloc, layout.rust_cxx_h_path, rt_hdr, true);
 
     const prefix = if (cfg.include_prefix.len > 0) cfg.include_prefix else pkg_name;
@@ -161,9 +162,9 @@ pub fn buildBridges(
         defer gen.deinit(alloc);
 
         const hdr_path = try layout.headerPathForBridgeAlloc(alloc, prefix, inp.rel_path);
-        defer alloc.free(hdr_path);
+        defer { unsafe { alloc.free(hdr_path); } }
         const src_path = try layout.sourcePathForBridgeAlloc(alloc, prefix, inp.rel_path);
-        defer alloc.free(src_path);
+        defer { unsafe { alloc.free(src_path); } }
 
         try plan.addArtifact(alloc, hdr_path, gen.header, true);
         try plan.addArtifact(alloc, src_path, gen.implementation, false);

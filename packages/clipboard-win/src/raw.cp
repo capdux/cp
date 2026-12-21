@@ -86,7 +86,7 @@ pub struct RawClipboard {
 
     /// Enumerate all available format IDs (`EnumClipboardFormats`).
     pub fn enumFormats(allocator: std.mem.Allocator): ![]u32 {
-        let out = try allocator.alloc(u32, _.slots.items.len);
+        let out = try unsafe { allocator.alloc(u32, _.slots.items.len) };
         let i: usize = 0;
         while (i < _.slots.items.len) : (i += 1) {
             out[i] = _.slots.items[i].format_id;
@@ -122,7 +122,7 @@ pub struct RawClipboard {
         }
         try _.slots.append(allocator, .{
             .format_id = format_id,
-            .data = try allocator.dupe(u8, data),
+            .data = try unsafe { allocator.dupe(u8, data) },
         });
         _.seq_num += 1;
     }
@@ -132,7 +132,7 @@ pub struct RawClipboard {
         if (!_.is_open) return ClipboardError.NotOpen;
         for (slot of _.slots.items) {
             if (slot.format_id == format_id) {
-                return try allocator.dupe(u8, slot.data);
+                return try unsafe { allocator.dupe(u8, slot.data) };
             }
         }
         return ClipboardError.FormatNotAvailable;
@@ -141,10 +141,10 @@ pub struct RawClipboard {
     /// Store a UTF-8 string as `CF_UNICODETEXT` (UTF-16LE NUL-terminated) and `CF_TEXT`.
     pub fn setString(*_, allocator: std.mem.Allocator, text: []const u8, opts: ClipboardOptions): !void {
         const wide = try utf8ToUtf16LeBytes(allocator, text);
-        defer allocator.free(wide);
+        defer { unsafe { allocator.free(wide); } }
         try _.setBytes(allocator, CF_UNICODETEXT, wide, opts);
-        let ansi = try allocator.alloc(u8, text.len + 1);
-        defer allocator.free(ansi);
+        let ansi = try unsafe { allocator.alloc(u8, text.len + 1) };
+        defer { unsafe { allocator.free(ansi); } }
         @memcpy(ansi[0..text.len], text);
         ansi[text.len] = 0;
         try _.setBytes(allocator, CF_TEXT, ansi, ClipboardOptions.noClear());
@@ -155,15 +155,15 @@ pub struct RawClipboard {
         if (!_.is_open) return ClipboardError.NotOpen;
         if (_.isFormatAvail(CF_UNICODETEXT)) {
             const raw = try _.getBytes(allocator, CF_UNICODETEXT);
-            defer allocator.free(raw);
+            defer { unsafe { allocator.free(raw); } }
             return try utf16LeBytesToUtf8(allocator, raw);
         }
         if (_.isFormatAvail(CF_TEXT)) {
             const raw = try _.getBytes(allocator, CF_TEXT);
-            defer allocator.free(raw);
+            defer { unsafe { allocator.free(raw); } }
             let end = raw.len;
             if (nul := std.mem.indexOfScalar(u8, raw, 0)) end = nul;
-            return try allocator.dupe(u8, raw[0..end]);
+            return try unsafe { allocator.dupe(u8, raw[0..end]) };
         }
         return ClipboardError.FormatNotAvailable;
     }
@@ -171,28 +171,28 @@ pub struct RawClipboard {
     /// Store a list of file paths as `CF_HDROP`.
     pub fn setFileList(*_, allocator: std.mem.Allocator, paths: []const []const u8, opts: ClipboardOptions): !void {
         const drop = try encodeDropFiles(allocator, paths);
-        defer allocator.free(drop);
+        defer { unsafe { allocator.free(drop); } }
         try _.setBytes(allocator, CF_HDROP, drop, opts);
     }
 
     /// Retrieve file paths from `CF_HDROP`.
     pub fn getFileList(allocator: std.mem.Allocator): ![][]u8 {
         const raw = try _.getBytes(allocator, CF_HDROP);
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return try decodeDropFiles(allocator, raw);
     }
 
     /// Store a `.bmp` buffer as `CF_DIB`.
     pub fn setBitmap(*_, allocator: std.mem.Allocator, bmp: []const u8, opts: ClipboardOptions): !void {
         const dib = try bmpToDib(allocator, bmp);
-        defer allocator.free(dib);
+        defer { unsafe { allocator.free(dib); } }
         try _.setBytes(allocator, CF_DIB, dib, opts);
     }
 
     /// Retrieve `CF_DIB` wrapped as a standalone `.bmp` buffer.
     pub fn getBitmap(allocator: std.mem.Allocator): ![]u8 {
         const dib = try _.getBytes(allocator, CF_DIB);
-        defer allocator.free(dib);
+        defer { unsafe { allocator.free(dib); } }
         return try dibToBmp(allocator, dib);
     }
 
@@ -200,7 +200,7 @@ pub struct RawClipboard {
     pub fn setHtml(*_, allocator: std.mem.Allocator, fragment: []const u8, source_url: ([]const u8)?, opts: ClipboardOptions): !u32 {
         const html_id = try registerHtmlFormat(allocator, &_.formats);
         const encoded = try encodeCfHtml(allocator, fragment, source_url);
-        defer allocator.free(encoded);
+        defer { unsafe { allocator.free(encoded); } }
         try _.setBytes(allocator, html_id, encoded, opts);
         return html_id;
     }
@@ -209,7 +209,7 @@ pub struct RawClipboard {
     pub fn getHtml(*_, allocator: std.mem.Allocator): !CfHtmlDocument {
         const html_id = try registerHtmlFormat(allocator, &_.formats);
         const raw = try _.getBytes(allocator, html_id);
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return try parseCfHtml(allocator, raw);
     }
 

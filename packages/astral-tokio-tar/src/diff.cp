@@ -1,5 +1,7 @@
 // Structural & content diffing between two TAR archives.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { EntryType } from "./entry_type.cp";
 import { ArchiveIndex, IndexedEntry } from "./index_table.cp";
 
@@ -46,7 +48,7 @@ pub const ArchiveDiff = struct {
 
     pub fn deinit(*_) {
         for (c in _.changes.items) {
-            _.allocator.free(c.path);
+            unsafe { _.allocator.free(c.path); }
         }
         _.changes.deinit(_.allocator);
     }
@@ -68,8 +70,8 @@ pub const ArchiveDiff = struct {
     }
 
     pub fn addChange(*_, path: []const u8, kind: ArchiveDiffKind, old_size: u64, new_size: u64): !void {
-        const dup = _.allocator.dupe(u8, path)?;
-        errdefer _.allocator.free(dup);
+        const dup = unsafe { _.allocator.dupe(u8, path) }?;
+        errdefer { unsafe { _.allocator.free(dup); } }
         _.changes.append(_.allocator, ArchiveDiffEntry {
             path: dup,
             kind: kind,
@@ -79,8 +81,7 @@ pub const ArchiveDiff = struct {
     }
 
     pub fn formatReport(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let buf: [256]u8 = undefined;
         for (c in _.changes.items) {
             const line = std.fmt.bufPrint(
@@ -88,9 +89,9 @@ pub const ArchiveDiff = struct {
                 "{s}: {s} ({d} -> {d})\n",
                 .{ c.kind.label(), c.path, c.old_size, c.new_size },
             )?;
-            out.appendSlice(allocator, line)?;
+            out.appendSlice(line)?;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 };
 

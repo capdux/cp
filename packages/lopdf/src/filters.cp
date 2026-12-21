@@ -1,12 +1,14 @@
 // PDF Stream Filters: FlateDecode (RFC 1950 Zlib + Adler-32), ASCIIHex, ASCII85, RunLength, PNG & TIFF Predictors
 // Ported from crates.io/lopdf@0.48.0 src/filters/png.rs & src/object.rs stream codecs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { PdfErr } from "./object.cp";
 
 // ASCIIHexEncode: two uppercase hex digits per byte, terminated by '>'
 pub fn asciiHexEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out = alloc.alloc(u8, data.len * 2 + 1)?;
+    let out = unsafe { alloc.alloc(u8, data.len * 2 + 1) }?;
     let i: usize = 0;
     while (i < data.len) {
         out[i * 2] = hex[(data[i] >> 4) as usize];
@@ -19,8 +21,7 @@ pub fn asciiHexEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
 
 // ASCIIHexDecode: ignores whitespace, stops at '>', pads odd trailing nibble with 0
 pub fn asciiHexDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let hi: u8? = null;
     let i: usize = 0;
     while (i < input.len) {
@@ -32,7 +33,7 @@ pub fn asciiHexDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         }
         const nib = hexVal(c) orelse return PdfErr.InvalidFilter;
         if (h := hi) {
-            out.append(alloc, (h << 4) | nib)?;
+            out.appendByte((h << 4) | nib)?;
             hi = null;
         } else {
             hi = nib;
@@ -40,9 +41,9 @@ pub fn asciiHexDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         i += 1;
     }
     if (h := hi) {
-        out.append(alloc, h << 4)?;
+        out.appendByte(h << 4)?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn hexVal(c: u8): u8? {
@@ -54,8 +55,7 @@ fn hexVal(c: u8): u8? {
 
 // ASCII85Encode (Adobe Base85 with 'z' shorthand and '~>' EOD marker)
 pub fn ascii85Encode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < data.len) {
         const rem = data.len - i;
@@ -68,7 +68,7 @@ pub fn ascii85Encode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
             k += 1;
         }
         if (take == 4 && v == 0) {
-            out.append(alloc, 'z')?;
+            out.appendByte('z')?;
         } else {
             let digits: [5]u8 = [0; 5];
             let tmp = v;
@@ -78,12 +78,12 @@ pub fn ascii85Encode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
                 digits[d] = ((tmp % 85) as u8) + 33;
                 tmp /= 85;
             }
-            out.appendSlice(alloc, digits[0..(take + 1)])?;
+            out.appendSlice(digits[0..(take + 1)])?;
         }
         i += take;
     }
-    out.appendSlice(alloc, "~>")?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice("~>")?;
+    return out.toOwnedSlice();
 }
 
 // ASCII85Decode
@@ -173,8 +173,7 @@ pub fn runLengthDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 
 // RunLengthEncode
 pub fn runLengthEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < data.len) {
         let run: usize = 1;
@@ -182,8 +181,8 @@ pub fn runLengthEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
             run += 1;
         }
         if (run >= 3) {
-            out.append(alloc, (257 - run) as u8)?;
-            out.append(alloc, data[i])?;
+            out.appendByte((257 - run) as u8)?;
+            out.appendByte(data[i])?;
             i += run;
         } else {
             const lit_start = i;
@@ -195,12 +194,12 @@ pub fn runLengthEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
                 i += 1;
                 lit_len += 1;
             }
-            out.append(alloc, (lit_len - 1) as u8)?;
-            out.appendSlice(alloc, data[lit_start..(lit_start + lit_len)])?;
+            out.appendByte((lit_len - 1) as u8)?;
+            out.appendSlice(data[lit_start..(lit_start + lit_len)])?;
         }
     }
-    out.append(alloc, 128)?; // EOD
-    return out.toOwnedSlice(alloc);
+    out.appendByte(128)?; // EOD
+    return out.toOwnedSlice();
 }
 
 // PNG Predictor decoding (Filter types 0=None, 1=Sub, 2=Up, 3=Average, 4=Paeth)
@@ -232,8 +231,8 @@ pub fn pngPredictorDecode(
         return PdfErr.InvalidFilter;
     }
     const rows = input.len / stride;
-    let out = alloc.alloc(u8, rows * row_bytes)?;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, rows * row_bytes) }?;
+    errdefer { unsafe { alloc.free(out); } }
 
     let r: usize = 0;
     while (r < rows) {
@@ -276,14 +275,13 @@ pub fn adler32(data: []const u8): u32 {
 
 // Pure-CP RFC 1950 Zlib FlateEncode (stored deflate blocks + Adler-32 trailer)
 pub fn flateCompress(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     // Zlib header: CMF=0x78 (deflate, 32K window), FLG=0x01 (FCHECK makes (CMF*256+FLG)%31 == 0)
-    out.append(alloc, 0x78)?;
-    out.append(alloc, 0x01)?;
+    out.appendByte(0x78)?;
+    out.appendByte(0x01)?;
 
     if (data.len == 0) {
-        out.appendSlice(alloc, &.{ 0x01, 0x00, 0x00, 0xff, 0xff })?;
+        out.appendSlice(&.{ 0x01, 0x00, 0x00, 0xff, 0xff })?;
     } else {
         let pos: usize = 0;
         while (pos < data.len) {
@@ -292,20 +290,20 @@ pub fn flateCompress(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
             const is_final: u8 = if (pos + chunk >= data.len) 1 else 0;
             const len16 = chunk as u16;
             const nlen16 = ~len16;
-            out.append(alloc, is_final)?; // BFINAL=is_final, BTYPE=00 (stored)
-            out.append(alloc, (len16 & 0xff) as u8)?;
-            out.append(alloc, ((len16 >> 8) & 0xff) as u8)?;
-            out.append(alloc, (nlen16 & 0xff) as u8)?;
-            out.append(alloc, ((nlen16 >> 8) & 0xff) as u8)?;
-            out.appendSlice(alloc, data[pos..(pos + chunk)])?;
+            out.appendByte(is_final)?; // BFINAL=is_final, BTYPE=00 (stored)
+            out.appendByte((len16 & 0xff) as u8)?;
+            out.appendByte(((len16 >> 8) & 0xff) as u8)?;
+            out.appendByte((nlen16 & 0xff) as u8)?;
+            out.appendByte(((nlen16 >> 8) & 0xff) as u8)?;
+            out.appendSlice(data[pos..(pos + chunk)])?;
             pos += chunk;
         }
     }
     const checksum = adler32(data);
     let chk_buf: [4]u8 = [0; 4];
     std.mem.writeInt(u32, &chk_buf, checksum, .big);
-    out.appendSlice(alloc, &chk_buf)?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice(&chk_buf)?;
+    return out.toOwnedSlice();
 }
 
 // Pure-CP RFC 1950 Zlib FlateDecode (validates header, unpacks stored blocks, verifies Adler-32)
@@ -323,8 +321,7 @@ pub fn flateDecompress(alloc: std.mem.Allocator, compressed: []const u8): ![]u8 
         if (pos + 4 > compressed.len) { return PdfErr.DecompressionFailed; }
         pos += 4; // FDICT
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     while (pos < compressed.len) {
         const hdr = compressed[pos];
         pos += 1;
@@ -340,7 +337,7 @@ pub fn flateDecompress(alloc: std.mem.Allocator, compressed: []const u8): ![]u8 
         if ((len16 ^ nlen16) != 0xffff) { return PdfErr.DecompressionFailed; }
         const chunk = len16 as usize;
         if (pos + chunk > compressed.len) { return PdfErr.DecompressionFailed; }
-        out.appendSlice(alloc, compressed[pos..(pos + chunk)])?;
+        out.appendSlice(compressed[pos..(pos + chunk)])?;
         pos += chunk;
         if (bfinal) { break; }
     }
@@ -350,5 +347,5 @@ pub fn flateDecompress(alloc: std.mem.Allocator, compressed: []const u8): ![]u8 
             return PdfErr.DecompressionFailed;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

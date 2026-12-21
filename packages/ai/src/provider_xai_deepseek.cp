@@ -48,6 +48,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // Shared Internal Helpers
 // ============================================================================
@@ -72,7 +74,7 @@ fn pushStringArray(
     key: string,
     items: []const string
 ): !void {
-    let arr = try allocator.alloc(JSONValue, items.len);
+    let arr = try unsafe { allocator.alloc(JSONValue, items.len) };
     let i: usize = 0;
     while (i < items.len) {
         arr[i] = JSONValue.fromString(items[i]);
@@ -94,7 +96,7 @@ fn serializeOpenAICompatTools(
     allocator: std.mem.Allocator,
     tools: []const ModelToolSpec
 ): !JSONValue {
-    let arr = try allocator.alloc(JSONValue, tools.len);
+    let arr = try unsafe { allocator.alloc(JSONValue, tools.len) };
     let i: usize = 0;
     while (i < tools.len) {
         let t = tools[i];
@@ -111,7 +113,7 @@ fn serializeOpenAICompatTools(
         if (t.strict) {
             try pushEntry(allocator, &fn_entries, "strict", JSONValue.fromBool(true));
         }
-        let wrap = try allocator.alloc(JSONEntry, 2);
+        let wrap = try unsafe { allocator.alloc(JSONEntry, 2) };
         wrap[0] = JSONEntry{ key: "type", value: JSONValue.fromString("function") };
         wrap[1] = JSONEntry{ key: "function", value: JSONValue.fromObject(try fn_entries.toOwnedSlice(allocator)) };
         arr[i] = JSONValue.fromObject(wrap);
@@ -130,9 +132,9 @@ fn serializeOpenAICompatToolChoice(
         .Required => return JSONValue.fromString("required"),
         .Tool => {
             if (choice.tool_name.len == 0) return JSONValue.fromString("auto");
-            let fn_e = try allocator.alloc(JSONEntry, 1);
+            let fn_e = try unsafe { allocator.alloc(JSONEntry, 1) };
             fn_e[0] = JSONEntry{ key: "name", value: JSONValue.fromString(choice.tool_name) };
-            let obj_e = try allocator.alloc(JSONEntry, 2);
+            let obj_e = try unsafe { allocator.alloc(JSONEntry, 2) };
             obj_e[0] = JSONEntry{ key: "type", value: JSONValue.fromString("function") };
             obj_e[1] = JSONEntry{ key: "function", value: JSONValue.fromObject(fn_e) };
             return JSONValue.fromObject(obj_e);
@@ -158,13 +160,13 @@ fn serializeOpenAICompatResponseFormat(
             try pushEntry(allocator, &js_e, "schema", schema_jv);
             try pushEntry(allocator, &js_e, "strict", JSONValue.fromBool(true));
 
-            let wrap = try allocator.alloc(JSONEntry, 2);
+            let wrap = try unsafe { allocator.alloc(JSONEntry, 2) };
             wrap[0] = JSONEntry{ key: "type", value: JSONValue.fromString("json_schema") };
             wrap[1] = JSONEntry{ key: "json_schema", value: JSONValue.fromObject(try js_e.toOwnedSlice(allocator)) };
             return JSONValue.fromObject(wrap);
         }
     }
-    let wrap = try allocator.alloc(JSONEntry, 1);
+    let wrap = try unsafe { allocator.alloc(JSONEntry, 1) };
     wrap[0] = JSONEntry{ key: "type", value: JSONValue.fromString("json_object") };
     return JSONValue.fromObject(wrap);
 }
@@ -262,20 +264,19 @@ pub fn serializeDeepSeekChatRequest(
     try pushEntry(allocator, &root, "stream", JSONValue.fromBool(ds_opts.stream));
 
     if (ds_opts.stream && ds_opts.include_usage_in_stream) {
-        let so_e = try allocator.alloc(JSONEntry, 1);
+        let so_e = try unsafe { allocator.alloc(JSONEntry, 1) };
         so_e[0] = JSONEntry{ key: "include_usage", value: JSONValue.fromBool(true) };
         try pushEntry(allocator, &root, "stream_options", JSONValue.fromObject(so_e));
     }
 
     // Build messages list with optional prefix-completion on trailing assistant message
-    let msgs = std.ArrayListUnmanaged(JSONValue).empty;
-    defer msgs.deinit(allocator);
+    let msgs = ManagedVec<JSONValue>.init(allocator);
 
     if (opts.system.len > 0) {
-        let se = try allocator.alloc(JSONEntry, 2);
+        let se = try unsafe { allocator.alloc(JSONEntry, 2) };
         se[0] = JSONEntry{ key: "role", value: JSONValue.fromString("system") };
         se[1] = JSONEntry{ key: "content", value: JSONValue.fromString(opts.system) };
-        try msgs.append(allocator, JSONValue.fromObject(se));
+        try msgs.push(JSONValue.fromObject(se));
     }
 
     let msg_idx: usize = 0;
@@ -296,14 +297,14 @@ pub fn serializeDeepSeekChatRequest(
             } else {
                 try pushEntry(allocator, &me, "content", JSONValue.nil());
             }
-            let fn_e = try allocator.alloc(JSONEntry, 2);
+            let fn_e = try unsafe { allocator.alloc(JSONEntry, 2) };
             fn_e[0] = JSONEntry{ key: "name", value: JSONValue.fromString(pm.tool_name) };
             fn_e[1] = JSONEntry{ key: "arguments", value: JSONValue.fromString(if (pm.tool_input_json.len > 0) pm.tool_input_json else "{}") };
-            let tc_e = try allocator.alloc(JSONEntry, 3);
+            let tc_e = try unsafe { allocator.alloc(JSONEntry, 3) };
             tc_e[0] = JSONEntry{ key: "id", value: JSONValue.fromString(pm.tool_call_id) };
             tc_e[1] = JSONEntry{ key: "type", value: JSONValue.fromString("function") };
             tc_e[2] = JSONEntry{ key: "function", value: JSONValue.fromObject(fn_e) };
-            let tc_arr = try allocator.alloc(JSONValue, 1);
+            let tc_arr = try unsafe { allocator.alloc(JSONValue, 1) };
             tc_arr[0] = JSONValue.fromObject(tc_e);
             try pushEntry(allocator, &me, "tool_calls", JSONValue.fromArray(tc_arr));
         } else {
@@ -313,18 +314,18 @@ pub fn serializeDeepSeekChatRequest(
                 try pushEntry(allocator, &me, "prefix", JSONValue.fromBool(true));
             }
         }
-        try msgs.append(allocator, JSONValue.fromObject(try me.toOwnedSlice(allocator)));
+        try msgs.push(JSONValue.fromObject(try me.toOwnedSlice(allocator)));
         msg_idx += 1;
     }
 
     // Explicit prefix_text appends a synthetic assistant prefix turn
     let uses_prefix = ds_opts.enable_prefix_completion || ds_opts.prefix_text.len > 0;
     if (ds_opts.prefix_text.len > 0) {
-        let pe = try allocator.alloc(JSONEntry, 3);
+        let pe = try unsafe { allocator.alloc(JSONEntry, 3) };
         pe[0] = JSONEntry{ key: "role", value: JSONValue.fromString("assistant") };
         pe[1] = JSONEntry{ key: "content", value: JSONValue.fromString(ds_opts.prefix_text) };
         pe[2] = JSONEntry{ key: "prefix", value: JSONValue.fromBool(true) };
-        try msgs.append(allocator, JSONValue.fromObject(pe));
+        try msgs.push(JSONValue.fromObject(pe));
     }
 
     try pushEntry(allocator, &root, "messages", JSONValue.fromArray(msgs.items));
@@ -587,11 +588,11 @@ fn buildDeepSeekProviderMetadata(
     allocator: std.mem.Allocator,
     cm: DeepSeekCacheMetrics
 ): !ProviderMetadata {
-    let ds_e = try allocator.alloc(JSONEntry, 3);
+    let ds_e = try unsafe { allocator.alloc(JSONEntry, 3) };
     ds_e[0] = JSONEntry{ key: "promptCacheHitTokens", value: JSONValue.fromInt(@intCast(cm.prompt_cache_hit_tokens)) };
     ds_e[1] = JSONEntry{ key: "promptCacheMissTokens", value: JSONValue.fromInt(@intCast(cm.prompt_cache_miss_tokens)) };
     ds_e[2] = JSONEntry{ key: "reasoningTokens", value: JSONValue.fromInt(@intCast(cm.reasoning_tokens)) };
-    let entries = try allocator.alloc(ProviderMetadataEntry, 1);
+    let entries = try unsafe { allocator.alloc(ProviderMetadataEntry, 1) };
     entries[0] = ProviderMetadataEntry{
         provider: "deepseek",
         data: JSONValue.fromObject(ds_e),
@@ -694,12 +695,12 @@ pub fn parseDeepSeekSseStream(
     let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
     errdefer parts.deinit(allocator);
 
-    let tool_accs = std.ArrayListUnmanaged(StreamToolAccumulator).empty;
+    let tool_accs = ManagedVec<StreamToolAccumulator>.init(allocator);
     defer {
         for (*ta of tool_accs.items) {
             ta.args_buf.deinit(allocator);
         }
-        tool_accs.deinit(allocator);
+        tool_accs.deinit();
     }
 
     try parts.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
@@ -795,7 +796,7 @@ pub fn parseDeepSeekSseStream(
                                         ti += 1;
                                     }
                                     if (found_pos == null) {
-                                        try tool_accs.append(allocator, StreamToolAccumulator{ index: idx });
+                                        try tool_accs.push(StreamToolAccumulator{ index: idx });
                                         found_pos = tool_accs.items.len - 1;
                                     }
                                     let pos = found_pos orelse 0;
@@ -845,7 +846,7 @@ pub fn parseDeepSeekSseStream(
     }
 
     for (ta of tool_accs.items) {
-        let args_str = try allocator.dupe(u8, if (ta.args_buf.items.len > 0) ta.args_buf.items else "{}");
+        let args_str = try unsafe { allocator.dupe(u8, if (ta.args_buf.items.len > 0) ta.args_buf.items else "{}") };
         try parts.append(allocator, LanguageModelV2StreamPart{
             kind: .ToolInputEnd,
             id: ta.id,
@@ -1023,7 +1024,7 @@ pub struct SearchParameters {
             try pushEntry(allocator, &entries, "max_search_results", JSONValue.fromInt(@intCast(clamped)));
         }
         if (_.sources.len > 0) {
-            let sarr = try allocator.alloc(JSONValue, _.sources.len);
+            let sarr = try unsafe { allocator.alloc(JSONValue, _.sources.len) };
             let i: usize = 0;
             while (i < _.sources.len) {
                 sarr[i] = try _.sources[i].toJsonValue(allocator);
@@ -1092,20 +1093,19 @@ pub fn serializeXaiChatRequest(
     } else {
         try pushEntry(allocator, &root, "stream", JSONValue.fromBool(xai_opts.stream));
         if (xai_opts.stream && xai_opts.include_usage_in_stream) {
-            let so_e = try allocator.alloc(JSONEntry, 1);
+            let so_e = try unsafe { allocator.alloc(JSONEntry, 1) };
             so_e[0] = JSONEntry{ key: "include_usage", value: JSONValue.fromBool(true) };
             try pushEntry(allocator, &root, "stream_options", JSONValue.fromObject(so_e));
         }
     }
 
-    let msgs = std.ArrayListUnmanaged(JSONValue).empty;
-    defer msgs.deinit(allocator);
+    let msgs = ManagedVec<JSONValue>.init(allocator);
 
     if (opts.system.len > 0) {
-        let se = try allocator.alloc(JSONEntry, 2);
+        let se = try unsafe { allocator.alloc(JSONEntry, 2) };
         se[0] = JSONEntry{ key: "role", value: JSONValue.fromString("system") };
         se[1] = JSONEntry{ key: "content", value: JSONValue.fromString(opts.system) };
-        try msgs.append(allocator, JSONValue.fromObject(se));
+        try msgs.push(JSONValue.fromObject(se));
     }
 
     for (pm of opts.prompt_messages) {
@@ -1118,21 +1118,21 @@ pub fn serializeXaiChatRequest(
         } else if (strEq(pm.role, "assistant") && pm.tool_call_id.len > 0 && pm.tool_name.len > 0) {
             try pushEntry(allocator, &me, "role", JSONValue.fromString("assistant"));
             try pushEntry(allocator, &me, "content", if (pm.content.len > 0) JSONValue.fromString(pm.content) else JSONValue.nil());
-            let fn_e = try allocator.alloc(JSONEntry, 2);
+            let fn_e = try unsafe { allocator.alloc(JSONEntry, 2) };
             fn_e[0] = JSONEntry{ key: "name", value: JSONValue.fromString(pm.tool_name) };
             fn_e[1] = JSONEntry{ key: "arguments", value: JSONValue.fromString(if (pm.tool_input_json.len > 0) pm.tool_input_json else "{}") };
-            let tc_e = try allocator.alloc(JSONEntry, 3);
+            let tc_e = try unsafe { allocator.alloc(JSONEntry, 3) };
             tc_e[0] = JSONEntry{ key: "id", value: JSONValue.fromString(pm.tool_call_id) };
             tc_e[1] = JSONEntry{ key: "type", value: JSONValue.fromString("function") };
             tc_e[2] = JSONEntry{ key: "function", value: JSONValue.fromObject(fn_e) };
-            let tc_arr = try allocator.alloc(JSONValue, 1);
+            let tc_arr = try unsafe { allocator.alloc(JSONValue, 1) };
             tc_arr[0] = JSONValue.fromObject(tc_e);
             try pushEntry(allocator, &me, "tool_calls", JSONValue.fromArray(tc_arr));
         } else {
             try pushEntry(allocator, &me, "role", JSONValue.fromString(pm.role));
             try pushEntry(allocator, &me, "content", JSONValue.fromString(pm.content));
         }
-        try msgs.append(allocator, JSONValue.fromObject(try me.toOwnedSlice(allocator)));
+        try msgs.push(JSONValue.fromObject(try me.toOwnedSlice(allocator)));
     }
     try pushEntry(allocator, &root, "messages", JSONValue.fromArray(msgs.items));
 
@@ -1370,7 +1370,7 @@ pub fn xaiCitationsToSources(
     allocator: std.mem.Allocator,
     citations: []const XaiCitation
 ): ![]const Source {
-    let out = try allocator.alloc(Source, citations.len);
+    let out = try unsafe { allocator.alloc(Source, citations.len) };
     let i: usize = 0;
     while (i < citations.len) {
         let c = citations[i];
@@ -1435,11 +1435,11 @@ fn buildXaiProviderMetadata(
     metrics: XaiUsageMetrics,
     citation_count: usize
 ): !ProviderMetadata {
-    let xe = try allocator.alloc(JSONEntry, 3);
+    let xe = try unsafe { allocator.alloc(JSONEntry, 3) };
     xe[0] = JSONEntry{ key: "numSourcesUsed", value: JSONValue.fromInt(@intCast(metrics.num_sources_used)) };
     xe[1] = JSONEntry{ key: "reasoningTokens", value: JSONValue.fromInt(@intCast(metrics.reasoning_tokens)) };
     xe[2] = JSONEntry{ key: "citationCount", value: JSONValue.fromInt(@intCast(citation_count)) };
-    let entries = try allocator.alloc(ProviderMetadataEntry, 1);
+    let entries = try unsafe { allocator.alloc(ProviderMetadataEntry, 1) };
     entries[0] = ProviderMetadataEntry{
         provider: "xai",
         data: JSONValue.fromObject(xe),
@@ -1542,16 +1542,15 @@ pub fn parseXaiSseStream(
     let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
     errdefer parts.deinit(allocator);
 
-    let tool_accs = std.ArrayListUnmanaged(StreamToolAccumulator).empty;
+    let tool_accs = ManagedVec<StreamToolAccumulator>.init(allocator);
     defer {
         for (*ta of tool_accs.items) {
             ta.args_buf.deinit(allocator);
         }
-        tool_accs.deinit(allocator);
+        tool_accs.deinit();
     }
 
-    let seen_cit_hashes = std.ArrayListUnmanaged(u64).empty;
-    defer seen_cit_hashes.deinit(allocator);
+    let seen_cit_hashes = ManagedVec<u64>.init(allocator);
 
     try parts.append(allocator, LanguageModelV2StreamPart{ kind: .StreamStart });
 
@@ -1611,7 +1610,7 @@ pub fn parseXaiSseStream(
                 }
             }
             if (!exists) {
-                try seen_cit_hashes.append(allocator, h);
+                try seen_cit_hashes.push(h);
                 let sid = try std.fmt.allocPrint(allocator, "xai-cit-{d}", .{cit_count});
                 cit_count += 1;
                 try parts.append(allocator, LanguageModelV2StreamPart{
@@ -1671,7 +1670,7 @@ pub fn parseXaiSseStream(
                                         ti += 1;
                                     }
                                     if (found_pos == null) {
-                                        try tool_accs.append(allocator, StreamToolAccumulator{ index: idx });
+                                        try tool_accs.push(StreamToolAccumulator{ index: idx });
                                         found_pos = tool_accs.items.len - 1;
                                     }
                                     let pos = found_pos orelse 0;
@@ -1721,7 +1720,7 @@ pub fn parseXaiSseStream(
     }
 
     for (ta of tool_accs.items) {
-        let args_str = try allocator.dupe(u8, if (ta.args_buf.items.len > 0) ta.args_buf.items else "{}");
+        let args_str = try unsafe { allocator.dupe(u8, if (ta.args_buf.items.len > 0) ta.args_buf.items else "{}") };
         try parts.append(allocator, LanguageModelV2StreamPart{
             kind: .ToolInputEnd,
             id: ta.id,

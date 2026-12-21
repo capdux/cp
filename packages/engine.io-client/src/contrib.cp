@@ -6,6 +6,8 @@ import { isAscii, toLower, trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const hasCORS: bool = true;
 pub const defaultBinaryType: []const u8 = "arraybuffer";
 
@@ -14,8 +16,8 @@ pub const QueryParam = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -39,22 +41,22 @@ pub const ParsedUri = struct {
     ipv6: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.source);
-        alloc.free(_.protocol);
-        alloc.free(_.authority);
-        alloc.free(_.userInfo);
-        alloc.free(_.user);
-        alloc.free(_.password);
-        alloc.free(_.host);
-        alloc.free(_.port);
-        alloc.free(_.relative);
-        alloc.free(_.path);
-        alloc.free(_.directory);
-        alloc.free(_.file);
-        alloc.free(_.query);
-        alloc.free(_.anchor);
+        unsafe { alloc.free(_.source); }
+        unsafe { alloc.free(_.protocol); }
+        unsafe { alloc.free(_.authority); }
+        unsafe { alloc.free(_.userInfo); }
+        unsafe { alloc.free(_.user); }
+        unsafe { alloc.free(_.password); }
+        unsafe { alloc.free(_.host); }
+        unsafe { alloc.free(_.port); }
+        unsafe { alloc.free(_.relative); }
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.directory); }
+        unsafe { alloc.free(_.file); }
+        unsafe { alloc.free(_.query); }
+        unsafe { alloc.free(_.anchor); }
         for (p of _.pathNames.items) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
         }
         _.pathNames.deinit(alloc);
         for (*q of _.queryKey.items) {
@@ -85,20 +87,20 @@ pub const ParsedUri = struct {
 
 pub fn parseUri(alloc: std.mem.Allocator, raw: []const u8): !ParsedUri {
     let uri = ParsedUri{
-        source: try alloc.dupe(u8, raw),
-        protocol: try alloc.dupe(u8, ""),
-        authority: try alloc.dupe(u8, ""),
-        userInfo: try alloc.dupe(u8, ""),
-        user: try alloc.dupe(u8, ""),
-        password: try alloc.dupe(u8, ""),
-        host: try alloc.dupe(u8, ""),
-        port: try alloc.dupe(u8, ""),
-        relative: try alloc.dupe(u8, ""),
-        path: try alloc.dupe(u8, ""),
-        directory: try alloc.dupe(u8, ""),
-        file: try alloc.dupe(u8, ""),
-        query: try alloc.dupe(u8, ""),
-        anchor: try alloc.dupe(u8, ""),
+        source: try unsafe { alloc.dupe(u8, raw) },
+        protocol: try unsafe { alloc.dupe(u8, "") },
+        authority: try unsafe { alloc.dupe(u8, "") },
+        userInfo: try unsafe { alloc.dupe(u8, "") },
+        user: try unsafe { alloc.dupe(u8, "") },
+        password: try unsafe { alloc.dupe(u8, "") },
+        host: try unsafe { alloc.dupe(u8, "") },
+        port: try unsafe { alloc.dupe(u8, "") },
+        relative: try unsafe { alloc.dupe(u8, "") },
+        path: try unsafe { alloc.dupe(u8, "") },
+        directory: try unsafe { alloc.dupe(u8, "") },
+        file: try unsafe { alloc.dupe(u8, "") },
+        query: try unsafe { alloc.dupe(u8, "") },
+        anchor: try unsafe { alloc.dupe(u8, "") },
         pathNames: .empty,
         queryKey: .empty,
         ipv6: false,
@@ -109,16 +111,16 @@ pub fn parseUri(alloc: std.mem.Allocator, raw: []const u8): !ParsedUri {
 
     // 1. Extract anchor (#...)
     if (hash_idx := std.mem.indexOfScalar(u8, rest, '#')) {
-        alloc.free(uri.anchor);
-        uri.anchor = try alloc.dupe(u8, rest[hash_idx + 1 ..]);
+        unsafe { alloc.free(uri.anchor); }
+        uri.anchor = try unsafe { alloc.dupe(u8, rest[hash_idx + 1 ..]) };
         rest = rest[0..hash_idx];
     }
 
     // 2. Extract scheme (protocol://)
     if (scheme_idx := std.mem.indexOf(u8, rest, "://")) {
-        let proto = try alloc.dupe(u8, rest[0..scheme_idx]);
+        let proto = try unsafe { alloc.dupe(u8, rest[0..scheme_idx]) };
         * = toLower(rest[0..scheme_idx], proto);
-        alloc.free(uri.protocol);
+        unsafe { alloc.free(uri.protocol); }
         uri.protocol = proto;
         rest = rest[scheme_idx + 3 ..];
     } else if (std.mem.startsWith(u8, rest, "//")) {
@@ -139,25 +141,25 @@ pub fn parseUri(alloc: std.mem.Allocator, raw: []const u8): !ParsedUri {
     const auth_slice = rest[0..rel_start];
     const rel_slice = rest[rel_start..];
 
-    alloc.free(uri.authority);
-    uri.authority = try alloc.dupe(u8, auth_slice);
-    alloc.free(uri.relative);
-    uri.relative = try alloc.dupe(u8, rel_slice);
+    unsafe { alloc.free(uri.authority); }
+    uri.authority = try unsafe { alloc.dupe(u8, auth_slice) };
+    unsafe { alloc.free(uri.relative); }
+    uri.relative = try unsafe { alloc.dupe(u8, rel_slice) };
 
     // 4. Parse userInfo@host:port
     let host_port = auth_slice;
     if (at_idx := std.mem.lastIndexOfScalar(u8, host_port, '@')) {
         const ui = host_port[0..at_idx];
-        alloc.free(uri.userInfo);
-        uri.userInfo = try alloc.dupe(u8, ui);
+        unsafe { alloc.free(uri.userInfo); }
+        uri.userInfo = try unsafe { alloc.dupe(u8, ui) };
         if (colon_idx := std.mem.indexOfScalar(u8, ui, ':')) {
-            alloc.free(uri.user);
-            uri.user = try alloc.dupe(u8, ui[0..colon_idx]);
-            alloc.free(uri.password);
-            uri.password = try alloc.dupe(u8, ui[colon_idx + 1 ..]);
+            unsafe { alloc.free(uri.user); }
+            uri.user = try unsafe { alloc.dupe(u8, ui[0..colon_idx]) };
+            unsafe { alloc.free(uri.password); }
+            uri.password = try unsafe { alloc.dupe(u8, ui[colon_idx + 1 ..]) };
         } else {
-            alloc.free(uri.user);
-            uri.user = try alloc.dupe(u8, ui);
+            unsafe { alloc.free(uri.user); }
+            uri.user = try unsafe { alloc.dupe(u8, ui) };
         }
         host_port = host_port[at_idx + 1 ..];
     }
@@ -166,51 +168,51 @@ pub fn parseUri(alloc: std.mem.Allocator, raw: []const u8): !ParsedUri {
     if (host_port.len > 0 and host_port[0] == '[') {
         uri.ipv6 = true;
         if (rb := std.mem.indexOfScalar(u8, host_port, ']')) {
-            alloc.free(uri.host);
-            uri.host = try alloc.dupe(u8, host_port[1..rb]);
+            unsafe { alloc.free(uri.host); }
+            uri.host = try unsafe { alloc.dupe(u8, host_port[1..rb]) };
             if (rb + 1 < host_port.len and host_port[rb + 1] == ':') {
-                alloc.free(uri.port);
-                uri.port = try alloc.dupe(u8, host_port[rb + 2 ..]);
+                unsafe { alloc.free(uri.port); }
+                uri.port = try unsafe { alloc.dupe(u8, host_port[rb + 2 ..]) };
             }
         } else {
-            alloc.free(uri.host);
-            uri.host = try alloc.dupe(u8, host_port);
+            unsafe { alloc.free(uri.host); }
+            uri.host = try unsafe { alloc.dupe(u8, host_port) };
         }
     } else if (colon_idx := std.mem.lastIndexOfScalar(u8, host_port, ':')) {
-        alloc.free(uri.host);
-        uri.host = try alloc.dupe(u8, host_port[0..colon_idx]);
-        alloc.free(uri.port);
-        uri.port = try alloc.dupe(u8, host_port[colon_idx + 1 ..]);
+        unsafe { alloc.free(uri.host); }
+        uri.host = try unsafe { alloc.dupe(u8, host_port[0..colon_idx]) };
+        unsafe { alloc.free(uri.port); }
+        uri.port = try unsafe { alloc.dupe(u8, host_port[colon_idx + 1 ..]) };
     } else {
-        alloc.free(uri.host);
-        uri.host = try alloc.dupe(u8, host_port);
+        unsafe { alloc.free(uri.host); }
+        uri.host = try unsafe { alloc.dupe(u8, host_port) };
     }
 
     // 5. Split relative into path and query
     let path_slice = rel_slice;
     if (q_idx := std.mem.indexOfScalar(u8, rel_slice, '?')) {
         path_slice = rel_slice[0..q_idx];
-        alloc.free(uri.query);
-        uri.query = try alloc.dupe(u8, rel_slice[q_idx + 1 ..]);
+        unsafe { alloc.free(uri.query); }
+        uri.query = try unsafe { alloc.dupe(u8, rel_slice[q_idx + 1 ..]) };
     }
-    alloc.free(uri.path);
-    uri.path = try alloc.dupe(u8, path_slice);
+    unsafe { alloc.free(uri.path); }
+    uri.path = try unsafe { alloc.dupe(u8, path_slice) };
 
     if (slash_idx := std.mem.lastIndexOfScalar(u8, path_slice, '/')) {
-        alloc.free(uri.directory);
-        uri.directory = try alloc.dupe(u8, path_slice[0 .. slash_idx + 1]);
-        alloc.free(uri.file);
-        uri.file = try alloc.dupe(u8, path_slice[slash_idx + 1 ..]);
+        unsafe { alloc.free(uri.directory); }
+        uri.directory = try unsafe { alloc.dupe(u8, path_slice[0 .. slash_idx + 1]) };
+        unsafe { alloc.free(uri.file); }
+        uri.file = try unsafe { alloc.dupe(u8, path_slice[slash_idx + 1 ..]) };
     } else {
-        alloc.free(uri.file);
-        uri.file = try alloc.dupe(u8, path_slice);
+        unsafe { alloc.free(uri.file); }
+        uri.file = try unsafe { alloc.dupe(u8, path_slice) };
     }
 
     // 6. Populate pathNames (collapsing consecutive slashes like upstream parseuri)
     let path_it = std.mem.splitScalar(u8, path_slice, '/');
     while (seg := path_it.next()) {
         if (seg.len > 0) {
-            try uri.pathNames.append(alloc, try alloc.dupe(u8, seg));
+            try uri.pathNames.append(alloc, try unsafe { alloc.dupe(u8, seg) });
         }
     }
 
@@ -249,13 +251,13 @@ pub fn decodeQueryString(alloc: std.mem.Allocator, qs: []const u8): !std.ArrayLi
         if (pair.len == 0) continue;
         if (eq := std.mem.indexOfScalar(u8, pair, '=')) {
             const k = try percentDecodeAlloc(alloc, pair[0..eq]);
-            errdefer alloc.free(k);
+            errdefer { unsafe { alloc.free(k); } }
             const v = try percentDecodeAlloc(alloc, pair[eq + 1 ..]);
             try list.append(alloc, .{ key: k, value: v });
         } else {
             const k = try percentDecodeAlloc(alloc, pair);
-            errdefer alloc.free(k);
-            const v = try alloc.dupe(u8, "");
+            errdefer { unsafe { alloc.free(k); } }
+            const v = try unsafe { alloc.dupe(u8, "") };
             try list.append(alloc, .{ key: k, value: v });
         }
     }
@@ -278,27 +280,26 @@ pub fn appendPercentEncoded(alloc: std.mem.Allocator, out: *std.ArrayList(u8), i
 }
 
 pub fn percentDecodeAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' and i + 2 < input.len) {
             const hi = hexVal(input[i + 1]);
             const lo = hexVal(input[i + 2]);
             if (hi != null and lo != null) {
-                try out.append(alloc, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         } else if (input[i] == '+') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             i += 1;
             continue;
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn hexVal(c: u8): u8? {
@@ -327,7 +328,7 @@ pub fn randomString(alloc: std.mem.Allocator, seed: u64): ![]u8 {
         state ^= state << 17;
         buf[i] = alphabet[usize(state & 63)];
     }
-    return try alloc.dupe(u8, buf[0..]);
+    return try unsafe { alloc.dupe(u8, buf[0..]) };
 }
 
 pub const CookieEntry = struct {
@@ -339,9 +340,9 @@ pub const CookieEntry = struct {
     path: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
-        if (p := _.path) alloc.free(p);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
+        if (p := _.path) unsafe { alloc.free(p); }
     }
 
     pub fn isExpired(now_ms: i64): bool {
@@ -361,8 +362,8 @@ pub fn parseSetCookie(alloc: std.mem.Allocator, header: []const u8, now_ms: i64)
     const raw_val = trim(first[eq + 1 ..]);
 
     let entry = CookieEntry{
-        name: try alloc.dupe(u8, raw_name),
-        value: try alloc.dupe(u8, raw_val),
+        name: try unsafe { alloc.dupe(u8, raw_name) },
+        value: try unsafe { alloc.dupe(u8, raw_val) },
         expires_ms: null,
         http_only: false,
         secure: false,
@@ -381,8 +382,8 @@ pub fn parseSetCookie(alloc: std.mem.Allocator, header: []const u8, now_ms: i64)
                     entry.expires_ms = now_ms + secs * 1000;
                 }
             } else if (std.ascii.eqlIgnoreCase(ak, "path")) {
-                if (old := entry.path) alloc.free(old);
-                entry.path = try alloc.dupe(u8, av);
+                if (old := entry.path) unsafe { alloc.free(old); }
+                entry.path = try unsafe { alloc.dupe(u8, av) };
             }
         } else {
             if (std.ascii.eqlIgnoreCase(attr, "httponly")) {
@@ -430,8 +431,7 @@ pub struct CookieJar {
     }
 
     pub fn buildCookieHeader(*_, now_ms: i64): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         let first = true;
         let i: usize = 0;
         while (i < _.cookies.items.len) {
@@ -440,14 +440,14 @@ pub struct CookieJar {
                 * = _.cookies.orderedRemove(i);
                 continue;
             }
-            if (!first) try out.appendSlice(_.alloc, "; ");
+            if (!first) try out.appendSlice("; ");
             first = false;
-            try out.appendSlice(_.alloc, _.cookies.items[i].name);
-            try out.append(_.alloc, '=');
-            try out.appendSlice(_.alloc, _.cookies.items[i].value);
+            try out.appendSlice(_.cookies.items[i].name);
+            try out.appendByte('=');
+            try out.appendSlice(_.cookies.items[i].value);
             i += 1;
         }
-        return try out.toOwnedSlice(_.alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn count(): usize {

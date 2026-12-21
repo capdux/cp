@@ -3,6 +3,8 @@
 // mirroring `inferno::collapse::dtrace`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, isDigit } from "cap:ascii";
 import {
     DEFAULT_NTHREADS,
@@ -74,11 +76,11 @@ pub struct DtraceFolder {
 
     pub fn deinit(*_) {
         for (s of _.cache_inlines.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.cache_inlines.deinit(_.alloc);
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.deinit(_.alloc);
     }
@@ -243,21 +245,20 @@ pub struct DtraceFolder {
             let it = std.mem.splitSequence(u8, frame_cow.slice, "->");
             while (raw_func := it.next()) {
                 const stripped = std.mem.trimStart(u8, raw_func, "L");
-                let buf: std.ArrayListUnmanaged(u8) = .empty;
-                errdefer buf.deinit(_.alloc);
+                let buf = OwnedBytes.init(_.alloc);
                 if (res.has_semicolon) {
                     for (c of stripped) {
-                        try buf.append(_.alloc, if (c == ';') ':' else c);
+                        try buf.appendByte(if (c == ';') ':' else c);
                     }
                 } else {
-                    try buf.appendSlice(_.alloc, stripped);
+                    try buf.appendSlice(stripped);
                 }
                 if (inline_flag) {
-                    try buf.appendSlice(_.alloc, "_[i]");
+                    try buf.appendSlice("_[i]");
                 }
                 inline_flag = true;
                 _.stack_str_size += buf.items.len + 1;
-                const owned = try buf.toOwnedSlice(_.alloc);
+                const owned = try buf.toOwnedSlice();
                 try _.cache_inlines.append(_.alloc, owned);
             }
             while (_.cache_inlines.items.len > 0) {
@@ -269,7 +270,7 @@ pub struct DtraceFolder {
             _.stack_str_size += owned.len + 1;
             try _.stack.append(_.alloc, owned);
         } else {
-            const owned = try _.alloc.dupe(u8, frame_cow.slice);
+            const owned = try unsafe { _.alloc.dupe(u8, frame_cow.slice) };
             _.stack_str_size += owned.len + 1;
             try _.stack.append(_.alloc, owned);
         }
@@ -280,9 +281,8 @@ pub struct DtraceFolder {
             _.stack_str_size = 0;
             return;
         }
-        let stack_str: std.ArrayListUnmanaged(u8) = .empty;
-        defer stack_str.deinit(_.alloc);
-        try stack_str.ensureTotalCapacity(_.alloc, _.stack_str_size);
+        let stack_str = OwnedBytes.init(_.alloc);
+        try stack_str.reserve(_.stack_str_size);
 
         // Note: DTrace frames are pushed leaf-first; we iterate in reverse (root-first)
         // matching Rust's VecDeque::push_front + drain(..).
@@ -293,21 +293,21 @@ pub struct DtraceFolder {
             if (first) {
                 first = false;
             } else {
-                try stack_str.append(_.alloc, ';');
+                try stack_str.appendByte(';');
             }
             const entry = _.stack.items[idx];
             // Trim leaf offset (idx == 0 is the leaf frame) if includeoffset was enabled.
             if (_.opt.includeoffset && idx == 0) {
-                try stack_str.appendSlice(_.alloc, DtraceFolder.removeOffset(entry).frame);
+                try stack_str.appendSlice(DtraceFolder.removeOffset(entry).frame);
             } else {
-                try stack_str.appendSlice(_.alloc, entry);
+                try stack_str.appendSlice(entry);
             }
         }
 
         try occurrences.insertOrAdd(stack_str.items, count);
 
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.clearRetainingCapacity();
         _.stack_str_size = 0;
@@ -345,7 +345,7 @@ pub struct DtraceFolder {
 
         if (_.stack.items.len != 0 || _.stack_str_size != 0) {
             for (s of _.stack.items) {
-                _.alloc.free(s);
+                unsafe { _.alloc.free(s); }
             }
             _.stack.clearRetainingCapacity();
             _.stack_str_size = 0;

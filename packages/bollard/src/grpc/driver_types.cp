@@ -219,7 +219,7 @@ pub struct LlbDefinition {
     }
 
     pub fn addOpBytes(*_, alloc: std.mem.Allocator, op_proto: []const u8): !void {
-        try _.ops.append(alloc, try alloc.dupe(u8, op_proto));
+        try _.ops.append(alloc, try unsafe { alloc.dupe(u8, op_proto) });
     }
 
     pub fn opCount(): usize {
@@ -233,7 +233,7 @@ pub struct LlbDefinition {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.ops.items.len) {
-            alloc.free(_.ops.items[i]);
+            unsafe { alloc.free(_.ops.items[i]); }
             i += 1;
         }
         _.ops.deinit(alloc);

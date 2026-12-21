@@ -28,7 +28,7 @@ pub struct MachExport {
     pub stub_resolver: u64;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -113,7 +113,7 @@ fn walkExportTrie(
             sym_offset = try greadUleb128(trie, *term_off);
         }
 
-        const name_copy = allocator.alloc(u8, prefix.items.len) catch return GoblinError.OutOfMemory;
+        const name_copy = unsafe { allocator.alloc(u8, prefix.items.len) } catch return GoblinError.OutOfMemory;
         @memcpy(name_copy, prefix.items);
 
         out.append(allocator, MachExport{
@@ -126,7 +126,7 @@ fn walkExportTrie(
             reexport_dylib_ordinal: reexport_ord,
             stub_resolver: resolver,
         }) catch {
-            allocator.free(name_copy);
+            unsafe { allocator.free(name_copy); }
             return GoblinError.OutOfMemory;
         };
     }

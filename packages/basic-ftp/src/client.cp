@@ -114,7 +114,7 @@ pub struct Client {
     }
 
     fn clearFeatures(*_) {
-        for (f of _.features_cached.items) _.allocator.free(f);
+        for (f of _.features_cached.items) unsafe { _.allocator.free(f); }
         _.features_cached.clearRetainingCapacity();
     }
 
@@ -181,12 +181,12 @@ pub struct Client {
     /// Authenticate with USER and optional PASS commands.
     pub fn login(*_, user: []const u8, password: []const u8): !FTPResponse {
         const user_cmd = try std.fmt.allocPrint(_.allocator, "USER {s}", .{user});
-        defer _.allocator.free(user_cmd);
+        defer { unsafe { _.allocator.free(user_cmd); } }
         let res = try _.ftp.request(user_cmd, false);
         if (positiveIntermediate(res.code)) {
             res.deinit();
             const pass_cmd = try std.fmt.allocPrint(_.allocator, "PASS {s}", .{password});
-            defer _.allocator.free(pass_cmd);
+            defer { unsafe { _.allocator.free(pass_cmd); } }
             return _.ftp.request(pass_cmd, false);
         }
         return res;
@@ -243,7 +243,7 @@ pub struct Client {
     /// Change working directory (CWD).
     pub fn cd(*_, path: []const u8): !FTPResponse {
         const cmd = try std.fmt.allocPrint(_.allocator, "CWD {s}", .{path});
-        defer _.allocator.free(cmd);
+        defer { unsafe { _.allocator.free(cmd); } }
         return _.ftp.request(cmd, false);
     }
 
@@ -255,7 +255,7 @@ pub struct Client {
     /// Query file size in bytes (SIZE).
     pub fn size(*_, path: []const u8): !u64 {
         const cmd = try std.fmt.allocPrint(_.allocator, "SIZE {s}", .{path});
-        defer _.allocator.free(cmd);
+        defer { unsafe { _.allocator.free(cmd); } }
         let res = try _.ftp.request(cmd, false);
         defer res.deinit();
         const body = if (res.message.len > 4) trim(res.message[4..]) else "";
@@ -265,7 +265,7 @@ pub struct Client {
     /// Query last modification timestamp via MDTM (YYYYMMDDHHMMSS[.sss]).
     pub fn lastMod(*_, path: []const u8): !FtpDateTime {
         const cmd = try std.fmt.allocPrint(_.allocator, "MDTM {s}", .{path});
-        defer _.allocator.free(cmd);
+        defer { unsafe { _.allocator.free(cmd); } }
         let res = try _.ftp.request(cmd, false);
         defer res.deinit();
         const body = if (res.message.len > 4) trim(res.message[4..]) else "";
@@ -275,19 +275,19 @@ pub struct Client {
     /// Rename a remote file or directory (RNFR + RNTO).
     pub fn rename(*_, src_path: []const u8, dest_path: []const u8): !FTPResponse {
         const rnfr = try std.fmt.allocPrint(_.allocator, "RNFR {s}", .{src_path});
-        defer _.allocator.free(rnfr);
+        defer { unsafe { _.allocator.free(rnfr); } }
         let r1 = try _.ftp.request(rnfr, false);
         r1.deinit();
 
         const rnto = try std.fmt.allocPrint(_.allocator, "RNTO {s}", .{dest_path});
-        defer _.allocator.free(rnto);
+        defer { unsafe { _.allocator.free(rnto); } }
         return _.ftp.request(rnto, false);
     }
 
     /// Delete a remote file (DELE).
     pub fn remove(*_, path: []const u8, ignore_not_found: bool): !FTPResponse {
         const cmd = try std.fmt.allocPrint(_.allocator, "DELE {s}", .{path});
-        defer _.allocator.free(cmd);
+        defer { unsafe { _.allocator.free(cmd); } }
         let res = try _.ftp.request(cmd, ignore_not_found);
         return res;
     }
@@ -295,7 +295,7 @@ pub struct Client {
     /// Remove an empty remote directory (RMD).
     pub fn removeEmptyDir(*_, path: []const u8): !FTPResponse {
         const cmd = try std.fmt.allocPrint(_.allocator, "RMD {s}", .{path});
-        defer _.allocator.free(cmd);
+        defer { unsafe { _.allocator.free(cmd); } }
         return _.ftp.request(cmd, false);
     }
 
@@ -314,7 +314,7 @@ pub struct Client {
             cd_res.deinit();
             if (!cd_ok) {
                 const mkd_cmd = try std.fmt.allocPrint(_.allocator, "MKD {s}", .{part});
-                defer _.allocator.free(mkd_cmd);
+                defer { unsafe { _.allocator.free(mkd_cmd); } }
                 let mkd_res = try _.ftp.request(mkd_cmd, false);
                 mkd_res.deinit();
                 let cd2 = try _.cd(part);
@@ -341,8 +341,8 @@ pub struct Client {
         const cmd = if (path.len > 0)
             try std.fmt.allocPrint(_.allocator, "{s} {s}", .{ cmd_name, path })
         else
-            try _.allocator.dupe(u8, cmd_name);
-        defer _.allocator.free(cmd);
+            try unsafe { _.allocator.dupe(u8, cmd_name) };
+        defer { unsafe { _.allocator.free(cmd); } }
 
         _.progress_tracker.start(if (path.len > 0) path else ".", ProgressType.List);
         defer _.progress_tracker.stop();
@@ -389,7 +389,7 @@ pub struct Client {
             UploadCommand.Appe => "APPE",
         };
         const cmd = try std.fmt.allocPrint(_.allocator, "{s} {s}", .{ verb, remote_path });
-        defer _.allocator.free(cmd);
+        defer { unsafe { _.allocator.free(cmd); } }
 
         _.progress_tracker.start(remote_path, ProgressType.Upload);
         defer _.progress_tracker.stop();
@@ -423,13 +423,13 @@ pub struct Client {
 
         if (start_at > 0) {
             const rest_cmd = try std.fmt.allocPrint(_.allocator, "REST {d}", .{start_at});
-            defer _.allocator.free(rest_cmd);
+            defer { unsafe { _.allocator.free(rest_cmd); } }
             let rest_res = try _.ftp.request(rest_cmd, false);
             rest_res.deinit();
         }
 
         const cmd = try std.fmt.allocPrint(_.allocator, "RETR {s}", .{remote_path});
-        defer _.allocator.free(cmd);
+        defer { unsafe { _.allocator.free(cmd); } }
 
         _.progress_tracker.start(remote_path, ProgressType.Download);
         defer _.progress_tracker.stop();
@@ -445,8 +445,8 @@ pub struct Client {
 
         const tr = _.ftp.transport orelse return FtpErrorKind.FtpNotConnected;
         const raw = tr.readData();
-        const out = try _.allocator.dupe(u8, raw);
-        errdefer _.allocator.free(out);
+        const out = try unsafe { _.allocator.dupe(u8, raw) };
+        errdefer { unsafe { _.allocator.free(out); } }
         _.progress_tracker.update(out.len);
         _.ftp.closeData();
 

@@ -110,7 +110,7 @@ pub struct Stack<T> {
     /// Return a newly allocated slice in LIFO (top-to-bottom) order.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
         const n = _.items.items.len;
-        let out = try allocator.alloc(T, n);
+        let out = try unsafe { allocator.alloc(T, n) };
         let i: usize = 0;
         while (i < n) : (i += 1) {
             out[i] = _.items.items[n - 1 - i];
@@ -151,7 +151,7 @@ pub struct FixedStack<T> {
 
     /// Allocate a FixedStack with exact `capacity`.
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): FixedStack<T>! {
-        const buf = try allocator.alloc(T, capacity);
+        const buf = try unsafe { allocator.alloc(T, capacity) };
         return FixedStack<T>{
             items: buf,
             capacity: capacity,
@@ -172,7 +172,7 @@ pub struct FixedStack<T> {
 
     /// Free the backing buffer.
     pub fn deinit(*_) {
-        _.allocator.free(_.items);
+        unsafe { _.allocator.free(_.items); }
         _.items = [];
         _.length = 0;
         _.capacity = 0;
@@ -245,7 +245,7 @@ pub struct FixedStack<T> {
 
     /// Copy stack contents in LIFO order to a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         let i: usize = 0;
         while (i < _.length) : (i += 1) {
             out[i] = _.items[_.length - 1 - i];
@@ -289,7 +289,7 @@ pub struct Queue<T> {
         while (cap < min_cap) {
             cap <<= 1;
         }
-        const buf = try allocator.alloc(T, cap);
+        const buf = try unsafe { allocator.alloc(T, cap) };
         return Queue<T>{
             items: buf,
             head: 0,
@@ -312,7 +312,7 @@ pub struct Queue<T> {
     /// Free allocated memory.
     pub fn deinit(*_) {
         if (_.items.len > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
         }
         _.items = [];
         _.head = 0;
@@ -339,7 +339,7 @@ pub struct Queue<T> {
     fn grow(*_)! {
         const old_cap = _.items.len;
         const new_cap: usize = if (old_cap == 0) 8 else old_cap * 2;
-        let new_buf = try _.allocator.alloc(T, new_cap);
+        let new_buf = try unsafe { _.allocator.alloc(T, new_cap) };
         if (_.length > 0 && old_cap > 0) {
             let i: usize = 0;
             while (i < _.length) : (i += 1) {
@@ -347,7 +347,7 @@ pub struct Queue<T> {
             }
         }
         if (old_cap > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
         }
         _.items = new_buf;
         _.head = 0;
@@ -416,7 +416,7 @@ pub struct Queue<T> {
 
     /// Copy elements in FIFO order into a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         if (_.length == 0) return out;
         const mask = _.items.len - 1;
         let i: usize = 0;
@@ -448,7 +448,7 @@ pub struct FixedDeque<T> {
 
     /// Allocate a FixedDeque with exact `capacity`.
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): FixedDeque<T>! {
-        const buf = try allocator.alloc(T, capacity);
+        const buf = try unsafe { allocator.alloc(T, capacity) };
         return FixedDeque<T>{
             items: buf,
             capacity: capacity,
@@ -470,7 +470,7 @@ pub struct FixedDeque<T> {
 
     /// Free the backing buffer.
     pub fn deinit(*_) {
-        _.allocator.free(_.items);
+        unsafe { _.allocator.free(_.items); }
         _.items = [];
         _.capacity = 0;
         _.start = 0;
@@ -605,7 +605,7 @@ pub struct FixedDeque<T> {
 
     /// Copy elements in front-to-back order to a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         let i: usize = 0;
         while (i < _.length) : (i += 1) {
             out[i] = _.items[(_.start + i) % _.capacity];
@@ -629,7 +629,7 @@ pub struct CircularBuffer<T> {
 
     /// Allocate a CircularBuffer with exact `capacity`.
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): CircularBuffer<T>! {
-        const buf = try allocator.alloc(T, capacity);
+        const buf = try unsafe { allocator.alloc(T, capacity) };
         return CircularBuffer<T>{
             items: buf,
             capacity: capacity,
@@ -651,7 +651,7 @@ pub struct CircularBuffer<T> {
 
     /// Free the backing buffer.
     pub fn deinit(*_) {
-        _.allocator.free(_.items);
+        unsafe { _.allocator.free(_.items); }
         _.items = [];
         _.capacity = 0;
         _.start = 0;
@@ -747,7 +747,7 @@ pub struct CircularBuffer<T> {
 
     /// Copy elements in oldest-to-newest order into a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         let i: usize = 0;
         while (i < _.length) : (i += 1) {
             out[i] = _.items[(_.start + i) % _.capacity];

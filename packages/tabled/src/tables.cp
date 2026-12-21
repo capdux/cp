@@ -4,6 +4,8 @@
 // and `tabled/src/settings/{table_option.rs, settings_list.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     ANSIBuf,
     ANSIStr,
@@ -684,13 +686,13 @@ pub struct ExtendedTable {
         let r: usize = 1;
         while (r < rows.len) {
             defer r += 1;
-            let rec: std.ArrayList([]u8) = .empty;
+            let rec = ManagedVec<[]u8>.init(alloc);
             errdefer {
-                for (s of rec.items) alloc.free(s);
-                rec.deinit(alloc);
+                for (s of rec.items) unsafe { alloc.free(s); }
+                rec.deinit();
             }
             for (cell of rows[r]) {
-                try rec.append(alloc, try escapeDebug(alloc, cell));
+                try rec.push(try escapeDebug(alloc, cell));
             }
             try et.records.append(alloc, rec);
         }
@@ -699,10 +701,10 @@ pub struct ExtendedTable {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (f of _.fields.items) alloc.free(f);
+        for (f of _.fields.items) unsafe { alloc.free(f); }
         _.fields.deinit(alloc);
         for (*rec of _.records.items) {
-            for (c of rec.items) alloc.free(c);
+            for (c of rec.items) unsafe { alloc.free(c); }
             rec.deinit(alloc);
         }
         _.records.deinit(alloc);
@@ -733,7 +735,7 @@ pub struct ExtendedTable {
             while (i < _.fields.items.len) {
                 defer i += 1;
                 const cut = try truncateLine(alloc, _.fields.items[i], field_avail, suffix, null);
-                alloc.free(_.fields.items[i]);
+                unsafe { alloc.free(_.fields.items[i]); }
                 _.fields.items[i] = cut;
             }
             return true;
@@ -746,7 +748,7 @@ pub struct ExtendedTable {
                 defer j += 1;
                 if (getLineWidth(rec.items[j]) > val_avail) {
                     const cut = try truncateLine(alloc, rec.items[j], val_avail, suffix, null);
-                    alloc.free(rec.items[j]);
+                    unsafe { alloc.free(rec.items[j]); }
                     rec.items[j] = cut;
                 }
             }
@@ -778,7 +780,7 @@ pub struct ExtendedTable {
                 try out.append(alloc, '\n');
             }
             const header = try _.template_fn(alloc, ri);
-            defer alloc.free(header);
+            defer { unsafe { alloc.free(header); } }
             const hw = getLineWidth(header);
 
             // Header line: `-[ RECORD i ]-+-------`

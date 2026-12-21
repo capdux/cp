@@ -80,7 +80,7 @@ pub struct Marky {
         const start_time = _.nowMs();
         const gop = try _.marks.getOrPut(_.alloc, name);
         if (!gop.found_existing) {
-            gop.key_ptr.* = try _.alloc.dupe(u8, name);
+            gop.key_ptr.* = try unsafe { _.alloc.dupe(u8, name) };
         }
         gop.value_ptr.* = start_time;
     }
@@ -89,8 +89,8 @@ pub struct Marky {
         try checkName(name);
         const end_time = _.nowMs();
         const start_time = _.marks.get(name) ?? return MarkyError.UnknownMark;
-        const owned_name = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(owned_name);
+        const owned_name = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(owned_name); } }
 
         const entry = PerformanceEntry{
             startTime: start_time,
@@ -109,11 +109,11 @@ pub struct Marky {
     pub fn clear(*_) {
         let it = _.marks.keyIterator();
         while (k := it.next()) {
-            _.alloc.free(k.*);
+            unsafe { _.alloc.free(k.*); }
         }
         _.marks.clearRetainingCapacity();
         for (entry of _.entries.items) {
-            _.alloc.free(entry.name);
+            unsafe { _.alloc.free(entry.name); }
         }
         _.entries.clearRetainingCapacity();
     }

@@ -1,6 +1,8 @@
 // Comprehensive HTML5 named character reference table and binary-search decoder.
 // Supplements entities.cp with Latin-1, Greek, Mathematical, Arrow, Currency, and Punctuation entities.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { encodeCodepoint } from "cap:utf8";
 import { isHtmlWhitespace } from "./entities.cp";
 
@@ -534,13 +536,12 @@ fn lookupLowerZ(n: []const u8): ([]const u8)? {
 
 /// Decode all HTML5 named and numeric entities in `input` using the full table.
 pub fn decodeHtml5EntitiesFull(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] != '&') {
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
             continue;
         }
@@ -568,20 +569,20 @@ pub fn decodeHtml5EntitiesFull(alloc: std.mem.Allocator, input: []const u8): ![]
                     const safe_cp: u32 = if (code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) 0xFFFD else code;
                     let ubuf: [4]u8 = undefined;
                     const n = encodeCodepoint(safe_cp, &ubuf);
-                    try out.appendSlice(alloc, ubuf[0..n]);
+                    try out.appendSlice(ubuf[0..n]);
                     i = end_idx + 1;
                     continue;
                 }
             } else if (body.len > 0) {
                 if (rep := lookupHtml5Entity(body)) {
-                    try out.appendSlice(alloc, rep);
+                    try out.appendSlice(rep);
                     i = end_idx + 1;
                     continue;
                 }
             }
         }
-        try out.append(alloc, '&');
+        try out.appendByte('&');
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

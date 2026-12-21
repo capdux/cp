@@ -4,6 +4,8 @@
 // Mirrors `minijinja-contrib/src/filters/datetime.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit } from "cap:ascii";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { Value } from "./value/value_core.cp";
@@ -107,32 +109,31 @@ pub struct CivilDateTime {
     /// Formats this datetime using strftime directives (`%Y`, `%m`, `%d`, `%H`, `%M`, `%S`,
     /// `%a`, `%A`, `%b`, `%B`, `%I`, `%p`, `%j`, `%w`, `%F`, `%T`, `%%`).
     pub fn formatStrftimeAlloc(alloc: std.mem.Allocator, fmt_str: []const u8): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let i: usize = 0;
         while (i < fmt_str.len) {
             if (fmt_str[i] != '%' || i + 1 >= fmt_str.len) {
-                out.append(alloc, fmt_str[i])?;
+                out.appendByte(fmt_str[i])?;
                 i += 1;
                 continue;
             }
             const code = fmt_str[i + 1];
             i += 2;
             switch (code) {
-                '%' => out.append(alloc, '%')?,
+                '%' => out.appendByte('%')?,
                 'Y' => {
                     const abs_y: u32 = if (_.year < 0) ((-_.year) as u32) else (_.year as u32);
-                    if (_.year < 0) out.append(alloc, '-')?;
+                    if (_.year < 0) out.appendByte('-')?;
                     const s = std.fmt.allocPrint(alloc, "{d:0>4}", .{abs_y})?;
-                    defer alloc.free(s);
-                    out.appendSlice(alloc, s)?;
+                    defer { unsafe { alloc.free(s); } }
+                    out.appendSlice(s)?;
                 },
                 'y' => {
                     const yy = @mod(if (_.year < 0) -_.year else _.year, 100);
                     const s = std.fmt.allocPrint(alloc, "{d:0>2}", .{yy})?;
-                    defer alloc.free(s);
-                    out.appendSlice(alloc, s)?;
+                    defer { unsafe { alloc.free(s); } }
+                    out.appendSlice(s)?;
                 },
                 'm' => appendTwoDigits(alloc, *out, _.month)?,
                 'd' => appendTwoDigits(alloc, *out, _.day)?,
@@ -143,36 +144,36 @@ pub struct CivilDateTime {
                     const h12: u8 = if (_.hour == 0) 12 else if (_.hour > 12) _.hour - 12 else _.hour;
                     appendTwoDigits(alloc, *out, h12)?;
                 },
-                'p' => out.appendSlice(alloc, if (_.hour < 12) "AM" else "PM")?,
-                'w' => out.append(alloc, '0' + _.weekday)?,
+                'p' => out.appendSlice(if (_.hour < 12) "AM" else "PM")?,
+                'w' => out.appendByte('0' + _.weekday)?,
                 'j' => {
                     const s = std.fmt.allocPrint(alloc, "{d:0>3}", .{_.yearday})?;
-                    defer alloc.free(s);
-                    out.appendSlice(alloc, s)?;
+                    defer { unsafe { alloc.free(s); } }
+                    out.appendSlice(s)?;
                 },
-                'a' => out.appendSlice(alloc, shortWeekdayName(_.weekday))?,
-                'A' => out.appendSlice(alloc, fullWeekdayName(_.weekday))?,
-                'b', 'h' => out.appendSlice(alloc, shortMonthName(_.month))?,
-                'B' => out.appendSlice(alloc, fullMonthName(_.month))?,
+                'a' => out.appendSlice(shortWeekdayName(_.weekday))?,
+                'A' => out.appendSlice(fullWeekdayName(_.weekday))?,
+                'b', 'h' => out.appendSlice(shortMonthName(_.month))?,
+                'B' => out.appendSlice(fullMonthName(_.month))?,
                 'F' => {
                     const abs_y: u32 = if (_.year < 0) ((-_.year) as u32) else (_.year as u32);
-                    if (_.year < 0) out.append(alloc, '-')?;
+                    if (_.year < 0) out.appendByte('-')?;
                     const s = std.fmt.allocPrint(alloc, "{d:0>4}-{d:0>2}-{d:0>2}", .{ abs_y, _.month, _.day })?;
-                    defer alloc.free(s);
-                    out.appendSlice(alloc, s)?;
+                    defer { unsafe { alloc.free(s); } }
+                    out.appendSlice(s)?;
                 },
                 'T' => {
                     const s = std.fmt.allocPrint(alloc, "{d:0>2}:{d:0>2}:{d:0>2}", .{ _.hour, _.minute, _.second })?;
-                    defer alloc.free(s);
-                    out.appendSlice(alloc, s)?;
+                    defer { unsafe { alloc.free(s); } }
+                    out.appendSlice(s)?;
                 },
                 else => {
-                    out.append(alloc, '%')?;
-                    out.append(alloc, code)?;
+                    out.appendByte('%')?;
+                    out.appendByte(code)?;
                 },
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -326,7 +327,7 @@ pub fn filterTimeFormat(alloc: std.mem.Allocator, val: Value, args: []const Valu
 pub fn formatRelativeSecondsAlloc(alloc: std.mem.Allocator, delta_seconds: i64): ([]u8)! {
     const past = delta_seconds < 0;
     const abs_s: u64 = if (past) ((-delta_seconds) as u64) else (delta_seconds as u64);
-    if (abs_s < 5) return alloc.dupe(u8, "just now");
+    if (abs_s < 5) return unsafe { alloc.dupe(u8, "just now") };
 
     let count: u64 = abs_s;
     let unit: []const u8 = "second";

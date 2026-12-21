@@ -7,6 +7,8 @@ import { TextStreamPart, TextStreamPartKind } from "./text_stream.cp";
 import { HeaderPair, SseEvent, formatSseData, parseSseStream, appendEscapedJsonString } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const UI_MESSAGE_STREAM_PROTOCOL_HEADER: string = "x-vercel-ai-ui-message-stream";
 pub const UI_MESSAGE_STREAM_PROTOCOL_VERSION: string = "v1";
 pub const UI_MESSAGE_STREAM_DONE_MARKER: string = "[DONE]";
@@ -116,50 +118,49 @@ pub struct UIMessageStreamPart {
 }
 
 pub fn encodeUIMessageStreamPartJson(allocator: std.mem.Allocator, part: UIMessageStreamPart): !string {
-    let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer entries.deinit(allocator);
-    try entries.append(allocator, JSONEntry{
+    let entries = ManagedVec<JSONEntry>.init(allocator);
+    try entries.push(JSONEntry{
         key: "type",
         value: JSONValue.fromString(uiStreamPartKindName(part.kind)),
     });
     if (part.id.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "id", value: JSONValue.fromString(part.id) });
+        try entries.push(JSONEntry{ key: "id", value: JSONValue.fromString(part.id) });
     }
     if (part.message_id.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "messageId", value: JSONValue.fromString(part.message_id) });
+        try entries.push(JSONEntry{ key: "messageId", value: JSONValue.fromString(part.message_id) });
     }
     if (part.delta.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "delta", value: JSONValue.fromString(part.delta) });
+        try entries.push(JSONEntry{ key: "delta", value: JSONValue.fromString(part.delta) });
     }
     if (part.tool_call_id.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "toolCallId", value: JSONValue.fromString(part.tool_call_id) });
+        try entries.push(JSONEntry{ key: "toolCallId", value: JSONValue.fromString(part.tool_call_id) });
     }
     if (part.tool_name.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "toolName", value: JSONValue.fromString(part.tool_name) });
+        try entries.push(JSONEntry{ key: "toolName", value: JSONValue.fromString(part.tool_name) });
     }
     if (!part.input.isNull()) {
-        try entries.append(allocator, JSONEntry{ key: "input", value: part.input });
+        try entries.push(JSONEntry{ key: "input", value: part.input });
     }
     if (!part.output.isNull()) {
-        try entries.append(allocator, JSONEntry{ key: "output", value: part.output });
+        try entries.push(JSONEntry{ key: "output", value: part.output });
     }
     if (part.error_text.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "errorText", value: JSONValue.fromString(part.error_text) });
+        try entries.push(JSONEntry{ key: "errorText", value: JSONValue.fromString(part.error_text) });
     }
     if (part.url.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "url", value: JSONValue.fromString(part.url) });
+        try entries.push(JSONEntry{ key: "url", value: JSONValue.fromString(part.url) });
     }
     if (part.title.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "title", value: JSONValue.fromString(part.title) });
+        try entries.push(JSONEntry{ key: "title", value: JSONValue.fromString(part.title) });
     }
     if (part.media_type.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "mediaType", value: JSONValue.fromString(part.media_type) });
+        try entries.push(JSONEntry{ key: "mediaType", value: JSONValue.fromString(part.media_type) });
     }
     if (!part.data.isNull()) {
-        try entries.append(allocator, JSONEntry{ key: "data", value: part.data });
+        try entries.push(JSONEntry{ key: "data", value: part.data });
     }
     if (part.finish_reason.len > 0) {
-        try entries.append(allocator, JSONEntry{ key: "finishReason", value: JSONValue.fromString(part.finish_reason) });
+        try entries.push(JSONEntry{ key: "finishReason", value: JSONValue.fromString(part.finish_reason) });
     }
     return try stringifyJson(allocator, JSONValue.fromObject(entries.items));
 }
@@ -215,19 +216,18 @@ pub struct UIMessageStream {
     }
 
     pub fn toSseString(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (p of _.parts.items) {
             let json_str = try encodeUIMessageStreamPartJson(allocator, p);
-            defer allocator.free(json_str);
+            defer { unsafe { allocator.free(json_str); } }
             let sse = try formatSseData(allocator, json_str);
-            defer allocator.free(sse);
-            try buf.appendSlice(allocator, sse);
+            defer { unsafe { allocator.free(sse); } }
+            try buf.appendSlice(sse);
         }
         let done_sse = try formatSseData(allocator, UI_MESSAGE_STREAM_DONE_MARKER);
-        defer allocator.free(done_sse);
-        try buf.appendSlice(allocator, done_sse);
-        return try buf.toOwnedSlice(allocator);
+        defer { unsafe { allocator.free(done_sse); } }
+        try buf.appendSlice(done_sse);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -237,7 +237,7 @@ pub fn createUIMessageStream(): UIMessageStream {
 
 pub fn parseUIMessageStreamSse(allocator: std.mem.Allocator, sse_raw: string): ![]UIMessageStreamPart {
     let events = try parseSseStream(allocator, sse_raw);
-    defer allocator.free(events);
+    defer { unsafe { allocator.free(events); } }
 
     let out = std.ArrayListUnmanaged(UIMessageStreamPart).empty;
     errdefer out.deinit(allocator);
@@ -258,7 +258,7 @@ pub struct UIMessageStreamResponse {
 }
 
 pub fn createUIMessageStreamHeaders(allocator: std.mem.Allocator): ![]HeaderPair {
-    let headers = try allocator.alloc(HeaderPair, 4);
+    let headers = try unsafe { allocator.alloc(HeaderPair, 4) };
     headers[0] = HeaderPair{ name: "content-type", value: "text/event-stream; charset=utf-8" };
     headers[1] = HeaderPair{ name: "cache-control", value: "no-cache" };
     headers[2] = HeaderPair{ name: "connection", value: "keep-alive" };

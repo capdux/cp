@@ -185,7 +185,7 @@ struct PendingInclude {
 
 /// Join `base_dir` and relative `rel_path` with `/`.
 fn joinPathSimple(alloc: std.mem.Allocator, base_dir: []const u8, rel_path: []const u8): ([]u8)? {
-    if (base_dir.len == 0) return alloc.dupe(u8, rel_path) catch null;
+    if (base_dir.len == 0) return unsafe { alloc.dupe(u8, rel_path) } catch null;
     if (base_dir[base_dir.len - 1] == '/') {
         return std.fmt.allocPrint(alloc, "{s}{s}", .{ base_dir, rel_path }) catch null;
     }
@@ -242,7 +242,7 @@ fn interpolateConfigPath(
         }
         return ResolvedPathResult { err: LookupError.interpolationFailed("Missing git_install_dir for %(prefix)/ interpolation") };
     }
-    const dup = alloc.dupe(u8, raw_path) catch
+    const dup = unsafe { alloc.dupe(u8, raw_path) } catch
         return ResolvedPathResult { err: LookupError.outOfMemory() };
     return ResolvedPathResult { path: dup };
 }
@@ -267,7 +267,7 @@ pub fn resolveIncludePath(
 
     if (!isAbsolute(interp_path)) {
         if (target_config_path == null) {
-            alloc.free(interp_path);
+            unsafe { alloc.free(interp_path); }
             if (!opts.err_on_missing_config_path) {
                 return ResolvedPathResult { path: null };
             }
@@ -275,7 +275,7 @@ pub fn resolveIncludePath(
         }
         const base_dir = parentDir(target_config_path.?) ?? "";
         const joined = joinPathSimple(alloc, base_dir, interp_path);
-        alloc.free(interp_path);
+        unsafe { alloc.free(interp_path); }
         if (j := joined) {
             return ResolvedPathResult { path: j };
         }
@@ -298,7 +298,7 @@ pub fn onbranchMatches(alloc: std.mem.Allocator, condition: []const u8, ctx: Con
 
     if (endsWith(condition, "/")) {
         const pat = std.fmt.allocPrint(alloc, "{s}**", .{condition}) catch return false;
-        defer alloc.free(pat);
+        defer { unsafe { alloc.free(pat); } }
         return wildmatch(pat, short_branch, WildmatchMode.noMatchSlashLiteral());
     }
     return wildmatch(condition, short_branch, WildmatchMode.noMatchSlashLiteral());
@@ -330,7 +330,7 @@ pub fn gitdirMatches(
     const interp_res = interpolateConfigPath(alloc, condition_path, opts.interpolate);
     if (interp_res.isOk()) {
         if (p := interp_res.path) {
-            defer alloc.free(p);
+            defer { unsafe { alloc.free(p); } }
             pattern_buf.appendSlice(alloc, p) catch return ConditionMatchResult {
                 err: LookupError.outOfMemory(),
             };
@@ -359,7 +359,7 @@ pub fn gitdirMatches(
         const joined = joinPathSimple(alloc, pdir_unix.bytes, rel) ?? return ConditionMatchResult {
             err: LookupError.outOfMemory(),
         };
-        defer alloc.free(joined);
+        defer { unsafe { alloc.free(joined); } }
         pattern_buf.clearRetainingCapacity();
         pattern_buf.appendSlice(alloc, joined) catch return ConditionMatchResult {
             err: LookupError.outOfMemory(),
@@ -387,7 +387,7 @@ pub fn gitdirMatches(
     // Fallback: match against symlink-resolved realpath of `git_dir`.
     const io = std.Io.Threaded.global_single_threaded.io();
     const rp_slice = std.Io.Dir.realPathFileAlloc(.cwd(), io, git_dir, alloc) catch return ConditionMatchResult { matched: false };
-    defer alloc.free(rp_slice);
+    defer { unsafe { alloc.free(rp_slice); } }
     let rp_unix = toUnixSeparatorsOnWindows(alloc, rp_slice);
     defer rp_unix.deinit();
     if (wildmatch(pattern_buf.items, rp_unix.bytes, match_mode)) {
@@ -422,7 +422,7 @@ pub fn hasconfigMatches(search_config: *FileStorage, condition: []const u8): boo
         if (urls_opt == null) continue;
         let urls = urls_opt.?;
         defer {
-            for (k of 0..urls.items.len) search_config.alloc.free(urls.items[k]);
+            for (k of 0..urls.items.len) unsafe { search_config.alloc.free(urls.items[k]); }
             urls.deinit(search_config.alloc);
         }
         for (j of 0..urls.items.len) {
@@ -483,7 +483,7 @@ fn gatherPaths(
             section_id: id,
             raw_path: vals.items[i],
         }) catch {
-            for (m of i .. vals.items.len) alloc.free(vals.items[m]);
+            for (m of i .. vals.items.len) unsafe { alloc.free(vals.items[m]); }
             return false;
         };
     }
@@ -516,7 +516,7 @@ fn resolveIncludesRecursive(
 
         let pending = std.ArrayList(PendingInclude).empty;
         defer {
-            for (k of 0..pending.items.len) alloc.free(pending.items[k].raw_path);
+            for (k of 0..pending.items.len) unsafe { alloc.free(pending.items[k].raw_path); }
             pending.deinit(alloc);
         }
 
@@ -526,13 +526,13 @@ fn resolveIncludesRecursive(
             }
         } else if (strEq(header_name, "includeIf")) {
             if (cond_raw := sec.header.subsectionName(target_config.backing.items)) {
-                const cond_copy = alloc.dupe(u8, cond_raw) catch return LookupError.outOfMemory();
-                defer alloc.free(cond_copy);
+                const cond_copy = unsafe { alloc.dupe(u8, cond_raw) } catch return LookupError.outOfMemory();
+                defer { unsafe { alloc.free(cond_copy); } }
                 let path_copy: ([]u8)? = null;
                 if (mp := sec.meta.path) {
-                    path_copy = alloc.dupe(u8, mp) catch return LookupError.outOfMemory();
+                    path_copy = unsafe { alloc.dupe(u8, mp) } catch return LookupError.outOfMemory();
                 }
-                defer if (pc := path_copy) alloc.free(pc);
+                defer if (pc := path_copy) unsafe { alloc.free(pc); }
                 let path_arg: ([]const u8)? = null;
                 if (pc := path_copy) path_arg = pc;
 
@@ -563,7 +563,7 @@ fn resolveIncludesRecursive(
             const path_res = resolveIncludePath(alloc, item.raw_path, host_path, options.includes);
             if (!path_res.isOk()) return path_res.err;
             const resolved_path = path_res.path ?? continue;
-            defer alloc.free(resolved_path);
+            defer { unsafe { alloc.free(resolved_path); } }
 
             if (obs := observe) {
                 obs(resolved_path);
@@ -572,7 +572,7 @@ fn resolveIncludesRecursive(
 
             const read_res = readFilePosix(alloc, resolved_path);
             const file_bytes = read_res.bytes ?? return LookupError.ioError("Could not read included configuration file");
-            defer alloc.free(file_bytes);
+            defer { unsafe { alloc.free(file_bytes); } }
 
             let inc_meta = Metadata {
                 path: resolved_path,

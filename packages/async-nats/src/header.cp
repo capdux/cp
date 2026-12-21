@@ -1,6 +1,8 @@
 // NATS/1.0 Message Headers (`HeaderMap`, standard NATS & JetStream header constants, wire codec)
 // Ported from crates.io/async-nats@0.53.0 src/header.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NatsErr, StatusCode } from "./errors.cp";
 
 pub const NATS_HEADER_VERSION: string = "NATS/1.0";
@@ -43,12 +45,12 @@ pub struct HeaderMap {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            _.alloc.free(_.entries.items[i].name);
-            _.alloc.free(_.entries.items[i].value);
+            unsafe { _.alloc.free(_.entries.items[i].name); }
+            unsafe { _.alloc.free(_.entries.items[i].value); }
             i += 1;
         }
         _.entries.deinit(_.alloc);
-        if (d := _.description) { _.alloc.free(d); }
+        if (d := _.description) { unsafe { _.alloc.free(d); } }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !HeaderMap {
@@ -56,7 +58,7 @@ pub struct HeaderMap {
         errdefer out.deinit();
         out.status = _.status;
         if (d := _.description) {
-            out.description = alloc.dupe(u8, d)?;
+            out.description = unsafe { alloc.dupe(u8, d) }?;
         }
         let i: usize = 0;
         while (i < _.entries.items.len) {
@@ -74,8 +76,8 @@ pub struct HeaderMap {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (eqIgnoreCase(_.entries.items[i].name, name)) {
-                const vdup = _.alloc.dupe(u8, value)?;
-                _.alloc.free(_.entries.items[i].value);
+                const vdup = unsafe { _.alloc.dupe(u8, value) }?;
+                unsafe { _.alloc.free(_.entries.items[i].value); }
                 _.entries.items[i].value = vdup;
                 return;
             }
@@ -85,9 +87,9 @@ pub struct HeaderMap {
     }
 
     pub fn append(*_, name: string, value: string): !void {
-        const ndup = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(ndup);
-        const vdup = _.alloc.dupe(u8, value)?;
+        const ndup = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(ndup); } }
+        const vdup = unsafe { _.alloc.dupe(u8, value) }?;
         _.entries.append(_.alloc, HeaderEntry{ name: ndup, value: vdup })?;
     }
 
@@ -111,8 +113,8 @@ pub struct HeaderMap {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (eqIgnoreCase(_.entries.items[i].name, name)) {
-                _.alloc.free(_.entries.items[i].name);
-                _.alloc.free(_.entries.items[i].value);
+                unsafe { _.alloc.free(_.entries.items[i].name); }
+                unsafe { _.alloc.free(_.entries.items[i].value); }
                 * = _.entries.orderedRemove(i);
                 removed = true;
             } else {
@@ -125,29 +127,28 @@ pub struct HeaderMap {
     // Encode headers into NATS/1.0 wire format:
     // "NATS/1.0[ <code>[ <desc>]]\r\nKey: Value\r\n...\r\n"
     pub fn encode(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, NATS_HEADER_VERSION)?;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice(NATS_HEADER_VERSION)?;
         if (st := _.status) {
             let sbuf: [16]u8 = [0; 16];
             const ss = std.fmt.bufPrint(&sbuf, " {d}", .{st.code}) catch return NatsErr.OutOfMemory;
-            out.appendSlice(alloc, ss)?;
+            out.appendSlice(ss)?;
             if (d := _.description) {
-                out.append(alloc, ' ')?;
-                out.appendSlice(alloc, d)?;
+                out.appendByte(' ')?;
+                out.appendSlice(d)?;
             }
         }
-        out.appendSlice(alloc, "\r\n")?;
+        out.appendSlice("\r\n")?;
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            out.appendSlice(alloc, _.entries.items[i].name)?;
-            out.appendSlice(alloc, ": ")?;
-            out.appendSlice(alloc, _.entries.items[i].value)?;
-            out.appendSlice(alloc, "\r\n")?;
+            out.appendSlice(_.entries.items[i].name)?;
+            out.appendSlice(": ")?;
+            out.appendSlice(_.entries.items[i].value)?;
+            out.appendSlice("\r\n")?;
             i += 1;
         }
-        out.appendSlice(alloc, "\r\n")?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("\r\n")?;
+        return out.toOwnedSlice();
     }
 
     // Parse NATS/1.0 wire header block
@@ -166,7 +167,7 @@ pub struct HeaderMap {
                 if (first_line.len > 3) {
                     const desc = std.mem.trim(u8, first_line[3..], " \t");
                     if (desc.len > 0) {
-                        hm.description = alloc.dupe(u8, desc)?;
+                        hm.description = unsafe { alloc.dupe(u8, desc) }?;
                     }
                 }
             }

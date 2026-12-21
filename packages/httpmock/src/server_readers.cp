@@ -94,21 +94,21 @@ pub fn formatU16(alloc: std.mem.Allocator, v: u16?): []u8! {
     if (n := v) {
         return try std.fmt.allocPrint(alloc, "{d}", .{n});
     }
-    return try alloc.dupe(u8, "<none>");
+    return try unsafe { alloc.dupe(u8, "<none>") };
 }
 
 /// Format an optional string for mismatch reporting.
 pub fn formatOptStr(alloc: std.mem.Allocator, v: ([]const u8)?): []u8! {
     if (s := v) {
-        return try alloc.dupe(u8, s);
+        return try unsafe { alloc.dupe(u8, s) };
     }
-    return try alloc.dupe(u8, "<none>");
+    return try unsafe { alloc.dupe(u8, "<none>") };
 }
 
 /// Format `HttpMockBytes` to UTF-8 lossy or hex representation for mismatch reporting.
 pub fn formatBytesForMismatch(alloc: std.mem.Allocator, b: *const HttpMockBytes): []u8! {
     if (b.isUtf8()) {
-        return try alloc.dupe(u8, b.asSlice());
+        return try unsafe { alloc.dupe(u8, b.asSlice()) };
     }
     return try b.toHexString(alloc);
 }

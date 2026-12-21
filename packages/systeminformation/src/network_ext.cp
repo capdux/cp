@@ -189,7 +189,7 @@ pub fn readArpTable(allocator: std.mem.Allocator): ![]ArpEntry {
             return parseProcNetArp(allocator, text);
         }
     }
-    return allocator.alloc(ArpEntry, 0);
+    return unsafe { allocator.alloc(ArpEntry, 0) };
 }
 
 // ============================================================================

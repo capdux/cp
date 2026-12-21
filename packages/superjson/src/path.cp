@@ -2,6 +2,8 @@
 // Mirrors upstream `pathstringifier.js`, `date.js`, and path validation from `accessDeep.js`.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const PathError = error {
     InvalidPath,
     PrototypePollution,
@@ -19,46 +21,44 @@ pub fn escapeKey(alloc: std.mem.Allocator, key: []const u8): ![]u8 {
         }
     }
     if (!needs_escape) {
-        return try alloc.dupe(u8, key);
+        return try unsafe { alloc.dupe(u8, key) };
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (c of key) {
         if (c == '\\' or c == '.') {
-            try out.append(alloc, '\\');
+            try out.appendByte('\\');
         }
-        try out.append(alloc, c);
+        try out.appendByte(c);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Join path segments with `.` after escaping each segment.
 pub fn stringifyPath(alloc: std.mem.Allocator, path: []const []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..path.len) {
-        if (i > 0) try out.append(alloc, '.');
+        if (i > 0) try out.appendByte('.');
         const esc = try escapeKey(alloc, path[i]);
-        defer alloc.free(esc);
-        try out.appendSlice(alloc, esc);
+        defer { unsafe { alloc.free(esc); } }
+        try out.appendSlice(esc);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Fast path for splitting dot-separated paths containing no backslashes.
 fn splitOnDots(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
     let result: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (s of result.items) alloc.free(s);
+        for (s of result.items) unsafe { alloc.free(s); }
         result.deinit(alloc);
     }
     let start: usize = 0;
     while (true) {
         if (dot := std.mem.indexOfScalarPos(u8, input, start, '.')) {
-            try result.append(alloc, try alloc.dupe(u8, input[start..dot]));
+            try result.append(alloc, try unsafe { alloc.dupe(u8, input[start..dot]) });
             start = dot + 1;
         } else {
-            try result.append(alloc, try alloc.dupe(u8, input[start..]));
+            try result.append(alloc, try unsafe { alloc.dupe(u8, input[start..]) });
             return try result.toOwnedSlice(alloc);
         }
     }
@@ -71,11 +71,10 @@ pub fn parsePath(alloc: std.mem.Allocator, input: []const u8, legacy_paths: bool
     }
     let result: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (s of result.items) alloc.free(s);
+        for (s of result.items) unsafe { alloc.free(s); }
         result.deinit(alloc);
     }
-    let seg: std.ArrayListUnmanaged(u8) = .empty;
-    defer seg.deinit(alloc);
+    let seg = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -84,7 +83,7 @@ pub fn parsePath(alloc: std.mem.Allocator, input: []const u8, legacy_paths: bool
             if (i + 1 >= input.len) return PathError.InvalidPath;
             const escaped = input[i + 1];
             if (escaped == '\\') {
-                try seg.append(alloc, '\\');
+                try seg.appendByte('\\');
                 i += 2;
                 continue;
             } else if (escaped != '.') {
@@ -92,27 +91,27 @@ pub fn parsePath(alloc: std.mem.Allocator, input: []const u8, legacy_paths: bool
             }
         }
         if (ch == '\\' and i + 1 < input.len and input[i + 1] == '.') {
-            try seg.append(alloc, '.');
+            try seg.appendByte('.');
             i += 2;
             continue;
         }
         if (ch == '.') {
-            try result.append(alloc, try alloc.dupe(u8, seg.items));
+            try result.append(alloc, try unsafe { alloc.dupe(u8, seg.items) });
             seg.clearRetainingCapacity();
             i += 1;
             continue;
         }
-        try seg.append(alloc, ch);
+        try seg.appendByte(ch);
         i += 1;
     }
-    try result.append(alloc, try alloc.dupe(u8, seg.items));
+    try result.append(alloc, try unsafe { alloc.dupe(u8, seg.items) });
     return try result.toOwnedSlice(alloc);
 }
 
 /// Free a slice of owned path segments returned by `parsePath`.
 pub fn freePath(alloc: std.mem.Allocator, segments: [][]u8) {
-    for (s of segments) alloc.free(s);
-    alloc.free(segments);
+    for (s of segments) unsafe { alloc.free(s); }
+    unsafe { alloc.free(segments); }
 }
 
 /// Reject dangerous prototype-pollution property names (`__proto__`, `prototype`, `constructor`).

@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // goblin/src/pe/resource_version.cp — PE Resource Version Info (`VS_VERSIONINFO`, `VS_FIXEDFILEINFO`, UTF-16LE)
 
 import { GoblinError } from "../error.cp";
@@ -40,24 +41,23 @@ pub const VFT_STATIC_LIB: u32 = 0x0000_0007;
 
 /// Decodes a NUL-terminated UTF-16LE string into UTF-8 using `allocator`.
 pub fn decodeUtf16LeZ(allocator: std.mem.Allocator, bytes: []const u8, offset: *usize): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     while (offset.* + 2 <= bytes.len) {
         const unit = try greadU16(bytes, offset, LE);
         if (unit == 0) break;
         if (unit < 0x80) {
-            out.append(allocator, @truncate(unit)) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(unit)) catch return GoblinError.OutOfMemory;
         } else if (unit < 0x800) {
-            out.append(allocator, @truncate(0xc0 | (unit >> 6))) catch return GoblinError.OutOfMemory;
-            out.append(allocator, @truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0xc0 | (unit >> 6))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
         } else {
-            out.append(allocator, @truncate(0xe0 | (unit >> 12))) catch return GoblinError.OutOfMemory;
-            out.append(allocator, @truncate(0x80 | ((unit >> 6) & 0x3f))) catch return GoblinError.OutOfMemory;
-            out.append(allocator, @truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0xe0 | (unit >> 12))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0x80 | ((unit >> 6) & 0x3f))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
         }
     }
-    return out.toOwnedSlice(allocator) catch return GoblinError.OutOfMemory;
+    return out.toOwnedSlice() catch return GoblinError.OutOfMemory;
 }
 
 /// Decodes a length-prefixed PE Resource Directory Unicode string (`IMAGE_RESOURCE_DIR_STRING_U`).
@@ -67,25 +67,24 @@ pub fn decodeResourceDirString(allocator: std.mem.Allocator, bytes: []const u8, 
     const end = try checkedAdd(offset + 2, char_count * 2);
     if (end > bytes.len) return GoblinError.BufferTooShort;
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let cur = offset + 2;
     let i: usize = 0;
     while (i < char_count) {
         const unit = try greadU16(bytes, *cur, LE);
         if (unit < 0x80) {
-            out.append(allocator, @truncate(unit)) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(unit)) catch return GoblinError.OutOfMemory;
         } else if (unit < 0x800) {
-            out.append(allocator, @truncate(0xc0 | (unit >> 6))) catch return GoblinError.OutOfMemory;
-            out.append(allocator, @truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0xc0 | (unit >> 6))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
         } else {
-            out.append(allocator, @truncate(0xe0 | (unit >> 12))) catch return GoblinError.OutOfMemory;
-            out.append(allocator, @truncate(0x80 | ((unit >> 6) & 0x3f))) catch return GoblinError.OutOfMemory;
-            out.append(allocator, @truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0xe0 | (unit >> 12))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0x80 | ((unit >> 6) & 0x3f))) catch return GoblinError.OutOfMemory;
+            out.appendByte(@truncate(0x80 | (unit & 0x3f))) catch return GoblinError.OutOfMemory;
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator) catch return GoblinError.OutOfMemory;
+    return out.toOwnedSlice() catch return GoblinError.OutOfMemory;
 }
 
 /// 52-byte `VS_FIXEDFILEINFO` structure inside a `RT_VERSION` resource.
@@ -179,7 +178,7 @@ pub struct VsVersionInfo {
         const value_length = try greadU16(bytes, *off, LE);
         const typ = try greadU16(bytes, *off, LE);
         const key = try decodeUtf16LeZ(allocator, bytes, *off);
-        errdefer allocator.free(key);
+        errdefer { unsafe { allocator.free(key); } }
 
         off = alignUp(off, 4);
         let ffi: VsFixedFileInfo? = null;
@@ -198,6 +197,6 @@ pub struct VsVersionInfo {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.key);
+        unsafe { _.allocator.free(_.key); }
     }
 }

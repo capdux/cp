@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 /// Prelude mode controlled by `# use no_prelude;` / `# use no_std_prelude;`.
 pub enum PreludeMode {
     StdAndCore,
@@ -58,10 +60,8 @@ pub fn parseUseDirective(line: []const u8): UseImport? {
 
 /// Expand a `quote_use!` input block: extracts `# use ...;` directives and qualifies matching identifiers.
 pub fn expandQuoteUse(allocator: std.mem.Allocator, input: []const u8, initial_prelude: PreludeMode): ![]u8 {
-    let imports: std.ArrayListUnmanaged(UseImport) = .empty;
-    defer imports.deinit(allocator);
-    let body_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer body_buf.deinit(allocator);
+    let imports = ManagedVec<UseImport>.init(allocator);
+    let body_buf = OwnedBytes.init(allocator);
 
     let mode = initial_prelude;
     let pos: usize = 0;
@@ -75,9 +75,9 @@ pub fn expandQuoteUse(allocator: std.mem.Allocator, input: []const u8, initial_p
         } else if (std.mem.eql(u8, trimmed, "# use no_std_prelude;")) {
             mode = PreludeMode.CoreOnly;
         } else if (imp := parseUseDirective(trimmed)) {
-            try imports.append(allocator, imp);
+            try imports.push(imp);
         } else {
-            try body_buf.appendSlice(allocator, input[pos..next_pos]);
+            try body_buf.appendSlice(input[pos..next_pos]);
         }
         pos = next_pos;
     }
@@ -92,8 +92,7 @@ pub fn qualifyIdentifiers(
     user_imports: []const UseImport,
     prelude: PreludeMode,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < body.len) {
@@ -106,18 +105,18 @@ pub fn qualifyIdentifiers(
             const preceded_by_dot = start >= 1 and body[start - 1] == '.';
             if (!preceded_by_path and !preceded_by_dot) {
                 if (resolved := lookupImport(ident, user_imports, prelude)) {
-                    if (!std.mem.startsWith(u8, resolved, "::")) try out.appendSlice(allocator, "::");
-                    try out.appendSlice(allocator, resolved);
+                    if (!std.mem.startsWith(u8, resolved, "::")) try out.appendSlice("::");
+                    try out.appendSlice(resolved);
                     continue;
                 }
             }
-            try out.appendSlice(allocator, ident);
+            try out.appendSlice(ident);
         } else {
-            try out.append(allocator, body[i]);
+            try out.appendByte(body[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn lookupImport(ident: []const u8, user_imports: []const UseImport, prelude: PreludeMode): ([]const u8)? {

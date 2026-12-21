@@ -84,7 +84,7 @@ pub struct TxLegacy {
 
     pub fn signatureHash(alloc: std.mem.Allocator): !B256 {
         const raw = _.encodeForSigning(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return keccak256(raw);
     }
 
@@ -112,7 +112,7 @@ pub struct TxLegacy {
 
     pub fn txHash(alloc: std.mem.Allocator, sig: Signature): !B256 {
         const raw = _.encodeSigned(alloc, sig)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return keccak256(raw);
     }
 
@@ -184,7 +184,7 @@ pub struct TxEip1559 {
         body.encodeU256(_.value)?;
         body.encodeAlloyBytes(_.input)?;
         const al_raw = TxEip1559.encodeAccessList(alloc, _.access_list)?;
-        defer alloc.free(al_raw);
+        defer { unsafe { alloc.free(al_raw); } }
         body.buf.appendSlice(alloc, al_raw)?;
 
         let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
@@ -199,7 +199,7 @@ pub struct TxEip1559 {
 
     pub fn signatureHash(alloc: std.mem.Allocator): !B256 {
         const raw = _.encodeForSigning(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return keccak256(raw);
     }
 
@@ -216,7 +216,7 @@ pub struct TxEip1559 {
         body.encodeU256(_.value)?;
         body.encodeAlloyBytes(_.input)?;
         const al_raw = TxEip1559.encodeAccessList(alloc, _.access_list)?;
-        defer alloc.free(al_raw);
+        defer { unsafe { alloc.free(al_raw); } }
         body.buf.appendSlice(alloc, al_raw)?;
         body.encodeU8(sig.parityByte())?;
         body.encodeU256(sig.r)?;
@@ -234,7 +234,7 @@ pub struct TxEip1559 {
 
     pub fn txHash(alloc: std.mem.Allocator, sig: Signature): !B256 {
         const raw = _.encodeSigned2718(alloc, sig)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return keccak256(raw);
     }
 

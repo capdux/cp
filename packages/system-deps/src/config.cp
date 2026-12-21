@@ -43,11 +43,11 @@ pub struct ProbeResult {
     }
 
     pub fn deinitSkipped(*_, alloc: std.mem.Allocator) {
-        for (s of _.skipped_optional.items) alloc.free(s);
+        for (s of _.skipped_optional.items) unsafe { alloc.free(s); }
         _.skipped_optional.deinit(alloc);
-        for (s of _.skipped_cfg.items) alloc.free(s);
+        for (s of _.skipped_cfg.items) unsafe { alloc.free(s); }
         _.skipped_cfg.deinit(alloc);
-        for (s of _.skipped_feature.items) alloc.free(s);
+        for (s of _.skipped_feature.items) unsafe { alloc.free(s); }
         _.skipped_feature.deinit(alloc);
     }
 
@@ -71,7 +71,7 @@ pub struct Config {
             .pkg_registry = PkgConfigRegistry.init(),
             .hooks = std.ArrayList(BuildInternalHook).empty,
             .cargo_toml_override = null,
-            .target_triple = try alloc.dupe(u8, "x86_64-unknown-linux-gnu"),
+            .target_triple = try unsafe { alloc.dupe(u8, "x86_64-unknown-linux-gnu") },
             .emit_cargo_metadata = true,
         };
     }
@@ -82,7 +82,7 @@ pub struct Config {
             .pkg_registry = PkgConfigRegistry.init(),
             .hooks = std.ArrayList(BuildInternalHook).empty,
             .cargo_toml_override = null,
-            .target_triple = try alloc.dupe(u8, target),
+            .target_triple = try unsafe { alloc.dupe(u8, target) },
             .emit_cargo_metadata = true,
         };
     }
@@ -91,24 +91,24 @@ pub struct Config {
         _.env.deinit(alloc);
         _.pkg_registry.deinit(alloc);
         for (h of _.hooks.items) {
-            alloc.free(h.dep_key);
+            unsafe { alloc.free(h.dep_key); }
         }
         _.hooks.deinit(alloc);
         if (s := _.cargo_toml_override) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
             _.cargo_toml_override = null;
         }
         if (_.target_triple.len > 0) {
-            alloc.free(_.target_triple);
+            unsafe { alloc.free(_.target_triple); }
             _.target_triple = "";
         }
     }
 
     pub fn setCargoToml(*_, alloc: std.mem.Allocator, toml_content: []const u8): !void {
         if (old := _.cargo_toml_override) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
         }
-        _.cargo_toml_override = try alloc.dupe(u8, toml_content);
+        _.cargo_toml_override = try unsafe { alloc.dupe(u8, toml_content) };
     }
 
     pub fn setEnv(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
@@ -117,7 +117,7 @@ pub struct Config {
 
     pub fn enableFeature(*_, alloc: std.mem.Allocator, feature: []const u8): !void {
         const env_key = try featureToEnvVarAlloc(alloc, feature);
-        defer alloc.free(env_key);
+        defer { unsafe { alloc.free(env_key); } }
         try _.env.set(alloc, env_key, "1");
     }
 
@@ -135,7 +135,7 @@ pub struct Config {
             i += 1;
         }
         try _.hooks.append(alloc, BuildInternalHook{
-            .dep_key = try alloc.dupe(u8, dep_key),
+            .dep_key = try unsafe { alloc.dupe(u8, dep_key) },
             .builder = builder,
         });
     }
@@ -151,14 +151,14 @@ pub struct Config {
 
     fn isFeatureEnabled(alloc: std.mem.Allocator, feature: []const u8): !bool {
         const env_key = try featureToEnvVarAlloc(alloc, feature);
-        defer alloc.free(env_key);
+        defer { unsafe { alloc.free(env_key); } }
         return try _.env.contains(alloc, env_key);
     }
 
     fn resolveEffectiveVersion(alloc: std.mem.Allocator, dep: *const Dependency): !([]u8)? {
-        let best_ver: ([]u8)? = if (v := dep.version) try alloc.dupe(u8, v) else null;
+        let best_ver: ([]u8)? = if (v := dep.version) try unsafe { alloc.dupe(u8, v) } else null;
         errdefer {
-            if (bv := best_ver) alloc.free(bv);
+            if (bv := best_ver) unsafe { alloc.free(bv); }
         }
 
         for (vo of dep.version_overrides.items) {
@@ -166,11 +166,11 @@ pub struct Config {
             if (try _.isFeatureEnabled(alloc, feat_name)) {
                 if (cur := best_ver) {
                     if (compareVersions(vo.version, cur) > 0) {
-                        alloc.free(cur);
-                        best_ver = try alloc.dupe(u8, vo.version);
+                        unsafe { alloc.free(cur); }
+                        best_ver = try unsafe { alloc.dupe(u8, vo.version) };
                     }
                 } else {
-                    best_ver = try alloc.dupe(u8, vo.version);
+                    best_ver = try unsafe { alloc.dupe(u8, vo.version) };
                 }
             }
         }
@@ -181,13 +181,13 @@ pub struct Config {
         // 1. Per-lib env variable SYSTEM_DEPS_<LIB>_BUILD_INTERNAL
         const per_lib_var = EnvVariable.newBuildInternal(dep.key);
         if (val := try _.env.getVarWithTarget(alloc, per_lib_var, _.target_triple)) {
-            defer alloc.free(val);
+            defer { unsafe { alloc.free(val); } }
             return BuildInternal.fromStr(val) catch return error.BuildInternalInvalid;
         }
         // 2. Global env variable SYSTEM_DEPS_BUILD_INTERNAL
         const global_var = EnvVariable.newBuildInternal("");
         if (val := try _.env.getGlobalVar(alloc, global_var)) {
-            defer alloc.free(val);
+            defer { unsafe { alloc.free(val); } }
             return BuildInternal.fromStr(val) catch return error.BuildInternalInvalid;
         }
         // 3. Cargo.toml metadata setting
@@ -203,12 +203,12 @@ pub struct Config {
 
         let link_static = false;
         if (link_val := try _.env.getVarWithTarget(alloc, EnvVariable.newLink(dep.key), _.target_triple)) {
-            defer alloc.free(link_val);
+            defer { unsafe { alloc.free(link_val); } }
             if (std.mem.eql(u8, link_val, "static")) {
                 link_static = true;
             }
         } else if (glink_val := try _.env.getGlobalVar(alloc, EnvVariable.newLink(""))) {
-            defer alloc.free(glink_val);
+            defer { unsafe { alloc.free(glink_val); } }
             if (std.mem.eql(u8, glink_val, "static")) {
                 link_static = true;
             }
@@ -217,7 +217,7 @@ pub struct Config {
 
         // Native search paths
         if (sp := try _.env.getVarWithTarget(alloc, EnvVariable.newSearchNative(dep.key), _.target_triple)) {
-            defer alloc.free(sp);
+            defer { unsafe { alloc.free(sp); } }
             let paths = try splitPaths(alloc, sp);
             defer paths.deinit(alloc);
             for (p of paths.items) {
@@ -228,7 +228,7 @@ pub struct Config {
 
         // Framework search paths
         if (sf := try _.env.getVarWithTarget(alloc, EnvVariable.newSearchFramework(dep.key), _.target_triple)) {
-            defer alloc.free(sf);
+            defer { unsafe { alloc.free(sf); } }
             let paths = try splitPaths(alloc, sf);
             defer paths.deinit(alloc);
             for (p of paths.items) {
@@ -239,7 +239,7 @@ pub struct Config {
 
         // Include paths
         if (inc := try _.env.getVarWithTarget(alloc, EnvVariable.newInclude(dep.key), _.target_triple)) {
-            defer alloc.free(inc);
+            defer { unsafe { alloc.free(inc); } }
             let paths = try splitPaths(alloc, inc);
             defer paths.deinit(alloc);
             for (p of paths.items) {
@@ -251,10 +251,10 @@ pub struct Config {
         // Libraries
         const lt = if (link_static) LinkType.Static else LinkType.Dynamic;
         if (libs_val := try _.env.getVarWithTarget(alloc, EnvVariable.newLib(dep.key), _.target_triple)) {
-            defer alloc.free(libs_val);
+            defer { unsafe { alloc.free(libs_val); } }
             let names = try splitString(alloc, libs_val);
             defer {
-                for (n of names.items) alloc.free(n);
+                for (n of names.items) unsafe { alloc.free(n); }
                 names.deinit(alloc);
             }
             for (n of names.items) {
@@ -266,7 +266,7 @@ pub struct Config {
 
         // Frameworks
         if (fw_val := try _.env.getVarWithTarget(alloc, EnvVariable.newLibFramework(dep.key), _.target_triple)) {
-            defer alloc.free(fw_val);
+            defer { unsafe { alloc.free(fw_val); } }
             let names = try splitString(alloc, fw_val);
             defer names.deinit(alloc);
             for (n of names.items) {
@@ -277,10 +277,10 @@ pub struct Config {
 
         // Custom cfg flags
         if (cfg_val := try _.env.getVarWithTarget(alloc, EnvVariable.newCfg(dep.key), _.target_triple)) {
-            defer alloc.free(cfg_val);
+            defer { unsafe { alloc.free(cfg_val); } }
             let cfgs = try splitString(alloc, cfg_val);
             defer {
-                for (c of cfgs.items) alloc.free(c);
+                for (c of cfgs.items) unsafe { alloc.free(c); }
                 cfgs.deinit(alloc);
             }
             for (c of cfgs.items) {
@@ -371,7 +371,7 @@ pub struct Config {
         }
 
         const cfg_flag = try depNameToCfgAlloc(alloc, dep_key);
-        defer alloc.free(cfg_flag);
+        defer { unsafe { alloc.free(cfg_flag); } }
         try flags.add(alloc, BuildFlagKind.Cfg, cfg_flag);
     }
 
@@ -389,7 +389,7 @@ pub struct Config {
         ];
         for (v of vars) {
             const name = try v.formatNameAlloc(alloc);
-            defer alloc.free(name);
+            defer { unsafe { alloc.free(name); } }
             try flags.add(alloc, BuildFlagKind.RerunIfEnvChanged, name);
         }
     }
@@ -409,16 +409,16 @@ pub struct Config {
         for (dep of md.deps.items) {
             // Emit rustc-check-cfg for every declared dependency
             const cfg_name = try depNameToCfgAlloc(alloc, dep.key);
-            defer alloc.free(cfg_name);
+            defer { unsafe { alloc.free(cfg_name); } }
             const check_cfg_val = try std.fmt.allocPrint(alloc, "cfg({s})", .{cfg_name});
-            defer alloc.free(check_cfg_val);
+            defer { unsafe { alloc.free(check_cfg_val); } }
             try flags.add(alloc, BuildFlagKind.CheckCfg, check_cfg_val);
 
             // Evaluate cfg() condition
             if (cfg_expr := dep.cfg) {
                 const matched = cfg_expr.eval(target_info) catch return error.UnsupportedCfg;
                 if (!matched) {
-                    try res.skipped_cfg.append(alloc, try alloc.dupe(u8, dep.key));
+                    try res.skipped_cfg.append(alloc, try unsafe { alloc.dupe(u8, dep.key) });
                     continue;
                 }
             }
@@ -426,7 +426,7 @@ pub struct Config {
             // Evaluate Cargo feature gate
             if (feat := dep.feature) {
                 if (!(try _.isFeatureEnabled(alloc, feat))) {
-                    try res.skipped_feature.append(alloc, try alloc.dupe(u8, dep.key));
+                    try res.skipped_feature.append(alloc, try unsafe { alloc.dupe(u8, dep.key) });
                     continue;
                 }
             }
@@ -446,7 +446,7 @@ pub struct Config {
 
             const eff_ver = try _.resolveEffectiveVersion(alloc, &dep);
             defer {
-                if (ev := eff_ver) alloc.free(ev);
+                if (ev := eff_ver) unsafe { alloc.free(ev); }
             }
             let ver_slice: ([]const u8)? = null;
             if (ev := eff_ver) {
@@ -456,10 +456,10 @@ pub struct Config {
             // Determine static link preference
             let static_link = false;
             if (lv := try _.env.getVarWithTarget(alloc, EnvVariable.newLink(dep.key), _.target_triple)) {
-                defer alloc.free(lv);
+                defer { unsafe { alloc.free(lv); } }
                 if (std.mem.eql(u8, lv, "static")) static_link = true;
             } else if (glv := try _.env.getGlobalVar(alloc, EnvVariable.newLink(""))) {
-                defer alloc.free(glv);
+                defer { unsafe { alloc.free(glv); } }
                 if (std.mem.eql(u8, glv, "static")) static_link = true;
             }
 
@@ -480,7 +480,7 @@ pub struct Config {
                     continue;
                 }
                 if (dep.optional) {
-                    try res.skipped_optional.append(alloc, try alloc.dupe(u8, dep.key));
+                    try res.skipped_optional.append(alloc, try unsafe { alloc.dupe(u8, dep.key) });
                     continue;
                 }
                 return pc_err;

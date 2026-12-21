@@ -1,6 +1,8 @@
 // Source: npm/async-lock@1.5.0 (git+https://github.com/rogierschouten/async-lock.git, MIT) | Upstream LOC: 323 -> CP LOC: 336 (104.0%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const DEFAULT_TIMEOUT: u64 = 0;
 pub const DEFAULT_MAX_OCCUPATION_TIME: u64 = 0;
 pub const DEFAULT_MAX_EXECUTION_TIME: u64 = 0;
@@ -103,7 +105,7 @@ pub struct AsyncLock {
 
     pub fn deinit(*_) {
         for (i of 0.._.queues.items.len) {
-            _.alloc.free(_.queues.items[i].key);
+            unsafe { _.alloc.free(_.queues.items[i].key); }
             _.queues.items[i].waiting.deinit(_.alloc);
         }
         _.queues.deinit(_.alloc);
@@ -159,8 +161,8 @@ pub struct AsyncLock {
         const qidx_opt = _.findQueueIndex(key);
 
         if (qidx_opt == null) {
-            const key_copy = try _.alloc.dupe(u8, key);
-            errdefer _.alloc.free(key_copy);
+            const key_copy = try unsafe { _.alloc.dupe(u8, key) };
+            errdefer { unsafe { _.alloc.free(key_copy); } }
             try _.queues.append(_.alloc, KeyQueue { key: key_copy, active_ticket: tid });
             try _.tickets.append(_.alloc, Ticket {
                 id: tid, key: key_copy, status: .running, locked: true,
@@ -197,14 +199,13 @@ pub struct AsyncLock {
     }
 
     pub fn acquireBatch(*_, keys: []const []const u8, task_fn: TaskFn, ctx: usize, opts: AcquireOptions): LockError!AcquireResult {
-        let unique: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer unique.deinit(_.alloc);
+        let unique = ManagedVec<[]const u8>.init(_.alloc);
         for (k of keys) {
             let dup = false;
             for (u of unique.items) {
                 if (std.mem.eql(u8, u, k)) { dup = true; break; }
             }
-            if (!dup) try unique.append(_.alloc, k);
+            if (!dup) try unique.push(k);
         }
         if (unique.items.len == 0) {
             const outcome = @call(.auto, task_fn, .{ ctx });
@@ -324,7 +325,7 @@ pub struct AsyncLock {
         }
         if (_.queues.items[qidx].waiting.items.len == 0 && _.queues.items[qidx].active_ticket == null) {
             let removed = _.queues.orderedRemove(qidx);
-            _.alloc.free(removed.key);
+            unsafe { _.alloc.free(removed.key); }
             removed.waiting.deinit(_.alloc);
         }
     }

@@ -5,6 +5,8 @@
 // Ported from `minijinja@3.1.0/src/compiler/meta.rs`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import {
     AstArena,
@@ -33,9 +35,9 @@ pub struct UndeclaredVars {
 
     pub fn insert(*_, alloc: std.mem.Allocator, name: []const u8)! {
         if (_.contains(name)) return;
-        const copy = alloc.dupe(u8, name)?;
+        const copy = unsafe { alloc.dupe(u8, name) }?;
         _.names.append(alloc, copy) catch e => {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return e;
         };
     }
@@ -51,7 +53,7 @@ pub struct UndeclaredVars {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.names.items.len) : (i += 1) {
-            alloc.free(_.names.items[i]);
+            unsafe { alloc.free(_.names.items[i]); }
         }
         _.names.deinit(alloc);
     }
@@ -267,7 +269,7 @@ struct MetaVisitor {
             .GetAttr => {
                 if (_.nested) {
                     if (chain := _.tryBuildNestedPath(expr_id)) {
-                        defer _.alloc.free(chain);
+                        defer { unsafe { _.alloc.free(chain); } }
                         // Check root var is undeclared
                         const root_name = _.findChainRoot(expr_id);
                         if (root_name.len > 0 && !_.isDeclared(root_name)) {
@@ -329,38 +331,37 @@ struct MetaVisitor {
     }
 
     fn tryBuildNestedPath(expr_id: ExprId): ([]u8)? {
-        let parts: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer parts.deinit(_.alloc);
+        let parts = ManagedVec<[]const u8>.init(_.alloc);
 
         let cur = expr_id;
         while (cur != NO_NODE) {
             const ex = _.arena.getExpr(cur);
             if (ex.kind == ExprKind.Var) {
-                parts.append(_.alloc, ex.name) catch return null;
+                parts.push(ex.name) catch return null;
                 break;
             } else if (ex.kind == ExprKind.GetAttr) {
-                parts.append(_.alloc, ex.name) catch return null;
+                parts.push(ex.name) catch return null;
                 cur = ex.lhs;
             } else {
                 return null;
             }
         }
         if (parts.items.len == 0) return null;
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
+        let buf = OwnedBytes.init(_.alloc);
         let i = parts.items.len;
         while (i > 0) {
             i -= 1;
-            if (buf.items.len > 0) buf.append(_.alloc, '.') catch {
-                buf.deinit(_.alloc);
+            if (buf.items.len > 0) buf.appendByte('.') catch {
+                buf.deinit();
                 return null;
             };
-            buf.appendSlice(_.alloc, parts.items[i]) catch {
-                buf.deinit(_.alloc);
+            buf.appendSlice(parts.items[i]) catch {
+                buf.deinit();
                 return null;
             };
         }
-        return buf.toOwnedSlice(_.alloc) catch {
-            buf.deinit(_.alloc);
+        return buf.toOwnedSlice() catch {
+            buf.deinit();
             return null;
         };
     }

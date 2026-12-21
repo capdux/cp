@@ -299,7 +299,7 @@ pub fn requiredNonEmptyStringArray(allocator: std.mem.Allocator, obj: JsonValue,
     if (arr.len == 0) {
         return StrArrayResult{ ok: false, err: BidiError.init(.InvalidArgument, "array must not be empty") };
     }
-    let out = try allocator.alloc([]const u8, arr.len);
+    let out = try unsafe { allocator.alloc([]const u8, arr.len) };
     let i: usize = 0;
     while (i < arr.len) : (i += 1) {
         const s = arr[i].asString() orelse {
@@ -323,7 +323,7 @@ pub fn optionalNonEmptyStringArray(allocator: std.mem.Allocator, obj: JsonValue,
     if (arr.len == 0) {
         return OptStrArrayResult{ ok: false, err: BidiError.init(.InvalidArgument, "array must not be empty") };
     }
-    let out = try allocator.alloc([]const u8, arr.len);
+    let out = try unsafe { allocator.alloc([]const u8, arr.len) };
     let i: usize = 0;
     while (i < arr.len) : (i += 1) {
         const s = arr[i].asString() orelse {
@@ -344,7 +344,7 @@ pub fn optionalStringArray(allocator: std.mem.Allocator, obj: JsonValue, key: []
     const arr = val.asArray() orelse {
         return OptStrArrayResult{ ok: false, err: BidiError.init(.InvalidArgument, "field must be an array") };
     };
-    let out = try allocator.alloc([]const u8, arr.len);
+    let out = try unsafe { allocator.alloc([]const u8, arr.len) };
     let i: usize = 0;
     while (i < arr.len) : (i += 1) {
         const s = arr[i].asString() orelse {

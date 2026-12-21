@@ -1,6 +1,8 @@
 // Cytoscape Compound Graph Hierarchy Operations (parent, parents, ancestors, children, descendants, siblings, commonAncestors)
 // Ported from cytoscape/src/collection/compounds.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 
@@ -61,15 +63,14 @@ pub fn children(allocator: std.mem.Allocator, store: *const GraphStore, col: *co
 pub fn descendants(allocator: std.mem.Allocator, store: *const GraphStore, col: *const Collection): !Collection {
     let out = Collection.empty();
     errdefer out.deinit(allocator);
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (idx of col.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed) {
             for (cIdx of store.elements.items[idx].children.items) {
                 if (!store.elements.items[cIdx].removed) {
                     if (try out.addIndex(allocator, cIdx)) {
-                        try queue.append(allocator, cIdx);
+                        try queue.push(cIdx);
                     }
                 }
             }
@@ -83,7 +84,7 @@ pub fn descendants(allocator: std.mem.Allocator, store: *const GraphStore, col: 
         for (cIdx of store.elements.items[cur].children.items) {
             if (!store.elements.items[cIdx].removed) {
                 if (try out.addIndex(allocator, cIdx)) {
-                    try queue.append(allocator, cIdx);
+                    try queue.push(cIdx);
                 }
             }
         }

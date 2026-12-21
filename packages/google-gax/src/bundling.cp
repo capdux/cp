@@ -3,6 +3,8 @@
 // BundleDescriptor, BundleTask, BundleExecutor, and BundleApiCaller.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { BundleOptions } from "./gax_settings.cp";
 
 /// Describes how individual requests are bundled into a single batch RPC (`BundleDescriptor`).
@@ -14,19 +16,18 @@ pub struct BundleDescriptor {
 
 /// Compute a deterministic discriminator key from ordered field values (`computeBundleId` in `bundlingUtils.js`).
 pub fn computeBundleId(alloc: std.mem.Allocator, values: []const string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '[');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('[');
     let i: usize = 0;
     while (i < values.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try out.append(alloc, '"');
-        try out.appendSlice(alloc, values[i]);
-        try out.append(alloc, '"');
+        if (i > 0) try out.appendByte(',');
+        try out.appendByte('"');
+        try out.appendSlice(values[i]);
+        try out.appendByte('"');
         i += 1;
     }
-    try out.append(alloc, ']');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte(']');
+    return out.toOwnedSlice();
 }
 
 /// Single caller request enqueued inside a `BundleTask`.

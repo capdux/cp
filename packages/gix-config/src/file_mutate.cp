@@ -3,6 +3,8 @@
 // and mutating raw methods in `src/file/access/raw.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import { KeyRef, SectionKeyRef } from "./key.cp";
 import {
@@ -292,13 +294,12 @@ pub fn renameSectionFilter(
     const ids_res = fs.sectionIdsByNameAndSubname(name, subsection_name);
     if (!ids_res.isOk()) return ids_res.err;
 
-    let matched = std.ArrayList(SectionId).empty;
-    defer matched.deinit(fs.alloc);
+    let matched = ManagedVec<SectionId>.init(fs.alloc);
     for (i of 0..ids_res.ids.len) {
         const sid = ids_res.ids[i];
         const sec = fs.getSectionConst(sid) ?? continue;
         if (filter(&sec.meta)) {
-            matched.append(fs.alloc, sid) catch return LookupError.outOfMemory();
+            matched.push(sid) catch return LookupError.outOfMemory();
         }
     }
     if (matched.items.len == 0) {
@@ -444,27 +445,27 @@ pub fn rawValuesMutFilterBy(
     if (!key_res.isOk()) return MultiValueMutResult { err: key_res.err };
     let key = key_res.value;
 
-    let section_refs = std.ArrayList(SectionSlotRef).empty;
-    let entries = std.ArrayList(EntryData).empty;
-    let offsets = std.ArrayList(SectionOffsets).empty;
+    let section_refs = ManagedVec<SectionSlotRef>.init(fs.alloc);
+    let entries = ManagedVec<EntryData>.init(fs.alloc);
+    let offsets = ManagedVec<SectionOffsets>.init(fs.alloc);
 
     for (k of 0..ids_res.ids.len) {
         const sid = ids_res.ids[k];
         const sec_ptr = fs.getSectionMut(sid) ?? continue;
         if (!filter(&sec_ptr.meta)) continue;
 
-        section_refs.append(fs.alloc, SectionSlotRef { id: sid, data: sec_ptr }) catch {
+        section_refs.push(SectionSlotRef { id: sid, data: sec_ptr }) catch {
             key.deinit(fs.alloc);
-            section_refs.deinit(fs.alloc);
-            entries.deinit(fs.alloc);
+            section_refs.deinit();
+            entries.deinit();
             for (m of 0..offsets.items.len) offsets.items[m].deinit(fs.alloc);
-            offsets.deinit(fs.alloc);
+            offsets.deinit();
             return MultiValueMutResult { err: LookupError.outOfMemory() };
         };
 
         let last_boundary: usize = 0;
         let expect_value = false;
-        let offset_list = std.ArrayList(usize).empty;
+        let offset_list = ManagedVec<usize>.init(fs.alloc);
         let offset_index: usize = 0;
         const events = sec_ptr.body.events.items;
 
@@ -475,13 +476,13 @@ pub fn rawValuesMutFilterBy(
                 .SectionValueName => {
                     if (eqIgnoreCase(ev.span.asSliceIn(fs.backing.items), key.asStr())) {
                         expect_value = true;
-                        offset_list.append(fs.alloc, i - last_boundary) catch {
-                            offset_list.deinit(fs.alloc);
+                        offset_list.push(i - last_boundary) catch {
+                            offset_list.deinit();
                             key.deinit(fs.alloc);
-                            section_refs.deinit(fs.alloc);
-                            entries.deinit(fs.alloc);
+                            section_refs.deinit();
+                            entries.deinit();
                             for (m of 0..offsets.items.len) offsets.items[m].deinit(fs.alloc);
-                            offsets.deinit(fs.alloc);
+                            offsets.deinit();
                             return MultiValueMutResult { err: LookupError.outOfMemory() };
                         };
                         offset_index += 1;
@@ -491,25 +492,25 @@ pub fn rawValuesMutFilterBy(
                 .Value, .ValueDone => {
                     if (expect_value) {
                         expect_value = false;
-                        entries.append(fs.alloc, EntryData {
+                        entries.push(EntryData {
                             section_id: sid,
                             offset_index: offset_index,
                         }) catch {
-                            offset_list.deinit(fs.alloc);
+                            offset_list.deinit();
                             key.deinit(fs.alloc);
-                            section_refs.deinit(fs.alloc);
-                            entries.deinit(fs.alloc);
+                            section_refs.deinit();
+                            entries.deinit();
                             for (m of 0..offsets.items.len) offsets.items[m].deinit(fs.alloc);
-                            offsets.deinit(fs.alloc);
+                            offsets.deinit();
                             return MultiValueMutResult { err: LookupError.outOfMemory() };
                         };
-                        offset_list.append(fs.alloc, i - last_boundary + 1) catch {
-                            offset_list.deinit(fs.alloc);
+                        offset_list.push(i - last_boundary + 1) catch {
+                            offset_list.deinit();
                             key.deinit(fs.alloc);
-                            section_refs.deinit(fs.alloc);
-                            entries.deinit(fs.alloc);
+                            section_refs.deinit();
+                            entries.deinit();
                             for (m of 0..offsets.items.len) offsets.items[m].deinit(fs.alloc);
-                            offsets.deinit(fs.alloc);
+                            offsets.deinit();
                             return MultiValueMutResult { err: LookupError.outOfMemory() };
                         };
                         offset_index += 1;
@@ -520,26 +521,26 @@ pub fn rawValuesMutFilterBy(
             }
         }
 
-        offsets.append(fs.alloc, SectionOffsets {
+        offsets.push(SectionOffsets {
             section_id: sid,
             sizes: offset_list,
         }) catch {
-            offset_list.deinit(fs.alloc);
+            offset_list.deinit();
             key.deinit(fs.alloc);
-            section_refs.deinit(fs.alloc);
-            entries.deinit(fs.alloc);
+            section_refs.deinit();
+            entries.deinit();
             for (m of 0..offsets.items.len) offsets.items[m].deinit(fs.alloc);
-            offsets.deinit(fs.alloc);
+            offsets.deinit();
             return MultiValueMutResult { err: LookupError.outOfMemory() };
         };
     }
 
     if (entries.items.len == 0) {
         key.deinit(fs.alloc);
-        section_refs.deinit(fs.alloc);
-        entries.deinit(fs.alloc);
+        section_refs.deinit();
+        entries.deinit();
         for (m of 0..offsets.items.len) offsets.items[m].deinit(fs.alloc);
-        offsets.deinit(fs.alloc);
+        offsets.deinit();
         return MultiValueMutResult { err: LookupError.keyMissing() };
     }
 

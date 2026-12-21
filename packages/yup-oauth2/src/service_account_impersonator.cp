@@ -1,6 +1,8 @@
 // Service Account Impersonation Flow (Google IAM Credentials API: generateAccessToken & generateIdToken)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { AuthorizedUserFlow, AuthorizedUserSecret } from "./authorized_user.cp";
 import { HttpClient, HttpRequest } from "./client.cp";
 import { OAuthErr } from "./error.cp";
@@ -29,9 +31,9 @@ pub struct ImpersonationTokenResponse {
         if (root != .object) return OAuthErr.JsonError;
         const at = jsonGetString(root, "accessToken") ?? return OAuthErr.JsonError;
         const et = jsonGetString(root, "expireTime") ?? return OAuthErr.JsonError;
-        const at_copy = alloc.dupe(u8, at)?;
-        errdefer alloc.free(at_copy);
-        return ImpersonationTokenResponse{ access_token: at_copy, expire_time: alloc.dupe(u8, et)? };
+        const at_copy = unsafe { alloc.dupe(u8, at) }?;
+        errdefer { unsafe { alloc.free(at_copy); } }
+        return ImpersonationTokenResponse{ access_token: at_copy, expire_time: unsafe { alloc.dupe(u8, et) }? };
     }
 
     fn toTokenInfo(alloc: std.mem.Allocator): TokenInfo! {
@@ -40,8 +42,8 @@ pub struct ImpersonationTokenResponse {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.access_token.len > 0) alloc.free(_.access_token);
-        if (_.expire_time.len > 0) alloc.free(_.expire_time);
+        if (_.access_token.len > 0) unsafe { alloc.free(_.access_token); }
+        if (_.expire_time.len > 0) unsafe { alloc.free(_.expire_time); }
         _.access_token = [];
         _.expire_time = [];
     }
@@ -56,27 +58,26 @@ pub struct ImpersonationIdTokenResponse {
         const root = parseJsonValue(arena.allocator(), json_bytes)?;
         if (root != .object) return OAuthErr.JsonError;
         const tok = jsonGetString(root, "token") ?? return OAuthErr.JsonError;
-        return ImpersonationIdTokenResponse{ token: alloc.dupe(u8, tok)? };
+        return ImpersonationIdTokenResponse{ token: unsafe { alloc.dupe(u8, tok) }? };
     }
 
     fn toTokenInfoAt(alloc: std.mem.Allocator, now_unix_sec: i64): TokenInfo! {
         return TokenInfo.init(alloc, null, null, now_unix_sec + DEFAULT_ID_TOKEN_LIFETIME_SECS, _.token);
     }
 
-    fn deinit(*_, alloc: std.mem.Allocator) { if (_.token.len > 0) alloc.free(_.token); _.token = []; }
+    fn deinit(*_, alloc: std.mem.Allocator) { if (_.token.len > 0) unsafe { alloc.free(_.token); } _.token = []; }
 }
 
 pub fn buildImpersonationAccessRequest(alloc: std.mem.Allocator, uri: []const u8, inner_token: []const u8, scopes: []const ([]const u8), lifetime: []const u8): HttpRequest! {
-    let body = std.ArrayList(u8).empty;
-    defer body.deinit(alloc);
-    body.appendSlice(alloc, "{\"scope\":[")?;
+    let body = OwnedBytes.init(alloc);
+    body.appendSlice("{\"scope\":[")?;
     for (i of 0..scopes.len) {
-        if (i > 0) body.append(alloc, ',')?;
+        if (i > 0) body.appendByte(',')?;
         appendJsonEscapedString(alloc, *body, scopes[i])?;
     }
-    body.appendSlice(alloc, "],\"lifetime\":")?;
+    body.appendSlice("],\"lifetime\":")?;
     appendJsonEscapedString(alloc, *body, lifetime)?;
-    body.append(alloc, '}')?;
+    body.appendByte('}')?;
 
     let req = HttpRequest.postJson(alloc, uri, body.items)?;
     errdefer req.deinit(alloc);
@@ -86,13 +87,12 @@ pub fn buildImpersonationAccessRequest(alloc: std.mem.Allocator, uri: []const u8
 
 pub fn buildImpersonationIdRequest(alloc: std.mem.Allocator, uri: []const u8, inner_token: []const u8, scopes: []const ([]const u8), include_email: bool): HttpRequest! {
     const audience: []const u8 = if (scopes.len > 0) scopes[0] else "";
-    let body = std.ArrayList(u8).empty;
-    defer body.deinit(alloc);
-    body.appendSlice(alloc, "{\"audience\":")?;
+    let body = OwnedBytes.init(alloc);
+    body.appendSlice("{\"audience\":")?;
     appendJsonEscapedString(alloc, *body, audience)?;
-    body.appendSlice(alloc, ",\"includeEmail\":")?;
-    body.appendSlice(alloc, if (include_email) "true" else "false")?;
-    body.append(alloc, '}')?;
+    body.appendSlice(",\"includeEmail\":")?;
+    body.appendSlice(if (include_email) "true" else "false")?;
+    body.appendByte('}')?;
 
     let req = HttpRequest.postJson(alloc, uri, body.items)?;
     errdefer req.deinit(alloc);
@@ -131,7 +131,7 @@ pub struct ServiceAccountImpersonationFlow {
         return ServiceAccountImpersonationFlow{
             access_token_mode: true,
             inner_flow: inner,
-            service_account_email: alloc.dupe(u8, service_account_email)?,
+            service_account_email: unsafe { alloc.dupe(u8, service_account_email) }?,
         };
     }
 
@@ -142,7 +142,7 @@ pub struct ServiceAccountImpersonationFlow {
         defer inner_tok.deinit(alloc);
         const bearer = inner_tok.access_token ?? return OAuthErr.MissingAccessToken;
         const target_uri = if (_.access_token_mode) generateAccessTokenUri(alloc, _.service_account_email)? else generateIdTokenUri(alloc, _.service_account_email)?;
-        defer alloc.free(target_uri);
+        defer { unsafe { alloc.free(target_uri); } }
         return executeImpersonationTokenAt(alloc, client, target_uri, _.access_token_mode, bearer, scopes, now_unix_sec);
     }
 
@@ -152,7 +152,7 @@ pub struct ServiceAccountImpersonationFlow {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.inner_flow.deinit(alloc);
-        if (_.service_account_email.len > 0) alloc.free(_.service_account_email);
+        if (_.service_account_email.len > 0) unsafe { alloc.free(_.service_account_email); }
         _.service_account_email = [];
     }
 }

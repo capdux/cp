@@ -4,6 +4,8 @@
 //  `src/fetch/negotiate.rs`, `src/fetch/function.rs`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ObjectId, Kind as HashKind } from "gix-hash";
 import { Time as GitTime } from "gix-date";
 import { Capabilities } from "gix-transport";
@@ -65,9 +67,9 @@ pub struct Shallow {
 
     /// Append an excluded ref name for `Shallow.Exclude`.
     pub fn addExcludeRef(*_, alloc: std.mem.Allocator, ref_name: []const u8): bool {
-        const copy = alloc.dupe(u8, ref_name) catch return false;
+        const copy = unsafe { alloc.dupe(u8, ref_name) } catch return false;
         _.exclude_refs.append(alloc, copy) catch {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return false;
         };
         return true;
@@ -75,7 +77,7 @@ pub struct Shallow {
 
     /// Free owned excluded ref strings.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (r of _.exclude_refs.items) alloc.free(r);
+        for (r of _.exclude_refs.items) unsafe { alloc.free(r); }
         _.exclude_refs.deinit(alloc);
     }
 }
@@ -213,7 +215,7 @@ pub struct Mapping {
     ): Mapping? {
         let local_copy: ([]u8)? = null;
         if (l := local) {
-            local_copy = alloc.dupe(u8, l) catch return null;
+            local_copy = unsafe { alloc.dupe(u8, l) } catch return null;
         }
         return Mapping {
             remote: remote,
@@ -226,7 +228,7 @@ pub struct Mapping {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.remote.deinit(alloc);
         if (l := _.local) {
-            alloc.free(l);
+            unsafe { alloc.free(l); }
             _.local = null;
         }
     }
@@ -310,10 +312,9 @@ pub struct RefMap {
 
         if (_.mappings.items.len == 0 && _.remote_refs.items.len > 0) return true;
         if (!has_explicit_mapping) {
-            let slices = std.ArrayListUnmanaged([]const u8).empty;
-            defer slices.deinit(alloc);
+            let slices = ManagedVec<[]const u8>.init(alloc);
             for (r of _.refspecs.items) {
-                slices.append(alloc, r) catch return false;
+                slices.push(r) catch return false;
             }
             return explicitFetchRefspecsRequireMatch(slices.items);
         }
@@ -327,9 +328,9 @@ pub struct RefMap {
             mut_m.deinit(alloc);
         }
         _.mappings.deinit(alloc);
-        for (s of _.refspecs.items) alloc.free(s);
+        for (s of _.refspecs.items) unsafe { alloc.free(s); }
         _.refspecs.deinit(alloc);
-        for (s of _.extra_refspecs.items) alloc.free(s);
+        for (s of _.extra_refspecs.items) unsafe { alloc.free(s); }
         _.extra_refspecs.deinit(alloc);
         for (r of _.remote_refs.items) {
             let mut_r = r;

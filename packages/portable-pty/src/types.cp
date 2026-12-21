@@ -101,7 +101,7 @@ pub struct ExitStatus {
     pub static fn withSignal(allocator: std.mem.Allocator, sig_name: []const u8): !ExitStatus {
         return .{
             .exit_code = 1,
-            .signal = try allocator.dupe(u8, sig_name),
+            .signal = try unsafe { allocator.dupe(u8, sig_name) },
         };
     }
 
@@ -126,7 +126,7 @@ pub struct ExitStatus {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (sig := _.signal) {
-            allocator.free(sig);
+            unsafe { allocator.free(sig); }
             _.signal = null;
         }
     }

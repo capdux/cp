@@ -21,7 +21,7 @@ pub struct CompileResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (c := _.code) {
-            alloc.free(c);
+            unsafe { alloc.free(c); }
             _.code = null;
         }
         _.errors.deinit(alloc);

@@ -2,6 +2,8 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/printer.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Def,
     DefKind,
@@ -69,7 +71,7 @@ pub struct SExpr {
     pub static fn atom(alloc: std.mem.Allocator, s: []const u8): !SExpr {
         return SExpr {
             kind: SExprKind.Atom,
-            text: try alloc.dupe(u8, s),
+            text: try unsafe { alloc.dupe(u8, s) },
         };
     }
 
@@ -91,9 +93,9 @@ pub struct SExpr {
 
     /// Create a `Binding` S-expression (`name @ inner`).
     pub static fn binding(alloc: std.mem.Allocator, name: []const u8, sub: SExpr): !SExpr {
-        const dup_name = try alloc.dupe(u8, name);
-        errdefer alloc.free(dup_name);
-        let boxed = try alloc.create(SExpr);
+        const dup_name = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(dup_name); } }
+        let boxed = try unsafe { alloc.create(SExpr) };
         boxed.* = sub;
         return SExpr {
             kind: SExprKind.Binding,
@@ -113,12 +115,12 @@ pub struct SExpr {
     /// Free all owned memory in this `SExpr`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
             _.text = "";
         }
         if (sub := _.inner) {
             sub.deinit(alloc);
-            alloc.destroy(sub);
+            unsafe { alloc.destroy(sub); }
             _.inner = null;
         }
         let i: usize = 0;
@@ -200,9 +202,8 @@ pub struct Printer {
     fn fits(alloc: std.mem.Allocator, sexpr: *const SExpr): !bool {
         if (_.col > _.width) return false;
         let remaining = _.width - _.col;
-        let stack = std.ArrayListUnmanaged(*const SExpr).empty;
-        defer stack.deinit(alloc);
-        try stack.append(alloc, sexpr);
+        let stack = ManagedVec<*const SExpr>.init(alloc);
+        try stack.push(sexpr);
 
         while (stack.items.len > 0) {
             const cur = stack.pop().?;
@@ -211,7 +212,7 @@ pub struct Printer {
                 .Atom => consume = cur.text.len,
                 .Binding => {
                     if (sub := cur.inner) {
-                        try stack.append(alloc, sub);
+                        try stack.push(sub);
                     }
                     consume = cur.text.len + 3;
                 },
@@ -219,7 +220,7 @@ pub struct Printer {
                     let j = cur.items.items.len;
                     while (j > 0) {
                         j -= 1;
-                        try stack.append(alloc, &cur.items.items[j]);
+                        try stack.push(&cur.items.items[j]);
                     }
                     if (cur.items.items.len == 0) {
                         consume = 2;

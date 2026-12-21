@@ -1,6 +1,8 @@
 // W3C Decentralized Identifier (DID) Core 1.0 URI parser and validator.
 // Syntax: `did:<method-name>:<method-specific-id>[/path][?query][#fragment]`.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isHexDigit, validatePercentEncodedSlice } from "./utility.cp";
 
 pub error DidError {
@@ -62,40 +64,40 @@ pub struct DidUri {
 
         // Extract #fragment
         let frag_opt: ([]u8)? = null;
-        errdefer if (frag_opt != null) alloc.free(frag_opt.?);
+        errdefer if (frag_opt != null) unsafe { alloc.free(frag_opt.?); }
         if (hash := std.mem.indexOfScalar(u8, rest, '#')) {
             const fs = rest[hash + 1 ..];
             let norm = true;
             if (!validatePercentEncodedSlice(fs, true, true, true, true, true, &norm)) {
                 return DidError.InvalidFragment;
             }
-            frag_opt = try alloc.dupe(u8, fs);
+            frag_opt = try unsafe { alloc.dupe(u8, fs) };
             rest = rest[0..hash];
         }
 
         // Extract ?query
         let query_opt: ([]u8)? = null;
-        errdefer if (query_opt != null) alloc.free(query_opt.?);
+        errdefer if (query_opt != null) unsafe { alloc.free(query_opt.?); }
         if (q := std.mem.indexOfScalar(u8, rest, '?')) {
             const qs = rest[q + 1 ..];
             let norm = true;
             if (!validatePercentEncodedSlice(qs, true, true, true, true, true, &norm)) {
                 return DidError.InvalidQuery;
             }
-            query_opt = try alloc.dupe(u8, qs);
+            query_opt = try unsafe { alloc.dupe(u8, qs) };
             rest = rest[0..q];
         }
 
         // Extract /path
         let path_opt: ([]u8)? = null;
-        errdefer if (path_opt != null) alloc.free(path_opt.?);
+        errdefer if (path_opt != null) unsafe { alloc.free(path_opt.?); }
         if (slash := std.mem.indexOfScalar(u8, rest, '/')) {
             const ps = rest[slash..];
             let norm = true;
             if (!validatePercentEncodedSlice(ps, true, true, true, true, false, &norm)) {
                 return DidError.InvalidPath;
             }
-            path_opt = try alloc.dupe(u8, ps);
+            path_opt = try unsafe { alloc.dupe(u8, ps) };
             rest = rest[0..slash];
         }
 
@@ -106,10 +108,10 @@ pub struct DidUri {
         if (id_slice.len == 0) return DidError.MissingMethodSpecificId;
         if (!isValidDidId(id_slice)) return DidError.InvalidMethodSpecificId;
 
-        const m_owned = try alloc.dupe(u8, m_slice);
-        errdefer alloc.free(m_owned);
-        const id_owned = try alloc.dupe(u8, id_slice);
-        errdefer alloc.free(id_owned);
+        const m_owned = try unsafe { alloc.dupe(u8, m_slice) };
+        errdefer { unsafe { alloc.free(m_owned); } }
+        const id_owned = try unsafe { alloc.dupe(u8, id_slice) };
+        errdefer { unsafe { alloc.free(id_owned); } }
 
         return DidUri {
             alloc: alloc,
@@ -122,41 +124,39 @@ pub struct DidUri {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.method);
-        _.alloc.free(_.id);
-        if (p := _.path) _.alloc.free(p);
-        if (q := _.query) _.alloc.free(q);
-        if (f := _.fragment) _.alloc.free(f);
+        unsafe { _.alloc.free(_.method); }
+        unsafe { _.alloc.free(_.id); }
+        if (p := _.path) unsafe { _.alloc.free(p); }
+        if (q := _.query) unsafe { _.alloc.free(q); }
+        if (f := _.fragment) unsafe { _.alloc.free(f); }
     }
 
     /// Returns the bare DID without path, query, or fragment (`did:<method>:<id>`).
     pub fn bareDid(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "did:");
-        try out.appendSlice(alloc, _.method);
-        try out.append(alloc, ':');
-        try out.appendSlice(alloc, _.id);
-        return try out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("did:");
+        try out.appendSlice(_.method);
+        try out.appendByte(':');
+        try out.appendSlice(_.id);
+        return try out.toOwnedSlice();
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "did:");
-        try out.appendSlice(alloc, _.method);
-        try out.append(alloc, ':');
-        try out.appendSlice(alloc, _.id);
-        if (p := _.path) try out.appendSlice(alloc, p);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("did:");
+        try out.appendSlice(_.method);
+        try out.appendByte(':');
+        try out.appendSlice(_.id);
+        if (p := _.path) try out.appendSlice(p);
         if (q := _.query) {
-            try out.append(alloc, '?');
-            try out.appendSlice(alloc, q);
+            try out.appendByte('?');
+            try out.appendSlice(q);
         }
         if (f := _.fragment) {
-            try out.append(alloc, '#');
-            try out.appendSlice(alloc, f);
+            try out.appendByte('#');
+            try out.appendSlice(f);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn eql(other: *const DidUri): bool {

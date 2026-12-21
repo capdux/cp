@@ -2,6 +2,8 @@
 // Human-readable line-level diff formatter for mock mismatch diagnostics.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DiffTag = enum {
     equal,
     delete,
@@ -15,19 +17,18 @@ pub struct DiffLine {
 
 /// Normalize CRLF (`\r\n`) to LF (`\n`) into a newly allocated buffer.
 pub fn normalizeLineEndings(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '\r' and i + 1 < input.len and input[i + 1] == '\n') {
-            out.append(alloc, '\n')?;
+            out.appendByte('\n')?;
             i += 2;
         } else {
-            out.append(alloc, input[i])?;
+            out.appendByte(input[i])?;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn splitLines(alloc: std.mem.Allocator, text: []const u8): ![][]const u8 {
@@ -57,8 +58,8 @@ pub fn computeLineDiff(
     const m = expected_lines.len;
     const n = actual_lines.len;
     const cols = n + 1;
-    let dp = alloc.alloc(usize, (m + 1) * cols)?;
-    defer alloc.free(dp);
+    let dp = unsafe { alloc.alloc(usize, (m + 1) * cols) }?;
+    defer { unsafe { alloc.free(dp); } }
     @memset(dp, 0);
 
     let i: usize = m;
@@ -118,41 +119,40 @@ pub fn compareWithOptions(
     colored: bool,
 ): ![]u8 {
     const clean_expected = normalizeLineEndings(alloc, expected)?;
-    defer alloc.free(clean_expected);
+    defer { unsafe { alloc.free(clean_expected); } }
     const clean_actual = normalizeLineEndings(alloc, actual)?;
-    defer alloc.free(clean_actual);
+    defer { unsafe { alloc.free(clean_actual); } }
 
     const exp_lines = splitLines(alloc, clean_expected)?;
-    defer alloc.free(exp_lines);
+    defer { unsafe { alloc.free(exp_lines); } }
     const act_lines = splitLines(alloc, clean_actual)?;
-    defer alloc.free(act_lines);
+    defer { unsafe { alloc.free(act_lines); } }
 
     const ops = computeLineDiff(alloc, exp_lines, act_lines)?;
-    defer alloc.free(ops);
+    defer { unsafe { alloc.free(ops); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     for (op of ops) {
         switch (op.tag) {
             .equal => {
-                out.appendSlice(alloc, "  ")?;
-                out.appendSlice(alloc, op.text)?;
+                out.appendSlice("  ")?;
+                out.appendSlice(op.text)?;
             },
             .delete => {
-                if (colored) out.appendSlice(alloc, "\x1b[31m")?;
-                out.appendSlice(alloc, "- ")?;
-                out.appendSlice(alloc, op.text)?;
-                if (colored) out.appendSlice(alloc, "\x1b[0m")?;
+                if (colored) out.appendSlice("\x1b[31m")?;
+                out.appendSlice("- ")?;
+                out.appendSlice(op.text)?;
+                if (colored) out.appendSlice("\x1b[0m")?;
             },
             .insert => {
-                if (colored) out.appendSlice(alloc, "\x1b[32m")?;
-                out.appendSlice(alloc, "+ ")?;
-                out.appendSlice(alloc, op.text)?;
-                if (colored) out.appendSlice(alloc, "\x1b[0m")?;
+                if (colored) out.appendSlice("\x1b[32m")?;
+                out.appendSlice("+ ")?;
+                out.appendSlice(op.text)?;
+                if (colored) out.appendSlice("\x1b[0m")?;
             },
         }
     }
-    out.append(alloc, '\n')?;
-    return out.toOwnedSlice(alloc);
+    out.appendByte('\n')?;
+    return out.toOwnedSlice();
 }

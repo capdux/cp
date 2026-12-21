@@ -109,10 +109,10 @@ pub struct BSONRegExp {
     pub static fn init(alloc: std.mem.Allocator, pattern: []const u8, options: []const u8): !BSONRegExp {
         if (std.mem.indexOfScalar(u8, pattern, 0) != null) return BSONError.InvalidRegExp;
         if (std.mem.indexOfScalar(u8, options, 0) != null) return BSONError.InvalidRegExp;
-        let sorted = try alloc.dupe(u8, options);
+        let sorted = try unsafe { alloc.dupe(u8, options) };
         std.mem.sort(u8, sorted, {}, std.sort.asc(u8));
         return BSONRegExp {
-            pattern: try alloc.dupe(u8, pattern),
+            pattern: try unsafe { alloc.dupe(u8, pattern) },
             options: sorted,
         };
     }

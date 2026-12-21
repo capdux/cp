@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Async-trait mode parsed from `#[maybe_async(Send | ?Send | AFIT)]`.
 pub enum AsyncTraitMode {
     Send,
@@ -59,7 +61,7 @@ pub struct RewriteOutput {
     pub stats: RewriteStats,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.code);
+        unsafe { allocator.free(_.code); }
         _.code = "";
     }
 }
@@ -67,8 +69,7 @@ pub struct RewriteOutput {
 /// Strip all `async move`, `async`, and `.await` constructs from Rust/CP source code,
 /// while preserving string literals, char literals, and line comments intact.
 pub fn convertToSyncWithStats(allocator: std.mem.Allocator, src: []const u8): !RewriteOutput {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let stats = RewriteStats.zero();
 
     let i: usize = 0;
@@ -77,7 +78,7 @@ pub fn convertToSyncWithStats(allocator: std.mem.Allocator, src: []const u8): !R
         if (i + 1 < src.len and src[i] == '/' and src[i + 1] == '/') {
             const nl = std.mem.indexOfScalarPos(u8, src, i, '\n') orelse src.len;
             const end = if (nl < src.len) nl + 1 else src.len;
-            try out.appendSlice(allocator, src[i..end]);
+            try out.appendSlice(src[i..end]);
             i = end;
             continue;
         }
@@ -86,7 +87,7 @@ pub fn convertToSyncWithStats(allocator: std.mem.Allocator, src: []const u8): !R
         if (i + 1 < src.len and src[i] == '/' and src[i + 1] == '*') {
             const close_c = std.mem.indexOfPos(u8, src, i + 2, "*/") orelse (src.len - 2);
             const end = if (close_c + 2 <= src.len) close_c + 2 else src.len;
-            try out.appendSlice(allocator, src[i..end]);
+            try out.appendSlice(src[i..end]);
             i = end;
             continue;
         }
@@ -105,7 +106,7 @@ pub fn convertToSyncWithStats(allocator: std.mem.Allocator, src: []const u8): !R
                 }
                 j += 1;
             }
-            try out.appendSlice(allocator, src[i..j]);
+            try out.appendSlice(src[i..j]);
             i = j;
             continue;
         }
@@ -228,8 +229,7 @@ pub fn containsAsyncConstructs(allocator: std.mem.Allocator, src: []const u8): !
 
 /// Replace `async_trait` macro calls on a block when switching to sync mode.
 pub fn stripAsyncTraitAttr(allocator: std.mem.Allocator, src: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let pos: usize = 0;
     while (pos < src.len) {
@@ -240,10 +240,10 @@ pub fn stripAsyncTraitAttr(allocator: std.mem.Allocator, src: []const u8): ![]u8
             pos = next_pos;
             continue;
         }
-        try out.appendSlice(allocator, src[pos..next_pos]);
+        try out.appendSlice(src[pos..next_pos]);
         pos = next_pos;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // ============================================================================

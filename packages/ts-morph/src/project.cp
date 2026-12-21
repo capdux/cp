@@ -11,6 +11,8 @@ import {
 } from "./emit.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Options passed to `Project.init(alloc, opts)`.
 pub struct ProjectOptions {
     compiler_options: CompilerOptions = CompilerOptions{},
@@ -62,7 +64,7 @@ pub struct Project {
     pub fn deinit(*_) {
         for (sf of _.source_files.items) {
             sf.deinit();
-            _.alloc.destroy(sf);
+            unsafe { _.alloc.destroy(sf); }
         }
         _.source_files.deinit(_.alloc);
         _.type_checker.deinit();
@@ -106,7 +108,7 @@ pub struct Project {
         opts: SourceFileCreateOptions,
     ): !*SourceFile {
         const norm = try resolvePath(_.alloc, _.fs.getCurrentDirectory(), file_path);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         if (idx := _.findSourceFileIndex(norm)) {
             if (!opts.overwrite) {
@@ -118,8 +120,8 @@ pub struct Project {
             return existing;
         }
 
-        let sf = try _.alloc.create(SourceFile);
-        errdefer _.alloc.destroy(sf);
+        let sf = try unsafe { _.alloc.create(SourceFile) };
+        errdefer { unsafe { _.alloc.destroy(sf); } }
         sf.* = try SourceFile.init(_.alloc, norm, source_text, _.manipulation_settings);
         errdefer sf.deinit();
 
@@ -131,14 +133,14 @@ pub struct Project {
     /// Load an existing file from the VFS into the Project.
     pub fn addSourceFileAtPath(*_, file_path: string): !*SourceFile {
         const norm = try resolvePath(_.alloc, _.fs.getCurrentDirectory(), file_path);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         if (idx := _.findSourceFileIndex(norm)) {
             return _.source_files.items[idx];
         }
         const text = try _.fs.readFileSync(norm);
-        let sf = try _.alloc.create(SourceFile);
-        errdefer _.alloc.destroy(sf);
+        let sf = try unsafe { _.alloc.create(SourceFile) };
+        errdefer { unsafe { _.alloc.destroy(sf); } }
         sf.* = try SourceFile.init(_.alloc, norm, text, _.manipulation_settings);
         sf.is_saved = true;
         errdefer sf.deinit();
@@ -155,7 +157,7 @@ pub struct Project {
     /// Add all files matching glob pattern(s) from the VFS into the Project.
     pub fn addSourceFilesAtPaths(*_, alloc: std.mem.Allocator, patterns: []const string): ![]*SourceFile {
         const paths = try _.fs.globSync(alloc, patterns);
-        defer alloc.free(paths);
+        defer { unsafe { alloc.free(paths); } }
         let added = std.ArrayListUnmanaged(*SourceFile).empty;
         errdefer added.deinit(alloc);
         for (p of paths) {
@@ -169,7 +171,7 @@ pub struct Project {
     pub fn getSourceFile(*_, path_or_name: string): (*SourceFile)? {
         const norm = resolvePath(_.alloc, _.fs.getCurrentDirectory(), path_or_name) catch null;
         if (np := norm) {
-            defer _.alloc.free(np);
+            defer { unsafe { _.alloc.free(np); } }
             if (idx := _.findSourceFileIndex(np)) {
                 return _.source_files.items[idx];
             }
@@ -198,11 +200,11 @@ pub struct Project {
     /// Remove a SourceFile from the Project (and free its AST).
     pub fn removeSourceFile(*_, file_path: string): bool {
         const norm = resolvePath(_.alloc, _.fs.getCurrentDirectory(), file_path) catch return false;
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         if (idx := _.findSourceFileIndex(norm)) {
             const sf = _.source_files.orderedRemove(idx);
             sf.deinit();
-            _.alloc.destroy(sf);
+            unsafe { _.alloc.destroy(sf); }
             return true;
         }
         return false;
@@ -214,7 +216,7 @@ pub struct Project {
         try _.fs.mkdirSync(dir_path);
         // Find stored directory string in VFS so Directory.path stays valid
         const norm = try resolvePath(_.alloc, _.fs.getCurrentDirectory(), dir_path);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         for (d of _.fs.directories.items) {
             if (strEq(d, norm)) return Directory{ fs: &_.fs, path: d };
         }
@@ -223,7 +225,7 @@ pub struct Project {
 
     pub fn getDirectory(*_, dir_path: string): Directory? {
         const norm = resolvePath(_.alloc, _.fs.getCurrentDirectory(), dir_path) catch return null;
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         for (d of _.fs.directories.items) {
             if (strEq(d, norm)) return Directory{ fs: &_.fs, path: d };
         }
@@ -235,7 +237,7 @@ pub struct Project {
     }
 
     pub fn getDirectories(*_, alloc: std.mem.Allocator): ![]Directory {
-        let out = try alloc.alloc(Directory, _.fs.directories.items.len);
+        let out = try unsafe { alloc.alloc(Directory, _.fs.directories.items.len) };
         let i: usize = 0;
         while (i < _.fs.directories.items.len) : (i += 1) {
             out[i] = Directory{ fs: &_.fs, path: _.fs.directories.items[i] };
@@ -284,16 +286,15 @@ pub struct Project {
     /// Format a slice of Diagnostics into a human-readable multi-line report.
     pub fn formatDiagnostics(alloc: std.mem.Allocator, diags: []const Diagnostic): string! {
         * = _;
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < diags.len) : (i += 1) {
-            if (i > 0) try out.append(alloc, '\n');
+            if (i > 0) try out.appendByte('\n');
             const line = try diags[i].format(alloc);
-            defer alloc.free(line);
-            try out.appendSlice(alloc, line);
+            defer { unsafe { alloc.free(line); } }
+            try out.appendSlice(line);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Emit all SourceFiles in memory according to `compiler_options`.

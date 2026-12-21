@@ -167,8 +167,8 @@ pub struct LevenshteinAutomaton {
         if (dist > MAX_LEVENSHTEIN_DISTANCE) {
             return FstError.DistanceTooLarge;
         }
-        let q_copy = alloc.dupe(u8, query) catch return FstError.OutOfMemory;
-        errdefer alloc.free(q_copy);
+        let q_copy = unsafe { alloc.dupe(u8, query) } catch return FstError.OutOfMemory;
+        errdefer { unsafe { alloc.free(q_copy); } }
 
         const qlen = query.len;
         const row_len = qlen + 1;
@@ -185,8 +185,8 @@ pub struct LevenshteinAutomaton {
         defer row_pool.deinit(alloc);
 
         // Build initial row [0, 1, 2, ..., min(i, inf)]
-        let init_row = alloc.alloc(u8, row_len) catch return FstError.OutOfMemory;
-        defer alloc.free(init_row);
+        let init_row = unsafe { alloc.alloc(u8, row_len) } catch return FstError.OutOfMemory;
+        defer { unsafe { alloc.free(init_row); } }
         for (i of 0..row_len) {
             init_row[i] = if (i <= @as(usize, max_d)) @intCast(i) else inf;
         }
@@ -221,8 +221,8 @@ pub struct LevenshteinAutomaton {
             }
         }
 
-        let next_row = alloc.alloc(u8, row_len) catch return FstError.OutOfMemory;
-        defer alloc.free(next_row);
+        let next_row = unsafe { alloc.alloc(u8, row_len) } catch return FstError.OutOfMemory;
+        defer { unsafe { alloc.free(next_row); } }
 
         // BFS over reachable DP rows
         let work_idx: usize = 1;
@@ -267,7 +267,7 @@ pub struct LevenshteinAutomaton {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.query);
+        unsafe { _.alloc.free(_.query); }
         _.states.deinit(_.alloc);
     }
 

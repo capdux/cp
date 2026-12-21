@@ -1,5 +1,7 @@
 // Source: npm/headers-polyfill@5.0.1 (https://github.com/mswjs/headers-polyfill, MIT) | Upstream LOC: 512 -> CP LOC: 513 (100.2%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { splitCookiesCount, splitCookiesGet } from "set-cookie-parser";
 
 pub const HEADER_VALUE_DELIMITER: []const u8 = ", ";
@@ -74,7 +76,7 @@ pub fn normalizeHeaderValue(value: []const u8): []const u8 {
 /// Validates and lowercases a header name into a freshly allocated slice.
 pub fn normalizeHeaderName(alloc: std.mem.Allocator, name: []const u8): ![]u8 {
     if (!isValidHeaderName(name)) return HeaderError.InvalidHeaderName;
-    let out = try alloc.alloc(u8, name.len);
+    let out = try unsafe { alloc.alloc(u8, name.len) };
     for (i of 0..name.len) {
         out[i] = std.ascii.toLower(name[i]);
     }
@@ -138,15 +140,15 @@ pub struct Headers {
     pub fn deinit(*_) {
         let it1 = _.normalized.iterator();
         while (entry := it1.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.free(entry.value_ptr.*); }
         }
         _.normalized.deinit();
 
         let it2 = _.raw_names.iterator();
         while (entry := it2.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.free(entry.value_ptr.*); }
         }
         _.raw_names.deinit();
     }
@@ -190,29 +192,29 @@ pub struct Headers {
         if (!isValidHeaderValue(norm_val)) return;
 
         const norm_name = try normalizeHeaderName(_.alloc, name);
-        defer _.alloc.free(norm_name);
+        defer { unsafe { _.alloc.free(norm_name); } }
 
         if (entry := _.normalized.getEntry(norm_name)) {
-            const v_dup = try _.alloc.dupe(u8, norm_val);
-            _.alloc.free(entry.value_ptr.*);
+            const v_dup = try unsafe { _.alloc.dupe(u8, norm_val) };
+            unsafe { _.alloc.free(entry.value_ptr.*); }
             entry.value_ptr.* = v_dup;
         } else {
-            const k_dup = try _.alloc.dupe(u8, norm_name);
-            errdefer _.alloc.free(k_dup);
-            const v_dup = try _.alloc.dupe(u8, norm_val);
-            errdefer _.alloc.free(v_dup);
+            const k_dup = try unsafe { _.alloc.dupe(u8, norm_name) };
+            errdefer { unsafe { _.alloc.free(k_dup); } }
+            const v_dup = try unsafe { _.alloc.dupe(u8, norm_val) };
+            errdefer { unsafe { _.alloc.free(v_dup); } }
             try _.normalized.put(k_dup, v_dup);
         }
 
         if (raw_entry := _.raw_names.getEntry(norm_name)) {
-            const r_dup = try _.alloc.dupe(u8, name);
-            _.alloc.free(raw_entry.value_ptr.*);
+            const r_dup = try unsafe { _.alloc.dupe(u8, name) };
+            unsafe { _.alloc.free(raw_entry.value_ptr.*); }
             raw_entry.value_ptr.* = r_dup;
         } else {
-            const rk_dup = try _.alloc.dupe(u8, norm_name);
-            errdefer _.alloc.free(rk_dup);
-            const rv_dup = try _.alloc.dupe(u8, name);
-            errdefer _.alloc.free(rv_dup);
+            const rk_dup = try unsafe { _.alloc.dupe(u8, norm_name) };
+            errdefer { unsafe { _.alloc.free(rk_dup); } }
+            const rv_dup = try unsafe { _.alloc.dupe(u8, name) };
+            errdefer { unsafe { _.alloc.free(rv_dup); } }
             try _.raw_names.put(rk_dup, rv_dup);
         }
     }
@@ -225,8 +227,8 @@ pub struct Headers {
 
         const existing = (_.get(name) catch null);
         if (prev := existing) {
-            let buf = try _.alloc.alloc(u8, prev.len + HEADER_VALUE_DELIMITER.len + norm_val.len);
-            defer _.alloc.free(buf);
+            let buf = try unsafe { _.alloc.alloc(u8, prev.len + HEADER_VALUE_DELIMITER.len + norm_val.len) };
+            defer { unsafe { _.alloc.free(buf); } }
             @memcpy(buf[0..prev.len], prev);
             @memcpy(buf[prev.len .. prev.len + HEADER_VALUE_DELIMITER.len], HEADER_VALUE_DELIMITER);
             @memcpy(buf[prev.len + HEADER_VALUE_DELIMITER.len ..], norm_val);
@@ -242,33 +244,33 @@ pub struct Headers {
         let stack: [256]u8 = undefined;
         const norm = normalizeNameBuf(name, &stack) ?? return;
         if (kv := _.normalized.fetchRemove(norm)) {
-            _.alloc.free(kv.key);
-            _.alloc.free(kv.value);
+            unsafe { _.alloc.free(kv.key); }
+            unsafe { _.alloc.free(kv.value); }
         }
         if (rkv := _.raw_names.fetchRemove(norm)) {
-            _.alloc.free(rkv.key);
-            _.alloc.free(rkv.value);
+            unsafe { _.alloc.free(rkv.key); }
+            unsafe { _.alloc.free(rkv.value); }
         }
     }
 
     /// Returns all individual Set-Cookie header values (splitting combined cookies safely).
     pub fn getSetCookie(alloc: std.mem.Allocator): ![][]const u8 {
-        const raw_cookie = (_.get("set-cookie") catch null) ?? return try alloc.alloc([]const u8, 0);
+        const raw_cookie = (_.get("set-cookie") catch null) ?? return try unsafe { alloc.alloc([]const u8, 0) };
         if (raw_cookie.len == 0) {
-            let single = try alloc.alloc([]const u8, 1);
-            single[0] = try alloc.dupe(u8, "");
+            let single = try unsafe { alloc.alloc([]const u8, 1) };
+            single[0] = try unsafe { alloc.dupe(u8, "") };
             return single;
         }
         const n = splitCookiesCount(raw_cookie);
-        let out = try alloc.alloc([]const u8, n);
+        let out = try unsafe { alloc.alloc([]const u8, n) };
         let filled: usize = 0;
         errdefer {
-            for (i of 0..filled) alloc.free(out[i]);
-            alloc.free(out);
+            for (i of 0..filled) unsafe { alloc.free(out[i]); }
+            unsafe { alloc.free(out); }
         }
         for (i of 0..n) {
             const part = splitCookiesGet(raw_cookie, i) ?? "";
-            out[i] = try alloc.dupe(u8, part);
+            out[i] = try unsafe { alloc.dupe(u8, part) };
             filled += 1;
         }
         return out;
@@ -277,19 +279,18 @@ pub struct Headers {
     /// Returns sorted `[name, value]` entries per WHATWG Fetch sort-and-combine,
     /// expanding `set-cookie` into separate entries.
     pub fn entries(alloc: std.mem.Allocator): ![]HeaderEntry {
-        let sorted_keys = std.ArrayList([]const u8).empty;
-        defer sorted_keys.deinit(alloc);
+        let sorted_keys = ManagedVec<[]const u8>.init(alloc);
         let it = _.normalized.keyIterator();
         while (k := it.next()) {
-            try sorted_keys.append(alloc, k.*);
+            try sorted_keys.push(k.*);
         }
         std.mem.sort([]const u8, sorted_keys.items, {}, sortStringLessThan);
 
         let out = std.ArrayList(HeaderEntry).empty;
         errdefer {
             for (e of out.items) {
-                alloc.free(e.name);
-                alloc.free(e.value);
+                unsafe { alloc.free(e.name); }
+                unsafe { alloc.free(e.value); }
             }
             out.deinit(alloc);
         }
@@ -299,18 +300,18 @@ pub struct Headers {
                 const cookies = try _.getSetCookie(alloc);
                 defer freeStringSlice(alloc, cookies);
                 for (c of cookies) {
-                    const n_dup = try alloc.dupe(u8, name);
-                    errdefer alloc.free(n_dup);
-                    const v_dup = try alloc.dupe(u8, c);
-                    errdefer alloc.free(v_dup);
+                    const n_dup = try unsafe { alloc.dupe(u8, name) };
+                    errdefer { unsafe { alloc.free(n_dup); } }
+                    const v_dup = try unsafe { alloc.dupe(u8, c) };
+                    errdefer { unsafe { alloc.free(v_dup); } }
                     try out.append(alloc, HeaderEntry { name: n_dup, value: v_dup });
                 }
             } else {
                 const val = _.normalized.get(name) ?? "";
-                const n_dup = try alloc.dupe(u8, name);
-                errdefer alloc.free(n_dup);
-                const v_dup = try alloc.dupe(u8, val);
-                errdefer alloc.free(v_dup);
+                const n_dup = try unsafe { alloc.dupe(u8, name) };
+                errdefer { unsafe { alloc.free(n_dup); } }
+                const v_dup = try unsafe { alloc.dupe(u8, val) };
+                errdefer { unsafe { alloc.free(v_dup); } }
                 try out.append(alloc, HeaderEntry { name: n_dup, value: v_dup });
             }
         }
@@ -321,14 +322,14 @@ pub struct Headers {
     pub fn keys(alloc: std.mem.Allocator): ![][]const u8 {
         const ents = try _.entries(alloc);
         defer freeEntries(alloc, ents);
-        let out = try alloc.alloc([]const u8, ents.len);
+        let out = try unsafe { alloc.alloc([]const u8, ents.len) };
         let filled: usize = 0;
         errdefer {
-            for (i of 0..filled) alloc.free(out[i]);
-            alloc.free(out);
+            for (i of 0..filled) unsafe { alloc.free(out[i]); }
+            unsafe { alloc.free(out); }
         }
         for (i of 0..ents.len) {
-            out[i] = try alloc.dupe(u8, ents[i].name);
+            out[i] = try unsafe { alloc.dupe(u8, ents[i].name) };
             filled += 1;
         }
         return out;
@@ -338,14 +339,14 @@ pub struct Headers {
     pub fn values(alloc: std.mem.Allocator): ![][]const u8 {
         const ents = try _.entries(alloc);
         defer freeEntries(alloc, ents);
-        let out = try alloc.alloc([]const u8, ents.len);
+        let out = try unsafe { alloc.alloc([]const u8, ents.len) };
         let filled: usize = 0;
         errdefer {
-            for (i of 0..filled) alloc.free(out[i]);
-            alloc.free(out);
+            for (i of 0..filled) unsafe { alloc.free(out[i]); }
+            unsafe { alloc.free(out); }
         }
         for (i of 0..ents.len) {
-            out[i] = try alloc.dupe(u8, ents[i].value);
+            out[i] = try unsafe { alloc.dupe(u8, ents[i].value) };
             filled += 1;
         }
         return out;
@@ -355,20 +356,20 @@ pub struct Headers {
     pub fn raw(alloc: std.mem.Allocator): ![]HeaderEntry {
         const ents = try _.entries(alloc);
         defer freeEntries(alloc, ents);
-        let out = try alloc.alloc(HeaderEntry, ents.len);
+        let out = try unsafe { alloc.alloc(HeaderEntry, ents.len) };
         let filled: usize = 0;
         errdefer {
             for (i of 0..filled) {
-                alloc.free(out[i].name);
-                alloc.free(out[i].value);
+                unsafe { alloc.free(out[i].name); }
+                unsafe { alloc.free(out[i].value); }
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         for (i of 0..ents.len) {
             const raw_name = _.raw_names.get(ents[i].name) ?? ents[i].name;
-            const n_dup = try alloc.dupe(u8, raw_name);
-            errdefer alloc.free(n_dup);
-            const v_dup = try alloc.dupe(u8, ents[i].value);
+            const n_dup = try unsafe { alloc.dupe(u8, raw_name) };
+            errdefer { unsafe { alloc.free(n_dup); } }
+            const v_dup = try unsafe { alloc.dupe(u8, ents[i].value) };
             out[i] = HeaderEntry { name: n_dup, value: v_dup };
             filled += 1;
         }
@@ -388,18 +389,18 @@ pub struct Headers {
 /// Frees a slice of `HeaderEntry` returned by `entries()`, `raw()`, or `headersToList()`.
 pub fn freeEntries(alloc: std.mem.Allocator, list: []HeaderEntry) {
     for (e of list) {
-        alloc.free(e.name);
-        alloc.free(e.value);
+        unsafe { alloc.free(e.name); }
+        unsafe { alloc.free(e.value); }
     }
-    alloc.free(list);
+    unsafe { alloc.free(list); }
 }
 
 /// Frees a slice of owned strings returned by `keys()`, `values()`, or `getSetCookie()`.
 pub fn freeStringSlice(alloc: std.mem.Allocator, list: [][]const u8) {
     for (s of list) {
-        alloc.free(s);
+        unsafe { alloc.free(s); }
     }
-    alloc.free(list);
+    unsafe { alloc.free(list); }
 }
 
 /// Returns all raw headers preserving original header name casing.
@@ -421,15 +422,14 @@ pub fn listToHeaders(alloc: std.mem.Allocator, list: []const HeaderEntry): !Head
 pub fn headersToString(alloc: std.mem.Allocator, headers: *const Headers): ![]u8 {
     const list = try headers.entries(alloc);
     defer freeEntries(alloc, list);
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     for (i of 0..list.len) {
-        if (i > 0) try buf.appendSlice(alloc, "\r\n");
-        try buf.appendSlice(alloc, list[i].name);
-        try buf.appendSlice(alloc, ": ");
-        try buf.appendSlice(alloc, list[i].value);
+        if (i > 0) try buf.appendSlice("\r\n");
+        try buf.appendSlice(list[i].name);
+        try buf.appendSlice(": ");
+        try buf.appendSlice(list[i].value);
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 /// Parses a raw HTTP / XMLHttpRequest header string into a new `Headers` instance.
@@ -458,8 +458,8 @@ pub fn headersToObject(alloc: std.mem.Allocator, headers: *const Headers): !std.
     errdefer {
         let it = map.iterator();
         while (e := it.next()) {
-            alloc.free(e.key_ptr.*);
-            alloc.free(e.value_ptr.*);
+            unsafe { alloc.free(e.key_ptr.*); }
+            unsafe { alloc.free(e.value_ptr.*); }
         }
         map.deinit();
     }
@@ -467,17 +467,17 @@ pub fn headersToObject(alloc: std.mem.Allocator, headers: *const Headers): !std.
     defer freeEntries(alloc, ents);
     for (e of ents) {
         if (existing := map.getEntry(e.name)) {
-            let joined = try alloc.alloc(u8, existing.value_ptr.*.len + 2 + e.value.len);
+            let joined = try unsafe { alloc.alloc(u8, existing.value_ptr.*.len + 2 + e.value.len) };
             @memcpy(joined[0..existing.value_ptr.*.len], existing.value_ptr.*);
             @memcpy(joined[existing.value_ptr.*.len .. existing.value_ptr.*.len + 2], ", ");
             @memcpy(joined[existing.value_ptr.*.len + 2 ..], e.value);
-            alloc.free(existing.value_ptr.*);
+            unsafe { alloc.free(existing.value_ptr.*); }
             existing.value_ptr.* = joined;
         } else {
-            const k = try alloc.dupe(u8, e.name);
-            errdefer alloc.free(k);
-            const v = try alloc.dupe(u8, e.value);
-            errdefer alloc.free(v);
+            const k = try unsafe { alloc.dupe(u8, e.name) };
+            errdefer { unsafe { alloc.free(k); } }
+            const v = try unsafe { alloc.dupe(u8, e.value) };
+            errdefer { unsafe { alloc.free(v); } }
             try map.put(k, v);
         }
     }
@@ -506,8 +506,8 @@ pub fn flattenHeadersList(alloc: std.mem.Allocator, list: []const HeaderEntry): 
 pub fn freeHeadersObject(alloc: std.mem.Allocator, map: *std.StringHashMap([]u8)) {
     let it = map.iterator();
     while (e := it.next()) {
-        alloc.free(e.key_ptr.*);
-        alloc.free(e.value_ptr.*);
+        unsafe { alloc.free(e.key_ptr.*); }
+        unsafe { alloc.free(e.value_ptr.*); }
     }
     map.deinit();
 }

@@ -1,6 +1,8 @@
 // Source: npm/qified@0.13.3 (https://github.com/jaredwray/qified, MIT) | Upstream LOC: 661 -> CP LOC: 604 (91.4%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 fn nowMs(): i64 {
     let ts: std.c.timespec = undefined;
     * = std.c.clock_gettime(std.c.CLOCK.REALTIME, &ts);
@@ -64,9 +66,9 @@ pub struct MemoryMessageProvider {
         if (entry := _.subscriptions.getPtr(topic)) {
             try entry.append(_.allocator, handler);
         } else {
-            let list = std.ArrayList(TopicHandler).empty;
-            try list.append(_.allocator, handler);
-            const k = try _.allocator.dupe(u8, topic);
+            let list = ManagedVec<TopicHandler>.init(_.allocator);
+            try list.push(handler);
+            const k = try unsafe { _.allocator.dupe(u8, topic) };
             try _.subscriptions.put(k, list);
         }
     }
@@ -87,7 +89,7 @@ pub struct MemoryMessageProvider {
             if (removed := _.subscriptions.fetchRemove(topic)) {
                 let list = removed.value;
                 list.deinit(_.allocator);
-                _.allocator.free(removed.key);
+                unsafe { _.allocator.free(removed.key); }
             }
         }
     }
@@ -96,7 +98,7 @@ pub struct MemoryMessageProvider {
         let it = _.subscriptions.iterator();
         while (e := it.next()) {
             e.value_ptr.deinit(_.allocator);
-            _.allocator.free(e.key_ptr.*);
+            unsafe { _.allocator.free(e.key_ptr.*); }
         }
         _.subscriptions.clearRetainingCapacity();
     }
@@ -229,9 +231,9 @@ pub struct MemoryTaskProvider {
         if (qlist := _.queues.getPtr(queue)) {
             try qlist.append(_.allocator, qt);
         } else {
-            let list = std.ArrayList(QueuedTask).empty;
-            try list.append(_.allocator, qt);
-            const k = try _.allocator.dupe(u8, queue);
+            let list = ManagedVec<QueuedTask>.init(_.allocator);
+            try list.push(qt);
+            const k = try unsafe { _.allocator.dupe(u8, queue) };
             try _.queues.put(k, list);
         }
         try _.processQueue(queue);
@@ -243,9 +245,9 @@ pub struct MemoryTaskProvider {
         if (hlist := _.taskHandlers.getPtr(queue)) {
             try hlist.append(_.allocator, handler);
         } else {
-            let list = std.ArrayList(TaskHandler).empty;
-            try list.append(_.allocator, handler);
-            const k = try _.allocator.dupe(u8, queue);
+            let list = ManagedVec<TaskHandler>.init(_.allocator);
+            try list.push(handler);
+            const k = try unsafe { _.allocator.dupe(u8, queue) };
             try _.taskHandlers.put(k, list);
         }
         try _.processQueue(queue);
@@ -257,7 +259,7 @@ pub struct MemoryTaskProvider {
         if (handlers.items.len == 0) return;
 
         if (!_.processing.contains(queue)) {
-            const pk = try _.allocator.dupe(u8, queue);
+            const pk = try unsafe { _.allocator.dupe(u8, queue) };
             try _.processing.put(pk, std.StringHashMap(bool).init(_.allocator));
         }
 
@@ -349,11 +351,11 @@ pub struct MemoryTaskProvider {
     pub fn moveToDeadLetter(*_, queue: []const u8, task: QTask): !void {
         const dlqKey = try std.fmt.allocPrint(_.allocator, "{s}:dead-letter", .{queue});
         if (dlist := _.deadLetterQueue.getPtr(dlqKey)) {
-            _.allocator.free(dlqKey);
+            unsafe { _.allocator.free(dlqKey); }
             try dlist.append(_.allocator, task);
         } else {
-            let list = std.ArrayList(QTask).empty;
-            try list.append(_.allocator, task);
+            let list = ManagedVec<QTask>.init(_.allocator);
+            try list.push(task);
             try _.deadLetterQueue.put(dlqKey, list);
         }
     }
@@ -374,7 +376,7 @@ pub struct MemoryTaskProvider {
             if (removed := _.taskHandlers.fetchRemove(queue)) {
                 let list = removed.value;
                 list.deinit(_.allocator);
-                _.allocator.free(removed.key);
+                unsafe { _.allocator.free(removed.key); }
             }
         }
     }
@@ -384,28 +386,28 @@ pub struct MemoryTaskProvider {
         let itH = _.taskHandlers.iterator();
         while (e := itH.next()) {
             e.value_ptr.deinit(_.allocator);
-            _.allocator.free(e.key_ptr.*);
+            unsafe { _.allocator.free(e.key_ptr.*); }
         }
         _.taskHandlers.clearRetainingCapacity();
 
         let itQ = _.queues.iterator();
         while (e := itQ.next()) {
             e.value_ptr.deinit(_.allocator);
-            _.allocator.free(e.key_ptr.*);
+            unsafe { _.allocator.free(e.key_ptr.*); }
         }
         _.queues.clearRetainingCapacity();
 
         let itP = _.processing.iterator();
         while (e := itP.next()) {
             e.value_ptr.deinit();
-            _.allocator.free(e.key_ptr.*);
+            unsafe { _.allocator.free(e.key_ptr.*); }
         }
         _.processing.clearRetainingCapacity();
 
         let itD = _.deadLetterQueue.iterator();
         while (e := itD.next()) {
             e.value_ptr.deinit(_.allocator);
-            _.allocator.free(e.key_ptr.*);
+            unsafe { _.allocator.free(e.key_ptr.*); }
         }
         _.deadLetterQueue.clearRetainingCapacity();
     }

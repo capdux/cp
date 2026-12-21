@@ -102,8 +102,8 @@ pub struct PathBlobMapping {
     content: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.content);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.content); }
     }
 }
 
@@ -116,7 +116,7 @@ pub union(enum) AttrValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .value => |v| alloc.free(v),
+            .value => |v| unsafe { alloc.free(v) },
             else => {},
         }
     }
@@ -126,7 +126,7 @@ pub union(enum) AttrValue {
             .set => AttrValue.set,
             .unset => AttrValue.unset,
             .unspecified => AttrValue.unspecified,
-            .value => |v| AttrValue { .value = try alloc.dupe(u8, v) },
+            .value => |v| AttrValue { .value = try unsafe { alloc.dupe(u8, v) } },
         };
     }
 }
@@ -137,7 +137,7 @@ pub struct AttrAssignment {
     state: AttrValue,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.state.deinit(alloc);
     }
 }
@@ -150,8 +150,8 @@ pub struct AttrRule {
     assignments: std.ArrayListUnmanaged(AttrAssignment),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.base_dir);
-        alloc.free(_.pattern);
+        unsafe { alloc.free(_.base_dir); }
+        unsafe { alloc.free(_.pattern); }
         for (*a of _.assignments.items) a.deinit(alloc);
         _.assignments.deinit(alloc);
     }
@@ -169,8 +169,8 @@ pub struct AttrRule {
         let f1: ([]u8)? = null;
         let f2: ([]u8)? = null;
         defer {
-            if (x := f1) alloc.free(x);
-            if (x := f2) alloc.free(x);
+            if (x := f1) unsafe { alloc.free(x); }
+            if (x := f2) unsafe { alloc.free(x); }
         }
         if (case_mode == Case.fold) {
             f1 = try allocAsciiLower(alloc, target);
@@ -220,22 +220,22 @@ pub fn parseAttributesBuffer(
         while (attr_tok := tok_it.next()) {
             if (attr_tok[0] == '-') {
                 try assigns.append(alloc, AttrAssignment {
-                    name: try alloc.dupe(u8, attr_tok[1..]),
+                    name: try unsafe { alloc.dupe(u8, attr_tok[1..]) },
                     state: AttrValue.unset,
                 });
             } else if (attr_tok[0] == '!') {
                 try assigns.append(alloc, AttrAssignment {
-                    name: try alloc.dupe(u8, attr_tok[1..]),
+                    name: try unsafe { alloc.dupe(u8, attr_tok[1..]) },
                     state: AttrValue.unspecified,
                 });
             } else if (eq := std.mem.indexOfScalar(u8, attr_tok, '=')) {
                 try assigns.append(alloc, AttrAssignment {
-                    name: try alloc.dupe(u8, attr_tok[0..eq]),
-                    state: AttrValue { .value = try alloc.dupe(u8, attr_tok[eq + 1 ..]) },
+                    name: try unsafe { alloc.dupe(u8, attr_tok[0..eq]) },
+                    state: AttrValue { .value = try unsafe { alloc.dupe(u8, attr_tok[eq + 1 ..]) } },
                 });
             } else {
                 try assigns.append(alloc, AttrAssignment {
-                    name: try alloc.dupe(u8, attr_tok),
+                    name: try unsafe { alloc.dupe(u8, attr_tok) },
                     state: AttrValue.set,
                 });
             }
@@ -243,8 +243,8 @@ pub fn parseAttributesBuffer(
 
         if (assigns.items.len > 0) {
             try out.append(alloc, AttrRule {
-                base_dir: try alloc.dupe(u8, base_dir),
-                pattern: try alloc.dupe(u8, pat),
+                base_dir: try unsafe { alloc.dupe(u8, base_dir) },
+                pattern: try unsafe { alloc.dupe(u8, pat) },
                 anchored: anchored,
                 assignments: assigns,
             });
@@ -270,7 +270,7 @@ pub struct AttributesState {
         let st = AttributesState {
             alloc: alloc,
             source: source,
-            info_attributes: if (p := info_attributes) try alloc.dupe(u8, p) else null,
+            info_attributes: if (p := info_attributes) try unsafe { alloc.dupe(u8, p) } else null,
             globals: std.ArrayListUnmanaged(AttrRule).empty,
             dir_layers: std.ArrayListUnmanaged(std.ArrayListUnmanaged(AttrRule)).empty,
         };
@@ -284,7 +284,7 @@ pub struct AttributesState {
     }
 
     pub fn deinit(*_) {
-        if (p := _.info_attributes) _.alloc.free(p);
+        if (p := _.info_attributes) unsafe { _.alloc.free(p); }
         for (*r of _.globals.items) r.deinit(_.alloc);
         _.globals.deinit(_.alloc);
         for (*layer of _.dir_layers.items) {
@@ -313,13 +313,13 @@ pub struct AttributesState {
         }
 
         const rel_attr_path = if (rel_dir.len == 0)
-            try _.alloc.dupe(u8, ".gitattributes")
+            try unsafe { _.alloc.dupe(u8, ".gitattributes") }
         else
             try std.fmt.allocPrint(_.alloc, "{s}/.gitattributes", .{rel_dir});
-        defer _.alloc.free(rel_attr_path);
+        defer { unsafe { _.alloc.free(rel_attr_path); } }
 
         const disk_path = try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ root, rel_attr_path });
-        defer _.alloc.free(disk_path);
+        defer { unsafe { _.alloc.free(disk_path); } }
 
         let loaded = false;
         if (_.source == AttributesSource.worktree_then_id_mapping) {
@@ -415,8 +415,8 @@ pub struct IgnoreRule {
     kind: IgnoreKind,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.base_dir);
-        alloc.free(_.pattern);
+        unsafe { alloc.free(_.base_dir); }
+        unsafe { alloc.free(_.pattern); }
     }
 
     pub fn matches(alloc: std.mem.Allocator, rel_path: []const u8, is_dir: bool, case_mode: Case): !bool {
@@ -433,8 +433,8 @@ pub struct IgnoreRule {
         let f1: ([]u8)? = null;
         let f2: ([]u8)? = null;
         defer {
-            if (x := f1) alloc.free(x);
-            if (x := f2) alloc.free(x);
+            if (x := f1) unsafe { alloc.free(x); }
+            if (x := f2) unsafe { alloc.free(x); }
         }
         if (case_mode == Case.fold) {
             f1 = try allocAsciiLower(alloc, target);
@@ -487,8 +487,8 @@ pub fn parseIgnoreBuffer(
         }
 
         try out.append(alloc, IgnoreRule {
-            base_dir: try alloc.dupe(u8, base_dir),
-            pattern: try alloc.dupe(u8, line),
+            base_dir: try unsafe { alloc.dupe(u8, base_dir) },
+            pattern: try unsafe { alloc.dupe(u8, line) },
             negative: negative,
             dir_only: dir_only,
             anchored: anchored,
@@ -514,7 +514,7 @@ pub struct IgnoreState {
         return IgnoreState {
             alloc: alloc,
             source: source,
-            exclude_file_name: try alloc.dupe(u8, exclude_file_name orelse ".gitignore"),
+            exclude_file_name: try unsafe { alloc.dupe(u8, exclude_file_name orelse ".gitignore") },
             overrides: std.ArrayListUnmanaged(IgnoreRule).empty,
             globals: std.ArrayListUnmanaged(IgnoreRule).empty,
             dir_layers: std.ArrayListUnmanaged(std.ArrayListUnmanaged(IgnoreRule)).empty,
@@ -522,7 +522,7 @@ pub struct IgnoreState {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.exclude_file_name);
+        unsafe { _.alloc.free(_.exclude_file_name); }
         for (*r of _.overrides.items) r.deinit(_.alloc);
         _.overrides.deinit(_.alloc);
         for (*r of _.globals.items) r.deinit(_.alloc);
@@ -556,15 +556,15 @@ pub struct IgnoreState {
         }
 
         const rel_ign = if (rel_dir.len == 0)
-            try _.alloc.dupe(u8, _.exclude_file_name)
+            try unsafe { _.alloc.dupe(u8, _.exclude_file_name) }
         else
             try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ rel_dir, _.exclude_file_name });
-        defer _.alloc.free(rel_ign);
+        defer { unsafe { _.alloc.free(rel_ign); } }
 
         let loaded = false;
         if (_.source == IgnoreSource.worktree_then_id_mapping_if_not_skipped) {
             const disk_path = try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ root, rel_ign });
-            defer _.alloc.free(disk_path);
+            defer { unsafe { _.alloc.free(disk_path); } }
             stats.tried_pattern_files += 1;
             if (exists(disk_path) && !isDirectory(disk_path)) {
                 try parseIgnoreBuffer(_.alloc, readFileSync(disk_path), rel_dir, &layer);

@@ -59,7 +59,7 @@ pub struct ProxyAgent {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (entry of _.cache.items) { allocator.free(entry.cache_key); allocator.free(entry.proxy_url); }
+        for (entry of _.cache.items) { unsafe { allocator.free(entry.cache_key); } unsafe { allocator.free(entry.proxy_url); } }
         _.cache.deinit(allocator);
     }
 
@@ -70,7 +70,7 @@ pub struct ProxyAgent {
         else
             (if (meta.is_websocket) "ws:" else "http:");
         const full_url = try std.fmt.allocPrint(allocator, "{s}//{s}{s}", .{ proto, meta.host, meta.path });
-        defer allocator.free(full_url);
+        defer { unsafe { allocator.free(full_url); } }
 
         let purl: []const u8 = "";
         if (f := _.get_proxy_fn) purl = f(full_url);
@@ -78,11 +78,11 @@ pub struct ProxyAgent {
             return if (meta.secure_endpoint) AgentKind.DirectHttps else AgentKind.DirectHttp;
         }
         const cache_key = try std.fmt.allocPrint(allocator, "{s}+{s}", .{ proto, purl });
-        errdefer allocator.free(cache_key);
+        errdefer { unsafe { allocator.free(cache_key); } }
 
         for (i of 0.._.cache.items.len) {
             if (std.mem.eql(u8, _.cache.items[i].cache_key, cache_key)) {
-                allocator.free(cache_key);
+                unsafe { allocator.free(cache_key); }
                 _.cache_hits += 1;
                 return _.cache.items[i].kind;
             }
@@ -92,12 +92,12 @@ pub struct ProxyAgent {
         const kind = try resolveAgentKind(purl[0..colon], meta.secure_endpoint || meta.is_websocket);
         if (_.cache.items.len >= _.max_cache) {
             const evicted = _.cache.orderedRemove(0);
-            allocator.free(evicted.cache_key);
-            allocator.free(evicted.proxy_url);
+            unsafe { allocator.free(evicted.cache_key); }
+            unsafe { allocator.free(evicted.proxy_url); }
         }
         try _.cache.append(allocator, CachedAgent{
             cache_key: cache_key,
-            proxy_url: try allocator.dupe(u8, purl),
+            proxy_url: try unsafe { allocator.dupe(u8, purl) },
             kind: kind,
             destroyed: false,
         });

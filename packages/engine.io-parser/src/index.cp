@@ -1,6 +1,8 @@
 // Source: npm/engine.io-parser@5.2.3 (https://github.com/socketio/socket.io, MIT) | Upstream LOC: 258 -> CP LOC: 292 (113.2%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const protocol: u8 = 4;
 pub const SEPARATOR: u8 = 30;
 const MAX_SAFE_HIGH32: u32 = (1 << 21) - 1;
@@ -62,8 +64,8 @@ pub struct Packet {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (!_.owned) { return; }
         switch (_.data) {
-            .text => |t| allocator.free(t),
-            .binary => |b| allocator.free(b),
+            .text => |t| unsafe { allocator.free(t) },
+            .binary => |b| unsafe { allocator.free(b) },
             .none => {},
         }
         _.data = .none;
@@ -77,7 +79,7 @@ pub const EncodedPacket = union(enum) {
     text: []u8,
     binary: []u8,
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        switch (_.*) { .text => |b| allocator.free(b), .binary => |b| allocator.free(b) }
+        switch (_.*) { .text => |b| unsafe { allocator.free(b) }, .binary => |b| unsafe { allocator.free(b) } }
     }
 };
 
@@ -86,20 +88,20 @@ pub const EncodedInput = union(enum) { text: []const u8, binary: []const u8 };
 pub fn encodePacket(allocator: std.mem.Allocator, packet: Packet, supportsBinary: bool): !EncodedPacket {
     switch (packet.data) {
         .binary => |bytes| {
-            if (supportsBinary) { return EncodedPacket{ .binary = try allocator.dupe(u8, bytes) }; }
-            let out = try allocator.alloc(u8, 1 + std.base64.standard.Encoder.calcSize(bytes.len));
+            if (supportsBinary) { return EncodedPacket{ .binary = try unsafe { allocator.dupe(u8, bytes) } }; }
+            let out = try unsafe { allocator.alloc(u8, 1 + std.base64.standard.Encoder.calcSize(bytes.len)) };
             out[0] = 'b';
             * = std.base64.standard.Encoder.encode(out[1..], bytes);
             return EncodedPacket{ .text = out };
         },
         .text => |text| {
-            let out = try allocator.alloc(u8, 1 + text.len);
+            let out = try unsafe { allocator.alloc(u8, 1 + text.len) };
             out[0] = packet.packetType.toCode() ?? '4';
             @memcpy(out[1..], text);
             return EncodedPacket{ .text = out };
         },
         .none => {
-            let out = try allocator.alloc(u8, 1);
+            let out = try unsafe { allocator.alloc(u8, 1) };
             out[0] = packet.packetType.toCode() ?? '4';
             return EncodedPacket{ .text = out };
         },
@@ -108,13 +110,13 @@ pub fn encodePacket(allocator: std.mem.Allocator, packet: Packet, supportsBinary
 
 pub fn encodePacketToBinary(allocator: std.mem.Allocator, packet: Packet): ![]u8 {
     return switch (packet.data) {
-        .binary => |bytes| try allocator.dupe(u8, bytes),
+        .binary => |bytes| try unsafe { allocator.dupe(u8, bytes) },
         else => switch (try encodePacket(allocator, packet, true)) { .text => |b| b, .binary => |b| b },
     };
 }
 
 pub fn decodeBinaryPacket(allocator: std.mem.Allocator, encodedBytes: []const u8, _binaryType: BinaryType): !Packet {
-    return Packet{ packetType: .message, data: .{ .binary = try allocator.dupe(u8, encodedBytes) }, owned: true };
+    return Packet{ packetType: .message, data: .{ .binary = try unsafe { allocator.dupe(u8, encodedBytes) } }, owned: true };
 }
 
 pub fn decodeTextPacket(allocator: std.mem.Allocator, encodedText: []const u8, _binaryType: BinaryType): !Packet {
@@ -123,14 +125,14 @@ pub fn decodeTextPacket(allocator: std.mem.Allocator, encodedText: []const u8, _
     if (first == 'b') {
         const b64Part = encodedText[1..];
         const decodedLen = std.base64.standard.Decoder.calcSizeForSlice(b64Part) catch return ERROR_PACKET;
-        const buf = try allocator.alloc(u8, decodedLen);
-        errdefer allocator.free(buf);
-        std.base64.standard.Decoder.decode(buf, b64Part) catch { allocator.free(buf); return ERROR_PACKET; };
+        const buf = try unsafe { allocator.alloc(u8, decodedLen) };
+        errdefer { unsafe { allocator.free(buf); } }
+        std.base64.standard.Decoder.decode(buf, b64Part) catch { unsafe { allocator.free(buf); } return ERROR_PACKET; };
         return Packet{ packetType: .message, data: .{ .binary = buf }, owned: true };
     }
     const pt = PacketType.fromCode(first) ?? return ERROR_PACKET;
     if (encodedText.len > 1) {
-        return Packet{ packetType: pt, data: .{ .text = try allocator.dupe(u8, encodedText[1..]) }, owned: true };
+        return Packet{ packetType: pt, data: .{ .text = try unsafe { allocator.dupe(u8, encodedText[1..]) } }, owned: true };
     }
     return Packet{ packetType: pt, data: .none, owned: false };
 }
@@ -143,20 +145,19 @@ pub fn decodePacket(allocator: std.mem.Allocator, encodedPacket: EncodedInput, b
 }
 
 pub fn encodePayload(allocator: std.mem.Allocator, packets: []const Packet): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < packets.len) {
-        if (i > 0) { try out.append(allocator, SEPARATOR); }
+        if (i > 0) { try out.appendByte(SEPARATOR); }
         let encoded = try encodePacket(allocator, packets[i], false);
         defer encoded.deinit(allocator);
         switch (encoded) {
-            .text => |buf| try out.appendSlice(allocator, buf),
-            .binary => |buf| try out.appendSlice(allocator, buf),
+            .text => |buf| try out.appendSlice(buf),
+            .binary => |buf| try out.appendSlice(buf),
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn decodePayload(allocator: std.mem.Allocator, encodedPayload: []const u8, binaryType: BinaryType): ![]Packet {
@@ -177,7 +178,7 @@ pub fn decodePayload(allocator: std.mem.Allocator, encodedPayload: []const u8, b
 pub fn freePackets(allocator: std.mem.Allocator, packets: []Packet) {
     let i: usize = 0;
     while (i < packets.len) { packets[i].deinit(allocator); i += 1; }
-    allocator.free(packets);
+    unsafe { allocator.free(packets); }
 }
 
 pub struct PacketEncoderStream {
@@ -185,7 +186,7 @@ pub struct PacketEncoderStream {
 
     pub fn transform(allocator: std.mem.Allocator, packet: Packet): ![]u8 {
         const encodedPacket = try encodePacketToBinary(allocator, packet);
-        defer allocator.free(encodedPacket);
+        defer { unsafe { allocator.free(encodedPacket); } }
         const payloadLength = encodedPacket.len;
         let headerBuf: [9]u8 = undefined;
         let headerLen: usize = 0;
@@ -202,7 +203,7 @@ pub struct PacketEncoderStream {
             headerLen = 9;
         }
         if (packet.isBinary()) { headerBuf[0] |= 0x80; }
-        let out = try allocator.alloc(u8, headerLen + payloadLength);
+        let out = try unsafe { allocator.alloc(u8, headerLen + payloadLength) };
         @memcpy(out[0..headerLen], headerBuf[0..headerLen]);
         @memcpy(out[headerLen..], encodedPacket);
         return out;

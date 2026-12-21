@@ -3,6 +3,8 @@
 import { isAlpha, isAlnum, isSpace, strEq, startsWith } from "cap:ascii";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const SANDBOX_FUNCTION_PREFIX: string = "__degeneratorSandboxFunction:";
 
 pub const DegeneratorError = error{
@@ -170,12 +172,10 @@ pub fn degenerator(alloc: std.mem.Allocator, code: string, initial_names: []cons
     let tokens = try tokenizeJs(alloc, code);
     defer tokens.deinit(alloc);
 
-    let names: std.ArrayListUnmanaged(NameMatcher) = .empty;
-    defer names.deinit(alloc);
-    for (i of 0..initial_names.len) { try names.append(alloc, initial_names[i]); }
+    let names = ManagedVec<NameMatcher>.init(alloc);
+    for (i of 0..initial_names.len) { try names.push(initial_names[i]); }
 
-    let funcs: std.ArrayListUnmanaged(FunctionSpan) = .empty;
-    defer funcs.deinit(alloc);
+    let funcs = ManagedVec<FunctionSpan>.init(alloc);
     for (ti of 0..tokens.items.len) {
         if (tokens.items[ti].kind == TokenKind.Ident && strEq(tokens.items[ti].text, "function")) {
             const already_async = ti > 0 && tokens.items[ti - 1].kind == TokenKind.Ident && strEq(tokens.items[ti - 1].text, "async");
@@ -190,7 +190,7 @@ pub fn degenerator(alloc: std.mem.Allocator, code: string, initial_names: []cons
                 if (close_p + 1 < tokens.items.len && tokens.items[close_p + 1].kind == TokenKind.Punct && strEq(tokens.items[close_p + 1].text, "{")) {
                     const body_start = close_p + 1;
                     const body_end = findMatchingPair(tokens.items, body_start, "{", "}");
-                    try funcs.append(alloc, FunctionSpan{
+                    try funcs.push(FunctionSpan{
                         kw_idx: @intCast(ti), name: name_str, body_start: body_start, body_end: body_end,
                         already_async: already_async, make_async: false,
                     });
@@ -208,7 +208,7 @@ pub fn degenerator(alloc: std.mem.Allocator, code: string, initial_names: []cons
                 const lhs = tokens.items[i - 1];
                 const rhs = tokens.items[i + 1];
                 if (lhs.kind == TokenKind.Ident && rhs.kind == TokenKind.Ident && checkName(rhs.text, names.items) && !checkName(lhs.text, names.items)) {
-                    try names.append(alloc, NameMatcher.exact(lhs.text));
+                    try names.push(NameMatcher.exact(lhs.text));
                 }
             }
         }
@@ -227,7 +227,7 @@ pub fn degenerator(alloc: std.mem.Allocator, code: string, initial_names: []cons
             if (should_degen) {
                 funcs.items[fi].make_async = true;
                 if (!checkName(funcs.items[fi].name, names.items)) {
-                    try names.append(alloc, NameMatcher.exact(funcs.items[fi].name));
+                    try names.push(NameMatcher.exact(funcs.items[fi].name));
                 }
             }
         }
@@ -235,11 +235,10 @@ pub fn degenerator(alloc: std.mem.Allocator, code: string, initial_names: []cons
     }
 
     // Pass 2: collect byte-offset insertions (`async ` and `await `)
-    let inserts: std.ArrayListUnmanaged(InsertEdit) = .empty;
-    defer inserts.deinit(alloc);
+    let inserts = ManagedVec<InsertEdit>.init(alloc);
     for (fi of 0..funcs.items.len) {
         if (funcs.items[fi].make_async && !funcs.items[fi].already_async) {
-            try inserts.append(alloc, InsertEdit{ pos: tokens.items[funcs.items[fi].kw_idx].start, text: "async " });
+            try inserts.push(InsertEdit{ pos: tokens.items[funcs.items[fi].kw_idx].start, text: "async " });
         }
     }
     for (k of 0..tokens.items.len) {
@@ -247,7 +246,7 @@ pub fn degenerator(alloc: std.mem.Allocator, code: string, initial_names: []cons
         if (tokens.items[ku].kind == TokenKind.Punct && strEq(tokens.items[ku].text, "(") && !isFunctionHeader(tokens.items, ku)) {
             if (callee := extractCalleeName(tokens.items, ku, &member_buf)) {
                 if (checkName(callee.name, names.items) && !isPrecededByAwait(tokens.items, ku)) {
-                    try inserts.append(alloc, InsertEdit{ pos: callee.start_pos, text: "await " });
+                    try inserts.push(InsertEdit{ pos: callee.start_pos, text: "await " });
                 }
             }
         }
@@ -264,21 +263,21 @@ pub fn degenerator(alloc: std.mem.Allocator, code: string, initial_names: []cons
         }
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let cursor: usize = 0;
     for (idx of 0..inserts.items.len) {
         const ins = inserts.items[idx];
-        if (ins.pos > cursor) { try out.appendSlice(alloc, code[cursor..ins.pos]); }
-        try out.appendSlice(alloc, ins.text);
+        if (ins.pos > cursor) { try out.appendSlice(code[cursor..ins.pos]); }
+        try out.appendSlice(ins.text);
         cursor = ins.pos;
     }
-    if (cursor < code.len) { try out.appendSlice(alloc, code[cursor..code.len]); }
-    return out.toOwnedSlice(alloc);
+    if (cursor < code.len) { try out.appendSlice(code[cursor..code.len]); }
+    return out.toOwnedSlice();
 }
 
 pub fn degeneratorStrings(alloc: std.mem.Allocator, code: string, names: []const string): ![]u8 {
-    let matchers = try alloc.alloc(NameMatcher, names.len);
-    defer alloc.free(matchers);
+    let matchers = try unsafe { alloc.alloc(NameMatcher, names.len) };
+    defer { unsafe { alloc.free(matchers); } }
     for (i of 0..names.len) { matchers[i] = NameMatcher.exact(names[i]); }
     return degenerator(alloc, code, matchers);
 }
@@ -298,19 +297,19 @@ pub struct CompiledFunction {
     pub fn toString(): string { return _.compiled; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.compiled);
-        for (i of 0.._.sandbox_keys.len) { alloc.free(_.sandbox_keys[i]); }
-        alloc.free(_.sandbox_keys);
+        unsafe { alloc.free(_.compiled); }
+        for (i of 0.._.sandbox_keys.len) { unsafe { alloc.free(_.sandbox_keys[i]); } }
+        unsafe { alloc.free(_.sandbox_keys); }
     }
 }
 
 pub fn compile(alloc: std.mem.Allocator, code: string, return_name: string, opts: CompileOptions): !CompiledFunction {
     if (return_name.len == 0) { return DegeneratorError.MissingReturnFunction; }
     const compiled = try degenerator(alloc, code, opts.names);
-    let keys = try alloc.alloc([]u8, opts.sandbox_names.len);
+    let keys = try unsafe { alloc.alloc([]u8, opts.sandbox_names.len) };
     for (i of 0..opts.sandbox_names.len) {
         const sname = opts.sandbox_names[i];
-        let full = try alloc.alloc(u8, SANDBOX_FUNCTION_PREFIX.len + sname.len);
+        let full = try unsafe { alloc.alloc(u8, SANDBOX_FUNCTION_PREFIX.len + sname.len) };
         @memcpy(full[0..SANDBOX_FUNCTION_PREFIX.len], SANDBOX_FUNCTION_PREFIX);
         @memcpy(full[SANDBOX_FUNCTION_PREFIX.len..full.len], sname);
         keys[i] = full;

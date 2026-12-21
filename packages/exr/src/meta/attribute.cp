@@ -75,7 +75,7 @@ pub struct Text {
     /// Create an owned copy of `s` using `allocator`.
     pub static fn fromSlice(allocator: std.mem.Allocator, s: []const u8): Text ! ExrError {
         if (s.len == 0) return Text.empty();
-        const buf = allocator.alloc(u8, s.len) catch return ExrError.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, s.len) } catch return ExrError.OutOfMemory;
         @memcpy(buf, s);
         return Text { bytes: buf, owned_buf: buf };
     }
@@ -156,7 +156,7 @@ pub struct Text {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (buf := _.owned_buf) {
             if (buf.len > 0) {
-                allocator.free(buf);
+                unsafe { allocator.free(buf); }
             }
         }
         _.bytes = &[];
@@ -174,7 +174,7 @@ pub struct TextVector {
 
     pub fn clone(allocator: std.mem.Allocator): TextVector ! ExrError {
         if (_.items.len == 0) return TextVector.empty();
-        let out = allocator.alloc(Text, _.items.len) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(Text, _.items.len) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < _.items.len) : (i += 1) {
             out[i] = _.items[i].clone(allocator) catch |e| {
@@ -182,7 +182,7 @@ pub struct TextVector {
                 while (j < i) : (j += 1) {
                     out[j].deinit(allocator);
                 }
-                allocator.free(out);
+                unsafe { allocator.free(out); }
                 return e;
             };
         }
@@ -195,7 +195,7 @@ pub struct TextVector {
             while (i < _.items.len) : (i += 1) {
                 _.items[i].deinit(allocator);
             }
-            allocator.free(_.items);
+            unsafe { allocator.free(_.items); }
         }
         _.items = &[];
     }
@@ -514,7 +514,7 @@ pub struct ChannelList {
     /// and precomputing `bytes_per_pixel` and `uniform_sample_type`.
     pub static fn new(allocator: std.mem.Allocator, channels: []const ChannelDescription): ChannelList ! ExrError {
         if (channels.len == 0) return ChannelList.empty();
-        let out = allocator.alloc(ChannelDescription, channels.len) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(ChannelDescription, channels.len) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < channels.len) : (i += 1) {
             out[i] = channels[i].clone(allocator) catch |e| {
@@ -522,7 +522,7 @@ pub struct ChannelList {
                 while (j < i) : (j += 1) {
                     out[j].deinit(allocator);
                 }
-                allocator.free(out);
+                unsafe { allocator.free(out); }
                 return e;
             };
         }
@@ -654,7 +654,7 @@ pub struct ChannelList {
             while (i < _.list.len) : (i += 1) {
                 _.list[i].deinit(allocator);
             }
-            allocator.free(_.list);
+            unsafe { allocator.free(_.list); }
         }
         _.list = &[];
         _.bytes_per_pixel = 0;
@@ -1006,14 +1006,14 @@ pub struct Preview {
         if (_.pixel_data.len == 0) {
             return Preview { size: _.size, pixel_data: &.{} };
         }
-        const buf = allocator.alloc(u8, _.pixel_data.len) catch return ExrError.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, _.pixel_data.len) } catch return ExrError.OutOfMemory;
         @memcpy(buf, _.pixel_data);
         return Preview { size: _.size, pixel_data: buf };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.pixel_data.len > 0) {
-            allocator.free(_.pixel_data);
+            unsafe { allocator.free(_.pixel_data); }
         }
         _.pixel_data = &[];
         _.size = Vec2Usize.zero();
@@ -1110,7 +1110,7 @@ pub struct CustomBytes {
         if (_.bytes.len == 0) {
             return CustomBytes { type_name: tn, bytes: &[] };
         }
-        const b = allocator.alloc(u8, _.bytes.len) catch {
+        const b = unsafe { allocator.alloc(u8, _.bytes.len) } catch {
             let tn_mut = tn;
             tn_mut.deinit(allocator);
             return ExrError.OutOfMemory;
@@ -1122,7 +1122,7 @@ pub struct CustomBytes {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.type_name.deinit(allocator);
         if (_.bytes.len > 0) {
-            allocator.free(_.bytes);
+            unsafe { allocator.free(_.bytes); }
         }
         _.bytes = &[];
     }

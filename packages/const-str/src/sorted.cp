@@ -5,21 +5,21 @@ import { compare, cmpIgnoreAsciiCase, equal } from "./bytes.cp";
 
 /// Returns a newly allocated slice containing `items` sorted lexicographically ascending (`const_str::sorted!`).
 pub fn sortedStrings(allocator: std.mem.Allocator, items: []const []const u8): ([][]const u8)! {
-    let out = try allocator.dupe([]const u8, items);
+    let out = try unsafe { allocator.dupe([]const u8, items) };
     sortSliceAsc(out);
     return out;
 }
 
 /// Returns a newly allocated slice containing `items` sorted lexicographically descending.
 pub fn sortedStringsDesc(allocator: std.mem.Allocator, items: []const []const u8): ([][]const u8)! {
-    let out = try allocator.dupe([]const u8, items);
+    let out = try unsafe { allocator.dupe([]const u8, items) };
     sortSliceDesc(out);
     return out;
 }
 
 /// Returns a newly allocated slice containing `items` sorted ignoring ASCII case.
 pub fn sortedStringsIgnoreCase(allocator: std.mem.Allocator, items: []const []const u8): ([][]const u8)! {
-    let out = try allocator.dupe([]const u8, items);
+    let out = try unsafe { allocator.dupe([]const u8, items) };
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
         const key = out[i];
@@ -73,7 +73,7 @@ pub fn isSortedStrings(items: []const []const u8): bool {
 /// Returns a sorted, deduplicated slice of strings.
 pub fn sortedUniqueStrings(allocator: std.mem.Allocator, items: []const []const u8): ([][]const u8)! {
     const sorted = try sortedStrings(allocator, items);
-    defer allocator.free(sorted);
+    defer { unsafe { allocator.free(sorted); } }
     let out = std.ArrayList([]const u8).empty;
     errdefer out.deinit(allocator);
     for (s of sorted) {
@@ -121,7 +121,7 @@ pub fn maxString(items: []const []const u8): ([]const u8)? {
 
 /// Sorts bytes in ascending order into a newly allocated buffer.
 pub fn sortedBytes(allocator: std.mem.Allocator, bytes: []const u8): ([]u8)! {
-    let out = try allocator.dupe(u8, bytes);
+    let out = try unsafe { allocator.dupe(u8, bytes) };
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
         const key = out[i];
@@ -137,7 +137,7 @@ pub fn sortedBytes(allocator: std.mem.Allocator, bytes: []const u8): ([]u8)! {
 
 /// Chains two string slices into a single newly allocated slice (`const_str::chain!`).
 pub fn chainSlices(allocator: std.mem.Allocator, a: []const []const u8, b: []const []const u8): ([][]const u8)! {
-    let out = try allocator.alloc([]const u8, a.len + b.len);
+    let out = try unsafe { allocator.alloc([]const u8, a.len + b.len) };
     for (i of 0..a.len) out[i] = a[i];
     for (i of 0..b.len) out[a.len + i] = b[i];
     return out;

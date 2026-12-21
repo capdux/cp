@@ -3,6 +3,8 @@
 // (`src/bidiMapper/modules/network/NetworkUtils.js` + `src/utils/urlHelpers.js`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import { parseBidiUrl, defaultPortForProtocol } from "./utils_core.cp";
 
@@ -45,35 +47,33 @@ fn charsEqual(a: u8, b: u8, ci: bool): bool {
 
 /// Escape special URLPattern characters (`*`, `?`, `:`, `(`, `)`, `{`, `}`, `\`).
 pub fn escapeUrlPatternChars(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
         if (ch == '*' || ch == '?' || ch == ':' || ch == '(' || ch == ')' || ch == '{' || ch == '}' || ch == '\\') {
-            try out.append(alloc, '\\');
+            try out.appendByte('\\');
         }
-        try out.append(alloc, ch);
+        try out.appendByte(ch);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Unescape backslash-escaped URLPattern characters (`NetworkUtils.js` `unescapeURLPattern`).
 pub fn unescapeUrlPatternChars(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '\\' && i + 1 < input.len) {
-            try out.append(alloc, input[i + 1]);
+            try out.appendByte(input[i + 1]);
             i += 2;
         } else {
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Compiled structured URL pattern with wildcard support per component.

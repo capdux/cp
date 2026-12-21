@@ -5,6 +5,8 @@
 // Mirrors npm/msw@3.0.10 src/core/handlers/request-handler.ts, src/http/http-handler.ts,
 // src/http/http.ts, src/core/utils/execute-handlers.ts.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     eqIgnoreCase,
     trim,
@@ -203,9 +205,9 @@ pub struct HttpHandlerInfo {
     path_label: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.header.len > 0) alloc.free(_.header);
-        if (_.method_label.len > 0) alloc.free(_.method_label);
-        if (_.path_label.len > 0) alloc.free(_.path_label);
+        if (_.header.len > 0) unsafe { alloc.free(_.header); }
+        if (_.method_label.len > 0) unsafe { alloc.free(_.method_label); }
+        if (_.path_label.len > 0) unsafe { alloc.free(_.path_label); }
         _.header = "";
         _.method_label = "";
         _.path_label = "";
@@ -214,9 +216,9 @@ pub struct HttpHandlerInfo {
     pub fn clone(alloc: std.mem.Allocator): HttpHandlerInfo! {
         let out = HttpHandlerInfo {};
         errdefer out.deinit(alloc);
-        if (_.header.len > 0) out.header = try alloc.dupe(u8, _.header);
-        if (_.method_label.len > 0) out.method_label = try alloc.dupe(u8, _.method_label);
-        if (_.path_label.len > 0) out.path_label = try alloc.dupe(u8, _.path_label);
+        if (_.header.len > 0) out.header = try unsafe { alloc.dupe(u8, _.header) };
+        if (_.method_label.len > 0) out.method_label = try unsafe { alloc.dupe(u8, _.method_label) };
+        if (_.path_label.len > 0) out.path_label = try unsafe { alloc.dupe(u8, _.path_label) };
         return out;
     }
 }
@@ -237,8 +239,8 @@ pub struct HandlerExecutionResult {
     log_entry: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.handler_header.len > 0) alloc.free(_.handler_header);
-        if (_.log_entry.len > 0) alloc.free(_.log_entry);
+        if (_.handler_header.len > 0) unsafe { alloc.free(_.handler_header); }
+        if (_.log_entry.len > 0) unsafe { alloc.free(_.log_entry); }
         if (r := _.response) {
             let owned = r;
             owned.deinit(alloc);
@@ -259,9 +261,9 @@ pub struct RequestHandlerBase {
     warning_message: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.header.len > 0) alloc.free(_.header);
-        if (_.warning_message.len > 0) alloc.free(_.warning_message);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.header.len > 0) unsafe { alloc.free(_.header); }
+        if (_.warning_message.len > 0) unsafe { alloc.free(_.warning_message); }
         _.id = "";
         _.header = "";
         _.warning_message = "";
@@ -273,9 +275,9 @@ pub struct RequestHandlerBase {
             once: _.once,
         };
         errdefer out.deinit(alloc);
-        if (_.id.len > 0) out.id = try alloc.dupe(u8, _.id);
-        if (_.header.len > 0) out.header = try alloc.dupe(u8, _.header);
-        if (_.warning_message.len > 0) out.warning_message = try alloc.dupe(u8, _.warning_message);
+        if (_.id.len > 0) out.id = try unsafe { alloc.dupe(u8, _.id) };
+        if (_.header.len > 0) out.header = try unsafe { alloc.dupe(u8, _.header) };
+        if (_.warning_message.len > 0) out.warning_message = try unsafe { alloc.dupe(u8, _.warning_message) };
         return out;
     }
 
@@ -325,29 +327,29 @@ pub struct HttpHandler {
     ): HttpHandler! {
         const opts = options ?? RequestHandlerOptions {};
         const id = try nextHttpHandlerId(alloc);
-        errdefer alloc.free(id);
+        errdefer { unsafe { alloc.free(id); } }
 
-        const m_label = try alloc.dupe(u8, method.asStr());
-        errdefer alloc.free(m_label);
-        const p_label = try alloc.dupe(u8, path_pattern);
-        errdefer alloc.free(p_label);
+        const m_label = try unsafe { alloc.dupe(u8, method.asStr()) };
+        errdefer { unsafe { alloc.free(m_label); } }
+        const p_label = try unsafe { alloc.dupe(u8, path_pattern) };
+        errdefer { unsafe { alloc.free(p_label); } }
         const hdr = try std.fmt.allocPrint(alloc, "{s} {s}", .{ method.asStr(), path_pattern });
-        errdefer alloc.free(hdr);
-        const hdr_copy = try alloc.dupe(u8, hdr);
-        errdefer alloc.free(hdr_copy);
-        const pat_dup = try alloc.dupe(u8, path_pattern);
-        errdefer alloc.free(pat_dup);
+        errdefer { unsafe { alloc.free(hdr); } }
+        const hdr_copy = try unsafe { alloc.dupe(u8, hdr) };
+        errdefer { unsafe { alloc.free(hdr_copy); } }
+        const pat_dup = try unsafe { alloc.dupe(u8, path_pattern) };
+        errdefer { unsafe { alloc.free(pat_dup); } }
 
         let warning: []u8 = "";
         const clean = try getCleanUrlString(alloc, path_pattern);
-        defer alloc.free(clean);
+        defer { unsafe { alloc.free(clean); } }
         if (!bytesEq(clean, path_pattern)) {
             const raw_warn = try std.fmt.allocPrint(
                 alloc,
                 "Found a redundant usage of query parameters in the request handler URL for \"{s} {s}\".",
                 .{ method.asStr(), path_pattern },
             );
-            defer alloc.free(raw_warn);
+            defer { unsafe { alloc.free(raw_warn); } }
             warning = try formatMswMessage(alloc, raw_warn);
         }
 
@@ -384,16 +386,16 @@ pub struct HttpHandler {
     ): HttpHandler! {
         const opts = options ?? RequestHandlerOptions {};
         const id = try nextHttpHandlerId(alloc);
-        errdefer alloc.free(id);
+        errdefer { unsafe { alloc.free(id); } }
 
         const rx = try SimpleRegex.compile(alloc, regex_pattern, ignore_case);
-        const m_label = try alloc.dupe(u8, method.asStr());
-        errdefer alloc.free(m_label);
+        const m_label = try unsafe { alloc.dupe(u8, method.asStr()) };
+        errdefer { unsafe { alloc.free(m_label); } }
         const p_label = try std.fmt.allocPrint(alloc, "/{s}/", .{ regex_pattern });
-        errdefer alloc.free(p_label);
+        errdefer { unsafe { alloc.free(p_label); } }
         const hdr = try std.fmt.allocPrint(alloc, "{s} /{s}/", .{ method.asStr(), regex_pattern });
-        errdefer alloc.free(hdr);
-        const hdr_copy = try alloc.dupe(u8, hdr);
+        errdefer { unsafe { alloc.free(hdr); } }
+        const hdr_copy = try unsafe { alloc.dupe(u8, hdr) };
 
         return HttpHandler {
             base: RequestHandlerBase {
@@ -427,15 +429,15 @@ pub struct HttpHandler {
     ): HttpHandler! {
         const opts = options ?? RequestHandlerOptions {};
         const id = try nextHttpHandlerId(alloc);
-        errdefer alloc.free(id);
+        errdefer { unsafe { alloc.free(id); } }
 
-        const m_label = try alloc.dupe(u8, method.asStr());
-        errdefer alloc.free(m_label);
-        const p_label = try alloc.dupe(u8, "[custom predicate]");
-        errdefer alloc.free(p_label);
+        const m_label = try unsafe { alloc.dupe(u8, method.asStr()) };
+        errdefer { unsafe { alloc.free(m_label); } }
+        const p_label = try unsafe { alloc.dupe(u8, "[custom predicate]") };
+        errdefer { unsafe { alloc.free(p_label); } }
         const hdr = try std.fmt.allocPrint(alloc, "{s} [custom predicate]", .{ method.asStr() });
-        errdefer alloc.free(hdr);
-        const hdr_copy = try alloc.dupe(u8, hdr);
+        errdefer { unsafe { alloc.free(hdr); } }
+        const hdr_copy = try unsafe { alloc.dupe(u8, hdr) };
 
         return HttpHandler {
             base: RequestHandlerBase {
@@ -463,7 +465,7 @@ pub struct HttpHandler {
         _.base.deinit(alloc);
         _.info.deinit(alloc);
         _.method_matcher.deinit(alloc);
-        if (_.path_pattern.len > 0) alloc.free(_.path_pattern);
+        if (_.path_pattern.len > 0) unsafe { alloc.free(_.path_pattern); }
         if (rx := _.path_regex) {
             let owned = rx;
             owned.deinit(alloc);
@@ -478,7 +480,7 @@ pub struct HttpHandler {
             info: try _.info.clone(alloc),
             method_matcher: try _.method_matcher.clone(alloc),
             predicate_kind: _.predicate_kind,
-            path_pattern: if (_.path_pattern.len > 0) try alloc.dupe(u8, _.path_pattern) else "",
+            path_pattern: if (_.path_pattern.len > 0) try unsafe { alloc.dupe(u8, _.path_pattern) } else "",
             path_regex: null,
             custom_predicate: _.custom_predicate,
             resolver: _.resolver,
@@ -614,7 +616,7 @@ pub struct HttpHandler {
 
         let result = HandlerExecutionResult {
             matched: true,
-            handler_header: try alloc.dupe(u8, _.info.header),
+            handler_header: try unsafe { alloc.dupe(u8, _.info.header) },
             response: maybe_res,
             is_passthrough: false,
             log_entry: "",
@@ -640,35 +642,34 @@ pub struct HttpHandler {
         context: ResponseResolutionContext,
     ): ([]u8)! {
         const ts = try formatTimestamp(alloc, context.epoch_ms, false);
-        defer alloc.free(ts);
+        defer { unsafe { alloc.free(ts); } }
         const pub_url = try toPublicUrl(alloc, request.url, context.base_url);
-        defer alloc.free(pub_url);
+        defer { unsafe { alloc.free(pub_url); } }
         const status_color = getStatusCodeColor(response.status);
         const preview = try formatResponseBodyPreview(alloc, response, 120);
-        defer alloc.free(preview);
+        defer { unsafe { alloc.free(preview); } }
 
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, "[MSW] ");
-        try buf.appendSlice(alloc, ts);
-        try buf.append(alloc, ' ');
-        try buf.appendSlice(alloc, request.method);
-        try buf.append(alloc, ' ');
-        try buf.appendSlice(alloc, pub_url);
-        try buf.appendSlice(alloc, " (");
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice("[MSW] ");
+        try buf.appendSlice(ts);
+        try buf.appendByte(' ');
+        try buf.appendSlice(request.method);
+        try buf.appendByte(' ');
+        try buf.appendSlice(pub_url);
+        try buf.appendSlice(" (");
         try appendUint(alloc, *buf, response.status);
         if (response.status_text.len > 0) {
-            try buf.append(alloc, ' ');
-            try buf.appendSlice(alloc, response.status_text);
+            try buf.appendByte(' ');
+            try buf.appendSlice(response.status_text);
         }
-        try buf.appendSlice(alloc, ") [color=");
-        try buf.appendSlice(alloc, status_color);
-        try buf.append(alloc, ']');
+        try buf.appendSlice(") [color=");
+        try buf.appendSlice(status_color);
+        try buf.appendByte(']');
         if (preview.len > 0) {
-            try buf.appendSlice(alloc, " body=");
-            try buf.appendSlice(alloc, preview);
+            try buf.appendSlice(" body=");
+            try buf.appendSlice(preview);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -811,10 +812,10 @@ pub struct SerializedRequestLog {
     body_preview: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.method.len > 0) alloc.free(_.method);
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.headers_wire.len > 0) alloc.free(_.headers_wire);
-        if (_.body_preview.len > 0) alloc.free(_.body_preview);
+        if (_.method.len > 0) unsafe { alloc.free(_.method); }
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.headers_wire.len > 0) unsafe { alloc.free(_.headers_wire); }
+        if (_.body_preview.len > 0) unsafe { alloc.free(_.body_preview); }
         _.method = "";
         _.url = "";
         _.headers_wire = "";
@@ -832,15 +833,15 @@ pub fn serializeRequestForLog(
     let out = SerializedRequestLog {};
     errdefer out.deinit(alloc);
 
-    out.method = try alloc.dupe(u8, request.method);
-    out.url = try alloc.dupe(u8, request.url);
+    out.method = try unsafe { alloc.dupe(u8, request.method) };
+    out.url = try unsafe { alloc.dupe(u8, request.url) };
     out.headers_wire = try request.headers.formatWire(alloc);
 
     const limit = if (max_body_len == 0) 256 else max_body_len;
     if (request.body.len <= limit) {
-        out.body_preview = if (request.body.len > 0) try alloc.dupe(u8, request.body) else "";
+        out.body_preview = if (request.body.len > 0) try unsafe { alloc.dupe(u8, request.body) } else "";
     } else {
-        let preview = try alloc.alloc(u8, limit + 3);
+        let preview = try unsafe { alloc.alloc(u8, limit + 3) };
         std.mem.copyForwards(u8, preview[0..limit], request.body[0..limit]);
         preview[limit] = '.';
         preview[limit + 1] = '.';
@@ -858,9 +859,9 @@ pub struct SerializedResponseLog {
     body_preview: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.status_text.len > 0) alloc.free(_.status_text);
-        if (_.headers_wire.len > 0) alloc.free(_.headers_wire);
-        if (_.body_preview.len > 0) alloc.free(_.body_preview);
+        if (_.status_text.len > 0) unsafe { alloc.free(_.status_text); }
+        if (_.headers_wire.len > 0) unsafe { alloc.free(_.headers_wire); }
+        if (_.body_preview.len > 0) unsafe { alloc.free(_.body_preview); }
         _.status_text = "";
         _.headers_wire = "";
         _.body_preview = "";
@@ -879,7 +880,7 @@ pub fn serializeResponseForLog(
     };
     errdefer out.deinit(alloc);
 
-    out.status_text = if (response.status_text.len > 0) try alloc.dupe(u8, response.status_text) else "";
+    out.status_text = if (response.status_text.len > 0) try unsafe { alloc.dupe(u8, response.status_text) } else "";
     out.headers_wire = try response.headers.formatWire(alloc);
     const limit = if (max_body_len == 0) 256 else max_body_len;
     out.body_preview = try formatResponseBodyPreview(alloc, response, limit);

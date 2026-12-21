@@ -1,5 +1,7 @@
 // Source: npm/citty@0.2.2 (https://github.com/unjs/citty, MIT) | Upstream LOC: 425 -> CP LOC: 450 (105.9%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { toLowerByte, toUpperByte, startsWith, findByte } from "cap:ascii";
 
 pub const CLIError = error{
@@ -41,7 +43,7 @@ pub struct ParsedArgs {
         return ParsedArgs { alloc: alloc, positionals: std.ArrayList([]const u8).empty, entries: std.ArrayList(ParsedEntry).empty };
     }
     pub fn deinit(*_) {
-        for (i of 0.._.entries.items.len) _.alloc.free(_.entries.items[i].key);
+        for (i of 0.._.entries.items.len) unsafe { _.alloc.free(_.entries.items[i].key); }
         _.entries.deinit(_.alloc);
         _.positionals.deinit(_.alloc);
     }
@@ -54,7 +56,7 @@ pub struct ParsedArgs {
                 return;
             }
         }
-        try _.entries.append(_.alloc, ParsedEntry { key: try _.alloc.dupe(u8, key), is_bool: is_bool, bool_val: bval, str_val: sval });
+        try _.entries.append(_.alloc, ParsedEntry { key: try unsafe { _.alloc.dupe(u8, key) }, is_bool: is_bool, bool_val: bval, str_val: sval });
     }
     pub fn setString(*_, key: []const u8, val: []const u8): !void { try _.setEntry(key, false, false, val); }
     pub fn setBool(*_, key: []const u8, val: bool): !void { try _.setEntry(key, true, val, ""); }
@@ -95,46 +97,44 @@ pub struct CommandDef {
 fn isSplitter(c: u8): bool { return c == '-' || c == '_' || c == '/' || c == '.'; }
 
 pub fn camelCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let cap_next = false;
     for (i of 0..input.len) {
         const c = input[i];
         if (isSplitter(c)) { if (out.items.len > 0) cap_next = true; continue; }
-        if (out.items.len == 0) try out.append(alloc, toLowerByte(c))
-        else if (cap_next) { try out.append(alloc, toUpperByte(c)); cap_next = false; }
-        else try out.append(alloc, c);
+        if (out.items.len == 0) try out.appendByte(toLowerByte(c))
+        else if (cap_next) { try out.appendByte(toUpperByte(c)); cap_next = false; }
+        else try out.appendByte(c);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn kebabCase(alloc: std.mem.Allocator, input: []const u8, joiner: u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..input.len) {
         const c = input[i];
-        if (isSplitter(c)) { if (out.items.len > 0 && out.items[out.items.len - 1] != joiner) try out.append(alloc, joiner); continue; }
+        if (isSplitter(c)) { if (out.items.len > 0 && out.items[out.items.len - 1] != joiner) try out.appendByte(joiner); continue; }
         if (c >= 'A' && c <= 'Z' && out.items.len > 0 && out.items[out.items.len - 1] != joiner) {
             const prev = input[i - 1];
-            if (!(prev >= 'A' && prev <= 'Z') && !isSplitter(prev)) try out.append(alloc, joiner);
+            if (!(prev >= 'A' && prev <= 'Z') && !isSplitter(prev)) try out.appendByte(joiner);
         }
-        try out.append(alloc, toLowerByte(c));
+        try out.appendByte(toLowerByte(c));
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn snakeCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 { return kebabCase(alloc, input, '_'); }
 
 fn findArgByFlag(alloc: std.mem.Allocator, flag_name: []const u8, args_def: []const ArgDef): usize? {
     const norm_flag = camelCase(alloc, flag_name) catch return null;
-    defer alloc.free(norm_flag);
+    defer { unsafe { alloc.free(norm_flag); } }
     for (i of 0..args_def.len) {
         const def = args_def[i];
         if (def.kind == .Positional) continue;
         if (std.mem.eql(u8, def.name, flag_name)) return i;
         const norm_def = camelCase(alloc, def.name) catch continue;
         const eq = std.mem.eql(u8, norm_def, norm_flag);
-        alloc.free(norm_def);
+        unsafe { alloc.free(norm_def); }
         if (eq) return i;
         for (j of 0..def.aliases.len) if (std.mem.eql(u8, def.aliases[j], flag_name)) return i;
     }
@@ -145,10 +145,10 @@ fn storeAliases(alloc: std.mem.Allocator, parsed: *ParsedArgs, def: ArgDef, is_b
     try parsed.setEntry(def.name, is_bool, bval, sval);
     for (j of 0..def.aliases.len) try parsed.setEntry(def.aliases[j], is_bool, bval, sval);
     const cc = try camelCase(alloc, def.name);
-    defer alloc.free(cc);
+    defer { unsafe { alloc.free(cc); } }
     if (!std.mem.eql(u8, cc, def.name)) try parsed.setEntry(cc, is_bool, bval, sval);
     const kc = try kebabCase(alloc, def.name, '-');
-    defer alloc.free(kc);
+    defer { unsafe { alloc.free(kc); } }
     if (!std.mem.eql(u8, kc, def.name)) try parsed.setEntry(kc, is_bool, bval, sval);
 }
 
@@ -258,45 +258,42 @@ fn appendStyled(alloc: std.mem.Allocator, out: *std.ArrayList(u8), text: []const
 pub fn formatLineColumns(alloc: std.mem.Allocator, left_cols: []const []const u8, right_cols: []const []const u8, prefix: []const u8): ![]u8 {
     let max_left: usize = 0;
     for (i of 0..left_cols.len) if (left_cols[i].len > max_left) max_left = left_cols[i].len;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..left_cols.len) {
-        if (i > 0) try out.append(alloc, '\n');
-        try out.appendSlice(alloc, prefix);
-        for (p of 0..(max_left - left_cols[i].len)) try out.append(alloc, ' ');
-        try out.appendSlice(alloc, left_cols[i]);
-        if (i < right_cols.len && right_cols[i].len > 0) { try out.appendSlice(alloc, "  "); try out.appendSlice(alloc, right_cols[i]); }
+        if (i > 0) try out.appendByte('\n');
+        try out.appendSlice(prefix);
+        for (p of 0..(max_left - left_cols[i].len)) try out.appendByte(' ');
+        try out.appendSlice(left_cols[i]);
+        if (i < right_cols.len && right_cols[i].len > 0) { try out.appendSlice("  "); try out.appendSlice(right_cols[i]); }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn renderValueHint(alloc: std.mem.Allocator, arg: ArgDef): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (arg.value_hint.len > 0) {
-        try out.appendSlice(alloc, "=<"); try out.appendSlice(alloc, arg.value_hint); try out.append(alloc, '>');
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("=<"); try out.appendSlice(arg.value_hint); try out.appendByte('>');
+        return try out.toOwnedSlice();
     }
-    if (arg.kind == .Positional || arg.kind == .Boolean) return try out.toOwnedSlice(alloc);
+    if (arg.kind == .Positional || arg.kind == .Boolean) return try out.toOwnedSlice();
     if (arg.kind == .Enum && arg.options.len > 0) {
-        try out.appendSlice(alloc, "=<");
-        for (i of 0..arg.options.len) { if (i > 0) try out.append(alloc, '|'); try out.appendSlice(alloc, arg.options[i]); }
-        try out.append(alloc, '>');
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("=<");
+        for (i of 0..arg.options.len) { if (i > 0) try out.appendByte('|'); try out.appendSlice(arg.options[i]); }
+        try out.appendByte('>');
+        return try out.toOwnedSlice();
     }
     const sc = try snakeCase(alloc, arg.name);
-    defer alloc.free(sc);
-    try out.appendSlice(alloc, "=<"); try out.appendSlice(alloc, sc); try out.append(alloc, '>');
-    return try out.toOwnedSlice(alloc);
+    defer { unsafe { alloc.free(sc); } }
+    try out.appendSlice("=<"); try out.appendSlice(sc); try out.appendByte('>');
+    return try out.toOwnedSlice();
 }
 
 pub fn renderUsage(alloc: std.mem.Allocator, cmd: *const CommandDef, parent: (*const CommandDef)?, use_color: bool): ![]u8 {
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(alloc);
-    let full_name = std.ArrayList(u8).empty;
-    defer full_name.deinit(alloc);
-    if (p := parent) if (p.meta.name.len > 0) { try full_name.appendSlice(alloc, p.meta.name); try full_name.append(alloc, ' '); }
-    try full_name.appendSlice(alloc, if (cmd.meta.name.len > 0) cmd.meta.name else "cli");
+    let full_name = OwnedBytes.init(alloc);
+    if (p := parent) if (p.meta.name.len > 0) { try full_name.appendSlice(p.meta.name); try full_name.appendByte(' '); }
+    try full_name.appendSlice(if (cmd.meta.name.len > 0) cmd.meta.name else "cli");
     const ver = if (cmd.meta.version.len > 0) cmd.meta.version else if (p := parent) p.meta.version else "";
     if (cmd.meta.description.len > 0) {
         try out.appendSlice(alloc, cmd.meta.description);
@@ -331,24 +328,24 @@ pub fn renderUsage(alloc: std.mem.Allocator, cmd: *const CommandDef, parent: (*c
     if (cmd.args.len > 0) {
         try out.appendSlice(alloc, "\nOPTIONS\n\n");
         let lefts = std.ArrayList([]const u8).empty;
-        defer { for (i of 0..lefts.items.len) alloc.free(lefts.items[i]); lefts.deinit(alloc); }
+        defer { for (i of 0..lefts.items.len) unsafe { alloc.free(lefts.items[i]); } lefts.deinit(alloc); }
         let rights = std.ArrayList([]const u8).empty;
         defer rights.deinit(alloc);
         for (i of 0..cmd.args.len) {
             const arg = cmd.args[i];
             if (arg.kind == .Positional) continue;
-            let label = std.ArrayList(u8).empty;
-            for (a of 0..arg.aliases.len) { try label.append(alloc, '-'); try label.appendSlice(alloc, arg.aliases[a]); try label.appendSlice(alloc, ", "); }
-            try label.appendSlice(alloc, "--"); try label.appendSlice(alloc, arg.name);
+            let label = OwnedBytes.init(alloc);
+            for (a of 0..arg.aliases.len) { try label.appendByte('-'); try label.appendSlice(arg.aliases[a]); try label.appendSlice(", "); }
+            try label.appendSlice("--"); try label.appendSlice(arg.name);
             const hint = try renderValueHint(alloc, arg);
-            defer alloc.free(hint);
-            try label.appendSlice(alloc, hint);
-            try lefts.append(alloc, try label.toOwnedSlice(alloc));
+            defer { unsafe { alloc.free(hint); } }
+            try label.appendSlice(hint);
+            try lefts.append(alloc, try label.toOwnedSlice());
             try rights.append(alloc, arg.description);
         }
         if (lefts.items.len > 0) {
             const cols = try formatLineColumns(alloc, lefts.items, rights.items, "  ");
-            defer alloc.free(cols);
+            defer { unsafe { alloc.free(cols); } }
             try out.appendSlice(alloc, cols); try out.append(alloc, '\n');
         }
     }
@@ -364,7 +361,7 @@ pub fn renderUsage(alloc: std.mem.Allocator, cmd: *const CommandDef, parent: (*c
             try rights.append(alloc, cmd.sub_commands[i].cmd.meta.description);
         }
         const cols = try formatLineColumns(alloc, lefts.items, rights.items, "  ");
-        defer alloc.free(cols);
+        defer { unsafe { alloc.free(cols); } }
         try out.appendSlice(alloc, cols); try out.append(alloc, '\n');
     }
     return try out.toOwnedSlice(alloc);
@@ -443,7 +440,7 @@ pub fn runMain(alloc: std.mem.Allocator, cmd: *const CommandDef, raw_args: []con
         const a = raw_args[0];
         if ((builtin.version_long && std.mem.eql(u8, a, "--version")) || (builtin.version_short && std.mem.eql(u8, a, "-v"))) {
             if (cmd.meta.version.len == 0) return CLIError.NoVersion;
-            return RunResult { exit_code: 0, output: try alloc.dupe(u8, cmd.meta.version) };
+            return RunResult { exit_code: 0, output: try unsafe { alloc.dupe(u8, cmd.meta.version) } };
         }
     }
     return RunResult { exit_code: try runCommand(alloc, cmd, raw_args, 0), output: null };

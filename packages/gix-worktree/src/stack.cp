@@ -2,6 +2,8 @@
 // Mirrors crates.io/gix-worktree/src/stack/{mod,delegate,platform}.rs.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { exists, isDirectory, mkdir, remove as fsRemove } from "cap:fs";
 import { isSymlinkPath } from "./lock.cp";
 import { Case } from "./sparse.cp";
@@ -34,8 +36,8 @@ pub struct Platform {
     is_dir: bool,
 
     pub fn deinit(*_) {
-        _.parent.alloc.free(_.relative_path);
-        _.parent.alloc.free(_.full_path);
+        unsafe { _.parent.alloc.free(_.relative_path); }
+        unsafe { _.parent.alloc.free(_.full_path); }
     }
 
     pub fn relativePath(): []const u8 {
@@ -93,7 +95,7 @@ pub struct Stack {
     ): !Stack {
         return Stack {
             alloc: alloc,
-            root_dir: try alloc.dupe(u8, worktree_root),
+            root_dir: try unsafe { alloc.dupe(u8, worktree_root) },
             state: state,
             case_mode: case_mode,
             reject_terminal_symlinks: false,
@@ -105,9 +107,9 @@ pub struct Stack {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.root_dir);
+        unsafe { _.alloc.free(_.root_dir); }
         _.state.deinit();
-        for (d of _.dir_stack.items) _.alloc.free(d);
+        for (d of _.dir_stack.items) unsafe { _.alloc.free(d); }
         _.dir_stack.deinit(_.alloc);
         for (*m of _.id_mappings.items) m.deinit(_.alloc);
         _.id_mappings.deinit(_.alloc);
@@ -116,8 +118,8 @@ pub struct Stack {
     /// Register a blob mapping (e.g. `.gitattributes` or `sub/.gitignore`) from an index/tree ODB.
     pub fn addIdMapping(*_, rel_path: []const u8, content: []const u8): !void {
         try _.id_mappings.append(_.alloc, PathBlobMapping {
-            path: try _.alloc.dupe(u8, rel_path),
-            content: try _.alloc.dupe(u8, content),
+            path: try unsafe { _.alloc.dupe(u8, rel_path) },
+            content: try unsafe { _.alloc.dupe(u8, content) },
         });
     }
 
@@ -141,15 +143,14 @@ pub struct Stack {
 
     /// Build the current relative directory string from `dir_stack` components.
     fn currentRelDir(*_, count: usize): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         let i: usize = 0;
         while (i < count) {
-            if (i > 0) try out.append(_.alloc, '/');
-            try out.appendSlice(_.alloc, _.dir_stack.items[i]);
+            if (i > 0) try out.appendByte('/');
+            try out.appendSlice(_.dir_stack.items[i]);
             i += 1;
         }
-        return out.toOwnedSlice(_.alloc);
+        return out.toOwnedSlice();
     }
 
     /// Push a directory layer into attributes/ignore states and optionally create it safely on disk.
@@ -157,7 +158,7 @@ pub struct Stack {
         _.statistics.delegate.push_directory += 1;
         if (create_dir && rel_dir.len > 0) {
             const full_dir = try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ _.root_dir, rel_dir });
-            defer _.alloc.free(full_dir);
+            defer { unsafe { _.alloc.free(full_dir); } }
             _.statistics.delegate.num_stat_calls += 1;
             if (isSymlinkPath(full_dir)) {
                 if (_.state.unlink_on_collision) {
@@ -208,15 +209,14 @@ pub struct Stack {
         }
 
         // Split `relative` into path components.
-        let comps = std.ArrayListUnmanaged([]const u8).empty;
-        defer comps.deinit(_.alloc);
+        let comps = ManagedVec<[]const u8>.init(_.alloc);
         let it = std.mem.splitScalar(u8, relative, '/');
         while (c := it.next()) {
             if (c.len == 0) continue;
             if (_.state.kind == StackStateKind.create_dir_and_attributes && !isValidPathComponent(c)) {
                 return error.InvalidPathComponent;
             }
-            try comps.append(_.alloc, c);
+            try comps.push(c);
         }
 
         const dir_count: usize = if (is_dir) comps.items.len else if (comps.items.len > 0) comps.items.len - 1 else 0;
@@ -231,7 +231,7 @@ pub struct Stack {
         // Pop diverged directories.
         while (_.dir_stack.items.len > common) {
             const popped = _.dir_stack.pop().?;
-            _.alloc.free(popped);
+            unsafe { _.alloc.free(popped); }
             _.popLayer();
         }
 
@@ -239,18 +239,18 @@ pub struct Stack {
         const should_create = _.state.kind == StackStateKind.create_dir_and_attributes;
         let idx: usize = common;
         while (idx < dir_count) {
-            try _.dir_stack.append(_.alloc, try _.alloc.dupe(u8, comps.items[idx]));
+            try _.dir_stack.append(_.alloc, try unsafe { _.alloc.dupe(u8, comps.items[idx]) });
             const rel_dir = try _.currentRelDir(_.dir_stack.items.len);
-            defer _.alloc.free(rel_dir);
+            defer { unsafe { _.alloc.free(rel_dir); } }
             try _.pushLayer(rel_dir, should_create);
             idx += 1;
         }
 
         const full_path = if (relative.len == 0)
-            try _.alloc.dupe(u8, _.root_dir)
+            try unsafe { _.alloc.dupe(u8, _.root_dir) }
         else
             try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ _.root_dir, relative });
-        errdefer _.alloc.free(full_path);
+        errdefer { unsafe { _.alloc.free(full_path); } }
 
         if (_.reject_terminal_symlinks && !is_dir && isSymlinkPath(full_path)) {
             return error.TerminalSymlinkRejected;
@@ -258,7 +258,7 @@ pub struct Stack {
 
         return Platform {
             parent: _,
-            relative_path: try _.alloc.dupe(u8, relative),
+            relative_path: try unsafe { _.alloc.dupe(u8, relative) },
             full_path: full_path,
             is_dir: is_dir,
         };

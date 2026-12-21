@@ -156,7 +156,7 @@ fn parseIntoTree(
             const start = pos;
             while (pos < len && src[pos] != '<') pos += 1;
             const decoded = try decodeHtmlEntities(alloc, src[start..pos]);
-            defer alloc.free(decoded);
+            defer { unsafe { alloc.free(decoded); } }
             if (decoded.len > 0) {
                 const parent_id = stack.items[stack.items.len - 1];
                 * = try tree.appendTextCoalesced(parent_id, decoded);
@@ -265,7 +265,7 @@ fn parseIntoTree(
             while (pos < len && isTagNameChar(src[pos])) pos += 1;
             const raw_tag = src[tstart..pos];
             const lower_tag = try allocAsciiLower(alloc, raw_tag);
-            defer alloc.free(lower_tag);
+            defer { unsafe { alloc.free(lower_tag); } }
 
             // Auto-close implicitly closed elements on top of stack
             while (stack.items.len > 1) {
@@ -327,7 +327,7 @@ fn parseIntoTree(
                     }
                 }
                 const decoded_val = try decodeHtmlEntities(alloc, aval_raw);
-                defer alloc.free(decoded_val);
+                defer { unsafe { alloc.free(decoded_val); } }
                 if (!el.hasAttr(aname)) {
                     try el.setAttr(alloc, aname, decoded_val);
                 }
@@ -359,7 +359,7 @@ fn parseIntoTree(
                 if (rend > rstart) {
                     if (std.mem.eql(u8, lower_tag, "textarea") || std.mem.eql(u8, lower_tag, "title")) {
                         const dec_raw = try decodeHtmlEntities(alloc, src[rstart..rend]);
-                        defer alloc.free(dec_raw);
+                        defer { unsafe { alloc.free(dec_raw); } }
                         * = try tree.appendTextCoalesced(elem_id, dec_raw);
                     } else {
                         * = try tree.appendTextCoalesced(elem_id, src[rstart..rend]);

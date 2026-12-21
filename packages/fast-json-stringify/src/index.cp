@@ -300,7 +300,7 @@ pub struct CompiledStringifier {
             for (sub of schema.all_of) {
                 merged = try mergeSchemas(alloc, merged, sub);
             }
-            let flat = try alloc.create(SchemaNode);
+            let flat = try unsafe { alloc.create(SchemaNode) };
             flat.* = merged.*;
             flat.all_of = &.{};
             return _.stringifyNode(alloc, out, val, flat, depth + 1);

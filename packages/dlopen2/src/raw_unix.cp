@@ -1,5 +1,7 @@
 // dlopen2::raw::unix — POSIX dlopen/dlsym/dlclose/dladdr bindings and flag utilities
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DlopenError, ErrorDetail, ErrorKind } from "./err.cp";
 import { RTLD_LAZY, RTLD_NOW, RTLD_LOCAL, RTLD_GLOBAL, RTLD_NODELETE, RTLD_NOLOAD, DlInfo, dlopen, dlsym, dlclose, dlerror, dladdr, clearDlError } from "./raw.cp";
 
@@ -80,14 +82,13 @@ pub struct UnixOpenFlags {
     }
 
     pub fn describe(allocator: std.mem.Allocator): ![]u8 {
-        let parts: std.ArrayList(u8) = .empty;
-        errdefer parts.deinit(allocator);
-        try parts.appendSlice(allocator, if (_.lazy) "RTLD_LAZY" else "RTLD_NOW");
-        try parts.appendSlice(allocator, if (_.global) "|RTLD_GLOBAL" else "|RTLD_LOCAL");
-        if (_.no_delete) try parts.appendSlice(allocator, "|RTLD_NODELETE");
-        if (_.no_load) try parts.appendSlice(allocator, "|RTLD_NOLOAD");
-        if (_.deep_bind) try parts.appendSlice(allocator, "|RTLD_DEEPBIND");
-        return try parts.toOwnedSlice(allocator);
+        let parts = OwnedBytes.init(allocator);
+        try parts.appendSlice(if (_.lazy) "RTLD_LAZY" else "RTLD_NOW");
+        try parts.appendSlice(if (_.global) "|RTLD_GLOBAL" else "|RTLD_LOCAL");
+        if (_.no_delete) try parts.appendSlice("|RTLD_NODELETE");
+        if (_.no_load) try parts.appendSlice("|RTLD_NOLOAD");
+        if (_.deep_bind) try parts.appendSlice("|RTLD_DEEPBIND");
+        return try parts.toOwnedSlice();
     }
 }
 
@@ -96,7 +97,7 @@ pub fn lastDlErrorAlloc(allocator: std.mem.Allocator): !(([]u8)?) {
     const raw = unsafe { dlerror() };
     if (ptr := raw) {
         const span = std.mem.span(ptr);
-        const dup = try allocator.dupe(u8, span);
+        const dup = try unsafe { allocator.dupe(u8, span) };
         return dup;
     }
     return null;
@@ -117,15 +118,15 @@ pub struct UnixLibraryHandle {
 
     pub static fn openWithFlags(allocator: std.mem.Allocator, path: []const u8, flags: UnixOpenFlags): !UnixLibraryHandle {
         try validateCString(path);
-        const c_path = try allocator.allocSentinel(u8, path.len, 0);
+        const c_path = try unsafe { allocator.allocSentinel(u8, path.len, 0) };
         @memcpy(c_path[0..path.len], path);
-        defer allocator.free(c_path);
+        defer { unsafe { allocator.free(c_path); } }
         clearDlError();
         const h = unsafe { dlopen(c_path.ptr, flags.toBitmask()) };
         if (h == null) {
             return DlopenError.OpeningLibraryError;
         }
-        const hint = try allocator.dupe(u8, path);
+        const hint = try unsafe { allocator.dupe(u8, path) };
         return .{
             .handle = h,
             .flags = flags,
@@ -149,9 +150,9 @@ pub struct UnixLibraryHandle {
     pub fn lookupRaw(allocator: std.mem.Allocator, symbol_name: []const u8): !((*anyopaque)?) {
         const h = _.handle orelse return DlopenError.LibraryAlreadyClosed;
         try validateCString(symbol_name);
-        const c_sym = try allocator.allocSentinel(u8, symbol_name.len, 0);
+        const c_sym = try unsafe { allocator.allocSentinel(u8, symbol_name.len, 0) };
         @memcpy(c_sym[0..symbol_name.len], symbol_name);
-        defer allocator.free(c_sym);
+        defer { unsafe { allocator.free(c_sym); } }
         clearDlError();
         const sym = unsafe { dlsym(h, c_sym.ptr) };
         if (sym == null) {
@@ -177,7 +178,7 @@ pub struct UnixLibraryHandle {
             const rc = unsafe { dlclose(h) };
             _.handle = null;
             if (hint := _.path_hint) {
-                allocator.free(hint);
+                unsafe { allocator.free(hint); }
                 _.path_hint = null;
             }
             if (rc != 0) {
@@ -185,7 +186,7 @@ pub struct UnixLibraryHandle {
             }
         } else {
             if (hint := _.path_hint) {
-                allocator.free(hint);
+                unsafe { allocator.free(hint); }
                 _.path_hint = null;
             }
         }
@@ -200,8 +201,8 @@ pub struct UnixAddressInfo {
     pub symbol_addr: (*const anyopaque)?,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.object_path);
-        if (sn := _.symbol_name) allocator.free(sn);
+        unsafe { allocator.free(_.object_path); }
+        if (sn := _.symbol_name) unsafe { allocator.free(sn); }
     }
 
     pub fn offsetFromBase(): usize {
@@ -226,12 +227,12 @@ pub fn obtainUnixAddressInfo(allocator: std.mem.Allocator, addr: *const anyopaqu
         return DlopenError.AddrNotMatchingDll;
     }
     const fname_slice: []const u8 = if (f := info.dli_fname) std.mem.span(f) else "";
-    const object_path = try allocator.dupe(u8, fname_slice);
-    errdefer allocator.free(object_path);
+    const object_path = try unsafe { allocator.dupe(u8, fname_slice) };
+    errdefer { unsafe { allocator.free(object_path); } }
 
     let sym_name_opt: ([]u8)? = null;
     if (sn := info.dli_sname) {
-        sym_name_opt = try allocator.dupe(u8, std.mem.span(sn));
+        sym_name_opt = try unsafe { allocator.dupe(u8, std.mem.span(sn)) };
     }
 
     return .{
@@ -246,7 +247,7 @@ pub fn obtainUnixAddressInfo(allocator: std.mem.Allocator, addr: *const anyopaqu
 pub fn makeUnixErrorDetail(allocator: std.mem.Allocator, kind: ErrorKind, fallback: []const u8): !ErrorDetail {
     const dl_msg = try lastDlErrorAlloc(allocator);
     if (msg := dl_msg) {
-        defer allocator.free(msg);
+        defer { unsafe { allocator.free(msg); } }
         return ErrorDetail.init(allocator, kind, msg);
     }
     return ErrorDetail.init(allocator, kind, fallback);
@@ -261,12 +262,12 @@ pub fn isExplicitUnixPath(path: []const u8): bool {
 pub fn buildUnixCandidateNames(allocator: std.mem.Allocator, base_name: []const u8, major_version: u32?): ![][]u8 {
     let list: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (it of list.items) allocator.free(it);
+        for (it of list.items) unsafe { allocator.free(it); }
         list.deinit(allocator);
     }
 
     if (isExplicitUnixPath(base_name)) {
-        try list.append(allocator, try allocator.dupe(u8, base_name));
+        try list.append(allocator, try unsafe { allocator.dupe(u8, base_name) });
         return try list.toOwnedSlice(allocator);
     }
 
@@ -280,7 +281,7 @@ pub fn buildUnixCandidateNames(allocator: std.mem.Allocator, base_name: []const 
     const plain = try std.fmt.allocPrint(allocator, "{s}{s}.so", .{ prefix, base_name });
     try list.append(allocator, plain);
     if (!has_prefix) {
-        try list.append(allocator, try allocator.dupe(u8, base_name));
+        try list.append(allocator, try unsafe { allocator.dupe(u8, base_name) });
     }
     return try list.toOwnedSlice(allocator);
 }

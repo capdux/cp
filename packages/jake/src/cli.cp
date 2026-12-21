@@ -5,14 +5,16 @@ import { checkVersionMismatch } from "./api.cp";
 import { absolutize } from "./file_utils.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct CliRunResult {
     pub exit_code: u8 = 0,
     pub stdout: []u8 = "",
     pub stderr: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.stdout.len > 0) allocator.free(_.stdout);
-        if (_.stderr.len > 0) allocator.free(_.stderr);
+        if (_.stdout.len > 0) unsafe { allocator.free(_.stdout); }
+        if (_.stderr.len > 0) unsafe { allocator.free(_.stderr); }
         _.stdout = "";
         _.stderr = "";
     }
@@ -26,25 +28,23 @@ pub fn runJakeCli(
     argv: []const []const u8,
     local_version: ([]const u8)?,
 ): !CliRunResult {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    let err_out = std.ArrayList(u8).empty;
-    errdefer err_out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    let err_out = OwnedBytes.init(allocator);
 
     if (lv := local_version) {
         if (warn_msg := try checkVersionMismatch(allocator, lv)) {
-            defer allocator.free(warn_msg);
-            try err_out.appendSlice(allocator, warn_msg);
-            try err_out.append(allocator, '\n');
+            defer { unsafe { allocator.free(warn_msg); } }
+            try err_out.appendSlice(warn_msg);
+            try err_out.appendByte('\n');
         }
     }
 
     jake.program.parseArgs(allocator, argv) catch {
-        try err_out.appendSlice(allocator, "jake aborted: invalid CLI arguments\n");
+        try err_out.appendSlice("jake aborted: invalid CLI arguments\n");
         return CliRunResult{
             exit_code: 1,
-            stdout: try out.toOwnedSlice(allocator),
-            stderr: try err_out.toOwnedSlice(allocator),
+            stdout: try out.toOwnedSlice(),
+            stderr: try err_out.toOwnedSlice(),
         };
     };
 
@@ -52,34 +52,34 @@ pub fn runJakeCli(
 
     if (jake.program.opts.version) {
         const ver = try jake.program.formatVersion(allocator);
-        defer allocator.free(ver);
-        try out.appendSlice(allocator, ver);
+        defer { unsafe { allocator.free(ver); } }
+        try out.appendSlice(ver);
         return CliRunResult{
             exit_code: 0,
-            stdout: try out.toOwnedSlice(allocator),
-            stderr: try err_out.toOwnedSlice(allocator),
+            stdout: try out.toOwnedSlice(),
+            stderr: try err_out.toOwnedSlice(),
         };
     }
 
     if (jake.program.opts.help) {
         const help = try jake.program.formatHelp(allocator);
-        defer allocator.free(help);
-        try out.appendSlice(allocator, help);
+        defer { unsafe { allocator.free(help); } }
+        try out.appendSlice(help);
         return CliRunResult{
             exit_code: 0,
-            stdout: try out.toOwnedSlice(allocator),
-            stderr: try err_out.toOwnedSlice(allocator),
+            stdout: try out.toOwnedSlice(),
+            stderr: try err_out.toOwnedSlice(),
         };
     }
 
     if (jake.program.opts.list_tasks) {
         const list = try jake.formatTaskDescriptions(allocator, jake.program.opts.tasks_filter);
-        defer allocator.free(list);
-        try out.appendSlice(allocator, list);
+        defer { unsafe { allocator.free(list); } }
+        try out.appendSlice(list);
         return CliRunResult{
             exit_code: 0,
-            stdout: try out.toOwnedSlice(allocator),
-            stderr: try err_out.toOwnedSlice(allocator),
+            stdout: try out.toOwnedSlice(),
+            stderr: try err_out.toOwnedSlice(),
         };
     }
 
@@ -87,20 +87,20 @@ pub fn runJakeCli(
     for (tname of jake.program.task_names.items) {
         jake.invoke(allocator, tname) catch e => {
             const msg = try formatJakeError(allocator, tname, @errorName(e), jake.program.opts.trace);
-            defer allocator.free(msg);
-            try err_out.appendSlice(allocator, msg);
+            defer { unsafe { allocator.free(msg); } }
+            try err_out.appendSlice(msg);
             return CliRunResult{
                 exit_code: 1,
-                stdout: try out.toOwnedSlice(allocator),
-                stderr: try err_out.toOwnedSlice(allocator),
+                stdout: try out.toOwnedSlice(),
+                stderr: try err_out.toOwnedSlice(),
             };
         };
     }
 
     return CliRunResult{
         exit_code: 0,
-        stdout: try out.toOwnedSlice(allocator),
-        stderr: try err_out.toOwnedSlice(allocator),
+        stdout: try out.toOwnedSlice(),
+        stderr: try err_out.toOwnedSlice(),
     };
 }
 
@@ -130,13 +130,13 @@ pub fn resolveWorkingDirectory(
     cwd: []const u8,
     dir_opt: []const u8,
 ): ![]u8 {
-    if (dir_opt.len == 0) return try allocator.dupe(u8, cwd);
+    if (dir_opt.len == 0) return try unsafe { allocator.dupe(u8, cwd) };
     return try absolutize(allocator, dir_opt, cwd);
 }
 
 /// Collect all registered task full names from a `Jake` instance (for autocompletion).
 pub fn collectTaskNames(allocator: std.mem.Allocator, jake: *const Jake): ![][]const u8 {
-    let names = try allocator.alloc([]const u8, jake.tasks.items.len);
+    let names = try unsafe { allocator.alloc([]const u8, jake.tasks.items.len) };
     for (i of 0..jake.tasks.items.len) {
         const idx = @as(usize, @intCast(i));
         names[idx] = jake.tasks.items[idx].full_name;
@@ -220,14 +220,13 @@ pub fn collectJakeStats(jake: *const Jake): JakeSummaryStats {
 
 /// Summarize a `Loader` discovery state for diagnostics.
 pub fn formatLoaderSummary(allocator: std.mem.Allocator, loader: *const Loader): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const head = try std.fmt.allocPrint(allocator, "cwd={s} loaded={d}", .{ loader.cwd, loader.loaded_files.items.len });
-    defer allocator.free(head);
-    try out.appendSlice(allocator, head);
+    defer { unsafe { allocator.free(head); } }
+    try out.appendSlice(head);
     for (f of loader.loaded_files.items) {
-        try out.appendSlice(allocator, " ");
-        try out.appendSlice(allocator, f);
+        try out.appendSlice(" ");
+        try out.appendSlice(f);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

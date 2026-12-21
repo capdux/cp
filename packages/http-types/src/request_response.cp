@@ -38,7 +38,7 @@ pub struct Request {
 
     /// Create a new `Request` with the given `Method` and URL string (`Request::new`).
     pub static fn init(allocator: std.mem.Allocator, m: Method, url_in: []const u8): !Request {
-        const u = try allocator.dupe(u8, url_in);
+        const u = try unsafe { allocator.dupe(u8, url_in) };
         return Request {
             method_val: m,
             url_str: u,
@@ -90,12 +90,12 @@ pub struct Request {
 
     /// Release all memory owned by this `Request`.
     pub fn deinit(*_) {
-        _.allocator.free(_.url_str);
+        unsafe { _.allocator.free(_.url_str); }
         _.headers.deinit();
         _.body.deinit();
         _.extensions.deinit();
-        if (_.peer_addr_str != null) _.allocator.free(_.peer_addr_str.?);
-        if (_.local_addr_str != null) _.allocator.free(_.local_addr_str.?);
+        if (_.peer_addr_str != null) unsafe { _.allocator.free(_.peer_addr_str.?); }
+        if (_.local_addr_str != null) unsafe { _.allocator.free(_.local_addr_str.?); }
     }
 
     pub fn method(): Method {
@@ -111,8 +111,8 @@ pub struct Request {
     }
 
     pub fn setUrl(*_, new_url: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, new_url);
-        _.allocator.free(_.url_str);
+        const dup = try unsafe { _.allocator.dupe(u8, new_url) };
+        unsafe { _.allocator.free(_.url_str); }
         _.url_str = dup;
     }
 
@@ -158,7 +158,7 @@ pub struct Request {
     /// Set the `Content-Type` header from a `Mime`.
     pub fn setContentType(*_, mime: Mime): !void {
         const s = try mime.toString(_.allocator);
-        defer _.allocator.free(s);
+        defer { unsafe { _.allocator.free(s); } }
         * = try _.headers.insert(CONTENT_TYPE, s);
     }
 
@@ -174,7 +174,7 @@ pub struct Request {
         _.body = new_body;
         if (_.body.mime_type != null) {
             const ms = try _.body.mime_type.?.toString(_.allocator);
-            defer _.allocator.free(ms);
+            defer { unsafe { _.allocator.free(ms); } }
             * = try _.headers.insert(CONTENT_TYPE, ms);
         }
         if (_.body.known_len != null) {
@@ -231,8 +231,8 @@ pub struct Request {
     }
 
     pub fn setPeerAddr(*_, addr: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, addr);
-        if (_.peer_addr_str != null) _.allocator.free(_.peer_addr_str.?);
+        const dup = try unsafe { _.allocator.dupe(u8, addr) };
+        if (_.peer_addr_str != null) unsafe { _.allocator.free(_.peer_addr_str.?); }
         _.peer_addr_str = dup;
     }
 
@@ -242,8 +242,8 @@ pub struct Request {
     }
 
     pub fn setLocalAddr(*_, addr: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, addr);
-        if (_.local_addr_str != null) _.allocator.free(_.local_addr_str.?);
+        const dup = try unsafe { _.allocator.dupe(u8, addr) };
+        if (_.local_addr_str != null) unsafe { _.allocator.free(_.local_addr_str.?); }
         _.local_addr_str = dup;
     }
 
@@ -400,7 +400,7 @@ pub struct Response {
 
     pub fn setContentType(*_, mime: Mime): !void {
         const s = try mime.toString(_.allocator);
-        defer _.allocator.free(s);
+        defer { unsafe { _.allocator.free(s); } }
         * = try _.headers.insert(CONTENT_TYPE, s);
     }
 
@@ -409,7 +409,7 @@ pub struct Response {
         _.body = new_body;
         if (_.body.mime_type != null) {
             const ms = try _.body.mime_type.?.toString(_.allocator);
-            defer _.allocator.free(ms);
+            defer { unsafe { _.allocator.free(ms); } }
             * = try _.headers.insert(CONTENT_TYPE, ms);
         }
         if (_.body.known_len != null) {

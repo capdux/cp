@@ -83,16 +83,16 @@ pub struct EnvMap {
 
     pub fn deinit(*_) {
         for (e of _.entries.items) {
-            _.allocator.free(e.key);
-            _.allocator.free(e.val);
+            unsafe { _.allocator.free(e.key); }
+            unsafe { _.allocator.free(e.val); }
         }
         _.entries.deinit(_.allocator);
     }
 
     pub fn clear(*_) {
         for (e of _.entries.items) {
-            _.allocator.free(e.key);
-            _.allocator.free(e.val);
+            unsafe { _.allocator.free(e.key); }
+            unsafe { _.allocator.free(e.val); }
         }
         _.entries.clearRetainingCapacity();
     }
@@ -120,23 +120,23 @@ pub struct EnvMap {
 
     pub fn set(*_, name: []const u8, val: []const u8): !void {
         if (idx := _.findIndex(name)) {
-            const new_val = try _.allocator.dupe(u8, val);
-            _.allocator.free(_.entries.items[idx].val);
+            const new_val = try unsafe { _.allocator.dupe(u8, val) };
+            unsafe { _.allocator.free(_.entries.items[idx].val); }
             _.entries.items[idx].val = new_val;
             return;
         }
-        const k = try _.allocator.dupe(u8, name);
-        errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, val);
-        errdefer _.allocator.free(v);
+        const k = try unsafe { _.allocator.dupe(u8, name) };
+        errdefer { unsafe { _.allocator.free(k); } }
+        const v = try unsafe { _.allocator.dupe(u8, val) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.entries.append(_.allocator, EnvEntry { key: k, val: v });
     }
 
     pub fn remove(*_, name: []const u8): bool {
         if (idx := _.findIndex(name)) {
             const old = _.entries.orderedRemove(idx);
-            _.allocator.free(old.key);
-            _.allocator.free(old.val);
+            unsafe { _.allocator.free(old.key); }
+            unsafe { _.allocator.free(old.val); }
             return true;
         }
         return false;
@@ -155,11 +155,11 @@ pub struct EnvMap {
     pub fn toPosixEnvp(allocator: std.mem.Allocator): !std.ArrayListUnmanaged([:0]u8) {
         let out = std.ArrayListUnmanaged([:0]u8).empty;
         errdefer {
-            for (s of out.items) allocator.free(s);
+            for (s of out.items) unsafe { allocator.free(s); }
             out.deinit(allocator);
         }
         for (e of _.entries.items) {
-            let line = try allocator.allocSentinel(u8, e.key.len + 1 + e.val.len, 0);
+            let line = try unsafe { allocator.allocSentinel(u8, e.key.len + 1 + e.val.len, 0) };
             std.mem.copyForwards(u8, line[0..e.key.len], e.key);
             line[e.key.len] = '=';
             std.mem.copyForwards(u8, line[e.key.len + 1 .. e.key.len + 1 + e.val.len], e.val);
@@ -172,15 +172,15 @@ pub struct EnvMap {
 /// Normalize a relative executable path containing a path separator by prepending `./`
 /// so `execvp` resolves it relative to `cwd` instead of searching `PATH`.
 pub fn dotifyRelativeExePath(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
-    if (path.len == 0) return try allocator.dupe(u8, path);
+    if (path.len == 0) return try unsafe { allocator.dupe(u8, path) };
     if (path[0] == '/' or path[0] == '.') {
-        return try allocator.dupe(u8, path);
+        return try unsafe { allocator.dupe(u8, path) };
     }
     const has_sep = std.mem.indexOfScalar(u8, path, '/') != null;
     if (!has_sep) {
-        return try allocator.dupe(u8, path);
+        return try unsafe { allocator.dupe(u8, path) };
     }
-    let out = try allocator.alloc(u8, path.len + 2);
+    let out = try unsafe { allocator.alloc(u8, path.len + 2) };
     out[0] = '.';
     out[1] = '/';
     std.mem.copyForwards(u8, out[2..], path);
@@ -190,17 +190,17 @@ pub fn dotifyRelativeExePath(allocator: std.mem.Allocator, path: []const u8): ![
 /// Canonicalize an executable name when a custom working directory (`dir`) is configured.
 /// Matches `duct::canonicalize_exe_path_for_dir`.
 pub fn canonicalizeExePathForDir(allocator: std.mem.Allocator, exe_name: []const u8, dir: ([]const u8)?): ![]u8 {
-    if (exe_name.len == 0) return try allocator.dupe(u8, exe_name);
-    if (exe_name[0] == '/') return try allocator.dupe(u8, exe_name);
+    if (exe_name.len == 0) return try unsafe { allocator.dupe(u8, exe_name) };
+    if (exe_name[0] == '/') return try unsafe { allocator.dupe(u8, exe_name) };
     const has_sep = std.mem.indexOfScalar(u8, exe_name, '/') != null;
     if (!has_sep) {
-        return try allocator.dupe(u8, exe_name);
+        return try unsafe { allocator.dupe(u8, exe_name) };
     }
     if (d := dir) {
         if (d.len > 0) {
             const need_slash = d[d.len - 1] != '/';
             const total = d.len + (if (need_slash) @as(usize, 1) else @as(usize, 0)) + exe_name.len;
-            let out = try allocator.alloc(u8, total);
+            let out = try unsafe { allocator.alloc(u8, total) };
             std.mem.copyForwards(u8, out[0..d.len], d);
             let pos = d.len;
             if (need_slash) {

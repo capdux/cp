@@ -32,10 +32,10 @@ pub struct HttpParser {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.method.len > 0) alloc.free(_.method);
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.version.len > 0) alloc.free(_.version);
-        if (_.status_message.len > 0) alloc.free(_.status_message);
+        if (_.method.len > 0) unsafe { alloc.free(_.method); }
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.version.len > 0) unsafe { alloc.free(_.version); }
+        if (_.status_message.len > 0) unsafe { alloc.free(_.status_message); }
         _.headers.deinit(alloc);
         _.body.deinit(alloc);
         _.raw_buf.deinit(alloc);
@@ -109,9 +109,9 @@ pub struct HttpParser {
             _.parse_err = HttpParseError.malformed_start_line;
             return false;
         };
-        _.method = try alloc.dupe(u8, line[0..sp1]);
-        _.url = try alloc.dupe(u8, after1[0..sp2]);
-        _.version = try alloc.dupe(u8, after1[sp2 + 1..after1.len]);
+        _.method = try unsafe { alloc.dupe(u8, line[0..sp1]) };
+        _.url = try unsafe { alloc.dupe(u8, after1[0..sp2]) };
+        _.version = try unsafe { alloc.dupe(u8, after1[sp2 + 1..after1.len]) };
         return true;
     }
 
@@ -120,7 +120,7 @@ pub struct HttpParser {
             _.parse_err = HttpParseError.malformed_start_line;
             return false;
         };
-        _.version = try alloc.dupe(u8, line[0..sp1]);
+        _.version = try unsafe { alloc.dupe(u8, line[0..sp1]) };
         const after1 = trim(line[sp1 + 1..line.len]);
         let code_end: usize = 0;
         while (code_end < after1.len && after1[code_end] >= '0' && after1[code_end] <= '9') {
@@ -135,7 +135,7 @@ pub struct HttpParser {
             return false;
         };
         const msg_raw = if (code_end < after1.len) trim(after1[code_end..after1.len]) else "";
-        _.status_message = try alloc.dupe(u8, msg_raw);
+        _.status_message = try unsafe { alloc.dupe(u8, msg_raw) };
         return true;
     }
 

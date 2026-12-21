@@ -2,6 +2,8 @@
 // Complements `minijinja@3.1.0/src/compiler/ast.rs` Debug/Display formatting.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { appendReprString } from "../value/value_ops.cp";
 import {
     AstArena,
@@ -108,14 +110,13 @@ fn measureExprDepth(arena: *const AstArena, expr_id: ExprId, cur: usize): usize 
 
 /// Formats an entire parsed `AstArena` as an indented debug tree string.
 pub fn formatAstTreeAlloc(alloc: std.mem.Allocator, arena: *const AstArena): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (arena.root_stmt != NO_NODE) {
         writeStmtTree(alloc, arena, arena.root_stmt, *out, 0)?;
     } else if (arena.root_expr != NO_NODE) {
         writeExprTree(alloc, arena, arena.root_expr, *out, 0)?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn writePad(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize)! {

@@ -2,6 +2,8 @@
 // Faithful port of chumsky@0.14.2 src/debug.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SimpleSpan } from "./span.cp";
 
 /// Kind of grammar node represented in a `DebugInfo` tree.
@@ -76,10 +78,9 @@ pub struct DebugNode {
 
     /// Render this grammar node as an EBNF string.
     fn toEbnf(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         try _.writeEbnf(alloc, *out, 0);
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     fn writeEbnf(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize)! {
@@ -268,14 +269,13 @@ pub struct DebugTrace {
 
     /// Format the recorded trace as an indented call tree.
     fn format(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.events.items.len) : (i += 1) {
             const ev = _.events.items[i];
             let d: usize = 0;
             while (d < ev.depth) : (d += 1) {
-                try out.appendSlice(alloc, "  ");
+                try out.appendSlice("  ");
             }
             const tag_str: string = switch (ev.kind) {
                 .Enter => "->",
@@ -286,6 +286,6 @@ pub struct DebugTrace {
             };
             try out.print(alloc, "{s} [{d}] {s} @{d}\n", .{ tag_str, ev.parser_id, ev.name, ev.offset });
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

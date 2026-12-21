@@ -80,7 +80,7 @@ pub struct LzSpeculation {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (s := _.saved) {
             if (s.len > 0) {
-                allocator.free(s);
+                unsafe { allocator.free(s); }
             }
         }
         _.saved = null;
@@ -153,7 +153,7 @@ pub struct LzDecoder {
         preset_dict: ([]const u8)?,
     ): !LzDecoder {
         const effective_size: usize = if (dict_size == 0) DICT_SIZE_MIN as usize else dict_size;
-        const empty_buf = allocator.alloc(u8, 0) catch return LzmaErrorSet.OutOfMemory;
+        const empty_buf = unsafe { allocator.alloc(u8, 0) } catch return LzmaErrorSet.OutOfMemory;
         let lz = LzDecoder {
             allocator: allocator,
             buf: empty_buf,
@@ -184,7 +184,7 @@ pub struct LzDecoder {
     /// Releases the ring-buffer allocation.
     pub fn deinit(*_) {
         if (_.buf.len > 0) {
-            _.allocator.free(_.buf);
+            unsafe { _.allocator.free(_.buf); }
             _.buf = _.buf[0..0];
         }
         _.start = 0;
@@ -233,11 +233,11 @@ pub struct LzDecoder {
         }
         const old_len = _.buf.len;
         if (old_len == 0) {
-            const mem = _.allocator.alloc(u8, target) catch return LzmaErrorSet.OutOfMemory;
+            const mem = unsafe { _.allocator.alloc(u8, target) } catch return LzmaErrorSet.OutOfMemory;
             @memset(mem, 0);
             _.buf = mem;
         } else {
-            const mem = _.allocator.realloc(_.buf, target) catch return LzmaErrorSet.OutOfMemory;
+            const mem = unsafe { _.allocator.realloc(_.buf, target) } catch return LzmaErrorSet.OutOfMemory;
             @memset(mem[old_len..target], 0);
             _.buf = mem;
         }
@@ -651,7 +651,7 @@ pub struct LzDecoder {
 
         if (_.full == _.buf_size and end > _.pos) {
             const backup_len = end - _.pos;
-            const saved_buf = _.allocator.alloc(u8, backup_len) catch return LzmaErrorSet.OutOfMemory;
+            const saved_buf = unsafe { _.allocator.alloc(u8, backup_len) } catch return LzmaErrorSet.OutOfMemory;
             @memcpy(saved_buf, _.buf[_.pos..end]);
             spec.saved = saved_buf;
         }
@@ -778,8 +778,8 @@ pub struct LzDecoder {
     /// Flushes all unflushed bytes into a newly allocated owned slice.
     pub fn flushAllAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
         const copy_size: usize = if (_.pos > _.start) _.pos - _.start else 0;
-        const out = allocator.alloc(u8, copy_size) catch return LzmaErrorSet.OutOfMemory;
-        errdefer allocator.free(out);
+        const out = unsafe { allocator.alloc(u8, copy_size) } catch return LzmaErrorSet.OutOfMemory;
+        errdefer { unsafe { allocator.free(out); } }
         * = try _.flush(out, 0);
         return out;
     }
@@ -817,7 +817,7 @@ pub struct LzDecoder {
     /// Useful for chaining a preset dictionary into a subsequent decoder.
     pub fn copyHistoryAlloc(allocator: std.mem.Allocator, max_bytes: usize): ![]u8 {
         const total: usize = if (max_bytes < _.full) max_bytes else _.full;
-        const out = allocator.alloc(u8, total) catch return LzmaErrorSet.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, total) } catch return LzmaErrorSet.OutOfMemory;
         if (total == 0) return out;
 
         if (total <= _.pos) {

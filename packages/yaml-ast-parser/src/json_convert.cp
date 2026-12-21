@@ -1,5 +1,7 @@
 // YAML AST to JSON converter & diagnostic formatter for yaml-ast-parser (Apache-2.0).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { YAMLNode, Kind } from "./ast.cp";
 import { YAMLException } from "./mark.cp";
 import { ScalarType, determineScalarType, parseYamlBoolean, parseYamlInteger, parseYamlFloat } from "./scalar_inference.cp";
@@ -48,7 +50,7 @@ fn writeJsonEscapedString(allocator: std.mem.Allocator, out: *std.ArrayList(u8),
             try out.appendSlice(allocator, "\\f");
         } else if (c < 0x20) {
             const esc = try std.fmt.allocPrint(allocator, "\\u00{x:0>2}", .{ c });
-            defer allocator.free(esc);
+            defer { unsafe { allocator.free(esc); } }
             try out.appendSlice(allocator, esc);
         } else {
             try out.append(allocator, c);
@@ -77,7 +79,7 @@ fn writeScalarAsJson(allocator: std.mem.Allocator, out: *std.ArrayList(u8), node
             const maybe_v: i64? = parseYamlInteger(node.value) catch null;
             if (v := maybe_v) {
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{ v });
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             } else {
                 try writeJsonEscapedString(allocator, out, node.value);
@@ -90,7 +92,7 @@ fn writeScalarAsJson(allocator: std.mem.Allocator, out: *std.ArrayList(u8), node
                     try out.appendSlice(allocator, "null");
                 } else {
                     const s = try std.fmt.allocPrint(allocator, "{d}", .{ f });
-                    defer allocator.free(s);
+                    defer { unsafe { allocator.free(s); } }
                     try out.appendSlice(allocator, s);
                 }
             } else {
@@ -232,13 +234,12 @@ pub fn formatAstErrors(allocator: std.mem.Allocator, root: &YAMLNode, compact: b
     defer errs.deinit(allocator);
     try root.collectErrors(allocator, &errs);
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..errs.items.len) {
-        if (i > 0) try out.append(allocator, '\n');
+        if (i > 0) try out.appendByte('\n');
         const msg = try errs.items[i].toString(allocator, compact);
-        defer allocator.free(msg);
-        try out.appendSlice(allocator, msg);
+        defer { unsafe { allocator.free(msg); } }
+        try out.appendSlice(msg);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

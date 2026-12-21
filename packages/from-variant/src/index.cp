@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const FromVariantError = error{
     NotAnEnum,
     VariantMustBeSingleTuple,
@@ -49,8 +51,7 @@ pub fn isIgnoredAttr(attr_str: []const u8): bool {
 
 /// Generate `impl From<T> for Enum` blocks for every non-ignored single-field tuple variant.
 pub fn deriveFromVariant(allocator: std.mem.Allocator, spec: EnumSpec): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < spec.variants.len) {
@@ -63,15 +64,15 @@ pub fn deriveFromVariant(allocator: std.mem.Allocator, spec: EnumSpec): ![]u8 {
             return FromVariantError.VariantMustBeSingleTuple;
         }
         const vty = v.field_types[0];
-        if (out.items.len > 0) try out.appendSlice(allocator, "\n\n");
+        if (out.items.len > 0) try out.appendSlice("\n\n");
         const block = try std.fmt.allocPrint(
             allocator,
             "impl{s} From<{s}> for {s}{s} {{\n    fn from(v: {s}) -> Self {{\n        {s}::{s}(v)\n    }}\n}}",
             .{ spec.generics, vty, spec.ident, spec.generics, vty, spec.ident, v.name },
         );
-        defer allocator.free(block);
-        try out.appendSlice(allocator, block);
+        defer { unsafe { allocator.free(block); } }
+        try out.appendSlice(block);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

@@ -1,6 +1,8 @@
 // High-level string slicing, case-insensitive search, indentation, hashing, and pattern matching utilities.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     asciiToLower,
     equal,
@@ -127,19 +129,18 @@ pub struct WordsIter {
 
 /// Indents every non-empty line in `s` with `prefix`.
 pub fn indentLines(allocator: std.mem.Allocator, s: []const u8, prefix: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let it = LinesIter.init(s);
     let first = true;
     while (line := it.next()) {
-        if (!first) try out.append(allocator, '\n');
+        if (!first) try out.appendByte('\n');
         first = false;
         if (line.len > 0) {
-            try out.appendSlice(allocator, prefix);
-            try out.appendSlice(allocator, line);
+            try out.appendSlice(prefix);
+            try out.appendSlice(line);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Removes the smallest common leading indentation from all non-empty lines in `s`.
@@ -159,18 +160,17 @@ pub fn dedentLines(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     }
     const strip_n = min_indent orelse 0;
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let it2 = LinesIter.init(s);
     let first = true;
     while (line := it2.next()) {
-        if (!first) try out.append(allocator, '\n');
+        if (!first) try out.appendByte('\n');
         first = false;
         if (line.len > strip_n) {
-            try out.appendSlice(allocator, line[strip_n..]);
+            try out.appendSlice(line[strip_n..]);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Computes the 64-bit FNV-1a hash of a byte slice (deterministic compile-time & runtime hash).
@@ -216,10 +216,10 @@ pub fn hammingDistance(a: []const u8, b: []const u8): usize? {
 pub fn levenshteinDistance(allocator: std.mem.Allocator, a: []const u8, b: []const u8): (usize)! {
     if (a.len == 0) return b.len;
     if (b.len == 0) return a.len;
-    let prev = try allocator.alloc(usize, b.len + 1);
-    defer allocator.free(prev);
-    let curr = try allocator.alloc(usize, b.len + 1);
-    defer allocator.free(curr);
+    let prev = try unsafe { allocator.alloc(usize, b.len + 1) };
+    defer { unsafe { allocator.free(prev); } }
+    let curr = try unsafe { allocator.alloc(usize, b.len + 1) };
+    defer { unsafe { allocator.free(curr); } }
 
     for (j of 0..(b.len + 1)) prev[j] = j;
     for (i of 0..a.len) {
@@ -280,26 +280,25 @@ pub fn isAsciiIdentifier(s: []const u8): bool {
 
 /// Wraps text to lines of at most `max_width` bytes on ASCII word boundaries.
 pub fn wrapText(allocator: std.mem.Allocator, text: []const u8, max_width: usize): ([]u8)! {
-    if (max_width == 0) return allocator.dupe(u8, text);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    if (max_width == 0) return unsafe { allocator.dupe(u8, text) };
+    let out = OwnedBytes.init(allocator);
     let it = WordsIter.init(text);
     let line_len: usize = 0;
     while (word := it.next()) {
         if (line_len == 0) {
-            try out.appendSlice(allocator, word);
+            try out.appendSlice(word);
             line_len = word.len;
         } else if (line_len + 1 + word.len <= max_width) {
-            try out.append(allocator, ' ');
-            try out.appendSlice(allocator, word);
+            try out.appendByte(' ');
+            try out.appendSlice(word);
             line_len += 1 + word.len;
         } else {
-            try out.append(allocator, '\n');
-            try out.appendSlice(allocator, word);
+            try out.appendByte('\n');
+            try out.appendSlice(word);
             line_len = word.len;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Counts occurrences of a single byte `b` in `s`.

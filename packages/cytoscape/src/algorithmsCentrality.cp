@@ -1,6 +1,8 @@
 // Cytoscape Centrality Algorithms: Degree, Closeness, Betweenness (Brandes), PageRank, HITS, and Eigenvector Centrality
 // Ported from cytoscape/src/collection/algorithms/{degree-centrality, closeness-centrality, betweenness-centrality, page-rank}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { EdgeWeightFn, defaultEdgeWeight, dijkstra, DijkstraOptions } from "./algorithmsShortestPath.cp";
@@ -29,7 +31,7 @@ pub struct DegreeCentralityNormalizedResult {
     pub maxOutdegree: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.scores.len > 0) allocator.free(_.scores);
+        if (_.scores.len > 0) unsafe { allocator.free(_.scores); }
     }
 
     pub fn degreeOf(nodeIdx: usize): f64 {
@@ -97,7 +99,7 @@ pub fn degreeCentralityNormalized(
     opts: DegreeCentralityOptions,
 ): !DegreeCentralityNormalizedResult {
     const n = store.elements.items.len;
-    let scores = try allocator.alloc(DegreeCentralityScore, n);
+    let scores = try unsafe { allocator.alloc(DegreeCentralityScore, n) };
     @memset(scores, DegreeCentralityScore{});
 
     let maxD: f64 = 0.0;
@@ -170,7 +172,7 @@ pub struct ClosenessNormalizedResult {
     pub maxVal: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.raw.len > 0) allocator.free(_.raw);
+        if (_.raw.len > 0) unsafe { allocator.free(_.raw); }
     }
 
     pub fn closeness(nodeIdx: usize): f64 {
@@ -191,7 +193,7 @@ pub fn closenessCentralityNormalized(
     opts: ClosenessOptions,
 ): !ClosenessNormalizedResult {
     const n = store.elements.items.len;
-    let raw = try allocator.alloc(f64, n);
+    let raw = try unsafe { allocator.alloc(f64, n) };
     @memset(raw, 0.0);
     let maxVal: f64 = 0.0;
 
@@ -218,7 +220,7 @@ pub struct BetweennessResult {
     pub minScore: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.scores.len > 0) allocator.free(_.scores);
+        if (_.scores.len > 0) unsafe { allocator.free(_.scores); }
     }
 
     pub fn betweenness(nodeIdx: usize): f64 {
@@ -241,38 +243,35 @@ pub fn betweennessCentrality(
     opts: BetweennessOptions,
 ): !BetweennessResult {
     const n = store.elements.items.len;
-    let cb = try allocator.alloc(f64, n);
-    errdefer allocator.free(cb);
+    let cb = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(cb); } }
     @memset(cb, 0.0);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
-    let stack = std.ArrayListUnmanaged(usize).empty;
-    defer stack.deinit(allocator);
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let stack = ManagedVec<usize>.init(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
-    let sigma = try allocator.alloc(f64, n);
-    defer allocator.free(sigma);
-    let distArr = try allocator.alloc(i64, n);
-    defer allocator.free(distArr);
-    let delta = try allocator.alloc(f64, n);
-    defer allocator.free(delta);
+    let sigma = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(sigma); } }
+    let distArr = try unsafe { allocator.alloc(i64, n) };
+    defer { unsafe { allocator.free(distArr); } }
+    let delta = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(delta); } }
 
-    let preds = try allocator.alloc(std.ArrayListUnmanaged(usize), n);
+    let preds = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), n) };
     defer {
         let piFree: usize = 0;
         while (piFree < preds.len) {
             preds[piFree].deinit(allocator);
             piFree += 1;
         }
-        allocator.free(preds);
+        unsafe { allocator.free(preds); }
     }
     let pi: usize = 0;
     while (pi < n) {
@@ -291,13 +290,13 @@ pub fn betweennessCentrality(
         }
         sigma[s] = 1.0;
         distArr[s] = 0;
-        try queue.append(allocator, s);
+        try queue.push(s);
 
         let head: usize = 0;
         while (head < queue.items.len) {
             const v = queue.items[head];
             head += 1;
-            try stack.append(allocator, v);
+            try stack.push(v);
 
             for (eIdx of store.elements.items[v].incidentEdges.items) {
                 const edge = &store.elements.items[eIdx];
@@ -308,7 +307,7 @@ pub fn betweennessCentrality(
 
                 if (distArr[w] < 0) {
                     distArr[w] = distArr[v] + 1;
-                    try queue.append(allocator, w);
+                    try queue.push(w);
                 }
                 if (distArr[w] == distArr[v] + 1) {
                     sigma[w] += sigma[v];
@@ -363,7 +362,7 @@ pub struct PageRankResult {
     pub iterationsRun: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.ranks.len > 0) allocator.free(_.ranks);
+        if (_.ranks.len > 0) unsafe { allocator.free(_.ranks); }
     }
 
     pub fn rank(nodeIdx: usize): f64 {
@@ -379,15 +378,14 @@ pub fn pageRank(
     opts: PageRankOptions,
 ): !PageRankResult {
     const totalElems = store.elements.items.len;
-    let ranks = try allocator.alloc(f64, totalElems);
-    errdefer allocator.free(ranks);
+    let ranks = try unsafe { allocator.alloc(f64, totalElems) };
+    errdefer { unsafe { allocator.free(ranks); } }
     @memset(ranks, 0.0);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < totalElems && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
@@ -395,8 +393,8 @@ pub fn pageRank(
     if (numNodes == 0) return PageRankResult{ ranks: ranks, iterationsRun: 0 };
 
     const invN = 1.0 / @as(f64, @floatFromInt(numNodes));
-    let outDeg = try allocator.alloc(f64, totalElems);
-    defer allocator.free(outDeg);
+    let outDeg = try unsafe { allocator.alloc(f64, totalElems) };
+    defer { unsafe { allocator.free(outDeg); } }
     @memset(outDeg, 0.0);
 
     for (u of nodes.items) {
@@ -412,8 +410,8 @@ pub fn pageRank(
         outDeg[u] = d;
     }
 
-    let nextRanks = try allocator.alloc(f64, totalElems);
-    defer allocator.free(nextRanks);
+    let nextRanks = try unsafe { allocator.alloc(f64, totalElems) };
+    defer { unsafe { allocator.free(nextRanks); } }
 
     const dFactor = opts.dampingFactor;
     const base = (1.0 - dFactor) * invN;
@@ -466,8 +464,8 @@ pub struct HitsResult {
     pub iterationsRun: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.hubs.len > 0) allocator.free(_.hubs);
-        if (_.authorities.len > 0) allocator.free(_.authorities);
+        if (_.hubs.len > 0) unsafe { allocator.free(_.hubs); }
+        if (_.authorities.len > 0) unsafe { allocator.free(_.authorities); }
     }
 
     pub fn hub(nodeIdx: usize): f64 {
@@ -489,28 +487,27 @@ pub fn hits(
     tol: f64,
 ): !HitsResult {
     const n = store.elements.items.len;
-    let h = try allocator.alloc(f64, n);
-    errdefer allocator.free(h);
-    let a = try allocator.alloc(f64, n);
-    errdefer allocator.free(a);
+    let h = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(h); } }
+    let a = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(a); } }
     @memset(h, 0.0);
     @memset(a, 0.0);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
             h[idx] = 1.0;
             a[idx] = 1.0;
         }
     }
     if (nodes.items.len == 0) return HitsResult{ hubs: h, authorities: a, iterationsRun: 0 };
 
-    let nextA = try allocator.alloc(f64, n);
-    defer allocator.free(nextA);
-    let nextH = try allocator.alloc(f64, n);
-    defer allocator.free(nextH);
+    let nextA = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(nextA); } }
+    let nextH = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(nextH); } }
 
     let iter: usize = 0;
     while (iter < maxIter) {

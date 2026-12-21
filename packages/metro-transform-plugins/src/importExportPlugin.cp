@@ -3,6 +3,8 @@
 // with Metro importDefault/importAll helpers, __esModule marker, and optional require.resolve.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Expr,
     ExprKind,
@@ -75,16 +77,11 @@ pub fn importExportPlugin(
     opts: ImportExportOptions,
 ): !ImportExportResult {
     let res = ImportExportResult{};
-    let import_stmts = std.ArrayList(*Stmt).empty;
-    defer import_stmts.deinit(allocator);
-    let body_stmts = std.ArrayList(*Stmt).empty;
-    defer body_stmts.deinit(allocator);
-    let export_named = std.ArrayList(ExportNamedEntry).empty;
-    defer export_named.deinit(allocator);
-    let export_default = std.ArrayList(ExportDefaultEntry).empty;
-    defer export_default.deinit(allocator);
-    let export_all = std.ArrayList(ExportAllEntry).empty;
-    defer export_all.deinit(allocator);
+    let import_stmts = ManagedVec<*Stmt>.init(allocator);
+    let body_stmts = ManagedVec<*Stmt>.init(allocator);
+    let export_named = ManagedVec<ExportNamedEntry>.init(allocator);
+    let export_default = ManagedVec<ExportDefaultEntry>.init(allocator);
+    let export_all = ManagedVec<ExportAllEntry>.init(allocator);
 
     for (stmt of program.body.items) {
         if (stmt.kind == StmtKind.Removed) continue;
@@ -95,11 +92,11 @@ pub fn importExportPlugin(
             StmtKind.ImportDecl => {
                 res.imports_lowered += 1;
                 const mod_arg = try formatModuleArg(allocator, stmt.source, opts.resolve);
-                defer allocator.free(mod_arg);
+                defer { unsafe { allocator.free(mod_arg); } }
 
                 if (stmt.import_specs.len == 0) {
                     const code = try std.fmt.allocPrint(allocator, "require({s});", .{mod_arg});
-                    try import_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                    try import_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                 } else {
                     // Check if any spec is namespace or default vs named
                     let shared_req_uid: ([]u8)? = null;
@@ -110,22 +107,22 @@ pub fn importExportPlugin(
                     if (named_count > 1) {
                         shared_req_uid = try program.scope.generateUid(allocator, stmt.source);
                         const req_code = try std.fmt.allocPrint(allocator, "var {s} = require({s});", .{ shared_req_uid.?, mod_arg });
-                        try import_stmts.append(allocator, try makeRawStmt(allocator, req_code, stmt.line));
+                        try import_stmts.push(try makeRawStmt(allocator, req_code, stmt.line));
                     }
                     for (sp of stmt.import_specs) {
                         if (sp.is_namespace) {
                             const code = try std.fmt.allocPrint(allocator, "var {s} = {s}({s});", .{ sp.local, opts.import_all, mod_arg });
-                            try import_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                            try import_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                         } else if (sp.is_default) {
                             const code = try std.fmt.allocPrint(allocator, "var {s} = {s}({s});", .{ sp.local, opts.import_default, mod_arg });
-                            try import_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                            try import_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                         } else {
                             if (uid := shared_req_uid) {
                                 const code = try std.fmt.allocPrint(allocator, "var {s} = {s}.{s};", .{ sp.local, uid, sp.imported });
-                                try import_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                                try import_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                             } else {
                                 const code = try std.fmt.allocPrint(allocator, "var {s} = require({s}).{s};", .{ sp.local, mod_arg, sp.imported });
-                                try import_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                                try import_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                             }
                         }
                     }
@@ -134,9 +131,9 @@ pub fn importExportPlugin(
             StmtKind.ExportAll => {
                 res.exports_lowered += 1;
                 res.export_all_count += 1;
-                try export_all.append(allocator, ExportAllEntry{ file: stmt.source, line: stmt.line });
+                try export_all.push(ExportAllEntry{ file: stmt.source, line: stmt.line });
                 const mod_arg = try formatModuleArg(allocator, stmt.source, opts.resolve);
-                defer allocator.free(mod_arg);
+                defer { unsafe { allocator.free(mod_arg); } }
                 const req_uid = try program.scope.generateUid(allocator, stmt.source);
                 const key_uid = try program.scope.generateUid(allocator, "key");
                 const c1 = try std.fmt.allocPrint(allocator, "var {s} = require({s});", .{ req_uid, mod_arg });
@@ -145,16 +142,16 @@ pub fn importExportPlugin(
                     "for (var {s} in {s}) {{ if ({s} === \"default\" || {s} === \"__esModule\") continue; exports[{s}] = {s}[{s}]; }}",
                     .{ key_uid, req_uid, key_uid, key_uid, key_uid, req_uid, key_uid },
                 );
-                try import_stmts.append(allocator, try makeRawStmt(allocator, c1, stmt.line));
-                try import_stmts.append(allocator, try makeRawStmt(allocator, c2, stmt.line));
+                try import_stmts.push(try makeRawStmt(allocator, c1, stmt.line));
+                try import_stmts.push(try makeRawStmt(allocator, c2, stmt.line));
             },
             StmtKind.ExportDefault => {
                 res.exports_lowered += 1;
                 res.export_default_count += 1;
                 const local_name: []const u8 = if (stmt.id.len > 0) stmt.id else try program.scope.generateUid(allocator, "default");
-                try export_default.append(allocator, ExportDefaultEntry{ local: local_name, line: stmt.line });
+                try export_default.push(ExportDefaultEntry{ local: local_name, line: stmt.line });
                 if (stmt.is_declaration and stmt.raw_code.len > 0) {
-                    try body_stmts.append(allocator, try makeRawStmt(allocator, stmt.raw_code, stmt.line));
+                    try body_stmts.push(try makeRawStmt(allocator, stmt.raw_code, stmt.line));
                 } else if (stmt.init_expr != null) {
                     const decl = try allocStmt(allocator, Stmt{
                         kind: StmtKind.VarDecl,
@@ -163,10 +160,10 @@ pub fn importExportPlugin(
                         init_expr: stmt.init_expr,
                         line: stmt.line,
                     });
-                    try body_stmts.append(allocator, decl);
+                    try body_stmts.push(decl);
                 } else if (stmt.raw_code.len > 0) {
                     const code = try std.fmt.allocPrint(allocator, "var {s} = {s};", .{ local_name, stmt.raw_code });
-                    try body_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                    try body_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                 }
             },
             StmtKind.ExportNamed => {
@@ -174,26 +171,26 @@ pub fn importExportPlugin(
                 if (stmt.source.len > 0) {
                     // Re-export: export { a as b } from "src"
                     const mod_arg = try formatModuleArg(allocator, stmt.source, opts.resolve);
-                    defer allocator.free(mod_arg);
+                    defer { unsafe { allocator.free(mod_arg); } }
                     for (sp of stmt.export_specs) {
                         const uid = try program.scope.generateUid(allocator, sp.local);
                         if (std.mem.eql(u8, sp.local, "default")) {
                             const code = try std.fmt.allocPrint(allocator, "var {s} = {s}({s});", .{ uid, opts.import_default, mod_arg });
-                            try import_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                            try import_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                         } else if (std.mem.eql(u8, sp.local, "*")) {
                             const code = try std.fmt.allocPrint(allocator, "var {s} = {s}({s});", .{ uid, opts.import_all, mod_arg });
-                            try import_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                            try import_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                         } else {
                             const code = try std.fmt.allocPrint(allocator, "var {s} = require({s}).{s};", .{ uid, mod_arg, sp.local });
-                            try import_stmts.append(allocator, try makeRawStmt(allocator, code, stmt.line));
+                            try import_stmts.push(try makeRawStmt(allocator, code, stmt.line));
                         }
-                        try export_named.append(allocator, ExportNamedEntry{ local: uid, remote: sp.exported, line: stmt.line });
+                        try export_named.push(ExportNamedEntry{ local: uid, remote: sp.exported, line: stmt.line });
                         res.export_named_count += 1;
                     }
                 } else {
                     if (stmt.is_declaration) {
                         if (stmt.raw_code.len > 0) {
-                            try body_stmts.append(allocator, try makeRawStmt(allocator, stmt.raw_code, stmt.line));
+                            try body_stmts.push(try makeRawStmt(allocator, stmt.raw_code, stmt.line));
                         } else if (stmt.id.len > 0 and stmt.init_expr != null) {
                             const decl = try allocStmt(allocator, Stmt{
                                 kind: StmtKind.VarDecl,
@@ -202,17 +199,17 @@ pub fn importExportPlugin(
                                 init_expr: stmt.init_expr,
                                 line: stmt.line,
                             });
-                            try body_stmts.append(allocator, decl);
+                            try body_stmts.push(decl);
                         }
                     }
                     for (sp of stmt.export_specs) {
-                        try export_named.append(allocator, ExportNamedEntry{ local: sp.local, remote: sp.exported, line: stmt.line });
+                        try export_named.push(ExportNamedEntry{ local: sp.local, remote: sp.exported, line: stmt.line });
                         res.export_named_count += 1;
                     }
                 }
             },
             else => {
-                try body_stmts.append(allocator, stmt);
+                try body_stmts.push(stmt);
             },
         }
     }
@@ -220,27 +217,26 @@ pub fn importExportPlugin(
     const has_exports = export_default.items.len > 0 or export_named.items.len > 0 or export_all.items.len > 0;
     res.is_es_module = has_exports;
 
-    let final_body = std.ArrayList(*Stmt).empty;
-    errdefer final_body.deinit(allocator);
+    let final_body = ManagedVec<*Stmt>.init(allocator);
 
     if (has_exports and opts.out_is_es_module) {
-        try final_body.append(allocator, try makeRawStmt(
+        try final_body.push(try makeRawStmt(
             allocator,
             "Object.defineProperty(exports, '__esModule', {value: true});",
             1,
         ));
     }
 
-    for (s of import_stmts.items) try final_body.append(allocator, s);
-    for (s of body_stmts.items) try final_body.append(allocator, s);
+    for (s of import_stmts.items) try final_body.push(s);
+    for (s of body_stmts.items) try final_body.push(s);
 
     for (ed of export_default.items) {
         const code = try std.fmt.allocPrint(allocator, "exports.default = {s};", .{ed.local});
-        try final_body.append(allocator, try makeRawStmt(allocator, code, ed.line));
+        try final_body.push(try makeRawStmt(allocator, code, ed.line));
     }
     for (en of export_named.items) {
         const code = try std.fmt.allocPrint(allocator, "exports.{s} = {s};", .{ en.remote, en.local });
-        try final_body.append(allocator, try makeRawStmt(allocator, code, en.line));
+        try final_body.push(try makeRawStmt(allocator, code, en.line));
     }
 
     program.body.deinit(allocator);

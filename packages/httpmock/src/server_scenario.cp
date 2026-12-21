@@ -28,8 +28,8 @@ pub struct ScenarioStep {
     hit_count: usize = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.required_state.len > 0) alloc.free(_.required_state);
-        if (ns := _.next_state) alloc.free(ns);
+        if (_.required_state.len > 0) unsafe { alloc.free(_.required_state); }
+        if (ns := _.next_state) unsafe { alloc.free(ns); }
         _.requirements.deinit(alloc);
         _.response.deinit(alloc);
         _.required_state = "";
@@ -46,11 +46,11 @@ pub struct MockScenario {
     steps: std.ArrayListUnmanaged(ScenarioStep) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, initial_state: []const u8): MockScenario! {
-        const nc = try alloc.dupe(u8, name);
-        errdefer alloc.free(nc);
-        const cur = try alloc.dupe(u8, initial_state);
-        errdefer alloc.free(cur);
-        const init_s = try alloc.dupe(u8, initial_state);
+        const nc = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(nc); } }
+        const cur = try unsafe { alloc.dupe(u8, initial_state) };
+        errdefer { unsafe { alloc.free(cur); } }
+        const init_s = try unsafe { alloc.dupe(u8, initial_state) };
         return MockScenario {
             alloc: alloc,
             name: nc,
@@ -61,9 +61,9 @@ pub struct MockScenario {
     }
 
     pub fn deinit(*_) {
-        if (_.name.len > 0) _.alloc.free(_.name);
-        if (_.current_state.len > 0) _.alloc.free(_.current_state);
-        if (_.initial_state.len > 0) _.alloc.free(_.initial_state);
+        if (_.name.len > 0) unsafe { _.alloc.free(_.name); }
+        if (_.current_state.len > 0) unsafe { _.alloc.free(_.current_state); }
+        if (_.initial_state.len > 0) unsafe { _.alloc.free(_.initial_state); }
         for (*s of _.steps.items) s.deinit(_.alloc);
         _.steps.deinit(_.alloc);
         _.name = "";
@@ -76,8 +76,8 @@ pub struct MockScenario {
     }
 
     pub fn reset(*_): void! {
-        const copy = try _.alloc.dupe(u8, _.initial_state);
-        if (_.current_state.len > 0) _.alloc.free(_.current_state);
+        const copy = try unsafe { _.alloc.dupe(u8, _.initial_state) };
+        if (_.current_state.len > 0) unsafe { _.alloc.free(_.current_state); }
         _.current_state = copy;
         for (*s of _.steps.items) s.hit_count = 0;
     }
@@ -90,10 +90,10 @@ pub struct MockScenario {
         requirements: RequestRequirements,
         response: MockServerHttpResponse,
     ): void! {
-        const rs = try _.alloc.dupe(u8, required_state);
-        errdefer _.alloc.free(rs);
-        const ns: ([]u8)? = if (n := next_state) try _.alloc.dupe(u8, n) else null;
-        errdefer if (n := ns) _.alloc.free(n);
+        const rs = try unsafe { _.alloc.dupe(u8, required_state) };
+        errdefer { unsafe { _.alloc.free(rs); } }
+        const ns: ([]u8)? = if (n := next_state) try unsafe { _.alloc.dupe(u8, n) } else null;
+        errdefer if (n := ns) unsafe { _.alloc.free(n); }
         try _.steps.append(_.alloc, ScenarioStep {
             required_state: rs,
             next_state: ns,
@@ -111,8 +111,8 @@ pub struct MockScenario {
                 step.hit_count += 1;
                 const resp = try step.response.toHttpMockResponse(_.alloc, req);
                 if (ns := step.next_state) {
-                    const copy = try _.alloc.dupe(u8, ns);
-                    if (_.current_state.len > 0) _.alloc.free(_.current_state);
+                    const copy = try unsafe { _.alloc.dupe(u8, ns) };
+                    if (_.current_state.len > 0) unsafe { _.alloc.free(_.current_state); }
                     _.current_state = copy;
                 }
                 return resp;

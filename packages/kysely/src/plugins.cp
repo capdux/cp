@@ -20,6 +20,8 @@ import {
 import { QueryId } from "./query_compiler.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // String Case Conversion Utilities (Kysely snakeCase / camelCase)
 // ============================================================================
@@ -48,14 +50,14 @@ pub fn snakeCaseWithOptions(
     input: string,
     opts: SnakeCaseOptions,
 ): string! {
-    if (input.len == 0) return try allocator.dupe(u8, "");
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    if (input.len == 0) return try unsafe { allocator.dupe(u8, "") };
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
         const ch = input[i];
         if (ch == '-' || ch == ' ') {
             if (out.items.len > 0 && out.items[out.items.len - 1] != '_') {
-                try out.append(allocator, '_');
+                try out.appendByte('_');
             }
             continue;
         }
@@ -65,27 +67,27 @@ pub fn snakeCaseWithOptions(
                 const next_is_lower = (i + 1 < input.len) && isLowerAscii(input[i + 1]);
                 if (isLowerAscii(prev) || isDigit(prev) || (isUpperAscii(prev) && (next_is_lower || opts.underscore_between_uppercase_letters))) {
                     if (out.items.len > 0 && out.items[out.items.len - 1] != '_') {
-                        try out.append(allocator, '_');
+                        try out.appendByte('_');
                     }
                 }
             }
-            try out.append(allocator, toLowerByte(ch));
+            try out.appendByte(toLowerByte(ch));
         } else if (isDigit(ch) && opts.underscore_before_digits && i > 0 && isAlpha(input[i - 1])) {
             if (out.items.len > 0 && out.items[out.items.len - 1] != '_') {
-                try out.append(allocator, '_');
+                try out.appendByte('_');
             }
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Converts a `snake_case` or `kebab-case` string to `camelCase` (matching Kysely's `camelCase`).
 pub fn camelCase(allocator: std.mem.Allocator, input: string): string! {
-    if (input.len == 0) return try allocator.dupe(u8, "");
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    if (input.len == 0) return try unsafe { allocator.dupe(u8, "") };
+    let out = OwnedBytes.init(allocator);
     let cap_next = false;
     let seen_non_sep = false;
     let i: usize = 0;
@@ -99,22 +101,22 @@ pub fn camelCase(allocator: std.mem.Allocator, input: string): string! {
         }
         seen_non_sep = true;
         if (cap_next) {
-            try out.append(allocator, toUpperByte(ch));
+            try out.appendByte(toUpperByte(ch));
             cap_next = false;
         } else if (out.items.len == 0) {
-            try out.append(allocator, toLowerByte(ch));
+            try out.appendByte(toLowerByte(ch));
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Converts a string to `PascalCase`.
 pub fn pascalCase(allocator: std.mem.Allocator, input: string): string! {
     const cc = try camelCase(allocator, input);
     if (cc.len == 0) return cc;
-    let out = try allocator.dupe(u8, cc);
+    let out = try unsafe { allocator.dupe(u8, cc) };
     out[0] = toUpperByte(out[0]);
     return out;
 }
@@ -122,7 +124,7 @@ pub fn pascalCase(allocator: std.mem.Allocator, input: string): string! {
 /// Converts a string to `kebab-case`.
 pub fn kebabCase(allocator: std.mem.Allocator, input: string): string! {
     const sc = try snakeCase(allocator, input);
-    let out = try allocator.dupe(u8, sc);
+    let out = try unsafe { allocator.dupe(u8, sc) };
     let i: usize = 0;
     while (i < out.len) : (i += 1) {
         if (out[i] == '_') out[i] = '-';
@@ -133,7 +135,7 @@ pub fn kebabCase(allocator: std.mem.Allocator, input: string): string! {
 /// Converts a string to `SCREAMING_SNAKE_CASE`.
 pub fn screamingSnakeCase(allocator: std.mem.Allocator, input: string): string! {
     const sc = try snakeCase(allocator, input);
-    let out = try allocator.dupe(u8, sc);
+    let out = try unsafe { allocator.dupe(u8, sc) };
     let i: usize = 0;
     while (i < out.len) : (i += 1) {
         out[i] = toUpperByte(out[i]);
@@ -192,7 +194,7 @@ fn mapSqlValueKeysToCamel(allocator: std.mem.Allocator, val: SqlValue, recursive
     if (!recursive) return try val.clone(allocator);
     switch (val.kind) {
         .Object => {
-            let fields = try allocator.alloc(SqlField, val.obj_val.len);
+            let fields = try unsafe { allocator.alloc(SqlField, val.obj_val.len) };
             let i: usize = 0;
             while (i < val.obj_val.len) : (i += 1) {
                 fields[i] = SqlField{
@@ -203,7 +205,7 @@ fn mapSqlValueKeysToCamel(allocator: std.mem.Allocator, val: SqlValue, recursive
             return SqlValue.fromObject(fields);
         },
         .Array => {
-            let items = try allocator.alloc(SqlValue, val.arr_val.len);
+            let items = try unsafe { allocator.alloc(SqlValue, val.arr_val.len) };
             let i: usize = 0;
             while (i < val.arr_val.len) : (i += 1) {
                 items[i] = try mapSqlValueKeysToCamel(allocator, val.arr_val[i], true);
@@ -236,12 +238,12 @@ pub struct CamelCasePlugin {
     }
 
     fn transformResult(allocator: std.mem.Allocator, args: PluginTransformResultArgs): QueryResult! {
-        let rows = try allocator.alloc(SqlRow, args.result.rows.len);
+        let rows = try unsafe { allocator.alloc(SqlRow, args.result.rows.len) };
         const recurse = !_.options.maintain_nested_object_keys;
         let r: usize = 0;
         while (r < args.result.rows.len) : (r += 1) {
             const row = args.result.rows[r];
-            let fields = try allocator.alloc(SqlField, row.fields.len);
+            let fields = try unsafe { allocator.alloc(SqlField, row.fields.len) };
             let f: usize = 0;
             while (f < row.fields.len) : (f += 1) {
                 fields[f] = SqlField{
@@ -356,9 +358,9 @@ fn jsonValueToSqlValue(allocator: std.mem.Allocator, jv: JsonValue): SqlValue! {
             }
             return SqlValue.fromFloat(jv.num_val);
         },
-        .String => return SqlValue.fromString(try allocator.dupe(u8, jv.str_val)),
+        .String => return SqlValue.fromString(try unsafe { allocator.dupe(u8, jv.str_val) }),
         .Array => {
-            let items = try allocator.alloc(SqlValue, jv.arr_val.len);
+            let items = try unsafe { allocator.alloc(SqlValue, jv.arr_val.len) };
             let i: usize = 0;
             while (i < jv.arr_val.len) : (i += 1) {
                 items[i] = try jsonValueToSqlValue(allocator, jv.arr_val[i]);
@@ -366,11 +368,11 @@ fn jsonValueToSqlValue(allocator: std.mem.Allocator, jv: JsonValue): SqlValue! {
             return SqlValue.fromArray(items);
         },
         .Object => {
-            let fields = try allocator.alloc(SqlField, jv.obj_val.len);
+            let fields = try unsafe { allocator.alloc(SqlField, jv.obj_val.len) };
             let i: usize = 0;
             while (i < jv.obj_val.len) : (i += 1) {
                 fields[i] = SqlField{
-                    key: try allocator.dupe(u8, jv.obj_val[i].key),
+                    key: try unsafe { allocator.dupe(u8, jv.obj_val[i].key) },
                     value: try jsonValueToSqlValue(allocator, jv.obj_val[i].value),
                 };
             }
@@ -405,15 +407,15 @@ pub struct ParseJSONResultsPlugin {
     }
 
     fn transformResult(allocator: std.mem.Allocator, args: PluginTransformResultArgs): QueryResult! {
-        let rows = try allocator.alloc(SqlRow, args.result.rows.len);
+        let rows = try unsafe { allocator.alloc(SqlRow, args.result.rows.len) };
         let r: usize = 0;
         while (r < args.result.rows.len) : (r += 1) {
             const row = args.result.rows[r];
-            let fields = try allocator.alloc(SqlField, row.fields.len);
+            let fields = try unsafe { allocator.alloc(SqlField, row.fields.len) };
             let f: usize = 0;
             while (f < row.fields.len) : (f += 1) {
                 fields[f] = SqlField{
-                    key: try allocator.dupe(u8, row.fields[f].key),
+                    key: try unsafe { allocator.dupe(u8, row.fields[f].key) },
                     value: try _.parseValue(allocator, row.fields[f].value),
                 };
             }
@@ -559,7 +561,7 @@ pub struct PluginPipeline {
     }
 
     fn withPlugin(allocator: std.mem.Allocator, plugin: KyselyPlugin): PluginPipeline! {
-        let out = try allocator.alloc(KyselyPlugin, _.plugins.len + 1);
+        let out = try unsafe { allocator.alloc(KyselyPlugin, _.plugins.len + 1) };
         let i: usize = 0;
         while (i < _.plugins.len) : (i += 1) {
             out[i] = _.plugins[i];

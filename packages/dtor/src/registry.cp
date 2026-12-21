@@ -41,8 +41,8 @@ pub struct DtorEntry {
     pub executed: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.module_name);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.module_name); }
     }
 }
 
@@ -55,8 +55,8 @@ pub struct ExecutionRecord {
     pub priority: u16,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.module_name);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.module_name); }
     }
 }
 
@@ -104,10 +104,10 @@ pub struct DtorRegistry {
         if (_.phase == .Exited) return DtorError.AlreadyExited;
         const id = _.next_id;
         _.next_id += 1;
-        const dup_name = try allocator.dupe(u8, name);
-        errdefer allocator.free(dup_name);
-        const dup_mod = try allocator.dupe(u8, module_name);
-        errdefer allocator.free(dup_mod);
+        const dup_name = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(dup_name); } }
+        const dup_mod = try unsafe { allocator.dupe(u8, module_name) };
+        errdefer { unsafe { allocator.free(dup_mod); } }
 
         try _.entries.append(allocator, .{
             .id = id,
@@ -138,8 +138,8 @@ pub struct DtorRegistry {
         }
         try _.trace.append(allocator, .{
             .id = _.entries.items[idx].id,
-            .name = try allocator.dupe(u8, _.entries.items[idx].name),
-            .module_name = try allocator.dupe(u8, _.entries.items[idx].module_name),
+            .name = try unsafe { allocator.dupe(u8, _.entries.items[idx].name) },
+            .module_name = try unsafe { allocator.dupe(u8, _.entries.items[idx].module_name) },
             .scope = _.entries.items[idx].scope,
             .priority = _.entries.items[idx].priority,
         });
@@ -230,7 +230,7 @@ pub struct DtorRegistry {
     }
 
     pub fn traceNames(allocator: std.mem.Allocator): ![][]const u8 {
-        let out = try allocator.alloc([]const u8, _.trace.items.len);
+        let out = try unsafe { allocator.alloc([]const u8, _.trace.items.len) };
         let i: usize = 0;
         while (i < _.trace.items.len) : (i += 1) {
             out[i] = _.trace.items[i].name;

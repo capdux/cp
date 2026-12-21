@@ -2,6 +2,8 @@
 // Mirrors advanced match-selection passes in crates.io/ruzstd/src/encoding/.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     MAX_BLOCK_SIZE,
     Sequence,
@@ -134,11 +136,11 @@ pub struct OptimalParser {
 
     pub static fn init(alloc: std.mem.Allocator, config: OptimalConfig): !OptimalParser {
         const hsz: usize = @as(usize, 1) << config.hash_log;
-        let head = try alloc.alloc(u32, hsz);
-        errdefer alloc.free(head);
+        let head = try unsafe { alloc.alloc(u32, hsz) };
+        errdefer { unsafe { alloc.free(head); } }
         @memset(head, 0xffff_ffff);
 
-        let prev = try alloc.alloc(u32, MAX_BLOCK_SIZE);
+        let prev = try unsafe { alloc.alloc(u32, MAX_BLOCK_SIZE) };
         @memset(prev, 0xffff_ffff);
 
         return OptimalParser {
@@ -151,8 +153,8 @@ pub struct OptimalParser {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.head.len > 0) { alloc.free(_.head); _.head = &.{}; }
-        if (_.prev.len > 0) { alloc.free(_.prev); _.prev = &.{}; }
+        if (_.head.len > 0) { unsafe { alloc.free(_.head); } _.head = &.{}; }
+        if (_.prev.len > 0) { unsafe { alloc.free(_.prev); } _.prev = &.{}; }
     }
 
     pub fn reset(*_) {
@@ -231,8 +233,8 @@ pub struct OptimalParser {
         }
 
         const n = block.len;
-        let dp = try alloc.alloc(DpState, n + 1);
-        defer alloc.free(dp);
+        let dp = try unsafe { alloc.alloc(DpState, n + 1) };
+        defer { unsafe { alloc.free(dp); } }
 
         let i: usize = 0;
         while (i <= n) {
@@ -292,18 +294,16 @@ pub struct OptimalParser {
         }
 
         // Backtrack optimal path from dp[n] -> dp[0]
-        let rev_matches = std.ArrayListUnmanaged(OptMatch).empty;
-        defer rev_matches.deinit(alloc);
-        let rev_positions = std.ArrayListUnmanaged(usize).empty;
-        defer rev_positions.deinit(alloc);
+        let rev_matches = ManagedVec<OptMatch>.init(alloc);
+        let rev_positions = ManagedVec<usize>.init(alloc);
 
         let cur_pos: usize = n;
         while (cur_pos > 0) {
             const st = dp[cur_pos];
             if (st.mlen > 0) {
                 const start_pos = cur_pos - @as(usize, st.mlen);
-                try rev_matches.append(alloc, OptMatch { offset: st.offset, length: st.mlen });
-                try rev_positions.append(alloc, start_pos);
+                try rev_matches.push(OptMatch { offset: st.offset, length: st.mlen });
+                try rev_positions.push(start_pos);
                 cur_pos = start_pos;
             } else {
                 cur_pos -= 1;

@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 document outline (PDF bookmarks tree).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsPdfError } from "./types.cp";
 import { pdfEscape } from "./utils.cp";
 
@@ -16,7 +18,7 @@ pub struct OutlineItem {
     closed: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.title.len > 0) alloc.free(_.title);
+        if (_.title.len > 0) unsafe { alloc.free(_.title); }
         _.children.deinit(alloc);
     }
 }
@@ -46,8 +48,8 @@ pub struct Outline {
         if (p := parent) {
             if (p >= _.items.items.len) return JsPdfError.InvalidArgument;
         }
-        const title_copy = try alloc.dupe(u8, title);
-        errdefer alloc.free(title_copy);
+        const title_copy = try unsafe { alloc.dupe(u8, title) };
+        errdefer { unsafe { alloc.free(title_copy); } }
 
         const idx = _.items.items.len;
         try _.items.append(alloc, .{
@@ -103,7 +105,7 @@ pub struct Outline {
     /// Serialize the root `/Outlines` dictionary.
     pub fn serializeRootDict(alloc: std.mem.Allocator): ![]u8 {
         if (_.root_children.items.len == 0) {
-            return alloc.dupe(u8, "<< /Type /Outlines /Count 0 >>");
+            return unsafe { alloc.dupe(u8, "<< /Type /Outlines /Count 0 >>") };
         }
         const first_obj = _.items.items[_.root_children.items[0]].object_number;
         const last_obj = _.items.items[_.root_children.items[_.root_children.items.len - 1]].object_number;
@@ -122,11 +124,10 @@ pub struct Outline {
         page_heights_pt: []const f64,
     ): ![]u8 {
         const node = _.items.items[idx];
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const esc_title = try pdfEscape(alloc, node.title);
-        defer alloc.free(esc_title);
+        defer { unsafe { alloc.free(esc_title); } }
 
         const parent_obj: u32 = if (p := node.parent) _.items.items[p].object_number else _.root_object_number;
         const siblings: []const usize = if (p := node.parent) _.items.items[p].children.items else _.root_children.items;
@@ -141,24 +142,24 @@ pub struct Outline {
             s_i += 1;
         }
 
-        try out.appendSlice(alloc, "<< /Title (");
-        try out.appendSlice(alloc, esc_title);
-        try out.appendSlice(alloc, ") /Parent ");
+        try out.appendSlice("<< /Title (");
+        try out.appendSlice(esc_title);
+        try out.appendSlice(") /Parent ");
         const ps = try std.fmt.allocPrint(alloc, "{d} 0 R", .{parent_obj});
-        defer alloc.free(ps);
-        try out.appendSlice(alloc, ps);
+        defer { unsafe { alloc.free(ps); } }
+        try out.appendSlice(ps);
 
         if (pos_in_siblings > 0) {
             const prev_obj = _.items.items[siblings[pos_in_siblings - 1]].object_number;
             const prev_s = try std.fmt.allocPrint(alloc, " /Prev {d} 0 R", .{prev_obj});
-            defer alloc.free(prev_s);
-            try out.appendSlice(alloc, prev_s);
+            defer { unsafe { alloc.free(prev_s); } }
+            try out.appendSlice(prev_s);
         }
         if (pos_in_siblings + 1 < siblings.len) {
             const next_obj = _.items.items[siblings[pos_in_siblings + 1]].object_number;
             const next_s = try std.fmt.allocPrint(alloc, " /Next {d} 0 R", .{next_obj});
-            defer alloc.free(next_s);
-            try out.appendSlice(alloc, next_s);
+            defer { unsafe { alloc.free(next_s); } }
+            try out.appendSlice(next_s);
         }
 
         if (node.children.items.len > 0) {
@@ -171,8 +172,8 @@ pub struct Outline {
                 " /First {d} 0 R /Last {d} 0 R /Count {d}",
                 .{ first_child, last_child, signed_count },
             );
-            defer alloc.free(cs);
-            try out.appendSlice(alloc, cs);
+            defer { unsafe { alloc.free(cs); } }
+            try out.appendSlice(cs);
         }
 
         if (node.page_number >= 1 and node.page_number <= page_object_numbers.len) {
@@ -180,11 +181,11 @@ pub struct Outline {
             const p_obj = page_object_numbers[p_idx];
             const top = node.top_pt orelse (if (p_idx < page_heights_pt.len) page_heights_pt[p_idx] else 841.89);
             const ds = try std.fmt.allocPrint(alloc, " /Dest [{d} 0 R /XYZ 0 {d:.2} 0]", .{ p_obj, top });
-            defer alloc.free(ds);
-            try out.appendSlice(alloc, ds);
+            defer { unsafe { alloc.free(ds); } }
+            try out.appendSlice(ds);
         }
 
-        try out.appendSlice(alloc, " >>");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice(" >>");
+        return out.toOwnedSlice();
     }
 }

@@ -2,6 +2,8 @@
 // (mirrors upstream `src/windows_msvc.rs` from `crates.io/embed-resource@3.0.12`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import * as compiler_mod from "./compiler.cp";
 
 /// Standard Windows Kits registry subkey paths inspected on MSVC hosts.
@@ -50,31 +52,30 @@ pub struct MsvcSdkEnv {
 
     /// Construct a semicolon-delimited `%INCLUDE%` value containing `um`, `shared`, `ucrt`, and `winrt` SDK include paths.
     pub fn buildIncludeEnv(allocator: std.mem.Allocator, existing_include: ([]const u8)?): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         if (prev := existing_include) {
             if (prev.len > 0) {
-                try out.appendSlice(allocator, prev);
+                try out.appendSlice(prev);
                 if (prev[prev.len - 1] != ';') {
-                    try out.append(allocator, ';');
+                    try out.appendByte(';');
                 }
             }
         }
 
         let i: usize = 0;
         while (i < SDK_INCLUDE_SUBDIRS.len) {
-            if (i > 0) try out.append(allocator, ';');
+            if (i > 0) try out.appendByte(';');
             const seg = try std.fmt.allocPrint(allocator, "{s}\\Include\\{s}\\{s}", .{
                 _.kit_root,
                 _.sdk_version,
                 SDK_INCLUDE_SUBDIRS[i],
             });
-            defer allocator.free(seg);
-            try out.appendSlice(allocator, seg);
+            defer { unsafe { allocator.free(seg); } }
+            try out.appendSlice(seg);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -112,12 +113,12 @@ pub struct VersionInfo {
         try out.appendSlice(allocator, "#pragma code_page(65001)\n");
         if (icon := _.icon_path) {
             const line = try std.fmt.allocPrint(allocator, "1 ICON \"{s}\"\n", .{icon});
-            defer allocator.free(line);
+            defer { unsafe { allocator.free(line); } }
             try out.appendSlice(allocator, line);
         }
         if (manifest := _.manifest_path) {
             const line = try std.fmt.allocPrint(allocator, "1 24 \"{s}\"\n", .{manifest});
-            defer allocator.free(line);
+            defer { unsafe { allocator.free(line); } }
             try out.appendSlice(allocator, line);
         }
 
@@ -128,7 +129,7 @@ pub struct VersionInfo {
             "1 VERSIONINFO\nFILEVERSION {d},{d},{d},{d}\nPRODUCTVERSION {d},{d},{d},{d}\nBEGIN\n  BLOCK \"StringFileInfo\"\n  BEGIN\n    BLOCK \"040904B0\"\n    BEGIN\n",
             .{ fv[0], fv[1], fv[2], fv[3], pv[0], pv[1], pv[2], pv[3] },
         );
-        defer allocator.free(header);
+        defer { unsafe { allocator.free(header); } }
         try out.appendSlice(allocator, header);
 
         try appendRcValue(allocator, &out, "FileDescription", _.file_description);
@@ -138,7 +139,7 @@ pub struct VersionInfo {
         if (_.legal_copyright.len > 0) try appendRcValue(allocator, &out, "LegalCopyright", _.legal_copyright);
 
         const ver_str = try std.fmt.allocPrint(allocator, "{d}.{d}.{d}.{d}", .{ fv[0], fv[1], fv[2], fv[3] });
-        defer allocator.free(ver_str);
+        defer { unsafe { allocator.free(ver_str); } }
         try appendRcValue(allocator, &out, "FileVersion", ver_str);
         try appendRcValue(allocator, &out, "ProductVersion", ver_str);
 
@@ -149,7 +150,7 @@ pub struct VersionInfo {
 
 fn appendRcValue(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), key: []const u8, val: []const u8): !void {
     const line = try std.fmt.allocPrint(allocator, "      VALUE \"{s}\", \"{s}\"\n", .{ key, val });
-    defer allocator.free(line);
+    defer { unsafe { allocator.free(line); } }
     try out.appendSlice(allocator, line);
 }
 
@@ -185,7 +186,7 @@ pub fn buildRerunDirectives(
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            allocator.free(out.items[k]);
+            unsafe { allocator.free(out.items[k]); }
             k += 1;
         }
         out.deinit(allocator);
@@ -210,7 +211,7 @@ pub fn buildRerunDirectives(
 
 /// Normalize backslashes to forward slashes for cross-platform Cargo metadata consistency.
 pub fn normalizePathSlashes(allocator: std.mem.Allocator, raw_path: []const u8): ![]u8 {
-    let out = try allocator.dupe(u8, raw_path);
+    let out = try unsafe { allocator.dupe(u8, raw_path) };
     let i: usize = 0;
     while (i < out.len) {
         if (out[i] == '\\') out[i] = '/';

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { exists, isDir } from "cap:fs";
 import { startsWith, endsWith } from "cap:ascii";
 import {
@@ -43,8 +45,8 @@ pub struct ExtractedFile {
     pub data: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.entry_name);
-        allocator.free(_.data);
+        unsafe { allocator.free(_.entry_name); }
+        unsafe { allocator.free(_.data); }
     }
 }
 
@@ -68,7 +70,7 @@ pub fn checkPathSafety(allocator: std.mem.Allocator, target_dir: []const u8, ent
         }
     }
     const resolved = sanitizePath(allocator, target_dir, entry_name) catch return false;
-    allocator.free(resolved);
+    unsafe { allocator.free(resolved); }
     return true;
 }
 
@@ -87,7 +89,7 @@ pub fn extractEntryToPath(
         return AdmZipError.PathTraversal;
     }
     const dest = try sanitizePath(allocator, target_dir, rel_name);
-    defer allocator.free(dest);
+    defer { unsafe { allocator.free(dest); } }
 
     if (entry.is_directory) {
         try makeDirRecursive(allocator, dest);
@@ -95,7 +97,7 @@ pub fn extractEntryToPath(
     }
 
     const content = try entry.getData(allocator, options.password);
-    defer allocator.free(content);
+    defer { unsafe { allocator.free(content); } }
     if (options.max_entry_size > 0 && content.len > options.max_entry_size) {
         return AdmZipError.PathTraversal;
     }
@@ -133,7 +135,7 @@ pub fn extractAllToPath(
             return AdmZipError.PathTraversal;
         }
         const dest = try sanitizePath(allocator, target_dir, rel_name);
-        defer allocator.free(dest);
+        defer { unsafe { allocator.free(dest); } }
 
         if (entry.is_directory) {
             try makeDirRecursive(allocator, dest);
@@ -142,7 +144,7 @@ pub fn extractAllToPath(
         }
 
         const content = try entry.getData(allocator, options.password);
-        defer allocator.free(content);
+        defer { unsafe { allocator.free(content); } }
 
         if (options.max_entry_size > 0 && content.len > options.max_entry_size) {
             return AdmZipError.PathTraversal;
@@ -183,7 +185,7 @@ pub fn extractToMemory(
             return AdmZipError.PathTraversal;
         }
         const data = try entry.getData(allocator, options.password);
-        errdefer allocator.free(data);
+        errdefer { unsafe { allocator.free(data); } }
         if (options.max_entry_size > 0 && data.len > options.max_entry_size) {
             return AdmZipError.PathTraversal;
         }
@@ -191,7 +193,7 @@ pub fn extractToMemory(
         if (options.max_total_size > 0 && total_bytes > options.max_total_size) {
             return AdmZipError.PathTraversal;
         }
-        const name_dup = try allocator.dupe(u8, entry.entry_name);
+        const name_dup = try unsafe { allocator.dupe(u8, entry.entry_name) };
         try out.append(allocator, ExtractedFile{ entry_name: name_dup, data: data });
     }
     return try out.toOwnedSlice(allocator);
@@ -201,7 +203,7 @@ pub fn freeExtractedFiles(allocator: std.mem.Allocator, files: []ExtractedFile) 
     for (i of 0..files.len) {
         files[i].deinit(allocator);
     }
-    allocator.free(files);
+    unsafe { allocator.free(files); }
 }
 
 pub fn verifyArchivePaths(allocator: std.mem.Allocator, zf: *const ZipFile, target_dir: []const u8): bool {
@@ -226,7 +228,7 @@ pub fn ingestLocalFolder(
     if (!exists(local_dir) || !isDir(local_dir)) return AdmZipError.FileNotFound;
     let files: std.ArrayList([]u8) = .empty;
     defer {
-        for (f of files.items) allocator.free(f);
+        for (f of files.items) unsafe { allocator.free(f); }
         files.deinit(allocator);
     }
     try collectLocalFiles(allocator, local_dir, &files);
@@ -247,17 +249,16 @@ pub fn ingestLocalFolder(
             if (!flt(rel)) continue;
         }
 
-        let entry_path: std.ArrayList(u8) = .empty;
-        defer entry_path.deinit(allocator);
+        let entry_path = OwnedBytes.init(allocator);
         if (options.zip_path.len > 0) {
             const norm_zp = try normalizeEntryName(allocator, options.zip_path, true);
-            defer allocator.free(norm_zp);
-            try entry_path.appendSlice(allocator, norm_zp);
+            defer { unsafe { allocator.free(norm_zp); } }
+            try entry_path.appendSlice(norm_zp);
         }
-        try entry_path.appendSlice(allocator, rel);
+        try entry_path.appendSlice(rel);
 
         const content = try readLocalFile(allocator, full_path);
-        defer allocator.free(content);
+        defer { unsafe { allocator.free(content); } }
 
         let entry = try ZipEntry.createNew(allocator, entry_path.items, false);
         errdefer entry.deinit(allocator);
@@ -270,7 +271,7 @@ pub fn ingestLocalFolder(
 }
 
 pub fn listEntryNames(allocator: std.mem.Allocator, zf: *const ZipFile): ![][]const u8 {
-    let names = try allocator.alloc([]const u8, zf.entries.items.len);
+    let names = try unsafe { allocator.alloc([]const u8, zf.entries.items.len) };
     for (i of 0..zf.entries.items.len) {
         names[i] = zf.entries.items[i].entry_name;
     }

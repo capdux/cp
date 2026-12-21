@@ -5,6 +5,8 @@ import { Span, WastErr } from "./error.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// An identifier in a WebAssembly text module, prefixed by `$` in source.
 pub struct Id {
     pub name: []const u8,
@@ -607,27 +609,26 @@ pub fn unescapeWatString(alloc: std.mem.Allocator, quoted: []const u8): []u8! {
         return error.InvalidString;
     }
     const inner = quoted[1 .. quoted.len - 1];
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < inner.len) {
         const c = inner[i];
         i += 1;
         if (c != '\\') {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             continue;
         }
         if (i >= inner.len) return error.InvalidEscape;
         const esc = inner[i];
         i += 1;
         switch (esc) {
-            't' => try out.append(alloc, '\t'),
-            'n' => try out.append(alloc, '\n'),
-            'r' => try out.append(alloc, '\r'),
-            '"' => try out.append(alloc, '"'),
-            '\'' => try out.append(alloc, '\''),
-            '\\' => try out.append(alloc, '\\'),
+            't' => try out.appendByte('\t'),
+            'n' => try out.appendByte('\n'),
+            'r' => try out.appendByte('\r'),
+            '"' => try out.appendByte('"'),
+            '\'' => try out.appendByte('\''),
+            '\\' => try out.appendByte('\\'),
             'u' => {
                 if (i >= inner.len || inner[i] != '{') return error.InvalidUnicode;
                 i += 1;
@@ -650,7 +651,7 @@ pub fn unescapeWatString(alloc: std.mem.Allocator, quoted: []const u8): []u8! {
                 let utf8_buf: [4]u8 = undefined;
                 const cp: u21 = @as(u21, @intCast(val));
                 const n = std.unicode.utf8Encode(cp, &utf8_buf) catch return error.InvalidUnicode;
-                try out.appendSlice(alloc, utf8_buf[0..n]);
+                try out.appendSlice(utf8_buf[0..n]);
             },
             else => {
                 // Must be two hex digits `\xx`
@@ -658,7 +659,7 @@ pub fn unescapeWatString(alloc: std.mem.Allocator, quoted: []const u8): []u8! {
                 if (i >= inner.len) return error.InvalidEscape;
                 const lo = hexDigitValue(inner[i]) ?? return error.InvalidEscape;
                 i += 1;
-                try out.append(alloc, (hi << 4) | lo);
+                try out.appendByte((hi << 4) | lo);
             },
         }
     }

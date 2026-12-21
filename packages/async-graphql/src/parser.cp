@@ -29,9 +29,9 @@ pub struct ArgNode {
     pub var_name: ([]u8)? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.value.deinit(alloc);
-        if (v := _.var_name) { alloc.free(v); }
+        if (v := _.var_name) { unsafe { alloc.free(v); } }
     }
 }
 
@@ -40,7 +40,7 @@ pub struct DirectiveNode {
     pub arguments: std.ArrayListUnmanaged(ArgNode);
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         let i: usize = 0;
         while (i < _.arguments.items.len) {
             _.arguments.items[i].deinit(alloc);
@@ -60,8 +60,8 @@ pub struct Selection {
     pub selection_set: std.ArrayListUnmanaged(Selection) = std.ArrayListUnmanaged(Selection).empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (a := _.alias) { alloc.free(a); }
-        if (_.name.len > 0) { alloc.free(_.name); }
+        if (a := _.alias) { unsafe { alloc.free(a); } }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } }
         let i: usize = 0;
         while (i < _.arguments.items.len) { _.arguments.items[i].deinit(alloc); i += 1; }
         _.arguments.deinit(alloc);
@@ -85,8 +85,8 @@ pub struct VariableDef {
     pub default_value: Value? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.type_name);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.type_name); }
         if (dv := _.default_value) {
             let dvm = dv;
             dvm.deinit(alloc);
@@ -103,7 +103,7 @@ pub struct OperationDef {
     pub selection_set: std.ArrayListUnmanaged(Selection) = std.ArrayListUnmanaged(Selection).empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (n := _.name) { alloc.free(n); }
+        if (n := _.name) { unsafe { alloc.free(n); } }
         let i: usize = 0;
         while (i < _.variables.items.len) { _.variables.items[i].deinit(alloc); i += 1; }
         _.variables.deinit(alloc);
@@ -123,8 +123,8 @@ pub struct FragmentDef {
     pub selection_set: std.ArrayListUnmanaged(Selection) = std.ArrayListUnmanaged(Selection).empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.type_condition);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.type_condition); }
         let i: usize = 0;
         while (i < _.selection_set.items.len) { _.selection_set.items[i].deinit(alloc); i += 1; }
         _.selection_set.deinit(alloc);
@@ -341,14 +341,14 @@ pub struct GqlParser {
                 _.advance();
                 const vname = _.readName()?;
                 args.append(_.alloc, ArgNode{
-                    name: _.alloc.dupe(u8, aname)?,
+                    name: unsafe { _.alloc.dupe(u8, aname) }?,
                     value: Value.nullVal(),
-                    var_name: _.alloc.dupe(u8, vname)?,
+                    var_name: unsafe { _.alloc.dupe(u8, vname) }?,
                 })?;
             } else {
                 const val = _.parseValue()?;
                 args.append(_.alloc, ArgNode{
-                    name: _.alloc.dupe(u8, aname)?,
+                    name: unsafe { _.alloc.dupe(u8, aname) }?,
                     value: val,
                     var_name: null,
                 })?;
@@ -370,7 +370,7 @@ pub struct GqlParser {
             const dname = _.readName()?;
             const dargs = _.parseArguments()?;
             dirs.append(_.alloc, DirectiveNode{
-                name: _.alloc.dupe(u8, dname)?,
+                name: unsafe { _.alloc.dupe(u8, dname) }?,
                 arguments: dargs,
             })?;
         }
@@ -408,7 +408,7 @@ pub struct GqlParser {
                         sels.append(_.alloc, Selection{
                             kind: .InlineFragment,
                             pos: p,
-                            name: _.alloc.dupe(u8, tcond)?,
+                            name: unsafe { _.alloc.dupe(u8, tcond) }?,
                             directives: dirs,
                             selection_set: sub,
                         })?;
@@ -417,7 +417,7 @@ pub struct GqlParser {
                         sels.append(_.alloc, Selection{
                             kind: .FragmentSpread,
                             pos: p,
-                            name: _.alloc.dupe(u8, word)?,
+                            name: unsafe { _.alloc.dupe(u8, word) }?,
                             directives: dirs,
                         })?;
                     }
@@ -428,7 +428,7 @@ pub struct GqlParser {
                 let field_name = first_name;
                 if (_.peek() == ':') {
                     _.advance();
-                    alias = _.alloc.dupe(u8, first_name)?;
+                    alias = unsafe { _.alloc.dupe(u8, first_name) }?;
                     field_name = _.readName()?;
                 }
                 const args = _.parseArguments()?;
@@ -441,7 +441,7 @@ pub struct GqlParser {
                     kind: .Field,
                     pos: p,
                     alias: alias,
-                    name: _.alloc.dupe(u8, field_name)?,
+                    name: unsafe { _.alloc.dupe(u8, field_name) }?,
                     arguments: args,
                     directives: dirs,
                     selection_set: sub,
@@ -463,7 +463,7 @@ pub struct GqlParser {
                 break;
             }
         }
-        return _.alloc.dupe(u8, _.src[start.._.pos]);
+        return unsafe { _.alloc.dupe(u8, _.src[start.._.pos]) };
     }
 
     fn parseVariableDefs(*_): !std.ArrayListUnmanaged(VariableDef) {
@@ -486,7 +486,7 @@ pub struct GqlParser {
                 def_val = _.parseValue()?;
             }
             vars.append(_.alloc, VariableDef{
-                name: _.alloc.dupe(u8, vname)?,
+                name: unsafe { _.alloc.dupe(u8, vname) }?,
                 type_name: tname,
                 default_value: def_val,
             })?;
@@ -521,8 +521,8 @@ pub struct GqlParser {
                     const tcond = parser.readName()?;
                     const sels = parser.parseSelectionSet()?;
                     doc.fragments.append(alloc, FragmentDef{
-                        name: alloc.dupe(u8, fname)?,
-                        type_condition: alloc.dupe(u8, tcond)?,
+                        name: unsafe { alloc.dupe(u8, fname) }?,
+                        type_condition: unsafe { alloc.dupe(u8, tcond) }?,
                         pos: p,
                         selection_set: sels,
                     })?;
@@ -536,7 +536,7 @@ pub struct GqlParser {
                     let oname: ([]u8)? = null;
                     const nxt = parser.peek();
                     if (nxt != '{' && nxt != '(' && nxt != '@') {
-                        oname = alloc.dupe(u8, parser.readName()?)?;
+                        oname = unsafe { alloc.dupe(u8, parser.readName()?) }?;
                     }
                     const vars = parser.parseVariableDefs()?;
                     const dirs = parser.parseDirectives()?;

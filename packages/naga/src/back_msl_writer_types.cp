@@ -85,14 +85,14 @@ pub struct ExprNameMap {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.entries.deinit(allocator);
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.entries.clearRetainingCapacity();
     }
@@ -100,7 +100,7 @@ pub struct ExprNameMap {
     pub fn put(*_, allocator: std.mem.Allocator, handle: Handle(Expression), name: []u8): void! {
         for (*e of _.entries.items) {
             if (e.handle.eql(handle)) {
-                allocator.free(e.name);
+                unsafe { allocator.free(e.name); }
                 e.name = name;
                 return;
             }
@@ -897,7 +897,7 @@ pub fn formatTypedGlobalType(
         try writeTypeHandle(writer, allocator, module, gvar.ty, storage_access, false);
     }
 
-    const result = try allocator.dupe(u8, writer.out.items[start_len..]);
+    const result = try unsafe { allocator.dupe(u8, writer.out.items[start_len..]) };
     writer.out.shrinkRetainingCapacity(start_len);
     return result;
 }

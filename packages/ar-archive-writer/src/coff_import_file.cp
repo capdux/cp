@@ -2,6 +2,8 @@
 // Generates Windows COFF import libraries (.lib) with import descriptors, null thunks, short imports, and weak externals.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { writeU16LE, writeU32LE } from "cap:bin";
 import { ArchiveKind } from "./archive.cp";
 import {
@@ -267,7 +269,7 @@ pub struct OwnedImportMember {
     object_reader: *const ObjectReader,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.buf);
+        unsafe { alloc.free(_.buf); }
     }
 
     pub fn asNewArchiveMember(): NewArchiveMember {
@@ -299,13 +301,13 @@ pub struct ObjectFactory {
     ): !ObjectFactory {
         const stem = stripExtension(import_name);
         const desc_sym = try std.fmt.allocPrint(alloc, "{s}{s}", .{ IMPORT_DESCRIPTOR_PREFIX, stem });
-        errdefer alloc.free(desc_sym);
+        errdefer { unsafe { alloc.free(desc_sym); } }
         const null_thunk = try std.fmt.allocPrint(alloc, "{s}{s}{s}", .{ NULL_THUNK_DATA_PREFIX, stem, NULL_THUNK_DATA_SUFFIX });
-        errdefer alloc.free(null_thunk);
+        errdefer { unsafe { alloc.free(null_thunk); } }
         const null_desc = if (whole_archive_compat)
             try std.fmt.allocPrint(alloc, "{s}{s}", .{ NULL_IMPORT_DESCRIPTOR_SYMBOL_NAME_PREFIX, stem })
         else
-            try alloc.dupe(u8, NULL_IMPORT_DESCRIPTOR_SYMBOL_NAME);
+            try unsafe { alloc.dupe(u8, NULL_IMPORT_DESCRIPTOR_SYMBOL_NAME) };
 
         return ObjectFactory {
             native_machine: native_machine,
@@ -317,9 +319,9 @@ pub struct ObjectFactory {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.import_descriptor_symbol_name);
-        alloc.free(_.null_thunk_symbol_name);
-        alloc.free(_.null_import_descriptor_symbol_name);
+        unsafe { alloc.free(_.import_descriptor_symbol_name); }
+        unsafe { alloc.free(_.null_thunk_symbol_name); }
+        unsafe { alloc.free(_.null_import_descriptor_symbol_name); }
     }
 
     /// Creates the import descriptor object (`__IMPORT_DESCRIPTOR_<dll>`).
@@ -470,8 +472,7 @@ pub struct ObjectFactory {
         export_name: ([]const u8)?,
         machine: MachineTypes,
     ): !OwnedImportMember {
-        let b: std.ArrayList(u8) = .empty;
-        errdefer b.deinit(alloc);
+        let b = OwnedBytes.init(alloc);
 
         let data_size: usize = sym.len + 1 + _.import_name.len + 1;
         if (exp := export_name) {
@@ -490,18 +491,18 @@ pub struct ObjectFactory {
         const type_word: u16 = import_type.toU16() | (name_type.toU16() << 2);
         * = writeU16LE(&hdr, 18, type_word);
 
-        try b.appendSlice(alloc, &hdr);
-        try b.appendSlice(alloc, sym);
-        try b.append(alloc, 0);
-        try b.appendSlice(alloc, _.import_name);
-        try b.append(alloc, 0);
+        try b.appendSlice(&hdr);
+        try b.appendSlice(sym);
+        try b.appendByte(0);
+        try b.appendSlice(_.import_name);
+        try b.appendByte(0);
         if (exp := export_name) {
-            try b.appendSlice(alloc, exp);
-            try b.append(alloc, 0);
+            try b.appendSlice(exp);
+            try b.appendByte(0);
         }
 
         return OwnedImportMember {
-            buf: try b.toOwnedSlice(alloc),
+            buf: try b.toOwnedSlice(),
             member_name: _.import_name,
             object_reader: &READER_FOR_SHORT_IMPORT,
         };
@@ -520,9 +521,9 @@ pub struct ObjectFactory {
 
         const prefix: []const u8 = if (is_imp) "__imp_" else "";
         const full_target = try std.fmt.allocPrint(alloc, "{s}{s}", .{ prefix, target_sym });
-        defer alloc.free(full_target);
+        defer { unsafe { alloc.free(full_target); } }
         const full_alias = try std.fmt.allocPrint(alloc, "{s}{s}", .{ prefix, alias_sym });
-        defer alloc.free(full_alias);
+        defer { unsafe { alloc.free(full_alias); } }
 
         const symtab_off: u32 = 20;
         try appendCoffFileHeader(alloc, &b, machine.toU16(), 0, symtab_off, 3);
@@ -576,15 +577,15 @@ fn addExportsToMembers(
     let regular_imports: std.ArrayList(RegularImportEntry) = .empty;
     defer {
         for (ri of regular_imports.items) {
-            alloc.free(ri.key);
-            alloc.free(ri.symbol);
+            unsafe { alloc.free(ri.key); }
+            unsafe { alloc.free(ri.symbol); }
         }
         regular_imports.deinit(alloc);
     }
 
     let renames: std.ArrayList(DeferredRename) = .empty;
     defer {
-        for (rn of renames.items) alloc.free(rn.name);
+        for (rn of renames.items) unsafe { alloc.free(rn.name); }
         renames.deinit(alloc);
     }
 
@@ -597,7 +598,7 @@ fn addExportsToMembers(
 
         const symbol_name: []const u8 = e.symbol_name ?? e.name;
         let name_owned: ([]u8)? = null;
-        defer if (no := name_owned) alloc.free(no);
+        defer if (no := name_owned) unsafe { alloc.free(no); }
         let name: []const u8 = symbol_name;
 
         if (ext := e.ext_name) {
@@ -607,7 +608,7 @@ fn addExportsToMembers(
         }
 
         let export_name_owned: ([]u8)? = null;
-        defer if (eo := export_name_owned) alloc.free(eo);
+        defer if (eo := export_name_owned) unsafe { alloc.free(eo); }
         let export_name: ([]const u8)? = null;
         let name_type = ImportNameType.Name;
 
@@ -628,7 +629,7 @@ fn addExportsToMembers(
                 name_type = .Name;
             } else {
                 try renames.append(alloc, DeferredRename {
-                    name: try alloc.dupe(u8, name),
+                    name: try unsafe { alloc.dupe(u8, name) },
                     import_type: import_type,
                     export_ref: e,
                 });
@@ -652,10 +653,10 @@ fn addExportsToMembers(
             } else if (mangled := mangled_res) {
                 if (!e.noname && export_name == null) {
                     name_type = .NameExportas;
-                    export_name_owned = try alloc.dupe(u8, name);
+                    export_name_owned = try unsafe { alloc.dupe(u8, name) };
                     export_name = export_name_owned;
                 }
-                if (old := name_owned) alloc.free(old);
+                if (old := name_owned) unsafe { alloc.free(old); }
                 name_owned = mangled;
                 name = mangled;
             } else if (!e.noname && export_name == null) {
@@ -668,8 +669,8 @@ fn addExportsToMembers(
 
         const key_slice = applyNameType(name_type, name);
         try regular_imports.append(alloc, RegularImportEntry {
-            key: try alloc.dupe(u8, key_slice),
-            symbol: try alloc.dupe(u8, name),
+            key: try unsafe { alloc.dupe(u8, key_slice) },
+            symbol: try unsafe { alloc.dupe(u8, name) },
         });
         try owned_members.append(
             alloc,

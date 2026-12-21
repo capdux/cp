@@ -25,7 +25,7 @@ pub enum FontFamily {
     /// Frees the owned name slice if this variant is `Named`.
     fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_) {
-            .Named s => alloc.free(s),
+            .Named s => unsafe { alloc.free(s) },
             else => {},
         }
     }
@@ -33,11 +33,11 @@ pub enum FontFamily {
     /// Formats the font family matching upstream `Display`.
     fn toDisplayString(alloc: std.mem.Allocator): []u8! {
         switch (_) {
-            .Monospace => return try alloc.dupe(u8, "monospace"),
-            .Serif => return try alloc.dupe(u8, "serif"),
-            .SansSerif => return try alloc.dupe(u8, "sans-serif"),
-            .Cursive => return try alloc.dupe(u8, "cursive"),
-            .Fantasy => return try alloc.dupe(u8, "fantasy"),
+            .Monospace => return try unsafe { alloc.dupe(u8, "monospace") },
+            .Serif => return try unsafe { alloc.dupe(u8, "serif") },
+            .SansSerif => return try unsafe { alloc.dupe(u8, "sans-serif") },
+            .Cursive => return try unsafe { alloc.dupe(u8, "cursive") },
+            .Fantasy => return try unsafe { alloc.dupe(u8, "fantasy") },
             .Named s => return try std.fmt.allocPrint(alloc, "\"{s}\"", .{s}),
         }
     }
@@ -50,7 +50,7 @@ pub fn freeFontFamilies(alloc: std.mem.Allocator, families: []FontFamily) {
         let f = families[i];
         f.deinit(alloc);
     }
-    alloc.free(families);
+    unsafe { alloc.free(families); }
 }
 
 /// Parses a list of font families and generic families from `text`.
@@ -81,7 +81,7 @@ pub fn parseFontFamiliesStream(alloc: std.mem.Allocator, s: *Stream): ([]FontFam
         if (ch == '\'' || ch == '"') {
             const res = try s.parseQuotedString();
             if (res.len > 0) {
-                const owned = try alloc.dupe(u8, res);
+                const owned = try unsafe { alloc.dupe(u8, res) };
                 try families.append(alloc, .Named(owned));
             }
         } else {
@@ -111,7 +111,7 @@ pub fn parseFontFamiliesStream(alloc: std.mem.Allocator, s: *Stream): ([]FontFam
                 } else if (std.mem.eql(u8, joined.items, "monospace")) {
                     try families.append(alloc, .Monospace);
                 } else {
-                    const owned = try alloc.dupe(u8, joined.items);
+                    const owned = try unsafe { alloc.dupe(u8, joined.items) };
                     try families.append(alloc, .Named(owned));
                 }
             }

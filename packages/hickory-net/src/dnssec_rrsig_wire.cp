@@ -19,8 +19,8 @@ pub fn encodeRrsigPrefix(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, rrsi
     writeU32Be(buf, alloc, rrsig.sig_inception)?;
     writeU16Be(buf, alloc, rrsig.key_tag)?;
 
-    let lower_signer = alloc.alloc(u8, rrsig.signer_name.len)?;
-    defer alloc.free(lower_signer);
+    let lower_signer = unsafe { alloc.alloc(u8, rrsig.signer_name.len) }?;
+    defer { unsafe { alloc.free(lower_signer); } }
     for (i of 0..rrsig.signer_name.len) lower_signer[i] = std.ascii.toLower(rrsig.signer_name[i]);
     encodeDnsName(buf, alloc, lower_signer)?;
 }
@@ -46,7 +46,7 @@ pub fn decodeRrsigRdata(alloc: std.mem.Allocator, rdata: []const u8): RrsigRecor
     const ktag = readU16Be(rdata, 16);
     let pos: usize = 18;
     const signer = decodeDnsName(alloc, rdata, &pos)?;
-    defer alloc.free(signer);
+    defer { unsafe { alloc.free(signer); } }
     return RrsigRecord.init(alloc, type_cov, alg, labels, orig_ttl, inc, exp, ktag, signer, rdata[pos..]);
 }
 
@@ -56,8 +56,8 @@ pub fn buildRrsigTbsData(alloc: std.mem.Allocator, rrsig: *const RrsigRecord, rr
     errdefer out.deinit(alloc);
     encodeRrsigPrefix(&out, alloc, rrsig)?;
     for (rec of rrset) {
-        let lower_name = alloc.alloc(u8, rec.name.len)?;
-        defer alloc.free(lower_name);
+        let lower_name = unsafe { alloc.alloc(u8, rec.name.len) }?;
+        defer { unsafe { alloc.free(lower_name); } }
         for (i of 0..rec.name.len) lower_name[i] = std.ascii.toLower(rec.name[i]);
         encodeDnsName(&out, alloc, lower_name)?;
         writeU16Be(&out, alloc, @intFromEnum(rec.rr_type))?;

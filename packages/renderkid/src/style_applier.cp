@@ -1,6 +1,8 @@
 // Style appliers converting computed CSS declarations into color tags and BlockConfig
 // (port of styleApplier/_common.js, styleApplier/inline.js, styleApplier/block.js)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { MixedDeclarationSet, BulletConfig } from "./declarations.cp";
 
@@ -25,7 +27,7 @@ pub struct BlockConfig {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (bg := _.bg_color) alloc.free(bg);
+        if (bg := _.bg_color) unsafe { alloc.free(bg); }
         _.bullet.deinit(alloc);
     }
 }
@@ -36,8 +38,8 @@ pub struct AppliedStyle {
     block_config: BlockConfig,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.before);
-        alloc.free(_.after);
+        unsafe { alloc.free(_.before); }
+        unsafe { alloc.free(_.after); }
         _.block_config.deinit(alloc);
     }
 }
@@ -99,16 +101,15 @@ pub fn applyInlineStyle(alloc: std.mem.Allocator, style: *const MixedDeclaration
     try buildColorWrappers(alloc, style, &before, &after);
     for (_i of 0..pl) try before.appendSlice(alloc, "&sp;");
 
-    let after_full = std.ArrayList(u8).empty;
-    errdefer after_full.deinit(alloc);
-    for (_i of 0..pr) try after_full.appendSlice(alloc, "&sp;");
-    try after_full.appendSlice(alloc, after.items);
-    for (_i of 0..mr) try after_full.appendSlice(alloc, "&sp;");
+    let after_full = OwnedBytes.init(alloc);
+    for (_i of 0..pr) try after_full.appendSlice("&sp;");
+    try after_full.appendSlice(after.items);
+    for (_i of 0..mr) try after_full.appendSlice("&sp;");
     after.deinit(alloc);
 
     return AppliedStyle{
         before: try before.toOwnedSlice(alloc),
-        after: try after_full.toOwnedSlice(alloc),
+        after: try after_full.toOwnedSlice(),
         block_config: try BlockConfig.initDefault(alloc),
     };
 }
@@ -133,7 +134,7 @@ pub fn applyBlockStyle(alloc: std.mem.Allocator, style: *const MixedDeclarationS
         padding_left: style.paddingLeft(),
         width: style.width(),
         height: style.height(),
-        bg_color: if (bg := style.background()) try alloc.dupe(u8, bg) else null,
+        bg_color: if (bg := style.background()) try unsafe { alloc.dupe(u8, bg) } else null,
         bullet: try style.bullet(alloc),
     };
     errdefer bc.deinit(alloc);

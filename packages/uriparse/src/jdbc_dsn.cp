@@ -1,6 +1,8 @@
 // Multi-host Database / Service DSN URI parser (PostgreSQL, MySQL, Redis, MongoDB, AMQP, SQLite).
 // Supports comma-separated failover hosts (`postgres://user:pass@h1:5432,h2:5433/db?sslmode=require`).
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { percentDecode } from "./utility.cp";
 import { parsePort } from "./authority.cp";
 import { FormQuery } from "./form_query.cp";
@@ -20,7 +22,7 @@ pub struct DsnEndpoint {
     pub port: u16?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.host);
+        unsafe { alloc.free(_.host); }
     }
 }
 
@@ -38,8 +40,8 @@ pub struct ConnectionDsn {
         const sep = std.mem.indexOf(u8, input, "://") orelse return DsnError.MissingScheme;
         if (sep == 0) return DsnError.MissingScheme;
 
-        let scheme_owned = try alloc.alloc(u8, sep);
-        errdefer alloc.free(scheme_owned);
+        let scheme_owned = try unsafe { alloc.alloc(u8, sep) };
+        errdefer { unsafe { alloc.free(scheme_owned); } }
         for (i of 0..sep) {
             scheme_owned[i] = std.ascii.toLower(input[i]);
         }
@@ -57,7 +59,7 @@ pub struct ConnectionDsn {
 
         // Extract optional /database path
         let db_opt: ([]u8)? = null;
-        errdefer if (db_opt != null) alloc.free(db_opt.?);
+        errdefer if (db_opt != null) unsafe { alloc.free(db_opt.?); }
         if (slash_idx := std.mem.indexOfScalar(u8, rest, '/')) {
             const db_raw = rest[slash_idx + 1 ..];
             if (db_raw.len > 0) {
@@ -68,9 +70,9 @@ pub struct ConnectionDsn {
 
         // Extract optional user[:pass]@
         let user_opt: ([]u8)? = null;
-        errdefer if (user_opt != null) alloc.free(user_opt.?);
+        errdefer if (user_opt != null) unsafe { alloc.free(user_opt.?); }
         let pass_opt: ([]u8)? = null;
-        errdefer if (pass_opt != null) alloc.free(pass_opt.?);
+        errdefer if (pass_opt != null) unsafe { alloc.free(pass_opt.?); }
         if (at_idx := std.mem.lastIndexOfScalar(u8, rest, '@')) {
             const userinfo = rest[0..at_idx];
             if (colon := std.mem.indexOfScalar(u8, userinfo, ':')) {
@@ -83,10 +85,10 @@ pub struct ConnectionDsn {
         }
 
         // Parse comma-separated host[:port] list
-        let endpoints: std.ArrayListUnmanaged(DsnEndpoint) = .empty;
+        let endpoints = ManagedVec<DsnEndpoint>.init(alloc);
         errdefer {
             for (i of 0..endpoints.items.len) endpoints.items[i].deinit(alloc);
-            endpoints.deinit(alloc);
+            endpoints.deinit();
         }
         if (rest.len > 0) {
             let hit = std.mem.splitScalar(u8, rest, ',');
@@ -106,8 +108,8 @@ pub struct ConnectionDsn {
                     host_slice = ep[0..colon];
                     port_val = parsePort(ep[colon + 1 ..]) catch return DsnError.InvalidPort;
                 }
-                const h_owned = try alloc.dupe(u8, host_slice);
-                try endpoints.append(alloc, DsnEndpoint { host: h_owned, port: port_val });
+                const h_owned = try unsafe { alloc.dupe(u8, host_slice) };
+                try endpoints.push(DsnEndpoint { host: h_owned, port: port_val });
             }
         }
 
@@ -123,12 +125,12 @@ pub struct ConnectionDsn {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.scheme);
-        if (u := _.username) _.alloc.free(u);
-        if (p := _.password) _.alloc.free(p);
+        unsafe { _.alloc.free(_.scheme); }
+        if (u := _.username) unsafe { _.alloc.free(u); }
+        if (p := _.password) unsafe { _.alloc.free(p); }
         for (i of 0.._.endpoints.items.len) _.endpoints.items[i].deinit(_.alloc);
         _.endpoints.deinit(_.alloc);
-        if (d := _.database) _.alloc.free(d);
+        if (d := _.database) unsafe { _.alloc.free(d); }
         _.options.deinit();
     }
 
@@ -152,28 +154,27 @@ pub struct ConnectionDsn {
 
     /// Formats the DSN with any password replaced by `****` for safe diagnostic logging.
     pub fn toRedactedString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.scheme);
-        try out.appendSlice(alloc, "://");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.scheme);
+        try out.appendSlice("://");
         if (u := _.username) {
-            try out.appendSlice(alloc, u);
-            if (_.password != null) try out.appendSlice(alloc, ":****");
-            try out.append(alloc, '@');
+            try out.appendSlice(u);
+            if (_.password != null) try out.appendSlice(":****");
+            try out.appendByte('@');
         }
         for (i of 0.._.endpoints.items.len) {
-            if (i > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, _.endpoints.items[i].host);
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice(_.endpoints.items[i].host);
             if (p := _.endpoints.items[i].port) {
                 let pbuf: [8]u8 = undefined;
                 const ps = std.fmt.bufPrint(&pbuf, ":{d}", .{p}) catch unreachable;
-                try out.appendSlice(alloc, ps);
+                try out.appendSlice(ps);
             }
         }
         if (db := _.database) {
-            try out.append(alloc, '/');
-            try out.appendSlice(alloc, db);
+            try out.appendByte('/');
+            try out.appendSlice(db);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }

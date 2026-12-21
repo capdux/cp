@@ -2,6 +2,8 @@
 // Fixed-width column parser, SQL DDL/DML exporter, YAML array-of-objects, and TOML array-of-tables.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import { Position } from "../../papergrid/src/index.cp";
 import { Builder } from "./builder.cp";
@@ -60,8 +62,7 @@ pub struct FixedWidthParser {
             const ln = std.mem.trimRight(u8, raw_ln, "\r");
             if (ln.len == 0) continue;
 
-            let cells: std.ArrayList([]const u8) = .empty;
-            defer cells.deinit(alloc);
+            let cells = ManagedVec<[]const u8>.init(alloc);
 
             let ci: usize = 0;
             while (ci < _.col_starts.len) {
@@ -74,7 +75,7 @@ pub struct FixedWidthParser {
                     ln[s..]
                 else
                     ln[s..e];
-                try cells.append(alloc, if (_.trim_cells) std.mem.trim(u8, slice, " \t") else slice);
+                try cells.push(if (_.trim_cells) std.mem.trim(u8, slice, " \t") else slice);
             }
             * = try b.pushRecord(alloc, cells.items);
         }
@@ -100,7 +101,7 @@ pub struct SqlExporter {
 
     /// Generates a `CREATE TABLE` DDL statement using row 0 as column names.
     pub fn toCreateTable(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
-        if (table.countRows() == 0 || table.countColumns() == 0) return try alloc.dupe(u8, "");
+        if (table.countRows() == 0 || table.countColumns() == 0) return try unsafe { alloc.dupe(u8, "") };
 
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
@@ -127,7 +128,7 @@ pub struct SqlExporter {
     pub fn toInserts(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        if (n_rows <= 1 || n_cols == 0) return try alloc.dupe(u8, "");
+        if (n_rows <= 1 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
@@ -182,7 +183,7 @@ pub struct StructuredExporters {
     pub static fn toYaml(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        if (n_rows <= 1 || n_cols == 0) return try alloc.dupe(u8, "[]");
+        if (n_rows <= 1 || n_cols == 0) return try unsafe { alloc.dupe(u8, "[]") };
 
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
@@ -211,7 +212,7 @@ pub struct StructuredExporters {
     pub static fn toToml(alloc: std.mem.Allocator, table: *const Table, array_name: []const u8): ![]u8 {
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        if (n_rows <= 1 || n_cols == 0) return try alloc.dupe(u8, "");
+        if (n_rows <= 1 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);

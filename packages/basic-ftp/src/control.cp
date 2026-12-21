@@ -2,6 +2,8 @@
 import { isDigit, trim } from "cap:ascii";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const FtpErrorKind = error{
     FtpProtocolError,
     FtpTimeout,
@@ -31,7 +33,7 @@ pub struct FTPResponse {
     }
 
     pub static fn initOwned(allocator: std.mem.Allocator, code: u16, msg: []const u8): !FTPResponse {
-        const dup = try allocator.dupe(u8, msg);
+        const dup = try unsafe { allocator.dupe(u8, msg) };
         return FTPResponse{
             code: code,
             message: dup,
@@ -41,7 +43,7 @@ pub struct FTPResponse {
 
     pub fn deinit(*_) {
         if (alloc := _.owned_allocator) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
             _.owned_allocator = null;
         }
     }
@@ -81,7 +83,7 @@ pub struct FTPError {
     }
 
     pub static fn fromResponse(allocator: std.mem.Allocator, res: FTPResponse): !FTPError {
-        const dup = try allocator.dupe(u8, res.message);
+        const dup = try unsafe { allocator.dupe(u8, res.message) };
         return FTPError{
             code: res.code,
             message: dup,
@@ -91,7 +93,7 @@ pub struct FTPError {
 
     pub fn deinit(*_) {
         if (alloc := _.owned_allocator) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
             _.owned_allocator = null;
         }
     }
@@ -104,10 +106,10 @@ pub struct ParsedResponse {
 
     pub fn deinit(*_) {
         for (m of _.messages.items) {
-            _.allocator.free(m);
+            unsafe { _.allocator.free(m); }
         }
         _.messages.deinit(_.allocator);
-        _.allocator.free(_.rest);
+        unsafe { _.allocator.free(_.rest); }
     }
 
     pub fn count(): usize {
@@ -170,7 +172,7 @@ fn joinLines(allocator: std.mem.Allocator, lines: []const []const u8, trailing_l
         total += lines[idx].len;
         if (idx + 1 < lines.len or trailing_lf) total += 1;
     }
-    let out = try allocator.alloc(u8, total);
+    let out = try unsafe { allocator.alloc(u8, total) };
     let pos: usize = 0;
     for (idx of 0..lines.len) {
         const l = lines[idx];
@@ -188,8 +190,7 @@ fn joinLines(allocator: std.mem.Allocator, lines: []const []const u8, trailing_l
 /// Incomplete trailing multiline responses are returned in `rest`.
 /// Converts all CRLF sequences to LF and skips blank lines.
 pub fn parseControlResponse(allocator: std.mem.Allocator, text: []const u8): !ParsedResponse {
-    let non_blank: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer non_blank.deinit(allocator);
+    let non_blank = ManagedVec<[]const u8>.init(allocator);
 
     let start: usize = 0;
     let i: usize = 0;
@@ -202,17 +203,17 @@ pub fn parseControlResponse(allocator: std.mem.Allocator, text: []const u8): !Pa
                 line = line[0 .. line.len - 1];
             }
             if (trim(line).len > 0) {
-                try non_blank.append(allocator, line);
+                try non_blank.push(line);
             }
             start = i + 1;
         }
         i += 1;
     }
 
-    let messages: std.ArrayListUnmanaged([]u8) = .empty;
+    let messages = ManagedVec<[]u8>.init(allocator);
     errdefer {
-        for (m of messages.items) allocator.free(m);
-        messages.deinit(allocator);
+        for (m of messages.items) unsafe { allocator.free(m); }
+        messages.deinit();
     }
 
     let has_open_group = false;
@@ -230,13 +231,13 @@ pub fn parseControlResponse(allocator: std.mem.Allocator, text: []const u8): !Pa
                 group_start = idx;
                 has_open_group = true;
             } else if (isSingleLine(line)) {
-                const dup = try allocator.dupe(u8, line);
-                try messages.append(allocator, dup);
+                const dup = try unsafe { allocator.dupe(u8, line) };
+                try messages.push(dup);
             }
         } else if (matchesClosingToken(line, group_token)) {
             has_open_group = false;
             const joined = try joinLines(allocator, non_blank.items[group_start .. idx + 1], false);
-            try messages.append(allocator, joined);
+            try messages.push(joined);
         }
         idx += 1;
     }
@@ -244,7 +245,7 @@ pub fn parseControlResponse(allocator: std.mem.Allocator, text: []const u8): !Pa
     const rest = if (has_open_group)
         try joinLines(allocator, non_blank.items[group_start..], true)
     else
-        try allocator.dupe(u8, "");
+        try unsafe { allocator.dupe(u8, "") };
 
     return ParsedResponse{
         .messages = messages,

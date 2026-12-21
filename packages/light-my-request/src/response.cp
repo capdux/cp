@@ -169,18 +169,18 @@ pub struct CompletedResponse {
         // Populate default content-length if not set and body is present
         if (!hdrs_copy.has("content-length") && !hdrs_copy.has("transfer-encoding")) {
             const cl_str = try std.fmt.allocPrint(alloc, "{d}", .{res.body_buf.items.len});
-            defer alloc.free(cl_str);
+            defer { unsafe { alloc.free(cl_str); } }
             try hdrs_copy.set("content-length", cl_str);
         }
 
         let trailers_copy = try res.trailers.clone(alloc);
         errdefer trailers_copy.deinit();
 
-        const raw = try alloc.dupe(u8, res.body_buf.items);
-        errdefer alloc.free(raw);
+        const raw = try unsafe { alloc.dupe(u8, res.body_buf.items) };
+        errdefer { unsafe { alloc.free(raw); } }
 
         const set_cookie_vals = try hdrs_copy.getAll(alloc, "set-cookie");
-        defer alloc.free(set_cookie_vals);
+        defer { unsafe { alloc.free(set_cookie_vals); } }
         const parsed_cookies = try parseSetCookieHeaders(alloc, set_cookie_vals);
 
         const msg = res.status_message orelse defaultStatusMessage(res.status_code);
@@ -199,11 +199,11 @@ pub struct CompletedResponse {
     pub fn deinit(*_) {
         _.headers.deinit();
         _.trailers.deinit();
-        _.alloc.free(_.raw_payload);
+        unsafe { _.alloc.free(_.raw_payload); }
         for (i of 0.._.cookies.len) {
             _.cookies[i].deinit(_.alloc);
         }
-        _.alloc.free(_.cookies);
+        unsafe { _.alloc.free(_.cookies); }
     }
 
     /// Return response body as UTF-8 string (`res.payload`).

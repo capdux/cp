@@ -3,6 +3,8 @@
 // Ported from `minijinja@3.1.0/src/functions.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { Value, ValueKind, MapData } from "./value/value_core.cp";
@@ -40,9 +42,9 @@ pub struct FunctionRegistry {
                 return;
             }
         }
-        const dup = alloc.dupe(u8, fn_name)?;
+        const dup = unsafe { alloc.dupe(u8, fn_name) }?;
         _.entries.append(alloc, CustomFunctionEntry{ name: dup, func: func }) catch e => {
-            alloc.free(dup);
+            unsafe { alloc.free(dup); }
             return e;
         };
     }
@@ -69,7 +71,7 @@ pub struct FunctionRegistry {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            alloc.free(_.entries.items[i].name);
+            unsafe { alloc.free(_.entries.items[i].name); }
         }
         _.entries.deinit(alloc);
     }
@@ -129,7 +131,7 @@ pub fn fnDict(alloc: std.mem.Allocator, args: []const Value): Result(Value) {
                 const ck = ents[i].key.clone(alloc) catch {
                     unsafe {
                         map.deinit(alloc);
-                        alloc.destroy(map);
+                        unsafe { alloc.destroy(map); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
@@ -138,14 +140,14 @@ pub fn fnDict(alloc: std.mem.Allocator, args: []const Value): Result(Value) {
                     k_tmp.deinit(alloc);
                     unsafe {
                         map.deinit(alloc);
-                        alloc.destroy(map);
+                        unsafe { alloc.destroy(map); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     map.set(alloc, ck, cv) catch {
                         map.deinit(alloc);
-                        alloc.destroy(map);
+                        unsafe { alloc.destroy(map); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -157,7 +159,7 @@ pub fn fnDict(alloc: std.mem.Allocator, args: []const Value): Result(Value) {
         const ck = sa.kwargs.entries[j].key.clone(alloc) catch {
             unsafe {
                 map.deinit(alloc);
-                alloc.destroy(map);
+                unsafe { alloc.destroy(map); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
@@ -166,14 +168,14 @@ pub fn fnDict(alloc: std.mem.Allocator, args: []const Value): Result(Value) {
             k_tmp.deinit(alloc);
             unsafe {
                 map.deinit(alloc);
-                alloc.destroy(map);
+                unsafe { alloc.destroy(map); }
             }
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         unsafe {
             map.set(alloc, ck, cv) catch {
                 map.deinit(alloc);
-                alloc.destroy(map);
+                unsafe { alloc.destroy(map); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -271,34 +273,34 @@ pub fn fnLipsum(alloc: std.mem.Allocator, args: []const Value): Result(Value) {
     const n = sa.getUsizeArg(0, "n") ?? 5;
     const html = sa.getBoolArg(1, "html") ?? true;
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < n) : (i += 1) {
         if (i > 0) {
-            out.appendSlice(alloc, if (html) "\n" else "\n\n") catch {
-                out.deinit(alloc);
+            out.appendSlice(if (html) "\n" else "\n\n") catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
         if (html) {
-            out.appendSlice(alloc, "<p>") catch {
-                out.deinit(alloc);
+            out.appendSlice("<p>") catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
-        out.appendSlice(alloc, LIPSUM_PARAGRAPH) catch {
-            out.deinit(alloc);
+        out.appendSlice(LIPSUM_PARAGRAPH) catch {
+            out.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         if (html) {
-            out.appendSlice(alloc, "</p>") catch {
-                out.deinit(alloc);
+            out.appendSlice("</p>") catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
     }
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = if (html) Value.fromSafeStrTake(owned) else Value.fromStrTake(owned) };

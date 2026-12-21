@@ -1,5 +1,7 @@
 // arboard::image_codec — Lossless PNG/BMP/pixel-format helpers for cross-platform clipboard images
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ArboardError, ImageData } from "./common.cp";
 
 /// Standard 8-byte PNG file signature.
@@ -81,40 +83,38 @@ pub fn encodePngUncompressed(allocator: std.mem.Allocator, img: ImageData): ![]u
 
     // Raw scanlines with filter byte 0 per row
     const row_bytes = img.width * 4;
-    let raw_scan: std.ArrayList(u8) = .empty;
-    defer raw_scan.deinit(allocator);
+    let raw_scan = OwnedBytes.init(allocator);
     let y: usize = 0;
     while (y < img.height) : (y += 1) {
-        try raw_scan.append(allocator, 0); // filter type None
+        try raw_scan.appendByte(0); // filter type None
         const off = y * row_bytes;
-        try raw_scan.appendSlice(allocator, img.bytes[off .. off + row_bytes]);
+        try raw_scan.appendSlice(img.bytes[off .. off + row_bytes]);
     }
 
     // Wrap raw_scan in zlib stored blocks (RFC 1950 + RFC 1951)
-    let zlib: std.ArrayList(u8) = .empty;
-    defer zlib.deinit(allocator);
-    try zlib.append(allocator, 0x78); // CMF
-    try zlib.append(allocator, 0x01); // FLG
+    let zlib = OwnedBytes.init(allocator);
+    try zlib.appendByte(0x78); // CMF
+    try zlib.appendByte(0x01); // FLG
 
     let pos: usize = 0;
     while (pos < raw_scan.items.len) {
         const rem = raw_scan.items.len - pos;
         const blk_len: u16 = if (rem > 65535) 65535 else @intCast(rem);
         const is_final: u8 = if (pos + @as(usize, blk_len) >= raw_scan.items.len) 1 else 0;
-        try zlib.append(allocator, is_final);
+        try zlib.appendByte(is_final);
         let l_le: [2]u8 = std.mem.zeroes([2]u8);
         let nl_le: [2]u8 = std.mem.zeroes([2]u8);
         std.mem.writeInt(u16, &l_le, blk_len, .little);
         std.mem.writeInt(u16, &nl_le, ~blk_len, .little);
-        try zlib.appendSlice(allocator, &l_le);
-        try zlib.appendSlice(allocator, &nl_le);
-        try zlib.appendSlice(allocator, raw_scan.items[pos .. pos + @as(usize, blk_len)]);
+        try zlib.appendSlice(&l_le);
+        try zlib.appendSlice(&nl_le);
+        try zlib.appendSlice(raw_scan.items[pos .. pos + @as(usize, blk_len)]);
         pos += @as(usize, blk_len);
     }
 
     let adler_be: [4]u8 = std.mem.zeroes([4]u8);
     std.mem.writeInt(u32, &adler_be, adler32(raw_scan.items), .big);
-    try zlib.appendSlice(allocator, &adler_be);
+    try zlib.appendSlice(&adler_be);
 
     try appendPngChunk(allocator, &out, "IDAT", zlib.items);
     try appendPngChunk(allocator, &out, "IEND", &.{});
@@ -139,7 +139,7 @@ pub fn parsePngHeader(png_bytes: []const u8): !PngHeader {
 
 /// Flip an `ImageData` vertically (useful for bottom-up Windows DIB <-> top-down RGBA conversion).
 pub fn flipVertical(allocator: std.mem.Allocator, img: ImageData): !ImageData {
-    let out = try allocator.alloc(u8, img.bytes.len);
+    let out = try unsafe { allocator.alloc(u8, img.bytes.len) };
     const row_bytes = img.width * 4;
     let y: usize = 0;
     while (y < img.height) : (y += 1) {

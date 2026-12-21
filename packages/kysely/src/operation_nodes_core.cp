@@ -194,12 +194,12 @@ pub struct SqlValue {
             .Bool => return SqlValue.fromBool(_.bool_val),
             .Int => return SqlValue.fromInt(_.int_val),
             .Float => return SqlValue.fromFloat(_.float_val),
-            .String => return SqlValue.fromString(try allocator.dupe(u8, _.str_val)),
-            .Json => return SqlValue.fromJson(try allocator.dupe(u8, _.str_val)),
-            .Date => return SqlValue.fromDate(try allocator.dupe(u8, _.str_val)),
-            .Bytes => return SqlValue.fromBytes(try allocator.dupe(u8, _.bytes_val)),
+            .String => return SqlValue.fromString(try unsafe { allocator.dupe(u8, _.str_val) }),
+            .Json => return SqlValue.fromJson(try unsafe { allocator.dupe(u8, _.str_val) }),
+            .Date => return SqlValue.fromDate(try unsafe { allocator.dupe(u8, _.str_val) }),
+            .Bytes => return SqlValue.fromBytes(try unsafe { allocator.dupe(u8, _.bytes_val) }),
             .Array => {
-                let items = try allocator.alloc(SqlValue, _.arr_val.len);
+                let items = try unsafe { allocator.alloc(SqlValue, _.arr_val.len) };
                 let i: usize = 0;
                 while (i < _.arr_val.len) : (i += 1) {
                     items[i] = try _.arr_val[i].clone(allocator);
@@ -207,11 +207,11 @@ pub struct SqlValue {
                 return SqlValue.fromArray(items);
             },
             .Object => {
-                let fields = try allocator.alloc(SqlField, _.obj_val.len);
+                let fields = try unsafe { allocator.alloc(SqlField, _.obj_val.len) };
                 let i: usize = 0;
                 while (i < _.obj_val.len) : (i += 1) {
                     fields[i] = SqlField{
-                        key: try allocator.dupe(u8, _.obj_val[i].key),
+                        key: try unsafe { allocator.dupe(u8, _.obj_val[i].key) },
                         value: try _.obj_val[i].value.clone(allocator),
                     };
                 }
@@ -222,8 +222,8 @@ pub struct SqlValue {
 
     fn formatLiteral(allocator: std.mem.Allocator): string! {
         switch (_.kind) {
-            .Null => return try allocator.dupe(u8, "null"),
-            .Bool => return try allocator.dupe(u8, if (_.bool_val) "true" else "false"),
+            .Null => return try unsafe { allocator.dupe(u8, "null") },
+            .Bool => return try unsafe { allocator.dupe(u8, if (_.bool_val) "true" else "false") },
             .Int => return try std.fmt.allocPrint(allocator, "{d}", .{_.int_val}),
             .Float => return try std.fmt.allocPrint(allocator, "{d}", .{_.float_val}),
             .String, .Json, .Date => {
@@ -335,11 +335,11 @@ pub struct SqlRow {
     }
 
     fn clone(allocator: std.mem.Allocator): SqlRow! {
-        let out = try allocator.alloc(SqlField, _.fields.len);
+        let out = try unsafe { allocator.alloc(SqlField, _.fields.len) };
         let i: usize = 0;
         while (i < _.fields.len) : (i += 1) {
             out[i] = SqlField{
-                key: try allocator.dupe(u8, _.fields[i].key),
+                key: try unsafe { allocator.dupe(u8, _.fields[i].key) },
                 value: try _.fields[i].value.clone(allocator),
             };
         }
@@ -379,7 +379,7 @@ pub struct QueryResult {
     }
 
     fn clone(allocator: std.mem.Allocator): QueryResult! {
-        let out_rows = try allocator.alloc(SqlRow, _.rows.len);
+        let out_rows = try unsafe { allocator.alloc(SqlRow, _.rows.len) };
         let i: usize = 0;
         while (i < _.rows.len) : (i += 1) {
             out_rows[i] = try _.rows[i].clone(allocator);
@@ -614,7 +614,7 @@ pub struct IdentifierNode {
     }
 
     fn clone(allocator: std.mem.Allocator): IdentifierNode! {
-        return IdentifierNode{ name: try allocator.dupe(u8, _.name) };
+        return IdentifierNode{ name: try unsafe { allocator.dupe(u8, _.name) } };
     }
 }
 
@@ -827,7 +827,7 @@ pub struct PrimitiveValueListNode {
     }
 
     fn clone(allocator: std.mem.Allocator): PrimitiveValueListNode! {
-        let out = try allocator.alloc(SqlValue, _.values.len);
+        let out = try unsafe { allocator.alloc(SqlValue, _.values.len) };
         let i: usize = 0;
         while (i < _.values.len) : (i += 1) {
             out[i] = try _.values[i].clone(allocator);
@@ -911,7 +911,7 @@ pub struct OperatorNode {
 
     fn clone(allocator: std.mem.Allocator): OperatorNode! {
         return OperatorNode{
-            operator: try allocator.dupe(u8, _.operator),
+            operator: try unsafe { allocator.dupe(u8, _.operator) },
             op_kind: _.op_kind,
         };
     }
@@ -1005,8 +1005,8 @@ pub struct RawNode {
     }
 
     static fn createWithSqlAlloc(allocator: std.mem.Allocator, sql_text: string): RawNode! {
-        let frags = try allocator.alloc(string, 1);
-        frags[0] = try allocator.dupe(u8, sql_text);
+        let frags = try unsafe { allocator.alloc(string, 1) };
+        frags[0] = try unsafe { allocator.dupe(u8, sql_text) };
         return RawNode{
             sql_fragments: frags,
             parameters: [],
@@ -1502,16 +1502,16 @@ pub struct CoreNode {
     subquery: SubqueryNode = SubqueryNode.create("", []),
 
     static fn allocIdentifier(allocator: std.mem.Allocator, name: string): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .IdentifierNode,
-            identifier: IdentifierNode.create(try allocator.dupe(u8, name)),
+            identifier: IdentifierNode.create(try unsafe { allocator.dupe(u8, name) }),
         };
         return p;
     }
 
     static fn allocSchemableIdentifier(allocator: std.mem.Allocator, node: SchemableIdentifierNode): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .SchemableIdentifierNode,
             schemable_identifier: try node.clone(allocator),
@@ -1520,7 +1520,7 @@ pub struct CoreNode {
     }
 
     static fn allocTable(allocator: std.mem.Allocator, table: TableNode): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .TableNode,
             table: try table.clone(allocator),
@@ -1529,7 +1529,7 @@ pub struct CoreNode {
     }
 
     static fn allocColumn(allocator: std.mem.Allocator, col: ColumnNode): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .ColumnNode,
             column: try col.clone(allocator),
@@ -1538,7 +1538,7 @@ pub struct CoreNode {
     }
 
     static fn allocReference(allocator: std.mem.Allocator, ref_node: ReferenceNode): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .ReferenceNode,
             reference: try ref_node.clone(allocator),
@@ -1552,7 +1552,7 @@ pub struct CoreNode {
 
     static fn allocAlias(allocator: std.mem.Allocator, node: CoreNodePtr, alias_name: string): CoreNodePtr! {
         const alias_id = try CoreNode.allocIdentifier(allocator, alias_name);
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .AliasNode,
             alias_node: AliasNode.create(node, alias_id),
@@ -1561,7 +1561,7 @@ pub struct CoreNode {
     }
 
     static fn allocAliasNode(allocator: std.mem.Allocator, node: CoreNodePtr, alias_ptr: CoreNodePtr): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .AliasNode,
             alias_node: AliasNode.create(node, alias_ptr),
@@ -1570,7 +1570,7 @@ pub struct CoreNode {
     }
 
     static fn allocSelection(allocator: std.mem.Allocator, expr: CoreNodePtr): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .SelectionNode,
             selection: SelectionNode.create(expr),
@@ -1579,7 +1579,7 @@ pub struct CoreNode {
     }
 
     static fn allocSelectAll(allocator: std.mem.Allocator): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .SelectAllNode,
             select_all: SelectAllNode.create(),
@@ -1588,7 +1588,7 @@ pub struct CoreNode {
     }
 
     static fn allocValue(allocator: std.mem.Allocator, val: SqlValue): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .ValueNode,
             value_node: ValueNode.create(try val.clone(allocator)),
@@ -1597,7 +1597,7 @@ pub struct CoreNode {
     }
 
     static fn allocImmediateValue(allocator: std.mem.Allocator, val: SqlValue): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .ValueNode,
             value_node: ValueNode.createImmediate(try val.clone(allocator)),
@@ -1606,8 +1606,8 @@ pub struct CoreNode {
     }
 
     static fn allocValueList(allocator: std.mem.Allocator, values: []const CoreNodePtr): CoreNodePtr! {
-        let copied = try allocator.dupe(CoreNodePtr, values);
-        let p = try allocator.create(CoreNode);
+        let copied = try unsafe { allocator.dupe(CoreNodePtr, values) };
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .ValueListNode,
             value_list: ValueListNode.create(copied),
@@ -1616,7 +1616,7 @@ pub struct CoreNode {
     }
 
     static fn allocPrimitiveValueList(allocator: std.mem.Allocator, values: []const SqlValue): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         let list_node = PrimitiveValueListNode.create(values);
         p.* = CoreNode{
             kind: .PrimitiveValueListNode,
@@ -1626,7 +1626,7 @@ pub struct CoreNode {
     }
 
     static fn allocRawSql(allocator: std.mem.Allocator, sql_text: string): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .RawNode,
             raw_node: try RawNode.createWithSqlAlloc(allocator, sql_text),
@@ -1635,13 +1635,13 @@ pub struct CoreNode {
     }
 
     static fn allocRaw(allocator: std.mem.Allocator, fragments: []const string, params: []const CoreNodePtr): CoreNodePtr! {
-        let fcopy = try allocator.alloc(string, fragments.len);
+        let fcopy = try unsafe { allocator.alloc(string, fragments.len) };
         let i: usize = 0;
         while (i < fragments.len) : (i += 1) {
-            fcopy[i] = try allocator.dupe(u8, fragments[i]);
+            fcopy[i] = try unsafe { allocator.dupe(u8, fragments[i]) };
         }
-        let pcopy = try allocator.dupe(CoreNodePtr, params);
-        let p = try allocator.create(CoreNode);
+        let pcopy = try unsafe { allocator.dupe(CoreNodePtr, params) };
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .RawNode,
             raw_node: RawNode.create(fcopy, pcopy),
@@ -1650,17 +1650,17 @@ pub struct CoreNode {
     }
 
     static fn allocOperator(allocator: std.mem.Allocator, op: string): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .OperatorNode,
-            operator_node: OperatorNode.create(try allocator.dupe(u8, op)),
+            operator_node: OperatorNode.create(try unsafe { allocator.dupe(u8, op) }),
         };
         return p;
     }
 
     static fn allocUnaryOp(allocator: std.mem.Allocator, op: string, operand: CoreNodePtr): CoreNodePtr! {
         const op_node = try CoreNode.allocOperator(allocator, op);
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .UnaryOperationNode,
             unary_op: UnaryOperationNode.create(op_node, operand),
@@ -1670,7 +1670,7 @@ pub struct CoreNode {
 
     static fn allocBinaryOp(allocator: std.mem.Allocator, left: CoreNodePtr, op: string, right: CoreNodePtr): CoreNodePtr! {
         const op_node = try CoreNode.allocOperator(allocator, op);
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .BinaryOperationNode,
             binary_op: BinaryOperationNode.create(left, op_node, right),
@@ -1679,7 +1679,7 @@ pub struct CoreNode {
     }
 
     static fn allocBinaryOpNode(allocator: std.mem.Allocator, left: CoreNodePtr, op_node: CoreNodePtr, right: CoreNodePtr): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .BinaryOperationNode,
             binary_op: BinaryOperationNode.create(left, op_node, right),
@@ -1688,7 +1688,7 @@ pub struct CoreNode {
     }
 
     static fn allocParens(allocator: std.mem.Allocator, inner: CoreNodePtr): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .ParensNode,
             parens: ParensNode.create(inner),
@@ -1697,7 +1697,7 @@ pub struct CoreNode {
     }
 
     static fn allocAnd(allocator: std.mem.Allocator, left: CoreNodePtr, right: CoreNodePtr): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .AndNode,
             and_node: AndNode.create(left, right),
@@ -1706,7 +1706,7 @@ pub struct CoreNode {
     }
 
     static fn allocOr(allocator: std.mem.Allocator, left: CoreNodePtr, right: CoreNodePtr): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .OrNode,
             or_node: OrNode.create(left, right),
@@ -1715,7 +1715,7 @@ pub struct CoreNode {
     }
 
     static fn allocWhere(allocator: std.mem.Allocator, filter: CoreNodePtr): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .WhereNode,
             where_node: WhereNode.create(filter),
@@ -1724,7 +1724,7 @@ pub struct CoreNode {
     }
 
     static fn allocHaving(allocator: std.mem.Allocator, filter: CoreNodePtr): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .HavingNode,
             having_node: HavingNode.create(filter),
@@ -1733,21 +1733,21 @@ pub struct CoreNode {
     }
 
     static fn allocSubquery(allocator: std.mem.Allocator, sql_text: string, params: []const SqlValue): CoreNodePtr! {
-        let pcopy = try allocator.alloc(SqlValue, params.len);
+        let pcopy = try unsafe { allocator.alloc(SqlValue, params.len) };
         let i: usize = 0;
         while (i < params.len) : (i += 1) {
             pcopy[i] = try params[i].clone(allocator);
         }
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{
             kind: .SubqueryNode,
-            subquery: SubqueryNode.create(try allocator.dupe(u8, sql_text), pcopy),
+            subquery: SubqueryNode.create(try unsafe { allocator.dupe(u8, sql_text) }, pcopy),
         };
         return p;
     }
 
     fn clone(allocator: std.mem.Allocator): CoreNodePtr! {
-        let p = try allocator.create(CoreNode);
+        let p = try unsafe { allocator.create(CoreNode) };
         p.* = CoreNode{ kind: _.kind };
         switch (_.kind) {
             .IdentifierNode => {
@@ -1785,7 +1785,7 @@ pub struct CoreNode {
                 p.value_node = try _.value_node.clone(allocator);
             },
             .ValueListNode => {
-                let vals = try allocator.alloc(CoreNodePtr, _.value_list.values.len);
+                let vals = try unsafe { allocator.alloc(CoreNodePtr, _.value_list.values.len) };
                 let i: usize = 0;
                 while (i < _.value_list.values.len) : (i += 1) {
                     vals[i] = try _.value_list.values[i].clone(allocator);
@@ -1796,12 +1796,12 @@ pub struct CoreNode {
                 p.primitive_value_list = try _.primitive_value_list.clone(allocator);
             },
             .RawNode => {
-                let frags = try allocator.alloc(string, _.raw_node.sql_fragments.len);
+                let frags = try unsafe { allocator.alloc(string, _.raw_node.sql_fragments.len) };
                 let i: usize = 0;
                 while (i < _.raw_node.sql_fragments.len) : (i += 1) {
-                    frags[i] = try allocator.dupe(u8, _.raw_node.sql_fragments[i]);
+                    frags[i] = try unsafe { allocator.dupe(u8, _.raw_node.sql_fragments[i]) };
                 }
-                let params = try allocator.alloc(CoreNodePtr, _.raw_node.parameters.len);
+                let params = try unsafe { allocator.alloc(CoreNodePtr, _.raw_node.parameters.len) };
                 let j: usize = 0;
                 while (j < _.raw_node.parameters.len) : (j += 1) {
                     params[j] = try _.raw_node.parameters[j].clone(allocator);
@@ -1860,13 +1860,13 @@ pub struct CoreNode {
                 }
             },
             .SubqueryNode => {
-                let params = try allocator.alloc(SqlValue, _.subquery.parameters.len);
+                let params = try unsafe { allocator.alloc(SqlValue, _.subquery.parameters.len) };
                 let i: usize = 0;
                 while (i < _.subquery.parameters.len) : (i += 1) {
                     params[i] = try _.subquery.parameters[i].clone(allocator);
                 }
                 p.subquery = SubqueryNode{
-                    sql_text: try allocator.dupe(u8, _.subquery.sql_text),
+                    sql_text: try unsafe { allocator.dupe(u8, _.subquery.sql_text) },
                     parameters: params,
                     parenthesized: _.subquery.parenthesized,
                 };
@@ -1951,7 +1951,7 @@ pub fn combineWithOr(allocator: std.mem.Allocator, existing: CoreNodePtr?, next:
 
 /// Deep-clones a slice of `CoreNodePtr`.
 pub fn cloneCoreNodeSlice(allocator: std.mem.Allocator, nodes: []const CoreNodePtr): ([]const CoreNodePtr)! {
-    let out = try allocator.alloc(CoreNodePtr, nodes.len);
+    let out = try unsafe { allocator.alloc(CoreNodePtr, nodes.len) };
     let i: usize = 0;
     while (i < nodes.len) : (i += 1) {
         out[i] = try nodes[i].clone(allocator);
@@ -1961,7 +1961,7 @@ pub fn cloneCoreNodeSlice(allocator: std.mem.Allocator, nodes: []const CoreNodeP
 
 /// Deep-clones a slice of `SelectionNode`.
 pub fn cloneSelectionSlice(allocator: std.mem.Allocator, sels: []const SelectionNode): ([]const SelectionNode)! {
-    let out = try allocator.alloc(SelectionNode, sels.len);
+    let out = try unsafe { allocator.alloc(SelectionNode, sels.len) };
     let i: usize = 0;
     while (i < sels.len) : (i += 1) {
         out[i] = SelectionNode.create(try sels[i].selection.clone(allocator));
@@ -1971,7 +1971,7 @@ pub fn cloneSelectionSlice(allocator: std.mem.Allocator, sels: []const Selection
 
 /// Deep-clones a slice of `JoinNode`.
 pub fn cloneJoinSlice(allocator: std.mem.Allocator, joins: []const JoinNode): ([]const JoinNode)! {
-    let out = try allocator.alloc(JoinNode, joins.len);
+    let out = try unsafe { allocator.alloc(JoinNode, joins.len) };
     let i: usize = 0;
     while (i < joins.len) : (i += 1) {
         out[i] = JoinNode{
@@ -1985,7 +1985,7 @@ pub fn cloneJoinSlice(allocator: std.mem.Allocator, joins: []const JoinNode): ([
 
 /// Deep-clones a slice of `OrderByItemNode`.
 pub fn cloneOrderByItemSlice(allocator: std.mem.Allocator, items: []const OrderByItemNode): ([]const OrderByItemNode)! {
-    let out = try allocator.alloc(OrderByItemNode, items.len);
+    let out = try unsafe { allocator.alloc(OrderByItemNode, items.len) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         out[i] = OrderByItemNode{
@@ -2000,7 +2000,7 @@ pub fn cloneOrderByItemSlice(allocator: std.mem.Allocator, items: []const OrderB
 
 /// Deep-clones a slice of `GroupByItemNode`.
 pub fn cloneGroupByItemSlice(allocator: std.mem.Allocator, items: []const GroupByItemNode): ([]const GroupByItemNode)! {
-    let out = try allocator.alloc(GroupByItemNode, items.len);
+    let out = try unsafe { allocator.alloc(GroupByItemNode, items.len) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         out[i] = GroupByItemNode.create(try items[i].group_by_expr.clone(allocator));
@@ -2010,7 +2010,7 @@ pub fn cloneGroupByItemSlice(allocator: std.mem.Allocator, items: []const GroupB
 
 /// Appends one item to an immutable slice, returning a newly allocated slice.
 pub fn appendCoreNode(allocator: std.mem.Allocator, items: []const CoreNodePtr, item: CoreNodePtr): ([]const CoreNodePtr)! {
-    let out = try allocator.alloc(CoreNodePtr, items.len + 1);
+    let out = try unsafe { allocator.alloc(CoreNodePtr, items.len + 1) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         out[i] = items[i];
@@ -2021,7 +2021,7 @@ pub fn appendCoreNode(allocator: std.mem.Allocator, items: []const CoreNodePtr, 
 
 /// Appends one `SelectionNode` to an immutable slice.
 pub fn appendSelection(allocator: std.mem.Allocator, items: []const SelectionNode, item: SelectionNode): ([]const SelectionNode)! {
-    let out = try allocator.alloc(SelectionNode, items.len + 1);
+    let out = try unsafe { allocator.alloc(SelectionNode, items.len + 1) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         out[i] = items[i];
@@ -2032,7 +2032,7 @@ pub fn appendSelection(allocator: std.mem.Allocator, items: []const SelectionNod
 
 /// Appends one `JoinNode` to an immutable slice.
 pub fn appendJoin(allocator: std.mem.Allocator, items: []const JoinNode, item: JoinNode): ([]const JoinNode)! {
-    let out = try allocator.alloc(JoinNode, items.len + 1);
+    let out = try unsafe { allocator.alloc(JoinNode, items.len + 1) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         out[i] = items[i];
@@ -2043,7 +2043,7 @@ pub fn appendJoin(allocator: std.mem.Allocator, items: []const JoinNode, item: J
 
 /// Appends one `OrderByItemNode` to an immutable slice.
 pub fn appendOrderByItem(allocator: std.mem.Allocator, items: []const OrderByItemNode, item: OrderByItemNode): ([]const OrderByItemNode)! {
-    let out = try allocator.alloc(OrderByItemNode, items.len + 1);
+    let out = try unsafe { allocator.alloc(OrderByItemNode, items.len + 1) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         out[i] = items[i];
@@ -2054,7 +2054,7 @@ pub fn appendOrderByItem(allocator: std.mem.Allocator, items: []const OrderByIte
 
 /// Appends one `GroupByItemNode` to an immutable slice.
 pub fn appendGroupByItem(allocator: std.mem.Allocator, items: []const GroupByItemNode, item: GroupByItemNode): ([]const GroupByItemNode)! {
-    let out = try allocator.alloc(GroupByItemNode, items.len + 1);
+    let out = try unsafe { allocator.alloc(GroupByItemNode, items.len + 1) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         out[i] = items[i];
@@ -2065,7 +2065,7 @@ pub fn appendGroupByItem(allocator: std.mem.Allocator, items: []const GroupByIte
 
 /// Appends one `SelectModifierNode` to an immutable slice.
 pub fn appendSelectModifier(allocator: std.mem.Allocator, items: []const SelectModifierNode, item: SelectModifierNode): ([]const SelectModifierNode)! {
-    let out = try allocator.alloc(SelectModifierNode, items.len + 1);
+    let out = try unsafe { allocator.alloc(SelectModifierNode, items.len + 1) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         out[i] = items[i];

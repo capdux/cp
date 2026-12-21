@@ -3,6 +3,8 @@
 // Mirrors upstream src/iter.rs and src/ops.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeUtf8At, prevCharBoundary } from "./marker";
 
 /// Three-way lexicographical ordering result.
@@ -336,21 +338,20 @@ pub fn strReplaceAlloc(
     needle: []const u8,
     replacement: []const u8,
 ): ![]u8 {
-    if (needle.len == 0) return alloc.dupe(u8, haystack);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    if (needle.len == 0) return unsafe { alloc.dupe(u8, haystack) };
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos < haystack.len) {
         if (rel := strFind(haystack[pos..haystack.len], needle)) {
-            try out.appendSlice(alloc, haystack[pos .. pos + rel]);
-            try out.appendSlice(alloc, replacement);
+            try out.appendSlice(haystack[pos .. pos + rel]);
+            try out.appendSlice(replacement);
             pos += rel + needle.len;
         } else {
-            try out.appendSlice(alloc, haystack[pos..haystack.len]);
+            try out.appendSlice(haystack[pos..haystack.len]);
             break;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Joins `parts` with `sep` into a newly allocated buffer.
@@ -364,12 +365,11 @@ pub fn strJoinAlloc(
         total += parts[i].len;
         if (i + 1 < parts.len) total += sep.len;
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, total);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(total);
     for (i of 0..parts.len) {
-        if (i > 0) try out.appendSlice(alloc, sep);
-        try out.appendSlice(alloc, parts[i]);
+        if (i > 0) try out.appendSlice(sep);
+        try out.appendSlice(parts[i]);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

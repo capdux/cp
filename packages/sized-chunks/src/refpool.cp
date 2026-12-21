@@ -27,7 +27,7 @@ pub struct ObjectPool<T> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.free_list.items.len) {
-            _.allocator.destroy(_.free_list.items[i]);
+            unsafe { _.allocator.destroy(_.free_list.items[i]); }
             i += 1;
         }
         _.free_list.deinit(_.allocator);
@@ -55,17 +55,17 @@ pub struct ObjectPool<T> {
                 return item;
             }
         }
-        return _.allocator.create(T);
+        return unsafe { _.allocator.create(T) };
     }
 
     /// Return a pointer to the pool (destroying it if the pool is already full).
     pub fn releaseRaw(*_, ptr: *T) {
         if (_.free_list.items.len < _.max_size) {
             _.free_list.append(_.allocator, ptr) catch {
-                _.allocator.destroy(ptr);
+                unsafe { _.allocator.destroy(ptr); }
             };
         } else {
-            _.allocator.destroy(ptr);
+            unsafe { _.allocator.destroy(ptr); }
         }
     }
 
@@ -73,8 +73,8 @@ pub struct ObjectPool<T> {
     pub fn fill(*_, count: usize): !void {
         let i: usize = 0;
         while (i < count && _.free_list.items.len < _.max_size) {
-            const ptr = try _.allocator.create(T);
-            errdefer _.allocator.destroy(ptr);
+            const ptr = try unsafe { _.allocator.create(T) };
+            errdefer { unsafe { _.allocator.destroy(ptr); } }
             try _.free_list.append(_.allocator, ptr);
             i += 1;
         }
@@ -84,7 +84,7 @@ pub struct ObjectPool<T> {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.free_list.items.len) {
-            _.allocator.destroy(_.free_list.items[i]);
+            unsafe { _.allocator.destroy(_.free_list.items[i]); }
             i += 1;
         }
         _.free_list.clearRetainingCapacity();
@@ -111,7 +111,7 @@ pub struct ChunkPool<A> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.free_list.items.len) {
-            _.allocator.destroy(_.free_list.items[i]);
+            unsafe { _.allocator.destroy(_.free_list.items[i]); }
             i += 1;
         }
         _.free_list.deinit(_.allocator);
@@ -124,7 +124,7 @@ pub struct ChunkPool<A> {
             }
         }
         const proto = Chunk<A>.new();
-        return _.allocator.create(@TypeOf(proto));
+        return unsafe { _.allocator.create(@TypeOf(proto)) };
     }
 
     /// Acquire an initialized empty `Chunk<A>` with `DEFAULT_CAPACITY`.
@@ -167,10 +167,10 @@ pub struct ChunkPool<A> {
         chunk.clear();
         if (_.free_list.items.len < _.max_size) {
             _.free_list.append(_.allocator, chunk) catch {
-                _.allocator.destroy(chunk);
+                unsafe { _.allocator.destroy(chunk); }
             };
         } else {
-            _.allocator.destroy(chunk);
+            unsafe { _.allocator.destroy(chunk); }
         }
     }
 
@@ -199,7 +199,7 @@ pub struct RingBufferPool<A> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.free_list.items.len) {
-            _.allocator.destroy(_.free_list.items[i]);
+            unsafe { _.allocator.destroy(_.free_list.items[i]); }
             i += 1;
         }
         _.free_list.deinit(_.allocator);
@@ -212,7 +212,7 @@ pub struct RingBufferPool<A> {
             }
         }
         const proto = RingBuffer<A>.new();
-        return _.allocator.create(@TypeOf(proto));
+        return unsafe { _.allocator.create(@TypeOf(proto)) };
     }
 
     /// Acquire an initialized empty `RingBuffer<A>` with `DEFAULT_CAPACITY`.
@@ -242,10 +242,10 @@ pub struct RingBufferPool<A> {
         rb.clear();
         if (_.free_list.items.len < _.max_size) {
             _.free_list.append(_.allocator, rb) catch {
-                _.allocator.destroy(rb);
+                unsafe { _.allocator.destroy(rb); }
             };
         } else {
-            _.allocator.destroy(rb);
+            unsafe { _.allocator.destroy(rb); }
         }
     }
 
@@ -274,7 +274,7 @@ pub struct SparseChunkPool<A> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.free_list.items.len) {
-            _.allocator.destroy(_.free_list.items[i]);
+            unsafe { _.allocator.destroy(_.free_list.items[i]); }
             i += 1;
         }
         _.free_list.deinit(_.allocator);
@@ -287,7 +287,7 @@ pub struct SparseChunkPool<A> {
             }
         }
         const proto = SparseChunk<A>.new();
-        return _.allocator.create(@TypeOf(proto));
+        return unsafe { _.allocator.create(@TypeOf(proto)) };
     }
 
     /// Acquire an initialized empty `SparseChunk<A>` with `DEFAULT_CAPACITY`.
@@ -317,10 +317,10 @@ pub struct SparseChunkPool<A> {
         sc.clear();
         if (_.free_list.items.len < _.max_size) {
             _.free_list.append(_.allocator, sc) catch {
-                _.allocator.destroy(sc);
+                unsafe { _.allocator.destroy(sc); }
             };
         } else {
-            _.allocator.destroy(sc);
+            unsafe { _.allocator.destroy(sc); }
         }
     }
 

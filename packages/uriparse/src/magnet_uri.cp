@@ -1,5 +1,7 @@
 // Magnet URI (`magnet:?xt=urn:...&dn=...&tr=...&xl=...`) parser and builder.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { formUrlDecode, formUrlEncode } from "./form_query.cp";
 
 pub error MagnetError {
@@ -47,19 +49,19 @@ pub struct MagnetUri {
             const k = part[0..eq];
             const v_raw = part[eq + 1 ..];
             const v = try formUrlDecode(alloc, v_raw);
-            errdefer alloc.free(v);
+            errdefer { unsafe { alloc.free(v); } }
 
             if (std.mem.eql(u8, k, "xt") || std.mem.startsWith(u8, k, "xt.")) {
                 try m.exact_topics.append(alloc, v);
             } else if (std.mem.eql(u8, k, "dn")) {
-                if (old := m.display_name) alloc.free(old);
+                if (old := m.display_name) unsafe { alloc.free(old); }
                 m.display_name = v;
             } else if (std.mem.eql(u8, k, "xl")) {
                 const len_val = std.fmt.parseInt(u64, v, 10) catch {
-                    alloc.free(v);
+                    unsafe { alloc.free(v); }
                     return MagnetError.InvalidExactLength;
                 };
-                alloc.free(v);
+                unsafe { alloc.free(v); }
                 m.exact_length = len_val;
             } else if (std.mem.eql(u8, k, "tr")) {
                 try m.trackers.append(alloc, v);
@@ -68,7 +70,7 @@ pub struct MagnetUri {
             } else if (std.mem.eql(u8, k, "kt")) {
                 try m.keywords.append(alloc, v);
             } else {
-                alloc.free(v);
+                unsafe { alloc.free(v); }
             }
         }
 
@@ -79,14 +81,14 @@ pub struct MagnetUri {
     }
 
     pub fn deinit(*_) {
-        for (i of 0.._.exact_topics.items.len) _.alloc.free(_.exact_topics.items[i]);
+        for (i of 0.._.exact_topics.items.len) unsafe { _.alloc.free(_.exact_topics.items[i]); }
         _.exact_topics.deinit(_.alloc);
-        if (dn := _.display_name) _.alloc.free(dn);
-        for (i of 0.._.trackers.items.len) _.alloc.free(_.trackers.items[i]);
+        if (dn := _.display_name) unsafe { _.alloc.free(dn); }
+        for (i of 0.._.trackers.items.len) unsafe { _.alloc.free(_.trackers.items[i]); }
         _.trackers.deinit(_.alloc);
-        for (i of 0.._.web_seeds.items.len) _.alloc.free(_.web_seeds.items[i]);
+        for (i of 0.._.web_seeds.items.len) unsafe { _.alloc.free(_.web_seeds.items[i]); }
         _.web_seeds.deinit(_.alloc);
-        for (i of 0.._.keywords.items.len) _.alloc.free(_.keywords.items[i]);
+        for (i of 0.._.keywords.items.len) unsafe { _.alloc.free(_.keywords.items[i]); }
         _.keywords.deinit(_.alloc);
     }
 
@@ -102,40 +104,39 @@ pub struct MagnetUri {
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "magnet:?");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("magnet:?");
         let first = true;
 
         for (i of 0.._.exact_topics.items.len) {
-            if (!first) try out.append(alloc, '&');
+            if (!first) try out.appendByte('&');
             first = false;
-            try out.appendSlice(alloc, "xt=");
-            try out.appendSlice(alloc, _.exact_topics.items[i]);
+            try out.appendSlice("xt=");
+            try out.appendSlice(_.exact_topics.items[i]);
         }
         if (dn := _.display_name) {
-            if (!first) try out.append(alloc, '&');
+            if (!first) try out.appendByte('&');
             first = false;
-            try out.appendSlice(alloc, "dn=");
+            try out.appendSlice("dn=");
             const enc = try formUrlEncode(alloc, dn);
-            defer alloc.free(enc);
-            try out.appendSlice(alloc, enc);
+            defer { unsafe { alloc.free(enc); } }
+            try out.appendSlice(enc);
         }
         if (xl := _.exact_length) {
-            if (!first) try out.append(alloc, '&');
+            if (!first) try out.appendByte('&');
             first = false;
             let nbuf: [32]u8 = undefined;
             const ns = std.fmt.bufPrint(&nbuf, "xl={d}", .{xl}) catch unreachable;
-            try out.appendSlice(alloc, ns);
+            try out.appendSlice(ns);
         }
         for (i of 0.._.trackers.items.len) {
-            if (!first) try out.append(alloc, '&');
+            if (!first) try out.appendByte('&');
             first = false;
-            try out.appendSlice(alloc, "tr=");
+            try out.appendSlice("tr=");
             const enc = try formUrlEncode(alloc, _.trackers.items[i]);
-            defer alloc.free(enc);
-            try out.appendSlice(alloc, enc);
+            defer { unsafe { alloc.free(enc); } }
+            try out.appendSlice(enc);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }

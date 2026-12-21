@@ -1,20 +1,22 @@
 // asn1.js/src/reporter.cp — Path-tracking error reporter for ASN.1 encoding and decoding
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct ReporterError {
     pub path: []u8,
     pub message: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.message);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.message); }
     }
 
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
         if (_.path.len > 0) {
             return try std.fmt.allocPrint(allocator, "{s} at: {s}", .{ _.message, _.path });
         }
-        return try allocator.dupe(u8, _.message);
+        return try unsafe { allocator.dupe(u8, _.message) };
     }
 }
 
@@ -56,22 +58,21 @@ pub struct Reporter {
     }
 
     pub fn formatPath(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.path_stack.items.len) {
-            if (i > 0) { try out.append(allocator, '.'); }
-            try out.appendSlice(allocator, _.path_stack.items[i]);
+            if (i > 0) { try out.appendByte('.'); }
+            try out.appendSlice(_.path_stack.items[i]);
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn recordError(*_, msg: []const u8): !void {
         const p = try _.formatPath(_.allocator);
-        errdefer _.allocator.free(p);
-        const m = try _.allocator.dupe(u8, msg);
-        errdefer _.allocator.free(m);
+        errdefer { unsafe { _.allocator.free(p); } }
+        const m = try unsafe { _.allocator.dupe(u8, msg) };
+        errdefer { unsafe { _.allocator.free(m); } }
         try _.errors.append(_.allocator, ReporterError{ path: p, message: m });
     }
 

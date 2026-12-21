@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Terminal color enumeration mirroring `term::color`.
 pub enum TermColor: u8 {
     Black,
@@ -365,23 +367,23 @@ pub struct Row {
     }
 
     pub fn toDisplayString(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
+        let out = OwnedBytes.init(allocator);
         const n = _.trimmedLen();
         let i: usize = 0;
         while (i < n) {
             let tmp: [4]u8 = undefined;
             const len = std.unicode.utf8Encode(_.chars.items[i], &tmp) catch 0;
             if (len > 0) {
-                try out.appendSlice(allocator, tmp[0..len]);
+                try out.appendSlice(tmp[0..len]);
             }
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn toDebugString(allocator: std.mem.Allocator): ![]u8 {
         const inner = try _.toDisplayString(allocator);
-        defer allocator.free(inner);
+        defer { unsafe { allocator.free(inner); } }
         return std.fmt.allocPrint(allocator, "\"{s}\"", .{inner});
     }
 }
@@ -523,7 +525,7 @@ pub struct AsciiCanvas {
                 let m = r;
                 m.deinit();
             }
-            _.allocator.free(rendered);
+            unsafe { _.allocator.free(rendered); }
         }
         for (r of rendered) {
             try r.writeTo(out_term);

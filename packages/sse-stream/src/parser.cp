@@ -60,11 +60,11 @@ struct EventBuilder {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.event != null) {
-            alloc.free(_.event.?);
+            unsafe { alloc.free(_.event.?); }
             _.event = null;
         }
         if (_.id != null) {
-            alloc.free(_.id.?);
+            unsafe { alloc.free(_.id.?); }
             _.id = null;
         }
         _.retry = null;
@@ -391,20 +391,20 @@ pub struct Parser {
         } else if (std.mem.eql(u8, name, "event")) {
             const valid = try validateUtf8(value);
             if (_.event.event != null) {
-                alloc.free(_.event.event.?);
+                unsafe { alloc.free(_.event.event.?); }
                 _.event.event = null;
             }
-            _.event.event = alloc.dupe(u8, valid) catch return SseError.OutOfMemory;
+            _.event.event = unsafe { alloc.dupe(u8, valid) } catch return SseError.OutOfMemory;
             _.event.has_fields = true;
         } else if (std.mem.eql(u8, name, "id")) {
             // NULL invalidates the value, not the field name.
             if (std.mem.indexOfScalar(u8, value, 0) == null) {
                 const valid = try validateUtf8(value);
                 if (_.event.id != null) {
-                    alloc.free(_.event.id.?);
+                    unsafe { alloc.free(_.event.id.?); }
                     _.event.id = null;
                 }
-                _.event.id = alloc.dupe(u8, valid) catch return SseError.OutOfMemory;
+                _.event.id = unsafe { alloc.dupe(u8, valid) } catch return SseError.OutOfMemory;
                 _.event.has_fields = true;
             }
         } else if (std.mem.eql(u8, name, "retry")) {

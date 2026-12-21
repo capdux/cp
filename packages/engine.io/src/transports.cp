@@ -21,6 +21,8 @@ import { ServerTransport, ServerTransportKind } from "./transport.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct ServerPolling {
     base: ServerTransport,
     has_poll_req: bool = false,
@@ -50,12 +52,11 @@ pub struct ServerPolling {
         for (c of j_index) {
             if (c < '0' or c > '9') return error.InvalidJsonpIndex;
         }
-        let head: std.ArrayList(u8) = .empty;
-        errdefer head.deinit(alloc);
-        try head.appendSlice(alloc, "___eio[");
-        try head.appendSlice(alloc, j_index);
-        try head.appendSlice(alloc, "](\"");
-        p.jsonp_head = try head.toOwnedSlice(alloc);
+        let head = OwnedBytes.init(alloc);
+        try head.appendSlice("___eio[");
+        try head.appendSlice(j_index);
+        try head.appendSlice("](\"");
+        p.jsonp_head = try head.toOwnedSlice();
         return p;
     }
 
@@ -67,7 +68,7 @@ pub struct ServerPolling {
     }
 
     pub fn deinit(*_) {
-        if (h := _.jsonp_head) _.base.alloc.free(h);
+        if (h := _.jsonp_head) unsafe { _.base.alloc.free(h); }
         _.base.deinit();
     }
 
@@ -174,22 +175,22 @@ pub struct ServerPolling {
             wire = try encodePayload(_.base.alloc, packets);
             is_binary = false;
         }
-        defer _.base.alloc.free(wire);
+        defer { unsafe { _.base.alloc.free(wire); } }
 
         if (_.is_jsonp) {
             const wrapped = try _.wrapJsonp(wire);
-            defer _.base.alloc.free(wrapped);
+            defer { unsafe { _.base.alloc.free(wrapped); } }
             try res.setHeader("Content-Type", "text/javascript; charset=UTF-8");
             try res.setHeader("X-XSS-Protection", "0");
             res.writeHead(200);
             try res.end(wrapped);
-            try _.base.sent_frames.append(_.base.alloc, try _.base.alloc.dupe(u8, wrapped));
+            try _.base.sent_frames.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, wrapped) });
         } else {
             const ct = if (is_binary) "application/octet-stream" else "text/plain; charset=UTF-8";
             try res.setHeader("Content-Type", ct);
             res.writeHead(200);
             try res.end(wire);
-            try _.base.sent_frames.append(_.base.alloc, try _.base.alloc.dupe(u8, wire));
+            try _.base.sent_frames.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, wire) });
         }
 
         _.has_poll_req = false;
@@ -200,28 +201,27 @@ pub struct ServerPolling {
     }
 
     pub fn wrapJsonp(raw: []const u8): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.base.alloc);
+        let out = OwnedBytes.init(_.base.alloc);
         if (h := _.jsonp_head) {
-            try out.appendSlice(_.base.alloc, h);
+            try out.appendSlice(h);
         } else {
-            try out.appendSlice(_.base.alloc, "___eio[0](\"");
+            try out.appendSlice("___eio[0](\"");
         }
         for (c of raw) {
             if (c == '\\') {
-                try out.appendSlice(_.base.alloc, "\\\\");
+                try out.appendSlice("\\\\");
             } else if (c == '"') {
-                try out.appendSlice(_.base.alloc, "\\\"");
+                try out.appendSlice("\\\"");
             } else if (c == '\n') {
-                try out.appendSlice(_.base.alloc, "\\n");
+                try out.appendSlice("\\n");
             } else if (c == '\r') {
-                try out.appendSlice(_.base.alloc, "\\r");
+                try out.appendSlice("\\r");
             } else {
-                try out.append(_.base.alloc, c);
+                try out.appendByte(c);
             }
         }
-        try out.appendSlice(_.base.alloc, "\");");
-        return try out.toOwnedSlice(_.base.alloc);
+        try out.appendSlice("\");");
+        return try out.toOwnedSlice();
     }
 
     pub fn doClose(*_, res: (*ServerResponse)?): !void {
@@ -271,15 +271,15 @@ pub struct ServerWebSocket {
                 let enc = try encodePacketV3(_.base.alloc, pkt, _.base.supportsBinary);
                 defer enc.deinit(_.base.alloc);
                 switch (enc) {
-                    .text => |t| try _.base.sent_frames.append(_.base.alloc, try _.base.alloc.dupe(u8, t)),
-                    .binary => |b| try _.base.sent_frames.append(_.base.alloc, try _.base.alloc.dupe(u8, b)),
+                    .text => |t| try _.base.sent_frames.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, t) }),
+                    .binary => |b| try _.base.sent_frames.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, b) }),
                 }
             } else {
                 let enc = try encodePacket(_.base.alloc, pkt, _.base.supportsBinary);
                 defer enc.deinit(_.base.alloc);
                 switch (enc) {
-                    .text => |t| try _.base.sent_frames.append(_.base.alloc, try _.base.alloc.dupe(u8, t)),
-                    .binary => |b| try _.base.sent_frames.append(_.base.alloc, try _.base.alloc.dupe(u8, b)),
+                    .text => |t| try _.base.sent_frames.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, t) }),
+                    .binary => |b| try _.base.sent_frames.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, b) }),
                 }
             }
         }
@@ -323,8 +323,8 @@ pub struct ServerWebTransport {
             let enc = try encodePacket(_.base.alloc, pkt, true);
             defer enc.deinit(_.base.alloc);
             switch (enc) {
-                .text => |t| try _.base.sent_frames.append(_.base.alloc, try _.base.alloc.dupe(u8, t)),
-                .binary => |b| try _.base.sent_frames.append(_.base.alloc, try _.base.alloc.dupe(u8, b)),
+                .text => |t| try _.base.sent_frames.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, t) }),
+                .binary => |b| try _.base.sent_frames.append(_.base.alloc, try unsafe { _.base.alloc.dupe(u8, b) }),
             }
         }
         _.base.writable = true;

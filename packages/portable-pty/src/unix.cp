@@ -1,5 +1,7 @@
 // portable_pty::unix — POSIX PTY master/slave pair, winsize/termios ioctls, and UnixChild (src/unix.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CommandBuilder } from "./cmdbuilder.cp";
 import { ExitStatus, PtyBytePipe, PtyError, PtySize } from "./types.cp";
 
@@ -117,7 +119,7 @@ pub struct UnixPtyState {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.closed = true;
-        allocator.free(_.pts_name);
+        unsafe { allocator.free(_.pts_name); }
         _.master_to_slave.deinit(allocator);
         _.slave_to_master.deinit(allocator);
     }
@@ -133,7 +135,7 @@ pub struct UnixChild {
     pub static fn spawn(allocator: std.mem.Allocator, pid: u32, cmd: *const CommandBuilder, pty: *UnixPtyState): !UnixChild {
         if (pty.closed) return PtyError.AlreadyClosed;
         const preview = if (cmd.is_default_prog)
-            try allocator.dupe(u8, "/bin/sh")
+            try unsafe { allocator.dupe(u8, "/bin/sh") }
         else
             try cmd.buildPosixShellLine(allocator);
         pty.process_group_leader = @intCast(pid);
@@ -170,7 +172,7 @@ pub struct UnixChild {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.command_line);
+        unsafe { allocator.free(_.command_line); }
         if (_.status != null) _.status.?.deinit(allocator);
     }
 }
@@ -219,11 +221,10 @@ pub fn masterRead(pty: *UnixPtyState, dst: []u8): !usize {
 pub fn slaveWrite(allocator: std.mem.Allocator, pty: *UnixPtyState, data: []const u8): !usize {
     if (pty.closed) return PtyError.AlreadyClosed;
     if (pty.termios.opost and pty.termios.onlcr) {
-        let translated: std.ArrayList(u8) = .empty;
-        defer translated.deinit(allocator);
+        let translated = OwnedBytes.init(allocator);
         for (b of data) {
-            if (b == '\n') try translated.append(allocator, '\r');
-            try translated.append(allocator, b);
+            if (b == '\n') try translated.appendByte('\r');
+            try translated.appendByte(b);
         }
         * = try pty.slave_to_master.write(allocator, translated.items);
         return data.len;

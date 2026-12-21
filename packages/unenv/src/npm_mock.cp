@@ -6,6 +6,8 @@ import { isNodeBuiltin } from "./env.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // --- url (runtime/node/url) ---
 
 pub fn fileURLToPath(alloc: std.mem.Allocator, url: []const u8): ![]u8 {
@@ -14,41 +16,39 @@ pub fn fileURLToPath(alloc: std.mem.Allocator, url: []const u8): ![]u8 {
     if (std.mem.startsWith(u8, rest, "localhost/")) {
         rest = rest["localhost".len..];
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < rest.len) {
         if (rest[i] == '%' and i + 2 < rest.len) {
             const hi = parseHexNibble(rest[i + 1]);
             const lo = parseHexNibble(rest[i + 2]);
             if (hi != null and lo != null) {
-                try out.append(alloc, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         }
-        try out.append(alloc, rest[i]);
+        try out.appendByte(rest[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn pathToFileURL(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "file://");
-    if (path.len == 0 or path[0] != '/') try out.append(alloc, '/');
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("file://");
+    if (path.len == 0 or path[0] != '/') try out.appendByte('/');
     for (b of path) {
         if (b == ' ' or b == '%' or b == '#' or b == '?') {
-            try out.append(alloc, '%');
-            try out.append(alloc, hex[b >> 4]);
-            try out.append(alloc, hex[b & 0x0F]);
+            try out.appendByte('%');
+            try out.appendByte(hex[b >> 4]);
+            try out.appendByte(hex[b & 0x0F]);
         } else {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn parseHexNibble(c: u8): u8? {

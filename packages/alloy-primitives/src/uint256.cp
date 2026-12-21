@@ -776,7 +776,7 @@ pub struct U256 {
 
     pub fn toDecString(alloc: std.mem.Allocator): ![]u8 {
         if (_.isZero()) {
-            let z = alloc.alloc(u8, 1)?;
+            let z = unsafe { alloc.alloc(u8, 1) }?;
             z[0] = '0';
             return z;
         }
@@ -790,7 +790,7 @@ pub struct U256 {
             buf[pos] = ('0' as u8) + (dr.remainder.limbs[0] as u8);
             cur = dr.quotient;
         }
-        let out = alloc.alloc(u8, 80 - pos)?;
+        let out = unsafe { alloc.alloc(u8, 80 - pos) }?;
         @memcpy(out, buf[pos..80]);
         return out;
     }

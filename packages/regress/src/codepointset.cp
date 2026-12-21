@@ -1,6 +1,8 @@
 // packages/regress/src/codepointset.cp — Interval, FoldRange, and CodePointSet (mirrors regress::codepointset & regress::unicode::FoldRange)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Maximum valid Unicode scalar value (`U+10FFFF`).
 pub const MAX_CODEPOINT: u32 = 0x10FFFF;
 
@@ -243,14 +245,14 @@ pub struct CodePointSet {
 
     /// Invert this set across `[0, MAX_CODEPOINT]`.
     pub fn invert(*_): bool {
-        let next = std.ArrayListUnmanaged(Interval).empty;
+        let next = ManagedVec<Interval>.init(_.allocator);
         let cursor: u32 = 0;
         let i: usize = 0;
         while (i < _.intervals.items.len) {
             const iv = _.intervals.items[i];
             if (cursor < iv.first) {
-                next.append(_.allocator, Interval.new(cursor, iv.first - 1)) catch {
-                    next.deinit(_.allocator);
+                next.push(Interval.new(cursor, iv.first - 1)) catch {
+                    next.deinit();
                     return false;
                 };
             }
@@ -262,8 +264,8 @@ pub struct CodePointSet {
             i += 1;
         }
         if (cursor <= MAX_CODEPOINT) {
-            next.append(_.allocator, Interval.new(cursor, MAX_CODEPOINT)) catch {
-                next.deinit(_.allocator);
+            next.push(Interval.new(cursor, MAX_CODEPOINT)) catch {
+                next.deinit();
                 return false;
             };
         }

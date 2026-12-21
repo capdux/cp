@@ -35,7 +35,7 @@ pub struct FDGrid {
         const sx = if (sizeX == 0) 1 else sizeX;
         const sy = if (sizeY == 0) 1 else sizeY;
         const total = sx * sy;
-        let cells = try alloc.alloc(std.ArrayListUnmanaged(NodeId), total);
+        let cells = try unsafe { alloc.alloc(std.ArrayListUnmanaged(NodeId), total) };
         let i: usize = 0;
         while (i < total) {
             cells[i] = .empty;
@@ -51,7 +51,7 @@ pub struct FDGrid {
             i += 1;
         }
         if (_.cells.len > 0) {
-            alloc.free(_.cells);
+            unsafe { alloc.free(_.cells); }
             _.cells = &.{};
         }
         _.sizeX = 0;

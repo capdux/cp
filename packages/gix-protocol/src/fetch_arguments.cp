@@ -3,6 +3,8 @@
 // (`src/fetch/arguments/mod.rs`, `src/fetch/arguments/io.rs`).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { ObjectId } from "gix-hash";
 import { SecondsSinceUnixEpoch } from "gix-date";
 import {
@@ -82,16 +84,15 @@ pub struct Arguments {
                 include_tag_cap = owned_feats.contains("include-tag");
 
                 let baked = ArgList.init();
-                let fbuf = std.ArrayListUnmanaged(u8).empty;
-                defer fbuf.deinit(alloc);
+                let fbuf = OwnedBytes.init(alloc);
 
                 for (f of owned_feats.items.items) {
                     if (std.mem.eql(u8, f.name, "include-tag")) continue;
                     fbuf.clearRetainingCapacity();
-                    fbuf.appendSlice(alloc, f.name) catch continue;
+                    fbuf.appendSlice(f.name) catch continue;
                     if (v := f.value) {
-                        fbuf.append(alloc, '=') catch continue;
-                        fbuf.appendSlice(alloc, v) catch continue;
+                        fbuf.appendByte('=') catch continue;
+                        fbuf.appendSlice(v) catch continue;
                     }
                     * = baked.push(alloc, fbuf.items);
                 }
@@ -151,21 +152,20 @@ pub struct Arguments {
         let hex_buf: [64]u8 = undefined;
         const hex = id.hexToBuf(&hex_buf);
 
-        let line = std.ArrayListUnmanaged(u8).empty;
-        defer line.deinit(alloc);
-        line.appendSlice(alloc, "want ") catch return false;
-        line.appendSlice(alloc, hex) catch return false;
+        let line = OwnedBytes.init(alloc);
+        line.appendSlice("want ") catch return false;
+        line.appendSlice(hex) catch return false;
 
         if (feat_list := _.features_for_first_want) {
             let mut_list = feat_list;
             if (mut_list.len() > 0) {
                 for (feat of mut_list.items.items) {
-                    line.append(alloc, ' ') catch {
+                    line.appendByte(' ') catch {
                         mut_list.deinit(alloc);
                         _.features_for_first_want = null;
                         return false;
                     };
-                    line.appendSlice(alloc, feat) catch {
+                    line.appendSlice(feat) catch {
                         mut_list.deinit(alloc);
                         _.features_for_first_want = null;
                         return false;
@@ -181,10 +181,9 @@ pub struct Arguments {
 
     /// Add `want-ref <ref_path>`.
     pub fn wantRef(*_, alloc: std.mem.Allocator, ref_path: []const u8): bool {
-        let line = std.ArrayListUnmanaged(u8).empty;
-        defer line.deinit(alloc);
-        line.appendSlice(alloc, "want-ref ") catch return false;
-        line.appendSlice(alloc, ref_path) catch return false;
+        let line = OwnedBytes.init(alloc);
+        line.appendSlice("want-ref ") catch return false;
+        line.appendSlice(ref_path) catch return false;
         return _.args.push(alloc, line.items);
     }
 
@@ -193,10 +192,9 @@ pub struct Arguments {
         let hex_buf: [64]u8 = undefined;
         const hex = id.hexToBuf(&hex_buf);
 
-        let line = std.ArrayListUnmanaged(u8).empty;
-        defer line.deinit(alloc);
-        line.appendSlice(alloc, "have ") catch return false;
-        line.appendSlice(alloc, hex) catch return false;
+        let line = OwnedBytes.init(alloc);
+        line.appendSlice("have ") catch return false;
+        line.appendSlice(hex) catch return false;
         return _.haves.push(alloc, line.items);
     }
 
@@ -206,10 +204,9 @@ pub struct Arguments {
         let hex_buf: [64]u8 = undefined;
         const hex = id.hexToBuf(&hex_buf);
 
-        let line = std.ArrayListUnmanaged(u8).empty;
-        defer line.deinit(alloc);
-        line.appendSlice(alloc, "shallow ") catch return false;
-        line.appendSlice(alloc, hex) catch return false;
+        let line = OwnedBytes.init(alloc);
+        line.appendSlice("shallow ") catch return false;
+        line.appendSlice(hex) catch return false;
         return _.args.push(alloc, line.items);
     }
 
@@ -238,20 +235,18 @@ pub struct Arguments {
     /// Add `deepen-not <ref_path>` if `deepen-not` is supported.
     pub fn deepenNot(*_, alloc: std.mem.Allocator, ref_path: []const u8): bool {
         if (!_.deepen_not_supported) return false;
-        let line = std.ArrayListUnmanaged(u8).empty;
-        defer line.deinit(alloc);
-        line.appendSlice(alloc, "deepen-not ") catch return false;
-        line.appendSlice(alloc, ref_path) catch return false;
+        let line = OwnedBytes.init(alloc);
+        line.appendSlice("deepen-not ") catch return false;
+        line.appendSlice(ref_path) catch return false;
         return _.args.push(alloc, line.items);
     }
 
     /// Add `filter <spec>` if `filter` is supported.
     pub fn filter(*_, alloc: std.mem.Allocator, spec: []const u8): bool {
         if (!_.filter_supported) return false;
-        let line = std.ArrayListUnmanaged(u8).empty;
-        defer line.deinit(alloc);
-        line.appendSlice(alloc, "filter ") catch return false;
-        line.appendSlice(alloc, spec) catch return false;
+        let line = OwnedBytes.init(alloc);
+        line.appendSlice("filter ") catch return false;
+        line.appendSlice(spec) catch return false;
         return _.args.push(alloc, line.items);
     }
 
@@ -370,22 +365,20 @@ pub struct Arguments {
                 return req.intoRead() catch null;
             },
             .V2 => {
-                let caps = std.ArrayListUnmanaged(CommandCapability).empty;
-                defer caps.deinit(alloc);
+                let caps = ManagedVec<CommandCapability>.init(alloc);
                 for (f of _.features.items.items) {
-                    caps.append(alloc, f.toCommandCapability()) catch return null;
+                    caps.push(f.toCommandCapability()) catch return null;
                 }
 
-                let all_args = std.ArrayListUnmanaged([]const u8).empty;
-                defer all_args.deinit(alloc);
+                let all_args = ManagedVec<[]const u8>.init(alloc);
                 for (a of _.args.items.items) {
-                    all_args.append(alloc, a) catch return null;
+                    all_args.push(a) catch return null;
                 }
                 for (h of _.haves.items.items) {
-                    all_args.append(alloc, h) catch return null;
+                    all_args.push(h) catch return null;
                 }
                 if (add_done_argument) {
-                    all_args.append(alloc, "done") catch return null;
+                    all_args.push("done") catch return null;
                 }
 
                 const reader = conn.invoke(Command.Fetch.asStr(), caps.items, all_args.items, _.trace) catch return null;

@@ -3,6 +3,8 @@
 // arrays `[a, b]`, and inline dicts `{k=v, "a.b"=c}` with infallible string fallback).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isSpace, isAlnum, trim } from "cap:ascii";
 import { Value, Num, FigmentDict } from "./value.cp";
 import { escape } from "./escape.cp";
@@ -90,7 +92,7 @@ pub struct ValueParser {
                 if (esc.owned) {
                     return unsafe { @constCast(esc.text) };
                 }
-                return alloc.dupe(u8, esc.text)?;
+                return unsafe { alloc.dupe(u8, esc.text) }?;
             } else {
                 _.pos += 1;
             }
@@ -123,7 +125,7 @@ pub struct ValueParser {
             _.pos += 1;
         }
         if (_.pos == start) return null;
-        return alloc.dupe(u8, _.input[start.._.pos])?;
+        return unsafe { alloc.dupe(u8, _.input[start.._.pos]) }?;
     }
 
     /// Parses an array `[v1, v2, ...]`.
@@ -133,10 +135,10 @@ pub struct ValueParser {
         _.depth += 1;
         defer _.depth -= 1;
 
-        let arr = std.ArrayList(Value).empty;
+        let arr = ManagedVec<Value>.init(alloc);
         errdefer {
             for (*item of arr.items) item.deinit(alloc);
-            arr.deinit(alloc);
+            arr.deinit();
         }
 
         _.skipWhitespace();
@@ -152,10 +154,10 @@ pub struct ValueParser {
             const elem_opt = _.parseValueInner(alloc)?;
             const elem = elem_opt orelse {
                 for (*item of arr.items) item.deinit(alloc);
-                arr.deinit(alloc);
+                arr.deinit();
                 return null;
             };
-            arr.append(alloc, elem)?;
+            arr.push(elem)?;
             _.skipWhitespace();
             if (_.eatByte(',')) {
                 continue;
@@ -164,7 +166,7 @@ pub struct ValueParser {
                 return Value.fromArray(arr);
             }
             for (*item of arr.items) item.deinit(alloc);
-            arr.deinit(alloc);
+            arr.deinit();
             return null;
         }
     }
@@ -194,7 +196,7 @@ pub struct ValueParser {
                 dict.deinit(alloc);
                 return null;
             };
-            defer alloc.free(k);
+            defer { unsafe { alloc.free(k); } }
 
             _.skipWhitespace();
             if (!_.eatByte('=')) {

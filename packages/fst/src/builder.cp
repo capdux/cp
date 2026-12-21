@@ -1,5 +1,7 @@
 // Incremental minimal FST builder (mirroring fst/src/raw/build.rs and counting_writer.rs).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { appendU32Le, appendU64Le, commonPrefixLen } from "./bytes.cp";
 import { CheckSummer } from "./crc32.cp";
 import { FstError } from "./error.cp";
@@ -70,8 +72,8 @@ struct UnfinishedNodes {
     alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator): !UnfinishedNodes {
-        let s: std.ArrayListUnmanaged(BuilderNodeUnfinished) = .empty;
-        try s.append(alloc, BuilderNodeUnfinished.init());
+        let s = ManagedVec<BuilderNodeUnfinished>.init(alloc);
+        try s.push(BuilderNodeUnfinished.init());
         return UnfinishedNodes { stack: s, alloc: alloc };
     }
 

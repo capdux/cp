@@ -72,14 +72,14 @@ pub struct MudaRgbaIcon {
             return MudaError.DimensionsVsPixelCount;
         }
         return MudaRgbaIcon {
-            rgba: try allocator.dupe(u8, rgba),
+            rgba: try unsafe { allocator.dupe(u8, rgba) },
             width: width,
             height: height,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rgba);
+        unsafe { allocator.free(_.rgba); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !MudaRgbaIcon {
@@ -87,7 +87,7 @@ pub struct MudaRgbaIcon {
     }
 
     pub fn toBgra(allocator: std.mem.Allocator): ![]u8 {
-        let out = try allocator.alloc(u8, _.rgba.len);
+        let out = try unsafe { allocator.alloc(u8, _.rgba.len) };
         let i: usize = 0;
         while (i < _.rgba.len) : (i += 4) {
             out[i + 0] = _.rgba[i + 2];
@@ -130,67 +130,67 @@ pub struct AboutMetadata {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.name) allocator.free(s);
-        if (s := _.version) allocator.free(s);
-        if (s := _.short_version) allocator.free(s);
-        for (a of _.authors.items) allocator.free(a);
+        if (s := _.name) unsafe { allocator.free(s); }
+        if (s := _.version) unsafe { allocator.free(s); }
+        if (s := _.short_version) unsafe { allocator.free(s); }
+        for (a of _.authors.items) unsafe { allocator.free(a); }
         _.authors.deinit(allocator);
-        if (s := _.comments) allocator.free(s);
-        if (s := _.copyright) allocator.free(s);
-        if (s := _.license) allocator.free(s);
-        if (s := _.website) allocator.free(s);
-        if (s := _.website_label) allocator.free(s);
-        if (s := _.credits) allocator.free(s);
+        if (s := _.comments) unsafe { allocator.free(s); }
+        if (s := _.copyright) unsafe { allocator.free(s); }
+        if (s := _.license) unsafe { allocator.free(s); }
+        if (s := _.website) unsafe { allocator.free(s); }
+        if (s := _.website_label) unsafe { allocator.free(s); }
+        if (s := _.credits) unsafe { allocator.free(s); }
         if (_.icon != null) _.icon.?.deinit(allocator);
     }
 
     pub fn setName(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        if (old := _.name) allocator.free(old);
-        _.name = try allocator.dupe(u8, value);
+        if (old := _.name) unsafe { allocator.free(old); }
+        _.name = try unsafe { allocator.dupe(u8, value) };
     }
 
     pub fn setVersion(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        if (old := _.version) allocator.free(old);
-        _.version = try allocator.dupe(u8, value);
+        if (old := _.version) unsafe { allocator.free(old); }
+        _.version = try unsafe { allocator.dupe(u8, value) };
     }
 
     pub fn setShortVersion(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        if (old := _.short_version) allocator.free(old);
-        _.short_version = try allocator.dupe(u8, value);
+        if (old := _.short_version) unsafe { allocator.free(old); }
+        _.short_version = try unsafe { allocator.dupe(u8, value) };
     }
 
     pub fn addAuthor(*_, allocator: std.mem.Allocator, author: []const u8): !void {
-        try _.authors.append(allocator, try allocator.dupe(u8, author));
+        try _.authors.append(allocator, try unsafe { allocator.dupe(u8, author) });
     }
 
     pub fn setCopyright(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        if (old := _.copyright) allocator.free(old);
-        _.copyright = try allocator.dupe(u8, value);
+        if (old := _.copyright) unsafe { allocator.free(old); }
+        _.copyright = try unsafe { allocator.dupe(u8, value) };
     }
 
     pub fn setLicense(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        if (old := _.license) allocator.free(old);
-        _.license = try allocator.dupe(u8, value);
+        if (old := _.license) unsafe { allocator.free(old); }
+        _.license = try unsafe { allocator.dupe(u8, value) };
     }
 
     pub fn setWebsite(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        if (old := _.website) allocator.free(old);
-        _.website = try allocator.dupe(u8, value);
+        if (old := _.website) unsafe { allocator.free(old); }
+        _.website = try unsafe { allocator.dupe(u8, value) };
     }
 
     pub fn clone(allocator: std.mem.Allocator): !AboutMetadata {
         let out = AboutMetadata.init();
         errdefer out.deinit(allocator);
-        if (s := _.name) out.name = try allocator.dupe(u8, s);
-        if (s := _.version) out.version = try allocator.dupe(u8, s);
-        if (s := _.short_version) out.short_version = try allocator.dupe(u8, s);
-        for (a of _.authors.items) try out.authors.append(allocator, try allocator.dupe(u8, a));
-        if (s := _.comments) out.comments = try allocator.dupe(u8, s);
-        if (s := _.copyright) out.copyright = try allocator.dupe(u8, s);
-        if (s := _.license) out.license = try allocator.dupe(u8, s);
-        if (s := _.website) out.website = try allocator.dupe(u8, s);
-        if (s := _.website_label) out.website_label = try allocator.dupe(u8, s);
-        if (s := _.credits) out.credits = try allocator.dupe(u8, s);
+        if (s := _.name) out.name = try unsafe { allocator.dupe(u8, s) };
+        if (s := _.version) out.version = try unsafe { allocator.dupe(u8, s) };
+        if (s := _.short_version) out.short_version = try unsafe { allocator.dupe(u8, s) };
+        for (a of _.authors.items) try out.authors.append(allocator, try unsafe { allocator.dupe(u8, a) });
+        if (s := _.comments) out.comments = try unsafe { allocator.dupe(u8, s) };
+        if (s := _.copyright) out.copyright = try unsafe { allocator.dupe(u8, s) };
+        if (s := _.license) out.license = try unsafe { allocator.dupe(u8, s) };
+        if (s := _.website) out.website = try unsafe { allocator.dupe(u8, s) };
+        if (s := _.website_label) out.website_label = try unsafe { allocator.dupe(u8, s) };
+        if (s := _.credits) out.credits = try unsafe { allocator.dupe(u8, s) };
         if (ic := _.icon) out.icon = try ic.clone(allocator);
         return out;
     }

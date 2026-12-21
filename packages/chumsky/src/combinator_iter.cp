@@ -2,6 +2,8 @@
 // Faithful port of chumsky@0.14.2 IterParser trait & iterator combinators from src/lib.rs & src/combinator.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { SimpleSpan } from "./span.cp";
 import { ParseValue, ParserExtra } from "./extra.cp";
 import { Input, InputRef, Cursor, Checkpoint } from "./input.cp";
@@ -455,17 +457,17 @@ pub struct IterParser {
 
     /// Partition matched items from `source` into `(matching, non_matching)` lists.
     fn partitionStr(alloc: std.mem.Allocator, source: string, pred: fn (ParseValue) bool): PartitionResult! {
-        let yes: std.ArrayListUnmanaged(ParseValue) = .empty;
+        let yes = ManagedVec<ParseValue>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < yes.items.len) : (k += 1) yes.items[k].deinit(alloc);
-            yes.deinit(alloc);
+            yes.deinit();
         }
-        let no: std.ArrayListUnmanaged(ParseValue) = .empty;
+        let no = ManagedVec<ParseValue>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < no.items.len) : (k += 1) no.items[k].deinit(alloc);
-            no.deinit(alloc);
+            no.deinit();
         }
         const list_opt = try _.collectStr(alloc, source, .List);
         if (list_val := list_opt) {
@@ -476,9 +478,9 @@ pub struct IterParser {
                 while (i < items.len) : (i += 1) {
                     const cloned = try items[i].clone(alloc);
                     if (pred(cloned)) {
-                        try yes.append(alloc, cloned);
+                        try yes.push(cloned);
                     } else {
-                        try no.append(alloc, cloned);
+                        try no.push(cloned);
                     }
                 }
             }

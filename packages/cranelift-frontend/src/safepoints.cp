@@ -8,6 +8,8 @@
 // Ported faithfully from `cranelift-frontend@0.138.1/src/frontend/safepoints.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 fn mkVoid() {}
 import {
     EntitySet,
@@ -293,12 +295,12 @@ pub struct LivenessAnalysis {
     }
 
     fn recordSafepoint(*_, func: *const Function, inst: Inst): !void {
-        let live = std.ArrayListUnmanaged(Value).empty;
+        let live = ManagedVec<Value>.init(_.allocator);
         let it = _.currently_live.keyIterator();
         while (k := it.next()) {
             const v = Value.fromU32(k.*);
             std.debug.assert(!func.dfg.valueIsAlias(v));
-            try live.append(_.allocator, v);
+            try live.push(v);
         }
         std.mem.sort(Value, live.items, mkVoid(), valueLessThan);
         try _.live_across_any_safepoint.extendSlice(live.items);
@@ -654,10 +656,8 @@ pub struct SafepointSpiller {
 
         let args_copy = std.ArrayListUnmanaged(BlockArg).empty;
         defer args_copy.deinit(_.allocator);
-        let jump_args = std.ArrayListUnmanaged(BlockArg).empty;
-        defer jump_args.deinit(_.allocator);
-        let landing_args = std.ArrayListUnmanaged(BlockArg).empty;
-        defer landing_args.deinit(_.allocator);
+        let jump_args = ManagedVec<BlockArg>.init(_.allocator);
+        let landing_args = ManagedVec<BlockArg>.init(_.allocator);
 
         let i: usize = 0;
         while (i < num_dests) {
@@ -700,12 +700,12 @@ pub struct SafepointSpiller {
                     let pos = FuncCursor.new(func);
                     * = pos.atBottom(landing);
                     * = try _.rewriteUse(&pos, &val, pointer_type);
-                    try jump_args.append(_.allocator, BlockArg.fromValue(val));
+                    try jump_args.push(BlockArg.fromValue(val));
                 } else {
                     const ty = func.dfg.valueType(func.dfg.blockParams(target)[j]);
                     const param = try func.dfg.appendBlockParam(landing, ty);
-                    try landing_args.append(_.allocator, arg);
-                    try jump_args.append(_.allocator, BlockArg.fromValue(param));
+                    try landing_args.push(arg);
+                    try jump_args.push(BlockArg.fromValue(param));
                 }
                 j += 1;
             }

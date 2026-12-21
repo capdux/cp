@@ -113,12 +113,12 @@ pub struct Generator {
     }
 
     pub fn toMap(allocator: std.mem.Allocator, file: ([]const u8)?, options: ToMapOptions): !BasicSourceMap {
-        const sources_copy = try allocator.dupe([]const u8, _.sources.items);
-        const names_copy = try allocator.dupe([]const u8, _.names.items());
+        const sources_copy = try unsafe { allocator.dupe([]const u8, _.sources.items) };
+        const names_copy = try unsafe { allocator.dupe([]const u8, _.names.items()) };
         const mappings_copy = try _.builder.toString(allocator);
-        const sc: ([]const ([]const u8)?)? = if (options.exclude_source) null else try allocator.dupe(([]const u8)?, _.sources_content.items);
-        const xfb: ([]const FunctionMap?)? = if (_.hasSourcesMetadata()) try allocator.dupe(FunctionMap?, _.x_facebook_sources.items) else null;
-        const xig: ([]const usize)? = if (_.x_google_ignore_list.items.len > 0) try allocator.dupe(usize, _.x_google_ignore_list.items) else null;
+        const sc: ([]const ([]const u8)?)? = if (options.exclude_source) null else try unsafe { allocator.dupe(([]const u8)?, _.sources_content.items) };
+        const xfb: ([]const FunctionMap?)? = if (_.hasSourcesMetadata()) try unsafe { allocator.dupe(FunctionMap?, _.x_facebook_sources.items) } else null;
+        const xig: ([]const usize)? = if (_.x_google_ignore_list.items.len > 0) try unsafe { allocator.dupe(usize, _.x_google_ignore_list.items) } else null;
         return BasicSourceMap{
             version: 3,
             file: file,
@@ -168,7 +168,7 @@ pub struct Generator {
             while (i < _.x_google_ignore_list.items.len) {
                 if (i > 0) { try out.append(allocator, ','); }
                 const num = try std.fmt.allocPrint(allocator, "{d}", .{_.x_google_ignore_list.items[i]});
-                defer allocator.free(num);
+                defer { unsafe { allocator.free(num); } }
                 try out.appendSlice(allocator, num);
                 i += 1;
             }
@@ -311,7 +311,7 @@ pub struct BundleBuilder {
 
     pub fn getMap(*_, allocator: std.mem.Allocator): !IndexSourceMap {
         try _.endMappedContent();
-        const secs = try allocator.dupe(IndexMapSection, _.sections.items);
+        const secs = try unsafe { allocator.dupe(IndexMapSection, _.sections.items) };
         return createIndexMap(_.file, secs);
     }
 
@@ -343,12 +343,12 @@ pub struct LineIndexedMappings {
         for (ch of mappings) {
             if (ch == SEMICOLON) { line_count += 1; }
         }
-        let offsets = try allocator.alloc(usize, line_count);
-        errdefer allocator.free(offsets);
-        let src_lines = try allocator.alloc(i32, line_count);
-        errdefer allocator.free(src_lines);
-        let src_cols = try allocator.alloc(i32, line_count);
-        errdefer allocator.free(src_cols);
+        let offsets = try unsafe { allocator.alloc(usize, line_count) };
+        errdefer { unsafe { allocator.free(offsets); } }
+        let src_lines = try unsafe { allocator.alloc(i32, line_count) };
+        errdefer { unsafe { allocator.free(src_lines); } }
+        let src_cols = try unsafe { allocator.alloc(i32, line_count) };
+        errdefer { unsafe { allocator.free(src_cols); } }
 
         let orig_line: i32 = 1;
         let orig_col: i32 = 0;
@@ -400,9 +400,9 @@ pub struct LineIndexedMappings {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.line_byte_offset);
-        _.allocator.free(_.src_line_at_start);
-        _.allocator.free(_.src_col_at_start);
+        unsafe { _.allocator.free(_.line_byte_offset); }
+        unsafe { _.allocator.free(_.src_line_at_start); }
+        unsafe { _.allocator.free(_.src_col_at_start); }
     }
 
     pub fn originalPositionFor(generated_line1: i32, generated_col0: i32): !LineIndexedPosition? {

@@ -2,6 +2,8 @@
 // and MS-CFB case-insensitive shortlex directory entry name comparison.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAscii, toUpperByte, strEq } from "cap:ascii";
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 import { MAX_NAME_LEN, CfbError, Ordering } from "./consts.cp";
@@ -252,8 +254,8 @@ pub fn encodeUtf16Into(s: string, out: []u16): !usize {
 /// Encodes a UTF-8 string into a newly allocated `[]u16` slice.
 pub fn encodeUtf16(alloc: std.mem.Allocator, s: string): ![]u16 {
     const n = utf16Len(s);
-    const buf = try alloc.alloc(u16, n);
-    errdefer alloc.free(buf);
+    const buf = try unsafe { alloc.alloc(u16, n) };
+    errdefer { unsafe { alloc.free(buf); } }
     const written = try encodeUtf16Into(s, buf);
     if (written != n) {
         return CfbError.InvalidUtf16;
@@ -264,8 +266,7 @@ pub fn encodeUtf16(alloc: std.mem.Allocator, s: string): ![]u16 {
 /// Decodes a UTF-16 code unit slice into a newly allocated UTF-8 byte slice.
 /// Rejects unpaired surrogates with `CfbError.InvalidUtf16`.
 pub fn decodeUtf16(alloc: std.mem.Allocator, units: []const u16): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < units.len) {
         const u = units[i];
@@ -287,9 +288,9 @@ pub fn decodeUtf16(alloc: std.mem.Allocator, units: []const u16): ![]u8 {
         let enc: [4]u8 = [0; 4];
         const enc_len = encodeCodepoint(cp, &enc);
         if (enc_len == 0) return CfbError.InvalidUtf16;
-        try out.appendSlice(alloc, enc[0..enc_len]);
+        try out.appendSlice(enc[0..enc_len]);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // ========================================================================= //
@@ -341,9 +342,8 @@ pub fn compareNames(name1: string, name2: string): Ordering {
 /// identifies a directory entry within its parent storage regardless of case.
 /// Layout: 4-byte LE `parent_id` + 2-byte LE `utf16_len` + MS-CFB uppercased UTF-8.
 pub fn makeNameIndexKey(alloc: std.mem.Allocator, parent_id: u32, name: string): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, 6 + name.len);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(6 + name.len);
     const u16_len: u16 = utf16Len(name) as u16;
     const hdr: [6]u8 = [
         (parent_id & 0xff) as u8,
@@ -353,11 +353,11 @@ pub fn makeNameIndexKey(alloc: std.mem.Allocator, parent_id: u32, name: string):
         (u16_len & 0xff) as u8,
         ((u16_len >> 8) & 0xff) as u8,
     ];
-    try out.appendSlice(alloc, &hdr);
+    try out.appendSlice(&hdr);
     if (isAscii(name)) {
         let i: usize = 0;
         while (i < name.len) : (i += 1) {
-            try out.append(alloc, toUpperByte(name[i]));
+            try out.appendByte(toUpperByte(name[i]));
         }
     } else {
         let i: usize = 0;
@@ -367,12 +367,12 @@ pub fn makeNameIndexKey(alloc: std.mem.Allocator, parent_id: u32, name: string):
             let enc: [4]u8 = [0; 4];
             const enc_len = encodeCodepoint(up, &enc);
             if (enc_len > 0) {
-                try out.appendSlice(alloc, enc[0..enc_len]);
+                try out.appendSlice(enc[0..enc_len]);
             }
             i += if (d.len > 0) d.len else 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Validates a CFB storage or stream name and returns its UTF-16 code units.
@@ -441,7 +441,7 @@ pub fn nameChainFromPath(alloc: std.mem.Allocator, path: string): !std.ArrayList
 /// slice of component names.
 pub fn pathFromNameChain(alloc: std.mem.Allocator, names: []const string): ![]u8 {
     if (names.len == 0) {
-        let root = try alloc.alloc(u8, 1);
+        let root = try unsafe { alloc.alloc(u8, 1) };
         root[0] = '/';
         return root;
     }
@@ -450,7 +450,7 @@ pub fn pathFromNameChain(alloc: std.mem.Allocator, names: []const string): ![]u8
     while (i < names.len) : (i += 1) {
         total_len += 1 + names[i].len;
     }
-    let out = try alloc.alloc(u8, total_len);
+    let out = try unsafe { alloc.alloc(u8, total_len) };
     let pos: usize = 0;
     i = 0;
     while (i < names.len) : (i += 1) {
@@ -476,11 +476,11 @@ pub fn canonicalizePath(alloc: std.mem.Allocator, path: string): ![]u8 {
 /// Joins a canonical base path (`"/"` or `"/a/b"`) with a single child name.
 pub fn joinPath(alloc: std.mem.Allocator, base: string, name: string): ![]u8 {
     if (name.len == 0) {
-        return alloc.dupe(u8, if (base.len == 0) "/" else base);
+        return unsafe { alloc.dupe(u8, if (base.len == 0) "/" else base) };
     }
     const base_is_root = base.len == 0 || (base.len == 1 && base[0] == '/');
     if (base_is_root) {
-        let out = try alloc.alloc(u8, 1 + name.len);
+        let out = try unsafe { alloc.alloc(u8, 1 + name.len) };
         out[0] = '/';
         let i: usize = 0;
         while (i < name.len) : (i += 1) {
@@ -490,7 +490,7 @@ pub fn joinPath(alloc: std.mem.Allocator, base: string, name: string): ![]u8 {
     }
     const has_trailing = base[base.len - 1] == '/';
     const base_trim = if (has_trailing) base[0 .. base.len - 1] else base;
-    let out = try alloc.alloc(u8, base_trim.len + 1 + name.len);
+    let out = try unsafe { alloc.alloc(u8, base_trim.len + 1 + name.len) };
     let i: usize = 0;
     while (i < base_trim.len) : (i += 1) {
         out[i] = base_trim[i];

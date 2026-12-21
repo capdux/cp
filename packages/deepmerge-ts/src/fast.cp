@@ -1,5 +1,7 @@
 // deepmerge-ts/src/fast.cp — Zero-metadata fast/unsafe deepmerge & deepmergeInto engines
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     MergeValue,
     MergeError,
@@ -54,15 +56,14 @@ fn mergeRecordsFastPair(alloc: std.mem.Allocator, first: *MergeValue, second: *M
 fn mergeRecordsFastGeneral(alloc: std.mem.Allocator, values: []const *MergeValue, opts: *const MergeOptions, depth: usize): anyerror!*MergeValue {
     let result = try MergeValue.makeRecord(alloc);
     const keys = try getKeysOfObjects(alloc, values);
-    defer alloc.free(keys);
-    let prop_vals: std.ArrayList(*MergeValue) = .empty;
-    defer prop_vals.deinit(alloc);
+    defer { unsafe { alloc.free(keys); } }
+    let prop_vals = ManagedVec<*MergeValue>.init(alloc);
 
     for (ki of 0..keys.len) {
         const key = keys[ki];
         prop_vals.clearRetainingCapacity();
         for (vi of 0..values.len) {
-            if (pv := values[vi].getProp(key)) try prop_vals.append(alloc, pv);
+            if (pv := values[vi].getProp(key)) try prop_vals.push(pv);
         }
         if (prop_vals.items.len == 0) continue;
         const merged = try mergeUnknownsFast(alloc, prop_vals.items, opts, depth + 1);
@@ -73,8 +74,7 @@ fn mergeRecordsFastGeneral(alloc: std.mem.Allocator, values: []const *MergeValue
 
 fn mergeMapsFastDefault(alloc: std.mem.Allocator, values: []const *MergeValue, opts: *const MergeOptions, depth: usize): anyerror!*MergeValue {
     let result = try MergeValue.makeMap(alloc);
-    let all_keys: std.ArrayList(*MergeValue) = .empty;
-    defer all_keys.deinit(alloc);
+    let all_keys = ManagedVec<*MergeValue>.init(alloc);
     for (vi of 0..values.len) {
         const m = values[vi];
         if (m.kind != .Map) continue;
@@ -84,16 +84,15 @@ fn mergeMapsFastDefault(alloc: std.mem.Allocator, values: []const *MergeValue, o
             for (ki of 0..all_keys.items.len) {
                 if (valuesEqual(all_keys.items[ki], k)) { exists = true; break; }
             }
-            if (!exists) try all_keys.append(alloc, k);
+            if (!exists) try all_keys.push(k);
         }
     }
-    let vals: std.ArrayList(*MergeValue) = .empty;
-    defer vals.deinit(alloc);
+    let vals = ManagedVec<*MergeValue>.init(alloc);
     for (ki of 0..all_keys.items.len) {
         const k = all_keys.items[ki];
         vals.clearRetainingCapacity();
         for (vi of 0..values.len) {
-            if (ev := values[vi].getMapEntry(k)) try vals.append(alloc, ev);
+            if (ev := values[vi].getMapEntry(k)) try vals.push(ev);
         }
         const mv = try mergeUnknownsFast(alloc, vals.items, opts, depth + 1);
         if (mv.action == .skip) deinitValue(alloc, mv) else try result.putMapEntry(alloc, try cloneValue(alloc, k), mv);
@@ -104,7 +103,7 @@ fn mergeMapsFastDefault(alloc: std.mem.Allocator, values: []const *MergeValue, o
 pub fn mergeUnknownsFast(alloc: std.mem.Allocator, raw_values: []const *MergeValue, opts: *const MergeOptions, depth: usize): anyerror!*MergeValue {
     if (depth > opts.max_depth) return MergeError.MaxDepthExceeded;
     const values = try applyFilterValues(alloc, opts, raw_values, null);
-    defer alloc.free(values);
+    defer { unsafe { alloc.free(values); } }
     if (values.len == 0) return MergeValue.makeUndefined(alloc);
     if (values.len == 1) return cloneValue(alloc, values[0]);
 
@@ -184,7 +183,7 @@ fn canMergeInPlaceFast(a: *const MergeValue, b: *const MergeValue): bool {
 pub fn mergeUnknownsIntoFast(alloc: std.mem.Allocator, mut_target: *MergeValue, raw_values: []const *MergeValue, opts: *const MergeOptions, depth: usize): anyerror!void {
     if (depth > opts.max_depth) return MergeError.MaxDepthExceeded;
     const values = try applyFilterValues(alloc, opts, raw_values, null);
-    defer alloc.free(values);
+    defer { unsafe { alloc.free(values); } }
     if (values.len == 0) return;
 
     const target_type = getObjectType(mut_target);

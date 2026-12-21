@@ -173,12 +173,12 @@ pub fn unwrapEach(sel: *const Selection) {
 pub fn collectAttrValues(alloc: std.mem.Allocator, sel: *const Selection, attr_name: []const u8): !std.ArrayListUnmanaged([]u8) {
     let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (s of out.items) alloc.free(s);
+        for (s of out.items) unsafe { alloc.free(s); }
         out.deinit(alloc);
     }
     for (n of sel.nodes.items) {
         if (val := n.attr(attr_name)) {
-            try out.append(alloc, try alloc.dupe(u8, val));
+            try out.append(alloc, try unsafe { alloc.dupe(u8, val) });
         }
     }
     return out;
@@ -188,7 +188,7 @@ pub fn collectAttrValues(alloc: std.mem.Allocator, sel: *const Selection, attr_n
 pub fn collectNodeTexts(alloc: std.mem.Allocator, sel: *const Selection): !std.ArrayListUnmanaged([]u8) {
     let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (s of out.items) alloc.free(s);
+        for (s of out.items) unsafe { alloc.free(s); }
         out.deinit(alloc);
     }
     for (n of sel.nodes.items) {
@@ -201,7 +201,7 @@ pub fn collectNodeTexts(alloc: std.mem.Allocator, sel: *const Selection): !std.A
 /// Mirrors `dom_query::NodeRef::normalized_char_count`.
 pub fn normalizedCharCount(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId): !usize {
     const raw = try extractText(alloc, tree, node_id);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
 
     let count: usize = 0;
     let in_ws = true;
@@ -223,7 +223,7 @@ pub fn normalizedCharCount(alloc: std.mem.Allocator, tree: *const Tree, node_id:
 /// Count whitespace-delimited words in the text of `node_id`.
 pub fn wordCount(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId): !usize {
     const raw = try extractText(alloc, tree, node_id);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
 
     let words: usize = 0;
     let in_word = false;

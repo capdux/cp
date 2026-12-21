@@ -1,5 +1,7 @@
 // GraphQL Query Complexity, Depth, Alias Count, and DoS Protection Cost Calculators
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GqlErr, appendEscapedJsonString } from "./value.cp";
 
 fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
@@ -1101,22 +1103,21 @@ pub struct QuerySecurityPolicy {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"allow_introspection\":")?;
-        out.appendSlice(alloc, if (_.allow_introspection) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"allow_mutations\":")?;
-        out.appendSlice(alloc, if (_.allow_mutations) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"allow_subscriptions\":")?;
-        out.appendSlice(alloc, if (_.allow_subscriptions) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"require_persisted\":")?;
-        out.appendSlice(alloc, if (_.require_persisted) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"allow_introspection\":")?;
+        out.appendSlice(if (_.allow_introspection) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"allow_mutations\":")?;
+        out.appendSlice(if (_.allow_mutations) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"allow_subscriptions\":")?;
+        out.appendSlice(if (_.allow_subscriptions) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"require_persisted\":")?;
+        out.appendSlice(if (_.require_persisted) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

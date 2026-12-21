@@ -2,6 +2,8 @@
 // Example: `<https://api.example.com/items?page=2>; rel="next"; title="Page 2", <...>; rel="last"`.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub error LinkHeaderError {
     MissingOpenAngle,
     MissingCloseAngle,
@@ -16,8 +18,8 @@ pub struct LinkParam {
     pub value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -30,13 +32,13 @@ pub struct LinkEntry {
     pub static fn init(alloc: std.mem.Allocator, target: []const u8): !LinkEntry {
         return LinkEntry {
             alloc: alloc,
-            target: try alloc.dupe(u8, target),
+            target: try unsafe { alloc.dupe(u8, target) },
             params: .empty,
         };
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.target);
+        unsafe { _.alloc.free(_.target); }
         for (i of 0.._.params.items.len) {
             _.params.items[i].deinit(_.alloc);
         }
@@ -44,10 +46,10 @@ pub struct LinkEntry {
     }
 
     pub fn addParam(*_, key: []const u8, value: []const u8): !void {
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
-        errdefer _.alloc.free(v);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
+        errdefer { unsafe { _.alloc.free(v); } }
         try _.params.append(_.alloc, LinkParam { key: k, value: v });
     }
 
@@ -162,19 +164,18 @@ pub struct LinkHeader {
 
                 if (i < input.len && input[i] == '"') {
                     i += 1;
-                    let val_buf: std.ArrayListUnmanaged(u8) = .empty;
-                    defer val_buf.deinit(alloc);
+                    let val_buf = OwnedBytes.init(alloc);
                     let closed = false;
                     while (i < input.len) {
                         if (input[i] == '\\' && i + 1 < input.len) {
-                            try val_buf.append(alloc, input[i + 1]);
+                            try val_buf.appendByte(input[i + 1]);
                             i += 2;
                         } else if (input[i] == '"') {
                             i += 1;
                             closed = true;
                             break;
                         } else {
-                            try val_buf.append(alloc, input[i]);
+                            try val_buf.appendByte(input[i]);
                             i += 1;
                         }
                     }

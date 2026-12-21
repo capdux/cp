@@ -1,6 +1,8 @@
 // Core utility, POSIX /proc & /sys I/O, parsing, sanitization, and platform helpers.
 // Ported from systeminformation/lib/util.js.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 
 pub const LIB_VERSION: []const u8 = "5.33.32";
@@ -351,8 +353,7 @@ pub fn readFileAlloc(allocator: std.mem.Allocator, path: []const u8, max_bytes: 
     const fd = openReadOnlyFd(path) orelse return error.OpenFailed;
     defer closeFd(fd);
 
-    let list = std.ArrayListUnmanaged(u8).empty;
-    errdefer list.deinit(allocator);
+    let list = OwnedBytes.init(allocator);
 
     let chunk: [4096]u8 = undefined;
     while (list.items.len < max_bytes) {
@@ -362,9 +363,9 @@ pub fn readFileAlloc(allocator: std.mem.Allocator, path: []const u8, max_bytes: 
         };
         if (isLinuxSyscallErr(rc)) return error.ReadFailed;
         if (rc == 0) break;
-        list.appendSlice(allocator, chunk[0..rc])?;
+        list.appendSlice(chunk[0..rc])?;
     }
-    return list.toOwnedSlice(allocator);
+    return list.toOwnedSlice();
 }
 
 /// Reads a symlink target into `out` and returns the target slice.
@@ -403,7 +404,7 @@ pub fn listDirNamesAlloc(allocator: std.mem.Allocator, dir_path: []const u8): ![
 
     let names = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
-        for (item of names.items) allocator.free(item);
+        for (item of names.items) unsafe { allocator.free(item); }
         names.deinit(allocator);
     }
 
@@ -426,7 +427,7 @@ pub fn listDirNamesAlloc(allocator: std.mem.Allocator, dir_path: []const u8): ![
             }
             const name = raw[name_start..name_end];
             if (name.len > 0 and !std.mem.eql(u8, name, ".") and !std.mem.eql(u8, name, "..")) {
-                const copy = allocator.dupe(u8, name)?;
+                const copy = unsafe { allocator.dupe(u8, name) }?;
                 names.append(allocator, copy)?;
             }
             offset += reclen;
@@ -437,8 +438,8 @@ pub fn listDirNamesAlloc(allocator: std.mem.Allocator, dir_path: []const u8): ![
 
 /// Frees a slice of directory entry names returned by `listDirNamesAlloc`.
 pub fn freeStringSlice(allocator: std.mem.Allocator, items: [][]u8) {
-    for (item of items) allocator.free(item);
-    allocator.free(items);
+    for (item of items) unsafe { allocator.free(item); }
+    unsafe { allocator.free(items); }
 }
 
 /// Joins two path components with `/` into `out`.

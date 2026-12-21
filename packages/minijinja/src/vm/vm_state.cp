@@ -28,8 +28,8 @@ pub struct CompiledTemplateEntry {
     instrs: Instructions = Instructions.init(),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name_owned && _.name.len > 0) alloc.free(_.name);
-        if (_.source_owned && _.source.len > 0) alloc.free(_.source);
+        if (_.name_owned && _.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.source_owned && _.source.len > 0) unsafe { alloc.free(_.source); }
         _.instrs.deinit(alloc);
     }
 }
@@ -56,19 +56,19 @@ pub struct TemplateStore {
             if (bytesEq(_.entries.items[i].name, tpl_name)) {
                 _.entries.items[i].deinit(alloc);
                 _.entries.items[i] = CompiledTemplateEntry{
-                    name: alloc.dupe(u8, tpl_name)?,
+                    name: unsafe { alloc.dupe(u8, tpl_name) }?,
                     name_owned: true,
-                    source: alloc.dupe(u8, tpl_source)?,
+                    source: unsafe { alloc.dupe(u8, tpl_source) }?,
                     source_owned: true,
                     instrs: instrs,
                 };
                 return;
             }
         }
-        const n_copy = alloc.dupe(u8, tpl_name)?;
-        errdefer alloc.free(n_copy);
-        const s_copy = alloc.dupe(u8, tpl_source)?;
-        errdefer alloc.free(s_copy);
+        const n_copy = unsafe { alloc.dupe(u8, tpl_name) }?;
+        errdefer { unsafe { alloc.free(n_copy); } }
+        const s_copy = unsafe { alloc.dupe(u8, tpl_source) }?;
+        errdefer { unsafe { alloc.free(s_copy); } }
         _.entries.append(alloc, CompiledTemplateEntry{
             name: n_copy,
             name_owned: true,

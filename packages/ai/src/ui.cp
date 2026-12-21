@@ -8,6 +8,8 @@ import { parsePartialJson } from "./schema.cp";
 import { generatePrefixedId, currentTimeMs } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum UIMessageRole {
     System,
     User,
@@ -134,14 +136,13 @@ pub struct UIMessage {
     }
 
     pub fn getText(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (p of _.parts.items) {
             if (p.kind == .Text) {
-                try buf.appendSlice(allocator, p.text);
+                try buf.appendSlice(p.text);
             }
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     pub fn hasPendingToolCalls(): bool {

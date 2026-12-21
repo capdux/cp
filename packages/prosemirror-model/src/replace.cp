@@ -3,6 +3,8 @@ import { Node, Fragment } from "./node.cp";
 import { ResolvedPos } from "./resolvedpos.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct Slice {
     pub content: Fragment = Fragment.empty(),
     pub open_start: usize = 0,
@@ -76,12 +78,12 @@ pub struct Slice {
         try _.content.writeJson(allocator, out);
         if (_.open_start > 0) {
             const s = try std.fmt.allocPrint(allocator, ",\"openStart\":{d}", .{_.open_start});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         }
         if (_.open_end > 0) {
             const s = try std.fmt.allocPrint(allocator, ",\"openEnd\":{d}", .{_.open_end});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         }
         try out.append(allocator, '}');
@@ -202,14 +204,13 @@ fn joinFragments(allocator: std.mem.Allocator, left: Fragment, right: Fragment, 
     let joined_node = try last_left.copy(allocator, joined_inner);
     defer joined_node.deinit(allocator);
 
-    let out = std.ArrayList(Node).empty;
-    defer out.deinit(allocator);
+    let out = ManagedVec<Node>.init(allocator);
     for (i of 0..left.childCount() - 1) {
-        try out.append(allocator, left.content[@as(usize, @intCast(i))]);
+        try out.push(left.content[@as(usize, @intCast(i))]);
     }
-    try out.append(allocator, joined_node);
+    try out.push(joined_node);
     for (i of 1..right.childCount()) {
-        try out.append(allocator, right.content[@as(usize, @intCast(i))]);
+        try out.push(right.content[@as(usize, @intCast(i))]);
     }
     return try Fragment.fromSlice(allocator, out.items);
 }

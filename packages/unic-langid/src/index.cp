@@ -4,6 +4,8 @@
 // Unicode Language Identifiers per BCP 47 / UTS #35 (LDML 3.1).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import * as subtags_mod from "./subtags.cp";
 import * as layout_mod from "./layout_table.cp";
 
@@ -135,7 +137,7 @@ pub struct LanguageIdentifier {
     /// Releases any heap-allocated variant slice.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (v := _.variants_buf) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.variants_buf = null;
         }
     }
@@ -145,7 +147,7 @@ pub struct LanguageIdentifier {
         let cloned_variants: ([]Variant)? = null;
         if (v := _.variants_buf) {
             if (v.len > 0) {
-                const duped = try alloc.dupe(Variant, v);
+                const duped = try unsafe { alloc.dupe(Variant, v) };
                 cloned_variants = duped;
             }
         }
@@ -178,11 +180,11 @@ pub struct LanguageIdentifier {
     ): LanguageIdentifierError!LanguageIdentifier {
         let owned_variants: ([]Variant)? = null;
         if (variants_in.len > 0) {
-            let tmp = try alloc.dupe(Variant, variants_in);
+            let tmp = try unsafe { alloc.dupe(Variant, variants_in) };
             const new_len = sortAndDedupVariants(tmp);
             if (new_len < tmp.len) {
-                const shrunk = try alloc.dupe(Variant, tmp[0..new_len]);
-                alloc.free(tmp);
+                const shrunk = try unsafe { alloc.dupe(Variant, tmp[0..new_len]) };
+                unsafe { alloc.free(tmp); }
                 owned_variants = shrunk;
             } else {
                 owned_variants = tmp;
@@ -223,11 +225,11 @@ pub struct LanguageIdentifier {
 
     /// Extracts all subtags into a `Parts` struct (cloning variants if present).
     pub fn intoParts(alloc: std.mem.Allocator): LanguageIdentifierError!Parts {
-        let v_out: []Variant = try alloc.alloc(Variant, 0);
+        let v_out: []Variant = try unsafe { alloc.alloc(Variant, 0) };
         if (v := _.variants_buf) {
             if (v.len > 0) {
-                alloc.free(v_out);
-                v_out = try alloc.dupe(Variant, v);
+                unsafe { alloc.free(v_out); }
+                v_out = try unsafe { alloc.dupe(Variant, v) };
             }
         }
         return Parts{
@@ -249,17 +251,17 @@ pub struct LanguageIdentifier {
     /// Replaces the variant subtags (automatically sorted and deduplicated).
     pub fn setVariants(*_, alloc: std.mem.Allocator, variants_in: []const Variant): LanguageIdentifierError!void {
         if (old := _.variants_buf) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
             _.variants_buf = null;
         }
         if (variants_in.len == 0) {
             return;
         }
-        let tmp = try alloc.dupe(Variant, variants_in);
+        let tmp = try unsafe { alloc.dupe(Variant, variants_in) };
         const new_len = sortAndDedupVariants(tmp);
         if (new_len < tmp.len) {
-            const shrunk = try alloc.dupe(Variant, tmp[0..new_len]);
-            alloc.free(tmp);
+            const shrunk = try unsafe { alloc.dupe(Variant, tmp[0..new_len]) };
+            unsafe { alloc.free(tmp); }
             _.variants_buf = shrunk;
         } else {
             _.variants_buf = tmp;
@@ -280,7 +282,7 @@ pub struct LanguageIdentifier {
     /// Clears all variant subtags and frees their memory.
     pub fn clearVariants(*_, alloc: std.mem.Allocator) {
         if (old := _.variants_buf) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
             _.variants_buf = null;
         }
     }
@@ -326,30 +328,29 @@ pub struct LanguageIdentifier {
 
     /// Formats the `LanguageIdentifier` into its canonical BCP 47 string representation.
     pub fn toString(alloc: std.mem.Allocator): LanguageIdentifierError![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        try out.appendSlice(alloc, _.language.asStr());
+        try out.appendSlice(_.language.asStr());
         if (s := _.script) {
-            try out.append(alloc, '-');
-            try out.appendSlice(alloc, s.asStr());
+            try out.appendByte('-');
+            try out.appendSlice(s.asStr());
         }
         if (r := _.region) {
-            try out.append(alloc, '-');
-            try out.appendSlice(alloc, r.asStr());
+            try out.appendByte('-');
+            try out.appendSlice(r.asStr());
         }
         const vars = _.variants();
         for (i of 0..vars.len) {
-            try out.append(alloc, '-');
-            try out.appendSlice(alloc, vars[i].asStr());
+            try out.appendByte('-');
+            try out.appendSlice(vars[i].asStr());
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Compares the canonical formatted string of this identifier against `expected`.
     pub fn eqlStr(alloc: std.mem.Allocator, expected: []const u8): !bool {
         const s = try _.toString(alloc);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return std.mem.eql(u8, s, expected);
     }
 }
@@ -463,8 +464,8 @@ pub fn parseLanguageIdentifierFromIter(
         const raw = try parsed_variants.toOwnedSlice(alloc);
         const new_len = sortAndDedupVariants(raw);
         if (new_len < raw.len) {
-            const shrunk = try alloc.dupe(Variant, raw[0..new_len]);
-            alloc.free(raw);
+            const shrunk = try unsafe { alloc.dupe(Variant, raw[0..new_len]) };
+            unsafe { alloc.free(raw); }
             owned_variants = shrunk;
         } else {
             owned_variants = raw;

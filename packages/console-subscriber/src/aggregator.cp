@@ -72,9 +72,9 @@ pub struct TaskRecord {
         }
         if (loc := _.location) {
             let file_dup: ([]const u8)? = null;
-            if (f := loc.file) file_dup = alloc.dupe(u8, f)?;
+            if (f := loc.file) file_dup = unsafe { alloc.dupe(u8, f) }?;
             let mod_dup: ([]const u8)? = null;
-            if (m := loc.module_path) mod_dup = alloc.dupe(u8, m)?;
+            if (m := loc.module_path) mod_dup = unsafe { alloc.dupe(u8, m) }?;
             task.location = Location.init(file_dup, mod_dup, loc.line, loc.column);
         }
         return task;
@@ -94,18 +94,18 @@ pub struct ResourceRecord {
     sent_new: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.concrete_type.len > 0) { alloc.free(_.concrete_type); _.concrete_type = []; }
+        if (_.concrete_type.len > 0) { unsafe { alloc.free(_.concrete_type); } _.concrete_type = []; }
         _.kind.deinit(alloc);
         if (*loc := _.location) loc.deinit(alloc);
         _.stats.deinit(alloc);
     }
 
     pub fn toProtoResource(alloc: std.mem.Allocator): Resource! {
-        const ct = alloc.dupe(u8, _.concrete_type)?;
-        errdefer alloc.free(ct);
+        const ct = unsafe { alloc.dupe(u8, _.concrete_type) }?;
+        errdefer { unsafe { alloc.free(ct); } }
         let k = _.kind;
         if (k.tag == .Other && k.other.len > 0) {
-            k.other = alloc.dupe(u8, k.other)?;
+            k.other = unsafe { alloc.dupe(u8, k.other) }?;
         }
         errdefer k.deinit(alloc);
         let pid: Id? = null;
@@ -132,13 +132,13 @@ pub struct AsyncOpRecord {
     sent_new: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.source.len > 0) { alloc.free(_.source); _.source = []; }
+        if (_.source.len > 0) { unsafe { alloc.free(_.source); } _.source = []; }
         _.stats.deinit(alloc);
     }
 
     pub fn toProtoAsyncOp(alloc: std.mem.Allocator): AsyncOp! {
-        const src = alloc.dupe(u8, _.source)?;
-        errdefer alloc.free(src);
+        const src = unsafe { alloc.dupe(u8, _.source) }?;
+        errdefer { unsafe { alloc.free(src); } }
         let pid: Id? = null;
         if (p := _.parent_async_op_id) pid = Id.fromU64(p);
         let rid: Id? = null;
@@ -163,14 +163,14 @@ pub struct PollOpRecord {
     is_ready: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = []; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = []; }
     }
 
     pub fn toProto(alloc: std.mem.Allocator): PollOp! {
         return PollOp{
             metadata: MetaId.fromU64(_.meta_id),
             resource_id: Id.fromU64(_.resource_id),
-            name: alloc.dupe(u8, _.name)?,
+            name: unsafe { alloc.dupe(u8, _.name) }?,
             task_id: Id.fromU64(_.task_id),
             async_op_id: Id.fromU64(_.async_op_id),
             is_ready: _.is_ready,
@@ -287,8 +287,8 @@ pub struct Aggregator {
         inherit_child_attrs: bool,
         at_ns: u64,
     ): !void {
-        const ct_copy = alloc.dupe(u8, concrete_type)?;
-        errdefer alloc.free(ct_copy);
+        const ct_copy = unsafe { alloc.dupe(u8, concrete_type) }?;
+        errdefer { unsafe { alloc.free(ct_copy); } }
         const rec = ResourceRecord{
             id: id,
             meta_id: meta_id,
@@ -335,8 +335,8 @@ pub struct Aggregator {
         resource_id: u64?,
         at_ns: u64,
     ): !void {
-        const src_copy = alloc.dupe(u8, source)?;
-        errdefer alloc.free(src_copy);
+        const src_copy = unsafe { alloc.dupe(u8, source) }?;
+        errdefer { unsafe { alloc.free(src_copy); } }
         const rec = AsyncOpRecord{
             id: id,
             meta_id: meta_id,
@@ -360,7 +360,7 @@ pub struct Aggregator {
         _.pending_poll_ops.append(alloc, PollOpRecord{
             meta_id: meta_id,
             resource_id: resource_id,
-            name: alloc.dupe(u8, name)?,
+            name: unsafe { alloc.dupe(u8, name) }?,
             task_id: task_id,
             async_op_id: async_op_id,
             is_ready: is_ready,

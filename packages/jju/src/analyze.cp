@@ -14,8 +14,8 @@ pub struct AnalyzeResult {
     quote_keys: bool = true;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.indent);
-        allocator.free(_.newline);
+        unsafe { allocator.free(_.indent); }
+        unsafe { allocator.free(_.newline); }
     }
 }
 
@@ -50,7 +50,7 @@ pub fn analyzeTokens(allocator: std.mem.Allocator, tokens: []const Token): !Anal
     let indent_counts = std.StringHashMap(usize).init(allocator);
     defer {
         let it = indent_counts.keyIterator();
-        while (k := it.next()) allocator.free(k.*);
+        while (k := it.next()) unsafe { allocator.free(k.*); }
         indent_counts.deinit();
     }
     let newline_counts = std.StringHashMap(usize).init(allocator);
@@ -71,7 +71,7 @@ pub fn analyzeTokens(allocator: std.mem.Allocator, tokens: []const Token): !Anal
                 if (ws.raw.len > 0 && ws.raw[0] == '\t') {
                     const prev = indent_counts.get("\t") orelse 0;
                     if (prev == 0) {
-                        try indent_counts.put(try allocator.dupe(u8, "\t"), 1);
+                        try indent_counts.put(try unsafe { allocator.dupe(u8, "\t") }, 1);
                     } else {
                         try indent_counts.put("\t", prev + 1);
                     }
@@ -80,10 +80,10 @@ pub fn analyzeTokens(allocator: std.mem.Allocator, tokens: []const Token): !Anal
                     const indent_lvl = ws.stack.len + 1;
                     if (ws_len % indent_lvl == 0) {
                         const unit_len = ws_len / indent_lvl;
-                        let unit = try allocator.alloc(u8, unit_len);
+                        let unit = try unsafe { allocator.alloc(u8, unit_len) };
                         @memset(unit, ' ');
                         if (prev := indent_counts.get(unit)) {
-                            allocator.free(unit);
+                            unsafe { allocator.free(unit); }
                             const existing = indent_counts.getKey(ws.raw[0..unit_len]).?;
                             try indent_counts.put(existing, prev + 1);
                         } else {
@@ -127,8 +127,8 @@ pub fn analyzeTokens(allocator: std.mem.Allocator, tokens: []const Token): !Anal
         has_comments: has_comments,
         has_newlines: has_newlines,
         has_trailing_comma: has_trailing_comma,
-        indent: try allocator.dupe(u8, best_indent),
-        newline: try allocator.dupe(u8, best_nl),
+        indent: try unsafe { allocator.dupe(u8, best_indent) },
+        newline: try unsafe { allocator.dupe(u8, best_nl) },
         quote: best_quote,
         quote_keys: quote_keys,
     };

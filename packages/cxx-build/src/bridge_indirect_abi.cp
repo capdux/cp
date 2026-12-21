@@ -4,6 +4,8 @@
 // 1:1 port of dtolnay/cxx `bridge/write.rs` indirect return & throwing trampoline codegen.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Lang } from "./syntax_atom.cp";
 import { CxxType, ExternFnItem, TypeKind } from "./syntax_types.cp";
 import { Symbol, TypesIndex } from "./syntax_symbols.cp";
@@ -19,9 +21,9 @@ pub struct LoweredSignature {
     pub c_return_type: []u8;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.mangled_symbol);
-        alloc.free(_.cpp_return_type);
-        alloc.free(_.c_return_type);
+        unsafe { alloc.free(_.mangled_symbol); }
+        unsafe { alloc.free(_.cpp_return_type); }
+        unsafe { alloc.free(_.c_return_type); }
     }
 }
 
@@ -40,20 +42,20 @@ pub fn lowerFunctionSignature(
         const cls = classifyTypeAbi(r, types);
         indirect_ret = (cls.pass_mode == AbiPassMode.IndirectReturnPtr || efn.throws);
     } else {
-        cpp_ret = try alloc.dupe(u8, "void");
+        cpp_ret = try unsafe { alloc.dupe(u8, "void") };
         indirect_ret = false;
     }
-    errdefer alloc.free(cpp_ret);
+    errdefer { unsafe { alloc.free(cpp_ret); } }
 
     let c_ret: []u8 = undefined;
     if (efn.throws) {
-        c_ret = try alloc.dupe(u8, "::rust::repr::PtrLen");
+        c_ret = try unsafe { alloc.dupe(u8, "::rust::repr::PtrLen") };
     } else if (indirect_ret) {
-        c_ret = try alloc.dupe(u8, "void");
+        c_ret = try unsafe { alloc.dupe(u8, "void") };
     } else {
-        c_ret = try alloc.dupe(u8, cpp_ret);
+        c_ret = try unsafe { alloc.dupe(u8, cpp_ret) };
     }
-    errdefer alloc.free(c_ret);
+    errdefer { unsafe { alloc.free(c_ret); } }
 
     let pcount = efn.args.items.len;
     if (efn.receiver != null) pcount += 1;
@@ -104,7 +106,7 @@ pub fn emitIndirectTrampolineAlloc(
         if (need_comma) try buf.appendSlice(alloc, ", ");
         const cls = classifyTypeAbi(arg.ty, types);
         const arg_cpp = try formatCppTypeAlloc(alloc, arg.ty, types);
-        defer alloc.free(arg_cpp);
+        defer { unsafe { alloc.free(arg_cpp); } }
         if (cls.pass_mode == AbiPassMode.IndirectReturnPtr || cls.pass_mode == AbiPassMode.IndirectArgPtr) {
             try buf.appendSlice(alloc, arg_cpp);
             try buf.appendSlice(alloc, " *");
@@ -195,52 +197,51 @@ pub fn emitThrowWrapperHeaderAlloc(
     let lowered = try lowerFunctionSignature(alloc, efn, types);
     defer lowered.deinit(alloc);
 
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    try buf.appendSlice(alloc, lowered.cpp_return_type);
-    try buf.append(alloc, ' ');
-    try buf.appendSlice(alloc, efn.name.cxx.text);
-    try buf.append(alloc, '(');
+    try buf.appendSlice(lowered.cpp_return_type);
+    try buf.appendByte(' ');
+    try buf.appendSlice(efn.name.cxx.text);
+    try buf.appendByte('(');
 
     let i: usize = 0;
     while (i < efn.args.items.len) {
-        if (i > 0) try buf.appendSlice(alloc, ", ");
+        if (i > 0) try buf.appendSlice(", ");
         const arg_cpp = try formatCppTypeAlloc(alloc, efn.args.items[i].ty, types);
-        defer alloc.free(arg_cpp);
-        try buf.appendSlice(alloc, arg_cpp);
-        try buf.append(alloc, ' ');
-        try buf.appendSlice(alloc, efn.args.items[i].name.cxx.text);
+        defer { unsafe { alloc.free(arg_cpp); } }
+        try buf.appendSlice(arg_cpp);
+        try buf.appendByte(' ');
+        try buf.appendSlice(efn.args.items[i].name.cxx.text);
         i += 1;
     }
-    try buf.appendSlice(alloc, ") {\n");
+    try buf.appendSlice(") {\n");
 
     if (efn.ret != null) {
-        try buf.appendSlice(alloc, "  union { ");
-        try buf.appendSlice(alloc, lowered.cpp_return_type);
-        try buf.appendSlice(alloc, " value; } return$;\n");
+        try buf.appendSlice("  union { ");
+        try buf.appendSlice(lowered.cpp_return_type);
+        try buf.appendSlice(" value; } return$;\n");
     }
-    try buf.appendSlice(alloc, "  ::rust::repr::PtrLen error$ = ");
-    try buf.appendSlice(alloc, lowered.mangled_symbol);
-    try buf.append(alloc, '(');
+    try buf.appendSlice("  ::rust::repr::PtrLen error$ = ");
+    try buf.appendSlice(lowered.mangled_symbol);
+    try buf.appendByte('(');
     i = 0;
     while (i < efn.args.items.len) {
-        if (i > 0) try buf.appendSlice(alloc, ", ");
-        try buf.appendSlice(alloc, efn.args.items[i].name.cxx.text);
+        if (i > 0) try buf.appendSlice(", ");
+        try buf.appendSlice(efn.args.items[i].name.cxx.text);
         i += 1;
     }
     if (efn.ret != null) {
-        if (efn.args.items.len > 0) try buf.appendSlice(alloc, ", ");
-        try buf.appendSlice(alloc, "&return$.value");
+        if (efn.args.items.len > 0) try buf.appendSlice(", ");
+        try buf.appendSlice("&return$.value");
     }
-    try buf.appendSlice(alloc, ");\n");
-    try buf.appendSlice(alloc, "  if (error$.ptr) {\n");
-    try buf.appendSlice(alloc, "    throw ::std::runtime_error(::std::string(static_cast<const char *>(error$.ptr), error$.len));\n");
-    try buf.appendSlice(alloc, "  }\n");
+    try buf.appendSlice(");\n");
+    try buf.appendSlice("  if (error$.ptr) {\n");
+    try buf.appendSlice("    throw ::std::runtime_error(::std::string(static_cast<const char *>(error$.ptr), error$.len));\n");
+    try buf.appendSlice("  }\n");
     if (efn.ret != null) {
-        try buf.appendSlice(alloc, "  return ::std::move(return$.value);\n");
+        try buf.appendSlice("  return ::std::move(return$.value);\n");
     }
-    try buf.appendSlice(alloc, "}\n");
+    try buf.appendSlice("}\n");
 
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }

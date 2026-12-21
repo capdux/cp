@@ -3,6 +3,8 @@ import { Declaration, SelectorEntry, CssNode, NodeKind, StyleSheet, generateDecl
 import { CleanStats } from "./restructure.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct DeclarationIndexer {
     pub next_id: u32 = 1,
     pub total_indexed: usize = 0,
@@ -263,9 +265,9 @@ pub fn passDisjoinRuleset(alloc: std.mem.Allocator, sheet: *StyleSheet): !void {
         if (node.kind == NodeKind.rule and node.selectors.len > 1) {
             for (sel of node.selectors) {
                 if (sel.removed) continue;
-                let one_sel = try alloc.alloc(SelectorEntry, 1);
+                let one_sel = try unsafe { alloc.alloc(SelectorEntry, 1) };
                 one_sel[0] = sel;
-                let decl_copy = try alloc.dupe(Declaration, node.declarations);
+                let decl_copy = try unsafe { alloc.dupe(Declaration, node.declarations) };
                 try expanded.append(alloc, CssNode{
                     .kind = NodeKind.rule,
                     .selectors = one_sel,
@@ -357,21 +359,21 @@ pub fn passRemoveDuplicateSelectors(nodes: *[]CssNode) {
 }
 
 pub fn normalizeFontValue(alloc: std.mem.Allocator, val: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let it = std.mem.tokenizeAny(u8, val, " \t\r\n");
     let first = true;
     while (tok := it.next()) {
-        if (!first) try out.append(alloc, ' ');
+        if (!first) try out.appendByte(' ');
         first = false;
         if (eqIgnoreCase(tok, "bold")) {
-            try out.appendSlice(alloc, "700");
+            try out.appendSlice("700");
         } else if (eqIgnoreCase(tok, "normal")) {
-            try out.appendSlice(alloc, "400");
+            try out.appendSlice("400");
         } else {
-            try out.appendSlice(alloc, tok);
+            try out.appendSlice(tok);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn compressTransitionTiming(val: []const u8): []const u8 {

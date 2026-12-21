@@ -3,6 +3,8 @@
 // dynamic INSERT/UPDATE/IN/VALUES helpers, and parameter placeholder numbering ($1, $2, ...).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { PgValue, inferOid } from "./types.cp";
 
@@ -38,20 +40,19 @@ pub fn escapeIdentifier(alloc: std.mem.Allocator, ident: string): []u8! {
 
 /// Escape a PostgreSQL single-quoted string literal (`'foo''bar'`).
 pub fn escapeLiteral(alloc: std.mem.Allocator, literal: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '\'');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('\'');
     let i: usize = 0;
     while (i < literal.len) {
         if (literal[i] == '\'') {
-            try out.appendSlice(alloc, "''");
+            try out.appendSlice("''");
         } else {
-            try out.append(alloc, literal[i]);
+            try out.appendByte(literal[i]);
         }
         i += 1;
     }
-    try out.append(alloc, '\'');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('\'');
+    return out.toOwnedSlice();
 }
 
 /// Key-value column assignment for dynamic INSERT / UPDATE helpers.
@@ -67,7 +68,7 @@ pub struct BuiltQuery {
     pub paramOids: std.ArrayListUnmanaged(u32) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.sql.len > 0) alloc.free(_.sql);
+        if (_.sql.len > 0) unsafe { alloc.free(_.sql); }
         _.params.deinit(alloc);
         _.paramOids.deinit(alloc);
     }
@@ -101,7 +102,7 @@ pub struct SqlBuilder {
     /// Append an escaped SQL identifier (`"col"` or `"schema"."table"`).
     pub fn ident(*_, alloc: std.mem.Allocator, name: string): void! {
         const esc = try escapeIdentifier(alloc, name);
-        defer alloc.free(esc);
+        defer { unsafe { alloc.free(esc); } }
         try _.sql.appendSlice(alloc, esc);
     }
 
@@ -110,7 +111,7 @@ pub struct SqlBuilder {
         try _.params.append(alloc, val);
         try _.paramOids.append(alloc, inferOid(val));
         const placeholder = try std.fmt.allocPrint(alloc, "${d}", .{ _.params.items.len });
-        defer alloc.free(placeholder);
+        defer { unsafe { alloc.free(placeholder); } }
         try _.sql.appendSlice(alloc, placeholder);
     }
 
@@ -268,21 +269,20 @@ pub fn detectSqlContext(prefix: string): SqlContext {
 
 /// Strip `--` line comments and `/* ... */` block comments from SQL (`comments()` in `src/build.js`).
 pub fn stripSqlComments(alloc: std.mem.Allocator, sql: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     let inSingle = false;
     while (i < sql.len) {
         const ch = sql[i];
         if (inSingle) {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
             if (ch == '\'') inSingle = false;
             i += 1;
             continue;
         }
         if (ch == '\'') {
             inSingle = true;
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
             i += 1;
         } else if (ch == '-' && i + 1 < sql.len && sql[i + 1] == '-') {
             i += 2;
@@ -292,11 +292,11 @@ pub fn stripSqlComments(alloc: std.mem.Allocator, sql: string): []u8! {
             while (i + 1 < sql.len && !(sql[i] == '*' && sql[i + 1] == '/')) i += 1;
             if (i + 1 < sql.len) i += 2;
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Build a parameterized query from template string segments and `PgValue` interpolations

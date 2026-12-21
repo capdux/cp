@@ -2,6 +2,8 @@
 import { eqIgnoreCase, trim } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum BodyKind {
     Raw,
     Text,
@@ -79,19 +81,18 @@ pub fn classifyContentType(content_type: []const u8): BodyKind {
 /// Latin-1 (ISO-8859-1) bytes >= 0x80 are transcoded to 2-byte UTF-8 sequences.
 pub fn decodeCharset(allocator: std.mem.Allocator, raw: []const u8, charset: Charset): ![]u8 {
     if (charset == Charset.Latin1) {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (b of raw) {
             if (b < 0x80) {
-                try out.append(allocator, b);
+                try out.appendByte(b);
             } else {
-                try out.append(allocator, 0xC0 | (b >> 6));
-                try out.append(allocator, 0x80 | (b & 0x3F));
+                try out.appendByte(0xC0 | (b >> 6));
+                try out.appendByte(0x80 | (b & 0x3F));
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
-    return allocator.dupe(u8, raw);
+    return unsafe { allocator.dupe(u8, raw) };
 }
 
 /// Check if a MIME type should be treated as JSON given parse_response setting.
@@ -109,9 +110,9 @@ pub fn shouldParseAsXml(content_type: []const u8, force_xml: bool): bool {
 /// Resolve a redirect Location URL against a base URL (handles absolute, scheme-relative, and path-relative).
 pub fn resolveRedirectUrl(allocator: std.mem.Allocator, base_url: []const u8, location: []const u8): ![]u8 {
     if (std.mem.startsWith(u8, location, "http://") or std.mem.startsWith(u8, location, "https://")) {
-        return allocator.dupe(u8, location);
+        return unsafe { allocator.dupe(u8, location) };
     }
-    const scheme_end = std.mem.indexOf(u8, base_url, "://") orelse return allocator.dupe(u8, location);
+    const scheme_end = std.mem.indexOf(u8, base_url, "://") orelse return unsafe { allocator.dupe(u8, location) };
     const scheme = base_url[0..scheme_end];
     if (std.mem.startsWith(u8, location, "//")) {
         return std.fmt.allocPrint(allocator, "{s}:{s}", .{ scheme, location });
@@ -138,7 +139,7 @@ pub fn extractUrlPath(url: []const u8): []const u8 {
 /// Normalize a URL by prepending "http://" when no scheme is present (matching needle behavior).
 pub fn normalizeUrl(allocator: std.mem.Allocator, raw_url: []const u8): ![]u8 {
     if (std.mem.indexOf(u8, raw_url, "://") != null) {
-        return allocator.dupe(u8, raw_url);
+        return unsafe { allocator.dupe(u8, raw_url) };
     }
     return std.fmt.allocPrint(allocator, "http://{s}", .{raw_url});
 }

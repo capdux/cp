@@ -3,6 +3,8 @@
 // Supports `ON CONFLICT ... DO UPDATE` (PG/SQLite), `ON DUPLICATE KEY UPDATE` (MySQL),
 // `COPY ... FROM STDIN` (PG), and deterministic typed mock value generation from schemas.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     DEFAULT_PG_SCHEMA,
     Dialect,
@@ -154,7 +156,7 @@ pub struct SeedBatch {
 /// Generates a multi-row `INSERT INTO ... (...) VALUES (...), (...);` statement.
 pub fn generateInsertBatchSql(allocator: std.mem.Allocator, batch: SeedBatch): ![]u8 {
     if (batch.rows.items.len == 0 or batch.columns.items.len == 0) {
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
     let sb = SqlBuilder.init();
     errdefer sb.deinit(allocator);
@@ -195,7 +197,7 @@ pub fn generateUpsertBatchSql(
 ): ![]u8 {
     const base_insert = try generateInsertBatchSql(allocator, batch);
     if (base_insert.len == 0) return base_insert;
-    defer allocator.free(base_insert);
+    defer { unsafe { allocator.free(base_insert); } }
 
     // Strip trailing `;` from base_insert
     const prefix = if (base_insert[base_insert.len - 1] == ';')
@@ -257,7 +259,7 @@ pub fn generateDeleteByIdsSql(
     pk_col: []const u8,
     ids: []const SqlValue,
 ): ![]u8 {
-    if (ids.len == 0) return try allocator.dupe(u8, "");
+    if (ids.len == 0) return try unsafe { allocator.dupe(u8, "") };
     let sb = SqlBuilder.init();
     errdefer sb.deinit(allocator);
 
@@ -306,7 +308,7 @@ pub fn generateDeterministicPgSeedSql(
     seed: u64,
 ): ![]u8 {
     if (row_count == 0 or table.columns.items.len == 0) {
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
 
     let rng = WordRng.init(seed);
@@ -314,13 +316,12 @@ pub fn generateDeterministicPgSeedSql(
     errdefer sb.deinit(allocator);
 
     // Collect insertable columns (skip serial / bigserial / smallserial / generated)
-    let cols = std.ArrayListUnmanaged(PgColumn).empty;
-    defer cols.deinit(allocator);
+    let cols = ManagedVec<PgColumn>.init(allocator);
     for (col of table.columns.items) {
         if (col.isSerial() or col.generated != null) continue;
-        try cols.append(allocator, col);
+        try cols.push(col);
     }
-    if (cols.items.len == 0) return try allocator.dupe(u8, "");
+    if (cols.items.len == 0) return try unsafe { allocator.dupe(u8, "") };
 
     try sb.append(allocator, "INSERT INTO ");
     try sb.appendPgQualified(allocator, table.schema, table.name);
@@ -360,7 +361,7 @@ fn appendMockPgValue(
     const t = col.col_type;
     if (eqlIgnoreCase(t, "uuid")) {
         const u = try generateUuidV4Alloc(allocator, rng.nextU64());
-        defer allocator.free(u);
+        defer { unsafe { allocator.free(u); } }
         try sb.appendSqlString(allocator, u);
         return;
     }
@@ -374,7 +375,7 @@ fn appendMockPgValue(
     }
     if (eqlIgnoreCase(t, "real") or eqlIgnoreCase(t, "double precision") or startsWithIgnoreCase(t, "numeric")) {
         const val_str = try std.fmt.allocPrint(allocator, "{d}.50", .{(row_idx + 1) * 10});
-        defer allocator.free(val_str);
+        defer { unsafe { allocator.free(val_str); } }
         try sb.append(allocator, val_str);
         return;
     }
@@ -396,19 +397,19 @@ fn appendMockPgValue(
     const hero = rng.randomHero();
     if (containsIgnoreCase(col.name, "email")) {
         const email = try std.fmt.allocPrint(allocator, "{s}.{s}.{d}@example.com", .{ adj, hero, row_idx + 1 });
-        defer allocator.free(email);
+        defer { unsafe { allocator.free(email); } }
         try sb.appendSqlString(allocator, email);
     } else if (containsIgnoreCase(col.name, "slug")) {
         const slug = try std.fmt.allocPrint(allocator, "{s}-{s}-{d}", .{ adj, hero, row_idx + 1 });
-        defer allocator.free(slug);
+        defer { unsafe { allocator.free(slug); } }
         try sb.appendSqlString(allocator, slug);
     } else if (containsIgnoreCase(col.name, "url") or containsIgnoreCase(col.name, "link")) {
         const url = try std.fmt.allocPrint(allocator, "https://example.com/{s}/{d}", .{ hero, row_idx + 1 });
-        defer allocator.free(url);
+        defer { unsafe { allocator.free(url); } }
         try sb.appendSqlString(allocator, url);
     } else {
         const txt = try std.fmt.allocPrint(allocator, "{s}_{s}_{d}", .{ adj, hero, row_idx + 1 });
-        defer allocator.free(txt);
+        defer { unsafe { allocator.free(txt); } }
         try sb.appendSqlString(allocator, txt);
     }
 }

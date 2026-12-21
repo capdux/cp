@@ -187,7 +187,7 @@ pub struct NetlinkLink {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = _.name[0..0];
         }
     }
@@ -207,7 +207,7 @@ pub struct NetlinkAddr {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.label != null) {
-            alloc.free(_.label.?);
+            unsafe { alloc.free(_.label.?); }
             _.label = null;
         }
     }
@@ -264,7 +264,7 @@ pub fn parseLinkPayload(alloc: std.mem.Allocator, payload: []const u8): !Netlink
     }
 
     if (name_slice.len == 0) return null;
-    const owned_name = try alloc.dupe(u8, name_slice);
+    const owned_name = try unsafe { alloc.dupe(u8, name_slice) };
     return NetlinkLink {
         index: index,
         flags: flags,
@@ -306,7 +306,7 @@ pub fn parseAddrPayload(alloc: std.mem.Allocator, payload: []const u8): !Netlink
     let bcast_ip: IpAddr? = null;
     let label_owned: ([]u8)? = null;
     errdefer {
-        if (label_owned != null) alloc.free(label_owned.?);
+        if (label_owned != null) unsafe { alloc.free(label_owned.?); }
     }
 
     let it = RtAttrIter.init(payload[IFADDRMSG_LEN..]);
@@ -320,8 +320,8 @@ pub fn parseAddrPayload(alloc: std.mem.Allocator, payload: []const u8): !Netlink
         } else if (attr.rta_type == IFA_LABEL) {
             const trimmed = trimNulSlice(attr.data);
             if (trimmed.len > 0) {
-                if (label_owned != null) alloc.free(label_owned.?);
-                label_owned = try alloc.dupe(u8, trimmed);
+                if (label_owned != null) unsafe { alloc.free(label_owned.?); }
+                label_owned = try unsafe { alloc.dupe(u8, trimmed) };
             }
         } else if (attr.rta_type == IFA_FLAGS && attr.data.len >= 4) {
             flags = std.mem.readInt(u32, attr.data[0..4], .little);
@@ -329,7 +329,7 @@ pub fn parseAddrPayload(alloc: std.mem.Allocator, payload: []const u8): !Netlink
     }
 
     if (local_ip == null && addr_ip == null) {
-        if (label_owned != null) alloc.free(label_owned.?);
+        if (label_owned != null) unsafe { alloc.free(label_owned.?); }
         return null;
     }
 
@@ -412,8 +412,8 @@ pub struct NetlinkSocket {
         const sent = std.os.linux.sendto(_.fd, req[0..].ptr, req_len, 0, null, 0);
         if (std.os.linux.errno(sent) != .SUCCESS) return error.NetlinkSendFailed;
 
-        const recv_buf = try alloc.alloc(u8, RECV_BUFFER_LEN);
-        defer alloc.free(recv_buf);
+        const recv_buf = try unsafe { alloc.alloc(u8, RECV_BUFFER_LEN) };
+        defer { unsafe { alloc.free(recv_buf); } }
 
         let consistent = true;
         while (true) {
@@ -462,8 +462,8 @@ pub struct NetlinkSocket {
         const sent = std.os.linux.sendto(_.fd, req[0..].ptr, req_len, 0, null, 0);
         if (std.os.linux.errno(sent) != .SUCCESS) return error.NetlinkSendFailed;
 
-        const recv_buf = try alloc.alloc(u8, RECV_BUFFER_LEN);
-        defer alloc.free(recv_buf);
+        const recv_buf = try unsafe { alloc.alloc(u8, RECV_BUFFER_LEN) };
+        defer { unsafe { alloc.free(recv_buf); } }
 
         let consistent = true;
         while (true) {

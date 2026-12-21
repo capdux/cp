@@ -2,6 +2,8 @@
 // IPv4/IPv6 classification utilities, and MAC OUI vendor database.
 // Ported from systeminformation/lib/network.js.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     SmallStr,
     MedStr,
@@ -323,8 +325,7 @@ pub fn parseIfconfigOutput(allocator: std.mem.Allocator, text: []const u8): ![]N
 
 /// Parses Linux `ss -tunap` lines into `NetworkConnectionsData`.
 pub fn parseSsOutput(allocator: std.mem.Allocator, text: []const u8): ![]NetworkConnectionsData {
-    let list = std.ArrayListUnmanaged(NetworkConnectionsData).empty;
-    errdefer list.deinit(allocator);
+    let list = ManagedVec<NetworkConnectionsData>.init(allocator);
 
     let it = std.mem.splitScalar(u8, text, '\n');
     let first = true;
@@ -361,7 +362,7 @@ pub fn parseSsOutput(allocator: std.mem.Allocator, text: []const u8): ![]Network
                 }
             }
         }
-        list.append(allocator, conn)?;
+        list.push(conn)?;
     }
     return list.toOwnedSlice(allocator);
 }

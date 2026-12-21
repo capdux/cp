@@ -132,24 +132,24 @@ pub const VTAction = union(enum) {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
             .dcs_hook => |d| {
-                allocator.free(d.params);
-                allocator.free(d.intermediates);
+                unsafe { allocator.free(d.params); }
+                unsafe { allocator.free(d.intermediates); }
             },
             .esc_dispatch => |d| {
-                allocator.free(d.params);
-                allocator.free(d.intermediates);
+                unsafe { allocator.free(d.params); }
+                unsafe { allocator.free(d.intermediates); }
             },
             .csi_dispatch => |d| {
-                allocator.free(d.params);
+                unsafe { allocator.free(d.params); }
             },
             .osc_dispatch => |items| {
                 for (item of items) {
-                    allocator.free(item);
+                    unsafe { allocator.free(item); }
                 }
-                allocator.free(items);
+                unsafe { allocator.free(items); }
             },
             .apc_dispatch => |data| {
-                allocator.free(data);
+                unsafe { allocator.free(data); }
             },
             .print, .execute_c0_or_c1, .dcs_put, .dcs_unhook => {},
         }
@@ -213,8 +213,8 @@ pub struct CollectingVTActor {
         intermediates: []const u8,
         ignored_excess_intermediates: bool,
     ) {
-        const p_copy = _.allocator.dupe(i64, params) catch @panic("vtparse: OOM");
-        const i_copy = _.allocator.dupe(u8, intermediates) catch @panic("vtparse: OOM");
+        const p_copy = unsafe { _.allocator.dupe(i64, params) } catch @panic("vtparse: OOM");
+        const i_copy = unsafe { _.allocator.dupe(u8, intermediates) } catch @panic("vtparse: OOM");
         _.actions.append(_.allocator, .{
             .dcs_hook = DcsHookData {
                 params: p_copy,
@@ -243,8 +243,8 @@ pub struct CollectingVTActor {
         ignored_excess_intermediates: bool,
         byte: u8,
     ) {
-        const p_copy = _.allocator.dupe(i64, params) catch @panic("vtparse: OOM");
-        const i_copy = _.allocator.dupe(u8, intermediates) catch @panic("vtparse: OOM");
+        const p_copy = unsafe { _.allocator.dupe(i64, params) } catch @panic("vtparse: OOM");
+        const i_copy = unsafe { _.allocator.dupe(u8, intermediates) } catch @panic("vtparse: OOM");
         _.actions.append(_.allocator, .{
             .esc_dispatch = EscDispatchData {
                 params: p_copy,
@@ -257,7 +257,7 @@ pub struct CollectingVTActor {
 
     /// Records a CSI dispatch event (`csi_dispatch`).
     pub fn csiDispatch(*_, params: []const CsiParam, parameters_truncated: bool, byte: u8) {
-        const p_copy = _.allocator.dupe(CsiParam, params) catch @panic("vtparse: OOM");
+        const p_copy = unsafe { _.allocator.dupe(CsiParam, params) } catch @panic("vtparse: OOM");
         _.actions.append(_.allocator, .{
             .csi_dispatch = CsiDispatchData {
                 params: p_copy,
@@ -269,16 +269,16 @@ pub struct CollectingVTActor {
 
     /// Records an OSC dispatch event (`osc_dispatch`).
     pub fn oscDispatch(*_, params: []const []const u8) {
-        let list = _.allocator.alloc([]u8, params.len) catch @panic("vtparse: OOM");
+        let list = unsafe { _.allocator.alloc([]u8, params.len) } catch @panic("vtparse: OOM");
         for (i of 0..params.len) {
-            list[i] = _.allocator.dupe(u8, params[i]) catch @panic("vtparse: OOM");
+            list[i] = unsafe { _.allocator.dupe(u8, params[i]) } catch @panic("vtparse: OOM");
         }
         _.actions.append(_.allocator, .{ .osc_dispatch = list }) catch @panic("vtparse: OOM");
     }
 
     /// Records an APC dispatch event (`apc_dispatch`).
     pub fn apcDispatch(*_, data: []const u8) {
-        const copy = _.allocator.dupe(u8, data) catch @panic("vtparse: OOM");
+        const copy = unsafe { _.allocator.dupe(u8, data) } catch @panic("vtparse: OOM");
         _.actions.append(_.allocator, .{ .apc_dispatch = copy }) catch @panic("vtparse: OOM");
     }
 }

@@ -621,7 +621,7 @@ pub fn mapDates(
     dates: []const DateTime,
     ops: []const DateOp,
 ): ([]DateTime)! {
-    let out = try allocator.alloc(DateTime, dates.len);
+    let out = try unsafe { allocator.alloc(DateTime, dates.len) };
     let i: usize = 0;
     while (i < dates.len) : (i += 1) {
         out[i] = pipeDate(dates[i], ops);

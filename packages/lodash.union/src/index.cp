@@ -1,5 +1,7 @@
 // Source: npm/lodash.union@4.6.0 (https://github.com/lodash/lodash, MIT) | Upstream LOC: 1181 -> CP LOC: 1122 (95.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import {
     LARGE_ARRAY_SIZE,
@@ -100,7 +102,7 @@ export {
 /// Non-array-like entries in `arrays` are ignored (matching `_.union` strict flatten semantics).
 pub fn unionValues(alloc: std.mem.Allocator, arrays: []const JsVal): ![]JsVal {
     const flat = try flattenArrayLikeObjects(alloc, arrays);
-    defer alloc.free(flat);
+    defer { unsafe { alloc.free(flat); } }
     return baseUniq(alloc, flat, null, null);
 }
 
@@ -112,7 +114,7 @@ pub fn unionArrays(alloc: std.mem.Allocator, arrays: []const []const JsVal): ![]
         total += arr.len;
     }
     if (total == 0) {
-        return alloc.alloc(JsVal, 0) catch return UnionError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return UnionError.OutOfMemory;
     }
     let flat: std.ArrayListUnmanaged(JsVal) = .empty;
     defer flat.deinit(alloc);
@@ -324,15 +326,14 @@ pub fn unionStr(alloc: std.mem.Allocator, arrays: []const []const []const u8): !
 /// Typed fast-path: ordered union of multiple byte (`u8`) slices using a 256-bit presence bitmap.
 pub fn unionBytes(alloc: std.mem.Allocator, arrays: []const []const u8): ![]u8 {
     let seen: [256]bool = [false; 256];
-    let result: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer result.deinit(alloc);
+    let result = OwnedBytes.init(alloc);
     for (arr of arrays) {
         for (b of arr) {
             if (!seen[b]) {
                 seen[b] = true;
-                result.append(alloc, b) catch return UnionError.OutOfMemory;
+                result.appendByte(b) catch return UnionError.OutOfMemory;
             }
         }
     }
-    return result.toOwnedSlice(alloc) catch return UnionError.OutOfMemory;
+    return result.toOwnedSlice() catch return UnionError.OutOfMemory;
 }

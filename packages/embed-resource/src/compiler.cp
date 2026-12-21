@@ -144,13 +144,13 @@ pub struct Compiler {
         errdefer {
             let k: usize = 0;
             while (k < argv.items.len) {
-                allocator.free(argv.items[k]);
+                unsafe { allocator.free(argv.items[k]); }
                 k += 1;
             }
             argv.deinit(allocator);
         }
 
-        try argv.append(allocator, try allocator.dupe(u8, _.executable));
+        try argv.append(allocator, try unsafe { allocator.dupe(u8, _.executable) });
 
         switch (_.kind) {
             .LlvmRc => {
@@ -158,63 +158,63 @@ pub struct Compiler {
                 const c_flag = if (dash_style) "-C" else "/C";
                 const no_pre = if (dash_style) "-no-preprocess" else "/no-preprocess";
                 const pre_path = try std.fmt.allocPrint(allocator, "{s}/{s}-preprocessed.rc", .{ out_dir, prefix });
-                defer allocator.free(pre_path);
+                defer { unsafe { allocator.free(pre_path); } }
 
-                try argv.append(allocator, try allocator.dupe(u8, fo));
-                try argv.append(allocator, try allocator.dupe(u8, out_file));
-                try argv.append(allocator, try allocator.dupe(u8, c_flag));
-                try argv.append(allocator, try allocator.dupe(u8, "65001"));
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, fo) });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, out_file) });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, c_flag) });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "65001") });
                 if (_.has_no_preprocess) {
-                    try argv.append(allocator, try allocator.dupe(u8, no_pre));
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, no_pre) });
                 }
-                try argv.append(allocator, try allocator.dupe(u8, "--"));
-                try argv.append(allocator, try allocator.dupe(u8, pre_path));
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "--") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, pre_path) });
             },
             .WindRes => {
-                try argv.append(allocator, try allocator.dupe(u8, "--input"));
-                try argv.append(allocator, try allocator.dupe(u8, resource_file));
-                try argv.append(allocator, try allocator.dupe(u8, "--output"));
-                try argv.append(allocator, try allocator.dupe(u8, out_file));
-                try argv.append(allocator, try allocator.dupe(u8, "--include-dir"));
-                try argv.append(allocator, try allocator.dupe(u8, out_dir));
-                try argv.append(allocator, try allocator.dupe(u8, "--output-format=coff"));
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "--input") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, resource_file) });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "--output") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, out_file) });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "--include-dir") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, out_dir) });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "--output-format=coff") });
                 if (_.windres_target.len > 0) {
-                    try argv.append(allocator, try allocator.dupe(u8, "--target"));
-                    try argv.append(allocator, try allocator.dupe(u8, _.windres_target));
-                    try argv.append(allocator, try allocator.dupe(u8, "-c"));
-                    try argv.append(allocator, try allocator.dupe(u8, "65001"));
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, "--target") });
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, _.windres_target) });
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, "-c") });
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, "65001") });
                 }
                 let i: usize = 0;
                 while (i < params.macros.len) {
-                    try argv.append(allocator, try allocator.dupe(u8, "-D"));
-                    try argv.append(allocator, try allocator.dupe(u8, params.macros[i]));
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, "-D") });
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, params.macros[i]) });
                     i += 1;
                 }
                 let j: usize = 0;
                 while (j < params.include_dirs.len) {
-                    try argv.append(allocator, try allocator.dupe(u8, "-I"));
-                    try argv.append(allocator, try allocator.dupe(u8, params.include_dirs[j]));
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, "-I") });
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, params.include_dirs[j]) });
                     j += 1;
                 }
             },
             .MsvcRc => {
                 const fo_arg = try std.fmt.allocPrint(allocator, "/fo{s}", .{out_file});
                 try argv.append(allocator, fo_arg);
-                try argv.append(allocator, try allocator.dupe(u8, "/I"));
-                try argv.append(allocator, try allocator.dupe(u8, out_dir));
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "/I") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, out_dir) });
                 let i: usize = 0;
                 while (i < params.macros.len) {
-                    try argv.append(allocator, try allocator.dupe(u8, "/D"));
-                    try argv.append(allocator, try allocator.dupe(u8, params.macros[i]));
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, "/D") });
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, params.macros[i]) });
                     i += 1;
                 }
                 let j: usize = 0;
                 while (j < params.include_dirs.len) {
-                    try argv.append(allocator, try allocator.dupe(u8, "/I"));
-                    try argv.append(allocator, try allocator.dupe(u8, params.include_dirs[j]));
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, "/I") });
+                    try argv.append(allocator, try unsafe { allocator.dupe(u8, params.include_dirs[j]) });
                     j += 1;
                 }
-                try argv.append(allocator, try allocator.dupe(u8, resource_file));
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, resource_file) });
             },
         }
         return argv;
@@ -254,19 +254,19 @@ pub fn mingwWindresName(allocator: std.mem.Allocator, target_triple: []const u8)
 /// `RC_<target>`, `RC_<target_underscored>`, `RC`.
 pub fn rcEnvVarCandidates(allocator: std.mem.Allocator, target_triple: []const u8): ![3][]u8 {
     const v0 = try std.fmt.allocPrint(allocator, "RC_{s}", .{target_triple});
-    errdefer allocator.free(v0);
+    errdefer { unsafe { allocator.free(v0); } }
 
-    let underscored = try allocator.dupe(u8, target_triple);
-    defer allocator.free(underscored);
+    let underscored = try unsafe { allocator.dupe(u8, target_triple) };
+    defer { unsafe { allocator.free(underscored); } }
     let i: usize = 0;
     while (i < underscored.len) {
         if (underscored[i] == '-') underscored[i] = '_';
         i += 1;
     }
     const v1 = try std.fmt.allocPrint(allocator, "RC_{s}", .{underscored});
-    errdefer allocator.free(v1);
+    errdefer { unsafe { allocator.free(v1); } }
 
-    const v2 = try allocator.dupe(u8, "RC");
+    const v2 = try unsafe { allocator.dupe(u8, "RC") };
     return .{ v0, v1, v2 };
 }
 
@@ -366,7 +366,7 @@ pub fn formatWindowsSdkToolPath(
 pub fn freeArgv(allocator: std.mem.Allocator, argv: *std.ArrayListUnmanaged([]u8)) {
     let i: usize = 0;
     while (i < argv.items.len) {
-        allocator.free(argv.items[i]);
+        unsafe { allocator.free(argv.items[i]); }
         i += 1;
     }
     argv.deinit(allocator);

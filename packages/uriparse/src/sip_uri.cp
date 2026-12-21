@@ -1,5 +1,7 @@
 // RFC 3261 `sip:` / `sips:` URI parser and builder (user, host, port, `;param=val`, `?header=val`).
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { parsePort } from "./authority.cp";
 
 pub error SipUriError {
@@ -16,8 +18,8 @@ pub struct SipParam {
     pub value: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        if (v := _.value) alloc.free(v);
+        unsafe { alloc.free(_.name); }
+        if (v := _.value) unsafe { alloc.free(v); }
     }
 }
 
@@ -61,16 +63,16 @@ pub struct SipUri {
 
         // Split optional user[:pass]@
         let user_opt: ([]u8)? = null;
-        errdefer if (user_opt != null) alloc.free(user_opt.?);
+        errdefer if (user_opt != null) unsafe { alloc.free(user_opt.?); }
         let pass_opt: ([]u8)? = null;
-        errdefer if (pass_opt != null) alloc.free(pass_opt.?);
+        errdefer if (pass_opt != null) unsafe { alloc.free(pass_opt.?); }
         if (at_idx := std.mem.indexOfScalar(u8, rest, '@')) {
             const ui = rest[0..at_idx];
             if (c_idx := std.mem.indexOfScalar(u8, ui, ':')) {
-                user_opt = try alloc.dupe(u8, ui[0..c_idx]);
-                pass_opt = try alloc.dupe(u8, ui[c_idx + 1 ..]);
+                user_opt = try unsafe { alloc.dupe(u8, ui[0..c_idx]) };
+                pass_opt = try unsafe { alloc.dupe(u8, ui[c_idx + 1 ..]) };
             } else {
-                user_opt = try alloc.dupe(u8, ui);
+                user_opt = try unsafe { alloc.dupe(u8, ui) };
             }
             rest = rest[at_idx + 1 ..];
         }
@@ -94,47 +96,47 @@ pub struct SipUri {
         }
         if (host_slice.len == 0) return SipUriError.MissingHost;
 
-        const host_owned = try alloc.dupe(u8, host_slice);
-        errdefer alloc.free(host_owned);
+        const host_owned = try unsafe { alloc.dupe(u8, host_slice) };
+        errdefer { unsafe { alloc.free(host_owned); } }
 
-        let params: std.ArrayListUnmanaged(SipParam) = .empty;
+        let params = ManagedVec<SipParam>.init(alloc);
         errdefer {
             for (i of 0..params.items.len) params.items[i].deinit(alloc);
-            params.deinit(alloc);
+            params.deinit();
         }
         if (ps := params_slice) {
             let pit = std.mem.splitScalar(u8, ps, ';');
             while (part := pit.next()) {
                 if (part.len == 0) continue;
                 if (eq := std.mem.indexOfScalar(u8, part, '=')) {
-                    const k = try alloc.dupe(u8, part[0..eq]);
-                    errdefer alloc.free(k);
-                    const v = try alloc.dupe(u8, part[eq + 1 ..]);
-                    try params.append(alloc, SipParam { name: k, value: v });
+                    const k = try unsafe { alloc.dupe(u8, part[0..eq]) };
+                    errdefer { unsafe { alloc.free(k); } }
+                    const v = try unsafe { alloc.dupe(u8, part[eq + 1 ..]) };
+                    try params.push(SipParam { name: k, value: v });
                 } else {
-                    const k = try alloc.dupe(u8, part);
-                    try params.append(alloc, SipParam { name: k, value: null });
+                    const k = try unsafe { alloc.dupe(u8, part) };
+                    try params.push(SipParam { name: k, value: null });
                 }
             }
         }
 
-        let headers: std.ArrayListUnmanaged(SipParam) = .empty;
+        let headers = ManagedVec<SipParam>.init(alloc);
         errdefer {
             for (i of 0..headers.items.len) headers.items[i].deinit(alloc);
-            headers.deinit(alloc);
+            headers.deinit();
         }
         if (hs := headers_slice) {
             let hit = std.mem.splitScalar(u8, hs, '&');
             while (part := hit.next()) {
                 if (part.len == 0) continue;
                 if (eq := std.mem.indexOfScalar(u8, part, '=')) {
-                    const k = try alloc.dupe(u8, part[0..eq]);
-                    errdefer alloc.free(k);
-                    const v = try alloc.dupe(u8, part[eq + 1 ..]);
-                    try headers.append(alloc, SipParam { name: k, value: v });
+                    const k = try unsafe { alloc.dupe(u8, part[0..eq]) };
+                    errdefer { unsafe { alloc.free(k); } }
+                    const v = try unsafe { alloc.dupe(u8, part[eq + 1 ..]) };
+                    try headers.push(SipParam { name: k, value: v });
                 } else {
-                    const k = try alloc.dupe(u8, part);
-                    try headers.append(alloc, SipParam { name: k, value: null });
+                    const k = try unsafe { alloc.dupe(u8, part) };
+                    try headers.push(SipParam { name: k, value: null });
                 }
             }
         }
@@ -152,9 +154,9 @@ pub struct SipUri {
     }
 
     pub fn deinit(*_) {
-        if (u := _.user) _.alloc.free(u);
-        if (p := _.password) _.alloc.free(p);
-        _.alloc.free(_.host);
+        if (u := _.user) unsafe { _.alloc.free(u); }
+        if (p := _.password) unsafe { _.alloc.free(p); }
+        unsafe { _.alloc.free(_.host); }
         for (i of 0.._.params.items.len) _.params.items[i].deinit(_.alloc);
         _.params.deinit(_.alloc);
         for (i of 0.._.headers.items.len) _.headers.items[i].deinit(_.alloc);
@@ -187,42 +189,41 @@ pub struct SipUri {
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, if (_.is_secure) "sips:" else "sip:");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(if (_.is_secure) "sips:" else "sip:");
         if (u := _.user) {
-            try out.appendSlice(alloc, u);
+            try out.appendSlice(u);
             if (p := _.password) {
-                try out.append(alloc, ':');
-                try out.appendSlice(alloc, p);
+                try out.appendByte(':');
+                try out.appendSlice(p);
             }
-            try out.append(alloc, '@');
+            try out.appendByte('@');
         }
-        try out.appendSlice(alloc, _.host);
+        try out.appendSlice(_.host);
         if (port_val := _.port) {
             let pbuf: [8]u8 = undefined;
             const ps = std.fmt.bufPrint(&pbuf, ":{d}", .{port_val}) catch unreachable;
-            try out.appendSlice(alloc, ps);
+            try out.appendSlice(ps);
         }
         for (i of 0.._.params.items.len) {
-            try out.append(alloc, ';');
-            try out.appendSlice(alloc, _.params.items[i].name);
+            try out.appendByte(';');
+            try out.appendSlice(_.params.items[i].name);
             if (v := _.params.items[i].value) {
-                try out.append(alloc, '=');
-                try out.appendSlice(alloc, v);
+                try out.appendByte('=');
+                try out.appendSlice(v);
             }
         }
         if (_.headers.items.len > 0) {
-            try out.append(alloc, '?');
+            try out.appendByte('?');
             for (i of 0.._.headers.items.len) {
-                if (i > 0) try out.append(alloc, '&');
-                try out.appendSlice(alloc, _.headers.items[i].name);
+                if (i > 0) try out.appendByte('&');
+                try out.appendSlice(_.headers.items[i].name);
                 if (v := _.headers.items[i].value) {
-                    try out.append(alloc, '=');
-                    try out.appendSlice(alloc, v);
+                    try out.appendByte('=');
+                    try out.appendSlice(v);
                 }
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }

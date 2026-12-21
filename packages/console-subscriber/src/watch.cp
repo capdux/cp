@@ -45,7 +45,7 @@ pub struct EventRingBuffer {
 
     pub static fn init(alloc: std.mem.Allocator, capacity: usize): EventRingBuffer! {
         const cap = if (capacity == 0) 16 else capacity;
-        const slots = alloc.alloc(BufferedEvent, cap)?;
+        const slots = unsafe { alloc.alloc(BufferedEvent, cap) }?;
         return EventRingBuffer{
             slots: slots,
             capacity: cap,
@@ -55,7 +55,7 @@ pub struct EventRingBuffer {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.slots.len > 0) {
-            alloc.free(_.slots);
+            unsafe { alloc.free(_.slots); }
             _.slots = [];
         }
         _.head = 0;

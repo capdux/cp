@@ -1,5 +1,7 @@
 // dtor::declarative — Declarative `dtor::declarative::dtor! { ... }` block parser & multi-item expander
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { DtorAttr, DtorError, parseDtorAttribute } from "./attrs.cp";
 import { GeneratedDtor, generateDtorCode } from "./codegen.cp";
 import { ParsedFn, parseFnItem } from "./parse.cp";
@@ -48,7 +50,7 @@ pub struct ExpandedBlock {
         let i: usize = 0;
         while (i < _.outputs.items.len) : (i += 1) _.outputs.items[i].deinit(allocator);
         _.outputs.deinit(allocator);
-        allocator.free(_.combined_code);
+        unsafe { allocator.free(_.combined_code); }
     }
 }
 
@@ -166,26 +168,25 @@ pub fn expandDeclarativeBlock(
     block: *const DeclarativeBlock,
     target: TargetSpec,
 ): !ExpandedBlock {
-    let outputs: std.ArrayList(GeneratedDtor) = .empty;
+    let outputs = ManagedVec<GeneratedDtor>.init(allocator);
     errdefer {
         let i: usize = 0;
         while (i < outputs.items.len) : (i += 1) outputs.items[i].deinit(allocator);
-        outputs.deinit(allocator);
+        outputs.deinit();
     }
 
-    let combined: std.ArrayList(u8) = .empty;
-    errdefer combined.deinit(allocator);
+    let combined = OwnedBytes.init(allocator);
 
     for (item of block.items.items) {
         let gen = try generateDtorCode(allocator, &item.func, &item.attr, target);
-        try combined.appendSlice(allocator, gen.code);
-        try combined.append(allocator, '\n');
-        try outputs.append(allocator, gen);
+        try combined.appendSlice(gen.code);
+        try combined.appendByte('\n');
+        try outputs.push(gen);
     }
 
     return .{
         .outputs = outputs,
-        .combined_code = try combined.toOwnedSlice(allocator),
+        .combined_code = try combined.toOwnedSlice(),
     };
 }
 

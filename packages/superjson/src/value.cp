@@ -258,12 +258,12 @@ pub fn writeJsonValue(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)
         .bool => |b| try out.appendSlice(alloc, if (b) "true" else "false"),
         .integer => |n| {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{ n });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .float => |f| {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{ f });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .number_string => |s| try out.appendSlice(alloc, s),
@@ -307,7 +307,7 @@ pub fn writeJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8
             else => {
                 if (c < 0x20) {
                     const hex = try std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{ c });
-                    defer alloc.free(hex);
+                    defer { unsafe { alloc.free(hex); } }
                     try out.appendSlice(alloc, hex);
                 } else {
                     try out.append(alloc, c);

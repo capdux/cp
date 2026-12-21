@@ -59,7 +59,7 @@ import {
 
 fn dupeStrVal(alloc: std.mem.Allocator, val: TomlValue): ![]const u8 {
     const s = val.asString() ?? return CargoTomlError.InvalidField;
-    return try alloc.dupe(u8, s);
+    return try unsafe { alloc.dupe(u8, s) };
 }
 
 fn parseStringList(alloc: std.mem.Allocator, val: TomlValue): !StringList {
@@ -295,12 +295,12 @@ fn parseBadge(alloc: std.mem.Allocator, val: TomlValue): !Badge? {
     const tbl = val.asTable() ?? return null;
     const repo_v = tbl.get("repository") ?? return null;
     const repo_s = repo_v.asString() ?? return null;
-    let b = Badge { repository: try alloc.dupe(u8, repo_s), branch: "master", owned_branch: false };
+    let b = Badge { repository: try unsafe { alloc.dupe(u8, repo_s) }, branch: "master", owned_branch: false };
     errdefer b.deinit(alloc);
-    if (v := tbl.get("branch")) { if (s := v.asString()) { b.branch = try alloc.dupe(u8, s); b.owned_branch = true; } }
-    if (v := tbl.get("service")) { if (s := v.asString()) { b.service = try alloc.dupe(u8, s); } }
-    if (v := tbl.get("id")) { if (s := v.asString()) { b.id = try alloc.dupe(u8, s); } }
-    if (v := tbl.get("project-name")) { if (s := v.asString()) { b.project_name = try alloc.dupe(u8, s); } }
+    if (v := tbl.get("branch")) { if (s := v.asString()) { b.branch = try unsafe { alloc.dupe(u8, s) }; b.owned_branch = true; } }
+    if (v := tbl.get("service")) { if (s := v.asString()) { b.service = try unsafe { alloc.dupe(u8, s) }; } }
+    if (v := tbl.get("id")) { if (s := v.asString()) { b.id = try unsafe { alloc.dupe(u8, s) }; } }
+    if (v := tbl.get("project-name")) { if (s := v.asString()) { b.project_name = try unsafe { alloc.dupe(u8, s) }; } }
     return b;
 }
 
@@ -397,7 +397,7 @@ fn parsePackage(alloc: std.mem.Allocator, tbl: TomlTable): !Package {
     const name_v = tbl.get("name") ?? return CargoTomlError.InvalidField;
     let pkg = Package {
         name: try dupeStrVal(alloc, name_v),
-        version: Inheritable<[]const u8>.setVal(try alloc.dupe(u8, "0.0.0")),
+        version: Inheritable<[]const u8>.setVal(try unsafe { alloc.dupe(u8, "0.0.0") }),
         edition: Inheritable<Edition>.setVal(.E2015),
     };
     errdefer pkg.deinit(alloc);
@@ -408,7 +408,7 @@ fn parsePackage(alloc: std.mem.Allocator, tbl: TomlTable): !Package {
     if (v := tbl.get("version")) {
         version_defaulted = false;
         const next_ver = try parseInheritableString(alloc, v);
-        if (pkg.version.isSet()) { if (old := pkg.version.value) alloc.free(old); }
+        if (pkg.version.isSet()) { if (old := pkg.version.value) unsafe { alloc.free(old); } }
         pkg.version = next_ver;
     }
     if (v := tbl.get("edition")) { pkg.edition = try parseInheritableEdition(v); }
@@ -511,7 +511,7 @@ pub fn fromPath(alloc: std.mem.Allocator, cargo_toml_path: []const u8): !Manifes
 pub fn fromPathWithMetadata(alloc: std.mem.Allocator, cargo_toml_path: []const u8): !Manifest {
     const fs = FsFilesystem.init(".");
     const bytes = try fs.readFile(alloc, cargo_toml_path);
-    defer alloc.free(bytes);
+    defer { unsafe { alloc.free(bytes); } }
     let manifest = try fromSlice(alloc, bytes);
     errdefer manifest.deinit(alloc);
     try completeFromPath(alloc, &manifest, cargo_toml_path);
@@ -555,7 +555,7 @@ fn inheritDepsSet(alloc: std.mem.Allocator, deps_to_inherit: *DepsSet, ws_opt: W
             resolved.detailed.inherited = true;
             if (rel_p := resolved.detailed.path) {
                 const joined = try joinPath(alloc, workspace_base_path, rel_p);
-                alloc.free(rel_p);
+                unsafe { alloc.free(rel_p); }
                 resolved.detailed.path = joined;
             }
         }
@@ -584,7 +584,7 @@ fn inheritPackageProperties(alloc: std.mem.Allocator, pkg: *Package, ws: Package
             pkg.readme.set(OptionalFile.fromFlag(ws.readme.flag));
         } else {
             const joined = try joinPath(alloc, workspace_base_path, ws.readme.path);
-            defer alloc.free(joined);
+            defer { unsafe { alloc.free(joined); } }
             pkg.readme.set(try OptionalFile.fromPath(alloc, joined));
         }
     }
@@ -696,18 +696,18 @@ fn autosetProducts(
         defer entries_mut.deinit(alloc);
         for (name of entries_mut.slice()) {
             const rel_path = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ dir, name });
-            defer alloc.free(rel_path);
+            defer { unsafe { alloc.free(rel_path); } }
             if (std.mem.endsWith(u8, name, ".rs")) {
                 if (!res.fully_overridden.contains(rel_path)) {
                     const stem = name[0 .. name.len - 3];
                     if (partial := res.takePartial(stem)) {
                         let p_mut = partial;
-                        p_mut.path = try alloc.dupe(u8, rel_path);
+                        p_mut.path = try unsafe { alloc.dupe(u8, rel_path) };
                         try out.append(alloc, p_mut);
                     } else {
                         let prod = Product.initDefault();
-                        prod.name = try alloc.dupe(u8, stem);
-                        prod.path = try alloc.dupe(u8, rel_path);
+                        prod.name = try unsafe { alloc.dupe(u8, stem) };
+                        prod.path = try unsafe { alloc.dupe(u8, rel_path) };
                         prod.edition = pkg_edition;
                         try out.append(alloc, prod);
                     }
@@ -717,16 +717,16 @@ fn autosetProducts(
                 defer sub_mut.deinit(alloc);
                 if (sub_mut.contains("main.rs")) {
                     const main_rel = try std.fmt.allocPrint(alloc, "{s}/main.rs", .{ rel_path });
-                    defer alloc.free(main_rel);
+                    defer { unsafe { alloc.free(main_rel); } }
                     if (!res.fully_overridden.contains(main_rel)) {
                         if (partial := res.takePartial(name)) {
                             let p_mut = partial;
-                            p_mut.path = try alloc.dupe(u8, main_rel);
+                            p_mut.path = try unsafe { alloc.dupe(u8, main_rel) };
                             try out.append(alloc, p_mut);
                         } else {
                             let prod = Product.initDefault();
-                            prod.name = try alloc.dupe(u8, name);
-                            prod.path = try alloc.dupe(u8, main_rel);
+                            prod.name = try unsafe { alloc.dupe(u8, name) };
+                            prod.path = try unsafe { alloc.dupe(u8, main_rel) };
                             prod.edition = pkg_edition;
                             try out.append(alloc, prod);
                         }
@@ -739,7 +739,7 @@ fn autosetProducts(
 }
 
 fn replaceDashWithUnderscore(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, s);
+    let out = try unsafe { alloc.dupe(u8, s) };
     for (i of 0..out.len) { if (out[i] == '-') out[i] = '_'; }
     return out;
 }
@@ -755,7 +755,7 @@ fn completeFromFsInner(alloc: std.mem.Allocator, manifest: *Manifest, fs: Abstra
     const has_lib_path = if (l := manifest.lib) l.path != null else false;
     if (!has_lib_path && (manifest.package.?.autolib || manifest.lib != null) && src_files.contains("lib.rs")) {
         if (manifest.lib == null) manifest.lib = Product.initDefault();
-        manifest.lib.?.path = try alloc.dupe(u8, "src/lib.rs");
+        manifest.lib.?.path = try unsafe { alloc.dupe(u8, "src/lib.rs") };
     }
     if (manifest.lib != null) {
         if (manifest.lib.?.name == null) manifest.lib.?.name = try replaceDashWithUnderscore(alloc, pkg_name);
@@ -770,12 +770,12 @@ fn completeFromFsInner(alloc: std.mem.Allocator, manifest: *Manifest, fs: Abstra
         if (src_files.contains("main.rs") && !bin_res.fully_overridden.contains("src/main.rs")) {
             if (partial := bin_res.takePartial(pkg_name)) {
                 let p_mut = partial;
-                p_mut.path = try alloc.dupe(u8, "src/main.rs");
+                p_mut.path = try unsafe { alloc.dupe(u8, "src/main.rs") };
                 try manifest.bin.append(alloc, p_mut);
             } else {
                 let prod = Product.initDefault();
-                prod.name = try alloc.dupe(u8, pkg_name);
-                prod.path = try alloc.dupe(u8, "src/main.rs");
+                prod.name = try unsafe { alloc.dupe(u8, pkg_name) };
+                prod.path = try unsafe { alloc.dupe(u8, "src/main.rs") };
                 prod.edition = pkg_edition;
                 try manifest.bin.append(alloc, prod);
             }

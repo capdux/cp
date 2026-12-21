@@ -2,6 +2,8 @@
 // Mirrors crates.io/color-eyre/src/section/help.rs and section/mod.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Style, ThemeColor, IndentedWriter } from "./writers.cp";
 
 /// Category of a help section attached to a color-eyre Report.
@@ -21,9 +23,9 @@ pub struct HelpSection {
     body: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, kind: HelpInfoKind, header: []const u8, body: []const u8): !HelpSection {
-        const h_copy = try alloc.dupe(u8, header);
-        errdefer alloc.free(h_copy);
-        const b_copy = try alloc.dupe(u8, body);
+        const h_copy = try unsafe { alloc.dupe(u8, header) };
+        errdefer { unsafe { alloc.free(h_copy); } }
+        const b_copy = try unsafe { alloc.dupe(u8, body) };
         return HelpSection {
             kind: kind,
             header: h_copy,
@@ -48,11 +50,10 @@ pub struct HelpSection {
     }
 
     pub static fn commandOutput(alloc: std.mem.Allocator, cmd_name: []const u8, output: []const u8): !HelpSection {
-        let hdr = std.ArrayListUnmanaged(u8).empty;
-        defer hdr.deinit(alloc);
-        try hdr.appendSlice(alloc, "Command: ");
-        try hdr.appendSlice(alloc, cmd_name);
-        try hdr.append(alloc, '\n');
+        let hdr = OwnedBytes.init(alloc);
+        try hdr.appendSlice("Command: ");
+        try hdr.appendSlice(cmd_name);
+        try hdr.appendByte('\n');
         return try HelpSection.init(alloc, HelpInfoKind.command_sec, hdr.items, output);
     }
 
@@ -66,11 +67,11 @@ pub struct HelpSection {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.header.len > 0) {
-            alloc.free(_.header);
+            unsafe { alloc.free(_.header); }
             _.header = &.{};
         }
         if (_.body.len > 0) {
-            alloc.free(_.body);
+            unsafe { alloc.free(_.body); }
             _.body = &.{};
         }
     }

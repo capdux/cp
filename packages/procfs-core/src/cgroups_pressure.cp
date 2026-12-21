@@ -2,6 +2,8 @@
 // Mirrors crates.io/procfs-core/src/cgroups.rs, pressure.rs, and crypto.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { startsWith } from "cap:ascii";
 import {
     LineIter,
@@ -26,7 +28,7 @@ pub struct CGroupController {
     enabled: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
     }
 }
 
@@ -46,7 +48,7 @@ pub struct CGroupControllers {
             const num_s = sp.next() orelse return error.Incomplete;
             const en_s = sp.next() orelse return error.Incomplete;
             try out.entries.append(alloc, CGroupController {
-                name: try alloc.dupe(u8, name_s),
+                name: try unsafe { alloc.dupe(u8, name_s) },
                 hierarchy: try parseU32(hier_s),
                 num_cgroups: try parseU32(num_s),
                 enabled: (try parseU32(en_s)) != 0,
@@ -70,9 +72,9 @@ pub struct ProcessCGroup {
     pathname: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (c of _.controllers.items) { alloc.free(c); }
+        for (c of _.controllers.items) { unsafe { alloc.free(c); } }
         _.controllers.deinit(alloc);
-        if (_.pathname.len > 0) { alloc.free(_.pathname); _.pathname = &.{}; }
+        if (_.pathname.len > 0) { unsafe { alloc.free(_.pathname); } _.pathname = &.{}; }
     }
 }
 
@@ -90,10 +92,10 @@ pub struct ProcessCGroups {
             const p2 = splitOnce(p1.right, ':') orelse return error.Incomplete;
             const hier = try parseU32(p1.left);
 
-            let ctrls = std.ArrayListUnmanaged([]u8).empty;
+            let ctrls = ManagedVec<[]u8>.init(alloc);
             errdefer {
-                for (c of ctrls.items) { alloc.free(c); }
-                ctrls.deinit(alloc);
+                for (c of ctrls.items) { unsafe { alloc.free(c); } }
+                ctrls.deinit();
             }
             if (p2.left.len > 0) {
                 let start: usize = 0;
@@ -101,12 +103,12 @@ pub struct ProcessCGroups {
                     let end = start;
                     while (end < p2.left.len and p2.left[end] != ',') { end += 1; }
                     if (end > start) {
-                        try ctrls.append(alloc, try alloc.dupe(u8, p2.left[start..end]));
+                        try ctrls.push(try unsafe { alloc.dupe(u8, p2.left[start..end]) });
                     }
                     start = if (end < p2.left.len) end + 1 else p2.left.len;
                 }
             }
-            const path_c = try alloc.dupe(u8, p2.right);
+            const path_c = try unsafe { alloc.dupe(u8, p2.right) };
             try out.entries.append(alloc, ProcessCGroup {
                 hierarchy: hier,
                 controllers: ctrls,
@@ -293,9 +295,9 @@ pub struct CryptoBlock {
     is_async: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
-        if (_.driver.len > 0) { alloc.free(_.driver); _.driver = &.{}; }
-        if (_.module.len > 0) { alloc.free(_.module); _.module = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
+        if (_.driver.len > 0) { unsafe { alloc.free(_.driver); } _.driver = &.{}; }
+        if (_.module.len > 0) { unsafe { alloc.free(_.module); } _.module = &.{}; }
     }
 }
 
@@ -328,16 +330,16 @@ pub struct CryptoTable {
             has_fields = true;
 
             if (std.mem.eql(u8, k, "name")) {
-                if (cur.name.len > 0) { alloc.free(cur.name); }
-                cur.name = try alloc.dupe(u8, v);
+                if (cur.name.len > 0) { unsafe { alloc.free(cur.name); } }
+                cur.name = try unsafe { alloc.dupe(u8, v) };
             }
             if (std.mem.eql(u8, k, "driver")) {
-                if (cur.driver.len > 0) { alloc.free(cur.driver); }
-                cur.driver = try alloc.dupe(u8, v);
+                if (cur.driver.len > 0) { unsafe { alloc.free(cur.driver); } }
+                cur.driver = try unsafe { alloc.dupe(u8, v) };
             }
             if (std.mem.eql(u8, k, "module")) {
-                if (cur.module.len > 0) { alloc.free(cur.module); }
-                cur.module = try alloc.dupe(u8, v);
+                if (cur.module.len > 0) { unsafe { alloc.free(cur.module); } }
+                cur.module = try unsafe { alloc.dupe(u8, v) };
             }
             if (std.mem.eql(u8, k, "priority")) {
                 cur.priority = parseI64(v) catch 0;

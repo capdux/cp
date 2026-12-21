@@ -18,8 +18,8 @@ pub struct ParsedMethodOwned {
     pub method: DelegatedMethod,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.attrs.len > 0) allocator.free(_.attrs);
-        if (_.inputs.len > 0) allocator.free(_.inputs);
+        if (_.attrs.len > 0) unsafe { allocator.free(_.attrs); }
+        if (_.inputs.len > 0) unsafe { allocator.free(_.inputs); }
     }
 }
 
@@ -32,16 +32,16 @@ pub struct ParsedSegmentOwned {
     pub segment: DelegatedSegment,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.attrs.len > 0) allocator.free(_.attrs);
-        if (_.closure_params.len > 0) allocator.free(_.closure_params);
-        if (_.match_arms.len > 0) allocator.free(_.match_arms);
+        if (_.attrs.len > 0) unsafe { allocator.free(_.attrs); }
+        if (_.closure_params.len > 0) unsafe { allocator.free(_.closure_params); }
+        if (_.match_arms.len > 0) unsafe { allocator.free(_.match_arms); }
         let i: usize = 0;
         while (i < _.methods_owned.len) {
             _.methods_owned[i].deinit(allocator);
             i += 1;
         }
-        if (_.methods_owned.len > 0) allocator.free(_.methods_owned);
-        if (_.methods.len > 0) allocator.free(_.methods);
+        if (_.methods_owned.len > 0) unsafe { allocator.free(_.methods_owned); }
+        if (_.methods.len > 0) unsafe { allocator.free(_.methods); }
     }
 }
 
@@ -55,8 +55,8 @@ pub struct ParsedBlockOwned {
             _.segments_owned[i].deinit(allocator);
             i += 1;
         }
-        if (_.segments_owned.len > 0) allocator.free(_.segments_owned);
-        if (_.segments.len > 0) allocator.free(_.segments);
+        if (_.segments_owned.len > 0) unsafe { allocator.free(_.segments_owned); }
+        if (_.segments.len > 0) unsafe { allocator.free(_.segments); }
     }
 }
 
@@ -168,7 +168,7 @@ pub fn parseDelegatedInputList(allocator: std.mem.Allocator, raw_list: []const u
 
         // Optional leading attribute modifier on parameter
         const attr_res = try parseLeadingAttrs(allocator, seg, 0);
-        defer allocator.free(attr_res.attrs);
+        defer { unsafe { allocator.free(attr_res.attrs); } }
         if (attr_res.attrs.len > 1) return DelegateError.MultipleArgumentModifiers;
         const modifier: ArgumentModifier = if (attr_res.attrs.len == 1)
             try ArgumentModifier.parse(attr_res.attrs[0])
@@ -197,7 +197,7 @@ pub fn parseDelegatedInputList(allocator: std.mem.Allocator, raw_list: []const u
 
 fn parseOneMethod(allocator: std.mem.Allocator, src: []const u8, start: usize): !struct { owned: ParsedMethodOwned, next: usize } {
     const attr_res = try parseLeadingAttrs(allocator, src, start);
-    errdefer allocator.free(attr_res.attrs);
+    errdefer { unsafe { allocator.free(attr_res.attrs); } }
 
     let p = attr_res.next;
     let vis: []const u8 = "";
@@ -251,7 +251,7 @@ fn parseOneMethod(allocator: std.mem.Allocator, src: []const u8, start: usize): 
     if (p >= src.len or src[p] != '(') return DelegateError.ParseError;
     const close_p = findMatchingDelimiter(src, p, '(', ')') orelse return DelegateError.ParseError;
     const inputs = try parseDelegatedInputList(allocator, src[p + 1 .. close_p]);
-    errdefer allocator.free(inputs);
+    errdefer { unsafe { allocator.free(inputs); } }
     p = skipWsAndComments(src, close_p + 1);
 
     // Optional `-> ReturnType` and optional `where ...` up to `;`
@@ -309,7 +309,7 @@ pub fn parseDelegationBlockSource(allocator: std.mem.Allocator, src: []const u8)
     let p = skipWsAndComments(src, 0);
     while (p < src.len) {
         const seg_attrs = try parseLeadingAttrs(allocator, src, p);
-        errdefer allocator.free(seg_attrs.attrs);
+        errdefer { unsafe { allocator.free(seg_attrs.attrs); } }
         p = seg_attrs.next;
 
         if (std.mem.startsWith(u8, src[p..], "target") and p + 6 < src.len and !isIdentChar(src[p + 6])) {
@@ -350,7 +350,7 @@ pub fn parseDelegationBlockSource(allocator: std.mem.Allocator, src: []const u8)
                 target = TargetExpr.closure(closure_params_owned, cbody);
             }
         }
-        errdefer if (closure_params_owned.len > 0) allocator.free(closure_params_owned);
+        errdefer if (closure_params_owned.len > 0) unsafe { allocator.free(closure_params_owned); }
 
         let methods_owned: std.ArrayListUnmanaged(ParsedMethodOwned) = .empty;
         errdefer {
@@ -370,7 +370,7 @@ pub fn parseDelegationBlockSource(allocator: std.mem.Allocator, src: []const u8)
         }
 
         const owned_slice = try methods_owned.toOwnedSlice(allocator);
-        let dm_slice = try allocator.alloc(DelegatedMethod, owned_slice.len);
+        let dm_slice = try unsafe { allocator.alloc(DelegatedMethod, owned_slice.len) };
         let mi: usize = 0;
         while (mi < owned_slice.len) {
             dm_slice[mi] = owned_slice[mi].method;
@@ -394,7 +394,7 @@ pub fn parseDelegationBlockSource(allocator: std.mem.Allocator, src: []const u8)
     }
 
     const owned_segs = try segs_owned.toOwnedSlice(allocator);
-    let seg_slice = try allocator.alloc(DelegatedSegment, owned_segs.len);
+    let seg_slice = try unsafe { allocator.alloc(DelegatedSegment, owned_segs.len) };
     let si: usize = 0;
     while (si < owned_segs.len) {
         seg_slice[si] = owned_segs[si].segment;

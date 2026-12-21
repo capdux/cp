@@ -106,7 +106,7 @@ pub fn createNameMap(alloc: std.mem.Allocator, captures: []const CaptureInfo): !
 /// Remaps raw ES capture array (1-indexed after full match) into user-visible captures,
 /// filtering out hidden atomic/possessive helper captures and applying transfer rules.
 pub fn remapRawCaptures(alloc: std.mem.Allocator, cmap: CaptureMap, raw_captures: []const ([]const u8)?): ![]([]const u8)? {
-    let out = try alloc.alloc(([]const u8)?, cmap.user_capture_count);
+    let out = try unsafe { alloc.alloc(([]const u8)?, cmap.user_capture_count) };
     for (i of 0..out.len) {
         out[i] = null;
     }
@@ -128,7 +128,7 @@ pub fn remapRawCaptures(alloc: std.mem.Allocator, cmap: CaptureMap, raw_captures
 
 /// Adjusts match index and optional span indices when matching against a sliced substring at `offset`.
 pub fn adjustMatchDetailsForOffset(alloc: std.mem.Allocator, m: EmulatedMatch, offset: usize, full_input: []const u8): !EmulatedMatch {
-    let new_indices = try alloc.alloc(MatchSpan, m.indices.len);
+    let new_indices = try unsafe { alloc.alloc(MatchSpan, m.indices.len) };
     for (i of 0..m.indices.len) {
         const sp = m.indices[i];
         if (sp.matched) {

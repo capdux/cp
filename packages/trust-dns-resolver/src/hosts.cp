@@ -18,6 +18,8 @@ import { Lookup, IpAddress, MAX_TTL, MAX_TTL_MS } from "./lookup.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Default Unix hosts file path.
 pub const DEFAULT_HOSTS_PATH: []const u8 = "/etc/hosts";
 
@@ -419,22 +421,22 @@ pub struct Hosts {
 
     fn lookupReverseQuery(alloc: std.mem.Allocator, query: Query): ResolveErr!Lookup? {
         const qname = query.getName();
-        let recs = std.ArrayListUnmanaged(Record).empty;
+        let recs = ManagedVec<Record>.init(alloc);
         let i: usize = 0;
         while (i < _.reverse_entries.items.len) {
             const rev_name = _.reverse_entries.items[i].ip.toReverseName();
             if (rev_name.eqIgnoreCase(qname)) {
                 const ptr_rdata = RData { PTR: PTR.init(_.reverse_entries.items[i].canonical) };
                 const rec = Record.fromRdata(qname, MAX_TTL, ptr_rdata);
-                recs.append(alloc, rec) catch {
-                    recs.deinit(alloc);
+                recs.push(rec) catch {
+                    recs.deinit();
                     return ResolveErr.OutOfMemory;
                 };
             }
             i += 1;
         }
         if (recs.items.len == 0) {
-            recs.deinit(alloc);
+            recs.deinit();
             return null;
         }
         return Lookup.fromOwnedRecords(query, recs, MAX_TTL_MS);

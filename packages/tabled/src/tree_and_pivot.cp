@@ -2,6 +2,8 @@
 // that produce standard `Table` instances ready for any `Style` / `Theme` / `TableOption`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Entity, Position } from "../../papergrid/src/index.cp";
 import { Builder } from "./builder.cp";
 import { Color } from "./color.cp";
@@ -17,18 +19,18 @@ pub struct TreeRowNode {
     pub static fn init(alloc: std.mem.Allocator, depth: usize, label: []const u8, cols: []const []const u8): !TreeRowNode {
         let node = TreeRowNode {
             .depth = depth,
-            .label = try alloc.dupe(u8, label),
+            .label = try unsafe { alloc.dupe(u8, label) },
         };
         errdefer node.deinit(alloc);
         for (c of cols) {
-            try node.extra_cols.append(alloc, try alloc.dupe(u8, c));
+            try node.extra_cols.append(alloc, try unsafe { alloc.dupe(u8, c) });
         }
         return node;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.label);
-        for (c of _.extra_cols.items) alloc.free(c);
+        unsafe { alloc.free(_.label); }
+        for (c of _.extra_cols.items) unsafe { alloc.free(c); }
         _.extra_cols.deinit(alloc);
     }
 }
@@ -65,17 +67,17 @@ pub struct TreeTable {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (h of _.headers.items) alloc.free(h);
+        for (h of _.headers.items) unsafe { alloc.free(h); }
         _.headers.deinit(alloc);
         for (*n of _.nodes.items) n.deinit(alloc);
         _.nodes.deinit(alloc);
     }
 
     pub fn setHeaders(*_, alloc: std.mem.Allocator, hdrs: []const []const u8): !*TreeTable {
-        for (h of _.headers.items) alloc.free(h);
+        for (h of _.headers.items) unsafe { alloc.free(h); }
         _.headers.clearRetainingCapacity();
         for (h of hdrs) {
-            try _.headers.append(alloc, try alloc.dupe(u8, h));
+            try _.headers.append(alloc, try unsafe { alloc.dupe(u8, h) });
         }
         return _;
     }
@@ -108,9 +110,8 @@ pub struct TreeTable {
         defer b.deinit(alloc);
 
         if (_.headers.items.len > 0) {
-            let hslices: std.ArrayList([]const u8) = .empty;
-            defer hslices.deinit(alloc);
-            for (h of _.headers.items) try hslices.append(alloc, h);
+            let hslices = ManagedVec<[]const u8>.init(alloc);
+            for (h of _.headers.items) try hslices.push(h);
             * = try b.pushRecord(alloc, hslices.items);
         }
 
@@ -119,32 +120,30 @@ pub struct TreeTable {
             defer i += 1;
             const node = &_.nodes.items[i];
 
-            let label_buf: std.ArrayList(u8) = .empty;
-            defer label_buf.deinit(alloc);
+            let label_buf = OwnedBytes.init(alloc);
 
             if (node.depth > 0) {
                 let d: usize = 1;
                 while (d < node.depth) {
                     defer d += 1;
                     if (_.hasNextSiblingAt(i, d)) {
-                        try label_buf.appendSlice(alloc, _.glyphs.vertical);
+                        try label_buf.appendSlice(_.glyphs.vertical);
                     } else {
-                        try label_buf.appendSlice(alloc, _.glyphs.blank);
+                        try label_buf.appendSlice(_.glyphs.blank);
                     }
                 }
                 if (_.hasNextSiblingAt(i, node.depth)) {
-                    try label_buf.appendSlice(alloc, _.glyphs.branch);
+                    try label_buf.appendSlice(_.glyphs.branch);
                 } else {
-                    try label_buf.appendSlice(alloc, _.glyphs.last_branch);
+                    try label_buf.appendSlice(_.glyphs.last_branch);
                 }
             }
-            try label_buf.appendSlice(alloc, node.label);
+            try label_buf.appendSlice(node.label);
 
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
-            try row_slices.append(alloc, label_buf.items);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
+            try row_slices.push(label_buf.items);
             for (ec of node.extra_cols.items) {
-                try row_slices.append(alloc, ec);
+                try row_slices.push(ec);
             }
             * = try b.pushRecord(alloc, row_slices.items);
         }
@@ -214,9 +213,9 @@ pub struct PivotTable {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (rk of _.row_keys.items) alloc.free(rk);
+        for (rk of _.row_keys.items) unsafe { alloc.free(rk); }
         _.row_keys.deinit(alloc);
-        for (ck of _.col_keys.items) alloc.free(ck);
+        for (ck of _.col_keys.items) unsafe { alloc.free(ck); }
         _.col_keys.deinit(alloc);
         _.cells.deinit(alloc);
     }
@@ -242,7 +241,7 @@ pub struct PivotTable {
             defer i += 1;
             if (std.mem.eql(u8, list.items[i], key)) return i;
         }
-        try list.append(alloc, try alloc.dupe(u8, key));
+        try list.append(alloc, try unsafe { alloc.dupe(u8, key) });
         return list.items.len - 1;
     }
 
@@ -266,15 +265,14 @@ pub struct PivotTable {
         defer b.deinit(alloc);
 
         // Header row
-        let hdr: std.ArrayList([]const u8) = .empty;
-        defer hdr.deinit(alloc);
-        try hdr.append(alloc, _.corner_label);
-        for (ck of _.col_keys.items) try hdr.append(alloc, ck);
-        if (_.include_totals) try hdr.append(alloc, "Total");
+        let hdr = ManagedVec<[]const u8>.init(alloc);
+        try hdr.push(_.corner_label);
+        for (ck of _.col_keys.items) try hdr.push(ck);
+        if (_.include_totals) try hdr.push("Total");
         * = try b.pushRecord(alloc, hdr.items);
 
-        let col_totals = try alloc.alloc(f64, _.col_keys.items.len);
-        defer alloc.free(col_totals);
+        let col_totals = try unsafe { alloc.alloc(f64, _.col_keys.items.len) };
+        defer { unsafe { alloc.free(col_totals); } }
         @memset(col_totals, 0.0);
         let grand_total: f64 = 0.0;
 
@@ -283,13 +281,12 @@ pub struct PivotTable {
             defer r += 1;
             let owned: std.ArrayList([]u8) = .empty;
             defer {
-                for (s of owned.items) alloc.free(s);
+                for (s of owned.items) unsafe { alloc.free(s); }
                 owned.deinit(alloc);
             }
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
 
-            try row_slices.append(alloc, _.row_keys.items[r]);
+            try row_slices.push(_.row_keys.items[r]);
             let row_sum: f64 = 0.0;
 
             let c: usize = 0;
@@ -301,9 +298,9 @@ pub struct PivotTable {
                     col_totals[c] += val;
                     const s = try formatPivotNumber(alloc, val, _.agg == .Count);
                     try owned.append(alloc, s);
-                    try row_slices.append(alloc, s);
+                    try row_slices.push(s);
                 } else {
-                    try row_slices.append(alloc, _.empty_fill);
+                    try row_slices.push(_.empty_fill);
                 }
             }
 
@@ -311,7 +308,7 @@ pub struct PivotTable {
                 grand_total += row_sum;
                 const s = try formatPivotNumber(alloc, row_sum, _.agg == .Count);
                 try owned.append(alloc, s);
-                try row_slices.append(alloc, s);
+                try row_slices.push(s);
             }
 
             * = try b.pushRecord(alloc, row_slices.items);
@@ -320,22 +317,21 @@ pub struct PivotTable {
         if (_.include_totals && _.row_keys.items.len > 0) {
             let owned: std.ArrayList([]u8) = .empty;
             defer {
-                for (s of owned.items) alloc.free(s);
+                for (s of owned.items) unsafe { alloc.free(s); }
                 owned.deinit(alloc);
             }
-            let tot_slices: std.ArrayList([]const u8) = .empty;
-            defer tot_slices.deinit(alloc);
-            try tot_slices.append(alloc, "Total");
+            let tot_slices = ManagedVec<[]const u8>.init(alloc);
+            try tot_slices.push("Total");
             let c: usize = 0;
             while (c < col_totals.len) {
                 defer c += 1;
                 const s = try formatPivotNumber(alloc, col_totals[c], _.agg == .Count);
                 try owned.append(alloc, s);
-                try tot_slices.append(alloc, s);
+                try tot_slices.push(s);
             }
             const gs = try formatPivotNumber(alloc, grand_total, _.agg == .Count);
             try owned.append(alloc, gs);
-            try tot_slices.append(alloc, gs);
+            try tot_slices.push(gs);
             * = try b.pushRecord(alloc, tot_slices.items);
         }
 
@@ -368,19 +364,17 @@ pub struct GroupByTable {
 
         const start_row: usize = if (has_header) 1 else 0;
         if (has_header) {
-            let hdr: std.ArrayList([]const u8) = .empty;
-            defer hdr.deinit(alloc);
+            let hdr = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try hdr.append(alloc, src.records.getText(Position.init(0, c)));
+                try hdr.push(src.records.getText(Position.init(0, c)));
             }
             try out.records.pushRow(alloc, hdr.items);
         }
 
         // Collect distinct group keys in order of first appearance
-        let groups: std.ArrayList([]const u8) = .empty;
-        defer groups.deinit(alloc);
+        let groups = ManagedVec<[]const u8>.init(alloc);
         let r = start_row;
         while (r < n_rows) {
             defer r += 1;
@@ -392,21 +386,20 @@ pub struct GroupByTable {
                     break;
                 }
             }
-            if (!found) try groups.append(alloc, k);
+            if (!found) try groups.push(k);
         }
 
         for (grp of groups.items) {
             // Spanning group header row
             const grp_row_idx = out.countRows();
-            let grp_cells: std.ArrayList([]const u8) = .empty;
-            defer grp_cells.deinit(alloc);
+            let grp_cells = ManagedVec<[]const u8>.init(alloc);
             const banner = try std.fmt.allocPrint(alloc, "[ {s} ]", .{ grp });
-            defer alloc.free(banner);
-            try grp_cells.append(alloc, banner);
+            defer { unsafe { alloc.free(banner); } }
+            try grp_cells.push(banner);
             let c: usize = 1;
             while (c < n_cols) {
                 defer c += 1;
-                try grp_cells.append(alloc, "");
+                try grp_cells.push("");
             }
             try out.records.pushRow(alloc, grp_cells.items);
             if (n_cols > 1) {
@@ -419,12 +412,11 @@ pub struct GroupByTable {
             while (r < n_rows) {
                 defer r += 1;
                 if (std.mem.eql(u8, src.records.getText(Position.init(r, key_col)), grp)) {
-                    let row_cells: std.ArrayList([]const u8) = .empty;
-                    defer row_cells.deinit(alloc);
+                    let row_cells = ManagedVec<[]const u8>.init(alloc);
                     c = 0;
                     while (c < n_cols) {
                         defer c += 1;
-                        try row_cells.append(alloc, src.records.getText(Position.init(r, c)));
+                        try row_cells.push(src.records.getText(Position.init(r, c)));
                     }
                     try out.records.pushRow(alloc, row_cells.items);
                 }

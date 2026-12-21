@@ -24,7 +24,7 @@ pub struct DomPatch {
     detail: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.detail.len > 0) alloc.free(_.detail);
+        if (_.detail.len > 0) unsafe { alloc.free(_.detail); }
         _.detail = "";
     }
 }
@@ -81,7 +81,7 @@ fn diffNodesRec(
             kind: DomPatchKind.NodeKindChanged,
             node_a: id_a,
             node_b: id_b,
-            detail: try alloc.dupe(u8, @tagName(b.data.kind)),
+            detail: try unsafe { alloc.dupe(u8, @tagName(b.data.kind)) },
         });
         return;
     }
@@ -93,7 +93,7 @@ fn diffNodesRec(
                     kind: DomPatchKind.TextChanged,
                     node_a: id_a,
                     node_b: id_b,
-                    detail: try alloc.dupe(u8, b.data.text),
+                    detail: try unsafe { alloc.dupe(u8, b.data.text) },
                 });
             }
             return;
@@ -128,7 +128,7 @@ fn diffNodesRec(
                         kind: DomPatchKind.AttrRemoved,
                         node_a: id_a,
                         node_b: id_b,
-                        detail: try alloc.dupe(u8, aa.name),
+                        detail: try unsafe { alloc.dupe(u8, aa.name) },
                     });
                 }
                 ia += 1;
@@ -167,7 +167,7 @@ fn diffNodesRec(
                 kind: DomPatchKind.ChildRemoved,
                 node_a: ida,
                 node_b: null,
-                detail: try alloc.dupe(u8, tree_a.get(ida).?.tagName() orelse "#node"),
+                detail: try unsafe { alloc.dupe(u8, tree_a.get(ida).?.tagName() orelse "#node") },
             });
             ca = tree_a.get(ida).?.next_sibling;
         } else if (idb := cb) {
@@ -175,7 +175,7 @@ fn diffNodesRec(
                 kind: DomPatchKind.ChildAdded,
                 node_a: null,
                 node_b: idb,
-                detail: try alloc.dupe(u8, tree_b.get(idb).?.tagName() orelse "#node"),
+                detail: try unsafe { alloc.dupe(u8, tree_b.get(idb).?.tagName() orelse "#node") },
             });
             cb = tree_b.get(idb).?.next_sibling;
         }
@@ -202,7 +202,7 @@ fn writeJsonStr(alloc: std.mem.Allocator, s: []const u8, out: *std.ArrayListUnma
             else => {
                 if (c < 0x20) {
                     const esc = try std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{c});
-                    defer alloc.free(esc);
+                    defer { unsafe { alloc.free(esc); } }
                     try out.appendSlice(alloc, esc);
                 } else {
                     try out.append(alloc, c);

@@ -2,6 +2,8 @@ import { ObjectEntry, RemedaValue, ValueTag, prop } from "./object.cp";
 import { SortDirection } from "./sort.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct EvolveRule {
     key: []const u8,
     transform: fn (RemedaValue) RemedaValue,
@@ -9,7 +11,7 @@ pub struct EvolveRule {
 
 /// Transforms specified properties of an object using per-key transformer functions (Remeda `evolve`).
 pub fn evolve(alloc: std.mem.Allocator, obj: []const ObjectEntry, rules: []const EvolveRule): ![]ObjectEntry {
-    let out = try alloc.alloc(ObjectEntry, obj.len);
+    let out = try unsafe { alloc.alloc(ObjectEntry, obj.len) };
     let i: usize = 0;
     while (i < obj.len) : (i += 1) {
         let val = obj[i].value;
@@ -52,8 +54,7 @@ pub struct PropGroup {
 
 /// Groups a slice of objects by the string value of property `prop_name` (Remeda `groupByProp`).
 pub fn groupByProp(alloc: std.mem.Allocator, objs: []const []const ObjectEntry, prop_name: []const u8): ![]PropGroup {
-    let group_keys: std.ArrayList([]const u8) = .empty;
-    defer group_keys.deinit(alloc);
+    let group_keys = ManagedVec<[]const u8>.init(alloc);
     let buckets: std.ArrayList(std.ArrayList([]const ObjectEntry)) = .empty;
     defer buckets.deinit(alloc);
 
@@ -74,14 +75,14 @@ pub fn groupByProp(alloc: std.mem.Allocator, objs: []const []const ObjectEntry, 
         if (idx := found) {
             try buckets.items[idx].append(alloc, obj);
         } else {
-            try group_keys.append(alloc, k);
-            let b: std.ArrayList([]const ObjectEntry) = .empty;
-            try b.append(alloc, obj);
+            try group_keys.push(k);
+            let b = ManagedVec<[]const ObjectEntry>.init(alloc);
+            try b.push(obj);
             try buckets.append(alloc, b);
         }
     }
 
-    let out = try alloc.alloc(PropGroup, group_keys.items.len);
+    let out = try unsafe { alloc.alloc(PropGroup, group_keys.items.len) };
     let i: usize = 0;
     while (i < group_keys.items.len) : (i += 1) {
         out[i] = PropGroup{
@@ -110,7 +111,7 @@ fn compareByRules(comptime T: type, a: T, b: T, rules: []const OrderRule<T>): i3
 
 /// Stable multi-key sort supporting ascending/descending rules (Remeda `sortBy`).
 pub fn sortByRules(alloc: std.mem.Allocator, comptime T: type, data: []const T, rules: []const OrderRule<T>): ![]T {
-    let out = try alloc.dupe(T, data);
+    let out = try unsafe { alloc.dupe(T, data) };
     if (out.len <= 1 || rules.len == 0) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -127,7 +128,7 @@ pub fn sortByRules(alloc: std.mem.Allocator, comptime T: type, data: []const T, 
 /// Creates an `ObjectEntry` list by pairing parallel keys and values slices.
 pub fn zipObj(alloc: std.mem.Allocator, key_list: []const []const u8, val_list: []const RemedaValue): ![]ObjectEntry {
     const n = if (key_list.len < val_list.len) key_list.len else val_list.len;
-    let out = try alloc.alloc(ObjectEntry, n);
+    let out = try unsafe { alloc.alloc(ObjectEntry, n) };
     let i: usize = 0;
     while (i < n) : (i += 1) {
         out[i] = ObjectEntry{ key: key_list[i], value: val_list[i] };
@@ -137,8 +138,8 @@ pub fn zipObj(alloc: std.mem.Allocator, key_list: []const []const u8, val_list: 
 
 /// Inserts `separator` between every pair of adjacent elements in `data`.
 pub fn intersperse(alloc: std.mem.Allocator, comptime T: type, data: []const T, separator: T): ![]T {
-    if (data.len <= 1) return alloc.dupe(T, data);
-    let out = try alloc.alloc(T, data.len * 2 - 1);
+    if (data.len <= 1) return unsafe { alloc.dupe(T, data) };
+    let out = try unsafe { alloc.alloc(T, data.len * 2 - 1) };
     let i: usize = 0;
     while (i < data.len) : (i += 1) {
         out[i * 2] = data[i];
@@ -153,7 +154,7 @@ pub fn intersperse(alloc: std.mem.Allocator, comptime T: type, data: []const T, 
 pub fn slidingWindow(alloc: std.mem.Allocator, comptime T: type, data: []const T, size: usize): ![][]const T {
     if (size == 0 || size > data.len) return &.{};
     const count = data.len - size + 1;
-    let out = try alloc.alloc([]const T, count);
+    let out = try unsafe { alloc.alloc([]const T, count) };
     let i: usize = 0;
     while (i < count) : (i += 1) {
         out[i] = data[i .. i + size];
@@ -169,10 +170,10 @@ pub fn transpose(alloc: std.mem.Allocator, comptime T: type, matrix: []const []c
         if (row.len < min_cols) min_cols = row.len;
     }
     if (min_cols == 0) return &.{};
-    let out = try alloc.alloc([]T, min_cols);
+    let out = try unsafe { alloc.alloc([]T, min_cols) };
     let c: usize = 0;
     while (c < min_cols) : (c += 1) {
-        let col = try alloc.alloc(T, matrix.len);
+        let col = try unsafe { alloc.alloc(T, matrix.len) };
         let r: usize = 0;
         while (r < matrix.len) : (r += 1) {
             col[r] = matrix[r][c];

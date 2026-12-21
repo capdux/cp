@@ -38,7 +38,7 @@ pub fn buildMultipart(
         if (part.filename != null or part.content_type != null or part.is_binary) {
             const fname = part.filename orelse part.name;
             const enc_fname = try encodeURIComponent(allocator, fname);
-            defer allocator.free(enc_fname);
+            defer { unsafe { allocator.free(enc_fname); } }
             const ctype = part.content_type orelse "application/octet-stream";
             const binary = part.is_binary or (std.mem.indexOf(u8, ctype, "text") == null);
 

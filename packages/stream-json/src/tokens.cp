@@ -1,6 +1,8 @@
 import { strEq } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DEFAULT_MAX_DEPTH: usize = 1000;
 pub const DEFAULT_MAX_PACKED_LENGTH: usize = 64 * 1024 * 1024;
 
@@ -214,20 +216,20 @@ pub struct PathStack {
     }
 
     pub fn formatPath(alloc: std.mem.Allocator, separator: u8): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
+        let out = OwnedBytes.init(alloc);
         for (i of 0.._.parts.items.len) {
             const ui: usize = @intCast(i);
-            if (ui > 0) try out.append(alloc, separator);
+            if (ui > 0) try out.appendByte(separator);
             const p = _.parts.items[ui];
             if (p.kind == PathPartKind.key_part) {
-                try out.appendSlice(alloc, p.key);
+                try out.appendSlice(p.key);
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{p.index});
-                defer alloc.free(s);
-                try out.appendSlice(alloc, s);
+                defer { unsafe { alloc.free(s); } }
+                try out.appendSlice(s);
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 

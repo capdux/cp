@@ -1,6 +1,8 @@
 // Windows COM GUIDs, IShellItem/IShellItemArray, TaskDialogIndirect, and IFileDialogEvents
 // Ported from crates.io/rfd@0.18.0/src/backend/win_cid/{file_dialog/com.rs,file_dialog/dialog_ffi.rs,message_dialog.rs}
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { RfdError, MessageLevel, MessageButtonsKind } from "./common.cp";
 import { MessageDialogConfig } from "./message_dialog.cp";
 
@@ -93,8 +95,8 @@ pub struct Win32ShellItem {
 
     pub static fn fromParsingName(allocator: std.mem.Allocator, path: []const u8): !Win32ShellItem {
         if (path.len == 0) return RfdError.InvalidPath;
-        const p = try allocator.dupe(u8, path);
-        errdefer allocator.free(p);
+        const p = try unsafe { allocator.dupe(u8, path) };
+        errdefer { unsafe { allocator.free(p); } }
         let start: usize = 0;
         let i: usize = path.len;
         while (i > 0) {
@@ -104,7 +106,7 @@ pub struct Win32ShellItem {
                 break;
             }
         }
-        const name = try allocator.dupe(u8, path[start..]);
+        const name = try unsafe { allocator.dupe(u8, path[start..]) };
         return Win32ShellItem {
             fs_path: p,
             display_name: name,
@@ -113,8 +115,8 @@ pub struct Win32ShellItem {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.fs_path);
-        allocator.free(_.display_name);
+        unsafe { allocator.free(_.fs_path); }
+        unsafe { allocator.free(_.display_name); }
     }
 
     pub fn addRef(*_): u32 {
@@ -178,7 +180,7 @@ pub struct TaskDialogButton {
     pub label: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.label);
+        unsafe { allocator.free(_.label); }
     }
 }
 
@@ -204,10 +206,10 @@ pub struct Win32TaskDialogConfig {
             .Error => -2,
         };
         let common: u32 = 0;
-        let custom: std.ArrayList(TaskDialogButton) = .empty;
+        let custom = ManagedVec<TaskDialogButton>.init(allocator);
         errdefer {
             for (*b of custom.items) b.deinit(allocator);
-            custom.deinit(allocator);
+            custom.deinit();
         }
         switch (cfg.buttons.kind) {
             .Ok => common = TDCBF_OK_BUTTON,
@@ -215,23 +217,23 @@ pub struct Win32TaskDialogConfig {
             .YesNo => common = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON,
             .YesNoCancel => common = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON | TDCBF_CANCEL_BUTTON,
             .OkCustom => {
-                try custom.append(allocator, TaskDialogButton { button_id: 100, label: try allocator.dupe(u8, cfg.buttons.primaryLabel()) });
+                try custom.push(TaskDialogButton { button_id: 100, label: try unsafe { allocator.dupe(u8, cfg.buttons.primaryLabel()) } });
             },
             .OkCancelCustom => {
-                try custom.append(allocator, TaskDialogButton { button_id: 100, label: try allocator.dupe(u8, cfg.buttons.primaryLabel()) });
-                try custom.append(allocator, TaskDialogButton { button_id: 101, label: try allocator.dupe(u8, cfg.buttons.cancelLabel() orelse "Cancel") });
+                try custom.push(TaskDialogButton { button_id: 100, label: try unsafe { allocator.dupe(u8, cfg.buttons.primaryLabel()) } });
+                try custom.push(TaskDialogButton { button_id: 101, label: try unsafe { allocator.dupe(u8, cfg.buttons.cancelLabel() orelse "Cancel") } });
             },
             .YesNoCancelCustom => {
-                try custom.append(allocator, TaskDialogButton { button_id: 100, label: try allocator.dupe(u8, cfg.buttons.primaryLabel()) });
-                try custom.append(allocator, TaskDialogButton { button_id: 101, label: try allocator.dupe(u8, cfg.buttons.secondaryLabel() orelse "No") });
-                try custom.append(allocator, TaskDialogButton { button_id: 102, label: try allocator.dupe(u8, cfg.buttons.cancelLabel() orelse "Cancel") });
+                try custom.push(TaskDialogButton { button_id: 100, label: try unsafe { allocator.dupe(u8, cfg.buttons.primaryLabel()) } });
+                try custom.push(TaskDialogButton { button_id: 101, label: try unsafe { allocator.dupe(u8, cfg.buttons.secondaryLabel() orelse "No") } });
+                try custom.push(TaskDialogButton { button_id: 102, label: try unsafe { allocator.dupe(u8, cfg.buttons.cancelLabel() orelse "Cancel") } });
             },
         }
-        const title = try allocator.dupe(u8, cfg.title);
-        errdefer allocator.free(title);
-        const content = try allocator.dupe(u8, cfg.description);
-        errdefer allocator.free(content);
-        const instr = try allocator.dupe(u8, "");
+        const title = try unsafe { allocator.dupe(u8, cfg.title) };
+        errdefer { unsafe { allocator.free(title); } }
+        const content = try unsafe { allocator.dupe(u8, cfg.description) };
+        errdefer { unsafe { allocator.free(content); } }
+        const instr = try unsafe { allocator.dupe(u8, "") };
         return Win32TaskDialogConfig {
             hwnd_parent: cfg.parent.handle,
             flags: flags,
@@ -245,9 +247,9 @@ pub struct Win32TaskDialogConfig {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.window_title);
-        allocator.free(_.main_instruction);
-        allocator.free(_.content);
+        unsafe { allocator.free(_.window_title); }
+        unsafe { allocator.free(_.main_instruction); }
+        unsafe { allocator.free(_.content); }
         for (*b of _.custom_buttons.items) b.deinit(allocator);
         _.custom_buttons.deinit(allocator);
     }

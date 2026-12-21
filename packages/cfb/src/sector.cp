@@ -1,6 +1,8 @@
 // CFB Sector I/O backing buffer, FAT/DIFAT Allocator, and regular Sector Chain.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { writeU32LE } from "cap:bin";
 import {
     HEADER_LEN,
@@ -56,9 +58,8 @@ pub struct Sectors {
         if ((initial_data.len as u64) < slen) {
             return CfbError.FileTooSmall;
         }
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, initial_data);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(initial_data);
         const total_sectors = divCeilU64(initial_data.len as u64, slen);
         const num_sec: u32 = (total_sectors - 1) as u32;
         return Sectors{
@@ -116,7 +117,7 @@ pub struct Sectors {
 
     /// Clones the raw CFB file bytes into a newly allocated slice.
     pub fn toBytes(alloc: std.mem.Allocator): ![]u8 {
-        return alloc.dupe(u8, _.data.items);
+        return unsafe { alloc.dupe(u8, _.data.items) };
     }
 
     /// Transfers ownership of the backing byte buffer out as a `[]u8` slice.
@@ -896,8 +897,7 @@ pub struct Chain {
         start_sector_id: u32,
         init_kind: SectorInit,
     ): !Chain {
-        let ids: std.ArrayList(u32) = .empty;
-        errdefer ids.deinit(alloc);
+        let ids = ManagedVec<u32>.init(alloc);
         let current = start_sector_id;
         let seen: std.AutoHashMapUnmanaged(u32, u8) = .empty;
         defer seen.deinit(alloc);
@@ -906,7 +906,7 @@ pub struct Chain {
                 return CfbError.LoopInChain;
             }
             try seen.put(alloc, current, 1);
-            try ids.append(alloc, current);
+            try ids.push(current);
             current = try allocator.next(current);
         }
         return Chain{
@@ -1021,8 +1021,8 @@ pub struct Chain {
         if (sec_idx >= _.sector_ids.items.len) return;
         const sector_id = _.sector_ids.items[sec_idx];
         const zero_len = (slen - off_in_sec) as usize;
-        let zeros = try alloc.alloc(u8, zero_len);
-        defer alloc.free(zeros);
+        let zeros = try unsafe { alloc.alloc(u8, zero_len) };
+        defer { unsafe { alloc.free(zeros); } }
         let i: usize = 0;
         while (i < zero_len) : (i += 1) {
             zeros[i] = 0;

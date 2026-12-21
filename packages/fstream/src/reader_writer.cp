@@ -57,12 +57,12 @@ pub fn computeDirMode(mode: u32, umask: u32): u32 {
 /// Normalizes a filesystem path by stripping redundant trailing slashes
 /// while preserving root `/` (port of fstream/lib/reader.js path normalization).
 pub fn normalizeFstreamPath(allocator: std.mem.Allocator, raw_path: []const u8): ![]u8 {
-    if (raw_path.len == 0) return try allocator.dupe(u8, ".");
+    if (raw_path.len == 0) return try unsafe { allocator.dupe(u8, ".") };
     let end = raw_path.len;
     while (end > 1 && raw_path[end - 1] == '/') {
         end -= 1;
     }
-    return try allocator.dupe(u8, raw_path[0..end]);
+    return try unsafe { allocator.dupe(u8, raw_path[0..end]) };
 }
 
 /// Computes the relative path of `child` inside `root` if `child` is nested under `root`.
@@ -247,10 +247,10 @@ pub struct StreamPipeline {
                     });
                     defer fr.deinit();
                     const data = try fr.readAll(_.allocator);
-                    defer _.allocator.free(data);
+                    defer { unsafe { _.allocator.free(data); } }
 
                     const full_dst = try std.fs.path.join(_.allocator, &.{ dst_dir, owned.rel_path });
-                    defer _.allocator.free(full_dst);
+                    defer { unsafe { _.allocator.free(full_dst); } }
                     try ensureParentDirs(full_dst);
 
                     let fw = FileWriter.init(FstreamProps {

@@ -27,7 +27,7 @@ pub struct DomNode {
     pub static fn createElement(allocator: std.mem.Allocator, tag_name: []const u8): !DomNode {
         return DomNode{
             kind: DomNodeKind.Element,
-            tag: try allocator.dupe(u8, tag_name),
+            tag: try unsafe { allocator.dupe(u8, tag_name) },
             text: "",
             attrs: std.ArrayList(DomAttr).empty,
             children: std.ArrayList(DomNode).empty,
@@ -38,7 +38,7 @@ pub struct DomNode {
         return DomNode{
             kind: DomNodeKind.Text,
             tag: "",
-            text: try allocator.dupe(u8, text_val),
+            text: try unsafe { allocator.dupe(u8, text_val) },
             attrs: std.ArrayList(DomAttr).empty,
             children: std.ArrayList(DomNode).empty,
         };
@@ -55,12 +55,12 @@ pub struct DomNode {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.tag.len > 0) allocator.free(_.tag);
-        if (_.text.len > 0) allocator.free(_.text);
+        if (_.tag.len > 0) unsafe { allocator.free(_.tag); }
+        if (_.text.len > 0) unsafe { allocator.free(_.text); }
         for (i of 0.._.attrs.items.len) {
             const idx = @as(usize, @intCast(i));
-            allocator.free(_.attrs.items[idx].name);
-            allocator.free(_.attrs.items[idx].value);
+            unsafe { allocator.free(_.attrs.items[idx].name); }
+            unsafe { allocator.free(_.attrs.items[idx].value); }
         }
         _.attrs.deinit(allocator);
         for (i of 0.._.children.items.len) {
@@ -75,14 +75,14 @@ pub struct DomNode {
         for (i of 0.._.attrs.items.len) {
             const idx = @as(usize, @intCast(i));
             if (eqIgnoreCase(_.attrs.items[idx].name, name)) {
-                allocator.free(_.attrs.items[idx].value);
-                _.attrs.items[idx].value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(_.attrs.items[idx].value); }
+                _.attrs.items[idx].value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
-        const n = try allocator.dupe(u8, name);
-        errdefer allocator.free(n);
-        const v = try allocator.dupe(u8, value);
+        const n = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(n); } }
+        const v = try unsafe { allocator.dupe(u8, value) };
         try _.attrs.append(allocator, DomAttr{ name: n, value: v });
     }
 
@@ -235,7 +235,7 @@ fn parseHtmlChildren(
         if (lt == null) {
             if (pos.* < html.len) {
                 const decoded = try decodeHtmlEntities(allocator, html[pos.*..]);
-                defer allocator.free(decoded);
+                defer { unsafe { allocator.free(decoded); } }
                 try parent.appendChild(allocator, try DomNode.createText(allocator, decoded));
             }
             pos.* = html.len;
@@ -243,7 +243,7 @@ fn parseHtmlChildren(
         }
         if (lt.? > pos.*) {
             const decoded = try decodeHtmlEntities(allocator, html[pos.*..lt.?]);
-            defer allocator.free(decoded);
+            defer { unsafe { allocator.free(decoded); } }
             try parent.appendChild(allocator, try DomNode.createText(allocator, decoded));
         }
         pos.* = lt.? + 1;
@@ -325,7 +325,7 @@ fn parseHtmlChildren(
                     aval = html[v_start..pos.*];
                 }
                 const dec_v = try decodeHtmlEntities(allocator, aval);
-                defer allocator.free(dec_v);
+                defer { unsafe { allocator.free(dec_v); } }
                 try elem.setAttr(allocator, aname, dec_v);
             } else if (aname.len > 0) {
                 try elem.setAttr(allocator, aname, "");
@@ -552,7 +552,7 @@ pub struct DOMSerializer {
                 } else if (iv := entry.value.asInt()) {
                     if ((std.mem.eql(u8, entry.key, "colspan") || std.mem.eql(u8, entry.key, "rowspan")) && iv == 1) continue;
                     const s = try std.fmt.allocPrint(allocator, "{d}", .{iv});
-                    defer allocator.free(s);
+                    defer { unsafe { allocator.free(s); } }
                     try inner.setAttr(allocator, entry.key, s);
                 }
             }

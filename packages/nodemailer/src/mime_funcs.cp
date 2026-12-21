@@ -7,6 +7,8 @@ import { base64Encode } from "./encoding_codecs.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MimeWordEncoding = enum(u8) {
     Q = 0,
     B = 1,
@@ -38,15 +40,14 @@ pub fn hasLongerLines(input: []const u8, max_len: usize): bool {
 /// RFC 2047 encode a single string as `=?UTF-8?Q?...?=` or `=?UTF-8?B?...?=`.
 pub fn encodeMimeWord(alloc: std.mem.Allocator, input: []const u8, encoding: MimeWordEncoding, max_len: usize): ![]u8 {
     const limit = if (max_len < 20) 52 else max_len;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (encoding == .B) {
         const chunk_bytes = ((limit - 12) / 4) * 3;
         const step = if (chunk_bytes == 0) 3 else chunk_bytes;
         let pos: usize = 0;
         while (pos < input.len) {
-            if (pos > 0) try out.append(alloc, ' ');
+            if (pos > 0) try out.appendByte(' ');
             let end = @min(pos + step, input.len);
             // Avoid splitting UTF-8 continuation bytes
             while (end < input.len and end > pos and (input[end] & 0xC0) == 0x80) {
@@ -54,39 +55,39 @@ pub fn encodeMimeWord(alloc: std.mem.Allocator, input: []const u8, encoding: Mim
             }
             if (end == pos) end = @min(pos + step, input.len);
             const b64 = try base64Encode(alloc, input[pos..end]);
-            defer alloc.free(b64);
-            try out.appendSlice(alloc, "=?UTF-8?B?");
-            try out.appendSlice(alloc, b64);
-            try out.appendSlice(alloc, "?=");
+            defer { unsafe { alloc.free(b64); } }
+            try out.appendSlice("=?UTF-8?B?");
+            try out.appendSlice(b64);
+            try out.appendSlice("?=");
             pos = end;
         }
-        if (input.len == 0) try out.appendSlice(alloc, "=?UTF-8?B??=");
-        return try out.toOwnedSlice(alloc);
+        if (input.len == 0) try out.appendSlice("=?UTF-8?B??=");
+        return try out.toOwnedSlice();
     }
 
     // Q-encoding
     const hex = "0123456789ABCDEF";
-    try out.appendSlice(alloc, "=?UTF-8?Q?");
+    try out.appendSlice("=?UTF-8?Q?");
     let cur_len: usize = 10;
     for (b of input) {
         const add_len: usize = if (b == ' ' or isQWordSafe(b)) 1 else 3;
         if (cur_len + add_len + 2 > limit) {
-            try out.appendSlice(alloc, "?= =?UTF-8?Q?");
+            try out.appendSlice("?= =?UTF-8?Q?");
             cur_len = 10;
         }
         if (b == ' ') {
-            try out.append(alloc, '_');
+            try out.appendByte('_');
         } else if (isQWordSafe(b)) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
-            try out.append(alloc, '=');
-            try out.append(alloc, hex[b >> 4]);
-            try out.append(alloc, hex[b & 0x0F]);
+            try out.appendByte('=');
+            try out.appendByte(hex[b >> 4]);
+            try out.appendByte(hex[b & 0x0F]);
         }
         cur_len += add_len;
     }
-    try out.appendSlice(alloc, "?=");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("?=");
+    return try out.toOwnedSlice();
 }
 
 fn isQWordSafe(b: u8): bool {
@@ -96,7 +97,7 @@ fn isQWordSafe(b: u8): bool {
 
 /// Encode only non-ASCII words in a header string (RFC 2047).
 pub fn encodeMimeWords(alloc: std.mem.Allocator, input: []const u8, encoding: MimeWordEncoding, max_len: usize): ![]u8 {
-    if (isPlainText(input)) return try alloc.dupe(u8, input);
+    if (isPlainText(input)) return try unsafe { alloc.dupe(u8, input) };
     return try encodeMimeWord(alloc, input, encoding, max_len);
 }
 
@@ -105,8 +106,8 @@ pub const HeaderParam = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -115,7 +116,7 @@ pub const ParsedHeaderValue = struct {
     params: std.ArrayList(HeaderParam),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.value);
+        unsafe { alloc.free(_.value); }
         for (*p of _.params.items) p.deinit(alloc);
         _.params.deinit(alloc);
     }
@@ -132,7 +133,7 @@ pub fn parseHeaderValue(alloc: std.mem.Allocator, raw: []const u8): !ParsedHeade
     let it = std.mem.splitScalar(u8, raw, ';');
     const first = trim(it.next() orelse "");
     let res = ParsedHeaderValue{
-        value: try alloc.dupe(u8, first),
+        value: try unsafe { alloc.dupe(u8, first) },
         params: .empty,
     };
     errdefer res.deinit(alloc);
@@ -147,9 +148,9 @@ pub fn parseHeaderValue(alloc: std.mem.Allocator, raw: []const u8): !ParsedHeade
                 v = v[1 .. v.len - 1];
             }
             if (k.len > 0) {
-                const dk = try alloc.dupe(u8, k);
-                errdefer alloc.free(dk);
-                const dv = try alloc.dupe(u8, v);
+                const dk = try unsafe { alloc.dupe(u8, k) };
+                errdefer { unsafe { alloc.free(dk); } }
+                const dv = try unsafe { alloc.dupe(u8, v) };
                 try res.params.append(alloc, .{ key: dk, value: dv });
             }
         }
@@ -201,16 +202,15 @@ fn appendRfc2231Encoded(alloc: std.mem.Allocator, out: *std.ArrayList(u8), input
 /// Fold long RFC 5322 header lines at whitespace boundaries (CRLF + single space).
 pub fn foldHeaderLines(alloc: std.mem.Allocator, str: []const u8, line_len: usize, after_space: bool): ![]u8 {
     const limit = if (line_len < 20) 76 else line_len;
-    if (str.len <= limit) return try alloc.dupe(u8, str);
+    if (str.len <= limit) return try unsafe { alloc.dupe(u8, str) };
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let pos: usize = 0;
     while (pos < str.len) {
         const rem = str.len - pos;
         if (rem <= limit) {
-            try out.appendSlice(alloc, str[pos..]);
+            try out.appendSlice(str[pos..]);
             break;
         }
         // Find last space within limit
@@ -225,25 +225,25 @@ pub fn foldHeaderLines(alloc: std.mem.Allocator, str: []const u8, line_len: usiz
         }
         if (sp := split_at) {
             if (after_space) {
-                try out.appendSlice(alloc, str[pos .. sp + 1]);
-                try out.appendSlice(alloc, "\r\n ");
+                try out.appendSlice(str[pos .. sp + 1]);
+                try out.appendSlice("\r\n ");
                 pos = sp + 1;
             } else {
-                try out.appendSlice(alloc, str[pos..sp]);
-                try out.appendSlice(alloc, "\r\n");
+                try out.appendSlice(str[pos..sp]);
+                try out.appendSlice("\r\n");
                 pos = sp;
             }
         } else {
-            try out.appendSlice(alloc, str[pos .. pos + limit]);
-            try out.appendSlice(alloc, "\r\n ");
+            try out.appendSlice(str[pos .. pos + limit]);
+            try out.appendSlice("\r\n ");
             pos += limit;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn normalizeHeaderKey(alloc: std.mem.Allocator, key: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, key.len);
+    let out = try unsafe { alloc.alloc(u8, key.len) };
     let cap_next = true;
     for (i of 0..key.len) {
         const c = key[i];

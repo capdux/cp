@@ -51,7 +51,7 @@ pub fn parseSchemaRows(allocator: std.mem.Allocator, rows: []const SqlRow): ([]c
     let i: usize = 0;
     while (i < rows.len) : (i += 1) {
         if (name := rows[i].getString("name")) {
-            try out.append(allocator, SchemaMetadata.create(try allocator.dupe(u8, name)));
+            try out.append(allocator, SchemaMetadata.create(try unsafe { allocator.dupe(u8, name) }));
         }
     }
     return try out.toOwnedSlice(allocator);
@@ -68,8 +68,8 @@ pub fn parseColumnRow(allocator: std.mem.Allocator, row: SqlRow, dialect_kind: D
 
     if (dialect_kind == .Sqlite) {
         // pragma table_info columns: cid, name, type, notnull, dflt_value, pk
-        if (n := row.getString("name")) name = try allocator.dupe(u8, n);
-        if (dt := row.getString("type")) data_type = try allocator.dupe(u8, dt);
+        if (n := row.getString("name")) name = try unsafe { allocator.dupe(u8, n) };
+        if (dt := row.getString("type")) data_type = try unsafe { allocator.dupe(u8, dt) };
         if (nn := row.getInt("notnull")) {
             is_nullable = nn == 0;
         } else if (nb := row.getBool("notnull")) {
@@ -86,14 +86,14 @@ pub fn parseColumnRow(allocator: std.mem.Allocator, row: SqlRow, dialect_kind: D
     } else {
         // Unified column names produced by PostgresIntrospector / MysqlIntrospector / MssqlIntrospector
         if (n := row.getString("column")) {
-            name = try allocator.dupe(u8, n);
+            name = try unsafe { allocator.dupe(u8, n) };
         } else if (n2 := row.getString("name")) {
-            name = try allocator.dupe(u8, n2);
+            name = try unsafe { allocator.dupe(u8, n2) };
         }
         if (dt := row.getString("type")) {
-            data_type = try allocator.dupe(u8, dt);
+            data_type = try unsafe { allocator.dupe(u8, dt) };
         } else if (dt2 := row.getString("data_type")) {
-            data_type = try allocator.dupe(u8, dt2);
+            data_type = try unsafe { allocator.dupe(u8, dt2) };
         }
         if (nb := row.getBool("nullable")) {
             is_nullable = nb;
@@ -111,7 +111,7 @@ pub fn parseColumnRow(allocator: std.mem.Allocator, row: SqlRow, dialect_kind: D
             has_default = hdi != 0;
         }
         if (cm := row.getString("comment")) {
-            comment_opt = try allocator.dupe(u8, cm);
+            comment_opt = try unsafe { allocator.dupe(u8, cm) };
         }
     }
 
@@ -145,7 +145,7 @@ pub fn parseTableRows(
 
         let schema_opt: string? = null;
         if (sc := trow.getString("schema")) {
-            schema_opt = try allocator.dupe(u8, sc);
+            schema_opt = try unsafe { allocator.dupe(u8, sc) };
         }
 
         let is_view = false;
@@ -172,7 +172,7 @@ pub fn parseTableRows(
         }
 
         try tables.append(allocator, TableMetadata{
-            name: try allocator.dupe(u8, tname),
+            name: try unsafe { allocator.dupe(u8, tname) },
             schema: schema_opt,
             is_view: is_view,
             columns: try cols.toOwnedSlice(allocator),

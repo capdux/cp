@@ -1,6 +1,8 @@
 // High-level capability I/O utilities: BufferedCapReader, BufferedCapWriter, CopyOptions/CopyStats,
 // AtomicFileWriter, GlobMatcher, and DirTreeSnapshot (mirrors copy_impl, dir_utils, file_path).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CapIoError } from "./errors.cp";
 import { FileType, FollowSymlinks, Metadata, OpenOptions, Permissions } from "./fs_types.cp";
 import {
@@ -26,7 +28,7 @@ pub struct BufferedCapReader {
 
     pub static fn init(allocator: std.mem.Allocator, file: CapFileHandle, capacity: usize): BufferedCapReader! {
         const cap = if (capacity == 0) 8192 else capacity;
-        const buf = try allocator.alloc(u8, cap);
+        const buf = try unsafe { allocator.alloc(u8, cap) };
         return .{
             .allocator = allocator,
             .file = file,
@@ -38,7 +40,7 @@ pub struct BufferedCapReader {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
         _.file.close();
     }
 
@@ -69,18 +71,17 @@ pub struct BufferedCapReader {
 
     /// Read until `'\n'` (stripping optional `'\r'`) or EOF; returns null at clean EOF.
     pub fn readLineAlloc(*_, allocator: std.mem.Allocator, max_line: usize): ([]u8)?! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let saw_any = false;
         while (true) {
             const avail = try _.fillBuf();
             if (avail.len == 0) {
                 if (!saw_any) {
-                    out.deinit(allocator);
+                    out.deinit();
                     return null;
                 }
-                const slice = try out.toOwnedSlice(allocator);
+                const slice = try out.toOwnedSlice();
                 return slice;
             }
             saw_any = true;
@@ -88,18 +89,18 @@ pub struct BufferedCapReader {
                 if (out.items.len + nl > max_line) {
                     return CapIoError.InvalidData;
                 }
-                try out.appendSlice(allocator, avail[0..nl]);
+                try out.appendSlice(avail[0..nl]);
                 _.consume(nl + 1);
                 if (out.items.len > 0 && out.items[out.items.len - 1] == '\r') {
                     out.items.len -= 1;
                 }
-                const slice = try out.toOwnedSlice(allocator);
+                const slice = try out.toOwnedSlice();
                 return slice;
             }
             if (out.items.len + avail.len > max_line) {
                 return CapIoError.InvalidData;
             }
-            try out.appendSlice(allocator, avail);
+            try out.appendSlice(avail);
             _.consume(avail.len);
         }
     }
@@ -114,7 +115,7 @@ pub struct BufferedCapWriter {
 
     pub static fn init(allocator: std.mem.Allocator, file: CapFileHandle, capacity: usize): BufferedCapWriter! {
         const cap = if (capacity == 0) 8192 else capacity;
-        const buf = try allocator.alloc(u8, cap);
+        const buf = try unsafe { allocator.alloc(u8, cap) };
         return .{
             .allocator = allocator,
             .file = file,
@@ -125,7 +126,7 @@ pub struct BufferedCapWriter {
 
     pub fn deinit(*_) {
         _.flush() catch {};
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
         _.file.close();
     }
 
@@ -212,8 +213,8 @@ pub fn copyWithOptions(
     defer dst_file.close();
 
     const buf_size = if (opts.chunk_size == 0) 8192 else opts.chunk_size;
-    let buf = try allocator.alloc(u8, buf_size);
-    defer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(u8, buf_size) };
+    defer { unsafe { allocator.free(buf); } }
 
     let stats: CopyStats = .{};
     while (true) {
@@ -251,11 +252,11 @@ pub struct AtomicFileWriter {
         target_path: []const u8,
         suffix: []const u8,
     ): AtomicFileWriter! {
-        const target_dup = try allocator.dupe(u8, target_path);
-        errdefer allocator.free(target_dup);
+        const target_dup = try unsafe { allocator.dupe(u8, target_path) };
+        errdefer { unsafe { allocator.free(target_dup); } }
 
         const tmp = try std.fmt.allocPrint(allocator, "{s}.{s}.tmp", .{ target_path, suffix });
-        errdefer allocator.free(tmp);
+        errdefer { unsafe { allocator.free(tmp); } }
 
         let opts = OpenOptions.init();
         * = opts.setWrite(true).setCreate(true).setTruncate(true);
@@ -306,8 +307,8 @@ pub struct AtomicFileWriter {
         if (!_.committed) {
             _.abort();
         }
-        _.allocator.free(_.target_path);
-        _.allocator.free(_.temp_path);
+        unsafe { _.allocator.free(_.target_path); }
+        unsafe { _.allocator.free(_.temp_path); }
     }
 }
 
@@ -352,7 +353,7 @@ pub fn listMatchingEntries(
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {
-            allocator.free(out.items[i]);
+            unsafe { allocator.free(out.items[i]); }
             i += 1;
         }
         out.deinit(allocator);
@@ -363,7 +364,7 @@ pub fn listMatchingEntries(
 
     while (ent := rd.next()) {
         if (globMatch(pattern, ent.fileName())) {
-            const dup = try allocator.dupe(u8, ent.fileName());
+            const dup = try unsafe { allocator.dupe(u8, ent.fileName()) };
             try out.append(allocator, dup);
         }
     }

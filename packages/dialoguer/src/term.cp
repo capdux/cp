@@ -3,6 +3,8 @@
 // Ported from console::Term / console::Style usage in crates.io/dialoguer@0.12.1.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { isControl, isSpace } from "cap:ascii";
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 import { Key, KeyKind, parseKeyBytes } from "./error.cp";
@@ -361,7 +363,7 @@ pub struct Term {
         _.out_buf.deinit(_.alloc);
         _.key_queue.deinit(_.alloc);
         for (i of 0.._.line_queue.items.len) {
-            _.alloc.free(_.line_queue.items[i]);
+            unsafe { _.alloc.free(_.line_queue.items[i]); }
         }
         _.line_queue.deinit(_.alloc);
     }
@@ -444,8 +446,8 @@ pub struct Term {
 
     /// Enqueues a scripted line response for `readLine` / `readSecureLine`.
     pub fn pushLine(*_, line: []const u8): !void {
-        const dup = try _.alloc.dupe(u8, line);
-        errdefer _.alloc.free(dup);
+        const dup = try unsafe { _.alloc.dupe(u8, line) };
+        errdefer { unsafe { _.alloc.free(dup); } }
         try _.line_queue.append(_.alloc, dup);
     }
 
@@ -570,7 +572,7 @@ pub struct Term {
         if (_.line_index < _.line_queue.items.len) {
             const line = _.line_queue.items[_.line_index];
             _.line_index += 1;
-            return alloc.dupe(u8, line);
+            return unsafe { alloc.dupe(u8, line) };
         }
         if (_.key_index < _.key_queue.items.len) {
             return _.readLineFromKeys(alloc, "");
@@ -586,7 +588,7 @@ pub struct Term {
         if (_.line_index < _.line_queue.items.len) {
             const line = _.line_queue.items[_.line_index];
             _.line_index += 1;
-            return alloc.dupe(u8, line);
+            return unsafe { alloc.dupe(u8, line) };
         }
         if (_.key_index < _.key_queue.items.len) {
             return _.readLineFromKeys(alloc, initial_text);
@@ -605,7 +607,7 @@ pub struct Term {
             const line = _.line_queue.items[_.line_index];
             _.line_index += 1;
             try _.writeLine("");
-            return alloc.dupe(u8, line);
+            return unsafe { alloc.dupe(u8, line) };
         }
         if (_.key_index < _.key_queue.items.len) {
             const result = try _.readLineFromKeys(alloc, "");
@@ -619,15 +621,14 @@ pub struct Term {
     }
 
     fn readLineFromKeys(*_, alloc: std.mem.Allocator, initial_text: []const u8): ![]u8 {
-        let chars = std.ArrayList(u32).empty;
-        defer chars.deinit(alloc);
+        let chars = ManagedVec<u32>.init(alloc);
 
         // Seed with initial text
         let init_pos: usize = 0;
         while (init_pos < initial_text.len) {
             const d = decodeCodepoint(initial_text, init_pos);
             if (d.valid && d.len > 0) {
-                try chars.append(alloc, d.codepoint);
+                try chars.push(d.codepoint);
                 init_pos += d.len;
             } else {
                 init_pos += 1;
@@ -645,7 +646,7 @@ pub struct Term {
                 },
                 .char_key => {
                     if (k.isPrintableChar()) {
-                        try chars.append(alloc, k.codepoint);
+                        try chars.push(k.codepoint);
                     }
                 },
                 .eof => break,
@@ -653,16 +654,15 @@ pub struct Term {
             }
         }
 
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let enc: [4]u8 = undefined;
         for (i of 0..chars.items.len) {
             const n = encodeCodepoint(chars.items[i], &enc);
             if (n > 0) {
-                try out.appendSlice(alloc, enc[0..n]);
+                try out.appendSlice(enc[0..n]);
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -671,8 +671,7 @@ fn isFdTty(fd: c_int): bool {
 }
 
 fn readLiveStdinLine(alloc: std.mem.Allocator): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let byte_buf: [1]u8 = undefined;
     while (true) {
         const n = std.c.read(0, &byte_buf, 1);
@@ -684,7 +683,7 @@ fn readLiveStdinLine(alloc: std.mem.Allocator): ![]u8 {
         const ch = byte_buf[0];
         if (ch == '\n') break;
         if (ch == '\r') continue;
-        try buf.append(alloc, ch);
+        try buf.appendByte(ch);
     }
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }

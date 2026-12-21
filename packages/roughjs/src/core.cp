@@ -1,6 +1,8 @@
 import { isSpace, isDigit, strEq } from "cap:ascii";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct Point {
     pub x: f64,
     pub y: f64,
@@ -183,7 +185,7 @@ pub fn rotatePoint(p: Point, center: Point, degrees: f64): Point {
 }
 
 pub fn rotatePoints(alloc: std.mem.Allocator, pts: []const Point, center: Point, degrees: f64): ![]Point {
-    let out = try alloc.alloc(Point, pts.len);
+    let out = try unsafe { alloc.alloc(Point, pts.len) };
     for (i of 0..pts.len) {
         out[i] = rotatePoint(pts[i], center, degrees);
     }
@@ -191,7 +193,7 @@ pub fn rotatePoints(alloc: std.mem.Allocator, pts: []const Point, center: Point,
 }
 
 pub fn rotateLines(alloc: std.mem.Allocator, lines: []const LineSeg, center: Point, degrees: f64): ![]LineSeg {
-    let out = try alloc.alloc(LineSeg, lines.len);
+    let out = try unsafe { alloc.alloc(LineSeg, lines.len) };
     for (i of 0..lines.len) {
         out[i] = LineSeg{
             .p1 = rotatePoint(lines[i].p1, center, degrees),
@@ -227,13 +229,12 @@ pub fn polygonHachureLines(alloc: std.mem.Allocator, polygon_list: []const []con
     gap = @max(gap, 0.5);
 
     const origin = Point.init(0.0, 0.0);
-    let edges: std.ArrayList(EdgeEntry) = .empty;
-    defer edges.deinit(alloc);
+    let edges = ManagedVec<EdgeEntry>.init(alloc);
 
     for (poly of polygon_list) {
         if (poly.len < 3) continue;
         const rot = try rotatePoints(alloc, poly, origin, angle);
-        defer alloc.free(rot);
+        defer { unsafe { alloc.free(rot); } }
         for (i of 0..rot.len) {
             const ui: usize = @intCast(i);
             const p1 = rot[ui];
@@ -243,7 +244,7 @@ pub fn polygonHachureLines(alloc: std.mem.Allocator, polygon_list: []const []con
             const ymax = @max(p1.y, p2.y);
             const x_at_min = if (p1.y < p2.y) p1.x else p2.x;
             const islope = (p2.x - p1.x) / (p2.y - p1.y);
-            try edges.append(alloc, EdgeEntry{ .ymin = ymin, .ymax = ymax, .x = x_at_min, .islope = islope });
+            try edges.push(EdgeEntry{ .ymin = ymin, .ymax = ymax, .x = x_at_min, .islope = islope });
         }
     }
 
@@ -256,17 +257,15 @@ pub fn polygonHachureLines(alloc: std.mem.Allocator, polygon_list: []const []con
         if (e.ymax > max_y) max_y = e.ymax;
     }
 
-    let raw_lines: std.ArrayList(LineSeg) = .empty;
-    defer raw_lines.deinit(alloc);
-    let active: std.ArrayList(EdgeEntry) = .empty;
-    defer active.deinit(alloc);
+    let raw_lines = ManagedVec<LineSeg>.init(alloc);
+    let active = ManagedVec<EdgeEntry>.init(alloc);
 
     let edge_idx: usize = 0;
     while (y <= max_y + 1e-6) {
         while (edge_idx < edges.items.len and edges.items[edge_idx].ymin <= y) {
             let e = edges.items[edge_idx];
             e.x = e.x + (y - e.ymin) * e.islope;
-            try active.append(alloc, e);
+            try active.push(e);
             edge_idx += 1;
         }
         let write_i: usize = 0;
@@ -285,7 +284,7 @@ pub fn polygonHachureLines(alloc: std.mem.Allocator, polygon_list: []const []con
                 const x1 = active.items[k].x;
                 const x2 = active.items[k + 1].x;
                 if (@abs(x2 - x1) > 1e-4) {
-                    try raw_lines.append(alloc, LineSeg.init(Point.init(x1, y), Point.init(x2, y)));
+                    try raw_lines.push(LineSeg.init(Point.init(x1, y), Point.init(x2, y)));
                 }
                 k += 2;
             }

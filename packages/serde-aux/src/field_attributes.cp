@@ -1,5 +1,7 @@
 // packages/serde-aux/src/field_attributes.cp — Field-level serde-aux deserialization helpers
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JSON, JsonValue, JsonTag } from "cap:json";
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { SerdeAuxError, AuxResult } from "./error.cp";
@@ -166,7 +168,7 @@ pub fn deserializeBoolFromJson(allocator: std.mem.Allocator, json_src: []const u
 
 /// Format an `f64` into an `OwnedString` without trailing `.0` when exact integer.
 pub fn formatNumberToString(allocator: std.mem.Allocator, num: f64): AuxResult(OwnedString) {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
+    let buf = OwnedBytes.init(allocator);
     let tmp: [64]u8 = undefined;
     let formatted: []const u8 = "";
     if (!std.math.isNan(num) and !std.math.isInf(num) and @trunc(num) == num and num >= -9007199254740992.0 and num <= 9007199254740992.0) {
@@ -179,7 +181,7 @@ pub fn formatNumberToString(allocator: std.mem.Allocator, num: f64): AuxResult(O
             return AuxResult(OwnedString).errVal(SerdeAuxError.invalidNumber("failed to format float"));
         };
     }
-    buf.appendSlice(allocator, formatted) catch {
+    buf.appendSlice(formatted) catch {
         return AuxResult(OwnedString).errVal(SerdeAuxError.outOfMemory());
     };
     return AuxResult(OwnedString).okVal(OwnedString.fromOwned(allocator, buf));

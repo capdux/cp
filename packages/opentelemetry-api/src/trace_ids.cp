@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // TraceId, SpanId, TraceFlags, TraceState, and SpanContext (W3C Trace Context Level 1).
 // Port of crates.io/opentelemetry_api/src/trace/span_context.rs.
 
@@ -339,16 +340,15 @@ pub struct TraceState {
 
     /// Format into a W3C `tracestate` header string.
     pub fn formatHeader(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.count) : (i += 1) {
-            if (i > 0) { try out.append(allocator, ','); }
-            try out.appendSlice(allocator, _.entries[i].key);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, _.entries[i].value);
+            if (i > 0) { try out.appendByte(','); }
+            try out.appendSlice(_.entries[i].key);
+            try out.appendByte('=');
+            try out.appendSlice(_.entries[i].value);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

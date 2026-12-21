@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const SimdHelperError = error{
     ExpectedStringLiteral,
     EmptyValue,
@@ -31,18 +33,17 @@ pub fn coldFor(
     let values = try parseStringList(allocator, attr_raw);
     defer values.deinit(allocator);
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < values.items.len) {
         const line = try std.fmt.allocPrint(allocator, "#[cfg_attr({s} = \"{s}\", cold)]\n", .{ cfg_key, values.items[i] });
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
         i += 1;
     }
-    try out.appendSlice(allocator, item);
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice(item);
+    return out.toOwnedSlice();
 }
 
 /// Parse a comma-separated list of quoted string literals (accepting an optional trailing comma).

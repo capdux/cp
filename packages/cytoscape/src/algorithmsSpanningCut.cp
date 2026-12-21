@@ -3,6 +3,8 @@
 // Hopcroft-Tarjan Biconnected Components, Hierholzer Eulerian Trail, Hopcroft-Karp Matching
 // Ported from cytoscape/src/collection/algorithms/{kruskal, karger-stein, tarjan-strongly-connected, hopcroft-tarjan-biconnected, hierholzer}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { EdgeWeightFn, defaultEdgeWeight } from "./algorithmsShortestPath.cp";
@@ -39,8 +41,7 @@ pub fn kruskal(
     let dsu = try DisjointSet.init(allocator, n);
     defer dsu.deinit(allocator);
 
-    let edges = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer edges.deinit(allocator);
+    let edges = ManagedVec<IndexedKey>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx >= n || store.elements.items[idx].removed) continue;
@@ -50,7 +51,7 @@ pub fn kruskal(
             const e = &store.elements.items[idx];
             if (!e.isLoop() && e.sourceIdx != NO_ELEM && e.targetIdx != NO_ELEM &&
                 scope.contains(e.sourceIdx) && scope.contains(e.targetIdx)) {
-                try edges.append(allocator, IndexedKey{ index: idx, key: opts.weightFn(store, idx) });
+                try edges.push(IndexedKey{ index: idx, key: opts.weightFn(store, idx) });
             }
         }
     }
@@ -82,12 +83,12 @@ pub fn prim(
     let res = MstResult{};
     errdefer res.deinit(allocator);
 
-    let inTree = try allocator.alloc(bool, n);
-    defer allocator.free(inTree);
+    let inTree = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(inTree); } }
     @memset(inTree, false);
 
-    let bestEdge = try allocator.alloc(usize, n);
-    defer allocator.free(bestEdge);
+    let bestEdge = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(bestEdge); } }
     @memset(bestEdge, NO_ELEM);
 
     let pq = try IndexedMinHeap.init(allocator, n);
@@ -187,14 +188,13 @@ fn tarjanStrongConnect(
             if (w == v) break;
         }
         // Also include internal edges of this SCC (Cytoscape convention)
-        let internalEdges = std.ArrayListUnmanaged(usize).empty;
-        defer internalEdges.deinit(allocator);
+        let internalEdges = ManagedVec<usize>.init(allocator);
         for (u of comp.ids.items) {
             for (eIdx of store.elements.items[u].incidentEdges.items) {
                 const edge = &store.elements.items[eIdx];
                 if (edge.removed || !scope.contains(eIdx)) continue;
                 if (edge.sourceIdx == u && comp.contains(edge.targetIdx)) {
-                    try internalEdges.append(allocator, eIdx);
+                    try internalEdges.push(eIdx);
                 }
             }
         }
@@ -210,16 +210,16 @@ pub fn tarjanStronglyConnected(allocator: std.mem.Allocator, store: *const Graph
     let out = SccResult{};
     errdefer out.deinit(allocator);
 
-    let index = try allocator.alloc(usize, n);
-    defer allocator.free(index);
+    let index = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(index); } }
     @memset(index, NO_ELEM);
 
-    let lowlink = try allocator.alloc(usize, n);
-    defer allocator.free(lowlink);
+    let lowlink = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(lowlink); } }
     @memset(lowlink, 0);
 
-    let onStack = try allocator.alloc(bool, n);
-    defer allocator.free(onStack);
+    let onStack = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(onStack); } }
     @memset(onStack, false);
 
     let st = TarjanState{
@@ -290,8 +290,8 @@ pub fn kosarajuStronglyConnected(allocator: std.mem.Allocator, store: *const Gra
     let out = SccResult{};
     errdefer out.deinit(allocator);
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
     let finishOrder = std.ArrayListUnmanaged(usize).empty;
@@ -399,16 +399,16 @@ pub fn hopcroftTarjanBiconnected(allocator: std.mem.Allocator, store: *const Gra
     let out = BiconnectedResult{};
     errdefer out.deinit(allocator);
 
-    let disc = try allocator.alloc(usize, n);
-    defer allocator.free(disc);
+    let disc = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(disc); } }
     @memset(disc, 0);
 
-    let low = try allocator.alloc(usize, n);
-    defer allocator.free(low);
+    let low = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(low); } }
     @memset(low, 0);
 
-    let parent = try allocator.alloc(usize, n);
-    defer allocator.free(parent);
+    let parent = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(parent); } }
     @memset(parent, NO_ELEM);
 
     let st = BccState{
@@ -458,17 +458,15 @@ pub struct MinCutResult {
 
 pub fn kargerStein(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection, seed: u64): !MinCutResult {
     const n = store.elements.items.len;
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
-    let edges = std.ArrayListUnmanaged(usize).empty;
-    defer edges.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
+    let edges = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx >= n || store.elements.items[idx].removed) continue;
         if (store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         } else if (!store.elements.items[idx].isLoop()) {
-            try edges.append(allocator, idx);
+            try edges.push(idx);
         }
     }
 
@@ -488,8 +486,8 @@ pub fn kargerStein(allocator: std.mem.Allocator, store: *const GraphStore, scope
         defer dsu.deinit(allocator);
         let remainingComponents = nodes.items.len;
 
-        let shuffled = try allocator.dupe(usize, edges.items);
-        defer allocator.free(shuffled);
+        let shuffled = try unsafe { allocator.dupe(usize, edges.items) };
+        defer { unsafe { allocator.free(shuffled); } }
         rng.shuffleUsize(shuffled);
 
         for (eIdx of shuffled) {
@@ -556,8 +554,8 @@ pub fn hierholzer(
     let res = HierholzerResult{};
     errdefer res.deinit(allocator);
 
-    let usedEdge = try allocator.alloc(bool, n);
-    defer allocator.free(usedEdge);
+    let usedEdge = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(usedEdge); } }
     @memset(usedEdge, false);
 
     let totalEdges: usize = 0;
@@ -571,15 +569,12 @@ pub fn hierholzer(
         return res;
     }
 
-    let nodeStack = std.ArrayListUnmanaged(usize).empty;
-    defer nodeStack.deinit(allocator);
-    let edgeStack = std.ArrayListUnmanaged(usize).empty;
-    defer edgeStack.deinit(allocator);
-    let revTrail = std.ArrayListUnmanaged(usize).empty;
-    defer revTrail.deinit(allocator);
+    let nodeStack = ManagedVec<usize>.init(allocator);
+    let edgeStack = ManagedVec<usize>.init(allocator);
+    let revTrail = ManagedVec<usize>.init(allocator);
 
-    try nodeStack.append(allocator, rootIdx);
-    try edgeStack.append(allocator, NO_ELEM);
+    try nodeStack.push(rootIdx);
+    try edgeStack.push(NO_ELEM);
 
     let usedCount: usize = 0;
     while (nodeStack.items.len > 0) {
@@ -602,13 +597,13 @@ pub fn hierholzer(
         if (nextEdge != NO_ELEM) {
             usedEdge[nextEdge] = true;
             usedCount += 1;
-            try nodeStack.append(allocator, nextNode);
-            try edgeStack.append(allocator, nextEdge);
+            try nodeStack.push(nextNode);
+            try edgeStack.push(nextEdge);
         } else {
             const poppedNode = nodeStack.pop() orelse break;
             const poppedEdge = edgeStack.pop() orelse NO_ELEM;
-            try revTrail.append(allocator, poppedNode);
-            if (poppedEdge != NO_ELEM) try revTrail.append(allocator, poppedEdge);
+            try revTrail.push(poppedNode);
+            if (poppedEdge != NO_ELEM) try revTrail.push(poppedEdge);
         }
     }
 
@@ -651,19 +646,18 @@ pub fn hopcroftKarp(
     let res = MatchingResult{};
     errdefer res.deinit(allocator);
 
-    let pairU = try allocator.alloc(usize, n);
-    defer allocator.free(pairU);
+    let pairU = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(pairU); } }
     @memset(pairU, NO_ELEM);
 
-    let pairV = try allocator.alloc(usize, n);
-    defer allocator.free(pairV);
+    let pairV = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(pairV); } }
     @memset(pairV, NO_ELEM);
 
-    let distArr = try allocator.alloc(usize, n);
-    defer allocator.free(distArr);
+    let distArr = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(distArr); } }
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     const INF = std.math.maxInt(usize);
 
@@ -674,7 +668,7 @@ pub fn hopcroftKarp(
         for (u of leftNodes.ids.items) {
             if (u < n && pairU[u] == NO_ELEM) {
                 distArr[u] = 0;
-                try queue.append(allocator, u);
+                try queue.push(u);
             }
         }
 
@@ -693,7 +687,7 @@ pub fn hopcroftKarp(
                     foundAug = true;
                 } else if (distArr[pu] == INF) {
                     distArr[pu] = distArr[u] + 1;
-                    try queue.append(allocator, pu);
+                    try queue.push(pu);
                 }
             }
         }

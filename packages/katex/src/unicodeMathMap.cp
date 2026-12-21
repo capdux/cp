@@ -1,5 +1,7 @@
 // KaTeX Bidirectional LaTeX <-> Unicode Math Conversion Table
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Settings } from "./settings.cp";
 import { Lexer } from "./lexer.cp";
 
@@ -179,8 +181,7 @@ pub fn unicodeToTexCommand(uni: []const u8): ([]const u8)? {
 /// Convert a TeX expression into a readable Unicode plain-text approximation.
 pub fn texToUnicodeText(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     let lexer = Lexer.init(input, Settings.defaults());
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     while (true) {
         const tok = try lexer.lex();
@@ -188,14 +189,14 @@ pub fn texToUnicodeText(allocator: std.mem.Allocator, input: []const u8): ![]u8 
         if (tok.isOpenBrace() || tok.isCloseBrace()) continue;
         if (tok.isControlSequence()) {
             if (u := texCommandToUnicode(tok.text)) {
-                try out.appendSlice(allocator, u);
+                try out.appendSlice(u);
             } else {
-                try out.appendSlice(allocator, tok.text);
+                try out.appendSlice(tok.text);
             }
         } else {
-            try out.appendSlice(allocator, tok.text);
+            try out.appendSlice(tok.text);
         }
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

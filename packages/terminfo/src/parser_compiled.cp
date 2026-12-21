@@ -2,6 +2,8 @@
 // 1:1 port of terminfo/src/parser/compiled.rs
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { TerminfoError } from "./error.cp";
 import { Value } from "./capability.cp";
 import { booleanName, numberName, stringName } from "./names.cp";
@@ -33,14 +35,14 @@ pub struct CompiledDatabase {
 
     /// Releases temporary slice arrays allocated during binary parsing.
     pub fn deinit(*_) {
-        _.allocator.free(_.standard.booleans);
-        _.allocator.free(_.standard.numbers);
-        _.allocator.free(_.standard.strings);
+        unsafe { _.allocator.free(_.standard.booleans); }
+        unsafe { _.allocator.free(_.standard.numbers); }
+        unsafe { _.allocator.free(_.standard.strings); }
         if (ext := _.extended) {
-            _.allocator.free(ext.booleans);
-            _.allocator.free(ext.numbers);
-            _.allocator.free(ext.strings);
-            _.allocator.free(ext.names);
+            unsafe { _.allocator.free(ext.booleans); }
+            unsafe { _.allocator.free(ext.numbers); }
+            unsafe { _.allocator.free(ext.strings); }
+            unsafe { _.allocator.free(ext.names); }
         }
     }
 
@@ -49,13 +51,12 @@ pub struct CompiledDatabase {
         let builder = Builder.init(allocator);
         errdefer builder.deinit();
 
-        let name_parts: std.ArrayList([]const u8) = .empty;
-        defer name_parts.deinit(allocator);
+        let name_parts = ManagedVec<[]const u8>.init(allocator);
 
         let it = std.mem.splitScalar(u8, _.names, '|');
         while (seg := it.next()) {
             const trimmed = std.mem.trim(u8, seg, " \t\r\n");
-            name_parts.append(allocator, trimmed) catch return TerminfoError.OutOfMemory;
+            name_parts.push(trimmed) catch return TerminfoError.OutOfMemory;
         }
         if (name_parts.items.len == 0) {
             return TerminfoError.Parse;
@@ -100,9 +101,9 @@ pub struct CompiledDatabase {
                     if (off_u < _.standard.table.len) {
                         const tail = _.standard.table[off_u..];
                         const nul = std.mem.indexOfScalar(u8, tail, 0) orelse tail.len;
-                        const owned = allocator.dupe(u8, tail[0..nul]) catch return TerminfoError.OutOfMemory;
+                        const owned = unsafe { allocator.dupe(u8, tail[0..nul]) } catch return TerminfoError.OutOfMemory;
                         * = builder.raw(cname, Value { .String = owned }) catch |e| {
-                            allocator.free(owned);
+                            unsafe { allocator.free(owned); }
                             return e;
                         };
                     }
@@ -119,8 +120,7 @@ pub struct CompiledDatabase {
                 }
             }
 
-            let ext_names: std.ArrayList([]const u8) = .empty;
-            defer ext_names.deinit(allocator);
+            let ext_names = ManagedVec<[]const u8>.init(allocator);
             let skip_rem = valid_str_count;
             let table_it = std.mem.splitScalar(u8, ext.table, 0);
             while (seg := table_it.next()) {
@@ -128,7 +128,7 @@ pub struct CompiledDatabase {
                     skip_rem -= 1;
                     continue;
                 }
-                ext_names.append(allocator, seg) catch return TerminfoError.OutOfMemory;
+                ext_names.push(seg) catch return TerminfoError.OutOfMemory;
             }
 
             let ebi: usize = 0;
@@ -156,9 +156,9 @@ pub struct CompiledDatabase {
                     if (off_u < ext.table.len) {
                         const tail = ext.table[off_u..];
                         const nul = std.mem.indexOfScalar(u8, tail, 0) orelse tail.len;
-                        const owned = allocator.dupe(u8, tail[0..nul]) catch return TerminfoError.OutOfMemory;
+                        const owned = unsafe { allocator.dupe(u8, tail[0..nul]) } catch return TerminfoError.OutOfMemory;
                         * = builder.raw(ext_names.items[name_idx], Value { .String = owned }) catch |e| {
-                            allocator.free(owned);
+                            unsafe { allocator.free(owned); }
                             return e;
                         };
                     }
@@ -203,7 +203,7 @@ fn readBooleans(allocator: std.mem.Allocator, input: []const u8, pos: *usize, co
     if (pos.* + count > input.len) {
         return TerminfoError.Parse;
     }
-    let out = allocator.alloc(bool, count) catch return TerminfoError.OutOfMemory;
+    let out = unsafe { allocator.alloc(bool, count) } catch return TerminfoError.OutOfMemory;
     let i: usize = 0;
     while (i < count) : (i += 1) {
         const b = input[pos.* + i];
@@ -212,7 +212,7 @@ fn readBooleans(allocator: std.mem.Allocator, input: []const u8, pos: *usize, co
         } else if (b == 1) {
             out[i] = true;
         } else {
-            allocator.free(out);
+            unsafe { allocator.free(out); }
             return TerminfoError.Parse;
         }
     }
@@ -221,8 +221,8 @@ fn readBooleans(allocator: std.mem.Allocator, input: []const u8, pos: *usize, co
 }
 
 fn readCapabilities(allocator: std.mem.Allocator, input: []const u8, pos: *usize, count: usize, bits: usize) -> TerminfoError![]i32 {
-    let out = allocator.alloc(i32, count) catch return TerminfoError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(i32, count) } catch return TerminfoError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
     let i: usize = 0;
     while (i < count) : (i += 1) {
         const val: i32 = if (bits == 16)
@@ -267,7 +267,7 @@ pub fn parseCompiled(allocator: std.mem.Allocator, input: []const u8) -> Terminf
     const names_slice = raw_names[0..nul_pos];
 
     const booleans = try readBooleans(allocator, input, &pos, bool_count);
-    errdefer allocator.free(booleans);
+    errdefer { unsafe { allocator.free(booleans); } }
 
     if ((name_size + bool_count) % 2 != 0) {
         if (pos >= input.len) {
@@ -277,10 +277,10 @@ pub fn parseCompiled(allocator: std.mem.Allocator, input: []const u8) -> Terminf
     }
 
     const numbers = try readCapabilities(allocator, input, &pos, num_count, num_bits);
-    errdefer allocator.free(numbers);
+    errdefer { unsafe { allocator.free(numbers); } }
 
     const strings = try readCapabilities(allocator, input, &pos, str_count, 16);
-    errdefer allocator.free(strings);
+    errdefer { unsafe { allocator.free(strings); } }
 
     if (pos + table_size > input.len) {
         return TerminfoError.Parse;
@@ -323,22 +323,22 @@ pub fn parseCompiled(allocator: std.mem.Allocator, input: []const u8) -> Terminf
                                         table: input[ext_pos .. ext_pos + ext_table_size],
                                     };
                                 } else {
-                                    allocator.free(enm);
-                                    allocator.free(es);
-                                    allocator.free(en);
-                                    allocator.free(eb);
+                                    unsafe { allocator.free(enm); }
+                                    unsafe { allocator.free(es); }
+                                    unsafe { allocator.free(en); }
+                                    unsafe { allocator.free(eb); }
                                 }
                             } else {
-                                allocator.free(es);
-                                allocator.free(en);
-                                allocator.free(eb);
+                                unsafe { allocator.free(es); }
+                                unsafe { allocator.free(en); }
+                                unsafe { allocator.free(eb); }
                             }
                         } else {
-                            allocator.free(en);
-                            allocator.free(eb);
+                            unsafe { allocator.free(en); }
+                            unsafe { allocator.free(eb); }
                         }
                     } else {
-                        allocator.free(eb);
+                        unsafe { allocator.free(eb); }
                     }
                 }
             }

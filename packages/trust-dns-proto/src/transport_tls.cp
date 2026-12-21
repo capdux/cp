@@ -497,7 +497,7 @@ pub struct TlsServer {
         key_der: []const u8,
     ): ProtoErr!TlsServer {
         const c = dupeBytes(alloc, cert_der)?;
-        errdefer if (c.len > 0) alloc.free(c);
+        errdefer if (c.len > 0) unsafe { alloc.free(c); }
         const k = dupeBytes(alloc, key_der)?;
         return TlsServer {
             bind_addr: bind_addr,
@@ -509,8 +509,8 @@ pub struct TlsServer {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            if (_.cert_der.len > 0) { alloc.free(_.cert_der); }
-            if (_.key_der.len > 0) { alloc.free(_.key_der); }
+            if (_.cert_der.len > 0) { unsafe { alloc.free(_.cert_der); } }
+            if (_.key_der.len > 0) { unsafe { alloc.free(_.key_der); } }
         }
         _.cert_der = "";
         _.key_der = "";

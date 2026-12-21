@@ -3,6 +3,8 @@
 // 1:1 port of dtolnay/cxx bridge/{out,include,pragma,guard,ifndef,nested,block}.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { IncludeKind, Namespace } from "./syntax_atom.cp";
 
 pub struct IncludeEntry {
@@ -10,7 +12,7 @@ pub struct IncludeEntry {
     pub kind: IncludeKind;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
     }
 }
 
@@ -75,7 +77,7 @@ pub struct Includes {
             }
         }
         try _.custom.append(alloc, IncludeEntry{
-            .path = try alloc.dupe(u8, path),
+            .path = try unsafe { alloc.dupe(u8, path) },
             .kind = kind,
         });
     }
@@ -190,23 +192,22 @@ pub struct GuardEmitter {
     pub macro_name: []u8;
 
     pub static fn create(alloc: std.mem.Allocator, name: []const u8): !GuardEmitter {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, "CXXBRIDGE1_");
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice("CXXBRIDGE1_");
         for (c of name) {
             if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
-                try buf.append(alloc, std.ascii.toUpper(c));
+                try buf.appendByte(std.ascii.toUpper(c));
             } else {
-                try buf.append(alloc, '_');
+                try buf.appendByte('_');
             }
         }
         return GuardEmitter{
-            .macro_name = try buf.toOwnedSlice(alloc),
+            .macro_name = try buf.toOwnedSlice(),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.macro_name);
+        unsafe { alloc.free(_.macro_name); }
     }
 
     pub fn open(alloc: std.mem.Allocator, out: *Content): !void {
@@ -263,14 +264,14 @@ pub struct OutFile {
         _.front.deinit(alloc);
         _.body.deinit(alloc);
         if (ann := _.cxx_impl_annotations) {
-            alloc.free(ann);
+            unsafe { alloc.free(ann); }
             _.cxx_impl_annotations = null;
         }
     }
 
     pub fn setAnnotations(*_, alloc: std.mem.Allocator, ann: []const u8): !void {
-        if (old := _.cxx_impl_annotations) alloc.free(old);
-        _.cxx_impl_annotations = try alloc.dupe(u8, ann);
+        if (old := _.cxx_impl_annotations) unsafe { alloc.free(old); }
+        _.cxx_impl_annotations = try unsafe { alloc.dupe(u8, ann) };
     }
 
     pub fn renderAlloc(alloc: std.mem.Allocator): ![]u8 {

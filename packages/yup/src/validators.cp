@@ -4,6 +4,8 @@ import { simdIsHex32 } from "cap:uuid";
 import { YupDate } from "./value.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct IsoDateStruct {
     year: i32 = 0,
     month: i32 = 0,
@@ -380,14 +382,14 @@ fn regexSearchSingle(pat: string, text: string, ci: bool): bool {
 // ============================================================================
 
 pub fn toLowerString(allocator: std.mem.Allocator, s: string): string! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) out[i] = toLowerByte(s[i]);
     return out;
 }
 
 pub fn toUpperString(allocator: std.mem.Allocator, s: string): string! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) out[i] = toUpperByte(s[i]);
     return out;
@@ -404,26 +406,26 @@ pub fn isUpperString(s: string): bool {
 }
 
 pub fn toCamelCase(allocator: std.mem.Allocator, s: string): string! {
-    let out = std.ArrayList(u8).empty;
+    let out = OwnedBytes.init(allocator);
     let cap_next = false;
     let seen = false;
     for (c of s) {
         if (c == '_' || c == '-' || isSpace(c)) { if (seen) cap_next = true; continue; }
-        if (cap_next) { try out.append(allocator, toUpperByte(c)); cap_next = false; }
-        else if (!seen) try out.append(allocator, toLowerByte(c))
-        else try out.append(allocator, c);
+        if (cap_next) { try out.appendByte(toUpperByte(c)); cap_next = false; }
+        else if (!seen) try out.appendByte(toLowerByte(c))
+        else try out.appendByte(c);
         seen = true;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn toSnakeCase(allocator: std.mem.Allocator, s: string): string! {
-    let out = std.ArrayList(u8).empty;
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         let c = s[i];
         if (c == '-' || isSpace(c)) {
-            if (out.items.len > 0 && out.items[out.items.len - 1] != '_') try out.append(allocator, '_');
+            if (out.items.len > 0 && out.items[out.items.len - 1] != '_') try out.appendByte('_');
             continue;
         }
         if (c >= 'A' && c <= 'Z') {
@@ -431,12 +433,12 @@ pub fn toSnakeCase(allocator: std.mem.Allocator, s: string): string! {
                 let prev = s[i - 1];
                 let prev_lo = (prev >= 'a' && prev <= 'z') || isDigit(prev);
                 let next_lo = (i + 1 < s.len) && (s[i + 1] >= 'a' && s[i + 1] <= 'z');
-                if (prev_lo || next_lo) try out.append(allocator, '_');
+                if (prev_lo || next_lo) try out.appendByte('_');
             }
-            try out.append(allocator, toLowerByte(c));
-        } else try out.append(allocator, c);
+            try out.appendByte(toLowerByte(c));
+        } else try out.appendByte(c);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn toConstantCase(allocator: std.mem.Allocator, s: string): string! {

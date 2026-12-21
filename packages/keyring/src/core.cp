@@ -73,9 +73,9 @@ pub struct CredentialStore {
         let i: usize = 0;
         while (i < _.records.items.len) {
             const rec = _.records.items[i];
-            _.allocator.free(rec.service);
-            _.allocator.free(rec.username);
-            _.allocator.free(rec.data);
+            unsafe { _.allocator.free(rec.service); }
+            unsafe { _.allocator.free(rec.username); }
+            unsafe { _.allocator.free(rec.data); }
             i += 1;
         }
         _.records.deinit(_.allocator);
@@ -100,20 +100,20 @@ pub struct CredentialStore {
         if (secret.len > 65536) {
             return KeyringError.TooLong;
         }
-        const data_copy = _.allocator.dupe(u8, secret) catch return KeyringError.OutOfMemory;
+        const data_copy = unsafe { _.allocator.dupe(u8, secret) } catch return KeyringError.OutOfMemory;
         if (idx := _.findIndex(service, username)) {
-            _.allocator.free(_.records.items[idx].data);
+            unsafe { _.allocator.free(_.records.items[idx].data); }
             _.records.items[idx].data = data_copy;
             _.records.items[idx].is_text = is_text;
             return;
         }
-        const svc_copy = _.allocator.dupe(u8, service) catch {
-            _.allocator.free(data_copy);
+        const svc_copy = unsafe { _.allocator.dupe(u8, service) } catch {
+            unsafe { _.allocator.free(data_copy); }
             return KeyringError.OutOfMemory;
         };
-        const usr_copy = _.allocator.dupe(u8, username) catch {
-            _.allocator.free(data_copy);
-            _.allocator.free(svc_copy);
+        const usr_copy = unsafe { _.allocator.dupe(u8, username) } catch {
+            unsafe { _.allocator.free(data_copy); }
+            unsafe { _.allocator.free(svc_copy); }
             return KeyringError.OutOfMemory;
         };
         _.records.append(_.allocator, SecretRecord{
@@ -122,16 +122,16 @@ pub struct CredentialStore {
             .data = data_copy,
             .is_text = is_text,
         }) catch {
-            _.allocator.free(data_copy);
-            _.allocator.free(svc_copy);
-            _.allocator.free(usr_copy);
+            unsafe { _.allocator.free(data_copy); }
+            unsafe { _.allocator.free(svc_copy); }
+            unsafe { _.allocator.free(usr_copy); }
             return KeyringError.OutOfMemory;
         };
     }
 
     pub fn getSecret(allocator: std.mem.Allocator, service: []const u8, username: []const u8): ![]u8 {
         if (idx := _.findIndex(service, username)) {
-            return allocator.dupe(u8, _.records.items[idx].data) catch return KeyringError.OutOfMemory;
+            return unsafe { allocator.dupe(u8, _.records.items[idx].data) } catch return KeyringError.OutOfMemory;
         }
         return KeyringError.NoEntry;
     }
@@ -142,7 +142,7 @@ pub struct CredentialStore {
             if (!std.unicode.utf8ValidateSlice(rec.data)) {
                 return KeyringError.BadEncoding;
             }
-            return allocator.dupe(u8, rec.data) catch return KeyringError.OutOfMemory;
+            return unsafe { allocator.dupe(u8, rec.data) } catch return KeyringError.OutOfMemory;
         }
         return KeyringError.NoEntry;
     }
@@ -150,9 +150,9 @@ pub struct CredentialStore {
     pub fn deleteCredential(*_, service: []const u8, username: []const u8): !void {
         if (idx := _.findIndex(service, username)) {
             const rec = _.records.orderedRemove(idx);
-            _.allocator.free(rec.service);
-            _.allocator.free(rec.username);
-            _.allocator.free(rec.data);
+            unsafe { _.allocator.free(rec.service); }
+            unsafe { _.allocator.free(rec.username); }
+            unsafe { _.allocator.free(rec.data); }
             return;
         }
         return KeyringError.NoEntry;

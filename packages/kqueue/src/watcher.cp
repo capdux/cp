@@ -1,5 +1,7 @@
 // Watcher implementation with kqueue(2) semantics, decoalescing queue, and cross-platform backend.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 const builtin = @import("builtin");
 import { EventFilter, EventFlag, FilterFlag, Kevent } from "./constants.cp";
 import { Ident, Vnode, Proc, KqueueOpts, ErrorKind, KqueueError, KqueueErrorSet, RawFd, PidT } from "./types.cp";
@@ -65,7 +67,7 @@ pub const Watcher = struct {
         }
         if (entry.owns_name) {
             switch (entry.ident) {
-                .Filename => _.allocator.free(entry.ident.Filename.name),
+                .Filename => unsafe { _.allocator.free(entry.ident.Filename.name) },
                 else => {},
             }
         }
@@ -173,7 +175,7 @@ pub const Watcher = struct {
     /// Opens `filename` and adds it to the `Watcher`.
     pub fn addFilename(*_, filename: []const u8, filter: EventFilter, flags: FilterFlag): !void {
         const fd = openPathReadOnly(filename) catch return error.FileOpenFailed;
-        const owned_name = _.allocator.dupe(u8, filename) catch {
+        const owned_name = unsafe { _.allocator.dupe(u8, filename) } catch {
             closeRawFd(fd);
             return error.OutOfMemory;
         };
@@ -201,7 +203,7 @@ pub const Watcher = struct {
             owns_fd: true,
         }) catch {
             closeRawFd(fd);
-            _.allocator.free(owned_name);
+            unsafe { _.allocator.free(owned_name); }
             return error.OutOfMemory;
         };
     }
@@ -264,8 +266,7 @@ pub const Watcher = struct {
 
     /// Commits all registered watches to the event queue and starts listening.
     pub fn watch(*_): !void {
-        let kevs = std.ArrayListUnmanaged(Kevent).empty;
-        defer kevs.deinit(_.allocator);
+        let kevs = ManagedVec<Kevent>.init(_.allocator);
 
         const ev_flags = if (_.opts.clear)
             EventFlag.EV_ADD.bitOr(EventFlag.EV_CLEAR)
@@ -274,7 +275,7 @@ pub const Watcher = struct {
 
         for (entry in _.watched.items) {
             const ident_usize = entry.ident.tryToUsize()?;
-            kevs.append(_.allocator, Kevent.new(
+            kevs.push(Kevent.new(
                 ident_usize,
                 entry.filter,
                 ev_flags,

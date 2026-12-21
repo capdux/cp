@@ -24,7 +24,7 @@ pub struct StreamCollector {
 
     pub fn deinit(*_) {
         for (chunk of _.data_chunks.items) {
-            _.allocator.free(chunk);
+            unsafe { _.allocator.free(chunk); }
         }
         _.data_chunks.deinit(_.allocator);
         _.clearEntries();
@@ -42,7 +42,7 @@ pub struct StreamCollector {
 
     pub fn pushData(*_, chunk: []const u8): !void {
         if (chunk.len == 0) return;
-        const owned = try _.allocator.dupe(u8, chunk);
+        const owned = try unsafe { _.allocator.dupe(u8, chunk) };
         try _.data_chunks.append(_.allocator, owned);
         _.total_bytes += owned.len;
     }
@@ -71,7 +71,7 @@ pub struct StreamCollector {
         for (chunk of _.data_chunks.items) {
             @memcpy(out[offset..offset + chunk.len], chunk);
             offset += chunk.len;
-            _.allocator.free(chunk);
+            unsafe { _.allocator.free(chunk); }
         }
         _.data_chunks.clearRetainingCapacity();
         _.total_bytes = 0;

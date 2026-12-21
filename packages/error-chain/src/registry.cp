@@ -1,5 +1,7 @@
 // error-chain/src/registry.cp — Declarative error_chain! schema registry (links, foreign_links, errors)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ErrorKind } from "./kind.cp";
 import { ChainError, ChainRuntimeError } from "./chain.cp";
 
@@ -9,8 +11,8 @@ pub struct ForeignLinkSpec {
     source_type: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.variant_name);
-        alloc.free(_.source_type);
+        unsafe { alloc.free(_.variant_name); }
+        unsafe { alloc.free(_.source_type); }
     }
 }
 
@@ -21,9 +23,9 @@ pub struct ChainLinkSpec {
     target_kind_type: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.variant_name);
-        alloc.free(_.target_error_type);
-        alloc.free(_.target_kind_type);
+        unsafe { alloc.free(_.variant_name); }
+        unsafe { alloc.free(_.target_error_type); }
+        unsafe { alloc.free(_.target_kind_type); }
     }
 }
 
@@ -35,9 +37,9 @@ pub struct CustomErrorSpec {
     code: u32,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.variant_name);
-        alloc.free(_.description_template);
-        alloc.free(_.display_template);
+        unsafe { alloc.free(_.variant_name); }
+        unsafe { alloc.free(_.description_template); }
+        unsafe { alloc.free(_.display_template); }
     }
 }
 
@@ -61,11 +63,11 @@ pub struct ErrorChainDef {
         kind_type_name: []const u8,
         result_ext_name: []const u8,
     ): !ErrorChainDef {
-        const et = try alloc.dupe(u8, error_type_name);
-        errdefer alloc.free(et);
-        const kt = try alloc.dupe(u8, kind_type_name);
-        errdefer alloc.free(kt);
-        const rt = try alloc.dupe(u8, result_ext_name);
+        const et = try unsafe { alloc.dupe(u8, error_type_name) };
+        errdefer { unsafe { alloc.free(et); } }
+        const kt = try unsafe { alloc.dupe(u8, kind_type_name) };
+        errdefer { unsafe { alloc.free(kt); } }
+        const rt = try unsafe { alloc.dupe(u8, result_ext_name) };
         return ErrorChainDef {
             error_type_name: et,
             kind_type_name: kt,
@@ -88,9 +90,9 @@ pub struct ErrorChainDef {
                 return ChainRuntimeError.DuplicateVariant;
             }
         }
-        const vn = try alloc.dupe(u8, variant_name);
-        errdefer alloc.free(vn);
-        const st = try alloc.dupe(u8, source_type);
+        const vn = try unsafe { alloc.dupe(u8, variant_name) };
+        errdefer { unsafe { alloc.free(vn); } }
+        const st = try unsafe { alloc.dupe(u8, source_type) };
         try _.foreign_links.append(alloc, ForeignLinkSpec {
             variant_name: vn,
             source_type: st,
@@ -109,11 +111,11 @@ pub struct ErrorChainDef {
                 return ChainRuntimeError.DuplicateVariant;
             }
         }
-        const vn = try alloc.dupe(u8, variant_name);
-        errdefer alloc.free(vn);
-        const te = try alloc.dupe(u8, target_error_type);
-        errdefer alloc.free(te);
-        const tk = try alloc.dupe(u8, target_kind_type);
+        const vn = try unsafe { alloc.dupe(u8, variant_name) };
+        errdefer { unsafe { alloc.free(vn); } }
+        const te = try unsafe { alloc.dupe(u8, target_error_type) };
+        errdefer { unsafe { alloc.free(te); } }
+        const tk = try unsafe { alloc.dupe(u8, target_kind_type) };
         try _.chain_links.append(alloc, ChainLinkSpec {
             variant_name: vn,
             target_error_type: te,
@@ -135,11 +137,11 @@ pub struct ErrorChainDef {
         }
         const code = _.next_code;
         _.next_code += 1;
-        const vn = try alloc.dupe(u8, variant_name);
-        errdefer alloc.free(vn);
-        const dt = try alloc.dupe(u8, description_template);
-        errdefer alloc.free(dt);
-        const disp = try alloc.dupe(u8, display_template);
+        const vn = try unsafe { alloc.dupe(u8, variant_name) };
+        errdefer { unsafe { alloc.free(vn); } }
+        const dt = try unsafe { alloc.dupe(u8, description_template) };
+        errdefer { unsafe { alloc.free(dt); } }
+        const disp = try unsafe { alloc.dupe(u8, display_template) };
         try _.custom_errors.append(alloc, CustomErrorSpec {
             variant_name: vn,
             description_template: dt,
@@ -158,7 +160,7 @@ pub struct ErrorChainDef {
         for (spec of _.custom_errors.items) {
             if (std.mem.eql(u8, spec.variant_name, variant_name)) {
                 const disp = try renderTemplate(alloc, spec.display_template, arg);
-                defer alloc.free(disp);
+                defer { unsafe { alloc.free(disp); } }
                 return ChainError.fromCustom(alloc, spec.variant_name, spec.description_template, disp, spec.code);
             }
         }
@@ -201,9 +203,9 @@ pub struct ErrorChainDef {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.error_type_name);
-        alloc.free(_.kind_type_name);
-        alloc.free(_.result_ext_name);
+        unsafe { alloc.free(_.error_type_name); }
+        unsafe { alloc.free(_.kind_type_name); }
+        unsafe { alloc.free(_.result_ext_name); }
         let i: usize = 0;
         while (i < _.foreign_links.items.len) {
             _.foreign_links.items[i].deinit(alloc);
@@ -228,13 +230,12 @@ pub struct ErrorChainDef {
 fn renderTemplate(alloc: std.mem.Allocator, tmpl: []const u8, arg: ([]const u8)?): ![]u8 {
     if (a := arg) {
         if (idx := std.mem.indexOf(u8, tmpl, "{}")) {
-            let out = std.ArrayListUnmanaged(u8).empty;
-            errdefer out.deinit(alloc);
-            try out.appendSlice(alloc, tmpl[0..idx]);
-            try out.appendSlice(alloc, a);
-            try out.appendSlice(alloc, tmpl[idx + 2..]);
-            return out.toOwnedSlice(alloc);
+            let out = OwnedBytes.init(alloc);
+            try out.appendSlice(tmpl[0..idx]);
+            try out.appendSlice(a);
+            try out.appendSlice(tmpl[idx + 2..]);
+            return out.toOwnedSlice();
         }
     }
-    return alloc.dupe(u8, tmpl);
+    return unsafe { alloc.dupe(u8, tmpl) };
 }

@@ -38,7 +38,7 @@ pub struct ResolvConf {
                     if (p >= rest.len) break;
                     const s = p;
                     while (p < rest.len && rest[p] != ' ' && rest[p] != '\t') : (p += 1) {}
-                    rc.search_domains.append(alloc, alloc.dupe(u8, rest[s..p])?)?;
+                    rc.search_domains.append(alloc, unsafe { alloc.dupe(u8, rest[s..p]) }?)?;
                 }
             } else if (startsWith(line, "options ")) {
                 const rest = std.mem.trim(u8, line[8..], " \t");
@@ -68,7 +68,7 @@ pub struct ResolvConf {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.nameservers.deinit(alloc);
-        for (d of _.search_domains.items) alloc.free(d);
+        for (d of _.search_domains.items) unsafe { alloc.free(d); }
         _.search_domains.deinit(alloc);
     }
 

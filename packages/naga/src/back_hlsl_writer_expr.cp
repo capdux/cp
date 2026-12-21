@@ -163,7 +163,7 @@ pub fn hlslAppendFmt(
     allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), comptime fmt: string, args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
-    defer allocator.free(tmp);
+    defer { unsafe { allocator.free(tmp); } }
     try out.appendSlice(allocator, tmp);
 }
 
@@ -593,9 +593,9 @@ pub struct HlslExprEmitter {
                     _.ray_helpers.candidate_intersection = true;
                 }
                 const q_str = try _.renderExprToString(allocator, query, ctx);
-                defer allocator.free(q_str);
+                defer { unsafe { allocator.free(q_str); } }
                 const t_str = try std.fmt.allocPrint(allocator, "{s}_tracker", .{q_str});
-                defer allocator.free(t_str);
+                defer { unsafe { allocator.free(t_str); } }
                 try writeRayQueryGetIntersectionExpr(allocator, out, q_str, t_str, committed);
             },
             .RayQueryVertexPositions { query, committed } => {
@@ -605,9 +605,9 @@ pub struct HlslExprEmitter {
                     _.ray_helpers.candidate_vertex_positions = true;
                 }
                 const q_str = try _.renderExprToString(allocator, query, ctx);
-                defer allocator.free(q_str);
+                defer { unsafe { allocator.free(q_str); } }
                 const t_str = try std.fmt.allocPrint(allocator, "{s}_tracker", .{q_str});
-                defer allocator.free(t_str);
+                defer { unsafe { allocator.free(t_str); } }
                 try writeRayQueryVertexPositionsExpr(allocator, out, q_str, t_str, committed);
             },
             .HitObjectQuery | .CooperativeLoad | .CooperativeMultiplyAdd => {
@@ -664,7 +664,7 @@ pub struct HlslExprEmitter {
             defer resolved.deinit(allocator);
             let owned_strs = std.ArrayListUnmanaged([]u8).empty;
             defer {
-                for (s of owned_strs.items) allocator.free(s);
+                for (s of owned_strs.items) unsafe { allocator.free(s); }
                 owned_strs.deinit(allocator);
             }
             try _.resolveSubAccessChain(allocator, chain.items, ctx, &resolved, &owned_strs);
@@ -1272,13 +1272,13 @@ pub struct HlslExprEmitter {
             defer resolved.deinit(allocator);
             let owned_strs = std.ArrayListUnmanaged([]u8).empty;
             defer {
-                for (s of owned_strs.items) allocator.free(s);
+                for (s of owned_strs.items) unsafe { allocator.free(s); }
                 owned_strs.deinit(allocator);
             }
             try _.resolveSubAccessChain(allocator, chain.items, ctx, &resolved, &owned_strs);
 
             const val_str = try _.renderExprToString(allocator, value, ctx);
-            defer allocator.free(val_str);
+            defer { unsafe { allocator.free(val_str); } }
             const val_res = ctx.resolveTypeResolution(value);
             try writeStorageStore(
                 allocator, out, _.module, _.names, root_gh,
@@ -1330,25 +1330,25 @@ pub struct HlslExprEmitter {
             defer resolved.deinit(allocator);
             let owned_strs = std.ArrayListUnmanaged([]u8).empty;
             defer {
-                for (s of owned_strs.items) allocator.free(s);
+                for (s of owned_strs.items) unsafe { allocator.free(s); }
                 owned_strs.deinit(allocator);
             }
             try _.resolveSubAccessChain(allocator, chain.items, ctx, &resolved, &owned_strs);
 
             const var_name = _.names.get(.GlobalVariable(root_gh)) ?? "_storage";
             const val_str = try _.renderExprToString(allocator, value, ctx);
-            defer allocator.free(val_str);
+            defer { unsafe { allocator.free(val_str); } }
             const cmp_str: ([]u8)? = switch (fun) {
                 .Exchange { compare } => if (c := compare) try _.renderExprToString(allocator, c, ctx) else null,
                 else => null,
             };
-            defer if (cs := cmp_str) allocator.free(cs);
+            defer if (cs := cmp_str) unsafe { allocator.free(cs); }
 
             const res_name: ([]u8)? = if (r := result)
                 try std.fmt.allocPrint(allocator, "{s}{d}", .{ HLSL_BAKE_PREFIX, r.index })
             else
                 null;
-            defer if (rn := res_name) allocator.free(rn);
+            defer if (rn := res_name) unsafe { allocator.free(rn); }
 
             const val_scalar: Scalar = switch (ctx.resolveType(value, &_.module.types)) {
                 .Scalar => |s| s,
@@ -1561,7 +1561,7 @@ pub struct HlslExprEmitter {
         level: Level, ctx: *const FunctionCtx,
     ): void! {
         const arg_str = try _.renderExprToString(allocator, argument, ctx);
-        defer allocator.free(arg_str);
+        defer { unsafe { allocator.free(arg_str); } }
         try writeHlslIndent(allocator, out, level);
         const bit_fn: string = switch (order) {
             .Lsb => "firstbitlow",
@@ -1580,18 +1580,18 @@ pub struct HlslExprEmitter {
         query: Handle(Expression), fun: RayQueryFunction, level: Level, ctx: *const FunctionCtx,
     ): void! {
         const q_str = try _.renderExprToString(allocator, query, ctx);
-        defer allocator.free(q_str);
+        defer { unsafe { allocator.free(q_str); } }
         const t_str = try std.fmt.allocPrint(allocator, "{s}_tracker", .{q_str});
-        defer allocator.free(t_str);
+        defer { unsafe { allocator.free(t_str); } }
         const track = _.options.ray_query_initialization_tracking;
 
         switch (fun) {
             .Initialize { acceleration_structure, descriptor } => {
                 _.ray_helpers.ray_desc_ctor = true;
                 const accel_str = try _.renderExprToString(allocator, acceleration_structure, ctx);
-                defer allocator.free(accel_str);
+                defer { unsafe { allocator.free(accel_str); } }
                 const desc_str = try _.renderExprToString(allocator, descriptor, ctx);
-                defer allocator.free(desc_str);
+                defer { unsafe { allocator.free(desc_str); } }
                 const desc_ty_name: string = if (rty := _.module.special_types.ray_desc)
                     (_.names.get(.Type(rty)) ?? "NagaRayDesc")
                 else
@@ -1602,12 +1602,12 @@ pub struct HlslExprEmitter {
             },
             .Proceed { result } => {
                 const res_name = try std.fmt.allocPrint(allocator, "{s}{d}", .{ HLSL_BAKE_PREFIX, result.index });
-                defer allocator.free(res_name);
+                defer { unsafe { allocator.free(res_name); } }
                 try writeRayQueryProceedChecked(allocator, out, q_str, t_str, res_name, track, level);
             },
             .GenerateIntersection { hit_t } => {
                 const hit_str = try _.renderExprToString(allocator, hit_t, ctx);
-                defer allocator.free(hit_str);
+                defer { unsafe { allocator.free(hit_str); } }
                 try writeRayQueryGenerateIntersectionChecked(allocator, out, q_str, t_str, hit_str, track, level);
             },
             .ConfirmIntersection => {

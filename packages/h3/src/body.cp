@@ -6,6 +6,8 @@ import { H3Event, getRequestIP } from "./event.cp";
 import { H3Err } from "./error.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct FormField {
     pub key: []u8 = "",
     pub value: []u8 = "",
@@ -18,10 +20,10 @@ pub struct MultipartPart {
     pub data: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.filename.len > 0) allocator.free(_.filename);
-        if (_.content_type.len > 0) allocator.free(_.content_type);
-        if (_.data.len > 0) allocator.free(_.data);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.filename.len > 0) unsafe { allocator.free(_.filename); }
+        if (_.content_type.len > 0) unsafe { allocator.free(_.content_type); }
+        if (_.data.len > 0) unsafe { allocator.free(_.data); }
     }
 }
 
@@ -30,14 +32,14 @@ pub struct BasicAuthCredentials {
     pub password: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.username.len > 0) allocator.free(_.username);
-        if (_.password.len > 0) allocator.free(_.password);
+        if (_.username.len > 0) unsafe { allocator.free(_.username); }
+        if (_.password.len > 0) unsafe { allocator.free(_.password); }
     }
 }
 
 pub fn readRawBody(allocator: std.mem.Allocator, event: *const H3Event): !([]u8)? {
     if (event.req.body.len == 0) return null;
-    return try allocator.dupe(u8, event.req.body);
+    return try unsafe { allocator.dupe(u8, event.req.body) };
 }
 
 pub fn readBody(allocator: std.mem.Allocator, event: *const H3Event): !([]u8)? {
@@ -75,8 +77,8 @@ pub fn parseUrlEncodedForm(allocator: std.mem.Allocator, raw: []const u8): ![]Fo
     let list = std.ArrayList(FormField).empty;
     errdefer {
         for (f of list.items) {
-            allocator.free(f.key);
-            allocator.free(f.value);
+            unsafe { allocator.free(f.key); }
+            unsafe { allocator.free(f.value); }
         }
         list.deinit(allocator);
     }
@@ -86,13 +88,13 @@ pub fn parseUrlEncodedForm(allocator: std.mem.Allocator, raw: []const u8): ![]Fo
         if (pair.len == 0) continue;
         if (eq := std.mem.indexOfScalar(u8, pair, '=')) {
             const k = try percentDecode(allocator, pair[0..eq]);
-            errdefer allocator.free(k);
+            errdefer { unsafe { allocator.free(k); } }
             const v = try percentDecode(allocator, pair[eq + 1 ..]);
             try list.append(allocator, FormField{ key: k, value: v });
         } else {
             const k = try percentDecode(allocator, pair);
-            errdefer allocator.free(k);
-            try list.append(allocator, FormField{ key: k, value: try allocator.alloc(u8, 0) });
+            errdefer { unsafe { allocator.free(k); } }
+            try list.append(allocator, FormField{ key: k, value: try unsafe { allocator.alloc(u8, 0) } });
         }
     }
     return try list.toOwnedSlice(allocator);
@@ -100,10 +102,10 @@ pub fn parseUrlEncodedForm(allocator: std.mem.Allocator, raw: []const u8): ![]Fo
 
 pub fn freeFormFields(allocator: std.mem.Allocator, fields: []FormField) {
     for (f of fields) {
-        allocator.free(f.key);
-        allocator.free(f.value);
+        unsafe { allocator.free(f.key); }
+        unsafe { allocator.free(f.value); }
     }
-    if (fields.len > 0) allocator.free(fields);
+    if (fields.len > 0) unsafe { allocator.free(fields); }
 }
 
 pub fn extractMultipartBoundary(content_type: []const u8): ([]const u8)? {
@@ -120,8 +122,8 @@ pub fn extractMultipartBoundary(content_type: []const u8): ([]const u8)? {
 }
 
 pub fn readMultipartFormData(allocator: std.mem.Allocator, event: *const H3Event): ![]MultipartPart {
-    const ct = event.req.headers.get("content-type") orelse return try allocator.alloc(MultipartPart, 0);
-    const boundary = extractMultipartBoundary(ct) orelse return try allocator.alloc(MultipartPart, 0);
+    const ct = event.req.headers.get("content-type") orelse return try unsafe { allocator.alloc(MultipartPart, 0) };
+    const boundary = extractMultipartBoundary(ct) orelse return try unsafe { allocator.alloc(MultipartPart, 0) };
     return try parseMultipartFormData(allocator, event.req.body, boundary);
 }
 
@@ -132,7 +134,7 @@ pub fn parseMultipartFormData(allocator: std.mem.Allocator, body: []const u8, bo
         parts.deinit(allocator);
     }
     const delim = try std.fmt.allocPrint(allocator, "--{s}", .{boundary});
-    defer allocator.free(delim);
+    defer { unsafe { allocator.free(delim); } }
 
     let pos: usize = 0;
     while (pos < body.len) {
@@ -159,19 +161,19 @@ pub fn parseMultipartFormData(allocator: std.mem.Allocator, body: []const u8, bo
                 name: "",
                 filename: "",
                 content_type: "",
-                data: try allocator.dupe(u8, data),
+                data: try unsafe { allocator.dupe(u8, data) },
             };
             errdefer mp.deinit(allocator);
             if (n := extractQuotedParam(hdrs, "name=\"")) {
-                mp.name = try allocator.dupe(u8, n);
+                mp.name = try unsafe { allocator.dupe(u8, n) };
             }
             if (fnm := extractQuotedParam(hdrs, "filename=\"")) {
-                mp.filename = try allocator.dupe(u8, fnm);
+                mp.filename = try unsafe { allocator.dupe(u8, fnm) };
             }
             if (ct_pos := std.mem.indexOf(u8, hdrs, "Content-Type:")) {
                 const rest = trim(hdrs[ct_pos + 13 ..]);
                 const eol = std.mem.indexOfScalar(u8, rest, '\r') orelse rest.len;
-                mp.content_type = try allocator.dupe(u8, trim(rest[0..eol]));
+                mp.content_type = try unsafe { allocator.dupe(u8, trim(rest[0..eol])) };
             }
             try parts.append(allocator, mp);
         }
@@ -191,7 +193,7 @@ pub fn freeMultipartParts(allocator: std.mem.Allocator, parts: []MultipartPart) 
     for (i of 0..parts.len) {
         parts[@as(usize, @intCast(i))].deinit(allocator);
     }
-    if (parts.len > 0) allocator.free(parts);
+    if (parts.len > 0) unsafe { allocator.free(parts); }
 }
 
 pub fn parseBasicAuth(allocator: std.mem.Allocator, event: *const H3Event): !BasicAuthCredentials? {
@@ -200,14 +202,14 @@ pub fn parseBasicAuth(allocator: std.mem.Allocator, event: *const H3Event): !Bas
     const b64 = trim(auth[6..]);
     if (b64.len == 0) return null;
     const dec_len = std.base64.standard.Decoder.calcSizeForSlice(b64) catch return null;
-    let decoded_buf = try allocator.alloc(u8, dec_len);
-    defer allocator.free(decoded_buf);
+    let decoded_buf = try unsafe { allocator.alloc(u8, dec_len) };
+    defer { unsafe { allocator.free(decoded_buf); } }
     std.base64.standard.Decoder.decode(decoded_buf, b64) catch return null;
     const decoded = decoded_buf;
     const colon = std.mem.indexOfScalar(u8, decoded, ':') orelse return null;
     return BasicAuthCredentials{
-        username: try allocator.dupe(u8, decoded[0..colon]),
-        password: try allocator.dupe(u8, decoded[colon + 1 ..]),
+        username: try unsafe { allocator.dupe(u8, decoded[0..colon]) },
+        password: try unsafe { allocator.dupe(u8, decoded[colon + 1 ..]) },
     };
 }
 
@@ -227,7 +229,7 @@ pub fn requireBasicAuth(
     }
     const r = if (realm.len > 0) realm else "Restricted";
     const hdr = try std.fmt.allocPrint(allocator, "Basic realm=\"{s}\"", .{r});
-    defer allocator.free(hdr);
+    defer { unsafe { allocator.free(hdr); } }
     try event.res.headers.set(allocator, "www-authenticate", hdr);
     event.res.status = 401;
     return false;
@@ -241,23 +243,22 @@ pub fn getRequestFingerprint(
     include_path: bool,
     include_user_agent: bool,
 ): ![]u8 {
-    let parts = std.ArrayList(u8).empty;
-    defer parts.deinit(allocator);
+    let parts = OwnedBytes.init(allocator);
     if (include_ip) {
-        try parts.appendSlice(allocator, getRequestIP(event, true) orelse "");
-        try parts.append(allocator, '|');
+        try parts.appendSlice(getRequestIP(event, true) orelse "");
+        try parts.appendByte('|');
     }
     if (include_method) {
-        try parts.appendSlice(allocator, event.req.method);
-        try parts.append(allocator, '|');
+        try parts.appendSlice(event.req.method);
+        try parts.appendByte('|');
     }
     if (include_path) {
-        try parts.appendSlice(allocator, event.path());
-        try parts.append(allocator, '|');
+        try parts.appendSlice(event.path());
+        try parts.appendByte('|');
     }
     if (include_user_agent) {
-        try parts.appendSlice(allocator, event.req.headers.get("user-agent") orelse "");
+        try parts.appendSlice(event.req.headers.get("user-agent") orelse "");
     }
     const digest_hex = sha256(parts.items);
-    return try allocator.dupe(u8, digest_hex);
+    return try unsafe { allocator.dupe(u8, digest_hex) };
 }

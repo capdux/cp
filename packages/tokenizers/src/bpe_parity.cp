@@ -1,6 +1,8 @@
 // Heap-accelerated BPE Parity Trainer, Chat Template Special Token Presets, and Prompt Budget Clipper
 // Ported from crates.io/tokenizers@0.23.2 src/models/bpe/parity_trainer.rs & utils
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { TokErr, Offsets, decodeUtf8Char } from "./types.cp";
 import { BPE, MergeKey, MergeVal } from "./bpe.cp";
 import { Tokenizer } from "./tokenizer.cp";
@@ -139,14 +141,13 @@ pub struct BpeParityTrainer {
             while (k < seqs.items.len) { seqs.items[k].deinit(alloc); k += 1; }
             seqs.deinit(alloc);
         }
-        let counts = std.ArrayListUnmanaged(u64).empty;
-        defer counts.deinit(alloc);
+        let counts = ManagedVec<u64>.init(alloc);
 
         let w_it = word_counts.iterator();
         while (entry := w_it.next()) {
             const w = entry.key_ptr.*;
             const cnt = entry.value_ptr.*;
-            let seq = std.ArrayListUnmanaged(u32).empty;
+            let seq = ManagedVec<u32>.init(alloc);
             let pos: usize = 0;
             while (pos < w.len) {
                 const dc = decodeUtf8Char(w[pos..]);
@@ -166,14 +167,14 @@ pub struct BpeParityTrainer {
                     model.addVocabToken(ch, cid)?;
                     next_id += 1;
                 }
-                seq.append(alloc, cid)?;
+                seq.push(cid)?;
                 pos += step;
             }
             if (seq.items.len > 0) {
                 seqs.append(alloc, seq)?;
-                counts.append(alloc, cnt)?;
+                counts.push(cnt)?;
             } else {
-                seq.deinit(alloc);
+                seq.deinit();
             }
         }
 
@@ -227,8 +228,8 @@ pub struct BpeParityTrainer {
             const id_b = (chosen.pair_key & 0xffffffff) as u32;
             const str_a = model.idToToken(id_a) orelse break;
             const str_b = model.idToToken(id_b) orelse break;
-            let merged_str = alloc.alloc(u8, str_a.len + str_b.len)?;
-            defer alloc.free(merged_str);
+            let merged_str = unsafe { alloc.alloc(u8, str_a.len + str_b.len) }?;
+            defer { unsafe { alloc.free(merged_str); } }
             @memcpy(merged_str[0..str_a.len], str_a);
             @memcpy(merged_str[str_a.len..], str_b);
 
@@ -327,14 +328,13 @@ pub const ROBERTA_SPECIAL_TOKENS: [4]string = [ "<s>", "<pad>", "</s>", "<unk>" 
 
 // Format a ChatML message turn: "<|im_start|>{role}\n{content}<|im_end|>\n"
 pub fn formatChatMlTurn(alloc: std.mem.Allocator, role: string, content: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "<|im_start|>")?;
-    out.appendSlice(alloc, role)?;
-    out.append(alloc, '\n')?;
-    out.appendSlice(alloc, content)?;
-    out.appendSlice(alloc, "<|im_end|>\n")?;
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("<|im_start|>")?;
+    out.appendSlice(role)?;
+    out.appendByte('\n')?;
+    out.appendSlice(content)?;
+    out.appendSlice("<|im_end|>\n")?;
+    return out.toOwnedSlice();
 }
 
 // Estimate token count and clip a text to fit within `max_tokens` using a Tokenizer
@@ -347,12 +347,12 @@ pub fn clipToTokenBudget(
     let enc = tok.encode(alloc, text, false)?;
     defer enc.deinit();
     if (enc.len() <= max_tokens) {
-        return alloc.dupe(u8, text);
+        return unsafe { alloc.dupe(u8, text) };
     }
     if (max_tokens == 0) {
-        return alloc.alloc(u8, 0);
+        return unsafe { alloc.alloc(u8, 0) };
     }
     const last_off = enc.offsets.items[max_tokens - 1];
     const cut = if (last_off.end <= text.len) last_off.end else text.len;
-    return alloc.dupe(u8, text[0..cut]);
+    return unsafe { alloc.dupe(u8, text[0..cut]) };
 }

@@ -182,7 +182,7 @@ pub fn wgslAppendFmt(
     args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
-    defer allocator.free(tmp);
+    defer { unsafe { allocator.free(tmp); } }
     try out.appendSlice(allocator, tmp);
 }
 

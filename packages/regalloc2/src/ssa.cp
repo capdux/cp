@@ -2,6 +2,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ssa.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Block, Inst } from "./entity_index.cp";
 import { Function, OperandKind, RegAllocError, VOID_UNIT, VReg } from "./types.cp";
 import { CFGInfo } from "./cfg.cp";
@@ -20,9 +22,8 @@ pub fn validateSsa(
     const num_vregs = func.numVregs();
     const num_blocks = func.numBlocks();
 
-    let defined_in = std.ArrayListUnmanaged(Block).empty;
-    defer defined_in.deinit(alloc);
-    try defined_in.ensureTotalCapacity(alloc, num_vregs);
+    let defined_in = ManagedVec<Block>.init(alloc);
+    try defined_in.reserve(num_vregs);
     defined_in.items.len = num_vregs;
     @memset(defined_in.items, Block.invalid());
 

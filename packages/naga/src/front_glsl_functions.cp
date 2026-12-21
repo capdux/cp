@@ -3,6 +3,8 @@
 // Ported from `naga-31.0.1/src/front/glsl/{functions,variables,types,offset}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span } from "./span.cp";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -510,7 +512,7 @@ pub fn rewriteTypeForBlockLayout(
             };
         },
         .Struct { members } => blk: {
-            let new_members = try allocator.alloc(StructMember, members.len);
+            let new_members = try unsafe { allocator.alloc(StructMember, members.len) };
             let max_align: u32 = if (layout == .Std140) 16 else 1;
             let cur_offset: u32 = 0;
             let has_rt = false;
@@ -877,12 +879,12 @@ fn lowerConstTypeConstructor(
         return special_res;
     }
 
-    let comps = try allocator.alloc(Handle(Expression), args.len);
+    let comps = try unsafe { allocator.alloc(Handle(Expression), args.len) };
     let i: usize = 0;
     while (i < args.len) {
         const arg_opt = try hirToGlobalConstExpr(allocator, state, stmt, args[i]);
         if (arg_opt == null) {
-            allocator.free(comps);
+            unsafe { allocator.free(comps); }
             return null;
         }
         comps[i] = arg_opt.?;
@@ -1263,9 +1265,9 @@ pub fn addInterfaceBlock(
     // Case A: Stage `in` / `out` interface block
     if (storage_q == .Input || storage_q == .Output) {
         let cur_loc: u32 = base_location ?? 0;
-        let members = try allocator.alloc(StructMember, spec.members.len);
-        let overrides = try allocator.alloc(MemberLayoutOverride, spec.members.len);
-        defer allocator.free(overrides);
+        let members = try unsafe { allocator.alloc(StructMember, spec.members.len) };
+        let overrides = try unsafe { allocator.alloc(MemberLayoutOverride, spec.members.len) };
+        defer { unsafe { allocator.free(overrides); } }
 
         let i: usize = 0;
         while (i < spec.members.len) {
@@ -1353,9 +1355,9 @@ pub fn addInterfaceBlock(
     }
 
     // Case B: UBO (`uniform`), SSBO (`buffer`), or Push Constant (`layout(push_constant) uniform`)
-    let members = try allocator.alloc(StructMember, spec.members.len);
-    let overrides = try allocator.alloc(MemberLayoutOverride, spec.members.len);
-    defer allocator.free(overrides);
+    let members = try unsafe { allocator.alloc(StructMember, spec.members.len) };
+    let overrides = try unsafe { allocator.alloc(MemberLayoutOverride, spec.members.len) };
+    defer { unsafe { allocator.free(overrides); } }
 
     let i: usize = 0;
     while (i < spec.members.len) {
@@ -1667,12 +1669,11 @@ pub fn registerFunctionPrototype(
     const fn_handle = try createEmptyNagaFunction(allocator, state, sig);
     let param_types = std.ArrayListUnmanaged(Handle(Type)).empty;
     errdefer param_types.deinit(allocator);
-    let param_infos = std.ArrayListUnmanaged(ParameterInfo).empty;
-    errdefer param_infos.deinit(allocator);
+    let param_infos = ManagedVec<ParameterInfo>.init(allocator);
 
     for (p of sig.params) {
         try param_types.append(allocator, p.ty);
-        try param_infos.append(allocator, ParameterInfo{ qualifier: p.qualifier, depth: p.is_depth });
+        try param_infos.push(ParameterInfo{ qualifier: p.qualifier, depth: p.is_depth });
     }
 
     const ov_idx = decl.overloads.items.len;
@@ -1850,18 +1851,16 @@ pub fn synthesizeEntryPoint(
     let body = Block.init();
     errdefer body.deinit(allocator);
 
-    let input_indices = std.ArrayListUnmanaged(usize).empty;
-    defer input_indices.deinit(allocator);
-    let output_indices = std.ArrayListUnmanaged(usize).empty;
-    defer output_indices.deinit(allocator);
+    let input_indices = ManagedVec<usize>.init(allocator);
+    let output_indices = ManagedVec<usize>.init(allocator);
 
     let ai: usize = 0;
     while (ai < state.entry_args.items.len) {
         const arg = state.entry_args.items[ai];
         if (arg.storage == .Input) {
-            try input_indices.append(allocator, ai);
+            try input_indices.push(ai);
         } else if (arg.storage == .Output) {
-            try output_indices.append(allocator, ai);
+            try output_indices.push(ai);
         }
         ai += 1;
     }
@@ -1910,8 +1909,8 @@ pub fn synthesizeEntryPoint(
     } else {
         has_output_struct = true;
         const out_count = output_indices.items.len;
-        let members = try allocator.alloc(StructMember, out_count);
-        let load_exprs = try allocator.alloc(Handle(Expression), out_count);
+        let members = try unsafe { allocator.alloc(StructMember, out_count) };
+        let load_exprs = try unsafe { allocator.alloc(Handle(Expression), out_count) };
 
         let cur_offset: u32 = 0;
         let max_align: u32 = 1;

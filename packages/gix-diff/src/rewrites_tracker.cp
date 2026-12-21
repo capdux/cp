@@ -40,7 +40,7 @@ pub struct TrackedItem {
     pub sig: Signature?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
         if (s := _.sig) {
             let owned = s;
             owned.deinit(alloc);
@@ -95,9 +95,9 @@ pub struct EmittedChange {
     pub similarity: Similarity?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.location);
+        unsafe { alloc.free(_.location); }
         if (sl := _.source_location) {
-            alloc.free(sl);
+            unsafe { alloc.free(sl); }
         }
     }
 }
@@ -173,8 +173,8 @@ pub struct RewritesTracker {
         previous_id: ObjectId?,
         kind: TrackedKind,
     ): !void {
-        const dup = try alloc.dupe(u8, path);
-        errdefer alloc.free(dup);
+        const dup = try unsafe { alloc.dupe(u8, path) };
+        errdefer { unsafe { alloc.free(dup); } }
         try _.items.append(alloc, TrackedItem {
             path: dup,
             mode: mode,
@@ -219,12 +219,12 @@ pub struct RewritesTracker {
         }
 
         // Track which deletions have already been consumed by a rename.
-        let del_used = try alloc.alloc(bool, _.items.items.len);
-        defer alloc.free(del_used);
+        let del_used = try unsafe { alloc.alloc(bool, _.items.items.len) };
+        defer { unsafe { alloc.free(del_used); } }
         @memset(del_used, false);
 
-        let add_matched = try alloc.alloc(bool, _.items.items.len);
-        defer alloc.free(add_matched);
+        let add_matched = try unsafe { alloc.alloc(bool, _.items.items.len) };
+        defer { unsafe { alloc.free(add_matched); } }
         @memset(add_matched, false);
 
         // === PASS 1: Exact OID rename matching (100% identity) ===
@@ -343,7 +343,7 @@ pub struct RewritesTracker {
                 TrackedKind.Addition => {
                     try out.append(alloc, EmittedChange {
                         kind: EmittedChangeKind.Addition,
-                        location: try alloc.dupe(u8, it.path),
+                        location: try unsafe { alloc.dupe(u8, it.path) },
                         entry_mode: it.mode,
                         id: it.id,
                         source_location: null,
@@ -356,7 +356,7 @@ pub struct RewritesTracker {
                 TrackedKind.Deletion => {
                     try out.append(alloc, EmittedChange {
                         kind: EmittedChangeKind.Deletion,
-                        location: try alloc.dupe(u8, it.path),
+                        location: try unsafe { alloc.dupe(u8, it.path) },
                         entry_mode: it.mode,
                         id: it.id,
                         source_location: null,
@@ -369,7 +369,7 @@ pub struct RewritesTracker {
                 TrackedKind.Modification => {
                     try out.append(alloc, EmittedChange {
                         kind: EmittedChangeKind.Modification,
-                        location: try alloc.dupe(u8, it.path),
+                        location: try unsafe { alloc.dupe(u8, it.path) },
                         entry_mode: it.mode,
                         id: it.id,
                         source_location: null,
@@ -400,10 +400,10 @@ pub struct RewritesTracker {
         const src_id = if (src.kind == TrackedKind.Modification) (src.previous_id orelse src.id) else src.id;
         const src_mode = if (src.kind == TrackedKind.Modification) (src.previous_mode orelse src.mode) else src.mode;
 
-        const loc = try alloc.dupe(u8, dst.path);
-        errdefer alloc.free(loc);
-        const src_loc = try alloc.dupe(u8, src.path);
-        errdefer alloc.free(src_loc);
+        const loc = try unsafe { alloc.dupe(u8, dst.path) };
+        errdefer { unsafe { alloc.free(loc); } }
+        const src_loc = try unsafe { alloc.dupe(u8, src.path) };
+        errdefer { unsafe { alloc.free(src_loc); } }
 
         try out.append(alloc, EmittedChange {
             kind: EmittedChangeKind.Rewrite,

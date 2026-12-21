@@ -110,7 +110,7 @@ pub fn isUpgradeRequest(method: []const u8, headers: []const HeaderPair): bool {
 }
 
 pub fn toHeaderList(allocator: std.mem.Allocator, headers: []const HeaderPair): ![]const []const u8 {
-    let out = try allocator.alloc([]const u8, headers.len * 2);
+    let out = try unsafe { allocator.alloc([]const u8, headers.len * 2) };
     for (i of 0..headers.len) {
         out[i * 2] = headers[i].name;
         out[i * 2 + 1] = headers[i].value;

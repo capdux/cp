@@ -110,12 +110,12 @@ pub struct ClientSubnetOption {
             family: 1,
             source_prefix_len: prefix_len,
             scope_prefix_len: 0,
-            addr_bytes: alloc.dupe(u8, octets[0..copy_len])?,
+            addr_bytes: unsafe { alloc.dupe(u8, octets[0..copy_len]) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.addr_bytes.len > 0) alloc.free(_.addr_bytes);
+        if (_.addr_bytes.len > 0) unsafe { alloc.free(_.addr_bytes); }
     }
 
     pub fn encodeOption(alloc: std.mem.Allocator): ([]u8)! {
@@ -139,12 +139,12 @@ pub struct ExtendedDnsErrorOption {
     pub static fn init(alloc: std.mem.Allocator, code: ExtendedDnsErrorCode, text: []const u8): ExtendedDnsErrorOption! {
         return ExtendedDnsErrorOption{
             code: code,
-            extra_text: alloc.dupe(u8, text)?,
+            extra_text: unsafe { alloc.dupe(u8, text) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.extra_text.len > 0) alloc.free(_.extra_text);
+        if (_.extra_text.len > 0) unsafe { alloc.free(_.extra_text); }
     }
 
     pub fn encodeOption(alloc: std.mem.Allocator): ([]u8)! {
@@ -172,12 +172,12 @@ pub struct DnsCookieOption {
     pub static fn init(alloc: std.mem.Allocator, client: [8]u8, server: []const u8): DnsCookieOption! {
         return DnsCookieOption{
             client_cookie: client,
-            server_cookie: alloc.dupe(u8, server)?,
+            server_cookie: unsafe { alloc.dupe(u8, server) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.server_cookie.len > 0) alloc.free(_.server_cookie);
+        if (_.server_cookie.len > 0) unsafe { alloc.free(_.server_cookie); }
     }
 
     pub fn encodeOption(alloc: std.mem.Allocator): ([]u8)! {

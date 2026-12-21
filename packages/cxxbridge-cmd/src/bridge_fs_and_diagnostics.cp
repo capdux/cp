@@ -15,8 +15,8 @@ pub struct VfsFile {
     pub write_count: usize;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.content);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.content); }
     }
 }
 
@@ -25,8 +25,8 @@ pub struct VfsSymlink {
     pub target_path: []u8;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.link_path);
-        alloc.free(_.target_path);
+        unsafe { alloc.free(_.link_path); }
+        unsafe { alloc.free(_.target_path); }
     }
 }
 
@@ -57,16 +57,16 @@ pub struct VirtualFs {
                 if (std.mem.eql(u8, _.files.items[i].content, content)) {
                     return false;
                 }
-                alloc.free(_.files.items[i].content);
-                _.files.items[i].content = try alloc.dupe(u8, content);
+                unsafe { alloc.free(_.files.items[i].content); }
+                _.files.items[i].content = try unsafe { alloc.dupe(u8, content) };
                 _.files.items[i].write_count += 1;
                 return true;
             }
             i += 1;
         }
         try _.files.append(alloc, VfsFile{
-            .path = try alloc.dupe(u8, path),
-            .content = try alloc.dupe(u8, content),
+            .path = try unsafe { alloc.dupe(u8, path) },
+            .content = try unsafe { alloc.dupe(u8, content) },
             .write_count = 1,
         });
         return true;
@@ -76,15 +76,15 @@ pub struct VirtualFs {
         let i: usize = 0;
         while (i < _.symlinks.items.len) {
             if (std.mem.eql(u8, _.symlinks.items[i].link_path, link)) {
-                alloc.free(_.symlinks.items[i].target_path);
-                _.symlinks.items[i].target_path = try alloc.dupe(u8, original);
+                unsafe { alloc.free(_.symlinks.items[i].target_path); }
+                _.symlinks.items[i].target_path = try unsafe { alloc.dupe(u8, original) };
                 return;
             }
             i += 1;
         }
         try _.symlinks.append(alloc, VfsSymlink{
-            .link_path = try alloc.dupe(u8, link),
-            .target_path = try alloc.dupe(u8, original),
+            .link_path = try unsafe { alloc.dupe(u8, link) },
+            .target_path = try unsafe { alloc.dupe(u8, original) },
         });
     }
 
@@ -117,8 +117,8 @@ pub struct AbiFinding {
     pub detail: []u8;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.item_name);
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.item_name); }
+        unsafe { alloc.free(_.detail); }
     }
 }
 
@@ -157,8 +157,8 @@ pub struct AbiAuditReport {
         try _.findings.append(alloc, AbiFinding{
             .severity = sev,
             .code = code,
-            .item_name = try alloc.dupe(u8, item),
-            .detail = try alloc.dupe(u8, detail),
+            .item_name = try unsafe { alloc.dupe(u8, item) },
+            .detail = try unsafe { alloc.dupe(u8, detail) },
         });
     }
 

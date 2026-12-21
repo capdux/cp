@@ -1,5 +1,7 @@
 // Source: npm/svg-parser@2.1.0 (https://github.com/Rich-Harris/svg-parser, MIT) | Upstream LOC: 239 -> CP LOC: 282 (118.0%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const MAX_SNIPPET_WIDTH: usize = 80;
 pub const SNIPPET_CONTEXT_LINES: usize = 1;
 pub struct Location { pub line: usize, pub column: usize, pub character: usize }
@@ -19,11 +21,11 @@ pub struct Node {
     pub properties: std.ArrayListUnmanaged(Property), pub children: std.ArrayListUnmanaged(*Node),
 
     pub static fn create(alloc: std.mem.Allocator, kind: NodeKind, tag_name: ([]const u8)?, val: ([]const u8)?): SvgParseError!*Node {
-        let node = try alloc.create(Node);
-        errdefer alloc.destroy(node);
-        const tn: ([]u8)? = if (t := tag_name) try alloc.dupe(u8, t) else null;
-        errdefer if (t := tn) alloc.free(t);
-        const v: ([]u8)? = if (s := val) try alloc.dupe(u8, s) else null;
+        let node = try unsafe { alloc.create(Node) };
+        errdefer { unsafe { alloc.destroy(node); } }
+        const tn: ([]u8)? = if (t := tag_name) try unsafe { alloc.dupe(u8, t) } else null;
+        errdefer if (t := tn) unsafe { alloc.free(t); }
+        const v: ([]u8)? = if (s := val) try unsafe { alloc.dupe(u8, s) } else null;
         node.* = Node {
             kind: kind, tag_name: tn, value: v, metadata: null,
             properties: std.ArrayListUnmanaged(Property).empty, children: std.ArrayListUnmanaged(*Node).empty,
@@ -35,14 +37,14 @@ pub struct Node {
         return null;
     }
     pub fn destroy(*_, alloc: std.mem.Allocator) {
-        if (tn := _.tag_name) alloc.free(tn);
-        if (v := _.value) alloc.free(v);
-        if (m := _.metadata) alloc.free(m);
-        for (prop of _.properties.items) { alloc.free(prop.name); switch (prop.value) { .text => |s| alloc.free(s), else => {} } }
+        if (tn := _.tag_name) unsafe { alloc.free(tn); }
+        if (v := _.value) unsafe { alloc.free(v); }
+        if (m := _.metadata) unsafe { alloc.free(m); }
+        for (prop of _.properties.items) { unsafe { alloc.free(prop.name); } switch (prop.value) { .text => |s| unsafe { alloc.free(s) }, else => {} } }
         _.properties.deinit(alloc);
         for (child of _.children.items) child.destroy(alloc);
         _.children.deinit(alloc);
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 }
 
@@ -73,66 +75,62 @@ pub fn locate(source: []const u8, index: usize, options: LocateOptions): Locatio
 
 /// Expand tabs to two spaces and crop long lines around `column` for error snippets.
 pub fn cropLine(alloc: std.mem.Allocator, line: []const u8, column: usize): !CroppedLine {
-    let exp = std.ArrayListUnmanaged(u8).empty;
-    defer exp.deinit(alloc);
+    let exp = OwnedBytes.init(alloc);
     let exp_col: usize = 0;
     let idx: usize = 0;
     while (idx < line.len) {
-        if (line[idx] == '\t') { try exp.appendSlice(alloc, "  "); if (idx < column) exp_col += 2; }
-        else { try exp.append(alloc, line[idx]); if (idx < column) exp_col += 1; }
+        if (line[idx] == '\t') { try exp.appendSlice("  "); if (idx < column) exp_col += 2; }
+        else { try exp.appendByte(line[idx]); if (idx < column) exp_col += 1; }
         idx += 1;
     }
     if (exp.items.len <= MAX_SNIPPET_WIDTH && exp_col < MAX_SNIPPET_WIDTH) {
-        return CroppedLine { line: try alloc.dupe(u8, exp.items), column: exp_col };
+        return CroppedLine { line: try unsafe { alloc.dupe(u8, exp.items) }, column: exp_col };
     }
     const cw: usize = 78;
     const max_s: usize = if (exp.items.len > cw) exp.items.len - cw else 0;
     const des: usize = if (exp_col > cw / 2) exp_col - cw / 2 else 0;
     const start: usize = if (des < max_s) des else max_s;
     const end: usize = if (start + cw < exp.items.len) start + cw else exp.items.len;
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    if (start > 0) try out.appendSlice(alloc, "\xe2\x80\xa6");
-    try out.appendSlice(alloc, exp.items[start..end]);
-    if (end < exp.items.len) try out.appendSlice(alloc, "\xe2\x80\xa6");
-    return CroppedLine { line: try out.toOwnedSlice(alloc), column: (if (start > 0) @as(usize, 1) else @as(usize, 0)) + (exp_col - start) };
+    let out = OwnedBytes.init(alloc);
+    if (start > 0) try out.appendSlice("\xe2\x80\xa6");
+    try out.appendSlice(exp.items[start..end]);
+    if (end < exp.items.len) try out.appendSlice("\xe2\x80\xa6");
+    return CroppedLine { line: try out.toOwnedSlice(), column: (if (start > 0) @as(usize, 1) else @as(usize, 0)) + (exp_col - start) };
 }
 
 /// Build a contextual code snippet with a `^` caret pointing at `(line, column)`.
 pub fn getSnippet(alloc: std.mem.Allocator, source: []const u8, line: usize, column: usize): ![]u8 {
-    let lines = std.ArrayListUnmanaged([]const u8).empty;
-    defer lines.deinit(alloc);
+    let lines = ManagedVec<[]const u8>.init(alloc);
     let start: usize = 0;
     let idx: usize = 0;
     while (idx < source.len) {
-        if (source[idx] == '\n') { try lines.append(alloc, source[start..idx]); start = idx + 1; }
+        if (source[idx] == '\n') { try lines.push(source[start..idx]); start = idx + 1; }
         idx += 1;
     }
-    try lines.append(alloc, source[start..source.len]);
+    try lines.push(source[start..source.len]);
 
     const first: usize = if (line > SNIPPET_CONTEXT_LINES) line - SNIPPET_CONTEXT_LINES else 0;
     const last: usize = if (line + SNIPPET_CONTEXT_LINES < lines.items.len - 1) line + SNIPPET_CONTEXT_LINES else lines.items.len - 1;
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    if (first > 0) try out.appendSlice(alloc, "\xe2\x80\xa6\n");
+    let out = OwnedBytes.init(alloc);
+    if (first > 0) try out.appendSlice("\xe2\x80\xa6\n");
     let li: usize = first;
     while (li <= last) {
         let raw = lines.items[li];
         if (raw.len > 0 && raw[raw.len - 1] == '\r') raw = raw[0..(raw.len - 1)];
         const cropped = try cropLine(alloc, raw, if (li == line) column else 0);
-        defer alloc.free(cropped.line);
-        try out.appendSlice(alloc, cropped.line);
+        defer { unsafe { alloc.free(cropped.line); } }
+        try out.appendSlice(cropped.line);
         if (li == line) {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             let sp: usize = 0;
-            while (sp < cropped.column) { try out.append(alloc, ' '); sp += 1; }
-            try out.append(alloc, '^');
+            while (sp < cropped.column) { try out.appendByte(' '); sp += 1; }
+            try out.appendByte('^');
         }
-        if (li < last || last < lines.items.len - 1) try out.append(alloc, '\n');
+        if (li < last || last < lines.items.len - 1) try out.appendByte('\n');
         li += 1;
     }
-    if (last < lines.items.len - 1) try out.appendSlice(alloc, "\xe2\x80\xa6");
-    return try out.toOwnedSlice(alloc);
+    if (last < lines.items.len - 1) try out.appendSlice("\xe2\x80\xa6");
+    return try out.toOwnedSlice();
 }
 
 const ParserState = enum { metadata, neutral, tag, comment, cdata, closing_tag, none };
@@ -153,8 +151,7 @@ struct Parser {
         return _.source[s.._.pos];
     }
     fn getAttributeValue(*_): SvgParseError![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         if (_.pos < _.source.len && isQuoteMark(_.source[_.pos])) {
             const q = _.source[_.pos];
             _.pos += 1;
@@ -162,26 +159,26 @@ struct Parser {
             while (_.pos < _.source.len) {
                 const ch = _.source[_.pos];
                 _.pos += 1;
-                if (ch == q && !escaped) return try out.toOwnedSlice(_.alloc);
+                if (ch == q && !escaped) return try out.toOwnedSlice();
                 if (ch == '\\' && !escaped) escaped = true;
-                if (escaped) { try out.append(_.alloc, '\\'); try out.append(_.alloc, ch); } else try out.append(_.alloc, ch);
+                if (escaped) { try out.appendByte('\\'); try out.appendByte(ch); } else try out.appendByte(ch);
                 escaped = false;
             }
         } else {
             while (_.pos < _.source.len && _.source[_.pos] != ' ' && _.source[_.pos] != '>' && _.source[_.pos] != '/') {
-                try out.append(_.alloc, _.source[_.pos]);
+                try out.appendByte(_.source[_.pos]);
                 _.pos += 1;
             }
         }
-        return try out.toOwnedSlice(_.alloc);
+        return try out.toOwnedSlice();
     }
     fn getAttribute(*_): SvgParseError!(Property?) {
         if (_.pos >= _.source.len || !isWhitespace(_.source[_.pos])) return null;
         _.allowSpaces();
         const name = _.getName();
         if (name.len == 0) return null;
-        const owned_name = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(owned_name);
+        const owned_name = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(owned_name); } }
         let val: PropertyValue = PropertyValue { boolean: true };
         _.allowSpaces();
         if (_.pos < _.source.len && _.source[_.pos] == '=') {
@@ -191,7 +188,7 @@ struct Parser {
             const trimmed = std.mem.trim(u8, raw, " \t\r\n");
             const parsed: f64? = if (trimmed.len > 0) (std.fmt.parseFloat(f64, trimmed) catch null) else null;
             if (num := parsed) {
-                if (!std.math.isNan(num) && !std.math.isInf(num)) { _.alloc.free(raw); val = PropertyValue { number: num }; }
+                if (!std.math.isNan(num) && !std.math.isInf(num)) { unsafe { _.alloc.free(raw); } val = PropertyValue { number: num }; }
                 else val = PropertyValue { text: raw };
             } else val = PropertyValue { text: raw };
         }
@@ -274,7 +271,7 @@ pub fn parse(alloc: std.mem.Allocator, source: []const u8): SvgParseError!*Node 
     let root_node = try Node.create(alloc, .root, null, null);
     errdefer root_node.destroy(alloc);
     if (el := p.root) {
-        if (tn := el.tag_name) if (std.mem.eql(u8, tn, "svg")) { el.metadata = try alloc.dupe(u8, p.header.items); }
+        if (tn := el.tag_name) if (std.mem.eql(u8, tn, "svg")) { el.metadata = try unsafe { alloc.dupe(u8, p.header.items) }; }
         try root_node.children.append(alloc, el);
         p.root = null;
     }

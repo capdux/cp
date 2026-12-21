@@ -362,7 +362,7 @@ pub struct DispatcherScope {
 
         const meta = _.registry.registerObject(guid, rpcObjectKindName(kind), parent_guid) catch return PlaywrightError.OutOfMemory;
 
-        let node = _.allocator.create(DispatcherNode) catch {
+        let node = unsafe { _.allocator.create(DispatcherNode) } catch {
             * = _.registry.disposeObject(meta.guid);
             return PlaywrightError.OutOfMemory;
         };
@@ -371,7 +371,7 @@ pub struct DispatcherScope {
         _.nodes.append(_.allocator, node) catch {
             * = _.registry.disposeObject(meta.guid);
             node.deinit(_.allocator);
-            _.allocator.destroy(node);
+            unsafe { _.allocator.destroy(node); }
             return PlaywrightError.OutOfMemory;
         };
 
@@ -381,7 +381,7 @@ pub struct DispatcherScope {
                     * = _.nodes.pop();
                     * = _.registry.disposeObject(meta.guid);
                     node.deinit(_.allocator);
-                    _.allocator.destroy(node);
+                    unsafe { _.allocator.destroy(node); }
                     return PlaywrightError.OutOfMemory;
                 };
             }
@@ -415,38 +415,38 @@ pub struct DispatcherScope {
                 RpcObjectKind.Browser => {
                     const b: *Browser = unsafe { @ptrFromInt(node.object_ptr) };
                     b.deinit();
-                    _.allocator.destroy(b);
+                    unsafe { _.allocator.destroy(b); }
                 },
                 RpcObjectKind.Clock => {
                     const c: *Clock = unsafe { @ptrFromInt(node.object_ptr) };
                     c.uninstall();
-                    _.allocator.destroy(c);
+                    unsafe { _.allocator.destroy(c); }
                 },
                 RpcObjectKind.FileChooser => {
                     const fc: *FileChooser = unsafe { @ptrFromInt(node.object_ptr) };
                     fc.deinit();
-                    _.allocator.destroy(fc);
+                    unsafe { _.allocator.destroy(fc); }
                 },
                 RpcObjectKind.Locator => {
                     const loc: *Locator = unsafe { @ptrFromInt(node.object_ptr) };
-                    _.allocator.destroy(loc);
+                    unsafe { _.allocator.destroy(loc); }
                 },
                 RpcObjectKind.APIRequestContext => {
                     const api: *APIRequestContext = unsafe { @ptrFromInt(node.object_ptr) };
                     api.deinit();
-                    _.allocator.destroy(api);
+                    unsafe { _.allocator.destroy(api); }
                 },
                 RpcObjectKind.Route => {
                     const r: *Route = unsafe { @ptrFromInt(node.object_ptr) };
-                    _.allocator.destroy(r);
+                    unsafe { _.allocator.destroy(r); }
                 },
                 RpcObjectKind.Request => {
                     const req: *Request = unsafe { @ptrFromInt(node.object_ptr) };
-                    _.allocator.destroy(req);
+                    unsafe { _.allocator.destroy(req); }
                 },
                 RpcObjectKind.Response => {
                     const resp: *Response = unsafe { @ptrFromInt(node.object_ptr) };
-                    _.allocator.destroy(resp);
+                    unsafe { _.allocator.destroy(resp); }
                 },
                 else => {},
             }
@@ -499,7 +499,7 @@ pub struct DispatcherScope {
             * = _.nodes.orderedRemove(cur_idx);
         }
         node.deinit(_.allocator);
-        _.allocator.destroy(node);
+        unsafe { _.allocator.destroy(node); }
 
         total += 1;
         _.disposed_count += 1;
@@ -573,13 +573,13 @@ pub struct RpcDispatcher {
             return PlaywrightError.ProtocolError;
         }
         const page: *Page = unsafe { @ptrFromInt(page_node.object_ptr) };
-        let clk = _.allocator.create(Clock) catch return PlaywrightError.OutOfMemory;
+        let clk = unsafe { _.allocator.create(Clock) } catch return PlaywrightError.OutOfMemory;
         clk.* = page.clock();
 
         let guid_buf: [64]u8 = undefined;
         const g = _.scope.nextGuid("clock", &guid_buf)?;
         const node = _.scope.register(g, RpcObjectKind.Clock, page_node.guid, unsafe { @intFromPtr(clk) }, true) catch |e| {
-            _.allocator.destroy(clk);
+            unsafe { _.allocator.destroy(clk); }
             return e;
         };
         return node.guid;
@@ -599,14 +599,14 @@ pub struct RpcDispatcher {
         const page: *Page = unsafe { @ptrFromInt(page_node.object_ptr) };
         const interned_sel = _.scope.intern(selector)?;
 
-        let fc = _.allocator.create(FileChooser) catch return PlaywrightError.OutOfMemory;
+        let fc = unsafe { _.allocator.create(FileChooser) } catch return PlaywrightError.OutOfMemory;
         fc.* = FileChooser.init(_.allocator, interned_sel, is_multiple, page.endpoint, page.session_id);
 
         let guid_buf: [64]u8 = undefined;
         const g = _.scope.nextGuid("file-chooser", &guid_buf)?;
         const node = _.scope.register(g, RpcObjectKind.FileChooser, page_node.guid, unsafe { @intFromPtr(fc) }, true) catch |e| {
             fc.deinit();
-            _.allocator.destroy(fc);
+            unsafe { _.allocator.destroy(fc); }
             return e;
         };
         return node.guid;
@@ -736,7 +736,7 @@ pub struct RpcDispatcher {
         const id_raw = if (parsed.id_raw.len > 0) parsed.id_raw else "1";
 
         const body = _.dispatch(alloc, parsed.guid, parsed.method, parsed.params_json)?;
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
 
         // Splice `"id":<id_raw>,` at the front of the JSON object envelope via shared codec.
         return ChannelWireCodec.spliceResponseIdAlloc(alloc, id_raw, body) catch return PlaywrightError.OutOfMemory;
@@ -790,7 +790,7 @@ pub struct RpcDispatcher {
             const timeout_i = simdExtractJsonInt(params, "timeout") orelse 30000;
             const timeout_ms: u32 = if (timeout_i > 0) (timeout_i as u32) else 30000;
 
-            let bp = _.allocator.create(Browser) catch return PlaywrightError.OutOfMemory;
+            let bp = unsafe { _.allocator.create(Browser) } catch return PlaywrightError.OutOfMemory;
             bp.* = ChromiumBrowserType.launch(_.allocator, LaunchOptions{
                 headless: headless,
                 executable_path: exe_path,
@@ -798,7 +798,7 @@ pub struct RpcDispatcher {
                 transport_fn: _.transport_fn,
                 transport_ctx: _.transport_ctx,
             }) catch |e| {
-                _.allocator.destroy(bp);
+                unsafe { _.allocator.destroy(bp); }
                 return formatPlaywrightError(alloc, e);
             };
 
@@ -806,7 +806,7 @@ pub struct RpcDispatcher {
             const bg = _.scope.nextGuid("browser", &guid_buf)?;
             const bnode = _.scope.register(bg, RpcObjectKind.Browser, node.guid, unsafe { @intFromPtr(bp) }, true) catch |e| {
                 bp.deinit();
-                _.allocator.destroy(bp);
+                unsafe { _.allocator.destroy(bp); }
                 return formatPlaywrightError(alloc, e);
             };
 
@@ -825,13 +825,13 @@ pub struct RpcDispatcher {
             const timeout_i = simdExtractJsonInt(params, "timeout") orelse 30000;
             const timeout_ms: u32 = if (timeout_i > 0) (timeout_i as u32) else 30000;
 
-            let bp = _.allocator.create(Browser) catch return PlaywrightError.OutOfMemory;
+            let bp = unsafe { _.allocator.create(Browser) } catch return PlaywrightError.OutOfMemory;
             bp.* = ChromiumBrowserType.connectOverCDP(_.allocator, endpoint_url, ConnectOverCdpOptions{
                 timeout_ms: timeout_ms,
                 transport_fn: _.transport_fn,
                 transport_ctx: _.transport_ctx,
             }) catch |e| {
-                _.allocator.destroy(bp);
+                unsafe { _.allocator.destroy(bp); }
                 return formatPlaywrightError(alloc, e);
             };
 
@@ -839,7 +839,7 @@ pub struct RpcDispatcher {
             const bg = _.scope.nextGuid("browser", &guid_buf)?;
             const bnode = _.scope.register(bg, RpcObjectKind.Browser, node.guid, unsafe { @intFromPtr(bp) }, true) catch |e| {
                 bp.deinit();
-                _.allocator.destroy(bp);
+                unsafe { _.allocator.destroy(bp); }
                 return formatPlaywrightError(alloc, e);
             };
 
@@ -1078,7 +1078,7 @@ pub struct RpcDispatcher {
         if (std.mem.eql(u8, method, "tracingStop")) {
             const out_path = simdExtractJsonField(params, "path", true) orelse "";
             const zip_bytes = ctx.tracing().stop(out_path) catch |e| return formatPlaywrightError(alloc, e);
-            defer _.allocator.free(zip_bytes);
+            defer { unsafe { _.allocator.free(zip_bytes); } }
 
             let fields = aa.alloc(JsonField, 2) catch return PlaywrightError.OutOfMemory;
             fields[0] = JsonField{ key: "recording", value: JsonValue{ tag: .Bool, bool_val: false } };
@@ -1228,13 +1228,13 @@ pub struct RpcDispatcher {
                 return formatErrorJson(alloc, RpcErrorCode.InvalidParams, "Page.locator requires 'selector'");
             };
             const interned_sel = _.scope.intern(selector)?;
-            let loc_ptr = _.allocator.create(Locator) catch return PlaywrightError.OutOfMemory;
+            let loc_ptr = unsafe { _.allocator.create(Locator) } catch return PlaywrightError.OutOfMemory;
             loc_ptr.* = page.locator(interned_sel);
 
             let guid_buf: [64]u8 = undefined;
             const lg = _.scope.nextGuid("locator", &guid_buf)?;
             const lnode = _.scope.register(lg, RpcObjectKind.Locator, node.guid, unsafe { @intFromPtr(loc_ptr) }, true) catch |e| {
-                _.allocator.destroy(loc_ptr);
+                unsafe { _.allocator.destroy(loc_ptr); }
                 return formatPlaywrightError(alloc, e);
             };
 
@@ -1346,13 +1346,13 @@ pub struct RpcDispatcher {
                 return formatErrorJson(alloc, RpcErrorCode.InvalidParams, "Frame.locator requires 'selector'");
             };
             const interned_sel = _.scope.intern(selector)?;
-            let loc_ptr = _.allocator.create(Locator) catch return PlaywrightError.OutOfMemory;
+            let loc_ptr = unsafe { _.allocator.create(Locator) } catch return PlaywrightError.OutOfMemory;
             loc_ptr.* = frame.locator(interned_sel);
 
             let guid_buf: [64]u8 = undefined;
             const lg = _.scope.nextGuid("locator", &guid_buf)?;
             const lnode = _.scope.register(lg, RpcObjectKind.Locator, node.guid, unsafe { @intFromPtr(loc_ptr) }, true) catch |e| {
-                _.allocator.destroy(loc_ptr);
+                unsafe { _.allocator.destroy(loc_ptr); }
                 return formatPlaywrightError(alloc, e);
             };
 
@@ -1553,7 +1553,7 @@ pub struct RpcDispatcher {
         if (std.mem.eql(u8, method, "stop")) {
             const out_path = simdExtractJsonField(params, "path", true) orelse "";
             const zip_bytes = tr.stop(out_path) catch |e| return formatPlaywrightError(alloc, e);
-            defer _.allocator.free(zip_bytes);
+            defer { unsafe { _.allocator.free(zip_bytes); } }
 
             let fields = aa.alloc(JsonField, 2) catch return PlaywrightError.OutOfMemory;
             fields[0] = JsonField{ key: "recording", value: JsonValue{ tag: .Bool, bool_val: false } };

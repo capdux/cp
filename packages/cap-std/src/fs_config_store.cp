@@ -1,6 +1,8 @@
 // Capability-confined INI/properties configuration file parser, editor, and atomic writer
 // backed by `cap-std::fs::Dir`.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CapIoError } from "cap-primitives";
 import { Dir } from "./fs_dir.cp";
 import { atomicWriteFile } from "./fs_dir_ext.cp";
@@ -12,9 +14,9 @@ pub struct ConfigEntry {
     value: []u8;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.section);
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.section); }
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -85,7 +87,7 @@ pub struct CapConfigDoc {
     /// Load a configuration document from `rel_path` strictly beneath `dir`.
     pub static fn loadFromDir(allocator: std.mem.Allocator, dir: Dir, rel_path: []const u8): CapConfigDoc! {
         const text = try dir.readToString(rel_path);
-        defer allocator.free(text);
+        defer { unsafe { allocator.free(text); } }
         return CapConfigDoc.parse(allocator, text);
     }
 
@@ -96,19 +98,19 @@ pub struct CapConfigDoc {
             if (std.mem.eql(u8, _.entries.items[i].section, section) &&
                 std.mem.eql(u8, _.entries.items[i].key, key))
             {
-                const nv = try _.allocator.dupe(u8, value);
-                _.allocator.free(_.entries.items[i].value);
+                const nv = try unsafe { _.allocator.dupe(u8, value) };
+                unsafe { _.allocator.free(_.entries.items[i].value); }
                 _.entries.items[i].value = nv;
                 return;
             }
             i += 1;
         }
-        const s_dup = try _.allocator.dupe(u8, section);
-        errdefer _.allocator.free(s_dup);
-        const k_dup = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(k_dup);
-        const v_dup = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v_dup);
+        const s_dup = try unsafe { _.allocator.dupe(u8, section) };
+        errdefer { unsafe { _.allocator.free(s_dup); } }
+        const k_dup = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(k_dup); } }
+        const v_dup = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v_dup); } }
         try _.entries.append(_.allocator, .{
             .section = s_dup,
             .key = k_dup,
@@ -162,8 +164,7 @@ pub struct CapConfigDoc {
 
     /// Serialize this document back into INI text format.
     pub fn serializeAlloc(allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let last_section: []const u8 = "";
         let i: usize = 0;
@@ -171,28 +172,28 @@ pub struct CapConfigDoc {
             const e = _.entries.items[i];
             if (!std.mem.eql(u8, e.section, last_section)) {
                 if (out.items.len > 0) {
-                    try out.append(allocator, '\n');
+                    try out.appendByte('\n');
                 }
                 if (e.section.len > 0) {
-                    try out.append(allocator, '[');
-                    try out.appendSlice(allocator, e.section);
-                    try out.appendSlice(allocator, "]\n");
+                    try out.appendByte('[');
+                    try out.appendSlice(e.section);
+                    try out.appendSlice("]\n");
                 }
                 last_section = e.section;
             }
-            try out.appendSlice(allocator, e.key);
-            try out.appendSlice(allocator, " = ");
-            try out.appendSlice(allocator, e.value);
-            try out.append(allocator, '\n');
+            try out.appendSlice(e.key);
+            try out.appendSlice(" = ");
+            try out.appendSlice(e.value);
+            try out.appendByte('\n');
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Atomically persist this configuration document to `rel_path` inside `dir`.
     pub fn saveToDir(allocator: std.mem.Allocator, dir: Dir, rel_path: []const u8): void! {
         const text = try _.serializeAlloc(allocator);
-        defer allocator.free(text);
+        defer { unsafe { allocator.free(text); } }
         try atomicWriteFile(allocator, dir, rel_path, text);
     }
 

@@ -2,6 +2,8 @@
 // Mirrors crates.io/gix-filter/src/driver/{mod,init,apply,delayed,shutdown}.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Capabilities,
     ProcessStatus,
@@ -75,13 +77,13 @@ pub struct DelayedKey {
     rel_path: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.rel_path);
+        unsafe { alloc.free(_.rel_path); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !DelayedKey {
         return DelayedKey {
             driver_index: _.driver_index,
-            rel_path: try alloc.dupe(u8, _.rel_path),
+            rel_path: try unsafe { alloc.dupe(u8, _.rel_path) },
         };
     }
 }
@@ -98,7 +100,7 @@ pub union(enum) DriverApplyOutcome {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .unchanged => {},
-            .buffer => |b| alloc.free(b),
+            .buffer => |b| unsafe { alloc.free(b) },
             .delayed => |*k| k.deinit(alloc),
         }
     }
@@ -118,28 +120,27 @@ pub type DriverHandlerFn = *const fn (
 
 /// Substitute `%f` placeholders in a Git `clean` / `smudge` command template with POSIX single-quoted `rel_path`.
 pub fn substituteFileArg(alloc: std.mem.Allocator, cmd_template: []const u8, rel_path: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < cmd_template.len) {
         if (cmd_template[i] == '%' && i + 1 < cmd_template.len && cmd_template[i + 1] == 'f') {
-            try out.append(alloc, '\'');
+            try out.appendByte('\'');
             for (c of rel_path) {
                 if (c == '\'') {
-                    try out.appendSlice(alloc, "'\\''");
+                    try out.appendSlice("'\\''");
                 } else {
-                    try out.append(alloc, c);
+                    try out.appendByte(c);
                 }
             }
-            try out.append(alloc, '\'');
+            try out.appendByte('\'');
             i += 2;
         } else {
-            try out.append(alloc, cmd_template[i]);
+            try out.appendByte(cmd_template[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Entry stored in the delayed-blobs map for a running process driver.
@@ -150,8 +151,8 @@ pub struct DelayedBlobEntry {
     ready: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.rel_path);
-        alloc.free(_.payload);
+        unsafe { alloc.free(_.rel_path); }
+        unsafe { alloc.free(_.payload); }
     }
 }
 
@@ -166,8 +167,8 @@ pub struct RunningProcess {
     shutdown_called: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.driver_name);
-        alloc.free(_.command);
+        unsafe { alloc.free(_.driver_name); }
+        unsafe { alloc.free(_.command); }
     }
 }
 
@@ -231,8 +232,8 @@ pub struct DriverState {
         const cmd = driver.process orelse "";
         try _.processes.append(_.alloc, RunningProcess {
             driver_index: driver_idx,
-            driver_name: try _.alloc.dupe(u8, driver.name),
-            command: try _.alloc.dupe(u8, cmd),
+            driver_name: try unsafe { _.alloc.dupe(u8, driver.name) },
+            command: try unsafe { _.alloc.dupe(u8, cmd) },
             capabilities: negotiated,
             handshake_done: true,
             invocations: 0,
@@ -246,16 +247,16 @@ pub struct DriverState {
     pub fn completeDelayedBlob(*_, driver_index: usize, rel_path: []const u8, payload: []const u8): !void {
         for (*entry of _.delayed_blobs.items) {
             if (entry.driver_index == driver_index && std.mem.eql(u8, entry.rel_path, rel_path)) {
-                _.alloc.free(entry.payload);
-                entry.payload = try _.alloc.dupe(u8, payload);
+                unsafe { _.alloc.free(entry.payload); }
+                entry.payload = try unsafe { _.alloc.dupe(u8, payload) };
                 entry.ready = true;
                 return;
             }
         }
         try _.delayed_blobs.append(_.alloc, DelayedBlobEntry {
             driver_index: driver_index,
-            rel_path: try _.alloc.dupe(u8, rel_path),
-            payload: try _.alloc.dupe(u8, payload),
+            rel_path: try unsafe { _.alloc.dupe(u8, rel_path) },
+            payload: try unsafe { _.alloc.dupe(u8, payload) },
             ready: true,
         });
     }
@@ -264,12 +265,12 @@ pub struct DriverState {
     pub fn listAvailableBlobs(*_, driver_index: usize): !std.ArrayListUnmanaged([]u8) {
         let out = std.ArrayListUnmanaged([]u8).empty;
         errdefer {
-            for (p of out.items) _.alloc.free(p);
+            for (p of out.items) unsafe { _.alloc.free(p); }
             out.deinit(_.alloc);
         }
         for (entry of _.delayed_blobs.items) {
             if (entry.driver_index == driver_index && entry.ready) {
-                try out.append(_.alloc, try _.alloc.dupe(u8, entry.rel_path));
+                try out.append(_.alloc, try unsafe { _.alloc.dupe(u8, entry.rel_path) });
             }
         }
         return out;
@@ -282,7 +283,7 @@ pub struct DriverState {
             const entry = &_.delayed_blobs.items[i];
             if (entry.driver_index == key.driver_index && std.mem.eql(u8, entry.rel_path, key.rel_path)) {
                 if (!entry.ready) return null;
-                const payload = try _.alloc.dupe(u8, entry.payload);
+                const payload = try unsafe { _.alloc.dupe(u8, entry.payload) };
                 let removed = _.delayed_blobs.orderedRemove(i);
                 removed.deinit(_.alloc);
                 return payload;
@@ -337,7 +338,7 @@ pub struct DriverState {
             };
 
             if (res_bytes := res_opt) {
-                defer _.alloc.free(res_bytes);
+                defer { unsafe { _.alloc.free(res_bytes); } }
                 let resp_wire = std.ArrayListUnmanaged(u8).empty;
                 defer resp_wire.deinit(_.alloc);
                 try encodeProcessResponse(_.alloc, ProcessStatus.success, res_bytes, ProcessStatus.success, &.{}, &resp_wire);
@@ -348,19 +349,19 @@ pub struct DriverState {
                     if (driver.required) return error.DriverExecutionFailed;
                     return DriverApplyOutcome.unchanged;
                 }
-                return DriverApplyOutcome { .buffer = try _.alloc.dupe(u8, decoded_resp.payload) };
+                return DriverApplyOutcome { .buffer = try unsafe { _.alloc.dupe(u8, decoded_resp.payload) } };
             } else {
                 // Delayed response
                 try _.delayed_blobs.append(_.alloc, DelayedBlobEntry {
                     driver_index: driver_idx,
-                    rel_path: try _.alloc.dupe(u8, rel_path),
-                    payload: try _.alloc.dupe(u8, ""),
+                    rel_path: try unsafe { _.alloc.dupe(u8, rel_path) },
+                    payload: try unsafe { _.alloc.dupe(u8, "") },
                     ready: false,
                 });
                 return DriverApplyOutcome {
                     .delayed = DelayedKey {
                         driver_index: driver_idx,
-                        rel_path: try _.alloc.dupe(u8, rel_path),
+                        rel_path: try unsafe { _.alloc.dupe(u8, rel_path) },
                     },
                 };
             }
@@ -372,7 +373,7 @@ pub struct DriverState {
             .smudge => driver.smudge orelse return DriverApplyOutcome.unchanged,
         };
         const expanded_cmd = try substituteFileArg(_.alloc, tmpl, rel_path);
-        defer _.alloc.free(expanded_cmd);
+        defer { unsafe { _.alloc.free(expanded_cmd); } }
 
         if (_.handler == null) {
             if (driver.required) return error.DriverExecutionFailed;

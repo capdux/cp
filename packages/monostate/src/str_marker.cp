@@ -89,13 +89,13 @@ pub fn MustBeStr(comptime V: []const u8): type {
             errdefer quoted.deinit(allocator);
             try writeJsonQuotedStr(allocator, &quoted, V);
             const q = try quoted.toOwnedSlice(allocator);
-            defer allocator.free(q);
+            defer { unsafe { allocator.free(q); } }
             return std.fmt.allocPrint(allocator, "string {s}", .{q});
         }
 
         pub fn display(allocator: std.mem.Allocator): ([]u8)! {
             * = _;
-            return allocator.dupe(u8, V);
+            return unsafe { allocator.dupe(u8, V) };
         }
 
         pub fn debug(allocator: std.mem.Allocator): ([]u8)! {

@@ -22,7 +22,7 @@ pub fn formatStatusBadge(allocator: std.mem.Allocator, code: u16, use_colors: bo
         try yellow(allocator, code_str)
     else
         try red(allocator, code_str);
-    defer allocator.free(colored);
+    defer { unsafe { allocator.free(colored); } }
     return std.fmt.allocPrint(allocator, "[{s}]", .{colored});
 }
 
@@ -50,7 +50,7 @@ pub fn formatAccessLogLine(
     const dur_raw = std.fmt.bufPrint(&dur_buf, "({d:.2}ms)", .{duration_ms}) catch "(0.00ms)";
 
     const status_badge = try formatStatusBadge(allocator, status, use_colors);
-    defer allocator.free(status_badge);
+    defer { unsafe { allocator.free(status_badge); } }
 
     if (!use_colors) {
         return std.fmt.allocPrint(allocator, "{s} {s} {s} {s} {s}\n", .{
@@ -63,13 +63,13 @@ pub fn formatAccessLogLine(
     }
 
     const ts_c = try gray(allocator, ts_raw);
-    defer allocator.free(ts_c);
+    defer { unsafe { allocator.free(ts_c); } }
     const method_c = try bold(allocator, method);
-    defer allocator.free(method_c);
+    defer { unsafe { allocator.free(method_c); } }
     const url_c = try blue(allocator, url);
-    defer allocator.free(url_c);
+    defer { unsafe { allocator.free(url_c); } }
     const dur_c = try gray(allocator, dur_raw);
-    defer allocator.free(dur_c);
+    defer { unsafe { allocator.free(dur_c); } }
 
     return std.fmt.allocPrint(allocator, "{s} {s} {s} {s} {s}\n", .{
         ts_c,
@@ -126,7 +126,7 @@ pub struct AccessLogger {
             duration_ms,
             _.options.colors,
         );
-        defer allocator.free(line);
+        defer { unsafe { allocator.free(line); } }
         try _.emit(allocator, line);
     }
 

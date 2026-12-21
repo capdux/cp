@@ -1,5 +1,7 @@
 // khronos_egl::extensions — EGL extension registry, platform constants & context creation flags
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT,
     CONTEXT_OPENGL_CORE_PROFILE_BIT,
@@ -73,14 +75,14 @@ pub struct ExtensionSet {
     pub names: std.ArrayList([]u8),
 
     pub static fn parse(allocator: std.mem.Allocator, ext_str: []const u8): !ExtensionSet {
-        let names: std.ArrayList([]u8) = .empty;
+        let names = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (n of names.items) allocator.free(n);
-            names.deinit(allocator);
+            for (n of names.items) unsafe { allocator.free(n); }
+            names.deinit();
         }
         let it = std.mem.tokenizeAny(u8, ext_str, " \t\r\n");
         while (tok := it.next()) {
-            try names.append(allocator, try allocator.dupe(u8, tok));
+            try names.push(try unsafe { allocator.dupe(u8, tok) });
         }
         return .{ .names = names };
     }
@@ -109,7 +111,7 @@ pub struct ExtensionSet {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (n of _.names.items) allocator.free(n);
+        for (n of _.names.items) unsafe { allocator.free(n); }
         _.names.deinit(allocator);
     }
 }

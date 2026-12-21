@@ -1,5 +1,7 @@
 // On-disk Git index File wrapper (open/at/write/verifyIntegrity/verifyEntries & split-index dissolve) (crates.io/gix-index@0.59.0)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Kind as HashKind, ObjectId } from "gix-hash";
 import { TreeLookupFn } from "./extensions_tree.cp";
 import {
@@ -39,7 +41,7 @@ pub struct File {
     pub static fn fromState(alloc: std.mem.Allocator, state: State, target_path: []const u8): !File {
         return File{
             state: state,
-            file_path: try alloc.dupe(u8, target_path),
+            file_path: try unsafe { alloc.dupe(u8, target_path) },
             checksum_val: null,
         };
     }
@@ -47,7 +49,7 @@ pub struct File {
     /// Free all heap memory owned by this `File` (including its `State` and `path`).
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.state.deinit(alloc);
-        if (_.file_path.len > 0) alloc.free(_.file_path);
+        if (_.file_path.len > 0) unsafe { alloc.free(_.file_path); }
         _.file_path = emptyMutBytes();
     }
 
@@ -65,7 +67,7 @@ pub struct File {
         const zpath = alloc.dupeSentinel(u8, target_path, 0) catch {
             return fileErr(object_hash, IndexErrorKind.OutOfMemory, "Could not allocate index path");
         };
-        defer alloc.free(zpath);
+        defer { unsafe { alloc.free(zpath); } }
         const rc = std.posix.system.open(zpath.ptr, .{ .ACCMODE = .RDONLY }, @as(std.posix.mode_t, 0));
         if (rc < 0) {
             const kind = if (std.posix.errno(rc) == .NOENT) IndexErrorKind.NotFound else IndexErrorKind.IoError;
@@ -92,7 +94,7 @@ pub struct File {
         const decoded = decodeStateFromBytes(alloc, data, mtime, object_hash, options);
         if (!decoded.ok) return FileResult{ ok: false, file: emptyFile(object_hash), err: decoded.err };
 
-        const owned_path = alloc.dupe(u8, target_path) catch {
+        const owned_path = unsafe { alloc.dupe(u8, target_path) } catch {
             let st = decoded.state;
             st.deinit(alloc);
             return fileErr(object_hash, IndexErrorKind.OutOfMemory, "Could not allocate index path");
@@ -163,8 +165,8 @@ pub struct File {
 
     /// Update the path to which `write()` will persist this index.
     pub fn setPath(*_, alloc: std.mem.Allocator, new_path: []const u8): !void {
-        const dup = try alloc.dupe(u8, new_path);
-        if (_.file_path.len > 0) alloc.free(_.file_path);
+        const dup = try unsafe { alloc.dupe(u8, new_path) };
+        if (_.file_path.len > 0) unsafe { alloc.free(_.file_path); }
         _.file_path = dup;
     }
 
@@ -194,19 +196,18 @@ pub struct File {
         if (!wres.ok) return wres.err;
 
         // Build `<path>.lock` path.
-        let lock_path: std.ArrayList(u8) = .empty;
-        defer lock_path.deinit(alloc);
-        lock_path.appendSlice(alloc, _.file_path) catch {
+        let lock_path = OwnedBytes.init(alloc);
+        lock_path.appendSlice(_.file_path) catch {
             return IndexError.fail(IndexErrorKind.OutOfMemory, "Out of memory allocating lock path");
         };
-        lock_path.appendSlice(alloc, ".lock") catch {
+        lock_path.appendSlice(".lock") catch {
             return IndexError.fail(IndexErrorKind.OutOfMemory, "Out of memory allocating lock path");
         };
 
         const zlock = alloc.dupeSentinel(u8, lock_path.items, 0) catch {
             return IndexError.fail(IndexErrorKind.OutOfMemory, "Out of memory allocating lock path");
         };
-        defer alloc.free(zlock);
+        defer { unsafe { alloc.free(zlock); } }
         const lrc = std.posix.system.open(
             zlock.ptr,
             .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true },
@@ -242,7 +243,7 @@ pub struct File {
         const zpath = alloc.dupeSentinel(u8, _.file_path, 0) catch {
             return IndexError.fail(IndexErrorKind.OutOfMemory, "Out of memory allocating index path");
         };
-        defer alloc.free(zpath);
+        defer { unsafe { alloc.free(zpath); } }
         const rc = std.posix.system.open(zpath.ptr, .{ .ACCMODE = .RDONLY }, @as(std.posix.mode_t, 0));
         if (rc < 0) {
             return IndexError.fail(IndexErrorKind.IoError, "Could not open index file to verify integrity");
@@ -325,9 +326,9 @@ fn writeAllToFd(fd: std.posix.fd_t, data: []const u8): bool {
 
 fn renamePath(alloc: std.mem.Allocator, src: []const u8, dst: []const u8): bool {
     const zs = alloc.dupeSentinel(u8, src, 0) catch return false;
-    defer alloc.free(zs);
+    defer { unsafe { alloc.free(zs); } }
     const zd = alloc.dupeSentinel(u8, dst, 0) catch return false;
-    defer alloc.free(zd);
+    defer { unsafe { alloc.free(zd); } }
     return std.posix.system.rename(zs.ptr, zd.ptr) == 0;
 }
 
@@ -416,21 +417,20 @@ pub fn dissolveLinkInto(
     options: DecodeOptions,
 ): IndexError {
     // Construct `<parent>/sharedindex.<hex>` path.
-    let shared_path: std.ArrayList(u8) = .empty;
-    defer shared_path.deinit(alloc);
+    let shared_path = OwnedBytes.init(alloc);
 
     const slash_opt = rfindByte(split_index.file_path, '/');
     if (slash_opt != null) {
-        shared_path.appendSlice(alloc, split_index.file_path[0..slash_opt.? + 1]) catch {
+        shared_path.appendSlice(split_index.file_path[0..slash_opt.? + 1]) catch {
             return IndexError.fail(IndexErrorKind.OutOfMemory, "Out of memory building shared index path");
         };
     }
-    shared_path.appendSlice(alloc, "sharedindex.") catch {
+    shared_path.appendSlice("sharedindex.") catch {
         return IndexError.fail(IndexErrorKind.OutOfMemory, "Out of memory building shared index path");
     };
     let hex_buf: [64]u8 = @splat(0);
     const hex = link.shared_index_checksum.hexToBuf(&hex_buf);
-    shared_path.appendSlice(alloc, hex) catch {
+    shared_path.appendSlice(hex) catch {
         return IndexError.fail(IndexErrorKind.OutOfMemory, "Out of memory building shared index path");
     };
 

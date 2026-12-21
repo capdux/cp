@@ -65,7 +65,7 @@ pub struct BidiNetworkIntercept {
 
     pub fn deinit(*_) {
         for (id of _.active_ids.items) {
-            _.allocator.free(id);
+            unsafe { _.allocator.free(id); }
         }
         _.active_ids.deinit(_.allocator);
         _.active_ids = .empty;
@@ -161,9 +161,9 @@ pub struct BidiNetworkIntercept {
         const resp = _.session.sendCommand("network.addIntercept", pbuf[0..pos], &frame_buf)?;
         const intercept_id = BidiFrameScanner.extractField(resp.result_json, "intercept", true) orelse return BidiError.InvalidJson;
 
-        const duped = _.allocator.dupe(u8, intercept_id) catch return BidiError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, intercept_id) } catch return BidiError.OutOfMemory;
         _.active_ids.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return BidiError.OutOfMemory;
         };
         return duped;
@@ -183,7 +183,7 @@ pub struct BidiNetworkIntercept {
         let i: usize = 0;
         while (i < _.active_ids.items.len) {
             if (std.mem.eql(u8, _.active_ids.items[i], intercept_id)) {
-                _.allocator.free(_.active_ids.items[i]);
+                unsafe { _.allocator.free(_.active_ids.items[i]); }
                 * = _.active_ids.orderedRemove(i);
                 return;
             }

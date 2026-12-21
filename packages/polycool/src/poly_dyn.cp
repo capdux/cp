@@ -4,6 +4,8 @@
 // Horner/power evaluation, and recursive Yuksel root finding.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { differentSigns, isFiniteF64, absF64, maxF64 } from "./math.cp";
 import { Quadratic } from "./quadratic.cp";
 import { Cubic } from "./cubic.cp";
@@ -100,13 +102,12 @@ pub struct PolyDyn {
 
     /// Returns the derivative of this polynomial as a newly allocated `PolyDyn`.
     pub fn deriv(): PolyDyn! {
-        let list = std.ArrayListUnmanaged(f64).empty;
-        errdefer list.deinit(_.allocator);
+        let list = ManagedVec<f64>.init(_.allocator);
         if (_.coeffs.items.len > 1) {
-            try list.ensureTotalCapacity(_.allocator, _.coeffs.items.len - 1);
+            try list.reserve(_.coeffs.items.len - 1);
             let i: usize = 1;
             while (i < _.coeffs.items.len) {
-                try list.append(_.allocator, _.coeffs.items[i] * (i as f64));
+                try list.push(_.coeffs.items[i] * (i as f64));
                 i += 1;
             }
         }

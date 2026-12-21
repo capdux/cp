@@ -3,6 +3,8 @@ import { isSpace, isAlnum, strEq } from "cap:ascii";
 import { YupValue, printValue, createStandardPath } from "./value.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct LocaleParams {
     path: string = "",
     original_path: string = "",
@@ -203,10 +205,10 @@ pub fn setLocale(c: LocaleOverride) {
 
 fn lookupParam(allocator: std.mem.Allocator, key: string, params: LocaleParams): string! {
     let eff_path = if (params.label.len > 0) params.label else if (params.path.len > 0) params.path else "this";
-    if (strEq(key, "path")) return try allocator.dupe(u8, eff_path);
-    if (strEq(key, "originalPath")) return try allocator.dupe(u8, params.original_path);
-    if (strEq(key, "label")) return try allocator.dupe(u8, if (params.label.len > 0) params.label else "undefined");
-    if (strEq(key, "type")) return try allocator.dupe(u8, params.type_name);
+    if (strEq(key, "path")) return try unsafe { allocator.dupe(u8, eff_path) };
+    if (strEq(key, "originalPath")) return try unsafe { allocator.dupe(u8, params.original_path) };
+    if (strEq(key, "label")) return try unsafe { allocator.dupe(u8, if (params.label.len > 0) params.label else "undefined") };
+    if (strEq(key, "type")) return try unsafe { allocator.dupe(u8, params.type_name) };
     if (strEq(key, "value")) return try printValue(allocator, params.value, false);
     if (strEq(key, "originalValue")) return try printValue(allocator, params.original_value, false);
     if (strEq(key, "min")) return try printValue(allocator, params.min, false);
@@ -214,19 +216,19 @@ fn lookupParam(allocator: std.mem.Allocator, key: string, params: LocaleParams):
     if (strEq(key, "less")) return try printValue(allocator, params.less, false);
     if (strEq(key, "more")) return try printValue(allocator, params.more, false);
     if (strEq(key, "length")) return try printValue(allocator, params.length, false);
-    if (strEq(key, "values")) return try allocator.dupe(u8, params.values);
-    if (strEq(key, "regex")) return try allocator.dupe(u8, params.regex);
-    if (strEq(key, "unknown")) return try allocator.dupe(u8, params.unknown);
-    if (strEq(key, "properties")) return try allocator.dupe(u8, params.properties);
+    if (strEq(key, "values")) return try unsafe { allocator.dupe(u8, params.values) };
+    if (strEq(key, "regex")) return try unsafe { allocator.dupe(u8, params.regex) };
+    if (strEq(key, "unknown")) return try unsafe { allocator.dupe(u8, params.unknown) };
+    if (strEq(key, "properties")) return try unsafe { allocator.dupe(u8, params.properties) };
     if (strEq(key, "precision")) return try printValue(allocator, params.precision, false);
-    return try allocator.dupe(u8, "undefined");
+    return try unsafe { allocator.dupe(u8, "undefined") };
 }
 
 pub fn formatErrorMessage(allocator: std.mem.Allocator, tmpl: MessageTemplate, raw_params: LocaleParams): string! {
     let params = raw_params.copy();
     params.original_path = raw_params.path;
     if (f := tmpl.formatter) return try f(allocator, params);
-    let out = std.ArrayList(u8).empty;
+    let out = OwnedBytes.init(allocator);
     let s = tmpl.text;
     let i: usize = 0;
     while (i < s.len) {
@@ -238,15 +240,15 @@ pub fn formatErrorMessage(allocator: std.mem.Allocator, tmpl: MessageTemplate, r
             let k_end = j;
             while (j < s.len && isSpace(s[j])) j += 1;
             if (j < s.len && s[j] == '}' && k_end > k_start) {
-                try out.appendSlice(allocator, try lookupParam(allocator, s[k_start..k_end], params));
+                try out.appendSlice(try lookupParam(allocator, s[k_start..k_end], params));
                 i = j + 1;
                 continue;
             }
         }
-        try out.append(allocator, s[i]);
+        try out.appendByte(s[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct StandardIssue {
@@ -276,7 +278,7 @@ pub struct ValidationError {
     }
 
     static fn initSingle(allocator: std.mem.Allocator, msg: string, value: YupValue, field_path: string, err_type: string, params: LocaleParams?): ValidationFailure! {
-        let errs = try allocator.alloc(string, 1);
+        let errs = try unsafe { allocator.alloc(string, 1) };
         errs[0] = msg;
         return ValidationError{ message: msg, value: value, path: field_path, error_type: err_type, errors: errs, params: params };
     }

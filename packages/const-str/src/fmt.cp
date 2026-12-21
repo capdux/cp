@@ -1,6 +1,8 @@
 // Format string engine and string escaping utilities matching `const-str/__ctfe/fmt.rs` & `__proc/fmt.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeUtf8Char, encodeUtf8Char } from "./utf8.cp";
 import { isPrintable } from "./printable.cp";
 import { intToStrRadix, uintToStrRadix, boolToStr } from "./parse.cp";
@@ -139,8 +141,7 @@ fn parseAlignChar(c: u8): AlignMode {
 
 /// Formats a Rust-style template string with positional or indexed `{}` / `{0:04x}` placeholders (`const_str::format!`).
 pub fn formatArgs(allocator: std.mem.Allocator, template: []const u8, args: []const FormatArg): FormatError![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let next_auto: usize = 0;
     let i: usize = 0;
@@ -148,7 +149,7 @@ pub fn formatArgs(allocator: std.mem.Allocator, template: []const u8, args: []co
         const c = template[i];
         if (c == '{') {
             if (i + 1 < template.len and template[i + 1] == '{') {
-                out.append(allocator, '{') catch return FormatError.OutOfMemory;
+                out.appendByte('{') catch return FormatError.OutOfMemory;
                 i += 2;
                 continue;
             }
@@ -173,18 +174,18 @@ pub fn formatArgs(allocator: std.mem.Allocator, template: []const u8, args: []co
 
             const spec = try parseFormatSpec(spec_part);
             const rendered = try renderFormatArg(allocator, args[arg_idx], spec);
-            defer allocator.free(rendered);
-            out.appendSlice(allocator, rendered) catch return FormatError.OutOfMemory;
+            defer { unsafe { allocator.free(rendered); } }
+            out.appendSlice(rendered) catch return FormatError.OutOfMemory;
             i = close + 1;
         } else if (c == '}') {
             if (i + 1 < template.len and template[i + 1] == '}') {
-                out.append(allocator, '}') catch return FormatError.OutOfMemory;
+                out.appendByte('}') catch return FormatError.OutOfMemory;
                 i += 2;
                 continue;
             }
             return FormatError.UnmatchedBrace;
         } else {
-            out.append(allocator, c) catch return FormatError.OutOfMemory;
+            out.appendByte(c) catch return FormatError.OutOfMemory;
             i += 1;
         }
     }
@@ -199,11 +200,11 @@ fn renderFormatArg(allocator: std.mem.Allocator, arg: FormatArg, spec: FormatSpe
                 raw = quoteStr(allocator, s) catch return FormatError.OutOfMemory;
             } else {
                 const sliced = if (p := spec.precision) (if (p < s.len) s[0..p] else s) else s;
-                raw = allocator.dupe(u8, sliced) catch return FormatError.OutOfMemory;
+                raw = unsafe { allocator.dupe(u8, sliced) } catch return FormatError.OutOfMemory;
             }
         },
         .Bool => |b| {
-            raw = allocator.dupe(u8, boolToStr(b)) catch return FormatError.OutOfMemory;
+            raw = unsafe { allocator.dupe(u8, boolToStr(b)) } catch return FormatError.OutOfMemory;
         },
         .Char => |cp| {
             if (spec.kind == .Debug) {
@@ -211,7 +212,7 @@ fn renderFormatArg(allocator: std.mem.Allocator, arg: FormatArg, spec: FormatSpe
             } else {
                 let tmp: [4]u8 = undefined;
                 const n = encodeUtf8Char(cp, &tmp) catch 0;
-                raw = allocator.dupe(u8, tmp[0..n]) catch return FormatError.OutOfMemory;
+                raw = unsafe { allocator.dupe(u8, tmp[0..n]) } catch return FormatError.OutOfMemory;
             }
         },
         .Signed => |v| {
@@ -224,7 +225,7 @@ fn renderFormatArg(allocator: std.mem.Allocator, arg: FormatArg, spec: FormatSpe
             raw = std.fmt.allocPrint(allocator, "{d}", .{fv}) catch return FormatError.OutOfMemory;
         },
     }
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return applyPadding(allocator, raw, spec);
 }
 
@@ -238,7 +239,7 @@ fn formatInteger(allocator: std.mem.Allocator, val: i128, _unused: bool, spec: F
     };
     const upper = spec.kind == .UpperHex;
     const body = intToStrRadix(allocator, val, radix, upper) catch return FormatError.OutOfMemory;
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
     let prefix: []const u8 = "";
     if (spec.alternate) {
@@ -263,7 +264,7 @@ fn formatUnsigned(allocator: std.mem.Allocator, val: u128, spec: FormatSpec): Fo
     };
     const upper = spec.kind == .UpperHex;
     const body = uintToStrRadix(allocator, val, radix, upper) catch return FormatError.OutOfMemory;
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
     let prefix: []const u8 = "";
     if (spec.alternate) {
@@ -280,11 +281,11 @@ fn formatUnsigned(allocator: std.mem.Allocator, val: u128, spec: FormatSpec): Fo
 }
 
 fn applyPadding(allocator: std.mem.Allocator, text: []const u8, spec: FormatSpec): FormatError![]u8 {
-    const target_w = spec.width orelse return allocator.dupe(u8, text) catch return FormatError.OutOfMemory;
-    if (text.len >= target_w) return allocator.dupe(u8, text) catch return FormatError.OutOfMemory;
+    const target_w = spec.width orelse return unsafe { allocator.dupe(u8, text) } catch return FormatError.OutOfMemory;
+    if (text.len >= target_w) return unsafe { allocator.dupe(u8, text) } catch return FormatError.OutOfMemory;
 
     const pad = target_w - text.len;
-    let out = allocator.alloc(u8, target_w) catch return FormatError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, target_w) } catch return FormatError.OutOfMemory;
     const mode = if (spec.align_mode == .None) AlignMode.Left else spec.align_mode;
     switch (mode) {
         .Left, .None => {
@@ -328,8 +329,8 @@ pub fn escapeDebug(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Wraps `s` in double quotes and escapes special/non-printable characters.
 pub fn quoteStr(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const inner = try escapeDebug(allocator, s);
-    defer allocator.free(inner);
-    let out = try allocator.alloc(u8, inner.len + 2);
+    defer { unsafe { allocator.free(inner); } }
+    let out = try unsafe { allocator.alloc(u8, inner.len + 2) };
     out[0] = '"';
     @memcpy(out[1 .. 1 + inner.len], inner);
     out[inner.len + 1] = '"';

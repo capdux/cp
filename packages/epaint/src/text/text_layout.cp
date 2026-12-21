@@ -1,5 +1,7 @@
 // packages/epaint/src/text/text_layout.cp — Full rich-text layout engine: paragraphs, wrapping, alignment, justification, elision & mesh generation (epaint::text::text_layout)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Align,
     Pos2,
@@ -53,10 +55,10 @@ pub fn layout(alloc: std.mem.Allocator, fonts: *FontsImpl, job_in: LayoutJob): G
     }
 
     // 1. Split job text/sections into paragraphs & shape glyphs.
-    let paragraphs: std.ArrayListUnmanaged(Paragraph) = .empty;
+    let paragraphs = ManagedVec<Paragraph>.init(alloc);
     defer {
         for (*p of paragraphs.items) p.deinit(alloc);
-        paragraphs.deinit(alloc);
+        paragraphs.deinit();
     }
 
     if (galley.job.sections.items.len == 0) {
@@ -99,7 +101,7 @@ pub fn layout(alloc: std.mem.Allocator, fonts: *FontsImpl, job_in: LayoutJob): G
         while (cp := nextCodepoint(sec_text, &b_idx)) {
             if (cp == '\n' && galley.job.break_on_newline) {
                 current_para.ends_with_newline = true;
-                paragraphs.append(alloc, current_para)?;
+                paragraphs.push(current_para)?;
                 current_para = Paragraph{
                     glyphs: .empty,
                     ends_with_newline: false,
@@ -135,7 +137,7 @@ pub fn layout(alloc: std.mem.Allocator, fonts: *FontsImpl, job_in: LayoutJob): G
             })?;
         }
     }
-    paragraphs.append(alloc, current_para)?;
+    paragraphs.push(current_para)?;
 
     // 2. Wrap each paragraph into rows, apply alignment/justification/elision, and build row meshes.
     const max_width = galley.job.effectiveWrapWidth();

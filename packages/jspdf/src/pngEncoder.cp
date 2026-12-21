@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 PNG encoder, optimal scanline predictor selection, and PNG color/alpha/16-bit helpers (using cap:zlib).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { compressZlib, crc32 } from "cap:deflate";
 import { JsPdfError } from "./types.cp";
 import { applyPngScanlineFilter } from "./filters.cp";
@@ -44,7 +46,7 @@ pub fn selectBestPngFilter(
     bpp: usize,
 ): ![]u8 {
     let best_buf: ([]u8)? = null;
-    errdefer if (b := best_buf) alloc.free(b);
+    errdefer if (b := best_buf) unsafe { alloc.free(b); }
     let best_score: usize = std.math.maxInt(usize);
 
     let f: u8 = 0;
@@ -59,10 +61,10 @@ pub fn selectBestPngFilter(
         }
         if (score < best_score) {
             best_score = score;
-            if (old := best_buf) alloc.free(old);
+            if (old := best_buf) unsafe { alloc.free(old); }
             best_buf = candidate;
         } else {
-            alloc.free(candidate);
+            unsafe { alloc.free(candidate); }
         }
         f += 1;
     }
@@ -120,8 +122,7 @@ pub fn encodePng(
     try appendPngChunk(alloc, &out, "IHDR", &ihdr);
 
     // Build filtered scanlines
-    let raw_scanlines = std.ArrayListUnmanaged(u8).empty;
-    defer raw_scanlines.deinit(alloc);
+    let raw_scanlines = OwnedBytes.init(alloc);
 
     let y: usize = 0;
     while (y < height) {
@@ -129,17 +130,17 @@ pub fn encodePng(
         const prev: ([]const u8)? = if (y > 0) pixels[(y - 1) * stride .. y * stride] else null;
         if (use_optimal_filter) {
             const filtered = try selectBestPngFilter(alloc, line, prev, bpp);
-            defer alloc.free(filtered);
-            try raw_scanlines.appendSlice(alloc, filtered);
+            defer { unsafe { alloc.free(filtered); } }
+            try raw_scanlines.appendSlice(filtered);
         } else {
-            try raw_scanlines.append(alloc, 0);
-            try raw_scanlines.appendSlice(alloc, line);
+            try raw_scanlines.appendByte(0);
+            try raw_scanlines.appendSlice(line);
         }
         y += 1;
     }
 
     const compressed = compressZlib(alloc, raw_scanlines.items) catch return JsPdfError.CompressionFailed;
-    defer alloc.free(compressed);
+    defer { unsafe { alloc.free(compressed); } }
     try appendPngChunk(alloc, &out, "IDAT", compressed);
 
     // IEND chunk
@@ -150,7 +151,7 @@ pub fn encodePng(
 /// Downsample 16-bit big-endian PNG samples to 8-bit samples (matching jsPDF `convertUint16ArrayToUint8Array`).
 pub fn convert16BitTo8Bit(alloc: std.mem.Allocator, data_16be: []const u8): ![]u8 {
     const count = data_16be.len / 2;
-    let out = try alloc.alloc(u8, count);
+    let out = try unsafe { alloc.alloc(u8, count) };
     let i: usize = 0;
     while (i < count) {
         out[i] = data_16be[i * 2];

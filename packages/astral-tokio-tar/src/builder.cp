@@ -54,8 +54,8 @@ pub const Builder = struct {
     /// Appends a GNU LongName (`L`) extension header for paths exceeding 100 bytes.
     pub fn appendGnuLongName(*_, long_path: []const u8): !void {
         if (_.finished) return error.AlreadyFinished;
-        let payload = _.allocator.alloc(u8, long_path.len + 1)?;
-        defer _.allocator.free(payload);
+        let payload = unsafe { _.allocator.alloc(u8, long_path.len + 1) }?;
+        defer { unsafe { _.allocator.free(payload); } }
         @memcpy(payload[0..long_path.len], long_path);
         payload[long_path.len] = 0;
 
@@ -73,8 +73,8 @@ pub const Builder = struct {
     /// Appends a GNU LongLink (`K`) extension header for link targets exceeding 100 bytes.
     pub fn appendGnuLongLink(*_, long_target: []const u8): !void {
         if (_.finished) return error.AlreadyFinished;
-        let payload = _.allocator.alloc(u8, long_target.len + 1)?;
-        defer _.allocator.free(payload);
+        let payload = unsafe { _.allocator.alloc(u8, long_target.len + 1) }?;
+        defer { unsafe { _.allocator.free(payload); } }
         @memcpy(payload[0..long_target.len], long_target);
         payload[long_target.len] = 0;
 

@@ -84,7 +84,7 @@ pub struct DirEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.full_path.len > 0) {
-            alloc.free(_.full_path);
+            unsafe { alloc.free(_.full_path); }
             _.full_path = "";
         }
     }
@@ -102,7 +102,7 @@ pub struct ReadDir {
     pub static fn open(alloc: std.mem.Allocator, dir_path: []const u8): !ReadDir {
         const fd = try sysOpen(dir_path, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);
         errdefer sysClose(fd);
-        const dup_path = try alloc.dupe(u8, dir_path);
+        const dup_path = try unsafe { alloc.dupe(u8, dir_path) };
         return ReadDir {
             fd: fd,
             is_open: true,
@@ -182,7 +182,7 @@ pub struct ReadDir {
             _.is_open = false;
         }
         if (_.dir_path.len > 0) {
-            alloc.free(_.dir_path);
+            unsafe { alloc.free(_.dir_path); }
             _.dir_path = "";
         }
     }

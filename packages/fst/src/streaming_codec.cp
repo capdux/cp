@@ -47,7 +47,7 @@ pub struct FstArchiveBuilder {
     pub fn deinit(*_) {
         _.payload.deinit(_.alloc);
         for (i of 0.._.names.items.len) {
-            _.alloc.free(_.names.items[i]);
+            unsafe { _.alloc.free(_.names.items[i]); }
         }
         _.names.deinit(_.alloc);
         _.offsets.deinit(_.alloc);
@@ -57,8 +57,8 @@ pub struct FstArchiveBuilder {
 
     /// Appends a named `RawFst` into the archive payload.
     pub fn addFst(*_, name: []const u8, fst: RawFst): !void {
-        const dup_name = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(dup_name);
+        const dup_name = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(dup_name); } }
 
         const off = _.payload.items.len;
         const bytes = fst.asBytes();

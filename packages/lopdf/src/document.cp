@@ -1,6 +1,8 @@
 // PDF Document, Writer, DateTime, ToUnicode CMap, and Bookmarks/Outlines
 // Ported from crates.io/lopdf@0.48.0 src/{document,writer,creator,datetime,encodings/cmap,bookmarks,outlines,toc}.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { PdfErr, ObjectId, Object, ObjectKind, Dictionary, Stream } from "./object.cp";
 import { Xref, XrefEntry, XrefType } from "./xref.cp";
 import { Operation, Content, writeInlineObject } from "./content.cp";
@@ -23,7 +25,7 @@ pub struct Document {
     pub static fn withVersion(alloc: std.mem.Allocator, version: string): !Document {
         return Document{
             alloc: alloc,
-            version: alloc.dupe(u8, version)?,
+            version: unsafe { alloc.dupe(u8, version) }?,
             trailer: Dictionary.init(alloc),
             reference_table: Xref.init(alloc, 0, .CrossReferenceTable),
             objects: std.AutoHashMapUnmanaged(u64, Object).empty,
@@ -37,7 +39,7 @@ pub struct Document {
 
     pub fn deinit(*_) {
         if (_.version.len > 0) {
-            _.alloc.free(_.version);
+            unsafe { _.alloc.free(_.version); }
         }
         _.trailer.deinit();
         _.reference_table.deinit();
@@ -90,11 +92,10 @@ pub struct Document {
         out.appendSlice(alloc, "\n%\xe2\xe3\xcf\xd3\n")?;
 
         // 2. Collect and sort object IDs
-        let ids = std.ArrayListUnmanaged(ObjectId).empty;
-        defer ids.deinit(alloc);
+        let ids = ManagedVec<ObjectId>.init(alloc);
         let it = _.objects.keyIterator();
         while (k := it.next()) {
-            ids.append(alloc, ObjectId.unpack(k.*))?;
+            ids.push(ObjectId.unpack(k.*))?;
         }
         // Simple insertion sort by object number
         let i: usize = 1;
@@ -243,7 +244,7 @@ pub struct Document {
         let raw_bytes: []const u8 = st.content;
         let decompressed: ([]u8)? = null;
         defer {
-            if (dc := decompressed) { alloc.free(dc); }
+            if (dc := decompressed) { unsafe { alloc.free(dc); } }
         }
         if (fname := st.dict.getName("Filter") catch null) {
             if (std.mem.eql(u8, fname, "FlateDecode")) {
@@ -305,7 +306,7 @@ pub struct PdfDateTime {
             std.fmt.bufPrint(&buf, "D:{d:0>4}{d:0>2}{d:0>2}{d:0>2}{d:0>2}{d:0>2}{c}{d:0>2}'{d:0>2}'", .{
                 _.year, _.month, _.day, _.hour, _.minute, _.second, _.tz_sign, _.tz_hour, _.tz_minute,
             }) catch return PdfErr.OutOfMemory;
-        return alloc.dupe(u8, s);
+        return unsafe { alloc.dupe(u8, s) };
     }
 }
 

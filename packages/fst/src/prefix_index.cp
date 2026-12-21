@@ -1,5 +1,7 @@
 // Autocomplete top-K weighted prefix search and order-statistic queries (floor/ceil/kth/rank).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { RawFst } from "./raw_fst.cp";
 import { FstMap } from "./map.cp";
 import { Automaton, LevenshteinAutomaton } from "./automaton.cp";
@@ -11,16 +13,16 @@ pub struct TopKEntry {
     pub score: u64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
+        unsafe { alloc.free(_.key); }
     }
 }
 
 /// Frees a slice of `TopKEntry` returned by `topKByPrefix` or `topKByLevenshtein`.
 pub fn freeTopK(alloc: std.mem.Allocator, entries: []TopKEntry) {
     for (i of 0..entries.len) {
-        alloc.free(entries[i].key);
+        unsafe { alloc.free(entries[i].key); }
     }
-    alloc.free(entries);
+    unsafe { alloc.free(entries); }
 }
 
 fn insertTopK(
@@ -34,11 +36,11 @@ fn insertTopK(
     if (list.items.len == k && score <= list.items[k - 1].score) {
         return;
     }
-    const dup = try alloc.dupe(u8, key);
-    errdefer alloc.free(dup);
+    const dup = try unsafe { alloc.dupe(u8, key) };
+    errdefer { unsafe { alloc.free(dup); } }
 
     if (list.items.len == k) {
-        alloc.free(list.items[k - 1].key);
+        unsafe { alloc.free(list.items[k - 1].key); }
         list.items[k - 1] = TopKEntry { key: dup, score: score };
     } else {
         try list.append(alloc, TopKEntry { key: dup, score: score });
@@ -64,7 +66,7 @@ pub fn topKByPrefix(alloc: std.mem.Allocator, map: FstMap, prefix: []const u8, k
     let list: std.ArrayListUnmanaged(TopKEntry) = .empty;
     errdefer {
         for (i of 0..list.items.len) {
-            alloc.free(list.items[i].key);
+            unsafe { alloc.free(list.items[i].key); }
         }
         list.deinit(alloc);
     }
@@ -89,7 +91,7 @@ pub fn topKByLevenshtein(
     let list: std.ArrayListUnmanaged(TopKEntry) = .empty;
     errdefer {
         for (i of 0..list.items.len) {
-            alloc.free(list.items[i].key);
+            unsafe { alloc.free(list.items[i].key); }
         }
         list.deinit(alloc);
     }
@@ -106,23 +108,22 @@ pub fn ceilKey(alloc: std.mem.Allocator, fst: RawFst, target: []const u8): !([]u
     let st = try fst.range().ge(target).intoStream(alloc);
     defer st.deinit();
     const item = (try st.next()) orelse return null;
-    return try alloc.dupe(u8, item.key);
+    return try unsafe { alloc.dupe(u8, item.key) };
 }
 
 /// Returns the largest key in `fst` that is `<= target` (floor query), or `null` if none exists.
 pub fn floorKey(alloc: std.mem.Allocator, fst: RawFst, target: []const u8): !([]u8)? {
     let st = try fst.range().le(target).intoStream(alloc);
     defer st.deinit();
-    let last: std.ArrayListUnmanaged(u8) = .empty;
-    defer last.deinit(alloc);
+    let last = OwnedBytes.init(alloc);
     let found = false;
     while (item := try st.next()) {
         last.clearRetainingCapacity();
-        try last.appendSlice(alloc, item.key);
+        try last.appendSlice(item.key);
         found = true;
     }
     if (!found) return null;
-    return try last.toOwnedSlice(alloc);
+    return try last.toOwnedSlice();
 }
 
 fn memoCountSubtree(
@@ -171,14 +172,13 @@ pub fn kthKey(alloc: std.mem.Allocator, fst: RawFst, k_in: usize): !([]u8)? {
     let memo: std.AutoHashMapUnmanaged(CompiledAddr, usize) = .empty;
     defer memo.deinit(alloc);
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let cur = fst.root();
     let rem = k_in;
     while (true) {
         if (cur.isFinal()) {
-            if (rem == 0) return try out.toOwnedSlice(alloc);
+            if (rem == 0) return try out.toOwnedSlice();
             rem -= 1;
         }
         let moved = false;
@@ -186,7 +186,7 @@ pub fn kthKey(alloc: std.mem.Allocator, fst: RawFst, k_in: usize): !([]u8)? {
         while (i < cur.len()) : (i += 1) {
             const sub = try memoCountSubtree(fst, cur.transitionAddr(i), &memo, alloc);
             if (rem < sub) {
-                try out.append(alloc, cur.transitionInput(i));
+                try out.appendByte(cur.transitionInput(i));
                 cur = fst.node(cur.transitionAddr(i));
                 moved = true;
                 break;

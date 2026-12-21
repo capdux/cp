@@ -2,6 +2,8 @@
 // Ported 1:1 from Rust `tls_codec` 0.5.0 (`src/lib.rs`).
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Upper bound on an up-front allocation sized from an untrusted length hint, so
 /// that a bogus (large) length field can't trigger a huge allocation before any
 /// data is read.
@@ -266,14 +268,14 @@ pub fn readBytesBounded(alloc: std.mem.Allocator, reader: *ByteReader, len: usiz
     }
 
     const init_cap = if (len < MAX_PREALLOC) len else MAX_PREALLOC;
-    let result: std.ArrayList(u8) = .empty;
-    result.ensureTotalCapacity(alloc, init_cap) catch {
+    let result = OwnedBytes.init(alloc);
+    result.reserve(init_cap) catch {
         return BytesResult { err: TlsError { DecodingError: "out of memory" } };
     };
 
     const chunk = reader.data[reader.pos..(reader.pos + len)];
-    result.appendSlice(alloc, chunk) catch {
-        result.deinit(alloc);
+    result.appendSlice(chunk) catch {
+        result.deinit();
         return BytesResult { err: TlsError { DecodingError: "out of memory" } };
     };
     reader.pos += len;
@@ -371,9 +373,9 @@ pub struct U24 {
 
     /// Serialize this `U24` into a newly allocated byte list.
     pub fn tlsSerializeBytes(alloc: std.mem.Allocator): BytesResult {
-        let out: std.ArrayList(u8) = .empty;
-        out.appendSlice(alloc, &_.bytes) catch {
-            out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice(&_.bytes) catch {
+            out.deinit();
             return BytesResult { err: TlsError { EncodingError: "out of memory" } };
         };
         return BytesResult { ok: out };

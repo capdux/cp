@@ -1,5 +1,7 @@
 // Source: npm/lodash.get@4.4.2 (https://github.com/lodash/lodash, MIT) | Upstream LOC: 931 -> CP LOC: 877 (94.2%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlnum, isDigit, strEq } from "cap:ascii";
 
 /// Used as the `TypeError` message for "Functions" methods.
@@ -99,7 +101,7 @@ pub struct Value {
 
     /// Allocates a new heap `Value` initialized to `val`.
     pub static fn create(allocator: std.mem.Allocator, val: Value): !*Value {
-        let ptr = try allocator.create(Value);
+        let ptr = try unsafe { allocator.create(Value) };
         ptr.* = val;
         return ptr;
     }
@@ -110,14 +112,14 @@ pub struct Value {
             let i: usize = 0;
             while (i < _.items.items.len) : (i += 1) {
                 _.items.items[i].deinit(allocator);
-                allocator.destroy(_.items.items[i]);
+                unsafe { allocator.destroy(_.items.items[i]); }
             }
             _.items.deinit(allocator);
         } else if (_.kind == ValueKind.object_val) {
             let i: usize = 0;
             while (i < _.entries.items.len) : (i += 1) {
                 _.entries.items[i].value.deinit(allocator);
-                allocator.destroy(_.entries.items[i].value);
+                unsafe { allocator.destroy(_.entries.items[i].value); }
             }
             _.entries.deinit(allocator);
         }
@@ -276,31 +278,31 @@ pub fn isNegativeZero(n: f64): bool {
 /// The base implementation of `_.toString` preserving `-0` (`baseToString`).
 pub fn baseToString(allocator: std.mem.Allocator, val: Value): ![]u8 {
     return switch (val.kind) {
-        .string_val => try allocator.dupe(u8, val.str_val),
+        .string_val => try unsafe { allocator.dupe(u8, val.str_val) },
         .symbol_val => try std.fmt.allocPrint(allocator, "Symbol({s})", .{ val.str_val }),
         .number_val => {
             if (isNegativeZero(val.num_val)) {
-                return try allocator.dupe(u8, "-0");
+                return try unsafe { allocator.dupe(u8, "-0") };
             }
             if (std.math.isNan(val.num_val)) {
-                return try allocator.dupe(u8, "NaN");
+                return try unsafe { allocator.dupe(u8, "NaN") };
             }
             if (std.math.isInf(val.num_val)) {
-                return try allocator.dupe(u8, if (val.num_val < 0.0) "-Infinity" else "Infinity");
+                return try unsafe { allocator.dupe(u8, if (val.num_val < 0.0) "-Infinity" else "Infinity") };
             }
             return try std.fmt.allocPrint(allocator, "{d}", .{ val.num_val });
         },
-        .boolean_val => try allocator.dupe(u8, if (val.bool_val) "true" else "false"),
-        .null_val => try allocator.dupe(u8, "null"),
-        .undefined_val => try allocator.dupe(u8, "undefined"),
-        else => try allocator.dupe(u8, objectToString(val)),
+        .boolean_val => try unsafe { allocator.dupe(u8, if (val.bool_val) "true" else "false") },
+        .null_val => try unsafe { allocator.dupe(u8, "null") },
+        .undefined_val => try unsafe { allocator.dupe(u8, "undefined") },
+        else => try unsafe { allocator.dupe(u8, objectToString(val)) },
     };
 }
 
 /// Converts `val` to a string (`null` and `undefined` return `""`, `-0` returns `"-0"`).
 pub fn toString(allocator: std.mem.Allocator, val: Value): ![]u8 {
     if (val.kind == ValueKind.null_val || val.kind == ValueKind.undefined_val) {
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
     return try baseToString(allocator, val);
 }
@@ -308,7 +310,7 @@ pub fn toString(allocator: std.mem.Allocator, val: Value): ![]u8 {
 /// Converts a `Value` to a property key string, preserving `-0` (`toKey`).
 pub fn toKey(allocator: std.mem.Allocator, val: Value): ![]u8 {
     if (val.kind == ValueKind.string_val || val.kind == ValueKind.symbol_val) {
-        return try allocator.dupe(u8, val.str_val);
+        return try unsafe { allocator.dupe(u8, val.str_val) };
     }
     return try baseToString(allocator, val);
 }
@@ -336,24 +338,24 @@ pub fn assocIndexOf(entries: []const ListCacheEntry, key: []const u8): usize? {
 fn freeSegments(allocator: std.mem.Allocator, segs: [][]u8) {
     let i: usize = 0;
     while (i < segs.len) : (i += 1) {
-        allocator.free(segs[i]);
+        unsafe { allocator.free(segs[i]); }
     }
-    allocator.free(segs);
+    unsafe { allocator.free(segs); }
 }
 
 fn cloneSegments(allocator: std.mem.Allocator, segs: []const []const u8): ![][]u8 {
-    let out = try allocator.alloc([]u8, segs.len);
+    let out = try unsafe { allocator.alloc([]u8, segs.len) };
     let filled: usize = 0;
     errdefer {
         let k: usize = 0;
         while (k < filled) : (k += 1) {
-            allocator.free(out[k]);
+            unsafe { allocator.free(out[k]); }
         }
-        allocator.free(out);
+        unsafe { allocator.free(out); }
     }
     let i: usize = 0;
     while (i < segs.len) : (i += 1) {
-        out[i] = try allocator.dupe(u8, segs[i]);
+        out[i] = try unsafe { allocator.dupe(u8, segs[i]) };
         filled += 1;
     }
     return out;
@@ -370,7 +372,7 @@ pub struct HashCache {
     pub fn clear(*_, allocator: std.mem.Allocator) {
         let it = _.map.iterator();
         while (entry := it.next()) {
-            allocator.free(entry.key_ptr.*);
+            unsafe { allocator.free(entry.key_ptr.*); }
             freeSegments(allocator, entry.value_ptr.*);
         }
         _.map.clearRetainingCapacity();
@@ -395,14 +397,14 @@ pub struct HashCache {
             existing.* = segs;
             return;
         }
-        const key_copy = try allocator.dupe(u8, key);
-        errdefer allocator.free(key_copy);
+        const key_copy = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(key_copy); } }
         try _.map.put(allocator, key_copy, segs);
     }
 
     pub fn del(*_, allocator: std.mem.Allocator, key: []const u8): bool {
         if (kv := _.map.fetchRemove(key)) {
-            allocator.free(kv.key);
+            unsafe { allocator.free(kv.key); }
             freeSegments(allocator, kv.value);
             return true;
         }
@@ -421,7 +423,7 @@ pub struct ListCache {
     pub fn clear(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.data.items.len) : (i += 1) {
-            allocator.free(_.data.items[i].key);
+            unsafe { allocator.free(_.data.items[i].key); }
             freeSegments(allocator, _.data.items[i].segments);
         }
         _.data.clearRetainingCapacity();
@@ -447,15 +449,15 @@ pub struct ListCache {
             _.data.items[idx].segments = segs;
             return;
         }
-        const key_copy = try allocator.dupe(u8, key);
-        errdefer allocator.free(key_copy);
+        const key_copy = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(key_copy); } }
         try _.data.append(allocator, ListCacheEntry { key: key_copy, segments: segs });
     }
 
     pub fn del(*_, allocator: std.mem.Allocator, key: []const u8): bool {
         const idx = assocIndexOf(_.data.items, key) orelse return false;
         const removed = _.data.orderedRemove(idx);
-        allocator.free(removed.key);
+        unsafe { allocator.free(removed.key); }
         freeSegments(allocator, removed.segments);
         return true;
     }
@@ -571,23 +573,22 @@ pub fn isKey(path: []const u8, object: (*const Value)?): bool {
 
 /// Unescapes backslashes inside quoted bracket keys matching `reEscapeChar` (`/\\(\\)?/g` -> `$1`).
 fn unescapeQuoted(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < raw.len) {
         if (raw[i] == '\\') {
             if (i + 1 < raw.len && raw[i + 1] == '\\') {
-                try out.append(allocator, '\\');
+                try out.appendByte('\\');
                 i += 2;
             } else {
                 i += 1;
             }
         } else {
-            try out.append(allocator, raw[i]);
+            try out.appendByte(raw[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Checks if `raw` matches a numeric bracket index `/^-?\d+(?:\.\d+)?$/`.
@@ -626,7 +627,7 @@ pub fn stringToPath(allocator: std.mem.Allocator, input: []const u8): ![][]u8 {
     errdefer {
         let k: usize = 0;
         while (k < result.items.len) : (k += 1) {
-            allocator.free(result.items[k]);
+            unsafe { allocator.free(result.items[k]); }
         }
         result.deinit(allocator);
     }
@@ -637,7 +638,7 @@ pub fn stringToPath(allocator: std.mem.Allocator, input: []const u8): ![][]u8 {
 
     // Leading dot: `if (reLeadingDot.test(string)) result.push('');`
     if (input[0] == '.') {
-        try result.append(allocator, try allocator.dupe(u8, ""));
+        try result.append(allocator, try unsafe { allocator.dupe(u8, "") });
     }
 
     let i: usize = 0;
@@ -648,11 +649,11 @@ pub fn stringToPath(allocator: std.mem.Allocator, input: []const u8): ![][]u8 {
             // Check lookahead: `(?=(?:\.|\[\])(?:\.|\[\]|$))`
             const next = i + 1;
             if (next == input.len) {
-                try result.append(allocator, try allocator.dupe(u8, ""));
+                try result.append(allocator, try unsafe { allocator.dupe(u8, "") });
             } else if (input[next] == '.') {
-                try result.append(allocator, try allocator.dupe(u8, ""));
+                try result.append(allocator, try unsafe { allocator.dupe(u8, "") });
             } else if (next + 1 < input.len && input[next] == '[' && input[next + 1] == ']') {
-                try result.append(allocator, try allocator.dupe(u8, ""));
+                try result.append(allocator, try unsafe { allocator.dupe(u8, "") });
             }
             i += 1;
             continue;
@@ -665,7 +666,7 @@ pub fn stringToPath(allocator: std.mem.Allocator, input: []const u8): ![][]u8 {
                 if (after == input.len || input[after] == '.' ||
                     (after + 1 < input.len && input[after] == '[' && input[after + 1] == ']'))
                 {
-                    try result.append(allocator, try allocator.dupe(u8, ""));
+                    try result.append(allocator, try unsafe { allocator.dupe(u8, "") });
                 }
                 i += 2;
                 continue;
@@ -701,13 +702,13 @@ pub fn stringToPath(allocator: std.mem.Allocator, input: []const u8): ![][]u8 {
             if (j < input.len && input[j] == ']') {
                 const inner = input[i + 1 .. j];
                 if (isNumericBracketToken(inner)) {
-                    try result.append(allocator, try allocator.dupe(u8, inner));
+                    try result.append(allocator, try unsafe { allocator.dupe(u8, inner) });
                     i = j + 1;
                     continue;
                 }
                 // Non-numeric unquoted bracket: lodash matches inner segment via `[^.[\]]+`
                 if (inner.len > 0) {
-                    try result.append(allocator, try allocator.dupe(u8, inner));
+                    try result.append(allocator, try unsafe { allocator.dupe(u8, inner) });
                 }
                 i = j + 1;
                 continue;
@@ -727,7 +728,7 @@ pub fn stringToPath(allocator: std.mem.Allocator, input: []const u8): ![][]u8 {
         const start = i;
         while (i < input.len && input[i] != '.' && input[i] != '[' && input[i] != ']') : (i += 1) {}
         if (i > start) {
-            try result.append(allocator, try allocator.dupe(u8, input[start..i]));
+            try result.append(allocator, try unsafe { allocator.dupe(u8, input[start..i]) });
         }
     }
 
@@ -809,8 +810,8 @@ pub fn baseGet(
     const segs = try stringToPath(allocator, path);
     defer freeSegments(allocator, segs);
 
-    let views = try allocator.alloc([]const u8, segs.len);
-    defer allocator.free(views);
+    let views = try unsafe { allocator.alloc([]const u8, segs.len) };
+    defer { unsafe { allocator.free(views); } }
     let i: usize = 0;
     while (i < segs.len) : (i += 1) {
         views[i] = segs[i];
@@ -867,8 +868,8 @@ pub fn getWithCache(
         return getByPath(object, &single, default_value);
     }
     const segs = try cache.resolve(allocator, path);
-    let views = try allocator.alloc([]const u8, segs.len);
-    defer allocator.free(views);
+    let views = try unsafe { allocator.alloc([]const u8, segs.len) };
+    defer { unsafe { allocator.free(views); } }
     let i: usize = 0;
     while (i < segs.len) : (i += 1) {
         views[i] = segs[i];

@@ -1,6 +1,8 @@
 // Source: npm/component-emitter@2.0.0 (https://github.com/sindresorhus/component-emitter, MIT) | Upstream LOC: 106 -> CP LOC: 123 (116.0%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub type ListenerFn = *const fn (*anyopaque?, []const u8) void;
 
 pub struct ListenerEntry {
@@ -40,14 +42,14 @@ pub struct Emitter {
 
     fn clearAll(*_) {
         for (i of 0.._.buckets.items.len) {
-            _.allocator.free(_.buckets.items[i].event);
+            unsafe { _.allocator.free(_.buckets.items[i].event); }
             _.buckets.items[i].callbacks.deinit(_.allocator);
         }
         _.buckets.clearRetainingCapacity();
     }
 
     fn removeBucketAt(*_, idx: usize) {
-        _.allocator.free(_.buckets.items[idx].event);
+        unsafe { _.allocator.free(_.buckets.items[idx].event); }
         _.buckets.items[idx].callbacks.deinit(_.allocator);
         * = _.buckets.orderedRemove(idx);
     }
@@ -58,11 +60,10 @@ pub struct Emitter {
             try _.buckets.items[idx].callbacks.append(_.allocator, entry);
             return _;
         }
-        const owned_name = try _.allocator.dupe(u8, event);
-        errdefer _.allocator.free(owned_name);
-        let list: std.ArrayListUnmanaged(ListenerEntry) = .empty;
-        errdefer list.deinit(_.allocator);
-        try list.append(_.allocator, entry);
+        const owned_name = try unsafe { _.allocator.dupe(u8, event) };
+        errdefer { unsafe { _.allocator.free(owned_name); } }
+        let list = ManagedVec<ListenerEntry>.init(_.allocator);
+        try list.push(entry);
         try _.buckets.append(_.allocator, EventBucket{ .event = owned_name, .callbacks = list });
         return _;
     }
@@ -94,8 +95,8 @@ pub struct Emitter {
 
     pub fn emit(*_, event: []const u8, payload: []const u8) -> !*Emitter {
         const idx = _.findBucketIndex(event) ?? return _;
-        const snapshot = try _.allocator.dupe(ListenerEntry, _.buckets.items[idx].callbacks.items);
-        defer _.allocator.free(snapshot);
+        const snapshot = try unsafe { _.allocator.dupe(ListenerEntry, _.buckets.items[idx].callbacks.items) };
+        defer { unsafe { _.allocator.free(snapshot); } }
         for (entry of snapshot) {
             if (entry.is_once) * = _.off(event, entry.callback);
             entry.callback(entry.ctx, payload);

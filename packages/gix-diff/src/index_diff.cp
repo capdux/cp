@@ -27,7 +27,7 @@ pub struct IndexEntry {
     pub flags: u32,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
     }
 
     pub fn isIntentToAdd(): bool {
@@ -65,8 +65,8 @@ pub struct IndexState {
         mode: EntryMode,
         stat_size: u32,
     ): !void {
-        const dup = try alloc.dupe(u8, path);
-        errdefer alloc.free(dup);
+        const dup = try unsafe { alloc.dupe(u8, path) };
+        errdefer { unsafe { alloc.free(dup); } }
         try _.entries.append(alloc, IndexEntry {
             path: dup,
             id: id,
@@ -224,7 +224,7 @@ pub fn diffIndices(
                 } else {
                     try out_changes.append(alloc, EmittedChange {
                         kind: EmittedChangeKind.Deletion,
-                        location: try alloc.dupe(u8, le.path),
+                        location: try unsafe { alloc.dupe(u8, le.path) },
                         entry_mode: le.mode,
                         id: le.id,
                         source_location: null,
@@ -241,7 +241,7 @@ pub fn diffIndices(
                 } else {
                     try out_changes.append(alloc, EmittedChange {
                         kind: EmittedChangeKind.Addition,
-                        location: try alloc.dupe(u8, re.path),
+                        location: try unsafe { alloc.dupe(u8, re.path) },
                         entry_mode: re.mode,
                         id: re.id,
                         source_location: null,
@@ -260,7 +260,7 @@ pub fn diffIndices(
                     } else {
                         try out_changes.append(alloc, EmittedChange {
                             kind: EmittedChangeKind.Modification,
-                            location: try alloc.dupe(u8, re.path),
+                            location: try unsafe { alloc.dupe(u8, re.path) },
                             entry_mode: re.mode,
                             id: re.id,
                             source_location: null,
@@ -283,7 +283,7 @@ pub fn diffIndices(
             } else {
                 try out_changes.append(alloc, EmittedChange {
                     kind: EmittedChangeKind.Deletion,
-                    location: try alloc.dupe(u8, le.path),
+                    location: try unsafe { alloc.dupe(u8, le.path) },
                     entry_mode: le.mode,
                     id: le.id,
                     source_location: null,
@@ -301,7 +301,7 @@ pub fn diffIndices(
             } else {
                 try out_changes.append(alloc, EmittedChange {
                     kind: EmittedChangeKind.Addition,
-                    location: try alloc.dupe(u8, re.path),
+                    location: try unsafe { alloc.dupe(u8, re.path) },
                     entry_mode: re.mode,
                     id: re.id,
                     source_location: null,

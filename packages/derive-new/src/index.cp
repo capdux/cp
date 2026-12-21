@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const DeriveNewError = error{
     UnionNotSupported,
     EmptyEnum,
@@ -54,15 +56,15 @@ pub struct FieldAttr {
     /// Format the field initializer expression for the generated constructor body.
     pub fn asTokens(allocator: std.mem.Allocator, name: []const u8): ![]u8 {
         return switch (_.kind) {
-            .None => allocator.dupe(u8, name),
-            .Default => allocator.dupe(u8, "::core::default::Default::default()"),
+            .None => unsafe { allocator.dupe(u8, name) },
+            .Default => unsafe { allocator.dupe(u8, "::core::default::Default::default()") },
             .Into => std.fmt.allocPrint(allocator, "::core::convert::Into::into({s})", .{name}),
             .IntoIter => std.fmt.allocPrint(
                 allocator,
                 "::core::iter::Iterator::collect(::core::iter::IntoIterator::into_iter({s}))",
                 .{name},
             ),
-            .Value => allocator.dupe(u8, _.payload),
+            .Value => unsafe { allocator.dupe(u8, _.payload) },
         };
     }
 }
@@ -223,8 +225,7 @@ pub fn isPhantomDataType(ty: []const u8): bool {
 
 /// Convert a PascalCase / camelCase identifier to `snake_case`, matching upstream `to_snake_case`.
 pub fn toSnakeCase(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let acc: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer acc.deinit(allocator);
+    let acc = OwnedBytes.init(allocator);
 
     let prev: u8? = null;
     let ch: u8? = null;
@@ -239,10 +240,10 @@ pub fn toSnakeCase(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
                 const p_upper = p >= 'A' and p <= 'Z';
                 const n_lower = next >= 'a' and next <= 'z';
                 if (c_upper and (p_lower or p_num or (p_upper and n_lower))) {
-                    try acc.append(allocator, '_');
+                    try acc.appendByte('_');
                 }
             }
-            try acc.append(allocator, std.ascii.toLower(c));
+            try acc.appendByte(std.ascii.toLower(c));
         }
         prev = ch;
         ch = next;
@@ -254,12 +255,12 @@ pub fn toSnakeCase(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
             const p_num = p >= '0' and p <= '9';
             const l_upper = last >= 'A' and last <= 'Z';
             if ((p_lower or p_num) and l_upper) {
-                try acc.append(allocator, '_');
+                try acc.appendByte('_');
             }
         }
-        try acc.append(allocator, std.ascii.toLower(last));
+        try acc.appendByte(std.ascii.toLower(last));
     }
-    return acc.toOwnedSlice(allocator);
+    return acc.toOwnedSlice();
 }
 
 /// Field layout kind (`Named`, `Unnamed`, `Unit`).
@@ -320,14 +321,14 @@ pub struct FieldExt {
     pub named: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.ident);
+        unsafe { allocator.free(_.ident); }
     }
 
     pub static fn fromField(allocator: std.mem.Allocator, field: FieldDef, idx: usize, named: bool): !FieldExt {
         const attr = try parseFieldAttr(field.attrs);
         const ident = if (named) blk: {
             const n = field.name orelse return DeriveNewError.MissingFieldIdent;
-            break :blk try allocator.dupe(u8, n);
+            break :blk try unsafe { allocator.dupe(u8, n) };
         } else try std.fmt.allocPrint(allocator, "f{d}", .{idx});
         return .{
             .ty = field.ty,
@@ -360,14 +361,14 @@ pub struct FieldExt {
     /// Format field initializer inside the struct/tuple constructor expression.
     pub fn asInit(allocator: std.mem.Allocator): ![]u8 {
         const init_expr = if (_.isPhantomData())
-            try allocator.dupe(u8, "::core::marker::PhantomData")
+            try unsafe { allocator.dupe(u8, "::core::marker::PhantomData") }
         else
             try _.attr.asTokens(allocator, _.ident);
-        defer allocator.free(init_expr);
+        defer { unsafe { allocator.free(init_expr); } }
         if (_.named) {
             return std.fmt.allocPrint(allocator, "{s}: {s}", .{ _.ident, init_expr });
         }
-        return allocator.dupe(u8, init_expr);
+        return unsafe { allocator.dupe(u8, init_expr) };
     }
 }
 
@@ -383,93 +384,90 @@ pub fn generateConstructorImpl(
     const named = fields_kind == .Named;
     const unit = fields_kind == .Unit;
 
-    let exts: std.ArrayListUnmanaged(FieldExt) = .empty;
+    let exts = ManagedVec<FieldExt>.init(allocator);
     defer {
         let k: usize = 0;
         while (k < exts.items.len) {
             exts.items[k].deinit(allocator);
             k += 1;
         }
-        exts.deinit(allocator);
+        exts.deinit();
     }
 
     if (!unit) {
         let i: usize = 0;
         while (i < fields.len) {
-            try exts.append(allocator, try FieldExt.fromField(allocator, fields[i], i, named));
+            try exts.push(try FieldExt.fromField(allocator, fields[i], i, named));
             i += 1;
         }
     }
 
-    let args_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer args_buf.deinit(allocator);
-    let inits_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer inits_buf.deinit(allocator);
+    let args_buf = OwnedBytes.init(allocator);
+    let inits_buf = OwnedBytes.init(allocator);
 
     let arg_count: usize = 0;
     let i: usize = 0;
     while (i < exts.items.len) {
         const arg_opt = try exts.items[i].asArg(allocator);
         if (arg := arg_opt) {
-            defer allocator.free(arg);
-            if (arg_count > 0) try args_buf.appendSlice(allocator, ", ");
-            try args_buf.appendSlice(allocator, arg);
+            defer { unsafe { allocator.free(arg); } }
+            if (arg_count > 0) try args_buf.appendSlice(", ");
+            try args_buf.appendSlice(arg);
             arg_count += 1;
         }
         const init_s = try exts.items[i].asInit(allocator);
-        defer allocator.free(init_s);
-        if (i > 0) try inits_buf.appendSlice(allocator, ", ");
-        try inits_buf.appendSlice(allocator, init_s);
+        defer { unsafe { allocator.free(init_s); } }
+        if (i > 0) try inits_buf.appendSlice(", ");
+        try inits_buf.appendSlice(init_s);
         i += 1;
     }
 
     const body_init = if (unit)
-        try allocator.dupe(u8, "")
+        try unsafe { allocator.dupe(u8, "") }
     else if (named)
         try std.fmt.allocPrint(allocator, " {{ {s} }}", .{inits_buf.items})
     else
         try std.fmt.allocPrint(allocator, "({s})", .{inits_buf.items});
-    defer allocator.free(body_init);
+    defer { unsafe { allocator.free(body_init); } }
 
     let fn_name: []u8 = undefined;
     let qual: []u8 = undefined;
     let doc: []u8 = undefined;
     if (v := variant_name) {
         const snake = try toSnakeCase(allocator, v);
-        defer allocator.free(snake);
+        defer { unsafe { allocator.free(snake); } }
         fn_name = try std.fmt.allocPrint(allocator, "new_{s}", .{snake});
-        errdefer allocator.free(fn_name);
+        errdefer { unsafe { allocator.free(fn_name); } }
         qual = try std.fmt.allocPrint(allocator, "::{s}", .{v});
-        errdefer allocator.free(qual);
+        errdefer { unsafe { allocator.free(qual); } }
         doc = try std.fmt.allocPrint(allocator, "Constructs a new `{s}::{s}`.", .{ input.ident, v });
     } else {
-        fn_name = try allocator.dupe(u8, "new");
-        errdefer allocator.free(fn_name);
-        qual = try allocator.dupe(u8, "");
-        errdefer allocator.free(qual);
+        fn_name = try unsafe { allocator.dupe(u8, "new") };
+        errdefer { unsafe { allocator.free(fn_name); } }
+        qual = try unsafe { allocator.dupe(u8, "") };
+        errdefer { unsafe { allocator.free(qual); } }
         doc = try std.fmt.allocPrint(allocator, "Constructs a new `{s}`.", .{input.ident});
     }
-    defer allocator.free(fn_name);
-    defer allocator.free(qual);
-    defer allocator.free(doc);
+    defer { unsafe { allocator.free(fn_name); } }
+    defer { unsafe { allocator.free(qual); } }
+    defer { unsafe { allocator.free(doc); } }
 
     const lints = try collectParentLintAttrs(allocator, input.attrs);
-    defer allocator.free(lints);
-    let lint_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer lint_buf.deinit(allocator);
+    defer { unsafe { allocator.free(lints); } }
+    let lint_buf = OwnedBytes.init(allocator);
     let li: usize = 0;
     while (li < lints.len) {
-        try lint_buf.appendSlice(allocator, "    #[");
-        try lint_buf.appendSlice(allocator, lints[li]);
-        try lint_buf.appendSlice(allocator, "]\n");
+        try lint_buf.appendSlice("    #[");
+        try lint_buf.appendSlice(lints[li]);
+        try lint_buf.appendSlice("]\n");
         li += 1;
     }
 
     const vis_prefix = if (options.visibility.len > 0)
         try std.fmt.allocPrint(allocator, "{s} ", .{options.visibility})
     else
-        try allocator.dupe(u8, "");
-    defer allocator.free(vis_prefix);
+        try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(vis_prefix); } }
 
     return std.fmt.allocPrint(
         allocator,
@@ -506,8 +504,7 @@ pub fn deriveNew(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
         ),
         .Enum => {
             if (input.variants.len == 0) return DeriveNewError.EmptyEnum;
-            let out: std.ArrayListUnmanaged(u8) = .empty;
-            errdefer out.deinit(allocator);
+            let out = OwnedBytes.init(allocator);
             let i: usize = 0;
             while (i < input.variants.len) {
                 const v = input.variants[i];
@@ -520,12 +517,12 @@ pub fn deriveNew(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
                     v.ident,
                     options,
                 );
-                defer allocator.free(block);
-                if (i > 0) try out.appendSlice(allocator, "\n\n");
-                try out.appendSlice(allocator, block);
+                defer { unsafe { allocator.free(block); } }
+                if (i > 0) try out.appendSlice("\n\n");
+                try out.appendSlice(block);
                 i += 1;
             }
-            return out.toOwnedSlice(allocator);
+            return out.toOwnedSlice();
         },
     }
 }

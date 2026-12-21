@@ -1,6 +1,8 @@
 // Simplified DOM tree structures for node-html-parser:
 // NodeType, DOMTokenList, Attribute, Node (HTMLElement / TextNode / CommentNode).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeHtmlEntities, escapeHtml } from "he";
 import { VoidTag, isBlockElement, isRawTextElement } from "./void_tag.cp";
 
@@ -28,25 +30,25 @@ pub struct Attribute {
 /// Decode HTML entities using `packages/he` into an allocated slice.
 pub fn decodeEntitiesAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     if (std.mem.indexOfScalar(u8, input, '&') == null) {
-        return try alloc.dupe(u8, input);
+        return try unsafe { alloc.dupe(u8, input) };
     }
-    let buf = try alloc.alloc(u8, input.len * 4 + 16);
-    defer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, input.len * 4 + 16) };
+    defer { unsafe { alloc.free(buf); } }
     const decoded = decodeHtmlEntities(input, buf);
-    return try alloc.dupe(u8, decoded);
+    return try unsafe { alloc.dupe(u8, decoded) };
 }
 
 /// Encode HTML entities (`&`, `<`, `>`, `"`, `'`) using `packages/he` into an allocated slice.
 pub fn encodeEntitiesAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let buf = try alloc.alloc(u8, input.len * 6 + 16);
-    defer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, input.len * 6 + 16) };
+    defer { unsafe { alloc.free(buf); } }
     const encoded = escapeHtml(input, buf);
-    return try alloc.dupe(u8, encoded);
+    return try unsafe { alloc.dupe(u8, encoded) };
 }
 
 /// Trim whitespace except a single leading/trailing non-newline space (mirrors `text.ts:trimText`).
 pub fn trimText(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    if (text.len == 0) return try alloc.dupe(u8, "");
+    if (text.len == 0) return try unsafe { alloc.dupe(u8, "") };
     let start_pos: usize? = null;
     let end_pos: usize = text.len;
     for (i of 0..text.len) {
@@ -55,7 +57,7 @@ pub fn trimText(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
             break;
         }
     }
-    const sp = start_pos orelse return try alloc.dupe(u8, "");
+    const sp = start_pos orelse return try unsafe { alloc.dupe(u8, "") };
     let j: usize = text.len;
     while (j > sp) {
         j -= 1;
@@ -66,12 +68,11 @@ pub fn trimText(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
     }
     const has_leading = sp > 0 and std.ascii.isWhitespace(text[sp - 1]) and text[sp - 1] != '\r' and text[sp - 1] != '\n';
     const has_trailing = end_pos + 1 < text.len and std.ascii.isWhitespace(text[end_pos + 1]) and text[end_pos + 1] != '\r' and text[end_pos + 1] != '\n';
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    if (has_leading) try out.append(alloc, ' ');
-    try out.appendSlice(alloc, text[sp..(end_pos + 1)]);
-    if (has_trailing) try out.append(alloc, ' ');
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    if (has_leading) try out.appendByte(' ');
+    try out.appendSlice(text[sp..(end_pos + 1)]);
+    if (has_trailing) try out.appendByte(' ');
+    return try out.toOwnedSlice();
 }
 
 /// Check if raw text contains only whitespace or `&nbsp;` (mirrors `TextNode.isWhitespace`).
@@ -111,7 +112,7 @@ pub struct DOMTokenList {
         let it = std.mem.tokenizeAny(u8, raw, " \t\r\n\x0c");
         while (tok := it.next()) {
             if (!_.contains(tok)) {
-                try _.items.append(alloc, try alloc.dupe(u8, tok));
+                try _.items.append(alloc, try unsafe { alloc.dupe(u8, tok) });
             }
         }
     }
@@ -126,7 +127,7 @@ pub struct DOMTokenList {
     pub fn add(*_, alloc: std.mem.Allocator, token: []const u8): !void {
         try validateToken(token);
         if (!_.contains(token)) {
-            try _.items.append(alloc, try alloc.dupe(u8, token));
+            try _.items.append(alloc, try unsafe { alloc.dupe(u8, token) });
         }
     }
 
@@ -144,19 +145,19 @@ pub struct DOMTokenList {
         try validateToken(new_tok);
         for (i of 0.._.items.items.len) {
             if (std.mem.eql(u8, _.items.items[i], old_tok)) {
-                _.items.items[i] = try alloc.dupe(u8, new_tok);
+                _.items.items[i] = try unsafe { alloc.dupe(u8, new_tok) };
                 return;
             }
         }
         if (!_.contains(new_tok)) {
-            try _.items.append(alloc, try alloc.dupe(u8, new_tok));
+            try _.items.append(alloc, try unsafe { alloc.dupe(u8, new_tok) });
         }
     }
 
     pub fn toggle(*_, alloc: std.mem.Allocator, token: []const u8): !bool {
         try validateToken(token);
         if (_.remove(token)) return false;
-        try _.items.append(alloc, try alloc.dupe(u8, token));
+        try _.items.append(alloc, try unsafe { alloc.dupe(u8, token) });
         return true;
     }
 
@@ -169,13 +170,12 @@ pub struct DOMTokenList {
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (i of 0.._.items.items.len) {
-            if (i > 0) try out.append(alloc, ' ');
-            try out.appendSlice(alloc, _.items.items[i]);
+            if (i > 0) try out.appendByte(' ');
+            try out.appendSlice(_.items.items[i]);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -219,7 +219,7 @@ pub fn parseRawAttributes(alloc: std.mem.Allocator, raw: []const u8): !std.Array
         }
         if (!dup) {
             const decoded = try decodeEntitiesAlloc(alloc, val_slice);
-            try attrs.append(alloc, Attribute { name: try alloc.dupe(u8, name), value: decoded });
+            try attrs.append(alloc, Attribute { name: try unsafe { alloc.dupe(u8, name) }, value: decoded });
         }
     }
     return attrs;
@@ -418,9 +418,9 @@ pub struct Node {
 
     /// Raw text (without decoding entities).
     pub fn rawText(alloc: std.mem.Allocator): ![]u8 {
-        if (_.node_type == .TEXT_NODE) return try alloc.dupe(u8, _.raw_text_buf);
-        if (_.node_type == .COMMENT_NODE) return try alloc.dupe(u8, "");
-        if (std.ascii.eqlIgnoreCase(_.raw_tag_name, "br")) return try alloc.dupe(u8, "\n");
+        if (_.node_type == .TEXT_NODE) return try unsafe { alloc.dupe(u8, _.raw_text_buf) };
+        if (_.node_type == .COMMENT_NODE) return try unsafe { alloc.dupe(u8, "") };
+        if (std.ascii.eqlIgnoreCase(_.raw_tag_name, "br")) return try unsafe { alloc.dupe(u8, "\n") };
         let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try _.collectRawText(alloc, &out);
@@ -446,13 +446,13 @@ pub struct Node {
     pub fn text(alloc: std.mem.Allocator): ![]u8 {
         if (_.node_type == .TEXT_NODE) {
             if (p := _.parent_node) {
-                if (isRawTextElement(p.raw_tag_name)) return try alloc.dupe(u8, _.raw_text_buf);
+                if (isRawTextElement(p.raw_tag_name)) return try unsafe { alloc.dupe(u8, _.raw_text_buf) };
             }
             return try decodeEntitiesAlloc(alloc, _.raw_text_buf);
         }
-        if (_.node_type == .COMMENT_NODE) return try alloc.dupe(u8, "");
+        if (_.node_type == .COMMENT_NODE) return try unsafe { alloc.dupe(u8, "") };
         if (isRawTextElement(_.raw_tag_name)) return try _.rawText(alloc);
-        if (std.ascii.eqlIgnoreCase(_.raw_tag_name, "br")) return try alloc.dupe(u8, "\n");
+        if (std.ascii.eqlIgnoreCase(_.raw_tag_name, "br")) return try unsafe { alloc.dupe(u8, "\n") };
         let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         try _.collectDecodedText(alloc, &out);
@@ -462,7 +462,7 @@ pub struct Node {
     fn collectDecodedText(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): !void {
         if (_.node_type == .TEXT_NODE) {
             const decoded = try decodeEntitiesAlloc(alloc, _.raw_text_buf);
-            defer alloc.free(decoded);
+            defer { unsafe { alloc.free(decoded); } }
             try out.appendSlice(alloc, decoded);
             return;
         }
@@ -544,9 +544,9 @@ pub struct Node {
                 if (cur.items.len > 0) pending_ws.* = true;
             } else {
                 const decoded = try _.text(alloc);
-                defer alloc.free(decoded);
+                defer { unsafe { alloc.free(decoded); } }
                 const tr = try trimText(alloc, decoded);
-                defer alloc.free(tr);
+                defer { unsafe { alloc.free(tr); } }
                 if (pending_ws.*) {
                     try cur.append(alloc, ' ');
                     pending_ws.* = false;

@@ -84,7 +84,7 @@ pub struct DemangleResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.owned = false;
         }
     }
@@ -460,7 +460,7 @@ pub fn tryDemangleSwift(alloc: std.mem.Allocator, ident: []const u8, _opts: Dema
 
 /// Demangles an Objective-C symbol (identity copy).
 pub fn demangleObjc(alloc: std.mem.Allocator, ident: []const u8, _opts: DemangleOptions): ([]u8)? {
-    return alloc.dupe(u8, ident) catch return null;
+    return unsafe { alloc.dupe(u8, ident) } catch return null;
 }
 
 /// Attempts to demangle an Objective-C++ symbol.
@@ -485,7 +485,7 @@ pub fn detectLanguage(name: Name): Language {
 pub fn demangleName(alloc: std.mem.Allocator, name: Name, opts: DemangleOptions): ([]u8)? {
     const raw = name.asStr();
     if (name.mangling() == NameMangling.unmangled || isMaybeMd5(raw)) {
-        return alloc.dupe(u8, raw) catch return null;
+        return unsafe { alloc.dupe(u8, raw) } catch return null;
     }
     const lang = detectLanguage(name);
     if (lang == Language.obj_c) { return demangleObjc(alloc, raw, opts); }

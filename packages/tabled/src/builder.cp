@@ -2,6 +2,8 @@
 // Ported from `tabled/src/builder/{mod.rs, table_builder.rs, index_builder.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Position } from "../../papergrid/src/index.cp";
 import { ResizableRecords } from "./grid_records.cp";
 import { PoolTable } from "./pool_table.cp";
@@ -189,12 +191,11 @@ pub struct Builder {
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try row_slices.append(alloc, _.records.getText(Position.init(r, c)));
+                try row_slices.push(_.records.getText(Position.init(r, c)));
             }
             try pt.pushRow(alloc, row_slices.items);
         }
@@ -203,8 +204,7 @@ pub struct Builder {
 
     /// Builds an `ExtendedTable` (PostgreSQL `\x` format) from the current records.
     pub fn buildExtended(alloc: std.mem.Allocator): !ExtendedTable {
-        let rows_outer: std.ArrayList([]const []const u8) = .empty;
-        defer rows_outer.deinit(alloc);
+        let rows_outer = ManagedVec<[]const []const u8>.init(alloc);
         let row_bufs: std.ArrayList(std.ArrayList([]const u8)) = .empty;
         defer {
             for (*rb of row_bufs.items) rb.deinit(alloc);
@@ -216,17 +216,16 @@ pub struct Builder {
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            errdefer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try row_slices.append(alloc, _.records.getText(Position.init(r, c)));
+                try row_slices.push(_.records.getText(Position.init(r, c)));
             }
             try row_bufs.append(alloc, row_slices);
         }
         for (rb of row_bufs.items) {
-            try rows_outer.append(alloc, rb.items);
+            try rows_outer.push(rb.items);
         }
         return try ExtendedTable.fromRows(alloc, rows_outer.items);
     }
@@ -288,25 +287,24 @@ pub struct IndexBuilder {
 
         if (!_.hidden) {
             const n_rows = out.countRows();
-            let idx_strings: std.ArrayList([]u8) = .empty;
+            let idx_strings = ManagedVec<[]u8>.init(alloc);
             defer {
-                for (s of idx_strings.items) alloc.free(s);
-                idx_strings.deinit(alloc);
+                for (s of idx_strings.items) unsafe { alloc.free(s); }
+                idx_strings.deinit();
             }
-            let idx_slices: std.ArrayList([]const u8) = .empty;
-            defer idx_slices.deinit(alloc);
+            let idx_slices = ManagedVec<[]const u8>.init(alloc);
 
             let r: usize = 0;
             while (r < n_rows) {
                 defer r += 1;
                 if (r == 0 && _.has_header) {
                     const hdr = _.index_name ?? "";
-                    try idx_slices.append(alloc, hdr);
+                    try idx_slices.push(hdr);
                 } else {
                     const num = if (_.has_header) r - 1 else r;
                     const s = try formatUsize(alloc, num);
-                    try idx_strings.append(alloc, s);
-                    try idx_slices.append(alloc, s);
+                    try idx_strings.push(s);
+                    try idx_slices.push(s);
                 }
             }
             try out.insertColumn(alloc, 0, idx_slices.items);

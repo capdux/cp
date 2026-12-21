@@ -14,8 +14,8 @@ pub struct OwnedSemanticTokens {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.resultId);
-        _.allocator.free(_.data);
+        unsafe { _.allocator.free(_.resultId); }
+        unsafe { _.allocator.free(_.data); }
     }
 
     pub fn asProtocol(): SemanticTokens {
@@ -33,7 +33,7 @@ pub struct OwnedSemanticTokensEdit {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.data);
+        unsafe { _.allocator.free(_.data); }
     }
 
     pub fn asProtocol(): SemanticTokensEdit {
@@ -51,12 +51,12 @@ pub struct OwnedSemanticTokensDelta {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.resultId);
+        unsafe { _.allocator.free(_.resultId); }
         let i: usize = 0;
         while (i < _.edits.len) : (i += 1) {
             _.edits[i].deinit();
         }
-        _.allocator.free(_.edits);
+        unsafe { _.allocator.free(_.edits); }
     }
 }
 
@@ -91,10 +91,10 @@ pub struct SemanticTokensBuilder {
     pub fn deinit(*_) {
         _.data.deinit(_.allocator);
         if (pid := _.prev_result_id) {
-            _.allocator.free(pid);
+            unsafe { _.allocator.free(pid); }
         }
         if (pdata := _.prev_data) {
-            _.allocator.free(pdata);
+            unsafe { _.allocator.free(pdata); }
         }
     }
 
@@ -139,11 +139,11 @@ pub struct SemanticTokensBuilder {
             return;
         }
         if (pid := _.prev_result_id) {
-            _.allocator.free(pid);
+            unsafe { _.allocator.free(pid); }
             _.prev_result_id = null;
         }
         if (pdata := _.prev_data) {
-            _.allocator.free(pdata);
+            unsafe { _.allocator.free(pdata); }
             _.prev_data = null;
         }
         _.initialize();
@@ -156,15 +156,15 @@ pub struct SemanticTokensBuilder {
 
     pub fn build(*_): OwnedSemanticTokens! {
         const id = try _.nextId();
-        errdefer _.allocator.free(id);
-        const owned_data = try _.allocator.dupe(u32, _.data.items);
-        errdefer _.allocator.free(owned_data);
+        errdefer { unsafe { _.allocator.free(id); } }
+        const owned_data = try unsafe { _.allocator.dupe(u32, _.data.items) };
+        errdefer { unsafe { _.allocator.free(owned_data); } }
 
         // Save snapshot for subsequent delta computation
-        if (pid := _.prev_result_id) { _.allocator.free(pid); }
-        if (pdata := _.prev_data) { _.allocator.free(pdata); }
-        _.prev_result_id = try _.allocator.dupe(u8, id);
-        _.prev_data = try _.allocator.dupe(u32, owned_data);
+        if (pid := _.prev_result_id) { unsafe { _.allocator.free(pid); } }
+        if (pdata := _.prev_data) { unsafe { _.allocator.free(pdata); } }
+        _.prev_result_id = try unsafe { _.allocator.dupe(u8, id) };
+        _.prev_data = try unsafe { _.allocator.dupe(u32, owned_data) };
 
         _.initialize();
         return OwnedSemanticTokens{
@@ -195,10 +195,10 @@ pub struct SemanticTokensBuilder {
         if (start_idx == prev_len and start_idx == curr_len) {
             // Identical tokens: empty edit list
             const id = try _.nextId();
-            errdefer _.allocator.free(id);
-            const empty_edits = try _.allocator.alloc(OwnedSemanticTokensEdit, 0);
-            if (pid := _.prev_result_id) { _.allocator.free(pid); }
-            _.prev_result_id = try _.allocator.dupe(u8, id);
+            errdefer { unsafe { _.allocator.free(id); } }
+            const empty_edits = try unsafe { _.allocator.alloc(OwnedSemanticTokensEdit, 0) };
+            if (pid := _.prev_result_id) { unsafe { _.allocator.free(pid); } }
+            _.prev_result_id = try unsafe { _.allocator.dupe(u8, id) };
             _.initialize();
             return SemanticTokensBuildResult{
                 .delta = OwnedSemanticTokensDelta{
@@ -218,11 +218,11 @@ pub struct SemanticTokensBuilder {
 
         const delete_count = (end_prev - start_idx) as u32;
         const insert_slice = curr[start_idx..end_curr];
-        const insert_data = try _.allocator.dupe(u32, insert_slice);
-        errdefer _.allocator.free(insert_data);
+        const insert_data = try unsafe { _.allocator.dupe(u32, insert_slice) };
+        errdefer { unsafe { _.allocator.free(insert_data); } }
 
-        let edits = try _.allocator.alloc(OwnedSemanticTokensEdit, 1);
-        errdefer _.allocator.free(edits);
+        let edits = try unsafe { _.allocator.alloc(OwnedSemanticTokensEdit, 1) };
+        errdefer { unsafe { _.allocator.free(edits); } }
         edits[0] = OwnedSemanticTokensEdit{
             .start = start_idx as u32,
             .deleteCount = delete_count,
@@ -231,13 +231,13 @@ pub struct SemanticTokensBuilder {
         };
 
         const id = try _.nextId();
-        errdefer _.allocator.free(id);
+        errdefer { unsafe { _.allocator.free(id); } }
 
         // Update snapshot to current
-        if (pid := _.prev_result_id) { _.allocator.free(pid); }
-        if (pdata := _.prev_data) { _.allocator.free(pdata); }
-        _.prev_result_id = try _.allocator.dupe(u8, id);
-        _.prev_data = try _.allocator.dupe(u32, curr);
+        if (pid := _.prev_result_id) { unsafe { _.allocator.free(pid); } }
+        if (pdata := _.prev_data) { unsafe { _.allocator.free(pdata); } }
+        _.prev_result_id = try unsafe { _.allocator.dupe(u8, id) };
+        _.prev_data = try unsafe { _.allocator.dupe(u32, curr) };
         _.initialize();
 
         return SemanticTokensBuildResult{

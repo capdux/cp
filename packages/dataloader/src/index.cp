@@ -166,7 +166,7 @@ fn KeyMapType(comptime K: type, comptime V: type): type {
 }
 
 fn allocPtrSlice(comptime T: type, allocator: std.mem.Allocator, n: usize): ![]*T {
-    return allocator.alloc(*T, n);
+    return unsafe { allocator.alloc(*T, n) };
 }
 
 fn KeyPtrMapType(comptime K: type, comptime V: type): type {
@@ -266,11 +266,11 @@ pub fn DataLoader(comptime K: type, comptime V: type): type {
         pub fn deinit(*_) {
             for (b of _.batches.items) {
                 b.deinit(_.allocator);
-                _.allocator.destroy(b);
+                unsafe { _.allocator.destroy(b); }
             }
             _.batches.deinit(_.allocator);
             for (c of _.all_cells.items) {
-                _.allocator.destroy(c);
+                unsafe { _.allocator.destroy(c); }
             }
             _.all_cells.deinit(_.allocator);
             _.cache_map.deinit(_.allocator);
@@ -292,7 +292,7 @@ pub fn DataLoader(comptime K: type, comptime V: type): type {
 
         /// Allocate and track a new `LoadCell(V)` owned by this loader.
         fn allocCell(*_): !*Cell {
-            let cell = try _.allocator.create(Cell);
+            let cell = try unsafe { _.allocator.create(Cell) };
             cell.* = Cell {};
             try _.all_cells.append(_.allocator, cell);
             return cell;
@@ -306,7 +306,7 @@ pub fn DataLoader(comptime K: type, comptime V: type): type {
                     return existing;
                 }
             }
-            let new_batch = try _.allocator.create(BatchT);
+            let new_batch = try unsafe { _.allocator.create(BatchT) };
             new_batch.* = BatchT {};
             try _.batches.append(_.allocator, new_batch);
             _.current_batch = new_batch;
@@ -352,7 +352,7 @@ pub fn DataLoader(comptime K: type, comptime V: type): type {
         /// value or a per-key error when `dispatch()` runs.
         pub fn loadMany(*_, keys: []const K): ![]*Cell {
             let cells = try allocPtrSlice(Cell, _.allocator, keys.len);
-            errdefer _.allocator.free(cells);
+            errdefer { unsafe { _.allocator.free(cells); } }
             for (i of 0..keys.len) {
                 cells[i] = try _.load(keys[i]);
             }

@@ -84,7 +84,7 @@ pub struct SessionTranscriptRecorder {
         while (i < _.records.items.len) {
             const r = _.records.items[i];
             const head = try std.fmt.allocPrint(alloc, "{{\"seq\":{d},\"ts\":{d},\"dir\":\"{s}\",\"method\":", .{ r.seq, r.timestampMs, directionStr(r.direction) });
-            defer alloc.free(head);
+            defer { unsafe { alloc.free(head); } }
             try out.appendSlice(alloc, head);
             try appendJsonQuoted(alloc, &out, r.method);
             try out.appendSlice(alloc, "}\n");

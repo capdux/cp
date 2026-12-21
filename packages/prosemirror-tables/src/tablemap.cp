@@ -2,6 +2,8 @@ import { Node } from "../../prosemirror-model/src/index.cp";
 import { TableError, cellColspan, cellRowspan } from "./schema.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct Rect {
     pub left: usize = 0,
     pub top: usize = 0,
@@ -52,17 +54,16 @@ pub struct TableMap {
             return TableError.NotATable;
         }
         const height = table.childCount();
-        let problems = std.ArrayList(Problem).empty;
-        errdefer problems.deinit(allocator);
+        let problems = ManagedVec<Problem>.init(allocator);
 
         if (height == 0) {
-            try problems.append(allocator, Problem{ kind: ProblemKind.ZeroSized });
+            try problems.push(Problem{ kind: ProblemKind.ZeroSized });
             return TableMap{ width: 0, height: 0, map: [], problems: problems };
         }
 
         // Compute width as max across rows (accounting for colspans and rowspans)
-        let row_widths = try allocator.alloc(usize, height);
-        defer allocator.free(row_widths);
+        let row_widths = try unsafe { allocator.alloc(usize, height) };
+        defer { unsafe { allocator.free(row_widths); } }
         for (i of 0..height) row_widths[@as(usize, @intCast(i))] = 0;
 
         let r: usize = 0;
@@ -89,13 +90,13 @@ pub struct TableMap {
         }
 
         if (width == 0) {
-            try problems.append(allocator, Problem{ kind: ProblemKind.ZeroSized });
+            try problems.push(Problem{ kind: ProblemKind.ZeroSized });
             return TableMap{ width: 0, height: height, map: [], problems: problems };
         }
 
         const sentinel: usize = std.math.maxInt(usize);
-        let grid = try allocator.alloc(usize, width * height);
-        errdefer allocator.free(grid);
+        let grid = try unsafe { allocator.alloc(usize, width * height) };
+        errdefer { unsafe { allocator.free(grid); } }
         for (i of 0..grid.len) grid[@as(usize, @intCast(i))] = sentinel;
 
         let map_pos: usize = 0;
@@ -116,7 +117,7 @@ pub struct TableMap {
                 }
 
                 if (r + rs > height) {
-                    try problems.append(allocator, Problem{
+                    try problems.push(Problem{
                         kind: ProblemKind.OverlongRowspan,
                         pos: cell_pos,
                         n: (r + rs) - height,
@@ -132,7 +133,7 @@ pub struct TableMap {
                         if (col_idx < width) {
                             const g_idx = (r + dr) * width + col_idx;
                             if (grid[g_idx] != sentinel) {
-                                try problems.append(allocator, Problem{
+                                try problems.push(Problem{
                                     kind: ProblemKind.Collision,
                                     row: r + dr,
                                     pos: cell_pos,
@@ -162,7 +163,7 @@ pub struct TableMap {
                 col_check += 1;
             }
             if (missing_count > 0) {
-                try problems.append(allocator, Problem{
+                try problems.push(Problem{
                     kind: ProblemKind.Missing,
                     row: r,
                     n: missing_count,
@@ -181,7 +182,7 @@ pub struct TableMap {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.map.len > 0) allocator.free(_.map);
+        if (_.map.len > 0) unsafe { allocator.free(_.map); }
         _.problems.deinit(allocator);
         _.map = [];
         _.width = 0;

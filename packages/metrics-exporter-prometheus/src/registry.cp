@@ -16,9 +16,9 @@ pub struct CounterEntry {
     pub last_updated_ns: u64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.labels.deinit();
-        alloc.free(_.canonical_key);
+        unsafe { alloc.free(_.canonical_key); }
     }
 }
 
@@ -32,9 +32,9 @@ pub struct GaugeEntry {
     pub last_updated_ns: u64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.labels.deinit();
-        alloc.free(_.canonical_key);
+        unsafe { alloc.free(_.canonical_key); }
     }
 }
 
@@ -48,17 +48,17 @@ pub struct HistogramEntry {
     pub last_updated_ns: u64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.labels.deinit();
-        alloc.free(_.canonical_key);
+        unsafe { alloc.free(_.canonical_key); }
         _.pending_samples.deinit(alloc);
     }
 }
 
 fn makeSeriesKey(alloc: std.mem.Allocator, name: []const u8, labels: *const LabelSet): ![]u8 {
     const lk = labels.canonicalKey(alloc)?;
-    defer alloc.free(lk);
-    let out = alloc.alloc(u8, name.len + 1 + lk.len)?;
+    defer { unsafe { alloc.free(lk); } }
+    let out = unsafe { alloc.alloc(u8, name.len + 1 + lk.len) }?;
     @memcpy(out[0..name.len], name);
     out[name.len] = '\x1F';
     @memcpy(out[name.len + 1 ..], lk);
@@ -101,15 +101,15 @@ pub struct GenerationalRegistry {
         const ck = makeSeriesKey(_.alloc, name, labels)?;
         for (*c of _.counters.items) {
             if (std.mem.eql(u8, c.canonical_key, ck)) {
-                _.alloc.free(ck);
+                unsafe { _.alloc.free(ck); }
                 c.value +|= delta;
                 c.generation +|= 1;
                 c.last_updated_ns = now_ns;
                 return;
             }
         }
-        const nd = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(nd);
+        const nd = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(nd); } }
         let lc = labels.clone(_.alloc)?;
         errdefer lc.deinit();
         _.counters.append(_.alloc, CounterEntry{
@@ -128,15 +128,15 @@ pub struct GenerationalRegistry {
         const ck = makeSeriesKey(_.alloc, name, labels)?;
         for (*c of _.counters.items) {
             if (std.mem.eql(u8, c.canonical_key, ck)) {
-                _.alloc.free(ck);
+                unsafe { _.alloc.free(ck); }
                 if (val > c.value) c.value = val;
                 c.generation +|= 1;
                 c.last_updated_ns = now_ns;
                 return;
             }
         }
-        const nd = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(nd);
+        const nd = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(nd); } }
         let lc = labels.clone(_.alloc)?;
         errdefer lc.deinit();
         _.counters.append(_.alloc, CounterEntry{
@@ -155,15 +155,15 @@ pub struct GenerationalRegistry {
         const ck = makeSeriesKey(_.alloc, name, labels)?;
         for (*g of _.gauges.items) {
             if (std.mem.eql(u8, g.canonical_key, ck)) {
-                _.alloc.free(ck);
+                unsafe { _.alloc.free(ck); }
                 g.value = val;
                 g.generation +|= 1;
                 g.last_updated_ns = now_ns;
                 return;
             }
         }
-        const nd = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(nd);
+        const nd = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(nd); } }
         let lc = labels.clone(_.alloc)?;
         errdefer lc.deinit();
         _.gauges.append(_.alloc, GaugeEntry{
@@ -182,15 +182,15 @@ pub struct GenerationalRegistry {
         const ck = makeSeriesKey(_.alloc, name, labels)?;
         for (*g of _.gauges.items) {
             if (std.mem.eql(u8, g.canonical_key, ck)) {
-                _.alloc.free(ck);
+                unsafe { _.alloc.free(ck); }
                 g.value += delta;
                 g.generation +|= 1;
                 g.last_updated_ns = now_ns;
                 return;
             }
         }
-        const nd = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(nd);
+        const nd = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(nd); } }
         let lc = labels.clone(_.alloc)?;
         errdefer lc.deinit();
         _.gauges.append(_.alloc, GaugeEntry{
@@ -209,15 +209,15 @@ pub struct GenerationalRegistry {
         const ck = makeSeriesKey(_.alloc, name, labels)?;
         for (*h of _.histograms.items) {
             if (std.mem.eql(u8, h.canonical_key, ck)) {
-                _.alloc.free(ck);
+                unsafe { _.alloc.free(ck); }
                 h.pending_samples.append(_.alloc, TimestampedSample{ .value = val, .timestamp_ns = now_ns })?;
                 h.generation +|= 1;
                 h.last_updated_ns = now_ns;
                 return;
             }
         }
-        const nd = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(nd);
+        const nd = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(nd); } }
         let lc = labels.clone(_.alloc)?;
         errdefer lc.deinit();
         let entry = HistogramEntry{

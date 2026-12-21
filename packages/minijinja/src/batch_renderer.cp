@@ -25,8 +25,8 @@ pub struct BatchItemResult {
     err_msg: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (o := _.output) alloc.free(o);
-        if (e := _.err_msg) alloc.free(e);
+        if (o := _.output) unsafe { alloc.free(o); }
+        if (e := _.err_msg) unsafe { alloc.free(e); }
         _.output = null;
         _.err_msg = null;
     }

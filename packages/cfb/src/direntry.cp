@@ -53,7 +53,7 @@ pub struct DirEntry {
         obj_type: ObjType,
         timestamp: Timestamp,
     ): !DirEntry {
-        const owned_name = try alloc.dupe(u8, name);
+        const owned_name = try unsafe { alloc.dupe(u8, name) };
         return DirEntry{
             name: owned_name,
             obj_type: obj_type,
@@ -97,7 +97,7 @@ pub struct DirEntry {
     /// Deep-clones this directory entry (including its owned name buffer).
     pub fn clone(alloc: std.mem.Allocator): !DirEntry {
         const owned_name: []u8 = if (_.name.len > 0)
-            try alloc.dupe(u8, _.name)
+            try unsafe { alloc.dupe(u8, _.name) }
         else
             "";
         return DirEntry{
@@ -119,7 +119,7 @@ pub struct DirEntry {
     /// Frees the owned name buffer if non-empty.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = "";
         }
     }
@@ -187,7 +187,7 @@ pub struct DirEntry {
 
         let name = try decodeUtf16(alloc, name_chars[0..name_len_chars]);
         errdefer {
-            if (name.len > 0) alloc.free(name);
+            if (name.len > 0) unsafe { alloc.free(name); }
         }
 
         // Byte 66: Object Type
@@ -199,8 +199,8 @@ pub struct DirEntry {
                 if (validation.isStrict()) {
                     return CfbError.MalformedDirEntry;
                 }
-                if (name.len > 0) alloc.free(name);
-                name = try alloc.dupe(u8, ROOT_DIR_NAME);
+                if (name.len > 0) unsafe { alloc.free(name); }
+                name = try unsafe { alloc.dupe(u8, ROOT_DIR_NAME) };
             }
         } else {
             validateNameSlice(name) catch {
@@ -385,7 +385,7 @@ pub struct Entry {
         dir_entry: *const DirEntry,
         owned_path: []u8,
     ): !Entry {
-        const name_copy = try alloc.dupe(u8, dir_entry.name);
+        const name_copy = try unsafe { alloc.dupe(u8, dir_entry.name) };
         return Entry{
             entry_name: name_copy,
             entry_path: owned_path,
@@ -400,9 +400,9 @@ pub struct Entry {
 
     /// Deep-clones this `Entry`.
     pub fn clone(alloc: std.mem.Allocator): !Entry {
-        const name_copy = try alloc.dupe(u8, _.entry_name);
-        errdefer alloc.free(name_copy);
-        const path_copy = try alloc.dupe(u8, _.entry_path);
+        const name_copy = try unsafe { alloc.dupe(u8, _.entry_name) };
+        errdefer { unsafe { alloc.free(name_copy); } }
+        const path_copy = try unsafe { alloc.dupe(u8, _.entry_path) };
         return Entry{
             entry_name: name_copy,
             entry_path: path_copy,
@@ -418,11 +418,11 @@ pub struct Entry {
     /// Releases memory owned by this `Entry`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.entry_name.len > 0) {
-            alloc.free(_.entry_name);
+            unsafe { alloc.free(_.entry_name); }
             _.entry_name = "";
         }
         if (_.entry_path.len > 0) {
-            alloc.free(_.entry_path);
+            unsafe { alloc.free(_.entry_path); }
             _.entry_path = "";
         }
     }

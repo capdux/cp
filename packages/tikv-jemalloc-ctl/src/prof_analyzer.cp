@@ -1,5 +1,7 @@
 // tikv_jemalloc_ctl::prof_analyzer — MALLOC_CONF parser/validator & heap profile callsite analyzer
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { JemallocError } from "./error.cp";
 
 /// Parsed `key:value` entry from `MALLOC_CONF` (e.g. `"prof:true,lg_prof_sample:19,dirty_decay_ms:5000"`).
@@ -8,8 +10,8 @@ pub struct MallocConfEntry {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -18,11 +20,11 @@ pub struct MallocConf {
     pub entries: std.ArrayList(MallocConfEntry),
 
     pub static fn parse(allocator: std.mem.Allocator, raw: []const u8): !MallocConf {
-        let entries: std.ArrayList(MallocConfEntry) = .empty;
+        let entries = ManagedVec<MallocConfEntry>.init(allocator);
         errdefer {
             let i: usize = 0;
             while (i < entries.items.len) : (i += 1) entries.items[i].deinit(allocator);
-            entries.deinit(allocator);
+            entries.deinit();
         }
 
         const trimmed = std.mem.trim(u8, raw, " \t\r\n");
@@ -36,10 +38,10 @@ pub struct MallocConf {
             const k = std.mem.trim(u8, p[0..colon], " \t");
             const v = std.mem.trim(u8, p[colon + 1 ..], " \t");
             if (k.len == 0 or v.len == 0) return JemallocError.InvalidArgument;
-            const dk = try allocator.dupe(u8, k);
-            errdefer allocator.free(dk);
-            const dv = try allocator.dupe(u8, v);
-            try entries.append(allocator, .{ .key = dk, .value = dv });
+            const dk = try unsafe { allocator.dupe(u8, k) };
+            errdefer { unsafe { allocator.free(dk); } }
+            const dv = try unsafe { allocator.dupe(u8, v) };
+            try entries.push(.{ .key = dk, .value = dv });
         }
         return .{ .entries = entries };
     }
@@ -68,16 +70,15 @@ pub struct MallocConf {
     }
 
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            if (i > 0) try out.append(allocator, ',');
-            try out.appendSlice(allocator, _.entries.items[i].key);
-            try out.append(allocator, ':');
-            try out.appendSlice(allocator, _.entries.items[i].value);
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice(_.entries.items[i].key);
+            try out.appendByte(':');
+            try out.appendSlice(_.entries.items[i].value);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -101,7 +102,7 @@ pub struct HeapCallsite {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.stack_trace);
+        unsafe { allocator.free(_.stack_trace); }
     }
 }
 
@@ -115,7 +116,7 @@ pub struct HeapProfileReport {
 
     pub fn addSample(*_, allocator: std.mem.Allocator, stack_trace: []const u8, live_objs: u64, live_bytes: u64, total_objs: u64, total_bytes: u64): !void {
         try _.callsites.append(allocator, .{
-            .stack_trace = try allocator.dupe(u8, stack_trace),
+            .stack_trace = try unsafe { allocator.dupe(u8, stack_trace) },
             .live_objects = live_objs,
             .live_bytes = live_bytes,
             .total_objects = total_objs,
@@ -137,15 +138,14 @@ pub struct HeapProfileReport {
 
     /// Export all callsites in folded stack format (`frame1;frame2 <live_bytes>`) for flamegraphs.
     pub fn formatFoldedFlamegraph(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (c of _.callsites.items) {
             if (c.live_bytes == 0) continue;
             const line = try std.fmt.allocPrint(allocator, "{s} {d}\n", .{ c.stack_trace, c.live_bytes });
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn count(): usize {

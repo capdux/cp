@@ -1,6 +1,8 @@
 // SourceLinkMappings: maps local source paths to remote repository URLs using
 // exact and wildcard-prefix rules (port of symbolic-common/src/sourcelinks.rs).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { toLower } from "cap:ascii";
 
 /// Kind of SourceLink pattern: exact match or trailing-`*` prefix match.
@@ -16,13 +18,13 @@ pub struct SourceLinkEntry {
     target: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.pattern_lower);
-        alloc.free(_.target);
+        unsafe { alloc.free(_.pattern_lower); }
+        unsafe { alloc.free(_.target); }
     }
 }
 
 fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     * = toLower(s, out);
     return out;
 }
@@ -56,7 +58,7 @@ pub struct ResolvedUrl {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (v := _.value) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.value = null;
         }
     }
@@ -99,9 +101,9 @@ pub struct SourceLinkMappings {
             raw_pat = pattern[0..pattern.len - 1];
         }
         const pat_lower = try toLowerAlloc(alloc, raw_pat);
-        errdefer alloc.free(pat_lower);
-        const tgt_copy = try alloc.dupe(u8, target);
-        errdefer alloc.free(tgt_copy);
+        errdefer { unsafe { alloc.free(pat_lower); } }
+        const tgt_copy = try unsafe { alloc.dupe(u8, target) };
+        errdefer { unsafe { alloc.free(tgt_copy); } }
 
         const new_entry = SourceLinkEntry {
             kind: kind,
@@ -139,12 +141,12 @@ pub struct SourceLinkMappings {
             return ResolvedUrl { value: null };
         }
         const path_lower = try toLowerAlloc(alloc, path);
-        defer alloc.free(path_lower);
+        defer { unsafe { alloc.free(path_lower); } }
 
         for (entry of _.entries.items) {
             if (entry.kind == SourceLinkPatternKind.exact) {
                 if (std.mem.eql(u8, entry.pattern_lower, path_lower)) {
-                    return ResolvedUrl { value: try alloc.dupe(u8, entry.target) };
+                    return ResolvedUrl { value: try unsafe { alloc.dupe(u8, entry.target) } };
                 }
             } else {
                 if (std.mem.startsWith(u8, path_lower, entry.pattern_lower)) {
@@ -153,18 +155,17 @@ pub struct SourceLinkMappings {
                     else
                         "";
                     // Build replacement with '\' -> '/'
-                    let out = std.ArrayListUnmanaged(u8).empty;
-                    errdefer out.deinit(alloc);
+                    let out = OwnedBytes.init(alloc);
                     for (c of entry.target) {
                         if (c == '*') {
                             for (tc of tail) {
-                                try out.append(alloc, if (tc == '\\') '/' else tc);
+                                try out.appendByte(if (tc == '\\') '/' else tc);
                             }
                         } else {
-                            try out.append(alloc, c);
+                            try out.appendByte(c);
                         }
                     }
-                    return ResolvedUrl { value: try out.toOwnedSlice(alloc) };
+                    return ResolvedUrl { value: try out.toOwnedSlice() };
                 }
             }
         }

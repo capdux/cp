@@ -4,14 +4,16 @@ import { EventStream, EventStreamMessage } from "./response.cp";
 import { CookiePair, parseCookieHeader, freeCookiePairs } from "./cookie.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct EventStreamSubscriber {
     pub id: []u8 = "",
     pub topic: []u8 = "",
     pub stream: EventStream = EventStream.init(),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.id.len > 0) allocator.free(_.id);
-        if (_.topic.len > 0) allocator.free(_.topic);
+        if (_.id.len > 0) unsafe { allocator.free(_.id); }
+        if (_.topic.len > 0) unsafe { allocator.free(_.topic); }
         _.stream.deinit(allocator);
     }
 }
@@ -34,8 +36,8 @@ pub struct EventStreamHub {
     pub fn subscribe(*_, allocator: std.mem.Allocator, id: []const u8, topic: []const u8): !usize {
         const idx = _.subscribers.items.len;
         try _.subscribers.append(allocator, EventStreamSubscriber{
-            id: try allocator.dupe(u8, id),
-            topic: try allocator.dupe(u8, topic),
+            id: try unsafe { allocator.dupe(u8, id) },
+            topic: try unsafe { allocator.dupe(u8, topic) },
             stream: EventStream.init(),
         });
         return idx;
@@ -82,7 +84,7 @@ pub fn formatContentDisposition(
     filename: ([]const u8)?,
 ): ![]u8 {
     const disp = if (disposition.len > 0) disposition else "attachment";
-    const fname = filename orelse return try allocator.dupe(u8, disp);
+    const fname = filename orelse return try unsafe { allocator.dupe(u8, disp) };
     let escaped = std.ArrayList(u8).empty;
     defer escaped.deinit(allocator);
     for (c of fname) {
@@ -110,14 +112,14 @@ pub fn formatLinkHeader(
 /// Set a `Content-Disposition: attachment; filename="..."` response header on an H3Event.
 pub fn setAttachmentHeader(event: *H3Event, allocator: std.mem.Allocator, filename: []const u8): !void {
     const hdr = try formatContentDisposition(allocator, "attachment", filename);
-    defer allocator.free(hdr);
+    defer { unsafe { allocator.free(hdr); } }
     try setResponseHeader(event, allocator, "content-disposition", hdr);
 }
 
 /// Append a `Link` header entry on an H3Event (useful for Early Hints / pagination).
 pub fn appendLinkHeader(event: *H3Event, allocator: std.mem.Allocator, url: []const u8, rel: []const u8, as_type: ([]const u8)?): !void {
     const hdr = try formatLinkHeader(allocator, url, rel, as_type);
-    defer allocator.free(hdr);
+    defer { unsafe { allocator.free(hdr); } }
     try appendResponseHeader(event, allocator, "link", hdr);
 }
 
@@ -132,8 +134,8 @@ pub struct CookieJar {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (c of _.cookies.items) {
-            allocator.free(c.name);
-            allocator.free(c.value);
+            unsafe { allocator.free(c.name); }
+            unsafe { allocator.free(c.value); }
         }
         _.cookies.deinit(allocator);
     }
@@ -142,14 +144,14 @@ pub struct CookieJar {
         for (i of 0.._.cookies.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.cookies.items[idx].name, name)) {
-                allocator.free(_.cookies.items[idx].value);
-                _.cookies.items[idx].value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(_.cookies.items[idx].value); }
+                _.cookies.items[idx].value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
-        const k = try allocator.dupe(u8, name);
-        errdefer allocator.free(k);
-        const v = try allocator.dupe(u8, value);
+        const k = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(k); } }
+        const v = try unsafe { allocator.dupe(u8, value) };
         try _.cookies.append(allocator, CookiePair{ name: k, value: v });
     }
 
@@ -173,15 +175,14 @@ pub struct CookieJar {
     }
 
     pub fn formatCookieHeader(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (i of 0.._.cookies.items.len) {
             const idx = @as(usize, @intCast(i));
-            if (idx > 0) try out.appendSlice(allocator, "; ");
-            try out.appendSlice(allocator, _.cookies.items[idx].name);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, _.cookies.items[idx].value);
+            if (idx > 0) try out.appendSlice("; ");
+            try out.appendSlice(_.cookies.items[idx].name);
+            try out.appendByte('=');
+            try out.appendSlice(_.cookies.items[idx].value);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

@@ -75,8 +75,8 @@ export struct Cache {
             return;
         }
         if (entry := _._store.getEntry(key)) {
-            const val_dup = try _.allocator.dupe(u8, value);
-            _.allocator.free(entry.value_ptr.*);
+            const val_dup = try unsafe { _.allocator.dupe(u8, value) };
+            unsafe { _.allocator.free(entry.value_ptr.*); }
             entry.value_ptr.* = val_dup;
             return;
         }
@@ -86,14 +86,14 @@ export struct Cache {
         if (_._store.count() >= _._max_size && _._keys.items.len > 0) {
             const oldest_key = _._keys.orderedRemove(0);
             if (removed := _._store.fetchRemove(oldest_key)) {
-                _.allocator.free(removed.value);
+                unsafe { _.allocator.free(removed.value); }
             }
-            _.allocator.free(oldest_key);
+            unsafe { _.allocator.free(oldest_key); }
         }
-        const key_dup = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(key_dup);
-        const val_dup = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(val_dup);
+        const key_dup = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(key_dup); } }
+        const val_dup = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(val_dup); } }
         try _._keys.append(_.allocator, key_dup);
         try _._store.put(key_dup, val_dup);
     }
@@ -101,11 +101,11 @@ export struct Cache {
     /// Deletes a single entry from the cache.
     pub fn remove(*_, key: []const u8): bool {
         if (removed := _._store.fetchRemove(key)) {
-            _.allocator.free(removed.value);
+            unsafe { _.allocator.free(removed.value); }
             for (i of 0.._._keys.items.len) {
                 if (std.mem.eql(u8, _._keys.items[i], key)) {
                     const k = _._keys.orderedRemove(i);
-                    _.allocator.free(k);
+                    unsafe { _.allocator.free(k); }
                     break;
                 }
             }
@@ -118,11 +118,11 @@ export struct Cache {
     pub fn clear(*_) {
         let it = _._store.iterator();
         while (entry := it.next()) {
-            _.allocator.free(entry.value_ptr.*);
+            unsafe { _.allocator.free(entry.value_ptr.*); }
         }
         _._store.clearRetainingCapacity();
         for (k of _._keys.items) {
-            _.allocator.free(k);
+            unsafe { _.allocator.free(k); }
         }
         _._keys.clearRetainingCapacity();
     }

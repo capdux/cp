@@ -19,7 +19,7 @@ pub struct RDataMX {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.exchange.len > 0) { alloc.free(_.exchange); _.exchange = []; }
+        if (_.exchange.len > 0) { unsafe { alloc.free(_.exchange); } _.exchange = []; }
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
@@ -56,7 +56,7 @@ pub struct RDataSRV {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.target.len > 0) { alloc.free(_.target); _.target = []; }
+        if (_.target.len > 0) { unsafe { alloc.free(_.target); } _.target = []; }
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {

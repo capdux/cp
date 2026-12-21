@@ -1,5 +1,7 @@
 // Linux WireGuard Generic Netlink ("wireguard") protocol constants and message codec.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { NlmF } from "./consts_nl.cp";
 import { AttrList, Nlattr } from "./attr.cp";
 import { Genlmsghdr } from "./genl.cp";
@@ -86,7 +88,7 @@ pub struct WgDeviceSummary {
     peers: std.ArrayListUnmanaged(WgPeerSummary);
 
     pub fn deinit(*_) {
-        _.allocator.free(_.ifname);
+        unsafe { _.allocator.free(_.ifname); }
         _.peers.deinit(_.allocator);
     }
 
@@ -95,8 +97,8 @@ pub struct WgDeviceSummary {
         defer genl.deinit();
 
         const ifindex = (try genl.attrs.getU32(WgDeviceAttr.IFINDEX)) orelse 0;
-        const ifname = try allocator.dupe(u8, genl.attrs.getString(WgDeviceAttr.IFNAME) orelse "");
-        errdefer allocator.free(ifname);
+        const ifname = try unsafe { allocator.dupe(u8, genl.attrs.getString(WgDeviceAttr.IFNAME) orelse "") };
+        errdefer { unsafe { allocator.free(ifname); } }
 
         const listen_port = (try genl.attrs.getU16(WgDeviceAttr.LISTEN_PORT)) orelse 0;
         const fwmark = (try genl.attrs.getU32(WgDeviceAttr.FWMARK)) orelse 0;
@@ -110,8 +112,7 @@ pub struct WgDeviceSummary {
             }
         }
 
-        let peers: std.ArrayListUnmanaged(WgPeerSummary) = .empty;
-        errdefer peers.deinit(allocator);
+        let peers = ManagedVec<WgPeerSummary>.init(allocator);
 
         if (peers_opt := try genl.attrs.getNested(allocator, WgDeviceAttr.PEERS)) {
             let plist = peers_opt;
@@ -131,7 +132,7 @@ pub struct WgDeviceSummary {
                 if (rx_a := pattrs.find(WgPeerAttr.RX_BYTES)) ps.rx_bytes = rx_a.getPayloadAsU64() catch 0;
                 if (tx_a := pattrs.find(WgPeerAttr.TX_BYTES)) ps.tx_bytes = tx_a.getPayloadAsU64() catch 0;
                 if (pv := try pattrs.getU32(WgPeerAttr.PROTOCOL_VERSION)) ps.protocol_version = pv;
-                try peers.append(allocator, ps);
+                try peers.push(ps);
                 i += 1;
             }
         }

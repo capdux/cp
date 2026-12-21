@@ -6,6 +6,8 @@ import { strEq } from "cap:ascii";
 import { trimWhitespace, startsWith } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct ExtractedCodeBlock {
     language: string = "",
     code: string = "",
@@ -17,8 +19,7 @@ pub fn extractMarkdownCodeBlocks(allocator: std.mem.Allocator, markdown: string)
 
     let in_fence: bool = false;
     let cur_lang: string = "";
-    let code_buf = std.ArrayListUnmanaged(u8).empty;
-    defer code_buf.deinit(allocator);
+    let code_buf = OwnedBytes.init(allocator);
 
     let start: usize = 0;
     let i: usize = 0;
@@ -35,14 +36,14 @@ pub fn extractMarkdownCodeBlocks(allocator: std.mem.Allocator, markdown: string)
                     in_fence = false;
                     try out.append(allocator, ExtractedCodeBlock{
                         language: cur_lang,
-                        code: try allocator.dupe(u8, code_buf.items),
+                        code: try unsafe { allocator.dupe(u8, code_buf.items) },
                     });
                     cur_lang = "";
                     code_buf.clearRetainingCapacity();
                 }
             } else if (in_fence) {
-                if (code_buf.items.len > 0) try code_buf.append(allocator, '\n');
-                try code_buf.appendSlice(allocator, raw_line);
+                if (code_buf.items.len > 0) try code_buf.appendByte('\n');
+                try code_buf.appendSlice(raw_line);
             }
             start = i + 1;
         }
@@ -52,7 +53,7 @@ pub fn extractMarkdownCodeBlocks(allocator: std.mem.Allocator, markdown: string)
     if (in_fence && code_buf.items.len > 0) {
         try out.append(allocator, ExtractedCodeBlock{
             language: cur_lang,
-            code: try allocator.dupe(u8, code_buf.items),
+            code: try unsafe { allocator.dupe(u8, code_buf.items) },
         });
     }
     return try out.toOwnedSlice(allocator);
@@ -69,9 +70,9 @@ pub fn extractXmlTaggedBlocks(
     tag_name: string
 ): ![]ExtractedXmlBlock {
     let open_tag = try std.fmt.allocPrint(allocator, "<{s}>", .{tag_name});
-    defer allocator.free(open_tag);
+    defer { unsafe { allocator.free(open_tag); } }
     let close_tag = try std.fmt.allocPrint(allocator, "</{s}>", .{tag_name});
-    defer allocator.free(close_tag);
+    defer { unsafe { allocator.free(close_tag); } }
 
     let out = std.ArrayListUnmanaged(ExtractedXmlBlock).empty;
     errdefer out.deinit(allocator);

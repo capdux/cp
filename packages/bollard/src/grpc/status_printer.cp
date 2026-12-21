@@ -2,6 +2,8 @@
 // Aggregates `BuildkitStatusUpdate` frames into numbered steps, cached/error counts, and logs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { StatusVertex, StatusVertexProgress, StatusVertexLog, BuildkitStatusUpdate } from "./client.cp";
 
 /// Execution phase of a tracked BuildKit vertex.
@@ -41,12 +43,12 @@ pub struct TrackedVertex {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.digest.len > 0) alloc.free(_.digest);
-        if (_.name.len > 0) alloc.free(_.name);
-        if (e := _.error_msg) alloc.free(e);
+        if (_.digest.len > 0) unsafe { alloc.free(_.digest); }
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (e := _.error_msg) unsafe { alloc.free(e); }
         let i: usize = 0;
         while (i < _.log_lines.items.len) {
-            alloc.free(_.log_lines.items[i]);
+            unsafe { alloc.free(_.log_lines.items[i]); }
             i += 1;
         }
         _.log_lines.deinit(alloc);
@@ -105,8 +107,8 @@ pub struct BuildProgressTracker {
             if (v.completed_unix_ns != null) tv.completed_unix_ns = v.completed_unix_ns;
             if (err := v.error_msg) {
                 if (err.len > 0) {
-                    if (old := tv.error_msg) alloc.free(old);
-                    tv.error_msg = try alloc.dupe(u8, err);
+                    if (old := tv.error_msg) unsafe { alloc.free(old); }
+                    tv.error_msg = try unsafe { alloc.dupe(u8, err) };
                     tv.phase = TrackedVertexPhase.Error;
                     return idx;
                 }
@@ -126,7 +128,7 @@ pub struct BuildProgressTracker {
         let err_copy: ([]u8)? = null;
         if (err := v.error_msg) {
             if (err.len > 0) {
-                err_copy = try alloc.dupe(u8, err);
+                err_copy = try unsafe { alloc.dupe(u8, err) };
                 phase = TrackedVertexPhase.Error;
             }
         }
@@ -143,8 +145,8 @@ pub struct BuildProgressTracker {
         const idx = _.vertices.items.len;
         try _.vertices.append(alloc, TrackedVertex {
             step_number: step_no,
-            digest: try alloc.dupe(u8, v.digest),
-            name: try alloc.dupe(u8, v.name),
+            digest: try unsafe { alloc.dupe(u8, v.digest) },
+            name: try unsafe { alloc.dupe(u8, v.name) },
             phase: phase,
             started_unix_ns: v.started_unix_ns,
             completed_unix_ns: v.completed_unix_ns,
@@ -176,7 +178,7 @@ pub struct BuildProgressTracker {
         while (l < update.logs.items.len) {
             const lg = update.logs.items[l];
             if (idx := _.findVertexIndex(lg.vertex_digest)) {
-                try _.vertices.items[idx].log_lines.append(alloc, try alloc.dupe(u8, lg.msg));
+                try _.vertices.items[idx].log_lines.append(alloc, try unsafe { alloc.dupe(u8, lg.msg) });
             }
             l += 1;
         }
@@ -206,40 +208,39 @@ pub struct BuildProgressTracker {
 
     /// Render tracked steps in `docker buildx --progress=plain` format (`#1 [stage] ...`).
     pub fn renderPlainAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.vertices.items.len) {
             const tv = &_.vertices.items[i];
             const hdr = try std.fmt.allocPrint(alloc, "#{d} {s}\n", .{ tv.step_number, tv.name });
-            defer alloc.free(hdr);
-            try out.appendSlice(alloc, hdr);
+            defer { unsafe { alloc.free(hdr); } }
+            try out.appendSlice(hdr);
 
             let l: usize = 0;
             while (l < tv.log_lines.items.len) {
                 const lstr = try std.fmt.allocPrint(alloc, "#{d} {s}\n", .{ tv.step_number, tv.log_lines.items[l] });
-                defer alloc.free(lstr);
-                try out.appendSlice(alloc, lstr);
+                defer { unsafe { alloc.free(lstr); } }
+                try out.appendSlice(lstr);
                 l += 1;
             }
 
             if (tv.phase == TrackedVertexPhase.Cached) {
                 const cstr = try std.fmt.allocPrint(alloc, "#{d} CACHED\n", .{ tv.step_number });
-                defer alloc.free(cstr);
-                try out.appendSlice(alloc, cstr);
+                defer { unsafe { alloc.free(cstr); } }
+                try out.appendSlice(cstr);
             } else if (tv.phase == TrackedVertexPhase.Done) {
                 const ms = tv.durationMs() orelse 0;
                 const dstr = try std.fmt.allocPrint(alloc, "#{d} DONE {d}ms\n", .{ tv.step_number, ms });
-                defer alloc.free(dstr);
-                try out.appendSlice(alloc, dstr);
+                defer { unsafe { alloc.free(dstr); } }
+                try out.appendSlice(dstr);
             } else if (tv.phase == TrackedVertexPhase.Error) {
                 const em = tv.error_msg orelse "unknown error";
                 const estr = try std.fmt.allocPrint(alloc, "#{d} ERROR: {s}\n", .{ tv.step_number, em });
-                defer alloc.free(estr);
-                try out.appendSlice(alloc, estr);
+                defer { unsafe { alloc.free(estr); } }
+                try out.appendSlice(estr);
             }
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

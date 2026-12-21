@@ -73,7 +73,7 @@ fn stripDoctype(alloc: std.mem.Allocator, xml: []const u8): ![]const u8 {
     if (start := std.mem.indexOf(u8, xml, marker)) {
         if (end_rel := std.mem.indexOfScalar(u8, xml[start..], '>')) {
             const end_idx = start + end_rel + 1;
-            let out = try alloc.alloc(u8, start + (xml.len - end_idx));
+            let out = try unsafe { alloc.alloc(u8, start + (xml.len - end_idx)) };
             let pos: usize = 0;
             let i: usize = 0;
             while (i < start) : (i += 1) {
@@ -94,7 +94,7 @@ fn stripDoctype(alloc: std.mem.Allocator, xml: []const u8): ![]const u8 {
 fn nodeText(alloc: std.mem.Allocator, node: XmlNode): ([]const u8)? {
     for (c of node.children) {
         if (c.kind == XmlNodeKind.Text || c.kind == XmlNodeKind.CData) {
-            return alloc.dupe(u8, c.text) catch null;
+            return unsafe { alloc.dupe(u8, c.text) } catch null;
         }
     }
     return null;
@@ -334,7 +334,7 @@ fn collectFontMatches(alloc: std.mem.Allocator, node: XmlNode): ![]const FontMat
             for (pe of c.children) {
                 if (pe.kind == XmlNodeKind.Element && std.mem.eql(u8, pe.tag, "patelt")) {
                     let pk = PropertyKind.default();
-                    if (nm := pe.getAttr("name")) pk = PropertyKind.fromStr(try alloc.dupe(u8, nm));
+                    if (nm := pe.getAttr("name")) pk = PropertyKind.fromStr(try unsafe { alloc.dupe(u8, nm) });
                     if (fc := firstElementChild(pe)) {
                         let tmp_err = ParseError.ok();
                         if (ex := parseExprNode(alloc, fc, &tmp_err)) {
@@ -389,7 +389,7 @@ fn parseConfigPartNode(alloc: std.mem.Allocator, child: XmlNode, err_out: *Parse
     if (std.mem.eql(u8, tag, "dir")) {
         let d = Dir{};
         if (dp := parsePrefixAttr(child, err_out)) { d.prefix = dp; } else { return null; }
-        if (s := child.getAttr("salt")) d.salt = alloc.dupe(u8, s) catch "";
+        if (s := child.getAttr("salt")) d.salt = unsafe { alloc.dupe(u8, s) } catch "";
         d.path = nodeText(alloc, child) ?? "";
         return ConfigPart{ kind: ConfigPartKind.Dir, dir: d };
     }
@@ -399,8 +399,8 @@ fn parseConfigPartNode(alloc: std.mem.Allocator, child: XmlNode, err_out: *Parse
     if (std.mem.eql(u8, tag, "remap-dir")) {
         let rd = RemapDir{};
         if (dp := parsePrefixAttr(child, err_out)) { rd.prefix = dp; } else { return null; }
-        if (s := child.getAttr("salt")) rd.salt = alloc.dupe(u8, s) catch "";
-        if (ap := child.getAttr("as-path")) rd.as_path = alloc.dupe(u8, ap) catch "";
+        if (s := child.getAttr("salt")) rd.salt = unsafe { alloc.dupe(u8, s) } catch "";
+        if (ap := child.getAttr("as-path")) rd.as_path = unsafe { alloc.dupe(u8, ap) } catch "";
         rd.path = nodeText(alloc, child) ?? "";
         return ConfigPart{ kind: ConfigPartKind.RemapDir, remap_dir: rd };
     }
@@ -482,7 +482,7 @@ fn parseConfigPartNode(alloc: std.mem.Allocator, child: XmlNode, err_out: *Parse
             if (std.mem.eql(u8, c.tag, "test")) {
                 let tr = TestRule{};
                 let pk = PropertyKind.default();
-                if (nm := c.getAttr("name")) pk = PropertyKind.fromStr(alloc.dupe(u8, nm) catch nm);
+                if (nm := c.getAttr("name")) pk = PropertyKind.fromStr(unsafe { alloc.dupe(u8, nm) } catch nm);
                 if (q := c.getAttr("qual")) {
                     if (tq := TestQual.fromStr(q)) { tr.qual = tq; } else {
                         err_out.* = ParseError.parseEnum("TestQual", q);
@@ -518,7 +518,7 @@ fn parseConfigPartNode(alloc: std.mem.Allocator, child: XmlNode, err_out: *Parse
             } else if (std.mem.eql(u8, c.tag, "edit")) {
                 let er = EditRule{};
                 let pk = PropertyKind.default();
-                if (nm := c.getAttr("name")) pk = PropertyKind.fromStr(alloc.dupe(u8, nm) catch nm);
+                if (nm := c.getAttr("name")) pk = PropertyKind.fromStr(unsafe { alloc.dupe(u8, nm) } catch nm);
                 if (md := c.getAttr("mode")) {
                     if (em := EditMode.fromStr(md)) { er.mode = em; } else {
                         err_out.* = ParseError.parseEnum("EditMode", md);

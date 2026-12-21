@@ -22,9 +22,9 @@ pub struct PackageTask {
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8, version: []const u8): !PackageTask {
         return PackageTask{
-            name: try allocator.dupe(u8, name),
-            version: try allocator.dupe(u8, version),
-            package_dir: try allocator.dupe(u8, "pkg"),
+            name: try unsafe { allocator.dupe(u8, name) },
+            version: try unsafe { allocator.dupe(u8, version) },
+            package_dir: try unsafe { allocator.dupe(u8, "pkg") },
             package_files: FileList.init(allocator),
             need_tar: false,
             need_tar_gz: true,
@@ -34,33 +34,33 @@ pub struct PackageTask {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.version.len > 0) allocator.free(_.version);
-        if (_.package_dir.len > 0) allocator.free(_.package_dir);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.version.len > 0) unsafe { allocator.free(_.version); }
+        if (_.package_dir.len > 0) unsafe { allocator.free(_.package_dir); }
         _.package_files.deinit();
     }
 
     pub fn setPackageDir(*_, allocator: std.mem.Allocator, dir: []const u8): !void {
-        if (_.package_dir.len > 0) allocator.free(_.package_dir);
-        _.package_dir = try allocator.dupe(u8, dir);
+        if (_.package_dir.len > 0) unsafe { allocator.free(_.package_dir); }
+        _.package_dir = try unsafe { allocator.dupe(u8, dir) };
     }
 
     pub fn packageName(allocator: std.mem.Allocator): ![]u8 {
         if (_.version.len > 0) {
             return try std.fmt.allocPrint(allocator, "{s}-{s}", .{ _.name, _.version });
         }
-        return try allocator.dupe(u8, _.name);
+        return try unsafe { allocator.dupe(u8, _.name) };
     }
 
     pub fn packageDirPath(allocator: std.mem.Allocator): ![]u8 {
         const pn = try _.packageName(allocator);
-        defer allocator.free(pn);
+        defer { unsafe { allocator.free(pn); } }
         return try joinPath(allocator, _.package_dir, pn);
     }
 
     pub fn archiveFileName(allocator: std.mem.Allocator, fmt: ArchiveFormat): ![]u8 {
         const pn = try _.packageName(allocator);
-        defer allocator.free(pn);
+        defer { unsafe { allocator.free(pn); } }
         const ext: []const u8 = switch (fmt) {
             .Tar => ".tar",
             .TarGz => ".tar.gz",
@@ -72,9 +72,9 @@ pub struct PackageTask {
 
     pub fn archiveCommand(allocator: std.mem.Allocator, fmt: ArchiveFormat): ![]u8 {
         const pn = try _.packageName(allocator);
-        defer allocator.free(pn);
+        defer { unsafe { allocator.free(pn); } }
         const fname = try _.archiveFileName(allocator, fmt);
-        defer allocator.free(fname);
+        defer { unsafe { allocator.free(fname); } }
         return switch (fmt) {
             .Tar => try std.fmt.allocPrint(allocator, "tar -cf {s} {s}", .{ fname, pn }),
             .TarGz => try std.fmt.allocPrint(allocator, "tar -zcf {s} {s}", .{ fname, pn }),
@@ -86,13 +86,13 @@ pub struct PackageTask {
     /// Stage matched `package_files` into `<package_dir>/<name>-<version>/`.
     pub fn stageFiles(*_, allocator: std.mem.Allocator): !usize {
         const dest_root = try _.packageDirPath(allocator);
-        defer allocator.free(dest_root);
+        defer { unsafe { allocator.free(dest_root); } }
         try mkdirP(dest_root);
         const files = try _.package_files.toArray();
         let copied: usize = 0;
         for (f of files) {
             const dest = try joinPath(allocator, dest_root, f);
-            defer allocator.free(dest);
+            defer { unsafe { allocator.free(dest); } }
             try cpR(allocator, f, dest);
             copied += 1;
         }
@@ -140,7 +140,7 @@ pub struct PublishTask {
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8): !PublishTask {
         return PublishTask{
-            name: try allocator.dupe(u8, name),
+            name: try unsafe { allocator.dupe(u8, name) },
             git_cmd: "git",
             npm_cmd: "npm",
             schedule_bump: SemverBump.Patch,
@@ -150,9 +150,9 @@ pub struct PublishTask {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
         _.package_files.deinit();
-        for (p of _.prereqs.items) allocator.free(p);
+        for (p of _.prereqs.items) unsafe { allocator.free(p); }
         _.prereqs.deinit(allocator);
     }
 
@@ -173,7 +173,7 @@ pub struct TestTask {
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8): !TestTask {
         return TestTask{
-            name: try allocator.dupe(u8, name),
+            name: try unsafe { allocator.dupe(u8, name) },
             test_files: FileList.init(allocator),
             passed: 0,
             failed: 0,
@@ -181,7 +181,7 @@ pub struct TestTask {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
         _.test_files.deinit();
     }
 

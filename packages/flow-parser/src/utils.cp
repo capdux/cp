@@ -1,5 +1,7 @@
 // flow-parser/src/utils.cp — Reserved words, GenID, SyntaxError, UTF-8 decoder, Docblock parser, AST Builders
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     AstNode,
     Comment,
@@ -77,10 +79,10 @@ pub struct GenID {
 
     pub fn deinit(*_) {
         for (u of _.used.items) {
-            _.alloc.free(u);
+            unsafe { _.alloc.free(u); }
         }
         _.used.deinit(_.alloc);
-        _.alloc.free(_.prefix);
+        unsafe { _.alloc.free(_.prefix); }
     }
 
     pub fn hasUsed(name: []const u8): bool {
@@ -92,7 +94,7 @@ pub struct GenID {
 
     pub fn addUsage(*_, name: []const u8): !void {
         if (std.mem.startsWith(u8, name, _.prefix) && !_.hasUsed(name)) {
-            const dup = try _.alloc.dupe(u8, name);
+            const dup = try unsafe { _.alloc.dupe(u8, name) };
             try _.used.append(_.alloc, dup);
         }
     }
@@ -105,7 +107,7 @@ pub struct GenID {
                 try _.used.append(_.alloc, candidate);
                 return candidate;
             }
-            _.alloc.free(candidate);
+            unsafe { _.alloc.free(candidate); }
         }
     }
 }
@@ -115,19 +117,18 @@ pub struct GenID {
 /// - Reads all bytes up to length including null bytes.
 /// - Preserves surrogate-pair encoded code points (WTF-8 / CESU-8).
 pub fn decodeUTF8String(alloc: std.mem.Allocator, ptrIn: usize, length: usize, heap: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let ptr: usize = ptrIn;
     const endPtr: usize = @min(ptrIn + length, heap.len);
     while (ptr < endPtr) {
         const b0: u32 = heap[ptr];
         ptr += 1;
         if ((b0 & 0x80) == 0) {
-            try out.append(alloc, @intCast(b0));
+            try out.appendByte(@intCast(b0));
             continue;
         }
         if (ptr >= endPtr) {
-            try out.append(alloc, @intCast(b0));
+            try out.appendByte(@intCast(b0));
             break;
         }
         const b1: u32 = heap[ptr] & 0x3f;
@@ -137,7 +138,7 @@ pub fn decodeUTF8String(alloc: std.mem.Allocator, ptrIn: usize, length: usize, h
             let buf: [4]u8 = undefined;
             const n = std.unicode.utf8Encode(cp, &buf) catch 0;
             if (n > 0) {
-                try out.appendSlice(alloc, buf[0..n]);
+                try out.appendSlice(buf[0..n]);
             }
             continue;
         }
@@ -156,20 +157,20 @@ pub fn decodeUTF8String(alloc: std.mem.Allocator, ptrIn: usize, length: usize, h
         if (cp32 <= 0x10ffff) {
             if (cp32 >= 0xd800 && cp32 <= 0xdfff) {
                 // Preserve raw 3-byte CESU-8 surrogate encoding
-                try out.append(alloc, @intCast(0xe0 | ((cp32 >> 12) & 0x0f)));
-                try out.append(alloc, @intCast(0x80 | ((cp32 >> 6) & 0x3f)));
-                try out.append(alloc, @intCast(0x80 | (cp32 & 0x3f)));
+                try out.appendByte(@intCast(0xe0 | ((cp32 >> 12) & 0x0f)));
+                try out.appendByte(@intCast(0x80 | ((cp32 >> 6) & 0x3f)));
+                try out.appendByte(@intCast(0x80 | (cp32 & 0x3f)));
             } else {
                 const cp: u21 = @intCast(cp32);
                 let buf: [4]u8 = undefined;
                 const n = std.unicode.utf8Encode(cp, &buf) catch 0;
                 if (n > 0) {
-                    try out.appendSlice(alloc, buf[0..n]);
+                    try out.appendSlice(buf[0..n]);
                 }
             }
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub struct DocblockDirective {

@@ -3,6 +3,8 @@
 // Mirrors upstream `src/parse_utf8.ts`, `src/utils/latin.ts`, `src/utils/web_byte_utils.ts`,
 // and `src/utils/node_byte_utils.ts`.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { BSONError } from "./error.cp";
 import { toBase64, fromBase64 } from "./byte_utils.cp";
 
@@ -69,35 +71,34 @@ pub fn validateUtf8Detailed(bytes: []const u8): Utf8ValidationResult {
 /// Mirrors `TextDecoder('utf-8', { fatal: false })` in `src/parse_utf8.ts`.
 pub fn decodeUtf8Lossy(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     if (std.unicode.utf8ValidateSlice(bytes)) {
-        return try alloc.dupe(u8, bytes);
+        return try unsafe { alloc.dupe(u8, bytes) };
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < bytes.len) {
         const b0 = bytes[i];
         if (b0 < 0x80) {
-            try out.append(alloc, b0);
+            try out.appendByte(b0);
             i += 1;
             continue;
         }
         const seq_len = std.unicode.utf8ByteSequenceLength(b0) catch {
-            try out.appendSlice(alloc, "\xEF\xBF\xBD");
+            try out.appendSlice("\xEF\xBF\xBD");
             i += 1;
             continue;
         };
         if (i + seq_len <= bytes.len) {
             const slice = bytes[i..(i + seq_len)];
             if (std.unicode.utf8ValidateSlice(slice)) {
-                try out.appendSlice(alloc, slice);
+                try out.appendSlice(slice);
                 i += seq_len;
                 continue;
             }
         }
-        try out.appendSlice(alloc, "\xEF\xBF\xBD");
+        try out.appendSlice("\xEF\xBF\xBD");
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Fast-path Latin-1 / ASCII reader mirroring `src/utils/latin.ts:tryReadBasicLatin`.
@@ -123,49 +124,46 @@ pub fn tryWriteBasicLatin(dest: []u8, offset: usize, str: []const u8): usize? {
 
 /// Decode ISO-8859-1 (Latin-1) bytes into UTF-8.
 pub fn latin1ToUtf8(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (b of bytes) {
         if (b < 0x80) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
-            try out.append(alloc, 0xC0 | (b >> 6));
-            try out.append(alloc, 0x80 | (b & 0x3F));
+            try out.appendByte(0xC0 | (b >> 6));
+            try out.appendByte(0x80 | (b & 0x3F));
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Encode a UTF-8 string into UTF-16LE bytes (used by `src/utils/web_byte_utils.ts`).
 pub fn utf8ToUtf16LE(alloc: std.mem.Allocator, utf8: []const u8): ![]u8 {
     if (!std.unicode.utf8ValidateSlice(utf8)) return BSONError.InvalidUtf8;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let view = std.unicode.Utf8View.initUnchecked(utf8);
     let it = view.iterator();
     while (cp := it.nextCodepoint()) {
         if (cp <= 0xFFFF) {
             const unit: u16 = @intCast(cp);
-            try out.append(alloc, @truncate(unit));
-            try out.append(alloc, @truncate(unit >> 8));
+            try out.appendByte(@truncate(unit));
+            try out.appendByte(@truncate(unit >> 8));
         } else {
             const adj = cp - 0x10000;
             const hi: u16 = @intCast(0xD800 + (adj >> 10));
             const lo: u16 = @intCast(0xDC00 + (adj & 0x3FF));
-            try out.append(alloc, @truncate(hi));
-            try out.append(alloc, @truncate(hi >> 8));
-            try out.append(alloc, @truncate(lo));
-            try out.append(alloc, @truncate(lo >> 8));
+            try out.appendByte(@truncate(hi));
+            try out.appendByte(@truncate(hi >> 8));
+            try out.appendByte(@truncate(lo));
+            try out.appendByte(@truncate(lo >> 8));
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Decode UTF-16LE bytes into a UTF-8 string.
 pub fn utf16LEToUtf8(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     if (bytes.len % 2 != 0) return BSONError.InvalidUtf8;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i + 1 < bytes.len) {
         const unit1: u16 = @as(u16, bytes[i]) | (@as(u16, bytes[i + 1]) << 8);
@@ -182,9 +180,9 @@ pub fn utf16LEToUtf8(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
         }
         let enc: [4]u8 = undefined;
         const n = std.unicode.utf8Encode(cp, &enc) catch 0;
-        try out.appendSlice(alloc, enc[0..n]);
+        try out.appendSlice(enc[0..n]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Encode bytes to URL-safe Base64 (RFC 4648 Section 5, without `=` padding).
@@ -192,7 +190,7 @@ pub fn toBase64Url(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     let std_b64 = try toBase64(alloc, bytes);
     let len = std_b64.len;
     while (len > 0 and std_b64[len - 1] == '=') len -= 1;
-    let out = try alloc.alloc(u8, len);
+    let out = try unsafe { alloc.alloc(u8, len) };
     for (i of 0..len) {
         out[i] = switch (std_b64[i]) {
             '+' => '-',
@@ -200,15 +198,15 @@ pub fn toBase64Url(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
             else => std_b64[i],
         };
     }
-    alloc.free(std_b64);
+    unsafe { alloc.free(std_b64); }
     return out;
 }
 
 /// Decode URL-safe Base64 (with or without `=` padding) into raw bytes.
 pub fn fromBase64Url(alloc: std.mem.Allocator, b64url: []const u8): ![]u8 {
     const pad = (4 - (b64url.len % 4)) % 4;
-    let tmp = try alloc.alloc(u8, b64url.len + pad);
-    defer alloc.free(tmp);
+    let tmp = try unsafe { alloc.alloc(u8, b64url.len + pad) };
+    defer { unsafe { alloc.free(tmp); } }
     for (i of 0..b64url.len) {
         tmp[i] = switch (b64url[i]) {
             '-' => '+',
@@ -222,31 +220,30 @@ pub fn fromBase64Url(alloc: std.mem.Allocator, b64url: []const u8): ![]u8 {
 
 /// Format a byte buffer as a multi-line hex+ASCII dump for BSON wire debugging.
 pub fn formatHexDump(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const hex_chars = "0123456789abcdef";
     let offset: usize = 0;
     while (offset < bytes.len) {
         const line_end = @min(offset + 16, bytes.len);
         const hdr = try std.fmt.allocPrint(alloc, "{x:0>8}  ", .{ offset });
-        defer alloc.free(hdr);
-        try out.appendSlice(alloc, hdr);
+        defer { unsafe { alloc.free(hdr); } }
+        try out.appendSlice(hdr);
         for (i of offset..(offset + 16)) {
             if (i < line_end) {
-                try out.append(alloc, hex_chars[bytes[i] >> 4]);
-                try out.append(alloc, hex_chars[bytes[i] & 0x0F]);
-                try out.append(alloc, ' ');
+                try out.appendByte(hex_chars[bytes[i] >> 4]);
+                try out.appendByte(hex_chars[bytes[i] & 0x0F]);
+                try out.appendByte(' ');
             } else {
-                try out.appendSlice(alloc, "   ");
+                try out.appendSlice("   ");
             }
         }
-        try out.append(alloc, '|');
+        try out.appendByte('|');
         for (i of offset..line_end) {
             const c = bytes[i];
-            try out.append(alloc, if (c >= 0x20 and c <= 0x7E) c else '.');
+            try out.appendByte(if (c >= 0x20 and c <= 0x7E) c else '.');
         }
-        try out.appendSlice(alloc, "|\n");
+        try out.appendSlice("|\n");
         offset += 16;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

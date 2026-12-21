@@ -3,6 +3,8 @@
 // ASCII case transformation, and lossy UTF-8 decoding.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ArcStrError, Range, isAsciiWhitespace } from "./packed.cp";
 
 /// Pair of byte slices returned by single-split operations (`splitOnce`, `rsplitOnce`).
@@ -204,34 +206,33 @@ pub fn isValidUtf8(bytes: []const u8): bool {
 
 /// Allocates a new UTF-8 buffer replacing any invalid byte sequences with U+FFFD.
 pub fn decodeUtf8Lossy(alloc: std.mem.Allocator, bytes: []const u8): ArcStrError![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < bytes.len) {
         const seq_len = std.unicode.utf8ByteSequenceLength(bytes[i]) catch {
-            out.appendSlice(alloc, "\xef\xbf\xbd") catch return ArcStrError.OutOfMemory;
+            out.appendSlice("\xef\xbf\xbd") catch return ArcStrError.OutOfMemory;
             i += 1;
             continue;
         };
         if (i + seq_len <= bytes.len) {
             const slice = bytes[i .. i + seq_len];
             if (std.unicode.utf8ValidateSlice(slice)) {
-                out.appendSlice(alloc, slice) catch return ArcStrError.OutOfMemory;
+                out.appendSlice(slice) catch return ArcStrError.OutOfMemory;
                 i += seq_len;
                 continue;
             }
         }
-        out.appendSlice(alloc, "\xef\xbf\xbd") catch return ArcStrError.OutOfMemory;
+        out.appendSlice("\xef\xbf\xbd") catch return ArcStrError.OutOfMemory;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return ArcStrError.OutOfMemory;
+    return out.toOwnedSlice() catch return ArcStrError.OutOfMemory;
 }
 
 /// Allocates a new ASCII-lowercased copy of `s`.
 pub fn toAsciiLowercase(alloc: std.mem.Allocator, s: []const u8): ArcStrError![]u8 {
-    let out = alloc.alloc(u8, s.len) catch return ArcStrError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, s.len) } catch return ArcStrError.OutOfMemory;
     for (i of 0..s.len) {
         out[i] = std.ascii.toLower(s[i]);
     }
@@ -240,7 +241,7 @@ pub fn toAsciiLowercase(alloc: std.mem.Allocator, s: []const u8): ArcStrError![]
 
 /// Allocates a new ASCII-uppercased copy of `s`.
 pub fn toAsciiUppercase(alloc: std.mem.Allocator, s: []const u8): ArcStrError![]u8 {
-    let out = alloc.alloc(u8, s.len) catch return ArcStrError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, s.len) } catch return ArcStrError.OutOfMemory;
     for (i of 0..s.len) {
         out[i] = std.ascii.toUpper(s[i]);
     }

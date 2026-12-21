@@ -4,6 +4,8 @@
 // spaces, and arbitrary continuous metric spaces.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { levenshteinDistance, euclideanDistance } from "./utils.cp";
 
 // ============================================================================
@@ -130,9 +132,8 @@ pub struct BKTree {
         let out: std.ArrayListUnmanaged(BKMatch) = .empty;
         if (_.nodes.items.len == 0) return try out.toOwnedSlice(allocator);
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(allocator);
-        try stack.append(allocator, 0);
+        let stack = ManagedVec<usize>.init(allocator);
+        try stack.push(0);
 
         while (stack.items.len > 0) {
             const cur = stack.pop().?;
@@ -152,7 +153,7 @@ pub struct BKTree {
             let i: usize = 0;
             while (i < edges.len) : (i += 1) {
                 if (edges[i].distance >= lo && edges[i].distance <= hi) {
-                    try stack.append(allocator, edges[i].child);
+                    try stack.push(edges[i].child);
                 }
             }
         }
@@ -177,9 +178,8 @@ pub struct BKTree {
         let best_dist: usize = std.math.maxInt(usize);
         let best_item: []const u8 = "";
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(allocator);
-        try stack.append(allocator, 0);
+        let stack = ManagedVec<usize>.init(allocator);
+        try stack.push(0);
 
         while (stack.items.len > 0) {
             const cur = stack.pop().?;
@@ -196,7 +196,7 @@ pub struct BKTree {
             let i: usize = 0;
             while (i < edges.len) : (i += 1) {
                 if (edges[i].distance >= lo && edges[i].distance <= hi) {
-                    try stack.append(allocator, edges[i].child);
+                    try stack.push(edges[i].child);
                 }
             }
         }
@@ -277,8 +277,8 @@ pub struct KDTree<V> {
         };
         if (points.len == 0 || dims == 0) return tree;
 
-        let work = try allocator.alloc(KDPoint(V), points.len);
-        defer allocator.free(work);
+        let work = try unsafe { allocator.alloc(KDPoint(V), points.len) };
+        defer { unsafe { allocator.free(work); } }
         @memcpy(work, points);
 
         tree.root = try tree.buildRecursive(work, 0);
@@ -561,8 +561,8 @@ pub struct VPTree<T> {
         };
         if (items.len == 0) return tree;
 
-        let work = try allocator.alloc(T, items.len);
-        defer allocator.free(work);
+        let work = try unsafe { allocator.alloc(T, items.len) };
+        defer { unsafe { allocator.free(work); } }
         @memcpy(work, items);
 
         tree.root = try tree.buildRecursive(work);
@@ -582,8 +582,8 @@ pub struct VPTree<T> {
         if (slice.len == 1) return node_idx;
 
         let rest = slice[1..];
-        let dists = try _.allocator.alloc(VPDistItem(T), rest.len);
-        defer _.allocator.free(dists);
+        let dists = try unsafe { _.allocator.alloc(VPDistItem(T), rest.len) };
+        defer { unsafe { _.allocator.free(dists); } }
         let i: usize = 0;
         while (i < rest.len) : (i += 1) {
             dists[i] = VPDistItem<T>{

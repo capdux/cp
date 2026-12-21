@@ -2,6 +2,8 @@
 // Ported from crates.io/winsafe@0.0.29/src/kernel/
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const WinSafeError = error{
     SysError,
     HResultError,
@@ -140,8 +142,7 @@ pub struct WString {
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         const active = _.units.items[0.._.strLen()];
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < active.len) {
             const u = active[i];
@@ -154,22 +155,22 @@ pub struct WString {
                 i += 1;
             }
             if (cp < 0x80) {
-                try out.append(allocator, @truncate(cp));
+                try out.appendByte(@truncate(cp));
             } else if (cp < 0x800) {
-                try out.append(allocator, @truncate(0xC0 | (cp >> 6)));
-                try out.append(allocator, @truncate(0x80 | (cp & 0x3F)));
+                try out.appendByte(@truncate(0xC0 | (cp >> 6)));
+                try out.appendByte(@truncate(0x80 | (cp & 0x3F)));
             } else if (cp < 0x10000) {
-                try out.append(allocator, @truncate(0xE0 | (cp >> 12)));
-                try out.append(allocator, @truncate(0x80 | ((cp >> 6) & 0x3F)));
-                try out.append(allocator, @truncate(0x80 | (cp & 0x3F)));
+                try out.appendByte(@truncate(0xE0 | (cp >> 12)));
+                try out.appendByte(@truncate(0x80 | ((cp >> 6) & 0x3F)));
+                try out.appendByte(@truncate(0x80 | (cp & 0x3F)));
             } else {
-                try out.append(allocator, @truncate(0xF0 | (cp >> 18)));
-                try out.append(allocator, @truncate(0x80 | ((cp >> 12) & 0x3F)));
-                try out.append(allocator, @truncate(0x80 | ((cp >> 6) & 0x3F)));
-                try out.append(allocator, @truncate(0x80 | (cp & 0x3F)));
+                try out.appendByte(@truncate(0xF0 | (cp >> 18)));
+                try out.appendByte(@truncate(0x80 | ((cp >> 12) & 0x3F)));
+                try out.appendByte(@truncate(0x80 | ((cp >> 6) & 0x3F)));
+                try out.appendByte(@truncate(0x80 | (cp & 0x3F)));
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

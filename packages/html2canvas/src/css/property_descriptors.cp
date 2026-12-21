@@ -433,7 +433,7 @@ pub fn parseFontWeight(val: CSSValue): u32 {
 pub fn parseFontFamily(alloc: std.mem.Allocator, tokens: []const CSSValue): !std.ArrayListUnmanaged([]const u8) {
     let out = std.ArrayListUnmanaged([]const u8).empty;
     errdefer {
-        for (s of out.items) alloc.free(s);
+        for (s of out.items) unsafe { alloc.free(s); }
         out.deinit(alloc);
     }
     let acc = std.ArrayListUnmanaged(u8).empty;
@@ -442,7 +442,7 @@ pub fn parseFontFamily(alloc: std.mem.Allocator, tokens: []const CSSValue): !std
     for (tok of tokens) {
         if (tok.tokenType() == TokenType.CommaToken) {
             if (acc.items.len > 0) {
-                try out.append(alloc, try alloc.dupe(u8, std.mem.trim(u8, acc.items, " \t")));
+                try out.append(alloc, try unsafe { alloc.dupe(u8, std.mem.trim(u8, acc.items, " \t")) });
                 acc.clearRetainingCapacity();
             }
         } else if (isStringToken(tok)) {
@@ -454,10 +454,10 @@ pub fn parseFontFamily(alloc: std.mem.Allocator, tokens: []const CSSValue): !std
         }
     }
     if (acc.items.len > 0) {
-        try out.append(alloc, try alloc.dupe(u8, std.mem.trim(u8, acc.items, " \t")));
+        try out.append(alloc, try unsafe { alloc.dupe(u8, std.mem.trim(u8, acc.items, " \t")) });
     }
     if (out.items.len == 0) {
-        try out.append(alloc, try alloc.dupe(u8, "sans-serif"));
+        try out.append(alloc, try unsafe { alloc.dupe(u8, "sans-serif") });
     }
     return out;
 }
@@ -899,7 +899,7 @@ pub struct CounterItem {
 pub fn parseCounterSpec(alloc: std.mem.Allocator, tokens: []const CSSValue, default_val: i32): !std.ArrayListUnmanaged(CounterItem) {
     let out = std.ArrayListUnmanaged(CounterItem).empty;
     errdefer {
-        for (c of out.items) alloc.free(c.counter);
+        for (c of out.items) unsafe { alloc.free(c.counter); }
         out.deinit(alloc);
     }
     let filtered = std.ArrayListUnmanaged(CSSValue).empty;
@@ -921,8 +921,8 @@ pub fn parseCounterSpec(alloc: std.mem.Allocator, tokens: []const CSSValue, defa
             } else {
                 i += 1;
             }
-            const name_copy = try alloc.dupe(u8, cur.token.value);
-            errdefer alloc.free(name_copy);
+            const name_copy = try unsafe { alloc.dupe(u8, cur.token.value) };
+            errdefer { unsafe { alloc.free(name_copy); } }
             try out.append(alloc, CounterItem { counter: name_copy, value: val });
         } else {
             i += 1;

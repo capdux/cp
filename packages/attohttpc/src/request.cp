@@ -3,6 +3,8 @@
 // matching crates.io/attohttpc@0.32.0 (src/request/mod.rs, builder.rs, body.rs, settings.rs, session.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import { Base64 } from "cap:encoding";
 import { AttoError, AttoErrorSet } from "./error.cp";
@@ -115,9 +117,9 @@ pub struct RequestBody {
     }
 
     pub static fn fromBytes(allocator: std.mem.Allocator, bytes: []const u8, kind: BodyKind, ct: ([]const u8)?): !RequestBody {
-        const d = try allocator.dupe(u8, bytes);
-        errdefer allocator.free(d);
-        const c = if (s := ct) try allocator.dupe(u8, s) else null;
+        const d = try unsafe { allocator.dupe(u8, bytes) };
+        errdefer { unsafe { allocator.free(d); } }
+        const c = if (s := ct) try unsafe { allocator.dupe(u8, s) } else null;
         return RequestBody {
             allocator: allocator,
             kind: kind,
@@ -127,16 +129,16 @@ pub struct RequestBody {
     }
 
     pub fn deinit(*_) {
-        if (_.data.len > 0) _.allocator.free(_.data);
-        if (ct := _.content_type) _.allocator.free(ct);
+        if (_.data.len > 0) unsafe { _.allocator.free(_.data); }
+        if (ct := _.content_type) unsafe { _.allocator.free(ct); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !RequestBody {
         return RequestBody {
             allocator: allocator,
             kind: _.kind,
-            data: if (_.data.len > 0) try allocator.dupe(u8, _.data) else &.{},
-            content_type: if (ct := _.content_type) try allocator.dupe(u8, ct) else null,
+            data: if (_.data.len > 0) try unsafe { allocator.dupe(u8, _.data) } else &.{},
+            content_type: if (ct := _.content_type) try unsafe { allocator.dupe(u8, ct) } else null,
         };
     }
 
@@ -192,7 +194,7 @@ pub struct PreparedRequest {
     /// Ensures required HTTP/1.1 default headers (`Host`, `User-Agent`, `Accept`, `Connection`, `Content-Type`, `Content-Length`) are set.
     pub fn applyDefaultHeaders(*_): !void {
         const host_hdr = try _.url.hostHeaderAlloc(_.allocator);
-        defer _.allocator.free(host_hdr);
+        defer { unsafe { _.allocator.free(host_hdr); } }
         try _.settings.headers.insertIfMissing(HEADER_HOST, host_hdr);
         try _.settings.headers.insertIfMissing(HEADER_USER_AGENT, DEFAULT_USER_AGENT);
         try _.settings.headers.insertIfMissing(HEADER_ACCEPT, "*/*");
@@ -209,7 +211,7 @@ pub struct PreparedRequest {
         const needs_cl = _.body.len() > 0 or _.method == Method.POST or _.method == Method.PUT or _.method == Method.PATCH;
         if (needs_cl) {
             const cl_str = try std.fmt.allocPrint(_.allocator, "{d}", .{ _.body.len() });
-            defer _.allocator.free(cl_str);
+            defer { unsafe { _.allocator.free(cl_str); } }
             try _.settings.headers.insertIfMissing(HEADER_CONTENT_LENGTH, cl_str);
         }
     }
@@ -219,31 +221,30 @@ pub struct PreparedRequest {
     pub fn serializeWireAlloc(*_, allocator: std.mem.Allocator, use_absolute_form: bool): ![]u8 {
         try _.applyDefaultHeaders();
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         const target = if (use_absolute_form)
             try _.url.toStringAlloc(allocator)
         else
             try _.url.requestTargetAlloc(allocator);
-        defer allocator.free(target);
+        defer { unsafe { allocator.free(target); } }
 
-        try out.appendSlice(allocator, _.method.asStr());
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, target);
-        try out.appendSlice(allocator, " HTTP/1.1\r\n");
+        try out.appendSlice(_.method.asStr());
+        try out.appendByte(' ');
+        try out.appendSlice(target);
+        try out.appendSlice(" HTTP/1.1\r\n");
 
         for (e of _.settings.headers.entries.items) {
-            try out.appendSlice(allocator, e.name);
-            try out.appendSlice(allocator, ": ");
-            try out.appendSlice(allocator, e.value);
-            try out.appendSlice(allocator, "\r\n");
+            try out.appendSlice(e.name);
+            try out.appendSlice(": ");
+            try out.appendSlice(e.value);
+            try out.appendSlice("\r\n");
         }
-        try out.appendSlice(allocator, "\r\n");
+        try out.appendSlice("\r\n");
         if (_.body.data.len > 0) {
-            try out.appendSlice(allocator, _.body.data);
+            try out.appendSlice(_.body.data);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Applies an HTTP redirect (301/302/303/307/308) to `location` per RFC 9110.
@@ -273,7 +274,7 @@ pub struct PreparedRequest {
 
         // Refresh Host header for new target
         const host_hdr = try _.url.hostHeaderAlloc(_.allocator);
-        defer _.allocator.free(host_hdr);
+        defer { unsafe { _.allocator.free(host_hdr); } }
         try _.settings.headers.insert(HEADER_HOST, host_hdr);
     }
 }
@@ -291,7 +292,7 @@ pub struct RequestBuilder {
         return RequestBuilder {
             allocator: allocator,
             method: method,
-            base_url: try allocator.dupe(u8, base_url),
+            base_url: try unsafe { allocator.dupe(u8, base_url) },
             settings: BaseSettings.init(allocator),
             body: RequestBody.empty(allocator),
             query_params: .empty,
@@ -309,7 +310,7 @@ pub struct RequestBuilder {
         return RequestBuilder {
             allocator: allocator,
             method: method,
-            base_url: try allocator.dupe(u8, base_url),
+            base_url: try unsafe { allocator.dupe(u8, base_url) },
             settings: cloned,
             body: RequestBody.empty(allocator),
             query_params: .empty,
@@ -317,12 +318,12 @@ pub struct RequestBuilder {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.base_url);
+        unsafe { _.allocator.free(_.base_url); }
         _.settings.deinit();
         _.body.deinit();
         for (qp of _.query_params.items) {
-            _.allocator.free(qp.key);
-            _.allocator.free(qp.value);
+            unsafe { _.allocator.free(qp.key); }
+            unsafe { _.allocator.free(qp.value); }
         }
         _.query_params.deinit(_.allocator);
     }
@@ -339,10 +340,10 @@ pub struct RequestBuilder {
 
     /// Appends a query parameter (`?k=v&...`).
     pub fn param(*_, key: []const u8, value: []const u8): !void {
-        const k = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v);
+        const k = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(k); } }
+        const v = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.query_params.append(_.allocator, OwnedParam { key: k, value: v });
     }
 
@@ -357,20 +358,20 @@ pub struct RequestBuilder {
     pub fn basicAuth(*_, username: []const u8, password: ([]const u8)?): !void {
         const pwd = password ?? "";
         const raw = try std.fmt.allocPrint(_.allocator, "{s}:{s}", .{ username, pwd });
-        defer _.allocator.free(raw);
+        defer { unsafe { _.allocator.free(raw); } }
         const enc_len = Base64.encodeLen(raw.len);
-        const b64_buf = try _.allocator.alloc(u8, enc_len);
-        defer _.allocator.free(b64_buf);
+        const b64_buf = try unsafe { _.allocator.alloc(u8, enc_len) };
+        defer { unsafe { _.allocator.free(b64_buf); } }
         const n = Base64.encode(b64_buf, raw);
         const hdr = try std.fmt.allocPrint(_.allocator, "Basic {s}", .{ b64_buf[0..n] });
-        defer _.allocator.free(hdr);
+        defer { unsafe { _.allocator.free(hdr); } }
         try _.settings.headers.insert(HEADER_AUTHORIZATION, hdr);
     }
 
     /// Sets HTTP Bearer Authentication header (`Authorization: Bearer <token>`).
     pub fn bearerAuth(*_, token: []const u8): !void {
         const hdr = try std.fmt.allocPrint(_.allocator, "Bearer {s}", .{token});
-        defer _.allocator.free(hdr);
+        defer { unsafe { _.allocator.free(hdr); } }
         try _.settings.headers.insert(HEADER_AUTHORIZATION, hdr);
     }
 
@@ -389,7 +390,7 @@ pub struct RequestBuilder {
     /// Sets an `application/x-www-form-urlencoded` body from key-value pairs.
     pub fn form(*_, pairs: []const FormPair): !void {
         const encoded = try encodeFormPairsAlloc(_.allocator, pairs);
-        defer _.allocator.free(encoded);
+        defer { unsafe { _.allocator.free(encoded); } }
         _.body.deinit();
         _.body = try RequestBody.fromBytes(_.allocator, encoded, BodyKind.Form, "application/x-www-form-urlencoded");
     }
@@ -403,7 +404,7 @@ pub struct RequestBuilder {
     /// Sets a `multipart/form-data` body from a built `Multipart`.
     pub fn multipart(*_, mp: *const Multipart): !void {
         const ct = try mp.contentTypeAlloc(_.allocator);
-        defer _.allocator.free(ct);
+        defer { unsafe { _.allocator.free(ct); } }
         _.body.deinit();
         _.body = try RequestBody.fromBytes(_.allocator, mp.bytes(), BodyKind.Multipart, ct);
     }
@@ -438,13 +439,13 @@ pub struct RequestBuilder {
         // If URL contains embedded userinfo and no Authorization header is set, inject Basic Auth.
         if (parsed.username.len > 0 and !cloned_settings.headers.containsKey(HEADER_AUTHORIZATION)) {
             const raw = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ parsed.username, parsed.password });
-            defer allocator.free(raw);
+            defer { unsafe { allocator.free(raw); } }
             const enc_len = Base64.encodeLen(raw.len);
-            const b64_buf = try allocator.alloc(u8, enc_len);
-            defer allocator.free(b64_buf);
+            const b64_buf = try unsafe { allocator.alloc(u8, enc_len) };
+            defer { unsafe { allocator.free(b64_buf); } }
             const n = Base64.encode(b64_buf, raw);
             const hdr = try std.fmt.allocPrint(allocator, "Basic {s}", .{ b64_buf[0..n] });
-            defer allocator.free(hdr);
+            defer { unsafe { allocator.free(hdr); } }
             try cloned_settings.headers.insert(HEADER_AUTHORIZATION, hdr);
         }
 

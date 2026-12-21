@@ -1,5 +1,7 @@
 // Log target parsing and LogTargetMock for testing (bs-logger@0.2.6)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { LEVEL_MIN, parseLogLevel } from "./level.cp";
 import { LogMessage, LogFormatterFn, FormatterRegistry, formatSimple, formatJson } from "./formatter.cp";
 
@@ -30,7 +32,7 @@ pub struct LogTargetMock {
     pub fn clear(*_, alloc: std.mem.Allocator) {
         for (i of 0.._.messages.items.len) _.messages.items[i].deinit(alloc);
         _.messages.clearRetainingCapacity();
-        for (l of _.lines.items) alloc.free(l);
+        for (l of _.lines.items) unsafe { alloc.free(l); }
         _.lines.clearRetainingCapacity();
     }
 
@@ -77,8 +79,8 @@ pub struct LogTarget {
     mock: (*LogTargetMock)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.format_name);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.format_name); }
     }
 }
 
@@ -91,19 +93,18 @@ fn isStdFd(s: string): TargetKind? {
 }
 
 fn unescapeCommas(alloc: std.mem.Allocator, s: string): !string {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '\\' && i + 1 < s.len && s[i + 1] == ',') {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
             i += 2;
         } else {
-            try out.append(alloc, s[i]);
+            try out.appendByte(s[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn parseLogTargets(alloc: std.mem.Allocator, target_str: string, reg: *const FormatterRegistry): !std.ArrayList(LogTarget) {
@@ -151,7 +152,7 @@ pub fn parseLogTargets(alloc: std.mem.Allocator, target_str: string, reg: *const
             seg = std.mem.trim(u8, seg[0..(seg.len - 1)], " \t\r\n");
         }
         const path = try unescapeCommas(alloc, seg);
-        if (path.len == 0) { alloc.free(path); continue; }
+        if (path.len == 0) { unsafe { alloc.free(path); } continue; }
 
         const std_fd = isStdFd(path);
         const kind: TargetKind = std_fd ?? .File;
@@ -163,7 +164,7 @@ pub fn parseLogTargets(alloc: std.mem.Allocator, target_str: string, reg: *const
             kind: kind,
             append: append,
             min_level: min_level,
-            format_name: try alloc.dupe(u8, final_fmt),
+            format_name: try unsafe { alloc.dupe(u8, final_fmt) },
             formatter: formatter,
             mock: null,
         });

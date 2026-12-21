@@ -2,6 +2,8 @@
 // XML serialization, canonical XPath generation, and XPathException for xpath@0.1.0.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import {
     DomDocument,
     DomNode,
@@ -295,11 +297,11 @@ fn collectByTagNSRec(
 
 /// Generates a canonical absolute XPath 1.0 location path uniquely identifying `node_id`.
 pub fn getPathToNode(alloc: std.mem.Allocator, doc: *const DomDocument, node_id: NodeId): ([]u8) ! XPathError {
-    let segments = std.ArrayList([]u8).empty;
+    let segments = ManagedVec<[]u8>.init(alloc);
     defer {
         let i: usize = 0;
-        while (i < segments.items.len) { alloc.free(segments.items[i]); i += 1; }
-        segments.deinit(alloc);
+        while (i < segments.items.len) { unsafe { alloc.free(segments.items[i]); } i += 1; }
+        segments.deinit();
     }
 
     let cur = node_id;
@@ -309,7 +311,7 @@ pub fn getPathToNode(alloc: std.mem.Allocator, doc: *const DomDocument, node_id:
 
         if (n.node_type == DomNodeType.ATTRIBUTE_NODE) {
             const seg = std.fmt.allocPrint(alloc, "@{s}", .{n.node_name}) catch return XPathError.OutOfMemory;
-            segments.append(alloc, seg) catch { alloc.free(seg); return XPathError.OutOfMemory; };
+            segments.push(seg) catch { unsafe { alloc.free(seg); } return XPathError.OutOfMemory; };
             cur = n.owner_element;
             continue;
         }
@@ -338,7 +340,7 @@ pub fn getPathToNode(alloc: std.mem.Allocator, doc: *const DomDocument, node_id:
             seg = if (same_count > 1)
                 (std.fmt.allocPrint(alloc, "{s}[{d}]", .{ n.node_name, index }) catch return XPathError.OutOfMemory)
             else
-                (alloc.dupe(u8, n.node_name) catch return XPathError.OutOfMemory);
+                (unsafe { alloc.dupe(u8, n.node_name) } catch return XPathError.OutOfMemory);
         } else if (n.node_type == DomNodeType.TEXT_NODE or n.node_type == DomNodeType.CDATA_SECTION_NODE) {
             seg = std.fmt.allocPrint(alloc, "text()[{d}]", .{index}) catch return XPathError.OutOfMemory;
         } else if (n.node_type == DomNodeType.COMMENT_NODE) {
@@ -346,25 +348,24 @@ pub fn getPathToNode(alloc: std.mem.Allocator, doc: *const DomDocument, node_id:
         } else if (n.node_type == DomNodeType.PROCESSING_INSTRUCTION_NODE) {
             seg = std.fmt.allocPrint(alloc, "processing-instruction('{s}')[{d}]", .{ n.node_name, index }) catch return XPathError.OutOfMemory;
         } else {
-            seg = alloc.dupe(u8, "node()") catch return XPathError.OutOfMemory;
+            seg = unsafe { alloc.dupe(u8, "node()") } catch return XPathError.OutOfMemory;
         }
-        segments.append(alloc, seg) catch { alloc.free(seg); return XPathError.OutOfMemory; };
+        segments.push(seg) catch { unsafe { alloc.free(seg); } return XPathError.OutOfMemory; };
         cur = parent_id;
     }
 
     if (segments.items.len == 0) {
-        return alloc.dupe(u8, "/") catch return XPathError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "/") } catch return XPathError.OutOfMemory;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let idx = segments.items.len;
     while (idx > 0) {
         idx -= 1;
-        out.append(alloc, '/') catch return XPathError.OutOfMemory;
-        out.appendSlice(alloc, segments.items[idx]) catch return XPathError.OutOfMemory;
+        out.appendByte('/') catch return XPathError.OutOfMemory;
+        out.appendSlice(segments.items[idx]) catch return XPathError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return XPathError.OutOfMemory;
+    return out.toOwnedSlice() catch return XPathError.OutOfMemory;
 }
 
 fn appendXmlEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8, is_attr: bool): void ! XPathError {

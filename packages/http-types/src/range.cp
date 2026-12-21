@@ -240,7 +240,7 @@ pub struct RangeHeader {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(RANGE, val);
     }
 }
@@ -349,7 +349,7 @@ pub struct ContentRange {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(CONTENT_RANGE, val);
     }
 }
@@ -399,12 +399,12 @@ pub struct IfRange {
             return _.etag_val.?.toHeaderValue(allocator);
         }
         let buf: [32]u8 = undefined;
-        return allocator.dupe(u8, _.date_val.?.formatImf(&buf));
+        return unsafe { allocator.dupe(u8, _.date_val.?.formatImf(&buf)) };
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(IF_RANGE, val);
     }
 }

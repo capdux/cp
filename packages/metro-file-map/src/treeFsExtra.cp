@@ -3,6 +3,8 @@
 // delta application, SHA-1 index lookup, case-insensitive lookup, and directory summaries.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { FileMetaData, FileEntry, FileSystemDelta } from "./constants.cp";
 import { dirnamePosix, basenamePosix, sortStrings, normalizePathSeparatorsToPosix } from "./pathUtils.cp";
 import { TreeFS, LookupKind, MatchFilesOptions, matchGlob } from "./treeFs.cp";
@@ -25,7 +27,7 @@ pub struct LinkStats {
 /// Return lstat-like metadata for a path without following the final symlink (port of `TreeFS.getLinkStats`).
 pub fn getLinkStats(tfs: *const TreeFS, file_path: []const u8): LinkStats {
     const norm = tfs.path_utils.relativeToNormal(tfs.allocator, file_path) catch return LinkStats{};
-    defer tfs.allocator.free(norm);
+    defer { unsafe { tfs.allocator.free(norm); } }
 
     if (fmeta := tfs.files.get(norm)) {
         return LinkStats{
@@ -66,7 +68,7 @@ pub fn hierarchicalLookup(
     candidates: []const []const u8,
 ): HierarchicalLookupResult! {
     let cur_norm = try tfs.path_utils.relativeToNormal(allocator, start_dir);
-    defer allocator.free(cur_norm);
+    defer { unsafe { allocator.free(cur_norm); } }
 
     let levels: usize = 0;
     while (true) {
@@ -74,35 +76,35 @@ pub fn hierarchicalLookup(
             const full_sub = if (subpath.len > 0 && cand.len > 0)
                 try std.fmt.allocPrint(allocator, "{s}/{s}", .{ subpath, cand })
             else if (subpath.len > 0)
-                try allocator.dupe(u8, subpath)
+                try unsafe { allocator.dupe(u8, subpath) }
             else
-                try allocator.dupe(u8, cand);
-            defer allocator.free(full_sub);
+                try unsafe { allocator.dupe(u8, cand) };
+            defer { unsafe { allocator.free(full_sub); } }
 
             const probe = if (cur_norm.len == 0)
-                try allocator.dupe(u8, full_sub)
+                try unsafe { allocator.dupe(u8, full_sub) }
             else
                 try std.fmt.allocPrint(allocator, "{s}/{s}", .{ cur_norm, full_sub });
-            defer allocator.free(probe);
+            defer { unsafe { allocator.free(probe); } }
 
             const lk = try tfs.lookup(allocator, probe);
             if (lk.exists && lk.kind == LookupKind.File) {
                 return HierarchicalLookupResult{
                     found: true,
                     absolute_path: lk.real_path,
-                    normal_path: try allocator.dupe(u8, probe),
+                    normal_path: try unsafe { allocator.dupe(u8, probe) },
                     matched_candidate: cand,
                     levels_climbed: levels,
                 };
             }
-            if (rp := lk.real_path) allocator.free(rp);
+            if (rp := lk.real_path) unsafe { allocator.free(rp); }
         }
 
         if (cur_norm.len == 0 || std.mem.eql(u8, cur_norm, "/")) break;
         const parent = dirnamePosix(cur_norm);
         if (std.mem.eql(u8, parent, cur_norm)) break;
-        const next_norm = try allocator.dupe(u8, parent);
-        allocator.free(cur_norm);
+        const next_norm = try unsafe { allocator.dupe(u8, parent) };
+        unsafe { allocator.free(cur_norm); }
         cur_norm = next_norm;
         levels += 1;
     }
@@ -125,10 +127,9 @@ pub fn matchFilesWithContext(
     opts: ContextMatchOptions,
 ): ([][]u8)! {
     const ctx_norm = try tfs.path_utils.relativeToNormal(allocator, opts.context_root);
-    defer allocator.free(ctx_norm);
+    defer { unsafe { allocator.free(ctx_norm); } }
 
-    let matched = std.ArrayList([]const u8).empty;
-    defer matched.deinit(allocator);
+    let matched = ManagedVec<[]const u8>.init(allocator);
 
     let it = tfs.files.iterator();
     while (entry := it.next()) {
@@ -162,11 +163,11 @@ pub fn matchFilesWithContext(
         if (pat := opts.glob_pattern) {
             if (!matchGlob(pat, rel_to_ctx)) continue;
         }
-        try matched.append(allocator, norm);
+        try matched.push(norm);
     }
 
     sortStrings(matched.items);
-    let out = try allocator.alloc([]u8, matched.items.len);
+    let out = try unsafe { allocator.alloc([]u8, matched.items.len) };
     let i: usize = 0;
     while (i < matched.items.len) : (i += 1) {
         out[i] = try tfs.path_utils.normalToAbsolute(allocator, matched.items[i]);
@@ -190,9 +191,9 @@ pub fn applyDeltaToTreeFS(tfs: *TreeFS, delta: FileSystemDelta)! {
 /// Export all entries from a TreeFS into a sorted slice of FileEntry records.
 pub fn exportTreeEntries(allocator: std.mem.Allocator, tfs: *const TreeFS): ([]FileEntry)! {
     const normals = try tfs.getAllNormalFiles(allocator);
-    defer allocator.free(normals);
+    defer { unsafe { allocator.free(normals); } }
 
-    let entries = try allocator.alloc(FileEntry, normals.len);
+    let entries = try unsafe { allocator.alloc(FileEntry, normals.len) };
     let i: usize = 0;
     while (i < normals.len) : (i += 1) {
         entries[i] = FileEntry{
@@ -233,7 +234,7 @@ pub fn findSymlinksTargeting(
     while (kv := it.next()) {
         if (sym := kv.value_ptr.symlink_target) {
             const resolved = tfs.path_utils.resolveSymlinkNormal(allocator, kv.key_ptr.*, sym) catch continue;
-            defer allocator.free(resolved);
+            defer { unsafe { allocator.free(resolved); } }
             if (std.mem.startsWith(u8, resolved, target_prefix)) {
                 try out.append(allocator, kv.key_ptr.*);
             }
@@ -264,7 +265,7 @@ pub struct DirectorySummary {
 /// Compute aggregate file count, byte size, and symlink count under `dir_path`.
 pub fn computeDirectorySummary(tfs: *const TreeFS, dir_path: []const u8): DirectorySummary {
     const norm = tfs.path_utils.relativeToNormal(tfs.allocator, dir_path) catch return DirectorySummary{ dir_path: dir_path };
-    defer tfs.allocator.free(norm);
+    defer { unsafe { tfs.allocator.free(norm); } }
 
     let summary = DirectorySummary{ dir_path: dir_path };
     let it = tfs.files.iterator();

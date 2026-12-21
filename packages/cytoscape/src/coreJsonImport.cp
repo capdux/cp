@@ -1,6 +1,8 @@
 // Cytoscape Pure-CP JSON Parser & Importer (`cy.json(jsonStr)`), GEXF XML Exporter, CSV Edge-List, and Adjacency Matrix
 // Ported from cytoscape/src/core/export.mjs & src/collection/data.mjs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GraphStore, ElementGroup, NO_ELEM } from "./element.cp";
 import { Point } from "./math.cp";
 import { Value, ValueTag, MapEntry, isAsciiSpace, isAsciiDigit, parseFloatLoose, appendXmlEscapedString, trimAscii } from "./util.cp";
@@ -66,27 +68,26 @@ struct JsonParser {
     fn parseString(*_, allocator: std.mem.Allocator): ![]u8 {
         if (_.peek() != '"') return error.ExpectedQuote;
         _.pos += 1;
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                return try out.toOwnedSlice(allocator);
+                return try out.toOwnedSlice();
             }
             if (c == '\\') {
                 if (_.pos >= _.src.len) return error.UnterminatedEscape;
                 const esc = _.src[_.pos];
                 _.pos += 1;
-                if (esc == '"') try out.append(allocator, '"')
-                else if (esc == '\\') try out.append(allocator, '\\')
-                else if (esc == '/') try out.append(allocator, '/')
-                else if (esc == 'n') try out.append(allocator, '\n')
-                else if (esc == 'r') try out.append(allocator, '\r')
-                else if (esc == 't') try out.append(allocator, '\t')
-                else try out.append(allocator, esc);
+                if (esc == '"') try out.appendByte('"')
+                else if (esc == '\\') try out.appendByte('\\')
+                else if (esc == '/') try out.appendByte('/')
+                else if (esc == 'n') try out.appendByte('\n')
+                else if (esc == 'r') try out.appendByte('\r')
+                else if (esc == 't') try out.appendByte('\t')
+                else try out.appendByte(esc);
             } else {
-                try out.append(allocator, c);
+                try out.appendByte(c);
             }
         }
         return error.UnterminatedString;
@@ -155,7 +156,7 @@ struct JsonParser {
         while (_.pos < _.src.len) {
             _.skipWs();
             const key = try _.parseString(allocator);
-            errdefer allocator.free(key);
+            errdefer { unsafe { allocator.free(key); } }
             _.skipWs();
             if (_.peek() != ':') return error.ExpectedColon;
             _.pos += 1;
@@ -335,9 +336,8 @@ pub fn exportGexf(allocator: std.mem.Allocator, store: *const GraphStore, direct
 
 /// Export edges as `source,target,weight` CSV lines.
 pub fn exportEdgeListCsv(allocator: std.mem.Allocator, store: *const GraphStore): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "source,target,weight\n");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("source,target,weight\n");
     for (elem of store.elements.items) {
         if (elem.removed || !elem.isEdge() || elem.sourceIdx == NO_ELEM || elem.targetIdx == NO_ELEM) continue;
         const w = elem.data.getFloat("weight") orelse 1.0;
@@ -346,10 +346,10 @@ pub fn exportEdgeListCsv(allocator: std.mem.Allocator, store: *const GraphStore)
             store.elements.items[elem.targetIdx].id,
             w,
         });
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Import a CSV edge list (`source,target[,weight]`) into `store`, auto-creating nodes as needed.

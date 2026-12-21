@@ -3,6 +3,8 @@
 // builder, and Retry-After header parsing (`fallbackRest.js`, `fallbackServiceStub.js`, `transcoding.js`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { KeyValueParam, HttpMethod, HttpRule, TranscodedRequest, transcodeRequest, httpMethodStr, percentEncode } from "./routing_header.cp";
 import { Status, statusFromHttpCode } from "./status.cp";
@@ -44,8 +46,8 @@ pub struct FallbackHttpRequest {
     pub bodyJson: []u8 = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.fullUrl.len > 0) alloc.free(_.fullUrl);
-        if (_.bodyJson.len > 0) alloc.free(_.bodyJson);
+        if (_.fullUrl.len > 0) unsafe { alloc.free(_.fullUrl); }
+        if (_.bodyJson.len > 0) unsafe { alloc.free(_.bodyJson); }
     }
 }
 
@@ -60,25 +62,24 @@ pub fn buildFallbackRestRequest(
     let tr = (try transcodeRequest(alloc, rule, fields)) orelse return null;
     defer tr.deinit(alloc);
 
-    let urlBuf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer urlBuf.deinit(alloc);
-    try urlBuf.appendSlice(alloc, "https://");
-    try urlBuf.appendSlice(alloc, baseEndpoint);
-    if (tr.url.len > 0 && tr.url[0] != '/') try urlBuf.append(alloc, '/');
-    try urlBuf.appendSlice(alloc, tr.url);
+    let urlBuf = OwnedBytes.init(alloc);
+    try urlBuf.appendSlice("https://");
+    try urlBuf.appendSlice(baseEndpoint);
+    if (tr.url.len > 0 && tr.url[0] != '/') try urlBuf.appendByte('/');
+    try urlBuf.appendSlice(tr.url);
     if (tr.queryString.len > 0) {
-        try urlBuf.append(alloc, '?');
-        try urlBuf.appendSlice(alloc, tr.queryString);
+        try urlBuf.appendByte('?');
+        try urlBuf.appendSlice(tr.queryString);
     }
 
     const bodyCopy = if (rule.body.len > 0 && rawBodyJson.len > 0)
-        try alloc.dupe(u8, rawBodyJson)
+        try unsafe { alloc.dupe(u8, rawBodyJson) }
     else
-        try alloc.dupe(u8, "");
+        try unsafe { alloc.dupe(u8, "") };
 
     return FallbackHttpRequest{
         method: httpMethodStr(tr.httpMethod),
-        fullUrl: try urlBuf.toOwnedSlice(alloc),
+        fullUrl: try urlBuf.toOwnedSlice(),
         contentType: "application/json",
         bodyJson: bodyCopy,
     };
@@ -153,9 +154,9 @@ pub fn interpretFallbackResponse(httpStatus: u16, body: string, retryAfterHeader
 /// Build `alt=json` or `alt=media` query suffix for Google REST discovery/fallback endpoints.
 pub fn appendQueryParam(alloc: std.mem.Allocator, url: string, key: string, value: string): []u8! {
     const ek = try percentEncode(alloc, key);
-    defer alloc.free(ek);
+    defer { unsafe { alloc.free(ek); } }
     const ev = try percentEncode(alloc, value);
-    defer alloc.free(ev);
+    defer { unsafe { alloc.free(ev); } }
     const sep: u8 = if (std.mem.indexOfScalar(u8, url, '?') != null) '&' else '?';
     return std.fmt.allocPrint(alloc, "{s}{c}{s}={s}", .{ url, sep, ek, ev });
 }

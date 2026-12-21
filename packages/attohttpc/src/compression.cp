@@ -3,6 +3,8 @@
 // stored-block deflate/gzip framing matching crates.io/attohttpc@0.32.0 (src/parsing/compressed_reader.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import { readU16LE, readU32LE, writeU32LE } from "cap:bin";
 import { AttoErrorSet } from "./error.cp";
@@ -134,8 +136,7 @@ pub fn parseGzipHeader(raw: []const u8): !GzipHeader {
 
 /// Decodes RFC 1951 uncompressed (stored, BTYPE=00) DEFLATE blocks into an owned slice.
 pub fn inflateStoredAlloc(allocator: std.mem.Allocator, deflate_stream: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let pos: usize = 0;
 
     while (pos < deflate_stream.len) {
@@ -150,21 +151,20 @@ pub fn inflateStoredAlloc(allocator: std.mem.Allocator, deflate_stream: []const 
         pos += 4;
         if ((len ^ nlen) != 0xFFFF) return AttoErrorSet.InvalidResponse;
         if (pos + (len as usize) > deflate_stream.len) return AttoErrorSet.InvalidResponse;
-        try out.appendSlice(allocator, deflate_stream[pos .. pos + (len as usize)]);
+        try out.appendSlice(deflate_stream[pos .. pos + (len as usize)]);
         pos += len as usize;
         if (bfinal) break;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Encodes `plain` as an RFC 1952 Gzip stream (using RFC 1951 stored blocks + CRC32 + ISIZE).
 pub fn encodeGzipStoredAlloc(allocator: std.mem.Allocator, plain: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     // 10-byte Gzip header
     const hdr: [10]u8 = [0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0xFF];
-    try out.appendSlice(allocator, hdr[0..]);
+    try out.appendSlice(hdr[0..]);
 
     // Split into <= 65535-byte stored DEFLATE blocks
     let off: usize = 0;
@@ -172,15 +172,15 @@ pub fn encodeGzipStoredAlloc(allocator: std.mem.Allocator, plain: []const u8): !
         const rem = plain.len - off;
         const take: usize = if (rem > 65535) 65535 else rem;
         const is_last = (off + take) >= plain.len;
-        try out.append(allocator, if (is_last) 0x01 else 0x00);
+        try out.appendByte(if (is_last) 0x01 else 0x00);
         const len16: u16 = @intCast(take);
         const nlen16: u16 = ~len16;
-        try out.append(allocator, (len16 & 0xFF) as u8);
-        try out.append(allocator, ((len16 >> 8) & 0xFF) as u8);
-        try out.append(allocator, (nlen16 & 0xFF) as u8);
-        try out.append(allocator, ((nlen16 >> 8) & 0xFF) as u8);
+        try out.appendByte((len16 & 0xFF) as u8);
+        try out.appendByte(((len16 >> 8) & 0xFF) as u8);
+        try out.appendByte((nlen16 & 0xFF) as u8);
+        try out.appendByte(((nlen16 >> 8) & 0xFF) as u8);
         if (take > 0) {
-            try out.appendSlice(allocator, plain[off .. off + take]);
+            try out.appendSlice(plain[off .. off + take]);
         }
         off += take;
         if (is_last) break;
@@ -190,8 +190,8 @@ pub fn encodeGzipStoredAlloc(allocator: std.mem.Allocator, plain: []const u8): !
     let trailer: [8]u8 = undefined;
     * = writeU32LE(trailer[0..], 0, crc32(plain));
     * = writeU32LE(trailer[0..], 4, @truncate(plain.len));
-    try out.appendSlice(allocator, trailer[0..]);
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice(trailer[0..]);
+    return out.toOwnedSlice();
 }
 
 /// Decompresses an RFC 1952 Gzip payload (stored blocks) and verifies CRC32 & ISIZE.
@@ -204,7 +204,7 @@ pub fn decodeGzipStoredAlloc(allocator: std.mem.Allocator, raw: []const u8): ![]
     const expected_size = readU32LE(raw, trailer_off + 4) ?? return AttoErrorSet.InvalidResponse;
 
     const plain = try inflateStoredAlloc(allocator, deflate_data);
-    errdefer allocator.free(plain);
+    errdefer { unsafe { allocator.free(plain); } }
 
     const actual_crc = crc32(plain);
     const actual_size: u32 = @truncate(plain.len);
@@ -225,13 +225,13 @@ pub struct CompressedReader {
 
     pub fn decodeAlloc(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.encoding) {
-            ContentEncoding.Identity => allocator.dupe(u8, _.raw),
+            ContentEncoding.Identity => unsafe { allocator.dupe(u8, _.raw) },
             ContentEncoding.Gzip => decodeGzipStoredAlloc(allocator, _.raw),
             ContentEncoding.Deflate => inflateStoredAlloc(allocator, _.raw),
             ContentEncoding.Zlib => blk: {
                 if (_.raw.len < 6) return AttoErrorSet.InvalidResponse;
                 const plain = try inflateStoredAlloc(allocator, _.raw[2 .. _.raw.len - 4]);
-                errdefer allocator.free(plain);
+                errdefer { unsafe { allocator.free(plain); } }
                 const expected = ((_.raw[_.raw.len - 4] as u32) << 24) |
                                  ((_.raw[_.raw.len - 3] as u32) << 16) |
                                  ((_.raw[_.raw.len - 2] as u32) << 8) |
@@ -239,7 +239,7 @@ pub struct CompressedReader {
                 if (adler32(plain) != expected) return AttoErrorSet.InvalidResponse;
                 break :blk plain;
             },
-            ContentEncoding.Unknown => allocator.dupe(u8, _.raw),
+            ContentEncoding.Unknown => unsafe { allocator.dupe(u8, _.raw) },
         };
     }
 }

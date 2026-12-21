@@ -1,5 +1,7 @@
 // BlockTextBuilder: nested block, list, table, and transformer stack for HTML-to-text layout
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Options, HtmlToTextError, maxLineLengthFromOptions } from "./options.cp";
 import { InlineTextBuilder } from "./inline_builder.cp";
 import { WhitespaceProcessor, WordTransform } from "./whitespace.cp";
@@ -43,7 +45,7 @@ pub struct StackItem {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.inline_builder.deinit();
         _.raw_text.deinit(alloc);
-        if (_.item_prefix.len > 0) alloc.free(_.item_prefix);
+        if (_.item_prefix.len > 0) unsafe { alloc.free(_.item_prefix); }
         for (i of 0.._.rows.items.len) _.rows.items[i].deinit(alloc);
         _.rows.deinit(alloc);
         _.current_row.deinit(alloc);
@@ -124,7 +126,7 @@ pub struct BlockTextBuilder {
     static fn flushInlineItem(alloc: std.mem.Allocator, item: *StackItem): void ! HtmlToTextError {
         if (item.inline_builder.isEmpty()) return;
         const inline_str = try item.inline_builder.toString(alloc);
-        defer alloc.free(inline_str);
+        defer { unsafe { alloc.free(inline_str); } }
         item.inline_builder.clear();
         try BlockTextBuilder.appendTextToItem(alloc, item, inline_str, 0, 0);
     }
@@ -235,29 +237,28 @@ pub struct BlockTextBuilder {
         trim_empty: bool,
     ): ([]u8) ! HtmlToTextError {
         if (transform == BlockTransform.none) {
-            return _.alloc.dupe(u8, raw);
+            return unsafe { _.alloc.dupe(u8, raw) };
         }
         // blockquote_prefix: prefix every line with "> "
         let src = raw;
         if (trim_empty) {
             src = std.mem.trim(u8, src, "\n");
         }
-        if (src.len == 0) return _.alloc.dupe(u8, "");
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        if (src.len == 0) return unsafe { _.alloc.dupe(u8, "") };
+        let out = OwnedBytes.init(_.alloc);
         let it = std.mem.splitScalar(u8, src, '\n');
         let first = true;
         while (line := it.next()) {
-            if (!first) try out.append(_.alloc, '\n');
+            if (!first) try out.appendByte('\n');
             first = false;
             if (line.len == 0) {
-                try out.appendSlice(_.alloc, ">");
+                try out.appendSlice(">");
             } else {
-                try out.appendSlice(_.alloc, "> ");
-                try out.appendSlice(_.alloc, line);
+                try out.appendSlice("> ");
+                try out.appendSlice(line);
             }
         }
-        return out.toOwnedSlice(_.alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn closeBlock(*_): void ! HtmlToTextError {
@@ -266,7 +267,7 @@ pub struct BlockTextBuilder {
         defer item.deinit(_.alloc);
         try BlockTextBuilder.flushInlineItem(_.alloc, &item);
         const transformed = try _.applyBlockTransform(item.raw_text.items, item.block_transform, item.trim_empty_lines);
-        defer _.alloc.free(transformed);
+        defer { unsafe { _.alloc.free(transformed); } }
         try _.appendTextToTop(transformed, item.leading_line_breaks, item.trailing_line_breaks);
     }
 
@@ -306,7 +307,7 @@ pub struct BlockTextBuilder {
         try _.stack.append(_.alloc, StackItem {
             kind: StackItemKind.list_item,
             inline_builder: InlineTextBuilder.init(_.alloc, _.options, next_max),
-            item_prefix: try _.alloc.dupe(u8, prefix),
+            item_prefix: try unsafe { _.alloc.dupe(u8, prefix) },
             max_prefix_length: indent_len,
             leading_line_breaks: parent_inter,
             trailing_line_breaks: parent_inter,
@@ -319,23 +320,22 @@ pub struct BlockTextBuilder {
         let item = _.stack.pop().?;
         defer item.deinit(_.alloc);
         try BlockTextBuilder.flushInlineItem(_.alloc, &item);
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        defer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         const body = item.raw_text.items;
         let it = std.mem.splitScalar(u8, body, '\n');
         let line_idx: usize = 0;
         while (line := it.next()) {
-            if (line_idx > 0) try out.append(_.alloc, '\n');
+            if (line_idx > 0) try out.appendByte('\n');
             if (line_idx == 0) {
-                try out.appendSlice(_.alloc, item.item_prefix);
+                try out.appendSlice(item.item_prefix);
                 if (item.max_prefix_length > item.item_prefix.len) {
                     const pad = item.max_prefix_length - item.item_prefix.len;
-                    for (k of 0..pad) { * = k; try out.append(_.alloc, ' '); }
+                    for (k of 0..pad) { * = k; try out.appendByte(' '); }
                 }
             } else if (line.len > 0) {
-                for (k of 0..item.max_prefix_length) { * = k; try out.append(_.alloc, ' '); }
+                for (k of 0..item.max_prefix_length) { * = k; try out.appendByte(' '); }
             }
-            try out.appendSlice(_.alloc, line);
+            try out.appendSlice(line);
             line_idx += 1;
         }
         try _.appendTextToTop(out.items, item.leading_line_breaks, item.trailing_line_breaks);
@@ -380,7 +380,7 @@ pub struct BlockTextBuilder {
         let cell = _.stack.pop().?;
         defer cell.deinit(_.alloc);
         try BlockTextBuilder.flushInlineItem(_.alloc, &cell);
-        const cell_text = try _.alloc.dupe(u8, cell.raw_text.items);
+        const cell_text = try unsafe { _.alloc.dupe(u8, cell.raw_text.items) };
         const idx = _.stack.items.len - 1;
         try _.stack.items[idx].current_row.cells.append(_.alloc, TableCellData {
             text: cell_text,
@@ -394,13 +394,13 @@ pub struct BlockTextBuilder {
         let tbl = _.stack.pop().?;
         defer tbl.deinit(_.alloc);
         const rendered = try tableToString(_.alloc, tbl.rows.items, row_spacing, col_spacing);
-        defer _.alloc.free(rendered);
+        defer { unsafe { _.alloc.free(rendered); } }
         try _.appendTextToTop(rendered, tbl.leading_line_breaks, tbl.trailing_line_breaks);
     }
 
     /// Finalize root stack item and return the resulting plain text string.
     pub fn buildString(*_): ([]u8) ! HtmlToTextError {
         try BlockTextBuilder.flushInlineItem(_.alloc, &_.stack.items[0]);
-        return _.alloc.dupe(u8, _.stack.items[0].raw_text.items);
+        return unsafe { _.alloc.dupe(u8, _.stack.items[0].raw_text.items) };
     }
 }

@@ -136,7 +136,7 @@ fn parseAtLine(line: []const u8): CallSite? {
 }
 
 pub fn parseStack(allocator: std.mem.Allocator, stack: []const u8): ![]CallSite {
-    if (stack.len == 0) return allocator.alloc(CallSite, 0);
+    if (stack.len == 0) return unsafe { allocator.alloc(CallSite, 0) };
     let frames = std.ArrayList(CallSite).empty;
     errdefer frames.deinit(allocator);
 
@@ -159,7 +159,7 @@ pub fn parseStack(allocator: std.mem.Allocator, stack: []const u8): ![]CallSite 
 }
 
 pub fn parse(allocator: std.mem.Allocator, err: ErrorLike): ![]CallSite {
-    let stack = err.stack orelse return allocator.alloc(CallSite, 0);
+    let stack = err.stack orelse return unsafe { allocator.alloc(CallSite, 0) };
     return parseStack(allocator, stack);
 }
 
@@ -170,9 +170,9 @@ pub fn getFromStack(allocator: std.mem.Allocator, stack: []const u8, below_fn: (
     while (i < all.len) {
         if (fname := all[i].getFunctionName()) {
             if (std.mem.eql(u8, fname, target)) {
-                let sliced = try allocator.alloc(CallSite, all.len - (i + 1));
+                let sliced = try unsafe { allocator.alloc(CallSite, all.len - (i + 1)) };
                 @memcpy(sliced, all[i + 1 ..]);
-                allocator.free(all);
+                unsafe { allocator.free(all); }
                 return sliced;
             }
         }
@@ -183,5 +183,5 @@ pub fn getFromStack(allocator: std.mem.Allocator, stack: []const u8, below_fn: (
 
 pub fn get(allocator: std.mem.Allocator, below_fn: ([]const u8)?): ![]CallSite {
     * = below_fn;
-    return allocator.alloc(CallSite, 0);
+    return unsafe { allocator.alloc(CallSite, 0) };
 }

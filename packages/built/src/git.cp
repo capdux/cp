@@ -15,10 +15,10 @@ pub struct GitHeadInfo {
     dirty: bool?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (r := _.head_ref) alloc.free(r);
-        if (h := _.commit_hash) alloc.free(h);
-        if (s := _.commit_hash_short) alloc.free(s);
-        if (v := _.version_desc) alloc.free(v);
+        if (r := _.head_ref) unsafe { alloc.free(r); }
+        if (h := _.commit_hash) unsafe { alloc.free(h); }
+        if (s := _.commit_hash_short) unsafe { alloc.free(s); }
+        if (v := _.version_desc) unsafe { alloc.free(v); }
         _.head_ref = null;
         _.commit_hash = null;
         _.commit_hash_short = null;
@@ -29,21 +29,21 @@ pub struct GitHeadInfo {
 
 /// Resolve a `.git` directory path by walking upward from `start_dir`.
 pub fn findGitDir(alloc: std.mem.Allocator, start_dir: []const u8): !([]u8)? {
-    let cur = try alloc.dupe(u8, start_dir);
-    defer alloc.free(cur);
+    let cur = try unsafe { alloc.dupe(u8, start_dir) };
+    defer { unsafe { alloc.free(cur); } }
     let depth: usize = 0;
     while (depth < 64) {
         const head_path = try std.fmt.allocPrint(alloc, "{s}/.git/HEAD", .{cur});
-        defer alloc.free(head_path);
+        defer { unsafe { alloc.free(head_path); } }
         const content_opt = readFile(alloc, head_path) catch null;
         if (content := content_opt) {
-            alloc.free(content);
+            unsafe { alloc.free(content); }
             return try std.fmt.allocPrint(alloc, "{s}/.git", .{cur});
         }
         const slash = std.mem.lastIndexOfScalar(u8, cur, '/') orelse return null;
         if (slash == 0) return null;
-        const parent = try alloc.dupe(u8, cur[0..slash]);
-        alloc.free(cur);
+        const parent = try unsafe { alloc.dupe(u8, cur[0..slash]) };
+        unsafe { alloc.free(cur); }
         cur = parent;
         depth += 1;
     }
@@ -62,54 +62,54 @@ pub fn getRepoHead(alloc: std.mem.Allocator, repo_root: []const u8): !GitHeadInf
             dirty: null,
         };
     };
-    defer alloc.free(git_dir);
+    defer { unsafe { alloc.free(git_dir); } }
 
     const head_path = try std.fmt.allocPrint(alloc, "{s}/HEAD", .{git_dir});
-    defer alloc.free(head_path);
+    defer { unsafe { alloc.free(head_path); } }
     const head_raw = readFile(alloc, head_path) catch return BuiltError.GitInvalidHead;
-    defer alloc.free(head_raw);
+    defer { unsafe { alloc.free(head_raw); } }
     const head_trimmed = std.mem.trim(u8, head_raw, " \t\r\n");
 
     let head_ref: ([]u8)? = null;
     let commit_hash: ([]u8)? = null;
     errdefer {
-        if (r := head_ref) alloc.free(r);
-        if (h := commit_hash) alloc.free(h);
+        if (r := head_ref) unsafe { alloc.free(r); }
+        if (h := commit_hash) unsafe { alloc.free(h); }
     }
 
     if (std.mem.startsWith(u8, head_trimmed, "ref: ")) {
         const ref_name = std.mem.trim(u8, head_trimmed[5..], " \t\r\n");
-        head_ref = try alloc.dupe(u8, ref_name);
+        head_ref = try unsafe { alloc.dupe(u8, ref_name) };
         const loose_path = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ git_dir, ref_name });
-        defer alloc.free(loose_path);
+        defer { unsafe { alloc.free(loose_path); } }
         const loose_opt = readFile(alloc, loose_path) catch null;
         if (loose := loose_opt) {
-            defer alloc.free(loose);
+            defer { unsafe { alloc.free(loose); } }
             const hash_str = std.mem.trim(u8, loose, " \t\r\n");
             if (hash_str.len >= SHORT_HASH_LENGTH) {
-                commit_hash = try alloc.dupe(u8, hash_str);
+                commit_hash = try unsafe { alloc.dupe(u8, hash_str) };
             }
         } else {
             const packed_path = try std.fmt.allocPrint(alloc, "{s}/packed-refs", .{git_dir});
-            defer alloc.free(packed_path);
+            defer { unsafe { alloc.free(packed_path); } }
             const packed_opt = readFile(alloc, packed_path) catch null;
             if (packed_buf := packed_opt) {
-                defer alloc.free(packed_buf);
+                defer { unsafe { alloc.free(packed_buf); } }
                 if (found := lookupPackedRef(packed_buf, ref_name)) {
-                    commit_hash = try alloc.dupe(u8, found);
+                    commit_hash = try unsafe { alloc.dupe(u8, found) };
                 }
             }
         }
     } else if (head_trimmed.len >= SHORT_HASH_LENGTH) {
-        commit_hash = try alloc.dupe(u8, head_trimmed);
+        commit_hash = try unsafe { alloc.dupe(u8, head_trimmed) };
     }
 
     let short_hash: ([]u8)? = null;
     let ver_desc: ([]u8)? = null;
     if (h := commit_hash) {
         const slen = if (h.len >= SHORT_HASH_LENGTH) SHORT_HASH_LENGTH else h.len;
-        short_hash = try alloc.dupe(u8, h[0..slen]);
-        ver_desc = try alloc.dupe(u8, h[0..slen]);
+        short_hash = try unsafe { alloc.dupe(u8, h[0..slen]) };
+        ver_desc = try unsafe { alloc.dupe(u8, h[0..slen]) };
     }
 
     return GitHeadInfo {
@@ -148,7 +148,7 @@ pub fn writeGitVersion(
         ver_opt = ov;
     }
     const ver_fmt = try fmtOptionStr(alloc, ver_opt);
-    defer alloc.free(ver_fmt);
+    defer { unsafe { alloc.free(ver_fmt); } }
     try writeVariable(alloc, out, "GIT_VERSION", "Option<&str>", ver_fmt, "If the crate was compiled from within a git-repository, `GIT_VERSION` contains HEAD's tag.");
 
     let dirty_opt: bool? = info.dirty;
@@ -162,7 +162,7 @@ pub fn writeGitVersion(
         hash_opt = ov_hash;
     }
     const hash_fmt = try fmtOptionStr(alloc, hash_opt);
-    defer alloc.free(hash_fmt);
+    defer { unsafe { alloc.free(hash_fmt); } }
     try writeVariable(alloc, out, "GIT_COMMIT_HASH", "Option<&str>", hash_fmt, "If the crate was compiled from within a git-repository, `GIT_COMMIT_HASH` contains HEAD's full commit SHA-1 hash.");
 
     let short_opt: ([]const u8)? = info.commit_hash_short;
@@ -170,7 +170,7 @@ pub fn writeGitVersion(
         short_opt = ov_short;
     }
     const short_fmt = try fmtOptionStr(alloc, short_opt);
-    defer alloc.free(short_fmt);
+    defer { unsafe { alloc.free(short_fmt); } }
     try writeVariable(alloc, out, "GIT_COMMIT_HASH_SHORT", "Option<&str>", short_fmt, "If the crate was compiled from within a git-repository, `GIT_COMMIT_HASH_SHORT` contains HEAD's short commit SHA-1 hash.");
 
     let ref_opt: ([]const u8)? = info.head_ref;
@@ -178,6 +178,6 @@ pub fn writeGitVersion(
         ref_opt = ov_ref;
     }
     const ref_fmt = try fmtOptionStr(alloc, ref_opt);
-    defer alloc.free(ref_fmt);
+    defer { unsafe { alloc.free(ref_fmt); } }
     try writeVariable(alloc, out, "GIT_HEAD_REF", "Option<&str>", ref_fmt, "If the crate was compiled from within a git-repository, `GIT_HEAD_REF` contains full name to the reference pointed to by HEAD.");
 }

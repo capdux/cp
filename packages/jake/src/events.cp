@@ -4,6 +4,8 @@ import { Jake } from "./jake.cp";
 import { computeExecutionPlan } from "./dag.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum TaskEventKind {
     Start,
     Complete,
@@ -19,8 +21,8 @@ pub struct TaskEvent {
     pub detail: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.task_name.len > 0) allocator.free(_.task_name);
-        if (_.detail.len > 0) allocator.free(_.detail);
+        if (_.task_name.len > 0) unsafe { allocator.free(_.task_name); }
+        if (_.detail.len > 0) unsafe { allocator.free(_.detail); }
     }
 }
 
@@ -60,10 +62,10 @@ pub struct TaskEventBus {
     ): !void {
         const ev = TaskEvent{
             kind: kind,
-            task_name: try allocator.dupe(u8, task_name),
+            task_name: try unsafe { allocator.dupe(u8, task_name) },
             timestamp_ns: @as(i128, nowUnixNs()),
             duration_ms: duration_ms,
-            detail: if (detail.len > 0) try allocator.dupe(u8, detail) else "",
+            detail: if (detail.len > 0) try unsafe { allocator.dupe(u8, detail) } else "",
         };
         try _.history.append(allocator, ev);
         const last = &_.history.items[_.history.items.len - 1];
@@ -94,7 +96,7 @@ pub struct TaskTiming {
     pub succeeded: bool = true,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.task_name.len > 0) allocator.free(_.task_name);
+        if (_.task_name.len > 0) unsafe { allocator.free(_.task_name); }
     }
 }
 
@@ -120,7 +122,7 @@ pub struct BuildReport {
 
     pub fn record(*_, allocator: std.mem.Allocator, name: []const u8, duration_ms: f64, succeeded: bool): !void {
         try _.timings.append(allocator, TaskTiming{
-            task_name: try allocator.dupe(u8, name),
+            task_name: try unsafe { allocator.dupe(u8, name) },
             duration_ms: duration_ms,
             succeeded: succeeded,
         });
@@ -141,23 +143,22 @@ pub struct BuildReport {
     }
 
     pub fn formatReport(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         const mode: []const u8 = if (_.dry_run) "DRY-RUN" else "BUILD";
         const head = try std.fmt.allocPrint(
             allocator,
             "[{s}] {d} task(s), {d} failed, total {d:.2}ms\n",
             .{ mode, _.timings.items.len, _.failedCount(), _.totalDurationMs() },
         );
-        defer allocator.free(head);
-        try out.appendSlice(allocator, head);
+        defer { unsafe { allocator.free(head); } }
+        try out.appendSlice(head);
         for (t of _.timings.items) {
             const st: []const u8 = if (t.succeeded) "OK" else "FAIL";
             const line = try std.fmt.allocPrint(allocator, "  [{s}] {s} ({d:.2}ms)\n", .{ st, t.task_name, t.duration_ms });
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 

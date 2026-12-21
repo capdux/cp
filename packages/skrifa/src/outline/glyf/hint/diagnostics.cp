@@ -4,6 +4,8 @@
 // and static validation of `fpgm` / `prep` / `glyf` programs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { HintError } from "../../error.cp";
 import { inlineOperandBytes } from "./ops_arith.cp";
 
@@ -280,8 +282,7 @@ pub struct ProgramStats {
 
 /// Disassembles `bytecode` into a human-readable multi-line listing.
 pub fn disassembleBytecode(allocator: std.mem.Allocator, bytecode: []const u8): ([]u8)! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let tmp: [96]u8 = undefined;
 
     let pc: usize = 0;
@@ -291,15 +292,15 @@ pub fn disassembleBytecode(allocator: std.mem.Allocator, bytecode: []const u8): 
         pc += 1;
         const mnem = opcodeMnemonic(op);
         const header = std.fmt.bufPrint(&tmp, "{x:0>4}: {s}", .{ startPc, mnem }) catch "";
-        try out.appendSlice(allocator, header);
+        try out.appendSlice(header);
 
         const skip = inlineOperandBytes(bytecode, pc, op) catch 0;
         if (skip > 0 and pc + skip <= bytecode.len) {
             const info = std.fmt.bufPrint(&tmp, " (+{d} bytes)", .{skip}) catch "";
-            try out.appendSlice(allocator, info);
+            try out.appendSlice(info);
             pc += skip;
         }
-        try out.append(allocator, '\n');
+        try out.appendByte('\n');
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

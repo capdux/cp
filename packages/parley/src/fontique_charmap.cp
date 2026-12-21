@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
@@ -55,11 +56,10 @@ pub struct UnicodeRangeSet {
         let out = UnicodeRangeSet{};
         if (raw.len == 0) return out;
 
-        let tmp: std.ArrayList(UnicodeRange) = .empty;
-        defer tmp.deinit(alloc);
+        let tmp = ManagedVec<UnicodeRange>.init(alloc);
         for (r of raw) {
             if (r.start <= r.end) {
-                tmp.append(alloc, r)?;
+                tmp.push(r)?;
             }
         }
         if (tmp.items.len == 0) return out;

@@ -107,7 +107,7 @@ pub struct Serializer {
         switch (val.kind) {
             .int_val => {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{val.int_v});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             .float_val => {
@@ -123,7 +123,7 @@ pub struct Serializer {
                 };
                 const iv: i64 = @intFromFloat(rounded);
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{iv});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             .bool_val => try out.append(alloc, if (val.bool_v) '1' else '0'),
@@ -137,12 +137,12 @@ pub struct Serializer {
                 if (std.math.isNan(parsed) or std.math.isInf(parsed)) return error.InvalidInteger;
                 const iv: i64 = @intFromFloat(@trunc(parsed));
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{iv});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             .date_val => {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{val.date_ms});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             else => return error.InvalidInteger,
@@ -153,7 +153,7 @@ pub struct Serializer {
         switch (val.kind) {
             .int_val => {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{val.int_v});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             .float_val => {
@@ -164,11 +164,11 @@ pub struct Serializer {
                 if (val.float_v == @trunc(val.float_v) and @abs(val.float_v) < 1e15) {
                     const iv: i64 = @intFromFloat(val.float_v);
                     const s = try std.fmt.allocPrint(alloc, "{d}", .{iv});
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     try out.appendSlice(alloc, s);
                 } else {
                     const s = try std.fmt.allocPrint(alloc, "{d}", .{val.float_v});
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     try out.appendSlice(alloc, s);
                 }
             },
@@ -185,7 +185,7 @@ pub struct Serializer {
                     return;
                 }
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{parsed});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             else => return error.InvalidNumber,
@@ -220,7 +220,7 @@ pub struct Serializer {
             "\"{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}.{d:0>3}Z\"",
             .{ @as(u64, @intCast(@max(dt.year, 0))), dt.month, dt.day, dt.hour, dt.minute, dt.second, dt.millis },
         );
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
 
@@ -240,7 +240,7 @@ pub struct Serializer {
             "\"{d:0>4}-{d:0>2}-{d:0>2}\"",
             .{ @as(u64, @intCast(@max(dt.year, 0))), dt.month, dt.day },
         );
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
 
@@ -260,7 +260,7 @@ pub struct Serializer {
             "\"{d:0>2}:{d:0>2}:{d:0>2}Z\"",
             .{ dt.hour, dt.minute, dt.second },
         );
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
 
@@ -271,12 +271,12 @@ pub struct Serializer {
             .bool_val => try out.appendSlice(alloc, if (val.bool_v) "\"true\"" else "\"false\""),
             .int_val => {
                 const s = try std.fmt.allocPrint(alloc, "\"{d}\"", .{val.int_v});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             .float_val => {
                 const s = try std.fmt.allocPrint(alloc, "\"{d}\"", .{val.float_v});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             .date_val => try _.writeDateTime(alloc, out, val),

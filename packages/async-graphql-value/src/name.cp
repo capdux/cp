@@ -8,7 +8,7 @@ pub struct Name {
     owned: bool,
 
     pub static fn init(alloc: std.mem.Allocator, s: []const u8): !Name {
-        const dup = try alloc.dupe(u8, s);
+        const dup = try unsafe { alloc.dupe(u8, s) };
         return Name { raw: dup, owned: true };
     }
 
@@ -18,7 +18,7 @@ pub struct Name {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.raw.len > 0) {
-            alloc.free(_.raw);
+            unsafe { alloc.free(_.raw); }
         }
         _.raw = "";
         _.owned = false;
@@ -143,7 +143,7 @@ pub struct Number {
             NumberKind.NegInt => try std.fmt.allocPrint(alloc, "{d}", .{_.neg_val}),
             NumberKind.Float => try std.fmt.allocPrint(alloc, "{d}", .{_.float_val}),
         };
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
 

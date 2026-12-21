@@ -68,7 +68,7 @@ pub struct RequestData {
         return RequestData{
             .allocator = allocator,
             .method = method,
-            .url = try allocator.dupe(u8, url),
+            .url = try unsafe { allocator.dupe(u8, url) },
             .headers = .empty,
             .body = .empty,
             .is_http2 = false,
@@ -76,10 +76,10 @@ pub struct RequestData {
     }
 
     pub fn deinit(*_) {
-        if (_.url.len > 0) _.allocator.free(_.url);
+        if (_.url.len > 0) unsafe { _.allocator.free(_.url); }
         for (h of _.headers.items) {
-            _.allocator.free(h.name);
-            _.allocator.free(h.value);
+            unsafe { _.allocator.free(h.name); }
+            unsafe { _.allocator.free(h.value); }
         }
         _.headers.deinit(_.allocator);
         _.body.deinit(_.allocator);
@@ -88,14 +88,14 @@ pub struct RequestData {
     pub fn setHeader(*_, name: []const u8, value: []const u8): !void {
         for (i of 0.._.headers.items.len) {
             if (eqIgnoreCase(_.headers.items[i].name, name)) {
-                _.allocator.free(_.headers.items[i].value);
-                _.headers.items[i].value = try _.allocator.dupe(u8, value);
+                unsafe { _.allocator.free(_.headers.items[i].value); }
+                _.headers.items[i].value = try unsafe { _.allocator.dupe(u8, value) };
                 return;
             }
         }
         try _.headers.append(_.allocator, HeaderEntry{
-            .name = try _.allocator.dupe(u8, name),
-            .value = try _.allocator.dupe(u8, value),
+            .name = try unsafe { _.allocator.dupe(u8, name) },
+            .value = try unsafe { _.allocator.dupe(u8, value) },
         });
     }
 
@@ -114,7 +114,7 @@ pub struct RequestData {
     pub fn appendQuery(*_, key: []const u8, value: []const u8): !void {
         const sep = if (std.mem.indexOfScalar(u8, _.url, '?') != null) "&" else "?";
         const next_url = try std.fmt.allocPrint(_.allocator, "{s}{s}{s}={s}", .{ _.url, sep, key, value });
-        _.allocator.free(_.url);
+        unsafe { _.allocator.free(_.url); }
         _.url = next_url;
     }
 }
@@ -136,8 +136,8 @@ pub struct ResponseData {
 
     pub fn deinit(*_) {
         for (h of _.headers.items) {
-            _.allocator.free(h.name);
-            _.allocator.free(h.value);
+            unsafe { _.allocator.free(h.name); }
+            unsafe { _.allocator.free(h.value); }
         }
         _.headers.deinit(_.allocator);
         _.body.deinit(_.allocator);
@@ -145,8 +145,8 @@ pub struct ResponseData {
 
     pub fn addHeader(*_, name: []const u8, value: []const u8): !void {
         try _.headers.append(_.allocator, HeaderEntry{
-            .name = try _.allocator.dupe(u8, name),
-            .value = try _.allocator.dupe(u8, value),
+            .name = try unsafe { _.allocator.dupe(u8, name) },
+            .value = try unsafe { _.allocator.dupe(u8, value) },
         });
     }
 
@@ -198,7 +198,7 @@ pub struct AssertionFailure {
     allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.detail);
+        unsafe { _.allocator.free(_.detail); }
     }
 }
 

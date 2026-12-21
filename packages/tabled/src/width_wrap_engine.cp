@@ -123,7 +123,7 @@ pub fn isCjkBreakable(cp: u21): bool {
 /// preservation, hyphen-splitting, and CJK character boundary handling.
 pub fn wrapTextAdvanced(alloc: std.mem.Allocator, text: []const u8, opts: WrapOptions): ![]u8 {
     if (opts.max_width == 0) {
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
 
     let out: std.ArrayList(u8) = .empty;
@@ -303,7 +303,7 @@ pub fn truncateTryColor(
     try_color: bool,
 ): ![]u8 {
     if (getLineWidth(text) <= max_width) {
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
 
     const sw = getLineWidth(suffix);
@@ -422,8 +422,8 @@ pub fn scaleWidthsProportionally(
     min_widths: []const usize,
     target_sum: usize,
 ): ![]usize {
-    let out = try alloc.dupe(usize, widths);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.dupe(usize, widths) };
+    errdefer { unsafe { alloc.free(out); } }
     if (out.len == 0) return out;
 
     let current_sum: usize = 0;

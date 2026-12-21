@@ -31,13 +31,13 @@ pub struct DebugSerializer {
 
     pub fn serializeInt(*_, comptime T: type, v: T): !void {
         const s = try std.fmt.allocPrint(_.alloc, "{d}", .{v});
-        defer _.alloc.free(s);
+        defer { unsafe { _.alloc.free(s); } }
         try _.buf.appendSlice(_.alloc, s);
     }
 
     pub fn serializeFloat(*_, comptime T: type, v: T): !void {
         const s = try std.fmt.allocPrint(_.alloc, "{d}", .{v});
-        defer _.alloc.free(s);
+        defer { unsafe { _.alloc.free(s); } }
         try _.buf.appendSlice(_.alloc, s);
     }
 
@@ -73,7 +73,7 @@ pub struct DebugSerializer {
                 else => {
                     if (b < 0x20 || b == 0x7f) {
                         const esc = try std.fmt.allocPrint(_.alloc, "\\x{x:0>2}", .{b});
-                        defer _.alloc.free(esc);
+                        defer { unsafe { _.alloc.free(esc); } }
                         try _.buf.appendSlice(_.alloc, esc);
                     } else {
                         try _.buf.append(_.alloc, b);
@@ -168,7 +168,7 @@ pub struct DebugSerializer {
                     }
                 } else {
                     const s = try std.fmt.allocPrint(_.alloc, "{any}", .{value});
-                    defer _.alloc.free(s);
+                    defer { unsafe { _.alloc.free(s); } }
                     try _.buf.appendSlice(_.alloc, s);
                 }
             },
@@ -200,7 +200,7 @@ pub struct DebugSerializer {
             },
             else => {
                 const s = try std.fmt.allocPrint(_.alloc, "{any}", .{value});
-                defer _.alloc.free(s);
+                defer { unsafe { _.alloc.free(s); } }
                 try _.buf.appendSlice(_.alloc, s);
             },
         }

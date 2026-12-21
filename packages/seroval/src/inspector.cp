@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     SerovalNodeType, ObjectFlag, constantToString, errorKindName,
     typedArrayName, bigIntTypedArrayName, symbolDescription,
@@ -25,7 +27,7 @@ pub struct PathSegment {
     pub index: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owned_key && _.key.len > 0) allocator.free(_.key);
+        if (_.owned_key && _.key.len > 0) unsafe { allocator.free(_.key); }
     }
 }
 
@@ -41,7 +43,7 @@ pub struct ErrorPathTracker {
     }
 
     pub fn pushProperty(*_, allocator: std.mem.Allocator, key: []const u8): !void {
-        const dup = if (key.len > 0) try allocator.dupe(u8, key) else &.{};
+        const dup = if (key.len > 0) try unsafe { allocator.dupe(u8, key) } else &.{};
         try _.segments.append(allocator, PathSegment{
             kind: PathSegmentKind.Property,
             key: dup,
@@ -71,48 +73,47 @@ pub struct ErrorPathTracker {
     }
 
     pub fn formatPath(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.append(allocator, '$');
+        let out = OwnedBytes.init(allocator);
+        try out.appendByte('$');
         let i: usize = 0;
         while (i < _.segments.items.len) : (i += 1) {
             const seg = _.segments.items[i];
             if (seg.kind == PathSegmentKind.Property) {
                 if (isValidIdentifier(seg.key)) {
-                    try out.append(allocator, '.');
-                    try out.appendSlice(allocator, seg.key);
+                    try out.appendByte('.');
+                    try out.appendSlice(seg.key);
                 } else {
                     const esc = try escapeJsString(allocator, seg.key);
-                    defer allocator.free(esc);
-                    try out.appendSlice(allocator, "[\"");
-                    try out.appendSlice(allocator, esc);
-                    try out.appendSlice(allocator, "\"]");
+                    defer { unsafe { allocator.free(esc); } }
+                    try out.appendSlice("[\"");
+                    try out.appendSlice(esc);
+                    try out.appendSlice("\"]");
                 }
             } else if (seg.kind == PathSegmentKind.Index) {
                 const s = try std.fmt.allocPrint(allocator, "[{d}]", .{seg.index});
-                defer allocator.free(s);
-                try out.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try out.appendSlice(s);
             } else if (seg.kind == PathSegmentKind.MapKey) {
                 const s = try std.fmt.allocPrint(allocator, ".<map-key:{d}>", .{seg.index});
-                defer allocator.free(s);
-                try out.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try out.appendSlice(s);
             } else if (seg.kind == PathSegmentKind.MapValue) {
                 const s = try std.fmt.allocPrint(allocator, ".<map-val:{d}>", .{seg.index});
-                defer allocator.free(s);
-                try out.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try out.appendSlice(s);
             } else if (seg.kind == PathSegmentKind.SetItem) {
                 const s = try std.fmt.allocPrint(allocator, ".<set:{d}>", .{seg.index});
-                defer allocator.free(s);
-                try out.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try out.appendSlice(s);
             } else if (seg.kind == PathSegmentKind.BoxedInner) {
-                try out.appendSlice(allocator, ".<boxed>");
+                try out.appendSlice(".<boxed>");
             } else if (seg.kind == PathSegmentKind.PromiseValue) {
-                try out.appendSlice(allocator, ".<promise>");
+                try out.appendSlice(".<promise>");
             } else if (seg.kind == PathSegmentKind.CustomPayload) {
-                try out.appendSlice(allocator, ".<custom>");
+                try out.appendSlice(".<custom>");
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -191,7 +192,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
     }
     if (n.t == SerovalNodeType.Number) {
         const ns = try formatJsNumber(allocator, n.s_num);
-        defer allocator.free(ns);
+        defer { unsafe { allocator.free(ns); } }
         try out.appendSlice(allocator, "Number(");
         try out.appendSlice(allocator, ns);
         try out.appendSlice(allocator, ")\n");
@@ -199,7 +200,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
     }
     if (n.t == SerovalNodeType.String) {
         const esc = try escapeJsString(allocator, n.s_str);
-        defer allocator.free(esc);
+        defer { unsafe { allocator.free(esc); } }
         try out.appendSlice(allocator, "String(\"");
         try out.appendSlice(allocator, esc);
         try out.appendSlice(allocator, "\")\n");
@@ -213,7 +214,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
     }
     if (n.t == SerovalNodeType.IndexedValue) {
         const s = try std.fmt.allocPrint(allocator, "Ref(#{d})\n", .{n.i ?? 0});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         return;
     }
@@ -227,7 +228,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
         const s = try std.fmt.allocPrint(allocator, "{s}(#{d}, off={d}, len={d})\n", .{
             typedArrayName(n.typed_array_tag), n.i ?? 0, n.b_offset, n.l_length,
         });
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         if (n.f_node != NO_NODE) try prettyPrintRec(allocator, arena, n.f_node, depth + 1, out);
         return;
@@ -236,7 +237,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
         const s = try std.fmt.allocPrint(allocator, "{s}(#{d}, off={d}, len={d})\n", .{
             bigIntTypedArrayName(n.bigint_typed_array_tag), n.i ?? 0, n.b_offset, n.l_length,
         });
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         if (n.f_node != NO_NODE) try prettyPrintRec(allocator, arena, n.f_node, depth + 1, out);
         return;
@@ -245,13 +246,13 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
         const s = try std.fmt.allocPrint(allocator, "{s}(#{d}, \"{s}\")\n", .{
             errorKindName(n.error_kind), n.i ?? 0, n.m_str,
         });
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         return;
     }
     if (n.t == SerovalNodeType.Array) {
         const s = try std.fmt.allocPrint(allocator, "Array(#{d}, len={d})\n", .{ n.i ?? 0, n.a_items.items.len });
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         let i: usize = 0;
         while (i < n.a_items.items.len) : (i += 1) {
@@ -262,7 +263,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
     if (n.t == SerovalNodeType.Object || n.t == SerovalNodeType.NullConstructor) {
         const tag = if (n.t == SerovalNodeType.NullConstructor) "NullObject" else "Object";
         const s = try std.fmt.allocPrint(allocator, "{s}(#{d}, props={d})\n", .{ tag, n.i ?? 0, n.p_props.items.len });
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         let i: usize = 0;
         while (i < n.p_props.items.len) : (i += 1) {
@@ -275,7 +276,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
     }
     if (n.t == SerovalNodeType.Set) {
         const s = try std.fmt.allocPrint(allocator, "Set(#{d}, size={d})\n", .{ n.i ?? 0, n.a_items.items.len });
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         let i: usize = 0;
         while (i < n.a_items.items.len) : (i += 1) {
@@ -285,7 +286,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
     }
     if (n.t == SerovalNodeType.Map) {
         const s = try std.fmt.allocPrint(allocator, "Map(#{d}, size={d})\n", .{ n.i ?? 0, n.e_pairs.items.len });
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
         let i: usize = 0;
         while (i < n.e_pairs.items.len) : (i += 1) {
@@ -295,7 +296,7 @@ fn prettyPrintRec(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
         return;
     }
     const fallback = try std.fmt.allocPrint(allocator, "Node(type={d}, #{d})\n", .{ @intFromEnum(n.t), n.i ?? 0 });
-    defer allocator.free(fallback);
+    defer { unsafe { allocator.free(fallback); } }
     try out.appendSlice(allocator, fallback);
 }
 

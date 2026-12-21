@@ -11,9 +11,9 @@ pub struct IssueMetadataEntry {
     value: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, key: []const u8, value: []const u8): !IssueMetadataEntry {
-        const k_copy = try alloc.dupe(u8, key);
-        errdefer alloc.free(k_copy);
-        const v_copy = try alloc.dupe(u8, value);
+        const k_copy = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(k_copy); } }
+        const v_copy = try unsafe { alloc.dupe(u8, value) };
         return IssueMetadataEntry {
             key: k_copy,
             value: v_copy,
@@ -26,11 +26,11 @@ pub struct IssueMetadataEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.key.len > 0) {
-            alloc.free(_.key);
+            unsafe { alloc.free(_.key); }
             _.key = &.{};
         }
         if (_.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
             _.value = &.{};
         }
     }
@@ -42,7 +42,7 @@ pub struct GithubIssueConfig {
     metadata: std.ArrayListUnmanaged(IssueMetadataEntry),
 
     pub static fn init(alloc: std.mem.Allocator, base_url: []const u8): !GithubIssueConfig {
-        const url_copy = try alloc.dupe(u8, base_url);
+        const url_copy = try unsafe { alloc.dupe(u8, base_url) };
         return GithubIssueConfig {
             issue_url: url_copy,
             metadata: std.ArrayListUnmanaged(IssueMetadataEntry).empty,
@@ -51,7 +51,7 @@ pub struct GithubIssueConfig {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.issue_url.len > 0) {
-            alloc.free(_.issue_url);
+            unsafe { alloc.free(_.issue_url); }
             _.issue_url = &.{};
         }
         for (*m of _.metadata.items) {
@@ -136,7 +136,7 @@ pub struct GithubIssueConfig {
         use_color: bool,
     ): !void {
         const full_url = try _.buildIssueUrl(alloc, error_summary, backtrace_text);
-        defer alloc.free(full_url);
+        defer { unsafe { alloc.free(full_url); } }
 
         try out.appendSlice(alloc, "\nIf you believe this is a bug, please open an issue at:\n   ");
         try url_style.writeStyled(alloc, out, full_url, use_color);

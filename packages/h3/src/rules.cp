@@ -36,7 +36,7 @@ pub struct CompiledRouteRule {
     pub index_robots: bool? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.pattern.len > 0) allocator.free(_.pattern);
+        if (_.pattern.len > 0) unsafe { allocator.free(_.pattern); }
         _.headers.deinit(allocator);
         _.pattern = "";
     }
@@ -77,7 +77,7 @@ pub struct RouteRuleEngine {
 
     pub fn compileAndAdd(*_, allocator: std.mem.Allocator, rule: RouteRule): !void {
         const norm = try normalizeRoutePath(allocator, rule.pattern);
-        errdefer allocator.free(norm);
+        errdefer { unsafe { allocator.free(norm); } }
         let cr = CompiledRouteRule{
             pattern: norm,
             specificity: ruleSpecificityScore(norm),
@@ -123,10 +123,10 @@ pub struct RouteRuleEngine {
         for (cr of _.compiled.items) {
             if (params := try matchPattern(allocator, cr.pattern, path)) {
                 for (p of params) {
-                    allocator.free(p.key);
-                    allocator.free(p.value);
+                    unsafe { allocator.free(p.key); }
+                    unsafe { allocator.free(p.value); }
                 }
-                if (params.len > 0) allocator.free(params);
+                if (params.len > 0) unsafe { allocator.free(params); }
 
                 for (h of cr.headers.items) {
                     try setResponseHeader(event, allocator, h.name, h.value);
@@ -142,7 +142,7 @@ pub struct RouteRuleEngine {
                 if (cache_cfg := cr.cache) {
                     if (cache_cfg.enabled) {
                         const cc = try formatCacheRuleHeader(allocator, cache_cfg);
-                        defer allocator.free(cc);
+                        defer { unsafe { allocator.free(cc); } }
                         try setResponseHeader(event, allocator, "cache-control", cc);
                         for (v of cache_cfg.vary) {
                             try appendResponseHeader(event, allocator, "vary", v);
@@ -151,7 +151,7 @@ pub struct RouteRuleEngine {
                 }
                 if (redir := cr.redirect) {
                     const target = try resolveRedirectLocation(allocator, redir, event.url.search);
-                    defer allocator.free(target);
+                    defer { unsafe { allocator.free(target); } }
                     try sendRedirect(event, allocator, target, redir.status);
                     return true;
                 }
@@ -177,7 +177,7 @@ pub fn formatCacheRuleHeader(allocator: std.mem.Allocator, cfg: CacheRuleConfig)
 
 pub fn resolveRedirectLocation(allocator: std.mem.Allocator, redir: RedirectRuleConfig, search: []const u8): ![]u8 {
     if (!redir.preserve_query || search.len == 0) {
-        return try allocator.dupe(u8, redir.to);
+        return try unsafe { allocator.dupe(u8, redir.to) };
     }
     if (std.mem.indexOfScalar(u8, redir.to, '?') != null) {
         const q = if (search[0] == '?') search[1..] else search;

@@ -2,6 +2,8 @@
 // Ported from `tabled/src/{tabled.rs, derive/mod.rs, derive/display/mod.rs, macros/col.rs, macros/row.rs, assert/mod.rs}`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Position, getLineWidth, getTextDimension } from "../../papergrid/src/index.cp";
 import { Builder } from "./builder.cp";
 import { ResizableRecords } from "./grid_records.cp";
@@ -39,12 +41,12 @@ pub struct TabledRow {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (f of _.fields.items) alloc.free(f);
+        for (f of _.fields.items) unsafe { alloc.free(f); }
         _.fields.deinit(alloc);
     }
 
     pub fn pushStr(*_, alloc: std.mem.Allocator, val: []const u8): !void {
-        try _.fields.append(alloc, try alloc.dupe(u8, val));
+        try _.fields.append(alloc, try unsafe { alloc.dupe(u8, val) });
     }
 
     pub fn pushInt(*_, alloc: std.mem.Allocator, val: i64): !void {
@@ -60,20 +62,19 @@ pub struct TabledRow {
     }
 
     pub fn pushBool(*_, alloc: std.mem.Allocator, val: bool): !void {
-        try _.fields.append(alloc, try alloc.dupe(u8, if (val) "true" else "false"));
+        try _.fields.append(alloc, try unsafe { alloc.dupe(u8, if (val) "true" else "false") });
     }
 
     pub fn pushOptionStr(*_, alloc: std.mem.Allocator, val: ([]const u8)?, default_str: []const u8): !void {
         const s = displayOption(val, default_str);
-        try _.fields.append(alloc, try alloc.dupe(u8, s));
+        try _.fields.append(alloc, try unsafe { alloc.dupe(u8, s) });
     }
 
     /// Appends this row into a `Builder`.
     pub fn pushToBuilder(alloc: std.mem.Allocator, builder: *Builder): !void {
-        let slices: std.ArrayList([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
         for (f of _.fields.items) {
-            try slices.append(alloc, f);
+            try slices.push(f);
         }
         * = try builder.pushRecord(alloc, slices.items);
     }
@@ -115,17 +116,16 @@ pub fn displayFloat(alloc: std.mem.Allocator, v: f64): ![]u8 {
 /// Joins a slice of strings with `sep` (e.g. `", "`).
 /// Mirrors `tabled::derive::display::display_slice`.
 pub fn displaySlice(alloc: std.mem.Allocator, items: []const []const u8, sep: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < items.len) {
         defer i += 1;
         if (i > 0) {
-            try out.appendSlice(alloc, sep);
+            try out.appendSlice(sep);
         }
-        try out.appendSlice(alloc, items[i]);
+        try out.appendSlice(items[i]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Key-value pair for `displayMap`.
@@ -141,19 +141,18 @@ pub fn displayMap(
     kv_sep: []const u8,
     entry_sep: []const u8,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < entries.len) {
         defer i += 1;
         if (i > 0) {
-            try out.appendSlice(alloc, entry_sep);
+            try out.appendSlice(entry_sep);
         }
-        try out.appendSlice(alloc, entries[i].key);
-        try out.appendSlice(alloc, kv_sep);
-        try out.appendSlice(alloc, entries[i].value);
+        try out.appendSlice(entries[i].key);
+        try out.appendSlice(kv_sep);
+        try out.appendSlice(entries[i].value);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 // ---- `Row` & `Col` Table Combinators (mirroring `row![]` and `col![]` macros) ----

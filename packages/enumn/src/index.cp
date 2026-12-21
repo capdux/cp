@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const EnumnError = error{
     NotAnEnum,
     VariantWithDataNotSupported,
@@ -90,22 +92,21 @@ pub fn deriveN(allocator: std.mem.Allocator, decl: EnumDecl): ![]u8 {
     }
 
     const eff_repr = decl.effectiveRepr();
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const hdr = try std.fmt.allocPrint(allocator, "impl {s} {{\n", .{decl.ident});
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try out.appendSlice(hdr);
 
     if (decl.hasExplicitRepr()) {
         const sig = try std.fmt.allocPrint(allocator, "    pub fn n(value: {s}) -> Option<Self> {{\n", .{eff_repr});
-        defer allocator.free(sig);
-        try out.appendSlice(allocator, sig);
+        defer { unsafe { allocator.free(sig); } }
+        try out.appendSlice(sig);
     } else {
-        try out.appendSlice(allocator, "    pub fn n<REPR: Into<i64>>(value: REPR) -> Option<Self> {\n");
+        try out.appendSlice("    pub fn n<REPR: Into<i64>>(value: REPR) -> Option<Self> {\n");
     }
 
-    try out.appendSlice(allocator, "        #[allow(non_camel_case_types)]\n        struct discriminant;\n        #[allow(non_upper_case_globals)]\n        impl discriminant {\n");
+    try out.appendSlice("        #[allow(non_camel_case_types)]\n        struct discriminant;\n        #[allow(non_upper_case_globals)]\n        impl discriminant {\n");
     let j: usize = 0;
     while (j < decl.variants.len) {
         const vname = decl.variants[j].name;
@@ -114,16 +115,16 @@ pub fn deriveN(allocator: std.mem.Allocator, decl: EnumDecl): ![]u8 {
             "            const {s}: {s} = {s}::{s} as {s};\n",
             .{ vname, eff_repr, decl.ident, vname, eff_repr },
         );
-        defer allocator.free(cdef);
-        try out.appendSlice(allocator, cdef);
+        defer { unsafe { allocator.free(cdef); } }
+        try out.appendSlice(cdef);
         j += 1;
     }
-    try out.appendSlice(allocator, "        }\n");
+    try out.appendSlice("        }\n");
 
     if (decl.hasExplicitRepr()) {
-        try out.appendSlice(allocator, "        match value {\n");
+        try out.appendSlice("        match value {\n");
     } else {
-        try out.appendSlice(allocator, "        match <REPR as Into<i64>>::into(value) {\n");
+        try out.appendSlice("        match <REPR as Into<i64>>::into(value) {\n");
     }
 
     let k: usize = 0;
@@ -134,12 +135,12 @@ pub fn deriveN(allocator: std.mem.Allocator, decl: EnumDecl): ![]u8 {
             "            discriminant::{s} => Some({s}::{s}),\n",
             .{ vname, decl.ident, vname },
         );
-        defer allocator.free(arm);
-        try out.appendSlice(allocator, arm);
+        defer { unsafe { allocator.free(arm); } }
+        try out.appendSlice(arm);
         k += 1;
     }
-    try out.appendSlice(allocator, "            _ => None,\n        }\n    }\n}");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("            _ => None,\n        }\n    }\n}");
+    return out.toOwnedSlice();
 }
 
 /// Resolve runtime discriminant values (auto-incrementing from 0 or from explicit discriminants).

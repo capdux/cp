@@ -2,6 +2,8 @@
 // 1:1 port of crates.io/os_info@3.15.0 src/linux/{mod,file_release,lsb_release}.rs
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { Type, typeFromOsReleaseId, typeFromLsbDistributor } from "./os_type.cp";
 import { Version } from "./version.cp";
@@ -50,7 +52,7 @@ pub fn infoFromLsbRelease(alloc: std.mem.Allocator, rel: LsbRelease, is_rpi: boo
     let cn_owned: ([]const u8)? = null;
     if (cn := rel.codename) {
         if (cn.len > 0) {
-            cn_owned = try alloc.dupe(u8, cn);
+            cn_owned = try unsafe { alloc.dupe(u8, cn) };
         }
     }
 
@@ -77,7 +79,7 @@ pub fn parseOsRelease(alloc: std.mem.Allocator, content: []const u8, is_rpi: boo
     let codename: ([]const u8)? = null;
     if (vc := Matcher.keyValue("VERSION_CODENAME").find(content)) {
         if (vc.len > 0) {
-            codename = try alloc.dupe(u8, vc);
+            codename = try unsafe { alloc.dupe(u8, vc) };
         }
     }
 
@@ -185,8 +187,7 @@ pub fn readFileSmall(alloc: std.mem.Allocator, path: []const u8, max_bytes: usiz
     if (fd < 0) return null;
     defer * = std.c.close(fd);
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let chunk: [1024]u8 = undefined;
 
     while (out.items.len < max_bytes) {
@@ -195,9 +196,9 @@ pub fn readFileSmall(alloc: std.mem.Allocator, path: []const u8, max_bytes: usiz
         const n = std.c.read(fd, &chunk, to_read);
         if (n <= 0) break;
         const got: usize = @intCast(n);
-        try out.appendSlice(alloc, chunk[0..got]);
+        try out.appendSlice(chunk[0..got]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Checks whether a file exists on POSIX systems.
@@ -243,12 +244,12 @@ pub fn retrieveFileRelease(alloc: std.mem.Allocator, root: []const u8): !Info? {
     for (entry of DISTRIBUTIONS) {
         const sep = if (root.len > 0 && root[root.len - 1] == '/') "" else "/";
         const full_path = try std.fmt.allocPrint(alloc, "{s}{s}{s}", .{ root, sep, entry.rel_path });
-        defer alloc.free(full_path);
+        defer { unsafe { alloc.free(full_path); } }
 
         const content_opt = try readFileSmall(alloc, full_path, 65536);
         if (content_opt == null) continue;
         const content = content_opt.?;
-        defer alloc.free(content);
+        defer { unsafe { alloc.free(content); } }
 
         switch (entry.kind) {
             .OsRelease => {
@@ -298,7 +299,7 @@ pub fn linuxCurrentPlatform(alloc: std.mem.Allocator, arch: ([]const u8)?): !Inf
     let info = (try retrieveFileRelease(alloc, "/")) ?? Info.withType(.Linux);
     info.bitness = getBitness();
     if (a := arch) {
-        info.architecture = try alloc.dupe(u8, a);
+        info.architecture = try unsafe { alloc.dupe(u8, a) };
     }
     return info;
 }

@@ -4,6 +4,8 @@
 // Use of this source code is governed by a BSD-style license.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { IntRect, Path, Rect, saturateFromF64 } from "tiny-skia-path";
 import { Edge, LineEdge } from "../edge.cp";
 import { BasicEdgeBuilder, ShiftedIntRect } from "../edge_builder.cp";
@@ -95,9 +97,8 @@ pub fn fillPathImpl(
 
     const n = built.items.len;
     // Build sentinel-wrapped edge array: [head, ...built, tail]
-    let edges = std.ArrayListUnmanaged(Edge).empty;
-    defer edges.deinit(allocator);
-    edges.ensureTotalCapacity(allocator, n + 2) catch return;
+    let edges = ManagedVec<Edge>.init(allocator);
+    edges.reserve(n + 2) catch return;
 
     const EDGE_HEAD_Y: i32 = std.math.minInt(i32);
     const EDGE_TAIL_Y: i32 = std.math.maxInt(i32);

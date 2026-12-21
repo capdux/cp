@@ -2,6 +2,8 @@
 // Supports Interactive, HTTPRedirect, HTTPPortRedirect, PKCE (RFC 7636), state CSRF check, and callback URL parsing.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { findByte, strEq } from "cap:ascii";
 import { PkceMethod, PkcePair, generatePkcePair, constantTimeEql } from "cap:oauth2";
 import { InstalledFlowDelegate } from "./authenticator_delegate.cp";
@@ -41,15 +43,15 @@ pub struct InstalledFlowCallback {
 
     static fn parseFromUrl(alloc: std.mem.Allocator, url_or_target: []const u8): InstalledFlowCallback! {
         const pairs = formUrlDecodePairs(alloc, InstalledFlowCallback.extractQuerySlice(url_or_target))?;
-        defer { for (*p of pairs) p.deinit(alloc); alloc.free(pairs); }
+        defer { for (*p of pairs) p.deinit(alloc); unsafe { alloc.free(pairs); } }
 
         let cb = InstalledFlowCallback{};
         errdefer cb.deinit(alloc);
         for (p of pairs) {
-            if (strEq(p.key, "code") && cb.code == null) cb.code = alloc.dupe(u8, p.value)?;
-            else if (strEq(p.key, "state") && cb.state == null) cb.state = alloc.dupe(u8, p.value)?;
-            else if (strEq(p.key, "error") && cb.error_code == null) cb.error_code = alloc.dupe(u8, p.value)?;
-            else if (strEq(p.key, "error_description") && cb.error_description == null) cb.error_description = alloc.dupe(u8, p.value)?;
+            if (strEq(p.key, "code") && cb.code == null) cb.code = unsafe { alloc.dupe(u8, p.value) }?;
+            else if (strEq(p.key, "state") && cb.state == null) cb.state = unsafe { alloc.dupe(u8, p.value) }?;
+            else if (strEq(p.key, "error") && cb.error_code == null) cb.error_code = unsafe { alloc.dupe(u8, p.value) }?;
+            else if (strEq(p.key, "error_description") && cb.error_description == null) cb.error_description = unsafe { alloc.dupe(u8, p.value) }?;
         }
         return cb;
     }
@@ -74,10 +76,10 @@ pub struct InstalledFlowCallback {
     fn hasCode(): bool { return if (c := _.code) (c.len > 0) else false; }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (c := _.code) alloc.free(c);
-        if (s := _.state) alloc.free(s);
-        if (e := _.error_code) alloc.free(e);
-        if (d := _.error_description) alloc.free(d);
+        if (c := _.code) unsafe { alloc.free(c); }
+        if (s := _.state) unsafe { alloc.free(s); }
+        if (e := _.error_code) unsafe { alloc.free(e); }
+        if (d := _.error_description) unsafe { alloc.free(d); }
         _.code = null; _.state = null; _.error_code = null; _.error_description = null;
     }
 }
@@ -85,7 +87,7 @@ pub struct InstalledFlowCallback {
 pub fn authCodeFromUrl(alloc: std.mem.Allocator, url_or_target: []const u8): (([]u8)?)! {
     let cb = InstalledFlowCallback.parseFromUrl(alloc, url_or_target)?;
     defer cb.deinit(alloc);
-    return if (c := cb.code) alloc.dupe(u8, c)? else null;
+    return if (c := cb.code) unsafe { alloc.dupe(u8, c) }? else null;
 }
 
 /// Assembles an OAuth2 authorization request URL (matches upstream `build_authentication_request_url`).
@@ -101,50 +103,49 @@ pub fn buildAuthenticationRequestUrl(
     code_challenge_method: ([]const u8)?,
 ): ([]u8)! {
     const scopes_joined = joinStrings(alloc, scopes, " ")?;
-    defer alloc.free(scopes_joined);
+    defer { unsafe { alloc.free(scopes_joined); } }
 
-    let url = std.ArrayList(u8).empty;
-    errdefer url.deinit(alloc);
-    url.appendSlice(alloc, auth_uri)?;
-    if (findByte(auth_uri, '?', 0) == null) url.append(alloc, '?')?
-    else if (auth_uri.len > 0 && auth_uri[auth_uri.len - 1] != '?') url.append(alloc, '&')?;
+    let url = OwnedBytes.init(alloc);
+    url.appendSlice(auth_uri)?;
+    if (findByte(auth_uri, '?', 0) == null) url.appendByte('?')?
+    else if (auth_uri.len > 0 && auth_uri[auth_uri.len - 1] != '?') url.appendByte('&')?;
 
     const enc_scopes = percentEncodeQuerySet(alloc, scopes_joined)?;
-    defer alloc.free(enc_scopes);
+    defer { unsafe { alloc.free(enc_scopes); } }
     const enc_redir = percentEncodeQuerySet(alloc, redirect_uri ?? OOB_REDIRECT_URI)?;
-    defer alloc.free(enc_redir);
+    defer { unsafe { alloc.free(enc_redir); } }
     const enc_cid = percentEncodeQuerySet(alloc, client_id)?;
-    defer alloc.free(enc_cid);
+    defer { unsafe { alloc.free(enc_cid); } }
 
-    url.appendSlice(alloc, "scope=")?;
-    url.appendSlice(alloc, enc_scopes)?;
-    url.appendSlice(alloc, "&access_type=offline&redirect_uri=")?;
-    url.appendSlice(alloc, enc_redir)?;
-    url.appendSlice(alloc, "&response_type=code&client_id=")?;
-    url.appendSlice(alloc, enc_cid)?;
-    if (force_account_selection) url.appendSlice(alloc, "&prompt=select_account+consent")?;
+    url.appendSlice("scope=")?;
+    url.appendSlice(enc_scopes)?;
+    url.appendSlice("&access_type=offline&redirect_uri=")?;
+    url.appendSlice(enc_redir)?;
+    url.appendSlice("&response_type=code&client_id=")?;
+    url.appendSlice(enc_cid)?;
+    if (force_account_selection) url.appendSlice("&prompt=select_account+consent")?;
 
     if (st := state) {
         if (st.len > 0) {
             const enc_st = percentEncodeQuerySet(alloc, st)?;
-            defer alloc.free(enc_st);
-            url.appendSlice(alloc, "&state=")?;
-            url.appendSlice(alloc, enc_st)?;
+            defer { unsafe { alloc.free(enc_st); } }
+            url.appendSlice("&state=")?;
+            url.appendSlice(enc_st)?;
         }
     }
     if (cc := code_challenge) {
         if (cc.len > 0) {
             const enc_cc = percentEncodeQuerySet(alloc, cc)?;
-            defer alloc.free(enc_cc);
+            defer { unsafe { alloc.free(enc_cc); } }
             const enc_m = percentEncodeQuerySet(alloc, code_challenge_method ?? "S256")?;
-            defer alloc.free(enc_m);
-            url.appendSlice(alloc, "&code_challenge=")?;
-            url.appendSlice(alloc, enc_cc)?;
-            url.appendSlice(alloc, "&code_challenge_method=")?;
-            url.appendSlice(alloc, enc_m)?;
+            defer { unsafe { alloc.free(enc_m); } }
+            url.appendSlice("&code_challenge=")?;
+            url.appendSlice(enc_cc)?;
+            url.appendSlice("&code_challenge_method=")?;
+            url.appendSlice(enc_m)?;
         }
     }
-    return url.toOwnedSlice(alloc);
+    return url.toOwnedSlice();
 }
 
 pub fn formatLocalhostRedirectUri(alloc: std.mem.Allocator, port: u16): ([]u8)! {
@@ -170,19 +171,19 @@ pub struct InstalledFlow {
     }
 
     fn setState(*_, alloc: std.mem.Allocator, state_val: []const u8): ! {
-        if (old := _.state) alloc.free(old);
-        _.state = alloc.dupe(u8, state_val)?;
+        if (old := _.state) unsafe { alloc.free(old); }
+        _.state = unsafe { alloc.dupe(u8, state_val) }?;
     }
 
     fn resolveRedirectUri(alloc: std.mem.Allocator, bound_port: u16?): ([]u8)! {
-        if (custom := _.flow_delegate.redirectUri()) return alloc.dupe(u8, custom);
+        if (custom := _.flow_delegate.redirectUri()) return unsafe { alloc.dupe(u8, custom) };
         if (p := bound_port) return formatLocalhostRedirectUri(alloc, p);
-        return alloc.dupe(u8, OOB_REDIRECT_URI);
+        return unsafe { alloc.dupe(u8, OOB_REDIRECT_URI) };
     }
 
     fn buildAuthUrl(alloc: std.mem.Allocator, scopes: []const ([]const u8), bound_port: u16?): ([]u8)! {
         const redir = _.resolveRedirectUri(alloc, bound_port)?;
-        defer alloc.free(redir);
+        defer { unsafe { alloc.free(redir); } }
         let challenge: ([]const u8)? = null;
         let ch_method: ([]const u8)? = null;
         if (p := _.pkce) {
@@ -196,18 +197,17 @@ pub struct InstalledFlow {
 
     fn buildTokenExchangeRequest(alloc: std.mem.Allocator, auth_code: []const u8, bound_port: u16?): HttpRequest! {
         const redir = _.resolveRedirectUri(alloc, bound_port)?;
-        defer alloc.free(redir);
-        let pairs = std.ArrayList(FormPair).empty;
-        defer pairs.deinit(alloc);
-        pairs.append(alloc, FormPair{ key: "code", value: auth_code })?;
-        pairs.append(alloc, FormPair{ key: "client_id", value: _.app_secret.client_id })?;
-        pairs.append(alloc, FormPair{ key: "client_secret", value: _.app_secret.client_secret })?;
-        pairs.append(alloc, FormPair{ key: "redirect_uri", value: redir })?;
-        pairs.append(alloc, FormPair{ key: "grant_type", value: "authorization_code" })?;
-        if (p := _.pkce) pairs.append(alloc, FormPair{ key: "code_verifier", value: p.code_verifier })?;
+        defer { unsafe { alloc.free(redir); } }
+        let pairs = ManagedVec<FormPair>.init(alloc);
+        pairs.push(FormPair{ key: "code", value: auth_code })?;
+        pairs.push(FormPair{ key: "client_id", value: _.app_secret.client_id })?;
+        pairs.push(FormPair{ key: "client_secret", value: _.app_secret.client_secret })?;
+        pairs.push(FormPair{ key: "redirect_uri", value: redir })?;
+        pairs.push(FormPair{ key: "grant_type", value: "authorization_code" })?;
+        if (p := _.pkce) pairs.push(FormPair{ key: "code_verifier", value: p.code_verifier })?;
 
         const body = formUrlEncodePairs(alloc, pairs.items)?;
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return HttpRequest.postForm(alloc, _.app_secret.token_uri, body);
     }
 
@@ -222,18 +222,18 @@ pub struct InstalledFlow {
     fn tokenAt(*_, alloc: std.mem.Allocator, client: *HttpClient, scopes: []const ([]const u8), now_unix_sec: i64): TokenInfo! {
         const port: u16? = _.method.effectivePort();
         const url = _.buildAuthUrl(alloc, scopes, port)?;
-        defer alloc.free(url);
+        defer { unsafe { alloc.free(url); } }
         const auth_code = _.flow_delegate.presentUserUrl(alloc, url, _.method.isInteractive())?;
-        defer alloc.free(auth_code);
+        defer { unsafe { alloc.free(auth_code); } }
         if (auth_code.len == 0) return OAuthErr.UserError;
         return _.exchangeAuthCodeAt(alloc, client, auth_code, port, now_unix_sec);
     }
 
     fn tokenFromRedirectCallbackAt(*_, alloc: std.mem.Allocator, client: *HttpClient, scopes: []const ([]const u8), callback_url: []const u8, bound_port: u16?, now_unix_sec: i64): TokenInfo! {
         const url = _.buildAuthUrl(alloc, scopes, bound_port)?;
-        defer alloc.free(url);
+        defer { unsafe { alloc.free(url); } }
         const ignored = _.flow_delegate.presentUserUrl(alloc, url, false)?;
-        alloc.free(ignored);
+        unsafe { alloc.free(ignored); }
 
         let cb = InstalledFlowCallback.parseFromUrl(alloc, callback_url)?;
         defer cb.deinit(alloc);
@@ -253,6 +253,6 @@ pub struct InstalledFlow {
         _.app_secret.deinit(alloc);
         _.flow_delegate.deinit(alloc);
         if (p := _.pkce) { let tmp = p; tmp.deinit(alloc); _.pkce = null; }
-        if (s := _.state) { alloc.free(s); _.state = null; }
+        if (s := _.state) { unsafe { alloc.free(s); } _.state = null; }
     }
 }

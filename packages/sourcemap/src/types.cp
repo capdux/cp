@@ -1,5 +1,7 @@
 // Core SourceMap v3 types: RawToken, Token, SourceMap, SourceMapIndex, SourceMapHermes, DecodedMap.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { DebugId, NO_ID, SourceMapError } from "./errors.cp";
 import { SourceView } from "./sourceview.cp";
 import { compareLineCol, findCommonPrefix, joinSourceRoot, stripMatchingPrefix } from "./utils.cp";
@@ -161,20 +163,20 @@ pub struct SourceMap {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (f := _.file) allocator.free(f);
-        if (sr := _.source_root) allocator.free(sr);
+        if (f := _.file) unsafe { allocator.free(f); }
+        if (sr := _.source_root) unsafe { allocator.free(sr); }
         _.tokens.deinit(allocator);
         _.index.deinit(allocator);
         for (i of 0.._.names.items.len) {
-            allocator.free(_.names.items[i]);
+            unsafe { allocator.free(_.names.items[i]); }
         }
         _.names.deinit(allocator);
         for (i of 0.._.sources.items.len) {
-            allocator.free(_.sources.items[i]);
+            unsafe { allocator.free(_.sources.items[i]); }
         }
         _.sources.deinit(allocator);
         for (i of 0.._.source_contents.items.len) {
-            if (sc := _.source_contents.items[i]) allocator.free(sc);
+            if (sc := _.source_contents.items[i]) unsafe { allocator.free(sc); }
         }
         _.source_contents.deinit(allocator);
         for (i of 0.._.source_views.items.len) {
@@ -192,11 +194,11 @@ pub struct SourceMap {
 
     pub fn setFile(*_, allocator: std.mem.Allocator, value: ([]const u8)?)! {
         if (old := _.file) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.file = null;
         }
         if (v := value) {
-            _.file = try allocator.dupe(u8, v);
+            _.file = try unsafe { allocator.dupe(u8, v) };
         }
     }
 
@@ -206,11 +208,11 @@ pub struct SourceMap {
 
     pub fn setSourceRoot(*_, allocator: std.mem.Allocator, value: ([]const u8)?)! {
         if (old := _.source_root) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.source_root = null;
         }
         if (v := value) {
-            _.source_root = try allocator.dupe(u8, v);
+            _.source_root = try unsafe { allocator.dupe(u8, v) };
         }
     }
 
@@ -268,7 +270,7 @@ pub struct SourceMap {
             try _.source_views.append(allocator, null);
         }
         if (old := _.source_contents.items[i]) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.source_contents.items[i] = null;
         }
         if (_.source_views.items[i] != null) {
@@ -276,7 +278,7 @@ pub struct SourceMap {
             _.source_views.items[i] = null;
         }
         if (c := content) {
-            _.source_contents.items[i] = try allocator.dupe(u8, c);
+            _.source_contents.items[i] = try unsafe { allocator.dupe(u8, c) };
             _.source_views.items[i] = try SourceView.init(allocator, c);
         }
     }
@@ -355,13 +357,12 @@ pub struct SourceMap {
     /// (e.g. TypeScript -> JS -> minified JS). Returns true if any mapping was updated.
     pub fn adjustMappings(*_, allocator: std.mem.Allocator, adjustment: *const SourceMap): bool! {
         let changed = false;
-        let new_tokens = std.ArrayList(RawToken).empty;
-        errdefer new_tokens.deinit(allocator);
+        let new_tokens = ManagedVec<RawToken>.init(allocator);
 
         for (i of 0..adjustment.tokens.items.len) {
             const adj = adjustment.tokens.items[i];
             if (orig := _.lookupToken(adj.src_line, adj.src_col)) {
-                try new_tokens.append(allocator, RawToken {
+                try new_tokens.push(RawToken {
                     .dst_line = adj.dst_line,
                     .dst_col = adj.dst_col,
                     .src_line = orig.raw.src_line,
@@ -389,22 +390,22 @@ pub struct SourceMap {
         out.setDebugId(_.debug_id);
 
         // Compute normalized source paths (applying sourceRoot + prefix stripping)
-        let resolved_sources = std.ArrayList([]u8).empty;
+        let resolved_sources = ManagedVec<[]u8>.init(allocator);
         defer {
-            for (i of 0..resolved_sources.items.len) allocator.free(resolved_sources.items[i]);
-            resolved_sources.deinit(allocator);
+            for (i of 0..resolved_sources.items.len) unsafe { allocator.free(resolved_sources.items[i]); }
+            resolved_sources.deinit();
         }
 
         const root = _.source_root orelse "";
         for (i of 0.._.sources.items.len) {
             const joined = try joinSourceRoot(allocator, root, _.sources.items[i]);
-            try resolved_sources.append(allocator, joined);
+            try resolved_sources.push(joined);
         }
 
         let common_prefix_len: usize = 0;
         if (options.strip_common_prefix and resolved_sources.items.len > 0) {
-            let tmp_slices = try allocator.alloc([]const u8, resolved_sources.items.len);
-            defer allocator.free(tmp_slices);
+            let tmp_slices = try unsafe { allocator.alloc([]const u8, resolved_sources.items.len) };
+            defer { unsafe { allocator.free(tmp_slices); } }
             for (i of 0..resolved_sources.items.len) {
                 tmp_slices[i] = resolved_sources.items[i];
             }
@@ -418,7 +419,7 @@ pub struct SourceMap {
                 s = s[common_prefix.len..];
             }
             s = stripMatchingPrefix(s, options.strip_prefixes);
-            try out.sources.append(allocator, try allocator.dupe(u8, s));
+            try out.sources.append(allocator, try unsafe { allocator.dupe(u8, s) });
 
             if (options.with_source_contents and i < _.source_contents.items.len) {
                 try out.setSourceContents(allocator, @intCast(i), _.source_contents.items[i]);
@@ -430,7 +431,7 @@ pub struct SourceMap {
 
         if (options.with_names) {
             for (i of 0.._.names.items.len) {
-                try out.names.append(allocator, try allocator.dupe(u8, _.names.items[i]));
+                try out.names.append(allocator, try unsafe { allocator.dupe(u8, _.names.items[i]) });
             }
         }
 
@@ -479,7 +480,7 @@ pub struct SourceMapSection {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (u := _.url) allocator.free(u);
+        if (u := _.url) unsafe { allocator.free(u); }
         if (_.map != null) _.map.?.deinit(allocator);
     }
 
@@ -518,7 +519,7 @@ pub struct SourceMapIndex {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (f := _.file) allocator.free(f);
+        if (f := _.file) unsafe { allocator.free(f); }
         for (i of 0.._.sections.items.len) {
             _.sections.items[i].deinit(allocator);
         }
@@ -579,18 +580,18 @@ pub struct SourceMapIndex {
             const sec = &_.sections.items[si];
             const sm = sec.getSourceMap() orelse return error.CannotFlatten;
 
-            let src_remap = try allocator.alloc(u32, sm.sources.items.len);
-            defer allocator.free(src_remap);
+            let src_remap = try unsafe { allocator.alloc(u32, sm.sources.items.len) };
+            defer { unsafe { allocator.free(src_remap); } }
             const root = sm.source_root orelse "";
 
             for (i of 0..sm.sources.items.len) {
                 const resolved = try joinSourceRoot(allocator, root, sm.sources.items[i]);
-                defer allocator.free(resolved);
+                defer { unsafe { allocator.free(resolved); } }
                 if (existing := src_map.get(resolved)) {
                     src_remap[i] = existing;
                 } else {
                     const new_id: u32 = @intCast(out.sources.items.len);
-                    const owned = try allocator.dupe(u8, resolved);
+                    const owned = try unsafe { allocator.dupe(u8, resolved) };
                     try out.sources.append(allocator, owned);
                     try src_map.put(owned, new_id);
                     if (i < sm.source_contents.items.len) {
@@ -606,15 +607,15 @@ pub struct SourceMapIndex {
                 }
             }
 
-            let name_remap = try allocator.alloc(u32, sm.names.items.len);
-            defer allocator.free(name_remap);
+            let name_remap = try unsafe { allocator.alloc(u32, sm.names.items.len) };
+            defer { unsafe { allocator.free(name_remap); } }
             for (i of 0..sm.names.items.len) {
                 const nm = sm.names.items[i];
                 if (existing := name_map.get(nm)) {
                     name_remap[i] = existing;
                 } else {
                     const new_id: u32 = @intCast(out.names.items.len);
-                    const owned = try allocator.dupe(u8, nm);
+                    const owned = try unsafe { allocator.dupe(u8, nm) };
                     try out.names.append(allocator, owned);
                     try name_map.put(owned, new_id);
                     name_remap[i] = new_id;
@@ -670,7 +671,7 @@ pub struct HermesFunctionMap {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (i of 0.._.names.items.len) allocator.free(_.names.items[i]);
+        for (i of 0.._.names.items.len) unsafe { allocator.free(_.names.items[i]); }
         _.names.deinit(allocator);
         _.mappings.deinit(allocator);
     }

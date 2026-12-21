@@ -38,7 +38,7 @@ pub struct StringTable {
 
     pub fn deinit(*_) {
         for (s of _.strings.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.strings.deinit(_.alloc);
         _.index_map.deinit(_.alloc);
@@ -50,8 +50,8 @@ pub struct StringTable {
             return existing;
         }
         const idx: i64 = @intCast(_.strings.items.len);
-        const dup = try _.alloc.dupe(u8, value);
-        errdefer _.alloc.free(dup);
+        const dup = try unsafe { _.alloc.dupe(u8, value) };
+        errdefer { unsafe { _.alloc.free(dup); } }
         try _.strings.append(_.alloc, dup);
         try _.index_map.put(_.alloc, dup, idx);
         return idx;
@@ -60,8 +60,8 @@ pub struct StringTable {
     /// Append a decoded wire string without deduplicating (preserves exact wire indices during decode).
     pub fn appendRaw(*_, value: []const u8): !void {
         const idx: i64 = @intCast(_.strings.items.len);
-        const dup = try _.alloc.dupe(u8, value);
-        errdefer _.alloc.free(dup);
+        const dup = try unsafe { _.alloc.dupe(u8, value) };
+        errdefer { unsafe { _.alloc.free(dup); } }
         try _.strings.append(_.alloc, dup);
         if (!_.index_map.contains(dup)) {
             try _.index_map.put(_.alloc, dup, idx);
@@ -107,7 +107,7 @@ pub struct StringTable {
     /// Allocate and encode the table as pprof's `string_table` (field 6).
     pub fn encode(alloc: std.mem.Allocator): ![]u8 {
         const total = _.encodedLength();
-        let buf = try alloc.alloc(u8, total);
+        let buf = try unsafe { alloc.alloc(u8, total) };
         let * = _.encodeToBuffer(buf, 0, PPROF_STRING_TABLE_FIELD);
         return buf;
     }
@@ -115,7 +115,7 @@ pub struct StringTable {
     /// Encode a single pprof `string_table` entry (field 6 tag + length + UTF-8 bytes).
     pub static fn encodeSingleEntry(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
         const total = measureStringField(PPROF_STRING_TABLE_FIELD, s, true);
-        let buf = try alloc.alloc(u8, total);
+        let buf = try unsafe { alloc.alloc(u8, total) };
         let * = encodeStringField(buf, 0, PPROF_STRING_TABLE_FIELD, s, true);
         return buf;
     }

@@ -1,6 +1,8 @@
 // Recursive JSON serialization and deserialization for `ego-tree` (`{"value": ..., "children": [...]}`).
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const SerdeError = error {
     DuplicateField,
     MissingField,
@@ -24,7 +26,7 @@ fn writeJsonString(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8
             try out.appendSlice(allocator, "\\t");
         } else if (ch < 0x20) {
             const hex = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{ch});
-            defer allocator.free(hex);
+            defer { unsafe { allocator.free(hex); } }
             try out.appendSlice(allocator, hex);
         } else {
             try out.append(allocator, ch);
@@ -40,11 +42,11 @@ fn writeJsonValue(comptime T: type, allocator: std.mem.Allocator, out: *std.Arra
         try out.appendSlice(allocator, if (val) "true" else "false");
     } else if (@typeInfo(T) == .int or @typeInfo(T) == .float) {
         const s = try std.fmt.allocPrint(allocator, "{d}", .{val});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
     } else {
         const s = try std.fmt.allocPrint(allocator, "{any}", .{val});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try writeJsonString(allocator, out, s);
     }
 }
@@ -204,8 +206,7 @@ fn parseNodeIntoTree(
     let has_children = false;
     let val: T = undefined;
     let my_id: NodeIdT? = null;
-    let child_ids: std.ArrayListUnmanaged(NodeIdT) = .empty;
-    defer child_ids.deinit(allocator);
+    let child_ids = ManagedVec<NodeIdT>.init(allocator);
 
     cursor.skipWs();
     if (cursor.peek() == '}') {
@@ -215,7 +216,7 @@ fn parseNodeIntoTree(
 
     while (true) {
         const key = try cursor.parseStringAlloc(allocator);
-        defer allocator.free(key);
+        defer { unsafe { allocator.free(key); } }
         try cursor.expectByte(':');
 
         if (std.mem.eql(u8, key, "value")) {
@@ -244,7 +245,7 @@ fn parseNodeIntoTree(
             } else {
                 while (true) {
                     const cid = try parseNodeIntoTree(T, TreeT, NodeIdT, allocator, cursor, tree, tree.root().id());
-                    try child_ids.append(allocator, cid);
+                    try child_ids.push(cid);
                     cursor.skipWs();
                     if (cursor.peek() == ',') {
                         cursor.pos += 1;

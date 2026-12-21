@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/builder.cp — PE32 / PE32+ Executable & DLL In-Memory Builder and Formatters
 
 import { GoblinError } from "../error.cp";
@@ -113,17 +114,15 @@ pub struct PeBuilder {
         let cur_file_off = size_of_headers;
         let max_vaddr_end: usize = alignUp(size_of_headers, @as(usize, _.section_alignment));
 
-        let raw_offsets = std.ArrayListUnmanaged(usize).empty;
-        defer raw_offsets.deinit(allocator);
-        let raw_sizes = std.ArrayListUnmanaged(usize).empty;
-        defer raw_sizes.deinit(allocator);
+        let raw_offsets = ManagedVec<usize>.init(allocator);
+        let raw_sizes = ManagedVec<usize>.init(allocator);
 
         let i: usize = 0;
         while (i < _.sections.items.len) {
             const sp = _.sections.items[i];
             const aligned_raw = if (sp.data.len > 0) alignUp(sp.data.len, @as(usize, _.file_alignment)) else 0;
-            raw_offsets.append(allocator, if (aligned_raw > 0) cur_file_off else 0) catch return GoblinError.OutOfMemory;
-            raw_sizes.append(allocator, aligned_raw) catch return GoblinError.OutOfMemory;
+            raw_offsets.push(if (aligned_raw > 0) cur_file_off else 0) catch return GoblinError.OutOfMemory;
+            raw_sizes.push(aligned_raw) catch return GoblinError.OutOfMemory;
             cur_file_off += aligned_raw;
 
             const vsz = if (sp.virtual_size > 0) @as(usize, sp.virtual_size) else sp.data.len;
@@ -133,7 +132,7 @@ pub struct PeBuilder {
         }
 
         const total_size = cur_file_off;
-        const out = allocator.alloc(u8, total_size) catch return GoblinError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, total_size) } catch return GoblinError.OutOfMemory;
         @memset(out, 0);
 
         const dos = DosHeader{

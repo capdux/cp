@@ -1,5 +1,7 @@
 // Iterators over SourceMap tokens/sources/names/sections and reverse source->generated lookup index.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { NO_ID } from "./errors.cp";
 import { RawToken, SourceMap, SourceMapIndex, SourceMapSection, Token } from "./types.cp";
 import { compareLineCol } from "./utils.cp";
@@ -158,12 +160,11 @@ pub struct ReverseLookupIndex {
     pub sorted_indices: std.ArrayList(usize),
 
     pub static fn build(allocator: std.mem.Allocator, sm: *const SourceMap): ReverseLookupIndex! {
-        let indices = std.ArrayList(usize).empty;
-        errdefer indices.deinit(allocator);
-        try indices.ensureTotalCapacity(allocator, sm.tokens.items.len);
+        let indices = ManagedVec<usize>.init(allocator);
+        try indices.reserve(sm.tokens.items.len);
         for (i of 0..sm.tokens.items.len) {
             if (sm.tokens.items[i].src_id != NO_ID) {
-                try indices.append(allocator, i);
+                try indices.push(i);
             }
         }
         const ctx = ReverseSortCtx { .tokens = sm.tokens.items };

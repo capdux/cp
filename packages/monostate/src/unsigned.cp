@@ -132,7 +132,7 @@ fn MustBeUnsignedImpl(comptime T: type, comptime V: T, comptime label: []const u
 
         pub fn writeJsonTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): void! {
             const s = try _.display(allocator);
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         }
 

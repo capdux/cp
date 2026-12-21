@@ -323,7 +323,7 @@ pub struct ProtocolMessageFrame {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.payload);
+        unsafe { _.allocator.free(_.payload); }
     }
 }
 
@@ -342,7 +342,7 @@ pub struct ListWriter {
 
     pub fn print(comptime fmt: []const u8, args: anytype): !void {
         const tmp = try std.fmt.allocPrint(_.alloc, fmt, args);
-        defer _.alloc.free(tmp);
+        defer { unsafe { _.alloc.free(tmp); } }
         try _.buf.appendSlice(_.alloc, tmp);
     }
 }

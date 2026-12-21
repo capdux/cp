@@ -281,16 +281,16 @@ pub struct EventLog {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (r of _.records.items) {
-            allocator.free(r.typeName);
-            allocator.free(r.namespace);
+            unsafe { allocator.free(r.typeName); }
+            unsafe { allocator.free(r.namespace); }
         }
         _.records.deinit(allocator);
     }
 
     pub fn push(*_, allocator: std.mem.Allocator, ev: CytoscapeEvent): !void {
-        const tn = try allocator.dupe(u8, ev.typeName);
-        errdefer allocator.free(tn);
-        const ns = try allocator.dupe(u8, ev.namespace);
+        const tn = try unsafe { allocator.dupe(u8, ev.typeName) };
+        errdefer { unsafe { allocator.free(tn); } }
+        const ns = try unsafe { allocator.dupe(u8, ev.namespace) };
         try _.records.append(allocator, EventRecord{
             typeName: tn,
             namespace: ns,
@@ -309,8 +309,8 @@ pub struct EventLog {
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
         for (r of _.records.items) {
-            allocator.free(r.typeName);
-            allocator.free(r.namespace);
+            unsafe { allocator.free(r.typeName); }
+            unsafe { allocator.free(r.namespace); }
         }
         _.records.clearRetainingCapacity();
     }

@@ -3,6 +3,8 @@
 // `src/file/write.rs` helpers, and `src/file/util.rs` lookup tree helpers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { strEq, eqIgnoreCase, isSpace } from "cap:ascii";
 import { LookupError, Metadata, SectionId } from "./lookup.cp";
@@ -55,7 +57,7 @@ pub struct ImplicitValueResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (v := _.value) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
         }
         _.value = null;
         _.found = false;
@@ -68,8 +70,8 @@ pub struct KeyValuePair {
     pub value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -205,8 +207,7 @@ pub struct BodyData {
         const ranges = _.keyAndValueRangeByIn(backing, value_name) ?? return ImplicitValueResult.missing();
         const v_range = ranges.value_range ?? return ImplicitValueResult.implicit();
 
-        let concat = std.ArrayList(u8).empty;
-        defer concat.deinit(alloc);
+        let concat = OwnedBytes.init(alloc);
 
         let i: usize = v_range.start;
         while (i < v_range.end) : (i += 1) {
@@ -217,10 +218,10 @@ pub struct BodyData {
                     return ImplicitValueResult.explicit(norm);
                 },
                 .ValueNotDone => {
-                    concat.appendSlice(alloc, ev.span.asSliceIn(backing)) catch return ImplicitValueResult.missing();
+                    concat.appendSlice(ev.span.asSliceIn(backing)) catch return ImplicitValueResult.missing();
                 },
                 .ValueDone => {
-                    concat.appendSlice(alloc, ev.span.asSliceIn(backing)) catch return ImplicitValueResult.missing();
+                    concat.appendSlice(ev.span.asSliceIn(backing)) catch return ImplicitValueResult.missing();
                     const norm = normalize(alloc, concat.items) ?? return ImplicitValueResult.missing();
                     return ImplicitValueResult.explicit(norm);
                 },
@@ -234,7 +235,7 @@ pub struct BodyData {
     pub fn valuesIn(alloc: std.mem.Allocator, backing: []const u8, value_name: []const u8): std.ArrayList([]u8)? {
         let values = std.ArrayList([]u8).empty;
         errdefer {
-            for (k of 0..values.items.len) alloc.free(values.items[k]);
+            for (k of 0..values.items.len) unsafe { alloc.free(values.items[k]); }
             values.deinit(alloc);
         }
 
@@ -256,7 +257,7 @@ pub struct BodyData {
                         expect_value = false;
                         const norm = normalize(alloc, ev.span.asSliceIn(backing)) ?? return null;
                         values.append(alloc, norm) catch {
-                            alloc.free(norm);
+                            unsafe { alloc.free(norm); }
                             return null;
                         };
                     }
@@ -273,7 +274,7 @@ pub struct BodyData {
                         const norm = normalize(alloc, concat.items) ?? return null;
                         concat.clearRetainingCapacity();
                         values.append(alloc, norm) catch {
-                            alloc.free(norm);
+                            unsafe { alloc.free(norm); }
                             return null;
                         };
                     }
@@ -316,15 +317,15 @@ pub struct BodyData {
     pub fn valueNamesIn(alloc: std.mem.Allocator, backing: []const u8): std.ArrayList([]u8)? {
         let names = std.ArrayList([]u8).empty;
         errdefer {
-            for (k of 0..names.items.len) alloc.free(names.items[k]);
+            for (k of 0..names.items.len) unsafe { alloc.free(names.items[k]); }
             names.deinit(alloc);
         }
         for (i of 0.._.events.items.len) {
             const ev = &_.events.items[i];
             if (ev.kind == EventKind.SectionValueName) {
-                const dup = alloc.dupe(u8, ev.span.asSliceIn(backing)) catch return null;
+                const dup = unsafe { alloc.dupe(u8, ev.span.asSliceIn(backing)) } catch return null;
                 names.append(alloc, dup) catch {
-                    alloc.free(dup);
+                    unsafe { alloc.free(dup); }
                     return null;
                 };
             }
@@ -400,8 +401,7 @@ pub struct BodyRefIter {
 
     pub fn next(*_, alloc: std.mem.Allocator): KeyValuePair? {
         let key_opt: ([]const u8)? = null;
-        let partial = std.ArrayList(u8).empty;
-        defer partial.deinit(alloc);
+        let partial = OwnedBytes.init(alloc);
 
         while (_.index < _.events.len) {
             const ev = &_.events[_.index];
@@ -413,25 +413,25 @@ pub struct BodyRefIter {
                 },
                 .Value => {
                     if (k := key_opt) {
-                        const key_owned = alloc.dupe(u8, k) catch return null;
+                        const key_owned = unsafe { alloc.dupe(u8, k) } catch return null;
                         const val_opt = normalize(alloc, ev.span.asSliceIn(_.backing));
                         if (val_opt == null) {
-                            alloc.free(key_owned);
+                            unsafe { alloc.free(key_owned); }
                             return null;
                         }
                         return KeyValuePair { key: key_owned, value: val_opt.? };
                     }
                 },
                 .ValueNotDone => {
-                    partial.appendSlice(alloc, ev.span.asSliceIn(_.backing)) catch return null;
+                    partial.appendSlice(ev.span.asSliceIn(_.backing)) catch return null;
                 },
                 .ValueDone => {
-                    partial.appendSlice(alloc, ev.span.asSliceIn(_.backing)) catch return null;
+                    partial.appendSlice(ev.span.asSliceIn(_.backing)) catch return null;
                     if (k := key_opt) {
-                        const key_owned = alloc.dupe(u8, k) catch return null;
+                        const key_owned = unsafe { alloc.dupe(u8, k) } catch return null;
                         const val_opt = normalize(alloc, partial.items);
                         if (val_opt == null) {
-                            alloc.free(key_owned);
+                            unsafe { alloc.free(key_owned); }
                             return null;
                         }
                         return KeyValuePair { key: key_owned, value: val_opt.? };
@@ -758,7 +758,7 @@ pub struct SubsectionBucket {
     pub ids: std.ArrayList(SectionId) = std.ArrayList(SectionId).empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.ids.deinit(alloc);
     }
 }
@@ -792,7 +792,7 @@ pub struct SectionLookup {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name_lower);
+        unsafe { alloc.free(_.name_lower); }
         _.without_subsection.deinit(alloc);
         for (i of 0.._.by_subsection.items.len) {
             _.by_subsection.items[i].deinit(alloc);
@@ -825,7 +825,7 @@ pub fn getOrCreateLookup(
         without_subsection: std.ArrayList(SectionId).empty,
         by_subsection: std.ArrayList(SubsectionBucket).empty,
     }) catch {
-        alloc.free(lower);
+        unsafe { alloc.free(lower); }
         return null;
     };
     return &lookup_tree.items[lookup_tree.items.len - 1];
@@ -920,15 +920,15 @@ pub fn insertSectionIdIntoLookup(
         if (bucket := lookup.findSubsection(sub)) {
             return insertIdInOrder(alloc, &bucket.ids, earlier, section_id);
         }
-        const sub_owned = alloc.dupe(u8, sub) catch return false;
+        const sub_owned = unsafe { alloc.dupe(u8, sub) } catch return false;
         let ids = std.ArrayList(SectionId).empty;
         ids.append(alloc, section_id) catch {
-            alloc.free(sub_owned);
+            unsafe { alloc.free(sub_owned); }
             ids.deinit(alloc);
             return false;
         };
         lookup.by_subsection.append(alloc, SubsectionBucket { name: sub_owned, ids: ids }) catch {
-            alloc.free(sub_owned);
+            unsafe { alloc.free(sub_owned); }
             ids.deinit(alloc);
             return false;
         };

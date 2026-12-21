@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
@@ -67,21 +68,21 @@ fn bkReadTextFile(alloc: std.mem.Allocator, path: []const u8, max_bytes: usize):
     if (path.len == 0 || path.len >= 4095) return null;
     const data = readFileSync(path);
     if (data.len == 0 || data.len > max_bytes) return null;
-    return alloc.dupe(u8, data) catch return null;
+    return unsafe { alloc.dupe(u8, data) } catch return null;
 }
 
 fn bkGetEnvCopy(alloc: std.mem.Allocator, name_z: [*:0]const u8): ([]u8)? {
     const raw = std.c.getenv(name_z) ?? return null;
     const slice = std.mem.span(raw);
     if (slice.len == 0) return null;
-    return alloc.dupe(u8, slice) catch return null;
+    return unsafe { alloc.dupe(u8, slice) } catch return null;
 }
 
 fn bkJoinPath(alloc: std.mem.Allocator, base: []const u8, sub: []const u8, sep: u8): ([]u8)! {
     const needs_sep = base.len > 0 && base[base.len - 1] != '/' && base[base.len - 1] != '\\';
     const sep_len: usize = if (needs_sep) 1 else 0;
     const total = base.len + sep_len + sub.len;
-    let out = alloc.alloc(u8, total)?;
+    let out = unsafe { alloc.alloc(u8, total) }?;
     @memcpy(out[0..base.len], base);
     let pos = base.len;
     if (needs_sep) {
@@ -151,11 +152,10 @@ fn bkRegisterGenericCandidates(
     generic: GenericFamily,
     candidates: []const []const u8
 ): void! {
-    let ids: std.ArrayListUnmanaged(FontiqueFamilyId) = .empty;
-    defer ids.deinit(alloc);
+    let ids = ManagedVec<FontiqueFamilyId>.init(alloc);
     for (cand of candidates) {
         if (fn_obj := name_map.get(cand)) {
-            ids.append(alloc, fn_obj.id())?;
+            ids.push(fn_obj.id())?;
         }
     }
     if (ids.items.len > 0) {
@@ -350,9 +350,9 @@ pub struct FontconfigAliasRule {
     preferred: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.source_family.len > 0) alloc.free(_.source_family);
+        if (_.source_family.len > 0) unsafe { alloc.free(_.source_family); }
         for (p of _.preferred.items) {
-            if (p.len > 0) alloc.free(p);
+            if (p.len > 0) unsafe { alloc.free(p); }
         }
         _.preferred.deinit(alloc);
     }
@@ -372,7 +372,7 @@ pub struct FontconfigConfig {
     /// Frees all parsed directories and alias rules.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (d of _.dirs.items) {
-            if (d.len > 0) alloc.free(d);
+            if (d.len > 0) unsafe { alloc.free(d); }
         }
         _.dirs.deinit(alloc);
         for (*a of _.aliases.items) {
@@ -406,12 +406,12 @@ pub struct FontconfigConfig {
             } else if (is_xdg) {
                 if (home := home_dir) {
                     const xdg_base = bkJoinPath(alloc, home, ".local/share", '/')?;
-                    defer alloc.free(xdg_base);
+                    defer { unsafe { alloc.free(xdg_base); } }
                     const expanded = bkJoinPath(alloc, xdg_base, raw_path, '/')?;
                     _.appendDirUnique(alloc, expanded)?;
                 }
             } else {
-                const dup = alloc.dupe(u8, raw_path)?;
+                const dup = unsafe { alloc.dupe(u8, raw_path) }?;
                 _.appendDirUnique(alloc, dup)?;
             }
         }
@@ -431,7 +431,7 @@ pub struct FontconfigConfig {
             if (src_fam.len == 0) continue;
 
             let rule = FontconfigAliasRule{
-                source_family: alloc.dupe(u8, src_fam)?,
+                source_family: unsafe { alloc.dupe(u8, src_fam) }?,
                 preferred: .empty,
             };
             errdefer rule.deinit(alloc);
@@ -465,7 +465,7 @@ pub struct FontconfigConfig {
             const name = bkTrimWhitespace(inner[f_open + 8 .. f_close]);
             p = f_close + 9;
             if (name.len > 0) {
-                const dup = alloc.dupe(u8, name)?;
+                const dup = unsafe { alloc.dupe(u8, name) }?;
                 out.append(alloc, dup)?;
             }
         }
@@ -474,7 +474,7 @@ pub struct FontconfigConfig {
     fn appendDirUnique(*_, alloc: std.mem.Allocator, owned_dir: []u8): void! {
         for (existing of _.dirs.items) {
             if (std.mem.eql(u8, existing, owned_dir)) {
-                alloc.free(owned_dir);
+                unsafe { alloc.free(owned_dir); }
                 return;
             }
         }
@@ -500,24 +500,24 @@ pub struct FontiqueFontconfigBackend {
         errdefer bk.deinit(alloc);
 
         const home_dir = bkGetEnvCopy(alloc, "HOME");
-        defer if (h := home_dir) alloc.free(h);
+        defer if (h := home_dir) unsafe { alloc.free(h); }
 
         // Parse system & user Fontconfig XML files when present.
         if (etc_xml := bkReadTextFile(alloc, "/etc/fonts/fonts.conf", 2 * 1024 * 1024)) {
-            defer alloc.free(etc_xml);
+            defer { unsafe { alloc.free(etc_xml); } }
             bk.config.parseXml(alloc, etc_xml, home_dir)?;
         }
         if (home := home_dir) {
             const user_cfg = bkJoinPath(alloc, home, ".config/fontconfig/fonts.conf", '/')?;
-            defer alloc.free(user_cfg);
+            defer { unsafe { alloc.free(user_cfg); } }
             if (user_xml := bkReadTextFile(alloc, user_cfg, 2 * 1024 * 1024)) {
-                defer alloc.free(user_xml);
+                defer { unsafe { alloc.free(user_xml); } }
                 bk.config.parseXml(alloc, user_xml, home_dir)?;
             }
             const legacy_cfg = bkJoinPath(alloc, home, ".fonts.conf", '/')?;
-            defer alloc.free(legacy_cfg);
+            defer { unsafe { alloc.free(legacy_cfg); } }
             if (legacy_xml := bkReadTextFile(alloc, legacy_cfg, 2 * 1024 * 1024)) {
-                defer alloc.free(legacy_xml);
+                defer { unsafe { alloc.free(legacy_xml); } }
                 bk.config.parseXml(alloc, legacy_xml, home_dir)?;
             }
         }
@@ -528,7 +528,7 @@ pub struct FontiqueFontconfigBackend {
             "/usr/local/share/fonts",
         ];
         for (d of std_dirs) {
-            const dup = alloc.dupe(u8, d)?;
+            const dup = unsafe { alloc.dupe(u8, d) }?;
             bk.config.appendDirUnique(alloc, dup)?;
         }
         if (home := home_dir) {
@@ -539,10 +539,9 @@ pub struct FontiqueFontconfigBackend {
         }
 
         // Build slice of paths and scan with FontiqueScanner.
-        let path_slices: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer path_slices.deinit(alloc);
+        let path_slices = ManagedVec<[]const u8>.init(alloc);
         for (d of bk.config.dirs.items) {
-            path_slices.append(alloc, d)?;
+            path_slices.push(d)?;
         }
         const scanner = FontiqueScanner.init();
         scanner.scanPaths(alloc, path_slices.items, 8, &bk.scanned)?;
@@ -550,10 +549,9 @@ pub struct FontiqueFontconfigBackend {
         // Apply parsed <alias><prefer> rules first.
         for (rule of bk.config.aliases.items) {
             if (generic := parseGenericFamilyName(rule.source_family)) {
-                let cands: std.ArrayListUnmanaged([]const u8) = .empty;
-                defer cands.deinit(alloc);
+                let cands = ManagedVec<[]const u8>.init(alloc);
                 for (pref of rule.preferred.items) {
-                    cands.append(alloc, pref)?;
+                    cands.push(pref)?;
                 }
                 bkRegisterGenericCandidates(alloc, &bk.scanned.family_names, &bk.generic_families, generic, cands.items)?;
             } else if (target := bk.scanned.family_names.get(rule.source_family)) {
@@ -635,23 +633,22 @@ pub struct FontiqueCoreTextBackend {
         let bk = FontiqueCoreTextBackend{};
         errdefer bk.deinit(alloc);
 
-        let dirs: std.ArrayListUnmanaged([]u8) = .empty;
+        let dirs = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (d of dirs.items) alloc.free(d);
-            dirs.deinit(alloc);
+            for (d of dirs.items) unsafe { alloc.free(d); }
+            dirs.deinit();
         }
-        dirs.append(alloc, alloc.dupe(u8, "/System/Library/Fonts")?)?;
-        dirs.append(alloc, alloc.dupe(u8, "/System/Library/Fonts/Supplemental")?)?;
-        dirs.append(alloc, alloc.dupe(u8, "/Library/Fonts")?)?;
+        dirs.push(unsafe { alloc.dupe(u8, "/System/Library/Fonts") }?)?;
+        dirs.push(unsafe { alloc.dupe(u8, "/System/Library/Fonts/Supplemental") }?)?;
+        dirs.push(unsafe { alloc.dupe(u8, "/Library/Fonts") }?)?;
         if (home := bkGetEnvCopy(alloc, "HOME")) {
-            defer alloc.free(home);
-            dirs.append(alloc, bkJoinPath(alloc, home, "Library/Fonts", '/')?)?;
+            defer { unsafe { alloc.free(home); } }
+            dirs.push(bkJoinPath(alloc, home, "Library/Fonts", '/')?)?;
         }
 
-        let slices: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
         for (d of dirs.items) {
-            slices.append(alloc, d)?;
+            slices.push(d)?;
         }
         const scanner = FontiqueScanner.init();
         scanner.scanPaths(alloc, slices.items, 8, &bk.scanned)?;
@@ -742,26 +739,25 @@ pub struct FontiqueDirectWriteBackend {
         let bk = FontiqueDirectWriteBackend{};
         errdefer bk.deinit(alloc);
 
-        let dirs: std.ArrayListUnmanaged([]u8) = .empty;
+        let dirs = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (d of dirs.items) alloc.free(d);
-            dirs.deinit(alloc);
+            for (d of dirs.items) unsafe { alloc.free(d); }
+            dirs.deinit();
         }
         if (windir := bkGetEnvCopy(alloc, "WINDIR")) {
-            defer alloc.free(windir);
-            dirs.append(alloc, bkJoinPath(alloc, windir, "Fonts", '\\')?)?;
+            defer { unsafe { alloc.free(windir); } }
+            dirs.push(bkJoinPath(alloc, windir, "Fonts", '\\')?)?;
         } else {
-            dirs.append(alloc, alloc.dupe(u8, "C:\\Windows\\Fonts")?)?;
+            dirs.push(unsafe { alloc.dupe(u8, "C:\\Windows\\Fonts") }?)?;
         }
         if (local_app := bkGetEnvCopy(alloc, "LOCALAPPDATA")) {
-            defer alloc.free(local_app);
-            dirs.append(alloc, bkJoinPath(alloc, local_app, "Microsoft\\Windows\\Fonts", '\\')?)?;
+            defer { unsafe { alloc.free(local_app); } }
+            dirs.push(bkJoinPath(alloc, local_app, "Microsoft\\Windows\\Fonts", '\\')?)?;
         }
 
-        let slices: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
         for (d of dirs.items) {
-            slices.append(alloc, d)?;
+            slices.push(d)?;
         }
         const scanner = FontiqueScanner.init();
         scanner.scanPaths(alloc, slices.items, 4, &bk.scanned)?;
@@ -843,8 +839,8 @@ pub struct AndroidFontXmlEntry {
     filename: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.postscript_name.len > 0) alloc.free(_.postscript_name);
-        if (_.filename.len > 0) alloc.free(_.filename);
+        if (_.postscript_name.len > 0) unsafe { alloc.free(_.postscript_name); }
+        if (_.filename.len > 0) unsafe { alloc.free(_.filename); }
     }
 }
 
@@ -890,11 +886,11 @@ pub struct FontiqueAndroidBackend {
         let bk = FontiqueAndroidBackend{};
         errdefer bk.deinit(alloc);
 
-        const android_root = bkGetEnvCopy(alloc, "ANDROID_ROOT") ?? alloc.dupe(u8, "/system")?;
-        defer alloc.free(android_root);
+        const android_root = bkGetEnvCopy(alloc, "ANDROID_ROOT") ?? unsafe { alloc.dupe(u8, "/system") }?;
+        defer { unsafe { alloc.free(android_root); } }
 
         const fonts_dir = bkJoinPath(alloc, android_root, "fonts", '/')?;
-        defer alloc.free(fonts_dir);
+        defer { unsafe { alloc.free(fonts_dir); } }
 
         let paths: [1][]const u8 = [fonts_dir];
         const scanner = FontiqueScanner.init();
@@ -918,9 +914,9 @@ pub struct FontiqueAndroidBackend {
         bkRegisterGenericCandidates(alloc, &bk.scanned.family_names, &bk.generic_families, .Emoji, &emoji_cands)?;
 
         const fonts_xml_path = bkJoinPath(alloc, android_root, "etc/fonts.xml", '/')?;
-        defer alloc.free(fonts_xml_path);
+        defer { unsafe { alloc.free(fonts_xml_path); } }
         if (xml := bkReadTextFile(alloc, fonts_xml_path, 4 * 1024 * 1024)) {
-            defer alloc.free(xml);
+            defer { unsafe { alloc.free(xml); } }
             bk.parseFontsXml(alloc, xml)?;
         }
 
@@ -1010,7 +1006,7 @@ pub struct FontiqueAndroidBackend {
                                     }
                                 }
                             }
-                            const loc_dup = alloc.dupe(u8, tok)?;
+                            const loc_dup = unsafe { alloc.dupe(u8, tok) }?;
                             _.locale_fallback.append(alloc, AndroidLocaleFallback{
                                 locale: loc_dup,
                                 family_id: fid,
@@ -1033,10 +1029,10 @@ pub struct FontiqueAndroidBackend {
 
             const weight = if (w := bkExtractXmlAttr(tag, "weight")) bkParseU16Decimal(w) ?? 400 else 400;
             const is_italic = if (st := bkExtractXmlAttr(tag, "style")) bkEqIgnoreCase(st, "italic") else false;
-            const ps_dup = if (ps := bkExtractXmlAttr(tag, "postScriptName")) alloc.dupe(u8, ps)? else [];
-            errdefer if (ps_dup.len > 0) alloc.free(ps_dup);
-            const fn_dup = if (fname.len > 0) alloc.dupe(u8, fname)? else [];
-            errdefer if (fn_dup.len > 0) alloc.free(fn_dup);
+            const ps_dup = if (ps := bkExtractXmlAttr(tag, "postScriptName")) unsafe { alloc.dupe(u8, ps) }? else [];
+            errdefer if (ps_dup.len > 0) unsafe { alloc.free(ps_dup); }
+            const fn_dup = if (fname.len > 0) unsafe { alloc.dupe(u8, fname) }? else [];
+            errdefer if (fn_dup.len > 0) unsafe { alloc.free(fn_dup); }
 
             _.parsed_fonts.append(alloc, AndroidFontXmlEntry{
                 weight: weight,
@@ -1052,7 +1048,7 @@ pub struct FontiqueAndroidBackend {
         _.scanned.deinit(alloc);
         _.generic_families.deinit(alloc);
         for (lf of _.locale_fallback.items) {
-            if (lf.locale.len > 0) alloc.free(lf.locale);
+            if (lf.locale.len > 0) unsafe { alloc.free(lf.locale); }
         }
         _.locale_fallback.deinit(alloc);
         _.script_fallback.deinit(alloc);
@@ -1234,12 +1230,11 @@ pub struct FontiqueSystemFonts {
         ];
         for (g of all_generics) {
             const ids = _.genericFamilies(g);
-            let mapped: std.ArrayListUnmanaged(FontiqueFamilyId) = .empty;
-            defer mapped.deinit(_.alloc);
+            let mapped = ManagedVec<FontiqueFamilyId>.init(_.alloc);
             for (sys_id of ids) {
                 if (sys_fam := _.family(sys_id)) {
                     if (col_id := col.familyId(sys_fam.name())) {
-                        mapped.append(_.alloc, col_id)?;
+                        mapped.push(col_id)?;
                     }
                 }
             }

@@ -19,7 +19,7 @@ pub struct Key {
 
     /// Clone a string into a heap-owned `Key`.
     pub static fn cloneOwned(alloc: std.mem.Allocator, s: []const u8): !Key {
-        const dup = try alloc.dupe(u8, s);
+        const dup = try unsafe { alloc.dupe(u8, s) };
         return Key.fromOwned(dup);
     }
 
@@ -82,7 +82,7 @@ pub struct Key {
     /// Free owned heap memory if applicable.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (ob := _.owned) {
-            alloc.free(ob);
+            unsafe { alloc.free(ob); }
             _.owned = null;
         }
         _.data = "";
@@ -305,15 +305,15 @@ pub struct LogValue {
 
     /// Format this value as a human-readable string (caller owns returned slice).
     pub fn formatText(alloc: std.mem.Allocator): ![]u8 {
-        if (_.tag == LogValueTag.none_val) { return try alloc.dupe(u8, "None"); }
-        if (_.tag == LogValueTag.unit_val) { return try alloc.dupe(u8, "()"); }
+        if (_.tag == LogValueTag.none_val) { return try unsafe { alloc.dupe(u8, "None") }; }
+        if (_.tag == LogValueTag.unit_val) { return try unsafe { alloc.dupe(u8, "()") }; }
         if (_.tag == LogValueTag.bool_val) {
-            return try alloc.dupe(u8, if (_.b_val) "true" else "false");
+            return try unsafe { alloc.dupe(u8, if (_.b_val) "true" else "false") };
         }
         if (_.tag == LogValueTag.char_val) {
             let enc: [4]u8 = undefined;
             const n = std.unicode.utf8Encode(_.c_val, &enc) catch 1;
-            return try alloc.dupe(u8, enc[0..n]);
+            return try unsafe { alloc.dupe(u8, enc[0..n]) };
         }
         if (_.tag == LogValueTag.i8_val || _.tag == LogValueTag.i16_val
             || _.tag == LogValueTag.i32_val || _.tag == LogValueTag.i64_val
@@ -331,11 +331,11 @@ pub struct LogValue {
             return try std.fmt.allocPrint(alloc, "{d}", .{ _.f_val });
         }
         if (_.tag == LogValueTag.str_val || _.tag == LogValueTag.err_val) {
-            return try alloc.dupe(u8, _.s_val);
+            return try unsafe { alloc.dupe(u8, _.s_val) };
         }
         // bytes_val: hex encoding
         const hex_chars: []const u8 = "0123456789abcdef";
-        let out = try alloc.alloc(u8, _.s_val.len * 2);
+        let out = try unsafe { alloc.alloc(u8, _.s_val.len * 2) };
         for (i of 0.._.s_val.len) {
             const b = _.s_val[i];
             out[i * 2] = hex_chars[b >> 4];
@@ -359,7 +359,7 @@ pub struct LogValue {
             || _.tag == LogValueTag.i128_val || _.tag == LogValueTag.isize_val)
         {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{ _.i_val });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try buf.appendSlice(alloc, s);
             return;
         }
@@ -368,7 +368,7 @@ pub struct LogValue {
             || _.tag == LogValueTag.u128_val || _.tag == LogValueTag.usize_val)
         {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{ _.u_val });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try buf.appendSlice(alloc, s);
             return;
         }
@@ -377,13 +377,13 @@ pub struct LogValue {
                 try buf.appendSlice(alloc, "null");
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{ _.f_val });
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try buf.appendSlice(alloc, s);
             }
             return;
         }
         const txt = try _.formatText(alloc);
-        defer alloc.free(txt);
+        defer { unsafe { alloc.free(txt); } }
         try appendJsonEscapedString(alloc, buf, txt);
     }
 }
@@ -408,7 +408,7 @@ pub fn appendJsonEscapedString(
             try buf.appendSlice(alloc, "\\t");
         } else if (c < 0x20) {
             const esc = try std.fmt.allocPrint(alloc, "\\u00{x:0>2}", .{ c });
-            defer alloc.free(esc);
+            defer { unsafe { alloc.free(esc); } }
             try buf.appendSlice(alloc, esc);
         } else {
             try buf.append(alloc, c);

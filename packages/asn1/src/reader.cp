@@ -2,6 +2,8 @@
 // Mirror of npm/asn1@0.2.6 lib/ber/reader.js
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { BerType } from "./types.cp";
 import { Asn1Error } from "./errors.cp";
 
@@ -181,37 +183,35 @@ pub struct BerReader {
         const raw = raw_opt.?;
         if (raw.len == 0) return Asn1Error.InvalidOid;
 
-        let values = std.ArrayList(u64).empty;
-        defer values.deinit(alloc);
+        let values = ManagedVec<u64>.init(alloc);
 
         let value: u64 = 0;
         for (i of 0..raw.len) {
             const byte: u64 = raw[i] as u64;
             value = (value << 7) + (byte & 0x7f);
             if ((byte & 0x80) == 0) {
-                try values.append(alloc, value);
+                try values.push(value);
                 value = 0;
             }
         }
         if (values.items.len == 0) return Asn1Error.InvalidOid;
 
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const first_arc = values.items[0] / 40;
         const second_arc = values.items[0] % 40;
         let num_buf: [32]u8 = undefined;
 
         const s0 = std.fmt.bufPrint(num_buf[0..], "{d}.{d}", .{ first_arc, second_arc }) catch return Asn1Error.InvalidOid;
-        try out.appendSlice(alloc, s0);
+        try out.appendSlice(s0);
 
         for (i of 1..values.items.len) {
-            try out.append(alloc, '.');
+            try out.appendByte('.');
             const si = std.fmt.bufPrint(num_buf[0..], "{d}", .{ values.items[i] }) catch return Asn1Error.InvalidOid;
-            try out.appendSlice(alloc, si);
+            try out.appendSlice(si);
         }
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Internal tag-value reader for integer-like primitive BER types (Integer, Boolean, Enumeration).

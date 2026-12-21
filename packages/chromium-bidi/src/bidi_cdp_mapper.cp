@@ -62,7 +62,7 @@ pub struct BidiCdpTranslator {
                 "{{\"width\":{d},\"height\":{d},\"deviceScaleFactor\":{d},\"mobile\":false}}",
                 .{ vp.width, vp.height, vp.devicePixelRatio },
             );
-            defer alloc.free(params);
+            defer { unsafe { alloc.free(params); } }
             const id = try _.conn.sendCommand(alloc, sessionId, "Emulation.setDeviceMetricsOverride", params);
             return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
         }
@@ -88,7 +88,7 @@ pub struct BidiCdpTranslator {
                 if (!opts.shrinkToFit) "true" else "false",
             },
         );
-        defer alloc.free(params);
+        defer { unsafe { alloc.free(params); } }
         const id = try _.conn.sendCommand(alloc, sessionId, "Page.printToPDF", params);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
     }
@@ -150,7 +150,7 @@ pub struct BidiCdpTranslator {
             ",\"contextId\":{d},\"awaitPromise\":{s},\"userGesture\":{s},\"serializationOptions\":{{\"serialization\":\"deep\"}}}}",
             .{ execCtxId, if (awaitPromise) "true" else "false", if (userGesture) "true" else "false" },
         );
-        defer alloc.free(tail);
+        defer { unsafe { alloc.free(tail); } }
         try p.appendSlice(alloc, tail);
         const id = try _.conn.sendCommand(alloc, sessionId, "Runtime.evaluate", p.items);
         return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
@@ -191,7 +191,7 @@ pub struct BidiCdpTranslator {
         try p.appendSlice(alloc, "{\"requestId\":");
         try appendJsonQuoted(alloc, &p, fetchId);
         const sc = try std.fmt.allocPrint(alloc, ",\"responseCode\":{d}", .{ statusCode });
-        defer alloc.free(sc);
+        defer { unsafe { alloc.free(sc); } }
         try p.appendSlice(alloc, sc);
         if (reasonPhrase.len > 0) {
             try p.appendSlice(alloc, ",\"responsePhrase\":");
@@ -213,7 +213,7 @@ pub struct BidiCdpTranslator {
         }
         if (body.len > 0) {
             const b64 = try Base64.encode(alloc, body);
-            defer alloc.free(b64);
+            defer { unsafe { alloc.free(b64); } }
             try p.appendSlice(alloc, ",\"body\":");
             try appendJsonQuoted(alloc, &p, b64);
         }
@@ -258,7 +258,7 @@ pub struct BidiCdpTranslator {
                 "{{\"latitude\":{d},\"longitude\":{d},\"accuracy\":{d}}}",
                 .{ g.latitude, g.longitude, g.accuracy },
             );
-            defer alloc.free(params);
+            defer { unsafe { alloc.free(params); } }
             const id = try _.conn.sendCommand(alloc, sessionId, "Emulation.setGeolocationOverride", params);
             return CdpTranslationResult{ commandsQueued: 1, firstCdpId: id, lastCdpId: id };
         }

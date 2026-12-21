@@ -3,6 +3,8 @@
 // escaped chars, case-insensitive matching, and ordered capture group extraction.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { UrlPatternErr } from "./error.cp";
 import { asciiLowerByte } from "./quirks.cp";
 
@@ -87,8 +89,8 @@ pub struct SimpleRegex {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.code);
-        allocator.free(_.classes);
+        unsafe { allocator.free(_.code); }
+        unsafe { allocator.free(_.classes); }
     }
 
     /// Attempts to match `input`, returning an owned slice of optional captured slices (length = `num_groups`),
@@ -116,7 +118,7 @@ pub struct SimpleRegex {
         const matched = _.runVm(0, input, 0, &cap_starts, &cap_ends, &cap_set, &steps, max_steps);
         if (!matched) return null;
 
-        let groups = try allocator.alloc(([]const u8)?, _.num_groups);
+        let groups = try unsafe { allocator.alloc(([]const u8)?, _.num_groups) };
         for (i of 0.._.num_groups) {
             if (i < MAX_CAPTURES and cap_set[i]) {
                 groups[i] = input[cap_starts[i]..cap_ends[i]];
@@ -222,7 +224,7 @@ pub struct RegexMatchResult {
     groups: [](([]const u8)?);
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.groups);
+        unsafe { allocator.free(_.groups); }
     }
 }
 
@@ -246,10 +248,8 @@ struct RegexCompiler {
     }
 
     fn parseAlternation(*_, allocator: std.mem.Allocator): void! {
-        let branches: std.ArrayList(usize) = .empty;
-        defer branches.deinit(allocator);
-        let jump_patches: std.ArrayList(usize) = .empty;
-        defer jump_patches.deinit(allocator);
+        let branches = ManagedVec<usize>.init(allocator);
+        let jump_patches = ManagedVec<usize>.init(allocator);
 
         const start_pc = _.code.items.len;
         try _.parseConcat(allocator);
@@ -278,7 +278,7 @@ struct RegexCompiler {
         }
         const jmp1 = _.code.items.len;
         try _.code.append(allocator, Inst { .op = OpTag.Jump, .x = 0 });
-        try jump_patches.append(allocator, jmp1);
+        try jump_patches.push(jmp1);
 
         let last_split = split_pc;
         while (_.pos < _.pattern.len and _.pattern[_.pos] == '|') {
@@ -292,7 +292,7 @@ struct RegexCompiler {
             try _.parseConcat(allocator);
             const jmp_end = _.code.items.len;
             try _.code.append(allocator, Inst { .op = OpTag.Jump, .x = 0 });
-            try jump_patches.append(allocator, jmp_end);
+            try jump_patches.push(jmp_end);
 
             if (_.pos < _.pattern.len and _.pattern[_.pos] == '|') {
                 last_split = sub_split;

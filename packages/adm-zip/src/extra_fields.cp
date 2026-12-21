@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     AdmZipError,
     ID_ZIP64, ID_NTFS, ID_UNIX, UNICODE_PATH_EXTRA, EXTENDED_TIMESTAMP_EXTRA,
@@ -92,13 +94,12 @@ pub struct ExtraFieldBuilder {
 
     pub fn appendUnicodePath(*_, allocator: std.mem.Allocator, raw_header_name: []const u8, utf8_name: []const u8): !void {
         const name_crc = crc32(raw_header_name);
-        let payload: std.ArrayList(u8) = .empty;
-        defer payload.deinit(allocator);
-        try payload.append(allocator, 1); // version = 1
+        let payload = OwnedBytes.init(allocator);
+        try payload.appendByte(1); // version = 1
         let crc_buf: [4]u8 = undefined;
         writeU32LE(&crc_buf, 0, name_crc);
-        try payload.appendSlice(allocator, &crc_buf);
-        try payload.appendSlice(allocator, utf8_name);
+        try payload.appendSlice(&crc_buf);
+        try payload.appendSlice(utf8_name);
         try _.appendField(allocator, UNICODE_PATH_EXTRA, payload.items);
     }
 
@@ -106,19 +107,18 @@ pub struct ExtraFieldBuilder {
         let flags: u8 = 0x01;
         if (atime != null) flags |= 0x02;
         if (ctime != null) flags |= 0x04;
-        let payload: std.ArrayList(u8) = .empty;
-        defer payload.deinit(allocator);
-        try payload.append(allocator, flags);
+        let payload = OwnedBytes.init(allocator);
+        try payload.appendByte(flags);
         let tmp: [4]u8 = undefined;
         writeU32LE(&tmp, 0, mtime);
-        try payload.appendSlice(allocator, &tmp);
+        try payload.appendSlice(&tmp);
         if (a := atime) {
             writeU32LE(&tmp, 0, a);
-            try payload.appendSlice(allocator, &tmp);
+            try payload.appendSlice(&tmp);
         }
         if (c := ctime) {
             writeU32LE(&tmp, 0, c);
-            try payload.appendSlice(allocator, &tmp);
+            try payload.appendSlice(&tmp);
         }
         try _.appendField(allocator, EXTENDED_TIMESTAMP_EXTRA, payload.items);
     }
@@ -354,10 +354,9 @@ pub fn formatUnixPermissions(attr: FileAttr): [10]u8 {
 }
 
 pub fn formatArchiveListing(allocator: std.mem.Allocator, zf: *const ZipFile): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "Mode       Size       CRC32    Date       Time  Name\n");
-    try out.appendSlice(allocator, "---------- ---------- -------- ---------- ----- ----\n");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("Mode       Size       CRC32    Date       Time  Name\n");
+    try out.appendSlice("---------- ---------- -------- ---------- ----- ----\n");
     for (e of zf.entries.items) {
         const perm = formatUnixPermissions(e.getAttr());
         const dt = decodeDosTime(e.header.time);
@@ -366,10 +365,10 @@ pub fn formatArchiveListing(allocator: std.mem.Allocator, zf: *const ZipFile): !
             "{s} {d:>10} {x:0>8} {d:0>4}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2} {s}\n",
             .{ &perm, e.header.size, e.header.crc, dt.year, dt.month, dt.day, dt.hour, dt.minute, e.entry_name },
         );
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn findEntryByNameIgnoreCase(zf: *const ZipFile, name: []const u8): (*const ZipEntry)? {

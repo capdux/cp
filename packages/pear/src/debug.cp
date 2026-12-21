@@ -2,6 +2,8 @@
 // Mirrors crates.io/pear src/debug.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ParserInfo } from "./error.cp";
 
 pub enum TraceStatus {
@@ -90,15 +92,14 @@ pub struct TreeDebugger {
 
     /// Formats the recorded parse tree into a human-readable indented string.
     pub fn formatTreeAlloc(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let tmp: [256]u8 = undefined;
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
             const node = _.nodes.items[i];
             let d: usize = 0;
             while (d < node.depth) : (d += 1) {
-                try out.appendSlice(allocator, "  ");
+                try out.appendSlice("  ");
             }
             const tag = switch (node.status) {
                 .Running => "...",
@@ -106,8 +107,8 @@ pub struct TreeDebugger {
                 .Err => "ERR",
             };
             const line = std.fmt.bufPrint(&tmp, "[{s}] {s} ({d}..{d})\n", .{ tag, node.parserName, node.startOffset, node.endOffset }) catch "node\n";
-            try out.appendSlice(allocator, line);
+            try out.appendSlice(line);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

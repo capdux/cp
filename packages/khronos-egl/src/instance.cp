@@ -1,5 +1,7 @@
 // khronos_egl::instance — Complete EGL 1.0 - 1.5 Instance state machine & API methods
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     BACK_BUFFER,
     BUFFER_DESTROYED,
@@ -111,11 +113,10 @@ pub struct Instance {
     pub next_handle: usize,
 
     pub static fn init(allocator: std.mem.Allocator): !Instance {
-        let configs: std.ArrayList(ConfigRecord) = .empty;
-        errdefer configs.deinit(allocator);
-        try configs.append(allocator, ConfigRecord.rgba8888Depth24Stencil8(1));
-        try configs.append(allocator, ConfigRecord.rgba8888Msaa4x(2));
-        try configs.append(allocator, ConfigRecord.rgb565NoDepth(3));
+        let configs = ManagedVec<ConfigRecord>.init(allocator);
+        try configs.push(ConfigRecord.rgba8888Depth24Stencil8(1));
+        try configs.push(ConfigRecord.rgba8888Msaa4x(2));
+        try configs.push(ConfigRecord.rgb565NoDepth(3));
 
         return .{
             .displays = .empty,
@@ -275,7 +276,7 @@ pub struct Instance {
     /// `eglGetConfigs` — return all available framebuffer configs for `dpy`.
     pub fn getConfigs(*_, allocator: std.mem.Allocator, dpy: Display): ![]Config {
         * = try _.requireInitializedDisplay(dpy);
-        let out = try allocator.alloc(Config, _.configs.items.len);
+        let out = try unsafe { allocator.alloc(Config, _.configs.items.len) };
         let i: usize = 0;
         while (i < _.configs.items.len) : (i += 1) {
             out[i] = _.configs.items[i].handle();

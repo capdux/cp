@@ -3,45 +3,47 @@ import { StepMap, Mapping } from "./map.cp";
 import { StepResult } from "./replace_step.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 fn mapFragmentAddMark(allocator: std.mem.Allocator, frag: Fragment, mark: Mark): !Fragment {
-    let out = std.ArrayList(Node).empty;
+    let out = ManagedVec<Node>.init(allocator);
     defer {
         for (i of 0..out.items.len) out.items[@as(usize, @intCast(i))].deinit(allocator);
-        out.deinit(allocator);
+        out.deinit();
     }
     for (ch of frag.content) {
         if (ch.isInline()) {
             const next_marks = try mark.addToSet(allocator, ch.marks);
             defer freeMarkSet(allocator, next_marks);
-            try out.append(allocator, try ch.mark(allocator, next_marks));
+            try out.push(try ch.mark(allocator, next_marks));
         } else if (!ch.isLeaf()) {
             let mapped_inner = try mapFragmentAddMark(allocator, ch.content, mark);
             defer mapped_inner.deinit(allocator);
-            try out.append(allocator, try ch.copy(allocator, mapped_inner));
+            try out.push(try ch.copy(allocator, mapped_inner));
         } else {
-            try out.append(allocator, try ch.clone(allocator));
+            try out.push(try ch.clone(allocator));
         }
     }
     return try Fragment.fromSlice(allocator, out.items);
 }
 
 fn mapFragmentRemoveMark(allocator: std.mem.Allocator, frag: Fragment, mark: Mark): !Fragment {
-    let out = std.ArrayList(Node).empty;
+    let out = ManagedVec<Node>.init(allocator);
     defer {
         for (i of 0..out.items.len) out.items[@as(usize, @intCast(i))].deinit(allocator);
-        out.deinit(allocator);
+        out.deinit();
     }
     for (ch of frag.content) {
         if (ch.isInline()) {
             const next_marks = try mark.removeFromSet(allocator, ch.marks);
             defer freeMarkSet(allocator, next_marks);
-            try out.append(allocator, try ch.mark(allocator, next_marks));
+            try out.push(try ch.mark(allocator, next_marks));
         } else if (!ch.isLeaf()) {
             let mapped_inner = try mapFragmentRemoveMark(allocator, ch.content, mark);
             defer mapped_inner.deinit(allocator);
-            try out.append(allocator, try ch.copy(allocator, mapped_inner));
+            try out.push(try ch.copy(allocator, mapped_inner));
         } else {
-            try out.append(allocator, try ch.clone(allocator));
+            try out.push(try ch.clone(allocator));
         }
     }
     return try Fragment.fromSlice(allocator, out.items);
@@ -104,7 +106,7 @@ pub struct AddMarkStep {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
         const head = try std.fmt.allocPrint(allocator, "{{\"stepType\":\"addMark\",\"from\":{d},\"to\":{d},\"mark\":", .{ _.from_pos, _.to_pos });
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try out.appendSlice(allocator, head);
         try _.mark.writeJson(allocator, &out);
         try out.append(allocator, '}');
@@ -169,7 +171,7 @@ pub struct RemoveMarkStep {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
         const head = try std.fmt.allocPrint(allocator, "{{\"stepType\":\"removeMark\",\"from\":{d},\"to\":{d},\"mark\":", .{ _.from_pos, _.to_pos });
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try out.appendSlice(allocator, head);
         try _.mark.writeJson(allocator, &out);
         try out.append(allocator, '}');
@@ -221,7 +223,7 @@ pub struct AddNodeMarkStep {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
         const head = try std.fmt.allocPrint(allocator, "{{\"stepType\":\"addNodeMark\",\"pos\":{d},\"mark\":", .{_.pos});
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try out.appendSlice(allocator, head);
         try _.mark.writeJson(allocator, &out);
         try out.append(allocator, '}');
@@ -273,7 +275,7 @@ pub struct RemoveNodeMarkStep {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
         const head = try std.fmt.allocPrint(allocator, "{{\"stepType\":\"removeNodeMark\",\"pos\":{d},\"mark\":", .{_.pos});
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try out.appendSlice(allocator, head);
         try _.mark.writeJson(allocator, &out);
         try out.append(allocator, '}');

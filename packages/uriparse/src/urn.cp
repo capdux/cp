@@ -1,6 +1,8 @@
 // RFC 8141 Uniform Resource Name (URN) strict parser, normalizer, and equivalence checker.
 // Syntax: `urn:<NID>:<NSS>[?+<r-component>][?=<q-component>][#<f-component>]`.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     isPcharUnencoded,
     percentEncodedEquality,
@@ -53,20 +55,20 @@ pub struct Urn {
 
         // Extract optional #f-component
         let f_opt: ([]u8)? = null;
-        errdefer if (f_opt != null) alloc.free(f_opt.?);
+        errdefer if (f_opt != null) unsafe { alloc.free(f_opt.?); }
         if (hash := std.mem.indexOfScalar(u8, rest, '#')) {
             const f_slice = rest[hash + 1 ..];
             let norm = true;
             if (!validatePercentEncodedSlice(f_slice, true, true, true, true, true, &norm)) {
                 return UrnError.InvalidFComponent;
             }
-            f_opt = try alloc.dupe(u8, f_slice);
+            f_opt = try unsafe { alloc.dupe(u8, f_slice) };
             rest = rest[0..hash];
         }
 
         // Extract optional ?=q-component
         let q_opt: ([]u8)? = null;
-        errdefer if (q_opt != null) alloc.free(q_opt.?);
+        errdefer if (q_opt != null) unsafe { alloc.free(q_opt.?); }
         if (q_idx := std.mem.indexOf(u8, rest, "?=")) {
             const q_slice = rest[q_idx + 2 ..];
             if (q_slice.len == 0) return UrnError.InvalidQComponent;
@@ -74,13 +76,13 @@ pub struct Urn {
             if (!validatePercentEncodedSlice(q_slice, true, true, true, true, true, &norm)) {
                 return UrnError.InvalidQComponent;
             }
-            q_opt = try alloc.dupe(u8, q_slice);
+            q_opt = try unsafe { alloc.dupe(u8, q_slice) };
             rest = rest[0..q_idx];
         }
 
         // Extract optional ?+r-component
         let r_opt: ([]u8)? = null;
-        errdefer if (r_opt != null) alloc.free(r_opt.?);
+        errdefer if (r_opt != null) unsafe { alloc.free(r_opt.?); }
         if (r_idx := std.mem.indexOf(u8, rest, "?+")) {
             const r_slice = rest[r_idx + 2 ..];
             if (r_slice.len == 0) return UrnError.InvalidRComponent;
@@ -88,7 +90,7 @@ pub struct Urn {
             if (!validatePercentEncodedSlice(r_slice, true, true, true, true, true, &norm)) {
                 return UrnError.InvalidRComponent;
             }
-            r_opt = try alloc.dupe(u8, r_slice);
+            r_opt = try unsafe { alloc.dupe(u8, r_slice) };
             rest = rest[0..r_idx];
         }
 
@@ -104,10 +106,10 @@ pub struct Urn {
             return UrnError.InvalidNss;
         }
 
-        const nid_owned = try alloc.dupe(u8, nid_slice);
-        errdefer alloc.free(nid_owned);
-        const nss_owned = try alloc.dupe(u8, nss_slice);
-        errdefer alloc.free(nss_owned);
+        const nid_owned = try unsafe { alloc.dupe(u8, nid_slice) };
+        errdefer { unsafe { alloc.free(nid_owned); } }
+        const nss_owned = try unsafe { alloc.dupe(u8, nss_slice) };
+        errdefer { unsafe { alloc.free(nss_owned); } }
 
         return Urn {
             alloc: alloc,
@@ -120,11 +122,11 @@ pub struct Urn {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.nid);
-        _.alloc.free(_.nss);
-        if (r := _.r_component) _.alloc.free(r);
-        if (q := _.q_component) _.alloc.free(q);
-        if (f := _.f_component) _.alloc.free(f);
+        unsafe { _.alloc.free(_.nid); }
+        unsafe { _.alloc.free(_.nss); }
+        if (r := _.r_component) unsafe { _.alloc.free(r); }
+        if (q := _.q_component) unsafe { _.alloc.free(q); }
+        if (f := _.f_component) unsafe { _.alloc.free(f); }
     }
 
     /// RFC 8141 Section 3 URN-equivalence: compares lowercased NID and percent-normalized NSS,
@@ -140,29 +142,28 @@ pub struct Urn {
             _.nid[i] = std.ascii.toLower(_.nid[i]);
         }
         const norm_nss = try normalizePercentEncoded(_.alloc, _.nss, true);
-        _.alloc.free(_.nss);
+        unsafe { _.alloc.free(_.nss); }
         _.nss = norm_nss;
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "urn:");
-        try out.appendSlice(alloc, _.nid);
-        try out.append(alloc, ':');
-        try out.appendSlice(alloc, _.nss);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("urn:");
+        try out.appendSlice(_.nid);
+        try out.appendByte(':');
+        try out.appendSlice(_.nss);
         if (r := _.r_component) {
-            try out.appendSlice(alloc, "?+");
-            try out.appendSlice(alloc, r);
+            try out.appendSlice("?+");
+            try out.appendSlice(r);
         }
         if (q := _.q_component) {
-            try out.appendSlice(alloc, "?=");
-            try out.appendSlice(alloc, q);
+            try out.appendSlice("?=");
+            try out.appendSlice(q);
         }
         if (f := _.f_component) {
-            try out.append(alloc, '#');
-            try out.appendSlice(alloc, f);
+            try out.appendByte('#');
+            try out.appendSlice(f);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }

@@ -1,5 +1,7 @@
 // async-fs/src/ops.cp — Top-level async-fs operations (canonicalize, copy, read, write, links, walk)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import {
     stat as sysStat,
     lstat as sysLstat,
@@ -31,17 +33,17 @@ pub fn canonicalize(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
 
     let abs_path: []u8 = undefined;
     if (path[0] == '/') {
-        abs_path = try alloc.dupe(u8, path);
+        abs_path = try unsafe { alloc.dupe(u8, path) };
     } else {
         let cwd_buf: [4096]u8 = undefined;
         const cwd = try sysGetcwd(&cwd_buf);
         abs_path = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ cwd, path });
     }
-    defer alloc.free(abs_path);
+    defer { unsafe { alloc.free(abs_path); } }
 
     // Resolve symlinks iteratively up to 40 hops (POSIX SYMLOOP_MAX)
     let current = try normalizeLexical(alloc, abs_path);
-    errdefer alloc.free(current);
+    errdefer { unsafe { alloc.free(current); } }
 
     let hops: usize = 0;
     while (hops < 40) {
@@ -53,15 +55,15 @@ pub fn canonicalize(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
         const target = try sysReadlink(current, &link_buf);
         let next_raw: []u8 = undefined;
         if (target.len > 0 && target[0] == '/') {
-            next_raw = try alloc.dupe(u8, target);
+            next_raw = try unsafe { alloc.dupe(u8, target) };
         } else {
             const parent_end = std.mem.lastIndexOfScalar(u8, current, '/') orelse 0;
             const parent = if (parent_end == 0) "/" else current[0..parent_end];
             next_raw = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ parent, target });
         }
-        defer alloc.free(next_raw);
+        defer { unsafe { alloc.free(next_raw); } }
         const normalized = try normalizeLexical(alloc, next_raw);
-        alloc.free(current);
+        unsafe { alloc.free(current); }
         current = normalized;
         hops += 1;
     }
@@ -69,8 +71,7 @@ pub fn canonicalize(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
 }
 
 fn normalizeLexical(alloc: std.mem.Allocator, abs_path: []const u8): ![]u8 {
-    let segs = std.ArrayListUnmanaged([]const u8).empty;
-    defer segs.deinit(alloc);
+    let segs = ManagedVec<[]const u8>.init(alloc);
 
     let it = std.mem.splitScalar(u8, abs_path, '/');
     while (seg := it.next()) {
@@ -81,16 +82,15 @@ fn normalizeLexical(alloc: std.mem.Allocator, abs_path: []const u8): ![]u8 {
             }
             continue;
         }
-        try segs.append(alloc, seg);
+        try segs.push(seg);
     }
-    if (segs.items.len == 0) return alloc.dupe(u8, "/");
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    if (segs.items.len == 0) return unsafe { alloc.dupe(u8, "/") };
+    let out = OwnedBytes.init(alloc);
     for (seg of segs.items) {
-        try out.append(alloc, '/');
-        try out.appendSlice(alloc, seg);
+        try out.appendByte('/');
+        try out.appendSlice(seg);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Copies the contents and permissions of `src` to `dst`, returning total bytes copied (`async_fs::copy`).
@@ -148,7 +148,7 @@ pub fn read(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
 /// Reads the entire contents of a file into a UTF-8 validated string (`async_fs::read_to_string`).
 pub fn readToString(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
     const bytes = try sysReadFile(alloc, path);
-    errdefer alloc.free(bytes);
+    errdefer { unsafe { alloc.free(bytes); } }
     if (!std.unicode.utf8ValidateSlice(bytes)) {
         return AsyncFsError.InvalidUtf8;
     }
@@ -159,7 +159,7 @@ pub fn readToString(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
 pub fn readLink(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
     let buf: [4096]u8 = undefined;
     const target = try sysReadlink(path, &buf);
-    return alloc.dupe(u8, target);
+    return unsafe { alloc.dupe(u8, target) };
 }
 
 /// Removes an existing, empty directory (`async_fs::remove_dir`).
@@ -213,12 +213,12 @@ pub fn copyDirAll(alloc: std.mem.Allocator, src_dir: []const u8, dst_dir: []cons
         let entry = entry_opt;
         defer entry.deinit(alloc);
         const target = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ dst_dir, entry.fileName() });
-        defer alloc.free(target);
+        defer { unsafe { alloc.free(target); } }
         if (entry.fileType().isDir()) {
             copied_files += try copyDirAll(alloc, entry.path(), target);
         } else if (entry.fileType().isSymlink()) {
             const link_tgt = try readLink(alloc, entry.path());
-            defer alloc.free(link_tgt);
+            defer { unsafe { alloc.free(link_tgt); } }
             try unixSymlink(link_tgt, target);
             copied_files += 1;
         } else {
@@ -233,7 +233,7 @@ pub fn copyDirAll(alloc: std.mem.Allocator, src_dir: []const u8, dst_dir: []cons
 pub fn walkDir(alloc: std.mem.Allocator, root_dir: []const u8): ![][]u8 {
     let results = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
-        for (p of results.items) alloc.free(p);
+        for (p of results.items) unsafe { alloc.free(p); }
         results.deinit(alloc);
     }
     try walkDirRec(alloc, root_dir, &results);
@@ -250,7 +250,7 @@ fn walkDirRec(
     while (entry_opt := try rd.next(alloc)) {
         let entry = entry_opt;
         defer entry.deinit(alloc);
-        try results.append(alloc, try alloc.dupe(u8, entry.path()));
+        try results.append(alloc, try unsafe { alloc.dupe(u8, entry.path()) });
         if (entry.fileType().isDir()) {
             try walkDirRec(alloc, entry.path(), results);
         }

@@ -1,5 +1,7 @@
 // Source: npm/external-editor@3.1.0 (https://github.com/mrkmg/node-external-editor, MIT) | Upstream LOC: 349 -> CP LOC: 370 (106.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isValidUtf8 } from "cap:utf8";
 import { startsWithBytes } from "cap:bin";
 
@@ -70,13 +72,13 @@ pub struct EditorCommand {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bin.len > 0) {
-            alloc.free(_.bin);
+            unsafe { alloc.free(_.bin); }
         }
         for (i of 0.._.args.len) {
-            alloc.free(_.args[i]);
+            unsafe { alloc.free(_.args[i]); }
         }
         if (_.args.len > 0) {
-            alloc.free(_.args);
+            unsafe { alloc.free(_.args); }
         }
         _.bin = "";
         _.args = &.{};
@@ -95,70 +97,68 @@ pub fn splitStringBySpace(alloc: std.mem.Allocator, input: []const u8): ([][]u8)
     let pieces: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         for (i of 0..pieces.items.len) {
-            alloc.free(pieces.items[i]);
+            unsafe { alloc.free(pieces.items[i]); }
         }
         pieces.deinit(alloc);
     }
 
-    let current: std.ArrayListUnmanaged(u8) = .empty;
-    defer current.deinit(alloc);
+    let current = OwnedBytes.init(alloc);
 
     for (i of 0..input.len) {
         const ch = input[i];
         if (i > 0 && ch == ' ' && input[i - 1] != '\\' && current.items.len > 0) {
-            const owned = current.toOwnedSlice(alloc) catch return ExternalEditorError.OutOfMemory;
+            const owned = current.toOwnedSlice() catch return ExternalEditorError.OutOfMemory;
             pieces.append(alloc, owned) catch return ExternalEditorError.OutOfMemory;
         } else {
-            current.append(alloc, ch) catch return ExternalEditorError.OutOfMemory;
+            current.appendByte(ch) catch return ExternalEditorError.OutOfMemory;
         }
     }
     if (current.items.len > 0) {
-        const owned = current.toOwnedSlice(alloc) catch return ExternalEditorError.OutOfMemory;
+        const owned = current.toOwnedSlice() catch return ExternalEditorError.OutOfMemory;
         pieces.append(alloc, owned) catch return ExternalEditorError.OutOfMemory;
     }
     return pieces.toOwnedSlice(alloc) catch return ExternalEditorError.OutOfMemory;
 }
 
 pub fn unescapeSpaces(alloc: std.mem.Allocator, piece: []const u8): ([]u8)!ExternalEditorError {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    defer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < piece.len) {
         if (i + 1 < piece.len && piece[i] == '\\' && piece[i + 1] == ' ') {
-            out.append(alloc, ' ') catch return ExternalEditorError.OutOfMemory;
+            out.appendByte(' ') catch return ExternalEditorError.OutOfMemory;
             i += 2;
         } else {
-            out.append(alloc, piece[i]) catch return ExternalEditorError.OutOfMemory;
+            out.appendByte(piece[i]) catch return ExternalEditorError.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc) catch return ExternalEditorError.OutOfMemory;
+    return out.toOwnedSlice() catch return ExternalEditorError.OutOfMemory;
 }
 
 pub fn parseEditorCommand(alloc: std.mem.Allocator, raw_editor: []const u8): EditorCommand!ExternalEditorError {
     const raw_pieces = try splitStringBySpace(alloc, raw_editor);
     defer {
         for (i of 0..raw_pieces.len) {
-            alloc.free(raw_pieces[i]);
+            unsafe { alloc.free(raw_pieces[i]); }
         }
-        alloc.free(raw_pieces);
+        unsafe { alloc.free(raw_pieces); }
     }
 
     if (raw_pieces.len == 0) {
-        const fallback = alloc.dupe(u8, "vim") catch return ExternalEditorError.OutOfMemory;
+        const fallback = unsafe { alloc.dupe(u8, "vim") } catch return ExternalEditorError.OutOfMemory;
         return EditorCommand{ bin: fallback, args: &.{} };
     }
 
     const bin = try unescapeSpaces(alloc, raw_pieces[0]);
-    errdefer alloc.free(bin);
+    errdefer { unsafe { alloc.free(bin); } }
 
-    let args = alloc.alloc([]u8, raw_pieces.len - 1) catch return ExternalEditorError.OutOfMemory;
+    let args = unsafe { alloc.alloc([]u8, raw_pieces.len - 1) } catch return ExternalEditorError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         for (j of 0..built) {
-            alloc.free(args[j]);
+            unsafe { alloc.free(args[j]); }
         }
-        alloc.free(args);
+        unsafe { alloc.free(args); }
     }
 
     for (i of 1..raw_pieces.len) {
@@ -170,11 +170,11 @@ pub fn parseEditorCommand(alloc: std.mem.Allocator, raw_editor: []const u8): Edi
 
 pub fn decodeFileBuffer(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!ExternalEditorError {
     if (raw.len == 0) {
-        return alloc.alloc(u8, 0) catch return ExternalEditorError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return ExternalEditorError.OutOfMemory;
     }
     // Strip UTF-8 BOM if present
     if (startsWithBytes(raw, "\xEF\xBB\xBF")) {
-        return alloc.dupe(u8, raw[3..]) catch return ExternalEditorError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, raw[3..]) } catch return ExternalEditorError.OutOfMemory;
     }
     // UTF-16LE BOM -> transcode to UTF-8
     if (raw.len >= 2 && raw[0] == 0xFF && raw[1] == 0xFE) {
@@ -192,7 +192,7 @@ pub fn decodeFileBuffer(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!Exter
         return out.toOwnedSlice(alloc) catch return ExternalEditorError.OutOfMemory;
     }
     if (isValidUtf8(raw)) {
-        return alloc.dupe(u8, raw) catch return ExternalEditorError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, raw) } catch return ExternalEditorError.OutOfMemory;
     }
     // Fallback Latin-1 -> UTF-8 widening so non-UTF8 bytes never crash
     let out: std.ArrayListUnmanaged(u8) = .empty;
@@ -221,7 +221,7 @@ pub struct ExternalEditor {
     pub last_error_detail: ErrorDetail? = null,
 
     pub static fn init(alloc: std.mem.Allocator, initial_text: []const u8, file_options: FileOptions): ExternalEditor!ExternalEditorError {
-        const owned_text = alloc.dupe(u8, initial_text) catch return ExternalEditorError.OutOfMemory;
+        const owned_text = unsafe { alloc.dupe(u8, initial_text) } catch return ExternalEditorError.OutOfMemory;
         let inst = ExternalEditor{
             alloc: alloc,
             text: owned_text,
@@ -239,11 +239,11 @@ pub struct ExternalEditor {
 
     pub fn deinit(*_) {
         if (_.text.len > 0) {
-            _.alloc.free(_.text);
+            unsafe { _.alloc.free(_.text); }
             _.text = "";
         }
         if (_.temp_file.len > 0) {
-            _.alloc.free(_.temp_file);
+            unsafe { _.alloc.free(_.temp_file); }
             _.temp_file = "";
         }
         _.editor.deinit(_.alloc);
@@ -269,14 +269,14 @@ pub struct ExternalEditor {
             _.last_error_detail = ErrorDetail.createFile("OutOfMemory");
             return ExternalEditorError.CreateFileError;
         };
-        defer _.alloc.free(name);
+        defer { unsafe { _.alloc.free(name); } }
 
         const full_path = std.fs.path.join(_.alloc, &.{ base_dir, name }) catch {
             _.last_error_detail = ErrorDetail.createFile("OutOfMemory");
             return ExternalEditorError.CreateFileError;
         };
         if (_.temp_file.len > 0) {
-            _.alloc.free(_.temp_file);
+            unsafe { _.alloc.free(_.temp_file); }
         }
         _.temp_file = full_path;
 
@@ -293,8 +293,8 @@ pub struct ExternalEditor {
     }
 
     pub fn launchEditor(*_): void!ExternalEditorError {
-        let argv = _.alloc.alloc([]const u8, _.editor.args.len + 2) catch return ExternalEditorError.OutOfMemory;
-        defer _.alloc.free(argv);
+        let argv = unsafe { _.alloc.alloc([]const u8, _.editor.args.len + 2) } catch return ExternalEditorError.OutOfMemory;
+        defer { unsafe { _.alloc.free(argv); } }
 
         argv[0] = _.editor.bin;
         for (i of 0.._.editor.args.len) {
@@ -309,8 +309,8 @@ pub struct ExternalEditor {
             _.last_error_detail = ErrorDetail.launchEditor("Spawn failed");
             return ExternalEditorError.LaunchEditorError;
         };
-        defer _.alloc.free(res.stdout);
-        defer _.alloc.free(res.stderr);
+        defer { unsafe { _.alloc.free(res.stdout); } }
+        defer { unsafe { _.alloc.free(res.stderr); } }
 
         switch (res.term) {
             .exited => |code| {
@@ -328,14 +328,14 @@ pub struct ExternalEditor {
             _.last_error_detail = ErrorDetail.readFile("Unable to read temp file");
             return ExternalEditorError.ReadFileError;
         };
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
 
         const decoded = decodeFileBuffer(_.alloc, raw) catch {
             _.last_error_detail = ErrorDetail.readFile("Decode failed");
             return ExternalEditorError.ReadFileError;
         };
         if (_.text.len > 0) {
-            _.alloc.free(_.text);
+            unsafe { _.alloc.free(_.text); }
         }
         _.text = decoded;
     }
@@ -363,8 +363,8 @@ pub fn edit(alloc: std.mem.Allocator, initial_text: []const u8, file_options: Fi
     let ed = try ExternalEditor.init(alloc, initial_text, file_options);
     defer ed.deinit();
     const edited = try ed.run();
-    const out = alloc.dupe(u8, edited) catch return ExternalEditorError.OutOfMemory;
-    errdefer alloc.free(out);
+    const out = unsafe { alloc.dupe(u8, edited) } catch return ExternalEditorError.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
     try ed.cleanup();
     return out;
 }

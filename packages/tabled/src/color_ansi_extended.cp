@@ -286,13 +286,13 @@ pub struct AnsiStyleBuilder {
             if (need_semi) try buf.append(alloc, ';');
             need_semi = true;
             const part = try std.fmt.allocPrint(alloc, "38;2;{d};{d};{d}", .{ rgb.r, rgb.g, rgb.b });
-            defer alloc.free(part);
+            defer { unsafe { alloc.free(part); } }
             try buf.appendSlice(alloc, part);
         } else if (code := _.fg_code) {
             if (need_semi) try buf.append(alloc, ';');
             need_semi = true;
             const part = try std.fmt.allocPrint(alloc, "38;5;{d}", .{ code });
-            defer alloc.free(part);
+            defer { unsafe { alloc.free(part); } }
             try buf.appendSlice(alloc, part);
         }
 
@@ -300,13 +300,13 @@ pub struct AnsiStyleBuilder {
             if (need_semi) try buf.append(alloc, ';');
             need_semi = true;
             const part = try std.fmt.allocPrint(alloc, "48;2;{d};{d};{d}", .{ rgb.r, rgb.g, rgb.b });
-            defer alloc.free(part);
+            defer { unsafe { alloc.free(part); } }
             try buf.appendSlice(alloc, part);
         } else if (code := _.bg_code) {
             if (need_semi) try buf.append(alloc, ';');
             need_semi = true;
             const part = try std.fmt.allocPrint(alloc, "48;5;{d}", .{ code });
-            defer alloc.free(part);
+            defer { unsafe { alloc.free(part); } }
             try buf.appendSlice(alloc, part);
         }
 

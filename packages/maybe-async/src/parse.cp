@@ -1,6 +1,8 @@
 // Attribute & item parser for `maybe-async` (mirrors upstream `src/parse.rs` & test attribute parsing).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import * as visit from "./visit.cp";
 
 /// Parsed `#[maybe_async::test(...)]` arguments from a raw attribute string.
@@ -23,10 +25,8 @@ pub struct ParsedTestArgs {
 /// Parse raw `#[maybe_async::test(sync(cond, attr), async(cond, attr), ...)]` or
 /// `#[maybe_async::test(feature = "is_sync", async(cond, attr))]` argument lists.
 pub fn parseTestAttrArgs(allocator: std.mem.Allocator, raw: []const u8): !ParsedTestArgs {
-    let async_conds: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer async_conds.deinit(allocator);
-    let async_attrs: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer async_attrs.deinit(allocator);
+    let async_conds = ManagedVec<[]const u8>.init(allocator);
+    let async_attrs = ManagedVec<[]const u8>.init(allocator);
 
     let sync_cond: []const u8 = "";
     let sync_attr: []const u8 = "test";
@@ -46,8 +46,8 @@ pub fn parseTestAttrArgs(allocator: std.mem.Allocator, raw: []const u8): !Parsed
             let pair = try splitTopLevelCommas(allocator, inner);
             defer pair.deinit(allocator);
             if (pair.items.len < 2) return error.InvalidAsyncTestArg;
-            try async_conds.append(allocator, std.mem.trim(u8, pair.items[0], " \t\n\r"));
-            try async_attrs.append(allocator, std.mem.trim(u8, pair.items[1], " \t\n\r"));
+            try async_conds.push(std.mem.trim(u8, pair.items[0], " \t\n\r"));
+            try async_attrs.push(std.mem.trim(u8, pair.items[1], " \t\n\r"));
         } else if (std.mem.startsWith(u8, part, "sync(") and part[part.len - 1] == ')') {
             const inner = part[5 .. part.len - 1];
             let pair = try splitTopLevelCommas(allocator, inner);

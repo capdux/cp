@@ -2,6 +2,8 @@
 // JSC-safe URL codec, and SourceMappingURL comment utilities.
 // Integrates `metro-cache` (CacheValue, stableHashHex) and implements helpers used by Server.js & HmrServer.js.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { CacheValue, stableHashHex } from "../../../metro-cache/src/index.cp";
 import { appendJsonString } from "../../../metro-source-map/src/index.cp";
@@ -111,7 +113,7 @@ pub struct MetroActionLogger {
                 ",\"start_timestamp_ms\":{d},\"duration_ms\":{d}}}",
                 .{ e.start_timestamp_ms, e.duration_ms },
             );
-            defer allocator.free(nums);
+            defer { unsafe { allocator.free(nums); } }
             try out.appendSlice(allocator, nums);
             idx += 1;
         }
@@ -205,7 +207,7 @@ pub struct MetroBundleCache {
 
     pub fn computeKey(allocator: std.mem.Allocator, namespace: []const u8, descriptor: []const u8): ![]u8 {
         const raw = try std.fmt.allocPrint(allocator, "\"{s}::{s}\"", .{ namespace, descriptor });
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return try stableHashHex(allocator, raw);
     }
 
@@ -224,10 +226,10 @@ pub struct MetroBundleCache {
             _.clear(allocator);
         }
         const cv = try CacheValue.binary(allocator, payload);
-        const owned_key = try allocator.dupe(u8, key);
+        const owned_key = try unsafe { allocator.dupe(u8, key) };
         const gop = try _.entries.getOrPut(allocator, owned_key);
         if (gop.found_existing) {
-            allocator.free(owned_key);
+            unsafe { allocator.free(owned_key); }
             gop.value_ptr.deinit(allocator);
         }
         gop.value_ptr.* = cv;
@@ -259,38 +261,36 @@ pub struct MetroBundleCache {
 // ---------------------------------------------------------------------------
 
 pub fn toJscSafeUrl(allocator: std.mem.Allocator, url: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < url.len) : (i += 1) {
         const c = url[i];
         if (c == '?') {
-            try out.appendSlice(allocator, "//&");
+            try out.appendSlice("//&");
         } else if (c == ' ') {
-            try out.appendSlice(allocator, "%20");
+            try out.appendSlice("%20");
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn toNormalUrl(allocator: std.mem.Allocator, jsc_url: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < jsc_url.len) {
         if (i + 3 <= jsc_url.len && strEq(jsc_url[i .. i + 3], "//&")) {
-            try out.append(allocator, '?');
+            try out.appendByte('?');
             i += 3;
             continue;
         }
-        try out.append(allocator, jsc_url[i]);
+        try out.appendByte(jsc_url[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------

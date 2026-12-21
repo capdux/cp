@@ -75,7 +75,7 @@ pub struct Segment {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned_key && _.key.len > 0) {
-            allocator.free(_.key);
+            unsafe { allocator.free(_.key); }
             _.key = "";
             _.owned_key = false;
         }
@@ -148,7 +148,7 @@ pub struct Segments {
     }
 
     pub fn pushKeyCopy(*_, key: []const u8): void! {
-        const dup = try _.allocator.dupe(u8, key);
+        const dup = try unsafe { _.allocator.dupe(u8, key) };
         try _.items.append(_.allocator, Segment.fromOwnedKey(dup));
     }
 

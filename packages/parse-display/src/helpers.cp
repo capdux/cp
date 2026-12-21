@@ -2,6 +2,8 @@
 // parity for `parse-display@0.11.0`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import * as style_mod from "./style.cp";
 import * as rx from "./from_str_regex.cp";
 
@@ -128,11 +130,11 @@ pub struct FormatSpec {
 
     /// Apply width/fill/alignment padding to an already-formatted value string.
     pub fn applyPadding(allocator: std.mem.Allocator, value: []const u8): ![]u8 {
-        const target_w = _.width orelse return allocator.dupe(u8, value);
-        if (value.len >= target_w) return allocator.dupe(u8, value);
+        const target_w = _.width orelse return unsafe { allocator.dupe(u8, value) };
+        if (value.len >= target_w) return unsafe { allocator.dupe(u8, value) };
 
         const pad_total = target_w - value.len;
-        let out = try allocator.alloc(u8, target_w);
+        let out = try unsafe { allocator.alloc(u8, target_w) };
         switch (_.alignment) {
             .Left, .Default => {
                 @memcpy(out[0..value.len], value);
@@ -186,7 +188,7 @@ pub fn formatU64WithSpec(allocator: std.mem.Allocator, value: u64, spec: FormatS
         else
             try std.fmt.allocPrint(allocator, "{d}", .{value}),
     };
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return spec.applyPadding(allocator, raw);
 }
 
@@ -196,7 +198,7 @@ pub fn formatI64WithSpec(allocator: std.mem.Allocator, value: i64, spec: FormatS
         try std.fmt.allocPrint(allocator, "+{d}", .{value})
     else
         try std.fmt.allocPrint(allocator, "{d}", .{value});
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return spec.applyPadding(allocator, raw);
 }
 
@@ -204,7 +206,7 @@ pub fn formatI64WithSpec(allocator: std.mem.Allocator, value: i64, spec: FormatS
 pub fn formatStrWithSpec(allocator: std.mem.Allocator, value: []const u8, spec: FormatSpec): ![]u8 {
     if (spec.presentation == Presentation.Debug) {
         const quoted = try std.fmt.allocPrint(allocator, "\"{s}\"", .{value});
-        defer allocator.free(quoted);
+        defer { unsafe { allocator.free(quoted); } }
         return spec.applyPadding(allocator, quoted);
     }
     return spec.applyPadding(allocator, value);
@@ -276,7 +278,7 @@ pub struct EnumFormatTable {
         if (index >= _.variants.len) return error.VariantIndexOutOfBounds;
         const v = _.variants[index];
         if (custom := v.custom_display) {
-            return allocator.dupe(u8, custom);
+            return unsafe { allocator.dupe(u8, custom) };
         }
         return style_mod.convertStyle(allocator, v.raw_name, _.style);
     }
@@ -287,7 +289,7 @@ pub struct EnumFormatTable {
         while (i < _.variants.len) {
             if (!_.variants[i].ignored) {
                 const expected = try _.formatVariant(allocator, i);
-                defer allocator.free(expected);
+                defer { unsafe { allocator.free(expected); } }
                 if (std.mem.eql(u8, input, expected)) return i;
             }
             i += 1;
@@ -297,66 +299,63 @@ pub struct EnumFormatTable {
 
     /// Build a combined alternation regex `^(v1|v2|...)$` covering all non-ignored variants.
     pub fn buildAlternationRegex(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "^(?:");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("^(?:");
         let emitted: usize = 0;
         let i: usize = 0;
         while (i < _.variants.len) {
             if (!_.variants[i].ignored) {
-                if (emitted > 0) try out.append(allocator, '|');
+                if (emitted > 0) try out.appendByte('|');
                 const label = try _.formatVariant(allocator, i);
-                defer allocator.free(label);
+                defer { unsafe { allocator.free(label); } }
                 const esc = try rx.escapeRegexLiteral(allocator, label);
-                defer allocator.free(esc);
-                try out.appendSlice(allocator, esc);
+                defer { unsafe { allocator.free(esc); } }
+                try out.appendSlice(esc);
                 emitted += 1;
             }
             i += 1;
         }
-        try out.appendSlice(allocator, ")$");
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice(")$");
+        return out.toOwnedSlice();
     }
 }
 
 /// Trim optional surrounding double quotes and unescape `\"` and `\\` (for `{:?}` parsing).
 pub fn unquoteDebugString(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
     if (raw.len < 2 or raw[0] != '"' or raw[raw.len - 1] != '"') return error.ExpectedQuotedString;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 1;
     const end = raw.len - 1;
     while (i < end) {
         if (raw[i] == '\\' and i + 1 < end) {
             const next_c = raw[i + 1];
             switch (next_c) {
-                'n' => try out.append(allocator, '\n'),
-                'r' => try out.append(allocator, '\r'),
-                't' => try out.append(allocator, '\t'),
-                '"' => try out.append(allocator, '"'),
-                '\\' => try out.append(allocator, '\\'),
-                else => try out.append(allocator, next_c),
+                'n' => try out.appendByte('\n'),
+                'r' => try out.appendByte('\r'),
+                't' => try out.appendByte('\t'),
+                '"' => try out.appendByte('"'),
+                '\\' => try out.appendByte('\\'),
+                else => try out.appendByte(next_c),
             }
             i += 2;
         } else {
-            try out.append(allocator, raw[i]);
+            try out.appendByte(raw[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Join a slice of formatted strings with `sep` (useful for custom `#[display(with = ...)]` collection formatters).
 pub fn joinWithSeparator(allocator: std.mem.Allocator, items: []const []const u8, sep: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < items.len) {
-        if (i > 0) try out.appendSlice(allocator, sep);
-        try out.appendSlice(allocator, items[i]);
+        if (i > 0) try out.appendSlice(sep);
+        try out.appendSlice(items[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Split `input` by `sep` into a list of slices (complement of `joinWithSeparator`).
@@ -410,8 +409,8 @@ pub fn parseOptionText(input: []const u8): !(([]const u8)?) {
 
 /// Format an optional value with fallback text when `null`.
 pub fn formatOptionText(allocator: std.mem.Allocator, opt: ([]const u8)?, none_text: []const u8): ![]u8 {
-    if (v := opt) return allocator.dupe(u8, v);
-    return allocator.dupe(u8, none_text);
+    if (v := opt) return unsafe { allocator.dupe(u8, v) };
+    return unsafe { allocator.dupe(u8, none_text) };
 }
 
 /// Check whether two `DisplayStyle` values are identical.
@@ -451,18 +450,17 @@ pub fn formatKeyValueList(
     keys: []const []const u8,
     values: []const []const u8,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const n = if (keys.len < values.len) keys.len else values.len;
     let i: usize = 0;
     while (i < n) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
+        if (i > 0) try out.appendSlice(", ");
         const pair = try std.fmt.allocPrint(allocator, "{s}={s}", .{ keys[i], values[i] });
-        defer allocator.free(pair);
-        try out.appendSlice(allocator, pair);
+        defer { unsafe { allocator.free(pair); } }
+        try out.appendSlice(pair);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Validate that `input` contains only ASCII digits (helpful for `#[from_str(regex = "[0-9]+")]`).

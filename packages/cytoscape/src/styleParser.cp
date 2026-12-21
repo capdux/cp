@@ -42,8 +42,8 @@ pub struct ParsedStyleValue {
     pub mapColorMax: RgbaColor = RgbaColor{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.raw.len > 0) allocator.free(_.raw);
-        if (_.mapperField.len > 0) allocator.free(_.mapperField);
+        if (_.raw.len > 0) unsafe { allocator.free(_.raw); }
+        if (_.mapperField.len > 0) unsafe { allocator.free(_.mapperField); }
         _.raw = "";
         _.mapperField = "";
     }
@@ -51,11 +51,11 @@ pub struct ParsedStyleValue {
     pub fn clone(allocator: std.mem.Allocator): !ParsedStyleValue {
         return ParsedStyleValue{
             kind: _.kind,
-            raw: if (_.raw.len > 0) try allocator.dupe(u8, _.raw) else "",
+            raw: if (_.raw.len > 0) try unsafe { allocator.dupe(u8, _.raw) } else "",
             numVal: _.numVal,
             unit: _.unit,
             colorVal: _.colorVal,
-            mapperField: if (_.mapperField.len > 0) try allocator.dupe(u8, _.mapperField) else "",
+            mapperField: if (_.mapperField.len > 0) try unsafe { allocator.dupe(u8, _.mapperField) } else "",
             mapInMin: _.mapInMin,
             mapInMax: _.mapInMax,
             mapOutMin: _.mapOutMin,
@@ -121,9 +121,9 @@ pub struct ParsedStyleValue {
                 if (v := data.get(_.mapperField)) {
                     return try v.toString(allocator);
                 }
-                return try allocator.dupe(u8, "");
+                return try unsafe { allocator.dupe(u8, "") };
             },
-            else => return try allocator.dupe(u8, _.raw),
+            else => return try unsafe { allocator.dupe(u8, _.raw) },
         }
     }
 }
@@ -131,13 +131,13 @@ pub struct ParsedStyleValue {
 /// Parse a Cytoscape style value string (numbers, units, colors, `data(...)`, `mapData(...)`, keywords).
 pub fn parseStyleValue(allocator: std.mem.Allocator, rawIn: []const u8): !ParsedStyleValue {
     const s = trimAscii(rawIn);
-    const rawCopy = try allocator.dupe(u8, s);
-    errdefer allocator.free(rawCopy);
+    const rawCopy = try unsafe { allocator.dupe(u8, s) };
+    errdefer { unsafe { allocator.free(rawCopy); } }
 
     // 1. Check `data(field)` mapper
     if (s.len > 6 && eqlIgnoreCase(s[0..5], "data(") && s[s.len - 1] == ')') {
         const field = trimAscii(s[5..s.len - 1]);
-        const fieldCopy = try allocator.dupe(u8, field);
+        const fieldCopy = try unsafe { allocator.dupe(u8, field) };
         return ParsedStyleValue{
             kind: StyleValueKind.DataMapper,
             raw: rawCopy,
@@ -149,10 +149,10 @@ pub fn parseStyleValue(allocator: std.mem.Allocator, rawIn: []const u8): !Parsed
     if (s.len > 9 && eqlIgnoreCase(s[0..8], "mapData(") && s[s.len - 1] == ')') {
         const inner = trimAscii(s[8..s.len - 1]);
         const parts = try splitComma(allocator, inner);
-        defer allocator.free(parts);
+        defer { unsafe { allocator.free(parts); } }
         if (parts.len == 5) {
-            const fieldCopy = try allocator.dupe(u8, trimAscii(parts[0]));
-            errdefer allocator.free(fieldCopy);
+            const fieldCopy = try unsafe { allocator.dupe(u8, trimAscii(parts[0])) };
+            errdefer { unsafe { allocator.free(fieldCopy); } }
             const inMin = parseFloatLoose(parts[1]) orelse 0.0;
             const inMax = parseFloatLoose(parts[2]) orelse 1.0;
 
@@ -253,13 +253,13 @@ pub struct StyleDecl {
     pub value: ParsedStyleValue,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         _.value.deinit(allocator);
     }
 
     pub fn clone(allocator: std.mem.Allocator): !StyleDecl {
         return StyleDecl{
-            name: try allocator.dupe(u8, _.name),
+            name: try unsafe { allocator.dupe(u8, _.name) },
             value: try _.value.clone(allocator),
         };
     }
@@ -270,7 +270,7 @@ pub struct RawCssBlock {
     pub declarations: std.ArrayListUnmanaged(StyleDecl) = std.ArrayListUnmanaged(StyleDecl).empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.selectorText);
+        unsafe { allocator.free(_.selectorText); }
         let i: usize = 0;
         while (i < _.declarations.items.len) {
             _.declarations.items[i].deinit(allocator);
@@ -323,7 +323,7 @@ pub fn parseCssStylesheet(allocator: std.mem.Allocator, css: []const u8): !std.A
         if (selText.len == 0) continue;
 
         let block = RawCssBlock{
-            selectorText: try allocator.dupe(u8, selText),
+            selectorText: try unsafe { allocator.dupe(u8, selText) },
             declarations: std.ArrayListUnmanaged(StyleDecl).empty,
         };
         errdefer block.deinit(allocator);
@@ -342,7 +342,7 @@ pub fn parseCssStylesheet(allocator: std.mem.Allocator, css: []const u8): !std.A
                 const propValRaw = trimAscii(declRaw[colon + 1..]);
                 if (propNameRaw.len == 0 || propValRaw.len == 0) continue;
                 const propName = try camelToDash(allocator, propNameRaw);
-                errdefer allocator.free(propName);
+                errdefer { unsafe { allocator.free(propName); } }
                 const parsedVal = try parseStyleValue(allocator, propValRaw);
                 try block.declarations.append(allocator, StyleDecl{
                     name: propName,

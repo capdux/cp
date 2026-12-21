@@ -58,7 +58,7 @@ pub struct NodeSpec {
             first = false;
             try out.appendSlice(alloc, "\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
-            defer alloc.free(lj);
+            defer { unsafe { alloc.free(lj); } }
             try out.appendSlice(alloc, lj);
         }
         if (r := _.role) {
@@ -86,7 +86,7 @@ pub struct ListNodesOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -125,7 +125,7 @@ pub fn buildListNodesRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/nodes", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/nodes", null);
@@ -138,9 +138,9 @@ pub fn buildInspectNodeRequest(
     node_name: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, node_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/nodes/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -152,12 +152,12 @@ pub fn buildDeleteNodeRequest(
     options: DeleteNodeOptions?,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, node_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/nodes/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildDelete(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildDelete(alloc, path, null);
@@ -172,12 +172,12 @@ pub fn buildUpdateNodeRequest(
     options: UpdateNodeOptions,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, node_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/nodes/{s}/update", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     const body = try spec.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, path, qs, body);
 }

@@ -2,6 +2,8 @@
 // Enables full round-trip verification and inspection of text & protobuf scrape payloads.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { WIRE_BYTES, WIRE_FIXED64, WIRE_VARINT } from "./protobuf_encoder.cp";
 import { LabelSet, MetricType, PrometheusError } from "./types.cp";
 
@@ -188,7 +190,7 @@ pub struct ParsedSample {
     pub has_exemplar: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.labels.deinit(alloc);
     }
 }
@@ -202,10 +204,10 @@ pub struct ParsedFamily {
     pub samples: std.ArrayList(ParsedSample),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.help);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.help); }
         if (u := _.unit) {
-            alloc.free(u);
+            unsafe { alloc.free(u); }
         }
         for (i of 0.._.samples.items.len) {
             _.samples.items[i].deinit(alloc);
@@ -271,8 +273,8 @@ pub fn parseTextExposition(
                 const name = rest[0..sp];
                 const help = rest[sp + 1 ..];
                 const fam = try getOrCreateParsedFamily(alloc, &doc.families, name);
-                alloc.free(fam.*.help);
-                fam.*.help = alloc.dupe(u8, help) catch return PrometheusError.OutOfMemory;
+                unsafe { alloc.free(fam.*.help); }
+                fam.*.help = unsafe { alloc.dupe(u8, help) } catch return PrometheusError.OutOfMemory;
             }
             continue;
         }
@@ -293,9 +295,9 @@ pub fn parseTextExposition(
                 const ustr = std.mem.trim(u8, rest[sp + 1 ..], " \t");
                 const fam = try getOrCreateParsedFamily(alloc, &doc.families, name);
                 if (old_u := fam.*.unit) {
-                    alloc.free(old_u);
+                    unsafe { alloc.free(old_u); }
                 }
-                fam.*.unit = alloc.dupe(u8, ustr) catch return PrometheusError.OutOfMemory;
+                fam.*.unit = unsafe { alloc.dupe(u8, ustr) } catch return PrometheusError.OutOfMemory;
             }
             continue;
         }
@@ -334,10 +336,10 @@ fn getOrCreateParsedFamily(
             return &list.*.items[i];
         }
     }
-    const name_dup = alloc.dupe(u8, name) catch return PrometheusError.OutOfMemory;
-    errdefer alloc.free(name_dup);
-    const help_dup = alloc.dupe(u8, "") catch return PrometheusError.OutOfMemory;
-    errdefer alloc.free(help_dup);
+    const name_dup = unsafe { alloc.dupe(u8, name) } catch return PrometheusError.OutOfMemory;
+    errdefer { unsafe { alloc.free(name_dup); } }
+    const help_dup = unsafe { alloc.dupe(u8, "") } catch return PrometheusError.OutOfMemory;
+    errdefer { unsafe { alloc.free(help_dup); } }
     list.*.append(alloc, ParsedFamily {
         name: name_dup,
         help: help_dup,
@@ -394,7 +396,7 @@ fn parseSampleLine(alloc: std.mem.Allocator, line: []const u8): ParsedSample ! P
         ts_opt = std.fmt.parseFloat(f64, ts_str) catch null;
     }
 
-    const name_dup = alloc.dupe(u8, name_slice) catch return PrometheusError.OutOfMemory;
+    const name_dup = unsafe { alloc.dupe(u8, name_slice) } catch return PrometheusError.OutOfMemory;
     return ParsedSample {
         name: name_dup,
         labels: labels,
@@ -479,8 +481,7 @@ fn parseLabelsContent(
         }
         if (i >= content.len || content[i] != '"') break;
         i += 1; // skip opening quote
-        let val_buf: std.ArrayList(u8) = .empty;
-        defer val_buf.deinit(alloc);
+        let val_buf = OwnedBytes.init(alloc);
         while (i < content.len) {
             const c = content[i];
             i += 1;
@@ -489,12 +490,12 @@ fn parseLabelsContent(
                 const next_c = content[i];
                 i += 1;
                 if (next_c == 'n') {
-                    val_buf.append(alloc, '\n') catch return PrometheusError.OutOfMemory;
+                    val_buf.appendByte('\n') catch return PrometheusError.OutOfMemory;
                 } else {
-                    val_buf.append(alloc, next_c) catch return PrometheusError.OutOfMemory;
+                    val_buf.appendByte(next_c) catch return PrometheusError.OutOfMemory;
                 }
             } else {
-                val_buf.append(alloc, c) catch return PrometheusError.OutOfMemory;
+                val_buf.appendByte(c) catch return PrometheusError.OutOfMemory;
             }
         }
         try labels.*.add(alloc, key, val_buf.items);

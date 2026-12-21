@@ -1,6 +1,8 @@
 // CSS/XPath path generation and high-level structured HTML extractors (links, images, meta, tables).
 // Complements dom-query's querying and scraping workflows.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { trimHtmlWhitespace } from "./entities.cp";
 import { NodeId } from "./node_data.cp";
 import { Tree } from "./tree.cp";
@@ -15,10 +17,10 @@ import { extractText } from "./text_formatting.cp";
 
 /// Build a canonical CSS selector path for `node_id` (e.g. `"html > body > div#main > ul > li:nth-of-type(2)"`).
 pub fn nodeCssPath(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId): ![]u8 {
-    let parts: std.ArrayListUnmanaged([]u8) = .empty;
+    let parts = ManagedVec<[]u8>.init(alloc);
     defer {
-        for (p of parts.items) alloc.free(p);
-        parts.deinit(alloc);
+        for (p of parts.items) unsafe { alloc.free(p); }
+        parts.deinit();
     }
 
     let cur: NodeId? = node_id;
@@ -29,7 +31,7 @@ pub fn nodeCssPath(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId)
 
         if (id_val := n.getAttr("id")) {
             if (id_val.len > 0) {
-                try parts.append(alloc, try std.fmt.allocPrint(alloc, "{s}#{s}", .{ tag, id_val }));
+                try parts.push(try std.fmt.allocPrint(alloc, "{s}#{s}", .{ tag, id_val }));
                 break;
             }
         }
@@ -51,31 +53,30 @@ pub fn nodeCssPath(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId)
 
         if (has_same_tag_sib) {
             const idx = elementIndexOfTypeFromStart(tree, cid);
-            try parts.append(alloc, try std.fmt.allocPrint(alloc, "{s}:nth-of-type({d})", .{ tag, idx }));
+            try parts.push(try std.fmt.allocPrint(alloc, "{s}:nth-of-type({d})", .{ tag, idx }));
         } else {
-            try parts.append(alloc, try alloc.dupe(u8, tag));
+            try parts.push(try unsafe { alloc.dupe(u8, tag) });
         }
 
         cur = parentElementOf(tree, cid);
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = parts.items.len;
     while (i > 0) {
         i -= 1;
-        if (out.items.len > 0) try out.appendSlice(alloc, " > ");
-        try out.appendSlice(alloc, parts.items[i]);
+        if (out.items.len > 0) try out.appendSlice(" > ");
+        try out.appendSlice(parts.items[i]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Build an XPath expression for `node_id` (e.g. `"/html[1]/body[1]/div[1]/p[2]"`).
 pub fn nodeXPath(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId): ![]u8 {
-    let parts: std.ArrayListUnmanaged([]u8) = .empty;
+    let parts = ManagedVec<[]u8>.init(alloc);
     defer {
-        for (p of parts.items) alloc.free(p);
-        parts.deinit(alloc);
+        for (p of parts.items) unsafe { alloc.free(p); }
+        parts.deinit();
     }
 
     let cur: NodeId? = node_id;
@@ -84,18 +85,17 @@ pub fn nodeXPath(alloc: std.mem.Allocator, tree: *const Tree, node_id: NodeId): 
         if (!n.isElement()) break;
         const tag = n.tagName() orelse break;
         const idx = elementIndexOfTypeFromStart(tree, cid);
-        try parts.append(alloc, try std.fmt.allocPrint(alloc, "/{s}[{d}]", .{ tag, idx }));
+        try parts.push(try std.fmt.allocPrint(alloc, "/{s}[{d}]", .{ tag, idx }));
         cur = parentElementOf(tree, cid);
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = parts.items.len;
     while (i > 0) {
         i -= 1;
-        try out.appendSlice(alloc, parts.items[i]);
+        try out.appendSlice(parts.items[i]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Extracted hyperlink entry from `<a href="...">`.
@@ -106,10 +106,10 @@ pub struct ExtractedLink {
     rel: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.href.len > 0) alloc.free(_.href);
-        if (_.text.len > 0) alloc.free(_.text);
-        if (t := _.title) alloc.free(t);
-        if (r := _.rel) alloc.free(r);
+        if (_.href.len > 0) unsafe { alloc.free(_.href); }
+        if (_.text.len > 0) unsafe { alloc.free(_.text); }
+        if (t := _.title) unsafe { alloc.free(t); }
+        if (r := _.rel) unsafe { alloc.free(r); }
         _.href = "";
         _.text = "";
         _.title = null;
@@ -132,18 +132,18 @@ pub fn extractLinks(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId
         if (!n.hasTagName("a")) continue;
         const href = n.getAttr("href") orelse continue;
         const raw_txt = try extractText(alloc, tree, nid);
-        defer alloc.free(raw_txt);
+        defer { unsafe { alloc.free(raw_txt); } }
         const clean_txt = trimHtmlWhitespace(raw_txt);
 
         let link = ExtractedLink {
-            href: try alloc.dupe(u8, trimHtmlWhitespace(href)),
-            text: try alloc.dupe(u8, clean_txt),
+            href: try unsafe { alloc.dupe(u8, trimHtmlWhitespace(href)) },
+            text: try unsafe { alloc.dupe(u8, clean_txt) },
             title: null,
             rel: null,
         };
         errdefer link.deinit(alloc);
-        if (t := n.getAttr("title")) link.title = try alloc.dupe(u8, trimHtmlWhitespace(t));
-        if (r := n.getAttr("rel")) link.rel = try alloc.dupe(u8, trimHtmlWhitespace(r));
+        if (t := n.getAttr("title")) link.title = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(t)) };
+        if (r := n.getAttr("rel")) link.rel = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(r)) };
         try out.append(alloc, link);
     }
     return out;
@@ -156,9 +156,9 @@ pub struct ExtractedImage {
     title: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.src.len > 0) alloc.free(_.src);
-        if (_.alt.len > 0) alloc.free(_.alt);
-        if (t := _.title) alloc.free(t);
+        if (_.src.len > 0) unsafe { alloc.free(_.src); }
+        if (_.alt.len > 0) unsafe { alloc.free(_.alt); }
+        if (t := _.title) unsafe { alloc.free(t); }
         _.src = "";
         _.alt = "";
         _.title = null;
@@ -180,12 +180,12 @@ pub fn extractImages(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeI
         if (!n.hasTagName("img")) continue;
         const src = n.getAttr("src") orelse continue;
         let img = ExtractedImage {
-            src: try alloc.dupe(u8, trimHtmlWhitespace(src)),
-            alt: try alloc.dupe(u8, trimHtmlWhitespace(n.getAttr("alt") orelse "")),
+            src: try unsafe { alloc.dupe(u8, trimHtmlWhitespace(src)) },
+            alt: try unsafe { alloc.dupe(u8, trimHtmlWhitespace(n.getAttr("alt") orelse "")) },
             title: null,
         };
         errdefer img.deinit(alloc);
-        if (t := n.getAttr("title")) img.title = try alloc.dupe(u8, trimHtmlWhitespace(t));
+        if (t := n.getAttr("title")) img.title = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(t)) };
         try out.append(alloc, img);
     }
     return out;
@@ -197,8 +197,8 @@ pub struct ExtractedMeta {
     content: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.content.len > 0) alloc.free(_.content);
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
+        if (_.content.len > 0) unsafe { alloc.free(_.content); }
         _.key = "";
         _.content = "";
     }
@@ -219,9 +219,9 @@ pub fn extractMetaTags(alloc: std.mem.Allocator, tree: *const Tree, root_id: Nod
         if (!n.hasTagName("meta")) continue;
         const k = n.getAttr("name") orelse (n.getAttr("property") orelse continue);
         const content = n.getAttr("content") orelse "";
-        const owned_k = try alloc.dupe(u8, trimHtmlWhitespace(k));
-        errdefer alloc.free(owned_k);
-        const owned_c = try alloc.dupe(u8, trimHtmlWhitespace(content));
+        const owned_k = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(k)) };
+        errdefer { unsafe { alloc.free(owned_k); } }
+        const owned_c = try unsafe { alloc.dupe(u8, trimHtmlWhitespace(content)) };
         try out.append(alloc, ExtractedMeta { key: owned_k, content: owned_c });
     }
     return out;
@@ -233,7 +233,7 @@ pub struct ExtractedTableRow {
     cells: std.ArrayListUnmanaged([]u8),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (c of _.cells.items) alloc.free(c);
+        for (c of _.cells.items) unsafe { alloc.free(c); }
         _.cells.deinit(alloc);
     }
 }
@@ -263,8 +263,8 @@ pub fn extractTableData(alloc: std.mem.Allocator, tree: *const Tree, table_id: N
             if (cn.hasTagName("th") || cn.hasTagName("td")) {
                 if (cn.hasTagName("th")) th_count += 1 else td_count += 1;
                 const raw = try extractText(alloc, tree, cid);
-                defer alloc.free(raw);
-                try row.cells.append(alloc, try alloc.dupe(u8, trimHtmlWhitespace(raw)));
+                defer { unsafe { alloc.free(raw); } }
+                try row.cells.append(alloc, try unsafe { alloc.dupe(u8, trimHtmlWhitespace(raw)) });
             }
             cur = cn.next_sibling;
         }
@@ -286,8 +286,8 @@ pub struct HeadingOutlineItem {
     node_id: NodeId,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) alloc.free(_.text);
-        if (id := _.id_attr) alloc.free(id);
+        if (_.text.len > 0) unsafe { alloc.free(_.text); }
+        if (id := _.id_attr) unsafe { alloc.free(id); }
         _.text = "";
         _.id_attr = null;
     }
@@ -309,16 +309,16 @@ pub fn extractHeadingsOutline(alloc: std.mem.Allocator, tree: *const Tree, root_
         if (tag.len == 2 && (tag[0] == 'h' || tag[0] == 'H') && tag[1] >= '1' && tag[1] <= '6') {
             const lvl: u8 = tag[1] - '0';
             const raw = try extractText(alloc, tree, nid);
-            defer alloc.free(raw);
+            defer { unsafe { alloc.free(raw); } }
             let item = HeadingOutlineItem {
                 level: lvl,
-                text: try alloc.dupe(u8, trimHtmlWhitespace(raw)),
+                text: try unsafe { alloc.dupe(u8, trimHtmlWhitespace(raw)) },
                 id_attr: null,
                 node_id: nid,
             };
             errdefer item.deinit(alloc);
             if (id_val := n.getAttr("id")) {
-                if (id_val.len > 0) item.id_attr = try alloc.dupe(u8, id_val);
+                if (id_val.len > 0) item.id_attr = try unsafe { alloc.dupe(u8, id_val) };
             }
             try out.append(alloc, item);
         }
@@ -336,10 +336,10 @@ pub struct ExtractedFormField {
     disabled: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tag.len > 0) alloc.free(_.tag);
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.field_type.len > 0) alloc.free(_.field_type);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.tag.len > 0) unsafe { alloc.free(_.tag); }
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.field_type.len > 0) unsafe { alloc.free(_.field_type); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.tag = "";
         _.name = "";
         _.field_type = "";
@@ -354,8 +354,8 @@ pub struct ExtractedForm {
     fields: std.ArrayListUnmanaged(ExtractedFormField),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.action.len > 0) alloc.free(_.action);
-        if (_.method.len > 0) alloc.free(_.method);
+        if (_.action.len > 0) unsafe { alloc.free(_.action); }
+        if (_.method.len > 0) unsafe { alloc.free(_.method); }
         for (*f of _.fields.items) f.deinit(alloc);
         _.fields.deinit(alloc);
         _.action = "";
@@ -378,8 +378,8 @@ pub fn extractForms(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId
         if (!n.hasTagName("form")) continue;
 
         let form = ExtractedForm {
-            action: try alloc.dupe(u8, trimHtmlWhitespace(n.getAttr("action") orelse "")),
-            method: try alloc.dupe(u8, trimHtmlWhitespace(n.getAttr("method") orelse "GET")),
+            action: try unsafe { alloc.dupe(u8, trimHtmlWhitespace(n.getAttr("action") orelse "")) },
+            method: try unsafe { alloc.dupe(u8, trimHtmlWhitespace(n.getAttr("method") orelse "GET")) },
             fields: .empty,
         };
         errdefer form.deinit(alloc);
@@ -395,13 +395,13 @@ pub fn extractForms(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId
             const val_str: []u8 = if (std.mem.eql(u8, ftag, "textarea"))
                 try extractText(alloc, tree, fid)
             else
-                try alloc.dupe(u8, fn_node.getAttr("value") orelse "");
-            errdefer alloc.free(val_str);
+                try unsafe { alloc.dupe(u8, fn_node.getAttr("value") orelse "") };
+            errdefer { unsafe { alloc.free(val_str); } }
 
             let field = ExtractedFormField {
-                tag: try alloc.dupe(u8, ftag),
-                name: try alloc.dupe(u8, fn_node.getAttr("name") orelse ""),
-                field_type: try alloc.dupe(u8, fn_node.getAttr("type") orelse ftag),
+                tag: try unsafe { alloc.dupe(u8, ftag) },
+                name: try unsafe { alloc.dupe(u8, fn_node.getAttr("name") orelse "") },
+                field_type: try unsafe { alloc.dupe(u8, fn_node.getAttr("type") orelse ftag) },
                 value: val_str,
                 required: fn_node.hasAttr("required"),
                 disabled: fn_node.hasAttr("disabled"),
@@ -418,7 +418,7 @@ pub fn extractForms(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId
 pub fn extractTextBlocks(alloc: std.mem.Allocator, tree: *const Tree, root_id: NodeId): !std.ArrayListUnmanaged([]u8) {
     let blocks: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (b of blocks.items) alloc.free(b);
+        for (b of blocks.items) unsafe { alloc.free(b); }
         blocks.deinit(alloc);
     }
 
@@ -432,10 +432,10 @@ pub fn extractTextBlocks(alloc: std.mem.Allocator, tree: *const Tree, root_id: N
             (tag.len == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6'))
         {
             const raw = try extractText(alloc, tree, nid);
-            defer alloc.free(raw);
+            defer { unsafe { alloc.free(raw); } }
             const trimmed = trimHtmlWhitespace(raw);
             if (trimmed.len > 0) {
-                try blocks.append(alloc, try alloc.dupe(u8, trimmed));
+                try blocks.append(alloc, try unsafe { alloc.dupe(u8, trimmed) });
             }
         }
     }

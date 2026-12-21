@@ -63,6 +63,8 @@ import { AbortSignal } from "./retry.cp";
 import { currentTimeMs, generatePrefixedId } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub type OnStreamChunkFn = fn (TextStreamPart) void;
 pub type OnStreamErrorFn = fn (string) void;
 pub type OnStreamFinishFn = fn (*const StreamTextResult) void;
@@ -140,10 +142,9 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         messages: opts.messages,
     });
 
-    let conversation = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer conversation.deinit(allocator);
+    let conversation = ManagedVec<CoreMessage>.init(allocator);
     for (m of std_prompt.messages) {
-        try conversation.append(allocator, m);
+        try conversation.push(m);
     }
 
     let response_msgs = std.ArrayListUnmanaged(CoreMessage).empty;
@@ -158,8 +159,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
     let steps = std.ArrayListUnmanaged(StepResult).empty;
     errdefer steps.deinit(allocator);
 
-    let summaries = std.ArrayListUnmanaged(StepSummary).empty;
-    defer summaries.deinit(allocator);
+    let summaries = ManagedVec<StepSummary>.init(allocator);
 
     try full_parts.append(allocator, TextStreamPart{ kind: .Start });
 
@@ -245,8 +245,8 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         errdefer step_parts.deinit(allocator);
         try step_parts.append(allocator, TextStreamPart{ kind: .StartStep });
 
-        let text_buf = std.ArrayListUnmanaged(u8).empty;
-        let reasoning_buf = std.ArrayListUnmanaged(u8).empty;
+        let text_buf = OwnedBytes.init(allocator);
+        let reasoning_buf = OwnedBytes.init(allocator);
         let files_list = std.ArrayListUnmanaged(GeneratedFile).empty;
         let sources_list = std.ArrayListUnmanaged(Source).empty;
         let tool_calls_list = std.ArrayListUnmanaged(ToolCall).empty;
@@ -269,7 +269,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
                     try step_parts.append(allocator, TextStreamPart{ kind: .TextStart, id: mp.id });
                 },
                 .TextDelta => {
-                    try text_buf.appendSlice(allocator, mp.delta);
+                    try text_buf.appendSlice(mp.delta);
                     try step_parts.append(allocator, TextStreamPart.textDelta(mp.id, mp.delta));
                     if (out_spec := opts.output) {
                         let po = try parsePartialOutput(allocator, out_spec, text_buf.items);
@@ -285,7 +285,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
                     try step_parts.append(allocator, TextStreamPart{ kind: .ReasoningStart, id: mp.id });
                 },
                 .ReasoningDelta => {
-                    try reasoning_buf.appendSlice(allocator, mp.delta);
+                    try reasoning_buf.appendSlice(mp.delta);
                     try step_parts.append(allocator, TextStreamPart.reasoningDelta(mp.id, mp.delta));
                 },
                 .ReasoningEnd => {
@@ -342,8 +342,8 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
             }
         }
 
-        let step_text = try text_buf.toOwnedSlice(allocator);
-        let step_reasoning = try reasoning_buf.toOwnedSlice(allocator);
+        let step_text = try text_buf.toOwnedSlice();
+        let step_reasoning = try reasoning_buf.toOwnedSlice();
         if (step_reasoning.len > 0) {
             try assistant_parts.append(allocator, ContentPart.reasoningPart(step_reasoning, ""));
         }
@@ -352,7 +352,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         }
         if (assistant_parts.items.len > 0) {
             let amsg = assistantPartsMessage(try assistant_parts.toOwnedSlice(allocator));
-            try conversation.append(allocator, amsg);
+            try conversation.push(amsg);
             try response_msgs.append(allocator, amsg);
         }
 
@@ -412,7 +412,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
 
         if (tool_msg_parts.items.len > 0) {
             let tmsg = toolResultMessage(try tool_msg_parts.toOwnedSlice(allocator));
-            try conversation.append(allocator, tmsg);
+            try conversation.push(tmsg);
             try response_msgs.append(allocator, tmsg);
         }
 
@@ -438,7 +438,7 @@ pub fn streamText(allocator: std.mem.Allocator, opts: StreamTextOptions): !Strea
         };
 
         try steps.append(allocator, step_res);
-        try summaries.append(allocator, step_res.toSummary());
+        try summaries.push(step_res.toSummary());
         if (scb := opts.on_step_finish) scb(step_res);
 
         step_idx += 1;

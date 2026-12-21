@@ -163,7 +163,7 @@ pub struct OneshotSlot {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (buf := _.payload) {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             _.payload = null;
         }
     }
@@ -172,7 +172,7 @@ pub struct OneshotSlot {
         if (_.has_value) return WebView2Error.AlreadyCompleted;
         _.result_code = hr;
         if (s := text) {
-            const copy = try allocator.dupe(u8, s);
+            const copy = try unsafe { allocator.dupe(u8, s) };
             _.payload = copy;
         }
         _.has_value = true;

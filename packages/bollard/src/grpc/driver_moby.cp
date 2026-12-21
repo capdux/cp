@@ -2,6 +2,8 @@
 // Mirrors `crates.io/bollard@0.22.0/src/grpc/driver/moby.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Method } from "cap:http";
 import { Docker } from "../docker_client.cp";
 import { BuildRequestResult, BodyType } from "../docker_types.cp";
@@ -73,12 +75,11 @@ pub struct MobyDriver {
         let methods = try session.exposedGrpcMethodsAlloc(alloc);
         defer methods.deinit(alloc);
         if (methods.items.len > 0) {
-            let joined = std.ArrayList(u8).empty;
-            defer joined.deinit(alloc);
+            let joined = OwnedBytes.init(alloc);
             let i: usize = 0;
             while (i < methods.items.len) {
-                if (i > 0) try joined.append(alloc, ',');
-                try joined.appendSlice(alloc, methods.items[i]);
+                if (i > 0) try joined.appendByte(',');
+                try joined.appendSlice(methods.items[i]);
                 i += 1;
             }
             try res.request.setHeader(alloc, HEADER_SESSION_GRPC_METHOD, joined.items);
@@ -94,7 +95,7 @@ pub struct MobyDriver {
             _.docker.client_addr,
             _.grpc_endpoint,
         });
-        defer alloc.free(uri);
+        defer { unsafe { alloc.free(uri); } }
         const ch = try BuildkitChannel.init(alloc, ChannelEndpointKind.DockerGrpcHijack, uri);
         return BuildkitControlClient.init(ch);
     }

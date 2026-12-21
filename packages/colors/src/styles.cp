@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { AnsiColor, hasAnsi, stripAnsi } from "cap:ansi";
 
 pub struct StylePair {
@@ -152,41 +154,40 @@ pub fn fromAnsiColor(color: AnsiColor): StyleId {
 }
 
 pub fn wrapStyle(alloc: std.mem.Allocator, text: []const u8, id: StyleId, enabled: bool): ![]u8 {
-    if (!enabled) return try alloc.dupe(u8, text);
+    if (!enabled) return try unsafe { alloc.dupe(u8, text) };
     const pair = getStylePair(id);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, pair.open);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(pair.open);
     let i: usize = 0;
     while (i < text.len) {
         if (text[i] == '\r' || text[i] == '\n') {
-            try out.appendSlice(alloc, pair.close);
+            try out.appendSlice(pair.close);
             while (i < text.len && (text[i] == '\r' || text[i] == '\n')) {
-                try out.append(alloc, text[i]);
+                try out.appendByte(text[i]);
                 i += 1;
             }
-            try out.appendSlice(alloc, pair.open);
+            try out.appendSlice(pair.open);
             continue;
         }
         if (pair.close.len > 0 && std.mem.startsWith(u8, text[i..], pair.close)) {
-            try out.appendSlice(alloc, pair.open);
+            try out.appendSlice(pair.open);
             i += pair.close.len;
             continue;
         }
-        try out.append(alloc, text[i]);
+        try out.appendByte(text[i]);
         i += 1;
     }
-    try out.appendSlice(alloc, pair.close);
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice(pair.close);
+    return out.toOwnedSlice();
 }
 
 pub fn stripColorsAlloc(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-    if (!hasAnsi(text)) return try alloc.dupe(u8, text);
-    let buf = try alloc.alloc(u8, text.len);
+    if (!hasAnsi(text)) return try unsafe { alloc.dupe(u8, text) };
+    let buf = try unsafe { alloc.alloc(u8, text.len) };
     if (stripped := stripAnsi(text, buf)) {
         if (stripped.len == text.len) return buf;
-        const trimmed = try alloc.dupe(u8, stripped);
-        alloc.free(buf);
+        const trimmed = try unsafe { alloc.dupe(u8, stripped) };
+        unsafe { alloc.free(buf); }
         return trimmed;
     }
     return buf;

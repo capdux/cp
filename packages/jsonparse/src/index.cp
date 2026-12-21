@@ -68,18 +68,18 @@ pub const JsonValue = union(enum) {
 
     pub fn destroy(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .string_val => |s| allocator.free(s),
+            .string_val => |s| unsafe { allocator.free(s) },
             .array_val => |*arr| {
                 for (item of arr.items) { item.destroy(allocator); }
                 arr.deinit(allocator);
             },
             .object_val => |*obj| {
-                for (entry of obj.items) { allocator.free(entry.key); entry.val.destroy(allocator); }
+                for (entry of obj.items) { unsafe { allocator.free(entry.key); } entry.val.destroy(allocator); }
                 obj.deinit(allocator);
             },
             else => {},
         }
-        allocator.destroy(_);
+        unsafe { allocator.destroy(_); }
     }
 
     pub fn get(name: []const u8): (*JsonValue)? {
@@ -124,25 +124,25 @@ pub struct Parser {
     pub user_ctx: (*anyopaque)? = null,
 
     pub static fn init(allocator: std.mem.Allocator): !Parser {
-        return Parser { allocator: allocator, stringBuffer: try allocator.alloc(u8, STRING_BUFFER_SIZE) };
+        return Parser { allocator: allocator, stringBuffer: try unsafe { allocator.alloc(u8, STRING_BUFFER_SIZE) } };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.stringBuffer);
+        unsafe { _.allocator.free(_.stringBuffer); }
         _.string.deinit(_.allocator);
-        switch (_.key) { .str => |s| _.allocator.free(s), else => {} }
+        switch (_.key) { .str => |s| unsafe { _.allocator.free(s) }, else => {} }
         if (_.stack.items.len > 0) {
             let root_in_stack: (*JsonValue)? = null;
             for (*frame of _.stack.items) {
                 if (root_in_stack == null && frame.value != null) { root_in_stack = frame.value; }
-                switch (frame.key) { .str => |s| _.allocator.free(s), else => {} }
+                switch (frame.key) { .str => |s| unsafe { _.allocator.free(s) }, else => {} }
             }
             if (rv := root_in_stack) { rv.destroy(_.allocator); } else if (v := _.value) { v.destroy(_.allocator); }
         } else if (v := _.value) { v.destroy(_.allocator); }
         _.stack.deinit(_.allocator);
         for (rv of _.root_values.items) { rv.destroy(_.allocator); }
         _.root_values.deinit(_.allocator);
-        if (msg := _.last_error) { _.allocator.free(msg); }
+        if (msg := _.last_error) { unsafe { _.allocator.free(msg); } }
     }
 
     pub static fn toknam(code: u8): []const u8 {
@@ -160,7 +160,7 @@ pub struct Parser {
     }
 
     fn recordError(*_, msg: []u8) {
-        if (old := _.last_error) { _.allocator.free(old); }
+        if (old := _.last_error) { unsafe { _.allocator.free(old); } }
         _.last_error = msg;
     }
 
@@ -210,7 +210,7 @@ pub struct Parser {
     }
 
     fn createValue(*_, init_val: JsonValue): !JsonValuePtr {
-        let ptr = try _.allocator.create(JsonValue);
+        let ptr = try unsafe { _.allocator.create(JsonValue) };
         ptr.* = init_val;
         return ptr;
     }
@@ -220,7 +220,7 @@ pub struct Parser {
         switch (container.*) {
             .array_val => |*arr| try arr.append(_.allocator, child),
             .object_val => |*obj| {
-                const key_slice = switch (_.key) { .str => |s| s, else => try _.allocator.dupe(u8, "") };
+                const key_slice = switch (_.key) { .str => |s| s, else => try unsafe { _.allocator.dupe(u8, "") } };
                 _.key = .none;
                 try obj.append(_.allocator, JsonField { key: key_slice, val: child });
             },
@@ -271,7 +271,7 @@ pub struct Parser {
             if (token == STRING) {
                 let node = val orelse return error.UnexpectedToken;
                 switch (node.*) {
-                    .string_val => |s| { _.key = ParserKey { .str = s }; _.allocator.destroy(node); },
+                    .string_val => |s| { _.key = ParserKey { .str = s }; unsafe { _.allocator.destroy(node); } },
                     else => { node.destroy(_.allocator); return _.parseError(token); },
                 }
                 _.state = COLON;
@@ -348,7 +348,7 @@ pub struct Parser {
                     _.tState = START;
                     try _.string.appendSlice(_.allocator, _.stringBuffer[0.._.stringBufferOffset]);
                     _.stringBufferOffset = 0;
-                    const str_owned = try _.allocator.dupe(u8, _.string.items);
+                    const str_owned = try unsafe { _.allocator.dupe(u8, _.string.items) };
                     _.offset += @as(i64, @intCast(str_owned.len)) + 1;
                     _.string.clearRetainingCapacity(); _.has_string = false;
                     try _.onToken(STRING, try _.createValue(JsonValue { .string_val = str_owned }));
@@ -400,7 +400,7 @@ pub struct Parser {
                     const parsed = std.fmt.parseFloat(f64, num_slice) catch return _.charError(buffer, i);
                     if (std.math.isNan(parsed)) { return _.charError(buffer, i); }
                     if (isAllDigits(num_slice) && num_slice.len > 15) {
-                        try _.onToken(STRING, try _.createValue(JsonValue { .string_val = try _.allocator.dupe(u8, num_slice) }));
+                        try _.onToken(STRING, try _.createValue(JsonValue { .string_val = try unsafe { _.allocator.dupe(u8, num_slice) } }));
                     } else {
                         try _.onToken(NUMBER, try _.createValue(JsonValue { .number_val = parsed }));
                     }

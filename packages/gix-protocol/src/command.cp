@@ -2,6 +2,8 @@
 // Ported from `crates.io/gix-protocol@0.69.0` (`src/command.rs`, `src/util.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Protocol,
     WriteMode,
@@ -84,7 +86,7 @@ pub struct Feature {
 
     /// Construct a `name=value` feature cloning `value` with `alloc`.
     pub static fn withValue(alloc: std.mem.Allocator, name: []const u8, value: []const u8): Feature? {
-        const copy = alloc.dupe(u8, value) catch return null;
+        const copy = unsafe { alloc.dupe(u8, value) } catch return null;
         return Feature { name: name, value: copy, owned_value: true };
     }
 
@@ -117,7 +119,7 @@ pub struct Feature {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_value) {
             if (v := _.value) {
-                alloc.free(v);
+                unsafe { alloc.free(v); }
             }
         }
         _.value = null;
@@ -185,9 +187,9 @@ pub struct ArgList {
 
     /// Append a cloned byte slice argument.
     pub fn push(*_, alloc: std.mem.Allocator, arg: []const u8): bool {
-        const copy = alloc.dupe(u8, arg) catch return false;
+        const copy = unsafe { alloc.dupe(u8, arg) } catch return false;
         _.items.append(alloc, copy) catch {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return false;
         };
         return true;
@@ -214,7 +216,7 @@ pub struct ArgList {
 
     /// Free all owned argument slices.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (a of _.items.items) alloc.free(a);
+        for (a of _.items.items) unsafe { alloc.free(a); }
         _.items.deinit(alloc);
     }
 }
@@ -410,13 +412,12 @@ pub enum Command {
 /// Mirrors `gix_protocol::agent`.
 pub fn agent(alloc: std.mem.Allocator, raw_name: []const u8): ([]u8)? {
     if (std.mem.startsWith(u8, raw_name, "git/")) {
-        return alloc.dupe(u8, raw_name) catch null;
+        return unsafe { alloc.dupe(u8, raw_name) } catch null;
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "git/") catch return null;
-    out.appendSlice(alloc, raw_name) catch return null;
-    return out.toOwnedSlice(alloc) catch null;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("git/") catch return null;
+    out.appendSlice(raw_name) catch return null;
+    return out.toOwnedSlice() catch null;
 }
 
 /// Internal helper to send a flush packet on a persistent `GitConnection`.

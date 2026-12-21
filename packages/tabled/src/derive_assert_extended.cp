@@ -3,6 +3,8 @@
 // Ported from `tabled/src/{assert/mod.rs, derive/display/mod.rs, macros/col.rs, macros/row.rs}`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     AlignmentHorizontal,
     getLineWidth,
@@ -77,16 +79,15 @@ pub fn displayBinary(alloc: std.mem.Allocator, value: u64): ![]u8 {
 
 /// Formats a list of strings as a bulleted multi-line cell (`• item`).
 pub fn displayBullets(alloc: std.mem.Allocator, items: []const []const u8, bullet: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < items.len) {
         defer i += 1;
-        if (i > 0) try out.append(alloc, '\n');
-        try out.appendSlice(alloc, bullet);
-        try out.appendSlice(alloc, items[i]);
+        if (i > 0) try out.appendByte('\n');
+        try out.appendSlice(bullet);
+        try out.appendSlice(items[i]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Formats a string truncated to `max_w` with `suffix` (e.g. `"..."`).
@@ -151,9 +152,9 @@ pub struct TableAssert {
     /// Compares `actual` and `expected` after stripping all ANSI escape sequences.
     pub static fn strippedEq(alloc: std.mem.Allocator, actual: []const u8, expected: []const u8): !void {
         const sa = try stripAnsiAlloc(alloc, actual);
-        defer alloc.free(sa);
+        defer { unsafe { alloc.free(sa); } }
         const se = try stripAnsiAlloc(alloc, expected);
-        defer alloc.free(se);
+        defer { unsafe { alloc.free(se); } }
         if (!std.mem.eql(u8, sa, se)) {
             return error.TableStrippedMismatch;
         }
@@ -172,12 +173,12 @@ pub struct TableAssert {
 pub struct GridComposer {
     /// Places `blocks` side-by-side with `gap` spaces between them, padding shorter blocks to match max height.
     pub static fn horizontal(alloc: std.mem.Allocator, blocks: []const []const u8, gap: usize): ![]u8 {
-        if (blocks.len == 0) return try alloc.dupe(u8, "");
+        if (blocks.len == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let widths = try alloc.alloc(usize, blocks.len);
-        defer alloc.free(widths);
-        let heights = try alloc.alloc(usize, blocks.len);
-        defer alloc.free(heights);
+        let widths = try unsafe { alloc.alloc(usize, blocks.len) };
+        defer { unsafe { alloc.free(widths); } }
+        let heights = try unsafe { alloc.alloc(usize, blocks.len) };
+        defer { unsafe { alloc.free(heights); } }
 
         let max_h: usize = 0;
         let i: usize = 0;
@@ -221,7 +222,7 @@ pub struct GridComposer {
         gap: usize,
         align_h: AlignmentHorizontal,
     ): ![]u8 {
-        if (blocks.len == 0) return try alloc.dupe(u8, "");
+        if (blocks.len == 0) return try unsafe { alloc.dupe(u8, "") };
 
         let max_w: usize = 0;
         for (b of blocks) {

@@ -133,12 +133,12 @@ fn renderCloseTag(alloc: std.mem.Allocator, elem: *const DomNode): ([]u8) ! Html
 
 fn formatInlineTag(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder): void ! HtmlToTextError {
     const open_s = try renderOpenTag(ctx.alloc, elem);
-    defer ctx.alloc.free(open_s);
+    defer { unsafe { ctx.alloc.free(open_s); } }
     try builder.addInline(open_s, true);
     if (!isVoidElement(elem.name)) {
         try walkChildren(ctx, elem.children.items, builder);
         const close_s = try renderCloseTag(ctx.alloc, elem);
-        defer ctx.alloc.free(close_s);
+        defer { unsafe { ctx.alloc.free(close_s); } }
         try builder.addInline(close_s, true);
     }
 }
@@ -157,12 +157,12 @@ fn serializeHtml(alloc: std.mem.Allocator, node: *const DomNode, out: *std.Array
         try out.appendSlice(alloc, node.data);
     } else if (node.kind == DomNodeKind.element) {
         const open_s = try renderOpenTag(alloc, node);
-        defer alloc.free(open_s);
+        defer { unsafe { alloc.free(open_s); } }
         try out.appendSlice(alloc, open_s);
         if (!isVoidElement(node.name)) {
             for (c of node.children.items) try serializeHtml(alloc, c, out);
             const close_s = try renderCloseTag(alloc, node);
-            defer alloc.free(close_s);
+            defer { unsafe { alloc.free(close_s); } }
             try out.appendSlice(alloc, close_s);
         }
     }
@@ -187,8 +187,8 @@ fn formatBlockHtml(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder
 fn formatHorizontalLine(ctx: *WalkContext, builder: *BlockTextBuilder, fopts: FormatOptions): void ! HtmlToTextError {
     const len = fopts.line_length orelse (ctx.options.wordwrap orelse 40);
     const actual_len = if (len == 0) @as(usize, 40) else len;
-    let line = try ctx.alloc.alloc(u8, actual_len);
-    defer ctx.alloc.free(line);
+    let line = try unsafe { ctx.alloc.alloc(u8, actual_len) };
+    defer { unsafe { ctx.alloc.free(line); } }
     @memset(line, '-');
     try builder.openBlock(BlockOpenOpts {
         leading_line_breaks: fopts.leading_line_breaks,
@@ -244,7 +244,7 @@ fn formatImage(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder, fo
     if (src := src_opt) {
         if (src.len > 0) {
             const rewritten = try rewritePath(ctx.alloc, src, fopts.base_url);
-            defer ctx.alloc.free(rewritten);
+            defer { unsafe { ctx.alloc.free(rewritten); } }
             const bracketed = try withBrackets(
                 ctx.alloc,
                 rewritten,
@@ -252,7 +252,7 @@ fn formatImage(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder, fo
                 fopts.link_bracket_left,
                 fopts.link_bracket_right,
             );
-            defer ctx.alloc.free(bracketed);
+            defer { unsafe { ctx.alloc.free(bracketed); } }
             if (alt.len > 0) try builder.addInline(" ", false);
             try builder.addInline(bracketed, true);
         }
@@ -283,14 +283,14 @@ fn formatAnchor(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder, f
         const clean_txt = std.mem.trim(u8, child_txt.items, " \t\r\n");
         if (fopts.hide_link_href_if_same_as_text && std.mem.eql(u8, clean_txt, addr)) return;
         const bracketed = try withBrackets(ctx.alloc, addr, fopts.use_link_brackets, fopts.link_bracket_left, fopts.link_bracket_right);
-        defer ctx.alloc.free(bracketed);
+        defer { unsafe { ctx.alloc.free(bracketed); } }
         if (clean_txt.len > 0) try builder.addInline(" ", false);
         try builder.addInline(bracketed, true);
         return;
     }
 
     const rewritten = try rewritePath(ctx.alloc, trimmed, fopts.base_url);
-    defer ctx.alloc.free(rewritten);
+    defer { unsafe { ctx.alloc.free(rewritten); } }
 
     let child_txt: std.ArrayListUnmanaged(u8) = .empty;
     defer child_txt.deinit(ctx.alloc);
@@ -307,7 +307,7 @@ fn formatAnchor(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuilder, f
         fopts.link_bracket_left,
         fopts.link_bracket_right,
     );
-    defer ctx.alloc.free(bracketed);
+    defer { unsafe { ctx.alloc.free(bracketed); } }
     if (clean_txt.len > 0) try builder.addInline(" ", false);
     try builder.addInline(bracketed, true);
 }
@@ -335,24 +335,24 @@ fn formatUnorderedList(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBui
 fn formatOrderedMarker(alloc: std.mem.Allocator, ol_type: []const u8, index: usize): ([]u8) ! HtmlToTextError {
     if (std.mem.eql(u8, ol_type, "a")) {
         const s = try numberToLetterSequence(alloc, index, 'a', 26);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return std.fmt.allocPrint(alloc, " {s}. ", .{ s });
     }
     if (std.mem.eql(u8, ol_type, "A")) {
         const s = try numberToLetterSequence(alloc, index, 'A', 26);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return std.fmt.allocPrint(alloc, " {s}. ", .{ s });
     }
     if (std.mem.eql(u8, ol_type, "i")) {
         const r = try numberToRoman(alloc, index);
-        defer alloc.free(r);
+        defer { unsafe { alloc.free(r); } }
         const low = try asciiLower(alloc, r);
-        defer alloc.free(low);
+        defer { unsafe { alloc.free(low); } }
         return std.fmt.allocPrint(alloc, " {s}. ", .{ low });
     }
     if (std.mem.eql(u8, ol_type, "I")) {
         const r = try numberToRoman(alloc, index);
-        defer alloc.free(r);
+        defer { unsafe { alloc.free(r); } }
         return std.fmt.allocPrint(alloc, " {s}. ", .{ r });
     }
     return std.fmt.allocPrint(alloc, " {d}. ", .{ index });
@@ -371,7 +371,7 @@ fn formatOrderedList(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuild
     while (m_idx < li_count) {
         const m_str = try formatOrderedMarker(ctx.alloc, ol_type, start_idx + m_idx);
         if (m_str.len > max_pref) max_pref = m_str.len;
-        ctx.alloc.free(m_str);
+        unsafe { ctx.alloc.free(m_str); }
         m_idx += 1;
     }
 
@@ -385,7 +385,7 @@ fn formatOrderedList(ctx: *WalkContext, elem: *DomNode, builder: *BlockTextBuild
     for (child of elem.children.items) {
         if (child.kind == DomNodeKind.element && eqlIgnoreCase(child.name, "li")) {
             const marker = try formatOrderedMarker(ctx.alloc, ol_type, idx);
-            defer ctx.alloc.free(marker);
+            defer { unsafe { ctx.alloc.free(marker); } }
             try builder.openListItem(marker);
             try walkChildren(ctx, child.children.items, builder);
             try builder.closeListItem();

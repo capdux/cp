@@ -1,5 +1,7 @@
 // dlopen2::symbor — Complete SymBor pointer/reference/option/API/container types
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { DlopenError } from "./err.cp";
 import { RawLibrary } from "./raw.cp";
 
@@ -229,8 +231,8 @@ pub struct BoundSymbol {
     pub resolved: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.field_name);
-        allocator.free(_.symbol_name);
+        unsafe { allocator.free(_.field_name); }
+        unsafe { allocator.free(_.symbol_name); }
     }
 
     pub fn isNonNull(): bool {
@@ -252,11 +254,11 @@ pub struct SymBorApiTable {
     pub lib_path: []u8,
 
     pub static fn load(allocator: std.mem.Allocator, lib: *const RawLibrary, lib_path: []const u8, specs: []const SymBorFieldSpec): !SymBorApiTable {
-        let entries: std.ArrayList(BoundSymbol) = .empty;
+        let entries = ManagedVec<BoundSymbol>.init(allocator);
         errdefer {
             let i: usize = 0;
             while (i < entries.items.len) : (i += 1) entries.items[i].deinit(allocator);
-            entries.deinit(allocator);
+            entries.deinit();
         }
 
         for (spec of specs) {
@@ -270,26 +272,26 @@ pub struct SymBorApiTable {
                 break :blk res;
             };
             if (!found_ok) {
-                try entries.append(allocator, .{
-                    .field_name = try allocator.dupe(u8, spec.field_name),
-                    .symbol_name = try allocator.dupe(u8, spec.symbol_name),
+                try entries.push(.{
+                    .field_name = try unsafe { allocator.dupe(u8, spec.field_name) },
+                    .symbol_name = try unsafe { allocator.dupe(u8, spec.symbol_name) },
                     .address = null,
                     .optional = true,
                     .resolved = false,
                 });
             } else if (raw_opt == null and !spec.nullable) {
                 if (!spec.optional) return DlopenError.NullSymbol;
-                try entries.append(allocator, .{
-                    .field_name = try allocator.dupe(u8, spec.field_name),
-                    .symbol_name = try allocator.dupe(u8, spec.symbol_name),
+                try entries.push(.{
+                    .field_name = try unsafe { allocator.dupe(u8, spec.field_name) },
+                    .symbol_name = try unsafe { allocator.dupe(u8, spec.symbol_name) },
                     .address = null,
                     .optional = spec.optional,
                     .resolved = false,
                 });
             } else {
-                try entries.append(allocator, .{
-                    .field_name = try allocator.dupe(u8, spec.field_name),
-                    .symbol_name = try allocator.dupe(u8, spec.symbol_name),
+                try entries.push(.{
+                    .field_name = try unsafe { allocator.dupe(u8, spec.field_name) },
+                    .symbol_name = try unsafe { allocator.dupe(u8, spec.symbol_name) },
                     .address = raw_opt,
                     .optional = spec.optional,
                     .resolved = true,
@@ -299,7 +301,7 @@ pub struct SymBorApiTable {
 
         return .{
             .entries = entries,
-            .lib_path = try allocator.dupe(u8, lib_path),
+            .lib_path = try unsafe { allocator.dupe(u8, lib_path) },
         };
     }
 
@@ -343,7 +345,7 @@ pub struct SymBorApiTable {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) _.entries.items[i].deinit(allocator);
         _.entries.deinit(allocator);
-        allocator.free(_.lib_path);
+        unsafe { allocator.free(_.lib_path); }
     }
 }
 

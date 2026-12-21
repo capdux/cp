@@ -178,8 +178,8 @@ pub struct StringContext {
 
     /// Creates a standalone `StringContext` without an underlying error.
     pub static fn new(alloc: std.mem.Allocator, ctx_msg: []const u8): !StringContext {
-        const dup = try alloc.dupe(u8, ctx_msg);
-        errdefer alloc.free(dup);
+        const dup = try unsafe { alloc.dupe(u8, ctx_msg) };
+        errdefer { unsafe { alloc.free(dup); } }
         const bt = try Backtrace.new(alloc);
         return StringContext {
             context_msg: dup,
@@ -194,7 +194,7 @@ pub struct StringContext {
         cause_node: *FailNode,
         fallback_bt: Backtrace,
     ): !StringContext {
-        const dup = try alloc.dupe(u8, ctx_msg);
+        const dup = try unsafe { alloc.dupe(u8, ctx_msg) };
         return StringContext {
             context_msg: dup,
             failure: ContextFailure.fromCause(cause_node, fallback_bt),
@@ -209,7 +209,7 @@ pub struct StringContext {
     /// Maps the context message using an allocator-aware transform function.
     pub fn map(*_, alloc: std.mem.Allocator, op: fn (std.mem.Allocator, []const u8) anyerror![]u8): !StringContext {
         const new_msg = try op(alloc, _.context_msg);
-        if (_.context_msg.len > 0) alloc.free(_.context_msg);
+        if (_.context_msg.len > 0) unsafe { alloc.free(_.context_msg); }
         _.context_msg = _.context_msg[0..0];
         const moved_failure = _.failure;
         _.failure = ContextFailure.fromBacktrace(Backtrace.none());
@@ -250,7 +250,7 @@ pub struct StringContext {
     /// Converts this `StringContext` into a heap-owned `FailNode` (cloning its message and cause).
     pub fn toFailNode(alloc: std.mem.Allocator): !*FailNode {
         const dbg = try _.formatDebug(alloc);
-        defer alloc.free(dbg);
+        defer { unsafe { alloc.free(dbg); } }
         const nm = _.name();
 
         if (c := _.failure.asCause()) {
@@ -284,7 +284,7 @@ pub struct StringContext {
 
     /// Display formatting prints only the user-facing context string.
     pub fn formatDisplay(alloc: std.mem.Allocator): ![]u8 {
-        return try alloc.dupe(u8, _.context_msg);
+        return try unsafe { alloc.dupe(u8, _.context_msg) };
     }
 
     /// Debug formatting prints the underlying failure/backtrace followed by `\n\n` and the context.
@@ -303,8 +303,8 @@ pub struct StringContext {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !StringContext {
-        const msg_copy = try alloc.dupe(u8, _.context_msg);
-        errdefer alloc.free(msg_copy);
+        const msg_copy = try unsafe { alloc.dupe(u8, _.context_msg) };
+        errdefer { unsafe { alloc.free(msg_copy); } }
         const fail_copy = try _.failure.clone(alloc);
         return StringContext {
             context_msg: msg_copy,
@@ -313,7 +313,7 @@ pub struct StringContext {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.context_msg.len > 0) alloc.free(_.context_msg);
+        if (_.context_msg.len > 0) unsafe { alloc.free(_.context_msg); }
         _.context_msg = _.context_msg[0..0];
         _.failure.deinit(alloc);
     }

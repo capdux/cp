@@ -2,6 +2,8 @@
 // Performs real directory-confined open, create, stat, symlink, rename, remove, readDir, and copy
 // using `std.Io.Dir` / `std.posix` while strictly enforcing beneath-root confinement and symlink checks.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { AmbientAuthority, CapabilityRights } from "./ambient_authority.cp";
 import { CapIoError } from "./errors.cp";
 import {
@@ -244,7 +246,7 @@ pub struct CapFileHandle {
     }
 
     pub fn readAll(*_, allocator: std.mem.Allocator, max_bytes: usize): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty; errdefer out.deinit(allocator); let tmp: [4096]u8 = undefined; while (true) { const n = try _.read(&tmp); if (n == 0) break; if (out.items.len + n > max_bytes) return CapIoError.IoFailure; try out.appendSlice(allocator, tmp[0..n]); } return out.toOwnedSlice(allocator);
+        let out = OwnedBytes.init(allocator); errdefer out.deinit(); let tmp: [4096]u8 = undefined; while (true) { const n = try _.read(&tmp); if (n == 0) break; if (out.items.len + n > max_bytes) return CapIoError.IoFailure; try out.appendSlice(tmp[0..n]); } return out.toOwnedSlice();
     }
 
     pub fn write(*_, data: []const u8): usize! {
@@ -341,13 +343,13 @@ pub fn resolvePathBeneathDir(
             },
             .inspect => |info| {
                 const cur_dir_rel = try resolver.currentRelPath(allocator);
-                defer allocator.free(cur_dir_rel);
+                defer { unsafe { allocator.free(cur_dir_rel); } }
 
                 const candidate_rel = if (std.mem.eql(u8, cur_dir_rel, "."))
-                    try allocator.dupe(u8, info.name)
+                    try unsafe { allocator.dupe(u8, info.name) }
                 else
                     try std.fmt.allocPrint(allocator, "{s}/{s}", .{ cur_dir_rel, info.name });
-                defer allocator.free(candidate_rel);
+                defer { unsafe { allocator.free(candidate_rel); } }
 
                 if (info.follow_symlink) {
                     // Check if candidate is a symlink using lstat (`AT.SYMLINK_NOFOLLOW`).
@@ -355,7 +357,7 @@ pub fn resolvePathBeneathDir(
                     if (st := st_opt) {
                         const ft = FileType.fromPosixMode(@intCast(st.mode));
                         if (ft.isSymlink()) {
-                            allocator.free(info.name);
+                            unsafe { allocator.free(info.name); }
                             const target = posixReadlinkat(start_dir.fd(), candidate_rel, &link_buf) catch |e| {
                                 return mapZigFsError(e);
                             };
@@ -392,7 +394,7 @@ pub fn openBeneath(
     }
 
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, opts.follow);
-    defer allocator.free(resolved);
+    defer { unsafe { allocator.free(resolved); } }
 
     const oflags = try computeOFlags(opts);
     const posix_flags: std.posix.O = @bitCast(oflags.rawBits());
@@ -413,7 +415,7 @@ pub fn openDirBeneath(
     rel_path: []const u8,
 ): CapDirHandle! {
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .yes);
-    defer allocator.free(resolved);
+    defer { unsafe { allocator.free(resolved); } }
 
     const d = start_dir.dir.openDir(getIo(), resolved, .{ .iterate = true }) catch |e| return mapZigFsError(e);
     return CapDirHandle.fromStdDir(d, start_dir.rights);
@@ -433,13 +435,13 @@ pub fn createDirBeneath(
     defer target.deinit();
 
     const parent_resolved = try resolvePathBeneathDir(allocator, start_dir, target.parentRel(), .yes);
-    defer allocator.free(parent_resolved);
+    defer { unsafe { allocator.free(parent_resolved); } }
 
     const full_rel = if (std.mem.eql(u8, parent_resolved, "."))
-        try allocator.dupe(u8, target.baseName())
+        try unsafe { allocator.dupe(u8, target.baseName()) }
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent_resolved, target.baseName() });
-    defer allocator.free(full_rel);
+    defer { unsafe { allocator.free(full_rel); } }
 
     try posixMkdirat(start_dir.fd(), full_rel, @intCast(opts.unixMode()));
 }
@@ -457,13 +459,13 @@ pub fn removeDirBeneath(
     defer target.deinit();
 
     const parent_resolved = try resolvePathBeneathDir(allocator, start_dir, target.parentRel(), .yes);
-    defer allocator.free(parent_resolved);
+    defer { unsafe { allocator.free(parent_resolved); } }
 
     const full_rel = if (std.mem.eql(u8, parent_resolved, "."))
-        try allocator.dupe(u8, target.baseName())
+        try unsafe { allocator.dupe(u8, target.baseName()) }
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent_resolved, target.baseName() });
-    defer allocator.free(full_rel);
+    defer { unsafe { allocator.free(full_rel); } }
 
     try posixUnlinkat(start_dir.fd(), full_rel, std.posix.AT.REMOVEDIR);
 }
@@ -481,13 +483,13 @@ pub fn removeFileBeneath(
     defer target.deinit();
 
     const parent_resolved = try resolvePathBeneathDir(allocator, start_dir, target.parentRel(), .yes);
-    defer allocator.free(parent_resolved);
+    defer { unsafe { allocator.free(parent_resolved); } }
 
     const full_rel = if (std.mem.eql(u8, parent_resolved, "."))
-        try allocator.dupe(u8, target.baseName())
+        try unsafe { allocator.dupe(u8, target.baseName()) }
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent_resolved, target.baseName() });
-    defer allocator.free(full_rel);
+    defer { unsafe { allocator.free(full_rel); } }
 
     try posixUnlinkat(start_dir.fd(), full_rel, 0);
 }
@@ -509,21 +511,21 @@ pub fn renameBeneath(
     defer new_t.deinit();
 
     const old_p = try resolvePathBeneathDir(allocator, old_dir, old_t.parentRel(), .yes);
-    defer allocator.free(old_p);
+    defer { unsafe { allocator.free(old_p); } }
     const new_p = try resolvePathBeneathDir(allocator, new_dir, new_t.parentRel(), .yes);
-    defer allocator.free(new_p);
+    defer { unsafe { allocator.free(new_p); } }
 
     const old_full = if (std.mem.eql(u8, old_p, "."))
-        try allocator.dupe(u8, old_t.baseName())
+        try unsafe { allocator.dupe(u8, old_t.baseName()) }
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ old_p, old_t.baseName() });
-    defer allocator.free(old_full);
+    defer { unsafe { allocator.free(old_full); } }
 
     const new_full = if (std.mem.eql(u8, new_p, "."))
-        try allocator.dupe(u8, new_t.baseName())
+        try unsafe { allocator.dupe(u8, new_t.baseName()) }
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ new_p, new_t.baseName() });
-    defer allocator.free(new_full);
+    defer { unsafe { allocator.free(new_full); } }
 
     try posixRenameat(old_dir.fd(), old_full, new_dir.fd(), new_full);
 }
@@ -545,13 +547,13 @@ pub fn symlinkBeneath(
     defer target.deinit();
 
     const parent_resolved = try resolvePathBeneathDir(allocator, start_dir, target.parentRel(), .yes);
-    defer allocator.free(parent_resolved);
+    defer { unsafe { allocator.free(parent_resolved); } }
 
     const full_rel = if (std.mem.eql(u8, parent_resolved, "."))
-        try allocator.dupe(u8, target.baseName())
+        try unsafe { allocator.dupe(u8, target.baseName()) }
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent_resolved, target.baseName() });
-    defer allocator.free(full_rel);
+    defer { unsafe { allocator.free(full_rel); } }
 
     try posixSymlinkat(original, start_dir.fd(), full_rel);
 }
@@ -564,14 +566,14 @@ pub fn readLinkBeneath(
     allow_escape_target: bool,
 ): ([]u8)! {
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .no);
-    defer allocator.free(resolved);
+    defer { unsafe { allocator.free(resolved); } }
 
     let buf: [4096]u8 = undefined;
     const target = try posixReadlinkat(start_dir.fd(), resolved, &buf);
     if (!allow_escape_target && isAbsolutePath(target)) {
         return CapIoError.EscapeAttempt;
     }
-    return allocator.dupe(u8, target);
+    return unsafe { allocator.dupe(u8, target) };
 }
 
 /// Create a hard link from `old_dir/old_path` to `new_dir/new_path`.
@@ -586,17 +588,17 @@ pub fn hardLinkBeneath(
         return CapIoError.PermissionDenied;
     }
     const old_res = try resolvePathBeneathDir(allocator, old_dir, old_path, .no);
-    defer allocator.free(old_res);
+    defer { unsafe { allocator.free(old_res); } }
 
     let new_t = try prepareParentOp(allocator, new_path);
     defer new_t.deinit();
     const new_p = try resolvePathBeneathDir(allocator, new_dir, new_t.parentRel(), .yes);
-    defer allocator.free(new_p);
+    defer { unsafe { allocator.free(new_p); } }
     const new_full = if (std.mem.eql(u8, new_p, "."))
-        try allocator.dupe(u8, new_t.baseName())
+        try unsafe { allocator.dupe(u8, new_t.baseName()) }
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ new_p, new_t.baseName() });
-    defer allocator.free(new_full);
+    defer { unsafe { allocator.free(new_full); } }
 
     try posixLinkat(old_dir.fd(), old_res, new_dir.fd(), new_full, 0);
 }
@@ -612,7 +614,7 @@ pub fn statBeneath(
         return CapIoError.PermissionDenied;
     }
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, follow);
-    defer allocator.free(resolved);
+    defer { unsafe { allocator.free(resolved); } }
 
     const flags: u32 = if (follow.shouldFollow()) 0 else std.posix.AT.SYMLINK_NOFOLLOW;
     const st = try posixFstatat(start_dir.fd(), resolved, flags);
@@ -630,7 +632,7 @@ pub fn setPermissionsBeneath(
         return CapIoError.PermissionDenied;
     }
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .yes);
-    defer allocator.free(resolved);
+    defer { unsafe { allocator.free(resolved); } }
 
     try posixFchmodat(start_dir.fd(), resolved, @intCast(perms.unixMode()), 0);
 }
@@ -675,7 +677,7 @@ pub fn canonicalizeBeneath(
     rel_path: []const u8,
 ): ([]u8)! {
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .yes);
-    errdefer allocator.free(resolved);
+    errdefer { unsafe { allocator.free(resolved); } }
     // Verify the resolved target actually exists.
     * = try posixFstatat(start_dir.fd(), resolved, 0);
     return resolved;
@@ -716,7 +718,7 @@ pub fn removeDirAllBeneath(
         return CapIoError.PermissionDenied;
     }
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .no);
-    defer allocator.free(resolved);
+    defer { unsafe { allocator.free(resolved); } }
     if (std.mem.eql(u8, resolved, ".")) {
         return CapIoError.InvalidInput;
     }
@@ -734,7 +736,7 @@ pub fn createDirAllBeneath(
         return CapIoError.PermissionDenied;
     }
     const resolved = try resolvePathBeneathDir(allocator, start_dir, rel_path, .yes);
-    defer allocator.free(resolved);
+    defer { unsafe { allocator.free(resolved); } }
     if (std.mem.eql(u8, resolved, ".")) {
         return;
     }

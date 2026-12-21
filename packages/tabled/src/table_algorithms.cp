@@ -2,6 +2,8 @@
 // serializers & parsers, and ANSI-highlighted TableDiff.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import { Entity, Position } from "../../papergrid/src/index.cp";
 import { Builder } from "./builder.cp";
@@ -236,50 +238,49 @@ pub struct SummaryRow {
         if (n_cols == 0) return;
         const start_row: usize = if (skip_header) 1 else 0;
 
-        let owned: std.ArrayList([]u8) = .empty;
+        let owned = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of owned.items) alloc.free(s);
-            owned.deinit(alloc);
+            for (s of owned.items) unsafe { alloc.free(s); }
+            owned.deinit();
         }
-        let slices: std.ArrayList([]const u8) = .empty;
-        defer slices.deinit(alloc);
+        let slices = ManagedVec<[]const u8>.init(alloc);
 
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
             const op: AggregateOp = if (c < ops.len) ops[c] else .None;
             switch (op) {
-                .None => try slices.append(alloc, ""),
-                .Label => try slices.append(alloc, label),
+                .None => try slices.push(""),
+                .Label => try slices.push(label),
                 .Count => {
                     const stats = ColumnStats.compute(&table.records, c, start_row);
                     const s = try std.fmt.allocPrint(alloc, "{d}", .{ stats.count });
-                    try owned.append(alloc, s);
-                    try slices.append(alloc, s);
+                    try owned.push(s);
+                    try slices.push(s);
                 },
                 .Sum => {
                     const stats = ColumnStats.compute(&table.records, c, start_row);
                     const s = try std.fmt.allocPrint(alloc, "{d:.2}", .{ stats.sum });
-                    try owned.append(alloc, s);
-                    try slices.append(alloc, s);
+                    try owned.push(s);
+                    try slices.push(s);
                 },
                 .Avg => {
                     const stats = ColumnStats.compute(&table.records, c, start_row);
                     const s = try std.fmt.allocPrint(alloc, "{d:.2}", .{ stats.avg() });
-                    try owned.append(alloc, s);
-                    try slices.append(alloc, s);
+                    try owned.push(s);
+                    try slices.push(s);
                 },
                 .Min => {
                     const stats = ColumnStats.compute(&table.records, c, start_row);
                     const s = try std.fmt.allocPrint(alloc, "{d:.2}", .{ stats.min });
-                    try owned.append(alloc, s);
-                    try slices.append(alloc, s);
+                    try owned.push(s);
+                    try slices.push(s);
                 },
                 .Max => {
                     const stats = ColumnStats.compute(&table.records, c, start_row);
                     const s = try std.fmt.allocPrint(alloc, "{d:.2}", .{ stats.max });
-                    try owned.append(alloc, s);
-                    try slices.append(alloc, s);
+                    try owned.push(s);
+                    try slices.push(s);
                 },
             }
         }
@@ -437,31 +438,29 @@ fn fromDelimited(alloc: std.mem.Allocator, input: []const u8, delim: u8): !Table
 
     let i: usize = 0;
     while (i < input.len) {
-        let row_owned: std.ArrayList([]u8) = .empty;
+        let row_owned = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of row_owned.items) alloc.free(s);
-            row_owned.deinit(alloc);
+            for (s of row_owned.items) unsafe { alloc.free(s); }
+            row_owned.deinit();
         }
-        let row_slices: std.ArrayList([]const u8) = .empty;
-        defer row_slices.deinit(alloc);
+        let row_slices = ManagedVec<[]const u8>.init(alloc);
 
         while (true) {
-            let field: std.ArrayList(u8) = .empty;
-            errdefer field.deinit(alloc);
+            let field = OwnedBytes.init(alloc);
 
             if (i < input.len && input[i] == '"') {
                 i += 1;
                 while (i < input.len) {
                     if (input[i] == '"') {
                         if (i + 1 < input.len && input[i + 1] == '"') {
-                            try field.append(alloc, '"');
+                            try field.appendByte('"');
                             i += 2;
                         } else {
                             i += 1;
                             break;
                         }
                     } else {
-                        try field.append(alloc, input[i]);
+                        try field.appendByte(input[i]);
                         i += 1;
                     }
                 }
@@ -581,13 +580,12 @@ pub struct TableDiff {
         let r: usize = 0;
         while (r < max_r) {
             defer r += 1;
-            let owned: std.ArrayList([]u8) = .empty;
+            let owned = ManagedVec<[]u8>.init(alloc);
             defer {
-                for (s of owned.items) alloc.free(s);
-                owned.deinit(alloc);
+                for (s of owned.items) unsafe { alloc.free(s); }
+                owned.deinit();
             }
-            let slices: std.ArrayList([]const u8) = .empty;
-            defer slices.deinit(alloc);
+            let slices = ManagedVec<[]const u8>.init(alloc);
 
             let c: usize = 0;
             while (c < max_c) {
@@ -596,11 +594,11 @@ pub struct TableDiff {
                 const lt = if (r < lhs.countRows() && c < lhs.countColumns()) lhs.records.getText(pos) else "";
                 const rt = if (r < rhs.countRows() && c < rhs.countColumns()) rhs.records.getText(pos) else "";
                 if (std.mem.eql(u8, lt, rt)) {
-                    try slices.append(alloc, lt);
+                    try slices.push(lt);
                 } else {
                     const combined = try std.fmt.allocPrint(alloc, "{s} -> {s}", .{ lt, rt });
-                    try owned.append(alloc, combined);
-                    try slices.append(alloc, combined);
+                    try owned.push(combined);
+                    try slices.push(combined);
                     try Color.FG_YELLOW.applyEntity(alloc, &out.cfg, Entity.cell(r, c));
                 }
             }

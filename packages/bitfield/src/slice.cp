@@ -6,6 +6,8 @@ import { signExtendI64, signExtendI128 } from "./scalar.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Bit numbering order within each byte of a slice-backed bitfield.
 pub enum BitOrder {
     /// Bit 0 is the least-significant bit of byte 0 (`bitfield! { struct X([u8]); }`).
@@ -301,28 +303,27 @@ pub fn formatBitfieldDebug(
     view: BitFieldSlice,
     fields: []const FieldSpec,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, struct_name);
-    try out.appendSlice(alloc, " { ");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(struct_name);
+    try out.appendSlice(" { ");
     let num_buf: [64]u8 = undefined;
     let i: usize = 0;
     while (i < fields.len) {
-        if (i > 0) try out.appendSlice(alloc, ", ");
+        if (i > 0) try out.appendSlice(", ");
         const spec = fields[i];
-        try out.appendSlice(alloc, spec.name);
-        try out.appendSlice(alloc, ": ");
+        try out.appendSlice(spec.name);
+        try out.appendSlice(": ");
         if (spec.signed) {
             const sv = view.getFieldSigned(spec);
             const s = try std.fmt.bufPrint(num_buf[0..], "{d}", .{sv});
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         } else {
             const uv = view.getField(spec);
             const s = try std.fmt.bufPrint(num_buf[0..], "{d}", .{uv});
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
         i += 1;
     }
-    try out.appendSlice(alloc, " }");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice(" }");
+    return out.toOwnedSlice();
 }

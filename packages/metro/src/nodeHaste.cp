@@ -104,7 +104,7 @@ pub fn parsePackageJson(
     pkg_json_path: []const u8,
     content: []const u8,
 ): !PackageMetadata {
-    let meta = PackageMetadata.init(try allocator.dupe(u8, pkg_json_path));
+    let meta = PackageMetadata.init(try unsafe { allocator.dupe(u8, pkg_json_path) });
     errdefer meta.deinit(allocator);
 
     let parsed = std.json.parseFromSlice(std.json.Value, allocator, content, .{}) catch {
@@ -118,25 +118,25 @@ pub fn parsePackageJson(
     const obj = parsed.value.object;
 
     if (v := obj.get("name")) {
-        if (v == .string) { meta.name = try allocator.dupe(u8, v.string); }
+        if (v == .string) { meta.name = try unsafe { allocator.dupe(u8, v.string) }; }
     }
     if (v := obj.get("main")) {
-        if (v == .string && v.string.len > 0) { meta.main = try allocator.dupe(u8, v.string); }
+        if (v == .string && v.string.len > 0) { meta.main = try unsafe { allocator.dupe(u8, v.string) }; }
     }
     if (v := obj.get("module")) {
-        if (v == .string && v.string.len > 0) { meta.module_entry = try allocator.dupe(u8, v.string); }
+        if (v == .string && v.string.len > 0) { meta.module_entry = try unsafe { allocator.dupe(u8, v.string) }; }
     }
     if (v := obj.get("react-native")) {
         if (v == .string && v.string.len > 0) {
-            meta.react_native_entry = try allocator.dupe(u8, v.string);
+            meta.react_native_entry = try unsafe { allocator.dupe(u8, v.string) };
         } else if (v == .object) {
             let it = v.object.iterator();
             while (entry := it.next()) {
-                const k = try allocator.dupe(u8, entry.key_ptr.*);
+                const k = try unsafe { allocator.dupe(u8, entry.key_ptr.*) };
                 if (entry.value_ptr.* == .string) {
                     try meta.redirects.append(allocator, PackageRedirect{
                         from: k,
-                        to: try allocator.dupe(u8, entry.value_ptr.*.string),
+                        to: try unsafe { allocator.dupe(u8, entry.value_ptr.*.string) },
                     });
                 } else if (entry.value_ptr.* == .bool && !entry.value_ptr.*.bool) {
                     try meta.redirects.append(allocator, PackageRedirect{ from: k, to: null });
@@ -146,15 +146,15 @@ pub fn parsePackageJson(
     }
     if (v := obj.get("browser")) {
         if (v == .string && v.string.len > 0) {
-            meta.browser_entry = try allocator.dupe(u8, v.string);
+            meta.browser_entry = try unsafe { allocator.dupe(u8, v.string) };
         } else if (v == .object) {
             let it = v.object.iterator();
             while (entry := it.next()) {
-                const k = try allocator.dupe(u8, entry.key_ptr.*);
+                const k = try unsafe { allocator.dupe(u8, entry.key_ptr.*) };
                 if (entry.value_ptr.* == .string) {
                     try meta.redirects.append(allocator, PackageRedirect{
                         from: k,
-                        to: try allocator.dupe(u8, entry.value_ptr.*.string),
+                        to: try unsafe { allocator.dupe(u8, entry.value_ptr.*.string) },
                     });
                 } else if (entry.value_ptr.* == .bool && !entry.value_ptr.*.bool) {
                     try meta.redirects.append(allocator, PackageRedirect{ from: k, to: null });
@@ -211,10 +211,10 @@ pub struct PackageCache {
             const slash = std.mem.lastIndexOfScalar(u8, dir, '/') ?? break;
             const parent = if (slash == 0) "/" else dir[0..slash];
             const candidate = if (strEq(parent, "/"))
-                try allocator.dupe(u8, "/package.json")
+                try unsafe { allocator.dupe(u8, "/package.json") }
             else
                 try std.fmt.allocPrint(allocator, "{s}/package.json", .{parent});
-            defer allocator.free(candidate);
+            defer { unsafe { allocator.free(candidate); } }
             if (pkg := _.packages.get(candidate)) {
                 return pkg;
             }
@@ -250,7 +250,7 @@ pub struct UnableToResolveInfo {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.message.len > 0) {
-            allocator.free(_.message);
+            unsafe { allocator.free(_.message); }
             _.message = &.{};
         }
     }
@@ -332,7 +332,7 @@ pub struct DependencyGraph {
 
         try _.files.put(allocator, abs_path, VirtualFileRecord{
             path: abs_path,
-            content: try allocator.dupe(u8, content),
+            content: try unsafe { allocator.dupe(u8, content) },
             sha1: sha1_hex,
             haste_name: haste_id,
         });
@@ -351,7 +351,7 @@ pub struct DependencyGraph {
     /// Remove a file from the DependencyGraph.
     pub fn removeFile(*_, allocator: std.mem.Allocator, raw_path: []const u8): !bool {
         const abs_path = try cleanPosixPath(allocator, raw_path);
-        defer allocator.free(abs_path);
+        defer { unsafe { allocator.free(abs_path); } }
 
         if (kv := _.files.fetchRemove(abs_path)) {
             if (hid := kv.value.haste_name) {
@@ -412,7 +412,7 @@ pub struct DependencyGraph {
     ): !([]u8)? {
         // 1. Exact path match
         if (_.files.contains(base_path)) {
-            return try allocator.dupe(u8, base_path);
+            return try unsafe { allocator.dupe(u8, base_path) };
         }
 
         // 2. Platform-specific extensions: `<base>.<platform>.<ext>`
@@ -420,14 +420,14 @@ pub struct DependencyGraph {
             for (ext of _.source_exts.items) {
                 const cand = try std.fmt.allocPrint(allocator, "{s}.{s}.{s}", .{ base_path, plat, ext });
                 if (_.files.contains(cand)) { return cand; }
-                allocator.free(cand);
+                unsafe { allocator.free(cand); }
             }
             // Also try `.native.<ext>` for ios/android
             if (strEq(plat, "ios") || strEq(plat, "android")) {
                 for (ext of _.source_exts.items) {
                     const cand = try std.fmt.allocPrint(allocator, "{s}.native.{s}", .{ base_path, ext });
                     if (_.files.contains(cand)) { return cand; }
-                    allocator.free(cand);
+                    unsafe { allocator.free(cand); }
                 }
             }
         }
@@ -436,7 +436,7 @@ pub struct DependencyGraph {
         for (ext of _.source_exts.items) {
             const cand = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ base_path, ext });
             if (_.files.contains(cand)) { return cand; }
-            allocator.free(cand);
+            unsafe { allocator.free(cand); }
         }
 
         // 4. Asset resolution (e.g., `logo.png` -> `logo@2x.png` or `logo.ios.png`)
@@ -447,13 +447,13 @@ pub struct DependencyGraph {
                 if (plat := platform) {
                     const p_cand = try std.fmt.allocPrint(allocator, "{s}.{s}.{s}", .{ stem, plat, ext });
                     if (_.files.contains(p_cand)) { return p_cand; }
-                    allocator.free(p_cand);
+                    unsafe { allocator.free(p_cand); }
                 }
                 const scales: [4][]const u8 = .{ "@1x", "@1.5x", "@2x", "@3x" };
                 for (sc of scales) {
                     const s_cand = try std.fmt.allocPrint(allocator, "{s}{s}.{s}", .{ stem, sc, ext });
                     if (_.files.contains(s_cand)) { return s_cand; }
-                    allocator.free(s_cand);
+                    unsafe { allocator.free(s_cand); }
                 }
             }
         }
@@ -469,24 +469,24 @@ pub struct DependencyGraph {
     ): !([]u8)? {
         const clean_dir = stripTrailingSlash(dir_path);
         const pkg_json_path = try std.fmt.allocPrint(allocator, "{s}/package.json", .{clean_dir});
-        defer allocator.free(pkg_json_path);
+        defer { unsafe { allocator.free(pkg_json_path); } }
 
         if (pkg := _.package_cache.getPackage(pkg_json_path)) {
             const main_entry = pkg.getMain(_.main_fields.items);
             const main_abs = try joinPosixPath(allocator, clean_dir, main_entry);
-            defer allocator.free(main_abs);
+            defer { unsafe { allocator.free(main_abs); } }
             if (hit := try _.tryResolveFileWithExts(allocator, main_abs, platform)) {
                 return hit;
             }
             const main_idx = try std.fmt.allocPrint(allocator, "{s}/index", .{stripTrailingSlash(main_abs)});
-            defer allocator.free(main_idx);
+            defer { unsafe { allocator.free(main_idx); } }
             if (hit := try _.tryResolveFileWithExts(allocator, main_idx, platform)) {
                 return hit;
             }
         }
 
         const idx_base = try std.fmt.allocPrint(allocator, "{s}/index", .{clean_dir});
-        defer allocator.free(idx_base);
+        defer { unsafe { allocator.free(idx_base); } }
         return try _.tryResolveFileWithExts(allocator, idx_base, platform);
     }
 
@@ -544,7 +544,7 @@ pub struct DependencyGraph {
                 from_dir = if (slash == 0) "/" else from_file[0..slash];
             }
             const target_base = try joinPosixPath(allocator, from_dir, specifier);
-            defer allocator.free(target_base);
+            defer { unsafe { allocator.free(target_base); } }
 
             if (hit := try _.tryResolveFileWithExts(allocator, target_base, platform)) {
                 return ResolutionResult{
@@ -579,7 +579,7 @@ pub struct DependencyGraph {
                 try std.fmt.allocPrint(allocator, "/node_modules/{s}", .{specifier})
             else
                 try std.fmt.allocPrint(allocator, "{s}/node_modules/{s}", .{ search_dir, specifier });
-            defer allocator.free(nm_base);
+            defer { unsafe { allocator.free(nm_base); } }
 
             if (hit := try _.tryResolveFileWithExts(allocator, nm_base, platform)) {
                 return ResolutionResult{
@@ -607,7 +607,7 @@ pub struct DependencyGraph {
         // 6. Extra `node_modules_paths`
         for (extra_nm of _.node_modules_paths.items) {
             const nm_base = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ stripTrailingSlash(extra_nm), specifier });
-            defer allocator.free(nm_base);
+            defer { unsafe { allocator.free(nm_base); } }
             if (hit := try _.tryResolveFileWithExts(allocator, nm_base, platform)) {
                 return ResolutionResult{ kind: ResolutionKind.SourceFile, file_path: hit };
             }
@@ -618,7 +618,7 @@ pub struct DependencyGraph {
 
         // 7. Fallback: relative to project_root (for Metro bundle URLs like `/index.bundle` -> `index`)
         const root_target = try joinPosixPath(allocator, _.project_root, specifier);
-        defer allocator.free(root_target);
+        defer { unsafe { allocator.free(root_target); } }
         if (hit := try _.tryResolveFileWithExts(allocator, root_target, platform)) {
             return ResolutionResult{
                 kind: if (_.isAssetFile(hit)) ResolutionKind.AssetFiles else ResolutionKind.SourceFile,

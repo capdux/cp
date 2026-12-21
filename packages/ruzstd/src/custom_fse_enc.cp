@@ -204,12 +204,12 @@ pub fn encodeSequencesAdaptive(
     }
 
     const n = sequences.len;
-    let ll_codes = try alloc.alloc(u8, n);
-    defer alloc.free(ll_codes);
-    let of_codes = try alloc.alloc(u8, n);
-    defer alloc.free(of_codes);
-    let ml_codes = try alloc.alloc(u8, n);
-    defer alloc.free(ml_codes);
+    let ll_codes = try unsafe { alloc.alloc(u8, n) };
+    defer { unsafe { alloc.free(ll_codes); } }
+    let of_codes = try unsafe { alloc.alloc(u8, n) };
+    defer { unsafe { alloc.free(of_codes); } }
+    let ml_codes = try unsafe { alloc.alloc(u8, n) };
+    defer { unsafe { alloc.free(ml_codes); } }
 
     let i: usize = 0;
     while (i < n) {

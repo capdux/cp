@@ -1,6 +1,8 @@
 // Source: npm/remove-accents@0.5.0 (https://github.com/tyxla/remove-accents, MIT) | Upstream LOC: 481 -> CP LOC: 518 (107.7%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct AccentEntry {
     pub accented: []const u8,
     pub plain: []const u8,
@@ -484,24 +486,23 @@ fn findMatch(slice: []const u8): AccentEntry? {
 }
 
 pub fn removeAccents(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] < 0x80 && (i + 1 >= input.len || input[i + 1] < 0x80)) {
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
             continue;
         }
         if (m := findMatch(input[i..])) {
-            try out.appendSlice(alloc, m.plain);
+            try out.appendSlice(m.plain);
             i += m.accented.len;
         } else {
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn remove(alloc: std.mem.Allocator, input: []const u8): ![]u8 { return removeAccents(alloc, input); }

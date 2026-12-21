@@ -5,6 +5,8 @@
 //  `src/handshake/refs/blocking_io.rs`, `src/handshake/refs/async_io.rs`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ObjectId } from "gix-hash";
 import { Update as ShallowUpdate } from "gix-shallow";
 import {
@@ -47,7 +49,7 @@ pub struct Ref {
 
     /// Construct a `Peeled` reference.
     pub static fn peeled(alloc: std.mem.Allocator, full_ref_name: []const u8, tag: ObjectId, object: ObjectId): Ref? {
-        const name_copy = alloc.dupe(u8, full_ref_name) catch return null;
+        const name_copy = unsafe { alloc.dupe(u8, full_ref_name) } catch return null;
         return Ref {
             kind: RefKind.Peeled,
             full_ref_name: name_copy,
@@ -59,7 +61,7 @@ pub struct Ref {
 
     /// Construct a `Direct` reference.
     pub static fn direct(alloc: std.mem.Allocator, full_ref_name: []const u8, object: ObjectId): Ref? {
-        const name_copy = alloc.dupe(u8, full_ref_name) catch return null;
+        const name_copy = unsafe { alloc.dupe(u8, full_ref_name) } catch return null;
         return Ref {
             kind: RefKind.Direct,
             full_ref_name: name_copy,
@@ -77,9 +79,9 @@ pub struct Ref {
         tag: ObjectId?,
         object: ObjectId,
     ): Ref? {
-        const name_copy = alloc.dupe(u8, full_ref_name) catch return null;
-        const target_copy = alloc.dupe(u8, target) catch {
-            alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, full_ref_name) } catch return null;
+        const target_copy = unsafe { alloc.dupe(u8, target) } catch {
+            unsafe { alloc.free(name_copy); }
             return null;
         };
         return Ref {
@@ -93,9 +95,9 @@ pub struct Ref {
 
     /// Construct an `Unborn` reference.
     pub static fn unborn(alloc: std.mem.Allocator, full_ref_name: []const u8, target: []const u8): Ref? {
-        const name_copy = alloc.dupe(u8, full_ref_name) catch return null;
-        const target_copy = alloc.dupe(u8, target) catch {
-            alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, full_ref_name) } catch return null;
+        const target_copy = unsafe { alloc.dupe(u8, target) } catch {
+            unsafe { alloc.free(name_copy); }
             return null;
         };
         return Ref {
@@ -159,11 +161,11 @@ pub struct Ref {
 
     /// Deep-clone this `Ref`.
     pub fn clone(alloc: std.mem.Allocator): Ref? {
-        const name_copy = alloc.dupe(u8, _.full_ref_name) catch return null;
+        const name_copy = unsafe { alloc.dupe(u8, _.full_ref_name) } catch return null;
         let target_copy: ([]u8)? = null;
         if (t := _.target) {
-            target_copy = alloc.dupe(u8, t) catch {
-                alloc.free(name_copy);
+            target_copy = unsafe { alloc.dupe(u8, t) } catch {
+                unsafe { alloc.free(name_copy); }
                 return null;
             };
         }
@@ -204,11 +206,11 @@ pub struct Ref {
     /// Free owned strings.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.full_ref_name.len > 0) {
-            alloc.free(_.full_ref_name);
+            unsafe { alloc.free(_.full_ref_name); }
             _.full_ref_name = &.{};
         }
         if (t := _.target) {
-            alloc.free(t);
+            unsafe { alloc.free(t); }
             _.target = null;
         }
     }
@@ -289,11 +291,11 @@ pub struct InternalRef {
     /// Free owned memory.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) {
-            alloc.free(_.path);
+            unsafe { alloc.free(_.path); }
             _.path = &.{};
         }
         if (t := _.target) {
-            alloc.free(t);
+            unsafe { alloc.free(t); }
             _.target = null;
         }
     }
@@ -319,7 +321,7 @@ pub struct SymrefLookupResult {
 /// Treats target `"(null)"` as unreachable (`target = null`).
 /// Mirrors `handshake::refs::shared::from_capabilities`.
 pub fn symrefsFromCapabilities(alloc: std.mem.Allocator, capabilities: Capabilities): SymrefLookupResult {
-    let out = std.ArrayListUnmanaged(InternalRef).empty;
+    let out = ManagedVec<InternalRef>.init(alloc);
     let it = capabilities.iter();
     while (cap := it.next()) {
         if (!std.mem.eql(u8, cap.name(), "symref")) continue;
@@ -330,7 +332,7 @@ pub fn symrefsFromCapabilities(alloc: std.mem.Allocator, capabilities: Capabilit
                 let mut_item = item;
                 mut_item.deinit(alloc);
             }
-            out.deinit(alloc);
+            out.deinit();
             return SymrefLookupResult {
                 ok: false,
                 err: ProtocolError.corruption("A symref capability must look like <NAME>:<target>", symref),
@@ -344,36 +346,36 @@ pub fn symrefsFromCapabilities(alloc: std.mem.Allocator, capabilities: Capabilit
                 let mut_item = item;
                 mut_item.deinit(alloc);
             }
-            out.deinit(alloc);
+            out.deinit();
             return SymrefLookupResult {
                 ok: false,
                 err: ProtocolError.corruption("A symref capability must have non-empty name and target", symref),
             };
         }
 
-        const path_copy = alloc.dupe(u8, left) catch {
-            out.deinit(alloc);
+        const path_copy = unsafe { alloc.dupe(u8, left) } catch {
+            out.deinit();
             return SymrefLookupResult { ok: false, err: ProtocolError.outOfMemory() };
         };
         let target_copy: ([]u8)? = null;
         if (!std.mem.eql(u8, right, "(null)")) {
-            target_copy = alloc.dupe(u8, right) catch {
-                alloc.free(path_copy);
-                out.deinit(alloc);
+            target_copy = unsafe { alloc.dupe(u8, right) } catch {
+                unsafe { alloc.free(path_copy); }
+                out.deinit();
                 return SymrefLookupResult { ok: false, err: ProtocolError.outOfMemory() };
             };
         }
 
-        out.append(alloc, InternalRef {
+        out.push(InternalRef {
             kind: InternalRefKind.SymbolicForLookup,
             path: path_copy,
             target: target_copy,
             tag: null,
             object: null,
         }) catch {
-            alloc.free(path_copy);
-            if (tc := target_copy) alloc.free(tc);
-            out.deinit(alloc);
+            unsafe { alloc.free(path_copy); }
+            if (tc := target_copy) unsafe { alloc.free(tc); }
+            out.deinit();
             return SymrefLookupResult { ok: false, err: ProtocolError.outOfMemory() };
         };
     }
@@ -457,7 +459,7 @@ pub fn parseV1RefLine(
             tag: prev_tag,
             object: peeled_dec.value,
         }) catch {
-            alloc.free(prev_path);
+            unsafe { alloc.free(prev_path); }
             return ProtocolUnitResult.fail(ProtocolError.outOfMemory());
         };
         return ProtocolUnitResult.success();
@@ -501,14 +503,14 @@ pub fn parseV1RefLine(
             tag: null,
             object: id_dec.value,
         }) catch {
-            alloc.free(path_copy);
-            if (tc := target_copy) alloc.free(tc);
+            unsafe { alloc.free(path_copy); }
+            if (tc := target_copy) unsafe { alloc.free(tc); }
             return ProtocolUnitResult.fail(ProtocolError.outOfMemory());
         };
         return ProtocolUnitResult.success();
     }
 
-    const path_copy = alloc.dupe(u8, path) catch {
+    const path_copy = unsafe { alloc.dupe(u8, path) } catch {
         return ProtocolUnitResult.fail(ProtocolError.outOfMemory());
     };
     out_refs.append(alloc, InternalRef {
@@ -518,7 +520,7 @@ pub fn parseV1RefLine(
         tag: null,
         object: id_dec.value,
     }) catch {
-        alloc.free(path_copy);
+        unsafe { alloc.free(path_copy); }
         return ProtocolUnitResult.fail(ProtocolError.outOfMemory());
     };
     return ProtocolUnitResult.success();
@@ -742,7 +744,7 @@ pub fn fromV1Refs(
         }
     }
 
-    let out_refs = std.ArrayListUnmanaged(Ref).empty;
+    let out_refs = ManagedVec<Ref>.init(alloc);
     for (item of internal.items) {
         let mut_item = item;
         if (mut_item.kind == .SymbolicForLookup) {
@@ -750,7 +752,7 @@ pub fn fromV1Refs(
             continue;
         }
         const converted = mut_item.intoRef();
-        out_refs.append(alloc, converted) catch {
+        out_refs.push(converted) catch {
             let mut_c = converted;
             mut_c.deinit(alloc);
         };
@@ -788,7 +790,7 @@ pub fn fromV2Refs(
     alloc: std.mem.Allocator,
     reader: *ExtendedPacketReader(R),
 ): V2RefsResult {
-    let out_refs = std.ArrayListUnmanaged(Ref).empty;
+    let out_refs = ManagedVec<Ref>.init(alloc);
     let line_buf = std.ArrayListUnmanaged(u8).empty;
     defer line_buf.deinit(alloc);
 
@@ -799,7 +801,7 @@ pub fn fromV2Refs(
                 let mut_item = item;
                 mut_item.deinit(alloc);
             }
-            out_refs.deinit(alloc);
+            out_refs.deinit();
             return V2RefsResult {
                 ok: false,
                 err: ProtocolError.corruption("Failed to read V2 ref line", @errorName(e)),
@@ -812,17 +814,17 @@ pub fn fromV2Refs(
                 let mut_item = item;
                 mut_item.deinit(alloc);
             }
-            out_refs.deinit(alloc);
+            out_refs.deinit();
             return V2RefsResult { ok: false, err: parsed.err };
         }
-        out_refs.append(alloc, parsed.ref_item) catch {
+        out_refs.push(parsed.ref_item) catch {
             let mut_r = parsed.ref_item;
             mut_r.deinit(alloc);
             for (item of out_refs.items) {
                 let mut_item = item;
                 mut_item.deinit(alloc);
             }
-            out_refs.deinit(alloc);
+            out_refs.deinit();
             return V2RefsResult { ok: false, err: ProtocolError.outOfMemory() };
         };
     }

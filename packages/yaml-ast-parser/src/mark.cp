@@ -1,8 +1,10 @@
 // Source position Mark and YAMLException, ported from yaml-ast-parser (Apache-2.0).
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn repeatChar(allocator: std.mem.Allocator, ch: u8, count: usize): ![]u8 {
-    let out = try allocator.alloc(u8, count);
+    let out = try unsafe { allocator.alloc(u8, count) };
     for (i of 0..count) out[i] = ch;
     return out;
 }
@@ -63,35 +65,34 @@ pub class Mark {
 
         const snippet = _.buffer[start..end];
         const pad1 = try repeatChar(allocator, ' ', indent);
-        defer allocator.free(pad1);
+        defer { unsafe { allocator.free(pad1); } }
         const caret_col = indent + (pos - start) + head.len;
         const pad2 = try repeatChar(allocator, ' ', caret_col);
-        defer allocator.free(pad2);
+        defer { unsafe { allocator.free(pad2); } }
 
         return try std.fmt.allocPrint(allocator, "{s}{s}{s}{s}\n{s}^", .{ pad1, head, snippet, tail, pad2 });
     }
 
     pub fn toString(allocator: std.mem.Allocator, compact: bool): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         if (_.name.len > 0) {
-            try out.appendSlice(allocator, "in \"");
-            try out.appendSlice(allocator, _.name);
-            try out.appendSlice(allocator, "\" ");
+            try out.appendSlice("in \"");
+            try out.appendSlice(_.name);
+            try out.appendSlice("\" ");
         }
         const loc = try std.fmt.allocPrint(allocator, "at line {d}, column {d}", .{ _.line + 1, _.column + 1 });
-        defer allocator.free(loc);
-        try out.appendSlice(allocator, loc);
+        defer { unsafe { allocator.free(loc); } }
+        try out.appendSlice(loc);
 
         if (!compact) {
             if (snip := try _.getSnippet(allocator, 4, 75)) {
-                defer allocator.free(snip);
-                try out.appendSlice(allocator, ":\n");
-                try out.appendSlice(allocator, snip);
+                defer { unsafe { allocator.free(snip); } }
+                try out.appendSlice(":\n");
+                try out.appendSlice(snip);
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -111,21 +112,20 @@ pub class YAMLException {
     }
 
     pub fn toString(allocator: std.mem.Allocator, compact: bool): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.name);
-        try out.appendSlice(allocator, ": ");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.name);
+        try out.appendSlice(": ");
         if (_.reason.len > 0) {
-            try out.appendSlice(allocator, _.reason);
+            try out.appendSlice(_.reason);
         } else {
-            try out.appendSlice(allocator, "(unknown reason)");
+            try out.appendSlice("(unknown reason)");
         }
         if (m := _.mark) {
             const loc = try m.toString(allocator, compact);
-            defer allocator.free(loc);
-            try out.appendSlice(allocator, " ");
-            try out.appendSlice(allocator, loc);
+            defer { unsafe { allocator.free(loc); } }
+            try out.appendSlice(" ");
+            try out.appendSlice(loc);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

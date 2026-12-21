@@ -39,8 +39,8 @@ pub const ViewDesc = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.children.deinit(alloc);
-        alloc.free(_.markKind);
-        alloc.free(_.inlineClass);
+        unsafe { alloc.free(_.markKind); }
+        unsafe { alloc.free(_.inlineClass); }
     }
 
     pub fn border(): usize {
@@ -112,8 +112,8 @@ pub const ViewTree = struct {
             textLen: 0,
             widgetId: 0,
             widgetSide: 0,
-            markKind: try _.alloc.dupe(u8, ""),
-            inlineClass: try _.alloc.dupe(u8, ""),
+            markKind: try unsafe { _.alloc.dupe(u8, "") },
+            inlineClass: try unsafe { _.alloc.dupe(u8, "") },
             ignoreForCoords: kind == .hack_br,
             alive: true,
         });
@@ -269,8 +269,8 @@ pub const ViewTree = struct {
 
                         const markDesc = try _.allocDesc(.mark, pDesc, spanDom, spanDom);
                         if (ideco.spec.className.len > 0) {
-                            _.alloc.free(_.descs.items[markDesc].inlineClass);
-                            _.descs.items[markDesc].inlineClass = try _.alloc.dupe(u8, ideco.spec.className);
+                            unsafe { _.alloc.free(_.descs.items[markDesc].inlineClass); }
+                            _.descs.items[markDesc].inlineClass = try unsafe { _.alloc.dupe(u8, ideco.spec.className) };
                         }
                         if (sn := dom.getNodeMut(spanDom)) sn.viewDescId = markDesc;
 

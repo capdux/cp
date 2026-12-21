@@ -19,18 +19,18 @@ pub struct TlsClientConfig {
 
     pub static fn init(alloc: std.mem.Allocator, sni_hostname: []const u8): TlsClientConfig! {
         let cfg = TlsClientConfig{
-            sni_hostname: alloc.dupe(u8, sni_hostname)?,
+            sni_hostname: unsafe { alloc.dupe(u8, sni_hostname) }?,
         };
         errdefer cfg.deinit(alloc);
-        cfg.alpn_protocols.append(alloc, alloc.dupe(u8, ALPN_DOT)?)?;
+        cfg.alpn_protocols.append(alloc, unsafe { alloc.dupe(u8, ALPN_DOT) }?)?;
         return cfg;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.sni_hostname.len > 0) alloc.free(_.sni_hostname);
-        for (a of _.alpn_protocols.items) alloc.free(a);
+        if (_.sni_hostname.len > 0) unsafe { alloc.free(_.sni_hostname); }
+        for (a of _.alpn_protocols.items) unsafe { alloc.free(a); }
         _.alpn_protocols.deinit(alloc);
-        for (p of _.spki_pins_sha256.items) alloc.free(p);
+        for (p of _.spki_pins_sha256.items) unsafe { alloc.free(p); }
         _.spki_pins_sha256.deinit(alloc);
     }
 
@@ -38,7 +38,7 @@ pub struct TlsClientConfig {
     pub fn withVerifyServerCert(*_, verify: bool): *TlsClientConfig { _.verify_server_cert = verify; return _; }
 
     pub fn addSpkiPin(*_, alloc: std.mem.Allocator, sha256_b64: []const u8): !void {
-        _.spki_pins_sha256.append(alloc, alloc.dupe(u8, sha256_b64)?)?;
+        _.spki_pins_sha256.append(alloc, unsafe { alloc.dupe(u8, sha256_b64) }?)?;
     }
 
     pub fn matchesSpkiPin(cert_pin_b64: []const u8): bool {

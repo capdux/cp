@@ -2,6 +2,8 @@
 // Typed-array / BufferSource / hex / base64 / base64url / UTF-8 / UTF-16 converter utilities.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq, readU16BE, readU16LE, writeU16BE, writeU16LE } from "cap:bin";
 import { isHexDigit, isSpace, hexVal, hexCharLower, eqIgnoreCase } from "cap:ascii";
 import { Base64Variant, encodeAlloc, decodeAlloc } from "cap:base64";
@@ -62,7 +64,7 @@ pub struct BufferSourceConverter {
     }
 
     pub static fn toArrayBuffer(alloc: std.mem.Allocator, src: BufferSource): ![]u8 {
-        return try alloc.dupe(u8, BufferSourceConverter.toUint8Array(src));
+        return try unsafe { alloc.dupe(u8, BufferSourceConverter.toUint8Array(src)) };
     }
 
     pub static fn isEqual(a: BufferSource, b: BufferSource): bool {
@@ -74,7 +76,7 @@ pub struct BufferSourceConverter {
         for (i of 0..buffers.len) {
             total += BufferSourceConverter.toUint8Array(buffers[i]).len;
         }
-        let out = try alloc.alloc(u8, total);
+        let out = try unsafe { alloc.alloc(u8, total) };
         let pos: usize = 0;
         for (i of 0..buffers.len) {
             const view = BufferSourceConverter.toUint8Array(buffers[i]);
@@ -87,19 +89,18 @@ pub struct BufferSourceConverter {
 
 pub struct Utf8Converter {
     pub static fn fromString(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
 
     pub static fn toString(alloc: std.mem.Allocator, buffer: []const u8): ![]u8 {
         if (!isValidUtf8(buffer)) return PvtsError.InvalidUtf8;
-        return try alloc.dupe(u8, buffer);
+        return try unsafe { alloc.dupe(u8, buffer) };
     }
 }
 
 pub struct Utf16Converter {
     pub static fn toString(alloc: std.mem.Allocator, buffer: []const u8, little_endian: bool): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         let tmp: [4]u8 = [0, 0, 0, 0];
         while (i + 2 <= buffer.len) {
@@ -121,15 +122,14 @@ pub struct Utf16Converter {
             }
             const n = encodeCodepoint(cp, &tmp);
             if (n > 0) {
-                try out.appendSlice(alloc, tmp[0..n]);
+                try out.appendSlice(tmp[0..n]);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub static fn fromString(alloc: std.mem.Allocator, text: []const u8, little_endian: bool): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let off: usize = 0;
         let pair: [2]u8 = [0, 0];
         while (off < text.len) {
@@ -140,20 +140,20 @@ pub struct Utf16Converter {
                 const u: u16 = d.codepoint as u16;
                 if (little_endian) { * = writeU16LE(&pair, 0, u); }
                 else { * = writeU16BE(&pair, 0, u); }
-                try out.appendSlice(alloc, &pair);
+                try out.appendSlice(&pair);
             } else {
                 const v = d.codepoint - 0x10000;
                 const hi: u16 = (0xD800 + (v >> 10)) as u16;
                 const lo: u16 = (0xDC00 + (v & 0x3FF)) as u16;
                 if (little_endian) { * = writeU16LE(&pair, 0, hi); }
                 else { * = writeU16BE(&pair, 0, hi); }
-                try out.appendSlice(alloc, &pair);
+                try out.appendSlice(&pair);
                 if (little_endian) { * = writeU16LE(&pair, 0, lo); }
                 else { * = writeU16BE(&pair, 0, lo); }
-                try out.appendSlice(alloc, &pair);
+                try out.appendSlice(&pair);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -196,22 +196,21 @@ pub struct Convert {
     }
 
     pub static fn formatString(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (i of 0..data.len) {
             const c = data[i];
             if (c != '\n' && c != '\r' && c != '\t' && c != ' ') {
-                try out.append(alloc, c);
+                try out.appendByte(c);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub static fn Base64Padding(alloc: std.mem.Allocator, base64: []const u8): ![]u8 {
         const rem = base64.len % 4;
-        if (rem == 0) return try alloc.dupe(u8, base64);
+        if (rem == 0) return try unsafe { alloc.dupe(u8, base64) };
         const pad_count = 4 - rem;
-        let out = try alloc.alloc(u8, base64.len + pad_count);
+        let out = try unsafe { alloc.alloc(u8, base64.len + pad_count) };
         @memcpy(out[0..base64.len], base64);
         @memset(out[base64.len..], '=');
         return out;
@@ -223,8 +222,8 @@ pub struct Convert {
 
     pub static fn FromBase64(alloc: std.mem.Allocator, base64: []const u8): ![]u8 {
         const formatted = try Convert.formatString(alloc, base64);
-        defer alloc.free(formatted);
-        if (formatted.len == 0) return try alloc.alloc(u8, 0);
+        defer { unsafe { alloc.free(formatted); } }
+        if (formatted.len == 0) return try unsafe { alloc.alloc(u8, 0) };
         if (!Convert.isBase64(formatted)) return PvtsError.InvalidBase64;
         return decodeAlloc(alloc, formatted, .Standard) catch return PvtsError.InvalidBase64;
     }
@@ -235,14 +234,14 @@ pub struct Convert {
 
     pub static fn FromBase64Url(alloc: std.mem.Allocator, base64url: []const u8): ![]u8 {
         const formatted = try Convert.formatString(alloc, base64url);
-        defer alloc.free(formatted);
-        if (formatted.len == 0) return try alloc.alloc(u8, 0);
+        defer { unsafe { alloc.free(formatted); } }
+        if (formatted.len == 0) return try unsafe { alloc.alloc(u8, 0) };
         if (!Convert.isBase64Url(formatted)) return PvtsError.InvalidBase64Url;
         return decodeAlloc(alloc, formatted, .UrlSafeNoPad) catch return PvtsError.InvalidBase64Url;
     }
 
     pub static fn ToHex(alloc: std.mem.Allocator, buffer: []const u8): ![]u8 {
-        let out = try alloc.alloc(u8, buffer.len * 2);
+        let out = try unsafe { alloc.alloc(u8, buffer.len * 2) };
         for (i of 0..buffer.len) {
             const b = buffer[i];
             out[i * 2] = hexCharLower(b >> 4);
@@ -253,12 +252,12 @@ pub struct Convert {
 
     pub static fn FromHex(alloc: std.mem.Allocator, hex_str: []const u8): ![]u8 {
         const formatted = try Convert.formatString(alloc, hex_str);
-        defer alloc.free(formatted);
-        if (formatted.len == 0) return try alloc.alloc(u8, 0);
+        defer { unsafe { alloc.free(formatted); } }
+        if (formatted.len == 0) return try unsafe { alloc.alloc(u8, 0) };
         if (!Convert.isHex(formatted)) return PvtsError.InvalidHex;
         const odd = (formatted.len % 2) != 0;
         const out_len = (formatted.len + 1) / 2;
-        let out = try alloc.alloc(u8, out_len);
+        let out = try unsafe { alloc.alloc(u8, out_len) };
         let src_i: usize = 0;
         let dst_i: usize = 0;
         if (odd) {
@@ -277,11 +276,11 @@ pub struct Convert {
     }
 
     pub static fn FromBinary(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
 
     pub static fn ToBinary(alloc: std.mem.Allocator, buffer: []const u8): ![]u8 {
-        return try alloc.dupe(u8, buffer);
+        return try unsafe { alloc.dupe(u8, buffer) };
     }
 
     pub static fn FromUtf8String(alloc: std.mem.Allocator, text: []const u8, encoding: []const u8): ![]u8 {
@@ -330,7 +329,7 @@ pub struct Convert {
     }
 
     pub static fn FromString(alloc: std.mem.Allocator, str: []const u8, enc: []const u8): ![]u8 {
-        if (str.len == 0) return try alloc.alloc(u8, 0);
+        if (str.len == 0) return try unsafe { alloc.alloc(u8, 0) };
         if (eqIgnoreCase(enc, "utf8")) return try Convert.FromUtf8String(alloc, str, "utf8");
         if (eqIgnoreCase(enc, "binary")) return try Convert.FromBinary(alloc, str);
         if (eqIgnoreCase(enc, "hex")) return try Convert.FromHex(alloc, str);
@@ -371,7 +370,7 @@ pub fn assign(alloc: std.mem.Allocator, target: *std.ArrayList(PropEntry), sourc
 pub fn combine(alloc: std.mem.Allocator, buffers: []const []const u8): ![]u8 {
     let total: usize = 0;
     for (i of 0..buffers.len) total += buffers[i].len;
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let pos: usize = 0;
     for (i of 0..buffers.len) {
         @memcpy(out[pos .. pos + buffers[i].len], buffers[i]);

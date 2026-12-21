@@ -87,7 +87,7 @@ pub struct TemporalGraph {
         startTime: f64,
         endTime: f64,
     ): ![]f64 {
-        let arrival = try allocator.alloc(f64, numElements);
+        let arrival = try unsafe { allocator.alloc(f64, numElements) };
         @memset(arrival, std.math.inf(f64));
         if (sourceIdx >= numElements) return arrival;
         arrival[sourceIdx] = startTime;

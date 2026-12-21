@@ -47,8 +47,8 @@ pub struct GroupEntry {
     value: ([]u8)?;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        if (v := _.value) allocator.free(v);
+        unsafe { allocator.free(_.name); }
+        if (v := _.value) unsafe { allocator.free(v); }
     }
 }
 
@@ -79,11 +79,11 @@ pub struct UrlPatternComponentResult {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.input);
+        unsafe { allocator.free(_.input); }
         for (i of 0.._.groups.len) {
             _.groups[i].deinit(allocator);
         }
-        allocator.free(_.groups);
+        unsafe { allocator.free(_.groups); }
     }
 }
 
@@ -118,8 +118,8 @@ fn buildComponentResult(
     let mres = (try comp.matches(allocator, input)) orelse return null;
     defer mres.deinit(allocator);
 
-    const in_copy = try allocator.dupe(u8, input);
-    errdefer allocator.free(in_copy);
+    const in_copy = try unsafe { allocator.dupe(u8, input) };
+    errdefer { unsafe { allocator.free(in_copy); } }
 
     let entries: std.ArrayList(GroupEntry) = .empty;
     errdefer {
@@ -128,12 +128,12 @@ fn buildComponentResult(
     }
 
     for (i of 0..comp.group_names.len) {
-        const name_copy = try allocator.dupe(u8, comp.group_names[i]);
-        errdefer allocator.free(name_copy);
+        const name_copy = try unsafe { allocator.dupe(u8, comp.group_names[i]) };
+        errdefer { unsafe { allocator.free(name_copy); } }
         let val_copy: ([]u8)? = null;
         if (i < mres.groups.len) {
             if (g := mres.groups[i]) {
-                val_copy = try allocator.dupe(u8, g);
+                val_copy = try unsafe { allocator.dupe(u8, g) };
             }
         }
         try entries.append(allocator, GroupEntry { .name = name_copy, .value = val_copy });

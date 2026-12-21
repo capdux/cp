@@ -1,5 +1,7 @@
 // Source: npm/crypto-random-string@6.0.0 (https://github.com/sindresorhus/crypto-random-string, MIT) | Upstream LOC: 104 -> CP LOC: 124 (119.2%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { fillRandom } from "cap:crypto";
 import { Base64, Hex } from "cap:encoding";
 import { utf8SeqLen } from "cap:utf8";
@@ -49,41 +51,39 @@ pub fn parseTypeName(name: []const u8): RandomStringType? {
 }
 
 fn generateForCustomCharacters(alloc: std.mem.Allocator, length: usize, raw_chars: []const u8): []u8! {
-    let slices: std.ArrayList([]const u8) = .empty;
-    defer slices.deinit(alloc);
+    let slices = ManagedVec<[]const u8>.init(alloc);
     let pos: usize = 0;
     while (pos < raw_chars.len) {
         const step = @min(utf8SeqLen(raw_chars[pos]), raw_chars.len - pos);
         const n = if (step == 0) @as(usize, 1) else step;
-        try slices.append(alloc, raw_chars[pos..pos + n]);
+        try slices.push(raw_chars[pos..pos + n]);
         pos += n;
     }
     const char_count = slices.items.len;
     if (char_count == 0) return RandomStringError.EmptyCharacters;
     if (char_count > MAX_CHARACTER_SET_SIZE) return RandomStringError.TooManyCharacters;
-    if (length == 0) return try alloc.alloc(u8, 0);
+    if (length == 0) return try unsafe { alloc.alloc(u8, 0) };
 
     const valid_selector_count = (MAX_CHARACTER_SET_SIZE / char_count) * char_count;
     const est_f = 1.1 * @as(f64, @floatFromInt(length)) * (@as(f64, @floatFromInt(MAX_CHARACTER_SET_SIZE)) / @as(f64, @floatFromInt(valid_selector_count)));
     const entropy_len: usize = @max(@as(usize, 1), @as(usize, @intFromFloat(@ceil(est_f))));
-    const entropy_bytes = try alloc.alloc(u8, entropy_len * 2);
-    defer alloc.free(entropy_bytes);
+    const entropy_bytes = try unsafe { alloc.alloc(u8, entropy_len * 2) };
+    defer { unsafe { alloc.free(entropy_bytes); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let produced: usize = 0;
     while (produced < length) {
         fillWithRandomBytes(entropy_bytes);
         for (i of 0..entropy_len) {
             const val: usize = @as(usize, std.mem.readInt(u16, entropy_bytes[i * 2 ..][0..2], .little));
             if (val < valid_selector_count) {
-                try out.appendSlice(alloc, slices.items[val % char_count]);
+                try out.appendSlice(slices.items[val % char_count]);
                 produced += 1;
-                if (produced == length) return try out.toOwnedSlice(alloc);
+                if (produced == length) return try out.toOwnedSlice();
             }
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn cryptoRandomString(alloc: std.mem.Allocator, opts: Options): []u8! {
@@ -96,7 +96,7 @@ pub fn cryptoRandomString(alloc: std.mem.Allocator, opts: Options): []u8! {
     if (k := opts.type_kind) { kind = k; } else if (tn := opts.type_name) {
         kind = parseTypeName(tn) orelse return RandomStringError.UnknownType;
     }
-    if (opts.length == 0) return try alloc.alloc(u8, 0);
+    if (opts.length == 0) return try unsafe { alloc.alloc(u8, 0) };
 
     switch (kind) {
         .url_safe => return generateForCustomCharacters(alloc, opts.length, CHARSET_URL_SAFE),
@@ -105,20 +105,20 @@ pub fn cryptoRandomString(alloc: std.mem.Allocator, opts: Options): []u8! {
         .ascii_printable => return generateForCustomCharacters(alloc, opts.length, CHARSET_ASCII_PRINTABLE),
         .alphanumeric => return generateForCustomCharacters(alloc, opts.length, CHARSET_ALPHANUMERIC),
         .base64 => {
-            const raw = try alloc.alloc(u8, (opts.length * 3 + 3) / 4);
-            defer alloc.free(raw);
+            const raw = try unsafe { alloc.alloc(u8, (opts.length * 3 + 3) / 4) };
+            defer { unsafe { alloc.free(raw); } }
             fillWithRandomBytes(raw);
             const enc = try Base64.encodeAlloc(alloc, raw);
-            defer alloc.free(enc);
-            return try alloc.dupe(u8, enc[0..opts.length]);
+            defer { unsafe { alloc.free(enc); } }
+            return try unsafe { alloc.dupe(u8, enc[0..opts.length]) };
         },
         .hex => {
-            const raw = try alloc.alloc(u8, (opts.length + 1) / 2);
-            defer alloc.free(raw);
+            const raw = try unsafe { alloc.alloc(u8, (opts.length + 1) / 2) };
+            defer { unsafe { alloc.free(raw); } }
             fillWithRandomBytes(raw);
             const enc = try Hex.encodeAlloc(alloc, raw);
-            defer alloc.free(enc);
-            return try alloc.dupe(u8, enc[0..opts.length]);
+            defer { unsafe { alloc.free(enc); } }
+            return try unsafe { alloc.dupe(u8, enc[0..opts.length]) };
         },
     }
 }

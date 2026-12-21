@@ -1,5 +1,7 @@
 // impl_more::fmt — Code generators for forward_fmt! across all 9 core::fmt traits (src/fmt.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FieldSelector, TypeSpec, renderImplBlock } from "./generics.cp";
 
 /// All 9 standard formatting traits in `core::fmt` supported by `impl_more::forward_fmt!`.
@@ -85,7 +87,7 @@ pub fn genForwardFmtTrait(
     fmt_trait: FmtTrait,
 ): ![]u8 {
     const access = try field.formatSelfAccess(allocator);
-    defer allocator.free(access);
+    defer { unsafe { allocator.free(access); } }
     const tpath = fmt_trait.traitPath();
 
     const body = try std.fmt.allocPrint(
@@ -93,7 +95,7 @@ pub fn genForwardFmtTrait(
         "    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{\n        {s}::fmt(&{s}, f)\n    }}\n",
         .{ tpath, access },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return try renderImplBlock(allocator, ty, tpath, body);
 }
 
@@ -104,16 +106,15 @@ pub fn genForwardFmtList(
     field: FieldSelector,
     traits: []const FmtTrait,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < traits.len) : (i += 1) {
-        if (i > 0) try out.append(allocator, '\n');
+        if (i > 0) try out.appendByte('\n');
         const part = try genForwardFmtTrait(allocator, ty, field, traits[i]);
-        defer allocator.free(part);
-        try out.appendSlice(allocator, part);
+        defer { unsafe { allocator.free(part); } }
+        try out.appendSlice(part);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Generate forwarding impls for all 4 integer radix traits (`Binary`, `Octal`, `LowerHex`, `UpperHex`).

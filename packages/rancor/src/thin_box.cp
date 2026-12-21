@@ -61,7 +61,7 @@ pub struct DynThinBox {
         const meta_align = @alignOf(*const DynVtable);
         const layout = ThinLayout.compute(val_size, val_align, meta_size, meta_align);
 
-        const raw_slice = try alloc.alloc(u8, layout.total_size);
+        const raw_slice = try unsafe { alloc.alloc(u8, layout.total_size) };
         const base_ptr = raw_slice.ptr;
 
         // Write vtable pointer right before payload (alignment-safe via byte copy)
@@ -107,7 +107,7 @@ pub struct DynThinBox {
         _.vtable.dropFn(alloc, _.asPtr());
         if (_.alloc_bytes > 0) {
             const base_ptr = _.data_ptr - _.header_bytes;
-            alloc.free(base_ptr[0.._.alloc_bytes]);
+            unsafe { alloc.free(base_ptr[0.._.alloc_bytes]); }
         }
         _.alloc_bytes = 0;
     }
@@ -120,7 +120,7 @@ pub fn ThinBox(comptime T: type): type {
         ptr: *T,
 
         pub static fn new(alloc: std.mem.Allocator, value: T): !Self {
-            let p = try alloc.create(T);
+            let p = try unsafe { alloc.create(T) };
             p.* = value;
             return Self { ptr: p };
         }
@@ -138,7 +138,7 @@ pub fn ThinBox(comptime T: type): type {
         }
 
         pub fn deinit(*_, alloc: std.mem.Allocator) {
-            alloc.destroy(_.ptr);
+            unsafe { alloc.destroy(_.ptr); }
         }
     };
 }
@@ -148,7 +148,7 @@ pub struct OwnedStringBox {
     buf: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, text: []const u8): !OwnedStringBox {
-        const copy = try alloc.dupe(u8, text);
+        const copy = try unsafe { alloc.dupe(u8, text) };
         return OwnedStringBox { buf: copy };
     }
 
@@ -158,7 +158,7 @@ pub struct OwnedStringBox {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.buf.len > 0) {
-            alloc.free(_.buf);
+            unsafe { alloc.free(_.buf); }
         }
         _.buf = &.{};
     }

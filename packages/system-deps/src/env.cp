@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum BuildInternal {
     Always,
     Auto,
@@ -106,41 +108,39 @@ pub struct EnvVariable {
     }
 
     pub fn formatNameAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
         if (_.target_env_prefix.len > 0) {
             for (c of _.target_env_prefix) {
                 if (c == '-') {
-                    try buf.append(alloc, '_');
+                    try buf.appendByte('_');
                 } else {
-                    try buf.append(alloc, std.ascii.toUpper(c));
+                    try buf.appendByte(std.ascii.toUpper(c));
                 }
             }
-            try buf.append(alloc, '_');
+            try buf.appendByte('_');
         }
 
-        try buf.appendSlice(alloc, "SYSTEM_DEPS_");
+        try buf.appendSlice("SYSTEM_DEPS_");
         if (_.lib_name.len > 0) {
             for (c of _.lib_name) {
                 if (c == '-' || c == '.') {
-                    try buf.append(alloc, '_');
+                    try buf.appendByte('_');
                 } else {
-                    try buf.append(alloc, std.ascii.toUpper(c));
+                    try buf.appendByte(std.ascii.toUpper(c));
                 }
             }
-            try buf.append(alloc, '_');
+            try buf.appendByte('_');
         }
-        try buf.appendSlice(alloc, _.suffix());
-        return try buf.toOwnedSlice(alloc);
+        try buf.appendSlice(_.suffix());
+        return try buf.toOwnedSlice();
     }
 
     pub fn formatGlobalNameAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, "SYSTEM_DEPS_");
-        try buf.appendSlice(alloc, _.suffix());
-        return try buf.toOwnedSlice(alloc);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice("SYSTEM_DEPS_");
+        try buf.appendSlice(_.suffix());
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -169,8 +169,8 @@ pub struct EnvVariables {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (e of _.entries.items) {
-            alloc.free(e.key);
-            alloc.free(e.val);
+            unsafe { alloc.free(e.key); }
+            unsafe { alloc.free(e.val); }
         }
         _.entries.deinit(alloc);
     }
@@ -179,15 +179,15 @@ pub struct EnvVariables {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].key, key)) {
-                alloc.free(_.entries.items[i].val);
-                _.entries.items[i].val = try alloc.dupe(u8, val);
+                unsafe { alloc.free(_.entries.items[i].val); }
+                _.entries.items[i].val = try unsafe { alloc.dupe(u8, val) };
                 return;
             }
             i += 1;
         }
         try _.entries.append(alloc, EnvEntry{
-            .key = try alloc.dupe(u8, key),
-            .val = try alloc.dupe(u8, val),
+            .key = try unsafe { alloc.dupe(u8, key) },
+            .val = try unsafe { alloc.dupe(u8, val) },
         });
     }
 
@@ -195,8 +195,8 @@ pub struct EnvVariables {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].key, key)) {
-                alloc.free(_.entries.items[i].key);
-                alloc.free(_.entries.items[i].val);
+                unsafe { alloc.free(_.entries.items[i].key); }
+                unsafe { alloc.free(_.entries.items[i].val); }
                 * = _.entries.orderedRemove(i);
                 return;
             }
@@ -207,27 +207,27 @@ pub struct EnvVariables {
     pub fn get(alloc: std.mem.Allocator, key: []const u8): !([]u8)? {
         for (e of _.entries.items) {
             if (std.mem.eql(u8, e.key, key)) {
-                return try alloc.dupe(u8, e.val);
+                return try unsafe { alloc.dupe(u8, e.val) };
             }
         }
         if (_.is_mock) {
             return null;
         }
         // Fallback to process environment if available via std.c.getenv
-        const key_z = try alloc.allocSentinel(u8, key.len, 0);
-        defer alloc.free(key_z);
+        const key_z = try unsafe { alloc.allocSentinel(u8, key.len, 0) };
+        defer { unsafe { alloc.free(key_z); } }
         @memcpy(key_z[0..key.len], key);
         const raw_ptr = std.c.getenv(key_z.ptr);
         if (p := raw_ptr) {
             const slice = std.mem.span(p);
-            return try alloc.dupe(u8, slice);
+            return try unsafe { alloc.dupe(u8, slice) };
         }
         return null;
     }
 
     pub fn contains(alloc: std.mem.Allocator, key: []const u8): !bool {
         if (v := try _.get(alloc, key)) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             return true;
         }
         return false;
@@ -235,7 +235,7 @@ pub struct EnvVariables {
 
     pub fn getVar(alloc: std.mem.Allocator, v: EnvVariable): !([]u8)? {
         const name = try v.formatNameAlloc(alloc);
-        defer alloc.free(name);
+        defer { unsafe { alloc.free(name); } }
         return try _.get(alloc, name);
     }
 
@@ -243,7 +243,7 @@ pub struct EnvVariables {
         if (target.len > 0) {
             const tv = v.withTarget(target);
             const tname = try tv.formatNameAlloc(alloc);
-            defer alloc.free(tname);
+            defer { unsafe { alloc.free(tname); } }
             if (found := try _.get(alloc, tname)) {
                 return found;
             }
@@ -253,7 +253,7 @@ pub struct EnvVariables {
 
     pub fn containsVar(alloc: std.mem.Allocator, v: EnvVariable): !bool {
         if (val := try _.getVar(alloc, v)) {
-            alloc.free(val);
+            unsafe { alloc.free(val); }
             return true;
         }
         return false;
@@ -261,7 +261,7 @@ pub struct EnvVariables {
 
     pub fn getGlobalVar(alloc: std.mem.Allocator, v: EnvVariable): !([]u8)? {
         const name = try v.formatGlobalNameAlloc(alloc);
-        defer alloc.free(name);
+        defer { unsafe { alloc.free(name); } }
         return try _.get(alloc, name);
     }
 }
@@ -287,12 +287,12 @@ pub struct BuildFlag {
     pub static fn create(alloc: std.mem.Allocator, kind: BuildFlagKind, val: []const u8): !BuildFlag {
         return BuildFlag{
             .kind = kind,
-            .value = try alloc.dupe(u8, val),
+            .value = try unsafe { alloc.dupe(u8, val) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.value);
+        unsafe { alloc.free(_.value); }
     }
 
     pub fn formatLineAlloc(alloc: std.mem.Allocator): ![]u8 {
@@ -344,15 +344,14 @@ pub struct BuildFlags {
     }
 
     pub fn renderAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (f of _.flags.items) {
             const line = try f.formatLineAlloc(alloc);
-            defer alloc.free(line);
-            try buf.appendSlice(alloc, line);
-            try buf.append(alloc, '\n');
+            defer { unsafe { alloc.free(line); } }
+            try buf.appendSlice(line);
+            try buf.appendByte('\n');
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -360,7 +359,7 @@ pub fn splitPaths(alloc: std.mem.Allocator, value: []const u8): !std.ArrayList([
     let out = std.ArrayList([]u8).empty;
     errdefer {
         for (p of out.items) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
         }
         out.deinit(alloc);
     }
@@ -371,7 +370,7 @@ pub fn splitPaths(alloc: std.mem.Allocator, value: []const u8): !std.ArrayList([
     while (seg := it.next()) {
         const trimmed = std.mem.trim(u8, seg, " \t\r\n");
         if (trimmed.len > 0) {
-            try out.append(alloc, try alloc.dupe(u8, trimmed));
+            try out.append(alloc, try unsafe { alloc.dupe(u8, trimmed) });
         }
     }
     return out;
@@ -381,7 +380,7 @@ pub fn splitString(alloc: std.mem.Allocator, value: []const u8): !std.ArrayList(
     let out = std.ArrayList([]u8).empty;
     errdefer {
         for (s of out.items) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
         out.deinit(alloc);
     }
@@ -391,36 +390,34 @@ pub fn splitString(alloc: std.mem.Allocator, value: []const u8): !std.ArrayList(
     let it = std.mem.tokenizeAny(u8, value, " \t\r\n,");
     while (tok := it.next()) {
         if (tok.len > 0) {
-            try out.append(alloc, try alloc.dupe(u8, tok));
+            try out.append(alloc, try unsafe { alloc.dupe(u8, tok) });
         }
     }
     return out;
 }
 
 pub fn featureToEnvVarAlloc(alloc: std.mem.Allocator, feature: []const u8): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
-    try buf.appendSlice(alloc, "CARGO_FEATURE_");
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice("CARGO_FEATURE_");
     for (c of feature) {
         if (c == '-') {
-            try buf.append(alloc, '_');
+            try buf.appendByte('_');
         } else {
-            try buf.append(alloc, std.ascii.toUpper(c));
+            try buf.appendByte(std.ascii.toUpper(c));
         }
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 pub fn depNameToCfgAlloc(alloc: std.mem.Allocator, dep_key: []const u8): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
-    try buf.appendSlice(alloc, "system_deps_have_");
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice("system_deps_have_");
     for (c of dep_key) {
         if (c == '-' || c == '.') {
-            try buf.append(alloc, '_');
+            try buf.appendByte('_');
         } else {
-            try buf.append(alloc, std.ascii.toLower(c));
+            try buf.appendByte(std.ascii.toLower(c));
         }
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }

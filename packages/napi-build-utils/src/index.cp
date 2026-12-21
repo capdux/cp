@@ -22,18 +22,18 @@ pub struct LogCollector {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (w of _.warnings.items) allocator.free(w);
+        for (w of _.warnings.items) unsafe { allocator.free(w); }
         _.warnings.deinit(allocator);
-        for (e of _.errors.items) allocator.free(e);
+        for (e of _.errors.items) unsafe { allocator.free(e); }
         _.errors.deinit(allocator);
     }
 
     pub fn warn(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
-        try _.warnings.append(allocator, try allocator.dupe(u8, msg));
+        try _.warnings.append(allocator, try unsafe { allocator.dupe(u8, msg) });
     }
 
     pub fn logError(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
-        try _.errors.append(allocator, try allocator.dupe(u8, msg));
+        try _.errors.append(allocator, try unsafe { allocator.dupe(u8, msg) });
     }
 }
 
@@ -182,13 +182,13 @@ pub fn getNapiBuildVersionStrings(allocator: std.mem.Allocator, env: NapiEnv): !
     defer vers.deinit(allocator);
     let out = std.ArrayList([]u8).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
     for (v of vers.items) {
         let buf: [16]u8 = undefined;
         const txt = try std.fmt.bufPrint(&buf, "{d}", .{v});
-        try out.append(allocator, try allocator.dupe(u8, txt));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, txt) });
     }
     return out;
 }

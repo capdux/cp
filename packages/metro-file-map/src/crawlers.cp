@@ -4,6 +4,8 @@
 //   (ports of src/crawlers/watchman/index.js, planQuery.js, lib/checkWatchmanCapabilities.js).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     FileMetaData,
     FileEntry,
@@ -79,7 +81,7 @@ fn walkDirectoryRecursive(
             try std.fmt.allocPrint(allocator, "/{s}", .{name})
         else
             try std.fmt.allocPrint(allocator, "{s}/{s}", .{ abs_dir, name });
-        defer allocator.free(child_abs);
+        defer { unsafe { allocator.free(child_abs); } }
 
         if (isPathIgnored(child_abs, opts.ignore_substrings)) {
             stats.ignored_entries += 1;
@@ -115,13 +117,13 @@ fn walkDirectoryRecursive(
                 const st = dir.statFile(io, name, .{}) catch null;
                 const mtime: i64 = if (s := st) @intCast(@divTrunc(s.mtime.nanoseconds, 1_000_000)) else 0;
                 const size: u64 = if (s := st) s.size else 0;
-                const target_owned = try allocator.dupe(u8, target);
+                const target_owned = try unsafe { allocator.dupe(u8, target) };
 
                 if (pfs := previous_fs) {
                     if (prev_meta := pfs.files.get(norm)) {
                         if (prev_meta.mtime == mtime && prev_meta.symlink_target != null && std.mem.eql(u8, prev_meta.symlink_target.?, target_owned)) {
                             stats.files_reused_from_cache += 1;
-                            allocator.free(target_owned);
+                            unsafe { allocator.free(target_owned); }
                             continue;
                         }
                     }
@@ -208,7 +210,7 @@ pub fn nodeCrawl(
                 try normalizePathSeparatorsToPosix(allocator, r)
             else
                 try path_utils.normalToAbsolute(allocator, r);
-            defer allocator.free(abs_root);
+            defer { unsafe { allocator.free(abs_root); } }
             try walkDirectoryRecursive(
                 allocator,
                 &path_utils,
@@ -229,7 +231,7 @@ pub fn nodeCrawl(
         let it = pfs.files.keyIterator();
         while (k := it.next()) {
             if (!seen_normals.contains(k.*)) {
-                try removed.append(allocator, try allocator.dupe(u8, k.*));
+                try removed.append(allocator, try unsafe { allocator.dupe(u8, k.*) });
                 stats.removed_files += 1;
             }
         }
@@ -238,7 +240,7 @@ pub fn nodeCrawl(
     return CrawlResult{
         changed_files: try changed.toOwnedSlice(allocator),
         removed_files: try removed.toOwnedSlice(allocator),
-        clocks: try allocator.alloc(CacheClockEntry, 0),
+        clocks: try unsafe { allocator.alloc(CacheClockEntry, 0) },
         stats: stats,
     };
 }
@@ -324,26 +326,25 @@ pub fn planWatchmanQuery(
     allocator: std.mem.Allocator,
     input: WatchmanQueryPlanInput,
 ): WatchmanQueryPlan! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "{\"fields\":[\"name\",\"exists\",\"mtime_ms\",\"size\",\"type\"");
+    try out.appendSlice("{\"fields\":[\"name\",\"exists\",\"mtime_ms\",\"size\",\"type\"");
     let fields: usize = 5;
     if (input.include_sha1) {
-        try out.appendSlice(allocator, ",\"content.sha1hex\"");
+        try out.appendSlice(",\"content.sha1hex\"");
         fields += 1;
     }
     if (input.include_symlinks) {
-        try out.appendSlice(allocator, ",\"symlink_target\"");
+        try out.appendSlice(",\"symlink_target\"");
         fields += 1;
     }
-    try out.append(allocator, ']');
+    try out.appendByte(']');
 
     if (rr := input.relative_root) {
         if (rr.len > 0) {
             const rr_str = try std.fmt.allocPrint(allocator, ",\"relative_root\":\"{s}\"", .{rr});
-            defer allocator.free(rr_str);
-            try out.appendSlice(allocator, rr_str);
+            defer { unsafe { allocator.free(rr_str); } }
+            try out.appendSlice(rr_str);
         }
     }
 
@@ -352,42 +353,42 @@ pub fn planWatchmanQuery(
         if (s.len > 0) {
             uses_since = true;
             const s_str = try std.fmt.allocPrint(allocator, ",\"since\":\"{s}\"", .{s});
-            defer allocator.free(s_str);
-            try out.appendSlice(allocator, s_str);
+            defer { unsafe { allocator.free(s_str); } }
+            try out.appendSlice(s_str);
         }
     }
 
     // Build expression: ["allof", ["anyof", ["type","f"], ["type","l"]], ["suffix", [...]]]
-    try out.appendSlice(allocator, ",\"expression\":[\"allof\",");
+    try out.appendSlice(",\"expression\":[\"allof\",");
     if (input.include_symlinks) {
-        try out.appendSlice(allocator, "[\"anyof\",[\"type\",\"f\"],[\"type\",\"l\"]]");
+        try out.appendSlice("[\"anyof\",[\"type\",\"f\"],[\"type\",\"l\"]]");
     } else {
-        try out.appendSlice(allocator, "[\"type\",\"f\"]");
+        try out.appendSlice("[\"type\",\"f\"]");
     }
 
     if (input.extensions.len > 0) {
-        try out.appendSlice(allocator, ",[\"anyof\"");
+        try out.appendSlice(",[\"anyof\"");
         for (ext of input.extensions) {
             const e_str = try std.fmt.allocPrint(allocator, ",[\"suffix\",\"{s}\"]", .{ext});
-            defer allocator.free(e_str);
-            try out.appendSlice(allocator, e_str);
+            defer { unsafe { allocator.free(e_str); } }
+            try out.appendSlice(e_str);
         }
-        try out.append(allocator, ']');
+        try out.appendByte(']');
     }
 
     if (input.directory_filters.len > 0) {
-        try out.appendSlice(allocator, ",[\"anyof\"");
+        try out.appendSlice(",[\"anyof\"");
         for (df of input.directory_filters) {
             const d_str = try std.fmt.allocPrint(allocator, ",[\"dirname\",\"{s}\"]", .{df});
-            defer allocator.free(d_str);
-            try out.appendSlice(allocator, d_str);
+            defer { unsafe { allocator.free(d_str); } }
+            try out.appendSlice(d_str);
         }
-        try out.append(allocator, ']');
+        try out.appendByte(']');
     }
 
-    try out.appendSlice(allocator, "]}");
+    try out.appendSlice("]}");
     return WatchmanQueryPlan{
-        query_json: try out.toOwnedSlice(allocator),
+        query_json: try out.toOwnedSlice(),
         uses_since_clock: uses_since,
         field_count: fields,
     };
@@ -435,7 +436,7 @@ pub fn processWatchmanResponse(
         const norm = try path_utils.relativeToNormal(allocator, rec.name);
         if (isPathIgnored(norm, opts.ignore_substrings)) {
             stats.ignored_entries += 1;
-            allocator.free(norm);
+            unsafe { allocator.free(norm); }
             continue;
         }
         if (!rec.exists) {
@@ -445,12 +446,12 @@ pub fn processWatchmanResponse(
         }
         if (rec.file_type == 'l' && !opts.enable_symlinks) {
             stats.ignored_entries += 1;
-            allocator.free(norm);
+            unsafe { allocator.free(norm); }
             continue;
         }
         if (rec.file_type == 'f' && !hasAllowedExtension(norm, opts.extensions)) {
             stats.ignored_entries += 1;
-            allocator.free(norm);
+            unsafe { allocator.free(norm); }
             continue;
         }
 
@@ -458,9 +459,9 @@ pub fn processWatchmanResponse(
         if (rec.file_type == 'l') stats.symlinks_found += 1;
 
         let sha_copy: ([]const u8)? = null;
-        if (sh := rec.sha1hex) sha_copy = try allocator.dupe(u8, sh);
+        if (sh := rec.sha1hex) sha_copy = try unsafe { allocator.dupe(u8, sh) };
         let sym_copy: ([]const u8)? = null;
-        if (sy := rec.symlink_target) sym_copy = try allocator.dupe(u8, sy);
+        if (sy := rec.symlink_target) sym_copy = try unsafe { allocator.dupe(u8, sy) };
 
         stats.files_matched += 1;
         try changed.append(allocator, FileEntry{
@@ -481,17 +482,17 @@ pub fn processWatchmanResponse(
             let it = pfs.files.keyIterator();
             while (k := it.next()) {
                 if (!seen.contains(k.*)) {
-                    try removed.append(allocator, try allocator.dupe(u8, k.*));
+                    try removed.append(allocator, try unsafe { allocator.dupe(u8, k.*) });
                     stats.removed_files += 1;
                 }
             }
         }
     }
 
-    let clocks = try allocator.alloc(CacheClockEntry, 1);
+    let clocks = try unsafe { allocator.alloc(CacheClockEntry, 1) };
     clocks[0] = CacheClockEntry{
-        root: try allocator.dupe(u8, watch_root),
-        clock: try allocator.dupe(u8, response.clock),
+        root: try unsafe { allocator.dupe(u8, watch_root) },
+        clock: try unsafe { allocator.dupe(u8, response.clock) },
     };
 
     return CrawlResult{

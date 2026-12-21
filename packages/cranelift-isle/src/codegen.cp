@@ -228,14 +228,14 @@ struct Codegen {
     fn typeName(alloc: std.mem.Allocator, typeid: TypeId, by_ref: bool): ![]u8 {
         let sty = &_.typeenv.types.items[typeid];
         switch (sty.kind) {
-            .Builtin => return alloc.dupe(u8, sty.builtin.name()),
-            .Primitive => return alloc.dupe(u8, _.typeenv.symName(sty.name_sym)),
+            .Builtin => return unsafe { alloc.dupe(u8, sty.builtin.name()) },
+            .Primitive => return unsafe { alloc.dupe(u8, _.typeenv.symName(sty.name_sym)) },
             .Enum, .Struct => {
                 const name = _.typeenv.symName(sty.name_sym);
                 if (by_ref) {
                     return std.fmt.allocPrint(alloc, "&{s}", .{name});
                 }
-                return alloc.dupe(u8, name);
+                return unsafe { alloc.dupe(u8, name) };
             },
         }
     }
@@ -253,7 +253,7 @@ struct Codegen {
         while (i < sig.ret_tys.items.len) {
             if (i > 0) try ret_tuple.appendSlice(alloc, ", ");
             const tn = try _.typeName(alloc, sig.ret_tys.items[i], false);
-            defer alloc.free(tn);
+            defer { unsafe { alloc.free(tn); } }
             try ret_tuple.appendSlice(alloc, tn);
             i += 1;
         }
@@ -265,17 +265,17 @@ struct Codegen {
                 "{s}type {s}_returns: Default + IntoContextIter<Context = Self, Output = {s}>;\n",
                 .{ indent, sig.func_name, ret_tuple.items },
             );
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
             try code.appendSlice(alloc, line);
         }
 
         let ret_ty_str: []u8 = "";
         switch (sig.ret_kind) {
-            .Plain => ret_ty_str = try alloc.dupe(u8, ret_tuple.items),
+            .Plain => ret_ty_str = try unsafe { alloc.dupe(u8, ret_tuple.items) },
             .Option => ret_ty_str = try std.fmt.allocPrint(alloc, "Option<{s}>", .{ret_tuple.items}),
-            .Iterator => ret_ty_str = try alloc.dupe(u8, "()"),
+            .Iterator => ret_ty_str = try unsafe { alloc.dupe(u8, "()") },
         }
-        defer alloc.free(ret_ty_str);
+        defer { unsafe { alloc.free(ret_ty_str); } }
 
         let params = std.ArrayListUnmanaged(u8).empty;
         defer params.deinit(alloc);
@@ -283,16 +283,16 @@ struct Codegen {
         while (i < sig.param_tys.items.len) {
             if (i > 0) try params.appendSlice(alloc, ", ");
             const tn = try _.typeName(alloc, sig.param_tys.items[i], true);
-            defer alloc.free(tn);
+            defer { unsafe { alloc.free(tn); } }
             const pstr = try std.fmt.allocPrint(alloc, "arg{d}: {s}", .{ i, tn });
-            defer alloc.free(pstr);
+            defer { unsafe { alloc.free(pstr); } }
             try params.appendSlice(alloc, pstr);
             i += 1;
         }
         if (sig.ret_kind == .Iterator) {
             if (params.items.len > 0) try params.appendSlice(alloc, ", ");
             const rstr = try std.fmt.allocPrint(alloc, "returns: &mut Self::{s}_returns", .{sig.func_name});
-            defer alloc.free(rstr);
+            defer { unsafe { alloc.free(rstr); } }
             try params.appendSlice(alloc, rstr);
         }
 
@@ -301,7 +301,7 @@ struct Codegen {
             "{s}fn {s}(&mut self, {s}) -> {s};\n",
             .{ indent, sig.func_name, params.items, ret_ty_str },
         );
-        defer alloc.free(fn_line);
+        defer { unsafe { alloc.free(fn_line); } }
         try code.appendSlice(alloc, fn_line);
     }
 
@@ -414,9 +414,9 @@ struct Codegen {
             if (sty.kind == .Enum and !sty.is_extern) {
                 const name = _.typeenv.symName(sty.name_sym);
                 const loc = try sty.pos.prettyPrintLine(alloc, _.files);
-                defer alloc.free(loc);
+                defer { unsafe { alloc.free(loc); } }
                 const hdr = try std.fmt.allocPrint(alloc, "\n/// Internal type {s}: defined at {s}.\n", .{ name, loc });
-                defer alloc.free(hdr);
+                defer { unsafe { alloc.free(hdr); } }
                 try code.appendSlice(alloc, hdr);
 
                 const debug_derive = if (sty.is_nodebug) "" else ", Debug";
@@ -429,16 +429,16 @@ struct Codegen {
                 }
                 if (all_unit) {
                     const d = try std.fmt.allocPrint(alloc, "#[derive(Copy, Clone, PartialEq, Eq{s})]\n", .{debug_derive});
-                    defer alloc.free(d);
+                    defer { unsafe { alloc.free(d); } }
                     try code.appendSlice(alloc, d);
                 } else {
                     const d = try std.fmt.allocPrint(alloc, "#[derive(Clone{s})]\n", .{debug_derive});
-                    defer alloc.free(d);
+                    defer { unsafe { alloc.free(d); } }
                     try code.appendSlice(alloc, d);
                 }
 
                 const eh = try std.fmt.allocPrint(alloc, "pub enum {s} {{\n", .{name});
-                defer alloc.free(eh);
+                defer { unsafe { alloc.free(eh); } }
                 try code.appendSlice(alloc, eh);
 
                 for (v of sty.variants.items) {
@@ -452,19 +452,19 @@ struct Codegen {
             } else if (sty.kind == .Struct and !sty.is_extern) {
                 const name = _.typeenv.symName(sty.name_sym);
                 const loc = try sty.pos.prettyPrintLine(alloc, _.files);
-                defer alloc.free(loc);
+                defer { unsafe { alloc.free(loc); } }
                 const hdr = try std.fmt.allocPrint(alloc, "\n/// Internal type {s}: defined at {s}.\n", .{ name, loc });
-                defer alloc.free(hdr);
+                defer { unsafe { alloc.free(hdr); } }
                 try code.appendSlice(alloc, hdr);
 
                 const debug_derive = if (sty.is_nodebug) "" else ", Debug";
                 if (sty.fields.kind == .Unit) {
                     const d = try std.fmt.allocPrint(alloc, "#[derive(Copy, Clone, PartialEq, Eq{s})]\npub struct {s};\n", .{ debug_derive, name });
-                    defer alloc.free(d);
+                    defer { unsafe { alloc.free(d); } }
                     try code.appendSlice(alloc, d);
                 } else {
                     const d = try std.fmt.allocPrint(alloc, "#[derive(Clone{s})]\npub struct {s}", .{ debug_derive, name });
-                    defer alloc.free(d);
+                    defer { unsafe { alloc.free(d); } }
                     try code.appendSlice(alloc, d);
                     try _.generateFields(alloc, code, &sty.fields, "", true);
                     if (sty.fields.kind == .Tuple) {
@@ -492,7 +492,7 @@ struct Codegen {
                     const fname = _.typeenv.symName(f.name);
                     const tname = _.typeenv.types.items[f.ty].name(_.typeenv);
                     const line = try std.fmt.allocPrint(alloc, "{s}    {s}{s}: {s},\n", .{ pad, pub_kw, fname, tname });
-                    defer alloc.free(line);
+                    defer { unsafe { alloc.free(line); } }
                     try code.appendSlice(alloc, line);
                 }
                 try code.appendSlice(alloc, pad);
@@ -537,14 +537,14 @@ struct Codegen {
             defer ctx.deinit(alloc);
 
             const comment = try std.fmt.allocPrint(alloc, "\n// Generated as internal constructor for term {s}.\n", .{term_name});
-            defer alloc.free(comment);
+            defer { unsafe { alloc.free(comment); } }
             try ctx.out.appendSlice(alloc, comment);
 
             let sig = (try td.constructorSig(alloc, _.typeenv)).?;
             defer sig.deinit(alloc);
 
             const fn_hdr = try std.fmt.allocPrint(alloc, "pub fn {s}<C: Context>(\n    ctx: &mut C,\n", .{sig.func_name});
-            defer alloc.free(fn_hdr);
+            defer { unsafe { alloc.free(fn_hdr); } }
             try ctx.out.appendSlice(alloc, fn_hdr);
 
             let i: usize = 0;
@@ -557,7 +557,7 @@ struct Codegen {
                     if (is_ref) "&" else "",
                     tname,
                 });
-                defer alloc.free(arg_line);
+                defer { unsafe { alloc.free(arg_line); } }
                 try ctx.out.appendSlice(alloc, arg_line);
 
                 const probe = Binding { kind: BindingKind.Argument, index: @intCast(i) };
@@ -570,7 +570,7 @@ struct Codegen {
             const ret_name = _.typeenv.types.items[sig.ret_tys.items[0]].name(_.typeenv);
             if (sig.ret_kind == .Iterator) {
                 const rline = try std.fmt.allocPrint(alloc, "    returns: &mut (impl Extend<{s}> + Length),\n", .{ret_name});
-                defer alloc.free(rline);
+                defer { unsafe { alloc.free(rline); } }
                 try ctx.out.appendSlice(alloc, rline);
             }
 
@@ -578,12 +578,12 @@ struct Codegen {
                 .Iterator => try ctx.out.appendSlice(alloc, ") -> ()"),
                 .Option => {
                     const r = try std.fmt.allocPrint(alloc, ") -> Option<{s}>", .{ret_name});
-                    defer alloc.free(r);
+                    defer { unsafe { alloc.free(r); } }
                     try ctx.out.appendSlice(alloc, r);
                 },
                 .Plain => {
                     const r = try std.fmt.allocPrint(alloc, ") -> {s}", .{ret_name});
-                    defer alloc.free(r);
+                    defer { unsafe { alloc.free(r); } }
                     try ctx.out.appendSlice(alloc, r);
                 },
             }
@@ -595,12 +595,12 @@ struct Codegen {
                 switch (sig.ret_kind) {
                     .Iterator => {},
                     .Option => {
-                        last_expr = try alloc.dupe(u8, "None");
+                        last_expr = try unsafe { alloc.dupe(u8, "None") };
                         owns_last = true;
                     },
                     .Plain => {
                         const loc = try td.decl_pos.prettyPrintLine(alloc, _.files);
-                        defer alloc.free(loc);
+                        defer { unsafe { alloc.free(loc); } }
                         last_expr = try std.fmt.allocPrint(
                             alloc,
                             "unreachable!(\"no rule matched for term {{}} at {{}}; should it be partial?\", \"{s}\", \"{s}\")",
@@ -610,7 +610,7 @@ struct Codegen {
                     },
                 }
             }
-            defer if (owns_last) alloc.free(last_expr);
+            defer if (owns_last) unsafe { alloc.free(last_expr); }
 
             const scope = try ctx.enterScope(alloc);
             try ctx.beginBlock(alloc);
@@ -639,7 +639,7 @@ struct Codegen {
                             if (td.hasExternalExtractor()) {
                                 iter_ty = try std.fmt.allocPrint(alloc, "C::{s}_returns", .{sig_opt.?.func_name});
                             } else {
-                                iter_ty = try alloc.dupe(u8, "ContextIterWrapper::<ConstructorVec<_>, _>");
+                                iter_ty = try unsafe { alloc.dupe(u8, "ContextIterWrapper::<ConstructorVec<_>, _>") };
                             }
                         }
                     }
@@ -652,25 +652,25 @@ struct Codegen {
                             if (td.hasExternalConstructor()) {
                                 iter_ty = try std.fmt.allocPrint(alloc, "C::{s}_returns", .{sig_opt.?.func_name});
                             } else {
-                                iter_ty = try alloc.dupe(u8, "ContextIterWrapper::<ConstructorVec<_>, _>");
+                                iter_ty = try unsafe { alloc.dupe(u8, "ContextIterWrapper::<ConstructorVec<_>, _>") };
                             }
                         }
                     }
                 }
 
                 if (ty_str := iter_ty) {
-                    defer alloc.free(ty_str);
+                    defer { unsafe { alloc.free(ty_str); } }
                     const decl = try std.fmt.allocPrint(alloc, "{s}let mut v{d} = {s}::default();\n{s}", .{
                         ctx.indent.items,
                         expr,
                         ty_str,
                         ctx.indent.items,
                     });
-                    defer alloc.free(decl);
+                    defer { unsafe { alloc.free(decl); } }
                     try ctx.out.appendSlice(alloc, decl);
                 } else {
                     const decl = try std.fmt.allocPrint(alloc, "{s}let v{d} = ", .{ ctx.indent.items, expr });
-                    defer alloc.free(decl);
+                    defer { unsafe { alloc.free(decl); } }
                     try ctx.out.appendSlice(alloc, decl);
                 }
                 try _.emitExpr(alloc, ctx, expr);
@@ -736,7 +736,7 @@ struct Codegen {
                                     ctx.iter_overflow_action,
                                     cid,
                                 });
-                                defer alloc.free(tail);
+                                defer { unsafe { alloc.free(tail); } }
                                 try ctx.out.appendSlice(alloc, tail);
                                 try ctx.endBlock(alloc, "", arm_scope);
                             } else {
@@ -769,7 +769,7 @@ struct Codegen {
                         result,
                         src,
                     });
-                    defer alloc.free(l1);
+                    defer { unsafe { alloc.free(l1); } }
                     try ctx.out.appendSlice(alloc, l1);
                     * = try ctx.is_bound.insert(alloc, result);
                     try ctx.beginBlock(alloc);
@@ -777,9 +777,9 @@ struct Codegen {
                 },
                 .Return => {
                     const loc = try step.check.pos.prettyPrintLine(alloc, _.files);
-                    defer alloc.free(loc);
+                    defer { unsafe { alloc.free(loc); } }
                     const rcomm = try std.fmt.allocPrint(alloc, "{s}// Rule at {s}.\n", .{ ctx.indent.items, loc });
-                    defer alloc.free(rcomm);
+                    defer { unsafe { alloc.free(rcomm); } }
                     try ctx.out.appendSlice(alloc, rcomm);
 
                     if (ctx.emit_logging) {
@@ -788,7 +788,7 @@ struct Codegen {
                             ctx.term_name,
                             loc,
                         });
-                        defer alloc.free(log_line);
+                        defer { unsafe { alloc.free(log_line); } }
                         try ctx.out.appendSlice(alloc, log_line);
                     }
 
@@ -807,7 +807,7 @@ struct Codegen {
                             ctx.indent.items,
                             ctx.iter_overflow_action,
                         });
-                        defer alloc.free(ov);
+                        defer { unsafe { alloc.free(ov); } }
                         try ctx.out.appendSlice(alloc, ov);
                     } else {
                         try ctx.out.appendSlice(alloc, ";\n");
@@ -846,7 +846,7 @@ struct Codegen {
         }
         if (sig.ret_kind == .Iterator) {
             const ret_arg = try std.fmt.allocPrint(alloc, ", &mut v{d}", .{result});
-            defer alloc.free(ret_arg);
+            defer { unsafe { alloc.free(ret_arg); } }
             try ctx.out.appendSlice(alloc, ret_arg);
         }
         try ctx.out.append(alloc, ')');
@@ -869,7 +869,7 @@ struct Codegen {
                 try ctx.out.appendSlice(alloc, fname);
             } else {
                 const idx_str = try std.fmt.allocPrint(alloc, "{d}", .{i});
-                defer alloc.free(idx_str);
+                defer { unsafe { alloc.free(idx_str); } }
                 try ctx.out.appendSlice(alloc, idx_str);
             }
             try ctx.out.appendSlice(alloc, ": ");
@@ -886,7 +886,7 @@ struct Codegen {
     fn emitExpr(alloc: std.mem.Allocator, ctx: *BodyContext, result: BindingId): !void {
         if (ctx.is_bound.contains(result)) {
             const v = try std.fmt.allocPrint(alloc, "v{d}", .{result});
-            defer alloc.free(v);
+            defer { unsafe { alloc.free(v); } }
             try ctx.out.appendSlice(alloc, v);
             return;
         }
@@ -897,7 +897,7 @@ struct Codegen {
             .ConstPrim => try ctx.out.appendSlice(alloc, _.typeenv.symName(b.sym_val)),
             .Argument => {
                 const a = try std.fmt.allocPrint(alloc, "arg{d}", .{b.index});
-                defer alloc.free(a);
+                defer { unsafe { alloc.free(a); } }
                 try ctx.out.appendSlice(alloc, a);
             },
             .Extractor => {
@@ -942,13 +942,13 @@ struct Codegen {
             .MatchTuple => {
                 try _.emitExpr(alloc, ctx, b.source);
                 const f = try std.fmt.allocPrint(alloc, ".{d}", .{b.index});
-                defer alloc.free(f);
+                defer { unsafe { alloc.free(f); } }
                 try ctx.out.appendSlice(alloc, f);
             },
             .MatchVariant, .ExtractStruct => {
                 try _.emitExpr(alloc, ctx, b.source);
                 const f = try std.fmt.allocPrint(alloc, ".{d} /*FIXME*/", .{b.index});
-                defer alloc.free(f);
+                defer { unsafe { alloc.free(f); } }
                 try ctx.out.appendSlice(alloc, f);
             },
             .Iterator => {
@@ -998,7 +998,7 @@ struct Codegen {
                     if (b := arm.bindings.items[0]) {
                         try ctx.setRef(alloc, b, ctx.is_ref.contains(source));
                         const v = try std.fmt.allocPrint(alloc, "v{d}", .{b});
-                        defer alloc.free(v);
+                        defer { unsafe { alloc.free(v); } }
                         try ctx.out.appendSlice(alloc, v);
                     } else {
                         try ctx.out.append(alloc, '_');
@@ -1031,7 +1031,7 @@ struct Codegen {
                     field_ty = f.ty;
                 } else {
                     const idx_str = try std.fmt.allocPrint(alloc, "{d}", .{i});
-                    defer alloc.free(idx_str);
+                    defer { unsafe { alloc.free(idx_str); } }
                     try ctx.out.appendSlice(alloc, idx_str);
                     field_ty = fields.tuple_fields.fields.items[i].ty;
                 }
@@ -1041,7 +1041,7 @@ struct Codegen {
                     try ctx.out.appendSlice(alloc, "ref ");
                 }
                 const v = try std.fmt.allocPrint(alloc, "v{d},\n", .{b});
-                defer alloc.free(v);
+                defer { unsafe { alloc.free(v); } }
                 try ctx.out.appendSlice(alloc, v);
             } else {
                 skipped = true;
@@ -1059,12 +1059,12 @@ struct Codegen {
         let sty = &_.typeenv.types.items[ty];
         if (sty.kind == .Builtin and sty.builtin.kind == .Int) {
             const lit = try rustIntLiteral(alloc, sty.builtin.int_ty, val);
-            defer alloc.free(lit);
+            defer { unsafe { alloc.free(lit); } }
             try ctx.out.appendSlice(alloc, lit);
         } else {
             const bits: u128 = @bitCast(val);
             const lit = try std.fmt.allocPrint(alloc, "0x{x}", .{bits});
-            defer alloc.free(lit);
+            defer { unsafe { alloc.free(lit); } }
             try ctx.out.appendSlice(alloc, lit);
         }
     }

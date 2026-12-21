@@ -353,7 +353,7 @@ pub struct Rlp {
     /// Decode this data item as an owned `[]u8` allocated with `alloc`.
     pub fn asOwnedBytes(alloc: std.mem.Allocator): ([]u8) ! DecoderError {
         const d = try _.data();
-        return alloc.dupe(u8, d) catch DecoderError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, d) } catch DecoderError.OutOfMemory;
     }
 
     /// Decode the `index`-th element of a list as a borrowed byte slice.

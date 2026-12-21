@@ -2,6 +2,8 @@
 // Ported from crates.io/exr@1.74.3 `src/image/channel_groups.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ExrError } from "../error.cp";
 import { Text, ChannelDescription, ChannelList } from "../meta/attribute.cp";
 
@@ -19,7 +21,7 @@ pub struct ChannelGroup {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.name.deinit(allocator);
-        if (_.channel_indices.len > 0) allocator.free(_.channel_indices);
+        if (_.channel_indices.len > 0) unsafe { allocator.free(_.channel_indices); }
         _.channel_indices = &[];
     }
 }
@@ -33,8 +35,7 @@ pub struct ChannelGroups {
         allocator: std.mem.Allocator,
         channels: ChannelList,
     ): ChannelGroups ! ExrError {
-        let group_names = std.ArrayListUnmanaged([]const u8).empty;
-        defer group_names.deinit(allocator);
+        let group_names = ManagedVec<[]const u8>.init(allocator);
 
         let group_lists = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty;
         defer {
@@ -62,27 +63,27 @@ pub struct ChannelGroups {
             if (g_idx := found) {
                 group_lists.items[g_idx].append(allocator, ch_idx) catch return ExrError.OutOfMemory;
             } else {
-                group_names.append(allocator, prefix) catch return ExrError.OutOfMemory;
-                let lst = std.ArrayListUnmanaged(usize).empty;
-                lst.append(allocator, ch_idx) catch {
-                    lst.deinit(allocator);
+                group_names.push(prefix) catch return ExrError.OutOfMemory;
+                let lst = ManagedVec<usize>.init(allocator);
+                lst.push(ch_idx) catch {
+                    lst.deinit();
                     return ExrError.OutOfMemory;
                 };
                 group_lists.append(allocator, lst) catch {
-                    lst.deinit(allocator);
+                    lst.deinit();
                     return ExrError.OutOfMemory;
                 };
             }
         }
 
-        let groups = allocator.alloc(ChannelGroup, group_names.items.len) catch return ExrError.OutOfMemory;
+        let groups = unsafe { allocator.alloc(ChannelGroup, group_names.items.len) } catch return ExrError.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < built) : (j += 1) {
                 groups[j].deinit(allocator);
             }
-            allocator.free(groups);
+            unsafe { allocator.free(groups); }
         }
 
         while (built < group_names.items.len) : (built += 1) {
@@ -118,7 +119,7 @@ pub struct ChannelGroups {
         while (i < _.groups.len) : (i += 1) {
             _.groups[i].deinit(allocator);
         }
-        if (_.groups.len > 0) allocator.free(_.groups);
+        if (_.groups.len > 0) unsafe { allocator.free(_.groups); }
         _.groups = &[];
     }
 }

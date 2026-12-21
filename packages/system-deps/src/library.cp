@@ -30,13 +30,13 @@ pub struct LibEntry {
 
     pub static fn create(alloc: std.mem.Allocator, name: []const u8, lt: LinkType): !LibEntry {
         return LibEntry{
-            .name = try alloc.dupe(u8, name),
+            .name = try unsafe { alloc.dupe(u8, name) },
             .link_type = lt,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
     }
 }
 
@@ -54,8 +54,8 @@ pub struct InternalLib {
 
     pub static fn new(alloc: std.mem.Allocator, name: []const u8, version: []const u8): !InternalLib {
         return InternalLib{
-            .name = try alloc.dupe(u8, name),
-            .version = try alloc.dupe(u8, version),
+            .name = try unsafe { alloc.dupe(u8, name) },
+            .version = try unsafe { alloc.dupe(u8, version) },
             .libs = std.ArrayList(LibEntry).empty,
             .link_paths = std.ArrayList([]u8).empty,
             .frameworks = std.ArrayList([]u8).empty,
@@ -68,26 +68,26 @@ pub struct InternalLib {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.version);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.version); }
         for (*l of _.libs.items) l.deinit(alloc);
         _.libs.deinit(alloc);
-        for (p of _.link_paths.items) alloc.free(p);
+        for (p of _.link_paths.items) unsafe { alloc.free(p); }
         _.link_paths.deinit(alloc);
-        for (f of _.frameworks.items) alloc.free(f);
+        for (f of _.frameworks.items) unsafe { alloc.free(f); }
         _.frameworks.deinit(alloc);
-        for (fp of _.framework_paths.items) alloc.free(fp);
+        for (fp of _.framework_paths.items) unsafe { alloc.free(fp); }
         _.framework_paths.deinit(alloc);
-        for (ip of _.include_paths.items) alloc.free(ip);
+        for (ip of _.include_paths.items) unsafe { alloc.free(ip); }
         _.include_paths.deinit(alloc);
         for (d of _.defines.items) {
-            alloc.free(d.key);
-            if (dv := d.val) alloc.free(dv);
+            unsafe { alloc.free(d.key); }
+            if (dv := d.val) unsafe { alloc.free(dv); }
         }
         _.defines.deinit(alloc);
-        for (la of _.link_args.items) alloc.free(la);
+        for (la of _.link_args.items) unsafe { alloc.free(la); }
         _.link_args.deinit(alloc);
-        for (ca of _.c_args.items) alloc.free(ca);
+        for (ca of _.c_args.items) unsafe { alloc.free(ca); }
         _.c_args.deinit(alloc);
     }
 
@@ -97,11 +97,11 @@ pub struct InternalLib {
     }
 
     pub fn addIncludePath(*_, alloc: std.mem.Allocator, path: []const u8): !void {
-        try _.include_paths.append(alloc, try alloc.dupe(u8, path));
+        try _.include_paths.append(alloc, try unsafe { alloc.dupe(u8, path) });
     }
 
     pub fn addLinkPath(*_, alloc: std.mem.Allocator, path: []const u8): !void {
-        try _.link_paths.append(alloc, try alloc.dupe(u8, path));
+        try _.link_paths.append(alloc, try unsafe { alloc.dupe(u8, path) });
     }
 }
 
@@ -121,8 +121,8 @@ pub struct Library {
 
     pub static fn new(alloc: std.mem.Allocator, name: []const u8, version: []const u8, source: Source): !Library {
         return Library{
-            .name = try alloc.dupe(u8, name),
-            .version = try alloc.dupe(u8, version),
+            .name = try unsafe { alloc.dupe(u8, name) },
+            .version = try unsafe { alloc.dupe(u8, version) },
             .source = source,
             .libs = std.ArrayList(LibEntry).empty,
             .link_paths = std.ArrayList([]u8).empty,
@@ -146,28 +146,28 @@ pub struct Library {
             try lib.libs.append(alloc, try LibEntry.create(alloc, l, lt));
         }
         for (p of pc.link_paths.items) {
-            try lib.link_paths.append(alloc, try alloc.dupe(u8, p));
+            try lib.link_paths.append(alloc, try unsafe { alloc.dupe(u8, p) });
         }
         for (f of pc.frameworks.items) {
-            try lib.frameworks.append(alloc, try alloc.dupe(u8, f));
+            try lib.frameworks.append(alloc, try unsafe { alloc.dupe(u8, f) });
         }
         for (fp of pc.framework_paths.items) {
-            try lib.framework_paths.append(alloc, try alloc.dupe(u8, fp));
+            try lib.framework_paths.append(alloc, try unsafe { alloc.dupe(u8, fp) });
         }
         for (ip of pc.include_paths.items) {
-            try lib.include_paths.append(alloc, try alloc.dupe(u8, ip));
+            try lib.include_paths.append(alloc, try unsafe { alloc.dupe(u8, ip) });
         }
         for (d of pc.defines.items) {
             try lib.defines.append(alloc, DefineEntry{
-                .key = try alloc.dupe(u8, d.key),
-                .val = if (dv := d.val) try alloc.dupe(u8, dv) else null,
+                .key = try unsafe { alloc.dupe(u8, d.key) },
+                .val = if (dv := d.val) try unsafe { alloc.dupe(u8, dv) } else null,
             });
         }
         for (la of pc.link_args.items) {
-            try lib.link_args.append(alloc, try alloc.dupe(u8, la));
+            try lib.link_args.append(alloc, try unsafe { alloc.dupe(u8, la) });
         }
         for (ca of pc.c_args.items) {
-            try lib.c_args.append(alloc, try alloc.dupe(u8, ca));
+            try lib.c_args.append(alloc, try unsafe { alloc.dupe(u8, ca) });
         }
         return lib;
     }
@@ -179,53 +179,53 @@ pub struct Library {
             try lib.libs.append(alloc, try LibEntry.create(alloc, l.name, l.link_type));
         }
         for (p of il.link_paths.items) {
-            try lib.link_paths.append(alloc, try alloc.dupe(u8, p));
+            try lib.link_paths.append(alloc, try unsafe { alloc.dupe(u8, p) });
         }
         for (f of il.frameworks.items) {
-            try lib.frameworks.append(alloc, try alloc.dupe(u8, f));
+            try lib.frameworks.append(alloc, try unsafe { alloc.dupe(u8, f) });
         }
         for (fp of il.framework_paths.items) {
-            try lib.framework_paths.append(alloc, try alloc.dupe(u8, fp));
+            try lib.framework_paths.append(alloc, try unsafe { alloc.dupe(u8, fp) });
         }
         for (ip of il.include_paths.items) {
-            try lib.include_paths.append(alloc, try alloc.dupe(u8, ip));
+            try lib.include_paths.append(alloc, try unsafe { alloc.dupe(u8, ip) });
         }
         for (d of il.defines.items) {
             try lib.defines.append(alloc, DefineEntry{
-                .key = try alloc.dupe(u8, d.key),
-                .val = if (dv := d.val) try alloc.dupe(u8, dv) else null,
+                .key = try unsafe { alloc.dupe(u8, d.key) },
+                .val = if (dv := d.val) try unsafe { alloc.dupe(u8, dv) } else null,
             });
         }
         for (la of il.link_args.items) {
-            try lib.link_args.append(alloc, try alloc.dupe(u8, la));
+            try lib.link_args.append(alloc, try unsafe { alloc.dupe(u8, la) });
         }
         for (ca of il.c_args.items) {
-            try lib.c_args.append(alloc, try alloc.dupe(u8, ca));
+            try lib.c_args.append(alloc, try unsafe { alloc.dupe(u8, ca) });
         }
         return lib;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.version);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.version); }
         for (*l of _.libs.items) l.deinit(alloc);
         _.libs.deinit(alloc);
-        for (p of _.link_paths.items) alloc.free(p);
+        for (p of _.link_paths.items) unsafe { alloc.free(p); }
         _.link_paths.deinit(alloc);
-        for (f of _.frameworks.items) alloc.free(f);
+        for (f of _.frameworks.items) unsafe { alloc.free(f); }
         _.frameworks.deinit(alloc);
-        for (fp of _.framework_paths.items) alloc.free(fp);
+        for (fp of _.framework_paths.items) unsafe { alloc.free(fp); }
         _.framework_paths.deinit(alloc);
-        for (ip of _.include_paths.items) alloc.free(ip);
+        for (ip of _.include_paths.items) unsafe { alloc.free(ip); }
         _.include_paths.deinit(alloc);
         for (d of _.defines.items) {
-            alloc.free(d.key);
-            if (dv := d.val) alloc.free(dv);
+            unsafe { alloc.free(d.key); }
+            if (dv := d.val) unsafe { alloc.free(dv); }
         }
         _.defines.deinit(alloc);
-        for (la of _.link_args.items) alloc.free(la);
+        for (la of _.link_args.items) unsafe { alloc.free(la); }
         _.link_args.deinit(alloc);
-        for (ca of _.c_args.items) alloc.free(ca);
+        for (ca of _.c_args.items) unsafe { alloc.free(ca); }
         _.c_args.deinit(alloc);
     }
 
@@ -278,18 +278,18 @@ pub struct Dependencies {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*r of _.records.items) {
-            alloc.free(r.key);
+            unsafe { alloc.free(r.key); }
             r.lib.deinit(alloc);
         }
         _.records.deinit(alloc);
         if (_.cargo_metadata.len > 0) {
-            alloc.free(_.cargo_metadata);
+            unsafe { alloc.free(_.cargo_metadata); }
             _.cargo_metadata = "";
         }
     }
 
     pub fn insert(*_, alloc: std.mem.Allocator, key: []const u8, lib: Library): !void {
-        const key_dup = try alloc.dupe(u8, key);
+        const key_dup = try unsafe { alloc.dupe(u8, key) };
         try _.records.append(alloc, DependencyRecord{
             .key = key_dup,
             .lib = lib,
@@ -421,7 +421,7 @@ pub struct SystemDepsError {
     pub static fn create(alloc: std.mem.Allocator, kind: SystemDepsErrorKind, msg: []const u8): !SystemDepsError {
         return SystemDepsError{
             .kind = kind,
-            .message = try alloc.dupe(u8, msg),
+            .message = try unsafe { alloc.dupe(u8, msg) },
         };
     }
 
@@ -429,9 +429,9 @@ pub struct SystemDepsError {
         const v1 = EnvVariable.newLib(dep_name);
         const v2 = EnvVariable.newLibFramework(dep_name);
         const n1 = try v1.formatNameAlloc(alloc);
-        defer alloc.free(n1);
+        defer { unsafe { alloc.free(n1); } }
         const n2 = try v2.formatNameAlloc(alloc);
-        defer alloc.free(n2);
+        defer { unsafe { alloc.free(n2); } }
         const msg = try std.fmt.allocPrint(alloc, "You should define at least one lib using {s} or {s}", .{ n1, n2 });
         return SystemDepsError{
             .kind = SystemDepsErrorKind.MissingLib,
@@ -441,7 +441,7 @@ pub struct SystemDepsError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
             _.message = "";
         }
     }

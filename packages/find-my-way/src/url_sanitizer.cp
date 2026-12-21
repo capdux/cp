@@ -1,5 +1,7 @@
 // URL sanitizer & percent-decoding fast paths (port of find-my-way lib/url-sanitizer.js)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { fastDecodeURIComponent } from "fast-decode-uri-component";
 
 pub const UrlError = error {
@@ -15,7 +17,7 @@ pub struct SanitizedUrl {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (p := _.owned_path) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
             _.owned_path = null;
         }
     }
@@ -135,28 +137,27 @@ pub fn safeDecodeURI(
     }
 
     // Decode only non-reserved percent-sequences; preserve reserved ones (`%2F`, `%25`, etc.)
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos < path_part.len) {
         if (path_part[pos] == '%' && pos + 2 < path_part.len) {
             const hi = path_part[pos + 1];
             const lo = path_part[pos + 2];
             if (decodeComponentCharCode(hi, lo) != 0) {
-                try out.appendSlice(alloc, path_part[pos .. pos + 3]);
+                try out.appendSlice(path_part[pos .. pos + 3]);
                 pos += 3;
                 continue;
             }
             const h_val = hexDigit(hi) ?? return UrlError.InvalidPercentEncoding;
             const l_val = hexDigit(lo) ?? return UrlError.InvalidPercentEncoding;
-            try out.append(alloc, (h_val << 4) | l_val);
+            try out.appendByte((h_val << 4) | l_val);
             pos += 3;
         } else {
-            try out.append(alloc, path_part[pos]);
+            try out.appendByte(path_part[pos]);
             pos += 1;
         }
     }
-    const owned = try out.toOwnedSlice(alloc);
+    const owned = try out.toOwnedSlice();
     return SanitizedUrl {
         path: owned,
         querystring: query_part,
@@ -168,7 +169,7 @@ pub fn safeDecodeURI(
 /// Decodes a single extracted route parameter value using `fast-decode-uri-component`.
 pub fn safeDecodeParam(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     if (std.mem.indexOfScalar(u8, raw, '%') == null) {
-        return try alloc.dupe(u8, raw);
+        return try unsafe { alloc.dupe(u8, raw) };
     }
     const decoded = try fastDecodeURIComponent(alloc, raw);
     if (d := decoded) return d;
@@ -185,26 +186,25 @@ pub fn trimTrailingSlash(path: []const u8): []const u8 {
 
 /// Collapses consecutive slashes (`//` -> `/`) into a freshly allocated slice.
 pub fn collapseDuplicateSlashes(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let prev_slash = false;
     for (c of path) {
         if (c == '/') {
             if (!prev_slash) {
-                try out.append(alloc, '/');
+                try out.appendByte('/');
                 prev_slash = true;
             }
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             prev_slash = false;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Lowercases an ASCII path into a freshly allocated slice (for `case_sensitive = false`).
 pub fn lowercasePath(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, path.len);
+    let out = try unsafe { alloc.alloc(u8, path.len) };
     for (i of 0..path.len) {
         out[i] = std.ascii.toLower(path[i]);
     }
@@ -222,11 +222,11 @@ pub fn normalizeLookupPath(
 ): !([]u8)? {
     let cur: []const u8 = path;
     let owned: ([]u8)? = null;
-    errdefer if (o := owned) alloc.free(o);
+    errdefer if (o := owned) unsafe { alloc.free(o); }
 
     if (ignore_duplicate_slashes && std.mem.indexOf(u8, cur, "//") != null) {
         const collapsed = try collapseDuplicateSlashes(alloc, cur);
-        if (o := owned) alloc.free(o);
+        if (o := owned) unsafe { alloc.free(o); }
         owned = collapsed;
         cur = collapsed;
     }
@@ -234,12 +234,12 @@ pub fn normalizeLookupPath(
     if (ignore_trailing_slash && cur.len > 1 && cur[cur.len - 1] == '/') {
         const trimmed = cur[0 .. cur.len - 1];
         if (o := owned) {
-            const dup = try alloc.dupe(u8, trimmed);
-            alloc.free(o);
+            const dup = try unsafe { alloc.dupe(u8, trimmed) };
+            unsafe { alloc.free(o); }
             owned = dup;
             cur = dup;
         } else {
-            const dup = try alloc.dupe(u8, trimmed);
+            const dup = try unsafe { alloc.dupe(u8, trimmed) };
             owned = dup;
             cur = dup;
         }
@@ -255,7 +255,7 @@ pub fn normalizeLookupPath(
         }
         if (has_upper) {
             const lower = try lowercasePath(alloc, cur);
-            if (o := owned) alloc.free(o);
+            if (o := owned) unsafe { alloc.free(o); }
             owned = lower;
             cur = lower;
         }

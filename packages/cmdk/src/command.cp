@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { defaultFilter } from "./command_score";
 import {
     CommandFilterFn,
@@ -28,11 +30,11 @@ pub const RegisteredItem = struct {
     pub selectCount: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.id);
-        alloc.free(_.value);
-        if (gid := _.groupId) alloc.free(gid);
+        unsafe { alloc.free(_.id); }
+        unsafe { alloc.free(_.value); }
+        if (gid := _.groupId) unsafe { alloc.free(gid); }
         for (kw of _.keywords.items) {
-            alloc.free(kw);
+            unsafe { alloc.free(kw); }
         }
         _.keywords.deinit(alloc);
     }
@@ -47,9 +49,9 @@ pub const RegisteredGroup = struct {
     pub maxScore: f64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.id);
-        alloc.free(_.heading);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.id); }
+        unsafe { alloc.free(_.heading); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -79,11 +81,11 @@ pub const Command = struct {
     pub static fn init(alloc: std.mem.Allocator, opts: CommandOptions): !Command {
         const initRaw = opts.controlledValue ?? opts.defaultValue;
         const initNorm = try normalizeValueAlloc(alloc, initRaw);
-        defer alloc.free(initNorm);
+        defer { unsafe { alloc.free(initNorm); } }
 
         let controlledDup: ([]u8)? = null;
         if (cv := opts.controlledValue) {
-            controlledDup = try alloc.dupe(u8, std.mem.trim(u8, cv, " \t\n\r"));
+            controlledDup = try unsafe { alloc.dupe(u8, std.mem.trim(u8, cv, " \t\n\r")) };
         }
 
         const store = try CommandStore.init(alloc, initNorm);
@@ -111,8 +113,8 @@ pub const Command = struct {
     }
 
     pub fn deinit(*_) {
-        if (cv := _.controlledValue) _.alloc.free(cv);
-        if (lv := _.lastSelectedEventValue) _.alloc.free(lv);
+        if (cv := _.controlledValue) unsafe { _.alloc.free(cv); }
+        if (lv := _.lastSelectedEventValue) unsafe { _.alloc.free(lv); }
         for (*item of _.items.items) {
             item.deinit(_.alloc);
         }
@@ -129,8 +131,8 @@ pub const Command = struct {
             if (std.mem.eql(u8, g.id, opts.id)) return;
         }
         const rawVal = if (opts.value.len > 0) opts.value else opts.heading;
-        const idDup = try _.alloc.dupe(u8, opts.id);
-        const headingDup = try _.alloc.dupe(u8, opts.heading);
+        const idDup = try unsafe { _.alloc.dupe(u8, opts.id) };
+        const headingDup = try unsafe { _.alloc.dupe(u8, opts.heading) };
         const valDup = try normalizeValueAlloc(_.alloc, rawVal);
         const order = _.nextMountOrder;
         _.nextMountOrder += 1;
@@ -157,15 +159,15 @@ pub const Command = struct {
     }
 
     pub fn registerItem(*_, opts: ItemOptions): !void {
-        const idDup = try _.alloc.dupe(u8, opts.id);
+        const idDup = try unsafe { _.alloc.dupe(u8, opts.id) };
         const valDup = try normalizeValueAlloc(_.alloc, opts.value);
         let groupDup: ([]u8)? = null;
         if (gid := opts.groupId) {
-            groupDup = try _.alloc.dupe(u8, gid);
+            groupDup = try unsafe { _.alloc.dupe(u8, gid) };
         }
-        let kws = std.ArrayListUnmanaged([]u8).empty;
+        let kws = ManagedVec<[]u8>.init(_.alloc);
         for (kw of opts.keywords) {
-            try kws.append(_.alloc, try _.alloc.dupe(u8, kw));
+            try kws.push(try unsafe { _.alloc.dupe(u8, kw) });
         }
 
         let effectiveForceMount = opts.forceMount;
@@ -234,15 +236,15 @@ pub const Command = struct {
             if (std.mem.eql(u8, item.id, id)) {
                 const norm = try normalizeValueAlloc(_.alloc, newValue);
                 if (std.mem.eql(u8, item.value, norm)) {
-                    _.alloc.free(norm);
+                    unsafe { _.alloc.free(norm); }
                     return false;
                 }
-                _.alloc.free(item.value);
+                unsafe { _.alloc.free(item.value); }
                 item.value = norm;
-                for (kw of item.keywords.items) _.alloc.free(kw);
+                for (kw of item.keywords.items) unsafe { _.alloc.free(kw); }
                 item.keywords.clearRetainingCapacity();
                 for (kw of keywords) {
-                    try item.keywords.append(_.alloc, try _.alloc.dupe(u8, kw));
+                    try item.keywords.append(_.alloc, try unsafe { _.alloc.dupe(u8, kw) });
                 }
                 const s = _.scoreItem(item.value, item.keywords.items);
                 try _.store.filtered.setItemScore(_.alloc, item.id, s);
@@ -425,7 +427,7 @@ pub const Command = struct {
 
     pub fn setValue(*_, nextValue: []const u8, skipScroll: bool): !void {
         const norm = try normalizeValueAlloc(_.alloc, nextValue);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         if (!skipScroll) {
             _.store.scrollCount += 1;
@@ -449,8 +451,8 @@ pub const Command = struct {
 
     pub fn setControlledValue(*_, nextValue: []const u8): !void {
         const trimmed = std.mem.trim(u8, nextValue, " \t\n\r");
-        if (old := _.controlledValue) _.alloc.free(old);
-        _.controlledValue = try _.alloc.dupe(u8, trimmed);
+        if (old := _.controlledValue) unsafe { _.alloc.free(old); }
+        _.controlledValue = try unsafe { _.alloc.dupe(u8, trimmed) };
         * = try _.store.setValueRaw(trimmed);
         try _.syncSelectedItemId();
         _.store.emit();
@@ -485,8 +487,8 @@ pub const Command = struct {
         let buf: [256]usize = undefined;
         const n = _.validItemIndices(&buf);
         if (n > 0) {
-            const firstVal = try _.alloc.dupe(u8, _.items.items[buf[0]].value);
-            defer _.alloc.free(firstVal);
+            const firstVal = try unsafe { _.alloc.dupe(u8, _.items.items[buf[0]].value) };
+            defer { unsafe { _.alloc.free(firstVal); } }
             try _.setValue(firstVal, false);
         } else {
             try _.setValue("", false);
@@ -497,8 +499,8 @@ pub const Command = struct {
         let buf: [256]usize = undefined;
         const n = _.validItemIndices(&buf);
         if (idx < n) {
-            const val = try _.alloc.dupe(u8, _.items.items[buf[idx]].value);
-            defer _.alloc.free(val);
+            const val = try unsafe { _.alloc.dupe(u8, _.items.items[buf[idx]].value) };
+            defer { unsafe { _.alloc.free(val); } }
             try _.setValue(val, false);
         }
     }
@@ -526,8 +528,8 @@ pub const Command = struct {
             }
         }
         if (target >= 0 && target < @as(isize, @intCast(n))) {
-            const val = try _.alloc.dupe(u8, _.items.items[buf[@as(usize, @intCast(target))]].value);
-            defer _.alloc.free(val);
+            const val = try unsafe { _.alloc.dupe(u8, _.items.items[buf[@as(usize, @intCast(target))]].value) };
+            defer { unsafe { _.alloc.free(val); } }
             try _.setValue(val, false);
         }
     }
@@ -557,8 +559,8 @@ pub const Command = struct {
                     if (!item.disabled && _.isItemRendered(item.id)) {
                         if (gid := item.groupId) {
                             if (std.mem.eql(u8, gid, targetGroupId)) {
-                                const val = try _.alloc.dupe(u8, item.value);
-                                defer _.alloc.free(val);
+                                const val = try unsafe { _.alloc.dupe(u8, item.value) };
+                                defer { unsafe { _.alloc.free(val); } }
                                 try _.setValue(val, false);
                                 return;
                             }
@@ -575,14 +577,14 @@ pub const Command = struct {
         if (itemIndex >= _.items.items.len) return false;
         if (_.items.items[itemIndex].disabled) return false;
 
-        const valCopy = try _.alloc.dupe(u8, _.items.items[itemIndex].value);
-        defer _.alloc.free(valCopy);
+        const valCopy = try unsafe { _.alloc.dupe(u8, _.items.items[itemIndex].value) };
+        defer { unsafe { _.alloc.free(valCopy); } }
         try _.setValue(valCopy, true);
 
         _.items.items[itemIndex].selectCount += 1;
         _.selectEventCount += 1;
-        if (old := _.lastSelectedEventValue) _.alloc.free(old);
-        _.lastSelectedEventValue = try _.alloc.dupe(u8, valCopy);
+        if (old := _.lastSelectedEventValue) unsafe { _.alloc.free(old); }
+        _.lastSelectedEventValue = try unsafe { _.alloc.dupe(u8, valCopy) };
 
         if (cb := _.items.items[itemIndex].onSelect) {
             cb(valCopy);
@@ -595,8 +597,8 @@ pub const Command = struct {
         for (item of _.items.items) {
             if (std.mem.eql(u8, item.id, id)) {
                 if (item.disabled) return false;
-                const valCopy = try _.alloc.dupe(u8, item.value);
-                defer _.alloc.free(valCopy);
+                const valCopy = try unsafe { _.alloc.dupe(u8, item.value) };
+                defer { unsafe { _.alloc.free(valCopy); } }
                 try _.setValue(valCopy, true);
                 return true;
             }

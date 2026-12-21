@@ -20,13 +20,15 @@ import { detectMimeType } from "./mime_types.cp";
 
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const MimeHeader = struct {
     key: []u8,
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -35,8 +37,8 @@ pub const MimeEnvelope = struct {
     to: std.ArrayList([]u8),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.from);
-        for (r of _.to.items) alloc.free(r);
+        unsafe { alloc.free(_.from); }
+        for (r of _.to.items) unsafe { alloc.free(r); }
         _.to.deinit(alloc);
     }
 };
@@ -61,38 +63,36 @@ pub fn generateBoundary(alloc: std.mem.Allocator, seed: u64): ![]u8 {
     const hex = "0123456789ABCDEF";
     let state: u64 = seed ^ 0x4D494D45_2045;
     if (state == 0) state = 0x123456789ABCDEF0;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "--_NmP-");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("--_NmP-");
     for (i of 0..16) {
         * = i;
         state ^= state << 13;
         state ^= state >> 7;
         state ^= state << 17;
-        try out.append(alloc, hex[usize(state & 0x0F)]);
+        try out.appendByte(hex[usize(state & 0x0F)]);
     }
-    try out.appendSlice(alloc, "-Part_1");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("-Part_1");
+    return try out.toOwnedSlice();
 }
 
 pub fn generateMessageId(alloc: std.mem.Allocator, domain: []const u8, seed: u64): ![]u8 {
     const hex = "0123456789abcdef";
     let state: u64 = seed ^ 0x5322_CAFE_BABE;
     if (state == 0) state = 0xFEEDFACECAFEBABE;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '<');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('<');
     for (i of 0..32) {
-        if (i == 8 or i == 12 or i == 16 or i == 20) try out.append(alloc, '-');
+        if (i == 8 or i == 12 or i == 16 or i == 20) try out.appendByte('-');
         state ^= state << 13;
         state ^= state >> 7;
         state ^= state << 17;
-        try out.append(alloc, hex[usize(state & 0x0F)]);
+        try out.appendByte(hex[usize(state & 0x0F)]);
     }
-    try out.append(alloc, '@');
-    try out.appendSlice(alloc, if (domain.len > 0) domain else "localhost");
-    try out.append(alloc, '>');
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte('@');
+    try out.appendSlice(if (domain.len > 0) domain else "localhost");
+    try out.appendByte('>');
+    return try out.toOwnedSlice();
 }
 
 pub struct MimeNode {
@@ -121,12 +121,12 @@ pub struct MimeNode {
         if (is_mp) {
             boundary = try generateBoundary(alloc, 0xA1B2C3D4);
         }
-        errdefer if (b := boundary) alloc.free(b);
+        errdefer if (b := boundary) unsafe { alloc.free(b); }
 
-        const dup_ct = try alloc.dupe(u8, ct_raw);
-        errdefer alloc.free(dup_ct);
-        const dup_fn: ([]u8)? = if (fn_name := filename) try alloc.dupe(u8, fn_name) else null;
-        errdefer if (f := dup_fn) alloc.free(f);
+        const dup_ct = try unsafe { alloc.dupe(u8, ct_raw) };
+        errdefer { unsafe { alloc.free(dup_ct); } }
+        const dup_fn: ([]u8)? = if (fn_name := filename) try unsafe { alloc.dupe(u8, fn_name) } else null;
+        errdefer if (f := dup_fn) unsafe { alloc.free(f); }
 
         let node = MimeNode{
             alloc: alloc,
@@ -134,7 +134,7 @@ pub struct MimeNode {
             filename: dup_fn,
             boundary: boundary,
             headers: .empty,
-            content: try alloc.dupe(u8, ""),
+            content: try unsafe { alloc.dupe(u8, "") },
             child_nodes: .empty,
             is_multipart: is_mp,
             text_encoding: null,
@@ -146,27 +146,27 @@ pub struct MimeNode {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.content_type);
-        if (f := _.filename) _.alloc.free(f);
-        if (b := _.boundary) _.alloc.free(b);
+        unsafe { _.alloc.free(_.content_type); }
+        if (f := _.filename) unsafe { _.alloc.free(f); }
+        if (b := _.boundary) unsafe { _.alloc.free(b); }
         for (*h of _.headers.items) h.deinit(_.alloc);
         _.headers.deinit(_.alloc);
-        _.alloc.free(_.content);
+        unsafe { _.alloc.free(_.content); }
         for (c of _.child_nodes.items) {
             c.deinit();
-            _.alloc.destroy(c);
+            unsafe { _.alloc.destroy(c); }
         }
         _.child_nodes.deinit(_.alloc);
-        if (d := _.date_header) _.alloc.free(d);
+        if (d := _.date_header) unsafe { _.alloc.free(d); }
     }
 
     pub fn createChild(*_, content_type: []const u8, filename: ([]const u8)?): !*MimeNode {
-        let child = try _.alloc.create(MimeNode);
-        errdefer _.alloc.destroy(child);
+        let child = try unsafe { _.alloc.create(MimeNode) };
+        errdefer { unsafe { _.alloc.destroy(child); } }
         child.* = try MimeNode.init(_.alloc, content_type, filename);
         if (child.is_multipart) {
             _.boundary_seed += 1;
-            if (old := child.boundary) _.alloc.free(old);
+            if (old := child.boundary) unsafe { _.alloc.free(old); }
             child.boundary = try generateBoundary(_.alloc, _.boundary_seed * 0x9E3779B9);
         }
         try _.child_nodes.append(_.alloc, child);
@@ -175,23 +175,23 @@ pub struct MimeNode {
 
     pub fn setHeader(*_, key: []const u8, value: []const u8): !void {
         const norm_key = try normalizeHeaderKey(_.alloc, key);
-        errdefer _.alloc.free(norm_key);
+        errdefer { unsafe { _.alloc.free(norm_key); } }
         for (*h of _.headers.items) {
             if (std.ascii.eqlIgnoreCase(h.key, norm_key)) {
-                _.alloc.free(h.value);
-                h.value = try _.alloc.dupe(u8, value);
-                _.alloc.free(norm_key);
+                unsafe { _.alloc.free(h.value); }
+                h.value = try unsafe { _.alloc.dupe(u8, value) };
+                unsafe { _.alloc.free(norm_key); }
                 return;
             }
         }
-        const v = try _.alloc.dupe(u8, value);
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.headers.append(_.alloc, .{ key: norm_key, value: v });
     }
 
     pub fn addHeader(*_, key: []const u8, value: []const u8): !void {
         const norm_key = try normalizeHeaderKey(_.alloc, key);
-        errdefer _.alloc.free(norm_key);
-        const v = try _.alloc.dupe(u8, value);
+        errdefer { unsafe { _.alloc.free(norm_key); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.headers.append(_.alloc, .{ key: norm_key, value: v });
     }
 
@@ -216,8 +216,8 @@ pub struct MimeNode {
     }
 
     pub fn setContent(*_, data: []const u8): !void {
-        const dup = try _.alloc.dupe(u8, data);
-        _.alloc.free(_.content);
+        const dup = try unsafe { _.alloc.dupe(u8, data) };
+        unsafe { _.alloc.free(_.content); }
         _.content = dup;
     }
 
@@ -234,12 +234,12 @@ pub struct MimeNode {
     }
 
     pub fn getEnvelope(alloc: std.mem.Allocator): !MimeEnvelope {
-        let from_addr = try alloc.dupe(u8, "");
-        errdefer alloc.free(from_addr);
-        let to_list: std.ArrayList([]u8) = .empty;
+        let from_addr = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(from_addr); } }
+        let to_list = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (r of to_list.items) alloc.free(r);
-            to_list.deinit(alloc);
+            for (r of to_list.items) unsafe { alloc.free(r); }
+            to_list.deinit();
         }
 
         if (from_hdr := _.getHeader("From")) {
@@ -249,8 +249,8 @@ pub struct MimeNode {
                 parsed.deinit(alloc);
             }
             if (parsed.items.len > 0 and parsed.items[0].address.len > 0) {
-                alloc.free(from_addr);
-                from_addr = try alloc.dupe(u8, parsed.items[0].address);
+                unsafe { alloc.free(from_addr); }
+                from_addr = try unsafe { alloc.dupe(u8, parsed.items[0].address) };
             }
         }
 
@@ -264,7 +264,7 @@ pub struct MimeNode {
                 }
                 for (a of parsed.items) {
                     if (a.address.len > 0) {
-                        try to_list.append(alloc, try alloc.dupe(u8, a.address));
+                        try to_list.push(try unsafe { alloc.dupe(u8, a.address) });
                     }
                 }
             }
@@ -283,7 +283,7 @@ pub struct MimeNode {
             }
             if (_.getHeader("Message-Id") == null) {
                 const mid = try generateMessageId(alloc, "localhost", 0xABCDEF01);
-                defer alloc.free(mid);
+                defer { unsafe { alloc.free(mid); } }
                 try out.appendSlice(alloc, "Message-ID: ");
                 try out.appendSlice(alloc, mid);
                 try out.appendSlice(alloc, "\r\n");
@@ -320,14 +320,13 @@ pub struct MimeNode {
             }
 
             const encoded_val = try encodeMimeWords(alloc, h.value, .Q, 52);
-            defer alloc.free(encoded_val);
-            let line: std.ArrayList(u8) = .empty;
-            defer line.deinit(alloc);
-            try line.appendSlice(alloc, h.key);
-            try line.appendSlice(alloc, ": ");
-            try line.appendSlice(alloc, encoded_val);
+            defer { unsafe { alloc.free(encoded_val); } }
+            let line = OwnedBytes.init(alloc);
+            try line.appendSlice(h.key);
+            try line.appendSlice(": ");
+            try line.appendSlice(encoded_val);
             const folded = try foldHeaderLines(alloc, line.items, 76, false);
-            defer alloc.free(folded);
+            defer { unsafe { alloc.free(folded); } }
             try out.appendSlice(alloc, folded);
             try out.appendSlice(alloc, "\r\n");
         }
@@ -359,7 +358,7 @@ pub struct MimeNode {
         errdefer out.deinit(alloc);
 
         const hdrs = try _.buildHeaders(alloc, is_root);
-        defer alloc.free(hdrs);
+        defer { unsafe { alloc.free(hdrs); } }
         try out.appendSlice(alloc, hdrs);
         try out.appendSlice(alloc, "\r\n");
 
@@ -370,7 +369,7 @@ pub struct MimeNode {
                 try out.appendSlice(alloc, bnd);
                 try out.appendSlice(alloc, "\r\n");
                 const child_raw = try child.buildInternal(alloc, false);
-                defer alloc.free(child_raw);
+                defer { unsafe { alloc.free(child_raw); } }
                 try out.appendSlice(alloc, child_raw);
                 if (child_raw.len == 0 or child_raw[child_raw.len - 1] != '\n') {
                     try out.appendSlice(alloc, "\r\n");
@@ -384,17 +383,17 @@ pub struct MimeNode {
             switch (te) {
                 .bit7, .bit8 => {
                     const norm = try normalizeLineEndingsWindows(alloc, _.content);
-                    defer alloc.free(norm);
+                    defer { unsafe { alloc.free(norm); } }
                     try out.appendSlice(alloc, norm);
                 },
                 .quoted_printable => {
                     const enc = try qpEncodeAndWrap(alloc, _.content, 76);
-                    defer alloc.free(enc);
+                    defer { unsafe { alloc.free(enc); } }
                     try out.appendSlice(alloc, enc);
                 },
                 .base64 => {
                     const enc = try base64EncodeAndWrap(alloc, _.content, 76);
-                    defer alloc.free(enc);
+                    defer { unsafe { alloc.free(enc); } }
                     try out.appendSlice(alloc, enc);
                 },
             }

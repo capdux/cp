@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isValidUtf8 } from "cap:utf8";
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Headers, StreamReader } from "./headers.cp";
@@ -56,8 +58,8 @@ pub struct DriverEvent {
     pub is_binary: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.data.len > 0) alloc.free(_.data);
-        if (_.reason.len > 0) alloc.free(_.reason);
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
+        if (_.reason.len > 0) unsafe { alloc.free(_.reason); }
     }
 }
 
@@ -103,8 +105,8 @@ pub struct HybiDriver {
     }
 
     pub fn deinit(*_) {
-        if (_.protocol != null) _.allocator.free(_.protocol.?);
-        if (_.sec_ws_key != null) _.allocator.free(_.sec_ws_key.?);
+        if (_.protocol != null) unsafe { _.allocator.free(_.protocol.?); }
+        if (_.sec_ws_key != null) unsafe { _.allocator.free(_.sec_ws_key.?); }
         _.headers.deinit(_.allocator);
         _.reader.deinit(_.allocator);
         _.out_buf.deinit(_.allocator);
@@ -113,7 +115,7 @@ pub struct HybiDriver {
         }
         _.events.deinit(_.allocator);
         for (i of 0.._.queue.items.len) {
-            if (_.queue.items[i].data.len > 0) _.allocator.free(_.queue.items[i].data);
+            if (_.queue.items[i].data.len > 0) unsafe { _.allocator.free(_.queue.items[i].data); }
         }
         _.queue.deinit(_.allocator);
         if (_.cur_message != null) {
@@ -132,8 +134,8 @@ pub struct HybiDriver {
     }
 
     pub fn setRequestKey(*_, key: []const u8): !void {
-        if (_.sec_ws_key != null) _.allocator.free(_.sec_ws_key.?);
-        _.sec_ws_key = try _.allocator.dupe(u8, key);
+        if (_.sec_ws_key != null) unsafe { _.allocator.free(_.sec_ws_key.?); }
+        _.sec_ws_key = try unsafe { _.allocator.dupe(u8, key) };
     }
 
     pub fn selectProtocol(*_, client_protos: ([]const u8)?, supported: []const []const u8): !void {
@@ -144,8 +146,8 @@ pub struct HybiDriver {
             if (p.len == 0) continue;
             for (i of 0..supported.len) {
                 if (std.mem.eql(u8, p, supported[i])) {
-                    if (_.protocol != null) _.allocator.free(_.protocol.?);
-                    _.protocol = try _.allocator.dupe(u8, p);
+                    if (_.protocol != null) unsafe { _.allocator.free(_.protocol.?); }
+                    _.protocol = try unsafe { _.allocator.dupe(u8, p) };
                     return;
                 }
             }
@@ -155,7 +157,7 @@ pub struct HybiDriver {
     pub fn start(*_): !bool {
         if (_.state != DriverState.connecting) return false;
         const resp = try _.buildHandshakeResponse();
-        defer _.allocator.free(resp);
+        defer { unsafe { _.allocator.free(resp); } }
         if (resp.len > 0) {
             try _.out_buf.appendSlice(_.allocator, resp);
         }
@@ -169,34 +171,33 @@ pub struct HybiDriver {
         for (i of 0.._.queue.items.len) {
             const q = _.queue.items[i];
             try _.sendWireFrame(q.data, q.opcode, q.code);
-            if (q.data.len > 0) _.allocator.free(q.data);
+            if (q.data.len > 0) unsafe { _.allocator.free(q.data); }
         }
         _.queue.clearRetainingCapacity();
     }
 
     pub fn buildHandshakeResponse(*_): ![]u8 {
-        if (_.sec_ws_key == null) return try _.allocator.alloc(u8, 0);
+        if (_.sec_ws_key == null) return try unsafe { _.allocator.alloc(u8, 0) };
         const accept = try generateAccept(_.allocator, _.sec_ws_key.?);
-        defer _.allocator.free(accept);
+        defer { unsafe { _.allocator.free(accept); } }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(_.allocator);
-        try out.appendSlice(_.allocator, "HTTP/1.1 101 Switching Protocols\r\n");
-        try out.appendSlice(_.allocator, "Upgrade: websocket\r\n");
-        try out.appendSlice(_.allocator, "Connection: Upgrade\r\n");
-        try out.appendSlice(_.allocator, "Sec-WebSocket-Accept: ");
-        try out.appendSlice(_.allocator, accept);
-        try out.appendSlice(_.allocator, "\r\n");
+        let out = OwnedBytes.init(_.allocator);
+        try out.appendSlice("HTTP/1.1 101 Switching Protocols\r\n");
+        try out.appendSlice("Upgrade: websocket\r\n");
+        try out.appendSlice("Connection: Upgrade\r\n");
+        try out.appendSlice("Sec-WebSocket-Accept: ");
+        try out.appendSlice(accept);
+        try out.appendSlice("\r\n");
         if (_.protocol != null) {
-            try out.appendSlice(_.allocator, "Sec-WebSocket-Protocol: ");
-            try out.appendSlice(_.allocator, _.protocol.?);
-            try out.appendSlice(_.allocator, "\r\n");
+            try out.appendSlice("Sec-WebSocket-Protocol: ");
+            try out.appendSlice(_.protocol.?);
+            try out.appendSlice("\r\n");
         }
         const custom = try _.headers.toWireString(_.allocator);
-        defer _.allocator.free(custom);
-        if (custom.len > 0) try out.appendSlice(_.allocator, custom);
-        try out.appendSlice(_.allocator, "\r\n");
-        return try out.toOwnedSlice(_.allocator);
+        defer { unsafe { _.allocator.free(custom); } }
+        if (custom.len > 0) try out.appendSlice(custom);
+        try out.appendSlice("\r\n");
+        return try out.toOwnedSlice();
     }
 
     pub fn text(*_, msg: []const u8): !bool {
@@ -223,7 +224,7 @@ pub struct HybiDriver {
             try _.sendWireFrame(reason, OPCODE_CLOSE, code);
         } else if (_.state == DriverState.connecting) {
             _.state = DriverState.closed;
-            const rdup = try _.allocator.dupe(u8, reason);
+            const rdup = try unsafe { _.allocator.dupe(u8, reason) };
             try _.events.append(_.allocator, DriverEvent {
                 kind: DriverEventKind.close,
                 code: code,
@@ -235,7 +236,7 @@ pub struct HybiDriver {
 
     pub fn frame(*_, payload: []const u8, opcode: u8, code: u16): !bool {
         if (_.state == DriverState.connecting) {
-            const ddup = if (payload.len > 0) try _.allocator.dupe(u8, payload) else try _.allocator.alloc(u8, 0);
+            const ddup = if (payload.len > 0) try unsafe { _.allocator.dupe(u8, payload) } else try unsafe { _.allocator.alloc(u8, 0) };
             try _.queue.append(_.allocator, QueuedFrame { opcode: opcode, data: ddup, code: code });
             return true;
         }
@@ -268,8 +269,8 @@ pub struct HybiDriver {
         }
         if (_.masking) hdr_len += 4;
 
-        let wire = try _.allocator.alloc(u8, hdr_len + total_len);
-        defer _.allocator.free(wire);
+        let wire = try unsafe { _.allocator.alloc(u8, hdr_len + total_len) };
+        defer { unsafe { _.allocator.free(wire); } }
 
         wire[0] = FIN_BIT | (opcode & OPCODE_MASK);
         let pos: usize = 2;
@@ -319,16 +320,16 @@ pub struct HybiDriver {
             } else if (_.stage == 2) {
                 const len_bytes = _.cur_frame.length_bytes as usize;
                 const raw = (try _.reader.read(_.allocator, len_bytes)) orelse break;
-                defer _.allocator.free(raw);
+                defer { unsafe { _.allocator.free(raw); } }
                 if (!try _.parseExtendedLength(raw)) break;
             } else if (_.stage == 3) {
                 const raw = (try _.reader.read(_.allocator, 4)) orelse break;
-                defer _.allocator.free(raw);
+                defer { unsafe { _.allocator.free(raw); } }
                 @memcpy(&_.cur_frame.masking_key, raw[0..4]);
                 _.stage = 4;
             } else if (_.stage == 4) {
                 const raw = (try _.reader.read(_.allocator, _.cur_frame.length)) orelse break;
-                defer _.allocator.free(raw);
+                defer { unsafe { _.allocator.free(raw); } }
                 _.stage = 0;
                 try _.emitFrame(raw);
             } else {
@@ -415,9 +416,9 @@ pub struct HybiDriver {
     }
 
     fn emitFrame(*_, raw_in: []u8): !void {
-        let payload = try _.allocator.dupe(u8, raw_in);
+        let payload = try unsafe { _.allocator.dupe(u8, raw_in) };
         let consumed = false;
-        defer { if (!consumed) _.allocator.free(payload); }
+        defer { if (!consumed) unsafe { _.allocator.free(payload); } }
         if (_.cur_frame.masked && payload.len > 0) {
             applyMask(payload, _.cur_frame.masking_key);
         }
@@ -473,7 +474,7 @@ pub struct HybiDriver {
                         try _.failProtocol(CLOSE_INVALID_ENCODING, "Invalid UTF-8 in close reason");
                         return;
                     }
-                    reason = try _.allocator.dupe(u8, r_slice);
+                    reason = try unsafe { _.allocator.dupe(u8, r_slice) };
                 }
             }
             if (_.state == DriverState.open) {
@@ -519,7 +520,7 @@ pub struct HybiDriver {
             try _.failProtocol(CLOSE_INVALID_ENCODING, "Invalid UTF-8 in text message");
             return;
         }
-        const data_dup = try _.allocator.dupe(u8, msg.data.items);
+        const data_dup = try unsafe { _.allocator.dupe(u8, msg.data.items) };
         try _.events.append(_.allocator, DriverEvent {
             kind: DriverEventKind.message,
             data: data_dup,
@@ -532,13 +533,13 @@ pub struct HybiDriver {
             try _.sendWireFrame(reason, OPCODE_CLOSE, code);
         }
         _.state = DriverState.closed;
-        const err_dup = try _.allocator.dupe(u8, reason);
+        const err_dup = try unsafe { _.allocator.dupe(u8, reason) };
         try _.events.append(_.allocator, DriverEvent {
             kind: DriverEventKind.protocol_err,
             code: code,
             reason: err_dup,
         });
-        const r_dup = try _.allocator.dupe(u8, reason);
+        const r_dup = try unsafe { _.allocator.dupe(u8, reason) };
         try _.events.append(_.allocator, DriverEvent {
             kind: DriverEventKind.close,
             code: code,
@@ -547,7 +548,7 @@ pub struct HybiDriver {
     }
 
     pub fn takeOutput(*_, alloc: std.mem.Allocator): ![]u8 {
-        const out = try alloc.dupe(u8, _.out_buf.items);
+        const out = try unsafe { alloc.dupe(u8, _.out_buf.items) };
         _.out_buf.clearRetainingCapacity();
         return out;
     }

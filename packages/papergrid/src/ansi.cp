@@ -130,7 +130,7 @@ pub struct ANSIBuf {
         let owned_p: ([]u8)? = null;
         let p_slice: []const u8 = "";
         if (prefix.len > 0) {
-            const dup_p = try alloc.dupe(u8, prefix);
+            const dup_p = try unsafe { alloc.dupe(u8, prefix) };
             owned_p = dup_p;
             p_slice = dup_p;
         }
@@ -138,9 +138,9 @@ pub struct ANSIBuf {
         let owned_s: ([]u8)? = null;
         let s_slice: []const u8 = "";
         if (suffix.len > 0) {
-            const dup_s = alloc.dupe(u8, suffix) catch |e| {
+            const dup_s = unsafe { alloc.dupe(u8, suffix) } catch |e| {
                 if (p := owned_p) {
-                    alloc.free(p);
+                    unsafe { alloc.free(p); }
                 }
                 return e;
             };
@@ -190,11 +190,11 @@ pub struct ANSIBuf {
     /// Releases any owned heap memory held by this `ANSIBuf`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (p := _.owned_prefix) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
             _.owned_prefix = null;
         }
         if (s := _.owned_suffix) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
             _.owned_suffix = null;
         }
         _.prefix = "";
@@ -398,12 +398,12 @@ pub fn containsAnsi(s: []const u8): bool {
 /// Strips ANSI escape sequences from `s` into an `alloc`-allocated buffer.
 pub fn stripAnsiAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
     if (s.len == 0) {
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
-    const tmp = try alloc.alloc(u8, s.len);
-    defer alloc.free(tmp);
-    const stripped = stripAnsi(s, tmp) orelse return try alloc.dupe(u8, s);
-    return try alloc.dupe(u8, stripped);
+    const tmp = try unsafe { alloc.alloc(u8, s.len) };
+    defer { unsafe { alloc.free(tmp); } }
+    const stripped = stripAnsi(s, tmp) orelse return try unsafe { alloc.dupe(u8, s) };
+    return try unsafe { alloc.dupe(u8, stripped) };
 }
 
 /// Tracks the currently active ANSI color state during buffered line/border rendering.

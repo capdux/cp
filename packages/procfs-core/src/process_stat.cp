@@ -182,8 +182,8 @@ pub struct Stat {
 
         const pid_val = try parseI32(trimmed[0..open_paren]);
         const comm_slice = trimmed[open_paren + 1..close_paren];
-        const comm_copy = try alloc.dupe(u8, comm_slice);
-        errdefer alloc.free(comm_copy);
+        const comm_copy = try unsafe { alloc.dupe(u8, comm_slice) };
+        errdefer { unsafe { alloc.free(comm_copy); } }
 
         const after = if (close_paren + 1 < trimmed.len) trimmed[close_paren + 1..] else "";
         let sp = SplitWhitespace.init(after);
@@ -316,7 +316,7 @@ pub struct Stat {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.comm.len > 0) {
-            alloc.free(_.comm);
+            unsafe { alloc.free(_.comm); }
             _.comm = &.{};
         }
     }
@@ -438,8 +438,8 @@ pub struct Status {
             const v = trimAscii(pair.right);
 
             if (std.mem.eql(u8, k, "Name")) {
-                if (st.name.len > 0) { alloc.free(st.name); }
-                st.name = try alloc.dupe(u8, v);
+                if (st.name.len > 0) { unsafe { alloc.free(st.name); } }
+                st.name = try unsafe { alloc.dupe(u8, v) };
             }
             if (std.mem.eql(u8, k, "Umask")) {
                 st.umask = std.fmt.parseInt(u32, v, 8) catch null;
@@ -595,7 +595,7 @@ pub struct Status {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
         _.groups.deinit(alloc);
     }
 }

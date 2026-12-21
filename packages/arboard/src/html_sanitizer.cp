@@ -1,6 +1,8 @@
 // arboard::html_sanitizer — HTML fragment wrapping, entity escaping, and plain-text-to-HTML conversion
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Escape plain text for safe embedding inside HTML (`&`, `<`, `>`, `"`, `'`).
 pub fn escapeHtmlEntities(allocator: std.mem.Allocator, text: []const u8): ![]u8 {
     let out: std.ArrayList(u8) = .empty;
@@ -67,8 +69,7 @@ pub fn extractHtmlFragment(html: []const u8): []const u8 {
 
 /// Strip `<script>...</script>` and `<style>...</style>` blocks from untrusted clipboard HTML.
 pub fn stripScriptAndStyleBlocks(allocator: std.mem.Allocator, html: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < html.len) {
@@ -86,10 +87,10 @@ pub fn stripScriptAndStyleBlocks(allocator: std.mem.Allocator, html: []const u8)
                 }
             }
         }
-        try out.append(allocator, html[i]);
+        try out.appendByte(html[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn findTagEndIgnoreCase(haystack: []const u8, start: usize, needle: []const u8): usize? {
@@ -112,9 +113,9 @@ pub fn looksLikeHtml(s: []const u8): bool {
 /// Format an anchor `<a href="...">label</a>` clipboard HTML snippet with escaped attributes.
 pub fn buildHtmlLinkSnippet(allocator: std.mem.Allocator, href: []const u8, label: []const u8): ![]u8 {
     const esc_href = try escapeHtmlEntities(allocator, href);
-    defer allocator.free(esc_href);
+    defer { unsafe { allocator.free(esc_href); } }
     const esc_label = try escapeHtmlEntities(allocator, label);
-    defer allocator.free(esc_label);
+    defer { unsafe { allocator.free(esc_label); } }
     return try std.fmt.allocPrint(allocator, "<a href=\"{s}\">{s}</a>", .{ esc_href, esc_label });
 }
 

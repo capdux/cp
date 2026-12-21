@@ -2,6 +2,8 @@
 // Authentic node-gyp environment, cache-dir, binding.gyp, vswhere JSON, proxy, and POSIX tar helpers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { VsInstallation, majorToVsYear, yearToToolset, buildMsBuildPath } from "./find_visualstudio.cp";
 import { isValidTarEntry } from "./commands.cp";
@@ -34,8 +36,8 @@ pub struct EnvSnapshot {
 
 /// Resolve node-gyp cache directory (`devDir`) matching `lib/node-gyp.js` & `env-paths`.
 pub fn resolveDevDir(alloc: std.mem.Allocator, platform: HostPlatform, cliDevdir: string, env: EnvSnapshot): []u8! {
-    if (cliDevdir.len > 0) return alloc.dupe(u8, cliDevdir);
-    if (env.npmConfigDevdir.len > 0) return alloc.dupe(u8, env.npmConfigDevdir);
+    if (cliDevdir.len > 0) return unsafe { alloc.dupe(u8, cliDevdir) };
+    if (env.npmConfigDevdir.len > 0) return unsafe { alloc.dupe(u8, env.npmConfigDevdir) };
 
     switch (platform) {
         HostPlatform.Win32 => {
@@ -45,13 +47,13 @@ pub fn resolveDevDir(alloc: std.mem.Allocator, platform: HostPlatform, cliDevdir
             if (env.userProfile.len > 0) {
                 return std.fmt.allocPrint(alloc, "{s}\\AppData\\Local\\node-gyp\\Cache", .{ env.userProfile });
             }
-            return alloc.dupe(u8, ".node-gyp");
+            return unsafe { alloc.dupe(u8, ".node-gyp") };
         },
         HostPlatform.Darwin => {
             if (env.home.len > 0) {
                 return std.fmt.allocPrint(alloc, "{s}/Library/Caches/node-gyp", .{ env.home });
             }
-            return alloc.dupe(u8, ".node-gyp");
+            return unsafe { alloc.dupe(u8, ".node-gyp") };
         },
         else => {
             if (env.xdgCacheHome.len > 0) {
@@ -60,7 +62,7 @@ pub fn resolveDevDir(alloc: std.mem.Allocator, platform: HostPlatform, cliDevdir
             if (env.home.len > 0) {
                 return std.fmt.allocPrint(alloc, "{s}/.cache/node-gyp", .{ env.home });
             }
-            return alloc.dupe(u8, ".node-gyp");
+            return unsafe { alloc.dupe(u8, ".node-gyp") };
         },
     }
 }
@@ -115,17 +117,16 @@ pub fn parseGypDefines(alloc: std.mem.Allocator, raw: string): std.ArrayListUnma
 
 /// Format `GYP_DEFINES` list back into canonical space-separated string.
 pub fn formatGypDefines(alloc: std.mem.Allocator, defs: []const GypDefine): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < defs.len) {
-        if (i > 0) try out.append(alloc, ' ');
-        try out.appendSlice(alloc, defs[i].key);
-        try out.append(alloc, '=');
-        try out.appendSlice(alloc, defs[i].value);
+        if (i > 0) try out.appendByte(' ');
+        try out.appendSlice(defs[i].key);
+        try out.appendByte('=');
+        try out.appendSlice(defs[i].value);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Parsed target entry from a `binding.gyp` file.
@@ -311,7 +312,7 @@ pub fn parseVsWhereJson(alloc: std.mem.Allocator, jsonText: string, isArm64Host:
         const msBuildPath = if (pathVal.len > 0 && year != 0)
             try buildMsBuildPath(alloc, pathVal, year, isArm64Host)
         else
-            try alloc.dupe(u8, "");
+            try unsafe { alloc.dupe(u8, "") };
 
         try out.append(alloc, VsInstallation{
             version: verVal,

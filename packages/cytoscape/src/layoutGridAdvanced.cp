@@ -1,6 +1,8 @@
 // Cytoscape Additional Geometric Layouts:
 // Archimedean Spiral Layout, Hexagonal Grid Layout, Arc Diagram Layout, and Bipartite Two-Column Layout
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, PI, TWO_PI } from "./math.cp";
@@ -26,8 +28,8 @@ pub fn runSpiralLayout(
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
-    let positions = try allocator.alloc(Point, n);
-    defer allocator.free(positions);
+    let positions = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(positions); } }
 
     const center = opts.bounds.center();
     const b = opts.spacing / TWO_PI;
@@ -73,8 +75,8 @@ pub fn runHexGridLayout(
     const horizStep = opts.hexRadius * 1.7320508075688772;
     const vertStep = opts.hexRadius * 1.5;
 
-    let positions = try allocator.alloc(Point, n);
-    defer allocator.free(positions);
+    let positions = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(positions); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -107,8 +109,8 @@ pub fn runArcDiagramLayout(
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
-    let positions = try allocator.alloc(Point, n);
-    defer allocator.free(positions);
+    let positions = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(positions); } }
 
     const center = bounds.center();
     const totalSpan = if (n > 1) @as(f64, @floatFromInt(n - 1)) * spacing else 0.0;
@@ -141,10 +143,8 @@ pub fn runBipartiteLayout(
     let bp = try checkBipartite(allocator, store, scope);
     defer bp.deinit(allocator);
 
-    let outIds = std.ArrayListUnmanaged(usize).empty;
-    defer outIds.deinit(allocator);
-    let outPos = std.ArrayListUnmanaged(Point).empty;
-    defer outPos.deinit(allocator);
+    let outIds = ManagedVec<usize>.init(allocator);
+    let outPos = ManagedVec<Point>.init(allocator);
 
     const center = bounds.center();
     const leftX = center.x - columnGap * 0.5;
@@ -153,8 +153,8 @@ pub fn runBipartiteLayout(
     const leftH = if (bp.left.len() > 1) @as(f64, @floatFromInt(bp.left.len() - 1)) * rowSpacing else 0.0;
     let i: usize = 0;
     while (i < bp.left.ids.items.len) {
-        try outIds.append(allocator, bp.left.ids.items[i]);
-        try outPos.append(allocator, Point{
+        try outIds.push(bp.left.ids.items[i]);
+        try outPos.push(Point{
             x: leftX,
             y: center.y - leftH * 0.5 + @as(f64, @floatFromInt(i)) * rowSpacing,
         });
@@ -164,8 +164,8 @@ pub fn runBipartiteLayout(
     const rightH = if (bp.right.len() > 1) @as(f64, @floatFromInt(bp.right.len() - 1)) * rowSpacing else 0.0;
     i = 0;
     while (i < bp.right.ids.items.len) {
-        try outIds.append(allocator, bp.right.ids.items[i]);
-        try outPos.append(allocator, Point{
+        try outIds.push(bp.right.ids.items[i]);
+        try outPos.push(Point{
             x: rightX,
             y: center.y - rightH * 0.5 + @as(f64, @floatFromInt(i)) * rowSpacing,
         });

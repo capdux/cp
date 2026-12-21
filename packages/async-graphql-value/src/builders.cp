@@ -1,6 +1,8 @@
 // Fluent builders & serde-equivalent Seq/Tuple/Map/Struct/Variant serializers & visitors.
 // Mirrors crates.io/async-graphql-value serializer.rs, deserializer.rs, and macros.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Name, Number } from "./name.cp";
 import { ConstValue, ConstValueKind, ConstObjectEntry } from "./const_value.cp";
 import { Value, ValueKind, ValueObjectEntry } from "./value.cp";
@@ -15,8 +17,8 @@ pub struct SerializeSeq {
     }
 
     pub static fn initCapacity(alloc: std.mem.Allocator, cap: usize): !SerializeSeq {
-        let items: std.ArrayListUnmanaged(ConstValue) = .empty;
-        try items.ensureTotalCapacity(alloc, cap);
+        let items = ManagedVec<ConstValue>.init(alloc);
+        try items.reserve(cap);
         return SerializeSeq { alloc: alloc, items: items };
     }
 

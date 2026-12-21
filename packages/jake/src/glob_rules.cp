@@ -4,6 +4,8 @@ import { joinPath, extname, dirname, basename } from "./file_utils.cp";
 import { ArchiveFormat } from "./package_task.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Pattern rule supporting directory-prefixed `%` stems such as `build/%.o` <- `src/%.c`.
 pub struct StemRule {
     pub target_prefix: []u8 = "",
@@ -25,18 +27,18 @@ pub struct StemRule {
             s_suf = source_pat[pct + 1 ..];
         }
         return StemRule{
-            target_prefix: try allocator.dupe(u8, t_pre),
-            target_suffix: try allocator.dupe(u8, t_suf),
-            source_prefix: try allocator.dupe(u8, s_pre),
-            source_suffix: try allocator.dupe(u8, s_suf),
+            target_prefix: try unsafe { allocator.dupe(u8, t_pre) },
+            target_suffix: try unsafe { allocator.dupe(u8, t_suf) },
+            source_prefix: try unsafe { allocator.dupe(u8, s_pre) },
+            source_suffix: try unsafe { allocator.dupe(u8, s_suf) },
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.target_prefix.len > 0) allocator.free(_.target_prefix);
-        if (_.target_suffix.len > 0) allocator.free(_.target_suffix);
-        if (_.source_prefix.len > 0) allocator.free(_.source_prefix);
-        if (_.source_suffix.len > 0) allocator.free(_.source_suffix);
+        if (_.target_prefix.len > 0) unsafe { allocator.free(_.target_prefix); }
+        if (_.target_suffix.len > 0) unsafe { allocator.free(_.target_suffix); }
+        if (_.source_prefix.len > 0) unsafe { allocator.free(_.source_prefix); }
+        if (_.source_suffix.len > 0) unsafe { allocator.free(_.source_suffix); }
     }
 
     /// Extract the `%` stem from `target_path` if it matches this rule.
@@ -74,11 +76,11 @@ pub fn rebasePaths(
     to_dir: []const u8,
     new_ext: ([]const u8)?,
 ): ![][]u8 {
-    let out = try allocator.alloc([]u8, paths.len);
+    let out = try unsafe { allocator.alloc([]u8, paths.len) };
     let built: usize = 0;
     errdefer {
-        for (i of 0..built) allocator.free(out[@as(usize, @intCast(i))]);
-        allocator.free(out);
+        for (i of 0..built) unsafe { allocator.free(out[@as(usize, @intCast(i))]); }
+        unsafe { allocator.free(out); }
     }
     const clean_from = if (from_dir.len > 0 && from_dir[from_dir.len - 1] == '/') from_dir[0 .. from_dir.len - 1] else from_dir;
     for (i of 0..paths.len) {
@@ -90,7 +92,7 @@ pub fn rebasePaths(
         }
         const rebased = try joinPath(allocator, to_dir, rel);
         if (ext := new_ext) {
-            defer allocator.free(rebased);
+            defer { unsafe { allocator.free(rebased); } }
             out[idx] = try replaceExtension(allocator, rebased, ext);
         } else {
             out[idx] = rebased;
@@ -161,8 +163,8 @@ pub struct BuildManifest {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            allocator.free(e.path);
-            allocator.free(e.digest);
+            unsafe { allocator.free(e.path); }
+            unsafe { allocator.free(e.digest); }
         }
         _.entries.deinit(allocator);
     }
@@ -171,14 +173,14 @@ pub struct BuildManifest {
         for (i of 0.._.entries.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.entries.items[idx].path, path)) {
-                allocator.free(_.entries.items[idx].digest);
-                _.entries.items[idx].digest = try allocator.dupe(u8, digest);
+                unsafe { allocator.free(_.entries.items[idx].digest); }
+                _.entries.items[idx].digest = try unsafe { allocator.dupe(u8, digest) };
                 return;
             }
         }
-        const p = try allocator.dupe(u8, path);
-        errdefer allocator.free(p);
-        const d = try allocator.dupe(u8, digest);
+        const p = try unsafe { allocator.dupe(u8, path) };
+        errdefer { unsafe { allocator.free(p); } }
+        const d = try unsafe { allocator.dupe(u8, digest) };
         try _.entries.append(allocator, ManifestEntry{ path: p, digest: d });
     }
 
@@ -190,15 +192,14 @@ pub struct BuildManifest {
     }
 
     pub fn serialize(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (e of _.entries.items) {
-            try out.appendSlice(allocator, e.path);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, e.digest);
-            try out.append(allocator, '\n');
+            try out.appendSlice(e.path);
+            try out.appendByte('=');
+            try out.appendSlice(e.digest);
+            try out.appendByte('\n');
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub static fn parse(allocator: std.mem.Allocator, raw: []const u8): !BuildManifest {

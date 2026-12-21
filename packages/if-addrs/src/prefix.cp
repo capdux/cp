@@ -16,6 +16,8 @@ import { ipv4Broadcast } from "./sockaddr.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// An IPv4 on-link prefix entry (mirrors Windows `IP_ADAPTER_PREFIX` for IPv4).
 pub struct Ipv4Prefix {
     pub address: Ipv4Addr,
@@ -181,11 +183,10 @@ pub fn hasLoopback(ifaces: []const Interface): bool {
 
 /// Format a human-readable summary line for an `Interface` (e.g. `lo: 127.0.0.1/8 [Up]`).
 pub fn formatInterfaceSummary(alloc: std.mem.Allocator, iface: Interface): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, iface.name);
-    try out.appendSlice(alloc, ": ");
+    try out.appendSlice(iface.name);
+    try out.appendSlice(": ");
 
     let tmp: [64]u8 = undefined;
     if (iface.addr.isV4()) {
@@ -195,7 +196,7 @@ pub fn formatInterfaceSummary(alloc: std.mem.Allocator, iface: Interface): ![]u8
             "{d}.{d}.{d}.{d}/{d}",
             .{ o[0], o[1], o[2], o[3], iface.addr.v4.prefixlen },
         );
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     } else {
         const g = iface.addr.v6.ip.segments;
         const s = try std.fmt.bufPrint(
@@ -203,17 +204,17 @@ pub fn formatInterfaceSummary(alloc: std.mem.Allocator, iface: Interface): ![]u8
             "{x}:{x}:{x}:{x}:{x}:{x}:{x}:{x}/{d}",
             .{ g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7], iface.addr.v6.prefixlen },
         );
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
 
-    try out.appendSlice(alloc, " [");
-    try out.appendSlice(alloc, iface.oper_status.name());
-    try out.appendSlice(alloc, "]");
+    try out.appendSlice(" [");
+    try out.appendSlice(iface.oper_status.name());
+    try out.appendSlice("]");
     if (iface.mac_addr != null) {
         let mbuf: [17]u8 = undefined;
         const ms = iface.mac_addr.?.formatBuf(&mbuf);
-        try out.appendSlice(alloc, " mac=");
-        try out.appendSlice(alloc, ms);
+        try out.appendSlice(" mac=");
+        try out.appendSlice(ms);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

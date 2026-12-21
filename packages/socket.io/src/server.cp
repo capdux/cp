@@ -25,6 +25,8 @@ import { UwsAdapterPatch, resolveClientAsset } from "./uws.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const ServerOptions = struct {
     path: []const u8 = "/socket.io",
     serveClient: bool = true,
@@ -52,7 +54,7 @@ pub struct Server {
 
     pub static fn init(alloc: std.mem.Allocator, opts: ServerOptions): !Server {
         const norm_path = try stripTrailingSlash(alloc, opts.path);
-        errdefer alloc.free(norm_path);
+        errdefer { unsafe { alloc.free(norm_path); } }
 
         let eio_opts = opts.engine;
         eio_opts.path = opts.path;
@@ -81,21 +83,21 @@ pub struct Server {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.path_slice());
+        unsafe { _.alloc.free(_.path_slice()); }
         _.eio.deinit();
         for (n of _.nsps.items) {
             n.deinit();
-            _.alloc.destroy(n);
+            unsafe { _.alloc.destroy(n); }
         }
         _.nsps.deinit(_.alloc);
         for (p of _.parentNsps.items) {
             p.deinit();
-            _.alloc.destroy(p);
+            unsafe { _.alloc.destroy(p); }
         }
         _.parentNsps.deinit(_.alloc);
         for (c of _.clients.items) {
             c.deinit();
-            _.alloc.destroy(c);
+            unsafe { _.alloc.destroy(c); }
         }
         _.clients.deinit(_.alloc);
         _.emitter.deinit();
@@ -112,7 +114,7 @@ pub struct Server {
 
     pub fn setPath(*_, v: []const u8): !void {
         const next = try stripTrailingSlash(_.alloc, v);
-        _.alloc.free(_._path);
+        unsafe { _.alloc.free(_._path); }
         _._path = next;
     }
 
@@ -139,17 +141,16 @@ pub struct Server {
     pub fn of(*_, name: []const u8): !*Namespace {
         let norm: []u8 = undefined;
         if (name.len == 0) {
-            norm = try _.alloc.dupe(u8, "/");
+            norm = try unsafe { _.alloc.dupe(u8, "/") };
         } else if (name[0] != '/') {
-            let b: std.ArrayList(u8) = .empty;
-            errdefer b.deinit(_.alloc);
-            try b.append(_.alloc, '/');
-            try b.appendSlice(_.alloc, name);
-            norm = try b.toOwnedSlice(_.alloc);
+            let b = OwnedBytes.init(_.alloc);
+            try b.appendByte('/');
+            try b.appendSlice(name);
+            norm = try b.toOwnedSlice();
         } else {
-            norm = try _.alloc.dupe(u8, name);
+            norm = try unsafe { _.alloc.dupe(u8, name) };
         }
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
 
         for (n of _.nsps.items) {
             if (std.mem.eql(u8, n.name, norm)) return n;
@@ -164,8 +165,8 @@ pub struct Server {
             }
         }
 
-        let ptr = try _.alloc.create(Namespace);
-        errdefer _.alloc.destroy(ptr);
+        let ptr = try unsafe { _.alloc.create(Namespace) };
+        errdefer { unsafe { _.alloc.destroy(ptr); } }
         ptr.* = try Namespace.init(_.alloc, norm, _.opts.connectionStateRecovery);
         try _.nsps.append(_.alloc, ptr);
         * = try _.emitter.emitRecord("new_namespace", norm, "/", null);
@@ -176,16 +177,16 @@ pub struct Server {
         for (pn of _.parentNsps.items) {
             if (std.mem.eql(u8, pn.pattern_prefix, prefix)) return pn;
         }
-        let ptr = try _.alloc.create(ParentNamespace);
-        errdefer _.alloc.destroy(ptr);
+        let ptr = try unsafe { _.alloc.create(ParentNamespace) };
+        errdefer { unsafe { _.alloc.destroy(ptr); } }
         ptr.* = try ParentNamespace.init(_.alloc, prefix, _.opts.connectionStateRecovery);
         try _.parentNsps.append(_.alloc, ptr);
         return ptr;
     }
 
     pub fn onConnection(*_, engine_sid: []const u8, remote_addr: []const u8, now_ms: i64): !*Client {
-        let ptr = try _.alloc.create(Client);
-        errdefer _.alloc.destroy(ptr);
+        let ptr = try unsafe { _.alloc.create(Client) };
+        errdefer { unsafe { _.alloc.destroy(ptr); } }
         ptr.* = try Client.init(_.alloc, engine_sid, remote_addr, _._connectTimeout, now_ms);
         try _.clients.append(_.alloc, ptr);
         return ptr;
@@ -199,7 +200,7 @@ pub struct Server {
             return sock;
         } else {
             const err_wire = try client.encodeConnectError(nsp.name, "Invalid namespace or unauthorized");
-            _.alloc.free(err_wire);
+            unsafe { _.alloc.free(err_wire); }
             return null;
         }
     }
@@ -296,10 +297,10 @@ pub struct Server {
 }
 
 fn stripTrailingSlash(alloc: std.mem.Allocator, p: []const u8): ![]u8 {
-    if (p.len == 0) return try alloc.dupe(u8, "/socket.io");
+    if (p.len == 0) return try unsafe { alloc.dupe(u8, "/socket.io") };
     let end = p.len;
     while (end > 1 and p[end - 1] == '/') {
         end -= 1;
     }
-    return try alloc.dupe(u8, p[0..end]);
+    return try unsafe { alloc.dupe(u8, p[0..end]) };
 }

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Best-fit Free-List GPU sub-allocator with granularity conflict handling & coalescing.
 // 1:1 port of crates.io/gpu-allocator/src/allocator/free_list_allocator/mod.rs.
 
@@ -57,8 +58,7 @@ pub struct FreeListAllocator {
     pub static fn init(allocator: std.mem.Allocator, size: u64): !FreeListAllocator {
         let chunks = std.AutoHashMapUnmanaged(u64, MemoryChunk).empty;
         errdefer chunks.deinit(allocator);
-        let free_chunks = std.ArrayListUnmanaged(u64).empty;
-        errdefer free_chunks.deinit(allocator);
+        let free_chunks = ManagedVec<u64>.init(allocator);
 
         let initial_id: u64 = 1;
         try chunks.put(allocator, initial_id, MemoryChunk {
@@ -71,7 +71,7 @@ pub struct FreeListAllocator {
             next: NO_CHUNK,
             alive: true,
         });
-        try free_chunks.append(allocator, initial_id);
+        try free_chunks.push(initial_id);
 
         return FreeListAllocator {
             size: size,

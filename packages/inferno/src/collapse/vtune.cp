@@ -3,6 +3,8 @@
 // mirroring `inferno::collapse::vtune`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     LineReader,
     Occurrences,
@@ -51,14 +53,14 @@ pub struct VtuneFolder {
 
     pub fn deinit(*_) {
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.deinit(_.alloc);
     }
 
     fn clearStack(*_) {
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.clearRetainingCapacity();
     }
@@ -95,12 +97,11 @@ pub struct VtuneFolder {
     }
 
     fn writeStack(occurrences: *Occurrences, time_ms: u64)! {
-        let joined: std.ArrayListUnmanaged(u8) = .empty;
-        defer joined.deinit(_.alloc);
+        let joined = OwnedBytes.init(_.alloc);
         let i: usize = 0;
         while (i < _.stack.items.len) : (i += 1) {
-            if (i > 0) try joined.append(_.alloc, ';');
-            try joined.appendSlice(_.alloc, _.stack.items[i]);
+            if (i > 0) try joined.appendByte(';');
+            try joined.appendSlice(_.stack.items[i]);
         }
         * = try occurrences.insert(joined.items, time_ms);
     }
@@ -123,7 +124,7 @@ pub struct VtuneFolder {
             let p: usize = 0;
             while (p < pop_count) : (p += 1) {
                 const popped = _.stack.pop().?;
-                _.alloc.free(popped);
+                unsafe { _.alloc.free(popped); }
             }
         } else if (depth > prev_depth + 1) {
             return error.InvalidData;
@@ -135,7 +136,7 @@ pub struct VtuneFolder {
         const time_ms: u64 = if (rounded < 0.0) 0 else @as(u64, @intFromFloat(rounded));
 
         const frame = if (parts.module.len == 0)
-            try _.alloc.dupe(u8, parts.func)
+            try unsafe { _.alloc.dupe(u8, parts.func) }
         else
             try std.fmt.allocPrint(_.alloc, "{s}`{s}", .{ parts.module, parts.func });
         try _.stack.append(_.alloc, frame);

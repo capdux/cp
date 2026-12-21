@@ -48,7 +48,7 @@ pub struct GqlType {
     }
 
     pub static fn listType(alloc: std.mem.Allocator, inner: GqlType, nullable: bool): !GqlType {
-        let ptr = try alloc.create(GqlType);
+        let ptr = try unsafe { alloc.create(GqlType) };
         ptr.* = inner;
         return GqlType {
             kind: BaseTypeKind.List,
@@ -64,7 +64,7 @@ pub struct GqlType {
         } else if (_.kind == BaseTypeKind.List) {
             if (p := _.elem) {
                 p.deinit(alloc);
-                alloc.destroy(p);
+                unsafe { alloc.destroy(p); }
                 _.elem = null;
             }
         }

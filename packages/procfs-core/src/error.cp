@@ -2,6 +2,8 @@
 // Mirrors crates.io/procfs-core/src/lib.rs core infrastructure.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, isDigit, hexVal } from "cap:ascii";
 
 /// Categorization of procfs parsing and I/O errors.
@@ -29,17 +31,16 @@ pub struct InternalError {
     }
 
     pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let buf: [32]u8 = undefined;
-        try out.appendSlice(alloc, "InternalError(");
-        try out.appendSlice(alloc, _.file);
-        try out.append(alloc, ':');
+        try out.appendSlice("InternalError(");
+        try out.appendSlice(_.file);
+        try out.appendByte(':');
         const ln_s = std.fmt.bufPrint(&buf, "{d}", .{_.line}) catch "?";
-        try out.appendSlice(alloc, ln_s);
-        try out.appendSlice(alloc, "): ");
-        try out.appendSlice(alloc, _.message);
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice(ln_s);
+        try out.appendSlice("): ");
+        try out.appendSlice(_.message);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -82,8 +83,7 @@ pub struct ProcError {
     }
 
     pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const tag = switch (_.kind) {
             ProcErrorKind.permission_denied => "PermissionDenied",
             ProcErrorKind.not_found => "NotFound",
@@ -92,17 +92,17 @@ pub struct ProcError {
             ProcErrorKind.other => "Other",
             ProcErrorKind.internal_error => "InternalError",
         };
-        try out.appendSlice(alloc, tag);
+        try out.appendSlice(tag);
         if (p := _.path) {
-            try out.appendSlice(alloc, " (");
-            try out.appendSlice(alloc, p);
-            try out.append(alloc, ')');
+            try out.appendSlice(" (");
+            try out.appendSlice(p);
+            try out.appendByte(')');
         }
         if (_.message.len > 0) {
-            try out.appendSlice(alloc, ": ");
-            try out.appendSlice(alloc, _.message);
+            try out.appendSlice(": ");
+            try out.appendSlice(_.message);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -396,8 +396,7 @@ pub fn parseKiBToBytes(s: []const u8): !u64 {
 /// Unescape octal escape sequences used in `/proc/mounts` and `/proc/<pid>/mountinfo`
 /// (e.g. `\040` -> space, `\011` -> tab, `\012` -> newline, `\134` -> backslash).
 pub fn unescapeOctalPath(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '\\' and i + 3 < input.len) {
@@ -406,15 +405,15 @@ pub fn unescapeOctalPath(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
             const d3 = input[i + 3];
             if (d1 >= '0' and d1 <= '7' and d2 >= '0' and d2 <= '7' and d3 >= '0' and d3 <= '7') {
                 const byte_val: u8 = @intCast(((d1 - '0') * 64) + ((d2 - '0') * 8) + (d3 - '0'));
-                try out.append(alloc, byte_val);
+                try out.appendByte(byte_val);
                 i += 4;
                 continue;
             }
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Helper to check whether a slice consists purely of ASCII decimal digits.

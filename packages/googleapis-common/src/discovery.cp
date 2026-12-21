@@ -41,21 +41,21 @@ pub struct Discovery {
 
         let service_path: []const u8 = "";
         if (sp := root.get("servicePath")) {
-            if (sp == .string) service_path = try allocator.dupe(u8, sp.string);
+            if (sp == .string) service_path = try unsafe { allocator.dupe(u8, sp.string) };
         }
         let base_path: []const u8 = "";
         if (bp := root.get("basePath")) {
-            if (bp == .string) base_path = try allocator.dupe(u8, bp.string);
+            if (bp == .string) base_path = try unsafe { allocator.dupe(u8, bp.string) };
         }
         let title: ([]const u8)? = null;
         if (tv := root.get("title")) {
-            if (tv == .string) title = try allocator.dupe(u8, tv.string);
+            if (tv == .string) title = try unsafe { allocator.dupe(u8, tv.string) };
         }
 
         let schema = Schema{
-            name: try allocator.dupe(u8, name_v.string),
-            version: try allocator.dupe(u8, ver_v.string),
-            root_url: try allocator.dupe(u8, url_v.string),
+            name: try unsafe { allocator.dupe(u8, name_v.string) },
+            version: try unsafe { allocator.dupe(u8, ver_v.string) },
+            root_url: try unsafe { allocator.dupe(u8, url_v.string) },
             service_path: service_path,
             base_path: base_path,
             title: title,
@@ -95,11 +95,11 @@ fn parseMethodsMap(
 
         let http_method: []const u8 = "GET";
         if (hm := m_obj.get("httpMethod")) {
-            if (hm == .string) http_method = try allocator.dupe(u8, hm.string);
+            if (hm == .string) http_method = try unsafe { allocator.dupe(u8, hm.string) };
         }
         let flat_path: ([]const u8)? = null;
         if (fp := m_obj.get("flatPath")) {
-            if (fp == .string) flat_path = try allocator.dupe(u8, fp.string);
+            if (fp == .string) flat_path = try unsafe { allocator.dupe(u8, fp.string) };
         }
         let supports_upload = false;
         if (su := m_obj.get("supportsMediaUpload")) {
@@ -110,8 +110,8 @@ fn parseMethodsMap(
             if (sd == .bool) supports_download = sd.bool;
         }
         try out.append(allocator, SchemaMethod{
-            id: try allocator.dupe(u8, entry.key_ptr.*),
-            path: try allocator.dupe(u8, path_v.string),
+            id: try unsafe { allocator.dupe(u8, entry.key_ptr.*) },
+            path: try unsafe { allocator.dupe(u8, path_v.string) },
             flat_path: flat_path,
             http_method: http_method,
             supports_media_upload: supports_upload,
@@ -131,7 +131,7 @@ fn parseResourcesMap(
         if (r_val != .object) continue;
         const r_obj = r_val.object;
         let res = SchemaResource{
-            name: try allocator.dupe(u8, entry.key_ptr.*),
+            name: try unsafe { allocator.dupe(u8, entry.key_ptr.*) },
         };
         if (methods_v := r_obj.get("methods")) {
             if (methods_v == .object) try parseMethodsMap(allocator, methods_v.object, &res.methods);
@@ -178,7 +178,7 @@ pub struct Endpoint {
         call_options: GlobalOptions,
     ): !PreparedRequest {
         const base = try schema.fullBaseUrl(allocator);
-        defer allocator.free(base);
+        defer { unsafe { allocator.free(base); } }
         const rel = method.flat_path orelse method.path;
         let full_url: []u8 = undefined;
         if (base.len > 0 && base[base.len - 1] == '/' && rel.len > 0 && rel[0] == '/') {
@@ -188,7 +188,7 @@ pub struct Endpoint {
         } else {
             full_url = try std.fmt.allocPrint(allocator, "{s}{s}", .{ base, rel });
         }
-        defer allocator.free(full_url);
+        defer { unsafe { allocator.free(full_url); } }
 
         return try createAPIRequest(allocator, APIRequestParams{
             url: full_url,

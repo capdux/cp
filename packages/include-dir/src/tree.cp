@@ -1,5 +1,7 @@
 // Embedded file, directory, and directory-entry tree types for include-dir.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Metadata } from "./metadata.cp";
 import { Glob } from "cap:glob";
 
@@ -151,11 +153,11 @@ pub struct Globs {
     pub pattern: []const u8,
 
     pub static fn init(allocator: std.mem.Allocator, pattern: []const u8, root: *const Dir): !Globs {
-        let stack = std.ArrayListUnmanaged(*const DirEntry).empty;
+        let stack = ManagedVec<*const DirEntry>.init(allocator);
         const root_entries = root.entries();
         let i: usize = 0;
         while (i < root_entries.len) {
-            try stack.append(allocator, &root_entries[i]);
+            try stack.push(&root_entries[i]);
             i += 1;
         }
         return Globs{
@@ -281,7 +283,7 @@ pub struct Dir {
             const entry = &_.dir_entries[i];
             const parts: [2][]const u8 = .{ base_path, entry.path() };
             const full_path = try std.fs.path.join(allocator, &parts);
-            defer allocator.free(full_path);
+            defer { unsafe { allocator.free(full_path); } }
             if (d := entry.asDir()) {
                 try std.Io.Dir.createDirPath(.cwd(), io, full_path);
                 try d.extract(allocator, base_path);

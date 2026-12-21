@@ -4,6 +4,8 @@
 // and chunked source abstraction.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { writeU32BE, readU32BE } from "cap:bin";
 import { Base64 } from "cap:encoding";
@@ -47,7 +49,7 @@ pub fn encodeCrc32cBase64(alloc: std.mem.Allocator, crcVal: u32): []u8! {
 /// Decode a base64 big-endian 4-byte GCS CRC32C checksum back to `u32`.
 pub fn decodeCrc32cBase64(alloc: std.mem.Allocator, b64: string): u32?! {
     const raw = Base64.decodeAlloc(alloc, trim(b64)) catch return null;
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     if (raw.len != 4) return null;
     return readU32BE(raw, 0) ?? 0;
 }
@@ -75,18 +77,17 @@ pub fn parseGoogHashHeader(header: string): GoogHashHeader {
 
 /// Format an `x-goog-hash` header from optional CRC32C and MD5 base64 digests.
 pub fn formatGoogHashHeader(alloc: std.mem.Allocator, crc32cB64: string, md5B64: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (crc32cB64.len > 0) {
-        try out.appendSlice(alloc, "crc32c=");
-        try out.appendSlice(alloc, crc32cB64);
+        try out.appendSlice("crc32c=");
+        try out.appendSlice(crc32cB64);
     }
     if (md5B64.len > 0) {
-        if (out.items.len > 0) try out.appendSlice(alloc, ", ");
-        try out.appendSlice(alloc, "md5=");
-        try out.appendSlice(alloc, md5B64);
+        if (out.items.len > 0) try out.appendSlice(", ");
+        try out.appendSlice("md5=");
+        try out.appendSlice(md5B64);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Verify payload bytes against a server `x-goog-hash` `crc32c=<b64>` header value.
@@ -197,23 +198,22 @@ pub fn buildMultipartRelatedBody(
     contentType: string,
     mediaBytes: []const u8,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "--");
-    try out.appendSlice(alloc, boundary);
-    try out.appendSlice(alloc, "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n");
-    try out.appendSlice(alloc, metadataJson);
-    try out.appendSlice(alloc, "\r\n--");
-    try out.appendSlice(alloc, boundary);
-    try out.appendSlice(alloc, "\r\nContent-Type: ");
-    try out.appendSlice(alloc, contentType);
-    try out.appendSlice(alloc, "\r\n\r\n");
-    try out.appendSlice(alloc, mediaBytes);
-    try out.appendSlice(alloc, "\r\n--");
-    try out.appendSlice(alloc, boundary);
-    try out.appendSlice(alloc, "--\r\n");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("--");
+    try out.appendSlice(boundary);
+    try out.appendSlice("\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n");
+    try out.appendSlice(metadataJson);
+    try out.appendSlice("\r\n--");
+    try out.appendSlice(boundary);
+    try out.appendSlice("\r\nContent-Type: ");
+    try out.appendSlice(contentType);
+    try out.appendSlice("\r\n\r\n");
+    try out.appendSlice(mediaBytes);
+    try out.appendSlice("\r\n--");
+    try out.appendSlice(boundary);
+    try out.appendSlice("--\r\n");
+    return out.toOwnedSlice();
 }
 
 /// High-level chunked upload driver coordinating `ResumableByteSource`, retries, and checkpoints.

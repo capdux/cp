@@ -1,6 +1,8 @@
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const CP_SHIFT_JIS: u32 = 932;
 pub const CP_GBK: u32 = 936;
 pub const CP_EUC_KR: u32 = 949;
@@ -124,12 +126,12 @@ fn lookupDbcsEncode(table: []const DbcsPair, uni: u16): u16? {
 
 pub fn decodeDbcs(alloc: std.mem.Allocator, cp: u32, data: []const u8): ![]u8 {
     const table = dbcsTable(cp);
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < data.len) {
         const b = data[i];
         if (b < 0x80) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
             i += 1;
             continue;
         }
@@ -138,7 +140,7 @@ pub fn decodeDbcs(alloc: std.mem.Allocator, cp: u32, data: []const u8): ![]u8 {
             const uni: u32 = 0xFF61 + u32(b - 0xA1);
             let buf: [4]u8 = [0, 0, 0, 0];
             const n = encodeCodepoint(uni, &buf);
-            if (n > 0) try out.appendSlice(alloc, buf[0..n]);
+            if (n > 0) try out.appendSlice(buf[0..n]);
             i += 1;
             continue;
         }
@@ -148,39 +150,39 @@ pub fn decodeDbcs(alloc: std.mem.Allocator, cp: u32, data: []const u8): ![]u8 {
             const uni: u32 = if (u := lookupDbcsDecode(table, word)) u32(u) else 0xFFFD;
             let buf: [4]u8 = [0, 0, 0, 0];
             const n = encodeCodepoint(uni, &buf);
-            if (n > 0) try out.appendSlice(alloc, buf[0..n]);
+            if (n > 0) try out.appendSlice(buf[0..n]);
             continue;
         }
-        try out.appendSlice(alloc, "\xEF\xBF\xBD");
+        try out.appendSlice("\xEF\xBF\xBD");
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn encodeDbcs(alloc: std.mem.Allocator, cp: u32, utf8_str: []const u8, replacement: u8): ![]u8 {
     const table = dbcsTable(cp);
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_str.len) {
         const d = decodeCodepoint(utf8_str, i);
         const ucp = d.codepoint;
         i += if (d.len > 0) d.len else 1;
         if (ucp < 0x80) {
-            try out.append(alloc, @intCast(ucp));
+            try out.appendByte(@intCast(ucp));
             continue;
         }
         if (cp == CP_SHIFT_JIS && ucp >= 0xFF61 && ucp <= 0xFF9F) {
-            try out.append(alloc, @intCast(0xA1 + (ucp - 0xFF61)));
+            try out.appendByte(@intCast(0xA1 + (ucp - 0xFF61)));
             continue;
         }
         if (ucp <= 0xFFFF) {
             if (word := lookupDbcsEncode(table, @intCast(ucp))) {
-                try out.append(alloc, @intCast((word >> 8) & 0xFF));
-                try out.append(alloc, @intCast(word & 0xFF));
+                try out.appendByte(@intCast((word >> 8) & 0xFF));
+                try out.appendByte(@intCast(word & 0xFF));
                 continue;
             }
         }
-        try out.append(alloc, replacement);
+        try out.appendByte(replacement);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

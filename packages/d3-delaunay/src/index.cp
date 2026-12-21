@@ -24,9 +24,9 @@ pub struct Path {
     pub static fn init(alloc: std.mem.Allocator): Path { return Path { alloc: alloc, buf: .empty }; }
     pub fn deinit(*_) { _.buf.deinit(_.alloc); }
 
-    pub fn moveTo(*_, x: f64, y: f64): void! { _.x0 = x; _.x1 = x; _.y0 = y; _.y1 = y; const s = try std.fmt.allocPrint(_.alloc, "M{d},{d}", .{ x, y }); defer _.alloc.free(s); try _.buf.appendSlice(_.alloc, s); }
+    pub fn moveTo(*_, x: f64, y: f64): void! { _.x0 = x; _.x1 = x; _.y0 = y; _.y1 = y; const s = try std.fmt.allocPrint(_.alloc, "M{d},{d}", .{ x, y }); defer unsafe { _.alloc.free(s); } try _.buf.appendSlice(_.alloc, s); }
     pub fn closePath(*_): void! { if (_.x1 != null) { _.x1 = _.x0; _.y1 = _.y0; try _.buf.append(_.alloc, 'Z'); } }
-    pub fn lineTo(*_, x: f64, y: f64): void! { _.x1 = x; _.y1 = y; const s = try std.fmt.allocPrint(_.alloc, "L{d},{d}", .{ x, y }); defer _.alloc.free(s); try _.buf.appendSlice(_.alloc, s); }
+    pub fn lineTo(*_, x: f64, y: f64): void! { _.x1 = x; _.y1 = y; const s = try std.fmt.allocPrint(_.alloc, "L{d},{d}", .{ x, y }); defer unsafe { _.alloc.free(s); } try _.buf.appendSlice(_.alloc, s); }
 
     pub fn arc(*_, x: f64, y: f64, r: f64): void! {
         if (r < 0.0) return D3DelaunayError.NegativeRadius;
@@ -34,24 +34,24 @@ pub struct Path {
         const y0 = y;
         if (_.x1 == null) {
             const s = try std.fmt.allocPrint(_.alloc, "M{d},{d}", .{ x0, y0 });
-            defer _.alloc.free(s);
+            defer { unsafe { _.alloc.free(s); } }
             try _.buf.appendSlice(_.alloc, s);
         } else if (@abs(_.x1.? - x0) > EPSILON || @abs(_.y1.? - y0) > EPSILON) {
             const s = try std.fmt.allocPrint(_.alloc, "L{d},{d}", .{ x0, y0 });
-            defer _.alloc.free(s);
+            defer { unsafe { _.alloc.free(s); } }
             try _.buf.appendSlice(_.alloc, s);
         }
         if (r == 0.0) return;
         _.x1 = x0; _.y1 = y0;
         const s = try std.fmt.allocPrint(_.alloc, "A{d},{d},0,1,1,{d},{d}A{d},{d},0,1,1,{d},{d}", .{ r, r, x - r, y, r, r, x0, y0 });
-        defer _.alloc.free(s);
+        defer { unsafe { _.alloc.free(s); } }
         try _.buf.appendSlice(_.alloc, s);
     }
 
     pub fn rect(*_, x: f64, y: f64, w: f64, h: f64): void! {
         _.x0 = x; _.x1 = x; _.y0 = y; _.y1 = y;
         const s = try std.fmt.allocPrint(_.alloc, "M{d},{d}h{d}v{d}h{d}Z", .{ x, y, w, h, -w });
-        defer _.alloc.free(s);
+        defer { unsafe { _.alloc.free(s); } }
         try _.buf.appendSlice(_.alloc, s);
     }
 
@@ -120,8 +120,8 @@ pub struct Delaunay {
     pub owns_degenerate: bool = false,
 
     pub static fn from(alloc: std.mem.Allocator, pts: []const [2]f64): Delaunay! {
-        let coords = try alloc.alloc(f64, pts.len * 2);
-        errdefer alloc.free(coords);
+        let coords = try unsafe { alloc.alloc(f64, pts.len * 2) };
+        errdefer { unsafe { alloc.free(coords); } }
         for (i of 0..pts.len) { coords[i * 2] = pts[i][0]; coords[i * 2 + 1] = pts[i][1]; }
         return Delaunay.initInternal(alloc, coords, true);
     }
@@ -134,10 +134,10 @@ pub struct Delaunay {
         const n = coords.len >> 1;
         let del = try Delaunator.init(alloc, coords);
         errdefer del.deinit();
-        let inedges = try alloc.alloc(i32, n);
-        errdefer alloc.free(inedges);
-        let hull_index = try alloc.alloc(i32, n);
-        errdefer alloc.free(hull_index);
+        let inedges = try unsafe { alloc.alloc(i32, n) };
+        errdefer { unsafe { alloc.free(inedges); } }
+        let hull_index = try unsafe { alloc.alloc(i32, n) };
+        errdefer { unsafe { alloc.free(hull_index); } }
         let self = Delaunay {
             alloc: alloc, delaunator: del, points: coords, owns_points: owns_points,
             inedges: inedges, hull_index: hull_index, triangles: &.{}, halfedges: &.{}, hull: del.hull,
@@ -147,13 +147,13 @@ pub struct Delaunay {
     }
 
     pub fn deinit(*_) {
-        if (_.owns_degenerate) { _.alloc.free(_.triangles); _.alloc.free(_.halfedges); }
-        else if (_.triangles.len > 0) { _.alloc.free(_.triangles); }
-        if (col := _.collinear) _.alloc.free(col);
-        _.alloc.free(_.inedges);
-        _.alloc.free(_.hull_index);
+        if (_.owns_degenerate) { unsafe { _.alloc.free(_.triangles); } unsafe { _.alloc.free(_.halfedges); } }
+        else if (_.triangles.len > 0) { unsafe { _.alloc.free(_.triangles); } }
+        if (col := _.collinear) unsafe { _.alloc.free(col); }
+        unsafe { _.alloc.free(_.inedges); }
+        unsafe { _.alloc.free(_.hull_index); }
         _.delaunator.deinit();
-        if (_.owns_points) _.alloc.free(_.points);
+        if (_.owns_points) unsafe { _.alloc.free(_.points); }
     }
 
     pub fn update(*_): void! {
@@ -162,14 +162,14 @@ pub struct Delaunay {
     }
 
     fn rebuild(*_): void! {
-        if (_.owns_degenerate) { _.alloc.free(_.triangles); _.alloc.free(_.halfedges); _.owns_degenerate = false; }
-        else if (_.triangles.len > 0) { _.alloc.free(_.triangles); }
+        if (_.owns_degenerate) { unsafe { _.alloc.free(_.triangles); } unsafe { _.alloc.free(_.halfedges); } _.owns_degenerate = false; }
+        else if (_.triangles.len > 0) { unsafe { _.alloc.free(_.triangles); } }
         _.triangles = &.{};
-        if (col := _.collinear) { _.alloc.free(col); _.collinear = null; }
+        if (col := _.collinear) { unsafe { _.alloc.free(col); } _.collinear = null; }
 
         const n = _.points.len >> 1;
         if (_.delaunator.hull.len > 2 && isCollinear(_.delaunator)) {
-            let col = try _.alloc.alloc(i32, n);
+            let col = try unsafe { _.alloc.alloc(i32, n) };
             for (i of 0..n) col[i] = @intCast(i);
             sortCollinearIndices(col, _.points);
             _.collinear = col;
@@ -191,8 +191,8 @@ pub struct Delaunay {
         @memset(_.hull_index, -1);
 
         if (_.hull.len <= 2 && _.hull.len > 0) {
-            let tris = try _.alloc.alloc(i32, 3);
-            let hes = try _.alloc.alloc(i32, 3);
+            let tris = try unsafe { _.alloc.alloc(i32, 3) };
+            let hes = try unsafe { _.alloc.alloc(i32, 3) };
             @memset(tris, -1); @memset(hes, -1);
             tris[0] = @intCast(_.hull[0]);
             _.inedges[_.hull[0]] = 1;
@@ -203,7 +203,7 @@ pub struct Delaunay {
             }
             _.triangles = tris; _.halfedges = hes; _.owns_degenerate = true;
         } else {
-            let tris = try _.alloc.alloc(i32, _.delaunator.triangles.len);
+            let tris = try unsafe { _.alloc.alloc(i32, _.delaunator.triangles.len) };
             for (i of 0.._.delaunator.triangles.len) tris[i] = @intCast(_.delaunator.triangles[i]);
             _.triangles = tris;
             _.halfedges = _.delaunator.halfedges;
@@ -388,10 +388,10 @@ pub struct Voronoi {
 
     pub static fn init(alloc: std.mem.Allocator, delaunay: *const Delaunay, bounds: Bounds): Voronoi! {
         if (!(bounds.xmax >= bounds.xmin) || !(bounds.ymax >= bounds.ymin)) return D3DelaunayError.InvalidBounds;
-        let cc = try alloc.alloc(f64, delaunay.points.len * 2);
-        errdefer alloc.free(cc);
-        let vecs = try alloc.alloc(f64, delaunay.points.len * 2);
-        errdefer alloc.free(vecs);
+        let cc = try unsafe { alloc.alloc(f64, delaunay.points.len * 2) };
+        errdefer { unsafe { alloc.free(cc); } }
+        let vecs = try unsafe { alloc.alloc(f64, delaunay.points.len * 2) };
+        errdefer { unsafe { alloc.free(vecs); } }
         let self = Voronoi {
             alloc: alloc, delaunay: delaunay, circumcenters_buf: cc, circumcenters: cc[0..0],
             vectors: vecs, xmin: bounds.xmin, ymin: bounds.ymin, xmax: bounds.xmax, ymax: bounds.ymax,
@@ -401,8 +401,8 @@ pub struct Voronoi {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.circumcenters_buf);
-        _.alloc.free(_.vectors);
+        unsafe { _.alloc.free(_.circumcenters_buf); }
+        unsafe { _.alloc.free(_.vectors); }
     }
 
     pub fn compute(*_) {
@@ -606,7 +606,7 @@ pub struct Voronoi {
         out.deinit(alloc);
         if (_.contains(idx, (_.xmin + _.xmax) / 2.0, (_.ymin + _.ymax) / 2.0)) {
             const box: [8]f64 = [_.xmax, _.ymin, _.xmax, _.ymax, _.xmin, _.ymax, _.xmin, _.ymin];
-            return try alloc.dupe(f64, box[0..]);
+            return try unsafe { alloc.dupe(f64, box[0..]) };
         }
         return null;
     }
@@ -621,7 +621,7 @@ pub struct Voronoi {
             let out: std.ArrayList(f64) = .empty;
             errdefer out.deinit(alloc);
             try out.appendSlice(alloc, clipped);
-            alloc.free(clipped);
+            unsafe { alloc.free(clipped); }
             let c1 = _.edgecode(out.items[out.items.len - 2], out.items[out.items.len - 1]);
             let j: usize = 0;
             while (j < out.items.len) {
@@ -633,7 +633,7 @@ pub struct Voronoi {
         }
         if (_.contains(idx, (_.xmin + _.xmax) / 2.0, (_.ymin + _.ymax) / 2.0)) {
             const box: [8]f64 = [_.xmin, _.ymin, _.xmax, _.ymin, _.xmax, _.ymax, _.xmin, _.ymax];
-            return try alloc.dupe(f64, box[0..]);
+            return try unsafe { alloc.dupe(f64, box[0..]) };
         }
         return null;
     }
@@ -644,7 +644,7 @@ pub struct Voronoi {
         let buf: std.ArrayList(f64) = .empty;
         errdefer buf.deinit(alloc);
         try buf.appendSlice(alloc, pts_slice);
-        alloc.free(pts_slice);
+        unsafe { alloc.free(pts_slice); }
         let i: usize = 0;
         while (i < buf.items.len && buf.items.len >= 6) {
             const j = (i + 2) % buf.items.len;
@@ -664,10 +664,10 @@ pub struct Voronoi {
     pub fn clip(alloc: std.mem.Allocator, idx: usize): (([]f64)?)! {
         if (idx == 0 && _.delaunay.hull.len == 1) {
             const box: [8]f64 = [_.xmax, _.ymin, _.xmax, _.ymax, _.xmin, _.ymax, _.xmin, _.ymin];
-            return try alloc.dupe(f64, box[0..]);
+            return try unsafe { alloc.dupe(f64, box[0..]) };
         }
         const raw = (try _.cellRaw(alloc, idx)) ?? return null;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         const v = idx * 4;
         const clipped = if (_.vectors[v] != 0.0 || _.vectors[v + 1] != 0.0)
             try _.clipInfinite(alloc, idx, raw, _.vectors[v], _.vectors[v + 1], _.vectors[v + 2], _.vectors[v + 3])
@@ -685,7 +685,7 @@ pub struct Voronoi {
 
     pub fn renderCell(alloc: std.mem.Allocator, idx: usize): (([]u8)?)! {
         const pts = (try _.clip(alloc, idx)) ?? return null;
-        defer alloc.free(pts);
+        defer { unsafe { alloc.free(pts); } }
         if (pts.len == 0) return null;
         let p = Path.init(alloc); defer p.deinit();
         try p.moveTo(pts[0], pts[1]);
@@ -699,7 +699,7 @@ pub struct Voronoi {
 
     pub fn cellPolygon(alloc: std.mem.Allocator, idx: usize): (([][2]f64)?)! {
         const pts = (try _.clip(alloc, idx)) ?? return null;
-        defer alloc.free(pts);
+        defer { unsafe { alloc.free(pts); } }
         if (pts.len == 0) return null;
         let poly = Polygon.init(alloc); defer poly.deinit();
         try poly.moveTo(pts[0], pts[1]);

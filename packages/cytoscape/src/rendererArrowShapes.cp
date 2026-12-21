@@ -1,6 +1,8 @@
 // Cytoscape Edge Arrow Shapes: all 12 built-in arrow shapes, geometry transforms, gap calculation, and SVG path generation
 // Ported from cytoscape/src/extensions/renderer/base/arrow-shapes.mjs & canvas/arrow-shapes.mjs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Point, PI, pointInsidePolygonPoints } from "./math.cp";
 import { eqlIgnoreCase } from "./util.cp";
 
@@ -57,14 +59,14 @@ pub fn arrowGapFactor(kind: ArrowShapeKind): f64 {
 pub fn arrowCanonicalPolygon(allocator: std.mem.Allocator, kind: ArrowShapeKind): ![]Point {
     switch (kind) {
         ArrowShapeKind.Triangle, ArrowShapeKind.TriangleTee, ArrowShapeKind.TriangleCross, ArrowShapeKind.CircleTriangle => {
-            let pts = try allocator.alloc(Point, 3);
+            let pts = try unsafe { allocator.alloc(Point, 3) };
             pts[0] = Point{ x: -0.15, y: -0.3 };
             pts[1] = Point{ x: 0.0, y: 0.0 };
             pts[2] = Point{ x: 0.15, y: -0.3 };
             return pts;
         },
         ArrowShapeKind.TriangleBackcurve => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: -0.15, y: -0.3 };
             pts[1] = Point{ x: 0.0, y: 0.0 };
             pts[2] = Point{ x: 0.15, y: -0.3 };
@@ -72,7 +74,7 @@ pub fn arrowCanonicalPolygon(allocator: std.mem.Allocator, kind: ArrowShapeKind)
             return pts;
         },
         ArrowShapeKind.Vee => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: -0.15, y: -0.3 };
             pts[1] = Point{ x: 0.0, y: 0.0 };
             pts[2] = Point{ x: 0.15, y: -0.3 };
@@ -80,7 +82,7 @@ pub fn arrowCanonicalPolygon(allocator: std.mem.Allocator, kind: ArrowShapeKind)
             return pts;
         },
         ArrowShapeKind.Tee => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: -0.15, y: 0.0 };
             pts[1] = Point{ x: 0.15, y: 0.0 };
             pts[2] = Point{ x: 0.15, y: -0.06 };
@@ -88,7 +90,7 @@ pub fn arrowCanonicalPolygon(allocator: std.mem.Allocator, kind: ArrowShapeKind)
             return pts;
         },
         ArrowShapeKind.Square => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: -0.15, y: 0.0 };
             pts[1] = Point{ x: 0.15, y: 0.0 };
             pts[2] = Point{ x: 0.15, y: -0.3 };
@@ -96,7 +98,7 @@ pub fn arrowCanonicalPolygon(allocator: std.mem.Allocator, kind: ArrowShapeKind)
             return pts;
         },
         ArrowShapeKind.Diamond => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: -0.15, y: -0.15 };
             pts[1] = Point{ x: 0.0, y: -0.3 };
             pts[2] = Point{ x: 0.15, y: -0.15 };
@@ -104,7 +106,7 @@ pub fn arrowCanonicalPolygon(allocator: std.mem.Allocator, kind: ArrowShapeKind)
             return pts;
         },
         ArrowShapeKind.Chevron => {
-            let pts = try allocator.alloc(Point, 6);
+            let pts = try unsafe { allocator.alloc(Point, 6) };
             pts[0] = Point{ x: 0.0, y: 0.0 };
             pts[1] = Point{ x: -0.15, y: -0.15 };
             pts[2] = Point{ x: -0.1, y: -0.2 };
@@ -115,7 +117,7 @@ pub fn arrowCanonicalPolygon(allocator: std.mem.Allocator, kind: ArrowShapeKind)
         },
         ArrowShapeKind.Circle => {
             // 12-gon approximation centered at (0, -0.15) with radius 0.15
-            let pts = try allocator.alloc(Point, 12);
+            let pts = try unsafe { allocator.alloc(Point, 12) };
             let i: usize = 0;
             while (i < 12) {
                 const theta = @as(f64, @floatFromInt(i)) * (2.0 * PI / 12.0);
@@ -128,7 +130,7 @@ pub fn arrowCanonicalPolygon(allocator: std.mem.Allocator, kind: ArrowShapeKind)
             return pts;
         },
         ArrowShapeKind.None => {
-            return try allocator.alloc(Point, 0);
+            return try unsafe { allocator.alloc(Point, 0) };
         },
     }
 }
@@ -142,9 +144,9 @@ pub fn transformArrowPolygon(
     size: f64,
 ): ![]Point {
     const canon = try arrowCanonicalPolygon(allocator, kind);
-    defer allocator.free(canon);
+    defer { unsafe { allocator.free(canon); } }
 
-    let out = try allocator.alloc(Point, canon.len);
+    let out = try unsafe { allocator.alloc(Point, canon.len) };
     // Rotate so canonical +Y aligns with `angleRad`
     const rot = angleRad - PI * 0.5;
     const cs = @cos(rot);
@@ -173,7 +175,7 @@ pub fn collideArrowShape(
 ): !bool {
     if (kind == ArrowShapeKind.None) return false;
     const poly = try transformArrowPolygon(allocator, kind, tip, angleRad, size);
-    defer allocator.free(poly);
+    defer { unsafe { allocator.free(poly); } }
     return pointInsidePolygonPoints(p.x, p.y, poly);
 }
 
@@ -185,20 +187,19 @@ pub fn arrowSvgPath(
     angleRad: f64,
     size: f64,
 ): ![]u8 {
-    if (kind == ArrowShapeKind.None) return try allocator.dupe(u8, "");
+    if (kind == ArrowShapeKind.None) return try unsafe { allocator.dupe(u8, "") };
     const poly = try transformArrowPolygon(allocator, kind, tip, angleRad, size);
-    defer allocator.free(poly);
+    defer { unsafe { allocator.free(poly); } }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < poly.len) {
         const cmd = if (i == 0) "M" else "L";
         const seg = try std.fmt.allocPrint(allocator, "{s} {d:.2} {d:.2} ", .{ cmd, poly[i].x, poly[i].y });
-        defer allocator.free(seg);
-        try out.appendSlice(allocator, seg);
+        defer { unsafe { allocator.free(seg); } }
+        try out.appendSlice(seg);
         i += 1;
     }
-    try out.append(allocator, 'Z');
-    return try out.toOwnedSlice(allocator);
+    try out.appendByte('Z');
+    return try out.toOwnedSlice();
 }

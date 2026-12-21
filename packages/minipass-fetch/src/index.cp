@@ -1,5 +1,7 @@
 // Source: npm/minipass-fetch@6.0.1 (https://github.com/npm/minipass-fetch, MIT) | Upstream LOC: 1539 -> CP LOC: 1239 (80.5%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { FetchErrorKind, FetchError, AbortError, AbortSignal, createFetchError, createAbortError, formatFetchError, isAbortError, isSystemError, abortSignalNew, abortSignalTrigger } from "./errors.cp";
 import { BlobOptions, Blob, blobFromParts, blobFromBytes, blobDeinit, blobSize, blobType, blobSlice, blobText, blobArrayBuffer } from "./blob.cp";
@@ -64,23 +66,22 @@ fn hexVal(ch: u8): u8? {
 }
 
 pub fn decodePercent(allocator: std.mem.Allocator, input: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             if (hi := hexVal(input[i + 1])) {
                 if (lo := hexVal(input[i + 2])) {
-                    try out.append(allocator, (hi << 4) | lo);
+                    try out.appendByte((hi << 4) | lo);
                     i += 3;
                     continue;
                 }
             }
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn fetchDataUri(allocator: std.mem.Allocator, urlStr: string, init: RequestInit): !Response {
@@ -96,29 +97,28 @@ pub fn fetchDataUri(allocator: std.mem.Allocator, urlStr: string, init: RequestI
     const contentType = if (isBase64) mimePart[0 .. mimePart.len - 7] else mimePart;
 
     const encodedTail = try std.fmt.allocPrint(allocator, "{s}{s}", .{ req.url.pathname[commaIdx + 1 ..], req.url.search });
-    defer allocator.free(encodedTail);
+    defer { unsafe { allocator.free(encodedTail); } }
     const decodedPercent = try decodePercent(allocator, encodedTail);
-    defer allocator.free(decodedPercent);
+    defer { unsafe { allocator.free(decodedPercent); } }
 
     let payload: []u8 = undefined;
     if (isBase64) {
         const decLen = std.base64.standard.Decoder.calcSizeForSlice(decodedPercent) catch return error.InvalidBase64;
-        payload = try allocator.alloc(u8, decLen);
-        errdefer allocator.free(payload);
+        payload = try unsafe { allocator.alloc(u8, decLen) };
+        errdefer { unsafe { allocator.free(payload); } }
         std.base64.standard.Decoder.decode(payload, decodedPercent) catch return error.InvalidBase64;
     } else {
-        payload = try allocator.dupe(u8, decodedPercent);
+        payload = try unsafe { allocator.dupe(u8, decodedPercent) };
     }
-    defer allocator.free(payload);
+    defer { unsafe { allocator.free(payload); } }
 
     const lenStr = try std.fmt.allocPrint(allocator, "{d}", .{payload.len});
-    defer allocator.free(lenStr);
+    defer { unsafe { allocator.free(lenStr); } }
 
-    let pairs = std.ArrayListUnmanaged(HeaderPair).empty;
-    defer pairs.deinit(allocator);
-    try pairs.append(allocator, HeaderPair { name: "Content-Length", value: lenStr });
+    let pairs = ManagedVec<HeaderPair>.init(allocator);
+    try pairs.push(HeaderPair { name: "Content-Length", value: lenStr });
     if (contentType.len > 0) {
-        try pairs.append(allocator, HeaderPair { name: "Content-Type", value: contentType });
+        try pairs.push(HeaderPair { name: "Content-Type", value: contentType });
     }
 
     return responseNew(allocator, payload, ResponseInit {
@@ -137,7 +137,7 @@ pub struct MockRoute {
 
 pub fn resolveRedirectUrl(allocator: std.mem.Allocator, base: *const ParsedUrl, location: string): !string {
     if (std.mem.startsWith(u8, location, "http://") || std.mem.startsWith(u8, location, "https://")) {
-        return try allocator.dupe(u8, location);
+        return try unsafe { allocator.dupe(u8, location) };
     }
     if (std.mem.startsWith(u8, location, "/")) {
         return std.fmt.allocPrint(allocator, "{s}{s}", .{ base.origin, location });
@@ -160,8 +160,8 @@ pub fn fetchWithRoutes(allocator: std.mem.Allocator, urlStr: string, init: Reque
         if (sig.aborted) return error.RequestAborted;
     }
 
-    let currentUrl: string = try allocator.dupe(u8, urlStr);
-    defer allocator.free(currentUrl);
+    let currentUrl: string = try unsafe { allocator.dupe(u8, urlStr) };
+    defer { unsafe { allocator.free(currentUrl); } }
     let currentMethod = init.method;
     let currentBody = init.bodyText;
     let counter = init.counter;
@@ -204,7 +204,7 @@ pub fn fetchWithRoutes(allocator: std.mem.Allocator, urlStr: string, init: Reque
             const locOpt = try headersGet(&resp.headers, allocator, "Location");
             if (locOpt == null) return resp;
             const loc = locOpt.?;
-            defer allocator.free(loc);
+            defer { unsafe { allocator.free(loc); } }
 
             switch (req.redirect) {
                 RedirectMode.err => {
@@ -234,7 +234,7 @@ pub fn fetchWithRoutes(allocator: std.mem.Allocator, urlStr: string, init: Reque
                         try headersDelete(&currentHeaders, allocator, "Content-Type");
                     }
                     responseDeinit(&resp, allocator);
-                    allocator.free(currentUrl);
+                    unsafe { allocator.free(currentUrl); }
                     currentUrl = nextUrl;
                     counter += 1;
                     continue;

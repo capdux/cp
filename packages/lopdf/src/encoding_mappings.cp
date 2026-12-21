@@ -1,6 +1,8 @@
 // Standard PDF 256-byte character encoding tables (MacRoman, MacExpert, WinAnsi, PDFDoc, Standard, Symbol, ZapfDingbats)
 // Ported 1:1 from crates.io/lopdf@0.48.0 src/encodings/mappings.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GLYPH_NAMES_PART_A } from "./glyphnames_a.cp";
 import { GLYPH_NAMES_PART_B } from "./glyphnames_b.cp";
 import { GLYPH_NAMES_PART_C } from "./glyphnames_c.cp";
@@ -276,26 +278,25 @@ pub fn lookupGlyphName(name: string): u32? {
 }
 
 pub fn decodeWithTable(alloc: std.mem.Allocator, table: *const [256]u16, bytes: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < bytes.len) {
         const cp = table[bytes[i] as usize] as u32;
         if (cp == 0) {
-            out.append(alloc, bytes[i])?;
+            out.appendByte(bytes[i])?;
         } else if (cp < 0x80) {
-            out.append(alloc, cp as u8)?;
+            out.appendByte(cp as u8)?;
         } else if (cp < 0x800) {
-            out.append(alloc, (0xc0 | (cp >> 6)) as u8)?;
-            out.append(alloc, (0x80 | (cp & 0x3f)) as u8)?;
+            out.appendByte((0xc0 | (cp >> 6)) as u8)?;
+            out.appendByte((0x80 | (cp & 0x3f)) as u8)?;
         } else {
-            out.append(alloc, (0xe0 | (cp >> 12)) as u8)?;
-            out.append(alloc, (0x80 | ((cp >> 6) & 0x3f)) as u8)?;
-            out.append(alloc, (0x80 | (cp & 0x3f)) as u8)?;
+            out.appendByte((0xe0 | (cp >> 12)) as u8)?;
+            out.appendByte((0x80 | ((cp >> 6) & 0x3f)) as u8)?;
+            out.appendByte((0x80 | (cp & 0x3f)) as u8)?;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn decodeWinAnsi(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {

@@ -4,6 +4,8 @@
 // control-flow layout, function container, cursor, and DFS post-order traversal.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import {
     EntityType,
     EntityList,
@@ -407,15 +409,15 @@ pub struct ExceptionTableData {
         items_slice: []const ExceptionTableItem,
         allocator: std.mem.Allocator,
     ): !ExceptionTableData {
-        let branches = std.ArrayListUnmanaged(BlockCall).empty;
-        let items = std.ArrayListUnmanaged(ExceptionTableItem).empty;
-        try branches.append(allocator, normal_return);
+        let branches = ManagedVec<BlockCall>.init(allocator);
+        let items = ManagedVec<ExceptionTableItem>.init(allocator);
+        try branches.push(normal_return);
         let i: usize = 0;
         while (i < items_slice.len) {
             const it = items_slice[i];
-            try items.append(allocator, it);
+            try items.push(it);
             if (it.kind == ExceptionTableItemKind.Tag or it.kind == ExceptionTableItemKind.Default) {
-                try branches.append(allocator, it.block_call);
+                try branches.push(it.block_call);
             }
             i += 1;
         }
@@ -439,8 +441,8 @@ pub struct ConstantPool {
         _.data.deinit();
     }
     pub fn insert(*_, bytes: []const u8): !Constant {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        try buf.appendSlice(_.allocator, bytes);
+        let buf = OwnedBytes.init(_.allocator);
+        try buf.appendSlice(bytes);
         return _.data.push(buf);
     }
     pub fn get(c: Constant): []const u8 { return _.data.atRef(c).items; }

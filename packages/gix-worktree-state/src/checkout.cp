@@ -1,5 +1,7 @@
 // Top-level worktree checkout orchestration with delayed symlinks and filter shutdown.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     IndexState,
     ObjectStore,
@@ -106,8 +108,7 @@ pub fn checkout(
     while (pending_symlinks.items.len > 0) {
         if (should_interrupt.load(.monotonic)) break;
         const prev_len = pending_symlinks.items.len;
-        let retry: std.ArrayListUnmanaged(usize) = .empty;
-        errdefer retry.deinit(alloc);
+        let retry = ManagedVec<usize>.init(alloc);
 
         for (entry_idx of pending_symlinks.items) {
             if (should_interrupt.load(.monotonic)) break;
@@ -131,7 +132,7 @@ pub fn checkout(
                     aggregate.files += 1;
                 },
                 EntryOutcomeKind.DelayedSymlink => {
-                    try retry.append(alloc, entry_idx);
+                    try retry.push(entry_idx);
                 },
                 EntryOutcomeKind.Delayed => {},
             }

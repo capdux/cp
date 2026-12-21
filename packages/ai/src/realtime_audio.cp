@@ -52,7 +52,7 @@ pub fn ulawToLinear(ulaw_byte: u8): i16 {
 
 pub fn encodePcm16ToUlaw(allocator: std.mem.Allocator, pcm_le: []const u8): ![]u8 {
     let n = pcm_le.len / 2;
-    let out = try allocator.alloc(u8, n);
+    let out = try unsafe { allocator.alloc(u8, n) };
     let i: usize = 0;
     while (i < n) {
         let lo: u16 = pcm_le[i * 2];
@@ -65,7 +65,7 @@ pub fn encodePcm16ToUlaw(allocator: std.mem.Allocator, pcm_le: []const u8): ![]u
 }
 
 pub fn decodeUlawToPcm16(allocator: std.mem.Allocator, ulaw_bytes: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, ulaw_bytes.len * 2);
+    let out = try unsafe { allocator.alloc(u8, ulaw_bytes.len * 2) };
     let i: usize = 0;
     while (i < ulaw_bytes.len) {
         let sample = ulawToLinear(ulaw_bytes[i]);
@@ -128,7 +128,7 @@ pub fn alawToLinear(alaw_byte: u8): i16 {
 
 pub fn encodePcm16ToAlaw(allocator: std.mem.Allocator, pcm_le: []const u8): ![]u8 {
     let n = pcm_le.len / 2;
-    let out = try allocator.alloc(u8, n);
+    let out = try unsafe { allocator.alloc(u8, n) };
     let i: usize = 0;
     while (i < n) {
         let lo: u16 = pcm_le[i * 2];
@@ -141,7 +141,7 @@ pub fn encodePcm16ToAlaw(allocator: std.mem.Allocator, pcm_le: []const u8): ![]u
 }
 
 pub fn decodeAlawToPcm16(allocator: std.mem.Allocator, alaw_bytes: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, alaw_bytes.len * 2);
+    let out = try unsafe { allocator.alloc(u8, alaw_bytes.len * 2) };
     let i: usize = 0;
     while (i < alaw_bytes.len) {
         let sample = alawToLinear(alaw_bytes[i]);
@@ -165,17 +165,17 @@ pub fn resamplePcm16Mono(
 ): ![]u8 {
     let src_samples = pcm_le.len / 2;
     if (src_samples == 0 || src_rate_hz == 0 || dst_rate_hz == 0) {
-        return try allocator.alloc(u8, 0);
+        return try unsafe { allocator.alloc(u8, 0) };
     }
     if (src_rate_hz == dst_rate_hz) {
-        return try allocator.dupe(u8, pcm_le);
+        return try unsafe { allocator.dupe(u8, pcm_le) };
     }
 
     let ratio: f64 = @as(f64, @floatFromInt(src_rate_hz)) / @as(f64, @floatFromInt(dst_rate_hz));
     let dst_samples: usize = @intFromFloat(@as(f64, @floatFromInt(src_samples)) / ratio);
-    if (dst_samples == 0) return try allocator.alloc(u8, 0);
+    if (dst_samples == 0) return try unsafe { allocator.alloc(u8, 0) };
 
-    let out = try allocator.alloc(u8, dst_samples * 2);
+    let out = try unsafe { allocator.alloc(u8, dst_samples * 2) };
     let i: usize = 0;
     while (i < dst_samples) {
         let src_pos = @as(f64, @floatFromInt(i)) * ratio;
@@ -236,7 +236,7 @@ pub fn encodePcm16ToWav(
     let block_align: u16 = channels * (bits / 8);
     let byte_rate: u32 = sample_rate * @as(u32, block_align);
 
-    let out = try allocator.alloc(u8, 44 + pcm_le.len);
+    let out = try unsafe { allocator.alloc(u8, 44 + pcm_le.len) };
     @memcpy(out[0..4], "RIFF");
     std.mem.writeInt(u32, out[4..8], file_size, .little);
     @memcpy(out[8..12], "WAVE");

@@ -1,6 +1,8 @@
 // Queue and PriorityQueue for waiting resource requests
 // Ported from lib/Queue.js and lib/PriorityQueue.js
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Deque } from "./deque.cp";
 
 /// FIFO Queue backed by `Deque<T>` (mirrors lib/Queue.js).
@@ -55,16 +57,16 @@ pub struct PriorityQueue<T> {
 
     pub static fn init(allocator: std.mem.Allocator, size: usize): !PriorityQueue<T> {
         const clamped = if (size < 1) 1 else size;
-        let slots: std.ArrayList(Queue<T>) = .empty;
+        let slots = ManagedVec<Queue<T>>.init(allocator);
         errdefer {
             for (i of 0..slots.items.len) {
                 slots.items[i].deinit();
             }
-            slots.deinit(allocator);
+            slots.deinit();
         }
         for (i of 0..clamped) {
             * = i;
-            slots.append(allocator, Queue<T>.init(allocator))?;
+            slots.push(Queue<T>.init(allocator))?;
         }
         return PriorityQueue<T>{
             allocator: allocator,

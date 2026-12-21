@@ -1,5 +1,7 @@
 // JetStream Object Store Configuration, Metadata, Links, Watch Options, and Chunking DTOs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NatsErr } from "./errors.cp";
 
 fn appendJsonStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: string): !void {
@@ -395,19 +397,18 @@ pub struct ObjectWatchOptions {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"include_history\":")?;
-        out.appendSlice(alloc, if (_.include_history) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"ignore_deletes\":")?;
-        out.appendSlice(alloc, if (_.ignore_deletes) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"updates_only\":")?;
-        out.appendSlice(alloc, if (_.updates_only) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"include_history\":")?;
+        out.appendSlice(if (_.include_history) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"ignore_deletes\":")?;
+        out.appendSlice(if (_.ignore_deletes) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"updates_only\":")?;
+        out.appendSlice(if (_.updates_only) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

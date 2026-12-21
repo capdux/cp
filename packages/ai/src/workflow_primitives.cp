@@ -7,6 +7,8 @@ import { generateText, GenerateTextOptions } from "./generate_text.cp";
 import { trimWhitespace } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Prompt Chain (Staged Sequential LLM Pipeline)
 // ============================================================================
@@ -36,7 +38,7 @@ pub fn runPromptChain(
     stages: []const ChainStage,
     initial_input: string
 ): !PromptChainResult {
-    let outs = try allocator.alloc(ChainStageOutput, stages.len);
+    let outs = try unsafe { allocator.alloc(ChainStageOutput, stages.len) };
     let current = initial_input;
     let total_usage = LanguageModelUsage.zero();
 
@@ -69,20 +71,19 @@ pub fn runPromptChain(
 
 fn substituteInputPlaceholder(allocator: std.mem.Allocator, tmpl: string, input: string): !string {
     let needle = "{{input}}";
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let pos: usize = 0;
     while (pos < tmpl.len) {
         if (found := std.mem.indexOfPos(u8, tmpl, pos, needle)) {
-            try buf.appendSlice(allocator, tmpl[pos..found]);
-            try buf.appendSlice(allocator, input);
+            try buf.appendSlice(tmpl[pos..found]);
+            try buf.appendSlice(input);
             pos = found + needle.len;
         } else {
-            try buf.appendSlice(allocator, tmpl[pos..]);
+            try buf.appendSlice(tmpl[pos..]);
             break;
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 // ============================================================================
@@ -181,7 +182,7 @@ pub fn runConsensusVote(
     system: string?,
     prompt: string
 ): !ConsensusResult {
-    let answers = try allocator.alloc(string, models.len);
+    let answers = try unsafe { allocator.alloc(string, models.len) };
     let total_usage = LanguageModelUsage.zero();
 
     let i: usize = 0;

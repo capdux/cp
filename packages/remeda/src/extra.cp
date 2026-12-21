@@ -142,8 +142,8 @@ pub struct LazyPipelineF64 {
 
     pub fn run(input: []const f64): ![]f64 {
         const op_count = _.ops.items.len;
-        let counters = try _.alloc.alloc(usize, op_count);
-        defer _.alloc.free(counters);
+        let counters = try unsafe { _.alloc.alloc(usize, op_count) };
+        defer { unsafe { _.alloc.free(counters); } }
         let k: usize = 0;
         while (k < op_count) : (k += 1) {
             counters[k] = 0;

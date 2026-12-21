@@ -126,7 +126,7 @@ pub struct MemoizedEntry {
     response: DnsMessage,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.qname.len > 0) alloc.free(_.qname);
+        if (_.qname.len > 0) unsafe { alloc.free(_.qname); }
         _.response.deinit(alloc);
     }
 }
@@ -155,8 +155,8 @@ pub struct MemoizeClientHandle {
     }
 
     pub fn put(*_, alloc: std.mem.Allocator, qname: []const u8, qtype: RecordType, resp: *const DnsMessage): !void {
-        const name_dup = alloc.dupe(u8, qname)?;
-        errdefer alloc.free(name_dup);
+        const name_dup = unsafe { alloc.dupe(u8, qname) }?;
+        errdefer { unsafe { alloc.free(name_dup); } }
         _.entries.append(alloc, MemoizedEntry{
             qname: name_dup,
             qtype: qtype,

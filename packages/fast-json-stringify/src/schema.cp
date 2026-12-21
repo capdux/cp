@@ -132,7 +132,7 @@ pub fn parseFormatName(s: []const u8): SchemaFormat {
 }
 
 pub fn parseSchemaFromValue(alloc: std.mem.Allocator, jv: JsonValue): !*SchemaNode {
-    let node = try alloc.create(SchemaNode);
+    let node = try unsafe { alloc.create(SchemaNode) };
     node.* = SchemaNode{};
     if (jv.kind != JsonKind.object_val) return node;
 
@@ -370,7 +370,7 @@ pub struct RefResolver {
 }
 
 pub fn mergeSchemas(alloc: std.mem.Allocator, base: *const SchemaNode, extra: *const SchemaNode): !*SchemaNode {
-    let out = try alloc.create(SchemaNode);
+    let out = try unsafe { alloc.create(SchemaNode) };
     out.* = base.*;
     if (out.kind == SchemaType.any_type and extra.kind != SchemaType.any_type) out.kind = extra.kind;
     if (extra.nullable) out.nullable = true;

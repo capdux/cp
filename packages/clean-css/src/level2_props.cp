@@ -218,7 +218,7 @@ pub fn overrideProperties(
                             // Replace component values with right's values
                             let k: usize = 0;
                             while (k < comp.values.items.len) {
-                                allocator.free(comp.values.items[k]);
+                                unsafe { allocator.free(comp.values.items[k]); }
                                 k += 1;
                             }
                             comp.values.clearRetainingCapacity();

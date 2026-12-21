@@ -1,6 +1,8 @@
 import { isSpace, isDigit, strEq, hexVal } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum JsonKind {
     undef_val,
     null_val,
@@ -127,17 +129,17 @@ pub struct SchemaLocation {
     }
 
     pub fn child(alloc: std.mem.Allocator, segment: []const u8): !SchemaLocation {
-        let out: std.ArrayList(u8) = .empty;
-        try out.appendSlice(alloc, _.json_pointer);
-        try out.append(alloc, '/');
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.json_pointer);
+        try out.appendByte('/');
         for (c of segment) {
-            if (c == '~') try out.appendSlice(alloc, "~0")
-            else if (c == '/') try out.appendSlice(alloc, "~1")
-            else try out.append(alloc, c);
+            if (c == '~') try out.appendSlice("~0")
+            else if (c == '/') try out.appendSlice("~1")
+            else try out.appendByte(c);
         }
         return SchemaLocation{
             .schema_id = _.schema_id,
-            .json_pointer = try out.toOwnedSlice(alloc),
+            .json_pointer = try out.toOwnedSlice(),
         };
     }
 
@@ -165,24 +167,24 @@ struct JsonParser {
     fn parseString(*_, alloc: std.mem.Allocator): ![]u8 {
         if (_.pos >= _.src.len or _.src[_.pos] != '"') return error.InvalidJson;
         _.pos += 1;
-        let out: std.ArrayList(u8) = .empty;
+        let out = OwnedBytes.init(alloc);
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
-            if (c == '"') return out.toOwnedSlice(alloc);
+            if (c == '"') return out.toOwnedSlice();
             if (c == '\\') {
                 if (_.pos >= _.src.len) return error.InvalidJson;
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => try out.append(alloc, '"'),
-                    '\\' => try out.append(alloc, '\\'),
-                    '/' => try out.append(alloc, '/'),
-                    'b' => try out.append(alloc, 0x08),
-                    'f' => try out.append(alloc, 0x0c),
-                    'n' => try out.append(alloc, '\n'),
-                    'r' => try out.append(alloc, '\r'),
-                    't' => try out.append(alloc, '\t'),
+                    '"' => try out.appendByte('"'),
+                    '\\' => try out.appendByte('\\'),
+                    '/' => try out.appendByte('/'),
+                    'b' => try out.appendByte(0x08),
+                    'f' => try out.appendByte(0x0c),
+                    'n' => try out.appendByte('\n'),
+                    'r' => try out.appendByte('\r'),
+                    't' => try out.appendByte('\t'),
                     'u' => {
                         if (_.pos + 4 > _.src.len) return error.InvalidJson;
                         const h0 = hexVal(_.src[_.pos]) orelse return error.InvalidJson;
@@ -193,12 +195,12 @@ struct JsonParser {
                         _.pos += 4;
                         let buf: [4]u8 = .{ @as(u8, 0), @as(u8, 0), @as(u8, 0), @as(u8, 0) };
                         const n = std.unicode.utf8Encode(cp, &buf) catch return error.InvalidJson;
-                        try out.appendSlice(alloc, buf[0..n]);
+                        try out.appendSlice(buf[0..n]);
                     },
                     else => return error.InvalidJson,
                 }
             } else {
-                try out.append(alloc, c);
+                try out.appendByte(c);
             }
         }
         return error.InvalidJson;

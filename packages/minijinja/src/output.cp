@@ -118,12 +118,12 @@ pub struct Output {
     /// Returns an empty allocated slice if the frame was in `Discard` mode or stack was empty.
     pub fn endCapture(*_): ([]u8)! {
         if (_.captures.items.len == 0) {
-            return _.alloc.dupe(u8, "");
+            return unsafe { _.alloc.dupe(u8, "") };
         }
         let frame = _.captures.pop().?;
         if (frame.mode == CaptureMode.Discard) {
             frame.deinit(_.alloc);
-            return _.alloc.dupe(u8, "");
+            return unsafe { _.alloc.dupe(u8, "") };
         }
         return frame.buf.toOwnedSlice(_.alloc);
     }
@@ -160,7 +160,7 @@ pub struct Output {
     pub fn writeFmt(*_, comptime fmt: []const u8, args: auto)! {
         if (_.isDiscarding()) return;
         const formatted = std.fmt.allocPrint(_.alloc, fmt, args)?;
-        defer _.alloc.free(formatted);
+        defer { unsafe { _.alloc.free(formatted); } }
         _.writeStr(formatted)?;
     }
 

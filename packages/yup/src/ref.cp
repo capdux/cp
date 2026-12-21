@@ -4,6 +4,8 @@ import { YupValue, getPathValue, splitPath, printValue } from "./value.cp";
 import { ValidationError } from "./locale.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const REF_PREFIX_CONTEXT: u8 = '$';
 pub const REF_PREFIX_VALUE: u8 = '.';
 
@@ -108,25 +110,25 @@ pub struct ReferenceSet {
     }
 
     fn resolveAll(allocator: std.mem.Allocator, value: YupValue, parent: YupValue, context: YupValue): ([]YupValue)! {
-        let out = try allocator.alloc(YupValue, _.items.items.len);
+        let out = try unsafe { allocator.alloc(YupValue, _.items.items.len) };
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) out[i] = _.items.items[i].resolve(allocator, value, parent, context);
         return out;
     }
 
     fn formatValues(allocator: std.mem.Allocator): string! {
-        let out = std.ArrayList(u8).empty;
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             let item = _.items.items[i];
             let s = if (item.is_ref) try item.reference.toString(allocator) else try printValue(allocator, item.literal, false);
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
-    fn describe(allocator: std.mem.Allocator): ([]MaybeRef)! { return try allocator.dupe(MaybeRef, _.items.items); }
+    fn describe(allocator: std.mem.Allocator): ([]MaybeRef)! { return try unsafe { allocator.dupe(MaybeRef, _.items.items) }; }
 }
 
 pub struct EdgePair { from: string, to: string }
@@ -145,20 +147,20 @@ fn isExcludedEdge(excluded: []const EdgePair, a: string, b: string): bool {
 }
 
 pub fn sortFields(allocator: std.mem.Allocator, field_deps: []const FieldDeps, excluded_edges: []const EdgePair): ([]string)! {
-    let nodes = std.ArrayList(string).empty;
-    let edges = std.ArrayList(EdgePair).empty;
+    let nodes = ManagedVec<string>.init(allocator);
+    let edges = ManagedVec<EdgePair>.init(allocator);
     for (fd of field_deps) {
-        if (!containsStr(nodes.items, fd.key)) try nodes.append(allocator, fd.key);
+        if (!containsStr(nodes.items, fd.key)) try nodes.push(fd.key);
         for (dep_path of fd.deps) {
             let parts = splitPath(allocator, dep_path) catch [];
             let dep_node = if (parts.len > 0) parts[0].name else dep_path;
             if (dep_node.len == 0) continue;
-            if (!containsStr(nodes.items, dep_node)) try nodes.append(allocator, dep_node);
-            if (!isExcludedEdge(excluded_edges, fd.key, dep_node)) try edges.append(allocator, EdgePair{ from: fd.key, to: dep_node });
+            if (!containsStr(nodes.items, dep_node)) try nodes.push(dep_node);
+            if (!isExcludedEdge(excluded_edges, fd.key, dep_node)) try edges.push(EdgePair{ from: fd.key, to: dep_node });
         }
     }
     let n = nodes.items.len;
-    let state = try allocator.alloc(u8, n);
+    let state = try unsafe { allocator.alloc(u8, n) };
     let idx: usize = 0;
     while (idx < n) : (idx += 1) state[idx] = 0;
     let sorted = std.ArrayList(string).empty;

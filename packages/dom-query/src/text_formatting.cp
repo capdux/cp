@@ -1,6 +1,8 @@
 // HTML serialization (outerHtml / innerHtml) and text extraction / formatting.
 // Mirrors crates.io/dom_query node/serializing.rs and node/text_formatting.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NodeId, NodeKind } from "./node_data.cp";
 import { Tree } from "./tree.cp";
 import { escapeHtmlText, escapeHtmlAttr, isVoidTag, isRawTextTag, isBlockTag, isHtmlWhitespace } from "./entities.cp";
@@ -112,18 +114,17 @@ fn writeRawText(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId, out: *s
 
 /// Extract only direct child text nodes of `id` (non-recursive).
 pub fn extractImmediateText(alloc: std.mem.Allocator, tree: *const Tree, id: NodeId): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    const node = tree.get(id) orelse return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    const node = tree.get(id) orelse return try out.toOwnedSlice();
     let cur = node.first_child;
     while (cid := cur) {
         const cn = tree.get(cid) orelse break;
         if (cn.data.kind == NodeKind.Text) {
-            try out.appendSlice(alloc, cn.data.text);
+            try out.appendSlice(cn.data.text);
         }
         cur = cn.next_sibling;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Extract human-readable formatted text (collapsing whitespace, inserting newlines on blocks & `<br>`,

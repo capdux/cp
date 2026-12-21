@@ -2,6 +2,8 @@
 // Mirrors crates.io/ruzstd/src/decoding/{frame,frame_decoder,block_decoder,literals_section_decoder,sequence_section_decoder,sequence_execution,streaming_decoder}.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { BitReaderReversed, ByteCursor } from "./bit_io.cp";
 import {
     ZSTD_MAGIC_NUMBER,
@@ -525,8 +527,7 @@ pub struct StreamingDecoder {
 
 /// Decompress one or more concatenated Zstandard frames into an owned byte slice.
 pub fn decompressToVec(alloc: std.mem.Allocator, compressed: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let decoder = FrameDecoder.init();
     defer decoder.deinit(alloc);
@@ -535,15 +536,14 @@ pub fn decompressToVec(alloc: std.mem.Allocator, compressed: []const u8): ![]u8 
     while (pos < compressed.len) {
         const consumed = try decoder.decodeFrame(alloc, compressed[pos..]);
         pos += consumed;
-        try out.appendSlice(alloc, decoder.decodedBytes());
+        try out.appendSlice(decoder.decodedBytes());
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Decompress a Zstandard frame using an explicit dictionary into an owned byte slice.
 pub fn decompressWithDict(alloc: std.mem.Allocator, compressed: []const u8, raw_dict: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let decoder = FrameDecoder.init();
     defer decoder.deinit(alloc);
@@ -553,7 +553,7 @@ pub fn decompressWithDict(alloc: std.mem.Allocator, compressed: []const u8, raw_
     while (pos < compressed.len) {
         const consumed = try decoder.decodeFrame(alloc, compressed[pos..]);
         pos += consumed;
-        try out.appendSlice(alloc, decoder.decodedBytes());
+        try out.appendSlice(decoder.decodedBytes());
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

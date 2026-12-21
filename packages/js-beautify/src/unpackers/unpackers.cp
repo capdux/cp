@@ -1,5 +1,7 @@
 // Unpackers for js-beautify: Urlencoded, JavascriptObfuscator, P_A_C_K_E_R, MyObfuscate
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isDigit, isHexDigit, isAlpha } from "cap:ascii";
 import { encodeCodepoint } from "cap:utf8";
 import { sliceContains, isAsciiWordChar } from "../core/input_scanner.cp";
@@ -9,8 +11,7 @@ import { sliceContains, isAsciiWordChar } from "../core/input_scanner.cp";
 // ============================================================================
 
 pub fn jsUnescape(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < s.len) {
@@ -22,22 +23,22 @@ pub fn jsUnescape(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
                 let buf: [4]u8 = [0; 4];
                 const enc_len = encodeCodepoint(cp, &buf);
                 if (enc_len > 0) {
-                    try out.appendSlice(allocator, buf[0..enc_len]);
+                    try out.appendSlice(buf[0..enc_len]);
                     i += 6;
                     continue;
                 }
             }
             if (i + 3 <= s.len and isHexDigit(s[i + 1]) and isHexDigit(s[i + 2])) {
                 const b = std.fmt.parseInt(u8, s[i + 1 .. i + 3], 16) catch 0;
-                try out.append(allocator, b);
+                try out.appendByte(b);
                 i += 3;
                 continue;
             }
         }
-        try out.append(allocator, s[i]);
+        try out.appendByte(s[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -65,20 +66,19 @@ pub struct UrlencodedUnpacker {
 
     pub static fn unpack(allocator: std.mem.Allocator, str: []const u8): ([]u8)! {
         if (!UrlencodedUnpacker.detect(str)) {
-            return try allocator.dupe(u8, str);
+            return try unsafe { allocator.dupe(u8, str) };
         }
         if (sliceContains(str, "%2B") or sliceContains(str, "%2b")) {
-            let replaced: std.ArrayList(u8) = .empty;
-            errdefer replaced.deinit(allocator);
+            let replaced = OwnedBytes.init(allocator);
             for (b of str) {
                 if (b == '+') {
-                    try replaced.appendSlice(allocator, "%20");
+                    try replaced.appendSlice("%20");
                 } else {
-                    try replaced.append(allocator, b);
+                    try replaced.appendByte(b);
                 }
             }
-            const tmp = try replaced.toOwnedSlice(allocator);
-            defer allocator.free(tmp);
+            const tmp = try replaced.toOwnedSlice();
+            defer { unsafe { allocator.free(tmp); } }
             return try jsUnescape(allocator, tmp);
         }
         return try jsUnescape(allocator, str);
@@ -110,7 +110,7 @@ pub struct JavascriptObfuscatorUnpacker {
     pub static fn smartSplit(allocator: std.mem.Allocator, str: []const u8): std.ArrayList([]u8)! {
         let strings: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (item of strings.items) allocator.free(item);
+            for (item of strings.items) unsafe { allocator.free(item); }
             strings.deinit(allocator);
         }
 
@@ -143,8 +143,7 @@ pub struct JavascriptObfuscatorUnpacker {
     }
 
     pub static fn unescapeHex(allocator: std.mem.Allocator, str: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let i: usize = 0;
         while (i < str.len) {
@@ -152,42 +151,41 @@ pub struct JavascriptObfuscatorUnpacker {
                 isHexDigit(str[i + 2]) and isHexDigit(str[i + 3])) {
                 const val = std.fmt.parseInt(u8, str[i + 2 .. i + 4], 16) catch 0;
                 if (val >= 32 and val < 128) {
-                    try out.append(allocator, val);
+                    try out.appendByte(val);
                     i += 4;
                     continue;
                 } else if (val == 0x09) {
-                    try out.append(allocator, '\t');
+                    try out.appendByte('\t');
                     i += 4;
                     continue;
                 }
             }
-            try out.append(allocator, str[i]);
+            try out.appendByte(str[i]);
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub static fn fixQuotes(allocator: std.mem.Allocator, str: []const u8): ([]u8)! {
         if (str.len >= 2 and str[0] == '"' and str[str.len - 1] == '"') {
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(allocator);
-            try out.append(allocator, '\'');
+            let out = OwnedBytes.init(allocator);
+            try out.appendByte('\'');
             for (b of str[1 .. str.len - 1]) {
                 if (b == '\'') {
-                    try out.appendSlice(allocator, "\\'");
+                    try out.appendSlice("\\'");
                 } else {
-                    try out.append(allocator, b);
+                    try out.appendByte(b);
                 }
             }
-            try out.append(allocator, '\'');
-            return try out.toOwnedSlice(allocator);
+            try out.appendByte('\'');
+            return try out.toOwnedSlice();
         }
-        return try allocator.dupe(u8, str);
+        return try unsafe { allocator.dupe(u8, str) };
     }
 
     pub static fn unpack(allocator: std.mem.Allocator, str: []const u8): ([]u8)! {
         if (!JavascriptObfuscatorUnpacker.detect(str)) {
-            return try allocator.dupe(u8, str);
+            return try unsafe { allocator.dupe(u8, str) };
         }
         let pos: usize = 4; // after "var "
         const name_start = pos;
@@ -196,34 +194,34 @@ pub struct JavascriptObfuscatorUnpacker {
         const var_name = str[name_start..pos];
 
         if (pos < str.len and str[pos] == ' ') pos += 1;
-        if (pos >= str.len or str[pos] != '=') return try allocator.dupe(u8, str);
+        if (pos >= str.len or str[pos] != '=') return try unsafe { allocator.dupe(u8, str) };
         pos += 1;
         if (pos < str.len and str[pos] == ' ') pos += 1;
-        if (pos >= str.len or str[pos] != '[') return try allocator.dupe(u8, str);
+        if (pos >= str.len or str[pos] != '[') return try unsafe { allocator.dupe(u8, str) };
         const arr_start = pos + 1;
 
-        const close_idx = std.mem.indexOfPos(u8, str, arr_start, "];") ?? return try allocator.dupe(u8, str);
+        const close_idx = std.mem.indexOfPos(u8, str, arr_start, "];") ?? return try unsafe { allocator.dupe(u8, str) };
         const arr_content = str[arr_start..close_idx];
         let strings = try JavascriptObfuscatorUnpacker.smartSplit(allocator, arr_content);
         defer {
-            for (item of strings.items) allocator.free(item);
+            for (item of strings.items) unsafe { allocator.free(item); }
             strings.deinit(allocator);
         }
 
-        let current = try allocator.dupe(u8, str[close_idx + 2 ..]);
-        errdefer allocator.free(current);
+        let current = try unsafe { allocator.dupe(u8, str[close_idx + 2 ..]) };
+        errdefer { unsafe { allocator.free(current); } }
 
         let k: usize = 0;
         while (k < strings.items.len) : (k += 1) {
             let key_buf: [64]u8 = [0; 64];
             const needle = std.fmt.bufPrint(&key_buf, "{s}[{d}]", .{ var_name, k }) catch continue;
             const unesc = try JavascriptObfuscatorUnpacker.unescapeHex(allocator, strings.items[k]);
-            defer allocator.free(unesc);
+            defer { unsafe { allocator.free(unesc); } }
             const fixed = try JavascriptObfuscatorUnpacker.fixQuotes(allocator, unesc);
-            defer allocator.free(fixed);
+            defer { unsafe { allocator.free(fixed); } }
 
             const replaced = try replaceAllAlloc(allocator, current, needle, fixed);
-            allocator.free(current);
+            unsafe { allocator.free(current); }
             current = replaced;
         }
         return current;
@@ -240,94 +238,91 @@ pub struct PackerUnpacker {
     }
 
     pub static fn unpack(allocator: std.mem.Allocator, str: []const u8): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let pos: usize = 0;
         while (pos < str.len) {
             if (span := findPackerChunk(str, pos)) {
-                try out.appendSlice(allocator, str[pos..span.start]);
+                try out.appendSlice(str[pos..span.start]);
                 const chunk = str[span.start..span.end];
                 const unpacked = try PackerUnpacker.unpackChunk(allocator, chunk);
-                defer allocator.free(unpacked);
-                try out.appendSlice(allocator, unpacked);
+                defer { unsafe { allocator.free(unpacked); } }
+                try out.appendSlice(unpacked);
                 pos = span.end;
             } else {
-                try out.appendSlice(allocator, str[pos..]);
+                try out.appendSlice(str[pos..]);
                 break;
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub static fn unpackChunk(allocator: std.mem.Allocator, chunk: []const u8): ([]u8)! {
         // Locate the closing "}(<args>))" of the packer IIFE
         const split_marker = ".split('|')";
-        const split_idx = std.mem.lastIndexOf(u8, chunk, split_marker) ?? return try allocator.dupe(u8, chunk);
+        const split_idx = std.mem.lastIndexOf(u8, chunk, split_marker) ?? return try unsafe { allocator.dupe(u8, chunk) };
 
         // Find the symtab string right before .split('|')
         if (split_idx < 2) {
-            return try allocator.dupe(u8, chunk);
+            return try unsafe { allocator.dupe(u8, chunk) };
         }
         const sym_quote = chunk[split_idx - 1];
         if (sym_quote != '\'' and sym_quote != '"') {
-            return try allocator.dupe(u8, chunk);
+            return try unsafe { allocator.dupe(u8, chunk) };
         }
-        const sym_start = findMatchingQuoteBackward(chunk, split_idx - 1, sym_quote) ?? return try allocator.dupe(u8, chunk);
+        const sym_start = findMatchingQuoteBackward(chunk, split_idx - 1, sym_quote) ?? return try unsafe { allocator.dupe(u8, chunk) };
         const symtab_raw = chunk[sym_start + 1 .. split_idx - 1];
 
         // Walk backward past ",count," and ",radix,"
         let p = sym_start;
         while (p > 0 and chunk[p - 1] == ' ') : (p -= 1) {}
-        if (p == 0 or chunk[p - 1] != ',') return try allocator.dupe(u8, chunk);
+        if (p == 0 or chunk[p - 1] != ',') return try unsafe { allocator.dupe(u8, chunk) };
         p -= 1;
 
         const count_end = p;
         while (p > 0 and isDigit(chunk[p - 1])) : (p -= 1) {}
-        const count = std.fmt.parseInt(usize, chunk[p..count_end], 10) catch return try allocator.dupe(u8, chunk);
-        if (p == 0 or chunk[p - 1] != ',') return try allocator.dupe(u8, chunk);
+        const count = std.fmt.parseInt(usize, chunk[p..count_end], 10) catch return try unsafe { allocator.dupe(u8, chunk) };
+        if (p == 0 or chunk[p - 1] != ',') return try unsafe { allocator.dupe(u8, chunk) };
         p -= 1;
 
         const radix_end = p;
         while (p > 0 and isDigit(chunk[p - 1])) : (p -= 1) {}
-        const radix = std.fmt.parseInt(usize, chunk[p..radix_end], 10) catch return try allocator.dupe(u8, chunk);
-        if (radix < 2 or radix > 62) return try allocator.dupe(u8, chunk);
-        if (p == 0 or chunk[p - 1] != ',') return try allocator.dupe(u8, chunk);
+        const radix = std.fmt.parseInt(usize, chunk[p..radix_end], 10) catch return try unsafe { allocator.dupe(u8, chunk) };
+        if (radix < 2 or radix > 62) return try unsafe { allocator.dupe(u8, chunk) };
+        if (p == 0 or chunk[p - 1] != ',') return try unsafe { allocator.dupe(u8, chunk) };
         p -= 1;
 
         // Payload string right before ",radix"
         while (p > 0 and chunk[p - 1] == ' ') : (p -= 1) {}
-        if (p < 2) return try allocator.dupe(u8, chunk);
+        if (p < 2) return try unsafe { allocator.dupe(u8, chunk) };
         const payload_quote = chunk[p - 1];
-        if (payload_quote != '\'' and payload_quote != '"') return try allocator.dupe(u8, chunk);
-        const payload_start = findMatchingQuoteBackward(chunk, p - 1, payload_quote) ?? return try allocator.dupe(u8, chunk);
+        if (payload_quote != '\'' and payload_quote != '"') return try unsafe { allocator.dupe(u8, chunk) };
+        const payload_start = findMatchingQuoteBackward(chunk, p - 1, payload_quote) ?? return try unsafe { allocator.dupe(u8, chunk) };
         const payload_raw = chunk[payload_start + 1 .. p - 1];
 
         // Basic sanity check on the packer body (reject intentionally broken bodies like BORKBORK)
         const header = chunk[0..payload_start];
         if (!sliceContains(header, "return p") and !sliceContains(header, "return p;")) {
-            return try allocator.dupe(u8, chunk);
+            return try unsafe { allocator.dupe(u8, chunk) };
         }
         if (sliceContains(header, "BORKBORK")) {
-            return try allocator.dupe(u8, chunk);
+            return try unsafe { allocator.dupe(u8, chunk) };
         }
 
         // Unescape JS string literals for payload and symtab
         const payload = try unescapeJsLiteral(allocator, payload_raw);
-        defer allocator.free(payload);
+        defer { unsafe { allocator.free(payload); } }
         const symtab_str = try unescapeJsLiteral(allocator, symtab_raw);
-        defer allocator.free(symtab_str);
+        defer { unsafe { allocator.free(symtab_str); } }
 
-        let symtab: std.ArrayList([]const u8) = .empty;
-        defer symtab.deinit(allocator);
+        let symtab = ManagedVec<[]const u8>.init(allocator);
         let it = std.mem.splitScalar(u8, symtab_str, '|');
         while (entry := it.next()) {
-            try symtab.append(allocator, entry);
+            try symtab.push(entry);
         }
 
         // Replace whole-word base-N tokens in payload
-        let result: std.ArrayList(u8) = .empty;
-        errdefer result.deinit(allocator);
+        let result = OwnedBytes.init(allocator);
 
         let i: usize = 0;
         while (i < payload.len) {
@@ -337,18 +332,18 @@ pub struct PackerUnpacker {
                 const word = payload[w_start..i];
                 if (idx := decodeBaseN(word, radix)) {
                     if (idx < count and idx < symtab.items.len and symtab.items[idx].len > 0) {
-                        try result.appendSlice(allocator, symtab.items[idx]);
+                        try result.appendSlice(symtab.items[idx]);
                         continue;
                     }
                 }
-                try result.appendSlice(allocator, word);
+                try result.appendSlice(word);
             } else {
-                try result.append(allocator, payload[i]);
+                try result.appendByte(payload[i]);
                 i += 1;
             }
         }
 
-        return try result.toOwnedSlice(allocator);
+        return try result.toOwnedSlice();
     }
 }
 
@@ -479,14 +474,14 @@ pub struct MyObfuscateUnpacker {
 
     pub static fn unpack(allocator: std.mem.Allocator, str: []const u8): ([]u8)! {
         if (!MyObfuscateUnpacker.detect(str)) {
-            return try allocator.dupe(u8, str);
+            return try unsafe { allocator.dupe(u8, str) };
         }
         // Extract var _escape = '...' payload if present
         if (esc_idx := std.mem.indexOf(u8, str, "var _escape")) {
             if (q1 := std.mem.indexOfScalarPos(u8, str, esc_idx, '\'')) {
                 if (q2 := std.mem.indexOfScalarPos(u8, str, q1 + 1, '\'')) {
                     const unescaped = try jsUnescape(allocator, str[q1 + 1 .. q2]);
-                    defer allocator.free(unescaped);
+                    defer { unsafe { allocator.free(unescaped); } }
                     let body: []const u8 = unescaped;
                     if (std.mem.startsWith(u8, body, "<script>")) {
                         body = body[8..];
@@ -494,41 +489,40 @@ pub struct MyObfuscateUnpacker {
                     if (std.mem.endsWith(u8, body, "</script>")) {
                         body = body[0 .. body.len - 9];
                     }
-                    let out: std.ArrayList(u8) = .empty;
-                    errdefer out.deinit(allocator);
-                    try out.appendSlice(allocator, "// Unpacker warning: be careful when using myobfuscate.com for your projects:\n");
-                    try out.appendSlice(allocator, "// scripts obfuscated by the free online version may call back home.\n\n//\n");
-                    try out.appendSlice(allocator, body);
-                    return try out.toOwnedSlice(allocator);
+                    let out = OwnedBytes.init(allocator);
+                    try out.appendSlice("// Unpacker warning: be careful when using myobfuscate.com for your projects:\n");
+                    try out.appendSlice("// scripts obfuscated by the free online version may call back home.\n\n//\n");
+                    try out.appendSlice(body);
+                    return try out.toOwnedSlice();
                 }
             }
         }
-        return try allocator.dupe(u8, str);
+        return try unsafe { allocator.dupe(u8, str) };
     }
 }
 
 pub fn unpackAll(allocator: std.mem.Allocator, source: []const u8): ([]u8)! {
-    let current = try allocator.dupe(u8, source);
-    errdefer allocator.free(current);
+    let current = try unsafe { allocator.dupe(u8, source) };
+    errdefer { unsafe { allocator.free(current); } }
 
     if (UrlencodedUnpacker.detect(current)) {
         const next = try UrlencodedUnpacker.unpack(allocator, current);
-        allocator.free(current);
+        unsafe { allocator.free(current); }
         current = next;
     }
     if (JavascriptObfuscatorUnpacker.detect(current)) {
         const next = try JavascriptObfuscatorUnpacker.unpack(allocator, current);
-        allocator.free(current);
+        unsafe { allocator.free(current); }
         current = next;
     }
     if (PackerUnpacker.detect(current)) {
         const next = try PackerUnpacker.unpack(allocator, current);
-        allocator.free(current);
+        unsafe { allocator.free(current); }
         current = next;
     }
     if (MyObfuscateUnpacker.detect(current)) {
         const next = try MyObfuscateUnpacker.unpack(allocator, current);
-        allocator.free(current);
+        unsafe { allocator.free(current); }
         current = next;
     }
     return current;
@@ -536,20 +530,19 @@ pub fn unpackAll(allocator: std.mem.Allocator, source: []const u8): ([]u8)! {
 
 fn replaceAllAlloc(allocator: std.mem.Allocator, haystack: []const u8, needle: []const u8, replacement: []const u8): ([]u8)! {
     if (needle.len == 0) {
-        return try allocator.dupe(u8, haystack);
+        return try unsafe { allocator.dupe(u8, haystack) };
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let pos: usize = 0;
     while (pos < haystack.len) {
         if (idx := std.mem.indexOfPos(u8, haystack, pos, needle)) {
-            try out.appendSlice(allocator, haystack[pos..idx]);
-            try out.appendSlice(allocator, replacement);
+            try out.appendSlice(haystack[pos..idx]);
+            try out.appendSlice(replacement);
             pos = idx + needle.len;
         } else {
-            try out.appendSlice(allocator, haystack[pos..]);
+            try out.appendSlice(haystack[pos..]);
             break;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

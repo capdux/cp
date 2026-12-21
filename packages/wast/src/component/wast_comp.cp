@@ -164,17 +164,17 @@ pub struct WastVal {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (pay := _.payload) {
             pay.deinit(alloc);
-            alloc.destroy(pay);
+            unsafe { alloc.destroy(pay); }
             _.payload = null;
         }
         for (it of _.items.items) {
             it.deinit(alloc);
-            alloc.destroy(it);
+            unsafe { alloc.destroy(it); }
         }
         _.items.deinit(alloc);
         for (fld of _.fields.items) {
             fld.value.deinit(alloc);
-            alloc.destroy(fld.value);
+            unsafe { alloc.destroy(fld.value); }
         }
         _.fields.deinit(alloc);
         _.flag_names.deinit(alloc);
@@ -344,7 +344,7 @@ pub fn parseWastVal(p: *Parser): WastVal! {
         errdefer w.deinit(alloc);
         while (!sub.isEmpty()) {
             const elem = try parseWastVal(&sub);
-            let ptr = try alloc.create(WastVal);
+            let ptr = try unsafe { alloc.create(WastVal) };
             ptr.* = elem;
             try w.items.append(alloc, ptr);
         }
@@ -359,7 +359,7 @@ pub fn parseWastVal(p: *Parser): WastVal! {
             const fname = try fsub.parseString();
             const fval = try parseWastVal(&fsub);
             try fsub.expectEmpty();
-            let ptr = try alloc.create(WastVal);
+            let ptr = try unsafe { alloc.create(WastVal) };
             ptr.* = fval;
             try w.fields.append(alloc, WastValField { name: fname, value: ptr });
         }
@@ -382,7 +382,7 @@ pub fn parseWastVal(p: *Parser): WastVal! {
         errdefer w.deinit(alloc);
         const inner = try parseWastVal(&sub);
         try sub.expectEmpty();
-        let ptr = try alloc.create(WastVal);
+        let ptr = try unsafe { alloc.create(WastVal) };
         ptr.* = inner;
         w.has_payload = true;
         w.payload = ptr;
@@ -394,7 +394,7 @@ pub fn parseWastVal(p: *Parser): WastVal! {
         w.is_ok = std.mem.eql(u8, kw, "result.ok");
         if (!sub.isEmpty()) {
             const inner = try parseWastVal(&sub);
-            let ptr = try alloc.create(WastVal);
+            let ptr = try unsafe { alloc.create(WastVal) };
             ptr.* = inner;
             w.has_payload = true;
             w.payload = ptr;
@@ -408,7 +408,7 @@ pub fn parseWastVal(p: *Parser): WastVal! {
         w.tag_name = try sub.parseString();
         if (!sub.isEmpty()) {
             const inner = try parseWastVal(&sub);
-            let ptr = try alloc.create(WastVal);
+            let ptr = try unsafe { alloc.create(WastVal) };
             ptr.* = inner;
             w.has_payload = true;
             w.payload = ptr;

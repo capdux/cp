@@ -35,7 +35,7 @@ pub struct JetStreamContext {
     pub static fn init(alloc: std.mem.Allocator, prefix: string): !JetStreamContext {
         return JetStreamContext{
             alloc: alloc,
-            prefix: alloc.dupe(u8, prefix)?,
+            prefix: unsafe { alloc.dupe(u8, prefix) }?,
             streams: std.StringHashMapUnmanaged(*JetStreamStream).empty,
             kv_stores: std.StringHashMapUnmanaged(*KvStore).empty,
             obj_stores: std.StringHashMapUnmanaged(*ObjectStore).empty,
@@ -47,25 +47,25 @@ pub struct JetStreamContext {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.prefix);
+        unsafe { _.alloc.free(_.prefix); }
         let sit = _.streams.valueIterator();
         while (sp := sit.next()) {
             sp.*.deinit();
-            _.alloc.destroy(sp.*);
+            unsafe { _.alloc.destroy(sp.*); }
         }
         _.streams.deinit(_.alloc);
 
         let kit = _.kv_stores.valueIterator();
         while (kp := kit.next()) {
             kp.*.deinit();
-            _.alloc.destroy(kp.*);
+            unsafe { _.alloc.destroy(kp.*); }
         }
         _.kv_stores.deinit(_.alloc);
 
         let oit = _.obj_stores.valueIterator();
         while (op := oit.next()) {
             op.*.deinit();
-            _.alloc.destroy(op.*);
+            unsafe { _.alloc.destroy(op.*); }
         }
         _.obj_stores.deinit(_.alloc);
     }
@@ -74,8 +74,8 @@ pub struct JetStreamContext {
         if (_.streams.contains(cfg.name)) {
             return NatsErr.StreamAlreadyExists;
         }
-        let s_ptr = _.alloc.create(JetStreamStream)?;
-        errdefer _.alloc.destroy(s_ptr);
+        let s_ptr = unsafe { _.alloc.create(JetStreamStream) }?;
+        errdefer { unsafe { _.alloc.destroy(s_ptr); } }
         s_ptr.* = JetStreamStream.init(_.alloc, cfg)?;
         _.streams.put(_.alloc, s_ptr.name, s_ptr)?;
         return s_ptr;
@@ -88,7 +88,7 @@ pub struct JetStreamContext {
     pub fn deleteStream(*_, name: string): !void {
         const kv = _.streams.fetchRemove(name) orelse return NatsErr.StreamNotFound;
         kv.value.deinit();
-        _.alloc.destroy(kv.value);
+        unsafe { _.alloc.destroy(kv.value); }
     }
 
     // Publish to the first matching JetStream stream
@@ -106,8 +106,8 @@ pub struct JetStreamContext {
         if (_.kv_stores.contains(bucket)) {
             return NatsErr.StreamAlreadyExists;
         }
-        let kv_ptr = _.alloc.create(KvStore)?;
-        errdefer _.alloc.destroy(kv_ptr);
+        let kv_ptr = unsafe { _.alloc.create(KvStore) }?;
+        errdefer { unsafe { _.alloc.destroy(kv_ptr); } }
         kv_ptr.* = KvStore.init(_.alloc, bucket)?;
         _.kv_stores.put(_.alloc, kv_ptr.bucket, kv_ptr)?;
         return kv_ptr;
@@ -121,8 +121,8 @@ pub struct JetStreamContext {
         if (_.obj_stores.contains(bucket)) {
             return NatsErr.StreamAlreadyExists;
         }
-        let os_ptr = _.alloc.create(ObjectStore)?;
-        errdefer _.alloc.destroy(os_ptr);
+        let os_ptr = unsafe { _.alloc.create(ObjectStore) }?;
+        errdefer { unsafe { _.alloc.destroy(os_ptr); } }
         os_ptr.* = ObjectStore.init(_.alloc, bucket, chunk_size)?;
         _.obj_stores.put(_.alloc, os_ptr.bucket, os_ptr)?;
         return os_ptr;

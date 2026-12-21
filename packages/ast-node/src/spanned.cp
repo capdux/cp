@@ -1,6 +1,8 @@
 // `#[derive(Spanned)]` codegen mirroring `ast_node/src/spanned.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     AstNodeError,
     DeriveInput,
@@ -73,41 +75,40 @@ fn formatVariantPattern(
     kind: FieldsKind,
     fields: []const FieldDef,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, qual_path);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(qual_path);
     switch (kind) {
         .Unit => {},
         .Named => {
-            try out.appendSlice(allocator, " { ");
+            try out.appendSlice(" { ");
             let i: usize = 0;
             while (i < fields.len) {
-                if (i > 0) try out.appendSlice(allocator, ", ");
+                if (i > 0) try out.appendSlice(", ");
                 const fname = fields[i].ident orelse "_";
                 const bind = try formatBindingName(allocator, i, fields[i]);
-                defer allocator.free(bind);
-                try out.appendSlice(allocator, fname);
-                try out.appendSlice(allocator, ": ref ");
-                try out.appendSlice(allocator, bind);
+                defer { unsafe { allocator.free(bind); } }
+                try out.appendSlice(fname);
+                try out.appendSlice(": ref ");
+                try out.appendSlice(bind);
                 i += 1;
             }
-            try out.appendSlice(allocator, " }");
+            try out.appendSlice(" }");
         },
         .Unnamed => {
-            try out.append(allocator, '(');
+            try out.appendByte('(');
             let i: usize = 0;
             while (i < fields.len) {
-                if (i > 0) try out.appendSlice(allocator, ", ");
+                if (i > 0) try out.appendSlice(", ");
                 const bind = try formatBindingName(allocator, i, fields[i]);
-                defer allocator.free(bind);
-                try out.appendSlice(allocator, "ref ");
-                try out.appendSlice(allocator, bind);
+                defer { unsafe { allocator.free(bind); } }
+                try out.appendSlice("ref ");
+                try out.appendSlice(bind);
                 i += 1;
             }
-            try out.append(allocator, ')');
+            try out.appendByte(')');
         },
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn makeBodyForFields(
@@ -117,14 +118,14 @@ fn makeBodyForFields(
     fields: []const FieldDef,
 ): ![]u8 {
     if (isSpanUnknown(variant_attrs)) {
-        return allocator.dupe(u8, "{ swc_common::DUMMY_SP }");
+        return unsafe { allocator.dupe(u8, "{ swc_common::DUMMY_SP }") };
     }
     if (fields.len == 0) return AstNodeError.MissingSpanField;
 
     // Single unnamed field -> call `Spanned::span(_0)`
     if (fields.len == 1 and kind == .Unnamed) {
         const b0 = try formatBindingName(allocator, 0, fields[0]);
-        defer allocator.free(b0);
+        defer { unsafe { allocator.free(b0); } }
         return std.fmt.allocPrint(allocator, "{{ swc_common::Spanned::span({s}) }}", .{b0});
     }
 
@@ -133,7 +134,7 @@ fn makeBodyForFields(
     while (i < fields.len) {
         if (hasEmptySpanAttr(fields[i].attrs)) {
             const b = try formatBindingName(allocator, i, fields[i]);
-            defer allocator.free(b);
+            defer { unsafe { allocator.free(b); } }
             return std.fmt.allocPrint(allocator, "{{ swc_common::Spanned::span({s}) }}", .{b});
         }
         i += 1;
@@ -161,7 +162,7 @@ fn makeBodyForFields(
             if (n := fields[i].ident) {
                 if (std.mem.eql(u8, n, "span")) {
                     const b = try formatBindingName(allocator, i, fields[i]);
-                    defer allocator.free(b);
+                    defer { unsafe { allocator.free(b); } }
                     return std.fmt.allocPrint(allocator, "{{ swc_common::Spanned::span({s}) }}", .{b});
                 }
             }
@@ -183,9 +184,9 @@ fn makeBodyForFields(
     const li = lo_idx orelse return AstNodeError.MissingSpanLoOrHi;
     const hi = hi_idx orelse return AstNodeError.MissingSpanLoOrHi;
     const lb = try formatBindingName(allocator, li, fields[li]);
-    defer allocator.free(lb);
+    defer { unsafe { allocator.free(lb); } }
     const hb = try formatBindingName(allocator, hi, fields[hi]);
-    defer allocator.free(hb);
+    defer { unsafe { allocator.free(hb); } }
     return std.fmt.allocPrint(
         allocator,
         "swc_common::Spanned::span({s}).with_hi(swc_common::Spanned::span({s}).hi())",
@@ -197,20 +198,19 @@ fn makeBodyForFields(
 pub fn deriveSpanned(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
     if (input.data_kind == .Union) return AstNodeError.UnionUnsupported;
 
-    let arms: std.ArrayListUnmanaged(u8) = .empty;
-    defer arms.deinit(allocator);
+    let arms = OwnedBytes.init(allocator);
 
     switch (input.data_kind) {
         .Struct => {
             const pat = try formatVariantPattern(allocator, input.ident, input.struct_fields_kind, input.struct_fields);
-            defer allocator.free(pat);
+            defer { unsafe { allocator.free(pat); } }
             const body = try makeBodyForFields(allocator, input.attrs, input.struct_fields_kind, input.struct_fields);
-            defer allocator.free(body);
-            try arms.appendSlice(allocator, "            ");
-            try arms.appendSlice(allocator, pat);
-            try arms.appendSlice(allocator, " => ");
-            try arms.appendSlice(allocator, body);
-            try arms.appendSlice(allocator, ",\n");
+            defer { unsafe { allocator.free(body); } }
+            try arms.appendSlice("            ");
+            try arms.appendSlice(pat);
+            try arms.appendSlice(" => ");
+            try arms.appendSlice(body);
+            try arms.appendSlice(",\n");
         },
         .Enum => {
             let i: usize = 0;
@@ -219,23 +219,23 @@ pub fn deriveSpanned(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
                 let a: usize = 0;
                 while (a < v.attrs.len) {
                     if (isAttrName(v.attrs[a], "cfg")) {
-                        try arms.appendSlice(allocator, "            #[");
-                        try arms.appendSlice(allocator, v.attrs[a]);
-                        try arms.appendSlice(allocator, "]\n");
+                        try arms.appendSlice("            #[");
+                        try arms.appendSlice(v.attrs[a]);
+                        try arms.appendSlice("]\n");
                     }
                     a += 1;
                 }
                 const qual = try std.fmt.allocPrint(allocator, "{s}::{s}", .{ input.ident, v.ident });
-                defer allocator.free(qual);
+                defer { unsafe { allocator.free(qual); } }
                 const pat = try formatVariantPattern(allocator, qual, v.fields_kind, v.fields);
-                defer allocator.free(pat);
+                defer { unsafe { allocator.free(pat); } }
                 const body = try makeBodyForFields(allocator, v.attrs, v.fields_kind, v.fields);
-                defer allocator.free(body);
-                try arms.appendSlice(allocator, "            ");
-                try arms.appendSlice(allocator, pat);
-                try arms.appendSlice(allocator, " => ");
-                try arms.appendSlice(allocator, body);
-                try arms.appendSlice(allocator, ",\n");
+                defer { unsafe { allocator.free(body); } }
+                try arms.appendSlice("            ");
+                try arms.appendSlice(pat);
+                try arms.appendSlice(" => ");
+                try arms.appendSlice(body);
+                try arms.appendSlice(",\n");
                 i += 1;
             }
         },

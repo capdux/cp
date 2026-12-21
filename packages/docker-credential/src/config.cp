@@ -11,10 +11,10 @@ pub struct AuthConfig {
     identitytoken: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.auth) alloc.free(v);
-        if (v := _.username) alloc.free(v);
-        if (v := _.password) alloc.free(v);
-        if (v := _.identitytoken) alloc.free(v);
+        if (v := _.auth) unsafe { alloc.free(v); }
+        if (v := _.username) unsafe { alloc.free(v); }
+        if (v := _.password) unsafe { alloc.free(v); }
+        if (v := _.identitytoken) unsafe { alloc.free(v); }
         _.auth = null;
         _.username = null;
         _.password = null;
@@ -49,16 +49,16 @@ pub struct DockerConfig {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let ait = _.auths.iterator();
         while (entry := ait.next()) {
-            alloc.free(entry.key_ptr.*);
+            unsafe { alloc.free(entry.key_ptr.*); }
             entry.value_ptr.deinit(alloc);
         }
         _.auths.deinit(alloc);
-        if (cs := _.creds_store) alloc.free(cs);
+        if (cs := _.creds_store) unsafe { alloc.free(cs); }
         _.creds_store = null;
         let hit = _.cred_helpers.iterator();
         while (entry := hit.next()) {
-            alloc.free(entry.key_ptr.*);
-            alloc.free(entry.value_ptr.*);
+            unsafe { alloc.free(entry.key_ptr.*); }
+            unsafe { alloc.free(entry.value_ptr.*); }
         }
         _.cred_helpers.deinit(alloc);
     }
@@ -152,7 +152,7 @@ pub fn readConfig(alloc: std.mem.Allocator, json_bytes: []const u8): !DockerConf
 
     if (cs_val := root.get("credsStore")) {
         if (cs_val == .string) {
-            conf.creds_store = try alloc.dupe(u8, cs_val.string);
+            conf.creds_store = try unsafe { alloc.dupe(u8, cs_val.string) };
         }
     }
 
@@ -162,9 +162,9 @@ pub fn readConfig(alloc: std.mem.Allocator, json_bytes: []const u8): !DockerConf
             let it = helpers_val.object.iterator();
             while (kv := it.next()) {
                 if (kv.value_ptr.* == .string) {
-                    const k_dup = try alloc.dupe(u8, kv.key_ptr.*);
-                    errdefer alloc.free(k_dup);
-                    const v_dup = try alloc.dupe(u8, kv.value_ptr.string);
+                    const k_dup = try unsafe { alloc.dupe(u8, kv.key_ptr.*) };
+                    errdefer { unsafe { alloc.free(k_dup); } }
+                    const v_dup = try unsafe { alloc.dupe(u8, kv.value_ptr.string) };
                     try conf.cred_helpers.put(alloc, k_dup, v_dup);
                 }
             }
@@ -180,11 +180,11 @@ pub fn readConfig(alloc: std.mem.Allocator, json_bytes: []const u8): !DockerConf
                     const obj = kv.value_ptr.object;
                     let ac = AuthConfig { auth: null, username: null, password: null, identitytoken: null };
                     errdefer ac.deinit(alloc);
-                    if (v := obj.get("auth")) { if (v == .string) ac.auth = try alloc.dupe(u8, v.string); }
-                    if (v := obj.get("username")) { if (v == .string) ac.username = try alloc.dupe(u8, v.string); }
-                    if (v := obj.get("password")) { if (v == .string) ac.password = try alloc.dupe(u8, v.string); }
-                    if (v := obj.get("identitytoken")) { if (v == .string) ac.identitytoken = try alloc.dupe(u8, v.string); }
-                    const k_dup = try alloc.dupe(u8, kv.key_ptr.*);
+                    if (v := obj.get("auth")) { if (v == .string) ac.auth = try unsafe { alloc.dupe(u8, v.string) }; }
+                    if (v := obj.get("username")) { if (v == .string) ac.username = try unsafe { alloc.dupe(u8, v.string) }; }
+                    if (v := obj.get("password")) { if (v == .string) ac.password = try unsafe { alloc.dupe(u8, v.string) }; }
+                    if (v := obj.get("identitytoken")) { if (v == .string) ac.identitytoken = try unsafe { alloc.dupe(u8, v.string) }; }
+                    const k_dup = try unsafe { alloc.dupe(u8, kv.key_ptr.*) };
                     try conf.auths.put(alloc, k_dup, ac);
                 }
             }

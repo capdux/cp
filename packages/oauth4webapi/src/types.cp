@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, strEq, trim } from "cap:ascii";
 
 pub struct MtlsEndpointAliases {
@@ -61,26 +63,26 @@ pub struct HttpRequest {
     pub body: ([]u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.url);
+        unsafe { allocator.free(_.url); }
         for (h of _.headers.items) {
-            allocator.free(h.name);
-            allocator.free(h.value);
+            unsafe { allocator.free(h.name); }
+            unsafe { allocator.free(h.value); }
         }
         _.headers.deinit(allocator);
-        if (b := _.body) allocator.free(b);
+        if (b := _.body) unsafe { allocator.free(b); }
     }
 
     pub fn setHeader(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8): !void {
         for (*h of _.headers.items) {
             if (eqIgnoreCase(h.name, name)) {
-                allocator.free(h.value);
-                h.value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(h.value); }
+                h.value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
         try _.headers.append(allocator, HttpHeader{
-            name: try allocator.dupe(u8, name),
-            value: try allocator.dupe(u8, value),
+            name: try unsafe { allocator.dupe(u8, name) },
+            value: try unsafe { allocator.dupe(u8, value) },
         });
     }
 
@@ -112,20 +114,19 @@ fn isUnreservedFormChar(c: u8): bool {
 
 pub fn formUrlEncode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         if (isUnreservedFormChar(c)) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else if (c == ' ') {
-            try out.append(allocator, '+');
+            try out.appendByte('+');
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hex[(c >> 4) & 0x0F]);
-            try out.append(allocator, hex[c & 0x0F]);
+            try out.appendByte('%');
+            try out.appendByte(hex[(c >> 4) & 0x0F]);
+            try out.appendByte(hex[c & 0x0F]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn hexVal(c: u8): u8? {
@@ -136,30 +137,29 @@ fn hexVal(c: u8): u8? {
 }
 
 pub fn formUrlDecode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         const c = input[i];
         if (c == '+') {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             i += 1;
         } else if (c == '%' && i + 2 < input.len) {
             if (hi := hexVal(input[i + 1])) {
                 if (lo := hexVal(input[i + 2])) {
-                    try out.append(allocator, (hi << 4) | lo);
+                    try out.appendByte((hi << 4) | lo);
                     i += 3;
                     continue;
                 }
             }
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct ParamList {
@@ -169,8 +169,8 @@ pub struct ParamList {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (p of _.items.items) {
-            allocator.free(p.key);
-            allocator.free(p.value);
+            unsafe { allocator.free(p.key); }
+            unsafe { allocator.free(p.value); }
         }
         _.items.deinit(allocator);
     }
@@ -178,21 +178,21 @@ pub struct ParamList {
     pub fn set(*_, allocator: std.mem.Allocator, key: []const u8, value: []const u8): !void {
         for (*p of _.items.items) {
             if (strEq(p.key, key)) {
-                allocator.free(p.value);
-                p.value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(p.value); }
+                p.value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
         try _.items.append(allocator, UrlParam{
-            key: try allocator.dupe(u8, key),
-            value: try allocator.dupe(u8, value),
+            key: try unsafe { allocator.dupe(u8, key) },
+            value: try unsafe { allocator.dupe(u8, value) },
         });
     }
 
     pub fn append(*_, allocator: std.mem.Allocator, key: []const u8, value: []const u8): !void {
         try _.items.append(allocator, UrlParam{
-            key: try allocator.dupe(u8, key),
-            value: try allocator.dupe(u8, value),
+            key: try unsafe { allocator.dupe(u8, key) },
+            value: try unsafe { allocator.dupe(u8, value) },
         });
     }
 
@@ -211,8 +211,8 @@ pub struct ParamList {
         let i: usize = 0;
         while (i < _.items.items.len) {
             if (strEq(_.items.items[i].key, key)) {
-                allocator.free(_.items.items[i].key);
-                allocator.free(_.items.items[i].value);
+                unsafe { allocator.free(_.items.items[i].key); }
+                unsafe { allocator.free(_.items.items[i].value); }
                 * = _.items.orderedRemove(i);
             } else {
                 i += 1;
@@ -221,21 +221,20 @@ pub struct ParamList {
     }
 
     pub fn toQueryString(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let idx: usize = 0;
         for (p of _.items.items) {
-            if (idx > 0) try out.append(allocator, '&');
+            if (idx > 0) try out.appendByte('&');
             idx += 1;
             const ek = try formUrlEncode(allocator, p.key);
-            defer allocator.free(ek);
+            defer { unsafe { allocator.free(ek); } }
             const ev = try formUrlEncode(allocator, p.value);
-            defer allocator.free(ev);
-            try out.appendSlice(allocator, ek);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, ev);
+            defer { unsafe { allocator.free(ev); } }
+            try out.appendSlice(ek);
+            try out.appendByte('=');
+            try out.appendSlice(ev);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub static fn parseQueryString(allocator: std.mem.Allocator, raw: []const u8): !ParamList {
@@ -251,12 +250,12 @@ pub struct ParamList {
             if (seg.len > 0) {
                 if (eq_pos := std.mem.indexOfScalar(u8, seg, '=')) {
                     const k = try formUrlDecode(allocator, seg[0..eq_pos]);
-                    errdefer allocator.free(k);
+                    errdefer { unsafe { allocator.free(k); } }
                     const v = try formUrlDecode(allocator, seg[eq_pos + 1 ..]);
                     try list.items.append(allocator, UrlParam{ key: k, value: v });
                 } else {
                     const k = try formUrlDecode(allocator, seg);
-                    const v = try allocator.dupe(u8, "");
+                    const v = try unsafe { allocator.dupe(u8, "") };
                     try list.items.append(allocator, UrlParam{ key: k, value: v });
                 }
             }
@@ -283,11 +282,11 @@ pub struct TokenEndpointResponse {
     pub id_token: ([]u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.access_token);
-        allocator.free(_.token_type);
-        if (r := _.refresh_token) allocator.free(r);
-        if (s := _.scope) allocator.free(s);
-        if (it := _.id_token) allocator.free(it);
+        unsafe { allocator.free(_.access_token); }
+        unsafe { allocator.free(_.token_type); }
+        if (r := _.refresh_token) unsafe { allocator.free(r); }
+        if (s := _.scope) unsafe { allocator.free(s); }
+        if (it := _.id_token) unsafe { allocator.free(it); }
     }
 }
 
@@ -296,7 +295,7 @@ pub struct PushedAuthorizationResponse {
     pub expires_in: i64,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.request_uri);
+        unsafe { allocator.free(_.request_uri); }
     }
 }
 
@@ -309,10 +308,10 @@ pub struct DeviceAuthorizationResponse {
     pub interval: i64? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.device_code);
-        allocator.free(_.user_code);
-        allocator.free(_.verification_uri);
-        if (v := _.verification_uri_complete) allocator.free(v);
+        unsafe { allocator.free(_.device_code); }
+        unsafe { allocator.free(_.user_code); }
+        unsafe { allocator.free(_.verification_uri); }
+        if (v := _.verification_uri_complete) unsafe { allocator.free(v); }
     }
 }
 
@@ -322,7 +321,7 @@ pub struct BackchannelAuthenticationResponse {
     pub interval: i64? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.auth_req_id);
+        unsafe { allocator.free(_.auth_req_id); }
     }
 }
 
@@ -340,12 +339,12 @@ pub struct IntrospectionResponse {
     pub nbf: i64? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.scope) allocator.free(s);
-        if (c := _.client_id) allocator.free(c);
-        if (u := _.username) allocator.free(u);
-        if (t := _.token_type) allocator.free(t);
-        if (sub := _.sub) allocator.free(sub);
-        if (a := _.aud) allocator.free(a);
-        if (i := _.iss) allocator.free(i);
+        if (s := _.scope) unsafe { allocator.free(s); }
+        if (c := _.client_id) unsafe { allocator.free(c); }
+        if (u := _.username) unsafe { allocator.free(u); }
+        if (t := _.token_type) unsafe { allocator.free(t); }
+        if (sub := _.sub) unsafe { allocator.free(sub); }
+        if (a := _.aud) unsafe { allocator.free(a); }
+        if (i := _.iss) unsafe { allocator.free(i); }
     }
 }

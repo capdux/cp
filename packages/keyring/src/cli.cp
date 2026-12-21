@@ -196,7 +196,7 @@ pub fn storeInfo(allocator: std.mem.Allocator): ![]u8 {
     if (name := getDefaultStoreName()) {
         return std.fmt.allocPrint(allocator, "Store({s})", .{name}) catch return KeyringError.OutOfMemory;
     }
-    return allocator.dupe(u8, "None") catch return KeyringError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, "None") } catch return KeyringError.OutOfMemory;
 }
 
 pub fn internalize(allocator: std.mem.Allocator, config: (*const std.StringHashMap([]const u8))?): !std.StringHashMap([]const u8) {

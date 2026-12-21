@@ -28,7 +28,7 @@ pub struct GitURI {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (buf := _.owned_subdir) {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             _.owned_subdir = null;
         }
     }
@@ -46,10 +46,10 @@ pub struct GitCloneURI {
     pub subdir: ([]u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.uri);
-        allocator.free(_.name);
-        if (v := _.version) allocator.free(v);
-        if (s := _.subdir) allocator.free(s);
+        unsafe { allocator.free(_.uri); }
+        unsafe { allocator.free(_.name); }
+        if (v := _.version) unsafe { allocator.free(v); }
+        if (s := _.subdir) unsafe { allocator.free(s); }
     }
 }
 
@@ -72,14 +72,14 @@ pub struct TemplateInfo {
     pub owned_strings: std.ArrayList([]u8) = .empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.version);
-        allocator.free(_.subdir);
-        allocator.free(_.url);
-        allocator.free(_.tar);
-        allocator.free(_.default_dir);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.version); }
+        unsafe { allocator.free(_.subdir); }
+        unsafe { allocator.free(_.url); }
+        unsafe { allocator.free(_.tar); }
+        unsafe { allocator.free(_.default_dir); }
         let i: usize = 0;
-        while (i < _.owned_strings.items.len) : (i += 1) allocator.free(_.owned_strings.items[i]);
+        while (i < _.owned_strings.items.len) : (i += 1) unsafe { allocator.free(_.owned_strings.items[i]); }
         _.owned_strings.deinit(allocator);
         _.headers.deinit(allocator);
     }
@@ -88,14 +88,14 @@ pub struct TemplateInfo {
         if (value.len == 0) return;
         const k = try lowerAsciiAlloc(allocator, key);
         try _.owned_strings.append(allocator, k);
-        const v = try allocator.dupe(u8, value);
+        const v = try unsafe { allocator.dupe(u8, value) };
         try _.owned_strings.append(allocator, v);
         try _.headers.append(allocator, HeaderPair{ key: k, value: v });
     }
 }
 
 pub fn lowerAsciiAlloc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, input.len);
+    let out = try unsafe { allocator.alloc(u8, input.len) };
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
         const c = input[i];
@@ -111,13 +111,13 @@ pub fn normalizeHeaders(allocator: std.mem.Allocator, headers: []const HeaderPai
         const h = headers[hi];
         if (h.value.len == 0) continue;
         const lk = try lowerAsciiAlloc(allocator, h.key);
-        const lv = try allocator.dupe(u8, h.value);
+        const lv = try unsafe { allocator.dupe(u8, h.value) };
         let replaced = false;
         let idx: usize = 0;
         while (idx < list.items.len) : (idx += 1) {
             if (std.mem.eql(u8, list.items[idx].key, lk)) {
-                allocator.free(list.items[idx].key);
-                allocator.free(list.items[idx].value);
+                unsafe { allocator.free(list.items[idx].key); }
+                unsafe { allocator.free(list.items[idx].value); }
                 list.items[idx] = HeaderPair{ key: lk, value: lv };
                 replaced = true;
                 break;
@@ -131,15 +131,15 @@ pub fn normalizeHeaders(allocator: std.mem.Allocator, headers: []const HeaderPai
 pub fn freeHeaders(allocator: std.mem.Allocator, headers: []HeaderPair) {
     let i: usize = 0;
     while (i < headers.len) : (i += 1) {
-        allocator.free(headers[i].key);
-        allocator.free(headers[i].value);
+        unsafe { allocator.free(headers[i].key); }
+        unsafe { allocator.free(headers[i].value); }
     }
-    allocator.free(headers);
+    unsafe { allocator.free(headers); }
 }
 
 pub fn sanitizeName(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     const src = if (input.len == 0) "template" else input;
-    let out = try allocator.alloc(u8, src.len);
+    let out = try unsafe { allocator.alloc(u8, src.len) };
     let i: usize = 0;
     while (i < src.len) : (i += 1) {
         const c = src[i];
@@ -149,7 +149,7 @@ pub fn sanitizeName(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
 }
 
 pub fn replaceCharAlloc(allocator: std.mem.Allocator, input: []const u8, src_ch: u8, dst_ch: u8): ![]u8 {
-    let out = try allocator.alloc(u8, input.len);
+    let out = try unsafe { allocator.alloc(u8, input.len) };
     let i: usize = 0;
     while (i < input.len) : (i += 1) out[i] = if (input[i] == src_ch) dst_ch else input[i];
     return out;
@@ -217,25 +217,25 @@ pub fn parseGitCloneURI(allocator: std.mem.Allocator, input: []const u8, opts: P
     let uri_buf: []u8 = undefined;
     if (raw_uri.len > 0 && (raw_uri[0] == '.' || raw_uri[0] == '/')) {
         if (raw_uri[0] == '/') {
-            uri_buf = try allocator.dupe(u8, raw_uri);
+            uri_buf = try unsafe { allocator.dupe(u8, raw_uri) };
         } else {
             const parts: [2][]const u8 = [ opts.cwd ?? ".", raw_uri ];
             uri_buf = try std.fs.path.resolve(allocator, &parts);
         }
     } else if (startsWithBytes(raw_uri, "http://") || startsWithBytes(raw_uri, "https://")) {
         const sp = splitOriginRepoRest(raw_uri);
-        uri_buf = try allocator.dupe(u8, sp.base);
-        if (r := sp.rest) path_subdir = try allocator.dupe(u8, r);
+        uri_buf = try unsafe { allocator.dupe(u8, sp.base) };
+        if (r := sp.rest) path_subdir = try unsafe { allocator.dupe(u8, r) };
     } else if (std.mem.indexOfScalar(u8, raw_uri, '@') != null) {
         if (cidx := std.mem.indexOfScalar(u8, raw_uri, ':')) {
             if (p1 := std.mem.indexOfScalarPos(u8, raw_uri, cidx + 1, '/')) {
                 const s2 = std.mem.indexOfScalarPos(u8, raw_uri, p1 + 1, '/');
                 let base = if (p2 := s2) raw_uri[0..p2] else raw_uri;
                 if (endsWithBytes(base, ".git")) base = base[0 .. base.len - 4];
-                uri_buf = try allocator.dupe(u8, base);
-                if (p2 := s2) { if (p2 + 1 < raw_uri.len) path_subdir = try allocator.dupe(u8, raw_uri[p2 + 1 ..]); }
-            } else uri_buf = try allocator.dupe(u8, raw_uri);
-        } else uri_buf = try allocator.dupe(u8, raw_uri);
+                uri_buf = try unsafe { allocator.dupe(u8, base) };
+                if (p2 := s2) { if (p2 + 1 < raw_uri.len) path_subdir = try unsafe { allocator.dupe(u8, raw_uri[p2 + 1 ..]) }; }
+            } else uri_buf = try unsafe { allocator.dupe(u8, raw_uri) };
+        } else uri_buf = try unsafe { allocator.dupe(u8, raw_uri) };
     } else {
         let expanded: []u8 = undefined;
         if (startsWithBytes(raw_uri, "github:")) {
@@ -249,16 +249,16 @@ pub fn parseGitCloneURI(allocator: std.mem.Allocator, input: []const u8, opts: P
         } else if (startsWithBytes(raw_uri, "sourcehut:")) {
             expanded = try std.fmt.allocPrint(allocator, "https://git.sr.ht/~{s}", .{raw_uri[10..]});
         } else if (std.mem.indexOfScalar(u8, raw_uri, ':') != null) {
-            expanded = try allocator.dupe(u8, raw_uri);
+            expanded = try unsafe { allocator.dupe(u8, raw_uri) };
         } else {
             let host = opts.default_host ?? DEFAULT_GIT_HOST;
             while (host.len > 0 && host[host.len - 1] == '/') host = host[0 .. host.len - 1];
             expanded = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ host, raw_uri });
         }
-        defer allocator.free(expanded);
+        defer { unsafe { allocator.free(expanded); } }
         const sp = splitOriginRepoRest(expanded);
-        uri_buf = try allocator.dupe(u8, sp.base);
-        if (r := sp.rest) path_subdir = try allocator.dupe(u8, r);
+        uri_buf = try unsafe { allocator.dupe(u8, sp.base) };
+        if (r := sp.rest) path_subdir = try unsafe { allocator.dupe(u8, r) };
     }
 
     let name_src: []const u8 = uri_buf;
@@ -267,7 +267,7 @@ pub fn parseGitCloneURI(allocator: std.mem.Allocator, input: []const u8, opts: P
     if (at_idx := std.mem.indexOfScalar(u8, name_src, '@')) name_src = name_src[at_idx + 1 ..];
     if (endsWithBytes(name_src, ".git")) name_src = name_src[0 .. name_src.len - 4];
     while (name_src.len > 0 && !isAlnum(name_src[0]) && name_src[0] != '_') name_src = name_src[1..];
-    let name_buf = try allocator.alloc(u8, name_src.len);
+    let name_buf = try unsafe { allocator.alloc(u8, name_src.len) };
     let ni: usize = 0;
     while (ni < name_src.len) : (ni += 1) {
         const c = name_src[ni];
@@ -278,12 +278,12 @@ pub fn parseGitCloneURI(allocator: std.mem.Allocator, input: []const u8, opts: P
     let subdir_out: ([]u8)? = path_subdir;
     if (hp := hash_part) {
         if (cidx := std.mem.indexOfScalar(u8, hp, ':')) {
-            if (cidx > 0) version_out = try allocator.dupe(u8, hp[0..cidx]);
+            if (cidx > 0) version_out = try unsafe { allocator.dupe(u8, hp[0..cidx]) };
             if (cidx + 1 < hp.len) {
-                if (old := subdir_out) allocator.free(old);
-                subdir_out = try allocator.dupe(u8, hp[cidx + 1 ..]);
+                if (old := subdir_out) unsafe { allocator.free(old); }
+                subdir_out = try unsafe { allocator.dupe(u8, hp[cidx + 1 ..]) };
             }
-        } else if (hp.len > 0) version_out = try allocator.dupe(u8, hp);
+        } else if (hp.len > 0) version_out = try unsafe { allocator.dupe(u8, hp) };
     }
     return GitCloneURI{ uri: uri_buf, name: name_buf, version: version_out, subdir: subdir_out };
 }
@@ -291,7 +291,7 @@ pub fn parseGitCloneURI(allocator: std.mem.Allocator, input: []const u8, opts: P
 fn addAuthHeader(allocator: std.mem.Allocator, info: *TemplateInfo, auth: ([]const u8)?, key: []const u8): !void {
     if (token := auth) {
         const bearer = try std.fmt.allocPrint(allocator, "Bearer {s}", .{token});
-        defer allocator.free(bearer);
+        defer { unsafe { allocator.free(bearer); } }
         try info.addHeader(allocator, key, bearer);
     }
 }
@@ -304,11 +304,11 @@ pub fn githubProvider(allocator: std.mem.Allocator, input: []const u8, options: 
     const name = try replaceCharAlloc(allocator, parsed.repo, '/', '-');
     let info = TemplateInfo{
         name: name,
-        version: try allocator.dupe(u8, parsed.ref),
-        subdir: try allocator.dupe(u8, parsed.subdir),
+        version: try unsafe { allocator.dupe(u8, parsed.ref) },
+        subdir: try unsafe { allocator.dupe(u8, parsed.subdir) },
         url: try std.fmt.allocPrint(allocator, "{s}/{s}/tree/{s}{s}", .{ web_base, parsed.repo, parsed.ref, parsed.subdir }),
         tar: try std.fmt.allocPrint(allocator, "{s}/repos/{s}/tarball/{s}", .{ api_url, parsed.repo, parsed.ref }),
-        default_dir: try allocator.dupe(u8, name),
+        default_dir: try unsafe { allocator.dupe(u8, name) },
     };
     try addAuthHeader(allocator, &info, options.auth, "Authorization");
     try info.addHeader(allocator, "Accept", "application/vnd.github+json");
@@ -323,11 +323,11 @@ pub fn gitlabProvider(allocator: std.mem.Allocator, input: []const u8, options: 
     const name = try replaceCharAlloc(allocator, parsed.repo, '/', '-');
     let info = TemplateInfo{
         name: name,
-        version: try allocator.dupe(u8, parsed.ref),
-        subdir: try allocator.dupe(u8, parsed.subdir),
+        version: try unsafe { allocator.dupe(u8, parsed.ref) },
+        subdir: try unsafe { allocator.dupe(u8, parsed.subdir) },
         url: try std.fmt.allocPrint(allocator, "{s}/{s}/tree/{s}{s}", .{ base_url, parsed.repo, parsed.ref, parsed.subdir }),
         tar: try std.fmt.allocPrint(allocator, "{s}/{s}/-/archive/{s}.tar.gz", .{ base_url, parsed.repo, parsed.ref }),
-        default_dir: try allocator.dupe(u8, name),
+        default_dir: try unsafe { allocator.dupe(u8, name) },
     };
     try addAuthHeader(allocator, &info, options.auth, "authorization");
     try info.addHeader(allocator, "sec-fetch-mode", "same-origin");
@@ -340,11 +340,11 @@ pub fn bitbucketProvider(allocator: std.mem.Allocator, input: []const u8, option
     const name = try replaceCharAlloc(allocator, parsed.repo, '/', '-');
     let info = TemplateInfo{
         name: name,
-        version: try allocator.dupe(u8, parsed.ref),
-        subdir: try allocator.dupe(u8, parsed.subdir),
+        version: try unsafe { allocator.dupe(u8, parsed.ref) },
+        subdir: try unsafe { allocator.dupe(u8, parsed.subdir) },
         url: try std.fmt.allocPrint(allocator, "https://bitbucket.com/{s}/src/{s}{s}", .{ parsed.repo, parsed.ref, parsed.subdir }),
         tar: try std.fmt.allocPrint(allocator, "https://bitbucket.org/{s}/get/{s}.tar.gz", .{ parsed.repo, parsed.ref }),
-        default_dir: try allocator.dupe(u8, name),
+        default_dir: try unsafe { allocator.dupe(u8, name) },
     };
     try addAuthHeader(allocator, &info, options.auth, "authorization");
     return info;
@@ -356,11 +356,11 @@ pub fn sourcehutProvider(allocator: std.mem.Allocator, input: []const u8, option
     const name = try replaceCharAlloc(allocator, parsed.repo, '/', '-');
     let info = TemplateInfo{
         name: name,
-        version: try allocator.dupe(u8, parsed.ref),
-        subdir: try allocator.dupe(u8, parsed.subdir),
+        version: try unsafe { allocator.dupe(u8, parsed.ref) },
+        subdir: try unsafe { allocator.dupe(u8, parsed.subdir) },
         url: try std.fmt.allocPrint(allocator, "https://git.sr.ht/~{s}/tree/{s}/item{s}", .{ parsed.repo, parsed.ref, parsed.subdir }),
         tar: try std.fmt.allocPrint(allocator, "https://git.sr.ht/~{s}/archive/{s}.tar.gz", .{ parsed.repo, parsed.ref }),
-        default_dir: try allocator.dupe(u8, name),
+        default_dir: try unsafe { allocator.dupe(u8, name) },
     };
     try addAuthHeader(allocator, &info, options.auth, "authorization");
     return info;
@@ -372,16 +372,16 @@ pub fn gitProvider(allocator: std.mem.Allocator, input: []const u8, options: Pro
     let version: []u8 = undefined;
     if (sub := parsed.subdir) {
         const safe_sub = try replaceCharAlloc(allocator, sub, '/', '-');
-        defer allocator.free(safe_sub);
+        defer { unsafe { allocator.free(safe_sub); } }
         version = try std.fmt.allocPrint(allocator, "{s}-{s}", .{ parsed.version ?? "default", safe_sub });
-    } else version = try allocator.dupe(u8, parsed.version ?? "");
+    } else version = try unsafe { allocator.dupe(u8, parsed.version ?? "") };
     return TemplateInfo{
-        name: try allocator.dupe(u8, parsed.name),
+        name: try unsafe { allocator.dupe(u8, parsed.name) },
         version: version,
-        subdir: try allocator.dupe(u8, parsed.subdir ?? ""),
-        url: try allocator.dupe(u8, parsed.uri),
-        tar: try allocator.dupe(u8, parsed.uri),
-        default_dir: try allocator.dupe(u8, parsed.name),
+        subdir: try unsafe { allocator.dupe(u8, parsed.subdir ?? "") },
+        url: try unsafe { allocator.dupe(u8, parsed.uri) },
+        tar: try unsafe { allocator.dupe(u8, parsed.uri) },
+        default_dir: try unsafe { allocator.dupe(u8, parsed.name) },
     };
 }
 
@@ -390,11 +390,11 @@ pub fn httpProvider(allocator: std.mem.Allocator, input: []const u8, options: Pr
     const prefix_len = if (input.len < 8) input.len else 8;
     let info = TemplateInfo{
         name: try std.fmt.allocPrint(allocator, "{s}-{s}", .{ base_name, input[0..prefix_len] }),
-        version: try allocator.dupe(u8, ""),
-        subdir: try allocator.dupe(u8, ""),
-        url: try allocator.dupe(u8, input),
-        tar: try allocator.dupe(u8, input),
-        default_dir: try allocator.dupe(u8, base_name),
+        version: try unsafe { allocator.dupe(u8, "") },
+        subdir: try unsafe { allocator.dupe(u8, "") },
+        url: try unsafe { allocator.dupe(u8, input) },
+        tar: try unsafe { allocator.dupe(u8, input) },
+        default_dir: try unsafe { allocator.dupe(u8, base_name) },
     };
     try addAuthHeader(allocator, &info, options.auth, "Authorization");
     return info;

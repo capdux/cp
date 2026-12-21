@@ -30,7 +30,7 @@ pub struct OwnedFace {
                 err: FaceParsingError.MalformedFont,
             };
         }
-        alloc.free(data);
+        unsafe { alloc.free(data); }
         return OwnedFaceResult { ok: false, value: OwnedFace.empty(alloc), err: res.err };
     }
 
@@ -40,7 +40,7 @@ pub struct OwnedFace {
     }
 
     pub static fn fromSliceCopy(alloc: std.mem.Allocator, src: []const u8, index: u32): OwnedFaceResult {
-        const dup = alloc.dupe(u8, src) catch return OwnedFaceResult { ok: false, value: OwnedFace.empty(alloc), err: FaceParsingError.MalformedFont };
+        const dup = unsafe { alloc.dupe(u8, src) } catch return OwnedFaceResult { ok: false, value: OwnedFace.empty(alloc), err: FaceParsingError.MalformedFont };
         return OwnedFace.fromOwnedSlice(alloc, dup, index);
     }
 
@@ -61,7 +61,7 @@ pub struct OwnedFace {
 
     pub fn deinit(*_) {
         if (_.owns_data and _.data.len > 0) {
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
             _.data = _.data[0..0];
             _.owns_data = false;
         }

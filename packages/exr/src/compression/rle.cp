@@ -2,6 +2,8 @@
 // Ported from crates.io/exr@1.74.3 `src/compression/rle.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ExrError } from "../error.cp";
 import { ChannelList, IntegerBounds } from "../meta/attribute.cp";
 import {
@@ -18,9 +20,8 @@ const MAX_RUN_LENGTH: usize = 127;
 /// Pack a raw byte slice into OpenEXR RLE tokens (without predictor or byte-block separation).
 /// Also shared with the DWA RLE section encoder.
 pub fn packRleTokens(allocator: std.mem.Allocator, data_le: []const u8): ([]u8) ! ExrError {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    out.ensureTotalCapacity(allocator, data_le.len) catch return ExrError.OutOfMemory;
+    let out = OwnedBytes.init(allocator);
+    out.reserve(data_le.len) catch return ExrError.OutOfMemory;
 
     let run_start: usize = 0;
     let run_end: usize = 1;
@@ -35,8 +36,8 @@ pub fn packRleTokens(allocator: std.mem.Allocator, data_le: []const u8): ([]u8) 
 
         if (run_end - run_start >= MIN_RUN_LENGTH) {
             const count_byte: u8 = (((run_end - run_start) as i32) - 1) as u8;
-            out.append(allocator, count_byte) catch return ExrError.OutOfMemory;
-            out.append(allocator, data_le[run_start]) catch return ExrError.OutOfMemory;
+            out.appendByte(count_byte) catch return ExrError.OutOfMemory;
+            out.appendByte(data_le[run_start]) catch return ExrError.OutOfMemory;
             run_start = run_end;
         } else {
             while (run_end < data_le.len &&
@@ -50,15 +51,15 @@ pub fn packRleTokens(allocator: std.mem.Allocator, data_le: []const u8): ([]u8) 
             }
 
             const neg_len: i8 = ((run_start as i32) - (run_end as i32)) as i8;
-            out.append(allocator, @bitCast(neg_len)) catch return ExrError.OutOfMemory;
-            out.appendSlice(allocator, data_le[run_start..run_end]) catch return ExrError.OutOfMemory;
+            out.appendByte(@bitCast(neg_len)) catch return ExrError.OutOfMemory;
+            out.appendSlice(data_le[run_start..run_end]) catch return ExrError.OutOfMemory;
 
             run_start = run_end;
             run_end += 1;
         }
     }
 
-    return out.toOwnedSlice(allocator) catch return ExrError.OutOfMemory;
+    return out.toOwnedSlice() catch return ExrError.OutOfMemory;
 }
 
 /// Unpack OpenEXR RLE tokens into a raw byte slice of length `expected_byte_size`.
@@ -118,10 +119,10 @@ pub fn compressBytes(
     rectangle: IntegerBounds,
 ): ([]u8) ! ExrError {
     if (uncompressed_ne.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
-    let work = allocator.alloc(u8, uncompressed_ne.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(work);
+    let work = unsafe { allocator.alloc(u8, uncompressed_ne.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(work); } }
     @memcpy(work, uncompressed_ne);
 
     convertEndiannessByChannels(work, channels, rectangle) catch |e| return e;
@@ -140,10 +141,10 @@ pub fn decompressBytes(
     pedantic: bool,
 ): ([]u8) ! ExrError {
     if (expected_byte_size == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
     const decompressed = unpackRleTokens(allocator, compressed_le, expected_byte_size, pedantic) catch |e| return e;
-    errdefer allocator.free(decompressed);
+    errdefer { unsafe { allocator.free(decompressed); } }
 
     differencesToSamples(decompressed);
     interleaveByteBlocks(allocator, decompressed) catch |e| return e;

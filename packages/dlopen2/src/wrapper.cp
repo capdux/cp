@@ -1,6 +1,8 @@
 // High-level wrapper API container, optional/multi-API symbol table, and batch loader mirroring `dlopen2::wrapper`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { DlopenError } from "./err.cp";
 import { RawLibrary } from "./raw.cp";
 import { validateSymbolName } from "./utils.cp";
@@ -12,7 +14,7 @@ pub struct BoundSymbol {
     pub optional: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 
     pub fn isLoaded(): bool {
@@ -64,32 +66,32 @@ pub struct WrapperContainer {
         lib: RawLibrary,
         specs: []const SymbolSpec,
     ): !WrapperContainer {
-        let syms: std.ArrayListUnmanaged(BoundSymbol) = .empty;
+        let syms = ManagedVec<BoundSymbol>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < syms.items.len) {
                 syms.items[k].deinit(allocator);
                 k += 1;
             }
-            syms.deinit(allocator);
+            syms.deinit();
         }
 
         let i: usize = 0;
         while (i < specs.len) {
             const sp = specs[i];
             try validateSymbolName(sp.name);
-            const dup_name = try allocator.dupe(u8, sp.name);
-            errdefer allocator.free(dup_name);
+            const dup_name = try unsafe { allocator.dupe(u8, sp.name) };
+            errdefer { unsafe { allocator.free(dup_name); } }
 
             const resolved: (*anyopaque)? = lib.symbolRaw(allocator, sp.name) catch (e) {
                 if (sp.optional) {
-                    try syms.append(allocator, .{ .name = dup_name, .ptr = null, .optional = true });
+                    try syms.push(.{ .name = dup_name, .ptr = null, .optional = true });
                     i += 1;
                     continue;
                 }
                 return e;
             };
-            try syms.append(allocator, .{ .name = dup_name, .ptr = resolved, .optional = sp.optional });
+            try syms.push(.{ .name = dup_name, .ptr = resolved, .optional = sp.optional });
             i += 1;
         }
 
@@ -161,16 +163,15 @@ pub fn loadWithOptionalExtension(
     core_specs: []const SymbolSpec,
     ext_specs: []const SymbolSpec,
 ): !OptionalExtensionResult {
-    let combined: std.ArrayListUnmanaged(SymbolSpec) = .empty;
-    defer combined.deinit(allocator);
+    let combined = ManagedVec<SymbolSpec>.init(allocator);
     let i: usize = 0;
     while (i < core_specs.len) {
-        try combined.append(allocator, core_specs[i]);
+        try combined.push(core_specs[i]);
         i += 1;
     }
     i = 0;
     while (i < ext_specs.len) {
-        try combined.append(allocator, SymbolSpec.opt(ext_specs[i].name));
+        try combined.push(SymbolSpec.opt(ext_specs[i].name));
         i += 1;
     }
     let container = try WrapperContainer.load(allocator, lib_name, combined.items);

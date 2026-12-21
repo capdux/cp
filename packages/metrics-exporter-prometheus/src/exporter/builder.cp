@@ -39,7 +39,7 @@ pub struct PrometheusBuilder {
     pub static fn new(alloc: std.mem.Allocator): !PrometheusBuilder {
         return PrometheusBuilder{
             .alloc = alloc,
-            .listen_host = alloc.dupe(u8, "0.0.0.0")?,
+            .listen_host = unsafe { alloc.dupe(u8, "0.0.0.0") }?,
             .allowed_addresses = .empty,
             .bucket_overrides = .empty,
             .native_histogram_overrides = .empty,
@@ -48,13 +48,13 @@ pub struct PrometheusBuilder {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.listen_host);
+        unsafe { _.alloc.free(_.listen_host); }
         _.allowed_addresses.deinit(_.alloc);
         if (_.push_config != null) {
             _.push_config.?.deinit();
         }
-        if (q := _.quantiles) _.alloc.free(q);
-        if (b := _.global_buckets) _.alloc.free(b);
+        if (q := _.quantiles) unsafe { _.alloc.free(q); }
+        if (b := _.global_buckets) unsafe { _.alloc.free(b); }
         for (*bo of _.bucket_overrides.items) bo.deinit(_.alloc);
         _.bucket_overrides.deinit(_.alloc);
         for (*no of _.native_histogram_overrides.items) no.deinit(_.alloc);
@@ -65,8 +65,8 @@ pub struct PrometheusBuilder {
 
     /// Configure the HTTP scrape listener host and port (default `0.0.0.0:9000`).
     pub fn withHttpListener(*_, host: []const u8, port: u16): !*PrometheusBuilder {
-        const dup = _.alloc.dupe(u8, host)?;
-        _.alloc.free(_.listen_host);
+        const dup = unsafe { _.alloc.dupe(u8, host) }?;
+        unsafe { _.alloc.free(_.listen_host); }
         _.listen_host = dup;
         _.listen_port = port;
         _.mode = .http_listener;
@@ -101,8 +101,8 @@ pub struct PrometheusBuilder {
     /// Set custom summary quantiles (must be non-empty).
     pub fn setQuantiles(*_, quantiles: []const f64): !*PrometheusBuilder {
         if (quantiles.len == 0) return error.EmptyBucketsOrQuantiles;
-        const dup = _.alloc.dupe(f64, quantiles)?;
-        if (old := _.quantiles) _.alloc.free(old);
+        const dup = unsafe { _.alloc.dupe(f64, quantiles) }?;
+        if (old := _.quantiles) unsafe { _.alloc.free(old); }
         _.quantiles = dup;
         return _;
     }
@@ -110,8 +110,8 @@ pub struct PrometheusBuilder {
     /// Set global fixed histogram buckets (switches default distributions from Summary to Histogram).
     pub fn setBuckets(*_, buckets: []const f64): !*PrometheusBuilder {
         if (buckets.len == 0) return error.EmptyBucketsOrQuantiles;
-        const dup = _.alloc.dupe(f64, buckets)?;
-        if (old := _.global_buckets) _.alloc.free(old);
+        const dup = unsafe { _.alloc.dupe(f64, buckets) }?;
+        if (old := _.global_buckets) unsafe { _.alloc.free(old); }
         _.global_buckets = dup;
         return _;
     }
@@ -130,7 +130,7 @@ pub struct PrometheusBuilder {
         }
         let m_in = matcher;
         m_in.deinit(_.alloc);
-        const b = _.alloc.dupe(f64, buckets)?;
+        const b = unsafe { _.alloc.dupe(f64, buckets) }?;
         _.bucket_overrides.append(_.alloc, BucketOverride{ .matcher = san, .buckets = b })?;
         return _;
     }

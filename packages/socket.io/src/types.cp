@@ -79,8 +79,8 @@ pub const KVEntry = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -102,12 +102,12 @@ pub struct Handshake {
             headers: .empty,
             query: .empty,
             auth: .empty,
-            time: try alloc.dupe(u8, ""),
-            address: try alloc.dupe(u8, address),
+            time: try unsafe { alloc.dupe(u8, "") },
+            address: try unsafe { alloc.dupe(u8, address) },
             xdomain: false,
             secure: false,
             issued_ms: issued_ms,
-            url: try alloc.dupe(u8, url),
+            url: try unsafe { alloc.dupe(u8, url) },
         };
     }
 
@@ -118,15 +118,15 @@ pub struct Handshake {
         _.query.deinit(_.alloc);
         for (*a of _.auth.items) a.deinit(_.alloc);
         _.auth.deinit(_.alloc);
-        _.alloc.free(_.time);
-        _.alloc.free(_.address);
-        _.alloc.free(_.url);
+        unsafe { _.alloc.free(_.time); }
+        unsafe { _.alloc.free(_.address); }
+        unsafe { _.alloc.free(_.url); }
     }
 
     pub fn setAuth(*_, key: []const u8, val: []const u8): !void {
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, val);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, val) };
         try _.auth.append(_.alloc, .{ key: k, value: v });
     }
 
@@ -138,9 +138,9 @@ pub struct Handshake {
     }
 
     pub fn setHeader(*_, key: []const u8, val: []const u8): !void {
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, val);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, val) };
         try _.headers.append(_.alloc, .{ key: k, value: v });
     }
 
@@ -152,9 +152,9 @@ pub struct Handshake {
     }
 
     pub fn setQuery(*_, key: []const u8, val: []const u8): !void {
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, val);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, val) };
         try _.query.append(_.alloc, .{ key: k, value: v });
     }
 
@@ -173,9 +173,9 @@ pub const EmittedEvent = struct {
     nsp: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.event);
-        alloc.free(_.payload);
-        alloc.free(_.nsp);
+        unsafe { alloc.free(_.event); }
+        unsafe { alloc.free(_.payload); }
+        unsafe { alloc.free(_.nsp); }
     }
 };
 
@@ -186,7 +186,7 @@ pub const ListenerEntry = struct {
     invocations: u64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.event);
+        unsafe { alloc.free(_.event); }
     }
 };
 
@@ -212,7 +212,7 @@ pub struct StrictEventEmitter {
 
     pub fn on(*_, event: []const u8, tag: u32): !void {
         try _.listeners.append(_.alloc, .{
-            event: try _.alloc.dupe(u8, event),
+            event: try unsafe { _.alloc.dupe(u8, event) },
             once: false,
             tag: tag,
             invocations: 0,
@@ -221,7 +221,7 @@ pub struct StrictEventEmitter {
 
     pub fn once(*_, event: []const u8, tag: u32): !void {
         try _.listeners.append(_.alloc, .{
-            event: try _.alloc.dupe(u8, event),
+            event: try unsafe { _.alloc.dupe(u8, event) },
             once: true,
             tag: tag,
             invocations: 0,
@@ -253,10 +253,10 @@ pub struct StrictEventEmitter {
 
     pub fn emitRecord(*_, event: []const u8, payload: []const u8, nsp: []const u8, ack_id: u64?): !usize {
         try _.history.append(_.alloc, .{
-            event: try _.alloc.dupe(u8, event),
-            payload: try _.alloc.dupe(u8, payload),
+            event: try unsafe { _.alloc.dupe(u8, event) },
+            payload: try unsafe { _.alloc.dupe(u8, payload) },
             ack_id: ack_id,
-            nsp: try _.alloc.dupe(u8, nsp),
+            nsp: try unsafe { _.alloc.dupe(u8, nsp) },
         });
 
         let fired: usize = 0;

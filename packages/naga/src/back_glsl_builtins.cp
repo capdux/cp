@@ -4,6 +4,8 @@
 // Ported from `src/back/glsl/{mod,features,writer}.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Scalar,
     ScalarKind,
@@ -104,18 +106,17 @@ pub struct GlslTargetVersion {
     }
 
     pub fn formatVersionDirective(allocator: std.mem.Allocator) -> []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "#version ");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("#version ");
         let buf: [16]u8 = undefined;
         const num_s = std.fmt.bufPrint(&buf, "{d}", .{_.number}) catch "330";
-        try out.appendSlice(allocator, num_s);
+        try out.appendSlice(num_s);
         if (_.profile == GlslProfileKind.Embedded) {
-            try out.appendSlice(allocator, " es\n");
+            try out.appendSlice(" es\n");
         } else {
-            try out.appendSlice(allocator, " core\n");
+            try out.appendSlice(" core\n");
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

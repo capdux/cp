@@ -53,14 +53,14 @@ pub struct MimeParam {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.value); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !MimeParam {
-        const n = try allocator.dupe(u8, _.name);
-        errdefer allocator.free(n);
-        const v = try allocator.dupe(u8, _.value);
+        const n = try unsafe { allocator.dupe(u8, _.name) };
+        errdefer { unsafe { allocator.free(n); } }
+        const v = try unsafe { allocator.dupe(u8, _.value) };
         return MimeParam { name: n, value: v };
     }
 }
@@ -108,20 +108,20 @@ pub struct Mime {
         if (!isValidMimePart(base_raw) || !isValidMimePart(sub_raw)) return null;
 
         // Lowercase allocate basetype, subtype, and essence
-        let base_buf = allocator.alloc(u8, base_raw.len) catch return null;
+        let base_buf = unsafe { allocator.alloc(u8, base_raw.len) } catch return null;
         for (k of 0..base_raw.len) {
             base_buf[k] = toLowerByte(base_raw[k]);
         }
-        let sub_buf = allocator.alloc(u8, sub_raw.len) catch {
-            allocator.free(base_buf);
+        let sub_buf = unsafe { allocator.alloc(u8, sub_raw.len) } catch {
+            unsafe { allocator.free(base_buf); }
             return null;
         };
         for (k of 0..sub_raw.len) {
             sub_buf[k] = toLowerByte(sub_raw[k]);
         }
-        let ess_buf = allocator.alloc(u8, base_raw.len + 1 + sub_raw.len) catch {
-            allocator.free(base_buf);
-            allocator.free(sub_buf);
+        let ess_buf = unsafe { allocator.alloc(u8, base_raw.len + 1 + sub_raw.len) } catch {
+            unsafe { allocator.free(base_buf); }
+            unsafe { allocator.free(sub_buf); }
             return null;
         };
         let ek: usize = 0;
@@ -173,7 +173,7 @@ pub struct Mime {
                     m.deinit();
                     return null;
                 }
-                let pname_buf = allocator.alloc(u8, pname_raw.len) catch {
+                let pname_buf = unsafe { allocator.alloc(u8, pname_raw.len) } catch {
                     m.deinit();
                     return null;
                 };
@@ -188,7 +188,7 @@ pub struct Mime {
                 if (vpos < param_src.len && param_src[vpos] == '"') {
                     const after = parseQuotedString(allocator, param_src[vpos..param_src.len], &pval_list);
                     if (after == null) {
-                        allocator.free(pname_buf);
+                        unsafe { allocator.free(pname_buf); }
                         pval_list.deinit(allocator);
                         m.deinit();
                         return null;
@@ -201,13 +201,13 @@ pub struct Mime {
                     }
                     const pval_raw = trimOws(param_src[vpos..v_end]);
                     if (pval_raw.len == 0) {
-                        allocator.free(pname_buf);
+                        unsafe { allocator.free(pname_buf); }
                         pval_list.deinit(allocator);
                         m.deinit();
                         return null;
                     }
                     pval_list.appendSlice(allocator, pval_raw) catch {
-                        allocator.free(pname_buf);
+                        unsafe { allocator.free(pname_buf); }
                         pval_list.deinit(allocator);
                         m.deinit();
                         return null;
@@ -215,7 +215,7 @@ pub struct Mime {
                     pos = if (v_end < param_src.len) v_end + 1 else param_src.len;
                 }
                 const pval_owned = pval_list.toOwnedSlice(allocator) catch {
-                    allocator.free(pname_buf);
+                    unsafe { allocator.free(pname_buf); }
                     pval_list.deinit(allocator);
                     m.deinit();
                     return null;
@@ -224,8 +224,8 @@ pub struct Mime {
                     name: pname_buf,
                     value: pval_owned,
                 }) catch {
-                    allocator.free(pname_buf);
-                    allocator.free(pval_owned);
+                    unsafe { allocator.free(pname_buf); }
+                    unsafe { allocator.free(pval_owned); }
                     m.deinit();
                     return null;
                 };
@@ -236,9 +236,9 @@ pub struct Mime {
 
     /// Release all memory owned by this `Mime`.
     pub fn deinit(*_) {
-        _.allocator.free(_.basetype_str);
-        _.allocator.free(_.subtype_str);
-        _.allocator.free(_.essence_str);
+        unsafe { _.allocator.free(_.basetype_str); }
+        unsafe { _.allocator.free(_.subtype_str); }
+        unsafe { _.allocator.free(_.essence_str); }
         let i: usize = 0;
         while (i < _.params.items.len) {
             _.params.items[i].deinit(_.allocator);
@@ -249,12 +249,12 @@ pub struct Mime {
 
     /// Deep-clone this `Mime`.
     pub fn clone(allocator: std.mem.Allocator): !Mime {
-        const b = try allocator.dupe(u8, _.basetype_str);
-        errdefer allocator.free(b);
-        const s = try allocator.dupe(u8, _.subtype_str);
-        errdefer allocator.free(s);
-        const e = try allocator.dupe(u8, _.essence_str);
-        errdefer allocator.free(e);
+        const b = try unsafe { allocator.dupe(u8, _.basetype_str) };
+        errdefer { unsafe { allocator.free(b); } }
+        const s = try unsafe { allocator.dupe(u8, _.subtype_str) };
+        errdefer { unsafe { allocator.free(s); } }
+        const e = try unsafe { allocator.dupe(u8, _.essence_str) };
+        errdefer { unsafe { allocator.free(e); } }
         let out = Mime {
             basetype_str: b,
             subtype_str: s,
@@ -309,18 +309,18 @@ pub struct Mime {
         let i: usize = 0;
         while (i < _.params.items.len) {
             if (eqIgnoreCase(_.params.items[i].name, name)) {
-                _.allocator.free(_.params.items[i].value);
-                _.params.items[i].value = try _.allocator.dupe(u8, value);
+                unsafe { _.allocator.free(_.params.items[i].value); }
+                _.params.items[i].value = try unsafe { _.allocator.dupe(u8, value) };
                 return;
             }
             i += 1;
         }
-        let nbuf = try _.allocator.alloc(u8, name.len);
+        let nbuf = try unsafe { _.allocator.alloc(u8, name.len) };
         for (k of 0..name.len) {
             nbuf[k] = toLowerByte(name[k]);
         }
-        errdefer _.allocator.free(nbuf);
-        const vbuf = try _.allocator.dupe(u8, value);
+        errdefer { unsafe { _.allocator.free(nbuf); } }
+        const vbuf = try unsafe { _.allocator.dupe(u8, value) };
         try _.params.append(_.allocator, MimeParam { name: nbuf, value: vbuf });
     }
 

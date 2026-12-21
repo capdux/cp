@@ -10,6 +10,8 @@ import { coreOpcodeArity } from "./simd_full.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// A folded S-expression node representing `(op child_0 child_1 ...)`.
 pub struct FoldedExpr {
     pub allocator: std.mem.Allocator,
@@ -17,9 +19,9 @@ pub struct FoldedExpr {
     pub children: std.ArrayListUnmanaged(*FoldedExpr),
 
     pub static fn create(allocator: std.mem.Allocator, head: []const u8): !*FoldedExpr {
-        let node = try allocator.create(FoldedExpr);
-        errdefer allocator.destroy(node);
-        const dup = try allocator.dupe(u8, head);
+        let node = try unsafe { allocator.create(FoldedExpr) };
+        errdefer { unsafe { allocator.destroy(node); } }
+        const dup = try unsafe { allocator.dupe(u8, head) };
         node.* = FoldedExpr {
             allocator: allocator,
             head: dup,
@@ -34,8 +36,8 @@ pub struct FoldedExpr {
             ch.deinit();
         }
         _.children.deinit(alloc);
-        alloc.free(_.head);
-        alloc.destroy(_);
+        unsafe { alloc.free(_.head); }
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn formatTo(p: *PrintBuffer): !void {
@@ -61,10 +63,10 @@ pub fn printFoldedExpression(
     defer state.deinit();
     * = try state.stack.pushFrame(ControlKind.Function, 0, 0);
 
-    let expr_stack = std.ArrayListUnmanaged(*FoldedExpr).empty;
+    let expr_stack = ManagedVec<*FoldedExpr>.init(allocator);
     defer {
         for (e of expr_stack.items) e.deinit();
-        expr_stack.deinit(allocator);
+        expr_stack.deinit();
     }
 
     let tmp_buf = PrintBuffer.init(allocator);
@@ -141,7 +143,7 @@ pub fn printFoldedExpression(
         }
 
         if (arity.pushes > 0) {
-            try expr_stack.append(allocator, node);
+            try expr_stack.push(node);
         } else {
             try p.writeIndent();
             try node.formatTo(p);

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Source: crates.io/fixedbitset (https://github.com/petgraph/fixedbitset)
 // packages/fixedbitset/src/fixed_bitset.cp
 // Dynamic heap-backed `FixedBitSet` with 256-bit SIMD word operations, full range/set algebra,
@@ -476,11 +477,11 @@ pub struct FixedBitSet {
 
     /// Returns an owning double-ended iterator over all set (`1`) bit indices (`into_ones`).
     pub fn intoOnes() -> IntoOnes {
-        let cloned: std.ArrayList(u64) = .empty;
+        let cloned = ManagedVec<u64>.init(std.heap.page_allocator);
         const src = _.asSlice();
         let i: usize = 0;
         while (i < src.len) {
-            cloned.append(std.heap.page_allocator, src[i]) catch break;
+            cloned.push(src[i]) catch break;
             i += 1;
         }
         return IntoOnes.fromOwnedWords(cloned);

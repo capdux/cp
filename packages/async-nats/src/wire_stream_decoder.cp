@@ -1,5 +1,7 @@
 // Incremental NATS TCP Wire Stream Decoder, RFC 6455 WebSocket Framer, and Protocol Telemetry
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NatsErr } from "./errors.cp";
 
 fn pushJsonStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: string): !void {
@@ -1526,28 +1528,27 @@ pub struct ConnectionEventDto {
 
 // Encode a masked RFC 6455 binary WebSocket frame carrying a NATS wire payload
 pub fn encodeWsBinaryFrame(alloc: std.mem.Allocator, payload: []const u8, mask: [4]u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.append(alloc, 0x82)?; // FIN=1, opcode=Binary(2)
+    let out = OwnedBytes.init(alloc);
+    out.appendByte(0x82)?; // FIN=1, opcode=Binary(2)
     if (payload.len < 126) {
-        out.append(alloc, 0x80 | (payload.len as u8))?;
+        out.appendByte(0x80 | (payload.len as u8))?;
     } else if (payload.len <= 65535) {
-        out.append(alloc, 0x80 | 126)?;
-        out.append(alloc, ((payload.len >> 8) & 0xff) as u8)?;
-        out.append(alloc, (payload.len & 0xff) as u8)?;
+        out.appendByte(0x80 | 126)?;
+        out.appendByte(((payload.len >> 8) & 0xff) as u8)?;
+        out.appendByte((payload.len & 0xff) as u8)?;
     } else {
-        out.append(alloc, 0x80 | 127)?;
+        out.appendByte(0x80 | 127)?;
         let len_be: [8]u8 = [0; 8];
         std.mem.writeInt(u64, &len_be, payload.len as u64, .big);
-        out.appendSlice(alloc, &len_be)?;
+        out.appendSlice(&len_be)?;
     }
-    out.appendSlice(alloc, &mask)?;
+    out.appendSlice(&mask)?;
     let i: usize = 0;
     while (i < payload.len) {
-        out.append(alloc, payload[i] ^ mask[i & 3])?;
+        out.appendByte(payload[i] ^ mask[i & 3])?;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn decodeWsFramePayload(alloc: std.mem.Allocator, frame: []const u8): ![]u8 {
@@ -1571,7 +1572,7 @@ pub fn decodeWsFramePayload(alloc: std.mem.Allocator, frame: []const u8): ![]u8 
         pos += 4;
     }
     if (pos + plen > frame.len) { return NatsErr.BufferTooShort; }
-    let out = alloc.alloc(u8, plen)?;
+    let out = unsafe { alloc.alloc(u8, plen) }?;
     let i: usize = 0;
     while (i < plen) {
         out[i] = if (masked) (frame[pos + i] ^ mask[i & 3]) else frame[pos + i];

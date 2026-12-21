@@ -4,6 +4,8 @@ import { trim, strEq, eqIgnoreCase, isSpace } from "cap:ascii";
 import { CssElement, matchesCompoundSelector } from "../../css-select/src/index.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const NO_LIMIT: usize = std.math.maxInt(usize);
 
 pub fn isFilterName(name: string): bool {
@@ -102,8 +104,8 @@ pub struct GroupedSelectors {
 }
 
 pub fn groupSelectors(alloc: std.mem.Allocator, selector_list: string): !GroupedSelectors {
-    let plain: std.ArrayListUnmanaged(string) = .empty;
-    let filtered: std.ArrayListUnmanaged(string) = .empty;
+    let plain = ManagedVec<string>.init(alloc);
+    let filtered = ManagedVec<string>.init(alloc);
     let start: usize = 0;
     let depth: usize = 0;
     let i: usize = 0;
@@ -115,8 +117,8 @@ pub fn groupSelectors(alloc: std.mem.Allocator, selector_list: string): !Grouped
         if (i == selector_list.len || (selector_list[i] == ',' && depth == 0)) {
             const part = trim(selector_list[start..i]);
             if (part.len > 0) {
-                if (hasPositionalFilter(part)) { try filtered.append(alloc, part); }
-                else { try plain.append(alloc, part); }
+                if (hasPositionalFilter(part)) { try filtered.push(part); }
+                else { try plain.push(part); }
             }
             start = i + 1;
         }
@@ -240,7 +242,7 @@ pub fn filterByPosition(alloc: std.mem.Allocator, filter_name: string, data: str
         for (i of 0..elems.len) { if (@rem(i, 2) == 1) { try out.append(alloc, elems[i]); } }
     } else if (eqIgnoreCase(filter_name, "not")) {
         const excluded = try filter(alloc, data, nodes, elems);
-        defer alloc.free(excluded);
+        defer { unsafe { alloc.free(excluded); } }
         for (i of 0..elems.len) {
             let found = false;
             for (j of 0..excluded.len) { if (excluded[j] == elems[i]) { found = true; break; } }
@@ -289,19 +291,19 @@ fn evalSingleSelector(alloc: std.mem.Allocator, selector: string, nodes: []const
     }
     const prefix = trim(selector[0..colon_pos.?]);
     const eff_limit = getLimit(fname, fdata, if (fend >= selector.len) limit else NO_LIMIT);
-    if (eff_limit == 0) { return alloc.alloc(usize, 0); }
-    const base_elems = if (prefix.len == 0) try alloc.dupe(usize, candidates) else try evalSingleSelector(alloc, prefix, nodes, candidates, eff_limit);
-    defer alloc.free(base_elems);
+    if (eff_limit == 0) { return unsafe { alloc.alloc(usize, 0) }; }
+    const base_elems = if (prefix.len == 0) try unsafe { alloc.dupe(usize, candidates) } else try evalSingleSelector(alloc, prefix, nodes, candidates, eff_limit);
+    defer { unsafe { alloc.free(base_elems); } }
     const filtered = try filterByPosition(alloc, fname, fdata, nodes, base_elems);
     if (fend >= selector.len || filtered.len == 0) {
         if (filtered.len > limit) {
-            const trimmed = try alloc.dupe(usize, filtered[0..limit]);
-            alloc.free(filtered);
+            const trimmed = try unsafe { alloc.dupe(usize, filtered[0..limit]) };
+            unsafe { alloc.free(filtered); }
             return trimmed;
         }
         return filtered;
     }
-    defer alloc.free(filtered);
+    defer { unsafe { alloc.free(filtered); } }
     return evalSingleSelector(alloc, trim(selector[fend..selector.len]), nodes, filtered, limit);
 }
 
@@ -316,12 +318,12 @@ fn filterWithLimit(alloc: std.mem.Allocator, selector: string, nodes: []const Do
     let out: std.ArrayListUnmanaged(usize) = .empty;
     for (pi of 0..grouped.plain.items.len) {
         const res = try evalSingleSelector(alloc, grouped.plain.items[pi], nodes, elements, limit);
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         for (ri of 0..res.len) { try appendUnique(alloc, &out, res[ri]); }
     }
     for (fi of 0..grouped.filtered.items.len) {
         const res = try evalSingleSelector(alloc, grouped.filtered.items[fi], nodes, elements, limit);
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         for (ri of 0..res.len) { try appendUnique(alloc, &out, res[ri]); }
     }
     for (a of 0..out.items.len) {
@@ -352,7 +354,7 @@ pub fn filter(alloc: std.mem.Allocator, selector: string, nodes: []const DomNode
 
 pub fn some(alloc: std.mem.Allocator, elements: []const usize, selector: string, nodes: []const DomNode): !bool {
     const res = try filterWithLimit(alloc, selector, nodes, elements, 1);
-    defer alloc.free(res);
+    defer { unsafe { alloc.free(res); } }
     return res.len > 0;
 }
 

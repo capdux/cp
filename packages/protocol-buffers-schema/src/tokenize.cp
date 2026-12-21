@@ -1,6 +1,8 @@
 // protocol-buffers-schema/src/tokenize.cp — 1:1 port of tokenize.js
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 fn isPunct(c: u8): bool {
     return c == ';' || c == ',' || c == '{' || c == '}' || c == '(' || c == ')' ||
         c == '=' || c == ':' || c == '[' || c == ']' || c == '<' || c == '>';
@@ -11,10 +13,10 @@ fn isSpace(c: u8): bool {
 }
 
 pub fn tokenize(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
-    let raw: std.ArrayListUnmanaged([]u8) = .empty;
+    let raw = ManagedVec<[]u8>.init(alloc);
     errdefer {
-        for (t of raw.items) alloc.free(t);
-        raw.deinit(alloc);
+        for (t of raw.items) unsafe { alloc.free(t); }
+        raw.deinit();
     }
 
     let i: usize = 0;
@@ -35,12 +37,12 @@ pub fn tokenize(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
 
         // Block comment start/end tokens /* and */
         if (c == '/' && i + 1 < input.len && input[i + 1] == '*') {
-            try raw.append(alloc, try alloc.dupe(u8, "/*"));
+            try raw.push(try unsafe { alloc.dupe(u8, "/*") });
             i += 2;
             continue;
         }
         if (c == '*' && i + 1 < input.len && input[i + 1] == '/') {
-            try raw.append(alloc, try alloc.dupe(u8, "*/"));
+            try raw.push(try unsafe { alloc.dupe(u8, "*/") });
             i += 2;
             continue;
         }
@@ -64,18 +66,18 @@ pub fn tokenize(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
                 i += 1;
             }
             if (closed) {
-                try raw.append(alloc, try alloc.dupe(u8, input[start..i]));
+                try raw.push(try unsafe { alloc.dupe(u8, input[start..i]) });
                 continue;
             }
             // Unclosed quote on this line: emit quote char and rewind to start + 1
-            try raw.append(alloc, try alloc.dupe(u8, input[start .. start + 1]));
+            try raw.push(try unsafe { alloc.dupe(u8, input[start .. start + 1]) });
             i = start + 1;
             continue;
         }
 
         // Single-char punctuation
         if (isPunct(c)) {
-            try raw.append(alloc, try alloc.dupe(u8, input[i .. i + 1]));
+            try raw.push(try unsafe { alloc.dupe(u8, input[i .. i + 1]) });
             i += 1;
             continue;
         }
@@ -89,29 +91,29 @@ pub fn tokenize(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
             if (ch == '*' && i + 1 < input.len && input[i + 1] == '/') break;
             i += 1;
         }
-        try raw.append(alloc, try alloc.dupe(u8, input[start..i]));
+        try raw.push(try unsafe { alloc.dupe(u8, input[start..i]) });
     }
 
     // Filter out multiline /* ... */ comment blocks
     let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (t of out.items) alloc.free(t);
+        for (t of out.items) unsafe { alloc.free(t); }
         out.deinit(alloc);
     }
     let inside = false;
     for (tok of raw.items) {
         if (std.mem.eql(u8, tok, "/*")) {
             inside = true;
-            alloc.free(tok);
+            unsafe { alloc.free(tok); }
             continue;
         }
         if (std.mem.eql(u8, tok, "*/")) {
             inside = false;
-            alloc.free(tok);
+            unsafe { alloc.free(tok); }
             continue;
         }
         if (inside) {
-            alloc.free(tok);
+            unsafe { alloc.free(tok); }
             continue;
         }
         try out.append(alloc, tok);
@@ -121,6 +123,6 @@ pub fn tokenize(alloc: std.mem.Allocator, input: []const u8): ![][]u8 {
 }
 
 pub fn freeTokens(alloc: std.mem.Allocator, tokens: [][]u8) {
-    for (t of tokens) alloc.free(t);
-    alloc.free(tokens);
+    for (t of tokens) unsafe { alloc.free(t); }
+    unsafe { alloc.free(tokens); }
 }

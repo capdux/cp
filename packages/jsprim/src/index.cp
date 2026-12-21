@@ -77,20 +77,20 @@ pub struct Value {
 pub fn freeValue(allocator: std.mem.Allocator, val: Value) {
     switch (val.kind) {
         .str_val => {
-            if (val.str_v.len > 0) allocator.free(val.str_v);
+            if (val.str_v.len > 0) unsafe { allocator.free(val.str_v); }
         },
         .array_val => {
             for (item of val.arr_v) {
                 freeValue(allocator, item);
             }
-            if (val.arr_v.len > 0) allocator.free(val.arr_v);
+            if (val.arr_v.len > 0) unsafe { allocator.free(val.arr_v); }
         },
         .object_val => {
             for (entry of val.obj_v) {
-                if (entry.key.len > 0) allocator.free(entry.key);
+                if (entry.key.len > 0) unsafe { allocator.free(entry.key); }
                 freeValue(allocator, entry.value);
             }
-            if (val.obj_v.len > 0) allocator.free(val.obj_v);
+            if (val.obj_v.len > 0) unsafe { allocator.free(val.obj_v); }
         },
         else => {},
     }
@@ -105,16 +105,16 @@ pub fn deepCopy(allocator: std.mem.Allocator, val: Value): !Value {
         .float_val => return Value.makeFloat(val.float_v),
         .str_val => {
             if (val.str_v.len == 0) return Value.makeStr("");
-            const duped = try allocator.dupe(u8, val.str_v);
+            const duped = try unsafe { allocator.dupe(u8, val.str_v) };
             return Value.makeStr(duped);
         },
         .array_val => {
             if (val.arr_v.len == 0) return Value.makeArray(&.{});
-            let out = try allocator.alloc(Value, val.arr_v.len);
+            let out = try unsafe { allocator.alloc(Value, val.arr_v.len) };
             let done: usize = 0;
             errdefer {
                 for (i of 0..done) freeValue(allocator, out[i]);
-                allocator.free(out);
+                unsafe { allocator.free(out); }
             }
             for (i of 0..val.arr_v.len) {
                 out[i] = try deepCopy(allocator, val.arr_v[i]);
@@ -124,18 +124,18 @@ pub fn deepCopy(allocator: std.mem.Allocator, val: Value): !Value {
         },
         .object_val => {
             if (val.obj_v.len == 0) return Value.makeObject(&.{});
-            let out = try allocator.alloc(Entry, val.obj_v.len);
+            let out = try unsafe { allocator.alloc(Entry, val.obj_v.len) };
             let done: usize = 0;
             errdefer {
                 for (i of 0..done) {
-                    if (out[i].key.len > 0) allocator.free(out[i].key);
+                    if (out[i].key.len > 0) unsafe { allocator.free(out[i].key); }
                     freeValue(allocator, out[i].value);
                 }
-                allocator.free(out);
+                unsafe { allocator.free(out); }
             }
             for (i of 0..val.obj_v.len) {
-                const k = if (val.obj_v[i].key.len > 0) try allocator.dupe(u8, val.obj_v[i].key) else "";
-                errdefer if (k.len > 0) allocator.free(k);
+                const k = if (val.obj_v[i].key.len > 0) try unsafe { allocator.dupe(u8, val.obj_v[i].key) } else "";
+                errdefer if (k.len > 0) unsafe { allocator.free(k); }
                 const v = try deepCopy(allocator, val.obj_v[i].value);
                 out[i] = Entry { key: k, value: v };
                 done += 1;
@@ -232,7 +232,7 @@ fn doFlattenCollect(
     rows: *std.ArrayListUnmanaged(FlatRow),
 ): !void {
     if (depth == 0) {
-        let row = try allocator.alloc(Value, prefix.items.len + 1);
+        let row = try unsafe { allocator.alloc(Value, prefix.items.len + 1) };
         for (i of 0..prefix.items.len) {
             row[i] = prefix.items[i];
         }
@@ -254,7 +254,7 @@ pub fn flattenObject(allocator: std.mem.Allocator, data: Value, depth: usize): !
     defer prefix.deinit(allocator);
     let rows: std.ArrayListUnmanaged(FlatRow) = .empty;
     errdefer {
-        for (r of rows.items) allocator.free(r.items);
+        for (r of rows.items) unsafe { allocator.free(r.items); }
         rows.deinit(allocator);
     }
     try doFlattenCollect(allocator, data, depth, &prefix, &rows);
@@ -262,8 +262,8 @@ pub fn flattenObject(allocator: std.mem.Allocator, data: Value, depth: usize): !
 }
 
 pub fn freeFlattenedRows(allocator: std.mem.Allocator, rows: []FlatRow) {
-    for (r of rows) allocator.free(r.items);
-    allocator.free(rows);
+    for (r of rows) unsafe { allocator.free(r.items); }
+    unsafe { allocator.free(rows); }
 }
 
 fn doFlattenIter(
@@ -329,7 +329,7 @@ pub fn mergeObjects(
     let entries: std.ArrayListUnmanaged(Entry) = .empty;
     errdefer {
         for (e of entries.items) {
-            if (e.key.len > 0) allocator.free(e.key);
+            if (e.key.len > 0) unsafe { allocator.free(e.key); }
             freeValue(allocator, e.value);
         }
         entries.deinit(allocator);
@@ -350,8 +350,8 @@ pub fn mergeObjects(
                     }
                 }
                 if (!replaced) {
-                    const k = if (entry.key.len > 0) try allocator.dupe(u8, entry.key) else "";
-                    errdefer if (k.len > 0) allocator.free(k);
+                    const k = if (entry.key.len > 0) try unsafe { allocator.dupe(u8, entry.key) } else "";
+                    errdefer if (k.len > 0) unsafe { allocator.free(k); }
                     const v = try deepCopy(allocator, entry.value);
                     try entries.append(allocator, Entry { key: k, value: v });
                 }

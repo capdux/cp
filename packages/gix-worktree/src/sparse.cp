@@ -30,10 +30,10 @@ pub struct SparseIndexEntry {
 /// Returns `null` if the file does not exist; an empty file returns an empty slice.
 pub fn readSparsePatterns(alloc: std.mem.Allocator, git_dir: []const u8): !([]u8)? {
     const path = try std.fmt.allocPrint(alloc, "{s}/info/sparse-checkout", .{git_dir});
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (!exists(path) || isDirectory(path)) return null;
     const raw = readFileSync(path);
-    return try alloc.dupe(u8, raw);
+    return try unsafe { alloc.dupe(u8, raw) };
 }
 
 /// Parsed sparse-checkout / gitignore-style pattern line.
@@ -44,7 +44,7 @@ pub struct SparsePattern {
     anchored: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.raw);
+        unsafe { alloc.free(_.raw); }
     }
 
     pub fn isNegative(): bool {
@@ -59,8 +59,8 @@ pub struct SparsePattern {
         let folded_path: ([]u8)? = null;
         let folded_pat: ([]u8)? = null;
         defer {
-            if (fp := folded_path) alloc.free(fp);
-            if (fp2 := folded_pat) alloc.free(fp2);
+            if (fp := folded_path) unsafe { alloc.free(fp); }
+            if (fp2 := folded_pat) unsafe { alloc.free(fp2); }
         }
 
         if (case_mode == Case.fold) {
@@ -87,7 +87,7 @@ pub struct SparsePattern {
 
 /// Helper: allocate ASCII-lowercased copy of `input`.
 pub fn allocAsciiLower(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, input.len);
+    let out = try unsafe { alloc.alloc(u8, input.len) };
     let i: usize = 0;
     while (i < input.len) {
         out[i] = std.ascii.toLower(input[i]);
@@ -136,7 +136,7 @@ pub fn parseSparsePatterns(alloc: std.mem.Allocator, patterns_bytes: []const u8)
         }
 
         try list.append(alloc, SparsePattern {
-            raw: try alloc.dupe(u8, line),
+            raw: try unsafe { alloc.dupe(u8, line) },
             negative: negative,
             dir_only: dir_only,
             anchored: anchored,
@@ -174,10 +174,10 @@ pub struct Cone {
 
     pub fn deinit(*_) {
         let it1 = _.parents.keyIterator();
-        while (k := it1.next()) _.alloc.free(k.*);
+        while (k := it1.next()) unsafe { _.alloc.free(k.*); }
         _.parents.deinit(_.alloc);
         let it2 = _.recursive.keyIterator();
-        while (k := it2.next()) _.alloc.free(k.*);
+        while (k := it2.next()) unsafe { _.alloc.free(k.*); }
         _.recursive.deinit(_.alloc);
     }
 
@@ -216,20 +216,20 @@ pub struct Cone {
             }
 
             if (pat.dir_only && !pat.negative && std.mem.indexOfAny(u8, pat.raw, "*?[") == null) {
-                const key = if (case_mode == Case.fold) try allocAsciiLower(alloc, pat.raw) else try alloc.dupe(u8, pat.raw);
+                const key = if (case_mode == Case.fold) try allocAsciiLower(alloc, pat.raw) else try unsafe { alloc.dupe(u8, pat.raw) };
                 if (!cone.recursive.contains(key)) {
                     try cone.recursive.put(alloc, key, 1);
                 } else {
-                    alloc.free(key);
+                    unsafe { alloc.free(key); }
                 }
                 // Register all ancestor directories in `parents`.
                 let cur = parentPath(pat.raw);
                 while (cur.len > 0) {
-                    const pkey = if (case_mode == Case.fold) try allocAsciiLower(alloc, cur) else try alloc.dupe(u8, cur);
+                    const pkey = if (case_mode == Case.fold) try allocAsciiLower(alloc, cur) else try unsafe { alloc.dupe(u8, cur) };
                     if (!cone.parents.contains(pkey)) {
                         try cone.parents.put(alloc, pkey, 1);
                     } else {
-                        alloc.free(pkey);
+                        unsafe { alloc.free(pkey); }
                     }
                     cur = parentPath(cur);
                 }
@@ -243,11 +243,11 @@ pub struct Cone {
                     cone.deinit();
                     return null;
                 }
-                const pkey = if (case_mode == Case.fold) try allocAsciiLower(alloc, dir_part) else try alloc.dupe(u8, dir_part);
+                const pkey = if (case_mode == Case.fold) try allocAsciiLower(alloc, dir_part) else try unsafe { alloc.dupe(u8, dir_part) };
                 if (!cone.parents.contains(pkey)) {
                     try cone.parents.put(alloc, pkey, 1);
                 } else {
-                    alloc.free(pkey);
+                    unsafe { alloc.free(pkey); }
                 }
                 continue;
             }
@@ -326,7 +326,7 @@ fn matchGeneralWithAncestors(
 fn evalConePath(alloc: std.mem.Allocator, cone: *const Cone, raw_path: []const u8, case_mode: Case): !bool {
     let path = raw_path;
     let folded: ([]u8)? = null;
-    defer if (f := folded) alloc.free(f);
+    defer if (f := folded) unsafe { alloc.free(f); }
     if (case_mode == Case.fold) {
         folded = try allocAsciiLower(alloc, raw_path);
         path = folded.?;

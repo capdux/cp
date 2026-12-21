@@ -49,8 +49,8 @@ pub struct DirectoryRename {
     pub file_count: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.source_dir);
-        alloc.free(_.dest_dir);
+        unsafe { alloc.free(_.source_dir); }
+        unsafe { alloc.free(_.dest_dir); }
     }
 }
 
@@ -111,10 +111,10 @@ pub struct DirectoryRenameMap {
                 }
             }
             if (!found) {
-                const sd = try alloc.dupe(u8, sdir);
-                errdefer alloc.free(sd);
-                const dd = try alloc.dupe(u8, ddir);
-                errdefer alloc.free(dd);
+                const sd = try unsafe { alloc.dupe(u8, sdir) };
+                errdefer { unsafe { alloc.free(sd); } }
+                const dd = try unsafe { alloc.dupe(u8, ddir) };
+                errdefer { unsafe { alloc.free(dd); } }
                 try map.entries.append(alloc, DirectoryRename {
                     source_dir: sd,
                     dest_dir: dd,
@@ -258,7 +258,7 @@ pub fn diffTreesWithRewrites(
         };
         try out_changes.append(alloc, EmittedChange {
             kind: ek,
-            location: try alloc.dupe(u8, ch.path),
+            location: try unsafe { alloc.dupe(u8, ch.path) },
             entry_mode: ch.entry_mode,
             id: ch.oid,
             source_location: null,

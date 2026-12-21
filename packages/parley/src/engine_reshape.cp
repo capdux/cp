@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Source: /data/dev/capsurf/vendor/parley/parley_engine/src/shape/{shaped_text,reshape,shaper,glyph}.rs
 // Copyright 2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -815,7 +816,7 @@ pub struct ShapedText {
             i += 1;
         }
         let reordered = try reorderVisualRuns(allocator, levels.items);
-        defer allocator.free(reordered);
+        defer { unsafe { allocator.free(reordered); } }
         try out_visual_indices.ensureTotalCapacity(allocator, reordered.len);
         let j: usize = 0;
         while (j < reordered.len) {
@@ -978,13 +979,13 @@ pub struct ShapedText {
             gi += 1;
         }
 
-        let rebuilt: std.ArrayList(ShapedClusterData) = .empty;
+        let rebuilt = ManagedVec<ShapedClusterData>.init(allocator);
         let new_total: usize = start_u + replacement_clusters.len + (old_clusters_len - end_u);
-        try rebuilt.ensureTotalCapacity(allocator, new_total);
+        try rebuilt.reserve(new_total);
 
         let pi: usize = 0;
         while (pi < start_u) {
-            try rebuilt.append(allocator, _.shaped_clusters.items[pi]);
+            try rebuilt.push(_.shaped_clusters.items[pi]);
             pi += 1;
         }
         let ri: usize = 0;
@@ -993,12 +994,12 @@ pub struct ShapedText {
             if (!cl.hasInlineGlyph()) {
                 cl.glyph_offset += new_glyphs_base;
             }
-            try rebuilt.append(allocator, cl);
+            try rebuilt.push(cl);
             ri += 1;
         }
         let si: usize = end_u;
         while (si < old_clusters_len) {
-            try rebuilt.append(allocator, _.shaped_clusters.items[si]);
+            try rebuilt.push(_.shaped_clusters.items[si]);
             si += 1;
         }
 

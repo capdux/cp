@@ -12,6 +12,8 @@ import { ImportDeclaration, stripQuotes } from "./ast_modules.cp";
 import { ImportDeclarationStructure, ImportSpecifierStructure } from "./structures.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// Manipulation settings mirroring ts-morph `ManipulationSettingsContainer`.
 pub struct ManipulationSettings {
     indentation_text: IndentationText = .FourSpaces,
@@ -87,12 +89,11 @@ pub struct TextChange {
 pub fn replaceTextRange(alloc: std.mem.Allocator, source: string, start: usize, end: usize, replacement: string): []u8! {
     const s = if (start > source.len) source.len else start;
     const e = if (end > source.len) source.len else if (end < s) s else end;
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, source[0..s]);
-    try out.appendSlice(alloc, replacement);
-    try out.appendSlice(alloc, source[e..]);
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(source[0..s]);
+    try out.appendSlice(replacement);
+    try out.appendSlice(source[e..]);
+    return try out.toOwnedSlice();
 }
 
 /// Insert `text` at byte offset `pos` in `source`.
@@ -107,10 +108,10 @@ pub fn removeTextRange(alloc: std.mem.Allocator, source: string, start: usize, e
 
 /// Apply multiple non-overlapping `TextChange`s to `source` (sorted descending by start offset).
 pub fn applyTextChanges(alloc: std.mem.Allocator, source: string, changes: []const TextChange): []u8! {
-    if (changes.len == 0) return try alloc.dupe(u8, source);
+    if (changes.len == 0) return try unsafe { alloc.dupe(u8, source) };
 
-    let sorted = try alloc.dupe(TextChange, changes);
-    defer alloc.free(sorted);
+    let sorted = try unsafe { alloc.dupe(TextChange, changes) };
+    defer { unsafe { alloc.free(sorted); } }
 
     // Insertion sort descending by `start`
     let i: usize = 1;
@@ -123,12 +124,12 @@ pub fn applyTextChanges(alloc: std.mem.Allocator, source: string, changes: []con
         sorted[j] = key;
     }
 
-    let current = try alloc.dupe(u8, source);
-    errdefer alloc.free(current);
+    let current = try unsafe { alloc.dupe(u8, source) };
+    errdefer { unsafe { alloc.free(current); } }
 
     for (chg of sorted) {
         const next = try replaceTextRange(alloc, current, chg.start, chg.end, chg.new_text);
-        alloc.free(current);
+        unsafe { alloc.free(current); }
         current = next;
     }
     return current;
@@ -173,7 +174,7 @@ pub fn insertInsideBlockNode(
 ): []u8! {
     const end_pos = container.getEnd();
     if (end_pos == 0 or end_pos > source.len) {
-        return try alloc.dupe(u8, source);
+        return try unsafe { alloc.dupe(u8, source) };
     }
 
     // Locate closing `}` of the container
@@ -183,7 +184,7 @@ pub fn insertInsideBlockNode(
         if (source[close_pos] == '}') break;
     }
     if (source[close_pos] != '}') {
-        return try alloc.dupe(u8, source);
+        return try unsafe { alloc.dupe(u8, source) };
     }
 
     const nl = settings.getNewLineKindAsString();
@@ -233,7 +234,7 @@ pub fn renameSymbolInText(
 ): RenameResult! {
     if (old_name.len == 0 or strEq(old_name, new_name)) {
         return RenameResult{
-            new_text: try alloc.dupe(u8, source),
+            new_text: try unsafe { alloc.dupe(u8, source) },
             occurrences_renamed: 0,
         };
     }
@@ -242,14 +243,13 @@ pub fn renameSymbolInText(
     let scan_res = try scanner.scanAll(alloc);
     defer scan_res.deinit(alloc);
 
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
-    defer changes.deinit(alloc);
+    let changes = ManagedVec<TextChange>.init(alloc);
 
     for (tok of scan_res.tokens.items) {
         if (tok.kind == .Identifier) {
             const text = tok.getText(source);
             if (strEq(text, old_name)) {
-                try changes.append(alloc, TextChange{
+                try changes.push(TextChange{
                     start: tok.start,
                     end: tok.end,
                     new_text: new_name,
@@ -400,11 +400,10 @@ pub fn organizeImportsInText(
     let tree = try parseSourceFile(alloc, source);
     defer tree.deinit();
 
-    const root = tree.getRootNode() orelse return try alloc.dupe(u8, source);
+    const root = tree.getRootNode() orelse return try unsafe { alloc.dupe(u8, source) };
     const children = root.getChildIds();
 
-    let import_ranges = std.ArrayListUnmanaged(TextRange).empty;
-    defer import_ranges.deinit(alloc);
+    let import_ranges = ManagedVec<TextRange>.init(alloc);
     let groups = std.ArrayListUnmanaged(OrganizedImportGroup).empty;
     defer {
         let gi: usize = 0;
@@ -419,7 +418,7 @@ pub fn organizeImportsInText(
         const n = Node{ tree: &tree, id: cid };
         if (n.getKind() != .ImportDeclaration) continue;
         if (n.getStart() < first_import_start) first_import_start = n.getStart();
-        try import_ranges.append(alloc, TextRange{ start: n.getStart(), end: n.getEnd() });
+        try import_ranges.push(TextRange{ start: n.getStart(), end: n.getEnd() });
 
         const imp = ImportDeclaration{ node: n };
         const spec = imp.getModuleSpecifierValue();
@@ -459,7 +458,7 @@ pub fn organizeImportsInText(
             groups.items[target_idx].namespace_import = ns_name;
         }
         const named_list = try imp.getNamedImports(alloc);
-        defer alloc.free(named_list);
+        defer { unsafe { alloc.free(named_list); } }
         for (sp of named_list) {
             const sp_name = sp.getName();
             const sp_alias = sp.getAlias() orelse "";
@@ -481,16 +480,15 @@ pub fn organizeImportsInText(
     }
 
     if (import_ranges.items.len == 0) {
-        return try alloc.dupe(u8, source);
+        return try unsafe { alloc.dupe(u8, source) };
     }
 
     // Build body without original import statements
-    let rest_buf = std.ArrayListUnmanaged(u8).empty;
-    defer rest_buf.deinit(alloc);
+    let rest_buf = OwnedBytes.init(alloc);
     let cursor: usize = 0;
     for (r of import_ranges.items) {
         if (r.start > cursor) {
-            try rest_buf.appendSlice(alloc, source[cursor..r.start]);
+            try rest_buf.appendSlice(source[cursor..r.start]);
         }
         let next_pos = r.end;
         while (next_pos < source.len and (source[next_pos] == ' ' or source[next_pos] == '\t')) next_pos += 1;
@@ -499,7 +497,7 @@ pub fn organizeImportsInText(
         cursor = next_pos;
     }
     if (cursor < source.len) {
-        try rest_buf.appendSlice(alloc, source[cursor..]);
+        try rest_buf.appendSlice(source[cursor..]);
     }
     const rest_text = std.mem.trimStart(u8, rest_buf.items, "\r\n");
 

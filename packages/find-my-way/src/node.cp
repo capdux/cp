@@ -1,5 +1,7 @@
 // Monomorphic radix-tree Node & parametric segment matcher (port of find-my-way lib/node.js)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { HandlerStorage, RouteHandler } from "./handler_storage.cp";
 import { Constrainer } from "./constrainer.cp";
 
@@ -30,7 +32,7 @@ pub struct ParamConstraint {
     pub static fn initAny(alloc: std.mem.Allocator): !ParamConstraint {
         return ParamConstraint {
             kind: PatternKind.Any,
-            raw_pattern: try alloc.dupe(u8, ""),
+            raw_pattern: try unsafe { alloc.dupe(u8, "") },
             enum_options: std.ArrayList([]u8).empty,
         };
     }
@@ -42,7 +44,7 @@ pub struct ParamConstraint {
 
         let pc = ParamConstraint {
             kind: PatternKind.Any,
-            raw_pattern: try alloc.dupe(u8, raw),
+            raw_pattern: try unsafe { alloc.dupe(u8, raw) },
             enum_options: std.ArrayList([]u8).empty,
         };
         errdefer pc.deinit(alloc);
@@ -82,7 +84,7 @@ pub struct ParamConstraint {
             }
             let it = std.mem.splitScalar(u8, inner, '|');
             while (opt := it.next()) {
-                try pc.enum_options.append(alloc, try alloc.dupe(u8, opt));
+                try pc.enum_options.append(alloc, try unsafe { alloc.dupe(u8, opt) });
             }
             return pc;
         }
@@ -90,8 +92,8 @@ pub struct ParamConstraint {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.raw_pattern);
-        for (opt of _.enum_options.items) alloc.free(opt);
+        unsafe { alloc.free(_.raw_pattern); }
+        for (opt of _.enum_options.items) unsafe { alloc.free(opt); }
         _.enum_options.deinit(alloc);
     }
 
@@ -166,16 +168,16 @@ pub struct SegmentSpec {
     pub signature: []u8,                   // canonical key for deduplicating parametric child nodes
 
     pub static fn initSimple(alloc: std.mem.Allocator, static_suffix: ([]const u8)?, raw_regex: ([]const u8)?): !SegmentSpec {
-        let constraints = std.ArrayList(ParamConstraint).empty;
+        let constraints = ManagedVec<ParamConstraint>.init(alloc);
         errdefer {
             for (i of 0..constraints.items.len) constraints.items[i].deinit(alloc);
-            constraints.deinit(alloc);
+            constraints.deinit();
         }
         const pc = if (rx := raw_regex) try ParamConstraint.parse(alloc, rx) else try ParamConstraint.initAny(alloc);
-        try constraints.append(alloc, pc);
+        try constraints.push(pc);
 
-        const suf_dup: ([]u8)? = if (s := static_suffix) (if (s.len > 0) try alloc.dupe(u8, s) else null) else null;
-        errdefer if (s := suf_dup) alloc.free(s);
+        const suf_dup: ([]u8)? = if (s := static_suffix) (if (s.len > 0) try unsafe { alloc.dupe(u8, s) } else null) else null;
+        errdefer if (s := suf_dup) unsafe { alloc.free(s); }
 
         const sig = try std.fmt.allocPrint(alloc, "p1|{s}|{s}", .{
             if (rx := raw_regex) rx else "",
@@ -198,42 +200,41 @@ pub struct SegmentSpec {
         static_suffix: ([]const u8)?,
         raw_patterns: []const []const u8,
     ): !SegmentSpec {
-        let seps = std.ArrayList([]u8).empty;
+        let seps = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (s of seps.items) alloc.free(s);
-            seps.deinit(alloc);
+            for (s of seps.items) unsafe { alloc.free(s); }
+            seps.deinit();
         }
-        for (s of separators) try seps.append(alloc, try alloc.dupe(u8, s));
+        for (s of separators) try seps.push(try unsafe { alloc.dupe(u8, s) });
 
-        let constraints = std.ArrayList(ParamConstraint).empty;
+        let constraints = ManagedVec<ParamConstraint>.init(alloc);
         errdefer {
             for (i of 0..constraints.items.len) constraints.items[i].deinit(alloc);
-            constraints.deinit(alloc);
+            constraints.deinit();
         }
         let has_rx = false;
         for (rp of raw_patterns) {
             if (rp.len > 0) has_rx = true;
             const pc = if (rp.len > 0) try ParamConstraint.parse(alloc, rp) else try ParamConstraint.initAny(alloc);
-            try constraints.append(alloc, pc);
+            try constraints.push(pc);
         }
 
-        const suf_dup: ([]u8)? = if (s := static_suffix) (if (s.len > 0) try alloc.dupe(u8, s) else null) else null;
-        errdefer if (s := suf_dup) alloc.free(s);
+        const suf_dup: ([]u8)? = if (s := static_suffix) (if (s.len > 0) try unsafe { alloc.dupe(u8, s) } else null) else null;
+        errdefer if (s := suf_dup) unsafe { alloc.free(s); }
 
-        let sig_buf = std.ArrayList(u8).empty;
-        errdefer sig_buf.deinit(alloc);
-        try sig_buf.appendSlice(alloc, "pm");
+        let sig_buf = OwnedBytes.init(alloc);
+        try sig_buf.appendSlice("pm");
         for (i of 0..raw_patterns.len) {
-            try sig_buf.append(alloc, '|');
-            try sig_buf.appendSlice(alloc, raw_patterns[i]);
+            try sig_buf.appendByte('|');
+            try sig_buf.appendSlice(raw_patterns[i]);
             if (i < separators.len) {
-                try sig_buf.append(alloc, ':');
-                try sig_buf.appendSlice(alloc, separators[i]);
+                try sig_buf.appendByte(':');
+                try sig_buf.appendSlice(separators[i]);
             }
         }
         if (s := suf_dup) {
-            try sig_buf.appendSlice(alloc, "|suf=");
-            try sig_buf.appendSlice(alloc, s);
+            try sig_buf.appendSlice("|suf=");
+            try sig_buf.appendSlice(s);
         }
 
         return SegmentSpec {
@@ -242,17 +243,17 @@ pub struct SegmentSpec {
             static_suffix: suf_dup,
             constraints: constraints,
             is_regex: has_rx || separators.len > 0,
-            signature: try sig_buf.toOwnedSlice(alloc),
+            signature: try sig_buf.toOwnedSlice(),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.separators.items) alloc.free(s);
+        for (s of _.separators.items) unsafe { alloc.free(s); }
         _.separators.deinit(alloc);
-        if (s := _.static_suffix) alloc.free(s);
+        if (s := _.static_suffix) unsafe { alloc.free(s); }
         for (i of 0.._.constraints.items.len) _.constraints.items[i].deinit(alloc);
         _.constraints.deinit(alloc);
-        alloc.free(_.signature);
+        unsafe { alloc.free(_.signature); }
     }
 
     /// Matches a path segment (between slashes) and extracts `param_count` slices into `out_vals`.
@@ -307,12 +308,12 @@ pub struct Node {
     pub display_label: []u8,
 
     pub static fn initStatic(alloc: std.mem.Allocator, prefix: []const u8): !*Node {
-        let n = try alloc.create(Node);
-        errdefer alloc.destroy(n);
-        const p_dup = try alloc.dupe(u8, prefix);
-        errdefer alloc.free(p_dup);
-        const lbl = try alloc.dupe(u8, prefix);
-        errdefer alloc.free(lbl);
+        let n = try unsafe { alloc.create(Node) };
+        errdefer { unsafe { alloc.destroy(n); } }
+        const p_dup = try unsafe { alloc.dupe(u8, prefix) };
+        errdefer { unsafe { alloc.free(p_dup); } }
+        const lbl = try unsafe { alloc.dupe(u8, prefix) };
+        errdefer { unsafe { alloc.free(lbl); } }
 
         n.* = Node {
             alloc: alloc,
@@ -327,12 +328,12 @@ pub struct Node {
     }
 
     pub static fn initParametric(alloc: std.mem.Allocator, label: []const u8, spec: SegmentSpec): !*Node {
-        let n = try alloc.create(Node);
-        errdefer alloc.destroy(n);
-        const p_dup = try alloc.dupe(u8, ":");
-        errdefer alloc.free(p_dup);
-        const lbl = try alloc.dupe(u8, label);
-        errdefer alloc.free(lbl);
+        let n = try unsafe { alloc.create(Node) };
+        errdefer { unsafe { alloc.destroy(n); } }
+        const p_dup = try unsafe { alloc.dupe(u8, ":") };
+        errdefer { unsafe { alloc.free(p_dup); } }
+        const lbl = try unsafe { alloc.dupe(u8, label) };
+        errdefer { unsafe { alloc.free(lbl); } }
 
         n.* = Node {
             alloc: alloc,
@@ -348,12 +349,12 @@ pub struct Node {
     }
 
     pub static fn initWildcard(alloc: std.mem.Allocator): !*Node {
-        let n = try alloc.create(Node);
-        errdefer alloc.destroy(n);
-        const p_dup = try alloc.dupe(u8, "*");
-        errdefer alloc.free(p_dup);
-        const lbl = try alloc.dupe(u8, "*");
-        errdefer alloc.free(lbl);
+        let n = try unsafe { alloc.create(Node) };
+        errdefer { unsafe { alloc.destroy(n); } }
+        const p_dup = try unsafe { alloc.dupe(u8, "*") };
+        errdefer { unsafe { alloc.free(p_dup); } }
+        const lbl = try unsafe { alloc.dupe(u8, "*") };
+        errdefer { unsafe { alloc.free(lbl); } }
 
         n.* = Node {
             alloc: alloc,
@@ -379,20 +380,20 @@ pub struct Node {
 
         if (hs := _.handler_storage) {
             hs.deinit();
-            _.alloc.destroy(hs);
+            unsafe { _.alloc.destroy(hs); }
         }
         if (_.segment_spec != null) {
             _.segment_spec.?.deinit(_.alloc);
         }
-        _.alloc.free(_.prefix);
-        _.alloc.free(_.display_label);
+        unsafe { _.alloc.free(_.prefix); }
+        unsafe { _.alloc.free(_.display_label); }
         const alloc = _.alloc;
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn addRoute(*_, constrainer: *const Constrainer, handler: *RouteHandler): !void {
         if (_.handler_storage == null) {
-            let hs = try _.alloc.create(HandlerStorage);
+            let hs = try unsafe { _.alloc.create(HandlerStorage) };
             hs.* = HandlerStorage.init(_.alloc);
             _.handler_storage = hs;
         }
@@ -455,11 +456,11 @@ pub struct Node {
         _.parametric_children = std.ArrayList(*Node).empty;
         _.wildcard_child = null;
 
-        const new_prefix = try _.alloc.dupe(u8, _.prefix[0..split_len]);
-        _.alloc.free(_.prefix);
+        const new_prefix = try unsafe { _.alloc.dupe(u8, _.prefix[0..split_len]) };
+        unsafe { _.alloc.free(_.prefix); }
         _.prefix = new_prefix;
-        _.alloc.free(_.display_label);
-        _.display_label = try _.alloc.dupe(u8, new_prefix);
+        unsafe { _.alloc.free(_.display_label); }
+        _.display_label = try unsafe { _.alloc.dupe(u8, new_prefix) };
 
         try _.setStaticChild(lower.prefix[0], lower);
         return lower;

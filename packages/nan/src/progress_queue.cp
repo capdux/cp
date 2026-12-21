@@ -39,7 +39,7 @@ pub struct NanAsyncProgressQueueWorker {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (item of _.queue.items) {
-            allocator.free(item.data);
+            unsafe { allocator.free(item.data); }
         }
         _.queue.deinit(allocator);
     }
@@ -51,7 +51,7 @@ pub struct NanAsyncProgressQueueWorker {
             _.dropped_count += 1;
             return false;
         }
-        let copy = try allocator.dupe(u8, payload);
+        let copy = try unsafe { allocator.dupe(u8, payload) };
         let seq = _.next_seq;
         _.next_seq += 1;
         try _.queue.append(allocator, NanProgressBatch{ seq: seq, data: copy });
@@ -68,7 +68,7 @@ pub struct NanAsyncProgressQueueWorker {
             args[0] = NanValue.fromUint32(@truncate(item.seq));
             args[1] = NanValue.fromString(item.data);
             * = _.progress_cb.call(NanValue.undefinedVal(), &args);
-            allocator.free(item.data);
+            unsafe { allocator.free(item.data); }
             flushed += 1;
             _.delivered_count += 1;
         }

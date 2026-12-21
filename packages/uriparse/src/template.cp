@@ -328,7 +328,7 @@ pub fn extractTemplateVariables(
 ): !std.ArrayListUnmanaged([]u8) {
     let names: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (i of 0..names.items.len) alloc.free(names.items[i]);
+        for (i of 0..names.items.len) unsafe { alloc.free(names.items[i]); }
         names.deinit(alloc);
     }
 
@@ -351,7 +351,7 @@ pub fn extractTemplateVariables(
                     }
                 }
                 if (!exists) {
-                    try names.append(alloc, try alloc.dupe(u8, spec.name));
+                    try names.append(alloc, try unsafe { alloc.dupe(u8, spec.name) });
                 }
             }
             i = close + 1;

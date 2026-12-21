@@ -4,6 +4,8 @@
 // Ported from `src/compact/{handle_set_map,expressions,functions,statements,types,mod}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span } from "./span.cp";
 import {
     Scalar,
@@ -895,13 +897,12 @@ pub fn closeTypeReachability(
     child_pool: []const u32,
     plan: *ModuleCompactionPlan,
 ) -> usize! {
-    let queue: std.ArrayListUnmanaged(u32) = .empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<u32>.init(allocator);
 
     let t: usize = 0;
     while (t < type_deps.len) {
         if (plan.types_used.contains(@intCast(t))) {
-            try queue.append(allocator, @intCast(t));
+            try queue.push(@intCast(t));
         }
         t += 1;
     }
@@ -924,7 +925,7 @@ pub fn closeTypeReachability(
                 const child_ty = child_pool[pos];
                 if (try plan.markType(allocator, child_ty)) {
                     newly_marked += 1;
-                    try queue.append(allocator, child_ty);
+                    try queue.push(child_ty);
                 }
             }
             k += 1;
@@ -1077,14 +1078,13 @@ pub fn traceReachableFunctions(
     edges: []const FunctionCallEdge,
     plan: *ModuleCompactionPlan,
 ) -> usize! {
-    let stack: std.ArrayListUnmanaged(u32) = .empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<u32>.init(allocator);
 
     let count: usize = 0;
     for (r of root_callees) {
         if (try plan.markFunction(allocator, r)) {
             count += 1;
-            try stack.append(allocator, r);
+            try stack.push(r);
         }
     }
 
@@ -1094,7 +1094,7 @@ pub fn traceReachableFunctions(
             if (e.caller == cur) {
                 if (try plan.markFunction(allocator, e.callee)) {
                     count += 1;
-                    try stack.append(allocator, e.callee);
+                    try stack.push(e.callee);
                 }
             }
         }
@@ -1109,14 +1109,12 @@ pub fn verifyCallGraphAcyclic(
     edges: []const FunctionCallEdge,
 ) -> bool! {
     // 0 = unvisited, 1 = visiting, 2 = visited
-    let state = try allocator.alloc(u8, num_functions);
-    defer allocator.free(state);
+    let state = try unsafe { allocator.alloc(u8, num_functions) };
+    defer { unsafe { allocator.free(state); } }
     @memset(state, 0);
 
-    let stack_node: std.ArrayListUnmanaged(u32) = .empty;
-    defer stack_node.deinit(allocator);
-    let stack_edge: std.ArrayListUnmanaged(usize) = .empty;
-    defer stack_edge.deinit(allocator);
+    let stack_node = ManagedVec<u32>.init(allocator);
+    let stack_edge = ManagedVec<usize>.init(allocator);
 
     let start: usize = 0;
     while (start < num_functions) {
@@ -1125,8 +1123,8 @@ pub fn verifyCallGraphAcyclic(
             continue;
         }
         state[start] = 1;
-        try stack_node.append(allocator, @intCast(start));
-        try stack_edge.append(allocator, 0);
+        try stack_node.push(@intCast(start));
+        try stack_edge.push(0);
 
         while (stack_node.items.len > 0) {
             const top_idx = stack_node.items.len - 1;
@@ -1146,8 +1144,8 @@ pub fn verifyCallGraphAcyclic(
                         if (state[next] == 0) {
                             stack_edge.items[top_idx] = ei;
                             state[next] = 1;
-                            try stack_node.append(allocator, @intCast(next));
-                            try stack_edge.append(allocator, 0);
+                            try stack_node.push(@intCast(next));
+                            try stack_edge.push(0);
                             pushed = true;
                             break;
                         }
@@ -1172,8 +1170,8 @@ pub fn topologicalSortFunctions(
     edges: []const FunctionCallEdge,
     out_order: *std.ArrayListUnmanaged(u32),
 ) -> bool! {
-    let in_degree = try allocator.alloc(u32, num_functions);
-    defer allocator.free(in_degree);
+    let in_degree = try unsafe { allocator.alloc(u32, num_functions) };
+    defer { unsafe { allocator.free(in_degree); } }
     @memset(in_degree, 0);
 
     // Callee must come before caller => edge direction callee -> caller

@@ -3,6 +3,8 @@
 // Migrated from @jsonjoy.com/fs-core/lib/util.js, @jsonjoy.com/fs-node-utils/lib/path.js & encoding.js, @jsonjoy.com/fs-node/lib/glob.js
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { SEP, Encoding } from "./constants.cp";
 import { FsError } from "./errors.cp";
 
@@ -44,11 +46,10 @@ pub fn stripTrailingSlashes(path: []const u8): []const u8 {
 /// Normalize a POSIX path: collapses repeated '/', resolves '.' and '..' segments
 pub fn normalizePath(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
     if (raw.len == 0) {
-        return alloc.dupe(u8, ".");
+        return unsafe { alloc.dupe(u8, ".") };
     }
     const abs = raw[0] == SEP;
-    let segments = std.ArrayListUnmanaged([]const u8).empty;
-    defer segments.deinit(alloc);
+    let segments = ManagedVec<[]const u8>.init(alloc);
 
     let i: usize = 0;
     while (i < raw.len) {
@@ -68,29 +69,28 @@ pub fn normalizePath(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
             if (segments.items.len > 0 && !std.mem.eql(u8, segments.items[segments.items.len - 1], "..")) {
                 * = segments.pop();
             } else if (!abs) {
-                try segments.append(alloc, "..");
+                try segments.push("..");
             }
             continue;
         }
-        try segments.append(alloc, seg);
+        try segments.push(seg);
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (abs) {
-        try out.append(alloc, SEP);
+        try out.appendByte(SEP);
     }
     for (idx of 0..segments.items.len) {
         if (idx > 0) {
-            try out.append(alloc, SEP);
+            try out.appendByte(SEP);
         }
-        try out.appendSlice(alloc, segments.items[idx]);
+        try out.appendSlice(segments.items[idx]);
     }
     if (out.items.len == 0) {
-        try out.append(alloc, '.');
+        try out.appendByte('.');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Resolve a path against a working directory `cwd` into a normalized absolute POSIX path
@@ -103,13 +103,12 @@ pub fn resolvePath(alloc: std.mem.Allocator, cwd: []const u8, target: []const u8
         return normalizePath(alloc, target);
     }
     const base = if (cwd.len == 0) "/" else cwd;
-    let combined = std.ArrayListUnmanaged(u8).empty;
-    defer combined.deinit(alloc);
-    try combined.appendSlice(alloc, base);
+    let combined = OwnedBytes.init(alloc);
+    try combined.appendSlice(base);
     if (base[base.len - 1] != SEP) {
-        try combined.append(alloc, SEP);
+        try combined.appendByte(SEP);
     }
-    try combined.appendSlice(alloc, target);
+    try combined.appendSlice(target);
     return normalizePath(alloc, combined.items);
 }
 
@@ -117,13 +116,12 @@ pub fn resolvePath(alloc: std.mem.Allocator, cwd: []const u8, target: []const u8
 pub fn joinPaths(alloc: std.mem.Allocator, a: []const u8, b: []const u8): ([]u8)! {
     if (a.len == 0) return normalizePath(alloc, b);
     if (b.len == 0) return normalizePath(alloc, a);
-    let combined = std.ArrayListUnmanaged(u8).empty;
-    defer combined.deinit(alloc);
-    try combined.appendSlice(alloc, a);
+    let combined = OwnedBytes.init(alloc);
+    try combined.appendSlice(a);
     if (a[a.len - 1] != SEP && b[0] != SEP) {
-        try combined.append(alloc, SEP);
+        try combined.appendByte(SEP);
     }
-    try combined.appendSlice(alloc, b);
+    try combined.appendSlice(b);
     return normalizePath(alloc, combined.items);
 }
 
@@ -211,7 +209,7 @@ pub fn splitOwnedSteps(alloc: std.mem.Allocator, path: []const u8): std.ArrayLis
     let steps = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
         for (i of 0..steps.items.len) {
-            alloc.free(steps.items[i]);
+            unsafe { alloc.free(steps.items[i]); }
         }
         steps.deinit(alloc);
     }
@@ -228,7 +226,7 @@ pub fn splitOwnedSteps(alloc: std.mem.Allocator, path: []const u8): std.ArrayLis
         }
         const seg = path[start..i];
         if (seg.len > 0) {
-            try steps.append(alloc, try alloc.dupe(u8, seg));
+            try steps.append(alloc, try unsafe { alloc.dupe(u8, seg) });
         }
     }
     return steps;
@@ -237,7 +235,7 @@ pub fn splitOwnedSteps(alloc: std.mem.Allocator, path: []const u8): std.ArrayLis
 /// Free a list of owned step strings
 pub fn freeOwnedSteps(alloc: std.mem.Allocator, steps: *std.ArrayListUnmanaged([]u8)) {
     for (i of 0..steps.items.len) {
-        alloc.free(steps.items[i]);
+        unsafe { alloc.free(steps.items[i]); }
     }
     steps.deinit(alloc);
 }
@@ -245,15 +243,14 @@ pub fn freeOwnedSteps(alloc: std.mem.Allocator, steps: *std.ArrayListUnmanaged([
 /// Join path steps into an absolute POSIX path ("/" if empty)
 pub fn joinSteps(alloc: std.mem.Allocator, steps: []const []const u8): ([]u8)! {
     if (steps.len == 0) {
-        return alloc.dupe(u8, "/");
+        return unsafe { alloc.dupe(u8, "/") };
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..steps.len) {
-        try out.append(alloc, SEP);
-        try out.appendSlice(alloc, steps[i]);
+        try out.appendByte(SEP);
+        try out.appendSlice(steps[i]);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Compute relative path from `from_abs` to `to_abs` (both normalized absolute paths)
@@ -270,26 +267,25 @@ pub fn relativePath(alloc: std.mem.Allocator, from_abs: []const u8, to_abs: []co
         common += 1;
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let first = true;
     let up_idx: usize = common;
     while (up_idx < from_steps.items.len) : (up_idx += 1) {
-        if (!first) try out.append(alloc, SEP);
-        try out.appendSlice(alloc, "..");
+        if (!first) try out.appendByte(SEP);
+        try out.appendSlice("..");
         first = false;
     }
     let idx: usize = common;
     while (idx < to_steps.items.len) : (idx += 1) {
-        if (!first) try out.append(alloc, SEP);
-        try out.appendSlice(alloc, to_steps.items[idx]);
+        if (!first) try out.appendByte(SEP);
+        try out.appendSlice(to_steps.items[idx]);
         first = false;
     }
     if (out.items.len == 0) {
-        return alloc.dupe(u8, "");
+        return unsafe { alloc.dupe(u8, "") };
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Check if `child_abs` is inside or equal to `parent_abs`
@@ -419,9 +415,9 @@ pub fn fromUnixTimestampMs(ms: i64): f64 {
 /// Encode raw bytes into the requested Encoding
 pub fn encodeBytes(alloc: std.mem.Allocator, data: []const u8, enc: Encoding): ([]u8)! {
     return switch (enc) {
-        .Utf8, .Latin1, .Buffer => alloc.dupe(u8, data),
+        .Utf8, .Latin1, .Buffer => unsafe { alloc.dupe(u8, data) },
         .Ascii => {
-            let out = try alloc.alloc(u8, data.len);
+            let out = try unsafe { alloc.alloc(u8, data.len) };
             for (i of 0..data.len) {
                 out[i] = data[i] & 0x7F;
             }
@@ -429,7 +425,7 @@ pub fn encodeBytes(alloc: std.mem.Allocator, data: []const u8, enc: Encoding): (
         },
         .Hex => {
             const digits = "0123456789abcdef";
-            let out = try alloc.alloc(u8, data.len * 2);
+            let out = try unsafe { alloc.alloc(u8, data.len * 2) };
             for (i of 0..data.len) {
                 const b = data[i];
                 out[i * 2] = digits[b >> 4];
@@ -439,16 +435,16 @@ pub fn encodeBytes(alloc: std.mem.Allocator, data: []const u8, enc: Encoding): (
         },
         .Base64 => encodeBase64(alloc, data, false),
         .Base64Url => encodeBase64(alloc, data, true),
-        .Utf16le => alloc.dupe(u8, data),
+        .Utf16le => unsafe { alloc.dupe(u8, data) },
     };
 }
 
 /// Decode encoded string bytes back into raw bytes
 pub fn decodeBytes(alloc: std.mem.Allocator, text: []const u8, enc: Encoding): ([]u8)! {
     return switch (enc) {
-        .Utf8, .Latin1, .Buffer, .Utf16le => alloc.dupe(u8, text),
+        .Utf8, .Latin1, .Buffer, .Utf16le => unsafe { alloc.dupe(u8, text) },
         .Ascii => {
-            let out = try alloc.alloc(u8, text.len);
+            let out = try unsafe { alloc.alloc(u8, text.len) };
             for (i of 0..text.len) {
                 out[i] = text[i] & 0x7F;
             }
@@ -469,8 +465,8 @@ fn hexVal(ch: u8): u8? {
 
 fn decodeHex(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
     const pairs = text.len / 2;
-    let out = try alloc.alloc(u8, pairs);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, pairs) };
+    errdefer { unsafe { alloc.free(out); } }
     for (i of 0..pairs) {
         const hi = hexVal(text[i * 2]) ?? return FsError.InvalidEncoding;
         const lo = hexVal(text[i * 2 + 1]) ?? return FsError.InvalidEncoding;
@@ -484,8 +480,7 @@ fn encodeBase64(alloc: std.mem.Allocator, data: []const u8, url_safe: bool): ([]
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
     else
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < data.len) {
@@ -496,21 +491,21 @@ fn encodeBase64(alloc: std.mem.Allocator, data: []const u8, url_safe: bool): ([]
         const b2: u32 = if (has2) data[i + 2] else 0;
         const triple: u32 = (b0 << 16) | (b1 << 8) | b2;
 
-        try out.append(alloc, alphabet[(triple >> 18) & 0x3F]);
-        try out.append(alloc, alphabet[(triple >> 12) & 0x3F]);
+        try out.appendByte(alphabet[(triple >> 18) & 0x3F]);
+        try out.appendByte(alphabet[(triple >> 12) & 0x3F]);
         if (has1) {
-            try out.append(alloc, alphabet[(triple >> 6) & 0x3F]);
+            try out.appendByte(alphabet[(triple >> 6) & 0x3F]);
         } else if (!url_safe) {
-            try out.append(alloc, '=');
+            try out.appendByte('=');
         }
         if (has2) {
-            try out.append(alloc, alphabet[triple & 0x3F]);
+            try out.appendByte(alphabet[triple & 0x3F]);
         } else if (!url_safe) {
-            try out.append(alloc, '=');
+            try out.appendByte('=');
         }
         i += 3;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn b64Val(ch: u8, url_safe: bool): u8? {
@@ -528,8 +523,7 @@ fn b64Val(ch: u8, url_safe: bool): u8? {
 }
 
 fn decodeBase64(alloc: std.mem.Allocator, text: []const u8, url_safe: bool): ([]u8)! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let buf: u32 = 0;
     let bits: u32 = 0;
@@ -544,8 +538,8 @@ fn decodeBase64(alloc: std.mem.Allocator, text: []const u8, url_safe: bool): ([]
         if (bits >= 8) {
             bits -= 8;
             const sh: u5 = @intCast(bits);
-            try out.append(alloc, @as(u8, @truncate(buf >> sh)));
+            try out.appendByte(@as(u8, @truncate(buf >> sh)));
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

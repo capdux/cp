@@ -1,6 +1,8 @@
 // KaTeX MathML Builder (ParseNode -> MathMLNode tree)
 // Ported from src/buildMathML.ts and src/functions/*.ts mathmlBuilder implementations
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Mode, FontVariant } from "./types.cp";
 import { Style } from "./style.cp";
 import { Options } from "./options.cp";
@@ -68,7 +70,7 @@ pub fn buildMathMLGroup(
     switch (node.kind) {
         .ordgroup => {
             const kids = try buildMathMLExpression(pool, mml, node.children.items, options);
-            defer mml.allocator.free(kids);
+            defer { unsafe { mml.allocator.free(kids); } }
             return try makeRow(mml, kids);
         },
         .mathord => {
@@ -133,18 +135,17 @@ pub fn buildMathMLGroup(
                 try mml.setAttribute(fracId, "linethickness", "0px");
             }
             if (node.delim.len > 0 || node.rightDelim.len > 0) {
-                let rowKids = std.ArrayListUnmanaged(u32).empty;
-                defer rowKids.deinit(mml.allocator);
+                let rowKids = ManagedVec<u32>.init(mml.allocator);
                 if (node.delim.len > 0) {
                     const lo = try mml.makeTextElement(.mo, delimiterGlyph(node.delim));
                     try mml.setAttribute(lo, "fence", "true");
-                    try rowKids.append(mml.allocator, lo);
+                    try rowKids.push(lo);
                 }
-                try rowKids.append(mml.allocator, fracId);
+                try rowKids.push(fracId);
                 if (node.rightDelim.len > 0) {
                     const ro = try mml.makeTextElement(.mo, delimiterGlyph(node.rightDelim));
                     try mml.setAttribute(ro, "fence", "true");
-                    try rowKids.append(mml.allocator, ro);
+                    try rowKids.push(ro);
                 }
                 fracId = try mml.makeNode(.mrow, rowKids.items);
             }
@@ -207,7 +208,7 @@ pub fn buildMathMLGroup(
                 try kids.append(mml.allocator, lo);
             }
             const inner = try buildMathMLExpression(pool, mml, node.children.items, options);
-            defer mml.allocator.free(inner);
+            defer { unsafe { mml.allocator.free(inner); } }
             for (cid of inner) {
                 try kids.append(mml.allocator, cid);
             }
@@ -225,25 +226,23 @@ pub fn buildMathMLGroup(
             return moId;
         },
         .array => {
-            let mtrList = std.ArrayListUnmanaged(u32).empty;
-            defer mtrList.deinit(mml.allocator);
+            let mtrList = ManagedVec<u32>.init(mml.allocator);
             for (row of node.rows.items) {
-                let mtdList = std.ArrayListUnmanaged(u32).empty;
-                defer mtdList.deinit(mml.allocator);
+                let mtdList = ManagedVec<u32>.init(mml.allocator);
                 for (cellId of row.cells.items) {
                     const cellMml = try buildMathMLGroup(pool, mml, cellId, options);
                     const tdKids: [1]u32 = [cellMml];
                     const td = try mml.makeNode(.mtd, &tdKids);
-                    try mtdList.append(mml.allocator, td);
+                    try mtdList.push(td);
                 }
                 const tr = try mml.makeNode(.mtr, mtdList.items);
-                try mtrList.append(mml.allocator, tr);
+                try mtrList.push(tr);
             }
             return try mml.makeNode(.mtable, mtrList.items);
         },
         .color => {
             const kids = try buildMathMLExpression(pool, mml, node.children.items, options.withColor(node.color));
-            defer mml.allocator.free(kids);
+            defer { unsafe { mml.allocator.free(kids); } }
             const styleId = try mml.makeNode(.mstyle, kids);
             try mml.setAttribute(styleId, "mathcolor", node.color);
             return styleId;
@@ -254,13 +253,13 @@ pub fn buildMathMLGroup(
         .sizing => {
             const newOpts = options.havingSize(node.sizeIndex);
             const kids = try buildMathMLExpression(pool, mml, node.children.items, newOpts);
-            defer mml.allocator.free(kids);
+            defer { unsafe { mml.allocator.free(kids); } }
             return try mml.makeNode(.mstyle, kids);
         },
         .styling => {
             const newOpts = options.havingStyle(Style.fromStyleStr(node.styleStr));
             const kids = try buildMathMLExpression(pool, mml, node.children.items, newOpts);
-            defer mml.allocator.free(kids);
+            defer { unsafe { mml.allocator.free(kids); } }
             const stId = try mml.makeNode(.mstyle, kids);
             try mml.setAttribute(stId, "displaystyle", if (newOpts.style.isDisplay()) "true" else "false");
             return stId;
@@ -363,7 +362,7 @@ pub fn buildMathML(
     isDisplayMode: bool,
 ): !u32 {
     const exprNodes = try buildMathMLExpression(pool, mml, tree, options);
-    defer mml.allocator.free(exprNodes);
+    defer { unsafe { mml.allocator.free(exprNodes); } }
     const rootRow = try makeRow(mml, exprNodes);
 
     const ann = try mml.makeTextElement(.annotation, texExpression);

@@ -3,6 +3,8 @@
 // (`src/client/blocking_io/ssh/mod.rs`, `src/client/blocking_io/ssh/program_kind.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Url, SchemeKind, ArgumentSafetyKind, expandPathForShell } from "gix-url";
 import { Protocol, ErrorClass, IoErrorKind, TransportError } from "./types.cp";
 
@@ -27,7 +29,7 @@ pub struct SshError {
 
     /// Construct `UnsupportedScheme`.
     pub static fn unsupportedScheme(alloc: std.mem.Allocator, url_str: []const u8): SshError {
-        const copy = alloc.dupe(u8, url_str) catch return SshError {
+        const copy = unsafe { alloc.dupe(u8, url_str) } catch return SshError {
             kind: SshErrorKind.UnsupportedScheme,
             detail: url_str,
         };
@@ -40,7 +42,7 @@ pub struct SshError {
 
     /// Construct `AmbiguousHostName`.
     pub static fn ambiguousHostName(alloc: std.mem.Allocator, host: []const u8): SshError {
-        const copy = alloc.dupe(u8, host) catch return SshError {
+        const copy = unsafe { alloc.dupe(u8, host) } catch return SshError {
             kind: SshErrorKind.AmbiguousHostName,
             detail: host,
         };
@@ -72,7 +74,7 @@ pub struct SshError {
     /// Free owned detail bytes.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (d := _.owned_detail) {
-            alloc.free(d);
+            unsafe { alloc.free(d); }
             _.owned_detail = null;
         }
     }
@@ -100,7 +102,7 @@ pub struct SshInvocationError {
 
     /// Construct `AmbiguousUserName`.
     pub static fn ambiguousUserName(alloc: std.mem.Allocator, user: []const u8): SshInvocationError {
-        const copy = alloc.dupe(u8, user) catch return SshInvocationError {
+        const copy = unsafe { alloc.dupe(u8, user) } catch return SshInvocationError {
             kind: SshInvocationErrorKind.AmbiguousUserName,
             value: user,
         };
@@ -113,7 +115,7 @@ pub struct SshInvocationError {
 
     /// Construct `AmbiguousHostName`.
     pub static fn ambiguousHostName(alloc: std.mem.Allocator, host: []const u8): SshInvocationError {
-        const copy = alloc.dupe(u8, host) catch return SshInvocationError {
+        const copy = unsafe { alloc.dupe(u8, host) } catch return SshInvocationError {
             kind: SshInvocationErrorKind.AmbiguousHostName,
             value: host,
         };
@@ -126,7 +128,7 @@ pub struct SshInvocationError {
 
     /// Construct `Unsupported`.
     pub static fn unsupported(alloc: std.mem.Allocator, command: []const u8, function: []const u8): SshInvocationError {
-        const copy = alloc.dupe(u8, command) catch return SshInvocationError {
+        const copy = unsafe { alloc.dupe(u8, command) } catch return SshInvocationError {
             kind: SshInvocationErrorKind.Unsupported,
             value: command,
             function: function,
@@ -156,7 +158,7 @@ pub struct SshInvocationError {
     /// Free owned value bytes.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (v := _.owned_value) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.owned_value = null;
         }
     }
@@ -169,8 +171,8 @@ pub struct EnvPair {
 
     /// Free owned key and value slices.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
     }
 }
 
@@ -195,15 +197,15 @@ pub struct PreparedCommand {
 
     /// Construct a `PreparedCommand` for `program`.
     pub static fn init(alloc: std.mem.Allocator, program: []const u8): PreparedCommand? {
-        const copy = alloc.dupe(u8, program) catch return null;
+        const copy = unsafe { alloc.dupe(u8, program) } catch return null;
         return PreparedCommand { program: copy };
     }
 
     /// Append a command-line argument.
     pub fn pushArg(*_, alloc: std.mem.Allocator, arg: []const u8): bool {
-        const copy = alloc.dupe(u8, arg) catch return false;
+        const copy = unsafe { alloc.dupe(u8, arg) } catch return false;
         _.args.append(alloc, copy) catch {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return false;
         };
         return true;
@@ -211,14 +213,14 @@ pub struct PreparedCommand {
 
     /// Set an environment variable `key=value`.
     pub fn setEnv(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): bool {
-        const k = alloc.dupe(u8, key) catch return false;
-        const v = alloc.dupe(u8, value) catch {
-            alloc.free(k);
+        const k = unsafe { alloc.dupe(u8, key) } catch return false;
+        const v = unsafe { alloc.dupe(u8, value) } catch {
+            unsafe { alloc.free(k); }
             return false;
         };
         _.envs.append(alloc, EnvPair { key: k, value: v }) catch {
-            alloc.free(k);
-            alloc.free(v);
+            unsafe { alloc.free(k); }
+            unsafe { alloc.free(v); }
             return false;
         };
         return true;
@@ -248,8 +250,8 @@ pub struct PreparedCommand {
 
     /// Free all owned strings and lists.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.program.len > 0) alloc.free(_.program);
-        for (a of _.args.items) alloc.free(a);
+        if (_.program.len > 0) unsafe { alloc.free(_.program); }
+        for (a of _.args.items) unsafe { alloc.free(a); }
         _.args.deinit(alloc);
         for (e of _.envs.items) {
             let mut_e = e;
@@ -401,8 +403,7 @@ pub enum ProgramKind {
         const user_arg = url.userAsArgument();
         const host_arg = url.hostAsArgument();
 
-        let target_buf = std.ArrayListUnmanaged(u8).empty;
-        defer target_buf.deinit(alloc);
+        let target_buf = OwnedBytes.init(alloc);
 
         if (user_arg.kind == .Dangerous) {
             cmd.deinit(alloc);
@@ -421,9 +422,9 @@ pub enum ProgramKind {
                 };
             }
             // `user@` prefix makes even a leading-dash host safe.
-            target_buf.appendSlice(alloc, user_arg.value orelse "") catch {};
-            target_buf.append(alloc, '@') catch {};
-            target_buf.appendSlice(alloc, (host_arg.value orelse "")) catch {};
+            target_buf.appendSlice(user_arg.value orelse "") catch {};
+            target_buf.appendByte('@') catch {};
+            target_buf.appendSlice((host_arg.value orelse "")) catch {};
         } else {
             if (host_arg.kind == .Dangerous) {
                 cmd.deinit(alloc);
@@ -439,7 +440,7 @@ pub enum ProgramKind {
                     err: SshInvocationError.ambiguousHostName(alloc, ""),
                 };
             }
-            target_buf.appendSlice(alloc, (host_arg.value orelse "")) catch {};
+            target_buf.appendSlice((host_arg.value orelse "")) catch {};
         }
 
         * = cmd.pushArg(alloc, target_buf.items);

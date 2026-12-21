@@ -2,6 +2,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ion/process.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Inst } from "./entity_index.cp";
 import {
     Allocation,
@@ -340,10 +342,8 @@ pub fn trySplitOffCold(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg): !bool
     env.ctx.bundles.items[bundle.index()].ranges = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
     defer orig_ranges.deinit(alloc);
 
-    let hot = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
-    errdefer hot.deinit(alloc);
-    let cold = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
-    errdefer cold.deinit(alloc);
+    let hot = ManagedVec<LiveRangeListEntry>.init(alloc);
+    let cold = ManagedVec<LiveRangeListEntry>.init(alloc);
 
     for (entry of orig_ranges.items) {
         const end = entry.range.end;
@@ -408,9 +408,9 @@ pub fn trySplitOffCold(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg): !bool
                 index: lr,
             };
             if (is_cold) {
-                try cold.append(alloc, piece);
+                try cold.push(piece);
             } else {
-                try hot.append(alloc, piece);
+                try hot.push(piece);
             }
 
             if (next_lr := rest_lr) {
@@ -459,16 +459,13 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
     env.ctx.scratch_removed_lrs.clearRetainingCapacity();
     env.ctx.scratch_removed_lrs_vregs.clearRetainingCapacity();
 
-    let new_lrs = std.ArrayListUnmanaged(NewVRegLr).empty;
-    defer new_lrs.deinit(alloc);
-    let new_bundles = std.ArrayListUnmanaged(LiveBundleIndex).empty;
-    defer new_bundles.deinit(alloc);
+    let new_lrs = ManagedVec<NewVRegLr>.init(alloc);
+    let new_bundles = ManagedVec<LiveBundleIndex>.init(alloc);
 
     const spillset = env.ctx.bundles.items[bundle.index()].spillset;
     const spill = (try getOrCreateSpillBundle(env, bundle, true)).?;
 
-    let spill_uses = std.ArrayListUnmanaged(Use).empty;
-    defer spill_uses.deinit(alloc);
+    let spill_uses = ManagedVec<Use>.init(alloc);
 
     let orig_ranges = env.ctx.bundles.items[bundle.index()].ranges;
     env.ctx.bundles.items[bundle.index()].ranges = std.ArrayListUnmanaged(LiveRangeListEntry).empty;
@@ -489,7 +486,7 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
         for (u of orig_uses.items) {
             const is_def = u.operand.kind() == OperandKind.Def;
             if (std.meta.activeTag(u.operand.constraint()) == OperandConstraintTag.Any) {
-                try spill_uses.append(alloc, u);
+                try spill_uses.push(u);
                 spill_starts_def = spill_starts_def or is_def;
                 continue;
             }
@@ -499,7 +496,7 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
 
             const cr = minimalRangeForUse(u);
             const lr = try env.ctx.addRange(alloc, cr);
-            try new_lrs.append(alloc, NewVRegLr { vreg: vreg, lr: lr });
+            try new_lrs.push(NewVRegLr { vreg: vreg, lr: lr });
             try env.ctx.ranges.items[lr.index()].uses.append(alloc, u);
             env.ctx.ranges.items[lr.index()].vreg = vreg;
 
@@ -510,7 +507,7 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
                 range: cr,
                 index: lr,
             });
-            try new_bundles.append(alloc, nb);
+            try new_bundles.push(nb);
 
             if (is_def) {
                 env.ctx.ranges.items[lr.index()].setFlag(LiveRangeFlag.StartsAtDef);
@@ -523,7 +520,7 @@ pub fn splitIntoMinimalBundles(env: *IonEnv, bundle: LiveBundleIndex, hint: PReg
             env.ctx.ranges.items[spill_lr.index()].bundle = spill;
             try env.ctx.ranges.items[spill_lr.index()].uses.appendSlice(alloc, spill_uses.items);
             spill_uses.clearRetainingCapacity();
-            try new_lrs.append(alloc, NewVRegLr { vreg: vreg, lr: spill_lr });
+            try new_lrs.push(NewVRegLr { vreg: vreg, lr: spill_lr });
             if (spill_starts_def) {
                 env.ctx.ranges.items[spill_lr.index()].setFlag(LiveRangeFlag.StartsAtDef);
             }

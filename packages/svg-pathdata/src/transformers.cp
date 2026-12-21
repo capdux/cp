@@ -4,6 +4,8 @@
 // Source: npm/svg-pathdata@9.0.0
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     SVGCommand,
     SvgPathError,
@@ -474,7 +476,7 @@ pub fn aToCCommands(alloc: std.mem.Allocator, commands: []const SVGCommand): ![]
             const x0 = if (cmd.relative) 0.0 else tr.prev_x;
             const y0 = if (cmd.relative) 0.0 else tr.prev_y;
             const curves = try a2c(alloc, cmd, x0, y0);
-            defer alloc.free(curves);
+            defer { unsafe { alloc.free(curves); } }
             try out.appendSlice(alloc, curves);
         } else {
             try out.append(alloc, cmd);
@@ -501,8 +503,8 @@ pub fn annotateArcsCommands(commands: []SVGCommand): !void {
 
 /// Compute tight geometric bounding box of a path (handling lines, Beziers, and elliptical arcs).
 pub fn calculateBounds(alloc: std.mem.Allocator, commands: []const SVGCommand): !Bounds {
-    let copy = try alloc.dupe(SVGCommand, commands);
-    defer alloc.free(copy);
+    let copy = try unsafe { alloc.dupe(SVGCommand, commands) };
+    defer { unsafe { alloc.free(copy); } }
 
     try toAbsCommands(copy);
     try qtToCCommands(copy);
@@ -611,14 +613,14 @@ pub fn calculateBounds(alloc: std.mem.Allocator, commands: []const SVGCommand): 
 /// Remove collinear intermediate line points, returning a newly allocated command slice.
 pub fn removeCollinearCommands(alloc: std.mem.Allocator, commands: []const SVGCommand): ![]SVGCommand {
     if (commands.len <= 2) {
-        return try alloc.dupe(SVGCommand, commands);
+        return try unsafe { alloc.dupe(SVGCommand, commands) };
     }
 
-    let copy = try alloc.dupe(SVGCommand, commands);
-    defer alloc.free(copy);
+    let copy = try unsafe { alloc.dupe(SVGCommand, commands) };
+    defer { unsafe { alloc.free(copy); } }
 
-    let points = try alloc.alloc(Point, copy.len);
-    defer alloc.free(points);
+    let points = try unsafe { alloc.alloc(Point, copy.len) };
+    defer { unsafe { alloc.free(points); } }
 
     let tr = PathTracker{};
     for (i of 0..copy.len) {
@@ -691,13 +693,12 @@ fn reverseSubpath(alloc: std.mem.Allocator, sub: []const SVGCommand): ![]SVGComm
 /// Reverse the order of absolute path commands (per subpath).
 pub fn reversePathCommands(alloc: std.mem.Allocator, commands: []const SVGCommand, preserve_subpath_order: bool): ![]SVGCommand {
     if (commands.len < 2) {
-        return try alloc.dupe(SVGCommand, commands);
+        return try unsafe { alloc.dupe(SVGCommand, commands) };
     }
 
     let result: std.ArrayList(SVGCommand) = .empty;
     errdefer result.deinit(alloc);
-    let processing: std.ArrayList(SVGCommand) = .empty;
-    defer processing.deinit(alloc);
+    let processing = ManagedVec<SVGCommand>.init(alloc);
 
     let tr = PathTracker{};
     for (orig of commands) {
@@ -708,7 +709,7 @@ pub fn reversePathCommands(alloc: std.mem.Allocator, commands: []const SVGComman
 
         if (cmd.cmd_type == MOVE_TO and processing.items.len > 0) {
             const sub_rev = try reverseSubpath(alloc, processing.items);
-            defer alloc.free(sub_rev);
+            defer { unsafe { alloc.free(sub_rev); } }
             if (preserve_subpath_order) {
                 try result.appendSlice(alloc, sub_rev);
             } else {
@@ -716,13 +717,13 @@ pub fn reversePathCommands(alloc: std.mem.Allocator, commands: []const SVGComman
             }
             processing.clearRetainingCapacity();
         }
-        try processing.append(alloc, cmd);
+        try processing.push(cmd);
         tr.advance(orig);
     }
 
     if (processing.items.len > 0) {
         const sub_rev = try reverseSubpath(alloc, processing.items);
-        defer alloc.free(sub_rev);
+        defer { unsafe { alloc.free(sub_rev); } }
         if (preserve_subpath_order) {
             try result.appendSlice(alloc, sub_rev);
         } else {

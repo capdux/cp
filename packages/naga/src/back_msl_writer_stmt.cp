@@ -3,6 +3,8 @@
 // Ported from `src/back/msl/writer.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Scalar,
     ScalarKind,
@@ -775,16 +777,15 @@ pub fn formatMslResourceAttribute(
     kind_prefix: string,
     slot_index: u32,
 ) -> []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "[[");
-    try out.appendSlice(allocator, kind_prefix);
-    try out.append(allocator, '(');
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("[[");
+    try out.appendSlice(kind_prefix);
+    try out.appendByte('(');
     let num_buf: [16]u8 = undefined;
     const rendered = std.fmt.bufPrint(&num_buf, "{d}", .{slot_index}) catch "";
-    try out.appendSlice(allocator, rendered);
-    try out.appendSlice(allocator, ")]]");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice(rendered);
+    try out.appendSlice(")]]");
+    return out.toOwnedSlice();
 }
 
 /// Emit standard MSL polyfill helpers (`_naga_radians`, `_naga_degrees`, `_naga_modf`, `_naga_frexp`).

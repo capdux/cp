@@ -13,19 +13,19 @@ pub struct RopeNode<T> {
     pub depth: usize,
 
     pub static fn createLeaf(allocator: std.mem.Allocator, items: []const T): !*const RopeNode<T> {
-        const copied = try allocator.dupe(T, items);
-        errdefer allocator.free(copied);
+        const copied = try unsafe { allocator.dupe(T, items) };
+        errdefer { unsafe { allocator.free(copied); } }
         return createLeafOwned(allocator, copied);
     }
 
     pub static fn createLeafOwned(allocator: std.mem.Allocator, owned_items: []const T): !*const RopeNode<T> {
-        let node = try allocator.create(@This());
+        let node = try unsafe { allocator.create(@This()) };
         node.* = RopeNode<T>{ kind: .leaf, values: owned_items, left: null, right: null, length: owned_items.len, depth: 0 };
         return node;
     }
 
     pub static fn createAppend(allocator: std.mem.Allocator, left_node: *const RopeNode<T>, right_node: *const RopeNode<T>): !*const RopeNode<T> {
-        let node = try allocator.create(@This());
+        let node = try unsafe { allocator.create(@This()) };
         node.* = RopeNode<T>{
             kind: .append, values: &.{}, left: left_node, right: right_node,
             length: left_node.length + right_node.length, depth: @max(left_node.depth, right_node.depth) + 1,
@@ -56,11 +56,11 @@ pub struct RopeNode<T> {
     pub fn leafAppend(allocator: std.mem.Allocator, other: *const RopeNode<T>): !(*const RopeNode<T>)? {
         if (_.kind == .leaf) {
             if (_.length + other.length > GOOD_LEAF_SIZE) return null;
-            const merged = try allocator.alloc(T, _.length + other.length);
-            errdefer allocator.free(merged);
+            const merged = try unsafe { allocator.alloc(T, _.length + other.length) };
+            errdefer { unsafe { allocator.free(merged); } }
             @memcpy(merged[0.._.length], _.values);
             const flat = try other.flatten(allocator);
-            defer allocator.free(flat);
+            defer { unsafe { allocator.free(flat); } }
             @memcpy(merged[_.length..], flat);
             return try RopeNode<T>.createLeafOwned(allocator, merged);
         }
@@ -73,10 +73,10 @@ pub struct RopeNode<T> {
     pub fn leafPrepend(allocator: std.mem.Allocator, other: *const RopeNode<T>): !(*const RopeNode<T>)? {
         if (_.kind == .leaf) {
             if (_.length + other.length > GOOD_LEAF_SIZE) return null;
-            const merged = try allocator.alloc(T, other.length + _.length);
-            errdefer allocator.free(merged);
+            const merged = try unsafe { allocator.alloc(T, other.length + _.length) };
+            errdefer { unsafe { allocator.free(merged); } }
             const flat = try other.flatten(allocator);
-            defer allocator.free(flat);
+            defer { unsafe { allocator.free(flat); } }
             @memcpy(merged[0..other.length], flat);
             @memcpy(merged[other.length..], _.values);
             return try RopeNode<T>.createLeafOwned(allocator, merged);
@@ -203,7 +203,7 @@ pub struct RopeSequence<T> {
     pub fn get(i: usize): T? { return if (i >= _.length) null else _.root.?.getInner(i); }
 
     pub fn flatten(allocator: std.mem.Allocator): ![]T {
-        return if (_.length == 0) allocator.alloc(T, 0) else _.root.?.flatten(allocator);
+        return if (_.length == 0) unsafe { allocator.alloc(T, 0) } else _.root.?.flatten(allocator);
     }
 
     pub fn forEach(ctx: anytype, cb: anytype, from_opt: usize?, to_opt: usize?) {

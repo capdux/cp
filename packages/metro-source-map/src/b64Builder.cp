@@ -108,7 +108,7 @@ pub struct B64Builder {
     }
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        return try allocator.dupe(u8, _.buf.items);
+        return try unsafe { allocator.dupe(u8, _.buf.items) };
     }
 
     pub fn len(): usize {

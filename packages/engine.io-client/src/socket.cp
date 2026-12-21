@@ -10,6 +10,8 @@ import { Polling, WebSocketTransport, WebTransportClient } from "./transports.cp
 
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const SocketReadyState = enum(u8) {
     opening = 0,
     open = 1,
@@ -53,7 +55,7 @@ pub const HandshakeData = struct {
     maxPayload: usize = 1_000_000,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.sid);
+        unsafe { alloc.free(_.sid); }
         _.upgrades.deinit(alloc);
     }
 };
@@ -83,8 +85,8 @@ pub const SocketEvent = struct {
     transport_kind: TransportKind? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.data); }
+        unsafe { alloc.free(_.detail); }
     }
 };
 
@@ -94,7 +96,7 @@ pub const QueuedPacket = struct {
     is_binary: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 
     pub fn toParserPacket(): Packet {
@@ -204,10 +206,10 @@ pub struct Socket {
         let port: u16 = opts.port orelse 80;
         let secure: bool = opts.secure orelse false;
         let ipv6: bool = false;
-        let parsed_query: std.ArrayList(QueryParam) = .empty;
+        let parsed_query = ManagedVec<QueryParam>.init(alloc);
         errdefer {
             for (*q of parsed_query.items) q.deinit(alloc);
-            parsed_query.deinit(alloc);
+            parsed_query.deinit();
         }
 
         let owned_host: []u8 = undefined;
@@ -218,31 +220,30 @@ pub struct Socket {
             if (opts.secure == null) secure = parsed.isSecure();
             if (opts.port == null) port = parsed.effectivePort();
             ipv6 = parsed.ipv6;
-            owned_host = try alloc.dupe(u8, host);
+            owned_host = try unsafe { alloc.dupe(u8, host) };
             for (q of parsed.queryKey.items) {
-                try parsed_query.append(alloc, .{
-                    key: try alloc.dupe(u8, q.key),
-                    value: try alloc.dupe(u8, q.value),
+                try parsed_query.push(.{
+                    key: try unsafe { alloc.dupe(u8, q.key) },
+                    value: try unsafe { alloc.dupe(u8, q.value) },
                 });
             }
         } else {
             if (opts.port == null) port = if (secure) 443 else 80;
-            owned_host = try alloc.dupe(u8, host);
+            owned_host = try unsafe { alloc.dupe(u8, host) };
         }
-        errdefer alloc.free(owned_host);
+        errdefer { unsafe { alloc.free(owned_host); } }
 
         // Normalize path: ensure leading and trailing '/'
         let norm_path = try normalizePath(alloc, opts.path);
-        errdefer alloc.free(norm_path);
+        errdefer { unsafe { alloc.free(norm_path); } }
 
-        let tlist: std.ArrayList(TransportKind) = .empty;
-        errdefer tlist.deinit(alloc);
+        let tlist = ManagedVec<TransportKind>.init(alloc);
         for (tk of opts.transports) {
-            try tlist.append(alloc, tk);
+            try tlist.push(tk);
         }
         if (tlist.items.len == 0) {
-            try tlist.append(alloc, .polling);
-            try tlist.append(alloc, .websocket);
+            try tlist.push(.polling);
+            try tlist.push(.websocket);
         }
 
         let sock = Socket{
@@ -278,9 +279,9 @@ pub struct Socket {
 
     pub fn deinit(*_) {
         _.transport.deinit();
-        _.alloc.free(_.hostname);
-        _.alloc.free(_.path);
-        if (sid := _.id) _.alloc.free(sid);
+        unsafe { _.alloc.free(_.hostname); }
+        unsafe { _.alloc.free(_.path); }
+        if (sid := _.id) unsafe { _.alloc.free(sid); }
         _.transports.deinit(_.alloc);
         _.upgrades.deinit(_.alloc);
         for (*p of _.writeBuffer.items) p.deinit(_.alloc);
@@ -295,8 +296,8 @@ pub struct Socket {
     fn emit(*_, kind: SocketEventKind, data: []const u8, detail: []const u8, tk: TransportKind?): !void {
         try _.events.append(_.alloc, .{
             kind: kind,
-            data: try _.alloc.dupe(u8, data),
-            detail: try _.alloc.dupe(u8, detail),
+            data: try unsafe { _.alloc.dupe(u8, data) },
+            detail: try unsafe { _.alloc.dupe(u8, detail) },
             transport_kind: tk,
         });
     }
@@ -408,8 +409,8 @@ pub struct Socket {
     }
 
     pub fn onHandshake(*_, data: *const HandshakeData, now_ms: i64): !void {
-        if (old := _.id) _.alloc.free(old);
-        _.id = try _.alloc.dupe(u8, data.sid);
+        if (old := _.id) unsafe { _.alloc.free(old); }
+        _.id = try unsafe { _.alloc.dupe(u8, data.sid) };
         _.pingInterval = data.pingInterval;
         _.pingTimeout = data.pingTimeout;
         _.maxPayload = data.maxPayload;
@@ -504,7 +505,7 @@ pub struct Socket {
         if (_.readyState == .closing or _.readyState == .closed) return;
         try _.writeBuffer.append(_.alloc, .{
             packetType: ptype,
-            data: try _.alloc.dupe(u8, data),
+            data: try unsafe { _.alloc.dupe(u8, data) },
             is_binary: is_binary,
         });
         try _.emit(.packetCreate, data, ptype.toName(), _.transport.kind());
@@ -514,7 +515,7 @@ pub struct Socket {
     pub fn flush(*_): !void {
         if (_.readyState != .closed and _.transport.isWritable() and !_.upgrading and _.writeBuffer.items.len > 0) {
             const packets = try _.getWritablePackets();
-            defer _.alloc.free(packets);
+            defer { unsafe { _.alloc.free(packets); } }
             if (packets.len == 0) return;
             _.prevBufferLen = packets.len;
             try _.transport.write(packets);
@@ -526,7 +527,7 @@ pub struct Socket {
     pub fn getWritablePackets(): ![]Packet {
         const should_check = _.maxPayload > 0 and _.transport.kind() == .polling and _.writeBuffer.items.len > 1;
         if (!should_check) {
-            let out = try _.alloc.alloc(Packet, _.writeBuffer.items.len);
+            let out = try unsafe { _.alloc.alloc(Packet, _.writeBuffer.items.len) };
             for (i of 0.._.writeBuffer.items.len) {
                 out[i] = _.writeBuffer.items[i].toParserPacket();
             }
@@ -541,7 +542,7 @@ pub struct Socket {
             count += 1;
         }
         if (count == 0) count = 1;
-        let out = try _.alloc.alloc(Packet, count);
+        let out = try unsafe { _.alloc.alloc(Packet, count) };
         for (i of 0..count) {
             out[i] = _.writeBuffer.items[i].toParserPacket();
         }
@@ -589,18 +590,17 @@ pub struct Socket {
 }
 
 fn normalizePath(alloc: std.mem.Allocator, p: []const u8): ![]u8 {
-    if (p.len == 0) return try alloc.dupe(u8, "/engine.io/");
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    if (p[0] != '/') try out.append(alloc, '/');
-    try out.appendSlice(alloc, p);
-    if (out.items[out.items.len - 1] != '/') try out.append(alloc, '/');
-    return try out.toOwnedSlice(alloc);
+    if (p.len == 0) return try unsafe { alloc.dupe(u8, "/engine.io/") };
+    let out = OwnedBytes.init(alloc);
+    if (p[0] != '/') try out.appendByte('/');
+    try out.appendSlice(p);
+    if (out.items[out.items.len - 1] != '/') try out.appendByte('/');
+    return try out.toOwnedSlice();
 }
 
 pub fn parseHandshakeJson(alloc: std.mem.Allocator, json: []const u8): !HandshakeData {
     let hs = HandshakeData{
-        sid: try alloc.dupe(u8, ""),
+        sid: try unsafe { alloc.dupe(u8, "") },
         upgrades: .empty,
         pingInterval: 25000,
         pingTimeout: 20000,
@@ -609,8 +609,8 @@ pub fn parseHandshakeJson(alloc: std.mem.Allocator, json: []const u8): !Handshak
     errdefer hs.deinit(alloc);
 
     if (sid := extractJsonString(json, "\"sid\"")) {
-        alloc.free(hs.sid);
-        hs.sid = try alloc.dupe(u8, sid);
+        unsafe { alloc.free(hs.sid); }
+        hs.sid = try unsafe { alloc.dupe(u8, sid) };
     }
     if (pi := extractJsonUint(json, "\"pingInterval\"")) hs.pingInterval = pi;
     if (pt := extractJsonUint(json, "\"pingTimeout\"")) hs.pingTimeout = pt;

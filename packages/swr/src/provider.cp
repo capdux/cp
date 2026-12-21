@@ -10,8 +10,8 @@ pub const FallbackEntry = struct {
     pub data: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.data);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.data); }
     }
 };
 
@@ -81,7 +81,7 @@ pub const SWRConfigProvider = struct {
         }
         _.fallbacks.deinit(_.alloc);
         for (pk of _.preloadKeys.items) {
-            _.alloc.free(pk);
+            unsafe { _.alloc.free(pk); }
         }
         _.preloadKeys.deinit(_.alloc);
     }
@@ -89,15 +89,15 @@ pub const SWRConfigProvider = struct {
     pub fn setFallback(*_, key: []const u8, data: []const u8): !void {
         for (*fb of _.fallbacks.items) {
             if (std.mem.eql(u8, fb.key, key)) {
-                const dup = try _.alloc.dupe(u8, data);
-                _.alloc.free(fb.data);
+                const dup = try unsafe { _.alloc.dupe(u8, data) };
+                unsafe { _.alloc.free(fb.data); }
                 fb.data = dup;
                 return;
             }
         }
         try _.fallbacks.append(_.alloc, FallbackEntry{
-            key: try _.alloc.dupe(u8, key),
-            data: try _.alloc.dupe(u8, data),
+            key: try unsafe { _.alloc.dupe(u8, key) },
+            data: try unsafe { _.alloc.dupe(u8, data) },
         });
     }
 
@@ -155,7 +155,7 @@ pub const SWRConfigProvider = struct {
                 }
             }
             if (!exists) {
-                try _.preloadKeys.append(_.alloc, try _.alloc.dupe(u8, key));
+                try _.preloadKeys.append(_.alloc, try unsafe { _.alloc.dupe(u8, key) });
             }
         }
         return ok;

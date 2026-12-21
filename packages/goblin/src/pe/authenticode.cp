@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/authenticode.cp — PE Authenticode Digest Byte Range Calculation
 
 import { GoblinError } from "../error.cp";
@@ -60,19 +61,17 @@ pub struct AuthenticodeRanges {
             return GoblinError.Malformed;
         }
 
-        let spans = std.ArrayListUnmanaged(ByteSpan).empty;
-        errdefer spans.deinit(allocator);
+        let spans = ManagedVec<ByteSpan>.init(allocator);
 
         // 1. DOS header through CheckSum
-        spans.append(allocator, ByteSpan{ start: 0, end: checksum_off }) catch return GoblinError.OutOfMemory;
+        spans.push(ByteSpan{ start: 0, end: checksum_off }) catch return GoblinError.OutOfMemory;
         // 2. After CheckSum through Certificate Table DataDirectory entry
-        spans.append(allocator, ByteSpan{ start: checksum_end, end: cert_dd_off }) catch return GoblinError.OutOfMemory;
+        spans.push(ByteSpan{ start: checksum_end, end: cert_dd_off }) catch return GoblinError.OutOfMemory;
         // 3. After Certificate Table DataDirectory entry through SizeOfHeaders
-        spans.append(allocator, ByteSpan{ start: cert_dd_end, end: size_of_headers }) catch return GoblinError.OutOfMemory;
+        spans.push(ByteSpan{ start: cert_dd_end, end: size_of_headers }) catch return GoblinError.OutOfMemory;
 
         // 4. Collect non-empty sections and sort by PointerToRawData (insertion sort)
-        let sec_spans = std.ArrayListUnmanaged(ByteSpan).empty;
-        defer sec_spans.deinit(allocator);
+        let sec_spans = ManagedVec<ByteSpan>.init(allocator);
         let i: usize = 0;
         while (i < sections.len) {
             const sec = sections[i];
@@ -80,7 +79,7 @@ pub struct AuthenticodeRanges {
                 const s_start: usize = @as(usize, sec.pointer_to_raw_data);
                 const s_end = try checkedAdd(s_start, @as(usize, sec.size_of_raw_data));
                 if (s_end > bytes.len) return GoblinError.BufferTooShort;
-                sec_spans.append(allocator, ByteSpan{ start: s_start, end: s_end }) catch return GoblinError.OutOfMemory;
+                sec_spans.push(ByteSpan{ start: s_start, end: s_end }) catch return GoblinError.OutOfMemory;
             }
             i += 1;
         }
@@ -101,7 +100,7 @@ pub struct AuthenticodeRanges {
         let k: usize = 0;
         while (k < sec_spans.items.len) {
             const sp = sec_spans.items[k];
-            spans.append(allocator, sp) catch return GoblinError.OutOfMemory;
+            spans.push(sp) catch return GoblinError.OutOfMemory;
             if (sp.end > sum_of_bytes_hashed) {
                 sum_of_bytes_hashed = sp.end;
             }
@@ -115,7 +114,7 @@ pub struct AuthenticodeRanges {
         }
         const extra_end = if (bytes.len >= cert_size) bytes.len - cert_size else 0;
         if (extra_end > sum_of_bytes_hashed) {
-            spans.append(allocator, ByteSpan{ start: sum_of_bytes_hashed, end: extra_end }) catch return GoblinError.OutOfMemory;
+            spans.push(ByteSpan{ start: sum_of_bytes_hashed, end: extra_end }) catch return GoblinError.OutOfMemory;
         }
 
         return AuthenticodeRanges{

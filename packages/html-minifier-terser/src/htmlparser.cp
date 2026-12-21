@@ -18,8 +18,8 @@ pub struct HtmlAttr {
     pub quote: u8 = '"',
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        if (v := _.value) allocator.free(v);
+        unsafe { allocator.free(_.name); }
+        if (v := _.value) unsafe { allocator.free(v); }
     }
 }
 
@@ -31,8 +31,8 @@ pub struct HtmlToken {
     pub unary: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.text);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.text); }
         let i: usize = 0;
         while (i < _.attrs.items.len) {
             _.attrs.items[i].deinit(allocator);
@@ -52,7 +52,7 @@ fn isAttrNameChar(c: u8): bool {
 }
 
 fn toLowerDup(allocator: std.mem.Allocator, s: []const u8, case_sensitive: bool): ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
@@ -174,8 +174,8 @@ pub fn parseHtml(
                 const comment_body = html[body_start..end_idx];
                 try tokens.append(allocator, HtmlToken{
                     kind: .Comment,
-                    name: try allocator.dupe(u8, ""),
-                    text: try allocator.dupe(u8, comment_body),
+                    name: try unsafe { allocator.dupe(u8, "") },
+                    text: try unsafe { allocator.dupe(u8, comment_body) },
                 });
                 pos = if (end_idx < n) (end_idx + 3) else n;
                 continue;
@@ -187,8 +187,8 @@ pub fn parseHtml(
                 const end_idx = std.mem.indexOfPos(u8, html, body_start, "]]>") orelse n;
                 try tokens.append(allocator, HtmlToken{
                     kind: .CData,
-                    name: try allocator.dupe(u8, ""),
-                    text: try allocator.dupe(u8, html[body_start..end_idx]),
+                    name: try unsafe { allocator.dupe(u8, "") },
+                    text: try unsafe { allocator.dupe(u8, html[body_start..end_idx]) },
                 });
                 pos = if (end_idx < n) (end_idx + 3) else n;
                 continue;
@@ -200,8 +200,8 @@ pub fn parseHtml(
                 const full = if (end_idx < n) html[pos .. end_idx + 1] else html[pos..n];
                 try tokens.append(allocator, HtmlToken{
                     kind: .Doctype,
-                    name: try allocator.dupe(u8, "doctype"),
-                    text: try allocator.dupe(u8, full),
+                    name: try unsafe { allocator.dupe(u8, "doctype") },
+                    text: try unsafe { allocator.dupe(u8, full) },
                 });
                 pos = if (end_idx < n) (end_idx + 1) else n;
                 continue;
@@ -217,7 +217,7 @@ pub fn parseHtml(
                 try tokens.append(allocator, HtmlToken{
                     kind: .EndTag,
                     name: norm_name,
-                    text: try allocator.dupe(u8, ""),
+                    text: try unsafe { allocator.dupe(u8, "") },
                 });
                 pos = if (close_gt < n) (close_gt + 1) else n;
                 continue;
@@ -229,7 +229,7 @@ pub fn parseHtml(
                 let name_end = name_start;
                 while (name_end < n && isTagNameChar(html[name_end])) name_end += 1;
                 const norm_tag = try toLowerDup(allocator, html[name_start..name_end], case_sensitive);
-                errdefer allocator.free(norm_tag);
+                errdefer { unsafe { allocator.free(norm_tag); } }
 
                 let attrs: std.ArrayList(HtmlAttr) = .empty;
                 errdefer {
@@ -262,7 +262,7 @@ pub fn parseHtml(
                     const an_start = cursor;
                     while (cursor < n && isAttrNameChar(html[cursor])) cursor += 1;
                     const attr_name = try toLowerDup(allocator, html[an_start..cursor], case_sensitive);
-                    errdefer allocator.free(attr_name);
+                    errdefer { unsafe { allocator.free(attr_name); } }
 
                     while (cursor < n && std.ascii.isWhitespace(html[cursor])) cursor += 1;
                     let attr_val: ([]u8)? = null;
@@ -276,14 +276,14 @@ pub fn parseHtml(
                             const vs = cursor;
                             while (cursor < n && html[cursor] != attr_quote) cursor += 1;
                             const raw_v = html[vs..cursor];
-                            attr_val = if (decode_entities) try decodeHtmlEntities(allocator, raw_v) else try allocator.dupe(u8, raw_v);
+                            attr_val = if (decode_entities) try decodeHtmlEntities(allocator, raw_v) else try unsafe { allocator.dupe(u8, raw_v) };
                             if (cursor < n) cursor += 1;
                         } else {
                             attr_quote = 0;
                             const vs = cursor;
                             while (cursor < n && !std.ascii.isWhitespace(html[cursor]) && html[cursor] != '>') cursor += 1;
                             const raw_v = html[vs..cursor];
-                            attr_val = if (decode_entities) try decodeHtmlEntities(allocator, raw_v) else try allocator.dupe(u8, raw_v);
+                            attr_val = if (decode_entities) try decodeHtmlEntities(allocator, raw_v) else try unsafe { allocator.dupe(u8, raw_v) };
                         }
                     }
                     try attrs.append(allocator, HtmlAttr{
@@ -297,7 +297,7 @@ pub fn parseHtml(
                 try tokens.append(allocator, HtmlToken{
                     kind: .StartTag,
                     name: norm_tag,
-                    text: try allocator.dupe(u8, ""),
+                    text: try unsafe { allocator.dupe(u8, "") },
                     attrs: attrs,
                     unary: is_unary_tag,
                 });
@@ -309,8 +309,8 @@ pub fn parseHtml(
                     if (close_pos > pos) {
                         try tokens.append(allocator, HtmlToken{
                             kind: .Text,
-                            name: try allocator.dupe(u8, ""),
-                            text: try allocator.dupe(u8, html[pos..close_pos]),
+                            name: try unsafe { allocator.dupe(u8, "") },
+                            text: try unsafe { allocator.dupe(u8, html[pos..close_pos]) },
                         });
                     }
                     pos = close_pos;
@@ -324,10 +324,10 @@ pub fn parseHtml(
         pos += 1;
         while (pos < n && html[pos] != '<') pos += 1;
         const raw_text = html[text_start..pos];
-        const decoded = if (decode_entities) try decodeHtmlEntities(allocator, raw_text) else try allocator.dupe(u8, raw_text);
+        const decoded = if (decode_entities) try decodeHtmlEntities(allocator, raw_text) else try unsafe { allocator.dupe(u8, raw_text) };
         try tokens.append(allocator, HtmlToken{
             kind: .Text,
-            name: try allocator.dupe(u8, ""),
+            name: try unsafe { allocator.dupe(u8, "") },
             text: decoded,
         });
     }

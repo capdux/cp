@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { startsWith } from "cap:ascii";
 
 pub struct DateTime {
@@ -82,8 +84,7 @@ pub struct DateFormatter {
     }
 
     pub fn format(allocator: std.mem.Allocator, dt: DateTime): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         const f = _.format_str;
         let i: usize = 0;
@@ -92,7 +93,7 @@ pub struct DateFormatter {
             // Single-quoted literal text ('' -> ')
             if (c == '\'') {
                 if (i + 1 < f.len && f[i + 1] == '\'') {
-                    try out.append(allocator, '\'');
+                    try out.appendByte('\'');
                     i += 2;
                     continue;
                 }
@@ -100,14 +101,14 @@ pub struct DateFormatter {
                 while (i < f.len) {
                     if (f[i] == '\'') {
                         if (i + 1 < f.len && f[i + 1] == '\'') {
-                            try out.append(allocator, '\'');
+                            try out.appendByte('\'');
                             i += 2;
                             continue;
                         }
                         i += 1;
                         break;
                     }
-                    try out.append(allocator, f[i]);
+                    try out.appendByte(f[i]);
                     i += 1;
                 }
                 continue;
@@ -165,7 +166,7 @@ pub struct DateFormatter {
                     i = run_end;
                 },
                 'a' => {
-                    try out.appendSlice(allocator, if (dt.hour < 12) "AM" else "PM");
+                    try out.appendSlice(if (dt.hour < 12) "AM" else "PM");
                     i = run_end;
                 },
                 'Z' => {
@@ -177,11 +178,11 @@ pub struct DateFormatter {
                     i = run_end;
                 },
                 else => {
-                    try out.append(allocator, c);
+                    try out.appendByte(c);
                     i += 1;
                 },
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

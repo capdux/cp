@@ -2,6 +2,8 @@
 // Build-script Windows resource (.rc) compilation planner and Cargo linker-directive emitter.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import * as compiler_mod from "./compiler.cp";
 import * as msvc_mod from "./windows_msvc.cp";
 
@@ -109,8 +111,8 @@ pub struct CompilationResult {
     /// Format matching upstream `Display for CompilationResult`.
     pub fn display(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.status) {
-            .NotWindows => allocator.dupe(u8, "embed-resource: not building for windows"),
-            .Ok => allocator.dupe(u8, "embed-resource: OK"),
+            .NotWindows => unsafe { allocator.dupe(u8, "embed-resource: not building for windows") },
+            .Ok => unsafe { allocator.dupe(u8, "embed-resource: OK") },
             .NotAttempted => {
                 if (std.mem.indexOfScalar(u8, _.detail, ' ') == null) {
                     return std.fmt.allocPrint(allocator, "embed-resource: compilation not attempted: missing compiler: {s}", .{_.detail});
@@ -165,16 +167,16 @@ pub struct BuildConfig {
         if (rc_path := _.rc_override) {
             if (std.mem.indexOf(u8, rc_path, "windres") != null) {
                 const wt = _.mingw_chost orelse windresTargetForTriple(_.target_triple);
-                return Compiler.windres(try allocator.dupe(u8, rc_path), wt);
+                return Compiler.windres(try unsafe { allocator.dupe(u8, rc_path) }, wt);
             }
             if (std.mem.indexOf(u8, rc_path, "llvm-rc") != null) {
-                return Compiler.llvmRc(try allocator.dupe(u8, rc_path), true);
+                return Compiler.llvmRc(try unsafe { allocator.dupe(u8, rc_path) }, true);
             }
-            return Compiler.msvcRc(try allocator.dupe(u8, rc_path));
+            return Compiler.msvcRc(try unsafe { allocator.dupe(u8, rc_path) });
         }
 
         return switch (kind) {
-            .WindowsMsvc => Compiler.llvmRc(try allocator.dupe(u8, "llvm-rc"), true),
+            .WindowsMsvc => Compiler.llvmRc(try unsafe { allocator.dupe(u8, "llvm-rc") }, true),
             .WindowsGnu, .WindowsGnuLlvm => {
                 const exe = try mingwWindresName(allocator, _.target_triple);
                 const wt = _.mingw_chost orelse windresTargetForTriple(_.target_triple);
@@ -194,12 +196,12 @@ pub struct CompilePlan {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (f := _.out_file) {
-            allocator.free(f);
+            unsafe { allocator.free(f); }
             _.out_file = null;
         }
         let i: usize = 0;
         while (i < _.directives.items.len) {
-            allocator.free(_.directives.items[i]);
+            unsafe { allocator.free(_.directives.items[i]); }
             i += 1;
         }
         _.directives.deinit(allocator);
@@ -291,14 +293,14 @@ pub fn planCompileWithScope(
     params: ParameterBundle,
 ): !CompilePlan {
     * = params;
-    let directives: std.ArrayListUnmanaged([]u8) = .empty;
+    let directives = ManagedVec<[]u8>.init(allocator);
     errdefer {
         let i: usize = 0;
         while (i < directives.items.len) {
-            allocator.free(directives.items[i]);
+            unsafe { allocator.free(directives.items[i]); }
             i += 1;
         }
-        directives.deinit(allocator);
+        directives.deinit();
     }
 
     const kind = classifyTarget(cfg.target_triple);
@@ -326,41 +328,41 @@ pub fn planCompileWithScope(
         try std.fmt.allocPrint(allocator, "{s}/lib{s}.a", .{ cfg.out_dir, prefix })
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}.lib", .{ cfg.out_dir, prefix });
-    errdefer allocator.free(out_file);
+    errdefer { unsafe { allocator.free(out_file); } }
 
     switch (scope) {
         .Default => {
             if (cfg.has_bins and cfg.rustc_version.atLeast(1, 50, 0)) {
-                try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-bins={s}", .{out_file}));
+                try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-bins={s}", .{out_file}));
             } else {
-                try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-search=native={s}", .{cfg.out_dir}));
-                try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-lib=dylib={s}", .{prefix}));
+                try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-search=native={s}", .{cfg.out_dir}));
+                try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-lib=dylib={s}", .{prefix}));
             }
         },
         .Bins => {
-            try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-bins={s}", .{out_file}));
+            try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-bins={s}", .{out_file}));
         },
         .NamedBins => {
             let i: usize = 0;
             while (i < named_bins.len) {
-                try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-bin={s}={s}", .{ named_bins[i], out_file }));
+                try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-bin={s}={s}", .{ named_bins[i], out_file }));
                 i += 1;
             }
         },
         .Tests => {
-            try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-tests={s}", .{out_file}));
+            try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-tests={s}", .{out_file}));
         },
         .Benchmarks => {
-            try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-benches={s}", .{out_file}));
+            try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-benches={s}", .{out_file}));
         },
         .Examples => {
-            try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-examples={s}", .{out_file}));
+            try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-examples={s}", .{out_file}));
         },
         .Cdylib => {
-            try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-cdylib={s}", .{out_file}));
+            try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg-cdylib={s}", .{out_file}));
         },
         .Everything => {
-            try directives.append(allocator, try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg={s}", .{out_file}));
+            try directives.push(try std.fmt.allocPrint(allocator, "cargo:rustc-link-arg={s}", .{out_file}));
         },
     }
 
@@ -390,22 +392,21 @@ pub fn manifestDeclaresBins(cargo_toml_text: []const u8): bool {
 
 /// Expand a `.rc` file's C-preprocessor header lines with `#define RC_INVOKED` and user macros.
 pub fn buildPreprocessorHeader(allocator: std.mem.Allocator, params: ParameterBundle): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "#define RC_INVOKED 1\n");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("#define RC_INVOKED 1\n");
     let i: usize = 0;
     while (i < params.macros.len) {
         const md = MacroDef.parse(params.macros[i]);
         if (v := md.value) {
             const line = try std.fmt.allocPrint(allocator, "#define {s} {s}\n", .{ md.name, v });
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         } else {
             const line = try std.fmt.allocPrint(allocator, "#define {s}\n", .{md.name});
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

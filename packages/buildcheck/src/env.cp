@@ -97,16 +97,16 @@ pub struct BuildEnvironment {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (it of _.bool_cache.items) allocator.free(it.key);
+        for (it of _.bool_cache.items) unsafe { allocator.free(it.key); }
         _.bool_cache.deinit(allocator);
         for (it of _.func_cache.items) {
-            allocator.free(it.key);
-            if (lf := it.lib_flag) allocator.free(lf);
+            unsafe { allocator.free(it.key); }
+            if (lf := it.lib_flag) unsafe { allocator.free(lf); }
         }
         _.func_cache.deinit(allocator);
-        for (d of _.feature_defines.items) allocator.free(d);
+        for (d of _.feature_defines.items) unsafe { allocator.free(d); }
         _.feature_defines.deinit(allocator);
-        for (l of _.feature_libs.items) allocator.free(l);
+        for (l of _.feature_libs.items) unsafe { allocator.free(l); }
         _.feature_libs.deinit(allocator);
     }
 
@@ -131,7 +131,7 @@ pub struct BuildEnvironment {
         try _.bool_cache.append(allocator, BoolCacheItem{
             lang: lang,
             subtype: subtype,
-            key: try allocator.dupe(u8, key),
+            key: try unsafe { allocator.dupe(u8, key) },
             value: value,
         });
     }
@@ -146,10 +146,10 @@ pub struct BuildEnvironment {
 
     fn setFuncCache(*_, allocator: std.mem.Allocator, lang: LangType, key: []const u8, lib_flag: ([]const u8)?): !void {
         if (!_.cache_enabled) return;
-        const dup_flag: ([]u8)? = if (lf := lib_flag) try allocator.dupe(u8, lf) else null;
+        const dup_flag: ([]u8)? = if (lf := lib_flag) try unsafe { allocator.dupe(u8, lf) } else null;
         try _.func_cache.append(allocator, FuncCacheItem{
             lang: lang,
-            key: try allocator.dupe(u8, key),
+            key: try unsafe { allocator.dupe(u8, key) },
             lib_flag: dup_flag,
         });
     }
@@ -179,15 +179,15 @@ pub struct BuildEnvironment {
 
     pub fn checkHeader(*_, allocator: std.mem.Allocator, lang: LangType, header: []const u8): !bool {
         const norm = try normalizeHeader(allocator, header);
-        defer allocator.free(norm);
+        defer { unsafe { allocator.free(norm); } }
         if (cached := _.getBoolCache(lang, "headers", norm)) {
             return cached;
         }
         const single: [1][]const u8 = .{header};
         const headers_list = try renderHeaders(allocator, &single);
-        defer allocator.free(headers_list);
+        defer { unsafe { allocator.free(headers_list); } }
         const code = try buildHeaderCheckCode(allocator, headers_list);
-        defer allocator.free(code);
+        defer { unsafe { allocator.free(code); } }
 
         const outcome = _.tryCompile(lang, code, &.{});
         try _.setBoolCache(allocator, lang, "headers", norm, outcome.ok);
@@ -205,12 +205,12 @@ pub struct BuildEnvironment {
             headers_list = try renderHeaders(allocator, h);
         } else {
             const dh = try _.getDefaultHeaders(allocator, lang);
-            defer allocator.free(dh);
+            defer { unsafe { allocator.free(dh); } }
             headers_list = try renderHeaders(allocator, dh);
         }
-        defer allocator.free(headers_list);
+        defer { unsafe { allocator.free(headers_list); } }
         const code = try buildDeclaredCheckCode(allocator, headers_list, symbol_name);
-        defer allocator.free(code);
+        defer { unsafe { allocator.free(code); } }
 
         // First try with no extra library
         if (_.tryCompile(lang, code, &.{}).ok) {
@@ -223,7 +223,7 @@ pub struct BuildEnvironment {
             const lib = trim(raw_lib);
             if (lib.len == 0) continue;
             const flag = try std.fmt.allocPrint(allocator, "-l{s}", .{lib});
-            defer allocator.free(flag);
+            defer { unsafe { allocator.free(flag); } }
             const params: [1][]const u8 = .{flag};
             if (_.tryCompile(lang, code, &params).ok) {
                 try _.setBoolCache(allocator, lang, "declared", symbol_name, true);
@@ -238,7 +238,7 @@ pub struct BuildEnvironment {
         if (_.hasFuncCache(lang, func_name)) return true;
 
         const code = try buildFunctionCheckCode(allocator, func_name);
-        defer allocator.free(code);
+        defer { unsafe { allocator.free(code); } }
 
         if (_.tryCompile(lang, code, &.{}).ok) {
             try _.setFuncCache(allocator, lang, func_name, null);
@@ -248,7 +248,7 @@ pub struct BuildEnvironment {
             const lib = trim(raw_lib);
             if (lib.len == 0) continue;
             const flag = try std.fmt.allocPrint(allocator, "-l{s}", .{lib});
-            defer allocator.free(flag);
+            defer { unsafe { allocator.free(flag); } }
             const params: [1][]const u8 = .{flag};
             if (_.tryCompile(lang, code, &params).ok) {
                 try _.setFuncCache(allocator, lang, func_name, flag);
@@ -266,14 +266,14 @@ pub struct BuildEnvironment {
         let returns_char_ptr = false;
         if (declared) {
             const hdrs = try _.getDefaultHeaders(allocator, .c);
-            defer allocator.free(hdrs);
+            defer { unsafe { allocator.free(hdrs); } }
             const headers_list = try renderHeaders(allocator, hdrs);
-            defer allocator.free(headers_list);
+            defer { unsafe { allocator.free(headers_list); } }
             const code = try buildStrerrorRCharPCode(allocator, headers_list);
-            defer allocator.free(code);
+            defer { unsafe { allocator.free(code); } }
             returns_char_ptr = _.tryCompile(.c, code, &.{}).ok;
             if (returns_char_ptr && _.cache_enabled) {
-                try _.feature_defines.append(allocator, try allocator.dupe(u8, "STRERROR_R_CHAR_P"));
+                try _.feature_defines.append(allocator, try unsafe { allocator.dupe(u8, "STRERROR_R_CHAR_P") });
             }
         }
         const res = StrerrorRResult{ declared: declared, returns_char_ptr: returns_char_ptr };
@@ -284,7 +284,7 @@ pub struct BuildEnvironment {
     pub fn defines(allocator: std.mem.Allocator, lang_filter: LangType?, rendered: bool): ![][]u8 {
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (d of out.items) allocator.free(d);
+            for (d of out.items) unsafe { allocator.free(d); }
             out.deinit(allocator);
         }
         if (!_.cache_enabled) return try out.toOwnedSlice(allocator);
@@ -299,7 +299,7 @@ pub struct BuildEnvironment {
             if (!containsStr(out.items, def)) {
                 try out.append(allocator, def);
             } else {
-                allocator.free(def);
+                unsafe { allocator.free(def); }
             }
         }
         for (it of _.func_cache.items) {
@@ -310,7 +310,7 @@ pub struct BuildEnvironment {
             if (!containsStr(out.items, def)) {
                 try out.append(allocator, def);
             } else {
-                allocator.free(def);
+                unsafe { allocator.free(def); }
             }
         }
         for (fd of _.feature_defines.items) {
@@ -318,7 +318,7 @@ pub struct BuildEnvironment {
             if (!containsStr(out.items, def)) {
                 try out.append(allocator, def);
             } else {
-                allocator.free(def);
+                unsafe { allocator.free(def); }
             }
         }
         return try out.toOwnedSlice(allocator);
@@ -327,7 +327,7 @@ pub struct BuildEnvironment {
     pub fn libs(allocator: std.mem.Allocator, lang_filter: LangType?): ![][]u8 {
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (l of out.items) allocator.free(l);
+            for (l of out.items) unsafe { allocator.free(l); }
             out.deinit(allocator);
         }
         if (!_.cache_enabled) return try out.toOwnedSlice(allocator);
@@ -338,13 +338,13 @@ pub struct BuildEnvironment {
             }
             if (flag := it.lib_flag) {
                 if (!containsStr(out.items, flag)) {
-                    try out.append(allocator, try allocator.dupe(u8, flag));
+                    try out.append(allocator, try unsafe { allocator.dupe(u8, flag) });
                 }
             }
         }
         for (fl of _.feature_libs.items) {
             if (!containsStr(out.items, fl)) {
-                try out.append(allocator, try allocator.dupe(u8, fl));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, fl) });
             }
         }
         return try out.toOwnedSlice(allocator);

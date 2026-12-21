@@ -47,7 +47,7 @@ pub fn tokenizeAll(allocator: std.mem.Allocator, input: []const u8, settings: Se
 /// Compute token stream statistics for a TeX expression.
 pub fn analyzeTokens(allocator: std.mem.Allocator, input: []const u8): !TokenStats {
     const tokens = try tokenizeAll(allocator, input, Settings.defaults());
-    defer allocator.free(tokens);
+    defer { unsafe { allocator.free(tokens); } }
 
     let stats = TokenStats{};
     let depth: usize = 0;
@@ -80,7 +80,7 @@ pub fn analyzeTokens(allocator: std.mem.Allocator, input: []const u8): !TokenSta
 /// Lint a TeX expression for unbalanced braces, unmatched `\left`/`\right`, and unknown commands.
 pub fn lintTex(allocator: std.mem.Allocator, input: []const u8): ![]LintIssue {
     const tokens = try tokenizeAll(allocator, input, Settings.defaults());
-    defer allocator.free(tokens);
+    defer { unsafe { allocator.free(tokens); } }
 
     let issues = std.ArrayListUnmanaged(LintIssue).empty;
     errdefer issues.deinit(allocator);
@@ -177,7 +177,7 @@ pub fn lintTex(allocator: std.mem.Allocator, input: []const u8): ![]LintIssue {
 /// Extract all unique control sequence names used in a TeX expression.
 pub fn extractControlSequences(allocator: std.mem.Allocator, input: []const u8): ![][]const u8 {
     const tokens = try tokenizeAll(allocator, input, Settings.defaults());
-    defer allocator.free(tokens);
+    defer { unsafe { allocator.free(tokens); } }
 
     let out = std.ArrayListUnmanaged([]const u8).empty;
     errdefer out.deinit(allocator);
@@ -202,7 +202,7 @@ pub fn extractControlSequences(allocator: std.mem.Allocator, input: []const u8):
 /// Check whether braces `{...}` are strictly balanced in a TeX string.
 pub fn hasBalancedBraces(allocator: std.mem.Allocator, input: []const u8): !bool {
     const tokens = try tokenizeAll(allocator, input, Settings.defaults());
-    defer allocator.free(tokens);
+    defer { unsafe { allocator.free(tokens); } }
 
     let depth: i64 = 0;
     for (tok of tokens) {

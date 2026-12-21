@@ -119,7 +119,7 @@ pub fn computeRetryDelayMs(opts: RetryOptions, attempt: u32, jitter_seed: u64): 
 
 pub fn getLockFilePath(alloc: std.mem.Allocator, file: []const u8, custom_path: ([]const u8)?): ![]u8 {
     if (cp := custom_path) {
-        return try alloc.dupe(u8, cp);
+        return try unsafe { alloc.dupe(u8, cp) };
     }
     return try std.fmt.allocPrint(alloc, "{s}.lock", .{file});
 }
@@ -131,7 +131,7 @@ fn getCwdAlloc(alloc: std.mem.Allocator): LockError![]u8 {
     if (e != .SUCCESS) return LockError.InvalidPath;
     let len: usize = 0;
     while (len < buf.len and buf[len] != 0) : (len += 1) {}
-    return alloc.dupe(u8, buf[0..len]) catch return LockError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, buf[0..len]) } catch return LockError.OutOfMemory;
 }
 
 pub fn resolveCanonicalPath(alloc: std.mem.Allocator, file: []const u8, use_realpath: bool): LockError![]u8 {
@@ -148,12 +148,12 @@ pub fn resolveCanonicalPath(alloc: std.mem.Allocator, file: []const u8, use_real
     let out_buf: [4096]u8 = undefined;
     if (file.len > 0 and file[0] == '/') {
         const parts: [1][]const u8 = [file];
-        return alloc.dupe(u8, resolvePosix(&parts, &out_buf)) catch return LockError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, resolvePosix(&parts, &out_buf)) } catch return LockError.OutOfMemory;
     }
     const cwd_path = try getCwdAlloc(alloc);
-    defer alloc.free(cwd_path);
+    defer { unsafe { alloc.free(cwd_path); } }
     const parts: [2][]const u8 = [cwd_path, file];
-    return alloc.dupe(u8, resolvePosix(&parts, &out_buf)) catch return LockError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, resolvePosix(&parts, &out_buf)) } catch return LockError.OutOfMemory;
 }
 
 pub fn isLockStale(mtime_ms: i64, current_ms: i64, stale_ms: i64): bool {
@@ -193,8 +193,8 @@ pub struct LockHandle {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.canonical_file);
-        alloc.free(_.lockfile_path);
+        unsafe { alloc.free(_.canonical_file); }
+        unsafe { alloc.free(_.lockfile_path); }
     }
 }
 
@@ -284,12 +284,12 @@ pub struct LockManager {
     pub fn lock(*_, file: []const u8, opts: LockOptions): LockError!LockHandle {
         const norm = normalizeLockOptions(opts);
         const canonical = try resolveCanonicalPath(_.alloc, file, norm.realpath);
-        errdefer _.alloc.free(canonical);
+        errdefer { unsafe { _.alloc.free(canonical); } }
 
         const lockfile_path = getLockFilePath(_.alloc, canonical, norm.lockfile_path) catch {
             return LockError.OutOfMemory;
         };
-        errdefer _.alloc.free(lockfile_path);
+        errdefer { unsafe { _.alloc.free(lockfile_path); } }
 
         const start_ms = nowMs();
         let attempt: u32 = 0;
@@ -343,9 +343,9 @@ pub struct LockManager {
             return LockError.OutOfMemory;
         };
 
-        const handle_canon = _.alloc.dupe(u8, canonical) catch return LockError.OutOfMemory;
-        errdefer _.alloc.free(handle_canon);
-        const handle_lock = _.alloc.dupe(u8, lockfile_path) catch return LockError.OutOfMemory;
+        const handle_canon = unsafe { _.alloc.dupe(u8, canonical) } catch return LockError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(handle_canon); } }
+        const handle_lock = unsafe { _.alloc.dupe(u8, lockfile_path) } catch return LockError.OutOfMemory;
 
         return LockHandle{
             .manager = _,
@@ -362,11 +362,11 @@ pub struct LockManager {
 
     pub fn unlock(*_, file: []const u8, opts: UnlockOptions): LockError!void {
         const canonical = try resolveCanonicalPath(_.alloc, file, opts.realpath);
-        defer _.alloc.free(canonical);
+        defer { unsafe { _.alloc.free(canonical); } }
         const removed = _.locks.fetchRemove(canonical) orelse return LockError.ENOTACQUIRED;
         const rec = removed.value;
-        defer _.alloc.free(rec.canonical_file);
-        defer _.alloc.free(rec.lockfile_path);
+        defer { unsafe { _.alloc.free(rec.canonical_file); } }
+        defer { unsafe { _.alloc.free(rec.lockfile_path); } }
         return LockManager.removeLockDir(opts.lockfile_path orelse rec.lockfile_path);
     }
 
@@ -377,9 +377,9 @@ pub struct LockManager {
     pub fn check(*_, file: []const u8, opts: CheckOptions): LockError!bool {
         const stale = if (opts.stale < MIN_STALE_MS) MIN_STALE_MS else opts.stale;
         const canonical = try resolveCanonicalPath(_.alloc, file, opts.realpath);
-        defer _.alloc.free(canonical);
+        defer { unsafe { _.alloc.free(canonical); } }
         const lockfile_path = getLockFilePath(_.alloc, canonical, opts.lockfile_path) catch return LockError.OutOfMemory;
-        defer _.alloc.free(lockfile_path);
+        defer { unsafe { _.alloc.free(lockfile_path); } }
         const mtime_opt = statMtimeMsOpt(lockfile_path) catch return LockError.IoError;
         const mtime_ms = mtime_opt orelse return false;
         return !isLockStale(mtime_ms, nowMs(), stale);
@@ -393,8 +393,8 @@ pub struct LockManager {
         if (kv := _.locks.fetchRemove(canonical_file)) {
             const rec = kv.value;
             const cb = rec.on_compromised;
-            _.alloc.free(rec.canonical_file);
-            _.alloc.free(rec.lockfile_path);
+            unsafe { _.alloc.free(rec.canonical_file); }
+            unsafe { _.alloc.free(rec.lockfile_path); }
             if (f := cb) {
                 f(LockError.ECOMPROMISED);
             }
@@ -403,7 +403,7 @@ pub struct LockManager {
 
     pub fn updateLock(*_, file: []const u8, use_realpath: bool): LockError!void {
         const canonical = try resolveCanonicalPath(_.alloc, file, use_realpath);
-        defer _.alloc.free(canonical);
+        defer { unsafe { _.alloc.free(canonical); } }
 
         let entry = _.locks.getPtr(canonical) orelse {
             return LockError.ENOTACQUIRED;
@@ -454,8 +454,8 @@ pub struct LockManager {
         while (kv := it.next()) {
             const rec = kv.value_ptr.*;
             LockManager.removeLockDir(rec.lockfile_path) catch {};
-            _.alloc.free(rec.canonical_file);
-            _.alloc.free(rec.lockfile_path);
+            unsafe { _.alloc.free(rec.canonical_file); }
+            unsafe { _.alloc.free(rec.lockfile_path); }
         }
         _.locks.clearRetainingCapacity();
     }

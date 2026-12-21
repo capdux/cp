@@ -9,6 +9,8 @@ import { ErrorCode, isSmtpSuccess, isSmtpPermanentFailure } from "./errors.cp";
 
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const SmtpAuthMethod = enum(u8) {
     PLAIN = 0,
     LOGIN = 1,
@@ -60,8 +62,8 @@ pub const SmtpResponse = struct {
     is_multiline: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (es := _.enhanced_status) alloc.free(es);
-        for (l of _.lines.items) alloc.free(l);
+        if (es := _.enhanced_status) unsafe { alloc.free(es); }
+        for (l of _.lines.items) unsafe { alloc.free(l); }
         _.lines.deinit(alloc);
     }
 
@@ -77,16 +79,16 @@ pub const SmtpResponse = struct {
 
 /// Parse one or more CRLF-delimited RFC 5321 SMTP response lines.
 pub fn parseSmtpResponse(alloc: std.mem.Allocator, raw: []const u8): !SmtpResponse {
-    let lines: std.ArrayList([]u8) = .empty;
+    let lines = ManagedVec<[]u8>.init(alloc);
     errdefer {
-        for (l of lines.items) alloc.free(l);
-        lines.deinit(alloc);
+        for (l of lines.items) unsafe { alloc.free(l); }
+        lines.deinit();
     }
 
     let code: u16 = 0;
     let is_multi = false;
     let enhanced: ([]u8)? = null;
-    errdefer if (es := enhanced) alloc.free(es);
+    errdefer if (es := enhanced) unsafe { alloc.free(es); }
 
     let it = std.mem.splitScalar(u8, raw, '\n');
     while (line_raw := it.next()) {
@@ -97,9 +99,9 @@ pub fn parseSmtpResponse(alloc: std.mem.Allocator, raw: []const u8): !SmtpRespon
         const msg = if (line.len > 4) trim(line[4..]) else "";
         if (enhanced == null and msg.len >= 5 and (msg[0] == '2' or msg[0] == '4' or msg[0] == '5') and msg[1] == '.') {
             const sp = std.mem.indexOfScalar(u8, msg, ' ') orelse msg.len;
-            enhanced = try alloc.dupe(u8, msg[0..sp]);
+            enhanced = try unsafe { alloc.dupe(u8, msg[0..sp]) };
         }
-        try lines.append(alloc, try alloc.dupe(u8, msg));
+        try lines.push(try unsafe { alloc.dupe(u8, msg) });
     }
 
     if (code == 0) return error.EmptySmtpReply;
@@ -142,104 +144,97 @@ pub fn parseEhloCapabilities(resp: *const SmtpResponse): SmtpCapabilities {
 
 /// Build SASL PLAIN initial response: `AUTH PLAIN <base64(\0user\0pass)>`
 pub fn buildAuthPlainCommand(alloc: std.mem.Allocator, user: []const u8, pass: []const u8): ![]u8 {
-    let raw: std.ArrayList(u8) = .empty;
-    defer raw.deinit(alloc);
-    try raw.append(alloc, 0);
-    try raw.appendSlice(alloc, user);
-    try raw.append(alloc, 0);
-    try raw.appendSlice(alloc, pass);
+    let raw = OwnedBytes.init(alloc);
+    try raw.appendByte(0);
+    try raw.appendSlice(user);
+    try raw.appendByte(0);
+    try raw.appendSlice(pass);
 
     const b64 = try base64Encode(alloc, raw.items);
-    defer alloc.free(b64);
+    defer { unsafe { alloc.free(b64); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "AUTH PLAIN ");
-    try out.appendSlice(alloc, b64);
-    try out.appendSlice(alloc, "\r\n");
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("AUTH PLAIN ");
+    try out.appendSlice(b64);
+    try out.appendSlice("\r\n");
+    return try out.toOwnedSlice();
 }
 
 /// Build SASL XOAUTH2 command: `AUTH XOAUTH2 <base64(user=<u>\x01auth=Bearer <t>\x01\x01)>`
 pub fn buildAuthXoauth2Command(alloc: std.mem.Allocator, user: []const u8, access_token: []const u8): ![]u8 {
-    let raw: std.ArrayList(u8) = .empty;
-    defer raw.deinit(alloc);
-    try raw.appendSlice(alloc, "user=");
-    try raw.appendSlice(alloc, user);
-    try raw.append(alloc, 0x01);
-    try raw.appendSlice(alloc, "auth=Bearer ");
-    try raw.appendSlice(alloc, access_token);
-    try raw.append(alloc, 0x01);
-    try raw.append(alloc, 0x01);
+    let raw = OwnedBytes.init(alloc);
+    try raw.appendSlice("user=");
+    try raw.appendSlice(user);
+    try raw.appendByte(0x01);
+    try raw.appendSlice("auth=Bearer ");
+    try raw.appendSlice(access_token);
+    try raw.appendByte(0x01);
+    try raw.appendByte(0x01);
 
     const b64 = try base64Encode(alloc, raw.items);
-    defer alloc.free(b64);
+    defer { unsafe { alloc.free(b64); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "AUTH XOAUTH2 ");
-    try out.appendSlice(alloc, b64);
-    try out.appendSlice(alloc, "\r\n");
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("AUTH XOAUTH2 ");
+    try out.appendSlice(b64);
+    try out.appendSlice("\r\n");
+    return try out.toOwnedSlice();
 }
 
 /// Build SASL CRAM-MD5 response given base64 server challenge.
 pub fn buildAuthCramMd5Response(alloc: std.mem.Allocator, user: []const u8, pass: []const u8, b64_challenge: []const u8): ![]u8 {
     const challenge = try base64Decode(alloc, b64_challenge);
-    defer alloc.free(challenge);
+    defer { unsafe { alloc.free(challenge); } }
 
     let mac: [16]u8 = undefined;
     std.crypto.auth.hmac.HmacMd5.create(&mac, challenge, pass);
 
     const hex = "0123456789abcdef";
-    let resp_plain: std.ArrayList(u8) = .empty;
-    defer resp_plain.deinit(alloc);
-    try resp_plain.appendSlice(alloc, user);
-    try resp_plain.append(alloc, ' ');
+    let resp_plain = OwnedBytes.init(alloc);
+    try resp_plain.appendSlice(user);
+    try resp_plain.appendByte(' ');
     for (b of mac) {
-        try resp_plain.append(alloc, hex[b >> 4]);
-        try resp_plain.append(alloc, hex[b & 0x0F]);
+        try resp_plain.appendByte(hex[b >> 4]);
+        try resp_plain.appendByte(hex[b & 0x0F]);
     }
 
     const b64 = try base64Encode(alloc, resp_plain.items);
-    defer alloc.free(b64);
+    defer { unsafe { alloc.free(b64); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, b64);
-    try out.appendSlice(alloc, "\r\n");
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(b64);
+    try out.appendSlice("\r\n");
+    return try out.toOwnedSlice();
 }
 
 /// RFC 5321 Section 4.5.2 dot-stuffing DataStream (smtp-connection/data-stream.js).
 pub fn dotStuffSmtpData(alloc: std.mem.Allocator, raw_msg: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let at_bol = true;
     let i: usize = 0;
     while (i < raw_msg.len) {
         const c = raw_msg[i];
         if (at_bol and c == '.') {
-            try out.append(alloc, '.');
+            try out.appendByte('.');
         }
         if (c == '\r') {
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice("\r\n");
             if (i + 1 < raw_msg.len and raw_msg[i + 1] == '\n') i += 2 else i += 1;
             at_bol = true;
         } else if (c == '\n') {
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice("\r\n");
             i += 1;
             at_bol = true;
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
             at_bol = false;
         }
     }
-    if (!at_bol) try out.appendSlice(alloc, "\r\n");
-    try out.appendSlice(alloc, ".\r\n");
-    return try out.toOwnedSlice(alloc);
+    if (!at_bol) try out.appendSlice("\r\n");
+    try out.appendSlice(".\r\n");
+    return try out.toOwnedSlice();
 }
 
 /// Extract queued server message ID from 250 OK response (smtp-connection/server-message-id.js).
@@ -270,27 +265,26 @@ pub fn buildHttpProxyConnectRequest(
     target_port: u16,
     proxy_auth: ([]const u8)?,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let pbuf: [16]u8 = undefined;
     const pstr = std.fmt.bufPrint(&pbuf, ":{d}", .{target_port}) catch ":25";
 
-    try out.appendSlice(alloc, "CONNECT ");
-    try out.appendSlice(alloc, target_host);
-    try out.appendSlice(alloc, pstr);
-    try out.appendSlice(alloc, " HTTP/1.1\r\nHost: ");
-    try out.appendSlice(alloc, target_host);
-    try out.appendSlice(alloc, pstr);
-    try out.appendSlice(alloc, "\r\n");
+    try out.appendSlice("CONNECT ");
+    try out.appendSlice(target_host);
+    try out.appendSlice(pstr);
+    try out.appendSlice(" HTTP/1.1\r\nHost: ");
+    try out.appendSlice(target_host);
+    try out.appendSlice(pstr);
+    try out.appendSlice("\r\n");
     if (auth := proxy_auth) {
         const b64 = try base64Encode(alloc, auth);
-        defer alloc.free(b64);
-        try out.appendSlice(alloc, "Proxy-Authorization: Basic ");
-        try out.appendSlice(alloc, b64);
-        try out.appendSlice(alloc, "\r\n");
+        defer { unsafe { alloc.free(b64); } }
+        try out.appendSlice("Proxy-Authorization: Basic ");
+        try out.appendSlice(b64);
+        try out.appendSlice("\r\n");
     }
-    try out.appendSlice(alloc, "Connection: close\r\n\r\n");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("Connection: close\r\n\r\n");
+    return try out.toOwnedSlice();
 }
 
 pub const SmtpConnectionOptions = struct {
@@ -316,11 +310,11 @@ pub const SmtpSendResult = struct {
     message_size: usize = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (a of _.accepted.items) alloc.free(a);
+        for (a of _.accepted.items) unsafe { alloc.free(a); }
         _.accepted.deinit(alloc);
-        for (r of _.rejected.items) alloc.free(r);
+        for (r of _.rejected.items) unsafe { alloc.free(r); }
         _.rejected.deinit(alloc);
-        alloc.free(_.response);
+        unsafe { alloc.free(_.response); }
     }
 };
 
@@ -348,13 +342,13 @@ pub struct SmtpConnection {
     }
 
     pub fn deinit(*_) {
-        for (c of _.sent_commands.items) _.alloc.free(c);
+        for (c of _.sent_commands.items) unsafe { _.alloc.free(c); }
         _.sent_commands.deinit(_.alloc);
-        if (u := _.authenticated_user) _.alloc.free(u);
+        if (u := _.authenticated_user) unsafe { _.alloc.free(u); }
     }
 
     pub fn queueCommand(*_, cmd: []const u8): !void {
-        try _.sent_commands.append(_.alloc, try _.alloc.dupe(u8, cmd));
+        try _.sent_commands.append(_.alloc, try unsafe { _.alloc.dupe(u8, cmd) });
     }
 
     pub fn onServerGreeting(*_, raw_greeting: []const u8): !void {
@@ -364,11 +358,10 @@ pub struct SmtpConnection {
         if (resp.code != 220) return error.InvalidGreeting;
         _.state = .connected;
 
-        let cmd: std.ArrayList(u8) = .empty;
-        defer cmd.deinit(_.alloc);
-        try cmd.appendSlice(_.alloc, if (_.opts.lmtp) "LHLO " else "EHLO ");
-        try cmd.appendSlice(_.alloc, _.opts.name);
-        try cmd.appendSlice(_.alloc, "\r\n");
+        let cmd = OwnedBytes.init(_.alloc);
+        try cmd.appendSlice(if (_.opts.lmtp) "LHLO " else "EHLO ");
+        try cmd.appendSlice(_.opts.name);
+        try cmd.appendSlice("\r\n");
         try _.queueCommand(cmd.items);
     }
 
@@ -390,17 +383,16 @@ pub struct SmtpConnection {
     pub fn onStartTlsComplete(*_): !void {
         _.secure_active = true;
         _.state = .tls_active;
-        let cmd: std.ArrayList(u8) = .empty;
-        defer cmd.deinit(_.alloc);
-        try cmd.appendSlice(_.alloc, if (_.opts.lmtp) "LHLO " else "EHLO ");
-        try cmd.appendSlice(_.alloc, _.opts.name);
-        try cmd.appendSlice(_.alloc, "\r\n");
+        let cmd = OwnedBytes.init(_.alloc);
+        try cmd.appendSlice(if (_.opts.lmtp) "LHLO " else "EHLO ");
+        try cmd.appendSlice(_.opts.name);
+        try cmd.appendSlice("\r\n");
         try _.queueCommand(cmd.items);
     }
 
     pub fn loginPlain(*_, user: []const u8, pass: []const u8, server_reply: []const u8): !void {
         const cmd = try buildAuthPlainCommand(_.alloc, user, pass);
-        defer _.alloc.free(cmd);
+        defer { unsafe { _.alloc.free(cmd); } }
         try _.queueCommand(cmd);
 
         let resp = try parseSmtpResponse(_.alloc, server_reply);
@@ -408,8 +400,8 @@ pub struct SmtpConnection {
         _.last_response_code = resp.code;
         if (resp.code != 235) return error.AuthFailed;
         _.state = .authenticated;
-        if (old := _.authenticated_user) _.alloc.free(old);
-        _.authenticated_user = try _.alloc.dupe(u8, user);
+        if (old := _.authenticated_user) unsafe { _.alloc.free(old); }
+        _.authenticated_user = try unsafe { _.alloc.dupe(u8, user) };
     }
 
     pub fn sendTransaction(
@@ -425,37 +417,35 @@ pub struct SmtpConnection {
         }
 
         // MAIL FROM
-        let mf: std.ArrayList(u8) = .empty;
-        defer mf.deinit(_.alloc);
-        try mf.appendSlice(_.alloc, "MAIL FROM:<");
-        try mf.appendSlice(_.alloc, mail_from);
+        let mf = OwnedBytes.init(_.alloc);
+        try mf.appendSlice("MAIL FROM:<");
+        try mf.appendSlice(mail_from);
         try mf.append(alloc_of(_), '>');
-        if (_.capabilities.eightbitmime) try mf.appendSlice(_.alloc, " BODY=8BITMIME");
-        if (_.capabilities.smtputf8) try mf.appendSlice(_.alloc, " SMTPUTF8");
-        try mf.appendSlice(_.alloc, "\r\n");
+        if (_.capabilities.eightbitmime) try mf.appendSlice(" BODY=8BITMIME");
+        if (_.capabilities.smtputf8) try mf.appendSlice(" SMTPUTF8");
+        try mf.appendSlice("\r\n");
         try _.queueCommand(mf.items);
         _.state = .mail_from;
 
         // RCPT TO
-        let accepted: std.ArrayList([]u8) = .empty;
+        let accepted = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
-            for (a of accepted.items) _.alloc.free(a);
-            accepted.deinit(_.alloc);
+            for (a of accepted.items) unsafe { _.alloc.free(a); }
+            accepted.deinit();
         }
-        let rejected: std.ArrayList([]u8) = .empty;
+        let rejected = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
-            for (r of rejected.items) _.alloc.free(r);
-            rejected.deinit(_.alloc);
+            for (r of rejected.items) unsafe { _.alloc.free(r); }
+            rejected.deinit();
         }
 
         for (rcpt of rcpt_to) {
-            let rt: std.ArrayList(u8) = .empty;
-            defer rt.deinit(_.alloc);
-            try rt.appendSlice(_.alloc, "RCPT TO:<");
-            try rt.appendSlice(_.alloc, rcpt);
-            try rt.appendSlice(_.alloc, ">\r\n");
+            let rt = OwnedBytes.init(_.alloc);
+            try rt.appendSlice("RCPT TO:<");
+            try rt.appendSlice(rcpt);
+            try rt.appendSlice(">\r\n");
             try _.queueCommand(rt.items);
-            try accepted.append(_.alloc, try _.alloc.dupe(u8, rcpt));
+            try accepted.push(try unsafe { _.alloc.dupe(u8, rcpt) });
         }
         _.state = .rcpt_to;
 
@@ -463,7 +453,7 @@ pub struct SmtpConnection {
         try _.queueCommand("DATA\r\n");
         _.state = .data_mode;
         const stuffed = try dotStuffSmtpData(_.alloc, raw_message);
-        defer _.alloc.free(stuffed);
+        defer { unsafe { _.alloc.free(stuffed); } }
         try _.queueCommand(stuffed);
 
         let resp = try parseSmtpResponse(_.alloc, final_reply);
@@ -474,7 +464,7 @@ pub struct SmtpConnection {
         return .{
             accepted: accepted,
             rejected: rejected,
-            response: try _.alloc.dupe(u8, resp.firstLine()),
+            response: try unsafe { _.alloc.dupe(u8, resp.firstLine()) },
             envelope_time_ms: 1,
             message_time_ms: 2,
             message_size: stuffed.len,

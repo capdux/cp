@@ -2,6 +2,8 @@ import { isAlnum, strEq } from "cap:ascii";
 import { SchemaType, SchemaFormat, SchemaNode, RefResolver } from "./schema.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct StandaloneOptions {
     pub function_name: []const u8 = "stringify",
     pub emit_header: bool = true,
@@ -10,36 +12,36 @@ pub struct StandaloneOptions {
 }
 
 pub fn sanitizeIdentifier(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     for (i of 0..raw.len) {
         const ui: usize = @intCast(i);
         const c = raw[ui];
         if (isAlnum(c) or c == '_') {
-            if (ui == 0 and c >= '0' and c <= '9') try out.append(alloc, '_');
-            try out.append(alloc, c);
+            if (ui == 0 and c >= '0' and c <= '9') try out.appendByte('_');
+            try out.appendByte(c);
         } else {
-            try out.append(alloc, '_');
+            try out.appendByte('_');
         }
     }
-    if (out.items.len == 0) try out.appendSlice(alloc, "prop");
-    return out.toOwnedSlice(alloc);
+    if (out.items.len == 0) try out.appendSlice("prop");
+    return out.toOwnedSlice();
 }
 
 pub fn escapeCodeString(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    try out.append(alloc, '"');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('"');
     for (c of s) {
         switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            else => try out.append(alloc, c),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            else => try out.appendByte(c),
         }
     }
-    try out.append(alloc, '"');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('"');
+    return out.toOwnedSlice();
 }
 
 fn writeIndent(alloc: std.mem.Allocator, out: *std.ArrayList(u8), level: usize): !void {
@@ -54,24 +56,24 @@ fn emitScalarExpr(alloc: std.mem.Allocator, out: *std.ArrayList(u8), schema: *co
     try writeIndent(alloc, out, indent);
     if (schema.nullable) {
         const chk = try std.fmt.allocPrint(alloc, "if ({s} === null) {{ json += 'null'; }} else ", .{expr});
-        defer alloc.free(chk);
+        defer { unsafe { alloc.free(chk); } }
         try out.appendSlice(alloc, chk);
     }
     switch (schema.kind) {
         .null_type => try out.appendSlice(alloc, "json += 'null';\n"),
         .boolean_type => {
             const ln = try std.fmt.allocPrint(alloc, "json += asBoolean({s});\n", .{expr});
-            defer alloc.free(ln);
+            defer { unsafe { alloc.free(ln); } }
             try out.appendSlice(alloc, ln);
         },
         .integer_type => {
             const ln = try std.fmt.allocPrint(alloc, "json += asInteger({s});\n", .{expr});
-            defer alloc.free(ln);
+            defer { unsafe { alloc.free(ln); } }
             try out.appendSlice(alloc, ln);
         },
         .number_type => {
             const ln = try std.fmt.allocPrint(alloc, "json += asNumber({s});\n", .{expr});
-            defer alloc.free(ln);
+            defer { unsafe { alloc.free(ln); } }
             try out.appendSlice(alloc, ln);
         },
         .string_type => {
@@ -83,12 +85,12 @@ fn emitScalarExpr(alloc: std.mem.Allocator, out: *std.ArrayList(u8), schema: *co
                 else => "asString",
             };
             const ln = try std.fmt.allocPrint(alloc, "json += {s}({s});\n", .{ fn_name, expr });
-            defer alloc.free(ln);
+            defer { unsafe { alloc.free(ln); } }
             try out.appendSlice(alloc, ln);
         },
         else => {
             const ln = try std.fmt.allocPrint(alloc, "json += JSON.stringify({s});\n", .{expr});
-            defer alloc.free(ln);
+            defer { unsafe { alloc.free(ln); } }
             try out.appendSlice(alloc, ln);
         },
     }
@@ -98,7 +100,7 @@ fn emitNodeBody(alloc: std.mem.Allocator, out: *std.ArrayList(u8), schema: *cons
     if (depth > max_depth) {
         try writeIndent(alloc, out, indent);
         const ln = try std.fmt.allocPrint(alloc, "json += JSON.stringify({s});\n", .{expr});
-        defer alloc.free(ln);
+        defer { unsafe { alloc.free(ln); } }
         try out.appendSlice(alloc, ln);
         return;
     }
@@ -107,7 +109,7 @@ fn emitNodeBody(alloc: std.mem.Allocator, out: *std.ArrayList(u8), schema: *cons
         const target = resolver.resolve(schema.ref) orelse {
             try writeIndent(alloc, out, indent);
             const ln = try std.fmt.allocPrint(alloc, "json += JSON.stringify({s});\n", .{expr});
-            defer alloc.free(ln);
+            defer { unsafe { alloc.free(ln); } }
             try out.appendSlice(alloc, ln);
             return;
         };
@@ -120,28 +122,28 @@ fn emitNodeBody(alloc: std.mem.Allocator, out: *std.ArrayList(u8), schema: *cons
         try out.appendSlice(alloc, "json += '{';\n");
         try writeIndent(alloc, out, indent);
         const comma_var = try std.fmt.allocPrint(alloc, "let addComma{d} = false;\n", .{depth});
-        defer alloc.free(comma_var);
+        defer { unsafe { alloc.free(comma_var); } }
         try out.appendSlice(alloc, comma_var);
 
         for (p of schema.properties) {
             const escaped_key = try escapeCodeString(alloc, p.name);
-            defer alloc.free(escaped_key);
+            defer { unsafe { alloc.free(escaped_key); } }
             const prop_expr = try std.fmt.allocPrint(alloc, "{s}[{s}]", .{ expr, escaped_key });
-            defer alloc.free(prop_expr);
+            defer { unsafe { alloc.free(prop_expr); } }
 
             try writeIndent(alloc, out, indent);
             const cond = try std.fmt.allocPrint(alloc, "if ({s} !== undefined) {{\n", .{prop_expr});
-            defer alloc.free(cond);
+            defer { unsafe { alloc.free(cond); } }
             try out.appendSlice(alloc, cond);
 
             try writeIndent(alloc, out, indent + 1);
             const cstmt = try std.fmt.allocPrint(alloc, "if (addComma{d}) json += ','; else addComma{d} = true;\n", .{ depth, depth });
-            defer alloc.free(cstmt);
+            defer { unsafe { alloc.free(cstmt); } }
             try out.appendSlice(alloc, cstmt);
 
             try writeIndent(alloc, out, indent + 1);
             const key_emit = try std.fmt.allocPrint(alloc, "json += '{s}:';\n", .{escaped_key});
-            defer alloc.free(key_emit);
+            defer { unsafe { alloc.free(key_emit); } }
             try out.appendSlice(alloc, key_emit);
 
             try emitNodeBody(alloc, out, p.schema, resolver, prop_expr, indent + 1, depth + 1, max_depth);
@@ -149,7 +151,7 @@ fn emitNodeBody(alloc: std.mem.Allocator, out: *std.ArrayList(u8), schema: *cons
             if (schema.isRequired(p.name)) {
                 try writeIndent(alloc, out, indent);
                 const err_branch = try std.fmt.allocPrint(alloc, "}} else {{ throw new Error('\"{s}\" is required!'); }}\n", .{p.name});
-                defer alloc.free(err_branch);
+                defer { unsafe { alloc.free(err_branch); } }
                 try out.appendSlice(alloc, err_branch);
             } else {
                 try writeIndent(alloc, out, indent);
@@ -165,25 +167,25 @@ fn emitNodeBody(alloc: std.mem.Allocator, out: *std.ArrayList(u8), schema: *cons
         try writeIndent(alloc, out, indent);
         try out.appendSlice(alloc, "json += '[';\n");
         const idx_var = try std.fmt.allocPrint(alloc, "i{d}", .{depth});
-        defer alloc.free(idx_var);
+        defer { unsafe { alloc.free(idx_var); } }
         try writeIndent(alloc, out, indent);
         const loop_hdr = try std.fmt.allocPrint(alloc, "for (let {s} = 0; {s} < {s}.length; {s}++) {{\n", .{ idx_var, idx_var, expr, idx_var });
-        defer alloc.free(loop_hdr);
+        defer { unsafe { alloc.free(loop_hdr); } }
         try out.appendSlice(alloc, loop_hdr);
 
         try writeIndent(alloc, out, indent + 1);
         const sep = try std.fmt.allocPrint(alloc, "if ({s} > 0) json += ',';\n", .{idx_var});
-        defer alloc.free(sep);
+        defer { unsafe { alloc.free(sep); } }
         try out.appendSlice(alloc, sep);
 
         const elem_expr = try std.fmt.allocPrint(alloc, "{s}[{s}]", .{ expr, idx_var });
-        defer alloc.free(elem_expr);
+        defer { unsafe { alloc.free(elem_expr); } }
         if (schema.items != null) {
             try emitNodeBody(alloc, out, schema.items.?, resolver, elem_expr, indent + 1, depth + 1, max_depth);
         } else {
             try writeIndent(alloc, out, indent + 1);
             const g = try std.fmt.allocPrint(alloc, "json += JSON.stringify({s});\n", .{elem_expr});
-            defer alloc.free(g);
+            defer { unsafe { alloc.free(g); } }
             try out.appendSlice(alloc, g);
         }
 
@@ -214,16 +216,16 @@ pub fn buildStandaloneModule(alloc: std.mem.Allocator, root: *const SchemaNode, 
         try out.appendSlice(alloc, "function asTime(v) { return '\"' + (v instanceof Date ? v.toISOString().slice(11) : v) + '\"'; }\n");
     }
     const fn_name = try sanitizeIdentifier(alloc, opts.function_name);
-    defer alloc.free(fn_name);
+    defer { unsafe { alloc.free(fn_name); } }
     const fn_hdr = try std.fmt.allocPrint(alloc, "function {s}(input) {{\n  let json = '';\n", .{fn_name});
-    defer alloc.free(fn_hdr);
+    defer { unsafe { alloc.free(fn_hdr); } }
     try out.appendSlice(alloc, fn_hdr);
 
     try emitNodeBody(alloc, &out, root, resolver, "input", 1, 0, opts.max_depth);
 
     try out.appendSlice(alloc, "  return json;\n}\n");
     const exp = try std.fmt.allocPrint(alloc, "module.exports = {s};\n", .{fn_name});
-    defer alloc.free(exp);
+    defer { unsafe { alloc.free(exp); } }
     try out.appendSlice(alloc, exp);
     return out.toOwnedSlice(alloc);
 }

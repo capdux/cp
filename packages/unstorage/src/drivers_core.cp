@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { exists, isDir, mkdir, readFileSync, writeFileSync, remove, readdir } from "cap:fs";
 import { strEq, startsWith } from "cap:ascii";
 import {
@@ -83,7 +85,7 @@ pub struct MemoryDriver {
     pub clock: i64 = 1,
 
     pub static fn create(allocator: std.mem.Allocator): !*MemoryDriver {
-        let self = try allocator.create(MemoryDriver);
+        let self = try unsafe { allocator.create(MemoryDriver) };
         self.* = MemoryDriver{
             data: std.StringHashMap(MemRecord).init(allocator),
             clock: 1,
@@ -114,7 +116,7 @@ pub struct MemoryDriver {
         * = opts;
         const self = MemoryDriver.asSelf(ctx);
         if (rec := self.data.get(key)) {
-            return try allocator.dupe(u8, rec.value);
+            return try unsafe { allocator.dupe(u8, rec.value) };
         }
         return null;
     }
@@ -122,16 +124,16 @@ pub struct MemoryDriver {
     static fn vSetItem(ctx: *anyopaque, allocator: std.mem.Allocator, key: []const u8, value: []const u8, opts: TransactionOptions): !void {
         * = opts;
         let self = MemoryDriver.asSelf(ctx);
-        const val_dup = try allocator.dupe(u8, value);
-        errdefer allocator.free(val_dup);
+        const val_dup = try unsafe { allocator.dupe(u8, value) };
+        errdefer { unsafe { allocator.free(val_dup); } }
         self.clock += 1;
         const rec = MemRecord{ value: val_dup, mtime: self.clock, size: val_dup.len };
         if (existing := self.data.getPtr(key)) {
-            allocator.free(existing.value);
+            unsafe { allocator.free(existing.value); }
             existing.* = rec;
         } else {
-            const key_dup = try allocator.dupe(u8, key);
-            errdefer allocator.free(key_dup);
+            const key_dup = try unsafe { allocator.dupe(u8, key) };
+            errdefer { unsafe { allocator.free(key_dup); } }
             try self.data.put(key_dup, rec);
         }
     }
@@ -140,8 +142,8 @@ pub struct MemoryDriver {
         * = opts;
         let self = MemoryDriver.asSelf(ctx);
         if (kv := self.data.fetchRemove(key)) {
-            allocator.free(kv.key);
-            allocator.free(kv.value.value);
+            unsafe { allocator.free(kv.key); }
+            unsafe { allocator.free(kv.value.value); }
         }
     }
 
@@ -149,14 +151,14 @@ pub struct MemoryDriver {
         const self = MemoryDriver.asSelf(ctx);
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (k of out.items) allocator.free(k);
+            for (k of out.items) unsafe { allocator.free(k); }
             out.deinit(allocator);
         }
         let it = self.data.keyIterator();
         while (kp := it.next()) {
             const k = kp.*;
             if (filterKeyByBase(k, base) && filterKeyByDepth(k, opts.max_depth)) {
-                try out.append(allocator, try allocator.dupe(u8, k));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, k) });
             }
         }
         const slice = try out.toOwnedSlice(allocator);
@@ -176,21 +178,21 @@ pub struct MemoryDriver {
 
     static fn vClear(ctx: *anyopaque, allocator: std.mem.Allocator, base: []const u8): !void {
         let self = MemoryDriver.asSelf(ctx);
-        let to_del: std.ArrayList([]u8) = .empty;
+        let to_del = ManagedVec<[]u8>.init(allocator);
         defer {
-            for (k of to_del.items) allocator.free(k);
-            to_del.deinit(allocator);
+            for (k of to_del.items) unsafe { allocator.free(k); }
+            to_del.deinit();
         }
         let it = self.data.keyIterator();
         while (kp := it.next()) {
             if (filterKeyByBase(kp.*, base)) {
-                try to_del.append(allocator, try allocator.dupe(u8, kp.*));
+                try to_del.push(try unsafe { allocator.dupe(u8, kp.*) });
             }
         }
         for (k of to_del.items) {
             if (kv := self.data.fetchRemove(k)) {
-                allocator.free(kv.key);
-                allocator.free(kv.value.value);
+                unsafe { allocator.free(kv.key); }
+                unsafe { allocator.free(kv.value.value); }
             }
         }
     }
@@ -199,11 +201,11 @@ pub struct MemoryDriver {
         let self = MemoryDriver.asSelf(ctx);
         let it = self.data.iterator();
         while (entry := it.next()) {
-            allocator.free(entry.key_ptr.*);
-            allocator.free(entry.value_ptr.value);
+            unsafe { allocator.free(entry.key_ptr.*); }
+            unsafe { allocator.free(entry.value_ptr.value); }
         }
         self.data.deinit();
-        allocator.destroy(self);
+        unsafe { allocator.destroy(self); }
     }
 }
 
@@ -231,7 +233,7 @@ pub struct NullDriver {
     pub dummy: u8 = 0,
 
     pub static fn create(allocator: std.mem.Allocator): !*NullDriver {
-        let self = try allocator.create(NullDriver);
+        let self = try unsafe { allocator.create(NullDriver) };
         self.* = NullDriver{};
         return self;
     }
@@ -261,7 +263,7 @@ pub struct NullDriver {
     }
     static fn vGetKeys(ctx: *anyopaque, allocator: std.mem.Allocator, base: []const u8, opts: TransactionOptions): ![][]u8 {
         * = ctx; * = base; * = opts;
-        return try allocator.alloc([]u8, 0);
+        return try unsafe { allocator.alloc([]u8, 0) };
     }
     static fn vGetMeta(ctx: *anyopaque, allocator: std.mem.Allocator, key: []const u8, opts: TransactionOptions): !StorageMeta? {
         * = ctx; * = allocator; * = key; * = opts;
@@ -272,7 +274,7 @@ pub struct NullDriver {
     }
     static fn vDispose(ctx: *anyopaque, allocator: std.mem.Allocator) {
         const self: *NullDriver = unsafe { @ptrCast(@alignCast(ctx)) };
-        allocator.destroy(self);
+        unsafe { allocator.destroy(self); }
     }
 }
 
@@ -307,19 +309,18 @@ fn ensureFsDirs(allocator: std.mem.Allocator, path: []const u8): !void {
         if (slash == 0) return;
         const dir_path = path[0..slash];
         if (exists(dir_path)) return;
-        let cur: std.ArrayList(u8) = .empty;
-        defer cur.deinit(allocator);
+        let cur = OwnedBytes.init(allocator);
         let i: usize = 0;
         if (dir_path[0] == '/') {
-            try cur.append(allocator, '/');
+            try cur.appendByte('/');
             i = 1;
         }
         while (i < dir_path.len) {
             let end = i;
             while (end < dir_path.len && dir_path[end] != '/') end += 1;
             if (end > i) {
-                if (cur.items.len > 0 && cur.items[cur.items.len - 1] != '/') try cur.append(allocator, '/');
-                try cur.appendSlice(allocator, dir_path[i..end]);
+                if (cur.items.len > 0 && cur.items[cur.items.len - 1] != '/') try cur.appendByte('/');
+                try cur.appendSlice(dir_path[i..end]);
                 if (!exists(cur.items)) mkdir(cur.items);
             }
             i = end + 1;
@@ -338,8 +339,8 @@ fn walkFsKeys(
     if (!exists(cur_dir) || !isDir(cur_dir)) return;
     const entries = readdir(allocator, cur_dir);
     defer {
-        for (e of entries) allocator.free(e);
-        allocator.free(entries);
+        for (e of entries) unsafe { allocator.free(e); }
+        unsafe { allocator.free(entries); }
     }
     for (name of entries) {
         if (strEq(name, ".") || strEq(name, "..")) continue;
@@ -349,7 +350,7 @@ fn walkFsKeys(
         if (cur_dir.len > 0 && cur_dir[cur_dir.len - 1] != '/') try full.append(allocator, '/');
         try full.appendSlice(allocator, name);
         const owned = try full.toOwnedSlice(allocator);
-        defer allocator.free(owned);
+        defer { unsafe { allocator.free(owned); } }
 
         if (isDir(owned)) {
             try walkFsKeys(allocator, root_base, owned, filter_base, max_depth, out);
@@ -358,7 +359,7 @@ fn walkFsKeys(
             if (filterKeyByBase(key, filter_base) && filterKeyByDepth(key, max_depth)) {
                 try out.append(allocator, key);
             } else {
-                allocator.free(key);
+                unsafe { allocator.free(key); }
             }
         }
     }
@@ -371,9 +372,9 @@ pub struct FsDriver {
 
     pub static fn create(allocator: std.mem.Allocator, opts: FsDriverOptions): !*FsDriver {
         if (opts.base.len == 0) return StorageError.MissingRequiredOption;
-        let self = try allocator.create(FsDriver);
+        let self = try unsafe { allocator.create(FsDriver) };
         self.* = FsDriver{
-            base: try allocator.dupe(u8, opts.base),
+            base: try unsafe { allocator.dupe(u8, opts.base) },
             readonly: opts.readonly,
             no_clear: opts.no_clear,
         };
@@ -397,7 +398,7 @@ pub struct FsDriver {
         * = opts;
         const self = FsDriver.asSelf(ctx);
         const path = try encodeKeyToFsPath(allocator, self.base, key);
-        defer allocator.free(path);
+        defer { unsafe { allocator.free(path); } }
         return exists(path) && !isDir(path);
     }
 
@@ -405,9 +406,9 @@ pub struct FsDriver {
         * = opts;
         const self = FsDriver.asSelf(ctx);
         const path = try encodeKeyToFsPath(allocator, self.base, key);
-        defer allocator.free(path);
+        defer { unsafe { allocator.free(path); } }
         if (!exists(path) || isDir(path)) return null;
-        return try allocator.dupe(u8, readFileSync(path));
+        return try unsafe { allocator.dupe(u8, readFileSync(path)) };
     }
 
     static fn vSetItem(ctx: *anyopaque, allocator: std.mem.Allocator, key: []const u8, value: []const u8, opts: TransactionOptions): !void {
@@ -415,7 +416,7 @@ pub struct FsDriver {
         const self = FsDriver.asSelf(ctx);
         if (self.readonly) return StorageError.ReadOnly;
         const path = try encodeKeyToFsPath(allocator, self.base, key);
-        defer allocator.free(path);
+        defer { unsafe { allocator.free(path); } }
         try ensureFsDirs(allocator, path);
         writeFileSync(path, value);
     }
@@ -425,7 +426,7 @@ pub struct FsDriver {
         const self = FsDriver.asSelf(ctx);
         if (self.readonly) return StorageError.ReadOnly;
         const path = try encodeKeyToFsPath(allocator, self.base, key);
-        defer allocator.free(path);
+        defer { unsafe { allocator.free(path); } }
         if (exists(path) && !isDir(path)) remove(path);
     }
 
@@ -433,7 +434,7 @@ pub struct FsDriver {
         const self = FsDriver.asSelf(ctx);
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (k of out.items) allocator.free(k);
+            for (k of out.items) unsafe { allocator.free(k); }
             out.deinit(allocator);
         }
         try walkFsKeys(allocator, self.base, self.base, base, opts.max_depth, &out);
@@ -446,7 +447,7 @@ pub struct FsDriver {
         * = opts;
         const self = FsDriver.asSelf(ctx);
         const path = try encodeKeyToFsPath(allocator, self.base, key);
-        defer allocator.free(path);
+        defer { unsafe { allocator.free(path); } }
         if (!exists(path) || isDir(path)) return null;
         const data = readFileSync(path);
         return StorageMeta{ size: data.len };
@@ -457,8 +458,8 @@ pub struct FsDriver {
         if (self.readonly || self.no_clear) return;
         const keys = try FsDriver.vGetKeys(ctx, allocator, base, TransactionOptions{});
         defer {
-            for (k of keys) allocator.free(k);
-            allocator.free(keys);
+            for (k of keys) unsafe { allocator.free(k); }
+            unsafe { allocator.free(keys); }
         }
         for (k of keys) {
             try FsDriver.vRemoveItem(ctx, allocator, k, TransactionOptions{});
@@ -467,8 +468,8 @@ pub struct FsDriver {
 
     static fn vDispose(ctx: *anyopaque, allocator: std.mem.Allocator) {
         let self = FsDriver.asSelf(ctx);
-        allocator.free(self.base);
-        allocator.destroy(self);
+        unsafe { allocator.free(self.base); }
+        unsafe { allocator.destroy(self); }
     }
 }
 
@@ -521,7 +522,7 @@ pub struct LruCacheDriver {
     pub tick: u64 = 0,
 
     pub static fn create(allocator: std.mem.Allocator, opts: LruDriverOptions): !*LruCacheDriver {
-        let self = try allocator.create(LruCacheDriver);
+        let self = try unsafe { allocator.create(LruCacheDriver) };
         self.* = LruCacheDriver{
             entries: .empty,
             max: if (opts.max == 0) 1000 else opts.max,
@@ -565,8 +566,8 @@ pub struct LruCacheDriver {
         }
         let rem = drv.entries.orderedRemove(oldest_idx);
         drv.total_bytes -= rem.value.len;
-        allocator.free(rem.key);
-        allocator.free(rem.value);
+        unsafe { allocator.free(rem.key); }
+        unsafe { allocator.free(rem.value); }
     }
 
     static fn vHasItem(ctx: *anyopaque, allocator: std.mem.Allocator, key: []const u8, opts: TransactionOptions): !bool {
@@ -580,7 +581,7 @@ pub struct LruCacheDriver {
         const idx = LruCacheDriver.findIdx(self, key) orelse return null;
         self.tick += 1;
         self.entries.items[idx].access_seq = self.tick;
-        return try allocator.dupe(u8, self.entries.items[idx].value);
+        return try unsafe { allocator.dupe(u8, self.entries.items[idx].value) };
     }
 
     static fn vSetItem(ctx: *anyopaque, allocator: std.mem.Allocator, key: []const u8, value: []const u8, opts: TransactionOptions): !void {
@@ -588,9 +589,9 @@ pub struct LruCacheDriver {
         self.tick += 1;
         const ttl = opts.ttl orelse self.default_ttl;
         if (idx := LruCacheDriver.findIdx(self, key)) {
-            const val_dup = try allocator.dupe(u8, value);
+            const val_dup = try unsafe { allocator.dupe(u8, value) };
             self.total_bytes -= self.entries.items[idx].value.len;
-            allocator.free(self.entries.items[idx].value);
+            unsafe { allocator.free(self.entries.items[idx].value); }
             self.entries.items[idx].value = val_dup;
             self.entries.items[idx].access_seq = self.tick;
             self.entries.items[idx].expires_at = if (ttl > 0) self.tick + ttl else 0;
@@ -599,10 +600,10 @@ pub struct LruCacheDriver {
             while (self.entries.items.len >= self.max) {
                 LruCacheDriver.evictOne(self, allocator);
             }
-            const k_dup = try allocator.dupe(u8, key);
-            errdefer allocator.free(k_dup);
-            const v_dup = try allocator.dupe(u8, value);
-            errdefer allocator.free(v_dup);
+            const k_dup = try unsafe { allocator.dupe(u8, key) };
+            errdefer { unsafe { allocator.free(k_dup); } }
+            const v_dup = try unsafe { allocator.dupe(u8, value) };
+            errdefer { unsafe { allocator.free(v_dup); } }
             try self.entries.append(allocator, LruEntry{
                 key: k_dup,
                 value: v_dup,
@@ -624,20 +625,20 @@ pub struct LruCacheDriver {
         const idx = LruCacheDriver.findIdx(self, key) orelse return;
         let rem = self.entries.orderedRemove(idx);
         self.total_bytes -= rem.value.len;
-        allocator.free(rem.key);
-        allocator.free(rem.value);
+        unsafe { allocator.free(rem.key); }
+        unsafe { allocator.free(rem.value); }
     }
 
     static fn vGetKeys(ctx: *anyopaque, allocator: std.mem.Allocator, base: []const u8, opts: TransactionOptions): ![][]u8 {
         const self = LruCacheDriver.asSelf(ctx);
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (k of out.items) allocator.free(k);
+            for (k of out.items) unsafe { allocator.free(k); }
             out.deinit(allocator);
         }
         for (e of self.entries.items) {
             if (filterKeyByBase(e.key, base) && filterKeyByDepth(e.key, opts.max_depth)) {
-                try out.append(allocator, try allocator.dupe(u8, e.key));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, e.key) });
             }
         }
         const slice = try out.toOwnedSlice(allocator);
@@ -659,8 +660,8 @@ pub struct LruCacheDriver {
             if (filterKeyByBase(self.entries.items[i].key, base)) {
                 let rem = self.entries.orderedRemove(i);
                 self.total_bytes -= rem.value.len;
-                allocator.free(rem.key);
-                allocator.free(rem.value);
+                unsafe { allocator.free(rem.key); }
+                unsafe { allocator.free(rem.value); }
             } else {
                 i += 1;
             }
@@ -670,11 +671,11 @@ pub struct LruCacheDriver {
     static fn vDispose(ctx: *anyopaque, allocator: std.mem.Allocator) {
         let self = LruCacheDriver.asSelf(ctx);
         for (e of self.entries.items) {
-            allocator.free(e.key);
-            allocator.free(e.value);
+            unsafe { allocator.free(e.key); }
+            unsafe { allocator.free(e.value); }
         }
         self.entries.deinit(allocator);
-        allocator.destroy(self);
+        unsafe { allocator.destroy(self); }
     }
 }
 
@@ -705,9 +706,9 @@ pub struct OverlayDriver {
 
     pub static fn create(allocator: std.mem.Allocator, layers: []const Driver): !*OverlayDriver {
         if (layers.len == 0) return StorageError.MissingRequiredOption;
-        let self = try allocator.create(OverlayDriver);
+        let self = try unsafe { allocator.create(OverlayDriver) };
         self.* = OverlayDriver{
-            layers: try allocator.dupe(Driver, layers),
+            layers: try unsafe { allocator.dupe(Driver, layers) },
         };
         return self;
     }
@@ -729,7 +730,7 @@ pub struct OverlayDriver {
         const self = OverlayDriver.asSelf(ctx);
         for (layer of self.layers) {
             if (val := try layer.getItem(allocator, key, opts)) {
-                defer allocator.free(val);
+                defer { unsafe { allocator.free(val); } }
                 if (strEq(val, OVERLAY_REMOVED)) return false;
                 return true;
             }
@@ -742,7 +743,7 @@ pub struct OverlayDriver {
         for (layer of self.layers) {
             if (val := try layer.getItem(allocator, key, opts)) {
                 if (strEq(val, OVERLAY_REMOVED)) {
-                    allocator.free(val);
+                    unsafe { allocator.free(val); }
                     return null;
                 }
                 return val;
@@ -766,14 +767,14 @@ pub struct OverlayDriver {
         let seen = std.StringHashMap(bool).init(allocator);
         defer {
             let it = seen.keyIterator();
-            while (kp := it.next()) allocator.free(kp.*);
+            while (kp := it.next()) unsafe { allocator.free(kp.*); }
             seen.deinit();
         }
         for (layer of self.layers) {
             const lkeys = try layer.getKeys(allocator, base, opts);
             defer {
-                for (k of lkeys) allocator.free(k);
-                allocator.free(lkeys);
+                for (k of lkeys) unsafe { allocator.free(k); }
+                unsafe { allocator.free(lkeys); }
             }
             for (k of lkeys) {
                 if (seen.contains(k)) continue;
@@ -781,20 +782,20 @@ pub struct OverlayDriver {
                 let removed = false;
                 if (v := val) {
                     removed = strEq(v, OVERLAY_REMOVED);
-                    allocator.free(v);
+                    unsafe { allocator.free(v); }
                 }
-                try seen.put(try allocator.dupe(u8, k), !removed);
+                try seen.put(try unsafe { allocator.dupe(u8, k) }, !removed);
             }
         }
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (k of out.items) allocator.free(k);
+            for (k of out.items) unsafe { allocator.free(k); }
             out.deinit(allocator);
         }
         let it = seen.iterator();
         while (entry := it.next()) {
             if (entry.value_ptr.*) {
-                try out.append(allocator, try allocator.dupe(u8, entry.key_ptr.*));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, entry.key_ptr.*) });
             }
         }
         const slice = try out.toOwnedSlice(allocator);
@@ -822,8 +823,8 @@ pub struct OverlayDriver {
         for (layer of self.layers) {
             layer.dispose(allocator);
         }
-        allocator.free(self.layers);
-        allocator.destroy(self);
+        unsafe { allocator.free(self.layers); }
+        unsafe { allocator.destroy(self); }
     }
 }
 

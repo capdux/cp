@@ -20,7 +20,7 @@ pub struct BlockQueue {
     count: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator): BlockQueue! {
-        const first = try alloc.create([BLOCK_SIZE]Delayed);
+        const first = try unsafe { alloc.create([BLOCK_SIZE]Delayed) };
         return BlockQueue {
             alloc: alloc,
             s1: .empty,
@@ -31,9 +31,9 @@ pub struct BlockQueue {
     }
 
     pub fn deinit(*_) {
-        for (blk of _.s1.items) { _.alloc.destroy(blk); }
-        for (blk of _.s2.items) { _.alloc.destroy(blk); }
-        _.alloc.destroy(_.shift_block);
+        for (blk of _.s1.items) { unsafe { _.alloc.destroy(blk); } }
+        for (blk of _.s2.items) { unsafe { _.alloc.destroy(blk); } }
+        unsafe { _.alloc.destroy(_.shift_block); }
         _.s1.deinit(_.alloc);
         _.s2.deinit(_.alloc);
     }
@@ -41,7 +41,7 @@ pub struct BlockQueue {
     pub fn push(*_, value: Delayed): void! {
         if (_.push_index == BLOCK_SIZE) {
             _.push_index = 0;
-            const next_blk = try _.alloc.create([BLOCK_SIZE]Delayed);
+            const next_blk = try unsafe { _.alloc.create([BLOCK_SIZE]Delayed) };
             try _.s1.append(_.alloc, next_blk);
             _.push_block = next_blk;
         }
@@ -59,7 +59,7 @@ pub struct BlockQueue {
                 _.s1 = _.s2;
                 _.s2 = tmp;
             }
-            _.alloc.destroy(_.shift_block);
+            unsafe { _.alloc.destroy(_.shift_block); }
             _.shift_index = 0;
             _.shift_block = _.s2.pop().?;
         }

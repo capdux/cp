@@ -2,6 +2,8 @@
 // Mirrors crates.io/gix-worktree/src/remove.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { exists, isDirectory, remove as fsRemove, rmdir } from "cap:fs";
 
 /// Options for removing a linked worktree and its administrative directory.
@@ -35,7 +37,7 @@ pub struct DirectoryError {
     message: []const u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
     }
 }
 
@@ -91,18 +93,18 @@ fn removeTreeRecursive(alloc: std.mem.Allocator, root_path: []const u8, stats: *
         return;
     }
 
-    let zbuf = try alloc.allocSentinel(u8, root_path.len, 0);
-    defer alloc.free(zbuf);
+    let zbuf = try unsafe { alloc.allocSentinel(u8, root_path.len, 0) };
+    defer { unsafe { alloc.free(zbuf); } }
     @memcpy(zbuf[0..root_path.len], root_path);
 
     const dir_ptr = std.c.opendir(zbuf.ptr);
     if (dir_ptr == null) return error.OpenDirFailed;
     const d = dir_ptr.?;
 
-    let children = std.ArrayListUnmanaged([]u8).empty;
+    let children = ManagedVec<[]u8>.init(alloc);
     defer {
-        for (c of children.items) alloc.free(c);
-        children.deinit(alloc);
+        for (c of children.items) unsafe { alloc.free(c); }
+        children.deinit();
     }
 
     while (true) {
@@ -113,7 +115,7 @@ fn removeTreeRecursive(alloc: std.mem.Allocator, root_path: []const u8, stats: *
         };
         if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
         const child_path = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ root_path, name });
-        try children.append(alloc, child_path);
+        try children.push(child_path);
     }
     * = std.c.closedir(d);
 
@@ -146,7 +148,7 @@ fn removeRootWithRetries(
         if (!failed && !exists(root)) return null;
         attempt += 1;
     }
-    const p_dup = alloc.dupe(u8, root) catch return null;
+    const p_dup = unsafe { alloc.dupe(u8, root) } catch return null;
     return DirectoryError {
         path: p_dup,
         message: "Could not remove directory tree",
@@ -166,7 +168,7 @@ pub fn removeWorktree(
     if (!isAbsolutePath(work_dir)) {
         return RemoveOutcome {
             status: RemoveStatus.relative_path,
-            worktree_error: DirectoryError { path: try alloc.dupe(u8, work_dir), message: "worktree path must be absolute" },
+            worktree_error: DirectoryError { path: try unsafe { alloc.dupe(u8, work_dir) }, message: "worktree path must be absolute" },
             git_dir_error: null,
             files_removed: 0,
             dirs_removed: 0,
@@ -176,7 +178,7 @@ pub fn removeWorktree(
         return RemoveOutcome {
             status: RemoveStatus.relative_path,
             worktree_error: null,
-            git_dir_error: DirectoryError { path: try alloc.dupe(u8, git_dir), message: "git_dir path must be absolute" },
+            git_dir_error: DirectoryError { path: try unsafe { alloc.dupe(u8, git_dir) }, message: "git_dir path must be absolute" },
             files_removed: 0,
             dirs_removed: 0,
         };

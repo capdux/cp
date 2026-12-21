@@ -6,6 +6,8 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { readFileSync, exists } from "cap:fs";
 import {
     CdpEndpoint,
@@ -718,18 +720,18 @@ pub struct Page {
         _.closed = true;
         if (mf := _.main_frame_ptr) {
             mf.deinit();
-            _.allocator.destroy(mf);
+            unsafe { _.allocator.destroy(mf); }
             _.main_frame_ptr = null;
         }
         if (vp := _.video_ptr) {
             vp.deinit();
-            _.allocator.destroy(vp);
+            unsafe { _.allocator.destroy(vp); }
             _.video_ptr = null;
         }
         _.html_content.deinit(_.allocator);
         _.html_content = .empty;
         for (h of _.history.items) {
-            _.allocator.free(h);
+            unsafe { _.allocator.free(h); }
         }
         _.history.deinit(_.allocator);
         _.history = .empty;
@@ -748,19 +750,19 @@ pub struct Page {
         _.pending_events.deinit(_.allocator);
         _.pending_events = .empty;
         for (rq of _.recorded_requests.items) {
-            _.allocator.destroy(rq);
+            unsafe { _.allocator.destroy(rq); }
         }
         _.recorded_requests.deinit(_.allocator);
         _.recorded_requests = .empty;
         for (rp of _.recorded_responses.items) {
-            _.allocator.destroy(rp);
+            unsafe { _.allocator.destroy(rp); }
         }
         _.recorded_responses.deinit(_.allocator);
         _.recorded_responses = .empty;
         _.frame_contexts.deinit(_.allocator);
         _.frame_contexts = .empty;
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -772,9 +774,9 @@ pub struct Page {
 
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         return duped;
@@ -814,8 +816,8 @@ pub struct Page {
                 };
             };
         } else {
-            const dyn_buf = _.allocator.alloc(u8, params_json.len + 512) catch return PlaywrightError.OutOfMemory;
-            defer _.allocator.free(dyn_buf);
+            const dyn_buf = unsafe { _.allocator.alloc(u8, params_json.len + 512) } catch return PlaywrightError.OutOfMemory;
+            defer { unsafe { _.allocator.free(dyn_buf); } }
             cmd_id = _.endpoint.sendCommand(_.session_id, method, params_json, dyn_buf) catch |e| {
                 return switch (e) {
                     error.NotConnected => PlaywrightError.NotConnected,
@@ -845,38 +847,37 @@ pub struct Page {
     }
 
     static fn unescapeEvalJsonStr(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!PlaywrightError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < raw.len) : (i += 1) {
             if (raw[i] == '\\' && i + 1 < raw.len) {
                 i += 1;
                 const esc = raw[i];
                 switch (esc) {
-                    'n' => out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory,
-                    'r' => out.append(alloc, '\r') catch return PlaywrightError.OutOfMemory,
-                    't' => out.append(alloc, '\t') catch return PlaywrightError.OutOfMemory,
-                    '"' => out.append(alloc, '"') catch return PlaywrightError.OutOfMemory,
-                    '\\' => out.append(alloc, '\\') catch return PlaywrightError.OutOfMemory,
-                    '/' => out.append(alloc, '/') catch return PlaywrightError.OutOfMemory,
+                    'n' => out.appendByte('\n') catch return PlaywrightError.OutOfMemory,
+                    'r' => out.appendByte('\r') catch return PlaywrightError.OutOfMemory,
+                    't' => out.appendByte('\t') catch return PlaywrightError.OutOfMemory,
+                    '"' => out.appendByte('"') catch return PlaywrightError.OutOfMemory,
+                    '\\' => out.appendByte('\\') catch return PlaywrightError.OutOfMemory,
+                    '/' => out.appendByte('/') catch return PlaywrightError.OutOfMemory,
                     'u' => {
                         if (i + 4 < raw.len) {
                             const cp = std.fmt.parseInt(u21, raw[i + 1 .. i + 5], 16) catch 0;
                             let ubuf: [4]u8 = undefined;
                             const ulen = std.unicode.utf8Encode(cp, &ubuf) catch 0;
                             if (ulen > 0) {
-                                out.appendSlice(alloc, ubuf[0..ulen]) catch return PlaywrightError.OutOfMemory;
+                                out.appendSlice(ubuf[0..ulen]) catch return PlaywrightError.OutOfMemory;
                             }
                             i += 4;
                         }
                     },
-                    else => out.append(alloc, esc) catch return PlaywrightError.OutOfMemory,
+                    else => out.appendByte(esc) catch return PlaywrightError.OutOfMemory,
                 }
             } else {
-                out.append(alloc, raw[i]) catch return PlaywrightError.OutOfMemory;
+                out.appendByte(raw[i]) catch return PlaywrightError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        return out.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
 
     static fn extractEvalString(alloc: std.mem.Allocator, res: []const u8): ([]u8)!PlaywrightError {
@@ -885,7 +886,7 @@ pub struct Page {
                 return Page.unescapeEvalJsonStr(alloc, val);
             }
         }
-        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "") } catch return PlaywrightError.OutOfMemory;
     }
 
     static fn extractEvalBool(res: []const u8, default_val: bool): bool {
@@ -1122,26 +1123,26 @@ pub struct Page {
     }
 
     static fn unescapeBindingPayload(alloc: std.mem.Allocator, raw: []const u8): []u8 {
-        let out: std.ArrayList(u8) = .empty;
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < raw.len) : (i += 1) {
             if (raw[i] == '\\' && i + 1 < raw.len) {
                 i += 1;
                 const c = raw[i];
                 if (c == 'n') {
-                    out.append(alloc, '\n') catch break;
+                    out.appendByte('\n') catch break;
                 } else if (c == 'r') {
-                    out.append(alloc, '\r') catch break;
+                    out.appendByte('\r') catch break;
                 } else if (c == 't') {
-                    out.append(alloc, '\t') catch break;
+                    out.appendByte('\t') catch break;
                 } else {
-                    out.append(alloc, c) catch break;
+                    out.appendByte(c) catch break;
                 }
             } else {
-                out.append(alloc, raw[i]) catch break;
+                out.appendByte(raw[i]) catch break;
             }
         }
-        return out.toOwnedSlice(alloc) catch "";
+        return out.toOwnedSlice() catch "";
     }
 
     static fn onCdpRuntimeBindingCalled(ctx: usize, ev: CdpEvent) {
@@ -1152,7 +1153,7 @@ pub struct Page {
         const raw_payload = CdpFrameScanner.extractTopLevelField(ev.params_json, "payload", true) orelse "";
         const alloc = self.allocator;
         const unesc = Page.unescapeBindingPayload(alloc, raw_payload);
-        defer if (unesc.len > 0) alloc.free(unesc);
+        defer if (unesc.len > 0) unsafe { alloc.free(unesc); }
 
         // Check if payload is wrapped Promise envelope: {"seq":N,"args":[...]}
         let seq_str: []const u8 = "";
@@ -1184,8 +1185,8 @@ pub struct Page {
             pbuf.appendSlice(alloc, "{\"expression\":\"") catch return;
             Page.appendJsonEscapedStr(alloc, &pbuf, js_buf.items);
             pbuf.appendSlice(alloc, "\",\"returnByValue\":true}") catch return;
-            const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
-            defer alloc.free(fbuf);
+            const fbuf = unsafe { alloc.alloc(u8, pbuf.items.len + 256) } catch return;
+            defer { unsafe { alloc.free(fbuf); } }
             const _c = self.endpoint.sendCommand(self.session_id, "Runtime.evaluate", pbuf.items, fbuf) catch 0;
             * = _c;
         }
@@ -1265,7 +1266,7 @@ pub struct Page {
                         _.setContent(rt.fulfill_body) catch {};
                     }
                     let fulfilled_req_ptr: (*Request)? = null;
-                    const freq_opt = _.allocator.create(Request) catch null;
+                    const freq_opt = unsafe { _.allocator.create(Request) } catch null;
                     if (freq_opt != null) {
                         let rq = freq_opt.?;
                         rq.* = Request{
@@ -1279,7 +1280,7 @@ pub struct Page {
                             },
                         };
                         _.recorded_requests.append(_.allocator, rq) catch {
-                            _.allocator.destroy(rq);
+                            unsafe { _.allocator.destroy(rq); }
                         };
                         if (_.recorded_requests.items.len > 0) {
                             fulfilled_req_ptr = _.recorded_requests.items[_.recorded_requests.items.len - 1];
@@ -1366,9 +1367,9 @@ pub struct Page {
             };
         }
 
-        const duped = _.allocator.dupe(u8, final_url) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, final_url) } catch return PlaywrightError.OutOfMemory;
         _.history.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         _.history_idx = _.history.items.len - 1;
@@ -1388,7 +1389,7 @@ pub struct Page {
             matched_req = _.recorded_requests.items[_.recorded_requests.items.len - 1];
         }
         if (matched_req == null) {
-            const nrq_opt = _.allocator.create(Request) catch null;
+            const nrq_opt = unsafe { _.allocator.create(Request) } catch null;
             if (nrq_opt != null) {
                 let rq = nrq_opt.?;
                 const u_s = _.intern(final_url) catch _.cachedUrl();
@@ -1399,7 +1400,7 @@ pub struct Page {
                     is_navigation_request: true,
                 };
                 _.recorded_requests.append(_.allocator, rq) catch {
-                    _.allocator.destroy(rq);
+                    unsafe { _.allocator.destroy(rq); }
                 };
                 if (_.recorded_requests.items.len > 0) {
                     matched_req = _.recorded_requests.items[_.recorded_requests.items.len - 1];
@@ -1418,12 +1419,12 @@ pub struct Page {
         };
 
         if (matched_resp == null) {
-            const nrp_opt = _.allocator.create(Response) catch null;
+            const nrp_opt = unsafe { _.allocator.create(Response) } catch null;
             if (nrp_opt != null) {
                 let rp = nrp_opt.?;
                 rp.* = out_resp;
                 _.recorded_responses.append(_.allocator, rp) catch {
-                    _.allocator.destroy(rp);
+                    unsafe { _.allocator.destroy(rp); }
                 };
                 if (_.recorded_responses.items.len > 0) {
                     matched_resp = _.recorded_responses.items[_.recorded_responses.items.len - 1];
@@ -1446,7 +1447,7 @@ pub struct Page {
                             const is_b64 = if (bf := CdpFrameScanner.extractTopLevelField(rb_res, "base64Encoded", false)) std.mem.eql(u8, bf, "true") else false;
                             if (is_b64 && raw_b.len > 0) {
                                 if (dec_len := std.base64.standard.Decoder.calcSizeForSlice(raw_b) catch null) {
-                                    if (dec_buf := _.allocator.alloc(u8, dec_len) catch null) {
+                                    if (dec_buf := unsafe { _.allocator.alloc(u8, dec_len) } catch null) {
                                         let dec_ok = true;
                                         std.base64.standard.Decoder.decode(dec_buf, raw_b) catch {
                                             dec_ok = false;
@@ -1455,7 +1456,7 @@ pub struct Page {
                                             _.owned_strings.append(_.allocator, dec_buf) catch {};
                                             out_body = dec_buf;
                                         } else {
-                                            _.allocator.free(dec_buf);
+                                            unsafe { _.allocator.free(dec_buf); }
                                         }
                                     }
                                 }
@@ -1682,8 +1683,8 @@ pub struct Page {
             ) catch return PlaywrightError.BufferTooSmall;
             return _.sendCdp(req.method, req.params_json);
         }
-        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
-        defer _.allocator.free(dyn_params);
+        const dyn_params = unsafe { _.allocator.alloc(u8, expression.len * 6 + 256) } catch return PlaywrightError.OutOfMemory;
+        defer { unsafe { _.allocator.free(dyn_params); } }
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -1711,17 +1712,16 @@ pub struct Page {
             || std.mem.startsWith(u8, trimmed, "function (")
             || std.mem.startsWith(u8, trimmed, "async function(")
             || std.mem.startsWith(u8, trimmed, "async function (");
-        let wrapped_buf: std.ArrayList(u8) = .empty;
-        defer wrapped_buf.deinit(_.allocator);
+        let wrapped_buf = OwnedBytes.init(_.allocator);
         let eval_expr: []const u8 = expression;
         if (is_fn_expr) {
-            wrapped_buf.appendSlice(_.allocator, "(() => { const __fn = (") catch return PlaywrightError.OutOfMemory;
-            wrapped_buf.appendSlice(_.allocator, expression) catch return PlaywrightError.OutOfMemory;
-            wrapped_buf.appendSlice(_.allocator, "); return typeof __fn === 'function' ? __fn() : __fn; })()") catch return PlaywrightError.OutOfMemory;
+            wrapped_buf.appendSlice("(() => { const __fn = (") catch return PlaywrightError.OutOfMemory;
+            wrapped_buf.appendSlice(expression) catch return PlaywrightError.OutOfMemory;
+            wrapped_buf.appendSlice("); return typeof __fn === 'function' ? __fn() : __fn; })()") catch return PlaywrightError.OutOfMemory;
             eval_expr = wrapped_buf.items;
         }
-        const dyn_params = _.allocator.alloc(u8, eval_expr.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
-        defer _.allocator.free(dyn_params);
+        const dyn_params = unsafe { _.allocator.alloc(u8, eval_expr.len * 6 + 256) } catch return PlaywrightError.OutOfMemory;
+        defer { unsafe { _.allocator.free(dyn_params); } }
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -1757,13 +1757,12 @@ pub struct Page {
         if (oid.len == 0) {
             const prim_raw = handle.primitiveJson();
             const prim_expr = if (prim_raw.len > 0) prim_raw else "undefined";
-            let expr_buf: std.ArrayList(u8) = .empty;
-            defer expr_buf.deinit(_.allocator);
-            expr_buf.appendSlice(_.allocator, "(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(_.allocator, prim_expr) catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(_.allocator, "); const __fn = (") catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(_.allocator, expression) catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(_.allocator, "); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
+            let expr_buf = OwnedBytes.init(_.allocator);
+            expr_buf.appendSlice("(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(prim_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice("); const __fn = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(expression) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice("); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
 
             pbuf.appendSlice(_.allocator, "{\"expression\":\"") catch return PlaywrightError.OutOfMemory;
             Page.appendJsonEscapedStr(_.allocator, &pbuf, expr_buf.items);
@@ -1829,20 +1828,20 @@ pub struct Page {
                 return Page.unescapeEvalJsonStr(alloc, val);
             }
             if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
-                return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, raw_val) } catch return PlaywrightError.OutOfMemory;
             }
             if (st := CdpFrameScanner.extractTopLevelField(result_obj, "subtype", true)) {
                 if (std.mem.eql(u8, st, "null")) {
-                    return alloc.dupe(u8, "null") catch return PlaywrightError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, "null") } catch return PlaywrightError.OutOfMemory;
                 }
             }
             if (tp := CdpFrameScanner.extractTopLevelField(result_obj, "type", true)) {
                 if (std.mem.eql(u8, tp, "undefined")) {
-                    return alloc.dupe(u8, "undefined") catch return PlaywrightError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, "undefined") } catch return PlaywrightError.OutOfMemory;
                 }
             }
         }
-        return alloc.dupe(u8, res) catch return PlaywrightError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, res) } catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn evaluateWithHandles(*_, alloc: std.mem.Allocator, expression: []const u8, handles: []const JSHandle): ([]u8)!PlaywrightError {
@@ -1912,13 +1911,12 @@ pub struct Page {
     pub fn evaluateWithJsonArg(*_, alloc: std.mem.Allocator, expression: []const u8, json_arg: []const u8): ([]u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         _.ensurePageEventListeners();
-        let js_buf: std.ArrayList(u8) = .empty;
-        defer js_buf.deinit(alloc);
-        js_buf.appendSlice(alloc, "(async () => { const __arg = ") catch return PlaywrightError.OutOfMemory;
-        js_buf.appendSlice(alloc, if (json_arg.len > 0) json_arg else "undefined") catch return PlaywrightError.OutOfMemory;
-        js_buf.appendSlice(alloc, "; const __fn = (") catch return PlaywrightError.OutOfMemory;
-        js_buf.appendSlice(alloc, expression) catch return PlaywrightError.OutOfMemory;
-        js_buf.appendSlice(alloc, "); const __v = await (typeof __fn === 'function' ? __fn(__arg) : __fn); return typeof __v === 'string' ? __v : JSON.stringify(__v); })()") catch return PlaywrightError.OutOfMemory;
+        let js_buf = OwnedBytes.init(alloc);
+        js_buf.appendSlice("(async () => { const __arg = ") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(if (json_arg.len > 0) json_arg else "undefined") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice("; const __fn = (") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(expression) catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice("); const __v = await (typeof __fn === 'function' ? __fn(__arg) : __fn); return typeof __v === 'string' ? __v : JSON.stringify(__v); })()") catch return PlaywrightError.OutOfMemory;
         const raw = _.evaluate(js_buf.items)?;
         return Page.extractEvalValue(alloc, raw);
     }
@@ -1931,9 +1929,9 @@ pub struct Page {
         const props = arr_handle.getProperties(alloc)?;
         defer {
             for (p of props) {
-                alloc.free(p.name);
+                unsafe { alloc.free(p.name); }
             }
-            alloc.free(props);
+            unsafe { alloc.free(props); }
         }
         let out: std.ArrayList(ElementHandle) = .empty;
         errdefer out.deinit(alloc);
@@ -2658,19 +2656,19 @@ pub struct Page {
     }
 
     pub fn recordRequest(*_, req: Request): void!PlaywrightError {
-        let rq = _.allocator.create(Request) catch return PlaywrightError.OutOfMemory;
+        let rq = unsafe { _.allocator.create(Request) } catch return PlaywrightError.OutOfMemory;
         rq.* = req;
         _.recorded_requests.append(_.allocator, rq) catch {
-            _.allocator.destroy(rq);
+            unsafe { _.allocator.destroy(rq); }
             return PlaywrightError.OutOfMemory;
         };
     }
 
     pub fn recordResponse(*_, resp: Response): void!PlaywrightError {
-        let rp = _.allocator.create(Response) catch return PlaywrightError.OutOfMemory;
+        let rp = unsafe { _.allocator.create(Response) } catch return PlaywrightError.OutOfMemory;
         rp.* = resp;
         _.recorded_responses.append(_.allocator, rp) catch {
-            _.allocator.destroy(rp);
+            unsafe { _.allocator.destroy(rp); }
             return PlaywrightError.OutOfMemory;
         };
     }
@@ -2870,7 +2868,7 @@ pub struct Page {
         const t_s = page_ptr.intern(rtype) catch return;
         const id_s = page_ptr.intern(req_id) catch "";
         const fid_s = page_ptr.intern(frame_id) catch "";
-        let rq = page_ptr.allocator.create(Request) catch return;
+        let rq = unsafe { page_ptr.allocator.create(Request) } catch return;
         rq.* = Request{
             url: u_s,
             method: m_s,
@@ -2892,7 +2890,7 @@ pub struct Page {
             }
         }
         page_ptr.recorded_requests.append(page_ptr.allocator, rq) catch {
-            page_ptr.allocator.destroy(rq);
+            unsafe { page_ptr.allocator.destroy(rq); }
             return;
         };
         page_ptr.inflight_requests += 1;
@@ -2935,7 +2933,7 @@ pub struct Page {
             const h_s = page_ptr.intern(hdrs) catch return;
             const matched_req = page_ptr.findRecordedRequest(req_id, resp_url);
 
-            let rp = page_ptr.allocator.create(Response) catch return;
+            let rp = unsafe { page_ptr.allocator.create(Response) } catch return;
             rp.* = Response{
                 url: u_s,
                 status: status_code,
@@ -2945,7 +2943,7 @@ pub struct Page {
                 request_ptr: matched_req,
             };
             page_ptr.recorded_responses.append(page_ptr.allocator, rp) catch {
-                page_ptr.allocator.destroy(rp);
+                unsafe { page_ptr.allocator.destroy(rp); }
                 return;
             };
             if (rq := matched_req) {
@@ -3225,8 +3223,8 @@ pub struct Page {
             pbuf.appendSlice(alloc, "{\"requestId\":\"") catch return;
             Page.appendJsonEscapedStr(alloc, &pbuf, req_id);
             pbuf.appendSlice(alloc, "\",\"errorReason\":\"Failed\"}") catch return;
-            const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
-            defer alloc.free(fbuf);
+            const fbuf = unsafe { alloc.alloc(u8, pbuf.items.len + 256) } catch return;
+            defer { unsafe { alloc.free(fbuf); } }
             const _c1 = page_ptr.endpoint.sendCommand(target_sid, "Fetch.failRequest", pbuf.items, fbuf) catch 0;
             * = _c1;
         } else if (handled && rt.action == RouteAction.Fulfilled) {
@@ -3247,8 +3245,8 @@ pub struct Page {
 
             if (rt.fulfill_body.len > 0) {
                 const b64_len = std.base64.standard.Encoder.calcSize(rt.fulfill_body.len);
-                const b64_buf = alloc.alloc(u8, b64_len) catch return;
-                defer alloc.free(b64_buf);
+                const b64_buf = unsafe { alloc.alloc(u8, b64_len) } catch return;
+                defer { unsafe { alloc.free(b64_buf); } }
                 const encoded = std.base64.standard.Encoder.encode(b64_buf, rt.fulfill_body);
                 pbuf.appendSlice(alloc, ",\"body\":\"") catch return;
                 pbuf.appendSlice(alloc, encoded) catch return;
@@ -3258,8 +3256,8 @@ pub struct Page {
             }
             pbuf.append(alloc, '}') catch return;
 
-            const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
-            defer alloc.free(fbuf);
+            const fbuf = unsafe { alloc.alloc(u8, pbuf.items.len + 256) } catch return;
+            defer { unsafe { alloc.free(fbuf); } }
             const _c2 = page_ptr.endpoint.sendCommand(target_sid, "Fetch.fulfillRequest", pbuf.items, fbuf) catch 0;
             * = _c2;
         } else {
@@ -3288,8 +3286,8 @@ pub struct Page {
                 }
                 if (rt.override_post_data.len > 0) {
                     const b64_len = std.base64.standard.Encoder.calcSize(rt.override_post_data.len);
-                    const b64_buf = alloc.alloc(u8, b64_len) catch return;
-                    defer alloc.free(b64_buf);
+                    const b64_buf = unsafe { alloc.alloc(u8, b64_len) } catch return;
+                    defer { unsafe { alloc.free(b64_buf); } }
                     const encoded = std.base64.standard.Encoder.encode(b64_buf, rt.override_post_data);
                     pbuf.appendSlice(alloc, ",\"postData\":\"") catch return;
                     pbuf.appendSlice(alloc, encoded) catch return;
@@ -3298,8 +3296,8 @@ pub struct Page {
             }
             pbuf.append(alloc, '}') catch return;
 
-            const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
-            defer alloc.free(fbuf);
+            const fbuf = unsafe { alloc.alloc(u8, pbuf.items.len + 256) } catch return;
+            defer { unsafe { alloc.free(fbuf); } }
             const _c3 = page_ptr.endpoint.sendCommand(target_sid, "Fetch.continueRequest", pbuf.items, fbuf) catch 0;
             * = _c3;
         }
@@ -3636,8 +3634,7 @@ pub struct Page {
     }
 
     static fn syncFrameTreeNode(page_ptr: *Page, parent: *Frame, node_json: []const u8) {
-        let active_ids: std.ArrayList([]const u8) = .empty;
-        defer active_ids.deinit(parent.allocator);
+        let active_ids = ManagedVec<[]const u8>.init(parent.allocator);
 
         if (children_arr := CdpFrameScanner.extractTopLevelField(node_json, "childFrames", false)) {
             if (children_arr.len >= 2 && children_arr[0] == '[') {
@@ -3679,7 +3676,7 @@ pub struct Page {
                         const fname = CdpFrameScanner.extractTopLevelField(frame_obj, "name", true) orelse "";
                         const furl = CdpFrameScanner.extractTopLevelField(frame_obj, "url", true) orelse "about:blank";
                         if (fid.len > 0) {
-                            active_ids.append(parent.allocator, fid) catch {};
+                            active_ids.push(fid) catch {};
                             const cached_cid = page_ptr.lookupFrameContextId(fid);
                             if (existing := parent.findById(fid)) {
                                 if (fname.len > 0) {
@@ -3746,7 +3743,7 @@ pub struct Page {
         if (mf := _.main_frame_ptr) {
             return mf;
         }
-        let mf = _.allocator.create(Frame) catch return PlaywrightError.OutOfMemory;
+        let mf = unsafe { _.allocator.create(Frame) } catch return PlaywrightError.OutOfMemory;
         mf.* = Frame.init(_.allocator, _.endpoint, _.session_id, _.target_id, "", _.cachedUrl(), null);
         mf.default_timeout_ms = _.default_timeout_ms;
         mf.page_handle = unsafe { @intFromPtr(_) };
@@ -3812,7 +3809,7 @@ pub struct Page {
         if (vp := _.video_ptr) {
             return vp;
         }
-        let vp = _.allocator.create(Video) catch return PlaywrightError.OutOfMemory;
+        let vp = unsafe { _.allocator.create(Video) } catch return PlaywrightError.OutOfMemory;
         vp.* = Video.init(_.allocator, _.endpoint, _.session_id, "");
         _.video_ptr = vp;
         return vp;

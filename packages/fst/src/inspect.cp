@@ -1,5 +1,7 @@
 // FST structural introspection, Graphviz DOT export, integrity verification, and key-extremum queries.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { FstError } from "./error.cp";
 import { CompiledAddr, EMPTY_ADDRESS, NONE_ADDRESS, Output } from "./types.cp";
 import { Node, StateKind, TRANS_INDEX_THRESHOLD } from "./node.cp";
@@ -56,10 +58,9 @@ pub fn computeStats(fst: RawFst, alloc: std.mem.Allocator): !FstStats {
 
     let visited: std.AutoHashMapUnmanaged(CompiledAddr, void) = .empty;
     defer visited.deinit(alloc);
-    let stack: std.ArrayListUnmanaged(VisitEntry) = .empty;
-    defer stack.deinit(alloc);
+    let stack = ManagedVec<VisitEntry>.init(alloc);
 
-    try stack.append(alloc, VisitEntry { addr: fst.rootAddr(), depth: 0 });
+    try stack.push(VisitEntry { addr: fst.rootAddr(), depth: 0 });
     while (stack.items.len > 0) {
         const cur = stack.pop().?;
         if (cur.depth > stats.max_depth) stats.max_depth = cur.depth;
@@ -85,7 +86,7 @@ pub fn computeStats(fst: RawFst, alloc: std.mem.Allocator): !FstStats {
         }
         for (i of 0..n.len()) {
             const target = n.transitionAddr(i);
-            try stack.append(alloc, VisitEntry { addr: target, depth: cur.depth + 1 });
+            try stack.push(VisitEntry { addr: target, depth: cur.depth + 1 });
         }
     }
     return stats;
@@ -94,45 +95,42 @@ pub fn computeStats(fst: RawFst, alloc: std.mem.Allocator): !FstStats {
 /// Returns the lexicographically smallest key in `fst` in O(depth) time (no full scan).
 pub fn minKey(fst: RawFst, alloc: std.mem.Allocator): !([]u8)? {
     if (fst.isEmpty()) return null;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let cur = fst.root();
     while (!cur.isFinal()) {
         if (cur.len() == 0) break;
         const t = cur.transition(0);
-        try out.append(alloc, t.inp);
+        try out.appendByte(t.inp);
         cur = fst.node(t.addr);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Returns the lexicographically largest key in `fst` in O(depth) time (no full scan).
 pub fn maxKey(fst: RawFst, alloc: std.mem.Allocator): !([]u8)? {
     if (fst.isEmpty()) return null;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let cur = fst.root();
     while (cur.len() > 0) {
         const t = cur.transition(cur.len() - 1);
-        try out.append(alloc, t.inp);
+        try out.appendByte(t.inp);
         cur = fst.node(t.addr);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Computes the longest common prefix shared by EVERY key in `fst` in O(prefix_len) time.
 pub fn longestCommonPrefix(fst: RawFst, alloc: std.mem.Allocator): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    if (fst.isEmpty()) return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    if (fst.isEmpty()) return try out.toOwnedSlice();
 
     let cur = fst.root();
     while (!cur.isFinal() && cur.len() == 1) {
         const t = cur.transition(0);
-        try out.append(alloc, t.inp);
+        try out.appendByte(t.inp);
         cur = fst.node(t.addr);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Counts keys in `fst` that start with `prefix` by descending to the prefix node in O(prefix.len)
@@ -175,10 +173,9 @@ pub fn validateIntegrity(fst: RawFst, alloc: std.mem.Allocator): !void {
 
     let visited: std.AutoHashMapUnmanaged(CompiledAddr, void) = .empty;
     defer visited.deinit(alloc);
-    let stack: std.ArrayListUnmanaged(CompiledAddr) = .empty;
-    defer stack.deinit(alloc);
+    let stack = ManagedVec<CompiledAddr>.init(alloc);
 
-    try stack.append(alloc, fst.rootAddr());
+    try stack.push(fst.rootAddr());
     while (stack.items.len > 0) {
         const a = stack.pop().?;
         if (a == EMPTY_ADDRESS) continue;
@@ -193,7 +190,7 @@ pub fn validateIntegrity(fst: RawFst, alloc: std.mem.Allocator): !void {
             if (i > 0 && t.inp <= prev_inp) return FstError.FormatInvalid;
             prev_inp = t.inp;
             if (t.addr != EMPTY_ADDRESS && t.addr >= a) return FstError.FormatInvalid;
-            try stack.append(alloc, t.addr);
+            try stack.push(t.addr);
         }
     }
 

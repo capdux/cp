@@ -2,6 +2,8 @@
 // Ported from crates.io/dialoguer@0.12.1 (src/{history,paging,completion,validate,edit}.rs)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, startsWith, strEq } from "cap:ascii";
 import { Term, TermSize } from "./term.cp";
 import { PagingInfo } from "./theme.cp";
@@ -29,7 +31,7 @@ pub struct BasicHistory {
 
     pub fn deinit(*_) {
         for (i of 0.._.entries.items.len) {
-            _.alloc.free(_.entries.items[i]);
+            unsafe { _.alloc.free(_.entries.items[i]); }
         }
         _.entries.deinit(_.alloc);
     }
@@ -61,21 +63,21 @@ pub struct BasicHistory {
             while (i < _.entries.items.len) {
                 if (strEq(_.entries.items[i], val)) {
                     const removed = _.entries.orderedRemove(i);
-                    _.alloc.free(removed);
+                    unsafe { _.alloc.free(removed); }
                 } else {
                     i += 1;
                 }
             }
         }
 
-        const owned = try _.alloc.dupe(u8, val);
-        errdefer _.alloc.free(owned);
+        const owned = try unsafe { _.alloc.dupe(u8, val) };
+        errdefer { unsafe { _.alloc.free(owned); } }
         try _.entries.insert(_.alloc, 0, owned);
 
         if (limit := _.max_entries) {
             while (_.entries.items.len > limit) {
                 if (tail := _.entries.pop()) {
-                    _.alloc.free(tail);
+                    unsafe { _.alloc.free(tail); }
                 }
             }
         }
@@ -91,7 +93,7 @@ pub struct BasicHistory {
 
     pub fn clear(*_) {
         for (i of 0.._.entries.items.len) {
-            _.alloc.free(_.entries.items[i]);
+            unsafe { _.alloc.free(_.entries.items[i]); }
         }
         _.entries.clearRetainingCapacity();
     }
@@ -438,7 +440,7 @@ pub struct Editor {
     pub fn edit(alloc: std.mem.Allocator, initial: []const u8): !([]u8)? {
         const pid = std.c.getpid();
         const tmp_path = try std.fmt.allocPrintSentinel(alloc, "/tmp/edit-{d}{s}", .{ pid, _.file_extension }, 0);
-        defer alloc.free(tmp_path);
+        defer { unsafe { alloc.free(tmp_path); } }
 
         // Write initial content via POSIX open/write/close
         const wfd = std.c.open(tmp_path.ptr, std.c.O{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(std.c.mode_t, 0o600));
@@ -458,7 +460,7 @@ pub struct Editor {
 
         // Invoke editor via POSIX shell command
         const cmd_line = try std.fmt.allocPrintSentinel(alloc, "{s} '{s}'", .{ _.editor_cmd, tmp_path }, 0);
-        defer alloc.free(cmd_line);
+        defer { unsafe { alloc.free(cmd_line); } }
         const rc = std.c.system(cmd_line.ptr);
         if (rc != 0) return error.EditorFailed;
 
@@ -467,19 +469,18 @@ pub struct Editor {
         if (rfd < 0) return error.IoError;
         defer * = std.c.close(rfd);
 
-        let raw_buf = std.ArrayList(u8).empty;
-        errdefer raw_buf.deinit(alloc);
+        let raw_buf = OwnedBytes.init(alloc);
         let chunk: [4096]u8 = undefined;
         while (true) {
             const n = std.c.read(rfd, &chunk, chunk.len);
             if (n < 0) return error.IoError;
             if (n == 0) break;
             const got: usize = @intCast(n);
-            try raw_buf.appendSlice(alloc, chunk[0..got]);
+            try raw_buf.appendSlice(chunk[0..got]);
         }
 
         if (_.require_save_flag && strEq(raw_buf.items, initial)) {
-            raw_buf.deinit(alloc);
+            raw_buf.deinit();
             return null;
         }
 
@@ -487,7 +488,7 @@ pub struct Editor {
             const trimmed = trimTrailingNewlines(raw_buf.items);
             raw_buf.shrinkRetainingCapacity(trimmed.len);
         }
-        return try raw_buf.toOwnedSlice(alloc);
+        return try raw_buf.toOwnedSlice();
     }
 
     /// Deterministic offline helper for unit-testing editor behavior without spawning a subprocess.
@@ -505,7 +506,7 @@ pub struct Editor {
             source = rep;
         }
         const result_slice = if (_.trim_newlines_flag) trimTrailingNewlines(source) else source;
-        return try alloc.dupe(u8, result_slice);
+        return try unsafe { alloc.dupe(u8, result_slice) };
     }
 }
 
@@ -523,7 +524,7 @@ pub fn splitShellWords(alloc: std.mem.Allocator, input: []const u8): !std.ArrayL
     let out = std.ArrayList([]u8).empty;
     errdefer {
         for (i of 0..out.items.len) {
-            alloc.free(out.items[i]);
+            unsafe { alloc.free(out.items[i]); }
         }
         out.deinit(alloc);
     }

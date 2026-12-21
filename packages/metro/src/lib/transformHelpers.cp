@@ -4,6 +4,8 @@
 //   - src/lib/transformHelpers.js
 //   - src/lib/createWebsocketServer.js
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { sha1Raw } from "cap:crypto";
 import { JsTransformerConfig } from "../../../metro-transform-worker/src/index.cp";
@@ -217,7 +219,7 @@ pub struct WsFrame {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.payload.len > 0) {
-            allocator.free(_.payload);
+            unsafe { allocator.free(_.payload); }
             _.payload = &.{};
         }
     }
@@ -227,11 +229,11 @@ pub struct WsFrame {
 pub fn computeWebSocketAcceptKey(allocator: std.mem.Allocator, client_key: []const u8): ![]u8 {
     const trimmed = std.mem.trim(u8, client_key, " \t\r\n");
     const combined = try std.fmt.allocPrint(allocator, "{s}{s}", .{ trimmed, WS_GUID });
-    defer allocator.free(combined);
+    defer { unsafe { allocator.free(combined); } }
     let digest: [20]u8 = std.mem.zeroes([20]u8);
     sha1Raw(&digest, combined);
     const enc = std.base64.standard.Encoder;
-    let out = try allocator.alloc(u8, enc.calcSize(digest.len));
+    let out = try unsafe { allocator.alloc(u8, enc.calcSize(digest.len)) };
     * = enc.encode(out, &digest);
     return out;
 }
@@ -239,7 +241,7 @@ pub fn computeWebSocketAcceptKey(allocator: std.mem.Allocator, client_key: []con
 /// Build an HTTP 101 Switching Protocols response for a WebSocket upgrade request.
 pub fn buildWebSocketHandshakeResponse(allocator: std.mem.Allocator, client_key: []const u8): ![]u8 {
     const accept = try computeWebSocketAcceptKey(allocator, client_key);
-    defer allocator.free(accept);
+    defer { unsafe { allocator.free(accept); } }
     return try std.fmt.allocPrint(
         allocator,
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {s}\r\n\r\n",
@@ -249,31 +251,30 @@ pub fn buildWebSocketHandshakeResponse(allocator: std.mem.Allocator, client_key:
 
 /// Encode a server-to-client (unmasked) WebSocket frame.
 pub fn encodeWebSocketFrame(allocator: std.mem.Allocator, opcode: WsOpcode, payload: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const first_byte: u8 = 0x80 | @as(u8, @intFromEnum(opcode));
-    try out.append(allocator, first_byte);
+    try out.appendByte(first_byte);
 
     if (payload.len < 126) {
-        try out.append(allocator, @as(u8, @intCast(payload.len)));
+        try out.appendByte(@as(u8, @intCast(payload.len)));
     } else if (payload.len <= 65535) {
-        try out.append(allocator, 126);
-        try out.append(allocator, @as(u8, @intCast((payload.len >> 8) & 0xFF)));
-        try out.append(allocator, @as(u8, @intCast(payload.len & 0xFF)));
+        try out.appendByte(126);
+        try out.appendByte(@as(u8, @intCast((payload.len >> 8) & 0xFF)));
+        try out.appendByte(@as(u8, @intCast(payload.len & 0xFF)));
     } else {
-        try out.append(allocator, 127);
+        try out.appendByte(127);
         const len64: u64 = @intCast(payload.len);
         let shift: u6 = 56;
         let b_idx: usize = 0;
         while (b_idx < 8) : (b_idx += 1) {
-            try out.append(allocator, @as(u8, @truncate((len64 >> shift) & 0xFF)));
+            try out.appendByte(@as(u8, @truncate((len64 >> shift) & 0xFF)));
             if (shift >= 8) { shift -= 8; }
         }
     }
 
-    try out.appendSlice(allocator, payload);
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice(payload);
+    return try out.toOwnedSlice();
 }
 
 /// Decode a single WebSocket frame (masked or unmasked).
@@ -323,7 +324,7 @@ pub fn decodeWebSocketFrame(allocator: std.mem.Allocator, raw: []const u8): !WsF
         return MetroError.BadRequest;
     }
 
-    let payload = try allocator.alloc(u8, payload_len);
+    let payload = try unsafe { allocator.alloc(u8, payload_len) };
     let i: usize = 0;
     while (i < payload_len) : (i += 1) {
         payload[i] = if (masked) raw[off + i] ^ mask_key[i % 4] else raw[off + i];

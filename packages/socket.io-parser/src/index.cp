@@ -1,6 +1,8 @@
 // Source: npm/socket.io-parser@4.2.7 (https://github.com/socketio/socket.io, MIT) | Upstream LOC: 488 -> CP LOC: 477 (97.7%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const protocol: u8 = 5;
 pub const RESERVED_EVENTS: [6][]const u8 = .{ "connect", "connect_error", "disconnect", "disconnecting", "newListener", "removeListener" };
 
@@ -51,11 +53,11 @@ pub const PayloadValue = union(enum) {
 
     pub fn deinitOwned(allocator: std.mem.Allocator) {
         switch (_) {
-            .str => |s| allocator.free(s),
-            .array => |arr| { for (item of arr) item.deinitOwned(allocator); allocator.free(arr); },
+            .str => |s| unsafe { allocator.free(s) },
+            .array => |arr| { for (item of arr) item.deinitOwned(allocator); unsafe { allocator.free(arr); } },
             .object => |entries| {
-                for (e of entries) { allocator.free(e.key); e.value.deinitOwned(allocator); }
-                allocator.free(entries);
+                for (e of entries) { unsafe { allocator.free(e.key); } e.value.deinitOwned(allocator); }
+                unsafe { allocator.free(entries); }
             },
             else => {},
         }
@@ -74,21 +76,21 @@ fn writeJsonValue(allocator: std.mem.Allocator, out: *std.ArrayList(u8), val: Pa
         .null_val => try out.appendSlice(allocator, "null"),
         .boolean => |b| try out.appendSlice(allocator, if (b) "true" else "false"),
         .int => |n| {
-            let s = try std.fmt.allocPrint(allocator, "{d}", .{n}); defer allocator.free(s);
+            let s = try std.fmt.allocPrint(allocator, "{d}", .{n}); defer unsafe { allocator.free(s); }
             try out.appendSlice(allocator, s);
         },
         .float => |f| {
-            let s = if (std.math.isNan(f) || std.math.isInf(f)) try allocator.dupe(u8, "null") else try std.fmt.allocPrint(allocator, "{d}", .{f});
-            defer allocator.free(s);
+            let s = if (std.math.isNan(f) || std.math.isInf(f)) try unsafe { allocator.dupe(u8, "null") } else try std.fmt.allocPrint(allocator, "{d}", .{f});
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .str => |s| {
-            let j = try std.json.Stringify.valueAlloc(allocator, s, .{}); defer allocator.free(j);
+            let j = try std.json.Stringify.valueAlloc(allocator, s, .{}); defer unsafe { allocator.free(j); }
             try out.appendSlice(allocator, j);
         },
         .binary => try out.appendSlice(allocator, "{}"),
         .placeholder => |num| {
-            let s = try std.fmt.allocPrint(allocator, "{{\"_placeholder\":true,\"num\":{d}}}", .{num}); defer allocator.free(s);
+            let s = try std.fmt.allocPrint(allocator, "{{\"_placeholder\":true,\"num\":{d}}}", .{num}); defer unsafe { allocator.free(s); }
             try out.appendSlice(allocator, s);
         },
         .array => |arr| {
@@ -106,7 +108,7 @@ fn writeJsonValue(allocator: std.mem.Allocator, out: *std.ArrayList(u8), val: Pa
             let i: usize = 0;
             while (i < entries.len) {
                 if (i > 0) try out.append(allocator, ',');
-                let k = try std.json.Stringify.valueAlloc(allocator, entries[i].key, .{}); defer allocator.free(k);
+                let k = try std.json.Stringify.valueAlloc(allocator, entries[i].key, .{}); defer unsafe { allocator.free(k); }
                 try out.appendSlice(allocator, k);
                 try out.append(allocator, ':');
                 try writeJsonValue(allocator, out, entries[i].value);
@@ -140,7 +142,7 @@ pub struct DeconstructedPacket {
     pub allocator: std.mem.Allocator,
     pub packet: Packet,
     pub buffers: [][]const u8,
-    pub fn deinit(*_) { _.allocator.free(_.buffers); }
+    pub fn deinit(*_) { unsafe { _.allocator.free(_.buffers); } }
 }
 
 fn deconstructValue(allocator: std.mem.Allocator, data: PayloadValue, buffers: *std.ArrayList([]const u8)): !PayloadValue {
@@ -151,21 +153,21 @@ fn deconstructValue(allocator: std.mem.Allocator, data: PayloadValue, buffers: *
             return PayloadValue{ .placeholder = num };
         },
         .array => |arr| {
-            let out = try allocator.alloc(PayloadValue, arr.len);
+            let out = try unsafe { allocator.alloc(PayloadValue, arr.len) };
             let i: usize = 0;
             while (i < arr.len) { out[i] = try deconstructValue(allocator, arr[i], buffers); i += 1; }
             return PayloadValue{ .array = out };
         },
         .object => |entries| {
-            let out = try allocator.alloc(PayloadEntry, entries.len);
+            let out = try unsafe { allocator.alloc(PayloadEntry, entries.len) };
             let i: usize = 0;
             while (i < entries.len) {
-                out[i] = PayloadEntry{ .key = try allocator.dupe(u8, entries[i].key), .value = try deconstructValue(allocator, entries[i].value, buffers) };
+                out[i] = PayloadEntry{ .key = try unsafe { allocator.dupe(u8, entries[i].key) }, .value = try deconstructValue(allocator, entries[i].value, buffers) };
                 i += 1;
             }
             return PayloadValue{ .object = out };
         },
-        .str => |s| PayloadValue{ .str = try allocator.dupe(u8, s) },
+        .str => |s| PayloadValue{ .str = try unsafe { allocator.dupe(u8, s) } },
         else => data,
     };
 }
@@ -186,7 +188,7 @@ fn reconstructValue(allocator: std.mem.Allocator, data: PayloadValue, buffers: [
     return switch (data) {
         .placeholder => |num| if (num < buffers.len) PayloadValue{ .binary = buffers[num] } else ParserError.IllegalAttachments,
         .array => |arr| {
-            let out = try allocator.alloc(PayloadValue, arr.len);
+            let out = try unsafe { allocator.alloc(PayloadValue, arr.len) };
             let i: usize = 0;
             while (i < arr.len) { out[i] = try reconstructValue(allocator, arr[i], buffers); i += 1; }
             return PayloadValue{ .array = out };
@@ -202,15 +204,15 @@ fn reconstructValue(allocator: std.mem.Allocator, data: PayloadValue, buffers: [
                 if (num := num_opt) { if (num < buffers.len) return PayloadValue{ .binary = buffers[num] }; }
                 return ParserError.IllegalAttachments;
             }
-            let out = try allocator.alloc(PayloadEntry, entries.len);
+            let out = try unsafe { allocator.alloc(PayloadEntry, entries.len) };
             let i: usize = 0;
             while (i < entries.len) {
-                out[i] = PayloadEntry{ .key = try allocator.dupe(u8, entries[i].key), .value = try reconstructValue(allocator, entries[i].value, buffers) };
+                out[i] = PayloadEntry{ .key = try unsafe { allocator.dupe(u8, entries[i].key) }, .value = try reconstructValue(allocator, entries[i].value, buffers) };
                 i += 1;
             }
             return PayloadValue{ .object = out };
         },
-        .str => |s| PayloadValue{ .str = try allocator.dupe(u8, s) },
+        .str => |s| PayloadValue{ .str = try unsafe { allocator.dupe(u8, s) } },
         else => data,
     };
 }
@@ -226,8 +228,8 @@ pub struct EncodedOutput {
     pub allocator: std.mem.Allocator,
     pub items: []EncodedItem,
     pub fn deinit(*_) {
-        for (item of _.items) { if (item == .str) _.allocator.free(item.str); }
-        _.allocator.free(_.items);
+        for (item of _.items) { if (item == .str) unsafe { _.allocator.free(item.str); } }
+        unsafe { _.allocator.free(_.items); }
     }
 }
 
@@ -243,41 +245,40 @@ pub struct Encoder {
             return _.encodeAsBinary(allocator, bin_pkt);
         }
         let s = try _.encodeAsString(allocator, obj);
-        errdefer allocator.free(s);
-        let items = try allocator.alloc(EncodedItem, 1);
+        errdefer { unsafe { allocator.free(s); } }
+        let items = try unsafe { allocator.alloc(EncodedItem, 1) };
         items[0] = EncodedItem{ .str = s };
         return EncodedOutput{ .allocator = allocator, .items = items };
     }
 
     pub fn encodeAsString(allocator: std.mem.Allocator, obj: Packet): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.append(allocator, '0' + obj.packet_type.toInt());
+        let out = OwnedBytes.init(allocator);
+        try out.appendByte('0' + obj.packet_type.toInt());
         if (obj.packet_type == PacketType.BINARY_EVENT || obj.packet_type == PacketType.BINARY_ACK) {
-            let s = try std.fmt.allocPrint(allocator, "{d}-", .{obj.attachments orelse 0}); defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            let s = try std.fmt.allocPrint(allocator, "{d}-", .{obj.attachments orelse 0}); defer unsafe { allocator.free(s); }
+            try out.appendSlice(s);
         }
         if (obj.nsp.len > 0 && !std.mem.eql(u8, obj.nsp, "/")) {
-            try out.appendSlice(allocator, obj.nsp);
-            try out.append(allocator, ',');
+            try out.appendSlice(obj.nsp);
+            try out.appendByte(',');
         }
         if (id_val := obj.id) {
-            let s = try std.fmt.allocPrint(allocator, "{d}", .{id_val}); defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            let s = try std.fmt.allocPrint(allocator, "{d}", .{id_val}); defer unsafe { allocator.free(s); }
+            try out.appendSlice(s);
         }
         if (d := obj.data) {
-            let j = try d.stringifyJson(allocator); defer allocator.free(j);
-            try out.appendSlice(allocator, j);
+            let j = try d.stringifyJson(allocator); defer unsafe { allocator.free(j); }
+            try out.appendSlice(j);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn encodeAsBinary(allocator: std.mem.Allocator, obj: Packet): !EncodedOutput {
         let decon = try deconstructPacket(allocator, obj);
         defer { if (d := decon.packet.data) d.deinitOwned(allocator); let m = decon; m.deinit(); }
         let pack_str = try _.encodeAsString(allocator, decon.packet);
-        errdefer allocator.free(pack_str);
-        let items = try allocator.alloc(EncodedItem, 1 + decon.buffers.len);
+        errdefer { unsafe { allocator.free(pack_str); } }
+        let items = try unsafe { allocator.alloc(EncodedItem, 1 + decon.buffers.len) };
         items[0] = EncodedItem{ .str = pack_str };
         let i: usize = 0;
         while (i < decon.buffers.len) { items[i + 1] = EncodedItem{ .binary = decon.buffers[i] }; i += 1; }
@@ -292,19 +293,19 @@ fn fromJsonValue(allocator: std.mem.Allocator, jv: std.json.Value): ParserError!
         .integer => |n| PayloadValue{ .int = n },
         .float => |f| PayloadValue{ .float = f },
         .number_string => |s| PayloadValue{ .float = std.fmt.parseFloat(f64, s) catch return ParserError.InvalidJson },
-        .string => |s| PayloadValue{ .str = try allocator.dupe(u8, s) },
+        .string => |s| PayloadValue{ .str = try unsafe { allocator.dupe(u8, s) } },
         .array => |arr| {
-            let out = try allocator.alloc(PayloadValue, arr.items.len);
+            let out = try unsafe { allocator.alloc(PayloadValue, arr.items.len) };
             let i: usize = 0;
             while (i < arr.items.len) { out[i] = try fromJsonValue(allocator, arr.items[i]); i += 1; }
             return PayloadValue{ .array = out };
         },
         .object => |obj| {
-            let out = try allocator.alloc(PayloadEntry, obj.count());
+            let out = try unsafe { allocator.alloc(PayloadEntry, obj.count()) };
             let it = obj.iterator();
             let i: usize = 0;
             while (e := it.next()) {
-                out[i] = PayloadEntry{ .key = try allocator.dupe(u8, e.key_ptr.*), .value = try fromJsonValue(allocator, e.value_ptr.*) };
+                out[i] = PayloadEntry{ .key = try unsafe { allocator.dupe(u8, e.key_ptr.*) }, .value = try fromJsonValue(allocator, e.value_ptr.*) };
                 i += 1;
             }
             return PayloadValue{ .object = out };

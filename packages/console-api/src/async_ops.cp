@@ -54,7 +54,7 @@ pub struct AsyncOp {
     resource_id: Id? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.source.len > 0) { alloc.free(_.source); _.source = ""; }
+        if (_.source.len > 0) { unsafe { alloc.free(_.source); } _.source = ""; }
     }
 
     pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
@@ -74,7 +74,7 @@ pub struct AsyncOp {
             switch (tag.field_number) {
                 1 => { out.id = Id.decode(reader.readBytes()?)?; },
                 2 => { out.metadata = MetaId.decode(reader.readBytes()?)?; },
-                3 => { if (out.source.len > 0) alloc.free(out.source); out.source = dupeStr(alloc, reader.readBytes()?)?; },
+                3 => { if (out.source.len > 0) unsafe { alloc.free(out.source); } out.source = dupeStr(alloc, reader.readBytes()?)?; },
                 4 => { out.parent_async_op_id = Id.decode(reader.readBytes()?)?; },
                 5 => { out.resource_id = Id.decode(reader.readBytes()?)?; },
                 else => { reader.skipField(tag.wire_type)?; },

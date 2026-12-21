@@ -7,6 +7,8 @@
 // Ported faithfully from `cranelift-frontend@0.138.1/src/switch.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { FunctionBuilder } from "./frontend.cp";
 import {
     Block,
@@ -169,9 +171,8 @@ pub struct Switch {
             return;
         }
 
-        let stack = std.ArrayListUnmanaged(SearchTask).empty;
-        defer stack.deinit(allocator);
-        try stack.append(allocator, SearchTask { block: null, ranges: ranges });
+        let stack = ManagedVec<SearchTask>.init(allocator);
+        try stack.push(SearchTask { block: null, ranges: ranges });
 
         while (stack.items.len > 0) {
             const task = stack.pop().?;
@@ -202,8 +203,8 @@ pub struct Switch {
                 try bx.sealBlock(left_block);
                 try bx.sealBlock(right_block);
 
-                try stack.append(allocator, SearchTask { block: left_block, ranges: left });
-                try stack.append(allocator, SearchTask { block: right_block, ranges: right });
+                try stack.push(SearchTask { block: left_block, ranges: left });
+                try stack.push(SearchTask { block: right_block, ranges: right });
             }
         }
     }
@@ -276,11 +277,10 @@ pub struct Switch {
         std.debug.assert(blocks.len <= std.math.maxInt(u32));
 
         const default_bc = try bx.func.dfg.blockCall(otherwise, &.{});
-        let entry_bcs = std.ArrayListUnmanaged(BlockCall).empty;
-        defer entry_bcs.deinit(allocator);
+        let entry_bcs = ManagedVec<BlockCall>.init(allocator);
         let i: usize = 0;
         while (i < blocks.len) {
-            try entry_bcs.append(allocator, try bx.func.dfg.blockCall(blocks[i], &.{}));
+            try entry_bcs.push(try bx.func.dfg.blockCall(blocks[i], &.{}));
             i += 1;
         }
         const jt_data = try JumpTableData.init(default_bc, entry_bcs.items, bx.func.allocator);

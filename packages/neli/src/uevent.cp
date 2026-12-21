@@ -1,5 +1,7 @@
 // Linux NETLINK_KOBJECT_UEVENT hotplug event parser, serializer, and subsystem filter.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Buffer, NeliErr } from "./types.cp";
 
 /// Standard Linux kobject uevent actions.
@@ -47,8 +49,8 @@ pub struct UeventProp {
     value: []u8;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -64,11 +66,11 @@ pub struct KobjectUevent {
 
     pub static fn init(allocator: std.mem.Allocator, action: UeventAction, devpath: []const u8, subsystem: []const u8, seqnum: u64): KobjectUevent! {
         const hdr = try std.fmt.allocPrint(allocator, "{s}@{s}", .{ action.asStr(), devpath });
-        errdefer allocator.free(hdr);
-        const dp = try allocator.dupe(u8, devpath);
-        errdefer allocator.free(dp);
-        const sub = try allocator.dupe(u8, subsystem);
-        errdefer allocator.free(sub);
+        errdefer { unsafe { allocator.free(hdr); } }
+        const dp = try unsafe { allocator.dupe(u8, devpath) };
+        errdefer { unsafe { allocator.free(dp); } }
+        const sub = try unsafe { allocator.dupe(u8, subsystem) };
+        errdefer { unsafe { allocator.free(sub); } }
 
         return .{
             .allocator = allocator,
@@ -82,9 +84,9 @@ pub struct KobjectUevent {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.header);
-        _.allocator.free(_.devpath);
-        _.allocator.free(_.subsystem);
+        unsafe { _.allocator.free(_.header); }
+        unsafe { _.allocator.free(_.devpath); }
+        unsafe { _.allocator.free(_.subsystem); }
         let i: usize = 0;
         while (i < _.props.items.len) {
             _.props.items[i].deinit(_.allocator);
@@ -94,10 +96,10 @@ pub struct KobjectUevent {
     }
 
     pub fn setProp(*_, key: []const u8, value: []const u8): void! {
-        const k = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v);
+        const k = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(k); } }
+        const v = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.props.append(_.allocator, .{ .key = k, .value = v });
     }
 
@@ -120,26 +122,26 @@ pub struct KobjectUevent {
         try buf.appendCString(_.header);
 
         const act_line = try std.fmt.allocPrint(allocator, "ACTION={s}", .{_.action.asStr()});
-        defer allocator.free(act_line);
+        defer { unsafe { allocator.free(act_line); } }
         try buf.appendCString(act_line);
 
         const dp_line = try std.fmt.allocPrint(allocator, "DEVPATH={s}", .{_.devpath});
-        defer allocator.free(dp_line);
+        defer { unsafe { allocator.free(dp_line); } }
         try buf.appendCString(dp_line);
 
         const sub_line = try std.fmt.allocPrint(allocator, "SUBSYSTEM={s}", .{_.subsystem});
-        defer allocator.free(sub_line);
+        defer { unsafe { allocator.free(sub_line); } }
         try buf.appendCString(sub_line);
 
         const seq_line = try std.fmt.allocPrint(allocator, "SEQNUM={d}", .{_.seqnum});
-        defer allocator.free(seq_line);
+        defer { unsafe { allocator.free(seq_line); } }
         try buf.appendCString(seq_line);
 
         let i: usize = 0;
         while (i < _.props.items.len) {
             const p = _.props.items[i];
             const kv = try std.fmt.allocPrint(allocator, "{s}={s}", .{ p.key, p.value });
-            defer allocator.free(kv);
+            defer { unsafe { allocator.free(kv); } }
             try buf.appendCString(kv);
             i += 1;
         }
@@ -159,14 +161,14 @@ pub struct KobjectUevent {
         let subsystem_slice: []const u8 = "";
         let seqnum: u64 = 0;
 
-        let props: std.ArrayListUnmanaged(UeventProp) = .empty;
+        let props = ManagedVec<UeventProp>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < props.items.len) {
                 props.items[k].deinit(allocator);
                 k += 1;
             }
-            props.deinit(allocator);
+            props.deinit();
         }
 
         let pos: usize = if (first_nul < raw.len) first_nul + 1 else raw.len;
@@ -185,21 +187,21 @@ pub struct KobjectUevent {
                 } else if (std.mem.eql(u8, k, "SEQNUM")) {
                     seqnum = std.fmt.parseInt(u64, v, 10) catch 0;
                 } else {
-                    try props.append(allocator, .{
-                        .key = try allocator.dupe(u8, k),
-                        .value = try allocator.dupe(u8, v),
+                    try props.push(.{
+                        .key = try unsafe { allocator.dupe(u8, k) },
+                        .value = try unsafe { allocator.dupe(u8, v) },
                     });
                 }
             }
             pos = if (next_nul < raw.len) next_nul + 1 else raw.len;
         }
 
-        const hdr_dup = try allocator.dupe(u8, header_slice);
-        errdefer allocator.free(hdr_dup);
-        const dp_dup = try allocator.dupe(u8, devpath_slice);
-        errdefer allocator.free(dp_dup);
-        const sub_dup = try allocator.dupe(u8, subsystem_slice);
-        errdefer allocator.free(sub_dup);
+        const hdr_dup = try unsafe { allocator.dupe(u8, header_slice) };
+        errdefer { unsafe { allocator.free(hdr_dup); } }
+        const dp_dup = try unsafe { allocator.dupe(u8, devpath_slice) };
+        errdefer { unsafe { allocator.free(dp_dup); } }
+        const sub_dup = try unsafe { allocator.dupe(u8, subsystem_slice) };
+        errdefer { unsafe { allocator.free(sub_dup); } }
 
         return .{
             .allocator = allocator,

@@ -1,5 +1,7 @@
 // packages/askama-parser/src/target.cp — Pattern Target AST and recursive-descent parser (mirrors askama_parser::target)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Span,
     ParseError,
@@ -161,9 +163,8 @@ pub fn parseTarget(arena: *TargetArena, src: []const u8, startPos: usize, depth:
         return first;
     }
 
-    let alts = std.ArrayListUnmanaged(TargetId).empty;
-    defer alts.deinit(arena.allocator);
-    alts.append(arena.allocator, first.id) catch {
+    let alts = ManagedVec<TargetId>.init(arena.allocator);
+    alts.push(first.id) catch {
         return TargetParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, curPos));
     };
 
@@ -171,7 +172,7 @@ pub fn parseTarget(arena: *TargetArena, src: []const u8, startPos: usize, depth:
         curPos = skipWhitespace(src, curPos + 1);
         const alt = parseSingleTarget(arena, src, curPos, depth + 1);
         if (alt.err != null) return alt;
-        alts.append(arena.allocator, alt.id) catch {
+        alts.push(alt.id) catch {
             return TargetParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, curPos));
         };
         curPos = skipWhitespace(src, alt.nextPos);
@@ -443,8 +444,7 @@ fn parseStructTarget(
     depth: usize,
 ): TargetParseResult {
     let pos = skipWhitespace(src, openPos + 1);
-    let fList = std.ArrayListUnmanaged(NamedTarget).empty;
-    defer fList.deinit(arena.allocator);
+    let fList = ManagedVec<NamedTarget>.init(arena.allocator);
     let hasRest = false;
 
     while (pos < src.len and src[pos] != '}') {
@@ -467,7 +467,7 @@ fn parseStructTarget(
             pos = skipWhitespace(src, pos + 1);
             const sub = parseTarget(arena, src, pos, depth + 1);
             if (sub.err != null) return sub;
-            fList.append(arena.allocator, NamedTarget {
+            fList.push(NamedTarget {
                 fieldName: fName,
                 target: sub.id,
                 isShorthand: false,
@@ -482,7 +482,7 @@ fn parseStructTarget(
             const subId = arena.pushNode(shortNode) orelse {
                 return TargetParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, fStart));
             };
-            fList.append(arena.allocator, NamedTarget {
+            fList.push(NamedTarget {
                 fieldName: fName,
                 target: subId,
                 isShorthand: true,

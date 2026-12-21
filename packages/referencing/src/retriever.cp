@@ -73,14 +73,14 @@ pub struct MapRetriever {
     pub fn deinit(*_) {
         let it1 = _.values.keyIterator();
         while (k := it1.next()) {
-            _.allocator.free(k.*);
+            unsafe { _.allocator.free(k.*); }
         }
         _.values.deinit();
 
         let it2 = _.json_sources.iterator();
         while (kv := it2.next()) {
-            _.allocator.free(kv.key_ptr.*);
-            _.allocator.free(kv.value_ptr.*);
+            unsafe { _.allocator.free(kv.key_ptr.*); }
+            unsafe { _.allocator.free(kv.value_ptr.*); }
         }
         _.json_sources.deinit();
     }
@@ -91,22 +91,22 @@ pub struct MapRetriever {
             existing.* = val;
             return;
         }
-        const key = try _.allocator.dupe(u8, clean);
-        errdefer _.allocator.free(key);
+        const key = try unsafe { _.allocator.dupe(u8, clean) };
+        errdefer { unsafe { _.allocator.free(key); } }
         try _.values.put(key, val);
     }
 
     pub fn insertJson(*_, uri: []const u8, json_src: []const u8): void! {
         const clean = trimTrailingHash(uri);
-        const dup_src = try _.allocator.dupe(u8, json_src);
-        errdefer _.allocator.free(dup_src);
+        const dup_src = try unsafe { _.allocator.dupe(u8, json_src) };
+        errdefer { unsafe { _.allocator.free(dup_src); } }
         if (existing := _.json_sources.getPtr(clean)) {
-            _.allocator.free(existing.*);
+            unsafe { _.allocator.free(existing.*); }
             existing.* = dup_src;
             return;
         }
-        const key = try _.allocator.dupe(u8, clean);
-        errdefer _.allocator.free(key);
+        const key = try unsafe { _.allocator.dupe(u8, clean) };
+        errdefer { unsafe { _.allocator.free(key); } }
         try _.json_sources.put(key, dup_src);
     }
 

@@ -2,6 +2,8 @@
 // Faithful port of chumsky@0.14.2 src/lib.rs core Parser trait, ParseResult, and execution engine.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { isSpace, isAlpha, isDigit, isAlnum } from "cap:ascii";
 import { decodeCodepoint } from "cap:utf8";
 import { startsWithBytes, bytesEq } from "cap:bin";
@@ -27,8 +29,8 @@ pub struct ParseResult {
     }
 
     static fn fail(alloc: std.mem.Allocator, err_val: *Rich): ParseResult! {
-        let list: std.ArrayListUnmanaged(Rich) = .empty;
-        try list.append(alloc, err_val.*);
+        let list = ManagedVec<Rich>.init(alloc);
+        try list.push(err_val.*);
         err_val.* = Rich{};
         return ParseResult{
             output: null,
@@ -86,16 +88,15 @@ pub struct ParseResult {
 
     /// Format all errors in this `ParseResult` into a single diagnostic string.
     fn formatErrors(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.errors.items.len) : (i += 1) {
-            if (i > 0) try out.append(alloc, '\n');
+            if (i > 0) try out.appendByte('\n');
             const s = try _.errors.items[i].format(alloc);
-            defer alloc.free(s);
-            try out.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try out.appendSlice(s);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -746,26 +747,26 @@ pub struct ParserEngine {
                 out_val = null;
             }
         }
-        let errs: std.ArrayListUnmanaged(Rich) = .empty;
+        let errs = ManagedVec<Rich>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < errs.items.len) : (k += 1) {
                 errs.items[k].deinit(_.alloc);
             }
-            errs.deinit(_.alloc);
+            errs.deinit();
         }
         // Transfer emitted errors
         let i: usize = 0;
         while (i < inp.errors.items.items.len) : (i += 1) {
-            try errs.append(_.alloc, try inp.errors.items.items[i].clone(_.alloc));
+            try errs.push(try inp.errors.items.items[i].clone(_.alloc));
         }
         // If failed with no explicit emitted error, attach alt_error
         if (out_val == null && errs.items.len == 0) {
             if (alt := inp.errors.takeAlt()) {
-                try errs.append(_.alloc, alt);
+                try errs.push(alt);
             } else {
                 const sp = inp.currentTokenSpan();
-                try errs.append(_.alloc, Rich.custom(sp, "parse failed"));
+                try errs.push(Rich.custom(sp, "parse failed"));
             }
         }
         return ParseResult{
@@ -1471,20 +1472,20 @@ pub struct ParserEngine {
 
     fn evalFoldr(*_, node: ParserNode, inp: *InputRef): ParseValue?! {
         const start_cp = try inp.save();
-        let prefixes: std.ArrayListUnmanaged(ParseValue) = .empty;
+        let prefixes = ManagedVec<ParseValue>.init(_.alloc);
         defer {
             let k: usize = 0;
             while (k < prefixes.items.len) : (k += 1) {
                 prefixes.items[k].deinit(_.alloc);
             }
-            prefixes.deinit(_.alloc);
+            prefixes.deinit();
         }
         while (true) {
             const iter_cp = try inp.save();
             const before = inp.offset();
             const p_opt = try _.evalNode(node.child_a, inp);
             if (pv := p_opt) {
-                try prefixes.append(_.alloc, pv);
+                try prefixes.push(pv);
                 if (inp.offset() == before) break;
             } else {
                 try inp.rewind(iter_cp);

@@ -1,6 +1,8 @@
 // Authorized User Credentials Flow (`gcloud auth application-default login`)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { HttpClient, HttpRequest } from "./client.cp";
 import { OAuthErr } from "./error.cp";
 import { FormPair, appendJsonEscapedString, formUrlEncodePairs, jsonGetString, nowUnixSec, parseJsonValue, readFileBytes } from "./helper.cp";
@@ -23,13 +25,13 @@ pub struct AuthorizedUserSecret {
         refresh_token: []const u8,
         key_type: []const u8,
     ): AuthorizedUserSecret! {
-        const cid = alloc.dupe(u8, client_id)?;
-        errdefer alloc.free(cid);
-        const csec = alloc.dupe(u8, client_secret)?;
-        errdefer alloc.free(csec);
-        const rt = alloc.dupe(u8, refresh_token)?;
-        errdefer alloc.free(rt);
-        const kt = alloc.dupe(u8, key_type)?;
+        const cid = unsafe { alloc.dupe(u8, client_id) }?;
+        errdefer { unsafe { alloc.free(cid); } }
+        const csec = unsafe { alloc.dupe(u8, client_secret) }?;
+        errdefer { unsafe { alloc.free(csec); } }
+        const rt = unsafe { alloc.dupe(u8, refresh_token) }?;
+        errdefer { unsafe { alloc.free(rt); } }
+        const kt = unsafe { alloc.dupe(u8, key_type) }?;
         return AuthorizedUserSecret{
             client_id: cid,
             client_secret: csec,
@@ -52,17 +54,16 @@ pub struct AuthorizedUserSecret {
     }
 
     fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.appendSlice(alloc, "{\"client_id\":")?;
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice("{\"client_id\":")?;
         appendJsonEscapedString(alloc, *buf, _.client_id)?;
-        buf.appendSlice(alloc, ",\"client_secret\":")?;
+        buf.appendSlice(",\"client_secret\":")?;
         appendJsonEscapedString(alloc, *buf, _.client_secret)?;
-        buf.appendSlice(alloc, ",\"refresh_token\":")?;
+        buf.appendSlice(",\"refresh_token\":")?;
         appendJsonEscapedString(alloc, *buf, _.refresh_token)?;
-        buf.appendSlice(alloc, ",\"type\":")?;
+        buf.appendSlice(",\"type\":")?;
         appendJsonEscapedString(alloc, *buf, _.key_type)?;
-        buf.append(alloc, '}')?;
+        buf.appendByte('}')?;
         return buf.toOwnedSlice(alloc);
     }
 
@@ -71,10 +72,10 @@ pub struct AuthorizedUserSecret {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.client_id.len > 0) alloc.free(_.client_id);
-        if (_.client_secret.len > 0) alloc.free(_.client_secret);
-        if (_.refresh_token.len > 0) alloc.free(_.refresh_token);
-        if (_.key_type.len > 0) alloc.free(_.key_type);
+        if (_.client_id.len > 0) unsafe { alloc.free(_.client_id); }
+        if (_.client_secret.len > 0) unsafe { alloc.free(_.client_secret); }
+        if (_.refresh_token.len > 0) unsafe { alloc.free(_.refresh_token); }
+        if (_.key_type.len > 0) unsafe { alloc.free(_.key_type); }
         _.client_id = [];
         _.client_secret = [];
         _.refresh_token = [];
@@ -90,7 +91,7 @@ pub fn parseAuthorizedUserSecret(alloc: std.mem.Allocator, json_bytes: []const u
 /// Reads an AuthorizedUserSecret from a JSON file on disk.
 pub fn readAuthorizedUserSecret(alloc: std.mem.Allocator, path: []const u8): AuthorizedUserSecret! {
     const data = readFileBytes(alloc, path)?;
-    defer alloc.free(data);
+    defer { unsafe { alloc.free(data); } }
     return AuthorizedUserSecret.fromJson(alloc, data);
 }
 
@@ -102,13 +103,13 @@ pub struct AuthorizedUserFlow {
     static fn init(alloc: std.mem.Allocator, secret: AuthorizedUserSecret): AuthorizedUserFlow! {
         return AuthorizedUserFlow{
             secret: secret,
-            token_uri: alloc.dupe(u8, AUTHORIZED_USER_TOKEN_URI)?,
+            token_uri: unsafe { alloc.dupe(u8, AUTHORIZED_USER_TOKEN_URI) }?,
         };
     }
 
     fn setTokenUri(*_, alloc: std.mem.Allocator, uri: []const u8): ! {
-        if (_.token_uri.len > 0) alloc.free(_.token_uri);
-        _.token_uri = alloc.dupe(u8, uri)?;
+        if (_.token_uri.len > 0) unsafe { alloc.free(_.token_uri); }
+        _.token_uri = unsafe { alloc.dupe(u8, uri) }?;
     }
 
     fn buildTokenRequest(alloc: std.mem.Allocator): HttpRequest! {
@@ -119,7 +120,7 @@ pub struct AuthorizedUserFlow {
             FormPair{ key: "grant_type", value: "refresh_token" },
         ];
         const body = formUrlEncodePairs(alloc, &pairs)?;
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         const uri = if (_.token_uri.len > 0) _.token_uri else AUTHORIZED_USER_TOKEN_URI;
         return HttpRequest.postForm(alloc, uri, body);
     }
@@ -149,7 +150,7 @@ pub struct AuthorizedUserFlow {
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.secret.deinit(alloc);
         if (_.token_uri.len > 0) {
-            alloc.free(_.token_uri);
+            unsafe { alloc.free(_.token_uri); }
             _.token_uri = [];
         }
     }

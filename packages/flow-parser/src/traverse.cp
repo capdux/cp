@@ -1,5 +1,7 @@
 // flow-parser/src/traverse.cp — SimpleTraverser, astArrayMutationHelpers, astNodeMutationHelpers, SimpleTransform
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     AstNode,
     ChildSlot,
@@ -321,10 +323,10 @@ pub fn deepCloneNode(alloc: std.mem.Allocator, node: *const AstNode, visitorKeys
     clone.flags = node.flags;
     for (slot of node.slots.items) {
         if (slot.isList) {
-            let clonedList = std.ArrayListUnmanaged(*AstNode).empty;
+            let clonedList = ManagedVec<*AstNode>.init(alloc);
             for (child of slot.list.items) {
                 const c = try deepCloneNode(alloc, child, visitorKeys);
-                try clonedList.append(alloc, c);
+                try clonedList.push(c);
             }
             try clone.setChildList(alloc, slot.key, clonedList.items);
         } else if (child := slot.single) {
@@ -423,7 +425,7 @@ pub struct SimpleTransform {
         for (key of keys.items) {
             if (node.isListSlot(key)) {
                 const curList = node.getChildList(key);
-                let nextList = std.ArrayListUnmanaged(*AstNode).empty;
+                let nextList = ManagedVec<*AstNode>.init(_.alloc);
                 let changed = false;
                 for (child of curList) {
                     child.parent = node;
@@ -437,7 +439,7 @@ pub struct SimpleTransform {
                             if (rep := childRes.node) {
                                 rep.parent = node;
                                 const rec = try _.transformChildren(rep, ctx, transformFn);
-                                try nextList.append(_.alloc, rec);
+                                try nextList.push(rec);
                             }
                         },
                         .replaceMany => {
@@ -447,7 +449,7 @@ pub struct SimpleTransform {
                                 const rec = try _.transformNode(rep, node, ctx, transformFn);
                                 if (r := rec) {
                                     r.parent = node;
-                                    try nextList.append(_.alloc, r);
+                                    try nextList.push(r);
                                 }
                             }
                         },
@@ -455,7 +457,7 @@ pub struct SimpleTransform {
                             const rec = try _.transformChildren(child, ctx, transformFn);
                             if (rec != child) changed = true;
                             rec.parent = node;
-                            try nextList.append(_.alloc, rec);
+                            try nextList.push(rec);
                         },
                     }
                 }
@@ -484,7 +486,7 @@ pub struct SimpleTransform {
         for (key of keys.items) {
             if (node.isListSlot(key)) {
                 const curList = node.getChildList(key);
-                let nextList = std.ArrayListUnmanaged(*AstNode).empty;
+                let nextList = ManagedVec<*AstNode>.init(_.alloc);
                 let changed = false;
                 for (child of curList) {
                     child.parent = node;
@@ -498,7 +500,7 @@ pub struct SimpleTransform {
                             if (rep := childRes.node) {
                                 rep.parent = node;
                                 const rec = try _.transformChildren(rep, ctx, transformFn);
-                                try nextList.append(_.alloc, rec);
+                                try nextList.push(rec);
                             }
                         },
                         .replaceMany => {
@@ -508,7 +510,7 @@ pub struct SimpleTransform {
                                 const rec = try _.transformNode(rep, node, ctx, transformFn);
                                 if (r := rec) {
                                     r.parent = node;
-                                    try nextList.append(_.alloc, r);
+                                    try nextList.push(r);
                                 }
                             }
                         },
@@ -516,7 +518,7 @@ pub struct SimpleTransform {
                             const rec = try _.transformChildren(child, ctx, transformFn);
                             if (rec != child) changed = true;
                             rec.parent = node;
-                            try nextList.append(_.alloc, rec);
+                            try nextList.push(rec);
                         },
                     }
                 }

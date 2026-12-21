@@ -202,7 +202,7 @@ pub enum Version {
 
     fn writeDirective(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)): void! {
         const line = try std.fmt.allocPrint(allocator, "#version {d} {s}\n", [_.number(), _.profileStr()]);
-        defer allocator.free(line);
+        defer { unsafe { allocator.free(line); } }
         try out.appendSlice(allocator, line);
     }
 }
@@ -786,13 +786,13 @@ pub struct ReflectionInfo {
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         for (tm of _.texture_mapping.items) {
-            allocator.free(tm.glsl_name);
+            unsafe { allocator.free(tm.glsl_name); }
         }
         for (u of _.uniforms.items) {
-            allocator.free(u.glsl_name);
+            unsafe { allocator.free(u.glsl_name); }
         }
         for (v of _.varyings.items) {
-            allocator.free(v.glsl_name);
+            unsafe { allocator.free(v.glsl_name); }
         }
         _.texture_mapping.deinit(allocator);
         _.uniforms.deinit(allocator);
@@ -806,8 +806,8 @@ pub struct ReflectionInfo {
         texture: Handle(GlobalVariable),
         sampler: Handle(GlobalVariable)?,
     ): void! {
-        const owned = try allocator.dupe(u8, name);
-        errdefer allocator.free(owned);
+        const owned = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(owned); } }
         try _.texture_mapping.append(allocator, TextureMapping{
             glsl_name: owned,
             texture: texture,
@@ -832,8 +832,8 @@ pub struct ReflectionInfo {
     }
 
     fn addUniform(*_, allocator: std.mem.Allocator, handle: Handle(GlobalVariable), name: string): void! {
-        const owned = try allocator.dupe(u8, name);
-        errdefer allocator.free(owned);
+        const owned = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(owned); } }
         try _.uniforms.append(allocator, UniformReflectionEntry{
             handle: handle,
             glsl_name: owned,
@@ -841,8 +841,8 @@ pub struct ReflectionInfo {
     }
 
     fn addVarying(*_, allocator: std.mem.Allocator, location: u32, name: string, is_output: bool): void! {
-        const owned = try allocator.dupe(u8, name);
-        errdefer allocator.free(owned);
+        const owned = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(owned); } }
         try _.varyings.append(allocator, VaryingReflectionEntry{
             location: location,
             glsl_name: owned,

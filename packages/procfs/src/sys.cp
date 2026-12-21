@@ -24,7 +24,7 @@ pub struct KernelVersion {
 
     pub static fn current(alloc: std.mem.Allocator): !KernelVersion {
         const s = try readProcString(alloc, "/proc/sys/kernel/osrelease");
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return try KernelVersion.parse(s);
     }
 
@@ -63,8 +63,8 @@ pub struct KernelVersion {
 pub struct KernelType {
     sysname: []u8,
     pub static fn current(alloc: std.mem.Allocator): !KernelType { return KernelType { sysname: try readProcString(alloc, "/proc/sys/kernel/ostype") }; }
-    pub static fn parse(alloc: std.mem.Allocator, s: []const u8): !KernelType { return KernelType { sysname: try alloc.dupe(u8, trimAscii(s)) }; }
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.sysname); }
+    pub static fn parse(alloc: std.mem.Allocator, s: []const u8): !KernelType { return KernelType { sysname: try unsafe { alloc.dupe(u8, trimAscii(s)) } }; }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.sysname); } }
 }
 
 /// Kernel build information parsed from `/proc/sys/kernel/version`.
@@ -75,7 +75,7 @@ pub struct KernelBuildInfo {
 
     pub static fn current(alloc: std.mem.Allocator): !KernelBuildInfo {
         const raw = try readProcString(alloc, "/proc/sys/kernel/version");
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try KernelBuildInfo.parse(alloc, raw);
     }
 
@@ -84,10 +84,10 @@ pub struct KernelBuildInfo {
         let cursor: usize = 0;
         const first = nextToken(trimmed, &cursor) ?? return ProcError.ParseError;
         const ver_part = stripPrefix(first, "#") ?? return ProcError.ParseError;
-        const version_owned = try alloc.dupe(u8, ver_part);
-        errdefer alloc.free(version_owned);
+        const version_owned = try unsafe { alloc.dupe(u8, ver_part) };
+        errdefer { unsafe { alloc.free(version_owned); } }
         let flags_list: std.ArrayList([]u8) = .empty;
-        errdefer { for (f of flags_list.items) alloc.free(f); flags_list.deinit(alloc); }
+        errdefer { for (f of flags_list.items) unsafe { alloc.free(f); } flags_list.deinit(alloc); }
 
         let extra_start: usize = trimmed.len;
         while (true) {
@@ -96,15 +96,15 @@ pub struct KernelBuildInfo {
             let all_upper = tok.len > 0;
             for (i of 0..tok.len) { if (!(tok[i] >= 'A' && tok[i] <= 'Z')) { all_upper = false; break; } }
             if (all_upper) {
-                try flags_list.append(alloc, try alloc.dupe(u8, tok));
+                try flags_list.append(alloc, try unsafe { alloc.dupe(u8, tok) });
             } else {
                 while (saved < trimmed.len && (trimmed[saved] == ' ' || trimmed[saved] == '\t')) : (saved += 1) {}
                 extra_start = saved;
                 break;
             }
         }
-        const extra_owned = try alloc.dupe(u8, if (extra_start < trimmed.len) trimAscii(trimmed[extra_start..trimmed.len]) else "");
-        errdefer alloc.free(extra_owned);
+        const extra_owned = try unsafe { alloc.dupe(u8, if (extra_start < trimmed.len) trimAscii(trimmed[extra_start..trimmed.len]) else "") };
+        errdefer { unsafe { alloc.free(extra_owned); } }
         return KernelBuildInfo { version: version_owned, flags: try flags_list.toOwnedSlice(alloc), extra: extra_owned };
     }
 
@@ -122,10 +122,10 @@ pub struct KernelBuildInfo {
         return try parseDecU32(_.version[0..end]);
     }
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.version);
-        for (f of _.flags) alloc.free(f);
-        alloc.free(_.flags);
-        alloc.free(_.extra);
+        unsafe { alloc.free(_.version); }
+        for (f of _.flags) unsafe { alloc.free(f); }
+        unsafe { alloc.free(_.flags); }
+        unsafe { alloc.free(_.extra); }
     }
 }
 
@@ -138,7 +138,7 @@ pub struct SemaphoreLimits {
 
     pub static fn current(alloc: std.mem.Allocator): !SemaphoreLimits {
         const raw = try readProcString(alloc, "/proc/sys/kernel/sem");
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try SemaphoreLimits.parse(raw);
     }
     pub static fn parse(s: []const u8): !SemaphoreLimits {
@@ -193,7 +193,7 @@ pub fn corePattern(alloc: std.mem.Allocator): ![]u8 { return try readProcString(
 pub fn tainted(alloc: std.mem.Allocator): !u32 { return try readProcU32(alloc, "/proc/sys/kernel/tainted"); }
 pub fn sysrq(alloc: std.mem.Allocator): !SysRq {
     const s = try readProcString(alloc, "/proc/sys/kernel/sysrq");
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     return try SysRq.parse(s);
 }
 
@@ -247,7 +247,7 @@ pub struct DEntryState {
 
     pub static fn current(alloc: std.mem.Allocator): !DEntryState {
         const raw = try readProcString(alloc, "/proc/sys/fs/dentry-state");
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try DEntryState.parse(raw);
     }
     pub static fn parse(s: []const u8): !DEntryState {
@@ -267,7 +267,7 @@ pub struct FileState {
 
     pub static fn current(alloc: std.mem.Allocator): !FileState {
         const raw = try readProcString(alloc, "/proc/sys/fs/file-nr");
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try FileState.parse(raw);
     }
     pub static fn parse(s: []const u8): !FileState {
@@ -311,8 +311,8 @@ pub union(enum) BinFmtData {
     Magic: BinFmtMagic,
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
-            .Extension => |ext| alloc.free(ext),
-            .Magic => |m| { alloc.free(m.magic); alloc.free(m.mask); },
+            .Extension => |ext| unsafe { alloc.free(ext) },
+            .Magic => |m| { unsafe { alloc.free(m.magic); } unsafe { alloc.free(m.mask); } },
         }
     }
 }
@@ -325,51 +325,51 @@ pub struct BinFmtEntry {
     data: BinFmtData,
 
     pub static fn parse(alloc: std.mem.Allocator, name: []const u8, content: []const u8): !BinFmtEntry {
-        const name_owned = try alloc.dupe(u8, name);
-        errdefer alloc.free(name_owned);
+        const name_owned = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(name_owned); } }
         let is_enabled = false;
-        let interp: []u8 = try alloc.dupe(u8, "");
-        errdefer alloc.free(interp);
+        let interp: []u8 = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(interp); } }
         let ext_opt: ([]u8)? = null;
-        errdefer if (e := ext_opt) alloc.free(e);
+        errdefer if (e := ext_opt) unsafe { alloc.free(e); }
         let offset: u8 = 0;
-        let magic_bytes: []u8 = try alloc.alloc(u8, 0);
-        errdefer alloc.free(magic_bytes);
-        let mask_bytes: []u8 = try alloc.alloc(u8, 0);
-        errdefer alloc.free(mask_bytes);
+        let magic_bytes: []u8 = try unsafe { alloc.alloc(u8, 0) };
+        errdefer { unsafe { alloc.free(magic_bytes); } }
+        let mask_bytes: []u8 = try unsafe { alloc.alloc(u8, 0) };
+        errdefer { unsafe { alloc.free(mask_bytes); } }
         let flags: u8 = 0;
 
         let cursor: usize = 0;
         while (line := nextLine(content, &cursor)) {
             if (bytesEq(line, "enabled")) { is_enabled = true; }
-            else if (stripped := stripPrefix(line, "interpreter ")) { alloc.free(interp); interp = try alloc.dupe(u8, stripped); }
+            else if (stripped := stripPrefix(line, "interpreter ")) { unsafe { alloc.free(interp); } interp = try unsafe { alloc.dupe(u8, stripped) }; }
             else if (stripped := stripPrefix(line, "flags:")) { flags = parseBinFmtFlags(stripped); }
-            else if (stripped := stripPrefix(line, "extension .")) { if (old := ext_opt) alloc.free(old); ext_opt = try alloc.dupe(u8, stripped); }
+            else if (stripped := stripPrefix(line, "extension .")) { if (old := ext_opt) unsafe { alloc.free(old); } ext_opt = try unsafe { alloc.dupe(u8, stripped) }; }
             else if (stripped := stripPrefix(line, "offset ")) {
                 const off_v = try parseDecU64(stripped);
                 if (off_v > 255) return ProcError.ParseError;
                 offset = @as(u8, @intCast(off_v));
-            } else if (stripped := stripPrefix(line, "magic ")) { alloc.free(magic_bytes); magic_bytes = try hexToBytes(alloc, stripped); }
-            else if (stripped := stripPrefix(line, "mask ")) { alloc.free(mask_bytes); mask_bytes = try hexToBytes(alloc, stripped); }
+            } else if (stripped := stripPrefix(line, "magic ")) { unsafe { alloc.free(magic_bytes); } magic_bytes = try hexToBytes(alloc, stripped); }
+            else if (stripped := stripPrefix(line, "mask ")) { unsafe { alloc.free(mask_bytes); } mask_bytes = try hexToBytes(alloc, stripped); }
         }
         if (ext := ext_opt) {
-            alloc.free(magic_bytes); alloc.free(mask_bytes);
+            unsafe { alloc.free(magic_bytes); } unsafe { alloc.free(mask_bytes); }
             return BinFmtEntry { name: name_owned, enabled: is_enabled, interpreter: interp, flags: flags, data: BinFmtData { .Extension = ext } };
         }
         if (magic_bytes.len > 0 && mask_bytes.len == 0) {
-            alloc.free(mask_bytes);
-            let filled = try alloc.alloc(u8, magic_bytes.len);
+            unsafe { alloc.free(mask_bytes); }
+            let filled = try unsafe { alloc.alloc(u8, magic_bytes.len) };
             for (i of 0..filled.len) { filled[i] = 0xFF; }
             mask_bytes = filled;
         }
         return BinFmtEntry { name: name_owned, enabled: is_enabled, interpreter: interp, flags: flags, data: BinFmtData { .Magic = BinFmtMagic { offset: offset, magic: magic_bytes, mask: mask_bytes } } };
     }
 
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); alloc.free(_.interpreter); _.data.deinit(alloc); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } unsafe { alloc.free(_.interpreter); } _.data.deinit(alloc); }
 }
 
 pub fn binfmtMiscEnabled(alloc: std.mem.Allocator): !bool {
     const s = try readProcString(alloc, "/proc/sys/fs/binfmt_misc/status");
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     return bytesEq(s, "enabled");
 }

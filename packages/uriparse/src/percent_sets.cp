@@ -133,7 +133,7 @@ pub struct PercentEncodeSet {
     /// Encodes `input` into an owned slice using this `PercentEncodeSet`.
     pub fn encode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         const out_len = _.encodedLen(input);
-        let out = try alloc.alloc(u8, out_len);
+        let out = try unsafe { alloc.alloc(u8, out_len) };
         let pos: usize = 0;
         for (i of 0..input.len) {
             const b = input[i];

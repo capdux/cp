@@ -98,11 +98,11 @@ pub struct LighthouseLogger {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (ev of _.events.items) { allocator.free(ev.title); allocator.free(ev.message); }
+        for (ev of _.events.items) { unsafe { allocator.free(ev.title); } unsafe { allocator.free(ev.message); } }
         _.events.deinit(allocator);
-        for (rec of _.records.items) { allocator.free(rec.namespace); allocator.free(rec.message); }
+        for (rec of _.records.items) { unsafe { allocator.free(rec.namespace); } unsafe { allocator.free(rec.message); } }
         _.records.deinit(allocator);
-        for (m of _.marks.items) allocator.free(m.id);
+        for (m of _.marks.items) unsafe { allocator.free(m.id); }
         _.marks.deinit(allocator);
     }
 
@@ -135,10 +135,10 @@ pub struct LighthouseLogger {
     fn record(*_, allocator: std.mem.Allocator, title: []const u8, msg: []const u8, msg_level: LogLevel): !void {
         if (!_.isEnabled(msg_level)) return;
         const ns = try std.fmt.allocPrint(allocator, "LH:{s}", .{title});
-        errdefer allocator.free(ns);
+        errdefer { unsafe { allocator.free(ns); } }
         try _.records.append(allocator, LogRecord{
             namespace: ns,
-            message: try allocator.dupe(u8, msg),
+            message: try unsafe { allocator.dupe(u8, msg) },
             color: _.colorForNamespace(ns),
         });
     }
@@ -147,14 +147,14 @@ pub struct LighthouseLogger {
         if (std.mem.eql(u8, title, "status")) {
             try _.events.append(allocator, LogEvent{
                 kind: EventKind.Status,
-                title: try allocator.dupe(u8, title),
-                message: try allocator.dupe(u8, msg),
+                title: try unsafe { allocator.dupe(u8, title) },
+                message: try unsafe { allocator.dupe(u8, msg) },
             });
         } else if (std.mem.eql(u8, title, "statusEnd")) {
             try _.events.append(allocator, LogEvent{
                 kind: EventKind.StatusEnd,
-                title: try allocator.dupe(u8, title),
-                message: try allocator.dupe(u8, msg),
+                title: try unsafe { allocator.dupe(u8, title) },
+                message: try unsafe { allocator.dupe(u8, msg) },
             });
         }
     }
@@ -169,18 +169,18 @@ pub struct LighthouseLogger {
     pub fn warn(*_, allocator: std.mem.Allocator, title: []const u8, msg: []const u8): !void {
         try _.events.append(allocator, LogEvent{
             kind: EventKind.Warning,
-            title: try allocator.dupe(u8, title),
-            message: try allocator.dupe(u8, msg),
+            title: try unsafe { allocator.dupe(u8, title) },
+            message: try unsafe { allocator.dupe(u8, msg) },
         });
         const full = try std.fmt.allocPrint(allocator, "{s}:warn", .{title});
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         try _.record(allocator, full, msg, LogLevel.Warn);
     }
 
     /// Log an error message.
     pub fn logError(*_, allocator: std.mem.Allocator, title: []const u8, msg: []const u8): !void {
         const full = try std.fmt.allocPrint(allocator, "{s}:error", .{title});
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         try _.record(allocator, full, msg, LogLevel.Error);
     }
 
@@ -188,7 +188,7 @@ pub struct LighthouseLogger {
     pub fn verbose(*_, allocator: std.mem.Allocator, title: []const u8, msg: []const u8): !void {
         try _.issueStatus(allocator, title, msg);
         const full = try std.fmt.allocPrint(allocator, "{s}:verbose", .{title});
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         try _.record(allocator, full, msg, LogLevel.Verbose);
     }
 
@@ -209,16 +209,16 @@ pub struct LighthouseLogger {
         else
             "";
         const title = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ prefix, level_suffix });
-        defer allocator.free(title);
+        defer { unsafe { allocator.free(title); } }
         const line = try std.fmt.allocPrint(allocator, "{s} {s}", .{ eff_method, snippet });
-        defer allocator.free(line);
+        defer { unsafe { allocator.free(line); } }
         try _.record(allocator, title, line, LogLevel.Info);
     }
 
     /// Start a named timing mark (`Log.time`).
     pub fn time(*_, allocator: std.mem.Allocator, id: []const u8, msg: []const u8): !void {
         try _.marks.append(allocator, TimeEntry{
-            id: try allocator.dupe(u8, id),
+            id: try unsafe { allocator.dupe(u8, id) },
             start_ms: perfNow(),
             duration_ms: 0.0,
             finished: false,
@@ -248,7 +248,7 @@ pub struct LighthouseLogger {
 
     /// Clear recorded timing entries (`Log.takeTimeEntries` reset helper).
     pub fn clearTimeEntries(*_, allocator: std.mem.Allocator) {
-        for (m of _.marks.items) allocator.free(m.id);
+        for (m of _.marks.items) unsafe { allocator.free(m.id); }
         _.marks.clearRetainingCapacity();
     }
 }

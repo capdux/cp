@@ -5,6 +5,8 @@
 // `src/file/write.rs`, `src/file/impls.rs`, and `append_or_insert` from `src/file/access/mutate.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq, eqIgnoreCase, startsWith } from "cap:ascii";
 import { LookupError, Metadata, SectionId } from "./lookup.cp";
 import { normalize } from "./value.cp";
@@ -181,18 +183,18 @@ pub struct FileStorage {
         let lookup = getOrCreateLookup(_.alloc, &_.section_lookup_tree, sec_name) ?? return null;
         if (sub := sub_name) {
             if (bucket := lookup.findSubsection(sub)) {
-                bucket.ids.append(_.alloc, new_id) catch return null;
+                bucket.ids.push(new_id) catch return null;
             } else {
-                const sub_owned = _.alloc.dupe(u8, sub) catch return null;
-                let ids = std.ArrayList(SectionId).empty;
-                ids.append(_.alloc, new_id) catch {
-                    _.alloc.free(sub_owned);
-                    ids.deinit(_.alloc);
+                const sub_owned = unsafe { _.alloc.dupe(u8, sub) } catch return null;
+                let ids = ManagedVec<SectionId>.init(_.alloc);
+                ids.push(new_id) catch {
+                    unsafe { _.alloc.free(sub_owned); }
+                    ids.deinit();
                     return null;
                 };
                 lookup.by_subsection.append(_.alloc, SubsectionBucket { name: sub_owned, ids: ids }) catch {
-                    _.alloc.free(sub_owned);
-                    ids.deinit(_.alloc);
+                    unsafe { _.alloc.free(sub_owned); }
+                    ids.deinit();
                     return null;
                 };
             }
@@ -232,16 +234,16 @@ pub struct FileStorage {
             if (bucket := lookup.findSubsection(sub)) {
                 if (!insertIdInOrder(_.alloc, &bucket.ids, earlier, new_id)) return null;
             } else {
-                const sub_owned = _.alloc.dupe(u8, sub) catch return null;
-                let ids = std.ArrayList(SectionId).empty;
-                ids.append(_.alloc, new_id) catch {
-                    _.alloc.free(sub_owned);
-                    ids.deinit(_.alloc);
+                const sub_owned = unsafe { _.alloc.dupe(u8, sub) } catch return null;
+                let ids = ManagedVec<SectionId>.init(_.alloc);
+                ids.push(new_id) catch {
+                    unsafe { _.alloc.free(sub_owned); }
+                    ids.deinit();
                     return null;
                 };
                 lookup.by_subsection.append(_.alloc, SubsectionBucket { name: sub_owned, ids: ids }) catch {
-                    _.alloc.free(sub_owned);
-                    ids.deinit(_.alloc);
+                    unsafe { _.alloc.free(sub_owned); }
+                    ids.deinit();
                     return null;
                 };
             }

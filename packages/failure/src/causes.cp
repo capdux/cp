@@ -1,6 +1,8 @@
 // failure/src/causes.cp — Causes iterator and cause-chain traversal helpers
 // Mirrors `Causes`, `find_root_cause`, `iter_chain`, and `iter_causes` from failure@0.1.8.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { BufWriter } from "cap:fmt";
 import { FailNode } from "./fail.cp";
 
@@ -92,21 +94,20 @@ pub fn iterCauses(fail: *const FailNode): Causes {
 
 /// Formats the full cause chain of `fail` into a human-readable multi-line string.
 pub fn formatCauseChain(alloc: std.mem.Allocator, fail: *const FailNode): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let it = iterChain(fail);
     let idx: usize = 0;
     while (node := it.next()) {
         if (idx == 0) {
-            try out.appendSlice(alloc, node.display());
+            try out.appendSlice(node.display());
         } else {
-            try out.appendSlice(alloc, "\nCaused by: ");
-            try out.appendSlice(alloc, node.display());
+            try out.appendSlice("\nCaused by: ");
+            try out.appendSlice(node.display());
         }
         idx += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Formats the full cause chain into a zero-heap `cap:fmt` `BufWriter`.

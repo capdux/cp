@@ -74,7 +74,7 @@ pub struct Download {
 
     pub fn deinit(*_) {
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -86,9 +86,9 @@ pub struct Download {
 
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         return duped;
@@ -142,7 +142,7 @@ pub struct FileChooser {
 
     pub fn deinit(*_) {
         for (f of _.files.items) {
-            _.allocator.free(f);
+            unsafe { _.allocator.free(f); }
         }
         _.files.deinit(_.allocator);
         _.files = .empty;
@@ -159,14 +159,14 @@ pub struct FileChooser {
     pub fn setFiles(*_, file_paths: []const []const u8): void!PlaywrightError {
         if (!_.is_multiple && file_paths.len > 1) return PlaywrightError.ProtocolError;
         for (f of _.files.items) {
-            _.allocator.free(f);
+            unsafe { _.allocator.free(f); }
         }
         _.files.clearRetainingCapacity();
 
         for (p of file_paths) {
-            const duped = _.allocator.dupe(u8, p) catch return PlaywrightError.OutOfMemory;
+            const duped = unsafe { _.allocator.dupe(u8, p) } catch return PlaywrightError.OutOfMemory;
             _.files.append(_.allocator, duped) catch {
-                _.allocator.free(duped);
+                unsafe { _.allocator.free(duped); }
                 return PlaywrightError.OutOfMemory;
             };
         }
@@ -232,12 +232,12 @@ pub struct Video {
     pub fn deinit(*_) {
         _.recording = false;
         for (f of _.frames.items) {
-            _.allocator.free(f);
+            unsafe { _.allocator.free(f); }
         }
         _.frames.deinit(_.allocator);
         _.frames = .empty;
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -264,9 +264,9 @@ pub struct Video {
 
     pub fn recordFrame(*_, base64_data: []const u8, ack_session_id: i64): void!PlaywrightError {
         if (!_.recording) return PlaywrightError.ProtocolError;
-        const duped = _.allocator.dupe(u8, base64_data) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, base64_data) } catch return PlaywrightError.OutOfMemory;
         _.frames.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
 
@@ -306,9 +306,9 @@ pub struct Video {
 
     pub fn saveAs(*_, dest_path: []const u8): void!PlaywrightError {
         if (dest_path.len == 0) return PlaywrightError.InvalidUrl;
-        const duped = _.allocator.dupe(u8, dest_path) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, dest_path) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         _.save_path = duped;

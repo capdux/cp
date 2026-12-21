@@ -1,3 +1,4 @@
+import { OwnedBytes, ManagedVec } from "cap:col";
 // goblin/src/archive/writer.cp — Unix Archive (`ar`) Builder and Serializer
 
 import { GoblinError } from "../error.cp";
@@ -81,27 +82,24 @@ pub struct ArchiveBuilder {
 
     /// Serializes all added members into a complete Unix `ar` byte buffer (including GNU `//` long names if needed).
     pub fn build(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
-        out.appendSlice(allocator, MAGIC[0..SIZEOF_MAGIC]) catch return GoblinError.OutOfMemory;
+        out.appendSlice(MAGIC[0..SIZEOF_MAGIC]) catch return GoblinError.OutOfMemory;
 
         // Build GNU `//` long filename table if any member name exceeds 15 bytes (leaving room for '/')
-        let long_names = std.ArrayListUnmanaged(u8).empty;
-        defer long_names.deinit(allocator);
-        let long_offsets = std.ArrayListUnmanaged(usize?).empty;
-        defer long_offsets.deinit(allocator);
+        let long_names = OwnedBytes.init(allocator);
+        let long_offsets = ManagedVec<usize?>.init(allocator);
 
         let i: usize = 0;
         while (i < _.members.items.len) {
             const m = _.members.items[i];
             if (m.name.len > 15) {
                 const start_off = long_names.items.len;
-                long_offsets.append(allocator, start_off) catch return GoblinError.OutOfMemory;
-                long_names.appendSlice(allocator, m.name) catch return GoblinError.OutOfMemory;
-                long_names.appendSlice(allocator, "/\n") catch return GoblinError.OutOfMemory;
+                long_offsets.push(start_off) catch return GoblinError.OutOfMemory;
+                long_names.appendSlice(m.name) catch return GoblinError.OutOfMemory;
+                long_names.appendSlice("/\n") catch return GoblinError.OutOfMemory;
             } else {
-                long_offsets.append(allocator, null) catch return GoblinError.OutOfMemory;
+                long_offsets.push(null) catch return GoblinError.OutOfMemory;
             }
             i += 1;
         }
@@ -109,10 +107,10 @@ pub struct ArchiveBuilder {
         if (long_names.items.len > 0) {
             let hdr: [SIZEOF_HEADER]u8 = [0; SIZEOF_HEADER];
             try formatMemberHeader(*hdr, "//", 0, 0, 0, 0, long_names.items.len);
-            out.appendSlice(allocator, hdr[0..SIZEOF_HEADER]) catch return GoblinError.OutOfMemory;
-            out.appendSlice(allocator, long_names.items) catch return GoblinError.OutOfMemory;
+            out.appendSlice(hdr[0..SIZEOF_HEADER]) catch return GoblinError.OutOfMemory;
+            out.appendSlice(long_names.items) catch return GoblinError.OutOfMemory;
             if ((long_names.items.len & 1) == 1) {
-                out.append(allocator, '\n') catch return GoblinError.OutOfMemory;
+                out.appendByte('\n') catch return GoblinError.OutOfMemory;
             }
         }
 
@@ -129,14 +127,14 @@ pub struct ArchiveBuilder {
             }
             let hdr: [SIZEOF_HEADER]u8 = [0; SIZEOF_HEADER];
             try formatMemberHeader(*hdr, id_buf[0..16], m.timestamp, m.uid, m.gid, m.mode, m.data.len);
-            out.appendSlice(allocator, hdr[0..SIZEOF_HEADER]) catch return GoblinError.OutOfMemory;
-            out.appendSlice(allocator, m.data) catch return GoblinError.OutOfMemory;
+            out.appendSlice(hdr[0..SIZEOF_HEADER]) catch return GoblinError.OutOfMemory;
+            out.appendSlice(m.data) catch return GoblinError.OutOfMemory;
             if ((m.data.len & 1) == 1) {
-                out.append(allocator, '\n') catch return GoblinError.OutOfMemory;
+                out.appendByte('\n') catch return GoblinError.OutOfMemory;
             }
             j += 1;
         }
 
-        return out.toOwnedSlice(allocator) catch return GoblinError.OutOfMemory;
+        return out.toOwnedSlice() catch return GoblinError.OutOfMemory;
     }
 }

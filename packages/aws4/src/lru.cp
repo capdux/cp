@@ -24,8 +24,8 @@ pub struct LruCache {
         let cur = _.first;
         while (node := cur) {
             cur = node.next;
-            _.alloc.free(node.key);
-            _.alloc.destroy(node);
+            unsafe { _.alloc.free(node.key); }
+            unsafe { _.alloc.destroy(node); }
         }
         _.map.deinit();
         _.first = null;
@@ -48,10 +48,10 @@ pub struct LruCache {
         }
         if (_.remaining == 0) _.prune();
         if (_.remaining == 0) return false;
-        const key_dup = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(key_dup);
-        let node = try _.alloc.create(LruNode);
-        errdefer _.alloc.destroy(node);
+        const key_dup = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(key_dup); } }
+        let node = try unsafe { _.alloc.create(LruNode) };
+        errdefer { unsafe { _.alloc.destroy(node); } }
         node.* = LruNode { key: key_dup, val: val };
         try _.map.put(key_dup, node);
         _.remaining -= 1;
@@ -63,8 +63,8 @@ pub struct LruCache {
         const last_node = _.last ?? return;
         _.removeNode(last_node);
         * = _.map.remove(last_node.key);
-        _.alloc.free(last_node.key);
-        _.alloc.destroy(last_node);
+        unsafe { _.alloc.free(last_node.key); }
+        unsafe { _.alloc.destroy(last_node); }
         _.remaining += 1;
     }
 

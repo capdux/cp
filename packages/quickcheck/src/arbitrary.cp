@@ -234,7 +234,7 @@ pub fn arbitraryString(alloc: std.mem.Allocator, g: *Gen): ![]u8 {
 /// Arbitrary ASCII string of length `0..=g.size()`.
 pub fn arbitraryAsciiString(alloc: std.mem.Allocator, g: *Gen): ![]u8 {
     const len = g.rangeUsize(0, g.size() + 1);
-    let out = try alloc.alloc(u8, len);
+    let out = try unsafe { alloc.alloc(u8, len) };
     for (i of 0..len) {
         out[i] = arbitraryAsciiChar(g);
     }
@@ -244,7 +244,7 @@ pub fn arbitraryAsciiString(alloc: std.mem.Allocator, g: *Gen): ![]u8 {
 /// Arbitrary NUL-free C-compatible string bytes (matching `Arbitrary for CString`).
 pub fn arbitraryCString(alloc: std.mem.Allocator, g: *Gen): ![]u8 {
     const len = g.rangeUsize(0, g.size() + 1);
-    let out = try alloc.alloc(u8, len);
+    let out = try unsafe { alloc.alloc(u8, len) };
     for (i of 0..len) {
         const b = g.nextU8();
         out[i] = if (b == 0) 1 else b;
@@ -255,7 +255,7 @@ pub fn arbitraryCString(alloc: std.mem.Allocator, g: *Gen): ![]u8 {
 /// Arbitrary byte slice of length `0..=g.size()`.
 pub fn arbitraryBytes(alloc: std.mem.Allocator, g: *Gen): ![]u8 {
     const len = g.rangeUsize(0, g.size() + 1);
-    let out = try alloc.alloc(u8, len);
+    let out = try unsafe { alloc.alloc(u8, len) };
     g.fillBytes(out);
     return out;
 }
@@ -263,7 +263,7 @@ pub fn arbitraryBytes(alloc: std.mem.Allocator, g: *Gen): ![]u8 {
 /// Arbitrary `[]bool` of length `0..=g.size()`.
 pub fn arbitraryVecBool(alloc: std.mem.Allocator, g: *Gen): ![]bool {
     const len = g.rangeUsize(0, g.size() + 1);
-    let out = try alloc.alloc(bool, len);
+    let out = try unsafe { alloc.alloc(bool, len) };
     for (i of 0..len) {
         out[i] = arbitraryBool(g);
     }
@@ -273,7 +273,7 @@ pub fn arbitraryVecBool(alloc: std.mem.Allocator, g: *Gen): ![]bool {
 /// Arbitrary `[]i64` of length `0..=g.size()`.
 pub fn arbitraryVecI64(alloc: std.mem.Allocator, g: *Gen): ![]i64 {
     const len = g.rangeUsize(0, g.size() + 1);
-    let out = try alloc.alloc(i64, len);
+    let out = try unsafe { alloc.alloc(i64, len) };
     for (i of 0..len) {
         out[i] = arbitraryI64(g);
     }
@@ -283,7 +283,7 @@ pub fn arbitraryVecI64(alloc: std.mem.Allocator, g: *Gen): ![]i64 {
 /// Arbitrary `[]u64` of length `0..=g.size()`.
 pub fn arbitraryVecU64(alloc: std.mem.Allocator, g: *Gen): ![]u64 {
     const len = g.rangeUsize(0, g.size() + 1);
-    let out = try alloc.alloc(u64, len);
+    let out = try unsafe { alloc.alloc(u64, len) };
     for (i of 0..len) {
         out[i] = arbitraryU64(g);
     }
@@ -293,7 +293,7 @@ pub fn arbitraryVecU64(alloc: std.mem.Allocator, g: *Gen): ![]u64 {
 /// Arbitrary `[]i32` of length `0..=g.size()`.
 pub fn arbitraryVecI32(alloc: std.mem.Allocator, g: *Gen): ![]i32 {
     const len = g.rangeUsize(0, g.size() + 1);
-    let out = try alloc.alloc(i32, len);
+    let out = try unsafe { alloc.alloc(i32, len) };
     for (i of 0..len) {
         out[i] = arbitraryI32(g);
     }

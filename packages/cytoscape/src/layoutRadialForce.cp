@@ -1,5 +1,7 @@
 // Cytoscape Radial Tree Layout & Stress Majorization (Kamada-Kawai / SMACOF) Layout
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, PI, TWO_PI } from "./math.cp";
@@ -34,22 +36,22 @@ pub fn runRadialTreeLayout(
     else
         nodes.items[0];
 
-    let visited = try allocator.alloc(bool, total);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, total) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let depth = try allocator.alloc(usize, total);
-    defer allocator.free(depth);
+    let depth = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(depth); } }
     @memset(depth, 0);
 
-    let children = try allocator.alloc(std.ArrayListUnmanaged(usize), total);
+    let children = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), total) };
     defer {
         let k: usize = 0;
         while (k < total) {
             children[k].deinit(allocator);
             k += 1;
         }
-        allocator.free(children);
+        unsafe { allocator.free(children); }
     }
     let k: usize = 0;
     while (k < total) {
@@ -58,10 +60,9 @@ pub fn runRadialTreeLayout(
     }
 
     // Build BFS spanning tree from rootIdx
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
     visited[rootIdx] = true;
-    try queue.append(allocator, rootIdx);
+    try queue.push(rootIdx);
 
     let head: usize = 0;
     while (head < queue.items.len) {
@@ -75,13 +76,13 @@ pub fn runRadialTreeLayout(
             visited[v] = true;
             depth[v] = depth[u] + 1;
             try children[u].append(allocator, v);
-            try queue.append(allocator, v);
+            try queue.push(v);
         }
     }
 
     // Compute subtree leaf counts bottom-up
-    let weight = try allocator.alloc(f64, total);
-    defer allocator.free(weight);
+    let weight = try unsafe { allocator.alloc(f64, total) };
+    defer { unsafe { allocator.free(weight); } }
     @memset(weight, 1.0);
     let qi = queue.items.len;
     while (qi > 0) {
@@ -94,16 +95,16 @@ pub fn runRadialTreeLayout(
         }
     }
 
-    let posMap = try allocator.alloc(Point, total);
-    defer allocator.free(posMap);
+    let posMap = try unsafe { allocator.alloc(Point, total) };
+    defer { unsafe { allocator.free(posMap); } }
     const center = opts.bounds.center();
     @memset(posMap, center);
 
     // Assign radial wedge angles top-down
-    let angleStart = try allocator.alloc(f64, total);
-    defer allocator.free(angleStart);
-    let angleSpan = try allocator.alloc(f64, total);
-    defer allocator.free(angleSpan);
+    let angleStart = try unsafe { allocator.alloc(f64, total) };
+    defer { unsafe { allocator.free(angleStart); } }
+    let angleSpan = try unsafe { allocator.alloc(f64, total) };
+    defer { unsafe { allocator.free(angleSpan); } }
     @memset(angleStart, 0.0);
     @memset(angleSpan, TWO_PI);
 
@@ -128,8 +129,8 @@ pub fn runRadialTreeLayout(
         }
     }
 
-    let outPos = try allocator.alloc(Point, n);
-    defer allocator.free(outPos);
+    let outPos = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(outPos); } }
     let i: usize = 0;
     while (i < n) {
         outPos[i] = posMap[nodes.items[i]];
@@ -165,10 +166,10 @@ pub fn runStressMajorizationLayout(
     const n = fw.numNodes;
     if (n == 0) return LayoutRunStats{};
 
-    let positions = try allocator.alloc(Point, n);
-    defer allocator.free(positions);
-    let nextPos = try allocator.alloc(Point, n);
-    defer allocator.free(nextPos);
+    let positions = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(positions); } }
+    let nextPos = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(nextPos); } }
 
     let rng = Rng.init(opts.seed);
     const center = opts.bounds.center();

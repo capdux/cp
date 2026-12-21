@@ -152,7 +152,7 @@ pub struct Span {
     pub fn recordException(*_, allocator: std.mem.Allocator, err_name: string, err_message: string)! {
         _.status_code = .Error;
         _.status_message = err_message;
-        let attrs = try allocator.alloc(SpanAttribute, 2);
+        let attrs = try unsafe { allocator.alloc(SpanAttribute, 2) };
         attrs[0] = SpanAttribute{ key: "exception.type", value: JSONValue.fromString(err_name) };
         attrs[1] = SpanAttribute{ key: "exception.message", value: JSONValue.fromString(err_message) };
         try _.addEvent(allocator, "exception", attrs);
@@ -198,7 +198,7 @@ pub struct Span {
             _.end_time_ms,
             spanStatusName(_.status_code),
         });
-        defer allocator.free(timing);
+        defer { unsafe { allocator.free(timing); } }
         try buf.appendSlice(allocator, timing);
         try buf.appendSlice(allocator, ",\"attributes\":{");
         let i: usize = 0;
@@ -207,7 +207,7 @@ pub struct Span {
             try appendEscapedJsonString(allocator, &buf, _.attributes.items[i].key);
             try buf.append(allocator, ':');
             let val_json = try stringifyJson(allocator, _.attributes.items[i].value);
-            defer allocator.free(val_json);
+            defer { unsafe { allocator.free(val_json); } }
             try buf.appendSlice(allocator, val_json);
             i += 1;
         }
@@ -271,7 +271,7 @@ pub struct Tracer {
         while (i < _.spans.items.len) {
             if (i > 0) try buf.append(allocator, ',');
             let sj = try _.spans.items[i].toOtlpJson(allocator);
-            defer allocator.free(sj);
+            defer { unsafe { allocator.free(sj); } }
             try buf.appendSlice(allocator, sj);
             i += 1;
         }
@@ -296,7 +296,7 @@ pub fn assembleOperationName(
     if (settings.function_id.len > 0) {
         return try std.fmt.allocPrint(allocator, "{s} {s}", .{ operation_id, settings.function_id });
     }
-    return try allocator.dupe(u8, operation_id);
+    return try unsafe { allocator.dupe(u8, operation_id) };
 }
 
 pub fn getBaseTelemetryAttributes(
@@ -335,9 +335,9 @@ pub fn selectTelemetryAttributes(
     is_output: bool,
     candidates: []const SpanAttribute
 ): ![]SpanAttribute {
-    if (!settings.is_enabled) return try allocator.alloc(SpanAttribute, 0);
-    if (is_input && !settings.record_inputs) return try allocator.alloc(SpanAttribute, 0);
-    if (is_output && !settings.record_outputs) return try allocator.alloc(SpanAttribute, 0);
+    if (!settings.is_enabled) return try unsafe { allocator.alloc(SpanAttribute, 0) };
+    if (is_input && !settings.record_inputs) return try unsafe { allocator.alloc(SpanAttribute, 0) };
+    if (is_output && !settings.record_outputs) return try unsafe { allocator.alloc(SpanAttribute, 0) };
 
     let out = std.ArrayListUnmanaged(SpanAttribute).empty;
     errdefer out.deinit(allocator);

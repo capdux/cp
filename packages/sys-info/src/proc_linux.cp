@@ -1,6 +1,8 @@
 // Linux /proc and POSIX syscall readers for sys-info.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const SysInfoError = error{
     UnsupportedSystem,
     IoFailed,
@@ -13,16 +15,15 @@ pub fn readProcFile(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
     const io = std.Io.Threaded.global_single_threaded.io();
     const file = std.Io.Dir.openFileAbsolute(io, path, .{}) catch return SysInfoError.IoFailed;
     defer file.close(io);
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let buf: [4096]u8 = undefined;
     while (true) {
         const n = file.readStreaming(io, &.{&buf}) catch break;
         if (n == 0) break;
-        try out.appendSlice(allocator, buf[0..n]);
+        try out.appendSlice(buf[0..n]);
         if (out.items.len > 4 * 1024 * 1024) break;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn parseU64Prefix(raw: []const u8): u64? {
@@ -96,7 +97,7 @@ pub fn parseFirstNonEmptyLine(allocator: std.mem.Allocator, text: []const u8): !
     while (line := it.next()) {
         const trimmed = std.mem.trim(u8, line, " \t\r\n");
         if (trimmed.len > 0) {
-            return allocator.dupe(u8, trimmed);
+            return unsafe { allocator.dupe(u8, trimmed) };
         }
     }
     return SysInfoError.ParseFailed;
@@ -119,7 +120,7 @@ pub fn parseOsReleaseField(allocator: std.mem.Allocator, text: []const u8, field
             const k = std.mem.trim(u8, line[0..eq], " \t");
             if (std.mem.eql(u8, k, field_key)) {
                 const v = stripQuotes(line[eq + 1 ..]);
-                return try allocator.dupe(u8, v);
+                return try unsafe { allocator.dupe(u8, v) };
             }
         }
     }

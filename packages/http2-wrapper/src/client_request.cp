@@ -69,13 +69,13 @@ pub struct ClientRequest {
 
         const scheme = if (std.mem.eql(u8, proto, "https:")) "https" else "http";
         const authority = if (port == default_port)
-            try allocator.dupe(u8, hostname)
+            try unsafe { allocator.dupe(u8, hostname) }
         else
             try std.fmt.allocPrint(allocator, "{s}:{d}", .{ hostname, port });
-        defer allocator.free(authority);
+        defer { unsafe { allocator.free(authority); } }
 
         const origin = try std.fmt.allocPrint(allocator, "{s}//{s}:{d}", .{ proto, hostname, port });
-        errdefer allocator.free(origin);
+        errdefer { unsafe { allocator.free(origin); } }
 
         let req = ClientRequest{
             origin: origin,
@@ -108,7 +108,7 @@ pub struct ClientRequest {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.origin.len > 0) allocator.free(_.origin);
+        if (_.origin.len > 0) unsafe { allocator.free(_.origin); }
         _.headers.deinit(allocator);
         _.body.deinit(allocator);
         if (_.stream != null) {
@@ -157,7 +157,7 @@ pub struct ClientRequest {
         try validateHeaderName(name);
         try validateHeaderValue(name, value);
         const lower = try toLowerAlloc(allocator, name);
-        defer allocator.free(lower);
+        defer { unsafe { allocator.free(lower); } }
         if (isForbiddenHttp2Header(lower)) return;
         if (std.mem.eql(u8, lower, "host")) {
             try _.headers.set(allocator, HTTP2_HEADER_AUTHORITY, value);

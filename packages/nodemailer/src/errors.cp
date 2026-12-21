@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const ErrorCode = enum(u8) {
     ECONNECTION = 0,
     EAUTH = 1,
@@ -159,7 +161,7 @@ pub struct NodemailerError {
         return .{
             alloc: alloc,
             code: code,
-            message: try alloc.dupe(u8, msg),
+            message: try unsafe { alloc.dupe(u8, msg) },
             response: null,
             responseCode: null,
             command: null,
@@ -177,22 +179,22 @@ pub struct NodemailerError {
     ): !NodemailerError {
         let err = try NodemailerError.init(alloc, code, message);
         errdefer err.deinit();
-        err.command = try alloc.dupe(u8, command);
+        err.command = try unsafe { alloc.dupe(u8, command) };
         err.responseCode = response_code;
-        err.response = try alloc.dupe(u8, response);
+        err.response = try unsafe { alloc.dupe(u8, response) };
         return err;
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.message);
-        if (r := _.response) _.alloc.free(r);
-        if (c := _.command) _.alloc.free(c);
-        for (rej of _.rejected.items) _.alloc.free(rej);
+        unsafe { _.alloc.free(_.message); }
+        if (r := _.response) unsafe { _.alloc.free(r); }
+        if (c := _.command) unsafe { _.alloc.free(c); }
+        for (rej of _.rejected.items) unsafe { _.alloc.free(rej); }
         _.rejected.deinit(_.alloc);
     }
 
     pub fn addRejected(*_, addr: []const u8): !void {
-        try _.rejected.append(_.alloc, try _.alloc.dupe(u8, addr));
+        try _.rejected.append(_.alloc, try unsafe { _.alloc.dupe(u8, addr) });
     }
 
     pub fn isTemporary(): bool {
@@ -203,21 +205,20 @@ pub struct NodemailerError {
     }
 
     pub fn format(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.code.codeName());
-        try out.appendSlice(alloc, ": ");
-        try out.appendSlice(alloc, _.message);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.code.codeName());
+        try out.appendSlice(": ");
+        try out.appendSlice(_.message);
         if (cmd := _.command) {
-            try out.appendSlice(alloc, " [cmd=");
-            try out.appendSlice(alloc, cmd);
-            try out.append(alloc, ']');
+            try out.appendSlice(" [cmd=");
+            try out.appendSlice(cmd);
+            try out.appendByte(']');
         }
         if (rc := _.responseCode) {
             let buf: [24]u8 = undefined;
             const s = std.fmt.bufPrint(&buf, " (SMTP {d})", .{rc}) catch "";
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }

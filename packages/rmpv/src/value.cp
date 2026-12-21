@@ -45,13 +45,13 @@ pub struct ExtValue {
         if (data.len == 0) {
             return ExtValue{ .type_id = type_id, .data = @as([]u8, &.{}) };
         }
-        const copy = try alloc.dupe(u8, data);
+        const copy = try unsafe { alloc.dupe(u8, data) };
         return ExtValue{ .type_id = type_id, .data = copy };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
         _.data = @as([]u8, &.{});
     }
@@ -145,7 +145,7 @@ pub union(ValueTag) Value {
         if (bytes.len == 0) {
             return Value{ .Binary = @as([]u8, &.{}) };
         }
-        const copy = try alloc.dupe(u8, bytes);
+        const copy = try unsafe { alloc.dupe(u8, bytes) };
         return Value{ .Binary = copy };
     }
 
@@ -187,13 +187,13 @@ pub union(ValueTag) Value {
                 if (items.len == 0) {
                     return Value{ .Array = @as([]Value, &.{}) };
                 }
-                let out = try alloc.alloc(Value, items.len);
+                let out = try unsafe { alloc.alloc(Value, items.len) };
                 let built: usize = 0;
                 errdefer {
                     for (j of 0..built) {
                         out[j].deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 for (i of 0..items.len) {
                     out[i] = try Value.fromRef(alloc, items[i]);
@@ -205,14 +205,14 @@ pub union(ValueTag) Value {
                 if (entries.len == 0) {
                     return Value{ .Map = @as([]MapEntry, &.{}) };
                 }
-                let out = try alloc.alloc(MapEntry, entries.len);
+                let out = try unsafe { alloc.alloc(MapEntry, entries.len) };
                 let built: usize = 0;
                 errdefer {
                     for (j of 0..built) {
                         out[j].key.deinit(alloc);
                         out[j].val.deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 for (i of 0..entries.len) {
                     let k = try Value.fromRef(alloc, entries[i].key);
@@ -235,7 +235,7 @@ pub union(ValueTag) Value {
             .String => |*s| s.deinit(alloc),
             .Binary => |b| {
                 if (b.len > 0) {
-                    alloc.free(b);
+                    unsafe { alloc.free(b); }
                 }
             },
             .Array => |items| {
@@ -243,7 +243,7 @@ pub union(ValueTag) Value {
                     items[i].deinit(alloc);
                 }
                 if (items.len > 0) {
-                    alloc.free(items);
+                    unsafe { alloc.free(items); }
                 }
             },
             .Map => |entries| {
@@ -252,7 +252,7 @@ pub union(ValueTag) Value {
                     entries[i].val.deinit(alloc);
                 }
                 if (entries.len > 0) {
-                    alloc.free(entries);
+                    unsafe { alloc.free(entries); }
                 }
             },
             .Ext => |*e| e.deinit(alloc),
@@ -275,13 +275,13 @@ pub union(ValueTag) Value {
                 if (items.len == 0) {
                     return Value{ .Array = @as([]Value, &.{}) };
                 }
-                let out = try alloc.alloc(Value, items.len);
+                let out = try unsafe { alloc.alloc(Value, items.len) };
                 let built: usize = 0;
                 errdefer {
                     for (j of 0..built) {
                         out[j].deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 for (i of 0..items.len) {
                     out[i] = try items[i].clone(alloc);
@@ -293,14 +293,14 @@ pub union(ValueTag) Value {
                 if (entries.len == 0) {
                     return Value{ .Map = @as([]MapEntry, &.{}) };
                 }
-                let out = try alloc.alloc(MapEntry, entries.len);
+                let out = try unsafe { alloc.alloc(MapEntry, entries.len) };
                 let built: usize = 0;
                 errdefer {
                     for (j of 0..built) {
                         out[j].key.deinit(alloc);
                         out[j].val.deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 for (i of 0..entries.len) {
                     let k = try entries[i].key.clone(alloc);
@@ -330,13 +330,13 @@ pub union(ValueTag) Value {
                 if (items.len == 0) {
                     return ValueRef{ .Array = @as([]ValueRef, &.{}) };
                 }
-                let out = try alloc.alloc(ValueRef, items.len);
+                let out = try unsafe { alloc.alloc(ValueRef, items.len) };
                 let built: usize = 0;
                 errdefer {
                     for (j of 0..built) {
                         out[j].deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 for (i of 0..items.len) {
                     out[i] = try items[i].asRef(alloc);
@@ -348,14 +348,14 @@ pub union(ValueTag) Value {
                 if (entries.len == 0) {
                     return ValueRef{ .Map = @as([]MapEntryRef, &.{}) };
                 }
-                let out = try alloc.alloc(MapEntryRef, entries.len);
+                let out = try unsafe { alloc.alloc(MapEntryRef, entries.len) };
                 let built: usize = 0;
                 errdefer {
                     for (j of 0..built) {
                         out[j].key.deinit(alloc);
                         out[j].val.deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 for (i of 0..entries.len) {
                     let k = try entries[i].key.asRef(alloc);

@@ -2,6 +2,8 @@
 // Complete Protobuf v3 wire encoder/decoder & Well-Known Types (Timestamp, Duration, FieldMask, Struct).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU32BE, readU64BE } from "cap:bin";
 import { trim } from "cap:ascii";
 import { ProtoWireType, encodeVarint, decodeVarint, encodeProtoTag } from "./grpc_fallback.cp";
@@ -241,15 +243,14 @@ pub struct ProtoFieldMask {
     }
 
     pub fn formatCommaList(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.paths.items.len) {
-            if (i > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, _.paths.items[i]);
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice(_.paths.items[i]);
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn contains(path: string): bool {

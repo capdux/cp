@@ -206,13 +206,13 @@ pub fn googleProtobufTimestampFromProto3JSON(s: []const u8): Proto3Error!ProtoTi
 
 pub fn googleProtobufFieldMaskToProto3JSON(alloc: std.mem.Allocator, paths: []const []const u8): Proto3Error![]u8 {
     if (paths.len == 0) {
-        return alloc.alloc(u8, 0) catch return Proto3Error.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return Proto3Error.OutOfMemory;
     }
     let total: usize = paths.len - 1;
     for (p of paths) {
         total += p.len;
     }
-    let out = alloc.alloc(u8, total) catch return Proto3Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total) } catch return Proto3Error.OutOfMemory;
     let idx: usize = 0;
     let i: usize = 0;
     while (i < paths.len) : (i += 1) {
@@ -228,7 +228,7 @@ pub fn googleProtobufFieldMaskToProto3JSON(alloc: std.mem.Allocator, paths: []co
 
 pub fn googleProtobufFieldMaskFromProto3JSON(alloc: std.mem.Allocator, s: []const u8): Proto3Error![][]const u8 {
     if (s.len == 0) {
-        return alloc.alloc([]const u8, 0) catch return Proto3Error.OutOfMemory;
+        return unsafe { alloc.alloc([]const u8, 0) } catch return Proto3Error.OutOfMemory;
     }
     let list = std.ArrayListUnmanaged([]const u8).empty;
     let start: usize = 0;
@@ -269,7 +269,7 @@ pub fn googleProtobufValueToProto3JSON(alloc: std.mem.Allocator, obj: ProtoValue
 
 pub fn googleProtobufStructToProto3JSON(alloc: std.mem.Allocator, obj: ProtoValue): Proto3Error!JsonValue {
     const fields_val = obj.getField("fields") orelse return JsonValue.objectVal(&EMPTY_JSON_FIELDS);
-    let out = alloc.alloc(JsonField, fields_val.map_v.len) catch return Proto3Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(JsonField, fields_val.map_v.len) } catch return Proto3Error.OutOfMemory;
     let i: usize = 0;
     while (i < fields_val.map_v.len) : (i += 1) {
         out[i] = JsonField{
@@ -282,7 +282,7 @@ pub fn googleProtobufStructToProto3JSON(alloc: std.mem.Allocator, obj: ProtoValu
 
 pub fn googleProtobufListValueToProto3JSON(alloc: std.mem.Allocator, obj: ProtoValue): Proto3Error!JsonValue {
     const vals = obj.getField("values") orelse return JsonValue.arrayVal(&EMPTY_JSON_VALUES);
-    let out = alloc.alloc(JsonValue, vals.list_v.len) catch return Proto3Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(JsonValue, vals.list_v.len) } catch return Proto3Error.OutOfMemory;
     let i: usize = 0;
     while (i < vals.list_v.len) : (i += 1) {
         out[i] = try googleProtobufValueToProto3JSON(alloc, vals.list_v[i]);
@@ -291,7 +291,7 @@ pub fn googleProtobufListValueToProto3JSON(alloc: std.mem.Allocator, obj: ProtoV
 }
 
 pub fn googleProtobufValueFromProto3JSON(alloc: std.mem.Allocator, j: JsonValue): Proto3Error!ProtoValue {
-    let fields = alloc.alloc(ProtoFieldVal, 1) catch return Proto3Error.OutOfMemory;
+    let fields = unsafe { alloc.alloc(ProtoFieldVal, 1) } catch return Proto3Error.OutOfMemory;
     if (j.kind == JsonKind.null_val) {
         fields[0] = ProtoFieldVal{ .key = "nullValue", .value = ProtoValue.strVal("NULL_VALUE") };
     } else if (j.kind == JsonKind.number_val) {
@@ -312,7 +312,7 @@ pub fn googleProtobufValueFromProto3JSON(alloc: std.mem.Allocator, j: JsonValue)
 
 pub fn googleProtobufStructFromProto3JSON(alloc: std.mem.Allocator, j: JsonValue): Proto3Error!ProtoValue {
     if (j.kind != JsonKind.object_val) return Proto3Error.InvalidValue;
-    let inner = alloc.alloc(ProtoFieldVal, j.obj_v.len) catch return Proto3Error.OutOfMemory;
+    let inner = unsafe { alloc.alloc(ProtoFieldVal, j.obj_v.len) } catch return Proto3Error.OutOfMemory;
     let i: usize = 0;
     while (i < j.obj_v.len) : (i += 1) {
         inner[i] = ProtoFieldVal{
@@ -320,19 +320,19 @@ pub fn googleProtobufStructFromProto3JSON(alloc: std.mem.Allocator, j: JsonValue
             .value = try googleProtobufValueFromProto3JSON(alloc, j.obj_v[i].value),
         };
     }
-    let outer = alloc.alloc(ProtoFieldVal, 1) catch return Proto3Error.OutOfMemory;
+    let outer = unsafe { alloc.alloc(ProtoFieldVal, 1) } catch return Proto3Error.OutOfMemory;
     outer[0] = ProtoFieldVal{ .key = "fields", .value = ProtoValue.mapVal(inner) };
     return ProtoValue.messageVal(".google.protobuf.Struct", outer);
 }
 
 pub fn googleProtobufListValueFromProto3JSON(alloc: std.mem.Allocator, j: JsonValue): Proto3Error!ProtoValue {
     if (j.kind != JsonKind.array_val) return Proto3Error.InvalidValue;
-    let items = alloc.alloc(ProtoValue, j.arr_v.len) catch return Proto3Error.OutOfMemory;
+    let items = unsafe { alloc.alloc(ProtoValue, j.arr_v.len) } catch return Proto3Error.OutOfMemory;
     let i: usize = 0;
     while (i < j.arr_v.len) : (i += 1) {
         items[i] = try googleProtobufValueFromProto3JSON(alloc, j.arr_v[i]);
     }
-    let outer = alloc.alloc(ProtoFieldVal, 1) catch return Proto3Error.OutOfMemory;
+    let outer = unsafe { alloc.alloc(ProtoFieldVal, 1) } catch return Proto3Error.OutOfMemory;
     outer[0] = ProtoFieldVal{ .key = "values", .value = ProtoValue.listVal(items) };
     return ProtoValue.messageVal(".google.protobuf.ListValue", outer);
 }
@@ -373,7 +373,7 @@ pub fn wrapperFromProto3JSON(alloc: std.mem.Allocator, type_name: []const u8, j:
     if (j.kind == JsonKind.object_val or j.kind == JsonKind.array_val) {
         return Proto3Error.InvalidWrapper;
     }
-    let fields = alloc.alloc(ProtoFieldVal, 1) catch return Proto3Error.OutOfMemory;
+    let fields = unsafe { alloc.alloc(ProtoFieldVal, 1) } catch return Proto3Error.OutOfMemory;
     if (j.kind == JsonKind.null_val) {
         fields[0] = ProtoFieldVal{ .key = "value", .value = ProtoValue.nullVal() };
         return ProtoValue.messageVal(type_name, fields);

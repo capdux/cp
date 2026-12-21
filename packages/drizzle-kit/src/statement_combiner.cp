@@ -57,7 +57,7 @@ pub struct DataLossWarning {
     pub message: []u8 = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.message.len > 0) allocator.free(_.message);
+        if (_.message.len > 0) unsafe { allocator.free(_.message); }
     }
 }
 
@@ -241,7 +241,7 @@ pub fn sortStatementIndicesByPhase(
     allocator: std.mem.Allocator,
     statements: []const JsonStatement,
 ): ![]usize {
-    let indices = try allocator.alloc(usize, statements.len);
+    let indices = try unsafe { allocator.alloc(usize, statements.len) };
     let i: usize = 0;
     while (i < statements.len) {
         indices[i] = i;
@@ -279,14 +279,14 @@ pub fn combineAlterTableSql(
 ): !std.ArrayListUnmanaged([]u8) {
     let out = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
 
     // SQLite does not support multiple actions in a single ALTER TABLE statement
     if (dialect == .sqlite or dialect == .turso) {
         for (stmt of sql_statements) {
-            try out.append(allocator, try allocator.dupe(u8, stmt));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, stmt) });
         }
         return out;
     }
@@ -296,7 +296,7 @@ pub fn combineAlterTableSql(
         const cur = trimSpaces(sql_statements[i]);
         if (parsed_cur := parseAlterTablePrefix(cur)) {
             if (!isCombinableAlterClause(parsed_cur.clause)) {
-                try out.append(allocator, try allocator.dupe(u8, cur));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, cur) });
                 i += 1;
                 continue;
             }
@@ -326,7 +326,7 @@ pub fn combineAlterTableSql(
             try out.append(allocator, try sb.toOwnedSlice(allocator));
             i = j;
         } else {
-            try out.append(allocator, try allocator.dupe(u8, cur));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, cur) });
             i += 1;
         }
     }
@@ -397,11 +397,11 @@ pub fn optimizeAndGenerateSql(
     combine_alters: bool,
 ): !std.ArrayListUnmanaged([]u8) {
     const order = try sortStatementIndicesByPhase(allocator, statements);
-    defer allocator.free(order);
+    defer { unsafe { allocator.free(order); } }
 
     let raw_sql = std.ArrayListUnmanaged([]u8).empty;
     defer {
-        for (s of raw_sql.items) allocator.free(s);
+        for (s of raw_sql.items) unsafe { allocator.free(s); }
         raw_sql.deinit(allocator);
     }
 
@@ -409,12 +409,12 @@ pub fn optimizeAndGenerateSql(
         const st = statements[idx];
         const sql = try generateStatementSql(allocator, st);
         if (sql.len == 0) {
-            allocator.free(sql);
+            unsafe { allocator.free(sql); }
             continue;
         }
         // Deduplicate identical consecutive SQL strings
         if (raw_sql.items.len > 0 and std.mem.eql(u8, raw_sql.items[raw_sql.items.len - 1], sql)) {
-            allocator.free(sql);
+            unsafe { allocator.free(sql); }
             continue;
         }
         try raw_sql.append(allocator, sql);
@@ -426,11 +426,11 @@ pub fn optimizeAndGenerateSql(
 
     let out = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
     for (s of raw_sql.items) {
-        try out.append(allocator, try allocator.dupe(u8, s));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, s) });
     }
     return out;
 }

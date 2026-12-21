@@ -1,5 +1,7 @@
 // Source: npm/url-parse@1.5.10 (https://github.com/unshiftio/url-parse, MIT) | Upstream LOC: 589 -> CP LOC: 640 (108.7%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import { requiresPort } from "requires-port";
 import { percentEncode, percentDecode, parseFormPairs, FormPair } from "querystringify";
@@ -66,15 +68,14 @@ pub fn trimLeft(str: []const u8): []const u8 {
 
 /// Strip CR, LF, and HT characters from `str`.
 pub fn stripCrHtLf(allocator: std.mem.Allocator, str: []const u8): ([]const u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..str.len) {
         const c = str[i];
         if (c != '\n' && c != '\r' && c != '\t') {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Check whether a protocol scheme is special (`file:`, `ftp:`, `http:`, `https:`, `ws:`, `wss:`).
@@ -107,13 +108,13 @@ fn hasSlashesPrefix(href: []const u8): bool {
 }
 
 fn toLowerAlloc(allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
-    let buf = try allocator.alloc(u8, s.len);
+    let buf = try unsafe { allocator.alloc(u8, s.len) };
     for (i of 0..s.len) buf[i] = std.ascii.toLower(s[i]);
     return buf;
 }
 
 fn replaceBackslashes(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let buf = try allocator.alloc(u8, s.len);
+    let buf = try unsafe { allocator.alloc(u8, s.len) };
     for (i of 0..s.len) {
         buf[i] = if (s[i] == '\\') '/' else s[i];
     }
@@ -121,18 +122,18 @@ fn replaceBackslashes(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 }
 
 fn encodeComponentAlloc(allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
-    if (s.len == 0) return try allocator.dupe(u8, "");
+    if (s.len == 0) return try unsafe { allocator.dupe(u8, "") };
     const max_len = s.len * 3 + 4;
-    const tmp = try allocator.alloc(u8, max_len);
-    defer allocator.free(tmp);
+    const tmp = try unsafe { allocator.alloc(u8, max_len) };
+    defer { unsafe { allocator.free(tmp); } }
     const n = percentEncode(s, false, tmp);
-    return try allocator.dupe(u8, tmp[0..n]);
+    return try unsafe { allocator.dupe(u8, tmp[0..n]) };
 }
 
 fn decodeThenEncodeAlloc(allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
-    if (s.len == 0) return try allocator.dupe(u8, "");
-    const dec_buf = try allocator.alloc(u8, s.len + 4);
-    defer allocator.free(dec_buf);
+    if (s.len == 0) return try unsafe { allocator.dupe(u8, "") };
+    const dec_buf = try unsafe { allocator.alloc(u8, s.len + 4) };
+    defer { unsafe { allocator.free(dec_buf); } }
     const dn = percentDecode(s, false, dec_buf);
     return encodeComponentAlloc(allocator, dec_buf[0..dn]);
 }
@@ -176,8 +177,8 @@ pub struct ProtocolExtract {
     pub rest: []const u8;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.protocol);
-        _.allocator.free(_.rest);
+        unsafe { _.allocator.free(_.protocol); }
+        unsafe { _.allocator.free(_.rest); }
     }
 }
 
@@ -185,7 +186,7 @@ pub struct ProtocolExtract {
 pub fn extractProtocol(allocator: std.mem.Allocator, raw_address: []const u8, base_protocol: []const u8): ProtocolExtract! {
     const trimmed = trimLeft(raw_address);
     const cleaned = try stripCrHtLf(allocator, trimmed);
-    defer allocator.free(cleaned);
+    defer { unsafe { allocator.free(cleaned); } }
 
     // Match ^([a-z][a-z0-9.+-]*:)?(\/\/)?([\\/]+)?([\S\s]*)
     let pos: usize = 0;
@@ -213,7 +214,7 @@ pub fn extractProtocol(allocator: std.mem.Allocator, raw_address: []const u8, ba
     const tail = cleaned[pos..];
 
     const protocol = try toLowerAlloc(allocator, proto_slice);
-    errdefer allocator.free(protocol);
+    errdefer { unsafe { allocator.free(protocol); } }
 
     const slashes_count = fwd_slashes.len + other_slashes.len;
     let rest_raw: []const u8 = "";
@@ -242,7 +243,7 @@ pub fn extractProtocol(allocator: std.mem.Allocator, raw_address: []const u8, ba
     }
     * = rest_owned;
 
-    const rest_copy = try allocator.dupe(u8, final_rest);
+    const rest_copy = try unsafe { allocator.dupe(u8, final_rest) };
     return ProtocolExtract {
         allocator: allocator,
         protocol: protocol,
@@ -254,18 +255,17 @@ pub fn extractProtocol(allocator: std.mem.Allocator, raw_address: []const u8, ba
 
 /// Resolve a relative URL pathname against a base URL pathname.
 pub fn resolvePath(allocator: std.mem.Allocator, relative: []const u8, base: []const u8): ([]const u8)! {
-    if (relative.len == 0) return try allocator.dupe(u8, base);
+    if (relative.len == 0) return try unsafe { allocator.dupe(u8, base) };
 
     const eff_base = if (base.len == 0) "/" else base;
-    let parts: std.ArrayList([]const u8) = .empty;
-    defer parts.deinit(allocator);
+    let parts = ManagedVec<[]const u8>.init(allocator);
 
     let bit = std.mem.splitScalar(u8, eff_base, '/');
-    while (seg := bit.next()) try parts.append(allocator, seg);
+    while (seg := bit.next()) try parts.push(seg);
     if (parts.items.len > 0) * = parts.pop();
 
     let rit = std.mem.splitScalar(u8, relative, '/');
-    while (seg := rit.next()) try parts.append(allocator, seg);
+    while (seg := rit.next()) try parts.push(seg);
 
     const last = if (parts.items.len > 0) parts.items[parts.items.len - 1] else "";
     let unshift = false;
@@ -286,9 +286,9 @@ pub fn resolvePath(allocator: std.mem.Allocator, relative: []const u8, base: []c
         }
     }
 
-    if (unshift) try parts.insert(allocator, 0, "");
+    if (unshift) try parts.insert(0, "");
     if (std.mem.eql(u8, last, ".") || std.mem.eql(u8, last, "..")) {
-        try parts.append(allocator, "");
+        try parts.push("");
     }
     return std.mem.join(allocator, "/", parts.items);
 }
@@ -310,28 +310,28 @@ pub struct Url {
     pub href: []const u8;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.protocol);
-        _.allocator.free(_.hash);
-        _.allocator.free(_.query);
-        _.allocator.free(_.pathname);
-        _.allocator.free(_.auth);
-        _.allocator.free(_.host);
-        _.allocator.free(_.port);
-        _.allocator.free(_.hostname);
-        _.allocator.free(_.username);
-        _.allocator.free(_.password);
-        _.allocator.free(_.origin);
-        _.allocator.free(_.href);
+        unsafe { _.allocator.free(_.protocol); }
+        unsafe { _.allocator.free(_.hash); }
+        unsafe { _.allocator.free(_.query); }
+        unsafe { _.allocator.free(_.pathname); }
+        unsafe { _.allocator.free(_.auth); }
+        unsafe { _.allocator.free(_.host); }
+        unsafe { _.allocator.free(_.port); }
+        unsafe { _.allocator.free(_.hostname); }
+        unsafe { _.allocator.free(_.username); }
+        unsafe { _.allocator.free(_.password); }
+        unsafe { _.allocator.free(_.origin); }
+        unsafe { _.allocator.free(_.href); }
     }
 
     fn setField(*_, target: *[]const u8, val: []const u8): void! {
-        const dup = try _.allocator.dupe(u8, val);
-        _.allocator.free(target.*);
+        const dup = try unsafe { _.allocator.dupe(u8, val) };
+        unsafe { _.allocator.free(target.*); }
         target.* = dup;
     }
 
     fn setOwned(*_, target: *[]const u8, owned: []const u8) {
-        _.allocator.free(target.*);
+        unsafe { _.allocator.free(target.*); }
         target.* = owned;
     }
 
@@ -342,7 +342,7 @@ pub struct Url {
     pub static fn parseWithBase(allocator: std.mem.Allocator, raw_address: []const u8, base_opt: (*const Url)?): Url! {
         const trimmed = trimLeft(raw_address);
         const cleaned = try stripCrHtLf(allocator, trimmed);
-        defer allocator.free(cleaned);
+        defer { unsafe { allocator.free(cleaned); } }
 
         const base_proto = if (b := base_opt) b.protocol else "";
         const base_slashes = if (b := base_opt) b.slashes else false;
@@ -357,23 +357,23 @@ pub struct Url {
         let url = Url {
             allocator: allocator,
             slashes: slashes,
-            protocol: try allocator.dupe(u8, proto_val),
-            hash: try allocator.dupe(u8, ""),
-            query: try allocator.dupe(u8, ""),
-            pathname: try allocator.dupe(u8, ""),
-            auth: try allocator.dupe(u8, ""),
-            host: try allocator.dupe(u8, ""),
-            port: try allocator.dupe(u8, ""),
-            hostname: try allocator.dupe(u8, ""),
-            username: try allocator.dupe(u8, ""),
-            password: try allocator.dupe(u8, ""),
-            origin: try allocator.dupe(u8, "null"),
-            href: try allocator.dupe(u8, ""),
+            protocol: try unsafe { allocator.dupe(u8, proto_val) },
+            hash: try unsafe { allocator.dupe(u8, "") },
+            query: try unsafe { allocator.dupe(u8, "") },
+            pathname: try unsafe { allocator.dupe(u8, "") },
+            auth: try unsafe { allocator.dupe(u8, "") },
+            host: try unsafe { allocator.dupe(u8, "") },
+            port: try unsafe { allocator.dupe(u8, "") },
+            hostname: try unsafe { allocator.dupe(u8, "") },
+            username: try unsafe { allocator.dupe(u8, "") },
+            password: try unsafe { allocator.dupe(u8, "") },
+            origin: try unsafe { allocator.dupe(u8, "null") },
+            href: try unsafe { allocator.dupe(u8, "") },
         };
         errdefer url.deinit();
 
-        let addr = try allocator.dupe(u8, extracted.rest);
-        defer allocator.free(addr);
+        let addr = try unsafe { allocator.dupe(u8, extracted.rest) };
+        defer { unsafe { allocator.free(addr); } }
 
         const no_authority = (std.mem.eql(u8, extracted.protocol, "file:") &&
             (extracted.slashes_count != 2 || isWindowsDriveLetter(addr))) ||
@@ -383,43 +383,43 @@ pub struct Url {
         // 1. '#' -> hash
         if (idx := std.mem.indexOfScalar(u8, addr, '#')) {
             try url.setField(&url.hash, addr[idx..]);
-            const next = try allocator.dupe(u8, addr[0..idx]);
-            allocator.free(addr);
+            const next = try unsafe { allocator.dupe(u8, addr[0..idx]) };
+            unsafe { allocator.free(addr); }
             addr = next;
         }
 
         // 2. '?' -> query
         if (idx := std.mem.indexOfScalar(u8, addr, '?')) {
             try url.setField(&url.query, addr[idx..]);
-            const next = try allocator.dupe(u8, addr[0..idx]);
-            allocator.free(addr);
+            const next = try unsafe { allocator.dupe(u8, addr[0..idx]) };
+            unsafe { allocator.free(addr); }
             addr = next;
         }
 
         // 3. sanitize backslashes for special schemes
         if (isSpecial(url.protocol)) {
             const san = try replaceBackslashes(allocator, addr);
-            allocator.free(addr);
+            unsafe { allocator.free(addr); }
             addr = san;
         }
 
         // 4. '/' -> pathname (or entire remaining addr when no_authority)
         if (no_authority) {
             try url.setField(&url.pathname, addr);
-            allocator.free(addr);
-            addr = try allocator.dupe(u8, "");
+            unsafe { allocator.free(addr); }
+            addr = try unsafe { allocator.dupe(u8, "") };
         } else if (idx := std.mem.indexOfScalar(u8, addr, '/')) {
             try url.setField(&url.pathname, addr[idx..]);
-            const next = try allocator.dupe(u8, addr[0..idx]);
-            allocator.free(addr);
+            const next = try unsafe { allocator.dupe(u8, addr[0..idx]) };
+            unsafe { allocator.free(addr); }
             addr = next;
         }
 
         // 5. '@' -> auth (lastIndexOf)
         if (idx := std.mem.lastIndexOfScalar(u8, addr, '@')) {
             try url.setField(&url.auth, addr[0..idx]);
-            const next = try allocator.dupe(u8, addr[idx + 1..]);
-            allocator.free(addr);
+            const next = try unsafe { allocator.dupe(u8, addr[idx + 1..]) };
+            unsafe { allocator.free(addr); }
             addr = next;
         }
 
@@ -433,8 +433,8 @@ pub struct Url {
         // 7. /:(\d*)$/ -> port
         if (colon := hasTrailingPort(addr)) {
             try url.setField(&url.port, addr[colon + 1..]);
-            const next = try allocator.dupe(u8, addr[0..colon]);
-            allocator.free(addr);
+            const next = try unsafe { allocator.dupe(u8, addr[0..colon]) };
+            unsafe { allocator.free(addr); }
             addr = next;
         } else if (relative) {
             if (b := base_opt) try url.setField(&url.port, b.port);
@@ -578,50 +578,49 @@ pub struct Url {
 
     /// Reconstruct the full URL string.
     pub fn toString(allocator: std.mem.Allocator): ([]const u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         if (_.protocol.len > 0) {
-            try out.appendSlice(allocator, _.protocol);
+            try out.appendSlice(_.protocol);
             if (_.protocol[_.protocol.len - 1] != ':') {
-                try out.append(allocator, ':');
+                try out.appendByte(':');
             }
         }
         if ((_.protocol.len > 0 && _.slashes) || isSpecial(_.protocol)) {
-            try out.appendSlice(allocator, "//");
+            try out.appendSlice("//");
         }
 
         if (_.username.len > 0) {
-            try out.appendSlice(allocator, _.username);
+            try out.appendSlice(_.username);
             if (_.password.len > 0) {
-                try out.append(allocator, ':');
-                try out.appendSlice(allocator, _.password);
+                try out.appendByte(':');
+                try out.appendSlice(_.password);
             }
-            try out.append(allocator, '@');
+            try out.appendByte('@');
         } else if (_.password.len > 0) {
-            try out.append(allocator, ':');
-            try out.appendSlice(allocator, _.password);
-            try out.append(allocator, '@');
+            try out.appendByte(':');
+            try out.appendSlice(_.password);
+            try out.appendByte('@');
         } else if (!std.mem.eql(u8, _.protocol, "file:") && isSpecial(_.protocol) &&
             _.host.len == 0 && !std.mem.eql(u8, _.pathname, "/")) {
-            try out.append(allocator, '@');
+            try out.appendByte('@');
         }
 
-        try out.appendSlice(allocator, _.host);
+        try out.appendSlice(_.host);
         if ((_.host.len > 0 && _.host[_.host.len - 1] == ':') ||
             (hasNonEmptyTrailingPort(_.hostname) != null && _.port.len == 0)) {
-            try out.append(allocator, ':');
+            try out.appendByte(':');
         }
 
-        try out.appendSlice(allocator, _.pathname);
+        try out.appendSlice(_.pathname);
         if (_.query.len > 0) {
-            if (_.query[0] != '?') try out.append(allocator, '?');
-            try out.appendSlice(allocator, _.query);
+            if (_.query[0] != '?') try out.appendByte('?');
+            try out.appendSlice(_.query);
         }
         if (_.hash.len > 0) {
-            try out.appendSlice(allocator, _.hash);
+            try out.appendSlice(_.hash);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Parse query string into key/value pairs using `querystringify`.

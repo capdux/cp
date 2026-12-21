@@ -1,5 +1,7 @@
 // html-minifier-terser/src/tokenchain.cp — Frequency-based TokenChain & Sorter for sortAttributes / sortClassName
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 pub struct TokenFreq {
@@ -11,7 +13,7 @@ pub struct TokenSorter {
     pub ordered_tokens: std.ArrayList([]u8) = .empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (t of _.ordered_tokens.items) allocator.free(t);
+        for (t of _.ordered_tokens.items) unsafe { allocator.free(t); }
         _.ordered_tokens.deinit(allocator);
     }
 
@@ -46,30 +48,28 @@ pub struct TokenSorter {
 
     // Sorts whitespace-separated class tokens and returns a newly allocated space-joined string.
     pub fn sortClassList(allocator: std.mem.Allocator, class_value: []const u8): ![]u8 {
-        let tokens: std.ArrayList([]const u8) = .empty;
-        defer tokens.deinit(allocator);
+        let tokens = ManagedVec<[]const u8>.init(allocator);
 
         let pos: usize = 0;
         while (pos < class_value.len) {
             while (pos < class_value.len && std.ascii.isWhitespace(class_value[pos])) pos += 1;
             const start = pos;
             while (pos < class_value.len && !std.ascii.isWhitespace(class_value[pos])) pos += 1;
-            if (pos > start) try tokens.append(allocator, class_value[start..pos]);
+            if (pos > start) try tokens.push(class_value[start..pos]);
         }
 
         if (tokens.items.len > 1) {
             _.sortTokens(tokens.items);
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let idx: usize = 0;
         while (idx < tokens.items.len) {
-            if (idx > 0) try out.append(allocator, ' ');
-            try out.appendSlice(allocator, tokens.items[idx]);
+            if (idx > 0) try out.appendByte(' ');
+            try out.appendSlice(tokens.items[idx]);
             idx += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -82,7 +82,7 @@ pub struct TokenChain {
     pub counts: std.ArrayList(TokenFreq) = .empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (entry of _.counts.items) allocator.free(entry.token);
+        for (entry of _.counts.items) unsafe { allocator.free(entry.token); }
         _.counts.deinit(allocator);
     }
 
@@ -95,7 +95,7 @@ pub struct TokenChain {
             }
         }
         try _.counts.append(allocator, TokenFreq{
-            token: try allocator.dupe(u8, token),
+            token: try unsafe { allocator.dupe(u8, token) },
             count: 1,
         });
     }
@@ -123,7 +123,7 @@ pub struct TokenChain {
         let sorter = TokenSorter{};
         errdefer sorter.deinit(allocator);
         for (entry of copy.items) {
-            try sorter.ordered_tokens.append(allocator, try allocator.dupe(u8, entry.token));
+            try sorter.ordered_tokens.append(allocator, try unsafe { allocator.dupe(u8, entry.token) });
         }
         return sorter;
     }

@@ -2,6 +2,8 @@
 // Eulerian Circuit/Trail Check, Regularity Check, Dirac/Ore Hamiltonian Sufficiency,
 // Path Length Evaluator, K-Core Subgraph Extractor, and Node Eccentricity Map
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { components as findComponents } from "./collectionTraversing.cp";
@@ -130,8 +132,8 @@ pub fn extractKCoreSubgraph(allocator: std.mem.Allocator, store: *const GraphSto
 /// Compute eccentricity for every node in `scope` (indexed by element index).
 pub fn nodeEccentricities(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection, directed: bool): ![]f64 {
     const total = store.elements.items.len;
-    let ecc = try allocator.alloc(f64, total);
-    errdefer allocator.free(ecc);
+    let ecc = try unsafe { allocator.alloc(f64, total) };
+    errdefer { unsafe { allocator.free(ecc); } }
     @memset(ecc, 0.0);
 
     let fw = try floydWarshall(allocator, store, scope, FloydWarshallOptions{ directed: directed });
@@ -192,20 +194,19 @@ pub fn countShortestPaths(
     if (srcIdx >= n || tgtIdx >= n || !scope.contains(srcIdx) || !scope.contains(tgtIdx)) return 0;
     if (srcIdx == tgtIdx) return 1;
 
-    let distArr = try allocator.alloc(usize, n);
-    defer allocator.free(distArr);
+    let distArr = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(distArr); } }
     @memset(distArr, NO_ELEM);
 
-    let ways = try allocator.alloc(u64, n);
-    defer allocator.free(ways);
+    let ways = try unsafe { allocator.alloc(u64, n) };
+    defer { unsafe { allocator.free(ways); } }
     @memset(ways, 0);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     distArr[srcIdx] = 0;
     ways[srcIdx] = 1;
-    try queue.append(allocator, srcIdx);
+    try queue.push(srcIdx);
 
     let head: usize = 0;
     while (head < queue.items.len) {
@@ -223,7 +224,7 @@ pub fn countShortestPaths(
             if (distArr[v] == NO_ELEM) {
                 distArr[v] = distArr[u] + 1;
                 ways[v] = ways[u];
-                try queue.append(allocator, v);
+                try queue.push(v);
             } else if (distArr[v] == distArr[u] + 1) {
                 ways[v] += ways[u];
             }

@@ -8,6 +8,8 @@ import { Base64 } from "cap:encoding";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const PROTOCOL_V3: u8 = 3;
 
 pub fn packetTypeToV3Char(pt: PacketType): u8? {
@@ -68,8 +70,8 @@ pub const V3Encoded = union(enum) {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .text => |t| alloc.free(t),
-            .binary => |b| alloc.free(b),
+            .text => |t| unsafe { alloc.free(t) },
+            .binary => |b| unsafe { alloc.free(b) },
         }
     }
 };
@@ -78,12 +80,12 @@ pub fn encodePacketV3(alloc: std.mem.Allocator, pkt: Packet, supportsBinary: boo
     const ch = packetTypeToV3Char(pkt.packetType) orelse return error.InvalidPacketType;
     switch (pkt.data) {
         .none => {
-            let out = try alloc.alloc(u8, 1);
+            let out = try unsafe { alloc.alloc(u8, 1) };
             out[0] = ch;
             return .{ .text = out };
         },
         .text => |t| {
-            let out = try alloc.alloc(u8, 1 + t.len);
+            let out = try unsafe { alloc.alloc(u8, 1 + t.len) };
             out[0] = ch;
             @memcpy(out[1..], t);
             return .{ .text = out };
@@ -91,7 +93,7 @@ pub fn encodePacketV3(alloc: std.mem.Allocator, pkt: Packet, supportsBinary: boo
         .binary => |b| {
             if (supportsBinary) {
                 const type_byte = packetTypeToV3Byte(pkt.packetType) orelse return error.InvalidPacketType;
-                let out = try alloc.alloc(u8, 1 + b.len);
+                let out = try unsafe { alloc.alloc(u8, 1 + b.len) };
                 out[0] = type_byte;
                 @memcpy(out[1..], b);
                 return .{ .binary = out };
@@ -110,14 +112,14 @@ pub fn encodeBase64PacketV3(alloc: std.mem.Allocator, pkt: Packet): ![]u8 {
         .binary => |b| b,
     };
     const b64_len = ((raw.len + 2) / 3) * 4;
-    let out = try alloc.alloc(u8, 2 + b64_len);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, 2 + b64_len) };
+    errdefer { unsafe { alloc.free(out); } }
     out[0] = 'b';
     out[1] = ch;
     const enc_len = Base64.encode(out[2..], raw);
     if (2 + enc_len == out.len) return out;
-    const exact = try alloc.dupe(u8, out[0 .. 2 + enc_len]);
-    alloc.free(out);
+    const exact = try unsafe { alloc.dupe(u8, out[0 .. 2 + enc_len]) };
+    unsafe { alloc.free(out); }
     return exact;
 }
 
@@ -128,7 +130,7 @@ pub fn decodePacketV3(alloc: std.mem.Allocator, data: []const u8, is_binary: boo
         if (data.len == 1) {
             return .{ packetType: pt, data: .none, owned: false };
         }
-        const dup = try alloc.dupe(u8, data[1..]);
+        const dup = try unsafe { alloc.dupe(u8, data[1..]) };
         return .{ packetType: pt, data: .{ .binary = dup }, owned: true };
     }
     if (data[0] == 'b') {
@@ -138,7 +140,7 @@ pub fn decodePacketV3(alloc: std.mem.Allocator, data: []const u8, is_binary: boo
     if (data.len == 1) {
         return .{ packetType: pt, data: .none, owned: false };
     }
-    const dup = try alloc.dupe(u8, data[1..]);
+    const dup = try unsafe { alloc.dupe(u8, data[1..]) };
     return .{ packetType: pt, data: .{ .text = dup }, owned: true };
 }
 
@@ -149,21 +151,21 @@ pub fn decodeBase64PacketV3(alloc: std.mem.Allocator, msg: []const u8): !Packet 
     if (b64_part.len == 0) {
         return .{ packetType: pt, data: .none, owned: false };
     }
-    let buf = try alloc.alloc(u8, (b64_part.len * 3) / 4 + 4);
-    errdefer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, (b64_part.len * 3) / 4 + 4) };
+    errdefer { unsafe { alloc.free(buf); } }
     const dec_len = Base64.decode(buf, b64_part) catch {
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return ERROR_PACKET;
     };
-    const exact = try alloc.dupe(u8, buf[0..dec_len]);
-    alloc.free(buf);
+    const exact = try unsafe { alloc.dupe(u8, buf[0..dec_len]) };
+    unsafe { alloc.free(buf); }
     return .{ packetType: pt, data: .{ .binary = exact }, owned: true };
 }
 
 /// Engine.IO v3 text payload format: `<len>:<packet><len>:<packet>...`
 pub fn encodePayloadV3(alloc: std.mem.Allocator, packets: []const Packet, supportsBinary: bool): !V3Encoded {
     if (packets.len == 0) {
-        return .{ .text = try alloc.dupe(u8, "0:") };
+        return .{ .text = try unsafe { alloc.dupe(u8, "0:") } };
     }
     if (supportsBinary) {
         for (pkt of packets) {
@@ -172,8 +174,7 @@ pub fn encodePayloadV3(alloc: std.mem.Allocator, packets: []const Packet, suppor
             }
         }
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (pkt of packets) {
         let enc = try encodePacketV3(alloc, pkt, false);
         defer enc.deinit(alloc);
@@ -183,17 +184,16 @@ pub fn encodePayloadV3(alloc: std.mem.Allocator, packets: []const Packet, suppor
         };
         let len_buf: [24]u8 = undefined;
         const len_str = std.fmt.bufPrint(&len_buf, "{d}:", .{txt.len}) catch "0:";
-        try out.appendSlice(alloc, len_str);
-        try out.appendSlice(alloc, txt);
+        try out.appendSlice(len_str);
+        try out.appendSlice(txt);
     }
-    return .{ .text = try out.toOwnedSlice(alloc) };
+    return .{ .text = try out.toOwnedSlice() };
 }
 
 /// Engine.IO v3 binary payload format:
 /// [0x00 (string) | 0x01 (binary)] [digit bytes of length] [0xFF] [payload bytes]
 pub fn encodePayloadAsBinaryV3(alloc: std.mem.Allocator, packets: []const Packet): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (pkt of packets) {
         let enc = try encodePacketV3(alloc, pkt, true);
         defer enc.deinit(alloc);
@@ -209,16 +209,16 @@ pub fn encodePayloadAsBinaryV3(alloc: std.mem.Allocator, packets: []const Packet
                 payload = b;
             },
         }
-        try out.append(alloc, if (is_bin) 1 else 0);
+        try out.appendByte(if (is_bin) 1 else 0);
         let len_buf: [24]u8 = undefined;
         const len_str = std.fmt.bufPrint(&len_buf, "{d}", .{payload.len}) catch "0";
         for (ch of len_str) {
-            try out.append(alloc, ch - '0');
+            try out.appendByte(ch - '0');
         }
-        try out.append(alloc, 255);
-        try out.appendSlice(alloc, payload);
+        try out.appendByte(255);
+        try out.appendSlice(payload);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn decodePayloadV3(alloc: std.mem.Allocator, data: []const u8): ![]Packet {

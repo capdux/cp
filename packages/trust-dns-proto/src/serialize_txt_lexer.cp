@@ -8,6 +8,8 @@ import { toAsciiUpper } from "./rr_domain.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Maximum allowed token length in presentation format.
 pub const MAX_TOKEN_LEN: usize = 8192;
 
@@ -53,7 +55,7 @@ pub struct Token {
     }
 
     pub static fn withText(alloc: std.mem.Allocator, kind: TokenKind, data: []const u8, line: usize, col: usize): ProtoErr!Token {
-        let copy = alloc.alloc(u8, data.len) catch return error.OutOfMemory;
+        let copy = unsafe { alloc.alloc(u8, data.len) } catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < data.len) {
             copy[i] = data[i];
@@ -70,7 +72,7 @@ pub struct Token {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
         }
         _.text = "";
         _.owned = false;
@@ -209,8 +211,7 @@ pub struct Lexer {
 
     /// Read a quoted string starting immediately after the opening `"`.
     fn readQuotedString(*_, alloc: std.mem.Allocator, start_line: usize, start_col: usize): ProtoErr!Token {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
         while (true) {
             const ch = _.advance() ?? return _.setError(LexerErrorKind.UnclosedQuotedString, '"');
@@ -219,12 +220,12 @@ pub struct Lexer {
             }
             if (ch == '\\') {
                 const escaped = _.readEscapeByte()?;
-                buf.append(alloc, escaped) catch return error.OutOfMemory;
+                buf.appendByte(escaped) catch return error.OutOfMemory;
             } else {
                 if (buf.items.len >= MAX_TOKEN_LEN) {
                     return _.setError(LexerErrorKind.TokenTooLong, ch);
                 }
-                buf.append(alloc, ch) catch return error.OutOfMemory;
+                buf.appendByte(ch) catch return error.OutOfMemory;
             }
         }
     }

@@ -1,5 +1,7 @@
 // Node.js internal/assert/assertion_error.js port for npm/assert@2.1.0
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Value, Entry, MapEntry } from "./comparisons.cp";
 import { ErrorCode, errorCodeName } from "./errors.cp";
 
@@ -25,7 +27,7 @@ pub struct AssertionError {
 
     pub static fn init(alloc: std.mem.Allocator, opts: AssertionErrorOptions): !AssertionError {
         if (custom_msg := opts.msg) {
-            const duped = try alloc.dupe(u8, custom_msg);
+            const duped = try unsafe { alloc.dupe(u8, custom_msg) };
             return AssertionError {
                 name: "AssertionError",
                 code: .ERR_ASSERTION,
@@ -53,7 +55,7 @@ pub struct AssertionError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            alloc.free(_.msg);
+            unsafe { alloc.free(_.msg); }
             _.owned = false;
         }
     }
@@ -100,7 +102,7 @@ fn appendEscapedString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8
             else => {
                 if (ch < 0x20) {
                     const hex = try std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{ ch });
-                    defer alloc.free(hex);
+                    defer { unsafe { alloc.free(hex); } }
                     try out.appendSlice(alloc, hex);
                 } else {
                     try out.append(alloc, ch);
@@ -135,7 +137,7 @@ fn inspectValueDepth(
         .boolean => try out.appendSlice(alloc, if (val.bool_v) "true" else "false"),
         .int_val => {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{ val.int_v });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .float_val => {
@@ -151,7 +153,7 @@ fn inspectValueDepth(
                 else try out.appendSlice(alloc, "0");
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{ val.float_v });
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             }
         },
@@ -161,14 +163,14 @@ fn inspectValueDepth(
             for (i of 0..val.bytes_v.len) {
                 if (i > 0) try out.appendSlice(alloc, ", ");
                 const b = try std.fmt.allocPrint(alloc, "{d}", .{ val.bytes_v[i] });
-                defer alloc.free(b);
+                defer { unsafe { alloc.free(b); } }
                 try out.appendSlice(alloc, b);
             }
             try out.append(alloc, ']');
         },
         .date_val => {
             const s = try std.fmt.allocPrint(alloc, "Date({d})", .{ val.date_ms });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .regexp_val => {
@@ -274,21 +276,20 @@ pub fn createErrDiff(
     diff_mode: DiffMode,
 ): ![]u8 {
     const actual_str = try inspectValue(alloc, actual, true);
-    defer alloc.free(actual_str);
+    defer { unsafe { alloc.free(actual_str); } }
     const expected_str = try inspectValue(alloc, expected, true);
-    defer alloc.free(expected_str);
+    defer { unsafe { alloc.free(expected_str); } }
 
     const actual_lines = try splitLines(alloc, actual_str);
-    defer alloc.free(actual_lines);
+    defer { unsafe { alloc.free(actual_lines); } }
     const expected_lines = try splitLines(alloc, expected_str);
-    defer alloc.free(expected_lines);
+    defer { unsafe { alloc.free(expected_lines); } }
 
     const header = readableOperator(operator) ?? "Expected values to be equal:";
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, header);
-    try out.appendSlice(alloc, "\n+ actual - expected\n\n");
+    try out.appendSlice(header);
+    try out.appendSlice("\n+ actual - expected\n\n");
 
     const max_lines: usize = if (diff_mode == .full) 200 else 30;
     const total = @max(actual_lines.len, expected_lines.len);
@@ -300,9 +301,9 @@ pub fn createErrDiff(
         const has_e = i < expected_lines.len;
         if (has_a && has_e && std.mem.eql(u8, actual_lines[i], expected_lines[i])) {
             if (emitted < max_lines) {
-                try out.appendSlice(alloc, "  ");
-                try out.appendSlice(alloc, actual_lines[i]);
-                try out.append(alloc, '\n');
+                try out.appendSlice("  ");
+                try out.appendSlice(actual_lines[i]);
+                try out.appendByte('\n');
                 emitted += 1;
             } else {
                 skipped += 1;
@@ -310,9 +311,9 @@ pub fn createErrDiff(
         } else {
             if (has_a) {
                 if (emitted < max_lines) {
-                    try out.appendSlice(alloc, "+ ");
-                    try out.appendSlice(alloc, actual_lines[i]);
-                    try out.append(alloc, '\n');
+                    try out.appendSlice("+ ");
+                    try out.appendSlice(actual_lines[i]);
+                    try out.appendByte('\n');
                     emitted += 1;
                 } else {
                     skipped += 1;
@@ -320,9 +321,9 @@ pub fn createErrDiff(
             }
             if (has_e) {
                 if (emitted < max_lines) {
-                    try out.appendSlice(alloc, "- ");
-                    try out.appendSlice(alloc, expected_lines[i]);
-                    try out.append(alloc, '\n');
+                    try out.appendSlice("- ");
+                    try out.appendSlice(expected_lines[i]);
+                    try out.appendByte('\n');
                     emitted += 1;
                 } else {
                     skipped += 1;
@@ -333,11 +334,11 @@ pub fn createErrDiff(
 
     if (skipped > 0) {
         const tail = try std.fmt.allocPrint(alloc, "... ({d} more lines)\n", .{ skipped });
-        defer alloc.free(tail);
-        try out.appendSlice(alloc, tail);
+        defer { unsafe { alloc.free(tail); } }
+        try out.appendSlice(tail);
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn truncateStr(s: []const u8, max_len: usize): []const u8 {
@@ -359,7 +360,7 @@ pub fn generateMessage(
     if (std.mem.eql(u8, operator, "notDeepStrictEqual") || std.mem.eql(u8, operator, "notDeepEqual")) {
         const base = readableOperator(operator) ?? "Expected values not to be deep-equal:";
         const act_s = try inspectValue(alloc, actual, true);
-        defer alloc.free(act_s);
+        defer { unsafe { alloc.free(act_s); } }
         return std.fmt.allocPrint(alloc, "{s}\n\n{s}\n", .{ base, act_s });
     }
 
@@ -369,9 +370,9 @@ pub fn generateMessage(
         }
         const base = readableOperator(operator) ?? "Expected values to be equal:";
         const a_s = try inspectValue(alloc, actual, false);
-        defer alloc.free(a_s);
+        defer { unsafe { alloc.free(a_s); } }
         const e_s = try inspectValue(alloc, expected, false);
-        defer alloc.free(e_s);
+        defer { unsafe { alloc.free(e_s); } }
         const op_sym = if (std.mem.eql(u8, operator, "strictEqual")) "!==" else "!=";
         return std.fmt.allocPrint(alloc, "{s}\n\n{s} {s} {s}\n", .{ base, a_s, op_sym, e_s });
     }
@@ -379,30 +380,30 @@ pub fn generateMessage(
     if (std.mem.eql(u8, operator, "notStrictEqual") || std.mem.eql(u8, operator, "notEqual")) {
         const base = readableOperator(operator) ?? "Expected values to be unequal:";
         const a_s = try inspectValue(alloc, actual, false);
-        defer alloc.free(a_s);
+        defer { unsafe { alloc.free(a_s); } }
         return std.fmt.allocPrint(alloc, "{s}\n\n{s}\n", .{ base, a_s });
     }
 
     if (std.mem.eql(u8, operator, "match")) {
         const a_s = try inspectValue(alloc, actual, false);
-        defer alloc.free(a_s);
+        defer { unsafe { alloc.free(a_s); } }
         const e_s = try inspectValue(alloc, expected, false);
-        defer alloc.free(e_s);
+        defer { unsafe { alloc.free(e_s); } }
         return std.fmt.allocPrint(alloc, "The input did not match the regular expression {s}. Input:\n\n{s}\n", .{ e_s, a_s });
     }
 
     if (std.mem.eql(u8, operator, "doesNotMatch")) {
         const a_s = try inspectValue(alloc, actual, false);
-        defer alloc.free(a_s);
+        defer { unsafe { alloc.free(a_s); } }
         const e_s = try inspectValue(alloc, expected, false);
-        defer alloc.free(e_s);
+        defer { unsafe { alloc.free(e_s); } }
         return std.fmt.allocPrint(alloc, "The input was expected to not match the regular expression {s}. Input:\n\n{s}\n", .{ e_s, a_s });
     }
 
     const a_short = try inspectValue(alloc, actual, false);
-    defer alloc.free(a_short);
+    defer { unsafe { alloc.free(a_short); } }
     const e_short = try inspectValue(alloc, expected, false);
-    defer alloc.free(e_short);
+    defer { unsafe { alloc.free(e_short); } }
     return std.fmt.allocPrint(alloc, "{s} {s} {s}", .{
         truncateStr(a_short, 128),
         operator,

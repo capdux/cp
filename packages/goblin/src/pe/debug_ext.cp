@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/debug_ext.cp — Extended PE Debug Records (FPO, Misc, POGO, VC Feature, OMAP, GUID)
 
 import { GoblinError } from "../error.cp";
@@ -150,8 +151,7 @@ pub struct PogoInfo {
         let off: usize = offset + 0;
         const sig = try greadU32(bytes, *off, LE);
 
-        let sections = std.ArrayListUnmanaged(PogoSection).empty;
-        errdefer sections.deinit(allocator);
+        let sections = ManagedVec<PogoSection>.init(allocator);
 
         while (off + 8 < end) {
             const start_rva = try greadU32(bytes, *off, LE);
@@ -163,7 +163,7 @@ pub struct PogoInfo {
             if (rem != 0) {
                 off += 4 - rem;
             }
-            sections.append(allocator, PogoSection{
+            sections.push(PogoSection{
                 start_rva: start_rva,
                 size: sz,
                 name: name,

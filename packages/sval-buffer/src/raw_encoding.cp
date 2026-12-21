@@ -175,7 +175,7 @@ pub struct MetaEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (buf := _.owned_label_bytes) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             _.owned_label_bytes = null;
         }
     }
@@ -189,7 +189,7 @@ pub struct MetaEntry {
         };
         if (lbl := _.label) {
             if (lbl.asStaticStr() == null) {
-                const dup = try alloc.dupe(u8, lbl.asStr());
+                const dup = try unsafe { alloc.dupe(u8, lbl.asStr()) };
                 out.owned_label_bytes = dup;
                 out.label = Label.init(dup);
             }
@@ -258,7 +258,7 @@ pub struct RawParts {
         let entry = MetaEntry.init(tag, label, index);
         if (lbl := label) {
             if (lbl.asStaticStr() == null) {
-                const dup = try alloc.dupe(u8, lbl.asStr());
+                const dup = try unsafe { alloc.dupe(u8, lbl.asStr()) };
                 entry.owned_label_bytes = dup;
                 entry.label = Label.init(dup);
             }

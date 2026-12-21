@@ -1,5 +1,7 @@
 // Source: npm/responselike@4.0.2 (https://github.com/sindresorhus/responselike, MIT) | Upstream LOC: 49 -> CP LOC: 55 (112.2%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { toLowerByte, eqIgnoreCase } from "cap:ascii";
 
 pub struct HeaderInput {
@@ -27,17 +29,17 @@ pub struct Response {
 
     pub static fn init(allocator: std.mem.Allocator, opts: ResponseOptions): !Response {
         if (opts.status_code == 0) return error.InvalidStatusCode;
-        let headers: std.ArrayListUnmanaged(HeaderEntry) = .empty;
-        errdefer { for (h of headers.items) { allocator.free(h.name); allocator.free(h.value); } headers.deinit(allocator); }
+        let headers = ManagedVec<HeaderEntry>.init(allocator);
+        errdefer { for (h of headers.items) { unsafe { allocator.free(h.name); } unsafe { allocator.free(h.value); } } headers.deinit(); }
         for (h of opts.headers) {
-            let low = try allocator.alloc(u8, h.name.len);
+            let low = try unsafe { allocator.alloc(u8, h.name.len) };
             for (i of 0..h.name.len) { low[i] = toLowerByte(h.name[i]); }
-            const val = try allocator.dupe(u8, h.value);
-            try headers.append(allocator, HeaderEntry { name: low, value: val });
+            const val = try unsafe { allocator.dupe(u8, h.value) };
+            try headers.push(HeaderEntry { name: low, value: val });
         }
-        const body_copy = try allocator.dupe(u8, opts.body);
-        errdefer allocator.free(body_copy);
-        const url_copy = try allocator.dupe(u8, opts.url);
+        const body_copy = try unsafe { allocator.dupe(u8, opts.body) };
+        errdefer { unsafe { allocator.free(body_copy); } }
+        const url_copy = try unsafe { allocator.dupe(u8, opts.url) };
         return Response { allocator: allocator, status_code: opts.status_code, headers: headers, body: body_copy, url: url_copy, complete: true, body_pushed: false };
     }
     pub fn read(*_): ([]const u8)? {
@@ -49,7 +51,7 @@ pub struct Response {
         return null;
     }
     pub fn deinit(*_) {
-        for (h of _.headers.items) { _.allocator.free(h.name); _.allocator.free(h.value); }
-        _.headers.deinit(_.allocator); _.allocator.free(_.body); _.allocator.free(_.url);
+        for (h of _.headers.items) { unsafe { _.allocator.free(h.name); } unsafe { _.allocator.free(h.value); } }
+        _.headers.deinit(_.allocator); unsafe { _.allocator.free(_.body); } unsafe { _.allocator.free(_.url); }
     }
 }

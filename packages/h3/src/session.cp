@@ -5,6 +5,8 @@ import { H3Event } from "./event.cp";
 import { CookieSerializeOptions, SameSite, getCookie, setCookie, deleteCookie } from "./cookie.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct SessionConfig {
     pub name: []const u8 = "h3",
     pub password: []const u8 = "",
@@ -27,17 +29,17 @@ pub struct Session {
 
     pub static fn init(allocator: std.mem.Allocator, id: []const u8, created_at: i64): !Session {
         return Session{
-            id: try allocator.dupe(u8, id),
+            id: try unsafe { allocator.dupe(u8, id) },
             created_at: created_at,
             data: std.ArrayList(SessionEntry).empty,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.id.len > 0) allocator.free(_.id);
+        if (_.id.len > 0) unsafe { allocator.free(_.id); }
         for (e of _.data.items) {
-            allocator.free(e.key);
-            allocator.free(e.value);
+            unsafe { allocator.free(e.key); }
+            unsafe { allocator.free(e.value); }
         }
         _.data.deinit(allocator);
         _.id = "";
@@ -47,14 +49,14 @@ pub struct Session {
         for (i of 0.._.data.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.data.items[idx].key, key)) {
-                allocator.free(_.data.items[idx].value);
-                _.data.items[idx].value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(_.data.items[idx].value); }
+                _.data.items[idx].value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
-        const k = try allocator.dupe(u8, key);
-        errdefer allocator.free(k);
-        const v = try allocator.dupe(u8, value);
+        const k = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(k); } }
+        const v = try unsafe { allocator.dupe(u8, value) };
         try _.data.append(allocator, SessionEntry{ key: k, value: v });
     }
 
@@ -67,25 +69,24 @@ pub struct Session {
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
         for (e of _.data.items) {
-            allocator.free(e.key);
-            allocator.free(e.value);
+            unsafe { allocator.free(e.key); }
+            unsafe { allocator.free(e.value); }
         }
         _.data.clearRetainingCapacity();
     }
 
     pub fn serializePayload(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         const head = try std.fmt.allocPrint(allocator, "{s}|{d}", .{ _.id, _.created_at });
-        defer allocator.free(head);
-        try out.appendSlice(allocator, head);
+        defer { unsafe { allocator.free(head); } }
+        try out.appendSlice(head);
         for (e of _.data.items) {
-            try out.append(allocator, '\n');
-            try out.appendSlice(allocator, e.key);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, e.value);
+            try out.appendByte('\n');
+            try out.appendSlice(e.key);
+            try out.appendByte('=');
+            try out.appendSlice(e.value);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub static fn deserializePayload(allocator: std.mem.Allocator, payload: []const u8): !Session {
@@ -108,27 +109,27 @@ pub struct Session {
 
 fn computeSessionMacHex(allocator: std.mem.Allocator, password: []const u8, payload: []const u8): ![]u8 {
     const inner_in = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ password, payload });
-    defer allocator.free(inner_in);
+    defer { unsafe { allocator.free(inner_in); } }
     const h1 = sha256(inner_in);
     const outer_in = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ password, h1 });
-    defer allocator.free(outer_in);
+    defer { unsafe { allocator.free(outer_in); } }
     const h2 = sha256(outer_in);
-    return try allocator.dupe(u8, h2);
+    return try unsafe { allocator.dupe(u8, h2) };
 }
 
 /// Seal a session into an authenticated `base64(payload).hex(mac)` token.
 pub fn sealSession(allocator: std.mem.Allocator, sess: *const Session, password: []const u8): ![]u8 {
     if (password.len < 8) return H3Err.InvalidSession;
     const payload = try sess.serializePayload(allocator);
-    defer allocator.free(payload);
+    defer { unsafe { allocator.free(payload); } }
 
     const b64_len = std.base64.standard.Encoder.calcSize(payload.len);
-    let b64_buf = try allocator.alloc(u8, b64_len);
-    defer allocator.free(b64_buf);
+    let b64_buf = try unsafe { allocator.alloc(u8, b64_len) };
+    defer { unsafe { allocator.free(b64_buf); } }
     const enc = std.base64.standard.Encoder.encode(b64_buf, payload);
 
     const mac_hex = try computeSessionMacHex(allocator, password, payload);
-    defer allocator.free(mac_hex);
+    defer { unsafe { allocator.free(mac_hex); } }
     return try std.fmt.allocPrint(allocator, "{s}.{s}", .{ enc, mac_hex });
 }
 
@@ -141,13 +142,13 @@ pub fn unsealSession(allocator: std.mem.Allocator, token: []const u8, password: 
     if (mac_part.len != 64) return H3Err.InvalidSession;
 
     const dec_len = std.base64.standard.Decoder.calcSizeForSlice(b64_part) catch return H3Err.InvalidSession;
-    let dec_buf = try allocator.alloc(u8, dec_len);
-    defer allocator.free(dec_buf);
+    let dec_buf = try unsafe { allocator.alloc(u8, dec_len) };
+    defer { unsafe { allocator.free(dec_buf); } }
     std.base64.standard.Decoder.decode(dec_buf, b64_part) catch return H3Err.InvalidSession;
     const payload = dec_buf;
 
     const expected_mac = try computeSessionMacHex(allocator, password, payload);
-    defer allocator.free(expected_mac);
+    defer { unsafe { allocator.free(expected_mac); } }
     if (expected_mac.len != mac_part.len) return H3Err.InvalidSession;
     // Constant-time comparison
     let diff: u8 = 0;
@@ -161,7 +162,7 @@ pub fn unsealSession(allocator: std.mem.Allocator, token: []const u8, password: 
 
 pub fn getSession(allocator: std.mem.Allocator, event: *const H3Event, config: SessionConfig): !Session {
     if (cookie_val := try getCookie(allocator, event, config.name)) {
-        defer allocator.free(cookie_val);
+        defer { unsafe { allocator.free(cookie_val); } }
         const unsealed: Session? = unsealSession(allocator, cookie_val, config.password) catch null;
         if (s := unsealed) return s;
     }
@@ -175,7 +176,7 @@ pub fn updateSession(
     sess: *const Session,
 ): !void {
     const sealed = try sealSession(allocator, sess, config.password);
-    defer allocator.free(sealed);
+    defer { unsafe { allocator.free(sealed); } }
     try setCookie(event, allocator, config.name, sealed, CookieSerializeOptions{
         path: config.cookie_path,
         max_age: config.max_age,

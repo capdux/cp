@@ -1,6 +1,8 @@
 // Compact Byte-Level Prefix Trie (for Unigram commonPrefixSearch, AddedVocabulary, and Precompiled Charsmap)
 // Ported from crates.io/tokenizers@0.23.2 src/models/unigram/trie.rs & src/normalizers/precompiled.rs
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { TokErr } from "./types.cp";
 
 pub struct TrieEdge {
@@ -49,9 +51,8 @@ pub struct PrefixTrie {
     pub entry_count: usize = 0;
 
     pub static fn init(alloc: std.mem.Allocator): !PrefixTrie {
-        let nodes = std.ArrayListUnmanaged(TrieNode).empty;
-        errdefer nodes.deinit(alloc);
-        nodes.append(alloc, TrieNode.init())?;
+        let nodes = ManagedVec<TrieNode>.init(alloc);
+        nodes.push(TrieNode.init())?;
         return PrefixTrie{
             alloc: alloc,
             nodes: nodes,
@@ -174,7 +175,7 @@ pub struct PrecompiledCharsmap {
         _.trie.deinit();
         let i: usize = 0;
         while (i < _.replacements.items.len) {
-            _.alloc.free(_.replacements.items[i]);
+            unsafe { _.alloc.free(_.replacements.items[i]); }
             i += 1;
         }
         _.replacements.deinit(_.alloc);
@@ -182,25 +183,24 @@ pub struct PrecompiledCharsmap {
 
     pub fn addRule(*_, src: string, dst: string): !void {
         const idx = _.replacements.items.len as u32;
-        const dup = _.alloc.dupe(u8, dst)?;
-        errdefer _.alloc.free(dup);
+        const dup = unsafe { _.alloc.dupe(u8, dst) }?;
+        errdefer { unsafe { _.alloc.free(dup); } }
         _.replacements.append(_.alloc, dup)?;
         _.trie.insert(src, idx, 0.0)?;
     }
 
     pub fn transform(alloc: std.mem.Allocator, input: string): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let pos: usize = 0;
         while (pos < input.len) {
             if (m := _.trie.longestPrefixMatch(input[pos..])) {
-                out.appendSlice(alloc, _.replacements.items[m.value as usize])?;
+                out.appendSlice(_.replacements.items[m.value as usize])?;
                 pos += m.length;
             } else {
-                out.append(alloc, input[pos])?;
+                out.appendByte(input[pos])?;
                 pos += 1;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

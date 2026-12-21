@@ -139,7 +139,7 @@ pub struct XPathValue {
     }
 
     pub static fn fromString(alloc: std.mem.Allocator, s: []const u8): XPathValue ! XPathError {
-        const dup = alloc.dupe(u8, s) catch return XPathError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, s) } catch return XPathError.OutOfMemory;
         return XPathValue{ .kind = ValueKind.String, .str = dup };
     }
 
@@ -153,7 +153,7 @@ pub struct XPathValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == ValueKind.String and _.str.len > 0) {
-            alloc.free(_.str);
+            unsafe { alloc.free(_.str); }
             _.str = &.{};
         }
         if (*ns := _.nodeset) {
@@ -186,10 +186,10 @@ pub struct XPathValue {
     /// W3C XPath 1.0 Section 4.2 `string(object)` conversion.
     pub fn toString(alloc: std.mem.Allocator, doc: *const DomDocument): ([]u8) ! XPathError {
         if (_.kind == ValueKind.String) {
-            return alloc.dupe(u8, _.str) catch return XPathError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, _.str) } catch return XPathError.OutOfMemory;
         }
         if (_.kind == ValueKind.Boolean) {
-            return alloc.dupe(u8, if (_.flag) "true" else "false") catch return XPathError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, if (_.flag) "true" else "false") } catch return XPathError.OutOfMemory;
         }
         if (_.kind == ValueKind.Number) {
             return formatXPathNumber(alloc, _.num);
@@ -199,7 +199,7 @@ pub struct XPathValue {
                 return doc.stringValue(alloc, first_id);
             }
         }
-        return alloc.alloc(u8, 0) catch return XPathError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return XPathError.OutOfMemory;
     }
 
     /// W3C XPath 1.0 Section 4.4 `number(object)` conversion.
@@ -208,7 +208,7 @@ pub struct XPathValue {
         if (_.kind == ValueKind.Boolean) return if (_.flag) 1.0 else 0.0;
         if (_.kind == ValueKind.String) return parseXPathNumber(_.str);
         const s = try _.toString(alloc, doc);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return parseXPathNumber(s);
     }
 }
@@ -256,10 +256,10 @@ pub fn parseXPathNumber(raw: []const u8): f64 {
 
 /// Formats an IEEE 754 f64 according to W3C XPath 1.0 Section 4.2.
 pub fn formatXPathNumber(alloc: std.mem.Allocator, num: f64): ([]u8) ! XPathError {
-    if (std.math.isNan(num)) return alloc.dupe(u8, "NaN") catch return XPathError.OutOfMemory;
-    if (num == 0.0) return alloc.dupe(u8, "0") catch return XPathError.OutOfMemory;
-    if (std.math.isPositiveInf(num)) return alloc.dupe(u8, "Infinity") catch return XPathError.OutOfMemory;
-    if (std.math.isNegativeInf(num)) return alloc.dupe(u8, "-Infinity") catch return XPathError.OutOfMemory;
+    if (std.math.isNan(num)) return unsafe { alloc.dupe(u8, "NaN") } catch return XPathError.OutOfMemory;
+    if (num == 0.0) return unsafe { alloc.dupe(u8, "0") } catch return XPathError.OutOfMemory;
+    if (std.math.isPositiveInf(num)) return unsafe { alloc.dupe(u8, "Infinity") } catch return XPathError.OutOfMemory;
+    if (std.math.isNegativeInf(num)) return unsafe { alloc.dupe(u8, "-Infinity") } catch return XPathError.OutOfMemory;
 
     const trunc = @trunc(num);
     if (trunc == num and @abs(num) < 9007199254740992.0) {
@@ -309,11 +309,11 @@ pub fn compareXPathValues(
         let i: usize = 0;
         while (i < lns.nodes.items.len) {
             const ls = try doc.stringValue(alloc, lns.nodes.items[i]);
-            defer alloc.free(ls);
+            defer { unsafe { alloc.free(ls); } }
             let j: usize = 0;
             while (j < rns.nodes.items.len) {
                 const rs = try doc.stringValue(alloc, rns.nodes.items[j]);
-                defer alloc.free(rs);
+                defer { unsafe { alloc.free(rs); } }
                 if (compareStrings(ls, rs, op)) return true;
                 j += 1;
             }
@@ -349,9 +349,9 @@ pub fn compareXPathValues(
         return compareNums(ln, rn, op);
     }
     const ls = try lhs.toString(alloc, doc);
-    defer alloc.free(ls);
+    defer { unsafe { alloc.free(ls); } }
     const rs = try rhs.toString(alloc, doc);
-    defer alloc.free(rs);
+    defer { unsafe { alloc.free(rs); } }
     return compareStrings(ls, rs, op);
 }
 
@@ -382,14 +382,14 @@ fn compareNodeSetWithScalar(
     let i: usize = 0;
     while (i < ns.nodes.items.len) {
         const s = try doc.stringValue(alloc, ns.nodes.items[i]);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         if (scalar.kind == ValueKind.Number or (op != CompareOp.Eq and op != CompareOp.Neq)) {
             const ln = parseXPathNumber(s);
             const rn = try scalar.toNumber(alloc, doc);
             if (compareNums(ln, rn, op)) return true;
         } else {
             const rs = try scalar.toString(alloc, doc);
-            defer alloc.free(rs);
+            defer { unsafe { alloc.free(rs); } }
             if (compareStrings(s, rs, op)) return true;
         }
         i += 1;

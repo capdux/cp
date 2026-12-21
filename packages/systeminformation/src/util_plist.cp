@@ -2,6 +2,8 @@
 // hex-to-binary converter, line grepper, and 12h time parser.
 // Ported from systeminformation/lib/util.js.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     SmallStr,
     MedStr,
@@ -190,18 +192,17 @@ pub fn splitByNumber(s: []const u8): SplitNumberParts {
 
 /// Filters multi-line text, returning all lines containing `pattern` (case-insensitive).
 pub fn grepLines(allocator: std.mem.Allocator, text: []const u8, pattern: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let it = std.mem.splitScalar(u8, text, '\n');
     while (raw := it.next()) {
         const line = std.mem.trimEnd(u8, raw, "\r");
         if (containsIgnoreCase(line, pattern)) {
-            out.appendSlice(allocator, line)?;
-            out.append(allocator, '\n')?;
+            out.appendSlice(line)?;
+            out.appendByte('\n')?;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Parses a 12-hour or 24-hour clock string (e.g. `"2:35:10 PM"` -> `"14:35:10"`).

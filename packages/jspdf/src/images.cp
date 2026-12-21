@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 image embedding: JPEG, PNG (with cap:zlib inflate & SMask), BMP, GIF (LZW), WebP, and cap:base64 data URI decoding.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     decompressZlib,
     compressZlib,
@@ -103,10 +105,10 @@ pub struct ImageResource {
     smask_object_number: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.alias.len > 0) alloc.free(_.alias);
-        if (_.data.len > 0) alloc.free(_.data);
-        if (sm := _.smask) alloc.free(sm);
-        if (pal := _.palette) alloc.free(pal);
+        if (_.alias.len > 0) unsafe { alloc.free(_.alias); }
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
+        if (sm := _.smask) unsafe { alloc.free(sm); }
+        if (pal := _.palette) unsafe { alloc.free(pal); }
     }
 }
 
@@ -144,11 +146,10 @@ pub fn decodeImageDataUri(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         }
     }
     // Strip ASCII whitespace before decoding
-    let clean = std.ArrayListUnmanaged(u8).empty;
-    defer clean.deinit(alloc);
+    let clean = OwnedBytes.init(alloc);
     for (c of b64_payload) {
         if (c == ' ' or c == '\t' or c == '\r' or c == '\n') continue;
-        try clean.append(alloc, c);
+        try clean.appendByte(c);
     }
     return decodeAlloc(alloc, clean.items, Base64Variant.Standard) catch return JsPdfError.InvalidBase64;
 }
@@ -156,7 +157,7 @@ pub fn decodeImageDataUri(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Encode raw bytes to a `data:image/<fmt>;base64,...` URI using `cap:base64`.
 pub fn encodeDataUri(alloc: std.mem.Allocator, mime: []const u8, raw_bytes: []const u8): ![]u8 {
     const b64 = encodeAlloc(alloc, raw_bytes, Base64Variant.Standard) catch return JsPdfError.InvalidBase64;
-    defer alloc.free(b64);
+    defer { unsafe { alloc.free(b64); } }
     return std.fmt.allocPrint(alloc, "data:{s};base64,{s}", .{ mime, b64 });
 }
 
@@ -269,9 +270,9 @@ pub struct DecodedPng {
     palette: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.rgb_or_gray.len > 0) alloc.free(_.rgb_or_gray);
-        if (a := _.alpha) alloc.free(a);
-        if (p := _.palette) alloc.free(p);
+        if (_.rgb_or_gray.len > 0) unsafe { alloc.free(_.rgb_or_gray); }
+        if (a := _.alpha) unsafe { alloc.free(a); }
+        if (p := _.palette) unsafe { alloc.free(p); }
     }
 }
 
@@ -314,12 +315,11 @@ pub fn decodePng(alloc: std.mem.Allocator, data: []const u8): !DecodedPng {
     if (bit_depth != 8) return JsPdfError.UnsupportedImageFormat;
     if (interlace != 0) return JsPdfError.UnsupportedImageFormat;
 
-    let idat = std.ArrayListUnmanaged(u8).empty;
-    defer idat.deinit(alloc);
+    let idat = OwnedBytes.init(alloc);
     let palette_buf: ([]u8)? = null;
-    errdefer if (p := palette_buf) alloc.free(p);
+    errdefer if (p := palette_buf) unsafe { alloc.free(p); }
     let trns_buf: ([]u8)? = null;
-    defer if (t := trns_buf) alloc.free(t);
+    defer if (t := trns_buf) unsafe { alloc.free(t); }
 
     let pos: usize = 8;
     while (pos + 12 <= data.len) {
@@ -330,13 +330,13 @@ pub fn decodePng(alloc: std.mem.Allocator, data: []const u8): !DecodedPng {
         if (data_end + 4 > data.len) return JsPdfError.CorruptImageData;
 
         if (std.mem.eql(u8, chunk_type, "IDAT")) {
-            try idat.appendSlice(alloc, data[data_start..data_end]);
+            try idat.appendSlice(data[data_start..data_end]);
         } else if (std.mem.eql(u8, chunk_type, "PLTE")) {
-            if (p := palette_buf) alloc.free(p);
-            palette_buf = try alloc.dupe(u8, data[data_start..data_end]);
+            if (p := palette_buf) unsafe { alloc.free(p); }
+            palette_buf = try unsafe { alloc.dupe(u8, data[data_start..data_end]) };
         } else if (std.mem.eql(u8, chunk_type, "tRNS")) {
-            if (t := trns_buf) alloc.free(t);
-            trns_buf = try alloc.dupe(u8, data[data_start..data_end]);
+            if (t := trns_buf) unsafe { alloc.free(t); }
+            trns_buf = try unsafe { alloc.dupe(u8, data[data_start..data_end]) };
         } else if (std.mem.eql(u8, chunk_type, "IEND")) {
             break;
         }
@@ -346,7 +346,7 @@ pub fn decodePng(alloc: std.mem.Allocator, data: []const u8): !DecodedPng {
     if (idat.items.len == 0) return JsPdfError.CorruptImageData;
 
     const raw = decompressZlib(alloc, idat.items) catch return JsPdfError.DecompressionFailed;
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
 
     const bpp: usize = switch (color_type) {
         0 => 1, // Grayscale
@@ -363,8 +363,8 @@ pub fn decodePng(alloc: std.mem.Allocator, data: []const u8): !DecodedPng {
     const expected_raw = h * (stride + 1);
     if (raw.len < expected_raw) return JsPdfError.CorruptImageData;
 
-    let unfiltered = try alloc.alloc(u8, h * stride);
-    defer alloc.free(unfiltered);
+    let unfiltered = try unsafe { alloc.alloc(u8, h * stride) };
+    defer { unsafe { alloc.free(unfiltered); } }
 
     let y: usize = 0;
     while (y < h) {
@@ -380,10 +380,10 @@ pub fn decodePng(alloc: std.mem.Allocator, data: []const u8): !DecodedPng {
     // Separate color vs alpha planes for PDF XObject + SMask
     if (color_type == 6) {
         // RGBA -> RGB + A
-        let rgb = try alloc.alloc(u8, w * h * 3);
-        errdefer alloc.free(rgb);
-        let alpha = try alloc.alloc(u8, w * h);
-        errdefer alloc.free(alpha);
+        let rgb = try unsafe { alloc.alloc(u8, w * h * 3) };
+        errdefer { unsafe { alloc.free(rgb); } }
+        let alpha = try unsafe { alloc.alloc(u8, w * h) };
+        errdefer { unsafe { alloc.free(alpha); } }
         let p_idx: usize = 0;
         const total = w * h;
         while (p_idx < total) {
@@ -406,10 +406,10 @@ pub fn decodePng(alloc: std.mem.Allocator, data: []const u8): !DecodedPng {
         };
     } else if (color_type == 4) {
         // Grayscale + Alpha -> Gray + A
-        let gray = try alloc.alloc(u8, w * h);
-        errdefer alloc.free(gray);
-        let alpha = try alloc.alloc(u8, w * h);
-        errdefer alloc.free(alpha);
+        let gray = try unsafe { alloc.alloc(u8, w * h) };
+        errdefer { unsafe { alloc.free(gray); } }
+        let alpha = try unsafe { alloc.alloc(u8, w * h) };
+        errdefer { unsafe { alloc.free(alpha); } }
         let p_idx: usize = 0;
         const total = w * h;
         while (p_idx < total) {
@@ -431,13 +431,13 @@ pub fn decodePng(alloc: std.mem.Allocator, data: []const u8): !DecodedPng {
     } else if (color_type == 3) {
         // Indexed palette: expand to RGB (+ optional alpha if tRNS present)
         const pal = palette_buf orelse return JsPdfError.CorruptImageData;
-        let rgb = try alloc.alloc(u8, w * h * 3);
-        errdefer alloc.free(rgb);
+        let rgb = try unsafe { alloc.alloc(u8, w * h * 3) };
+        errdefer { unsafe { alloc.free(rgb); } }
         let alpha_opt: ([]u8)? = null;
         if (trns_buf != null) {
-            alpha_opt = try alloc.alloc(u8, w * h);
+            alpha_opt = try unsafe { alloc.alloc(u8, w * h) };
         }
-        errdefer if (a := alpha_opt) alloc.free(a);
+        errdefer if (a := alpha_opt) unsafe { alloc.free(a); }
 
         let p_idx: usize = 0;
         const total = w * h;
@@ -472,7 +472,7 @@ pub fn decodePng(alloc: std.mem.Allocator, data: []const u8): !DecodedPng {
         };
     } else {
         // Grayscale (0) or RGB (2)
-        const copy = try alloc.dupe(u8, unfiltered);
+        const copy = try unsafe { alloc.dupe(u8, unfiltered) };
         return .{
             .width = info.width,
             .height = info.height,
@@ -529,7 +529,7 @@ pub fn decodeBmpRgb(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     const row_size = ((width * bytes_per_pixel + 3) / 4) * 4;
     if (pixel_offset + row_size * height > data.len) return JsPdfError.CorruptImageData;
 
-    let rgb = try alloc.alloc(u8, width * height * 3);
+    let rgb = try unsafe { alloc.alloc(u8, width * height * 3) };
     let y: usize = 0;
     while (y < height) {
         const src_y = if (top_down) y else (height - 1 - y);
@@ -581,8 +581,8 @@ pub fn decodeGifLzw(
     const clear_code: u16 = @as(u16, 1) << @as(u4, @intCast(min_code_size));
     const eoi_code: u16 = clear_code + 1;
 
-    let output = try alloc.alloc(u8, output_len);
-    errdefer alloc.free(output);
+    let output = try unsafe { alloc.alloc(u8, output_len) };
+    errdefer { unsafe { alloc.free(output); } }
     let out_pos: usize = 0;
 
     let prefix: [4096]u16 = [0; 4096];
@@ -739,13 +739,13 @@ pub fn prepareImageResource(
     index: usize,
 ): !ImageResource {
     const fmt = detectImageFormat(raw_bytes);
-    const alias_copy = try alloc.dupe(u8, alias);
-    errdefer alloc.free(alias_copy);
+    const alias_copy = try unsafe { alloc.dupe(u8, alias) };
+    errdefer { unsafe { alloc.free(alias_copy); } }
 
     switch (fmt) {
         .Jpeg => {
             const props = try parseJpegInfo(raw_bytes);
-            const data_copy = try alloc.dupe(u8, raw_bytes);
+            const data_copy = try unsafe { alloc.dupe(u8, raw_bytes) };
             return .{
                 .alias = alias_copy,
                 .index = index,
@@ -764,7 +764,7 @@ pub fn prepareImageResource(
             let png = try decodePng(alloc, raw_bytes);
             defer png.deinit(alloc);
             const compressed = compressZlib(alloc, png.rgb_or_gray) catch return JsPdfError.CompressionFailed;
-            errdefer alloc.free(compressed);
+            errdefer { unsafe { alloc.free(compressed); } }
             let smask_compressed: ([]u8)? = null;
             if (a := png.alpha) {
                 smask_compressed = compressZlib(alloc, a) catch return JsPdfError.CompressionFailed;
@@ -786,7 +786,7 @@ pub fn prepareImageResource(
         .Bmp => {
             const props = try parseBmpInfo(raw_bytes);
             const rgb = try decodeBmpRgb(alloc, raw_bytes);
-            defer alloc.free(rgb);
+            defer { unsafe { alloc.free(rgb); } }
             const compressed = compressZlib(alloc, rgb) catch return JsPdfError.CompressionFailed;
             return .{
                 .alias = alias_copy,

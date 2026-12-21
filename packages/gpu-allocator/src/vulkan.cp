@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Vulkan GPU memory allocator in pure CP.
 // Port of crates.io/gpu-allocator/src/vulkan/mod.rs.
 
@@ -344,7 +345,7 @@ pub struct VkMemoryBlock {
     ): !VkMemoryBlock {
         let mapped: ([]u8)? = null;
         if (is_host_visible && simulate_host_mapping) {
-            let buf = try allocator.alloc(u8, @as(usize, @intCast(size)));
+            let buf = try unsafe { allocator.alloc(u8, @as(usize, @intCast(size))) };
             let i: usize = 0;
             while (i < buf.len) : (i += 1) { buf[i] = 0; }
             mapped = buf;
@@ -373,7 +374,7 @@ pub struct VkMemoryBlock {
     ): !VkMemoryBlock {
         let mapped: ([]u8)? = null;
         if (is_host_visible && simulate_host_mapping) {
-            let buf = try allocator.alloc(u8, @as(usize, @intCast(size)));
+            let buf = try unsafe { allocator.alloc(u8, @as(usize, @intCast(size))) };
             let i: usize = 0;
             while (i < buf.len) : (i += 1) { buf[i] = 0; }
             mapped = buf;
@@ -394,7 +395,7 @@ pub struct VkMemoryBlock {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (buf := _.mapped_memory) {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             _.mapped_memory = null;
         }
         _.free_list.deinit(allocator);
@@ -485,13 +486,12 @@ pub struct VkAllocator {
         if (desc.memory_properties.memory_type_count == 0) {
             return GpuAllocError.InvalidAllocatorCreateDesc;
         }
-        let pools = std.ArrayListUnmanaged(VkMemoryTypePool).empty;
-        errdefer pools.deinit(allocator);
+        let pools = ManagedVec<VkMemoryTypePool>.init(allocator);
 
         let i: usize = 0;
         while (i < desc.memory_properties.memory_type_count) : (i += 1) {
             let mt = desc.memory_properties.memory_types[i];
-            try pools.append(allocator, VkMemoryTypePool.new(i, mt.property_flags, @as(usize, mt.heap_index)));
+            try pools.push(VkMemoryTypePool.new(i, mt.property_flags, @as(usize, mt.heap_index)));
         }
 
         return VkAllocator {

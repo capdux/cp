@@ -115,7 +115,7 @@ pub struct MathMLPool {
         }
         _.nodes.deinit(_.allocator);
         for (s of _.ownedStrings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.ownedStrings.deinit(_.allocator);
     }
@@ -136,7 +136,7 @@ pub struct MathMLPool {
     }
 
     pub fn dupeString(*_, s: []const u8): ![]const u8 {
-        const copy = try _.allocator.dupe(u8, s);
+        const copy = try unsafe { _.allocator.dupe(u8, s) };
         try _.ownedStrings.append(_.allocator, copy);
         return copy;
     }
@@ -219,7 +219,7 @@ pub struct MathMLPool {
         }
         if (n.kind == .space_node) {
             const num = try formatFixed4(allocator, n.widthEm);
-            defer allocator.free(num);
+            defer { unsafe { allocator.free(num); } }
             try out.appendSlice(allocator, "<mspace width=\"");
             try out.appendSlice(allocator, num);
             try out.appendSlice(allocator, "em\"/>");

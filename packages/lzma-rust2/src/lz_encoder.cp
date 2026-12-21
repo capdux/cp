@@ -255,10 +255,10 @@ pub struct Matches {
     /// Allocates a `Matches` container capable of holding `count_max` candidates.
     pub static fn init(allocator: std.mem.Allocator, count_max: usize): !Matches {
         const cap: usize = if (count_max > 0) count_max else 1;
-        const len_buf = try allocator.alloc(u32, cap);
-        errdefer allocator.free(len_buf);
-        const dist_buf = try allocator.alloc(i32, cap);
-        errdefer allocator.free(dist_buf);
+        const len_buf = try unsafe { allocator.alloc(u32, cap) };
+        errdefer { unsafe { allocator.free(len_buf); } }
+        const dist_buf = try unsafe { allocator.alloc(i32, cap) };
+        errdefer { unsafe { allocator.free(dist_buf); } }
 
         @memset(len_buf, 0);
         @memset(dist_buf, 0);
@@ -274,8 +274,8 @@ pub struct Matches {
 
     /// Releases the underlying length and distance arrays.
     pub fn deinit(*_) {
-        _.allocator.free(_.len);
-        _.allocator.free(_.dist);
+        unsafe { _.allocator.free(_.len); }
+        unsafe { _.allocator.free(_.dist); }
         _.count = 0;
         _.capacity = 0;
     }
@@ -372,12 +372,12 @@ pub struct Hash234 {
         const h4_size: u32 = Hash234.getHash4Size(dict_size);
         const h4_mask: u32 = h4_size - 1;
 
-        const h2 = try allocator.alloc(i32, @intCast(HASH2_SIZE));
-        errdefer allocator.free(h2);
-        const h3 = try allocator.alloc(i32, @intCast(HASH3_SIZE));
-        errdefer allocator.free(h3);
-        const h4 = try allocator.alloc(i32, @intCast(h4_size));
-        errdefer allocator.free(h4);
+        const h2 = try unsafe { allocator.alloc(i32, @intCast(HASH2_SIZE)) };
+        errdefer { unsafe { allocator.free(h2); } }
+        const h3 = try unsafe { allocator.alloc(i32, @intCast(HASH3_SIZE)) };
+        errdefer { unsafe { allocator.free(h3); } }
+        const h4 = try unsafe { allocator.alloc(i32, @intCast(h4_size)) };
+        errdefer { unsafe { allocator.free(h4); } }
 
         @memset(h2, 0);
         @memset(h3, 0);
@@ -398,9 +398,9 @@ pub struct Hash234 {
 
     /// Releases all three hash tables.
     pub fn deinit(*_) {
-        _.allocator.free(_.hash2_table);
-        _.allocator.free(_.hash3_table);
-        _.allocator.free(_.hash4_table);
+        unsafe { _.allocator.free(_.hash2_table); }
+        unsafe { _.allocator.free(_.hash3_table); }
+        unsafe { _.allocator.free(_.hash4_table); }
     }
 
     /// Clears all hash table entries and cached hash values to zero.
@@ -506,7 +506,7 @@ pub struct LzEncoderData {
         if (bsize < 2) {
             return LzmaErrorSet.InvalidInput;
         }
-        const buffer = try allocator.alloc(u8, bsize);
+        const buffer = try unsafe { allocator.alloc(u8, bsize) };
         @memset(buffer, 0);
 
         return LzEncoderData {
@@ -528,7 +528,7 @@ pub struct LzEncoderData {
 
     /// Frees the sliding-window buffer.
     pub fn deinit(*_) {
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
         _.buf_size = 0;
     }
 
@@ -722,8 +722,8 @@ pub struct Hc4MatchFinder {
         depth_limit: i32,
     ): !Hc4MatchFinder {
         const cyc_usize: usize = @as(usize, dict_size) + 1;
-        const chain_buf = try allocator.alloc(i32, cyc_usize);
-        errdefer allocator.free(chain_buf);
+        const chain_buf = try unsafe { allocator.alloc(i32, cyc_usize) };
+        errdefer { unsafe { allocator.free(chain_buf); } }
         @memset(chain_buf, 0);
 
         const hash_tbl = try Hash234.init(allocator, dict_size);
@@ -747,7 +747,7 @@ pub struct Hc4MatchFinder {
     /// Releases the hash tables and chain array.
     pub fn deinit(*_) {
         _.hash.deinit();
-        _.allocator.free(_.chain);
+        unsafe { _.allocator.free(_.chain); }
     }
 
     /// Invalidates all previously recorded positions so history starts fresh.
@@ -928,8 +928,8 @@ pub struct Bt4MatchFinder {
     ): !Bt4MatchFinder {
         const cyc_usize: usize = @as(usize, dict_size) + 1;
         const tree_len: usize = cyc_usize * 2;
-        const tree_buf = try allocator.alloc(i32, tree_len);
-        errdefer allocator.free(tree_buf);
+        const tree_buf = try unsafe { allocator.alloc(i32, tree_len) };
+        errdefer { unsafe { allocator.free(tree_buf); } }
         @memset(tree_buf, 0);
 
         const hash_tbl = try Hash234.init(allocator, dict_size);
@@ -953,7 +953,7 @@ pub struct Bt4MatchFinder {
     /// Releases the hash tables and binary tree node array.
     pub fn deinit(*_) {
         _.hash.deinit();
-        _.allocator.free(_.tree);
+        unsafe { _.allocator.free(_.tree); }
     }
 
     /// Invalidates all previously recorded positions so history starts fresh.

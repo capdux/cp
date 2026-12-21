@@ -83,7 +83,7 @@ pub struct FormatResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (b := _.bytes) {
-            alloc.free(b);
+            unsafe { alloc.free(b); }
         }
         _.bytes = null;
         _.err.deinit(alloc);

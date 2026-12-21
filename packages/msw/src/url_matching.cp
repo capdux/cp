@@ -4,6 +4,8 @@
 // `isAbsoluteUrl`, `getCleanUrl`, and `isCommonAssetRequest`.
 // Mirrors npm/msw@3.0.10 src/core/utils/matching/*, src/core/utils/url/*, src/utils/*.
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import {
     eqIgnoreCase,
     isSpace,
@@ -45,14 +47,14 @@ pub struct ParsedUrl {
     hash: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.scheme.len > 0) alloc.free(_.scheme);
-        if (_.username.len > 0) alloc.free(_.username);
-        if (_.password.len > 0) alloc.free(_.password);
-        if (_.hostname.len > 0) alloc.free(_.hostname);
-        if (_.port.len > 0) alloc.free(_.port);
-        if (_.pathname.len > 0) alloc.free(_.pathname);
-        if (_.search.len > 0) alloc.free(_.search);
-        if (_.hash.len > 0) alloc.free(_.hash);
+        if (_.scheme.len > 0) unsafe { alloc.free(_.scheme); }
+        if (_.username.len > 0) unsafe { alloc.free(_.username); }
+        if (_.password.len > 0) unsafe { alloc.free(_.password); }
+        if (_.hostname.len > 0) unsafe { alloc.free(_.hostname); }
+        if (_.port.len > 0) unsafe { alloc.free(_.port); }
+        if (_.pathname.len > 0) unsafe { alloc.free(_.pathname); }
+        if (_.search.len > 0) unsafe { alloc.free(_.search); }
+        if (_.hash.len > 0) unsafe { alloc.free(_.hash); }
         _.scheme = "";
         _.username = "";
         _.password = "";
@@ -66,101 +68,97 @@ pub struct ParsedUrl {
     pub fn clone(alloc: std.mem.Allocator): ParsedUrl! {
         let out = ParsedUrl {};
         errdefer out.deinit(alloc);
-        if (_.scheme.len > 0) out.scheme = try alloc.dupe(u8, _.scheme);
-        if (_.username.len > 0) out.username = try alloc.dupe(u8, _.username);
-        if (_.password.len > 0) out.password = try alloc.dupe(u8, _.password);
-        if (_.hostname.len > 0) out.hostname = try alloc.dupe(u8, _.hostname);
-        if (_.port.len > 0) out.port = try alloc.dupe(u8, _.port);
-        if (_.pathname.len > 0) out.pathname = try alloc.dupe(u8, _.pathname);
-        if (_.search.len > 0) out.search = try alloc.dupe(u8, _.search);
-        if (_.hash.len > 0) out.hash = try alloc.dupe(u8, _.hash);
+        if (_.scheme.len > 0) out.scheme = try unsafe { alloc.dupe(u8, _.scheme) };
+        if (_.username.len > 0) out.username = try unsafe { alloc.dupe(u8, _.username) };
+        if (_.password.len > 0) out.password = try unsafe { alloc.dupe(u8, _.password) };
+        if (_.hostname.len > 0) out.hostname = try unsafe { alloc.dupe(u8, _.hostname) };
+        if (_.port.len > 0) out.port = try unsafe { alloc.dupe(u8, _.port) };
+        if (_.pathname.len > 0) out.pathname = try unsafe { alloc.dupe(u8, _.pathname) };
+        if (_.search.len > 0) out.search = try unsafe { alloc.dupe(u8, _.search) };
+        if (_.hash.len > 0) out.hash = try unsafe { alloc.dupe(u8, _.hash) };
         return out;
     }
 
     /// Returns `scheme://hostname[:port]` (omitting default ports 80/443).
     pub fn origin(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         if (_.scheme.len > 0) {
-            try buf.appendSlice(alloc, _.scheme);
-            try buf.appendSlice(alloc, "://");
+            try buf.appendSlice(_.scheme);
+            try buf.appendSlice("://");
         }
-        try buf.appendSlice(alloc, _.hostname);
+        try buf.appendSlice(_.hostname);
         if (_.port.len > 0 && !isDefaultPort(_.scheme, _.port)) {
-            try buf.append(alloc, ':');
-            try buf.appendSlice(alloc, _.port);
+            try buf.appendByte(':');
+            try buf.appendSlice(_.port);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     /// Returns `hostname[:port]`.
     pub fn host(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, _.hostname);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(_.hostname);
         if (_.port.len > 0 && !isDefaultPort(_.scheme, _.port)) {
-            try buf.append(alloc, ':');
-            try buf.appendSlice(alloc, _.port);
+            try buf.appendByte(':');
+            try buf.appendSlice(_.port);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     /// Formats full URL string including search and hash.
     pub fn href(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         if (_.scheme.len > 0) {
-            try buf.appendSlice(alloc, _.scheme);
-            try buf.appendSlice(alloc, "://");
+            try buf.appendSlice(_.scheme);
+            try buf.appendSlice("://");
             if (_.username.len > 0) {
-                try buf.appendSlice(alloc, _.username);
+                try buf.appendSlice(_.username);
                 if (_.password.len > 0) {
-                    try buf.append(alloc, ':');
-                    try buf.appendSlice(alloc, _.password);
+                    try buf.appendByte(':');
+                    try buf.appendSlice(_.password);
                 }
-                try buf.append(alloc, '@');
+                try buf.appendByte('@');
             }
-            try buf.appendSlice(alloc, _.hostname);
+            try buf.appendSlice(_.hostname);
             if (_.port.len > 0 && !isDefaultPort(_.scheme, _.port)) {
-                try buf.append(alloc, ':');
-                try buf.appendSlice(alloc, _.port);
+                try buf.appendByte(':');
+                try buf.appendSlice(_.port);
             }
         }
         if (_.pathname.len > 0) {
-            try buf.appendSlice(alloc, _.pathname);
+            try buf.appendSlice(_.pathname);
         } else if (_.scheme.len > 0) {
-            try buf.append(alloc, '/');
+            try buf.appendByte('/');
         }
         if (_.search.len > 0) {
-            if (_.search[0] != '?') try buf.append(alloc, '?');
-            try buf.appendSlice(alloc, _.search);
+            if (_.search[0] != '?') try buf.appendByte('?');
+            try buf.appendSlice(_.search);
         }
         if (_.hash.len > 0) {
-            if (_.hash[0] != '#') try buf.append(alloc, '#');
-            try buf.appendSlice(alloc, _.hash);
+            if (_.hash[0] != '#') try buf.appendByte('#');
+            try buf.appendSlice(_.hash);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     /// Returns clean URL without query string or hash (`origin + pathname`).
     pub fn cleanUrl(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         if (_.scheme.len > 0) {
-            try buf.appendSlice(alloc, _.scheme);
-            try buf.appendSlice(alloc, "://");
-            try buf.appendSlice(alloc, _.hostname);
+            try buf.appendSlice(_.scheme);
+            try buf.appendSlice("://");
+            try buf.appendSlice(_.hostname);
             if (_.port.len > 0 && !isDefaultPort(_.scheme, _.port)) {
-                try buf.append(alloc, ':');
-                try buf.appendSlice(alloc, _.port);
+                try buf.appendByte(':');
+                try buf.appendSlice(_.port);
             }
         }
         if (_.pathname.len > 0) {
-            try buf.appendSlice(alloc, _.pathname);
+            try buf.appendSlice(_.pathname);
         } else if (_.scheme.len > 0) {
-            try buf.append(alloc, '/');
+            try buf.appendByte('/');
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -203,13 +201,13 @@ pub fn parseUrl(alloc: std.mem.Allocator, raw: []const u8): ParsedUrl! {
 
     // Extract #hash
     if (hash_idx := findByte(rest, '#', 0)) {
-        url.hash = try alloc.dupe(u8, rest[hash_idx..]);
+        url.hash = try unsafe { alloc.dupe(u8, rest[hash_idx..]) };
         rest = rest[0..hash_idx];
     }
 
     // Extract ?search
     if (q_idx := findByte(rest, '?', 0)) {
-        url.search = try alloc.dupe(u8, rest[q_idx..]);
+        url.search = try unsafe { alloc.dupe(u8, rest[q_idx..]) };
         rest = rest[0..q_idx];
     }
 
@@ -233,10 +231,10 @@ pub fn parseUrl(alloc: std.mem.Allocator, raw: []const u8): ParsedUrl! {
             const userinfo = authority[0..at_idx];
             authority = authority[at_idx + 1 ..];
             if (colon := findByte(userinfo, ':', 0)) {
-                url.username = try alloc.dupe(u8, userinfo[0..colon]);
-                url.password = try alloc.dupe(u8, userinfo[colon + 1 ..]);
+                url.username = try unsafe { alloc.dupe(u8, userinfo[0..colon]) };
+                url.password = try unsafe { alloc.dupe(u8, userinfo[colon + 1 ..]) };
             } else {
-                url.username = try alloc.dupe(u8, userinfo);
+                url.username = try unsafe { alloc.dupe(u8, userinfo) };
             }
         }
 
@@ -245,11 +243,11 @@ pub fn parseUrl(alloc: std.mem.Allocator, raw: []const u8): ParsedUrl! {
             const close_bracket = findByte(authority, ']', 1) ?? return error.InvalidUrl;
             url.hostname = try dupeLowercase(alloc, authority[0 .. close_bracket + 1]);
             if (close_bracket + 1 < authority.len && authority[close_bracket + 1] == ':') {
-                url.port = try alloc.dupe(u8, authority[close_bracket + 2 ..]);
+                url.port = try unsafe { alloc.dupe(u8, authority[close_bracket + 2 ..]) };
             }
         } else if (colon := rfindByte(authority, ':')) {
             url.hostname = try dupeLowercase(alloc, authority[0..colon]);
-            url.port = try alloc.dupe(u8, authority[colon + 1 ..]);
+            url.port = try unsafe { alloc.dupe(u8, authority[colon + 1 ..]) };
         } else {
             url.hostname = try dupeLowercase(alloc, authority);
         }
@@ -257,13 +255,13 @@ pub fn parseUrl(alloc: std.mem.Allocator, raw: []const u8): ParsedUrl! {
         if (path_part.len > 0) {
             url.pathname = try removeDotSegments(alloc, path_part);
         } else {
-            url.pathname = try alloc.dupe(u8, "/");
+            url.pathname = try unsafe { alloc.dupe(u8, "/") };
         }
     } else {
         if (rest.len > 0) {
             url.pathname = try removeDotSegments(alloc, rest);
         } else {
-            url.pathname = try alloc.dupe(u8, "/");
+            url.pathname = try unsafe { alloc.dupe(u8, "/") };
         }
     }
 
@@ -272,8 +270,7 @@ pub fn parseUrl(alloc: std.mem.Allocator, raw: []const u8): ParsedUrl! {
 
 /// RFC 3986 §5.2.4 dot-segment removal (`/a/b/../c/./d` -> `/a/c/d`).
 pub fn removeDotSegments(alloc: std.mem.Allocator, path: []const u8): ([]u8)! {
-    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer segs.deinit(alloc);
+    let segs = ManagedVec<[]const u8>.init(alloc);
 
     const leading_slash = path.len > 0 && path[0] == '/';
     const trailing_slash = path.len > 1 && path[path.len - 1] == '/';
@@ -291,24 +288,23 @@ pub fn removeDotSegments(alloc: std.mem.Allocator, path: []const u8): ([]u8)! {
                 * = segs.pop();
             }
         } else {
-            try segs.append(alloc, seg);
+            try segs.push(seg);
         }
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (leading_slash) {
-        try out.append(alloc, '/');
+        try out.appendByte('/');
     }
     let i: usize = 0;
     while (i < segs.items.len) : (i += 1) {
-        if (i > 0) try out.append(alloc, '/');
-        try out.appendSlice(alloc, segs.items[i]);
+        if (i > 0) try out.appendByte('/');
+        try out.appendSlice(segs.items[i]);
     }
     if (trailing_slash && segs.items.len > 0) {
-        try out.append(alloc, '/');
+        try out.appendByte('/');
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Strips query parameters and hash fragment from a URL string.
@@ -321,7 +317,7 @@ pub fn getCleanUrlString(alloc: std.mem.Allocator, url_str: []const u8): ([]u8)!
     if (h := findByte(url_str, '#', 0)) {
         if (h < end) end = h;
     }
-    return try alloc.dupe(u8, url_str[0..end]);
+    return try unsafe { alloc.dupe(u8, url_str[0..end]) };
 }
 
 /// Returns clean URL (without search or hash) from a `ParsedUrl`.
@@ -333,39 +329,38 @@ pub fn getCleanUrl(alloc: std.mem.Allocator, url: *const ParsedUrl): ([]u8)! {
 /// Mirrors `core/utils/url/get-absolute-url.ts`.
 pub fn getAbsoluteUrl(alloc: std.mem.Allocator, path: []const u8, base_url: ([]const u8)?): ([]u8)! {
     if (isAbsoluteUrl(path)) {
-        return try alloc.dupe(u8, path);
+        return try unsafe { alloc.dupe(u8, path) };
     }
     if (startsWith(path, "*")) {
-        return try alloc.dupe(u8, path);
+        return try unsafe { alloc.dupe(u8, path) };
     }
-    const base = base_url ?? return try alloc.dupe(u8, path);
+    const base = base_url ?? return try unsafe { alloc.dupe(u8, path) };
     if (base.len == 0) {
-        return try alloc.dupe(u8, path);
+        return try unsafe { alloc.dupe(u8, path) };
     }
 
-    let parsed_base = parseUrl(alloc, base) catch return try alloc.dupe(u8, path);
+    let parsed_base = parseUrl(alloc, base) catch return try unsafe { alloc.dupe(u8, path) };
     defer parsed_base.deinit(alloc);
 
     const origin_str = try parsed_base.origin(alloc);
-    defer alloc.free(origin_str);
+    defer { unsafe { alloc.free(origin_str); } }
 
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    try buf.appendSlice(alloc, origin_str);
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice(origin_str);
 
     if (startsWith(path, "/")) {
-        try buf.appendSlice(alloc, path);
+        try buf.appendSlice(path);
     } else {
         // Resolve relative to base directory
         const base_path = parsed_base.pathname;
         if (last_slash := rfindByte(base_path, '/')) {
-            try buf.appendSlice(alloc, base_path[0 .. last_slash + 1]);
+            try buf.appendSlice(base_path[0 .. last_slash + 1]);
         } else {
-            try buf.append(alloc, '/');
+            try buf.appendByte('/');
         }
-        try buf.appendSlice(alloc, path);
+        try buf.appendSlice(path);
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 /// Normalizes a handler path pattern against an optional `base_url`.
@@ -373,7 +368,7 @@ pub fn getAbsoluteUrl(alloc: std.mem.Allocator, path: []const u8, base_url: ([]c
 pub fn normalizePath(alloc: std.mem.Allocator, path: []const u8, base_url: ([]const u8)?): ([]u8)! {
     // Preserve wildcard-prefixed patterns (`*`, `*/api`, `*.example.com`)
     if (startsWith(path, "*")) {
-        return try alloc.dupe(u8, path);
+        return try unsafe { alloc.dupe(u8, path) };
     }
     if (isAbsoluteUrl(path)) {
         // Strip redundant query/hash if present while keeping wildcards intact
@@ -382,7 +377,7 @@ pub fn normalizePath(alloc: std.mem.Allocator, path: []const u8, base_url: ([]co
     if (base := base_url) {
         if (base.len > 0) {
             const abs = try getAbsoluteUrl(alloc, path, base);
-            defer alloc.free(abs);
+            defer { unsafe { alloc.free(abs); } }
             return try getCleanUrlString(alloc, abs);
         }
     }
@@ -397,86 +392,84 @@ pub fn toPublicUrl(alloc: std.mem.Allocator, url_str: []const u8, base_url: ([]c
     if (base := base_url) {
         if (base.len > 0 && startsWith(url_str, base)) {
             const rel = url_str[base.len..];
-            if (rel.len == 0) return try alloc.dupe(u8, "/");
-            if (rel[0] == '/') return try alloc.dupe(u8, rel);
+            if (rel.len == 0) return try unsafe { alloc.dupe(u8, "/") };
+            if (rel[0] == '/') return try unsafe { alloc.dupe(u8, rel) };
         }
     }
-    return try alloc.dupe(u8, url_str);
+    return try unsafe { alloc.dupe(u8, url_str) };
 }
 
 /// Strips `/socket.io/` prefix from a WebSocket pathname (matching MSW's Socket.IO exception).
 pub fn stripSocketIoPrefix(alloc: std.mem.Allocator, pathname: []const u8): ([]u8)! {
     if (startsWith(pathname, "/socket.io/")) {
-        return try alloc.dupe(u8, pathname[10..]);
+        return try unsafe { alloc.dupe(u8, pathname[10..]) };
     }
-    return try alloc.dupe(u8, pathname);
+    return try unsafe { alloc.dupe(u8, pathname) };
 }
 
 /// Resolves a relative WebSocket handler URL against `base_url`, converting `http(s)` to `ws(s)`.
 pub fn resolveWebSocketUrl(alloc: std.mem.Allocator, path: []const u8, base_url: ([]const u8)?): ([]u8)! {
     if (isAbsoluteUrl(path) || startsWith(path, "*")) {
-        return try alloc.dupe(u8, path);
+        return try unsafe { alloc.dupe(u8, path) };
     }
     const base = base_url ?? "http://localhost";
     const abs = try getAbsoluteUrl(alloc, path, base);
-    defer alloc.free(abs);
+    defer { unsafe { alloc.free(abs); } }
 
     if (startsWith(abs, "https://")) {
-        let out = try alloc.alloc(u8, 6 + abs.len - 8);
+        let out = try unsafe { alloc.alloc(u8, 6 + abs.len - 8) };
         std.mem.copyForwards(u8, out[0..6], "wss://");
         std.mem.copyForwards(u8, out[6..], abs[8..]);
         return out;
     }
     if (startsWith(abs, "http://")) {
-        let out = try alloc.alloc(u8, 5 + abs.len - 7);
+        let out = try unsafe { alloc.alloc(u8, 5 + abs.len - 7) };
         std.mem.copyForwards(u8, out[0..5], "ws://");
         std.mem.copyForwards(u8, out[5..], abs[7..]);
         return out;
     }
-    return try alloc.dupe(u8, abs);
+    return try unsafe { alloc.dupe(u8, abs) };
 }
 
 /// Percent-decodes a URL component (`%XX` and optionally `+` as space).
 pub fn percentDecode(alloc: std.mem.Allocator, input: []const u8, plus_as_space: bool): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             if (hi := hexVal(input[i + 1])) {
                 if (lo := hexVal(input[i + 2])) {
-                    try out.append(alloc, (hi << 4) | lo);
+                    try out.appendByte((hi << 4) | lo);
                     i += 3;
                     continue;
                 }
             }
         }
         if (plus_as_space && input[i] == '+') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
         } else {
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
         }
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Percent-encodes a URL query component (RFC 3986 unreserved characters preserved).
 pub fn percentEncode(alloc: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
         const c = input[i];
         if (isAlnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         } else {
-            try out.append(alloc, '%');
-            try out.append(alloc, hexCharUpper(c >> 4));
-            try out.append(alloc, hexCharUpper(c & 0x0F));
+            try out.appendByte('%');
+            try out.appendByte(hexCharUpper(c >> 4));
+            try out.appendByte(hexCharUpper(c & 0x0F));
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Parsed URL query parameters (`URLSearchParams` equivalent).
@@ -510,13 +503,13 @@ pub struct QueryParams {
 
             if (eq_idx := findByte(pair, '=', 0)) {
                 const k = try percentDecode(alloc, pair[0..eq_idx], true);
-                errdefer alloc.free(k);
+                errdefer { unsafe { alloc.free(k); } }
                 const v = try percentDecode(alloc, pair[eq_idx + 1 ..], true);
                 try qp.entries.append(alloc, StringPair { key: k, value: v });
             } else {
                 const k = try percentDecode(alloc, pair, true);
-                errdefer alloc.free(k);
-                const v = try alloc.dupe(u8, "");
+                errdefer { unsafe { alloc.free(k); } }
+                const v = try unsafe { alloc.dupe(u8, "") };
                 try qp.entries.append(alloc, StringPair { key: k, value: v });
             }
         }
@@ -538,9 +531,9 @@ pub struct QueryParams {
     }
 
     pub fn append(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): void! {
-        const k = try alloc.dupe(u8, key);
-        errdefer alloc.free(k);
-        const v = try alloc.dupe(u8, value);
+        const k = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(k); } }
+        const v = try unsafe { alloc.dupe(u8, value) };
         try _.entries.append(alloc, StringPair { key: k, value: v });
     }
 
@@ -549,20 +542,19 @@ pub struct QueryParams {
     }
 
     pub fn serialize(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            if (i > 0) try buf.append(alloc, '&');
+            if (i > 0) try buf.appendByte('&');
             const ek = try percentEncode(alloc, _.entries.items[i].key);
-            defer alloc.free(ek);
+            defer { unsafe { alloc.free(ek); } }
             const ev = try percentEncode(alloc, _.entries.items[i].value);
-            defer alloc.free(ev);
-            try buf.appendSlice(alloc, ek);
-            try buf.append(alloc, '=');
-            try buf.appendSlice(alloc, ev);
+            defer { unsafe { alloc.free(ev); } }
+            try buf.appendSlice(ek);
+            try buf.appendByte('=');
+            try buf.appendSlice(ev);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -585,9 +577,9 @@ pub struct PathSegment {
     suffix: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) alloc.free(_.text);
-        if (_.prefix.len > 0) alloc.free(_.prefix);
-        if (_.suffix.len > 0) alloc.free(_.suffix);
+        if (_.text.len > 0) unsafe { alloc.free(_.text); }
+        if (_.prefix.len > 0) unsafe { alloc.free(_.prefix); }
+        if (_.suffix.len > 0) unsafe { alloc.free(_.suffix); }
         _.text = "";
         _.prefix = "";
         _.suffix = "";
@@ -603,7 +595,7 @@ pub struct CompiledPathPattern {
     segments: std.ArrayListUnmanaged(PathSegment) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.origin_pattern.len > 0) alloc.free(_.origin_pattern);
+        if (_.origin_pattern.len > 0) unsafe { alloc.free(_.origin_pattern); }
         let i: usize = 0;
         while (i < _.segments.items.len) : (i += 1) {
             _.segments.items[i].deinit(alloc);
@@ -628,10 +620,10 @@ pub struct CompiledPathPattern {
             compiled.has_origin = true;
             const after_scheme = scheme_sep + 3;
             if (slash := findByte(clean, '/', after_scheme)) {
-                compiled.origin_pattern = try alloc.dupe(u8, clean[0..slash]);
+                compiled.origin_pattern = try unsafe { alloc.dupe(u8, clean[0..slash]) };
                 path_part = clean[slash..];
             } else {
-                compiled.origin_pattern = try alloc.dupe(u8, clean);
+                compiled.origin_pattern = try unsafe { alloc.dupe(u8, clean) };
                 path_part = "/";
             }
         } else if (startsWith(clean, "*/")) {
@@ -673,15 +665,14 @@ pub struct CompiledPathPattern {
 
         if (_.has_origin) {
             const actual_origin = try parsed.origin(alloc);
-            defer alloc.free(actual_origin);
+            defer { unsafe { alloc.free(actual_origin); } }
             if (!wildcardMatch(actual_origin, _.origin_pattern)) {
                 return MatchResult.noMatch();
             }
         }
 
         // Split actual pathname into segments
-        let actual_segs: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer actual_segs.deinit(alloc);
+        let actual_segs = ManagedVec<[]const u8>.init(alloc);
         const p = parsed.pathname;
         let pos: usize = if (p.len > 0 && p[0] == '/') 1 else 0;
         while (pos < p.len) {
@@ -689,7 +680,7 @@ pub struct CompiledPathPattern {
             const seg = p[pos..slash];
             pos = if (slash < p.len) slash + 1 else p.len;
             if (seg.len > 0) {
-                try actual_segs.append(alloc, seg);
+                try actual_segs.push(seg);
             }
         }
 
@@ -737,7 +728,7 @@ fn parsePathSegment(alloc: std.mem.Allocator, raw: []const u8): PathSegment! {
             name = name[0..lparen];
         }
         seg.kind = kind;
-        seg.text = try alloc.dupe(u8, name);
+        seg.text = try unsafe { alloc.dupe(u8, name) };
         return seg;
     }
     // Check for inline param with prefix/suffix like `user-:id.json`
@@ -746,14 +737,14 @@ fn parsePathSegment(alloc: std.mem.Allocator, raw: []const u8): PathSegment! {
             let name_end = colon + 1;
             while (name_end < raw.len && (isAlnum(raw[name_end]) || raw[name_end] == '_')) : (name_end += 1) {}
             seg.kind = PathSegmentKind.Param;
-            seg.prefix = try alloc.dupe(u8, raw[0..colon]);
-            seg.text = try alloc.dupe(u8, raw[colon + 1 .. name_end]);
-            seg.suffix = try alloc.dupe(u8, raw[name_end..]);
+            seg.prefix = try unsafe { alloc.dupe(u8, raw[0..colon]) };
+            seg.text = try unsafe { alloc.dupe(u8, raw[colon + 1 .. name_end]) };
+            seg.suffix = try unsafe { alloc.dupe(u8, raw[name_end..]) };
             return seg;
         }
     }
     seg.kind = PathSegmentKind.Literal;
-    seg.text = try alloc.dupe(u8, raw);
+    seg.text = try unsafe { alloc.dupe(u8, raw) };
     return seg;
 }
 
@@ -783,7 +774,7 @@ fn matchSegmentsRecursive(
             if (actual.len < seg.prefix.len + seg.suffix.len) return false;
             const captured = actual[seg.prefix.len .. actual.len - seg.suffix.len];
             const decoded = try percentDecode(alloc, captured, false);
-            defer alloc.free(decoded);
+            defer { unsafe { alloc.free(decoded); } }
             try params.set(alloc, seg.text, decoded);
             return try matchSegmentsRecursive(alloc, pat, pi + 1, act, ai + 1, params);
         },
@@ -791,7 +782,7 @@ fn matchSegmentsRecursive(
             // Try matching 1 segment first
             if (ai < act.len) {
                 const decoded = try percentDecode(alloc, act[ai], false);
-                defer alloc.free(decoded);
+                defer { unsafe { alloc.free(decoded); } }
                 try params.set(alloc, seg.text, decoded);
                 if (try matchSegmentsRecursive(alloc, pat, pi + 1, act, ai + 1, params)) {
                     return true;
@@ -805,7 +796,7 @@ fn matchSegmentsRecursive(
             let end_ai = act.len;
             while (end_ai > ai) : (end_ai -= 1) {
                 const joined = try joinSegments(alloc, act[ai..end_ai]);
-                defer alloc.free(joined);
+                defer { unsafe { alloc.free(joined); } }
                 try params.set(alloc, seg.text, joined);
                 if (try matchSegmentsRecursive(alloc, pat, pi + 1, act, end_ai, params)) {
                     return true;
@@ -818,7 +809,7 @@ fn matchSegmentsRecursive(
             while (true) {
                 if (end_ai > ai) {
                     const joined = try joinSegments(alloc, act[ai..end_ai]);
-                    defer alloc.free(joined);
+                    defer { unsafe { alloc.free(joined); } }
                     try params.set(alloc, seg.text, joined);
                 }
                 if (try matchSegmentsRecursive(alloc, pat, pi + 1, act, end_ai, params)) {
@@ -834,7 +825,7 @@ fn matchSegmentsRecursive(
             if (pi + 1 == pat.len) {
                 // Capture remaining path under "0"
                 const joined = try joinSegments(alloc, act[ai..]);
-                defer alloc.free(joined);
+                defer { unsafe { alloc.free(joined); } }
                 try params.set(alloc, "0", joined);
                 return true;
             }
@@ -859,14 +850,13 @@ fn matchSegmentsRecursive(
 }
 
 fn joinSegments(alloc: std.mem.Allocator, segs: []const []const u8): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < segs.len) : (i += 1) {
-        if (i > 0) try buf.append(alloc, '/');
-        try buf.appendSlice(alloc, segs[i]);
+        if (i > 0) try buf.appendByte('/');
+        try buf.appendSlice(segs[i]);
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 /// Glob-style wildcard matching supporting `*` (0+ chars) and `?` (1 char).
@@ -904,7 +894,7 @@ pub struct SimpleRegex {
     ignore_case: bool = false,
 
     pub static fn compile(alloc: std.mem.Allocator, pattern: []const u8, ignore_case: bool): SimpleRegex! {
-        const dup = try alloc.dupe(u8, pattern);
+        const dup = try unsafe { alloc.dupe(u8, pattern) };
         return SimpleRegex {
             pattern: dup,
             ignore_case: ignore_case,
@@ -912,7 +902,7 @@ pub struct SimpleRegex {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.pattern.len > 0) alloc.free(_.pattern);
+        if (_.pattern.len > 0) unsafe { alloc.free(_.pattern); }
         _.pattern = "";
     }
 
@@ -1239,10 +1229,10 @@ pub fn matchRequestUrl(
     base_url: ([]const u8)?,
 ): MatchResult! {
     const clean_url = try getCleanUrlString(alloc, url_str);
-    defer alloc.free(clean_url);
+    defer { unsafe { alloc.free(clean_url); } }
 
     const normalized = try normalizePath(alloc, pattern, base_url);
-    defer alloc.free(normalized);
+    defer { unsafe { alloc.free(normalized); } }
 
     let compiled = try CompiledPathPattern.compile(alloc, normalized);
     defer compiled.deinit(alloc);
@@ -1257,7 +1247,7 @@ pub fn matchRequestUrlRegex(
     regex: *const SimpleRegex,
 ): MatchResult! {
     const clean_url = try getCleanUrlString(alloc, url_str);
-    defer alloc.free(clean_url);
+    defer { unsafe { alloc.free(clean_url); } }
     return try regex.execParams(alloc, clean_url);
 }
 
@@ -1328,7 +1318,7 @@ pub fn isCommonAssetRequest(alloc: std.mem.Allocator, request: *const MswRequest
 
     // 4. Check URL pathname extension
     const clean = getCleanUrlString(alloc, request.url) catch return false;
-    defer alloc.free(clean);
+    defer { unsafe { alloc.free(clean); } }
     let i: usize = 0;
     while (i < COMMON_ASSET_EXTENSIONS.len) : (i += 1) {
         const ext = COMMON_ASSET_EXTENSIONS[i];

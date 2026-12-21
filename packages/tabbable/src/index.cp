@@ -1,5 +1,7 @@
 // Source: npm/tabbable@6.5.3 (https://github.com/focus-trap/tabbable, MIT) | Upstream LOC: 733 -> CP LOC: 720 (98.2%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import {
     NODE_TYPE_ELEMENT, NODE_TYPE_DOCUMENT_FRAGMENT, CANDIDATE_SELECTORS,
@@ -207,7 +209,7 @@ struct CandidateEntry {
         if (_.is_scope) {
             let i: usize = 0;
             while (i < _.children.len) : (i += 1) _.children[i].deinit(allocator);
-            allocator.free(_.children);
+            unsafe { allocator.free(_.children); }
         }
     }
 }
@@ -250,12 +252,11 @@ fn collectShadowCandidates(
     options: TabbableOptions,
 ): ![]CandidateEntry {
     let result: std.ArrayList(CandidateEntry) = .empty;
-    let stack: std.ArrayList(usize) = .empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<usize>.init(allocator);
     let ri: usize = roots.len;
     while (ri > 0) {
         ri -= 1;
-        try stack.append(allocator, roots[ri]);
+        try stack.push(roots[ri]);
     }
     while (stack.items.len > 0) {
         const cur_id = stack.pop().?;
@@ -267,7 +268,7 @@ fn collectShadowCandidates(
             if (flatten) {
                 let ni: usize = 0;
                 while (ni < nested.len) : (ni += 1) try result.append(allocator, nested[ni]);
-                allocator.free(nested);
+                unsafe { allocator.free(nested); }
             } else {
                 try result.append(allocator, CandidateEntry{ is_scope: true, node_id: cur_id, children: nested });
             }
@@ -292,7 +293,7 @@ fn collectShadowCandidates(
                 if (flatten) {
                     let ni: usize = 0;
                     while (ni < nested.len) : (ni += 1) try result.append(allocator, nested[ni]);
-                    allocator.free(nested);
+                    unsafe { allocator.free(nested); }
                 } else {
                     try result.append(allocator, CandidateEntry{ is_scope: true, node_id: cur_id, children: nested });
                 }
@@ -300,7 +301,7 @@ fn collectShadowCandidates(
                 let ci: usize = node.children.items.len;
                 while (ci > 0) {
                     ci -= 1;
-                    try stack.append(allocator, node.children.items[ci]);
+                    try stack.push(node.children.items[ci]);
                 }
             }
         }
@@ -336,11 +337,11 @@ fn sortOrderedSlots(items: []OrderedSlot) {
 fn sortByOrder(allocator: std.mem.Allocator, tree: *const DomTree, entries: []const CandidateEntry): ![]usize {
     let regular: std.ArrayList(usize) = .empty;
     defer regular.deinit(allocator);
-    let ordered: std.ArrayList(OrderedSlot) = .empty;
+    let ordered = ManagedVec<OrderedSlot>.init(allocator);
     defer {
         let oi: usize = 0;
-        while (oi < ordered.items.len) : (oi += 1) allocator.free(ordered.items[oi].ids);
-        ordered.deinit(allocator);
+        while (oi < ordered.items.len) : (oi += 1) unsafe { allocator.free(ordered.items[oi].ids); }
+        ordered.deinit();
     }
 
     let i: usize = 0;
@@ -350,7 +351,7 @@ fn sortByOrder(allocator: std.mem.Allocator, tree: *const DomTree, entries: []co
         if (ti == 0) {
             if (item.is_scope) {
                 const sub = try sortByOrder(allocator, tree, item.children);
-                defer allocator.free(sub);
+                defer { unsafe { allocator.free(sub); } }
                 try regular.appendSlice(allocator, sub);
             } else {
                 try regular.append(allocator, item.node_id);
@@ -360,10 +361,10 @@ fn sortByOrder(allocator: std.mem.Allocator, tree: *const DomTree, entries: []co
             if (item.is_scope) {
                 sub_ids = try sortByOrder(allocator, tree, item.children);
             } else {
-                sub_ids = try allocator.alloc(usize, 1);
+                sub_ids = try unsafe { allocator.alloc(usize, 1) };
                 sub_ids[0] = item.node_id;
             }
-            try ordered.append(allocator, OrderedSlot{ document_order: i, tab_index: ti, ids: sub_ids });
+            try ordered.push(OrderedSlot{ document_order: i, tab_index: ti, ids: sub_ids });
         }
     }
 
@@ -384,11 +385,11 @@ pub fn tabbable(allocator: std.mem.Allocator, tree: *const DomTree, container_id
         defer {
             let i: usize = 0;
             while (i < entries.len) : (i += 1) entries[i].deinit(allocator);
-            allocator.free(entries);
+            unsafe { allocator.free(entries); }
         }
         return try sortByOrder(allocator, tree, entries);
     }
-    if (isInert(tree, container_id, true)) return try allocator.alloc(usize, 0);
+    if (isInert(tree, container_id, true)) return try unsafe { allocator.alloc(usize, 0) };
     let entries: std.ArrayList(CandidateEntry) = .empty;
     defer entries.deinit(allocator);
     try collectLightDomCandidates(allocator, tree, container_id, options.include_container, true, options, &entries);
@@ -399,17 +400,17 @@ pub fn focusable(allocator: std.mem.Allocator, tree: *const DomTree, container_i
     if (options.get_shadow_root) {
         const roots: [1]usize = [ container_id ];
         const entries = try collectShadowCandidates(allocator, tree, &roots, options.include_container, false, true, options);
-        defer allocator.free(entries);
-        let out = try allocator.alloc(usize, entries.len);
+        defer { unsafe { allocator.free(entries); } }
+        let out = try unsafe { allocator.alloc(usize, entries.len) };
         let i: usize = 0;
         while (i < entries.len) : (i += 1) out[i] = entries[i].node_id;
         return out;
     }
-    if (isInert(tree, container_id, true)) return try allocator.alloc(usize, 0);
+    if (isInert(tree, container_id, true)) return try unsafe { allocator.alloc(usize, 0) };
     let entries: std.ArrayList(CandidateEntry) = .empty;
     defer entries.deinit(allocator);
     try collectLightDomCandidates(allocator, tree, container_id, options.include_container, false, options, &entries);
-    let out = try allocator.alloc(usize, entries.items.len);
+    let out = try unsafe { allocator.alloc(usize, entries.items.len) };
     let i: usize = 0;
     while (i < entries.items.len) : (i += 1) out[i] = entries.items[i].node_id;
     return out;

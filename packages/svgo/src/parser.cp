@@ -54,7 +54,7 @@ pub fn decodeXmlEntities(
     custom_entities: []const EntityDef,
 ): []u8! {
     if (std.mem.indexOfScalar(u8, input, '&') == null) {
-        return try alloc.dupe(u8, input);
+        return try unsafe { alloc.dupe(u8, input) };
     }
 
     let out: std.ArrayListUnmanaged(u8) = .empty;

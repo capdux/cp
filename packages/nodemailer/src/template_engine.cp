@@ -80,7 +80,7 @@ pub fn renderEmailTemplate(
                     if (end_pos := std.mem.indexOfPos(u8, tmpl, close + 2, end_marker)) {
                         if (isTruthy(lookupVar(vars, cond_key))) {
                             const inner = try renderEmailTemplate(alloc, tmpl[close + 2 .. end_pos], vars, escape_html);
-                            defer alloc.free(inner);
+                            defer { unsafe { alloc.free(inner); } }
                             try out.appendSlice(alloc, inner);
                         }
                         i = end_pos + end_marker.len;
@@ -92,7 +92,7 @@ pub fn renderEmailTemplate(
                     if (end_pos := std.mem.indexOfPos(u8, tmpl, close + 2, end_marker)) {
                         if (!isTruthy(lookupVar(vars, cond_key))) {
                             const inner = try renderEmailTemplate(alloc, tmpl[close + 2 .. end_pos], vars, escape_html);
-                            defer alloc.free(inner);
+                            defer { unsafe { alloc.free(inner); } }
                             try out.appendSlice(alloc, inner);
                         }
                         i = end_pos + end_marker.len;
@@ -102,7 +102,7 @@ pub fn renderEmailTemplate(
                     if (val := lookupVar(vars, tag)) {
                         if (escape_html) {
                             const esc = try escapeHtmlText(alloc, val);
-                            defer alloc.free(esc);
+                            defer { unsafe { alloc.free(esc); } }
                             try out.appendSlice(alloc, esc);
                         } else {
                             try out.appendSlice(alloc, val);
@@ -126,10 +126,10 @@ pub const RenderedEmail = struct {
     html_body: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.recipient);
-        alloc.free(_.subject);
-        alloc.free(_.text_body);
-        alloc.free(_.html_body);
+        unsafe { alloc.free(_.recipient); }
+        unsafe { alloc.free(_.subject); }
+        unsafe { alloc.free(_.text_body); }
+        unsafe { alloc.free(_.html_body); }
     }
 };
 
@@ -140,11 +140,11 @@ pub struct EmailTemplate {
     html_tmpl: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, subject: []const u8, text: []const u8, html: []const u8): !EmailTemplate {
-        const s = try alloc.dupe(u8, subject);
-        errdefer alloc.free(s);
-        const t = try alloc.dupe(u8, text);
-        errdefer alloc.free(t);
-        const h = try alloc.dupe(u8, html);
+        const s = try unsafe { alloc.dupe(u8, subject) };
+        errdefer { unsafe { alloc.free(s); } }
+        const t = try unsafe { alloc.dupe(u8, text) };
+        errdefer { unsafe { alloc.free(t); } }
+        const h = try unsafe { alloc.dupe(u8, html) };
         return .{
             alloc: alloc,
             subject_tmpl: s,
@@ -154,18 +154,18 @@ pub struct EmailTemplate {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.subject_tmpl);
-        _.alloc.free(_.text_tmpl);
-        _.alloc.free(_.html_tmpl);
+        unsafe { _.alloc.free(_.subject_tmpl); }
+        unsafe { _.alloc.free(_.text_tmpl); }
+        unsafe { _.alloc.free(_.html_tmpl); }
     }
 
     pub fn renderFor(recipient: []const u8, vars: []const TemplateVar): !RenderedEmail {
-        const r = try _.alloc.dupe(u8, recipient);
-        errdefer _.alloc.free(r);
+        const r = try unsafe { _.alloc.dupe(u8, recipient) };
+        errdefer { unsafe { _.alloc.free(r); } }
         const sub = try renderEmailTemplate(_.alloc, _.subject_tmpl, vars, false);
-        errdefer _.alloc.free(sub);
+        errdefer { unsafe { _.alloc.free(sub); } }
         const txt = try renderEmailTemplate(_.alloc, _.text_tmpl, vars, false);
-        errdefer _.alloc.free(txt);
+        errdefer { unsafe { _.alloc.free(txt); } }
         const htm = try renderEmailTemplate(_.alloc, _.html_tmpl, vars, true);
 
         return .{

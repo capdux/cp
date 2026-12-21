@@ -540,13 +540,13 @@ pub struct MiowUdpSocket {
     pub fn deinit(*_) {
         let i: usize = _.rx_head;
         while (i < _.rx_queue.items.len) {
-            _.alloc.free(_.rx_queue.items[i].data);
+            unsafe { _.alloc.free(_.rx_queue.items[i].data); }
             i += 1;
         }
         _.rx_queue.deinit(_.alloc);
         let j: usize = 0;
         while (j < _.tx_queue.items.len) {
-            _.alloc.free(_.tx_queue.items[j].data);
+            unsafe { _.alloc.free(_.tx_queue.items[j].data); }
             j += 1;
         }
         _.tx_queue.deinit(_.alloc);
@@ -565,9 +565,9 @@ pub struct MiowUdpSocket {
     }
 
     pub fn enqueueDatagram(*_, from_addr: SocketAddr, payload: []const u8): MiowError {
-        const copy = _.alloc.dupe(u8, payload) catch return MiowError.fromOsError(ERROR_NOT_ENOUGH_MEMORY);
+        const copy = unsafe { _.alloc.dupe(u8, payload) } catch return MiowError.fromOsError(ERROR_NOT_ENOUGH_MEMORY);
         _.rx_queue.append(_.alloc, UdpDatagram { addr: from_addr, data: copy }) catch {
-            _.alloc.free(copy);
+            unsafe { _.alloc.free(copy); }
             return MiowError.fromOsError(ERROR_NOT_ENOUGH_MEMORY);
         };
         return MiowError.ok();
@@ -587,7 +587,7 @@ pub struct MiowUdpSocket {
         const n: usize = if (dg.data.len < buf.len) dg.data.len else buf.len;
         if (n > 0) std.mem.copyForwards(u8, buf[0..n], dg.data[0..n]);
         addr_buf.writeAddr(dg.addr);
-        _.alloc.free(dg.data);
+        unsafe { _.alloc.free(dg.data); }
         if (_.rx_head == _.rx_queue.items.len) {
             _.rx_queue.clearRetainingCapacity();
             _.rx_head = 0;
@@ -611,12 +611,12 @@ pub struct MiowUdpSocket {
             overlapped.markFailed(ERROR_INVALID_HANDLE);
             return OverlappedCountResult.failed(MiowError.fromOsError(ERROR_INVALID_HANDLE));
         }
-        const copy = _.alloc.dupe(u8, buf) catch {
+        const copy = unsafe { _.alloc.dupe(u8, buf) } catch {
             overlapped.markFailed(ERROR_NOT_ENOUGH_MEMORY);
             return OverlappedCountResult.failed(MiowError.fromOsError(ERROR_NOT_ENOUGH_MEMORY));
         };
         _.tx_queue.append(_.alloc, UdpDatagram { addr: target_addr, data: copy }) catch {
-            _.alloc.free(copy);
+            unsafe { _.alloc.free(copy); }
             overlapped.markFailed(ERROR_NOT_ENOUGH_MEMORY);
             return OverlappedCountResult.failed(MiowError.fromOsError(ERROR_NOT_ENOUGH_MEMORY));
         };

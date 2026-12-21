@@ -2,6 +2,8 @@
 // mirroring `crates.io/utoipa@6.0.0/src/openapi/security.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Extensions, Deprecated, JsonWriter, optStrEql, optExtensionsEql } from "./extensions.cp";
 
 // ============================================================================
@@ -42,9 +44,9 @@ pub struct SecurityRequirement {
 
     /// Insert or replace a scheme requirement in place.
     pub fn insert(*_, alloc: std.mem.Allocator, name: []const u8, scopes: []const []const u8): !void {
-        let list: std.ArrayListUnmanaged([]const u8) = .empty;
+        let list = ManagedVec<[]const u8>.init(alloc);
         for (s of scopes) {
-            try list.append(alloc, s);
+            try list.push(s);
         }
         let i: usize = 0;
         while (i < _.entries.items.len) {

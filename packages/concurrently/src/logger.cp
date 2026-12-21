@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { DateFormatter, DateTime } from "./date_format.cp";
 import { applyAnsiColor } from "./prefix_color.cp";
@@ -80,8 +82,8 @@ pub struct LoggerOptions {
 }
 
 pub fn shortenText(allocator: std.mem.Allocator, text: []const u8, max_len: usize): ![]u8 {
-    if (text.len <= max_len) return try allocator.dupe(u8, text);
-    if (max_len <= 2) return try allocator.dupe(u8, text[0..max_len]);
+    if (text.len <= max_len) return try unsafe { allocator.dupe(u8, text) };
+    if (max_len <= 2) return try unsafe { allocator.dupe(u8, text[0..max_len]) };
     const ellipsis = "..";
     const keep = max_len - ellipsis.len;
     const end_len = keep / 2;
@@ -129,7 +131,7 @@ pub struct Logger {
 
     pub fn getPrefix(allocator: std.mem.Allocator, cmd: Command, dt: DateTime): ![]u8 {
         const fmt_raw = _.opts.prefix_format;
-        if (strEq(fmt_raw, "none")) return try allocator.dupe(u8, "");
+        if (strEq(fmt_raw, "none")) return try unsafe { allocator.dupe(u8, "") };
 
         let tmpl: []const u8 = fmt_raw;
         if (tmpl.len == 0) {
@@ -146,8 +148,7 @@ pub struct Logger {
             tmpl = "[{name}]";
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let i: usize = 0;
         while (i < tmpl.len) {
@@ -156,53 +157,53 @@ pub struct Logger {
                     const tok = tmpl[i + 1 .. close];
                     if (strEq(tok, "index")) {
                         const s = try std.fmt.allocPrint(allocator, "{d}", .{cmd.index});
-                        defer allocator.free(s);
-                        try out.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try out.appendSlice(s);
                         i = close + 1;
                         continue;
                     }
                     if (strEq(tok, "pid")) {
                         const s = try std.fmt.allocPrint(allocator, "{d}", .{cmd.pid});
-                        defer allocator.free(s);
-                        try out.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try out.appendSlice(s);
                         i = close + 1;
                         continue;
                     }
                     if (strEq(tok, "time")) {
                         const s = try _.date_formatter.format(allocator, dt);
-                        defer allocator.free(s);
-                        try out.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try out.appendSlice(s);
                         i = close + 1;
                         continue;
                     }
                     if (strEq(tok, "command")) {
                         const s = try shortenText(allocator, cmd.info.command, _.opts.prefix_length);
-                        defer allocator.free(s);
-                        try out.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try out.appendSlice(s);
                         i = close + 1;
                         continue;
                     }
                     if (strEq(tok, "name")) {
-                        try out.appendSlice(allocator, cmd.info.name);
+                        try out.appendSlice(cmd.info.name);
                         i = close + 1;
                         continue;
                     }
                 }
             }
-            try out.append(allocator, tmpl[i]);
+            try out.appendByte(tmpl[i]);
             i += 1;
         }
 
         // Pad prefix if prefix_padding is configured
         while (out.items.len < _.prefix_padding) {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn colorText(allocator: std.mem.Allocator, text: []const u8, color_spec: []const u8): ![]u8 {
         if (!_.opts.handle_color || color_spec.len == 0) {
-            return try allocator.dupe(u8, text);
+            return try unsafe { allocator.dupe(u8, text) };
         }
         return try applyAnsiColor(allocator, text, color_spec);
     }
@@ -220,9 +221,9 @@ pub struct Logger {
             return;
         }
         const raw_prefix = try _.getPrefix(allocator, cmd, dt);
-        defer allocator.free(raw_prefix);
+        defer { unsafe { allocator.free(raw_prefix); } }
         const colored_prefix = try _.colorText(allocator, raw_prefix, cmd.info.prefix_color);
-        defer allocator.free(colored_prefix);
+        defer { unsafe { allocator.free(colored_prefix); } }
 
         let pos: usize = 0;
         while (pos < text.len) {
@@ -250,14 +251,14 @@ pub struct Logger {
     ): !void {
         if (_.opts.raw || cmd.info.raw) return;
         const msg = try std.fmt.allocPrint(allocator, "{s}\n", .{text});
-        defer allocator.free(msg);
+        defer { unsafe { allocator.free(msg); } }
         try _.logCommandText(allocator, writer, cmd, msg, dt);
     }
 
     pub fn logGlobalEvent(allocator: std.mem.Allocator, writer: *OutputWriter, text: []const u8): !void {
         if (_.opts.raw) return;
         const line = try std.fmt.allocPrint(allocator, "--> {s}\n", .{text});
-        defer allocator.free(line);
+        defer { unsafe { allocator.free(line); } }
         try writer.write(allocator, null, line);
     }
 }

@@ -11,7 +11,7 @@ pub struct LogMessage {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.context.deinit(alloc);
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !LogMessage {
@@ -19,7 +19,7 @@ pub struct LogMessage {
             context: try _.context.clone(alloc),
             time: _.time,
             sequence: _.sequence,
-            text: try alloc.dupe(u8, _.text),
+            text: try unsafe { alloc.dupe(u8, _.text) },
         };
     }
 }
@@ -66,13 +66,13 @@ pub fn formatJson(alloc: std.mem.Allocator, msg: *const LogMessage): anyerror!st
         if (!first) try out.append(alloc, ',');
         try out.appendSlice(alloc, "\"logLevel\":");
         const num = try std.fmt.allocPrint(alloc, "{d}", .{lv});
-        defer alloc.free(num);
+        defer { unsafe { alloc.free(num); } }
         try out.appendSlice(alloc, num);
     }
     try out.appendSlice(alloc, "},\"message\":");
     try appendJsonStr(&out, alloc, msg.text);
     const tail = try std.fmt.allocPrint(alloc, ",\"sequence\":{d},\"time\":{d}}}", .{ msg.sequence, msg.time });
-    defer alloc.free(tail);
+    defer { unsafe { alloc.free(tail); } }
     try out.appendSlice(alloc, tail);
     return try out.toOwnedSlice(alloc);
 }
@@ -92,12 +92,12 @@ pub struct FormatterRegistry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (it of _.items.items) alloc.free(it.name);
+        for (it of _.items.items) unsafe { alloc.free(it.name); }
         _.items.deinit(alloc);
     }
 
     pub fn reset(*_, alloc: std.mem.Allocator): !void {
-        for (it of _.items.items) alloc.free(it.name);
+        for (it of _.items.items) unsafe { alloc.free(it.name); }
         _.items.clearRetainingCapacity();
         try _.register(alloc, "json", formatJson);
         try _.register(alloc, "simple", formatSimple);
@@ -111,7 +111,7 @@ pub struct FormatterRegistry {
             }
         }
         try _.items.append(alloc, NamedFormatter {
-            name: try alloc.dupe(u8, name),
+            name: try unsafe { alloc.dupe(u8, name) },
             formatter: formatter,
         });
     }

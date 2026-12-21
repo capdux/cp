@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct UnitStructPayload {
     pub name: string;
 }
@@ -519,20 +521,19 @@ pub fn formatToken(tok: Token, buf: []u8): string {
 
 /// Formats a token slice into an allocated string.
 pub fn formatTokensAlloc(allocator: std.mem.Allocator, tokens: []const Token): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '[');
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('[');
     let tmp: [256]u8 = undefined;
     let i: usize = 0;
     while (i < tokens.len) : (i += 1) {
         if (i > 0) {
-            try out.appendSlice(allocator, ", ");
+            try out.appendSlice(", ");
         }
         const s = formatToken(tokens[i], &tmp);
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
     }
-    try out.append(allocator, ']');
-    return out.toOwnedSlice(allocator);
+    try out.appendByte(']');
+    return out.toOwnedSlice();
 }
 
 /// Convenience builder for constructing token sequences dynamically.

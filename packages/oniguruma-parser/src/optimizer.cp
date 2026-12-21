@@ -139,7 +139,7 @@ fn optimizeNode(alloc: std.mem.Allocator, node: AstNode, opts: OptimizationState
     if (node.kind == .group && !node.atomic && node.enable_flags.len == 0 && node.disable_flags.len == 0) {
         // (?:a|) -> a?
         if (opts.optionalize && cur_body.len == 2 && isEmptyAlternative(cur_body[1]) && cur_body[0].body.len == 1) {
-            let qbody = try alloc.alloc(AstNode, 1);
+            let qbody = try unsafe { alloc.alloc(AstNode, 1) };
             qbody[0] = cur_body[0].body[0];
             return AstNode{
                 kind: .quantifier,

@@ -2,6 +2,8 @@
 // Mirrors crates.io/ruzstd/src/decoding/dictionary.rs and dictionary/{mod,cover,frequency,reservoir}.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DICT_MAGIC_NUMBER } from "./blocks.cp";
 import { FseTable, FSE_LL_MAX_ACCURACY_LOG, FSE_ML_MAX_ACCURACY_LOG, FSE_OF_MAX_ACCURACY_LOG } from "./fse.cp";
 import { HuffmanTable } from "./huff0.cp";
@@ -37,7 +39,7 @@ pub struct ZstdDictionary {
             ml_table: FseTable.empty(),
             ll_table: FseTable.empty(),
             repeat_offsets: [1, 4, 8],
-            content: try alloc.dupe(u8, raw),
+            content: try unsafe { alloc.dupe(u8, raw) },
         };
     }
 
@@ -115,7 +117,7 @@ pub struct ZstdDictionary {
             ml_table: ml_tbl,
             ll_table: ll_tbl,
             repeat_offsets: reps,
-            content: try alloc.dupe(u8, content_slice),
+            content: try unsafe { alloc.dupe(u8, content_slice) },
         };
     }
 
@@ -125,7 +127,7 @@ pub struct ZstdDictionary {
         _.ml_table.deinit(alloc);
         _.ll_table.deinit(alloc);
         if (_.content.len > 0) {
-            alloc.free(_.content);
+            unsafe { alloc.free(_.content); }
             _.content = &.{};
         }
     }
@@ -201,7 +203,7 @@ pub struct ReservoirSampler {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.segments.items) { alloc.free(s); }
+        for (s of _.segments.items) { unsafe { alloc.free(s); } }
         _.segments.deinit(alloc);
     }
 
@@ -217,15 +219,15 @@ pub struct ReservoirSampler {
     pub fn consider(*_, alloc: std.mem.Allocator, segment: []const u8): !void {
         _.seen += 1;
         if (_.segments.items.len < _.capacity) {
-            try _.segments.append(alloc, try alloc.dupe(u8, segment));
+            try _.segments.append(alloc, try unsafe { alloc.dupe(u8, segment) });
             return;
         }
         if (_.capacity == 0) { return; }
         const r = _.nextRand() % _.seen;
         if (r < @as(u64, _.capacity)) {
             const idx: usize = @intCast(r);
-            alloc.free(_.segments.items[idx]);
-            _.segments.items[idx] = try alloc.dupe(u8, segment);
+            unsafe { alloc.free(_.segments.items[idx]); }
+            _.segments.items[idx] = try unsafe { alloc.dupe(u8, segment) };
         }
     }
 }
@@ -258,17 +260,16 @@ pub fn trainRawDictionary(
         }
     }
 
-    let dict = std.ArrayListUnmanaged(u8).empty;
-    errdefer dict.deinit(alloc);
+    let dict = OwnedBytes.init(alloc);
     for (seg of sampler.segments.items) {
         if (dict.items.len + seg.len > max_dict_size) {
             const rem = max_dict_size - dict.items.len;
             if (rem > 0) {
-                try dict.appendSlice(alloc, seg[0..rem]);
+                try dict.appendSlice(seg[0..rem]);
             }
             break;
         }
-        try dict.appendSlice(alloc, seg);
+        try dict.appendSlice(seg);
     }
-    return try dict.toOwnedSlice(alloc);
+    return try dict.toOwnedSlice();
 }

@@ -28,6 +28,8 @@ import { CompiledQuery } from "./query_compiler.cp";
 import { Dialect, DialectKind } from "./dialects.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // AST Validation Diagnostics
 // ============================================================================
@@ -577,7 +579,7 @@ pub struct PreparedQueryCache {
             * = _.entries.orderedRemove(0);
         }
         try _.entries.append(_.allocator, CachedQueryEntry{
-            key: try _.allocator.dupe(u8, key),
+            key: try unsafe { _.allocator.dupe(u8, key) },
             compiled: compiled,
             hit_count: 0,
         });
@@ -619,18 +621,18 @@ pub struct QueryBatcher {
     /// Concatenates all queued compiled queries into a single `;`-delimited SQL script,
     /// optionally wrapped in `begin; ... commit;`.
     fn toSqlScript(wrap_in_transaction: bool): string! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(_.allocator);
         if (wrap_in_transaction) {
-            try out.appendSlice(_.allocator, "begin;\n");
+            try out.appendSlice("begin;\n");
         }
         let i: usize = 0;
         while (i < _.queries.items.len) : (i += 1) {
-            try out.appendSlice(_.allocator, _.queries.items[i].sql);
-            try out.appendSlice(_.allocator, ";\n");
+            try out.appendSlice(_.queries.items[i].sql);
+            try out.appendSlice(";\n");
         }
         if (wrap_in_transaction) {
-            try out.appendSlice(_.allocator, "commit;\n");
+            try out.appendSlice("commit;\n");
         }
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 }

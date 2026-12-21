@@ -22,6 +22,8 @@ import { trimOws, parseWeightedItem, appendQualityParam } from "./parse_utils.cp
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Headers Iterators (from src/headers/iter.rs, names.rs, values.rs)
 // ============================================================================
@@ -232,17 +234,16 @@ pub struct ForwardedList {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.hops.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             const s = try _.hops.items[i].toHeaderValue(allocator);
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -257,12 +258,12 @@ pub struct WeightedTag {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, tag_in: []const u8, q: f32?): !WeightedTag {
-        const dup = try allocator.dupe(u8, tag_in);
+        const dup = try unsafe { allocator.dupe(u8, tag_in) };
         return WeightedTag { tag: dup, quality: q, allocator: allocator };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.tag);
+        unsafe { _.allocator.free(_.tag); }
     }
 
     pub fn weight(): f32 {
@@ -365,7 +366,7 @@ pub struct AcceptLanguage {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(ACCEPT_LANGUAGE, val);
     }
 }

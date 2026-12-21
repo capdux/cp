@@ -2,6 +2,8 @@
 // Ported from moment-timezone.js and moment-timezone-utils.js (v0.6.6)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { toLowerByte, toUpperByte } from "cap:ascii";
 
 pub const BASE60_ALPHABET: string = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX";
@@ -65,12 +67,10 @@ pub fn unpackBase60(input: string): f64 {
 
 /// Encode the fractional part of a number in base60 up to `precision` digits.
 pub fn packBase60Fraction(allocator: std.mem.Allocator, fraction_in: f64, precision_in: i32): ([]u8)! {
-    let buffer = std.ArrayList(u8).empty;
-    defer buffer.deinit(allocator);
-    let output = std.ArrayList(u8).empty;
-    errdefer output.deinit(allocator);
+    let buffer = OwnedBytes.init(allocator);
+    let output = OwnedBytes.init(allocator);
 
-    try buffer.append(allocator, '.');
+    try buffer.appendByte('.');
     let fraction = fraction_in;
     let precision = precision_in;
     while (precision > 0) {
@@ -79,14 +79,14 @@ pub fn packBase60Fraction(allocator: std.mem.Allocator, fraction_in: f64, precis
         let current_i = @as(i64, @intFromFloat(@floor(fraction + PACK_EPSILON)));
         if (current_i < 0) current_i = 0;
         if (current_i > 59) current_i = 59;
-        try buffer.append(allocator, BASE60_ALPHABET[@as(usize, @intCast(current_i))]);
+        try buffer.appendByte(BASE60_ALPHABET[@as(usize, @intCast(current_i))]);
         fraction -= @as(f64, @floatFromInt(current_i));
         if (current_i != 0) {
-            try output.appendSlice(allocator, buffer.items);
+            try output.appendSlice(buffer.items);
             buffer.clearRetainingCapacity();
         }
     }
-    return output.toOwnedSlice(allocator);
+    return output.toOwnedSlice();
 }
 
 /// Encode a signed floating-point number into Moment Timezone base60 string.
@@ -99,28 +99,26 @@ pub fn packBase60(allocator: std.mem.Allocator, number: f64, precision_in: i32):
     const whole_f = @floor(absolute);
     let whole: u64 = @as(u64, @intFromFloat(whole_f));
     const frac_slice = try packBase60Fraction(allocator, absolute - whole_f, clamped_prec);
-    defer allocator.free(frac_slice);
+    defer { unsafe { allocator.free(frac_slice); } }
 
-    let rev = std.ArrayList(u8).empty;
-    defer rev.deinit(allocator);
+    let rev = OwnedBytes.init(allocator);
     while (whole > 0) {
-        try rev.append(allocator, BASE60_ALPHABET[@as(usize, @intCast(whole % 60))]);
+        try rev.appendByte(BASE60_ALPHABET[@as(usize, @intCast(whole % 60))]);
         whole = whole / 60;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     if (number < 0.0 && (rev.items.len > 0 || frac_slice.len > 0)) {
-        try out.append(allocator, '-');
+        try out.appendByte('-');
     }
     let k: usize = rev.items.len;
     while (k > 0) {
         k -= 1;
-        try out.append(allocator, rev.items[k]);
+        try out.appendByte(rev.items[k]);
     }
-    if (frac_slice.len > 0) try out.appendSlice(allocator, frac_slice);
-    if (out.items.len == 0) try out.append(allocator, '0');
-    return out.toOwnedSlice(allocator);
+    if (frac_slice.len > 0) try out.appendSlice(frac_slice);
+    if (out.items.len == 0) try out.appendByte('0');
+    return out.toOwnedSlice();
 }
 
 /// Decode space-separated base60 numbers into an owned f64 slice.
@@ -141,7 +139,7 @@ pub fn decodeBase60SpaceList(allocator: std.mem.Allocator, text: string): ([]f64
 
 /// Convert cumulative minute deltas to millisecond epoch timestamps, ending with +Inf.
 pub fn intToUntil(allocator: std.mem.Allocator, deltas: []const f64, length: usize): ([]f64)! {
-    let out = try allocator.alloc(f64, length);
+    let out = try unsafe { allocator.alloc(f64, length) };
     if (length == 0) return out;
     let prev: f64 = 0.0;
     let i: usize = 0;
@@ -160,7 +158,7 @@ pub fn intToUntil(allocator: std.mem.Allocator, deltas: []const f64, length: usi
 
 /// Normalize a timezone name to lowercase with '/' replaced by '_'.
 pub fn normalizeName(allocator: std.mem.Allocator, name: string): ([]u8)! {
-    let out = try allocator.alloc(u8, name.len);
+    let out = try unsafe { allocator.alloc(u8, name.len) };
     let i: usize = 0;
     while (i < name.len) : (i += 1) {
         out[i] = if (name[i] == '/') '_' else toLowerByte(name[i]);
@@ -170,7 +168,7 @@ pub fn normalizeName(allocator: std.mem.Allocator, name: string): ([]u8)! {
 
 /// Convert an ASCII string to uppercase (ISO 3166 country codes).
 pub fn toUpperCopy(allocator: std.mem.Allocator, text: string): ([]u8)! {
-    let out = try allocator.alloc(u8, text.len);
+    let out = try unsafe { allocator.alloc(u8, text.len) };
     let i: usize = 0;
     while (i < text.len) : (i += 1) {
         out[i] = toUpperByte(text[i]);
@@ -188,11 +186,11 @@ pub fn parsePopulation(text: string): i64 {
 
 /// Pack a population count using moment-timezone compact scientific notation.
 pub fn packPopulation(allocator: std.mem.Allocator, number: i64): ([]u8)! {
-    if (number <= 0) return try allocator.dupe(u8, "");
+    if (number <= 0) return try unsafe { allocator.dupe(u8, "") };
     if (number < 1000) return try std.fmt.allocPrint(allocator, "{d}", .{ number });
     let digits_buf: [32]u8 = undefined;
-    const digits = std.fmt.bufPrint(&digits_buf, "{d}", .{ number }) catch return try allocator.dupe(u8, "");
-    if (digits.len <= 2) return try allocator.dupe(u8, digits);
+    const digits = std.fmt.bufPrint(&digits_buf, "{d}", .{ number }) catch return try unsafe { allocator.dupe(u8, "") };
+    if (digits.len <= 2) return try unsafe { allocator.dupe(u8, digits) };
     const exponent = digits.len - 2;
     let divisor: f64 = 1.0;
     let e: usize = 0;
@@ -203,10 +201,9 @@ pub fn packPopulation(allocator: std.mem.Allocator, number: i64): ([]u8)! {
 
 /// Extract only ASCII uppercase letters A-Z from a string.
 pub fn extractUpperLetters(allocator: std.mem.Allocator, text: string): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of text) {
-        if (c >= 'A' && c <= 'Z') try out.append(allocator, c);
+        if (c >= 'A' && c <= 'Z') try out.appendByte(c);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

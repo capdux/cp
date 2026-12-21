@@ -2,6 +2,8 @@
 // and query helpers for metro-file-map@0.88.1 (completing plugins/haste/computeConflicts.js).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GENERIC_PLATFORM, MODULE_TYPE_MODULE, MODULE_TYPE_PACKAGE } from "./constants.cp";
 import { dirnamePosix, sortStrings } from "./pathUtils.cp";
 import { HastePlugin, HasteConflict, HasteConflictKind } from "./hastePlugin.cp";
@@ -50,7 +52,7 @@ pub fn computeDetailedHasteConflicts(
     errdefer conflicts.deinit(allocator);
 
     let all_ids = try plugin.getAllModules(allocator);
-    defer allocator.free(all_ids);
+    defer { unsafe { allocator.free(all_ids); } }
 
     for (id of all_ids) {
         const rec = plugin.modules.get(id) orelse continue;
@@ -116,7 +118,7 @@ pub fn computeDetailedHasteConflicts(
                 if (std.mem.eql(u8, e.platform, GENERIC_PLATFORM)) continue;
                 const pdir = dirnamePosix(e.file_path);
                 if (!std.mem.eql(u8, pdir, gdir)) {
-                    let paths = try allocator.alloc([]const u8, 2);
+                    let paths = try unsafe { allocator.alloc([]const u8, 2) };
                     paths[0] = gpath;
                     paths[1] = e.file_path;
                     try conflicts.append(allocator, DetailedHasteConflict{
@@ -162,8 +164,7 @@ pub fn computeDetailedHasteConflicts(
 
 /// Format a detailed validation report into a multi-line diagnostic string.
 pub fn formatValidationReport(allocator: std.mem.Allocator, report: HasteValidationReport): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const summary = try std.fmt.allocPrint(
         allocator,
         "Haste validation: {d} module(s), {d} package(s), {d} conflict(s) (dup={d}, shadow={d}, case={d})",
@@ -176,8 +177,8 @@ pub fn formatValidationReport(allocator: std.mem.Allocator, report: HasteValidat
             report.case_collision_count,
         },
     );
-    defer allocator.free(summary);
-    try out.appendSlice(allocator, summary);
+    defer { unsafe { allocator.free(summary); } }
+    try out.appendSlice(summary);
 
     for (c of report.conflicts) {
         const tag = switch (c.kind) {
@@ -188,14 +189,14 @@ pub fn formatValidationReport(allocator: std.mem.Allocator, report: HasteValidat
         };
         const plat = c.platform ?? "generic";
         const line = try std.fmt.allocPrint(allocator, "\n  [{s}] {s} ({s}):", .{ tag, c.id, plat });
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
         for (p of c.paths) {
-            try out.appendSlice(allocator, "\n    - ");
-            try out.appendSlice(allocator, p);
+            try out.appendSlice("\n    - ");
+            try out.appendSlice(p);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Find all Haste module names that start with `prefix`.
@@ -239,7 +240,7 @@ pub fn getPlatformsForModule(
     plugin: *const HastePlugin,
     module_name: []const u8,
 ): ([][]const u8)! {
-    const rec = plugin.modules.get(module_name) orelse return allocator.alloc([]const u8, 0);
+    const rec = plugin.modules.get(module_name) orelse return unsafe { allocator.alloc([]const u8, 0) };
     let out = std.ArrayList([]const u8).empty;
     errdefer out.deinit(allocator);
     for (e of rec.entries.items) {
@@ -252,35 +253,34 @@ pub fn getPlatformsForModule(
 /// Serialize HastePlugin module map into a deterministic JSON string.
 pub fn exportHasteMapJson(allocator: std.mem.Allocator, plugin: *const HastePlugin): ([]u8)! {
     const ids = try plugin.getAllModules(allocator);
-    defer allocator.free(ids);
+    defer { unsafe { allocator.free(ids); } }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '{');
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('{');
 
     let i: usize = 0;
     while (i < ids.len) : (i += 1) {
-        if (i > 0) try out.append(allocator, ',');
+        if (i > 0) try out.appendByte(',');
         const id = ids[i];
         const rec = plugin.modules.get(id).?;
         const id_hdr = try std.fmt.allocPrint(allocator, "\"{s}\":{{", .{id});
-        defer allocator.free(id_hdr);
-        try out.appendSlice(allocator, id_hdr);
+        defer { unsafe { allocator.free(id_hdr); } }
+        try out.appendSlice(id_hdr);
 
         let j: usize = 0;
         while (j < rec.entries.items.len) : (j += 1) {
-            if (j > 0) try out.append(allocator, ',');
+            if (j > 0) try out.appendByte(',');
             const e = rec.entries.items[j];
             const item_str = try std.fmt.allocPrint(
                 allocator,
                 "\"{s}\":[\"{s}\",{d}]",
                 .{ e.platform, e.file_path, e.module_type },
             );
-            defer allocator.free(item_str);
-            try out.appendSlice(allocator, item_str);
+            defer { unsafe { allocator.free(item_str); } }
+            try out.appendSlice(item_str);
         }
-        try out.append(allocator, '}');
+        try out.appendByte('}');
     }
-    try out.append(allocator, '}');
+    try out.appendByte('}');
     return out.toOwnedSlice(allocator);
 }

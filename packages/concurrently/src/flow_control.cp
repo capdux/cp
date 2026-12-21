@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { strEq, trim } from "cap:ascii";
 import { ConcurrentlyError, ConcurrentlyOptions, KillOthersOn } from "./defaults.cp";
 import { DateTime } from "./date_format.cp";
@@ -12,7 +14,7 @@ pub fn computeMaxPrefixLength(allocator: std.mem.Allocator, logger: Logger, comm
     let max_len: usize = 0;
     for (cmd of commands) {
         const p = try logger.getPrefix(allocator, cmd, dt);
-        defer allocator.free(p);
+        defer { unsafe { allocator.free(p); } }
         if (p.len > max_len) max_len = p.len;
     }
     return max_len;
@@ -105,8 +107,8 @@ pub fn formatErrorMessage(allocator: std.mem.Allocator, cmd: Command, err_msg: [
 
 // Flow Controller 7: LogTimings
 pub fn formatTimingsTable(allocator: std.mem.Allocator, events: []const CloseEvent): ![]u8 {
-    let sorted = try allocator.dupe(CloseEvent, events);
-    defer allocator.free(sorted);
+    let sorted = try unsafe { allocator.dupe(CloseEvent, events) };
+    defer { unsafe { allocator.free(sorted); } }
     // Sort by duration descending
     let i: usize = 1;
     while (i < sorted.len) {
@@ -120,9 +122,8 @@ pub fn formatTimingsTable(allocator: std.mem.Allocator, events: []const CloseEve
         i += 1;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "name | duration (ms) | exit code | killed | command\n");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("name | duration (ms) | exit code | killed | command\n");
     for (ev of sorted) {
         const line = try std.fmt.allocPrint(
             allocator,
@@ -135,10 +136,10 @@ pub fn formatTimingsTable(allocator: std.mem.Allocator, events: []const CloseEve
                 ev.command_str,
             },
         );
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // Pluggable executor callback for running commands deterministically in CP
@@ -159,8 +160,8 @@ pub struct ConcurrentlyResult {
     pub teardown_ran: usize,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.events);
-        allocator.free(_.output);
+        unsafe { allocator.free(_.events); }
+        unsafe { allocator.free(_.output); }
     }
 }
 
@@ -187,15 +188,15 @@ pub fn runConcurrently(
     defer color_sel.deinit(allocator);
 
     // 1. Parse command pipeline (StripQuotes -> ExpandShortcut -> ExpandWildcard -> ExpandArguments)
-    let commands: std.ArrayList(Command) = .empty;
+    let commands = ManagedVec<Command>.init(allocator);
     defer {
         for (*c of commands.items) c.deinit(allocator);
-        commands.deinit(allocator);
+        commands.deinit();
     }
 
     for (spec of specs) {
         const unquoted = try stripOuterQuotes(allocator, spec.command);
-        defer allocator.free(unquoted);
+        defer { unsafe { allocator.free(unquoted); } }
         const col = if (spec.prefix_color.len > 0) spec.prefix_color else try color_sel.getNextColor(allocator);
         let base_info = try CommandInfo.init(allocator, unquoted, spec.name, col);
         base_info.raw = spec.raw;
@@ -208,13 +209,13 @@ pub fn runConcurrently(
         const expanded_list = try expandWildcard(allocator, sc, available_scripts);
         defer {
             for (*e of expanded_list) e.deinit(allocator);
-            allocator.free(expanded_list);
+            unsafe { allocator.free(expanded_list); }
         }
 
         for (item of expanded_list) {
             const final_info = try expandArguments(allocator, item, opts.additional_arguments);
             const idx = commands.items.len;
-            try commands.append(allocator, Command.init(idx, final_info));
+            try commands.push(Command.init(idx, final_info));
         }
     }
 
@@ -271,7 +272,7 @@ pub fn runConcurrently(
             }
             final_ev = cmd.recordClose(outcome.exit_code, outcome.end_ms);
             const exit_msg = try formatExitMessage(allocator, cmd, outcome.exit_code);
-            defer allocator.free(exit_msg);
+            defer { unsafe { allocator.free(exit_msg); } }
             try logger.logCommandEvent(allocator, *writer, cmd, exit_msg, DateTime.fromEpochMillis(outcome.end_ms));
 
             if (restart_policy.shouldRestart(outcome.exit_code, cmd.restart_count)) {
@@ -296,7 +297,7 @@ pub fn runConcurrently(
 
     if (opts.timings) {
         const tbl = try formatTimingsTable(allocator, events.items);
-        defer allocator.free(tbl);
+        defer { unsafe { allocator.free(tbl); } }
         try writer.write(allocator, null, tbl);
     }
 
@@ -304,7 +305,7 @@ pub fn runConcurrently(
     let teardown_ran: usize = 0;
     for (td of opts.teardown) {
         const msg = try std.fmt.allocPrint(allocator, "Running teardown command \"{s}\"", .{td});
-        defer allocator.free(msg);
+        defer { unsafe { allocator.free(msg); } }
         try logger.logGlobalEvent(allocator, *writer, msg);
         * = executor(commands.items.len + teardown_ran, td, 0);
         teardown_ran += 1;
@@ -316,7 +317,7 @@ pub fn runConcurrently(
     return ConcurrentlyResult{
         success: is_ok,
         events: try events.toOwnedSlice(allocator),
-        output: try allocator.dupe(u8, writer.output.items),
+        output: try unsafe { allocator.dupe(u8, writer.output.items) },
         teardown_ran: teardown_ran,
     };
 }

@@ -21,9 +21,9 @@ pub struct AuthToken {
     password: ([]u8)?;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.token);
-        if (u := _.username) alloc.free(u);
-        if (p := _.password) alloc.free(p);
+        unsafe { alloc.free(_.token); }
+        if (u := _.username) unsafe { alloc.free(u); }
+        if (p := _.password) unsafe { alloc.free(p); }
     }
 }
 
@@ -45,7 +45,7 @@ fn lookupEntry(entries: []const KvEntry, key: []const u8): ([]const u8)? {
 pub fn parseNpmrc(alloc: std.mem.Allocator, content: []const u8): ![]KvEntry {
     let list: std.ArrayList(KvEntry) = .empty;
     errdefer {
-        for (item of list.items) { alloc.free(item.key); alloc.free(item.value); }
+        for (item of list.items) { unsafe { alloc.free(item.key); } unsafe { alloc.free(item.value); } }
         list.deinit(alloc);
     }
     let it = std.mem.splitScalar(u8, content, '\n');
@@ -53,35 +53,35 @@ pub fn parseNpmrc(alloc: std.mem.Allocator, content: []const u8): ![]KvEntry {
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");
         if (trimmed.len == 0 || trimmed[0] == '#' || trimmed[0] == ';') continue;
         const eq = std.mem.indexOfScalar(u8, trimmed, '=') orelse continue;
-        const k = try alloc.dupe(u8, std.mem.trim(u8, trimmed[0..eq], " \t"));
-        errdefer alloc.free(k);
-        const v = try alloc.dupe(u8, std.mem.trim(u8, trimmed[eq + 1 ..], " \t\"'"));
+        const k = try unsafe { alloc.dupe(u8, std.mem.trim(u8, trimmed[0..eq], " \t")) };
+        errdefer { unsafe { alloc.free(k); } }
+        const v = try unsafe { alloc.dupe(u8, std.mem.trim(u8, trimmed[eq + 1 ..], " \t\"'")) };
         try list.append(alloc, KvEntry { key: k, value: v });
     }
     return list.toOwnedSlice(alloc);
 }
 
 pub fn freeNpmrc(alloc: std.mem.Allocator, entries: []KvEntry) {
-    for (item of entries) { alloc.free(item.key); alloc.free(item.value); }
-    alloc.free(entries);
+    for (item of entries) { unsafe { alloc.free(item.key); } unsafe { alloc.free(item.value); } }
+    unsafe { alloc.free(entries); }
 }
 
 fn replaceEnvVar(alloc: std.mem.Allocator, raw: []const u8, env: []const KvEntry): !([]u8)? {
     if (raw.len >= 2 && raw[0] == '$') {
         let name = raw[1..];
         if (name.len >= 2 && name[0] == '{' && name[name.len - 1] == '}') name = name[1..name.len - 1];
-        if (val := lookupEntry(env, name)) return try alloc.dupe(u8, val);
+        if (val := lookupEntry(env, name)) return try unsafe { alloc.dupe(u8, val) };
         return null;
     }
-    return try alloc.dupe(u8, raw);
+    return try unsafe { alloc.dupe(u8, raw) };
 }
 
 fn lookupWithSlash(alloc: std.mem.Allocator, npmrc: []const KvEntry, reg_url: []const u8, suffix: []const u8): !([]const u8)? {
     const k1 = try std.mem.concat(alloc, u8, &.{ reg_url, suffix });
-    defer alloc.free(k1);
+    defer { unsafe { alloc.free(k1); } }
     if (v1 := lookupEntry(npmrc, k1)) return v1;
     const k2 = try std.mem.concat(alloc, u8, &.{ reg_url, "/", suffix });
-    defer alloc.free(k2);
+    defer { unsafe { alloc.free(k2); } }
     return lookupEntry(npmrc, k2);
 }
 
@@ -96,14 +96,14 @@ fn getAuthInfoForUrl(alloc: std.mem.Allocator, reg_url: []const u8, npmrc: []con
     if (raw_user != null && raw_pass != null) {
         const user = raw_user.?;
         if (pass_b64 := try replaceEnvVar(alloc, raw_pass.?, env)) {
-            defer alloc.free(pass_b64);
+            defer { unsafe { alloc.free(pass_b64); } }
             const pass = try decodeAlloc(alloc, pass_b64, Base64Variant.Standard);
-            errdefer alloc.free(pass);
+            errdefer { unsafe { alloc.free(pass); } }
             const combined = try std.mem.concat(alloc, u8, &.{ user, ":", pass });
-            defer alloc.free(combined);
+            defer { unsafe { alloc.free(combined); } }
             const tok = try encodeAlloc(alloc, combined, Base64Variant.Standard);
-            errdefer alloc.free(tok);
-            const user_copy = try alloc.dupe(u8, user);
+            errdefer { unsafe { alloc.free(tok); } }
+            const user_copy = try unsafe { alloc.dupe(u8, user) };
             return AuthToken { token: tok, kind: .Basic, username: user_copy, password: pass };
         }
     }
@@ -149,7 +149,7 @@ fn getRegistryAuthInfo(alloc: std.mem.Allocator, check_url: []const u8, opts: Au
         const cur_path = parts.path[0..cur_len];
         const trimmed = if (cur_path.len > 0 && cur_path[cur_path.len - 1] == '/') cur_path[0..cur_path.len - 1] else cur_path;
         const reg_url = try std.mem.concat(alloc, u8, &.{ "//", parts.host, trimmed });
-        defer alloc.free(reg_url);
+        defer { unsafe { alloc.free(reg_url); } }
         if (auth := try getAuthInfoForUrl(alloc, reg_url, opts.npmrc, opts.env)) return auth;
         if (std.mem.eql(u8, cur_path, "/") || cur_len == 0) break;
         if (!opts.recursive) {
@@ -181,11 +181,11 @@ pub fn getRegistryUrl(alloc: std.mem.Allocator, scope: ([]const u8)?, npmrc: []c
     if (sc := scope) {
         if (sc.len > 0) {
             const key = try std.mem.concat(alloc, u8, &.{ sc, ":registry" });
-            defer alloc.free(key);
+            defer { unsafe { alloc.free(key); } }
             found = lookupEntry(npmrc, key);
         }
     }
     const url = found orelse lookupEntry(npmrc, "registry") orelse DEFAULT_REGISTRY;
-    if (url.len > 0 && url[url.len - 1] == '/') return try alloc.dupe(u8, url);
+    if (url.len > 0 && url[url.len - 1] == '/') return try unsafe { alloc.dupe(u8, url) };
     return try std.mem.concat(alloc, u8, &.{ url, "/" });
 }

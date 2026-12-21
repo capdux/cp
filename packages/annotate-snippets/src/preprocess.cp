@@ -3,6 +3,8 @@
 // Ported 1:1 from annotate-snippets/src/renderer/preprocess.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Group,
     Element,
@@ -184,18 +186,18 @@ pub struct Preprocessed {
 pub fn preprocess(alloc: std.mem.Allocator, groups: []const Group): Preprocessed! {
     let max_line_num: usize? = null;
     let report_primary_path: ([]const u8)? = null;
-    let out_groups: std.ArrayList(PreprocessedGroup) = .empty;
+    let out_groups = ManagedVec<PreprocessedGroup>.init(alloc);
     errdefer {
         for (i of 0..out_groups.items.len) out_groups.items[i].deinit(alloc);
-        out_groups.deinit(alloc);
+        out_groups.deinit();
     }
 
     for (g_idx of 0..groups.len) {
         const group_ptr = &groups[g_idx];
-        let elements: std.ArrayList(PreprocessedElement) = .empty;
+        let elements = ManagedVec<PreprocessedElement>.init(alloc);
         errdefer {
             for (k of 0..elements.items.len) elements.items[k].deinit(alloc);
-            elements.deinit(alloc);
+            elements.deinit();
         }
 
         let has_primary_path = false;
@@ -206,7 +208,7 @@ pub fn preprocess(alloc: std.mem.Allocator, groups: []const Group): Preprocessed
             const elem_ptr = &group_ptr.elements.items[e_idx];
             switch (elem_ptr.*) {
                 .Message => |*msg| {
-                    try elements.append(alloc, PreprocessedElement { .Message = msg });
+                    try elements.push(PreprocessedElement { .Message = msg });
                 },
                 .Cause => |*cause| {
                     let sm = try SourceMap.init(alloc, cause.source_text, cause.line_start);
@@ -237,7 +239,7 @@ pub fn preprocess(alloc: std.mem.Allocator, groups: []const Group): Preprocessed
                         primary_path = cause.path;
                     }
                     max_depth = maxUsize(ann_res.max_depth, max_depth);
-                    try elements.append(alloc, PreprocessedElement {
+                    try elements.push(PreprocessedElement {
                         .Cause = PreprocessedCause {
                             snippet: cause,
                             source_map: sm,
@@ -288,7 +290,7 @@ pub fn preprocess(alloc: std.mem.Allocator, groups: []const Group): Preprocessed
                             }
                         }
 
-                        try elements.append(alloc, PreprocessedElement {
+                        try elements.push(PreprocessedElement {
                             .Suggestion = PreprocessedSuggestion {
                                 snippet: suggestion,
                                 source_map: sm,
@@ -305,10 +307,10 @@ pub fn preprocess(alloc: std.mem.Allocator, groups: []const Group): Preprocessed
                         has_primary_path = true;
                         primary_path = origin.path;
                     }
-                    try elements.append(alloc, PreprocessedElement { .Origin = origin });
+                    try elements.push(PreprocessedElement { .Origin = origin });
                 },
                 .Padding => |pad| {
-                    try elements.append(alloc, PreprocessedElement { .Padding = pad });
+                    try elements.push(PreprocessedElement { .Padding = pad });
                 },
             }
         }
@@ -317,7 +319,7 @@ pub fn preprocess(alloc: std.mem.Allocator, groups: []const Group): Preprocessed
             report_primary_path = primary_path;
         }
 
-        try out_groups.append(alloc, PreprocessedGroup {
+        try out_groups.push(PreprocessedGroup {
             group: group_ptr,
             elements: elements,
             primary_path: primary_path,

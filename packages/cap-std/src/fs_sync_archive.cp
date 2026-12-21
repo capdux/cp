@@ -24,7 +24,7 @@ pub struct SyncAction {
     kind: SyncActionKind;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rel_path);
+        unsafe { allocator.free(_.rel_path); }
     }
 
     pub fn relPath(): []const u8 {
@@ -127,19 +127,19 @@ pub fn planDirSync(
         if (d := dst_snap.find(s.rel_path)) {
             if (s.file_type.isFile() && (!d.file_type.isFile() || s.size != d.size || s.content_hash != d.content_hash)) {
                 try plan.actions.append(allocator, .{
-                    .rel_path = try allocator.dupe(u8, s.rel_path),
+                    .rel_path = try unsafe { allocator.dupe(u8, s.rel_path) },
                     .kind = .update_file,
                 });
             }
         } else {
             if (s.file_type.isDir()) {
                 try plan.actions.append(allocator, .{
-                    .rel_path = try allocator.dupe(u8, s.rel_path),
+                    .rel_path = try unsafe { allocator.dupe(u8, s.rel_path) },
                     .kind = .create_dir,
                 });
             } else if (s.file_type.isFile()) {
                 try plan.actions.append(allocator, .{
-                    .rel_path = try allocator.dupe(u8, s.rel_path),
+                    .rel_path = try unsafe { allocator.dupe(u8, s.rel_path) },
                     .kind = .copy_file,
                 });
             }
@@ -154,7 +154,7 @@ pub fn planDirSync(
             const d = dst_snap.entries.items[j];
             if (src_snap.find(d.rel_path) == null) {
                 try plan.actions.append(allocator, .{
-                    .rel_path = try allocator.dupe(u8, d.rel_path),
+                    .rel_path = try unsafe { allocator.dupe(u8, d.rel_path) },
                     .kind = .delete_entry,
                 });
             }

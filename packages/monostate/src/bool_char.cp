@@ -76,7 +76,7 @@ pub fn MustBeBool(comptime V: bool): type {
 
         pub fn display(allocator: std.mem.Allocator): ([]u8)! {
             * = _;
-            return allocator.dupe(u8, if (V) "true" else "false");
+            return unsafe { allocator.dupe(u8, if (V) "true" else "false") };
         }
 
         pub fn debug(allocator: std.mem.Allocator): ([]u8)! {
@@ -90,7 +90,7 @@ pub fn MustBeBool(comptime V: bool): type {
 
         pub fn serializeJson(allocator: std.mem.Allocator): ([]u8)! {
             * = _;
-            return allocator.dupe(u8, if (V) "true" else "false");
+            return unsafe { allocator.dupe(u8, if (V) "true" else "false") };
         }
 
         pub static fn deserializeFromJsonValue(jv: JsonValue): Self! {
@@ -166,7 +166,7 @@ pub fn MustBeChar(comptime V: u21): type {
 
         pub static fn expecting(allocator: std.mem.Allocator): ([]u8)! {
             const dbg = try formatDebugChar(allocator, V);
-            defer allocator.free(dbg);
+            defer { unsafe { allocator.free(dbg); } }
             return std.fmt.allocPrint(allocator, "char {s}", .{dbg});
         }
 
@@ -183,7 +183,7 @@ pub fn MustBeChar(comptime V: u21): type {
         pub fn writeJsonTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): void! {
             * = _;
             const utf8 = try encodeCharUtf8(allocator, V);
-            defer allocator.free(utf8);
+            defer { unsafe { allocator.free(utf8); } }
             try writeJsonQuotedStr(allocator, out, utf8);
         }
 

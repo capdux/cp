@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const SealedError = error{
     PubVisibilityDisallowed,
     DuplicateEraseArgument,
@@ -22,9 +24,9 @@ pub enum SealVisibility {
 
     pub fn format(allocator: std.mem.Allocator, in_path: []const u8): ![]u8 {
         return switch (_) {
-            .Private => allocator.dupe(u8, ""),
-            .PubCrate => allocator.dupe(u8, "pub(crate) "),
-            .PubSuper => allocator.dupe(u8, "pub(super) "),
+            .Private => unsafe { allocator.dupe(u8, "") },
+            .PubCrate => unsafe { allocator.dupe(u8, "pub(crate) ") },
+            .PubSuper => unsafe { allocator.dupe(u8, "pub(super) ") },
             .PubInPath => std.fmt.allocPrint(allocator, "pub(in {s}) ", .{in_path}),
         };
     }
@@ -87,23 +89,22 @@ pub struct TraitArguments {
 /// Compute the sealing module name `__seal_<snake_case_trait>` (mirrors `seal_name`).
 pub fn sealModuleName(allocator: std.mem.Allocator, trait_ident: []const u8): ![]u8 {
     const clean = if (std.mem.startsWith(u8, trait_ident, "r#")) trait_ident[2..] else trait_ident;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "__seal_");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("__seal_");
     let i: usize = 0;
     while (i < clean.len) {
         const ch = clean[i];
         if (ch >= 'A' and ch <= 'Z') {
             if (i > 0 and clean[i - 1] >= 'a' and clean[i - 1] <= 'z') {
-                try out.append(allocator, '_');
+                try out.appendByte('_');
             }
-            try out.append(allocator, ch + 32);
+            try out.appendByte(ch + 32);
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Trait declaration descriptor passed to `expandSealedTrait`.
@@ -174,18 +175,18 @@ pub fn expandSealedTrait(
     args: TraitArguments,
 ): ![]u8 {
     const seal_mod = try sealModuleName(allocator, decl.ident);
-    defer allocator.free(seal_mod);
+    defer { unsafe { allocator.free(seal_mod); } }
     const vis_str = try args.visibility.format(allocator, args.in_path);
-    defer allocator.free(vis_str);
+    defer { unsafe { allocator.free(vis_str); } }
 
-    const trait_vis = if (decl.visibility.len > 0) try std.fmt.allocPrint(allocator, "{s} ", .{decl.visibility}) else try allocator.dupe(u8, "");
-    defer allocator.free(trait_vis);
+    const trait_vis = if (decl.visibility.len > 0) try std.fmt.allocPrint(allocator, "{s} ", .{decl.visibility}) else try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(trait_vis); } }
 
     const super_bound = if (decl.supertraits.len > 0)
         try std.fmt.allocPrint(allocator, "{s} + {s}::Sealed{s}", .{ decl.supertraits, seal_mod, decl.generics })
     else
         try std.fmt.allocPrint(allocator, "{s}::Sealed{s}", .{ seal_mod, decl.generics });
-    defer allocator.free(super_bound);
+    defer { unsafe { allocator.free(super_bound); } }
 
     const mod_body = if (args.erased)
         try std.fmt.allocPrint(allocator, "    pub trait Sealed{s} {{}}", .{decl.generics})
@@ -193,7 +194,7 @@ pub fn expandSealedTrait(
         try std.fmt.allocPrint(allocator, "    use super::*;\n    pub trait Sealed{s}: {s} {s} {{}}", .{ decl.generics, decl.supertraits, decl.where_clause })
     else
         try std.fmt.allocPrint(allocator, "    use super::*;\n    pub trait Sealed{s} {s} {{}}", .{ decl.generics, decl.where_clause });
-    defer allocator.free(mod_body);
+    defer { unsafe { allocator.free(mod_body); } }
 
     return std.fmt.allocPrint(
         allocator,
@@ -212,7 +213,7 @@ pub fn expandSealedImpl(allocator: std.mem.Allocator, decl: ImplDecl): ![]u8 {
     const trait_ident = if (idx := last_sep) decl.trait_path[idx + 2 ..] else decl.trait_path;
 
     const seal_mod = try sealModuleName(allocator, trait_ident);
-    defer allocator.free(seal_mod);
+    defer { unsafe { allocator.free(seal_mod); } }
 
     return std.fmt.allocPrint(
         allocator,

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Http2WrapperError } from "./errors.cp";
 import { HeaderMap, ParsedUrl, parseHttpUrl, calculateServerName, ProxySocketHandle } from "./utils.cp";
 
@@ -69,9 +71,9 @@ pub struct Http2Session {
     pub origin_set: std.ArrayList([]const u8) = .empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.origin_key.len > 0) allocator.free(_.origin_key);
-        if (_.server_name.len > 0) allocator.free(_.server_name);
-        for (o of _.origin_set.items) allocator.free(o);
+        if (_.origin_key.len > 0) unsafe { allocator.free(_.origin_key); }
+        if (_.server_name.len > 0) unsafe { allocator.free(_.server_name); }
+        for (o of _.origin_set.items) unsafe { allocator.free(o); }
         _.origin_set.deinit(allocator);
     }
 
@@ -108,7 +110,7 @@ pub struct Http2Session {
         for (o of _.origin_set.items) {
             if (std.mem.eql(u8, o, origin)) return;
         }
-        try _.origin_set.append(allocator, try allocator.dupe(u8, origin));
+        try _.origin_set.append(allocator, try unsafe { allocator.dupe(u8, origin) });
     }
 
     pub fn hasOrigin(origin: []const u8): bool {
@@ -144,8 +146,8 @@ pub struct TlsSessionCache {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            allocator.free(e.key);
-            allocator.free(e.session_ticket);
+            unsafe { allocator.free(e.key); }
+            unsafe { allocator.free(e.session_ticket); }
         }
         _.entries.deinit(allocator);
     }
@@ -166,8 +168,8 @@ pub struct TlsSessionCache {
         _.seq += 1;
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.key, key)) {
-                allocator.free(e.session_ticket);
-                e.session_ticket = try allocator.dupe(u8, ticket);
+                unsafe { allocator.free(e.session_ticket); }
+                e.session_ticket = try unsafe { allocator.dupe(u8, ticket) };
                 e.seq = _.seq;
                 return;
             }
@@ -182,13 +184,13 @@ pub struct TlsSessionCache {
                     lru_idx = i;
                 }
             }
-            allocator.free(_.entries.items[lru_idx].key);
-            allocator.free(_.entries.items[lru_idx].session_ticket);
+            unsafe { allocator.free(_.entries.items[lru_idx].key); }
+            unsafe { allocator.free(_.entries.items[lru_idx].session_ticket); }
             * = _.entries.swapRemove(lru_idx);
         }
         try _.entries.append(allocator, TlsCacheEntry{
-            key: try allocator.dupe(u8, key),
-            session_ticket: try allocator.dupe(u8, ticket),
+            key: try unsafe { allocator.dupe(u8, key) },
+            session_ticket: try unsafe { allocator.dupe(u8, ticket) },
             seq: _.seq,
         });
     }
@@ -240,26 +242,25 @@ pub struct Http2Agent {
     }
 
     pub fn normalizeOptions(allocator: std.mem.Allocator, opts: SessionConnectOptions): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, if (opts.reject_unauthorized) "ru=1" else "ru=0");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(if (opts.reject_unauthorized) "ru=1" else "ru=0");
         if (sn := opts.servername) {
-            try out.appendSlice(allocator, ":sn=");
-            try out.appendSlice(allocator, sn);
+            try out.appendSlice(":sn=");
+            try out.appendSlice(sn);
         }
         if (min_v := opts.min_version) {
-            try out.appendSlice(allocator, ":min=");
-            try out.appendSlice(allocator, min_v);
+            try out.appendSlice(":min=");
+            try out.appendSlice(min_v);
         }
         if (max_v := opts.max_version) {
-            try out.appendSlice(allocator, ":max=");
-            try out.appendSlice(allocator, max_v);
+            try out.appendSlice(":max=");
+            try out.appendSlice(max_v);
         }
         if (ca := opts.ca) {
-            try out.appendSlice(allocator, ":ca=");
-            try out.appendSlice(allocator, ca);
+            try out.appendSlice(":ca=");
+            try out.appendSlice(ca);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn sessionCount(): usize {
@@ -298,14 +299,14 @@ pub struct Http2Agent {
         if (_.destroyed) return Http2WrapperError.SessionDestroyed;
         const parsed = try parseHttpUrl(origin_url);
         const norm = try _.normalizeOptions(allocator, opts);
-        defer allocator.free(norm);
+        defer { unsafe { allocator.free(norm); } }
         const key = try _.formatOriginKey(allocator, parsed, norm);
-        errdefer allocator.free(key);
+        errdefer { unsafe { allocator.free(key); } }
 
         let i: usize = 0;
         while (i < _.sessions.items.len) : (i += 1) {
             if (_.sessions.items[i].hasOrigin(key) && _.sessions.items[i].canAcceptStream()) {
-                allocator.free(key);
+                unsafe { allocator.free(key); }
                 return i;
             }
         }
@@ -321,7 +322,7 @@ pub struct Http2Agent {
         let sess = Http2Session{
             id: sid,
             origin_key: key,
-            server_name: if (sname.len > 0) try allocator.dupe(u8, sname) else "",
+            server_name: if (sname.len > 0) try unsafe { allocator.dupe(u8, sname) } else "",
             alpn_protocol: opts.alpn_protocol,
             remote_settings: Http2Settings{ max_concurrent_streams: opts.max_concurrent_streams },
             local_settings: _.settings,
@@ -378,8 +379,8 @@ pub struct PendingSessionQueue {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            if (e.origin_key.len > 0) allocator.free(e.origin_key);
-            if (e.normalized_options.len > 0) allocator.free(e.normalized_options);
+            if (e.origin_key.len > 0) unsafe { allocator.free(e.origin_key); }
+            if (e.normalized_options.len > 0) unsafe { allocator.free(e.normalized_options); }
         }
         _.entries.deinit(allocator);
     }
@@ -392,8 +393,8 @@ pub struct PendingSessionQueue {
             }
         }
         try _.entries.append(allocator, PendingQueueEntry{
-            origin_key: try allocator.dupe(u8, origin_key),
-            normalized_options: try allocator.dupe(u8, norm_opts),
+            origin_key: try unsafe { allocator.dupe(u8, origin_key) },
+            normalized_options: try unsafe { allocator.dupe(u8, norm_opts) },
             completed: false,
             destroyed: false,
             waiting_count: 1,

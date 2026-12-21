@@ -3,6 +3,8 @@
 // and bundled meta-schema injection during `RegistryBuilder.prepare()`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { JsonValue, JSON } from "cap:json";
 import { Draft } from "../draft.cp";
 import { RefError, VoidResult } from "../error.cp";
@@ -387,8 +389,7 @@ pub fn indexResources(
     }
 
     // 1. Normalize and register all directly supplied resources first
-    let docs = std.ArrayList(StoredDoc).empty;
-    defer docs.deinit(state.scratch);
+    let docs = ManagedVec<StoredDoc>.init(state.scratch);
 
     for (item of pending) {
         const clean_uri = trimTrailingHash(item.uri);
@@ -415,7 +416,7 @@ pub fn indexResources(
             return VoidResult.failure(RefError.outOfMemory());
         };
 
-        docs.append(state.scratch, StoredDoc{
+        docs.push(StoredDoc{
             uri: parsed_uri.value,
             contents: contents,
             draft: draft,

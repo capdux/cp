@@ -53,7 +53,7 @@ pub struct ServiceSpec {
             first = false;
             try out.appendSlice(alloc, "\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
-            defer alloc.free(lj);
+            defer { unsafe { alloc.free(lj); } }
             try out.appendSlice(alloc, lj);
         }
         if (cs := _.container_spec) {
@@ -64,19 +64,19 @@ pub struct ServiceSpec {
             if (cs.args.len > 0) {
                 try out.appendSlice(alloc, ",\"Args\":");
                 const aj = try serializeStringArrayJsonAlloc(alloc, cs.args);
-                defer alloc.free(aj);
+                defer { unsafe { alloc.free(aj); } }
                 try out.appendSlice(alloc, aj);
             }
             if (cs.env.len > 0) {
                 try out.appendSlice(alloc, ",\"Env\":");
                 const ej = try serializeStringArrayJsonAlloc(alloc, cs.env);
-                defer alloc.free(ej);
+                defer { unsafe { alloc.free(ej); } }
                 try out.appendSlice(alloc, ej);
             }
             if (cs.labels.len > 0) {
                 try out.appendSlice(alloc, ",\"Labels\":");
                 const clj = try serializeStringMapJsonAlloc(alloc, cs.labels);
-                defer alloc.free(clj);
+                defer { unsafe { alloc.free(clj); } }
                 try out.appendSlice(alloc, clj);
             }
             try out.appendSlice(alloc, "}}");
@@ -84,7 +84,7 @@ pub struct ServiceSpec {
         if (r := _.replicas) {
             if (!first) try out.append(alloc, ',');
             const rs = try std.fmt.allocPrint(alloc, "\"Mode\":{{\"Replicated\":{{\"Replicas\":{d}}}}}", .{ r });
-            defer alloc.free(rs);
+            defer { unsafe { alloc.free(rs); } }
             try out.appendSlice(alloc, rs);
         }
         try out.append(alloc, '}');
@@ -102,7 +102,7 @@ pub struct ListServicesOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         if (_.status) try qb.addBool(alloc, "status", true);
@@ -170,7 +170,7 @@ pub fn buildListServicesRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/services", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/services", null);
@@ -184,7 +184,7 @@ pub fn buildCreateServiceRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     const body = try service_spec.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildRequest(
         alloc,
         "/services/create",
@@ -204,12 +204,12 @@ pub fn buildInspectServiceRequest(
     options: InspectServiceOptions?,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, service_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/services/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, path, null);
@@ -222,9 +222,9 @@ pub fn buildDeleteServiceRequest(
     service_name: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, service_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/services/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildDelete(alloc, path, null);
 }
 
@@ -238,13 +238,13 @@ pub fn buildUpdateServiceRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, service_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/services/{s}/update", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     const body = try spec.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildRequest(
         alloc,
         path,
@@ -264,12 +264,12 @@ pub fn buildServiceLogsRequest(
     options: ServiceLogsOptions?,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, service_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/services/{s}/logs", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, path, null);

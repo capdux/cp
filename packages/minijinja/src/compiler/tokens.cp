@@ -195,7 +195,7 @@ pub struct Token {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.text_owned && _.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
         }
         _.text = "";
         _.text_owned = false;

@@ -60,7 +60,7 @@ pub struct InvalidCharError {
             try out.appendSlice(alloc, "3rd");
         } else {
             const ord = try std.fmt.allocPrint(alloc, "{d}th", .{_.pos + 1});
-            defer alloc.free(ord);
+            defer { unsafe { alloc.free(ord); } }
             try out.appendSlice(alloc, ord);
         }
 
@@ -83,13 +83,13 @@ pub struct InvalidCharError {
                 try out.append(alloc, c);
             } else {
                 const esc = try std.fmt.allocPrint(alloc, "\\x{x:0>2}", .{c});
-                defer alloc.free(esc);
+                defer { unsafe { alloc.free(esc); } }
                 try out.appendSlice(alloc, esc);
             }
             try out.append(alloc, '\'');
         } else {
             const hex_s = try std.fmt.allocPrint(alloc, "0x{x:0>2}", .{c});
-            defer alloc.free(hex_s);
+            defer { unsafe { alloc.free(hex_s); } }
             try out.appendSlice(alloc, hex_s);
         }
 
@@ -121,7 +121,7 @@ pub struct OddLengthStringError {
     /// Formats the error message.
     pub fn toDisplayString(alloc: std.mem.Allocator): ![]u8 {
         if (_.len == 1) {
-            return alloc.dupe(u8, "the hex string is 1 byte long which is not an even number");
+            return unsafe { alloc.dupe(u8, "the hex string is 1 byte long which is not an even number") };
         }
         return std.fmt.allocPrint(
             alloc,
@@ -243,11 +243,11 @@ pub struct DecodeVariableLengthBytesError {
     pub fn toDisplayString(alloc: std.mem.Allocator): ![]u8 {
         if (_.kind == DecodeVariableLengthErrorKind.InvalidChar) {
             const inner = try _.invalid_char.toDisplayString(alloc);
-            defer alloc.free(inner);
+            defer { unsafe { alloc.free(inner); } }
             return std.fmt.allocPrint(alloc, "failed to decode hex: {s}", .{inner});
         }
         const inner = try _.odd_length.toDisplayString(alloc);
-        defer alloc.free(inner);
+        defer { unsafe { alloc.free(inner); } }
         return std.fmt.allocPrint(alloc, "failed to decode hex: {s}", .{inner});
     }
 }
@@ -320,11 +320,11 @@ pub struct DecodeFixedLengthBytesError {
     pub fn toDisplayString(alloc: std.mem.Allocator): ![]u8 {
         if (_.kind == DecodeFixedLengthErrorKind.InvalidChar) {
             const inner = try _.invalid_char.toDisplayString(alloc);
-            defer alloc.free(inner);
+            defer { unsafe { alloc.free(inner); } }
             return std.fmt.allocPrint(alloc, "failed to parse hex: {s}", .{inner});
         }
         const inner = try _.invalid_length.toDisplayString(alloc);
-        defer alloc.free(inner);
+        defer { unsafe { alloc.free(inner); } }
         return std.fmt.allocPrint(alloc, "failed to parse hex: {s}", .{inner});
     }
 }

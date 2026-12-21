@@ -19,7 +19,7 @@ pub struct DockerCliConfig {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (c := _.current_context) {
-            alloc.free(c);
+            unsafe { alloc.free(c); }
             _.current_context = null;
         }
     }
@@ -31,8 +31,8 @@ pub struct DockerContextMeta {
     pub docker_host: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (h := _.docker_host) alloc.free(h);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (h := _.docker_host) unsafe { alloc.free(h); }
         _.name = [];
         _.docker_host = null;
     }
@@ -46,7 +46,7 @@ pub struct ResolveHostResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.host.len > 0) {
-            alloc.free(_.host);
+            unsafe { alloc.free(_.host); }
             _.host = [];
         }
     }
@@ -57,7 +57,7 @@ pub fn homeDirAlloc(alloc: std.mem.Allocator): !([]u8)? {
     const key = if (builtin.os.tag == .windows) "USERPROFILE" else "HOME";
     const val = std.process.getEnvVarOwned(alloc, key) catch return null;
     if (val.len == 0) {
-        alloc.free(val);
+        unsafe { alloc.free(val); }
         return null;
     }
     return val;
@@ -69,11 +69,11 @@ pub fn dockerConfigDirAlloc(alloc: std.mem.Allocator): !([]u8)? {
         if (dir.len > 0) {
             return dir;
         }
-        alloc.free(dir);
+        unsafe { alloc.free(dir); }
     }
 
     const home = (try homeDirAlloc(alloc)) orelse return null;
-    defer alloc.free(home);
+    defer { unsafe { alloc.free(home); } }
     return try std.fs.path.join(alloc, &.{ home, ".docker" });
 }
 
@@ -81,7 +81,7 @@ pub fn dockerConfigDirAlloc(alloc: std.mem.Allocator): !([]u8)? {
 /// supporting escaped quotes and nested objects).
 pub fn extractJsonStringFieldAlloc(alloc: std.mem.Allocator, json_text: []const u8, field_name: []const u8): !([]u8)? {
     const needle = try std.fmt.allocPrint(alloc, "\"{s}\"", .{ field_name });
-    defer alloc.free(needle);
+    defer { unsafe { alloc.free(needle); } }
 
     let search_pos: usize = 0;
     while (search_pos < json_text.len) {
@@ -139,7 +139,7 @@ pub fn parseDockerCliConfig(alloc: std.mem.Allocator, json_text: []const u8): !D
     let ctx = try extractJsonStringFieldAlloc(alloc, json_text, "currentContext");
     if (c := ctx) {
         if (c.len == 0) {
-            alloc.free(c);
+            unsafe { alloc.free(c); }
             ctx = null;
         }
     }
@@ -149,7 +149,7 @@ pub fn parseDockerCliConfig(alloc: std.mem.Allocator, json_text: []const u8): !D
 /// Parse a Docker context `meta.json` payload to extract `Name` and `Endpoints.docker.Host`.
 pub fn parseContextMeta(alloc: std.mem.Allocator, json_text: []const u8): !DockerContextMeta? {
     const name = (try extractJsonStringFieldAlloc(alloc, json_text, "Name")) orelse return null;
-    errdefer alloc.free(name);
+    errdefer { unsafe { alloc.free(name); } }
     let host: ([]u8)? = null;
     if (docker_pos := std.mem.indexOf(u8, json_text, "\"docker\"")) {
         host = try extractJsonStringFieldAlloc(alloc, json_text[docker_pos..], "Host");
@@ -165,9 +165,9 @@ pub fn parseContextMeta(alloc: std.mem.Allocator, json_text: []const u8): !Docke
 /// Read `currentContext` from a specific Docker config directory's `config.json`.
 pub fn currentContextFromConfigDir(alloc: std.mem.Allocator, config_dir: []const u8): !([]u8)? {
     const path = try std.fs.path.join(alloc, &.{ config_dir, "config.json" });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const contents = std.fs.cwd().readFileAlloc(alloc, path, 1024 * 1024) catch return null;
-    defer alloc.free(contents);
+    defer { unsafe { alloc.free(contents); } }
     let cfg = try parseDockerCliConfig(alloc, contents);
     const result = cfg.current_context;
     cfg.current_context = null;
@@ -177,14 +177,14 @@ pub fn currentContextFromConfigDir(alloc: std.mem.Allocator, config_dir: []const
 /// Read `currentContext` from `$DOCKER_CONFIG/config.json` (or `~/.docker/config.json`).
 pub fn currentContextFromConfig(alloc: std.mem.Allocator): !([]u8)? {
     const dir = (try dockerConfigDirAlloc(alloc)) orelse return null;
-    defer alloc.free(dir);
+    defer { unsafe { alloc.free(dir); } }
     return currentContextFromConfigDir(alloc, dir);
 }
 
 /// Look up a named context under `<config_dir>/contexts/meta/*/meta.json` and return its `Endpoints.docker.Host`.
 pub fn lookupContextHostInDir(alloc: std.mem.Allocator, config_dir: []const u8, name: []const u8): !([]u8)? {
     const meta_root = try std.fs.path.join(alloc, &.{ config_dir, "contexts", "meta" });
-    defer alloc.free(meta_root);
+    defer { unsafe { alloc.free(meta_root); } }
 
     let dir = std.fs.cwd().openDir(meta_root, .{ .iterate = true }) catch return null;
     defer dir.close();
@@ -193,10 +193,10 @@ pub fn lookupContextHostInDir(alloc: std.mem.Allocator, config_dir: []const u8, 
     while (entry := iter.next() catch null) {
         if (entry.kind != .directory) continue;
         const meta_path = try std.fs.path.join(alloc, &.{ meta_root, entry.name, "meta.json" });
-        defer alloc.free(meta_path);
+        defer { unsafe { alloc.free(meta_path); } }
 
         const contents = std.fs.cwd().readFileAlloc(alloc, meta_path, 1024 * 1024) catch continue;
-        defer alloc.free(contents);
+        defer { unsafe { alloc.free(contents); } }
 
         if (parsed := try parseContextMeta(alloc, contents)) {
             let meta = parsed;
@@ -215,7 +215,7 @@ pub fn lookupContextHostInDir(alloc: std.mem.Allocator, config_dir: []const u8, 
 /// Look up a named context in the active `$DOCKER_CONFIG` directory.
 pub fn lookupContextHost(alloc: std.mem.Allocator, name: []const u8): !([]u8)? {
     const dir = (try dockerConfigDirAlloc(alloc)) orelse return null;
-    defer alloc.free(dir);
+    defer { unsafe { alloc.free(dir); } }
     return lookupContextHostInDir(alloc, dir, name);
 }
 
@@ -229,7 +229,7 @@ pub fn hostForContextInDir(
     if (name.len == 0 || std.mem.eql(u8, name, DEFAULT_CONTEXT)) {
         return ResolveHostResult {
             ok: true,
-            host: try alloc.dupe(u8, default_host),
+            host: try unsafe { alloc.dupe(u8, default_host) },
             err: BollardError.ok(),
         };
     }
@@ -261,7 +261,7 @@ pub fn hostForContext(alloc: std.mem.Allocator, name: []const u8, default_host: 
 pub fn currentContextName(alloc: std.mem.Allocator): !([]u8)? {
     if (val := std.process.getEnvVarOwned(alloc, "DOCKER_CONTEXT") catch null) {
         if (val.len > 0) return val;
-        alloc.free(val);
+        unsafe { alloc.free(val); }
     }
     return currentContextFromConfig(alloc);
 }
@@ -276,17 +276,17 @@ pub fn resolveHost(alloc: std.mem.Allocator, default_host: []const u8): !Resolve
                 err: BollardError.ok(),
             };
         }
-        alloc.free(host);
+        unsafe { alloc.free(host); }
     }
 
     if (ctx_name := try currentContextName(alloc)) {
-        defer alloc.free(ctx_name);
+        defer { unsafe { alloc.free(ctx_name); } }
         return hostForContext(alloc, ctx_name, default_host);
     }
 
     return ResolveHostResult {
         ok: true,
-        host: try alloc.dupe(u8, default_host),
+        host: try unsafe { alloc.dupe(u8, default_host) },
         err: BollardError.ok(),
     };
 }

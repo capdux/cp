@@ -1,5 +1,7 @@
 // metro-symbolicate/src/symbolication.cp — Core SymbolicationContext, stack trace, profiler map, attribution, Chrome trace, and heap snapshot symbolication
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, strEq } from "cap:ascii";
 import { exists, readFileSync, writeFileSync } from "cap:fs";
 import {
@@ -194,12 +196,12 @@ pub struct SymbolicationContext {
             }
         }
         if (last_colon == null || prev_colon == null) {
-            return try allocator.dupe(u8, line_text);
+            return try unsafe { allocator.dupe(u8, line_text) };
         }
         const lc = last_colon.?;
         const pc = prev_colon.?;
-        const line_num = parsePositiveInt(line_text[pc + 1 .. lc]) ?? return try allocator.dupe(u8, line_text);
-        const col_num = parsePositiveInt(line_text[lc + 1 .. end_idx]) ?? return try allocator.dupe(u8, line_text);
+        const line_num = parsePositiveInt(line_text[pc + 1 .. lc]) ?? return try unsafe { allocator.dupe(u8, line_text) };
+        const col_num = parsePositiveInt(line_text[lc + 1 .. end_idx]) ?? return try unsafe { allocator.dupe(u8, line_text) };
 
         // Extract optional filename before prev_colon
         let fname_start = pc;
@@ -224,8 +226,7 @@ pub struct SymbolicationContext {
 
     /// Symbolicate a multi-line stack trace string (`symbolicate`).
     pub fn symbolicate(*_, allocator: std.mem.Allocator, stack_trace: []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let start: usize = 0;
         let first = true;
         while (start <= stack_trace.len) {
@@ -235,21 +236,20 @@ pub struct SymbolicationContext {
                 raw_line[0 .. raw_line.len - 1]
             else
                 raw_line;
-            if (!first) { try out.append(allocator, '\n'); }
+            if (!first) { try out.appendByte('\n'); }
             first = false;
             const sym = try _.symbolicateLine(allocator, clean_line);
-            defer allocator.free(sym);
-            try out.appendSlice(allocator, sym);
+            defer { unsafe { allocator.free(sym); } }
+            try out.appendSlice(sym);
             if (nl >= stack_trace.len) { break; }
             start = nl + 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Symbolicate a profiler map content (`<trampoline> <js_name> <offset>` per line).
     pub fn symbolicateProfilerMapContent(*_, allocator: std.mem.Allocator, content: []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let start: usize = 0;
         let first = true;
         while (start < content.len) {
@@ -260,21 +260,21 @@ pub struct SymbolicationContext {
                 start = nl + 1;
                 continue;
             }
-            if (!first) { try out.append(allocator, '\n'); }
+            if (!first) { try out.appendByte('\n'); }
             first = false;
 
             const sp1 = std.mem.indexOfScalar(u8, line, ' ');
             const sp2 = if (sp1 != null) std.mem.indexOfScalarPos(u8, line, sp1.? + 1, ' ') else null;
             if (sp1 == null || sp2 == null) {
-                try out.appendSlice(allocator, line);
+                try out.appendSlice(line);
             } else {
                 const trampoline = line[0..sp1.?];
                 const js_name = line[sp1.? + 1 .. sp2.?];
                 const offset_opt = parsePositiveInt(line[sp2.? + 1 ..]);
                 if (offset_opt == null || offset_opt.? == 0) {
                     const fallback = try std.fmt.allocPrint(allocator, "{s} {s}", .{ trampoline, trampoline });
-                    defer allocator.free(fallback);
-                    try out.appendSlice(allocator, fallback);
+                    defer { unsafe { allocator.free(fallback); } }
+                    try out.appendSlice(fallback);
                 } else {
                     const orig = try _.getOriginalPositionFor(_.options.input_line_start, offset_opt.?, null);
                     const eff_name = orig.name ?? js_name;
@@ -286,14 +286,14 @@ pub struct SymbolicationContext {
                         "{s} {s}::{s}:{d}:{d}",
                         .{ trampoline, eff_name, eff_src, eff_line, eff_col },
                     );
-                    defer allocator.free(formatted);
-                    try out.appendSlice(allocator, formatted);
+                    defer { unsafe { allocator.free(formatted); } }
+                    try out.appendSlice(formatted);
                 }
             }
             if (nl >= content.len) { break; }
             start = nl + 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Symbolicate a profiler map file from disk (`symbolicateProfilerMap`).
@@ -413,7 +413,7 @@ pub struct SymbolicationContext {
                 try std.fmt.allocPrint(allocator, "{s}({s}:{d}:{d})", .{ fname, src_str, orig.line.?, orig.column.? })
             else
                 try std.fmt.allocPrint(allocator, "{s}({s}:null:null)", .{ fname, src_str });
-            defer allocator.free(label);
+            defer { unsafe { allocator.free(label); } }
             try out.appendSlice(allocator, "\"name\":");
             try appendJsonString(allocator, &out, label);
             try out.append(allocator, '}');
@@ -429,7 +429,7 @@ pub struct SymbolicationContext {
         }
         const raw = readFileSync(trace_file);
         const updated = try _.symbolicateChromeTraceJson(allocator, raw);
-        defer allocator.free(updated);
+        defer { unsafe { allocator.free(updated); } }
         writeFileSync(trace_file, updated);
     }
 }
@@ -472,7 +472,7 @@ pub struct DirectorySymbolicationContext {
         }
         _.contexts.deinit();
         for (k of _.owned_keys.items) {
-            _.allocator.free(k);
+            unsafe { _.allocator.free(k); }
         }
         _.owned_keys.deinit(_.allocator);
     }
@@ -482,8 +482,8 @@ pub struct DirectorySymbolicationContext {
         if (_.contexts.contains(bundle_name)) {
             return;
         }
-        const key_copy = try _.allocator.dupe(u8, bundle_name);
-        errdefer _.allocator.free(key_copy);
+        const key_copy = try unsafe { _.allocator.dupe(u8, bundle_name) };
+        errdefer { unsafe { _.allocator.free(key_copy); } }
         let ctx = try SymbolicationContext.init(_.allocator, source_map, _.options);
         errdefer ctx.deinit();
         try _.owned_keys.append(_.allocator, key_copy);

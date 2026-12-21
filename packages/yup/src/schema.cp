@@ -6,6 +6,8 @@ import { Reference, MaybeRef, ReferenceSet, EdgePair, FieldDeps, sortFields, sor
 import { parseDateStruct, parseIsoDate, isValidEmail, isValidUrl, isValidUuid, isValidIsoDateTime, regexSearch, toLowerString, toUpperString, isLowerString, isUpperString, toCamelCase, toSnakeCase, toConstantCase } from "./validators.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub enum SchemaKind { Mixed, String, Number, Boolean, Date, Array, Object, Tuple, Lazy }
 
 pub fn schemaKindName(kind: SchemaKind): string {
@@ -141,7 +143,7 @@ pub struct Condition {
     }
 
     fn resolve(allocator: std.mem.Allocator, base: *Schema, options: ValidateOptions): (*Schema)! {
-        let values = try allocator.alloc(YupValue, _.refs.len);
+        let values = try unsafe { allocator.alloc(YupValue, _.refs.len) };
         let i: usize = 0;
         while (i < _.refs.len) : (i += 1) {
             values[i] = _.refs[i].getValue(allocator, options.value, options.parent, options.context);
@@ -248,7 +250,7 @@ pub struct Schema {
     lazy_builder: LazyBuilderFn? = null,
 
     static fn create(allocator: std.mem.Allocator, kind: SchemaKind): (*Schema)! {
-        let s = try allocator.create(Schema);
+        let s = try unsafe { allocator.create(Schema) };
         s.* = Schema{
             kind: kind,
             type_error_msg: if (kind == .Tuple) defaultLocale().tuple.not_type else defaultLocale().mixed.not_type,
@@ -261,25 +263,25 @@ pub struct Schema {
     fn typeName(): string { return schemaKindName(_.kind); }
 
     fn clone(allocator: std.mem.Allocator): (*Schema)! {
-        let next = try allocator.create(Schema);
-        let meta_copy = std.ArrayList(MetaEntry).empty;
-        for (m of _.spec.meta.items) try meta_copy.append(allocator, m);
+        let next = try unsafe { allocator.create(Schema) };
+        let meta_copy = ManagedVec<MetaEntry>.init(allocator);
+        for (m of _.spec.meta.items) try meta_copy.push(m);
         let spec_copy = _.spec;
         spec_copy.meta = meta_copy;
         if (spec_copy.has_default) spec_copy.default_val = try cloneValue(allocator, spec_copy.default_val);
 
-        let deps_copy = std.ArrayList(string).empty;
-        for (d of _.deps.items) try deps_copy.append(allocator, d);
-        let conds_copy = std.ArrayList(Condition).empty;
-        for (c of _.conditions.items) try conds_copy.append(allocator, c);
-        let tests_copy = std.ArrayList(TestRule).empty;
-        for (t of _.tests.items) try tests_copy.append(allocator, t);
-        let transforms_copy = std.ArrayList(TransformStep).empty;
-        for (tr of _.transforms.items) try transforms_copy.append(allocator, tr);
-        let fields_copy = std.ArrayList(ObjectField).empty;
-        for (f of _.fields.items) try fields_copy.append(allocator, f);
-        let edges_copy = std.ArrayList(EdgePair).empty;
-        for (e of _.excluded_edges.items) try edges_copy.append(allocator, e);
+        let deps_copy = ManagedVec<string>.init(allocator);
+        for (d of _.deps.items) try deps_copy.push(d);
+        let conds_copy = ManagedVec<Condition>.init(allocator);
+        for (c of _.conditions.items) try conds_copy.push(c);
+        let tests_copy = ManagedVec<TestRule>.init(allocator);
+        for (t of _.tests.items) try tests_copy.push(t);
+        let transforms_copy = ManagedVec<TransformStep>.init(allocator);
+        for (tr of _.transforms.items) try transforms_copy.push(tr);
+        let fields_copy = ManagedVec<ObjectField>.init(allocator);
+        for (f of _.fields.items) try fields_copy.push(f);
+        let edges_copy = ManagedVec<EdgePair>.init(allocator);
+        for (e of _.excluded_edges.items) try edges_copy.push(e);
 
         next.* = Schema{
             kind: _.kind, spec: spec_copy, custom_check: _.custom_check,
@@ -626,10 +628,10 @@ pub struct Schema {
 
     fn partial(allocator: std.mem.Allocator): (*Schema)! {
         let next = try _.clone(allocator);
-        let new_fields = std.ArrayList(ObjectField).empty;
+        let new_fields = ManagedVec<ObjectField>.init(allocator);
         for (f of next.fields.items) {
-            if (f.is_ref) try new_fields.append(allocator, f)
-            else if (fs := f.schema) try new_fields.append(allocator, ObjectField.fromSchema(f.key, try fs.optional(allocator)));
+            if (f.is_ref) try new_fields.push(f)
+            else if (fs := f.schema) try new_fields.push(ObjectField.fromSchema(f.key, try fs.optional(allocator)));
         }
         next.fields = new_fields;
         try next.rebuildObjectNodes(allocator);
@@ -639,10 +641,10 @@ pub struct Schema {
     fn deepPartial(allocator: std.mem.Allocator): (*Schema)! {
         if (_.kind == .Object) {
             let next = try _.clone(allocator);
-            let new_fields = std.ArrayList(ObjectField).empty;
+            let new_fields = ManagedVec<ObjectField>.init(allocator);
             for (f of _.fields.items) {
-                if (f.is_ref) try new_fields.append(allocator, f)
-                else if (fs := f.schema) try new_fields.append(allocator, ObjectField.fromSchema(f.key, try fs.deepPartial(allocator)));
+                if (f.is_ref) try new_fields.push(f)
+                else if (fs := f.schema) try new_fields.push(ObjectField.fromSchema(f.key, try fs.deepPartial(allocator)));
             }
             next.fields = new_fields;
             try next.rebuildObjectNodes(allocator);
@@ -655,7 +657,7 @@ pub struct Schema {
         }
         if (_.kind == .Tuple) {
             let next = try _.optional(allocator);
-            let new_types = try allocator.alloc(*Schema, _.tuple_types.len);
+            let new_types = try unsafe { allocator.alloc(*Schema, _.tuple_types.len) };
             let i: usize = 0;
             while (i < _.tuple_types.len) : (i += 1) new_types[i] = try _.tuple_types[i].deepPartial(allocator);
             next.tuple_types = new_types;
@@ -666,14 +668,14 @@ pub struct Schema {
 
     fn pick(allocator: std.mem.Allocator, keys: []const string): (*Schema)! {
         let next = try _.clone(allocator);
-        let picked = std.ArrayList(ObjectField).empty;
-        for (k of keys) { if (f := _.findField(k)) try picked.append(allocator, f); }
-        let edges = std.ArrayList(EdgePair).empty;
+        let picked = ManagedVec<ObjectField>.init(allocator);
+        for (k of keys) { if (f := _.findField(k)) try picked.push(f); }
+        let edges = ManagedVec<EdgePair>.init(allocator);
         for (e of _.excluded_edges.items) {
             let has_a = false;
             let has_b = false;
             for (k of keys) { if (strEq(k, e.from)) has_a = true; if (strEq(k, e.to)) has_b = true; }
-            if (has_a && has_b) try edges.append(allocator, e);
+            if (has_a && has_b) try edges.push(e);
         }
         next.fields = picked;
         next.excluded_edges = edges;
@@ -682,11 +684,11 @@ pub struct Schema {
     }
 
     fn omit(allocator: std.mem.Allocator, keys: []const string): (*Schema)! {
-        let remaining = std.ArrayList(string).empty;
+        let remaining = ManagedVec<string>.init(allocator);
         for (f of _.fields.items) {
             let drop_it = false;
             for (k of keys) { if (strEq(f.key, k)) { drop_it = true; break; } }
-            if (!drop_it) try remaining.append(allocator, f.key);
+            if (!drop_it) try remaining.push(f.key);
         }
         return try _.pick(allocator, remaining.items);
     }
@@ -736,14 +738,14 @@ pub struct Schema {
         combined.has_whitelist = _.has_whitelist || other.has_whitelist;
         combined.has_blacklist = _.has_blacklist || other.has_blacklist;
 
-        let merged_tests = std.ArrayList(TestRule).empty;
-        for (t of _.tests.items) try merged_tests.append(allocator, t);
+        let merged_tests = ManagedVec<TestRule>.init(allocator);
+        for (t of _.tests.items) try merged_tests.push(t);
         combined.tests = merged_tests;
         for (t of other.tests.items) try combined.addTestRuleInPlace(allocator, t);
 
-        let merged_transforms = std.ArrayList(TransformStep).empty;
-        for (tr of _.transforms.items) try merged_transforms.append(allocator, tr);
-        for (tr of other.transforms.items) try merged_transforms.append(allocator, tr);
+        let merged_transforms = ManagedVec<TransformStep>.init(allocator);
+        for (tr of _.transforms.items) try merged_transforms.push(tr);
+        for (tr of other.transforms.items) try merged_transforms.push(tr);
         combined.transforms = merged_transforms;
 
         if (_.kind == .Object && other.kind == .Object) {
@@ -764,16 +766,16 @@ pub struct Schema {
     }
 
     fn rebuildObjectNodes(*_, allocator: std.mem.Allocator)! {
-        let deps_list = std.ArrayList(FieldDeps).empty;
+        let deps_list = ManagedVec<FieldDeps>.init(allocator);
         for (f of _.fields.items) {
             if (f.is_ref && f.ref_val.is_sibling) {
-                let single = try allocator.alloc(string, 1);
+                let single = try unsafe { allocator.alloc(string, 1) };
                 single[0] = f.ref_val.path;
-                try deps_list.append(allocator, FieldDeps{ key: f.key, deps: single });
+                try deps_list.push(FieldDeps{ key: f.key, deps: single });
             } else if (fs := f.schema) {
-                try deps_list.append(allocator, FieldDeps{ key: f.key, deps: fs.deps.items });
+                try deps_list.push(FieldDeps{ key: f.key, deps: fs.deps.items });
             } else {
-                try deps_list.append(allocator, FieldDeps{ key: f.key, deps: [] });
+                try deps_list.push(FieldDeps{ key: f.key, deps: [] });
             }
         }
         _.nodes = try sortFields(allocator, deps_list.items, _.excluded_edges.items);
@@ -863,8 +865,8 @@ pub struct Schema {
             .CoerceNumber => {
                 if (!_.spec.coerce || cur.isNull() || cur.isNumber()) return cur;
                 if (cur.isString()) {
-                    let cleaned = std.ArrayList(u8).empty;
-                    for (c of cur.str_val) { if (!isSpace(c)) cleaned.append(allocator, c) catch return cur; }
+                    let cleaned = OwnedBytes.init(allocator);
+                    for (c of cur.str_val) { if (!isSpace(c)) cleaned.appendByte(c) catch return cur; }
                     if (cleaned.items.len == 0) return YupValue.fromNumber(std.math.nan(f64));
                     return YupValue.fromNumber(std.fmt.parseFloat(f64, cleaned.items) catch std.math.nan(f64));
                 }
@@ -906,7 +908,7 @@ pub struct Schema {
             .ArrayEnsure => {
                 if (cur.isArray()) return cur;
                 if (raw.isAbsent()) return YupValue.fromArray([]);
-                let single = allocator.alloc(YupValue, 1) catch return cur;
+                let single = unsafe { allocator.alloc(YupValue, 1) } catch return cur;
                 single[0] = raw;
                 return YupValue.fromArray(single);
             },
@@ -943,7 +945,7 @@ pub struct Schema {
             },
             .ObjectTransformKeys => {
                 if (!cur.isObject()) return cur;
-                let out = allocator.alloc(YupEntry, cur.obj_val.len) catch return cur;
+                let out = unsafe { allocator.alloc(YupEntry, cur.obj_val.len) } catch return cur;
                 let i: usize = 0;
                 while (i < cur.obj_val.len) : (i += 1) {
                     let k = cur.obj_val[i].key;
@@ -973,9 +975,9 @@ pub struct Schema {
         if (_.kind == .Object && value.isObject()) {
             let strip_unk = options.strip_unknown ?? _.spec.no_unknown;
             let out_entries = std.ArrayList(YupEntry).empty;
-            let processed = std.ArrayList(string).empty;
+            let processed = ManagedVec<string>.init(allocator);
             for (prop of _.nodes) {
-                processed.append(allocator, prop) catch {};
+                processed.push(prop) catch {};
                 let input_val = value.getField(prop) ?? YupValue.undef();
                 if (field := _.findField(prop)) {
                     let cur_obj = YupValue.fromObject(out_entries.items);
@@ -1007,7 +1009,7 @@ pub struct Schema {
 
         if (_.kind == .Array && value.isArray()) {
             if (inner := _.inner_type) {
-                let cast_arr = allocator.alloc(YupValue, value.arr_val.len) catch return value;
+                let cast_arr = unsafe { allocator.alloc(YupValue, value.arr_val.len) } catch return value;
                 let idx: usize = 0;
                 while (idx < value.arr_val.len) : (idx += 1) {
                     let elem = value.arr_val[idx];
@@ -1024,7 +1026,7 @@ pub struct Schema {
         }
 
         if (_.kind == .Tuple && _.typeCheck(value)) {
-            let cast_arr = allocator.alloc(YupValue, _.tuple_types.len) catch return value;
+            let cast_arr = unsafe { allocator.alloc(YupValue, _.tuple_types.len) } catch return value;
             let idx: usize = 0;
             while (idx < _.tuple_types.len) : (idx += 1) {
                 let elem = value.arr_val[idx];
@@ -1123,16 +1125,16 @@ pub struct Schema {
     }
 
     fn collectUnknownKeys(allocator: std.mem.Allocator, value: YupValue): string! {
-        let out = std.ArrayList(u8).empty;
+        let out = OwnedBytes.init(allocator);
         let count: usize = 0;
         for (entry of value.obj_val) {
             if (_.findField(entry.key) == null) {
-                if (count > 0) try out.appendSlice(allocator, ", ");
-                try out.appendSlice(allocator, entry.key);
+                if (count > 0) try out.appendSlice(", ");
+                try out.appendSlice(entry.key);
                 count += 1;
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     fn validateInternal(allocator: std.mem.Allocator, raw_value: YupValue, options: ValidateOptions, out_errors: *std.ArrayList(ValidationError)): YupValue! {
@@ -1229,7 +1231,7 @@ pub struct Schema {
                     }
                 }
             }
-            let decl_keys = try allocator.alloc(string, _.fields.items.len);
+            let decl_keys = try unsafe { allocator.alloc(string, _.fields.items.len) };
             let ki: usize = 0;
             while (ki < _.fields.items.len) : (ki += 1) decl_keys[ki] = _.fields.items[ki].key;
             sortErrorsByKeyOrder(decl_keys, nested_errs.items);
@@ -1305,7 +1307,7 @@ pub struct Schema {
                 let resolved = try _.resolve(allocator, opts);
                 return try resolved.describe(allocator, opts);
             }
-            return SchemaDescription{ schema_type: "lazy", label: _.spec.label, optional: _.spec.optional, nullable: _.spec.nullable, meta: try allocator.dupe(MetaEntry, _.spec.meta.items) };
+            return SchemaDescription{ schema_type: "lazy", label: _.spec.label, optional: _.spec.optional, nullable: _.spec.nullable, meta: try unsafe { allocator.dupe(MetaEntry, _.spec.meta.items) } };
         }
         let next = if (opts := options) try _.resolve(allocator, opts) else _;
         let def_val = next.getDefault(allocator, options ?? ValidateOptions{});
@@ -1322,16 +1324,16 @@ pub struct Schema {
             schema_type: next.typeName(), label: next.spec.label, optional: next.spec.optional, nullable: next.spec.nullable,
             has_default: next.spec.has_default || !def_val.isUndefined(), default_val: def_val,
             one_of: try next.whitelist.describe(allocator), not_one_of: try next.blacklist.describe(allocator),
-            tests: try test_descs.toOwnedSlice(allocator), meta: try allocator.dupe(MetaEntry, next.spec.meta.items),
+            tests: try test_descs.toOwnedSlice(allocator), meta: try unsafe { allocator.dupe(MetaEntry, next.spec.meta.items) },
         };
         if (next.kind == .Object && next.fields.items.len > 0) {
-            let fdescs = try allocator.alloc(FieldDescription, next.fields.items.len);
+            let fdescs = try unsafe { allocator.alloc(FieldDescription, next.fields.items.len) };
             let i: usize = 0;
             while (i < next.fields.items.len) : (i += 1) {
                 let f = next.fields.items[i];
                 if (f.is_ref) fdescs[i] = FieldDescription{ key: f.key, is_ref: true, ref_key: f.ref_val.key }
                 else if (fs := f.schema) {
-                    let sub_ptr = try allocator.create(SchemaDescription);
+                    let sub_ptr = try unsafe { allocator.create(SchemaDescription) };
                     let co: ValidateOptions? = null;
                     if (opts := options) {
                         let tmp = opts.copy();
@@ -1345,12 +1347,12 @@ pub struct Schema {
             desc.fields = fdescs;
         } else if (next.kind == .Array) {
             if (inner := next.inner_type) {
-                let sub_ptr = try allocator.create(SchemaDescription);
+                let sub_ptr = try unsafe { allocator.create(SchemaDescription) };
                 sub_ptr.* = try inner.describe(allocator, options);
                 desc.inner_type = sub_ptr;
             }
         } else if (next.kind == .Tuple && next.tuple_types.len > 0) {
-            let tdescs = try allocator.alloc(SchemaDescription, next.tuple_types.len);
+            let tdescs = try unsafe { allocator.alloc(SchemaDescription, next.tuple_types.len) };
             let i: usize = 0;
             while (i < next.tuple_types.len) : (i += 1) tdescs[i] = try next.tuple_types[i].describe(allocator, options);
             desc.tuple_types = tdescs;

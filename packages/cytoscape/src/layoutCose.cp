@@ -1,6 +1,8 @@
 // Cytoscape CoSE (Compound Spring Embedder) Force-Directed Physics Layout
 // Faithfully ported from cytoscape/src/extensions/layout/cose.mjs (1340 upstream LOC)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, BoundingBox, dist } from "./math.cp";
@@ -218,8 +220,8 @@ pub fn runCoseLayout(
     opts: CoseLayoutOptions,
 ): !LayoutRunStats {
     const total = store.elements.items.len;
-    let elemToLocal = try allocator.alloc(usize, total);
-    defer allocator.free(elemToLocal);
+    let elemToLocal = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(elemToLocal); } }
     @memset(elemToLocal, NO_ELEM);
 
     let coseNodes = std.ArrayListUnmanaged(CoseNode).empty;
@@ -270,8 +272,7 @@ pub fn runCoseLayout(
     }
 
     // Collect edges
-    let coseEdges = std.ArrayListUnmanaged(CoseEdge).empty;
-    defer coseEdges.deinit(allocator);
+    let coseEdges = ManagedVec<CoseEdge>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx >= total || store.elements.items[idx].removed || !store.elements.items[idx].isEdge()) continue;
@@ -285,7 +286,7 @@ pub fn runCoseLayout(
         if (coseNodes.items[u].parentLocal != coseNodes.items[v].parentLocal) {
             idealLen *= opts.nestingFactor;
         }
-        try coseEdges.append(allocator, CoseEdge{
+        try coseEdges.push(CoseEdge{
             elemIdx: idx,
             srcLocal: u,
             tgtLocal: v,
@@ -364,15 +365,13 @@ pub fn runCoseLayout(
     }
 
     // Write back leaf node positions
-    let outIds = std.ArrayListUnmanaged(usize).empty;
-    defer outIds.deinit(allocator);
-    let outPos = std.ArrayListUnmanaged(Point).empty;
-    defer outPos.deinit(allocator);
+    let outIds = ManagedVec<usize>.init(allocator);
+    let outPos = ManagedVec<Point>.init(allocator);
 
     for (cn of coseNodes.items) {
         if (!cn.isCompound) {
-            try outIds.append(allocator, cn.elemIdx);
-            try outPos.append(allocator, Point{ x: cn.x, y: cn.y });
+            try outIds.push(cn.elemIdx);
+            try outPos.push(Point{ x: cn.x, y: cn.y });
         }
     }
 

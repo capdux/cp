@@ -3,6 +3,8 @@
 // matching crates.io/attohttpc@0.32.0 (src/parsing/).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, isSpace } from "cap:ascii";
 import { InvalidResponseKind, AttoError, AttoErrorSet } from "./error.cp";
 import { Charset, extractCharsetFromContentType, decodeToUtf8Alloc } from "./charsets.cp";
@@ -24,8 +26,7 @@ pub struct ChunkedDecoder {
 
     /// Decodes a complete HTTP/1.1 chunked body (with optional chunk extensions and trailer headers).
     pub fn decodeAlloc(*_, allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         _.pos = 0;
         _.done = false;
 
@@ -69,7 +70,7 @@ pub struct ChunkedDecoder {
                 _.last_error = AttoError.invalidResponse(InvalidResponseKind.Chunk);
                 return AttoErrorSet.InvalidResponse;
             }
-            try out.appendSlice(allocator, raw[_.pos .. _.pos + chunk_size]);
+            try out.appendSlice(raw[_.pos .. _.pos + chunk_size]);
             _.pos += chunk_size;
             if (raw[_.pos] != '\r' or raw[_.pos + 1] != '\n') {
                 _.last_error = AttoError.invalidResponse(InvalidResponseKind.Chunk);
@@ -77,28 +78,27 @@ pub struct ChunkedDecoder {
             }
             _.pos += 2;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
 /// Encodes raw bytes as HTTP/1.1 chunked transfer-encoding (useful for testing & streaming).
 pub fn encodeChunkedAlloc(allocator: std.mem.Allocator, data: []const u8, chunk_size: usize): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const step = if (chunk_size == 0) data.len else chunk_size;
     let off: usize = 0;
     while (off < data.len) {
         const end = if (off + step < data.len) off + step else data.len;
         const n = end - off;
         const hdr = try std.fmt.allocPrint(allocator, "{x}\r\n", .{n});
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
-        try out.appendSlice(allocator, data[off..end]);
-        try out.appendSlice(allocator, "\r\n");
+        defer { unsafe { allocator.free(hdr); } }
+        try out.appendSlice(hdr);
+        try out.appendSlice(data[off..end]);
+        try out.appendSlice("\r\n");
         off = end;
     }
-    try out.appendSlice(allocator, "0\r\n\r\n");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("0\r\n\r\n");
+    return out.toOwnedSlice();
 }
 
 /// Streaming cursor over a response body (`attohttpc::ResponseReader`).
@@ -153,10 +153,10 @@ pub struct Response {
     pub default_charset: Charset,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.http_version);
-        _.allocator.free(_.reason);
+        unsafe { _.allocator.free(_.http_version); }
+        unsafe { _.allocator.free(_.reason); }
         _.headers.deinit();
-        _.allocator.free(_.body_bytes);
+        unsafe { _.allocator.free(_.body_bytes); }
     }
 
     pub fn status(): StatusCode { return _.status_code; }
@@ -286,7 +286,7 @@ pub struct Response {
         let decoded_body: []u8 = undefined;
         const no_body = is_head_request or parsed_status.isInformational() or code_num == 204 or code_num == 304;
         if (no_body) {
-            decoded_body = try allocator.dupe(u8, "");
+            decoded_body = try unsafe { allocator.dupe(u8, "") };
         } else if (headers.isChunked()) {
             let decoder = ChunkedDecoder.init();
             decoded_body = decoder.decodeAlloc(allocator, body_raw) catch |e| {
@@ -300,17 +300,17 @@ pub struct Response {
                 return AttoErrorSet.InvalidResponse;
             };
             const take = if (cl < body_raw.len) cl else body_raw.len;
-            decoded_body = try allocator.dupe(u8, body_raw[0..take]);
+            decoded_body = try unsafe { allocator.dupe(u8, body_raw[0..take]) };
         } else {
-            decoded_body = try allocator.dupe(u8, body_raw);
+            decoded_body = try unsafe { allocator.dupe(u8, body_raw) };
         }
-        errdefer allocator.free(decoded_body);
+        errdefer { unsafe { allocator.free(decoded_body); } }
 
         return Response {
             allocator: allocator,
-            http_version: try allocator.dupe(u8, version_slice),
+            http_version: try unsafe { allocator.dupe(u8, version_slice) },
             status_code: parsed_status,
-            reason: try allocator.dupe(u8, reason_slice),
+            reason: try unsafe { allocator.dupe(u8, reason_slice) },
             headers: headers,
             body_bytes: decoded_body,
             default_charset: default_charset,

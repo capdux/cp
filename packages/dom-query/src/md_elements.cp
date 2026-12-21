@@ -2,6 +2,8 @@
 // and semantic HTML elements (<dl>/<dt>/<dd>, <figure>/<figcaption>, <details>/<summary>, <kbd>, <mark>).
 // Mirrors crates.io/dom_query serializing/md/{lines,elements/{table,link,list,code,emphasis}}.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isHtmlWhitespace, trimHtmlWhitespace } from "./entities.cp";
 import { collapseInlineWhitespace, formatMdUrl } from "./md_config.cp";
 
@@ -23,48 +25,46 @@ pub enum TableAlignment: u8 {
 
     pub fn separatorCell(width: usize, alloc: std.mem.Allocator): ![]u8 {
         const w = if (width < 3) 3 else width;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         switch (_) {
             TableAlignment.Default => {
                 let i: usize = 0;
-                while (i < w) { try out.append(alloc, '-'); i += 1; }
+                while (i < w) { try out.appendByte('-'); i += 1; }
             },
             TableAlignment.Left => {
-                try out.append(alloc, ':');
+                try out.appendByte(':');
                 let i: usize = 1;
-                while (i < w) { try out.append(alloc, '-'); i += 1; }
+                while (i < w) { try out.appendByte('-'); i += 1; }
             },
             TableAlignment.Right => {
                 let i: usize = 1;
-                while (i < w) { try out.append(alloc, '-'); i += 1; }
-                try out.append(alloc, ':');
+                while (i < w) { try out.appendByte('-'); i += 1; }
+                try out.appendByte(':');
             },
             TableAlignment.Center => {
-                try out.append(alloc, ':');
+                try out.appendByte(':');
                 let i: usize = 2;
-                while (i < w) { try out.append(alloc, '-'); i += 1; }
-                try out.append(alloc, ':');
+                while (i < w) { try out.appendByte('-'); i += 1; }
+                try out.appendByte(':');
             },
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
 /// Escape pipes and newlines inside a GFM table cell.
 pub fn escapeTableCell(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     const collapsed = try collapseInlineWhitespace(alloc, trimHtmlWhitespace(raw));
-    defer alloc.free(collapsed);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    defer { unsafe { alloc.free(collapsed); } }
+    let out = OwnedBytes.init(alloc);
     for (c of collapsed) {
         if (c == '|') {
-            try out.appendSlice(alloc, "\\|");
+            try out.appendSlice("\\|");
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub struct MdTableRow {
@@ -75,7 +75,7 @@ pub struct MdTableRow {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (c of _.cells.items) alloc.free(c);
+        for (c of _.cells.items) unsafe { alloc.free(c); }
         _.cells.deinit(alloc);
     }
 }
@@ -122,10 +122,10 @@ pub struct MdTableBuilder {
     /// Render the table into aligned GFM Markdown syntax.
     pub fn render(alloc: std.mem.Allocator): ![]u8 {
         const cols = _.maxCols();
-        if (_.rows.items.len == 0 || cols == 0) return try alloc.dupe(u8, "");
+        if (_.rows.items.len == 0 || cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let widths = try alloc.alloc(usize, cols);
-        defer alloc.free(widths);
+        let widths = try unsafe { alloc.alloc(usize, cols) };
+        defer { unsafe { alloc.free(widths); } }
         @memset(widths, 3);
 
         for (r of _.rows.items) {
@@ -136,45 +136,44 @@ pub struct MdTableBuilder {
             }
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let ri: usize = 0;
         while (ri < _.rows.items.len) {
             const row = &_.rows.items[ri];
-            try out.append(alloc, '|');
+            try out.appendByte('|');
             let ci: usize = 0;
             while (ci < cols) {
                 const cell = if (ci < row.cells.items.len) row.cells.items[ci] else "";
-                try out.append(alloc, ' ');
-                try out.appendSlice(alloc, cell);
+                try out.appendByte(' ');
+                try out.appendSlice(cell);
                 let pad = if (widths[ci] > cell.len) widths[ci] - cell.len else 0;
                 while (pad > 0) {
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                     pad -= 1;
                 }
-                try out.appendSlice(alloc, " |");
+                try out.appendSlice(" |");
                 ci += 1;
             }
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
 
             if (ri == 0) {
-                try out.append(alloc, '|');
+                try out.appendByte('|');
                 let si: usize = 0;
                 while (si < cols) {
                     const al = if (si < _.alignments.items.len) _.alignments.items[si] else TableAlignment.Default;
                     const sep = try al.separatorCell(widths[si], alloc);
-                    defer alloc.free(sep);
-                    try out.append(alloc, ' ');
-                    try out.appendSlice(alloc, sep);
-                    try out.appendSlice(alloc, " |");
+                    defer { unsafe { alloc.free(sep); } }
+                    try out.appendByte(' ');
+                    try out.appendSlice(sep);
+                    try out.appendSlice(" |");
                     si += 1;
                 }
-                try out.append(alloc, '\n');
+                try out.appendByte('\n');
             }
             ri += 1;
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -185,8 +184,8 @@ pub struct MdRefLink {
     title: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.url.len > 0) alloc.free(_.url);
-        if (t := _.title) alloc.free(t);
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (t := _.title) unsafe { alloc.free(t); }
         _.url = "";
         _.title = null;
     }
@@ -208,12 +207,12 @@ pub struct MdLinkCollector {
 
     pub fn addLink(*_, raw_url: []const u8, title_opt: ([]const u8)?): !usize {
         const formatted = try formatMdUrl(_.alloc, raw_url);
-        errdefer _.alloc.free(formatted);
+        errdefer { unsafe { _.alloc.free(formatted); } }
 
         // Reuse existing reference ID if URL already recorded
         for (existing of _.links.items) {
             if (std.mem.eql(u8, existing.url, formatted)) {
-                _.alloc.free(formatted);
+                unsafe { _.alloc.free(formatted); }
                 return existing.id;
             }
         }
@@ -222,7 +221,7 @@ pub struct MdLinkCollector {
         let owned_title: ([]u8)? = null;
         if (t := title_opt) {
             const tr = trimHtmlWhitespace(t);
-            if (tr.len > 0) owned_title = try _.alloc.dupe(u8, tr);
+            if (tr.len > 0) owned_title = try unsafe { _.alloc.dupe(u8, tr) };
         }
         try _.links.append(_.alloc, MdRefLink {
             id: next_id,
@@ -233,12 +232,12 @@ pub struct MdLinkCollector {
     }
 
     pub fn renderFooter(alloc: std.mem.Allocator): ![]u8 {
-        if (_.links.items.len == 0) return try alloc.dupe(u8, "");
+        if (_.links.items.len == 0) return try unsafe { alloc.dupe(u8, "") };
         let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
         for (l of _.links.items) {
             const prefix = try std.fmt.allocPrint(alloc, "[{d}]: {s}", .{ l.id, l.url });
-            defer alloc.free(prefix);
+            defer { unsafe { alloc.free(prefix); } }
             try out.appendSlice(alloc, prefix);
             if (t := l.title) {
                 try out.appendSlice(alloc, " \"");

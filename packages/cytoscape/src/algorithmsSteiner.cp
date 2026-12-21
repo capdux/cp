@@ -2,6 +2,8 @@
 // Minimum Vertex Cover (2-Approx), Greedy Maximal Independent Set, Reverse Cuthill-McKee Bandwidth Reduction,
 // Metric Steiner Tree 2-Approximation, and 2-Opt Traveling Salesperson Heuristic
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, dist } from "./math.cp";
@@ -32,11 +34,10 @@ pub fn maximalIndependentSet(allocator: std.mem.Allocator, store: *const GraphSt
     let mis = Collection.empty();
     errdefer mis.deinit(allocator);
 
-    let ordered = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer ordered.deinit(allocator);
+    let ordered = ManagedVec<IndexedKey>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try ordered.append(allocator, IndexedKey{
+            try ordered.push(IndexedKey{
                 index: idx,
                 key: @as(f64, @floatFromInt(store.nodeDegree(idx, false))),
             });
@@ -44,8 +45,8 @@ pub fn maximalIndependentSet(allocator: std.mem.Allocator, store: *const GraphSt
     }
     sortIndexedKeysAsc(ordered.items);
 
-    let blocked = try allocator.alloc(bool, n);
-    defer allocator.free(blocked);
+    let blocked = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(blocked); } }
     @memset(blocked, false);
 
     for (item of ordered.items) {
@@ -69,8 +70,8 @@ pub fn reverseCuthillMcKee(allocator: std.mem.Allocator, store: *const GraphStor
     let order = std.ArrayListUnmanaged(usize).empty;
     errdefer order.deinit(allocator);
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
     let nodes = std.ArrayListUnmanaged(IndexedKey).empty;
@@ -161,11 +162,10 @@ pub fn steinerTreeApprox(
     let res = SteinerTreeResult{};
     errdefer res.deinit(allocator);
 
-    let termList = std.ArrayListUnmanaged(usize).empty;
-    defer termList.deinit(allocator);
+    let termList = ManagedVec<usize>.init(allocator);
     for (idx of terminals.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode() && scope.contains(idx)) {
-            try termList.append(allocator, idx);
+            try termList.push(idx);
         }
     }
     const k = termList.items.len;
@@ -178,8 +178,7 @@ pub fn steinerTreeApprox(
     let fw = try floydWarshall(allocator, store, scope, FloydWarshallOptions{ directed: false });
     defer fw.deinit(allocator);
 
-    let mEdges = std.ArrayListUnmanaged(MetricEdge).empty;
-    defer mEdges.deinit(allocator);
+    let mEdges = ManagedVec<MetricEdge>.init(allocator);
 
     let i: usize = 0;
     while (i < k) {
@@ -187,7 +186,7 @@ pub fn steinerTreeApprox(
         while (j < k) {
             const d = fw.distance(termList.items[i], termList.items[j]);
             if (!std.math.isInf(d)) {
-                try mEdges.append(allocator, MetricEdge{ a: i, b: j, w: d });
+                try mEdges.push(MetricEdge{ a: i, b: j, w: d });
             }
             j += 1;
         }

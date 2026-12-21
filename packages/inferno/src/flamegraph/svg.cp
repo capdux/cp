@@ -3,6 +3,8 @@
 // mirroring `inferno::flamegraph::svg`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { escapeXmlText, escapeXmlAttr } from "cap:xml";
 
 pub const XPAD: usize = 10;
@@ -153,8 +155,8 @@ pub fn enquote(alloc: std.mem.Allocator, quote: u8, s: []const u8): ([]u8)! {
 /// Append XML-escaped text content to `out`.
 pub fn appendEscapedText(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), text: []const u8)! {
     const cap_needed = text.len * 6 + 16;
-    const tmp = try alloc.alloc(u8, cap_needed);
-    defer alloc.free(tmp);
+    const tmp = try unsafe { alloc.alloc(u8, cap_needed) };
+    defer { unsafe { alloc.free(tmp); } }
     const escaped = escapeXmlText(text, tmp) orelse text;
     try out.appendSlice(alloc, escaped);
 }
@@ -162,8 +164,8 @@ pub fn appendEscapedText(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(
 /// Append XML-escaped attribute value to `out`.
 pub fn appendEscapedAttr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: []const u8)! {
     const cap_needed = val.len * 6 + 16;
-    const tmp = try alloc.alloc(u8, cap_needed);
-    defer alloc.free(tmp);
+    const tmp = try unsafe { alloc.alloc(u8, cap_needed) };
+    defer { unsafe { alloc.free(tmp); } }
     const escaped = escapeXmlAttr(val, tmp) orelse val;
     try out.appendSlice(alloc, escaped);
 }
@@ -292,7 +294,7 @@ pub fn writeHeader(svg: *SvgWriter, imageheight: usize, cfg: SvgRenderConfig)! {
     try svg.writeComment("Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples.");
 
     const notes_comment = try std.fmt.allocPrint(svg.alloc, "NOTES: {s}", .{cfg.notes});
-    defer svg.alloc.free(notes_comment);
+    defer { unsafe { svg.alloc.free(notes_comment); } }
     try svg.writeComment(notes_comment);
 }
 
@@ -312,13 +314,12 @@ pub fn writeStr(
         (std.fmt.bufPrint(&x_buf, "{d:.4}%", .{x.pct}) catch unreachable);
     const y_str = std.fmt.bufPrint(&y_buf, "{d:.2}", .{y}) catch unreachable;
 
-    let attrs: std.ArrayListUnmanaged(SvgAttr) = .empty;
-    defer attrs.deinit(svg.alloc);
+    let attrs = ManagedVec<SvgAttr>.init(svg.alloc);
     for (e of extra) {
-        try attrs.append(svg.alloc, e);
+        try attrs.push(e);
     }
-    try attrs.append(svg.alloc, SvgAttr { key: "x", value: x_str });
-    try attrs.append(svg.alloc, SvgAttr { key: "y", value: y_str });
+    try attrs.push(SvgAttr { key: "x", value: x_str });
+    try attrs.push(SvgAttr { key: "y", value: y_str });
 
     try svg.writeStartTag("text", attrs.items);
     try svg.writeText(text);
@@ -355,10 +356,10 @@ pub fn writePrelude(svg: *SvgWriter, style: StyleOptions, cfg: SvgRenderConfig)!
     try svg.writeStartTag("style", &style_attrs);
 
     const font_owned = if (isGenericFontFamily(cfg.font_type))
-        try svg.alloc.dupe(u8, cfg.font_type)
+        try unsafe { svg.alloc.dupe(u8, cfg.font_type) }
     else
         try enquote(svg.alloc, '"', cfg.font_type);
-    defer svg.alloc.free(font_owned);
+    defer { unsafe { svg.alloc.free(font_owned); } }
 
     const titlesize = cfg.font_size + 5;
     const css_header = try std.fmt.allocPrint(
@@ -366,7 +367,7 @@ pub fn writePrelude(svg: *SvgWriter, style: StyleOptions, cfg: SvgRenderConfig)!
         "\ntext {{ font-family:{s}; font-size:{d}px }}\n#title {{ text-anchor:middle; font-size:{d}px; }}\n",
         .{ font_owned, cfg.font_size, titlesize },
     );
-    defer svg.alloc.free(css_header);
+    defer { unsafe { svg.alloc.free(css_header); } }
     try svg.writeRaw(css_header);
 
     if (sc := style.strokecolor) {
@@ -375,7 +376,7 @@ pub fn writePrelude(svg: *SvgWriter, style: StyleOptions, cfg: SvgRenderConfig)!
             "#frames > g > rect {{ stroke:{s}; stroke-width:1; }}\n",
             .{sc},
         );
-        defer svg.alloc.free(stroke_css);
+        defer { unsafe { svg.alloc.free(stroke_css); } }
         try svg.writeRaw(stroke_css);
     }
     try svg.writeRaw(FLAMEGRAPH_CSS);
@@ -386,7 +387,7 @@ pub fn writePrelude(svg: *SvgWriter, style: StyleOptions, cfg: SvgRenderConfig)!
     try svg.writeStartTag("script", &script_attrs);
 
     const nametype_q = try enquote(svg.alloc, '\'', cfg.name_type);
-    defer svg.alloc.free(nametype_q);
+    defer { unsafe { svg.alloc.free(nametype_q); } }
 
     const inverted_str: []const u8 = if (cfg.direction == Direction.Inverted) "true" else "false";
     const fluid_str: []const u8 = if (cfg.image_width == null) "true" else "false";
@@ -406,7 +407,7 @@ pub fn writePrelude(svg: *SvgWriter, style: StyleOptions, cfg: SvgRenderConfig)!
             trunc_right_str,
         },
     );
-    defer svg.alloc.free(js_vars);
+    defer { unsafe { svg.alloc.free(js_vars); } }
     try svg.writeCData(js_vars);
 
     if (!cfg.no_javascript) {

@@ -1,3 +1,4 @@
+import { OwnedBytes, ManagedVec } from "cap:col";
 // goblin/src/elf/builder.cp — ELF32/ELF64 Binary Builder, Inspection Formatters, and elf32/elf64 Helpers
 
 import { GoblinError } from "../error.cp";
@@ -141,36 +142,33 @@ pub struct ElfBuilder {
         const shdr_sz = SectionHeader.size(_.ctx);
 
         // Build .shstrtab bytes
-        let shstrtab = std.ArrayListUnmanaged(u8).empty;
-        defer shstrtab.deinit(allocator);
-        shstrtab.append(allocator, 0) catch return GoblinError.OutOfMemory;
+        let shstrtab = OwnedBytes.init(allocator);
+        shstrtab.appendByte(0) catch return GoblinError.OutOfMemory;
 
-        let name_offsets = std.ArrayListUnmanaged(usize).empty;
-        defer name_offsets.deinit(allocator);
+        let name_offsets = ManagedVec<usize>.init(allocator);
 
         let i: usize = 0;
         while (i < _.sections.items.len) {
             const off = shstrtab.items.len;
-            name_offsets.append(allocator, off) catch return GoblinError.OutOfMemory;
-            shstrtab.appendSlice(allocator, _.sections.items[i].name) catch return GoblinError.OutOfMemory;
-            shstrtab.append(allocator, 0) catch return GoblinError.OutOfMemory;
+            name_offsets.push(off) catch return GoblinError.OutOfMemory;
+            shstrtab.appendSlice(_.sections.items[i].name) catch return GoblinError.OutOfMemory;
+            shstrtab.appendByte(0) catch return GoblinError.OutOfMemory;
             i += 1;
         }
         const shstrtab_name_off = shstrtab.items.len;
-        shstrtab.appendSlice(allocator, ".shstrtab") catch return GoblinError.OutOfMemory;
-        shstrtab.append(allocator, 0) catch return GoblinError.OutOfMemory;
+        shstrtab.appendSlice(".shstrtab") catch return GoblinError.OutOfMemory;
+        shstrtab.appendByte(0) catch return GoblinError.OutOfMemory;
 
         // Layout: [Ehdr] [Phdrs...] [Section data...] [.shstrtab] [Shdrs...]
         let cur: usize = ehdr_sz;
         const phoff: usize = if (_.phdrs.items.len > 0) cur else 0;
         cur += _.phdrs.items.len * phdr_sz;
 
-        let sec_offsets = std.ArrayListUnmanaged(usize).empty;
-        defer sec_offsets.deinit(allocator);
+        let sec_offsets = ManagedVec<usize>.init(allocator);
 
         let s: usize = 0;
         while (s < _.sections.items.len) {
-            sec_offsets.append(allocator, cur) catch return GoblinError.OutOfMemory;
+            sec_offsets.push(cur) catch return GoblinError.OutOfMemory;
             cur += _.sections.items[s].data.len;
             s += 1;
         }
@@ -188,7 +186,7 @@ pub struct ElfBuilder {
         const shstrndx = total_shnum - 1;
         const total_size = shoff + total_shnum * shdr_sz;
 
-        const out = allocator.alloc(u8, total_size) catch return GoblinError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, total_size) } catch return GoblinError.OutOfMemory;
         @memset(out, 0);
 
         let hdr = Header.init(_.ctx);

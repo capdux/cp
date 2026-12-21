@@ -410,7 +410,7 @@ pub struct DirEntry {
     ino: u64;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 
     pub fn fileName(): []const u8 {
@@ -450,7 +450,7 @@ pub struct ReadDir {
     }
 
     pub fn append(*_, name: []const u8, file_type: FileType, ino: u64): void! {
-        const dup = try _.allocator.dupe(u8, name);
+        const dup = try unsafe { _.allocator.dupe(u8, name) };
         try _.entries.append(_.allocator, .{
             .name = dup,
             .file_type = file_type,

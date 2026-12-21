@@ -202,10 +202,10 @@ pub struct OtelProfile {
             duration_nano: 0,
             period_type: null,
             period: 0,
-            profile_id: try alloc.dupe(u8, ""),
+            profile_id: try unsafe { alloc.dupe(u8, "") },
             dropped_attributes_count: 0,
-            original_payload_format: try alloc.dupe(u8, ""),
-            original_payload: try alloc.dupe(u8, ""),
+            original_payload_format: try unsafe { alloc.dupe(u8, "") },
+            original_payload: try unsafe { alloc.dupe(u8, "") },
             attribute_indices: std.ArrayListUnmanaged(i64).empty,
         };
     }
@@ -213,9 +213,9 @@ pub struct OtelProfile {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (i of 0.._.samples.items.len) _.samples.items[i].deinit(alloc);
         _.samples.deinit(alloc);
-        alloc.free(_.profile_id);
-        alloc.free(_.original_payload_format);
-        alloc.free(_.original_payload);
+        unsafe { alloc.free(_.profile_id); }
+        unsafe { alloc.free(_.original_payload_format); }
+        unsafe { alloc.free(_.original_payload); }
         _.attribute_indices.deinit(alloc);
     }
 
@@ -285,17 +285,17 @@ pub struct OtelProfile {
             } else if (span.field == 6 && span.wire_type == K_TYPE_VARINT) {
                 p.period = try decodeVarintI64(buf, span.start, span.end);
             } else if (span.field == 7 && span.wire_type == K_TYPE_LENGTH_DELIM) {
-                alloc.free(p.profile_id);
-                p.profile_id = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(p.profile_id); }
+                p.profile_id = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 8 && span.wire_type == K_TYPE_VARINT) {
                 const dv = try decodeVarintU64(buf, span.start, span.end);
                 p.dropped_attributes_count = dv.value;
             } else if (span.field == 9 && span.wire_type == K_TYPE_LENGTH_DELIM) {
-                alloc.free(p.original_payload_format);
-                p.original_payload_format = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(p.original_payload_format); }
+                p.original_payload_format = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 10 && span.wire_type == K_TYPE_LENGTH_DELIM) {
-                alloc.free(p.original_payload);
-                p.original_payload = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(p.original_payload); }
+                p.original_payload = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 11) {
                 if (span.wire_type == K_TYPE_LENGTH_DELIM) {
                     try decodePackedI64(alloc, buf, span.start, span.end, &p.attribute_indices);
@@ -318,7 +318,7 @@ pub struct ScopeProfiles {
         return ScopeProfiles {
             scope: null,
             profiles: std.ArrayListUnmanaged(OtelProfile).empty,
-            schema_url: try alloc.dupe(u8, ""),
+            schema_url: try unsafe { alloc.dupe(u8, "") },
         };
     }
 
@@ -326,7 +326,7 @@ pub struct ScopeProfiles {
         if (_.scope != null) _.scope.?.deinit(alloc);
         for (i of 0.._.profiles.items.len) _.profiles.items[i].deinit(alloc);
         _.profiles.deinit(alloc);
-        alloc.free(_.schema_url);
+        unsafe { alloc.free(_.schema_url); }
     }
 
     pub fn measure(ctx: *EncodeContext): !usize {
@@ -375,8 +375,8 @@ pub struct ScopeProfiles {
             } else if (span.field == 2) {
                 try sp.profiles.append(alloc, try OtelProfile.decode(alloc, buf, span.start, span.end));
             } else if (span.field == 3) {
-                alloc.free(sp.schema_url);
-                sp.schema_url = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(sp.schema_url); }
+                sp.schema_url = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             }
         }
         return sp;
@@ -393,7 +393,7 @@ pub struct ResourceProfiles {
         return ResourceProfiles {
             resource: null,
             scope_profiles: std.ArrayListUnmanaged(ScopeProfiles).empty,
-            schema_url: try alloc.dupe(u8, ""),
+            schema_url: try unsafe { alloc.dupe(u8, "") },
         };
     }
 
@@ -401,7 +401,7 @@ pub struct ResourceProfiles {
         if (_.resource != null) _.resource.?.deinit(alloc);
         for (i of 0.._.scope_profiles.items.len) _.scope_profiles.items[i].deinit(alloc);
         _.scope_profiles.deinit(alloc);
-        alloc.free(_.schema_url);
+        unsafe { alloc.free(_.schema_url); }
     }
 
     pub fn measure(ctx: *EncodeContext): !usize {
@@ -450,8 +450,8 @@ pub struct ResourceProfiles {
             } else if (span.field == 2) {
                 try rp.scope_profiles.append(alloc, try ScopeProfiles.decode(alloc, buf, span.start, span.end));
             } else if (span.field == 3) {
-                alloc.free(rp.schema_url);
-                rp.schema_url = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(rp.schema_url); }
+                rp.schema_url = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             }
         }
         return rp;
@@ -498,8 +498,8 @@ pub struct ProfilesData {
             total += measureTag(2) + varintLengthU64(@intCast(sub)) + sub;
         }
 
-        let buf = try alloc.alloc(u8, total);
-        errdefer alloc.free(buf);
+        let buf = try unsafe { alloc.alloc(u8, total) };
+        errdefer { unsafe { alloc.free(buf); } }
         ctx.resetCursor();
 
         let pos: usize = 0;
@@ -540,12 +540,12 @@ pub struct ExportProfilesPartialSuccess {
     pub static fn init(alloc: std.mem.Allocator, rejected: i64, msg: []const u8): !ExportProfilesPartialSuccess {
         return ExportProfilesPartialSuccess {
             rejected_profiles: rejected,
-            error_message: try alloc.dupe(u8, msg),
+            error_message: try unsafe { alloc.dupe(u8, msg) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.error_message);
+        unsafe { alloc.free(_.error_message); }
     }
 
     pub fn measure(): usize {
@@ -566,8 +566,8 @@ pub struct ExportProfilesPartialSuccess {
             if (span.field == 1 && span.wire_type == K_TYPE_VARINT) {
                 ps.rejected_profiles = try decodeVarintI64(buf, span.start, span.end);
             } else if (span.field == 2 && span.wire_type == K_TYPE_LENGTH_DELIM) {
-                alloc.free(ps.error_message);
-                ps.error_message = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(ps.error_message); }
+                ps.error_message = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             }
         }
         return ps;
@@ -591,7 +591,7 @@ pub struct ExportProfilesServiceResponse {
         defer ctx.deinit();
         let total: usize = 0;
         if (ps := _.partial_success) total += try measureSubmessage(1, ps.measure(), &ctx);
-        let buf = try alloc.alloc(u8, total);
+        let buf = try unsafe { alloc.alloc(u8, total) };
         ctx.resetCursor();
         let pos: usize = 0;
         if (ps := _.partial_success) {

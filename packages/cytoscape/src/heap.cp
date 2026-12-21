@@ -227,11 +227,11 @@ pub struct IndexedMinHeap {
     pub capacity: usize,
 
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): !IndexedMinHeap {
-        const heap = try allocator.alloc(usize, capacity);
-        errdefer allocator.free(heap);
-        const pos = try allocator.alloc(usize, capacity);
-        errdefer allocator.free(pos);
-        const keys = try allocator.alloc(f64, capacity);
+        const heap = try unsafe { allocator.alloc(usize, capacity) };
+        errdefer { unsafe { allocator.free(heap); } }
+        const pos = try unsafe { allocator.alloc(usize, capacity) };
+        errdefer { unsafe { allocator.free(pos); } }
+        const keys = try unsafe { allocator.alloc(f64, capacity) };
         @memset(pos, INVALID_HEAP_POS);
         @memset(keys, std.math.inf(f64));
         return IndexedMinHeap{
@@ -244,9 +244,9 @@ pub struct IndexedMinHeap {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.heap);
-        allocator.free(_.pos);
-        allocator.free(_.keys);
+        unsafe { allocator.free(_.heap); }
+        unsafe { allocator.free(_.pos); }
+        unsafe { allocator.free(_.keys); }
     }
 
     pub fn isEmpty(): bool {

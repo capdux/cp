@@ -88,7 +88,7 @@ pub struct MenuNode {
         return MenuNode {
             id: mid,
             kind: MenuItemKind.Normal,
-            text: try allocator.dupe(u8, text),
+            text: try unsafe { allocator.dupe(u8, text) },
             enabled: enabled,
             checked: false,
             accelerator: accel,
@@ -161,7 +161,7 @@ pub struct MenuNode {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.id.deinit(allocator);
-        allocator.free(_.text);
+        unsafe { allocator.free(_.text); }
         if (_.rgba_icon != null) _.rgba_icon.?.deinit(allocator);
         if (_.about_metadata != null) _.about_metadata.?.deinit(allocator);
         for (*ch of _.children.items) ch.deinit(allocator);
@@ -184,8 +184,8 @@ pub struct MenuNode {
     }
 
     pub fn setText(*_, allocator: std.mem.Allocator, text: []const u8): !void {
-        const dup = try allocator.dupe(u8, text);
-        allocator.free(_.text);
+        const dup = try unsafe { allocator.dupe(u8, text) };
+        unsafe { allocator.free(_.text); }
         _.text = dup;
     }
 
@@ -315,8 +315,8 @@ pub struct SnapshotEntry {
     pub depth: u32,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.id);
-        allocator.free(_.text);
+        unsafe { allocator.free(_.id); }
+        unsafe { allocator.free(_.text); }
     }
 }
 
@@ -352,9 +352,9 @@ fn captureRecursive(
     out: *std.ArrayList(SnapshotEntry),
 ): !void {
     try out.append(allocator, SnapshotEntry {
-        id: try allocator.dupe(u8, node.id.asStr()),
+        id: try unsafe { allocator.dupe(u8, node.id.asStr()) },
         kind: node.kind,
-        text: try allocator.dupe(u8, node.text),
+        text: try unsafe { allocator.dupe(u8, node.text) },
         enabled: node.enabled,
         checked: node.checked,
         depth: depth,

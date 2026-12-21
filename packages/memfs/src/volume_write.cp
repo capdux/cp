@@ -3,6 +3,8 @@
 // Migrated from @jsonjoy.com/fs-node/lib/volume.js & cp.js
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import {
     S_IFMT,
     S_IFREG,
@@ -166,7 +168,7 @@ pub fn sbWriteFileSync(
         * = try sbWriteSync(sb, fd, data, 0, data.len, null);
     } else {
         const decoded = try decodeBytes(sb.alloc, data, opts.encoding);
-        defer sb.alloc.free(decoded);
+        defer { unsafe { sb.alloc.free(decoded); } }
         * = try sbWriteSync(sb, fd, decoded, 0, decoded.len, null);
     }
 }
@@ -213,7 +215,7 @@ pub fn sbMkdirSync(sb: *Superblock, path: []const u8, opts: MkdirOptions): (([]u
 
     // Recursive mkdir: walk each step from root
     const abs_path = try resolvePath(sb.alloc, sb.cwd, path);
-    defer sb.alloc.free(abs_path);
+    defer { unsafe { sb.alloc.free(abs_path); } }
 
     let steps = try splitSteps(sb.alloc, abs_path);
     defer steps.deinit(sb.alloc);
@@ -222,7 +224,7 @@ pub fn sbMkdirSync(sb: *Superblock, path: []const u8, opts: MkdirOptions): (([]u
     let first_created: ([]u8)? = null;
     errdefer {
         if (fc := first_created) {
-            sb.alloc.free(fc);
+            unsafe { sb.alloc.free(fc); }
         }
     }
 
@@ -244,7 +246,7 @@ pub fn sbMkdirSync(sb: *Superblock, path: []const u8, opts: MkdirOptions): (([]u
                 return sb.recordError(ErrorCode.ENOENT, "mkdir", path, "");
             if (ex_node.isSymlink()) {
                 const sub_abs = try ex_link.getPath(sb.alloc);
-                defer sb.alloc.free(sub_abs);
+                defer { unsafe { sb.alloc.free(sub_abs); } }
                 const resolved_id = try sb.resolveLinkId(sub_abs, true, "mkdir");
                 const rn = sb.inodes.getPtr(sb.links.getPtr(resolved_id).?.node_ino).?;
                 if (!rn.isDirectory()) {
@@ -362,11 +364,11 @@ pub fn sbRenameSync(sb: *Superblock, old_path: []const u8, new_path: []const u8)
 
     // Prevent moving a directory into a subdirectory of itself
     const src_abs = try sb.links.getPtr(src_id).?.getPath(sb.alloc);
-    defer sb.alloc.free(src_abs);
+    defer { unsafe { sb.alloc.free(src_abs); } }
     const dst_parent_abs = try sb.links.getPtr(dst_pr.parent_link_id).?.getPath(sb.alloc);
-    defer sb.alloc.free(dst_parent_abs);
+    defer { unsafe { sb.alloc.free(dst_parent_abs); } }
     const dst_abs = try joinPaths(sb.alloc, dst_parent_abs, dst_pr.base_name);
-    defer sb.alloc.free(dst_abs);
+    defer { unsafe { sb.alloc.free(dst_abs); } }
 
     if (std.mem.eql(u8, src_abs, dst_abs)) {
         return; // No-op rename onto self
@@ -400,8 +402,8 @@ pub fn sbRenameSync(sb: *Superblock, old_path: []const u8, new_path: []const u8)
     // Detach src_id from its old parent (without deleting the Link or decrementing target nlink)
     const now = sb.nowMs();
     const old_parent_id = sb.links.getPtr(src_id).?.parent_id.?;
-    const old_name_copy = try sb.alloc.dupe(u8, sb.links.getPtr(src_id).?.name);
-    defer sb.alloc.free(old_name_copy);
+    const old_name_copy = try unsafe { sb.alloc.dupe(u8, sb.links.getPtr(src_id).?.name) };
+    defer { unsafe { sb.alloc.free(old_name_copy); } }
 
     if (old_parent := sb.links.getPtr(old_parent_id)) {
         * = old_parent.removeChild(sb.alloc, old_name_copy);
@@ -412,16 +414,16 @@ pub fn sbRenameSync(sb: *Superblock, old_path: []const u8, new_path: []const u8)
     }
 
     // Copy new parent steps before mutating src link
-    let dst_parent_steps = std.ArrayListUnmanaged([]u8).empty;
+    let dst_parent_steps = ManagedVec<[]u8>.init(sb.alloc);
     defer {
         for (i of 0..dst_parent_steps.items.len) {
-            sb.alloc.free(dst_parent_steps.items[i]);
+            unsafe { sb.alloc.free(dst_parent_steps.items[i]); }
         }
-        dst_parent_steps.deinit(sb.alloc);
+        dst_parent_steps.deinit();
     }
     if (dp := sb.links.getPtr(dst_pr.parent_link_id)) {
         for (i of 0..dp.steps.items.len) {
-            try dst_parent_steps.append(sb.alloc, try sb.alloc.dupe(u8, dp.steps.items[i]));
+            try dst_parent_steps.push(try unsafe { sb.alloc.dupe(u8, dp.steps.items[i]) });
         }
     }
 
@@ -454,8 +456,8 @@ pub fn sbCopyFileSync(sb: *Superblock, src: []const u8, dest: []const u8, copy_f
         return sb.recordError(ErrorCode.EISDIR, "copyfile", src, dest);
     }
 
-    const src_data = try sb.alloc.dupe(u8, src_node.viewBytes());
-    defer sb.alloc.free(src_data);
+    const src_data = try unsafe { sb.alloc.dupe(u8, src_node.viewBytes()) };
+    defer { unsafe { sb.alloc.free(src_data); } }
     const src_mode = src_node.getPerm();
 
     const excl = (copy_flags & COPYFILE_EXCL) != 0;
@@ -474,9 +476,9 @@ pub fn sbCopyFileSync(sb: *Superblock, src: []const u8, dest: []const u8, copy_f
 /// Recursive copy (`cpSync`) supporting files, directories, and symbolic links
 pub fn sbCpSync(sb: *Superblock, src: []const u8, dest: []const u8, opts: CpOptions): void! {
     const src_abs = try resolvePath(sb.alloc, sb.cwd, src);
-    defer sb.alloc.free(src_abs);
+    defer { unsafe { sb.alloc.free(src_abs); } }
     const dest_abs = try resolvePath(sb.alloc, sb.cwd, dest);
-    defer sb.alloc.free(dest_abs);
+    defer { unsafe { sb.alloc.free(dest_abs); } }
 
     if (std.mem.eql(u8, src_abs, dest_abs)) {
         return sb.recordError(ErrorCode.ERR_FS_CP_EINVAL, "cp", src, dest);
@@ -526,8 +528,8 @@ fn cpNodeRecursive(
     }
 
     if (is_lnk) {
-        const target_copy = try sb.alloc.dupe(u8, src_node.getSymlink() ?? "");
-        defer sb.alloc.free(target_copy);
+        const target_copy = try unsafe { sb.alloc.dupe(u8, src_node.getSymlink() ?? "") };
+        defer { unsafe { sb.alloc.free(target_copy); } }
         if (dst_id := dst_existing) {
             try sb.detachAndDeleteLink(dst_id);
         }
@@ -540,8 +542,8 @@ fn cpNodeRecursive(
     }
 
     if (!is_dir) {
-        const data_copy = try sb.alloc.dupe(u8, src_node.viewBytes());
-        defer sb.alloc.free(data_copy);
+        const data_copy = try unsafe { sb.alloc.dupe(u8, src_node.viewBytes()) };
+        defer { unsafe { sb.alloc.free(data_copy); } }
         const src_perm = src_node.getPerm();
         const src_atime = src_node.atime_ms;
         const src_mtime = src_node.mtime_ms;
@@ -574,7 +576,7 @@ fn cpNodeRecursive(
     let child_names = try src_link.collectSortedChildNames(sb.alloc);
     defer {
         for (i of 0..child_names.items.len) {
-            sb.alloc.free(child_names.items[i]);
+            unsafe { sb.alloc.free(child_names.items[i]); }
         }
         child_names.deinit(sb.alloc);
     }
@@ -584,7 +586,7 @@ fn cpNodeRecursive(
         const child_id_opt = if (sl := sb.links.getPtr(src_link_id)) sl.getChildId(cname) else null;
         const cid = child_id_opt ?? continue;
         const child_dest = try joinPaths(sb.alloc, dest_abs, cname);
-        defer sb.alloc.free(child_dest);
+        defer { unsafe { sb.alloc.free(child_dest); } }
         try cpNodeRecursive(sb, cid, child_dest, opts);
     }
 }
@@ -599,19 +601,18 @@ pub fn sbMkdtempSync(sb: *Superblock, prefix: []const u8): ([]u8)! {
     let attempt: u64 = 0;
     while (attempt < 1000) {
         let seed: u64 = @as(u64, @bitCast(sb.nowMs())) ^ (sb.next_ino *% 2654435761) ^ (attempt *% 40503);
-        let candidate = std.ArrayListUnmanaged(u8).empty;
-        errdefer candidate.deinit(sb.alloc);
-        try candidate.appendSlice(sb.alloc, prefix);
+        let candidate = OwnedBytes.init(sb.alloc);
+        try candidate.appendSlice(prefix);
         for (_k of 0..6) {
             seed = seed *% 6364136223846793005 +% 1442695040888963407;
             const idx: usize = @intCast((seed >> 33) % chars.len);
-            try candidate.append(sb.alloc, chars[idx]);
+            try candidate.appendByte(chars[idx]);
         }
-        const cand_slice = try candidate.toOwnedSlice(sb.alloc);
+        const cand_slice = try candidate.toOwnedSlice();
         const mk_ok: bool = blk: {
             * = sbMkdirSync(sb, cand_slice, MkdirOptions{ .recursive = false, .mode = 0o700 }) catch (e) {
                 if (e != @as(anyerror, FsError.EEXIST)) {
-                    sb.alloc.free(cand_slice);
+                    unsafe { sb.alloc.free(cand_slice); }
                     return e;
                 }
                 break :blk false;
@@ -621,7 +622,7 @@ pub fn sbMkdtempSync(sb: *Superblock, prefix: []const u8): ([]u8)! {
         if (mk_ok) {
             return cand_slice;
         }
-        sb.alloc.free(cand_slice);
+        unsafe { sb.alloc.free(cand_slice); }
         attempt += 1;
     }
     return sb.recordError(ErrorCode.EEXIST, "mkdtemp", prefix, "");

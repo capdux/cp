@@ -25,7 +25,7 @@ pub fn validLabelKeyChar(c: u8): bool {
 
 /// Sanitize a metric name to conform to Prometheus `[a-zA-Z_:][a-zA-Z0-9_:]*`.
 pub fn sanitizeMetricName(alloc: std.mem.Allocator, name: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, name.len)?;
+    let out = unsafe { alloc.alloc(u8, name.len) }?;
     let i: usize = 0;
     while (i < name.len) {
         const c = name[i];
@@ -38,7 +38,7 @@ pub fn sanitizeMetricName(alloc: std.mem.Allocator, name: []const u8): ![]u8 {
 
 /// Sanitize a label key to conform to Prometheus `[a-zA-Z_][a-zA-Z0-9_]*`.
 pub fn sanitizeLabelKey(alloc: std.mem.Allocator, key: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, key.len)?;
+    let out = unsafe { alloc.alloc(u8, key.len) }?;
     let i: usize = 0;
     while (i < key.len) {
         const c = key[i];
@@ -104,8 +104,8 @@ pub fn appendMetricName(
                 if (std.mem.endsWith(u8, cur, ks)) {
                     const base_len = cur.len - ks.len;
                     if (!std.mem.endsWith(u8, cur[0..base_len], unit_str)) {
-                        const tail = alloc.dupe(u8, ks)?;
-                        defer alloc.free(tail);
+                        const tail = unsafe { alloc.dupe(u8, ks) }?;
+                        defer { unsafe { alloc.free(tail); } }
                         buf.shrinkRetainingCapacity(start_len + base_len);
                         buf.append(alloc, '_')?;
                         buf.appendSlice(alloc, unit_str)?;
@@ -147,7 +147,7 @@ pub fn writeHelpLine(
     appendMetricName(alloc, buf, name, unit, suffix)?;
     buf.append(alloc, ' ')?;
     const clean = sanitizeDescription(alloc, desc)?;
-    defer alloc.free(clean);
+    defer { unsafe { alloc.free(clean); } }
     buf.appendSlice(alloc, clean)?;
     buf.append(alloc, '\n')?;
 }
@@ -170,9 +170,9 @@ pub fn writeTypeLine(
 
 /// Format an `f64` value according to Prometheus text exposition rules (`+Inf`, `-Inf`, `NaN`).
 pub fn formatPrometheusFloat(alloc: std.mem.Allocator, val: f64): ![]u8 {
-    if (std.math.isNan(val)) return alloc.dupe(u8, "NaN");
-    if (std.math.isPositiveInf(val)) return alloc.dupe(u8, "+Inf");
-    if (std.math.isNegativeInf(val)) return alloc.dupe(u8, "-Inf");
+    if (std.math.isNan(val)) return unsafe { alloc.dupe(u8, "NaN") };
+    if (std.math.isPositiveInf(val)) return unsafe { alloc.dupe(u8, "+Inf") };
+    if (std.math.isNegativeInf(val)) return unsafe { alloc.dupe(u8, "-Inf") };
     return std.fmt.allocPrint(alloc, "{d}", .{val});
 }
 
@@ -192,9 +192,9 @@ fn appendLabelBlock(
         if (!first) buf.append(alloc, ',')?;
         first = false;
         const sk = sanitizeLabelKey(alloc, l.key)?;
-        defer alloc.free(sk);
+        defer { unsafe { alloc.free(sk); } }
         const sv = sanitizeLabelValue(alloc, l.value)?;
-        defer alloc.free(sv);
+        defer { unsafe { alloc.free(sv); } }
         buf.appendSlice(alloc, sk)?;
         buf.appendSlice(alloc, "=\"")?;
         buf.appendSlice(alloc, sv)?;
@@ -225,7 +225,7 @@ pub fn writeMetricLineU64(
     appendMetricName(alloc, buf, name, unit, suffix)?;
     appendLabelBlock(alloc, buf, labels, extra_key, extra_val)?;
     const vstr = std.fmt.allocPrint(alloc, " {d}\n", .{value})?;
-    defer alloc.free(vstr);
+    defer { unsafe { alloc.free(vstr); } }
     buf.appendSlice(alloc, vstr)?;
 }
 
@@ -244,7 +244,7 @@ pub fn writeMetricLineF64(
     appendMetricName(alloc, buf, name, unit, suffix)?;
     appendLabelBlock(alloc, buf, labels, extra_key, extra_val)?;
     const fstr = formatPrometheusFloat(alloc, value)?;
-    defer alloc.free(fstr);
+    defer { unsafe { alloc.free(fstr); } }
     buf.append(alloc, ' ')?;
     buf.appendSlice(alloc, fstr)?;
     buf.append(alloc, '\n')?;

@@ -1,5 +1,7 @@
 // Source: npm/tsconfck@3.1.6 (https://github.com/dominikg/tsconfck, MIT) | Upstream LOC: 1599 -> CP LOC: 1364 (85.3%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { exists, isDirectory, readFileSync } from "cap:fs";
 import { isAbsolutePosix, joinPosix } from "cap:path";
 import { JSON, JsonValue, JsonField } from "cap:json";
@@ -77,14 +79,14 @@ pub struct TSConfckCache {
     pub fn clear(*_, allocator: std.mem.Allocator) {
         let it1 = _.config_paths.iterator();
         while (entry := it1.next()) {
-            allocator.free(entry.key_ptr.*);
-            if (v := entry.value_ptr.path) allocator.free(v);
+            unsafe { allocator.free(entry.key_ptr.*); }
+            if (v := entry.value_ptr.path) unsafe { allocator.free(v); }
         }
         _.config_paths.clearRetainingCapacity();
 
         let it2 = _.parsed.iterator();
         while (entry := it2.next()) {
-            allocator.free(entry.key_ptr.*);
+            unsafe { allocator.free(entry.key_ptr.*); }
         }
         _.parsed.clearRetainingCapacity();
     }
@@ -110,11 +112,11 @@ pub struct TSConfckCache {
         const key = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dir, config_name });
         let val: ([]u8)? = null;
         if (cp := config_path) {
-            val = try allocator.dupe(u8, cp);
+            val = try unsafe { allocator.dupe(u8, cp) };
         }
         if (old := _.config_paths.fetchRemove(key)) {
-            allocator.free(old.key);
-            if (ov := old.value.path) allocator.free(ov);
+            unsafe { allocator.free(old.key); }
+            if (ov := old.value.path) unsafe { allocator.free(ov); }
         }
         try _.config_paths.put(key, OptPath{ path: val });
     }
@@ -128,9 +130,9 @@ pub struct TSConfckCache {
     }
 
     pub fn setParseResult(*_, allocator: std.mem.Allocator, file: []const u8, entry: CachedParseEntry): !void {
-        const key = try allocator.dupe(u8, file);
+        const key = try unsafe { allocator.dupe(u8, file) };
         if (old := _.parsed.fetchRemove(key)) {
-            allocator.free(old.key);
+            unsafe { allocator.free(old.key); }
         }
         try _.parsed.put(key, entry);
     }
@@ -148,7 +150,7 @@ pub struct TSConfckFindOptions {
 // Find the closest tsconfig.json (or custom config_name) walking up from filename's directory.
 pub fn findTsConfig(allocator: std.mem.Allocator, filename: []const u8, options: TSConfckFindOptions): !OptPath {
     const norm_file = try normalizeTsPath(allocator, filename);
-    defer allocator.free(norm_file);
+    defer { unsafe { allocator.free(norm_file); } }
 
     const start_dir = if (exists(norm_file) && isDirectory(norm_file))
         norm_file
@@ -163,20 +165,19 @@ pub fn findTsConfig(allocator: std.mem.Allocator, filename: []const u8, options:
     if (cache := options.cache) {
         if (cache.hasConfigPath(start_dir, cfg_name)) {
             if (hit := cache.getConfigPath(start_dir, cfg_name)) {
-                return OptPath{ path: try allocator.dupe(u8, hit) };
+                return OptPath{ path: try unsafe { allocator.dupe(u8, hit) } };
             }
             return OptPath{};
         }
     }
 
     let root_norm: ([]u8)? = null;
-    defer if (rn := root_norm) allocator.free(rn);
+    defer if (rn := root_norm) unsafe { allocator.free(rn); }
     if (r := options.root) {
         root_norm = try normalizeTsPath(allocator, r);
     }
 
-    let visited: std.ArrayList([]const u8) = .empty;
-    defer visited.deinit(allocator);
+    let visited = ManagedVec<[]const u8>.init(allocator);
 
     let dir = start_dir;
     let found_path: ([]u8)? = null;
@@ -186,18 +187,18 @@ pub fn findTsConfig(allocator: std.mem.Allocator, filename: []const u8, options:
         if (cache := options.cache) {
             if (cache.hasConfigPath(dir, cfg_name)) {
                 if (hit := cache.getConfigPath(dir, cfg_name)) {
-                    found_path = try allocator.dupe(u8, hit);
+                    found_path = try unsafe { allocator.dupe(u8, hit) };
                 }
                 break;
             }
         }
 
-        try visited.append(allocator, dir);
+        try visited.push(dir);
 
         const parts: [2][]const u8 = [dir, cfg_name];
         const candidate = joinPosix(parts[0..], path_buf[0..]);
         if (exists(candidate) && !isDirectory(candidate)) {
-            found_path = try allocator.dupe(u8, candidate);
+            found_path = try unsafe { allocator.dupe(u8, candidate) };
             break;
         }
 
@@ -253,7 +254,7 @@ fn walkDir(
 
     let subdirs: std.ArrayList([]u8) = .empty;
     defer {
-        for (i of 0..subdirs.items.len) allocator.free(subdirs.items[i]);
+        for (i of 0..subdirs.items.len) unsafe { allocator.free(subdirs.items[i]); }
         subdirs.deinit(allocator);
     }
 
@@ -281,10 +282,10 @@ fn walkDir(
 // Recursively find all tsconfig.json (or config_names) files inside dir.
 pub fn findAll(allocator: std.mem.Allocator, dir: []const u8, options: TSConfckFindAllOptions): ![][]u8 {
     const norm_dir = try normalizeTsPath(allocator, dir);
-    defer allocator.free(norm_dir);
+    defer { unsafe { allocator.free(norm_dir); } }
     let files: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (i of 0..files.items.len) allocator.free(files.items[i]);
+        for (i of 0..files.items.len) unsafe { allocator.free(files.items[i]); }
         files.deinit(allocator);
     }
     try walkDir(allocator, norm_dir, options, &files);
@@ -406,7 +407,7 @@ fn rebaseValue(allocator: std.mem.Allocator, key: []const u8, value: JsonValue, 
         return JsonValue{ tag: .String, str_val: rebased };
     }
     if (value.tag == .Array) {
-        let out = try allocator.alloc(JsonValue, value.arr_val.len);
+        let out = try unsafe { allocator.alloc(JsonValue, value.arr_val.len) };
         for (i of 0..value.arr_val.len) {
             if (value.arr_val[i].tag == .String) {
                 const rebased = try rebasePath(allocator, value.arr_val[i].str_val, prepend_path);
@@ -432,7 +433,7 @@ pub fn extendTSConfig(
     const extending_dir = std.fs.path.dirname(extending_file) orelse ".";
     const extended_dir = std.fs.path.dirname(extended_file) orelse ".";
     const rel_path = try relativeTsPath(allocator, extending_dir, extended_dir);
-    defer allocator.free(rel_path);
+    defer { unsafe { allocator.free(rel_path); } }
 
     let out = extending_cfg;
     for (i of 0..extended_cfg.obj_val.len) {
@@ -474,10 +475,10 @@ fn checkCandidateFile(allocator: std.mem.Allocator, candidate: []const u8): !Opt
         const with_ext = try std.fmt.allocPrint(allocator, "{s}.json", .{candidate});
         if (exists(with_ext) && !isDirectory(with_ext)) {
             const norm = try normalizeTsPath(allocator, with_ext);
-            allocator.free(with_ext);
+            unsafe { allocator.free(with_ext); }
             return OptPath{ path: norm };
         }
-        allocator.free(with_ext);
+        unsafe { allocator.free(with_ext); }
     }
     return OptPath{};
 }
@@ -488,8 +489,8 @@ pub fn resolveExtends(allocator: std.mem.Allocator, raw_extended: []const u8, fr
     const spec = if (strEq(raw_extended, ".") || strEq(raw_extended, ".."))
         try std.fmt.allocPrint(allocator, "{s}/tsconfig.json", .{raw_extended})
     else
-        try allocator.dupe(u8, raw_extended);
-    defer allocator.free(spec);
+        try unsafe { allocator.dupe(u8, raw_extended) };
+    defer { unsafe { allocator.free(spec); } }
 
     if (isAbsolutePosix(spec)) {
         const hit_opt = try checkCandidateFile(allocator, spec);
@@ -499,11 +500,11 @@ pub fn resolveExtends(allocator: std.mem.Allocator, raw_extended: []const u8, fr
 
     if (startsWith(spec, ".")) {
         const cand = try resolve2posix(allocator, from_dir, spec);
-        defer allocator.free(cand);
+        defer { unsafe { allocator.free(cand); } }
         const h1 = try checkCandidateFile(allocator, cand);
         if (hit := h1.path) return hit;
         const as_dir_ts = try std.fmt.allocPrint(allocator, "{s}/tsconfig.json", .{cand});
-        defer allocator.free(as_dir_ts);
+        defer { unsafe { allocator.free(as_dir_ts); } }
         const h2 = try checkCandidateFile(allocator, as_dir_ts);
         if (hit := h2.path) return hit;
         return TSConfckError.ExtendsResolveFailed;
@@ -515,17 +516,17 @@ pub fn resolveExtends(allocator: std.mem.Allocator, raw_extended: []const u8, fr
         const nm_pkg = try std.fmt.allocPrint(allocator, "{s}/node_modules/{s}", .{ dir, spec });
         const h3 = try checkCandidateFile(allocator, nm_pkg);
         if (hit := h3.path) {
-            allocator.free(nm_pkg);
+            unsafe { allocator.free(nm_pkg); }
             return hit;
         }
         const nm_ts = try std.fmt.allocPrint(allocator, "{s}/tsconfig.json", .{nm_pkg});
-        allocator.free(nm_pkg);
+        unsafe { allocator.free(nm_pkg); }
         const h4 = try checkCandidateFile(allocator, nm_ts);
         if (hit := h4.path) {
-            allocator.free(nm_ts);
+            unsafe { allocator.free(nm_ts); }
             return hit;
         }
-        allocator.free(nm_ts);
+        unsafe { allocator.free(nm_ts); }
 
         const parent = std.fs.path.dirname(dir) orelse dir;
         if (strEq(parent, dir)) break;
@@ -555,7 +556,7 @@ pub fn parseFileRaw(allocator: std.mem.Allocator, tsconfig_file: []const u8): !T
 fn resolveExtendsList(allocator: std.mem.Allocator, ext_val: JsonValue, from_file: []const u8): ![][]u8 {
     let out: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (i of 0..out.items.len) allocator.free(out.items[i]);
+        for (i of 0..out.items.len) unsafe { allocator.free(out.items[i]); }
         out.deinit(allocator);
     }
     if (ext_val.tag == .String && ext_val.str_val.len > 0) {
@@ -591,18 +592,17 @@ pub fn parseExtends(allocator: std.mem.Allocator, result: *TSConfckParseResult):
         tsconfig: try cloneJsonValue(allocator, result.tsconfig),
     });
 
-    let extends_path: std.ArrayList([]const u8) = .empty;
-    defer extends_path.deinit(allocator);
+    let extends_path = ManagedVec<[]const u8>.init(allocator);
     let pos: usize = 0;
     let branch_depth: usize = 0;
 
     while (pos < extended.items.len) {
         const cur = extended.items[pos];
-        try extends_path.append(allocator, cur.tsconfig_file);
+        try extends_path.push(cur.tsconfig_file);
         if (ext_val := getJsonField(cur.tsconfig, "extends")) {
             branch_depth += 1;
             const resolved = try resolveExtendsList(allocator, ext_val, cur.tsconfig_file);
-            defer allocator.free(resolved);
+            defer { unsafe { allocator.free(resolved); } }
 
             for (ri of 0..resolved.len) {
                 if (containsPath(extends_path.items, resolved[ri])) {
@@ -611,17 +611,15 @@ pub fn parseExtends(allocator: std.mem.Allocator, result: *TSConfckParseResult):
             }
 
             // Insert newly parsed configs right after `pos`
-            let inserted: std.ArrayList(TSConfckExtendedEntry) = .empty;
-            defer inserted.deinit(allocator);
+            let inserted = ManagedVec<TSConfckExtendedEntry>.init(allocator);
             for (ri of 0..resolved.len) {
                 const parsed_ext = try parseFileRaw(allocator, resolved[ri]);
-                try inserted.append(allocator, parsed_ext);
+                try inserted.push(parsed_ext);
             }
-            let tail: std.ArrayList(TSConfckExtendedEntry) = .empty;
-            defer tail.deinit(allocator);
+            let tail = ManagedVec<TSConfckExtendedEntry>.init(allocator);
             let ti: usize = pos + 1;
             while (ti < extended.items.len) {
-                try tail.append(allocator, extended.items[ti]);
+                try tail.push(extended.items[ti]);
                 ti += 1;
             }
             extended.items.len = pos + 1;
@@ -655,7 +653,7 @@ pub fn parseExtends(allocator: std.mem.Allocator, result: *TSConfckParseResult):
 pub fn resolveReferencedTSConfigFiles(allocator: std.mem.Allocator, result: TSConfckParseResult, config_name: []const u8): ![][]u8 {
     let out: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (i of 0..out.items.len) allocator.free(out.items[i]);
+        for (i of 0..out.items.len) unsafe { allocator.free(out.items[i]); }
         out.deinit(allocator);
     }
     const refs_opt = getJsonField(result.tsconfig, "references");
@@ -677,7 +675,7 @@ pub fn resolveReferencedTSConfigFiles(allocator: std.mem.Allocator, result: TSCo
             try out.append(allocator, try resolve2posix(allocator, dir, pval.str_val));
         } else {
             const joined = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ pval.str_val, cfg_name });
-            defer allocator.free(joined);
+            defer { unsafe { allocator.free(joined); } }
             try out.append(allocator, try resolve2posix(allocator, dir, joined));
         }
     }
@@ -702,13 +700,13 @@ pub fn isIncluded(allocator: std.mem.Allocator, filename: []const u8, result: TS
     const cfg_file = result.tsconfig_file orelse return false;
     const dir = std.fs.path.dirname(cfg_file) orelse ".";
     const abs_file = try normalizeTsPath(allocator, filename);
-    defer allocator.free(abs_file);
+    defer { unsafe { allocator.free(abs_file); } }
 
     const files_arr = try collectStringArray(allocator, getJsonField(result.tsconfig, "files"));
-    defer allocator.free(files_arr);
+    defer { unsafe { allocator.free(files_arr); } }
     for (i of 0..files_arr.len) {
         const resolved = try resolve2posix(allocator, dir, files_arr[i]);
-        defer allocator.free(resolved);
+        defer { unsafe { allocator.free(resolved); } }
         if (strEq(resolved, abs_file)) return true;
     }
 
@@ -723,7 +721,7 @@ pub fn isIncluded(allocator: std.mem.Allocator, filename: []const u8, result: TS
     const has_files = hasJsonField(result.tsconfig, "files");
     const default_all: [1][]const u8 = [GLOB_ALL_PATTERN];
     let inc_owned: ([][]const u8)? = null;
-    defer if (io := inc_owned) allocator.free(io);
+    defer if (io := inc_owned) unsafe { allocator.free(io); }
     let inc_patterns: []const []const u8 = [];
     if (inc_field != null) {
         const arr = try collectStringArray(allocator, inc_field);
@@ -737,7 +735,7 @@ pub fn isIncluded(allocator: std.mem.Allocator, filename: []const u8, result: TS
     if (!included) return false;
 
     const exc_arr = try collectStringArray(allocator, getJsonField(result.tsconfig, "exclude"));
-    defer allocator.free(exc_arr);
+    defer { unsafe { allocator.free(exc_arr); } }
     if (exc_arr.len > 0) {
         const excluded = try isGlobMatch(allocator, abs_file, dir, exc_arr, allow_js);
         return !excluded;
@@ -767,7 +765,7 @@ pub fn resolveSolutionTSConfig(allocator: std.mem.Allocator, filename: []const u
 pub fn parseReferences(allocator: std.mem.Allocator, result: *TSConfckParseResult, options: TSConfckParseOptions): !void {
     if (!hasJsonField(result.tsconfig, "references")) return;
     const ref_files = try resolveReferencedTSConfigFiles(allocator, result.*, options.config_name);
-    defer allocator.free(ref_files);
+    defer { unsafe { allocator.free(ref_files); } }
 
     let refs: std.ArrayList(TSConfckParseResult) = .empty;
     for (i of 0..ref_files.len) {

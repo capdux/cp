@@ -1,5 +1,7 @@
 // impl_more::display — Code generators for impl_display_enum! and forward_display! (src/display.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FieldSelector, ImplMoreError, TypeSpec, renderImplBlock } from "./generics.cp";
 
 /// Formatting pattern for an enum variant in `impl_display_enum!`.
@@ -41,11 +43,10 @@ pub struct DisplayVariant {
 /// Generate `impl core::fmt::Display for Enum` covering all variants (`impl_display_enum!`).
 pub fn genDisplayEnum(allocator: std.mem.Allocator, enum_ty: TypeSpec, variants: []const DisplayVariant): ![]u8 {
     if (variants.len == 0) return ImplMoreError.EmptyVariantList;
-    let body: std.ArrayList(u8) = .empty;
-    errdefer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
 
-    try body.appendSlice(allocator, "    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {\n");
-    try body.appendSlice(allocator, "        match self {\n");
+    try body.appendSlice("    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {\n");
+    try body.appendSlice("        match self {\n");
 
     for (v of variants) {
         if (v.name.len == 0) return ImplMoreError.EmptyTypeName;
@@ -56,8 +57,8 @@ pub fn genDisplayEnum(allocator: std.mem.Allocator, enum_ty: TypeSpec, variants:
                     "            Self::{s} => f.write_str(\"{s}\"),\n",
                     .{ v.name, v.fmt_str },
                 );
-                defer allocator.free(arm);
-                try body.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try body.appendSlice(arm);
             },
             .Transparent => {
                 const arm = try std.fmt.allocPrint(
@@ -65,8 +66,8 @@ pub fn genDisplayEnum(allocator: std.mem.Allocator, enum_ty: TypeSpec, variants:
                     "            Self::{s}(inner) => ::core::fmt::Display::fmt(inner, f),\n",
                     .{v.name},
                 );
-                defer allocator.free(arm);
-                try body.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try body.appendSlice(arm);
             },
             .Tuple => {
                 let pat: std.ArrayList(u8) = .empty;
@@ -88,8 +89,8 @@ pub fn genDisplayEnum(allocator: std.mem.Allocator, enum_ty: TypeSpec, variants:
                         "            Self::{s}() => f.write_str(\"{s}\"),\n",
                         .{ v.name, v.fmt_str },
                     );
-                defer allocator.free(arm);
-                try body.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try body.appendSlice(arm);
             },
             .Struct => {
                 let pat: std.ArrayList(u8) = .empty;
@@ -111,25 +112,25 @@ pub fn genDisplayEnum(allocator: std.mem.Allocator, enum_ty: TypeSpec, variants:
                         "            Self::{s} {{}} => f.write_str(\"{s}\"),\n",
                         .{ v.name, v.fmt_str },
                     );
-                defer allocator.free(arm);
-                try body.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try body.appendSlice(arm);
             },
         }
     }
 
-    try body.appendSlice(allocator, "        }\n    }\n");
+    try body.appendSlice("        }\n    }\n");
     return try renderImplBlock(allocator, enum_ty, "::core::fmt::Display", body.items);
 }
 
 /// Generate `impl core::fmt::Display` forwarding directly to an inner field (`forward_display!`).
 pub fn genForwardDisplay(allocator: std.mem.Allocator, ty: TypeSpec, field: FieldSelector): ![]u8 {
     const access = try field.formatSelfAccess(allocator);
-    defer allocator.free(access);
+    defer { unsafe { allocator.free(access); } }
     const body = try std.fmt.allocPrint(
         allocator,
         "    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{\n        ::core::fmt::Display::fmt(&{s}, f)\n    }}\n",
         .{access},
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return try renderImplBlock(allocator, ty, "::core::fmt::Display", body);
 }

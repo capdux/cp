@@ -3,6 +3,8 @@ import { decodeCodepoint } from "cap:utf8";
 import { isPosixClass, isHexDigit, onigHexVal, isWordByte } from "./unicode.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum TokenType {
     alternator, assertion, backreference, character, character_class_close,
     character_class_hyphen, character_class_intersector, character_class_open,
@@ -53,17 +55,17 @@ pub fn parseFlagsString(flags_str: []const u8): FlagProperties {
 }
 
 pub fn formatFlagsString(alloc: std.mem.Allocator, f: FlagProperties): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    if (f.ignore_case) try out.append(alloc, 'i');
-    if (f.dot_all) try out.append(alloc, 'm');
-    if (f.extended) try out.append(alloc, 'x');
-    if (f.digit_is_ascii) try out.append(alloc, 'D');
-    if (f.posix_is_ascii) try out.append(alloc, 'P');
-    if (f.space_is_ascii) try out.append(alloc, 'S');
-    if (f.word_is_ascii) try out.append(alloc, 'W');
-    if (f.text_segment_grapheme) try out.appendSlice(alloc, "y{g}");
-    if (f.text_segment_word) try out.appendSlice(alloc, "y{w}");
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    if (f.ignore_case) try out.appendByte('i');
+    if (f.dot_all) try out.appendByte('m');
+    if (f.extended) try out.appendByte('x');
+    if (f.digit_is_ascii) try out.appendByte('D');
+    if (f.posix_is_ascii) try out.appendByte('P');
+    if (f.space_is_ascii) try out.appendByte('S');
+    if (f.word_is_ascii) try out.appendByte('W');
+    if (f.text_segment_grapheme) try out.appendSlice("y{g}");
+    if (f.text_segment_word) try out.appendSlice("y{w}");
+    return out.toOwnedSlice();
 }
 
 fn parseUint(s: []const u8): u32? {

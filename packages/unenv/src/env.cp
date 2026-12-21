@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const NODE_BUILTIN_MODULES: [46][]const u8 = [
     "assert",
     "assert/strict",
@@ -111,8 +113,8 @@ pub const AliasEntry = struct {
     to: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.src_key);
-        alloc.free(_.to);
+        unsafe { alloc.free(_.src_key); }
+        unsafe { alloc.free(_.to); }
     }
 };
 
@@ -122,9 +124,9 @@ pub const InjectEntry = struct {
     export_name: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.global_name);
-        alloc.free(_.module_path);
-        if (e := _.export_name) alloc.free(e);
+        unsafe { alloc.free(_.global_name); }
+        unsafe { alloc.free(_.module_path); }
+        if (e := _.export_name) unsafe { alloc.free(e); }
     }
 };
 
@@ -139,7 +141,7 @@ pub struct Preset {
     pub static fn init(alloc: std.mem.Allocator, name: []const u8): !Preset {
         return .{
             alloc: alloc,
-            name: try alloc.dupe(u8, name),
+            name: try unsafe { alloc.dupe(u8, name) },
             alias: .empty,
             inject: .empty,
             polyfill: .empty,
@@ -148,28 +150,28 @@ pub struct Preset {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.name);
+        unsafe { _.alloc.free(_.name); }
         for (*a of _.alias.items) a.deinit(_.alloc);
         _.alias.deinit(_.alloc);
         for (*inj of _.inject.items) inj.deinit(_.alloc);
         _.inject.deinit(_.alloc);
-        for (p of _.polyfill.items) _.alloc.free(p);
+        for (p of _.polyfill.items) unsafe { _.alloc.free(p); }
         _.polyfill.deinit(_.alloc);
-        for (e of _.external.items) _.alloc.free(e);
+        for (e of _.external.items) unsafe { _.alloc.free(e); }
         _.external.deinit(_.alloc);
     }
 
     pub fn setAlias(*_, src_key: []const u8, to: []const u8): !void {
         for (*a of _.alias.items) {
             if (std.mem.eql(u8, a.src_key, src_key)) {
-                _.alloc.free(a.to);
-                a.to = try _.alloc.dupe(u8, to);
+                unsafe { _.alloc.free(a.to); }
+                a.to = try unsafe { _.alloc.dupe(u8, to) };
                 return;
             }
         }
-        const f = try _.alloc.dupe(u8, src_key);
-        errdefer _.alloc.free(f);
-        const t = try _.alloc.dupe(u8, to);
+        const f = try unsafe { _.alloc.dupe(u8, src_key) };
+        errdefer { unsafe { _.alloc.free(f); } }
+        const t = try unsafe { _.alloc.dupe(u8, to) };
         try _.alias.append(_.alloc, .{ src_key: f, to: t });
     }
 
@@ -183,18 +185,18 @@ pub struct Preset {
     pub fn setInject(*_, global_name: []const u8, module_path: []const u8, export_name: ([]const u8)?): !void {
         for (*inj of _.inject.items) {
             if (std.mem.eql(u8, inj.global_name, global_name)) {
-                _.alloc.free(inj.module_path);
-                if (old := inj.export_name) _.alloc.free(old);
-                inj.module_path = try _.alloc.dupe(u8, module_path);
-                inj.export_name = if (e := export_name) try _.alloc.dupe(u8, e) else null;
+                unsafe { _.alloc.free(inj.module_path); }
+                if (old := inj.export_name) unsafe { _.alloc.free(old); }
+                inj.module_path = try unsafe { _.alloc.dupe(u8, module_path) };
+                inj.export_name = if (e := export_name) try unsafe { _.alloc.dupe(u8, e) } else null;
                 return;
             }
         }
-        const g = try _.alloc.dupe(u8, global_name);
-        errdefer _.alloc.free(g);
-        const m = try _.alloc.dupe(u8, module_path);
-        errdefer _.alloc.free(m);
-        const e: ([]u8)? = if (en := export_name) try _.alloc.dupe(u8, en) else null;
+        const g = try unsafe { _.alloc.dupe(u8, global_name) };
+        errdefer { unsafe { _.alloc.free(g); } }
+        const m = try unsafe { _.alloc.dupe(u8, module_path) };
+        errdefer { unsafe { _.alloc.free(m); } }
+        const e: ([]u8)? = if (en := export_name) try unsafe { _.alloc.dupe(u8, en) } else null;
         try _.inject.append(_.alloc, .{ global_name: g, module_path: m, export_name: e });
     }
 
@@ -202,14 +204,14 @@ pub struct Preset {
         for (p of _.polyfill.items) {
             if (std.mem.eql(u8, p, path)) return;
         }
-        try _.polyfill.append(_.alloc, try _.alloc.dupe(u8, path));
+        try _.polyfill.append(_.alloc, try unsafe { _.alloc.dupe(u8, path) });
     }
 
     pub fn addExternal(*_, mod: []const u8): !void {
         for (e of _.external.items) {
             if (std.mem.eql(u8, e, mod)) return;
         }
-        try _.external.append(_.alloc, try _.alloc.dupe(u8, mod));
+        try _.external.append(_.alloc, try unsafe { _.alloc.dupe(u8, mod) });
     }
 
     pub fn isExternal(mod: []const u8): bool {
@@ -254,10 +256,9 @@ pub fn presetNode(alloc: std.mem.Allocator): !Preset {
     try p.addPolyfill("node-fetch-native/polyfill");
     for (m of NODE_BUILTIN_MODULES) {
         try p.addExternal(m);
-        let prefixed: std.ArrayList(u8) = .empty;
-        defer prefixed.deinit(alloc);
-        try prefixed.appendSlice(alloc, "node:");
-        try prefixed.appendSlice(alloc, m);
+        let prefixed = OwnedBytes.init(alloc);
+        try prefixed.appendSlice("node:");
+        try prefixed.appendSlice(m);
         try p.addExternal(prefixed.items);
     }
     return p;
@@ -273,22 +274,20 @@ pub fn presetNodeless(alloc: std.mem.Allocator): !Preset {
     }
     // Implemented Node built-ins
     for (m of UNENV_IMPLEMENTED_NODE_MODULES) {
-        let target: std.ArrayList(u8) = .empty;
-        defer target.deinit(alloc);
-        try target.appendSlice(alloc, "unenv/runtime/node/");
-        try target.appendSlice(alloc, m);
-        try target.appendSlice(alloc, "/index");
+        let target = OwnedBytes.init(alloc);
+        try target.appendSlice("unenv/runtime/node/");
+        try target.appendSlice(m);
+        try target.appendSlice("/index");
         try p.setAlias(m, target.items);
     }
     // Duplicate with node: prefix
     for (m of NODE_BUILTIN_MODULES) {
         const val = p.getAlias(m) orelse "unenv/runtime/mock/proxy-cjs";
-        const val_dup = try alloc.dupe(u8, val);
-        defer alloc.free(val_dup);
-        let key: std.ArrayList(u8) = .empty;
-        defer key.deinit(alloc);
-        try key.appendSlice(alloc, "node:");
-        try key.appendSlice(alloc, m);
+        const val_dup = try unsafe { alloc.dupe(u8, val) };
+        defer { unsafe { alloc.free(val_dup); } }
+        let key = OwnedBytes.init(alloc);
+        try key.appendSlice("node:");
+        try key.appendSlice(m);
         try p.setAlias(key.items, val_dup);
     }
 
@@ -312,13 +311,12 @@ pub fn presetNodeless(alloc: std.mem.Allocator): !Preset {
 pub fn presetCloudflare(alloc: std.mem.Allocator): !Preset {
     let p = try presetNodeless(alloc);
     errdefer p.deinit();
-    alloc.free(p.name);
-    p.name = try alloc.dupe(u8, "cloudflare");
+    unsafe { alloc.free(p.name); }
+    p.name = try unsafe { alloc.dupe(u8, "cloudflare") };
     for (m of CLOUDFLARE_NATIVE_MODULES) {
-        let key: std.ArrayList(u8) = .empty;
-        defer key.deinit(alloc);
-        try key.appendSlice(alloc, "node:");
-        try key.appendSlice(alloc, m);
+        let key = OwnedBytes.init(alloc);
+        try key.appendSlice("node:");
+        try key.appendSlice(m);
         try p.addExternal(key.items);
     }
     return p;
@@ -327,8 +325,8 @@ pub fn presetCloudflare(alloc: std.mem.Allocator): !Preset {
 pub fn presetDeno(alloc: std.mem.Allocator): !Preset {
     let p = try presetNode(alloc);
     errdefer p.deinit();
-    alloc.free(p.name);
-    p.name = try alloc.dupe(u8, "deno");
+    unsafe { alloc.free(p.name); }
+    p.name = try unsafe { alloc.dupe(u8, "deno") };
     try p.addPolyfill("unenv/runtime/polyfill/deno-env");
     return p;
 }

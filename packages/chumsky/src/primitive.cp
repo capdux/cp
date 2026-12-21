@@ -3,6 +3,8 @@
 // just, one_of, none_of, any, end, empty, todo, custom, choice, select, group, set, map_ctx, set_state.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { SimpleSpan } from "./span.cp";
 import { ParseValue } from "./extra.cp";
 import { Seq } from "./container.cp";
@@ -290,11 +292,10 @@ pub struct Choice {
     branch_count: usize,
 
     static fn init(engine: *ParserEngine, parsers: []const Parser): Choice! {
-        let ids: std.ArrayListUnmanaged(usize) = .empty;
-        defer ids.deinit(engine.alloc);
+        let ids = ManagedVec<usize>.init(engine.alloc);
         let i: usize = 0;
         while (i < parsers.len) : (i += 1) {
-            try ids.append(engine.alloc, parsers[i].id);
+            try ids.push(parsers[i].id);
         }
         const range = try engine.appendChildIds(ids.items);
         const id = try engine.addNode(ParserNode{
@@ -324,11 +325,10 @@ pub struct Group {
     member_count: usize,
 
     static fn init(engine: *ParserEngine, parsers: []const Parser): Group! {
-        let ids: std.ArrayListUnmanaged(usize) = .empty;
-        defer ids.deinit(engine.alloc);
+        let ids = ManagedVec<usize>.init(engine.alloc);
         let i: usize = 0;
         while (i < parsers.len) : (i += 1) {
-            try ids.append(engine.alloc, parsers[i].id);
+            try ids.push(parsers[i].id);
         }
         const range = try engine.appendChildIds(ids.items);
         const id = try engine.addNode(ParserNode{
@@ -360,11 +360,10 @@ pub struct Set {
 
     static fn init(engine: *ParserEngine, parsers: []const Parser): Set! {
         // Store as a Group node for ordered fallback, or wrap via Choice
-        let ids: std.ArrayListUnmanaged(usize) = .empty;
-        defer ids.deinit(engine.alloc);
+        let ids = ManagedVec<usize>.init(engine.alloc);
         let i: usize = 0;
         while (i < parsers.len) : (i += 1) {
-            try ids.append(engine.alloc, parsers[i].id);
+            try ids.push(parsers[i].id);
         }
         const range = try engine.appendChildIds(ids.items);
         const id = try engine.addNode(ParserNode{

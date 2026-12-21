@@ -207,7 +207,7 @@ pub struct ByteReader {
             let msg = m_val;
             defer msg.deinit(_.allocator);
             const raw = msg.intoData(_.allocator) catch return PollSize.readyErr(IoError.other("out of memory"));
-            defer _.allocator.free(raw);
+            defer { unsafe { _.allocator.free(raw); } }
             if (raw.len <= out_buf.len) {
                 if (raw.len > 0) @memcpy(out_buf[0..raw.len], raw);
                 return PollSize.readyOk(raw.len);

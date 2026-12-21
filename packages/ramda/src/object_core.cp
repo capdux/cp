@@ -60,7 +60,7 @@ pub fn propIsName(expected_name: []const u8, name: []const u8, obj: RValue): boo
 /// Acts as multiple `prop`: returns a list of values for the given property names (`R.props`).
 /// Missing properties yield `RValue.nil()`.
 pub fn props(alloc: std.mem.Allocator, names: []const []const u8, obj: RValue): ([]RValue)! {
-    let out = try alloc.alloc(RValue, names.len);
+    let out = try unsafe { alloc.alloc(RValue, names.len) };
     let i: usize = 0;
     while (i < names.len) : (i += 1) {
         if (val := prop(names[i], obj)) {
@@ -130,7 +130,7 @@ pub fn pathOrKeys(fallback: RValue, keys_list: []const []const u8, obj: RValue):
 
 /// Retrieves values at multiple paths (`R.paths`). Missing paths yield `RValue.nil()`.
 pub fn paths(alloc: std.mem.Allocator, path_list: []const []const PathSegment, obj: RValue): ([]RValue)! {
-    let out = try alloc.alloc(RValue, path_list.len);
+    let out = try unsafe { alloc.alloc(RValue, path_list.len) };
     let i: usize = 0;
     while (i < path_list.len) : (i += 1) {
         if (val := path(path_list[i], obj)) {
@@ -202,7 +202,7 @@ fn assocIndex(alloc: std.mem.Allocator, idx: i64, val: RValue, obj: RValue): RVa
         break :blk if (resolved < 0) 0 else @intCast(resolved);
     } else @intCast(idx);
     const new_len = if (target_idx >= existing.len) target_idx + 1 else existing.len;
-    let out = try alloc.alloc(RValue, new_len);
+    let out = try unsafe { alloc.alloc(RValue, new_len) };
     let i: usize = 0;
     while (i < new_len) : (i += 1) {
         out[i] = if (i < existing.len) existing[i] else RValue.nil();
@@ -241,8 +241,8 @@ pub fn assocPath(alloc: std.mem.Allocator, segments: []const PathSegment, val: R
 
 /// Convenience `R.assocPath` taking string keys.
 pub fn assocPathKeys(alloc: std.mem.Allocator, keys_list: []const []const u8, val: RValue, obj: RValue): RValue! {
-    let segs = try alloc.alloc(PathSegment, keys_list.len);
-    defer alloc.free(segs);
+    let segs = try unsafe { alloc.alloc(PathSegment, keys_list.len) };
+    defer { unsafe { alloc.free(segs); } }
     let i: usize = 0;
     while (i < keys_list.len) : (i += 1) {
         segs[i] = PathSegment.fromKey(keys_list[i]);
@@ -267,7 +267,7 @@ pub fn dissoc(alloc: std.mem.Allocator, name: []const u8, obj: RValue): RValue! 
 fn dissocIndex(alloc: std.mem.Allocator, idx: i64, obj: RValue): RValue! {
     if (obj.tag != .List) return obj;
     if (pos := normalizeIndex(idx, obj.list_v.len)) {
-        let out = try alloc.alloc(RValue, obj.list_v.len - 1);
+        let out = try unsafe { alloc.alloc(RValue, obj.list_v.len - 1) };
         let i: usize = 0;
         let w: usize = 0;
         while (i < obj.list_v.len) : (i += 1) {
@@ -309,8 +309,8 @@ pub fn dissocPath(alloc: std.mem.Allocator, segments: []const PathSegment, obj: 
 
 /// Convenience `R.dissocPath` taking string keys.
 pub fn dissocPathKeys(alloc: std.mem.Allocator, keys_list: []const []const u8, obj: RValue): RValue! {
-    let segs = try alloc.alloc(PathSegment, keys_list.len);
-    defer alloc.free(segs);
+    let segs = try unsafe { alloc.alloc(PathSegment, keys_list.len) };
+    defer { unsafe { alloc.free(segs); } }
     let i: usize = 0;
     while (i < keys_list.len) : (i += 1) {
         segs[i] = PathSegment.fromKey(keys_list[i]);
@@ -342,8 +342,8 @@ pub fn modifyPath(alloc: std.mem.Allocator, segments: []const PathSegment, func:
 
 /// Returns a list containing the names of all own properties of `obj` (`R.keys`).
 pub fn keys(alloc: std.mem.Allocator, obj: RValue): ([][]const u8)! {
-    if (obj.tag != .Obj) return alloc.alloc([]const u8, 0);
-    let out = try alloc.alloc([]const u8, obj.obj_v.len);
+    if (obj.tag != .Obj) return unsafe { alloc.alloc([]const u8, 0) };
+    let out = try unsafe { alloc.alloc([]const u8, obj.obj_v.len) };
     let i: usize = 0;
     while (i < obj.obj_v.len) : (i += 1) {
         out[i] = obj.obj_v[i].key;
@@ -358,8 +358,8 @@ pub fn keysIn(alloc: std.mem.Allocator, obj: RValue): ([][]const u8)! {
 
 /// Returns a list of all own property values of `obj` (`R.values`).
 pub fn values(alloc: std.mem.Allocator, obj: RValue): ([]RValue)! {
-    if (obj.tag != .Obj) return alloc.alloc(RValue, 0);
-    let out = try alloc.alloc(RValue, obj.obj_v.len);
+    if (obj.tag != .Obj) return unsafe { alloc.alloc(RValue, 0) };
+    let out = try unsafe { alloc.alloc(RValue, obj.obj_v.len) };
     let i: usize = 0;
     while (i < obj.obj_v.len) : (i += 1) {
         out[i] = obj.obj_v[i].value;
@@ -374,8 +374,8 @@ pub fn valuesIn(alloc: std.mem.Allocator, obj: RValue): ([]RValue)! {
 
 /// Converts an `RValue.Obj` into a list of `ObjEntry` pairs (`R.toPairs`).
 pub fn toPairs(alloc: std.mem.Allocator, obj: RValue): ([]ObjEntry)! {
-    if (obj.tag != .Obj) return alloc.alloc(ObjEntry, 0);
-    return alloc.dupe(ObjEntry, obj.obj_v);
+    if (obj.tag != .Obj) return unsafe { alloc.alloc(ObjEntry, 0) };
+    return unsafe { alloc.dupe(ObjEntry, obj.obj_v) };
 }
 
 /// Alias for `toPairs` (`R.toPairsIn`).
@@ -406,7 +406,7 @@ pub fn fromPairs(alloc: std.mem.Allocator, pairs: []const ObjEntry): RValue! {
 
 /// Creates an `RValue.Obj` containing a single key-value pair (`R.objOf`).
 pub fn objOf(alloc: std.mem.Allocator, key: []const u8, val: RValue): RValue! {
-    let out = try alloc.alloc(ObjEntry, 1);
+    let out = try unsafe { alloc.alloc(ObjEntry, 1) };
     out[0] = ObjEntry{ key: key, value: val };
     return RValue.fromObj(out);
 }
@@ -430,7 +430,7 @@ pub fn pick(alloc: std.mem.Allocator, names: []const []const u8, obj: RValue): R
 
 /// Like `pick`, but includes `Nil` for keys not present on `obj` (`R.pickAll`).
 pub fn pickAll(alloc: std.mem.Allocator, names: []const []const u8, obj: RValue): RValue! {
-    let out = try alloc.alloc(ObjEntry, names.len);
+    let out = try unsafe { alloc.alloc(ObjEntry, names.len) };
     let i: usize = 0;
     while (i < names.len) : (i += 1) {
         let v = RValue.nil();

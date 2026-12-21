@@ -12,8 +12,8 @@ pub struct StyleValidationIssue {
     pub message: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.propertyName);
-        allocator.free(_.message);
+        unsafe { allocator.free(_.propertyName); }
+        unsafe { allocator.free(_.message); }
     }
 }
 
@@ -84,7 +84,7 @@ pub fn styleSheetFromJson(allocator: std.mem.Allocator, sheet: *StyleSheet, json
         const rIdx = try sheet.addRule(allocator, selStr);
         for (entry of styleObj.mapVal.items) {
             const valStr = try entry.value.toString(allocator);
-            defer allocator.free(valStr);
+            defer { unsafe { allocator.free(valStr); } }
             try sheet.addPropToRule(allocator, rIdx, entry.key, valStr);
         }
         addedRules += 1;
@@ -104,29 +104,29 @@ pub fn validateStyleSheet(allocator: std.mem.Allocator, sheet: *const StyleSheet
             if (lookupStyleProperty(decl.name) == null) {
                 try report.issues.append(allocator, StyleValidationIssue{
                     ruleIndex: ri,
-                    propertyName: try allocator.dupe(u8, decl.name),
-                    message: try allocator.dupe(u8, "unknown style property"),
+                    propertyName: try unsafe { allocator.dupe(u8, decl.name) },
+                    message: try unsafe { allocator.dupe(u8, "unknown style property") },
                 });
                 continue;
             }
             if (eqlIgnoreCase(decl.name, "shape") && !isValidNodeShapeName(decl.value.raw)) {
                 try report.issues.append(allocator, StyleValidationIssue{
                     ruleIndex: ri,
-                    propertyName: try allocator.dupe(u8, decl.name),
-                    message: try allocator.dupe(u8, "unrecognized node shape name"),
+                    propertyName: try unsafe { allocator.dupe(u8, decl.name) },
+                    message: try unsafe { allocator.dupe(u8, "unrecognized node shape name") },
                 });
             } else if ((eqlIgnoreCase(decl.name, "target-arrow-shape") || eqlIgnoreCase(decl.name, "source-arrow-shape")) &&
                 !isValidArrowShapeName(decl.value.raw)) {
                 try report.issues.append(allocator, StyleValidationIssue{
                     ruleIndex: ri,
-                    propertyName: try allocator.dupe(u8, decl.name),
-                    message: try allocator.dupe(u8, "unrecognized arrow shape name"),
+                    propertyName: try unsafe { allocator.dupe(u8, decl.name) },
+                    message: try unsafe { allocator.dupe(u8, "unrecognized arrow shape name") },
                 });
             } else if (eqlIgnoreCase(decl.name, "curve-style") && !isValidCurveStyleName(decl.value.raw)) {
                 try report.issues.append(allocator, StyleValidationIssue{
                     ruleIndex: ri,
-                    propertyName: try allocator.dupe(u8, decl.name),
-                    message: try allocator.dupe(u8, "unrecognized edge curve-style"),
+                    propertyName: try unsafe { allocator.dupe(u8, decl.name) },
+                    message: try unsafe { allocator.dupe(u8, "unrecognized edge curve-style") },
                 });
             }
         }

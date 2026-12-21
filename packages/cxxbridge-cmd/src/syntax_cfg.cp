@@ -31,24 +31,24 @@ pub struct CfgExpr {
     pub static fn eq(alloc: std.mem.Allocator, ident: []const u8, value: ([]const u8)?): !CfgExpr {
         return CfgExpr{
             .kind = CfgExprKind.Eq,
-            .ident = try alloc.dupe(u8, ident),
-            .value = if (value != null) try alloc.dupe(u8, value.?) else null,
+            .ident = try unsafe { alloc.dupe(u8, ident) },
+            .value = if (value != null) try unsafe { alloc.dupe(u8, value.?) } else null,
             .children = std.ArrayList(*CfgExpr).empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.ident.len > 0) {
-            alloc.free(_.ident);
+            unsafe { alloc.free(_.ident); }
             _.ident = "";
         }
         if (v := _.value) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.value = null;
         }
         for (ch of _.children.items) {
             ch.deinit(alloc);
-            alloc.destroy(ch);
+            unsafe { alloc.destroy(ch); }
         }
         _.children.deinit(alloc);
     }
@@ -56,13 +56,13 @@ pub struct CfgExpr {
     pub fn clone(alloc: std.mem.Allocator): !CfgExpr {
         let out = CfgExpr{
             .kind = _.kind,
-            .ident = if (_.ident.len > 0) try alloc.dupe(u8, _.ident) else "",
-            .value = if (_.value != null) try alloc.dupe(u8, _.value.?) else null,
+            .ident = if (_.ident.len > 0) try unsafe { alloc.dupe(u8, _.ident) } else "",
+            .value = if (_.value != null) try unsafe { alloc.dupe(u8, _.value.?) } else null,
             .children = std.ArrayList(*CfgExpr).empty,
         };
         errdefer out.deinit(alloc);
         for (ch of _.children.items) {
-            let child_ptr = try alloc.create(CfgExpr);
+            let child_ptr = try unsafe { alloc.create(CfgExpr) };
             child_ptr.* = try ch.clone(alloc);
             try out.children.append(alloc, child_ptr);
         }
@@ -83,14 +83,14 @@ pub struct CfgExpr {
             return;
         }
         if (_.kind == CfgExprKind.All) {
-            let child_ptr = try alloc.create(CfgExpr);
+            let child_ptr = try unsafe { alloc.create(CfgExpr) };
             child_ptr.* = try other.clone(alloc);
             try _.children.append(alloc, child_ptr);
             return;
         }
-        let prev = try alloc.create(CfgExpr);
+        let prev = try unsafe { alloc.create(CfgExpr) };
         prev.* = try _.clone(alloc);
-        let next = try alloc.create(CfgExpr);
+        let next = try unsafe { alloc.create(CfgExpr) };
         next.* = try other.clone(alloc);
         _.deinit(alloc);
         _.* = CfgExpr{
@@ -197,23 +197,23 @@ pub struct CfgEvaluator {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (e of _.entries.items) {
-            alloc.free(e.key);
-            if (v := e.val) alloc.free(v);
+            unsafe { alloc.free(e.key); }
+            if (v := e.val) unsafe { alloc.free(v); }
         }
         _.entries.deinit(alloc);
     }
 
     pub fn setFlag(*_, alloc: std.mem.Allocator, key: []const u8): !void {
         try _.entries.append(alloc, CfgEntry{
-            .key = try alloc.dupe(u8, key),
+            .key = try unsafe { alloc.dupe(u8, key) },
             .val = null,
         });
     }
 
     pub fn setKeyValue(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
         try _.entries.append(alloc, CfgEntry{
-            .key = try alloc.dupe(u8, key),
-            .val = try alloc.dupe(u8, val),
+            .key = try unsafe { alloc.dupe(u8, key) },
+            .val = try unsafe { alloc.dupe(u8, val) },
         });
     }
 
@@ -328,7 +328,7 @@ struct CfgExprParser {
             }
 
             while (true) {
-                let child = try _.alloc.create(CfgExpr);
+                let child = try unsafe { _.alloc.create(CfgExpr) };
                 child.* = try _.parse();
                 try node.children.append(_.alloc, child);
                 _.skipWs();
@@ -409,12 +409,12 @@ pub struct ParsedAttrs {
             _.cxx_name = null;
         }
         if (rn := _.rust_name) {
-            alloc.free(rn);
+            unsafe { alloc.free(rn); }
             _.rust_name = null;
         }
         _.cfg.deinit(alloc);
         if (st := _.self_type) {
-            alloc.free(st);
+            unsafe { alloc.free(st); }
             _.self_type = null;
         }
     }
@@ -441,12 +441,12 @@ pub struct ParsedAttrs {
             _.cxx_name = try ForeignName.parse(alloc, val);
         } else if (std.mem.startsWith(u8, s, "rust_name =")) {
             const val = extractQuoted(s[11..]);
-            if (old := _.rust_name) alloc.free(old);
-            _.rust_name = try alloc.dupe(u8, val);
+            if (old := _.rust_name) unsafe { alloc.free(old); }
+            _.rust_name = try unsafe { alloc.dupe(u8, val) };
         } else if (std.mem.startsWith(u8, s, "Self =")) {
             const val = extractQuoted(s[6..]);
-            if (old := _.self_type) alloc.free(old);
-            _.self_type = try alloc.dupe(u8, val);
+            if (old := _.self_type) unsafe { alloc.free(old); }
+            _.self_type = try unsafe { alloc.dupe(u8, val) };
         } else if (std.mem.startsWith(u8, s, "must_use")) {
             _.must_use = true;
         } else if (std.mem.startsWith(u8, s, "repr(") && std.mem.endsWith(u8, s, ")")) {

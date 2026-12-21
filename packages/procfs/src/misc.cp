@@ -17,7 +17,7 @@ pub struct LoadAverage {
 
     pub static fn current(alloc: std.mem.Allocator): !LoadAverage {
         const raw = try readProcFile(alloc, "/proc/loadavg", 4096);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try LoadAverage.parse(raw);
     }
     pub static fn parse(content: []const u8): !LoadAverage {
@@ -41,7 +41,7 @@ pub struct Uptime {
 
     pub static fn current(alloc: std.mem.Allocator): !Uptime {
         const raw = try readProcFile(alloc, "/proc/uptime", 4096);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try Uptime.parse(raw);
     }
     pub static fn parse(content: []const u8): !Uptime {
@@ -83,7 +83,7 @@ pub struct KernelStats {
 
     pub static fn current(alloc: std.mem.Allocator): !KernelStats {
         const raw = try readProcFile(alloc, "/proc/stat", 1024 * 1024);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try KernelStats.parse(alloc, raw);
     }
     pub static fn parse(alloc: std.mem.Allocator, content: []const u8): !KernelStats {
@@ -115,12 +115,12 @@ pub struct KernelStats {
             ctxt: ctxt, btime: btime, processes: processes, procs_running: procs_running, procs_blocked: procs_blocked,
         };
     }
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.cpu_time); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.cpu_time); } }
 }
 
 pub struct CpuField {
     key: []u8, value: []u8,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.key); alloc.free(_.value); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.key); } unsafe { alloc.free(_.value); } }
 }
 
 pub struct CpuCoreInfo {
@@ -129,7 +129,7 @@ pub struct CpuCoreInfo {
         for (f of _.fields) { if (bytesEq(f.key, key)) return f.value; }
         return null;
     }
-    pub fn deinit(alloc: std.mem.Allocator) { for (f of _.fields) f.deinit(alloc); alloc.free(_.fields); }
+    pub fn deinit(alloc: std.mem.Allocator) { for (f of _.fields) f.deinit(alloc); unsafe { alloc.free(_.fields); } }
 }
 
 pub struct CpuInfo {
@@ -137,7 +137,7 @@ pub struct CpuInfo {
 
     pub static fn current(alloc: std.mem.Allocator): !CpuInfo {
         const raw = try readProcFile(alloc, "/proc/cpuinfo", 4 * 1024 * 1024);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try CpuInfo.parse(alloc, raw);
     }
     pub static fn parse(alloc: std.mem.Allocator, content: []const u8): !CpuInfo {
@@ -152,8 +152,8 @@ pub struct CpuInfo {
                 continue;
             }
             const colon = findByteInBytes(line, ':', 0) ?? continue;
-            const k_o = try alloc.dupe(u8, trimAscii(line[0..colon])); errdefer alloc.free(k_o);
-            const v_o = try alloc.dupe(u8, trimAscii(line[colon + 1 .. line.len])); errdefer alloc.free(v_o);
+            const k_o = try unsafe { alloc.dupe(u8, trimAscii(line[0..colon])) }; errdefer unsafe { alloc.free(k_o); }
+            const v_o = try unsafe { alloc.dupe(u8, trimAscii(line[colon + 1 .. line.len])) }; errdefer unsafe { alloc.free(v_o); }
             try cur_fields.append(alloc, CpuField { key: k_o, value: v_o });
         }
         if (cur_fields.items.len > 0) { try cores_list.append(alloc, CpuCoreInfo { fields: try cur_fields.toOwnedSlice(alloc) }); }
@@ -166,7 +166,7 @@ pub struct CpuInfo {
     pub fn vendorId(core_num: usize): ([]const u8)? { return _.getField(core_num, "vendor_id"); }
     pub fn physicalId(core_num: usize): u32? { const s = _.getField(core_num, "physical id") ?? return null; return parseDecU32(s) catch null; }
     pub fn flags(core_num: usize): ([]const u8)? { return _.getField(core_num, "flags"); }
-    pub fn deinit(alloc: std.mem.Allocator) { for (core of _.cores) core.deinit(alloc); alloc.free(_.cores); }
+    pub fn deinit(alloc: std.mem.Allocator) { for (core of _.cores) core.deinit(alloc); unsafe { alloc.free(_.cores); } }
 }
 
 pub struct Meminfo {
@@ -186,7 +186,7 @@ pub struct Meminfo {
 
     pub static fn current(alloc: std.mem.Allocator): !Meminfo {
         const raw = try readProcFile(alloc, "/proc/meminfo", 256 * 1024);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return try Meminfo.parse(raw);
     }
     pub static fn parse(content: []const u8): !Meminfo {
@@ -255,7 +255,7 @@ pub struct Meminfo {
     }
 }
 
-pub struct VmStatEntry { key: []u8, value: i64, pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.key); } }
+pub struct VmStatEntry { key: []u8, value: i64, pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.key); } } }
 
 pub fn parseVmstat(alloc: std.mem.Allocator, content: []const u8): ![]VmStatEntry {
     let list: std.ArrayList(VmStatEntry) = .empty;
@@ -265,30 +265,30 @@ pub fn parseVmstat(alloc: std.mem.Allocator, content: []const u8): ![]VmStatEntr
         let c: usize = 0;
         const k = nextToken(line, &c) ?? continue;
         const v = parseDecI64(nextToken(line, &c) ?? continue) catch continue;
-        try list.append(alloc, VmStatEntry { key: try alloc.dupe(u8, k), value: v });
+        try list.append(alloc, VmStatEntry { key: try unsafe { alloc.dupe(u8, k) }, value: v });
     }
     return try list.toOwnedSlice(alloc);
 }
 pub fn vmstat(alloc: std.mem.Allocator): ![]VmStatEntry {
-    const raw = try readProcFile(alloc, "/proc/vmstat", 1024 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/vmstat", 1024 * 1024); defer unsafe { alloc.free(raw); }
     return try parseVmstat(alloc, raw);
 }
 
 pub fn parseKernelCmdline(alloc: std.mem.Allocator, content: []const u8): ![][]u8 {
     let list: std.ArrayList([]u8) = .empty;
-    errdefer { for (s of list.items) alloc.free(s); list.deinit(alloc); }
+    errdefer { for (s of list.items) unsafe { alloc.free(s); } list.deinit(alloc); }
     let c: usize = 0;
-    while (tok := nextToken(content, &c)) { try list.append(alloc, try alloc.dupe(u8, tok)); }
+    while (tok := nextToken(content, &c)) { try list.append(alloc, try unsafe { alloc.dupe(u8, tok) }); }
     return try list.toOwnedSlice(alloc);
 }
 pub fn cmdline(alloc: std.mem.Allocator): ![][]u8 {
-    const raw = try readProcFile(alloc, "/proc/cmdline", 65536); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/cmdline", 65536); defer unsafe { alloc.free(raw); }
     return try parseKernelCmdline(alloc, raw);
 }
 
 pub struct KernelModule {
     name: []u8, size: u64, refcount: i64, used_by: []u8, state: []u8, address: u64,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); alloc.free(_.used_by); alloc.free(_.state); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } unsafe { alloc.free(_.used_by); } unsafe { alloc.free(_.state); } }
 }
 pub fn parseModules(alloc: std.mem.Allocator, content: []const u8): ![]KernelModule {
     let list: std.ArrayList(KernelModule) = .empty;
@@ -302,9 +302,9 @@ pub fn parseModules(alloc: std.mem.Allocator, content: []const u8): ![]KernelMod
         const used_t = nextToken(line, &c) ?? "-";
         const state_t = nextToken(line, &c) ?? "Live";
         const addr_t = nextToken(line, &c) ?? "0x0";
-        const n_o = try alloc.dupe(u8, name); errdefer alloc.free(n_o);
-        const u_o = try alloc.dupe(u8, used_t); errdefer alloc.free(u_o);
-        const s_o = try alloc.dupe(u8, state_t); errdefer alloc.free(s_o);
+        const n_o = try unsafe { alloc.dupe(u8, name) }; errdefer unsafe { alloc.free(n_o); }
+        const u_o = try unsafe { alloc.dupe(u8, used_t) }; errdefer unsafe { alloc.free(u_o); }
+        const s_o = try unsafe { alloc.dupe(u8, state_t) }; errdefer unsafe { alloc.free(s_o); }
         try list.append(alloc, KernelModule {
             name: n_o, size: try parseDecU64(sz_t), refcount: try parseDecI64(rc_t),
             used_by: u_o, state: s_o, address: parseHexU64(addr_t) catch 0,
@@ -313,13 +313,13 @@ pub fn parseModules(alloc: std.mem.Allocator, content: []const u8): ![]KernelMod
     return try list.toOwnedSlice(alloc);
 }
 pub fn modules(alloc: std.mem.Allocator): ![]KernelModule {
-    const raw = try readProcFile(alloc, "/proc/modules", 2 * 1024 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/modules", 2 * 1024 * 1024); defer unsafe { alloc.free(raw); }
     return try parseModules(alloc, raw);
 }
 
 pub struct MountEntry {
     fs_spec: []u8, fs_file: []u8, fs_vfstype: []u8, fs_mntops: []u8, fs_freq: u32, fs_passno: u32,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.fs_spec); alloc.free(_.fs_file); alloc.free(_.fs_vfstype); alloc.free(_.fs_mntops); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.fs_spec); } unsafe { alloc.free(_.fs_file); } unsafe { alloc.free(_.fs_vfstype); } unsafe { alloc.free(_.fs_mntops); } }
 }
 pub fn parseMounts(alloc: std.mem.Allocator, content: []const u8): ![]MountEntry {
     let list: std.ArrayList(MountEntry) = .empty;
@@ -333,22 +333,22 @@ pub fn parseMounts(alloc: std.mem.Allocator, content: []const u8): ![]MountEntry
         const mntops = nextToken(line, &c) ?? continue;
         const freq = nextToken(line, &c) ?? "0";
         const passno = nextToken(line, &c) ?? "0";
-        const s_o = try alloc.dupe(u8, spec); errdefer alloc.free(s_o);
-        const f_o = try alloc.dupe(u8, file); errdefer alloc.free(f_o);
-        const t_o = try alloc.dupe(u8, vfstype); errdefer alloc.free(t_o);
-        const o_o = try alloc.dupe(u8, mntops); errdefer alloc.free(o_o);
+        const s_o = try unsafe { alloc.dupe(u8, spec) }; errdefer unsafe { alloc.free(s_o); }
+        const f_o = try unsafe { alloc.dupe(u8, file) }; errdefer unsafe { alloc.free(f_o); }
+        const t_o = try unsafe { alloc.dupe(u8, vfstype) }; errdefer unsafe { alloc.free(t_o); }
+        const o_o = try unsafe { alloc.dupe(u8, mntops) }; errdefer unsafe { alloc.free(o_o); }
         try list.append(alloc, MountEntry { fs_spec: s_o, fs_file: f_o, fs_vfstype: t_o, fs_mntops: o_o, fs_freq: parseDecU32(freq) catch 0, fs_passno: parseDecU32(passno) catch 0 });
     }
     return try list.toOwnedSlice(alloc);
 }
 pub fn mounts(alloc: std.mem.Allocator): ![]MountEntry {
-    const raw = try readProcFile(alloc, "/proc/mounts", 2 * 1024 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/mounts", 2 * 1024 * 1024); defer unsafe { alloc.free(raw); }
     return try parseMounts(alloc, raw);
 }
 
 pub struct PartitionEntry {
     major: u32, minor: u32, blocks: u64, name: []u8,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } }
 }
 pub fn parsePartitions(alloc: std.mem.Allocator, content: []const u8): ![]PartitionEntry {
     let list: std.ArrayList(PartitionEntry) = .empty;
@@ -361,18 +361,18 @@ pub fn parsePartitions(alloc: std.mem.Allocator, content: []const u8): ![]Partit
         const min = nextToken(line, &c) ?? continue;
         const blk = nextToken(line, &c) ?? continue;
         const name = nextToken(line, &c) ?? continue;
-        try list.append(alloc, PartitionEntry { major: try parseDecU32(maj), minor: try parseDecU32(min), blocks: try parseDecU64(blk), name: try alloc.dupe(u8, name) });
+        try list.append(alloc, PartitionEntry { major: try parseDecU32(maj), minor: try parseDecU32(min), blocks: try parseDecU64(blk), name: try unsafe { alloc.dupe(u8, name) } });
     }
     return try list.toOwnedSlice(alloc);
 }
 pub fn partitions(alloc: std.mem.Allocator): ![]PartitionEntry {
-    const raw = try readProcFile(alloc, "/proc/partitions", 512 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/partitions", 512 * 1024); defer unsafe { alloc.free(raw); }
     return try parsePartitions(alloc, raw);
 }
 
 pub struct SwapEntry {
     filename: []u8, swap_type: []u8, size: u64, used: u64, priority: i32,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.filename); alloc.free(_.swap_type); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.filename); } unsafe { alloc.free(_.swap_type); } }
 }
 pub fn parseSwaps(alloc: std.mem.Allocator, content: []const u8): ![]SwapEntry {
     let list: std.ArrayList(SwapEntry) = .empty;
@@ -386,14 +386,14 @@ pub fn parseSwaps(alloc: std.mem.Allocator, content: []const u8): ![]SwapEntry {
         const sz = nextToken(line, &c) ?? continue;
         const used = nextToken(line, &c) ?? continue;
         const prio = nextToken(line, &c) ?? continue;
-        const fn_o = try alloc.dupe(u8, fname); errdefer alloc.free(fn_o);
-        const st_o = try alloc.dupe(u8, stype); errdefer alloc.free(st_o);
+        const fn_o = try unsafe { alloc.dupe(u8, fname) }; errdefer unsafe { alloc.free(fn_o); }
+        const st_o = try unsafe { alloc.dupe(u8, stype) }; errdefer unsafe { alloc.free(st_o); }
         try list.append(alloc, SwapEntry { filename: fn_o, swap_type: st_o, size: try parseDecU64(sz), used: try parseDecU64(used), priority: try parseDecI32(prio) });
     }
     return try list.toOwnedSlice(alloc);
 }
 pub fn swaps(alloc: std.mem.Allocator): ![]SwapEntry {
-    const raw = try readProcFile(alloc, "/proc/swaps", 256 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/swaps", 256 * 1024); defer unsafe { alloc.free(raw); }
     return try parseSwaps(alloc, raw);
 }
 
@@ -404,7 +404,7 @@ pub struct DiskStat {
     in_progress: u64, time_in_progress: u64, weighted_time_in_progress: u64,
     discards: u64?, discards_merged: u64?, sectors_discarded: u64?, time_discarding: u64?,
     flushes: u64?, time_flushing: u64?,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } }
 }
 pub fn parseDiskstats(alloc: std.mem.Allocator, content: []const u8): ![]DiskStat {
     let list: std.ArrayList(DiskStat) = .empty;
@@ -419,7 +419,7 @@ pub fn parseDiskstats(alloc: std.mem.Allocator, content: []const u8): ![]DiskSta
         let i: usize = 0;
         while (i < 11) : (i += 1) { v[i] = try parseDecU64(nextToken(line, &c) ?? return ProcError.ParseError); }
         try list.append(alloc, DiskStat {
-            major: try parseDecI32(maj), minor: try parseDecI32(min), name: try alloc.dupe(u8, name),
+            major: try parseDecI32(maj), minor: try parseDecI32(min), name: try unsafe { alloc.dupe(u8, name) },
             reads: v[0], merged: v[1], sectors_read: v[2], time_reading: v[3],
             writes: v[4], writes_merged: v[5], sectors_written: v[6], time_writing: v[7],
             in_progress: v[8], time_in_progress: v[9], weighted_time_in_progress: v[10],
@@ -434,14 +434,14 @@ pub fn parseDiskstats(alloc: std.mem.Allocator, content: []const u8): ![]DiskSta
     return try list.toOwnedSlice(alloc);
 }
 pub fn diskstats(alloc: std.mem.Allocator): ![]DiskStat {
-    const raw = try readProcFile(alloc, "/proc/diskstats", 1024 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/diskstats", 1024 * 1024); defer unsafe { alloc.free(raw); }
     return try parseDiskstats(alloc, raw);
 }
 
 pub struct Lock {
     lock_type: []u8, kind: []u8, mode: []u8, pid: i32?, devmaj: u32, devmin: u32, inode: u64,
     offset_first: u64, offset_last: u64?,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.lock_type); alloc.free(_.kind); alloc.free(_.mode); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.lock_type); } unsafe { alloc.free(_.kind); } unsafe { alloc.free(_.mode); } }
 }
 pub fn parseLocks(alloc: std.mem.Allocator, content: []const u8): ![]Lock {
     let list: std.ArrayList(Lock) = .empty;
@@ -460,9 +460,9 @@ pub fn parseLocks(alloc: std.mem.Allocator, content: []const u8): ![]Lock {
         const off2_t = nextToken(line, &c) ?? "EOF";
         const c1 = findByteInBytes(dev_ino, ':', 0) ?? continue;
         const c2 = findByteInBytes(dev_ino, ':', c1 + 1) ?? continue;
-        const lt_o = try alloc.dupe(u8, lt); errdefer alloc.free(lt_o);
-        const k_o = try alloc.dupe(u8, kind); errdefer alloc.free(k_o);
-        const m_o = try alloc.dupe(u8, mode); errdefer alloc.free(m_o);
+        const lt_o = try unsafe { alloc.dupe(u8, lt) }; errdefer unsafe { alloc.free(lt_o); }
+        const k_o = try unsafe { alloc.dupe(u8, kind) }; errdefer unsafe { alloc.free(k_o); }
+        const m_o = try unsafe { alloc.dupe(u8, mode) }; errdefer unsafe { alloc.free(m_o); }
         const devmaj_v = parseHexU64(dev_ino[0..c1]) catch 0;
         const devmin_v = parseHexU64(dev_ino[c1 + 1 .. c2]) catch 0;
         try list.append(alloc, Lock {
@@ -477,7 +477,7 @@ pub fn parseLocks(alloc: std.mem.Allocator, content: []const u8): ![]Lock {
     return try list.toOwnedSlice(alloc);
 }
 pub fn locks(alloc: std.mem.Allocator): ![]Lock {
-    const raw = try readProcFile(alloc, "/proc/locks", 1024 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/locks", 1024 * 1024); defer unsafe { alloc.free(raw); }
     return try parseLocks(alloc, raw);
 }
 
@@ -510,7 +510,7 @@ pub struct CpuPressure {
         return CpuPressure { some: some_opt ?? return ProcError.ParseError, full: full_opt };
     }
     pub static fn current(alloc: std.mem.Allocator): !CpuPressure {
-        const raw = try readProcFile(alloc, "/proc/pressure/cpu", 4096); defer alloc.free(raw);
+        const raw = try readProcFile(alloc, "/proc/pressure/cpu", 4096); defer unsafe { alloc.free(raw); }
         return try CpuPressure.parse(raw);
     }
 }
@@ -528,18 +528,18 @@ pub struct DualPressure {
         return DualPressure { some: some_opt ?? return ProcError.ParseError, full: full_opt ?? return ProcError.ParseError };
     }
     pub static fn currentMemory(alloc: std.mem.Allocator): !DualPressure {
-        const raw = try readProcFile(alloc, "/proc/pressure/memory", 4096); defer alloc.free(raw);
+        const raw = try readProcFile(alloc, "/proc/pressure/memory", 4096); defer unsafe { alloc.free(raw); }
         return try DualPressure.parse(raw);
     }
     pub static fn currentIo(alloc: std.mem.Allocator): !DualPressure {
-        const raw = try readProcFile(alloc, "/proc/pressure/io", 4096); defer alloc.free(raw);
+        const raw = try readProcFile(alloc, "/proc/pressure/io", 4096); defer unsafe { alloc.free(raw); }
         return try DualPressure.parse(raw);
     }
 }
 
 pub struct CGroupController {
     name: []u8, hierarchy: u32, num_cgroups: u32, enabled: bool,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } }
 }
 pub fn parseCgroups(alloc: std.mem.Allocator, content: []const u8): ![]CGroupController {
     let list: std.ArrayList(CGroupController) = .empty;
@@ -553,25 +553,25 @@ pub fn parseCgroups(alloc: std.mem.Allocator, content: []const u8): ![]CGroupCon
         const hier = nextToken(trimmed, &c) ?? continue;
         const num = nextToken(trimmed, &c) ?? continue;
         const en = nextToken(trimmed, &c) ?? continue;
-        try list.append(alloc, CGroupController { name: try alloc.dupe(u8, name), hierarchy: try parseDecU32(hier), num_cgroups: try parseDecU32(num), enabled: (try parseDecU32(en)) != 0 });
+        try list.append(alloc, CGroupController { name: try unsafe { alloc.dupe(u8, name) }, hierarchy: try parseDecU32(hier), num_cgroups: try parseDecU32(num), enabled: (try parseDecU32(en)) != 0 });
     }
     return try list.toOwnedSlice(alloc);
 }
 pub fn cgroups(alloc: std.mem.Allocator): ![]CGroupController {
-    const raw = try readProcFile(alloc, "/proc/cgroups", 256 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/cgroups", 256 * 1024); defer unsafe { alloc.free(raw); }
     return try parseCgroups(alloc, raw);
 }
 
 pub struct CryptoBlock {
     name: []u8, driver: []u8, module: []u8, priority: i32, refcnt: i32, selftest: []u8, internal: bool, crypto_type: []u8,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); alloc.free(_.driver); alloc.free(_.module); alloc.free(_.selftest); alloc.free(_.crypto_type); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } unsafe { alloc.free(_.driver); } unsafe { alloc.free(_.module); } unsafe { alloc.free(_.selftest); } unsafe { alloc.free(_.crypto_type); } }
 }
 fn flushCryptoBlock(alloc: std.mem.Allocator, list: *std.ArrayList(CryptoBlock), name: []const u8, driver: []const u8, module: []const u8, priority: i32, refcnt: i32, selftest: []const u8, internal: bool, ctype: []const u8): !void {
-    const n_o = try alloc.dupe(u8, name); errdefer alloc.free(n_o);
-    const d_o = try alloc.dupe(u8, driver); errdefer alloc.free(d_o);
-    const m_o = try alloc.dupe(u8, module); errdefer alloc.free(m_o);
-    const s_o = try alloc.dupe(u8, selftest); errdefer alloc.free(s_o);
-    const t_o = try alloc.dupe(u8, ctype); errdefer alloc.free(t_o);
+    const n_o = try unsafe { alloc.dupe(u8, name) }; errdefer unsafe { alloc.free(n_o); }
+    const d_o = try unsafe { alloc.dupe(u8, driver) }; errdefer unsafe { alloc.free(d_o); }
+    const m_o = try unsafe { alloc.dupe(u8, module) }; errdefer unsafe { alloc.free(m_o); }
+    const s_o = try unsafe { alloc.dupe(u8, selftest) }; errdefer unsafe { alloc.free(s_o); }
+    const t_o = try unsafe { alloc.dupe(u8, ctype) }; errdefer unsafe { alloc.free(t_o); }
     try list.append(alloc, CryptoBlock { name: n_o, driver: d_o, module: m_o, priority: priority, refcnt: refcnt, selftest: s_o, internal: internal, crypto_type: t_o });
 }
 pub fn parseCrypto(alloc: std.mem.Allocator, content: []const u8): ![]CryptoBlock {
@@ -602,13 +602,13 @@ pub fn parseCrypto(alloc: std.mem.Allocator, content: []const u8): ![]CryptoBloc
     return try list.toOwnedSlice(alloc);
 }
 pub fn crypto(alloc: std.mem.Allocator): ![]CryptoBlock {
-    const raw = try readProcFile(alloc, "/proc/crypto", 2 * 1024 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/crypto", 2 * 1024 * 1024); defer unsafe { alloc.free(raw); }
     return try parseCrypto(alloc, raw);
 }
 
 pub struct PhysicalMemoryMap {
     depth: usize, start: u64, end: u64, name: []u8,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } }
 }
 pub fn parseIomem(alloc: std.mem.Allocator, content: []const u8): ![]PhysicalMemoryMap {
     let list: std.ArrayList(PhysicalMemoryMap) = .empty;
@@ -624,17 +624,17 @@ pub fn parseIomem(alloc: std.mem.Allocator, content: []const u8): ![]PhysicalMem
         const dash = findByteInBytes(range_s, '-', 0) ?? continue;
         try list.append(alloc, PhysicalMemoryMap {
             depth: spaces / 2, start: try parseHexU64(range_s[0..dash]),
-            end: try parseHexU64(range_s[dash + 1 .. range_s.len]), name: try alloc.dupe(u8, trimAscii(rest[colon + 1 .. rest.len])),
+            end: try parseHexU64(range_s[dash + 1 .. range_s.len]), name: try unsafe { alloc.dupe(u8, trimAscii(rest[colon + 1 .. rest.len])) },
         });
     }
     return try list.toOwnedSlice(alloc);
 }
 pub fn iomem(alloc: std.mem.Allocator): ![]PhysicalMemoryMap {
-    const raw = try readProcFile(alloc, "/proc/iomem", 1024 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/iomem", 1024 * 1024); defer unsafe { alloc.free(raw); }
     return try parseIomem(alloc, raw);
 }
 
-pub struct DeviceEntry { major: u32, name: []u8, pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); } }
+pub struct DeviceEntry { major: u32, name: []u8, pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } } }
 pub struct Devices {
     char_devices: []DeviceEntry, block_devices: []DeviceEntry,
     pub static fn parse(alloc: std.mem.Allocator, content: []const u8): !Devices {
@@ -652,22 +652,22 @@ pub struct Devices {
             let c: usize = 0;
             const maj = parseDecU32(nextToken(trimmed, &c) ?? continue) catch continue;
             const name = nextToken(trimmed, &c) ?? continue;
-            const entry = DeviceEntry { major: maj, name: try alloc.dupe(u8, name) };
+            const entry = DeviceEntry { major: maj, name: try unsafe { alloc.dupe(u8, name) } };
             if (in_block) { try blocks.append(alloc, entry); } else { try chars.append(alloc, entry); }
         }
         return Devices { char_devices: try chars.toOwnedSlice(alloc), block_devices: try blocks.toOwnedSlice(alloc) };
     }
     pub static fn current(alloc: std.mem.Allocator): !Devices {
-        const raw = try readProcFile(alloc, "/proc/devices", 256 * 1024); defer alloc.free(raw);
+        const raw = try readProcFile(alloc, "/proc/devices", 256 * 1024); defer unsafe { alloc.free(raw); }
         return try Devices.parse(alloc, raw);
     }
     pub fn deinit(alloc: std.mem.Allocator) {
-        for (d of _.char_devices) d.deinit(alloc); alloc.free(_.char_devices);
-        for (d of _.block_devices) d.deinit(alloc); alloc.free(_.block_devices);
+        for (d of _.char_devices) d.deinit(alloc); unsafe { alloc.free(_.char_devices); }
+        for (d of _.block_devices) d.deinit(alloc); unsafe { alloc.free(_.block_devices); }
     }
 }
 
-pub struct FilesystemEntry { nodev: bool, name: []u8, pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.name); } }
+pub struct FilesystemEntry { nodev: bool, name: []u8, pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.name); } } }
 pub fn parseFilesystems(alloc: std.mem.Allocator, content: []const u8): ![]FilesystemEntry {
     let list: std.ArrayList(FilesystemEntry) = .empty;
     errdefer { for (f of list.items) f.deinit(alloc); list.deinit(alloc); }
@@ -677,15 +677,15 @@ pub fn parseFilesystems(alloc: std.mem.Allocator, content: []const u8): ![]Files
         const first = nextToken(line, &c) ?? continue;
         if (bytesEq(first, "nodev")) {
             const name = nextToken(line, &c) ?? continue;
-            try list.append(alloc, FilesystemEntry { nodev: true, name: try alloc.dupe(u8, name) });
+            try list.append(alloc, FilesystemEntry { nodev: true, name: try unsafe { alloc.dupe(u8, name) } });
         } else {
-            try list.append(alloc, FilesystemEntry { nodev: false, name: try alloc.dupe(u8, first) });
+            try list.append(alloc, FilesystemEntry { nodev: false, name: try unsafe { alloc.dupe(u8, first) } });
         }
     }
     return try list.toOwnedSlice(alloc);
 }
 pub fn filesystems(alloc: std.mem.Allocator): ![]FilesystemEntry {
-    const raw = try readProcFile(alloc, "/proc/filesystems", 256 * 1024); defer alloc.free(raw);
+    const raw = try readProcFile(alloc, "/proc/filesystems", 256 * 1024); defer unsafe { alloc.free(raw); }
     return try parseFilesystems(alloc, raw);
 }
 

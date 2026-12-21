@@ -49,13 +49,13 @@ pub struct ResolvedPos {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.path.len > 0) allocator.free(_.path);
+        if (_.path.len > 0) unsafe { allocator.free(_.path); }
         _.path = [];
         _.depth = 0;
     }
 
     pub fn clone(allocator: std.mem.Allocator): !ResolvedPos {
-        const p = try allocator.dupe(PathStep, _.path);
+        const p = try unsafe { allocator.dupe(PathStep, _.path) };
         return ResolvedPos{
             pos: _.pos,
             path: p,
@@ -153,7 +153,7 @@ pub struct ResolvedPos {
     pub fn marks(allocator: std.mem.Allocator): ![]Mark {
         const p = _.parent();
         const idx = _.index(null);
-        if (p.content.size == 0) return try allocator.alloc(Mark, 0);
+        if (p.content.size == 0) return try unsafe { allocator.alloc(Mark, 0) };
         if (_.textOffset() > 0) {
             if (ch := p.maybeChild(idx)) {
                 return try cloneMarkSet(allocator, ch.marks);
@@ -167,7 +167,7 @@ pub struct ResolvedPos {
         if (next := p.maybeChild(idx)) {
             return try cloneMarkSet(allocator, next.marks);
         }
-        return try allocator.alloc(Mark, 0);
+        return try unsafe { allocator.alloc(Mark, 0) };
     }
 
     pub fn sharedDepth(other_pos: usize): usize {

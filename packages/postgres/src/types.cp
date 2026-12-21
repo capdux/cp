@@ -3,6 +3,8 @@
 // array parser, UUID/bytea/jsonb/timestamp helpers, and case transformers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU16BE, readU32BE, readU64BE, writeU16BE, writeU32BE, writeU64BE } from "cap:bin";
 import { eqIgnoreCase, trim } from "cap:ascii";
 
@@ -213,10 +215,10 @@ pub fn supportsBinaryOid(oid: u32): bool {
 pub fn encodeTextValue(alloc: std.mem.Allocator, v: PgValue): ([]u8)?! {
     switch (v.kind) {
         PgValueKind.Null => return null,
-        PgValueKind.Bool => return try alloc.dupe(u8, if (v.boolVal) "t" else "f"),
+        PgValueKind.Bool => return try unsafe { alloc.dupe(u8, if (v.boolVal) "t" else "f") },
         PgValueKind.Int2, PgValueKind.Int4, PgValueKind.Int8 => return try std.fmt.allocPrint(alloc, "{d}", .{ v.intVal }),
         PgValueKind.Float4, PgValueKind.Float8 => return try std.fmt.allocPrint(alloc, "{d}", .{ v.floatVal }),
-        PgValueKind.Text, PgValueKind.Json, PgValueKind.Uuid => return try alloc.dupe(u8, v.bytesVal),
+        PgValueKind.Text, PgValueKind.Json, PgValueKind.Uuid => return try unsafe { alloc.dupe(u8, v.bytesVal) },
         PgValueKind.Bytea => return try encodeByteaHex(alloc, v.bytesVal),
         PgValueKind.TimestampUs => return try std.fmt.allocPrint(alloc, "{d}", .{ v.intVal }),
     }
@@ -227,52 +229,52 @@ pub fn encodeBinaryValue(alloc: std.mem.Allocator, v: PgValue): ([]u8)?! {
     switch (v.kind) {
         PgValueKind.Null => return null,
         PgValueKind.Bool => {
-            let buf = try alloc.alloc(u8, 1);
+            let buf = try unsafe { alloc.alloc(u8, 1) };
             buf[0] = if (v.boolVal) 1 else 0;
             return buf;
         },
         PgValueKind.Int2 => {
-            const buf = try alloc.alloc(u8, 2);
+            const buf = try unsafe { alloc.alloc(u8, 2) };
             const u: u16 = @bitCast(i16(v.intVal));
             writeU16BE(buf, 0, u);
             return buf;
         },
         PgValueKind.Int4 => {
-            const buf = try alloc.alloc(u8, 4);
+            const buf = try unsafe { alloc.alloc(u8, 4) };
             const u: u32 = @bitCast(i32(v.intVal));
             writeU32BE(buf, 0, u);
             return buf;
         },
         PgValueKind.Int8 => {
-            const buf = try alloc.alloc(u8, 8);
+            const buf = try unsafe { alloc.alloc(u8, 8) };
             const u: u64 = @bitCast(v.intVal);
             writeU64BE(buf, 0, u);
             return buf;
         },
         PgValueKind.Float4 => {
-            const buf = try alloc.alloc(u8, 4);
+            const buf = try unsafe { alloc.alloc(u8, 4) };
             const f: f32 = f32(v.floatVal);
             const u: u32 = @bitCast(f);
             writeU32BE(buf, 0, u);
             return buf;
         },
         PgValueKind.Float8 => {
-            const buf = try alloc.alloc(u8, 8);
+            const buf = try unsafe { alloc.alloc(u8, 8) };
             const u: u64 = @bitCast(v.floatVal);
             writeU64BE(buf, 0, u);
             return buf;
         },
-        PgValueKind.Text, PgValueKind.Bytea => return try alloc.dupe(u8, v.bytesVal),
+        PgValueKind.Text, PgValueKind.Bytea => return try unsafe { alloc.dupe(u8, v.bytesVal) },
         PgValueKind.Json => {
             // JSONB binary format prefixes 1-byte version = 1
-            let buf = try alloc.alloc(u8, 1 + v.bytesVal.len);
+            let buf = try unsafe { alloc.alloc(u8, 1 + v.bytesVal.len) };
             buf[0] = 1;
             @memcpy(buf[1..], v.bytesVal);
             return buf;
         },
         PgValueKind.Uuid => return try encodeUuidBinary(alloc, v.bytesVal),
         PgValueKind.TimestampUs => {
-            const buf = try alloc.alloc(u8, 8);
+            const buf = try unsafe { alloc.alloc(u8, 8) };
             const pgUs = v.intVal - PG_EPOCH_OFFSET_US;
             const u: u64 = @bitCast(pgUs);
             writeU64BE(buf, 0, u);
@@ -377,7 +379,7 @@ pub fn decodeTextValue(oid: u32, data: string): PgValue {
 /// Encode bytes into PostgreSQL hex bytea literal (`\xdeadbeef`).
 pub fn encodeByteaHex(alloc: std.mem.Allocator, data: []const u8): []u8! {
     const hex = "0123456789abcdef";
-    let out = try alloc.alloc(u8, 2 + data.len * 2);
+    let out = try unsafe { alloc.alloc(u8, 2 + data.len * 2) };
     out[0] = '\\';
     out[1] = 'x';
     let i: usize = 0;
@@ -396,7 +398,7 @@ pub fn decodeByteaHex(alloc: std.mem.Allocator, raw: string): []u8! {
         s = s[2..];
     }
     const outLen = s.len / 2;
-    let out = try alloc.alloc(u8, outLen);
+    let out = try unsafe { alloc.alloc(u8, outLen) };
     let i: usize = 0;
     while (i < outLen) {
         const hi = hexNibble(s[i * 2]);
@@ -416,7 +418,7 @@ fn hexNibble(ch: u8): u8 {
 
 /// Encode canonical UUID string (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`) into 16 binary bytes.
 pub fn encodeUuidBinary(alloc: std.mem.Allocator, uuidStr: string): []u8! {
-    let out = try alloc.alloc(u8, 16);
+    let out = try unsafe { alloc.alloc(u8, 16) };
     @memset(out, 0);
     let byteIdx: usize = 0;
     let hiSet = false;
@@ -442,7 +444,7 @@ pub fn encodeUuidBinary(alloc: std.mem.Allocator, uuidStr: string): []u8! {
 /// Decode 16-byte binary UUID into canonical lowercase hyphenated 36-char string.
 pub fn decodeUuidBinary(alloc: std.mem.Allocator, bytes: []const u8): []u8! {
     const hex = "0123456789abcdef";
-    let out = try alloc.alloc(u8, 36);
+    let out = try unsafe { alloc.alloc(u8, 36) };
     let p: usize = 0;
     let i: usize = 0;
     while (i < 16 && i < bytes.len) {
@@ -464,7 +466,7 @@ pub fn parsePgTextArray(alloc: std.mem.Allocator, raw: string): std.ArrayListUnm
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            if (s := out.items[k]) alloc.free(s);
+            if (s := out.items[k]) unsafe { alloc.free(s); }
             k += 1;
         }
         out.deinit(alloc);
@@ -502,7 +504,7 @@ pub fn parsePgTextArray(alloc: std.mem.Allocator, raw: string): std.ArrayListUnm
             if (eqIgnoreCase(elem, "NULL")) {
                 try out.append(alloc, null);
             } else {
-                try out.append(alloc, try alloc.dupe(u8, elem));
+                try out.append(alloc, try unsafe { alloc.dupe(u8, elem) });
             }
             if (i < inner.len && inner[i] == ',') i += 1;
         }
@@ -512,8 +514,7 @@ pub fn parsePgTextArray(alloc: std.mem.Allocator, raw: string): std.ArrayListUnm
 
 /// Convert `snake_case` column name to `camelCase` (`postgres.toCamel`).
 pub fn toCamel(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let upperNext = false;
     let i: usize = 0;
     while (i < input.len) {
@@ -521,31 +522,30 @@ pub fn toCamel(alloc: std.mem.Allocator, input: string): []u8! {
         if (ch == '_') {
             upperNext = true;
         } else if (upperNext && ch >= 'a' && ch <= 'z') {
-            try out.append(alloc, ch - 32);
+            try out.appendByte(ch - 32);
             upperNext = false;
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
             upperNext = false;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Convert `camelCase` JS property name to `snake_case` SQL column (`postgres.fromCamel`).
 pub fn fromCamel(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
         if (ch >= 'A' && ch <= 'Z') {
-            if (i > 0) try out.append(alloc, '_');
-            try out.append(alloc, ch + 32);
+            if (i > 0) try out.appendByte('_');
+            try out.appendByte(ch + 32);
         } else {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

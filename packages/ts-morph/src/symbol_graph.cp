@@ -15,6 +15,8 @@ import { SourceFile } from "./source_file.cp";
 import { Project } from "./project.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ==================== Class & Interface Inheritance Hierarchy ====================
 
 /// Inheritance edge `child_name extends/implements parent_name`.
@@ -38,7 +40,7 @@ pub struct InheritanceGraph {
             const fp = sf.getFilePath();
 
             const classes = try sf.getClasses(alloc);
-            defer alloc.free(classes);
+            defer { unsafe { alloc.free(classes); } }
             for (cls of classes) {
                 const cname = cls.getName() orelse continue;
                 if (ext := cls.getExtends()) {
@@ -50,7 +52,7 @@ pub struct InheritanceGraph {
                     });
                 }
                 const impls = try cls.getImplements(alloc);
-                defer alloc.free(impls);
+                defer { unsafe { alloc.free(impls); } }
                 for (imp of impls) {
                     try g.edges.append(alloc, InheritanceEdge{
                         file_path: fp,
@@ -62,12 +64,12 @@ pub struct InheritanceGraph {
             }
 
             const ifaces = try sf.getInterfaces(alloc);
-            defer alloc.free(ifaces);
+            defer { unsafe { alloc.free(ifaces); } }
             for (iface of ifaces) {
                 const iname = iface.getName();
                 if (iname.len == 0) continue;
                 const exts = try iface.getExtends(alloc);
-                defer alloc.free(exts);
+                defer { unsafe { alloc.free(exts); } }
                 for (ext of exts) {
                     try g.edges.append(alloc, InheritanceEdge{
                         file_path: fp,
@@ -191,11 +193,11 @@ pub struct CallGraph {
 
             // Top-level functions
             const funcs = try sf.getFunctions(alloc);
-            defer alloc.free(funcs);
+            defer { unsafe { alloc.free(funcs); } }
             for (f of funcs) {
                 const caller = f.getName() orelse "<anonymous>";
                 const calls = try f.node.getDescendantsOfKind(alloc, .CallExpression);
-                defer alloc.free(calls);
+                defer { unsafe { alloc.free(calls); } }
                 for (cn of calls) {
                     const ce = CallExpression{ node: cn };
                     const callee = ce.getCalleeText();
@@ -212,14 +214,14 @@ pub struct CallGraph {
 
             // Class methods
             const classes = try sf.getClasses(alloc);
-            defer alloc.free(classes);
+            defer { unsafe { alloc.free(classes); } }
             for (cls of classes) {
                 const methods = try cls.getMethods(alloc);
-                defer alloc.free(methods);
+                defer { unsafe { alloc.free(methods); } }
                 for (m of methods) {
                     const caller = m.getName();
                     const calls = try m.node.getDescendantsOfKind(alloc, .CallExpression);
-                    defer alloc.free(calls);
+                    defer { unsafe { alloc.free(calls); } }
                     for (cn of calls) {
                         const ce = CallExpression{ node: cn };
                         const callee = ce.getCalleeText();
@@ -281,20 +283,19 @@ pub struct UnusedExportEntry {
 /// Find all exported declarations in `project` that are never imported by any other file.
 pub fn findUnusedExportsInProject(alloc: std.mem.Allocator, project: *Project): ![]UnusedExportEntry {
     // Pass 1: collect all imported symbol names across all files
-    let imported_names = std.ArrayListUnmanaged(string).empty;
-    defer imported_names.deinit(alloc);
+    let imported_names = ManagedVec<string>.init(alloc);
 
     for (sf of project.getSourceFiles()) {
         const imps = try sf.getImportDeclarations(alloc);
-        defer alloc.free(imps);
+        defer { unsafe { alloc.free(imps); } }
         for (imp of imps) {
             if (def_name := imp.getDefaultImportName()) {
-                try imported_names.append(alloc, def_name);
+                try imported_names.push(def_name);
             }
             const named = try imp.getNamedImports(alloc);
-            defer alloc.free(named);
+            defer { unsafe { alloc.free(named); } }
             for (sp of named) {
-                try imported_names.append(alloc, sp.getName());
+                try imported_names.push(sp.getName());
             }
         }
     }
@@ -305,7 +306,7 @@ pub fn findUnusedExportsInProject(alloc: std.mem.Allocator, project: *Project): 
 
     for (sf of project.getSourceFiles()) {
         const exports = try sf.getExportedDeclarations(alloc);
-        defer alloc.free(exports);
+        defer { unsafe { alloc.free(exports); } }
         for (exp of exports) {
             let is_used = false;
             for (imp_name of imported_names.items) {
@@ -340,23 +341,22 @@ pub fn fixMissingImportsInFile(
     const src = target_sf.getFullText();
 
     // 1. Collect all locally declared or already-imported identifiers in target_sf
-    let local_names = std.ArrayListUnmanaged(string).empty;
-    defer local_names.deinit(alloc);
+    let local_names = ManagedVec<string>.init(alloc);
 
     const existing_imps = try target_sf.getImportDeclarations(alloc);
-    defer alloc.free(existing_imps);
+    defer { unsafe { alloc.free(existing_imps); } }
     for (imp of existing_imps) {
-        if (dn := imp.getDefaultImportName()) try local_names.append(alloc, dn);
-        if (nn := imp.getNamespaceImportName()) try local_names.append(alloc, nn);
+        if (dn := imp.getDefaultImportName()) try local_names.push(dn);
+        if (nn := imp.getNamespaceImportName()) try local_names.push(nn);
         const named = try imp.getNamedImports(alloc);
-        defer alloc.free(named);
-        for (sp of named) try local_names.append(alloc, sp.getLocalName());
+        defer { unsafe { alloc.free(named); } }
+        for (sp of named) try local_names.push(sp.getLocalName());
     }
 
     const tc = try project.getTypeChecker();
     for (sym of tc.symbols.items) {
         if (strEq(sym.file_path, target_path)) {
-            try local_names.append(alloc, sym.name);
+            try local_names.push(sym.name);
         }
     }
 
@@ -366,8 +366,7 @@ pub fn fixMissingImportsInFile(
     defer scan_res.deinit(alloc);
 
     // 3. Match missing identifiers against exported symbols in other project files
-    let added_names = std.ArrayListUnmanaged(string).empty;
-    defer added_names.deinit(alloc);
+    let added_names = ManagedVec<string>.init(alloc);
     let added_count: usize = 0;
 
     for (tok of scan_res.tokens.items) {
@@ -381,7 +380,7 @@ pub fn fixMissingImportsInFile(
             if (!strEq(sym.name, ident)) continue;
 
             const rel_spec = try getRelativePathAsModuleSpecifier(alloc, target_path, sym.file_path);
-            defer alloc.free(rel_spec);
+            defer { unsafe { alloc.free(rel_spec); } }
 
             const spec_arr: [1]ImportSpecifierStructure = .{
                 ImportSpecifierStructure{ name: sym.name },
@@ -390,7 +389,7 @@ pub fn fixMissingImportsInFile(
                 named_imports: &spec_arr,
                 module_specifier: rel_spec,
             });
-            try added_names.append(alloc, sym.name);
+            try added_names.push(sym.name);
             added_count += 1;
             break;
         }

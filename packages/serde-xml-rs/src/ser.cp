@@ -1,5 +1,7 @@
 // XML Serializer (`Serializer`, `to_string`, `toString`, `to_string_value`, `toStringValue`)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { TEXT, CONTENT, ATTR_PREFIX, SerdeXml, EmitterConfig, Namespaces } from "./config";
 import { SerdeXmlError } from "./error";
 import { EventWriter, WriteAttribute } from "./event_writer";
@@ -8,16 +10,16 @@ import { XmlValue, XmlElementValue } from "./value";
 /// Format a primitive CP value into a newly allocated XML text string.
 pub fn formatScalar(comptime T: type, alloc: std.mem.Allocator, val: T): ![]u8 {
     if (T == bool) {
-        return alloc.dupe(u8, if (val) "true" else "false");
+        return unsafe { alloc.dupe(u8, if (val) "true" else "false") };
     }
     if (T == []const u8 || T == []u8) {
-        return alloc.dupe(u8, val);
+        return unsafe { alloc.dupe(u8, val) };
     }
     const info = @typeInfo(T);
     switch (info) {
         .int => return std.fmt.allocPrint(alloc, "{d}", .{val}),
         .float => return std.fmt.allocPrint(alloc, "{d}", .{val}),
-        .@"enum" => return alloc.dupe(u8, @tagName(val)),
+        .@"enum" => return unsafe { alloc.dupe(u8, @tagName(val)) },
         else => return error.Unsupported,
     }
 }
@@ -56,14 +58,14 @@ pub struct Serializer {
             },
             .Int => |n| {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{n});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try _.writer.startElement(alloc, root_name);
                 try _.writer.characters(alloc, s);
                 try _.writer.endElement(alloc);
             },
             .Float => |f| {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{f});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try _.writer.startElement(alloc, root_name);
                 try _.writer.characters(alloc, s);
                 try _.writer.endElement(alloc);
@@ -80,8 +82,7 @@ pub struct Serializer {
             },
             .Map => |list| {
                 // Separate @attr fields from child element fields, validating ordering
-                let attrs: std.ArrayList(WriteAttribute) = .empty;
-                defer attrs.deinit(alloc);
+                let attrs = ManagedVec<WriteAttribute>.init(alloc);
                 let saw_element = false;
                 for (f of list.items) {
                     if (f.key.len > 1 && f.key[0] == ATTR_PREFIX) {
@@ -89,7 +90,7 @@ pub struct Serializer {
                             return error.AttributesMustComeBeforeElements;
                         }
                         if (s := f.value.asStr()) {
-                            try attrs.append(alloc, WriteAttribute.init(f.key[1..], s));
+                            try attrs.push(WriteAttribute.init(f.key[1..], s));
                         } else {
                             return error.Unsupported;
                         }
@@ -119,10 +120,9 @@ pub struct Serializer {
     }
 
     fn serializeElementValue(*_, alloc: std.mem.Allocator, elem: *const XmlElementValue): !void {
-        let attrs: std.ArrayList(WriteAttribute) = .empty;
-        defer attrs.deinit(alloc);
+        let attrs = ManagedVec<WriteAttribute>.init(alloc);
         for (a of elem.attributes.items) {
-            try attrs.append(alloc, WriteAttribute.init(a.name, a.value));
+            try attrs.push(WriteAttribute.init(a.name, a.value));
         }
         try _.writer.startElementWithAttributes(alloc, elem.name, attrs.items);
         if (t := elem.text) {
@@ -143,7 +143,7 @@ pub struct Serializer {
         switch (info) {
             .bool, .int, .float, .@"enum" => {
                 const s = try formatScalar(T, alloc, val);
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try _.writer.startElement(alloc, tag_name);
                 try _.writer.characters(alloc, s);
                 try _.writer.endElement(alloc);
@@ -195,13 +195,13 @@ pub struct Serializer {
             .optional => |opt| {
                 if (inner := val) {
                     const s = try formatScalar(opt.child, alloc, inner);
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     try _.writer.characters(alloc, s);
                 }
             },
             else => {
                 const s = try formatScalar(F, alloc, val);
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try _.writer.characters(alloc, s);
             },
         }

@@ -20,8 +20,8 @@ pub struct OsxPasteboardEntry {
     pub data: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.uti);
-        allocator.free(_.data);
+        unsafe { allocator.free(_.uti); }
+        unsafe { allocator.free(_.data); }
     }
 }
 
@@ -51,7 +51,7 @@ pub struct OsxClipboard {
             _.image.?.deinit(allocator);
             _.image = null;
         }
-        for (u of _.file_urls.items) allocator.free(u);
+        for (u of _.file_urls.items) unsafe { allocator.free(u); }
         _.file_urls.clearRetainingCapacity();
         _.privacy = PrivacyFlags.none();
         _.change_count += 1;
@@ -59,9 +59,9 @@ pub struct OsxClipboard {
     }
 
     fn putUti(*_, allocator: std.mem.Allocator, uti: []const u8, data: []const u8): !void {
-        const du = try allocator.dupe(u8, uti);
-        errdefer allocator.free(du);
-        const dd = try allocator.dupe(u8, data);
+        const du = try unsafe { allocator.dupe(u8, uti) };
+        errdefer { unsafe { allocator.free(du); } }
+        const dd = try unsafe { allocator.dupe(u8, data) };
         try _.entries.append(allocator, .{ .uti = du, .data = dd });
     }
 
@@ -87,7 +87,7 @@ pub struct OsxClipboard {
     }
 
     pub fn getText(allocator: std.mem.Allocator): ![]u8 {
-        if (s := _.getUti(OsxPasteboardTypes.UTF8_PLAIN_TEXT)) return try allocator.dupe(u8, s);
+        if (s := _.getUti(OsxPasteboardTypes.UTF8_PLAIN_TEXT)) return try unsafe { allocator.dupe(u8, s) };
         return ArboardError.ContentNotAvailable;
     }
 
@@ -101,7 +101,7 @@ pub struct OsxClipboard {
     }
 
     pub fn getHtml(allocator: std.mem.Allocator): ![]u8 {
-        if (h := _.getUti(OsxPasteboardTypes.HTML)) return try allocator.dupe(u8, h);
+        if (h := _.getUti(OsxPasteboardTypes.HTML)) return try unsafe { allocator.dupe(u8, h) };
         return ArboardError.ContentNotAvailable;
     }
 
@@ -119,17 +119,17 @@ pub struct OsxClipboard {
     pub fn setFileList(*_, allocator: std.mem.Allocator, paths: []const []const u8): !void {
         * = _.clearContents(allocator);
         for (p of paths) {
-            try _.file_urls.append(allocator, try allocator.dupe(u8, p));
+            try _.file_urls.append(allocator, try unsafe { allocator.dupe(u8, p) });
         }
     }
 
     pub fn getFileList(allocator: std.mem.Allocator): ![][]u8 {
         if (_.file_urls.items.len == 0) return ArboardError.ContentNotAvailable;
-        let out = try allocator.alloc([]u8, _.file_urls.items.len);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc([]u8, _.file_urls.items.len) };
+        errdefer { unsafe { allocator.free(out); } }
         let i: usize = 0;
         while (i < _.file_urls.items.len) : (i += 1) {
-            out[i] = try allocator.dupe(u8, _.file_urls.items[i]);
+            out[i] = try unsafe { allocator.dupe(u8, _.file_urls.items[i]) };
         }
         return out;
     }

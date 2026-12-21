@@ -1,6 +1,8 @@
 // Source: npm/parseley@0.13.1 (https://github.com/mxxii/parseley.git, MIT) | Upstream LOC: 404 -> CP LOC: 468 (115.8%)
 // CSS selectors parser, AST, serializer, normalizer, and specificity comparator (using `leac`).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { createLexer, Rule, RuleKind, Options, Token } from "../../leac/src/index.cp";
 
 pub const ParseleyError = error{ PartialTokenization, NoMatch, PartialParse, ExpectedOpenParen, ExpectedSelectorList, ExpectedCloseParen, InvalidAstNode };
@@ -137,8 +139,7 @@ const CSS_LEX_RULES: [23]Rule = [
 ];
 
 pub fn unescapeCss(allocator: std.mem.Allocator, escaped: []const u8): anyerror![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < escaped.len) {
         if (escaped[i] == '\\' && i + 1 < escaped.len) {
@@ -153,11 +154,11 @@ pub fn unescapeCss(allocator: std.mem.Allocator, escaped: []const u8): anyerror!
                 if (i < escaped.len && isCssWs(escaped[i])) i += if (escaped[i] == '\r' && i + 1 < escaped.len && escaped[i + 1] == '\n') 2 else 1;
                 let ubuf: [4]u8 = undefined;
                 const ulen = std.unicode.utf8Encode(if (cp == 0 || cp > 0x10FFFF) 0xFFFD else cp, &ubuf) catch 0;
-                try out.appendSlice(allocator, ubuf[0..ulen]);
-            } else { try out.append(allocator, escaped[i + 1]); i += 2; }
-        } else { try out.append(allocator, escaped[i]); i += 1; }
+                try out.appendSlice(ubuf[0..ulen]);
+            } else { try out.appendByte(escaped[i + 1]); i += 2; }
+        } else { try out.appendByte(escaped[i]); i += 1; }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn prettyPrintPosition(allocator: std.mem.Allocator, str: []const u8, offset: usize, len: usize): anyerror![]u8 {
@@ -216,7 +217,7 @@ struct Parser {
             if (comb == null) break;
             _.skipWs();
             const right = try _.parseCompound();
-            let left_ptr = try _.alloc.create(CompoundSelector);
+            let left_ptr = try unsafe { _.alloc.create(CompoundSelector) };
             left_ptr.* = cur;
             let merged: std.ArrayList(SimpleSelector) = .empty;
             try merged.appendSlice(_.alloc, right.list);
@@ -315,32 +316,32 @@ pub fn parse1(allocator: std.mem.Allocator, str: []const u8): anyerror!CompoundS
 
 // --- Serializer ---
 fn serIdent(alloc: std.mem.Allocator, str: []const u8): anyerror![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let idx: usize = 0;
     while (idx < str.len) {
         const c = str[idx];
-        if ((idx == 0 && std.ascii.isDigit(c)) || c <= 0x1f || c == 0x7f) try out.appendSlice(alloc, try std.fmt.allocPrint(alloc, "\\{x} ", .{c}))
-        else if (isNmChar(c)) try out.append(alloc, c)
-        else { try out.append(alloc, '\\'); try out.append(alloc, c); }
+        if ((idx == 0 && std.ascii.isDigit(c)) || c <= 0x1f || c == 0x7f) try out.appendSlice(try std.fmt.allocPrint(alloc, "\\{x} ", .{c}))
+        else if (isNmChar(c)) try out.appendByte(c)
+        else { try out.appendByte('\\'); try out.appendByte(c); }
         idx += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 fn serStr(alloc: std.mem.Allocator, str: []const u8): anyerror![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    try out.append(alloc, '"');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('"');
     for (c of str) {
-        if (c == '"' || c == '\\') { try out.append(alloc, '\\'); try out.append(alloc, c); }
-        else if (c <= 0x1f || c == 0x7f) try out.appendSlice(alloc, try std.fmt.allocPrint(alloc, "\\{x} ", .{c}))
-        else try out.append(alloc, c);
+        if (c == '"' || c == '\\') { try out.appendByte('\\'); try out.appendByte(c); }
+        else if (c <= 0x1f || c == 0x7f) try out.appendSlice(try std.fmt.allocPrint(alloc, "\\{x} ", .{c}))
+        else try out.appendByte(c);
     }
     try out.append(alloc, '"');
     return out.toOwnedSlice(alloc);
 }
 fn serNs(alloc: std.mem.Allocator, ns_opt: ([]const u8)?): anyerror![]u8 {
-    const ns = ns_opt orelse return alloc.dupe(u8, "");
-    if (ns.len == 0) return alloc.dupe(u8, "|");
-    if (std.mem.eql(u8, ns, "*")) return alloc.dupe(u8, "*|");
+    const ns = ns_opt orelse return unsafe { alloc.dupe(u8, "") };
+    if (ns.len == 0) return unsafe { alloc.dupe(u8, "|") };
+    if (std.mem.eql(u8, ns, "*")) return unsafe { alloc.dupe(u8, "*|") };
     return std.fmt.allocPrint(alloc, "{s}|", .{try serIdent(alloc, ns)});
 }
 fn serFpc(alloc: std.mem.Allocator, name: []const u8, list: []CompoundSelector): anyerror![]u8 {
@@ -364,25 +365,25 @@ pub fn serializeSimple(alloc: std.mem.Allocator, node: SimpleSelector): anyerror
 }
 
 pub fn serializeCompound(alloc: std.mem.Allocator, comp: CompoundSelector): anyerror![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     if (comp.list.len > 0) {
-        switch (comp.list[comp.list.len - 1]) { SimpleSelector.combinator(_) => try out.appendSlice(alloc, try serializeSimple(alloc, comp.list[comp.list.len - 1])), else => {} }
+        switch (comp.list[comp.list.len - 1]) { SimpleSelector.combinator(_) => try out.appendSlice(try serializeSimple(alloc, comp.list[comp.list.len - 1])), else => {} }
     }
     for (item of comp.list) {
-        switch (item) { SimpleSelector.combinator(_) => {}, else => try out.appendSlice(alloc, try serializeSimple(alloc, item)) }
+        switch (item) { SimpleSelector.combinator(_) => {}, else => try out.appendSlice(try serializeSimple(alloc, item)) }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn serializeList(alloc: std.mem.Allocator, list_sel: ListSelector): anyerror![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < list_sel.list.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try out.appendSlice(alloc, try serializeCompound(alloc, list_sel.list[i]));
+        if (i > 0) try out.appendByte(',');
+        try out.appendSlice(try serializeCompound(alloc, list_sel.list[i]));
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn serialize(alloc: std.mem.Allocator, selector: Selector): anyerror![]u8 {
@@ -395,7 +396,7 @@ pub fn serialize(alloc: std.mem.Allocator, selector: Selector): anyerror![]u8 {
 
 // --- Normalizer ---
 fn allocLower(alloc: std.mem.Allocator, s: []const u8): anyerror![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     return std.ascii.lowerString(out, s);
 }
 fn containsCI(list: []const []const u8, target: []const u8): bool {

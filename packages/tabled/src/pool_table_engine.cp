@@ -3,6 +3,8 @@
 // Ported and extended from `tabled/src/tables/table_pool.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     ANSIBuf,
     ANSIStr,
@@ -69,25 +71,25 @@ pub struct StyledPoolCell {
 
     pub static fn init(alloc: std.mem.Allocator, text: []const u8): !StyledPoolCell {
         return StyledPoolCell {
-            .text = try alloc.dupe(u8, text),
+            .text = try unsafe { alloc.dupe(u8, text) },
             .style = PoolCellStyle.default(),
         };
     }
 
     pub static fn initStyled(alloc: std.mem.Allocator, text: []const u8, st: PoolCellStyle): !StyledPoolCell {
         return StyledPoolCell {
-            .text = try alloc.dupe(u8, text),
+            .text = try unsafe { alloc.dupe(u8, text) },
             .style = st,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
     }
 
     pub fn setText(*_, alloc: std.mem.Allocator, new_text: []const u8): !void {
-        const dup = try alloc.dupe(u8, new_text);
-        alloc.free(_.text);
+        const dup = try unsafe { alloc.dupe(u8, new_text) };
+        unsafe { alloc.free(_.text); }
         _.text = dup;
     }
 }
@@ -316,7 +318,7 @@ pub struct StyledPoolTable {
         for (*r of _.rows.items) {
             for (*c of r.cells.items) {
                 const wrapped = try wrapText(alloc, c.text, max_cell_w, keep_words);
-                defer alloc.free(wrapped);
+                defer { unsafe { alloc.free(wrapped); } }
                 try c.setText(alloc, wrapped);
             }
         }
@@ -328,7 +330,7 @@ pub struct StyledPoolTable {
         for (*r of _.rows.items) {
             for (*c of r.cells.items) {
                 const cut = try truncateMultiline(alloc, c.text, max_cell_w, suffix, null);
-                defer alloc.free(cut);
+                defer { unsafe { alloc.free(cut); } }
                 try c.setText(alloc, cut);
             }
         }
@@ -351,8 +353,7 @@ pub struct StyledPoolTable {
         let max_inner_w: usize = _.cfg.min_width;
 
         for (r of _.rows.items) {
-            let widths: std.ArrayList(usize) = .empty;
-            errdefer widths.deinit(alloc);
+            let widths = ManagedVec<usize>.init(alloc);
             let rh: usize = r.min_height;
             let row_total: usize = 0;
 
@@ -363,7 +364,7 @@ pub struct StyledPoolTable {
                 const dim = getTextDimension(c.text);
                 const cw = dim.max_width + pad_h;
                 const ch = dim.count_lines + pad_v;
-                try widths.append(alloc, cw);
+                try widths.push(cw);
                 row_total += cw;
                 if (ch > rh) rh = ch;
             }

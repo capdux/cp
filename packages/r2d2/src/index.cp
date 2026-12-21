@@ -2,6 +2,8 @@
 // Generic, thread-safe connection pool with checkout validation, idle/lifetime reaping, events, and extensions.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import mutexMod from "cap:sync/mutex";
 const Mutex = mutexMod.Mutex;
 import { Condition } from "cap:sync/condition";
@@ -191,7 +193,7 @@ pub fn Pool(comptime M: type): type {
         /// Internal constructor called by `Builder`.
         pub static fn initInner(allocator: std.mem.Allocator, cfg: ConfigT, manager: M): (*Self)! {
             if (!cfg.validate()) return PoolError.InvalidConfig;
-            let pool = try allocator.create(Self);
+            let pool = try unsafe { allocator.create(Self) };
             pool.* = .{
                 .allocator = allocator,
                 .config = cfg,
@@ -233,7 +235,7 @@ pub fn Pool(comptime M: type): type {
             }
 
             _.conns.deinit(alloc);
-            alloc.destroy(_);
+            unsafe { alloc.destroy(_); }
         }
 
         /// Establishes initial `min_idle` connections up to `connection_timeout`.
@@ -345,16 +347,15 @@ pub fn Pool(comptime M: type): type {
         /// Returns the number of reaped connections.
         pub fn reapIdle(*_): u32 {
             const now_ns = WallClock.nowUnixNs();
-            let to_drop = std.ArrayList(ConnT).empty;
-            defer to_drop.deinit(_.allocator);
+            let to_drop = ManagedVec<ConnT>.init(_.allocator);
 
             _.mutex.lock();
-            let kept = std.ArrayList(IdleConnT).empty;
+            let kept = ManagedVec<IdleConnT>.init(_.allocator);
             for (ic of _.conns.items) {
                 if (_.isExpired(ic, now_ns)) {
-                    to_drop.append(_.allocator, ic.conn) catch {};
+                    to_drop.push(ic.conn) catch {};
                 } else {
-                    kept.append(_.allocator, ic) catch {};
+                    kept.push(ic) catch {};
                 }
             }
             _.conns.deinit(_.allocator);

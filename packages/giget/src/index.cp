@@ -35,8 +35,8 @@ pub struct ResolvedSource {
     pub source: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.provider_name);
-        allocator.free(_.source);
+        unsafe { allocator.free(_.provider_name); }
+        unsafe { allocator.free(_.source); }
     }
 }
 
@@ -68,10 +68,10 @@ pub struct DownloadResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.template.deinit(allocator);
-        allocator.free(_.provider_name);
-        allocator.free(_.source);
-        allocator.free(_.dir);
-        allocator.free(_.tar_path);
+        unsafe { allocator.free(_.provider_name); }
+        unsafe { allocator.free(_.source); }
+        unsafe { allocator.free(_.dir); }
+        unsafe { allocator.free(_.tar_path); }
     }
 }
 
@@ -118,11 +118,11 @@ pub fn resolveProviderSource(allocator: std.mem.Allocator, input: []const u8, de
     if (endsWithBytes(provider_name, "+git")) {
         const prefix = provider_name[0 .. provider_name.len - 4];
         return ResolvedSource{
-            provider_name: try allocator.dupe(u8, "git"),
+            provider_name: try unsafe { allocator.dupe(u8, "git") },
             source: try std.fmt.allocPrint(allocator, "{s}:{s}", .{ prefix, source }),
         };
     }
-    return ResolvedSource{ provider_name: try allocator.dupe(u8, provider_name), source: try allocator.dupe(u8, source) };
+    return ResolvedSource{ provider_name: try unsafe { allocator.dupe(u8, provider_name) }, source: try unsafe { allocator.dupe(u8, source) } };
 }
 
 pub fn cacheDirectory(allocator: std.mem.Allocator, xdg_cache_home: ([]const u8)?, home_dir: ([]const u8)?): ![]u8 {
@@ -184,7 +184,7 @@ pub fn rewriteArchiveEntryPath(allocator: std.mem.Allocator, entry_path: []const
         } else return null;
     }
     if (rel.len == 0 || matchesIgnorePatterns(rel, ignore)) return null;
-    return try allocator.dupe(u8, rel);
+    return try unsafe { allocator.dupe(u8, rel) };
 }
 
 pub fn resolveTemplate(allocator: std.mem.Allocator, input: []const u8, options: DownloadOptions): !DownloadResult {
@@ -212,30 +212,30 @@ pub fn resolveTemplate(allocator: std.mem.Allocator, input: []const u8, options:
     } else if (std.mem.eql(u8, resolved.provider_name, "registry")) {
         const reg_url = try registryUrlFor(allocator, options.registry, resolved.source);
         template = TemplateInfo{
-            name: try allocator.dupe(u8, resolved.source),
-            version: try allocator.dupe(u8, ""),
-            subdir: try allocator.dupe(u8, ""),
-            url: try allocator.dupe(u8, reg_url),
+            name: try unsafe { allocator.dupe(u8, resolved.source) },
+            version: try unsafe { allocator.dupe(u8, "") },
+            subdir: try unsafe { allocator.dupe(u8, "") },
+            url: try unsafe { allocator.dupe(u8, reg_url) },
             tar: reg_url,
-            default_dir: try allocator.dupe(u8, resolved.source),
+            default_dir: try unsafe { allocator.dupe(u8, resolved.source) },
         };
     } else return error.UnsupportedProvider;
     errdefer template.deinit(allocator);
 
     const safe_name = try sanitizeName(allocator, template.name);
-    allocator.free(template.name);
+    unsafe { allocator.free(template.name); }
     template.name = safe_name;
     const safe_dir = try sanitizeName(allocator, if (template.default_dir.len > 0) template.default_dir else template.name);
-    allocator.free(template.default_dir);
+    unsafe { allocator.free(template.default_dir); }
     template.default_dir = safe_dir;
 
-    const cache_root = if (cd := options.cache_dir) try allocator.dupe(u8, cd) else try cacheDirectory(allocator, null, null);
-    defer allocator.free(cache_root);
+    const cache_root = if (cd := options.cache_dir) try unsafe { allocator.dupe(u8, cd) } else try cacheDirectory(allocator, null, null);
+    defer { unsafe { allocator.free(cache_root); } }
     const ver_file = try std.fmt.allocPrint(allocator, "{s}.tar.gz", .{if (template.version.len > 0) template.version else template.name});
-    defer allocator.free(ver_file);
+    defer { unsafe { allocator.free(ver_file); } }
     const tp_parts: [4][]const u8 = [ cache_root, resolved.provider_name, template.name, ver_file ];
     const tar_path = try std.fs.path.resolve(allocator, &tp_parts);
-    errdefer allocator.free(tar_path);
+    errdefer { unsafe { allocator.free(tar_path); } }
     const ep_parts: [2][]const u8 = [ options.cwd ?? ".", options.dir ?? template.default_dir ];
     return DownloadResult{
         template: template,

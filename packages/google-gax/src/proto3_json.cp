@@ -123,7 +123,7 @@ pub struct Proto3JsonObject {
         while (i < _.fields.items.len) {
             if (std.mem.eql(u8, _.fields.items[i].protoName, name)) return _.fields.items[i];
             const camel = try snakeToCamelCase(alloc, _.fields.items[i].protoName);
-            defer alloc.free(camel);
+            defer { unsafe { alloc.free(camel); } }
             if (std.mem.eql(u8, camel, name)) return _.fields.items[i];
             i += 1;
         }
@@ -149,10 +149,10 @@ pub struct Proto3JsonObject {
 
             // Key name (lowerCamelCase unless useProtoNames)
             const keyName = if (opts.useProtoNames)
-                try alloc.dupe(u8, f.protoName)
+                try unsafe { alloc.dupe(u8, f.protoName) }
             else
                 try snakeToCamelCase(alloc, f.protoName);
-            defer alloc.free(keyName);
+            defer { unsafe { alloc.free(keyName); } }
             try appendEscapedJsonString(alloc, &out, keyName);
             try out.append(alloc, ':');
 
@@ -161,33 +161,33 @@ pub struct Proto3JsonObject {
                 P3Kind.Bool => try out.appendSlice(alloc, if (f.boolVal) "true" else "false"),
                 P3Kind.Int32 => {
                     const s = try std.fmt.allocPrint(alloc, "{d}", .{ f.i64Val });
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     try out.appendSlice(alloc, s);
                 },
                 P3Kind.UInt32 => {
                     const s = try std.fmt.allocPrint(alloc, "{d}", .{ f.u64Val });
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     try out.appendSlice(alloc, s);
                 },
                 P3Kind.Int64 => {
                     if (opts.longsAsStrings) {
                         const s = try std.fmt.allocPrint(alloc, "\"{d}\"", .{ f.i64Val });
-                        defer alloc.free(s);
+                        defer { unsafe { alloc.free(s); } }
                         try out.appendSlice(alloc, s);
                     } else {
                         const s = try std.fmt.allocPrint(alloc, "{d}", .{ f.i64Val });
-                        defer alloc.free(s);
+                        defer { unsafe { alloc.free(s); } }
                         try out.appendSlice(alloc, s);
                     }
                 },
                 P3Kind.UInt64 => {
                     if (opts.longsAsStrings) {
                         const s = try std.fmt.allocPrint(alloc, "\"{d}\"", .{ f.u64Val });
-                        defer alloc.free(s);
+                        defer { unsafe { alloc.free(s); } }
                         try out.appendSlice(alloc, s);
                     } else {
                         const s = try std.fmt.allocPrint(alloc, "{d}", .{ f.u64Val });
-                        defer alloc.free(s);
+                        defer { unsafe { alloc.free(s); } }
                         try out.appendSlice(alloc, s);
                     }
                 },
@@ -200,14 +200,14 @@ pub struct Proto3JsonObject {
                         try out.appendSlice(alloc, "\"-Infinity\"");
                     } else {
                         const s = try std.fmt.allocPrint(alloc, "{d}", .{ f.f64Val });
-                        defer alloc.free(s);
+                        defer { unsafe { alloc.free(s); } }
                         try out.appendSlice(alloc, s);
                     }
                 },
                 P3Kind.String => try appendEscapedJsonString(alloc, &out, f.strVal),
                 P3Kind.Bytes => {
                     const b64 = try Base64.encodeAlloc(alloc, f.bytesVal);
-                    defer alloc.free(b64);
+                    defer { unsafe { alloc.free(b64); } }
                     try appendEscapedJsonString(alloc, &out, b64);
                 },
                 P3Kind.EnumVal => {
@@ -215,7 +215,7 @@ pub struct Proto3JsonObject {
                         try appendEscapedJsonString(alloc, &out, f.enumName);
                     } else {
                         const s = try std.fmt.allocPrint(alloc, "{d}", .{ f.enumNumber });
-                        defer alloc.free(s);
+                        defer { unsafe { alloc.free(s); } }
                         try out.appendSlice(alloc, s);
                     }
                 },

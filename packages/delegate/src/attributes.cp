@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DelegateError = error{
     InvalidCallAttribute,
     InvalidFieldAttribute,
@@ -100,18 +102,17 @@ pub struct TemplateExpr {
 
     /// Expand every `$` placeholder in `raw_template` with `replacement`.
     pub fn expandTemplate(allocator: std.mem.Allocator, replacement: []const u8): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.raw_template.len) {
             if (_.raw_template[i] == '$') {
-                try out.appendSlice(allocator, replacement);
+                try out.appendSlice(replacement);
             } else {
-                try out.append(allocator, _.raw_template[i]);
+                try out.appendByte(_.raw_template[i]);
             }
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

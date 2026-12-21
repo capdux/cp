@@ -108,7 +108,7 @@ pub struct JsonlWriter {
         defer str_inst.deinit(alloc);
         for (t of toks.items) try str_inst.consume(alloc, t);
         const line = try str_inst.finish(alloc);
-        defer alloc.free(line);
+        defer { unsafe { alloc.free(line); } }
         try _.out.appendSlice(alloc, line);
         _.count += 1;
     }

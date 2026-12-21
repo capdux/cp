@@ -2,6 +2,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ion/liveranges.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Block, Inst, repopulateList } from "./entity_index.cp";
 import {
     Allocation,
@@ -341,13 +343,12 @@ pub fn buildLiveranges(env: *IonEnv): !RegAllocError {
 
             // Preprocess fixed early-use colliding with fixed late-def or clobber when downward-live.
             env.ctx.scratch_operand_rewrites.clearRetainingCapacity();
-            let late_def_fixed = std.ArrayListUnmanaged(PReg).empty;
-            defer late_def_fixed.deinit(alloc);
+            let late_def_fixed = ManagedVec<PReg>.init(alloc);
             for (op of ops) {
                 switch (op.constraint()) {
                     .FixedReg => |preg| {
                         if (op.pos() == OperandPos.Late and op.kind() == OperandKind.Def) {
-                            try late_def_fixed.append(alloc, preg);
+                            try late_def_fixed.push(preg);
                         }
                     },
                     else => {},
@@ -521,8 +522,7 @@ struct ExtraClobber {
 /// Clean up multiple conflicting fixed-register constraints on the same VReg at the same ProgPoint.
 pub fn fixupMultiFixedVregs(env: *IonEnv): !void {
     const alloc = env.alloc;
-    let extra_clobbers = std.ArrayListUnmanaged(ExtraClobber).empty;
-    defer extra_clobbers.deinit(alloc);
+    let extra_clobbers = ManagedVec<ExtraClobber>.init(alloc);
 
     let vi: usize = 0;
     while (vi < env.ctx.vregs.items.len) : (vi += 1) {
@@ -623,7 +623,7 @@ pub fn fixupMultiFixedVregs(env: *IonEnv): !void {
                                 u.operand.kind(),
                                 u.operand.pos(),
                             );
-                            try extra_clobbers.append(alloc, ExtraClobber { preg: preg, pos: u.pos });
+                            try extra_clobbers.push(ExtraClobber { preg: preg, pos: u.pos });
                         },
                         else => {},
                     }

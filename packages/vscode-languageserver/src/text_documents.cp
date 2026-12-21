@@ -44,7 +44,7 @@ pub struct StoredDocument {
 
     pub fn deinit(*_) {
         _.doc.deinit();
-        _.allocator.free(_.uri_owned);
+        unsafe { _.allocator.free(_.uri_owned); }
     }
 }
 
@@ -110,7 +110,7 @@ pub struct TextDocuments {
     }
 
     pub fn keys(alloc: std.mem.Allocator): ([][]const u8)! {
-        let out = try alloc.alloc([]const u8, _.entries.items.len);
+        let out = try unsafe { alloc.alloc([]const u8, _.entries.items.len) };
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             out[i] = _.entries.items[i].uri_owned;
@@ -123,8 +123,8 @@ pub struct TextDocuments {
             _.entries.items[idx].deinit();
             * = _.entries.orderedRemove(idx);
         }
-        const uri_copy = try _.allocator.dupe(u8, item.uri);
-        errdefer _.allocator.free(uri_copy);
+        const uri_copy = try unsafe { _.allocator.dupe(u8, item.uri) };
+        errdefer { unsafe { _.allocator.free(uri_copy); } }
         let doc = try TextDocument.create(_.allocator, item.uri, item.languageId, item.version, item.text);
         errdefer doc.deinit();
         try _.entries.append(_.allocator, StoredDocument{

@@ -59,18 +59,18 @@ pub struct H3ClientStream {
     requests_sent: u64 = 0,
 
     pub static fn init(alloc: std.mem.Allocator, ns: SocketAddr, dns_name: []const u8, endpoint: []const u8): H3ClientStream! {
-        const dn = alloc.dupe(u8, dns_name)?;
-        errdefer alloc.free(dn);
+        const dn = unsafe { alloc.dupe(u8, dns_name) }?;
+        errdefer { unsafe { alloc.free(dn); } }
         return H3ClientStream{
             name_server: ns,
             dns_name: dn,
-            http_endpoint: alloc.dupe(u8, if (endpoint.len > 0) endpoint else DEFAULT_DNS_QUERY_PATH)?,
+            http_endpoint: unsafe { alloc.dupe(u8, if (endpoint.len > 0) endpoint else DEFAULT_DNS_QUERY_PATH) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.dns_name.len > 0) alloc.free(_.dns_name);
-        if (_.http_endpoint.len > 0) alloc.free(_.http_endpoint);
+        if (_.dns_name.len > 0) unsafe { alloc.free(_.dns_name); }
+        if (_.http_endpoint.len > 0) unsafe { alloc.free(_.http_endpoint); }
     }
 
     pub fn buildDataFrame(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
@@ -97,18 +97,18 @@ pub struct H3DnsServer {
     requests_handled: u64 = 0,
 
     pub static fn init(alloc: std.mem.Allocator, local_addr: SocketAddr, host: []const u8, path: []const u8): H3DnsServer! {
-        const h = alloc.dupe(u8, host)?;
-        errdefer alloc.free(h);
+        const h = unsafe { alloc.dupe(u8, host) }?;
+        errdefer { unsafe { alloc.free(h); } }
         return H3DnsServer{
             local_addr: local_addr,
             expected_host: h,
-            expected_path: alloc.dupe(u8, if (path.len > 0) path else DEFAULT_DNS_QUERY_PATH)?,
+            expected_path: unsafe { alloc.dupe(u8, if (path.len > 0) path else DEFAULT_DNS_QUERY_PATH) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.expected_host.len > 0) alloc.free(_.expected_host);
-        if (_.expected_path.len > 0) alloc.free(_.expected_path);
+        if (_.expected_host.len > 0) unsafe { alloc.free(_.expected_host); }
+        if (_.expected_path.len > 0) unsafe { alloc.free(_.expected_path); }
     }
 
     pub fn localAddr(): SocketAddr { return _.local_addr; }
@@ -116,7 +116,7 @@ pub struct H3DnsServer {
     pub fn acceptRequest(*_, alloc: std.mem.Allocator, req: *const DohRequest): DnsMessage! {
         req.verifyForServer(_.expected_host, _.expected_path)?;
         const wire = req.extractDnsWire(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         _.requests_handled += 1;
         return DnsMessage.fromBytes(alloc, wire);
     }

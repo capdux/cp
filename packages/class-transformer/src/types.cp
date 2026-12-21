@@ -118,7 +118,7 @@ pub struct Value {
     }
 
     pub static fn stringVal(allocator: std.mem.Allocator, s: []const u8): !Value {
-        return Value{ kind: .String, str_val: try allocator.dupe(u8, s) };
+        return Value{ kind: .String, str_val: try unsafe { allocator.dupe(u8, s) } };
     }
 
     pub static fn arrayVal(): Value {
@@ -127,13 +127,13 @@ pub struct Value {
 
     pub static fn objectVal(allocator: std.mem.Allocator, cls: ([]const u8)?): !Value {
         let cname: ([]u8)? = null;
-        if (c := cls) cname = try allocator.dupe(u8, c);
+        if (c := cls) cname = try unsafe { allocator.dupe(u8, c) };
         return Value{ kind: .Object, class_name: cname };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.kind == .String && _.str_val.len > 0) {
-            allocator.free(_.str_val);
+            unsafe { allocator.free(_.str_val); }
             _.str_val = &.{};
         }
         let i: usize = 0;
@@ -145,13 +145,13 @@ pub struct Value {
 
         let j: usize = 0;
         while (j < _.object_props.items.len) {
-            allocator.free(_.object_props.items[j].key);
+            unsafe { allocator.free(_.object_props.items[j].key); }
             _.object_props.items[j].value.deinit(allocator);
             j += 1;
         }
         _.object_props.deinit(allocator);
         if (c := _.class_name) {
-            allocator.free(c);
+            unsafe { allocator.free(c); }
             _.class_name = null;
         }
     }
@@ -167,7 +167,7 @@ pub struct Value {
             i += 1;
         }
         try _.object_props.append(allocator, PropEntry{
-            key: try allocator.dupe(u8, key),
+            key: try unsafe { allocator.dupe(u8, key) },
             value: val,
         });
     }

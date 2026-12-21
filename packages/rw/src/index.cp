@@ -56,7 +56,7 @@ pub struct Decoder {
 
 pub fn encode(alloc: std.mem.Allocator, data: []const u8, opts: WriteOptions): RwError![]u8 {
     * = opts;
-    return alloc.dupe(u8, data) catch return RwError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, data) } catch return RwError.OutOfMemory;
 }
 
 fn mapErrno(err_code: i32): RwError {
@@ -140,7 +140,7 @@ pub fn writeFileSync(filename: []const u8, data: []const u8, opts: WriteOptions)
 
 pub fn readFile(alloc: std.mem.Allocator, filename: []const u8, opts: ReadOptions, cb: ReadCallback?) {
     const data = readFileSync(alloc, filename, opts) catch |e| { if (f := cb) f(e, null); return; };
-    if (f := cb) f(null, data) else alloc.free(data);
+    if (f := cb) f(null, data) else unsafe { alloc.free(data); }
 }
 
 pub fn writeFile(filename: []const u8, data: []const u8, opts: WriteOptions, cb: WriteCallback?) {

@@ -6,6 +6,8 @@
 //   - src/lib/logToConsole.js
 //   - src/lib/RamBundleParser.js
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { appendJsonString } from "../../../metro-source-map/src/index.cp";
 import {
@@ -33,24 +35,24 @@ pub struct TerminalBuffer {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (line of _.lines.items) {
-            allocator.free(line);
+            unsafe { allocator.free(line); }
         }
         _.lines.deinit(allocator);
         if (_.status_line.len > 0) {
-            allocator.free(_.status_line);
+            unsafe { allocator.free(_.status_line); }
             _.status_line = &.{};
         }
     }
 
     pub fn log(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
-        try _.lines.append(allocator, try allocator.dupe(u8, msg));
+        try _.lines.append(allocator, try unsafe { allocator.dupe(u8, msg) });
     }
 
     pub fn status(*_, allocator: std.mem.Allocator, msg: []const u8): !void {
         if (_.status_line.len > 0) {
-            allocator.free(_.status_line);
+            unsafe { allocator.free(_.status_line); }
         }
-        _.status_line = try allocator.dupe(u8, msg);
+        _.status_line = try unsafe { allocator.dupe(u8, msg) };
     }
 
     pub fn persistStatus(*_, allocator: std.mem.Allocator): !void {
@@ -67,7 +69,7 @@ pub fn logWarning(
     format_msg: []const u8,
 ): !void {
     const line = try std.fmt.allocPrint(allocator, "WARN  {s}", .{format_msg});
-    defer allocator.free(line);
+    defer { unsafe { allocator.free(line); } }
     try terminal.log(allocator, line);
 }
 
@@ -77,7 +79,7 @@ pub fn logError(
     format_msg: []const u8,
 ): !void {
     const line = try std.fmt.allocPrint(allocator, "ERROR  {s}", .{format_msg});
-    defer allocator.free(line);
+    defer { unsafe { allocator.free(line); } }
     try terminal.log(allocator, line);
 }
 
@@ -87,7 +89,7 @@ pub fn logInfo(
     format_msg: []const u8,
 ): !void {
     const line = try std.fmt.allocPrint(allocator, "INFO  {s}", .{format_msg});
-    defer allocator.free(line);
+    defer { unsafe { allocator.free(line); } }
     try terminal.log(allocator, line);
 }
 
@@ -100,8 +102,7 @@ pub fn formatClientConsoleLog(
     level: []const u8,
     args: []const []const u8,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const tag: []const u8 = if (strEq(level, "error"))
         "ERROR"
@@ -114,16 +115,16 @@ pub fn formatClientConsoleLog(
     else
         "LOG";
 
-    try out.appendSlice(allocator, " ");
-    try out.appendSlice(allocator, tag);
-    try out.appendSlice(allocator, "  ");
+    try out.appendSlice(" ");
+    try out.appendSlice(tag);
+    try out.appendSlice("  ");
     let i: usize = 0;
     for (arg of args) {
-        if (i > 0) { try out.append(allocator, ' '); }
-        try out.appendSlice(allocator, arg);
+        if (i > 0) { try out.appendByte(' '); }
+        try out.appendSlice(arg);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -141,7 +142,7 @@ pub struct JsonReporter {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (rec of _.records.items) {
-            allocator.free(rec);
+            unsafe { allocator.free(rec); }
         }
         _.records.deinit(allocator);
     }
@@ -174,7 +175,7 @@ pub struct JsonReporter {
                 ",\"transformedFileCount\":{d},\"totalFileCount\":{d}",
                 .{ event.transformed_file_count, event.total_file_count },
             );
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         }
         if (event.event_type == ReportEventType.InitializeStarted ||
@@ -182,7 +183,7 @@ pub struct JsonReporter {
             event.event_type == ReportEventType.ServerListening)
         {
             const s = try std.fmt.allocPrint(allocator, ",\"port\":{d}", .{event.port});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         }
         if (event.message.len > 0) {
@@ -244,15 +245,14 @@ pub struct TerminalReporter {
     pub fn renderProgressBar(allocator: std.mem.Allocator, ratio: f64, width: usize): ![]u8 {
         const clamped = @max(0.0, @min(1.0, ratio));
         const filled: usize = @intFromFloat(@round(clamped * @as(f64, @floatFromInt(width))));
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.append(allocator, '[');
+        let out = OwnedBytes.init(allocator);
+        try out.appendByte('[');
         let i: usize = 0;
         while (i < width) : (i += 1) {
-            try out.append(allocator, if (i < filled) '#' else ' ');
+            try out.appendByte(if (i < filled) '#' else ' ');
         }
-        try out.append(allocator, ']');
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte(']');
+        return try out.toOwnedSlice();
     }
 
     pub fn update(*_, allocator: std.mem.Allocator, event: ReportableEvent): !void {
@@ -260,7 +260,7 @@ pub struct TerminalReporter {
             ReportEventType.InitializeStarted => {
                 _.server_port = event.port;
                 const msg = try std.fmt.allocPrint(allocator, "Starting Metro Bundler on port {d}", .{event.port});
-                defer allocator.free(msg);
+                defer { unsafe { allocator.free(msg); } }
                 try _.terminal.log(allocator, msg);
             },
             ReportEventType.InitializeDone => {
@@ -292,7 +292,7 @@ pub struct TerminalReporter {
                     "BUNDLE  {s} [0.0%]",
                     .{event.bundle_entry_file},
                 );
-                defer allocator.free(status_msg);
+                defer { unsafe { allocator.free(status_msg); } }
                 try _.terminal.status(allocator, status_msg);
             },
             ReportEventType.BundleTransformProgressed => {
@@ -303,13 +303,13 @@ pub struct TerminalReporter {
                     prog.ratio = ratio;
                 }
                 const bar = try _.renderProgressBar(allocator, ratio, 16);
-                defer allocator.free(bar);
+                defer { unsafe { allocator.free(bar); } }
                 const status_msg = try std.fmt.allocPrint(
                     allocator,
                     "BUNDLE  {s} {d:.1}% ({d}/{d})",
                     .{ bar, ratio * 100.0, event.transformed_file_count, event.total_file_count },
                 );
-                defer allocator.free(status_msg);
+                defer { unsafe { allocator.free(status_msg); } }
                 try _.terminal.status(allocator, status_msg);
             },
             ReportEventType.BundleBuildDone => {
@@ -320,7 +320,7 @@ pub struct TerminalReporter {
                 * = _.active_builds.remove(event.build_id);
                 _.completed_builds += 1;
                 const done_msg = try std.fmt.allocPrint(allocator, "BUNDLE  {s} (done)", .{entry});
-                defer allocator.free(done_msg);
+                defer { unsafe { allocator.free(done_msg); } }
                 try _.terminal.log(allocator, done_msg);
             },
             ReportEventType.BundleBuildFailed => {
@@ -340,13 +340,13 @@ pub struct TerminalReporter {
             },
             ReportEventType.GlobalCacheDisabled => {
                 const msg = try std.fmt.allocPrint(allocator, "Global cache disabled: {s}", .{event.reason});
-                defer allocator.free(msg);
+                defer { unsafe { allocator.free(msg); } }
                 try logWarning(allocator, &_.terminal, msg);
             },
             ReportEventType.ClientLog => {
                 const args: [1][]const u8 = .{event.message};
                 const formatted = try formatClientConsoleLog(allocator, event.level, &args);
-                defer allocator.free(formatted);
+                defer { unsafe { allocator.free(formatted); } }
                 try _.terminal.log(allocator, formatted);
             },
             else => {

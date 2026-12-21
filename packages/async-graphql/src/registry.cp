@@ -1,6 +1,8 @@
 // GraphQL Type System Registry, SDL Exporter, Validation Rules, Complexity/Depth Analyzers, and DataLoader
 // Ported from crates.io/async-graphql@7.2.1 src/{registry/*,validation/*,dataloader/*,http/websocket}.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GqlErr, Pos, Value, ServerError } from "./value.cp";
 import { ExecutableDocument, OperationDef, Selection, SelectionKind } from "./parser.cp";
 
@@ -31,10 +33,10 @@ pub struct MetaInputValue {
     pub description: ([]u8)? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.type_ref);
-        if (d := _.default_value) { alloc.free(d); }
-        if (desc := _.description) { alloc.free(desc); }
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.type_ref); }
+        if (d := _.default_value) { unsafe { alloc.free(d); } }
+        if (desc := _.description) { unsafe { alloc.free(desc); } }
     }
 }
 
@@ -47,17 +49,17 @@ pub struct MetaField {
 
     pub static fn init(alloc: std.mem.Allocator, name: string, type_ref: string): !MetaField {
         return MetaField{
-            name: alloc.dupe(u8, name)?,
-            type_ref: alloc.dupe(u8, type_ref)?,
+            name: unsafe { alloc.dupe(u8, name) }?,
+            type_ref: unsafe { alloc.dupe(u8, type_ref) }?,
             args: std.ArrayListUnmanaged(MetaInputValue).empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.type_ref);
-        if (d := _.description) { alloc.free(d); }
-        if (dr := _.deprecated_reason) { alloc.free(dr); }
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.type_ref); }
+        if (d := _.description) { unsafe { alloc.free(d); } }
+        if (dr := _.deprecated_reason) { unsafe { alloc.free(dr); } }
         let i: usize = 0;
         while (i < _.args.items.len) { _.args.items[i].deinit(alloc); i += 1; }
         _.args.deinit(alloc);
@@ -65,8 +67,8 @@ pub struct MetaField {
 
     pub fn addArg(*_, alloc: std.mem.Allocator, name: string, type_ref: string): !void {
         _.args.append(alloc, MetaInputValue{
-            name: alloc.dupe(u8, name)?,
-            type_ref: alloc.dupe(u8, type_ref)?,
+            name: unsafe { alloc.dupe(u8, name) }?,
+            type_ref: unsafe { alloc.dupe(u8, type_ref) }?,
         })?;
     }
 }
@@ -82,7 +84,7 @@ pub struct MetaType {
     pub static fn init(alloc: std.mem.Allocator, kind: TypeKind, name: string): !MetaType {
         return MetaType{
             kind: kind,
-            name: alloc.dupe(u8, name)?,
+            name: unsafe { alloc.dupe(u8, name) }?,
             fields: std.ArrayListUnmanaged(MetaField).empty,
             enum_values: std.ArrayListUnmanaged([]u8).empty,
             possible_types: std.ArrayListUnmanaged([]u8).empty,
@@ -90,16 +92,16 @@ pub struct MetaType {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        if (d := _.description) { alloc.free(d); }
+        unsafe { alloc.free(_.name); }
+        if (d := _.description) { unsafe { alloc.free(d); } }
         let i: usize = 0;
         while (i < _.fields.items.len) { _.fields.items[i].deinit(alloc); i += 1; }
         _.fields.deinit(alloc);
         i = 0;
-        while (i < _.enum_values.items.len) { alloc.free(_.enum_values.items[i]); i += 1; }
+        while (i < _.enum_values.items.len) { unsafe { alloc.free(_.enum_values.items[i]); } i += 1; }
         _.enum_values.deinit(alloc);
         i = 0;
-        while (i < _.possible_types.items.len) { alloc.free(_.possible_types.items[i]); i += 1; }
+        while (i < _.possible_types.items.len) { unsafe { alloc.free(_.possible_types.items[i]); } i += 1; }
         _.possible_types.deinit(alloc);
     }
 
@@ -108,7 +110,7 @@ pub struct MetaType {
     }
 
     pub fn addEnumValue(*_, alloc: std.mem.Allocator, val: string): !void {
-        _.enum_values.append(alloc, alloc.dupe(u8, val)?)?;
+        _.enum_values.append(alloc, unsafe { alloc.dupe(u8, val) }?)?;
     }
 
     pub fn hasField(name: string): bool {
@@ -132,7 +134,7 @@ pub struct Registry {
     pub static fn init(alloc: std.mem.Allocator, query_type: string): !Registry {
         let reg = Registry{
             alloc: alloc,
-            query_type: alloc.dupe(u8, query_type)?,
+            query_type: unsafe { alloc.dupe(u8, query_type) }?,
             types: std.ArrayListUnmanaged(MetaType).empty,
         };
         errdefer reg.deinit();
@@ -146,9 +148,9 @@ pub struct Registry {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.query_type);
-        if (m := _.mutation_type) { _.alloc.free(m); }
-        if (s := _.subscription_type) { _.alloc.free(s); }
+        unsafe { _.alloc.free(_.query_type); }
+        if (m := _.mutation_type) { unsafe { _.alloc.free(m); } }
+        if (s := _.subscription_type) { unsafe { _.alloc.free(s); } }
         let i: usize = 0;
         while (i < _.types.items.len) { _.types.items[i].deinit(_.alloc); i += 1; }
         _.types.deinit(_.alloc);
@@ -172,8 +174,7 @@ pub struct Registry {
 
     // Export complete GraphQL Schema Definition Language (SDL)
     pub fn exportSdl(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.types.items.len) {
             const mt = &_.types.items[i];
@@ -181,76 +182,76 @@ pub struct Registry {
                 i += 1;
                 continue;
             }
-            out.appendSlice(alloc, mt.kind.asSdlKeyword())?;
-            out.append(alloc, ' ')?;
-            out.appendSlice(alloc, mt.name)?;
+            out.appendSlice(mt.kind.asSdlKeyword())?;
+            out.appendByte(' ')?;
+            out.appendSlice(mt.name)?;
             switch (mt.kind) {
-                .Scalar => out.appendSlice(alloc, "\n\n")?,
+                .Scalar => out.appendSlice("\n\n")?,
                 .Object, .Interface, .InputObject => {
-                    out.appendSlice(alloc, " {\n")?;
+                    out.appendSlice(" {\n")?;
                     let fi: usize = 0;
                     while (fi < mt.fields.items.len) {
                         const f = &mt.fields.items[fi];
-                        out.appendSlice(alloc, "  ")?;
-                        out.appendSlice(alloc, f.name)?;
+                        out.appendSlice("  ")?;
+                        out.appendSlice(f.name)?;
                         if (f.args.items.len > 0) {
-                            out.append(alloc, '(')?;
+                            out.appendByte('(')?;
                             let ai: usize = 0;
                             while (ai < f.args.items.len) {
-                                if (ai > 0) { out.appendSlice(alloc, ", ")?; }
-                                out.appendSlice(alloc, f.args.items[ai].name)?;
-                                out.appendSlice(alloc, ": ")?;
-                                out.appendSlice(alloc, f.args.items[ai].type_ref)?;
+                                if (ai > 0) { out.appendSlice(", ")?; }
+                                out.appendSlice(f.args.items[ai].name)?;
+                                out.appendSlice(": ")?;
+                                out.appendSlice(f.args.items[ai].type_ref)?;
                                 ai += 1;
                             }
-                            out.append(alloc, ')')?;
+                            out.appendByte(')')?;
                         }
-                        out.appendSlice(alloc, ": ")?;
-                        out.appendSlice(alloc, f.type_ref)?;
-                        out.append(alloc, '\n')?;
+                        out.appendSlice(": ")?;
+                        out.appendSlice(f.type_ref)?;
+                        out.appendByte('\n')?;
                         fi += 1;
                     }
-                    out.appendSlice(alloc, "}\n\n")?;
+                    out.appendSlice("}\n\n")?;
                 },
                 .Enum => {
-                    out.appendSlice(alloc, " {\n")?;
+                    out.appendSlice(" {\n")?;
                     let ei: usize = 0;
                     while (ei < mt.enum_values.items.len) {
-                        out.appendSlice(alloc, "  ")?;
-                        out.appendSlice(alloc, mt.enum_values.items[ei])?;
-                        out.append(alloc, '\n')?;
+                        out.appendSlice("  ")?;
+                        out.appendSlice(mt.enum_values.items[ei])?;
+                        out.appendByte('\n')?;
                         ei += 1;
                     }
-                    out.appendSlice(alloc, "}\n\n")?;
+                    out.appendSlice("}\n\n")?;
                 },
                 .Union => {
-                    out.appendSlice(alloc, " = ")?;
+                    out.appendSlice(" = ")?;
                     let pi: usize = 0;
                     while (pi < mt.possible_types.items.len) {
-                        if (pi > 0) { out.appendSlice(alloc, " | ")?; }
-                        out.appendSlice(alloc, mt.possible_types.items[pi])?;
+                        if (pi > 0) { out.appendSlice(" | ")?; }
+                        out.appendSlice(mt.possible_types.items[pi])?;
                         pi += 1;
                     }
-                    out.appendSlice(alloc, "\n\n")?;
+                    out.appendSlice("\n\n")?;
                 },
             }
             i += 1;
         }
-        out.appendSlice(alloc, "schema {\n  query: ")?;
-        out.appendSlice(alloc, _.query_type)?;
-        out.append(alloc, '\n')?;
+        out.appendSlice("schema {\n  query: ")?;
+        out.appendSlice(_.query_type)?;
+        out.appendByte('\n')?;
         if (m := _.mutation_type) {
-            out.appendSlice(alloc, "  mutation: ")?;
-            out.appendSlice(alloc, m)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice("  mutation: ")?;
+            out.appendSlice(m)?;
+            out.appendByte('\n')?;
         }
         if (s := _.subscription_type) {
-            out.appendSlice(alloc, "  subscription: ")?;
-            out.appendSlice(alloc, s)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice("  subscription: ")?;
+            out.appendSlice(s)?;
+            out.appendByte('\n')?;
         }
-        out.appendSlice(alloc, "}\n")?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("}\n")?;
+        return out.toOwnedSlice();
     }
 }
 

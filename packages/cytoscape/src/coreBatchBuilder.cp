@@ -1,6 +1,8 @@
 // Cytoscape Graph Transformations & Subgraph Operations:
 // Subgraph Cloning, Node Contraction (Supernode Merging), Complement Graph, and Line Graph Construction
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point } from "./math.cp";
@@ -15,7 +17,7 @@ pub fn copySubgraph(allocator: std.mem.Allocator, src: *const GraphStore, scope:
         const elem = &src.elements.items[idx];
         if (!elem.isNode() || !elem.isOrphan()) continue;
         const cls = try elem.classes.join(allocator, " ");
-        defer allocator.free(cls);
+        defer { unsafe { allocator.free(cls); } }
         const newIdx = try dst.addNode(allocator, elem.id, elem.position, "", cls);
         try dst.elements.items[newIdx].data.mergeFrom(allocator, elem.data);
         copied += 1;
@@ -30,7 +32,7 @@ pub fn copySubgraph(allocator: std.mem.Allocator, src: *const GraphStore, scope:
         else
             "";
         const cls = try elem.classes.join(allocator, " ");
-        defer allocator.free(cls);
+        defer { unsafe { allocator.free(cls); } }
         const newIdx = try dst.addNode(allocator, elem.id, elem.position, parentId, cls);
         try dst.elements.items[newIdx].data.mergeFrom(allocator, elem.data);
         copied += 1;
@@ -45,7 +47,7 @@ pub fn copySubgraph(allocator: std.mem.Allocator, src: *const GraphStore, scope:
         const tId = src.elements.items[elem.targetIdx].id;
         if (dst.getIndexById(sId) != null && dst.getIndexById(tId) != null) {
             const cls = try elem.classes.join(allocator, " ");
-            defer allocator.free(cls);
+            defer { unsafe { allocator.free(cls); } }
             const newIdx = try dst.addEdge(allocator, elem.id, sId, tId, cls);
             try dst.elements.items[newIdx].data.mergeFrom(allocator, elem.data);
             copied += 1;
@@ -56,12 +58,11 @@ pub fn copySubgraph(allocator: std.mem.Allocator, src: *const GraphStore, scope:
 
 /// Build the undirected complement graph of `scope` into `dst` (same nodes; edge (u, v) iff NOT adjacent in `src`).
 pub fn buildComplementGraph(allocator: std.mem.Allocator, src: *const GraphStore, scope: *const Collection, dst: *GraphStore): !usize {
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx < src.elements.items.len && !src.elements.items[idx].removed && src.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
             * = try dst.addNode(allocator, src.elements.items[idx].id, src.elements.items[idx].position, "", "");
         }
     }
@@ -84,7 +85,7 @@ pub fn buildComplementGraph(allocator: std.mem.Allocator, src: *const GraphStore
             }
             if (!adj) {
                 const eid = try std.fmt.allocPrint(allocator, "comp_{d}_{d}", .{ i, j });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try dst.addEdge(allocator, eid, src.elements.items[u].id, src.elements.items[v].id, "complement");
                 edgesAdded += 1;
             }
@@ -97,14 +98,13 @@ pub fn buildComplementGraph(allocator: std.mem.Allocator, src: *const GraphStore
 
 /// Build the Line Graph L(G) into `dst`: each edge of `src` becomes a node, and two nodes are connected iff their edges share an endpoint.
 pub fn buildLineGraph(allocator: std.mem.Allocator, src: *const GraphStore, scope: *const Collection, dst: *GraphStore): !usize {
-    let edges = std.ArrayListUnmanaged(usize).empty;
-    defer edges.deinit(allocator);
+    let edges = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx < src.elements.items.len && !src.elements.items[idx].removed && src.elements.items[idx].isEdge()) {
             const e = &src.elements.items[idx];
             if (e.sourceIdx == NO_ELEM || e.targetIdx == NO_ELEM) continue;
-            try edges.append(allocator, idx);
+            try edges.push(idx);
             const sp = src.elements.items[e.sourceIdx].position;
             const tp = src.elements.items[e.targetIdx].position;
             const mid = Point{ x: 0.5 * (sp.x + tp.x), y: 0.5 * (sp.y + tp.y) };
@@ -122,7 +122,7 @@ pub fn buildLineGraph(allocator: std.mem.Allocator, src: *const GraphStore, scop
             if (ea.sourceIdx == eb.sourceIdx || ea.sourceIdx == eb.targetIdx ||
                 ea.targetIdx == eb.sourceIdx || ea.targetIdx == eb.targetIdx) {
                 const eid = try std.fmt.allocPrint(allocator, "lg_{d}_{d}", .{ i, j });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 * = try dst.addEdge(allocator, eid, ea.id, eb.id, "line-edge");
                 lineEdges += 1;
             }
@@ -157,10 +157,10 @@ pub fn contractNodes(
     };
 
     // Collect external neighbor node IDs before removing merged nodes
-    let externalNbrs = std.ArrayListUnmanaged([]u8).empty;
+    let externalNbrs = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (s of externalNbrs.items) allocator.free(s);
-        externalNbrs.deinit(allocator);
+        for (s of externalNbrs.items) unsafe { allocator.free(s); }
+        externalNbrs.deinit();
     }
 
     for (idx of toMerge.ids.items) {
@@ -179,7 +179,7 @@ pub fn contractNodes(
                     }
                 }
                 if (!dup) {
-                    try externalNbrs.append(allocator, try allocator.dupe(u8, otherId));
+                    try externalNbrs.push(try unsafe { allocator.dupe(u8, otherId) });
                 }
             }
         }

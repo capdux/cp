@@ -75,7 +75,7 @@ pub struct BarChartCell {
 
         if (_.show_percent) {
             const pct_str = try std.fmt.allocPrint(alloc, " {d:5.1}%", .{ ratio * 100.0 });
-            defer alloc.free(pct_str);
+            defer { unsafe { alloc.free(pct_str); } }
             try out.appendSlice(alloc, pct_str);
         }
 
@@ -107,7 +107,7 @@ pub struct SparklineCell {
     }
 
     pub fn format(alloc: std.mem.Allocator, samples: []const f64): ![]u8 {
-        if (samples.len == 0) return try alloc.dupe(u8, "");
+        if (samples.len == 0) return try unsafe { alloc.dupe(u8, "") };
 
         let lo: f64 = samples[0];
         let hi: f64 = samples[0];
@@ -191,7 +191,7 @@ pub struct ProgressBarCell {
 
         if (_.show_percent) {
             const pct = try std.fmt.allocPrint(alloc, " {d:3.0}%", .{ ratio * 100.0 });
-            defer alloc.free(pct);
+            defer { unsafe { alloc.free(pct); } }
             try out.appendSlice(alloc, pct);
         }
 
@@ -219,7 +219,7 @@ pub enum BadgeKind {
 
     pub fn format(alloc: std.mem.Allocator, label: []const u8): ![]u8 {
         const bracketed = try std.fmt.allocPrint(alloc, "[{s}]", .{ label });
-        defer alloc.free(bracketed);
+        defer { unsafe { alloc.free(bracketed); } }
         return try _.color().colorize(alloc, bracketed);
     }
 }

@@ -34,7 +34,7 @@ pub struct DurationHistogram {
     highest_outlier: u64? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.raw_histogram.len > 0) { alloc.free(_.raw_histogram); _.raw_histogram = ""; }
+        if (_.raw_histogram.len > 0) { unsafe { alloc.free(_.raw_histogram); } _.raw_histogram = ""; }
     }
 
     pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
@@ -51,7 +51,7 @@ pub struct DurationHistogram {
         while (!reader.isEof()) {
             const tag = reader.readTag()?;
             switch (tag.field_number) {
-                1 => { if (out.raw_histogram.len > 0) alloc.free(out.raw_histogram); out.raw_histogram = dupeStr(alloc, reader.readBytes()?)?; },
+                1 => { if (out.raw_histogram.len > 0) unsafe { alloc.free(out.raw_histogram); } out.raw_histogram = dupeStr(alloc, reader.readBytes()?)?; },
                 2 => { out.max_value = reader.readVarint()?; },
                 3 => { out.high_outliers = reader.readVarint()?; },
                 4 => { out.highest_outlier = reader.readVarint()?; },
@@ -165,7 +165,7 @@ pub struct PollTimesHistogram {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.tag == .LegacyHistogram && _.legacy_histogram.len > 0) {
-            alloc.free(_.legacy_histogram);
+            unsafe { alloc.free(_.legacy_histogram); }
             _.legacy_histogram = "";
         }
         if (_.tag == .Histogram) _.histogram.deinit(alloc);

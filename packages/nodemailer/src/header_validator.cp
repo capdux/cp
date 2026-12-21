@@ -93,7 +93,7 @@ pub fn validateMessageHeaders(alloc: std.mem.Allocator, headers: []const MimeHea
 pub fn parseMessageIdList(alloc: std.mem.Allocator, header_val: []const u8): !std.ArrayList([]u8) {
     let ids: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (id of ids.items) alloc.free(id);
+        for (id of ids.items) unsafe { alloc.free(id); }
         ids.deinit(alloc);
     }
 
@@ -102,7 +102,7 @@ pub fn parseMessageIdList(alloc: std.mem.Allocator, header_val: []const u8): !st
         const lt = std.mem.indexOfScalarPos(u8, header_val, i, '<') orelse break;
         const gt = std.mem.indexOfScalarPos(u8, header_val, lt + 1, '>') orelse break;
         if (gt > lt + 1) {
-            try ids.append(alloc, try alloc.dupe(u8, header_val[lt .. gt + 1]));
+            try ids.append(alloc, try unsafe { alloc.dupe(u8, header_val[lt .. gt + 1]) });
         }
         i = gt + 1;
     }
@@ -116,10 +116,10 @@ pub const ReceivedHop = struct {
     timestamp: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.from_host) alloc.free(v);
-        if (v := _.by_host) alloc.free(v);
-        if (v := _.with_proto) alloc.free(v);
-        if (v := _.timestamp) alloc.free(v);
+        if (v := _.from_host) unsafe { alloc.free(v); }
+        if (v := _.by_host) unsafe { alloc.free(v); }
+        if (v := _.with_proto) unsafe { alloc.free(v); }
+        if (v := _.timestamp) unsafe { alloc.free(v); }
     }
 };
 
@@ -131,17 +131,17 @@ pub fn parseReceivedHeader(alloc: std.mem.Allocator, val: []const u8): !Received
     let main_part = val;
     if (semi := std.mem.lastIndexOfScalar(u8, val, ';')) {
         main_part = val[0..semi];
-        hop.timestamp = try alloc.dupe(u8, trim(val[semi + 1 ..]));
+        hop.timestamp = try unsafe { alloc.dupe(u8, trim(val[semi + 1 ..])) };
     }
 
     if (f := extractTokenAfter(main_part, "from ")) {
-        hop.from_host = try alloc.dupe(u8, f);
+        hop.from_host = try unsafe { alloc.dupe(u8, f) };
     }
     if (b := extractTokenAfter(main_part, "by ")) {
-        hop.by_host = try alloc.dupe(u8, b);
+        hop.by_host = try unsafe { alloc.dupe(u8, b) };
     }
     if (w := extractTokenAfter(main_part, "with ")) {
-        hop.with_proto = try alloc.dupe(u8, w);
+        hop.with_proto = try unsafe { alloc.dupe(u8, w) };
     }
     return hop;
 }

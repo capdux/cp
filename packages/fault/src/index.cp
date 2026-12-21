@@ -2,13 +2,13 @@
 const std = @import("std");
 
 pub const FaultArg = union(enum) { str: []const u8, int: i64, float: f64, boolean: bool, json: []const u8, null_val: void };
-pub struct FaultError { pub name: []const u8, pub message: []u8, pub fn deinit(*_, alloc: std.mem.Allocator) { alloc.free(_.message); } }
+pub struct FaultError { pub name: []const u8, pub message: []u8, pub fn deinit(*_, alloc: std.mem.Allocator) { unsafe { alloc.free(_.message); } } }
 
 fn appendArg(out: *std.ArrayList(u8), alloc: std.mem.Allocator, arg: FaultArg): !void {
     switch (arg) {
         .str => |s| try out.appendSlice(alloc, s),
-        .int => |v| { const s = try std.fmt.allocPrint(alloc, "{d}", .{v}); defer alloc.free(s); try out.appendSlice(alloc, s); },
-        .float => |v| { const s = try std.fmt.allocPrint(alloc, "{d}", .{v}); defer alloc.free(s); try out.appendSlice(alloc, s); },
+        .int => |v| { const s = try std.fmt.allocPrint(alloc, "{d}", .{v}); defer unsafe { alloc.free(s); } try out.appendSlice(alloc, s); },
+        .float => |v| { const s = try std.fmt.allocPrint(alloc, "{d}", .{v}); defer unsafe { alloc.free(s); } try out.appendSlice(alloc, s); },
         .boolean => |b| try out.appendSlice(alloc, if (b) "true" else "false"),
         .json => |j| try out.appendSlice(alloc, j),
         .null_val => try out.appendSlice(alloc, "null"),
@@ -16,7 +16,7 @@ fn appendArg(out: *std.ArrayList(u8), alloc: std.mem.Allocator, arg: FaultArg): 
 }
 
 pub fn formatMessage(alloc: std.mem.Allocator, fmt: ([]const u8)?, values: []const FaultArg): ![]u8 {
-    const f = fmt orelse return alloc.dupe(u8, "");
+    const f = fmt orelse return unsafe { alloc.dupe(u8, "") };
     let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(alloc);
     let i: usize = 0;

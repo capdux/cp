@@ -9,7 +9,7 @@ export const HashProviderError = error {
 
 /// Formats a 32-bit unsigned integer as an 8-character lowercase hex string.
 fn formatHexU32(allocator: std.mem.Allocator, value: u32): ![]u8 {
-    let out = try allocator.alloc(u8, 8);
+    let out = try unsafe { allocator.alloc(u8, 8) };
     const hex_chars = "0123456789abcdef";
     let v = value;
     let i: usize = 8;
@@ -23,7 +23,7 @@ fn formatHexU32(allocator: std.mem.Allocator, value: u32): ![]u8 {
 
 /// Formats a byte slice as a lowercase hexadecimal string.
 fn formatHexBytes(allocator: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, bytes.len * 2);
+    let out = try unsafe { allocator.alloc(u8, bytes.len * 2) };
     const hex_chars = "0123456789abcdef";
     for (i of 0..bytes.len) {
         const b = bytes[i];
@@ -340,7 +340,7 @@ export struct HashProviders {
     pub fn deinit(*_) {
         let it = _._providers.iterator();
         while (entry := it.next()) {
-            _.allocator.free(entry.key_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
         }
         _._providers.deinit();
     }
@@ -359,15 +359,15 @@ export struct HashProviders {
             entry.value_ptr.* = provider;
             return;
         }
-        const key_dup = try _.allocator.dupe(u8, pname);
-        errdefer _.allocator.free(key_dup);
+        const key_dup = try unsafe { _.allocator.dupe(u8, pname) };
+        errdefer { unsafe { _.allocator.free(key_dup); } }
         try _._providers.put(key_dup, provider);
     }
 
     /// Removes a hash provider by name. Returns true if found and removed.
     pub fn remove(*_, pname: []const u8): bool {
         if (removed := _._providers.fetchRemove(pname)) {
-            _.allocator.free(removed.key);
+            unsafe { _.allocator.free(removed.key); }
             return true;
         }
         return false;
@@ -380,7 +380,7 @@ export struct HashProviders {
 
     /// Returns an allocated slice of all registered provider names. Caller owns the slice (not the strings).
     pub fn names(allocator: std.mem.Allocator): ![][]const u8 {
-        let out = try allocator.alloc([]const u8, _._providers.count());
+        let out = try unsafe { allocator.alloc([]const u8, _._providers.count()) };
         let it = _._providers.iterator();
         let idx: usize = 0;
         while (entry := it.next()) {

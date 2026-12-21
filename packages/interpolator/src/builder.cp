@@ -1,5 +1,7 @@
 // Fluent Context/List builders, FormatOptions feature-gating, fixed-buffer formatting, and syntax validation.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ErrorDetail, InterpolatorError, ParseError, Trait, recordDetail } from "./error.cp";
 import { Context, Entry, Formattable } from "./formattable.cp";
 import { FormatParser, Placeholder, TraitSpec } from "./parser.cp";
@@ -197,7 +199,7 @@ pub fn formatWithOptions(
     const result = try formatWithDetails(allocator, fmt_str, context, detail_out);
     if (limit := options.max_output_bytes) {
         if (result.len > limit) {
-            allocator.free(result);
+            unsafe { allocator.free(result); }
             return error.FmtError;
         }
     }
@@ -223,7 +225,7 @@ pub fn formatToBuf(
     context: *Context,
 ): ([]u8)! {
     const tmp = try formatWithDetails(allocator, fmt_str, context, null);
-    defer allocator.free(tmp);
+    defer { unsafe { allocator.free(tmp); } }
     if (tmp.len > buf.len) return error.FmtError;
     @memcpy(buf[0..tmp.len], tmp);
     return buf[0..tmp.len];
@@ -366,40 +368,38 @@ pub struct ListBuilder {
 /// Escapes all `{` and `}` in `text` to `{{` and `}}` so it can be embedded safely as a literal
 /// inside an interpolator format string.
 pub fn escapeBraces(allocator: std.mem.Allocator, text: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.ensureTotalCapacity(allocator, text.len);
+    let out = OwnedBytes.init(allocator);
+    try out.reserve(text.len);
     for (i of 0..text.len) {
         const b = text[i];
         if (b == '{') {
-            try out.appendSlice(allocator, "{{");
+            try out.appendSlice("{{");
         } else if (b == '}') {
-            try out.appendSlice(allocator, "}}");
+            try out.appendSlice("}}");
         } else {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Unescapes `{{` -> `{` and `}}` -> `}` in a literal format fragment.
 pub fn unescapeBraces(allocator: std.mem.Allocator, text: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < text.len) {
         if (i + 1 < text.len and text[i] == '{' and text[i + 1] == '{') {
-            try out.append(allocator, '{');
+            try out.appendByte('{');
             i += 2;
         } else if (i + 1 < text.len and text[i] == '}' and text[i + 1] == '}') {
-            try out.append(allocator, '}');
+            try out.appendByte('}');
             i += 2;
         } else {
-            try out.append(allocator, text[i]);
+            try out.appendByte(text[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Extracts all unique named identifier keys referenced in `fmt_str` (in first-seen order).

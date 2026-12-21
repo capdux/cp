@@ -66,7 +66,7 @@ pub struct SfBareItem {
     }
 
     pub static fn strItem(allocator: std.mem.Allocator, s: []const u8): !SfBareItem {
-        const dup = try allocator.dupe(u8, s);
+        const dup = try unsafe { allocator.dupe(u8, s) };
         return SfBareItem {
             kind: SfBareKind.String,
             int_val: 0,
@@ -78,7 +78,7 @@ pub struct SfBareItem {
     }
 
     pub static fn token(allocator: std.mem.Allocator, t: []const u8): !SfBareItem {
-        const dup = try allocator.dupe(u8, t);
+        const dup = try unsafe { allocator.dupe(u8, t) };
         return SfBareItem {
             kind: SfBareKind.Token,
             int_val: 0,
@@ -90,7 +90,7 @@ pub struct SfBareItem {
     }
 
     pub static fn byteSeq(allocator: std.mem.Allocator, b: []const u8): !SfBareItem {
-        const dup = try allocator.dupe(u8, b);
+        const dup = try unsafe { allocator.dupe(u8, b) };
         return SfBareItem {
             kind: SfBareKind.ByteSeq,
             int_val: 0,
@@ -150,7 +150,7 @@ pub struct SfBareItem {
             },
             SfBareKind.ByteSeq => {
                 const encoded = try encodeAlloc(allocator, _.asSlice(), Base64Variant.Standard);
-                defer allocator.free(encoded);
+                defer { unsafe { allocator.free(encoded); } }
                 try out.append(allocator, ':');
                 try out.appendSlice(allocator, encoded);
                 try out.append(allocator, ':');
@@ -169,7 +169,7 @@ pub struct SfParam {
     pub value: SfBareItem,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
         _.value.deinit();
     }
 }
@@ -208,7 +208,7 @@ pub struct SfItem {
             }
             i += 1;
         }
-        const k = try _.allocator.dupe(u8, key);
+        const k = try unsafe { _.allocator.dupe(u8, key) };
         try _.params.append(_.allocator, SfParam { key: k, value: val });
     }
 
@@ -257,7 +257,7 @@ pub struct SfDictEntry {
     pub item: SfItem,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
         _.item.deinit();
     }
 }
@@ -293,7 +293,7 @@ pub struct SfDict {
             }
             i += 1;
         }
-        const k = try _.allocator.dupe(u8, key);
+        const k = try unsafe { _.allocator.dupe(u8, key) };
         try _.entries.append(_.allocator, SfDictEntry { key: k, item: item });
     }
 
@@ -394,7 +394,7 @@ pub fn parseSfBareItem(allocator: std.mem.Allocator, raw: []const u8): SfBareIte
         if (s.len < 2 || s[s.len - 1] != ':') return null;
         const inner = s[1 .. s.len - 1];
         const decoded = decodeAlloc(allocator, inner, Base64Variant.Standard) catch return null;
-        defer allocator.free(decoded);
+        defer { unsafe { allocator.free(decoded); } }
         return SfBareItem.byteSeq(allocator, decoded) catch null;
     }
 

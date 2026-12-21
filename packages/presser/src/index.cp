@@ -271,7 +271,7 @@ pub struct IterCopyOutcome {
     pub fn deinit(*_) {
         if (alloc := _.allocator) {
             if (_.records.len > 0) {
-                alloc.free(_.records);
+                unsafe { alloc.free(_.records); }
             }
             _.records = EMPTY_COPY_RECORDS[0..];
             _.allocator = null;
@@ -700,7 +700,7 @@ pub fn copyFromIterToOffsetWithAlign(
         return IterCopyOutcome.ok(EMPTY_COPY_RECORDS[0..], allocator);
     }
 
-    let records = allocator.alloc(CopyRecord, items.len) catch {
+    let records = unsafe { allocator.alloc(CopyRecord, items.len) } catch {
         return IterCopyOutcome.fail(.OutOfMemory);
     };
 
@@ -709,7 +709,7 @@ pub fn copyFromIterToOffsetWithAlign(
     while (i < items.len) {
         const itemOutcome = copyToOffsetWithAlign(T, &items[i], dst, offset, minAlignment);
         if (err := itemOutcome.err) {
-            allocator.free(records);
+            unsafe { allocator.free(records); }
             return IterCopyOutcome.fail(err);
         }
         records[i] = itemOutcome.record;

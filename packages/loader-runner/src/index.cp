@@ -1,5 +1,7 @@
 // Source: npm/loader-runner@4.3.2 (https://github.com/webpack/loader-runner, MIT) | Upstream LOC: 629 -> CP LOC: 677 (107.6%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { exists as fsExists, readFileSync as fsReadFile } from "cap:fs";
 export { LoaderLoadingError } from "./loaderLoadingError.cp";
 export {
@@ -39,17 +41,16 @@ pub fn utf8BufferToString(buf: []const u8): []const u8 {
 /// Escape `#` characters with a preceding `\0` byte.
 pub fn escapeHash(allocator: std.mem.Allocator, str: []const u8): !([]u8) {
     if (std.mem.indexOfScalar(u8, str, '#') == null) {
-        return try allocator.dupe(u8, str);
+        return try unsafe { allocator.dupe(u8, str) };
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of str) {
         if (c == '#') {
-            try out.append(allocator, 0);
+            try out.appendByte(0);
         }
-        try out.append(allocator, c);
+        try out.appendByte(c);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct ParsedIdentifier {
@@ -58,9 +59,9 @@ pub struct ParsedIdentifier {
     pub fragment: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.query);
-        allocator.free(_.fragment);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.query); }
+        unsafe { allocator.free(_.fragment); }
     }
 }
 
@@ -73,41 +74,38 @@ pub fn parseIdentifier(allocator: std.mem.Allocator, identifier: []const u8): !P
         if (frag_start == null) {
             if (q := query_start) {
                 return ParsedIdentifier{
-                    path: try allocator.dupe(u8, identifier[0..q]),
-                    query: try allocator.dupe(u8, identifier[q..]),
-                    fragment: try allocator.dupe(u8, ""),
+                    path: try unsafe { allocator.dupe(u8, identifier[0..q]) },
+                    query: try unsafe { allocator.dupe(u8, identifier[q..]) },
+                    fragment: try unsafe { allocator.dupe(u8, "") },
                 };
             }
             return ParsedIdentifier{
-                path: try allocator.dupe(u8, identifier),
-                query: try allocator.dupe(u8, ""),
-                fragment: try allocator.dupe(u8, ""),
+                path: try unsafe { allocator.dupe(u8, identifier) },
+                query: try unsafe { allocator.dupe(u8, "") },
+                fragment: try unsafe { allocator.dupe(u8, "") },
             };
         }
 
         const f = frag_start.?;
         if (query_start == null || f < query_start.?) {
             return ParsedIdentifier{
-                path: try allocator.dupe(u8, identifier[0..f]),
-                query: try allocator.dupe(u8, ""),
-                fragment: try allocator.dupe(u8, identifier[f..]),
+                path: try unsafe { allocator.dupe(u8, identifier[0..f]) },
+                query: try unsafe { allocator.dupe(u8, "") },
+                fragment: try unsafe { allocator.dupe(u8, identifier[f..]) },
             };
         }
         const q = query_start.?;
         return ParsedIdentifier{
-            path: try allocator.dupe(u8, identifier[0..q]),
-            query: try allocator.dupe(u8, identifier[q..f]),
-            fragment: try allocator.dupe(u8, identifier[f..]),
+            path: try unsafe { allocator.dupe(u8, identifier[0..q]) },
+            query: try unsafe { allocator.dupe(u8, identifier[q..f]) },
+            fragment: try unsafe { allocator.dupe(u8, identifier[f..]) },
         };
     }
 
     // Slow path with \0 escaping: state 0 = path, 1 = query, 2 = fragment
-    let path_buf = std.ArrayList(u8).empty;
-    let query_buf = std.ArrayList(u8).empty;
-    let frag_buf = std.ArrayList(u8).empty;
-    errdefer path_buf.deinit(allocator);
-    errdefer query_buf.deinit(allocator);
-    errdefer frag_buf.deinit(allocator);
+    let path_buf = OwnedBytes.init(allocator);
+    let query_buf = OwnedBytes.init(allocator);
+    let frag_buf = OwnedBytes.init(allocator);
 
     let state: u8 = 0;
     let i: usize = 0;
@@ -116,35 +114,35 @@ pub fn parseIdentifier(allocator: std.mem.Allocator, identifier: []const u8): !P
         if (state == 0) {
             if (c == 0 && i + 1 < identifier.len) {
                 i += 1;
-                try path_buf.append(allocator, identifier[i]);
+                try path_buf.appendByte(identifier[i]);
             } else if (c == '?') {
                 state = 1;
-                try query_buf.append(allocator, c);
+                try query_buf.appendByte(c);
             } else if (c == '#') {
                 state = 2;
-                try frag_buf.append(allocator, c);
+                try frag_buf.appendByte(c);
             } else {
-                try path_buf.append(allocator, c);
+                try path_buf.appendByte(c);
             }
         } else if (state == 1) {
             if (c == 0 && i + 1 < identifier.len) {
                 i += 1;
-                try query_buf.append(allocator, identifier[i]);
+                try query_buf.appendByte(identifier[i]);
             } else if (c == '#') {
                 state = 2;
-                try frag_buf.append(allocator, c);
+                try frag_buf.appendByte(c);
             } else {
-                try query_buf.append(allocator, c);
+                try query_buf.appendByte(c);
             }
         } else {
-            try frag_buf.append(allocator, c);
+            try frag_buf.appendByte(c);
         }
     }
 
     return ParsedIdentifier{
-        path: try path_buf.toOwnedSlice(allocator),
-        query: try query_buf.toOwnedSlice(allocator),
-        fragment: try frag_buf.toOwnedSlice(allocator),
+        path: try path_buf.toOwnedSlice(),
+        query: try query_buf.toOwnedSlice(),
+        fragment: try frag_buf.toOwnedSlice(),
     };
 }
 
@@ -173,7 +171,7 @@ pub fn dirname(path: []const u8): []const u8 {
 pub fn getContext(allocator: std.mem.Allocator, resource: []const u8): !([]u8) {
     let parsed = try parseIdentifier(allocator, resource);
     defer parsed.deinit(allocator);
-    return try allocator.dupe(u8, dirname(parsed.path));
+    return try unsafe { allocator.dupe(u8, dirname(parsed.path)) };
 }
 
 pub struct LoaderSpec {
@@ -199,14 +197,14 @@ pub fn createLoaderObject(allocator: std.mem.Allocator, spec: LoaderSpec): !Load
         return obj;
     }
     const loader_path = spec.loader orelse return error.InvalidLoaderSpec;
-    obj.path = try allocator.dupe(u8, loader_path);
-    obj.fragment = try allocator.dupe(u8, spec.fragment orelse "");
+    obj.path = try unsafe { allocator.dupe(u8, loader_path) };
+    obj.fragment = try unsafe { allocator.dupe(u8, spec.fragment orelse "") };
     obj.loader_type = spec.loader_type;
     obj.options_json = spec.options_str;
     obj.ident = spec.ident;
 
     if (spec.options_str == null) {
-        obj.query = try allocator.dupe(u8, "");
+        obj.query = try unsafe { allocator.dupe(u8, "") };
     } else if (ident_val := spec.ident) {
         obj.query = try std.fmt.allocPrint(allocator, "??{s}", .{ident_val});
     } else {
@@ -217,9 +215,9 @@ pub fn createLoaderObject(allocator: std.mem.Allocator, spec: LoaderSpec): !Load
 
 pub fn formatLoaderRequest(allocator: std.mem.Allocator, obj: *const LoaderObject): !([]u8) {
     const ep = try escapeHash(allocator, obj.path);
-    defer allocator.free(ep);
+    defer { unsafe { allocator.free(ep); } }
     const eq = try escapeHash(allocator, obj.query);
-    defer allocator.free(eq);
+    defer { unsafe { allocator.free(eq); } }
     return try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ ep, eq, obj.fragment });
 }
 
@@ -301,44 +299,43 @@ pub struct LoaderContext {
 
     pub fn getResource(allocator: std.mem.Allocator): !([]u8) {
         const ep = try escapeHash(allocator, _.resourcePath);
-        defer allocator.free(ep);
+        defer { unsafe { allocator.free(ep); } }
         const eq = try escapeHash(allocator, _.resourceQuery);
-        defer allocator.free(eq);
+        defer { unsafe { allocator.free(eq); } }
         return try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ ep, eq, _.resourceFragment });
     }
 
     pub fn getRequest(allocator: std.mem.Allocator): !([]u8) {
         const res = try _.getResource(allocator);
-        defer allocator.free(res);
+        defer { unsafe { allocator.free(res); } }
         return try joinRequests(allocator, _.loaders, 0, _.loaders.len, res);
     }
 
     pub fn getRemainingRequest(allocator: std.mem.Allocator): !([]u8) {
         const res = try _.getResource(allocator);
-        defer allocator.free(res);
+        defer { unsafe { allocator.free(res); } }
         const start: usize = if (_.loaderIndex + 1 < 0) 0 else ((_.loaderIndex + 1) as usize);
         return try joinRequests(allocator, _.loaders, start, _.loaders.len, res);
     }
 
     pub fn getCurrentRequest(allocator: std.mem.Allocator): !([]u8) {
         const res = try _.getResource(allocator);
-        defer allocator.free(res);
+        defer { unsafe { allocator.free(res); } }
         const start: usize = if (_.loaderIndex < 0) 0 else (_.loaderIndex as usize);
         return try joinRequests(allocator, _.loaders, start, _.loaders.len, res);
     }
 
     pub fn getPreviousRequest(allocator: std.mem.Allocator): !([]u8) {
-        if (_.loaderIndex <= 0) return try allocator.dupe(u8, "");
+        if (_.loaderIndex <= 0) return try unsafe { allocator.dupe(u8, "") };
         const end: usize = _.loaderIndex as usize;
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (i of 0..end) {
-            if (i > 0) try out.append(allocator, '!');
+            if (i > 0) try out.appendByte('!');
             const req = try formatLoaderRequest(allocator, &_.loaders[i]);
-            defer allocator.free(req);
-            try out.appendSlice(allocator, req);
+            defer { unsafe { allocator.free(req); } }
+            try out.appendSlice(req);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn getQuery(): []const u8 {
@@ -356,17 +353,16 @@ fn joinRequests(
     end: usize,
     resource: []const u8,
 ): !([]u8) {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = start;
     while (i < end) : (i += 1) {
         const req = try formatLoaderRequest(allocator, &loaders[i]);
-        defer allocator.free(req);
-        try out.appendSlice(allocator, req);
-        try out.append(allocator, '!');
+        defer { unsafe { allocator.free(req); } }
+        try out.appendSlice(req);
+        try out.appendByte('!');
     }
-    try out.appendSlice(allocator, resource);
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice(resource);
+    return try out.toOwnedSlice();
 }
 
 pub type ReadResourceFn = fn([]const u8): ([]const u8)?;
@@ -429,15 +425,15 @@ pub fn runLoaders(allocator: std.mem.Allocator, options: RunLoadersOptions): !Ru
     let ctx = LoaderContext.init(allocator);
     defer ctx.deinit();
 
-    let loader_objs = try allocator.alloc(LoaderObject, options.loaders.len);
+    let loader_objs = try unsafe { allocator.alloc(LoaderObject, options.loaders.len) };
     defer {
         for (i of 0..loader_objs.len) {
-            allocator.free(loader_objs[i].path);
-            allocator.free(loader_objs[i].query);
-            allocator.free(loader_objs[i].fragment);
+            unsafe { allocator.free(loader_objs[i].path); }
+            unsafe { allocator.free(loader_objs[i].query); }
+            unsafe { allocator.free(loader_objs[i].fragment); }
             loader_objs[i].deinit();
         }
-        allocator.free(loader_objs);
+        unsafe { allocator.free(loader_objs); }
     }
     for (i of 0..options.loaders.len) {
         loader_objs[i] = try createLoaderObject(allocator, options.loaders[i]);
@@ -469,9 +465,9 @@ pub fn runLoaders(allocator: std.mem.Allocator, options: RunLoadersOptions): !Ru
         obj.pitchExecuted = true;
         if (fn_pitch := obj.pitch) {
             const rem = try ctx.getRemainingRequest(allocator);
-            defer allocator.free(rem);
+            defer { unsafe { allocator.free(rem); } }
             const prev = try ctx.getPreviousRequest(allocator);
-            defer allocator.free(prev);
+            defer { unsafe { allocator.free(prev); } }
             const pitch_res = fn_pitch(&ctx, rem, prev, &obj.data);
             if (pitch_res.err_msg != null) {
                 err_out = pitch_res.err_msg;

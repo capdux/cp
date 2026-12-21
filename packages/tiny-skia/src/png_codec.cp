@@ -247,7 +247,7 @@ pub fn encodePixmapPng(allocator: std.mem.Allocator, pixmap: PixmapRef): ([]u8) 
     }
 
     const compressed = compressZlib(allocator, raw.items, ZlibOptions {}) catch return PngError.CompressionFailed;
-    defer allocator.free(compressed);
+    defer { unsafe { allocator.free(compressed); } }
 
     let out = std.ArrayListUnmanaged(u8).empty;
     errdefer out.deinit(allocator);
@@ -294,7 +294,7 @@ pub fn decodePixmapPng(allocator: std.mem.Allocator, data: []const u8): Pixmap !
     const rgba_len = dataLenForSize(size) orelse return PngError.InvalidDimensions;
 
     const raw = decompressZlib(allocator, idat.items, ZlibOptions {}) catch return PngError.DecompressionFailed;
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
 
     const w: usize = @as(usize, hdr.width);
     const h: usize = @as(usize, hdr.height);
@@ -370,7 +370,7 @@ pub fn encodeMaskPng(allocator: std.mem.Allocator, mask: *const Mask): ([]u8) ! 
     }
 
     const compressed = compressZlib(allocator, raw.items, ZlibOptions {}) catch return PngError.CompressionFailed;
-    defer allocator.free(compressed);
+    defer { unsafe { allocator.free(compressed); } }
 
     let out = std.ArrayListUnmanaged(u8).empty;
     errdefer out.deinit(allocator);
@@ -408,7 +408,7 @@ pub fn decodeMaskPng(allocator: std.mem.Allocator, data: []const u8): Mask ! Png
 
     const size = IntSize.fromWh(hdr.width, hdr.height) orelse return PngError.InvalidDimensions;
     const raw = decompressZlib(allocator, idat.items, ZlibOptions {}) catch return PngError.DecompressionFailed;
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
 
     const w: usize = @as(usize, hdr.width);
     const h: usize = @as(usize, hdr.height);

@@ -1,6 +1,8 @@
 // Node.js internal/errors.js port for npm/assert@2.1.0
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const ErrorCode = enum {
     ERR_AMBIGUOUS_ARGUMENT,
     ERR_INVALID_ARG_TYPE,
@@ -40,7 +42,7 @@ pub struct NodeError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            alloc.free(_.msg);
+            unsafe { alloc.free(_.msg); }
             _.owned = false;
         }
     }
@@ -74,48 +76,47 @@ pub fn formatInvalidArgType(
     expected_types: []const []const u8,
     actual_desc: []const u8,
 ): !NodeError {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     const is_prop = std.mem.indexOf(u8, name, ".") != null;
     if (is_prop) {
-        try buf.appendSlice(alloc, "The \"");
-        try buf.appendSlice(alloc, name);
-        try buf.appendSlice(alloc, "\" property must be ");
+        try buf.appendSlice("The \"");
+        try buf.appendSlice(name);
+        try buf.appendSlice("\" property must be ");
     } else {
-        try buf.appendSlice(alloc, "The \"");
-        try buf.appendSlice(alloc, name);
-        try buf.appendSlice(alloc, "\" argument must be ");
+        try buf.appendSlice("The \"");
+        try buf.appendSlice(name);
+        try buf.appendSlice("\" argument must be ");
     }
 
     if (expected_types.len == 0) {
-        try buf.appendSlice(alloc, "of valid type");
+        try buf.appendSlice("of valid type");
     } else if (expected_types.len == 1) {
-        try buf.appendSlice(alloc, "of type ");
-        try buf.appendSlice(alloc, expected_types[0]);
+        try buf.appendSlice("of type ");
+        try buf.appendSlice(expected_types[0]);
     } else if (expected_types.len == 2) {
-        try buf.appendSlice(alloc, "one of type ");
-        try buf.appendSlice(alloc, expected_types[0]);
-        try buf.appendSlice(alloc, " or ");
-        try buf.appendSlice(alloc, expected_types[1]);
+        try buf.appendSlice("one of type ");
+        try buf.appendSlice(expected_types[0]);
+        try buf.appendSlice(" or ");
+        try buf.appendSlice(expected_types[1]);
     } else {
-        try buf.appendSlice(alloc, "one of type ");
+        try buf.appendSlice("one of type ");
         for (i of 0..expected_types.len) {
             if (i > 0) {
-                if (i == expected_types.len - 1) try buf.appendSlice(alloc, ", or ");
-                else try buf.appendSlice(alloc, ", ");
+                if (i == expected_types.len - 1) try buf.appendSlice(", or ");
+                else try buf.appendSlice(", ");
             }
-            try buf.appendSlice(alloc, expected_types[i]);
+            try buf.appendSlice(expected_types[i]);
         }
     }
 
-    try buf.appendSlice(alloc, ". Received ");
-    try buf.appendSlice(alloc, actual_desc);
+    try buf.appendSlice(". Received ");
+    try buf.appendSlice(actual_desc);
 
     return NodeError {
         code: .ERR_INVALID_ARG_TYPE,
         name: "TypeError",
-        msg: try buf.toOwnedSlice(alloc),
+        msg: try buf.toOwnedSlice(),
         owned: true,
     };
 }
@@ -162,39 +163,38 @@ pub fn formatInvalidReturnValue(
 }
 
 pub fn formatMissingArgs(alloc: std.mem.Allocator, args: []const []const u8): !NodeError {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     if (args.len == 0) {
-        try buf.appendSlice(alloc, "Required argument must be specified");
+        try buf.appendSlice("Required argument must be specified");
     } else if (args.len == 1) {
-        try buf.appendSlice(alloc, "The \"");
-        try buf.appendSlice(alloc, args[0]);
-        try buf.appendSlice(alloc, "\" argument must be specified");
+        try buf.appendSlice("The \"");
+        try buf.appendSlice(args[0]);
+        try buf.appendSlice("\" argument must be specified");
     } else if (args.len == 2) {
-        try buf.appendSlice(alloc, "The \"");
-        try buf.appendSlice(alloc, args[0]);
-        try buf.appendSlice(alloc, "\" and \"");
-        try buf.appendSlice(alloc, args[1]);
-        try buf.appendSlice(alloc, "\" arguments must be specified");
+        try buf.appendSlice("The \"");
+        try buf.appendSlice(args[0]);
+        try buf.appendSlice("\" and \"");
+        try buf.appendSlice(args[1]);
+        try buf.appendSlice("\" arguments must be specified");
     } else {
-        try buf.appendSlice(alloc, "The ");
+        try buf.appendSlice("The ");
         for (i of 0..args.len) {
             if (i > 0) {
-                if (i == args.len - 1) try buf.appendSlice(alloc, ", and ");
-                else try buf.appendSlice(alloc, ", ");
+                if (i == args.len - 1) try buf.appendSlice(", and ");
+                else try buf.appendSlice(", ");
             }
-            try buf.appendSlice(alloc, "\"");
-            try buf.appendSlice(alloc, args[i]);
-            try buf.appendSlice(alloc, "\"");
+            try buf.appendSlice("\"");
+            try buf.appendSlice(args[i]);
+            try buf.appendSlice("\"");
         }
-        try buf.appendSlice(alloc, " arguments must be specified");
+        try buf.appendSlice(" arguments must be specified");
     }
 
     return NodeError {
         code: .ERR_MISSING_ARGS,
         name: "TypeError",
-        msg: try buf.toOwnedSlice(alloc),
+        msg: try buf.toOwnedSlice(),
         owned: true,
     };
 }

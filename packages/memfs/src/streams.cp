@@ -3,6 +3,8 @@
 // Migrated from @jsonjoy.com/fs-node/lib/volume.js (ReadStream / WriteStream)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     DEFAULT_FILE_MODE,
     Encoding,
@@ -59,10 +61,10 @@ pub struct ReadStream {
 
     /// Create and open a ReadStream for `path`
     pub static fn init(sb: *Superblock, path: []const u8, opts: ReadStreamOptions): ReadStream! {
-        const owned_path = try sb.alloc.dupe(u8, path);
-        errdefer sb.alloc.free(owned_path);
-        const owned_flags = try sb.alloc.dupe(u8, opts.flags);
-        errdefer sb.alloc.free(owned_flags);
+        const owned_path = try unsafe { sb.alloc.dupe(u8, path) };
+        errdefer { unsafe { sb.alloc.free(owned_path); } }
+        const owned_flags = try unsafe { sb.alloc.dupe(u8, opts.flags) };
+        errdefer { unsafe { sb.alloc.free(owned_flags); } }
 
         let opened_fd: i32? = opts.fd;
         let owns_fd = false;
@@ -96,8 +98,8 @@ pub struct ReadStream {
 
     pub fn deinit(*_) {
         _.close();
-        _.sb.alloc.free(_.path);
-        _.sb.alloc.free(_.flags);
+        unsafe { _.sb.alloc.free(_.path); }
+        unsafe { _.sb.alloc.free(_.flags); }
         _.path = &.{};
         _.flags = &.{};
     }
@@ -165,12 +167,12 @@ pub struct ReadStream {
             }
         }
 
-        let buf = try _.sb.alloc.alloc(u8, to_read);
-        errdefer _.sb.alloc.free(buf);
+        let buf = try unsafe { _.sb.alloc.alloc(u8, to_read) };
+        errdefer { unsafe { _.sb.alloc.free(buf); } }
 
         const n = try sbReadSync(_.sb, fd, buf, 0, to_read, _.pos);
         if (n == 0) {
-            _.sb.alloc.free(buf);
+            unsafe { _.sb.alloc.free(buf); }
             _.ended = true;
             if (_.auto_close) _.close();
             return null;
@@ -188,30 +190,29 @@ pub struct ReadStream {
 
         if (_.encoding == Encoding.Buffer || _.encoding == Encoding.Utf8 || _.encoding == Encoding.Latin1) {
             if (n == to_read) return buf;
-            const trimmed = try _.sb.alloc.dupe(u8, buf[0..n]);
-            _.sb.alloc.free(buf);
+            const trimmed = try unsafe { _.sb.alloc.dupe(u8, buf[0..n]) };
+            unsafe { _.sb.alloc.free(buf); }
             return trimmed;
         }
         const encoded = try encodeBytes(_.sb.alloc, buf[0..n], _.encoding);
-        _.sb.alloc.free(buf);
+        unsafe { _.sb.alloc.free(buf); }
         return encoded;
     }
 
     /// Drain all remaining chunks into a single newly allocated buffer
     pub fn readAll(*_): ([]u8)! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.sb.alloc);
+        let out = OwnedBytes.init(_.sb.alloc);
 
         while (true) {
             const chunk_opt = try _.readChunk();
             if (chunk := chunk_opt) {
-                defer _.sb.alloc.free(chunk);
-                try out.appendSlice(_.sb.alloc, chunk);
+                defer { unsafe { _.sb.alloc.free(chunk); } }
+                try out.appendSlice(chunk);
             } else {
                 break;
             }
         }
-        return out.toOwnedSlice(_.sb.alloc);
+        return out.toOwnedSlice();
     }
 
     /// Pipe all remaining bytes from this ReadStream into a WriteStream; returns total bytes piped
@@ -220,7 +221,7 @@ pub struct ReadStream {
         while (true) {
             const chunk_opt = try _.readChunk();
             if (chunk := chunk_opt) {
-                defer _.sb.alloc.free(chunk);
+                defer { unsafe { _.sb.alloc.free(chunk); } }
                 * = try dest.write(chunk);
                 total += chunk.len;
             } else {
@@ -255,10 +256,10 @@ pub struct WriteStream {
 
     /// Create and open a WriteStream for `path`
     pub static fn init(sb: *Superblock, path: []const u8, opts: WriteStreamOptions): WriteStream! {
-        const owned_path = try sb.alloc.dupe(u8, path);
-        errdefer sb.alloc.free(owned_path);
-        const owned_flags = try sb.alloc.dupe(u8, opts.flags);
-        errdefer sb.alloc.free(owned_flags);
+        const owned_path = try unsafe { sb.alloc.dupe(u8, path) };
+        errdefer { unsafe { sb.alloc.free(owned_path); } }
+        const owned_flags = try unsafe { sb.alloc.dupe(u8, opts.flags) };
+        errdefer { unsafe { sb.alloc.free(owned_flags); } }
 
         let opened_fd: i32? = opts.fd;
         let owns_fd = false;
@@ -292,8 +293,8 @@ pub struct WriteStream {
     pub fn deinit(*_) {
         _.close();
         _.pending_buf.deinit(_.sb.alloc);
-        _.sb.alloc.free(_.path);
-        _.sb.alloc.free(_.flags);
+        unsafe { _.sb.alloc.free(_.path); }
+        unsafe { _.sb.alloc.free(_.flags); }
         _.path = &.{};
         _.flags = &.{};
     }
@@ -332,7 +333,7 @@ pub struct WriteStream {
             return _.write(text);
         }
         const decoded = try decodeBytes(_.sb.alloc, text, enc);
-        defer _.sb.alloc.free(decoded);
+        defer { unsafe { _.sb.alloc.free(decoded); } }
         return _.write(decoded);
     }
 
@@ -349,8 +350,8 @@ pub struct WriteStream {
     /// Flush any corked pending bytes to the underlying file descriptor
     pub fn flush(*_): void! {
         if (_.pending_buf.items.len == 0) return;
-        const data = try _.sb.alloc.dupe(u8, _.pending_buf.items);
-        defer _.sb.alloc.free(data);
+        const data = try unsafe { _.sb.alloc.dupe(u8, _.pending_buf.items) };
+        defer { unsafe { _.sb.alloc.free(data); } }
         _.pending_buf.clearRetainingCapacity();
         try _.writeImmediate(data);
     }

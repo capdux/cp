@@ -62,9 +62,9 @@ pub struct Cvt {
         // Apply cvar deltas if present and variation coordinates are active
         if (coords.len > 0) {
             if (cvar := cvarOpt) {
-                let dSlice = _.allocator.alloc(i32, count) catch null;
+                let dSlice = unsafe { _.allocator.alloc(i32, count) } catch null;
                 if (ds := dSlice) {
-                    defer _.allocator.free(ds);
+                    defer { unsafe { _.allocator.free(ds); } }
                     @memset(ds, 0);
                     cvar.computeDeltas(@as(u16, @intCast(coords.len)), coords, ds) catch {};
                     let j: usize = 0;

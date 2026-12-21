@@ -1,6 +1,8 @@
 // Source: npm/websocket-extensions@0.3.0 (https://github.com/faye/websocket-extensions-node, Apache-2.0) | Upstream LOC: 604 -> CP LOC: 708 (117.2%)
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const MESSAGE_OPCODES: [2]u8 = .{ @as(u8, 1), @as(u8, 2) };
 
 pub const ExtensionError = error{
@@ -21,11 +23,11 @@ pub struct RingBuffer<T> {
 
     pub static fn init(allocator: std.mem.Allocator, buffer_size: usize) -> !RingBuffer<T> {
         const cap = if (buffer_size == 0) 1 else buffer_size;
-        let buf = try allocator.alloc(?T, cap);
+        let buf = try unsafe { allocator.alloc(?T, cap) };
         @memset(buf, null);
         return RingBuffer<T>{ .allocator = allocator, ._bufferSize = cap, ._buffer = buf, ._ringSize = cap };
     }
-    pub fn deinit(*_) { _.allocator.free(_._buffer); }
+    pub fn deinit(*_) { unsafe { _.allocator.free(_._buffer); } }
     pub fn clear(*_) {
         @memset(_._buffer, null);
         _._ringOffset = 0; _._ringSize = _._bufferSize; _._head = 0; _._tail = 0; _.length = 0;
@@ -42,10 +44,10 @@ pub struct RingBuffer<T> {
         if (expandBuffer) {
             const old_size = _._bufferSize;
             const new_size = old_size * 2;
-            let new_buf = try _.allocator.alloc(?T, new_size);
+            let new_buf = try unsafe { _.allocator.alloc(?T, new_size) };
             @memcpy(new_buf[0..old_size], _._buffer[0..old_size]);
             @memset(new_buf[old_size..new_size], null);
-            _.allocator.free(_._buffer);
+            unsafe { _.allocator.free(_._buffer); }
             _._tail = old_size;
             _._buffer = new_buf;
             _._bufferSize = new_size;
@@ -137,7 +139,7 @@ pub struct ParamScalar {
     pub static fn flag() -> ParamScalar { return ParamScalar{ .tag = .Flag, .flag_val = true }; }
     pub static fn number(n: f64) -> ParamScalar { return ParamScalar{ .tag = .Number, .num_val = n }; }
     pub static fn text(allocator: std.mem.Allocator, s: []const u8) -> !ParamScalar {
-        return ParamScalar{ .tag = .Str, .str_val = try allocator.dupe(u8, s) };
+        return ParamScalar{ .tag = .Str, .str_val = try unsafe { allocator.dupe(u8, s) } };
     }
     pub fn clone(allocator: std.mem.Allocator) -> !ParamScalar {
         return switch (_.tag) {
@@ -147,7 +149,7 @@ pub struct ParamScalar {
         };
     }
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.str_val) { allocator.free(s); _.str_val = null; }
+        if (s := _.str_val) { unsafe { allocator.free(s); } _.str_val = null; }
     }
 }
 
@@ -156,7 +158,7 @@ pub struct ParamEntry {
     pub values: std.ArrayListUnmanaged(ParamScalar) = .empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
         for (*v of _.values.items) v.deinit(allocator);
         _.values.deinit(allocator);
     }
@@ -179,7 +181,7 @@ pub struct ParamMap {
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.key, key)) { try e.values.append(allocator, val); return; }
         }
-        let entry = ParamEntry{ .key = try allocator.dupe(u8, key) };
+        let entry = ParamEntry{ .key = try unsafe { allocator.dupe(u8, key) } };
         errdefer entry.deinit(allocator);
         try entry.values.append(allocator, val);
         try _.entries.append(allocator, entry);
@@ -189,7 +191,7 @@ pub struct ParamMap {
 pub struct OfferEntry {
     pub name: []u8,
     pub params: ParamMap,
-    pub fn deinit(*_, allocator: std.mem.Allocator) { allocator.free(_.name); _.params.deinit(allocator); }
+    pub fn deinit(*_, allocator: std.mem.Allocator) { unsafe { allocator.free(_.name); } _.params.deinit(allocator); }
 }
 
 pub type EachOfferCallback = *const fn (*anyopaque?, []const u8, *const ParamMap) void;
@@ -204,8 +206,8 @@ pub struct Offers {
         _.in_order.deinit(_.allocator);
     }
     pub fn push(*_, name: []const u8, params: ParamMap) -> !void {
-        const dup_name = try _.allocator.dupe(u8, name);
-        errdefer _.allocator.free(dup_name);
+        const dup_name = try unsafe { _.allocator.dupe(u8, name) };
+        errdefer { unsafe { _.allocator.free(dup_name); } }
         try _.in_order.append(_.allocator, OfferEntry{ .name = dup_name, .params = params });
     }
     pub fn eachOffer(cb: EachOfferCallback, ctx: *anyopaque?) {
@@ -307,18 +309,17 @@ pub struct Parser {
                     if (pos >= header.len) return ExtensionError.InvalidHeader;
                     if (header[pos] == '"') {
                         pos += 1;
-                        let unescaped: std.ArrayListUnmanaged(u8) = .empty;
-                        defer unescaped.deinit(allocator);
+                        let unescaped = OwnedBytes.init(allocator);
                         let closed = false;
                         while (pos < header.len) {
                             const ch = header[pos];
                             if (ch == '"') { pos += 1; closed = true; break; }
                             if (ch == '\\') {
                                 if (pos + 1 >= header.len or header[pos + 1] > 0x7f) return ExtensionError.InvalidHeader;
-                                try unescaped.append(allocator, header[pos + 1]);
+                                try unescaped.appendByte(header[pos + 1]);
                                 pos += 2;
                             } else if (isQdText(ch)) {
-                                try unescaped.append(allocator, ch);
+                                try unescaped.appendByte(ch);
                                 pos += 1;
                             } else {
                                 return ExtensionError.InvalidHeader;
@@ -347,30 +348,29 @@ pub struct Parser {
     }
 
     pub static fn serializeParams(allocator: std.mem.Allocator, name: []const u8, params: *const ParamMap) -> ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, name);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(name);
         for (entry of params.entries.items) {
             for (val of entry.values.items) {
-                try out.appendSlice(allocator, "; ");
+                try out.appendSlice("; ");
                 switch (val.tag) {
-                    .Flag => try out.appendSlice(allocator, entry.key),
+                    .Flag => try out.appendSlice(entry.key),
                     .Number => {
                         const fmt = try std.fmt.allocPrint(allocator, "{s}={d}", .{ entry.key, val.num_val });
-                        defer allocator.free(fmt);
-                        try out.appendSlice(allocator, fmt);
+                        defer { unsafe { allocator.free(fmt); } }
+                        try out.appendSlice(fmt);
                     },
                     .Str => {
                         const s = val.str_val.?;
                         if (!isValidToken(s)) return ExtensionError.InvalidParamValue;
-                        try out.appendSlice(allocator, entry.key);
-                        try out.append(allocator, '=');
-                        try out.appendSlice(allocator, s);
+                        try out.appendSlice(entry.key);
+                        try out.appendByte('=');
+                        try out.appendSlice(s);
                     },
                 }
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -524,9 +524,9 @@ pub struct Pipeline {
     pub stopped_outgoing: bool = false,
 
     pub static fn init(allocator: std.mem.Allocator, sessions: []const SessionRecord) -> !Pipeline {
-        let cells: std.ArrayListUnmanaged(Cell) = .empty;
-        errdefer { for (*c of cells.items) c.deinit(); cells.deinit(allocator); }
-        for (s of sessions) try cells.append(allocator, try Cell.init(allocator, s.ext, s.session));
+        let cells = ManagedVec<Cell>.init(allocator);
+        errdefer { for (*c of cells.items) c.deinit(); cells.deinit(); }
+        for (s of sessions) try cells.push(try Cell.init(allocator, s.ext, s.session));
         return Pipeline{ .allocator = allocator, .cells = cells };
     }
     pub fn deinit(*_) {
@@ -564,9 +564,8 @@ pub struct Pipeline {
     pub fn close(*_, cb: CloseCallback?, ctx: *anyopaque?) -> !void {
         _.stopped_incoming = true;
         _.stopped_outgoing = true;
-        let pledges: std.ArrayListUnmanaged(*Pledge) = .empty;
-        defer pledges.deinit(_.allocator);
-        for (*c of _.cells.items) try pledges.append(_.allocator, try c.close());
+        let pledges = ManagedVec<*Pledge>.init(_.allocator);
+        for (*c of _.cells.items) try pledges.push(try c.close());
         if (cb != null) {
             let all_p = try PledgeAll.init(_.allocator, pledges.items.len);
             defer all_p.deinit();
@@ -610,8 +609,8 @@ pub struct Extensions {
     }
     pub fn generateOffer(*_) -> !([]u8)? {
         _._sessions.clearRetainingCapacity();
-        let parts: std.ArrayListUnmanaged([]u8) = .empty;
-        defer { for (p of parts.items) _.allocator.free(p); parts.deinit(_.allocator); }
+        let parts = ManagedVec<[]u8>.init(_.allocator);
+        defer { for (p of parts.items) unsafe { _.allocator.free(p); } parts.deinit(); }
         for (ext of _._inOrder.items) {
             if (create := ext.createClientSessionFn) {
                 if (sess := create(ext.ctx, _.options)) {
@@ -619,7 +618,7 @@ pub struct Extensions {
                     if (gen := sess.generateOfferFn) {
                         let offer_list = try gen(sess.ctx, _.allocator);
                         defer { for (*o of offer_list.items) o.deinit(_.allocator); offer_list.deinit(_.allocator); }
-                        for (o of offer_list.items) try parts.append(_.allocator, try Parser.serializeParams(_.allocator, ext.name, &o));
+                        for (o of offer_list.items) try parts.push(try Parser.serializeParams(_.allocator, ext.name, &o));
                     }
                 }
             }
@@ -629,14 +628,13 @@ pub struct Extensions {
     pub fn activate(*_, header: ([]const u8)?) -> !void {
         let responses = try Parser.parseHeader(_.allocator, header);
         defer responses.deinit();
-        let active: std.ArrayListUnmanaged(SessionRecord) = .empty;
-        errdefer active.deinit(_.allocator);
+        let active = ManagedVec<SessionRecord>.init(_.allocator);
         for (entry of responses.in_order.items) {
             const rec = _.findSessionRecord(entry.name) orelse return ExtensionError.UnknownExtension;
             if (_._reserved(rec.ext) != 0) return ExtensionError.RsvBitConflict;
             if (rec.session.activateFn == null or !rec.session.activateFn.?(rec.session.ctx, &entry.params)) return ExtensionError.UnacceptableParameters;
             _._reserve(rec.ext);
-            try active.append(_.allocator, rec);
+            try active.push(rec);
         }
         _._sessions.deinit(_.allocator);
         _._sessions = active;
@@ -646,21 +644,20 @@ pub struct Extensions {
     pub fn generateResponse(*_, header: ([]const u8)?) -> !([]u8)? {
         let offers = try Parser.parseHeader(_.allocator, header);
         defer offers.deinit();
-        let active: std.ArrayListUnmanaged(SessionRecord) = .empty;
-        errdefer active.deinit(_.allocator);
-        let parts: std.ArrayListUnmanaged([]u8) = .empty;
-        defer { for (p of parts.items) _.allocator.free(p); parts.deinit(_.allocator); }
+        let active = ManagedVec<SessionRecord>.init(_.allocator);
+        let parts = ManagedVec<[]u8>.init(_.allocator);
+        defer { for (p of parts.items) unsafe { _.allocator.free(p); } parts.deinit(); }
         for (ext of _._inOrder.items) {
             let matching = try offers.byName(_.allocator, ext.name);
             defer matching.deinit(_.allocator);
             if (matching.items.len > 0 and _._reserved(ext) == 0 and ext.createServerSessionFn != null) {
                 if (sess := ext.createServerSessionFn.?(ext.ctx, matching.items, _.options)) {
                     _._reserve(ext);
-                    try active.append(_.allocator, SessionRecord{ .ext = ext, .session = sess });
+                    try active.push(SessionRecord{ .ext = ext, .session = sess });
                     if (gen := sess.generateResponseFn) {
                         let resp_params = try gen(sess.ctx, _.allocator);
                         defer resp_params.deinit(_.allocator);
-                        try parts.append(_.allocator, try Parser.serializeParams(_.allocator, ext.name, &resp_params));
+                        try parts.push(try Parser.serializeParams(_.allocator, ext.name, &resp_params));
                     }
                 }
             }

@@ -136,7 +136,7 @@ pub struct NfsPerOpStats {
         if (t := sp.next()) { errs = parseU64(t) catch null; }
 
         return NfsPerOpStats {
-            op_name: try alloc.dupe(u8, trimAscii(pair.left)),
+            op_name: try unsafe { alloc.dupe(u8, trimAscii(pair.left)) },
             ops: ops,
             ntrans: ntrans,
             timeouts: timeouts,
@@ -150,7 +150,7 @@ pub struct NfsPerOpStats {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.op_name.len > 0) { alloc.free(_.op_name); _.op_name = &.{}; }
+        if (_.op_name.len > 0) { unsafe { alloc.free(_.op_name); } _.op_name = &.{}; }
     }
 }
 
@@ -261,7 +261,7 @@ pub struct ProcessCmdline {
             let end = start;
             while (end < data.len and data[end] != 0) { end += 1; }
             if (end > start) {
-                try out.args.append(alloc, try alloc.dupe(u8, data[start..end]));
+                try out.args.append(alloc, try unsafe { alloc.dupe(u8, data[start..end]) });
             }
             start = if (end < data.len) end + 1 else data.len;
         }
@@ -269,7 +269,7 @@ pub struct ProcessCmdline {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (a of _.args.items) { alloc.free(a); }
+        for (a of _.args.items) { unsafe { alloc.free(a); } }
         _.args.deinit(alloc);
     }
 
@@ -281,8 +281,8 @@ pub struct EnvVar {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) { alloc.free(_.key); _.key = &.{}; }
-        if (_.value.len > 0) { alloc.free(_.value); _.value = &.{}; }
+        if (_.key.len > 0) { unsafe { alloc.free(_.key); } _.key = &.{}; }
+        if (_.value.len > 0) { unsafe { alloc.free(_.value); } _.value = &.{}; }
     }
 }
 
@@ -299,9 +299,9 @@ pub struct ProcessEnviron {
             while (end < data.len and data[end] != 0) { end += 1; }
             if (end > start) {
                 if (pair := splitOnce(data[start..end], '=')) {
-                    const k_c = try alloc.dupe(u8, pair.left);
-                    errdefer alloc.free(k_c);
-                    const v_c = try alloc.dupe(u8, pair.right);
+                    const k_c = try unsafe { alloc.dupe(u8, pair.left) };
+                    errdefer { unsafe { alloc.free(k_c); } }
+                    const v_c = try unsafe { alloc.dupe(u8, pair.right) };
                     try out.vars.append(alloc, EnvVar { key: k_c, value: v_c });
                 }
             }

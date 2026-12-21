@@ -1,5 +1,7 @@
 // deepmerge-ts/src/merge_into.cp — In-place deepmergeInto & deepmergeIntoCustom engine
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     MergeValue,
     MergeError,
@@ -54,7 +56,7 @@ pub fn defaultMergeOthersInto(alloc: std.mem.Allocator, mut_target: *MergeValue,
     if (last == mut_target) return;
     const cloned = try cloneValue(alloc, last);
     mut_target.* = cloned.*;
-    alloc.destroy(cloned);
+    unsafe { alloc.destroy(cloned); }
 }
 
 fn canMergeInPlace(a: *const MergeValue, b: *const MergeValue): bool {
@@ -127,19 +129,18 @@ fn mergeRecordsIntoGeneral(
     depth: usize,
 ): anyerror!void {
     const keys = try getKeysOfObjects(alloc, values);
-    defer alloc.free(keys);
+    defer { unsafe { alloc.free(keys); } }
 
-    let prop_vals: std.ArrayList(*MergeValue) = .empty;
-    defer prop_vals.deinit(alloc);
+    let prop_vals = ManagedVec<*MergeValue>.init(alloc);
 
     for (ki of 0..keys.len) {
         const key = keys[ki];
         prop_vals.clearRetainingCapacity();
         for (vi of 0..values.len) {
-            if (pv := values[vi].getProp(key)) try prop_vals.append(alloc, pv);
+            if (pv := values[vi].getProp(key)) try prop_vals.push(pv);
         }
         const filtered = try applyFilterValues(alloc, opts, prop_vals.items, meta);
-        defer alloc.free(filtered);
+        defer { unsafe { alloc.free(filtered); } }
         if (filtered.len == 0) continue;
 
         if (existing := mut_target.getProp(key)) {
@@ -219,11 +220,11 @@ pub fn mergeUnknownsInto(
 ): anyerror!void {
     if (depth > opts.max_depth) return MergeError.MaxDepthExceeded;
     const values = try applyFilterValues(alloc, opts, raw_values, meta);
-    defer alloc.free(values);
+    defer { unsafe { alloc.free(values); } }
     if (values.len == 0) return;
 
     if (cdepths := getCyclicDepths(alloc, values, meta)) {
-        defer alloc.free(cdepths);
+        defer { unsafe { alloc.free(cdepths); } }
         const hierarchy = getMetaDataHierarchy(meta);
         if (hierarchy.len > 0) return;
     }

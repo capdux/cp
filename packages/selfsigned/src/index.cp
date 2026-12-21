@@ -1,5 +1,7 @@
 // Source: npm/selfsigned@5.5.0 (https://github.com/jfromaniello/selfsigned, MIT) | Upstream LOC: 644 -> CP LOC: 721 (112.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import {
     fillRandom,
@@ -109,15 +111,15 @@ pub struct GeneratedCert {
     client_cert: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.private_pem);
-        alloc.free(_.public_pem);
-        alloc.free(_.cert);
-        alloc.free(_.fingerprint);
-        alloc.free(_.subject);
-        alloc.free(_.serial_hex);
-        if (cp := _.client_private) alloc.free(cp);
-        if (cpu := _.client_public) alloc.free(cpu);
-        if (cc := _.client_cert) alloc.free(cc);
+        unsafe { alloc.free(_.private_pem); }
+        unsafe { alloc.free(_.public_pem); }
+        unsafe { alloc.free(_.cert); }
+        unsafe { alloc.free(_.fingerprint); }
+        unsafe { alloc.free(_.subject); }
+        unsafe { alloc.free(_.serial_hex); }
+        if (cp := _.client_private) unsafe { alloc.free(cp); }
+        if (cpu := _.client_public) unsafe { alloc.free(cpu); }
+        if (cc := _.client_cert) unsafe { alloc.free(cc); }
     }
 }
 
@@ -132,8 +134,8 @@ pub const DEFAULT_ATTRS: [6]CertificateField = [
 
 /// Ensure serial hex string is positive per RFC 5280 section 4.1.2.2 (MSB must be 0).
 pub fn toPositiveHex(alloc: std.mem.Allocator, hex_str: []const u8): ![]u8 {
-    if (hex_str.len == 0) return alloc.dupe(u8, "01");
-    let out = try alloc.dupe(u8, hex_str);
+    if (hex_str.len == 0) return unsafe { alloc.dupe(u8, "01") };
+    let out = try unsafe { alloc.dupe(u8, hex_str) };
     const first = out[0];
     let nibble: u8 = 0;
     if (first >= '0' and first <= '9') {
@@ -176,15 +178,14 @@ fn attrShortOidName(attr: CertificateField): []const u8 {
 
 /// Convert attribute list into RFC 2253 X.509 distinguished name string.
 pub fn convertAttributes(alloc: std.mem.Allocator, attrs: []const CertificateField): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..attrs.len) {
-        if (i > 0) try out.appendSlice(alloc, ", ");
-        try out.appendSlice(alloc, attrShortOidName(attrs[i]));
-        try out.append(alloc, '=');
-        try out.appendSlice(alloc, attrs[i].value);
+        if (i > 0) try out.appendSlice(", ");
+        try out.appendSlice(attrShortOidName(attrs[i]));
+        try out.appendByte('=');
+        try out.appendSlice(attrs[i].value);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn oidBytesForAttr(short_name: []const u8): []const u8 {
@@ -207,19 +208,18 @@ fn encodeX509Name(alloc: std.mem.Allocator, attrs: []const CertificateField): ![
         try appendDerTlv(alloc, &atv_body, TAG_OID, oidBytesForAttr(short_name));
         try appendDerTlv(alloc, &atv_body, val_tag, attrs[i].value);
         const atv = try wrapDerTlv(alloc, TAG_SEQUENCE, atv_body.items);
-        defer alloc.free(atv);
+        defer { unsafe { alloc.free(atv); } }
         try appendDerTlv(alloc, &seq_body, TAG_SET, atv);
     }
     return wrapDerTlv(alloc, TAG_SEQUENCE, seq_body.items);
 }
 
 fn encodeDerPositiveInt(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let body = std.ArrayList(u8).empty;
-    defer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
     let start: usize = 0;
     while (start + 1 < raw.len and raw[start] == 0) start += 1;
-    if ((raw[start] & 0x80) != 0) try body.append(alloc, 0x00);
-    try body.appendSlice(alloc, raw[start..]);
+    if ((raw[start] & 0x80) != 0) try body.appendByte(0x00);
+    try body.appendSlice(raw[start..]);
     return wrapDerTlv(alloc, TAG_INTEGER, body.items);
 }
 
@@ -256,7 +256,7 @@ fn encodeEcAlgId(alloc: std.mem.Allocator): ![]u8 {
 
 fn encodeEcSpki(alloc: std.mem.Allocator, pub_key: EcdsaP256.PublicKey): ![]u8 {
     const alg_id = try encodeEcAlgId(alloc);
-    defer alloc.free(alg_id);
+    defer { unsafe { alloc.free(alg_id); } }
     const uncompressed = pub_key.toUncompressedSec1();
     let bs_body: [66]u8 = undefined;
     bs_body[0] = 0x00;
@@ -271,7 +271,7 @@ fn encodeEcSpki(alloc: std.mem.Allocator, pub_key: EcdsaP256.PublicKey): ![]u8 {
 
 fn encodeEcPkcs8(alloc: std.mem.Allocator, kp: EcdsaP256.KeyPair): ![]u8 {
     const alg_id = try encodeEcAlgId(alloc);
-    defer alloc.free(alg_id);
+    defer { unsafe { alloc.free(alg_id); } }
     const one_ver: [1]u8 = [ 0x01 ];
     const sec_bytes = kp.secret_key.toBytes();
     let ec_priv_body = std.ArrayList(u8).empty;
@@ -279,7 +279,7 @@ fn encodeEcPkcs8(alloc: std.mem.Allocator, kp: EcdsaP256.KeyPair): ![]u8 {
     try appendDerTlv(alloc, &ec_priv_body, TAG_INTEGER, &one_ver);
     try appendDerTlv(alloc, &ec_priv_body, TAG_OCTET_STRING, &sec_bytes);
     const ec_priv_seq = try wrapDerTlv(alloc, TAG_SEQUENCE, ec_priv_body.items);
-    defer alloc.free(ec_priv_seq);
+    defer { unsafe { alloc.free(ec_priv_seq); } }
 
     const zero_ver: [1]u8 = [ 0x00 ];
     let pkcs8_body = std.ArrayList(u8).empty;
@@ -315,7 +315,7 @@ fn encodeBasicConstraints(alloc: std.mem.Allocator, is_ca: bool, critical: bool)
         try appendDerTlv(alloc, &bc_body, TAG_BOOLEAN, &b_true);
     }
     const bc_seq = try wrapDerTlv(alloc, TAG_SEQUENCE, bc_body.items);
-    defer alloc.free(bc_seq);
+    defer { unsafe { alloc.free(bc_seq); } }
     return encodeExtensionEntry(alloc, &OID_EXT_BASIC_CONSTRAINTS, critical, bc_seq);
 }
 
@@ -330,7 +330,7 @@ fn encodeKeyUsage(alloc: std.mem.Allocator, bits: u16, critical: bool): ![]u8 {
         const bs2: [2]u8 = [ 0x00, hi ];
         ku_bs = try wrapDerTlv(alloc, TAG_BIT_STRING, &bs2);
     }
-    defer alloc.free(ku_bs);
+    defer { unsafe { alloc.free(ku_bs); } }
     return encodeExtensionEntry(alloc, &OID_EXT_KEY_USAGE, critical, ku_bs);
 }
 
@@ -351,7 +351,7 @@ fn encodeSan(alloc: std.mem.Allocator, common_name: []const u8, alt_names_opt: (
         }
     }
     const san_seq = try wrapDerTlv(alloc, TAG_SEQUENCE, san_body.items);
-    defer alloc.free(san_seq);
+    defer { unsafe { alloc.free(san_seq); } }
     return encodeExtensionEntry(alloc, &OID_EXT_SAN, critical, san_seq);
 }
 
@@ -360,16 +360,15 @@ fn buildExtensionsDer(
     user_exts_opt: ([]const ExtensionSpec)?,
     common_name: []const u8,
 ): ![]u8 {
-    let ext_list = std.ArrayList(u8).empty;
-    defer ext_list.deinit(alloc);
+    let ext_list = OwnedBytes.init(alloc);
 
     if (user_exts := user_exts_opt) {
         for (i of 0..user_exts.len) {
             const ext = user_exts[i];
             if (strEq(ext.name, "basicConstraints")) {
                 const bc = try encodeBasicConstraints(alloc, ext.cA, ext.critical);
-                defer alloc.free(bc);
-                try ext_list.appendSlice(alloc, bc);
+                defer { unsafe { alloc.free(bc); } }
+                try ext_list.appendSlice(bc);
             } else if (strEq(ext.name, "keyUsage")) {
                 let bits: u16 = 0;
                 if (ext.digital_signature) bits |= 0x8000;
@@ -380,8 +379,8 @@ fn buildExtensionsDer(
                 if (ext.key_cert_sign) bits |= 0x0400;
                 if (ext.crl_sign) bits |= 0x0200;
                 const ku = try encodeKeyUsage(alloc, bits, ext.critical);
-                defer alloc.free(ku);
-                try ext_list.appendSlice(alloc, ku);
+                defer { unsafe { alloc.free(ku); } }
+                try ext_list.appendSlice(ku);
             } else if (strEq(ext.name, "extKeyUsage")) {
                 let eku_body = std.ArrayList(u8).empty;
                 defer eku_body.deinit(alloc);
@@ -391,38 +390,38 @@ fn buildExtensionsDer(
                 if (ext.email_protection) try appendDerTlv(alloc, &eku_body, TAG_OID, &OID_EKU_EMAIL_PROTECTION);
                 if (ext.time_stamping) try appendDerTlv(alloc, &eku_body, TAG_OID, &OID_EKU_TIME_STAMPING);
                 const seq = try wrapDerTlv(alloc, TAG_SEQUENCE, eku_body.items);
-                defer alloc.free(seq);
+                defer { unsafe { alloc.free(seq); } }
                 const eku = try encodeExtensionEntry(alloc, &OID_EXT_EKU, ext.critical, seq);
-                defer alloc.free(eku);
-                try ext_list.appendSlice(alloc, eku);
+                defer { unsafe { alloc.free(eku); } }
+                try ext_list.appendSlice(eku);
             } else if (strEq(ext.name, "subjectAltName")) {
                 const san = try encodeSan(alloc, common_name, ext.alt_names, ext.critical);
-                defer alloc.free(san);
-                try ext_list.appendSlice(alloc, san);
+                defer { unsafe { alloc.free(san); } }
+                try ext_list.appendSlice(san);
             }
         }
     } else {
         const bc = try encodeBasicConstraints(alloc, false, true);
-        defer alloc.free(bc);
+        defer { unsafe { alloc.free(bc); } }
         const ku = try encodeKeyUsage(alloc, 0xA000, true);
-        defer alloc.free(ku);
+        defer { unsafe { alloc.free(ku); } }
         let eku_body = std.ArrayList(u8).empty;
         defer eku_body.deinit(alloc);
         try appendDerTlv(alloc, &eku_body, TAG_OID, &OID_EKU_SERVER_AUTH);
         try appendDerTlv(alloc, &eku_body, TAG_OID, &OID_EKU_CLIENT_AUTH);
         const eku_seq = try wrapDerTlv(alloc, TAG_SEQUENCE, eku_body.items);
-        defer alloc.free(eku_seq);
+        defer { unsafe { alloc.free(eku_seq); } }
         const eku = try encodeExtensionEntry(alloc, &OID_EXT_EKU, false, eku_seq);
-        defer alloc.free(eku);
+        defer { unsafe { alloc.free(eku); } }
         const san = try encodeSan(alloc, common_name, null, false);
-        defer alloc.free(san);
-        try ext_list.appendSlice(alloc, bc);
-        try ext_list.appendSlice(alloc, ku);
-        try ext_list.appendSlice(alloc, eku);
-        try ext_list.appendSlice(alloc, san);
+        defer { unsafe { alloc.free(san); } }
+        try ext_list.appendSlice(bc);
+        try ext_list.appendSlice(ku);
+        try ext_list.appendSlice(eku);
+        try ext_list.appendSlice(san);
     }
     const ext_seq = try wrapDerTlv(alloc, TAG_SEQUENCE, ext_list.items);
-    defer alloc.free(ext_seq);
+    defer { unsafe { alloc.free(ext_seq); } }
     return wrapDerTlv(alloc, 0xA3, ext_seq);
 }
 
@@ -439,36 +438,35 @@ fn signCertificateDer(
 ): ![]u8 {
     const v3_int_bytes: [1]u8 = [ 0x02 ];
     const v3_int = try wrapDerTlv(alloc, TAG_INTEGER, &v3_int_bytes);
-    defer alloc.free(v3_int);
+    defer { unsafe { alloc.free(v3_int); } }
     const v3_tag = try wrapDerTlv(alloc, 0xA0, v3_int);
-    defer alloc.free(v3_tag);
+    defer { unsafe { alloc.free(v3_tag); } }
 
     const serial_tlv = try encodeDerPositiveInt(alloc, serial_bytes);
-    defer alloc.free(serial_tlv);
+    defer { unsafe { alloc.free(serial_tlv); } }
 
     const sig_oid = try wrapDerTlv(alloc, TAG_OID, &OID_ECDSA_SHA256);
-    defer alloc.free(sig_oid);
+    defer { unsafe { alloc.free(sig_oid); } }
     const sig_alg = try wrapDerTlv(alloc, TAG_SEQUENCE, sig_oid);
-    defer alloc.free(sig_alg);
+    defer { unsafe { alloc.free(sig_alg); } }
 
     const issuer_der = try encodeX509Name(alloc, issuer_attrs);
-    defer alloc.free(issuer_der);
+    defer { unsafe { alloc.free(issuer_der); } }
 
     const nb_tlv = try encodeDerUtcTime(alloc, not_before_unix);
-    defer alloc.free(nb_tlv);
+    defer { unsafe { alloc.free(nb_tlv); } }
     const na_tlv = try encodeDerUtcTime(alloc, not_after_unix);
-    defer alloc.free(na_tlv);
-    let val_body = std.ArrayList(u8).empty;
-    defer val_body.deinit(alloc);
-    try val_body.appendSlice(alloc, nb_tlv);
-    try val_body.appendSlice(alloc, na_tlv);
+    defer { unsafe { alloc.free(na_tlv); } }
+    let val_body = OwnedBytes.init(alloc);
+    try val_body.appendSlice(nb_tlv);
+    try val_body.appendSlice(na_tlv);
     const validity_der = try wrapDerTlv(alloc, TAG_SEQUENCE, val_body.items);
-    defer alloc.free(validity_der);
+    defer { unsafe { alloc.free(validity_der); } }
 
     const subject_der = try encodeX509Name(alloc, subject_attrs);
-    defer alloc.free(subject_der);
+    defer { unsafe { alloc.free(subject_der); } }
     const spki_der = try encodeEcSpki(alloc, subject_pub);
-    defer alloc.free(spki_der);
+    defer { unsafe { alloc.free(spki_der); } }
 
     let cn: []const u8 = "localhost";
     for (i of 0..subject_attrs.len) {
@@ -478,28 +476,26 @@ fn signCertificateDer(
         }
     }
     const exts_der = try buildExtensionsDer(alloc, extensions, cn);
-    defer alloc.free(exts_der);
+    defer { unsafe { alloc.free(exts_der); } }
 
-    let tbs_body = std.ArrayList(u8).empty;
-    defer tbs_body.deinit(alloc);
-    try tbs_body.appendSlice(alloc, v3_tag);
-    try tbs_body.appendSlice(alloc, serial_tlv);
-    try tbs_body.appendSlice(alloc, sig_alg);
-    try tbs_body.appendSlice(alloc, issuer_der);
-    try tbs_body.appendSlice(alloc, validity_der);
-    try tbs_body.appendSlice(alloc, subject_der);
-    try tbs_body.appendSlice(alloc, spki_der);
-    try tbs_body.appendSlice(alloc, exts_der);
+    let tbs_body = OwnedBytes.init(alloc);
+    try tbs_body.appendSlice(v3_tag);
+    try tbs_body.appendSlice(serial_tlv);
+    try tbs_body.appendSlice(sig_alg);
+    try tbs_body.appendSlice(issuer_der);
+    try tbs_body.appendSlice(validity_der);
+    try tbs_body.appendSlice(subject_der);
+    try tbs_body.appendSlice(spki_der);
+    try tbs_body.appendSlice(exts_der);
     const tbs_cert = try wrapDerTlv(alloc, TAG_SEQUENCE, tbs_body.items);
-    defer alloc.free(tbs_cert);
+    defer { unsafe { alloc.free(tbs_cert); } }
 
     const sig = try signing_kp.sign(tbs_cert, null);
     let sig_der_buf: [EcdsaP256.Signature.der_encoded_length_max]u8 = undefined;
     const sig_der = sig.toDer(&sig_der_buf);
-    let sig_bs_body = std.ArrayList(u8).empty;
-    defer sig_bs_body.deinit(alloc);
-    try sig_bs_body.append(alloc, 0x00);
-    try sig_bs_body.appendSlice(alloc, sig_der);
+    let sig_bs_body = OwnedBytes.init(alloc);
+    try sig_bs_body.appendByte(0x00);
+    try sig_bs_body.appendSlice(sig_der);
 
     let cert_body = std.ArrayList(u8).empty;
     defer cert_body.deinit(alloc);
@@ -513,7 +509,7 @@ fn formatSha1Fingerprint(alloc: std.mem.Allocator, cert_der: []const u8): ![]u8 
     let digest: [20]u8 = undefined;
     std.crypto.hash.Sha1.hash(cert_der, &digest, .{});
     const hex_chars = "0123456789abcdef";
-    let out = try alloc.alloc(u8, 20 * 3 - 1);
+    let out = try unsafe { alloc.alloc(u8, 20 * 3 - 1) };
     for (i of 0..20) {
         out[i * 3] = hex_chars[(digest[i] >> 4) & 0x0F];
         out[i * 3 + 1] = hex_chars[digest[i] & 0x0F];
@@ -524,8 +520,8 @@ fn formatSha1Fingerprint(alloc: std.mem.Allocator, cert_der: []const u8): ![]u8 
 
 fn formatSerialHex(alloc: std.mem.Allocator, serial_bytes: []const u8): ![]u8 {
     const hex_chars = "0123456789abcdef";
-    let raw_hex = try alloc.alloc(u8, serial_bytes.len * 2);
-    defer alloc.free(raw_hex);
+    let raw_hex = try unsafe { alloc.alloc(u8, serial_bytes.len * 2) };
+    defer { unsafe { alloc.free(raw_hex); } }
     for (i of 0..serial_bytes.len) {
         raw_hex[i * 2] = hex_chars[(serial_bytes[i] >> 4) & 0x0F];
         raw_hex[i * 2 + 1] = hex_chars[serial_bytes[i] & 0x0F];
@@ -555,11 +551,11 @@ pub fn generate(
     const cert_der = try signCertificateDer(
         alloc, &serial_bytes, attrs, attrs, not_before, not_after, kp.public_key, kp, options.extensions,
     );
-    defer alloc.free(cert_der);
+    defer { unsafe { alloc.free(cert_der); } }
     const pkcs8_der = try encodeEcPkcs8(alloc, kp);
-    defer alloc.free(pkcs8_der);
+    defer { unsafe { alloc.free(pkcs8_der); } }
     const spki_der = try encodeEcSpki(alloc, kp.public_key);
-    defer alloc.free(spki_der);
+    defer { unsafe { alloc.free(spki_der); } }
 
     let result = GeneratedCert{
         private_pem: try encodePemBlock(alloc, "PRIVATE KEY", pkcs8_der),
@@ -579,8 +575,8 @@ pub fn generate(
         fillRandom(&cli_serial);
         cli_serial[0] = (cli_serial[0] & 0x7F) | 0x01;
 
-        let cli_attrs = try alloc.alloc(CertificateField, attrs.len);
-        defer alloc.free(cli_attrs);
+        let cli_attrs = try unsafe { alloc.alloc(CertificateField, attrs.len) };
+        defer { unsafe { alloc.free(cli_attrs); } }
         for (i of 0..attrs.len) {
             cli_attrs[i] = attrs[i];
             if (strEq(attrShortOidName(attrs[i]), "CN")) {
@@ -592,11 +588,11 @@ pub fn generate(
         const cli_cert_der = try signCertificateDer(
             alloc, &cli_serial, cli_attrs, attrs, cli_nb, cli_na, cli_kp.public_key, kp, null,
         );
-        defer alloc.free(cli_cert_der);
+        defer { unsafe { alloc.free(cli_cert_der); } }
         const cli_pkcs8 = try encodeEcPkcs8(alloc, cli_kp);
-        defer alloc.free(cli_pkcs8);
+        defer { unsafe { alloc.free(cli_pkcs8); } }
         const cli_spki = try encodeEcSpki(alloc, cli_kp.public_key);
-        defer alloc.free(cli_spki);
+        defer { unsafe { alloc.free(cli_spki); } }
 
         result.client_private = try encodePemBlock(alloc, "PRIVATE KEY", cli_pkcs8);
         result.client_public = try encodePemBlock(alloc, "PUBLIC KEY", cli_spki);

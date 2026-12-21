@@ -3,6 +3,8 @@
 // mergeStyles.js, sortAttrs.js, sortDefsChildren.js, reusePaths.js
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isSpace, eqIgnoreCase } from "cap:ascii";
 import { XastDoc, XastAttr, XastNodeKind, NO_NODE } from "./xast.cp";
 import { isInheritableAttr, isReferencesProp } from "./collections_attrs.cp";
@@ -35,10 +37,9 @@ pub struct CleanupAttrsParams {
 
 pub fn runCleanupAttrs(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupAttrsParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -59,11 +60,11 @@ pub fn runCleanupAttrs(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupA
                 }
                 if (params.spaces && (c == ' ' || c == '\t')) {
                     if (!prev_space) {
-                        try buf.append(alloc, ' ');
+                        try buf.appendByte(' ');
                         prev_space = true;
                     }
                 } else {
-                    try buf.append(alloc, c);
+                    try buf.appendByte(c);
                     prev_space = false;
                 }
             }
@@ -93,7 +94,7 @@ pub fn runCleanupEnableBackground(alloc: std.mem.Allocator, doc: *XastDoc): void
     const has_filter = doc.hasElementNamed("filter");
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -148,13 +149,12 @@ pub struct CleanupIdsParams {
 const ID_ALPHABET: []const u8 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 fn generateShortId(alloc: std.mem.Allocator, index: usize): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let n = index;
     while (true) {
         const ch = ID_ALPHABET[n % ID_ALPHABET.len];
-        try out.append(alloc, ch);
+        try out.appendByte(ch);
         if (n < ID_ALPHABET.len) break;
         n = n / ID_ALPHABET.len - 1;
     }
@@ -170,7 +170,7 @@ fn generateShortId(alloc: std.mem.Allocator, index: usize): []u8! {
         l += 1;
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn isIdPreserved(id: []const u8, params: CleanupIdsParams): bool {
@@ -210,9 +210,9 @@ fn replaceIdInAttrValue(
     new_id: []const u8,
 ): []u8! {
     let needle_buf: [256]u8 = undefined;
-    const hash_old = std.fmt.bufPrint(&needle_buf, "#{s}", .{ old_id }) catch return try alloc.dupe(u8, val);
+    const hash_old = std.fmt.bufPrint(&needle_buf, "#{s}", .{ old_id }) catch return try unsafe { alloc.dupe(u8, val) };
     let rep_buf: [256]u8 = undefined;
-    const hash_new = std.fmt.bufPrint(&rep_buf, "#{s}", .{ new_id }) catch return try alloc.dupe(u8, val);
+    const hash_new = std.fmt.bufPrint(&rep_buf, "#{s}", .{ new_id }) catch return try unsafe { alloc.dupe(u8, val) };
 
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
@@ -249,7 +249,7 @@ pub fn runCleanupIds(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupIds
     }
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     // 1. Collect all elements with `id`
     let entries: std.ArrayListUnmanaged(IdEntry) = .empty;
@@ -304,13 +304,13 @@ pub fn runCleanupIds(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupIds
 
     // 3. Remove unreferenced IDs or assign minified short IDs
     let gen_counter: usize = 0;
-    let allocated_ids: std.ArrayListUnmanaged([]u8) = .empty;
+    let allocated_ids = ManagedVec<[]u8>.init(alloc);
     defer {
         let k: usize = 0;
         while (k < allocated_ids.items.len) : (k += 1) {
-            alloc.free(allocated_ids.items[k]);
+            unsafe { alloc.free(allocated_ids.items[k]); }
         }
-        allocated_ids.deinit(alloc);
+        allocated_ids.deinit();
     }
 
     let ei: usize = 0;
@@ -329,11 +329,11 @@ pub fn runCleanupIds(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupIds
             let candidate = try generateShortId(alloc, gen_counter);
             gen_counter += 1;
             while (isIdPreserved(candidate, params)) {
-                alloc.free(candidate);
+                unsafe { alloc.free(candidate); }
                 candidate = try generateShortId(alloc, gen_counter);
                 gen_counter += 1;
             }
-            try allocated_ids.append(alloc, candidate);
+            try allocated_ids.push(candidate);
             e.new_id = candidate;
             try doc.setAttr(e.node_id, "id", candidate);
         }
@@ -352,7 +352,7 @@ pub fn runCleanupIds(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupIds
             if (std.mem.eql(u8, attr.name, "id")) continue;
             if (std.mem.indexOfScalar(u8, attr.value, '#') == null) continue;
 
-            let updated = try alloc.dupe(u8, attr.value);
+            let updated = try unsafe { alloc.dupe(u8, attr.value) };
             let changed = false;
             let k: usize = 0;
             while (k < entries.items.len) : (k += 1) {
@@ -361,13 +361,13 @@ pub fn runCleanupIds(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupIds
                 if (!std.mem.eql(u8, next_val, updated)) {
                     changed = true;
                 }
-                alloc.free(updated);
+                unsafe { alloc.free(updated); }
                 updated = next_val;
             }
             if (changed) {
                 try doc.setAttr(nid, attr.name, updated);
             }
-            alloc.free(updated);
+            unsafe { alloc.free(updated); }
         }
     }
 }
@@ -378,7 +378,7 @@ pub fn runCleanupIds(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupIds
 
 pub fn runCleanupNumericValues(alloc: std.mem.Allocator, doc: *XastDoc, params: CleanupNumericParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -393,7 +393,7 @@ pub fn runCleanupNumericValues(alloc: std.mem.Allocator, doc: *XastDoc, params: 
                 convert_to_px: params.convert_to_px,
             };
             const clean_vb = try cleanupListOfValuesString(alloc, vb, list_params);
-            defer alloc.free(clean_vb);
+            defer { unsafe { alloc.free(clean_vb); } }
             if (!std.mem.eql(u8, clean_vb, vb)) {
                 try doc.setAttr(nid, "viewBox", clean_vb);
             }
@@ -413,7 +413,7 @@ pub fn runCleanupNumericValues(alloc: std.mem.Allocator, doc: *XastDoc, params: 
                 continue;
             }
             const cleaned = try cleanupNumericValue(alloc, attr.value, params);
-            defer alloc.free(cleaned);
+            defer { unsafe { alloc.free(cleaned); } }
             if (!std.mem.eql(u8, cleaned, attr.value)) {
                 try doc.setAttr(nid, attr.name, cleaned);
             }
@@ -435,7 +435,7 @@ pub fn runCleanupListOfValues(alloc: std.mem.Allocator, doc: *XastDoc, params: C
     const list_attrs: []const []const u8 = &list_attrs_arr;
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -446,7 +446,7 @@ pub fn runCleanupListOfValues(alloc: std.mem.Allocator, doc: *XastDoc, params: C
             const aname = list_attrs[ai];
             if (val := doc.getAttr(nid, aname)) {
                 const cleaned = try cleanupListOfValuesString(alloc, val, params);
-                defer alloc.free(cleaned);
+                defer { unsafe { alloc.free(cleaned); } }
                 if (!std.mem.eql(u8, cleaned, val)) {
                     try doc.setAttr(nid, aname, cleaned);
                 }
@@ -477,7 +477,7 @@ fn hasAnimatedAttr(doc: *const XastDoc, node_id: usize, attr_name: []const u8): 
 pub fn runCollapseGroups(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     // Post-order traversal so inner groups collapse before outer groups
     const elems = try doc.collectElementsPostOrder(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -534,8 +534,8 @@ pub fn runCollapseGroups(alloc: std.mem.Allocator, doc: *XastDoc): void! {
                 if (can_move_all) {
                     // Snapshot attributes before mutating
                     const attr_count = doc.getNode(nid).attrs.items.len;
-                    let saved = try alloc.alloc(XastAttr, attr_count);
-                    defer alloc.free(saved);
+                    let saved = try unsafe { alloc.alloc(XastAttr, attr_count) };
+                    defer { unsafe { alloc.free(saved); } }
                     ai = 0;
                     while (ai < attr_count) : (ai += 1) {
                         saved[ai] = doc.getNode(nid).attrs.items[ai];
@@ -547,7 +547,7 @@ pub fn runCollapseGroups(alloc: std.mem.Allocator, doc: *XastDoc): void! {
                         if (std.mem.eql(u8, attr.name, "transform")) {
                             if (child_t := doc.getAttr(child_id, "transform")) {
                                 const combined = try std.fmt.allocPrint(alloc, "{s} {s}", .{ attr.value, child_t });
-                                defer alloc.free(combined);
+                                defer { unsafe { alloc.free(combined); } }
                                 try doc.setAttr(child_id, "transform", combined);
                             } else {
                                 try doc.setAttr(child_id, "transform", attr.value);
@@ -607,7 +607,7 @@ fn attrsMatchExceptD(doc: *const XastDoc, a_id: usize, b_id: usize): bool {
 
 pub fn runMergePaths(alloc: std.mem.Allocator, doc: *XastDoc, params: MergePathsParams): void! {
     const parents = try doc.collectAllNodes(alloc, doc.root_id);
-    defer alloc.free(parents);
+    defer { unsafe { alloc.free(parents); } }
 
     const str_opts = StringifyPathOptions{
         float_precision: params.float_precision,
@@ -684,7 +684,7 @@ pub fn runMergePaths(alloc: std.mem.Allocator, doc: *XastDoc, params: MergePaths
             try merged.items.appendSlice(alloc, p2_abs.items.items);
 
             const merged_d = try stringifyPathData(alloc, merged.items.items, str_opts);
-            defer alloc.free(merged_d);
+            defer { unsafe { alloc.free(merged_d); } }
 
             try doc.setAttr(prev_id, "d", merged_d);
             * = doc.detachChild(curr_id, pid);
@@ -699,14 +699,12 @@ pub fn runMergePaths(alloc: std.mem.Allocator, doc: *XastDoc, params: MergePaths
 
 pub fn runMergeStyles(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let first_style_id: usize = NO_NODE;
-    let combined_css: std.ArrayListUnmanaged(u8) = .empty;
-    defer combined_css.deinit(alloc);
+    let combined_css = OwnedBytes.init(alloc);
 
-    let to_remove: std.ArrayListUnmanaged(usize) = .empty;
-    defer to_remove.deinit(alloc);
+    let to_remove = ManagedVec<usize>.init(alloc);
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -720,28 +718,28 @@ pub fn runMergeStyles(alloc: std.mem.Allocator, doc: *XastDoc): void! {
         }
 
         const css = try doc.getTextContent(alloc, nid);
-        defer alloc.free(css);
+        defer { unsafe { alloc.free(css); } }
 
         if (css.len == 0) {
-            try to_remove.append(alloc, nid);
+            try to_remove.push(nid);
             continue;
         }
 
         if (media := node.getAttr("media")) {
-            try combined_css.appendSlice(alloc, "@media ");
-            try combined_css.appendSlice(alloc, media);
-            try combined_css.append(alloc, '{');
-            try combined_css.appendSlice(alloc, css);
-            try combined_css.append(alloc, '}');
+            try combined_css.appendSlice("@media ");
+            try combined_css.appendSlice(media);
+            try combined_css.appendByte('{');
+            try combined_css.appendSlice(css);
+            try combined_css.appendByte('}');
         } else {
-            try combined_css.appendSlice(alloc, css);
+            try combined_css.appendSlice(css);
         }
 
         if (first_style_id == NO_NODE) {
             first_style_id = nid;
             * = doc.removeAttr(nid, "media");
         } else {
-            try to_remove.append(alloc, nid);
+            try to_remove.push(nid);
         }
     }
 
@@ -828,7 +826,7 @@ fn attrLessThan(a: XastAttr, b: XastAttr, params: SortAttrsParams): bool {
 
 pub fn runSortAttrs(alloc: std.mem.Allocator, doc: *XastDoc, params: SortAttrsParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -869,7 +867,7 @@ fn getFreq(freqs: []const DefsFreq, name: []const u8): usize {
 
 pub fn runSortDefsChildren(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -881,8 +879,7 @@ pub fn runSortDefsChildren(alloc: std.mem.Allocator, doc: *XastDoc): void! {
         if (kids.len < 2) continue;
 
         // Count element tag frequencies
-        let freqs: std.ArrayListUnmanaged(DefsFreq) = .empty;
-        defer freqs.deinit(alloc);
+        let freqs = ManagedVec<DefsFreq>.init(alloc);
 
         let ci: usize = 0;
         while (ci < kids.len) : (ci += 1) {
@@ -898,7 +895,7 @@ pub fn runSortDefsChildren(alloc: std.mem.Allocator, doc: *XastDoc): void! {
                 }
             }
             if (!found) {
-                try freqs.append(alloc, DefsFreq{ name: kn.name, count: 1 });
+                try freqs.push(DefsFreq{ name: kn.name, count: 1 });
             }
         }
 
@@ -938,13 +935,13 @@ struct PathGroup {
 pub fn runReusePaths(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const svg_id = doc.findFirstElement("svg") orelse return;
     const elems = try doc.collectElements(alloc, svg_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let groups: std.ArrayListUnmanaged(PathGroup) = .empty;
     defer {
         let g: usize = 0;
         while (g < groups.items.len) : (g += 1) {
-            alloc.free(groups.items[g].key);
+            unsafe { alloc.free(groups.items[g].key); }
             groups.items[g].node_ids.deinit(alloc);
         }
         groups.deinit(alloc);
@@ -973,11 +970,11 @@ pub fn runReusePaths(alloc: std.mem.Allocator, doc: *XastDoc): void! {
             }
         }
         if (fi := found_idx) {
-            alloc.free(key);
+            unsafe { alloc.free(key); }
             try groups.items[fi].node_ids.append(alloc, nid);
         } else {
-            let nl: std.ArrayListUnmanaged(usize) = .empty;
-            try nl.append(alloc, nid);
+            let nl = ManagedVec<usize>.init(alloc);
+            try nl.push(nid);
             try groups.append(alloc, PathGroup{ key: key, node_ids: nl });
         }
     }

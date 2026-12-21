@@ -134,7 +134,7 @@ pub struct Decoder {
         _.offset += len;
 
         if (!is_huffman) {
-            return allocator.dupe(u8, raw) catch return HpackError.OutOfMemory;
+            return unsafe { allocator.dupe(u8, raw) } catch return HpackError.OutOfMemory;
         }
         return decodeHuffman(allocator, raw);
     }

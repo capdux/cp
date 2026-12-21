@@ -1,6 +1,8 @@
 // Cytoscape Tree & DAG Algorithms:
 // Tree Recognition, Tree Diameter & Center, DAG Longest/Critical Path, Transitive Closure & Reduction, Dominators
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { topologicalSort, hasCycle } from "./algorithmsBfsDfs.cp";
@@ -51,8 +53,8 @@ fn farthestNodeBfs(
     parentOut: []usize,
 ): !struct { node: usize, dist: usize } {
     const n = store.elements.items.len;
-    let distArr = try allocator.alloc(usize, n);
-    defer allocator.free(distArr);
+    let distArr = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(distArr); } }
     @memset(distArr, NO_ELEM);
     @memset(parentOut, NO_ELEM);
 
@@ -100,8 +102,8 @@ pub fn treeDiameter(allocator: std.mem.Allocator, store: *const GraphStore, scop
     }
     if (firstNode == NO_ELEM) return res;
 
-    let parent = try allocator.alloc(usize, n);
-    defer allocator.free(parent);
+    let parent = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(parent); } }
 
     const pass1 = try farthestNodeBfs(allocator, store, scope, firstNode, parent);
     const pass2 = try farthestNodeBfs(allocator, store, scope, pass1.node, parent);
@@ -150,12 +152,12 @@ pub fn dagLongestPath(allocator: std.mem.Allocator, store: *const GraphStore, sc
         return res;
     }
 
-    let dp = try allocator.alloc(f64, n);
-    defer allocator.free(dp);
+    let dp = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(dp); } }
     @memset(dp, 0.0);
 
-    let prev = try allocator.alloc(usize, n);
-    defer allocator.free(prev);
+    let prev = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(prev); } }
     @memset(prev, NO_ELEM);
 
     let bestEnd: usize = NO_ELEM;
@@ -185,12 +187,11 @@ pub fn dagLongestPath(allocator: std.mem.Allocator, store: *const GraphStore, sc
 
     if (bestEnd != NO_ELEM) {
         res.totalWeight = bestVal;
-        let rev = std.ArrayListUnmanaged(usize).empty;
-        defer rev.deinit(allocator);
+        let rev = ManagedVec<usize>.init(allocator);
         let cur = bestEnd;
         let guard: usize = 0;
         while (cur != NO_ELEM && guard <= n) {
-            try rev.append(allocator, cur);
+            try rev.push(cur);
             cur = prev[cur];
             guard += 1;
         }
@@ -212,10 +213,9 @@ pub fn dagRedundantEdges(allocator: std.mem.Allocator, store: *const GraphStore,
     let redundant = Collection.empty();
     errdefer redundant.deinit(allocator);
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (eIdx of scope.ids.items) {
         if (eIdx >= n || store.elements.items[eIdx].removed || !store.elements.items[eIdx].isEdge()) continue;
@@ -228,7 +228,7 @@ pub fn dagRedundantEdges(allocator: std.mem.Allocator, store: *const GraphStore,
         @memset(visited, false);
         queue.clearRetainingCapacity();
         visited[u] = true;
-        try queue.append(allocator, u);
+        try queue.push(u);
 
         let reachable = false;
         let head: usize = 0;
@@ -246,7 +246,7 @@ pub fn dagRedundantEdges(allocator: std.mem.Allocator, store: *const GraphStore,
                     break;
                 }
                 visited[nxt] = true;
-                try queue.append(allocator, nxt);
+                try queue.push(nxt);
             }
         }
         if (reachable) {
@@ -265,7 +265,7 @@ pub struct DominatorTreeResult {
     pub entryIdx: usize = NO_ELEM,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.idom.len > 0) allocator.free(_.idom);
+        if (_.idom.len > 0) unsafe { allocator.free(_.idom); }
     }
 
     pub fn immediateDominator(nodeIdx: usize): usize {
@@ -281,8 +281,8 @@ pub fn computeDominators(
     entryIdx: usize,
 ): !DominatorTreeResult {
     const n = store.elements.items.len;
-    let idom = try allocator.alloc(usize, n);
-    errdefer allocator.free(idom);
+    let idom = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(idom); } }
     @memset(idom, NO_ELEM);
 
     if (entryIdx >= n || !scope.contains(entryIdx)) {
@@ -290,14 +290,13 @@ pub fn computeDominators(
     }
 
     // BFS order from entryIdx (approximate RPO for DAGs/CFGs)
-    let order = std.ArrayListUnmanaged(usize).empty;
-    defer order.deinit(allocator);
-    let rank = try allocator.alloc(usize, n);
-    defer allocator.free(rank);
+    let order = ManagedVec<usize>.init(allocator);
+    let rank = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(rank); } }
     @memset(rank, NO_ELEM);
 
     rank[entryIdx] = 0;
-    try order.append(allocator, entryIdx);
+    try order.push(entryIdx);
     let head: usize = 0;
     while (head < order.items.len) {
         const u = order.items[head];
@@ -308,7 +307,7 @@ pub fn computeDominators(
             const v = edge.targetIdx;
             if (v != NO_ELEM && scope.contains(v) && rank[v] == NO_ELEM) {
                 rank[v] = order.items.len;
-                try order.append(allocator, v);
+                try order.push(v);
             }
         }
     }

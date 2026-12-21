@@ -1,5 +1,7 @@
 // CSS Beautifier for js-beautify
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace } from "cap:ascii";
 import { InputScanner, sliceInList, rtrimAscii, leadingHorizontalWhitespace } from "../core/input_scanner.cp";
 import { CssOptions, BraceStyle } from "../core/options.cp";
@@ -132,16 +134,15 @@ pub struct CssBeautifier {
     }
 
     fn concatOwned(*_, allocator: std.mem.Allocator, a: []const u8, b: []const u8): ([]const u8)! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, a);
-        try buf.appendSlice(allocator, b);
-        return try _.output.ownSlice(allocator, try buf.toOwnedSlice(allocator));
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice(a);
+        try buf.appendSlice(b);
+        return try _.output.ownSlice(allocator, try buf.toOwnedSlice());
     }
 
     pub fn beautify(*_, allocator: std.mem.Allocator): ([]u8)! {
         if (_.options.base.disabled) {
-            return try allocator.dupe(u8, _.source_text);
+            return try unsafe { allocator.dupe(u8, _.source_text) };
         }
 
         let eol = _.options.base.eol;
@@ -153,7 +154,7 @@ pub struct CssBeautifier {
         }
 
         const norm_src = try normalizeAsciiLineBreaks(allocator, _.source_text);
-        defer allocator.free(norm_src);
+        defer { unsafe { allocator.free(norm_src); } }
 
         const base_indent = leadingHorizontalWhitespace(norm_src);
         _.output = try Output.init(allocator, _.options.base, base_indent);

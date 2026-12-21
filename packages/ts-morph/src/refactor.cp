@@ -18,6 +18,8 @@ import { Project } from "./project.cp";
 import { StructureExtractor } from "./structure_printers.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Single symbol reference location mirroring ts-morph `ReferenceEntry`.
 pub struct ReferenceEntry {
     file_path: string = "",
@@ -97,7 +99,7 @@ pub fn findSymbolReferencesInProject(
 
     for (sf of project.getSourceFiles()) {
         const file_refs = try findSymbolReferencesInFile(alloc, sf, symbol_name);
-        defer alloc.free(file_refs);
+        defer { unsafe { alloc.free(file_refs); } }
         for (r of file_refs) {
             try all.append(alloc, r);
         }
@@ -119,13 +121,13 @@ pub fn extractInterfaceFromClass(
     const a = ext.allocator();
 
     const prop_nodes = try cls.getProperties(a);
-    let iface_props = std.ArrayListUnmanaged(PropertySignatureStructure).empty;
+    let iface_props = ManagedVec<PropertySignatureStructure>.init(a);
     for (p of prop_nodes) {
         if (p.isStatic()) continue;
         if (sc := p.getScope()) {
             if (sc == .Private or sc == .Protected) continue;
         }
-        try iface_props.append(a, PropertySignatureStructure{
+        try iface_props.push(PropertySignatureStructure{
             name: p.getName(),
             type_text: p.getTypeText() orelse "any",
             has_question_token: p.hasQuestionToken(),
@@ -134,7 +136,7 @@ pub fn extractInterfaceFromClass(
     }
 
     const m_nodes = try cls.getMethods(a);
-    let iface_methods = std.ArrayListUnmanaged(MethodSignatureStructure).empty;
+    let iface_methods = ManagedVec<MethodSignatureStructure>.init(a);
     for (m of m_nodes) {
         if (m.isStatic()) continue;
         if (sc := m.getScope()) {
@@ -142,7 +144,7 @@ pub fn extractInterfaceFromClass(
         }
         const params = try ext.extractParameters(m.node);
         const tps = try ext.extractTypeParameters(m.node);
-        try iface_methods.append(a, MethodSignatureStructure{
+        try iface_methods.push(MethodSignatureStructure{
             name: m.getName(),
             has_question_token: m.hasQuestionToken(),
             type_parameters: tps,
@@ -317,7 +319,7 @@ pub fn setInterfacePropertiesOptional(
 /// Returns the number of functions updated.
 pub fn addMissingReturnTypes(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
     const funcs = try sf.getFunctions(alloc);
-    defer alloc.free(funcs);
+    defer { unsafe { alloc.free(funcs); } }
 
     let changes = std.ArrayListUnmanaged(TextChange).empty;
     defer changes.deinit(alloc);
@@ -364,7 +366,7 @@ pub fn addMissingReturnTypes(alloc: std.mem.Allocator, sf: *SourceFile): usize! 
         try sf.applyTextChanges(changes.items);
     }
     for (c of changes.items) {
-        alloc.free(c.new_text);
+        unsafe { alloc.free(c.new_text); }
     }
     return count;
 }
@@ -372,13 +374,12 @@ pub fn addMissingReturnTypes(alloc: std.mem.Allocator, sf: *SourceFile): usize! 
 /// Remove all empty statements (`;`) at the top level of a `SourceFile`.
 pub fn removeEmptyStatements(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
     const root = sf.getRootNode() orelse return 0;
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
-    defer changes.deinit(alloc);
+    let changes = ManagedVec<TextChange>.init(alloc);
 
     for (cid of root.getChildIds()) {
         const n = Node{ tree: &sf.tree, id: cid };
         if (n.getKind() == .EmptyStatement) {
-            try changes.append(alloc, TextChange{
+            try changes.push(TextChange{
                 start: n.getStart(),
                 end: n.getEnd(),
                 new_text: "",
@@ -395,24 +396,23 @@ pub fn removeEmptyStatements(alloc: std.mem.Allocator, sf: *SourceFile): usize! 
 /// Remove non-exported top-level variable statements whose variable name is never referenced elsewhere in the file.
 pub fn removeUnusedTopLevelVariables(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
     const vss = try sf.getVariableStatements(alloc);
-    defer alloc.free(vss);
+    defer { unsafe { alloc.free(vss); } }
 
     let removed: usize = 0;
-    let to_remove = std.ArrayListUnmanaged(TextChange).empty;
-    defer to_remove.deinit(alloc);
+    let to_remove = ManagedVec<TextChange>.init(alloc);
 
     for (vs of vss) {
         if (vs.isExported()) continue;
         const decls = try vs.getDeclarations(alloc);
-        defer alloc.free(decls);
+        defer { unsafe { alloc.free(decls); } }
         if (decls.len != 1) continue;
         const name = decls[0].getName();
         if (name.len == 0) continue;
 
         const refs = try findSymbolReferencesInFile(alloc, sf, name);
-        defer alloc.free(refs);
+        defer { unsafe { alloc.free(refs); } }
         if (refs.len <= 1) {
-            try to_remove.append(alloc, TextChange{
+            try to_remove.push(TextChange{
                 start: vs.node.getStart(),
                 end: vs.node.getEnd(),
                 new_text: "",

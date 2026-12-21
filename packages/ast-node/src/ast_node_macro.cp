@@ -1,6 +1,8 @@
 // Extended `#[ast_node]` struct & enum validation, tag collection, and serde helper codegen.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     AstNodeError,
     DeriveInput,
@@ -36,32 +38,30 @@ pub fn expandTaggedStructDeserializer(
         return AstNodeError.UnexpectedAstNodeArgs;
     }
 
-    let item_fields: std.ArrayListUnmanaged(u8) = .empty;
-    defer item_fields.deinit(allocator);
-    let assign_fields: std.ArrayListUnmanaged(u8) = .empty;
-    defer assign_fields.deinit(allocator);
+    let item_fields = OwnedBytes.init(allocator);
+    let assign_fields = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.struct_fields.len) {
         const f = input.struct_fields[i];
         const fname = f.ident orelse return AstNodeError.UnexpectedAstNodeArgs;
         const kept = try collectSerdeAndCfgAttrs(allocator, f.attrs);
-        defer allocator.free(kept);
+        defer { unsafe { allocator.free(kept); } }
 
         let k: usize = 0;
         while (k < kept.len) {
-            try item_fields.appendSlice(allocator, "            #[");
-            try item_fields.appendSlice(allocator, kept[k]);
-            try item_fields.appendSlice(allocator, "]\n");
+            try item_fields.appendSlice("            #[");
+            try item_fields.appendSlice(kept[k]);
+            try item_fields.appendSlice("]\n");
             k += 1;
         }
         const fdecl = try std.fmt.allocPrint(allocator, "            {s}: {s},\n", .{ fname, f.ty });
-        defer allocator.free(fdecl);
-        try item_fields.appendSlice(allocator, fdecl);
+        defer { unsafe { allocator.free(fdecl); } }
+        try item_fields.appendSlice(fdecl);
 
         const fassign = try std.fmt.allocPrint(allocator, "            {s}: node.node.{s},\n", .{ fname, fname });
-        defer allocator.free(fassign);
-        try assign_fields.appendSlice(allocator, fassign);
+        defer { unsafe { allocator.free(fassign); } }
+        try assign_fields.appendSlice(fassign);
         i += 1;
     }
 
@@ -93,7 +93,7 @@ pub fn collectAllEnumTags(allocator: std.mem.Allocator, input: DeriveInput): ![]
             continue;
         }
         const tags = try extractVariantTags(allocator, v.attrs);
-        defer allocator.free(tags);
+        defer { unsafe { allocator.free(tags); } }
         let t: usize = 0;
         while (t < tags.len) {
             if (!std.mem.eql(u8, tags[t], "*")) {
@@ -137,7 +137,7 @@ pub fn enumHasWildcardTag(allocator: std.mem.Allocator, input: DeriveInput): !bo
             continue;
         }
         const tags = try extractVariantTags(allocator, v.attrs);
-        defer allocator.free(tags);
+        defer { unsafe { allocator.free(tags); } }
         if (tags.len == 1 and std.mem.eql(u8, tags[0], "*")) return true;
         i += 1;
     }

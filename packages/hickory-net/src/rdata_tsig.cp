@@ -16,22 +16,22 @@ pub struct TsigSigner {
     fudge_secs: u16 = DEFAULT_TSIG_FUDGE_SECS,
 
     pub static fn initHmacSha256(alloc: std.mem.Allocator, key_name: []const u8, secret: []const u8): TsigSigner! {
-        const kn = alloc.dupe(u8, key_name)?;
-        errdefer alloc.free(kn);
-        const alg = alloc.dupe(u8, TSIG_ALG_HMAC_SHA256)?;
-        errdefer alloc.free(alg);
+        const kn = unsafe { alloc.dupe(u8, key_name) }?;
+        errdefer { unsafe { alloc.free(kn); } }
+        const alg = unsafe { alloc.dupe(u8, TSIG_ALG_HMAC_SHA256) }?;
+        errdefer { unsafe { alloc.free(alg); } }
         return TsigSigner{
             key_name: kn,
             algorithm_name: alg,
-            secret_key: alloc.dupe(u8, secret)?,
+            secret_key: unsafe { alloc.dupe(u8, secret) }?,
             fudge_secs: DEFAULT_TSIG_FUDGE_SECS,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key_name.len > 0) alloc.free(_.key_name);
-        if (_.algorithm_name.len > 0) alloc.free(_.algorithm_name);
-        if (_.secret_key.len > 0) alloc.free(_.secret_key);
+        if (_.key_name.len > 0) unsafe { alloc.free(_.key_name); }
+        if (_.algorithm_name.len > 0) unsafe { alloc.free(_.algorithm_name); }
+        if (_.secret_key.len > 0) unsafe { alloc.free(_.secret_key); }
     }
 
     /// Compute the 32-byte HMAC-SHA256 TSIG MAC over `message_wire` and TSIG variables

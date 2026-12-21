@@ -3,6 +3,8 @@
 // Pure-CP port of sentencepiece's esaxx enhanced suffix array algorithm (`esaxx-rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 
 export {
@@ -50,18 +52,17 @@ pub fn decodeUtf8Codepoints(allocator: std.mem.Allocator, input: []const u8): ![
 }
 
 pub fn encodeUtf8Codepoints(allocator: std.mem.Allocator, chars: []const u32): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let buf: [4]u8 = undefined;
     for (cp of chars) {
         const n = encodeCodepoint(cp, buf[0..]);
         if (n > 0) {
-            out.appendSlice(allocator, buf[0..n]) catch return error.OutOfMemory;
+            out.appendSlice(buf[0..n]) catch return error.OutOfMemory;
         }
     }
 
-    return out.toOwnedSlice(allocator) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 pub struct Suffix {
@@ -74,11 +75,11 @@ pub struct Suffix {
     pub node_num: usize,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.chars);
-        _.allocator.free(_.sa);
-        _.allocator.free(_.l);
-        _.allocator.free(_.r);
-        _.allocator.free(_.d);
+        unsafe { _.allocator.free(_.chars); }
+        unsafe { _.allocator.free(_.sa); }
+        unsafe { _.allocator.free(_.l); }
+        unsafe { _.allocator.free(_.r); }
+        unsafe { _.allocator.free(_.d); }
         _.chars = &.{};
         _.sa = &.{};
         _.l = &.{};
@@ -164,20 +165,20 @@ pub struct SuffixIterator {
 
 pub fn suffixFromCodepoints(allocator: std.mem.Allocator, input_chars: []const u32): !Suffix {
     const n: usize = input_chars.len;
-    let chars = allocator.alloc(u32, n) catch return error.OutOfMemory;
-    errdefer allocator.free(chars);
+    let chars = unsafe { allocator.alloc(u32, n) } catch return error.OutOfMemory;
+    errdefer { unsafe { allocator.free(chars); } }
     for (i of 0..n) {
         chars[i] = input_chars[i];
     }
 
-    let sa = allocator.alloc(usize, n) catch return error.OutOfMemory;
-    errdefer allocator.free(sa);
-    let l = allocator.alloc(usize, n) catch return error.OutOfMemory;
-    errdefer allocator.free(l);
-    let r = allocator.alloc(usize, n) catch return error.OutOfMemory;
-    errdefer allocator.free(r);
-    let d = allocator.alloc(usize, n) catch return error.OutOfMemory;
-    errdefer allocator.free(d);
+    let sa = unsafe { allocator.alloc(usize, n) } catch return error.OutOfMemory;
+    errdefer { unsafe { allocator.free(sa); } }
+    let l = unsafe { allocator.alloc(usize, n) } catch return error.OutOfMemory;
+    errdefer { unsafe { allocator.free(l); } }
+    let r = unsafe { allocator.alloc(usize, n) } catch return error.OutOfMemory;
+    errdefer { unsafe { allocator.free(r); } }
+    let d = unsafe { allocator.alloc(usize, n) } catch return error.OutOfMemory;
+    errdefer { unsafe { allocator.free(d); } }
 
     for (i of 0..n) {
         sa[i] = 0;
@@ -203,7 +204,7 @@ pub fn suffixFromCodepoints(allocator: std.mem.Allocator, input_chars: []const u
 
 pub fn suffixRs(allocator: std.mem.Allocator, text: []const u8): !Suffix {
     const chars = try decodeUtf8Codepoints(allocator, text);
-    defer allocator.free(chars);
+    defer { unsafe { allocator.free(chars); } }
     return try suffixFromCodepoints(allocator, chars);
 }
 

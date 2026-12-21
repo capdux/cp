@@ -113,9 +113,9 @@ pub struct JsonStreamToken {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.raw.len > 0) allocator.free(_.raw);
-        if (_.text.len > 0) allocator.free(_.text);
-        if (_.path.len > 0 && !strEq(_.path, "$")) allocator.free(_.path);
+        if (_.raw.len > 0) unsafe { allocator.free(_.raw); }
+        if (_.text.len > 0) unsafe { allocator.free(_.text); }
+        if (_.path.len > 0 && !strEq(_.path, "$")) unsafe { allocator.free(_.path); }
     }
 }
 
@@ -140,7 +140,7 @@ pub struct JsonContainerFrame {
     expectation: ContainerExpectation = .KeyOrEnd,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.current_key.len > 0) allocator.free(_.current_key);
+        if (_.current_key.len > 0) unsafe { allocator.free(_.current_key); }
     }
 }
 
@@ -407,7 +407,7 @@ pub struct StreamJsonScanner {
                 },
                 .Array => {
                     let idx_str = try std.fmt.allocPrint(_.allocator, "[{d}]", .{frame.current_index});
-                    defer _.allocator.free(idx_str);
+                    defer { unsafe { _.allocator.free(idx_str); } }
                     try buf.appendSlice(_.allocator, idx_str);
                 },
             }
@@ -431,7 +431,7 @@ pub struct StreamJsonScanner {
         _.stats.errors_encountered += 1;
         _.stats.tokens_emitted += 1;
         let path_str = try _.buildCurrentPath();
-        let msg = try _.allocator.dupe(u8, errorKindMessage(err));
+        let msg = try unsafe { _.allocator.dupe(u8, errorKindMessage(err)) };
         try out.append(_.allocator, JsonStreamToken{
             kind: .Error,
             text: msg,
@@ -480,8 +480,8 @@ pub struct StreamJsonScanner {
         bool_val: bool,
     ): !void {
         let path_str = try _.buildCurrentPath();
-        let raw_copy = if (raw_slice.len > 0) try _.allocator.dupe(u8, raw_slice) else "";
-        let text_copy = if (text_slice.len > 0) try _.allocator.dupe(u8, text_slice) else "";
+        let raw_copy = if (raw_slice.len > 0) try unsafe { _.allocator.dupe(u8, raw_slice) } else "";
+        let text_copy = if (text_slice.len > 0) try unsafe { _.allocator.dupe(u8, text_slice) } else "";
         _.stats.tokens_emitted += 1;
         try out.append(_.allocator, JsonStreamToken{
             kind: kind,
@@ -514,8 +514,8 @@ pub struct StreamJsonScanner {
         if (_.string_is_key) {
             if (_.stack.items.len > 0) {
                 let top = &_.stack.items[_.stack.items.len - 1];
-                if (top.current_key.len > 0) _.allocator.free(top.current_key);
-                top.current_key = try _.allocator.dupe(u8, decoded);
+                if (top.current_key.len > 0) unsafe { _.allocator.free(top.current_key); }
+                top.current_key = try unsafe { _.allocator.dupe(u8, decoded) };
                 top.expectation = .Colon;
             }
             try _.emitSimpleToken(out, .Key, _.raw_buf.items, decoded, 0.0, false);
@@ -617,7 +617,7 @@ pub struct StreamJsonScanner {
             let top = &_.stack.items[_.stack.items.len - 1];
             if (top.expectation != .CommaOrEnd) { try _.emitError(out, .UnexpectedByte); return; }
             if (top.kind == .Object) {
-                if (top.current_key.len > 0) { _.allocator.free(top.current_key); top.current_key = ""; }
+                if (top.current_key.len > 0) { unsafe { _.allocator.free(top.current_key); } top.current_key = ""; }
                 top.expectation = .KeyOrEnd;
             } else {
                 top.current_index += 1;
@@ -963,7 +963,7 @@ pub struct JsonPathSegment {
     index: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.field.len > 0) allocator.free(_.field);
+        if (_.field.len > 0) unsafe { allocator.free(_.field); }
     }
 }
 
@@ -993,7 +993,7 @@ pub struct CompiledJsonPath {
                     while (i < expr.len && expr[i] != '.' && expr[i] != '[') i += 1;
                     let name = expr[start..i];
                     if (name.len > 0) {
-                        try segs.append(allocator, JsonPathSegment{ kind: .RecursiveField, field: try allocator.dupe(u8, name) });
+                        try segs.append(allocator, JsonPathSegment{ kind: .RecursiveField, field: try unsafe { allocator.dupe(u8, name) } });
                     }
                     continue;
                 }
@@ -1007,7 +1007,7 @@ pub struct CompiledJsonPath {
                 while (i < expr.len && expr[i] != '.' && expr[i] != '[') i += 1;
                 let name = expr[start..i];
                 if (name.len > 0) {
-                    try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try allocator.dupe(u8, name) });
+                    try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
                 }
                 continue;
             }
@@ -1028,7 +1028,7 @@ pub struct CompiledJsonPath {
                     let name = expr[start..i];
                     if (i < expr.len && expr[i] == quote) i += 1;
                     if (i < expr.len && expr[i] == ']') i += 1;
-                    try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try allocator.dupe(u8, name) });
+                    try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
                     continue;
                 }
                 let start = i;
@@ -1044,22 +1044,22 @@ pub struct CompiledJsonPath {
             while (i < expr.len && expr[i] != '.' && expr[i] != '[') i += 1;
             let name = expr[start..i];
             if (name.len > 0) {
-                try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try allocator.dupe(u8, name) });
+                try segs.append(allocator, JsonPathSegment{ kind: .Field, field: try unsafe { allocator.dupe(u8, name) } });
             }
         }
 
         return CompiledJsonPath{
             allocator: allocator,
-            raw_expr: try allocator.dupe(u8, expr),
+            raw_expr: try unsafe { allocator.dupe(u8, expr) },
             segments: try segs.toOwnedSlice(allocator),
         };
     }
 
     pub fn deinit(*_) {
-        if (_.raw_expr.len > 0) _.allocator.free(_.raw_expr);
+        if (_.raw_expr.len > 0) unsafe { _.allocator.free(_.raw_expr); }
         let k: usize = 0;
         while (k < _.segments.len) { _.segments[k].deinit(_.allocator); k += 1; }
-        _.allocator.free(_.segments);
+        unsafe { _.allocator.free(_.segments); }
     }
 
     pub fn matchesPath(actual_path: string): !bool {
@@ -1128,9 +1128,9 @@ pub struct ExtractedFieldEvent {
     byte_offset: u64 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.rule_name.len > 0) allocator.free(_.rule_name);
-        if (_.matched_path.len > 0) allocator.free(_.matched_path);
-        if (_.value.len > 0) allocator.free(_.value);
+        if (_.rule_name.len > 0) unsafe { allocator.free(_.rule_name); }
+        if (_.matched_path.len > 0) unsafe { allocator.free(_.matched_path); }
+        if (_.value.len > 0) unsafe { allocator.free(_.value); }
     }
 }
 
@@ -1143,9 +1143,9 @@ pub struct FieldWatchRule {
     last_value: string = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
         _.path.deinit();
-        if (_.last_value.len > 0) allocator.free(_.last_value);
+        if (_.last_value.len > 0) unsafe { allocator.free(_.last_value); }
     }
 }
 
@@ -1180,7 +1180,7 @@ pub struct StreamFieldExtractor {
         while (i < _.rules.items.len) {
             _.rules.items[i].match_count = 0;
             if (_.rules.items[i].last_value.len > 0) {
-                _.allocator.free(_.rules.items[i].last_value);
+                unsafe { _.allocator.free(_.rules.items[i].last_value); }
                 _.rules.items[i].last_value = "";
             }
             i += 1;
@@ -1191,7 +1191,7 @@ pub struct StreamFieldExtractor {
     pub fn addRule(*_, name: string, path_expr: string, emit_partials: bool, deduplicate: bool): !void {
         let compiled = try CompiledJsonPath.compile(_.allocator, path_expr);
         try _.rules.append(_.allocator, FieldWatchRule{
-            name: try _.allocator.dupe(u8, name),
+            name: try unsafe { _.allocator.dupe(u8, name) },
             path: compiled,
             emit_partials: emit_partials,
             deduplicate: deduplicate,
@@ -1247,17 +1247,17 @@ pub struct StreamFieldExtractor {
                 if (rule.deduplicate && !is_partial && rule.match_count > 0 && strEq(rule.last_value, tok.text)) continue;
 
                 if (!is_partial) {
-                    if (rule.last_value.len > 0) _.allocator.free(rule.last_value);
-                    rule.last_value = try _.allocator.dupe(u8, tok.text);
+                    if (rule.last_value.len > 0) unsafe { _.allocator.free(rule.last_value); }
+                    rule.last_value = try unsafe { _.allocator.dupe(u8, tok.text) };
                     rule.match_count += 1;
                 }
 
                 _.events_emitted += 1;
                 try events.append(_.allocator, ExtractedFieldEvent{
-                    rule_name: try _.allocator.dupe(u8, rule.name),
-                    matched_path: try _.allocator.dupe(u8, tok.path),
+                    rule_name: try unsafe { _.allocator.dupe(u8, rule.name) },
+                    matched_path: try unsafe { _.allocator.dupe(u8, tok.path) },
                     token_kind: tok.kind,
-                    value: try _.allocator.dupe(u8, tok.text),
+                    value: try unsafe { _.allocator.dupe(u8, tok.text) },
                     number_val: tok.number_val,
                     bool_val: tok.bool_val,
                     is_partial: is_partial,
@@ -1273,7 +1273,7 @@ pub struct StreamFieldExtractor {
         defer {
             let i: usize = 0;
             while (i < tokens.len) { tokens[i].deinit(_.allocator); i += 1; }
-            _.allocator.free(tokens);
+            unsafe { _.allocator.free(tokens); }
         }
         return try _.processTokens(tokens);
     }
@@ -1283,7 +1283,7 @@ pub struct StreamFieldExtractor {
         defer {
             let i: usize = 0;
             while (i < tokens.len) { tokens[i].deinit(_.allocator); i += 1; }
-            _.allocator.free(tokens);
+            unsafe { _.allocator.free(tokens); }
         }
         return try _.processTokens(tokens);
     }
@@ -1315,8 +1315,8 @@ pub struct NdjsonRecord {
     token_count: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.raw_line.len > 0) allocator.free(_.raw_line);
-        if (_.error_message.len > 0) allocator.free(_.error_message);
+        if (_.raw_line.len > 0) unsafe { allocator.free(_.raw_line); }
+        if (_.error_message.len > 0) unsafe { allocator.free(_.error_message); }
     }
 }
 
@@ -1391,7 +1391,7 @@ pub struct NdjsonStreamParser {
                 line_number: _.line_number,
                 byte_offset: _.current_line_offset,
                 kind: .ParseError,
-                error_message: try _.allocator.dupe(u8, "line exceeded max_line_bytes limit"),
+                error_message: try unsafe { _.allocator.dupe(u8, "line exceeded max_line_bytes limit") },
             });
             return;
         }
@@ -1429,7 +1429,7 @@ pub struct NdjsonStreamParser {
             try out.append(_.allocator, NdjsonRecord{
                 line_number: _.line_number,
                 byte_offset: _.current_line_offset,
-                raw_line: try _.allocator.dupe(u8, effective),
+                raw_line: try unsafe { _.allocator.dupe(u8, effective) },
                 kind: .RawLine,
             });
             _.line_buf.clearRetainingCapacity();
@@ -1442,7 +1442,7 @@ pub struct NdjsonStreamParser {
             try out.append(_.allocator, NdjsonRecord{
                 line_number: _.line_number,
                 byte_offset: _.current_line_offset,
-                raw_line: try _.allocator.dupe(u8, effective),
+                raw_line: try unsafe { _.allocator.dupe(u8, effective) },
                 kind: .ValidJson,
                 token_count: validation.token_count,
             });
@@ -1453,9 +1453,9 @@ pub struct NdjsonStreamParser {
                 try out.append(_.allocator, NdjsonRecord{
                     line_number: _.line_number,
                     byte_offset: _.current_line_offset,
-                    raw_line: try _.allocator.dupe(u8, effective),
+                    raw_line: try unsafe { _.allocator.dupe(u8, effective) },
                     kind: .ParseError,
-                    error_message: try _.allocator.dupe(u8, errorKindMessage(validation.error_kind)),
+                    error_message: try unsafe { _.allocator.dupe(u8, errorKindMessage(validation.error_kind)) },
                 });
             }
         }
@@ -1517,7 +1517,7 @@ pub fn validateSingleJsonLine(allocator: std.mem.Allocator, line: string): !Json
     let count: usize = toks1.len;
     let i: usize = 0;
     while (i < toks1.len) { toks1[i].deinit(allocator); i += 1; }
-    allocator.free(toks1);
+    unsafe { allocator.free(toks1); }
 
     if (scanner.hasError()) {
         return JsonLineValidation{ valid: false, token_count: count, error_kind: scanner.last_error };
@@ -1527,7 +1527,7 @@ pub fn validateSingleJsonLine(allocator: std.mem.Allocator, line: string): !Json
     count += toks2.len;
     let j: usize = 0;
     while (j < toks2.len) { toks2[j].deinit(allocator); j += 1; }
-    allocator.free(toks2);
+    unsafe { allocator.free(toks2); }
 
     if (scanner.hasError()) {
         return JsonLineValidation{ valid: false, token_count: count, error_kind: scanner.last_error };
@@ -1555,11 +1555,11 @@ pub fn scanJsonComplete(
     }
 
     let t1 = try scanner.feed(input);
-    defer allocator.free(t1);
+    defer { unsafe { allocator.free(t1); } }
     try all.appendSlice(allocator, t1);
 
     let t2 = try scanner.flush();
-    defer allocator.free(t2);
+    defer { unsafe { allocator.free(t2); } }
     try all.appendSlice(allocator, t2);
     return try all.toOwnedSlice(allocator);
 }
@@ -1585,12 +1585,12 @@ pub fn scanJsonChunked(
     while (offset < input.len) {
         let end = if (offset + step < input.len) offset + step else input.len;
         let part = try scanner.feed(input[offset..end]);
-        defer allocator.free(part);
+        defer { unsafe { allocator.free(part); } }
         try all.appendSlice(allocator, part);
         offset = end;
     }
     let tail = try scanner.flush();
-    defer allocator.free(tail);
+    defer { unsafe { allocator.free(tail); } }
     try all.appendSlice(allocator, tail);
     return try all.toOwnedSlice(allocator);
 }
@@ -1611,11 +1611,11 @@ pub fn parseNdjsonComplete(
     }
 
     let r1 = try parser.feed(input);
-    defer allocator.free(r1);
+    defer { unsafe { allocator.free(r1); } }
     try all.appendSlice(allocator, r1);
 
     let r2 = try parser.flush();
-    defer allocator.free(r2);
+    defer { unsafe { allocator.free(r2); } }
     try all.appendSlice(allocator, r2);
     return try all.toOwnedSlice(allocator);
 }
@@ -1643,7 +1643,7 @@ pub fn extractAllStringsAtPath(
 
     let out: std.ArrayListUnmanaged(string) = std.ArrayListUnmanaged(string).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
 
@@ -1651,17 +1651,17 @@ pub fn extractAllStringsAtPath(
     defer {
         let i: usize = 0;
         while (i < ev1.len) { ev1[i].deinit(allocator); i += 1; }
-        allocator.free(ev1);
+        unsafe { allocator.free(ev1); }
     }
-    for (e of ev1) try out.append(allocator, try allocator.dupe(u8, e.value));
+    for (e of ev1) try out.append(allocator, try unsafe { allocator.dupe(u8, e.value) });
 
     let ev2 = try extractor.flush();
     defer {
         let i: usize = 0;
         while (i < ev2.len) { ev2[i].deinit(allocator); i += 1; }
-        allocator.free(ev2);
+        unsafe { allocator.free(ev2); }
     }
-    for (e of ev2) try out.append(allocator, try allocator.dupe(u8, e.value));
+    for (e of ev2) try out.append(allocator, try unsafe { allocator.dupe(u8, e.value) });
 
     return try out.toOwnedSlice(allocator);
 }

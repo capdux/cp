@@ -2,6 +2,8 @@
 // 1:1 port of crates.io/gix-config@0.63.0 `src/file/init/{mod,from_paths,from_env,comfort}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { InterpolateContext } from "gix-config-value";
 import { Trust } from "gix-sec";
@@ -42,7 +44,7 @@ pub struct StorageInitResult {
 
 /// Join `dir` and `leaf` with `/`.
 fn joinDirLeaf(alloc: std.mem.Allocator, dir: []const u8, leaf: []const u8): ([]u8)? {
-    if (dir.len == 0) return alloc.dupe(u8, leaf) catch null;
+    if (dir.len == 0) return unsafe { alloc.dupe(u8, leaf) } catch null;
     if (dir[dir.len - 1] == '/') {
         return std.fmt.allocPrint(alloc, "{s}{s}", .{ dir, leaf }) catch null;
     }
@@ -105,7 +107,7 @@ pub fn storageFromPathNoIncludes(
     const bytes = read_res.bytes ?? return StorageInitResult {
         err: LookupError.ioError("The configuration file could not be read"),
     };
-    defer alloc.free(bytes);
+    defer { unsafe { alloc.free(bytes); } }
 
     const meta = Metadata.fromSource(source).atBorrowed(path).withTrust(trust_res.value);
     return storageFromBytesOwned(alloc, bytes, meta, InitOptions.defaultOptions());
@@ -120,8 +122,7 @@ pub fn storageFromPathsMetadata(
     options: InitOptions,
 ): StorageInitResult {
     let target: FileStorage? = null;
-    let seen = std.ArrayList([]const u8).empty;
-    defer seen.deinit(alloc);
+    let seen = ManagedVec<[]const u8>.init(alloc);
 
     for (i of 0..metas.len) {
         const meta = metas[i];
@@ -135,7 +136,7 @@ pub fn storageFromPathsMetadata(
             }
         }
         if (already_seen) continue;
-        seen.append(alloc, path) catch {
+        seen.push(path) catch {
             if (target != null) target.?.deinit();
             return StorageInitResult { err: LookupError.outOfMemory() };
         };
@@ -154,7 +155,7 @@ pub fn storageFromPathsMetadata(
             };
         }
         const bytes_opt = read_res.bytes.?;
-        defer alloc.free(bytes_opt);
+        defer { unsafe { alloc.free(bytes_opt); } }
 
         let cfg_res = storageFromBytesOwned(alloc, bytes_opt, meta, options);
         if (!cfg_res.isOk()) {
@@ -190,7 +191,7 @@ pub fn storageFromEnvWithLookup(
         return StorageInitResult { storage: null };
     }
     const count_str = count_str_opt.?;
-    defer alloc.free(count_str);
+    defer { unsafe { alloc.free(count_str); } }
     if (count_str.len == 0) {
         return StorageInitResult { storage: null };
     }
@@ -234,7 +235,7 @@ pub fn storageFromEnvWithLookup(
             };
         }
         const raw_key = raw_key_opt.?;
-        defer alloc.free(raw_key);
+        defer { unsafe { alloc.free(raw_key); } }
 
         const raw_val_opt = env_lookup(alloc, env_val_name);
         if (raw_val_opt == null) {
@@ -244,7 +245,7 @@ pub fn storageFromEnvWithLookup(
             };
         }
         const raw_val = raw_val_opt.?;
-        defer alloc.free(raw_val);
+        defer { unsafe { alloc.free(raw_val); } }
 
         const parsed_key_opt = KeyRef.parseUnvalidated(raw_key);
         if (parsed_key_opt == null) {
@@ -283,10 +284,10 @@ pub fn storageFromEnv(alloc: std.mem.Allocator, options: InitOptions): StorageIn
 
 /// Load all global configuration files (`GitInstallation`, `System`, `Git`, `User`).
 pub fn storageFromGlobals(alloc: std.mem.Allocator): StorageInitResult {
-    let metas = std.ArrayList(Metadata).empty;
+    let metas = ManagedVec<Metadata>.init(alloc);
     defer {
         for (k of 0..metas.items.len) metas.items[k].deinit(alloc);
-        metas.deinit(alloc);
+        metas.deinit();
     }
 
     for (k_idx of 0..GLOBAL_SOURCE_KINDS.len) {
@@ -295,25 +296,25 @@ pub fn storageFromGlobals(alloc: std.mem.Allocator): StorageInitResult {
             const src = srcs[s_idx];
             if (loc := src.storageLocation(alloc)) {
                 if (isRegularFilePosix(loc)) {
-                    metas.append(alloc, Metadata {
+                    metas.push(Metadata {
                         path: loc,
                         path_owned: true,
                         source: src,
                         level: 0,
                         trust: Trust.Full,
                     }) catch {
-                        alloc.free(loc);
+                        unsafe { alloc.free(loc); }
                         return StorageInitResult { err: LookupError.outOfMemory() };
                     };
                 } else {
-                    alloc.free(loc);
+                    unsafe { alloc.free(loc); }
                 }
             }
         }
     }
 
     const home = homeDir(alloc);
-    defer if (h := home) alloc.free(h);
+    defer if (h := home) unsafe { alloc.free(h); }
 
     const options = InitOptions {
         includes: IncludeOptions.followWithoutConditional(home),
@@ -332,7 +333,7 @@ pub fn storageFromGlobals(alloc: std.mem.Allocator): StorageInitResult {
 /// Load environment override configuration (`GIT_CONFIG_*`), returning an empty `FileStorage` if unset.
 pub fn storageFromEnvironmentOverrides(alloc: std.mem.Allocator): StorageInitResult {
     const home = homeDir(alloc);
-    defer if (h := home) alloc.free(h);
+    defer if (h := home) unsafe { alloc.free(h); }
 
     const options = InitOptions {
         includes: IncludeOptions.followWithoutConditional(home),
@@ -353,11 +354,11 @@ pub fn storageFromGitDir(alloc: std.mem.Allocator, git_dir: []const u8): Storage
     const local_rel = Source.Local.storageLocation(alloc) ?? return StorageInitResult {
         err: LookupError.outOfMemory(),
     };
-    defer alloc.free(local_rel);
+    defer { unsafe { alloc.free(local_rel); } }
     const local_path = joinDirLeaf(alloc, git_dir, local_rel) ?? return StorageInitResult {
         err: LookupError.outOfMemory(),
     };
-    defer alloc.free(local_path);
+    defer { unsafe { alloc.free(local_path); } }
 
     let local_res = storageFromPathNoIncludes(alloc, local_path, Source.Local);
     if (!local_res.isOk()) return local_res;
@@ -375,14 +376,14 @@ pub fn storageFromGitDir(alloc: std.mem.Allocator, git_dir: []const u8): Storage
                     return StorageInitResult { err: LookupError.outOfMemory() };
                 }
                 const wt_rel = wt_rel_opt.?;
-                defer alloc.free(wt_rel);
+                defer { unsafe { alloc.free(wt_rel); } }
                 const wt_path_opt = joinDirLeaf(alloc, git_dir, wt_rel);
                 if (wt_path_opt == null) {
                     local.deinit();
                     return StorageInitResult { err: LookupError.outOfMemory() };
                 }
                 const wt_path = wt_path_opt.?;
-                defer alloc.free(wt_path);
+                defer { unsafe { alloc.free(wt_path); } }
                 let wt_res = storageFromPathNoIncludes(alloc, wt_path, Source.Worktree);
                 if (!wt_res.isOk()) {
                     local.deinit();
@@ -394,7 +395,7 @@ pub fn storageFromGitDir(alloc: std.mem.Allocator, git_dir: []const u8): Storage
     }
 
     const home = homeDir(alloc);
-    defer if (h := home) alloc.free(h);
+    defer if (h := home) unsafe { alloc.free(h); }
 
     const options = InitOptions {
         includes: IncludeOptions.follow(

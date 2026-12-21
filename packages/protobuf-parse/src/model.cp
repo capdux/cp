@@ -2,6 +2,8 @@
 // Ported from crates.io/protobuf-parse@3.7.2 src/pure/model.rs
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Loc, StrLit, formatProtobufFloat } from "./lexer.cp";
 import { ProtobufAbsPath, ProtobufIdent, ProtobufPath, ProtoPath } from "./ident.cp";
 
@@ -78,7 +80,7 @@ pub struct AnyTypeUrl {
     full_type_name: ProtobufPath,
 
     pub fn deinit(*_: AnyTypeUrl, allocator: std.mem.Allocator) {
-        allocator.free(_.prefix);
+        unsafe { allocator.free(_.prefix); }
         _.full_type_name.deinit(allocator);
     }
 
@@ -103,7 +105,7 @@ pub struct ConstantMessageFieldName {
     pub static fn initRegular(allocator: std.mem.Allocator, name: []const u8): ConstantMessageFieldName! {
         return ConstantMessageFieldName{
             .tag = ConstantMessageFieldNameTag.Regular,
-            .regular = try allocator.dupe(u8, name),
+            .regular = try unsafe { allocator.dupe(u8, name) },
             .extension = null,
             .any_type_url = null,
         };
@@ -129,7 +131,7 @@ pub struct ConstantMessageFieldName {
 
     pub fn deinit(*_: ConstantMessageFieldName, allocator: std.mem.Allocator) {
         switch (_.tag) {
-            .Regular => allocator.free(_.regular),
+            .Regular => unsafe { allocator.free(_.regular) },
             .Extension => {
                 if (_.extension != null) {
                     _.extension.?.deinit(allocator);
@@ -145,11 +147,11 @@ pub struct ConstantMessageFieldName {
 
     pub fn format(_: ConstantMessageFieldName, allocator: std.mem.Allocator): []u8! {
         return switch (_.tag) {
-            .Regular => try allocator.dupe(u8, _.regular),
+            .Regular => try unsafe { allocator.dupe(u8, _.regular) },
             .Extension => try std.fmt.allocPrint(allocator, "[{s}]", .{_.extension.?.asStr()}),
             .AnyTypeUrl => {
                 const inner = try _.any_type_url.?.format(allocator);
-                defer allocator.free(inner);
+                defer { unsafe { allocator.free(inner); } }
                 return try std.fmt.allocPrint(allocator, "[{s}]", .{inner});
             },
         };
@@ -184,26 +186,25 @@ pub struct ProtobufConstantMessage {
     }
 
     pub fn format(_: ProtobufConstantMessage, allocator: std.mem.Allocator): []u8! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "{ ");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("{ ");
         for (entry of _.fields.items) {
             const k = try entry.name.format(allocator);
-            defer allocator.free(k);
+            defer { unsafe { allocator.free(k); } }
             const v = try entry.value.format(allocator);
-            defer allocator.free(v);
-            try out.appendSlice(allocator, k);
+            defer { unsafe { allocator.free(v); } }
+            try out.appendSlice(k);
             if (entry.value.tag == ProtobufConstantTag.ProtoMessage) {
-                try out.append(allocator, ' ');
-                try out.appendSlice(allocator, v);
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
+                try out.appendSlice(v);
+                try out.appendByte(' ');
             } else {
-                try out.appendSlice(allocator, ": ");
-                try out.appendSlice(allocator, v);
-                try out.append(allocator, ' ');
+                try out.appendSlice(": ");
+                try out.appendSlice(v);
+                try out.appendByte(' ');
             }
         }
-        try out.append(allocator, '}');
+        try out.appendByte('}');
         return try out.toOwnedSlice(allocator);
     }
 }
@@ -316,7 +317,7 @@ pub struct ProtobufConstant {
     }
 
     pub static fn fromMessage(allocator: std.mem.Allocator, msg: ProtobufConstantMessage): ProtobufConstant! {
-        let ptr = try allocator.create(ProtobufConstantMessage);
+        let ptr = try unsafe { allocator.create(ProtobufConstantMessage) };
         ptr.* = msg;
         return ProtobufConstant{
             .tag = ProtobufConstantTag.ProtoMessage,
@@ -360,7 +361,7 @@ pub struct ProtobufConstant {
             .ProtoMessage => {
                 if (ptr := _.msg_val) {
                     ptr.deinit(allocator);
-                    allocator.destroy(ptr);
+                    unsafe { allocator.destroy(ptr); }
                 }
             },
             .Repeated => {
@@ -378,25 +379,24 @@ pub struct ProtobufConstant {
             .U64 => try std.fmt.allocPrint(allocator, "{d}", .{_.u64_val}),
             .I64 => try std.fmt.allocPrint(allocator, "{d}", .{_.i64_val}),
             .F64 => try formatProtobufFloat(allocator, _.f64_val),
-            .Bool => try allocator.dupe(u8, if (_.bool_val) "true" else "false"),
-            .Ident => try allocator.dupe(u8, _.ident_val.?.asStr()),
+            .Bool => try unsafe { allocator.dupe(u8, if (_.bool_val) "true" else "false") },
+            .Ident => try unsafe { allocator.dupe(u8, _.ident_val.?.asStr()) },
             .String => try _.str_val.?.quoted(allocator),
             .ProtoMessage => try _.msg_val.?.format(allocator),
             .Repeated => {
-                let out = std.ArrayListUnmanaged(u8).empty;
-                errdefer out.deinit(allocator);
-                try out.append(allocator, '[');
+                let out = OwnedBytes.init(allocator);
+                try out.appendByte('[');
                 let idx: usize = 0;
                 while (idx < _.repeated_val.items.len) {
                     const item = _.repeated_val.items[idx];
-                    if (idx > 0) try out.append(allocator, ',');
+                    if (idx > 0) try out.appendByte(',');
                     const s = try item.format(allocator);
-                    defer allocator.free(s);
-                    try out.appendSlice(allocator, s);
+                    defer { unsafe { allocator.free(s); } }
+                    try out.appendSlice(s);
                     idx += 1;
                 }
-                try out.append(allocator, ']');
-                return try out.toOwnedSlice(allocator);
+                try out.appendByte(']');
+                return try out.toOwnedSlice();
             },
         };
     }
@@ -410,19 +410,19 @@ pub struct OptionNamePart {
     pub static fn direct(allocator: std.mem.Allocator, ident: []const u8): OptionNamePart! {
         return OptionNamePart{
             .is_extension = false,
-            .name = try allocator.dupe(u8, ident),
+            .name = try unsafe { allocator.dupe(u8, ident) },
         };
     }
 
     pub static fn ext(allocator: std.mem.Allocator, path: []const u8): OptionNamePart! {
         return OptionNamePart{
             .is_extension = true,
-            .name = try allocator.dupe(u8, path),
+            .name = try unsafe { allocator.dupe(u8, path) },
         };
     }
 
     pub fn deinit(*_: OptionNamePart, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -435,7 +435,7 @@ pub struct ProtobufOptionName {
     pub static fn simple(allocator: std.mem.Allocator, name: []const u8): ProtobufOptionName! {
         return ProtobufOptionName{
             .is_builtin = true,
-            .builtin_name = try allocator.dupe(u8, name),
+            .builtin_name = try unsafe { allocator.dupe(u8, name) },
             .ext_parts = std.ArrayListUnmanaged(OptionNamePart).empty,
         };
     }
@@ -450,7 +450,7 @@ pub struct ProtobufOptionName {
 
     pub fn deinit(*_: ProtobufOptionName, allocator: std.mem.Allocator) {
         if (_.is_builtin) {
-            allocator.free(_.builtin_name);
+            unsafe { allocator.free(_.builtin_name); }
         } else {
             for (*p of _.ext_parts.items) {
                 p.deinit(allocator);
@@ -461,24 +461,23 @@ pub struct ProtobufOptionName {
 
     pub fn format(_: ProtobufOptionName, allocator: std.mem.Allocator): []u8! {
         if (_.is_builtin) {
-            return try allocator.dupe(u8, _.builtin_name);
+            return try unsafe { allocator.dupe(u8, _.builtin_name) };
         }
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let idx: usize = 0;
         while (idx < _.ext_parts.items.len) {
             const part = _.ext_parts.items[idx];
-            if (idx > 0) try out.append(allocator, '.');
+            if (idx > 0) try out.appendByte('.');
             if (part.is_extension) {
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, part.name);
-                try out.append(allocator, ')');
+                try out.appendByte('(');
+                try out.appendSlice(part.name);
+                try out.appendByte(')');
             } else {
-                try out.appendSlice(allocator, part.name);
+                try out.appendSlice(part.name);
             }
             idx += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -532,7 +531,7 @@ pub struct Group {
     fields: std.ArrayListUnmanaged(Field),
 
     pub fn deinit(*_: Group, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*f of _.fields.items) {
             f.deinit(allocator);
         }
@@ -566,7 +565,7 @@ pub struct FieldType {
     }
 
     pub static fn map(allocator: std.mem.Allocator, key: FieldType, val: FieldType): FieldType! {
-        let ptr = try allocator.create(MapFieldType);
+        let ptr = try unsafe { allocator.create(MapFieldType) };
         ptr.* = MapFieldType{ .key = key, .value = val };
         return FieldType{
             .tag = FieldTypeTag.Map,
@@ -577,7 +576,7 @@ pub struct FieldType {
     }
 
     pub static fn groupType(allocator: std.mem.Allocator, g: Group): FieldType! {
-        let ptr = try allocator.create(Group);
+        let ptr = try unsafe { allocator.create(Group) };
         ptr.* = g;
         return FieldType{
             .tag = FieldTypeTag.Group,
@@ -597,13 +596,13 @@ pub struct FieldType {
             .Map => {
                 if (ptr := _.map_type) {
                     ptr.deinit(allocator);
-                    allocator.destroy(ptr);
+                    unsafe { allocator.destroy(ptr); }
                 }
             },
             .Group => {
                 if (ptr := _.group) {
                     ptr.deinit(allocator);
-                    allocator.destroy(ptr);
+                    unsafe { allocator.destroy(ptr); }
                 }
             },
             else => {},
@@ -635,7 +634,7 @@ pub struct Field {
     options: std.ArrayListUnmanaged(ProtobufOption),
 
     pub fn deinit(*_: Field, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         _.typ.deinit(allocator);
         for (*opt of _.options.items) {
             opt.deinit(allocator);
@@ -652,7 +651,7 @@ pub struct OneOf {
     options: std.ArrayListUnmanaged(ProtobufOption),
 
     pub fn deinit(*_: OneOf, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*f of _.fields.items) {
             f.deinit(allocator);
         }
@@ -672,7 +671,7 @@ pub struct EnumValue {
     options: std.ArrayListUnmanaged(ProtobufOption),
 
     pub fn deinit(*_: EnumValue, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*opt of _.options.items) {
             opt.deinit(allocator);
         }
@@ -690,7 +689,7 @@ pub struct Enumeration {
     reserved_names: std.ArrayListUnmanaged([]u8),
 
     pub fn deinit(*_: Enumeration, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*v of _.values.items) {
             v.deinit(allocator);
         }
@@ -701,7 +700,7 @@ pub struct Enumeration {
         _.options.deinit(allocator);
         _.reserved_nums.deinit(allocator);
         for (rn of _.reserved_names.items) {
-            allocator.free(rn);
+            unsafe { allocator.free(rn); }
         }
         _.reserved_names.deinit(allocator);
     }
@@ -757,7 +756,7 @@ pub struct ProtoMessage {
     }
 
     pub fn deinit(*_: ProtoMessage, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*f of _.fields.items) {
             f.deinit(allocator);
         }
@@ -768,7 +767,7 @@ pub struct ProtoMessage {
         _.oneofs.deinit(allocator);
         _.reserved_nums.deinit(allocator);
         for (rn of _.reserved_names.items) {
-            allocator.free(rn);
+            unsafe { allocator.free(rn); }
         }
         _.reserved_names.deinit(allocator);
         for (*m of _.messages.items) {
@@ -824,7 +823,7 @@ pub struct Method {
     options: std.ArrayListUnmanaged(ProtobufOption),
 
     pub fn deinit(*_: Method, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         _.input_type.deinit(allocator);
         _.output_type.deinit(allocator);
         for (*opt of _.options.items) {
@@ -842,7 +841,7 @@ pub struct Service {
     options: std.ArrayListUnmanaged(ProtobufOption),
 
     pub fn deinit(*_: Service, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*m of _.methods.items) {
             m.deinit(allocator);
         }
@@ -887,7 +886,7 @@ pub struct FileDescriptor {
         _.imports.deinit(allocator);
         _.package.deinit(allocator);
         if (ed := _.edition) {
-            allocator.free(ed);
+            unsafe { allocator.free(ed); }
         }
         for (*m of _.messages.items) {
             m.deinit(allocator);

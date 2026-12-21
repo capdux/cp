@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 font registry, text width/splitting, CSS font-face resolution, and TrueType (SFNT) table parser.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsPdfError } from "./types.cp";
 import {
     StandardFontMetrics,
@@ -60,11 +62,11 @@ pub struct PdfFont {
     ttf_vfs_name: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.postscript_name.len > 0) alloc.free(_.postscript_name);
-        if (_.font_name.len > 0) alloc.free(_.font_name);
-        if (_.font_style.len > 0) alloc.free(_.font_style);
-        if (_.ttf_vfs_name.len > 0) alloc.free(_.ttf_vfs_name);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.postscript_name.len > 0) unsafe { alloc.free(_.postscript_name); }
+        if (_.font_name.len > 0) unsafe { alloc.free(_.font_name); }
+        if (_.font_style.len > 0) unsafe { alloc.free(_.font_style); }
+        if (_.ttf_vfs_name.len > 0) unsafe { alloc.free(_.ttf_vfs_name); }
     }
 }
 
@@ -125,13 +127,13 @@ pub struct FontRegistry {
     fn addStandardFont(*_, alloc: std.mem.Allocator, def: StandardFontDef): !usize {
         const num = _.fonts.items.len + 1;
         const id = try std.fmt.allocPrint(alloc, "F{d}", .{num});
-        errdefer alloc.free(id);
-        const ps = try alloc.dupe(u8, def.postscript_name);
-        errdefer alloc.free(ps);
-        const fam = try alloc.dupe(u8, def.family);
-        errdefer alloc.free(fam);
-        const sty = try alloc.dupe(u8, def.style);
-        errdefer alloc.free(sty);
+        errdefer { unsafe { alloc.free(id); } }
+        const ps = try unsafe { alloc.dupe(u8, def.postscript_name) };
+        errdefer { unsafe { alloc.free(ps); } }
+        const fam = try unsafe { alloc.dupe(u8, def.family) };
+        errdefer { unsafe { alloc.free(fam); } }
+        const sty = try unsafe { alloc.dupe(u8, def.style) };
+        errdefer { unsafe { alloc.free(sty); } }
 
         const idx = _.fonts.items.len;
         try _.fonts.append(alloc, .{
@@ -162,13 +164,13 @@ pub struct FontRegistry {
         const norm_style = normalizeFontStyleName(font_style);
         const num = _.fonts.items.len + 1;
         const id = try std.fmt.allocPrint(alloc, "F{d}", .{num});
-        errdefer alloc.free(id);
-        const ps = try alloc.dupe(u8, postscript_name);
-        errdefer alloc.free(ps);
-        const fam = try alloc.dupe(u8, font_name);
-        errdefer alloc.free(fam);
-        const sty = try alloc.dupe(u8, norm_style);
-        errdefer alloc.free(sty);
+        errdefer { unsafe { alloc.free(id); } }
+        const ps = try unsafe { alloc.dupe(u8, postscript_name) };
+        errdefer { unsafe { alloc.free(ps); } }
+        const fam = try unsafe { alloc.dupe(u8, font_name) };
+        errdefer { unsafe { alloc.free(fam); } }
+        const sty = try unsafe { alloc.dupe(u8, norm_style) };
+        errdefer { unsafe { alloc.free(sty); } }
 
         const idx = _.fonts.items.len;
         try _.fonts.append(alloc, .{
@@ -254,7 +256,7 @@ pub struct FontRegistry {
     pub fn getFontList(alloc: std.mem.Allocator): ![][]u8 {
         let out = std.ArrayListUnmanaged([]u8).empty;
         errdefer {
-            for (s of out.items) alloc.free(s);
+            for (s of out.items) unsafe { alloc.free(s); }
             out.deinit(alloc);
         }
         for (f of _.fonts.items) {
@@ -333,12 +335,12 @@ pub struct FontRegistry {
     ): ![][]u8 {
         let lines = std.ArrayListUnmanaged([]u8).empty;
         errdefer {
-            for (l of lines.items) alloc.free(l);
+            for (l of lines.items) unsafe { alloc.free(l); }
             lines.deinit(alloc);
         }
 
         if (max_width <= 0.0) {
-            const copy = try alloc.dupe(u8, text);
+            const copy = try unsafe { alloc.dupe(u8, text) };
             try lines.append(alloc, copy);
             return lines.toOwnedSlice(alloc);
         }
@@ -351,7 +353,7 @@ pub struct FontRegistry {
         while (raw_para := para_it.next()) {
             const para = std.mem.trimEnd(u8, raw_para, "\r");
             if (para.len == 0) {
-                try lines.append(alloc, try alloc.dupe(u8, ""));
+                try lines.append(alloc, try unsafe { alloc.dupe(u8, "") });
                 continue;
             }
 
@@ -394,7 +396,7 @@ pub struct FontRegistry {
         }
 
         if (lines.items.len == 0) {
-            try lines.append(alloc, try alloc.dupe(u8, ""));
+            try lines.append(alloc, try unsafe { alloc.dupe(u8, "") });
         }
         return lines.toOwnedSlice(alloc);
     }
@@ -730,33 +732,32 @@ pub fn parseTtfInfo(data: []const u8): !TtfFontInfo {
 
 /// Generate a PDF `/ToUnicode` CMap stream for a mapping of CID -> Unicode code points.
 pub fn buildToUnicodeCMap(alloc: std.mem.Allocator, codepoints: []const u16): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "/CIDInit /ProcSet findresource begin\n");
-    try out.appendSlice(alloc, "12 dict begin\n");
-    try out.appendSlice(alloc, "begincmap\n");
-    try out.appendSlice(alloc, "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n");
-    try out.appendSlice(alloc, "/CMapName /Adobe-Identity-UCS def\n");
-    try out.appendSlice(alloc, "/CMapType 2 def\n");
-    try out.appendSlice(alloc, "1 begincodespacerange\n<0000><FFFF>\nendcodespacerange\n");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("/CIDInit /ProcSet findresource begin\n");
+    try out.appendSlice("12 dict begin\n");
+    try out.appendSlice("begincmap\n");
+    try out.appendSlice("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n");
+    try out.appendSlice("/CMapName /Adobe-Identity-UCS def\n");
+    try out.appendSlice("/CMapType 2 def\n");
+    try out.appendSlice("1 begincodespacerange\n<0000><FFFF>\nendcodespacerange\n");
 
     if (codepoints.len > 0) {
         const count = @min(codepoints.len, 100);
         const hdr = try std.fmt.allocPrint(alloc, "{d} beginbfchar\n", .{count});
-        defer alloc.free(hdr);
-        try out.appendSlice(alloc, hdr);
+        defer { unsafe { alloc.free(hdr); } }
+        try out.appendSlice(hdr);
         let i: usize = 0;
         while (i < count) {
             const line = try std.fmt.allocPrint(alloc, "<{x:0>4}><{x:0>4}>\n", .{ i + 1, codepoints[i] });
-            defer alloc.free(line);
-            try out.appendSlice(alloc, line);
+            defer { unsafe { alloc.free(line); } }
+            try out.appendSlice(line);
             i += 1;
         }
-        try out.appendSlice(alloc, "endbfchar\n");
+        try out.appendSlice("endbfchar\n");
     }
 
-    try out.appendSlice(alloc, "endcmap\n");
-    try out.appendSlice(alloc, "CMapName currentdict /CMap defineresource pop\n");
-    try out.appendSlice(alloc, "end\nend\n");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("endcmap\n");
+    try out.appendSlice("CMapName currentdict /CMap defineresource pop\n");
+    try out.appendSlice("end\nend\n");
+    return out.toOwnedSlice();
 }

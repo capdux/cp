@@ -1,5 +1,7 @@
 // Source: npm/node-abi@4.43.0 (https://github.com/electron/node-abi, MIT) | Upstream LOC: 193 -> CP LOC: 230 (119.2%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { exists as fsExists, readFileSync as fsReadFile } from "cap:fs";
 import { JSON, JsonValue } from "cap:json";
 import { lt as semverLt, lte as semverLte, gte as semverGte } from "../../semver/src/index.cp";
@@ -77,12 +79,9 @@ pub struct TargetRegistry {
             all: std.ArrayList(AbiTarget).empty,
             allocator: allocator,
         };
-        let gen_sup = std.ArrayList(AbiTarget).empty;
-        let gen_add = std.ArrayList(AbiTarget).empty;
-        let gen_fut = std.ArrayList(AbiTarget).empty;
-        defer gen_sup.deinit(allocator);
-        defer gen_add.deinit(allocator);
-        defer gen_fut.deinit(allocator);
+        let gen_sup = ManagedVec<AbiTarget>.init(allocator);
+        let gen_add = ManagedVec<AbiTarget>.init(allocator);
+        let gen_fut = ManagedVec<AbiTarget>.init(allocator);
 
         const root = try JSON.parse(allocator, json_src);
         if (root.isArray()) {
@@ -92,14 +91,14 @@ pub struct TargetRegistry {
                 const tg = getStrField(item, "target") orelse continue;
                 const ab = getStrField(item, "abi") orelse continue;
                 const entry = AbiTarget{
-                    runtime: try allocator.dupe(u8, rt),
-                    target: try allocator.dupe(u8, tg),
-                    abi: try allocator.dupe(u8, ab),
+                    runtime: try unsafe { allocator.dupe(u8, rt) },
+                    target: try unsafe { allocator.dupe(u8, tg) },
+                    abi: try unsafe { allocator.dupe(u8, ab) },
                     lts: getLtsActive(item),
                 };
-                if (std.mem.eql(u8, rt, "node-webkit")) try gen_add.append(allocator, entry)
-                else if (getBoolField(item, "future")) try gen_fut.append(allocator, entry)
-                else try gen_sup.append(allocator, entry);
+                if (std.mem.eql(u8, rt, "node-webkit")) try gen_add.push(entry)
+                else if (getBoolField(item, "future")) try gen_fut.push(entry)
+                else try gen_sup.push(entry);
             }
         }
         std.mem.sort(AbiTarget, gen_sup.items, {}, sortByTargetLt);
@@ -145,7 +144,7 @@ pub struct TargetRegistry {
         }
         if (abi := found_abi) {
             const next_t = try getNextTarget(_.allocator, runtime, _.all.items);
-            defer _.allocator.free(next_t);
+            defer { unsafe { _.allocator.free(next_t); } }
             if (semverLt(target, next_t)) return abi;
         }
         return error.AbiNotFound;

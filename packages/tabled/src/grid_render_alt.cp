@@ -2,6 +2,8 @@
 // `KeyValueTable`, `CardTable`, `MatrixTable`, and `CalendarTable`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import {
     AlignmentHorizontal,
@@ -35,8 +37,8 @@ pub struct KvEntry {
     pub value_color: Color? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -94,8 +96,8 @@ pub struct KeyValueTable {
     pub fn add(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !*KeyValueTable {
         try _.entries.append(alloc, KvEntry {
             .kind = .Pair,
-            .key = try alloc.dupe(u8, key),
-            .value = try alloc.dupe(u8, value),
+            .key = try unsafe { alloc.dupe(u8, key) },
+            .value = try unsafe { alloc.dupe(u8, value) },
             .indent = 0,
         });
         return _;
@@ -104,8 +106,8 @@ pub struct KeyValueTable {
     pub fn addIndented(*_, alloc: std.mem.Allocator, indent: usize, key: []const u8, value: []const u8): !*KeyValueTable {
         try _.entries.append(alloc, KvEntry {
             .kind = .Pair,
-            .key = try alloc.dupe(u8, key),
-            .value = try alloc.dupe(u8, value),
+            .key = try unsafe { alloc.dupe(u8, key) },
+            .value = try unsafe { alloc.dupe(u8, value) },
             .indent = indent,
         });
         return _;
@@ -114,8 +116,8 @@ pub struct KeyValueTable {
     pub fn addColored(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8, clr: Color): !*KeyValueTable {
         try _.entries.append(alloc, KvEntry {
             .kind = .Pair,
-            .key = try alloc.dupe(u8, key),
-            .value = try alloc.dupe(u8, value),
+            .key = try unsafe { alloc.dupe(u8, key) },
+            .value = try unsafe { alloc.dupe(u8, value) },
             .indent = 0,
             .value_color = clr,
         });
@@ -125,8 +127,8 @@ pub struct KeyValueTable {
     pub fn addSection(*_, alloc: std.mem.Allocator, name: []const u8): !*KeyValueTable {
         try _.entries.append(alloc, KvEntry {
             .kind = .Section,
-            .key = try alloc.dupe(u8, name),
-            .value = try alloc.dupe(u8, ""),
+            .key = try unsafe { alloc.dupe(u8, name) },
+            .value = try unsafe { alloc.dupe(u8, "") },
         });
         return _;
     }
@@ -134,8 +136,8 @@ pub struct KeyValueTable {
     pub fn addBlank(*_, alloc: std.mem.Allocator): !*KeyValueTable {
         try _.entries.append(alloc, KvEntry {
             .kind = .Blank,
-            .key = try alloc.dupe(u8, ""),
-            .value = try alloc.dupe(u8, ""),
+            .key = try unsafe { alloc.dupe(u8, "") },
+            .value = try unsafe { alloc.dupe(u8, "") },
         });
         return _;
     }
@@ -292,9 +294,9 @@ pub struct MatrixTable {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.data.deinit(alloc);
-        for (s of _.row_labels.items) alloc.free(s);
+        for (s of _.row_labels.items) unsafe { alloc.free(s); }
         _.row_labels.deinit(alloc);
-        for (s of _.col_labels.items) alloc.free(s);
+        for (s of _.col_labels.items) unsafe { alloc.free(s); }
         _.col_labels.deinit(alloc);
     }
 
@@ -309,13 +311,13 @@ pub struct MatrixTable {
     }
 
     pub fn setLabels(*_, alloc: std.mem.Allocator, r_labels: []const []const u8, c_labels: []const []const u8): !*MatrixTable {
-        for (s of _.row_labels.items) alloc.free(s);
+        for (s of _.row_labels.items) unsafe { alloc.free(s); }
         _.row_labels.clearRetainingCapacity();
-        for (s of r_labels) try _.row_labels.append(alloc, try alloc.dupe(u8, s));
+        for (s of r_labels) try _.row_labels.append(alloc, try unsafe { alloc.dupe(u8, s) });
 
-        for (s of _.col_labels.items) alloc.free(s);
+        for (s of _.col_labels.items) unsafe { alloc.free(s); }
         _.col_labels.clearRetainingCapacity();
-        for (s of c_labels) try _.col_labels.append(alloc, try alloc.dupe(u8, s));
+        for (s of c_labels) try _.col_labels.append(alloc, try unsafe { alloc.dupe(u8, s) });
         return _;
     }
 
@@ -341,7 +343,7 @@ pub struct MatrixTable {
 
     /// Renders this matrix into an owned UTF-8 string.
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        if (_.rows == 0 || _.cols == 0) return try alloc.dupe(u8, "[]");
+        if (_.rows == 0 || _.cols == 0) return try unsafe { alloc.dupe(u8, "[]") };
 
         if (_.bracket == .Boxed) {
             let tbl = try _.toTable(alloc);
@@ -350,13 +352,13 @@ pub struct MatrixTable {
         }
 
         // Format all elements and find per-column max width
-        let formatted: std.ArrayList([]u8) = .empty;
+        let formatted = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of formatted.items) alloc.free(s);
-            formatted.deinit(alloc);
+            for (s of formatted.items) unsafe { alloc.free(s); }
+            formatted.deinit();
         }
-        let col_w = try alloc.alloc(usize, _.cols);
-        defer alloc.free(col_w);
+        let col_w = try unsafe { alloc.alloc(usize, _.cols) };
+        defer { unsafe { alloc.free(col_w); } }
         @memset(col_w, 0);
 
         let r: usize = 0;
@@ -366,7 +368,7 @@ pub struct MatrixTable {
             while (c < _.cols) {
                 defer c += 1;
                 const s = try _.formatElem(alloc, _.get(r, c));
-                try formatted.append(alloc, s);
+                try formatted.push(s);
                 const w = getLineWidth(s);
                 if (w > col_w[c]) col_w[c] = w;
             }
@@ -413,14 +415,13 @@ pub struct MatrixTable {
         const has_c = _.col_labels.items.len > 0;
 
         if (has_c) {
-            let hdr: std.ArrayList([]const u8) = .empty;
-            defer hdr.deinit(alloc);
-            if (has_r) try hdr.append(alloc, "");
+            let hdr = ManagedVec<[]const u8>.init(alloc);
+            if (has_r) try hdr.push("");
             let c: usize = 0;
             while (c < _.cols) {
                 defer c += 1;
                 const lbl = if (c < _.col_labels.items.len) _.col_labels.items[c] else "";
-                try hdr.append(alloc, lbl);
+                try hdr.push(lbl);
             }
             * = try b.pushRecord(alloc, hdr.items);
         }
@@ -428,24 +429,23 @@ pub struct MatrixTable {
         let r: usize = 0;
         while (r < _.rows) {
             defer r += 1;
-            let owned: std.ArrayList([]u8) = .empty;
+            let owned = ManagedVec<[]u8>.init(alloc);
             defer {
-                for (s of owned.items) alloc.free(s);
-                owned.deinit(alloc);
+                for (s of owned.items) unsafe { alloc.free(s); }
+                owned.deinit();
             }
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
 
             if (has_r) {
                 const lbl = if (r < _.row_labels.items.len) _.row_labels.items[r] else "";
-                try row_slices.append(alloc, lbl);
+                try row_slices.push(lbl);
             }
             let c: usize = 0;
             while (c < _.cols) {
                 defer c += 1;
                 const s = try _.formatElem(alloc, _.get(r, c));
-                try owned.append(alloc, s);
-                try row_slices.append(alloc, s);
+                try owned.push(s);
+                try row_slices.push(s);
             }
             * = try b.pushRecord(alloc, row_slices.items);
         }
@@ -601,10 +601,10 @@ pub struct CalendarTable {
         let day: u8 = 1;
         let week_row: usize = 1;
         while (day <= total_days) {
-            let owned: std.ArrayList([]u8) = .empty;
+            let owned = ManagedVec<[]u8>.init(alloc);
             defer {
-                for (s of owned.items) alloc.free(s);
-                owned.deinit(alloc);
+                for (s of owned.items) unsafe { alloc.free(s); }
+                owned.deinit();
             }
             let row_slices: [7][]const u8 = ["", "", "", "", "", "", ""];
 
@@ -615,7 +615,7 @@ pub struct CalendarTable {
                     row_slices[col] = "";
                 } else {
                     const s = try std.fmt.allocPrint(alloc, "{d}", .{ day });
-                    try owned.append(alloc, s);
+                    try owned.push(s);
                     row_slices[col] = s;
                     if (hd := _.highlight_day) {
                         if (hd == day) {

@@ -289,7 +289,7 @@ pub struct LocalUdsRegistry {
 
     pub fn registerPath(*_, allocator: std.mem.Allocator, path: []const u8): !void {
         if (_.isBound(path)) return UdsError.AddressInUse;
-        try _.bound_paths.append(allocator, try allocator.dupe(u8, path));
+        try _.bound_paths.append(allocator, try unsafe { allocator.dupe(u8, path) });
     }
 
     pub fn unregisterPath(*_, allocator: std.mem.Allocator, path: []const u8): bool {
@@ -297,7 +297,7 @@ pub struct LocalUdsRegistry {
         while (i < _.bound_paths.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.bound_paths.items[i], path)) {
                 const removed = _.bound_paths.orderedRemove(i);
-                allocator.free(removed);
+                unsafe { allocator.free(removed); }
                 return true;
             }
         }
@@ -316,7 +316,7 @@ pub struct LocalUdsRegistry {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (p of _.bound_paths.items) allocator.free(p);
+        for (p of _.bound_paths.items) unsafe { allocator.free(p); }
         _.bound_paths.deinit(allocator);
     }
 }

@@ -2,6 +2,8 @@
 // Pure-CP port of `google-gax@6.18.0` `src/routingHeader.js` and `src/transcoding.js` (AIP-127 HTTP/JSON transcoding).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 
 /// Key-value parameter pair used in routing headers and transcoding.
@@ -13,8 +15,7 @@ pub struct KeyValueParam {
 /// RFC 3986 percent-encoding for routing header and query parameter values.
 pub fn percentEncode(alloc: std.mem.Allocator, input: string): []u8! {
     const hex = "0123456789ABCDEF";
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
@@ -23,22 +24,21 @@ pub fn percentEncode(alloc: std.mem.Allocator, input: string): []u8! {
             (ch >= '0' && ch <= '9') ||
             ch == '-' || ch == '_' || ch == '.' || ch == '~';
         if (unreserved) {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         } else {
-            try out.append(alloc, '%');
-            try out.append(alloc, hex[(ch >> 4) & 0x0f]);
-            try out.append(alloc, hex[ch & 0x0f]);
+            try out.appendByte('%');
+            try out.appendByte(hex[(ch >> 4) & 0x0f]);
+            try out.appendByte(hex[ch & 0x0f]);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Percent-encode a path segment while preserving `/` for `**` path wildcards.
 pub fn percentEncodePath(alloc: std.mem.Allocator, input: string, preserveSlash: bool): []u8! {
     const hex = "0123456789ABCDEF";
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
@@ -48,36 +48,35 @@ pub fn percentEncodePath(alloc: std.mem.Allocator, input: string, preserveSlash:
             ch == '-' || ch == '_' || ch == '.' || ch == '~' ||
             (preserveSlash && ch == '/');
         if (unreserved) {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         } else {
-            try out.append(alloc, '%');
-            try out.append(alloc, hex[(ch >> 4) & 0x0f]);
-            try out.append(alloc, hex[ch & 0x0f]);
+            try out.appendByte('%');
+            try out.appendByte(hex[(ch >> 4) & 0x0f]);
+            try out.appendByte(hex[ch & 0x0f]);
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Decode a percent-encoded string (`%2F` -> `/`).
 pub fn percentDecode(alloc: std.mem.Allocator, input: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             const hi = fromHex(input[i + 1]);
             const lo = fromHex(input[i + 2]);
             if (hi != null && lo != null) {
-                try out.append(alloc, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn fromHex(ch: u8): u8? {
@@ -89,21 +88,20 @@ fn fromHex(ch: u8): u8? {
 
 /// Build `x-goog-request-params` header string from key-value pairs (`routingHeader.fromParams`).
 pub fn buildRoutingHeader(alloc: std.mem.Allocator, params: []const KeyValueParam): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < params.len) {
-        if (i > 0) try out.append(alloc, '&');
+        if (i > 0) try out.appendByte('&');
         const ek = try percentEncode(alloc, params[i].key);
-        defer alloc.free(ek);
+        defer { unsafe { alloc.free(ek); } }
         const ev = try percentEncode(alloc, params[i].value);
-        defer alloc.free(ev);
-        try out.appendSlice(alloc, ek);
-        try out.append(alloc, '=');
-        try out.appendSlice(alloc, ev);
+        defer { unsafe { alloc.free(ev); } }
+        try out.appendSlice(ek);
+        try out.appendByte('=');
+        try out.appendSlice(ev);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Parse an `x-goog-request-params` header back into key-value pairs.
@@ -158,19 +156,17 @@ pub struct TranscodedRequest {
     pub matchedBindings: usize = 0;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.queryString.len > 0) alloc.free(_.queryString);
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.queryString.len > 0) unsafe { alloc.free(_.queryString); }
     }
 }
 
 /// Transcode a flat key-value RPC request using an `HttpRule` into HTTP method, expanded URL path,
 /// and query string for non-bound fields (`src/transcoding.js`).
 pub fn transcodeRequest(alloc: std.mem.Allocator, rule: HttpRule, fields: []const KeyValueParam): TranscodedRequest?! {
-    let urlBuf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer urlBuf.deinit(alloc);
+    let urlBuf = OwnedBytes.init(alloc);
 
-    let boundKeys: std.ArrayListUnmanaged(string) = .empty;
-    defer boundKeys.deinit(alloc);
+    let boundKeys = ManagedVec<string>.init(alloc);
 
     let pos: usize = 0;
     const tpl = rule.uriTemplate;
@@ -188,23 +184,22 @@ pub fn transcodeRequest(alloc: std.mem.Allocator, rule: HttpRule, fields: []cons
                 }
             }
             const val = findParam(fields, fieldName) orelse {
-                urlBuf.deinit(alloc);
+                urlBuf.deinit();
                 return null;
             };
             const enc = try percentEncodePath(alloc, val, preserveSlash);
-            defer alloc.free(enc);
-            try urlBuf.appendSlice(alloc, enc);
-            try boundKeys.append(alloc, fieldName);
+            defer { unsafe { alloc.free(enc); } }
+            try urlBuf.appendSlice(enc);
+            try boundKeys.push(fieldName);
             pos = close + 1;
         } else {
-            try urlBuf.append(alloc, tpl[pos]);
+            try urlBuf.appendByte(tpl[pos]);
             pos += 1;
         }
     }
 
     // Remaining fields go into query string if body != "*"
-    let qsBuf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer qsBuf.deinit(alloc);
+    let qsBuf = OwnedBytes.init(alloc);
     if (!std.mem.eql(u8, rule.body, "*")) {
         let fi: usize = 0;
         let qCount: usize = 0;
@@ -213,14 +208,14 @@ pub fn transcodeRequest(alloc: std.mem.Allocator, rule: HttpRule, fields: []cons
             const isBound = containsStr(boundKeys.items, fk);
             const isBodyField = rule.body.len > 0 && std.mem.eql(u8, rule.body, fk);
             if (!isBound && !isBodyField) {
-                if (qCount > 0) try qsBuf.append(alloc, '&');
+                if (qCount > 0) try qsBuf.appendByte('&');
                 const ek = try percentEncode(alloc, fk);
-                defer alloc.free(ek);
+                defer { unsafe { alloc.free(ek); } }
                 const ev = try percentEncode(alloc, fields[fi].value);
-                defer alloc.free(ev);
-                try qsBuf.appendSlice(alloc, ek);
-                try qsBuf.append(alloc, '=');
-                try qsBuf.appendSlice(alloc, ev);
+                defer { unsafe { alloc.free(ev); } }
+                try qsBuf.appendSlice(ek);
+                try qsBuf.appendByte('=');
+                try qsBuf.appendSlice(ev);
                 qCount += 1;
             }
             fi += 1;
@@ -229,8 +224,8 @@ pub fn transcodeRequest(alloc: std.mem.Allocator, rule: HttpRule, fields: []cons
 
     return TranscodedRequest{
         httpMethod: rule.method,
-        url: try urlBuf.toOwnedSlice(alloc),
-        queryString: try qsBuf.toOwnedSlice(alloc),
+        url: try urlBuf.toOwnedSlice(),
+        queryString: try qsBuf.toOwnedSlice(),
         bodyField: rule.body,
         matchedBindings: boundKeys.items.len,
     };

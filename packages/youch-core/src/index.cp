@@ -1,5 +1,7 @@
 // Source: npm/youch-core@0.3.3 (https://github.com/poppinss/youch-core, MIT) | Upstream LOC: 316 -> CP LOC: 364 (115.2%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { exists, readFileSync } from "cap:fs";
 import { startsWith, strEq, trim } from "cap:ascii";
 import { parseStack } from "../../error-stack-parser/src/index.cp";
@@ -29,7 +31,7 @@ pub struct SourceFile {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned) {
-            if (c := _.contents) allocator.free(c);
+            if (c := _.contents) unsafe { allocator.free(c); }
         }
         _.contents = null;
         _.owned = false;
@@ -38,8 +40,7 @@ pub struct SourceFile {
     // Slice the file contents for buffer_size lines around line_number (1-based).
     pub fn slice(allocator: std.mem.Allocator, line_number: usize, buffer_size: usize): !([]Chunk)? {
         const raw = _.contents orelse return null;
-        let lines: std.ArrayList([]const u8) = .empty;
-        defer lines.deinit(allocator);
+        let lines = ManagedVec<[]const u8>.init(allocator);
 
         let pos: usize = 0;
         while (pos <= raw.len) {
@@ -48,7 +49,7 @@ pub struct SourceFile {
                 end += 1;
             }
             const line_end = if (end > pos && raw[end - 1] == '\r') end - 1 else end;
-            try lines.append(allocator, raw[pos..line_end]);
+            try lines.push(raw[pos..line_end]);
             if (end >= raw.len) break;
             pos = end + 1;
         }
@@ -99,9 +100,9 @@ pub struct StackFrame {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned_file_name) {
-            if (f := _.file_name) allocator.free(f);
+            if (f := _.file_name) unsafe { allocator.free(f); }
         }
-        if (src := _.source) allocator.free(src);
+        if (src := _.source) unsafe { allocator.free(src); }
     }
 }
 
@@ -128,7 +129,7 @@ pub struct ParsedError {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (i of 0.._.frames.len) _.frames[i].deinit(allocator);
-        allocator.free(_.frames);
+        unsafe { allocator.free(_.frames); }
     }
 }
 
@@ -146,15 +147,15 @@ pub fn fsSourceLoader(allocator: std.mem.Allocator, frame: StackFrame): SourceCo
     if (frame.file_type != .fs || frame.frame_type == .native) return null;
     if (!exists(file_name)) return null;
     const contents = readFileSync(file_name);
-    const dup = allocator.dupe(u8, contents) catch return null;
+    const dup = unsafe { allocator.dupe(u8, contents) } catch return null;
     return SourceContent{ contents: dup, owned: true };
 }
 
 pub fn toUnixSlash(allocator: std.mem.Allocator, file_name: []const u8): ![]u8 {
     if (startsWith(file_name, "\\\\?\\")) {
-        return try allocator.dupe(u8, file_name);
+        return try unsafe { allocator.dupe(u8, file_name) };
     }
-    let out = try allocator.alloc(u8, file_name.len);
+    let out = try unsafe { allocator.alloc(u8, file_name.len) };
     for (i of 0..file_name.len) {
         out[i] = if (file_name[i] == '\\') '/' else file_name[i];
     }
@@ -170,23 +171,22 @@ pub fn fileUrlToPath(allocator: std.mem.Allocator, raw_url: []const u8): ![]u8 {
         rest = rest[9..];
     }
     // Decode percent-encoded bytes (e.g. %20 -> ' ')
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < rest.len) {
         if (rest[i] == '%' && i + 2 < rest.len) {
             if (hi := hexVal(rest[i + 1])) {
                 if (lo := hexVal(rest[i + 2])) {
-                    try buf.append(allocator, (hi << 4) | lo);
+                    try buf.appendByte((hi << 4) | lo);
                     i += 3;
                     continue;
                 }
             }
         }
-        try buf.append(allocator, if (rest[i] == '\\') '/' else rest[i]);
+        try buf.appendByte(if (rest[i] == '\\') '/' else rest[i]);
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 fn hexVal(c: u8): u8? {
@@ -239,7 +239,7 @@ pub struct ErrorParser {
         _.transformers.deinit(allocator);
         let it = _.source_files.iterator();
         while (entry := it.next()) {
-            allocator.free(entry.key_ptr.*);
+            unsafe { allocator.free(entry.key_ptr.*); }
             entry.value_ptr.deinit(allocator);
         }
         _.source_files.deinit();
@@ -264,7 +264,7 @@ pub struct ErrorParser {
             return try cached.slice(allocator, line_no, _.frame_source_buffer);
         }
         if (loaded := _.source_loader(allocator, frame)) {
-            const key = try allocator.dupe(u8, file_name);
+            const key = try unsafe { allocator.dupe(u8, file_name) };
             const sf = SourceFile.init(loaded.contents, loaded.owned);
             try _.source_files.put(key, sf);
             if (inserted := _.source_files.getPtr(file_name)) {
@@ -296,20 +296,19 @@ pub struct ErrorParser {
         }
         const resolved_help = if (src.is_non_error && src.help == null && src.hint == null) DEFAULT_HELP_HINT else src.help;
 
-        let raw_frames: std.ArrayList(StackFrame) = .empty;
-        defer raw_frames.deinit(allocator);
+        let raw_frames = ManagedVec<StackFrame>.init(allocator);
 
         if (stack := src.stack) {
             if (src.is_syntax_error) {
                 if (syn := ErrorParser.parseSyntaxErrorFrame(stack)) {
-                    try raw_frames.append(allocator, syn);
+                    try raw_frames.push(syn);
                 }
             }
             const parsed_stack = parseStack(stack);
             let fi: usize = 0;
             while (fi < parsed_stack.count) {
                 const f = parsed_stack.frameAt(fi);
-                try raw_frames.append(allocator, StackFrame{
+                try raw_frames.push(StackFrame{
                     file_name: if (f.file.len > 0) f.file else null,
                     function_name: if (f.func_name.len > 0) f.func_name else null,
                     line_number: if (f.line > 0) @as(usize, f.line) else null,

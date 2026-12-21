@@ -1,6 +1,8 @@
 // UTF-16 and UTF-32 encoding/decoding matching `const-str/src/utf16.rs` & `__ctfe/encode.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeUtf8Char, encodeUtf8Char } from "./utf8.cp";
 
 /// UTF-16 decoding error set.
@@ -103,8 +105,7 @@ pub fn encodeUtf16Z(allocator: std.mem.Allocator, s: []const u8): ([]u16)! {
 
 /// Decodes a UTF-16 slice into a newly allocated UTF-8 string.
 pub fn decodeUtf16(allocator: std.mem.Allocator, units: []const u16): Utf16Error![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let tmp: [4]u8 = undefined;
     let i: usize = 0;
     while (i < units.len) {
@@ -113,17 +114,17 @@ pub fn decodeUtf16(allocator: std.mem.Allocator, units: []const u16): Utf16Error
             if (i + 1 >= units.len) return Utf16Error.LoneLeadingSurrogate;
             const cp = try decodeSurrogatePair(u, units[i + 1]);
             const n = encodeUtf8Char(cp, &tmp) catch return Utf16Error.InvalidCodepoint;
-            out.appendSlice(allocator, tmp[0..n]) catch return Utf16Error.OutOfMemory;
+            out.appendSlice(tmp[0..n]) catch return Utf16Error.OutOfMemory;
             i += 2;
         } else if (isLowSurrogate(u)) {
             return Utf16Error.LoneTrailingSurrogate;
         } else {
             const n = encodeUtf8Char(@as(u21, u), &tmp) catch return Utf16Error.InvalidCodepoint;
-            out.appendSlice(allocator, tmp[0..n]) catch return Utf16Error.OutOfMemory;
+            out.appendSlice(tmp[0..n]) catch return Utf16Error.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator) catch return Utf16Error.OutOfMemory;
+    return out.toOwnedSlice() catch return Utf16Error.OutOfMemory;
 }
 
 /// Encodes UTF-8 string `s` into a newly allocated UTF-32 (`u32`) slice.
@@ -163,20 +164,19 @@ pub fn encodeUtf32Z(allocator: std.mem.Allocator, s: []const u8): ([]u32)! {
 
 /// Decodes a UTF-32 slice into a newly allocated UTF-8 string.
 pub fn decodeUtf32(allocator: std.mem.Allocator, units: []const u32): Utf16Error![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let tmp: [4]u8 = undefined;
     for (u of units) {
         if (u > 0x10FFFF or (u >= 0xD800 and u <= 0xDFFF)) return Utf16Error.InvalidCodepoint;
         const n = encodeUtf8Char(@intCast(u), &tmp) catch return Utf16Error.InvalidCodepoint;
-        out.appendSlice(allocator, tmp[0..n]) catch return Utf16Error.OutOfMemory;
+        out.appendSlice(tmp[0..n]) catch return Utf16Error.OutOfMemory;
     }
-    return out.toOwnedSlice(allocator) catch return Utf16Error.OutOfMemory;
+    return out.toOwnedSlice() catch return Utf16Error.OutOfMemory;
 }
 
 /// Encodes UTF-8 string `s` into a null-terminated UTF-8 byte slice (`encode_z`).
 pub fn encodeUtf8Z(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, s.len + 1);
+    let out = try unsafe { allocator.alloc(u8, s.len + 1) };
     @memcpy(out[0..s.len], s);
     out[s.len] = 0;
     return out;

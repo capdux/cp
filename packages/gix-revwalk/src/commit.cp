@@ -2,6 +2,8 @@
 // Ported 1:1 from `gix-revwalk/src/graph/commit.rs` and commit structs in `src/graph/mod.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Kind as HashKind,
     ObjectId,
@@ -290,13 +292,12 @@ export struct LazyCommit {
 
     /// Convert this lazy commit into an owned `Commit(T)` with initial payload `data`.
     pub fn toOwned(comptime T: type, alloc: std.mem.Allocator, data: T): !Commit(T) {
-        let parents: std.ArrayList(ObjectId) = .empty;
-        errdefer parents.deinit(alloc);
+        let parents = ManagedVec<ObjectId>.init(alloc);
 
         let pit = _.iterParents();
         while (pres := pit.next()) {
             switch (pres) {
-                .ok => |pid| try parents.append(alloc, pid),
+                .ok => |pid| try parents.push(pid),
                 .err => return error.CorruptCommit,
             }
         }

@@ -13,6 +13,8 @@ import {
 } from "./core.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct EllipseParams {
     pub rx: f64,
     pub ry: f64,
@@ -238,7 +240,7 @@ pub fn renderEllipseWithParams(alloc: std.mem.Allocator, x: f64, y: f64, o: *Opt
     if (!o.disable_multi_stroke) {
         let o2 = o.cloneAlterSeed();
         const pts2 = try computeEllipsePoints(alloc, params.increment, x, y, params.rx, params.ry, 1.5, 0.0, &o2);
-        defer alloc.free(pts2);
+        defer { unsafe { alloc.free(pts2); } }
         try appendCurveOps(alloc, &ops, pts2, &o2);
     }
     return EllipseResult{
@@ -250,7 +252,7 @@ pub fn renderEllipseWithParams(alloc: std.mem.Allocator, x: f64, y: f64, o: *Opt
 pub fn renderEllipse(alloc: std.mem.Allocator, x: f64, y: f64, width: f64, height: f64, o: *Options): !OpSet {
     const params = generateEllipseParams(width, height, o);
     const res = try renderEllipseWithParams(alloc, x, y, o, params);
-    alloc.free(res.estimated_points);
+    unsafe { alloc.free(res.estimated_points); }
     return res.opset;
 }
 
@@ -266,11 +268,10 @@ pub fn renderArc(alloc: std.mem.Allocator, x: f64, y: f64, width: f64, height: f
         return res;
     }
     const increment = (stp - strt) / @as(f64, @floatFromInt(@max(o.curve_step_count, 4)));
-    let pts: std.ArrayList(Point) = .empty;
-    defer pts.deinit(alloc);
+    let pts = ManagedVec<Point>.init(alloc);
     let angle = strt;
     while (angle <= stp + 1e-6) {
-        try pts.append(alloc, Point.init(
+        try pts.push(Point.init(
             x + rx * @cos(angle) + randOffset(1.0, o, 1.0),
             y + ry * @sin(angle) + randOffset(1.0, o, 1.0),
         ));
@@ -291,7 +292,7 @@ pub fn renderArc(alloc: std.mem.Allocator, x: f64, y: f64, width: f64, height: f
 
 pub fn renderSvgPath(alloc: std.mem.Allocator, d: []const u8, o: *Options): !OpSet {
     const cmds = try parseSvgPathData(alloc, d);
-    defer alloc.free(cmds);
+    defer { unsafe { alloc.free(cmds); } }
     let ops: std.ArrayList(Op) = .empty;
     let cx: f64 = 0.0;
     let cy: f64 = 0.0;
@@ -371,7 +372,7 @@ pub fn solidFillPolygon(alloc: std.mem.Allocator, polygon_list: []const []const 
 
 fn fillHachure(alloc: std.mem.Allocator, polygon_list: []const []const Point, o: *Options): !OpSet {
     const lines = try polygonHachureLines(alloc, polygon_list, o.*);
-    defer alloc.free(lines);
+    defer { unsafe { alloc.free(lines); } }
     let ops: std.ArrayList(Op) = .empty;
     for (ln of lines) {
         try appendDoubleLine(alloc, &ops, ln.p1.x, ln.p1.y, ln.p2.x, ln.p2.y, o, true);
@@ -387,14 +388,14 @@ fn fillCrossHatch(alloc: std.mem.Allocator, polygon_list: []const []const Point,
     let combined: std.ArrayList(Op) = .empty;
     try combined.appendSlice(alloc, first.ops);
     try combined.appendSlice(alloc, second.ops);
-    alloc.free(first.ops);
-    alloc.free(second.ops);
+    unsafe { alloc.free(first.ops); }
+    unsafe { alloc.free(second.ops); }
     return OpSet{ .kind = OpSetType.fillSketch, .ops = try combined.toOwnedSlice(alloc) };
 }
 
 fn fillZigzag(alloc: std.mem.Allocator, polygon_list: []const []const Point, o: *Options): !OpSet {
     const lines = try polygonHachureLines(alloc, polygon_list, o.*);
-    defer alloc.free(lines);
+    defer { unsafe { alloc.free(lines); } }
     let ops: std.ArrayList(Op) = .empty;
     for (i of 0..lines.len) {
         const ln = lines[i];
@@ -409,7 +410,7 @@ fn fillZigzag(alloc: std.mem.Allocator, polygon_list: []const []const Point, o: 
 
 fn fillDashed(alloc: std.mem.Allocator, polygon_list: []const []const Point, o: *Options): !OpSet {
     const lines = try polygonHachureLines(alloc, polygon_list, o.*);
-    defer alloc.free(lines);
+    defer { unsafe { alloc.free(lines); } }
     const offset = if (o.dash_offset < 0.0) (if (o.hachure_gap < 0.0) o.stroke_width * 4.0 else o.hachure_gap) else o.dash_offset;
     const gap = if (o.dash_gap < 0.0) (if (o.hachure_gap < 0.0) o.stroke_width * 4.0 else o.hachure_gap) else o.dash_gap;
     let ops: std.ArrayList(Op) = .empty;
@@ -437,7 +438,7 @@ fn fillDots(alloc: std.mem.Allocator, polygon_list: []const []const Point, o: *O
     let o_dot = o.*;
     o_dot.hachure_angle = 0.0;
     const lines = try polygonHachureLines(alloc, polygon_list, o_dot);
-    defer alloc.free(lines);
+    defer { unsafe { alloc.free(lines); } }
     let gap = o.hachure_gap;
     if (gap < 0.0) gap = o.stroke_width * 4.0;
     gap = @max(gap, 1.0);
@@ -454,7 +455,7 @@ fn fillDots(alloc: std.mem.Allocator, polygon_list: []const []const Point, o: *O
             const cy = ln.p1.y + dy * @as(f64, @floatFromInt(i)) + randOffset(gap * 0.15, o, 1.0);
             const el = try renderEllipse(alloc, cx, cy, fweight, fweight, o);
             try ops.appendSlice(alloc, el.ops);
-            alloc.free(el.ops);
+            unsafe { alloc.free(el.ops); }
         }
     }
     return OpSet{ .kind = OpSetType.fillSketch, .ops = try ops.toOwnedSlice(alloc) };
@@ -462,7 +463,7 @@ fn fillDots(alloc: std.mem.Allocator, polygon_list: []const []const Point, o: *O
 
 fn fillZigzagLine(alloc: std.mem.Allocator, polygon_list: []const []const Point, o: *Options): !OpSet {
     const lines = try polygonHachureLines(alloc, polygon_list, o.*);
-    defer alloc.free(lines);
+    defer { unsafe { alloc.free(lines); } }
     const zo = if (o.zigzag_offset < 0.0) (if (o.hachure_gap < 0.0) o.stroke_width * 4.0 else o.hachure_gap) else o.zigzag_offset;
     let ops: std.ArrayList(Op) = .empty;
     for (ln of lines) {

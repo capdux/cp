@@ -1,6 +1,8 @@
 // macOS AppKit NSOpenPanel / NSSavePanel / NSAlert / UTType extension mapping
 // Ported from crates.io/rfd@0.18.0/src/backend/macos/
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     DialogOperation,
     MessageLevel,
@@ -86,26 +88,26 @@ pub struct MacOsPanelSpec {
         const multi = op == DialogOperation.PickFiles or op == DialogOperation.PickFolders;
 
         let title: ([]u8)? = null;
-        if (t := cfg.title) title = try allocator.dupe(u8, t);
-        errdefer if (s := title) allocator.free(s);
+        if (t := cfg.title) title = try unsafe { allocator.dupe(u8, t) };
+        errdefer if (s := title) unsafe { allocator.free(s); }
 
         let dir_url: ([]u8)? = null;
-        if (d := cfg.starting_directory) dir_url = try allocator.dupe(u8, d);
-        errdefer if (s := dir_url) allocator.free(s);
+        if (d := cfg.starting_directory) dir_url = try unsafe { allocator.dupe(u8, d) };
+        errdefer if (s := dir_url) unsafe { allocator.free(s); }
 
         let name_str: ([]u8)? = null;
-        if (n := cfg.file_name) name_str = try allocator.dupe(u8, n);
-        errdefer if (s := name_str) allocator.free(s);
+        if (n := cfg.file_name) name_str = try unsafe { allocator.dupe(u8, n) };
+        errdefer if (s := name_str) unsafe { allocator.free(s); }
 
-        let utis: std.ArrayList([]u8) = .empty;
+        let utis = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (u of utis.items) allocator.free(u);
-            utis.deinit(allocator);
+            for (u of utis.items) unsafe { allocator.free(u); }
+            utis.deinit();
         }
         for (f of cfg.filters.items) {
             for (ext of f.extensions.items) {
                 const uti = extensionToUtType(ext);
-                try utis.append(allocator, try allocator.dupe(u8, uti));
+                try utis.push(try unsafe { allocator.dupe(u8, uti) });
             }
         }
 
@@ -125,10 +127,10 @@ pub struct MacOsPanelSpec {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.title) allocator.free(s);
-        if (s := _.directory_url) allocator.free(s);
-        if (s := _.name_field_string) allocator.free(s);
-        for (u of _.allowed_content_types.items) allocator.free(u);
+        if (s := _.title) unsafe { allocator.free(s); }
+        if (s := _.directory_url) unsafe { allocator.free(s); }
+        if (s := _.name_field_string) unsafe { allocator.free(s); }
+        for (u of _.allowed_content_types.items) unsafe { allocator.free(u); }
         _.allowed_content_types.deinit(allocator);
     }
 

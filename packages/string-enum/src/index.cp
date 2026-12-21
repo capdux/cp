@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const StringEnumError = error{
     MissingBacktickDocValue,
     UnknownVariant,
@@ -127,58 +129,56 @@ pub fn extractDocStrValue(doc_lines: []const []const u8): ![]const u8 {
 
 /// Generate `impl <Enum> { pub fn as_str(&self) -> &'static str { ... } }`.
 pub fn generateAsStr(allocator: std.mem.Allocator, spec: StringEnumSpec): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const hdr = try std.fmt.allocPrint(
         allocator,
         "impl{s} {s}{s} {{\n    pub fn as_str(&self) -> &'static str {{\n        match *self {{\n",
         .{ spec.generics, spec.ident, spec.generics },
     );
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try out.appendSlice(hdr);
 
     let i: usize = 0;
     while (i < spec.variants.len) {
         const v = spec.variants[i];
         const arm = try std.fmt.allocPrint(allocator, "            {s}::{s} => \"{s}\",\n", .{ spec.ident, v.ident, v.str_value });
-        defer allocator.free(arm);
-        try out.appendSlice(allocator, arm);
+        defer { unsafe { allocator.free(arm); } }
+        try out.appendSlice(arm);
         i += 1;
     }
-    try out.appendSlice(allocator, "        }\n    }\n}");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("        }\n    }\n}");
+    return out.toOwnedSlice();
 }
 
 /// Generate `impl std::str::FromStr for <Enum>` including all `#[string_enum(alias("..."))]` patterns.
 pub fn generateFromStr(allocator: std.mem.Allocator, spec: StringEnumSpec): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const hdr = try std.fmt.allocPrint(
         allocator,
         "impl{s} ::std::str::FromStr for {s}{s} {{\n    type Err = ();\n    fn from_str(s: &str) -> Result<Self, ()> {{\n        match s {{\n",
         .{ spec.generics, spec.ident, spec.generics },
     );
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try out.appendSlice(hdr);
 
     let i: usize = 0;
     while (i < spec.variants.len) {
         const v = spec.variants[i];
-        try out.appendSlice(allocator, "            \"");
-        try out.appendSlice(allocator, v.str_value);
-        try out.append(allocator, '"');
+        try out.appendSlice("            \"");
+        try out.appendSlice(v.str_value);
+        try out.appendByte('"');
         let a: usize = 0;
         while (a < v.aliases.len) {
-            try out.appendSlice(allocator, " | \"");
-            try out.appendSlice(allocator, v.aliases[a]);
-            try out.append(allocator, '"');
+            try out.appendSlice(" | \"");
+            try out.appendSlice(v.aliases[a]);
+            try out.appendByte('"');
             a += 1;
         }
         const rhs = try std.fmt.allocPrint(allocator, " => Ok({s}::{s}),\n", .{ spec.ident, v.ident });
-        defer allocator.free(rhs);
-        try out.appendSlice(allocator, rhs);
+        defer { unsafe { allocator.free(rhs); } }
+        try out.appendSlice(rhs);
         i += 1;
     }
     try out.appendSlice(allocator, "            _ => Err(()),\n        }\n    }\n}");
@@ -216,33 +216,32 @@ pub fn generateSerdeDeserialize(allocator: std.mem.Allocator, spec: StringEnumSp
 pub fn deriveStringEnum(allocator: std.mem.Allocator, spec: StringEnumSpec): ![]u8 {
     try spec.validateUnique();
     const s1 = try generateAsStr(allocator, spec);
-    defer allocator.free(s1);
+    defer { unsafe { allocator.free(s1); } }
     const s2 = try generateFromStr(allocator, spec);
-    defer allocator.free(s2);
+    defer { unsafe { allocator.free(s2); } }
     const s3 = try generateSerdeSerialize(allocator, spec);
-    defer allocator.free(s3);
+    defer { unsafe { allocator.free(s3); } }
     const s4 = try generateSerdeDeserialize(allocator, spec);
-    defer allocator.free(s4);
+    defer { unsafe { allocator.free(s4); } }
     const s5 = try generateFmtImpl(allocator, spec, "::std::fmt::Debug");
-    defer allocator.free(s5);
+    defer { unsafe { allocator.free(s5); } }
     const s6 = try generateFmtImpl(allocator, spec, "::std::fmt::Display");
-    defer allocator.free(s6);
+    defer { unsafe { allocator.free(s6); } }
     return std.fmt.allocPrint(allocator, "{s}\n\n{s}\n\n{s}\n\n{s}\n\n{s}\n\n{s}", .{ s1, s2, s3, s4, s5, s6 });
 }
 
 /// Format a comma-separated list of all canonical string values in `spec`.
 pub fn formatExpectedValues(allocator: std.mem.Allocator, spec: StringEnumSpec): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < spec.variants.len) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
-        try out.append(allocator, '`');
-        try out.appendSlice(allocator, spec.variants[i].str_value);
-        try out.append(allocator, '`');
+        if (i > 0) try out.appendSlice(", ");
+        try out.appendByte('`');
+        try out.appendSlice(spec.variants[i].str_value);
+        try out.appendByte('`');
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Count total recognized strings across all variants (primary values + aliases).

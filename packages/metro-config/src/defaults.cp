@@ -1,5 +1,7 @@
 // metro-config/src/defaults.cp — Default Metro configuration values, module ID factory, exclusionList, and getMaxWorkers
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import {
     ResolverConfig,
@@ -87,38 +89,36 @@ pub fn getMaxWorkers(workers: u32?, cores_override: u32?): u32 {
 
 /// Escape regex metacharacters and normalize '/' to platform path separator.
 pub fn escapeRegExpPattern(allocator: std.mem.Allocator, pattern: []const u8, sep: u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of pattern) {
         if (ch == '/') {
-            try out.append(allocator, '\\');
-            try out.append(allocator, sep);
+            try out.appendByte('\\');
+            try out.appendByte(sep);
         } else if (ch == '-' || ch == '[' || ch == ']' || ch == '{' || ch == '}' ||
                    ch == '(' || ch == ')' || ch == '*' || ch == '+' || ch == '?' ||
                    ch == '.' || ch == '\\' || ch == '^' || ch == '$' || ch == '|') {
-            try out.append(allocator, '\\');
-            try out.append(allocator, ch);
+            try out.appendByte('\\');
+            try out.appendByte(ch);
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Build a combined Metro blockList regex string from additional exclusions plus `/__tests__/.*`.
 pub fn exclusionList(allocator: std.mem.Allocator, additional_exclusions: []const []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '(');
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('(');
     for (pat of additional_exclusions) {
         const esc = try escapeRegExpPattern(allocator, pat, '/');
-        defer allocator.free(esc);
-        try out.appendSlice(allocator, esc);
-        try out.append(allocator, '|');
+        defer { unsafe { allocator.free(esc); } }
+        try out.appendSlice(esc);
+        try out.appendByte('|');
     }
-    try out.appendSlice(allocator, "\\/__tests__\\/.*");
-    try out.appendSlice(allocator, ")$");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("\\/__tests__\\/.*");
+    try out.appendSlice(")$");
+    return try out.toOwnedSlice();
 }
 
 /// Check if a file path matches default `__tests__` exclusion or any additional substring exclusion.

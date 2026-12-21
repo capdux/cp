@@ -1,5 +1,7 @@
 // XML Deserializer (`Deserializer`, `from_str`, `fromStr`, `from_str_value`, `fromStrValue`)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { TEXT, CONTENT, SerdeXml, ParserConfig } from "./config";
 import { SerdeXmlError } from "./error";
 import { EventReader, Event, Element, parse_xml_bool } from "./event_reader";
@@ -12,7 +14,7 @@ pub fn parseScalar(comptime T: type, alloc: std.mem.Allocator, text: []const u8)
         return parse_xml_bool(trimmed);
     }
     if (T == []u8 || T == []const u8) {
-        return alloc.dupe(u8, text);
+        return unsafe { alloc.dupe(u8, text) };
     }
     const info = @typeInfo(T);
     switch (info) {
@@ -66,18 +68,17 @@ pub struct Deserializer {
 
     fn readElementValue(*_, alloc: std.mem.Allocator, start: *const Element): !XmlElementValue {
         const tag_qname = try start.qname(alloc);
-        defer alloc.free(tag_qname);
+        defer { unsafe { alloc.free(tag_qname); } }
         let out = try XmlElementValue.init(alloc, tag_qname);
         errdefer out.deinit(alloc);
 
         for (attr of start.attributes.items) {
             const aq = try attr.qname(alloc);
-            defer alloc.free(aq);
+            defer { unsafe { alloc.free(aq); } }
             try out.addAttr(alloc, aq, attr.value);
         }
 
-        let text_accum: std.ArrayList(u8) = .empty;
-        defer text_accum.deinit(alloc);
+        let text_accum = OwnedBytes.init(alloc);
 
         while (true) {
             let ev = try _.reader.next(alloc);
@@ -85,14 +86,14 @@ pub struct Deserializer {
                 .EndElement => break,
                 .Eof => return error.UnexpectedEof,
                 .Text => |t| {
-                    defer alloc.free(t);
-                    try text_accum.appendSlice(alloc, t);
+                    defer { unsafe { alloc.free(t); } }
+                    try text_accum.appendSlice(t);
                 },
                 .StartElement => |child_start| {
                     let cs = child_start;
                     defer cs.deinit(alloc);
                     const child_qname = try cs.qname(alloc);
-                    defer alloc.free(child_qname);
+                    defer { unsafe { alloc.free(child_qname); } }
                     let child_elem = try _.readElementValue(alloc, &cs);
                     let child_val = XmlValue.elementVal(child_elem);
 
@@ -103,17 +104,17 @@ pub struct Deserializer {
                         if (can_merge) {
                             switch (existing.*) {
                                 .Seq => |*seq| {
-                                    try seq.append(alloc, child_val);
+                                    try seq.push(child_val);
                                 },
                                 else => {
                                     let prev = existing.*;
-                                    let seq: std.ArrayList(XmlValue) = .empty;
+                                    let seq = ManagedVec<XmlValue>.init(alloc);
                                     errdefer {
                                         for (i of 0..seq.items.len) seq.items[i].deinit(alloc);
-                                        seq.deinit(alloc);
+                                        seq.deinit();
                                     }
-                                    try seq.append(alloc, prev);
-                                    try seq.append(alloc, child_val);
+                                    try seq.push(prev);
+                                    try seq.push(child_val);
                                     existing.* = XmlValue { .Seq = seq };
                                 },
                             }
@@ -133,16 +134,15 @@ pub struct Deserializer {
 
     /// Collect all immediate text inside the currently opened element up to its matching `EndElement`.
     fn readElementText(*_, alloc: std.mem.Allocator): ![]u8 {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         while (true) {
             let ev = try _.reader.next(alloc);
             switch (ev) {
                 .EndElement => break,
                 .Eof => return error.UnexpectedEof,
                 .Text => |t| {
-                    defer alloc.free(t);
-                    try buf.appendSlice(alloc, t);
+                    defer { unsafe { alloc.free(t); } }
+                    try buf.appendSlice(t);
                 },
                 .StartElement => |el| {
                     let e = el;
@@ -151,7 +151,7 @@ pub struct Deserializer {
                 },
             }
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     /// Deserialize the XML document into a strongly-typed CP value `T`.
@@ -173,7 +173,7 @@ pub struct Deserializer {
         switch (info) {
             .bool, .int, .float, .@"enum" => {
                 const text = try _.readElementText(alloc);
-                defer alloc.free(text);
+                defer { unsafe { alloc.free(text); } }
                 return parseScalar(T, alloc, text);
             },
             .pointer => |ptr| {
@@ -228,8 +228,7 @@ pub struct Deserializer {
         }
 
         // 2. Consume child events until matching EndElement
-        let text_accum: std.ArrayList(u8) = .empty;
-        defer text_accum.deinit(alloc);
+        let text_accum = OwnedBytes.init(alloc);
 
         while (true) {
             let ev = try _.reader.next(alloc);
@@ -237,8 +236,8 @@ pub struct Deserializer {
                 .EndElement => break,
                 .Eof => return error.UnexpectedEof,
                 .Text => |t| {
-                    defer alloc.free(t);
-                    try text_accum.appendSlice(alloc, t);
+                    defer { unsafe { alloc.free(t); } }
+                    try text_accum.appendSlice(t);
                 },
                 .StartElement => |child_start| {
                     let cs = child_start;

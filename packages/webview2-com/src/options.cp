@@ -1,6 +1,8 @@
 // CoreWebView2EnvironmentOptions (1..8) and CoreWebView2CustomSchemeRegistration
 // Ported from crates.io/webview2-com@0.39.1/src/options.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { HResult, S_OK, E_POINTER, E_UNEXPECTED, WebView2Error } from "./error.cp";
 import { Pwstr, Pcwstr, pwstrFromStr, stringFromPcwstr } from "./pwstr.cp";
 
@@ -81,7 +83,7 @@ pub struct CoreWebView2CustomSchemeRegistration {
     pub has_authority_component: bool,
 
     pub static fn init(allocator: std.mem.Allocator, scheme_name: []const u8): !CoreWebView2CustomSchemeRegistration {
-        const dup = try allocator.dupe(u8, scheme_name);
+        const dup = try unsafe { allocator.dupe(u8, scheme_name) };
         return CoreWebView2CustomSchemeRegistration {
             scheme_name: dup,
             treat_as_secure: false,
@@ -91,9 +93,9 @@ pub struct CoreWebView2CustomSchemeRegistration {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.scheme_name);
+        unsafe { allocator.free(_.scheme_name); }
         for (origin of _.allowed_origins.items) {
-            allocator.free(origin);
+            unsafe { allocator.free(origin); }
         }
         _.allowed_origins.deinit(allocator);
     }
@@ -134,17 +136,17 @@ pub struct CoreWebView2CustomSchemeRegistration {
     }
 
     pub fn addAllowedOrigin(*_, allocator: std.mem.Allocator, origin: []const u8): !void {
-        const dup = try allocator.dupe(u8, origin);
+        const dup = try unsafe { allocator.dupe(u8, origin) };
         try _.allowed_origins.append(allocator, dup);
     }
 
     pub fn setAllowedOrigins(*_, allocator: std.mem.Allocator, origins: []const []const u8): !void {
         for (existing of _.allowed_origins.items) {
-            allocator.free(existing);
+            unsafe { allocator.free(existing); }
         }
         _.allowed_origins.clearRetainingCapacity();
         for (origin of origins) {
-            const dup = try allocator.dupe(u8, origin);
+            const dup = try unsafe { allocator.dupe(u8, origin) };
             try _.allowed_origins.append(allocator, dup);
         }
     }
@@ -162,9 +164,9 @@ pub struct CoreWebView2CustomSchemeRegistration {
     pub fn getAllowedOriginsPwstr(allocator: std.mem.Allocator): ![]Pwstr {
         const count = _.allowed_origins.items.len;
         if (count == 0) {
-            return allocator.alloc(Pwstr, 0);
+            return unsafe { allocator.alloc(Pwstr, 0) };
         }
-        let out = try allocator.alloc(Pwstr, count);
+        let out = try unsafe { allocator.alloc(Pwstr, count) };
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -172,7 +174,7 @@ pub struct CoreWebView2CustomSchemeRegistration {
                 out[k].free(allocator);
                 k += 1;
             }
-            allocator.free(out);
+            unsafe { allocator.free(out); }
         }
         for (origin of _.allowed_origins.items) {
             out[built] = try pwstrFromStr(allocator, origin);
@@ -211,11 +213,11 @@ pub struct CoreWebView2EnvironmentOptions {
     pub scroll_bar_style: ScrollbarStyle,
 
     pub static fn init(allocator: std.mem.Allocator): !CoreWebView2EnvironmentOptions {
-        const args = try allocator.dupe(u8, "");
-        errdefer allocator.free(args);
-        const lang = try allocator.dupe(u8, "");
-        errdefer allocator.free(lang);
-        const ver = try allocator.dupe(u8, CORE_WEBVIEW_TARGET_PRODUCT_VERSION);
+        const args = try unsafe { allocator.dupe(u8, "") };
+        errdefer { unsafe { allocator.free(args); } }
+        const lang = try unsafe { allocator.dupe(u8, "") };
+        errdefer { unsafe { allocator.free(lang); } }
+        const ver = try unsafe { allocator.dupe(u8, CORE_WEBVIEW_TARGET_PRODUCT_VERSION) };
         return CoreWebView2EnvironmentOptions {
             additional_browser_arguments: args,
             language: lang,
@@ -233,9 +235,9 @@ pub struct CoreWebView2EnvironmentOptions {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.additional_browser_arguments);
-        allocator.free(_.language);
-        allocator.free(_.target_compatible_browser_version);
+        unsafe { allocator.free(_.additional_browser_arguments); }
+        unsafe { allocator.free(_.language); }
+        unsafe { allocator.free(_.target_compatible_browser_version); }
         for (*reg of _.scheme_registrations.items) {
             reg.deinit(allocator);
         }
@@ -249,8 +251,8 @@ pub struct CoreWebView2EnvironmentOptions {
     }
 
     pub fn setAdditionalBrowserArguments(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        const copy = try allocator.dupe(u8, value);
-        allocator.free(_.additional_browser_arguments);
+        const copy = try unsafe { allocator.dupe(u8, value) };
+        unsafe { allocator.free(_.additional_browser_arguments); }
         _.additional_browser_arguments = copy;
     }
 
@@ -260,7 +262,7 @@ pub struct CoreWebView2EnvironmentOptions {
 
     pub fn setAdditionalBrowserArgumentsPcwstr(*_, allocator: std.mem.Allocator, value: Pcwstr): !void {
         const str = try stringFromPcwstr(allocator, value);
-        allocator.free(_.additional_browser_arguments);
+        unsafe { allocator.free(_.additional_browser_arguments); }
         _.additional_browser_arguments = str;
     }
 
@@ -269,8 +271,8 @@ pub struct CoreWebView2EnvironmentOptions {
     }
 
     pub fn setLanguage(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        const copy = try allocator.dupe(u8, value);
-        allocator.free(_.language);
+        const copy = try unsafe { allocator.dupe(u8, value) };
+        unsafe { allocator.free(_.language); }
         _.language = copy;
     }
 
@@ -280,7 +282,7 @@ pub struct CoreWebView2EnvironmentOptions {
 
     pub fn setLanguagePcwstr(*_, allocator: std.mem.Allocator, value: Pcwstr): !void {
         const str = try stringFromPcwstr(allocator, value);
-        allocator.free(_.language);
+        unsafe { allocator.free(_.language); }
         _.language = str;
     }
 
@@ -289,8 +291,8 @@ pub struct CoreWebView2EnvironmentOptions {
     }
 
     pub fn setTargetCompatibleBrowserVersion(*_, allocator: std.mem.Allocator, value: []const u8): !void {
-        const copy = try allocator.dupe(u8, value);
-        allocator.free(_.target_compatible_browser_version);
+        const copy = try unsafe { allocator.dupe(u8, value) };
+        unsafe { allocator.free(_.target_compatible_browser_version); }
         _.target_compatible_browser_version = copy;
     }
 
@@ -300,7 +302,7 @@ pub struct CoreWebView2EnvironmentOptions {
 
     pub fn setTargetCompatibleBrowserVersionPcwstr(*_, allocator: std.mem.Allocator, value: Pcwstr): !void {
         const str = try stringFromPcwstr(allocator, value);
-        allocator.free(_.target_compatible_browser_version);
+        unsafe { allocator.free(_.target_compatible_browser_version); }
         _.target_compatible_browser_version = str;
     }
 
@@ -435,27 +437,26 @@ pub struct CoreWebView2EnvironmentOptions {
 
     /// Build a formatted command-line summary of active options.
     pub fn buildSummary(allocator: std.mem.Allocator): ![]u8 {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, "ver=");
-        try buf.appendSlice(allocator, _.target_compatible_browser_version);
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice("ver=");
+        try buf.appendSlice(_.target_compatible_browser_version);
         if (_.language.len > 0) {
-            try buf.appendSlice(allocator, ";lang=");
-            try buf.appendSlice(allocator, _.language);
+            try buf.appendSlice(";lang=");
+            try buf.appendSlice(_.language);
         }
         if (_.additional_browser_arguments.len > 0) {
-            try buf.appendSlice(allocator, ";args=");
-            try buf.appendSlice(allocator, _.additional_browser_arguments);
+            try buf.appendSlice(";args=");
+            try buf.appendSlice(_.additional_browser_arguments);
         }
         if (_.enable_tracking_prevention) {
-            try buf.appendSlice(allocator, ";tracking_prevention=1");
+            try buf.appendSlice(";tracking_prevention=1");
         }
         if (_.are_browser_extensions_enabled) {
-            try buf.appendSlice(allocator, ";extensions=1");
+            try buf.appendSlice(";extensions=1");
         }
         if (_.scroll_bar_style == ScrollbarStyle.FluentOverlay) {
-            try buf.appendSlice(allocator, ";scrollbar=fluent");
+            try buf.appendSlice(";scrollbar=fluent");
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 }

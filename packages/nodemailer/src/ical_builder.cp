@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const IcalMethod = enum(u8) {
     PUBLISH = 0,
     REQUEST = 1,
@@ -67,26 +69,25 @@ pub fn escapeIcalText(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 
 /// Fold a single RFC 5545 content line at 75 octets with CRLF + single space.
 pub fn foldIcalLine(alloc: std.mem.Allocator, line: []const u8): ![]u8 {
-    if (line.len <= 75) return try alloc.dupe(u8, line);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (line.len <= 75) return try unsafe { alloc.dupe(u8, line) };
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     let limit: usize = 75;
     while (pos < line.len) {
         if (pos > 0) {
-            try out.appendSlice(alloc, "\r\n ");
+            try out.appendSlice("\r\n ");
             limit = 74;
         }
         const end = @min(pos + limit, line.len);
-        try out.appendSlice(alloc, line[pos..end]);
+        try out.appendSlice(line[pos..end]);
         pos = end;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn appendFoldedProp(alloc: std.mem.Allocator, out: *std.ArrayList(u8), prop_line: []const u8): !void {
     const folded = try foldIcalLine(alloc, prop_line);
-    defer alloc.free(folded);
+    defer { unsafe { alloc.free(folded); } }
     try out.appendSlice(alloc, folded);
     try out.appendSlice(alloc, "\r\n");
 }
@@ -98,90 +99,89 @@ pub fn buildIcalendar(alloc: std.mem.Allocator, spec: IcalEventSpec): ![]u8 {
     try out.appendSlice(alloc, "BEGIN:VCALENDAR\r\n");
     try out.appendSlice(alloc, "VERSION:2.0\r\n");
 
-    let line: std.ArrayList(u8) = .empty;
-    defer line.deinit(alloc);
+    let line = OwnedBytes.init(alloc);
 
-    try line.appendSlice(alloc, "PRODID:");
-    try line.appendSlice(alloc, spec.prodid);
+    try line.appendSlice("PRODID:");
+    try line.appendSlice(spec.prodid);
     try appendFoldedProp(alloc, &out, line.items);
 
     line.clearRetainingCapacity();
-    try line.appendSlice(alloc, "METHOD:");
-    try line.appendSlice(alloc, spec.method.toString());
+    try line.appendSlice("METHOD:");
+    try line.appendSlice(spec.method.toString());
     try appendFoldedProp(alloc, &out, line.items);
 
     try out.appendSlice(alloc, "BEGIN:VEVENT\r\n");
 
     line.clearRetainingCapacity();
-    try line.appendSlice(alloc, "UID:");
-    try line.appendSlice(alloc, spec.uid);
+    try line.appendSlice("UID:");
+    try line.appendSlice(spec.uid);
     try appendFoldedProp(alloc, &out, line.items);
 
     line.clearRetainingCapacity();
-    try line.appendSlice(alloc, "DTSTAMP:");
-    try line.appendSlice(alloc, spec.dtstamp);
+    try line.appendSlice("DTSTAMP:");
+    try line.appendSlice(spec.dtstamp);
     try appendFoldedProp(alloc, &out, line.items);
 
     line.clearRetainingCapacity();
-    try line.appendSlice(alloc, "DTSTART:");
-    try line.appendSlice(alloc, spec.dtstart);
+    try line.appendSlice("DTSTART:");
+    try line.appendSlice(spec.dtstart);
     try appendFoldedProp(alloc, &out, line.items);
 
     line.clearRetainingCapacity();
-    try line.appendSlice(alloc, "DTEND:");
-    try line.appendSlice(alloc, spec.dtend);
+    try line.appendSlice("DTEND:");
+    try line.appendSlice(spec.dtend);
     try appendFoldedProp(alloc, &out, line.items);
 
     const esc_sum = try escapeIcalText(alloc, spec.summary);
-    defer alloc.free(esc_sum);
+    defer { unsafe { alloc.free(esc_sum); } }
     line.clearRetainingCapacity();
-    try line.appendSlice(alloc, "SUMMARY:");
-    try line.appendSlice(alloc, esc_sum);
+    try line.appendSlice("SUMMARY:");
+    try line.appendSlice(esc_sum);
     try appendFoldedProp(alloc, &out, line.items);
 
     if (desc := spec.description) {
         const esc_desc = try escapeIcalText(alloc, desc);
-        defer alloc.free(esc_desc);
+        defer { unsafe { alloc.free(esc_desc); } }
         line.clearRetainingCapacity();
-        try line.appendSlice(alloc, "DESCRIPTION:");
-        try line.appendSlice(alloc, esc_desc);
+        try line.appendSlice("DESCRIPTION:");
+        try line.appendSlice(esc_desc);
         try appendFoldedProp(alloc, &out, line.items);
     }
 
     if (loc := spec.location) {
         const esc_loc = try escapeIcalText(alloc, loc);
-        defer alloc.free(esc_loc);
+        defer { unsafe { alloc.free(esc_loc); } }
         line.clearRetainingCapacity();
-        try line.appendSlice(alloc, "LOCATION:");
-        try line.appendSlice(alloc, esc_loc);
+        try line.appendSlice("LOCATION:");
+        try line.appendSlice(esc_loc);
         try appendFoldedProp(alloc, &out, line.items);
     }
 
     if (org_email := spec.organizer_email) {
         line.clearRetainingCapacity();
-        try line.appendSlice(alloc, "ORGANIZER");
+        try line.appendSlice("ORGANIZER");
         if (oname := spec.organizer_name) {
-            try line.appendSlice(alloc, ";CN=\"");
-            try line.appendSlice(alloc, oname);
-            try line.append(alloc, '"');
+            try line.appendSlice(";CN=\"");
+            try line.appendSlice(oname);
+            try line.appendByte('"');
         }
-        try line.appendSlice(alloc, ":mailto:");
-        try line.appendSlice(alloc, org_email);
+        try line.appendSlice(":mailto:");
+        try line.appendSlice(org_email);
         try appendFoldedProp(alloc, &out, line.items);
     }
 
     for (att of spec.attendees) {
         line.clearRetainingCapacity();
-        try line.appendSlice(alloc, "ATTENDEE;ROLE=");
-        try line.appendSlice(alloc, att.role);
-        if (att.rsvp) try line.appendSlice(alloc, ";RSVP=TRUE");
+        try line.appendSlice("ATTENDEE;ROLE=");
+        try line.appendSlice(att.role);
+        if (att.rsvp) try line.appendSlice(";RSVP=TRUE");
         if (att.name.len > 0) {
-            try line.appendSlice(alloc, ";CN=\"");
-            try line.appendSlice(alloc, att.name);
-            try line.append(alloc, '"');
+            try line.appendSlice(";CN=\"");
+            try line.appendSlice(att.name);
+            try line.appendByte('"');
         }
-        try line.appendSlice(alloc, ":mailto:");
-        try line.appendSlice(alloc, att.email);
+        try line.appendSlice(":mailto:");
+        try line.appendSlice(att.email);
         try appendFoldedProp(alloc, &out, line.items);
     }
 

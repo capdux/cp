@@ -369,8 +369,8 @@ pub struct DeflateDecoder {
         }
         if (len > 0) {
             const count: usize = @as(usize, len);
-            let tmp = _.alloc.alloc(u8, count) catch return FlateError.outOfMemory();
-            defer _.alloc.free(tmp);
+            let tmp = unsafe { _.alloc.alloc(u8, count) } catch return FlateError.outOfMemory();
+            defer { unsafe { _.alloc.free(tmp); } }
             const r_err = _.bit_reader.asInnerMut().readExact(tmp);
             if (r_err.isErr()) return r_err;
             _.lz77_decoder.extendFromSlice(tmp);

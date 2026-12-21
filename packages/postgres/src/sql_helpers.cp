@@ -2,6 +2,8 @@
 // Advanced SQL builders (UPSERT, RETURNING, ORDER BY, cursors), batch pipelining, and query diagnostics.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { PgValue } from "./types.cp";
 import { SqlBuilder, ColumnValue, BuiltQuery, escapeIdentifier } from "./build.cp";
 import { WireWriter } from "./protocol.cp";
@@ -69,42 +71,41 @@ pub fn buildOrderLimitClause(
     limit: u64?,
     offset: u64?,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (orderBy.len > 0) {
-        try out.appendSlice(alloc, "ORDER BY ");
+        try out.appendSlice("ORDER BY ");
         let i: usize = 0;
         while (i < orderBy.len) {
-            if (i > 0) try out.appendSlice(alloc, ", ");
+            if (i > 0) try out.appendSlice(", ");
             const esc = try escapeIdentifier(alloc, orderBy[i].column);
-            defer alloc.free(esc);
-            try out.appendSlice(alloc, esc);
-            try out.appendSlice(alloc, if (orderBy[i].dir == SortDir.Desc) " DESC" else " ASC");
-            if (orderBy[i].nullsLast) try out.appendSlice(alloc, " NULLS LAST");
+            defer { unsafe { alloc.free(esc); } }
+            try out.appendSlice(esc);
+            try out.appendSlice(if (orderBy[i].dir == SortDir.Desc) " DESC" else " ASC");
+            if (orderBy[i].nullsLast) try out.appendSlice(" NULLS LAST");
             i += 1;
         }
     }
 
     if (lim := limit) {
-        if (out.items.len > 0) try out.append(alloc, ' ');
+        if (out.items.len > 0) try out.appendByte(' ');
         const s = try std.fmt.allocPrint(alloc, "LIMIT {d}", .{ lim });
-        defer alloc.free(s);
-        try out.appendSlice(alloc, s);
+        defer { unsafe { alloc.free(s); } }
+        try out.appendSlice(s);
     }
     if (off := offset) {
-        if (out.items.len > 0) try out.append(alloc, ' ');
+        if (out.items.len > 0) try out.appendByte(' ');
         const s = try std.fmt.allocPrint(alloc, "OFFSET {d}", .{ off });
-        defer alloc.free(s);
-        try out.appendSlice(alloc, s);
+        defer { unsafe { alloc.free(s); } }
+        try out.appendSlice(s);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Server-side cursor helper (`DECLARE` / `FETCH` / `CLOSE`).
 pub fn buildDeclareCursorSql(alloc: std.mem.Allocator, cursorName: string, querySql: string, hold: bool): []u8! {
     const esc = try escapeIdentifier(alloc, cursorName);
-    defer alloc.free(esc);
+    defer { unsafe { alloc.free(esc); } }
     if (hold) {
         return std.fmt.allocPrint(alloc, "DECLARE {s} CURSOR WITH HOLD FOR {s}", .{ esc, querySql });
     }
@@ -113,13 +114,13 @@ pub fn buildDeclareCursorSql(alloc: std.mem.Allocator, cursorName: string, query
 
 pub fn buildFetchCursorSql(alloc: std.mem.Allocator, cursorName: string, batchSize: u32): []u8! {
     const esc = try escapeIdentifier(alloc, cursorName);
-    defer alloc.free(esc);
+    defer { unsafe { alloc.free(esc); } }
     return std.fmt.allocPrint(alloc, "FETCH {d} FROM {s}", .{ batchSize, esc });
 }
 
 pub fn buildCloseCursorSql(alloc: std.mem.Allocator, cursorName: string): []u8! {
     const esc = try escapeIdentifier(alloc, cursorName);
-    defer alloc.free(esc);
+    defer { unsafe { alloc.free(esc); } }
     return std.fmt.allocPrint(alloc, "CLOSE {s}", .{ esc });
 }
 
@@ -147,9 +148,8 @@ pub struct QueryBatchPipeline {
 
     pub fn addPrepared(*_, alloc: std.mem.Allocator, stmtName: string, sql: string, paramOids: []const u32): void! {
         try _.writer.writeParse(alloc, stmtName, sql, paramOids);
-        let emptyFmts: std.ArrayListUnmanaged(u16) = .empty;
+        let emptyFmts = ManagedVec<u16>.init(alloc);
         let emptyParams: std.ArrayListUnmanaged(([]const u8)?) = .empty;
-        defer emptyFmts.deinit(alloc);
         defer emptyParams.deinit(alloc);
         try _.writer.writeBind(alloc, "", stmtName, emptyFmts.items, emptyParams.items, emptyFmts.items);
         try _.writer.writeExecute(alloc, "", 0);

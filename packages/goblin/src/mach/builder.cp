@@ -1,3 +1,4 @@
+import { OwnedBytes, ManagedVec } from "cap:col";
 // goblin/src/mach/builder.cp — Mach-O 32/64 & Universal Fat Binary In-Memory Builders
 
 import { GoblinError } from "../error.cp";
@@ -87,8 +88,7 @@ pub struct MachOBuilder {
 
     /// Serializes the configured Mach-O image into a newly allocated byte buffer.
     pub fn build(allocator: std.mem.Allocator): ![]u8 {
-        let cmds = std.ArrayListUnmanaged(u8).empty;
-        defer cmds.deinit(allocator);
+        let cmds = OwnedBytes.init(allocator);
         let ncmds: u32 = 0;
 
         // 1. Segment commands
@@ -107,7 +107,7 @@ pub struct MachOBuilder {
                 try pwriteU64(raw[0..SIZEOF_SEGMENT_COMMAND_64], 48, seg.filesize, _.endian);
                 try pwriteU32(raw[0..SIZEOF_SEGMENT_COMMAND_64], 56, seg.maxprot, _.endian);
                 try pwriteU32(raw[0..SIZEOF_SEGMENT_COMMAND_64], 60, seg.initprot, _.endian);
-                cmds.appendSlice(allocator, raw[0..SIZEOF_SEGMENT_COMMAND_64]) catch return GoblinError.OutOfMemory;
+                cmds.appendSlice(raw[0..SIZEOF_SEGMENT_COMMAND_64]) catch return GoblinError.OutOfMemory;
             } else {
                 let raw: [SIZEOF_SEGMENT_COMMAND_32]u8 = [0; SIZEOF_SEGMENT_COMMAND_32];
                 try pwriteU32(raw[0..SIZEOF_SEGMENT_COMMAND_32], 0, LC_SEGMENT, _.endian);
@@ -120,7 +120,7 @@ pub struct MachOBuilder {
                 try pwriteU32(raw[0..SIZEOF_SEGMENT_COMMAND_32], 36, @truncate(seg.filesize), _.endian);
                 try pwriteU32(raw[0..SIZEOF_SEGMENT_COMMAND_32], 40, seg.maxprot, _.endian);
                 try pwriteU32(raw[0..SIZEOF_SEGMENT_COMMAND_32], 44, seg.initprot, _.endian);
-                cmds.appendSlice(allocator, raw[0..SIZEOF_SEGMENT_COMMAND_32]) catch return GoblinError.OutOfMemory;
+                cmds.appendSlice(raw[0..SIZEOF_SEGMENT_COMMAND_32]) catch return GoblinError.OutOfMemory;
             }
             ncmds += 1;
             si += 1;
@@ -132,8 +132,8 @@ pub struct MachOBuilder {
             const path = _.dylibs.items[di];
             const raw_len = 24 + path.len + 1;
             const padded = (raw_len + 7) & ~@as(usize, 7);
-            const buf = allocator.alloc(u8, padded) catch return GoblinError.OutOfMemory;
-            defer allocator.free(buf);
+            const buf = unsafe { allocator.alloc(u8, padded) } catch return GoblinError.OutOfMemory;
+            defer { unsafe { allocator.free(buf); } }
             @memset(buf, 0);
             try pwriteU32(buf, 0, LC_LOAD_DYLIB, _.endian);
             try pwriteU32(buf, 4, @intCast(padded), _.endian);
@@ -142,7 +142,7 @@ pub struct MachOBuilder {
             try pwriteU32(buf, 16, 0x0001_0000, _.endian);
             try pwriteU32(buf, 20, 0x0001_0000, _.endian);
             @memcpy(buf[24 .. 24 + path.len], path);
-            cmds.appendSlice(allocator, buf) catch return GoblinError.OutOfMemory;
+            cmds.appendSlice(buf) catch return GoblinError.OutOfMemory;
             ncmds += 1;
             di += 1;
         }
@@ -153,7 +153,7 @@ pub struct MachOBuilder {
             try pwriteU32(raw[0..24], 0, LC_UUID, _.endian);
             try pwriteU32(raw[0..24], 4, 24, _.endian);
             @memcpy(raw[8..24], u[0..16]);
-            cmds.appendSlice(allocator, raw[0..24]) catch return GoblinError.OutOfMemory;
+            cmds.appendSlice(raw[0..24]) catch return GoblinError.OutOfMemory;
             ncmds += 1;
         }
 
@@ -164,13 +164,13 @@ pub struct MachOBuilder {
             try pwriteU32(raw[0..24], 4, 24, _.endian);
             try pwriteU64(raw[0..24], 8, ep, _.endian);
             try pwriteU64(raw[0..24], 16, 0, _.endian);
-            cmds.appendSlice(allocator, raw[0..24]) catch return GoblinError.OutOfMemory;
+            cmds.appendSlice(raw[0..24]) catch return GoblinError.OutOfMemory;
             ncmds += 1;
         }
 
         const hdr_sz = if (_.is_64) SIZEOF_HEADER_64 else SIZEOF_HEADER_32;
         const total = hdr_sz + cmds.items.len;
-        const out = allocator.alloc(u8, total) catch return GoblinError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, total) } catch return GoblinError.OutOfMemory;
         @memset(out, 0);
 
         const hdr = MachHeader{
@@ -199,17 +199,16 @@ pub struct FatSliceSpec {
 pub fn buildFatMachO(allocator: std.mem.Allocator, slices: []const FatSliceSpec): ![]u8 {
     const hdr_total = SIZEOF_FAT_HEADER + slices.len * SIZEOF_FAT_ARCH_32;
     let cur = (hdr_total + 15) & ~@as(usize, 15);
-    let offsets = std.ArrayListUnmanaged(usize).empty;
-    defer offsets.deinit(allocator);
+    let offsets = ManagedVec<usize>.init(allocator);
 
     let i: usize = 0;
     while (i < slices.len) {
-        offsets.append(allocator, cur) catch return GoblinError.OutOfMemory;
+        offsets.push(cur) catch return GoblinError.OutOfMemory;
         cur += (slices[i].data.len + 15) & ~@as(usize, 15);
         i += 1;
     }
 
-    const out = allocator.alloc(u8, cur) catch return GoblinError.OutOfMemory;
+    const out = unsafe { allocator.alloc(u8, cur) } catch return GoblinError.OutOfMemory;
     @memset(out, 0);
 
     * = try pwriteFatHeader(out, 0, FatHeader{

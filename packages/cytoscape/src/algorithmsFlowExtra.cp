@@ -2,6 +2,8 @@
 // Hungarian (Kuhn-Munkres) Maximum-Weight Bipartite Assignment O(N^3),
 // Edge-Disjoint Path Count, and Gomory-Hu Cut Tree
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { edmondsKarpMaxFlow } from "./algorithmsFlowMatch.cp";
@@ -16,30 +18,30 @@ pub struct AssignmentResult {
     pub totalCost: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.rowToCol.len > 0) allocator.free(_.rowToCol);
+        if (_.rowToCol.len > 0) unsafe { allocator.free(_.rowToCol); }
     }
 }
 
 /// Solve the N x N linear assignment problem minimizing `sum_i costMatrix[i * n + rowToCol[i]]`.
 pub fn hungarianMinCost(allocator: std.mem.Allocator, costMatrix: []const f64, n: usize): !AssignmentResult {
-    let rowToCol = try allocator.alloc(usize, n);
-    errdefer allocator.free(rowToCol);
+    let rowToCol = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(rowToCol); } }
     @memset(rowToCol, NO_ELEM);
     if (n == 0) return AssignmentResult{ rowToCol: rowToCol, totalCost: 0.0 };
 
     // 1-based potentials and matching arrays (Jonker-Volgenant / Kuhn-Munkres standard O(N^3))
-    let u = try allocator.alloc(f64, n + 1);
-    defer allocator.free(u);
-    let v = try allocator.alloc(f64, n + 1);
-    defer allocator.free(v);
-    let p = try allocator.alloc(usize, n + 1);
-    defer allocator.free(p);
-    let way = try allocator.alloc(usize, n + 1);
-    defer allocator.free(way);
-    let minv = try allocator.alloc(f64, n + 1);
-    defer allocator.free(minv);
-    let used = try allocator.alloc(bool, n + 1);
-    defer allocator.free(used);
+    let u = try unsafe { allocator.alloc(f64, n + 1) };
+    defer { unsafe { allocator.free(u); } }
+    let v = try unsafe { allocator.alloc(f64, n + 1) };
+    defer { unsafe { allocator.free(v); } }
+    let p = try unsafe { allocator.alloc(usize, n + 1) };
+    defer { unsafe { allocator.free(p); } }
+    let way = try unsafe { allocator.alloc(usize, n + 1) };
+    defer { unsafe { allocator.free(way); } }
+    let minv = try unsafe { allocator.alloc(f64, n + 1) };
+    defer { unsafe { allocator.free(minv); } }
+    let used = try unsafe { allocator.alloc(bool, n + 1) };
+    defer { unsafe { allocator.free(used); } }
 
     @memset(u, 0.0);
     @memset(v, 0.0);
@@ -115,8 +117,8 @@ pub fn hungarianMinCost(allocator: std.mem.Allocator, costMatrix: []const f64, n
 
 /// Solve maximum-weight N x N assignment by negating weights and running `hungarianMinCost`.
 pub fn hungarianMaxWeight(allocator: std.mem.Allocator, weightMatrix: []const f64, n: usize): !AssignmentResult {
-    let neg = try allocator.alloc(f64, n * n);
-    defer allocator.free(neg);
+    let neg = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(neg); } }
     let i: usize = 0;
     while (i < n * n) {
         neg[i] = -weightMatrix[i];
@@ -167,19 +169,18 @@ pub fn buildGomoryHuTree(
     let tree = GomoryHuTree.init();
     errdefer tree.deinit(allocator);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
     if (n < 2) return tree;
 
-    let parent = try allocator.alloc(usize, n);
-    defer allocator.free(parent);
+    let parent = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(parent); } }
     @memset(parent, 0);
 
     let i: usize = 1;

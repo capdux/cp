@@ -2,6 +2,8 @@
 // Ported from `naga-31.0.1/src/proc/namer.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Handle } from "./arena.cp";
 import { KeywordSet, CaseInsensitiveKeywordSet } from "./keywords.cp";
 import { Type, TypeInner, ImageClass } from "./ir_types.cp";
@@ -103,14 +105,14 @@ pub struct NameMap {
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.entries.deinit(allocator);
     }
 
     fn clear(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.entries.clearRetainingCapacity();
     }
@@ -118,7 +120,7 @@ pub struct NameMap {
     fn put(*_, allocator: std.mem.Allocator, key: NameKey, name: []u8): void! {
         for (*e of _.entries.items) {
             if (e.key.eql(key)) {
-                allocator.free(e.name);
+                unsafe { allocator.free(e.name); }
                 e.name = name;
                 return;
             }
@@ -166,7 +168,7 @@ pub struct Namer {
 
     fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.unique.items) {
-            allocator.free(e.base);
+            unsafe { allocator.free(e.base); }
         }
         _.unique.deinit(allocator);
         _.keywords.deinit(allocator);
@@ -186,7 +188,7 @@ pub struct Namer {
         output: *NameMap,
     ): void! {
         for (e of _.unique.items) {
-            allocator.free(e.base);
+            unsafe { allocator.free(e.base); }
         }
         _.unique.clearRetainingCapacity();
         output.clear(allocator);
@@ -289,7 +291,7 @@ pub struct Namer {
                         for (k of keys) {
                             const base_s = gv.name ?? "global";
                             const raw = try std.fmt.allocPrint(allocator, "{s}{s}", [base_s, k.suffix()]);
-                            defer allocator.free(raw);
+                            defer { unsafe { allocator.free(raw); } }
                             const unique_name = try _.call(allocator, raw);
                             try output.put(
                                 allocator,
@@ -329,7 +331,7 @@ pub struct Namer {
     /// keywords, reserved prefixes, or previously issued names.
     fn call(*_, allocator: std.mem.Allocator, label: string): ([]u8)! {
         const base = try _.sanitize(allocator, label);
-        defer allocator.free(base);
+        defer { unsafe { allocator.free(base); } }
 
         // Check if `base` already exists in `unique`
         for (*entry of _.unique.items) {
@@ -340,13 +342,13 @@ pub struct Namer {
         }
 
         const needs_suffix = _.isReserved(base) || base.len == 0;
-        const base_copy = try allocator.dupe(u8, base);
+        const base_copy = try unsafe { allocator.dupe(u8, base) };
         if (needs_suffix) {
             try _.unique.append(allocator, CounterEntry{ base: base_copy, count: 1 });
             return try std.fmt.allocPrint(allocator, "{s}_1", [base]);
         }
         try _.unique.append(allocator, CounterEntry{ base: base_copy, count: 0 });
-        return try allocator.dupe(u8, base);
+        return try unsafe { allocator.dupe(u8, base) };
     }
 
     fn callOr(*_, allocator: std.mem.Allocator, label: string?, fallback: string): ([]u8)! {
@@ -389,8 +391,7 @@ pub struct Namer {
             end -= 1;
         }
 
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let i: usize = start;
         while (i < end) {
@@ -399,13 +400,13 @@ pub struct Namer {
             const prev_underscore = out.items.len > 0 && out.items[out.items.len - 1] == '_';
             if (c == '_') {
                 if (!prev_underscore) {
-                    try out.append(allocator, '_');
+                    try out.appendByte('_');
                 }
             } else if (std.ascii.isAlphanumeric(c)) {
-                try out.append(allocator, c);
+                try out.appendByte(c);
             } else {
                 if (out.items.len > 0 && !prev_underscore) {
-                    try out.append(allocator, '_');
+                    try out.appendByte('_');
                 }
             }
             i += 1;
@@ -417,8 +418,8 @@ pub struct Namer {
         }
         // Ensure non-empty and not starting with a digit
         if (out.items.len == 0 || std.ascii.isDigit(out.items[0])) {
-            try out.insert(allocator, 0, '_');
+            try out.insert(0, '_');
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

@@ -7,6 +7,8 @@ import { JsonSchema, JsonSchemaType, fixJson } from "./schema.cp";
 import { trimWhitespace, stripMarkdownCodeFence, eqlIgnoreCase } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // JSONPath Evaluator ($.a.b[0].c, wildcards [*])
 // ============================================================================
@@ -18,7 +20,7 @@ pub fn evaluateJsonPath(
 ): ![]JSONValue {
     let path = trimWhitespace(path_raw);
     if (path.len == 0 || strEq(path, "$")) {
-        let out = try allocator.alloc(JSONValue, 1);
+        let out = try unsafe { allocator.alloc(JSONValue, 1) };
         out[0] = root;
         return out;
     }
@@ -135,8 +137,7 @@ pub fn stripJsonComments(allocator: std.mem.Allocator, input: string): !string {
 }
 
 pub fn removeTrailingCommas(allocator: std.mem.Allocator, input: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let in_str: bool = false;
     let esc: bool = false;
     let i: usize = 0;
@@ -144,7 +145,7 @@ pub fn removeTrailingCommas(allocator: std.mem.Allocator, input: string): !strin
     while (i < input.len) {
         let c = input[i];
         if (in_str) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             if (esc) {
                 esc = false;
             } else if (c == '\\') {
@@ -157,7 +158,7 @@ pub fn removeTrailingCommas(allocator: std.mem.Allocator, input: string): !strin
         }
         if (c == '"') {
             in_str = true;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
@@ -171,10 +172,10 @@ pub fn removeTrailingCommas(allocator: std.mem.Allocator, input: string): !strin
                 continue;
             }
         }
-        try out.append(allocator, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn repairJsonMultiPass(allocator: std.mem.Allocator, raw: string): !JSONValue {
@@ -182,15 +183,15 @@ pub fn repairJsonMultiPass(allocator: std.mem.Allocator, raw: string): !JSONValu
     if (v := parseJson(allocator, s1) catch null) return v;
 
     let s2 = try stripJsonComments(allocator, s1);
-    defer allocator.free(s2);
+    defer { unsafe { allocator.free(s2); } }
     if (v := parseJson(allocator, s2) catch null) return v;
 
     let s3 = try removeTrailingCommas(allocator, s2);
-    defer allocator.free(s3);
+    defer { unsafe { allocator.free(s3); } }
     if (v := parseJson(allocator, s3) catch null) return v;
 
     let s4 = try fixJson(allocator, s3);
-    defer allocator.free(s4);
+    defer { unsafe { allocator.free(s4); } }
     return try parseJson(allocator, s4);
 }
 
@@ -232,7 +233,7 @@ pub fn coerceValueToSchema(allocator: std.mem.Allocator, schema: JsonSchema, val
         },
         .Object => {
             if (val.kind != .Object) return val;
-            let entries = try allocator.alloc(JSONEntry, val.obj_val.len);
+            let entries = try unsafe { allocator.alloc(JSONEntry, val.obj_val.len) };
             let i: usize = 0;
             while (i < val.obj_val.len) {
                 let e = val.obj_val[i];
@@ -251,7 +252,7 @@ pub fn coerceValueToSchema(allocator: std.mem.Allocator, schema: JsonSchema, val
         .Array => {
             if (val.kind != .Array) return val;
             if (item_s := schema.items) {
-                let items = try allocator.alloc(JSONValue, val.arr_val.len);
+                let items = try unsafe { allocator.alloc(JSONValue, val.arr_val.len) };
                 let i: usize = 0;
                 while (i < val.arr_val.len) {
                     items[i] = try coerceValueToSchema(allocator, item_s.*, val.arr_val[i]);

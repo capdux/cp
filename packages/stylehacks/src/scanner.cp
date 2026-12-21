@@ -1,5 +1,7 @@
 // CSS selector tokenizer and legacy browser hack scanner, ported from stylehacks (MIT).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isSpace, isAlnum, eqIgnoreCase } from "cap:ascii";
 
 pub enum SelectorHackKind {
@@ -95,8 +97,7 @@ fn isClosedString(val: []const u8): bool {
 }
 
 fn tokenizeSelector(allocator: std.mem.Allocator, src: []const u8): !(([]CssTok)?) {
-    let toks = std.ArrayList(CssTok).empty;
-    errdefer toks.deinit(allocator);
+    let toks = ManagedVec<CssTok>.init(allocator);
 
     let i: usize = 0;
     while (i < src.len) {
@@ -104,7 +105,7 @@ fn tokenizeSelector(allocator: std.mem.Allocator, src: []const u8): !(([]CssTok)
         if (isSpace(c)) {
             const st = i;
             while (i < src.len && isSpace(src[i])) : (i += 1) {}
-            try toks.append(allocator, CssTok{ kind: .whitespace, raw: src[st..i], start: st, end: i });
+            try toks.push(CssTok{ kind: .whitespace, raw: src[st..i], start: st, end: i });
             continue;
         }
         if (c == '/' && i + 1 < src.len && src[i + 1] == '*') {
@@ -119,10 +120,10 @@ fn tokenizeSelector(allocator: std.mem.Allocator, src: []const u8): !(([]CssTok)
                 }
             }
             if (!closed) {
-                toks.deinit(allocator);
+                toks.deinit();
                 return null;
             }
-            try toks.append(allocator, CssTok{ kind: .comment, raw: src[st..i], start: st, end: i });
+            try toks.push(CssTok{ kind: .comment, raw: src[st..i], start: st, end: i });
             continue;
         }
         if (c == '"' || c == '\'') {
@@ -142,49 +143,49 @@ fn tokenizeSelector(allocator: std.mem.Allocator, src: []const u8): !(([]CssTok)
             }
             const raw = src[st..i];
             if (!isClosedString(raw)) {
-                toks.deinit(allocator);
+                toks.deinit();
                 return null;
             }
-            try toks.append(allocator, CssTok{ kind: .string_tok, raw: raw, start: st, end: i });
+            try toks.push(CssTok{ kind: .string_tok, raw: raw, start: st, end: i });
             continue;
         }
         if (c == ',') {
-            try toks.append(allocator, CssTok{ kind: .comma, raw: src[i..(i + 1)], start: i, end: i + 1 });
+            try toks.push(CssTok{ kind: .comma, raw: src[i..(i + 1)], start: i, end: i + 1 });
             i += 1;
             continue;
         }
         if (c == ':') {
-            try toks.append(allocator, CssTok{ kind: .colon, raw: src[i..(i + 1)], start: i, end: i + 1 });
+            try toks.push(CssTok{ kind: .colon, raw: src[i..(i + 1)], start: i, end: i + 1 });
             i += 1;
             continue;
         }
         if (c == '(') {
-            try toks.append(allocator, CssTok{ kind: .open_paren, raw: src[i..(i + 1)], start: i, end: i + 1 });
+            try toks.push(CssTok{ kind: .open_paren, raw: src[i..(i + 1)], start: i, end: i + 1 });
             i += 1;
             continue;
         }
         if (c == ')') {
-            try toks.append(allocator, CssTok{ kind: .close_paren, raw: src[i..(i + 1)], start: i, end: i + 1 });
+            try toks.push(CssTok{ kind: .close_paren, raw: src[i..(i + 1)], start: i, end: i + 1 });
             i += 1;
             continue;
         }
         if (c == '[') {
-            try toks.append(allocator, CssTok{ kind: .open_square, raw: src[i..(i + 1)], start: i, end: i + 1 });
+            try toks.push(CssTok{ kind: .open_square, raw: src[i..(i + 1)], start: i, end: i + 1 });
             i += 1;
             continue;
         }
         if (c == ']') {
-            try toks.append(allocator, CssTok{ kind: .close_square, raw: src[i..(i + 1)], start: i, end: i + 1 });
+            try toks.push(CssTok{ kind: .close_square, raw: src[i..(i + 1)], start: i, end: i + 1 });
             i += 1;
             continue;
         }
         if (c == '{') {
-            try toks.append(allocator, CssTok{ kind: .open_curly, raw: src[i..(i + 1)], start: i, end: i + 1 });
+            try toks.push(CssTok{ kind: .open_curly, raw: src[i..(i + 1)], start: i, end: i + 1 });
             i += 1;
             continue;
         }
         if (c == '}') {
-            try toks.append(allocator, CssTok{ kind: .close_curly, raw: src[i..(i + 1)], start: i, end: i + 1 });
+            try toks.push(CssTok{ kind: .close_curly, raw: src[i..(i + 1)], start: i, end: i + 1 });
             i += 1;
             continue;
         }
@@ -193,13 +194,13 @@ fn tokenizeSelector(allocator: std.mem.Allocator, src: []const u8): !(([]CssTok)
             while (i < src.len && isIdentChar(src[i])) : (i += 1) {}
             if (i < src.len && src[i] == '(') {
                 i += 1;
-                try toks.append(allocator, CssTok{ kind: .function_tok, raw: src[st..i], start: st, end: i });
+                try toks.push(CssTok{ kind: .function_tok, raw: src[st..i], start: st, end: i });
             } else {
-                try toks.append(allocator, CssTok{ kind: .ident, raw: src[st..i], start: st, end: i });
+                try toks.push(CssTok{ kind: .ident, raw: src[st..i], start: st, end: i });
             }
             continue;
         }
-        try toks.append(allocator, CssTok{ kind: .delim, raw: src[i..(i + 1)], start: i, end: i + 1 });
+        try toks.push(CssTok{ kind: .delim, raw: src[i..(i + 1)], start: i, end: i + 1 });
         i += 1;
     }
 
@@ -313,10 +314,9 @@ pub fn scanSelectorHacks(allocator: std.mem.Allocator, source: []const u8): !Sel
     const maybe_toks = try tokenizeSelector(allocator, source);
     if (maybe_toks == null) return scan;
     const all_toks = maybe_toks.?;
-    defer allocator.free(all_toks);
+    defer { unsafe { allocator.free(all_toks); } }
 
-    let stack = std.ArrayList(CssTokKind).empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<CssTokKind>.init(allocator);
 
     let seg_start_tok: usize = 0;
     let seg_start_byte: usize = 0;
@@ -324,7 +324,7 @@ pub fn scanSelectorHacks(allocator: std.mem.Allocator, source: []const u8): !Sel
     for (i of 0..all_toks.len) {
         const tok = all_toks[i];
         if (exp := expectedClosing(tok.kind)) {
-            try stack.append(allocator, exp);
+            try stack.push(exp);
         } else if (isClosingKind(tok.kind)) {
             if (stack.items.len == 0 || stack.items[stack.items.len - 1] != tok.kind) {
                 scan.star_html.clearRetainingCapacity();
@@ -368,5 +368,5 @@ pub fn findSelectorHacks(allocator: std.mem.Allocator, source: []const u8, kind:
     let scan = try scanSelectorHacks(allocator, source);
     defer scan.deinit();
     const items = scan.get(kind);
-    return allocator.dupe([]const u8, items);
+    return unsafe { allocator.dupe([]const u8, items) };
 }

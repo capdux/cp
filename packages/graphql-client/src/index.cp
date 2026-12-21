@@ -2,6 +2,8 @@
 // Typed GraphQL request/response wire types: `QueryBody`, `Location`, `PathFragment`, `Error`, `Response`, and JSON codec.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import * as json from "cap:json";
 
 pub const GraphQLError = error{
@@ -72,7 +74,7 @@ pub struct PathFragment {
 
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
-            .Key => allocator.dupe(u8, _.key),
+            .Key => unsafe { allocator.dupe(u8, _.key) },
             .Index => std.fmt.allocPrint(allocator, "{d}", .{_.index}),
         };
     }
@@ -132,25 +134,24 @@ pub struct Error {
     /// Format the error path using `/` as a separator like JSON Pointer, or `"<query>"` if absent.
     pub fn formatPath(allocator: std.mem.Allocator): ![]u8 {
         if (fragments := _.path) {
-            let out: std.ArrayListUnmanaged(u8) = .empty;
-            errdefer out.deinit(allocator);
+            let out = OwnedBytes.init(allocator);
             let i: usize = 0;
             while (i < fragments.len) {
-                if (i > 0) try out.append(allocator, '/');
+                if (i > 0) try out.appendByte('/');
                 const seg = try fragments[i].format(allocator);
-                defer allocator.free(seg);
-                try out.appendSlice(allocator, seg);
+                defer { unsafe { allocator.free(seg); } }
+                try out.appendSlice(seg);
                 i += 1;
             }
-            return out.toOwnedSlice(allocator);
+            return out.toOwnedSlice();
         }
-        return allocator.dupe(u8, "<query>");
+        return unsafe { allocator.dupe(u8, "<query>") };
     }
 
     /// Format as `<path>:<line>:<column>: <message>` matching upstream `Display for Error`.
     pub fn display(allocator: std.mem.Allocator): ![]u8 {
         const p = try _.formatPath(allocator);
-        defer allocator.free(p);
+        defer { unsafe { allocator.free(p); } }
         const loc = _.firstLocation();
         return std.fmt.allocPrint(allocator, "{s}:{d}:{d}: {s}", .{ p, loc.line, loc.column, _.message });
     }
@@ -316,7 +317,7 @@ pub struct HttpGraphQLRequest {
     pub body_json: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.body_json);
+        unsafe { allocator.free(_.body_json); }
         _.body_json = "";
     }
 }
@@ -349,7 +350,7 @@ pub fn errorToJson(allocator: std.mem.Allocator, err_val: Error): ![]u8 {
         while (i < locs.len) {
             if (i > 0) try out.append(allocator, ',');
             const loc_s = try std.fmt.allocPrint(allocator, "{{\"line\":{d},\"column\":{d}}}", .{ locs[i].line, locs[i].column });
-            defer allocator.free(loc_s);
+            defer { unsafe { allocator.free(loc_s); } }
             try out.appendSlice(allocator, loc_s);
             i += 1;
         }
@@ -364,7 +365,7 @@ pub fn errorToJson(allocator: std.mem.Allocator, err_val: Error): ![]u8 {
                 .Key => try appendJsonString(allocator, &out, path[i].key),
                 .Index => {
                     const idx_s = try std.fmt.allocPrint(allocator, "{d}", .{path[i].index});
-                    defer allocator.free(idx_s);
+                    defer { unsafe { allocator.free(idx_s); } }
                     try out.appendSlice(allocator, idx_s);
                 },
             }
@@ -410,7 +411,7 @@ fn appendJsonString(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u
             else => {
                 if (ch < 0x20) {
                     const esc = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{ch});
-                    defer allocator.free(esc);
+                    defer { unsafe { allocator.free(esc); } }
                     try out.appendSlice(allocator, esc);
                 } else {
                     try out.append(allocator, ch);

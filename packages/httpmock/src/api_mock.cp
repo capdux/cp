@@ -16,7 +16,7 @@ pub struct MockVerificationResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (msg := _.failure_message) {
-            alloc.free(msg);
+            unsafe { alloc.free(msg); }
             _.failure_message = null;
         }
     }

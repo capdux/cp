@@ -86,7 +86,7 @@ pub struct DnskeyRecord {
             flags: flags,
             protocol: 3,
             algorithm: alg,
-            public_key: alloc.dupe(u8, pub_key)?,
+            public_key: unsafe { alloc.dupe(u8, pub_key) }?,
         };
     }
 
@@ -95,12 +95,12 @@ pub struct DnskeyRecord {
             flags: _.flags,
             protocol: _.protocol,
             algorithm: _.algorithm,
-            public_key: alloc.dupe(u8, _.public_key)?,
+            public_key: unsafe { alloc.dupe(u8, _.public_key) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.public_key.len > 0) { alloc.free(_.public_key); _.public_key = []; }
+        if (_.public_key.len > 0) { unsafe { alloc.free(_.public_key); } _.public_key = []; }
     }
 
     pub fn isZoneKey(): bool { return (_.flags & 0x0100) != 0; }
@@ -151,7 +151,7 @@ pub struct DsRecord {
             key_tag: key_tag,
             algorithm: alg,
             digest_type: dt,
-            digest: alloc.dupe(u8, digest)?,
+            digest: unsafe { alloc.dupe(u8, digest) }?,
         };
     }
 
@@ -160,7 +160,7 @@ pub struct DsRecord {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.digest.len > 0) { alloc.free(_.digest); _.digest = []; }
+        if (_.digest.len > 0) { unsafe { alloc.free(_.digest); } _.digest = []; }
     }
 
     pub fn matchesKey(key: *const DnskeyRecord): bool {
@@ -192,8 +192,8 @@ pub struct RrsigRecord {
         signer_name: []const u8,
         sig: []const u8,
     ): RrsigRecord! {
-        const sn = alloc.dupe(u8, signer_name)?;
-        errdefer alloc.free(sn);
+        const sn = unsafe { alloc.dupe(u8, signer_name) }?;
+        errdefer { unsafe { alloc.free(sn); } }
         return RrsigRecord{
             type_covered: type_covered,
             algorithm: alg,
@@ -203,13 +203,13 @@ pub struct RrsigRecord {
             sig_inception: inception,
             key_tag: key_tag,
             signer_name: sn,
-            signature: alloc.dupe(u8, sig)?,
+            signature: unsafe { alloc.dupe(u8, sig) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.signer_name.len > 0) alloc.free(_.signer_name);
-        if (_.signature.len > 0) alloc.free(_.signature);
+        if (_.signer_name.len > 0) unsafe { alloc.free(_.signer_name); }
+        if (_.signature.len > 0) unsafe { alloc.free(_.signature); }
     }
 
     /// Check RFC 1982 serial-number time validity (`inception <= now <= expiration`).
@@ -257,7 +257,7 @@ pub struct TypeBitMap {
                 has_any = true;
             }
         }
-        if (!has_any) return alloc.dupe(u8, "");
+        if (!has_any) return unsafe { alloc.dupe(u8, "") };
         const bitmap_len = max_byte + 1;
         let out: std.ArrayList(u8) = std.ArrayList(u8).empty;
         errdefer out.deinit(alloc);

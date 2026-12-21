@@ -59,7 +59,7 @@ pub struct DirKvStore {
     /// Store `value` under `key` atomically.
     pub fn put(*_, key: []const u8, value: []const u8): void! {
         const fname = try _.keyToFileNameAlloc(key);
-        defer _.allocator.free(fname);
+        defer { unsafe { _.allocator.free(fname); } }
         try atomicWriteFile(_.allocator, _.dir, fname, value);
         _.stats.puts += 1;
     }
@@ -67,7 +67,7 @@ pub struct DirKvStore {
     /// Fetch the value for `key`, returning null if absent.
     pub fn getAlloc(*_, allocator: std.mem.Allocator, key: []const u8): ([]u8)?! {
         const fname = try _.keyToFileNameAlloc(key);
-        defer _.allocator.free(fname);
+        defer { unsafe { _.allocator.free(fname); } }
         const bytes = _.dir.read(fname) catch |e| {
             if (e == CapIoError.NotFound) {
                 _.stats.misses += 1;
@@ -79,21 +79,21 @@ pub struct DirKvStore {
         if (allocator.ptr == _.allocator.ptr) {
             return bytes;
         }
-        defer _.allocator.free(bytes);
-        return try allocator.dupe(u8, bytes);
+        defer { unsafe { _.allocator.free(bytes); } }
+        return try unsafe { allocator.dupe(u8, bytes) };
     }
 
     /// Return true if `key` exists in this store.
     pub fn contains(key: []const u8): bool {
         const fname = _.keyToFileNameAlloc(key) catch return false;
-        defer _.allocator.free(fname);
+        defer { unsafe { _.allocator.free(fname); } }
         return _.dir.isFile(fname);
     }
 
     /// Delete `key`; returns true if it existed and was removed.
     pub fn delete(*_, key: []const u8): bool! {
         const fname = try _.keyToFileNameAlloc(key);
-        defer _.allocator.free(fname);
+        defer { unsafe { _.allocator.free(fname); } }
         _.dir.removeFile(fname) catch |e| {
             if (e == CapIoError.NotFound) {
                 return false;
@@ -116,7 +116,7 @@ pub struct DirKvStore {
             const name = ent.fileName();
             if (ent.fileType().isFile() && std.mem.endsWith(u8, name, _.suffix) && name.len > _.suffix.len) {
                 const key_slice = name[0..name.len - _.suffix.len];
-                try keys.append(allocator, try allocator.dupe(u8, key_slice));
+                try keys.append(allocator, try unsafe { allocator.dupe(u8, key_slice) });
             }
         }
         return keys;
@@ -126,7 +126,7 @@ pub struct DirKvStore {
     pub fn keyDigest64(*_, key: []const u8): u64?! {
         const val_opt = try _.getAlloc(_.allocator, key);
         if (val := val_opt) {
-            defer _.allocator.free(val);
+            defer { unsafe { _.allocator.free(val); } }
             return fnv1a64(val);
         }
         return null;

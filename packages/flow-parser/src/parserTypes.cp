@@ -1,5 +1,7 @@
 // flow-parser/src/parserTypes.cp — Flow Type Annotation Recursive-Descent Parser
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     AstNode,
     LiteralKind,
@@ -55,11 +57,11 @@ fn parseUnionType(p: *ParserState): anyerror!*AstNode {
     * = p.eatPunct("|");
     const first = try parseIntersectionType(p);
     if (!p.isPunct("|")) return first;
-    let types = std.ArrayListUnmanaged(*AstNode).empty;
-    try types.append(p.alloc, first);
+    let types = ManagedVec<*AstNode>.init(p.alloc);
+    try types.push(first);
     while (p.eatPunct("|")) {
         const nextT = try parseIntersectionType(p);
-        try types.append(p.alloc, nextT);
+        try types.push(nextT);
     }
     const node = try AstNode.createWithLoc(p.alloc, .UnionTypeAnnotation, p.finishLoc(startLoc), p.finishRange(startRng));
     try node.setChildList(p.alloc, "types", types.items);
@@ -72,11 +74,11 @@ fn parseIntersectionType(p: *ParserState): anyerror!*AstNode {
     * = p.eatPunct("&");
     const first = try parsePrefixType(p);
     if (!p.isPunct("&")) return first;
-    let types = std.ArrayListUnmanaged(*AstNode).empty;
-    try types.append(p.alloc, first);
+    let types = ManagedVec<*AstNode>.init(p.alloc);
+    try types.push(first);
     while (p.eatPunct("&")) {
         const nextT = try parsePrefixType(p);
-        try types.append(p.alloc, nextT);
+        try types.push(nextT);
     }
     const node = try AstNode.createWithLoc(p.alloc, .IntersectionTypeAnnotation, p.finishLoc(startLoc), p.finishRange(startRng));
     try node.setChildList(p.alloc, "types", types.items);
@@ -416,7 +418,7 @@ fn parseFunctionOrHookType(p: *ParserState, startLoc: @TypeOf(p.startLoc()), sta
         typeParams = try parseTypeParameterDeclaration(p);
     }
     try p.expectPunct("(");
-    let params = std.ArrayListUnmanaged(*AstNode).empty;
+    let params = ManagedVec<*AstNode>.init(p.alloc);
     let restParam: (*AstNode)? = null;
     let thisParam: (*AstNode)? = null;
 
@@ -438,7 +440,7 @@ fn parseFunctionOrHookType(p: *ParserState, startLoc: @TypeOf(p.startLoc()), sta
             thisParam = tp;
         } else {
             const fp = try parseFunctionTypeParam(p);
-            try params.append(p.alloc, fp);
+            try params.push(fp);
         }
         if (!p.eatPunct(",")) break;
     }
@@ -484,7 +486,7 @@ fn parseComponentTypeAnnotation(p: *ParserState, startLoc: @TypeOf(p.startLoc())
         typeParams = try parseTypeParameterDeclaration(p);
     }
     try p.expectPunct("(");
-    let params = std.ArrayListUnmanaged(*AstNode).empty;
+    let params = ManagedVec<*AstNode>.init(p.alloc);
     let restParam: (*AstNode)? = null;
 
     while (!p.isEof() && !p.isPunct(")")) {
@@ -508,7 +510,7 @@ fn parseComponentTypeAnnotation(p: *ParserState, startLoc: @TypeOf(p.startLoc())
             * = p.eatPunct(",");
             break;
         }
-        try params.append(p.alloc, param);
+        try params.push(param);
         if (!p.eatPunct(",")) break;
     }
     try p.expectPunct(")");
@@ -527,7 +529,7 @@ fn parseComponentTypeAnnotation(p: *ParserState, startLoc: @TypeOf(p.startLoc())
 }
 
 fn parseInterfaceTypeAnnotation(p: *ParserState, startLoc: @TypeOf(p.startLoc()), startRng: @TypeOf(p.startRange())): anyerror!*AstNode {
-    let extendsList = std.ArrayListUnmanaged(*AstNode).empty;
+    let extendsList = ManagedVec<*AstNode>.init(p.alloc);
     if (p.eatKeyword("extends")) {
         while (!p.isEof() && !p.isPunct("{")) {
             const eStart = p.startLoc();
@@ -540,7 +542,7 @@ fn parseInterfaceTypeAnnotation(p: *ParserState, startLoc: @TypeOf(p.startLoc())
             const ext = try AstNode.createWithLoc(p.alloc, .InterfaceExtends, p.finishLoc(eStart), p.finishRange(eRng));
             try ext.setChild(p.alloc, "id", id);
             try ext.setChild(p.alloc, "typeArguments", typeArgs);
-            try extendsList.append(p.alloc, ext);
+            try extendsList.push(ext);
             if (!p.eatPunct(",")) break;
         }
     }
@@ -559,10 +561,10 @@ pub fn parseObjectTypeAnnotation(p: *ParserState): anyerror!*AstNode {
         try p.expectPunct("{");
     }
 
-    let properties = std.ArrayListUnmanaged(*AstNode).empty;
-    let indexers = std.ArrayListUnmanaged(*AstNode).empty;
-    let callProperties = std.ArrayListUnmanaged(*AstNode).empty;
-    let internalSlots = std.ArrayListUnmanaged(*AstNode).empty;
+    let properties = ManagedVec<*AstNode>.init(p.alloc);
+    let indexers = ManagedVec<*AstNode>.init(p.alloc);
+    let callProperties = ManagedVec<*AstNode>.init(p.alloc);
+    let internalSlots = ManagedVec<*AstNode>.init(p.alloc);
     let inexact = false;
 
     while (!p.isEof()) {
@@ -581,7 +583,7 @@ pub fn parseObjectTypeAnnotation(p: *ParserState): anyerror!*AstNode {
             const arg = try parseType(p);
             const sp = try AstNode.createWithLoc(p.alloc, .ObjectTypeSpreadProperty, p.finishLoc(spStart), p.finishRange(spRng));
             try sp.setChild(p.alloc, "argument", arg);
-            try properties.append(p.alloc, sp);
+            try properties.push(sp);
             * = p.eatPunct(",");
             * = p.eatPunct(";");
             continue;
@@ -623,7 +625,7 @@ pub fn parseObjectTypeAnnotation(p: *ParserState): anyerror!*AstNode {
             try slot.setChild(p.alloc, "value", val);
             slot.setFlag(FLAG_OPTIONAL, optional);
             slot.setFlag(FLAG_STATIC, isStatic);
-            try internalSlots.append(p.alloc, slot);
+            try internalSlots.push(slot);
             * = p.eatPunct(",");
             * = p.eatPunct(";");
             continue;
@@ -653,7 +655,7 @@ pub fn parseObjectTypeAnnotation(p: *ParserState): anyerror!*AstNode {
                 try mapped.setChild(p.alloc, "propType", propType);
                 try mapped.setChild(p.alloc, "variance", variance);
                 mapped.setFlag(FLAG_OPTIONAL, optional);
-                try properties.append(p.alloc, mapped);
+                try properties.push(mapped);
                 * = p.eatPunct(",");
                 * = p.eatPunct(";");
                 continue;
@@ -672,7 +674,7 @@ pub fn parseObjectTypeAnnotation(p: *ParserState): anyerror!*AstNode {
             try idx.setChild(p.alloc, "value", valType);
             try idx.setChild(p.alloc, "variance", variance);
             idx.setFlag(FLAG_STATIC, isStatic);
-            try indexers.append(p.alloc, idx);
+            try indexers.push(idx);
             * = p.eatPunct(",");
             * = p.eatPunct(";");
             continue;
@@ -684,7 +686,7 @@ pub fn parseObjectTypeAnnotation(p: *ParserState): anyerror!*AstNode {
             const cp = try AstNode.createWithLoc(p.alloc, .ObjectTypeCallProperty, p.finishLoc(propStart), p.finishRange(propRng));
             try cp.setChild(p.alloc, "value", fnType);
             cp.setFlag(FLAG_STATIC, isStatic);
-            try callProperties.append(p.alloc, cp);
+            try callProperties.push(cp);
             * = p.eatPunct(",");
             * = p.eatPunct(";");
             continue;
@@ -721,7 +723,7 @@ pub fn parseObjectTypeAnnotation(p: *ParserState): anyerror!*AstNode {
         try prop.setChild(p.alloc, "key", key);
         try prop.setChild(p.alloc, "value", valNode);
         try prop.setChild(p.alloc, "variance", variance);
-        try properties.append(p.alloc, prop);
+        try properties.push(prop);
 
         if (!p.eatPunct(",")) {
             * = p.eatPunct(";");
@@ -750,7 +752,7 @@ fn parseObjectMethodType(p: *ParserState, startLoc: @TypeOf(p.startLoc()), start
         typeParams = try parseTypeParameterDeclaration(p);
     }
     try p.expectPunct("(");
-    let params = std.ArrayListUnmanaged(*AstNode).empty;
+    let params = ManagedVec<*AstNode>.init(p.alloc);
     let restParam: (*AstNode)? = null;
     while (!p.isEof() && !p.isPunct(")")) {
         if (p.eatPunct("...")) {
@@ -759,7 +761,7 @@ fn parseObjectMethodType(p: *ParserState, startLoc: @TypeOf(p.startLoc()), start
             break;
         }
         const fp = try parseFunctionTypeParam(p);
-        try params.append(p.alloc, fp);
+        try params.push(fp);
         if (!p.eatPunct(",")) break;
     }
     try p.expectPunct(")");
@@ -778,7 +780,7 @@ fn parseTupleTypeAnnotation(p: *ParserState): anyerror!*AstNode {
     const startLoc = p.startLoc();
     const startRng = p.startRange();
     try p.expectPunct("[");
-    let elements = std.ArrayListUnmanaged(*AstNode).empty;
+    let elements = ManagedVec<*AstNode>.init(p.alloc);
     while (!p.isEof() && !p.isPunct("]")) {
         const eStart = p.startLoc();
         const eRng = p.startRange();
@@ -792,7 +794,7 @@ fn parseTupleTypeAnnotation(p: *ParserState): anyerror!*AstNode {
             const spread = try AstNode.createWithLoc(p.alloc, .TupleTypeSpreadElement, p.finishLoc(eStart), p.finishRange(eRng));
             try spread.setChild(p.alloc, "label", label);
             try spread.setChild(p.alloc, "typeAnnotation", ta);
-            try elements.append(p.alloc, spread);
+            try elements.push(spread);
         } else if (p.isIdentOrKeyword() && (p.peekPunctAt(1, ":") || (p.peekPunctAt(1, "?") && p.peekPunctAt(2, ":")))) {
             const label = try p.parseIdentifierNode();
             const optional = p.eatPunct("?");
@@ -802,10 +804,10 @@ fn parseTupleTypeAnnotation(p: *ParserState): anyerror!*AstNode {
             try labeled.setChild(p.alloc, "label", label);
             try labeled.setChild(p.alloc, "elementType", elemType);
             labeled.setFlag(FLAG_OPTIONAL, optional);
-            try elements.append(p.alloc, labeled);
+            try elements.push(labeled);
         } else {
             const elemType = try parseType(p);
-            try elements.append(p.alloc, elemType);
+            try elements.push(elemType);
         }
         if (!p.eatPunct(",")) break;
     }
@@ -819,10 +821,10 @@ pub fn parseTypeParameterDeclaration(p: *ParserState): anyerror!*AstNode {
     const startLoc = p.startLoc();
     const startRng = p.startRange();
     try p.expectPunct("<");
-    let params = std.ArrayListUnmanaged(*AstNode).empty;
+    let params = ManagedVec<*AstNode>.init(p.alloc);
     while (!p.isEof() && !p.isPunct(">")) {
         const tp = try parseSingleTypeParameter(p);
-        try params.append(p.alloc, tp);
+        try params.push(tp);
         if (!p.eatPunct(",")) break;
     }
     try p.expectPunct(">");
@@ -862,10 +864,10 @@ pub fn parseTypeParameterInstantiation(p: *ParserState): anyerror!*AstNode {
     const startLoc = p.startLoc();
     const startRng = p.startRange();
     try p.expectPunct("<");
-    let params = std.ArrayListUnmanaged(*AstNode).empty;
+    let params = ManagedVec<*AstNode>.init(p.alloc);
     while (!p.isEof() && !p.isPunct(">")) {
         const t = try parseType(p);
-        try params.append(p.alloc, t);
+        try params.push(t);
         if (!p.eatPunct(",")) break;
     }
     try p.expectPunct(">");

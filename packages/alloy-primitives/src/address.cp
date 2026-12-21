@@ -147,7 +147,7 @@ pub struct Address {
 
     pub fn toChecksum(alloc: std.mem.Allocator, chain_id: u64?): ![]u8 {
         const cb = _.toChecksumBuffer(chain_id);
-        let out = alloc.alloc(u8, 42)?;
+        let out = unsafe { alloc.alloc(u8, 42) }?;
         @memcpy(out, &cb.buf);
         return out;
     }
@@ -315,7 +315,7 @@ pub struct Address {
 
     pub fn toJsonString(alloc: std.mem.Allocator): ![]u8 {
         const cb = _.toChecksumBuffer(null);
-        let out = alloc.alloc(u8, 44)?;
+        let out = unsafe { alloc.alloc(u8, 44) }?;
         out[0] = '"';
         @memcpy(out[1..43], &cb.buf);
         out[43] = '"';

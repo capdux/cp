@@ -194,7 +194,7 @@ export struct FontVec {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.owned_data);
+        unsafe { alloc.free(_.owned_data); }
     }
 
     /// Borrow the underlying font bytes.
@@ -255,7 +255,7 @@ export struct FontArc {
             .ok => |f| f,
             .err => |e| return FontArcResult { err: e },
         };
-        let box = alloc.create(FontArcInner) catch return FontArcResult { err: InvalidFont.OutOfMemory };
+        let box = unsafe { alloc.create(FontArcInner) } catch return FontArcResult { err: InvalidFont.OutOfMemory };
         box.* = FontArcInner {
             ref_count: std.atomic.Value(usize).init(1),
             owns_bytes: false,
@@ -271,7 +271,7 @@ export struct FontArc {
             .ok => |f| f,
             .err => |e| return FontArcResult { err: e },
         };
-        let box = alloc.create(FontArcInner) catch return FontArcResult { err: InvalidFont.OutOfMemory };
+        let box = unsafe { alloc.create(FontArcInner) } catch return FontArcResult { err: InvalidFont.OutOfMemory };
         box.* = FontArcInner {
             ref_count: std.atomic.Value(usize).init(1),
             owns_bytes: true,
@@ -291,8 +291,8 @@ export struct FontArc {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         const prev = _.inner.ref_count.fetchSub(1, .acq_rel);
         if (prev == 1) {
-            if (_.inner.owns_bytes) alloc.free(_.inner.owned_bytes);
-            alloc.destroy(_.inner);
+            if (_.inner.owns_bytes) unsafe { alloc.free(_.inner.owned_bytes); }
+            unsafe { alloc.destroy(_.inner); }
         }
     }
 

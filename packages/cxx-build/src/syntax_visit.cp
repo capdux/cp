@@ -3,6 +3,8 @@
 // 1:1 port of dtolnay/cxx syntax/{qualified,map,set,visit,report}.rs and bridge/error.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Diagnostic, Diagnostics, Namespace, Span } from "./syntax_atom.cp";
 import {
     ApiItem,
@@ -30,7 +32,7 @@ pub struct QualifiedName {
             if (i == trimmed.len || (i + 1 < trimmed.len && trimmed[i] == ':' && trimmed[i + 1] == ':')) {
                 const seg = std.mem.trim(u8, trimmed[start..i], " \t");
                 if (seg.len > 0) {
-                    try qn.segments.append(alloc, try alloc.dupe(u8, seg));
+                    try qn.segments.append(alloc, try unsafe { alloc.dupe(u8, seg) });
                 }
                 i += 2;
                 start = i;
@@ -42,7 +44,7 @@ pub struct QualifiedName {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.segments.items) alloc.free(s);
+        for (s of _.segments.items) unsafe { alloc.free(s); }
         _.segments.deinit(alloc);
     }
 
@@ -56,18 +58,17 @@ pub struct QualifiedName {
     }
 
     pub fn formatCppAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         if (_.leading_colon) {
-            try buf.appendSlice(alloc, "::");
+            try buf.appendSlice("::");
         }
         let i: usize = 0;
         while (i < _.segments.items.len) {
-            if (i > 0) try buf.appendSlice(alloc, "::");
-            try buf.appendSlice(alloc, _.segments.items[i]);
+            if (i > 0) try buf.appendSlice("::");
+            try buf.appendSlice(_.segments.items[i]);
             i += 1;
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -81,7 +82,7 @@ pub struct OrderedStringSet {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.items.items) alloc.free(s);
+        for (s of _.items.items) unsafe { alloc.free(s); }
         _.items.deinit(alloc);
     }
 
@@ -94,7 +95,7 @@ pub struct OrderedStringSet {
 
     pub fn insert(*_, alloc: std.mem.Allocator, val: []const u8): !bool {
         if (_.contains(val)) return false;
-        try _.items.append(alloc, try alloc.dupe(u8, val));
+        try _.items.append(alloc, try unsafe { alloc.dupe(u8, val) });
         return true;
     }
 
@@ -119,8 +120,8 @@ pub struct OrderedStringMap {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (e of _.entries.items) {
-            alloc.free(e.key);
-            alloc.free(e.val);
+            unsafe { alloc.free(e.key); }
+            unsafe { alloc.free(e.val); }
         }
         _.entries.deinit(alloc);
     }
@@ -136,15 +137,15 @@ pub struct OrderedStringMap {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].key, key)) {
-                alloc.free(_.entries.items[i].val);
-                _.entries.items[i].val = try alloc.dupe(u8, val);
+                unsafe { alloc.free(_.entries.items[i].val); }
+                _.entries.items[i].val = try unsafe { alloc.dupe(u8, val) };
                 return;
             }
             i += 1;
         }
         try _.entries.append(alloc, OrderedKV{
-            .key = try alloc.dupe(u8, key),
-            .val = try alloc.dupe(u8, val),
+            .key = try unsafe { alloc.dupe(u8, key) },
+            .val = try unsafe { alloc.dupe(u8, val) },
         });
     }
 
@@ -245,16 +246,15 @@ pub fn renderDiagnosticWithSourceAlloc(
     source: []const u8,
     diag: Diagnostic,
 ): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     const hdr = try std.fmt.allocPrint(
         alloc,
         "error[cxxbridge]: {s}\n  --> {s}:{d}:{d}\n",
         .{ diag.message, filename, diag.span.line, diag.span.col },
     );
-    defer alloc.free(hdr);
-    try buf.appendSlice(alloc, hdr);
+    defer { unsafe { alloc.free(hdr); } }
+    try buf.appendSlice(hdr);
 
     if (diag.span.line > 0) {
         let cur_line: usize = 1;
@@ -262,21 +262,21 @@ pub fn renderDiagnosticWithSourceAlloc(
         while (line_text := it.next()) {
             if (cur_line == diag.span.line) {
                 const body = try std.fmt.allocPrint(alloc, "   |\n{d: >3} | {s}\n   | ", .{ cur_line, line_text });
-                defer alloc.free(body);
-                try buf.appendSlice(alloc, body);
+                defer { unsafe { alloc.free(body); } }
+                try buf.appendSlice(body);
                 let pad: usize = 1;
                 while (pad < diag.span.col) {
-                    try buf.append(alloc, ' ');
+                    try buf.appendByte(' ');
                     pad += 1;
                 }
-                try buf.appendSlice(alloc, "^\n");
+                try buf.appendSlice("^\n");
                 break;
             }
             cur_line += 1;
         }
     }
 
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 pub fn renderAllDiagnosticsAlloc(
@@ -285,12 +285,11 @@ pub fn renderAllDiagnosticsAlloc(
     source: []const u8,
     diags: Diagnostics,
 ): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     for (d of diags.errors.items) {
         const rendered = try renderDiagnosticWithSourceAlloc(alloc, filename, source, d);
-        defer alloc.free(rendered);
-        try buf.appendSlice(alloc, rendered);
+        defer { unsafe { alloc.free(rendered); } }
+        try buf.appendSlice(rendered);
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }

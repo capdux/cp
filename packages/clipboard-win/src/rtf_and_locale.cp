@@ -1,5 +1,7 @@
 // clipboard_win::rtf_and_locale — Rich Text Format (CF_RTF) codec and Windows LCID/CodePage mapping
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ClipboardError } from "./types.cp";
 
 /// Common Windows Locale Identifiers (LCID) used in `CF_LOCALE`.
@@ -83,7 +85,7 @@ pub fn encodeRtfPlainText(allocator: std.mem.Allocator, text: []const u8): ![]u8
         } else if (cp <= 0xFFFF) {
             const signed_cp: i32 = if (cp > 32767) @as(i32, @intCast(cp)) - 65536 else @intCast(cp);
             const esc = try std.fmt.allocPrint(allocator, "\\u{d}?", .{signed_cp});
-            defer allocator.free(esc);
+            defer { unsafe { allocator.free(esc); } }
             try out.appendSlice(allocator, esc);
         } else {
             // Surrogate pair for supplementary Unicode code points
@@ -91,7 +93,7 @@ pub fn encodeRtfPlainText(allocator: std.mem.Allocator, text: []const u8): ![]u8
             const hi: i32 = @as(i32, @intCast(0xD800 + (adj >> 10))) - 65536;
             const lo: i32 = @as(i32, @intCast(0xDC00 + (adj & 0x3FF))) - 65536;
             const esc = try std.fmt.allocPrint(allocator, "\\u{d}?\\u{d}?", .{ hi, lo });
-            defer allocator.free(esc);
+            defer { unsafe { allocator.free(esc); } }
             try out.appendSlice(allocator, esc);
         }
     }
@@ -102,8 +104,7 @@ pub fn encodeRtfPlainText(allocator: std.mem.Allocator, text: []const u8): ![]u8
 /// Extract readable plain text from a simple RTF document by stripping control words and group braces.
 pub fn extractRtfPlainText(allocator: std.mem.Allocator, rtf: []const u8): ![]u8 {
     if (!isValidRtf(rtf)) return ClipboardError.InvalidData;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < rtf.len) {
@@ -113,7 +114,7 @@ pub fn extractRtfPlainText(allocator: std.mem.Allocator, rtf: []const u8): ![]u8
         } else if (c == '\\' and i + 1 < rtf.len) {
             const next = rtf[i + 1];
             if (next == '\\' or next == '{' or next == '}') {
-                try out.append(allocator, next);
+                try out.appendByte(next);
                 i += 2;
             } else if (std.ascii.isAlphabetic(next)) {
                 const start_w = i + 1;
@@ -127,18 +128,18 @@ pub fn extractRtfPlainText(allocator: std.mem.Allocator, rtf: []const u8): ![]u8
                 if (p < rtf.len and rtf[p] == ' ') p += 1;
 
                 if (std.mem.eql(u8, word, "par")) {
-                    try out.append(allocator, '\n');
+                    try out.appendByte('\n');
                 } else if (std.mem.eql(u8, word, "tab")) {
-                    try out.append(allocator, '\t');
+                    try out.appendByte('\t');
                 }
                 i = p;
             } else {
                 i += 2;
             }
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

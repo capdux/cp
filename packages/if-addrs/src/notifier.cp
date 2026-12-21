@@ -126,8 +126,8 @@ pub struct PosixIfChangeNotifier {
             return error.SetSockOptFailed;
         }
 
-        const buf = try alloc.alloc(u8, RECV_BUFFER_LEN);
-        defer alloc.free(buf);
+        const buf = try unsafe { alloc.alloc(u8, RECV_BUFFER_LEN) };
+        defer { unsafe { alloc.free(buf); } }
 
         const n_rc = std.os.linux.recvfrom(_.sock.fd, buf.ptr, buf.len, 0, null, null);
         const err = std.os.linux.errno(n_rc);

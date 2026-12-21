@@ -1,6 +1,8 @@
 // Aggregated static/dynamic/all collectors, selector engine, and CLI summary formatter.
 // Ported from systeminformation/lib/index.js and systeminformation/lib/cli.js.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     LIB_VERSION,
     SmallStr,
@@ -55,13 +57,13 @@ pub struct StaticData {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.graphics.deinit(allocator);
-        if (_.net.len > 0) allocator.free(_.net);
-        if (_.mem_layout.len > 0) allocator.free(_.mem_layout);
-        if (_.disk_layout.len > 0) allocator.free(_.disk_layout);
-        if (_.audio.len > 0) allocator.free(_.audio);
-        if (_.bluetooth.len > 0) allocator.free(_.bluetooth);
-        if (_.usb.len > 0) allocator.free(_.usb);
-        if (_.printer.len > 0) allocator.free(_.printer);
+        if (_.net.len > 0) unsafe { allocator.free(_.net); }
+        if (_.mem_layout.len > 0) unsafe { allocator.free(_.mem_layout); }
+        if (_.disk_layout.len > 0) unsafe { allocator.free(_.disk_layout); }
+        if (_.audio.len > 0) unsafe { allocator.free(_.audio); }
+        if (_.bluetooth.len > 0) unsafe { allocator.free(_.bluetooth); }
+        if (_.usb.len > 0) unsafe { allocator.free(_.usb); }
+        if (_.printer.len > 0) unsafe { allocator.free(_.printer); }
         _.net = &.{};
         _.mem_layout = &.{};
         _.disk_layout = &.{};
@@ -90,12 +92,12 @@ pub struct DynamicData {
     pub users: []UserData = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.fs_size.len > 0) allocator.free(_.fs_size);
-        if (_.network_stats.len > 0) allocator.free(_.network_stats);
-        if (_.network_connections.len > 0) allocator.free(_.network_connections);
+        if (_.fs_size.len > 0) unsafe { allocator.free(_.fs_size); }
+        if (_.network_stats.len > 0) unsafe { allocator.free(_.network_stats); }
+        if (_.network_connections.len > 0) unsafe { allocator.free(_.network_connections); }
         _.processes.deinit(allocator);
-        if (_.services.len > 0) allocator.free(_.services);
-        if (_.users.len > 0) allocator.free(_.users);
+        if (_.services.len > 0) unsafe { allocator.free(_.services); }
+        if (_.users.len > 0) unsafe { allocator.free(_.users); }
         _.fs_size = &.{};
         _.network_stats = &.{};
         _.network_connections = &.{};
@@ -160,7 +162,7 @@ pub fn getDynamicData(allocator: std.mem.Allocator, srv: []const u8, iface: []co
     data.network_stats = networkStats(allocator, iface)?;
     data.network_connections = networkConnections(allocator)?;
     data.processes = processes(allocator)?;
-    data.services = if (srv.len > 0) services(allocator, srv)? else allocator.alloc(ServicesData, 0)?;
+    data.services = if (srv.len > 0) services(allocator, srv)? else unsafe { allocator.alloc(ServicesData, 0) }?;
     data.users = users(allocator)?;
     return data;
 }
@@ -225,8 +227,7 @@ pub fn parseSelectorSpec(spec: []const u8): ValueSelector {
 
 /// Formats a concise multi-line human-readable system summary (matching `systeminformation` CLI).
 pub fn formatSystemSummary(allocator: std.mem.Allocator, s: StaticData, d: DynamicData): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let mem_tot_buf: [32]u8 = undefined;
     let mem_used_buf: [32]u8 = undefined;
@@ -235,25 +236,25 @@ pub fn formatSystemSummary(allocator: std.mem.Allocator, s: StaticData, d: Dynam
 
     let line_buf: [512]u8 = undefined;
     const l1 = std.fmt.bufPrint(&line_buf, "systeminformation v{s}\n", .{s.version}) catch "";
-    out.appendSlice(allocator, l1)?;
+    out.appendSlice(l1)?;
 
     const l2 = std.fmt.bufPrint(&line_buf, "OS: {s} {s} ({s}/{s}) kernel {s}\n", .{
         s.os.distro.slice(), s.os.release.slice(), s.os.platform.slice(), s.os.arch.slice(), s.os.kernel.slice(),
     }) catch "";
-    out.appendSlice(allocator, l2)?;
+    out.appendSlice(l2)?;
 
     const l3 = std.fmt.bufPrint(&line_buf, "CPU: {s} {s} ({d} cores / {d} physical @ {d:.2} GHz)\n", .{
         s.cpu.manufacturer.slice(), s.cpu.brand.slice(), s.cpu.cores, s.cpu.physical_cores, s.cpu.speed,
     }) catch "";
-    out.appendSlice(allocator, l3)?;
+    out.appendSlice(l3)?;
 
     const l4 = std.fmt.bufPrint(&line_buf, "Memory: {s} active / {s} total\n", .{ mem_used, mem_tot }) catch "";
-    out.appendSlice(allocator, l4)?;
+    out.appendSlice(l4)?;
 
     const l5 = std.fmt.bufPrint(&line_buf, "Processes: {d} total ({d} running, {d} sleeping)\n", .{
         d.processes.all, d.processes.running, d.processes.sleeping,
     }) catch "";
-    out.appendSlice(allocator, l5)?;
+    out.appendSlice(l5)?;
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

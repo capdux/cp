@@ -872,7 +872,7 @@ pub struct PgSchema {
             if (ti > 0) try sb.appendByte(allocator, ',');
             try sb.append(allocator, "\n    ");
             const qkey = try t.qualifiedKey(allocator);
-            defer allocator.free(qkey);
+            defer { unsafe { allocator.free(qkey); } }
             try sb.appendJsonString(allocator, qkey);
             try sb.append(allocator, ": {\n      \"name\": ");
             try sb.appendJsonString(allocator, t.name);
@@ -919,7 +919,7 @@ pub struct PgSchema {
             if (ei > 0) try sb.appendByte(allocator, ',');
             try sb.append(allocator, "\n    ");
             const ekey = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ en.schema, en.name });
-            defer allocator.free(ekey);
+            defer { unsafe { allocator.free(ekey); } }
             try sb.appendJsonString(allocator, ekey);
             try sb.append(allocator, ": { \"name\": ");
             try sb.appendJsonString(allocator, en.name);
@@ -958,7 +958,7 @@ pub struct PgSchema {
             if (qi > 0) try sb.appendByte(allocator, ',');
             try sb.append(allocator, "\n    ");
             const skey = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ seq.schema, seq.name });
-            defer allocator.free(skey);
+            defer { unsafe { allocator.free(skey); } }
             try sb.appendJsonString(allocator, skey);
             try sb.append(allocator, ": { \"name\": ");
             try sb.appendJsonString(allocator, seq.name);
@@ -1004,7 +1004,7 @@ pub struct PgSchema {
             if (vwi > 0) try sb.appendByte(allocator, ',');
             try sb.append(allocator, "\n    ");
             const vkey = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ v.schema, v.name });
-            defer allocator.free(vkey);
+            defer { unsafe { allocator.free(vkey); } }
             try sb.appendJsonString(allocator, vkey);
             try sb.append(allocator, ": { \"name\": ");
             try sb.appendJsonString(allocator, v.name);

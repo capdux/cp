@@ -218,13 +218,13 @@ pub struct JpegDecoder {
     pub fn deinit(*_) {
         for (i of 0..4) {
             if (_.components[i].pixels.len > 0) {
-                _.allocator.free(_.components[i].pixels);
+                unsafe { _.allocator.free(_.components[i].pixels); }
                 _.components[i].pixels = &.{};
             }
         }
-        for (c of _.comments.items) _.allocator.free(c);
+        for (c of _.comments.items) unsafe { _.allocator.free(c); }
         _.comments.deinit(_.allocator);
-        if (ex := _.exif_buffer) _.allocator.free(ex);
+        if (ex := _.exif_buffer) unsafe { _.allocator.free(ex); }
     }
 
     fn parseDQT(*_, seg: []const u8): !void {
@@ -338,7 +338,7 @@ pub struct JpegDecoder {
             _.components[i].blocks_per_line = bpl;
             _.components[i].blocks_per_col = bpc;
             const plane_size = bpl * 8 * bpc * 8;
-            _.components[i].pixels = try _.allocator.alloc(u8, plane_size);
+            _.components[i].pixels = try unsafe { _.allocator.alloc(u8, plane_size) };
             @memset(_.components[i].pixels, 128);
         }
     }
@@ -466,8 +466,8 @@ pub struct JpegDecoder {
         const w: usize = _.width;
         const h: usize = _.height;
         const bpp: usize = if (_.options.format_as_rgba) 4 else 3;
-        let out = try _.allocator.alloc(u8, w * h * bpp);
-        errdefer _.allocator.free(out);
+        let out = try unsafe { _.allocator.alloc(u8, w * h * bpp) };
+        errdefer { unsafe { _.allocator.free(out); } }
 
         const max_h: usize = _.max_h;
         const max_v: usize = _.max_v;
@@ -575,12 +575,12 @@ pub struct JpegDecoder {
                     _.restart_interval = try readU16BE(seg, 0);
                 }
             } else if (marker == MARKER_COM) {
-                const dup = try _.allocator.dupe(u8, seg);
+                const dup = try unsafe { _.allocator.dupe(u8, seg) };
                 try _.comments.append(_.allocator, dup);
             } else if (marker == MARKER_APP1) {
                 if (seg.len >= 6 and std.mem.startsWith(u8, seg, "Exif\x00\x00")) {
-                    if (old := _.exif_buffer) _.allocator.free(old);
-                    _.exif_buffer = try _.allocator.dupe(u8, seg);
+                    if (old := _.exif_buffer) unsafe { _.allocator.free(old); }
+                    _.exif_buffer = try unsafe { _.allocator.dupe(u8, seg) };
                 }
             } else if (marker == MARKER_APP14) {
                 if (seg.len >= 12 and std.mem.startsWith(u8, seg, "Adobe")) {

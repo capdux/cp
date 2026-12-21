@@ -30,7 +30,7 @@ pub fn getConfigDirectory(allocator: std.mem.Allocator, id: []const u8, global_c
         return try std.fs.path.join(allocator, &parts);
     }
     const file_name = try std.fmt.allocPrint(allocator, "{s}.json", .{id});
-    defer allocator.free(file_name);
+    defer { unsafe { allocator.free(file_name); } }
     const parts: [3][]const u8 = [base_dir, "configstore", file_name];
     return try std.fs.path.join(allocator, &parts);
 }
@@ -60,13 +60,13 @@ fn setDot(allocator: std.mem.Allocator, root: JsonValue, key: []const u8, value:
     let replaced = false;
     for (field of base.obj_val) {
         if (std.mem.eql(u8, field.key, head)) {
-            try out.append(allocator, JsonField{ key: try allocator.dupe(u8, head), value: new_child });
+            try out.append(allocator, JsonField{ key: try unsafe { allocator.dupe(u8, head) }, value: new_child });
             replaced = true;
         } else {
             try out.append(allocator, field);
         }
     }
-    if (!replaced) try out.append(allocator, JsonField{ key: try allocator.dupe(u8, head), value: new_child });
+    if (!replaced) try out.append(allocator, JsonField{ key: try unsafe { allocator.dupe(u8, head) }, value: new_child });
     return JsonValue{ tag: JsonTag.Object, obj_val: try out.toOwnedSlice(allocator) };
 }
 
@@ -97,7 +97,7 @@ pub struct Configstore {
 
     pub static fn init(allocator: std.mem.Allocator, id: []const u8, defaults: ([]const JsonField)?, options: ConfigstoreOptions): Configstore! {
         let resolved: []u8 = undefined;
-        if (p := options.config_path) { resolved = try allocator.dupe(u8, p); } else { resolved = try getConfigDirectory(allocator, id, options.global_config_path); }
+        if (p := options.config_path) { resolved = try unsafe { allocator.dupe(u8, p) }; } else { resolved = try getConfigDirectory(allocator, id, options.global_config_path); }
         let store = Configstore{ allocator: allocator, file_path: resolved, clear_invalid_config: options.clear_invalid_config, arena: std.heap.ArenaAllocator.init(allocator) };
         if (defs := defaults) {
             let merged = try store.all();
@@ -109,7 +109,7 @@ pub struct Configstore {
         return store;
     }
 
-    pub fn deinit(*_) { _.arena.deinit(); _.allocator.free(_.file_path); }
+    pub fn deinit(*_) { _.arena.deinit(); unsafe { _.allocator.free(_.file_path); } }
 
     pub fn path(): []const u8 { return _.file_path; }
 
@@ -131,7 +131,7 @@ pub struct Configstore {
         const dir = std.fs.path.dirname(_.file_path) ?? "";
         if (dir.len > 0 and !exists(dir)) mkdir(dir);
         const text = try JSON.stringifyPretty(_.allocator, val, 2);
-        defer _.allocator.free(text);
+        defer { unsafe { _.allocator.free(text); } }
         writeFileSync(_.file_path, text);
     }
 

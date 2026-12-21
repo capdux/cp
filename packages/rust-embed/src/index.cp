@@ -127,7 +127,7 @@ pub struct EmbedStore {
     }
 
     pub fn names(allocator: std.mem.Allocator): ![][]const u8 {
-        let out = try allocator.alloc([]const u8, _.entries.items.len);
+        let out = try unsafe { allocator.alloc([]const u8, _.entries.items.len) };
         let i: usize = 0;
         while (i < _.entries.items.len) {
             out[i] = _.entries.items[i].path;

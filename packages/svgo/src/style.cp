@@ -4,6 +4,8 @@
 // and plugins/cleanupListOfValues.js
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isSpace, isDigit, isHexDigit, eqIgnoreCase, toLowerByte } from "cap:ascii";
 import { XastDoc, NO_NODE, matches } from "./xast.cp";
 import { roundFloat, formatCompactFloat } from "./path_parser.cp";
@@ -52,11 +54,11 @@ pub struct CssRule {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.decls.items.len) : (i += 1) {
-            alloc.free(_.decls.items[i].name);
-            alloc.free(_.decls.items[i].value);
+            unsafe { alloc.free(_.decls.items[i].name); }
+            unsafe { alloc.free(_.decls.items[i].value); }
         }
         _.decls.deinit(alloc);
-        alloc.free(_.selector);
+        unsafe { alloc.free(_.selector); }
     }
 }
 
@@ -95,8 +97,8 @@ pub struct ComputedStyle {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.props.items.len) : (i += 1) {
-            alloc.free(_.props.items[i].name);
-            alloc.free(_.props.items[i].value);
+            unsafe { alloc.free(_.props.items[i].name); }
+            unsafe { alloc.free(_.props.items[i].value); }
         }
         _.props.deinit(alloc);
     }
@@ -115,11 +117,11 @@ pub struct ComputedStyle {
         let i: usize = 0;
         while (i < _.props.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.props.items[i].name, prop.name)) {
-                alloc.free(_.props.items[i].name);
-                alloc.free(_.props.items[i].value);
+                unsafe { alloc.free(_.props.items[i].name); }
+                unsafe { alloc.free(_.props.items[i].value); }
                 _.props.items[i] = ComputedProp{
-                    name: try alloc.dupe(u8, prop.name),
-                    value: try alloc.dupe(u8, prop.value),
+                    name: try unsafe { alloc.dupe(u8, prop.name) },
+                    value: try unsafe { alloc.dupe(u8, prop.value) },
                     inherited: prop.inherited,
                     dynamic: prop.dynamic,
                     important: prop.important,
@@ -129,8 +131,8 @@ pub struct ComputedStyle {
             }
         }
         try _.props.append(alloc, ComputedProp{
-            name: try alloc.dupe(u8, prop.name),
-            value: try alloc.dupe(u8, prop.value),
+            name: try unsafe { alloc.dupe(u8, prop.name) },
+            value: try unsafe { alloc.dupe(u8, prop.value) },
             inherited: prop.inherited,
             dynamic: prop.dynamic,
             important: prop.important,
@@ -148,7 +150,7 @@ fn trimAscii(s: []const u8): []const u8 {
 }
 
 fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         out[i] = toLowerByte(s[i]);
@@ -232,18 +234,17 @@ pub fn selectorHasDynamicPseudo(sel: []const u8): bool {
 
 /// Strips `/* ... */` CSS comments from a CSS string.
 pub fn stripCssComments(alloc: std.mem.Allocator, css: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     let in_q: u8 = 0;
     while (i < css.len) {
         const c = css[i];
         if (in_q != 0) {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             if (c == '\\' && i + 1 < css.len) {
                 i += 1;
-                try out.append(alloc, css[i]);
+                try out.appendByte(css[i]);
             } else if (c == in_q) {
                 in_q = 0;
             }
@@ -252,7 +253,7 @@ pub fn stripCssComments(alloc: std.mem.Allocator, css: []const u8): []u8! {
         }
         if (c == '"' || c == '\'') {
             in_q = c;
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
@@ -262,10 +263,10 @@ pub fn stripCssComments(alloc: std.mem.Allocator, css: []const u8): []u8! {
             if (i + 1 < css.len) i += 2;
             continue;
         }
-        try out.append(alloc, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Parses an inline CSS `style="..."` declaration list into `CssDecl` entries.
@@ -274,14 +275,14 @@ pub fn parseInlineStyle(alloc: std.mem.Allocator, style_str: []const u8): std.Ar
     errdefer {
         let k: usize = 0;
         while (k < decls.items.len) : (k += 1) {
-            alloc.free(decls.items[k].name);
-            alloc.free(decls.items[k].value);
+            unsafe { alloc.free(decls.items[k].name); }
+            unsafe { alloc.free(decls.items[k].value); }
         }
         decls.deinit(alloc);
     }
 
     const cleaned = try stripCssComments(alloc, style_str);
-    defer alloc.free(cleaned);
+    defer { unsafe { alloc.free(cleaned); } }
 
     let i: usize = 0;
     let start: usize = 0;
@@ -340,7 +341,7 @@ pub fn parseInlineStyle(alloc: std.mem.Allocator, style_str: []const u8): std.Ar
             }
 
             const name_lower = try toLowerAlloc(alloc, raw_name);
-            const val_copy = try alloc.dupe(u8, raw_val);
+            const val_copy = try unsafe { alloc.dupe(u8, raw_val) };
             try decls.append(alloc, CssDecl{
                 name: name_lower,
                 value: val_copy,
@@ -356,28 +357,27 @@ pub fn parseInlineStyle(alloc: std.mem.Allocator, style_str: []const u8): std.Ar
 pub fn freeCssDecls(alloc: std.mem.Allocator, decls: *std.ArrayListUnmanaged(CssDecl)) {
     let i: usize = 0;
     while (i < decls.items.len) : (i += 1) {
-        alloc.free(decls.items[i].name);
-        alloc.free(decls.items[i].value);
+        unsafe { alloc.free(decls.items[i].name); }
+        unsafe { alloc.free(decls.items[i].value); }
     }
     decls.deinit(alloc);
 }
 
 /// Stringifies `CssDecl` entries back into a compact inline `style` attribute value.
 pub fn stringifyInlineStyle(alloc: std.mem.Allocator, decls: []const CssDecl): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < decls.len) : (i += 1) {
-        if (i > 0) try out.append(alloc, ';');
-        try out.appendSlice(alloc, decls[i].name);
-        try out.append(alloc, ':');
-        try out.appendSlice(alloc, decls[i].value);
+        if (i > 0) try out.appendByte(';');
+        try out.appendSlice(decls[i].name);
+        try out.appendByte(':');
+        try out.appendSlice(decls[i].value);
         if (decls[i].important) {
-            try out.appendSlice(alloc, "!important");
+            try out.appendSlice("!important");
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Parses a CSS stylesheet string into `Stylesheet` rules.
@@ -386,7 +386,7 @@ pub fn parseStylesheet(alloc: std.mem.Allocator, css: []const u8): Stylesheet! {
     errdefer sheet.deinit(alloc);
 
     const cleaned = try stripCssComments(alloc, css);
-    defer alloc.free(cleaned);
+    defer { unsafe { alloc.free(cleaned); } }
 
     try parseRulesInto(alloc, cleaned, false, &sheet);
     return sheet;
@@ -501,7 +501,7 @@ fn parseRulesInto(alloc: std.mem.Allocator, css: []const u8, in_media: bool, she
                 let decls = try parseInlineStyle(alloc, decl_body);
                 const is_dyn = in_media || selectorHasDynamicPseudo(one_sel);
                 try sheet.rules.append(alloc, CssRule{
-                    selector: try alloc.dupe(u8, one_sel),
+                    selector: try unsafe { alloc.dupe(u8, one_sel) },
                     decls: decls,
                     dynamic: is_dyn,
                     in_media: in_media,
@@ -517,7 +517,7 @@ pub fn collectStylesheet(alloc: std.mem.Allocator, doc: *const XastDoc): Stylesh
     errdefer sheet.deinit(alloc);
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -528,10 +528,10 @@ pub fn collectStylesheet(alloc: std.mem.Allocator, doc: *const XastDoc): Stylesh
             if (t.len > 0 && !eqIgnoreCase(t, "text/css")) continue;
         }
         const css_text = try doc.getTextContent(alloc, nid);
-        defer alloc.free(css_text);
+        defer { unsafe { alloc.free(css_text); } }
 
         const cleaned = try stripCssComments(alloc, css_text);
-        defer alloc.free(cleaned);
+        defer { unsafe { alloc.free(cleaned); } }
         try parseRulesInto(alloc, cleaned, false, &sheet);
     }
     return sheet;
@@ -660,7 +660,7 @@ pub fn computeStyle(
 /// Minifies a CSS string by stripping comments, collapsing whitespace, and removing trailing semicolons.
 pub fn minifyCssString(alloc: std.mem.Allocator, css: []const u8): []u8! {
     const no_comments = try stripCssComments(alloc, css);
-    defer alloc.free(no_comments);
+    defer { unsafe { alloc.free(no_comments); } }
 
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
@@ -778,25 +778,25 @@ fn tryParseRgbToHex(val: []const u8, buf: *[7]u8): bool {
 /// Converts and minifies a single CSS/SVG color value according to `ConvertColorsParams`.
 pub fn convertColorValue(alloc: std.mem.Allocator, raw: []const u8, params: ConvertColorsParams): []u8! {
     const trimmed = trimAscii(raw);
-    if (trimmed.len == 0) return try alloc.dupe(u8, "");
+    if (trimmed.len == 0) return try unsafe { alloc.dupe(u8, "") };
     if (eqIgnoreCase(trimmed, "none") || eqIgnoreCase(trimmed, "currentColor") ||
         std.mem.startsWith(u8, trimmed, "url("))
     {
-        return try alloc.dupe(u8, trimmed);
+        return try unsafe { alloc.dupe(u8, trimmed) };
     }
 
     if (params.current_color) {
-        return try alloc.dupe(u8, "currentColor");
+        return try unsafe { alloc.dupe(u8, "currentColor") };
     }
 
-    let cur = try alloc.dupe(u8, trimmed);
-    errdefer alloc.free(cur);
+    let cur = try unsafe { alloc.dupe(u8, trimmed) };
+    errdefer { unsafe { alloc.free(cur); } }
 
     // 1. Named color -> hex
     if (params.names2hex) {
         if (hex := lookupColorNameToHex(cur)) {
-            alloc.free(cur);
-            cur = try alloc.dupe(u8, hex);
+            unsafe { alloc.free(cur); }
+            cur = try unsafe { alloc.dupe(u8, hex) };
         }
     }
 
@@ -804,8 +804,8 @@ pub fn convertColorValue(alloc: std.mem.Allocator, raw: []const u8, params: Conv
     if (params.rgb2hex) {
         let hex_buf: [7]u8 = undefined;
         if (tryParseRgbToHex(cur, &hex_buf)) {
-            alloc.free(cur);
-            cur = try alloc.dupe(u8, hex_buf[0..7]);
+            unsafe { alloc.free(cur); }
+            cur = try unsafe { alloc.dupe(u8, hex_buf[0..7]) };
         }
     }
 
@@ -824,8 +824,8 @@ pub fn convertColorValue(alloc: std.mem.Allocator, raw: []const u8, params: Conv
             toLowerByte(cur[5]) == toLowerByte(cur[6]))
         {
             let short_buf: [4]u8 = [ '#', cur[1], cur[3], cur[5] ];
-            alloc.free(cur);
-            cur = try alloc.dupe(u8, short_buf[0..4]);
+            unsafe { alloc.free(cur); }
+            cur = try unsafe { alloc.dupe(u8, short_buf[0..4]) };
         }
     }
 
@@ -833,8 +833,8 @@ pub fn convertColorValue(alloc: std.mem.Allocator, raw: []const u8, params: Conv
     if (params.shortname && cur.len > 0 && cur[0] == '#') {
         if (sname := lookupHexToShortColorName(cur)) {
             if (sname.len < cur.len) {
-                alloc.free(cur);
-                cur = try alloc.dupe(u8, sname);
+                unsafe { alloc.free(cur); }
+                cur = try unsafe { alloc.dupe(u8, sname) };
             }
         }
     }
@@ -873,7 +873,7 @@ fn unitToPxFactor(unit: []const u8): f64? {
 /// Cleans a single numeric SVG attribute value (e.g. `10.000px` -> `10`, `0.50` -> `.5`, `1in` -> `90`).
 pub fn cleanupNumericValue(alloc: std.mem.Allocator, raw: []const u8, params: CleanupNumericParams): []u8! {
     const t = trimAscii(raw);
-    if (t.len == 0) return try alloc.dupe(u8, "");
+    if (t.len == 0) return try unsafe { alloc.dupe(u8, "") };
 
     // Parse leading number
     let i: usize = 0;
@@ -884,7 +884,7 @@ pub fn cleanupNumericValue(alloc: std.mem.Allocator, raw: []const u8, params: Cl
         i += 1;
         while (i < t.len && isDigit(t[i])) : (i += 1) has_digit = true;
     }
-    if (!has_digit) return try alloc.dupe(u8, t);
+    if (!has_digit) return try unsafe { alloc.dupe(u8, t) };
 
     if (i < t.len && (t[i] == 'e' || t[i] == 'E')) {
         const es = i;
@@ -910,10 +910,10 @@ pub fn cleanupNumericValue(alloc: std.mem.Allocator, raw: []const u8, params: Cl
         {
             valid_unit = true;
         }
-        if (!valid_unit) return try alloc.dupe(u8, t);
+        if (!valid_unit) return try unsafe { alloc.dupe(u8, t) };
     }
 
-    let val = std.fmt.parseFloat(f64, num_part) catch return try alloc.dupe(u8, t);
+    let val = std.fmt.parseFloat(f64, num_part) catch return try unsafe { alloc.dupe(u8, t) };
 
     if (params.convert_to_px && unit_part.len > 0) {
         if (factor := unitToPxFactor(unit_part)) {
@@ -922,12 +922,12 @@ pub fn cleanupNumericValue(alloc: std.mem.Allocator, raw: []const u8, params: Cl
             if (conv_str.len <= t.len) {
                 return conv_str;
             }
-            alloc.free(conv_str);
+            unsafe { alloc.free(conv_str); }
         }
     }
 
     const num_str = try formatCompactFloat(alloc, val, params.float_precision, params.leading_zero);
-    defer alloc.free(num_str);
+    defer { unsafe { alloc.free(num_str); } }
 
     // Strip 'px' if default_px is enabled, or strip any unit if value is 0 (except '%')
     if (std.mem.eql(u8, unit_part, "px") && params.default_px) {
@@ -937,10 +937,10 @@ pub fn cleanupNumericValue(alloc: std.mem.Allocator, raw: []const u8, params: Cl
     }
 
     if (unit_part.len == 0) {
-        return try alloc.dupe(u8, num_str);
+        return try unsafe { alloc.dupe(u8, num_str) };
     }
 
-    let out = try alloc.alloc(u8, num_str.len + unit_part.len);
+    let out = try unsafe { alloc.alloc(u8, num_str.len + unit_part.len) };
     @memcpy(out[0..num_str.len], num_str);
     @memcpy(out[num_str.len..], unit_part);
     return out;
@@ -948,8 +948,7 @@ pub fn cleanupNumericValue(alloc: std.mem.Allocator, raw: []const u8, params: Cl
 
 /// Cleans a whitespace/comma-separated list of numeric SVG values (e.g. `viewBox`, `points`, `stroke-dasharray`).
 pub fn cleanupListOfValuesString(alloc: std.mem.Allocator, raw: []const u8, params: CleanupListParams): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const num_params = CleanupNumericParams{
         float_precision: params.float_precision,
@@ -967,13 +966,13 @@ pub fn cleanupListOfValuesString(alloc: std.mem.Allocator, raw: []const u8, para
         while (i < raw.len && !isSpace(raw[i]) && raw[i] != ',') : (i += 1) {}
         const tok = raw[start..i];
         const cleaned = try cleanupNumericValue(alloc, tok, num_params);
-        defer alloc.free(cleaned);
-        if (!first) try out.append(alloc, ' ');
-        try out.appendSlice(alloc, cleaned);
+        defer { unsafe { alloc.free(cleaned); } }
+        if (!first) try out.appendByte(' ');
+        try out.appendSlice(cleaned);
         first = false;
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -990,7 +989,7 @@ pub struct InlineStylesParams {
 /// Runs `minifyStyles` on `<style>` elements and `style="..."` attributes.
 pub fn runMinifyStyles(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1000,9 +999,9 @@ pub fn runMinifyStyles(alloc: std.mem.Allocator, doc: *XastDoc): void! {
 
         if (std.mem.eql(u8, node.name, "style")) {
             const css = try doc.getTextContent(alloc, nid);
-            defer alloc.free(css);
+            defer { unsafe { alloc.free(css); } }
             const minified = try minifyCssString(alloc, css);
-            defer alloc.free(minified);
+            defer { unsafe { alloc.free(minified); } }
             if (minified.len == 0) {
                 * = doc.removeNode(nid);
             } else {
@@ -1016,7 +1015,7 @@ pub fn runMinifyStyles(alloc: std.mem.Allocator, doc: *XastDoc): void! {
             let decls = try parseInlineStyle(alloc, style_val);
             defer freeCssDecls(alloc, &decls);
             const min_s = try stringifyInlineStyle(alloc, decls.items);
-            defer alloc.free(min_s);
+            defer { unsafe { alloc.free(min_s); } }
             if (min_s.len == 0) {
                 * = doc.removeAttr(nid, "style");
             } else {
@@ -1033,7 +1032,7 @@ pub fn runInlineStyles(alloc: std.mem.Allocator, doc: *XastDoc, params: InlineSt
     if (sheet.rules.items.len == 0) return;
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let inlined_any = false;
     let remaining_css: std.ArrayListUnmanaged(u8) = .empty;
@@ -1045,8 +1044,7 @@ pub fn runInlineStyles(alloc: std.mem.Allocator, doc: *XastDoc, params: InlineSt
         const can_inline = (!rule.in_media || params.use_mqs) &&
             (!selectorHasDynamicPseudo(rule.selector) || params.use_pseudos);
 
-        let matched_nodes: std.ArrayListUnmanaged(usize) = .empty;
-        defer matched_nodes.deinit(alloc);
+        let matched_nodes = ManagedVec<usize>.init(alloc);
 
         if (can_inline) {
             let ei: usize = 0;
@@ -1054,7 +1052,7 @@ pub fn runInlineStyles(alloc: std.mem.Allocator, doc: *XastDoc, params: InlineSt
                 const nid = elems[ei];
                 if (!doc.isAttached(nid)) continue;
                 if (matches(doc, nid, rule.selector)) {
-                    try matched_nodes.append(alloc, nid);
+                    try matched_nodes.push(nid);
                 }
             }
         }
@@ -1093,21 +1091,21 @@ pub fn runInlineStyles(alloc: std.mem.Allocator, doc: *XastDoc, params: InlineSt
                     }
                     if (fi := found_idx) {
                         if (rd.important && !existing_decls.items[fi].important) {
-                            alloc.free(existing_decls.items[fi].value);
-                            existing_decls.items[fi].value = try alloc.dupe(u8, rd.value);
+                            unsafe { alloc.free(existing_decls.items[fi].value); }
+                            existing_decls.items[fi].value = try unsafe { alloc.dupe(u8, rd.value) };
                             existing_decls.items[fi].important = true;
                         }
                     } else {
                         try existing_decls.append(alloc, CssDecl{
-                            name: try alloc.dupe(u8, rd.name),
-                            value: try alloc.dupe(u8, rd.value),
+                            name: try unsafe { alloc.dupe(u8, rd.name) },
+                            value: try unsafe { alloc.dupe(u8, rd.value) },
                             important: rd.important,
                         });
                     }
                 }
 
                 const merged_str = try stringifyInlineStyle(alloc, existing_decls.items);
-                defer alloc.free(merged_str);
+                defer { unsafe { alloc.free(merged_str); } }
                 try doc.setAttr(target_id, "style", merged_str);
             }
 
@@ -1145,7 +1143,7 @@ fn appendCssRule(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), rul
     try out.appendSlice(alloc, rule.selector);
     try out.append(alloc, '{');
     const body = try stringifyInlineStyle(alloc, rule.decls.items);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     try out.appendSlice(alloc, body);
     try out.append(alloc, '}');
 }
@@ -1153,7 +1151,7 @@ fn appendCssRule(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), rul
 /// Runs `convertStyleToAttrs` to move presentation properties from `style="..."` to XML attributes.
 pub fn runConvertStyleToAttrs(alloc: std.mem.Allocator, doc: *XastDoc, keep_important: bool): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1164,8 +1162,7 @@ pub fn runConvertStyleToAttrs(alloc: std.mem.Allocator, doc: *XastDoc, keep_impo
         let decls = try parseInlineStyle(alloc, style_val);
         defer freeCssDecls(alloc, &decls);
 
-        let kept: std.ArrayListUnmanaged(CssDecl) = .empty;
-        defer kept.deinit(alloc);
+        let kept = ManagedVec<CssDecl>.init(alloc);
 
         let di: usize = 0;
         while (di < decls.items.len) : (di += 1) {
@@ -1173,7 +1170,7 @@ pub fn runConvertStyleToAttrs(alloc: std.mem.Allocator, doc: *XastDoc, keep_impo
             if (isPresentationAttr(d.name) && !(keep_important && d.important)) {
                 try doc.setAttr(nid, d.name, d.value);
             } else {
-                try kept.append(alloc, d);
+                try kept.push(d);
             }
         }
 
@@ -1181,7 +1178,7 @@ pub fn runConvertStyleToAttrs(alloc: std.mem.Allocator, doc: *XastDoc, keep_impo
             * = doc.removeAttr(nid, "style");
         } else {
             const new_style = try stringifyInlineStyle(alloc, kept.items);
-            defer alloc.free(new_style);
+            defer { unsafe { alloc.free(new_style); } }
             try doc.setAttr(nid, "style", new_style);
         }
     }
@@ -1190,7 +1187,7 @@ pub fn runConvertStyleToAttrs(alloc: std.mem.Allocator, doc: *XastDoc, keep_impo
 /// Runs `convertColors` across all color attributes in `doc`.
 pub fn runConvertColors(alloc: std.mem.Allocator, doc: *XastDoc, params: ConvertColorsParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -1202,7 +1199,7 @@ pub fn runConvertColors(alloc: std.mem.Allocator, doc: *XastDoc, params: Convert
             const attr = doc.getNode(nid).attrs.items[ai];
             if (!isColorProp(attr.name)) continue;
             const converted = try convertColorValue(alloc, attr.value, params);
-            defer alloc.free(converted);
+            defer { unsafe { alloc.free(converted); } }
             if (!std.mem.eql(u8, converted, attr.value)) {
                 try doc.setAttr(nid, attr.name, converted);
             }

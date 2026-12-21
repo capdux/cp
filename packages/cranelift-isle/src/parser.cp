@@ -2,6 +2,8 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/parser.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Pos } from "./files.cp";
 import { IsleError, Span } from "./error.cp";
 import { Lexer, Token, TokenKind, PositionedToken } from "./lexer.cp";
@@ -260,7 +262,7 @@ pub struct Parser {
             if (lh.token.kind != kind) {
                 const p = lh.pos;
                 const msg = try std.fmt.allocPrint(alloc, "Unexpected token, expected {s}", .{expected_name});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 return _.fail(alloc, p, msg);
             }
             const pt = (try _.nextTok(alloc)).?;
@@ -286,7 +288,7 @@ pub struct Parser {
 
     fn expectSymbol(*_, alloc: std.mem.Allocator): ![]u8 {
         const tok = try _.expectKind(alloc, TokenKind.Symbol, "symbol");
-        return tok.sym orelse try alloc.dupe(u8, "");
+        return tok.sym orelse try unsafe { alloc.dupe(u8, "") };
     }
 
     fn expectInt(*_, alloc: std.mem.Allocator): !i128 {
@@ -335,7 +337,7 @@ pub struct Parser {
         try _.expectLParen(alloc);
         const p = _.pos();
         const kw = try _.expectSymbol(alloc);
-        defer alloc.free(kw);
+        defer { unsafe { alloc.free(kw); } }
 
         let def = Def {};
         if (std.mem.eql(u8, kw, "pragma")) {
@@ -368,7 +370,7 @@ pub struct Parser {
             def = Def { kind: DefKind.Converter, converter: try _.parseConverter(alloc) };
         } else {
             const msg = try std.fmt.allocPrint(alloc, "Unexpected identifier: {s}", .{kw});
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return _.fail(alloc, p, msg);
         }
 
@@ -384,7 +386,7 @@ pub struct Parser {
         const first = s[0];
         if (!isAlpha(first) and first != '_' and first != '$') {
             const msg = try std.fmt.allocPrint(alloc, "Identifier '{s}' does not start with letter or _ or $", .{s});
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return _.fail(alloc, p, msg);
         }
         let i: usize = 1;
@@ -392,7 +394,7 @@ pub struct Parser {
             const c = s[i];
             if (!isAlnum(c) and c != '_' and c != '.' and c != '$') {
                 const msg = try std.fmt.allocPrint(alloc, "Identifier '{s}' contains invalid character (not a-z, A-Z, 0-9, _, ., $)", .{s});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 return _.fail(alloc, p, msg);
             }
             i += 1;
@@ -403,7 +405,7 @@ pub struct Parser {
     fn parseIdent(*_, alloc: std.mem.Allocator): !Ident {
         const p = _.pos();
         const s = try _.expectSymbol(alloc);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return _.strToIdent(alloc, p, s);
     }
 
@@ -421,7 +423,7 @@ pub struct Parser {
         let ident = try _.parseIdent(alloc);
         defer ident.deinit(alloc);
         const msg = try std.fmt.allocPrint(alloc, "Unknown pragma '{s}'", .{ident.name});
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         return _.fail(alloc, ident.pos, msg);
     }
 
@@ -434,14 +436,14 @@ pub struct Parser {
         let is_nodebug = false;
         while (_.isSym()) {
             const sym = try _.expectSymbol(alloc);
-            defer alloc.free(sym);
+            defer { unsafe { alloc.free(sym); } }
             if (std.mem.eql(u8, sym, "extern")) {
                 is_extern = true;
             } else if (std.mem.eql(u8, sym, "nodebug")) {
                 is_nodebug = true;
             } else {
                 const msg = try std.fmt.allocPrint(alloc, "unknown type declaration modifier: {s}", .{sym});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 return _.fail(alloc, _.pos(), msg);
             }
         }
@@ -469,17 +471,17 @@ pub struct Parser {
                 pos: p,
             };
         } else if (try _.eatSymStr(alloc, "enum")) {
-            let variants = std.ArrayListUnmanaged(Variant).empty;
+            let variants = ManagedVec<Variant>.init(alloc);
             errdefer {
                 let i: usize = 0;
                 while (i < variants.items.len) {
                     variants.items[i].deinit(alloc);
                     i += 1;
                 }
-                variants.deinit(alloc);
+                variants.deinit();
             }
             while (!_.isRParen()) {
-                try variants.append(alloc, try _.parseTypeVariant(alloc));
+                try variants.push(try _.parseTypeVariant(alloc));
             }
             try _.expectRParen(alloc);
             return TypeValue {
@@ -535,17 +537,17 @@ pub struct Parser {
 
     fn parseStructFields(*_, alloc: std.mem.Allocator): !StructFields {
         const p = _.pos();
-        let fields = std.ArrayListUnmanaged(StructField).empty;
+        let fields = ManagedVec<StructField>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < fields.items.len) {
                 fields.items[i].deinit(alloc);
                 i += 1;
             }
-            fields.deinit(alloc);
+            fields.deinit();
         }
         while (!_.isRParen()) {
-            try fields.append(alloc, try _.parseStructField(alloc));
+            try fields.push(try _.parseStructField(alloc));
         }
         return StructFields { fields: fields, pos: p };
     }
@@ -563,20 +565,20 @@ pub struct Parser {
 
     fn parseTupleFields(*_, alloc: std.mem.Allocator): !TupleFields {
         const p = _.pos();
-        let fields = std.ArrayListUnmanaged(TupleField).empty;
+        let fields = ManagedVec<TupleField>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < fields.items.len) {
                 fields.items[i].deinit(alloc);
                 i += 1;
             }
-            fields.deinit(alloc);
+            fields.deinit();
         }
         while (!_.isRParen()) {
             const idx = fields.items.len;
             const fp = _.pos();
             const ty = try _.parseIdent(alloc);
-            try fields.append(alloc, TupleField { index: idx, ty: ty, pos: fp });
+            try fields.push(TupleField { index: idx, ty: ty, pos: fp });
         }
         return TupleFields { fields: fields, pos: p };
     }
@@ -592,17 +594,17 @@ pub struct Parser {
         errdefer term.deinit(alloc);
 
         try _.expectLParen(alloc);
-        let arg_tys = std.ArrayListUnmanaged(Ident).empty;
+        let arg_tys = ManagedVec<Ident>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < arg_tys.items.len) {
                 arg_tys.items[i].deinit(alloc);
                 i += 1;
             }
-            arg_tys.deinit(alloc);
+            arg_tys.deinit();
         }
         while (!_.isRParen()) {
-            try arg_tys.append(alloc, try _.parseIdent(alloc));
+            try arg_tys.push(try _.parseIdent(alloc));
         }
         try _.expectRParen(alloc);
 
@@ -628,17 +630,17 @@ pub struct Parser {
             kind: if (is_rule) AttrTargetKind.Rule else AttrTargetKind.Term,
             ident: name,
         };
-        let kinds = std.ArrayListUnmanaged(AttrKind).empty;
+        let kinds = ManagedVec<AttrKind>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < kinds.items.len) {
                 kinds.items[i].deinit(alloc);
                 i += 1;
             }
-            kinds.deinit(alloc);
+            kinds.deinit();
         }
         while (!_.isRParen()) {
-            try kinds.append(alloc, try _.parseAttrKind(alloc));
+            try kinds.push(try _.parseAttrKind(alloc));
         }
         return Attr {
             target: target,
@@ -651,7 +653,7 @@ pub struct Parser {
         try _.expectLParen(alloc);
         const p = _.pos();
         const kw = try _.expectSymbol(alloc);
-        defer alloc.free(kw);
+        defer { unsafe { alloc.free(kw); } }
         let kind = AttrKind {};
         if (std.mem.eql(u8, kw, "veri")) {
             kind = try _.parseAttrKindVeri(alloc);
@@ -662,7 +664,7 @@ pub struct Parser {
             };
         } else {
             const msg = try std.fmt.allocPrint(alloc, "Not a valid attribute: {s}", .{kw});
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return _.fail(alloc, p, msg);
         }
         errdefer kind.deinit(alloc);
@@ -673,14 +675,14 @@ pub struct Parser {
     fn parseAttrKindVeri(*_, alloc: std.mem.Allocator): !AttrKind {
         const p = _.pos();
         const kw = try _.expectSymbol(alloc);
-        defer alloc.free(kw);
+        defer { unsafe { alloc.free(kw); } }
         if (std.mem.eql(u8, kw, "chain")) {
             return AttrKind { tag: AttrKindTag.Chain };
         } else if (std.mem.eql(u8, kw, "priority")) {
             return AttrKind { tag: AttrKindTag.Priority };
         }
         const msg = try std.fmt.allocPrint(alloc, "Not a valid verification attribute: {s}", .{kw});
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         return _.fail(alloc, p, msg);
     }
 
@@ -690,17 +692,17 @@ pub struct Parser {
         let term = try _.parseIdent(alloc);
         errdefer term.deinit(alloc);
 
-        let args = std.ArrayListUnmanaged(Ident).empty;
+        let args = ManagedVec<Ident>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < args.items.len) {
                 args.items[i].deinit(alloc);
                 i += 1;
             }
-            args.deinit(alloc);
+            args.deinit();
         }
         while (!_.isRParen()) {
-            try args.append(alloc, try _.parseIdent(alloc));
+            try args.push(try _.parseIdent(alloc));
         }
         try _.expectRParen(alloc);
 
@@ -714,7 +716,7 @@ pub struct Parser {
         while (_.isLParen()) {
             try _.expectLParen(alloc);
             const kw = try _.expectSymbol(alloc);
-            defer alloc.free(kw);
+            defer { unsafe { alloc.free(kw); } }
             if (std.mem.eql(u8, kw, "provide")) {
                 while (!_.isRParen()) {
                     try spec.provides.append(alloc, try _.parseSpecExpr(alloc));
@@ -737,7 +739,7 @@ pub struct Parser {
                 try spec.modifies.append(alloc, Modifies { state: st, cond: cond });
             } else {
                 const msg = try std.fmt.allocPrint(alloc, "Invalid spec: unexpected field {s}", .{kw});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 return _.fail(alloc, p, msg);
             }
             try _.expectRParen(alloc);
@@ -750,17 +752,17 @@ pub struct Parser {
         try _.expectLParen(alloc);
         let name = try _.parseIdent(alloc);
         errdefer name.deinit(alloc);
-        let params = std.ArrayListUnmanaged(Ident).empty;
+        let params = ManagedVec<Ident>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < params.items.len) {
                 params.items[i].deinit(alloc);
                 i += 1;
             }
-            params.deinit(alloc);
+            params.deinit();
         }
         while (!_.isRParen()) {
-            try params.append(alloc, try _.parseIdent(alloc));
+            try params.push(try _.parseIdent(alloc));
         }
         try _.expectRParen(alloc);
         const body = try _.parseSpecExpr(alloc);
@@ -785,15 +787,15 @@ pub struct Parser {
             try _.expectLParen(alloc);
             let ident = try _.parseIdent(alloc);
             errdefer ident.deinit(alloc);
-            let sub = try alloc.create(SpecExpr);
-            errdefer alloc.destroy(sub);
+            let sub = try unsafe { alloc.create(SpecExpr) };
+            errdefer { unsafe { alloc.destroy(sub); } }
             sub.* = try _.parseSpecExpr(alloc);
             try _.expectRParen(alloc);
             try out.bindings.append(alloc, SpecBinding { name: ident, expr: sub });
         }
         try _.expectRParen(alloc);
-        let body = try alloc.create(SpecExpr);
-        errdefer alloc.destroy(body);
+        let body = try unsafe { alloc.create(SpecExpr) };
+        errdefer { unsafe { alloc.destroy(body); } }
         body.* = try _.parseSpecExpr(alloc);
         out.sub_a = body;
         try _.expectRParen(alloc);
@@ -804,7 +806,7 @@ pub struct Parser {
         const p = _.pos();
         if (_.isSpecBitVector()) {
             const s = try _.expectSymbol(alloc);
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             if (std.mem.startsWith(u8, s, "#b")) {
                 const digits = s[2..];
                 const val = parseSpecRadixU128(digits, 2) orelse {
@@ -837,7 +839,7 @@ pub struct Parser {
             };
         } else if (_.isSpecBool()) {
             const s = try _.expectSymbol(alloc);
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             return SpecExpr {
                 kind: SpecExprKind.ConstBool,
                 bool_val: std.mem.eql(u8, s, "true"),
@@ -862,13 +864,13 @@ pub struct Parser {
                 while (!_.isRParen()) {
                     try _.expectLParen(alloc);
                     const pp = _.pos();
-                    let l = try alloc.create(SpecExpr);
-                    errdefer alloc.destroy(l);
+                    let l = try unsafe { alloc.create(SpecExpr) };
+                    errdefer { unsafe { alloc.destroy(l); } }
                     l.* = try _.parseSpecExpr(alloc);
-                    let r = try alloc.create(SpecExpr);
+                    let r = try unsafe { alloc.create(SpecExpr) };
                     errdefer {
                         l.deinit(alloc);
-                        alloc.destroy(r);
+                        unsafe { alloc.destroy(r); }
                     }
                     r.* = try _.parseSpecExpr(alloc);
                     try _.expectRParen(alloc);
@@ -889,15 +891,15 @@ pub struct Parser {
                     try _.expectLParen(alloc);
                     let ident = try _.parseIdent(alloc);
                     errdefer ident.deinit(alloc);
-                    let sub = try alloc.create(SpecExpr);
-                    errdefer alloc.destroy(sub);
+                    let sub = try unsafe { alloc.create(SpecExpr) };
+                    errdefer { unsafe { alloc.destroy(sub); } }
                     sub.* = try _.parseSpecExpr(alloc);
                     try _.expectRParen(alloc);
                     try out.bindings.append(alloc, SpecBinding { name: ident, expr: sub });
                 }
                 try _.expectRParen(alloc);
-                let body = try alloc.create(SpecExpr);
-                errdefer alloc.destroy(body);
+                let body = try unsafe { alloc.create(SpecExpr) };
+                errdefer { unsafe { alloc.destroy(body); } }
                 body.* = try _.parseSpecExpr(alloc);
                 out.sub_a = body;
                 try _.expectRParen(alloc);
@@ -916,8 +918,8 @@ pub struct Parser {
                     try out.idents.append(alloc, try _.parseIdent(alloc));
                 }
                 try _.expectRParen(alloc);
-                let body = try alloc.create(SpecExpr);
-                errdefer alloc.destroy(body);
+                let body = try unsafe { alloc.create(SpecExpr) };
+                errdefer { unsafe { alloc.destroy(body); } }
                 body.* = try _.parseSpecExpr(alloc);
                 out.sub_a = body;
                 try _.expectRParen(alloc);
@@ -925,8 +927,8 @@ pub struct Parser {
             } else if (try _.eatSymStr(alloc, "match")) {
                 let out = SpecExpr { kind: SpecExprKind.Match, pos: p };
                 errdefer out.deinit(alloc);
-                let target = try alloc.create(SpecExpr);
-                errdefer alloc.destroy(target);
+                let target = try unsafe { alloc.create(SpecExpr) };
+                errdefer { unsafe { alloc.destroy(target); } }
                 target.* = try _.parseSpecExpr(alloc);
                 out.sub_a = target;
                 while (!_.isRParen()) {
@@ -950,8 +952,8 @@ pub struct Parser {
                     try out.idents.append(alloc, try _.parseIdent(alloc));
                 }
                 try _.expectRParen(alloc);
-                let body = try alloc.create(SpecExpr);
-                errdefer alloc.destroy(body);
+                let body = try unsafe { alloc.create(SpecExpr) };
+                errdefer { unsafe { alloc.destroy(body); } }
                 body.* = try _.parseSpecExpr(alloc);
                 out.sub_a = body;
                 try _.expectRParen(alloc);
@@ -959,12 +961,12 @@ pub struct Parser {
             } else if (try _.eatSymStr(alloc, "as")) {
                 let out = SpecExpr { kind: SpecExprKind.As, pos: p };
                 errdefer out.deinit(alloc);
-                let sub = try alloc.create(SpecExpr);
-                errdefer alloc.destroy(sub);
+                let sub = try unsafe { alloc.create(SpecExpr) };
+                errdefer { unsafe { alloc.destroy(sub); } }
                 sub.* = try _.parseSpecExpr(alloc);
                 out.sub_a = sub;
-                let mt = try alloc.create(ModelType);
-                errdefer alloc.destroy(mt);
+                let mt = try unsafe { alloc.create(ModelType) };
+                errdefer { unsafe { alloc.destroy(mt); } }
                 mt.* = try _.parseModelType(alloc);
                 out.model_ty = mt;
                 try _.expectRParen(alloc);
@@ -972,13 +974,13 @@ pub struct Parser {
             } else if (_.isSym() and !_.isSpecBitVector()) {
                 const sym_pos = _.pos();
                 const sym = try _.expectSymbol(alloc);
-                defer alloc.free(sym);
+                defer { unsafe { alloc.free(sym); } }
 
                 if (sym.len > 0 and sym[sym.len - 1] == '?') {
                     let variant = try _.strToIdent(alloc, sym_pos, sym[0..sym.len - 1]);
                     errdefer variant.deinit(alloc);
-                    let sub = try alloc.create(SpecExpr);
-                    errdefer alloc.destroy(sub);
+                    let sub = try unsafe { alloc.create(SpecExpr) };
+                    errdefer { unsafe { alloc.destroy(sub); } }
                     sub.* = try _.parseSpecExpr(alloc);
                     try _.expectRParen(alloc);
                     return SpecExpr {
@@ -1014,8 +1016,8 @@ pub struct Parser {
                 } else if (sym.len > 0 and sym[0] == ':') {
                     let field = try _.strToIdent(alloc, sym_pos, sym[1..]);
                     errdefer field.deinit(alloc);
-                    let sub = try alloc.create(SpecExpr);
-                    errdefer alloc.destroy(sub);
+                    let sub = try unsafe { alloc.create(SpecExpr) };
+                    errdefer { unsafe { alloc.destroy(sub); } }
                     sub.* = try _.parseSpecExpr(alloc);
                     try _.expectRParen(alloc);
                     return SpecExpr {
@@ -1055,21 +1057,21 @@ pub struct Parser {
         try _.expectLParen(alloc);
         let variant = try _.parseIdent(alloc);
         errdefer variant.deinit(alloc);
-        let args = std.ArrayListUnmanaged(Ident).empty;
+        let args = ManagedVec<Ident>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < args.items.len) {
                 args.items[i].deinit(alloc);
                 i += 1;
             }
-            args.deinit(alloc);
+            args.deinit();
         }
         while (!_.isRParen()) {
-            try args.append(alloc, try _.parseIdent(alloc));
+            try args.push(try _.parseIdent(alloc));
         }
         try _.expectRParen(alloc);
-        let body = try alloc.create(SpecExpr);
-        errdefer alloc.destroy(body);
+        let body = try unsafe { alloc.create(SpecExpr) };
+        errdefer { unsafe { alloc.destroy(body); } }
         body.* = try _.parseSpecExpr(alloc);
         try _.expectRParen(alloc);
         return Arm {
@@ -1085,8 +1087,8 @@ pub struct Parser {
         const p = _.pos();
         let name = try _.parseIdent(alloc);
         errdefer name.deinit(alloc);
-        let val = try alloc.create(SpecExpr);
-        errdefer alloc.destroy(val);
+        let val = try unsafe { alloc.create(SpecExpr) };
+        errdefer { unsafe { alloc.destroy(val); } }
         val.* = try _.parseSpecExpr(alloc);
         try _.expectRParen(alloc);
         return FieldInit { name: name, value: val, pos: p };
@@ -1133,12 +1135,11 @@ pub struct Parser {
             if (try _.eatSymStr(alloc, "bv")) {
                 if (_.isLParen()) {
                     try _.expectLParen(alloc);
-                    let widths = std.ArrayListUnmanaged(usize).empty;
-                    errdefer widths.deinit(alloc);
+                    let widths = ManagedVec<usize>.init(alloc);
                     while (!_.isRParen()) {
                         const w = try _.expectInt(alloc);
                         if (w < 0) return _.fail(alloc, p, "Invalid BitVector width");
-                        try widths.append(alloc, @intCast(w));
+                        try widths.push(@intCast(w));
                     }
                     try _.expectRParen(alloc);
                     try _.expectRParen(alloc);
@@ -1178,24 +1179,24 @@ pub struct Parser {
                     bv_width: width,
                 };
             } else if (try _.eatSymStr(alloc, "struct")) {
-                let fields = std.ArrayListUnmanaged(ModelField).empty;
+                let fields = ManagedVec<ModelField>.init(alloc);
                 errdefer {
                     let i: usize = 0;
                     while (i < fields.items.len) {
                         fields.items[i].deinit(alloc);
                         i += 1;
                     }
-                    fields.deinit(alloc);
+                    fields.deinit();
                 }
                 while (!_.isRParen()) {
                     try _.expectLParen(alloc);
                     let fname = try _.parseIdent(alloc);
                     errdefer fname.deinit(alloc);
-                    let fty = try alloc.create(ModelType);
-                    errdefer alloc.destroy(fty);
+                    let fty = try unsafe { alloc.create(ModelType) };
+                    errdefer { unsafe { alloc.destroy(fty); } }
                     fty.* = try _.parseModelType(alloc);
                     try _.expectRParen(alloc);
-                    try fields.append(alloc, ModelField { name: fname, ty: fty });
+                    try fields.push(ModelField { name: fname, ty: fty });
                 }
                 try _.expectRParen(alloc);
                 return ModelType {
@@ -1288,7 +1289,7 @@ pub struct Parser {
         const p = _.pos();
         if (!(try _.eatSymStr(alloc, tag))) {
             const msg = try std.fmt.allocPrint(alloc, "Invalid {s}: expected ({s} <arg> ...)", .{ tag, tag });
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return _.fail(alloc, p, msg);
         }
         let params = std.ArrayListUnmanaged(ModelType).empty;
@@ -1312,7 +1313,7 @@ pub struct Parser {
         const p = _.pos();
         if (!(try _.eatSymStr(alloc, tag))) {
             const msg = try std.fmt.allocPrint(alloc, "Invalid {s}: expected ({s} <arg>)", .{ tag, tag });
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return _.fail(alloc, p, msg);
         }
         let ty = try _.parseModelType(alloc);
@@ -1336,25 +1337,25 @@ pub struct Parser {
         }
         let form = try _.parseIdent(alloc);
         errdefer form.deinit(alloc);
-        let tags = std.ArrayListUnmanaged(Ident).empty;
+        let tags = ManagedVec<Ident>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < tags.items.len) {
                 tags.items[i].deinit(alloc);
                 i += 1;
             }
-            tags.deinit(alloc);
+            tags.deinit();
         }
         while (_.isLParen()) {
             try _.expectLParen(alloc);
             const ap = _.pos();
             const kw = try _.expectSymbol(alloc);
-            defer alloc.free(kw);
+            defer { unsafe { alloc.free(kw); } }
             if (std.mem.eql(u8, kw, "tag")) {
-                try tags.append(alloc, try _.parseIdent(alloc));
+                try tags.push(try _.parseIdent(alloc));
             } else {
                 const msg = try std.fmt.allocPrint(alloc, "Not a valid instantiate attribute: {s}", .{kw});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 return _.fail(alloc, ap, msg);
             }
             try _.expectRParen(alloc);
@@ -1411,17 +1412,17 @@ pub struct Parser {
         try _.expectLParen(alloc);
         let term = try _.parseIdent(alloc);
         errdefer term.deinit(alloc);
-        let args = std.ArrayListUnmanaged(Ident).empty;
+        let args = ManagedVec<Ident>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < args.items.len) {
                 args.items[i].deinit(alloc);
                 i += 1;
             }
-            args.deinit(alloc);
+            args.deinit();
         }
         while (!_.isRParen()) {
-            try args.append(alloc, try _.parseIdent(alloc));
+            try args.push(try _.parseIdent(alloc));
         }
         try _.expectRParen(alloc);
         const template = try _.parsePattern(alloc);
@@ -1456,20 +1457,20 @@ pub struct Parser {
         let pattern = try _.parsePattern(alloc);
         errdefer pattern.deinit(alloc);
 
-        let iflets = std.ArrayListUnmanaged(IfLet).empty;
+        let iflets = ManagedVec<IfLet>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < iflets.items.len) {
                 iflets.items[i].deinit(alloc);
                 i += 1;
             }
-            iflets.deinit(alloc);
+            iflets.deinit();
         }
 
         while (true) {
             const item = try _.parseIfLetOrExpr(alloc);
             if (item.is_iflet) {
-                try iflets.append(alloc, item.iflet);
+                try iflets.push(item.iflet);
             } else {
                 return Rule {
                     pattern: pattern,
@@ -1508,8 +1509,8 @@ pub struct Parser {
             errdefer var_ident.deinit(alloc);
             if (_.isAt()) {
                 try _.expectAt(alloc);
-                let sub = try alloc.create(Pattern);
-                errdefer alloc.destroy(sub);
+                let sub = try unsafe { alloc.create(Pattern) };
+                errdefer { unsafe { alloc.destroy(sub); } }
                 sub.* = try _.parsePattern(alloc);
                 return Pattern {
                     kind: PatternKind.BindPattern,
@@ -1526,17 +1527,17 @@ pub struct Parser {
         } else if (_.isLParen()) {
             try _.expectLParen(alloc);
             if (try _.eatSymStr(alloc, "and")) {
-                let subpats = std.ArrayListUnmanaged(Pattern).empty;
+                let subpats = ManagedVec<Pattern>.init(alloc);
                 errdefer {
                     let i: usize = 0;
                     while (i < subpats.items.len) {
                         subpats.items[i].deinit(alloc);
                         i += 1;
                     }
-                    subpats.deinit(alloc);
+                    subpats.deinit();
                 }
                 while (!_.isRParen()) {
-                    try subpats.append(alloc, try _.parsePattern(alloc));
+                    try subpats.push(try _.parsePattern(alloc));
                 }
                 try _.expectRParen(alloc);
                 return Pattern {
@@ -1547,17 +1548,17 @@ pub struct Parser {
             }
             let sym = try _.parseIdent(alloc);
             errdefer sym.deinit(alloc);
-            let args = std.ArrayListUnmanaged(Pattern).empty;
+            let args = ManagedVec<Pattern>.init(alloc);
             errdefer {
                 let i: usize = 0;
                 while (i < args.items.len) {
                     args.items[i].deinit(alloc);
                     i += 1;
                 }
-                args.deinit(alloc);
+                args.deinit();
             }
             while (!_.isRParen()) {
-                try args.append(alloc, try _.parsePattern(alloc));
+                try args.push(try _.parsePattern(alloc));
             }
             try _.expectRParen(alloc);
             return Pattern {
@@ -1655,21 +1656,21 @@ pub struct Parser {
     fn parseExprInnerParens(*_, alloc: std.mem.Allocator, p: Pos): !Expr {
         if (try _.eatSymStr(alloc, "let")) {
             try _.expectLParen(alloc);
-            let defs = std.ArrayListUnmanaged(LetDef).empty;
+            let defs = ManagedVec<LetDef>.init(alloc);
             errdefer {
                 let i: usize = 0;
                 while (i < defs.items.len) {
                     defs.items[i].deinit(alloc);
                     i += 1;
                 }
-                defs.deinit(alloc);
+                defs.deinit();
             }
             while (!_.isRParen()) {
-                try defs.append(alloc, try _.parseLetDef(alloc));
+                try defs.push(try _.parseLetDef(alloc));
             }
             try _.expectRParen(alloc);
-            let body = try alloc.create(Expr);
-            errdefer alloc.destroy(body);
+            let body = try unsafe { alloc.create(Expr) };
+            errdefer { unsafe { alloc.destroy(body); } }
             body.* = try _.parseExpr(alloc);
             return Expr {
                 kind: ExprKind.Let,
@@ -1680,17 +1681,17 @@ pub struct Parser {
         }
         let sym = try _.parseIdent(alloc);
         errdefer sym.deinit(alloc);
-        let args = std.ArrayListUnmanaged(Expr).empty;
+        let args = ManagedVec<Expr>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < args.items.len) {
                 args.items[i].deinit(alloc);
                 i += 1;
             }
-            args.deinit(alloc);
+            args.deinit();
         }
         while (!_.isRParen()) {
-            try args.append(alloc, try _.parseExpr(alloc));
+            try args.push(try _.parseExpr(alloc));
         }
         return Expr {
             kind: ExprKind.Term,
@@ -1707,8 +1708,8 @@ pub struct Parser {
         errdefer var_ident.deinit(alloc);
         let ty = try _.parseIdent(alloc);
         errdefer ty.deinit(alloc);
-        let val = try alloc.create(Expr);
-        errdefer alloc.destroy(val);
+        let val = try unsafe { alloc.create(Expr) };
+        errdefer { unsafe { alloc.destroy(val); } }
         val.* = try _.parseExpr(alloc);
         try _.expectRParen(alloc);
         return LetDef {

@@ -96,7 +96,7 @@ pub fn encodeLabelPairs(alloc: std.mem.Allocator, metric_buf: *std.ArrayList(u8)
     for (l of labels.labels.items) {
         pair_buf.clearRetainingCapacity();
         const sk = fmtMod.sanitizeLabelKey(alloc, l.key)?;
-        defer alloc.free(sk);
+        defer { unsafe { alloc.free(sk); } }
         writeBytesField(alloc, &pair_buf, 1, sk)?;
         writeBytesField(alloc, &pair_buf, 2, l.value)?;
         writeBytesField(alloc, metric_buf, 1, pair_buf.items)?;
@@ -152,7 +152,7 @@ pub fn encodeDistributionMetric(
             writeUint64Field(alloc, &hb, 1, h.count())?;
             writeDoubleField(alloc, &hb, 2, h.sum())?;
             const buckets = h.buckets(alloc)?;
-            defer alloc.free(buckets);
+            defer { unsafe { alloc.free(buckets); } }
             let bb: std.ArrayList(u8) = .empty;
             defer bb.deinit(alloc);
             for (b of buckets) {
@@ -174,7 +174,7 @@ pub fn encodeDistributionMetric(
             writeUint64Field(alloc, &sb, 1, s.summary.count())?;
             writeDoubleField(alloc, &sb, 2, s.summary.sum())?;
             const sorted = s.summary.snapshotSorted(alloc)?;
-            defer alloc.free(sorted);
+            defer { unsafe { alloc.free(sorted); } }
             let qb: std.ArrayList(u8) = .empty;
             defer qb.deinit(alloc);
             for (q of s.quantiles) {
@@ -200,7 +200,7 @@ pub fn encodeDistributionMetric(
             writeUint64Field(alloc, &hb, 7, snap.zero_count)?;
             for (sp of snap.negative_spans) {
                 const enc = encodeBucketSpan(alloc, sp)?;
-                defer alloc.free(enc);
+                defer { unsafe { alloc.free(enc); } }
                 writeBytesField(alloc, &hb, 9, enc)?;
             }
             for (d of snap.negative_deltas) {
@@ -208,7 +208,7 @@ pub fn encodeDistributionMetric(
             }
             for (sp of snap.positive_spans) {
                 const enc = encodeBucketSpan(alloc, sp)?;
-                defer alloc.free(enc);
+                defer { unsafe { alloc.free(enc); } }
                 writeBytesField(alloc, &hb, 12, enc)?;
             }
             for (d of snap.positive_deltas) {

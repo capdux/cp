@@ -170,13 +170,13 @@ pub struct Environment {
                 return;
             }
         }
-        const dup = _.alloc.dupe(u8, var_name)?;
+        const dup = unsafe { _.alloc.dupe(u8, var_name) }?;
         _.globals.append(_.alloc, LocalBinding{
             name: dup,
             name_owned: true,
             val: val,
         }) catch e => {
-            _.alloc.free(dup);
+            unsafe { _.alloc.free(dup); }
             return e;
         };
     }
@@ -185,7 +185,7 @@ pub struct Environment {
         let i: usize = 0;
         while (i < _.globals.items.len) : (i += 1) {
             if (bytesEq(_.globals.items[i].name, var_name)) {
-                if (_.globals.items[i].name_owned) _.alloc.free(_.globals.items[i].name);
+                if (_.globals.items[i].name_owned) unsafe { _.alloc.free(_.globals.items[i].name); }
                 _.globals.items[i].val.deinit(_.alloc);
                 * = _.globals.orderedRemove(i);
                 return true;
@@ -244,7 +244,7 @@ pub struct Environment {
                 const load_res = callLoader(ldr, _.alloc, tpl_name);
                 if (load_res.isErr()) return Result(Template){ .Err = load_res.unwrapErr() };
                 if (src := load_res.unwrap()) {
-                    defer _.alloc.free(src);
+                    defer { unsafe { _.alloc.free(src); } }
                     const add_res = _.addTemplate(tpl_name, src);
                     if (add_res.isErr()) return Result(Template){ .Err = add_res.unwrapErr() };
                     idx_opt = _.templates.findIndex(tpl_name);
@@ -346,7 +346,7 @@ pub struct Environment {
         let g: usize = 0;
         while (g < _.globals.items.len) : (g += 1) {
             if (_.globals.items[g].name_owned && _.globals.items[g].name.len > 0) {
-                _.alloc.free(_.globals.items[g].name);
+                unsafe { _.alloc.free(_.globals.items[g].name); }
             }
             _.globals.items[g].val.deinit(_.alloc);
         }

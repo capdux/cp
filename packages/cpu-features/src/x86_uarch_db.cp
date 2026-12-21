@@ -1,5 +1,7 @@
 // cpu-features::x86_uarch_db — x86-64 microarchitecture level (v1..v4), vendor & brand database
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { X86Features, X86Info, X86Microarchitecture, getX86Microarchitecture } from "./x86_features.cp";
 
 /// psABI x86-64 microarchitecture feature level (`x86-64-v1` .. `x86-64-v4`).
@@ -146,22 +148,21 @@ pub fn resolveX86Meta(info: X86Info): MicroarchMeta {
 /// Normalize a raw 48-byte CPUID brand string by collapsing runs of spaces.
 pub fn normalizeBrandString(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
     let trimmed = std.mem.trim(u8, raw, " \t\r\n\x00");
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let prev_space = false;
     for (b of trimmed) {
         if (b == 0) break;
         if (b == ' ' or b == '\t') {
             if (!prev_space) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 prev_space = true;
             }
         } else {
-            try out.append(allocator, b);
+            try out.appendByte(b);
             prev_space = false;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Extract base clock frequency in MHz from a brand string like `"... @ 3.60GHz"`, if present.

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isLoggerKey } from "./constants.cp";
 import { colorizeLevel, colorizeMessage, colorizeGreyMessage, colorizeProperty, resolveLevelLabelData } from "./colors.cp";
 import {
@@ -35,7 +37,7 @@ pub fn prettifyTime(allocator: std.mem.Allocator, logObj: *const std.json.Object
         },
         else => return null,
     }
-    defer allocator.free(formatted);
+    defer { unsafe { allocator.free(formatted); } }
     return try std.fmt.allocPrint(allocator, "[{s}]", .{formatted});
 }
 
@@ -49,72 +51,70 @@ pub fn prettifyLevel(allocator: std.mem.Allocator, logObj: *const std.json.Objec
 }
 
 pub fn prettifyMetadata(allocator: std.mem.Allocator, logObj: *const std.json.ObjectMap, ctx: *const PrettyContext): !string? {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (nameVal := logObj.get("name")) {
         if (nameStr := try jsonScalarToString(allocator, nameVal)) {
-            defer allocator.free(nameStr);
+            defer { unsafe { allocator.free(nameStr); } }
             const safe = try stripUnsafeControlChars(allocator, nameStr);
-            defer allocator.free(safe);
-            try out.append(allocator, '(');
-            try out.appendSlice(allocator, safe);
+            defer { unsafe { allocator.free(safe); } }
+            try out.appendByte('(');
+            try out.appendSlice(safe);
         }
     }
 
     if (pidVal := logObj.get("pid")) {
         if (pidStr := try jsonScalarToString(allocator, pidVal)) {
-            defer allocator.free(pidStr);
-            if (out.items.len == 0) try out.append(allocator, '(') else try out.append(allocator, '/');
-            try out.appendSlice(allocator, pidStr);
+            defer { unsafe { allocator.free(pidStr); } }
+            if (out.items.len == 0) try out.appendByte('(') else try out.appendByte('/');
+            try out.appendSlice(pidStr);
         }
     }
 
     if (hostVal := logObj.get("hostname")) {
         if (hostStr := try jsonScalarToString(allocator, hostVal)) {
-            defer allocator.free(hostStr);
+            defer { unsafe { allocator.free(hostStr); } }
             const safe = try stripUnsafeControlChars(allocator, hostStr);
-            defer allocator.free(safe);
+            defer { unsafe { allocator.free(safe); } }
             if (out.items.len == 0) {
-                try out.append(allocator, '(');
+                try out.appendByte('(');
             } else {
-                try out.appendSlice(allocator, " on ");
+                try out.appendSlice(" on ");
             }
-            try out.appendSlice(allocator, safe);
+            try out.appendSlice(safe);
         }
     }
 
     if (out.items.len > 0) {
-        try out.append(allocator, ')');
+        try out.appendByte(')');
     }
 
     if (callerVal := logObj.get("caller")) {
         if (callerStr := try jsonScalarToString(allocator, callerVal)) {
-            defer allocator.free(callerStr);
+            defer { unsafe { allocator.free(callerStr); } }
             const safe = try stripUnsafeControlChars(allocator, callerStr);
-            defer allocator.free(safe);
-            if (out.items.len > 0) try out.append(allocator, ' ');
-            try out.append(allocator, '<');
-            try out.appendSlice(allocator, safe);
-            try out.append(allocator, '>');
+            defer { unsafe { allocator.free(safe); } }
+            if (out.items.len > 0) try out.appendByte(' ');
+            try out.appendByte('<');
+            try out.appendSlice(safe);
+            try out.appendByte('>');
         }
     }
 
     if (out.items.len == 0) {
-        out.deinit(allocator);
+        out.deinit();
         return null;
     }
     * = ctx;
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn prettifyMessage(allocator: std.mem.Allocator, logObj: *const std.json.ObjectMap, ctx: *const PrettyContext): !string? {
     if (tpl := ctx.messageFormat) {
         const condParsed = try interpretConditionals(allocator, tpl, logObj);
-        defer allocator.free(condParsed);
+        defer { unsafe { allocator.free(condParsed); } }
 
-        let rendered = std.ArrayListUnmanaged(u8).empty;
-        errdefer rendered.deinit(allocator);
+        let rendered = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < condParsed.len) {
             if (condParsed[i] == '{') {
@@ -127,32 +127,32 @@ pub fn prettifyMessage(allocator: std.mem.Allocator, logObj: *const std.json.Obj
                                 .string => |s| resolveLevelLabelData(null, s, ctx.useOnlyCustomProps, ctx.customLevels),
                                 else => resolveLevelLabelData(null, null, ctx.useOnlyCustomProps, ctx.customLevels),
                             };
-                            try rendered.appendSlice(allocator, data.label);
+                            try rendered.appendSlice(data.label);
                         }
                     } else if (propVal := try getPropertyValue(logObj, token, allocator)) {
                         if (propStr := try jsonScalarToString(allocator, propVal)) {
-                            defer allocator.free(propStr);
-                            try rendered.appendSlice(allocator, propStr);
+                            defer { unsafe { allocator.free(propStr); } }
+                            try rendered.appendSlice(propStr);
                         }
                     }
                     i = endIdx + 1;
                     continue;
                 }
             }
-            try rendered.append(allocator, condParsed[i]);
+            try rendered.appendByte(condParsed[i]);
             i += 1;
         }
         const safe = try stripUnsafeControlChars(allocator, rendered.items);
-        rendered.deinit(allocator);
-        defer allocator.free(safe);
+        rendered.deinit();
+        defer { unsafe { allocator.free(safe); } }
         return try colorizeMessage(allocator, ctx.colorizer, safe);
     }
 
     const msgVal = (try getPropertyValue(logObj, ctx.messageKey, allocator)) orelse return null;
     const rawMsg = (try jsonScalarToString(allocator, msgVal)) orelse return null;
-    defer allocator.free(rawMsg);
+    defer { unsafe { allocator.free(rawMsg); } }
     const safe = try stripUnsafeControlChars(allocator, rawMsg);
-    defer allocator.free(safe);
+    defer { unsafe { allocator.free(safe); } }
     return try colorizeMessage(allocator, ctx.colorizer, safe);
 }
 
@@ -177,12 +177,12 @@ pub fn stringifyJsonValue(allocator: std.mem.Allocator, out: *std.ArrayListUnman
         .bool => |b| try out.appendSlice(allocator, if (b) "true" else "false"),
         .integer => |n| {
             const s = try std.fmt.allocPrint(allocator, "{d}", .{n});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .float => |f| {
             const s = try std.fmt.allocPrint(allocator, "{d}", .{f});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .number_string => |s| try out.appendSlice(allocator, s),
@@ -252,7 +252,7 @@ pub fn prettifyError(allocator: std.mem.Allocator, keyName: string, errVal: std.
     let out = std.ArrayListUnmanaged(u8).empty;
     errdefer out.deinit(allocator);
     const safeKey = try stripUnsafeControlChars(allocator, keyName);
-    defer allocator.free(safeKey);
+    defer { unsafe { allocator.free(safeKey); } }
     try out.appendSlice(allocator, ident);
     try out.appendSlice(allocator, safeKey);
     try out.appendSlice(allocator, ": ");
@@ -263,16 +263,16 @@ pub fn prettifyError(allocator: std.mem.Allocator, keyName: string, errVal: std.
         let it = errVal.object.iterator();
         while (entry := it.next()) {
             const k = try stripUnsafeControlChars(allocator, entry.key_ptr.*);
-            defer allocator.free(k);
+            defer { unsafe { allocator.free(k); } }
             try out.appendSlice(allocator, ident);
             try out.appendSlice(allocator, ident);
             try out.appendSlice(allocator, k);
             try out.appendSlice(allocator, ": ");
             if (entry.value_ptr.* == .string) {
                 const safeVal = try stripUnsafeControlChars(allocator, entry.value_ptr.string);
-                defer allocator.free(safeVal);
+                defer { unsafe { allocator.free(safeVal); } }
                 const joined = try joinLinesWithIndentation(allocator, safeVal, ident, eol);
-                defer allocator.free(joined);
+                defer { unsafe { allocator.free(joined); } }
                 try out.appendSlice(allocator, joined);
             } else {
                 try stringifyJsonValue(allocator, &out, entry.value_ptr.*, 0, 0);
@@ -289,7 +289,7 @@ pub fn prettifyError(allocator: std.mem.Allocator, keyName: string, errVal: std.
     defer raw.deinit(allocator);
     try stringifyJsonValue(allocator, &raw, errVal, 2, 0);
     const joined = try joinLinesWithIndentation(allocator, raw.items, ident, eol);
-    defer allocator.free(joined);
+    defer { unsafe { allocator.free(joined); } }
     try out.appendSlice(allocator, joined);
     try out.appendSlice(allocator, eol);
     return try out.toOwnedSlice(allocator);
@@ -301,9 +301,9 @@ pub fn prettifyErrorLog(allocator: std.mem.Allocator, logObj: *const std.json.Ob
     if (stackVal := logObj.get("stack")) {
         if (stackVal == .string) {
             const safeStack = try stripUnsafeControlChars(allocator, stackVal.string);
-            defer allocator.free(safeStack);
+            defer { unsafe { allocator.free(safeStack); } }
             const joined = try joinLinesWithIndentation(allocator, safeStack, ctx.ident, ctx.eol);
-            defer allocator.free(joined);
+            defer { unsafe { allocator.free(joined); } }
             try out.appendSlice(allocator, ctx.ident);
             try out.appendSlice(allocator, joined);
             try out.appendSlice(allocator, ctx.eol);
@@ -319,14 +319,14 @@ pub fn prettifyErrorLog(allocator: std.mem.Allocator, logObj: *const std.json.Ob
             }
             if (!printAll && !listContains(ctx.errorProps, k)) continue;
             const safeKey = try stripUnsafeControlChars(allocator, k);
-            defer allocator.free(safeKey);
+            defer { unsafe { allocator.free(safeKey); } }
             try out.appendSlice(allocator, ctx.ident);
             try out.appendSlice(allocator, safeKey);
             try out.appendSlice(allocator, ": ");
             if (s := try jsonScalarToString(allocator, entry.value_ptr.*)) {
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 const safeVal = try stripUnsafeControlChars(allocator, s);
-                defer allocator.free(safeVal);
+                defer { unsafe { allocator.free(safeVal); } }
                 try out.appendSlice(allocator, safeVal);
             } else {
                 try stringifyJsonValue(allocator, &out, entry.value_ptr.*, 0, 0);
@@ -344,13 +344,10 @@ pub fn prettifyObject(
     skipKeys: []const string,
     ctx: *const PrettyContext
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    let plainKeys = std.ArrayListUnmanaged(string).empty;
-    defer plainKeys.deinit(allocator);
-    let errKeys = std.ArrayListUnmanaged(string).empty;
-    defer errKeys.deinit(allocator);
+    let plainKeys = ManagedVec<string>.init(allocator);
+    let errKeys = ManagedVec<string>.init(allocator);
 
     let it = logObj.iterator();
     while (entry := it.next()) {
@@ -358,9 +355,9 @@ pub fn prettifyObject(
         if (listContains(skipKeys, k)) continue;
         if (excludeLoggerKeys && isLoggerKey(k)) continue;
         if (listContains(ctx.errorLikeObjectKeys, k)) {
-            try errKeys.append(allocator, k);
+            try errKeys.push(k);
         } else {
-            try plainKeys.append(allocator, k);
+            try plainKeys.push(k);
         }
     }
 
@@ -380,34 +377,34 @@ pub fn prettifyObject(
             }
             try lineBuf.append(allocator, '}');
             const colored = try colorizeGreyMessage(allocator, ctx.objectColorizer, lineBuf.items);
-            defer allocator.free(colored);
-            try out.appendSlice(allocator, colored);
+            defer { unsafe { allocator.free(colored); } }
+            try out.appendSlice(colored);
         }
-        try out.appendSlice(allocator, ctx.eol);
+        try out.appendSlice(ctx.eol);
     } else {
         for (k of plainKeys.items) {
             let valBuf = std.ArrayListUnmanaged(u8).empty;
             defer valBuf.deinit(allocator);
             try stringifyJsonValue(allocator, &valBuf, logObj.get(k).?, 2, 0);
             const joined = try joinLinesWithIndentation(allocator, valBuf.items, ctx.ident, ctx.eol);
-            defer allocator.free(joined);
+            defer { unsafe { allocator.free(joined); } }
             const safeKey = try stripUnsafeControlChars(allocator, k);
-            defer allocator.free(safeKey);
+            defer { unsafe { allocator.free(safeKey); } }
             const coloredKey = try colorizeProperty(allocator, ctx.objectColorizer, safeKey);
-            defer allocator.free(coloredKey);
-            try out.appendSlice(allocator, ctx.ident);
-            try out.appendSlice(allocator, coloredKey);
-            try out.appendSlice(allocator, ": ");
-            try out.appendSlice(allocator, joined);
-            try out.appendSlice(allocator, ctx.eol);
+            defer { unsafe { allocator.free(coloredKey); } }
+            try out.appendSlice(ctx.ident);
+            try out.appendSlice(coloredKey);
+            try out.appendSlice(": ");
+            try out.appendSlice(joined);
+            try out.appendSlice(ctx.eol);
         }
     }
 
     for (ek of errKeys.items) {
         const errOut = try prettifyError(allocator, ek, logObj.get(ek).?, ctx.ident, ctx.eol);
-        defer allocator.free(errOut);
-        try out.appendSlice(allocator, errOut);
+        defer { unsafe { allocator.free(errOut); } }
+        try out.appendSlice(errOut);
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

@@ -3,6 +3,8 @@ import { Mark, freeMarkSet } from "./mark.cp";
 import { ContentAutomaton, ContentMatch, TypeGroupEntry } from "./content.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct AttributeSpec {
     pub name: []const u8 = "",
     pub has_default: bool = true,
@@ -16,14 +18,14 @@ pub struct Attribute {
 
     pub static fn init(allocator: std.mem.Allocator, spec: AttributeSpec): !Attribute {
         return Attribute{
-            name: try allocator.dupe(u8, spec.name),
+            name: try unsafe { allocator.dupe(u8, spec.name) },
             has_default: spec.has_default,
             default_val: try spec.default_val.clone(allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
         _.default_val.deinit(allocator);
         _.name = "";
     }
@@ -97,19 +99,19 @@ pub struct NodeType {
     pub allows_all_marks: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.content_expr.len > 0) allocator.free(_.content_expr);
-        if (_.marks_expr.len > 0) allocator.free(_.marks_expr);
-        if (_.group.len > 0) allocator.free(_.group);
-        if (_.table_role.len > 0) allocator.free(_.table_role);
-        if (_.dom_tag.len > 0) allocator.free(_.dom_tag);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.content_expr.len > 0) unsafe { allocator.free(_.content_expr); }
+        if (_.marks_expr.len > 0) unsafe { allocator.free(_.marks_expr); }
+        if (_.group.len > 0) unsafe { allocator.free(_.group); }
+        if (_.table_role.len > 0) unsafe { allocator.free(_.table_role); }
+        if (_.dom_tag.len > 0) unsafe { allocator.free(_.dom_tag); }
         for (i of 0.._.attrs.items.len) {
             _.attrs.items[@as(usize, @intCast(i))].deinit(allocator);
         }
         _.attrs.deinit(allocator);
         _.default_attrs.deinit(allocator);
         _.automaton.deinit(allocator);
-        for (m of _.allowed_marks.items) allocator.free(m);
+        for (m of _.allowed_marks.items) unsafe { allocator.free(m); }
         _.allowed_marks.deinit(allocator);
     }
 
@@ -213,10 +215,10 @@ pub struct MarkType {
     pub has_required_attrs: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.group.len > 0) allocator.free(_.group);
-        if (_.excludes.len > 0) allocator.free(_.excludes);
-        if (_.dom_tag.len > 0) allocator.free(_.dom_tag);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.group.len > 0) unsafe { allocator.free(_.group); }
+        if (_.excludes.len > 0) unsafe { allocator.free(_.excludes); }
+        if (_.dom_tag.len > 0) unsafe { allocator.free(_.dom_tag); }
         for (i of 0.._.attrs.items.len) {
             _.attrs.items[@as(usize, @intCast(i))].deinit(allocator);
         }
@@ -301,7 +303,7 @@ pub struct Schema {
 
     pub static fn init(allocator: std.mem.Allocator, spec: SchemaSpec): !Schema {
         let s = Schema{
-            top_node_name: try allocator.dupe(u8, if (spec.top_node.len > 0) spec.top_node else "doc"),
+            top_node_name: try unsafe { allocator.dupe(u8, if (spec.top_node.len > 0) spec.top_node else "doc") },
             nodes: std.ArrayList(NodeType).empty,
             marks: std.ArrayList(MarkType).empty,
         };
@@ -312,11 +314,11 @@ pub struct Schema {
             const idx = @as(usize, @intCast(i));
             const mspec = spec.marks[idx];
             let mt = MarkType{
-                name: try allocator.dupe(u8, mspec.name),
+                name: try unsafe { allocator.dupe(u8, mspec.name) },
                 rank: idx,
-                group: try allocator.dupe(u8, mspec.group),
-                excludes: try allocator.dupe(u8, mspec.excludes orelse mspec.name),
-                dom_tag: try allocator.dupe(u8, mspec.dom_tag),
+                group: try unsafe { allocator.dupe(u8, mspec.group) },
+                excludes: try unsafe { allocator.dupe(u8, mspec.excludes orelse mspec.name) },
+                dom_tag: try unsafe { allocator.dupe(u8, mspec.dom_tag) },
                 inclusive: mspec.inclusive,
                 spanning: mspec.spanning,
                 code: mspec.code,
@@ -346,13 +348,13 @@ pub struct Schema {
             const is_atom = is_leaf || nspec.atom;
 
             let nt = NodeType{
-                name: try allocator.dupe(u8, nspec.name),
-                content_expr: try allocator.dupe(u8, nspec.content),
-                marks_expr: try allocator.dupe(u8, nspec.marks orelse ""),
+                name: try unsafe { allocator.dupe(u8, nspec.name) },
+                content_expr: try unsafe { allocator.dupe(u8, nspec.content) },
+                marks_expr: try unsafe { allocator.dupe(u8, nspec.marks orelse "") },
                 has_marks_expr: nspec.marks != null,
-                group: try allocator.dupe(u8, nspec.group),
-                table_role: try allocator.dupe(u8, nspec.table_role),
-                dom_tag: try allocator.dupe(u8, nspec.dom_tag),
+                group: try unsafe { allocator.dupe(u8, nspec.group) },
+                table_role: try unsafe { allocator.dupe(u8, nspec.table_role) },
+                dom_tag: try unsafe { allocator.dupe(u8, nspec.dom_tag) },
                 is_block: is_block,
                 is_inline: is_inline,
                 is_text: is_text,
@@ -386,8 +388,7 @@ pub struct Schema {
         }
 
         // 3. Build group map for content expression compilation
-        let group_names = std.ArrayList([]const u8).empty;
-        defer group_names.deinit(allocator);
+        let group_names = ManagedVec<[]const u8>.init(allocator);
         for (nt of s.nodes.items) {
             if (nt.group.len > 0) {
                 let it = std.mem.splitScalar(u8, nt.group, ' ');
@@ -400,7 +401,7 @@ pub struct Schema {
                             break;
                         }
                     }
-                    if (!seen) try group_names.append(allocator, tok);
+                    if (!seen) try group_names.push(tok);
                 }
             }
         }
@@ -412,27 +413,26 @@ pub struct Schema {
             }
             group_members.deinit(allocator);
         }
-        let group_entries = std.ArrayList(TypeGroupEntry).empty;
-        defer group_entries.deinit(allocator);
+        let group_entries = ManagedVec<TypeGroupEntry>.init(allocator);
 
         for (gn of group_names.items) {
-            let mems = std.ArrayList([]const u8).empty;
+            let mems = ManagedVec<[]const u8>.init(allocator);
             for (nt of s.nodes.items) {
                 if (nt.isInGroup(gn)) {
-                    try mems.append(allocator, nt.name);
+                    try mems.push(nt.name);
                 }
             }
             try group_members.append(allocator, mems);
         }
         for (i of 0..group_names.items.len) {
             const idx = @as(usize, @intCast(i));
-            try group_entries.append(allocator, TypeGroupEntry{
+            try group_entries.push(TypeGroupEntry{
                 name: group_names.items[idx],
                 members: group_members.items[idx].items,
             });
         }
         for (nt of s.nodes.items) {
-            try group_entries.append(allocator, TypeGroupEntry{
+            try group_entries.push(TypeGroupEntry{
                 name: nt.name,
                 members: [],
                 is_text: nt.is_text,
@@ -459,7 +459,7 @@ pub struct Schema {
                         if (tok.len == 0) continue;
                         for (mt of s.marks.items) {
                             if (std.mem.eql(u8, mt.name, tok) || mt.isInGroup(tok)) {
-                                try nt.allowed_marks.append(allocator, try allocator.dupe(u8, mt.name));
+                                try nt.allowed_marks.append(allocator, try unsafe { allocator.dupe(u8, mt.name) });
                             }
                         }
                     }
@@ -474,7 +474,7 @@ pub struct Schema {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.top_node_name.len > 0) allocator.free(_.top_node_name);
+        if (_.top_node_name.len > 0) unsafe { allocator.free(_.top_node_name); }
         for (i of 0.._.nodes.items.len) {
             _.nodes.items[@as(usize, @intCast(i))].deinit(allocator);
         }

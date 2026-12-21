@@ -1,5 +1,7 @@
 // logform/src/formats.cp — All 16 built-in logform formatters
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { formatMs } from "ms";
 import { stripAnsi } from "strip-ansi";
 import {
@@ -66,10 +68,9 @@ pub struct MsState {
 }
 
 pub fn applyAlign(alloc: std.mem.Allocator, info: *LogInfo): void! {
-    let out: std.ArrayList(u8) = .empty;
-    defer out.deinit(alloc);
-    try out.append(alloc, '\t');
-    try out.appendSlice(alloc, info.message);
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('\t');
+    try out.appendSlice(info.message);
     try info.setMessage(alloc, out.items);
 }
 
@@ -84,16 +85,16 @@ fn findColorSpec(raw_level: []const u8, custom: []const ColorMapEntry): ([]const
 }
 
 pub fn colorizeString(alloc: std.mem.Allocator, text: []const u8, spec: []const u8): []u8! {
-    let cur = try alloc.dupe(u8, text);
+    let cur = try unsafe { alloc.dupe(u8, text) };
     let it = std.mem.tokenizeAny(u8, spec, " \t");
     while (tok := it.next()) {
         if (pair := lookupAnsiColor(tok)) {
-            let next: std.ArrayList(u8) = .empty;
-            try next.appendSlice(alloc, pair.open);
-            try next.appendSlice(alloc, cur);
-            try next.appendSlice(alloc, pair.close);
-            alloc.free(cur);
-            cur = try next.toOwnedSlice(alloc);
+            let next = OwnedBytes.init(alloc);
+            try next.appendSlice(pair.open);
+            try next.appendSlice(cur);
+            try next.appendSlice(pair.close);
+            unsafe { alloc.free(cur); }
+            cur = try next.toOwnedSlice();
         }
     }
     return cur;
@@ -103,39 +104,39 @@ pub fn applyColorize(alloc: std.mem.Allocator, info: *LogInfo, opts: ColorizeOpt
     const spec = findColorSpec(info.raw_level, opts.colors) orelse return;
     if (opts.all or opts.level) {
         const colored = try colorizeString(alloc, info.level, spec);
-        defer alloc.free(colored);
+        defer { unsafe { alloc.free(colored); } }
         try info.setLevel(alloc, colored);
     }
     if (opts.all or opts.message) {
         const colored = try colorizeString(alloc, info.message, spec);
-        defer alloc.free(colored);
+        defer { unsafe { alloc.free(colored); } }
         try info.setMessage(alloc, colored);
     }
 }
 
 fn stripAnsiAlloc(alloc: std.mem.Allocator, input: []const u8): []u8! {
-    let buf = try alloc.alloc(u8, input.len);
+    let buf = try unsafe { alloc.alloc(u8, input.len) };
     const n = stripAnsi(input, buf);
-    const res = try alloc.dupe(u8, buf[0..n]);
-    alloc.free(buf);
+    const res = try unsafe { alloc.dupe(u8, buf[0..n]) };
+    unsafe { alloc.free(buf); }
     return res;
 }
 
 pub fn applyUncolorize(alloc: std.mem.Allocator, info: *LogInfo, opts: UncolorizeOptions): void! {
     if (opts.level) {
         const clean = try stripAnsiAlloc(alloc, info.level);
-        defer alloc.free(clean);
+        defer { unsafe { alloc.free(clean); } }
         try info.setLevel(alloc, clean);
     }
     if (opts.message) {
         const clean = try stripAnsiAlloc(alloc, info.message);
-        defer alloc.free(clean);
+        defer { unsafe { alloc.free(clean); } }
         try info.setMessage(alloc, clean);
     }
     if (opts.raw) {
         if (r := info.rendered) {
             const clean = try stripAnsiAlloc(alloc, r);
-            defer alloc.free(clean);
+            defer { unsafe { alloc.free(clean); } }
             try info.setRendered(alloc, clean);
         }
     }
@@ -143,12 +144,11 @@ pub fn applyUncolorize(alloc: std.mem.Allocator, info: *LogInfo, opts: Uncoloriz
 
 pub fn applyLabel(alloc: std.mem.Allocator, info: *LogInfo, opts: LabelOptions): void! {
     if (opts.message) {
-        let out: std.ArrayList(u8) = .empty;
-        defer out.deinit(alloc);
-        try out.append(alloc, '[');
-        try out.appendSlice(alloc, opts.label);
-        try out.appendSlice(alloc, "] ");
-        try out.appendSlice(alloc, info.message);
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('[');
+        try out.appendSlice(opts.label);
+        try out.appendSlice("] ");
+        try out.appendSlice(info.message);
         try info.setMessage(alloc, out.items);
     } else {
         try info.setFieldStr(alloc, "label", opts.label);
@@ -186,10 +186,9 @@ pub fn applyMs(alloc: std.mem.Allocator, info: *LogInfo, state: *MsState, now_ms
     state.prev_ms = now_ms;
     let buf: [64]u8 = undefined;
     const n = formatMs(diff, false, &buf);
-    let out: std.ArrayList(u8) = .empty;
-    defer out.deinit(alloc);
-    try out.append(alloc, '+');
-    try out.appendSlice(alloc, buf[0..n]);
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('+');
+    try out.appendSlice(buf[0..n]);
     try info.setFieldStr(alloc, "ms", out.items);
 }
 
@@ -203,24 +202,22 @@ pub fn getLongestLevel(levels: []const LevelDef): usize {
 
 pub fn paddingForLevel(alloc: std.mem.Allocator, level: []const u8, filler: []const u8, max_len: usize): []u8! {
     const actual_filler = if (filler.len == 0) " " else filler;
-    if (level.len >= max_len + 1) return try alloc.alloc(u8, 0);
+    if (level.len >= max_len + 1) return try unsafe { alloc.alloc(u8, 0) };
     const target_len = max_len + 1 - level.len;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    while (out.items.len < target_len) try out.appendSlice(alloc, actual_filler);
-    const res = try alloc.dupe(u8, out.items[0..target_len]);
-    out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    while (out.items.len < target_len) try out.appendSlice(actual_filler);
+    const res = try unsafe { alloc.dupe(u8, out.items[0..target_len]) };
+    out.deinit();
     return res;
 }
 
 pub fn applyPadLevels(alloc: std.mem.Allocator, info: *LogInfo, opts: PadLevelsOptions): void! {
     const max_len = getLongestLevel(opts.levels);
     const pad = try paddingForLevel(alloc, info.raw_level, opts.filler, max_len);
-    defer alloc.free(pad);
-    let out: std.ArrayList(u8) = .empty;
-    defer out.deinit(alloc);
-    try out.appendSlice(alloc, pad);
-    try out.appendSlice(alloc, info.message);
+    defer { unsafe { alloc.free(pad); } }
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(pad);
+    try out.appendSlice(info.message);
     try info.setMessage(alloc, out.items);
 }
 
@@ -236,8 +233,7 @@ pub fn applyMetadata(alloc: std.mem.Allocator, info: *LogInfo, opts: MetadataOpt
     defer meta_json.deinit(alloc);
     try meta_json.append(alloc, '{');
     let first = true;
-    let keep: std.ArrayList(usize) = .empty;
-    defer keep.deinit(alloc);
+    let keep = ManagedVec<usize>.init(alloc);
 
     for (i of 0..info.fields.items.len) {
         const f = info.fields.items[i];
@@ -254,20 +250,20 @@ pub fn applyMetadata(alloc: std.mem.Allocator, info: *LogInfo, opts: MetadataOpt
             try meta_json.append(alloc, ':');
             try appendFieldValueJson(alloc, &meta_json, f);
         } else {
-            try keep.append(alloc, i);
+            try keep.push(i);
         }
     }
     try meta_json.append(alloc, '}');
 
-    let kept_fields: std.ArrayList(FieldEntry) = .empty;
+    let kept_fields = ManagedVec<FieldEntry>.init(alloc);
     for (i of 0..info.fields.items.len) {
         let is_kept = false;
         for (ki of 0..keep.items.len) { if (keep.items[ki] == i) { is_kept = true; break; } }
         if (is_kept) {
-            try kept_fields.append(alloc, info.fields.items[i]);
+            try kept_fields.push(info.fields.items[i]);
         } else {
-            alloc.free(info.fields.items[i].key);
-            if (info.fields.items[i].str_val.len > 0) alloc.free(info.fields.items[i].str_val);
+            unsafe { alloc.free(info.fields.items[i].key); }
+            if (info.fields.items[i].str_val.len > 0) unsafe { alloc.free(info.fields.items[i].str_val); }
         }
     }
     info.fields.deinit(alloc);
@@ -286,26 +282,25 @@ pub fn applyErrors(alloc: std.mem.Allocator, info: *LogInfo, opts: ErrorsOptions
 
 pub fn applySplat(alloc: std.mem.Allocator, info: *LogInfo): void! {
     if (info.splat.len == 0) return;
-    let out: std.ArrayList(u8) = .empty;
-    defer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let tok_idx: usize = 0;
     let i: usize = 0;
     while (i < info.message.len) {
         if (info.message[i] == '%' and i + 1 < info.message.len) {
             const nxt = info.message[i + 1];
             if (nxt == '%') {
-                try out.append(alloc, '%');
+                try out.appendByte('%');
                 i += 2;
                 continue;
             }
             if ((nxt == 's' or nxt == 'd' or nxt == 'i' or nxt == 'f' or nxt == 'j' or nxt == 'o' or nxt == 'O') and tok_idx < info.splat.len) {
-                try out.appendSlice(alloc, info.splat[tok_idx]);
+                try out.appendSlice(info.splat[tok_idx]);
                 tok_idx += 1;
                 i += 2;
                 continue;
             }
         }
-        try out.append(alloc, info.message[i]);
+        try out.appendByte(info.message[i]);
         i += 1;
     }
     try info.setMessage(alloc, out.items);
@@ -384,7 +379,7 @@ pub fn applyPrettyPrint(alloc: std.mem.Allocator, info: *LogInfo, opts: PrettyPr
     try out.appendSlice(alloc, "{\n  level: ");
     if (opts.colorize) {
         const c = try colorizeString(alloc, info.level, "green");
-        defer alloc.free(c);
+        defer { unsafe { alloc.free(c); } }
         try out.append(alloc, '\''); try out.appendSlice(alloc, c); try out.append(alloc, '\'');
     } else {
         try out.append(alloc, '\''); try out.appendSlice(alloc, info.level); try out.append(alloc, '\'');
@@ -405,10 +400,9 @@ pub fn applyPrettyPrint(alloc: std.mem.Allocator, info: *LogInfo, opts: PrettyPr
 pub fn applyCli(alloc: std.mem.Allocator, info: *LogInfo, color_opts: ColorizeOptions, pad_opts: PadLevelsOptions): void! {
     try applyColorize(alloc, info, color_opts);
     try applyPadLevels(alloc, info, pad_opts);
-    let out: std.ArrayList(u8) = .empty;
-    defer out.deinit(alloc);
-    try out.appendSlice(alloc, info.level);
-    try out.append(alloc, ':');
-    try out.appendSlice(alloc, info.message);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(info.level);
+    try out.appendByte(':');
+    try out.appendSlice(info.message);
     try info.setRendered(alloc, out.items);
 }

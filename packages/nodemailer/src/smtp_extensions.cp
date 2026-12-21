@@ -9,6 +9,8 @@ import { SmtpResponse, parseSmtpResponse } from "./smtp_connection.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // --- AUTH LOGIN 2-step state machine ---
 
 pub const AuthLoginStep = enum(u8) {
@@ -27,20 +29,20 @@ pub struct AuthLoginMachine {
     step: AuthLoginStep = .init,
 
     pub static fn init(alloc: std.mem.Allocator, user: []const u8, pass: []const u8): !AuthLoginMachine {
-        const u = try alloc.dupe(u8, user);
-        errdefer alloc.free(u);
-        const p = try alloc.dupe(u8, pass);
+        const u = try unsafe { alloc.dupe(u8, user) };
+        errdefer { unsafe { alloc.free(u); } }
+        const p = try unsafe { alloc.dupe(u8, pass) };
         return .{ alloc: alloc, user: u, pass: p, step: .init };
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.user);
-        _.alloc.free(_.pass);
+        unsafe { _.alloc.free(_.user); }
+        unsafe { _.alloc.free(_.pass); }
     }
 
     pub fn start(*_): ![]u8 {
         _.step = .await_user_prompt;
-        return try _.alloc.dupe(u8, "AUTH LOGIN\r\n");
+        return try unsafe { _.alloc.dupe(u8, "AUTH LOGIN\r\n") };
     }
 
     pub fn onServerReply(*_, raw_reply: []const u8): !([]u8)? {
@@ -79,12 +81,11 @@ pub struct AuthLoginMachine {
 
 fn encodeLineBase64(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     const b64 = try base64Encode(alloc, raw);
-    defer alloc.free(b64);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, b64);
-    try out.appendSlice(alloc, "\r\n");
-    return try out.toOwnedSlice(alloc);
+    defer { unsafe { alloc.free(b64); } }
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(b64);
+    try out.appendSlice("\r\n");
+    return try out.toOwnedSlice();
 }
 
 // --- RFC 3461 DSN (Delivery Status Notifications) ---
@@ -96,39 +97,37 @@ pub const DsnNotifyFlags = struct {
     delay: bool = false,
 
     pub fn format(alloc: std.mem.Allocator): ![]u8 {
-        if (_.never) return try alloc.dupe(u8, "NEVER");
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        if (_.never) return try unsafe { alloc.dupe(u8, "NEVER") };
+        let out = OwnedBytes.init(alloc);
         if (_.success) {
-            try out.appendSlice(alloc, "SUCCESS");
+            try out.appendSlice("SUCCESS");
         }
         if (_.failure) {
-            if (out.items.len > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "FAILURE");
+            if (out.items.len > 0) try out.appendByte(',');
+            try out.appendSlice("FAILURE");
         }
         if (_.delay) {
-            if (out.items.len > 0) try out.append(alloc, ',');
-            try out.appendSlice(alloc, "DELAY");
+            if (out.items.len > 0) try out.appendByte(',');
+            try out.appendSlice("DELAY");
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 };
 
 /// Encode xtext per RFC 3461 Section 4 (used in ENVID and ORCPT).
 pub fn encodeXtext(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (b of input) {
         if (b >= 33 and b <= 126 and b != '+' and b != '=') {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
-            try out.append(alloc, '+');
-            try out.append(alloc, hex[b >> 4]);
-            try out.append(alloc, hex[b & 0x0F]);
+            try out.appendByte('+');
+            try out.appendByte(hex[b >> 4]);
+            try out.appendByte(hex[b & 0x0F]);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn buildRcptToWithDsn(
@@ -137,43 +136,41 @@ pub fn buildRcptToWithDsn(
     notify: DsnNotifyFlags?,
     orcpt: ([]const u8)?,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "RCPT TO:<");
-    try out.appendSlice(alloc, recipient);
-    try out.append(alloc, '>');
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("RCPT TO:<");
+    try out.appendSlice(recipient);
+    try out.appendByte('>');
 
     if (nf := notify) {
         const nstr = try nf.format(alloc);
-        defer alloc.free(nstr);
+        defer { unsafe { alloc.free(nstr); } }
         if (nstr.len > 0) {
-            try out.appendSlice(alloc, " NOTIFY=");
-            try out.appendSlice(alloc, nstr);
+            try out.appendSlice(" NOTIFY=");
+            try out.appendSlice(nstr);
         }
     }
     if (orig := orcpt) {
         const x = try encodeXtext(alloc, orig);
-        defer alloc.free(x);
-        try out.appendSlice(alloc, " ORCPT=rfc822;");
-        try out.appendSlice(alloc, x);
+        defer { unsafe { alloc.free(x); } }
+        try out.appendSlice(" ORCPT=rfc822;");
+        try out.appendSlice(x);
     }
-    try out.appendSlice(alloc, "\r\n");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("\r\n");
+    return try out.toOwnedSlice();
 }
 
 // --- RFC 3030 CHUNKING (BDAT) ---
 
 pub fn buildBdatCommand(alloc: std.mem.Allocator, chunk: []const u8, is_last: bool): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let hdr_buf: [48]u8 = undefined;
     const hdr = if (is_last)
         std.fmt.bufPrint(&hdr_buf, "BDAT {d} LAST\r\n", .{chunk.len}) catch "BDAT 0 LAST\r\n"
     else
         std.fmt.bufPrint(&hdr_buf, "BDAT {d}\r\n", .{chunk.len}) catch "BDAT 0\r\n";
-    try out.appendSlice(alloc, hdr);
-    try out.appendSlice(alloc, chunk);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(hdr);
+    try out.appendSlice(chunk);
+    return try out.toOwnedSlice();
 }
 
 // --- RFC 2920 PIPELINING batch builder ---
@@ -184,24 +181,23 @@ pub fn buildPipelinedTransaction(
     recipients: []const []const u8,
     size_bytes: usize?,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "MAIL FROM:<");
-    try out.appendSlice(alloc, mail_from);
-    try out.append(alloc, '>');
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("MAIL FROM:<");
+    try out.appendSlice(mail_from);
+    try out.appendByte('>');
     if (sz := size_bytes) {
         let sbuf: [32]u8 = undefined;
         const sstr = std.fmt.bufPrint(&sbuf, " SIZE={d}", .{sz}) catch "";
-        try out.appendSlice(alloc, sstr);
+        try out.appendSlice(sstr);
     }
-    try out.appendSlice(alloc, "\r\n");
+    try out.appendSlice("\r\n");
     for (r of recipients) {
-        try out.appendSlice(alloc, "RCPT TO:<");
-        try out.appendSlice(alloc, r);
-        try out.appendSlice(alloc, ">\r\n");
+        try out.appendSlice("RCPT TO:<");
+        try out.appendSlice(r);
+        try out.appendSlice(">\r\n");
     }
-    try out.appendSlice(alloc, "DATA\r\n");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("DATA\r\n");
+    return try out.toOwnedSlice();
 }
 
 // --- HAProxy PROXY Protocol v1 header ---
@@ -214,16 +210,15 @@ pub fn buildProxyV1Header(
     src_port: u16,
     dst_port: u16,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, if (is_ipv6) "PROXY TCP6 " else "PROXY TCP4 ");
-    try out.appendSlice(alloc, src_ip);
-    try out.append(alloc, ' ');
-    try out.appendSlice(alloc, dst_ip);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(if (is_ipv6) "PROXY TCP6 " else "PROXY TCP4 ");
+    try out.appendSlice(src_ip);
+    try out.appendByte(' ');
+    try out.appendSlice(dst_ip);
     let pbuf: [32]u8 = undefined;
     const ports = std.fmt.bufPrint(&pbuf, " {d} {d}\r\n", .{ src_port, dst_port }) catch " 0 0\r\n";
-    try out.appendSlice(alloc, ports);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(ports);
+    return try out.toOwnedSlice();
 }
 
 // --- Postfix XCLIENT command ---
@@ -238,36 +233,35 @@ pub const XClientParams = struct {
 };
 
 pub fn buildXClientCommand(alloc: std.mem.Allocator, params: XClientParams): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "XCLIENT");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("XCLIENT");
     if (v := params.name) {
-        try out.appendSlice(alloc, " NAME=");
-        try out.appendSlice(alloc, v);
+        try out.appendSlice(" NAME=");
+        try out.appendSlice(v);
     }
     if (v := params.addr) {
-        try out.appendSlice(alloc, " ADDR=");
-        try out.appendSlice(alloc, v);
+        try out.appendSlice(" ADDR=");
+        try out.appendSlice(v);
     }
     if (p := params.port) {
         let pbuf: [24]u8 = undefined;
         const ps = std.fmt.bufPrint(&pbuf, " PORT={d}", .{p}) catch "";
-        try out.appendSlice(alloc, ps);
+        try out.appendSlice(ps);
     }
     if (v := params.proto) {
-        try out.appendSlice(alloc, " PROTO=");
-        try out.appendSlice(alloc, v);
+        try out.appendSlice(" PROTO=");
+        try out.appendSlice(v);
     }
     if (v := params.helo) {
-        try out.appendSlice(alloc, " HELO=");
-        try out.appendSlice(alloc, v);
+        try out.appendSlice(" HELO=");
+        try out.appendSlice(v);
     }
     if (v := params.login) {
-        try out.appendSlice(alloc, " LOGIN=");
-        try out.appendSlice(alloc, v);
+        try out.appendSlice(" LOGIN=");
+        try out.appendSlice(v);
     }
-    try out.appendSlice(alloc, "\r\n");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("\r\n");
+    return try out.toOwnedSlice();
 }
 
 // --- NTLM Type 1 Negotiate message builder ---
@@ -278,8 +272,8 @@ pub fn buildNtlmType1Base64(alloc: std.mem.Allocator, domain: []const u8, workst
     const ws_off: u32 = dom_off + u32(domain.len);
     const total = 32 + domain.len + workstation.len;
 
-    let buf = try alloc.alloc(u8, total);
-    defer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, total) };
+    defer { unsafe { alloc.free(buf); } }
     @memset(buf, 0);
     @memcpy(buf[0..8], "NTLMSSP\x00");
     std.mem.writeInt(u32, buf[8..12], 1, .little);
@@ -305,8 +299,8 @@ pub const LmtpRecipientStatus = struct {
     accepted: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.recipient);
-        alloc.free(_.message);
+        unsafe { alloc.free(_.recipient); }
+        unsafe { alloc.free(_.message); }
     }
 };
 
@@ -327,9 +321,9 @@ pub struct LmtpStatusTracker {
         let resp = try parseSmtpResponse(_.alloc, raw_reply);
         defer resp.deinit(_.alloc);
         try _.entries.append(_.alloc, .{
-            recipient: try _.alloc.dupe(u8, recipient),
+            recipient: try unsafe { _.alloc.dupe(u8, recipient) },
             code: resp.code,
-            message: try _.alloc.dupe(u8, resp.firstLine()),
+            message: try unsafe { _.alloc.dupe(u8, resp.firstLine()) },
             accepted: resp.isOk(),
         });
     }
@@ -364,7 +358,7 @@ pub const TranscriptEntry = struct {
     line: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.line);
+        unsafe { alloc.free(_.line); }
     }
 };
 
@@ -385,19 +379,18 @@ pub struct SmtpTranscript {
         try _.entries.append(_.alloc, .{
             dir: dir,
             timestamp_ms: ts_ms,
-            line: try _.alloc.dupe(u8, trim(line)),
+            line: try unsafe { _.alloc.dupe(u8, trim(line)) },
         });
     }
 
     pub fn formatText(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (e of _.entries.items) {
-            try out.appendSlice(alloc, if (e.dir == .client) "C: " else "S: ");
-            try out.appendSlice(alloc, e.line);
-            try out.append(alloc, '\n');
+            try out.appendSlice(if (e.dir == .client) "C: " else "S: ");
+            try out.appendSlice(e.line);
+            try out.appendByte('\n');
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn count(): usize {

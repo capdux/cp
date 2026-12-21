@@ -134,7 +134,7 @@ pub struct TokenStream {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (s of _.owned_strings.items) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
         }
         _.owned_strings.deinit(allocator);
         _.comments_pool.deinit(allocator);
@@ -147,8 +147,8 @@ pub struct TokenStream {
     }
 
     pub fn dupeString(*_, allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
-        const copy = try allocator.dupe(u8, s);
-        errdefer allocator.free(copy);
+        const copy = try unsafe { allocator.dupe(u8, s) };
+        errdefer { unsafe { allocator.free(copy); } }
         try _.owned_strings.append(allocator, copy);
         return copy;
     }

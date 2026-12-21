@@ -105,8 +105,8 @@ pub struct SocketEntry {
     pub reused: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.agent_key);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.agent_key); }
     }
 }
 
@@ -168,7 +168,7 @@ pub struct HttpAgent {
     pub fn deinit(*_) {
         for (sock of _.pool.items) {
             sock.deinit(_.alloc);
-            _.alloc.destroy(sock);
+            unsafe { _.alloc.destroy(sock); }
         }
         _.pool.deinit(_.alloc);
     }
@@ -188,11 +188,11 @@ pub struct HttpAgent {
     fn formatSocketName(*_, id: u64, agent_key: []const u8): AgentError![]u8 {
         const raw = std.fmt.allocPrint(_.alloc, "sock[{d}#{s}]", .{ id, agent_key }) catch return AgentError.OutOfMemory;
         if (idx := std.mem.indexOf(u8, raw, "-----BEGIN")) {
-            const trimmed = _.alloc.dupe(u8, raw[0..idx]) catch {
-                _.alloc.free(raw);
+            const trimmed = unsafe { _.alloc.dupe(u8, raw[0..idx]) } catch {
+                unsafe { _.alloc.free(raw); }
                 return AgentError.OutOfMemory;
             };
-            _.alloc.free(raw);
+            unsafe { _.alloc.free(raw); }
             return trimmed;
         }
         return raw;
@@ -298,11 +298,11 @@ pub struct HttpAgent {
         // 3. Create and initialize a new socket entry
         const id = _.nextId();
         const sock_name = try _.formatSocketName(id, agent_key);
-        errdefer _.alloc.free(sock_name);
-        const key_copy = _.alloc.dupe(u8, agent_key) catch return AgentError.OutOfMemory;
-        errdefer _.alloc.free(key_copy);
+        errdefer { unsafe { _.alloc.free(sock_name); } }
+        const key_copy = unsafe { _.alloc.dupe(u8, agent_key) } catch return AgentError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(key_copy); } }
 
-        let sock = _.alloc.create(SocketEntry) catch return AgentError.OutOfMemory;
+        let sock = unsafe { _.alloc.create(SocketEntry) } catch return AgentError.OutOfMemory;
         sock.* = SocketEntry{
             .id = id,
             .name = sock_name,
@@ -321,7 +321,7 @@ pub struct HttpAgent {
         };
         _.pool.append(_.alloc, sock) catch {
             sock.deinit(_.alloc);
-            _.alloc.destroy(sock);
+            unsafe { _.alloc.destroy(sock); }
             return AgentError.OutOfMemory;
         };
         _.create_socket_count += 1;
@@ -369,7 +369,7 @@ pub struct HttpAgent {
         sock.destroyed = true;
         _.close_socket_count += 1;
         sock.deinit(_.alloc);
-        _.alloc.destroy(sock);
+        unsafe { _.alloc.destroy(sock); }
     }
 
     pub fn removeSocket(*_, sock: *SocketEntry) {

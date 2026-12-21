@@ -46,7 +46,7 @@ pub fn writeOptionMap(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)
             .map => |sub| {
                 if (sub.len > 0) {
                     const open = try std.fmt.allocPrint(alloc, "{s} {{", .{e.key});
-                    defer alloc.free(open);
+                    defer { unsafe { alloc.free(open); } }
                     try writeLine(alloc, out, depth, open);
                     try writeOptionMap(alloc, out, depth + 1, sub);
                     try writeLine(alloc, out, depth, "}");
@@ -56,7 +56,7 @@ pub fn writeOptionMap(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)
                 for (sub of items) {
                     if (sub.len > 0) {
                         const open = try std.fmt.allocPrint(alloc, "{s} {{", .{e.key});
-                        defer alloc.free(open);
+                        defer { unsafe { alloc.free(open); } }
                         try writeLine(alloc, out, depth, open);
                         try writeOptionMap(alloc, out, depth + 1, sub);
                         try writeLine(alloc, out, depth, "}");
@@ -65,12 +65,12 @@ pub fn writeOptionMap(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)
             },
             .str => |s| {
                 const line = try std.fmt.allocPrint(alloc, "{s}: \"{s}\"", .{ e.key, s });
-                defer alloc.free(line);
+                defer { unsafe { alloc.free(line); } }
                 try writeLine(alloc, out, depth, line);
             },
             .boolean => |b| {
                 const line = try std.fmt.allocPrint(alloc, "{s}: {s}", .{ e.key, if (b) "true" else "false" });
-                defer alloc.free(line);
+                defer { unsafe { alloc.free(line); } }
                 try writeLine(alloc, out, depth, line);
             },
         }
@@ -80,14 +80,14 @@ pub fn writeOptionMap(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)
 pub fn writeOptions(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize, entries: []const OptionEntry, trailing_blank: bool): !void {
     for (e of entries) {
         const has_dot = std.mem.indexOfScalar(u8, e.key, '.') != null;
-        const opt_name = if (has_dot) try std.fmt.allocPrint(alloc, "({s})", .{e.key}) else try alloc.dupe(u8, e.key);
-        defer alloc.free(opt_name);
+        const opt_name = if (has_dot) try std.fmt.allocPrint(alloc, "({s})", .{e.key}) else try unsafe { alloc.dupe(u8, e.key) };
+        defer { unsafe { alloc.free(opt_name); } }
 
         switch (e.value) {
             .map => |sub| {
                 if (sub.len > 0) {
                     const open = try std.fmt.allocPrint(alloc, "option {s} = {{", .{opt_name});
-                    defer alloc.free(open);
+                    defer { unsafe { alloc.free(open); } }
                     try writeLine(alloc, out, depth, open);
                     try writeOptionMap(alloc, out, depth + 1, sub);
                     try writeLine(alloc, out, depth, "};");
@@ -98,12 +98,12 @@ pub fn writeOptions(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), 
                     try std.fmt.allocPrint(alloc, "option {s} = {s};", .{ opt_name, s })
                 else
                     try std.fmt.allocPrint(alloc, "option {s} = \"{s}\";", .{ opt_name, s });
-                defer alloc.free(line);
+                defer { unsafe { alloc.free(line); } }
                 try writeLine(alloc, out, depth, line);
             },
             .boolean => |b| {
                 const line = try std.fmt.allocPrint(alloc, "option {s} = {s};", .{ opt_name, if (b) "true" else "false" });
-                defer alloc.free(line);
+                defer { unsafe { alloc.free(line); } }
                 try writeLine(alloc, out, depth, line);
             },
             .list => {},
@@ -119,7 +119,7 @@ pub fn writeField(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), de
     if (f.oneof == null) {
         if (m := f.map) {
             const mp = try std.fmt.allocPrint(alloc, "map<{s},{s}> ", .{ m.from, m.to });
-            defer alloc.free(mp);
+            defer { unsafe { alloc.free(mp); } }
             try line.appendSlice(alloc, mp);
         } else if (f.repeated) {
             try line.appendSlice(alloc, "repeated ");
@@ -135,12 +135,12 @@ pub fn writeField(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), de
         try line.append(alloc, ' ');
     }
     const tail = try std.fmt.allocPrint(alloc, "{s} = {d}", .{ f.name, f.tag });
-    defer alloc.free(tail);
+    defer { unsafe { alloc.free(tail); } }
     try line.appendSlice(alloc, tail);
 
     if (f.options.len > 0) {
         const opts = try formatInlineOptions(alloc, f.options);
-        defer alloc.free(opts);
+        defer { unsafe { alloc.free(opts); } }
         try line.appendSlice(alloc, " [");
         try line.appendSlice(alloc, opts);
         try line.append(alloc, ']');
@@ -151,17 +151,17 @@ pub fn writeField(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), de
 
 pub fn writeEnum(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize, e: Enum): !void {
     const header = try std.fmt.allocPrint(alloc, "enum {s} {{", .{e.name});
-    defer alloc.free(header);
+    defer { unsafe { alloc.free(header); } }
     try writeLine(alloc, out, depth, header);
     try writeOptions(alloc, out, depth + 1, e.options, false);
     for (v of e.values) {
         const opts = try formatInlineOptions(alloc, v.options);
-        defer alloc.free(opts);
+        defer { unsafe { alloc.free(opts); } }
         const line = if (opts.len > 0)
             try std.fmt.allocPrint(alloc, "{s} = {d} [{s}];", .{ v.name, v.value, opts })
         else
             try std.fmt.allocPrint(alloc, "{s} = {d};", .{ v.name, v.value });
-        defer alloc.free(line);
+        defer { unsafe { alloc.free(line); } }
         try writeLine(alloc, out, depth + 1, line);
     }
     try writeLine(alloc, out, depth, "}");
@@ -170,7 +170,7 @@ pub fn writeEnum(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), dep
 
 pub fn writeMessage(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize, m: ProtoMessage): !void {
     const header = try std.fmt.allocPrint(alloc, "message {s} {{", .{m.name});
-    defer alloc.free(header);
+    defer { unsafe { alloc.free(header); } }
     try writeLine(alloc, out, depth, header);
     try writeOptions(alloc, out, depth, m.options, true);
     for (e of m.enums) try writeEnum(alloc, out, depth + 1, e);
@@ -193,7 +193,7 @@ pub fn writeMessage(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), 
 
     for (oname of oneof_names.items) {
         const oh = try std.fmt.allocPrint(alloc, "oneof {s} {{", .{oname});
-        defer alloc.free(oh);
+        defer { unsafe { alloc.free(oh); } }
         try writeLine(alloc, out, depth + 1, oh);
         for (f of m.fields) {
             if (fo := f.oneof) {
@@ -213,24 +213,24 @@ pub fn writeRpc(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), dept
     const def = try std.fmt.allocPrint(alloc, "rpc {s}({s}{s}) returns ({s}{s})", .{
         rpc.name, c_stream, rpc.input_type, s_stream, rpc.output_type,
     });
-    defer alloc.free(def);
+    defer { unsafe { alloc.free(def); } }
 
     if (rpc.options.len > 0) {
         const open = try std.fmt.allocPrint(alloc, "{s} {{", .{def});
-        defer alloc.free(open);
+        defer { unsafe { alloc.free(open); } }
         try writeLine(alloc, out, depth, open);
         try writeOptions(alloc, out, depth + 1, rpc.options, false);
         try writeLine(alloc, out, depth, "}");
     } else {
         const closed = try std.fmt.allocPrint(alloc, "{s};", .{def});
-        defer alloc.free(closed);
+        defer { unsafe { alloc.free(closed); } }
         try writeLine(alloc, out, depth, closed);
     }
 }
 
 pub fn writeService(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize, s: Service): !void {
     const header = try std.fmt.allocPrint(alloc, "service {s} {{", .{s.name});
-    defer alloc.free(header);
+    defer { unsafe { alloc.free(header); } }
     try writeLine(alloc, out, depth, header);
     try writeOptions(alloc, out, depth, s.options, true);
     for (rpc of s.methods) try writeRpc(alloc, out, depth + 1, rpc);
@@ -243,20 +243,20 @@ pub fn stringify(alloc: std.mem.Allocator, schema: Schema): ![]u8 {
     errdefer out.deinit(alloc);
 
     const syn = try std.fmt.allocPrint(alloc, "syntax = \"proto{d}\";", .{schema.syntax});
-    defer alloc.free(syn);
+    defer { unsafe { alloc.free(syn); } }
     try writeLine(alloc, &out, 0, syn);
     try writeBlank(alloc, &out, 0);
 
     if (pkg := schema.package) {
         const pline = try std.fmt.allocPrint(alloc, "package {s};", .{pkg});
-        defer alloc.free(pline);
+        defer { unsafe { alloc.free(pline); } }
         try writeLine(alloc, &out, 0, pline);
         try writeBlank(alloc, &out, 0);
     }
 
     for (imp of schema.imports) {
         const iline = try std.fmt.allocPrint(alloc, "import \"{s}\";", .{imp});
-        defer alloc.free(iline);
+        defer { unsafe { alloc.free(iline); } }
         try writeLine(alloc, &out, 0, iline);
         try writeBlank(alloc, &out, 0);
     }

@@ -1,6 +1,8 @@
 // Cytoscape Shortest Path Algorithms: Dijkstra, A*, Bellman-Ford, and Floyd-Warshall
 // Ported from cytoscape/src/collection/algorithms/{dijkstra.mjs, a-star.mjs, bellman-ford.mjs, floyd-warshall.mjs}
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { IndexedMinHeap } from "./heap.cp";
@@ -49,9 +51,9 @@ pub struct DijkstraResult {
     pub prevEdge: []usize = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.distances.len > 0) allocator.free(_.distances);
-        if (_.prevNode.len > 0) allocator.free(_.prevNode);
-        if (_.prevEdge.len > 0) allocator.free(_.prevEdge);
+        if (_.distances.len > 0) unsafe { allocator.free(_.distances); }
+        if (_.prevNode.len > 0) unsafe { allocator.free(_.prevNode); }
+        if (_.prevEdge.len > 0) unsafe { allocator.free(_.prevEdge); }
     }
 
     pub fn distanceTo(nodeIdx: usize): f64 {
@@ -63,15 +65,14 @@ pub struct DijkstraResult {
         if (targetIdx >= _.distances.len || std.math.isInf(_.distances[targetIdx])) {
             return Collection.empty();
         }
-        let rev = std.ArrayListUnmanaged(usize).empty;
-        defer rev.deinit(allocator);
+        let rev = ManagedVec<usize>.init(allocator);
         let cur = targetIdx;
         let guard: usize = 0;
         while (cur != NO_ELEM && guard < _.distances.len) {
-            try rev.append(allocator, cur);
+            try rev.push(cur);
             if (cur == _.rootIdx) break;
             const pe = _.prevEdge[cur];
-            if (pe != NO_ELEM) try rev.append(allocator, pe);
+            if (pe != NO_ELEM) try rev.push(pe);
             cur = _.prevNode[cur];
             guard += 1;
         }
@@ -94,12 +95,12 @@ pub fn dijkstra(
     opts: DijkstraOptions,
 ): !DijkstraResult {
     const n = store.elements.items.len;
-    let distances = try allocator.alloc(f64, n);
-    errdefer allocator.free(distances);
-    let prevNode = try allocator.alloc(usize, n);
-    errdefer allocator.free(prevNode);
-    let prevEdge = try allocator.alloc(usize, n);
-    errdefer allocator.free(prevEdge);
+    let distances = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(distances); } }
+    let prevNode = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(prevNode); } }
+    let prevEdge = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(prevEdge); } }
 
     @memset(distances, std.math.inf(f64));
     @memset(prevNode, NO_ELEM);
@@ -191,20 +192,20 @@ pub fn aStar(
         return res;
     }
 
-    let gScore = try allocator.alloc(f64, n);
-    defer allocator.free(gScore);
+    let gScore = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(gScore); } }
     @memset(gScore, std.math.inf(f64));
 
-    let closed = try allocator.alloc(bool, n);
-    defer allocator.free(closed);
+    let closed = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(closed); } }
     @memset(closed, false);
 
-    let prevNode = try allocator.alloc(usize, n);
-    defer allocator.free(prevNode);
+    let prevNode = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(prevNode); } }
     @memset(prevNode, NO_ELEM);
 
-    let prevEdge = try allocator.alloc(usize, n);
-    defer allocator.free(prevEdge);
+    let prevEdge = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(prevEdge); } }
     @memset(prevEdge, NO_ELEM);
 
     let openSet = try IndexedMinHeap.init(allocator, n);
@@ -220,15 +221,14 @@ pub fn aStar(
             res.found = true;
             res.distance = gScore[goalIdx];
             // Reconstruct path
-            let rev = std.ArrayListUnmanaged(usize).empty;
-            defer rev.deinit(allocator);
+            let rev = ManagedVec<usize>.init(allocator);
             let p = goalIdx;
             let guard: usize = 0;
             while (p != NO_ELEM && guard < n) {
-                try rev.append(allocator, p);
+                try rev.push(p);
                 if (p == rootIdx) break;
                 const pe = prevEdge[p];
-                if (pe != NO_ELEM) try rev.append(allocator, pe);
+                if (pe != NO_ELEM) try rev.push(pe);
                 p = prevNode[p];
                 guard += 1;
             }
@@ -279,9 +279,9 @@ pub struct BellmanFordResult {
     pub prevEdge: []usize = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.distances.len > 0) allocator.free(_.distances);
-        if (_.prevNode.len > 0) allocator.free(_.prevNode);
-        if (_.prevEdge.len > 0) allocator.free(_.prevEdge);
+        if (_.distances.len > 0) unsafe { allocator.free(_.distances); }
+        if (_.prevNode.len > 0) unsafe { allocator.free(_.prevNode); }
+        if (_.prevEdge.len > 0) unsafe { allocator.free(_.prevEdge); }
     }
 
     pub fn distanceTo(nodeIdx: usize): f64 {
@@ -293,15 +293,14 @@ pub struct BellmanFordResult {
         if (_.hasNegativeWeightCycle || targetIdx >= _.distances.len || std.math.isInf(_.distances[targetIdx])) {
             return Collection.empty();
         }
-        let rev = std.ArrayListUnmanaged(usize).empty;
-        defer rev.deinit(allocator);
+        let rev = ManagedVec<usize>.init(allocator);
         let cur = targetIdx;
         let guard: usize = 0;
         while (cur != NO_ELEM && guard < _.distances.len) {
-            try rev.append(allocator, cur);
+            try rev.push(cur);
             if (cur == _.rootIdx) break;
             const pe = _.prevEdge[cur];
-            if (pe != NO_ELEM) try rev.append(allocator, pe);
+            if (pe != NO_ELEM) try rev.push(pe);
             cur = _.prevNode[cur];
             guard += 1;
         }
@@ -324,12 +323,12 @@ pub fn bellmanFord(
     opts: BellmanFordOptions,
 ): !BellmanFordResult {
     const n = store.elements.items.len;
-    let distances = try allocator.alloc(f64, n);
-    errdefer allocator.free(distances);
-    let prevNode = try allocator.alloc(usize, n);
-    errdefer allocator.free(prevNode);
-    let prevEdge = try allocator.alloc(usize, n);
-    errdefer allocator.free(prevEdge);
+    let distances = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(distances); } }
+    let prevNode = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(prevNode); } }
+    let prevEdge = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(prevEdge); } }
 
     @memset(distances, std.math.inf(f64));
     @memset(prevNode, NO_ELEM);
@@ -345,15 +344,14 @@ pub fn bellmanFord(
 
     if (rootIdx >= n || !scope.contains(rootIdx)) return res;
 
-    let edgeList = std.ArrayListUnmanaged(usize).empty;
-    defer edgeList.deinit(allocator);
+    let edgeList = ManagedVec<usize>.init(allocator);
     let nodeCount: usize = 0;
     for (idx of scope.ids.items) {
         if (idx >= n || store.elements.items[idx].removed) continue;
         if (store.elements.items[idx].isNode()) {
             nodeCount += 1;
         } else {
-            try edgeList.append(allocator, idx);
+            try edgeList.push(idx);
         }
     }
 
@@ -424,11 +422,11 @@ pub struct FloydWarshallResult {
     pub numNodes: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.nodeIndices.len > 0) allocator.free(_.nodeIndices);
-        if (_.elemToDense.len > 0) allocator.free(_.elemToDense);
-        if (_.distMatrix.len > 0) allocator.free(_.distMatrix);
-        if (_.nextNode.len > 0) allocator.free(_.nextNode);
-        if (_.nextEdge.len > 0) allocator.free(_.nextEdge);
+        if (_.nodeIndices.len > 0) unsafe { allocator.free(_.nodeIndices); }
+        if (_.elemToDense.len > 0) unsafe { allocator.free(_.elemToDense); }
+        if (_.distMatrix.len > 0) unsafe { allocator.free(_.distMatrix); }
+        if (_.nextNode.len > 0) unsafe { allocator.free(_.nextNode); }
+        if (_.nextEdge.len > 0) unsafe { allocator.free(_.nextEdge); }
     }
 
     pub fn distance(fromElemIdx: usize, toElemIdx: usize): f64 {
@@ -480,8 +478,8 @@ pub fn floydWarshall(
     opts: FloydWarshallOptions,
 ): !FloydWarshallResult {
     const totalElems = store.elements.items.len;
-    let elemToDense = try allocator.alloc(usize, totalElems);
-    errdefer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, totalElems) };
+    errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
     let nodesList = std.ArrayListUnmanaged(usize).empty;
@@ -495,14 +493,14 @@ pub fn floydWarshall(
 
     const n = nodesList.items.len;
     const nodeIndices = try nodesList.toOwnedSlice(allocator);
-    errdefer allocator.free(nodeIndices);
+    errdefer { unsafe { allocator.free(nodeIndices); } }
 
-    let distMatrix = try allocator.alloc(f64, n * n);
-    errdefer allocator.free(distMatrix);
-    let nextNode = try allocator.alloc(usize, n * n);
-    errdefer allocator.free(nextNode);
-    let nextEdge = try allocator.alloc(usize, n * n);
-    errdefer allocator.free(nextEdge);
+    let distMatrix = try unsafe { allocator.alloc(f64, n * n) };
+    errdefer { unsafe { allocator.free(distMatrix); } }
+    let nextNode = try unsafe { allocator.alloc(usize, n * n) };
+    errdefer { unsafe { allocator.free(nextNode); } }
+    let nextEdge = try unsafe { allocator.alloc(usize, n * n) };
+    errdefer { unsafe { allocator.free(nextEdge); } }
 
     @memset(distMatrix, std.math.inf(f64));
     @memset(nextNode, NO_ELEM);

@@ -1,6 +1,8 @@
 // Normalizer suite: BertNormalizer, Lowercase, Strip, StripAccents, Replace, Prepend, Nmt, ByteLevel, Unicode, Sequence
 // Ported from crates.io/tokenizers@0.23.2 src/normalizers/*.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     TokErr, decodeUtf8Char, encodeUtf8Char, isWhitespaceCp, isControlCp,
 } from "./types.cp";
@@ -130,8 +132,7 @@ pub struct UnicodeNormalizer {
     pub fn normalize(ns: *NormalizedString): !void {
         if (_.form == .NFKC || _.form == .NFKD) {
             // Convert full-width ASCII U+FF01..U+FF5E to ASCII U+0021..U+007E and U+3000 to ' '
-            let new_norm = std.ArrayListUnmanaged(u8).empty;
-            errdefer new_norm.deinit(ns.alloc);
+            let new_norm = OwnedBytes.init(ns.alloc);
             let new_aligns = std.ArrayListUnmanaged(@TypeOf(ns.alignments.items[0])).empty;
             errdefer new_aligns.deinit(ns.alloc);
             const src = ns.normalized.items;
@@ -150,7 +151,7 @@ pub struct UnicodeNormalizer {
                 }
                 let enc_buf: [4]u8 = [0; 4];
                 const n = encodeUtf8Char(out_cp, &enc_buf);
-                new_norm.appendSlice(ns.alloc, enc_buf[0..n])?;
+                new_norm.appendSlice(enc_buf[0..n])?;
                 let k: usize = 0;
                 while (k < n) {
                     new_aligns.append(ns.alloc, orig_span)?;

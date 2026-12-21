@@ -2,6 +2,8 @@
 // VLBytes, VLByteVec, VLByteSlice, SecretVLBytes, SecretVLByteVec.
 // Ported 1:1 from Rust `tls_codec` 0.5.0 (`src/quic_vec.rs`).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     TlsError,
     UsizeResult,
@@ -140,9 +142,8 @@ pub struct VLBytes {
 
     /// Create a new `VLBytes` by copying `slice`.
     pub static fn fromSlice(alloc: std.mem.Allocator, slice: []const u8): !VLBytes {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, slice);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(slice);
         return VLBytes { vec: buf };
     }
 
@@ -273,9 +274,8 @@ pub struct VLByteVec {
 
     /// Create a new `VLByteVec` by copying `slice`.
     pub static fn fromSlice(alloc: std.mem.Allocator, slice: []const u8): !VLByteVec {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, slice);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(slice);
         return VLByteVec { vec: buf };
     }
 

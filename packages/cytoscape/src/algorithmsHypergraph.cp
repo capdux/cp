@@ -9,8 +9,8 @@ pub struct HyperEdge {
     pub weight: f64 = 1.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.id);
-        for (m of _.members.items) allocator.free(m);
+        unsafe { allocator.free(_.id); }
+        for (m of _.members.items) unsafe { allocator.free(m); }
         _.members.deinit(allocator);
     }
 
@@ -37,12 +37,12 @@ pub struct HyperGraph {
 
     pub fn addHyperEdge(*_, allocator: std.mem.Allocator, id: []const u8, memberIds: []const []const u8, weight: f64): !void {
         let he = HyperEdge{
-            id: try allocator.dupe(u8, id),
+            id: try unsafe { allocator.dupe(u8, id) },
             weight: weight,
         };
         errdefer he.deinit(allocator);
         for (m of memberIds) {
-            try he.members.append(allocator, try allocator.dupe(u8, m));
+            try he.members.append(allocator, try unsafe { allocator.dupe(u8, m) });
         }
         try _.edges.append(allocator, he);
     }
@@ -61,7 +61,7 @@ pub struct HyperGraph {
                 let j = i + 1;
                 while (j < he.members.items.len) {
                     const eid = try std.fmt.allocPrint(allocator, "{s}_{d}_{d}", .{ he.id, i, j });
-                    defer allocator.free(eid);
+                    defer { unsafe { allocator.free(eid); } }
                     const eIdx = try store.addEdge(allocator, eid, he.members.items[i], he.members.items[j], "hyperedge-clique");
                     try store.elements.items[eIdx].data.setFloat(allocator, "weight", he.weight);
                     edgesAdded += 1;
@@ -78,7 +78,7 @@ pub struct HyperGraph {
         let edgesAdded: usize = 0;
         for (he of _.edges.items) {
             const hubId = try std.fmt.allocPrint(allocator, "he:{s}", .{he.id});
-            defer allocator.free(hubId);
+            defer { unsafe { allocator.free(hubId); } }
             * = try store.addNode(allocator, hubId, Point.zero(), "", "hyperedge-hub");
 
             let i: usize = 0;
@@ -88,7 +88,7 @@ pub struct HyperGraph {
                     * = try store.addNode(allocator, m, Point.zero(), "", "hypernode");
                 }
                 const eid = try std.fmt.allocPrint(allocator, "inc_{s}_{d}", .{ he.id, i });
-                defer allocator.free(eid);
+                defer { unsafe { allocator.free(eid); } }
                 const eIdx = try store.addEdge(allocator, eid, hubId, m, "hyperedge-incidence");
                 try store.elements.items[eIdx].data.setFloat(allocator, "weight", he.weight);
                 edgesAdded += 1;

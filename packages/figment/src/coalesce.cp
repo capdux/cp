@@ -2,6 +2,8 @@
 // Mirrors `figment::coalesce`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Profile } from "./profile.cp";
 import { Value, FigmentDict, ProfileMap } from "./value/value.cp";
 
@@ -57,13 +59,13 @@ pub fn coalesceValue(alloc: std.mem.Allocator, existing: Value, incoming: Value,
 
     // Both are Arrays and order is Adjoin/Admerge: concatenate
     if (existing.kind == .Array && incoming.kind == .Array && order.concatenatesArrays()) {
-        let arr = std.ArrayList(Value).empty;
+        let arr = ManagedVec<Value>.init(alloc);
         errdefer {
             for (*item of arr.items) item.deinit(alloc);
-            arr.deinit(alloc);
+            arr.deinit();
         }
         const total = existing.array_val.items.len + incoming.array_val.items.len;
-        arr.ensureTotalCapacity(alloc, total)?;
+        arr.reserve(total)?;
         for (item of existing.array_val.items) {
             const c = item.clone(alloc)?;
             arr.appendAssumeCapacity(c);

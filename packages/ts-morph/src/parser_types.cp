@@ -8,6 +8,8 @@ import { Token, CommentRange } from "./scanner.cp";
 import { AstTree, AstNode, NodeId, NO_NODE, ParseDiagnostic } from "./ast_node.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 /// Shared token cursor and AST node builder state used by Parser and TypeParser.
 pub struct ParserCursor {
     alloc: std.mem.Allocator,
@@ -200,12 +202,11 @@ pub fn parseTypeNode(c: *ParserCursor): NodeId! {
             aux_node: ty,
             extra_node: ext_ty,
         });
-        let ck = std.ArrayListUnmanaged(NodeId).empty;
-        defer ck.deinit(c.alloc);
-        try ck.append(c.alloc, ty);
-        if (ext_ty != NO_NODE) try ck.append(c.alloc, ext_ty);
-        if (true_ty != NO_NODE) try ck.append(c.alloc, true_ty);
-        if (false_ty != NO_NODE) try ck.append(c.alloc, false_ty);
+        let ck = ManagedVec<NodeId>.init(c.alloc);
+        try ck.push(ty);
+        if (ext_ty != NO_NODE) try ck.push(ext_ty);
+        if (true_ty != NO_NODE) try ck.push(true_ty);
+        if (false_ty != NO_NODE) try ck.push(false_ty);
         try c.tree.setChildren(cid, ck.items);
         return cid;
     }
@@ -219,12 +220,11 @@ fn parseUnionType(c: *ParserCursor): NodeId! {
     if (first == NO_NODE) return NO_NODE;
 
     if (c.kind() != .BarToken) return first;
-    let members = std.ArrayListUnmanaged(NodeId).empty;
-    defer members.deinit(c.alloc);
-    try members.append(c.alloc, first);
+    let members = ManagedVec<NodeId>.init(c.alloc);
+    try members.push(first);
     while (c.eat(.BarToken)) {
         const m = try parseIntersectionType(c);
-        if (m != NO_NODE) try members.append(c.alloc, m);
+        if (m != NO_NODE) try members.push(m);
     }
     const fn_node = c.tree.nodes.items[first];
     const uid = try c.tree.addNode(AstNode{
@@ -242,12 +242,11 @@ fn parseIntersectionType(c: *ParserCursor): NodeId! {
     if (first == NO_NODE) return NO_NODE;
 
     if (c.kind() != .AmpersandToken) return first;
-    let members = std.ArrayListUnmanaged(NodeId).empty;
-    defer members.deinit(c.alloc);
-    try members.append(c.alloc, first);
+    let members = ManagedVec<NodeId>.init(c.alloc);
+    try members.push(first);
     while (c.eat(.AmpersandToken)) {
         const m = try parsePostfixType(c);
-        if (m != NO_NODE) try members.append(c.alloc, m);
+        if (m != NO_NODE) try members.push(m);
     }
     const fn_node = c.tree.nodes.items[first];
     const iid = try c.tree.addNode(AstNode{
@@ -351,11 +350,10 @@ fn parsePrimaryType(c: *ParserCursor): NodeId! {
     // Tuple type `[A, B]`
     if (tok.kind == .OpenBracketToken) {
         * = c.advance();
-        let elems = std.ArrayListUnmanaged(NodeId).empty;
-        defer elems.deinit(c.alloc);
+        let elems = ManagedVec<NodeId>.init(c.alloc);
         while (!c.isEof() and c.kind() != .CloseBracketToken) {
             const el = try parseTypeNode(c);
-            if (el != NO_NODE) try elems.append(c.alloc, el);
+            if (el != NO_NODE) try elems.push(el);
             if (!c.eat(.CommaToken)) break;
         }
         * = c.eat(.CloseBracketToken);
@@ -371,12 +369,11 @@ fn parsePrimaryType(c: *ParserCursor): NodeId! {
     // Type literal `{ a: number; b?: string }`
     if (tok.kind == .OpenBraceToken) {
         * = c.advance();
-        let members = std.ArrayListUnmanaged(NodeId).empty;
-        defer members.deinit(c.alloc);
+        let members = ManagedVec<NodeId>.init(c.alloc);
         while (!c.isEof() and c.kind() != .CloseBraceToken) {
             const before = c.idx;
             const m = try parseInlineTypeMember(c);
-            if (m != NO_NODE) try members.append(c.alloc, m);
+            if (m != NO_NODE) try members.push(m);
             if (c.idx == before and !c.isEof()) * = c.advance();
         }
         * = c.eat(.CloseBraceToken);
@@ -551,7 +548,7 @@ pub struct ParsedJsDoc {
     tags: std.ArrayListUnmanaged(ParsedJsDocTag) = std.ArrayListUnmanaged(ParsedJsDocTag).empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.description.len > 0) alloc.free(_.description);
+        if (_.description.len > 0) unsafe { alloc.free(_.description); }
         _.tags.deinit(alloc);
     }
 }
@@ -563,10 +560,8 @@ pub fn parseJsDocComment(alloc: std.mem.Allocator, source: string, range: Commen
     if (std.mem.startsWith(u8, inner, "/**")) inner = inner[3..];
     if (std.mem.endsWith(u8, inner, "*/")) inner = inner[0 .. inner.len - 2];
 
-    let desc_buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer desc_buf.deinit(alloc);
-    let tags = std.ArrayListUnmanaged(ParsedJsDocTag).empty;
-    errdefer tags.deinit(alloc);
+    let desc_buf = OwnedBytes.init(alloc);
+    let tags = ManagedVec<ParsedJsDocTag>.init(alloc);
 
     let in_tags = false;
     let it = std.mem.splitScalar(u8, inner, '\n');
@@ -583,19 +578,19 @@ pub fn parseJsDocComment(alloc: std.mem.Allocator, source: string, range: Commen
             }
             const tag_name = line[1..sp];
             const tag_rest = if (sp < line.len) std.mem.trim(u8, line[sp..], " \t") else "";
-            try tags.append(alloc, ParsedJsDocTag{
+            try tags.push(ParsedJsDocTag{
                 tag_name: tag_name,
                 comment: tag_rest,
             });
         } else if (!in_tags and line.len > 0) {
-            if (desc_buf.items.len > 0) try desc_buf.append(alloc, '\n');
-            try desc_buf.appendSlice(alloc, line);
+            if (desc_buf.items.len > 0) try desc_buf.appendByte('\n');
+            try desc_buf.appendSlice(line);
         }
     }
 
     return ParsedJsDoc{
         raw_text: raw,
-        description: try desc_buf.toOwnedSlice(alloc),
+        description: try desc_buf.toOwnedSlice(),
         tags: tags,
     };
 }
@@ -604,14 +599,13 @@ pub fn parseJsDocComment(alloc: std.mem.Allocator, source: string, range: Commen
 pub fn parseImportDecl(c: *ParserCursor): NodeId! {
     const imp_tok = c.advance(); // `import`
     let node_flags: u32 = NodeFlags.None;
-    let children = std.ArrayListUnmanaged(NodeId).empty;
-    defer children.deinit(c.alloc);
+    let children = ManagedVec<NodeId>.init(c.alloc);
 
     // Side-effect import: `import "mod";`
     if (c.kind() == .StringLiteral) {
         const mod_tok = c.advance();
         const mod_id = try c.makeTokenNode(mod_tok);
-        try children.append(c.alloc, mod_id);
+        try children.push(mod_id);
         c.eatSemicolon();
         const id = try c.tree.addNode(AstNode{
             kind: .ImportDeclaration,
@@ -634,7 +628,7 @@ pub fn parseImportDecl(c: *ParserCursor): NodeId! {
     let default_id: NodeId = NO_NODE;
     if (isIdentifierOrKeyword(c.kind()) and c.kind() != .FromKeyword) {
         default_id = try c.parseIdentifierNode();
-        try children.append(c.alloc, default_id);
+        try children.push(default_id);
         * = c.eat(.CommaToken);
     }
 
@@ -651,14 +645,13 @@ pub fn parseImportDecl(c: *ParserCursor): NodeId! {
             name_node: ns_name,
         });
         try c.tree.setChild1(ns_id, ns_name);
-        try children.append(c.alloc, ns_id);
+        try children.push(ns_id);
     }
 
     // Named imports `{ a, b as c, type d }`
     if (c.kind() == .OpenBraceToken) {
         const open_tok = c.advance();
-        let specs = std.ArrayListUnmanaged(NodeId).empty;
-        defer specs.deinit(c.alloc);
+        let specs = ManagedVec<NodeId>.init(c.alloc);
         while (!c.isEof() and c.kind() != .CloseBraceToken) {
             const s_start = c.peek();
             let s_flags: u32 = NodeFlags.None;
@@ -685,7 +678,7 @@ pub fn parseImportDecl(c: *ParserCursor): NodeId! {
             } else {
                 try c.tree.setChild1(spec_id, first_name);
             }
-            try specs.append(c.alloc, spec_id);
+            try specs.push(spec_id);
             if (!c.eat(.CommaToken)) break;
         }
         * = c.eat(.CloseBraceToken);
@@ -696,7 +689,7 @@ pub fn parseImportDecl(c: *ParserCursor): NodeId! {
             end: c.prevEnd(),
         });
         try c.tree.setChildren(named_id, specs.items);
-        try children.append(c.alloc, named_id);
+        try children.push(named_id);
     }
 
     // `from "module"`
@@ -705,7 +698,7 @@ pub fn parseImportDecl(c: *ParserCursor): NodeId! {
         if (c.kind() == .StringLiteral) {
             const m_tok = c.advance();
             mod_spec_id = try c.makeTokenNode(m_tok);
-            try children.append(c.alloc, mod_spec_id);
+            try children.push(mod_spec_id);
         }
     }
     // Optional import attributes `with { type: "json" }` / `assert { ... }`
@@ -735,8 +728,7 @@ pub fn parseExportDecl(c: *ParserCursor, is_type_only: bool): NodeId! {
     if (is_type_only) {
         * = c.advance(); // `type`
     }
-    let children = std.ArrayListUnmanaged(NodeId).empty;
-    defer children.deinit(c.alloc);
+    let children = ManagedVec<NodeId>.init(c.alloc);
 
     if (c.kind() == .AsteriskToken) {
         const star_tok = c.advance();
@@ -751,12 +743,11 @@ pub fn parseExportDecl(c: *ParserCursor, is_type_only: bool): NodeId! {
                 name_node: ns_name,
             });
             try c.tree.setChild1(ns_id, ns_name);
-            try children.append(c.alloc, ns_id);
+            try children.push(ns_id);
         }
     } else if (c.kind() == .OpenBraceToken) {
         const open_tok = c.advance();
-        let specs = std.ArrayListUnmanaged(NodeId).empty;
-        defer specs.deinit(c.alloc);
+        let specs = ManagedVec<NodeId>.init(c.alloc);
         while (!c.isEof() and c.kind() != .CloseBraceToken) {
             const s_start = c.peek();
             let s_flags: u32 = NodeFlags.None;
@@ -783,7 +774,7 @@ pub fn parseExportDecl(c: *ParserCursor, is_type_only: bool): NodeId! {
             } else {
                 try c.tree.setChild1(spec_id, first_name);
             }
-            try specs.append(c.alloc, spec_id);
+            try specs.push(spec_id);
             if (!c.eat(.CommaToken)) break;
         }
         * = c.eat(.CloseBraceToken);
@@ -794,7 +785,7 @@ pub fn parseExportDecl(c: *ParserCursor, is_type_only: bool): NodeId! {
             end: c.prevEnd(),
         });
         try c.tree.setChildren(named_id, specs.items);
-        try children.append(c.alloc, named_id);
+        try children.push(named_id);
     }
 
     let mod_spec_id: NodeId = NO_NODE;
@@ -802,7 +793,7 @@ pub fn parseExportDecl(c: *ParserCursor, is_type_only: bool): NodeId! {
         if (c.kind() == .StringLiteral) {
             const m_tok = c.advance();
             mod_spec_id = try c.makeTokenNode(m_tok);
-            try children.append(c.alloc, mod_spec_id);
+            try children.push(mod_spec_id);
         }
     }
     c.eatSemicolon();

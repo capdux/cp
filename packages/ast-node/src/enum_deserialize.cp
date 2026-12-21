@@ -70,7 +70,7 @@ pub fn deriveDeserializeEnum(allocator: std.mem.Allocator, input: DeriveInput): 
         }
         const field_ty = v.fields[0].ty;
         const tags = try extractVariantTags(allocator, v.attrs);
-        defer allocator.free(tags);
+        defer { unsafe { allocator.free(tags); } }
 
         try variants_enum_buf.appendSlice(allocator, "            ");
         try variants_enum_buf.appendSlice(allocator, v.ident);
@@ -81,14 +81,14 @@ pub fn deriveDeserializeEnum(allocator: std.mem.Allocator, input: DeriveInput): 
             "            __TypeVariant::{s} => swc_common::private::serde::Result::map(<{s} as serde::Deserialize>::deserialize(swc_common::private::serde::de::ContentDeserializer::<__D::Error>::new(__content)), Self::{s}),\n",
             .{ v.ident, field_ty, v.ident },
         );
-        defer allocator.free(arm);
+        defer { unsafe { allocator.free(arm); } }
         try match_arms_buf.appendSlice(allocator, arm);
 
         const is_wild = tags.len == 1 and std.mem.eql(u8, tags[0], "*");
         if (is_wild) {
             has_wildcard = true;
             const s_arm = try std.fmt.allocPrint(allocator, "                        _ => Ok(__TypeVariant::{s}),\n", .{v.ident});
-            defer allocator.free(s_arm);
+            defer { unsafe { allocator.free(s_arm); } }
             try visit_str_arms.appendSlice(allocator, s_arm);
             try visit_bytes_arms.appendSlice(allocator, s_arm);
         } else {
@@ -111,7 +111,7 @@ pub fn deriveDeserializeEnum(allocator: std.mem.Allocator, input: DeriveInput): 
                 t += 1;
             }
             const tail = try std.fmt.allocPrint(allocator, " => Ok(__TypeVariant::{s}),\n", .{v.ident});
-            defer allocator.free(tail);
+            defer { unsafe { allocator.free(tail); } }
             try visit_str_arms.appendSlice(allocator, tail);
             try visit_bytes_arms.appendSlice(allocator, tail);
         }

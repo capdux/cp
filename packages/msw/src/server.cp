@@ -5,6 +5,8 @@
 // Mirrors npm/msw@3.0.10 src/node/*, src/browser/*, src/core/experimental/*,
 // and src/utils/get-response.ts.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     eqIgnoreCase,
     trim,
@@ -336,13 +338,13 @@ pub struct HandlersController {
         errdefer {
             let j: usize = 0;
             while (j < out.items.len) : (j += 1) {
-                alloc.free(out.items[j]);
+                unsafe { alloc.free(out.items[j]); }
             }
             out.deinit(alloc);
         }
         let i: usize = 0;
         while (i < _.current_handlers.items.len) : (i += 1) {
-            try out.append(alloc, try alloc.dupe(u8, _.current_handlers.items[i].header()));
+            try out.append(alloc, try unsafe { alloc.dupe(u8, _.current_handlers.items[i].header()) });
         }
         return try out.toOwnedSlice(alloc);
     }
@@ -368,7 +370,7 @@ pub struct UnhandledRequestOutcome {
     warning_message: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.warning_message.len > 0) alloc.free(_.warning_message);
+        if (_.warning_message.len > 0) unsafe { alloc.free(_.warning_message); }
         _.warning_message = "";
     }
 }
@@ -397,7 +399,7 @@ pub fn evaluateUnhandledRequest(
         "{s}: intercepted a request without a matching request handler:\n\n  * {s} {s}\n\nRegistered handlers: {d}",
         .{ severity, request.method, request.url, handler_count },
     );
-    defer alloc.free(raw_msg);
+    defer { unsafe { alloc.free(raw_msg); } }
     const formatted = try formatMswMessage(alloc, raw_msg);
 
     if (strategy == UnhandledRequestStrategy.Custom) {
@@ -436,10 +438,10 @@ pub struct ServerHandleResult {
     warning_message: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.request_id.len > 0) alloc.free(_.request_id);
-        if (_.handler_header.len > 0) alloc.free(_.handler_header);
-        if (_.log_entry.len > 0) alloc.free(_.log_entry);
-        if (_.warning_message.len > 0) alloc.free(_.warning_message);
+        if (_.request_id.len > 0) unsafe { alloc.free(_.request_id); }
+        if (_.handler_header.len > 0) unsafe { alloc.free(_.handler_header); }
+        if (_.log_entry.len > 0) unsafe { alloc.free(_.log_entry); }
+        if (_.warning_message.len > 0) unsafe { alloc.free(_.warning_message); }
         if (r := _.response) {
             let owned = r;
             owned.deinit(alloc);
@@ -604,12 +606,12 @@ pub struct SetupServer {
     pub fn clearLogs(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.logs.items.len) : (i += 1) {
-            alloc.free(_.logs.items[i]);
+            unsafe { alloc.free(_.logs.items[i]); }
         }
         _.logs.clearRetainingCapacity();
         let j: usize = 0;
         while (j < _.warnings.items.len) : (j += 1) {
-            alloc.free(_.warnings.items[j]);
+            unsafe { alloc.free(_.warnings.items[j]); }
         }
         _.warnings.clearRetainingCapacity();
     }
@@ -622,7 +624,7 @@ pub struct SetupServer {
 
         const req_id = try createRequestId(alloc, g_server_request_counter);
         g_server_request_counter += 1;
-        errdefer alloc.free(req_id);
+        errdefer { unsafe { alloc.free(req_id); } }
 
         // 1. Emit `request:start`
         try _.events.emit(alloc, LifeCycleEventPayload {
@@ -672,7 +674,7 @@ pub struct SetupServer {
 
             // Passthrough sentinel
             if (exec.is_passthrough) {
-                const hdr_copy = try alloc.dupe(u8, exec.handler_header);
+                const hdr_copy = try unsafe { alloc.dupe(u8, exec.handler_header) };
                 exec.deinit(alloc);
                 try _.events.emit(alloc, LifeCycleEventPayload {
                     kind: LifeCycleEventKind.ResponseBypass,
@@ -707,7 +709,7 @@ pub struct SetupServer {
                 }
 
                 if (exec.log_entry.len > 0) {
-                    try _.logs.append(alloc, try alloc.dupe(u8, exec.log_entry));
+                    try _.logs.append(alloc, try unsafe { alloc.dupe(u8, exec.log_entry) });
                 }
 
                 try _.events.emit(alloc, LifeCycleEventPayload {
@@ -773,7 +775,7 @@ pub struct SetupServer {
         errdefer outcome.deinit(alloc);
 
         if (outcome.warning_message.len > 0) {
-            try _.warnings.append(alloc, try alloc.dupe(u8, outcome.warning_message));
+            try _.warnings.append(alloc, try unsafe { alloc.dupe(u8, outcome.warning_message) });
         }
 
         try _.events.emit(alloc, LifeCycleEventPayload {
@@ -785,7 +787,7 @@ pub struct SetupServer {
 
         if (outcome.should_error) {
             outcome.deinit(alloc);
-            alloc.free(req_id);
+            unsafe { alloc.free(req_id); }
             return error.UnhandledRequest;
         }
 
@@ -858,7 +860,7 @@ pub fn getResponse(
     const ctx = context ?? ResponseResolutionContext { quiet: true };
     const req_id = try createRequestId(alloc, g_server_request_counter);
     g_server_request_counter += 1;
-    defer alloc.free(req_id);
+    defer { unsafe { alloc.free(req_id); } }
 
     let i: usize = 0;
     while (i < handlers.len) : (i += 1) {
@@ -914,9 +916,9 @@ pub fn validateWorkerScope(
     defer parsed_page.deinit(alloc);
 
     const scope_origin = try parsed_scope.origin(alloc);
-    defer alloc.free(scope_origin);
+    defer { unsafe { alloc.free(scope_origin); } }
     const page_origin = try parsed_page.origin(alloc);
-    defer alloc.free(page_origin);
+    defer { unsafe { alloc.free(page_origin); } }
 
     if (!eqIgnoreCase(scope_origin, page_origin)) return false;
     return startsWith(parsed_page.pathname, parsed_scope.pathname);
@@ -950,7 +952,7 @@ pub struct SetupWorker {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.server.deinit(alloc);
-        if (_.worker_integrity.len > 0) alloc.free(_.worker_integrity);
+        if (_.worker_integrity.len > 0) unsafe { alloc.free(_.worker_integrity); }
         _.worker_integrity = "";
     }
 
@@ -1018,7 +1020,7 @@ pub struct HttpNetworkFrame {
 
     pub static fn init(alloc: std.mem.Allocator, request_id: []const u8, request: *const MswRequest): HttpNetworkFrame! {
         return HttpNetworkFrame {
-            request_id: try alloc.dupe(u8, request_id),
+            request_id: try unsafe { alloc.dupe(u8, request_id) },
             request: try request.clone(alloc),
             response: null,
             is_handled: false,
@@ -1027,7 +1029,7 @@ pub struct HttpNetworkFrame {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.request_id.len > 0) alloc.free(_.request_id);
+        if (_.request_id.len > 0) unsafe { alloc.free(_.request_id); }
         _.request.deinit(alloc);
         if (r := _.response) {
             let owned = r;
@@ -1064,11 +1066,11 @@ pub struct WebSocketNetworkFrame {
         url: []const u8,
         protocol: []const u8,
     ): WebSocketNetworkFrame! {
-        const cid = try alloc.dupe(u8, connection_id);
-        errdefer alloc.free(cid);
-        const u = try alloc.dupe(u8, url);
-        errdefer alloc.free(u);
-        const p = if (protocol.len > 0) try alloc.dupe(u8, protocol) else "";
+        const cid = try unsafe { alloc.dupe(u8, connection_id) };
+        errdefer { unsafe { alloc.free(cid); } }
+        const u = try unsafe { alloc.dupe(u8, url) };
+        errdefer { unsafe { alloc.free(u); } }
+        const p = if (protocol.len > 0) try unsafe { alloc.dupe(u8, protocol) } else "";
         return WebSocketNetworkFrame {
             connection_id: cid,
             url: u,
@@ -1078,9 +1080,9 @@ pub struct WebSocketNetworkFrame {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.connection_id.len > 0) alloc.free(_.connection_id);
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.protocol.len > 0) alloc.free(_.protocol);
+        if (_.connection_id.len > 0) unsafe { alloc.free(_.connection_id); }
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.protocol.len > 0) unsafe { alloc.free(_.protocol); }
         _.connection_id = "";
         _.url = "";
         _.protocol = "";
@@ -1149,9 +1151,9 @@ pub struct WorkerChannelMessage {
         request_id: []const u8,
         payload: []const u8,
     ): WorkerChannelMessage! {
-        const rid = if (request_id.len > 0) try alloc.dupe(u8, request_id) else "";
-        errdefer if (rid.len > 0) alloc.free(rid);
-        const pay = if (payload.len > 0) try alloc.dupe(u8, payload) else "";
+        const rid = if (request_id.len > 0) try unsafe { alloc.dupe(u8, request_id) } else "";
+        errdefer if (rid.len > 0) unsafe { alloc.free(rid); }
+        const pay = if (payload.len > 0) try unsafe { alloc.dupe(u8, payload) } else "";
         return WorkerChannelMessage {
             msg_type: msg_type,
             request_id: rid,
@@ -1160,23 +1162,22 @@ pub struct WorkerChannelMessage {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.request_id.len > 0) alloc.free(_.request_id);
-        if (_.payload.len > 0) alloc.free(_.payload);
+        if (_.request_id.len > 0) unsafe { alloc.free(_.request_id); }
+        if (_.payload.len > 0) unsafe { alloc.free(_.payload); }
         _.request_id = "";
         _.payload = "";
     }
 
     /// Formats the worker channel message as a JSON string.
     pub fn serializeJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, "{\"type\":\"");
-        try buf.appendSlice(alloc, _.msg_type.asStr());
-        try buf.append(alloc, '"');
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice("{\"type\":\"");
+        try buf.appendSlice(_.msg_type.asStr());
+        try buf.appendByte('"');
         if (_.request_id.len > 0) {
-            try buf.appendSlice(alloc, ",\"id\":\"");
-            try buf.appendSlice(alloc, _.request_id);
-            try buf.append(alloc, '"');
+            try buf.appendSlice(",\"id\":\"");
+            try buf.appendSlice(_.request_id);
+            try buf.appendByte('"');
         }
         if (_.payload.len > 0) {
             try buf.appendSlice(alloc, ",\"payload\":");
@@ -1199,10 +1200,10 @@ pub struct RecordedExchange {
     handler_header: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.request_id.len > 0) alloc.free(_.request_id);
-        if (_.method.len > 0) alloc.free(_.method);
-        if (_.url.len > 0) alloc.free(_.url);
-        if (_.handler_header.len > 0) alloc.free(_.handler_header);
+        if (_.request_id.len > 0) unsafe { alloc.free(_.request_id); }
+        if (_.method.len > 0) unsafe { alloc.free(_.method); }
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
+        if (_.handler_header.len > 0) unsafe { alloc.free(_.handler_header); }
         _.request_id = "";
         _.method = "";
         _.url = "";
@@ -1244,10 +1245,10 @@ pub struct RequestRecorder {
             status: if (r := result.response) r.status else 0,
         };
         errdefer ex.deinit(alloc);
-        if (result.request_id.len > 0) ex.request_id = try alloc.dupe(u8, result.request_id);
-        if (request.method.len > 0) ex.method = try alloc.dupe(u8, request.method);
-        if (request.url.len > 0) ex.url = try alloc.dupe(u8, request.url);
-        if (result.handler_header.len > 0) ex.handler_header = try alloc.dupe(u8, result.handler_header);
+        if (result.request_id.len > 0) ex.request_id = try unsafe { alloc.dupe(u8, result.request_id) };
+        if (request.method.len > 0) ex.method = try unsafe { alloc.dupe(u8, request.method) };
+        if (request.url.len > 0) ex.url = try unsafe { alloc.dupe(u8, request.url) };
+        if (result.handler_header.len > 0) ex.handler_header = try unsafe { alloc.dupe(u8, result.handler_header) };
         try _.exchanges.append(alloc, ex);
     }
 

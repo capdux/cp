@@ -1,6 +1,8 @@
 // Pure CP port of jsPDF 4.2.1 core types, page formats, units, matrices, GState, patterns, and options.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Unified error set for jsPDF document creation, encoding, image parsing, and serialization.
 pub err JsPdfError {
     OutOfMemory,
@@ -724,56 +726,55 @@ pub struct GState {
 
     /// Serialize to PDF ExtGState dictionary string.
     pub fn toPdfDict(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, "<< /Type /ExtGState");
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice("<< /Type /ExtGState");
         if (op := _.opacity) {
             const s = try std.fmt.allocPrint(alloc, " /ca {d:.4}", .{op});
-            defer alloc.free(s);
-            try buf.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try buf.appendSlice(s);
         }
         if (sop := _.stroke_opacity) {
             const s = try std.fmt.allocPrint(alloc, " /CA {d:.4}", .{sop});
-            defer alloc.free(s);
-            try buf.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try buf.appendSlice(s);
         }
         if (bm := _.blend_mode) {
-            try buf.appendSlice(alloc, " /BM ");
-            try buf.appendSlice(alloc, bm.asPdfName());
+            try buf.appendSlice(" /BM ");
+            try buf.appendSlice(bm.asPdfName());
         }
         if (lw := _.line_width) {
             const s = try std.fmt.allocPrint(alloc, " /LW {d:.4}", .{lw});
-            defer alloc.free(s);
-            try buf.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try buf.appendSlice(s);
         }
         if (lc := _.line_cap) {
             const s = try std.fmt.allocPrint(alloc, " /LC {d}", .{lc});
-            defer alloc.free(s);
-            try buf.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try buf.appendSlice(s);
         }
         if (lj := _.line_join) {
             const s = try std.fmt.allocPrint(alloc, " /LJ {d}", .{lj});
-            defer alloc.free(s);
-            try buf.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try buf.appendSlice(s);
         }
         if (ml := _.miter_limit) {
             const s = try std.fmt.allocPrint(alloc, " /ML {d:.4}", .{ml});
-            defer alloc.free(s);
-            try buf.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try buf.appendSlice(s);
         }
         if (fl := _.flatness) {
             const s = try std.fmt.allocPrint(alloc, " /FL {d:.4}", .{fl});
-            defer alloc.free(s);
-            try buf.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try buf.appendSlice(s);
         }
         if (ops := _.overprint_stroke) {
-            try buf.appendSlice(alloc, if (ops) " /OP true" else " /OP false");
+            try buf.appendSlice(if (ops) " /OP true" else " /OP false");
         }
         if (opf := _.overprint_fill) {
-            try buf.appendSlice(alloc, if (opf) " /op true" else " /op false");
+            try buf.appendSlice(if (opf) " /op true" else " /op false");
         }
-        try buf.appendSlice(alloc, " >>");
-        return buf.toOwnedSlice(alloc);
+        try buf.appendSlice(" >>");
+        return buf.toOwnedSlice();
     }
 }
 
@@ -1067,57 +1068,56 @@ pub struct ViewerPreferences {
     }
 
     pub fn toPdfDict(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, "<<");
-        if (_.hide_toolbar) try buf.appendSlice(alloc, " /HideToolbar true");
-        if (_.hide_menubar) try buf.appendSlice(alloc, " /HideMenubar true");
-        if (_.hide_window_ui) try buf.appendSlice(alloc, " /HideWindowUI true");
-        if (_.fit_window) try buf.appendSlice(alloc, " /FitWindow true");
-        if (_.center_window) try buf.appendSlice(alloc, " /CenterWindow true");
-        if (_.display_doc_title) try buf.appendSlice(alloc, " /DisplayDocTitle true");
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice("<<");
+        if (_.hide_toolbar) try buf.appendSlice(" /HideToolbar true");
+        if (_.hide_menubar) try buf.appendSlice(" /HideMenubar true");
+        if (_.hide_window_ui) try buf.appendSlice(" /HideWindowUI true");
+        if (_.fit_window) try buf.appendSlice(" /FitWindow true");
+        if (_.center_window) try buf.appendSlice(" /CenterWindow true");
+        if (_.display_doc_title) try buf.appendSlice(" /DisplayDocTitle true");
         if (m := _.non_full_screen_page_mode) {
-            try buf.appendSlice(alloc, " /NonFullScreenPageMode ");
-            try buf.appendSlice(alloc, m.asPdfName());
+            try buf.appendSlice(" /NonFullScreenPageMode ");
+            try buf.appendSlice(m.asPdfName());
         }
         if (d := _.direction) {
-            try buf.appendSlice(alloc, " /Direction ");
-            try buf.appendSlice(alloc, d.asPdfName());
+            try buf.appendSlice(" /Direction ");
+            try buf.appendSlice(d.asPdfName());
         }
         if (va := _.view_area) {
-            try buf.appendSlice(alloc, " /ViewArea /");
-            try buf.appendSlice(alloc, va);
+            try buf.appendSlice(" /ViewArea /");
+            try buf.appendSlice(va);
         }
         if (vc := _.view_clip) {
-            try buf.appendSlice(alloc, " /ViewClip /");
-            try buf.appendSlice(alloc, vc);
+            try buf.appendSlice(" /ViewClip /");
+            try buf.appendSlice(vc);
         }
         if (pa := _.print_area) {
-            try buf.appendSlice(alloc, " /PrintArea /");
-            try buf.appendSlice(alloc, pa);
+            try buf.appendSlice(" /PrintArea /");
+            try buf.appendSlice(pa);
         }
         if (pc := _.print_clip) {
-            try buf.appendSlice(alloc, " /PrintClip /");
-            try buf.appendSlice(alloc, pc);
+            try buf.appendSlice(" /PrintClip /");
+            try buf.appendSlice(pc);
         }
         if (ps := _.print_scaling) {
-            try buf.appendSlice(alloc, " /PrintScaling ");
-            try buf.appendSlice(alloc, ps.asPdfName());
+            try buf.appendSlice(" /PrintScaling ");
+            try buf.appendSlice(ps.asPdfName());
         }
         if (dup := _.duplex) {
-            try buf.appendSlice(alloc, " /Duplex ");
-            try buf.appendSlice(alloc, dup.asPdfName());
+            try buf.appendSlice(" /Duplex ");
+            try buf.appendSlice(dup.asPdfName());
         }
         if (pt := _.pick_tray_by_pdf_size) {
-            try buf.appendSlice(alloc, if (pt) " /PickTrayByPDFSize true" else " /PickTrayByPDFSize false");
+            try buf.appendSlice(if (pt) " /PickTrayByPDFSize true" else " /PickTrayByPDFSize false");
         }
         if (nc := _.num_copies) {
             const s = try std.fmt.allocPrint(alloc, " /NumCopies {d}", .{nc});
-            defer alloc.free(s);
-            try buf.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try buf.appendSlice(s);
         }
-        try buf.appendSlice(alloc, " >>");
-        return buf.toOwnedSlice(alloc);
+        try buf.appendSlice(" >>");
+        return buf.toOwnedSlice();
     }
 }
 

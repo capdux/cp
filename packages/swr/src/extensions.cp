@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { INFINITE_PREFIX, SUBSCRIPTION_PREFIX, SWRError } from "./constants";
 import { SWRCache } from "./cache";
 import { FetcherFn, FetchOutcome, MutatorOptions, internalMutate } from "./mutate";
@@ -55,18 +57,18 @@ pub const SWRInfinite = struct {
     }
 
     pub fn deinit(*_) {
-        for (p of _.pages.items) _.alloc.free(p);
+        for (p of _.pages.items) unsafe { _.alloc.free(p); }
         _.pages.deinit(_.alloc);
-        for (k of _.pageKeys.items) _.alloc.free(k);
+        for (k of _.pageKeys.items) unsafe { _.alloc.free(k); }
         _.pageKeys.deinit(_.alloc);
-        if (e := _.errorMsg) _.alloc.free(e);
+        if (e := _.errorMsg) unsafe { _.alloc.free(e); }
     }
 
     pub fn firstPageCacheKey(alloc: std.mem.Allocator): !([]u8)? {
         let buf: [256]u8 = undefined;
         const k = _.getKey(0, "", &buf);
         if (k.len == 0) return null;
-        let out = try alloc.alloc(u8, INFINITE_PREFIX.len + k.len);
+        let out = try unsafe { alloc.alloc(u8, INFINITE_PREFIX.len + k.len) };
         @memcpy(out[0..INFINITE_PREFIX.len], INFINITE_PREFIX);
         @memcpy(out[INFINITE_PREFIX.len..], k);
         return out;
@@ -82,13 +84,13 @@ pub const SWRInfinite = struct {
         _.isValidating = true;
         _.isLoading = _.pages.items.len == 0;
 
-        let newPages = std.ArrayListUnmanaged([]u8).empty;
-        let newKeys = std.ArrayListUnmanaged([]u8).empty;
+        let newPages = ManagedVec<[]u8>.init(_.alloc);
+        let newKeys = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
-            for (p of newPages.items) _.alloc.free(p);
-            newPages.deinit(_.alloc);
-            for (k of newKeys.items) _.alloc.free(k);
-            newKeys.deinit(_.alloc);
+            for (p of newPages.items) unsafe { _.alloc.free(p); }
+            newPages.deinit();
+            for (k of newKeys.items) unsafe { _.alloc.free(k); }
+            newKeys.deinit();
         }
 
         let prevPageData: []const u8 = "";
@@ -108,14 +110,14 @@ pub const SWRInfinite = struct {
                 const outcome = _.fetcher(_.alloc, pageKey);
                 _.fetchCount += 1;
                 if (!outcome.ok) {
-                    if (old := _.errorMsg) _.alloc.free(old);
-                    _.errorMsg = try _.alloc.dupe(u8, outcome.errorMsg);
+                    if (old := _.errorMsg) unsafe { _.alloc.free(old); }
+                    _.errorMsg = try unsafe { _.alloc.dupe(u8, outcome.errorMsg) };
                     _.isValidating = false;
                     _.isLoading = false;
-                    for (p of newPages.items) _.alloc.free(p);
-                    newPages.deinit(_.alloc);
-                    for (k of newKeys.items) _.alloc.free(k);
-                    newKeys.deinit(_.alloc);
+                    for (p of newPages.items) unsafe { _.alloc.free(p); }
+                    newPages.deinit();
+                    for (k of newKeys.items) unsafe { _.alloc.free(k); }
+                    newKeys.deinit();
                     return;
                 }
                 try _.cache.set(pageKey, outcome.data, null, false, false, nowMs);
@@ -124,22 +126,22 @@ pub const SWRInfinite = struct {
                 pageDataSlice = _.cache.getData(pageKey).?;
             }
 
-            const dupData = try _.alloc.dupe(u8, pageDataSlice);
-            const dupKey = try _.alloc.dupe(u8, pageKey);
-            try newPages.append(_.alloc, dupData);
-            try newKeys.append(_.alloc, dupKey);
+            const dupData = try unsafe { _.alloc.dupe(u8, pageDataSlice) };
+            const dupKey = try unsafe { _.alloc.dupe(u8, pageKey) };
+            try newPages.push(dupData);
+            try newKeys.push(dupKey);
             prevPageData = dupData;
         }
 
-        for (p of _.pages.items) _.alloc.free(p);
+        for (p of _.pages.items) unsafe { _.alloc.free(p); }
         _.pages.deinit(_.alloc);
-        for (k of _.pageKeys.items) _.alloc.free(k);
+        for (k of _.pageKeys.items) unsafe { _.alloc.free(k); }
         _.pageKeys.deinit(_.alloc);
 
         _.pages = newPages;
         _.pageKeys = newKeys;
         if (old := _.errorMsg) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
             _.errorMsg = null;
         }
         _.isValidating = false;
@@ -192,7 +194,7 @@ pub const SWRMutation = struct {
         return SWRMutation{
             alloc: alloc,
             cache: cache,
-            key: try alloc.dupe(u8, key),
+            key: try unsafe { alloc.dupe(u8, key) },
             fetcher: fetcher,
             defaultOpts: opts,
             data: null,
@@ -204,14 +206,14 @@ pub const SWRMutation = struct {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.key);
-        if (d := _.data) _.alloc.free(d);
-        if (e := _.errorMsg) _.alloc.free(e);
+        unsafe { _.alloc.free(_.key); }
+        if (d := _.data) unsafe { _.alloc.free(d); }
+        if (e := _.errorMsg) unsafe { _.alloc.free(e); }
     }
 
     pub fn reset(*_) {
-        if (d := _.data) _.alloc.free(d);
-        if (e := _.errorMsg) _.alloc.free(e);
+        if (d := _.data) unsafe { _.alloc.free(d); }
+        if (e := _.errorMsg) unsafe { _.alloc.free(e); }
         _.data = null;
         _.errorMsg = null;
         _.isMutating = false;
@@ -228,10 +230,10 @@ pub const SWRMutation = struct {
         // Capture previous cache value for rollback
         let prevCache: ([]u8)? = null;
         if (ex := _.cache.getData(_.key)) {
-            prevCache = try _.alloc.dupe(u8, ex);
+            prevCache = try unsafe { _.alloc.dupe(u8, ex) };
         }
         defer {
-            if (pc := prevCache) _.alloc.free(pc);
+            if (pc := prevCache) unsafe { _.alloc.free(pc); }
         }
 
         if (optData := opts.optimisticData) {
@@ -248,9 +250,9 @@ pub const SWRMutation = struct {
 
         _.isMutating = false;
         if (outcome.ok) {
-            if (old := _.data) _.alloc.free(old);
-            if (oldE := _.errorMsg) _.alloc.free(oldE);
-            _.data = try _.alloc.dupe(u8, outcome.data);
+            if (old := _.data) unsafe { _.alloc.free(old); }
+            if (oldE := _.errorMsg) unsafe { _.alloc.free(oldE); }
+            _.data = try unsafe { _.alloc.dupe(u8, outcome.data) };
             _.errorMsg = null;
 
             if (opts.populateCache) {
@@ -262,8 +264,8 @@ pub const SWRMutation = struct {
             }
             return _.data;
         } else {
-            if (oldE := _.errorMsg) _.alloc.free(oldE);
-            _.errorMsg = try _.alloc.dupe(u8, outcome.errorMsg);
+            if (oldE := _.errorMsg) unsafe { _.alloc.free(oldE); }
+            _.errorMsg = try unsafe { _.alloc.dupe(u8, outcome.errorMsg) };
 
             if (opts.optimisticData != null && opts.rollbackOnError) {
                 const restoreSlice: ([]const u8)? = if (prevCache != null) prevCache.? else null;
@@ -293,10 +295,10 @@ pub const SubscriptionRecord = struct {
     pub messageCount: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.subKey);
-        alloc.free(_.rawKey);
-        if (d := _.data) alloc.free(d);
-        if (e := _.errorMsg) alloc.free(e);
+        unsafe { alloc.free(_.subKey); }
+        unsafe { alloc.free(_.rawKey); }
+        if (d := _.data) unsafe { alloc.free(d); }
+        if (e := _.errorMsg) unsafe { alloc.free(e); }
     }
 };
 
@@ -323,7 +325,7 @@ pub const SubscriptionManager = struct {
     }
 
     static fn makeSubKey(alloc: std.mem.Allocator, rawKey: []const u8): ![]u8 {
-        let out = try alloc.alloc(u8, SUBSCRIPTION_PREFIX.len + rawKey.len);
+        let out = try unsafe { alloc.alloc(u8, SUBSCRIPTION_PREFIX.len + rawKey.len) };
         @memcpy(out[0..SUBSCRIPTION_PREFIX.len], SUBSCRIPTION_PREFIX);
         @memcpy(out[SUBSCRIPTION_PREFIX.len..], rawKey);
         return out;
@@ -343,7 +345,7 @@ pub const SubscriptionManager = struct {
             return _.records.items[idx].refCount;
         }
         const subKey = try makeSubKey(_.alloc, rawKey);
-        const rawDup = try _.alloc.dupe(u8, rawKey);
+        const rawDup = try unsafe { _.alloc.dupe(u8, rawKey) };
         try _.records.append(_.alloc, SubscriptionRecord{
             subKey: subKey,
             rawKey: rawDup,
@@ -361,13 +363,13 @@ pub const SubscriptionManager = struct {
             let rec = &_.records.items[idx];
             rec.messageCount += 1;
             if (errMsg != null) {
-                if (oldE := rec.errorMsg) _.alloc.free(oldE);
-                rec.errorMsg = try _.alloc.dupe(u8, errMsg.?);
+                if (oldE := rec.errorMsg) unsafe { _.alloc.free(oldE); }
+                rec.errorMsg = try unsafe { _.alloc.dupe(u8, errMsg.?) };
                 try _.cache.set(rec.subKey, rec.data, errMsg, false, false, nowMs);
             } else if (data != null) {
-                if (oldD := rec.data) _.alloc.free(oldD);
-                if (oldE := rec.errorMsg) _.alloc.free(oldE);
-                rec.data = try _.alloc.dupe(u8, data.?);
+                if (oldD := rec.data) unsafe { _.alloc.free(oldD); }
+                if (oldE := rec.errorMsg) unsafe { _.alloc.free(oldE); }
+                rec.data = try unsafe { _.alloc.dupe(u8, data.?) };
                 rec.errorMsg = null;
                 try _.cache.set(rec.subKey, data, null, false, false, nowMs);
             }

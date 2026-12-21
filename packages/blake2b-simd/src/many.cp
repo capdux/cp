@@ -2,6 +2,8 @@
 // 1:1 port of blake2b_simd 1.0.5 `src/many.rs` (parallel multi-input BLAKE2b hashing).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
             BLOCKBYTES,
     stateWordsToBytes,
@@ -47,8 +49,7 @@ pub fn updateMany(alloc: std.mem.Allocator, pairs: []UpdatePair): !usize {
     if (pairs.len == 0) return 0;
 
     const imp = pairs[0].state.implementation;
-    let jobs = std.ArrayListUnmanaged(Job).empty;
-    defer jobs.deinit(alloc);
+    let jobs = ManagedVec<Job>.init(alloc);
 
     let i: usize = 0;
     while (i < pairs.len) {
@@ -65,7 +66,7 @@ pub fn updateMany(alloc: std.mem.Allocator, pairs: []UpdatePair): !usize {
             if (blocks.len > 0) {
                 const start_count = st.count_val;
                 st.count_val = wrappingAddCount(st.count_val, @as(u128, @intCast(blocks.len)));
-                try jobs.append(alloc, Job.init(blocks, &st.words, start_count, st.last_node));
+                try jobs.push(Job.init(blocks, &st.words, start_count, st.last_node));
             }
         }
         i += 1;
@@ -143,15 +144,14 @@ pub fn hashMany(alloc: std.mem.Allocator, hash_many_jobs: []HashManyJob): !usize
     if (hash_many_jobs.len == 0) return 0;
 
     const imp = hash_many_jobs[0].implementation;
-    let jobs = std.ArrayListUnmanaged(Job).empty;
-    defer jobs.deinit(alloc);
+    let jobs = ManagedVec<Job>.init(alloc);
 
     let jobs_mut: []HashManyJob = unsafe { hash_many_jobs.ptr[0..hash_many_jobs.len] };
     let i: usize = 0;
     while (i < jobs_mut.len) {
         if (!jobs_mut[i].finished) {
             jobs_mut[i].finished = true;
-            try jobs.append(alloc, Job.init(
+            try jobs.push(Job.init(
                 jobs_mut[i].input,
                 &jobs_mut[i].words,
                 jobs_mut[i].count,

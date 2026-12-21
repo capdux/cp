@@ -18,8 +18,8 @@ pub struct StoredItem {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -67,7 +67,7 @@ pub struct CacheableMemory {
                 return std.fmt.allocPrint(alloc, "{s}::{s}", .{ ns, key }) catch return CacheableError.OutOfMemory;
             }
         }
-        return alloc.dupe(u8, key) catch return CacheableError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, key) } catch return CacheableError.OutOfMemory;
     }
 
     fn findIndex(full_key: []const u8): usize? {
@@ -98,7 +98,7 @@ pub struct CacheableMemory {
 
     pub fn set(*_, key: []const u8, value: []const u8, ttl_ms: u64?, current_ms: i64): CacheableError!void {
         const full_key = try _.formatKey(_.alloc, key);
-        errdefer _.alloc.free(full_key);
+        errdefer { unsafe { _.alloc.free(full_key); } }
 
         const eff_ttl = ttl_ms orelse _.ttl;
         let expires: i64? = null;
@@ -110,9 +110,9 @@ pub struct CacheableMemory {
         _.access_tick += 1;
 
         if (idx := _.findIndex(full_key)) {
-            _.alloc.free(full_key);
-            const val_copy = _.alloc.dupe(u8, value) catch return CacheableError.OutOfMemory;
-            _.alloc.free(_.items.items[idx].value);
+            unsafe { _.alloc.free(full_key); }
+            const val_copy = unsafe { _.alloc.dupe(u8, value) } catch return CacheableError.OutOfMemory;
+            unsafe { _.alloc.free(_.items.items[idx].value); }
             _.items.items[idx].value = val_copy;
             _.items.items[idx].expires = expires;
             _.items.items[idx].last_accessed = _.access_tick;
@@ -120,8 +120,8 @@ pub struct CacheableMemory {
         }
 
         _.evictLruIfNeeded(current_ms);
-        const val_copy = _.alloc.dupe(u8, value) catch return CacheableError.OutOfMemory;
-        errdefer _.alloc.free(val_copy);
+        const val_copy = unsafe { _.alloc.dupe(u8, value) } catch return CacheableError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(val_copy); } }
 
         const entry = StoredItem{
             .key = full_key,
@@ -172,7 +172,7 @@ pub struct CacheableMemory {
     }
 
     pub fn getMany(*_, alloc: std.mem.Allocator, key_list: []const []const u8, current_ms: i64): CacheableError![]([]const u8)? {
-        let out = alloc.alloc(([]const u8)?, key_list.len) catch return CacheableError.OutOfMemory;
+        let out = unsafe { alloc.alloc(([]const u8)?, key_list.len) } catch return CacheableError.OutOfMemory;
         let i: usize = 0;
         while (i < key_list.len) : (i += 1) {
             out[i] = _.get(key_list[i], current_ms);
@@ -212,7 +212,7 @@ pub struct CacheableMemory {
         }
         let removed = _.items.orderedRemove(idx);
         defer removed.deinit(_.alloc);
-        return alloc.dupe(u8, removed.value) catch return null;
+        return unsafe { alloc.dupe(u8, removed.value) } catch return null;
     }
 
     pub fn checkExpiration(*_, current_ms: i64): usize {
@@ -243,7 +243,7 @@ pub struct CacheableMemory {
 
     pub fn keys(*_, alloc: std.mem.Allocator, current_ms: i64): CacheableError![][]const u8 {
         * = _.checkExpiration(current_ms);
-        let out = alloc.alloc([]const u8, _.items.items.len) catch return CacheableError.OutOfMemory;
+        let out = unsafe { alloc.alloc([]const u8, _.items.items.len) } catch return CacheableError.OutOfMemory;
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
             out[i] = _.items.items[i].key;

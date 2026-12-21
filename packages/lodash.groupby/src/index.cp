@@ -1,5 +1,7 @@
 // Source: npm/lodash.groupby@4.6.0 (https://github.com/lodash/lodash, MIT) | Upstream LOC: 2369 -> CP LOC: 1992 (84.1%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 export {
     COMPARE_PARTIAL_FLAG,
     COMPARE_UNORDERED_FLAG,
@@ -112,7 +114,7 @@ pub struct GroupResult {
 
     pub fn deinit(*_) {
         for (i of 0.._.entries.items.len) {
-            _.alloc.free(_.entries.items[i].key);
+            unsafe { _.alloc.free(_.entries.items[i].key); }
             _.entries.items[i].items.deinit(_.alloc);
         }
         _.entries.deinit(_.alloc);
@@ -124,10 +126,10 @@ pub struct GroupResult {
             try _.entries.items[idx].items.append(_.alloc, val);
             return;
         }
-        const key_copy = try _.alloc.dupe(u8, key);
+        const key_copy = try unsafe { _.alloc.dupe(u8, key) };
         const new_idx = _.entries.items.len;
-        let bucket = std.ArrayListUnmanaged(*const JsValue).empty;
-        try bucket.append(_.alloc, val);
+        let bucket = ManagedVec<*const JsValue>.init(_.alloc);
+        try bucket.push(val);
         try _.entries.append(_.alloc, GroupEntry { key: key_copy, items: bucket });
         try _.index_map.put(_.alloc, key_copy, new_idx);
     }
@@ -166,7 +168,7 @@ pub fn arrayAggregator(
     errdefer result.deinit();
     for (item of items) {
         const key = try evalIterateeKey(alloc, iter, item);
-        defer alloc.free(key);
+        defer { unsafe { alloc.free(key); } }
         try result.append(key, item);
     }
     return result;
@@ -184,14 +186,14 @@ pub fn baseAggregator(
         .array_val => |arr| {
             for (item of arr) {
                 const key = try evalIterateeKey(alloc, iter, item);
-                defer alloc.free(key);
+                defer { unsafe { alloc.free(key); } }
                 try result.append(key, item);
             }
         },
         .args_val => |arr| {
             for (item of arr) {
                 const key = try evalIterateeKey(alloc, iter, item);
-                defer alloc.free(key);
+                defer { unsafe { alloc.free(key); } }
                 try result.append(key, item);
             }
         },
@@ -199,21 +201,21 @@ pub fn baseAggregator(
             for (p of obj.props) {
                 if (!p.enumerable || p.is_symbol) continue;
                 const key = try evalIterateeKey(alloc, iter, p.val);
-                defer alloc.free(key);
+                defer { unsafe { alloc.free(key); } }
                 try result.append(key, p.val);
             }
         },
         .set_val => |items| {
             for (item of items) {
                 const key = try evalIterateeKey(alloc, iter, item);
-                defer alloc.free(key);
+                defer { unsafe { alloc.free(key); } }
                 try result.append(key, item);
             }
         },
         .map_val => |entries| {
             for (e of entries) {
                 const key = try evalIterateeKey(alloc, iter, e.val);
-                defer alloc.free(key);
+                defer { unsafe { alloc.free(key); } }
                 try result.append(key, e.val);
             }
         },

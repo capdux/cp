@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { exists, isDirectory, readFileSync, statSize } from "cap:fs";
 import { SrvxError, ServerRequest, ServerResponse } from "./types.cp";
 import { FastURL, percentDecode } from "./url.cp";
@@ -42,7 +44,7 @@ pub fn isCompressibleMime(mime_type: []const u8): bool {
 }
 
 pub fn buildCacheControl(allocator: std.mem.Allocator, max_age_opt: i64?, immutable: bool): ![]u8 {
-    const raw = max_age_opt ?? return allocator.dupe(u8, "");
+    const raw = max_age_opt ?? return unsafe { allocator.dupe(u8, "") };
     let clamped: i64 = raw;
     if (clamped < 0) clamped = 0;
     if (clamped > 2147483648) clamped = 2147483648;
@@ -317,39 +319,39 @@ pub struct StaticServer {
         }
 
         const decoded = try percentDecode(allocator, raw_path);
-        defer allocator.free(decoded);
+        defer { unsafe { allocator.free(decoded); } }
 
         if (hasPathTraversal(decoded)) {
             return try ServerResponse.text(allocator, 400, "Bad Request");
         }
 
-        let candidates: std.ArrayList([]u8) = .empty;
+        let candidates = ManagedVec<[]u8>.init(allocator);
         defer {
-            for (c of candidates.items) allocator.free(c);
-            candidates.deinit(allocator);
+            for (c of candidates.items) unsafe { allocator.free(c); }
+            candidates.deinit();
         }
 
         if (decoded.len == 0) {
-            try candidates.append(allocator, try allocator.dupe(u8, "index.html"));
+            try candidates.push(try unsafe { allocator.dupe(u8, "index.html") });
         } else if (trailing_slash) {
-            try candidates.append(allocator, try std.fmt.allocPrint(allocator, "{s}/index.html", .{decoded}));
+            try candidates.push(try std.fmt.allocPrint(allocator, "{s}/index.html", .{decoded}));
         } else if (extname(decoded).len == 0) {
-            try candidates.append(allocator, try allocator.dupe(u8, decoded));
-            try candidates.append(allocator, try std.fmt.allocPrint(allocator, "{s}.html", .{decoded}));
-            try candidates.append(allocator, try std.fmt.allocPrint(allocator, "{s}/index.html", .{decoded}));
+            try candidates.push(try unsafe { allocator.dupe(u8, decoded) });
+            try candidates.push(try std.fmt.allocPrint(allocator, "{s}.html", .{decoded}));
+            try candidates.push(try std.fmt.allocPrint(allocator, "{s}/index.html", .{decoded}));
         } else {
-            try candidates.append(allocator, try allocator.dupe(u8, decoded));
+            try candidates.push(try unsafe { allocator.dupe(u8, decoded) });
         }
 
         const cache_control = try buildCacheControl(allocator, _.options.max_age, _.options.immutable);
-        defer allocator.free(cache_control);
+        defer { unsafe { allocator.free(cache_control); } }
 
         for (candidate of candidates.items) {
             if (isDeniedDotPath(candidate, _.options.allow_all_dotfiles, _.options.allowed_dotfiles)) continue;
 
             const path_parts: [2][]const u8 = [ _.options.dir, candidate ];
             const full_path = try std.fs.path.join(allocator, &path_parts);
-            defer allocator.free(full_path);
+            defer { unsafe { allocator.free(full_path); } }
 
             if (!exists(full_path) || isDirectory(full_path)) continue;
             const raw_size = statSize(full_path);
@@ -364,7 +366,7 @@ pub struct StaticServer {
 
             let serve_path: []const u8 = full_path;
             let variant_buf: []u8 = [];
-            defer if (variant_buf.len > 0) allocator.free(variant_buf);
+            defer if (variant_buf.len > 0) unsafe { allocator.free(variant_buf); }
             let encoding: []const u8 = "";
             let file_size: u64 = @intCast(raw_size);
             let file_mtime_ns: i128 = 1700000000_000_000_000;
@@ -389,22 +391,22 @@ pub struct StaticServer {
                             break;
                         }
                     }
-                    allocator.free(vp);
+                    unsafe { allocator.free(vp); }
                 }
             }
 
             const file_content = readFileSync(serve_path);
-            const file_bytes = try allocator.dupe(u8, file_content);
+            const file_bytes = try unsafe { allocator.dupe(u8, file_content) };
             file_size = file_bytes.len;
-            errdefer allocator.free(file_bytes);
+            errdefer { unsafe { allocator.free(file_bytes); } }
 
             if (is_html) {
                 if (render_fn := _.options.render_html) {
                     let rendered = try render_fn(allocator, file_bytes, serve_path, req);
-                    allocator.free(file_bytes);
+                    unsafe { allocator.free(file_bytes); }
                     if (is_head) {
                         if (rendered.owns_body && rendered.body.len > 0) {
-                            allocator.free(rendered.body);
+                            unsafe { allocator.free(rendered.body); }
                             rendered.body = "";
                             rendered.owns_body = false;
                         }
@@ -421,7 +423,7 @@ pub struct StaticServer {
 
             if (std.mem.startsWith(u8, mime, "text/")) {
                 const ct = try std.fmt.allocPrint(allocator, "{s}; charset=utf-8", .{mime});
-                defer allocator.free(ct);
+                defer { unsafe { allocator.free(ct); } }
                 try resp.headers.set(allocator, "content-type", ct);
             } else {
                 try resp.headers.set(allocator, "content-type", mime);
@@ -448,14 +450,14 @@ pub struct StaticServer {
             const mtime_secs: i64 = @intCast(@divTrunc(file_mtime_ns, 1_000_000_000));
 
             let etag_val: []u8 = [];
-            defer if (etag_val.len > 0) allocator.free(etag_val);
+            defer if (etag_val.len > 0) unsafe { allocator.free(etag_val); }
             if (_.options.etag) {
                 etag_val = try computeETag(allocator, file_size, mtime_ms, encoding);
                 try resp.headers.set(allocator, "etag", etag_val);
             }
 
             let last_mod_str: []u8 = [];
-            defer if (last_mod_str.len > 0) allocator.free(last_mod_str);
+            defer if (last_mod_str.len > 0) unsafe { allocator.free(last_mod_str); }
             if (_.options.last_modified) {
                 last_mod_str = try formatHttpDate(allocator, mtime_secs);
                 try resp.headers.set(allocator, "last-modified", last_mod_str);
@@ -463,7 +465,7 @@ pub struct StaticServer {
 
             if (inm := req.headers.get("if-none-match")) {
                 if (matchesIfNoneMatch(inm, etag_val)) {
-                    allocator.free(file_bytes);
+                    unsafe { allocator.free(file_bytes); }
                     resp.status = 304;
                     resp.status_text = "Not Modified";
                     * = resp.headers.delete(allocator, "content-length");
@@ -478,19 +480,19 @@ pub struct StaticServer {
                 if (range_ok) {
                     const parsed_r = parseRange(range_hdr.?, file_bytes.len);
                     if (parsed_r.status == RangeStatus.Unsatisfiable) {
-                        allocator.free(file_bytes);
+                        unsafe { allocator.free(file_bytes); }
                         resp.deinit(allocator);
                         let r416 = ServerResponse.empty(416);
                         errdefer r416.deinit(allocator);
                         const cr = try std.fmt.allocPrint(allocator, "bytes */{d}", .{file_bytes.len});
-                        defer allocator.free(cr);
+                        defer { unsafe { allocator.free(cr); } }
                         try r416.headers.set(allocator, "content-range", cr);
                         return r416;
                     }
                     if (parsed_r.status == RangeStatus.Satisfiable) {
                         const slice = file_bytes[parsed_r.range.start .. parsed_r.range.end + 1];
-                        const partial = try allocator.dupe(u8, slice);
-                        allocator.free(file_bytes);
+                        const partial = try unsafe { allocator.dupe(u8, slice) };
+                        unsafe { allocator.free(file_bytes); }
                         resp.status = 206;
                         resp.status_text = "Partial Content";
                         resp.body = partial;
@@ -500,7 +502,7 @@ pub struct StaticServer {
                             parsed_r.range.end,
                             file_size,
                         });
-                        defer allocator.free(cr);
+                        defer { unsafe { allocator.free(cr); } }
                         try resp.headers.set(allocator, "content-range", cr);
                         let cl_buf: [32]u8 = undefined;
                         const cl_str = std.fmt.bufPrint(&cl_buf, "{d}", .{partial.len}) catch "0";
@@ -511,7 +513,7 @@ pub struct StaticServer {
             }
 
             if (is_head) {
-                allocator.free(file_bytes);
+                unsafe { allocator.free(file_bytes); }
                 return resp;
             }
             resp.body = file_bytes;

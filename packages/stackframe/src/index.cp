@@ -11,7 +11,7 @@ pub fn isNumberString(s: []const u8): bool {
 }
 
 pub fn capitalize(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try allocator.dupe(u8, s);
+    let out = try unsafe { allocator.dupe(u8, s) };
     if (out.len > 0 && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32;
     return out;
 }
@@ -36,7 +36,7 @@ pub struct ParsedStackFrame {
     pub owned_args: ([]const []const u8)? = null,
     pub fn deinit(*_) {
         if (a := _.owned_args) {
-            _.allocator.free(a);
+            unsafe { _.allocator.free(a); }
             _.owned_args = null;
             _.frame.args = null;
         }

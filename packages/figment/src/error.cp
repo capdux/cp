@@ -2,6 +2,8 @@
 // Mirrors `figment::error` (`Error`, `Kind`, `Actual`, `OneOf`, `IntoIter`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Profile } from "./profile.cp";
 import { Metadata } from "./metadata.cp";
 import { Tag, TagMap } from "./value/tag.cp";
@@ -65,7 +67,7 @@ pub struct Actual {
     }
 
     static fn fromStrOwned(alloc: std.mem.Allocator, v: []const u8): Actual! {
-        const dup = alloc.dupe(u8, v)?;
+        const dup = unsafe { alloc.dupe(u8, v) }?;
         return Actual{ kind: .Str, str_val: dup, owned: true };
     }
 
@@ -143,17 +145,17 @@ pub struct Actual {
             .Char => std.fmt.allocPrint(alloc, "char '{c}'", .{ (_.char_val & 0x7F) as u8 }),
             .Str => std.fmt.allocPrint(alloc, "string \"{s}\"", .{ _.str_val }),
             .Bytes => std.fmt.allocPrint(alloc, "bytes ({d} bytes)", .{ _.bytes_val.len }),
-            .Unit => alloc.dupe(u8, "unit"),
-            .Option => alloc.dupe(u8, "option"),
-            .NewtypeStruct => alloc.dupe(u8, "new-type struct"),
-            .Seq => alloc.dupe(u8, "sequence"),
-            .Map => alloc.dupe(u8, "map"),
-            .Enum => alloc.dupe(u8, "enum"),
-            .UnitVariant => alloc.dupe(u8, "unit variant"),
-            .NewtypeVariant => alloc.dupe(u8, "new-type variant"),
-            .TupleVariant => alloc.dupe(u8, "tuple variant"),
-            .StructVariant => alloc.dupe(u8, "struct variant"),
-            .Other => alloc.dupe(u8, _.str_val),
+            .Unit => unsafe { alloc.dupe(u8, "unit") },
+            .Option => unsafe { alloc.dupe(u8, "option") },
+            .NewtypeStruct => unsafe { alloc.dupe(u8, "new-type struct") },
+            .Seq => unsafe { alloc.dupe(u8, "sequence") },
+            .Map => unsafe { alloc.dupe(u8, "map") },
+            .Enum => unsafe { alloc.dupe(u8, "enum") },
+            .UnitVariant => unsafe { alloc.dupe(u8, "unit variant") },
+            .NewtypeVariant => unsafe { alloc.dupe(u8, "new-type variant") },
+            .TupleVariant => unsafe { alloc.dupe(u8, "tuple variant") },
+            .StructVariant => unsafe { alloc.dupe(u8, "struct variant") },
+            .Other => unsafe { alloc.dupe(u8, _.str_val) },
         };
     }
 
@@ -171,9 +173,9 @@ pub struct Actual {
         };
         if (_.owned) {
             if ((_.kind == .Str || _.kind == .Other) && _.str_val.len > 0) {
-                copy.str_val = alloc.dupe(u8, _.str_val)?;
+                copy.str_val = unsafe { alloc.dupe(u8, _.str_val) }?;
             } else if (_.kind == .Bytes && _.bytes_val.len > 0) {
-                copy.bytes_val = alloc.dupe(u8, _.bytes_val)?;
+                copy.bytes_val = unsafe { alloc.dupe(u8, _.bytes_val) }?;
             }
         }
         return copy;
@@ -182,9 +184,9 @@ pub struct Actual {
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
             if ((_.kind == .Str || _.kind == .Other) && _.str_val.len > 0) {
-                alloc.free(_.str_val);
+                unsafe { alloc.free(_.str_val); }
             } else if (_.kind == .Bytes && _.bytes_val.len > 0) {
-                alloc.free(_.bytes_val);
+                unsafe { alloc.free(_.bytes_val); }
             }
         }
         _.str_val = "";
@@ -204,7 +206,7 @@ pub struct OneOf {
     /// Formats `OneOf` matching upstream `Display for OneOf`.
     fn formatAlloc(alloc: std.mem.Allocator): ([]u8)! {
         if (_.items.len == 0) {
-            return alloc.dupe(u8, "none");
+            return unsafe { alloc.dupe(u8, "none") };
         }
         if (_.items.len == 1) {
             return std.fmt.allocPrint(alloc, "`{s}`", .{ _.items[0] });
@@ -212,17 +214,16 @@ pub struct OneOf {
         if (_.items.len == 2) {
             return std.fmt.allocPrint(alloc, "`{s}` or `{s}`", .{ _.items[0], _.items[1] });
         }
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, "one of ")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("one of ")?;
         let i: usize = 0;
         while (i < _.items.len) : (i += 1) {
-            if (i > 0) out.appendSlice(alloc, ", ")?;
-            out.append(alloc, '`')?;
-            out.appendSlice(alloc, _.items[i])?;
-            out.append(alloc, '`')?;
+            if (i > 0) out.appendSlice(", ")?;
+            out.appendByte('`')?;
+            out.appendSlice(_.items[i])?;
+            out.appendByte('`')?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -260,7 +261,7 @@ pub struct Kind {
     }
 
     static fn messageOwned(alloc: std.mem.Allocator, msg: []const u8): Kind! {
-        const dup = alloc.dupe(u8, msg)?;
+        const dup = unsafe { alloc.dupe(u8, msg) }?;
         return Kind{ tag: .Message, text: dup, text_owned: true };
     }
 
@@ -289,7 +290,7 @@ pub struct Kind {
     }
 
     static fn missingFieldOwned(alloc: std.mem.Allocator, field: []const u8): Kind! {
-        const dup = alloc.dupe(u8, field)?;
+        const dup = unsafe { alloc.dupe(u8, field) }?;
         return Kind{ tag: .MissingField, text: dup, text_owned: true };
     }
 
@@ -337,26 +338,26 @@ pub struct Kind {
     /// Formats `Kind` matching upstream `Display for Kind`.
     fn formatAlloc(alloc: std.mem.Allocator): ([]u8)! {
         return switch (_.tag) {
-            .Message => alloc.dupe(u8, _.text),
+            .Message => unsafe { alloc.dupe(u8, _.text) },
             .InvalidType => blk: {
                 const act = _.actual.formatAlloc(alloc)?;
-                defer alloc.free(act);
+                defer { unsafe { alloc.free(act); } }
                 break :blk std.fmt.allocPrint(alloc, "invalid type: found {s}, expected {s}", .{ act, _.expected });
             },
             .InvalidValue => blk: {
                 const act = _.actual.formatAlloc(alloc)?;
-                defer alloc.free(act);
+                defer { unsafe { alloc.free(act); } }
                 break :blk std.fmt.allocPrint(alloc, "invalid value {s}, expected {s}", .{ act, _.expected });
             },
             .InvalidLength => std.fmt.allocPrint(alloc, "invalid length {d}, expected {s}", .{ _.length_val, _.expected }),
             .UnknownVariant => blk: {
                 const one = OneOf.init(_.expected_list).formatAlloc(alloc)?;
-                defer alloc.free(one);
+                defer { unsafe { alloc.free(one); } }
                 break :blk std.fmt.allocPrint(alloc, "unknown variant: found `{s}`, expected `{s}`", .{ _.text, one });
             },
             .UnknownField => blk: {
                 const one = OneOf.init(_.expected_list).formatAlloc(alloc)?;
-                defer alloc.free(one);
+                defer { unsafe { alloc.free(one); } }
                 break :blk std.fmt.allocPrint(alloc, "unknown field: found `{s}`, expected `{s}`", .{ _.text, one });
             },
             .MissingField => std.fmt.allocPrint(alloc, "missing field `{s}`", .{ _.text }),
@@ -365,12 +366,12 @@ pub struct Kind {
             .USizeOutOfRange => std.fmt.allocPrint(alloc, "unsigned integer `{d}` is out of range", .{ _.usize_val }),
             .Unsupported => blk: {
                 const act = _.actual.formatAlloc(alloc)?;
-                defer alloc.free(act);
+                defer { unsafe { alloc.free(act); } }
                 break :blk std.fmt.allocPrint(alloc, "unsupported type `{s}`", .{ act });
             },
             .UnsupportedKey => blk: {
                 const act = _.actual.formatAlloc(alloc)?;
-                defer alloc.free(act);
+                defer { unsafe { alloc.free(act); } }
                 break :blk std.fmt.allocPrint(alloc, "unsupported type `{s}` for key: must be `{s}`", .{ act, _.expected });
             },
         };
@@ -391,10 +392,10 @@ pub struct Kind {
         };
         copy.actual = _.actual.clone(alloc)?;
         if (_.text_owned && _.text.len > 0) {
-            copy.text = alloc.dupe(u8, _.text)?;
+            copy.text = unsafe { alloc.dupe(u8, _.text) }?;
         }
         if (_.expected_owned && _.expected.len > 0) {
-            copy.expected = alloc.dupe(u8, _.expected)?;
+            copy.expected = unsafe { alloc.dupe(u8, _.expected) }?;
         }
         return copy;
     }
@@ -402,10 +403,10 @@ pub struct Kind {
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.actual.deinit(alloc);
         if (_.text_owned && _.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
         }
         if (_.expected_owned && _.expected.len > 0) {
-            alloc.free(_.expected);
+            unsafe { alloc.free(_.expected); }
         }
         _.text = "";
         _.expected = "";
@@ -504,7 +505,7 @@ pub struct FigmentDiagnostic {
 
     /// Prepends a key segment to `self.path`.
     fn prefixInPlace(*_, alloc: std.mem.Allocator, key: []const u8): ! {
-        const seg = alloc.dupe(u8, key)?;
+        const seg = unsafe { alloc.dupe(u8, key) }?;
         _.path_owned = true;
         _.path.insert(alloc, 0, seg)?;
     }
@@ -515,7 +516,7 @@ pub struct FigmentDiagnostic {
         let it = std.mem.splitScalar(u8, dot_path, '.');
         while (seg := it.next()) {
             if (seg.len > 0) {
-                const dup = alloc.dupe(u8, seg)?;
+                const dup = unsafe { alloc.dupe(u8, seg) }?;
                 _.path.append(alloc, dup)?;
             }
         }
@@ -558,7 +559,7 @@ pub struct FigmentDiagnostic {
     /// Prepends `self` onto `next_err` (setting `next_err.prev = self`) and returns `next_err`.
     /// Matches upstream `Error::chain`: `e1.chain(e2).chain(e3)` yields `e3 -> e2 -> e1`.
     fn chain(alloc: std.mem.Allocator, next_err: FigmentDiagnostic): FigmentDiagnostic! {
-        let boxed = alloc.create(FigmentDiagnostic)?;
+        let boxed = unsafe { alloc.create(FigmentDiagnostic) }?;
         unsafe {
             boxed.* = FigmentDiagnostic{
                 tag: _.tag,
@@ -602,14 +603,14 @@ pub struct FigmentDiagnostic {
         errdefer out.deinit(alloc);
 
         const kind_str = _.kind.formatAlloc(alloc)?;
-        defer alloc.free(kind_str);
+        defer { unsafe { alloc.free(kind_str); } }
         out.appendSlice(alloc, kind_str)?;
 
         if (prof := _.profile) {
             if (md := _.metadata) {
                 if (_.path.items.len > 0) {
                     const key = md.interpolate(alloc, prof, _.path.items)?;
-                    defer alloc.free(key);
+                    defer { unsafe { alloc.free(key); } }
                     out.appendSlice(alloc, " for key \"")?;
                     out.appendSlice(alloc, key)?;
                     out.append(alloc, '"')?;
@@ -620,7 +621,7 @@ pub struct FigmentDiagnostic {
         if (md := _.metadata) {
             if (src := md.source) {
                 const src_str = src.formatAlloc(alloc)?;
-                defer alloc.free(src_str);
+                defer { unsafe { alloc.free(src_str); } }
                 out.appendSlice(alloc, " in ")?;
                 out.appendSlice(alloc, src_str)?;
                 out.append(alloc, ' ')?;
@@ -634,7 +635,7 @@ pub struct FigmentDiagnostic {
         if (prev_ptr := _.prev) {
             out.append(alloc, '\n')?;
             const prev_str = unsafe { prev_ptr.formatAlloc(alloc)? };
-            defer alloc.free(prev_str);
+            defer { unsafe { alloc.free(prev_str); } }
             out.appendSlice(alloc, prev_str)?;
         }
 
@@ -661,11 +662,11 @@ pub struct FigmentDiagnostic {
             copy.metadata = m.clone(alloc)?;
         }
         for (seg of _.path.items) {
-            const dup = alloc.dupe(u8, seg)?;
+            const dup = unsafe { alloc.dupe(u8, seg) }?;
             copy.path.append(alloc, dup)?;
         }
         if (prev_ptr := _.prev) {
-            let boxed = alloc.create(FigmentDiagnostic)?;
+            let boxed = unsafe { alloc.create(FigmentDiagnostic) }?;
             unsafe {
                 boxed.* = prev_ptr.clone(alloc)?;
             }
@@ -688,7 +689,7 @@ pub struct FigmentDiagnostic {
         }
         if (_.path_owned) {
             for (seg of _.path.items) {
-                if (seg.len > 0) alloc.free(seg);
+                if (seg.len > 0) unsafe { alloc.free(seg); }
             }
         }
         _.path.deinit(alloc);
@@ -696,7 +697,7 @@ pub struct FigmentDiagnostic {
         if (prev_ptr := _.prev) {
             unsafe {
                 prev_ptr.deinit(alloc);
-                alloc.destroy(prev_ptr);
+                unsafe { alloc.destroy(prev_ptr); }
             }
             _.prev = null;
         }

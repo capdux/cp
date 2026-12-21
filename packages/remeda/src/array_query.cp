@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub fn filter(alloc: std.mem.Allocator, comptime T: type, data: []const T, pred: fn (T) bool): ![]T {
     let out: std.ArrayList(T) = .empty;
     for (item of data) {
@@ -18,7 +20,7 @@ pub fn filterIndexed(alloc: std.mem.Allocator, comptime T: type, data: []const T
 }
 
 pub fn map(alloc: std.mem.Allocator, comptime T: type, comptime R: type, data: []const T, f: fn (T) R): ![]R {
-    let out = try alloc.alloc(R, data.len);
+    let out = try unsafe { alloc.alloc(R, data.len) };
     let i: usize = 0;
     while (i < data.len) : (i += 1) {
         out[i] = f(data[i]);
@@ -27,7 +29,7 @@ pub fn map(alloc: std.mem.Allocator, comptime T: type, comptime R: type, data: [
 }
 
 pub fn mapIndexed(alloc: std.mem.Allocator, comptime T: type, comptime R: type, data: []const T, f: fn (T, usize) R): ![]R {
-    let out = try alloc.alloc(R, data.len);
+    let out = try unsafe { alloc.alloc(R, data.len) };
     let i: usize = 0;
     while (i < data.len) : (i += 1) {
         out[i] = f(data[i], i);
@@ -36,7 +38,7 @@ pub fn mapIndexed(alloc: std.mem.Allocator, comptime T: type, comptime R: type, 
 }
 
 pub fn mapWithFeedback(alloc: std.mem.Allocator, comptime T: type, comptime Acc: type, data: []const T, f: fn (Acc, T) Acc, initial: Acc): ![]Acc {
-    let out = try alloc.alloc(Acc, data.len);
+    let out = try unsafe { alloc.alloc(Acc, data.len) };
     let acc = initial;
     let i: usize = 0;
     while (i < data.len) : (i += 1) {
@@ -148,12 +150,11 @@ pub fn uniqueStr(alloc: std.mem.Allocator, data: []const []const u8): ![][]const
 
 pub fn uniqueBy(alloc: std.mem.Allocator, comptime T: type, comptime K: type, data: []const T, key_fn: fn (T) K): ![]T {
     let out: std.ArrayList(T) = .empty;
-    let seen: std.ArrayList(K) = .empty;
-    defer seen.deinit(alloc);
+    let seen = ManagedVec<K>.init(alloc);
     for (item of data) {
         const k = key_fn(item);
         if (!isIncludedIn(K, k, seen.items)) {
-            try seen.append(alloc, k);
+            try seen.push(k);
             try out.append(alloc, item);
         }
     }
@@ -239,8 +240,7 @@ pub struct GroupEntry<T> {
 }
 
 pub fn groupBy(alloc: std.mem.Allocator, comptime T: type, data: []const T, key_fn: fn (T) []const u8): ![]GroupEntry<T> {
-    let keys_list: std.ArrayList([]const u8) = .empty;
-    defer keys_list.deinit(alloc);
+    let keys_list = ManagedVec<[]const u8>.init(alloc);
     let buckets: std.ArrayList(std.ArrayList(T)) = .empty;
     defer buckets.deinit(alloc);
 
@@ -257,9 +257,9 @@ pub fn groupBy(alloc: std.mem.Allocator, comptime T: type, data: []const T, key_
         if (idx := found_idx) {
             try buckets.items[idx].append(alloc, item);
         } else {
-            try keys_list.append(alloc, k);
-            let b: std.ArrayList(T) = .empty;
-            try b.append(alloc, item);
+            try keys_list.push(k);
+            let b = ManagedVec<T>.init(alloc);
+            try b.push(item);
             try buckets.append(alloc, b);
         }
     }

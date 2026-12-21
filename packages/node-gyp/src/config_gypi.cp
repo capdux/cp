@@ -187,7 +187,7 @@ fn appendGypiValue(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), e
         },
         GypiValKind.Int => {
             const num = try std.fmt.allocPrint(alloc, "{d}", .{ e.intVal });
-            defer alloc.free(num);
+            defer { unsafe { alloc.free(num); } }
             try out.appendSlice(alloc, num);
         },
         GypiValKind.Bool => {

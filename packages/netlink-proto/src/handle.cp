@@ -38,7 +38,7 @@ pub fn UnboundedChannel(comptime T: type): type {
         ref_count: usize,
 
         pub static fn create(allocator: std.mem.Allocator): (*Self)! {
-            let ch = try allocator.create(Self);
+            let ch = try unsafe { allocator.create(Self) };
             ch.* = .{
                 .allocator = allocator,
                 .queue = .empty,
@@ -91,7 +91,7 @@ pub fn UnboundedChannel(comptime T: type): type {
 
         pub fn destroyRaw(*_) {
             _.queue.deinit(_.allocator);
-            _.allocator.destroy(_);
+            unsafe { _.allocator.destroy(_); }
         }
     };
 }
@@ -172,8 +172,8 @@ pub fn ConnectionHandle(comptime I: type): type {
             const resp_ch = try RespChan.create(_.allocator);
             errdefer resp_ch.destroyRaw();
 
-            const owned = try _.allocator.dupe(Msg, messages);
-            errdefer _.allocator.free(owned);
+            const owned = try unsafe { _.allocator.dupe(Msg, messages) };
+            errdefer { unsafe { _.allocator.free(owned); } }
 
             const req = Req{
                 .metadata = resp_ch,
@@ -193,10 +193,10 @@ pub fn ConnectionHandle(comptime I: type): type {
             const resp_ch = try RespChan.create(_.allocator);
             errdefer resp_ch.destroyRaw();
 
-            let msgs = try _.allocator.alloc(Msg, items.len);
-            errdefer _.allocator.free(msgs);
-            let flags = try _.allocator.alloc(bool, items.len);
-            errdefer _.allocator.free(flags);
+            let msgs = try unsafe { _.allocator.alloc(Msg, items.len) };
+            errdefer { unsafe { _.allocator.free(msgs); } }
+            let flags = try unsafe { _.allocator.alloc(bool, items.len) };
+            errdefer { unsafe { _.allocator.free(flags); } }
 
             let i: usize = 0;
             while (i < items.len) {
@@ -223,12 +223,12 @@ pub fn ConnectionHandle(comptime I: type): type {
             let resp_ch = try RespChan.create(_.allocator);
             resp_ch.close();
 
-            let msgs = try _.allocator.alloc(Msg, 1);
-            errdefer _.allocator.free(msgs);
+            let msgs = try unsafe { _.allocator.alloc(Msg, 1) };
+            errdefer { unsafe { _.allocator.free(msgs); } }
             msgs[0] = message;
 
-            let flags = try _.allocator.alloc(bool, 1);
-            errdefer _.allocator.free(flags);
+            let flags = try unsafe { _.allocator.alloc(bool, 1) };
+            errdefer { unsafe { _.allocator.free(flags); } }
             flags[0] = false;
 
             const req = Req{

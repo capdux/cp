@@ -1,5 +1,7 @@
 // impl_more::error — Code generators for impl_error! (std::error::Error + source() delegation, src/error.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FieldSelector, ImplMoreError, TypeSpec, renderImplBlock } from "./generics.cp";
 
 /// Source delegation mode for an enum error variant.
@@ -47,13 +49,13 @@ pub fn genErrorStruct(
     const trait_path: []const u8 = if (use_core_error) "::core::error::Error" else "::std::error::Error";
     if (sf := source_field) {
         const access = try sf.formatSelfAccess(allocator);
-        defer allocator.free(access);
+        defer { unsafe { allocator.free(access); } }
         const body = try std.fmt.allocPrint(
             allocator,
             "    fn source(&self) -> ::core::option::Option<&(dyn {s} + 'static)> {{\n        ::core::option::Option::Some(&{s})\n    }}\n",
             .{ trait_path, access },
         );
-        defer allocator.free(body);
+        defer { unsafe { allocator.free(body); } }
         return try renderImplBlock(allocator, ty, trait_path, body);
     }
     return try renderImplBlock(allocator, ty, trait_path, "");
@@ -80,16 +82,15 @@ pub fn genErrorEnum(
         return try renderImplBlock(allocator, enum_ty, trait_path, "");
     }
 
-    let body: std.ArrayList(u8) = .empty;
-    errdefer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
 
     const sig = try std.fmt.allocPrint(
         allocator,
         "    fn source(&self) -> ::core::option::Option<&(dyn {s} + 'static)> {{\n        match self {{\n",
         .{trait_path},
     );
-    defer allocator.free(sig);
-    try body.appendSlice(allocator, sig);
+    defer { unsafe { allocator.free(sig); } }
+    try body.appendSlice(sig);
 
     for (v of variants) {
         switch (v.source_kind) {
@@ -99,8 +100,8 @@ pub fn genErrorEnum(
                     "            Self::{s} {{ .. }} => ::core::option::Option::None,\n",
                     .{v.name},
                 );
-                defer allocator.free(arm);
-                try body.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try body.appendSlice(arm);
             },
             .TupleSource => {
                 const arm = try std.fmt.allocPrint(
@@ -108,8 +109,8 @@ pub fn genErrorEnum(
                     "            Self::{s}(err) => ::core::option::Option::Some(err),\n",
                     .{v.name},
                 );
-                defer allocator.free(arm);
-                try body.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try body.appendSlice(arm);
             },
             .NamedSource => {
                 const fname = v.source_field orelse "source";
@@ -118,8 +119,8 @@ pub fn genErrorEnum(
                     "            Self::{s} {{ {s}, .. }} => ::core::option::Option::Some({s}),\n",
                     .{ v.name, fname, fname },
                 );
-                defer allocator.free(arm);
-                try body.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try body.appendSlice(arm);
             },
             .Transparent => {
                 const arm = try std.fmt.allocPrint(
@@ -127,12 +128,12 @@ pub fn genErrorEnum(
                     "            Self::{s}(inner) => {s}::source(inner),\n",
                     .{ v.name, trait_path },
                 );
-                defer allocator.free(arm);
-                try body.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try body.appendSlice(arm);
             },
         }
     }
 
-    try body.appendSlice(allocator, "        }\n    }\n");
+    try body.appendSlice("        }\n    }\n");
     return try renderImplBlock(allocator, enum_ty, trait_path, body.items);
 }

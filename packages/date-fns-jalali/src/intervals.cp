@@ -314,7 +314,7 @@ pub fn eachMinuteOfInterval(
 pub fn eachWeekendOfInterval(allocator: std.mem.Allocator, iv: Interval): ([]DateTime)! {
     if (!isValid(iv.start) || !isValid(iv.end)) return error.InvalidDate;
     const all_days = try eachDayOfInterval(allocator, iv, null);
-    defer allocator.free(all_days);
+    defer { unsafe { allocator.free(all_days); } }
 
     let out = std.ArrayList(DateTime).empty;
     errdefer out.deinit(allocator);
@@ -500,7 +500,7 @@ pub fn intlFormat(
 
     const raw = try out.toOwnedSlice(allocator);
     if (opts.persian_digits) {
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return try toPersianDigits(allocator, raw);
     }
     return raw;
@@ -585,11 +585,11 @@ pub fn intlFormatDistance(
             IntlDistanceUnit.Year => "سال",
         };
         if (value == 0) {
-            if (chosen_unit == IntlDistanceUnit.Day) return try allocator.dupe(u8, "امروز");
-            if (chosen_unit == IntlDistanceUnit.Second) return try allocator.dupe(u8, "اکنون");
+            if (chosen_unit == IntlDistanceUnit.Day) return try unsafe { allocator.dupe(u8, "امروز") };
+            if (chosen_unit == IntlDistanceUnit.Second) return try unsafe { allocator.dupe(u8, "اکنون") };
         }
-        if (chosen_unit == IntlDistanceUnit.Day && value == 1) return try allocator.dupe(u8, "فردا");
-        if (chosen_unit == IntlDistanceUnit.Day && value == -1) return try allocator.dupe(u8, "دیروز");
+        if (chosen_unit == IntlDistanceUnit.Day && value == 1) return try unsafe { allocator.dupe(u8, "فردا") };
+        if (chosen_unit == IntlDistanceUnit.Day && value == -1) return try unsafe { allocator.dupe(u8, "دیروز") };
         if (is_future) {
             return try std.fmt.allocPrint(allocator, "{d} {s} بعد", .{ abs_val, unit_fa });
         }
@@ -598,11 +598,11 @@ pub fn intlFormatDistance(
 
     // en-US
     if (value == 0) {
-        if (chosen_unit == IntlDistanceUnit.Day) return try allocator.dupe(u8, "today");
-        if (chosen_unit == IntlDistanceUnit.Second) return try allocator.dupe(u8, "now");
+        if (chosen_unit == IntlDistanceUnit.Day) return try unsafe { allocator.dupe(u8, "today") };
+        if (chosen_unit == IntlDistanceUnit.Second) return try unsafe { allocator.dupe(u8, "now") };
     }
-    if (chosen_unit == IntlDistanceUnit.Day && value == 1) return try allocator.dupe(u8, "tomorrow");
-    if (chosen_unit == IntlDistanceUnit.Day && value == -1) return try allocator.dupe(u8, "yesterday");
+    if (chosen_unit == IntlDistanceUnit.Day && value == 1) return try unsafe { allocator.dupe(u8, "tomorrow") };
+    if (chosen_unit == IntlDistanceUnit.Day && value == -1) return try unsafe { allocator.dupe(u8, "yesterday") };
 
     const unit_en_s: string = switch (chosen_unit) {
         IntlDistanceUnit.Auto, IntlDistanceUnit.Second => if (abs_val == 1) "second" else "seconds",

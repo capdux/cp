@@ -45,8 +45,8 @@ pub struct Table {
 
     pub fn deinit(*_) {
         for (i of 0.._.dynamic.items.len) {
-            _.allocator.free(_.dynamic.items[i].name);
-            _.allocator.free(_.dynamic.items[i].value);
+            unsafe { _.allocator.free(_.dynamic.items[i].name); }
+            unsafe { _.allocator.free(_.dynamic.items[i].value); }
         }
         _.dynamic.deinit(_.allocator);
     }
@@ -105,10 +105,10 @@ pub struct Table {
     /// Add a new header entry to the dynamic table and evict oldest entries if over max_size.
     pub fn add(*_, name: []const u8, value: []const u8, name_size: usize, value_size: usize): HpackError!void {
         const total = entrySize(name_size, value_size);
-        const name_copy = _.allocator.dupe(u8, name) catch return HpackError.OutOfMemory;
-        errdefer _.allocator.free(name_copy);
-        const value_copy = _.allocator.dupe(u8, value) catch return HpackError.OutOfMemory;
-        errdefer _.allocator.free(value_copy);
+        const name_copy = unsafe { _.allocator.dupe(u8, name) } catch return HpackError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(name_copy); } }
+        const value_copy = unsafe { _.allocator.dupe(u8, value) } catch return HpackError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(value_copy); } }
 
         _.dynamic.append(_.allocator, DynamicEntry{
             name: name_copy,
@@ -127,8 +127,8 @@ pub struct Table {
             const evicted = _.dynamic.orderedRemove(0);
             _.size -= evicted.total_size;
             _.length -= 1;
-            _.allocator.free(evicted.name);
-            _.allocator.free(evicted.value);
+            unsafe { _.allocator.free(evicted.name); }
+            unsafe { _.allocator.free(evicted.value); }
         }
     }
 

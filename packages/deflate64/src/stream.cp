@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // deflate64/src/stream.cp — Streaming Deflate64Decoder reader over a byte slice.
 // Ported 1:1 from crates.io/deflate64@0.1.12 `src/stream.rs`.
 
@@ -65,7 +66,7 @@ pub struct Deflate64Decoder {
 
     /// Frees the heap-allocated `InflaterManaged`.
     pub fn deinit(*_) {
-        _.allocator.destroy(_.inflater);
+        unsafe { _.allocator.destroy(_.inflater); }
     }
 
     /// Returns the remaining unconsumed input slice (`Deflate64Decoder::into_inner`).
@@ -104,14 +105,14 @@ pub struct Deflate64Decoder {
 
     /// Decompresses all remaining data into an owned `DecodedBuffer`.
     pub fn readToEnd(*_, out_alloc: std.mem.Allocator): Deflate64Error!DecodedBuffer {
-        let out: std.ArrayList(u8) = .empty;
+        let out = OwnedBytes.init(out_alloc);
         let chunk: [4096]u8 = std.mem.zeroes([4096]u8);
         while (true) {
             const n = try _.read(&chunk);
             if (n == 0) {
                 break;
             }
-            out.appendSlice(out_alloc, chunk[0..n]) catch return Deflate64Error.OutOfMemory;
+            out.appendSlice(chunk[0..n]) catch return Deflate64Error.OutOfMemory;
         }
         return DecodedBuffer {
             data: out,

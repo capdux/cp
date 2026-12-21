@@ -169,27 +169,27 @@ fn preprocess(
         }
     }
 
-    let occ1 = try alloc.alloc(u32, max_tok);
-    defer alloc.free(occ1);
+    let occ1 = try unsafe { alloc.alloc(u32, max_tok) };
+    defer { unsafe { alloc.free(occ1); } }
     @memset(occ1, 0);
     for (i of 0..before.len) {
         occ1[@as(usize, before[i].id)] += 1;
     }
 
-    let occ2 = try alloc.alloc(u32, max_tok);
-    defer alloc.free(occ2);
+    let occ2 = try unsafe { alloc.alloc(u32, max_tok) };
+    defer { unsafe { alloc.free(occ2); } }
     @memset(occ2, 0);
 
-    let status2 = try alloc.alloc(Occurrences, after.len);
-    defer alloc.free(status2);
+    let status2 = try unsafe { alloc.alloc(Occurrences, after.len) };
+    defer { unsafe { alloc.free(status2); } }
     for (i of 0..after.len) {
         const b: usize = @as(usize, after[i].id);
         occ2[b] += 1;
         status2[i] = classifyOccurrences(occ1[b], eqlimit2);
     }
 
-    let status1 = try alloc.alloc(Occurrences, before.len);
-    defer alloc.free(status1);
+    let status1 = try unsafe { alloc.alloc(Occurrences, before.len) };
+    defer { unsafe { alloc.free(status1); } }
     for (i of 0..before.len) {
         const b: usize = @as(usize, before[i].id);
         status1[i] = classifyOccurrences(occ2[b], eqlimit1);
@@ -565,7 +565,7 @@ struct Myers {
 
     pub static fn init(alloc: std.mem.Allocator, len1: usize, len2: usize): !Myers {
         const ndiags = len1 + len2 + 3;
-        const kvec = try alloc.alloc(i32, 2 * ndiags + 2);
+        const kvec = try unsafe { alloc.alloc(i32, 2 * ndiags + 2) };
         @memset(kvec, 0);
         return Myers {
             alloc: alloc,
@@ -577,7 +577,7 @@ struct Myers {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.kvec);
+        unsafe { _.alloc.free(_.kvec); }
     }
 
     pub fn run(*_, initial_file1: FileSlice, initial_file2: FileSlice, initial_need_min: bool) {

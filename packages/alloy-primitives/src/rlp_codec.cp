@@ -245,7 +245,7 @@ pub struct RlpEncoder {
 
     pub fn encodeLog(*_, log_item: Log): !void {
         let encoded = log_item.rlpEncode(_.alloc)?;
-        defer _.alloc.free(encoded);
+        defer { unsafe { _.alloc.free(encoded); } }
         _.buf.appendSlice(_.alloc, encoded)?;
     }
 

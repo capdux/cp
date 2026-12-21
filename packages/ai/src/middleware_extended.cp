@@ -15,6 +15,8 @@ import { LanguageModelMiddleware } from "./middleware.cp";
 import { fnv1aHash64, currentTimeMs, containsStr, eqlIgnoreCase } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Default Instructions Middleware (default-instructions-middleware.ts)
 // ============================================================================
@@ -234,12 +236,12 @@ pub fn evaluateGuardrails(
     let triggered = std.ArrayListUnmanaged(string).empty;
     errdefer triggered.deinit(allocator);
 
-    let current = try allocator.dupe(u8, text);
+    let current = try unsafe { allocator.dupe(u8, text) };
     for (r of rules) {
         if (r.blocked_substring.len > 0 && containsStr(current, r.blocked_substring)) {
             try triggered.append(allocator, r.name);
             let replaced = try replaceAllAlloc(allocator, current, r.blocked_substring, r.replacement);
-            allocator.free(current);
+            unsafe { allocator.free(current); }
             current = replaced;
         }
     }
@@ -258,20 +260,19 @@ fn replaceAllAlloc(
     needle: string,
     replacement: string
 ): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let pos: usize = 0;
     while (pos < hay.len) {
         if (found := std.mem.indexOfPos(u8, hay, pos, needle)) {
-            try buf.appendSlice(allocator, hay[pos..found]);
-            try buf.appendSlice(allocator, replacement);
+            try buf.appendSlice(hay[pos..found]);
+            try buf.appendSlice(replacement);
             pos = found + needle.len;
         } else {
-            try buf.appendSlice(allocator, hay[pos..]);
+            try buf.appendSlice(hay[pos..]);
             break;
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 // ============================================================================

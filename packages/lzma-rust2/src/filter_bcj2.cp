@@ -243,10 +243,10 @@ pub struct Bcj2Streams {
 
     /// Frees all four owned stream buffers.
     pub fn deinit(*_) {
-        _.allocator.free(_.main);
-        _.allocator.free(_.call);
-        _.allocator.free(_.jump);
-        _.allocator.free(_.range);
+        unsafe { _.allocator.free(_.main); }
+        unsafe { _.allocator.free(_.call); }
+        unsafe { _.allocator.free(_.jump); }
+        unsafe { _.allocator.free(_.range); }
     }
 
     /// Returns a borrowed `Bcj2StreamSlices` view of the 4 streams.
@@ -806,8 +806,8 @@ pub struct Bcj2Decoder {
         streams: Bcj2StreamSlices,
         uncompressed_size: usize,
     ): ![]u8 {
-        const out = try allocator.alloc(u8, uncompressed_size);
-        errdefer allocator.free(out);
+        const out = try unsafe { allocator.alloc(u8, uncompressed_size) };
+        errdefer { unsafe { allocator.free(out); } }
         try _.decodeExact(streams, out);
         return out;
     }
@@ -919,8 +919,8 @@ pub struct Bcj2Reader {
     /// Reads all remaining uncompressed output into a newly allocated slice and validates `finish()`.
     pub fn readToEndAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
         const total: usize = @intCast(_.uncompressed_remaining);
-        const out = try allocator.alloc(u8, total);
-        errdefer allocator.free(out);
+        const out = try unsafe { allocator.alloc(u8, total) };
+        errdefer { unsafe { allocator.free(out); } }
         let filled: usize = 0;
         while (filled < total) {
             const n = try _.read(out[filled..]);
@@ -1256,13 +1256,13 @@ pub struct Bcj2Encoder {
     pub fn finishToOwned(*_): !Bcj2Streams {
         try _.finish();
         const main_slice = try _.main_out.toOwnedSlice(_.allocator);
-        errdefer _.allocator.free(main_slice);
+        errdefer { unsafe { _.allocator.free(main_slice); } }
         const call_slice = try _.call_out.toOwnedSlice(_.allocator);
-        errdefer _.allocator.free(call_slice);
+        errdefer { unsafe { _.allocator.free(call_slice); } }
         const jump_slice = try _.jump_out.toOwnedSlice(_.allocator);
-        errdefer _.allocator.free(jump_slice);
+        errdefer { unsafe { _.allocator.free(jump_slice); } }
         const rc_slice = try _.rc.toOwnedSlice();
-        errdefer _.allocator.free(rc_slice);
+        errdefer { unsafe { _.allocator.free(rc_slice); } }
         return Bcj2Streams {
             allocator: _.allocator,
             main: main_slice,

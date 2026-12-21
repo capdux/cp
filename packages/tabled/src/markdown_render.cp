@@ -2,6 +2,8 @@
 // ReStructuredText Grid tables, LaTeX tabular, Org-mode, AsciiDoc, and MediaWiki tables.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import {
     AlignmentHorizontal,
@@ -48,10 +50,10 @@ pub struct MarkdownTable {
     pub fn render(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        if (n_rows == 0 || n_cols == 0) return try alloc.dupe(u8, "");
+        if (n_rows == 0 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let col_widths = try alloc.alloc(usize, n_cols);
-        defer alloc.free(col_widths);
+        let col_widths = try unsafe { alloc.alloc(usize, n_cols) };
+        defer { unsafe { alloc.free(col_widths); } }
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
@@ -134,11 +136,10 @@ pub struct MarkdownTable {
             if (trimmed.len > 0 && trimmed[0] == '|') trimmed = trimmed[1..];
             if (trimmed.len > 0 && trimmed[trimmed.len - 1] == '|') trimmed = trimmed[0..trimmed.len - 1];
 
-            let cells: std.ArrayList([]const u8) = .empty;
-            defer cells.deinit(alloc);
+            let cells = ManagedVec<[]const u8>.init(alloc);
             let cit = std.mem.splitScalar(u8, trimmed, '|');
             while (cell := cit.next()) {
-                try cells.append(alloc, std.mem.trim(u8, cell, " \t"));
+                try cells.push(std.mem.trim(u8, cell, " \t"));
             }
             if (cells.items.len > 0) {
                 * = try builder.pushRecord(alloc, cells.items);
@@ -249,7 +250,7 @@ pub struct LatexTabular {
     pub fn render(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        if (n_rows == 0 || n_cols == 0) return try alloc.dupe(u8, "");
+        if (n_rows == 0 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
@@ -323,10 +324,10 @@ pub struct MarkupExporters {
     pub static fn toOrgMode(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        if (n_rows == 0 || n_cols == 0) return try alloc.dupe(u8, "");
+        if (n_rows == 0 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let col_w = try alloc.alloc(usize, n_cols);
-        defer alloc.free(col_w);
+        let col_w = try unsafe { alloc.alloc(usize, n_cols) };
+        defer { unsafe { alloc.free(col_w); } }
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
@@ -375,50 +376,48 @@ pub struct MarkupExporters {
     pub static fn toAsciiDoc(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        if (n_rows == 0 || n_cols == 0) return try alloc.dupe(u8, "");
+        if (n_rows == 0 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "[options=\"header\"]\n|===\n");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("[options=\"header\"]\n|===\n");
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                if (c > 0) try out.append(alloc, ' ');
-                try out.appendSlice(alloc, "| ");
-                try out.appendSlice(alloc, table.records.getText(Position.init(r, c)));
+                if (c > 0) try out.appendByte(' ');
+                try out.appendSlice("| ");
+                try out.appendSlice(table.records.getText(Position.init(r, c)));
             }
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
-        try out.appendSlice(alloc, "|===");
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("|===");
+        return try out.toOwnedSlice();
     }
 
     /// Renders `table` in MediaWiki `wikitable` syntax.
     pub static fn toMediaWiki(alloc: std.mem.Allocator, table: *const Table): ![]u8 {
         const n_rows = table.countRows();
         const n_cols = table.countColumns();
-        if (n_rows == 0 || n_cols == 0) return try alloc.dupe(u8, "");
+        if (n_rows == 0 || n_cols == 0) return try unsafe { alloc.dupe(u8, "") };
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{| class=\"wikitable\"\n");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{| class=\"wikitable\"\n");
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
-            if (r > 0) try out.appendSlice(alloc, "|-\n");
+            if (r > 0) try out.appendSlice("|-\n");
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
                 const prefix: []const u8 = if (r == 0) "! " else "| ";
-                try out.appendSlice(alloc, prefix);
-                try out.appendSlice(alloc, table.records.getText(Position.init(r, c)));
-                try out.append(alloc, '\n');
+                try out.appendSlice(prefix);
+                try out.appendSlice(table.records.getText(Position.init(r, c)));
+                try out.appendByte('\n');
             }
         }
-        try out.appendSlice(alloc, "|}");
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("|}");
+        return try out.toOwnedSlice();
     }
 }

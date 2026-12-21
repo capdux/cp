@@ -5,6 +5,8 @@
 // _lib/format/formatters.js, _lib/format/lightFormatters.js, _lib/format/longFormatters.js).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlpha } from "cap:ascii";
 import {
     DateTime,
@@ -268,7 +270,7 @@ fn formatSingleToken(
             },
         };
         const ord = try localizeOrdinalNumber(allocator, locale, val);
-        defer allocator.free(ord);
+        defer { unsafe { allocator.free(ord); } }
         try out.appendSlice(allocator, ord);
         return;
     }
@@ -524,20 +526,19 @@ fn expandLongPattern(
     pattern: []const u8,
     locale: LocaleCode,
 ): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < pattern.len) {
         if (pattern[i] == '\'') {
-            try out.append(allocator, '\'');
+            try out.appendByte('\'');
             i += 1;
             while (i < pattern.len) {
-                try out.append(allocator, pattern[i]);
+                try out.appendByte(pattern[i]);
                 if (pattern[i] == '\'') {
                     i += 1;
                     if (i < pattern.len && pattern[i] == '\'') {
-                        try out.append(allocator, '\'');
+                        try out.appendByte('\'');
                         i += 1;
                         continue;
                     }
@@ -577,30 +578,30 @@ fn expandLongPattern(
                     let k: usize = 0;
                     while (k < dt_tpl.len) {
                         if (k + 8 <= dt_tpl.len && std.mem.eql(u8, dt_tpl[k .. k + 8], "{{date}}")) {
-                            try out.appendSlice(allocator, d_pat);
+                            try out.appendSlice(d_pat);
                             k += 8;
                         } else if (k + 8 <= dt_tpl.len && std.mem.eql(u8, dt_tpl[k .. k + 8], "{{time}}")) {
-                            try out.appendSlice(allocator, t_pat);
+                            try out.appendSlice(t_pat);
                             k += 8;
                         } else {
-                            try out.append(allocator, dt_tpl[k]);
+                            try out.appendByte(dt_tpl[k]);
                             k += 1;
                         }
                     }
                 } else {
-                    try out.appendSlice(allocator, formatLongDate(locale, width));
+                    try out.appendSlice(formatLongDate(locale, width));
                 }
             } else {
-                try out.appendSlice(allocator, formatLongTime(locale, width));
+                try out.appendSlice(formatLongTime(locale, width));
             }
             continue;
         }
 
-        try out.append(allocator, pattern[i]);
+        try out.appendByte(pattern[i]);
         i += 1;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -639,7 +640,7 @@ pub fn format(
     };
 
     const expanded = try expandLongPattern(allocator, format_str, locale);
-    defer allocator.free(expanded);
+    defer { unsafe { allocator.free(expanded); } }
 
     const p = decomposeJalali(dt);
     let out = std.ArrayList(u8).empty;
@@ -690,7 +691,7 @@ pub fn format(
 
     const result = try out.toOwnedSlice(allocator);
     if (opts.persian_digits) {
-        defer allocator.free(result);
+        defer { unsafe { allocator.free(result); } }
         return try toPersianDigits(allocator, result);
     }
     return result;
@@ -1145,8 +1146,7 @@ pub fn formatDuration(
     const opts = options ?? FormatDurationOptions{};
     const loc = resolveLocale(opts.locale);
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const tokens: [7]DistanceToken = [
         DistanceToken.XYears,
@@ -1173,14 +1173,14 @@ pub fn formatDuration(
         const val = values[i];
         if (val != 0 || opts.zero) {
             if (!first) {
-                try out.appendSlice(allocator, opts.delimiter);
+                try out.appendSlice(opts.delimiter);
             }
             const part = try formatDistanceLocale(allocator, loc, tokens[i], val, null);
-            defer allocator.free(part);
-            try out.appendSlice(allocator, part);
+            defer { unsafe { allocator.free(part); } }
+            try out.appendSlice(part);
             first = false;
         }
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

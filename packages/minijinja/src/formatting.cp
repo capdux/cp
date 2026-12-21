@@ -3,6 +3,8 @@
 // Ported from `minijinja@3.1.0/src/formatting.rs` and `minijinja@3.1.0/src/output.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit } from "cap:ascii";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { AutoEscape, AutoEscapeKind, UndefinedBehavior, writeHtmlEscaped, writeJsonString } from "./utils.cp";
@@ -123,10 +125,9 @@ pub fn writeFormattedValue(
 
 /// Formats a `Value` with pretty multi-line indentation (used by the `pprint` filter and `debug()`).
 pub fn pprintValueAlloc(alloc: std.mem.Allocator, val: Value): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     writePrettyValue(alloc, *out, val, 0)?;
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn writePrettyValue(
@@ -203,14 +204,14 @@ pub fn formatPrintfAlloc(
     fmt_str: []const u8,
     args: []const Value,
 ): Result([]u8) {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let arg_idx: usize = 0;
     let i: usize = 0;
 
     while (i < fmt_str.len) {
         if (fmt_str[i] != '%') {
-            out.append(alloc, fmt_str[i]) catch {
-                out.deinit(alloc);
+            out.appendByte(fmt_str[i]) catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             i += 1;
@@ -218,12 +219,12 @@ pub fn formatPrintfAlloc(
         }
         i += 1;
         if (i >= fmt_str.len) {
-            out.deinit(alloc);
+            out.deinit();
             return Result([]u8){ .Err = MjError.invalidOperation("incomplete format specifier at end of string") };
         }
         if (fmt_str[i] == '%') {
-            out.append(alloc, '%') catch {
-                out.deinit(alloc);
+            out.appendByte('%') catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             i += 1;
@@ -261,14 +262,14 @@ pub fn formatPrintfAlloc(
             spec.precision = p;
         }
         if (i >= fmt_str.len) {
-            out.deinit(alloc);
+            out.deinit();
             return Result([]u8){ .Err = MjError.invalidOperation("incomplete format specifier") };
         }
         spec.conversion = fmt_str[i];
         i += 1;
 
         if (arg_idx >= args.len) {
-            out.deinit(alloc);
+            out.deinit();
             return Result([]u8){ .Err = MjError.missingArgument("not enough arguments for format string") };
         }
         const val = args[arg_idx];
@@ -276,13 +277,13 @@ pub fn formatPrintfAlloc(
 
         const fmt_err = appendPrintfArg(alloc, *out, spec, val);
         if (e := fmt_err) {
-            out.deinit(alloc);
+            out.deinit();
             return Result([]u8){ .Err = e };
         }
     }
 
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result([]u8){ .Ok = owned };
@@ -336,7 +337,7 @@ fn appendPrintfArg(
                 std.fmt.allocPrint(alloc, "{X}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory")
             else
                 std.fmt.allocPrint(alloc, "{x}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            defer alloc.free(hex_s);
+            defer { unsafe { alloc.free(hex_s); } }
             raw.appendSlice(alloc, hex_s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'o' => {
@@ -345,7 +346,7 @@ fn appendPrintfArg(
             if (n < 0) raw.append(alloc, '-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
             if (spec.alt_form) raw.appendSlice(alloc, "0o") catch return MjError.new(ErrorKind.InternalError, "out of memory");
             const oct_s = std.fmt.allocPrint(alloc, "{o}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            defer alloc.free(oct_s);
+            defer { unsafe { alloc.free(oct_s); } }
             raw.appendSlice(alloc, oct_s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'f', 'F', 'g', 'G' => {
@@ -356,7 +357,7 @@ fn appendPrintfArg(
         'e', 'E' => {
             const f = val.asF64() ?? return MjError.invalidOperation("%e format requires a number");
             const s = std.fmt.allocPrint(alloc, "{e}", .{f}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             raw.appendSlice(alloc, s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         else => return MjError.invalidOperation("unsupported format conversion character"),
@@ -379,7 +380,7 @@ fn appendSignedInt(
         }
     }
     const s = std.fmt.allocPrint(alloc, "{d}", .{n})?;
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     raw.appendSlice(alloc, s)?;
 }
 
@@ -422,7 +423,7 @@ pub fn appendFloatFixed(
     const frac_part = scaled % scale_u64;
 
     const int_s = std.fmt.allocPrint(alloc, "{d}", .{int_part})?;
-    defer alloc.free(int_s);
+    defer { unsafe { alloc.free(int_s); } }
     raw.appendSlice(alloc, int_s)?;
 
     if (clamped_prec > 0) {

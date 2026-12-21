@@ -47,7 +47,7 @@ fn concatStringSlices(
     base: []const []const u8,
     extra: []const []const u8,
 ): ![]const []const u8 {
-    let out = try alloc.alloc([]const u8, base.len + extra.len);
+    let out = try unsafe { alloc.alloc([]const u8, base.len + extra.len) };
     for (i of 0..base.len) {
         out[i] = base[i];
     }

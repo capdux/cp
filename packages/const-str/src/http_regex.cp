@@ -1,6 +1,8 @@
 // HTTP header/method/URI verification and Regex syntax validation matching `const-str/__proc/{http, regex}.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAsciiAlphanumeric, isAsciiDigit, equal } from "./bytes.cp";
 
 /// Error set for HTTP and Regex compile-time/runtime validators.
@@ -99,13 +101,12 @@ pub fn isRegexMeta(c: u8): bool {
 
 /// Escapes all regex metacharacters in `s` (`regex::escape`).
 pub fn escapeRegex(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of s) {
-        if (isRegexMeta(c)) try out.append(allocator, '\\');
-        try out.append(allocator, c);
+        if (isRegexMeta(c)) try out.appendByte('\\');
+        try out.appendByte(c);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Validates basic regular expression syntax (balanced `()`, `[]`, `{}`, escapes, and quantifiers).

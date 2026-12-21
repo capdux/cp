@@ -3,6 +3,8 @@
 // and the shared Proto / TextFormat / JSON lexer & tokenizer.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 
 export {
@@ -48,9 +50,8 @@ export {
 /// Converts a protobuf `snake_case` field name to `lowerCamelCase` JSON name,
 /// matching C++ `ToJsonName()` in `descriptor.cc`.
 pub fn jsonName(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, input.len);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(input.len);
 
     let capitalize_next = false;
     let i: usize = 0;
@@ -61,19 +62,19 @@ pub fn jsonName(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
             capitalize_next = true;
         } else if (capitalize_next) {
             if (d.codepoint >= 'a' && d.codepoint <= 'z') {
-                try out.append(alloc, @intCast(d.codepoint - 32));
+                try out.appendByte(@intCast(d.codepoint - 32));
             } else {
                 let buf: [4]u8 = [0, 0, 0, 0];
                 const n = encodeCodepoint(d.codepoint, &buf);
-                try out.appendSlice(alloc, buf[0..n]);
+                try out.appendSlice(buf[0..n]);
             }
             capitalize_next = false;
         } else {
-            try out.appendSlice(alloc, input[i .. i + step]);
+            try out.appendSlice(input[i .. i + step]);
         }
         i += step;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Escapes arbitrary bytes into protobuf text-format string escape syntax.

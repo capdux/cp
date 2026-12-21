@@ -1,5 +1,7 @@
 // Cytoscape Grid Snapping, Smart Alignment Guides, Node Alignment/Distribution, and Minimap Projection
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, BoundingBox } from "./math.cp";
@@ -62,14 +64,13 @@ pub fn alignNodes(store: *GraphStore, col: *const Collection, mode: AlignMode) {
 
 /// Evenly distribute unlocked nodes in `col` horizontally or vertically between their extreme positions.
 pub fn distributeNodes(allocator: std.mem.Allocator, store: *GraphStore, col: *const Collection, horizontal: bool): !void {
-    let items = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer items.deinit(allocator);
+    let items = ManagedVec<IndexedKey>.init(allocator);
 
     for (idx of col.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed &&
             store.elements.items[idx].isNode() && !store.elements.items[idx].locked) {
             const coord = if (horizontal) store.elements.items[idx].position.x else store.elements.items[idx].position.y;
-            try items.append(allocator, IndexedKey{ index: idx, key: coord });
+            try items.push(IndexedKey{ index: idx, key: coord });
         }
     }
     if (items.items.len <= 2) return;

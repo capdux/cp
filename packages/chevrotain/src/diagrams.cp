@@ -10,6 +10,8 @@ import {
 } from "./gast.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Options for `createSyntaxDiagramsCode` matching upstream `diagrams/render_public.ts`.
 pub struct ISyntaxDiagramsOptions {
     resourceBase: string = "",
@@ -23,27 +25,26 @@ pub fn createSyntaxDiagramsCode(
     opts: ISyntaxDiagramsOptions,
 ): string! {
     const default_base = try std.fmt.allocPrint(allocator, "https://unpkg.com/chevrotain@{s}/diagrams/", .{VERSION});
-    defer allocator.free(default_base);
+    defer { unsafe { allocator.free(default_base); } }
     const default_css = try std.fmt.allocPrint(allocator, "https://unpkg.com/chevrotain@{s}/diagrams/diagrams.css", .{VERSION});
-    defer allocator.free(default_css);
+    defer { unsafe { allocator.free(default_css); } }
 
     const res_base = if (opts.resourceBase.len > 0) opts.resourceBase else default_base;
     const css_url = if (opts.css.len > 0) opts.css else default_css;
 
     const json_grammar = try serializeGrammarToJson(allocator, grammar);
-    defer allocator.free(json_grammar);
+    defer { unsafe { allocator.free(json_grammar); } }
 
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
-    try buf.appendSlice(allocator, "\n<!-- This is a generated file -->\n");
-    try buf.appendSlice(allocator, "<!DOCTYPE html>\n");
-    try buf.appendSlice(allocator, "<meta charset=\"utf-8\">\n");
-    try buf.appendSlice(allocator, "<style>\n  body {\n    background-color: hsl(30, 20%, 95%)\n  }\n</style>\n\n");
+    try buf.appendSlice("\n<!-- This is a generated file -->\n");
+    try buf.appendSlice("<!DOCTYPE html>\n");
+    try buf.appendSlice("<meta charset=\"utf-8\">\n");
+    try buf.appendSlice("<style>\n  body {\n    background-color: hsl(30, 20%, 95%)\n  }\n</style>\n\n");
 
     const css_html = try std.fmt.allocPrint(allocator, "<link rel='stylesheet' href='{s}'>\n", .{css_url});
-    defer allocator.free(css_html);
-    try buf.appendSlice(allocator, css_html);
+    defer { unsafe { allocator.free(css_html); } }
+    try buf.appendSlice(css_html);
 
     const scripts = try std.fmt.allocPrint(
         allocator,
@@ -53,22 +54,20 @@ pub fn createSyntaxDiagramsCode(
             "<script src='{s}src/main.js'></script>\n",
         .{ res_base, res_base, res_base, res_base },
     );
-    defer allocator.free(scripts);
-    try buf.appendSlice(allocator, scripts);
+    defer { unsafe { allocator.free(scripts); } }
+    try buf.appendSlice(scripts);
 
-    try buf.appendSlice(allocator, "<div id=\"diagrams\" align=\"center\"></div>\n");
-    try buf.appendSlice(allocator, "<script>\n    window.serializedGrammar = ");
-    try buf.appendSlice(allocator, json_grammar);
-    try buf.appendSlice(allocator, ";\n</script>\n");
-    try buf.appendSlice(
-        allocator,
-        "<script>\n" ++
+    try buf.appendSlice("<div id=\"diagrams\" align=\"center\"></div>\n");
+    try buf.appendSlice("<script>\n    window.serializedGrammar = ");
+    try buf.appendSlice(json_grammar);
+    try buf.appendSlice(";\n</script>\n");
+    try buf.appendSlice("<script>\n" ++
             "    var diagramsDiv = document.getElementById(\"diagrams\");\n" ++
             "    main.drawDiagramsFromSerializedGrammar(serializedGrammar, diagramsDiv);\n" ++
             "</script>\n",
     );
 
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 // ============================================================================
@@ -220,7 +219,7 @@ pub fn renderProductionToSvg(
             "<g class=\"terminal\"><rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" rx=\"10\" ry=\"10\" />",
             .{ x, y, box.width, box.height },
         );
-        defer allocator.free(rect);
+        defer { unsafe { allocator.free(rect); } }
         try buf.appendSlice(allocator, rect);
 
         const tx = x + box.width / 2;
@@ -230,7 +229,7 @@ pub fn renderProductionToSvg(
             "<text x=\"{d}\" y=\"{d}\" text-anchor=\"middle\">",
             .{ tx, ty },
         );
-        defer allocator.free(txt_open);
+        defer { unsafe { allocator.free(txt_open); } }
         try buf.appendSlice(allocator, txt_open);
         try appendXmlEscaped(allocator, buf, text);
         try buf.appendSlice(allocator, "</text></g>\n");
@@ -244,7 +243,7 @@ pub fn renderProductionToSvg(
             "<g class=\"non-terminal\"><rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" />",
             .{ x, y, box.width, box.height },
         );
-        defer allocator.free(rect);
+        defer { unsafe { allocator.free(rect); } }
         try buf.appendSlice(allocator, rect);
 
         const tx = x + box.width / 2;
@@ -254,7 +253,7 @@ pub fn renderProductionToSvg(
             "<text x=\"{d}\" y=\"{d}\" text-anchor=\"middle\">",
             .{ tx, ty },
         );
-        defer allocator.free(txt_open);
+        defer { unsafe { allocator.free(txt_open); } }
         try buf.appendSlice(allocator, txt_open);
         try appendXmlEscaped(allocator, buf, text);
         try buf.appendSlice(allocator, "</text></g>\n");
@@ -279,7 +278,7 @@ pub fn renderProductionToSvg(
                 "<path d=\"M {d} {d} L {d} {d} L {d} {d}\" class=\"track\" />\n",
                 .{ x, track_y, x + ARC_RADIUS, sub_track_y, inner_x, sub_track_y },
             );
-            defer allocator.free(left_path);
+            defer { unsafe { allocator.free(left_path); } }
             try buf.appendSlice(allocator, left_path);
 
             try renderProductionToSvg(allocator, buf, sub, inner_x, cur_y);
@@ -290,7 +289,7 @@ pub fn renderProductionToSvg(
                 "<path d=\"M {d} {d} L {d} {d} L {d} {d}\" class=\"track\" />\n",
                 .{ inner_x + sub_box.width, sub_track_y, right_x - ARC_RADIUS, sub_track_y, right_x, track_y },
             );
-            defer allocator.free(right_path);
+            defer { unsafe { allocator.free(right_path); } }
             try buf.appendSlice(allocator, right_path);
 
             cur_y += sub_box.height + V_GAP_PX;
@@ -312,7 +311,7 @@ pub fn renderProductionToSvg(
             "<path d=\"M {d} {d} L {d} {d} L {d} {d} L {d} {d}\" class=\"track\" />\n",
             .{ x, track_y, x + ARC_RADIUS, bypass_y, right_x - ARC_RADIUS, bypass_y, right_x, track_y },
         );
-        defer allocator.free(bypass);
+        defer { unsafe { allocator.free(bypass); } }
         try buf.appendSlice(allocator, bypass);
 
         // Straight track into inner
@@ -321,7 +320,7 @@ pub fn renderProductionToSvg(
             "<path d=\"M {d} {d} L {d} {d} M {d} {d} L {d} {d}\" class=\"track\" />\n",
             .{ x, track_y, inner_x, track_y, inner_x + inner.width, track_y, right_x, track_y },
         );
-        defer allocator.free(lead);
+        defer { unsafe { allocator.free(lead); } }
         try buf.appendSlice(allocator, lead);
 
         try renderSequenceSvg(allocator, buf, node.definition.items, inner_x, inner_y, inner.entry_y);
@@ -348,7 +347,7 @@ pub fn renderProductionToSvg(
             "<path d=\"M {d} {d} L {d} {d} M {d} {d} L {d} {d}\" class=\"track\" />\n",
             .{ x, track_y, inner_x, track_y, inner_x + inner.width, track_y, right_x, track_y },
         );
-        defer allocator.free(lead);
+        defer { unsafe { allocator.free(lead); } }
         try buf.appendSlice(allocator, lead);
 
         // Optional top bypass for 0+ repetitions
@@ -358,7 +357,7 @@ pub fn renderProductionToSvg(
                 "<path d=\"M {d} {d} L {d} {d} L {d} {d} L {d} {d}\" class=\"track\" />\n",
                 .{ x, track_y, x + ARC_RADIUS, y + 6, right_x - ARC_RADIUS, y + 6, right_x, track_y },
             );
-            defer allocator.free(bypass);
+            defer { unsafe { allocator.free(bypass); } }
             try buf.appendSlice(allocator, bypass);
         }
 
@@ -368,7 +367,7 @@ pub fn renderProductionToSvg(
             "<path d=\"M {d} {d} L {d} {d} L {d} {d} L {d} {d}\" class=\"track\" />\n",
             .{ inner_x + inner.width, track_y, inner_x + inner.width + ARC_RADIUS, loop_y, inner_x - ARC_RADIUS, loop_y, inner_x, track_y },
         );
-        defer allocator.free(loopback);
+        defer { unsafe { allocator.free(loopback); } }
         try buf.appendSlice(allocator, loopback);
 
         // Separator label on return track if present
@@ -380,7 +379,7 @@ pub fn renderProductionToSvg(
                 "<text x=\"{d}\" y=\"{d}\" text-anchor=\"middle\" class=\"separator\">",
                 .{ sx, loop_y + 12 },
             );
-            defer allocator.free(sep_svg);
+            defer { unsafe { allocator.free(sep_svg); } }
             try buf.appendSlice(allocator, sep_svg);
             try appendXmlEscaped(allocator, buf, sep_text);
             try buf.appendSlice(allocator, "</text>\n");
@@ -409,7 +408,7 @@ fn renderSequenceSvg(
             "<path d=\"M {d} {d} L {d} {d}\" class=\"track\" />\n",
             .{ start_x, track_y, start_x + 24, track_y },
         );
-        defer allocator.free(line);
+        defer { unsafe { allocator.free(line); } }
         try buf.appendSlice(allocator, line);
         return;
     }
@@ -429,7 +428,7 @@ fn renderSequenceSvg(
                 "<path d=\"M {d} {d} L {d} {d}\" class=\"track\" />\n",
                 .{ cur_x, track_y, cur_x + H_GAP_PX, track_y },
             );
-            defer allocator.free(conn);
+            defer { unsafe { allocator.free(conn); } }
             try buf.appendSlice(allocator, conn);
             cur_x += H_GAP_PX;
         }
@@ -450,8 +449,7 @@ pub fn renderRuleToSvg(
     const start_y = header_h + pad;
     const track_y = start_y + box.entry_y;
 
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     const open_tag = try std.fmt.allocPrint(
         allocator,
@@ -465,14 +463,14 @@ pub fn renderRuleToSvg(
             "</style>\n",
         .{ svg_w, svg_h, svg_w, svg_h },
     );
-    defer allocator.free(open_tag);
-    try buf.appendSlice(allocator, open_tag);
+    defer { unsafe { allocator.free(open_tag); } }
+    try buf.appendSlice(open_tag);
 
     const title_open = try std.fmt.allocPrint(allocator, "<text x=\"{d}\" y=\"22\" class=\"rule-title\">", .{pad});
-    defer allocator.free(title_open);
-    try buf.appendSlice(allocator, title_open);
+    defer { unsafe { allocator.free(title_open); } }
+    try buf.appendSlice(title_open);
     try appendXmlEscaped(allocator, *buf, rule.name);
-    try buf.appendSlice(allocator, "</text>\n");
+    try buf.appendSlice("</text>\n");
 
     // Start/End caps
     const caps = try std.fmt.allocPrint(
@@ -488,12 +486,12 @@ pub fn renderRuleToSvg(
             start_x + box.width + 10, track_y,
         },
     );
-    defer allocator.free(caps);
-    try buf.appendSlice(allocator, caps);
+    defer { unsafe { allocator.free(caps); } }
+    try buf.appendSlice(caps);
 
     try renderProductionToSvg(allocator, *buf, rule, start_x, start_y);
-    try buf.appendSlice(allocator, "</svg>\n");
-    return try buf.toOwnedSlice(allocator);
+    try buf.appendSlice("</svg>\n");
+    return try buf.toOwnedSlice();
 }
 
 /// Renders all rules in a serialized grammar into an HTML container of standalone SVGs.
@@ -501,17 +499,16 @@ pub fn renderGrammarToSvg(
     allocator: std.mem.Allocator,
     grammar: []const ISerializedGast,
 ): string! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
-    try buf.appendSlice(allocator, "<div class=\"chevrotain-svg-diagrams\">\n");
+    try buf.appendSlice("<div class=\"chevrotain-svg-diagrams\">\n");
     for (rule of grammar) {
         const svg = try renderRuleToSvg(allocator, &rule);
-        defer allocator.free(svg);
-        try buf.appendSlice(allocator, svg);
+        defer { unsafe { allocator.free(svg); } }
+        try buf.appendSlice(svg);
     }
-    try buf.appendSlice(allocator, "</div>\n");
-    return try buf.toOwnedSlice(allocator);
+    try buf.appendSlice("</div>\n");
+    return try buf.toOwnedSlice();
 }
 
 // ============================================================================
@@ -557,7 +554,7 @@ pub fn renderProductionToEbnf(
         try buf.appendSlice(allocator, "{ ");
         try renderSequenceEbnf(allocator, buf, node.definition.items);
         const tail = try std.fmt.allocPrint(allocator, " }}*(sep='{s}')", .{sep});
-        defer allocator.free(tail);
+        defer { unsafe { allocator.free(tail); } }
         try buf.appendSlice(allocator, tail);
         return;
     }
@@ -566,7 +563,7 @@ pub fn renderProductionToEbnf(
         try buf.appendSlice(allocator, "( ");
         try renderSequenceEbnf(allocator, buf, node.definition.items);
         const tail = try std.fmt.allocPrint(allocator, " )+(sep='{s}')", .{sep});
-        defer allocator.free(tail);
+        defer { unsafe { allocator.free(tail); } }
         try buf.appendSlice(allocator, tail);
         return;
     }
@@ -605,14 +602,13 @@ pub fn renderRuleToEbnf(
     allocator: std.mem.Allocator,
     rule: *const ISerializedGast,
 ): string! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
-    try buf.appendSlice(allocator, rule.name);
-    try buf.appendSlice(allocator, " ::= ");
+    try buf.appendSlice(rule.name);
+    try buf.appendSlice(" ::= ");
     try renderSequenceEbnf(allocator, *buf, rule.definition.items);
-    try buf.appendSlice(allocator, " ;");
-    return try buf.toOwnedSlice(allocator);
+    try buf.appendSlice(" ;");
+    return try buf.toOwnedSlice();
 }
 
 /// Renders an entire grammar into multi-line EBNF text.
@@ -620,15 +616,14 @@ pub fn renderGrammarToEbnf(
     allocator: std.mem.Allocator,
     grammar: []const ISerializedGast,
 ): string! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < grammar.len) : (i += 1) {
         const line = try renderRuleToEbnf(allocator, &grammar[i]);
-        defer allocator.free(line);
-        try buf.appendSlice(allocator, line);
-        if (i + 1 < grammar.len) try buf.append(allocator, '\n');
+        defer { unsafe { allocator.free(line); } }
+        try buf.appendSlice(line);
+        if (i + 1 < grammar.len) try buf.appendByte('\n');
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }

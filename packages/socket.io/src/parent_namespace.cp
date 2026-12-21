@@ -20,7 +20,7 @@ pub struct ParentNamespace {
     pub static fn init(alloc: std.mem.Allocator, pattern_prefix: []const u8, recovery: ConnectionStateRecoveryOptions): !ParentNamespace {
         return .{
             alloc: alloc,
-            pattern_prefix: try alloc.dupe(u8, pattern_prefix),
+            pattern_prefix: try unsafe { alloc.dupe(u8, pattern_prefix) },
             children: .empty,
             recovery_opts: recovery,
             inherited_auth_key: null,
@@ -30,12 +30,12 @@ pub struct ParentNamespace {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.pattern_prefix);
-        if (k := _.inherited_auth_key) _.alloc.free(k);
-        if (v := _.inherited_auth_val) _.alloc.free(v);
+        unsafe { _.alloc.free(_.pattern_prefix); }
+        if (k := _.inherited_auth_key) unsafe { _.alloc.free(k); }
+        if (v := _.inherited_auth_val) unsafe { _.alloc.free(v); }
         for (c of _.children.items) {
             c.deinit();
-            _.alloc.destroy(c);
+            unsafe { _.alloc.destroy(c); }
         }
         _.children.deinit(_.alloc);
     }
@@ -45,10 +45,10 @@ pub struct ParentNamespace {
     }
 
     pub fn useRequireAuth(*_, key: []const u8, expected: ([]const u8)?): !void {
-        if (old := _.inherited_auth_key) _.alloc.free(old);
-        if (old := _.inherited_auth_val) _.alloc.free(old);
-        _.inherited_auth_key = try _.alloc.dupe(u8, key);
-        _.inherited_auth_val = if (e := expected) try _.alloc.dupe(u8, e) else null;
+        if (old := _.inherited_auth_key) unsafe { _.alloc.free(old); }
+        if (old := _.inherited_auth_val) unsafe { _.alloc.free(old); }
+        _.inherited_auth_key = try unsafe { _.alloc.dupe(u8, key) };
+        _.inherited_auth_val = if (e := expected) try unsafe { _.alloc.dupe(u8, e) } else null;
         for (c of _.children.items) {
             try c.useRequireAuth("parent_inherited", key, expected);
         }
@@ -58,8 +58,8 @@ pub struct ParentNamespace {
         for (c of _.children.items) {
             if (std.mem.eql(u8, c.name, name)) return c;
         }
-        let ptr = try _.alloc.create(Namespace);
-        errdefer _.alloc.destroy(ptr);
+        let ptr = try unsafe { _.alloc.create(Namespace) };
+        errdefer { unsafe { _.alloc.destroy(ptr); } }
         ptr.* = try Namespace.init(_.alloc, name, _.recovery_opts);
         errdefer ptr.deinit();
 

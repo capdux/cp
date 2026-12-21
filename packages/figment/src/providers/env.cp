@@ -4,6 +4,8 @@
 // Mirrors `figment::providers::Env`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { Uncased, UncasedStr, uncasedStartsWith, toLowerAlloc, toUpperAlloc } from "../uncased.cp";
 import { Profile } from "../profile.cp";
@@ -23,7 +25,7 @@ pub struct EnvEntry {
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.key.deinit(alloc);
         if (_.value_owned && _.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
         }
         _.value = "";
         _.value_owned = false;
@@ -129,22 +131,21 @@ pub struct EnvStep {
 /// Replaces all occurrences of `needle` in `haystack` with `replacement`.
 fn replaceAllAlloc(alloc: std.mem.Allocator, haystack: []const u8, needle: []const u8, replacement: []const u8): ([]u8)! {
     if (needle.len == 0) {
-        return alloc.dupe(u8, haystack);
+        return unsafe { alloc.dupe(u8, haystack) };
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < haystack.len) {
         if (i + needle.len <= haystack.len && std.mem.eql(u8, haystack[i .. i + needle.len], needle)) {
-            out.appendSlice(alloc, replacement)?;
+            out.appendSlice(replacement)?;
             i += needle.len;
         } else {
-            out.append(alloc, haystack[i])?;
+            out.appendByte(haystack[i])?;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Checks if a key has any empty dot-separated segment (e.g. `""`, `".a"`, `"a."`, `"a..b"`).
@@ -358,7 +359,7 @@ pub struct Env {
             cur.deinit(alloc);
             return Uncased.adopt(lower);
         }
-        const exact = alloc.dupe(u8, final_trimmed)?;
+        const exact = unsafe { alloc.dupe(u8, final_trimmed) }?;
         cur.deinit(alloc);
         return Uncased.adopt(exact);
     }
@@ -376,7 +377,7 @@ pub struct Env {
                 if (entry.key.len == 0) continue;
                 const k_opt = _.transformKey(alloc, entry.key)?;
                 if (k := k_opt) {
-                    const v = alloc.dupe(u8, entry.value)?;
+                    const v = unsafe { alloc.dupe(u8, entry.value) }?;
                     out.append(alloc, EnvEntry{ key: k, value: v, value_owned: true })?;
                 }
             }
@@ -391,7 +392,7 @@ pub struct Env {
                 if (raw_k.len == 0) continue;
                 const k_opt = _.transformKey(alloc, raw_k)?;
                 if (k := k_opt) {
-                    const v = alloc.dupe(u8, raw_v)?;
+                    const v = unsafe { alloc.dupe(u8, raw_v) }?;
                     out.append(alloc, EnvEntry{ key: k, value: v, value_owned: true })?;
                 }
             }
@@ -411,7 +412,7 @@ pub struct Env {
             const raw_v = span[eq_pos + 1 .. span.len];
             const k_opt = _.transformKey(alloc, raw_k)?;
             if (k := k_opt) {
-                const v = alloc.dupe(u8, raw_v)?;
+                const v = unsafe { alloc.dupe(u8, raw_v) }?;
                 out.append(alloc, EnvEntry{ key: k, value: v, value_owned: true })?;
             }
         }
@@ -424,7 +425,7 @@ pub struct Env {
             let idx: usize = 0;
             while (idx < g_env_overlay_count) : (idx += 1) {
                 if (eqIgnoreCase(trim(g_env_overlay_keys[idx]), name)) {
-                    return alloc.dupe(u8, trim(g_env_overlay_vals[idx]))?;
+                    return unsafe { alloc.dupe(u8, trim(g_env_overlay_vals[idx])) }?;
                 }
             }
             return null;
@@ -438,7 +439,7 @@ pub struct Env {
             const span = std.mem.span(entry);
             const eq_pos = std.mem.indexOfScalar(u8, span, '=') orelse continue;
             if (eqIgnoreCase(trim(span[0..eq_pos]), name)) {
-                return alloc.dupe(u8, trim(span[eq_pos + 1 .. span.len]))?;
+                return unsafe { alloc.dupe(u8, trim(span[eq_pos + 1 .. span.len])) }?;
             }
         }
         return null;
@@ -448,7 +449,7 @@ pub struct Env {
     static fn getVarOr(alloc: std.mem.Allocator, name: []const u8, fallback: []const u8): ([]u8)! {
         const found = Env.getVar(alloc, name)?;
         if (v := found) return v;
-        return alloc.dupe(u8, fallback);
+        return unsafe { alloc.dupe(u8, fallback) };
     }
 
     // --- Provider implementation ---
@@ -456,7 +457,7 @@ pub struct Env {
     fn metadata(alloc: std.mem.Allocator): Metadata! {
         if (pfx := _.prefix_name) {
             const upper_pfx = toUpperAlloc(alloc, pfx)?;
-            defer alloc.free(upper_pfx);
+            defer { unsafe { alloc.free(upper_pfx); } }
             const full_name = std.fmt.allocPrint(alloc, "`{s}` environment variable(s)", .{ upper_pfx })?;
             let md = Metadata{
                 name: full_name,

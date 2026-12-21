@@ -1,5 +1,7 @@
 // Utility helpers and lightweight HTML/markup DOM parser for renderkid@3.0.0 (port of lib/tools.js)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isSpace, isAlpha, isDigit, strEq, eqIgnoreCase } from "cap:ascii";
 import { JsonValue } from "cap:json";
 import { DomNode, DomNodeType, DomAttribs, objectToDom as dcObjectToDom } from "dom-converter";
@@ -13,14 +15,13 @@ pub fn getCols(): usize {
 
 /// Repeat a string `count` times into a newly allocated buffer.
 pub fn repeatString(alloc: std.mem.Allocator, s: []const u8, count: usize): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    if (s.len == 0 or count == 0) return out.toOwnedSlice(alloc);
-    try out.ensureTotalCapacity(alloc, s.len * count);
+    let out = OwnedBytes.init(alloc);
+    if (s.len == 0 or count == 0) return out.toOwnedSlice();
+    try out.reserve(s.len * count);
     for (_i of 0..count) {
-        try out.appendSlice(alloc, s);
+        try out.appendSlice(s);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Escape special RenderKid markup characters (`&`, `<`, `>`, `"`) for safe literal rendering.
@@ -96,35 +97,35 @@ pub struct RkNode {
     children: std.ArrayList(*RkNode) = std.ArrayList(*RkNode).empty,
 
     pub static fn createTag(alloc: std.mem.Allocator, tag_name: []const u8): !*RkNode {
-        let n = try alloc.create(RkNode);
-        errdefer alloc.destroy(n);
+        let n = try unsafe { alloc.create(RkNode) };
+        errdefer { unsafe { alloc.destroy(n); } }
         n.* = RkNode{
             node_type: .Tag,
-            name: try alloc.dupe(u8, tag_name),
-            data: try alloc.dupe(u8, ""),
+            name: try unsafe { alloc.dupe(u8, tag_name) },
+            data: try unsafe { alloc.dupe(u8, "") },
         };
         return n;
     }
 
     pub static fn createText(alloc: std.mem.Allocator, text: []const u8): !*RkNode {
-        let n = try alloc.create(RkNode);
-        errdefer alloc.destroy(n);
+        let n = try unsafe { alloc.create(RkNode) };
+        errdefer { unsafe { alloc.destroy(n); } }
         n.* = RkNode{
             node_type: .Text,
-            name: try alloc.dupe(u8, ""),
-            data: try alloc.dupe(u8, text),
+            name: try unsafe { alloc.dupe(u8, "") },
+            data: try unsafe { alloc.dupe(u8, text) },
         };
         return n;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.data);
-        if (id_s := _.id) alloc.free(id_s);
-        if (cls_s := _.class_name) alloc.free(cls_s);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.data); }
+        if (id_s := _.id) unsafe { alloc.free(id_s); }
+        if (cls_s := _.class_name) unsafe { alloc.free(cls_s); }
         for (i of 0.._.children.items.len) {
             _.children.items[i].deinit(alloc);
-            alloc.destroy(_.children.items[i]);
+            unsafe { alloc.destroy(_.children.items[i]); }
         }
         _.children.deinit(alloc);
     }
@@ -175,11 +176,11 @@ fn parseAttributes(alloc: std.mem.Allocator, raw_attrs: []const u8, node: *RkNod
             }
         }
         if (eqIgnoreCase(key, "id")) {
-            if (old := node.id) alloc.free(old);
-            node.id = try alloc.dupe(u8, val);
+            if (old := node.id) unsafe { alloc.free(old); }
+            node.id = try unsafe { alloc.dupe(u8, val) };
         } else if (eqIgnoreCase(key, "class")) {
-            if (old := node.class_name) alloc.free(old);
-            node.class_name = try alloc.dupe(u8, val);
+            if (old := node.class_name) unsafe { alloc.free(old); }
+            node.class_name = try unsafe { alloc.dupe(u8, val) };
         }
     }
 }
@@ -189,12 +190,11 @@ pub fn stringToDom(alloc: std.mem.Allocator, input: []const u8): !*RkNode {
     let container = try RkNode.createTag(alloc, "__fragment");
     errdefer {
         container.deinit(alloc);
-        alloc.destroy(container);
+        unsafe { alloc.destroy(container); }
     }
 
-    let stack = std.ArrayList(*RkNode).empty;
-    defer stack.deinit(alloc);
-    try stack.append(alloc, container);
+    let stack = ManagedVec<*RkNode>.init(alloc);
+    try stack.push(container);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -237,7 +237,7 @@ pub fn stringToDom(alloc: std.mem.Allocator, input: []const u8): !*RkNode {
             try stack.items[stack.items.len - 1].appendChild(alloc, elem);
 
             if (!self_closing and !isVoidTag(tag_name)) {
-                try stack.append(alloc, elem);
+                try stack.push(elem);
             }
         } else {
             const next_lt = std.mem.indexOfScalarPos(u8, input, i, '<') orelse input.len;
@@ -257,10 +257,10 @@ fn convertDcNode(alloc: std.mem.Allocator, src: *const DomNode): !*RkNode {
     let elem = try RkNode.createTag(alloc, src.name);
     errdefer {
         elem.deinit(alloc);
-        alloc.destroy(elem);
+        unsafe { alloc.destroy(elem); }
     }
-    if (id_s := src.attribs.id) elem.id = try alloc.dupe(u8, id_s);
-    if (cls_s := src.attribs.class_name) elem.class_name = try alloc.dupe(u8, cls_s);
+    if (id_s := src.attribs.id) elem.id = try unsafe { alloc.dupe(u8, id_s) };
+    if (cls_s := src.attribs.class_name) elem.class_name = try unsafe { alloc.dupe(u8, cls_s) };
     for (i of 0..src.children.len) {
         const child = try convertDcNode(alloc, src.children[i]);
         try elem.appendChild(alloc, child);
@@ -274,7 +274,7 @@ pub fn objectToDom(alloc: std.mem.Allocator, val: JsonValue): !*RkNode {
     let container = try RkNode.createTag(alloc, "__fragment");
     errdefer {
         container.deinit(alloc);
-        alloc.destroy(container);
+        unsafe { alloc.destroy(container); }
     }
     for (i of 0..dc_nodes.len) {
         const child = try convertDcNode(alloc, dc_nodes[i]);

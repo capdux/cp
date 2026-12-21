@@ -76,7 +76,7 @@ pub struct MietteDiagnostic {
         _.cause_messages.deinit(alloc);
         if (c := _.cause_diag) {
             c.deinit(alloc);
-            alloc.destroy(c);
+            unsafe { alloc.destroy(c); }
             _.cause_diag = null;
         }
         for (i of 0.._.related_diags.items.len) {
@@ -101,7 +101,7 @@ pub struct MietteDiagnostic {
             try out.cause_messages.append(alloc, _.cause_messages.items[i]);
         }
         if (c := _.cause_diag) {
-            let cloned_ptr = try alloc.create(MietteDiagnostic);
+            let cloned_ptr = try unsafe { alloc.create(MietteDiagnostic) };
             cloned_ptr.* = try c.clone(alloc);
             out.cause_diag = cloned_ptr;
         }
@@ -237,9 +237,9 @@ pub struct MietteDiagnostic {
     pub fn setCause(*_, alloc: std.mem.Allocator, cause_val: MietteDiagnostic): !void {
         if (old := _.cause_diag) {
             old.deinit(alloc);
-            alloc.destroy(old);
+            unsafe { alloc.destroy(old); }
         }
-        let ptr = try alloc.create(MietteDiagnostic);
+        let ptr = try unsafe { alloc.create(MietteDiagnostic) };
         ptr.* = cause_val;
         _.cause_diag = ptr;
     }

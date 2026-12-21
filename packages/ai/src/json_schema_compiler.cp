@@ -74,17 +74,17 @@ pub fn parseJsonSchemaFromValue(allocator: std.mem.Allocator, jv: JSONValue): !J
     }
 
     if (items_jv := jv.getField("items")) {
-        let item_ptr = try allocator.create(JsonSchema);
+        let item_ptr = try unsafe { allocator.create(JsonSchema) };
         item_ptr.* = try parseJsonSchemaFromValue(allocator, items_jv);
         s.items = item_ptr;
     }
 
     if (props_jv := jv.getField("properties")) {
         if (entries := props_jv.asObject()) {
-            let props = try allocator.alloc(SchemaProperty, entries.len);
+            let props = try unsafe { allocator.alloc(SchemaProperty, entries.len) };
             let i: usize = 0;
             while (i < entries.len) {
-                let child_ptr = try allocator.create(JsonSchema);
+                let child_ptr = try unsafe { allocator.create(JsonSchema) };
                 child_ptr.* = try parseJsonSchemaFromValue(allocator, entries[i].value);
                 props[i] = SchemaProperty{
                     name: entries[i].key,
@@ -149,15 +149,15 @@ pub fn toOpenAIStrictSchema(allocator: std.mem.Allocator, schema: JsonSchema): !
     if (out.schema_type == .Object) {
         out.additional_properties = false;
         if (out.properties.len > 0) {
-            let new_props = try allocator.alloc(SchemaProperty, out.properties.len);
-            let all_req = try allocator.alloc(string, out.properties.len);
+            let new_props = try unsafe { allocator.alloc(SchemaProperty, out.properties.len) };
+            let all_req = try unsafe { allocator.alloc(string, out.properties.len) };
             let i: usize = 0;
             while (i < out.properties.len) {
                 let prop = out.properties[i];
                 let was_req = isNameInList(out.required, prop.name);
                 let child = try toOpenAIStrictSchema(allocator, prop.schema.*);
                 if (!was_req) child.nullable = true;
-                let ptr = try allocator.create(JsonSchema);
+                let ptr = try unsafe { allocator.create(JsonSchema) };
                 ptr.* = child;
                 new_props[i] = SchemaProperty{ name: prop.name, schema: ptr };
                 all_req[i] = prop.name;
@@ -169,7 +169,7 @@ pub fn toOpenAIStrictSchema(allocator: std.mem.Allocator, schema: JsonSchema): !
     } else if (out.schema_type == .Array) {
         if (item_ptr := out.items) {
             let child = try toOpenAIStrictSchema(allocator, item_ptr.*);
-            let ptr = try allocator.create(JsonSchema);
+            let ptr = try unsafe { allocator.create(JsonSchema) };
             ptr.* = child;
             out.items = ptr;
         }
@@ -212,14 +212,14 @@ pub fn generateSampleFromSchema(allocator: std.mem.Allocator, schema: JsonSchema
         },
         .Array => {
             if (item_ptr := schema.items) {
-                let arr = try allocator.alloc(JSONValue, 1);
+                let arr = try unsafe { allocator.alloc(JSONValue, 1) };
                 arr[0] = try generateSampleFromSchema(allocator, item_ptr.*);
                 return JSONValue.fromArray(arr);
             }
             return JSONValue.fromArray([]);
         },
         .Object => {
-            let entries = try allocator.alloc(JSONEntry, schema.properties.len);
+            let entries = try unsafe { allocator.alloc(JSONEntry, schema.properties.len) };
             let i: usize = 0;
             while (i < schema.properties.len) {
                 entries[i] = JSONEntry{

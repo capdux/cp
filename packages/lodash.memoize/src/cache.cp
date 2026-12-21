@@ -186,7 +186,7 @@ pub struct Hash {
     pub fn clear(*_) {
         let it = _.data.keyIterator();
         while (k := it.next()) {
-            _.alloc.free(k.*);
+            unsafe { _.alloc.free(k.*); }
         }
         _.data.clearRetainingCapacity();
         _.size = 0;
@@ -195,7 +195,7 @@ pub struct Hash {
     /// Removes `key` and its value from the hash.
     pub fn delete(*_, key: []const u8): bool {
         if (kv := _.data.fetchRemove(key)) {
-            _.alloc.free(kv.key);
+            unsafe { _.alloc.free(kv.key); }
             if (_.size > 0) _.size -= 1;
             return true;
         }
@@ -218,9 +218,9 @@ pub struct Hash {
             ptr.* = value;
             return;
         }
-        const owned = _.alloc.dupe(u8, key) catch return MemoizeError.OutOfMemory;
+        const owned = unsafe { _.alloc.dupe(u8, key) } catch return MemoizeError.OutOfMemory;
         _.data.put(_.alloc, owned, value) catch {
-            _.alloc.free(owned);
+            unsafe { _.alloc.free(owned); }
             return MemoizeError.OutOfMemory;
         };
         _.size += 1;

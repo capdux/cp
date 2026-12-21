@@ -112,7 +112,7 @@ pub struct Histogram {
         const hdr = std.fmt.allocPrint(alloc, "HDR1:n={d}:min={d}:max={d}", .{
             _.total_samples, _.min_ns, _.max_observed_ns,
         })?;
-        defer alloc.free(hdr);
+        defer { unsafe { alloc.free(hdr); } }
         raw.appendSlice(alloc, hdr)?;
         return DurationHistogram{
             raw_histogram: raw.toOwnedSlice(alloc)?,

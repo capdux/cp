@@ -105,22 +105,22 @@ pub struct SocketHandle {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (d of _.delivered.items) {
-            alloc.free(d.sid);
-            alloc.free(d.event);
-            alloc.free(d.payload);
-            if (off := d.offset) alloc.free(off);
+            unsafe { alloc.free(d.sid); }
+            unsafe { alloc.free(d.event); }
+            unsafe { alloc.free(d.payload); }
+            if (off := d.offset) unsafe { alloc.free(off); }
         }
         _.delivered.deinit(alloc);
     }
 
     pub fn deliver(*_, alloc: std.mem.Allocator, packet: Packet, flags: BroadcastFlags): !void {
         if (!_.connected) return;
-        const sid_dup = try alloc.dupe(u8, _.id);
-        const ev_dup = try alloc.dupe(u8, packet.event);
-        const pl_dup = try alloc.dupe(u8, packet.payload);
+        const sid_dup = try unsafe { alloc.dupe(u8, _.id) };
+        const ev_dup = try unsafe { alloc.dupe(u8, packet.event) };
+        const pl_dup = try unsafe { alloc.dupe(u8, packet.payload) };
         let off_dup: ([]const u8)? = null;
         if (off := packet.offset) {
-            off_dup = try alloc.dupe(u8, off);
+            off_dup = try unsafe { alloc.dupe(u8, off) };
         }
         try _.delivered.append(alloc, DeliveredPacket {
             sid: sid_dup,
@@ -151,18 +151,18 @@ pub struct RestoredSession {
     pub missed_packets: []Packet,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.sid);
-        alloc.free(_.pid);
-        for (r of _.rooms) alloc.free(r);
-        alloc.free(_.rooms);
-        alloc.free(_.data);
+        unsafe { alloc.free(_.sid); }
+        unsafe { alloc.free(_.pid); }
+        for (r of _.rooms) unsafe { alloc.free(r); }
+        unsafe { alloc.free(_.rooms); }
+        unsafe { alloc.free(_.data); }
         for (p of _.missed_packets) {
-            alloc.free(p.nsp);
-            alloc.free(p.event);
-            alloc.free(p.payload);
-            if (off := p.offset) alloc.free(off);
+            unsafe { alloc.free(p.nsp); }
+            unsafe { alloc.free(p.event); }
+            unsafe { alloc.free(p.payload); }
+            if (off := p.offset) unsafe { alloc.free(off); }
         }
-        alloc.free(_.missed_packets);
+        unsafe { alloc.free(_.missed_packets); }
     }
 }
 
@@ -205,10 +205,10 @@ pub struct Adapter {
         while (entry := r_it.next()) {
             let s_it = entry.value_ptr.iterator();
             while (se := s_it.next()) {
-                _.alloc.free(se.key_ptr.*);
+                unsafe { _.alloc.free(se.key_ptr.*); }
             }
             entry.value_ptr.deinit(_.alloc);
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
         }
         _.rooms.deinit(_.alloc);
 
@@ -216,23 +216,23 @@ pub struct Adapter {
         while (entry := sid_it.next()) {
             let rm_it = entry.value_ptr.iterator();
             while (re := rm_it.next()) {
-                _.alloc.free(re.key_ptr.*);
+                unsafe { _.alloc.free(re.key_ptr.*); }
             }
             entry.value_ptr.deinit(_.alloc);
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
         }
         _.sids.deinit(_.alloc);
 
         _.sockets_map.deinit(_.alloc);
 
         for (ev of _.events.items) {
-            _.alloc.free(ev.room);
-            _.alloc.free(ev.sid);
+            unsafe { _.alloc.free(ev.room); }
+            unsafe { _.alloc.free(ev.sid); }
         }
         _.events.deinit(_.alloc);
 
         for (msg of _.server_side_emits.items) {
-            _.alloc.free(msg);
+            unsafe { _.alloc.free(msg); }
         }
         _.server_side_emits.deinit(_.alloc);
     }
@@ -254,8 +254,8 @@ pub struct Adapter {
     fn emitEvent(*_, kind: AdapterEventKind, room: []const u8, sid: []const u8): !void {
         try _.events.append(_.alloc, AdapterEvent {
             kind: kind,
-            room: try _.alloc.dupe(u8, room),
-            sid: try _.alloc.dupe(u8, sid),
+            room: try unsafe { _.alloc.dupe(u8, room) },
+            sid: try unsafe { _.alloc.dupe(u8, sid) },
         });
     }
 
@@ -263,24 +263,24 @@ pub struct Adapter {
     pub fn addAll(*_, id: SocketId, rooms_to_join: []const Room): !void {
         const sid_gop = try _.sids.getOrPut(_.alloc, id);
         if (!sid_gop.found_existing) {
-            sid_gop.key_ptr.* = try _.alloc.dupe(u8, id);
+            sid_gop.key_ptr.* = try unsafe { _.alloc.dupe(u8, id) };
             sid_gop.value_ptr.* = .{};
         }
 
         for (room of rooms_to_join) {
             if (!sid_gop.value_ptr.contains(room)) {
-                try sid_gop.value_ptr.put(_.alloc, try _.alloc.dupe(u8, room), 1);
+                try sid_gop.value_ptr.put(_.alloc, try unsafe { _.alloc.dupe(u8, room) }, 1);
             }
 
             const room_gop = try _.rooms.getOrPut(_.alloc, room);
             if (!room_gop.found_existing) {
-                room_gop.key_ptr.* = try _.alloc.dupe(u8, room);
+                room_gop.key_ptr.* = try unsafe { _.alloc.dupe(u8, room) };
                 room_gop.value_ptr.* = .{};
                 try _.emitEvent(.create_room, room, "");
             }
 
             if (!room_gop.value_ptr.contains(id)) {
-                try room_gop.value_ptr.put(_.alloc, try _.alloc.dupe(u8, id), 1);
+                try room_gop.value_ptr.put(_.alloc, try unsafe { _.alloc.dupe(u8, id) }, 1);
                 try _.emitEvent(.join_room, room, id);
             }
         }
@@ -290,7 +290,7 @@ pub struct Adapter {
     pub fn del(*_, id: SocketId, room: Room): !void {
         if (sid_rooms := _.sids.getPtr(id)) {
             if (kv := sid_rooms.fetchRemove(room)) {
-                _.alloc.free(kv.key);
+                unsafe { _.alloc.free(kv.key); }
             }
         }
         try _.delFromRoom(id, room);
@@ -300,14 +300,14 @@ pub struct Adapter {
         if (room_sids := _.rooms.getPtr(room)) {
             if (kv := room_sids.fetchRemove(id)) {
                 try _.emitEvent(.leave_room, room, id);
-                _.alloc.free(kv.key);
+                unsafe { _.alloc.free(kv.key); }
             }
             if (room_sids.count() == 0) {
                 if (rkv := _.rooms.fetchRemove(room)) {
                     let mut_set = rkv.value;
                     mut_set.deinit(_.alloc);
                     try _.emitEvent(.delete_room, room, "");
-                    _.alloc.free(rkv.key);
+                    unsafe { _.alloc.free(rkv.key); }
                 }
             }
         }
@@ -320,10 +320,10 @@ pub struct Adapter {
             let it = rooms_set.iterator();
             while (entry := it.next()) {
                 try _.delFromRoom(id, entry.key_ptr.*);
-                _.alloc.free(entry.key_ptr.*);
+                unsafe { _.alloc.free(entry.key_ptr.*); }
             }
             rooms_set.deinit(_.alloc);
-            _.alloc.free(sid_kv.key);
+            unsafe { _.alloc.free(sid_kv.key); }
         }
         let * = _.sockets_map.remove(id);
     }
@@ -384,7 +384,7 @@ pub struct Adapter {
     pub fn broadcast(*_, packet_in: Packet, opts: BroadcastOptions): !usize {
         const packet = packet_in.withNsp(_.nsp);
         const targets = try _.resolveTargetSids(_.alloc, opts);
-        defer _.alloc.free(targets);
+        defer { unsafe { _.alloc.free(targets); } }
 
         let delivered_count: usize = 0;
         for (sid of targets) {
@@ -400,7 +400,7 @@ pub struct Adapter {
     pub fn broadcastWithAck(*_, packet_in: Packet, opts: BroadcastOptions, ack_cb: AckCallbackFn?, ctx: *anyopaque): !usize {
         const packet = packet_in.withNsp(_.nsp);
         const targets = try _.resolveTargetSids(_.alloc, opts);
-        defer _.alloc.free(targets);
+        defer { unsafe { _.alloc.free(targets); } }
 
         let delivered_count: usize = 0;
         for (sid of targets) {
@@ -437,7 +437,7 @@ pub struct Adapter {
     /// Returns the matching socket handles (`fetchSockets`).
     pub fn fetchSockets(alloc: std.mem.Allocator, opts: BroadcastOptions): ![]*SocketHandle {
         const targets = try _.resolveTargetSids(alloc, opts);
-        defer alloc.free(targets);
+        defer { unsafe { alloc.free(targets); } }
         let out = std.ArrayListUnmanaged(*SocketHandle).empty;
         errdefer out.deinit(alloc);
         for (sid of targets) {
@@ -451,7 +451,7 @@ pub struct Adapter {
     /// Makes matching socket instances join the specified rooms (`addSockets`).
     pub fn addSockets(*_, opts: BroadcastOptions, rooms_to_add: []const Room): !usize {
         const targets = try _.resolveTargetSids(_.alloc, opts);
-        defer _.alloc.free(targets);
+        defer { unsafe { _.alloc.free(targets); } }
         for (sid of targets) {
             try _.addAll(sid, rooms_to_add);
         }
@@ -461,12 +461,12 @@ pub struct Adapter {
     /// Makes matching socket instances leave the specified rooms (`delSockets`).
     pub fn delSockets(*_, opts: BroadcastOptions, rooms_to_del: []const Room): !usize {
         const targets = try _.resolveTargetSids(_.alloc, opts);
-        defer _.alloc.free(targets);
-        let owned = try _.alloc.alloc([]u8, targets.len);
-        for (i of 0..targets.len) owned[i] = try _.alloc.dupe(u8, targets[i]);
+        defer { unsafe { _.alloc.free(targets); } }
+        let owned = try unsafe { _.alloc.alloc([]u8, targets.len) };
+        for (i of 0..targets.len) owned[i] = try unsafe { _.alloc.dupe(u8, targets[i]) };
         defer {
-            for (s of owned) _.alloc.free(s);
-            _.alloc.free(owned);
+            for (s of owned) unsafe { _.alloc.free(s); }
+            unsafe { _.alloc.free(owned); }
         }
         for (sid of owned) {
             for (r of rooms_to_del) {
@@ -479,12 +479,12 @@ pub struct Adapter {
     /// Makes matching socket instances disconnect (`disconnectSockets`).
     pub fn disconnectSockets(*_, opts: BroadcastOptions, close_underlying: bool): !usize {
         const targets = try _.resolveTargetSids(_.alloc, opts);
-        defer _.alloc.free(targets);
-        let owned = try _.alloc.alloc([]u8, targets.len);
-        for (i of 0..targets.len) owned[i] = try _.alloc.dupe(u8, targets[i]);
+        defer { unsafe { _.alloc.free(targets); } }
+        let owned = try unsafe { _.alloc.alloc([]u8, targets.len) };
+        for (i of 0..targets.len) owned[i] = try unsafe { _.alloc.dupe(u8, targets[i]) };
         defer {
-            for (s of owned) _.alloc.free(s);
-            _.alloc.free(owned);
+            for (s of owned) unsafe { _.alloc.free(s); }
+            unsafe { _.alloc.free(owned); }
         }
         for (sid of owned) {
             if (sock := _.sockets_map.get(sid)) {
@@ -498,7 +498,7 @@ pub struct Adapter {
 
     /// Records a server-side emit packet (`serverSideEmit`).
     pub fn serverSideEmit(*_, payload: []const u8): !void {
-        try _.server_side_emits.append(_.alloc, try _.alloc.dupe(u8, payload));
+        try _.server_side_emits.append(_.alloc, try unsafe { _.alloc.dupe(u8, payload) });
     }
 
     pub fn roomSize(room: Room): usize {
@@ -531,25 +531,25 @@ pub struct SessionAwareAdapter {
         const alloc = _.base.alloc;
         let it = _.sessions.iterator();
         while (entry := it.next()) {
-            alloc.free(entry.value_ptr.sid);
-            alloc.free(entry.value_ptr.pid);
-            for (r of entry.value_ptr.rooms) alloc.free(r);
-            alloc.free(entry.value_ptr.rooms);
-            alloc.free(entry.value_ptr.data);
-            alloc.free(entry.key_ptr.*);
+            unsafe { alloc.free(entry.value_ptr.sid); }
+            unsafe { alloc.free(entry.value_ptr.pid); }
+            for (r of entry.value_ptr.rooms) unsafe { alloc.free(r); }
+            unsafe { alloc.free(entry.value_ptr.rooms); }
+            unsafe { alloc.free(entry.value_ptr.data); }
+            unsafe { alloc.free(entry.key_ptr.*); }
         }
         _.sessions.deinit(alloc);
 
         for (pp of _.packets.items) {
-            alloc.free(pp.id);
-            alloc.free(pp.packet.nsp);
-            alloc.free(pp.packet.event);
-            alloc.free(pp.packet.payload);
-            if (off := pp.packet.offset) alloc.free(off);
-            for (r of pp.rooms) alloc.free(r);
-            alloc.free(pp.rooms);
-            for (e of pp.except) alloc.free(e);
-            alloc.free(pp.except);
+            unsafe { alloc.free(pp.id); }
+            unsafe { alloc.free(pp.packet.nsp); }
+            unsafe { alloc.free(pp.packet.event); }
+            unsafe { alloc.free(pp.packet.payload); }
+            if (off := pp.packet.offset) unsafe { alloc.free(off); }
+            for (r of pp.rooms) unsafe { alloc.free(r); }
+            unsafe { alloc.free(pp.rooms); }
+            for (e of pp.except) unsafe { alloc.free(e); }
+            unsafe { alloc.free(pp.except); }
         }
         _.packets.deinit(alloc);
         _.base.deinit();
@@ -558,18 +558,18 @@ pub struct SessionAwareAdapter {
     /// Persist a disconnected client's session (`persistSession`).
     pub fn persistSession(*_, session: SessionToPersist, now_ms: u64): !void {
         const alloc = _.base.alloc;
-        let rooms_copy = try alloc.alloc([]const u8, session.rooms.len);
+        let rooms_copy = try unsafe { alloc.alloc([]const u8, session.rooms.len) };
         for (i of 0..session.rooms.len) {
-            rooms_copy[i] = try alloc.dupe(u8, session.rooms[i]);
+            rooms_copy[i] = try unsafe { alloc.dupe(u8, session.rooms[i]) };
         }
         const stored = SessionToPersist {
-            sid: try alloc.dupe(u8, session.sid),
-            pid: try alloc.dupe(u8, session.pid),
+            sid: try unsafe { alloc.dupe(u8, session.sid) },
+            pid: try unsafe { alloc.dupe(u8, session.pid) },
             rooms: rooms_copy,
-            data: try alloc.dupe(u8, session.data),
+            data: try unsafe { alloc.dupe(u8, session.data) },
             persisted_at_ms: now_ms,
         };
-        const key = try alloc.dupe(u8, session.pid);
+        const key = try unsafe { alloc.dupe(u8, session.pid) };
         try _.sessions.put(alloc, key, stored);
     }
 
@@ -581,21 +581,21 @@ pub struct SessionAwareAdapter {
 
         let * = try _.base.broadcast(packet, opts);
 
-        let rooms_copy = try alloc.alloc([]const u8, opts.rooms.len);
-        for (i of 0..opts.rooms.len) rooms_copy[i] = try alloc.dupe(u8, opts.rooms[i]);
-        let except_copy = try alloc.alloc([]const u8, opts.except.len);
-        for (i of 0..opts.except.len) except_copy[i] = try alloc.dupe(u8, opts.except[i]);
+        let rooms_copy = try unsafe { alloc.alloc([]const u8, opts.rooms.len) };
+        for (i of 0..opts.rooms.len) rooms_copy[i] = try unsafe { alloc.dupe(u8, opts.rooms[i]) };
+        let except_copy = try unsafe { alloc.alloc([]const u8, opts.except.len) };
+        for (i of 0..opts.except.len) except_copy[i] = try unsafe { alloc.dupe(u8, opts.except[i]) };
 
         try _.packets.append(alloc, PersistedPacket {
             id: offset_id,
             emitted_at_ms: now_ms,
             packet: Packet {
                 packet_type: packet.packet_type,
-                nsp: try alloc.dupe(u8, packet.nsp),
-                event: try alloc.dupe(u8, packet.event),
-                payload: try alloc.dupe(u8, packet.payload),
+                nsp: try unsafe { alloc.dupe(u8, packet.nsp) },
+                event: try unsafe { alloc.dupe(u8, packet.event) },
+                payload: try unsafe { alloc.dupe(u8, packet.payload) },
                 ack_id: packet.ack_id,
-                offset: try alloc.dupe(u8, offset_id),
+                offset: try unsafe { alloc.dupe(u8, offset_id) },
             },
             rooms: rooms_copy,
             except: except_copy,
@@ -625,14 +625,14 @@ pub struct SessionAwareAdapter {
     pub fn restoreSession(*_, pid: PrivateSessionId, offset: []const u8, now_ms: u64): !RestoredSession? {
         const alloc = _.base.alloc;
         const kv = _.sessions.fetchRemove(pid) orelse return null;
-        defer alloc.free(kv.key);
+        defer { unsafe { alloc.free(kv.key); } }
         const sess = kv.value;
         defer {
-            alloc.free(sess.sid);
-            alloc.free(sess.pid);
-            for (r of sess.rooms) alloc.free(r);
-            alloc.free(sess.rooms);
-            alloc.free(sess.data);
+            unsafe { alloc.free(sess.sid); }
+            unsafe { alloc.free(sess.pid); }
+            for (r of sess.rooms) unsafe { alloc.free(r); }
+            unsafe { alloc.free(sess.rooms); }
+            unsafe { alloc.free(sess.data); }
         }
 
         if (now_ms > sess.persisted_at_ms && (now_ms - sess.persisted_at_ms) > _.max_disconnection_duration_ms) {
@@ -657,23 +657,23 @@ pub struct SessionAwareAdapter {
             if (shouldIncludePacket(sess.rooms, pp)) {
                 try missed.append(alloc, Packet {
                     packet_type: pp.packet.packet_type,
-                    nsp: try alloc.dupe(u8, pp.packet.nsp),
-                    event: try alloc.dupe(u8, pp.packet.event),
-                    payload: try alloc.dupe(u8, pp.packet.payload),
+                    nsp: try unsafe { alloc.dupe(u8, pp.packet.nsp) },
+                    event: try unsafe { alloc.dupe(u8, pp.packet.event) },
+                    payload: try unsafe { alloc.dupe(u8, pp.packet.payload) },
                     ack_id: pp.packet.ack_id,
-                    offset: try alloc.dupe(u8, pp.id),
+                    offset: try unsafe { alloc.dupe(u8, pp.id) },
                 });
             }
         }
 
-        let out_rooms = try alloc.alloc([]const u8, sess.rooms.len);
-        for (i of 0..sess.rooms.len) out_rooms[i] = try alloc.dupe(u8, sess.rooms[i]);
+        let out_rooms = try unsafe { alloc.alloc([]const u8, sess.rooms.len) };
+        for (i of 0..sess.rooms.len) out_rooms[i] = try unsafe { alloc.dupe(u8, sess.rooms[i]) };
 
         return RestoredSession {
-            sid: try alloc.dupe(u8, sess.sid),
-            pid: try alloc.dupe(u8, sess.pid),
+            sid: try unsafe { alloc.dupe(u8, sess.sid) },
+            pid: try unsafe { alloc.dupe(u8, sess.pid) },
             rooms: out_rooms,
-            data: try alloc.dupe(u8, sess.data),
+            data: try unsafe { alloc.dupe(u8, sess.data) },
             missed_packets: try missed.toOwnedSlice(alloc),
         };
     }
@@ -686,15 +686,15 @@ pub struct SessionAwareAdapter {
         while (i < _.packets.items.len) {
             const pp = _.packets.items[i];
             if (now_ms > pp.emitted_at_ms && (now_ms - pp.emitted_at_ms) > _.max_disconnection_duration_ms) {
-                alloc.free(pp.id);
-                alloc.free(pp.packet.nsp);
-                alloc.free(pp.packet.event);
-                alloc.free(pp.packet.payload);
-                if (off := pp.packet.offset) alloc.free(off);
-                for (r of pp.rooms) alloc.free(r);
-                alloc.free(pp.rooms);
-                for (e of pp.except) alloc.free(e);
-                alloc.free(pp.except);
+                unsafe { alloc.free(pp.id); }
+                unsafe { alloc.free(pp.packet.nsp); }
+                unsafe { alloc.free(pp.packet.event); }
+                unsafe { alloc.free(pp.packet.payload); }
+                if (off := pp.packet.offset) unsafe { alloc.free(off); }
+                for (r of pp.rooms) unsafe { alloc.free(r); }
+                unsafe { alloc.free(pp.rooms); }
+                for (e of pp.except) unsafe { alloc.free(e); }
+                unsafe { alloc.free(pp.except); }
                 let * = _.packets.orderedRemove(i);
                 removed += 1;
             } else {

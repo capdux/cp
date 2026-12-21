@@ -188,7 +188,7 @@ pub struct APIRequestContext {
         _.redirect_log.deinit(_.allocator);
         _.redirect_log = .empty;
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -209,9 +209,9 @@ pub struct APIRequestContext {
 
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         return duped;
@@ -306,7 +306,7 @@ pub struct APIRequestContext {
             const scheme: []const u8 = if (std.mem.startsWith(u8, current_url, "https://")) "https:" else "http:";
             const joined = std.fmt.allocPrint(_.allocator, "{s}{s}", .{ scheme, location }) catch return PlaywrightError.OutOfMemory;
             _.owned_strings.append(_.allocator, joined) catch {
-                _.allocator.free(joined);
+                unsafe { _.allocator.free(joined); }
                 return PlaywrightError.OutOfMemory;
             };
             return joined;
@@ -316,14 +316,14 @@ pub struct APIRequestContext {
         if (location[0] == '/') {
             const joined = std.fmt.allocPrint(_.allocator, "{s}{s}", .{ origin, location }) catch return PlaywrightError.OutOfMemory;
             _.owned_strings.append(_.allocator, joined) catch {
-                _.allocator.free(joined);
+                unsafe { _.allocator.free(joined); }
                 return PlaywrightError.OutOfMemory;
             };
             return joined;
         }
         const joined = std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ origin, location }) catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, joined) catch {
-            _.allocator.free(joined);
+            unsafe { _.allocator.free(joined); }
             return PlaywrightError.OutOfMemory;
         };
         return joined;
@@ -339,7 +339,7 @@ pub struct APIRequestContext {
         const path = std.mem.trimStart(u8, url_or_path, "/");
         const joined = std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ base, path }) catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, joined) catch {
-            _.allocator.free(joined);
+            unsafe { _.allocator.free(joined); }
             return PlaywrightError.OutOfMemory;
         };
         return joined;
@@ -366,7 +366,7 @@ pub struct APIRequestContext {
         if (mp := opts.multipart) {
             const encoded = mp.encode(_.allocator) catch return PlaywrightError.OutOfMemory;
             _.owned_strings.append(_.allocator, encoded) catch {
-                _.allocator.free(encoded);
+                unsafe { _.allocator.free(encoded); }
                 return PlaywrightError.OutOfMemory;
             };
             current_body = encoded;
@@ -374,7 +374,7 @@ pub struct APIRequestContext {
             const ct = mp.contentTypeHeader(&ct_buf) catch return PlaywrightError.BufferTooSmall;
             const hdr = std.fmt.allocPrint(_.allocator, "{{\"Content-Type\":\"{s}\"}}", .{ct}) catch return PlaywrightError.OutOfMemory;
             _.owned_strings.append(_.allocator, hdr) catch {
-                _.allocator.free(hdr);
+                unsafe { _.allocator.free(hdr); }
                 return PlaywrightError.OutOfMemory;
             };
             current_headers = hdr;

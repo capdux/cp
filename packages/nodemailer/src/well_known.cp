@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const WellKnownService = struct {
     name: []const u8,
     description: []const u8,
@@ -1053,16 +1055,15 @@ pub const WELL_KNOWN_SERVICES: [94]WellKnownService = [
 ];
 
 fn normalizeKey(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (c of raw) {
         if ((c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '.') {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         } else if (c >= 'A' and c <= 'Z') {
-            try out.append(alloc, c + 32);
+            try out.appendByte(c + 32);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn keyMatches(query_norm: []const u8, candidate: []const u8): bool {
@@ -1086,7 +1087,7 @@ pub fn lookupWellKnown(alloc: std.mem.Allocator, key: []const u8): !WellKnownSer
         lookup_key = key[at + 1 ..];
     }
     const norm = try normalizeKey(alloc, lookup_key);
-    defer alloc.free(norm);
+    defer { unsafe { alloc.free(norm); } }
     if (norm.len == 0) return null;
 
     for (svc of WELL_KNOWN_SERVICES) {

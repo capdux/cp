@@ -105,20 +105,20 @@ pub struct MMapPath {
         if (s[0] == '[' and s[s.len - 1] == ']') {
             return MMapPath {
                 kind: MMapPathKind.other,
-                text: try alloc.dupe(u8, s[1..s.len - 1]),
+                text: try unsafe { alloc.dupe(u8, s[1..s.len - 1]) },
                 tid: 0,
             };
         }
         return MMapPath {
             kind: MMapPathKind.path,
-            text: try alloc.dupe(u8, s),
+            text: try unsafe { alloc.dupe(u8, s) },
             tid: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
             _.text = &.{};
         }
     }
@@ -488,13 +488,13 @@ pub struct Namespace {
         }
         const id = try parseU64(bracket[1..bracket.len - 1]);
         return Namespace {
-            ns_type: try alloc.dupe(u8, colon.left),
+            ns_type: try unsafe { alloc.dupe(u8, colon.left) },
             identifier: id,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.ns_type.len > 0) { alloc.free(_.ns_type); _.ns_type = &.{}; }
+        if (_.ns_type.len > 0) { unsafe { alloc.free(_.ns_type); } _.ns_type = &.{}; }
     }
 }
 
@@ -526,19 +526,19 @@ pub struct FDTarget {
             return FDTarget { kind: FDTargetKind.net, inode: try parseU64(s[5..s.len - 1]), text: &.{} };
         }
         if (startsWith(s, "anon_inode:[") and s[s.len - 1] == ']') {
-            return FDTarget { kind: FDTargetKind.anon_inode, inode: 0, text: try alloc.dupe(u8, s[12..s.len - 1]) };
+            return FDTarget { kind: FDTargetKind.anon_inode, inode: 0, text: try unsafe { alloc.dupe(u8, s[12..s.len - 1]) } };
         }
         if (startsWith(s, "/memfd:")) {
-            return FDTarget { kind: FDTargetKind.memfd, inode: 0, text: try alloc.dupe(u8, s[7..]) };
+            return FDTarget { kind: FDTargetKind.memfd, inode: 0, text: try unsafe { alloc.dupe(u8, s[7..]) } };
         }
         if (s.len > 0 and s[0] == '/') {
-            return FDTarget { kind: FDTargetKind.path, inode: 0, text: try alloc.dupe(u8, s) };
+            return FDTarget { kind: FDTargetKind.path, inode: 0, text: try unsafe { alloc.dupe(u8, s) } };
         }
-        return FDTarget { kind: FDTargetKind.other, inode: 0, text: try alloc.dupe(u8, s) };
+        return FDTarget { kind: FDTargetKind.other, inode: 0, text: try unsafe { alloc.dupe(u8, s) } };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) { alloc.free(_.text); _.text = &.{}; }
+        if (_.text.len > 0) { unsafe { alloc.free(_.text); } _.text = &.{}; }
     }
 }
 

@@ -4,6 +4,8 @@
 // Mirrors `crates.io/bollard@0.22.0/src/grpc/driver/docker_container.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Docker } from "../docker_client.cp";
 import { BuildRequestResult, StringPair } from "../docker_types.cp";
 import { ContainerCreateBody, HostConfig, CreateContainerOptions, RemoveContainerOptions } from "../container_opts.cp";
@@ -124,7 +126,7 @@ pub struct DockerContainerBuilder {
     /// Compute the full container name (`buildx_buildkit_<name>` if not already prefixed).
     pub fn fullContainerNameAlloc(alloc: std.mem.Allocator): ![]u8 {
         if (std.mem.startsWith(u8, _.container_name, DEFAULT_BUILDKIT_CONTAINER_PREFIX)) {
-            return alloc.dupe(u8, _.container_name);
+            return unsafe { alloc.dupe(u8, _.container_name) };
         }
         return std.fmt.allocPrint(alloc, "{s}{s}", .{ DEFAULT_BUILDKIT_CONTAINER_PREFIX, _.container_name });
     }
@@ -135,7 +137,7 @@ pub struct DockerContainerBuilder {
         errdefer {
             let i: usize = 0;
             while (i < cmd.items.len) {
-                alloc.free(cmd.items[i]);
+                unsafe { alloc.free(cmd.items[i]); }
                 i += 1;
             }
             cmd.deinit(alloc);
@@ -149,7 +151,7 @@ pub struct DockerContainerBuilder {
         }
         let j: usize = 0;
         while (j < _.buildkitd_args.items.len) {
-            try cmd.append(alloc, try alloc.dupe(u8, _.buildkitd_args.items[j]));
+            try cmd.append(alloc, try unsafe { alloc.dupe(u8, _.buildkitd_args.items[j]) });
             j += 1;
         }
         return cmd;
@@ -158,42 +160,40 @@ pub struct DockerContainerBuilder {
     /// Build the Docker Engine `POST /containers/create` request that would bootstrap this BuildKit container.
     pub fn buildBootstrapCreateRequest(alloc: std.mem.Allocator): !BuildRequestResult {
         const full_name = try _.fullContainerNameAlloc(alloc);
-        defer alloc.free(full_name);
+        defer { unsafe { alloc.free(full_name); } }
 
         let cmd_owned = try _.buildCommandArgsAlloc(alloc);
         defer {
             let i: usize = 0;
             while (i < cmd_owned.items.len) {
-                alloc.free(cmd_owned.items[i]);
+                unsafe { alloc.free(cmd_owned.items[i]); }
                 i += 1;
             }
             cmd_owned.deinit(alloc);
         }
 
-        let cmd_slices = std.ArrayList([]const u8).empty;
-        defer cmd_slices.deinit(alloc);
+        let cmd_slices = ManagedVec<[]const u8>.init(alloc);
         let c: usize = 0;
         while (c < cmd_owned.items.len) {
-            try cmd_slices.append(alloc, cmd_owned.items[c]);
+            try cmd_slices.push(cmd_owned.items[c]);
             c += 1;
         }
 
-        let binds_buf = std.ArrayList([]u8).empty;
+        let binds_buf = ManagedVec<[]u8>.init(alloc);
         defer {
             let b: usize = 0;
             while (b < binds_buf.items.len) {
-                alloc.free(binds_buf.items[b]);
+                unsafe { alloc.free(binds_buf.items[b]); }
                 b += 1;
             }
-            binds_buf.deinit(alloc);
+            binds_buf.deinit();
         }
         const vol_name = _.state_volume_name orelse full_name;
         const bind_spec = try std.fmt.allocPrint(alloc, "{s}_state:{s}", .{ vol_name, DEFAULT_BUILDKIT_STATE_MOUNT });
-        try binds_buf.append(alloc, bind_spec);
+        try binds_buf.push(bind_spec);
 
-        let bind_slices = std.ArrayList([]const u8).empty;
-        defer bind_slices.deinit(alloc);
-        try bind_slices.append(alloc, binds_buf.items[0]);
+        let bind_slices = ManagedVec<[]const u8>.init(alloc);
+        try bind_slices.push(binds_buf.items[0]);
 
         const host_cfg = HostConfig {
             binds: bind_slices.items,
@@ -222,7 +222,7 @@ pub struct DockerContainerBuilder {
         return DockerContainerDriver {
             docker: _.docker,
             container_name: full_name,
-            image: try alloc.dupe(u8, _.image),
+            image: try unsafe { alloc.dupe(u8, _.image) },
             lifecycle: _.lifecycle,
             timeout_secs: _.timeout_secs,
         };
@@ -238,8 +238,8 @@ pub struct DockerContainerDriver {
     pub timeout_secs: u64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.container_name.len > 0) alloc.free(_.container_name);
-        if (_.image.len > 0) alloc.free(_.image);
+        if (_.container_name.len > 0) unsafe { alloc.free(_.container_name); }
+        if (_.image.len > 0) unsafe { alloc.free(_.image); }
         _.container_name = [];
         _.image = [];
     }
@@ -282,7 +282,7 @@ pub struct DockerContainerDriver {
     /// Build a `BuildkitControlClient` descriptor backed by `docker exec <name> buildctl dial-stdio`.
     pub fn controlClientAlloc(alloc: std.mem.Allocator): !BuildkitControlClient {
         const uri = try std.fmt.allocPrint(alloc, "docker-container://{s}", .{ _.container_name });
-        defer alloc.free(uri);
+        defer { unsafe { alloc.free(uri); } }
         let ch = try BuildkitChannel.init(alloc, ChannelEndpointKind.ContainerDialStdio, uri);
         ch.timeout_secs = _.timeout_secs;
         return BuildkitControlClient.init(ch);

@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const RLW_RUNNING_BITS: u64 = 4 * 8;
 pub const RLW_LARGEST_RUNNING_COUNT: u64 = (@as(u64, 1) << @as(u6, @intCast(RLW_RUNNING_BITS))) - 1;
 
@@ -57,10 +59,9 @@ pub struct EwahVec {
     pub static fn fromBits(alloc: std.mem.Allocator, bit_values: []const bool): !EwahVec? {
         if (bit_values.len > 0xFFFFFFFF) return null;
         const literal_word_count: usize = if (bit_values.len == 0) 0 else ((bit_values.len - 1) / 64) + 1;
-        let words: std.ArrayList(u64) = .empty;
-        errdefer words.deinit(alloc);
-        try words.ensureTotalCapacity(alloc, 1 + literal_word_count);
-        try words.append(alloc, @as(u64, @intCast(literal_word_count)) << @as(u6, @intCast(1 + RLW_RUNNING_BITS)));
+        let words = ManagedVec<u64>.init(alloc);
+        try words.reserve(1 + literal_word_count);
+        try words.push(@as(u64, @intCast(literal_word_count)) << @as(u6, @intCast(1 + RLW_RUNNING_BITS)));
 
         let offset: usize = 0;
         while (offset < bit_values.len) {
@@ -71,7 +72,7 @@ pub struct EwahVec {
                 if (bit_values[offset + idx]) word |= (@as(u64, 1) << @as(u6, @intCast(idx)));
                 idx += 1;
             }
-            try words.append(alloc, word);
+            try words.push(word);
             offset = chunk_end;
         }
         return EwahVec { num_bits_raw: @as(u32, @intCast(bit_values.len)), bits: words, rlw: 0 };
@@ -155,8 +156,8 @@ pub fn decode(alloc: std.mem.Allocator, data: []const u8): DecodeResult {
     if (len_res.rest.len < mul_res[0]) return DecodeResult { err: EwahError.EofReadingBitData };
 
     let bits_bytes = len_res.rest[0..mul_res[0]];
-    let buf: std.ArrayList(u64) = .empty;
-    buf.ensureTotalCapacity(alloc, word_len) catch return DecodeResult { err: EwahError.OutOfMemory };
+    let buf = ManagedVec<u64>.init(alloc);
+    buf.reserve(word_len) catch return DecodeResult { err: EwahError.OutOfMemory };
 
     let i: usize = 0;
     while (i < word_len) {
@@ -167,7 +168,7 @@ pub fn decode(alloc: std.mem.Allocator, data: []const u8): DecodeResult {
 
     const rlw_opt = decodeU32(len_res.rest[mul_res[0]..]);
     if (rlw_opt == null) {
-        buf.deinit(alloc);
+        buf.deinit();
         return DecodeResult { err: EwahError.EofReadingRlw };
     }
     const rlw_res = rlw_opt.?;

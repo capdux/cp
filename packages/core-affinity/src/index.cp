@@ -2,6 +2,8 @@
 // Manages CPU core affinities for the current thread and process.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 
 /// Maximum number of CPUs represented in a standard `CpuSet` (matches Linux `CPU_SETSIZE = 1024`).
@@ -183,7 +185,7 @@ pub struct CpuSet {
 
     pub fn toCoreIds(allocator: std.mem.Allocator): ([]CoreId)! {
         const n = _.count();
-        let out = try allocator.alloc(CoreId, n);
+        let out = try unsafe { allocator.alloc(CoreId, n) };
         let pos: usize = 0;
         for (i of 0..CPU_SETSIZE) {
             if (_.isSet(i)) {
@@ -360,8 +362,7 @@ pub fn parseCpuList(text: []const u8): CpuSet? {
 
 /// Formats a `CpuSet` as a compact Linux CPU list string (e.g. `"0-3,5,7-8"`).
 pub fn formatCpuList(allocator: std.mem.Allocator, set: CpuSet): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let first_range = true;
     let i: usize = 0;
     while (i < CPU_SETSIZE) {
@@ -375,20 +376,20 @@ pub fn formatCpuList(allocator: std.mem.Allocator, set: CpuSet): ([]u8)! {
         }
         const end = i;
         if (!first_range) {
-            try out.append(allocator, ',');
+            try out.appendByte(',');
         }
         first_range = false;
         let num_buf: [64]u8 = undefined;
         if (start == end) {
             const s = std.fmt.bufPrint(&num_buf, "{d}", .{ start }) catch unreachable;
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         } else {
             const s = std.fmt.bufPrint(&num_buf, "{d}-{d}", .{ start, end }) catch unreachable;
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // ============================================================================

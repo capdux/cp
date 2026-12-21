@@ -1,5 +1,7 @@
 // Source: npm/lodash.uniq@4.5.0 (https://github.com/lodash/lodash, MIT) | Upstream LOC: 896 -> CP LOC: 818 (91.3%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     LARGE_ARRAY_SIZE,
     HASH_UNDEFINED_TAG,
@@ -112,14 +114,13 @@ pub fn baseUniq(
     comparator: ComparatorFn?,
 ): CacheError![]JsVal {
     if (array.len == 0) {
-        return alloc.alloc(JsVal, 0) catch return CacheError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return CacheError.OutOfMemory;
     }
 
     let result: std.ArrayListUnmanaged(JsVal) = .empty;
     errdefer result.deinit(alloc);
 
-    let seen_list: std.ArrayListUnmanaged(JsVal) = .empty;
-    defer seen_list.deinit(alloc);
+    let seen_list = ManagedVec<JsVal>.init(alloc);
 
     const is_large = comparator == null && array.len >= LARGE_ARRAY_SIZE;
     let seen_cache = SetCache.init(alloc);
@@ -145,9 +146,9 @@ pub fn baseUniq(
         if (comp := comparator) {
             if (!arrayIncludesWith(seen_list.items, computed, comp)) {
                 if (iteratee != null) {
-                    seen_list.append(alloc, computed) catch return CacheError.OutOfMemory;
+                    seen_list.push(computed) catch return CacheError.OutOfMemory;
                 } else {
-                    seen_list.append(alloc, value) catch return CacheError.OutOfMemory;
+                    seen_list.push(value) catch return CacheError.OutOfMemory;
                 }
                 result.append(alloc, value) catch return CacheError.OutOfMemory;
             }
@@ -164,7 +165,7 @@ pub fn baseUniq(
 
         if (iteratee != null) {
             if (!arrayIncludes(seen_list.items, computed)) {
-                seen_list.append(alloc, computed) catch return CacheError.OutOfMemory;
+                seen_list.push(computed) catch return CacheError.OutOfMemory;
                 result.append(alloc, value) catch return CacheError.OutOfMemory;
             }
         } else {
@@ -181,7 +182,7 @@ pub fn baseUniq(
 /// comparisons, in which only the first occurrence of each element is kept.
 pub fn uniq(alloc: std.mem.Allocator, array: []const JsVal): CacheError![]JsVal {
     if (array.len == 0) {
-        return alloc.alloc(JsVal, 0) catch return CacheError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return CacheError.OutOfMemory;
     }
     return baseUniq(alloc, array, null, null);
 }
@@ -190,7 +191,7 @@ pub fn uniq(alloc: std.mem.Allocator, array: []const JsVal): CacheError![]JsVal 
 /// the criterion by which uniqueness is computed.
 pub fn uniqBy(alloc: std.mem.Allocator, array: []const JsVal, iteratee: IterateeFn): CacheError![]JsVal {
     if (array.len == 0) {
-        return alloc.alloc(JsVal, 0) catch return CacheError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return CacheError.OutOfMemory;
     }
     return baseUniq(alloc, array, iteratee, null);
 }
@@ -198,7 +199,7 @@ pub fn uniqBy(alloc: std.mem.Allocator, array: []const JsVal, iteratee: Iteratee
 /// Like `uniq` except that it accepts `comparator` invoked to compare elements of `array`.
 pub fn uniqWith(alloc: std.mem.Allocator, array: []const JsVal, comparator: ComparatorFn): CacheError![]JsVal {
     if (array.len == 0) {
-        return alloc.alloc(JsVal, 0) catch return CacheError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return CacheError.OutOfMemory;
     }
     return baseUniq(alloc, array, null, comparator);
 }

@@ -1,5 +1,7 @@
 // flow-parser/src/lexer.cp — Full JavaScript, Flow, and JSX Lexer
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Comment,
     CommentType,
@@ -306,7 +308,7 @@ pub struct Lexer {
         const startPos = _.curPos();
         const startIdx = _.pos;
         * = _.advance(); // opening quote
-        let buf = std.ArrayListUnmanaged(u8).empty;
+        let buf = OwnedBytes.init(_.alloc);
         let closed = false;
         while (!_.isEof()) {
             const ch = _.peek();
@@ -324,40 +326,40 @@ pub struct Lexer {
                 if (_.isEof()) break;
                 const esc = _.advance();
                 switch (esc) {
-                    'n' => try buf.append(_.alloc, '\n'),
-                    'r' => try buf.append(_.alloc, '\r'),
-                    't' => try buf.append(_.alloc, '\t'),
-                    'b' => try buf.append(_.alloc, 0x08),
-                    'f' => try buf.append(_.alloc, 0x0c),
-                    'v' => try buf.append(_.alloc, 0x0b),
-                    '0' => try buf.append(_.alloc, 0),
-                    '\\' => try buf.append(_.alloc, '\\'),
-                    '\'' => try buf.append(_.alloc, '\''),
-                    '"' => try buf.append(_.alloc, '"'),
+                    'n' => try buf.appendByte('\n'),
+                    'r' => try buf.appendByte('\r'),
+                    't' => try buf.appendByte('\t'),
+                    'b' => try buf.appendByte(0x08),
+                    'f' => try buf.appendByte(0x0c),
+                    'v' => try buf.appendByte(0x0b),
+                    '0' => try buf.appendByte(0),
+                    '\\' => try buf.appendByte('\\'),
+                    '\'' => try buf.appendByte('\''),
+                    '"' => try buf.appendByte('"'),
                     '\n', '\r' => {},
                     'x' => {
                         const val = _.scanHexDigits(2);
-                        try buf.append(_.alloc, @intCast(val & 0xff));
+                        try buf.appendByte(@intCast(val & 0xff));
                     },
                     'u' => {
                         const cp = _.scanUnicodeEscape();
                         let ubuf: [4]u8 = undefined;
                         if (cp <= 0x10ffff) {
                             const n = std.unicode.utf8Encode(@intCast(cp), &ubuf) catch 0;
-                            if (n > 0) try buf.appendSlice(_.alloc, ubuf[0..n]);
+                            if (n > 0) try buf.appendSlice(ubuf[0..n]);
                         }
                     },
-                    else => try buf.append(_.alloc, esc),
+                    else => try buf.appendByte(esc),
                 }
                 continue;
             }
-            try buf.append(_.alloc, _.advance());
+            try buf.appendByte(_.advance());
         }
         if (!closed) {
             try _.addError("Unterminated string literal", startPos, startIdx);
         }
         const raw = _.source[startIdx.._.pos];
-        const value = try buf.toOwnedSlice(_.alloc);
+        const value = try buf.toOwnedSlice();
         try _.emitToken(.String, value, raw, startPos, startIdx);
     }
 

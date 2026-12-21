@@ -9,7 +9,7 @@ pub struct HostsEntry {
     hostname: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.hostname.len > 0) alloc.free(_.hostname);
+        if (_.hostname.len > 0) unsafe { alloc.free(_.hostname); }
     }
 }
 
@@ -45,7 +45,7 @@ pub struct HostsTable {
                 while (p < line.len && line[p] != ' ' && line[p] != '\t') : (p += 1) {}
                 tbl.entries.append(alloc, HostsEntry{
                     ip: ip,
-                    hostname: alloc.dupe(u8, line[s..p])?,
+                    hostname: unsafe { alloc.dupe(u8, line[s..p]) }?,
                 })?;
             }
         }

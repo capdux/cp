@@ -61,8 +61,8 @@ pub struct AstTree {
     root_id: NodeId = NO_NODE,
 
     pub static fn init(alloc: std.mem.Allocator, text: string): AstTree! {
-        const dup = try alloc.dupe(u8, text);
-        errdefer alloc.free(dup);
+        const dup = try unsafe { alloc.dupe(u8, text) };
+        errdefer { unsafe { alloc.free(dup); } }
         let lmap = try LineMap.build(alloc, dup);
         errdefer lmap.deinit(alloc);
         return AstTree{
@@ -78,7 +78,7 @@ pub struct AstTree {
         _.children_pool.deinit(_.alloc);
         _.nodes.deinit(_.alloc);
         _.line_map.deinit(_.alloc);
-        _.alloc.free(_.source_text);
+        unsafe { _.alloc.free(_.source_text); }
     }
 
     pub fn addNode(*_, node: AstNode): NodeId! {
@@ -302,7 +302,7 @@ pub struct Node {
 
     pub fn getChildren(alloc: std.mem.Allocator): ![]Node {
         const ids = _.getChildIds();
-        let out = try alloc.alloc(Node, ids.len);
+        let out = try unsafe { alloc.alloc(Node, ids.len) };
         let i: usize = 0;
         while (i < ids.len) : (i += 1) {
             out[i] = Node{ tree: _.tree, id: ids[i] };

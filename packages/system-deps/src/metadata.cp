@@ -17,8 +17,8 @@ pub struct VersionOverride {
 
     pub static fn init(alloc: std.mem.Allocator, key: []const u8, version: []const u8): !VersionOverride {
         return VersionOverride{
-            .key = try alloc.dupe(u8, key),
-            .version = try alloc.dupe(u8, version),
+            .key = try unsafe { alloc.dupe(u8, key) },
+            .version = try unsafe { alloc.dupe(u8, version) },
             .feature = null,
             .optional = false,
             .name = null,
@@ -27,34 +27,34 @@ pub struct VersionOverride {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.version);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.version); }
         if (f := _.feature) {
-            alloc.free(f);
+            unsafe { alloc.free(f); }
             _.feature = null;
         }
         if (n := _.name) {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             _.name = null;
         }
         for (fb of _.fallback_names.items) {
-            alloc.free(fb);
+            unsafe { alloc.free(fb); }
         }
         _.fallback_names.deinit(alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): !VersionOverride {
         let out = VersionOverride{
-            .key = try alloc.dupe(u8, _.key),
-            .version = try alloc.dupe(u8, _.version),
-            .feature = if (f := _.feature) try alloc.dupe(u8, f) else null,
+            .key = try unsafe { alloc.dupe(u8, _.key) },
+            .version = try unsafe { alloc.dupe(u8, _.version) },
+            .feature = if (f := _.feature) try unsafe { alloc.dupe(u8, f) } else null,
             .optional = _.optional,
-            .name = if (n := _.name) try alloc.dupe(u8, n) else null,
+            .name = if (n := _.name) try unsafe { alloc.dupe(u8, n) } else null,
             .fallback_names = std.ArrayList([]u8).empty,
         };
         errdefer out.deinit(alloc);
         for (fb of _.fallback_names.items) {
-            try out.fallback_names.append(alloc, try alloc.dupe(u8, fb));
+            try out.fallback_names.append(alloc, try unsafe { alloc.dupe(u8, fb) });
         }
         return out;
     }
@@ -74,7 +74,7 @@ pub struct Dependency {
 
     pub static fn create(alloc: std.mem.Allocator, key: []const u8): !Dependency {
         return Dependency{
-            .key = try alloc.dupe(u8, key),
+            .key = try unsafe { alloc.dupe(u8, key) },
             .version = null,
             .name = null,
             .fallback_names = std.ArrayList([]u8).empty,
@@ -88,21 +88,21 @@ pub struct Dependency {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
+        unsafe { alloc.free(_.key); }
         if (v := _.version) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.version = null;
         }
         if (n := _.name) {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             _.name = null;
         }
         for (fb of _.fallback_names.items) {
-            alloc.free(fb);
+            unsafe { alloc.free(fb); }
         }
         _.fallback_names.deinit(alloc);
         if (f := _.feature) {
-            alloc.free(f);
+            unsafe { alloc.free(f); }
             _.feature = null;
         }
         if (*c := _.cfg) {
@@ -124,23 +124,23 @@ pub struct Dependency {
 
     pub fn setVersion(*_, alloc: std.mem.Allocator, v: []const u8): !void {
         if (old := _.version) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
         }
-        _.version = try alloc.dupe(u8, v);
+        _.version = try unsafe { alloc.dupe(u8, v) };
     }
 
     pub fn setName(*_, alloc: std.mem.Allocator, n: []const u8): !void {
         if (old := _.name) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
         }
-        _.name = try alloc.dupe(u8, n);
+        _.name = try unsafe { alloc.dupe(u8, n) };
     }
 
     pub fn setFeature(*_, alloc: std.mem.Allocator, f: []const u8): !void {
         if (old := _.feature) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
         }
-        _.feature = try alloc.dupe(u8, f);
+        _.feature = try unsafe { alloc.dupe(u8, f) };
     }
 }
 
@@ -166,13 +166,13 @@ pub struct MetadataError {
     pub static fn create(alloc: std.mem.Allocator, kind: MetadataErrorKind, detail: []const u8): !MetadataError {
         return MetadataError{
             .kind = kind,
-            .detail = try alloc.dupe(u8, detail),
+            .detail = try unsafe { alloc.dupe(u8, detail) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.detail.len > 0) {
-            alloc.free(_.detail);
+            unsafe { alloc.free(_.detail); }
             _.detail = "";
         }
     }
@@ -289,13 +289,13 @@ fn parseDepsTable(
 
 fn parseFallbackNames(alloc: std.mem.Allocator, out: *std.ArrayList([]u8), val: *TomlValue): !void {
     if (s := val.asStr()) {
-        try out.append(alloc, try alloc.dupe(u8, s));
+        try out.append(alloc, try unsafe { alloc.dupe(u8, s) });
         return;
     }
     if (val.isArray()) {
         for (item of val.array_items.items) {
             const s = item.asStr() orelse return error.FallbackNameNotString;
-            try out.append(alloc, try alloc.dupe(u8, s));
+            try out.append(alloc, try unsafe { alloc.dupe(u8, s) });
         }
         return;
     }
@@ -311,7 +311,7 @@ fn parseVersionOverrideTable(alloc: std.mem.Allocator, dep_key: []const u8, ver_
     let fallbacks = std.ArrayList([]u8).empty;
     errdefer {
         for (fb of fallbacks.items) {
-            alloc.free(fb);
+            unsafe { alloc.free(fb); }
         }
         fallbacks.deinit(alloc);
     }
@@ -339,10 +339,10 @@ fn parseVersionOverrideTable(alloc: std.mem.Allocator, dep_key: []const u8, ver_
     errdefer vo.deinit(alloc);
     vo.optional = optional_val;
     if (fs := feature_str) {
-        vo.feature = try alloc.dupe(u8, fs);
+        vo.feature = try unsafe { alloc.dupe(u8, fs) };
     }
     if (ns := name_str) {
-        vo.name = try alloc.dupe(u8, ns);
+        vo.name = try unsafe { alloc.dupe(u8, ns) };
     }
     vo.fallback_names = fallbacks;
     return vo;

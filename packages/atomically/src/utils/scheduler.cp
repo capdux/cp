@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub type JobCallback = fn(*anyopaque): void;
 
 pub struct QueuedJob {
@@ -22,7 +24,7 @@ pub struct Scheduler {
     pub fn deinit(*_) {
         let it = _.queues.iterator();
         while (entry := it.next()) {
-            _.allocator.free(entry.key_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
             entry.value_ptr.deinit(_.allocator);
         }
         _.queues.deinit();
@@ -33,9 +35,9 @@ pub struct Scheduler {
             try queue_ptr.append(_.allocator, QueuedJob{ callback: callback, ctx: ctx });
             return false;
         }
-        let list = std.ArrayList(QueuedJob).empty;
-        try list.append(_.allocator, QueuedJob{ callback: callback, ctx: ctx });
-        const key_copy = try _.allocator.dupe(u8, id);
+        let list = ManagedVec<QueuedJob>.init(_.allocator);
+        try list.push(QueuedJob{ callback: callback, ctx: ctx });
+        const key_copy = try unsafe { _.allocator.dupe(u8, id) };
         try _.queues.put(key_copy, list);
         callback(ctx);
         return true;
@@ -51,7 +53,7 @@ pub struct Scheduler {
             job.callback(job.ctx);
         } else {
             if (kv := _.queues.fetchRemove(id)) {
-                _.allocator.free(kv.key);
+                unsafe { _.allocator.free(kv.key); }
                 let val = kv.value;
                 val.deinit(_.allocator);
             }

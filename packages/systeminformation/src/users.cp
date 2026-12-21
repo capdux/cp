@@ -67,12 +67,12 @@ pub fn parseLinuxUtmpBytes(allocator: std.mem.Allocator, raw: []const u8): ![]Us
 pub fn users(allocator: std.mem.Allocator): ![]UserData {
     if (comptime builtin.os.tag == .linux) {
         const raw = readFileAlloc(allocator, "/run/utmp", 256 * 1024) catch blk: {
-            break :blk readFileAlloc(allocator, "/var/run/utmp", 256 * 1024) catch return allocator.alloc(UserData, 0);
+            break :blk readFileAlloc(allocator, "/var/run/utmp", 256 * 1024) catch return unsafe { allocator.alloc(UserData, 0) };
         };
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return parseLinuxUtmpBytes(allocator, raw);
     }
-    return allocator.alloc(UserData, 0);
+    return unsafe { allocator.alloc(UserData, 0) };
 }
 
 // ============================================================================

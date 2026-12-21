@@ -1,6 +1,8 @@
 // Git patch, raw, name-status, numstat, shortstat, and stat renderers (`blob/unified_diff/*`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ObjectId } from "gix-hash";
 import { EntryMode } from "gix-object";
 import { ObjectKind, ObjectFinder } from "gix-traverse";
@@ -83,24 +85,23 @@ pub fn formatChangeStatusCode(ch: *const EmittedChange, buf: *[8]u8): []const u8
 
 /// Renders `--name-status` lines for a slice of resolved changes.
 pub fn renderNameStatus(alloc: std.mem.Allocator, changes: []const EmittedChange): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let code_buf: [8]u8 = undefined;
 
     for (ch of changes) {
         const code = formatChangeStatusCode(&ch, &code_buf);
-        try out.appendSlice(alloc, code);
-        try out.append(alloc, '\t');
+        try out.appendSlice(code);
+        try out.appendByte('\t');
         if (ch.kind == EmittedChangeKind.Rewrite) {
             if (src := ch.source_location) {
-                try out.appendSlice(alloc, src);
-                try out.append(alloc, '\t');
+                try out.appendSlice(src);
+                try out.appendByte('\t');
             }
         }
-        try out.appendSlice(alloc, ch.location);
-        try out.append(alloc, '\n');
+        try out.appendSlice(ch.location);
+        try out.appendByte('\n');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Renders `--raw` format lines (`:<old_mode> <new_mode> <old_oid> <new_oid> <status>\t<path>`).
@@ -109,8 +110,7 @@ pub fn renderRawFormat(
     changes: []const EmittedChange,
     abbrev_len: usize,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let m1_buf: [6]u8 = undefined;
     let m2_buf: [6]u8 = undefined;
@@ -146,27 +146,27 @@ pub fn renderRawFormat(
             },
         }
 
-        try out.append(alloc, ':');
-        try out.appendSlice(alloc, old_mode_str);
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, new_mode_str);
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, formatAbbrevOid(old_id, abbrev_len, &h1_buf));
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, formatAbbrevOid(new_id, abbrev_len, &h2_buf));
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, formatChangeStatusCode(&ch, &code_buf));
-        try out.append(alloc, '\t');
+        try out.appendByte(':');
+        try out.appendSlice(old_mode_str);
+        try out.appendByte(' ');
+        try out.appendSlice(new_mode_str);
+        try out.appendByte(' ');
+        try out.appendSlice(formatAbbrevOid(old_id, abbrev_len, &h1_buf));
+        try out.appendByte(' ');
+        try out.appendSlice(formatAbbrevOid(new_id, abbrev_len, &h2_buf));
+        try out.appendByte(' ');
+        try out.appendSlice(formatChangeStatusCode(&ch, &code_buf));
+        try out.appendByte('\t');
         if (ch.kind == EmittedChangeKind.Rewrite) {
             if (src := ch.source_location) {
-                try out.appendSlice(alloc, src);
-                try out.append(alloc, '\t');
+                try out.appendSlice(src);
+                try out.appendByte('\t');
             }
         }
-        try out.appendSlice(alloc, ch.location);
-        try out.append(alloc, '\n');
+        try out.appendSlice(ch.location);
+        try out.appendByte('\n');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Per-file statistics entry used by `--numstat`, `--stat`, and `--shortstat`.
@@ -178,9 +178,9 @@ pub struct FileDiffStat {
     pub is_copy: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
         if (sp := _.source_path) {
-            alloc.free(sp);
+            unsafe { alloc.free(sp); }
         }
     }
 }
@@ -235,11 +235,11 @@ pub fn computeFileDiffStats(
             },
         }
         const st = try computeBlobLineStats(alloc, old_buf.items, new_buf.items, algorithm);
-        const dup_path = try alloc.dupe(u8, ch.location);
-        errdefer alloc.free(dup_path);
+        const dup_path = try unsafe { alloc.dupe(u8, ch.location) };
+        errdefer { unsafe { alloc.free(dup_path); } }
         let dup_src: ([]u8)? = null;
         if (sl := ch.source_location) {
-            dup_src = try alloc.dupe(u8, sl);
+            dup_src = try unsafe { alloc.dupe(u8, sl) };
         }
         try out.append(alloc, FileDiffStat {
             path: dup_path,
@@ -254,32 +254,30 @@ pub fn computeFileDiffStats(
 
 /// Renders `--numstat` lines (`<ins>\t<del>\t<path>` or `-\t-\t<path>` for binary).
 pub fn renderNumstat(alloc: std.mem.Allocator, file_stats: []const FileDiffStat): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let tmp: [64]u8 = undefined;
 
     for (fs of file_stats) {
         if (fs.stats.is_binary) {
-            try out.appendSlice(alloc, "-\t-\t");
+            try out.appendSlice("-\t-\t");
         } else {
             const line = std.fmt.bufPrint(&tmp, "{d}\t{d}\t", .{ fs.stats.insertions, fs.stats.removals }) catch "";
-            try out.appendSlice(alloc, line);
+            try out.appendSlice(line);
         }
         if (sp := fs.source_path) {
-            try out.appendSlice(alloc, sp);
-            try out.appendSlice(alloc, " => ");
+            try out.appendSlice(sp);
+            try out.appendSlice(" => ");
         }
-        try out.appendSlice(alloc, fs.path);
-        try out.append(alloc, '\n');
+        try out.appendSlice(fs.path);
+        try out.appendByte('\n');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Renders a `--shortstat` summary line (`N files changed, X insertions(+), Y deletions(-)`).
 pub fn renderShortstat(alloc: std.mem.Allocator, file_stats: []const FileDiffStat): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    if (file_stats.len == 0) return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    if (file_stats.len == 0) return out.toOwnedSlice();
 
     let total_ins: u64 = 0;
     let total_del: u64 = 0;
@@ -294,7 +292,7 @@ pub fn renderShortstat(alloc: std.mem.Allocator, file_stats: []const FileDiffSta
         " {d} file{s} changed",
         .{ file_stats.len, if (file_stats.len == 1) "" else "s" },
     ) catch "";
-    try out.appendSlice(alloc, files_str);
+    try out.appendSlice(files_str);
 
     if (total_ins > 0) {
         const ins_str = std.fmt.bufPrint(
@@ -302,7 +300,7 @@ pub fn renderShortstat(alloc: std.mem.Allocator, file_stats: []const FileDiffSta
             ", {d} insertion{s}(+)",
             .{ total_ins, if (total_ins == 1) "" else "s" },
         ) catch "";
-        try out.appendSlice(alloc, ins_str);
+        try out.appendSlice(ins_str);
     }
     if (total_del > 0) {
         const del_str = std.fmt.bufPrint(
@@ -310,10 +308,10 @@ pub fn renderShortstat(alloc: std.mem.Allocator, file_stats: []const FileDiffSta
             ", {d} deletion{s}(-)",
             .{ total_del, if (total_del == 1) "" else "s" },
         ) catch "";
-        try out.appendSlice(alloc, del_str);
+        try out.appendSlice(del_str);
     }
-    try out.append(alloc, '\n');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('\n');
+    return out.toOwnedSlice();
 }
 
 /// Renders a complete Git unified patch (`diff --git ...`) for a slice of resolved changes.
@@ -323,8 +321,7 @@ pub fn renderGitPatch(
     finder: ObjectFinder,
     opts: GitPatchOptions,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let old_buf = std.ArrayList(u8).empty;
     defer old_buf.deinit(alloc);
@@ -341,13 +338,13 @@ pub fn renderGitPatch(
         const a_rel = ch.source_location orelse ch.location;
         const b_rel = ch.location;
 
-        try out.appendSlice(alloc, "diff --git ");
-        try out.appendSlice(alloc, opts.src_prefix);
-        try out.appendSlice(alloc, a_rel);
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, opts.dst_prefix);
-        try out.appendSlice(alloc, b_rel);
-        try out.append(alloc, '\n');
+        try out.appendSlice("diff --git ");
+        try out.appendSlice(opts.src_prefix);
+        try out.appendSlice(a_rel);
+        try out.appendByte(' ');
+        try out.appendSlice(opts.dst_prefix);
+        try out.appendSlice(b_rel);
+        try out.appendByte('\n');
 
         old_buf.clearRetainingCapacity();
         new_buf.clearRetainingCapacity();
@@ -359,28 +356,28 @@ pub fn renderGitPatch(
 
         switch (ch.kind) {
             EmittedChangeKind.Addition => {
-                try out.appendSlice(alloc, "new file mode ");
-                try out.appendSlice(alloc, formatOctalMode(ch.entry_mode, &m2_buf));
-                try out.append(alloc, '\n');
+                try out.appendSlice("new file mode ");
+                try out.appendSlice(formatOctalMode(ch.entry_mode, &m2_buf));
+                try out.appendByte('\n');
                 new_id = ch.id;
                 try loadBlobBytes(alloc, finder, ch.id, &new_buf);
             },
             EmittedChangeKind.Deletion => {
-                try out.appendSlice(alloc, "deleted file mode ");
-                try out.appendSlice(alloc, formatOctalMode(ch.entry_mode, &m1_buf));
-                try out.append(alloc, '\n');
+                try out.appendSlice("deleted file mode ");
+                try out.appendSlice(formatOctalMode(ch.entry_mode, &m1_buf));
+                try out.appendByte('\n');
                 old_id = ch.id;
                 try loadBlobBytes(alloc, finder, ch.id, &old_buf);
             },
             EmittedChangeKind.Modification => {
                 if (sm := ch.source_entry_mode) {
                     if (sm.raw != ch.entry_mode.raw) {
-                        try out.appendSlice(alloc, "old mode ");
-                        try out.appendSlice(alloc, formatOctalMode(sm, &m1_buf));
-                        try out.append(alloc, '\n');
-                        try out.appendSlice(alloc, "new mode ");
-                        try out.appendSlice(alloc, formatOctalMode(ch.entry_mode, &m2_buf));
-                        try out.append(alloc, '\n');
+                        try out.appendSlice("old mode ");
+                        try out.appendSlice(formatOctalMode(sm, &m1_buf));
+                        try out.appendByte('\n');
+                        try out.appendSlice("new mode ");
+                        try out.appendSlice(formatOctalMode(ch.entry_mode, &m2_buf));
+                        try out.appendByte('\n');
                     } else {
                         show_mode_on_index = true;
                     }
@@ -397,30 +394,30 @@ pub fn renderGitPatch(
             EmittedChangeKind.Rewrite => {
                 const pct: u8 = if (s := ch.similarity) s.percentage() else 100;
                 const sline = std.fmt.bufPrint(&pct_buf, "similarity index {d}%\n", .{pct}) catch "";
-                try out.appendSlice(alloc, sline);
+                try out.appendSlice(sline);
                 if (ch.copy) {
-                    try out.appendSlice(alloc, "copy from ");
-                    try out.appendSlice(alloc, a_rel);
-                    try out.append(alloc, '\n');
-                    try out.appendSlice(alloc, "copy to ");
-                    try out.appendSlice(alloc, b_rel);
-                    try out.append(alloc, '\n');
+                    try out.appendSlice("copy from ");
+                    try out.appendSlice(a_rel);
+                    try out.appendByte('\n');
+                    try out.appendSlice("copy to ");
+                    try out.appendSlice(b_rel);
+                    try out.appendByte('\n');
                 } else {
-                    try out.appendSlice(alloc, "rename from ");
-                    try out.appendSlice(alloc, a_rel);
-                    try out.append(alloc, '\n');
-                    try out.appendSlice(alloc, "rename to ");
-                    try out.appendSlice(alloc, b_rel);
-                    try out.append(alloc, '\n');
+                    try out.appendSlice("rename from ");
+                    try out.appendSlice(a_rel);
+                    try out.appendByte('\n');
+                    try out.appendSlice("rename to ");
+                    try out.appendSlice(b_rel);
+                    try out.appendByte('\n');
                 }
                 if (sm := ch.source_entry_mode) {
                     if (sm.raw != ch.entry_mode.raw) {
-                        try out.appendSlice(alloc, "old mode ");
-                        try out.appendSlice(alloc, formatOctalMode(sm, &m1_buf));
-                        try out.append(alloc, '\n');
-                        try out.appendSlice(alloc, "new mode ");
-                        try out.appendSlice(alloc, formatOctalMode(ch.entry_mode, &m2_buf));
-                        try out.append(alloc, '\n');
+                        try out.appendSlice("old mode ");
+                        try out.appendSlice(formatOctalMode(sm, &m1_buf));
+                        try out.appendByte('\n');
+                        try out.appendSlice("new mode ");
+                        try out.appendSlice(formatOctalMode(ch.entry_mode, &m2_buf));
+                        try out.appendByte('\n');
                     }
                 }
                 if (sid := ch.source_id) {
@@ -433,43 +430,41 @@ pub fn renderGitPatch(
         }
 
         if (!old_id.eql(new_id)) {
-            try out.appendSlice(alloc, "index ");
-            try out.appendSlice(alloc, formatAbbrevOid(old_id, opts.abbrev_len, &h1_buf));
-            try out.appendSlice(alloc, "..");
-            try out.appendSlice(alloc, formatAbbrevOid(new_id, opts.abbrev_len, &h2_buf));
+            try out.appendSlice("index ");
+            try out.appendSlice(formatAbbrevOid(old_id, opts.abbrev_len, &h1_buf));
+            try out.appendSlice("..");
+            try out.appendSlice(formatAbbrevOid(new_id, opts.abbrev_len, &h2_buf));
             if (show_mode_on_index) {
-                try out.append(alloc, ' ');
-                try out.appendSlice(alloc, formatOctalMode(index_mode, &m2_buf));
+                try out.appendByte(' ');
+                try out.appendSlice(formatOctalMode(index_mode, &m2_buf));
             }
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
 
             if (isBinaryData(old_buf.items) || isBinaryData(new_buf.items)) {
                 if (opts.show_binary_notice) {
-                    try out.appendSlice(alloc, "Binary files ");
-                    try out.appendSlice(alloc, if (ch.kind == EmittedChangeKind.Addition) "/dev/null" else opts.src_prefix);
-                    if (ch.kind != EmittedChangeKind.Addition) try out.appendSlice(alloc, a_rel);
-                    try out.appendSlice(alloc, " and ");
-                    try out.appendSlice(alloc, if (ch.kind == EmittedChangeKind.Deletion) "/dev/null" else opts.dst_prefix);
-                    if (ch.kind != EmittedChangeKind.Deletion) try out.appendSlice(alloc, b_rel);
-                    try out.appendSlice(alloc, " differ\n");
+                    try out.appendSlice("Binary files ");
+                    try out.appendSlice(if (ch.kind == EmittedChangeKind.Addition) "/dev/null" else opts.src_prefix);
+                    if (ch.kind != EmittedChangeKind.Addition) try out.appendSlice(a_rel);
+                    try out.appendSlice(" and ");
+                    try out.appendSlice(if (ch.kind == EmittedChangeKind.Deletion) "/dev/null" else opts.dst_prefix);
+                    if (ch.kind != EmittedChangeKind.Deletion) try out.appendSlice(b_rel);
+                    try out.appendSlice(" differ\n");
                 }
             } else {
-                let old_hdr = std.ArrayList(u8).empty;
-                defer old_hdr.deinit(alloc);
-                let new_hdr = std.ArrayList(u8).empty;
-                defer new_hdr.deinit(alloc);
+                let old_hdr = OwnedBytes.init(alloc);
+                let new_hdr = OwnedBytes.init(alloc);
 
                 if (ch.kind == EmittedChangeKind.Addition) {
-                    try old_hdr.appendSlice(alloc, "/dev/null");
+                    try old_hdr.appendSlice("/dev/null");
                 } else {
-                    try old_hdr.appendSlice(alloc, opts.src_prefix);
-                    try old_hdr.appendSlice(alloc, a_rel);
+                    try old_hdr.appendSlice(opts.src_prefix);
+                    try old_hdr.appendSlice(a_rel);
                 }
                 if (ch.kind == EmittedChangeKind.Deletion) {
-                    try new_hdr.appendSlice(alloc, "/dev/null");
+                    try new_hdr.appendSlice("/dev/null");
                 } else {
-                    try new_hdr.appendSlice(alloc, opts.dst_prefix);
-                    try new_hdr.appendSlice(alloc, b_rel);
+                    try new_hdr.appendSlice(opts.dst_prefix);
+                    try new_hdr.appendSlice(b_rel);
                 }
 
                 let uopts = UnifiedDiffOptions.defaultValue();
@@ -481,11 +476,11 @@ pub fn renderGitPatch(
                 uopts.new_path = new_hdr.items;
 
                 const body = try renderUnifiedDiffDetailed(alloc, old_buf.items, new_buf.items, uopts);
-                defer alloc.free(body);
-                try out.appendSlice(alloc, body);
+                defer { unsafe { alloc.free(body); } }
+                try out.appendSlice(body);
             }
         }
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

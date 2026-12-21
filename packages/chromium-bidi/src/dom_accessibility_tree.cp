@@ -58,7 +58,7 @@ pub struct DomNodeProperties {
         try out.appendSlice(alloc, "{\"type\":\"node\",\"sharedId\":");
         try appendJsonQuoted(alloc, &out, _.sharedId);
         const head = try std.fmt.allocPrint(alloc, ",\"value\":{{\"nodeType\":{d},\"childNodeCount\":{d}", .{ _.nodeType, _.childNodeCount });
-        defer alloc.free(head);
+        defer { unsafe { alloc.free(head); } }
         try out.appendSlice(alloc, head);
 
         if (_.localName.len > 0) {

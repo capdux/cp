@@ -3,6 +3,8 @@
 // Ported from `minijinja@3.1.0/src/utils.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { isSpace, isAlpha, isDigit, isAlnum, isHexDigit, toLowerByte, toUpperByte } from "cap:ascii";
 import { decodeCodepoint, encodeCodepoint, isValidUtf8 } from "cap:utf8";
@@ -281,10 +283,9 @@ pub fn writeHtmlEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u
 
 /// Allocates and returns an HTML-escaped copy of `s` using MiniJinja's escaping rules.
 pub fn escapeHtmlAlloc(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     writeHtmlEscaped(alloc, *buf, s)?;
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 /// Checks if `s` contains any character requiring MiniJinja HTML escaping.
@@ -377,21 +378,20 @@ pub fn writeUrlEncoded(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8
 
 /// Allocates and returns a URL-encoded copy of `s`.
 pub fn urlEncodeAlloc(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     writeUrlEncoded(alloc, *buf, s)?;
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 /// Unescapes a Jinja2 string literal body (without surrounding quotes).
 /// Supports `\n`, `\r`, `\t`, `\\`, `\'`, `\"`, `\0`, `\b`, `\f`, `\v`, `\xNN`, `\uNNNN`, `\UNNNNNNNN`.
 pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): Result([]u8) {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < raw.len) {
         if (raw[i] != '\\') {
-            out.append(alloc, raw[i]) catch {
-                out.deinit(alloc);
+            out.appendByte(raw[i]) catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             i += 1;
@@ -399,60 +399,60 @@ pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): Result([]u8) {
         }
         i += 1;
         if (i >= raw.len) {
-            out.deinit(alloc);
+            out.deinit();
             return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "trailing backslash in string literal") };
         }
         const esc = raw[i];
         i += 1;
         switch (esc) {
-            'n' => out.append(alloc, '\n') catch {
-                out.deinit(alloc);
+            'n' => out.appendByte('\n') catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            'r' => out.append(alloc, '\r') catch {
-                out.deinit(alloc);
+            'r' => out.appendByte('\r') catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            't' => out.append(alloc, '\t') catch {
-                out.deinit(alloc);
+            't' => out.appendByte('\t') catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            '\\' => out.append(alloc, '\\') catch {
-                out.deinit(alloc);
+            '\\' => out.appendByte('\\') catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            '\'' => out.append(alloc, '\'') catch {
-                out.deinit(alloc);
+            '\'' => out.appendByte('\'') catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            '"' => out.append(alloc, '"') catch {
-                out.deinit(alloc);
+            '"' => out.appendByte('"') catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            '0' => out.append(alloc, 0) catch {
-                out.deinit(alloc);
+            '0' => out.appendByte(0) catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            'b' => out.append(alloc, 0x08) catch {
-                out.deinit(alloc);
+            'b' => out.appendByte(0x08) catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            'f' => out.append(alloc, 0x0C) catch {
-                out.deinit(alloc);
+            'f' => out.appendByte(0x0C) catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
-            'v' => out.append(alloc, 0x0B) catch {
-                out.deinit(alloc);
+            'v' => out.appendByte(0x0B) catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             },
             'x' => {
                 if (i + 2 > raw.len) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "short \\x escape") };
                 }
                 const cp_opt = parseHexDigits(raw[i .. i + 2]);
                 if (cp_opt == null) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "invalid \\x hex escape") };
                 }
                 const cp = cp_opt.?;
@@ -460,22 +460,22 @@ pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): Result([]u8) {
                 let enc_buf: [4]u8 = [0, 0, 0, 0];
                 const enc_len = encodeCodepoint(cp, enc_buf[0..4]);
                 if (enc_len == 0) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "invalid unicode codepoint") };
                 }
-                out.appendSlice(alloc, enc_buf[0..enc_len]) catch {
-                    out.deinit(alloc);
+                out.appendSlice(enc_buf[0..enc_len]) catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             },
             'u' => {
                 if (i + 4 > raw.len) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "short \\u escape") };
                 }
                 const cp_opt = parseHexDigits(raw[i .. i + 4]);
                 if (cp_opt == null) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "invalid \\u hex escape") };
                 }
                 const cp = cp_opt.?;
@@ -483,22 +483,22 @@ pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): Result([]u8) {
                 let enc_buf: [4]u8 = [0, 0, 0, 0];
                 const enc_len = encodeCodepoint(cp, enc_buf[0..4]);
                 if (enc_len == 0) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "invalid unicode codepoint") };
                 }
-                out.appendSlice(alloc, enc_buf[0..enc_len]) catch {
-                    out.deinit(alloc);
+                out.appendSlice(enc_buf[0..enc_len]) catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             },
             'U' => {
                 if (i + 8 > raw.len) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "short \\U escape") };
                 }
                 const cp_opt = parseHexDigits(raw[i .. i + 8]);
                 if (cp_opt == null) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "invalid \\U hex escape") };
                 }
                 const cp = cp_opt.?;
@@ -506,29 +506,29 @@ pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): Result([]u8) {
                 let enc_buf: [4]u8 = [0, 0, 0, 0];
                 const enc_len = encodeCodepoint(cp, enc_buf[0..4]);
                 if (enc_len == 0) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.BadEscape, "invalid unicode codepoint") };
                 }
-                out.appendSlice(alloc, enc_buf[0..enc_len]) catch {
-                    out.deinit(alloc);
+                out.appendSlice(enc_buf[0..enc_len]) catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             },
             else => {
                 // Jinja2/Python preserves unknown escape sequences verbatim
-                out.append(alloc, '\\') catch {
-                    out.deinit(alloc);
+                out.appendByte('\\') catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
-                out.append(alloc, esc) catch {
-                    out.deinit(alloc);
+                out.appendByte(esc) catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             },
         }
     }
-    const slice = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const slice = out.toOwnedSlice() catch {
+        out.deinit();
         return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result([]u8){ .Ok = slice };
@@ -666,22 +666,20 @@ pub fn sliceUtf8Chars(
     step_opt: i64?,
 ): ([]u8)! {
     // Collect byte offsets of each UTF-8 character
-    let offsets: std.ArrayListUnmanaged(usize) = .empty;
-    defer offsets.deinit(alloc);
+    let offsets = ManagedVec<usize>.init(alloc);
 
     let i: usize = 0;
     while (i < s.len) {
-        offsets.append(alloc, i)?;
+        offsets.push(i)?;
         const decoded = decodeCodepoint(s, i);
         const step = if (decoded.len > 0) usize(decoded.len) else 1;
         i += step;
     }
     const char_len: i64 = offsets.items.len as i64;
     const step: i64 = step_opt ?? 1;
-    if (step == 0) return alloc.dupe(u8, "");
+    if (step == 0) return unsafe { alloc.dupe(u8, "") };
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (step > 0) {
         let st: i64 = start_opt ?? 0;
@@ -695,7 +693,7 @@ pub fn sliceUtf8Chars(
             const ci = usize(idx);
             const b_start = offsets.items[ci];
             const b_end = if (ci + 1 < offsets.items.len) offsets.items[ci + 1] else s.len;
-            out.appendSlice(alloc, s[b_start..b_end])?;
+            out.appendSlice(s[b_start..b_end])?;
         }
     } else {
         let st: i64 = start_opt ?? (char_len - 1);
@@ -709,10 +707,10 @@ pub fn sliceUtf8Chars(
             const ci = usize(idx);
             const b_start = offsets.items[ci];
             const b_end = if (ci + 1 < offsets.items.len) offsets.items[ci + 1] else s.len;
-            out.appendSlice(alloc, s[b_start..b_end])?;
+            out.appendSlice(s[b_start..b_end])?;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Validates that `s` is valid UTF-8 using `cap:utf8`.
@@ -722,16 +720,15 @@ pub fn checkValidUtf8(s: []const u8): bool {
 
 /// Wraps `cap:html`'s `escapeHtml` for callers wanting standard 5-entity HTML escaping.
 pub fn escapeHtmlStd(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let tmp: [4096]u8 = undefined;
     if (s.len < 512) {
         const n = capEscapeHtml(s, tmp[0..]) catch 0;
         if (n > 0) {
-            out.appendSlice(alloc, tmp[0..n])?;
-            return out.toOwnedSlice(alloc);
+            out.appendSlice(tmp[0..n])?;
+            return out.toOwnedSlice();
         }
     }
     writeHtmlEscaped(alloc, *out, s)?;
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

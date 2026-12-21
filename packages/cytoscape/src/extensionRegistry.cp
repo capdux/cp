@@ -19,8 +19,8 @@ pub struct ExtensionEntry {
     pub handlerPtr: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.version);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.version); }
     }
 }
 
@@ -45,16 +45,16 @@ pub struct ExtensionRegistry {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (_.entries.items[i].extType == extType && eqlIgnoreCase(_.entries.items[i].name, name)) {
-                allocator.free(_.entries.items[i].version);
-                _.entries.items[i].version = try allocator.dupe(u8, version);
+                unsafe { allocator.free(_.entries.items[i].version); }
+                _.entries.items[i].version = try unsafe { allocator.dupe(u8, version) };
                 _.entries.items[i].handlerPtr = handlerPtr;
                 return;
             }
             i += 1;
         }
-        const nCopy = try allocator.dupe(u8, name);
-        errdefer allocator.free(nCopy);
-        const vCopy = try allocator.dupe(u8, version);
+        const nCopy = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(nCopy); } }
+        const vCopy = try unsafe { allocator.dupe(u8, version) };
         try _.entries.append(allocator, ExtensionEntry{
             extType: extType,
             name: nCopy,

@@ -1,6 +1,8 @@
 // packages/mockito/src/matcher.cp
 // Request path, query, header, and body matchers (Exact, Binary, Regex, Json, PartialJson, UrlEncoded, AnyOf, AllOf, Any, Missing).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Request } from "./request.cp";
 
 /// Represents a binary payload to match a request body against.
@@ -10,7 +12,7 @@ pub struct BinaryBody {
     alloc: std.mem.Allocator,
 
     pub static fn fromBytes(alloc: std.mem.Allocator, bytes: []const u8): !BinaryBody {
-        const dup = alloc.dupe(u8, bytes)?;
+        const dup = unsafe { alloc.dupe(u8, bytes) }?;
         return BinaryBody{ .content = dup, .alloc = alloc };
     }
 
@@ -20,8 +22,7 @@ pub struct BinaryBody {
         const io = io_impl.io();
         const f = std.Io.Dir.cwd().openFile(io, file_path, .{}) catch return error.FileNotFound;
         defer f.close(io);
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let buf: [4096]u8 = undefined;
         let reader = f.reader(io, &buf);
         while (true) {
@@ -29,28 +30,28 @@ pub struct BinaryBody {
                 if (e == error.EndOfStream) break;
                 const rem = reader.interface.buffered();
                 if (rem.len > 0) {
-                    out.appendSlice(alloc, rem)?;
+                    out.appendSlice(rem)?;
                     reader.interface.toss(rem.len);
                 }
                 break;
             };
-            out.appendSlice(alloc, slice)?;
+            out.appendSlice(slice)?;
         }
-        const owned = out.toOwnedSlice(alloc)?;
-        errdefer alloc.free(owned);
-        const pdup = alloc.dupe(u8, file_path)?;
+        const owned = out.toOwnedSlice()?;
+        errdefer { unsafe { alloc.free(owned); } }
+        const pdup = unsafe { alloc.dupe(u8, file_path) }?;
         return BinaryBody{ .path = pdup, .content = owned, .alloc = alloc };
     }
 
     pub fn deinit(*_) {
-        if (p := _.path) _.alloc.free(p);
-        _.alloc.free(_.content);
+        if (p := _.path) unsafe { _.alloc.free(p); }
+        unsafe { _.alloc.free(_.content); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !BinaryBody {
-        const c = alloc.dupe(u8, _.content)?;
-        errdefer alloc.free(c);
-        const p: ([]u8)? = if (pp := _.path) alloc.dupe(u8, pp)? else null;
+        const c = unsafe { alloc.dupe(u8, _.content) }?;
+        errdefer { unsafe { alloc.free(c); } }
+        const p: ([]u8)? = if (pp := _.path) unsafe { alloc.dupe(u8, pp) }? else null;
         return BinaryBody{ .path = p, .content = c, .alloc = alloc };
     }
 
@@ -64,29 +65,28 @@ pub struct BinaryBody {
 
 /// Percent-decode an `application/x-www-form-urlencoded` component (`+` -> space, `%XX` -> byte).
 pub fn urlDecodeComponent(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '+') {
-            out.append(alloc, ' ')?;
+            out.appendByte(' ')?;
             i += 1;
         } else if (input[i] == '%' and i + 2 < input.len) {
             const hi = hexVal(input[i + 1]);
             const lo = hexVal(input[i + 2]);
             if (hi != null and lo != null) {
-                out.append(alloc, (hi.? << 4) | lo.?)?;
+                out.appendByte((hi.? << 4) | lo.?)?;
                 i += 3;
             } else {
-                out.append(alloc, input[i])?;
+                out.appendByte(input[i])?;
                 i += 1;
             }
         } else {
-            out.append(alloc, input[i])?;
+            out.appendByte(input[i])?;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn hexVal(c: u8): u8? {
@@ -329,25 +329,25 @@ pub const Matcher = union(enum) {
     missing,
 
     pub static fn fromExact(alloc: std.mem.Allocator, value: []const u8): !Matcher {
-        return .{ .exact = alloc.dupe(u8, value)? };
+        return .{ .exact = unsafe { alloc.dupe(u8, value) }? };
     }
 
     pub static fn fromRegex(alloc: std.mem.Allocator, pattern: []const u8): !Matcher {
-        return .{ .regex = alloc.dupe(u8, pattern)? };
+        return .{ .regex = unsafe { alloc.dupe(u8, pattern) }? };
     }
 
     pub static fn fromJsonString(alloc: std.mem.Allocator, json_str: []const u8): !Matcher {
-        return .{ .json_string = alloc.dupe(u8, json_str)? };
+        return .{ .json_string = unsafe { alloc.dupe(u8, json_str) }? };
     }
 
     pub static fn fromPartialJsonString(alloc: std.mem.Allocator, json_str: []const u8): !Matcher {
-        return .{ .partial_json_string = alloc.dupe(u8, json_str)? };
+        return .{ .partial_json_string = unsafe { alloc.dupe(u8, json_str) }? };
     }
 
     pub static fn fromUrlEncoded(alloc: std.mem.Allocator, field: []const u8, value: []const u8): !Matcher {
-        const f = alloc.dupe(u8, field)?;
-        errdefer alloc.free(f);
-        const v = alloc.dupe(u8, value)?;
+        const f = unsafe { alloc.dupe(u8, field) }?;
+        errdefer { unsafe { alloc.free(f); } }
+        const v = unsafe { alloc.dupe(u8, value) }?;
         return .{ .url_encoded = UrlEncodedPair{ .field = f, .value = v } };
     }
 
@@ -356,7 +356,7 @@ pub const Matcher = union(enum) {
     }
 
     pub static fn fromAnyOf(alloc: std.mem.Allocator, items: []const Matcher): !Matcher {
-        let cloned = alloc.alloc(Matcher, items.len)?;
+        let cloned = unsafe { alloc.alloc(Matcher, items.len) }?;
         let idx: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -364,7 +364,7 @@ pub const Matcher = union(enum) {
                 cloned[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(cloned);
+            unsafe { alloc.free(cloned); }
         }
         while (idx < items.len) {
             cloned[idx] = items[idx].clone(alloc)?;
@@ -374,7 +374,7 @@ pub const Matcher = union(enum) {
     }
 
     pub static fn fromAllOf(alloc: std.mem.Allocator, items: []const Matcher): !Matcher {
-        let cloned = alloc.alloc(Matcher, items.len)?;
+        let cloned = unsafe { alloc.alloc(Matcher, items.len) }?;
         let idx: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -382,7 +382,7 @@ pub const Matcher = union(enum) {
                 cloned[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(cloned);
+            unsafe { alloc.free(cloned); }
         }
         while (idx < items.len) {
             cloned[idx] = items[idx].clone(alloc)?;
@@ -393,22 +393,22 @@ pub const Matcher = union(enum) {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .exact => |s| alloc.free(s),
+            .exact => |s| unsafe { alloc.free(s) },
             .binary => |*b| b.deinit(),
-            .regex => |s| alloc.free(s),
-            .json_string => |s| alloc.free(s),
-            .partial_json_string => |s| alloc.free(s),
+            .regex => |s| unsafe { alloc.free(s) },
+            .json_string => |s| unsafe { alloc.free(s) },
+            .partial_json_string => |s| unsafe { alloc.free(s) },
             .url_encoded => |p| {
-                alloc.free(p.field);
-                alloc.free(p.value);
+                unsafe { alloc.free(p.field); }
+                unsafe { alloc.free(p.value); }
             },
             .any_of => |list| {
                 for (*m of list) m.deinit(alloc);
-                alloc.free(list);
+                unsafe { alloc.free(list); }
             },
             .all_of => |list| {
                 for (*m of list) m.deinit(alloc);
-                alloc.free(list);
+                unsafe { alloc.free(list); }
             },
             .any, .missing => {},
         }
@@ -492,9 +492,9 @@ pub const Matcher = union(enum) {
                     const raw_k = if (e := eq) part[0..e] else part;
                     const raw_v = if (e := eq) part[e + 1 ..] else "";
                     const dk = urlDecodeComponent(alloc, raw_k) catch continue;
-                    defer alloc.free(dk);
+                    defer { unsafe { alloc.free(dk); } }
                     const dv = urlDecodeComponent(alloc, raw_v) catch continue;
-                    defer alloc.free(dv);
+                    defer { unsafe { alloc.free(dv); } }
                     if (std.mem.eql(u8, dk, pair.field) and std.mem.eql(u8, dv, pair.value)) {
                         return true;
                     }
@@ -520,16 +520,16 @@ pub const Matcher = union(enum) {
 
     pub fn format(alloc: std.mem.Allocator): ![]u8 {
         return switch (_) {
-            .exact => |v| alloc.dupe(u8, v),
-            .binary => alloc.dupe(u8, "(binary)"),
+            .exact => |v| unsafe { alloc.dupe(u8, v) },
+            .binary => unsafe { alloc.dupe(u8, "(binary)") },
             .regex => |v| std.fmt.allocPrint(alloc, "{s} (regex)", .{v}),
             .json_string => |v| std.fmt.allocPrint(alloc, "{s} (json)", .{v}),
             .partial_json_string => |v| std.fmt.allocPrint(alloc, "{s} (partial json)", .{v}),
             .url_encoded => |p| std.fmt.allocPrint(alloc, "{s}={s} (urlencoded)", .{ p.field, p.value }),
-            .any => alloc.dupe(u8, "(any)"),
-            .missing => alloc.dupe(u8, "(missing)"),
-            .any_of => alloc.dupe(u8, "(any of)"),
-            .all_of => alloc.dupe(u8, "(all of)"),
+            .any => unsafe { alloc.dupe(u8, "(any)") },
+            .missing => unsafe { alloc.dupe(u8, "(missing)") },
+            .any_of => unsafe { alloc.dupe(u8, "(any of)") },
+            .all_of => unsafe { alloc.dupe(u8, "(all of)") },
         };
     }
 };
@@ -578,14 +578,14 @@ pub const PathAndQueryMatcher = union(enum) {
         return switch (_) {
             .unified => |m| {
                 const ms = m.format(alloc)?;
-                defer alloc.free(ms);
+                defer { unsafe { alloc.free(ms); } }
                 return std.fmt.allocPrint(alloc, "{s}\r\n", .{ms});
             },
             .split => |s| {
                 const ps = s.path.format(alloc)?;
-                defer alloc.free(ps);
+                defer { unsafe { alloc.free(ps); } }
                 const qs = s.query.format(alloc)?;
-                defer alloc.free(qs);
+                defer { unsafe { alloc.free(qs); } }
                 return std.fmt.allocPrint(alloc, "{s}?{s}\r\n", .{ ps, qs });
             },
         };

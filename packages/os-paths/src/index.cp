@@ -1,5 +1,7 @@
 // Source: npm/os-paths@7.4.0 (https://github.com/rivy/js.os-paths, MIT) | Upstream LOC: 121 -> CP LOC: 128 (105.8%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 
 pub enum Platform { posix, windows }
@@ -35,18 +37,17 @@ pub struct OsPaths {
     fn sep(): u8 { return if (_.platform == .windows) '\\' else '/'; }
 
     pub fn normalizePath(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-        if (raw.len == 0) return alloc.dupe(u8, "");
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        if (raw.len == 0) return unsafe { alloc.dupe(u8, "") };
+        let out = OwnedBytes.init(alloc);
         const s = _.sep();
         let prev_sep = false;
         for (c in raw) {
             const ch: u8 = if (c == '/' || c == '\\') s else c;
             if (ch == s) {
-                if (!prev_sep) try out.append(alloc, ch);
+                if (!prev_sep) try out.appendByte(ch);
                 prev_sep = true;
             } else {
-                try out.append(alloc, ch);
+                try out.appendByte(ch);
                 prev_sep = false;
             }
         }
@@ -54,18 +55,17 @@ pub struct OsPaths {
             if (_.platform == .windows && out.items.len == 3 && out.items[1] == ':') break;
             * = out.pop();
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     fn joinSegments(alloc: std.mem.Allocator, base: []const u8, segs: []const []const u8): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        defer buf.deinit(alloc);
-        try buf.appendSlice(alloc, base);
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice(base);
         const s = _.sep();
         for (seg in segs) {
             if (seg.len == 0) continue;
-            if (buf.items.len > 0 && buf.items[buf.items.len - 1] != s) try buf.append(alloc, s);
-            try buf.appendSlice(alloc, seg);
+            if (buf.items.len > 0 && buf.items[buf.items.len - 1] != s) try buf.appendByte(s);
+            try buf.appendSlice(seg);
         }
         return _.normalizePath(alloc, buf.items);
     }
@@ -87,7 +87,7 @@ pub struct OsPaths {
         const hpath = _.getEnv("HOMEPATH");
         if (drive != null || hpath != null) {
             const joined = try std.mem.concat(alloc, u8, &.{ drive ?? "", hpath ?? "" });
-            defer alloc.free(joined);
+            defer { unsafe { alloc.free(joined); } }
             if (joined.len > 0) return try _.normalizePath(alloc, joined);
         }
         return null;
@@ -99,7 +99,7 @@ pub struct OsPaths {
             if (p := cand) {
                 if (p.len > 0) return _.normalizePath(alloc, p);
             }
-            return alloc.dupe(u8, "/tmp");
+            return unsafe { alloc.dupe(u8, "/tmp") };
         }
         if (p := _.tmpdir_override) {
             if (p.len > 0) return _.normalizePath(alloc, p);
@@ -108,14 +108,14 @@ pub struct OsPaths {
         if (p := _.getEnv("TMP")) return _.normalizePath(alloc, p);
         if (p := _.getEnv("LOCALAPPDATA")) return _.joinSegments(alloc, p, &.{"Temp"});
         if (h := try _.home(alloc)) {
-            defer alloc.free(h);
+            defer { unsafe { alloc.free(h); } }
             return _.joinSegments(alloc, h, &.{ "AppData", "Local", "Temp" });
         }
         if (p := _.getEnv("ALLUSERSPROFILE")) return _.joinSegments(alloc, p, &.{"Temp"});
         if (p := _.getEnv("SystemRoot")) return _.joinSegments(alloc, p, &.{"Temp"});
         if (p := _.getEnv("windir")) return _.joinSegments(alloc, p, &.{"Temp"});
         if (p := _.getEnv("SystemDrive")) return _.joinSegments(alloc, p, &.{ "\\", "Temp" });
-        return alloc.dupe(u8, "C:\\Temp");
+        return unsafe { alloc.dupe(u8, "C:\\Temp") };
     }
 }
 

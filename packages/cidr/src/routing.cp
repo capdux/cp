@@ -89,11 +89,11 @@ fn v6CidrLessThan(_: void, a: Ipv6Cidr, b: Ipv6Cidr) -> bool {
 /// into the minimal canonical sorted cover.
 pub fn aggregateIpv4Cidrs(alloc: std.mem.Allocator, cidrs: []const Ipv4Cidr) -> CidrError![]Ipv4Cidr {
     if (cidrs.len == 0) {
-        return alloc.alloc(Ipv4Cidr, 0) catch return CidrError.OutOfMemory;
+        return unsafe { alloc.alloc(Ipv4Cidr, 0) } catch return CidrError.OutOfMemory;
     }
 
-    let sorted = alloc.dupe(Ipv4Cidr, cidrs) catch return CidrError.OutOfMemory;
-    defer alloc.free(sorted);
+    let sorted = unsafe { alloc.dupe(Ipv4Cidr, cidrs) } catch return CidrError.OutOfMemory;
+    defer { unsafe { alloc.free(sorted); } }
     std.mem.sort(Ipv4Cidr, sorted, {}, v4CidrLessThan);
 
     let stack: std.ArrayListUnmanaged(Ipv4Cidr) = .empty;
@@ -119,11 +119,11 @@ pub fn aggregateIpv4Cidrs(alloc: std.mem.Allocator, cidrs: []const Ipv4Cidr) -> 
 /// into the minimal canonical sorted cover.
 pub fn aggregateIpv6Cidrs(alloc: std.mem.Allocator, cidrs: []const Ipv6Cidr) -> CidrError![]Ipv6Cidr {
     if (cidrs.len == 0) {
-        return alloc.alloc(Ipv6Cidr, 0) catch return CidrError.OutOfMemory;
+        return unsafe { alloc.alloc(Ipv6Cidr, 0) } catch return CidrError.OutOfMemory;
     }
 
-    let sorted = alloc.dupe(Ipv6Cidr, cidrs) catch return CidrError.OutOfMemory;
-    defer alloc.free(sorted);
+    let sorted = unsafe { alloc.dupe(Ipv6Cidr, cidrs) } catch return CidrError.OutOfMemory;
+    defer { unsafe { alloc.free(sorted); } }
     std.mem.sort(Ipv6Cidr, sorted, {}, v6CidrLessThan);
 
     let stack: std.ArrayListUnmanaged(Ipv6Cidr) = .empty;

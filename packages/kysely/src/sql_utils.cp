@@ -21,6 +21,8 @@ import {
 import { Dialect } from "./dialects.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Random String & Deterministic Token Generator (dist/util/random-string.js)
 // ============================================================================
@@ -40,7 +42,7 @@ fn nextPrngU64(): u64 {
 
 /// Generates a pseudo-random alphanumeric string of `length` characters (matching Kysely's `randomString`).
 pub fn randomString(allocator: std.mem.Allocator, length: usize): string! {
-    let buf = try allocator.alloc(u8, length);
+    let buf = try unsafe { allocator.alloc(u8, length) };
     let i: usize = 0;
     while (i < length) : (i += 1) {
         const idx: usize = usize(nextPrngU64() % u64(RANDOM_CHARS.len));
@@ -111,7 +113,7 @@ pub struct LogOnceTracker {
         while (i < _.seen.items.len) : (i += 1) {
             if (strEq(_.seen.items[i], message)) return false;
         }
-        try _.seen.append(_.allocator, try _.allocator.dupe(u8, message));
+        try _.seen.append(_.allocator, try unsafe { _.allocator.dupe(u8, message) });
         return true;
     }
 
@@ -143,7 +145,7 @@ pub fn pickRowFields(allocator: std.mem.Allocator, row: SqlRow, keys: []const st
         }
         if (matched) {
             try out.append(allocator, SqlField{
-                key: try allocator.dupe(u8, row.fields[i].key),
+                key: try unsafe { allocator.dupe(u8, row.fields[i].key) },
                 value: try row.fields[i].value.clone(allocator),
             });
         }
@@ -166,7 +168,7 @@ pub fn omitRowFields(allocator: std.mem.Allocator, row: SqlRow, keys: []const st
         }
         if (!excluded) {
             try out.append(allocator, SqlField{
-                key: try allocator.dupe(u8, row.fields[i].key),
+                key: try unsafe { allocator.dupe(u8, row.fields[i].key) },
                 value: try row.fields[i].value.clone(allocator),
             });
         }
@@ -181,7 +183,7 @@ pub fn mergeRows(allocator: std.mem.Allocator, base: SqlRow, overlay: SqlRow): S
     while (i < base.fields.len) : (i += 1) {
         if (!overlay.has(base.fields[i].key)) {
             try out.append(allocator, SqlField{
-                key: try allocator.dupe(u8, base.fields[i].key),
+                key: try unsafe { allocator.dupe(u8, base.fields[i].key) },
                 value: try base.fields[i].value.clone(allocator),
             });
         }
@@ -189,7 +191,7 @@ pub fn mergeRows(allocator: std.mem.Allocator, base: SqlRow, overlay: SqlRow): S
     let j: usize = 0;
     while (j < overlay.fields.len) : (j += 1) {
         try out.append(allocator, SqlField{
-            key: try allocator.dupe(u8, overlay.fields[j].key),
+            key: try unsafe { allocator.dupe(u8, overlay.fields[j].key) },
             value: try overlay.fields[j].value.clone(allocator),
         });
     }
@@ -209,17 +211,17 @@ pub fn rowsEqual(a: SqlRow, b: SqlRow): bool {
 
 /// Extracts all field names from a `SqlRow`.
 pub fn rowKeys(allocator: std.mem.Allocator, row: SqlRow): ([]const string)! {
-    let out = try allocator.alloc(string, row.fields.len);
+    let out = try unsafe { allocator.alloc(string, row.fields.len) };
     let i: usize = 0;
     while (i < row.fields.len) : (i += 1) {
-        out[i] = try allocator.dupe(u8, row.fields[i].key);
+        out[i] = try unsafe { allocator.dupe(u8, row.fields[i].key) };
     }
     return out;
 }
 
 /// Extracts all field values from a `SqlRow`.
 pub fn rowValues(allocator: std.mem.Allocator, row: SqlRow): ([]const SqlValue)! {
-    let out = try allocator.alloc(SqlValue, row.fields.len);
+    let out = try unsafe { allocator.alloc(SqlValue, row.fields.len) };
     let i: usize = 0;
     while (i < row.fields.len) : (i += 1) {
         out[i] = try row.fields[i].value.clone(allocator);
@@ -340,7 +342,7 @@ pub fn formatSqlPretty(
     sql_text: string,
     opts: SqlFormatOptions,
 ): string! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(allocator);
     let in_quote = false;
     let paren_depth: usize = 0;
     let i: usize = 0;
@@ -349,7 +351,7 @@ pub fn formatSqlPretty(
         const ch = sql_text[i];
         if (ch == '\'') {
             in_quote = !in_quote;
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
             continue;
         }
         if (!in_quote) {
@@ -371,22 +373,22 @@ pub fn formatSqlPretty(
                         out.items.len -= 1;
                     }
                     if (out.items.len > 0) {
-                        try out.append(allocator, '\n');
+                        try out.appendByte('\n');
                     }
                     let k: usize = 0;
                     while (k < matched_len) : (k += 1) {
                         const c_ch = sql_text[i + k];
-                        try out.append(allocator, if (opts.uppercase_keywords) toUpperByte(c_ch) else c_ch);
+                        try out.appendByte(if (opts.uppercase_keywords) toUpperByte(c_ch) else c_ch);
                     }
                     i += matched_len - 1;
                     continue;
                 }
             }
         }
-        try out.append(allocator, ch);
+        try out.appendByte(ch);
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -396,7 +398,7 @@ pub fn formatSqlPretty(
 /// Normalizes a compiled SQL string into a canonical fingerprint by collapsing whitespace
 /// and replacing `$N` / `@N` placeholders with `?`.
 pub fn normalizeQueryFingerprint(allocator: std.mem.Allocator, sql_text: string): string! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(allocator);
     let in_single = false;
     let prev_space = false;
     let i: usize = 0;
@@ -405,7 +407,7 @@ pub fn normalizeQueryFingerprint(allocator: std.mem.Allocator, sql_text: string)
         const ch = sql_text[i];
         if (ch == '\'') {
             if (!in_single) {
-                try out.append(allocator, '?');
+                try out.appendByte('?');
             }
             in_single = !in_single;
             prev_space = false;
@@ -415,7 +417,7 @@ pub fn normalizeQueryFingerprint(allocator: std.mem.Allocator, sql_text: string)
 
         if (isSpace(ch)) {
             if (!prev_space && out.items.len > 0) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 prev_space = true;
             }
             continue;
@@ -423,17 +425,17 @@ pub fn normalizeQueryFingerprint(allocator: std.mem.Allocator, sql_text: string)
         prev_space = false;
 
         if ((ch == '$' || ch == '@') && i + 1 < sql_text.len && sql_text[i + 1] >= '0' && sql_text[i + 1] <= '9') {
-            try out.append(allocator, '?');
+            try out.appendByte('?');
             while (i + 1 < sql_text.len && sql_text[i + 1] >= '0' && sql_text[i + 1] <= '9') : (i += 1) {}
             continue;
         }
-        try out.append(allocator, toLowerByte(ch));
+        try out.appendByte(toLowerByte(ch));
     }
 
     if (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
         out.items.len -= 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -522,15 +524,15 @@ pub fn summarizeOperationNode(allocator: std.mem.Allocator, node: OperationNode)
     defer visitor.deinit();
     try visitor.visitNode(node);
 
-    let tables = try allocator.alloc(string, visitor.tables.items.len);
+    let tables = try unsafe { allocator.alloc(string, visitor.tables.items.len) };
     let i: usize = 0;
     while (i < visitor.tables.items.len) : (i += 1) {
-        tables[i] = try allocator.dupe(u8, visitor.tables.items[i]);
+        tables[i] = try unsafe { allocator.dupe(u8, visitor.tables.items[i]) };
     }
-    let columns = try allocator.alloc(string, visitor.columns.items.len);
+    let columns = try unsafe { allocator.alloc(string, visitor.columns.items.len) };
     let j: usize = 0;
     while (j < visitor.columns.items.len) : (j += 1) {
-        columns[j] = try allocator.dupe(u8, visitor.columns.items[j]);
+        columns[j] = try unsafe { allocator.dupe(u8, visitor.columns.items[j]) };
     }
 
     return QueryMetadataSummary{

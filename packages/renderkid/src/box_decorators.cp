@@ -1,6 +1,8 @@
 // Block decorators, margin collapsing, alignment, and background-fill helpers for renderkid@3.0.0
 // (port of lib/layout/block/{blockAppendor,blockPrependor,lineAppendor,linePrependor,lineWrapper})
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { SpecialString } from "./special_string.cp";
 import { BulletAlign } from "./declarations.cp";
@@ -47,7 +49,7 @@ pub fn alignLine(
     defer ss.deinit(alloc);
     const vis_len = ss.visibleLength();
     if (vis_len >= target_width) {
-        return alloc.dupe(u8, line_markup);
+        return unsafe { alloc.dupe(u8, line_markup) };
     }
 
     const total_pad = target_width - vis_len;
@@ -62,12 +64,11 @@ pub fn alignLine(
         },
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    for (_i of 0..pad_left) try out.append(alloc, ' ');
-    try out.appendSlice(alloc, line_markup);
-    for (_i of 0..pad_right) try out.append(alloc, ' ');
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    for (_i of 0..pad_left) try out.appendByte(' ');
+    try out.appendSlice(line_markup);
+    for (_i of 0..pad_right) try out.appendByte(' ');
+    return out.toOwnedSlice();
 }
 
 /// Pad a line to `target_width` columns wrapped in `<bg-COLOR>...</bg-COLOR>` if a background color is active.
@@ -80,23 +81,22 @@ pub fn fillBackgroundToWidth(
     let ss = try SpecialString.init(alloc, line_markup);
     defer ss.deinit(alloc);
     const vis_len = ss.visibleLength();
-    const bg = bg_color orelse return alloc.dupe(u8, line_markup);
+    const bg = bg_color orelse return unsafe { alloc.dupe(u8, line_markup) };
     if (bg.len == 0 or strEq(bg, "none") or vis_len >= target_width) {
-        return alloc.dupe(u8, line_markup);
+        return unsafe { alloc.dupe(u8, line_markup) };
     }
 
     const pad_count = target_width - vis_len;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, line_markup);
-    try out.appendSlice(alloc, "<bg-");
-    try out.appendSlice(alloc, bg);
-    try out.append(alloc, '>');
-    for (_i of 0..pad_count) try out.append(alloc, ' ');
-    try out.appendSlice(alloc, "</bg-");
-    try out.appendSlice(alloc, bg);
-    try out.append(alloc, '>');
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(line_markup);
+    try out.appendSlice("<bg-");
+    try out.appendSlice(bg);
+    try out.appendByte('>');
+    for (_i of 0..pad_count) try out.appendByte(' ');
+    try out.appendSlice("</bg-");
+    try out.appendSlice(bg);
+    try out.appendByte('>');
+    return out.toOwnedSlice();
 }
 
 /// Compute remaining blank lines needed to satisfy a block's minimum `height` property.
@@ -152,17 +152,16 @@ pub fn countLines(text: []const u8): usize {
 
 /// Indent every line of `text` by `spaces` ASCII space characters.
 pub fn indentLines(alloc: std.mem.Allocator, text: []const u8, spaces: usize): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let it = std.mem.splitScalar(u8, text, '\n');
     let first = true;
     while (line := it.next()) {
-        if (!first) try out.append(alloc, '\n');
+        if (!first) try out.appendByte('\n');
         first = false;
-        for (_i of 0..spaces) try out.append(alloc, ' ');
-        try out.appendSlice(alloc, line);
+        for (_i of 0..spaces) try out.appendByte(' ');
+        try out.appendSlice(line);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Draw a horizontal divider rule of `width` repetitions of `ch`, optionally wrapped in a color tag.
@@ -172,23 +171,22 @@ pub fn drawHorizontalRule(
     ch: []const u8,
     color_opt: ([]const u8)?,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const has_color = if (c := color_opt) (c.len > 0 and !strEq(c, "none")) else false;
     if (has_color) {
-        try out.appendSlice(alloc, "<color-");
-        try out.appendSlice(alloc, color_opt.?);
-        try out.append(alloc, '>');
+        try out.appendSlice("<color-");
+        try out.appendSlice(color_opt.?);
+        try out.appendByte('>');
     }
     for (_i of 0..width) {
-        try out.appendSlice(alloc, ch);
+        try out.appendSlice(ch);
     }
     if (has_color) {
-        try out.appendSlice(alloc, "</color-");
-        try out.appendSlice(alloc, color_opt.?);
-        try out.append(alloc, '>');
+        try out.appendSlice("</color-");
+        try out.appendSlice(color_opt.?);
+        try out.appendByte('>');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Truncate a tag-aware `SpecialString` line to `max_cols`, appending `ellipsis` if truncated.
@@ -201,16 +199,15 @@ pub fn truncateWithEllipsis(
     let ss = try SpecialString.init(alloc, line_markup);
     defer ss.deinit(alloc);
     const vis = ss.visibleLength();
-    if (vis <= max_cols) return alloc.dupe(u8, line_markup);
-    if (max_cols <= ellipsis.len) return alloc.dupe(u8, ellipsis[0..@min(max_cols, ellipsis.len)]);
+    if (vis <= max_cols) return unsafe { alloc.dupe(u8, line_markup) };
+    if (max_cols <= ellipsis.len) return unsafe { alloc.dupe(u8, ellipsis[0..@min(max_cols, ellipsis.len)]) };
 
     let cut_ss = try ss.cut(alloc, 0, max_cols - ellipsis.len);
     defer cut_ss.deinit(alloc);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, cut_ss.str());
-    try out.appendSlice(alloc, ellipsis);
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(cut_ss.str());
+    try out.appendSlice(ellipsis);
+    return out.toOwnedSlice();
 }
 
 /// Strip trailing empty lines from rendered output.
@@ -219,5 +216,5 @@ pub fn stripEmptyTrailingLines(alloc: std.mem.Allocator, text: []const u8): ![]u
     while (end > 0 and (text[end - 1] == '\n' or text[end - 1] == '\r')) {
         end -= 1;
     }
-    return alloc.dupe(u8, text[0..end]);
+    return unsafe { alloc.dupe(u8, text[0..end]) };
 }

@@ -7,6 +7,8 @@ import { JSONValue, ProviderMetadata, ModelPromptMessage, parseJson, stringifyJs
 import { eqlIgnoreCase, parseDataUrl, isHttpUrl, isDataUrl, detectMediaType, estimateTokens } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum MessageRole {
     System,
     User,
@@ -127,30 +129,28 @@ pub struct CoreMessage {
 
     pub fn extractText(allocator: std.mem.Allocator): !string {
         if (_.parts.len == 0) {
-            return try allocator.dupe(u8, _.content_text);
+            return try unsafe { allocator.dupe(u8, _.content_text) };
         }
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         if (_.content_text.len > 0) {
-            try buf.appendSlice(allocator, _.content_text);
+            try buf.appendSlice(_.content_text);
         }
         for (p of _.parts) {
             if (p.kind == .Text && p.text.len > 0) {
-                try buf.appendSlice(allocator, p.text);
+                try buf.appendSlice(p.text);
             }
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     pub fn extractReasoning(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (p of _.parts) {
             if (p.kind == .Reasoning && p.text.len > 0) {
-                try buf.appendSlice(allocator, p.text);
+                try buf.appendSlice(p.text);
             }
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     pub fn estimateTokenCount(): u64 {
@@ -284,7 +284,7 @@ pub fn standardizePrompt(allocator: std.mem.Allocator, input: PromptInput): !Sta
         sys_text = s;
     }
     if (p := input.prompt) {
-        let msgs = try allocator.alloc(CoreMessage, 1);
+        let msgs = try unsafe { allocator.alloc(CoreMessage, 1) };
         msgs[0] = userMessage(p);
         return StandardizedPrompt{
             mode: .Prompt,
@@ -437,7 +437,7 @@ pub fn pruneMessages(
         }
         let owned_parts = try kept_parts.toOwnedSlice(allocator);
         if (opts.empty_messages && owned_parts.len == 0 && m.content_text.len == 0) {
-            allocator.free(owned_parts);
+            unsafe { allocator.free(owned_parts); }
         } else {
             try out.append(allocator, CoreMessage{
                 role: m.role,
@@ -456,7 +456,7 @@ pub fn appendResponseMessages(
     history: []const CoreMessage,
     response_messages: []const CoreMessage
 ): ![]CoreMessage {
-    let out = try allocator.alloc(CoreMessage, history.len + response_messages.len);
+    let out = try unsafe { allocator.alloc(CoreMessage, history.len + response_messages.len) };
     let pos: usize = 0;
     for (m of history) {
         out[pos] = m;
@@ -470,19 +470,18 @@ pub fn appendResponseMessages(
 }
 
 pub fn extractAllTextFromMessages(allocator: std.mem.Allocator, messages: []const CoreMessage): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < messages.len) {
         let t = try messages[i].extractText(allocator);
-        defer allocator.free(t);
+        defer { unsafe { allocator.free(t); } }
         if (t.len > 0) {
-            if (buf.items.len > 0) try buf.append(allocator, '\n');
-            try buf.appendSlice(allocator, t);
+            if (buf.items.len > 0) try buf.appendByte('\n');
+            try buf.appendSlice(t);
         }
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn estimatePromptTokens(system: string, messages: []const CoreMessage): u64 {
@@ -497,10 +496,10 @@ pub fn estimatePromptTokens(system: string, messages: []const CoreMessage): u64 
 }
 
 pub fn cloneCoreMessage(allocator: std.mem.Allocator, msg: CoreMessage): !CoreMessage {
-    let text_copy = if (msg.content_text.len > 0) try allocator.dupe(u8, msg.content_text) else "";
+    let text_copy = if (msg.content_text.len > 0) try unsafe { allocator.dupe(u8, msg.content_text) } else "";
     let parts_copy: []const ContentPart = [];
     if (msg.parts.len > 0) {
-        let arr = try allocator.alloc(ContentPart, msg.parts.len);
+        let arr = try unsafe { allocator.alloc(ContentPart, msg.parts.len) };
         let i: usize = 0;
         while (i < msg.parts.len) {
             arr[i] = msg.parts[i];

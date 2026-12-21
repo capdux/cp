@@ -1,6 +1,8 @@
 // light-my-request URL & query string parser (lib/parse-url.js 1:1 port)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const BASE_URL: []const u8 = "http://localhost";
 
 pub struct QueryParam {
@@ -21,13 +23,13 @@ pub struct ParsedUrl {
     pub params: std.ArrayListUnmanaged(QueryParam),
 
     pub fn deinit(*_) {
-        _.alloc.free(_.protocol);
-        _.alloc.free(_.hostname);
-        _.alloc.free(_.port);
-        _.alloc.free(_.pathname);
+        unsafe { _.alloc.free(_.protocol); }
+        unsafe { _.alloc.free(_.hostname); }
+        unsafe { _.alloc.free(_.port); }
+        unsafe { _.alloc.free(_.pathname); }
         for (p of _.params.items) {
-            _.alloc.free(p.key);
-            _.alloc.free(p.value);
+            unsafe { _.alloc.free(p.key); }
+            unsafe { _.alloc.free(p.value); }
         }
         _.params.deinit(_.alloc);
     }
@@ -67,8 +69,8 @@ pub struct ParsedUrl {
     /// Append a `(key, value)` query parameter (`searchParams.append`).
     pub fn appendParam(*_, key: []const u8, value: []const u8): !void {
         try _.params.append(_.alloc, QueryParam {
-            key: try _.alloc.dupe(u8, key),
-            value: try _.alloc.dupe(u8, value),
+            key: try unsafe { _.alloc.dupe(u8, key) },
+            value: try unsafe { _.alloc.dupe(u8, value) },
         });
     }
 
@@ -77,8 +79,8 @@ pub struct ParsedUrl {
         let i: usize = 0;
         while (i < _.params.items.len) {
             if (std.mem.eql(u8, _.params.items[i].key, key)) {
-                _.alloc.free(_.params.items[i].key);
-                _.alloc.free(_.params.items[i].value);
+                unsafe { _.alloc.free(_.params.items[i].key); }
+                unsafe { _.alloc.free(_.params.items[i].value); }
                 let * = _.params.orderedRemove(i);
             } else {
                 i += 1;
@@ -124,29 +126,28 @@ fn hexVal(ch: u8): u8? {
 }
 
 pub fn percentDecode(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '+') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             i += 1;
         } else if (s[i] == '%' && i + 2 < s.len) {
             const hi_opt = hexVal(s[i + 1]);
             const lo_opt = hexVal(s[i + 2]);
             if (hi_opt != null && lo_opt != null) {
-                try out.append(alloc, (hi_opt.? << 4) | lo_opt.?);
+                try out.appendByte((hi_opt.? << 4) | lo_opt.?);
                 i += 3;
             } else {
-                try out.append(alloc, s[i]);
+                try out.appendByte(s[i]);
                 i += 1;
             }
         } else {
-            try out.append(alloc, s[i]);
+            try out.appendByte(s[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Parse a `k=v&k2=v2` query string and append decoded pairs into `out`.
@@ -174,7 +175,7 @@ pub fn parseQueryStringInto(alloc: std.mem.Allocator, raw_query: []const u8, out
                 try out.append(alloc, QueryParam { key: dk, value: dv });
             } else {
                 const dk = try percentDecode(alloc, seg);
-                const dv = try alloc.dupe(u8, "");
+                const dv = try unsafe { alloc.dupe(u8, "") };
                 try out.append(alloc, QueryParam { key: dk, value: dv });
             }
         }
@@ -275,18 +276,18 @@ pub fn parseURL(
 
     let pathname_owned: []u8 = undefined;
     if (pathname_slice.len == 0) {
-        pathname_owned = try alloc.dupe(u8, "/");
+        pathname_owned = try unsafe { alloc.dupe(u8, "/") };
     } else if (pathname_slice[0] != '/') {
         pathname_owned = try std.fmt.allocPrint(alloc, "/{s}", .{pathname_slice});
     } else {
-        pathname_owned = try alloc.dupe(u8, pathname_slice);
+        pathname_owned = try unsafe { alloc.dupe(u8, pathname_slice) };
     }
 
     let result = ParsedUrl {
         alloc: alloc,
-        protocol: try alloc.dupe(u8, protocol),
-        hostname: try alloc.dupe(u8, hostname),
-        port: try alloc.dupe(u8, port),
+        protocol: try unsafe { alloc.dupe(u8, protocol) },
+        hostname: try unsafe { alloc.dupe(u8, hostname) },
+        port: try unsafe { alloc.dupe(u8, port) },
         pathname: pathname_owned,
         params: std.ArrayListUnmanaged(QueryParam).empty,
     };
@@ -300,8 +301,8 @@ pub fn parseURL(
         let parsed_extra = std.ArrayListUnmanaged(QueryParam).empty;
         defer {
             for (p of parsed_extra.items) {
-                alloc.free(p.key);
-                alloc.free(p.value);
+                unsafe { alloc.free(p.key); }
+                unsafe { alloc.free(p.value); }
             }
             parsed_extra.deinit(alloc);
         }

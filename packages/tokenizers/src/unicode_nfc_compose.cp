@@ -1,6 +1,8 @@
 // Full Unicode BMP Canonical Composition (NFC) Table + Hangul Algorithmic Composition
 // Respects Unicode Composition Exclusions (verified via round-trip NFC)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { decodeUtf8Char, encodeUtf8Char } from "./types.cp";
 import { lookupNfd2, decomposeHangul } from "./unicode_nfd_multi.cp";
 import { canonicalCombiningClass, canonicalOrderCodepoints } from "./unicode_ccc.cp";
@@ -961,8 +963,7 @@ pub fn lookupNfcCompose(first: u32, second: u32): u32? {
 
 // Full Unicode NFC normalization: NFD -> Canonical Ordering -> Canonical Composition
 pub fn normalizeNfcString(alloc: std.mem.Allocator, input: string): ![]u8 {
-    let cps = std.ArrayListUnmanaged(u32).empty;
-    defer cps.deinit(alloc);
+    let cps = ManagedVec<u32>.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const dc = decodeUtf8Char(input[i..]);
@@ -971,21 +972,20 @@ pub fn normalizeNfcString(alloc: std.mem.Allocator, input: string): ![]u8 {
         const hn = decomposeHangul(dc.cp, &h_buf);
         if (hn > 0) {
             let k: usize = 0;
-            while (k < hn) { cps.append(alloc, h_buf[k])?; k += 1; }
+            while (k < hn) { cps.push(h_buf[k])?; k += 1; }
         } else if (e := lookupNfd2(dc.cp)) {
-            cps.append(alloc, e.first)?;
-            cps.append(alloc, e.second)?;
+            cps.push(e.first)?;
+            cps.push(e.second)?;
         } else {
-            cps.append(alloc, dc.cp)?;
+            cps.push(dc.cp)?;
         }
         i += step;
     }
     canonicalOrderCodepoints(cps.items);
     // Canonical composition pass
-    let out_cps = std.ArrayListUnmanaged(u32).empty;
-    defer out_cps.deinit(alloc);
+    let out_cps = ManagedVec<u32>.init(alloc);
     if (cps.items.len > 0) {
-        out_cps.append(alloc, cps.items[0])?;
+        out_cps.push(cps.items[0])?;
         let starter_idx: usize = 0;
         let last_ccc: u8 = canonicalCombiningClass(cps.items[0]);
         let idx: usize = 1;
@@ -1004,18 +1004,17 @@ pub fn normalizeNfcString(alloc: std.mem.Allocator, input: string): ![]u8 {
                 starter_idx = out_cps.items.len;
             }
             last_ccc = ch_ccc;
-            out_cps.append(alloc, ch)?;
+            out_cps.push(ch)?;
             idx += 1;
         }
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let m: usize = 0;
     while (m < out_cps.items.len) {
         let ub: [4]u8 = [0; 4];
         const n = encodeUtf8Char(out_cps.items[m], &ub);
-        out.appendSlice(alloc, ub[0..n])?;
+        out.appendSlice(ub[0..n])?;
         m += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

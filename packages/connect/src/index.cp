@@ -114,7 +114,7 @@ pub struct ConnectApp {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (layer of _.stack.items) allocator.free(layer.route);
+        for (layer of _.stack.items) unsafe { allocator.free(layer.route); }
         _.stack.deinit(allocator);
     }
 
@@ -125,7 +125,7 @@ pub struct ConnectApp {
             path = path[0 .. path.len - 1];
         }
         try _.stack.append(allocator, Layer{
-            route: try allocator.dupe(u8, path),
+            route: try unsafe { allocator.dupe(u8, path) },
             kind: LayerKind.Normal,
             normal_fn: handler,
         });
@@ -138,7 +138,7 @@ pub struct ConnectApp {
             path = path[0 .. path.len - 1];
         }
         try _.stack.append(allocator, Layer{
-            route: try allocator.dupe(u8, path),
+            route: try unsafe { allocator.dupe(u8, path) },
             kind: LayerKind.ErrorHandler,
             error_fn: handler,
         });
@@ -168,13 +168,13 @@ pub struct ConnectApp {
             let trimmed_buf: ([]u8)? = null;
             defer {
                 req.url = saved_url;
-                if (tb := trimmed_buf) allocator.free(tb);
+                if (tb := trimmed_buf) unsafe { allocator.free(tb); }
             }
             if (route.len > 0 && !std.mem.eql(u8, route, "/")) {
                 const suffix = req.url[protohost.len + route.len ..];
                 const need_slash = protohost.len == 0 && (suffix.len == 0 || suffix[0] != '/');
                 const total_len = protohost.len + (if (need_slash) @as(usize, 1) else 0) + suffix.len;
-                let buf = try allocator.alloc(u8, total_len);
+                let buf = try unsafe { allocator.alloc(u8, total_len) };
                 let pos: usize = 0;
                 for (i of 0..protohost.len) { buf[pos] = protohost[i]; pos += 1; }
                 if (need_slash) { buf[pos] = '/'; pos += 1; }

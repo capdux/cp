@@ -25,7 +25,7 @@ pub const MIN_FST_BYTES: usize = 36;
 
 /// Canonical empty FST v3 byte image (0 keys, root_addr = NONE_ADDRESS, valid CRC32C).
 pub fn emptyFstBytes(alloc: std.mem.Allocator): ![]u8 {
-    let buf = try alloc.alloc(u8, MIN_FST_BYTES);
+    let buf = try unsafe { alloc.alloc(u8, MIN_FST_BYTES) };
     std.mem.writeInt(u64, buf[0..8], VERSION, .little);
     std.mem.writeInt(u64, buf[8..16], 0, .little);
     std.mem.writeInt(u64, buf[16..24], 0, .little);

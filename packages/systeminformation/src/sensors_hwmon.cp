@@ -50,10 +50,10 @@ pub struct HwmonSnapshot {
     pub voltages: []HwmonVoltageReading = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.temps.len > 0) allocator.free(_.temps);
-        if (_.fans.len > 0) allocator.free(_.fans);
-        if (_.powers.len > 0) allocator.free(_.powers);
-        if (_.voltages.len > 0) allocator.free(_.voltages);
+        if (_.temps.len > 0) unsafe { allocator.free(_.temps); }
+        if (_.fans.len > 0) unsafe { allocator.free(_.fans); }
+        if (_.powers.len > 0) unsafe { allocator.free(_.powers); }
+        if (_.voltages.len > 0) unsafe { allocator.free(_.voltages); }
         _.temps = &.{};
         _.fans = &.{};
         _.powers = &.{};

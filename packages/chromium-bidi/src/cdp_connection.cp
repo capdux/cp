@@ -116,7 +116,7 @@ pub struct CdpConnection {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.pending.deinit(alloc);
         for (cmd of _.sentCommands.items) {
-            if (cmd.paramsJson.len > 0) alloc.free(cmd.paramsJson);
+            if (cmd.paramsJson.len > 0) unsafe { alloc.free(cmd.paramsJson); }
         }
         _.sentCommands.deinit(alloc);
         _.receivedEvents.deinit(alloc);
@@ -126,7 +126,7 @@ pub struct CdpConnection {
     pub fn sendCommand(*_, alloc: std.mem.Allocator, sessionId: string, method: string, paramsJson: string): u64! {
         const id = _.nextId;
         _.nextId += 1;
-        const owned_params: []const u8 = if (paramsJson.len > 0) try alloc.dupe(u8, paramsJson) else "";
+        const owned_params: []const u8 = if (paramsJson.len > 0) try unsafe { alloc.dupe(u8, paramsJson) } else "";
         try _.sentCommands.append(alloc, CdpCommandMessage{
             id: id,
             method: method,

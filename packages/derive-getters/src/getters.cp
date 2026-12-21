@@ -1,6 +1,8 @@
 // Getters codegen internals mirroring `derive_getters::getters`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DeriveGettersError, StructIs } from "./faultmsg.cp";
 
 pub enum ActionKind {
@@ -157,12 +159,11 @@ pub struct GetterField {
     pub docs: [][]const u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.docs.len > 0) allocator.free(_.docs);
+        if (_.docs.len > 0) unsafe { allocator.free(_.docs); }
     }
 
     pub fn emit(allocator: std.mem.Allocator, struct_name: []const u8): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         if (_.docs.len == 0) {
             const def_doc = try std.fmt.allocPrint(
@@ -170,14 +171,14 @@ pub struct GetterField {
                 "    #[doc = \" Get field `{s}` from instance of `{s}`.\"]\n",
                 .{ _.name, struct_name },
             );
-            defer allocator.free(def_doc);
-            try out.appendSlice(allocator, def_doc);
+            defer { unsafe { allocator.free(def_doc); } }
+            try out.appendSlice(def_doc);
         } else {
             let i: usize = 0;
             while (i < _.docs.len) {
-                try out.appendSlice(allocator, "    #[");
-                try out.appendSlice(allocator, _.docs[i]);
-                try out.appendSlice(allocator, "]\n");
+                try out.appendSlice("    #[");
+                try out.appendSlice(_.docs[i]);
+                try out.appendSlice("]\n");
                 i += 1;
             }
         }
@@ -188,15 +189,15 @@ pub struct GetterField {
             const self_arg = if (lt.len > 0)
                 try std.fmt.allocPrint(allocator, "&{s} self", .{lt})
             else
-                try allocator.dupe(u8, "&self");
-            defer allocator.free(self_arg);
+                try unsafe { allocator.dupe(u8, "&self") };
+            defer { unsafe { allocator.free(self_arg); } }
             const sig = try std.fmt.allocPrint(
                 allocator,
                 "    pub fn {s}({s}) -> {s} {{\n        self.{s}\n    }}\n",
                 .{ _.getter, self_arg, _.ty, _.name },
             );
-            defer allocator.free(sig);
-            try out.appendSlice(allocator, sig);
+            defer { unsafe { allocator.free(sig); } }
+            try out.appendSlice(sig);
         } else {
             switch (_.return_kind) {
                 .Copy => {
@@ -205,8 +206,8 @@ pub struct GetterField {
                         "    pub fn {s}(&self) -> {s} {{\n        self.{s}\n    }}\n",
                         .{ _.getter, _.ty, _.name },
                     );
-                    defer allocator.free(sig);
-                    try out.appendSlice(allocator, sig);
+                    defer { unsafe { allocator.free(sig); } }
+                    try out.appendSlice(sig);
                 },
                 .Reference => {
                     const sig = try std.fmt.allocPrint(
@@ -214,12 +215,12 @@ pub struct GetterField {
                         "    pub fn {s}(&self) -> &{s} {{\n        &self.{s}\n    }}\n",
                         .{ _.getter, _.ty, _.name },
                     );
-                    defer allocator.free(sig);
-                    try out.appendSlice(allocator, sig);
+                    defer { unsafe { allocator.free(sig); } }
+                    try out.appendSlice(sig);
                 },
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -294,8 +295,7 @@ pub fn emitGetters(allocator: std.mem.Allocator, input: DeriveInput, auto_copy: 
         .Union => return DeriveGettersError.NotNamedStructUnion,
     }
 
-    let methods: std.ArrayListUnmanaged(u8) = .empty;
-    defer methods.deinit(allocator);
+    let methods = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.fields.len) {
@@ -304,8 +304,8 @@ pub fn emitGetters(allocator: std.mem.Allocator, input: DeriveInput, auto_copy: 
             let owned_gf = gf;
             defer owned_gf.deinit(allocator);
             const m = try owned_gf.emit(allocator, input.ident);
-            defer allocator.free(m);
-            try methods.appendSlice(allocator, m);
+            defer { unsafe { allocator.free(m); } }
+            try methods.appendSlice(m);
         }
         i += 1;
     }

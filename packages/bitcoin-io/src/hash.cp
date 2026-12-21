@@ -6,6 +6,8 @@ import { BufReader, Writer, WriteVTable } from "./io.cp";
 import { sha256Raw, sha512Raw, sha1Raw, sha384Raw } from "cap:crypto";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Streaming SHA-256 writer implementing bitcoin-io Write.
 pub struct Sha256Writer {
     alloc: std.mem.Allocator,
@@ -200,12 +202,11 @@ pub fn hashReaderSha512(alloc: std.mem.Allocator, reader: *BufReader): ([64]u8) 
 
 /// Hashes all remaining bytes from a BufReader using SHA-384.
 pub fn hashReaderSha384(alloc: std.mem.Allocator, reader: *BufReader): ([48]u8) ! IoError {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     while (true) {
         const chunk = try reader.fillBuf();
         if (chunk.len == 0) break;
-        buf.appendSlice(alloc, chunk) catch return error.OutOfMemory;
+        buf.appendSlice(chunk) catch return error.OutOfMemory;
         reader.consume(chunk.len);
     }
     let out: [48]u8 = undefined;

@@ -20,7 +20,7 @@ pub struct PreopenMount {
     dir: Dir;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.guest_path);
+        unsafe { allocator.free(_.guest_path); }
         _.dir.close();
     }
 }
@@ -31,8 +31,8 @@ pub struct SandboxEnvVar {
     value: []u8;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -87,8 +87,8 @@ pub struct SandboxEnv {
     /// Mount an already-opened capability `Dir` at `guest_path` (e.g. `"/work"` or `"/tmp"`).
     pub fn addPreopenDir(*_, guest_path: []const u8, dir: Dir): void! {
         try validateUtf8Path(guest_path);
-        const gp = try _.allocator.dupe(u8, guest_path);
-        errdefer _.allocator.free(gp);
+        const gp = try unsafe { _.allocator.dupe(u8, guest_path) };
+        errdefer { unsafe { _.allocator.free(gp); } }
         try _.mounts.append(_.allocator, .{
             .guest_path = gp,
             .dir = dir,
@@ -176,17 +176,17 @@ pub struct SandboxEnv {
         let i: usize = 0;
         while (i < _.env_vars.items.len) {
             if (std.mem.eql(u8, _.env_vars.items[i].key, key)) {
-                const nv = try _.allocator.dupe(u8, value);
-                _.allocator.free(_.env_vars.items[i].value);
+                const nv = try unsafe { _.allocator.dupe(u8, value) };
+                unsafe { _.allocator.free(_.env_vars.items[i].value); }
                 _.env_vars.items[i].value = nv;
                 return;
             }
             i += 1;
         }
-        const k_dup = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(k_dup);
-        const v_dup = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v_dup);
+        const k_dup = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(k_dup); } }
+        const v_dup = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v_dup); } }
         try _.env_vars.append(_.allocator, .{ .key = k_dup, .value = v_dup });
     }
 

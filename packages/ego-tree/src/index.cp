@@ -7,6 +7,8 @@
 // - Parent, prev/next sibling, first/last child accessed in O(1);
 // - All iterators perform in linear time.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { IndentToken, Indentation } from "./display.cp";
 import {
     Values,
@@ -659,12 +661,11 @@ pub fn NodeMut(comptime T: type): type {
             if (!_.hasChildren()) {
                 return;
             }
-            let ids: std.ArrayListUnmanaged(NodeId) = .empty;
-            defer ids.deinit(allocator);
+            let ids = ManagedVec<NodeId>.init(allocator);
 
             let it = _.asRef().children();
             while (child := it.next()) {
-                try ids.append(allocator, child.id());
+                try ids.push(child.id());
             }
 
             // Stable insertion sort preserving relative order of equal children.
@@ -966,11 +967,11 @@ pub fn Tree(comptime T: type): type {
                 try out.appendSlice(allocator, val);
             } else if (@typeInfo(T) == .int or @typeInfo(T) == .float) {
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{val});
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             } else {
                 const s = try std.fmt.allocPrint(allocator, "{any}", .{val});
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             }
         }

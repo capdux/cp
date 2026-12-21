@@ -1,5 +1,7 @@
 // Source: npm/aws-sign2@0.7.0 (https://github.com/mikeal/aws-sign, Apache-2.0) | Upstream LOC: 212 -> CP LOC: 224 (105.7%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { sha1Raw } from "cap:crypto";
 import { encodeStandardAlloc } from "cap:base64";
 
@@ -55,8 +57,8 @@ pub fn hmacSha1(allocator: std.mem.Allocator, secret: []const u8, payload: []con
         @memcpy(key_block[0..secret.len], secret);
     }
 
-    let inner_buf = try allocator.alloc(u8, 64 + payload.len);
-    defer allocator.free(inner_buf);
+    let inner_buf = try unsafe { allocator.alloc(u8, 64 + payload.len) };
+    defer { unsafe { allocator.free(inner_buf); } }
     for (i of 0..64) {
         inner_buf[i] = key_block[i] ^ 0x36;
     }
@@ -106,21 +108,21 @@ pub fn queryStringToSign(allocator: std.mem.Allocator, opts: QuerySignOptions): 
 /// Compute Base64 HMAC-SHA1 signature for a standard S3 request.
 pub fn sign(allocator: std.mem.Allocator, opts: SignOptions): ![]u8 {
     const sts = try stringToSign(allocator, opts);
-    defer allocator.free(sts);
+    defer { unsafe { allocator.free(sts); } }
     return hmacSha1(allocator, opts.secret, sts);
 }
 
 /// Compute Base64 HMAC-SHA1 signature for an S3 presigned URL query.
 pub fn signQuery(allocator: std.mem.Allocator, opts: QuerySignOptions): ![]u8 {
     const sts = try queryStringToSign(allocator, opts);
-    defer allocator.free(sts);
+    defer { unsafe { allocator.free(sts); } }
     return hmacSha1(allocator, opts.secret, sts);
 }
 
 /// Return an "Authorization" header value: "AWS <key>:<signature>".
 pub fn authorization(allocator: std.mem.Allocator, opts: SignOptions): ![]u8 {
     const sig = try sign(allocator, opts);
-    defer allocator.free(sig);
+    defer { unsafe { allocator.free(sig); } }
     return std.fmt.allocPrint(allocator, "AWS {s}:{s}", .{ opts.key, sig });
 }
 
@@ -131,22 +133,22 @@ fn sliceLessThan(_ctx: void, a: []u8, b: []u8): bool {
 
 /// Canonicalize x-amz-* headers: lowercase keys, filter non-x-amz, sort lexicographically, join with '\n'.
 pub fn canonicalizeHeaders(allocator: std.mem.Allocator, headers: []const Header): ![]u8 {
-    let entries: std.ArrayListUnmanaged([]u8) = .empty;
+    let entries = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (item of entries.items) allocator.free(item);
-        entries.deinit(allocator);
+        for (item of entries.items) unsafe { allocator.free(item); }
+        entries.deinit();
     }
 
     for (hdr of headers) {
-        let lower_name = try allocator.alloc(u8, hdr.name.len);
-        defer allocator.free(lower_name);
+        let lower_name = try unsafe { allocator.alloc(u8, hdr.name.len) };
+        defer { unsafe { allocator.free(lower_name); } }
         for (i of 0..hdr.name.len) {
             lower_name[i] = std.ascii.toLower(hdr.name[i]);
         }
         if (!std.mem.startsWith(u8, lower_name, "x-amz")) continue;
         const trimmed_val = std.mem.trim(u8, hdr.value, " \t");
         const entry = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ lower_name, trimmed_val });
-        try entries.append(allocator, entry);
+        try entries.push(entry);
     }
 
     std.mem.sort([]u8, entries.items, {}, sliceLessThan);
@@ -166,34 +168,33 @@ fn isUnreservedUriChar(c: u8): bool {
 }
 
 fn encodeUriComponent(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const hex_chars = "0123456789ABCDEF";
     for (c of input) {
         if (isUnreservedUriChar(c)) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hex_chars[c >> 4]);
-            try out.append(allocator, hex_chars[c & 0x0f]);
+            try out.appendByte('%');
+            try out.appendByte(hex_chars[c >> 4]);
+            try out.appendByte(hex_chars[c & 0x0f]);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Canonicalize an S3 resource path by keeping only valid subresource query parameters sorted lexicographically.
 pub fn canonicalizeResource(allocator: std.mem.Allocator, resource: []const u8): ![]u8 {
     const q_idx = std.mem.indexOfScalar(u8, resource, '?');
     if (q_idx == null) {
-        return allocator.dupe(u8, resource);
+        return unsafe { allocator.dupe(u8, resource) };
     }
     const path = resource[0..q_idx.?];
     const query = resource[q_idx.? + 1 ..];
 
-    let params: std.ArrayListUnmanaged([]u8) = .empty;
+    let params = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (item of params.items) allocator.free(item);
-        params.deinit(allocator);
+        for (item of params.items) unsafe { allocator.free(item); }
+        params.deinit();
     }
 
     let it = std.mem.splitScalar(u8, query, '&');
@@ -205,20 +206,20 @@ pub fn canonicalizeResource(allocator: std.mem.Allocator, resource: []const u8):
         if (eq_idx != null and eq_idx.? + 1 < part.len) {
             const val = part[eq_idx.? + 1 ..];
             const enc = try encodeUriComponent(allocator, val);
-            defer allocator.free(enc);
+            defer { unsafe { allocator.free(enc); } }
             const item = try std.fmt.allocPrint(allocator, "{s}={s}", .{ key, enc });
-            try params.append(allocator, item);
+            try params.push(item);
         } else {
-            const item = try allocator.dupe(u8, key);
-            try params.append(allocator, item);
+            const item = try unsafe { allocator.dupe(u8, key) };
+            try params.push(item);
         }
     }
 
     if (params.items.len == 0) {
-        return allocator.dupe(u8, path);
+        return unsafe { allocator.dupe(u8, path) };
     }
     std.mem.sort([]u8, params.items, {}, sliceLessThan);
     const joined = try std.mem.join(allocator, "&", params.items);
-    defer allocator.free(joined);
+    defer { unsafe { allocator.free(joined); } }
     return std.fmt.allocPrint(allocator, "{s}?{s}", .{ path, joined });
 }

@@ -2,6 +2,8 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/sema.rs` (Part 1: TypeEnv & Types).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Pos } from "./files.cp";
 import { IsleError, Span } from "./error.cp";
 import {
@@ -369,8 +371,8 @@ pub struct TypeEnv {
         let idx: usize = 0;
         while (idx < BUILTIN_TYPE_COUNT) {
             const bt = builtinTypeAt(idx);
-            const dup = try alloc.dupe(u8, bt.name());
-            errdefer alloc.free(dup);
+            const dup = try unsafe { alloc.dupe(u8, bt.name()) };
+            errdefer { unsafe { alloc.free(dup); } }
             try env.syms.append(alloc, dup);
             try env.sym_map.put(alloc, dup, idx);
             try env.types.append(alloc, SemaType {
@@ -389,7 +391,7 @@ pub struct TypeEnv {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.sym_map.deinit(alloc);
         for (s of _.syms.items) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
         _.syms.deinit(alloc);
 
@@ -424,8 +426,8 @@ pub struct TypeEnv {
             return existing;
         }
         const s: Sym = _.syms.items.len;
-        const dup = try alloc.dupe(u8, name);
-        errdefer alloc.free(dup);
+        const dup = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(dup); } }
         try _.syms.append(alloc, dup);
         try _.sym_map.put(alloc, dup, s);
         return s;
@@ -483,16 +485,16 @@ pub struct TypeEnv {
                 const name = try tyenv.internMut(alloc, td.name);
                 if (existing := tyenv.type_map.get(name)) {
                     const msg = try std.fmt.allocPrint(alloc, "Type with name '{s}' defined more than once", .{td.name.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, td.pos, msg);
                     if (existing < tyenv.types.items.len) {
                         if (prev_pos := tyenv.types.items[existing].declPos()) {
                             const m2 = try std.fmt.allocPrint(alloc, "Type with name '{s}' already defined here", .{td.name.name});
-                            defer alloc.free(m2);
+                            defer { unsafe { alloc.free(m2); } }
                             try tyenv.reportError(alloc, prev_pos, m2);
                         } else {
                             const m2 = try std.fmt.allocPrint(alloc, "Type with name '{s}' is a built-in type", .{td.name.name});
-                            defer alloc.free(m2);
+                            defer { unsafe { alloc.free(m2); } }
                             try tyenv.reportError(alloc, td.pos, m2);
                         }
                     }
@@ -565,14 +567,14 @@ pub struct TypeEnv {
                     try _.reportError(alloc, ty.pos, "external types cannot be marked `nodebug`");
                     return null;
                 }
-                let variants = std.ArrayListUnmanaged(SemaVariant).empty;
+                let variants = ManagedVec<SemaVariant>.init(alloc);
                 errdefer {
                     let j: usize = 0;
                     while (j < variants.items.len) {
                         variants.items[j].deinit(alloc);
                         j += 1;
                     }
-                    variants.deinit(alloc);
+                    variants.deinit();
                 }
                 for (v of ty.ty.variants.items) {
                     let combined = try AstVariant.fullName(alloc, ty.name, v.name);
@@ -590,14 +592,14 @@ pub struct TypeEnv {
                     }
                     if (dup) {
                         const msg = try std.fmt.allocPrint(alloc, "Duplicate variant name in type: '{s}'", .{v.name.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try _.reportError(alloc, v.pos, msg);
                         let j: usize = 0;
                         while (j < variants.items.len) {
                             variants.items[j].deinit(alloc);
                             j += 1;
                         }
-                        variants.deinit(alloc);
+                        variants.deinit();
                         return null;
                     }
 
@@ -608,10 +610,10 @@ pub struct TypeEnv {
                             variants.items[j].deinit(alloc);
                             j += 1;
                         }
-                        variants.deinit(alloc);
+                        variants.deinit();
                         return null;
                     };
-                    try variants.append(alloc, SemaVariant {
+                    try variants.push(SemaVariant {
                         name: vname,
                         fullname: fullname,
                         id: vid,
@@ -672,8 +674,7 @@ pub struct TypeEnv {
     }
 
     fn structFieldsFromAst(*_, alloc: std.mem.Allocator, fields: *const AstStructFields, variant_name: ([]const u8)?): !SemaStructFields? {
-        let out = std.ArrayListUnmanaged(SemaStructField).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<SemaStructField>.init(alloc);
 
         for (field of fields.fields.items) {
             const fname = try _.internMut(alloc, field.name);
@@ -687,32 +688,32 @@ pub struct TypeEnv {
             if (dup) {
                 if (vname := variant_name) {
                     const msg = try std.fmt.allocPrint(alloc, "Duplicate field name '{s}' in variant '{s}' of type", .{ field.name.name, vname });
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try _.reportError(alloc, field.pos, msg);
                 } else {
                     const msg = try std.fmt.allocPrint(alloc, "Duplicate field name '{s}'", .{field.name.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try _.reportError(alloc, field.pos, msg);
                 }
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             }
 
             const ftid = _.getTypeByName(field.ty) orelse {
                 if (vname := variant_name) {
                     const msg = try std.fmt.allocPrint(alloc, "Unknown type '{s}' for field '{s}' in variant '{s}'", .{ field.ty.name, field.name.name, vname });
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try _.reportError(alloc, field.ty.pos, msg);
                 } else {
                     const msg = try std.fmt.allocPrint(alloc, "Unknown type '{s}' for field '{s}'", .{ field.ty.name, field.name.name });
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try _.reportError(alloc, field.ty.pos, msg);
                 }
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             };
 
-            try out.append(alloc, SemaStructField {
+            try out.push(SemaStructField {
                 name: fname,
                 id: out.items.len,
                 ty: ftid,
@@ -722,24 +723,23 @@ pub struct TypeEnv {
     }
 
     fn tupleFieldsFromAst(*_, alloc: std.mem.Allocator, fields: *const AstTupleFields, variant_name: ([]const u8)?): !SemaTupleFields? {
-        let out = std.ArrayListUnmanaged(SemaTupleField).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<SemaTupleField>.init(alloc);
 
         for (field of fields.fields.items) {
             const ftid = _.getTypeByName(field.ty) orelse {
                 if (vname := variant_name) {
                     const msg = try std.fmt.allocPrint(alloc, "Unknown type '{s}' for tuple field '{d}' in variant '{s}'", .{ field.ty.name, field.index, vname });
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try _.reportError(alloc, field.ty.pos, msg);
                 } else {
                     const msg = try std.fmt.allocPrint(alloc, "Unknown type '{s}' for tuple field '{d}'", .{ field.ty.name, field.index });
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try _.reportError(alloc, field.ty.pos, msg);
                 }
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             };
-            try out.append(alloc, SemaTupleField {
+            try out.push(SemaTupleField {
                 id: out.items.len,
                 ty: ftid,
             });

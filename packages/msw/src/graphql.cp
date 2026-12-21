@@ -4,6 +4,8 @@
 // GraphQL response formatting, and `GraphQLSubscription` protocol framing.
 // Mirrors npm/msw@3.0.10 src/graphql/*.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     eqIgnoreCase,
     isSpace,
@@ -213,15 +215,15 @@ pub struct ParsedGraphQLQuery {
     root_fields: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.operation_name.len > 0) alloc.free(_.operation_name);
+        if (_.operation_name.len > 0) unsafe { alloc.free(_.operation_name); }
         let i: usize = 0;
         while (i < _.variable_names.items.len) : (i += 1) {
-            alloc.free(_.variable_names.items[i]);
+            unsafe { alloc.free(_.variable_names.items[i]); }
         }
         _.variable_names.deinit(alloc);
         let j: usize = 0;
         while (j < _.root_fields.items.len) : (j += 1) {
-            alloc.free(_.root_fields.items[j]);
+            unsafe { alloc.free(_.root_fields.items[j]); }
         }
         _.root_fields.deinit(alloc);
         _.operation_name = "";
@@ -295,7 +297,7 @@ pub fn parseGraphQLQuery(
 
                 let next = lex.nextToken();
                 if (next.kind == GqlTokenKind.Name) {
-                    parsed.operation_name = try alloc.dupe(u8, next.lexeme);
+                    parsed.operation_name = try unsafe { alloc.dupe(u8, next.lexeme) };
                     next = lex.nextToken();
                 }
 
@@ -312,7 +314,7 @@ pub fn parseGraphQLQuery(
                         } else if (vt.kind == GqlTokenKind.Dollar && depth == 1) {
                             const vn = lex.nextToken();
                             if (vn.kind == GqlTokenKind.Name) {
-                                try parsed.variable_names.append(alloc, try alloc.dupe(u8, vn.lexeme));
+                                try parsed.variable_names.append(alloc, try unsafe { alloc.dupe(u8, vn.lexeme) });
                             }
                         }
                     }
@@ -388,7 +390,7 @@ fn parseSelectionSetTopFields(
             prev_was_colon = true;
         } else if (t.kind == GqlTokenKind.Name && brace_depth == 1 && paren_depth == 0) {
             if (!prev_was_colon) {
-                try fields.append(alloc, try alloc.dupe(u8, t.lexeme));
+                try fields.append(alloc, try unsafe { alloc.dupe(u8, t.lexeme) });
             }
             prev_was_colon = false;
         } else {
@@ -423,9 +425,9 @@ pub struct ParsedGraphQLRequest {
     variables_json: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.operation_name.len > 0) alloc.free(_.operation_name);
-        if (_.query.len > 0) alloc.free(_.query);
-        if (_.variables_json.len > 0) alloc.free(_.variables_json);
+        if (_.operation_name.len > 0) unsafe { alloc.free(_.operation_name); }
+        if (_.query.len > 0) unsafe { alloc.free(_.query); }
+        if (_.variables_json.len > 0) unsafe { alloc.free(_.variables_json); }
         _.operation_name = "";
         _.query = "";
         _.variables_json = "";
@@ -439,11 +441,11 @@ pub fn parseGraphQLRequest(
     request: *const MswRequest,
 ): (ParsedGraphQLRequest?)! {
     let raw_query: []u8 = "";
-    defer if (raw_query.len > 0) alloc.free(raw_query);
+    defer if (raw_query.len > 0) unsafe { alloc.free(raw_query); }
     let raw_vars: []u8 = "";
-    defer if (raw_vars.len > 0) alloc.free(raw_vars);
+    defer if (raw_vars.len > 0) unsafe { alloc.free(raw_vars); }
     let explicit_op: []u8 = "";
-    defer if (explicit_op.len > 0) alloc.free(explicit_op);
+    defer if (explicit_op.len > 0) unsafe { alloc.free(explicit_op); }
 
     if (eqIgnoreCase(request.method, "GET")) {
         let parsed_url = parseUrl(alloc, request.url) catch return null;
@@ -453,12 +455,12 @@ pub fn parseGraphQLRequest(
         defer qp.deinit(alloc);
         const q = qp.get("query") ?? return null;
         if (q.len == 0) return null;
-        raw_query = try alloc.dupe(u8, q);
+        raw_query = try unsafe { alloc.dupe(u8, q) };
         if (v := qp.get("variables")) {
-            raw_vars = try alloc.dupe(u8, v);
+            raw_vars = try unsafe { alloc.dupe(u8, v) };
         }
         if (op := qp.get("operationName")) {
-            explicit_op = try alloc.dupe(u8, op);
+            explicit_op = try unsafe { alloc.dupe(u8, op) };
         }
     } else if (eqIgnoreCase(request.method, "POST")) {
         const ct = request.headers.get("content-type") ?? "application/json";
@@ -471,7 +473,7 @@ pub fn parseGraphQLRequest(
                     let p = parts[i];
                     p.deinit(alloc);
                 }
-                alloc.free(parts);
+                unsafe { alloc.free(parts); }
             }
             let ops_json: []const u8 = "";
             let i: usize = 0;
@@ -487,12 +489,12 @@ pub fn parseGraphQLRequest(
                 explicit_op = op;
             }
             if (v_raw := findJsonFieldRawValue(ops_json, "variables")) {
-                raw_vars = try alloc.dupe(u8, v_raw);
+                raw_vars = try unsafe { alloc.dupe(u8, v_raw) };
             }
         } else if (startsWith(ct, "application/graphql")) {
             const trimmed = trim(request.body);
             if (trimmed.len == 0) return null;
-            raw_query = try alloc.dupe(u8, trimmed);
+            raw_query = try unsafe { alloc.dupe(u8, trimmed) };
         } else {
             // Default JSON GraphQL body
             if (request.body.len == 0) return null;
@@ -501,7 +503,7 @@ pub fn parseGraphQLRequest(
                 explicit_op = op;
             }
             if (v_raw := findJsonFieldRawValue(request.body, "variables")) {
-                raw_vars = try alloc.dupe(u8, v_raw);
+                raw_vars = try unsafe { alloc.dupe(u8, v_raw) };
             }
         }
     } else {
@@ -513,17 +515,17 @@ pub fn parseGraphQLRequest(
     defer parsed_doc.deinit(alloc);
 
     const final_op_name: []u8 = if (parsed_doc.operation_name.len > 0)
-        try alloc.dupe(u8, parsed_doc.operation_name)
+        try unsafe { alloc.dupe(u8, parsed_doc.operation_name) }
     else if (explicit_op.len > 0)
-        try alloc.dupe(u8, explicit_op)
+        try unsafe { alloc.dupe(u8, explicit_op) }
     else
         &.{};
-    errdefer if (final_op_name.len > 0) alloc.free(final_op_name);
+    errdefer if (final_op_name.len > 0) unsafe { alloc.free(final_op_name); }
 
-    const query_copy = try alloc.dupe(u8, raw_query);
-    errdefer alloc.free(query_copy);
+    const query_copy = try unsafe { alloc.dupe(u8, raw_query) };
+    errdefer { unsafe { alloc.free(query_copy); } }
 
-    const vars_copy = if (raw_vars.len > 0) try alloc.dupe(u8, raw_vars) else try alloc.dupe(u8, "{}");
+    const vars_copy = if (raw_vars.len > 0) try unsafe { alloc.dupe(u8, raw_vars) } else try unsafe { alloc.dupe(u8, "{}") };
 
     return ParsedGraphQLRequest {
         operation_type: parsed_doc.operation_type,
@@ -546,11 +548,10 @@ pub fn graphqlData(
     data_json: []const u8,
     init_opt: HttpResponseInit?,
 ): MswResponse! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(alloc);
-    try buf.appendSlice(alloc, "{\"data\":");
-    try buf.appendSlice(alloc, data_json);
-    try buf.append(alloc, '}');
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice("{\"data\":");
+    try buf.appendSlice(data_json);
+    try buf.appendByte('}');
     return try HttpResponse.json(alloc, buf.items, init_opt);
 }
 
@@ -560,25 +561,24 @@ pub fn graphqlErrors(
     errors: []const GraphQLErrorItem,
     init_opt: HttpResponseInit?,
 ): MswResponse! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(alloc);
-    try buf.appendSlice(alloc, "{\"errors\":[");
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice("{\"errors\":[");
     let i: usize = 0;
     while (i < errors.len) : (i += 1) {
-        if (i > 0) try buf.append(alloc, ',');
-        try buf.appendSlice(alloc, "{\"message\":");
+        if (i > 0) try buf.appendByte(',');
+        try buf.appendSlice("{\"message\":");
         try appendJsonEscapedString(alloc, *buf, errors[i].message);
         if (errors[i].code.len > 0) {
-            try buf.appendSlice(alloc, ",\"extensions\":{\"code\":");
+            try buf.appendSlice(",\"extensions\":{\"code\":");
             try appendJsonEscapedString(alloc, *buf, errors[i].code);
-            try buf.append(alloc, '}');
+            try buf.appendByte('}');
         }
         if (errors[i].path.len > 0) {
-            try buf.appendSlice(alloc, ",\"path\":[");
+            try buf.appendSlice(",\"path\":[");
             try appendJsonEscapedString(alloc, *buf, errors[i].path);
-            try buf.append(alloc, ']');
+            try buf.appendByte(']');
         }
-        try buf.append(alloc, '}');
+        try buf.appendByte('}');
     }
     try buf.appendSlice(alloc, "]}");
     return try HttpResponse.json(alloc, buf.items, init_opt);
@@ -632,18 +632,18 @@ pub struct GraphQLHandler {
         const opts = options ?? RequestHandlerOptions {};
         const id = try createRequestId(alloc, g_gql_handler_counter);
         g_gql_handler_counter += 1;
-        errdefer alloc.free(id);
+        errdefer { unsafe { alloc.free(id); } }
 
         const is_any = op_type == GraphQLOperationType.All && (op_name.len == 0 || bytesEq(op_name, "*"));
         const hdr = if (is_any)
-            try alloc.dupe(u8, "all (origin: *)")
+            try unsafe { alloc.dupe(u8, "all (origin: *)") }
         else
             try std.fmt.allocPrint(alloc, "{s} {s} (origin: {s})", .{ op_type.asStr(), op_name, endpoint });
-        errdefer alloc.free(hdr);
+        errdefer { unsafe { alloc.free(hdr); } }
 
-        const ep_dup = try alloc.dupe(u8, if (endpoint.len > 0) endpoint else "*");
-        errdefer alloc.free(ep_dup);
-        const name_dup: []u8 = if (!is_any && op_name.len > 0) try alloc.dupe(u8, op_name) else &.{};
+        const ep_dup = try unsafe { alloc.dupe(u8, if (endpoint.len > 0) endpoint else "*") };
+        errdefer { unsafe { alloc.free(ep_dup); } }
+        const name_dup: []u8 = if (!is_any && op_name.len > 0) try unsafe { alloc.dupe(u8, op_name) } else &.{};
 
         return GraphQLHandler {
             base: RequestHandlerBase {
@@ -673,12 +673,12 @@ pub struct GraphQLHandler {
         const opts = options ?? RequestHandlerOptions {};
         const id = try createRequestId(alloc, g_gql_handler_counter);
         g_gql_handler_counter += 1;
-        errdefer alloc.free(id);
+        errdefer { unsafe { alloc.free(id); } }
 
         const rx = try SimpleRegex.compile(alloc, name_regex_pattern, false);
         const hdr = try std.fmt.allocPrint(alloc, "{s} /{s}/ (origin: {s})", .{ op_type.asStr(), name_regex_pattern, endpoint });
-        errdefer alloc.free(hdr);
-        const ep_dup = try alloc.dupe(u8, if (endpoint.len > 0) endpoint else "*");
+        errdefer { unsafe { alloc.free(hdr); } }
+        const ep_dup = try unsafe { alloc.dupe(u8, if (endpoint.len > 0) endpoint else "*") };
 
         return GraphQLHandler {
             base: RequestHandlerBase {
@@ -699,8 +699,8 @@ pub struct GraphQLHandler {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.base.deinit(alloc);
-        if (_.operation_name.len > 0) alloc.free(_.operation_name);
-        if (_.endpoint.len > 0) alloc.free(_.endpoint);
+        if (_.operation_name.len > 0) unsafe { alloc.free(_.operation_name); }
+        if (_.endpoint.len > 0) unsafe { alloc.free(_.endpoint); }
         if (rx := _.name_regex) {
             let owned = rx;
             owned.deinit(alloc);
@@ -715,9 +715,9 @@ pub struct GraphQLHandler {
             base: try _.base.clone(alloc),
             operation_type: _.operation_type,
             name_kind: _.name_kind,
-            operation_name: if (_.operation_name.len > 0) try alloc.dupe(u8, _.operation_name) else "",
+            operation_name: if (_.operation_name.len > 0) try unsafe { alloc.dupe(u8, _.operation_name) } else "",
             name_regex: null,
-            endpoint: if (_.endpoint.len > 0) try alloc.dupe(u8, _.endpoint) else "",
+            endpoint: if (_.endpoint.len > 0) try unsafe { alloc.dupe(u8, _.endpoint) } else "",
             resolver: _.resolver,
         };
         errdefer out.deinit(alloc);
@@ -791,7 +791,7 @@ pub struct GraphQLHandler {
 
         let result = HandlerExecutionResult {
             matched: true,
-            handler_header: try alloc.dupe(u8, _.base.header),
+            handler_header: try unsafe { alloc.dupe(u8, _.base.header) },
             response: maybe_res,
             is_passthrough: false,
             log_entry: "",
@@ -804,7 +804,7 @@ pub struct GraphQLHandler {
             }
             if (!context.quiet) {
                 const ts = try formatTimestamp(alloc, context.epoch_ms, false);
-                defer alloc.free(ts);
+                defer { unsafe { alloc.free(ts); } }
                 const op_label = if (parsed.operation_name.len > 0) parsed.operation_name else "anonymous";
                 result.log_entry = try std.fmt.allocPrint(
                     alloc,
@@ -823,12 +823,12 @@ pub struct GraphQLLink {
 
     pub static fn init(alloc: std.mem.Allocator, endpoint: []const u8): GraphQLLink! {
         return GraphQLLink {
-            endpoint: try alloc.dupe(u8, endpoint),
+            endpoint: try unsafe { alloc.dupe(u8, endpoint) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.endpoint.len > 0) alloc.free(_.endpoint);
+        if (_.endpoint.len > 0) unsafe { alloc.free(_.endpoint); }
         _.endpoint = "";
     }
 
@@ -904,34 +904,33 @@ pub struct GraphQLSubscriptionMessage {
     payload_json: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.payload_json.len > 0) alloc.free(_.payload_json);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.payload_json.len > 0) unsafe { alloc.free(_.payload_json); }
         _.id = "";
         _.payload_json = "";
     }
 
     /// Serializes this message as a `graphql-transport-ws` JSON frame.
     pub fn serialize(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        try buf.appendSlice(alloc, "{\"type\":");
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendSlice("{\"type\":");
         try appendJsonEscapedString(alloc, *buf, _.msg_type.asStr());
         if (_.id.len > 0) {
-            try buf.appendSlice(alloc, ",\"id\":");
+            try buf.appendSlice(",\"id\":");
             try appendJsonEscapedString(alloc, *buf, _.id);
         }
         if (_.payload_json.len > 0) {
-            try buf.appendSlice(alloc, ",\"payload\":");
-            try buf.appendSlice(alloc, _.payload_json);
+            try buf.appendSlice(",\"payload\":");
+            try buf.appendSlice(_.payload_json);
         }
-        try buf.append(alloc, '}');
+        try buf.appendByte('}');
         return try buf.toOwnedSlice(alloc);
     }
 
     /// Parses a `graphql-transport-ws` JSON frame into `GraphQLSubscriptionMessage`.
     pub static fn parse(alloc: std.mem.Allocator, raw_json: []const u8): GraphQLSubscriptionMessage! {
         const type_str = (try extractJsonStringField(alloc, raw_json, "type")) orelse return error.InvalidGraphQL;
-        defer alloc.free(type_str);
+        defer { unsafe { alloc.free(type_str); } }
         const msg_type = GraphQLSubscriptionMessageType.fromStr(type_str) ?? return error.InvalidGraphQL;
 
         let msg = GraphQLSubscriptionMessage {
@@ -945,7 +944,7 @@ pub struct GraphQLSubscriptionMessage {
             msg.id = id_val;
         }
         if (payload_raw := findJsonFieldRawValue(raw_json, "payload")) {
-            msg.payload_json = try alloc.dupe(u8, payload_raw);
+            msg.payload_json = try unsafe { alloc.dupe(u8, payload_raw) };
         }
         return msg;
     }
@@ -994,10 +993,10 @@ pub struct ActiveGraphQLSubscription {
     emitted_count: usize = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.operation_name.len > 0) alloc.free(_.operation_name);
-        if (_.query.len > 0) alloc.free(_.query);
-        if (_.variables_json.len > 0) alloc.free(_.variables_json);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.operation_name.len > 0) unsafe { alloc.free(_.operation_name); }
+        if (_.query.len > 0) unsafe { alloc.free(_.query); }
+        if (_.variables_json.len > 0) unsafe { alloc.free(_.variables_json); }
         _.id = "";
         _.operation_name = "";
         _.query = "";
@@ -1026,7 +1025,7 @@ pub struct GraphQLSubscriptionSession {
         _.subscriptions.deinit(alloc);
         let j: usize = 0;
         while (j < _.outbound_frames.items.len) : (j += 1) {
-            alloc.free(_.outbound_frames.items[j]);
+            unsafe { alloc.free(_.outbound_frames.items[j]); }
         }
         _.outbound_frames.deinit(alloc);
     }
@@ -1068,7 +1067,7 @@ pub struct GraphQLSubscriptionSession {
             },
             GraphQLSubscriptionMessageType.Subscribe => {
                 let sub = ActiveGraphQLSubscription {
-                    id: try alloc.dupe(u8, msg.id),
+                    id: try unsafe { alloc.dupe(u8, msg.id) },
                 };
                 errdefer sub.deinit(alloc);
                 if (msg.payload_json.len > 0) {
@@ -1078,16 +1077,16 @@ pub struct GraphQLSubscriptionSession {
                             let pd = parsed;
                             defer pd.deinit(alloc);
                             if (pd.operation_name.len > 0) {
-                                sub.operation_name = try alloc.dupe(u8, pd.operation_name);
+                                sub.operation_name = try unsafe { alloc.dupe(u8, pd.operation_name) };
                             }
                         }
                     }
                     if (op := try extractJsonStringField(alloc, msg.payload_json, "operationName")) {
-                        if (sub.operation_name.len > 0) alloc.free(sub.operation_name);
+                        if (sub.operation_name.len > 0) unsafe { alloc.free(sub.operation_name); }
                         sub.operation_name = op;
                     }
                     if (vars := findJsonFieldRawValue(msg.payload_json, "variables")) {
-                        sub.variables_json = try alloc.dupe(u8, vars);
+                        sub.variables_json = try unsafe { alloc.dupe(u8, vars) };
                     }
                 }
                 try _.subscriptions.append(alloc, sub);
@@ -1107,15 +1106,14 @@ pub struct GraphQLSubscriptionSession {
 
     /// Emits a `next` data frame to a specific subscription ID.
     pub fn emitNext(*_, alloc: std.mem.Allocator, sub_id: []const u8, data_json: []const u8): void! {
-        let payload_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer payload_buf.deinit(alloc);
-        try payload_buf.appendSlice(alloc, "{\"data\":");
-        try payload_buf.appendSlice(alloc, data_json);
-        try payload_buf.append(alloc, '}');
+        let payload_buf = OwnedBytes.init(alloc);
+        try payload_buf.appendSlice("{\"data\":");
+        try payload_buf.appendSlice(data_json);
+        try payload_buf.appendByte('}');
 
         let msg = GraphQLSubscriptionMessage {
             msg_type: GraphQLSubscriptionMessageType.Next,
-            id: try alloc.dupe(u8, sub_id),
+            id: try unsafe { alloc.dupe(u8, sub_id) },
             payload_json: try payload_buf.toOwnedSlice(alloc),
         };
         defer msg.deinit(alloc);
@@ -1135,7 +1133,7 @@ pub struct GraphQLSubscriptionSession {
     pub fn emitComplete(*_, alloc: std.mem.Allocator, sub_id: []const u8): void! {
         let msg = GraphQLSubscriptionMessage {
             msg_type: GraphQLSubscriptionMessageType.Complete,
-            id: try alloc.dupe(u8, sub_id),
+            id: try unsafe { alloc.dupe(u8, sub_id) },
         };
         defer msg.deinit(alloc);
         const frame = try msg.serialize(alloc);

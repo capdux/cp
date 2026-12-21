@@ -388,7 +388,7 @@ pub struct CoreWebView2Settings {
     pub user_agent: []u8,
 
     pub static fn init(allocator: std.mem.Allocator): !CoreWebView2Settings {
-        const ua = try allocator.dupe(u8, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/136.0.0.0");
+        const ua = try unsafe { allocator.dupe(u8, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/136.0.0.0") };
         return CoreWebView2Settings {
             is_script_enabled: true,
             is_web_message_enabled: true,
@@ -409,12 +409,12 @@ pub struct CoreWebView2Settings {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.user_agent);
+        unsafe { allocator.free(_.user_agent); }
     }
 
     pub fn setUserAgent(*_, allocator: std.mem.Allocator, ua: []const u8): !void {
-        const dup = try allocator.dupe(u8, ua);
-        allocator.free(_.user_agent);
+        const dup = try unsafe { allocator.dupe(u8, ua) };
+        unsafe { allocator.free(_.user_agent); }
         _.user_agent = dup;
     }
 }
@@ -452,10 +452,10 @@ pub struct CoreWebView2Controller {
         options: *const CoreWebView2EnvironmentOptions,
     ): !CoreWebView2Controller {
         try options.validate();
-        const src = try allocator.dupe(u8, "about:blank");
-        errdefer allocator.free(src);
-        const title = try allocator.dupe(u8, "");
-        errdefer allocator.free(title);
+        const src = try unsafe { allocator.dupe(u8, "about:blank") };
+        errdefer { unsafe { allocator.free(src); } }
+        const title = try unsafe { allocator.dupe(u8, "") };
+        errdefer { unsafe { allocator.free(title); } }
         const settings = try CoreWebView2Settings.init(allocator);
         return CoreWebView2Controller {
             parent_hwnd: parent_hwnd,
@@ -472,8 +472,8 @@ pub struct CoreWebView2Controller {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.current_source);
-        allocator.free(_.document_title);
+        unsafe { allocator.free(_.current_source); }
+        unsafe { allocator.free(_.document_title); }
         _.settings.deinit(allocator);
         _.callbacks.deinit(allocator);
     }
@@ -502,8 +502,8 @@ pub struct CoreWebView2Controller {
         if (start_args.cancel) {
             return false;
         }
-        const dup = try allocator.dupe(u8, uri);
-        allocator.free(_.current_source);
+        const dup = try unsafe { allocator.dupe(u8, uri) };
+        unsafe { allocator.free(_.current_source); }
         _.current_source = dup;
         let src_args = WebView2EventArgs.navigation(uri, nav_id);
         * = _.callbacks.dispatchEvent(WebView2EventKind.SourceChanged, &src_args);

@@ -1,6 +1,8 @@
 // String splitting, joining, and squishing utilities matching `const-str/__ctfe/{split, squish}.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { equal, find, rfind, isAsciiWhitespace, indexOfByte } from "./bytes.cp";
 
 /// Pair of slices returned by `splitOnce` and `rsplitOnce`.
@@ -238,10 +240,10 @@ pub fn countWords(s: []const u8): usize {
 
 /// Joins a slice of strings with `sep`.
 pub fn join(allocator: std.mem.Allocator, parts: []const []const u8, sep: []const u8): ([]u8)! {
-    if (parts.len == 0) return allocator.alloc(u8, 0);
+    if (parts.len == 0) return unsafe { allocator.alloc(u8, 0) };
     let total: usize = sep.len * (parts.len - 1);
     for (p of parts) total += p.len;
-    let out = try allocator.alloc(u8, total);
+    let out = try unsafe { allocator.alloc(u8, total) };
     let pos: usize = 0;
     for (i of 0..parts.len) {
         if (i > 0 and sep.len > 0) {
@@ -256,8 +258,7 @@ pub fn join(allocator: std.mem.Allocator, parts: []const []const u8, sep: []cons
 
 /// Collapses runs of ASCII whitespace into a single space and trims leading/trailing whitespace (`squish!`).
 pub fn squish(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     let need_space = false;
     while (i < s.len) {
@@ -266,14 +267,14 @@ pub fn squish(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
             while (i < s.len and isAsciiWhitespace(s[i])) : (i += 1) {}
         } else {
             if (need_space) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 need_space = false;
             }
-            try out.append(allocator, s[i]);
+            try out.appendByte(s[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Zero-allocation iterator over `sep`-delimited pieces of `s`.

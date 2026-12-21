@@ -27,6 +27,8 @@ import { StepResult } from "./generate_text.cp";
 import { currentTimeMs, eqlIgnoreCase, encodeBase64, decodeBase64, detectMediaType } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // GenerateText Lifecycle Events (onStart, onStepStart, onToolCallStart/Finish, onStepFinish, onFinish)
 // ============================================================================
@@ -207,14 +209,13 @@ pub struct GenerateEventBus {
 // ============================================================================
 
 pub fn extractTextContent(allocator: std.mem.Allocator, content: []const ModelContentPart): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (p of content) {
         if (p.kind == .Text && p.text.len > 0) {
-            try buf.appendSlice(allocator, p.text);
+            try buf.appendSlice(p.text);
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub struct ReasoningOutputPart {
@@ -239,17 +240,16 @@ pub fn extractReasoningParts(allocator: std.mem.Allocator, content: []const Mode
 
 pub fn extractReasoningText(allocator: std.mem.Allocator, content: []const ModelContentPart, separator: string): !string {
     let sep = if (separator.len > 0) separator else "\n";
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let count: usize = 0;
     for (p of content) {
         if (p.kind == .Reasoning && p.text.len > 0) {
-            if (count > 0) try buf.appendSlice(allocator, sep);
-            try buf.appendSlice(allocator, p.text);
+            if (count > 0) try buf.appendSlice(sep);
+            try buf.appendSlice(p.text);
             count += 1;
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn extractFilesFromContent(allocator: std.mem.Allocator, content: []const ModelContentPart): ![]GeneratedFile {
@@ -439,8 +439,7 @@ pub fn resolveGeneratedFileData(allocator: std.mem.Allocator, raw: []const u8, b
 }
 
 pub fn formatStepReport(allocator: std.mem.Allocator, steps: []const StepResult): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let m = summarizeGenerationSteps(steps);
     let head = try std.fmt.allocPrint(
         allocator,
@@ -454,16 +453,16 @@ pub fn formatStepReport(allocator: std.mem.Allocator, steps: []const StepResult)
             m.total_duration_ms,
         }
     );
-    defer allocator.free(head);
-    try buf.appendSlice(allocator, head);
+    defer { unsafe { allocator.free(head); } }
+    try buf.appendSlice(head);
     for (s of steps) {
         let line = try std.fmt.allocPrint(
             allocator,
             "  Step {d}: finish={s} text_len={d} tools={d} dur={d}ms\n",
             .{ s.step_number, finishReasonName(s.finish_reason), s.text.len, s.tool_calls.len, s.duration_ms }
         );
-        defer allocator.free(line);
-        try buf.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try buf.appendSlice(line);
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }

@@ -46,9 +46,9 @@ pub struct PushResult {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (w of _.warnings.items) allocator.free(w);
+        for (w of _.warnings.items) unsafe { allocator.free(w); }
         _.warnings.deinit(allocator);
-        for (s of _.statements_to_execute.items) allocator.free(s);
+        for (s of _.statements_to_execute.items) unsafe { allocator.free(s); }
         _.statements_to_execute.deinit(allocator);
     }
 
@@ -76,12 +76,12 @@ pub fn generateDrizzleJson(
     defer norm.deinit(allocator);
 
     let generated_id: ([]u8)? = null;
-    defer if (gid := generated_id) allocator.free(gid);
+    defer if (gid := generated_id) unsafe { allocator.free(gid); }
 
     if (std.mem.eql(u8, norm.id, ORIGIN_UUID)) {
         const tmp_json = try norm.toJson(allocator);
         const seed = fnv1a64(tmp_json);
-        allocator.free(tmp_json);
+        unsafe { allocator.free(tmp_json); }
         generated_id = try generateUuidV4Alloc(allocator, seed);
         norm.id = generated_id.?;
     }
@@ -131,7 +131,7 @@ pub fn pushSchema(
     res.has_data_loss = safety.has_data_loss;
 
     for (w of safety.warnings.items) {
-        try res.warnings.append(allocator, try allocator.dupe(u8, w.message));
+        try res.warnings.append(allocator, try unsafe { allocator.dupe(u8, w.message) });
     }
     let sql_list = try fromJson(allocator, stmts.items);
     defer sql_list.deinit(allocator);
@@ -183,7 +183,7 @@ pub fn pushMySQLSchema(
     errdefer res.deinit(allocator);
     res.has_data_loss = safety.has_data_loss;
     for (w of safety.warnings.items) {
-        try res.warnings.append(allocator, try allocator.dupe(u8, w.message));
+        try res.warnings.append(allocator, try unsafe { allocator.dupe(u8, w.message) });
     }
     let sql_list = try fromJson(allocator, stmts.items);
     defer sql_list.deinit(allocator);
@@ -234,7 +234,7 @@ pub fn pushSQLiteSchema(
     errdefer res.deinit(allocator);
     res.has_data_loss = safety.has_data_loss;
     for (w of safety.warnings.items) {
-        try res.warnings.append(allocator, try allocator.dupe(u8, w.message));
+        try res.warnings.append(allocator, try unsafe { allocator.dupe(u8, w.message) });
     }
     let sql_list = try fromJson(allocator, stmts.items);
     defer sql_list.deinit(allocator);
@@ -289,7 +289,7 @@ pub fn pushSingleStoreSchema(
     errdefer res.deinit(allocator);
     res.has_data_loss = safety.has_data_loss;
     for (w of safety.warnings.items) {
-        try res.warnings.append(allocator, try allocator.dupe(u8, w.message));
+        try res.warnings.append(allocator, try unsafe { allocator.dupe(u8, w.message) });
     }
     let sql_list = try fromJson(allocator, stmts.items);
     defer sql_list.deinit(allocator);

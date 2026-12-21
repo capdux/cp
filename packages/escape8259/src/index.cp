@@ -46,7 +46,7 @@ pub struct CowStr {
     /// Frees the underlying buffer if and only if this `CowStr` is owned.
     pub fn deinit(allocator: std.mem.Allocator) {
         if (_.owned) {
-            allocator.free(_.data);
+            unsafe { allocator.free(_.data); }
         }
     }
 }
@@ -298,7 +298,7 @@ pub fn unescapeString(allocator: std.mem.Allocator, s: []const u8): []u8! {
         errdefer state.deinit();
         return try unescapeInner(&state, remaining);
     }
-    return allocator.dupe(u8, s) catch {
+    return unsafe { allocator.dupe(u8, s) } catch {
         return UnescapeError.OutOfMemory;
     };
 }
@@ -379,7 +379,7 @@ pub fn escapeStr(allocator: std.mem.Allocator, s: []const u8): CowStr! {
 /// Escapes `s` into an owned slice, copying the safe prefix in bulk.
 pub fn escapeString(allocator: std.mem.Allocator, s: []const u8): []u8! {
     const first_idx = findFirstUnsafe(s) orelse {
-        return try allocator.dupe(u8, s);
+        return try unsafe { allocator.dupe(u8, s) };
     };
     let out = std.ArrayListUnmanaged(u8).empty;
     try out.ensureTotalCapacity(allocator, s.len + 10);

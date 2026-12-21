@@ -20,7 +20,7 @@ pub struct SourceMapBuilder {
     pub static fn init(allocator: std.mem.Allocator, file: ([]const u8)?): SourceMapBuilder! {
         let owned_file: ([]u8)? = null;
         if (f := file) {
-            owned_file = try allocator.dupe(u8, f);
+            owned_file = try unsafe { allocator.dupe(u8, f) };
         }
         return SourceMapBuilder {
             .file = owned_file,
@@ -37,16 +37,16 @@ pub struct SourceMapBuilder {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (f := _.file) allocator.free(f);
-        if (sr := _.source_root) allocator.free(sr);
+        if (f := _.file) unsafe { allocator.free(f); }
+        if (sr := _.source_root) unsafe { allocator.free(sr); }
         _.name_map.deinit();
-        for (i of 0.._.names.items.len) allocator.free(_.names.items[i]);
+        for (i of 0.._.names.items.len) unsafe { allocator.free(_.names.items[i]); }
         _.names.deinit(allocator);
         _.source_map.deinit();
-        for (i of 0.._.sources.items.len) allocator.free(_.sources.items[i]);
+        for (i of 0.._.sources.items.len) unsafe { allocator.free(_.sources.items[i]); }
         _.sources.deinit(allocator);
         for (i of 0.._.source_contents.items.len) {
-            if (sc := _.source_contents.items[i]) allocator.free(sc);
+            if (sc := _.source_contents.items[i]) unsafe { allocator.free(sc); }
         }
         _.source_contents.deinit(allocator);
         _.ignore_list.deinit(allocator);
@@ -59,11 +59,11 @@ pub struct SourceMapBuilder {
 
     pub fn setFile(*_, allocator: std.mem.Allocator, value: ([]const u8)?)! {
         if (old := _.file) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.file = null;
         }
         if (v := value) {
-            _.file = try allocator.dupe(u8, v);
+            _.file = try unsafe { allocator.dupe(u8, v) };
         }
     }
 
@@ -73,11 +73,11 @@ pub struct SourceMapBuilder {
 
     pub fn setSourceRoot(*_, allocator: std.mem.Allocator, value: ([]const u8)?)! {
         if (old := _.source_root) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.source_root = null;
         }
         if (v := value) {
-            _.source_root = try allocator.dupe(u8, v);
+            _.source_root = try unsafe { allocator.dupe(u8, v) };
         }
     }
 
@@ -91,8 +91,8 @@ pub struct SourceMapBuilder {
             return existing;
         }
         const id: u32 = @intCast(_.sources.items.len);
-        const owned = try allocator.dupe(u8, src);
-        errdefer allocator.free(owned);
+        const owned = try unsafe { allocator.dupe(u8, src) };
+        errdefer { unsafe { allocator.free(owned); } }
         try _.sources.append(allocator, owned);
         try _.source_contents.append(allocator, null);
         try _.source_map.put(owned, id);
@@ -111,11 +111,11 @@ pub struct SourceMapBuilder {
             try _.source_contents.append(allocator, null);
         }
         if (old := _.source_contents.items[i]) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.source_contents.items[i] = null;
         }
         if (c := contents) {
-            _.source_contents.items[i] = try allocator.dupe(u8, c);
+            _.source_contents.items[i] = try unsafe { allocator.dupe(u8, c) };
         }
     }
 
@@ -132,8 +132,8 @@ pub struct SourceMapBuilder {
             return existing;
         }
         const id: u32 = @intCast(_.names.items.len);
-        const owned = try allocator.dupe(u8, name);
-        errdefer allocator.free(owned);
+        const owned = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(owned); } }
         try _.names.append(allocator, owned);
         try _.name_map.put(owned, id);
         return id;
@@ -212,7 +212,7 @@ pub struct SourceMapBuilder {
         sm.setDebugId(_.debug_id);
 
         for (i of 0.._.sources.items.len) {
-            try sm.sources.append(allocator, try allocator.dupe(u8, _.sources.items[i]));
+            try sm.sources.append(allocator, try unsafe { allocator.dupe(u8, _.sources.items[i]) });
             if (i < _.source_contents.items.len) {
                 try sm.setSourceContents(allocator, @intCast(i), _.source_contents.items[i]);
             } else {
@@ -222,7 +222,7 @@ pub struct SourceMapBuilder {
         }
 
         for (i of 0.._.names.items.len) {
-            try sm.names.append(allocator, try allocator.dupe(u8, _.names.items[i]));
+            try sm.names.append(allocator, try unsafe { allocator.dupe(u8, _.names.items[i]) });
         }
 
         for (i of 0.._.ignore_list.items.len) {

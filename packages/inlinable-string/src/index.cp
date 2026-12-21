@@ -149,7 +149,7 @@ pub struct InlinableString {
     pub static fn fromUtf8Lossy(alloc: std.mem.Allocator, raw: []const u8): !InlinableString {
         const decoded = try decodeUtf8Lossy(alloc, raw);
         if (decoded.len <= INLINE_STRING_CAPACITY) {
-            defer alloc.free(decoded);
+            defer { unsafe { alloc.free(decoded); } }
             return InlinableString.fromStr(alloc, decoded) catch unreachable;
         }
         return InlinableString{
@@ -167,7 +167,7 @@ pub struct InlinableString {
     pub static fn fromUtf16(alloc: std.mem.Allocator, units: []const u16): StringExtError!InlinableString {
         const decoded = try decodeUtf16Strict(alloc, units);
         if (decoded.len <= INLINE_STRING_CAPACITY) {
-            defer alloc.free(decoded);
+            defer { unsafe { alloc.free(decoded); } }
             return InlinableString.fromStr(alloc, decoded);
         }
         return InlinableString{
@@ -185,7 +185,7 @@ pub struct InlinableString {
     pub static fn fromUtf16Lossy(alloc: std.mem.Allocator, units: []const u16): !InlinableString {
         const decoded = try decodeUtf16Lossy(alloc, units);
         if (decoded.len <= INLINE_STRING_CAPACITY) {
-            defer alloc.free(decoded);
+            defer { unsafe { alloc.free(decoded); } }
             return InlinableString.fromStr(alloc, decoded) catch unreachable;
         }
         return InlinableString{
@@ -229,7 +229,7 @@ pub struct InlinableString {
     pub static fn fromJson(alloc: std.mem.Allocator, json: []const u8): SerdeStringError!InlinableString {
         const raw = try deserializeJsonStr(alloc, json);
         if (raw.len <= INLINE_STRING_CAPACITY) {
-            defer alloc.free(raw);
+            defer { unsafe { alloc.free(raw); } }
             return InlinableString.fromStr(alloc, raw) catch {
                 return SerdeStringError.InvalidUnicodeEscape;
             };
@@ -279,7 +279,7 @@ pub struct InlinableString {
             return try _.heap_buf.intoBytes();
         }
         const s = _.inline_buf.asStr();
-        const copy = try _.alloc.dupe(u8, s);
+        const copy = try unsafe { _.alloc.dupe(u8, s) };
         _.inline_buf.clear();
         return copy;
     }

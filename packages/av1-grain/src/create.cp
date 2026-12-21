@@ -181,7 +181,7 @@ pub fn generateLumaNoisePoints(args: NoiseGenArgs): ScalingPointsY {
 
 fn appendFmt(alloc: std.mem.Allocator, out: *std.ArrayList(u8), comptime fmt: []const u8, args: anytype): !void {
     const s = try std.fmt.allocPrint(alloc, fmt, args);
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     try out.appendSlice(alloc, s);
 }
 
@@ -202,7 +202,7 @@ pub fn formatGrainTable(alloc: std.mem.Allocator, params: []const GrainTableSegm
 pub fn writeGrainTable(alloc: std.mem.Allocator, filename: []const u8, params: []const GrainTableSegment): !bool {
     if (filename.len == 0 or filename.len >= 4096) return false;
     const text = try formatGrainTable(alloc, params);
-    defer alloc.free(text);
+    defer { unsafe { alloc.free(text); } }
     let cpath: [4096]u8 = undefined;
     @memcpy(cpath[0..filename.len], filename);
     cpath[filename.len] = 0;

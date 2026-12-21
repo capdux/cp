@@ -2,18 +2,19 @@
 // Compute MD5 cache key across a list of files separated by NUL bytes reusing cap:fs and cap:crypto.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readFileSync } from "cap:fs";
 import { md5 } from "cap:crypto";
 
 /// Compute the hex MD5 cache key over `files`, prepending `\x00` before each file's content.
 pub fn getCacheKey(allocator: std.mem.Allocator, files: []const []const u8): ![]u8 {
-    let combined = std.ArrayList(u8).empty;
-    defer combined.deinit(allocator);
+    let combined = OwnedBytes.init(allocator);
     for (file of files) {
-        try combined.append(allocator, 0);
+        try combined.appendByte(0);
         const content = readFileSync(file);
-        try combined.appendSlice(allocator, content);
+        try combined.appendSlice(content);
     }
     const hex = md5(combined.items);
-    return allocator.dupe(u8, hex);
+    return unsafe { allocator.dupe(u8, hex) };
 }

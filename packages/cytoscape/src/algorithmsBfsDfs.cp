@@ -1,6 +1,8 @@
 // Cytoscape Traversal Algorithms: BFS, DFS, Topological Sort, Bipartite Check, Cycle Detection, and Path Helpers
 // Ported from cytoscape/src/collection/algorithms/bfs-dfs.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 
@@ -30,17 +32,16 @@ pub struct SearchResult {
 
     /// Reconstruct shortest/discovery path from root to `goalIdx` (alternating nodes and edges).
     pub fn reconstructPath(allocator: std.mem.Allocator, goalIdx: usize): !Collection {
-        let rev = std.ArrayListUnmanaged(usize).empty;
-        defer rev.deinit(allocator);
+        let rev = ManagedVec<usize>.init(allocator);
         if (goalIdx >= _.parentNode.items.len) return Collection.empty();
 
         let cur = goalIdx;
         let guard: usize = 0;
         while (cur != NO_ELEM && guard < _.parentNode.items.len) {
-            try rev.append(allocator, cur);
+            try rev.push(cur);
             const pe = _.parentEdge.items[cur];
             if (pe != NO_ELEM) {
-                try rev.append(allocator, pe);
+                try rev.push(pe);
             }
             cur = _.parentNode.items[cur];
             guard += 1;
@@ -76,19 +77,18 @@ pub fn breadthFirstSearch(
     @memset(res.parentNode.items, NO_ELEM);
     @memset(res.parentEdge.items, NO_ELEM);
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (rIdx of rootsCol.ids.items) {
         if (rIdx >= n || store.elements.items[rIdx].removed || !store.elements.items[rIdx].isNode()) continue;
         if (!scope.contains(rIdx) || visited[rIdx]) continue;
         visited[rIdx] = true;
         res.depths.items[rIdx] = 0;
-        try queue.append(allocator, rIdx);
+        try queue.push(rIdx);
     }
 
     let head: usize = 0;
@@ -131,7 +131,7 @@ pub fn breadthFirstSearch(
                 res.depths.items[nxt] = curDepth + 1;
                 res.parentNode.items[nxt] = cur;
                 res.parentEdge.items[nxt] = eIdx;
-                try queue.append(allocator, nxt);
+                try queue.push(nxt);
             }
         }
     }
@@ -158,12 +158,11 @@ pub fn depthFirstSearch(
     @memset(res.parentNode.items, NO_ELEM);
     @memset(res.parentEdge.items, NO_ELEM);
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let stack = std.ArrayListUnmanaged(usize).empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<usize>.init(allocator);
 
     // Push roots in reverse order so first root is popped first
     let ri = rootsCol.ids.items.len;
@@ -173,7 +172,7 @@ pub fn depthFirstSearch(
         if (rIdx >= n || store.elements.items[rIdx].removed || !store.elements.items[rIdx].isNode()) continue;
         if (!scope.contains(rIdx)) continue;
         res.depths.items[rIdx] = 0;
-        try stack.append(allocator, rIdx);
+        try stack.push(rIdx);
     }
 
     while (stack.items.len > 0) {
@@ -220,7 +219,7 @@ pub fn depthFirstSearch(
                     res.parentEdge.items[nxt] = eIdx;
                     res.depths.items[nxt] = curDepth + 1;
                 }
-                try stack.append(allocator, nxt);
+                try stack.push(nxt);
             }
         }
     }
@@ -243,8 +242,8 @@ pub fn topologicalSort(allocator: std.mem.Allocator, store: *const GraphStore, s
     let res = TopologicalSortResult{};
     errdefer res.deinit(allocator);
 
-    let indeg = try allocator.alloc(usize, n);
-    defer allocator.free(indeg);
+    let indeg = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(indeg); } }
     @memset(indeg, 0);
 
     let nodeCount: usize = 0;
@@ -261,12 +260,11 @@ pub fn topologicalSort(allocator: std.mem.Allocator, store: *const GraphStore, s
         }
     }
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            if (indeg[idx] == 0) try queue.append(allocator, idx);
+            if (indeg[idx] == 0) try queue.push(idx);
         }
     }
 
@@ -283,7 +281,7 @@ pub fn topologicalSort(allocator: std.mem.Allocator, store: *const GraphStore, s
                 if (indeg[edge.targetIdx] > 0) {
                     indeg[edge.targetIdx] -= 1;
                     if (indeg[edge.targetIdx] == 0) {
-                        try queue.append(allocator, edge.targetIdx);
+                        try queue.push(edge.targetIdx);
                     }
                 }
             }
@@ -311,12 +309,11 @@ pub fn checkBipartite(allocator: std.mem.Allocator, store: *const GraphStore, sc
     let res = BipartiteResult{};
     errdefer res.deinit(allocator);
 
-    let color = try allocator.alloc(i8, n);
-    defer allocator.free(color);
+    let color = try unsafe { allocator.alloc(i8, n) };
+    defer { unsafe { allocator.free(color); } }
     @memset(color, -1);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx >= n || store.elements.items[idx].removed || !store.elements.items[idx].isNode()) continue;
@@ -325,7 +322,7 @@ pub fn checkBipartite(allocator: std.mem.Allocator, store: *const GraphStore, sc
         color[idx] = 0;
         * = try res.left.addIndex(allocator, idx);
         queue.clearRetainingCapacity();
-        try queue.append(allocator, idx);
+        try queue.push(idx);
 
         let head: usize = 0;
         while (head < queue.items.len) {
@@ -348,7 +345,7 @@ pub fn checkBipartite(allocator: std.mem.Allocator, store: *const GraphStore, sc
                     } else {
                         * = try res.right.addIndex(allocator, v);
                     }
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 } else if (color[v] == color[u]) {
                     res.isBipartite = false;
                     return res;
@@ -367,23 +364,22 @@ pub fn hasCycle(allocator: std.mem.Allocator, store: *const GraphStore, scope: *
         return topo.hasCycle;
     }
     const n = store.elements.items.len;
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let parent = try allocator.alloc(usize, n);
-    defer allocator.free(parent);
+    let parent = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(parent); } }
     @memset(parent, NO_ELEM);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx >= n || store.elements.items[idx].removed || !store.elements.items[idx].isNode()) continue;
         if (visited[idx]) continue;
         visited[idx] = true;
         queue.clearRetainingCapacity();
-        try queue.append(allocator, idx);
+        try queue.push(idx);
         let head: usize = 0;
         while (head < queue.items.len) {
             const u = queue.items[head];
@@ -397,7 +393,7 @@ pub fn hasCycle(allocator: std.mem.Allocator, store: *const GraphStore, scope: *
                 if (!visited[v]) {
                     visited[v] = true;
                     parent[v] = u;
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 } else if (parent[u] != v) {
                     return true;
                 }

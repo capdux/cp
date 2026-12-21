@@ -1,5 +1,7 @@
 // Source: npm/birpc@4.2.0 (https://github.com/antfu-collective/birpc, MIT) | Upstream LOC: 269 -> CP LOC: 292 (108.6%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { JSON, JsonField, JsonTag, JsonValue } from "cap:json";
 
 pub const DEFAULT_TIMEOUT: u64 = 60000;
@@ -14,7 +16,7 @@ pub const BirpcError = error{
 };
 
 pub fn nanoid(allocator: std.mem.Allocator, size: usize, seed: *u64): ([]u8)! {
-    let out = try allocator.alloc(u8, size);
+    let out = try unsafe { allocator.alloc(u8, size) };
     let state = seed.*;
     if (state == 0) state = 0x9e3779b97f4a7c15;
     for (i of 0..size) {
@@ -46,29 +48,27 @@ pub union(enum) ParsedFrame {
 }
 
 pub fn serializeRequest(allocator: std.mem.Allocator, req: RpcRequest): ([]u8)! {
-    let fields: std.ArrayList(JsonField) = .empty;
-    defer fields.deinit(allocator);
-    try fields.append(allocator, JsonField{ key: "t", value: JsonValue{ tag: JsonTag.String, str_val: "q" } });
-    try fields.append(allocator, JsonField{ key: "m", value: JsonValue{ tag: JsonTag.String, str_val: req.method } });
-    try fields.append(allocator, JsonField{ key: "a", value: JsonValue{ tag: JsonTag.String, str_val: req.args } });
+    let fields = ManagedVec<JsonField>.init(allocator);
+    try fields.push(JsonField{ key: "t", value: JsonValue{ tag: JsonTag.String, str_val: "q" } });
+    try fields.push(JsonField{ key: "m", value: JsonValue{ tag: JsonTag.String, str_val: req.method } });
+    try fields.push(JsonField{ key: "a", value: JsonValue{ tag: JsonTag.String, str_val: req.args } });
     if (id := req.id) {
-        try fields.append(allocator, JsonField{ key: "i", value: JsonValue{ tag: JsonTag.String, str_val: id } });
+        try fields.push(JsonField{ key: "i", value: JsonValue{ tag: JsonTag.String, str_val: id } });
     }
     if (req.optional) {
-        try fields.append(allocator, JsonField{ key: "o", value: JsonValue{ tag: JsonTag.Bool, bool_val: true } });
+        try fields.push(JsonField{ key: "o", value: JsonValue{ tag: JsonTag.Bool, bool_val: true } });
     }
     return try JSON.stringifyValue(allocator, JsonValue{ tag: JsonTag.Object, obj_val: fields.items });
 }
 
 pub fn serializeResponse(allocator: std.mem.Allocator, resp: RpcResponse): ([]u8)! {
-    let fields: std.ArrayList(JsonField) = .empty;
-    defer fields.deinit(allocator);
-    try fields.append(allocator, JsonField{ key: "t", value: JsonValue{ tag: JsonTag.String, str_val: "s" } });
-    try fields.append(allocator, JsonField{ key: "i", value: JsonValue{ tag: JsonTag.String, str_val: resp.id } });
+    let fields = ManagedVec<JsonField>.init(allocator);
+    try fields.push(JsonField{ key: "t", value: JsonValue{ tag: JsonTag.String, str_val: "s" } });
+    try fields.push(JsonField{ key: "i", value: JsonValue{ tag: JsonTag.String, str_val: resp.id } });
     if (e := resp.err_msg) {
-        try fields.append(allocator, JsonField{ key: "e", value: JsonValue{ tag: JsonTag.String, str_val: e } });
+        try fields.push(JsonField{ key: "e", value: JsonValue{ tag: JsonTag.String, str_val: e } });
     } else if (r := resp.result) {
-        try fields.append(allocator, JsonField{ key: "r", value: JsonValue{ tag: JsonTag.String, str_val: r } });
+        try fields.push(JsonField{ key: "r", value: JsonValue{ tag: JsonTag.String, str_val: r } });
     }
     return try JSON.stringifyValue(allocator, JsonValue{ tag: JsonTag.Object, obj_val: fields.items });
 }
@@ -126,10 +126,10 @@ pub struct PendingCall {
     pub err_msg: ([]u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.id);
-        allocator.free(_.method);
-        if (r := _.result) allocator.free(r);
-        if (e := _.err_msg) allocator.free(e);
+        unsafe { allocator.free(_.id); }
+        unsafe { allocator.free(_.method); }
+        if (r := _.result) unsafe { allocator.free(r); }
+        if (e := _.err_msg) unsafe { allocator.free(e); }
     }
 }
 
@@ -189,18 +189,18 @@ pub struct Birpc {
         if (_.closed) return BirpcError.RpcClosed;
         if (event) {
             const wire = try serializeRequest(_.allocator, RpcRequest{ method: method, args: args, id: null, optional: optional });
-            defer _.allocator.free(wire);
+            defer { unsafe { _.allocator.free(wire); } }
             try _.post_fn(wire, _.post_ctx);
             return "";
         }
         const id = try nanoid(_.allocator, 21, &_.prng_state);
-        errdefer _.allocator.free(id);
-        const method_copy = try _.allocator.dupe(u8, method);
-        errdefer _.allocator.free(method_copy);
+        errdefer { unsafe { _.allocator.free(id); } }
+        const method_copy = try unsafe { _.allocator.dupe(u8, method) };
+        errdefer { unsafe { _.allocator.free(method_copy); } }
         try _.pending.put(id, PendingCall{ id: id, method: method_copy });
 
         const wire = try serializeRequest(_.allocator, RpcRequest{ method: method, args: args, id: id, optional: optional });
-        defer _.allocator.free(wire);
+        defer { unsafe { _.allocator.free(wire); } }
         try _.post_fn(wire, _.post_ctx);
         return id;
     }
@@ -212,9 +212,9 @@ pub struct Birpc {
         switch (frame) {
             ParsedFrame.Request => |req| {
                 let result_buf: ([]u8)? = null;
-                defer if (r := result_buf) _.allocator.free(r);
+                defer if (r := result_buf) unsafe { _.allocator.free(r); }
                 let err_buf: ([]u8)? = null;
-                defer if (e := err_buf) _.allocator.free(e);
+                defer if (e := err_buf) unsafe { _.allocator.free(e); }
 
                 if (entry := _.handlers.get(req.method)) {
                     result_buf = entry.func(_.allocator, req.args, entry.ctx) catch |e| blk: {
@@ -231,7 +231,7 @@ pub struct Birpc {
                         result: result_buf,
                         err_msg: err_buf,
                     });
-                    defer _.allocator.free(wire);
+                    defer { unsafe { _.allocator.free(wire); } }
                     try _.post_fn(wire, _.post_ctx);
                 }
             },
@@ -240,10 +240,10 @@ pub struct Birpc {
                     pending_ptr.settled = true;
                     if (e := resp.err_msg) {
                         pending_ptr.resolved = false;
-                        pending_ptr.err_msg = try _.allocator.dupe(u8, e);
+                        pending_ptr.err_msg = try unsafe { _.allocator.dupe(u8, e) };
                     } else {
                         pending_ptr.resolved = true;
-                        pending_ptr.result = try _.allocator.dupe(u8, resp.result orelse "");
+                        pending_ptr.result = try unsafe { _.allocator.dupe(u8, resp.result orelse "") };
                     }
                 }
             },
@@ -261,7 +261,7 @@ pub struct Birpc {
             if (!p.settled) {
                 p.settled = true;
                 p.resolved = false;
-                p.err_msg = try _.allocator.dupe(u8, reason);
+                p.err_msg = try unsafe { _.allocator.dupe(u8, reason) };
                 count += 1;
             }
         }

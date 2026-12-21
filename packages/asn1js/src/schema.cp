@@ -138,7 +138,7 @@ pub struct SchemaMatchMap {
         _.repeated.deinit(alloc);
         for (ptr of _.owned_embedded.items) {
             ptr.deinit(alloc);
-            alloc.destroy(ptr);
+            unsafe { alloc.destroy(ptr); }
         }
         _.owned_embedded.deinit(alloc);
     }
@@ -191,7 +191,7 @@ pub struct SchemaMatchMap {
     }
 
     pub fn adoptEmbedded(*_, alloc: std.mem.Allocator, node: Asn1Node): (*Asn1Node)! {
-        let ptr = try alloc.create(Asn1Node);
+        let ptr = try unsafe { alloc.create(Asn1Node) };
         ptr.* = node;
         try _.owned_embedded.append(alloc, ptr);
         return ptr;
@@ -268,7 +268,7 @@ pub fn compareSchemaWithContext(
             defer schema_id.deinit(alloc);
 
             const encoded_id = try schema_id.toBER(alloc, false);
-            defer alloc.free(encoded_id);
+            defer { unsafe { alloc.free(encoded_id); } }
             if (encoded_id.len == 0) {
                 return CompareSchemaResult{ verified: false, error_msg: "Error encoding idBlock for ASN.1 schema" };
             }

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { EditorState } from "prosemirror-state";
 import { DecorationSet } from "./decoration";
 import { DOMEvent } from "./input";
@@ -57,8 +59,8 @@ pub const MergedDomAttributes = struct {
     pub extraCount: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.classValue);
-        alloc.free(_.styleValue);
+        unsafe { alloc.free(_.classValue); }
+        unsafe { alloc.free(_.styleValue); }
     }
 };
 
@@ -229,11 +231,11 @@ pub const PluginViewManager = struct {
     }
 
     pub fn transformPastedText(alloc: std.mem.Allocator, initial: []const u8): ![]u8 {
-        let cur = try alloc.dupe(u8, initial);
+        let cur = try unsafe { alloc.dupe(u8, initial) };
         for (p of _.propEntries.items) {
             if (tf := p.transformPastedText) {
                 const next = tf(alloc, cur);
-                alloc.free(cur);
+                unsafe { alloc.free(cur); }
                 cur = next;
             }
         }
@@ -241,11 +243,11 @@ pub const PluginViewManager = struct {
     }
 
     pub fn transformPastedHTML(alloc: std.mem.Allocator, initial: []const u8): ![]u8 {
-        let cur = try alloc.dupe(u8, initial);
+        let cur = try unsafe { alloc.dupe(u8, initial) };
         for (p of _.propEntries.items) {
             if (tf := p.transformPastedHTML) {
                 const next = tf(alloc, cur);
-                alloc.free(cur);
+                unsafe { alloc.free(cur); }
                 cur = next;
             }
         }
@@ -253,24 +255,22 @@ pub const PluginViewManager = struct {
     }
 
     pub fn mergeAttributes(alloc: std.mem.Allocator, baseClass: []const u8): !MergedDomAttributes {
-        let cls = std.ArrayListUnmanaged(u8).empty;
-        errdefer cls.deinit(alloc);
-        let style = std.ArrayListUnmanaged(u8).empty;
-        errdefer style.deinit(alloc);
+        let cls = OwnedBytes.init(alloc);
+        let style = OwnedBytes.init(alloc);
         let extras: usize = 0;
 
         if (baseClass.len > 0) {
-            try cls.appendSlice(alloc, baseClass);
+            try cls.appendSlice(baseClass);
         }
 
         for (p of _.propEntries.items) {
             if (p.classAttr.len > 0) {
-                if (cls.items.len > 0) try cls.append(alloc, ' ');
-                try cls.appendSlice(alloc, p.classAttr);
+                if (cls.items.len > 0) try cls.appendByte(' ');
+                try cls.appendSlice(p.classAttr);
             }
             if (p.styleAttr.len > 0) {
-                if (style.items.len > 0) try style.appendSlice(alloc, "; ");
-                try style.appendSlice(alloc, p.styleAttr);
+                if (style.items.len > 0) try style.appendSlice("; ");
+                try style.appendSlice(p.styleAttr);
             }
             if (p.extraAttrName.len > 0) {
                 extras += 1;
@@ -278,8 +278,8 @@ pub const PluginViewManager = struct {
         }
 
         return MergedDomAttributes{
-            classValue: try cls.toOwnedSlice(alloc),
-            styleValue: try style.toOwnedSlice(alloc),
+            classValue: try cls.toOwnedSlice(),
+            styleValue: try style.toOwnedSlice(),
             extraCount: extras,
         };
     }

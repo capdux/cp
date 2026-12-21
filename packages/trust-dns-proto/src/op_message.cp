@@ -117,12 +117,12 @@ pub struct MessageFinalizer {
 
     pub fn setRequestMac(*_, alloc: std.mem.Allocator, mac: []const u8): ProtoErr!void {
         if (_.request_mac_owned && _.request_mac.len > 0) {
-            alloc.free(_.request_mac);
+            unsafe { alloc.free(_.request_mac); }
         }
         _.request_mac = "";
         _.request_mac_owned = false;
         if (mac.len > 0) {
-            let copy = alloc.alloc(u8, mac.len) catch return error.OutOfMemory;
+            let copy = unsafe { alloc.alloc(u8, mac.len) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < mac.len) {
                 copy[i] = mac[i];
@@ -139,7 +139,7 @@ pub struct MessageFinalizer {
             _.tsig_signer = null;
         }
         if (_.request_mac_owned && _.request_mac.len > 0) {
-            alloc.free(_.request_mac);
+            unsafe { alloc.free(_.request_mac); }
         }
         _.request_mac = "";
         _.request_mac_owned = false;
@@ -206,12 +206,12 @@ pub struct MessageVerifier {
 
     pub fn setRequestMac(*_, alloc: std.mem.Allocator, mac: []const u8): ProtoErr!void {
         if (_.request_mac_owned && _.request_mac.len > 0) {
-            alloc.free(_.request_mac);
+            unsafe { alloc.free(_.request_mac); }
         }
         _.request_mac = "";
         _.request_mac_owned = false;
         if (mac.len > 0) {
-            let copy = alloc.alloc(u8, mac.len) catch return error.OutOfMemory;
+            let copy = unsafe { alloc.alloc(u8, mac.len) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < mac.len) {
                 copy[i] = mac[i];
@@ -228,7 +228,7 @@ pub struct MessageVerifier {
             _.tsig_signer = null;
         }
         if (_.request_mac_owned && _.request_mac.len > 0) {
-            alloc.free(_.request_mac);
+            unsafe { alloc.free(_.request_mac); }
         }
         _.request_mac = "";
         _.request_mac_owned = false;

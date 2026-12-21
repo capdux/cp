@@ -2,6 +2,8 @@
 // forward-backward log-sum-exp, prefix lookup, and UnigramTrainer
 // Ported from crates.io/tokenizers@0.23.2 src/models/unigram/{model,lattice,trie,trainer}.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { TokErr, Offsets, Token, decodeUtf8Char } from "./types.cp";
 
 pub const UNIGRAM_MIN_SCORE: f64 = -1.0e18;
@@ -35,8 +37,7 @@ pub struct Lattice {
 
     pub static fn init(alloc: std.mem.Allocator, sentence: []const u8, bos_id: u32, eos_id: u32): !Lattice {
         const len = sentence.len;
-        let nodes = std.ArrayListUnmanaged(LatticeNode).empty;
-        errdefer nodes.deinit(alloc);
+        let nodes = ManagedVec<LatticeNode>.init(alloc);
         let begin_nodes = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty;
         errdefer begin_nodes.deinit(alloc);
         let end_nodes = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty;
@@ -50,7 +51,7 @@ pub struct Lattice {
         }
 
         // Node 0: BOS at pos 0, length 0, backtrace_score = 0.0
-        nodes.append(alloc, LatticeNode{
+        nodes.push(LatticeNode{
             id: bos_id,
             node_id: 0,
             pos: 0,
@@ -62,7 +63,7 @@ pub struct Lattice {
         end_nodes.items[0].append(alloc, 0)?;
 
         // Node 1: EOS at pos len, length 0
-        nodes.append(alloc, LatticeNode{
+        nodes.push(LatticeNode{
             id: eos_id,
             node_id: 1,
             pos: len,
@@ -148,16 +149,15 @@ pub struct Lattice {
         }
 
         // Backtrace from EOS to BOS
-        let rev = std.ArrayListUnmanaged(LatticeNode).empty;
-        defer rev.deinit(alloc);
+        let rev = ManagedVec<LatticeNode>.init(alloc);
         let cur = _.nodes.items[_.eos_node_id].prev_node;
         while (nid := cur) {
             if (nid == _.bos_node_id) { break; }
-            rev.append(alloc, _.nodes.items[nid])?;
+            rev.push(_.nodes.items[nid])?;
             cur = _.nodes.items[nid].prev_node;
         }
         // Reverse into forward order
-        let out = alloc.alloc(LatticeNode, rev.items.len)?;
+        let out = unsafe { alloc.alloc(LatticeNode, rev.items.len) }?;
         let i: usize = 0;
         while (i < rev.items.len) {
             out[i] = rev.items[rev.items.len - 1 - i];
@@ -176,8 +176,8 @@ pub struct Lattice {
 
     // Compute total log-likelihood Z = log sum_{path} exp(score(path)) via forward pass
     pub fn forwardLogLikelihood(*_, alloc: std.mem.Allocator): !f64 {
-        let alpha = alloc.alloc(f64, _.nodes.items.len)?;
-        defer alloc.free(alpha);
+        let alpha = unsafe { alloc.alloc(f64, _.nodes.items.len) }?;
+        defer { unsafe { alloc.free(alpha); } }
         let k: usize = 0;
         while (k < alpha.len) {
             alpha[k] = UNIGRAM_MIN_SCORE;
@@ -228,7 +228,7 @@ pub struct Unigram {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.pieces.items.len) {
-            _.alloc.free(_.pieces.items[i].token);
+            unsafe { _.alloc.free(_.pieces.items[i].token); }
             i += 1;
         }
         _.pieces.deinit(_.alloc);
@@ -237,8 +237,8 @@ pub struct Unigram {
 
     pub fn addPiece(*_, token: string, score: f64): !u32 {
         const id = _.pieces.items.len as u32;
-        const dup = _.alloc.dupe(u8, token)?;
-        errdefer _.alloc.free(dup);
+        const dup = unsafe { _.alloc.dupe(u8, token) }?;
+        errdefer { unsafe { _.alloc.free(dup); } }
         _.pieces.append(_.alloc, UnigramPiece{ token: dup, score: score, id: id })?;
         _.token_to_ids.put(_.alloc, dup, id)?;
         if (score < _.min_score || id == 0) {
@@ -302,22 +302,22 @@ pub struct Unigram {
 
     pub fn tokenize(alloc: std.mem.Allocator, sequence: string): ![]Token {
         if (sequence.len == 0) {
-            return alloc.alloc(Token, 0);
+            return unsafe { alloc.alloc(Token, 0) };
         }
         let lattice = Lattice.init(alloc, sequence, 0, 0)?;
         defer lattice.deinit();
         _.populateLattice(&lattice)?;
         const path = lattice.viterbi(alloc)?;
-        defer alloc.free(path);
+        defer { unsafe { alloc.free(path); } }
 
-        let out = alloc.alloc(Token, path.len)?;
+        let out = unsafe { alloc.alloc(Token, path.len) }?;
         let i: usize = 0;
         while (i < path.len) {
             const node = path[i];
             const tok_str = _.idToToken(node.id) orelse sequence[node.pos..(node.pos + node.length)];
             out[i] = Token.init(
                 node.id,
-                alloc.dupe(u8, tok_str)?,
+                unsafe { alloc.dupe(u8, tok_str) }?,
                 Offsets.init(node.pos, node.pos + node.length),
             );
             i += 1;

@@ -1,6 +1,8 @@
 // Extended YAML 1.2 dumper utilities: line folding, int/float/timestamp/binary formatters,
 // and multi-document stream dumping, ported from yaml-ast-parser (Apache-2.0).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { YAMLNode } from "./ast.cp";
 import { YamlTimestamp, encodeBase64 } from "./types.cp";
 import { DumpOptions, dump } from "./dumper.cp";
@@ -33,17 +35,17 @@ pub fn formatIntInStyle(allocator: std.mem.Allocator, val: i64, style: IntFormat
 pub fn formatFloatInStyle(allocator: std.mem.Allocator, val: f64, style: FloatFormatStyle): ![]u8 {
     if (std.math.isNan(val)) {
         return switch (style) {
-            .lowercase => allocator.dupe(u8, ".nan"),
-            .uppercase => allocator.dupe(u8, ".NAN"),
-            .camelcase => allocator.dupe(u8, ".NaN"),
+            .lowercase => unsafe { allocator.dupe(u8, ".nan") },
+            .uppercase => unsafe { allocator.dupe(u8, ".NAN") },
+            .camelcase => unsafe { allocator.dupe(u8, ".NaN") },
         };
     }
     if (std.math.isInf(val)) {
         const neg = val < 0.0;
         return switch (style) {
-            .lowercase => allocator.dupe(u8, if (neg) "-.inf" else ".inf"),
-            .uppercase => allocator.dupe(u8, if (neg) "-.INF" else ".INF"),
-            .camelcase => allocator.dupe(u8, if (neg) "-.Inf" else ".Inf"),
+            .lowercase => unsafe { allocator.dupe(u8, if (neg) "-.inf" else ".inf") },
+            .uppercase => unsafe { allocator.dupe(u8, if (neg) "-.INF" else ".INF") },
+            .camelcase => unsafe { allocator.dupe(u8, if (neg) "-.Inf" else ".Inf") },
         };
     }
     return try std.fmt.allocPrint(allocator, "{d}", .{ val });
@@ -88,27 +90,25 @@ pub fn formatTimestampIso(allocator: std.mem.Allocator, ts: YamlTimestamp): ![]u
 // Encode binary bytes as YAML base64 wrapped at `col_width` (standard 76 chars per line).
 pub fn formatBinaryWrapped(allocator: std.mem.Allocator, bytes: []const u8, col_width: usize): ![]u8 {
     const raw = try encodeBase64(allocator, bytes);
-    defer allocator.free(raw);
-    if (col_width == 0 || raw.len <= col_width) return allocator.dupe(u8, raw);
+    defer { unsafe { allocator.free(raw); } }
+    if (col_width == 0 || raw.len <= col_width) return unsafe { allocator.dupe(u8, raw) };
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let pos: usize = 0;
     while (pos < raw.len) {
-        if (pos > 0) try out.append(allocator, '\n');
+        if (pos > 0) try out.appendByte('\n');
         const end = if (pos + col_width < raw.len) (pos + col_width) else raw.len;
-        try out.appendSlice(allocator, raw[pos..end]);
+        try out.appendSlice(raw[pos..end]);
         pos = end;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // Fold a single long line at whitespace boundaries to stay within `width` columns.
 pub fn foldLine(allocator: std.mem.Allocator, line: []const u8, width: usize): ![]u8 {
-    if (width == 0 || line.len <= width) return allocator.dupe(u8, line);
+    if (width == 0 || line.len <= width) return unsafe { allocator.dupe(u8, line) };
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let start: usize = 0;
     let last_space: usize? = null;
@@ -118,8 +118,8 @@ pub fn foldLine(allocator: std.mem.Allocator, line: []const u8, width: usize): !
         if (i - start >= width) {
             if (sp := last_space) {
                 if (sp > start) {
-                    try out.appendSlice(allocator, line[start..sp]);
-                    try out.append(allocator, '\n');
+                    try out.appendSlice(line[start..sp]);
+                    try out.appendByte('\n');
                     start = sp + 1;
                     last_space = null;
                     continue;
@@ -128,40 +128,38 @@ pub fn foldLine(allocator: std.mem.Allocator, line: []const u8, width: usize): !
         }
     }
     if (start < line.len) {
-        try out.appendSlice(allocator, line[start..line.len]);
+        try out.appendSlice(line[start..line.len]);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // Indent every non-empty line in `text` by `spaces` space characters.
 pub fn indentBlock(allocator: std.mem.Allocator, text: []const u8, spaces: usize): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let it = std.mem.splitScalar(u8, text, '\n');
     let first = true;
     while (line := it.next()) {
-        if (!first) try out.append(allocator, '\n');
+        if (!first) try out.appendByte('\n');
         first = false;
         if (line.len > 0) {
             for (k of 0..spaces) {
                 * = k;
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
             }
-            try out.appendSlice(allocator, line);
+            try out.appendSlice(line);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // Dump multiple YAML documents separated by `---` markers.
 pub fn dumpDocuments(allocator: std.mem.Allocator, docs: []const *YAMLNode, opts: DumpOptions): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..docs.len) {
-        if (i > 0) try out.appendSlice(allocator, "---\n");
+        if (i > 0) try out.appendSlice("---\n");
         const doc_str = try dump(allocator, docs[i], opts);
-        defer allocator.free(doc_str);
-        try out.appendSlice(allocator, doc_str);
+        defer { unsafe { allocator.free(doc_str); } }
+        try out.appendSlice(doc_str);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

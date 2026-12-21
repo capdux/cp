@@ -1,6 +1,8 @@
 // Source: npm/copy-anything@4.1.5 (https://github.com/mesqueeb/copy-anything, MIT) | Upstream LOC: 126 -> CP LOC: 142 (112.7%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const CopyError = error { OutOfMemory };
 
 pub struct ObjectProp {
@@ -57,16 +59,16 @@ fn cloneRef(
 ): (*CopyValue) ! CopyError {
     if (val.kind == CopyKind.opaque_val) return val;
     if (val.kind != CopyKind.array_val && !isPlainObject(val)) {
-        let leaf = try alloc.create(CopyValue);
+        let leaf = try unsafe { alloc.create(CopyValue) };
         leaf.* = val.*;
         if (val.kind == CopyKind.string_val) {
-            leaf.str_v = try alloc.dupe(u8, val.str_v);
+            leaf.str_v = try unsafe { alloc.dupe(u8, val.str_v) };
         }
         return leaf;
     }
     const addr = unsafe { @intFromPtr(val) };
     if (existing := clones.get(addr)) return existing;
-    let clone = try alloc.create(CopyValue);
+    let clone = try unsafe { alloc.create(CopyValue) };
     clone.* = CopyValue { kind: val.kind };
     try clones.put(alloc, addr, clone);
     try sources.append(alloc, val);
@@ -102,7 +104,7 @@ pub fn copy(alloc: std.mem.Allocator, target: *CopyValue, options: CopyOptions):
                 if (!containsKey(only, prop.key)) continue;
             }
             const cloned_val = try cloneRef(alloc, prop.value, &clones, &sources, &dests);
-            const dup_key = try alloc.dupe(u8, prop.key);
+            const dup_key = try unsafe { alloc.dupe(u8, prop.key) };
             try dest.props.append(alloc, ObjectProp {
                 key: dup_key,
                 value: cloned_val,
@@ -117,26 +119,25 @@ pub fn copy(alloc: std.mem.Allocator, target: *CopyValue, options: CopyOptions):
 pub fn freeCopyValue(alloc: std.mem.Allocator, root: *CopyValue) {
     let visited: std.AutoHashMapUnmanaged(usize, void) = .{};
     defer visited.deinit(alloc);
-    let stack: std.ArrayListUnmanaged(*CopyValue) = .empty;
-    defer stack.deinit(alloc);
-    stack.append(alloc, root) catch return;
+    let stack = ManagedVec<*CopyValue>.init(alloc);
+    stack.push(root) catch return;
     while (stack.items.len > 0) {
         const node = stack.pop().?;
         const addr = unsafe { @intFromPtr(node) };
         if (visited.contains(addr)) continue;
         visited.put(alloc, addr, {}) catch {};
         if (node.kind == CopyKind.opaque_val) continue;
-        if (node.kind == CopyKind.string_val && node.str_v.len > 0) alloc.free(node.str_v);
+        if (node.kind == CopyKind.string_val && node.str_v.len > 0) unsafe { alloc.free(node.str_v); }
         if (node.kind == CopyKind.array_val) {
-            for (it of node.items.items) stack.append(alloc, it) catch {};
+            for (it of node.items.items) stack.push(it) catch {};
             node.items.deinit(alloc);
         } else if (node.kind == CopyKind.object_val) {
             for (p of node.props.items) {
-                if (p.key.len > 0) alloc.free(p.key);
-                stack.append(alloc, p.value) catch {};
+                if (p.key.len > 0) unsafe { alloc.free(p.key); }
+                stack.push(p.value) catch {};
             }
             node.props.deinit(alloc);
         }
-        alloc.destroy(node);
+        unsafe { alloc.destroy(node); }
     }
 }

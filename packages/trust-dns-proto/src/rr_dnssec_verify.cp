@@ -51,6 +51,8 @@ import { Record } from "./rr_resource.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // RFC 1982 Serial Number Arithmetic & RRSIG Time Window Validation
 // ============================================================================
@@ -93,7 +95,7 @@ pub struct TBS {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
         _.data = "";
         _.owned = false;
@@ -131,14 +133,14 @@ pub struct TBS {
         }
 
         // Encode each matching RR's canonical RDATA wire bytes for sorting (RFC 4034 §6.3).
-        let rdata_wires = std.ArrayListUnmanaged([]u8).empty;
+        let rdata_wires = ManagedVec<[]u8>.init(alloc);
         defer {
             let k: usize = 0;
             while (k < rdata_wires.items.len) {
-                alloc.free(rdata_wires.items[k]);
+                unsafe { alloc.free(rdata_wires.items[k]); }
                 k += 1;
             }
-            rdata_wires.deinit(alloc);
+            rdata_wires.deinit();
         }
 
         let i: usize = 0;
@@ -151,8 +153,8 @@ pub struct TBS {
                     rd.emit(*rd_enc)?;
                 }
                 const wire = rd_enc.intoOwnedSlice()?;
-                rdata_wires.append(alloc, wire) catch {
-                    alloc.free(wire);
+                rdata_wires.push(wire) catch {
+                    unsafe { alloc.free(wire); }
                     return error.OutOfMemory;
                 };
             }
@@ -742,7 +744,7 @@ pub struct TsigSigner {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.key.len > 0) {
-            alloc.free(_.key);
+            unsafe { alloc.free(_.key); }
         }
         _.key = "";
         _.owned = false;
@@ -842,8 +844,8 @@ pub fn buildNsecChain(
         out.deinit(alloc);
     }
 
-    let sorted = alloc.alloc(ZoneOwnerEntry, entries_in.len) catch return error.OutOfMemory;
-    defer alloc.free(sorted);
+    let sorted = unsafe { alloc.alloc(ZoneOwnerEntry, entries_in.len) } catch return error.OutOfMemory;
+    defer { unsafe { alloc.free(sorted); } }
     let i: usize = 0;
     while (i < entries_in.len) { sorted[i] = entries_in[i]; i += 1; }
 
@@ -901,8 +903,8 @@ pub fn buildNsec3Chain(
         out.deinit(alloc);
     }
 
-    let hashed = alloc.alloc(Nsec3HashedOwner, entries_in.len) catch return error.OutOfMemory;
-    defer alloc.free(hashed);
+    let hashed = unsafe { alloc.alloc(Nsec3HashedOwner, entries_in.len) } catch return error.OutOfMemory;
+    defer { unsafe { alloc.free(hashed); } }
 
     let i: usize = 0;
     while (i < entries_in.len) {

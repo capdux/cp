@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/exception_arm64.cp — PE ARM64 Exception/Unwind Info & x64 SEH Scope Tables
 
 import { GoblinError } from "../error.cp";
@@ -46,13 +47,12 @@ pub struct ScopeTable {
         if (offset + 4 > bytes.len) return GoblinError.BufferTooShort;
         let off: usize = offset + 0;
         const count = try greadU32(bytes, *off, LE);
-        let records = std.ArrayListUnmanaged(ScopeRecord).empty;
-        errdefer records.deinit(allocator);
+        let records = ManagedVec<ScopeRecord>.init(allocator);
 
         let i: u32 = 0;
         while (i < count and off + SIZEOF_SEH_SCOPE_RECORD <= bytes.len) {
             const rec = try ScopeRecord.parse(bytes, *off);
-            records.append(allocator, rec) catch return GoblinError.OutOfMemory;
+            records.push(rec) catch return GoblinError.OutOfMemory;
             i += 1;
         }
         return ScopeTable{ count: count, records: records, allocator: allocator };
@@ -200,13 +200,12 @@ pub struct Arm64UnwindInfo {
             code_words = @truncate((ext >> 16) & 0xff);
         }
 
-        let epilog_scopes = std.ArrayListUnmanaged(Arm64EpilogScope).empty;
-        errdefer epilog_scopes.deinit(allocator);
+        let epilog_scopes = ManagedVec<Arm64EpilogScope>.init(allocator);
         if (!e_bit) {
             let i: u16 = 0;
             while (i < epilog_count) {
                 const scope = try Arm64EpilogScope.parse(bytes, *cur);
-                epilog_scopes.append(allocator, scope) catch return GoblinError.OutOfMemory;
+                epilog_scopes.push(scope) catch return GoblinError.OutOfMemory;
                 i += 1;
             }
         }
@@ -215,8 +214,7 @@ pub struct Arm64UnwindInfo {
         const code_end = try checkedAdd(cur, code_bytes_len);
         if (code_end > bytes.len) return GoblinError.BufferTooShort;
 
-        let unwind_codes = std.ArrayListUnmanaged(Arm64UnwindCode).empty;
-        errdefer unwind_codes.deinit(allocator);
+        let unwind_codes = ManagedVec<Arm64UnwindCode>.init(allocator);
 
         let cp = cur;
         while (cp < code_end) {
@@ -225,75 +223,75 @@ pub struct Arm64UnwindInfo {
             if ((b0 & 0xe0) == 0x00) {
                 // alloc_s: 000xxxxx
                 const sz = @as(u32, b0 & 0x1f) * 16;
-                unwind_codes.append(allocator, Arm64UnwindCode{ AllocS: sz }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ AllocS: sz }) catch return GoblinError.OutOfMemory;
             } else if ((b0 & 0xe0) == 0x20) {
                 // save_r19r20_x: 001zzzzz
                 const off_val = @as(u32, b0 & 0x1f) * 8;
-                unwind_codes.append(allocator, Arm64UnwindCode{ SaveR19R20X: off_val }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ SaveR19R20X: off_val }) catch return GoblinError.OutOfMemory;
             } else if ((b0 & 0xc0) == 0x40) {
                 // save_fplr: 01zzzzzz
                 const off_val = @as(u32, b0 & 0x3f) * 8;
-                unwind_codes.append(allocator, Arm64UnwindCode{ SaveFpLr: off_val }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ SaveFpLr: off_val }) catch return GoblinError.OutOfMemory;
             } else if ((b0 & 0xc0) == 0x80) {
                 // save_fplr_x: 10zzzzzz
                 const off_val = (@as(u32, b0 & 0x3f) + 1) * 8;
-                unwind_codes.append(allocator, Arm64UnwindCode{ SaveFpLrX: off_val }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ SaveFpLrX: off_val }) catch return GoblinError.OutOfMemory;
             } else if ((b0 & 0xf8) == 0xc0 and cp < code_end) {
                 // alloc_m: 11000xxx xxxxxxxx
                 const b1 = try preadU8(bytes, cp);
                 cp += 1;
                 const sz = ((@as(u32, b0 & 0x07) << 8) | @as(u32, b1)) * 16;
-                unwind_codes.append(allocator, Arm64UnwindCode{ AllocM: sz }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ AllocM: sz }) catch return GoblinError.OutOfMemory;
             } else if ((b0 & 0xfc) == 0xc8 and cp < code_end) {
                 // save_regp / save_regp_x
                 const b1 = try preadU8(bytes, cp);
                 cp += 1;
                 const reg: u8 = @as(u8, 19) + (((b0 & 0x03) << 2) | (b1 >> 6));
                 const off_val = @as(u32, b1 & 0x3f) * 8;
-                unwind_codes.append(allocator, Arm64UnwindCode{ SaveRegP: .{ reg: reg, offset: off_val } }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ SaveRegP: .{ reg: reg, offset: off_val } }) catch return GoblinError.OutOfMemory;
             } else if ((b0 & 0xfc) == 0xcc and cp < code_end) {
                 const b1 = try preadU8(bytes, cp);
                 cp += 1;
                 const reg: u8 = @as(u8, 19) + (((b0 & 0x03) << 2) | (b1 >> 6));
                 const off_val = (@as(u32, b1 & 0x3f) + 1) * 8;
-                unwind_codes.append(allocator, Arm64UnwindCode{ SaveRegPX: .{ reg: reg, offset: off_val } }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ SaveRegPX: .{ reg: reg, offset: off_val } }) catch return GoblinError.OutOfMemory;
             } else if ((b0 & 0xfc) == 0xd0 and cp < code_end) {
                 const b1 = try preadU8(bytes, cp);
                 cp += 1;
                 const reg: u8 = @as(u8, 19) + (((b0 & 0x03) << 2) | (b1 >> 6));
                 const off_val = @as(u32, b1 & 0x3f) * 8;
-                unwind_codes.append(allocator, Arm64UnwindCode{ SaveReg: .{ reg: reg, offset: off_val } }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ SaveReg: .{ reg: reg, offset: off_val } }) catch return GoblinError.OutOfMemory;
             } else if ((b0 & 0xfe) == 0xd4 and cp < code_end) {
                 const b1 = try preadU8(bytes, cp);
                 cp += 1;
                 const reg: u8 = @as(u8, 19) + (((b0 & 0x01) << 3) | (b1 >> 5));
                 const off_val = (@as(u32, b1 & 0x1f) + 1) * 8;
-                unwind_codes.append(allocator, Arm64UnwindCode{ SaveRegX: .{ reg: reg, offset: off_val } }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ SaveRegX: .{ reg: reg, offset: off_val } }) catch return GoblinError.OutOfMemory;
             } else if (b0 == 0xe0 and cp + 3 <= code_end) {
                 const b1 = try preadU8(bytes, cp);
                 const b2 = try preadU8(bytes, cp + 1);
                 const b3 = try preadU8(bytes, cp + 2);
                 cp += 3;
                 const sz = ((@as(u32, b1) << 16) | (@as(u32, b2) << 8) | @as(u32, b3)) * 16;
-                unwind_codes.append(allocator, Arm64UnwindCode{ AllocL: sz }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ AllocL: sz }) catch return GoblinError.OutOfMemory;
             } else if (b0 == 0xe1) {
-                unwind_codes.append(allocator, Arm64UnwindCode.SetFp) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode.SetFp) catch return GoblinError.OutOfMemory;
             } else if (b0 == 0xe2 and cp < code_end) {
                 const b1 = try preadU8(bytes, cp);
                 cp += 1;
-                unwind_codes.append(allocator, Arm64UnwindCode{ AddFp: @as(u32, b1) * 8 }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ AddFp: @as(u32, b1) * 8 }) catch return GoblinError.OutOfMemory;
             } else if (b0 == 0xe3) {
-                unwind_codes.append(allocator, Arm64UnwindCode.Nop) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode.Nop) catch return GoblinError.OutOfMemory;
             } else if (b0 == 0xe4) {
-                unwind_codes.append(allocator, Arm64UnwindCode.End) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode.End) catch return GoblinError.OutOfMemory;
             } else if (b0 == 0xe5) {
-                unwind_codes.append(allocator, Arm64UnwindCode.EndC) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode.EndC) catch return GoblinError.OutOfMemory;
             } else if (b0 == 0xe6) {
-                unwind_codes.append(allocator, Arm64UnwindCode.SaveNext) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode.SaveNext) catch return GoblinError.OutOfMemory;
             } else if (b0 == 0xfc) {
-                unwind_codes.append(allocator, Arm64UnwindCode.PacSignLr) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode.PacSignLr) catch return GoblinError.OutOfMemory;
             } else {
-                unwind_codes.append(allocator, Arm64UnwindCode{ Unknown: b0 }) catch return GoblinError.OutOfMemory;
+                unwind_codes.push(Arm64UnwindCode{ Unknown: b0 }) catch return GoblinError.OutOfMemory;
             }
         }
 

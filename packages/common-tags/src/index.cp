@@ -1,6 +1,8 @@
 // Source: npm/common-tags@1.8.2 (https://github.com/zspecza/common-tags, MIT) | Upstream LOC: 622 -> CP LOC: 526 (84.6%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const CommonTagsError = error{
     UnsupportedTrimSide,
     UnknownStripIndentType,
@@ -38,12 +40,12 @@ pub struct Substitution {
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
-            .str => allocator.dupe(u8, _.str_val),
+            .str => unsafe { allocator.dupe(u8, _.str_val) },
             .int => std.fmt.allocPrint(allocator, "{d}", .{_.int_val}),
             .float => std.fmt.allocPrint(allocator, "{d}", .{_.float_val}),
-            .boolean => allocator.dupe(u8, if (_.bool_val) "true" else "false"),
-            .nan => allocator.dupe(u8, "NaN"),
-            .null_val => allocator.dupe(u8, "null"),
+            .boolean => unsafe { allocator.dupe(u8, if (_.bool_val) "true" else "false") },
+            .nan => unsafe { allocator.dupe(u8, "NaN") },
+            .null_val => unsafe { allocator.dupe(u8, "null") },
             .list => std.mem.join(allocator, ",", _.list_val),
         };
     }
@@ -92,7 +94,7 @@ pub struct Transformer {
         if (_.kind == TransformerKind.custom and _.on_string_fn != null) {
             return try _.on_string_fn.?(allocator, str);
         }
-        return try allocator.dupe(u8, str);
+        return try unsafe { allocator.dupe(u8, str) };
     }
 
     pub fn applyOnSubstitution(allocator: std.mem.Allocator, substitution: Substitution, result_so_far: []const u8): !Substitution {
@@ -142,7 +144,7 @@ pub struct Transformer {
         if (_.kind == TransformerKind.custom and _.on_end_result_fn != null) {
             return try _.on_end_result_fn.?(allocator, end_result);
         }
-        return try allocator.dupe(u8, end_result);
+        return try unsafe { allocator.dupe(u8, end_result) };
     }
 }
 
@@ -155,21 +157,20 @@ fn isHorizontalWhitespace(ch: u8): bool {
 }
 
 fn replaceAllLiteral(allocator: std.mem.Allocator, haystack: []const u8, needle: []const u8, replacement: []const u8): ![]u8 {
-    if (needle.len == 0) return try allocator.dupe(u8, haystack);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    if (needle.len == 0) return try unsafe { allocator.dupe(u8, haystack) };
+    let out = OwnedBytes.init(allocator);
     let pos: usize = 0;
     while (pos < haystack.len) {
         if (found := std.mem.indexOfPos(u8, haystack, pos, needle)) {
-            try out.appendSlice(allocator, haystack[pos..found]);
-            try out.appendSlice(allocator, replacement);
+            try out.appendSlice(haystack[pos..found]);
+            try out.appendSlice(replacement);
             pos = found + needle.len;
         } else {
-            try out.appendSlice(allocator, haystack[pos..]);
+            try out.appendSlice(haystack[pos..]);
             break;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn splitBySlice(allocator: std.mem.Allocator, input: []const u8, delim: []const u8): ![][]const u8 {
@@ -189,28 +190,27 @@ fn splitBySlice(allocator: std.mem.Allocator, input: []const u8, delim: []const 
 }
 
 fn replaceWsPattern(allocator: std.mem.Allocator, input: []const u8, replacement: []const u8, require_newline: bool): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (if (require_newline) input[i] == '\n' else isWhitespace(input[i])) {
             while (i < input.len and isWhitespace(input[i])) i += 1;
-            try out.appendSlice(allocator, replacement);
+            try out.appendSlice(replacement);
         } else {
-            try out.append(allocator, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn applyTrimResult(allocator: std.mem.Allocator, end_result: []const u8, side: []const u8): ![]u8 {
-    if (side.len == 0) return try allocator.dupe(u8, std.mem.trim(u8, end_result, WS_CHARS));
+    if (side.len == 0) return try unsafe { allocator.dupe(u8, std.mem.trim(u8, end_result, WS_CHARS)) };
     if (std.ascii.eqlIgnoreCase(side, "start") or std.ascii.eqlIgnoreCase(side, "left")) {
-        return try allocator.dupe(u8, std.mem.trimStart(u8, end_result, WS_CHARS));
+        return try unsafe { allocator.dupe(u8, std.mem.trimStart(u8, end_result, WS_CHARS)) };
     }
     if (std.ascii.eqlIgnoreCase(side, "end") or std.ascii.eqlIgnoreCase(side, "right")) {
-        return try allocator.dupe(u8, std.mem.trimEnd(u8, end_result, WS_CHARS));
+        return try unsafe { allocator.dupe(u8, std.mem.trimEnd(u8, end_result, WS_CHARS)) };
     }
     return CommonTagsError.UnsupportedTrimSide;
 }
@@ -232,11 +232,10 @@ fn applyStripIndent(allocator: std.mem.Allocator, end_result: []const u8, indent
             if (end >= end_result.len) break;
             pos = end + 1;
         }
-        if (min_indent == null or min_indent.? == 0) return try allocator.dupe(u8, end_result);
+        if (min_indent == null or min_indent.? == 0) return try unsafe { allocator.dupe(u8, end_result) };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let pos: usize = 0;
     while (pos <= end_result.len) {
         let end = pos;
@@ -248,12 +247,12 @@ fn applyStripIndent(allocator: std.mem.Allocator, end_result: []const u8, indent
         } else {
             while (start < end and isHorizontalWhitespace(end_result[start])) start += 1;
         }
-        try out.appendSlice(allocator, end_result[start..end]);
+        try out.appendSlice(end_result[start..end]);
         if (end >= end_result.len) break;
-        try out.append(allocator, '\n');
+        try out.appendByte('\n');
         pos = end + 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn matchTrailingIndent(result_so_far: []const u8): ([]const u8)? {
@@ -295,7 +294,7 @@ pub struct TemplateTag {
         defer arena.deinit();
         let current: []const u8 = str;
         for (t of _.transformers) current = try t.applyOnString(arena.allocator(), current);
-        return try allocator.dupe(u8, current);
+        return try unsafe { allocator.dupe(u8, current) };
     }
 
     pub fn transformSubstitution(allocator: std.mem.Allocator, substitution: Substitution, result_so_far: []const u8): !Substitution {
@@ -309,7 +308,7 @@ pub struct TemplateTag {
         defer arena.deinit();
         let current: []const u8 = end_result;
         for (t of _.transformers) current = try t.applyOnEndResult(arena.allocator(), current);
-        return try allocator.dupe(u8, current);
+        return try unsafe { allocator.dupe(u8, current) };
     }
 
     pub fn tagString(allocator: std.mem.Allocator, str: []const u8): ![]u8 {
@@ -318,7 +317,7 @@ pub struct TemplateTag {
 
     pub fn interimTag(allocator: std.mem.Allocator, previous_tag: TemplateTag, template: []const []const u8, substitutions: []const Substitution): ![]u8 {
         const inner = try previous_tag.tag(allocator, template, substitutions);
-        defer allocator.free(inner);
+        defer { unsafe { allocator.free(inner); } }
         const parts: [2][]const u8 = ["", ""];
         const subs: [1]Substitution = [Substitution.fromStr(inner)];
         return try _.tag(allocator, parts[0..2], subs[0..1]);
@@ -339,20 +338,20 @@ pub struct TemplateTag {
             s_idx += 1;
         }
 
-        let result_so_far: std.ArrayListUnmanaged(u8) = .empty;
-        try result_so_far.appendSlice(a, transformed[0]);
+        let result_so_far = OwnedBytes.init(a);
+        try result_so_far.appendSlice(transformed[0]);
         let i: usize = 1;
         while (i < transformed.len) {
             const raw_sub = if (i - 1 < expressions.len) expressions[i - 1] else Substitution.fromStr("");
             const sub_str = try (try _.transformSubstitution(a, raw_sub, result_so_far.items)).toString(a);
-            try result_so_far.appendSlice(a, sub_str);
-            try result_so_far.appendSlice(a, transformed[i]);
+            try result_so_far.appendSlice(sub_str);
+            try result_so_far.appendSlice(transformed[i]);
             i += 1;
         }
 
         let final_str: []const u8 = result_so_far.items;
         for (t of _.transformers) final_str = try t.applyOnEndResult(a, final_str);
-        return try allocator.dupe(u8, final_str);
+        return try unsafe { allocator.dupe(u8, final_str) };
     }
 }
 

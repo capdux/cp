@@ -1,6 +1,8 @@
 // Advanced Trainers: WordPieceTrainer (likelihood ratio scoring), UnigramTrainer (EM + pruning),
 // and vocab.txt / merges.txt / vocab.json parsers & exporters
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { TokErr, decodeUtf8Char } from "./types.cp";
 import { BPE, MergeKey, MergeVal } from "./bpe.cp";
 import { WordPiece } from "./wordpiece.cp";
@@ -59,17 +61,15 @@ pub struct WordPieceTrainer {
             }
             seqs.deinit(alloc);
         }
-        let counts = std.ArrayListUnmanaged(u64).empty;
-        defer counts.deinit(alloc);
+        let counts = ManagedVec<u64>.init(alloc);
 
-        let piece_buf = std.ArrayListUnmanaged(u8).empty;
-        defer piece_buf.deinit(alloc);
+        let piece_buf = OwnedBytes.init(alloc);
 
         let w_it = word_counts.iterator();
         while (entry := w_it.next()) {
             const w = entry.key_ptr.*;
             const cnt = entry.value_ptr.*;
-            let seq = std.ArrayListUnmanaged(u32).empty;
+            let seq = ManagedVec<u32>.init(alloc);
             let pos: usize = 0;
             let is_first = true;
             while (pos < w.len) {
@@ -77,9 +77,9 @@ pub struct WordPieceTrainer {
                 const step = if (dc.byte_len == 0) 1 as usize else dc.byte_len;
                 piece_buf.clearRetainingCapacity();
                 if (!is_first) {
-                    piece_buf.appendSlice(alloc, _.continuing_subword_prefix)?;
+                    piece_buf.appendSlice(_.continuing_subword_prefix)?;
                 }
-                piece_buf.appendSlice(alloc, w[pos..(pos + step)])?;
+                piece_buf.appendSlice(w[pos..(pos + step)])?;
                 let pid: u32 = 0;
                 if (ex := model.vocab.get(piece_buf.items)) {
                     pid = ex;
@@ -88,12 +88,12 @@ pub struct WordPieceTrainer {
                     model.addVocabToken(piece_buf.items, pid)?;
                     next_id += 1;
                 }
-                seq.append(alloc, pid)?;
+                seq.push(pid)?;
                 is_first = false;
                 pos += step;
             }
             seqs.append(alloc, seq)?;
-            counts.append(alloc, cnt)?;
+            counts.push(cnt)?;
         }
 
         // Iteratively merge pair maximizing freq(a, b) / (freq(a) * freq(b))
@@ -149,8 +149,8 @@ pub struct WordPieceTrainer {
                 sb_raw;
 
             piece_buf.clearRetainingCapacity();
-            piece_buf.appendSlice(alloc, sa)?;
-            piece_buf.appendSlice(alloc, sb)?;
+            piece_buf.appendSlice(sa)?;
+            piece_buf.appendSlice(sb)?;
             const new_id = next_id;
             model.addVocabToken(piece_buf.items, new_id)?;
             next_id += 1;
@@ -203,7 +203,7 @@ pub struct UnigramTrainer {
         let sub_counts = std.StringHashMapUnmanaged(u64).empty;
         defer {
             let it = sub_counts.keyIterator();
-            while (kp := it.next()) { alloc.free(kp.*); }
+            while (kp := it.next()) { unsafe { alloc.free(kp.*); } }
             sub_counts.deinit(alloc);
         }
         let total_freq: u64 = 0;
@@ -221,7 +221,7 @@ pub struct UnigramTrainer {
                     if (ex := sub_counts.getPtr(sub)) {
                         ex.* += 1;
                     } else {
-                        const dup = alloc.dupe(u8, sub)?;
+                        const dup = unsafe { alloc.dupe(u8, sub) }?;
                         sub_counts.put(alloc, dup, 1)?;
                     }
                     total_freq += 1;
@@ -251,8 +251,8 @@ pub struct UnigramTrainer {
         // 3. EM refinement passes over sentences using Viterbi expected counts
         let iter: usize = 0;
         while (iter < _.n_sub_iterations) {
-            let expected = alloc.alloc(f64, model.pieces.items.len)?;
-            defer alloc.free(expected);
+            let expected = unsafe { alloc.alloc(f64, model.pieces.items.len) }?;
+            defer { unsafe { alloc.free(expected); } }
             let k: usize = 0;
             while (k < expected.len) {
                 expected[k] = 0.001; // Laplace smoothing
@@ -269,7 +269,7 @@ pub struct UnigramTrainer {
                         t.deinit(alloc);
                         ti += 1;
                     }
-                    alloc.free(toks);
+                    unsafe { alloc.free(toks); }
                 }
                 let ti: usize = 0;
                 while (ti < toks.len) {
@@ -319,18 +319,17 @@ pub fn loadWordPieceVocabTxt(alloc: std.mem.Allocator, content: string): !WordPi
 
 // Export WordPiece vocabulary as BERT `vocab.txt`
 pub fn saveWordPieceVocabTxt(alloc: std.mem.Allocator, wp: *const WordPiece): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const n = wp.getVocabSize();
     let id: u32 = 0;
     while ((id as usize) < n) {
         if (tok := wp.idToToken(id)) {
-            out.appendSlice(alloc, tok)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice(tok)?;
+            out.appendByte('\n')?;
         }
         id += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // Parse GPT-2/BPE `merges.txt` (skipping optional `#version:` header line)

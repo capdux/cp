@@ -2,6 +2,8 @@
 // 1:1 port of crates.io/gix-config@0.63.0 `src/file/mutable/{mod,section,value,multi_value}.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isSpace, eqIgnoreCase } from "cap:ascii";
 import { Trust } from "gix-sec";
 import { LookupError, Metadata, SectionId, Index, Size } from "./lookup.cp";
@@ -27,11 +29,11 @@ pub struct Whitespace {
     pub post_sep: ([]u8)? = null,
 
     pub static fn defaultWs(alloc: std.mem.Allocator): Whitespace? {
-        const pk = alloc.dupe(u8, "\t") catch return null;
-        errdefer alloc.free(pk);
-        const ps = alloc.dupe(u8, " ") catch return null;
-        errdefer alloc.free(ps);
-        const post = alloc.dupe(u8, " ") catch return null;
+        const pk = unsafe { alloc.dupe(u8, "\t") } catch return null;
+        errdefer { unsafe { alloc.free(pk); } }
+        const ps = unsafe { alloc.dupe(u8, " ") } catch return null;
+        errdefer { unsafe { alloc.free(ps); } }
+        const post = unsafe { alloc.dupe(u8, " ") } catch return null;
         return Whitespace {
             pre_key: pk,
             pre_sep: ps,
@@ -54,9 +56,9 @@ pub struct Whitespace {
 
         let pre_key: ([]u8)? = null;
         if (key_pos > 0 && events[key_pos - 1].kind == EventKind.Whitespace) {
-            pre_key = alloc.dupe(u8, events[key_pos - 1].span.asSliceIn(backing)) catch return null;
+            pre_key = unsafe { alloc.dupe(u8, events[key_pos - 1].span.asSliceIn(backing)) } catch return null;
         }
-        errdefer if (pk := pre_key) alloc.free(pk);
+        errdefer if (pk := pre_key) unsafe { alloc.free(pk); }
 
         let pre_sep: ([]u8)? = null;
         let post_sep: ([]u8)? = null;
@@ -64,11 +66,11 @@ pub struct Whitespace {
         while (j < events.len) : (j += 1) {
             if (events[j].kind == EventKind.KeyValueSeparator) {
                 if (j > key_pos && events[j - 1].kind == EventKind.Whitespace) {
-                    pre_sep = alloc.dupe(u8, events[j - 1].span.asSliceIn(backing)) catch return null;
+                    pre_sep = unsafe { alloc.dupe(u8, events[j - 1].span.asSliceIn(backing)) } catch return null;
                 }
                 if (j + 1 < events.len && events[j + 1].kind == EventKind.Whitespace) {
-                    post_sep = alloc.dupe(u8, events[j + 1].span.asSliceIn(backing)) catch {
-                        if (ps := pre_sep) alloc.free(ps);
+                    post_sep = unsafe { alloc.dupe(u8, events[j + 1].span.asSliceIn(backing)) } catch {
+                        if (ps := pre_sep) unsafe { alloc.free(ps); }
                         return null;
                     };
                 }
@@ -104,9 +106,9 @@ pub struct Whitespace {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (pk := _.pre_key) alloc.free(pk);
-        if (ps := _.pre_sep) alloc.free(ps);
-        if (post := _.post_sep) alloc.free(post);
+        if (pk := _.pre_key) unsafe { alloc.free(pk); }
+        if (ps := _.pre_sep) unsafe { alloc.free(ps); }
+        if (post := _.post_sep) unsafe { alloc.free(post); }
         _.pre_key = null;
         _.pre_sep = null;
         _.post_sep = null;
@@ -129,7 +131,7 @@ pub struct OptionalBytesResult {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.value) alloc.free(v);
+        if (v := _.value) unsafe { alloc.free(v); }
         _.value = null;
     }
 }
@@ -144,7 +146,7 @@ pub struct BytesResult {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.value = "";
     }
 }
@@ -160,7 +162,7 @@ pub struct BytesListResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (i of 0.._.values.items.len) {
-            alloc.free(_.values.items[i]);
+            unsafe { alloc.free(_.values.items[i]); }
         }
         _.values.deinit(alloc);
     }
@@ -249,7 +251,7 @@ pub struct SectionMut {
             events.appendSlice(_.alloc, seps.items) catch return LookupError.outOfMemory();
 
             const escaped = escapeValue(_.alloc, v) ?? return LookupError.outOfMemory();
-            defer _.alloc.free(escaped);
+            defer { unsafe { _.alloc.free(escaped); } }
             const v_span = Span.append(_.alloc, _.backing, escaped) ?? return LookupError.spanOverflow();
             events.append(_.alloc, ParseEvent.makeValue(v_span)) catch return LookupError.outOfMemory();
         } else {
@@ -265,14 +267,13 @@ pub struct SectionMut {
             const sp_span = Span.append(_.alloc, _.backing, " ") ?? return LookupError.spanOverflow();
             events.append(_.alloc, ParseEvent.makeWhitespace(sp_span)) catch return LookupError.outOfMemory();
 
-            let c_buf = std.ArrayList(u8).empty;
-            defer c_buf.deinit(_.alloc);
+            let c_buf = OwnedBytes.init(_.alloc);
             if (cm.len > 0 && !isSpace(cm[0])) {
-                c_buf.append(_.alloc, ' ') catch return LookupError.outOfMemory();
+                c_buf.appendByte(' ') catch return LookupError.outOfMemory();
             }
             for (i of 0..cm.len) {
                 const ch: u8 = if (cm[i] == '\n') ' ' else cm[i];
-                c_buf.append(_.alloc, ch) catch return LookupError.outOfMemory();
+                c_buf.appendByte(ch) catch return LookupError.outOfMemory();
             }
             const c_span = Span.append(_.alloc, _.backing, c_buf.items) ?? return LookupError.spanOverflow();
             events.append(_.alloc, ParseEvent.makeComment(Comment.init('#', c_span))) catch return LookupError.outOfMemory();
@@ -289,10 +290,10 @@ pub struct SectionMut {
 
     /// Remove and return the last key/value pair in this section (including preceding whitespace).
     pub fn pop(*_): KeyValuePair? {
-        let chunks = std.ArrayList([]u8).empty;
+        let chunks = ManagedVec<[]u8>.init(_.alloc);
         defer {
-            for (k of 0..chunks.items.len) _.alloc.free(chunks.items[k]);
-            chunks.deinit(_.alloc);
+            for (k of 0..chunks.items.len) unsafe { _.alloc.free(chunks.items[k]); }
+            chunks.deinit();
         }
 
         while (_.section.body.events.items.len > 0) {
@@ -306,36 +307,35 @@ pub struct SectionMut {
                     if (_.section.body.events.items.len > 0 && _.section.body.events.items[_.section.body.events.items.len - 1].kind == EventKind.Whitespace) {
                         _.section.body.events.items.len -= 1;
                     }
-                    const key_owned = _.alloc.dupe(u8, ev.span.asSliceIn(_.backing.items)) catch return null;
+                    const key_owned = unsafe { _.alloc.dupe(u8, ev.span.asSliceIn(_.backing.items)) } catch return null;
                     if (chunks.items.len == 1) {
                         const norm_opt = normalize(_.alloc, chunks.items[0]);
                         if (norm_opt == null) {
-                            _.alloc.free(key_owned);
+                            unsafe { _.alloc.free(key_owned); }
                             return null;
                         }
                         return KeyValuePair { key: key_owned, value: norm_opt.? };
                     }
-                    let combined = std.ArrayList(u8).empty;
-                    defer combined.deinit(_.alloc);
+                    let combined = OwnedBytes.init(_.alloc);
                     let idx = chunks.items.len;
                     while (idx > 0) {
                         idx -= 1;
-                        combined.appendSlice(_.alloc, chunks.items[idx]) catch {
-                            _.alloc.free(key_owned);
+                        combined.appendSlice(chunks.items[idx]) catch {
+                            unsafe { _.alloc.free(key_owned); }
                             return null;
                         };
                     }
                     const norm_opt = normalize(_.alloc, combined.items);
                     if (norm_opt == null) {
-                        _.alloc.free(key_owned);
+                        unsafe { _.alloc.free(key_owned); }
                         return null;
                     }
                     return KeyValuePair { key: key_owned, value: norm_opt.? };
                 },
                 .Value, .ValueNotDone, .ValueDone => {
-                    const dup = _.alloc.dupe(u8, ev.span.asSliceIn(_.backing.items)) catch return null;
-                    chunks.append(_.alloc, dup) catch {
-                        _.alloc.free(dup);
+                    const dup = unsafe { _.alloc.dupe(u8, ev.span.asSliceIn(_.backing.items)) } catch return null;
+                    chunks.push(dup) catch {
+                        unsafe { _.alloc.free(dup); }
                         return null;
                     };
                 },
@@ -367,7 +367,7 @@ pub struct SectionMut {
         const escaped = escapeValue(_.alloc, val) ?? return OptionalBytesResult {
             err: LookupError.outOfMemory(),
         };
-        defer _.alloc.free(escaped);
+        defer { unsafe { _.alloc.free(escaped); } }
         const v_span = Span.append(_.alloc, _.backing, escaped) ?? return OptionalBytesResult {
             err: LookupError.spanOverflow(),
         };
@@ -376,7 +376,7 @@ pub struct SectionMut {
             err: LookupError.outOfMemory(),
         };
         _.section.body.events.insert(_.alloc, range_start, ParseEvent.makeValue(v_span)) catch {
-            _.alloc.free(prev);
+            unsafe { _.alloc.free(prev); }
             return OptionalBytesResult { err: LookupError.outOfMemory() };
         };
         return OptionalBytesResult { value: prev };
@@ -418,11 +418,11 @@ pub struct SectionMut {
                     return LookupError.invalidKey("input whitespace must only contain whitespace characters");
                 }
             }
-            const dup = _.alloc.dupe(u8, w) catch return LookupError.outOfMemory();
-            if (old := _.whitespace.pre_key) _.alloc.free(old);
+            const dup = unsafe { _.alloc.dupe(u8, w) } catch return LookupError.outOfMemory();
+            if (old := _.whitespace.pre_key) unsafe { _.alloc.free(old); }
             _.whitespace.pre_key = dup;
         } else {
-            if (old := _.whitespace.pre_key) _.alloc.free(old);
+            if (old := _.whitespace.pre_key) unsafe { _.alloc.free(old); }
             _.whitespace.pre_key = null;
         }
         return LookupError.none();
@@ -488,8 +488,7 @@ pub struct SectionMut {
 
     pub fn getInRange(key: []const u8, start: Index, end: Index): BytesResult {
         let expect_value = false;
-        let concat = std.ArrayList(u8).empty;
-        defer concat.deinit(_.alloc);
+        let concat = OwnedBytes.init(_.alloc);
 
         const events = _.section.body.events.items;
         const hi = if (end.value <= events.len) end.value else events.len;
@@ -512,14 +511,14 @@ pub struct SectionMut {
                 },
                 .ValueNotDone => {
                     if (expect_value) {
-                        concat.appendSlice(_.alloc, ev.span.asSliceIn(_.backing.items)) catch return BytesResult {
+                        concat.appendSlice(ev.span.asSliceIn(_.backing.items)) catch return BytesResult {
                             err: LookupError.outOfMemory(),
                         };
                     }
                 },
                 .ValueDone => {
                     if (expect_value) {
-                        concat.appendSlice(_.alloc, ev.span.asSliceIn(_.backing.items)) catch return BytesResult {
+                        concat.appendSlice(ev.span.asSliceIn(_.backing.items)) catch return BytesResult {
                             err: LookupError.outOfMemory(),
                         };
                         const norm = normalize(_.alloc, concat.items) ?? return BytesResult {
@@ -580,7 +579,7 @@ pub struct SectionMut {
     pub fn setInternal(*_, index: Index, key: []const u8, val: []const u8): Size? {
         let count: usize = 0;
         const escaped = escapeValue(_.alloc, val) ?? return null;
-        defer _.alloc.free(escaped);
+        defer { unsafe { _.alloc.free(escaped); } }
         const v_span = Span.append(_.alloc, _.backing, escaped) ?? return null;
         let sep_events = _.whitespace.keyValueSeparators(_.alloc, _.backing) ?? return null;
         defer sep_events.deinit(_.alloc);
@@ -607,15 +606,14 @@ pub struct SectionMut {
             nl_ev.deinit(_.alloc);
         }
 
-        let acc = std.ArrayList(u8).empty;
-        errdefer acc.deinit(_.alloc);
+        let acc = OwnedBytes.init(_.alloc);
         const count = range.len();
         for (k of 0..count) {
             * = k;
             if (range.start >= _.section.body.events.items.len) break;
             let ev = _.section.body.events.orderedRemove(range.start);
             if (ev.kind == EventKind.Value || ev.kind == EventKind.ValueNotDone || ev.kind == EventKind.ValueDone) {
-                acc.appendSlice(_.alloc, ev.span.asSliceIn(_.backing.items)) catch {
+                acc.appendSlice(ev.span.asSliceIn(_.backing.items)) catch {
                     ev.deinit(_.alloc);
                     return null;
                 };
@@ -630,7 +628,7 @@ pub struct SectionMut {
             ws_ev.deinit(_.alloc);
         }
 
-        return acc.toOwnedSlice(_.alloc) catch null;
+        return acc.toOwnedSlice() catch null;
     }
 }
 
@@ -752,10 +750,9 @@ pub struct MultiValueMut {
 
     /// Return all current normalized values in this multivar.
     pub fn get(*_): BytesListResult {
-        let out = std.ArrayList([]u8).empty;
+        let out = ManagedVec<[]u8>.init(_.alloc);
         let expect_value = false;
-        let concat = std.ArrayList(u8).empty;
-        defer concat.deinit(_.alloc);
+        let concat = OwnedBytes.init(_.alloc);
 
         for (e_idx of 0.._.entries.items.len) {
             const entry = _.entries.items[e_idx];
@@ -778,24 +775,24 @@ pub struct MultiValueMut {
                             expect_value = false;
                             const norm_opt = normalize(_.alloc, ev.span.asSliceIn(_.backing.items));
                             if (norm_opt == null) {
-                                for (k of 0..out.items.len) _.alloc.free(out.items[k]);
-                                out.deinit(_.alloc);
+                                for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
+                                out.deinit();
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             }
                             const norm = norm_opt.?;
-                            out.append(_.alloc, norm) catch {
-                                _.alloc.free(norm);
-                                for (k of 0..out.items.len) _.alloc.free(out.items[k]);
-                                out.deinit(_.alloc);
+                            out.push(norm) catch {
+                                unsafe { _.alloc.free(norm); }
+                                for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
+                                out.deinit();
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             };
                         }
                     },
                     .ValueNotDone => {
                         if (expect_value) {
-                            concat.appendSlice(_.alloc, ev.span.asSliceIn(_.backing.items)) catch {
-                                for (k of 0..out.items.len) _.alloc.free(out.items[k]);
-                                out.deinit(_.alloc);
+                            concat.appendSlice(ev.span.asSliceIn(_.backing.items)) catch {
+                                for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
+                                out.deinit();
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             };
                         }
@@ -803,23 +800,23 @@ pub struct MultiValueMut {
                     .ValueDone => {
                         if (expect_value) {
                             expect_value = false;
-                            concat.appendSlice(_.alloc, ev.span.asSliceIn(_.backing.items)) catch {
-                                for (k of 0..out.items.len) _.alloc.free(out.items[k]);
-                                out.deinit(_.alloc);
+                            concat.appendSlice(ev.span.asSliceIn(_.backing.items)) catch {
+                                for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
+                                out.deinit();
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             };
                             const norm_opt = normalize(_.alloc, concat.items);
                             if (norm_opt == null) {
-                                for (k of 0..out.items.len) _.alloc.free(out.items[k]);
-                                out.deinit(_.alloc);
+                                for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
+                                out.deinit();
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             }
                             const norm = norm_opt.?;
                             concat.clearRetainingCapacity();
-                            out.append(_.alloc, norm) catch {
-                                _.alloc.free(norm);
-                                for (k of 0..out.items.len) _.alloc.free(out.items[k]);
-                                out.deinit(_.alloc);
+                            out.push(norm) catch {
+                                unsafe { _.alloc.free(norm); }
+                                for (k of 0..out.items.len) unsafe { _.alloc.free(out.items[k]); }
+                                out.deinit();
                                 return BytesListResult { err: LookupError.outOfMemory() };
                             };
                         }
@@ -830,7 +827,7 @@ pub struct MultiValueMut {
         }
 
         if (out.items.len == 0) {
-            out.deinit(_.alloc);
+            out.deinit();
             return BytesListResult { err: LookupError.keyMissing() };
         }
         return BytesListResult { values: out };
@@ -851,7 +848,7 @@ pub struct MultiValueMut {
         defer ws.deinit(_.alloc);
 
         const escaped = escapeValue(_.alloc, value) ?? return LookupError.outOfMemory();
-        defer _.alloc.free(escaped);
+        defer { unsafe { _.alloc.free(escaped); } }
         const v_span = Span.append(_.alloc, _.backing, escaped) ?? return LookupError.spanOverflow();
         let sep_events = ws.keyValueSeparators(_.alloc, _.backing) ?? return LookupError.outOfMemory();
         defer sep_events.deinit(_.alloc);

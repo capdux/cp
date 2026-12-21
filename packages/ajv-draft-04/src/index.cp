@@ -86,8 +86,8 @@ pub struct AjvDraft04 {
     pub fn deinit(*_) {
         let it = _.schemas.iterator();
         while (e := it.next()) {
-            _.allocator.free(e.key_ptr.*);
-            _.allocator.free(e.value_ptr.*);
+            unsafe { _.allocator.free(e.key_ptr.*); }
+            unsafe { _.allocator.free(e.value_ptr.*); }
         }
         _.schemas.deinit();
         _.refs.deinit();
@@ -105,8 +105,8 @@ pub struct AjvDraft04 {
 
     fn addDefaultMetaSchema(*_): !void {
         if (!_.opts.meta) return;
-        const metaKey = try _.allocator.dupe(u8, META_SCHEMA_ID);
-        const metaVal = try _.allocator.dupe(u8, "{\"id\":\"http://json-schema.org/draft-04/schema#\",\"type\":\"object\"}");
+        const metaKey = try unsafe { _.allocator.dupe(u8, META_SCHEMA_ID) };
+        const metaVal = try unsafe { _.allocator.dupe(u8, "{\"id\":\"http://json-schema.org/draft-04/schema#\",\"type\":\"object\"}") };
         try _.schemas.put(metaKey, metaVal);
         try _.refs.put(LEGACY_SCHEMA_ID, META_SCHEMA_ID);
     }
@@ -122,10 +122,10 @@ pub struct AjvDraft04 {
 
     pub fn addSchema(*_, key: []const u8, schemaJson: []const u8): !void {
         if (old := _.schemas.fetchRemove(key)) {
-            _.allocator.free(old.key);
-            _.allocator.free(old.value);
+            unsafe { _.allocator.free(old.key); }
+            unsafe { _.allocator.free(old.value); }
         }
-        try _.schemas.put(try _.allocator.dupe(u8, key), try _.allocator.dupe(u8, schemaJson));
+        try _.schemas.put(try unsafe { _.allocator.dupe(u8, key) }, try unsafe { _.allocator.dupe(u8, schemaJson) });
     }
 
     pub fn getSchema(key: []const u8): ([]const u8)? {

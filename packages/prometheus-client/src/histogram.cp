@@ -2,6 +2,8 @@
 // Mirrors `src/metrics/histogram.rs` and `HistogramWithExemplars` in `src/metrics/exemplar.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Exemplar } from "./exemplar.cp";
 import { LabelPair, PrometheusError, Timestamp } from "./types.cp";
 
@@ -21,7 +23,7 @@ pub fn exponentialBuckets(
     if (start <= 0.0 || factor <= 1.0 || length == 0) {
         return PrometheusError.InvalidBuckets;
     }
-    let out = alloc.alloc(f64, length) catch return PrometheusError.OutOfMemory;
+    let out = unsafe { alloc.alloc(f64, length) } catch return PrometheusError.OutOfMemory;
     let cur = start;
     for (i of 0..length) {
         out[i] = cur;
@@ -58,7 +60,7 @@ pub fn linearBuckets(
     if (width <= 0.0 || length == 0) {
         return PrometheusError.InvalidBuckets;
     }
-    let out = alloc.alloc(f64, length) catch return PrometheusError.OutOfMemory;
+    let out = unsafe { alloc.alloc(f64, length) } catch return PrometheusError.OutOfMemory;
     for (i of 0..length) {
         out[i] = start + width * @as(f64, @floatFromInt(i));
     }
@@ -94,8 +96,7 @@ pub struct Histogram {
         alloc: std.mem.Allocator,
         bucket_bounds: []const f64,
     ): Histogram ! PrometheusError {
-        let list: std.ArrayList(BucketEntry) = .empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<BucketEntry>.init(alloc);
 
         // Validate strictly increasing finite bounds (ignore any user-supplied +Inf since we add it)
         let prev: f64? = null;
@@ -113,7 +114,7 @@ pub struct Histogram {
                 }
             }
             prev = b;
-            list.append(alloc, BucketEntry {
+            list.push(BucketEntry {
                 upper_bound: b,
                 count: 0,
                 exemplar: null,
@@ -121,7 +122,7 @@ pub struct Histogram {
         }
 
         // Append mandatory +Inf bucket
-        list.append(alloc, BucketEntry {
+        list.push(BucketEntry {
             upper_bound: std.math.inf(f64),
             count: 0,
             exemplar: null,

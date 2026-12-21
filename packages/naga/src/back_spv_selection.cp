@@ -3,6 +3,8 @@
 // Ported from `naga-31.0.1/src/back/spv/selection.rs` and control-flow parts of `block.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Word,
     SelectionControl,
@@ -168,10 +170,9 @@ pub struct Selection {
         if (res_ty := result_type_id) {
             if (_.merge_tuples.items.len > 0) {
                 const phi_id = id_gen.next();
-                let pairs = std.ArrayListUnmanaged([2]Word).empty;
-                defer pairs.deinit(allocator);
+                let pairs = ManagedVec<[2]Word>.init(allocator);
                 for (mt of _.merge_tuples.items) {
-                    try pairs.append(allocator, mt.asPair());
+                    try pairs.push(mt.asPair());
                 }
                 try current_block.push(
                     allocator,
@@ -325,13 +326,12 @@ pub struct SwitchBuilder {
         selector_id: Word,
     ): void! {
         const default_lbl = if (_.default_label_id != 0) _.default_label_id else _.merge_label_id;
-        let switch_words = std.ArrayListUnmanaged(Word).empty;
-        defer switch_words.deinit(allocator);
+        let switch_words = ManagedVec<Word>.init(allocator);
 
         for (t of _.targets.items) {
             if (sw := t.selector_word) {
-                try switch_words.append(allocator, sw);
-                try switch_words.append(allocator, t.label_id);
+                try switch_words.push(sw);
+                try switch_words.push(t.label_id);
             }
         }
 

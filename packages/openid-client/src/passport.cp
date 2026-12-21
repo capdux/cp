@@ -1,5 +1,7 @@
 // openid-client/src/passport.cp — Passport.js-compatible OIDC Strategy with PKCE, state/nonce & proxy host resolution
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq, trim } from "cap:ascii";
 import { ParamList } from "../../oauth4webapi/src/index.cp";
 import {
@@ -57,9 +59,9 @@ pub struct PassportSessionState {
     pub max_age: i64? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.code_verifier);
-        if (s := _.state) allocator.free(s);
-        if (n := _.nonce) allocator.free(n);
+        unsafe { allocator.free(_.code_verifier); }
+        if (s := _.state) unsafe { allocator.free(s); }
+        if (n := _.nonce) unsafe { allocator.free(n); }
     }
 
     pub fn toAuthCodeChecks(): AuthCodeChecks {
@@ -78,7 +80,7 @@ pub struct PassportAuthorizationRedirect {
     pub session_state: PassportSessionState,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.redirect_url);
+        unsafe { allocator.free(_.redirect_url); }
         _.session_state.deinit(allocator);
     }
 }
@@ -135,38 +137,37 @@ pub struct PassportStrategy {
         allocator: std.mem.Allocator,
         options: PassportAuthOptions,
     ): !PassportAuthorizationRedirect {
-        let params: std.ArrayList(AuthUrlParam) = .empty;
-        defer params.deinit(allocator);
+        let params = ManagedVec<AuthUrlParam>.init(allocator);
 
         const scope_val = options.scope orelse (_.scope orelse "openid");
-        try params.append(allocator, AuthUrlParam{ key: "scope", value: scope_val });
-        if (p := options.prompt) try params.append(allocator, AuthUrlParam{ key: "prompt", value: p });
-        if (lh := options.login_hint) try params.append(allocator, AuthUrlParam{ key: "login_hint", value: lh });
-        if (ith := options.id_token_hint) try params.append(allocator, AuthUrlParam{ key: "id_token_hint", value: ith });
-        if (res := options.resource orelse _.resource) try params.append(allocator, AuthUrlParam{ key: "resource", value: res });
-        if (cb := options.callback_url orelse _.callback_url) try params.append(allocator, AuthUrlParam{ key: "redirect_uri", value: cb });
+        try params.push(AuthUrlParam{ key: "scope", value: scope_val });
+        if (p := options.prompt) try params.push(AuthUrlParam{ key: "prompt", value: p });
+        if (lh := options.login_hint) try params.push(AuthUrlParam{ key: "login_hint", value: lh });
+        if (ith := options.id_token_hint) try params.push(AuthUrlParam{ key: "id_token_hint", value: ith });
+        if (res := options.resource orelse _.resource) try params.push(AuthUrlParam{ key: "resource", value: res });
+        if (cb := options.callback_url orelse _.callback_url) try params.push(AuthUrlParam{ key: "redirect_uri", value: cb });
 
         const verifier = try randomPKCECodeVerifier(allocator);
-        errdefer allocator.free(verifier);
+        errdefer { unsafe { allocator.free(verifier); } }
         const challenge = try calculatePKCECodeChallenge(allocator, verifier);
-        defer allocator.free(challenge);
-        try params.append(allocator, AuthUrlParam{ key: "code_challenge", value: challenge });
-        try params.append(allocator, AuthUrlParam{ key: "code_challenge_method", value: "S256" });
+        defer { unsafe { allocator.free(challenge); } }
+        try params.push(AuthUrlParam{ key: "code_challenge", value: challenge });
+        try params.push(AuthUrlParam{ key: "code_challenge_method", value: "S256" });
 
         let state_val: []u8 = undefined;
         if (s := options.state) {
-            state_val = try allocator.dupe(u8, s);
+            state_val = try unsafe { allocator.dupe(u8, s) };
         } else {
             state_val = try randomState(allocator);
         }
-        errdefer allocator.free(state_val);
-        try params.append(allocator, AuthUrlParam{ key: "state", value: state_val });
+        errdefer { unsafe { allocator.free(state_val); } }
+        try params.push(AuthUrlParam{ key: "state", value: state_val });
 
         let nonce_val: ([]u8)? = null;
-        errdefer if (n := nonce_val) allocator.free(n);
+        errdefer if (n := nonce_val) unsafe { allocator.free(n); }
         if (std.mem.indexOf(u8, _.config.defaultResponseType(), "id_token") != null) {
             nonce_val = try randomNonce(allocator);
-            try params.append(allocator, AuthUrlParam{ key: "nonce", value: nonce_val.? });
+            try params.push(AuthUrlParam{ key: "nonce", value: nonce_val.? });
         }
 
         const redirect_url = try buildAuthorizationUrl(allocator, _.config, params.items);

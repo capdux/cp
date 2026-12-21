@@ -1,6 +1,8 @@
 // serde_tokenstream::error — Spanned diagnostic errors, InternalError, and error combining
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Source location span within a `TokenStream` (1-based line & column, 0-based byte offsets).
 pub struct Span {
     pub start: usize = 0,
@@ -106,7 +108,7 @@ pub struct SpannedError {
         return .{
             .kind = kind,
             .span = span,
-            .message = try allocator.dupe(u8, msg),
+            .message = try unsafe { allocator.dupe(u8, msg) },
             .secondary = .empty,
         };
     }
@@ -122,7 +124,7 @@ pub struct SpannedError {
     pub fn combine(*_, allocator: std.mem.Allocator, other_span: Span, other_msg: []const u8): !void {
         try _.secondary.append(allocator, .{
             .span = other_span,
-            .message = try allocator.dupe(u8, other_msg),
+            .message = try unsafe { allocator.dupe(u8, other_msg) },
         });
     }
 
@@ -131,30 +133,29 @@ pub struct SpannedError {
     }
 
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         const primary = try std.fmt.allocPrint(
             allocator,
             "error[{s}] at {d}:{d}: {s}",
             .{ _.kind.label(), _.span.line, _.span.column, _.message },
         );
-        defer allocator.free(primary);
-        try out.appendSlice(allocator, primary);
+        defer { unsafe { allocator.free(primary); } }
+        try out.appendSlice(primary);
         for (sec of _.secondary.items) {
             const line = try std.fmt.allocPrint(
                 allocator,
                 "\n  note at {d}:{d}: {s}",
                 .{ sec.span.line, sec.span.column, sec.message },
             );
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.message);
-        for (sec of _.secondary.items) allocator.free(sec.message);
+        unsafe { allocator.free(_.message); }
+        for (sec of _.secondary.items) unsafe { allocator.free(sec.message); }
         _.secondary.deinit(allocator);
     }
 }

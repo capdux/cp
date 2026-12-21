@@ -787,7 +787,7 @@ pub struct Module {
             .AtomicCompareExchangeWeakResult(scalar) => blk: {
                 const bool_ty = try _.types.insert(allocator, Type.unnamed(.Scalar(Scalar.BOOL)), Span.UNDEFINED);
                 const val_ty = try _.types.insert(allocator, Type.unnamed(.Scalar(scalar)), Span.UNDEFINED);
-                let members = try allocator.alloc(StructMember, 2);
+                let members = try unsafe { allocator.alloc(StructMember, 2) };
                 members[0] = StructMember{ name: "old_value", ty: val_ty, binding: null, offset: 0 };
                 members[1] = StructMember{ name: "exchanged", ty: bool_ty, binding: null, offset: u32(scalar.width) };
                 const span_size: u32 = u32(scalar.width) * 2;
@@ -801,7 +801,7 @@ pub struct Module {
                 const member_inner: TypeInner = if (vs := size) .Vector { size: vs, scalar: scalar } else .Scalar(scalar);
                 const member_ty = try _.types.insert(allocator, Type.unnamed(member_inner), Span.UNDEFINED);
                 const align_sz = member_inner.naturalAlignment();
-                let members = try allocator.alloc(StructMember, 2);
+                let members = try unsafe { allocator.alloc(StructMember, 2) };
                 members[0] = StructMember{ name: "fract", ty: member_ty, binding: null, offset: 0 };
                 members[1] = StructMember{ name: "whole", ty: member_ty, binding: null, offset: align_sz };
                 break :blk try _.types.insert(
@@ -816,7 +816,7 @@ pub struct Module {
                 const fract_ty = try _.types.insert(allocator, Type.unnamed(fract_inner), Span.UNDEFINED);
                 const exp_ty = try _.types.insert(allocator, Type.unnamed(exp_inner), Span.UNDEFINED);
                 const offset1 = if (fract_inner.naturalAlignment() > exp_inner.naturalAlignment()) fract_inner.naturalAlignment() else exp_inner.naturalAlignment();
-                let members = try allocator.alloc(StructMember, 2);
+                let members = try unsafe { allocator.alloc(StructMember, 2) };
                 members[0] = StructMember{ name: "fract", ty: fract_ty, binding: null, offset: 0 };
                 members[1] = StructMember{ name: "exp", ty: exp_ty, binding: null, offset: offset1 };
                 break :blk try _.types.insert(

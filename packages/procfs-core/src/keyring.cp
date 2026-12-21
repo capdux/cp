@@ -188,13 +188,13 @@ pub struct Key {
             uid: try parseI32(uid_s),
             gid: try parseI32(gid_s),
             key_type: KeyType.parse(type_s),
-            description: try alloc.dupe(u8, desc),
+            description: try unsafe { alloc.dupe(u8, desc) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.description.len > 0) {
-            alloc.free(_.description);
+            unsafe { alloc.free(_.description); }
             _.description = &.{};
         }
     }

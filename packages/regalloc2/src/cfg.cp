@@ -2,6 +2,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/cfg.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Block, Inst, repopulateList } from "./entity_index.cp";
 import { Function, ProgPoint, RegAllocError } from "./types.cp";
 import { calculatePostorder } from "./postorder.cp";
@@ -128,15 +130,14 @@ pub struct CFGInfo {
 
         _.approx_loop_depth.clearRetainingCapacity();
         try _.approx_loop_depth.ensureTotalCapacity(alloc, nb);
-        let backedge_stack = std.ArrayListUnmanaged(u32).empty;
-        defer backedge_stack.deinit(alloc);
+        let backedge_stack = ManagedVec<u32>.init(alloc);
 
         let cur_depth: u32 = 0;
         let bi: usize = 0;
         while (bi < nb) : (bi += 1) {
             if (backedge_in[bi] > 0) {
                 cur_depth += 1;
-                try backedge_stack.append(alloc, backedge_in[bi]);
+                try backedge_stack.push(backedge_in[bi]);
             }
             _.approx_loop_depth.appendAssumeCapacity(cur_depth);
 

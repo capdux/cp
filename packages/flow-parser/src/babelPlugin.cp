@@ -1,5 +1,7 @@
 // flow-parser/src/babelPlugin.cp — Babel Syntax Plugin & Comment Attachment (port of babel-plugin.js)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     AstNode,
     Comment,
@@ -98,18 +100,18 @@ struct AttachState {
     attached: std.ArrayListUnmanaged(AttachedComment) = std.ArrayListUnmanaged(AttachedComment).empty,
 
     fn visit(*_, locNode: LocatedNode, end: u32): anyerror!void {
-        let children = std.ArrayListUnmanaged(LocatedNode).empty;
+        let children = ManagedVec<LocatedNode>.init(_.alloc);
         const keys = getVisitorKeys(locNode.node, _.visitorKeys);
         for (key of keys.items) {
             if (locNode.node.isListSlot(key)) {
                 for (child of locNode.node.getChildList(key)) {
                     if (ln := locatedNode(child)) {
-                        try children.append(_.alloc, ln);
+                        try children.push(ln);
                     }
                 }
             } else {
                 if (ln := locatedNode(locNode.node.getChild(key))) {
-                    try children.append(_.alloc, ln);
+                    try children.push(ln);
                 }
             }
         }

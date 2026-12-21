@@ -1,6 +1,8 @@
 // Core bit-level types, readers, writers, and transition tracker for `fax`.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Pixel color in a bi-level fax image.
 pub enum Color {
     Black,
@@ -78,8 +80,8 @@ pub struct VecWriter {
 
     /// Creates a `VecWriter` pre-allocated for `n` bits.
     pub static fn withCapacity(alloc: std.mem.Allocator, n_bits: usize): !VecWriter {
-        let data = std.ArrayList(u8).empty;
-        try data.ensureTotalCapacity(alloc, (n_bits + 7) / 8);
+        let data = OwnedBytes.init(alloc);
+        try data.reserve((n_bits + 7) / 8);
         return VecWriter {
             alloc: alloc,
             data: data,

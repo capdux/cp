@@ -1,6 +1,8 @@
 // jQuery-like Selection collection of matched DOM nodes with chaining, traversal, and mutation.
 // Mirrors crates.io/dom_query selection.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NodeId } from "./node_data.cp";
 import { Tree } from "./tree.cp";
 import {
@@ -135,58 +137,55 @@ pub struct Selection {
     // --- Text, HTML & Markdown ---
 
     pub fn text(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (n of _.nodes.items) {
             const t = try n.text(alloc);
-            defer alloc.free(t);
-            try out.appendSlice(alloc, t);
+            defer { unsafe { alloc.free(t); } }
+            try out.appendSlice(t);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn formattedText(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.nodes.items.len) {
-            if (i > 0 && out.items.len > 0) try out.append(alloc, '\n');
+            if (i > 0 && out.items.len > 0) try out.appendByte('\n');
             const t = try _.nodes.items[i].formattedText(alloc);
-            defer alloc.free(t);
-            try out.appendSlice(alloc, t);
+            defer { unsafe { alloc.free(t); } }
+            try out.appendSlice(t);
             i += 1;
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn immediateText(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (n of _.nodes.items) {
             const t = try n.immediateText(alloc);
-            defer alloc.free(t);
-            try out.appendSlice(alloc, t);
+            defer { unsafe { alloc.free(t); } }
+            try out.appendSlice(t);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn html(alloc: std.mem.Allocator): ![]u8 {
-        if (_.nodes.items.len == 0) return try alloc.dupe(u8, "");
+        if (_.nodes.items.len == 0) return try unsafe { alloc.dupe(u8, "") };
         return try _.nodes.items[0].html(alloc);
     }
 
     pub fn innerHtml(alloc: std.mem.Allocator): ![]u8 {
-        if (_.nodes.items.len == 0) return try alloc.dupe(u8, "");
+        if (_.nodes.items.len == 0) return try unsafe { alloc.dupe(u8, "") };
         return try _.nodes.items[0].innerHtml(alloc);
     }
 
     pub fn md(alloc: std.mem.Allocator): ![]u8 {
-        if (_.nodes.items.len == 0) return try alloc.dupe(u8, "");
+        if (_.nodes.items.len == 0) return try unsafe { alloc.dupe(u8, "") };
         return try _.nodes.items[0].md(alloc);
     }
 
     pub fn mdWithConfig(alloc: std.mem.Allocator, cfg: MdConfig): ![]u8 {
-        if (_.nodes.items.len == 0) return try alloc.dupe(u8, "");
+        if (_.nodes.items.len == 0) return try unsafe { alloc.dupe(u8, "") };
         return try _.nodes.items[0].mdWithConfig(alloc, cfg);
     }
 

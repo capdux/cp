@@ -22,18 +22,18 @@ pub fn buildSccCondensationDag(
     if (k == 0) return 0;
 
     const total = src.elements.items.len;
-    let nodeToComp = try allocator.alloc(usize, total);
-    defer allocator.free(nodeToComp);
+    let nodeToComp = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(nodeToComp); } }
     @memset(nodeToComp, NO_ELEM);
 
-    let compIds = try allocator.alloc([]u8, k);
+    let compIds = try unsafe { allocator.alloc([]u8, k) };
     defer {
         let ciFree: usize = 0;
         while (ciFree < compIds.len) {
-            allocator.free(compIds[ciFree]);
+            unsafe { allocator.free(compIds[ciFree]); }
             ciFree += 1;
         }
-        allocator.free(compIds);
+        unsafe { allocator.free(compIds); }
     }
 
     let ci: usize = 0;
@@ -60,8 +60,8 @@ pub fn buildSccCondensationDag(
     }
 
     // Track deduplicated condensation edges in a k x k matrix
-    let hasEdge = try allocator.alloc(bool, k * k);
-    defer allocator.free(hasEdge);
+    let hasEdge = try unsafe { allocator.alloc(bool, k * k) };
+    defer { unsafe { allocator.free(hasEdge); } }
     @memset(hasEdge, false);
 
     for (idx of scope.ids.items) {
@@ -98,8 +98,8 @@ pub fn twoEdgeConnectedComponents(
     }
 
     const n = store.elements.items.len;
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
     let queue = std.ArrayListUnmanaged(usize).empty;

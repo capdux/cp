@@ -33,6 +33,8 @@ import { ResolveErr } from "./error.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Maximum DNS cache TTL as defined in `trust-dns-resolver` (`dns_lru::MAX_TTL` = 86400s = 1 day).
 pub const MAX_TTL: u32 = 86400;
 /// Maximum DNS cache TTL in milliseconds.
@@ -225,8 +227,8 @@ pub struct Lookup {
         now_ms: u64,
     ): ResolveErr!Lookup {
         const rec = Record.fromRdata(query.getName(), MAX_TTL, rdata);
-        let list = std.ArrayListUnmanaged(Record).empty;
-        list.append(alloc, rec) catch {
+        let list = ManagedVec<Record>.init(alloc);
+        list.push(rec) catch {
             return ResolveErr.OutOfMemory;
         };
         return Lookup {
@@ -253,8 +255,8 @@ pub struct Lookup {
         recs: []const Record,
         valid_until_ms: u64,
     ): ResolveErr!Lookup {
-        let list = std.ArrayListUnmanaged(Record).empty;
-        list.ensureTotalCapacity(alloc, recs.len) catch {
+        let list = ManagedVec<Record>.init(alloc);
+        list.reserve(recs.len) catch {
             return ResolveErr.OutOfMemory;
         };
         let i: usize = 0;
@@ -265,7 +267,7 @@ pub struct Lookup {
                     list.items[j].deinit(alloc);
                     j += 1;
                 }
-                list.deinit(alloc);
+                list.deinit();
                 return ResolveErr.OutOfMemory;
             };
             list.appendAssumeCapacity(cloned);
@@ -340,8 +342,8 @@ pub struct Lookup {
 
     /// Clone and append all records from `other`, choosing the sooner `valid_until_ms` deadline.
     pub fn append(alloc: std.mem.Allocator, other: *const Lookup): ResolveErr!Lookup {
-        let combined = std.ArrayListUnmanaged(Record).empty;
-        combined.ensureTotalCapacity(alloc, _.records.items.len + other.records.items.len) catch {
+        let combined = ManagedVec<Record>.init(alloc);
+        combined.reserve(_.records.items.len + other.records.items.len) catch {
             return ResolveErr.OutOfMemory;
         };
         let i: usize = 0;
@@ -352,7 +354,7 @@ pub struct Lookup {
                     combined.items[k].deinit(alloc);
                     k += 1;
                 }
-                combined.deinit(alloc);
+                combined.deinit();
                 return ResolveErr.OutOfMemory;
             };
             combined.appendAssumeCapacity(c);
@@ -366,7 +368,7 @@ pub struct Lookup {
                     combined.items[k].deinit(alloc);
                     k += 1;
                 }
-                combined.deinit(alloc);
+                combined.deinit();
                 return ResolveErr.OutOfMemory;
             };
             combined.appendAssumeCapacity(c);

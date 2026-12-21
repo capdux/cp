@@ -134,12 +134,12 @@ pub struct FormattedLog {
     pub textStyle: ([]const u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.message);
+        unsafe { allocator.free(_.message); }
     }
 }
 
 pub fn formatPlain(allocator: std.mem.Allocator, record: *const LogRecord): !FormattedLog {
-    const msg = try allocator.dupe(u8, record.message);
+    const msg = try unsafe { allocator.dupe(u8, record.message) };
     return FormattedLog {
         method: ConsoleMethod.forLevel(record.level()),
         message: msg,

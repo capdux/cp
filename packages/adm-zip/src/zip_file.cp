@@ -48,7 +48,7 @@ pub struct ZipFile {
             main_header: MainHeader.init(),
             entries: .empty,
             entry_index: std.StringHashMap(usize).init(allocator),
-            comment: try allocator.alloc(u8, 0),
+            comment: try unsafe { allocator.alloc(u8, 0) },
             raw_buffer: null,
             no_sort: false,
         };
@@ -58,14 +58,14 @@ pub struct ZipFile {
         if (input.len == 0) return AdmZipError.EmptyBuffer;
         if (input.len < ENDHDR) return AdmZipError.InvalidFormat;
 
-        const owned_buf = try allocator.dupe(u8, input);
-        errdefer allocator.free(owned_buf);
+        const owned_buf = try unsafe { allocator.dupe(u8, input) };
+        errdefer { unsafe { allocator.free(owned_buf); } }
 
         let zf = ZipFile{
             main_header: MainHeader.init(),
             entries: .empty,
             entry_index: std.StringHashMap(usize).init(allocator),
-            comment: try allocator.alloc(u8, 0),
+            comment: try unsafe { allocator.alloc(u8, 0) },
             raw_buffer: owned_buf,
             no_sort: false,
         };
@@ -82,9 +82,9 @@ pub struct ZipFile {
             _.entries.items[i].deinit(allocator);
         }
         _.entries.deinit(allocator);
-        allocator.free(_.comment);
+        unsafe { allocator.free(_.comment); }
         if (rb := _.raw_buffer) {
-            allocator.free(rb);
+            unsafe { allocator.free(rb); }
             _.raw_buffer = null;
         }
     }
@@ -113,8 +113,8 @@ pub struct ZipFile {
         const com_start = eocd_pos + ENDHDR;
         const com_len: usize = @intCast(_.main_header.comment_length);
         if (com_len > 0 && com_start + com_len <= buf.len) {
-            const new_com = try allocator.dupe(u8, buf[com_start .. com_start + com_len]);
-            allocator.free(_.comment);
+            const new_com = try unsafe { allocator.dupe(u8, buf[com_start .. com_start + com_len]) };
+            unsafe { allocator.free(_.comment); }
             _.comment = new_com;
         }
     }
@@ -218,7 +218,7 @@ pub struct ZipFile {
         const idx = _.getEntryIndex(old_name) orelse return false;
         const is_dir = _.entries.items[idx].is_directory;
         const norm = try normalizeEntryName(allocator, new_name, is_dir);
-        allocator.free(_.entries.items[idx].entry_name);
+        unsafe { allocator.free(_.entries.items[idx].entry_name); }
         _.entries.items[idx].entry_name = norm;
         _.entries.items[idx].header.fname_len = @intCast(norm.len);
         _.entries.items[idx].header.changed = true;
@@ -239,7 +239,7 @@ pub struct ZipFile {
         }
         if (!is_dir) {
             const plain = try _.entries.items[idx].getData(allocator, password);
-            defer allocator.free(plain);
+            defer { unsafe { allocator.free(plain); } }
             try cloned.setData(allocator, plain);
         }
         try _.setEntry(allocator, cloned);
@@ -247,8 +247,8 @@ pub struct ZipFile {
     }
 
     pub fn setComment(*_, allocator: std.mem.Allocator, text: []const u8): !void {
-        const dup = try allocator.dupe(u8, text);
-        allocator.free(_.comment);
+        const dup = try unsafe { allocator.dupe(u8, text) };
+        unsafe { allocator.free(_.comment); }
         _.comment = dup;
         _.main_header.comment_length = @intCast(dup.len);
     }
@@ -306,8 +306,8 @@ pub struct ZipFile {
         cd_offset: u64,
     ): !void {
         const z64_offset: u64 = @intCast(out.items.len);
-        let z64_rec = try allocator.alloc(u8, ZIP64HDR);
-        defer allocator.free(z64_rec);
+        let z64_rec = try unsafe { allocator.alloc(u8, ZIP64HDR) };
+        defer { unsafe { allocator.free(z64_rec); } }
         @memset(z64_rec, 0);
         writeU32LE(z64_rec, 0, ZIP64SIG);
         writeU64LE(z64_rec, ZIP64SIZE, ZIP64HDR - 12);
@@ -321,8 +321,8 @@ pub struct ZipFile {
         writeU64LE(z64_rec, ZIP64OFF, cd_offset);
         try out.appendSlice(allocator, z64_rec);
 
-        let loc = try allocator.alloc(u8, END64HDR);
-        defer allocator.free(loc);
+        let loc = try unsafe { allocator.alloc(u8, END64HDR) };
+        defer { unsafe { allocator.free(loc); } }
         @memset(loc, 0);
         writeU32LE(loc, 0, END64SIG);
         writeU32LE(loc, END64START, 0);
@@ -342,7 +342,7 @@ pub struct ZipFile {
             const payload = try _.entries.items[i].prepareCompressed(allocator);
             _.entries.items[i].header.offset = @intCast(out.items.len);
             const loc_hdr = try _.entries.items[i].packLocalHeader(allocator);
-            defer allocator.free(loc_hdr);
+            defer { unsafe { allocator.free(loc_hdr); } }
             try out.appendSlice(allocator, loc_hdr);
             if (payload.len > 0) {
                 try out.appendSlice(allocator, payload);
@@ -353,7 +353,7 @@ pub struct ZipFile {
         const cd_offset: u64 = @intCast(out.items.len);
         for (i of 0.._.entries.items.len) {
             const cen_hdr = try _.entries.items[i].packCentralHeader(allocator);
-            defer allocator.free(cen_hdr);
+            defer { unsafe { allocator.free(cen_hdr); } }
             try out.appendSlice(allocator, cen_hdr);
         }
         const cd_size: u64 = @as(u64, @intCast(out.items.len)) - cd_offset;
@@ -374,7 +374,7 @@ pub struct ZipFile {
         _.main_header.is_zip64 = needs_zip64;
 
         const eocd = try _.main_header.toBinary(allocator);
-        defer allocator.free(eocd);
+        defer { unsafe { allocator.free(eocd); } }
         try out.appendSlice(allocator, eocd);
         if (_.comment.len > 0) {
             try out.appendSlice(allocator, _.comment);

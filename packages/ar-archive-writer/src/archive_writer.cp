@@ -104,9 +104,9 @@ pub struct SymMap {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (e of _.map.items) alloc.free(e.name);
+        for (e of _.map.items) unsafe { alloc.free(e.name); }
         _.map.deinit(alloc);
-        for (e of _.ec_map.items) alloc.free(e.name);
+        for (e of _.ec_map.items) unsafe { alloc.free(e.name); }
         _.ec_map.deinit(alloc);
     }
 
@@ -117,7 +117,7 @@ pub struct SymMap {
             if (std.mem.eql(u8, e.name, sym_name)) return;
         }
         try target.append(alloc, SymMapEntry {
-            name: try alloc.dupe(u8, sym_name),
+            name: try unsafe { alloc.dupe(u8, sym_name) },
             member_index: member_index,
         });
     }

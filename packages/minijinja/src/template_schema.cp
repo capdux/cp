@@ -3,6 +3,8 @@
 // length/range constraints, and enum allowlists before template rendering.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { Value, ValueKind } from "./value/value_core.cp";
 
@@ -76,8 +78,8 @@ pub struct SchemaViolation {
     message: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.field);
-        alloc.free(_.message);
+        unsafe { alloc.free(_.field); }
+        unsafe { alloc.free(_.message); }
     }
 }
 
@@ -99,22 +101,21 @@ pub struct SchemaValidationResult {
 
     pub fn add(*_, alloc: std.mem.Allocator, fname: []const u8, msg: []const u8)! {
         _.violations.append(alloc, SchemaViolation{
-            field: alloc.dupe(u8, fname)?,
-            message: alloc.dupe(u8, msg)?,
+            field: unsafe { alloc.dupe(u8, fname) }?,
+            message: unsafe { alloc.dupe(u8, msg) }?,
         })?;
     }
 
     pub fn formatReportAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.violations.items.len) : (i += 1) {
             const v = _.violations.items[i];
             const line = std.fmt.allocPrint(alloc, "{s}: {s}\n", .{ v.field, v.message })?;
-            defer alloc.free(line);
-            out.appendSlice(alloc, line)?;
+            defer { unsafe { alloc.free(line); } }
+            out.appendSlice(line)?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -178,7 +179,7 @@ pub struct TemplateSchema {
                     SchemaFieldType.name(spec.field_type),
                     val.kindName(),
                 })?;
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 res.add(alloc, spec.name, msg)?;
                 continue;
             }

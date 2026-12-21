@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Http2WrapperError } from "./errors.cp";
 import { parseHttpUrl, calculateServerName } from "./utils.cp";
 import { RequestOptions, ClientRequest } from "./client_request.cp";
@@ -35,8 +37,8 @@ pub struct ProtocolCache {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            allocator.free(e.key);
-            allocator.free(e.alpn_protocol);
+            unsafe { allocator.free(e.key); }
+            unsafe { allocator.free(e.alpn_protocol); }
         }
         _.entries.deinit(allocator);
     }
@@ -57,8 +59,8 @@ pub struct ProtocolCache {
         _.seq += 1;
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.key, key)) {
-                allocator.free(e.alpn_protocol);
-                e.alpn_protocol = try allocator.dupe(u8, proto);
+                unsafe { allocator.free(e.alpn_protocol); }
+                e.alpn_protocol = try unsafe { allocator.dupe(u8, proto) };
                 e.seq = _.seq;
                 return;
             }
@@ -73,21 +75,21 @@ pub struct ProtocolCache {
                     lru_idx = i;
                 }
             }
-            allocator.free(_.entries.items[lru_idx].key);
-            allocator.free(_.entries.items[lru_idx].alpn_protocol);
+            unsafe { allocator.free(_.entries.items[lru_idx].key); }
+            unsafe { allocator.free(_.entries.items[lru_idx].alpn_protocol); }
             * = _.entries.swapRemove(lru_idx);
         }
         try _.entries.append(allocator, ProtocolCacheEntry{
-            key: try allocator.dupe(u8, key),
-            alpn_protocol: try allocator.dupe(u8, proto),
+            key: try unsafe { allocator.dupe(u8, key) },
+            alpn_protocol: try unsafe { allocator.dupe(u8, proto) },
             seq: _.seq,
         });
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            allocator.free(e.key);
-            allocator.free(e.alpn_protocol);
+            unsafe { allocator.free(e.key); }
+            unsafe { allocator.free(e.alpn_protocol); }
         }
         _.entries.clearRetainingCapacity();
     }
@@ -123,17 +125,16 @@ pub struct AutoResolver {
         port: u16,
         alpn_protocols: []const []const u8,
     ): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         const prefix = try std.fmt.allocPrint(allocator, "{s}:{d}:", .{ host, port });
-        defer allocator.free(prefix);
-        try out.appendSlice(allocator, prefix);
+        defer { unsafe { allocator.free(prefix); } }
+        try out.appendSlice(prefix);
         let i: usize = 0;
         while (i < alpn_protocols.len) : (i += 1) {
-            if (i > 0) try out.append(allocator, ',');
-            try out.appendSlice(allocator, alpn_protocols[i]);
+            if (i > 0) try out.appendByte(',');
+            try out.appendSlice(alpn_protocols[i]);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn resolveProtocol(
@@ -148,7 +149,7 @@ pub struct AutoResolver {
         const default_alpn: [2][]const u8 = [ "h2", "http/1.1" ];
         const protos = if (alpn_protocols.len > 0) alpn_protocols else &default_alpn;
         const key = try _.buildCacheKey(allocator, host, port, protos);
-        defer allocator.free(key);
+        defer { unsafe { allocator.free(key); } }
 
         if (cached := _.protocol_cache.get(key)) {
             return ResolveProtocolResult{ alpn_protocol: cached, timeout: false, reused_socket: false };

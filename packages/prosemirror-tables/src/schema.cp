@@ -11,6 +11,8 @@ import {
 } from "../../prosemirror-model/src/index.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub err TableError {
     OutOfMemory,
     NotATable,
@@ -189,27 +191,27 @@ pub fn createTableNode(
     with_header_row: bool,
 ): !Node {
     const types = tableNodeTypes(schema);
-    let row_nodes = std.ArrayList(Node).empty;
+    let row_nodes = ManagedVec<Node>.init(allocator);
     defer {
         for (i of 0..row_nodes.items.len) row_nodes.items[@as(usize, @intCast(i))].deinit(allocator);
-        row_nodes.deinit(allocator);
+        row_nodes.deinit();
     }
     let r: usize = 0;
     while (r < rows) {
-        let cell_nodes = std.ArrayList(Node).empty;
+        let cell_nodes = ManagedVec<Node>.init(allocator);
         defer {
             for (i of 0..cell_nodes.items.len) cell_nodes.items[@as(usize, @intCast(i))].deinit(allocator);
-            cell_nodes.deinit(allocator);
+            cell_nodes.deinit();
         }
         let c: usize = 0;
         while (c < cols) {
             const is_hdr = with_header_row && r == 0;
-            try cell_nodes.append(allocator, try createEmptyCell(allocator, schema, is_hdr));
+            try cell_nodes.push(try createEmptyCell(allocator, schema, is_hdr));
             c += 1;
         }
         let rfrag = try Fragment.fromSlice(allocator, cell_nodes.items);
         defer rfrag.deinit(allocator);
-        try row_nodes.append(allocator, try Node.create(allocator, schema, types.row, null, rfrag, null));
+        try row_nodes.push(try Node.create(allocator, schema, types.row, null, rfrag, null));
         r += 1;
     }
     let tfrag = try Fragment.fromSlice(allocator, row_nodes.items);

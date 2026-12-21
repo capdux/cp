@@ -39,7 +39,7 @@ pub struct FixedString {
     /// Allocate a fixed-capacity buffer of `cap` bytes.
     pub static fn withCapacity(alloc: std.mem.Allocator, cap: usize) -> InternerError!FixedString {
         if (cap == 0) return FixedString.init();
-        const mem = alloc.alloc(u8, cap) catch return InternerError.OutOfMemory;
+        const mem = unsafe { alloc.alloc(u8, cap) } catch return InternerError.OutOfMemory;
         return FixedString {
             buf: mem,
             used: 0,
@@ -49,7 +49,7 @@ pub struct FixedString {
     /// Release the underlying fixed buffer if non-empty.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.buf.len > 0) {
-            alloc.free(_.buf);
+            unsafe { alloc.free(_.buf); }
             _.buf = &.{};
             _.used = 0;
         }
@@ -161,7 +161,7 @@ pub fn BucketBackend(comptime S: type): type {
             _.head.deinit(alloc);
             for (i of 0.._.full.items.len) {
                 if (_.full.items[i].len > 0) {
-                    alloc.free(_.full.items[i]);
+                    unsafe { alloc.free(_.full.items[i]); }
                 }
             }
             _.full.deinit(alloc);
@@ -206,7 +206,7 @@ pub fn BucketBackend(comptime S: type): type {
                 const old_buf = _.head.finish();
                 if (old_buf.len > 0) {
                     _.full.append(alloc, old_buf) catch {
-                        alloc.free(old_buf);
+                        unsafe { alloc.free(old_buf); }
                         new_head.deinit(alloc);
                         return InternerError.OutOfMemory;
                     };

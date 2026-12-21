@@ -27,7 +27,7 @@ pub struct HastElement {
 
     pub fn deinit(*_) {
         if (_.properties.class_name.len > 0) {
-            _.alloc.free(_.properties.class_name);
+            unsafe { _.alloc.free(_.properties.class_name); }
             _.properties.class_name = _.properties.class_name[0..0];
         }
     }

@@ -10,7 +10,7 @@ pub struct LockOwnerInfo {
     acquired_at_secs: i64;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.owner_tag);
+        unsafe { allocator.free(_.owner_tag); }
     }
 }
 
@@ -38,14 +38,14 @@ pub struct DirLockFile {
         defer file.close();
 
         const payload = try std.fmt.allocPrint(allocator, "{d} {s}\n", .{ now.secs_since_epoch, owner_tag });
-        defer allocator.free(payload);
+        defer { unsafe { allocator.free(payload); } }
         try file.writeAll(payload);
         try file.syncAll();
 
         return .{
             .allocator = allocator,
             .dir = dir,
-            .rel_path = try allocator.dupe(u8, rel_path),
+            .rel_path = try unsafe { allocator.dupe(u8, rel_path) },
             .held = true,
         };
     }
@@ -53,12 +53,12 @@ pub struct DirLockFile {
     /// Inspect the current holder of an existing lockfile without acquiring it.
     pub static fn inspectOwner(allocator: std.mem.Allocator, dir: Dir, rel_path: []const u8): LockOwnerInfo! {
         const raw = try dir.readToString(rel_path);
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
 
         const trimmed = std.mem.trim(u8, raw, " \r\n\t");
         const sp = std.mem.indexOfScalar(u8, trimmed, ' ') orelse return CapIoError.InvalidData;
         const secs = std.fmt.parseInt(i64, trimmed[0..sp], 10) catch return CapIoError.InvalidData;
-        const tag = try allocator.dupe(u8, trimmed[sp + 1..]);
+        const tag = try unsafe { allocator.dupe(u8, trimmed[sp + 1..]) };
         return .{
             .owner_tag = tag,
             .acquired_at_secs = secs,
@@ -94,7 +94,7 @@ pub struct DirLockFile {
             _.dir.removeFile(_.rel_path) catch {};
             _.held = false;
         }
-        _.allocator.free(_.rel_path);
+        unsafe { _.allocator.free(_.rel_path); }
     }
 }
 
@@ -113,7 +113,7 @@ pub struct DirLeaseRegistry {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.active_paths.items.len) {
-            _.allocator.free(_.active_paths.items[i]);
+            unsafe { _.allocator.free(_.active_paths.items[i]); }
             i += 1;
         }
         _.active_paths.deinit(_.allocator);
@@ -123,7 +123,7 @@ pub struct DirLeaseRegistry {
         if (_.contains(rel_path)) {
             return CapIoError.AlreadyExists;
         }
-        try _.active_paths.append(_.allocator, try _.allocator.dupe(u8, rel_path));
+        try _.active_paths.append(_.allocator, try unsafe { _.allocator.dupe(u8, rel_path) });
     }
 
     pub fn contains(rel_path: []const u8): bool {
@@ -140,7 +140,7 @@ pub struct DirLeaseRegistry {
         while (i < _.active_paths.items.len) {
             if (std.mem.eql(u8, _.active_paths.items[i], rel_path)) {
                 const removed = _.active_paths.swapRemove(i);
-                _.allocator.free(removed);
+                unsafe { _.allocator.free(removed); }
                 return true;
             }
             i += 1;

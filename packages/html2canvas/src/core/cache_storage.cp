@@ -43,9 +43,9 @@ pub struct Cache {
 
     pub fn deinit(*_) {
         for (item of _.items.items) {
-            _.alloc.free(item.key);
+            unsafe { _.alloc.free(item.key); }
             if (item.image.pixels.len > 0) {
-                _.alloc.free(item.image.pixels);
+                unsafe { _.alloc.free(item.image.pixels); }
             }
         }
         _.items.deinit(_.alloc);
@@ -74,22 +74,22 @@ pub struct Cache {
         while (i < _.items.items.len) {
             if (std.mem.eql(u8, _.items.items[i].key, key)) {
                 if (_.items.items[i].image.pixels.len > 0) {
-                    _.alloc.free(_.items.items[i].image.pixels);
+                    unsafe { _.alloc.free(_.items.items[i].image.pixels); }
                 }
                 _.items.items[i].image = CachedImage {
                     width: width,
                     height: height,
-                    pixels: try _.alloc.dupe(u8, pixels),
+                    pixels: try unsafe { _.alloc.dupe(u8, pixels) },
                     kind: kind,
                 };
                 return;
             }
             i += 1;
         }
-        const key_copy = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(key_copy);
-        const pix_copy = try _.alloc.dupe(u8, pixels);
-        errdefer _.alloc.free(pix_copy);
+        const key_copy = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(key_copy); } }
+        const pix_copy = try unsafe { _.alloc.dupe(u8, pixels) };
+        errdefer { unsafe { _.alloc.free(pix_copy); } }
         try _.items.append(_.alloc, CacheItem {
             key: key_copy,
             image: CachedImage {
@@ -133,7 +133,7 @@ pub struct Cache {
         if (p := _.options.proxy) {
             return std.fmt.allocPrint(alloc, "{s}?url={s}&responseType=blob", .{ p, src });
         }
-        return alloc.dupe(u8, src);
+        return unsafe { alloc.dupe(u8, src) };
     }
 
     pub fn count(): usize {

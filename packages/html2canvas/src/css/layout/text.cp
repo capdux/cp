@@ -10,7 +10,7 @@ pub struct TextBounds {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
             _.text = "";
             _.owned = false;
         }
@@ -18,7 +18,7 @@ pub struct TextBounds {
 }
 
 pub fn applyTextTransform(alloc: std.mem.Allocator, text: []const u8, transform: TextTransform): ![]u8 {
-    let out = try alloc.dupe(u8, text);
+    let out = try unsafe { alloc.dupe(u8, text) };
     if (transform == TextTransform.None) return out;
 
     if (transform == TextTransform.Uppercase) {
@@ -121,7 +121,7 @@ pub fn layoutTextBounds(
     }
 
     const transformed = try applyTextTransform(alloc, raw_text, transform);
-    defer alloc.free(transformed);
+    defer { unsafe { alloc.free(transformed); } }
 
     let segments = try breakText(alloc, transformed, word_break, overflow_wrap, letter_spacing);
     defer segments.deinit(alloc);
@@ -138,8 +138,8 @@ pub fn layoutTextBounds(
             cur_x = container_bounds.left;
             cur_y += line_height;
         }
-        const copy = try alloc.dupe(u8, seg);
-        errdefer alloc.free(copy);
+        const copy = try unsafe { alloc.dupe(u8, seg) };
+        errdefer { unsafe { alloc.free(copy); } }
         try out.append(alloc, TextBounds {
             text: copy,
             bounds: Bounds.init(cur_x, cur_y, seg_w, line_height),

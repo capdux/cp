@@ -1,5 +1,7 @@
 // Source: npm/youch@4.1.1 (https://github.com/poppinss/youch, MIT) | Upstream LOC: 803 -> CP LOC: 922 (114.8%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     ErrorParser, ErrorInput, ParsedError, StackFrame, FrameType, FileType, Chunk,
     SourceFile, SourceContent, YouchParserOptions, SourceLoaderFn, ParserFn, TransformerFn,
@@ -73,10 +75,8 @@ pub struct Templates {
     fn buildAssetTags(allocator: std.mem.Allocator, csp_nonce: ([]const u8)?): !AssetTags {
         let styles_out: std.ArrayList(u8) = .empty;
         errdefer styles_out.deinit(allocator);
-        let scripts_out: std.ArrayList(u8) = .empty;
-        errdefer scripts_out.deinit(allocator);
-        let global_out: std.ArrayList(u8) = .empty;
-        errdefer global_out.deinit(allocator);
+        let scripts_out = OwnedBytes.init(allocator);
+        let global_out = OwnedBytes.init(allocator);
 
         for (i of 0.._.styles.items.len) {
             if (i > 0) try styles_out.append(allocator, '\n');
@@ -105,61 +105,60 @@ pub struct Templates {
             try tag.append(allocator, '>');
             try tag.appendSlice(allocator, _.scripts.items[i].content);
             try tag.appendSlice(allocator, "</script>");
-            if (std.mem.eql(u8, _.scripts.items[i].name, "global")) try global_out.appendSlice(allocator, tag.items);
-            if (i > 0) try scripts_out.append(allocator, '\n');
-            try scripts_out.appendSlice(allocator, tag.items);
+            if (std.mem.eql(u8, _.scripts.items[i].name, "global")) try global_out.appendSlice(tag.items);
+            if (i > 0) try scripts_out.appendByte('\n');
+            try scripts_out.appendSlice(tag.items);
         }
         return AssetTags{
             styles: try styles_out.toOwnedSlice(allocator),
-            scripts: try scripts_out.toOwnedSlice(allocator),
-            global_script: try global_out.toOwnedSlice(allocator),
+            scripts: try scripts_out.toOwnedSlice(),
+            global_script: try global_out.toOwnedSlice(),
         };
     }
 
     pub fn toHTML(*_, allocator: std.mem.Allocator, err: *const ParsedError, metadata: *const Metadata, props: RenderProps): ![]u8 {
-        const h = try renderHeaderHTML(allocator); defer allocator.free(h);
-        const info = try renderErrorInfoHTML(allocator, err, props); defer allocator.free(info);
-        const stack = try renderErrorStackHTML(allocator, err, props); defer allocator.free(stack);
-        const cause = try renderErrorCauseHTML(allocator, err); defer allocator.free(cause);
-        const meta = try renderErrorMetadataHTML(allocator, metadata); defer allocator.free(meta);
-        let body: std.ArrayList(u8) = .empty; defer body.deinit(allocator);
-        try body.appendSlice(allocator, h);
-        try body.appendSlice(allocator, info);
-        try body.appendSlice(allocator, stack);
-        try body.appendSlice(allocator, cause);
-        try body.appendSlice(allocator, meta);
-        const layout = try renderLayoutHTML(allocator, props.title, body.items); defer allocator.free(layout);
+        const h = try renderHeaderHTML(allocator); defer unsafe { allocator.free(h); }
+        const info = try renderErrorInfoHTML(allocator, err, props); defer unsafe { allocator.free(info); }
+        const stack = try renderErrorStackHTML(allocator, err, props); defer unsafe { allocator.free(stack); }
+        const cause = try renderErrorCauseHTML(allocator, err); defer unsafe { allocator.free(cause); }
+        const meta = try renderErrorMetadataHTML(allocator, metadata); defer unsafe { allocator.free(meta); }
+        let body = OwnedBytes.init(allocator); defer body.deinit();
+        try body.appendSlice(h);
+        try body.appendSlice(info);
+        try body.appendSlice(stack);
+        try body.appendSlice(cause);
+        try body.appendSlice(meta);
+        const layout = try renderLayoutHTML(allocator, props.title, body.items); defer unsafe { allocator.free(layout); }
         const assets = try _.buildAssetTags(allocator, props.csp_nonce);
-        defer { allocator.free(assets.styles); allocator.free(assets.scripts); allocator.free(assets.global_script); }
-        const r1 = try replaceOnce(allocator, layout, "<!-- STYLES -->", assets.styles); defer allocator.free(r1);
-        const r2 = try replaceOnce(allocator, r1, "<!-- SCRIPTS -->", assets.scripts); defer allocator.free(r2);
+        defer { unsafe { allocator.free(assets.styles); } unsafe { allocator.free(assets.scripts); } unsafe { allocator.free(assets.global_script); } }
+        const r1 = try replaceOnce(allocator, layout, "<!-- STYLES -->", assets.styles); defer unsafe { allocator.free(r1); }
+        const r2 = try replaceOnce(allocator, r1, "<!-- SCRIPTS -->", assets.scripts); defer unsafe { allocator.free(r2); }
         return try replaceOnce(allocator, r2, "<!-- GLOBAL SCRIPT -->", assets.global_script);
     }
 
     pub static fn toANSI(allocator: std.mem.Allocator, err: *const ParsedError, props: RenderProps): ![]u8 {
-        const info = try renderErrorInfoANSI(allocator, err, props); defer allocator.free(info);
-        const stack = try renderErrorStackANSI(allocator, err, props); defer allocator.free(stack);
-        const cause = try renderErrorCauseANSI(allocator, err); defer allocator.free(cause);
-        let body: std.ArrayList(u8) = .empty; errdefer body.deinit(allocator);
-        try body.append(allocator, '\n');
-        try body.appendSlice(allocator, info);
-        try body.appendSlice(allocator, stack);
-        try body.appendSlice(allocator, cause);
-        try body.append(allocator, '\n');
-        return try body.toOwnedSlice(allocator);
+        const info = try renderErrorInfoANSI(allocator, err, props); defer unsafe { allocator.free(info); }
+        const stack = try renderErrorStackANSI(allocator, err, props); defer unsafe { allocator.free(stack); }
+        const cause = try renderErrorCauseANSI(allocator, err); defer unsafe { allocator.free(cause); }
+        let body = OwnedBytes.init(allocator); errdefer body.deinit();
+        try body.appendByte('\n');
+        try body.appendSlice(info);
+        try body.appendSlice(stack);
+        try body.appendSlice(cause);
+        try body.appendByte('\n');
+        return try body.toOwnedSlice();
     }
 }
 
 fn replaceOnce(allocator: std.mem.Allocator, haystack: []const u8, needle: []const u8, replacement: []const u8): ![]u8 {
     if (idx := std.mem.indexOf(u8, haystack, needle)) {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, haystack[0..idx]);
-        try out.appendSlice(allocator, replacement);
-        try out.appendSlice(allocator, haystack[idx + needle.len ..]);
-        return try out.toOwnedSlice(allocator);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(haystack[0..idx]);
+        try out.appendSlice(replacement);
+        try out.appendSlice(haystack[idx + needle.len ..]);
+        return try out.toOwnedSlice();
     }
-    return try allocator.dupe(u8, haystack);
+    return try unsafe { allocator.dupe(u8, haystack) };
 }
 
 pub struct HeaderEntry { pub key: []const u8, pub value: []const u8 }
@@ -203,7 +202,7 @@ pub struct Youch {
         _.metadata.deinit(allocator);
         _.parsers.deinit(allocator);
         _.transformers.deinit(allocator);
-        for (s of _.owned_strings.items) allocator.free(s);
+        for (s of _.owned_strings.items) unsafe { allocator.free(s); }
         _.owned_strings.deinit(allocator);
     }
 
@@ -225,18 +224,17 @@ pub struct Youch {
         for (h of req.headers) {
             if (std.ascii.eqlIgnoreCase(h.key, "cookie")) {
                 const cookies = try parseCookieHeader(allocator, h.value);
-                defer allocator.free(cookies);
-                let fmt: std.ArrayList(u8) = .empty;
-                defer fmt.deinit(allocator);
-                try fmt.append(allocator, '{');
+                defer { unsafe { allocator.free(cookies); } }
+                let fmt = OwnedBytes.init(allocator);
+                try fmt.appendByte('{');
                 for (i of 0..cookies.len) {
-                    if (i > 0) try fmt.appendSlice(allocator, ", ");
-                    try fmt.appendSlice(allocator, cookies[i].name);
-                    try fmt.appendSlice(allocator, ": ");
-                    try fmt.appendSlice(allocator, cookies[i].value);
+                    if (i > 0) try fmt.appendSlice(", ");
+                    try fmt.appendSlice(cookies[i].name);
+                    try fmt.appendSlice(": ");
+                    try fmt.appendSlice(cookies[i].value);
                 }
-                try fmt.append(allocator, '}');
-                const owned = try fmt.toOwnedSlice(allocator);
+                try fmt.appendByte('}');
+                const owned = try fmt.toOwnedSlice();
                 try _.owned_strings.append(allocator, owned);
                 try _.metadata.addRow(allocator, "Request", "headers", MetadataRow{ key: h.key, value: owned, dump: true });
             } else {

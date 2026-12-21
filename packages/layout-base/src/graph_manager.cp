@@ -3,6 +3,8 @@
 // Faithful port of src/LGraphManager.js + cross-object methods from LGraph.js, LNode.js, LEdge.js
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     LayoutError,
     Integer,
@@ -338,8 +340,8 @@ pub struct LGraphManager {
 
         // Copy incident edges before removing
         const edge_count = _.nodes_arena.items[node_id].edges.items.len;
-        const edges_copy = try alloc.alloc(EdgeId, edge_count);
-        defer alloc.free(edges_copy);
+        const edges_copy = try unsafe { alloc.alloc(EdgeId, edge_count) };
+        defer { unsafe { alloc.free(edges_copy); } }
         if (edge_count > 0) {
             @memcpy(edges_copy, _.nodes_arena.items[node_id].edges.items);
         }
@@ -362,8 +364,8 @@ pub struct LGraphManager {
 
         // Remove intra-graph edges
         const e_count = _.graphs_arena.items[graph_id].edges.items.len;
-        const e_copy = try alloc.alloc(EdgeId, e_count);
-        defer alloc.free(e_copy);
+        const e_copy = try unsafe { alloc.alloc(EdgeId, e_count) };
+        defer { unsafe { alloc.free(e_copy); } }
         if (e_count > 0) {
             @memcpy(e_copy, _.graphs_arena.items[graph_id].edges.items);
         }
@@ -375,8 +377,8 @@ pub struct LGraphManager {
 
         // Remove nodes
         const n_count = _.graphs_arena.items[graph_id].nodes.items.len;
-        const n_copy = try alloc.alloc(NodeId, n_count);
-        defer alloc.free(n_copy);
+        const n_copy = try unsafe { alloc.alloc(NodeId, n_count) };
+        defer { unsafe { alloc.free(n_copy); } }
         if (n_count > 0) {
             @memcpy(n_copy, _.graphs_arena.items[graph_id].nodes.items);
         }
@@ -644,15 +646,14 @@ pub struct LGraphManager {
     /// Removes any invalid inter-graph edges where one endpoint is an ancestor of the other.
     /// Matches LGraphManager.includesInvalidEdge() (clears invalid edges and returns false).
     pub fn includesInvalidEdge(*_, alloc: std.mem.Allocator): bool! {
-        let edgesToRemove: std.ArrayListUnmanaged(EdgeId) = .empty;
-        defer edgesToRemove.deinit(alloc);
+        let edgesToRemove = ManagedVec<EdgeId>.init(alloc);
 
         let i: usize = 0;
         while (i < _.edges.items.len) {
             const eid = _.edges.items[i];
             const e = _.edges_arena.items[eid];
             if (try _.isOneAncestorOfOther(e.source, e.target)) {
-                try edgesToRemove.append(alloc, eid);
+                try edgesToRemove.push(eid);
             }
             i += 1;
         }

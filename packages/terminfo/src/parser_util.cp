@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 const NONE: u8 = 0x00;
 const PRINT: u8 = 0x01;
 const SPACE: u8 = 0x02;
@@ -83,8 +85,7 @@ pub fn parseNumber(bytes: []const u8) -> i32 {
 
 /// Unescapes terminfo source string escapes (`\E`, `\n`, `\r`, `\t`, `\0`, `\nnn`, `^X`, etc.).
 pub fn unescape(allocator: std.mem.Allocator, input: []const u8) -> ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -97,18 +98,18 @@ pub fn unescape(allocator: std.mem.Allocator, input: []const u8) -> ![]u8 {
             const next_ch = input[i];
             i += 1;
             switch (next_ch) {
-                'a' => try out.append(allocator, 0x07),
-                'b' => try out.append(allocator, 0x08),
-                'E', 'e' => try out.append(allocator, 0x1B),
-                'f' => try out.append(allocator, 0x0C),
-                'l', 'n' => try out.append(allocator, '\n'),
-                'r' => try out.append(allocator, '\r'),
-                's' => try out.append(allocator, ' '),
-                't' => try out.append(allocator, '\t'),
-                '^' => try out.append(allocator, '^'),
-                '\\' => try out.append(allocator, '\\'),
-                ',' => try out.append(allocator, ','),
-                ':' => try out.append(allocator, ':'),
+                'a' => try out.appendByte(0x07),
+                'b' => try out.appendByte(0x08),
+                'E', 'e' => try out.appendByte(0x1B),
+                'f' => try out.appendByte(0x0C),
+                'l', 'n' => try out.appendByte('\n'),
+                'r' => try out.appendByte('\r'),
+                's' => try out.appendByte(' '),
+                't' => try out.appendByte('\t'),
+                '^' => try out.appendByte('^'),
+                '\\' => try out.appendByte('\\'),
+                ',' => try out.appendByte(','),
+                ':' => try out.appendByte(':'),
                 '0' => {
                     if (i + 1 < input.len and isDigit(input[i]) and isDigit(input[i + 1])) {
                         const b = input[i];
@@ -116,12 +117,12 @@ pub fn unescape(allocator: std.mem.Allocator, input: []const u8) -> ![]u8 {
                         i += 2;
                         const oct_buf: [3]u8 = ['0', b, c];
                         if (val := std.fmt.parseInt(u8, &oct_buf, 8) catch null) {
-                            try out.append(allocator, val);
+                            try out.appendByte(val);
                         } else {
-                            try out.appendSlice(allocator, &oct_buf);
+                            try out.appendSlice(&oct_buf);
                         }
                     } else {
-                        try out.append(allocator, 0x00);
+                        try out.appendByte(0x00);
                     }
                 },
                 '1'...'9' => {
@@ -131,24 +132,24 @@ pub fn unescape(allocator: std.mem.Allocator, input: []const u8) -> ![]u8 {
                         i += 2;
                         const oct_buf: [3]u8 = [next_ch, b, c];
                         if (val := std.fmt.parseInt(u8, &oct_buf, 8) catch null) {
-                            try out.append(allocator, val);
+                            try out.appendByte(val);
                         } else {
-                            try out.appendSlice(allocator, &oct_buf);
+                            try out.appendSlice(&oct_buf);
                         }
                     } else if (i < input.len) {
                         const b = input[i];
                         i += 1;
-                        try out.append(allocator, '\\');
-                        try out.append(allocator, next_ch);
-                        try out.append(allocator, b);
+                        try out.appendByte('\\');
+                        try out.appendByte(next_ch);
+                        try out.appendByte(b);
                     } else {
-                        try out.append(allocator, '\\');
-                        try out.append(allocator, next_ch);
+                        try out.appendByte('\\');
+                        try out.appendByte(next_ch);
                     }
                 },
                 else => {
-                    try out.append(allocator, '\\');
-                    try out.append(allocator, next_ch);
+                    try out.appendByte('\\');
+                    try out.appendByte(next_ch);
                 },
             }
         } else if (ch == '^') {
@@ -158,19 +159,19 @@ pub fn unescape(allocator: std.mem.Allocator, input: []const u8) -> ![]u8 {
             const next_ch = input[i];
             i += 1;
             if (next_ch >= 'A' and next_ch <= 'Z') {
-                try out.append(allocator, next_ch - 'A' + 1);
+                try out.appendByte(next_ch - 'A' + 1);
             } else if (next_ch >= 'a' and next_ch <= 'z') {
-                try out.append(allocator, next_ch - 'a' + 1);
+                try out.appendByte(next_ch - 'a' + 1);
             } else {
-                try out.append(allocator, '^');
-                try out.append(allocator, next_ch);
+                try out.appendByte('^');
+                try out.appendByte(next_ch);
             }
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn isDigit(ch: u8) -> bool {

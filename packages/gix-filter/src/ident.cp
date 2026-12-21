@@ -33,7 +33,7 @@ pub fn computeGitBlobHashHex(alloc: std.mem.Allocator, kind: HashKind, data: []c
             h.update(data);
             let digest: [20]u8 = undefined;
             h.final(&digest);
-            let out = try alloc.alloc(u8, 40);
+            let out = try unsafe { alloc.alloc(u8, 40) };
             let i: usize = 0;
             while (i < 20) {
                 out[i * 2] = hex_chars[digest[i] >> 4];
@@ -48,7 +48,7 @@ pub fn computeGitBlobHashHex(alloc: std.mem.Allocator, kind: HashKind, data: []c
             h.update(data);
             let digest: [32]u8 = undefined;
             h.final(&digest);
-            let out = try alloc.alloc(u8, 64);
+            let out = try unsafe { alloc.alloc(u8, 64) };
             let i: usize = 0;
             while (i < 32) {
                 out[i * 2] = hex_chars[digest[i] >> 4];
@@ -117,7 +117,7 @@ pub fn identApply(
     buf: *std.ArrayListUnmanaged(u8),
 ): !bool {
     let hex_id: ([]u8)? = null;
-    defer if (h := hex_id) alloc.free(h);
+    defer if (h := hex_id) unsafe { alloc.free(h); }
 
     let ofs: usize = 0;
     while (pos := std.mem.indexOf(u8, src[ofs..], "$Id$")) {

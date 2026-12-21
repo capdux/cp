@@ -21,6 +21,8 @@ import {
 import { parseSseStream, trimWhitespace, currentTimeMs, generatePrefixedId } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub fn mapGeminiFinishReason(raw: string): FinishReason {
     if (strEq(raw, "STOP")) return .Stop;
     if (strEq(raw, "MAX_TOKENS")) return .Length;
@@ -33,76 +35,73 @@ pub fn serializeToGeminiRequest(
     allocator: std.mem.Allocator,
     opts: LanguageModelV2CallOptions
 ): !string {
-    let root = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer root.deinit(allocator);
+    let root = ManagedVec<JSONEntry>.init(allocator);
 
     if (opts.system.len > 0) {
-        let p0 = try allocator.alloc(JSONEntry, 1);
+        let p0 = try unsafe { allocator.alloc(JSONEntry, 1) };
         p0[0] = JSONEntry{ key: "text", value: JSONValue.fromString(opts.system) };
-        let parts_arr = try allocator.alloc(JSONValue, 1);
+        let parts_arr = try unsafe { allocator.alloc(JSONValue, 1) };
         parts_arr[0] = JSONValue.fromObject(p0);
-        let sys_obj = try allocator.alloc(JSONEntry, 1);
+        let sys_obj = try unsafe { allocator.alloc(JSONEntry, 1) };
         sys_obj[0] = JSONEntry{ key: "parts", value: JSONValue.fromArray(parts_arr) };
-        try root.append(allocator, JSONEntry{ key: "systemInstruction", value: JSONValue.fromObject(sys_obj) });
+        try root.push(JSONEntry{ key: "systemInstruction", value: JSONValue.fromObject(sys_obj) });
     }
 
-    let contents = std.ArrayListUnmanaged(JSONValue).empty;
-    defer contents.deinit(allocator);
+    let contents = ManagedVec<JSONValue>.init(allocator);
 
     for (pm of opts.prompt_messages) {
         if (strEq(pm.role, "system")) continue;
         let g_role = if (strEq(pm.role, "assistant")) "model" else "user";
-        let p_e = try allocator.alloc(JSONEntry, 1);
+        let p_e = try unsafe { allocator.alloc(JSONEntry, 1) };
         p_e[0] = JSONEntry{ key: "text", value: JSONValue.fromString(if (strEq(pm.role, "tool")) pm.tool_output_json else pm.content) };
-        let p_arr = try allocator.alloc(JSONValue, 1);
+        let p_arr = try unsafe { allocator.alloc(JSONValue, 1) };
         p_arr[0] = JSONValue.fromObject(p_e);
 
-        let c_e = try allocator.alloc(JSONEntry, 2);
+        let c_e = try unsafe { allocator.alloc(JSONEntry, 2) };
         c_e[0] = JSONEntry{ key: "role", value: JSONValue.fromString(g_role) };
         c_e[1] = JSONEntry{ key: "parts", value: JSONValue.fromArray(p_arr) };
-        try contents.append(allocator, JSONValue.fromObject(c_e));
+        try contents.push(JSONValue.fromObject(c_e));
     }
-    try root.append(allocator, JSONEntry{ key: "contents", value: JSONValue.fromArray(contents.items) });
+    try root.push(JSONEntry{ key: "contents", value: JSONValue.fromArray(contents.items) });
 
-    let gen_cfg = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer gen_cfg.deinit(allocator);
+    let gen_cfg = ManagedVec<JSONEntry>.init(allocator);
     if (temp := opts.temperature) {
-        try gen_cfg.append(allocator, JSONEntry{ key: "temperature", value: JSONValue.fromFloat(temp) });
+        try gen_cfg.push(JSONEntry{ key: "temperature", value: JSONValue.fromFloat(temp) });
     }
     if (tp := opts.top_p) {
-        try gen_cfg.append(allocator, JSONEntry{ key: "topP", value: JSONValue.fromFloat(tp) });
+        try gen_cfg.push(JSONEntry{ key: "topP", value: JSONValue.fromFloat(tp) });
     }
     if (tk := opts.top_k) {
-        try gen_cfg.append(allocator, JSONEntry{ key: "topK", value: JSONValue.fromInt(@intCast(tk)) });
+        try gen_cfg.push(JSONEntry{ key: "topK", value: JSONValue.fromInt(@intCast(tk)) });
     }
     if (mt := opts.max_output_tokens) {
-        try gen_cfg.append(allocator, JSONEntry{ key: "maxOutputTokens", value: JSONValue.fromInt(@intCast(mt)) });
+        try gen_cfg.push(JSONEntry{ key: "maxOutputTokens", value: JSONValue.fromInt(@intCast(mt)) });
     }
     if (opts.response_format.kind == .Json) {
-        try gen_cfg.append(allocator, JSONEntry{ key: "responseMimeType", value: JSONValue.fromString("application/json") });
+        try gen_cfg.push(JSONEntry{ key: "responseMimeType", value: JSONValue.fromString("application/json") });
     }
     if (gen_cfg.items.len > 0) {
-        try root.append(allocator, JSONEntry{ key: "generationConfig", value: JSONValue.fromObject(gen_cfg.items) });
+        try root.push(JSONEntry{ key: "generationConfig", value: JSONValue.fromObject(gen_cfg.items) });
     }
 
     if (opts.tools.len > 0) {
-        let decls = try allocator.alloc(JSONValue, opts.tools.len);
+        let decls = try unsafe { allocator.alloc(JSONValue, opts.tools.len) };
         let i: usize = 0;
         while (i < opts.tools.len) {
             let t = opts.tools[i];
             let schema_jv = parseJson(allocator, t.input_schema_json) catch JSONValue.nil();
-            let d_e = try allocator.alloc(JSONEntry, 3);
+            let d_e = try unsafe { allocator.alloc(JSONEntry, 3) };
             d_e[0] = JSONEntry{ key: "name", value: JSONValue.fromString(t.name) };
             d_e[1] = JSONEntry{ key: "description", value: JSONValue.fromString(t.description) };
             d_e[2] = JSONEntry{ key: "parameters", value: schema_jv };
             decls[i] = JSONValue.fromObject(d_e);
             i += 1;
         }
-        let wrap_e = try allocator.alloc(JSONEntry, 1);
+        let wrap_e = try unsafe { allocator.alloc(JSONEntry, 1) };
         wrap_e[0] = JSONEntry{ key: "functionDeclarations", value: JSONValue.fromArray(decls) };
-        let tools_arr = try allocator.alloc(JSONValue, 1);
+        let tools_arr = try unsafe { allocator.alloc(JSONValue, 1) };
         tools_arr[0] = JSONValue.fromObject(wrap_e);
-        try root.append(allocator, JSONEntry{ key: "tools", value: JSONValue.fromArray(tools_arr) });
+        try root.push(JSONEntry{ key: "tools", value: JSONValue.fromArray(tools_arr) });
     }
 
     return try stringifyJson(allocator, JSONValue.fromObject(root.items));
@@ -217,7 +216,7 @@ pub fn parseGeminiSseStream(
     sse_raw: string
 ): !LanguageModelV2StreamResult {
     let events = try parseSseStream(allocator, sse_raw);
-    defer allocator.free(events);
+    defer { unsafe { allocator.free(events); } }
 
     let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
     errdefer parts.deinit(allocator);

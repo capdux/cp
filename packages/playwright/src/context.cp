@@ -6,6 +6,8 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CdpEndpoint, CdpConnectionState, CdpFrameScanner } from "cap:cdp";
 import {
     PlaywrightError,
@@ -133,25 +135,24 @@ pub struct StorageState {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        buf.appendSlice(alloc, "{\"cookies\":[") catch return PlaywrightError.OutOfMemory;
+        buf.appendSlice("{\"cookies\":[") catch return PlaywrightError.OutOfMemory;
         let i: usize = 0;
         while (i < _.cookies.items.len) {
-            if (i > 0) buf.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
+            if (i > 0) buf.appendByte(',') catch return PlaywrightError.OutOfMemory;
             const c = _.cookies.items[i];
             const item = std.fmt.allocPrint(
                 alloc,
                 "{{\"name\":\"{s}\",\"value\":\"{s}\",\"domain\":\"{s}\",\"path\":\"{s}\"}}",
                 .{ c.name, c.value, c.domain, c.path },
             ) catch return PlaywrightError.OutOfMemory;
-            defer alloc.free(item);
-            buf.appendSlice(alloc, item) catch return PlaywrightError.OutOfMemory;
+            defer { unsafe { alloc.free(item); } }
+            buf.appendSlice(item) catch return PlaywrightError.OutOfMemory;
             i += 1;
         }
-        buf.appendSlice(alloc, "],\"origins\":[]}") catch return PlaywrightError.OutOfMemory;
-        return buf.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        buf.appendSlice("],\"origins\":[]}") catch return PlaywrightError.OutOfMemory;
+        return buf.toOwnedSlice() catch return PlaywrightError.OutOfMemory;
     }
 }
 
@@ -230,13 +231,13 @@ pub struct BrowserContext {
         _.tracing_state.deinit();
         for (p of _.pages_list.items) {
             p.deinit();
-            _.allocator.destroy(p);
+            unsafe { _.allocator.destroy(p); }
         }
         _.pages_list.deinit(_.allocator);
         _.pages_list = .empty;
         for (bp of _.background_pages_list.items) {
             bp.deinit();
-            _.allocator.destroy(bp);
+            unsafe { _.allocator.destroy(bp); }
         }
         _.background_pages_list.deinit(_.allocator);
         _.background_pages_list = .empty;
@@ -257,7 +258,7 @@ pub struct BrowserContext {
         _.pending_events.deinit(_.allocator);
         _.pending_events = .empty;
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -269,9 +270,9 @@ pub struct BrowserContext {
 
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         return duped;
@@ -305,12 +306,12 @@ pub struct BrowserContext {
 
         const sid_raw = std.fmt.allocPrint(_.allocator, "{s}-page-{d}", .{ _.context_id, page_num }) catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, sid_raw) catch {
-            _.allocator.free(sid_raw);
+            unsafe { _.allocator.free(sid_raw); }
             return PlaywrightError.OutOfMemory;
         };
         const tid_raw = std.fmt.allocPrint(_.allocator, "target-{s}-{d}", .{ _.context_id, page_num }) catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, tid_raw) catch {
-            _.allocator.free(tid_raw);
+            unsafe { _.allocator.free(tid_raw); }
             return PlaywrightError.OutOfMemory;
         };
 
@@ -350,7 +351,7 @@ pub struct BrowserContext {
 
         _.endpoint.createSession(actual_sid, "page", actual_tid, "") catch return PlaywrightError.OutOfMemory;
 
-        let page_ptr = _.allocator.create(Page) catch return PlaywrightError.OutOfMemory;
+        let page_ptr = unsafe { _.allocator.create(Page) } catch return PlaywrightError.OutOfMemory;
         page_ptr.* = Page.init(_.allocator, _.endpoint, actual_sid, actual_tid);
         page_ptr.default_timeout_ms = _.options.default_timeout_ms;
         page_ptr.default_navigation_timeout_ms = _.default_navigation_timeout_ms;
@@ -359,7 +360,7 @@ pub struct BrowserContext {
 
         _.pages_list.append(_.allocator, page_ptr) catch {
             page_ptr.deinit();
-            _.allocator.destroy(page_ptr);
+            unsafe { _.allocator.destroy(page_ptr); }
             return PlaywrightError.OutOfMemory;
         };
 
@@ -477,25 +478,24 @@ pub struct BrowserContext {
 
     pub fn grantPermissions(*_, permissions: []const []const u8, origin: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.ContextClosed;
-        let perms_buf: std.ArrayList(u8) = .empty;
-        defer perms_buf.deinit(_.allocator);
-        perms_buf.appendSlice(_.allocator, "{\"permissions\":[") catch return PlaywrightError.OutOfMemory;
+        let perms_buf = OwnedBytes.init(_.allocator);
+        perms_buf.appendSlice("{\"permissions\":[") catch return PlaywrightError.OutOfMemory;
         let i: usize = 0;
         while (i < permissions.len) {
             const perm = _.intern(permissions[i])?;
             _.granted_permissions.append(_.allocator, perm) catch return PlaywrightError.OutOfMemory;
-            if (i > 0) perms_buf.append(_.allocator, ',') catch return PlaywrightError.OutOfMemory;
-            perms_buf.append(_.allocator, '"') catch return PlaywrightError.OutOfMemory;
-            perms_buf.appendSlice(_.allocator, perm) catch return PlaywrightError.OutOfMemory;
-            perms_buf.append(_.allocator, '"') catch return PlaywrightError.OutOfMemory;
+            if (i > 0) perms_buf.appendByte(',') catch return PlaywrightError.OutOfMemory;
+            perms_buf.appendByte('"') catch return PlaywrightError.OutOfMemory;
+            perms_buf.appendSlice(perm) catch return PlaywrightError.OutOfMemory;
+            perms_buf.appendByte('"') catch return PlaywrightError.OutOfMemory;
             i += 1;
         }
         if (origin.len > 0) {
-            perms_buf.appendSlice(_.allocator, "],\"origin\":\"") catch return PlaywrightError.OutOfMemory;
-            perms_buf.appendSlice(_.allocator, origin) catch return PlaywrightError.OutOfMemory;
-            perms_buf.appendSlice(_.allocator, "\"}") catch return PlaywrightError.OutOfMemory;
+            perms_buf.appendSlice("],\"origin\":\"") catch return PlaywrightError.OutOfMemory;
+            perms_buf.appendSlice(origin) catch return PlaywrightError.OutOfMemory;
+            perms_buf.appendSlice("\"}") catch return PlaywrightError.OutOfMemory;
         } else {
-            perms_buf.appendSlice(_.allocator, "]}") catch return PlaywrightError.OutOfMemory;
+            perms_buf.appendSlice("]}") catch return PlaywrightError.OutOfMemory;
         }
         _.sendRootCdp("Browser.grantPermissions", perms_buf.items)?;
     }

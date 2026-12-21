@@ -11,6 +11,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Section 1: W3C Trace Context (TraceParent & TraceState)
 // ============================================================================
@@ -79,7 +81,7 @@ pub fn parseTraceParent(header_raw: string): !TraceParent {
 }
 
 pub fn formatTraceParent(allocator: std.mem.Allocator, tp: TraceParent): !string {
-    let out = try allocator.alloc(u8, 55);
+    let out = try unsafe { allocator.alloc(u8, 55) };
     writeHexByteLower(out, 0, tp.version);
     out[2] = '-';
     let i: usize = 0;
@@ -207,17 +209,16 @@ pub fn parseTraceState(allocator: std.mem.Allocator, header: string): !TraceStat
 }
 
 pub fn formatTraceState(allocator: std.mem.Allocator, ts: *const TraceState): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < ts.entries.items.len) {
-        if (i > 0) { try out.append(allocator, ','); }
-        try out.appendSlice(allocator, ts.entries.items[i].key);
-        try out.append(allocator, '=');
-        try out.appendSlice(allocator, ts.entries.items[i].value);
+        if (i > 0) { try out.appendByte(','); }
+        try out.appendSlice(ts.entries.items[i].key);
+        try out.appendByte('=');
+        try out.appendSlice(ts.entries.items[i].value);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn isValidTraceStateKey(key: string): bool {
@@ -542,7 +543,7 @@ pub fn renderTraceWaterfallAscii(
         "Trace Waterfall | total={d}ms | critical_path={d}ms | spans={d}\n",
         .{ tree.totalDurationMs(), tree.critical_path_ms, spans.len }
     );
-    defer allocator.free(hdr);
+    defer { unsafe { allocator.free(hdr); } }
     try out.appendSlice(allocator, hdr);
 
     for (root_idx of tree.roots.items) {
@@ -610,17 +611,17 @@ fn appendAsciiNode(
     }
 
     let suffix = try std.fmt.allocPrint(allocator, "| {d}ms (self {d}ms)", .{ node.duration_ms, node.self_time_ms });
-    defer allocator.free(suffix);
+    defer { unsafe { allocator.free(suffix); } }
     try out.appendSlice(allocator, suffix);
 
     if (opts.show_tokens && (sp.input_tokens > 0 || sp.output_tokens > 0)) {
         let tok_s = try std.fmt.allocPrint(allocator, " tok={d}/{d}", .{ sp.input_tokens, sp.output_tokens });
-        defer allocator.free(tok_s);
+        defer { unsafe { allocator.free(tok_s); } }
         try out.appendSlice(allocator, tok_s);
     }
     if (opts.show_cost && sp.cost_usd > 0.0) {
         let cost_s = try std.fmt.allocPrint(allocator, " ${d:.5}", .{sp.cost_usd});
-        defer allocator.free(cost_s);
+        defer { unsafe { allocator.free(cost_s); } }
         try out.appendSlice(allocator, cost_s);
     }
     if (node.on_critical_path && opts.highlight_critical_path) {
@@ -649,7 +650,7 @@ pub fn renderTraceWaterfallJson(
         ",\"startMs\":{d},\"endMs\":{d},\"totalDurationMs\":{d},\"criticalPathMs\":{d},\"nodes\":[",
         .{ tree.trace_start_ms, tree.trace_end_ms, tree.totalDurationMs(), tree.critical_path_ms }
     );
-    defer allocator.free(meta);
+    defer { unsafe { allocator.free(meta); } }
     try out.appendSlice(allocator, meta);
 
     let i: usize = 0;
@@ -680,7 +681,7 @@ pub fn renderTraceWaterfallJson(
                 sp.cost_usd,
             }
         );
-        defer allocator.free(nums);
+        defer { unsafe { allocator.free(nums); } }
         try out.appendSlice(allocator, nums);
         i += 1;
     }
@@ -896,7 +897,7 @@ pub struct ObservabilityAggregator {
         let out = std.ArrayListUnmanaged(u8).empty;
         errdefer out.deinit(allocator);
         let hdr = try std.fmt.allocPrint(allocator, "{{\"totalCostUsd\":{d:.6},\"models\":[", .{_.totalCostUsd()});
-        defer allocator.free(hdr);
+        defer { unsafe { allocator.free(hdr); } }
         try out.appendSlice(allocator, hdr);
 
         let i: usize = 0;
@@ -911,7 +912,7 @@ pub struct ObservabilityAggregator {
                 ",\"calls\":{d},\"errors\":{d},\"inputTokens\":{d},\"outputTokens\":{d},\"costUsd\":{d:.6},\"avgMs\":{d:.2},\"p50Ms\":{d:.2},\"p95Ms\":{d:.2},\"p99Ms\":{d:.2}}}",
                 .{ m.call_count, m.error_count, m.total_input_tokens, m.total_output_tokens, m.total_cost_usd, m.avgLatencyMs(), p.p50_ms, p.p95_ms, p.p99_ms }
             );
-            defer allocator.free(body);
+            defer { unsafe { allocator.free(body); } }
             try out.appendSlice(allocator, body);
             i += 1;
         }
@@ -928,7 +929,7 @@ pub struct ObservabilityAggregator {
                 ",\"calls\":{d},\"errors\":{d},\"avgMs\":{d:.2},\"errorRate\":{d:.4}}}",
                 .{ t.call_count, t.error_count, t.avgDurationMs(), t.errorRate() }
             );
-            defer allocator.free(body);
+            defer { unsafe { allocator.free(body); } }
             try out.appendSlice(allocator, body);
             j += 1;
         }
@@ -939,8 +940,8 @@ pub struct ObservabilityAggregator {
 
 pub fn computeObsLatencyPercentiles(allocator: std.mem.Allocator, values: []const f64): !ObsLatencyPercentiles {
     if (values.len == 0) { return ObsLatencyPercentiles{}; }
-    let sorted = try allocator.dupe(f64, values);
-    defer allocator.free(sorted);
+    let sorted = try unsafe { allocator.dupe(f64, values) };
+    defer { unsafe { allocator.free(sorted); } }
     // Insertion sort (deterministic, zero-dependency, fast for typical trace windows)
     let i: usize = 1;
     while (i < sorted.len) {
@@ -1217,7 +1218,7 @@ fn appendOtlpSpan(
         ",\"kind\":{d},\"startTimeUnixNano\":\"{d}\",\"endTimeUnixNano\":\"{d}\",\"attributes\":[",
         .{ sp.kind.otlpCode(), start_ns, end_ns }
     );
-    defer allocator.free(timing);
+    defer { unsafe { allocator.free(timing); } }
     try out.appendSlice(allocator, timing);
 
     let first_attr = true;
@@ -1258,7 +1259,7 @@ fn appendOtlpSpan(
         let ev = sp.events[e_idx];
         let ev_ns: i128 = @as(i128, ev.timestamp_ms) * 1_000_000;
         let ev_pre = try std.fmt.allocPrint(allocator, "{{\"timeUnixNano\":\"{d}\",\"name\":", .{ev_ns});
-        defer allocator.free(ev_pre);
+        defer { unsafe { allocator.free(ev_pre); } }
         try out.appendSlice(allocator, ev_pre);
         try appendEscapedJsonString(allocator, out, ev.name);
         try out.appendSlice(allocator, ",\"attributes\":[");
@@ -1270,7 +1271,7 @@ fn appendOtlpSpan(
     }
 
     let st_pre = try std.fmt.allocPrint(allocator, "],\"status\":{{\"code\":{d},\"message\":", .{sp.status.otlpCode()});
-    defer allocator.free(st_pre);
+    defer { unsafe { allocator.free(st_pre); } }
     try out.appendSlice(allocator, st_pre);
     try appendEscapedJsonString(allocator, out, sp.status_message);
     try out.appendSlice(allocator, "}}");
@@ -1291,12 +1292,12 @@ fn appendOtlpAttr(
         },
         .Int => {
             let s = try std.fmt.allocPrint(allocator, "\"intValue\":\"{d}\"", .{attr.int_val});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .Float => {
             let s = try std.fmt.allocPrint(allocator, "\"doubleValue\":{d:.6}", .{attr.float_val});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .Bool => {
@@ -1337,7 +1338,7 @@ fn writeHexByteLower(buf: []u8, offset: usize, b: u8) {
 }
 
 pub fn bytesToHexLower(allocator: std.mem.Allocator, bytes: []const u8): !string {
-    let out = try allocator.alloc(u8, bytes.len * 2);
+    let out = try unsafe { allocator.alloc(u8, bytes.len * 2) };
     let i: usize = 0;
     while (i < bytes.len) {
         writeHexByteLower(out, i * 2, bytes[i]);
@@ -1506,15 +1507,14 @@ pub fn parseBaggage(allocator: std.mem.Allocator, header: string): !W3CBaggage {
 }
 
 pub fn formatBaggage(allocator: std.mem.Allocator, bag: *const W3CBaggage): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < bag.members.items.len) {
-        if (i > 0) { try out.append(allocator, ','); }
-        try out.appendSlice(allocator, bag.members.items[i].key);
-        try out.append(allocator, '=');
-        try out.appendSlice(allocator, bag.members.items[i].value);
+        if (i > 0) { try out.appendByte(','); }
+        try out.appendSlice(bag.members.items[i].key);
+        try out.appendByte('=');
+        try out.appendSlice(bag.members.items[i].value);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

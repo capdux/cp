@@ -75,7 +75,7 @@ pub struct PrefixHintOwned {
             .MustBeCommit => PrefixHintOwned {},
             .DescribeAnchor => |a| PrefixHintOwned {
                 is_describe: true,
-                ref_name: try alloc.dupe(u8, a.ref_name),
+                ref_name: try unsafe { alloc.dupe(u8, a.ref_name) },
                 generation: a.generation,
             },
         };
@@ -83,7 +83,7 @@ pub struct PrefixHintOwned {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.is_describe && _.ref_name.len > 0) {
-            alloc.free(_.ref_name);
+            unsafe { alloc.free(_.ref_name); }
             _.ref_name = &.{};
         }
     }
@@ -201,7 +201,7 @@ pub struct DelegateEvent {
     pub reflog_time: GitTime = GitTime.new(0, 0),
     pub traversal_is_parent: bool = false,
 
-    pub fn deinit(*_, alloc: std.mem.Allocator) { if (_.text.len > 0) alloc.free(_.text); }
+    pub fn deinit(*_, alloc: std.mem.Allocator) { if (_.text.len > 0) unsafe { alloc.free(_.text); } }
 }
 
 pub struct RecordingDelegate {
@@ -247,9 +247,9 @@ pub struct RecordingDelegate {
 fn recFindRef(ctx: *anyopaque, name: []const u8): RevisionError {
     let self: *RecordingDelegate = unsafe { @ptrCast(@alignCast(ctx)) };
     if (self.reject_refs) return RevisionError.notFound("ref rejected");
-    const dup = self.alloc.dupe(u8, name) catch return RevisionError.outOfMemory();
+    const dup = unsafe { self.alloc.dupe(u8, name) } catch return RevisionError.outOfMemory();
     self.events.append(self.alloc, DelegateEvent { event_kind: DelegateEventKind.FindRef, text: dup }) catch {
-        self.alloc.free(dup);
+        unsafe { self.alloc.free(dup); }
         return RevisionError.outOfMemory();
     };
     return RevisionError.ok();
@@ -265,7 +265,7 @@ fn recDisambiguatePrefix(ctx: *anyopaque, prefix: HexPrefix, hint: PrefixHint?):
             .DescribeAnchor => |a| {
                 ev.hint_is_describe = true;
                 ev.number = a.generation;
-                ev.text = self.alloc.dupe(u8, a.ref_name) catch return RevisionError.outOfMemory();
+                ev.text = unsafe { self.alloc.dupe(u8, a.ref_name) } catch return RevisionError.outOfMemory();
             },
         }
     }
@@ -322,7 +322,7 @@ fn recPeelUntil(ctx: *anyopaque, target: PeelTo): RevisionError {
         .RecursiveTagObject => { ev.peel_tag = PeelToTag.RecursiveTagObject; },
         .Path => |p| {
             ev.peel_tag = PeelToTag.Path;
-            ev.text = self.alloc.dupe(u8, p) catch return RevisionError.outOfMemory();
+            ev.text = unsafe { self.alloc.dupe(u8, p) } catch return RevisionError.outOfMemory();
         },
     }
     self.events.append(self.alloc, ev) catch { ev.deinit(self.alloc); return RevisionError.outOfMemory(); };
@@ -331,9 +331,9 @@ fn recPeelUntil(ctx: *anyopaque, target: PeelTo): RevisionError {
 
 fn recFind(ctx: *anyopaque, regex: []const u8, negated: bool): RevisionError {
     let self: *RecordingDelegate = unsafe { @ptrCast(@alignCast(ctx)) };
-    const dup = self.alloc.dupe(u8, regex) catch return RevisionError.outOfMemory();
+    const dup = unsafe { self.alloc.dupe(u8, regex) } catch return RevisionError.outOfMemory();
     self.events.append(self.alloc, DelegateEvent { event_kind: DelegateEventKind.Find, text: dup, flag: negated }) catch {
-        self.alloc.free(dup);
+        unsafe { self.alloc.free(dup); }
         return RevisionError.outOfMemory();
     };
     return RevisionError.ok();
@@ -341,9 +341,9 @@ fn recFind(ctx: *anyopaque, regex: []const u8, negated: bool): RevisionError {
 
 fn recIndexLookup(ctx: *anyopaque, path: []const u8, stage: u8): RevisionError {
     let self: *RecordingDelegate = unsafe { @ptrCast(@alignCast(ctx)) };
-    const dup = self.alloc.dupe(u8, path) catch return RevisionError.outOfMemory();
+    const dup = unsafe { self.alloc.dupe(u8, path) } catch return RevisionError.outOfMemory();
     self.events.append(self.alloc, DelegateEvent { event_kind: DelegateEventKind.IndexLookup, text: dup, stage: stage }) catch {
-        self.alloc.free(dup);
+        unsafe { self.alloc.free(dup); }
         return RevisionError.outOfMemory();
     };
     return RevisionError.ok();

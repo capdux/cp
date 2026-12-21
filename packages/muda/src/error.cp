@@ -54,7 +54,7 @@ pub struct MenuId {
     pub value: []u8,
 
     pub static fn init(allocator: std.mem.Allocator, id: []const u8): !MenuId {
-        return MenuId { value: try allocator.dupe(u8, id) };
+        return MenuId { value: try unsafe { allocator.dupe(u8, id) } };
     }
 
     pub static fn fromCounter(allocator: std.mem.Allocator, counter: *MenuCounter): !MenuId {
@@ -63,7 +63,7 @@ pub struct MenuId {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.value);
+        unsafe { allocator.free(_.value); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !MenuId {
@@ -131,7 +131,7 @@ pub struct MenuEventChannel {
         const ev = try MenuEvent.init(allocator, id);
         if (cb := _.handler) {
             cb(_.handler_user_data, &ev);
-            allocator.free(ev.id.value);
+            unsafe { allocator.free(ev.id.value); }
             return;
         }
         try _.queue.append(allocator, ev);

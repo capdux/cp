@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     QuoteStyle, ModifierPosition, PathType, SpecialNamePathType,
     BracketStyle, NodeKind, AstNode
@@ -12,19 +14,18 @@ pub struct StringifyOptions {
 }
 
 pub fn quoteString(allocator: std.mem.Allocator, value: []const u8, style: QuoteStyle): ![]u8 {
-    if (style == .none) return try allocator.dupe(u8, value);
+    if (style == .none) return try unsafe { allocator.dupe(u8, value) };
     const q: u8 = switch (style) {
         .single => '\'',
         .double => '"',
         .backtick => '`',
         .none => '"',
     };
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, q);
-    try out.appendSlice(allocator, value);
-    try out.append(allocator, q);
-    return try out.toOwnedSlice(allocator);
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte(q);
+    try out.appendSlice(value);
+    try out.appendByte(q);
+    return try out.toOwnedSlice();
 }
 
 fn writeNode(allocator: std.mem.Allocator, out: *std.ArrayList(u8), node: *const AstNode, opts: StringifyOptions): !void {
@@ -37,13 +38,13 @@ fn writeNode(allocator: std.mem.Allocator, out: *std.ArrayList(u8), node: *const
         .number_lit => try out.appendSlice(allocator, node.text),
         .string_value => {
             const q = try quoteString(allocator, node.text, node.meta.quote);
-            defer allocator.free(q);
+            defer { unsafe { allocator.free(q); } }
             try out.appendSlice(allocator, q);
         },
         .property => {
             if (node.meta.quote != .none) {
                 const q = try quoteString(allocator, node.text, node.meta.quote);
-                defer allocator.free(q);
+                defer { unsafe { allocator.free(q); } }
                 try out.appendSlice(allocator, q);
             } else {
                 try out.appendSlice(allocator, node.text);
@@ -58,7 +59,7 @@ fn writeNode(allocator: std.mem.Allocator, out: *std.ArrayList(u8), node: *const
             try out.appendSlice(allocator, prefix);
             if (node.meta.quote != .none) {
                 const q = try quoteString(allocator, node.text, node.meta.quote);
-                defer allocator.free(q);
+                defer { unsafe { allocator.free(q); } }
                 try out.appendSlice(allocator, q);
             } else {
                 try out.appendSlice(allocator, node.text);

@@ -210,9 +210,9 @@ pub struct LlbVertexNode {
     pub description: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.digest.len > 0) alloc.free(_.digest);
-        if (_.op_bytes.len > 0) alloc.free(_.op_bytes);
-        if (_.description.len > 0) alloc.free(_.description);
+        if (_.digest.len > 0) unsafe { alloc.free(_.digest); }
+        if (_.op_bytes.len > 0) unsafe { alloc.free(_.op_bytes); }
+        if (_.description.len > 0) unsafe { alloc.free(_.description); }
         _.digest = [];
         _.op_bytes = [];
         _.description = [];
@@ -241,25 +241,25 @@ pub struct LlbGraph {
     /// Add a `docker-image://...` source vertex and return its node index.
     pub fn addImageSource(*_, alloc: std.mem.Allocator, image_ref: []const u8, platform: ImageBuildPlatform?): !usize {
         const full_id = if (std.mem.startsWith(u8, image_ref, "docker-image://"))
-            try alloc.dupe(u8, image_ref)
+            try unsafe { alloc.dupe(u8, image_ref) }
         else
             try std.fmt.allocPrint(alloc, "docker-image://{s}", .{ image_ref });
-        defer alloc.free(full_id);
+        defer { unsafe { alloc.free(full_id); } }
 
         const op = LlbSourceOp {
             identifier: full_id,
             platform: platform,
         };
         const op_bytes = try op.encodeOpAlloc(alloc);
-        errdefer alloc.free(op_bytes);
+        errdefer { unsafe { alloc.free(op_bytes); } }
         const digest = try computeLlbOpDigestAlloc(alloc, op_bytes);
-        errdefer alloc.free(digest);
+        errdefer { unsafe { alloc.free(digest); } }
 
         const idx = _.nodes.items.len;
         try _.nodes.append(alloc, LlbVertexNode {
             digest: digest,
             op_bytes: op_bytes,
-            description: try alloc.dupe(u8, full_id),
+            description: try unsafe { alloc.dupe(u8, full_id) },
         });
         return idx;
     }
@@ -267,19 +267,19 @@ pub struct LlbGraph {
     /// Add a `local://<name>` FileSync context source vertex and return its node index.
     pub fn addLocalSource(*_, alloc: std.mem.Allocator, context_name: []const u8): !usize {
         const full_id = try std.fmt.allocPrint(alloc, "local://{s}", .{ context_name });
-        defer alloc.free(full_id);
+        defer { unsafe { alloc.free(full_id); } }
 
         const op = LlbSourceOp { identifier: full_id };
         const op_bytes = try op.encodeOpAlloc(alloc);
-        errdefer alloc.free(op_bytes);
+        errdefer { unsafe { alloc.free(op_bytes); } }
         const digest = try computeLlbOpDigestAlloc(alloc, op_bytes);
-        errdefer alloc.free(digest);
+        errdefer { unsafe { alloc.free(digest); } }
 
         const idx = _.nodes.items.len;
         try _.nodes.append(alloc, LlbVertexNode {
             digest: digest,
             op_bytes: op_bytes,
-            description: try alloc.dupe(u8, full_id),
+            description: try unsafe { alloc.dupe(u8, full_id) },
         });
         return idx;
     }
@@ -303,12 +303,12 @@ pub struct LlbGraph {
             input_digest: parent_digest,
         };
         const op_bytes = try op.encodeOpAlloc(alloc);
-        errdefer alloc.free(op_bytes);
+        errdefer { unsafe { alloc.free(op_bytes); } }
         const digest = try computeLlbOpDigestAlloc(alloc, op_bytes);
-        errdefer alloc.free(digest);
+        errdefer { unsafe { alloc.free(digest); } }
 
-        const desc = if (args.len > 0) try alloc.dupe(u8, args[0]) else try alloc.dupe(u8, "exec");
-        errdefer alloc.free(desc);
+        const desc = if (args.len > 0) try unsafe { alloc.dupe(u8, args[0]) } else try unsafe { alloc.dupe(u8, "exec") };
+        errdefer { unsafe { alloc.free(desc); } }
 
         const idx = _.nodes.items.len;
         try _.nodes.append(alloc, LlbVertexNode {
@@ -323,7 +323,7 @@ pub struct LlbGraph {
     pub fn addMkfile(*_, alloc: std.mem.Allocator, parent_idx: usize, action: LlbMkfileAction): !usize {
         const parent_digest = if (parent_idx < _.nodes.items.len) _.nodes.items[parent_idx].digest else "";
         const mkf_bytes = try action.encodeProtoAlloc(alloc);
-        defer alloc.free(mkf_bytes);
+        defer { unsafe { alloc.free(mkf_bytes); } }
 
         let fa_w = ProtoWriter.init();
         defer fa_w.deinit(alloc);
@@ -346,9 +346,9 @@ pub struct LlbGraph {
         try op_w.writeBytesField(alloc, 4, fop_w.buf.items); // Op.file = field 4
 
         const op_bytes = try op_w.toOwnedSlice(alloc);
-        errdefer alloc.free(op_bytes);
+        errdefer { unsafe { alloc.free(op_bytes); } }
         const digest = try computeLlbOpDigestAlloc(alloc, op_bytes);
-        errdefer alloc.free(digest);
+        errdefer { unsafe { alloc.free(digest); } }
 
         const idx = _.nodes.items.len;
         try _.nodes.append(alloc, LlbVertexNode {

@@ -1,6 +1,8 @@
 // Source: crates.io/data-url@0.3.2 (https://github.com/servo/rust-url, MIT OR Apache-2.0) | Upstream LOC: 772 -> CP LOC: 814 (105.4%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn sliceEq(a: []const u8, b: []const u8): bool { return std.mem.eql(u8, a, b); }
 pub fn toAsciiLowerByte(b: u8): u8 { return std.ascii.toLower(b); }
 pub fn eqIgnoreAsciiCaseByte(a: u8, b: u8): bool { return std.ascii.toLower(a) == std.ascii.toLower(b); }
@@ -24,9 +26,9 @@ pub struct InvalidBase64 {
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
             .UnexpectedSymbol => try std.fmt.allocPrint(allocator, "symbol with codepoint {d} not expected", .{_.code_point}),
-            .AlphabetSymbolAfterPadding => try allocator.dupe(u8, "alphabet symbol present after padding"),
-            .LoneAlphabetSymbol => try allocator.dupe(u8, "lone alphabet symbol present"),
-            .Padding => try allocator.dupe(u8, "incorrect padding"),
+            .AlphabetSymbolAfterPadding => try unsafe { allocator.dupe(u8, "alphabet symbol present after padding") },
+            .LoneAlphabetSymbol => try unsafe { allocator.dupe(u8, "lone alphabet symbol present") },
+            .Padding => try unsafe { allocator.dupe(u8, "incorrect padding") },
         };
     }
 }
@@ -228,9 +230,9 @@ pub struct Mime {
 
     /// Constructs a new `Mime` with `type_name`, `sub_name`, and an empty parameter list.
     pub static fn new(allocator: std.mem.Allocator, type_name: []const u8, sub_name: []const u8): !Mime {
-        const t = try allocator.dupe(u8, type_name);
-        errdefer allocator.free(t);
-        const st = try allocator.dupe(u8, sub_name);
+        const t = try unsafe { allocator.dupe(u8, type_name) };
+        errdefer { unsafe { allocator.free(t); } }
+        const st = try unsafe { allocator.dupe(u8, sub_name) };
         return Mime {
             allocator: allocator,
             type_: t,
@@ -254,16 +256,16 @@ pub struct Mime {
         }
 
         const type_lower = try toAsciiLowerAlloc(allocator, s1.first);
-        errdefer allocator.free(type_lower);
+        errdefer { unsafe { allocator.free(type_lower); } }
         const sub_lower = try toAsciiLowerAlloc(allocator, sub_trimmed);
-        errdefer allocator.free(sub_lower);
+        errdefer { unsafe { allocator.free(sub_lower); } }
 
         let params = std.ArrayListUnmanaged(MimeParam).empty;
         errdefer {
             let k: usize = 0;
             while (k < params.items.len) {
-                allocator.free(params.items[k].name);
-                allocator.free(params.items[k].value);
+                unsafe { allocator.free(params.items[k].name); }
+                unsafe { allocator.free(params.items[k].value); }
                 k += 1;
             }
             params.deinit(allocator);
@@ -283,12 +285,12 @@ pub struct Mime {
 
     /// Releases all owned strings and parameter entries.
     pub fn deinit(*_) {
-        _.allocator.free(_.type_);
-        _.allocator.free(_.subtype);
+        unsafe { _.allocator.free(_.type_); }
+        unsafe { _.allocator.free(_.subtype); }
         let i: usize = 0;
         while (i < _.parameters.items.len) {
-            _.allocator.free(_.parameters.items[i].name);
-            _.allocator.free(_.parameters.items[i].value);
+            unsafe { _.allocator.free(_.parameters.items[i].name); }
+            unsafe { _.allocator.free(_.parameters.items[i].value); }
             i += 1;
         }
         _.parameters.deinit(_.allocator);
@@ -300,9 +302,9 @@ pub struct Mime {
         errdefer out.deinit();
         let i: usize = 0;
         while (i < _.parameters.items.len) {
-            const n = try allocator.dupe(u8, _.parameters.items[i].name);
-            errdefer allocator.free(n);
-            const v = try allocator.dupe(u8, _.parameters.items[i].value);
+            const n = try unsafe { allocator.dupe(u8, _.parameters.items[i].name) };
+            errdefer { unsafe { allocator.free(n); } }
+            const v = try unsafe { allocator.dupe(u8, _.parameters.items[i].value) };
             try out.parameters.append(allocator, MimeParam { name: n, value: v });
             i += 1;
         }
@@ -429,7 +431,7 @@ fn parseMimeParameters(
         let name_kept = false;
         defer {
             if (!name_kept) {
-                allocator.free(name_lower);
+                unsafe { allocator.free(name_lower); }
             }
         }
 
@@ -486,7 +488,7 @@ fn parseMimeParameters(
             if (raw_val.len == 0 || !name_valid || !validMimeValue(raw_val)) {
                 continue;
             }
-            const val_owned = try allocator.dupe(u8, raw_val);
+            const val_owned = try unsafe { allocator.dupe(u8, raw_val) };
             name_kept = true;
             try params.append(allocator, MimeParam { name: name_lower, value: val_owned });
         }
@@ -562,7 +564,7 @@ pub struct DecodedDataUrl {
 
     /// Frees the owned `body` slice.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.body);
+        unsafe { allocator.free(_.body); }
     }
 }
 
@@ -745,9 +747,9 @@ fn parseHeader(allocator: std.mem.Allocator, from_colon_to_comma: []const u8): !
     const parsed_mime = Mime.fromStr(allocator, encoded.items) catch {
         let fallback = try Mime.new(allocator, "text", "plain");
         errdefer fallback.deinit();
-        const k = try allocator.dupe(u8, "charset");
-        errdefer allocator.free(k);
-        const v = try allocator.dupe(u8, "US-ASCII");
+        const k = try unsafe { allocator.dupe(u8, "charset") };
+        errdefer { unsafe { allocator.free(k); } }
+        const v = try unsafe { allocator.dupe(u8, "US-ASCII") };
         try fallback.parameters.append(allocator, MimeParam { name: k, value: v });
         return ParsedHeader { mime_type: fallback, base64: base64 };
     };
@@ -756,15 +758,14 @@ fn parseHeader(allocator: std.mem.Allocator, from_colon_to_comma: []const u8): !
 
 /// Percent-decodes the body up to `#`, ignoring ASCII tabs/newlines.
 fn decodeWithoutBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment: []const u8): !DecodedDataUrl {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let slice_start: usize = 0;
     let i: usize = 0;
     while (i < encoded_body_plus_fragment.len) {
         const byte = encoded_body_plus_fragment[i];
         if (byte == '%' || byte == '#' || byte == '\t' || byte == '\n' || byte == '\r') {
             if (i > slice_start) {
-                try out.appendSlice(allocator, encoded_body_plus_fragment[slice_start..i]);
+                try out.appendSlice(encoded_body_plus_fragment[slice_start..i]);
                 slice_start = i;
             }
             if (byte == '%') {
@@ -774,7 +775,7 @@ fn decodeWithoutBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment:
                     if (hi := hi_opt) {
                         if (lo := lo_opt) {
                             const decoded_byte: u8 = (hi * 16) + lo;
-                            try out.append(allocator, decoded_byte);
+                            try out.appendByte(decoded_byte);
                             slice_start = i + 3;
                             i += 3;
                             continue;
@@ -782,7 +783,7 @@ fn decodeWithoutBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment:
                     }
                 }
             } else if (byte == '#') {
-                const owned = try out.toOwnedSlice(allocator);
+                const owned = try out.toOwnedSlice();
                 return DecodedDataUrl {
                     body: owned,
                     fragment: FragmentIdentifier.new(encoded_body_plus_fragment[i + 1..]),
@@ -794,9 +795,9 @@ fn decodeWithoutBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment:
         i += 1;
     }
     if (slice_start < encoded_body_plus_fragment.len) {
-        try out.appendSlice(allocator, encoded_body_plus_fragment[slice_start..]);
+        try out.appendSlice(encoded_body_plus_fragment[slice_start..]);
     }
-    const owned = try out.toOwnedSlice(allocator);
+    const owned = try out.toOwnedSlice();
     return DecodedDataUrl {
         body: owned,
         fragment: null,
@@ -806,7 +807,7 @@ fn decodeWithoutBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment:
 /// Composes `decodeWithoutBase64` with `forgivingBase64DecodeToVec`.
 fn decodeWithBase64(allocator: std.mem.Allocator, encoded_body_plus_fragment: []const u8): !DecodedDataUrl {
     const raw = try decodeWithoutBase64(allocator, encoded_body_plus_fragment);
-    defer allocator.free(raw.body);
+    defer { unsafe { allocator.free(raw.body); } }
     const decoded = try forgivingBase64DecodeToVec(allocator, raw.body);
     return DecodedDataUrl {
         body: decoded,

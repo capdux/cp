@@ -15,6 +15,8 @@ import { trimOws, parseU64, appendU64, parseQuotedString } from "./parse_utils.c
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Host Header (RFC 7230 Section 5.4)
 // ============================================================================
@@ -26,7 +28,7 @@ pub struct HostHeader {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, hname: []const u8, p: u16?): !HostHeader {
-        const dup = try allocator.dupe(u8, hname);
+        const dup = try unsafe { allocator.dupe(u8, hname) };
         return HostHeader {
             hostname_str: dup,
             port_val: p,
@@ -84,7 +86,7 @@ pub struct HostHeader {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.hostname_str);
+        unsafe { _.allocator.free(_.hostname_str); }
     }
 
     pub fn hostname(): []const u8 {
@@ -108,7 +110,7 @@ pub struct HostHeader {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(HOST, val);
     }
 }
@@ -192,7 +194,7 @@ pub struct StrictTransportSecurity {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(STRICT_TRANSPORT_SECURITY, val);
     }
 }
@@ -260,9 +262,9 @@ pub struct WarningHeader {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, warn_code: u16, agent_in: []const u8, text_in: []const u8): !WarningHeader {
-        const a = try allocator.dupe(u8, agent_in);
-        errdefer allocator.free(a);
-        const t = try allocator.dupe(u8, text_in);
+        const a = try unsafe { allocator.dupe(u8, agent_in) };
+        errdefer { unsafe { allocator.free(a); } }
+        const t = try unsafe { allocator.dupe(u8, text_in) };
         return WarningHeader {
             code: warn_code,
             agent: a,
@@ -301,8 +303,8 @@ pub struct WarningHeader {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.agent);
-        _.allocator.free(_.text);
+        unsafe { _.allocator.free(_.agent); }
+        unsafe { _.allocator.free(_.text); }
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
@@ -321,7 +323,7 @@ pub struct WarningHeader {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.append(WARNING, val);
     }
 }
@@ -339,9 +341,9 @@ pub struct AltSvcEntry {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, proto: []const u8, auth: []const u8, ma: u64?, persist: bool): !AltSvcEntry {
-        const p = try allocator.dupe(u8, proto);
-        errdefer allocator.free(p);
-        const a = try allocator.dupe(u8, auth);
+        const p = try unsafe { allocator.dupe(u8, proto) };
+        errdefer { unsafe { allocator.free(p); } }
+        const a = try unsafe { allocator.dupe(u8, auth) };
         return AltSvcEntry {
             protocol_id: p,
             authority: a,
@@ -352,8 +354,8 @@ pub struct AltSvcEntry {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.protocol_id);
-        _.allocator.free(_.authority);
+        unsafe { _.allocator.free(_.protocol_id); }
+        unsafe { _.allocator.free(_.authority); }
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
@@ -375,7 +377,7 @@ pub struct AltSvcEntry {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(ALT_SVC, val);
     }
 }
@@ -392,12 +394,12 @@ pub struct ViaEntry {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, proto_ver: []const u8, recv_by: []const u8, comment_in: ([]const u8)?): !ViaEntry {
-        const pv = try allocator.dupe(u8, proto_ver);
-        errdefer allocator.free(pv);
-        const rb = try allocator.dupe(u8, recv_by);
-        errdefer allocator.free(rb);
+        const pv = try unsafe { allocator.dupe(u8, proto_ver) };
+        errdefer { unsafe { allocator.free(pv); } }
+        const rb = try unsafe { allocator.dupe(u8, recv_by) };
+        errdefer { unsafe { allocator.free(rb); } }
         let cm: ([]u8)? = null;
-        if (comment_in != null) cm = try allocator.dupe(u8, comment_in.?);
+        if (comment_in != null) cm = try unsafe { allocator.dupe(u8, comment_in.?) };
         return ViaEntry {
             protocol_version: pv,
             received_by: rb,
@@ -407,28 +409,27 @@ pub struct ViaEntry {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.protocol_version);
-        _.allocator.free(_.received_by);
-        if (_.comment != null) _.allocator.free(_.comment.?);
+        unsafe { _.allocator.free(_.protocol_version); }
+        unsafe { _.allocator.free(_.received_by); }
+        if (_.comment != null) unsafe { _.allocator.free(_.comment.?); }
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.protocol_version);
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, _.received_by);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.protocol_version);
+        try out.appendByte(' ');
+        try out.appendSlice(_.received_by);
         if (_.comment != null) {
-            try out.appendSlice(allocator, " (");
-            try out.appendSlice(allocator, _.comment.?);
-            try out.append(allocator, ')');
+            try out.appendSlice(" (");
+            try out.appendSlice(_.comment.?);
+            try out.appendByte(')');
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.append(VIA, val);
     }
 }

@@ -3,6 +3,8 @@
 // and probabilistic ordered SkipList.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 // ============================================================================
@@ -53,7 +55,7 @@ pub struct RadixTree<V> {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
             if (_.nodes.items[i].edge.len > 0) {
-                _.allocator.free(_.nodes.items[i].edge);
+                unsafe { _.allocator.free(_.nodes.items[i].edge); }
             }
             _.nodes.items[i].children.deinit(_.allocator);
         }
@@ -99,7 +101,7 @@ pub struct RadixTree<V> {
 
             if (match_pos == null) {
                 // No matching edge: create a new leaf child for all of `rem`
-                const edge_copy = try _.allocator.alloc(u8, rem.len);
+                const edge_copy = try unsafe { _.allocator.alloc(u8, rem.len) };
                 @memcpy(edge_copy, rem);
                 const new_idx = _.nodes.items.len;
                 try _.nodes.append(_.allocator, RadixNode<V>{
@@ -126,12 +128,12 @@ pub struct RadixTree<V> {
             }
 
             // Partial edge match: split `child_idx` at `lcp`
-            const prefix_edge = try _.allocator.alloc(u8, lcp);
+            const prefix_edge = try unsafe { _.allocator.alloc(u8, lcp) };
             @memcpy(prefix_edge, edge[0..lcp]);
-            const suffix_edge = try _.allocator.alloc(u8, edge.len - lcp);
+            const suffix_edge = try unsafe { _.allocator.alloc(u8, edge.len - lcp) };
             @memcpy(suffix_edge, edge[lcp..]);
 
-            _.allocator.free(_.nodes.items[child_idx].edge);
+            unsafe { _.allocator.free(_.nodes.items[child_idx].edge); }
             _.nodes.items[child_idx].edge = suffix_edge;
 
             const split_idx = _.nodes.items.len;
@@ -151,7 +153,7 @@ pub struct RadixTree<V> {
             }
 
             const new_rem = rem[lcp..];
-            const rem_edge = try _.allocator.alloc(u8, new_rem.len);
+            const rem_edge = try unsafe { _.allocator.alloc(u8, new_rem.len) };
             @memcpy(rem_edge, new_rem);
             const leaf_idx = _.nodes.items.len;
             try _.nodes.append(_.allocator, RadixNode<V>{
@@ -271,7 +273,7 @@ pub struct RadixTree<V> {
         out: *std.ArrayListUnmanaged(RadixEntry<V>),
     )! {
         if (_.nodes.items[node_idx].has_value) {
-            let copy = try allocator.alloc(u8, buf.items.len);
+            let copy = try unsafe { allocator.alloc(u8, buf.items.len) };
             if (buf.items.len > 0) @memcpy(copy, buf.items);
             try out.append(allocator, RadixEntry<V>{
                 key: copy,
@@ -292,8 +294,7 @@ pub struct RadixTree<V> {
     /// Return all `(key, value)` entries starting with `prefix`.
     pub fn findPrefix(allocator: std.mem.Allocator, prefix: []const u8): ([]RadixEntry<V>)! {
         let out: std.ArrayListUnmanaged(RadixEntry<V>) = .empty;
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
 
         let cur: usize = 0;
         let rem: []const u8 = prefix;
@@ -307,12 +308,12 @@ pub struct RadixTree<V> {
                 if (edge.len > 0 && edge[0] == rem[0]) {
                     const lcp = commonPrefixLen(rem, edge);
                     if (lcp == edge.len) {
-                        try buf.appendSlice(allocator, edge);
+                        try buf.appendSlice(edge);
                         rem = rem[edge.len..];
                         found = c;
                     } else if (lcp == rem.len) {
                         // Prefix ends inside this edge: collect entire subtree of `c`
-                        try buf.appendSlice(allocator, edge);
+                        try buf.appendSlice(edge);
                         try _.collectSubtree(allocator, c, *buf, *out);
                         return try out.toOwnedSlice(allocator);
                     }
@@ -344,7 +345,7 @@ pub struct FenwickTree {
 
     /// Create a zero-initialized FenwickTree of `length` elements.
     pub static fn init(allocator: std.mem.Allocator, length: usize): FenwickTree! {
-        let tree = try allocator.alloc(i64, length + 1);
+        let tree = try unsafe { allocator.alloc(i64, length + 1) };
         @memset(tree, 0);
         return FenwickTree{
             tree: tree,
@@ -368,7 +369,7 @@ pub struct FenwickTree {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.tree);
+        unsafe { _.allocator.free(_.tree); }
         _.tree = [];
         _.length = 0;
     }
@@ -468,7 +469,7 @@ pub struct SegmentTree<T> {
         combine: fn(T, T) T,
     ): SegmentTree<T>! {
         const n = values.len;
-        let tree = try allocator.alloc(T, n * 2);
+        let tree = try unsafe { allocator.alloc(T, n * 2) };
         let i: usize = 0;
         while (i < n) : (i += 1) {
             tree[n + i] = values[i];
@@ -490,7 +491,7 @@ pub struct SegmentTree<T> {
     }
 
     pub fn deinit(*_) {
-        if (_.tree.len > 0) _.allocator.free(_.tree);
+        if (_.tree.len > 0) unsafe { _.allocator.free(_.tree); }
         _.tree = [];
         _.length = 0;
     }

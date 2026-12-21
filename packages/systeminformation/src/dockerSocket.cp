@@ -1,6 +1,8 @@
 // Docker Unix Domain Socket HTTP/1.1 protocol client & response parser.
 // Ported from systeminformation/lib/dockerSocket.js.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import {
     SmallStr,
@@ -26,7 +28,7 @@ pub struct DockerHttpResponse {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.body.len > 0) {
-            allocator.free(_.body);
+            unsafe { allocator.free(_.body); }
             _.body = &.{};
         }
     }
@@ -63,8 +65,7 @@ pub fn buildDockerHttpGet(endpoint: []const u8, out: []u8): []const u8 {
 
 /// Decodes HTTP/1.1 `Transfer-Encoding: chunked` body into an allocated contiguous buffer.
 pub fn decodeChunkedBody(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let pos: usize = 0;
     while (pos < raw.len) {
@@ -76,16 +77,16 @@ pub fn decodeChunkedBody(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
         pos += crlf + 2;
         if (chunk_size == 0) break;
         if (pos + chunk_size > raw.len) {
-            out.appendSlice(allocator, raw[pos..])?;
+            out.appendSlice(raw[pos..])?;
             break;
         }
-        out.appendSlice(allocator, raw[pos .. pos + chunk_size])?;
+        out.appendSlice(raw[pos .. pos + chunk_size])?;
         pos += chunk_size;
         if (pos + 2 <= raw.len and raw[pos] == '\r' and raw[pos + 1] == '\n') {
             pos += 2;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Parses a raw HTTP/1.1 response buffer into `DockerHttpResponse` (handling chunked encoding).
@@ -120,9 +121,9 @@ pub fn parseDockerHttpResponse(allocator: std.mem.Allocator, raw: []const u8): !
     if (resp.is_chunked) {
         resp.body = decodeChunkedBody(allocator, body_raw)?;
     } else if (resp.content_length > 0 and resp.content_length <= body_raw.len) {
-        resp.body = allocator.dupe(u8, body_raw[0..resp.content_length])?;
+        resp.body = unsafe { allocator.dupe(u8, body_raw[0..resp.content_length]) }?;
     } else {
-        resp.body = allocator.dupe(u8, body_raw)?;
+        resp.body = unsafe { allocator.dupe(u8, body_raw) }?;
     }
     return resp;
 }

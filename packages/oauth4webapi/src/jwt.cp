@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, startsWith, strEq, trim } from "cap:ascii";
 import { OAuthError } from "./errors.cp";
 import { AuthorizationServer, Client } from "./types.cp";
@@ -11,9 +13,9 @@ pub struct JwtHeader {
     pub crit: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.alg);
-        if (t := _.typ) allocator.free(t);
-        if (k := _.kid) allocator.free(k);
+        unsafe { allocator.free(_.alg); }
+        if (t := _.typ) unsafe { allocator.free(t); }
+        if (k := _.kid) unsafe { allocator.free(k); }
     }
 }
 
@@ -35,18 +37,18 @@ pub struct JwtClaims {
     pub auth_time: i64? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (v := _.iss) allocator.free(v);
-        if (v := _.sub) allocator.free(v);
-        for (a of _.aud.items) allocator.free(a);
+        if (v := _.iss) unsafe { allocator.free(v); }
+        if (v := _.sub) unsafe { allocator.free(v); }
+        for (a of _.aud.items) unsafe { allocator.free(a); }
         _.aud.deinit(allocator);
-        if (v := _.azp) allocator.free(v);
-        if (v := _.nonce) allocator.free(v);
-        if (v := _.jti) allocator.free(v);
-        if (v := _.client_id) allocator.free(v);
-        if (v := _.scope) allocator.free(v);
-        if (v := _.at_hash) allocator.free(v);
-        if (v := _.c_hash) allocator.free(v);
-        if (v := _.s_hash) allocator.free(v);
+        if (v := _.azp) unsafe { allocator.free(v); }
+        if (v := _.nonce) unsafe { allocator.free(v); }
+        if (v := _.jti) unsafe { allocator.free(v); }
+        if (v := _.client_id) unsafe { allocator.free(v); }
+        if (v := _.scope) unsafe { allocator.free(v); }
+        if (v := _.at_hash) unsafe { allocator.free(v); }
+        if (v := _.c_hash) unsafe { allocator.free(v); }
+        if (v := _.s_hash) unsafe { allocator.free(v); }
     }
 }
 
@@ -59,8 +61,8 @@ pub struct ParsedJwt {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.header.deinit(allocator);
         _.claims.deinit(allocator);
-        allocator.free(_.signing_input);
-        allocator.free(_.signature_b64u);
+        unsafe { allocator.free(_.signing_input); }
+        unsafe { allocator.free(_.signature_b64u); }
     }
 }
 
@@ -69,7 +71,7 @@ pub fn normalizeTyp(allocator: std.mem.Allocator, raw_typ: []const u8): ![]u8 {
     if (s.len >= 12 && eqIgnoreCase(s[0..12], "application/")) {
         s = s[12..];
     }
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
@@ -82,7 +84,7 @@ pub fn normalizeTyp(allocator: std.mem.Allocator, raw_typ: []const u8): ![]u8 {
 // Lightweight JSON field extractors for flat JWT headers/claims objects
 pub fn jsonExtractString(allocator: std.mem.Allocator, json: []const u8, field: []const u8): !([]u8)? {
     const needle = try std.fmt.allocPrint(allocator, "\"{s}\"", .{field});
-    defer allocator.free(needle);
+    defer { unsafe { allocator.free(needle); } }
     let pos: usize = 0;
     while (pos < json.len) {
         const found = std.mem.indexOf(u8, json[pos..], needle) orelse return null;
@@ -93,24 +95,23 @@ pub fn jsonExtractString(allocator: std.mem.Allocator, json: []const u8, field: 
             while (scan < json.len && (json[scan] == ' ' || json[scan] == '\t' || json[scan] == '\r' || json[scan] == '\n')) scan += 1;
             if (scan < json.len && json[scan] == '"') {
                 scan += 1;
-                let out: std.ArrayList(u8) = .empty;
-                errdefer out.deinit(allocator);
+                let out = OwnedBytes.init(allocator);
                 while (scan < json.len && json[scan] != '"') {
                     if (json[scan] == '\\' && scan + 1 < json.len) {
                         scan += 1;
                         const esc = json[scan];
                         switch (esc) {
-                            'n' => try out.append(allocator, '\n'),
-                            'r' => try out.append(allocator, '\r'),
-                            't' => try out.append(allocator, '\t'),
-                            else => try out.append(allocator, esc),
+                            'n' => try out.appendByte('\n'),
+                            'r' => try out.appendByte('\r'),
+                            't' => try out.appendByte('\t'),
+                            else => try out.appendByte(esc),
                         }
                     } else {
-                        try out.append(allocator, json[scan]);
+                        try out.appendByte(json[scan]);
                     }
                     scan += 1;
                 }
-                return try out.toOwnedSlice(allocator);
+                return try out.toOwnedSlice();
             }
             return null;
         }
@@ -121,7 +122,7 @@ pub fn jsonExtractString(allocator: std.mem.Allocator, json: []const u8, field: 
 
 pub fn jsonExtractInt(allocator: std.mem.Allocator, json: []const u8, field: []const u8): !i64? {
     const needle = try std.fmt.allocPrint(allocator, "\"{s}\"", .{field});
-    defer allocator.free(needle);
+    defer { unsafe { allocator.free(needle); } }
     let pos: usize = 0;
     while (pos < json.len) {
         const found = std.mem.indexOf(u8, json[pos..], needle) orelse return null;
@@ -145,7 +146,7 @@ pub fn jsonExtractInt(allocator: std.mem.Allocator, json: []const u8, field: []c
 
 pub fn jsonExtractBool(allocator: std.mem.Allocator, json: []const u8, field: []const u8): !bool? {
     const needle = try std.fmt.allocPrint(allocator, "\"{s}\"", .{field});
-    defer allocator.free(needle);
+    defer { unsafe { allocator.free(needle); } }
     let pos: usize = 0;
     while (pos < json.len) {
         const found = std.mem.indexOf(u8, json[pos..], needle) orelse return null;
@@ -179,7 +180,7 @@ fn extractAudList(allocator: std.mem.Allocator, json: []const u8, out: *std.Arra
             scan += 1;
             const s_start = scan;
             while (scan < json.len && json[scan] != '"') scan += 1;
-            try out.append(allocator, try allocator.dupe(u8, json[s_start..scan]));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, json[s_start..scan]) });
             if (scan < json.len) scan += 1;
         } else {
             scan += 1;
@@ -196,9 +197,9 @@ pub fn parseJwtCompact(allocator: std.mem.Allocator, compact: []const u8): !Pars
     if (std.mem.indexOfScalar(u8, compact[dot2 + 1 ..], '.') != null) return error.ParseError;
 
     const header_json = try b64uDecode(allocator, compact[0..dot1]);
-    defer allocator.free(header_json);
+    defer { unsafe { allocator.free(header_json); } }
     const payload_json = try b64uDecode(allocator, compact[dot1 + 1 .. dot2]);
-    defer allocator.free(payload_json);
+    defer { unsafe { allocator.free(payload_json); } }
 
     const alg = (try jsonExtractString(allocator, header_json, "alg")) orelse return error.InvalidResponse;
     let header = JwtHeader{
@@ -231,8 +232,8 @@ pub fn parseJwtCompact(allocator: std.mem.Allocator, compact: []const u8): !Pars
     return ParsedJwt{
         header: header,
         claims: claims,
-        signing_input: try allocator.dupe(u8, compact[0..dot2]),
-        signature_b64u: try allocator.dupe(u8, compact[dot2 + 1 ..]),
+        signing_input: try unsafe { allocator.dupe(u8, compact[0..dot2]) },
+        signature_b64u: try unsafe { allocator.dupe(u8, compact[dot2 + 1 ..]) },
     };
 }
 
@@ -265,9 +266,9 @@ pub fn validateAudience(expected: []const u8, claims: JwtClaims): !void {
 pub fn checkJwtType(allocator: std.mem.Allocator, expected: []const u8, header: JwtHeader): !void {
     const raw_typ = header.typ orelse return error.JwtClaimComparisonFailed;
     const norm_actual = try normalizeTyp(allocator, raw_typ);
-    defer allocator.free(norm_actual);
+    defer { unsafe { allocator.free(norm_actual); } }
     const norm_expected = try normalizeTyp(allocator, expected);
-    defer allocator.free(norm_expected);
+    defer { unsafe { allocator.free(norm_expected); } }
     if (!strEq(norm_actual, norm_expected)) return error.JwtClaimComparisonFailed;
 }
 

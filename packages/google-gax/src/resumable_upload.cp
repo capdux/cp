@@ -3,6 +3,8 @@
 // Google Cloud Resumable Upload protocol, 256 KiB chunking, Content-Range, 308 Resume Incomplete, CRC32C.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim } from "cap:ascii";
 
 /// Minimum chunk size required by Google Cloud Resumable Upload API (256 KiB).
@@ -54,7 +56,7 @@ pub fn formatStatusQueryRange(alloc: std.mem.Allocator, totalSize: u64?): []u8! 
     if (tot := totalSize) {
         return std.fmt.allocPrint(alloc, "bytes */{d}", .{ tot });
     }
-    return alloc.dupe(u8, "bytes */*");
+    return unsafe { alloc.dupe(u8, "bytes */*") };
 }
 
 /// Parse server `Range: bytes=0-<lastByte>` header from HTTP `308 Resume Incomplete` response.
@@ -70,35 +72,34 @@ pub fn parseResumeRangeHeader(header: string): u64? {
 /// Build the initial resumable upload session URI (`https://storage.googleapis.com/upload/storage/v1/b/<bucket>/o?uploadType=resumable&name=<object>`).
 pub fn buildUploadInitUrl(alloc: std.mem.Allocator, cfg: ResumableUploadConfig, host: string): []u8! {
     const baseHost = if (host.len > 0) host else "storage.googleapis.com";
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const head = try std.fmt.allocPrint(
         alloc,
         "https://{s}/upload/storage/v1/b/{s}/o?uploadType=resumable&name={s}",
         .{ baseHost, cfg.bucket, cfg.objectName },
     );
-    defer alloc.free(head);
-    try out.appendSlice(alloc, head);
+    defer { unsafe { alloc.free(head); } }
+    try out.appendSlice(head);
 
     if (cfg.predefinedAcl.len > 0) {
-        try out.appendSlice(alloc, "&predefinedAcl=");
-        try out.appendSlice(alloc, cfg.predefinedAcl);
+        try out.appendSlice("&predefinedAcl=");
+        try out.appendSlice(cfg.predefinedAcl);
     }
     if (cfg.kmsKeyName.len > 0) {
-        try out.appendSlice(alloc, "&kmsKeyName=");
-        try out.appendSlice(alloc, cfg.kmsKeyName);
+        try out.appendSlice("&kmsKeyName=");
+        try out.appendSlice(cfg.kmsKeyName);
     }
     if (gen := cfg.ifGenerationMatch) {
         const s = try std.fmt.allocPrint(alloc, "&ifGenerationMatch={d}", .{ gen });
-        defer alloc.free(s);
-        try out.appendSlice(alloc, s);
+        defer { unsafe { alloc.free(s); } }
+        try out.appendSlice(s);
     }
     if (mgen := cfg.ifMetagenerationMatch) {
         const s = try std.fmt.allocPrint(alloc, "&ifMetagenerationMatch={d}", .{ mgen });
-        defer alloc.free(s);
-        try out.appendSlice(alloc, s);
+        defer { unsafe { alloc.free(s); } }
+        try out.appendSlice(s);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Compute Castagnoli CRC32C checksum (used by GCS resumable uploads for integrity verification).

@@ -63,67 +63,67 @@ pub struct MergeValue {
     action: MergeAction = .none,
 
     pub static fn makeUndefined(alloc: std.mem.Allocator): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Undefined };
         return v;
     }
 
     pub static fn makeNull(alloc: std.mem.Allocator): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Null };
         return v;
     }
 
     pub static fn makeBool(alloc: std.mem.Allocator, b: bool): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Bool, bool_val: b };
         return v;
     }
 
     pub static fn makeNumber(alloc: std.mem.Allocator, n: f64): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Number, num_val: n };
         return v;
     }
 
     pub static fn makeString(alloc: std.mem.Allocator, s: []const u8): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
-        v.* = MergeValue { kind: .String, str_val: try alloc.dupe(u8, s) };
+        let v = try unsafe { alloc.create(MergeValue) };
+        v.* = MergeValue { kind: .String, str_val: try unsafe { alloc.dupe(u8, s) } };
         return v;
     }
 
     pub static fn makeArray(alloc: std.mem.Allocator): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Array };
         return v;
     }
 
     pub static fn makeSet(alloc: std.mem.Allocator): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Set };
         return v;
     }
 
     pub static fn makeMap(alloc: std.mem.Allocator): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Map };
         return v;
     }
 
     pub static fn makeRecord(alloc: std.mem.Allocator): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Record };
         return v;
     }
 
     pub static fn makeOpaque(alloc: std.mem.Allocator, id: u64): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Opaque, opaque_id: id };
         return v;
     }
 
     pub static fn makeAction(alloc: std.mem.Allocator, act: MergeAction): (*MergeValue)! {
-        let v = try alloc.create(MergeValue);
+        let v = try unsafe { alloc.create(MergeValue) };
         v.* = MergeValue { kind: .Undefined, action: act };
         return v;
     }
@@ -136,7 +136,7 @@ pub struct MergeValue {
             }
         }
         try _.record_val.append(alloc, RecordEntry {
-            key: try alloc.dupe(u8, key),
+            key: try unsafe { alloc.dupe(u8, key) },
             value: val,
         });
     }
@@ -312,7 +312,7 @@ fn cloneValueRec(alloc: std.mem.Allocator, val: *const MergeValue, seen: *std.Au
             for (i of 0..val.record_val.items.len) {
                 const cloned_v = try cloneValueRec(alloc, val.record_val.items[i].value, seen, depth + 1);
                 try out.record_val.append(alloc, RecordEntry {
-                    key: try alloc.dupe(u8, val.record_val.items[i].key),
+                    key: try unsafe { alloc.dupe(u8, val.record_val.items[i].key) },
                     value: cloned_v,
                 });
             }
@@ -342,14 +342,14 @@ fn deinitValueRec(alloc: std.mem.Allocator, val: *MergeValue, freed: *std.AutoHa
     if (freed.contains(ptr_id)) return;
     freed.put(ptr_id, {}) catch return;
     switch (val.kind) {
-        .String => { if (val.str_val.len > 0) alloc.free(val.str_val); },
+        .String => { if (val.str_val.len > 0) unsafe { alloc.free(val.str_val); } },
         .Array, .Set => {
             for (i of 0..val.arr_val.items.len) deinitValueRec(alloc, val.arr_val.items[i], freed);
             val.arr_val.deinit(alloc);
         },
         .Record => {
             for (i of 0..val.record_val.items.len) {
-                alloc.free(val.record_val.items[i].key);
+                unsafe { alloc.free(val.record_val.items[i].key); }
                 deinitValueRec(alloc, val.record_val.items[i].value, freed);
             }
             val.record_val.deinit(alloc);
@@ -363,7 +363,7 @@ fn deinitValueRec(alloc: std.mem.Allocator, val: *MergeValue, freed: *std.AutoHa
         },
         else => {},
     }
-    alloc.destroy(val);
+    unsafe { alloc.destroy(val); }
 }
 
 pub fn deinitValue(alloc: std.mem.Allocator, val: *MergeValue) {
@@ -390,7 +390,7 @@ fn fromJsonValueRec(alloc: std.mem.Allocator, jv: JsonValue): (*MergeValue)! {
             for (i of 0..jv.obj_val.len) {
                 const child = try fromJsonValueRec(alloc, jv.obj_val[i].value);
                 try rec.record_val.append(alloc, RecordEntry {
-                    key: try alloc.dupe(u8, jv.obj_val[i].key),
+                    key: try unsafe { alloc.dupe(u8, jv.obj_val[i].key) },
                     value: child,
                 });
             }

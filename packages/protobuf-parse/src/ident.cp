@@ -5,6 +5,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub err PathError {
     EmptyIdent,
     InvalidIdentChar,
@@ -30,12 +32,12 @@ pub struct ProtobufIdent {
 
     pub static fn initOwned(allocator: std.mem.Allocator, s: []const u8): ProtobufIdent! {
         const checked = try ProtobufIdent.init(s);
-        const dup = try allocator.dupe(u8, checked.raw);
+        const dup = try unsafe { allocator.dupe(u8, checked.raw) };
         return ProtobufIdent{ .raw = dup };
     }
 
     pub fn deinit(_: ProtobufIdent, allocator: std.mem.Allocator) {
-        allocator.free(_.raw);
+        unsafe { allocator.free(_.raw); }
     }
 
     pub fn asStr(_: ProtobufIdent): []const u8 {
@@ -56,7 +58,7 @@ pub struct ProtobufRelPath {
     path: []const u8,
 
     pub static fn empty(allocator: std.mem.Allocator): ProtobufRelPath! {
-        const buf = try allocator.alloc(u8, 0);
+        const buf = try unsafe { allocator.alloc(u8, 0) };
         return ProtobufRelPath{ .path = buf };
     }
 
@@ -65,7 +67,7 @@ pub struct ProtobufRelPath {
             if (s[0] == '.' or s[s.len - 1] == '.') return error.InvalidRelPath;
             if (std.mem.indexOf(u8, s, "..") != null) return error.InvalidRelPath;
         }
-        const dup = try allocator.dupe(u8, s);
+        const dup = try unsafe { allocator.dupe(u8, s) };
         return ProtobufRelPath{ .path = dup };
     }
 
@@ -74,7 +76,7 @@ pub struct ProtobufRelPath {
     }
 
     pub fn deinit(*_: ProtobufRelPath, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         _.path = "";
     }
 
@@ -132,15 +134,15 @@ pub struct ProtobufRelPath {
     pub fn pushSimple(*_: ProtobufRelPath, allocator: std.mem.Allocator, ident: []const u8): void! {
         * = try ProtobufIdent.init(ident);
         if (_.path.len == 0) {
-            allocator.free(_.path);
-            _.path = try allocator.dupe(u8, ident);
+            unsafe { allocator.free(_.path); }
+            _.path = try unsafe { allocator.dupe(u8, ident) };
             return;
         }
-        let next = try allocator.alloc(u8, _.path.len + 1 + ident.len);
+        let next = try unsafe { allocator.alloc(u8, _.path.len + 1 + ident.len) };
         @memcpy(next[0.._.path.len], _.path);
         next[_.path.len] = '.';
         @memcpy(next[_.path.len + 1 ..], ident);
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         _.path = next;
     }
 
@@ -149,24 +151,24 @@ pub struct ProtobufRelPath {
         if (other.len == 0) return;
         if (other[0] == '.' or other[other.len - 1] == '.') return error.InvalidRelPath;
         if (_.path.len == 0) {
-            allocator.free(_.path);
-            _.path = try allocator.dupe(u8, other);
+            unsafe { allocator.free(_.path); }
+            _.path = try unsafe { allocator.dupe(u8, other) };
             return;
         }
-        let next = try allocator.alloc(u8, _.path.len + 1 + other.len);
+        let next = try unsafe { allocator.alloc(u8, _.path.len + 1 + other.len) };
         @memcpy(next[0.._.path.len], _.path);
         next[_.path.len] = '.';
         @memcpy(next[_.path.len + 1 ..], other);
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         _.path = next;
     }
 
     /// Appends a suffix string directly to the last component (e.g. "Entry").
     pub fn appendSimple(*_: ProtobufRelPath, allocator: std.mem.Allocator, suffix: []const u8): void! {
-        let next = try allocator.alloc(u8, _.path.len + suffix.len);
+        let next = try unsafe { allocator.alloc(u8, _.path.len + suffix.len) };
         @memcpy(next[0.._.path.len], _.path);
         @memcpy(next[_.path.len..], suffix);
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         _.path = next;
     }
 
@@ -185,7 +187,7 @@ pub struct ProtobufRelPath {
         if (_.path.len == 0) {
             return ProtobufAbsPath.root(allocator);
         }
-        let buf = try allocator.alloc(u8, _.path.len + 1);
+        let buf = try unsafe { allocator.alloc(u8, _.path.len + 1) };
         buf[0] = '.';
         @memcpy(buf[1..], _.path);
         return ProtobufAbsPath{ .path = buf };
@@ -207,7 +209,7 @@ pub struct ProtobufAbsPath {
     path: []const u8,
 
     pub static fn root(allocator: std.mem.Allocator): ProtobufAbsPath! {
-        const buf = try allocator.alloc(u8, 0);
+        const buf = try unsafe { allocator.alloc(u8, 0) };
         return ProtobufAbsPath{ .path = buf };
     }
 
@@ -217,7 +219,7 @@ pub struct ProtobufAbsPath {
             if (s[s.len - 1] == '.') return error.InvalidAbsPath;
             if (std.mem.indexOf(u8, s, "..") != null) return error.InvalidAbsPath;
         }
-        const dup = try allocator.dupe(u8, s);
+        const dup = try unsafe { allocator.dupe(u8, s) };
         return ProtobufAbsPath{ .path = dup };
     }
 
@@ -227,14 +229,14 @@ pub struct ProtobufAbsPath {
         if (pkg[0] == '.') return ProtobufAbsPath.fromSlice(allocator, pkg);
         if (pkg[pkg.len - 1] == '.') return error.InvalidAbsPath;
         if (std.mem.indexOf(u8, pkg, "..") != null) return error.InvalidAbsPath;
-        let buf = try allocator.alloc(u8, pkg.len + 1);
+        let buf = try unsafe { allocator.alloc(u8, pkg.len + 1) };
         buf[0] = '.';
         @memcpy(buf[1..], pkg);
         return ProtobufAbsPath{ .path = buf };
     }
 
     pub fn deinit(*_: ProtobufAbsPath, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         _.path = "";
     }
 
@@ -267,11 +269,11 @@ pub struct ProtobufAbsPath {
     /// Appends a single identifier component.
     pub fn pushSimple(*_: ProtobufAbsPath, allocator: std.mem.Allocator, ident: []const u8): void! {
         * = try ProtobufIdent.init(ident);
-        let next = try allocator.alloc(u8, _.path.len + 1 + ident.len);
+        let next = try unsafe { allocator.alloc(u8, _.path.len + 1 + ident.len) };
         @memcpy(next[0.._.path.len], _.path);
         next[_.path.len] = '.';
         @memcpy(next[_.path.len + 1 ..], ident);
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         _.path = next;
     }
 
@@ -279,11 +281,11 @@ pub struct ProtobufAbsPath {
     pub fn pushRelative(*_: ProtobufAbsPath, allocator: std.mem.Allocator, rel: []const u8): void! {
         if (rel.len == 0) return;
         if (rel[0] == '.' or rel[rel.len - 1] == '.') return error.InvalidRelPath;
-        let next = try allocator.alloc(u8, _.path.len + 1 + rel.len);
+        let next = try unsafe { allocator.alloc(u8, _.path.len + 1 + rel.len) };
         @memcpy(next[0.._.path.len], _.path);
         next[_.path.len] = '.';
         @memcpy(next[_.path.len + 1 ..], rel);
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         _.path = next;
     }
 
@@ -291,8 +293,8 @@ pub struct ProtobufAbsPath {
     pub fn pop(*_: ProtobufAbsPath, allocator: std.mem.Allocator): bool! {
         if (_.path.len == 0) return false;
         const last_dot = std.mem.lastIndexOfScalar(u8, _.path, '.') orelse return false;
-        const next = try allocator.dupe(u8, _.path[0..last_dot]);
-        allocator.free(_.path);
+        const next = try unsafe { allocator.dupe(u8, _.path[0..last_dot]) };
+        unsafe { allocator.free(_.path); }
         _.path = next;
         return true;
     }
@@ -357,7 +359,7 @@ pub struct ProtobufPath {
             }
             return ProtobufPath{
                 .kind = ProtobufPathKind.Abs,
-                .raw = try allocator.dupe(u8, s),
+                .raw = try unsafe { allocator.dupe(u8, s) },
             };
         }
         if (s.len > 0 and (s[s.len - 1] == '.' or std.mem.indexOf(u8, s, "..") != null)) {
@@ -365,19 +367,19 @@ pub struct ProtobufPath {
         }
         return ProtobufPath{
             .kind = ProtobufPathKind.Rel,
-            .raw = try allocator.dupe(u8, s),
+            .raw = try unsafe { allocator.dupe(u8, s) },
         };
     }
 
     pub fn deinit(*_: ProtobufPath, allocator: std.mem.Allocator) {
-        allocator.free(_.raw);
+        unsafe { allocator.free(_.raw); }
         _.raw = "";
     }
 
     pub fn clone(_: ProtobufPath, allocator: std.mem.Allocator): ProtobufPath! {
         return ProtobufPath{
             .kind = _.kind,
-            .raw = try allocator.dupe(u8, _.raw),
+            .raw = try unsafe { allocator.dupe(u8, _.raw) },
         };
     }
 
@@ -409,27 +411,26 @@ pub struct ProtoPath {
     pub static fn fromSlice(allocator: std.mem.Allocator, s: []const u8): ProtoPath! {
         if (s.len == 0) return error.InvalidProtoPath;
         if (s[0] == '/' or s[0] == '\\') return error.InvalidProtoPath;
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (c of s) {
             const norm: u8 = if (c == '\\') '/' else c;
-            try out.append(allocator, norm);
+            try out.appendByte(norm);
         }
-        const slice = try out.toOwnedSlice(allocator);
+        const slice = try out.toOwnedSlice();
         if (std.mem.indexOf(u8, slice, "//") != null) {
-            allocator.free(slice);
+            unsafe { allocator.free(slice); }
             return error.InvalidProtoPath;
         }
         return ProtoPath{ .path = slice };
     }
 
     pub fn deinit(*_: ProtoPath, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
+        unsafe { allocator.free(_.path); }
         _.path = "";
     }
 
     pub fn clone(_: ProtoPath, allocator: std.mem.Allocator): ProtoPath! {
-        return ProtoPath{ .path = try allocator.dupe(u8, _.path) };
+        return ProtoPath{ .path = try unsafe { allocator.dupe(u8, _.path) } };
     }
 
     pub fn asStr(_: ProtoPath): []const u8 {

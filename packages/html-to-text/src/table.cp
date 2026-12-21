@@ -1,5 +1,7 @@
 // Table layout engine: colspan/rowspan placement, column width/row height offsets, and ASCII rendering
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { HtmlToTextError } from "./options.cp";
 
 pub struct TableCellData {
@@ -8,7 +10,7 @@ pub struct TableCellData {
     pub rowspan: usize = 1,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
     }
 }
 
@@ -95,7 +97,7 @@ pub fn tableToString(
     row_spacing: usize,
     col_spacing: usize,
 ): ([]u8) ! HtmlToTextError {
-    if (rows.len == 0) return alloc.dupe(u8, "");
+    if (rows.len == 0) return unsafe { alloc.dupe(u8, "") };
 
     let occupied: std.ArrayListUnmanaged(std.ArrayListUnmanaged(bool)) = .empty;
     defer {
@@ -103,10 +105,10 @@ pub fn tableToString(
         occupied.deinit(alloc);
     }
 
-    let placed: std.ArrayListUnmanaged(PlacedCell) = .empty;
+    let placed = ManagedVec<PlacedCell>.init(alloc);
     defer {
         for (i of 0..placed.items.len) placed.items[i].lines.deinit(alloc);
-        placed.deinit(alloc);
+        placed.deinit();
     }
 
     let max_rows: usize = 0;
@@ -132,7 +134,7 @@ pub fn tableToString(
                 if (ln.len > pcell.max_line_len) pcell.max_line_len = ln.len;
                 try pcell.lines.append(alloc, ln);
             }
-            try placed.append(alloc, pcell);
+            try placed.push(pcell);
 
             if (r_idx + rspan > max_rows) max_rows = r_idx + rspan;
             if (col + cspan > max_cols) max_cols = col + cspan;
@@ -140,7 +142,7 @@ pub fn tableToString(
         }
     }
 
-    if (placed.items.len == 0) return alloc.dupe(u8, "");
+    if (placed.items.len == 0) return unsafe { alloc.dupe(u8, "") };
 
     let col_offsets: std.ArrayListUnmanaged(usize) = .empty;
     defer col_offsets.deinit(alloc);
@@ -166,7 +168,7 @@ pub fn tableToString(
 
     const total_height = row_offsets.items[max_rows];
     const effective_height = if (total_height > row_spacing) total_height - row_spacing else total_height;
-    if (effective_height == 0) return alloc.dupe(u8, "");
+    if (effective_height == 0) return unsafe { alloc.dupe(u8, "") };
 
     let canvas: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u8)) = .empty;
     defer {
@@ -198,12 +200,11 @@ pub fn tableToString(
         }
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (r of 0..canvas.items.len) {
-        if (r > 0) try out.append(alloc, '\n');
+        if (r > 0) try out.appendByte('\n');
         const trimmed = std.mem.trimEnd(u8, canvas.items[r].items, " ");
-        try out.appendSlice(alloc, trimmed);
+        try out.appendSlice(trimmed);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

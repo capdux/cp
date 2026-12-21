@@ -2,6 +2,8 @@
 // Prepare a runtime environment to require files with different extensions.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { PosixPath } from "cap:path";
 
 pub const RechoirError = error{ NoModuleLoader, UnableToLoad, OutOfMemory };
@@ -122,19 +124,18 @@ pub fn prepare(
     let path_buf: [4096]u8 = undefined;
     const path_parts: [1][]const u8 = [filepath];
     const effective_cwd = cwd ?? PosixPath.dirname(PosixPath.resolve(&path_parts, &path_buf));
-    let attempts: std.ArrayListUnmanaged(Attempt) = .empty;
-    errdefer attempts.deinit(allocator);
+    let attempts = ManagedVec<Attempt>.init(allocator);
     let only_errors = true;
     for (opt of loaders) {
         const attempt = registerLoader(effective_cwd, opt.module, resolver, opt.register_fn);
-        try attempts.append(allocator, attempt);
+        try attempts.push(attempt);
         if (attempt.err_msg == null) { only_errors = false; break; }
     }
     if (only_errors) {
         if (nothrow) {
             return PrepareResult{ status: .AllFailed, used_extension: used_ext, attempts: attempts, err_msg: "Unable to use specified module loaders" };
         }
-        attempts.deinit(allocator);
+        attempts.deinit();
         return RechoirError.UnableToLoad;
     }
     return PrepareResult{ status: .Loaded, used_extension: used_ext, attempts: attempts };

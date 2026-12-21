@@ -1,6 +1,8 @@
 // Block & Layout engine with line/block prependors, appendors, bullet rendering, and word wrapping
 // (port of lib/Layout.js, lib/layout/Block.js, and lib/layout/block/*)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { SpecialString } from "./special_string.cp";
 import { BulletAlign, BulletConfig } from "./declarations.cp";
@@ -21,8 +23,7 @@ pub struct LinePrependor {
     line_index: usize = 0,
 
     pub fn render(*_, alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const is_first = (_.line_index == 0);
         _.line_index += 1;
@@ -41,25 +42,25 @@ pub struct LinePrependor {
                     pad_right = pad_total - pad_left;
                 },
             }
-            for (_i of 0..pad_left) try out.append(alloc, ' ');
+            for (_i of 0..pad_left) try out.appendByte(' ');
             const has_color = _.bullet_color.len > 0 and !strEq(_.bullet_color, "none");
             if (has_color) {
-                try out.appendSlice(alloc, "<color-");
-                try out.appendSlice(alloc, _.bullet_color);
-                try out.append(alloc, '>');
+                try out.appendSlice("<color-");
+                try out.appendSlice(_.bullet_color);
+                try out.appendByte('>');
             }
-            try out.appendSlice(alloc, _.bullet_char);
+            try out.appendSlice(_.bullet_char);
             if (has_color) {
-                try out.appendSlice(alloc, "</color-");
-                try out.appendSlice(alloc, _.bullet_color);
-                try out.append(alloc, '>');
+                try out.appendSlice("</color-");
+                try out.appendSlice(_.bullet_color);
+                try out.appendByte('>');
             }
-            for (_i of 0..pad_right) try out.append(alloc, ' ');
-            return out.toOwnedSlice(alloc);
+            for (_i of 0..pad_right) try out.appendByte(' ');
+            return out.toOwnedSlice();
         }
 
-        for (_i of 0.._.amount) try out.append(alloc, ' ');
-        return out.toOwnedSlice(alloc);
+        for (_i of 0.._.amount) try out.appendByte(' ');
+        return out.toOwnedSlice();
     }
 }
 
@@ -68,10 +69,9 @@ pub struct LineAppendor {
     amount: usize = 0,
 
     pub fn render(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        for (_i of 0.._.amount) try out.append(alloc, ' ');
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        for (_i of 0.._.amount) try out.appendByte(' ');
+        return out.toOwnedSlice();
     }
 }
 
@@ -80,10 +80,9 @@ pub struct BlockPrependor {
     amount: usize = 0,
 
     pub fn render(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        for (_i of 0.._.amount) try out.append(alloc, '\n');
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        for (_i of 0.._.amount) try out.appendByte('\n');
+        return out.toOwnedSlice();
     }
 }
 
@@ -92,10 +91,9 @@ pub struct BlockAppendor {
     amount: usize = 0,
 
     pub fn render(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        for (_i of 0.._.amount) try out.append(alloc, '\n');
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        for (_i of 0.._.amount) try out.appendByte('\n');
+        return out.toOwnedSlice();
     }
 }
 
@@ -106,7 +104,7 @@ pub struct LineWrapper {
     pub fn wrap(alloc: std.mem.Allocator, text: []const u8): !std.ArrayList([]u8) {
         let lines = std.ArrayList([]u8).empty;
         errdefer {
-            for (i of 0..lines.items.len) alloc.free(lines.items[i]);
+            for (i of 0..lines.items.len) unsafe { alloc.free(lines.items[i]); }
             lines.deinit(alloc);
         }
 
@@ -114,7 +112,7 @@ pub struct LineWrapper {
         defer remaining.deinit(alloc);
 
         if (_.max_width == 0 or remaining.visibleLength() <= _.max_width) {
-            const copy = try alloc.dupe(u8, remaining.str());
+            const copy = try unsafe { alloc.dupe(u8, remaining.str()) };
             try lines.append(alloc, copy);
             return lines;
         }
@@ -122,13 +120,13 @@ pub struct LineWrapper {
         while (remaining.visibleLength() > _.max_width) {
             let split = try remaining.splitAtWord(alloc, _.max_width);
             defer split.deinit(alloc);
-            const left_copy = try alloc.dupe(u8, split.left.str());
+            const left_copy = try unsafe { alloc.dupe(u8, split.left.str()) };
             try lines.append(alloc, left_copy);
             try remaining.set(alloc, split.right.str());
             if (remaining.isEmpty()) break;
         }
         if (!remaining.isEmpty()) {
-            const tail = try alloc.dupe(u8, remaining.str());
+            const tail = try unsafe { alloc.dupe(u8, remaining.str()) };
             try lines.append(alloc, tail);
         }
         return lines;
@@ -177,8 +175,8 @@ pub struct Block {
             if (explicit_w > 0 and explicit_w < avail_w) avail_w = explicit_w;
         }
 
-        let b = try alloc.create(Block);
-        errdefer alloc.destroy(b);
+        let b = try unsafe { alloc.create(Block) };
+        errdefer { unsafe { alloc.destroy(b); } }
         b.* = Block{
             alloc: alloc,
             layout: layout,
@@ -210,7 +208,7 @@ pub struct Block {
 
     pub fn deinit(*_) {
         _.buffer.deinit(_.alloc);
-        _.alloc.destroy(_);
+        unsafe { _.alloc.destroy(_); }
     }
 
     pub fn open(*_): !void {
@@ -246,16 +244,16 @@ pub struct Block {
     }
 
     fn flushLineForced(*_): !void {
-        const raw = try _.alloc.dupe(u8, _.buffer.str());
-        defer _.alloc.free(raw);
+        const raw = try unsafe { _.alloc.dupe(u8, _.buffer.str()) };
+        defer { unsafe { _.alloc.free(raw); } }
         _.buffer.reset();
         try _.emitWrappedLines(raw);
     }
 
     pub fn flushBuffer(*_): !void {
         if (_.buffer.isEmpty()) return;
-        const raw = try _.alloc.dupe(u8, _.buffer.str());
-        defer _.alloc.free(raw);
+        const raw = try unsafe { _.alloc.dupe(u8, _.buffer.str()) };
+        defer { unsafe { _.alloc.free(raw); } }
         _.buffer.reset();
         try _.emitWrappedLines(raw);
     }
@@ -263,21 +261,20 @@ pub struct Block {
     fn emitWrappedLines(*_, raw: []const u8): !void {
         let wrapped = try _.line_wrapper.wrap(_.alloc, raw);
         defer {
-            for (i of 0..wrapped.items.len) _.alloc.free(wrapped.items[i]);
+            for (i of 0..wrapped.items.len) unsafe { _.alloc.free(wrapped.items[i]); }
             wrapped.deinit(_.alloc);
         }
 
         for (i of 0..wrapped.items.len) {
             const prefix = try _.line_prependor.render(_.alloc);
-            defer _.alloc.free(prefix);
+            defer { unsafe { _.alloc.free(prefix); } }
             const suffix = try _.line_appendor.render(_.alloc);
-            defer _.alloc.free(suffix);
+            defer { unsafe { _.alloc.free(suffix); } }
 
-            let line = std.ArrayList(u8).empty;
-            defer line.deinit(_.alloc);
-            try line.appendSlice(_.alloc, prefix);
-            try line.appendSlice(_.alloc, wrapped.items[i]);
-            try line.appendSlice(_.alloc, suffix);
+            let line = OwnedBytes.init(_.alloc);
+            try line.appendSlice(prefix);
+            try line.appendSlice(wrapped.items[i]);
+            try line.appendSlice(suffix);
             try _.layout.appendLine(line.items);
             _.has_written_lines = true;
         }
@@ -313,8 +310,8 @@ pub struct Layout {
     active_block: (*Block)? = null,
 
     pub static fn init(alloc: std.mem.Allocator, config: LayoutConfig): !*Layout {
-        let lay = try alloc.create(Layout);
-        errdefer alloc.destroy(lay);
+        let lay = try unsafe { alloc.create(Layout) };
+        errdefer { unsafe { alloc.destroy(lay); } }
         lay.* = Layout{
             alloc: alloc,
             config: config,
@@ -335,10 +332,10 @@ pub struct Layout {
             _.root = null;
         }
         for (i of 0.._.written.items.len) {
-            alloc.free(_.written.items[i]);
+            unsafe { alloc.free(_.written.items[i]); }
         }
         _.written.deinit(alloc);
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn getRootBlock(): *Block {
@@ -346,7 +343,7 @@ pub struct Layout {
     }
 
     pub fn append(*_, text: []const u8): !void {
-        const copy = try _.alloc.dupe(u8, text);
+        const copy = try unsafe { _.alloc.dupe(u8, text) };
         try _.written.append(_.alloc, copy);
     }
 
@@ -368,14 +365,13 @@ pub struct Layout {
             const last = _.written.items[_.written.items.len - 1];
             if (strEq(last, "<none>\n</none>")) {
                 const popped = _.written.pop().?;
-                _.alloc.free(popped);
+                unsafe { _.alloc.free(popped); }
             }
         }
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (i of 0.._.written.items.len) {
-            try out.appendSlice(alloc, _.written.items[i]);
+            try out.appendSlice(_.written.items[i]);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

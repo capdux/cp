@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // Backend-specific visualizers for Vulkan, Direct3D 12, and Metal allocators.
 // Port of crates.io/gpu-allocator/src/{vulkan,d3d12,metal}/visualizer.rs.
 
@@ -117,8 +118,7 @@ pub struct VkAllocatorVisualizer {
         vk_alloc: VkAllocator,
         bar_cols: usize,
     ): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let pi: usize = 0;
         while (pi < vk_alloc.pools.items.len) : (pi += 1) {
             let pool = &vk_alloc.pools.items[pi];
@@ -129,15 +129,15 @@ pub struct VkAllocatorVisualizer {
                 let layout = try _.base.buildFreeListLayout(allocator, bi, pi, blk.free_list);
                 defer layout.deinit(allocator);
                 let bar = try layout.renderAsciiBar(allocator, bar_cols);
-                defer allocator.free(bar);
+                defer { unsafe { allocator.free(bar); } }
                 let sz_str = try formatByteSize(allocator, blk.size);
-                defer allocator.free(sz_str);
+                defer { unsafe { allocator.free(sz_str); } }
                 let line = try std.fmt.allocPrint(allocator, "VkPool[{d}] Block[{d}] ({s}): [{s}]\n", .{ pi, bi, sz_str, bar });
-                defer allocator.free(line);
-                try out.appendSlice(allocator, line);
+                defer { unsafe { allocator.free(line); } }
+                try out.appendSlice(line);
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -214,8 +214,7 @@ pub struct D3D12AllocatorVisualizer {
         d3d_alloc: D3D12Allocator,
         bar_cols: usize,
     ): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let pi: usize = 0;
         while (pi < d3d_alloc.pools.items.len) : (pi += 1) {
             let pool = &d3d_alloc.pools.items[pi];
@@ -226,15 +225,15 @@ pub struct D3D12AllocatorVisualizer {
                 let layout = try _.base.buildFreeListLayout(allocator, bi, pi, blk.free_list);
                 defer layout.deinit(allocator);
                 let bar = try layout.renderAsciiBar(allocator, bar_cols);
-                defer allocator.free(bar);
+                defer { unsafe { allocator.free(bar); } }
                 let sz_str = try formatByteSize(allocator, blk.size);
-                defer allocator.free(sz_str);
+                defer { unsafe { allocator.free(sz_str); } }
                 let line = try std.fmt.allocPrint(allocator, "D3D12Pool[{d}] Block[{d}] ({s}): [{s}]\n", .{ pi, bi, sz_str, bar });
-                defer allocator.free(line);
-                try out.appendSlice(allocator, line);
+                defer { unsafe { allocator.free(line); } }
+                try out.appendSlice(line);
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -305,8 +304,7 @@ pub struct MetalAllocatorVisualizer {
         mtl_alloc: MetalAllocator,
         bar_cols: usize,
     ): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let pi: usize = 0;
         while (pi < mtl_alloc.pools.items.len) : (pi += 1) {
             let pool = &mtl_alloc.pools.items[pi];
@@ -317,14 +315,14 @@ pub struct MetalAllocatorVisualizer {
                 let layout = try _.base.buildFreeListLayout(allocator, bi, pi, blk.free_list);
                 defer layout.deinit(allocator);
                 let bar = try layout.renderAsciiBar(allocator, bar_cols);
-                defer allocator.free(bar);
+                defer { unsafe { allocator.free(bar); } }
                 let sz_str = try formatByteSize(allocator, blk.size);
-                defer allocator.free(sz_str);
+                defer { unsafe { allocator.free(sz_str); } }
                 let line = try std.fmt.allocPrint(allocator, "MetalPool[{d}] Block[{d}] ({s}): [{s}]\n", .{ pi, bi, sz_str, bar });
-                defer allocator.free(line);
-                try out.appendSlice(allocator, line);
+                defer { unsafe { allocator.free(line); } }
+                try out.appendSlice(line);
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

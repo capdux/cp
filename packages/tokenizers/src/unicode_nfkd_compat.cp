@@ -1,5 +1,7 @@
 // Full Unicode BMP Compatibility NFKD Multi-Codepoint Decomposition Table (ligatures, fractions, units, circled)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeUtf8Char, encodeUtf8Char } from "./types.cp";
 
 pub struct NfkdMultiEntry { pub src: u32; pub len: u8; pub dst: [4]u32; }
@@ -1085,8 +1087,7 @@ pub fn lookupNfkdMulti(cp: u32): NfkdMultiEntry? {
 }
 
 pub fn expandNfkdMultiString(alloc: std.mem.Allocator, input: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const dc = decodeUtf8Char(input[i..]);
@@ -1096,13 +1097,13 @@ pub fn expandNfkdMultiString(alloc: std.mem.Allocator, input: string): ![]u8 {
             while (k < (e.len as usize)) {
                 let ub: [4]u8 = [0; 4];
                 const n = encodeUtf8Char(e.dst[k], &ub);
-                out.appendSlice(alloc, ub[0..n])?;
+                out.appendSlice(ub[0..n])?;
                 k += 1;
             }
         } else {
-            out.appendSlice(alloc, input[i..(i + step)])?;
+            out.appendSlice(input[i..(i + step)])?;
         }
         i += step;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

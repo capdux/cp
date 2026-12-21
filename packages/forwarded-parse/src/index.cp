@@ -1,6 +1,8 @@
 // Source: npm/forwarded-parse@2.2.0 (https://github.com/lpinca/forwarded-parse, MIT) | Upstream LOC: 258 -> CP LOC: 263 (101.9%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn isDelimiter(code: u8): bool {
     return code == 0x22 || code == 0x28 || code == 0x29 || code == 0x2C || code == 0x2F ||
         (code >= 0x3A && code <= 0x40) || (code >= 0x5B && code <= 0x5D) || code == 0x7B || code == 0x7D;
@@ -23,22 +25,22 @@ pub struct ParseError {
     input: []u8,
 
     pub static fn init(allocator: std.mem.Allocator, message: []const u8, input: []const u8) -> !ParseError {
-        const msgCopy = try allocator.dupe(u8, message);
-        errdefer allocator.free(msgCopy);
-        const inputCopy = try allocator.dupe(u8, input);
+        const msgCopy = try unsafe { allocator.dupe(u8, message) };
+        errdefer { unsafe { allocator.free(msgCopy); } }
+        const inputCopy = try unsafe { allocator.dupe(u8, input) };
         return ParseError{ .name = "ParseError", .message = msgCopy, .input = inputCopy };
     }
 
     pub fn deinit(allocator: std.mem.Allocator) {
-        allocator.free(_.message);
-        allocator.free(_.input);
+        unsafe { allocator.free(_.message); }
+        unsafe { allocator.free(_.input); }
     }
 }
 
 pub struct ForwardedParam {
     key: []u8,
     value: []u8,
-    pub fn deinit(allocator: std.mem.Allocator) { allocator.free(_.key); allocator.free(_.value); }
+    pub fn deinit(allocator: std.mem.Allocator) { unsafe { allocator.free(_.key); } unsafe { allocator.free(_.value); } }
 }
 
 pub struct ForwardedElement {
@@ -57,8 +59,8 @@ pub struct ForwardedElement {
         let idx: usize = 0;
         while (idx < _.params.items.len) : (idx += 1) {
             if (std.mem.eql(u8, _.params.items[idx].key, key)) {
-                allocator.free(_.params.items[idx].value);
-                allocator.free(key);
+                unsafe { allocator.free(_.params.items[idx].value); }
+                unsafe { allocator.free(key); }
                 _.params.items[idx].value = val;
                 return;
             }
@@ -82,7 +84,7 @@ pub struct ForwardedList {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.items.len) : (i += 1) _.items[i].deinit(allocator);
-        allocator.free(_.items);
+        unsafe { allocator.free(_.items); }
     }
 
     pub fn len(): usize { return _.items.len; }
@@ -94,14 +96,13 @@ pub union(enum) ParseResult {
 }
 
 pub fn decode(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < str.len) : (i += 1) {
         if (str[i] == '\\' && (i + 1) < str.len) i += 1;
-        try out.append(allocator, str[i]);
+        try out.appendByte(str[i]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn unexpectedCharacterMessage(allocator: std.mem.Allocator, header: []const u8, position: usize) -> ![]u8 {
@@ -110,7 +111,7 @@ pub fn unexpectedCharacterMessage(allocator: std.mem.Allocator, header: []const 
 }
 
 fn toLowerAscii(allocator: std.mem.Allocator, src: []const u8) -> ![]u8 {
-    let dst = try allocator.alloc(u8, src.len);
+    let dst = try unsafe { allocator.alloc(u8, src.len) };
     let i: usize = 0;
     while (i < src.len) : (i += 1) {
         const c = src[i];
@@ -127,7 +128,7 @@ fn cleanupAndFail(
     msg: []const u8,
     header: []const u8,
 ) -> !ParseResult {
-    if (p := parameter) allocator.free(p);
+    if (p := parameter) unsafe { allocator.free(p); }
     forwarded.deinit(allocator);
     let j: usize = 0;
     while (j < output.items.len) : (j += 1) output.items[j].deinit(allocator);
@@ -144,15 +145,15 @@ fn failAt(
     pos: usize,
 ) -> !ParseResult {
     const msg = try unexpectedCharacterMessage(allocator, header, pos);
-    defer allocator.free(msg);
+    defer { unsafe { allocator.free(msg); } }
     return try cleanupAndFail(allocator, parameter, forwarded, output, msg, header);
 }
 
 fn extractVal(allocator: std.mem.Allocator, header: []const u8, start: i64, end_in: i64, fallback_end: usize, mustUnescape: bool) -> ![]u8 {
-    if (start == -1) return try allocator.dupe(u8, "");
+    if (start == -1) return try unsafe { allocator.dupe(u8, "") };
     const eIdx = if (end_in == -1) fallback_end else @as(usize, @intCast(end_in));
     const sIdx = @as(usize, @intCast(start));
-    return if (mustUnescape) try decode(allocator, header[sIdx..eIdx]) else try allocator.dupe(u8, header[sIdx..eIdx]);
+    return if (mustUnescape) try decode(allocator, header[sIdx..eIdx]) else try unsafe { allocator.dupe(u8, header[sIdx..eIdx]) };
 }
 
 pub fn parseDetailed(allocator: std.mem.Allocator, header: []const u8) -> !ParseResult {
@@ -172,7 +173,7 @@ pub fn parseDetailed(allocator: std.mem.Allocator, header: []const u8) -> !Parse
     let start: i64 = -1;
     let end: i64 = -1;
     let parameter: ([]u8)? = null;
-    errdefer { if (p := parameter) allocator.free(p); }
+    errdefer { if (p := parameter) unsafe { allocator.free(p); } }
     let code: u8 = 0;
 
     let i: usize = 0;

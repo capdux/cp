@@ -1,5 +1,7 @@
 // clipboard_win::raw_ext — Extended raw clipboard operations, priority lookup, snapshots & diffing
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { FormatSlot } from "./formats.cp";
 import { RawClipboard } from "./raw.cp";
 import { CF_LOCALE, CF_OEMTEXT, CF_TEXT, CF_UNICODETEXT, ClipboardError, ClipboardOptions } from "./types.cp";
@@ -44,8 +46,8 @@ pub fn getLocaleId(clip: *const RawClipboard): !u32 {
 
 /// Store ANSI text (`CF_TEXT`) with NUL terminator.
 pub fn setAnsiText(allocator: std.mem.Allocator, clip: *RawClipboard, text: []const u8, opts: ClipboardOptions): !void {
-    let buf = try allocator.alloc(u8, text.len + 1);
-    defer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(u8, text.len + 1) };
+    defer { unsafe { allocator.free(buf); } }
     @memcpy(buf[0..text.len], text);
     buf[text.len] = 0;
     try clip.setBytes(allocator, CF_TEXT, buf, opts);
@@ -53,8 +55,8 @@ pub fn setAnsiText(allocator: std.mem.Allocator, clip: *RawClipboard, text: []co
 
 /// Store OEM text (`CF_OEMTEXT`) with NUL terminator.
 pub fn setOemText(allocator: std.mem.Allocator, clip: *RawClipboard, text: []const u8, opts: ClipboardOptions): !void {
-    let buf = try allocator.alloc(u8, text.len + 1);
-    defer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(u8, text.len + 1) };
+    defer { unsafe { allocator.free(buf); } }
     @memcpy(buf[0..text.len], text);
     buf[text.len] = 0;
     try clip.setBytes(allocator, CF_OEMTEXT, buf, opts);
@@ -63,22 +65,22 @@ pub fn setOemText(allocator: std.mem.Allocator, clip: *RawClipboard, text: []con
 /// Retrieve ANSI text (`CF_TEXT`) stripping any trailing NUL byte.
 pub fn getAnsiText(allocator: std.mem.Allocator, clip: *const RawClipboard): ![]u8 {
     const raw = try clip.getBytes(allocator, CF_TEXT);
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     let end = raw.len;
     if (nul := std.mem.indexOfScalar(u8, raw, 0)) end = nul;
-    return try allocator.dupe(u8, raw[0..end]);
+    return try unsafe { allocator.dupe(u8, raw[0..end]) };
 }
 
 /// Enumerate human-readable names of all formats currently stored on the clipboard.
 pub fn enumFormatNames(allocator: std.mem.Allocator, clip: *const RawClipboard): ![][]u8 {
     let names: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (n of names.items) allocator.free(n);
+        for (n of names.items) unsafe { allocator.free(n); }
         names.deinit(allocator);
     }
     for (slot of clip.slots.items) {
         if (nm := clip.formatName(slot.format_id)) {
-            try names.append(allocator, try allocator.dupe(u8, nm));
+            try names.append(allocator, try unsafe { allocator.dupe(u8, nm) });
         } else {
             try names.append(allocator, try std.fmt.allocPrint(allocator, "FORMAT_0x{x:0>4}", .{slot.format_id}));
         }
@@ -93,16 +95,16 @@ pub struct ClipboardSnapshot {
 
     pub static fn capture(allocator: std.mem.Allocator, clip: *const RawClipboard): !ClipboardSnapshot {
         if (!clip.is_open) return ClipboardError.NotOpen;
-        let cloned: std.ArrayList(FormatSlot) = .empty;
+        let cloned = ManagedVec<FormatSlot>.init(allocator);
         errdefer {
             let i: usize = 0;
             while (i < cloned.items.len) : (i += 1) cloned.items[i].deinit(allocator);
-            cloned.deinit(allocator);
+            cloned.deinit();
         }
         for (slot of clip.slots.items) {
-            try cloned.append(allocator, .{
+            try cloned.push(.{
                 .format_id = slot.format_id,
-                .data = try allocator.dupe(u8, slot.data),
+                .data = try unsafe { allocator.dupe(u8, slot.data) },
             });
         }
         return .{

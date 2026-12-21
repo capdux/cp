@@ -101,7 +101,7 @@ pub struct HttpError {
         kind: ErrorKind,
         msg: []const u8,
     ): HttpError {
-        const dup = allocator.dupe(u8, msg) catch {
+        const dup = unsafe { allocator.dupe(u8, msg) } catch {
             return HttpError.oom();
         };
         return HttpError {

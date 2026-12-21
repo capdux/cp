@@ -1,5 +1,7 @@
 // POSIX / SCHILY.xattr.* and LIBARCHIVE.xattr.* extended attribute extraction and encoding.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { paxExtensions, appendPaxRecord } from "./pax.cp";
 
 pub const SCHILY_XATTR_PREFIX: []const u8 = "SCHILY.xattr.";
@@ -25,8 +27,8 @@ pub const XattrList = struct {
 
     pub fn deinit(*_) {
         for (e in _.items.items) {
-            _.allocator.free(e.name);
-            _.allocator.free(e.value);
+            unsafe { _.allocator.free(e.name); }
+            unsafe { _.allocator.free(e.value); }
         }
         _.items.deinit(_.allocator);
     }
@@ -45,16 +47,16 @@ pub const XattrList = struct {
     pub fn set(*_, name: []const u8, value: []const u8): !void {
         for (i in 0.._.items.items.len) {
             if (std.mem.eql(u8, _.items.items[i].name, name)) {
-                const new_val = _.allocator.dupe(u8, value)?;
-                _.allocator.free(_.items.items[i].value);
+                const new_val = unsafe { _.allocator.dupe(u8, value) }?;
+                unsafe { _.allocator.free(_.items.items[i].value); }
                 _.items.items[i].value = new_val;
                 return;
             }
         }
-        const n = _.allocator.dupe(u8, name)?;
-        errdefer _.allocator.free(n);
-        const v = _.allocator.dupe(u8, value)?;
-        errdefer _.allocator.free(v);
+        const n = unsafe { _.allocator.dupe(u8, name) }?;
+        errdefer { unsafe { _.allocator.free(n); } }
+        const v = unsafe { _.allocator.dupe(u8, value) }?;
+        errdefer { unsafe { _.allocator.free(v); } }
         _.items.append(_.allocator, XattrEntry { name: n, value: v })?;
     }
 
@@ -76,7 +78,7 @@ pub const XattrList = struct {
                 const enc_name = k[LIBARCHIVE_XATTR_PREFIX.len..];
                 if (enc_name.len > 0) {
                     const dec_name = percentDecode(allocator, enc_name)?;
-                    defer allocator.free(dec_name);
+                    defer { unsafe { allocator.free(dec_name); } }
                     list.set(dec_name, v)?;
                 }
             }
@@ -91,10 +93,9 @@ pub const XattrList = struct {
         errdefer out.deinit(allocator);
 
         for (e in _.items.items) {
-            let key_buf = std.ArrayListUnmanaged(u8).empty;
-            defer key_buf.deinit(allocator);
-            key_buf.appendSlice(allocator, SCHILY_XATTR_PREFIX)?;
-            key_buf.appendSlice(allocator, e.name)?;
+            let key_buf = OwnedBytes.init(allocator);
+            key_buf.appendSlice(SCHILY_XATTR_PREFIX)?;
+            key_buf.appendSlice(e.name)?;
             appendPaxRecord(allocator, &out, key_buf.items, e.value)?;
         }
 
@@ -111,22 +112,21 @@ fn hexVal(ch: u8): u8? {
 
 /// Decodes `%XX` percent-encoded attribute names used in `LIBARCHIVE.xattr.*` keys.
 pub fn percentDecode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' and i + 2 < input.len) {
             if (hi := hexVal(input[i + 1])) {
                 if (lo := hexVal(input[i + 2])) {
-                    out.append(allocator, (hi << 4) | lo)?;
+                    out.appendByte((hi << 4) | lo)?;
                     i += 3;
                     continue;
                 }
             }
         }
-        out.append(allocator, input[i])?;
+        out.appendByte(input[i])?;
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

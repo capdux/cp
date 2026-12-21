@@ -62,7 +62,7 @@ pub struct CAA {
         }
         const t = dupeBytes(alloc, tag)?;
         const v = dupeBytes(alloc, value) catch {
-            alloc.free(t);
+            unsafe { alloc.free(t); }
             return error.OutOfMemory;
         };
         return CAA {
@@ -87,8 +87,8 @@ pub struct CAA {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            if (_.tag.len > 0) { alloc.free(_.tag); }
-            if (_.value.len > 0) { alloc.free(_.value); }
+            if (_.tag.len > 0) { unsafe { alloc.free(_.tag); } }
+            if (_.value.len > 0) { unsafe { alloc.free(_.value); } }
         }
         _.tag = "";
         _.value = "";
@@ -270,12 +270,12 @@ pub struct NAPTR {
         }
         const f = dupeBytes(alloc, flags)?;
         const s = dupeBytes(alloc, services) catch {
-            alloc.free(f);
+            unsafe { alloc.free(f); }
             return error.OutOfMemory;
         };
         const r = dupeBytes(alloc, regexp) catch {
-            alloc.free(f);
-            alloc.free(s);
+            unsafe { alloc.free(f); }
+            unsafe { alloc.free(s); }
             return error.OutOfMemory;
         };
         return NAPTR {
@@ -291,9 +291,9 @@ pub struct NAPTR {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            if (_.flags.len > 0) { alloc.free(_.flags); }
-            if (_.services.len > 0) { alloc.free(_.services); }
-            if (_.regexp.len > 0) { alloc.free(_.regexp); }
+            if (_.flags.len > 0) { unsafe { alloc.free(_.flags); } }
+            if (_.services.len > 0) { unsafe { alloc.free(_.services); } }
+            if (_.regexp.len > 0) { unsafe { alloc.free(_.regexp); } }
         }
         _.flags = "";
         _.services = "";
@@ -456,7 +456,7 @@ pub struct SSHFP {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.fingerprint.len > 0) {
-            alloc.free(_.fingerprint);
+            unsafe { alloc.free(_.fingerprint); }
         }
         _.fingerprint = "";
         _.owned = false;
@@ -633,7 +633,7 @@ pub struct TLSA {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.cert_data.len > 0) {
-            alloc.free(_.cert_data);
+            unsafe { alloc.free(_.cert_data); }
         }
         _.cert_data = "";
         _.owned = false;
@@ -867,7 +867,7 @@ pub struct EdnsOption {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
         _.data = "";
         _.owned = false;
@@ -1201,7 +1201,7 @@ pub struct SvcParam {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
         }
         _.value = "";
         _.owned = false;
@@ -1521,7 +1521,7 @@ pub struct UnknownRData {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.rdata.len > 0) {
-            alloc.free(_.rdata);
+            unsafe { alloc.free(_.rdata); }
         }
         _.rdata = "";
         _.owned = false;
@@ -1694,7 +1694,7 @@ pub struct ExtendedDnsError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.extra_text.len > 0) {
-            alloc.free(_.extra_text);
+            unsafe { alloc.free(_.extra_text); }
         }
         _.extra_text = "";
         _.owned = false;

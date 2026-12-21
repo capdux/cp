@@ -225,7 +225,7 @@ pub struct Error {
 
     /// Allocates and returns the Display representation of this `Error`.
     pub fn formatDisplay(alloc: std.mem.Allocator): ![]u8 {
-        return try alloc.dupe(u8, _.imp.failure().display());
+        return try unsafe { alloc.dupe(u8, _.imp.failure().display()) };
     }
 
     /// Allocates and returns the Debug representation of this `Error`

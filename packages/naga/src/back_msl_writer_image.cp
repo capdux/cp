@@ -3,6 +3,8 @@
 // Ported from `naga-31.0.1/src/back/msl/{hoist.rs,mesh_shader.rs,writer.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Handle, Range, Arena, HandleSet } from "./arena.cp";
 import {
     Type, TypeInner, Scalar, ScalarKind, VectorSize, AddressSpace, StorageAccess,
@@ -66,14 +68,14 @@ pub const ResultAssignCallbackType = WriteResultAssignFn;
 /// Formats and appends a string to `writer.out` without trailing newline.
 fn writeFmt(writer: *MslWriterCore, allocator: std.mem.Allocator, comptime fmt: string, args: anytype): void! {
     const s = try std.fmt.allocPrint(allocator, fmt, args);
-    defer allocator.free(s);
+    defer { unsafe { allocator.free(s); } }
     try writer.writeStr(allocator, s);
 }
 
 /// Formats and appends a line (with trailing `\n`) to `writer.out`.
 fn writeFmtLine(writer: *MslWriterCore, allocator: std.mem.Allocator, comptime fmt: string, args: anytype): void! {
     const s = try std.fmt.allocPrint(allocator, fmt, args);
-    defer allocator.free(s);
+    defer { unsafe { allocator.free(s); } }
     try writer.writeLine(allocator, s);
 }
 
@@ -557,7 +559,7 @@ pub fn hoistContinuingDependencies(
 
     for (handle of hoisted.items()) {
         const baked_name = try allocBakedExpressionName(writer, allocator, handle, context);
-        errdefer allocator.free(baked_name);
+        errdefer { unsafe { allocator.free(baked_name); } }
 
         try writer.writeLevel(allocator, level);
         try put_baked_type(writer, allocator, handle, context);
@@ -580,14 +582,14 @@ pub struct MeshOutputInfo {
     out_primitive_member_names: std.ArrayListUnmanaged(([]u8)?) = std.ArrayListUnmanaged(([]u8)?).empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.out_vertex_ty_name);
-        allocator.free(_.out_primitive_ty_name);
+        unsafe { allocator.free(_.out_vertex_ty_name); }
+        unsafe { allocator.free(_.out_primitive_ty_name); }
         for (opt of _.out_vertex_member_names.items) {
-            if (s := opt) allocator.free(s);
+            if (s := opt) unsafe { allocator.free(s); }
         }
         _.out_vertex_member_names.deinit(allocator);
         for (opt of _.out_primitive_member_names.items) {
-            if (s := opt) allocator.free(s);
+            if (s := opt) unsafe { allocator.free(s); }
         }
         _.out_primitive_member_names.deinit(allocator);
     }
@@ -644,31 +646,31 @@ pub fn writeMeshOutputStruct(
     fun_name: string, module: *const Module, allow_and_force_point_size: bool, options: *const Options,
 ): MeshOutputInfo! {
     const vert_raw = try std.fmt.allocPrint(allocator, "{s}VertexOutput", [fun_name]);
-    defer allocator.free(vert_raw);
+    defer { unsafe { allocator.free(vert_raw); } }
     const prim_raw = try std.fmt.allocPrint(allocator, "{s}PrimitiveOutput", [fun_name]);
-    defer allocator.free(prim_raw);
+    defer { unsafe { allocator.free(prim_raw); } }
 
     const vertex_out_name = try writer.namer.call(allocator, vert_raw);
-    errdefer allocator.free(vertex_out_name);
+    errdefer { unsafe { allocator.free(vertex_out_name); } }
     const primitive_out_name = try writer.namer.call(allocator, prim_raw);
-    errdefer allocator.free(primitive_out_name);
+    errdefer { unsafe { allocator.free(primitive_out_name); } }
 
     let vertex_member_names = std.ArrayListUnmanaged(([]u8)?).empty;
     errdefer {
-        for (opt of vertex_member_names.items) { if (s := opt) allocator.free(s); }
+        for (opt of vertex_member_names.items) { if (s := opt) unsafe { allocator.free(s); } }
         vertex_member_names.deinit(allocator);
     }
 
     let primitive_member_names = std.ArrayListUnmanaged(([]u8)?).empty;
     errdefer {
-        for (opt of primitive_member_names.items) { if (s := opt) allocator.free(s); }
+        for (opt of primitive_member_names.items) { if (s := opt) unsafe { allocator.free(s); } }
         primitive_member_names.deinit(allocator);
     }
 
-    let existing_names = std.ArrayListUnmanaged([]u8).empty;
+    let existing_names = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (s of existing_names.items) allocator.free(s);
-        existing_names.deinit(allocator);
+        for (s of existing_names.items) unsafe { allocator.free(s); }
+        existing_names.deinit();
     }
 
     // Pass 0 emits vertex output struct; pass 1 emits primitive output struct.
@@ -712,10 +714,10 @@ pub fn writeMeshOutputStruct(
                     member_name = try writer.namer.call(allocator, orig_name);
                 } else {
                     const reserved = try writer.namer.call(allocator, orig_name);
-                    allocator.free(reserved);
-                    member_name = try allocator.dupe(u8, orig_name);
+                    unsafe { allocator.free(reserved); }
+                    member_name = try unsafe { allocator.dupe(u8, orig_name) };
                 }
-                errdefer allocator.free(member_name);
+                errdefer { unsafe { allocator.free(member_name); } }
 
                 let array_len: u32? = null;
                 switch (module.types.get(member.ty).inner) {
@@ -734,7 +736,7 @@ pub fn writeMeshOutputStruct(
                 try resolved.writeFmt(allocator, &writer.out);
                 try writer.writeLine(allocator, ";");
 
-                try existing_names.append(allocator, try allocator.dupe(u8, member_name));
+                try existing_names.push(try unsafe { allocator.dupe(u8, member_name) });
                 member_names.items[member_names.items.len - 1] = member_name;
             }
             idx += 1;
@@ -828,11 +830,11 @@ pub struct MeshEntrySetupResult {
     local_invocation_index: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.mesh_out_name) allocator.free(s);
-        if (s := _.mesh_variable_name) allocator.free(s);
-        if (s := _.task_grid_name) allocator.free(s);
-        if (s := _.task_result_name) allocator.free(s);
-        allocator.free(_.local_invocation_index);
+        if (s := _.mesh_out_name) unsafe { allocator.free(s); }
+        if (s := _.mesh_variable_name) unsafe { allocator.free(s); }
+        if (s := _.task_grid_name) unsafe { allocator.free(s); }
+        if (s := _.task_result_name) unsafe { allocator.free(s); }
+        unsafe { allocator.free(_.local_invocation_index); }
     }
 }
 
@@ -851,13 +853,13 @@ pub fn writeMeshEntryPointSetup(
     try writeFmtLine(writer, allocator, "{s} void {s}(", [em_str, ctx.outer_name]);
 
     let mesh_out_name: ([]u8)? = null;
-    errdefer if (s := mesh_out_name) allocator.free(s);
+    errdefer if (s := mesh_out_name) unsafe { allocator.free(s); }
     let mesh_variable_name: ([]u8)? = null;
-    errdefer if (s := mesh_variable_name) allocator.free(s);
+    errdefer if (s := mesh_variable_name) unsafe { allocator.free(s); }
     let task_grid_name: ([]u8)? = null;
-    errdefer if (s := task_grid_name) allocator.free(s);
+    errdefer if (s := task_grid_name) unsafe { allocator.free(s); }
     let task_result_name: ([]u8)? = null;
-    errdefer if (s := task_result_name) allocator.free(s);
+    errdefer if (s := task_result_name) unsafe { allocator.free(s); }
 
     if (mesh_info := ctx.ep.mesh_info) {
         const mesh_out = ctx.out_mesh_info ?? return error.GenericValidation;
@@ -871,7 +873,7 @@ pub fn writeMeshEntryPointSetup(
             [MSL_NAMESPACE, mesh_out.out_vertex_ty_name, mesh_out.out_primitive_ty_name,
              mesh_info.max_vertices, mesh_info.max_primitives, topology_name, m_name],
         );
-        mesh_variable_name = try allocator.dupe(u8, writer.getName(.GlobalVariable(mesh_info.output_variable)));
+        mesh_variable_name = try unsafe { allocator.dupe(u8, writer.getName(.GlobalVariable(mesh_info.output_variable))) };
     } else if (ctx.ep.stage == .Task) {
         const g_name = try writer.namer.call(allocator, "nagaMeshGrid");
         task_grid_name = g_name;
@@ -879,10 +881,10 @@ pub fn writeMeshEntryPointSetup(
     }
 
     const local_inv_idx: []u8 = if (key := ctx.local_invocation_index)
-        try allocator.dupe(u8, writer.getName(key))
+        try unsafe { allocator.dupe(u8, writer.getName(key)) }
     else
-        try allocator.dupe(u8, "__local_invocation_index");
-    errdefer allocator.free(local_inv_idx);
+        try unsafe { allocator.dupe(u8, "__local_invocation_index") };
+    errdefer { unsafe { allocator.free(local_inv_idx); } }
 
     for (arg of ctx.args) {
         try writeFmt(writer, allocator, ", {s} {s}{s}", [arg.ty_name, arg.name, arg.binding]);
@@ -962,23 +964,23 @@ pub fn writeSetMeshOutputs(
     const out_ty = ctx.module.global_variables.get(mesh_info.output_variable).ty;
 
     const vert_count_field = try formatMeshOutputMember(writer, allocator, ctx.module, out_ty, mesh_variable_name, .VertexCount);
-    defer allocator.free(vert_count_field);
+    defer { unsafe { allocator.free(vert_count_field); } }
     const prim_count_field = try formatMeshOutputMember(writer, allocator, ctx.module, out_ty, mesh_variable_name, .PrimitiveCount);
-    defer allocator.free(prim_count_field);
+    defer { unsafe { allocator.free(prim_count_field); } }
 
     const vert_count = try std.fmt.allocPrint(allocator, "{s}::min({s}, {d}u)", [MSL_NAMESPACE, vert_count_field, mesh_info.max_vertices]);
-    defer allocator.free(vert_count);
+    defer { unsafe { allocator.free(vert_count); } }
     const prim_count = try std.fmt.allocPrint(allocator, "{s}::min({s}, {d}u)", [MSL_NAMESPACE, prim_count_field, mesh_info.max_primitives]);
-    defer allocator.free(prim_count);
+    defer { unsafe { allocator.free(prim_count); } }
 
     const workgroup_size: u32 = ctx.ep.workgroup_size[0] * ctx.ep.workgroup_size[1] * ctx.ep.workgroup_size[2];
 
     // Vertex output copy loop
     {
         const vert_index = try writer.namer.call(allocator, "vertexIndex");
-        defer allocator.free(vert_index);
+        defer { unsafe { allocator.free(vert_index); } }
         const in_array = try formatMeshOutputMember(writer, allocator, ctx.module, out_ty, mesh_variable_name, .Vertices);
-        defer allocator.free(in_array);
+        defer { unsafe { allocator.free(in_array); } }
 
         try writeFmtLine(
             writer, allocator,
@@ -987,7 +989,7 @@ pub fn writeSetMeshOutputs(
         );
 
         const out_vert = try writer.namer.call(allocator, "vertex");
-        defer allocator.free(out_vert);
+        defer { unsafe { allocator.free(out_vert); } }
         try writeFmtLine(writer, allocator, "{s}{s}{s} {s};", [INDENT, INDENT, mesh_out.out_vertex_ty_name, out_vert]);
 
         let m_idx: usize = 0;
@@ -1009,9 +1011,9 @@ pub fn writeSetMeshOutputs(
     // Primitive output copy loop
     {
         const prim_index = try writer.namer.call(allocator, "primitiveIndex");
-        defer allocator.free(prim_index);
+        defer { unsafe { allocator.free(prim_index); } }
         const in_array = try formatMeshOutputMember(writer, allocator, ctx.module, out_ty, mesh_variable_name, .Primitives);
-        defer allocator.free(in_array);
+        defer { unsafe { allocator.free(in_array); } }
 
         try writeFmtLine(
             writer, allocator,
@@ -1020,7 +1022,7 @@ pub fn writeSetMeshOutputs(
         );
 
         const out_prim = try writer.namer.call(allocator, "primitive");
-        defer allocator.free(out_prim);
+        defer { unsafe { allocator.free(out_prim); } }
         try writeFmtLine(writer, allocator, "{s}{s}{s} {s};", [INDENT, INDENT, mesh_out.out_primitive_ty_name, out_prim]);
 
         const num_indices = meshTopologyIndexCount(mesh_info.topology);
@@ -2069,7 +2071,7 @@ pub fn putSubgroupBallotFindBit(
     defer {
         let k: usize = 0;
         while (k < allocated_count) {
-            allocator.free(words[k]);
+            unsafe { allocator.free(words[k]); }
             k += 1;
         }
     }

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/mod.cp — High-level ELF32/ELF64 binary parser
 
 import { GoblinError } from "../error.cp";
@@ -71,8 +72,7 @@ pub struct Elf {
         const permissive = opts.isPermissive();
 
         // Parse program headers
-        let program_headers = std.ArrayListUnmanaged(ProgramHeader).empty;
-        errdefer program_headers.deinit(allocator);
+        let program_headers = ManagedVec<ProgramHeader>.init(allocator);
         if (header.e_phoff > 0 and header.e_phnum > 0) {
             program_headers = ProgramHeader.parse(
                 allocator,
@@ -87,8 +87,7 @@ pub struct Elf {
         }
 
         // Parse section headers
-        let section_headers = std.ArrayListUnmanaged(SectionHeader).empty;
-        errdefer section_headers.deinit(allocator);
+        let section_headers = ManagedVec<SectionHeader>.init(allocator);
         if (header.e_shoff > 0) {
             let shnum: usize = @as(usize, header.e_shnum);
             if (shnum == 0) {
@@ -172,14 +171,10 @@ pub struct Elf {
         let dynrelas = RelocSection.empty(ctx);
         let dynrels = RelocSection.empty(ctx);
         let pltrelocs = RelocSection.empty(ctx);
-        let relr_addrs = std.ArrayListUnmanaged(u64).empty;
-        errdefer relr_addrs.deinit(allocator);
-        let libraries = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer libraries.deinit(allocator);
-        let rpaths = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer rpaths.deinit(allocator);
-        let runpaths = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer runpaths.deinit(allocator);
+        let relr_addrs = ManagedVec<u64>.init(allocator);
+        let libraries = ManagedVec<[]const u8>.init(allocator);
+        let rpaths = ManagedVec<[]const u8>.init(allocator);
+        let runpaths = ManagedVec<[]const u8>.init(allocator);
         let soname: ([]const u8)? = null;
 
         if (dyn_val := dynamic) {
@@ -213,8 +208,7 @@ pub struct Elf {
         let syms = Symtab.empty(ctx);
         let strtab = Strtab.empty();
         errdefer strtab.deinit();
-        let shdr_relocs = std.ArrayListUnmanaged(ShdrRelocEntry).empty;
-        errdefer shdr_relocs.deinit(allocator);
+        let shdr_relocs = ManagedVec<ShdrRelocEntry>.init(allocator);
         let versym: VersymSection? = null;
         let verdef: VerdefSection? = null;
         let verneed: VerneedSection? = null;
@@ -246,7 +240,7 @@ pub struct Elf {
             } else if (sh.sh_type == SHT_RELA or sh.sh_type == SHT_REL) {
                 const is_rela = sh.sh_type == SHT_RELA;
                 const relsec = RelocSection.parse(bytes, @intCast(sh.sh_offset), @intCast(sh.sh_size), is_rela, ctx) catch RelocSection.empty(ctx);
-                shdr_relocs.append(allocator, ShdrRelocEntry{ shdr_index: si, relocs: relsec }) catch return GoblinError.OutOfMemory;
+                shdr_relocs.push(ShdrRelocEntry{ shdr_index: si, relocs: relsec }) catch return GoblinError.OutOfMemory;
             } else if (sh.sh_type == SHT_GNU_VERSYM) {
                 versym = VersymSection.parse(bytes, @intCast(sh.sh_offset), @intCast(sh.sh_size), ctx) catch null;
             } else if (sh.sh_type == SHT_GNU_VERDEF) {

@@ -1,6 +1,8 @@
 // Cytoscape Advanced Shortest Path Algorithms:
 // Bidirectional Dijkstra, Yen's K-Shortest Loopless Paths, Johnson's All-Pairs Shortest Paths, and Graph Girth (Shortest Cycle)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { IndexedMinHeap } from "./heap.cp";
@@ -43,18 +45,18 @@ pub fn bidirectionalDijkstra(
         return res;
     }
 
-    let distF = try allocator.alloc(f64, n);
-    defer allocator.free(distF);
-    let distB = try allocator.alloc(f64, n);
-    defer allocator.free(distB);
-    let prevF = try allocator.alloc(usize, n);
-    defer allocator.free(prevF);
-    let prevB = try allocator.alloc(usize, n);
-    defer allocator.free(prevB);
-    let settledF = try allocator.alloc(bool, n);
-    defer allocator.free(settledF);
-    let settledB = try allocator.alloc(bool, n);
-    defer allocator.free(settledB);
+    let distF = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(distF); } }
+    let distB = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(distB); } }
+    let prevF = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(prevF); } }
+    let prevB = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(prevB); } }
+    let settledF = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(settledF); } }
+    let settledB = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(settledB); } }
 
     @memset(distF, std.math.inf(f64));
     @memset(distB, std.math.inf(f64));
@@ -137,12 +139,11 @@ pub fn bidirectionalDijkstra(
         res.distance = bestDist;
         res.meetingNode = meet;
 
-        let leftRev = std.ArrayListUnmanaged(usize).empty;
-        defer leftRev.deinit(allocator);
+        let leftRev = ManagedVec<usize>.init(allocator);
         let cur = meet;
         let guard: usize = 0;
         while (cur != NO_ELEM && guard <= n) {
-            try leftRev.append(allocator, cur);
+            try leftRev.push(cur);
             if (cur == srcIdx) break;
             cur = prevF[cur];
             guard += 1;
@@ -211,10 +212,10 @@ fn dijkstraWithExclusions(
     blockedEdges: []const bool,
 ): !WeightedPath? {
     const n = store.elements.items.len;
-    let distArr = try allocator.alloc(f64, n);
-    defer allocator.free(distArr);
-    let prev = try allocator.alloc(usize, n);
-    defer allocator.free(prev);
+    let distArr = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(distArr); } }
+    let prev = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(prev); } }
     @memset(distArr, std.math.inf(f64));
     @memset(prev, NO_ELEM);
 
@@ -249,12 +250,11 @@ fn dijkstraWithExclusions(
 
     if (std.math.isInf(distArr[tgtIdx])) return null;
 
-    let rev = std.ArrayListUnmanaged(usize).empty;
-    defer rev.deinit(allocator);
+    let rev = ManagedVec<usize>.init(allocator);
     let cur = tgtIdx;
     let guard: usize = 0;
     while (cur != NO_ELEM && guard <= n) {
-        try rev.append(allocator, cur);
+        try rev.push(cur);
         if (cur == srcIdx) break;
         cur = prev[cur];
         guard += 1;
@@ -299,10 +299,10 @@ pub fn yenKShortestPaths(
     errdefer res.deinit(allocator);
     if (k == 0 || srcIdx >= n || tgtIdx >= n) return res;
 
-    let blockedNodes = try allocator.alloc(bool, n);
-    defer allocator.free(blockedNodes);
-    let blockedEdges = try allocator.alloc(bool, n);
-    defer allocator.free(blockedEdges);
+    let blockedNodes = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(blockedNodes); } }
+    let blockedEdges = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(blockedEdges); } }
     @memset(blockedNodes, false);
     @memset(blockedEdges, false);
 
@@ -310,14 +310,14 @@ pub fn yenKShortestPaths(
     const first = firstOpt orelse return res;
     try res.paths.append(allocator, first);
 
-    let candidates = std.ArrayListUnmanaged(WeightedPath).empty;
+    let candidates = ManagedVec<WeightedPath>.init(allocator);
     defer {
         let ci: usize = 0;
         while (ci < candidates.items.len) {
             candidates.items[ci].deinit(allocator);
             ci += 1;
         }
-        candidates.deinit(allocator);
+        candidates.deinit();
     }
 
     let pathNum: usize = 1;
@@ -402,7 +402,7 @@ pub fn yenKShortestPaths(
                     }
                 }
                 if (!dup) {
-                    try candidates.append(allocator, totalPath);
+                    try candidates.push(totalPath);
                 } else {
                     totalPath.deinit(allocator);
                 }
@@ -435,12 +435,11 @@ pub fn graphGirth(allocator: std.mem.Allocator, store: *const GraphStore, scope:
     const n = store.elements.items.len;
     let best: usize = std.math.maxInt(usize);
 
-    let distArr = try allocator.alloc(usize, n);
-    defer allocator.free(distArr);
-    let parent = try allocator.alloc(usize, n);
-    defer allocator.free(parent);
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let distArr = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(distArr); } }
+    let parent = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(parent); } }
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (start of scope.ids.items) {
         if (start >= n || store.elements.items[start].removed || !store.elements.items[start].isNode()) continue;
@@ -449,7 +448,7 @@ pub fn graphGirth(allocator: std.mem.Allocator, store: *const GraphStore, scope:
         queue.clearRetainingCapacity();
 
         distArr[start] = 0;
-        try queue.append(allocator, start);
+        try queue.push(start);
 
         let head: usize = 0;
         while (head < queue.items.len) {
@@ -467,7 +466,7 @@ pub fn graphGirth(allocator: std.mem.Allocator, store: *const GraphStore, scope:
                 if (distArr[v] == NO_ELEM) {
                     distArr[v] = distArr[u] + 1;
                     parent[v] = u;
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 } else if (parent[u] != v && parent[v] != u) {
                     const cycLen = distArr[u] + distArr[v] + 1;
                     if (cycLen < best) best = cycLen;

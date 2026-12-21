@@ -246,8 +246,8 @@ pub struct SkimMatcher {
         if (p_idx < m) return null;
 
         // Precompute positional bonuses for each character in choice
-        let bonuses = try alloc.alloc(i64, n);
-        defer alloc.free(bonuses);
+        let bonuses = try unsafe { alloc.alloc(i64, n) };
+        defer { unsafe { alloc.free(bonuses); } }
         let prev_cls: CharClass = .white;
         let bi: usize = 0;
         while (bi < n) : (bi += 1) {
@@ -277,12 +277,12 @@ pub struct SkimMatcher {
 
         // match_score[i * n + j]: best score when pat[i] matches choice[j]
         // best_score[i * n + j]: best score for pat[0..=i] within choice[0..=j]
-        let match_score = try alloc.alloc(i64, m * n);
-        defer alloc.free(match_score);
-        let best_score = try alloc.alloc(i64, m * n);
-        defer alloc.free(best_score);
-        let prev_col = try alloc.alloc(usize, m * n);
-        defer alloc.free(prev_col);
+        let match_score = try unsafe { alloc.alloc(i64, m * n) };
+        defer { unsafe { alloc.free(match_score); } }
+        let best_score = try unsafe { alloc.alloc(i64, m * n) };
+        defer { unsafe { alloc.free(best_score); } }
+        let prev_col = try unsafe { alloc.alloc(usize, m * n) };
+        defer { unsafe { alloc.free(prev_col); } }
 
         let k: usize = 0;
         while (k < m * n) : (k += 1) {

@@ -1,5 +1,7 @@
 // Source: npm/are-we-there-yet@4.0.2 (https://github.com/npm/are-we-there-yet, ISC) | Upstream LOC: 205 -> CP LOC: 238 (116.1%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 pub error TrackerError { CircularTrackerGroup }
 pub type ChangeFn = *const fn (ctx: (*anyopaque)?, name: []const u8, completed: f64, tracker_id: usize) -> void;
 pub struct Listener { cb: ChangeFn, ctx: (*anyopaque)? }
@@ -139,9 +141,9 @@ pub struct TrackerGroup {
             e.unit.unitRemoveListener(bubbleChange, _);
             if (e.owned) {
                 match (e.unit) {
-                    .tracker => |t| { t.deinit(); _.alloc.destroy(t); },
-                    .stream => |s| { s.deinit(); _.alloc.destroy(s); },
-                    .group => |g| { g.deinit(); _.alloc.destroy(g); },
+                    .tracker => |t| { t.deinit(); unsafe { _.alloc.destroy(t); } },
+                    .stream => |s| { s.deinit(); unsafe { _.alloc.destroy(s); } },
+                    .group => |g| { g.deinit(); unsafe { _.alloc.destroy(g); } },
                 }
             }
         }
@@ -153,12 +155,11 @@ pub struct TrackerGroup {
     }
     pub fn removeListener(*_, cb: ChangeFn, ctx: (*anyopaque)?) { removeListenerFrom(&_.listeners, cb, ctx); }
     pub fn nameInTree(alloc: std.mem.Allocator) -> ![]u8 {
-        let names: std.ArrayList([]const u8) = .empty;
-        defer names.deinit(alloc);
-        try names.append(alloc, _.name);
+        let names = ManagedVec<[]const u8>.init(alloc);
+        try names.push(_.name);
         let cur: (*TrackerGroup)? = _.parentGroup;
         while (g := cur) {
-            try names.append(alloc, g.name);
+            try names.push(g.name);
             cur = g.parentGroup;
         }
         std.mem.reverse([]const u8, names.items);
@@ -194,19 +195,19 @@ pub struct TrackerGroup {
         return sum;
     }
     pub fn newGroup(*_, name: []const u8, weight: f64?) -> !*TrackerGroup {
-        let g = try _.alloc.create(TrackerGroup);
+        let g = try unsafe { _.alloc.create(TrackerGroup) };
         g.* = TrackerGroup.init(_.alloc, name);
         * = try _.addUnitInternal(TrackerUnit{ group: g }, weight, true);
         return g;
     }
     pub fn newItem(*_, name: []const u8, todo: f64, weight: f64?) -> !*Tracker {
-        let t = try _.alloc.create(Tracker);
+        let t = try unsafe { _.alloc.create(Tracker) };
         t.* = Tracker.init(_.alloc, name, todo);
         * = try _.addUnitInternal(TrackerUnit{ tracker: t }, weight, true);
         return t;
     }
     pub fn newStream(*_, name: []const u8, todo: f64, weight: f64?) -> !*TrackerStream {
-        let s = try _.alloc.create(TrackerStream);
+        let s = try unsafe { _.alloc.create(TrackerStream) };
         s.* = TrackerStream.init(_.alloc, name, todo);
         * = try _.addUnitInternal(TrackerUnit{ stream: s }, weight, true);
         return s;
@@ -226,15 +227,15 @@ pub struct TrackerGroup {
         errdefer out.deinit(alloc);
         try out.appendNTimes(alloc, ' ', depth);
         const header = try std.fmt.allocPrint(alloc, "{s}: {d}\n", .{ if (_.name.len > 0) _.name else "top", _.completed() });
-        defer alloc.free(header);
+        defer { unsafe { alloc.free(header); } }
         try out.appendSlice(alloc, header);
         for (e of _.entries.items) {
             match (e.unit) {
-                .group => |g| { const sub = try g.debug(alloc, depth + 1); defer alloc.free(sub); try out.appendSlice(alloc, sub); },
+                .group => |g| { const sub = try g.debug(alloc, depth + 1); defer unsafe { alloc.free(sub); } try out.appendSlice(alloc, sub); },
                 else => {
                     try out.appendNTimes(alloc, ' ', depth + 1);
                     const line = try std.fmt.allocPrint(alloc, "{s}: {d}\n", .{ e.unit.unitName(), e.unit.unitCompleted() });
-                    defer alloc.free(line);
+                    defer { unsafe { alloc.free(line); } }
                     try out.appendSlice(alloc, line);
                 },
             }

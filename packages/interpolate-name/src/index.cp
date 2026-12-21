@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const InterpolateNameError = error{
     InvalidAttributeArgs,
     NotAFunction,
@@ -56,8 +58,8 @@ pub struct PartitionedAttrs {
     pub fn_body_without_attrs: []const u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.interpolate_attrs.len > 0) allocator.free(_.interpolate_attrs);
-        if (_.other_attrs.len > 0) allocator.free(_.other_attrs);
+        if (_.interpolate_attrs.len > 0) unsafe { allocator.free(_.interpolate_attrs); }
+        if (_.other_attrs.len > 0) unsafe { allocator.free(_.other_attrs); }
     }
 }
 
@@ -134,30 +136,28 @@ pub fn interpolateTest(allocator: std.mem.Allocator, attr: []const u8, item: []c
     defer part.deinit(allocator);
     const name = try fnName(part.fn_body_without_attrs);
 
-    let item_out: std.ArrayListUnmanaged(u8) = .empty;
-    defer item_out.deinit(allocator);
+    let item_out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < part.interpolate_attrs.len) {
-        try item_out.appendSlice(allocator, part.interpolate_attrs[i]);
-        try item_out.append(allocator, '\n');
+        try item_out.appendSlice(part.interpolate_attrs[i]);
+        try item_out.appendByte('\n');
         i += 1;
     }
     if (part.interpolate_attrs.len > 0) {
         let j: usize = 0;
         while (j < part.other_attrs.len) {
-            try item_out.appendSlice(allocator, part.other_attrs[j]);
-            try item_out.append(allocator, '\n');
+            try item_out.appendSlice(part.other_attrs[j]);
+            try item_out.appendByte('\n');
             j += 1;
         }
     }
-    try item_out.appendSlice(allocator, part.fn_body_without_attrs);
+    try item_out.appendSlice(part.fn_body_without_attrs);
 
-    let other_out: std.ArrayListUnmanaged(u8) = .empty;
-    defer other_out.deinit(allocator);
+    let other_out = OwnedBytes.init(allocator);
     i = 0;
     while (i < part.other_attrs.len) {
-        try other_out.appendSlice(allocator, part.other_attrs[i]);
-        try other_out.append(allocator, '\n');
+        try other_out.appendSlice(part.other_attrs[i]);
+        try other_out.appendByte('\n');
         i += 1;
     }
 

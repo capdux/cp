@@ -218,8 +218,8 @@ pub fn decodeDiffCopyPacketAlloc(alloc: std.mem.Allocator, wire: []const u8): !D
                 const stag = sr.readTag() orelse return null;
                 if (stag.field_num == 1 && stag.wire_type == WIRE_LEN) {
                     const p = sr.readBytes() orelse return null;
-                    if (old := pkt.stat_path) alloc.free(old);
-                    pkt.stat_path = try alloc.dupe(u8, p);
+                    if (old := pkt.stat_path) unsafe { alloc.free(old); }
+                    pkt.stat_path = try unsafe { alloc.dupe(u8, p) };
                 } else if (stag.field_num == 2 && stag.wire_type == WIRE_VARINT) {
                     const m = sr.readVarint() orelse return null;
                     pkt.stat_mode = u32(m);
@@ -238,8 +238,8 @@ pub fn decodeDiffCopyPacketAlloc(alloc: std.mem.Allocator, wire: []const u8): !D
             pkt.id = u32(id_val);
         } else if (tag.field_num == 4 && tag.wire_type == WIRE_LEN) {
             const d = r.readBytes() orelse return null;
-            if (pkt.data.len > 0) alloc.free(pkt.data);
-            pkt.data = try alloc.dupe(u8, d);
+            if (pkt.data.len > 0) unsafe { alloc.free(pkt.data); }
+            pkt.data = try unsafe { alloc.dupe(u8, d) };
         } else {
             if (!r.skipField(tag.wire_type)) return null;
         }
@@ -334,7 +334,7 @@ pub fn computeLlbOpDigestAlloc(alloc: std.mem.Allocator, op_bytes: []const u8): 
     let digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(op_bytes, &digest, .{});
     const hex_chars = "0123456789abcdef";
-    let out = try alloc.alloc(u8, 7 + 64);
+    let out = try unsafe { alloc.alloc(u8, 7 + 64) };
     @memcpy(out[0..7], "sha256:");
     let i: usize = 0;
     while (i < 32) {

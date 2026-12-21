@@ -2,6 +2,8 @@
 // Panic hook that formats panic messages and stack traces for console/stderr with atomic `setOnce`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 
 /// Structured panic metadata passed to the panic hook.
@@ -65,43 +67,42 @@ pub fn resetForTest() {
 /// Format a `PanicInfo` into a complete diagnostic string including location and stack section.
 /// Appends trailing double newline (`\n\n`) matching Safari devtools workaround in upstream.
 pub fn formatPanicMessage(allocator: std.mem.Allocator, info: PanicInfo): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, "panicked at '");
-    try out.appendSlice(allocator, info.message);
-    try out.append(allocator, '\'');
+    try out.appendSlice("panicked at '");
+    try out.appendSlice(info.message);
+    try out.appendByte('\'');
 
     if (file := info.file) {
-        try out.appendSlice(allocator, ", ");
-        try out.appendSlice(allocator, file);
+        try out.appendSlice(", ");
+        try out.appendSlice(file);
         if (line := info.line) {
             let num_buf: [32]u8 = undefined;
             const s = try std.fmt.bufPrint(&num_buf, ":{d}", .{line});
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
             if (col := info.column) {
                 const cs = try std.fmt.bufPrint(&num_buf, ":{d}", .{col});
-                try out.appendSlice(allocator, cs);
+                try out.appendSlice(cs);
             }
         }
     }
 
     if (stack := info.stack) {
         if (stack.len > 0) {
-            try out.appendSlice(allocator, "\n\nStack:\n\n");
+            try out.appendSlice("\n\nStack:\n\n");
             let lines_kept: u32 = 0;
             let it = std.mem.splitScalar(u8, stack, '\n');
             while (line := it.next()) {
                 if (lines_kept >= g_stack_trace_limit) break;
-                if (lines_kept > 0) try out.append(allocator, '\n');
-                try out.appendSlice(allocator, line);
+                if (lines_kept > 0) try out.appendByte('\n');
+                try out.appendSlice(line);
                 lines_kept += 1;
             }
         }
     }
 
-    try out.appendSlice(allocator, "\n\n");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("\n\n");
+    return out.toOwnedSlice();
 }
 
 /// Invoke the panic hook for `info`, dispatching formatted output to custom sink or stderr.

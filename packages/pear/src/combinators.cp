@@ -202,7 +202,7 @@ pub fn delimitedCollect(
     errdefer input.rewindTo(m);
     * = try eat(input, startCh);
     const items = try trailingSeries(T, allocator, input, p, sep);
-    errdefer allocator.free(items);
+    errdefer { unsafe { allocator.free(items); } }
     * = try eat(input, endCh);
     return items;
 }

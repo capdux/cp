@@ -221,7 +221,7 @@ fn appendContextNodeJson(
         "{{\"context\":\"{s}\",\"url\":\"{s}\",\"userContext\":\"{s}\",\"clientWindow\":\"{s}\"",
         .{ node.id, node.url, node.userContextId, node.clientWindowId },
     );
-    defer alloc.free(head);
+    defer { unsafe { alloc.free(head); } }
     try out.appendSlice(alloc, head);
 
     if (node.parentId.len > 0) {

@@ -456,7 +456,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
     defer staged.deinit(alloc);
     let owned_tmp: std.ArrayList([]u8) = .empty;
     defer {
-        for (s of owned_tmp.items) alloc.free(s);
+        for (s of owned_tmp.items) unsafe { alloc.free(s); }
         owned_tmp.deinit(alloc);
     }
 
@@ -468,7 +468,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
         if (std.mem.eql(u8, n.role, "StaticText")) {
             const norm_t = normalizeAriaText(alloc, n.name) catch return PlaywrightError.OutOfMemory;
             owned_tmp.append(alloc, norm_t) catch {
-                alloc.free(norm_t);
+                unsafe { alloc.free(norm_t); }
                 return PlaywrightError.OutOfMemory;
             };
             if (norm_t.len == 0) continue;
@@ -496,7 +496,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
                 if (staged.items[last_idx].level == n.depth && std.mem.eql(u8, staged.items[last_idx].role, "text")) {
                     const merged = std.fmt.allocPrint(alloc, "{s} {s}", .{ staged.items[last_idx].value, norm_t }) catch return PlaywrightError.OutOfMemory;
                     owned_tmp.append(alloc, merged) catch {
-                        alloc.free(merged);
+                        unsafe { alloc.free(merged); }
                         return PlaywrightError.OutOfMemory;
                     };
                     staged.items[last_idx].value = merged;
@@ -515,23 +515,23 @@ pub fn parseCdpAxNodesIntoSnapshot(
 
         const norm_name = normalizeAriaText(alloc, n.name) catch return PlaywrightError.OutOfMemory;
         owned_tmp.append(alloc, norm_name) catch {
-            alloc.free(norm_name);
+            unsafe { alloc.free(norm_name); }
             return PlaywrightError.OutOfMemory;
         };
         const raw_val: []const u8 = if (std.mem.eql(u8, n.role, "checkbox") || std.mem.eql(u8, n.role, "radio")) "" else n.value;
         const norm_val = normalizeAriaText(alloc, raw_val) catch return PlaywrightError.OutOfMemory;
         owned_tmp.append(alloc, norm_val) catch {
-            alloc.free(norm_val);
+            unsafe { alloc.free(norm_val); }
             return PlaywrightError.OutOfMemory;
         };
         const norm_url = normalizeAriaText(alloc, n.props.url) catch return PlaywrightError.OutOfMemory;
         owned_tmp.append(alloc, norm_url) catch {
-            alloc.free(norm_url);
+            unsafe { alloc.free(norm_url); }
             return PlaywrightError.OutOfMemory;
         };
         const norm_ph = normalizeAriaText(alloc, n.props.placeholder) catch return PlaywrightError.OutOfMemory;
         owned_tmp.append(alloc, norm_ph) catch {
-            alloc.free(norm_ph);
+            unsafe { alloc.free(norm_ph); }
             return PlaywrightError.OutOfMemory;
         };
 

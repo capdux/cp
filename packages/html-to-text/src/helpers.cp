@@ -1,5 +1,7 @@
 // Utility helpers for html-to-text (trimming, Roman/letter list markers, entities, brackets, paths)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { unescapeHtml } from "cap:html";
 import { EncodeRule, HtmlToTextError } from "./options.cp";
 
@@ -19,16 +21,15 @@ pub fn trimCharacterEnd(str: []const u8, ch: u8): []const u8 {
 
 /// Convert a positive 1-based number to a letter sequence (1 -> a, 26 -> z, 27 -> aa).
 pub fn numberToLetterSequence(alloc: std.mem.Allocator, num: usize, base_char: u8, base: usize): ([]u8) ! HtmlToTextError {
-    if (num == 0 || base == 0) return alloc.dupe(u8, "");
-    let digits: std.ArrayListUnmanaged(u8) = .empty;
-    defer digits.deinit(alloc);
+    if (num == 0 || base == 0) return unsafe { alloc.dupe(u8, "") };
+    let digits = OwnedBytes.init(alloc);
     let n = num;
     while (n > 0) {
         const rem = (n - 1) % base;
-        try digits.append(alloc, base_char + @as(u8, @intCast(rem)));
+        try digits.appendByte(base_char + @as(u8, @intCast(rem)));
         n = (n - 1) / base;
     }
-    let out = try alloc.alloc(u8, digits.items.len);
+    let out = try unsafe { alloc.alloc(u8, digits.items.len) };
     for (i of 0..digits.items.len) {
         out[i] = digits.items[digits.items.len - 1 - i];
     }
@@ -43,8 +44,7 @@ pub fn numberToRoman(alloc: std.mem.Allocator, num: usize): ([]u8) ! HtmlToTextE
     if (num == 0 || num >= 4000) {
         return std.fmt.allocPrint(alloc, "{d}", .{ num });
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let n = num;
     let place: usize = 0;
     let parts: [4][4]u8 = undefined;
@@ -81,14 +81,14 @@ pub fn numberToRoman(alloc: std.mem.Allocator, num: usize): ([]u8) ! HtmlToTextE
     while (p > 0) {
         p -= 1;
         if (lens[p] > 0) {
-            try out.appendSlice(alloc, parts[p][0..lens[p]]);
+            try out.appendSlice(parts[p][0..lens[p]]);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn asciiUpper(alloc: std.mem.Allocator, s: []const u8): ([]u8) ! HtmlToTextError {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     for (i of 0..s.len) {
         const c = s[i];
         out[i] = if (c >= 'a' && c <= 'z') c - 32 else c;
@@ -97,7 +97,7 @@ pub fn asciiUpper(alloc: std.mem.Allocator, s: []const u8): ([]u8) ! HtmlToTextE
 }
 
 pub fn asciiLower(alloc: std.mem.Allocator, s: []const u8): ([]u8) ! HtmlToTextError {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     for (i of 0..s.len) {
         const c = s[i];
         out[i] = if (c >= 'A' && c <= 'Z') c + 32 else c;
@@ -117,15 +117,15 @@ pub fn eqlIgnoreCase(a: []const u8, b: []const u8): bool {
 
 /// Decode HTML named and numeric character references using `cap:html`'s `unescapeHtml`.
 pub fn decodeEntitiesAlloc(alloc: std.mem.Allocator, src: []const u8): ([]u8) ! HtmlToTextError {
-    if (src.len == 0) return alloc.dupe(u8, "");
-    let buf = try alloc.alloc(u8, src.len + 16);
+    if (src.len == 0) return unsafe { alloc.dupe(u8, "") };
+    let buf = try unsafe { alloc.alloc(u8, src.len + 16) };
     if (decoded := unescapeHtml(src, buf)) {
-        const res = try alloc.dupe(u8, decoded);
-        alloc.free(buf);
+        const res = try unsafe { alloc.dupe(u8, decoded) };
+        unsafe { alloc.free(buf); }
         return res;
     }
-    alloc.free(buf);
-    return alloc.dupe(u8, src);
+    unsafe { alloc.free(buf); }
+    return unsafe { alloc.dupe(u8, src) };
 }
 
 pub fn withBrackets(
@@ -135,7 +135,7 @@ pub fn withBrackets(
     left: []const u8,
     right: []const u8,
 ): ([]u8) ! HtmlToTextError {
-    if (!use_brackets) return alloc.dupe(u8, str);
+    if (!use_brackets) return unsafe { alloc.dupe(u8, str) };
     return std.fmt.allocPrint(alloc, "{s}{s}{s}", .{ left, str, right });
 }
 
@@ -145,13 +145,13 @@ pub fn rewritePath(alloc: std.mem.Allocator, path: []const u8, base_url: ([]cons
     if (base := base_url) {
         if (trimmed.len > 0 && trimmed[0] == '/') {
             if (trimmed.len >= 2 && trimmed[1] == '/') {
-                return alloc.dupe(u8, trimmed);
+                return unsafe { alloc.dupe(u8, trimmed) };
             }
             const clean_base = trimCharacterEnd(base, '/');
             return std.fmt.allocPrint(alloc, "{s}{s}", .{ clean_base, trimmed });
         }
     }
-    return alloc.dupe(u8, trimmed);
+    return unsafe { alloc.dupe(u8, trimmed) };
 }
 
 /// Check whether a table's `class` / `id` attributes match any entry in `tables` selectors.
@@ -178,24 +178,23 @@ pub fn isDataTableMatch(class_attr: ([]const u8)?, id_attr: ([]const u8)?, table
 
 /// Apply `encode_characters` replacement rules sequentially to a string.
 pub fn applyEncodeRules(alloc: std.mem.Allocator, src: []const u8, rules: []const EncodeRule): ([]u8) ! HtmlToTextError {
-    if (rules.len == 0 || src.len == 0) return alloc.dupe(u8, src);
-    let current = try alloc.dupe(u8, src);
+    if (rules.len == 0 || src.len == 0) return unsafe { alloc.dupe(u8, src) };
+    let current = try unsafe { alloc.dupe(u8, src) };
     for (rule of rules) {
         if (rule.from.len == 0) continue;
-        let next: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer next.deinit(alloc);
+        let next = OwnedBytes.init(alloc);
         let pos: usize = 0;
         while (pos < current.len) {
             if (std.mem.startsWith(u8, current[pos..], rule.from)) {
-                try next.appendSlice(alloc, rule.to);
+                try next.appendSlice(rule.to);
                 pos += rule.from.len;
             } else {
-                try next.append(alloc, current[pos]);
+                try next.appendByte(current[pos]);
                 pos += 1;
             }
         }
-        alloc.free(current);
-        current = try next.toOwnedSlice(alloc);
+        unsafe { alloc.free(current); }
+        current = try next.toOwnedSlice();
     }
     return current;
 }

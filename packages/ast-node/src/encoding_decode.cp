@@ -1,6 +1,8 @@
 // `#[derive(Decode)]` CBOR decoder codegen mirroring `ast_node/src/encoding/decode.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     AstNodeError,
     DeriveInput,
@@ -13,23 +15,21 @@ import {
 
 fn expandStructDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
     const is_named = input.struct_fields_kind == .Named;
-    let field_lets: std.ArrayListUnmanaged(u8) = .empty;
-    defer field_lets.deinit(allocator);
-    let build_names: std.ArrayListUnmanaged(u8) = .empty;
-    defer build_names.deinit(allocator);
+    let field_lets = OwnedBytes.init(allocator);
+    let build_names = OwnedBytes.init(allocator);
 
     let count: usize = 0;
     let i: usize = 0;
     while (i < input.struct_fields.len) {
         const f = input.struct_fields[i];
         const fname = if (n := f.ident)
-            try allocator.dupe(u8, n)
+            try unsafe { allocator.dupe(u8, n) }
         else
             try std.fmt.allocPrint(allocator, "unit{d}", .{i});
-        defer allocator.free(fname);
+        defer { unsafe { allocator.free(fname); } }
 
-        if (i > 0) try build_names.appendSlice(allocator, ", ");
-        try build_names.appendSlice(allocator, fname);
+        if (i > 0) try build_names.appendSlice(", ");
+        try build_names.appendSlice(fname);
 
         const with_opt = encodingWith(f.attrs);
         const ignored = isEncodingIgnore(f.attrs);
@@ -43,24 +43,24 @@ fn expandStructDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
                 "            let {s} = <{s} as Default>::default();\n",
                 .{ fname, f.ty },
             );
-            defer allocator.free(line);
-            try field_lets.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try field_lets.appendSlice(line);
         } else if (w := with_opt) {
             const line = try std.fmt.allocPrint(
                 allocator,
                 "            let {s} = <{s}<{s}> as cbor4ii::core::dec::Decode<'_>>::decode(reader)?.0;\n",
                 .{ fname, w, f.ty },
             );
-            defer allocator.free(line);
-            try field_lets.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try field_lets.appendSlice(line);
         } else {
             const line = try std.fmt.allocPrint(
                 allocator,
                 "            let {s} = <{s} as cbor4ii::core::dec::Decode<'_>>::decode(reader)?;\n",
                 .{ fname, f.ty },
             );
-            defer allocator.free(line);
-            try field_lets.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try field_lets.appendSlice(line);
         }
         i += 1;
     }
@@ -69,13 +69,13 @@ fn expandStructDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
         try std.fmt.allocPrint(allocator, "{s} {{ {s} }}", .{ input.ident, build_names.items })
     else
         try std.fmt.allocPrint(allocator, "{s}({s})", .{ input.ident, build_names.items });
-    defer allocator.free(build_expr);
+    defer { unsafe { allocator.free(build_expr); } }
 
     const head = if (count != 1)
-        try allocator.dupe(u8, "        let len = <cbor4ii::core::types::Array<()>>::len(reader)?.unwrap();\n")
+        try unsafe { allocator.dupe(u8, "        let len = <cbor4ii::core::types::Array<()>>::len(reader)?.unwrap();\n") }
     else
-        try allocator.dupe(u8, "");
-    defer allocator.free(head);
+        try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(head); } }
 
     const tail = if (count != 1)
         try std.fmt.allocPrint(
@@ -84,8 +84,8 @@ fn expandStructDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
             .{count},
         )
     else
-        try allocator.dupe(u8, "");
-    defer allocator.free(tail);
+        try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(tail); } }
 
     return std.fmt.allocPrint(
         allocator,
@@ -97,10 +97,9 @@ fn expandStructDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
 fn expandEnumDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
     const enum_kind = try classifyEnumEncoding(input.variants);
 
-    let arms: std.ArrayListUnmanaged(u8) = .empty;
-    defer arms.deinit(allocator);
+    let arms = OwnedBytes.init(allocator);
     let unknown_arm: ([]u8)? = null;
-    defer if (u := unknown_arm) allocator.free(u);
+    defer if (u := unknown_arm) unsafe { allocator.free(u); }
 
     let start_idx: usize = 0;
     if (input.variants.len > 0 and isEncodingUnknown(input.variants[0].attrs)) {
@@ -149,8 +148,8 @@ fn expandEnumDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
                     "            {d} => {s}::{s},\n",
                     .{ idx, input.ident, v.ident },
                 );
-                defer allocator.free(line);
-                try arms.appendSlice(allocator, line);
+                defer { unsafe { allocator.free(line); } }
+                try arms.appendSlice(line);
             },
             .One => {
                 const val_ty = v.fields[0].ty;
@@ -158,33 +157,31 @@ fn expandEnumDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
                     try std.fmt.allocPrint(allocator, "<{s}<{s}> as cbor4ii::core::dec::Decode<'_>>::decode(reader)?.0", .{ w, val_ty })
                 else
                     try std.fmt.allocPrint(allocator, "<{s} as cbor4ii::core::dec::Decode<'_>>::decode(reader)?", .{val_ty});
-                defer allocator.free(expr);
+                defer { unsafe { allocator.free(expr); } }
                 const line = try std.fmt.allocPrint(
                     allocator,
                     "            {d} => {s}::{s}({s}),\n",
                     .{ idx, input.ident, v.ident, expr },
                 );
-                defer allocator.free(line);
-                try arms.appendSlice(allocator, line);
+                defer { unsafe { allocator.free(line); } }
+                try arms.appendSlice(line);
             },
             .Struct => {
                 const is_named = v.fields_kind == .Named;
-                let names_buf: std.ArrayListUnmanaged(u8) = .empty;
-                defer names_buf.deinit(allocator);
-                let stmts_buf: std.ArrayListUnmanaged(u8) = .empty;
-                defer stmts_buf.deinit(allocator);
+                let names_buf = OwnedBytes.init(allocator);
+                let stmts_buf = OwnedBytes.init(allocator);
 
                 let fi: usize = 0;
                 while (fi < v.fields.len) {
                     const f = v.fields[fi];
                     const fname = if (n := f.ident)
-                        try allocator.dupe(u8, n)
+                        try unsafe { allocator.dupe(u8, n) }
                     else
                         try std.fmt.allocPrint(allocator, "unit{d}", .{fi});
-                    defer allocator.free(fname);
+                    defer { unsafe { allocator.free(fname); } }
 
-                    if (fi > 0) try names_buf.appendSlice(allocator, ", ");
-                    try names_buf.appendSlice(allocator, fname);
+                    if (fi > 0) try names_buf.appendSlice(", ");
+                    try names_buf.appendSlice(fname);
 
                     if (w := encodingWith(f.attrs)) {
                         const s = try std.fmt.allocPrint(
@@ -192,16 +189,16 @@ fn expandEnumDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
                             "                    let {s} = <{s}<{s}> as cbor4ii::core::dec::Decode<'_>>::decode(reader)?.0;\n",
                             .{ fname, w, f.ty },
                         );
-                        defer allocator.free(s);
-                        try stmts_buf.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try stmts_buf.appendSlice(s);
                     } else {
                         const s = try std.fmt.allocPrint(
                             allocator,
                             "                    let {s} = <{s} as cbor4ii::core::dec::Decode<'_>>::decode(reader)?;\n",
                             .{ fname, f.ty },
                         );
-                        defer allocator.free(s);
-                        try stmts_buf.appendSlice(allocator, s);
+                        defer { unsafe { allocator.free(s); } }
+                        try stmts_buf.appendSlice(s);
                     }
                     fi += 1;
                 }
@@ -210,30 +207,30 @@ fn expandEnumDecode(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
                     try std.fmt.allocPrint(allocator, "{s}::{s} {{ {s} }}", .{ input.ident, v.ident, names_buf.items })
                 else
                     try std.fmt.allocPrint(allocator, "{s}::{s}({s})", .{ input.ident, v.ident, names_buf.items });
-                defer allocator.free(build_v);
+                defer { unsafe { allocator.free(build_v); } }
 
                 const arm = try std.fmt.allocPrint(
                     allocator,
                     "            {d} => {{\n                let len = cbor4ii::core::types::Array::len(reader)?.unwrap();\n                let value = {{\n{s}                    {s}\n                }};\n                for _ in 0..(len - {d}) {{\n                    cbor4ii::core::dec::IgnoredAny::decode(reader)?;\n                }}\n                value\n            }},\n",
                     .{ idx, stmts_buf.items, build_v, v.fields.len },
                 );
-                defer allocator.free(arm);
-                try arms.appendSlice(allocator, arm);
+                defer { unsafe { allocator.free(arm); } }
+                try arms.appendSlice(arm);
             },
         }
         i += 1;
     }
 
     if (u := unknown_arm) {
-        try arms.appendSlice(allocator, u);
+        try arms.appendSlice(u);
     } else {
         const fallback = try std.fmt.allocPrint(
             allocator,
             "            tag => {{\n                let err = cbor4ii::core::error::DecodeError::Custom {{ name: &\"{s}\", num: tag as u32 }};\n                return Err(err);\n            }},\n",
             .{input.ident},
         );
-        defer allocator.free(fallback);
-        try arms.appendSlice(allocator, fallback);
+        defer { unsafe { allocator.free(fallback); } }
+        try arms.appendSlice(fallback);
     }
 
     const tag_stmt = if (enum_kind == .Unit)

@@ -3,6 +3,8 @@
 // (`src/client/git/mod.rs`, `src/client/git/blocking_io.rs`, `src/client/git/async_io.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { expandPathForShell } from "gix-url";
 import { Credentials } from "gix-sec";
 import {
@@ -63,7 +65,7 @@ pub struct VirtualHost {
 
     /// Construct an owned `VirtualHost` cloning `host`.
     pub static fn init(alloc: std.mem.Allocator, host: []const u8, port: u16?): VirtualHost? {
-        const copy = alloc.dupe(u8, host) catch return null;
+        const copy = unsafe { alloc.dupe(u8, host) } catch return null;
         return VirtualHost {
             host: copy,
             port: port,
@@ -74,7 +76,7 @@ pub struct VirtualHost {
     /// Free owned host bytes.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.host.len > 0) {
-            alloc.free(_.host);
+            unsafe { alloc.free(_.host); }
         }
         _.host = &.{};
         _.owned = false;
@@ -129,7 +131,7 @@ pub struct ConnectMessageResult {
     /// Free the allocated message buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bytes.len > 0) {
-            alloc.free(_.bytes);
+            unsafe { alloc.free(_.bytes); }
             _.bytes = &.{};
         }
         _.err.deinit(alloc);
@@ -162,7 +164,7 @@ pub fn gitMessageConnect(
             err: TransportError.io(.OutOfMemory, "failed to expand path for shell"),
         };
     };
-    defer alloc.free(expanded);
+    defer { unsafe { alloc.free(expanded); } }
 
     if (containsForbiddenDaemonByte(expanded)) {
         return ConnectMessageResult {
@@ -271,7 +273,7 @@ pub struct ConnectionState {
         desired_version: Protocol,
         mode: ConnectMode,
     ): ConnectionState? {
-        const path_copy = alloc.dupe(u8, repository_path) catch return null;
+        const path_copy = unsafe { alloc.dupe(u8, repository_path) } catch return null;
         return ConnectionState {
             path: path_copy,
             virtual_host: virtual_host,
@@ -284,11 +286,11 @@ pub struct ConnectionState {
     /// Set or clear the custom URL returned by `toUrl()`.
     pub fn setCustomUrl(*_, alloc: std.mem.Allocator, url: ([]const u8)?): bool {
         if (old := _.custom_url) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
             _.custom_url = null;
         }
         if (u := url) {
-            const copy = alloc.dupe(u8, u) catch return false;
+            const copy = unsafe { alloc.dupe(u8, u) } catch return false;
             _.custom_url = copy;
         }
         return true;
@@ -297,19 +299,19 @@ pub struct ConnectionState {
     /// Render the canonical URL (`custom_url` if set, otherwise `file://<path>`).
     pub fn toUrlAlloc(alloc: std.mem.Allocator): ([]u8)? {
         if (custom := _.custom_url) {
-            return alloc.dupe(u8, custom) catch null;
+            return unsafe { alloc.dupe(u8, custom) } catch null;
         }
-        let out = std.ArrayListUnmanaged(u8).empty;
-        out.appendSlice(alloc, "file://") catch {
-            out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("file://") catch {
+            out.deinit();
             return null;
         };
-        out.appendSlice(alloc, _.path) catch {
-            out.deinit(alloc);
+        out.appendSlice(_.path) catch {
+            out.deinit();
             return null;
         };
-        return out.toOwnedSlice(alloc) catch {
-            out.deinit(alloc);
+        return out.toOwnedSlice() catch {
+            out.deinit();
             return null;
         };
     }
@@ -317,7 +319,7 @@ pub struct ConnectionState {
     /// Free all owned memory in `ConnectionState`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) {
-            alloc.free(_.path);
+            unsafe { alloc.free(_.path); }
             _.path = &.{};
         }
         if (v := _.virtual_host) {
@@ -326,7 +328,7 @@ pub struct ConnectionState {
             _.virtual_host = null;
         }
         if (custom := _.custom_url) {
-            alloc.free(custom);
+            unsafe { alloc.free(custom); }
             _.custom_url = null;
         }
     }

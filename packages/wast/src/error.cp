@@ -257,7 +257,7 @@ pub struct WastError {
     }
 
     pub static fn newOwned(alloc: std.mem.Allocator, span: Span, kind: ErrorKind, msg: []const u8): !WastError {
-        const dup = try alloc.dupe(u8, msg);
+        const dup = try unsafe { alloc.dupe(u8, msg) };
         return WastError {
             span: span,
             kind: kind,
@@ -323,7 +323,7 @@ pub struct WastError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_message) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
             _.owned_message = false;
         }
     }

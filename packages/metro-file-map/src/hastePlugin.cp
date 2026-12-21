@@ -3,6 +3,8 @@
 // DuplicateHasteCandidatesError.js, HasteConflictsError.js, plugins/haste/worker.js).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     GENERIC_PLATFORM,
     NATIVE_PLATFORM,
@@ -51,34 +53,32 @@ pub struct DuplicateHasteCandidatesInfo {
 
 /// Format a human-readable error message matching upstream `DuplicateHasteCandidatesError`.
 pub fn formatDuplicateHasteError(allocator: std.mem.Allocator, info: DuplicateHasteCandidatesInfo): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "The name `");
-    try out.appendSlice(allocator, info.name);
-    try out.appendSlice(allocator, "` was looked up in the Haste module map. It cannot be resolved, because there exists several different files, or packages, that provide a module for that particular name and platform (");
-    try out.appendSlice(allocator, info.platform);
-    try out.appendSlice(allocator, "):");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("The name `");
+    try out.appendSlice(info.name);
+    try out.appendSlice("` was looked up in the Haste module map. It cannot be resolved, because there exists several different files, or packages, that provide a module for that particular name and platform (");
+    try out.appendSlice(info.platform);
+    try out.appendSlice("):");
     for (p of info.duplicate_paths) {
-        try out.appendSlice(allocator, "\n  * ");
-        try out.appendSlice(allocator, p);
+        try out.appendSlice("\n  * ");
+        try out.appendSlice(p);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Format a human-readable multi-conflict message matching upstream `HasteConflictsError`.
 pub fn formatHasteConflictsError(allocator: std.mem.Allocator, conflicts: []const HasteConflict): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const hdr = try std.fmt.allocPrint(allocator, "Found {d} Haste naming conflict(s):", .{conflicts.len});
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try out.appendSlice(hdr);
     for (c of conflicts) {
         const tag = if (c.kind == HasteConflictKind.Duplicate) "duplicate" else "shadowing";
         const line = try std.fmt.allocPrint(allocator, "\n- [{s}] {s} ({d} paths)", .{ tag, c.id, c.absolute_paths.len });
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub struct PlatformModuleEntry {
@@ -146,12 +146,12 @@ pub struct HastePlugin {
         }
         _.modules.deinit();
         _.file_to_id.deinit();
-        for (s of _.owned_strings.items) _.allocator.free(s);
+        for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
         _.owned_strings.deinit(_.allocator);
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
-        const dup = try _.allocator.dupe(u8, s);
+        const dup = try unsafe { _.allocator.dupe(u8, s) };
         try _.owned_strings.append(_.allocator, dup);
         return dup;
     }
@@ -164,8 +164,8 @@ pub struct HastePlugin {
         if (_.options.fail_validation_on_conflicts) {
             const conflicts = try _.computeConflicts(_.allocator);
             defer {
-                for (c of conflicts) _.allocator.free(c.absolute_paths);
-                _.allocator.free(conflicts);
+                for (c of conflicts) unsafe { _.allocator.free(c.absolute_paths); }
+                unsafe { _.allocator.free(conflicts); }
             }
             if (conflicts.len > 0) return FileMapError.HasteConflicts;
         }

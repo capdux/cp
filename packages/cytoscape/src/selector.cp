@@ -80,14 +80,14 @@ pub struct DataFilter {
     pub isMetadata: bool = false, // [[degree > 2]]
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.field.len > 0) allocator.free(_.field);
+        if (_.field.len > 0) unsafe { allocator.free(_.field); }
         _.value.deinit(allocator);
         _.field = "";
     }
 
     pub fn clone(allocator: std.mem.Allocator): !DataFilter {
         return DataFilter{
-            field: try allocator.dupe(u8, _.field),
+            field: try unsafe { allocator.dupe(u8, _.field) },
             op: _.op,
             value: try _.value.clone(allocator),
             caseInsensitive: _.caseInsensitive,
@@ -106,7 +106,7 @@ pub struct ClassFilter {
     pub negated: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
         _.name = "";
     }
 }
@@ -116,7 +116,7 @@ pub struct IdFilter {
     pub negated: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.id.len > 0) allocator.free(_.id);
+        if (_.id.len > 0) unsafe { allocator.free(_.id); }
         _.id = "";
     }
 }
@@ -220,7 +220,7 @@ pub struct Selector {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.raw.len > 0) allocator.free(_.raw);
+        if (_.raw.len > 0) unsafe { allocator.free(_.raw); }
         let i: usize = 0;
         while (i < _.compounds.items.len) {
             _.compounds.items[i].deinit(allocator);
@@ -461,7 +461,7 @@ struct SelectorParser {
         if (!_.eof() && _.peek() == ']') _.pos += 1;
         if (isMetadata && !_.eof() && _.peek() == ']') _.pos += 1;
 
-        const fieldCopy = try allocator.dupe(u8, fieldSlice);
+        const fieldCopy = try unsafe { allocator.dupe(u8, fieldSlice) };
         return DataFilter{
             field: fieldCopy,
             op: op,
@@ -517,14 +517,14 @@ struct SelectorParser {
                 }
                 const idSlice = _.src[idStart.._.pos];
                 if (idSlice.len > 0) {
-                    const copy = try allocator.dupe(u8, idSlice);
+                    const copy = try unsafe { allocator.dupe(u8, idSlice) };
                     try seg.ids.append(allocator, IdFilter{ id: copy, negated: negated });
                 }
             } else if (cur == '.') {
                 _.pos += 1;
                 const cls = _.readIdent();
                 if (cls.len > 0) {
-                    const copy = try allocator.dupe(u8, cls);
+                    const copy = try unsafe { allocator.dupe(u8, cls) };
                     try seg.classes.append(allocator, ClassFilter{ name: copy, negated: negated });
                 }
             } else if (cur == ':') {
@@ -550,7 +550,7 @@ pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8): !Selector {
     const trimmed = trimAscii(raw);
     let sel = Selector.init();
     errdefer sel.deinit(allocator);
-    sel.raw = try allocator.dupe(u8, trimmed);
+    sel.raw = try unsafe { allocator.dupe(u8, trimmed) };
 
     if (trimmed.len == 0 || std.mem.eql(u8, trimmed, "*")) {
         sel.isUniversal = true;

@@ -2,6 +2,8 @@
 // Markov Clustering (MCL), K-Means, K-Medoids (PAM), Fuzzy C-Means, Hierarchical Clustering, Affinity Propagation, Silhouette Score
 // Ported from cytoscape/src/collection/algorithms/{markov-clustering, k-clustering, hierarchical-clustering, affinity-propagation}.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { DistanceMetric, computeDistance, pairwiseDistanceMatrix } from "./algorithmsDistances.cp";
@@ -36,7 +38,7 @@ fn extractNodePositions(
         }
     }
     const n = ids.items.len;
-    let coords = try allocator.alloc([2]f64, n);
+    let coords = try unsafe { allocator.alloc([2]f64, n) };
     let i: usize = 0;
     while (i < n) {
         const p = store.elements.items[ids.items[i]].position;
@@ -108,28 +110,27 @@ pub fn markovClustering(
     errdefer res.deinit(allocator);
 
     const total = store.elements.items.len;
-    let elemToDense = try allocator.alloc(usize, total);
-    defer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < total && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
             elemToDense[idx] = nodes.items.len;
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
     if (n == 0) return res;
 
-    let mat = try allocator.alloc(f64, n * n);
-    defer allocator.free(mat);
-    let tmp = try allocator.alloc(f64, n * n);
-    defer allocator.free(tmp);
-    let prev = try allocator.alloc(f64, n * n);
-    defer allocator.free(prev);
+    let mat = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(mat); } }
+    let tmp = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(tmp); } }
+    let prev = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(prev); } }
     @memset(mat, 0.0);
 
     // Build adjacency matrix with self-loops
@@ -187,8 +188,8 @@ pub fn markovClustering(
     res.iterations = iter;
 
     // Extract clusters from non-zero rows (attractors)
-    let assigned = try allocator.alloc(bool, n);
-    defer allocator.free(assigned);
+    let assigned = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(assigned); } }
     @memset(assigned, false);
 
     let row: usize = 0;
@@ -245,22 +246,22 @@ pub fn kMeans(
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
-    defer allocator.free(extracted.nodeIds);
-    defer allocator.free(extracted.coords);
+    defer { unsafe { allocator.free(extracted.nodeIds); } }
+    defer { unsafe { allocator.free(extracted.coords); } }
 
     const n = extracted.nodeIds.len;
     if (n == 0) return res;
     const k = @min(@max(opts.k, @as(usize, 1)), n);
 
-    let centroids = try allocator.alloc([2]f64, k);
-    defer allocator.free(centroids);
+    let centroids = try unsafe { allocator.alloc([2]f64, k) };
+    defer { unsafe { allocator.free(centroids); } }
 
     // K-Means++ initialization
     let rng = Rng.init(opts.seed);
     centroids[0] = extracted.coords[rng.nextUsize(n)];
 
-    let minDistSq = try allocator.alloc(f64, n);
-    defer allocator.free(minDistSq);
+    let minDistSq = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(minDistSq); } }
 
     let cIdx: usize = 1;
     while (cIdx < k) {
@@ -295,14 +296,14 @@ pub fn kMeans(
         cIdx += 1;
     }
 
-    let assign = try allocator.alloc(usize, n);
-    defer allocator.free(assign);
+    let assign = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(assign); } }
     @memset(assign, 0);
 
-    let counts = try allocator.alloc(usize, k);
-    defer allocator.free(counts);
-    let sums = try allocator.alloc([2]f64, k);
-    defer allocator.free(sums);
+    let counts = try unsafe { allocator.alloc(usize, k) };
+    defer { unsafe { allocator.free(counts); } }
+    let sums = try unsafe { allocator.alloc([2]f64, k) };
+    defer { unsafe { allocator.free(sums); } }
 
     let iter: usize = 0;
     while (iter < opts.maxIterations) {
@@ -391,23 +392,23 @@ pub fn kMedoids(
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
-    defer allocator.free(extracted.nodeIds);
-    defer allocator.free(extracted.coords);
+    defer { unsafe { allocator.free(extracted.nodeIds); } }
+    defer { unsafe { allocator.free(extracted.coords); } }
 
     const n = extracted.nodeIds.len;
     if (n == 0) return res;
     const k = @min(@max(opts.k, @as(usize, 1)), n);
 
-    let medoids = try allocator.alloc(usize, k);
-    defer allocator.free(medoids);
+    let medoids = try unsafe { allocator.alloc(usize, k) };
+    defer { unsafe { allocator.free(medoids); } }
     let c: usize = 0;
     while (c < k) {
         medoids[c] = (c * n) / k;
         c += 1;
     }
 
-    let assign = try allocator.alloc(usize, n);
-    defer allocator.free(assign);
+    let assign = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(assign); } }
     @memset(assign, 0);
 
     let iter: usize = 0;
@@ -507,8 +508,8 @@ pub fn fuzzyCMeans(
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
-    defer allocator.free(extracted.nodeIds);
-    defer allocator.free(extracted.coords);
+    defer { unsafe { allocator.free(extracted.nodeIds); } }
+    defer { unsafe { allocator.free(extracted.coords); } }
 
     const n = extracted.nodeIds.len;
     if (n == 0) return res;
@@ -517,10 +518,10 @@ pub fn fuzzyCMeans(
     const expPow = 2.0 / (m - 1.0);
 
     let rng = Rng.init(opts.seed);
-    let uMat = try allocator.alloc(f64, n * k);
-    defer allocator.free(uMat);
-    let centroids = try allocator.alloc([2]f64, k);
-    defer allocator.free(centroids);
+    let uMat = try unsafe { allocator.alloc(f64, n * k) };
+    defer { unsafe { allocator.free(uMat); } }
+    let centroids = try unsafe { allocator.alloc([2]f64, k) };
+    defer { unsafe { allocator.free(centroids); } }
 
     // Random initial normalized memberships
     let i: usize = 0;
@@ -659,8 +660,8 @@ pub fn hierarchicalClustering(
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
-    defer allocator.free(extracted.nodeIds);
-    defer allocator.free(extracted.coords);
+    defer { unsafe { allocator.free(extracted.nodeIds); } }
+    defer { unsafe { allocator.free(extracted.coords); } }
 
     const n = extracted.nodeIds.len;
     if (n == 0) return res;
@@ -676,8 +677,8 @@ pub fn hierarchicalClustering(
 
     let i: usize = 0;
     while (i < n) {
-        let single = std.ArrayListUnmanaged(usize).empty;
-        try single.append(allocator, i);
+        let single = ManagedVec<usize>.init(allocator);
+        try single.push(i);
         try active.append(allocator, single);
         i += 1;
     }
@@ -788,8 +789,8 @@ pub fn affinityPropagation(
     errdefer res.deinit(allocator);
 
     const extracted = try extractNodePositions(allocator, store, scope);
-    defer allocator.free(extracted.nodeIds);
-    defer allocator.free(extracted.coords);
+    defer { unsafe { allocator.free(extracted.nodeIds); } }
+    defer { unsafe { allocator.free(extracted.coords); } }
 
     const n = extracted.nodeIds.len;
     if (n == 0) return res;
@@ -798,17 +799,16 @@ pub fn affinityPropagation(
         return res;
     }
 
-    let sim = try allocator.alloc(f64, n * n);
-    defer allocator.free(sim);
-    let resp = try allocator.alloc(f64, n * n);
-    defer allocator.free(resp);
-    let avail = try allocator.alloc(f64, n * n);
-    defer allocator.free(avail);
+    let sim = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(sim); } }
+    let resp = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(resp); } }
+    let avail = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(avail); } }
     @memset(resp, 0.0);
     @memset(avail, 0.0);
 
-    let offDiag = std.ArrayListUnmanaged(f64).empty;
-    defer offDiag.deinit(allocator);
+    let offDiag = ManagedVec<f64>.init(allocator);
 
     let i: usize = 0;
     while (i < n) {
@@ -817,7 +817,7 @@ pub fn affinityPropagation(
             if (i != j) {
                 const d = computeDistance(opts.metric, &extracted.coords[i], &extracted.coords[j]);
                 sim[i * n + j] = -(d * d);
-                try offDiag.append(allocator, sim[i * n + j]);
+                try offDiag.push(sim[i * n + j]);
             }
             j += 1;
         }
@@ -886,21 +886,20 @@ pub fn affinityPropagation(
     res.iterations = iter;
 
     // Identify exemplars: k where a(k, k) + r(k, k) > 0
-    let exemplars = std.ArrayListUnmanaged(usize).empty;
-    defer exemplars.deinit(allocator);
+    let exemplars = ManagedVec<usize>.init(allocator);
     i = 0;
     while (i < n) {
         if (avail[i * n + i] + resp[i * n + i] > 0.0) {
-            try exemplars.append(allocator, i);
+            try exemplars.push(i);
         }
         i += 1;
     }
     if (exemplars.items.len == 0) {
-        try exemplars.append(allocator, 0);
+        try exemplars.push(0);
     }
 
-    let assign = try allocator.alloc(usize, n);
-    defer allocator.free(assign);
+    let assign = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(assign); } }
     i = 0;
     while (i < n) {
         let bestE: usize = 0;

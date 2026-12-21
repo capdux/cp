@@ -238,7 +238,7 @@ export struct VariationAxis {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (n := _.name) {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             _.name = null;
         }
     }

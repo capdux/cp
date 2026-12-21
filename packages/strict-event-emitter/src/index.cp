@@ -40,7 +40,7 @@ pub struct Emitter {
     pub fn deinit(*_) {
         let it = _.events.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
             entry.value_ptr.deinit(_.alloc);
         }
         _.events.deinit(_.alloc);
@@ -78,8 +78,8 @@ pub struct Emitter {
 
     fn ensureList(*_, event_name: []const u8): (*std.ArrayListUnmanaged(ListenerEntry)) ! EmitterError {
         if (existing := _.events.getPtr(event_name)) return existing;
-        const dup_key = try _.alloc.dupe(u8, event_name);
-        errdefer _.alloc.free(dup_key);
+        const dup_key = try unsafe { _.alloc.dupe(u8, event_name) };
+        errdefer { unsafe { _.alloc.free(dup_key); } }
         try _.events.put(_.alloc, dup_key, .empty);
         return _.events.getPtr(dup_key).?;
     }
@@ -99,8 +99,8 @@ pub struct Emitter {
     pub fn emit(*_, event_name: []const u8, payload: []const u8): bool {
         const list_ptr = _.events.getPtr(event_name) orelse return false;
         if (list_ptr.items.len == 0) return false;
-        const snapshot = _.alloc.dupe(ListenerEntry, list_ptr.items) catch return false;
-        defer _.alloc.free(snapshot);
+        const snapshot = unsafe { _.alloc.dupe(ListenerEntry, list_ptr.items) } catch return false;
+        defer { unsafe { _.alloc.free(snapshot); } }
         for (entry of snapshot) {
             if (entry.once) {
                 * = _.removeListener(event_name, entry.cb, entry.ctx);
@@ -162,14 +162,14 @@ pub struct Emitter {
     pub fn removeAllListeners(*_, event_name: ([]const u8)?): *Emitter {
         if (name := event_name) {
             if (kv := _.events.fetchRemove(name)) {
-                _.alloc.free(kv.key);
+                unsafe { _.alloc.free(kv.key); }
                 let val = kv.value;
                 val.deinit(_.alloc);
             }
         } else {
             let it = _.events.iterator();
             while (entry := it.next()) {
-                _.alloc.free(entry.key_ptr.*);
+                unsafe { _.alloc.free(entry.key_ptr.*); }
                 entry.value_ptr.deinit(_.alloc);
             }
             _.events.clearRetainingCapacity();
@@ -179,9 +179,9 @@ pub struct Emitter {
 
     pub fn listeners(alloc: std.mem.Allocator, event_name: []const u8): ([]ListenerEntry) ! EmitterError {
         if (list := _.events.get(event_name)) {
-            return alloc.dupe(ListenerEntry, list.items);
+            return unsafe { alloc.dupe(ListenerEntry, list.items) };
         }
-        return alloc.alloc(ListenerEntry, 0);
+        return unsafe { alloc.alloc(ListenerEntry, 0) };
     }
 
     pub fn listenerCount(event_name: []const u8): usize {

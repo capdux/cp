@@ -2,6 +2,8 @@
 // and lightweight rule validation for xmlbuilder2@4.1.0.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { XmlBuilderError, BuilderOptions, WriterOptions, trimSpaces } from "./constants.cp";
 import { XmlDom, NodeId, NodeKind } from "./dom.cp";
 import { XMLReader } from "./xml_reader.cp";
@@ -24,9 +26,9 @@ pub struct XmlDiffEntry {
     after: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        if (_.before.len > 0) alloc.free(_.before);
-        if (_.after.len > 0) alloc.free(_.after);
+        unsafe { alloc.free(_.path); }
+        if (_.before.len > 0) unsafe { alloc.free(_.before); }
+        if (_.after.len > 0) unsafe { alloc.free(_.after); }
     }
 }
 
@@ -64,13 +66,13 @@ fn pushDiff(
     before: []const u8,
     after: []const u8,
 ): void ! XmlBuilderError {
-    const p = alloc.dupe(u8, path) catch return XmlBuilderError.OutOfMemory;
-    const b: []u8 = alloc.dupe(u8, before) catch { alloc.free(p); return XmlBuilderError.OutOfMemory; };
-    const a: []u8 = alloc.dupe(u8, after) catch { alloc.free(p); alloc.free(b); return XmlBuilderError.OutOfMemory; };
+    const p = unsafe { alloc.dupe(u8, path) } catch return XmlBuilderError.OutOfMemory;
+    const b: []u8 = unsafe { alloc.dupe(u8, before) } catch { unsafe { alloc.free(p); } return XmlBuilderError.OutOfMemory; };
+    const a: []u8 = unsafe { alloc.dupe(u8, after) } catch { unsafe { alloc.free(p); } unsafe { alloc.free(b); } return XmlBuilderError.OutOfMemory; };
     res.entries.append(alloc, XmlDiffEntry{ .kind = kind, .path = p, .before = b, .after = a }) catch {
-        alloc.free(p);
-        alloc.free(b);
-        alloc.free(a);
+        unsafe { alloc.free(p); }
+        unsafe { alloc.free(b); }
+        unsafe { alloc.free(a); }
         return XmlBuilderError.OutOfMemory;
     };
 }
@@ -110,7 +112,7 @@ fn diffNodesRec(
     const nb = dom_b.getNode(id_b);
 
     const cur_path = std.fmt.allocPrint(alloc, "{s}/{s}", .{ parent_path, na.name }) catch return XmlBuilderError.OutOfMemory;
-    defer alloc.free(cur_path);
+    defer { unsafe { alloc.free(cur_path); } }
 
     if (!std.mem.eql(u8, na.name, nb.name)) {
         try pushDiff(alloc, res, DiffKind.RenamedElement, cur_path, na.name, nb.name);
@@ -121,7 +123,7 @@ fn diffNodesRec(
     while (i < na.attrs.items.len) {
         const attr_a = na.attrs.items[i];
         const attr_path = std.fmt.allocPrint(alloc, "{s}/@{s}", .{ cur_path, attr_a.name }) catch return XmlBuilderError.OutOfMemory;
-        defer alloc.free(attr_path);
+        defer { unsafe { alloc.free(attr_path); } }
         if (val_b := nb.getAttr(attr_a.name)) {
             if (!std.mem.eql(u8, attr_a.value, val_b)) {
                 try pushDiff(alloc, res, DiffKind.ModifiedAttr, attr_path, attr_a.value, val_b);
@@ -136,7 +138,7 @@ fn diffNodesRec(
         const attr_b = nb.attrs.items[i];
         if (na.getAttr(attr_b.name) == null) {
             const attr_path = std.fmt.allocPrint(alloc, "{s}/@{s}", .{ cur_path, attr_b.name }) catch return XmlBuilderError.OutOfMemory;
-            defer alloc.free(attr_path);
+            defer { unsafe { alloc.free(attr_path); } }
             try pushDiff(alloc, res, DiffKind.AddedAttr, attr_path, "", attr_b.value);
         }
         i += 1;
@@ -144,30 +146,28 @@ fn diffNodesRec(
 
     // Compare direct text content
     const text_a = try collectDirectText(alloc, dom_a, id_a);
-    defer alloc.free(text_a);
+    defer { unsafe { alloc.free(text_a); } }
     const text_b = try collectDirectText(alloc, dom_b, id_b);
-    defer alloc.free(text_b);
+    defer { unsafe { alloc.free(text_b); } }
     if (!std.mem.eql(u8, trimSpaces(text_a), trimSpaces(text_b))) {
         try pushDiff(alloc, res, DiffKind.ModifiedText, cur_path, text_a, text_b);
     }
 
     // Compare child elements positionally
-    let elems_a = std.ArrayList(NodeId).empty;
-    defer elems_a.deinit(alloc);
-    let elems_b = std.ArrayList(NodeId).empty;
-    defer elems_b.deinit(alloc);
+    let elems_a = ManagedVec<NodeId>.init(alloc);
+    let elems_b = ManagedVec<NodeId>.init(alloc);
 
     let c: usize = 0;
     while (c < na.children.items.len) {
         if (dom_a.getNode(na.children.items[c]).kind == NodeKind.Element) {
-            elems_a.append(alloc, na.children.items[c]) catch return XmlBuilderError.OutOfMemory;
+            elems_a.push(na.children.items[c]) catch return XmlBuilderError.OutOfMemory;
         }
         c += 1;
     }
     c = 0;
     while (c < nb.children.items.len) {
         if (dom_b.getNode(nb.children.items[c]).kind == NodeKind.Element) {
-            elems_b.append(alloc, nb.children.items[c]) catch return XmlBuilderError.OutOfMemory;
+            elems_b.push(nb.children.items[c]) catch return XmlBuilderError.OutOfMemory;
         }
         c += 1;
     }
@@ -192,17 +192,16 @@ fn diffNodesRec(
 
 fn collectDirectText(alloc: std.mem.Allocator, dom: *const XmlDom, elem_id: NodeId): ([]u8) ! XmlBuilderError {
     const n = dom.getNode(elem_id);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < n.children.items.len) {
         const child = dom.getNode(n.children.items[i]);
         if (child.kind == NodeKind.Text or child.kind == NodeKind.CData) {
-            out.appendSlice(alloc, child.data) catch return XmlBuilderError.OutOfMemory;
+            out.appendSlice(child.data) catch return XmlBuilderError.OutOfMemory;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc) catch return XmlBuilderError.OutOfMemory;
+    return out.toOwnedSlice() catch return XmlBuilderError.OutOfMemory;
 }
 
 /// Collects all descendant text & CDATA content under `node_id`.
@@ -228,14 +227,13 @@ fn collectTextRec(alloc: std.mem.Allocator, dom: *const XmlDom, node_id: NodeId,
 
 /// Finds all descendant elements matching a slash-separated path like `"root/items/item"`.
 pub fn selectByPath(alloc: std.mem.Allocator, dom: *const XmlDom, path: []const u8): ([]NodeId) ! XmlBuilderError {
-    let segments = std.ArrayList([]const u8).empty;
-    defer segments.deinit(alloc);
+    let segments = ManagedVec<[]const u8>.init(alloc);
 
     let start: usize = 0;
     let i: usize = 0;
     while (i <= path.len) {
         if (i == path.len or path[i] == '/') {
-            if (i > start) segments.append(alloc, path[start..i]) catch return XmlBuilderError.OutOfMemory;
+            if (i > start) segments.push(path[start..i]) catch return XmlBuilderError.OutOfMemory;
             start = i + 1;
         }
         i += 1;
@@ -248,8 +246,7 @@ pub fn selectByPath(alloc: std.mem.Allocator, dom: *const XmlDom, path: []const 
     let s: usize = 0;
     while (s < segments.items.len) {
         const seg = segments.items[s];
-        let next = std.ArrayList(NodeId).empty;
-        errdefer next.deinit(alloc);
+        let next = ManagedVec<NodeId>.init(alloc);
 
         let ci: usize = 0;
         while (ci < current.items.len) {
@@ -259,7 +256,7 @@ pub fn selectByPath(alloc: std.mem.Allocator, dom: *const XmlDom, path: []const 
                 const cid = parent.children.items[ch];
                 const child = dom.getNode(cid);
                 if (child.kind == NodeKind.Element and (std.mem.eql(u8, seg, "*") or std.mem.eql(u8, child.name, seg))) {
-                    next.append(alloc, cid) catch return XmlBuilderError.OutOfMemory;
+                    next.push(cid) catch return XmlBuilderError.OutOfMemory;
                 }
                 ch += 1;
             }

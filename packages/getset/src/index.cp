@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Which `getset` derive mode is being generated.
 pub enum GenMode {
     Get,
@@ -196,7 +198,7 @@ pub fn methodNameForField(allocator: std.mem.Allocator, field_name: []const u8, 
         .Get, .GetCopy, .GetClone => if (params.with_prefix)
             std.fmt.allocPrint(allocator, "get_{s}", .{field_name})
         else
-            allocator.dupe(u8, field_name),
+            unsafe { allocator.dupe(u8, field_name) },
         .GetMut => if (params.with_prefix)
             std.fmt.allocPrint(allocator, "get_{s}_mut", .{field_name})
         else
@@ -208,21 +210,20 @@ pub fn methodNameForField(allocator: std.mem.Allocator, field_name: []const u8, 
 
 /// Generate a single accessor method for `field` under `params` (mirrors `generate::implement`).
 pub fn generateMethod(allocator: std.mem.Allocator, field: FieldSpec, params: GenParams): ![]u8 {
-    if (params.skip) return allocator.dupe(u8, "");
+    if (params.skip) return unsafe { allocator.dupe(u8, "") };
 
     const fn_name = try methodNameForField(allocator, field.name, params);
-    defer allocator.free(fn_name);
+    defer { unsafe { allocator.free(fn_name); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (doc := field.doc) {
         const dline = try std.fmt.allocPrint(allocator, "    /// {s}\n", .{doc});
-        defer allocator.free(dline);
-        try out.appendSlice(allocator, dline);
+        defer { unsafe { allocator.free(dline); } }
+        try out.appendSlice(dline);
     }
 
-    try out.appendSlice(allocator, "    #[inline(always)]\n");
+    try out.appendSlice("    #[inline(always)]\n");
     const vis_space = if (params.visibility.len > 0) " " else "";
 
     const body = switch (params.mode) {
@@ -257,15 +258,14 @@ pub fn generateMethod(allocator: std.mem.Allocator, field: FieldSpec, params: Ge
             .{ params.visibility, vis_space, fn_name, field.ty, field.name },
         ),
     };
-    defer allocator.free(body);
-    try out.appendSlice(allocator, body);
-    return out.toOwnedSlice(allocator);
+    defer { unsafe { allocator.free(body); } }
+    try out.appendSlice(body);
+    return out.toOwnedSlice();
 }
 
 /// Generate a complete `impl` block for `spec` in a given `GenMode` (mirrors `produce`).
 pub fn generateImpl(allocator: std.mem.Allocator, spec: StructSpec, mode: GenMode): ![]u8 {
-    let methods_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer methods_buf.deinit(allocator);
+    let methods_buf = OwnedBytes.init(allocator);
 
     let generated_count: usize = 0;
     const global_opt = spec.findGlobalParams(mode);
@@ -277,11 +277,11 @@ pub fn generateImpl(allocator: std.mem.Allocator, spec: StructSpec, mode: GenMod
         if (params := eff_opt) {
             if (!params.skip) {
                 const m = try generateMethod(allocator, fld, params);
-                defer allocator.free(m);
+                defer { unsafe { allocator.free(m); } }
                 if (m.len > 0) {
-                    if (generated_count > 0) try methods_buf.append(allocator, '\n');
-                    try methods_buf.appendSlice(allocator, m);
-                    try methods_buf.append(allocator, '\n');
+                    if (generated_count > 0) try methods_buf.appendByte('\n');
+                    try methods_buf.appendSlice(m);
+                    try methods_buf.appendByte('\n');
                     generated_count += 1;
                 }
             }
@@ -289,27 +289,26 @@ pub fn generateImpl(allocator: std.mem.Allocator, spec: StructSpec, mode: GenMod
         i += 1;
     }
 
-    if (generated_count == 0) return allocator.dupe(u8, "");
+    if (generated_count == 0) return unsafe { allocator.dupe(u8, "") };
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (spec.generics.len > 0) {
         const hdr = try std.fmt.allocPrint(allocator, "impl{s} {s}{s}", .{ spec.generics, spec.name, spec.generics });
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
+        defer { unsafe { allocator.free(hdr); } }
+        try out.appendSlice(hdr);
     } else {
         const hdr = try std.fmt.allocPrint(allocator, "impl {s}", .{spec.name});
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
+        defer { unsafe { allocator.free(hdr); } }
+        try out.appendSlice(hdr);
     }
     if (spec.where_clause.len > 0) {
-        try out.append(allocator, '\n');
-        try out.appendSlice(allocator, spec.where_clause);
+        try out.appendByte('\n');
+        try out.appendSlice(spec.where_clause);
     }
-    try out.appendSlice(allocator, " {\n");
-    try out.appendSlice(allocator, methods_buf.items);
-    try out.append(allocator, '}');
+    try out.appendSlice(" {\n");
+    try out.appendSlice(methods_buf.items);
+    try out.appendByte('}');
     return out.toOwnedSlice(allocator);
 }
 
@@ -323,20 +322,19 @@ pub fn generateAll(allocator: std.mem.Allocator, spec: StructSpec): ![]u8 {
         GenMode.Set,
         GenMode.SetWith,
     };
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < modes.len) {
         const block = try generateImpl(allocator, spec, modes[i]);
-        defer allocator.free(block);
+        defer { unsafe { allocator.free(block); } }
         if (block.len > 0) {
-            if (out.items.len > 0) try out.appendSlice(allocator, "\n\n");
-            try out.appendSlice(allocator, block);
+            if (out.items.len > 0) try out.appendSlice("\n\n");
+            try out.appendSlice(block);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Parse a `#[getset(get = "pub", set = "pub", get_mut, skip)]` attribute argument list into `GenParams`.
@@ -428,25 +426,24 @@ pub fn validateStructSpec(spec: StructSpec): !void {
 
 /// Generate a CP-idiomatic getter/setter block (`pub fn field()` / `pub fn setField(*_, val)`) for a `StructSpec`.
 pub fn generateCpMethods(allocator: std.mem.Allocator, spec: StructSpec): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < spec.fields.len) {
         const fld = spec.fields[i];
         if (fieldHasAccessor(spec, fld, GenMode.Get) or fieldHasAccessor(spec, fld, GenMode.GetCopy)) {
             const g = try std.fmt.allocPrint(allocator, "    pub fn {s}(): {s} {{ return _.{s}; }}\n", .{ fld.name, fld.ty, fld.name });
-            defer allocator.free(g);
-            try out.appendSlice(allocator, g);
+            defer { unsafe { allocator.free(g); } }
+            try out.appendSlice(g);
         }
         if (fieldHasAccessor(spec, fld, GenMode.Set)) {
             const s = try std.fmt.allocPrint(allocator, "    pub fn set_{s}(*_, val: {s}) {{ _.{s} = val; }}\n", .{ fld.name, fld.ty, fld.name });
-            defer allocator.free(s);
-            try out.appendSlice(allocator, s);
+            defer { unsafe { allocator.free(s); } }
+            try out.appendSlice(s);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Build a summary list of all generated method names for `spec`.
@@ -455,7 +452,7 @@ pub fn listMethodNames(allocator: std.mem.Allocator, spec: StructSpec): !std.Arr
     errdefer {
         let k: usize = 0;
         while (k < names.items.len) {
-            allocator.free(names.items[k]);
+            unsafe { allocator.free(names.items[k]); }
             k += 1;
         }
         names.deinit(allocator);
@@ -492,7 +489,7 @@ pub fn listMethodNames(allocator: std.mem.Allocator, spec: StructSpec): !std.Arr
 pub fn freeMethodNames(allocator: std.mem.Allocator, names: *std.ArrayListUnmanaged([]u8)) {
     let i: usize = 0;
     while (i < names.items.len) {
-        allocator.free(names.items[i]);
+        unsafe { allocator.free(names.items[i]); }
         i += 1;
     }
     names.deinit(allocator);
@@ -510,17 +507,16 @@ pub fn isCrateVisibility(vis: []const u8): bool {
 
 /// Format a `#[derive(...)]` header line for a slice of `GenMode`s.
 pub fn formatDeriveHeader(allocator: std.mem.Allocator, modes: []const GenMode): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "#[derive(");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("#[derive(");
     let i: usize = 0;
     while (i < modes.len) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
-        try out.appendSlice(allocator, modes[i].deriveName());
+        if (i > 0) try out.appendSlice(", ");
+        try out.appendSlice(modes[i].deriveName());
         i += 1;
     }
-    try out.appendSlice(allocator, ")]");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice(")]");
+    return out.toOwnedSlice();
 }
 
 /// Format a `#[getset(...)]` field attribute string from a slice of `GenParams`.
@@ -620,10 +616,10 @@ pub fn stripRawIdent(name: []const u8): []const u8 {
 pub fn methodReturnType(allocator: std.mem.Allocator, field_ty: []const u8, mode: GenMode): ![]u8 {
     return switch (mode) {
         .Get => std.fmt.allocPrint(allocator, "&{s}", .{field_ty}),
-        .GetCopy, .GetClone => allocator.dupe(u8, field_ty),
+        .GetCopy, .GetClone => unsafe { allocator.dupe(u8, field_ty) },
         .GetMut => std.fmt.allocPrint(allocator, "&mut {s}", .{field_ty}),
-        .Set => allocator.dupe(u8, "&mut Self"),
-        .SetWith => allocator.dupe(u8, "Self"),
+        .Set => unsafe { allocator.dupe(u8, "&mut Self") },
+        .SetWith => unsafe { allocator.dupe(u8, "Self") },
     };
 }
 
@@ -724,10 +720,10 @@ pub fn formatStructHeader(allocator: std.mem.Allocator, spec: StructSpec): ![]u8
 /// Render a full `getset` module preview containing derive header + all generated impl blocks.
 pub fn renderFullPreview(allocator: std.mem.Allocator, spec: StructSpec, modes: []const GenMode): ![]u8 {
     const drv = try formatDeriveHeader(allocator, modes);
-    defer allocator.free(drv);
+    defer { unsafe { allocator.free(drv); } }
     const hdr = try formatStructHeader(allocator, spec);
-    defer allocator.free(hdr);
+    defer { unsafe { allocator.free(hdr); } }
     const impls = try generateAll(allocator, spec);
-    defer allocator.free(impls);
+    defer { unsafe { allocator.free(impls); } }
     return std.fmt.allocPrint(allocator, "{s}\n{s};\n\n{s}", .{ drv, hdr, impls });
 }

@@ -136,7 +136,7 @@ pub fn buildInterfacesFromDump(
 
         const if_addr = makeIfAddrFromNetlink(ip, na.prefixlen, flags, na.broadcast);
 
-        const owned_name = try alloc.dupe(u8, name_src);
+        const owned_name = try unsafe { alloc.dupe(u8, name_src) };
         const idx_opt: u32? = if (na.index == 0) null else na.index;
         try out.append(alloc, Interface {
             name: owned_name,

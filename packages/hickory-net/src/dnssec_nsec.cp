@@ -13,17 +13,17 @@ pub struct NsecRecord {
     types: TypeBitMap = TypeBitMap.init(),
 
     pub static fn init(alloc: std.mem.Allocator, owner: []const u8, next_domain: []const u8): NsecRecord! {
-        const ow = alloc.dupe(u8, owner)?;
-        errdefer alloc.free(ow);
+        const ow = unsafe { alloc.dupe(u8, owner) }?;
+        errdefer { unsafe { alloc.free(ow); } }
         return NsecRecord{
             owner_name: ow,
-            next_domain_name: alloc.dupe(u8, next_domain)?,
+            next_domain_name: unsafe { alloc.dupe(u8, next_domain) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.owner_name.len > 0) alloc.free(_.owner_name);
-        if (_.next_domain_name.len > 0) alloc.free(_.next_domain_name);
+        if (_.owner_name.len > 0) unsafe { alloc.free(_.owner_name); }
+        if (_.next_domain_name.len > 0) unsafe { alloc.free(_.next_domain_name); }
         _.types.deinit(alloc);
     }
 

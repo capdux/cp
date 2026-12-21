@@ -1,6 +1,8 @@
 // Source: npm/dependency-graph@1.0.0 (https://github.com/jriecken/dependency-graph, MIT) | Upstream LOC: 364 -> CP LOC: 392 (107.7%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DepGraphError = error{
     NodeDoesNotExist,
     DependencyCycleFound,
@@ -33,16 +35,15 @@ fn removeFromList(list: *std.ArrayListUnmanaged([]const u8), target: []const u8)
 
 /// Format a cycle path as `"Dependency Cycle Found: a -> b -> a"`.
 pub fn formatCycleError(allocator: std.mem.Allocator, cycle_path: []const []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "Dependency Cycle Found: ");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("Dependency Cycle Found: ");
     for (i of 0..cycle_path.len) {
         if (i > 0) {
-            try out.appendSlice(allocator, " -> ");
+            try out.appendSlice(" -> ");
         }
-        try out.appendSlice(allocator, cycle_path[i]);
+        try out.appendSlice(cycle_path[i]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Simple Dependency Graph supporting topological sorting, transitive queries, and cycle detection.
@@ -212,7 +213,7 @@ pub struct DepGraph {
             return DepGraphError.NodeDoesNotExist;
         }
         const edges = _.outgoing_edges.get(node).?;
-        return try _.allocator.dupe([]const u8, edges.items);
+        return try unsafe { _.allocator.dupe([]const u8, edges.items) };
     }
 
     /// Get an owned slice containing the nodes that directly depend on `node`.
@@ -221,7 +222,7 @@ pub struct DepGraph {
             return DepGraphError.NodeDoesNotExist;
         }
         const edges = _.incoming_edges.get(node).?;
-        return try _.allocator.dupe([]const u8, edges.items);
+        return try unsafe { _.allocator.dupe([]const u8, edges.items) };
     }
 
     /// Alias for `directDependantsOf`.

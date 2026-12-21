@@ -140,18 +140,18 @@ pub fn assignMergeValue(
 
 /// Clone a `Buffer` (`cloneBuffer`).
 pub fn cloneBuffer(alloc: std.mem.Allocator, src: *const JsValue, is_deep: bool): !*JsValue {
-    let out = try alloc.create(JsValue);
+    let out = try unsafe { alloc.create(JsValue) };
     switch (src.*) {
         .buffer_val => |bytes| {
             if (!is_deep) {
                 out.* = JsValue.fromBuffer(bytes);
             } else {
-                const copy = try alloc.dupe(u8, bytes);
+                const copy = try unsafe { alloc.dupe(u8, bytes) };
                 out.* = JsValue.fromBuffer(copy);
             }
         },
         else => {
-            out.* = JsValue.fromBuffer(try alloc.alloc(u8, 0));
+            out.* = JsValue.fromBuffer(try unsafe { alloc.alloc(u8, 0) });
         },
     }
     return out;
@@ -159,19 +159,19 @@ pub fn cloneBuffer(alloc: std.mem.Allocator, src: *const JsValue, is_deep: bool)
 
 /// Clone an `ArrayBuffer` (`cloneArrayBuffer`).
 pub fn cloneArrayBuffer(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    return try alloc.dupe(u8, bytes);
+    return try unsafe { alloc.dupe(u8, bytes) };
 }
 
 /// Clone a `TypedArray` (`cloneTypedArray`).
 pub fn cloneTypedArray(alloc: std.mem.Allocator, src: *const JsValue, is_deep: bool): !*JsValue {
-    let out = try alloc.create(JsValue);
+    let out = try unsafe { alloc.create(JsValue) };
     switch (src.*) {
         .typed_array_val => |ta| {
             const bytes = if (is_deep) try cloneArrayBuffer(alloc, ta.bytes) else ta.bytes;
             out.* = JsValue.fromTypedArray(JsTypedArray.init(ta.tag, bytes));
         },
         else => {
-            out.* = JsValue.fromTypedArray(JsTypedArray.init(.uint8_array_tag, try alloc.alloc(u8, 0)));
+            out.* = JsValue.fromTypedArray(JsTypedArray.init(.uint8_array_tag, try unsafe { alloc.alloc(u8, 0) }));
         },
     }
     return out;
@@ -189,14 +189,14 @@ pub fn copyArray(alloc: std.mem.Allocator, src: *const JsValue): !*JsValue {
         },
         else => {},
     }
-    let out = try alloc.create(JsValue);
+    let out = try unsafe { alloc.create(JsValue) };
     out.* = JsValue.fromArray(arr);
     return out;
 }
 
 /// Initialize an empty clone of an object preserving its plain/prototype classification (`initCloneObject`).
 pub fn initCloneObject(alloc: std.mem.Allocator, src: *const JsValue): !*JsValue {
-    let out = try alloc.create(JsValue);
+    let out = try unsafe { alloc.create(JsValue) };
     switch (src.*) {
         .object_val => |obj| {
             if (!obj.is_prototype_obj) {
@@ -230,12 +230,12 @@ pub fn copyObject(
 
 /// Convert `value` to a plain object flattening inherited enumerable string properties (`toPlainObject`).
 pub fn toPlainObject(alloc: std.mem.Allocator, value: *const JsValue, undef_val: *JsValue): !*JsValue {
-    let dest = try alloc.create(JsValue);
+    let dest = try unsafe { alloc.create(JsValue) };
     dest.* = JsValue.fromObject(JsObject.emptyPlain());
     const all_keys = try keysIn(alloc, value);
     defer {
-        for (k of all_keys) alloc.free(k);
-        alloc.free(all_keys);
+        for (k of all_keys) unsafe { alloc.free(k); }
+        unsafe { alloc.free(all_keys); }
     }
     return try copyObject(alloc, value, all_keys, dest, undef_val);
 }
@@ -286,7 +286,7 @@ pub fn baseKeysIn(alloc: std.mem.Allocator, value: *const JsValue): ![][]const u
             for (p of obj.props.items) {
                 if (!p.enumerable || p.is_symbol) continue;
                 if (skip_ctor && std.mem.eql(u8, p.key, "constructor")) continue;
-                try out.append(alloc, try alloc.dupe(u8, p.key));
+                try out.append(alloc, try unsafe { alloc.dupe(u8, p.key) });
             }
         },
         else => {},

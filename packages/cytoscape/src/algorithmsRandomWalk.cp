@@ -2,6 +2,8 @@
 // Unbiased Random Walk, Node2Vec Biased Walk (p, q), Personalized PageRank,
 // Random Walk with Restart (RWR), Heat Kernel Diffusion, and SimRank Node Similarity
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { defaultEdgeWeight } from "./algorithmsShortestPath.cp";
@@ -160,7 +162,7 @@ pub struct RwrResult {
     pub iterations: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.scores.len > 0) allocator.free(_.scores);
+        if (_.scores.len > 0) unsafe { allocator.free(_.scores); }
     }
 
     pub fn scoreOf(nodeIdx: usize): f64 {
@@ -177,12 +179,12 @@ pub fn randomWalkWithRestart(
     opts: RwrOptions,
 ): !RwrResult {
     const n = store.elements.items.len;
-    let scores = try allocator.alloc(f64, n);
-    errdefer allocator.free(scores);
+    let scores = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(scores); } }
     @memset(scores, 0.0);
 
-    let restartVec = try allocator.alloc(f64, n);
-    defer allocator.free(restartVec);
+    let restartVec = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(restartVec); } }
     @memset(restartVec, 0.0);
 
     let seedCount: usize = 0;
@@ -195,15 +197,14 @@ pub fn randomWalkWithRestart(
     if (seedCount == 0) return RwrResult{ scores: scores, iterations: 0 };
 
     const invSeeds = 1.0 / @as(f64, @floatFromInt(seedCount));
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
-    let outWeight = try allocator.alloc(f64, n);
-    defer allocator.free(outWeight);
+    let nodes = ManagedVec<usize>.init(allocator);
+    let outWeight = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(outWeight); } }
     @memset(outWeight, 0.0);
 
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
             restartVec[idx] *= invSeeds;
             scores[idx] = restartVec[idx];
 
@@ -221,8 +222,8 @@ pub fn randomWalkWithRestart(
         }
     }
 
-    let nextScores = try allocator.alloc(f64, n);
-    defer allocator.free(nextScores);
+    let nextScores = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(nextScores); } }
 
     const alpha = opts.restartProb;
     const walkProb = 1.0 - alpha;
@@ -282,20 +283,19 @@ pub fn heatKernelDiffusion(
     steps: usize,
 ): ![]f64 {
     const n = store.elements.items.len;
-    let heat = try allocator.alloc(f64, n);
-    errdefer allocator.free(heat);
+    let heat = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(heat); } }
     @memset(heat, 0.0);
     const copyLen = @min(n, initialHeat.len);
     @memcpy(heat[0..copyLen], initialHeat[0..copyLen]);
 
-    let nextHeat = try allocator.alloc(f64, n);
-    defer allocator.free(nextHeat);
+    let nextHeat = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(nextHeat); } }
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
@@ -340,9 +340,9 @@ pub struct SimRankResult {
     pub numNodes: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.nodeIds.len > 0) allocator.free(_.nodeIds);
-        if (_.elemToDense.len > 0) allocator.free(_.elemToDense);
-        if (_.matrix.len > 0) allocator.free(_.matrix);
+        if (_.nodeIds.len > 0) unsafe { allocator.free(_.nodeIds); }
+        if (_.elemToDense.len > 0) unsafe { allocator.free(_.elemToDense); }
+        if (_.matrix.len > 0) unsafe { allocator.free(_.matrix); }
     }
 
     pub fn similarity(uIdx: usize, vIdx: usize): f64 {
@@ -362,8 +362,8 @@ pub fn simRank(
     iterations: usize,
 ): !SimRankResult {
     const total = store.elements.items.len;
-    let elemToDense = try allocator.alloc(usize, total);
-    errdefer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, total) };
+    errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
     let nodes = std.ArrayListUnmanaged(usize).empty;
@@ -377,12 +377,12 @@ pub fn simRank(
 
     const n = nodes.items.len;
     const nodeIds = try nodes.toOwnedSlice(allocator);
-    errdefer allocator.free(nodeIds);
+    errdefer { unsafe { allocator.free(nodeIds); } }
 
-    let mat = try allocator.alloc(f64, n * n);
-    errdefer allocator.free(mat);
-    let nextMat = try allocator.alloc(f64, n * n);
-    defer allocator.free(nextMat);
+    let mat = try unsafe { allocator.alloc(f64, n * n) };
+    errdefer { unsafe { allocator.free(mat); } }
+    let nextMat = try unsafe { allocator.alloc(f64, n * n) };
+    defer { unsafe { allocator.free(nextMat); } }
     @memset(mat, 0.0);
 
     let i: usize = 0;
@@ -392,14 +392,14 @@ pub fn simRank(
     }
 
     // Build incoming neighbor lists
-    let inNbrs = try allocator.alloc(std.ArrayListUnmanaged(usize), n);
+    let inNbrs = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), n) };
     defer {
         let k: usize = 0;
         while (k < n) {
             inNbrs[k].deinit(allocator);
             k += 1;
         }
-        allocator.free(inNbrs);
+        unsafe { allocator.free(inNbrs); }
     }
     i = 0;
     while (i < n) {

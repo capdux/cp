@@ -2,6 +2,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/fuzzing/{func.rs, domtree.rs, moves.rs, ion.rs, fastalloc.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Block, Inst } from "./entity_index.cp";
 import {
     Algorithm,
@@ -79,26 +81,23 @@ pub fn generateDeterministicFunc(
     defer fb.deinit();
 
     const nb = if (opts.num_blocks < 2) @as(usize, 2) else opts.num_blocks;
-    let blocks = std.ArrayListUnmanaged(Block).empty;
-    defer blocks.deinit(alloc);
+    let blocks = ManagedVec<Block>.init(alloc);
 
     let bi: usize = 0;
     while (bi < nb) : (bi += 1) {
-        try blocks.append(alloc, try fb.addBlock());
+        try blocks.push(try fb.addBlock());
     }
 
     // Build a simple reducible diamond/loop CFG without critical edges:
     // Each block i < nb - 1 either branches to (i+1) or splits to two dedicated blocks,
     // or loops back to a header.
-    let succ_counts = std.ArrayListUnmanaged(usize).empty;
-    defer succ_counts.deinit(alloc);
-    try succ_counts.ensureTotalCapacity(alloc, nb);
+    let succ_counts = ManagedVec<usize>.init(alloc);
+    try succ_counts.reserve(nb);
     succ_counts.items.len = nb;
     @memset(succ_counts.items, 0);
 
-    let pred_counts = std.ArrayListUnmanaged(usize).empty;
-    defer pred_counts.deinit(alloc);
-    try pred_counts.ensureTotalCapacity(alloc, nb);
+    let pred_counts = ManagedVec<usize>.init(alloc);
+    try pred_counts.reserve(nb);
     pred_counts.items.len = nb;
     @memset(pred_counts.items, 0);
 
@@ -131,13 +130,13 @@ pub fn generateDeterministicFunc(
 
     bi = 0;
     while (bi < nb) : (bi += 1) {
-        let plist = std.ArrayListUnmanaged(VReg).empty;
+        let plist = ManagedVec<VReg>.init(alloc);
         if (bi > 0 and opts.max_block_params > 0) {
             const np = 1 + rng.nextRange(opts.max_block_params);
             let pi: usize = 0;
             while (pi < np) : (pi += 1) {
                 const rc = RegClass.fromIndex(rng.nextRange(opts.reg_classes));
-                try plist.append(alloc, fb.newVreg(rc));
+                try plist.push(fb.newVreg(rc));
             }
             try fb.setBlockParamsIn(blocks.items[bi], plist.items);
         }
@@ -177,8 +176,7 @@ pub fn generateDeterministicFunc(
         while (ii < opts.insts_per_block) : (ii += 1) {
             const rc_idx = rng.nextRange(opts.reg_classes);
             const rc = RegClass.fromIndex(rc_idx);
-            let ops = std.ArrayListUnmanaged(Operand).empty;
-            defer ops.deinit(alloc);
+            let ops = ManagedVec<Operand>.init(alloc);
 
             const n_uses = if (avail_by_class[rc_idx].items.len > 0)
                 1 + rng.nextRange(2)
@@ -189,21 +187,21 @@ pub fn generateDeterministicFunc(
                 const pick = rng.nextRange(avail_by_class[rc_idx].items.len);
                 const use_vr = avail_by_class[rc_idx].items[pick];
                 if (opts.include_fixed_regs and ui == 0 and rng.nextBool(1, 5)) {
-                    try ops.append(alloc, Operand.regFixedUse(use_vr, PReg.new(0, rc)));
+                    try ops.push(Operand.regFixedUse(use_vr, PReg.new(0, rc)));
                 } else if (rng.nextBool(1, 4)) {
-                    try ops.append(alloc, Operand.anyUse(use_vr));
+                    try ops.push(Operand.anyUse(use_vr));
                 } else {
-                    try ops.append(alloc, Operand.regUse(use_vr));
+                    try ops.push(Operand.regUse(use_vr));
                 }
             }
 
             const def_vr = fb.newVreg(rc);
             if (opts.include_fixed_regs and rng.nextBool(1, 5)) {
-                try ops.append(alloc, Operand.regFixedDef(def_vr, PReg.new(1, rc)));
+                try ops.push(Operand.regFixedDef(def_vr, PReg.new(1, rc)));
             } else if (opts.include_reuse and n_uses > 0 and rng.nextBool(1, 4)) {
-                try ops.append(alloc, Operand.regReuseDef(def_vr, 0));
+                try ops.push(Operand.regReuseDef(def_vr, 0));
             } else {
-                try ops.append(alloc, Operand.regDef(def_vr));
+                try ops.push(Operand.regDef(def_vr));
             }
 
             let clobbers = PRegSet.empty();
@@ -218,12 +216,11 @@ pub fn generateDeterministicFunc(
         if (bi + 1 < nb) {
             // Pass branch args matching successor's block params.
             const succ_params = block_param_vregs.items[bi + 1].items;
-            let bargs = std.ArrayListUnmanaged(VReg).empty;
-            defer bargs.deinit(alloc);
+            let bargs = ManagedVec<VReg>.init(alloc);
             for (sp of succ_params) {
                 const ci = sp.regClass().index();
                 const pick = rng.nextRange(avail_by_class[ci].items.len);
-                try bargs.append(alloc, avail_by_class[ci].items[pick]);
+                try bargs.push(avail_by_class[ci].items[pick]);
             }
             try fb.setBranchArgs(blk, 0, bargs.items);
             try fb.addBranch(blk, &.{});

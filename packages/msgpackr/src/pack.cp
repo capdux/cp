@@ -492,7 +492,7 @@ pub struct Packr {
                     if (ext.ext_type == val.ext_type) {
                         if (pf := ext.pack_fn) {
                             const custom_bytes = try pf(_.allocator, val);
-                            defer _.allocator.free(custom_bytes);
+                            defer { unsafe { _.allocator.free(custom_bytes); } }
                             try _.writeExt(val.ext_type, custom_bytes);
                             return;
                         }
@@ -543,7 +543,7 @@ pub struct Packr {
         else
             _.target.items[_.start.._.position];
 
-        return try _.allocator.dupe(u8, src);
+        return try unsafe { _.allocator.dupe(u8, src) };
     }
 
     pub fn encode(*_, val: Value): ([]u8)! {
@@ -565,7 +565,7 @@ pub struct Packr {
             _.external_buf.?[0.._.position]
         else
             _.target.items[0.._.position];
-        return try _.allocator.dupe(u8, src);
+        return try unsafe { _.allocator.dupe(u8, src) };
     }
 }
 

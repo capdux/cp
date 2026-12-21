@@ -259,7 +259,7 @@ pub struct NodePool {
         }
         _.nodes.deinit(_.allocator);
         for (s of _.ownedStrings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.ownedStrings.deinit(_.allocator);
     }
@@ -280,7 +280,7 @@ pub struct NodePool {
     }
 
     pub fn dupeString(*_, s: []const u8): ![]const u8 {
-        const copy = try _.allocator.dupe(u8, s);
+        const copy = try unsafe { _.allocator.dupe(u8, s) };
         try _.ownedStrings.append(_.allocator, copy);
         return copy;
     }

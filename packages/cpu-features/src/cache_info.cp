@@ -1,6 +1,8 @@
 // cpu-features::cache_info — CPU cache hierarchy descriptors (ported from google/cpu_features)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Cache classification matching `cpu_features::CacheType`.
 pub enum CacheType {
     null_cache,
@@ -265,11 +267,10 @@ pub fn decodeIntelLeaf2Descriptor(byte: u8): CacheLevelInfo? {
 
 /// Format a `CacheInfo` summary into a human-readable string.
 pub fn formatCacheInfo(allocator: std.mem.Allocator, info: CacheInfo): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < info.size) : (i += 1) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
+        if (i > 0) try out.appendSlice(", ");
         let lv = info.levels[i];
         let buf: [96]u8 = std.mem.zeroes([96]u8);
         let piece = std.fmt.bufPrint(&buf, "L{d} {s} {d}KB ({d}-way, {d}B)", .{
@@ -279,7 +280,7 @@ pub fn formatCacheInfo(allocator: std.mem.Allocator, info: CacheInfo): ![]u8 {
             lv.ways,
             lv.line_size,
         }) catch continue;
-        try out.appendSlice(allocator, piece);
+        try out.appendSlice(piece);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

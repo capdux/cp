@@ -2,6 +2,8 @@
 // and structured multi-bridge build summary reporting for `cxx-build`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { CcBuildPlan } from "./build_api.cp";
 import { MaterializeStats } from "./build_linker_and_export.cp";
 import { computeBuildFingerprint } from "./build_cc_driver.cp";
@@ -16,7 +18,7 @@ pub struct CxxBridgeFlagSet {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (f of _.flags.items) alloc.free(f);
+        for (f of _.flags.items) unsafe { alloc.free(f); }
         _.flags.deinit(alloc);
     }
 
@@ -27,7 +29,7 @@ pub struct CxxBridgeFlagSet {
         let it = std.mem.tokenizeAny(u8, raw, " \t\r\n");
         while (tok := it.next()) {
             if (tok.len > 0) {
-                try set.flags.append(alloc, try alloc.dupe(u8, tok));
+                try set.flags.append(alloc, try unsafe { alloc.dupe(u8, tok) });
             }
         }
         return set;
@@ -57,14 +59,14 @@ pub struct DepFileEntry {
 
     pub static fn init(alloc: std.mem.Allocator, target: []const u8): !DepFileEntry {
         return DepFileEntry{
-            .target_path = try alloc.dupe(u8, target),
+            .target_path = try unsafe { alloc.dupe(u8, target) },
             .prerequisites = std.ArrayList([]u8).empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.target_path);
-        for (p of _.prerequisites.items) alloc.free(p);
+        unsafe { alloc.free(_.target_path); }
+        for (p of _.prerequisites.items) unsafe { alloc.free(p); }
         _.prerequisites.deinit(alloc);
     }
 
@@ -72,7 +74,7 @@ pub struct DepFileEntry {
         for (existing of _.prerequisites.items) {
             if (std.mem.eql(u8, existing, path)) return;
         }
-        try _.prerequisites.append(alloc, try alloc.dupe(u8, path));
+        try _.prerequisites.append(alloc, try unsafe { alloc.dupe(u8, path) });
     }
 
     /// Renders a GNU Make / Ninja compatible `.d` dependency file line.
@@ -117,8 +119,7 @@ pub struct BuildSummary {
     pub static fn fromBuildPlan(alloc: std.mem.Allocator, plan: CcBuildPlan): !BuildSummary {
         let hdrs: usize = 0;
         let srcs: usize = 0;
-        let contents = std.ArrayList([]const u8).empty;
-        defer contents.deinit(alloc);
+        let contents = ManagedVec<[]const u8>.init(alloc);
 
         for (a of plan.artifacts.items) {
             if (a.is_header) {
@@ -126,11 +127,11 @@ pub struct BuildSummary {
             } else {
                 srcs += 1;
             }
-            try contents.append(alloc, a.content);
+            try contents.push(a.content);
         }
 
         return BuildSummary{
-            .target_triple = try alloc.dupe(u8, plan.target.triple),
+            .target_triple = try unsafe { alloc.dupe(u8, plan.target.triple) },
             .artifact_count = plan.artifacts.items.len,
             .header_count = hdrs,
             .source_count = srcs,
@@ -144,7 +145,7 @@ pub struct BuildSummary {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.target_triple);
+        unsafe { alloc.free(_.target_triple); }
     }
 
     pub fn formatReportAlloc(alloc: std.mem.Allocator): ![]u8 {
@@ -194,19 +195,18 @@ pub fn verifyBuildPlanIntegrity(plan: CcBuildPlan, stats: MaterializeStats): boo
 
 /// Normalizes a C++ include prefix so leading/trailing slashes and backslashes are removed.
 pub fn sanitizeIncludePrefixAlloc(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     for (c of raw) {
         if (c == '\\') {
-            try buf.append(alloc, '/');
+            try buf.appendByte('/');
         } else {
-            try buf.append(alloc, c);
+            try buf.appendByte(c);
         }
     }
-    const owned = try buf.toOwnedSlice(alloc);
-    defer alloc.free(owned);
+    const owned = try buf.toOwnedSlice();
+    defer { unsafe { alloc.free(owned); } }
     const trimmed = std.mem.trim(u8, owned, "/ ");
-    return try alloc.dupe(u8, trimmed);
+    return try unsafe { alloc.dupe(u8, trimmed) };
 }
 
 /// Returns whether a relative source path ends with a recognized Rust source extension (`.rs`).
@@ -230,7 +230,7 @@ pub fn makeBridgeDepFile(
 
 /// Extracts crate link name from a `CARGO_PKG_NAME` string by replacing `-` with `_`.
 pub fn crateLinkIdentAlloc(alloc: std.mem.Allocator, pkg_name: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, pkg_name);
+    let out = try unsafe { alloc.dupe(u8, pkg_name) };
     let i: usize = 0;
     while (i < out.len) {
         if (out[i] == '-') out[i] = '_';
@@ -303,14 +303,14 @@ pub struct CxxBuildError {
     ): !CxxBuildError {
         return CxxBuildError{
             .kind = kind,
-            .path = try alloc.dupe(u8, path),
-            .detail = try alloc.dupe(u8, detail),
+            .path = try unsafe { alloc.dupe(u8, path) },
+            .detail = try unsafe { alloc.dupe(u8, detail) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) alloc.free(_.path);
-        if (_.detail.len > 0) alloc.free(_.detail);
+        if (_.path.len > 0) unsafe { alloc.free(_.path); }
+        if (_.detail.len > 0) unsafe { alloc.free(_.detail); }
     }
 
     pub fn codeStr(): []const u8 {

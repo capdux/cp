@@ -2,6 +2,8 @@
 // Faithful port of chumsky@0.14.2 src/error.rs: EmptyErr, Cheap, Simple, RichPattern, RichReason, Rich.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SimpleSpan, SourceMap } from "./span.cp";
 import { CowStr } from "./either.cp";
 
@@ -520,26 +522,25 @@ pub struct Rich {
 
     /// Format this `Rich` error into a newly allocated human-readable string.
     fn format(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         try _.reason.writeTo(alloc, *out);
         try out.print(alloc, " at {d}..{d}", .{ _.span.start, _.span.end });
         if (_.contexts.items.len > 0) {
-            try out.appendSlice(alloc, " (while parsing ");
+            try out.appendSlice(" (while parsing ");
             let i: usize = 0;
             while (i < _.contexts.items.len) : (i += 1) {
-                if (i > 0) try out.appendSlice(alloc, " -> ");
+                if (i > 0) try out.appendSlice(" -> ");
                 try _.contexts.items[i].label.writeTo(alloc, *out);
             }
-            try out.append(alloc, ')');
+            try out.appendByte(')');
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Format this `Rich` error with a source snippet from `source_map`.
     fn formatWithSource(alloc: std.mem.Allocator, source_map: SourceMap): ([]u8)! {
         const msg = try _.format(alloc);
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         return source_map.formatSnippet(alloc, _.span, msg);
     }
 }
@@ -620,15 +621,14 @@ pub struct ErrorBag {
 
     /// Format all errors in the bag into a multi-line diagnostic report.
     fn formatAll(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
-            if (i > 0) try out.append(alloc, '\n');
+            if (i > 0) try out.appendByte('\n');
             const s = try _.items.items[i].format(alloc);
-            defer alloc.free(s);
-            try out.appendSlice(alloc, s);
+            defer { unsafe { alloc.free(s); } }
+            try out.appendSlice(s);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

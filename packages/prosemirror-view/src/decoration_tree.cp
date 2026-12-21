@@ -9,8 +9,8 @@ pub const DecoSpan = struct {
     pub combinedStyle: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.combinedClass);
-        alloc.free(_.combinedStyle);
+        unsafe { alloc.free(_.combinedClass); }
+        unsafe { alloc.free(_.combinedStyle); }
     }
 };
 

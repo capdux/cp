@@ -1,6 +1,8 @@
 // KaTeX MacroExpander
 // Ported from src/MacroExpander.ts
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Mode } from "./types.cp";
 import { Settings } from "./settings.cp";
 import { SourceLocation } from "./sourceLocation.cp";
@@ -59,11 +61,11 @@ pub struct MacroExpander {
         _.macros.deinit();
         _.stack.deinit(_.allocator);
         for (s of _.ownedStrings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.ownedStrings.deinit(_.allocator);
         for (ts of _.ownedTokenSlices.items) {
-            _.allocator.free(ts);
+            unsafe { _.allocator.free(ts); }
         }
         _.ownedTokenSlices.deinit(_.allocator);
     }
@@ -266,24 +268,23 @@ pub struct MacroExpander {
 
     fn expandStringMacro(*_, body: []const u8, numArgs: usize): !void {
         // Consume arguments #1..#numArgs
-        let args = std.ArrayListUnmanaged(MacroArg).empty;
+        let args = ManagedVec<MacroArg>.init(_.allocator);
         defer {
             for (*a of args.items) {
                 a.deinit(_.allocator);
             }
-            args.deinit(_.allocator);
+            args.deinit();
         }
         let i: usize = 0;
         while (i < numArgs) {
             const a = try _.consumeArg();
-            try args.append(_.allocator, a);
+            try args.push(a);
             i += 1;
         }
 
         // Tokenize body and substitute #1..#9
         const bodyTokens = try _.tokenizeString(body);
-        let expanded = std.ArrayListUnmanaged(Token).empty;
-        defer expanded.deinit(_.allocator);
+        let expanded = ManagedVec<Token>.init(_.allocator);
 
         let idx: usize = 0;
         while (idx < bodyTokens.len) {
@@ -291,7 +292,7 @@ pub struct MacroExpander {
             if (tok.eqlText("#") && idx + 1 < bodyTokens.len) {
                 const nxt = bodyTokens[idx + 1];
                 if (nxt.eqlText("#")) {
-                    try expanded.append(_.allocator, tok);
+                    try expanded.push(tok);
                     idx += 2;
                     continue;
                 }
@@ -299,14 +300,14 @@ pub struct MacroExpander {
                     const argIdx: usize = @intCast(nxt.text[0] - '1');
                     if (argIdx < args.items.len) {
                         for (at of args.items[argIdx].tokens.items) {
-                            try expanded.append(_.allocator, at);
+                            try expanded.push(at);
                         }
                     }
                     idx += 2;
                     continue;
                 }
             }
-            try expanded.append(_.allocator, tok);
+            try expanded.push(tok);
             idx += 1;
         }
 
@@ -314,22 +315,21 @@ pub struct MacroExpander {
     }
 
     fn expandTokenMacro(*_, bodyTokens: []const Token, numArgs: usize): !void {
-        let args = std.ArrayListUnmanaged(MacroArg).empty;
+        let args = ManagedVec<MacroArg>.init(_.allocator);
         defer {
             for (*a of args.items) {
                 a.deinit(_.allocator);
             }
-            args.deinit(_.allocator);
+            args.deinit();
         }
         let i: usize = 0;
         while (i < numArgs) {
             const a = try _.consumeArg();
-            try args.append(_.allocator, a);
+            try args.push(a);
             i += 1;
         }
 
-        let expanded = std.ArrayListUnmanaged(Token).empty;
-        defer expanded.deinit(_.allocator);
+        let expanded = ManagedVec<Token>.init(_.allocator);
 
         let idx: usize = 0;
         while (idx < bodyTokens.len) {
@@ -337,7 +337,7 @@ pub struct MacroExpander {
             if (tok.eqlText("#") && idx + 1 < bodyTokens.len) {
                 const nxt = bodyTokens[idx + 1];
                 if (nxt.eqlText("#")) {
-                    try expanded.append(_.allocator, tok);
+                    try expanded.push(tok);
                     idx += 2;
                     continue;
                 }
@@ -345,14 +345,14 @@ pub struct MacroExpander {
                     const argIdx: usize = @intCast(nxt.text[0] - '1');
                     if (argIdx < args.items.len) {
                         for (at of args.items[argIdx].tokens.items) {
-                            try expanded.append(_.allocator, at);
+                            try expanded.push(at);
                         }
                     }
                     idx += 2;
                     continue;
                 }
             }
-            try expanded.append(_.allocator, tok);
+            try expanded.push(tok);
             idx += 1;
         }
 
@@ -418,8 +418,7 @@ pub struct MacroExpander {
                 try _.consumeSpaces();
                 let tok = try _.popToken();
                 let radix: u8 = 10;
-                let numBuf = std.ArrayListUnmanaged(u8).empty;
-                defer numBuf.deinit(_.allocator);
+                let numBuf = OwnedBytes.init(_.allocator);
 
                 if (tok.eqlText("'")) {
                     radix = 8;
@@ -442,7 +441,7 @@ pub struct MacroExpander {
                         try _.pushToken(tok);
                         break;
                     }
-                    try numBuf.append(_.allocator, c);
+                    try numBuf.appendByte(c);
                     tok = try _.popToken();
                 }
 
@@ -450,7 +449,7 @@ pub struct MacroExpander {
                     if (val >= 0 && val <= 0x10FFFF) {
                         let utf8Buf: [4]u8 = undefined;
                         const n = encodeUtf8(@intCast(val), &utf8Buf);
-                        const duped = try _.allocator.dupe(u8, utf8Buf[0..n]);
+                        const duped = try unsafe { _.allocator.dupe(u8, utf8Buf[0..n]) };
                         try _.ownedStrings.append(_.allocator, duped);
                         try _.pushToken(Token.init(duped, cmdToken.loc));
                     }
@@ -469,12 +468,11 @@ pub struct MacroExpander {
                 const peek = try _.future();
                 if (peek.eqlText("[")) {
                     * = try _.popToken();
-                    let nBuf = std.ArrayListUnmanaged(u8).empty;
-                    defer nBuf.deinit(_.allocator);
+                    let nBuf = OwnedBytes.init(_.allocator);
                     while (true) {
                         const t = try _.popToken();
                         if (t.isEof() || t.eqlText("]")) break;
-                        try nBuf.appendSlice(_.allocator, t.text);
+                        try nBuf.appendSlice(t.text);
                     }
                     if (parsed := parseIntRadix(nBuf.items, 10)) {
                         if (parsed >= 0 && parsed <= 9) {
@@ -490,7 +488,7 @@ pub struct MacroExpander {
                     return;
                 }
 
-                const ownedBody = try _.allocator.dupe(Token, bodyArg.tokens.items);
+                const ownedBody = try unsafe { _.allocator.dupe(Token, bodyArg.tokens.items) };
                 try _.ownedTokenSlices.append(_.allocator, ownedBody);
                 try _.macros.set(
                     macroName,
@@ -517,7 +515,7 @@ pub struct MacroExpander {
                 }
                 let bodyArg = try _.consumeArg();
                 defer bodyArg.deinit(_.allocator);
-                const ownedBody = try _.allocator.dupe(Token, bodyArg.tokens.items);
+                const ownedBody = try unsafe { _.allocator.dupe(Token, bodyArg.tokens.items) };
                 try _.ownedTokenSlices.append(_.allocator, ownedBody);
                 try _.macros.set(
                     nameTok.text,
@@ -537,7 +535,7 @@ pub struct MacroExpander {
                 if (existing := _.macros.get(targetTok.text)) {
                     try _.macros.set(nameTok.text, existing, _.settings.globalGroup);
                 } else {
-                    let oneTok = try _.allocator.alloc(Token, 1);
+                    let oneTok = try unsafe { _.allocator.alloc(Token, 1) };
                     oneTok[0] = targetTok;
                     oneTok[0].noexpand = true;
                     try _.ownedTokenSlices.append(_.allocator, oneTok);
@@ -599,13 +597,12 @@ pub struct MacroExpander {
         if (!_.isExpandable(name)) return null;
         try _.pushToken(Token.init(name, null));
         * = try _.expandOnce(false);
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
         while (_.stack.items.len > 0) {
             const t = try _.expandNextToken();
             if (t.isEof()) break;
-            try out.appendSlice(_.allocator, t.text);
+            try out.appendSlice(t.text);
         }
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 }

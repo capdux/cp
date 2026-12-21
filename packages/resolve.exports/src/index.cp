@@ -1,5 +1,7 @@
 // Source: npm/resolve.exports@2.0.4 (https://github.com/lukeed/resolve.exports, MIT) | Upstream LOC: 100 -> CP LOC: 119 (119.0%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 pub error ResolveError { MissingSpecifier, NoKnownConditions, InvalidPackageJson, OutOfMemory }
 pub enum LegacyBrowserMode { Disabled, Enabled, Subpath }
 pub enum LegacyKind { NotFound, Path, FalseDisabled, BrowserObject }
@@ -7,19 +9,19 @@ pub struct ResolveOptions { pub browser: bool = false, pub conditions: []const [
 pub struct LegacyOptions { pub browser_mode: LegacyBrowserMode = LegacyBrowserMode.Disabled, pub browser_subpath: []const u8 = "", pub fields: []const []const u8 = &.{} }
 pub struct LegacyResult {
     pub kind: LegacyKind = LegacyKind.NotFound, pub path: []u8 = &.{}, pub alloc: std.mem.Allocator,
-    pub fn deinit(*_) { if (_.path.len > 0) { _.alloc.free(_.path); _.path = _.path[0..0]; } }
+    pub fn deinit(*_) { if (_.path.len > 0) { unsafe { _.alloc.free(_.path); } _.path = _.path[0..0]; } }
 }
 pub struct ResolveResult {
     pub items: [][]u8, pub alloc: std.mem.Allocator,
-    pub fn deinit(*_) { for (it of _.items) _.alloc.free(it); _.alloc.free(_.items); _.items = _.items[0..0]; }
+    pub fn deinit(*_) { for (it of _.items) unsafe { _.alloc.free(it); } unsafe { _.alloc.free(_.items); } _.items = _.items[0..0]; }
     pub fn len(): usize { return _.items.len; } pub fn get(idx: usize): ([]const u8)? { return if (idx < _.items.len) _.items[idx] else null; }
 }
 pub fn toName(alloc: std.mem.Allocator, pkg: []const u8, entry: []const u8, is_leg: bool): ([]u8)! {
-    if (std.mem.eql(u8, pkg, entry) or std.mem.eql(u8, entry, ".")) return alloc.dupe(u8, ".");
+    if (std.mem.eql(u8, pkg, entry) or std.mem.eql(u8, entry, ".")) return unsafe { alloc.dupe(u8, ".") };
     const m = pkg.len > 0 and entry.len > pkg.len and std.mem.startsWith(u8, entry, pkg) and entry[pkg.len] == '/';
     const s = if (m) entry[pkg.len + 1 ..] else entry;
-    if (s.len > 0 and s[0] == '#') return alloc.dupe(u8, s);
-    return if ((m or !is_leg) and !std.mem.startsWith(u8, s, "./")) std.fmt.allocPrint(alloc, "./{s}", .{s}) else alloc.dupe(u8, s);
+    if (s.len > 0 and s[0] == '#') return unsafe { alloc.dupe(u8, s) };
+    return if ((m or !is_leg) and !std.mem.startsWith(u8, s, "./")) std.fmt.allocPrint(alloc, "./{s}", .{s}) else unsafe { alloc.dupe(u8, s) };
 }
 fn hasCond(o: ResolveOptions, k: []const u8): bool {
     if (std.mem.eql(u8, k, "default")) return true;
@@ -29,7 +31,7 @@ fn hasCond(o: ResolveOptions, k: []const u8): bool {
 fn loopTarget(alloc: std.mem.Allocator, val: std.json.Value, o: ResolveOptions, out: *std.ArrayList([]u8)): bool! {
     if (val == .string) {
         for (ex of out.items) { if (std.mem.eql(u8, ex, val.string)) return true; }
-        try out.append(alloc, try alloc.dupe(u8, val.string)); return true;
+        try out.append(alloc, try unsafe { alloc.dupe(u8, val.string) }); return true;
     }
     if (val == .array) { const n = out.items.len; for (el of val.array.items) * = try loopTarget(alloc, el, o, out); return out.items.len > n; }
     if (val == .object) {
@@ -39,7 +41,7 @@ fn loopTarget(alloc: std.mem.Allocator, val: std.json.Value, o: ResolveOptions, 
     return false;
 }
 fn walkMap(alloc: std.mem.Allocator, pkg: []const u8, map: std.json.ObjectMap, entry: []const u8, o: ResolveOptions): ResolveResult! {
-    const key = try toName(alloc, pkg, entry, false); defer alloc.free(key);
+    const key = try toName(alloc, pkg, entry, false); defer unsafe { alloc.free(key); }
     let target = map.get(key); let sub: ([]const u8)? = null;
     if (target == null) {
         let best: ([]const u8)? = null; let it = map.iterator();
@@ -57,13 +59,13 @@ fn walkMap(alloc: std.mem.Allocator, pkg: []const u8, map: std.json.ObjectMap, e
     const found = target ?? return ResolveError.MissingSpecifier;
     if (found == .null) return ResolveError.MissingSpecifier;
     let out: std.ArrayList([]u8) = .empty;
-    errdefer { for (it of out.items) alloc.free(it); out.deinit(alloc); }
+    errdefer { for (it of out.items) unsafe { alloc.free(it); } out.deinit(alloc); }
     if (!(try loopTarget(alloc, found, o, &out)) or out.items.len == 0) return ResolveError.NoKnownConditions;
     let owned = try out.toOwnedSlice(alloc);
     if (sv := sub) { if (sv.len > 0) for (i of 0..owned.len) {
         const cur = owned[i];
-        if (std.mem.indexOfScalar(u8, cur, '*') != null) { const r = try std.mem.replaceOwned(u8, alloc, cur, "*", sv); alloc.free(cur); owned[i] = r; }
-        else if (cur.len > 0 and cur[cur.len - 1] == '/') { const r = try std.fmt.allocPrint(alloc, "{s}{s}", .{ cur, sv }); alloc.free(cur); owned[i] = r; }
+        if (std.mem.indexOfScalar(u8, cur, '*') != null) { const r = try std.mem.replaceOwned(u8, alloc, cur, "*", sv); unsafe { alloc.free(cur); } owned[i] = r; }
+        else if (cur.len > 0 and cur[cur.len - 1] == '/') { const r = try std.fmt.allocPrint(alloc, "{s}{s}", .{ cur, sv }); unsafe { alloc.free(cur); } owned[i] = r; }
     } }
     return ResolveResult{ .items = owned, .alloc = alloc };
 }
@@ -91,18 +93,18 @@ pub fn imports(alloc: std.mem.Allocator, pkg_json: []const u8, entry: []const u8
 }
 pub fn resolve(alloc: std.mem.Allocator, pkg_json: []const u8, entry: ([]const u8)?, o: ResolveOptions): (ResolveResult?)! {
     let p = try parsePkg(alloc, pkg_json); defer p.deinit();
-    const norm = try toName(alloc, pkgName(p.value.object), entry ?? ".", false); defer alloc.free(norm);
+    const norm = try toName(alloc, pkgName(p.value.object), entry ?? ".", false); defer unsafe { alloc.free(norm); }
     return if (norm.len > 0 and norm[0] == '#') imports(alloc, pkg_json, norm, o) else exports(alloc, pkg_json, norm, o);
 }
 pub fn legacy(alloc: std.mem.Allocator, pkg_json: []const u8, o: LegacyOptions): LegacyResult! {
     let p = try parsePkg(alloc, pkg_json); defer p.deinit();
     const pkg = p.value.object; const def_f: [2][]const u8 = ["module", "main"];
     const base_f = if (o.fields.len > 0) o.fields else def_f[0..];
-    let fields: std.ArrayList([]const u8) = .empty; defer fields.deinit(alloc);
-    if (o.browser_mode != LegacyBrowserMode.Disabled) { let hb = false; for (f of base_f) { if (std.mem.eql(u8, f, "browser")) hb = true; } if (!hb) try fields.append(alloc, "browser"); }
-    for (f of base_f) try fields.append(alloc, f);
+    let fields = ManagedVec<[]const u8>.init(alloc); defer fields.deinit();
+    if (o.browser_mode != LegacyBrowserMode.Disabled) { let hb = false; for (f of base_f) { if (std.mem.eql(u8, f, "browser")) hb = true; } if (!hb) try fields.push("browser"); }
+    for (f of base_f) try fields.push(f);
     const bk: ([]u8)? = if (o.browser_mode == LegacyBrowserMode.Subpath) try toName(alloc, pkgName(pkg), o.browser_subpath, true) else null;
-    defer { if (k := bk) alloc.free(k); }
+    defer { if (k := bk) unsafe { alloc.free(k); } }
     for (field of fields.items) {
         const val = pkg.get(field) ?? continue;
         if (val == .string) return LegacyResult{ .kind = LegacyKind.Path, .path = try normRel(alloc, val.string), .alloc = alloc };
@@ -112,7 +114,7 @@ pub fn legacy(alloc: std.mem.Allocator, pkg_json: []const u8, o: LegacyOptions):
                 if (m == .bool and !m.bool) return LegacyResult{ .kind = LegacyKind.FalseDisabled, .alloc = alloc };
                 if (m == .string) return LegacyResult{ .kind = LegacyKind.Path, .path = try normRel(alloc, m.string), .alloc = alloc };
             }
-            return LegacyResult{ .kind = LegacyKind.Path, .path = try alloc.dupe(u8, k), .alloc = alloc };
+            return LegacyResult{ .kind = LegacyKind.Path, .path = try unsafe { alloc.dupe(u8, k) }, .alloc = alloc };
         }
     }
     return LegacyResult{ .kind = LegacyKind.NotFound, .alloc = alloc };

@@ -70,35 +70,35 @@ pub fn normalizeSqliteType(allocator: std.mem.Allocator, raw: []const u8): ![]u8
         eqlIgnoreCase(t, "tinyint") or eqlIgnoreCase(t, "mediumint") or
         eqlIgnoreCase(t, "boolean") or eqlIgnoreCase(t, "bool"))
     {
-        return try allocator.dupe(u8, "integer");
+        return try unsafe { allocator.dupe(u8, "integer") };
     }
     if (eqlIgnoreCase(t, "text") or startsWithIgnoreCase(t, "varchar") or
         startsWithIgnoreCase(t, "char") or eqlIgnoreCase(t, "clob") or
         eqlIgnoreCase(t, "json"))
     {
-        return try allocator.dupe(u8, "text");
+        return try unsafe { allocator.dupe(u8, "text") };
     }
     if (eqlIgnoreCase(t, "real") or eqlIgnoreCase(t, "double") or
         eqlIgnoreCase(t, "float") or eqlIgnoreCase(t, "double precision"))
     {
-        return try allocator.dupe(u8, "real");
+        return try unsafe { allocator.dupe(u8, "real") };
     }
     if (eqlIgnoreCase(t, "blob") or eqlIgnoreCase(t, "binary") or eqlIgnoreCase(t, "varbinary")) {
-        return try allocator.dupe(u8, "blob");
+        return try unsafe { allocator.dupe(u8, "blob") };
     }
     if (eqlIgnoreCase(t, "numeric") or startsWithIgnoreCase(t, "decimal") or
         eqlIgnoreCase(t, "date") or eqlIgnoreCase(t, "datetime") or eqlIgnoreCase(t, "timestamp"))
     {
-        return try allocator.dupe(u8, "numeric");
+        return try unsafe { allocator.dupe(u8, "numeric") };
     }
-    return try allocator.dupe(u8, t);
+    return try unsafe { allocator.dupe(u8, t) };
 }
 
 /// Formats a SQLite default value for SQL DDL emission.
 pub fn formatSqliteDefaultValue(allocator: std.mem.Allocator, col: SqliteColumn): ![]u8 {
-    const raw = col.default_val orelse return try allocator.dupe(u8, "");
+    const raw = col.default_val orelse return try unsafe { allocator.dupe(u8, "") };
     const t = trimSpaces(raw);
-    if (t.len == 0) return try allocator.dupe(u8, "''");
+    if (t.len == 0) return try unsafe { allocator.dupe(u8, "''") };
 
     if (t[0] == '\'' or t[0] == '(' or
         eqlIgnoreCase(t, "null") or
@@ -108,12 +108,12 @@ pub fn formatSqliteDefaultValue(allocator: std.mem.Allocator, col: SqliteColumn)
         eqlIgnoreCase(t, "current_date") or
         eqlIgnoreCase(t, "current_time"))
     {
-        return try allocator.dupe(u8, t);
+        return try unsafe { allocator.dupe(u8, t) };
     }
 
     const aff = resolveSqliteAffinity(col.col_type);
     if (aff == .integer or aff == .real or aff == .numeric) {
-        return try allocator.dupe(u8, t);
+        return try unsafe { allocator.dupe(u8, t) };
     }
 
     let sb = SqlBuilder.init();

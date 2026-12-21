@@ -1,6 +1,8 @@
 // YAML 1.2 Schema & built-in Type resolvers (null, bool, int, float, timestamp, binary, merge, omap, pairs, set),
 // ported from yaml-ast-parser (Apache-2.0).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, isHexDigit } from "cap:ascii";
 import { YAMLNode, Kind } from "./ast.cp";
 
@@ -435,8 +437,7 @@ pub fn resolveYamlBinary(data: []const u8): bool {
 }
 
 pub fn decodeBase64(allocator: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let bitlen: usize = 0;
     let bitbuf: u32 = 0;
     for (c of data) {
@@ -449,15 +450,14 @@ pub fn decodeBase64(allocator: std.mem.Allocator, data: []const u8): ![]u8 {
         if (bitlen >= 8) {
             bitlen -= 8;
             const byte_val: u8 = u8((bitbuf >> u5(bitlen)) & 0xFF);
-            try out.append(allocator, byte_val);
+            try out.appendByte(byte_val);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn encodeBase64(allocator: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < bytes.len) {
         const b0: u32 = bytes[i];
@@ -466,13 +466,13 @@ pub fn encodeBase64(allocator: std.mem.Allocator, bytes: []const u8): ![]u8 {
         const b1: u32 = if (has1) bytes[i + 1] else 0;
         const b2: u32 = if (has2) bytes[i + 2] else 0;
         const triple: u32 = (b0 << 16) | (b1 << 8) | b2;
-        try out.append(allocator, BASE64_MAP[(triple >> 18) & 0x3F]);
-        try out.append(allocator, BASE64_MAP[(triple >> 12) & 0x3F]);
-        try out.append(allocator, if (has1) BASE64_MAP[(triple >> 6) & 0x3F] else '=');
-        try out.append(allocator, if (has2) BASE64_MAP[triple & 0x3F] else '=');
+        try out.appendByte(BASE64_MAP[(triple >> 18) & 0x3F]);
+        try out.appendByte(BASE64_MAP[(triple >> 12) & 0x3F]);
+        try out.appendByte(if (has1) BASE64_MAP[(triple >> 6) & 0x3F] else '=');
+        try out.appendByte(if (has2) BASE64_MAP[triple & 0x3F] else '=');
         i += 3;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // --- Merge, Omap, Pairs, Set validators ---

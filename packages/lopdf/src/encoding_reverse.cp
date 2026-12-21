@@ -2,6 +2,8 @@
 // Enables lossless UTF-8 -> WinAnsi / MacRoman / PDFDoc / Standard / Symbol encoding when authoring PDFs
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct CodepointByte { pub cp: u32; pub byte: u8; }
 
 pub const MAC_ROMAN_ENCODING_REV: [222]CodepointByte = [
@@ -1370,13 +1372,12 @@ pub fn lookupReverseEncoding(table: []const CodepointByte, cp: u32): u8? {
 }
 
 pub fn encodeWinAnsiFromUtf8(alloc: std.mem.Allocator, utf8: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8.len) {
         const b0 = utf8[i];
         if (b0 < 0x80) {
-            out.append(alloc, b0)?;
+            out.appendByte(b0)?;
             i += 1;
         } else {
             let cp: u32 = b0;
@@ -1389,9 +1390,9 @@ pub fn encodeWinAnsiFromUtf8(alloc: std.mem.Allocator, utf8: string): ![]u8 {
                 step = 3;
             }
             const mapped = lookupReverseEncoding(&WIN_ANSI_ENCODING_REV, cp) orelse 0x3f;
-            out.append(alloc, mapped)?;
+            out.appendByte(mapped)?;
             i += step;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

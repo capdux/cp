@@ -21,11 +21,11 @@ pub struct UrlCredentialSourceFormat {
 
     static fn text(): UrlCredentialSourceFormat { return UrlCredentialSourceFormat{}; }
     static fn jsonField(alloc: std.mem.Allocator, field_name: []const u8): UrlCredentialSourceFormat! {
-        return UrlCredentialSourceFormat{ kind: .Json, subject_token_field_name: alloc.dupe(u8, field_name)? };
+        return UrlCredentialSourceFormat{ kind: .Json, subject_token_field_name: unsafe { alloc.dupe(u8, field_name) }? };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (s := _.subject_token_field_name) alloc.free(s);
+        if (s := _.subject_token_field_name) unsafe { alloc.free(s); }
         _.subject_token_field_name = null;
     }
 }
@@ -39,11 +39,11 @@ pub struct AwsCredentialSource {
     imdsv2_session_token_url: ([]u8)? = null,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.environment_id.len > 0) alloc.free(_.environment_id);
-        if (v := _.region_url) alloc.free(v);
-        if (v := _.url) alloc.free(v);
-        if (_.regional_cred_verification_url.len > 0) alloc.free(_.regional_cred_verification_url);
-        if (v := _.imdsv2_session_token_url) alloc.free(v);
+        if (_.environment_id.len > 0) unsafe { alloc.free(_.environment_id); }
+        if (v := _.region_url) unsafe { alloc.free(v); }
+        if (v := _.url) unsafe { alloc.free(v); }
+        if (_.regional_cred_verification_url.len > 0) unsafe { alloc.free(_.regional_cred_verification_url); }
+        if (v := _.imdsv2_session_token_url) unsafe { alloc.free(v); }
         _.environment_id = [];
         _.region_url = null;
         _.url = null;
@@ -63,11 +63,11 @@ pub struct CredentialSource {
     aws: AwsCredentialSource = AwsCredentialSource{},
 
     static fn fromFile(alloc: std.mem.Allocator, file_path: []const u8): CredentialSource! {
-        return CredentialSource{ kind: .File, file: alloc.dupe(u8, file_path)? };
+        return CredentialSource{ kind: .File, file: unsafe { alloc.dupe(u8, file_path) }? };
     }
 
     static fn fromUrl(alloc: std.mem.Allocator, url: []const u8, format: UrlCredentialSourceFormat): CredentialSource! {
-        return CredentialSource{ kind: .Url, url: alloc.dupe(u8, url)?, format: format };
+        return CredentialSource{ kind: .Url, url: unsafe { alloc.dupe(u8, url) }?, format: format };
     }
 
     static fn fromJsonValue(alloc: std.mem.Allocator, val: std.json.Value): CredentialSource! {
@@ -77,13 +77,13 @@ pub struct CredentialSource {
         if (env_id := jsonGetString(val, "environment_id")) {
             const ver_url = jsonGetString(val, "regional_cred_verification_url") ?? return OAuthErr.CredentialSourceError;
             let aws = AwsCredentialSource{
-                environment_id: alloc.dupe(u8, env_id)?,
-                regional_cred_verification_url: alloc.dupe(u8, ver_url)?,
+                environment_id: unsafe { alloc.dupe(u8, env_id) }?,
+                regional_cred_verification_url: unsafe { alloc.dupe(u8, ver_url) }?,
             };
             errdefer aws.deinit(alloc);
-            if (v := jsonGetString(val, "region_url")) aws.region_url = alloc.dupe(u8, v)?;
-            if (v := jsonGetString(val, "url")) aws.url = alloc.dupe(u8, v)?;
-            if (v := jsonGetString(val, "imdsv2_session_token_url")) aws.imdsv2_session_token_url = alloc.dupe(u8, v)?;
+            if (v := jsonGetString(val, "region_url")) aws.region_url = unsafe { alloc.dupe(u8, v) }?;
+            if (v := jsonGetString(val, "url")) aws.url = unsafe { alloc.dupe(u8, v) }?;
+            if (v := jsonGetString(val, "imdsv2_session_token_url")) aws.imdsv2_session_token_url = unsafe { alloc.dupe(u8, v) }?;
             return CredentialSource{ kind: .Aws, aws: aws };
         }
 
@@ -119,8 +119,8 @@ pub struct CredentialSource {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.file.len > 0) alloc.free(_.file);
-        if (_.url.len > 0) alloc.free(_.url);
+        if (_.file.len > 0) unsafe { alloc.free(_.file); }
+        if (_.url.len > 0) unsafe { alloc.free(_.url); }
         for (*h of _.headers.items) h.deinit(alloc);
         _.headers.deinit(alloc);
         _.format.deinit(alloc);
@@ -153,23 +153,23 @@ pub struct ExternalAccountSecret {
         let cs = CredentialSource.fromJsonValue(alloc, cs_val)?;
         errdefer cs.deinit(alloc);
         let out = ExternalAccountSecret{
-            audience: alloc.dupe(u8, aud)?,
-            subject_token_type: alloc.dupe(u8, stt)?,
-            token_url: alloc.dupe(u8, turl)?,
+            audience: unsafe { alloc.dupe(u8, aud) }?,
+            subject_token_type: unsafe { alloc.dupe(u8, stt) }?,
+            token_url: unsafe { alloc.dupe(u8, turl) }?,
             credential_source: cs,
-            key_type: alloc.dupe(u8, kt)?,
+            key_type: unsafe { alloc.dupe(u8, kt) }?,
         };
         errdefer out.deinit(alloc);
-        if (imp := jsonGetString(root, "service_account_impersonation_url")) out.service_account_impersonation_url = alloc.dupe(u8, imp)?;
+        if (imp := jsonGetString(root, "service_account_impersonation_url")) out.service_account_impersonation_url = unsafe { alloc.dupe(u8, imp) }?;
         return out;
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.audience.len > 0) alloc.free(_.audience);
-        if (_.subject_token_type.len > 0) alloc.free(_.subject_token_type);
-        if (imp := _.service_account_impersonation_url) alloc.free(imp);
-        if (_.token_url.len > 0) alloc.free(_.token_url);
-        if (_.key_type.len > 0) alloc.free(_.key_type);
+        if (_.audience.len > 0) unsafe { alloc.free(_.audience); }
+        if (_.subject_token_type.len > 0) unsafe { alloc.free(_.subject_token_type); }
+        if (imp := _.service_account_impersonation_url) unsafe { alloc.free(imp); }
+        if (_.token_url.len > 0) unsafe { alloc.free(_.token_url); }
+        if (_.key_type.len > 0) unsafe { alloc.free(_.key_type); }
         _.credential_source.deinit(alloc);
         _.audience = []; _.subject_token_type = []; _.service_account_impersonation_url = null;
         _.token_url = []; _.key_type = [];
@@ -182,7 +182,7 @@ pub fn parseExternalAccountSecret(alloc: std.mem.Allocator, json_bytes: []const 
 
 pub fn readExternalAccountSecret(alloc: std.mem.Allocator, path: []const u8): ExternalAccountSecret! {
     const data = readFileBytes(alloc, path)?;
-    defer alloc.free(data);
+    defer { unsafe { alloc.free(data); } }
     return ExternalAccountSecret.fromJson(alloc, data);
 }
 
@@ -195,8 +195,8 @@ pub struct ExternalAccountFlow {
         return switch (_.secret.credential_source.kind) {
             .File => {
                 const raw = readFileBytes(alloc, _.secret.credential_source.file) catch return OAuthErr.CredentialSourceError;
-                defer alloc.free(raw);
-                return alloc.dupe(u8, trim(raw));
+                defer { unsafe { alloc.free(raw); } }
+                return unsafe { alloc.dupe(u8, trim(raw)) };
             },
             .Url => {
                 let req = HttpRequest.get(alloc, _.secret.credential_source.url)?;
@@ -204,7 +204,7 @@ pub struct ExternalAccountFlow {
                 for (h of _.secret.credential_source.headers.items) req.addHeader(alloc, h.name, h.value)?;
                 let resp = client.send(alloc, req)?;
                 defer resp.deinit(alloc);
-                if (_.secret.credential_source.format.kind == .Text) return alloc.dupe(u8, trim(resp.body));
+                if (_.secret.credential_source.format.kind == .Text) return unsafe { alloc.dupe(u8, trim(resp.body)) };
 
                 const field_name = _.secret.credential_source.format.subject_token_field_name ?? return OAuthErr.CredentialSourceError;
                 let arena = std.heap.ArenaAllocator.init(alloc);
@@ -212,7 +212,7 @@ pub struct ExternalAccountFlow {
                 const root = parseJsonValue(arena.allocator(), resp.body) catch return OAuthErr.CredentialSourceError;
                 if (root != .object) return OAuthErr.CredentialSourceError;
                 const tok_str = jsonGetString(root, field_name) ?? return OAuthErr.CredentialSourceError;
-                return alloc.dupe(u8, tok_str);
+                return unsafe { alloc.dupe(u8, tok_str) };
             },
             .Aws => {
                 const aws_url = _.secret.credential_source.aws.url ?? return OAuthErr.CredentialSourceError;
@@ -220,14 +220,14 @@ pub struct ExternalAccountFlow {
                 defer req.deinit(alloc);
                 let resp = client.send(alloc, req)?;
                 defer resp.deinit(alloc);
-                return alloc.dupe(u8, trim(resp.body));
+                return unsafe { alloc.dupe(u8, trim(resp.body)) };
             },
         };
     }
 
     fn buildStsRequest(alloc: std.mem.Allocator, subject_token: []const u8, scopes: []const ([]const u8)): HttpRequest! {
         let scope_buf: ([]u8)? = null;
-        defer if (sb := scope_buf) alloc.free(sb);
+        defer if (sb := scope_buf) unsafe { alloc.free(sb); }
         const scope_str: []const u8 = if (_.secret.service_account_impersonation_url != null) CLOUD_PLATFORM_SCOPE else blk: {
             const joined = joinStrings(alloc, scopes, " ")?;
             scope_buf = joined;
@@ -242,13 +242,13 @@ pub struct ExternalAccountFlow {
             FormPair{ key: "scope", value: scope_str },
         ];
         const body = formUrlEncodePairs(alloc, &pairs)?;
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return HttpRequest.postForm(alloc, _.secret.token_url, body);
     }
 
     fn tokenAt(alloc: std.mem.Allocator, client: *HttpClient, scopes: []const ([]const u8), now_unix_sec: i64): TokenInfo! {
         const subject_token = _.resolveSubjectToken(alloc, client)?;
-        defer alloc.free(subject_token);
+        defer { unsafe { alloc.free(subject_token); } }
         let sts_req = _.buildStsRequest(alloc, subject_token, scopes)?;
         defer sts_req.deinit(alloc);
         let sts_resp = client.send(alloc, sts_req)?;

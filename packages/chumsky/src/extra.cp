@@ -2,6 +2,8 @@
 // Faithful port of chumsky@0.14.2 src/extra.rs and src/private.rs mode abstractions.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SimpleSpan } from "./span.cp";
 import { CowStr } from "./either.cp";
 
@@ -221,23 +223,23 @@ pub enum ParseValue {
     }
 
     static fn makePair(alloc: std.mem.Allocator, a: ParseValue, b: ParseValue): ParseValue! {
-        let pa = try alloc.create(ParseValue);
-        errdefer alloc.destroy(pa);
-        let pb = try alloc.create(ParseValue);
+        let pa = try unsafe { alloc.create(ParseValue) };
+        errdefer { unsafe { alloc.destroy(pa); } }
+        let pb = try unsafe { alloc.create(ParseValue) };
         pa.* = a;
         pb.* = b;
         return .Pair(ParsePair{ first: pa, second: pb });
     }
 
     static fn makeSpanned(alloc: std.mem.Allocator, inner: ParseValue, sp: SimpleSpan): ParseValue! {
-        let p = try alloc.create(ParseValue);
+        let p = try unsafe { alloc.create(ParseValue) };
         p.* = inner;
         return .Spanned(SpannedValue{ inner: p, span: sp });
     }
 
     static fn makeOptional(alloc: std.mem.Allocator, val: ParseValue?): ParseValue! {
         if (v := val) {
-            let p = try alloc.create(ParseValue);
+            let p = try unsafe { alloc.create(ParseValue) };
             p.* = v;
             return .Optional(p);
         }
@@ -245,24 +247,24 @@ pub enum ParseValue {
     }
 
     static fn makeLeft(alloc: std.mem.Allocator, val: ParseValue): ParseValue! {
-        let p = try alloc.create(ParseValue);
+        let p = try unsafe { alloc.create(ParseValue) };
         p.* = val;
         return .EitherLeft(p);
     }
 
     static fn makeRight(alloc: std.mem.Allocator, val: ParseValue): ParseValue! {
-        let p = try alloc.create(ParseValue);
+        let p = try unsafe { alloc.create(ParseValue) };
         p.* = val;
         return .EitherRight(p);
     }
 
     static fn makeTagged(alloc: std.mem.Allocator, tag: string, children: []const ParseValue): ParseValue! {
-        const buf = try alloc.dupe(ParseValue, children);
+        const buf = try unsafe { alloc.dupe(ParseValue, children) };
         return .Tagged(TaggedValue{ tag: tag, children: buf });
     }
 
     static fn makeList(alloc: std.mem.Allocator, items: []const ParseValue): ParseValue! {
-        const buf = try alloc.dupe(ParseValue, items);
+        const buf = try unsafe { alloc.dupe(ParseValue, items) };
         return .List(buf);
     }
 
@@ -524,19 +526,19 @@ pub enum ParseValue {
     /// Deep-free heap allocations inside a `ParseValue`.
     fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .OwnedStr s => alloc.free(s),
+            .OwnedStr s => unsafe { alloc.free(s) },
             .Spanned sv => {
                 unsafe {
                     sv.inner.deinit(alloc);
-                    alloc.destroy(sv.inner);
+                    unsafe { alloc.destroy(sv.inner); }
                 }
             },
             .Pair pr => {
                 unsafe {
                     pr.first.deinit(alloc);
-                    alloc.destroy(pr.first);
+                    unsafe { alloc.destroy(pr.first); }
                     pr.second.deinit(alloc);
-                    alloc.destroy(pr.second);
+                    unsafe { alloc.destroy(pr.second); }
                 }
             },
             .List items => {
@@ -544,33 +546,33 @@ pub enum ParseValue {
                 while (i < items.len) : (i += 1) {
                     items[i].deinit(alloc);
                 }
-                alloc.free(items);
+                unsafe { alloc.free(items); }
             },
             .Map entries => {
                 let i: usize = 0;
                 while (i < entries.len) : (i += 1) {
                     entries[i].value.deinit(alloc);
                 }
-                alloc.free(entries);
+                unsafe { alloc.free(entries); }
             },
             .Optional opt => {
                 if (p := opt) {
                     unsafe {
                         p.deinit(alloc);
-                        alloc.destroy(p);
+                        unsafe { alloc.destroy(p); }
                     }
                 }
             },
             .EitherLeft p => {
                 unsafe {
                     p.deinit(alloc);
-                    alloc.destroy(p);
+                    unsafe { alloc.destroy(p); }
                 }
             },
             .EitherRight p => {
                 unsafe {
                     p.deinit(alloc);
-                    alloc.destroy(p);
+                    unsafe { alloc.destroy(p); }
                 }
             },
             .Tagged tv => {
@@ -578,7 +580,7 @@ pub enum ParseValue {
                 while (i < tv.children.len) : (i += 1) {
                     tv.children[i].deinit(alloc);
                 }
-                alloc.free(tv.children);
+                unsafe { alloc.free(tv.children); }
             },
             else => {},
         }
@@ -596,7 +598,7 @@ pub enum ParseValue {
             .Byte v => .Byte(v),
             .Char v => .Char(v),
             .Str s => .Str(s),
-            .OwnedStr s => .OwnedStr(try alloc.dupe(u8, s)),
+            .OwnedStr s => .OwnedStr(try unsafe { alloc.dupe(u8, s) }),
             .Bytes b => .Bytes(b),
             .Span sp => .Span(sp),
             .Spanned sv => {
@@ -609,7 +611,7 @@ pub enum ParseValue {
                 return ParseValue.makePair(alloc, c1, c2);
             },
             .List items => {
-                let buf = try alloc.alloc(ParseValue, items.len);
+                let buf = try unsafe { alloc.alloc(ParseValue, items.len) };
                 let i: usize = 0;
                 while (i < items.len) : (i += 1) {
                     buf[i] = try items[i].clone(alloc);
@@ -617,7 +619,7 @@ pub enum ParseValue {
                 return .List(buf);
             },
             .Map entries => {
-                let buf = try alloc.alloc(ParseEntry, entries.len);
+                let buf = try unsafe { alloc.alloc(ParseEntry, entries.len) };
                 let i: usize = 0;
                 while (i < entries.len) : (i += 1) {
                     buf[i] = ParseEntry{
@@ -643,7 +645,7 @@ pub enum ParseValue {
                 return ParseValue.makeRight(alloc, c);
             },
             .Tagged tv => {
-                let buf = try alloc.alloc(ParseValue, tv.children.len);
+                let buf = try unsafe { alloc.alloc(ParseValue, tv.children.len) };
                 let i: usize = 0;
                 while (i < tv.children.len) : (i += 1) {
                     buf[i] = try tv.children[i].clone(alloc);
@@ -656,10 +658,9 @@ pub enum ParseValue {
 
     /// Format a human-readable debug representation of this `ParseValue`.
     fn formatDebug(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         try _.writeDebug(alloc, *out);
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     fn writeDebug(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8))! {

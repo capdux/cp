@@ -231,12 +231,12 @@ pub struct QuicStream {
             return error.FormError;
         }
         let copy = dupeBytes(alloc, dns_wire)?;
-        defer alloc.free(copy);
+        defer { unsafe { alloc.free(copy); } }
         // RFC 9250 §4.2.1: MUST set DnsMessage ID to 0
         * = patchMessageId(copy, 0)?;
 
         const framed = encodeTcpFrame(alloc, copy)?;
-        defer alloc.free(framed);
+        defer { unsafe { alloc.free(framed); } }
         _.send_buf.appendSlice(alloc, framed) catch return error.OutOfMemory;
     }
 
@@ -375,7 +375,7 @@ pub struct QuicClientStream {
         request.prepareForSend(alloc);
         const orig_id = request.getId();
         const wire = request.message.toBytes(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
 
         const sid = _.next_stream_id;
         _.next_stream_id += 4; // RFC 9000 client-initiated bidirectional stream IDs
@@ -444,7 +444,7 @@ pub struct QuicClientStream {
             return e;
         };
         const wire = wire_opt orelse return null;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
 
         let resp = DnsResponse.fromBuffer(alloc, wire, _.remote_addr, Protocol.Quic)?;
         const orig_id = _.active.items[idx].original_id;
@@ -503,7 +503,7 @@ pub struct QuicServer {
             return e;
         };
         const wire = wire_opt orelse return error.NotEnoughBytes;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         const msg = DnsMessage.fromBytes(alloc, wire)?;
         _.stats.queries_sent += 1;
         return msg;
@@ -512,7 +512,7 @@ pub struct QuicServer {
     /// Encode a DNS response `DnsMessage` into a 2-byte length-prefixed DoQ stream payload with `ID = 0`.
     pub fn encodeResponseStream(*_, alloc: std.mem.Allocator, stream_id: u64, msg: *const DnsMessage): ProtoErr![]u8 {
         const wire = msg.toBytes(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         let qs = QuicStream.init(stream_id);
         defer qs.deinit(alloc);
         qs.writeDnsMessage(alloc, wire)?;

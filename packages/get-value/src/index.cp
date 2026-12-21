@@ -1,6 +1,8 @@
 // Source: npm/get-value@4.1.0 (https://github.com/jonschlinkert/get-value, MIT) | Upstream LOC: 109 -> CP LOC: 108 (99.1%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub type IsValidFn = *const fn ([]const u8, std.json.Value) bool;
 
 pub struct GetOptions {
@@ -47,7 +49,7 @@ pub fn getValueSegments(alloc: std.mem.Allocator, target_in: std.json.Value, seg
 
     while (idx < segs.len && isValidObject(target)) {
         let owned_prop: ([]u8)? = null;
-        defer if (buf := owned_prop) alloc.free(buf);
+        defer if (buf := owned_prop) unsafe { alloc.free(buf); }
         let prop: []const u8 = segs[idx];
 
         // Unescape trailing backslashes by joining with subsequent segment(s).
@@ -55,7 +57,7 @@ pub fn getValueSegments(alloc: std.mem.Allocator, target_in: std.json.Value, seg
             const next_seg: []const u8 = if (idx + 1 < segs.len) segs[idx + 1] else "";
             idx += 1;
             const joined = try joinTwo(alloc, prop[0 .. prop.len - 1], join_char, next_seg);
-            if (old := owned_prop) alloc.free(old);
+            if (old := owned_prop) unsafe { alloc.free(old); }
             owned_prop = joined;
             prop = joined;
         }
@@ -73,7 +75,7 @@ pub fn getValueSegments(alloc: std.mem.Allocator, target_in: std.json.Value, seg
         while (n < segs.len) {
             const joined = try joinTwo(alloc, prop, join_char, segs[n]);
             n += 1;
-            if (old := owned_prop) alloc.free(old);
+            if (old := owned_prop) unsafe { alloc.free(old); }
             owned_prop = joined;
             prop = joined;
             if (val := lookupProp(target, prop)) {
@@ -98,11 +100,10 @@ pub fn getValue(alloc: std.mem.Allocator, target: std.json.Value, path: []const 
         return if (isValidKey(path, target, options)) direct else options.default_value;
     }
     const sep: []const u8 = if (options.separator.len > 0) options.separator else ".";
-    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer segs.deinit(alloc);
+    let segs = ManagedVec<[]const u8>.init(alloc);
     let it = std.mem.splitSequence(u8, path, sep);
     while (seg := it.next()) {
-        try segs.append(alloc, seg);
+        try segs.push(seg);
     }
     return try getValueSegments(alloc, target, segs.items, options);
 }

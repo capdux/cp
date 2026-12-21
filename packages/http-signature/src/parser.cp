@@ -1,5 +1,7 @@
 // parser.cp — Joyent HTTP Signature Authorization / Signature header parser
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, strEq } from "cap:ascii";
 import {
     HEADER_AUTH,
@@ -44,12 +46,12 @@ pub struct SignatureParams {
     pub headers: [][]u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key_id);
-        alloc.free(_.algorithm);
-        alloc.free(_.signature);
-        if (op := _.opaque_val) { alloc.free(op); }
-        for (h of _.headers) alloc.free(h);
-        alloc.free(_.headers);
+        unsafe { alloc.free(_.key_id); }
+        unsafe { alloc.free(_.algorithm); }
+        unsafe { alloc.free(_.signature); }
+        if (op := _.opaque_val) { unsafe { alloc.free(op); } }
+        for (h of _.headers) unsafe { alloc.free(h); }
+        unsafe { alloc.free(_.headers); }
     }
 }
 
@@ -62,12 +64,12 @@ pub struct ParsedSignature {
     pub signing_string: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.scheme);
-        alloc.free(_.key_id);
-        alloc.free(_.algorithm);
-        if (op := _.opaque_val) { alloc.free(op); }
+        unsafe { alloc.free(_.scheme); }
+        unsafe { alloc.free(_.key_id); }
+        unsafe { alloc.free(_.algorithm); }
+        if (op := _.opaque_val) { unsafe { alloc.free(op); } }
         _.params.deinit(alloc);
-        alloc.free(_.signing_string);
+        unsafe { alloc.free(_.signing_string); }
     }
 }
 
@@ -81,29 +83,29 @@ struct RawParams {
     expires: i64? = null,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.key_id) { alloc.free(v); }
-        if (v := _.algorithm) { alloc.free(v); }
-        if (v := _.signature) { alloc.free(v); }
-        if (v := _.headers_raw) { alloc.free(v); }
-        if (v := _.opaque_val) { alloc.free(v); }
+        if (v := _.key_id) { unsafe { alloc.free(v); } }
+        if (v := _.algorithm) { unsafe { alloc.free(v); } }
+        if (v := _.signature) { unsafe { alloc.free(v); } }
+        if (v := _.headers_raw) { unsafe { alloc.free(v); } }
+        if (v := _.opaque_val) { unsafe { alloc.free(v); } }
     }
 
     fn assignStr(*_, alloc: std.mem.Allocator, name: []const u8, val: []const u8): !void {
         if (strEq(name, "keyId")) {
-            if (old := _.key_id) { alloc.free(old); }
-            _.key_id = try alloc.dupe(u8, val);
+            if (old := _.key_id) { unsafe { alloc.free(old); } }
+            _.key_id = try unsafe { alloc.dupe(u8, val) };
         } else if (strEq(name, "algorithm")) {
-            if (old := _.algorithm) { alloc.free(old); }
-            _.algorithm = try alloc.dupe(u8, val);
+            if (old := _.algorithm) { unsafe { alloc.free(old); } }
+            _.algorithm = try unsafe { alloc.dupe(u8, val) };
         } else if (strEq(name, "signature")) {
-            if (old := _.signature) { alloc.free(old); }
-            _.signature = try alloc.dupe(u8, val);
+            if (old := _.signature) { unsafe { alloc.free(old); } }
+            _.signature = try unsafe { alloc.dupe(u8, val) };
         } else if (strEq(name, "headers")) {
-            if (old := _.headers_raw) { alloc.free(old); }
-            _.headers_raw = try alloc.dupe(u8, val);
+            if (old := _.headers_raw) { unsafe { alloc.free(old); } }
+            _.headers_raw = try unsafe { alloc.dupe(u8, val) };
         } else if (strEq(name, "opaque")) {
-            if (old := _.opaque_val) { alloc.free(old); }
-            _.opaque_val = try alloc.dupe(u8, val);
+            if (old := _.opaque_val) { unsafe { alloc.free(old); } }
+            _.opaque_val = try unsafe { alloc.dupe(u8, val) };
         }
     }
 
@@ -114,8 +116,8 @@ struct RawParams {
 }
 
 fn freeOwnedSliceList(alloc: std.mem.Allocator, list: [][]u8) {
-    for (item of list) alloc.free(item);
-    alloc.free(list);
+    for (item of list) unsafe { alloc.free(item); }
+    unsafe { alloc.free(list); }
 }
 
 fn resolveAuthHeader(request: *const HttpRequest, opts: ParseOptions): ([]const u8)? {
@@ -140,14 +142,11 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
 
     let state: ParseState = if (from_sig_hdr) .Params else .New;
     let substate: ParamsState = .Name;
-    let scheme_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer scheme_buf.deinit(alloc);
-    if (from_sig_hdr) try scheme_buf.appendSlice(alloc, "Signature");
+    let scheme_buf = OwnedBytes.init(alloc);
+    if (from_sig_hdr) try scheme_buf.appendSlice("Signature");
 
-    let tmp_name: std.ArrayListUnmanaged(u8) = .empty;
-    defer tmp_name.deinit(alloc);
-    let tmp_val: std.ArrayListUnmanaged(u8) = .empty;
-    defer tmp_val.deinit(alloc);
+    let tmp_name = OwnedBytes.init(alloc);
+    let tmp_val = OwnedBytes.init(alloc);
 
     let raw = RawParams {};
     defer raw.deinit(alloc);
@@ -156,7 +155,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
         const c = authz[i];
         switch (state) {
             .New => {
-                if (c != ' ') try scheme_buf.append(alloc, c)
+                if (c != ' ') try scheme_buf.appendByte(c)
                 else state = .Params;
             },
             .Params => {
@@ -164,7 +163,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
                     .Name => {
                         const is_alpha = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
                         if (is_alpha) {
-                            try tmp_name.append(alloc, c);
+                            try tmp_name.appendByte(c);
                         } else if (c == '=') {
                             if (tmp_name.items.len == 0) return error.InvalidHeader;
                             substate = .Quote;
@@ -178,7 +177,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
                             substate = .Value;
                         } else if (c >= '0' && c <= '9') {
                             tmp_val.clearRetainingCapacity();
-                            try tmp_val.append(alloc, c);
+                            try tmp_val.appendByte(c);
                             substate = .Number;
                         } else {
                             return error.InvalidHeader;
@@ -189,7 +188,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
                             try raw.assignStr(alloc, tmp_name.items, tmp_val.items);
                             substate = .Comma;
                         } else {
-                            try tmp_val.append(alloc, c);
+                            try tmp_val.appendByte(c);
                         }
                     },
                     .Number => {
@@ -199,7 +198,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
                             tmp_name.clearRetainingCapacity();
                             substate = .Name;
                         } else if (c >= '0' && c <= '9') {
-                            try tmp_val.append(alloc, c);
+                            try tmp_val.appendByte(c);
                         } else {
                             return error.InvalidHeader;
                         }
@@ -230,14 +229,14 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
 
     let hdr_list: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (item of hdr_list.items) alloc.free(item);
+        for (item of hdr_list.items) unsafe { alloc.free(item); }
         hdr_list.deinit(alloc);
     }
     if (raw.headers_raw == null || raw.headers_raw.?.len == 0) {
         if (request.hasHeader("x-date")) {
-            try hdr_list.append(alloc, try alloc.dupe(u8, "x-date"));
+            try hdr_list.append(alloc, try unsafe { alloc.dupe(u8, "x-date") });
         } else {
-            try hdr_list.append(alloc, try alloc.dupe(u8, "date"));
+            try hdr_list.append(alloc, try unsafe { alloc.dupe(u8, "date") });
         }
     } else {
         let hit = std.mem.splitScalar(u8, raw.headers_raw.?, ' ');
@@ -246,54 +245,53 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
         }
     }
 
-    let signing: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer signing.deinit(alloc);
+    let signing = OwnedBytes.init(alloc);
 
     for (i of 0..hdr_list.items.len) {
         const h = hdr_list.items[i];
         if (strEq(h, "request-line")) {
             if (opts.strict) return error.StrictParsing;
-            try signing.appendSlice(alloc, request.method);
-            try signing.append(alloc, ' ');
-            try signing.appendSlice(alloc, request.url);
-            try signing.appendSlice(alloc, " HTTP/");
-            try signing.appendSlice(alloc, request.http_version);
+            try signing.appendSlice(request.method);
+            try signing.appendByte(' ');
+            try signing.appendSlice(request.url);
+            try signing.appendSlice(" HTTP/");
+            try signing.appendSlice(request.http_version);
         } else if (strEq(h, "(request-target)")) {
             const lower_method = try toLowerAlloc(alloc, request.method);
-            defer alloc.free(lower_method);
-            try signing.appendSlice(alloc, "(request-target): ");
-            try signing.appendSlice(alloc, lower_method);
-            try signing.append(alloc, ' ');
-            try signing.appendSlice(alloc, request.url);
+            defer { unsafe { alloc.free(lower_method); } }
+            try signing.appendSlice("(request-target): ");
+            try signing.appendSlice(lower_method);
+            try signing.appendByte(' ');
+            try signing.appendSlice(request.url);
         } else if (strEq(h, "(keyid)")) {
-            try signing.appendSlice(alloc, "(keyid): ");
-            try signing.appendSlice(alloc, raw_key_id);
+            try signing.appendSlice("(keyid): ");
+            try signing.appendSlice(raw_key_id);
         } else if (strEq(h, "(algorithm)")) {
-            try signing.appendSlice(alloc, "(algorithm): ");
-            try signing.appendSlice(alloc, raw_alg);
+            try signing.appendSlice("(algorithm): ");
+            try signing.appendSlice(raw_alg);
         } else if (strEq(h, "(opaque)")) {
             const op = raw.opaque_val orelse return error.MissingHeader;
-            try signing.appendSlice(alloc, "(opaque): ");
-            try signing.appendSlice(alloc, op);
+            try signing.appendSlice("(opaque): ");
+            try signing.appendSlice(op);
         } else if (strEq(h, "(created)")) {
             const cr = raw.created orelse return error.MissingHeader;
             let nbuf: [32]u8 = undefined;
             const ns = std.fmt.bufPrint(&nbuf, "{d}", .{cr}) catch unreachable;
-            try signing.appendSlice(alloc, "(created): ");
-            try signing.appendSlice(alloc, ns);
+            try signing.appendSlice("(created): ");
+            try signing.appendSlice(ns);
         } else if (strEq(h, "(expires)")) {
             const ex = raw.expires orelse return error.MissingHeader;
             let nbuf: [32]u8 = undefined;
             const ns = std.fmt.bufPrint(&nbuf, "{d}", .{ex}) catch unreachable;
-            try signing.appendSlice(alloc, "(expires): ");
-            try signing.appendSlice(alloc, ns);
+            try signing.appendSlice("(expires): ");
+            try signing.appendSlice(ns);
         } else {
             const val = request.getHeader(h) orelse return error.MissingHeader;
-            try signing.appendSlice(alloc, h);
-            try signing.appendSlice(alloc, ": ");
-            try signing.appendSlice(alloc, val);
+            try signing.appendSlice(h);
+            try signing.appendSlice(": ");
+            try signing.appendSlice(val);
         }
-        if (i + 1 < hdr_list.items.len) try signing.append(alloc, '\n');
+        if (i + 1 < hdr_list.items.len) try signing.appendByte('\n');
     }
 
     const now_sec: i64 = opts.now_sec ?? @as(i64, @intCast(std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).toSeconds()));
@@ -329,7 +327,7 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
     }
 
     const alg_lower = try toLowerAlloc(alloc, raw_alg);
-    errdefer alloc.free(alg_lower);
+    errdefer { unsafe { alloc.free(alg_lower); } }
     if (allowed := opts.algorithms) {
         let ok = false;
         for (a of allowed) {
@@ -339,23 +337,23 @@ pub fn parseRequest(alloc: std.mem.Allocator, request: *const HttpRequest, opts:
     }
 
     const alg_upper = try toUpperAlloc(alloc, alg_lower);
-    errdefer alloc.free(alg_upper);
-    const owned_scheme = try alloc.dupe(u8, scheme_buf.items);
-    errdefer alloc.free(owned_scheme);
-    const owned_key_id = try alloc.dupe(u8, raw_key_id);
-    errdefer alloc.free(owned_key_id);
-    const owned_params_key_id = try alloc.dupe(u8, raw_key_id);
-    errdefer alloc.free(owned_params_key_id);
-    const owned_sig = try alloc.dupe(u8, raw_sig);
-    errdefer alloc.free(owned_sig);
-    const owned_opaque: ([]u8)? = if (op := raw.opaque_val) try alloc.dupe(u8, op) else null;
-    errdefer if (op := owned_opaque) { alloc.free(op); }
-    const owned_params_opaque: ([]u8)? = if (op := raw.opaque_val) try alloc.dupe(u8, op) else null;
-    errdefer if (op := owned_params_opaque) { alloc.free(op); }
+    errdefer { unsafe { alloc.free(alg_upper); } }
+    const owned_scheme = try unsafe { alloc.dupe(u8, scheme_buf.items) };
+    errdefer { unsafe { alloc.free(owned_scheme); } }
+    const owned_key_id = try unsafe { alloc.dupe(u8, raw_key_id) };
+    errdefer { unsafe { alloc.free(owned_key_id); } }
+    const owned_params_key_id = try unsafe { alloc.dupe(u8, raw_key_id) };
+    errdefer { unsafe { alloc.free(owned_params_key_id); } }
+    const owned_sig = try unsafe { alloc.dupe(u8, raw_sig) };
+    errdefer { unsafe { alloc.free(owned_sig); } }
+    const owned_opaque: ([]u8)? = if (op := raw.opaque_val) try unsafe { alloc.dupe(u8, op) } else null;
+    errdefer if (op := owned_opaque) { unsafe { alloc.free(op); } }
+    const owned_params_opaque: ([]u8)? = if (op := raw.opaque_val) try unsafe { alloc.dupe(u8, op) } else null;
+    errdefer if (op := owned_params_opaque) { unsafe { alloc.free(op); } }
 
     const owned_headers = try hdr_list.toOwnedSlice(alloc);
     errdefer freeOwnedSliceList(alloc, owned_headers);
-    const owned_signing = try signing.toOwnedSlice(alloc);
+    const owned_signing = try signing.toOwnedSlice();
 
     return ParsedSignature {
         scheme: owned_scheme,

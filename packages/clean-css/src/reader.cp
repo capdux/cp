@@ -20,6 +20,8 @@ import { CleanCssContext, InlinePolicy } from "./options.cp";
 import { tokenize } from "./tokenizer.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 // ---------------------------------------------------------------------------
 // Rebase configuration (mirrors lib/reader/rewrite-url.js & rebase.js)
 // ---------------------------------------------------------------------------
@@ -121,20 +123,19 @@ pub fn restoreImport(allocator: std.mem.Allocator, uri: string, media_query: str
 // Path normalization & relative path computation
 // ---------------------------------------------------------------------------
 pub fn normalizePath(allocator: std.mem.Allocator, raw_path: string): string! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < raw_path.len) {
         let ch = raw_path[i];
         if (ch == '\\') {
-            out.append(allocator, '/')?;
+            out.appendByte('/')?;
         } else {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn isAbsolutePath(uri: string): bool {
@@ -163,24 +164,22 @@ pub fn isInternalUri(uri: string): bool {
 }
 
 pub fn joinPosixPath(allocator: std.mem.Allocator, base: string, rel: string): string! {
-    if (base.len == 0) return allocator.dupe(u8, rel);
-    if (rel.len == 0) return allocator.dupe(u8, base);
-    if (isAbsolutePath(rel)) return allocator.dupe(u8, rel);
+    if (base.len == 0) return unsafe { allocator.dupe(u8, rel) };
+    if (rel.len == 0) return unsafe { allocator.dupe(u8, base) };
+    if (isAbsolutePath(rel)) return unsafe { allocator.dupe(u8, rel) };
 
-    let combined = std.ArrayList(u8).empty;
-    defer combined.deinit(allocator);
-    combined.appendSlice(allocator, base)?;
+    let combined = OwnedBytes.init(allocator);
+    combined.appendSlice(base)?;
     if (base[base.len - 1] != '/') {
-        combined.append(allocator, '/')?;
+        combined.appendByte('/')?;
     }
-    combined.appendSlice(allocator, rel)?;
+    combined.appendSlice(rel)?;
     return cleanPosixPath(allocator, combined.items);
 }
 
 pub fn cleanPosixPath(allocator: std.mem.Allocator, path: string): string! {
     let is_abs = path.len > 0 && path[0] == '/';
-    let parts = std.ArrayList(string).empty;
-    defer parts.deinit(allocator);
+    let parts = ManagedVec<string>.init(allocator);
 
     let i: usize = 0;
     while (i < path.len) {
@@ -195,38 +194,35 @@ pub fn cleanPosixPath(allocator: std.mem.Allocator, path: string): string! {
             if (parts.items.len > 0 && !strEq(parts.items[parts.items.len - 1], "..")) {
                 * = parts.pop();
             } else if (!is_abs) {
-                parts.append(allocator, seg)?;
+                parts.push(seg)?;
             }
         } else {
-            parts.append(allocator, seg)?;
+            parts.push(seg)?;
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (is_abs) out.append(allocator, '/')?;
+    let out = OwnedBytes.init(allocator);
+    if (is_abs) out.appendByte('/')?;
     let k: usize = 0;
     while (k < parts.items.len) {
-        if (k > 0) out.append(allocator, '/')?;
-        out.appendSlice(allocator, parts.items[k])?;
+        if (k > 0) out.appendByte('/')?;
+        out.appendSlice(parts.items[k])?;
         k += 1;
     }
     if (out.items.len == 0) {
-        out.append(allocator, '.')?;
+        out.appendByte('.')?;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn relativePosixPath(allocator: std.mem.Allocator, from_dir: string, to_path: string): string! {
     let clean_from = cleanPosixPath(allocator, from_dir)?;
-    defer allocator.free(clean_from);
+    defer { unsafe { allocator.free(clean_from); } }
     let clean_to = cleanPosixPath(allocator, to_path)?;
-    defer allocator.free(clean_to);
+    defer { unsafe { allocator.free(clean_to); } }
 
-    let from_parts = std.ArrayList(string).empty;
-    defer from_parts.deinit(allocator);
-    let to_parts = std.ArrayList(string).empty;
-    defer to_parts.deinit(allocator);
+    let from_parts = ManagedVec<string>.init(allocator);
+    let to_parts = ManagedVec<string>.init(allocator);
 
     splitPathSegments(allocator, clean_from, *from_parts)?;
     splitPathSegments(allocator, clean_to, *to_parts)?;
@@ -237,25 +233,24 @@ pub fn relativePosixPath(allocator: std.mem.Allocator, from_dir: string, to_path
         common += 1;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let up = from_parts.items.len - common;
     let u: usize = 0;
     while (u < up) {
-        if (out.items.len > 0) out.append(allocator, '/')?;
-        out.appendSlice(allocator, "..")?;
+        if (out.items.len > 0) out.appendByte('/')?;
+        out.appendSlice("..")?;
         u += 1;
     }
     let d = common;
     while (d < to_parts.items.len) {
-        if (out.items.len > 0) out.append(allocator, '/')?;
-        out.appendSlice(allocator, to_parts.items[d])?;
+        if (out.items.len > 0) out.appendByte('/')?;
+        out.appendSlice(to_parts.items[d])?;
         d += 1;
     }
     if (out.items.len == 0) {
-        out.append(allocator, '.')?;
+        out.appendByte('.')?;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn splitPathSegments(allocator: std.mem.Allocator, p: string, out: *std.ArrayList(string))! {
@@ -291,26 +286,26 @@ pub fn quoteForUrl(unquoted: string): string {
 
 pub fn rebaseUri(allocator: std.mem.Allocator, uri: string, cfg: RebaseConfig): string! {
     if (isAbsolutePath(uri) && !isRemoteResource(cfg.to_base)) {
-        return allocator.dupe(u8, uri);
+        return unsafe { allocator.dupe(u8, uri) };
     }
     if (isRemoteResource(uri) || isSvgMarker(uri) || isInternalUri(uri) || isDataUriResource(uri)) {
-        return allocator.dupe(u8, uri);
+        return unsafe { allocator.dupe(u8, uri) };
     }
     if (cfg.to_base.len == 0 && cfg.from_base.len == 0) {
-        return allocator.dupe(u8, uri);
+        return unsafe { allocator.dupe(u8, uri) };
     }
     let joined = joinPosixPath(allocator, cfg.from_base, uri)?;
-    defer allocator.free(joined);
+    defer { unsafe { allocator.free(joined); } }
     if (cfg.absolute) {
         if (cfg.to_base.len > 0 && startsWith(joined, cfg.to_base)) {
-            return allocator.dupe(u8, joined[cfg.to_base.len..]);
+            return unsafe { allocator.dupe(u8, joined[cfg.to_base.len..]) };
         }
-        return allocator.dupe(u8, joined);
+        return unsafe { allocator.dupe(u8, joined) };
     }
     if (cfg.to_base.len > 0) {
         return relativePosixPath(allocator, cfg.to_base, joined);
     }
-    return allocator.dupe(u8, joined);
+    return unsafe { allocator.dupe(u8, joined) };
 }
 
 pub fn rewriteUrl(
@@ -332,10 +327,10 @@ pub fn rewriteUrl(
     let quote: string = if (has_explicit_quote) stripped[0..1] else quoteForUrl(unquoted);
 
     let rebased = rebaseUri(allocator, unquoted, cfg)?;
-    defer allocator.free(rebased);
+    defer { unsafe { allocator.free(rebased); } }
 
     if (path_only) {
-        return allocator.dupe(u8, rebased);
+        return unsafe { allocator.dupe(u8, rebased) };
     }
     return std.fmt.allocPrint(allocator, "url({s}{s}{s})", .{ quote, rebased, quote });
 }
@@ -360,11 +355,11 @@ pub fn rebaseTokens(
                     let spec = extractImportUrlAndMedia(tok.value);
                     if (spec.uri.len > 0) {
                         let wrapped = std.fmt.allocPrint(allocator, "url({s})", .{spec.uri})?;
-                        defer allocator.free(wrapped);
+                        defer { unsafe { allocator.free(wrapped); } }
                         let new_url = rewriteUrl(allocator, wrapped, cfg, false)?;
-                        defer allocator.free(new_url);
+                        defer { unsafe { allocator.free(new_url); } }
                         let restored = restoreImport(allocator, new_url, spec.media_query)?;
-                        defer allocator.free(restored);
+                        defer { unsafe { allocator.free(restored); } }
                         tok.setValue(allocator, restored)?;
                     }
                 }
@@ -386,9 +381,9 @@ pub fn rebaseTokens(
                         let map_url = trim(tok.value[prefix_len..(tok.value.len - 3)]);
                         if (!isDataUriResource(map_url)) {
                             let new_map = rewriteUrl(allocator, map_url, cfg, true)?;
-                            defer allocator.free(new_map);
+                            defer { unsafe { allocator.free(new_map); } }
                             let full = std.fmt.allocPrint(allocator, "/*# sourceMappingURL={s} */", .{new_map})?;
-                            defer allocator.free(full);
+                            defer { unsafe { allocator.free(full); } }
                             tok.setValue(allocator, full)?;
                         }
                     }
@@ -414,7 +409,7 @@ fn rebasePropertyList(
                 let vtok = *prop.body.items[j];
                 if (isUrlValue(vtok.value)) {
                     let rewritten = rewriteUrl(allocator, vtok.value, cfg, false)?;
-                    defer allocator.free(rewritten);
+                    defer { unsafe { allocator.free(rewritten); } }
                     vtok.setValue(allocator, rewritten)?;
                 }
                 j += 1;
@@ -455,9 +450,9 @@ pub struct InputSourceMapTracker {
     }
 
     pub fn track(*_, allocator: std.mem.Allocator, source_name: string, raw_map: string)! {
-        let s_dup = allocator.dupe(u8, source_name)?;
-        errdefer allocator.free(s_dup);
-        let m_dup = allocator.dupe(u8, raw_map)?;
+        let s_dup = unsafe { allocator.dupe(u8, source_name) }?;
+        errdefer { unsafe { allocator.free(s_dup); } }
+        let m_dup = unsafe { allocator.dupe(u8, raw_map) }?;
         _.entries.append(allocator, SourceMapEntry{ source_name: s_dup, raw_map: m_dup })?;
     }
 
@@ -473,8 +468,8 @@ pub struct InputSourceMapTracker {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            allocator.free(_.entries.items[i].source_name);
-            allocator.free(_.entries.items[i].raw_map);
+            unsafe { allocator.free(_.entries.items[i].source_name); }
+            unsafe { allocator.free(_.entries.items[i].raw_map); }
             i += 1;
         }
         _.entries.deinit(allocator);

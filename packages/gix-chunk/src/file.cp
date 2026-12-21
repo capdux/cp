@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Id,
     Offset,
@@ -168,36 +170,36 @@ pub struct Index {
             return IndexResult { err: ChunkError.TruncatedToc };
         }
 
-        let entries: std.ArrayList(Entry) = .empty;
-        entries.ensureTotalCapacity(alloc, num_chunks_usize) catch return IndexResult { err: ChunkError.OutOfMemory };
+        let entries = ManagedVec<Entry>.init(alloc);
+        entries.reserve(num_chunks_usize) catch return IndexResult { err: ChunkError.OutOfMemory };
 
         let chunk_idx: u32 = 0;
         while (chunk_idx < num_chunks) {
             const kind = toKind(toc_entry[0..4]);
             if (idEquals(kind, SENTINEL)) {
-                entries.deinit(alloc);
+                entries.deinit();
                 return IndexResult { err: ChunkError.UnexpectedSentinel };
             }
             for (existing of entries.items) {
                 if (idEquals(existing.kind, kind)) {
-                    entries.deinit(alloc);
+                    entries.deinit();
                     return IndexResult { err: ChunkError.DuplicateChunk };
                 }
             }
 
             const start_off = readBeU64(toc_entry[4..12]);
             if (start_off > data_len) {
-                entries.deinit(alloc);
+                entries.deinit();
                 return IndexResult { err: ChunkError.OffsetOutOfBounds };
             }
             toc_entry = toc_entry[ENTRY_SIZE..];
             const next_off = readBeU64(toc_entry[4..12]);
             if (next_off > data_len) {
-                entries.deinit(alloc);
+                entries.deinit();
                 return IndexResult { err: ChunkError.OffsetOutOfBounds };
             }
             if (next_off <= start_off) {
-                entries.deinit(alloc);
+                entries.deinit();
                 return IndexResult { err: ChunkError.NonIncrementingOffsets };
             }
 
@@ -209,7 +211,7 @@ pub struct Index {
         }
 
         if (!idEquals(toKind(toc_entry[0..4]), SENTINEL)) {
-            entries.deinit(alloc);
+            entries.deinit();
             return IndexResult { err: ChunkError.MissingSentinel };
         }
         return IndexResult {

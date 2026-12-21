@@ -58,7 +58,7 @@ pub fn simdScanNetEscape(data: []const u8): usize? {
 /// Encode raw bytes to standard Base64 using caller-provided allocator.
 pub fn encodeBase64Alloc(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!PlaywrightError {
     const out_len = std.base64.standard.Encoder.calcSize(raw.len);
-    const buf = alloc.alloc(u8, out_len) catch return PlaywrightError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, out_len) } catch return PlaywrightError.OutOfMemory;
     const encoded = std.base64.standard.Encoder.encode(buf, raw);
     if (encoded.len == 0 && out_len > 0) return buf;
     return buf;
@@ -218,8 +218,8 @@ pub struct CrNetworkManager {
                     const cmd_id = ep.sendCommand(_.session_id, method, params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
                     if (ep.takeResponse(cmd_id) != null) {}
                 } else {
-                    const heap_buf = _.allocator.alloc(u8, params_json.len + 512) catch return PlaywrightError.OutOfMemory;
-                    defer _.allocator.free(heap_buf);
+                    const heap_buf = unsafe { _.allocator.alloc(u8, params_json.len + 512) } catch return PlaywrightError.OutOfMemory;
+                    defer { unsafe { _.allocator.free(heap_buf); } }
                     const cmd_id = ep.sendCommand(_.session_id, method, params_json, heap_buf) catch return PlaywrightError.ProtocolError;
                     if (ep.takeResponse(cmd_id) != null) {}
                 }
@@ -398,7 +398,7 @@ pub struct CrNetworkManager {
 
         if (headers_json.len > 2) {
             const pairs = parseHeadersJsonArray(alloc, headers_json)?;
-            defer alloc.free(pairs);
+            defer { unsafe { alloc.free(pairs); } }
             for (p of pairs) {
                 if (std.ascii.eqlIgnoreCase(p.name, "content-type")) has_ct = true;
                 if (!first) {

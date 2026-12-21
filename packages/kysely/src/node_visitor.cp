@@ -770,7 +770,7 @@ pub struct OperationNodeTransformer {
         if (s := node.schema) {
             schema_opt = try _.transformIdentifier(s);
         } else if (def_s := _.default_schema) {
-            schema_opt = IdentifierNode.create(try _.allocator.dupe(u8, def_s));
+            schema_opt = IdentifierNode.create(try unsafe { _.allocator.dupe(u8, def_s) });
         }
         return SchemableIdentifierNode{
             schema: schema_opt,
@@ -828,7 +828,7 @@ pub struct OperationNodeTransformer {
     }
 
     fn transformOrderBy(node: OrderByNode): OrderByNode! {
-        let out = try _.allocator.alloc(OrderByItemNode, node.items.len);
+        let out = try unsafe { _.allocator.alloc(OrderByItemNode, node.items.len) };
         let i: usize = 0;
         while (i < node.items.len) : (i += 1) {
             out[i] = OrderByItemNode{
@@ -842,7 +842,7 @@ pub struct OperationNodeTransformer {
     }
 
     fn transformGroupBy(node: GroupByNode): GroupByNode! {
-        let out = try _.allocator.alloc(GroupByItemNode, node.items.len);
+        let out = try unsafe { _.allocator.alloc(GroupByItemNode, node.items.len) };
         let i: usize = 0;
         while (i < node.items.len) : (i += 1) {
             out[i] = GroupByItemNode.create(try _.transformCoreNode(node.items[i].group_by_expr));
@@ -851,7 +851,7 @@ pub struct OperationNodeTransformer {
     }
 
     fn transformReturning(node: ReturningNode): ReturningNode! {
-        let out = try _.allocator.alloc(SelectionNode, node.selections.len);
+        let out = try unsafe { _.allocator.alloc(SelectionNode, node.selections.len) };
         let i: usize = 0;
         while (i < node.selections.len) : (i += 1) {
             out[i] = try _.transformSelection(node.selections[i]);
@@ -860,7 +860,7 @@ pub struct OperationNodeTransformer {
     }
 
     fn transformOutput(node: OutputNode): OutputNode! {
-        let out = try _.allocator.alloc(SelectionNode, node.selections.len);
+        let out = try unsafe { _.allocator.alloc(SelectionNode, node.selections.len) };
         let i: usize = 0;
         while (i < node.selections.len) : (i += 1) {
             out[i] = try _.transformSelection(node.selections[i]);
@@ -898,7 +898,7 @@ pub struct OperationNodeTransformer {
                         const rhs_lit = try CoreNode.allocImmediateValue(_.allocator, SqlValue.fromInt(if (is_not_in) 1 else 0));
                         return try CoreNode.allocBinaryOp(_.allocator, lhs_lit, "=", rhs_lit);
                     } else if (_.empty_in_list_strategy == .PushNull) {
-                        let null_arr = try _.allocator.alloc(SqlValue, 1);
+                        let null_arr = try unsafe { _.allocator.alloc(SqlValue, 1) };
                         null_arr[0] = SqlValue.nil();
                         const new_right = try CoreNode.allocPrimitiveValueList(_.allocator, null_arr);
                         return try CoreNode.allocBinaryOpNode(_.allocator, left, op_node, new_right);
@@ -947,7 +947,7 @@ pub struct OperationNodeTransformer {
                 return try node.clone(_.allocator);
             },
             .ValueListNode => {
-                let vals = try _.allocator.alloc(CoreNodePtr, node.value_list.values.len);
+                let vals = try unsafe { _.allocator.alloc(CoreNodePtr, node.value_list.values.len) };
                 let i: usize = 0;
                 while (i < node.value_list.values.len) : (i += 1) {
                     vals[i] = try _.transformCoreNode(node.value_list.values[i]);
@@ -955,7 +955,7 @@ pub struct OperationNodeTransformer {
                 return try CoreNode.allocValueList(_.allocator, vals);
             },
             .RawNode => {
-                let params = try _.allocator.alloc(CoreNodePtr, node.raw_node.parameters.len);
+                let params = try unsafe { _.allocator.alloc(CoreNodePtr, node.raw_node.parameters.len) };
                 let i: usize = 0;
                 while (i < node.raw_node.parameters.len) : (i += 1) {
                     params[i] = try _.transformCoreNode(node.raw_node.parameters[i]);
@@ -964,7 +964,7 @@ pub struct OperationNodeTransformer {
             },
             .UnaryOperationNode => {
                 if (u := node.unary_op) {
-                    let p = try _.allocator.create(CoreNode);
+                    let p = try unsafe { _.allocator.create(CoreNode) };
                     p.* = CoreNode{
                         kind: .UnaryOperationNode,
                         unary_op: UnaryOperationNode.create(
@@ -1025,12 +1025,12 @@ pub struct OperationNodeTransformer {
     }
 
     fn transformWith(w: WithNode): WithNode! {
-        let out = try _.allocator.alloc(CommonTableExpressionNode, w.expressions.len);
+        let out = try unsafe { _.allocator.alloc(CommonTableExpressionNode, w.expressions.len) };
         let i: usize = 0;
         while (i < w.expressions.len) : (i += 1) {
             let cols: ([]const ColumnNode)? = null;
             if (cs := w.expressions[i].name.columns) {
-                let c_out = try _.allocator.alloc(ColumnNode, cs.len);
+                let c_out = try unsafe { _.allocator.alloc(ColumnNode, cs.len) };
                 let j: usize = 0;
                 while (j < cs.len) : (j += 1) {
                     c_out[j] = try _.transformColumn(cs[j]);
@@ -1052,28 +1052,28 @@ pub struct OperationNodeTransformer {
     fn transformSelectQuery(q: SelectQueryNode): SelectQueryNode! {
         let from_opt: FromNode? = null;
         if (f := q.from) {
-            let froms = try _.allocator.alloc(CoreNodePtr, f.froms.len);
+            let froms = try unsafe { _.allocator.alloc(CoreNodePtr, f.froms.len) };
             let i: usize = 0;
             while (i < f.froms.len) : (i += 1) {
                 froms[i] = try _.transformCoreNode(f.froms[i]);
             }
             from_opt = FromNode.create(froms);
         }
-        let sels = try _.allocator.alloc(SelectionNode, q.selections.len);
+        let sels = try unsafe { _.allocator.alloc(SelectionNode, q.selections.len) };
         let s_idx: usize = 0;
         while (s_idx < q.selections.len) : (s_idx += 1) {
             sels[s_idx] = try _.transformSelection(q.selections[s_idx]);
         }
         let distinct_opt: DistinctOnNode? = null;
         if (d := q.distinct_on) {
-            let ds = try _.allocator.alloc(CoreNodePtr, d.selections.len);
+            let ds = try unsafe { _.allocator.alloc(CoreNodePtr, d.selections.len) };
             let i: usize = 0;
             while (i < d.selections.len) : (i += 1) {
                 ds[i] = try _.transformCoreNode(d.selections[i]);
             }
             distinct_opt = DistinctOnNode.create(ds);
         }
-        let set_ops = try _.allocator.alloc(SetOperationNode, q.set_operations.len);
+        let set_ops = try unsafe { _.allocator.alloc(SetOperationNode, q.set_operations.len) };
         let so_idx: usize = 0;
         while (so_idx < q.set_operations.len) : (so_idx += 1) {
             set_ops[so_idx] = SetOperationNode.create(
@@ -1090,8 +1090,8 @@ pub struct OperationNodeTransformer {
             group_by: if (gb := q.group_by) try _.transformGroupBy(gb) else null,
             order_by: if (ob := q.order_by) try _.transformOrderBy(ob) else null,
             where: if (wh := q.where) WhereNode.create(try _.transformCoreNode(wh.where)) else null,
-            front_modifiers: try _.allocator.dupe(SelectModifierNode, q.front_modifiers),
-            end_modifiers: try _.allocator.dupe(SelectModifierNode, q.end_modifiers),
+            front_modifiers: try unsafe { _.allocator.dupe(SelectModifierNode, q.front_modifiers) },
+            end_modifiers: try unsafe { _.allocator.dupe(SelectModifierNode, q.end_modifiers) },
             limit: if (lim := q.limit) LimitNode.create(try _.transformCoreNode(lim.limit)) else null,
             offset: if (off := q.offset) OffsetNode.create(try _.transformCoreNode(off.offset)) else null,
             with_node: if (w := q.with_node) try _.transformWith(w) else null,
@@ -1104,7 +1104,7 @@ pub struct OperationNodeTransformer {
     }
 
     fn transformColumnUpdateSlice(upds: []const ColumnUpdateNode): ([]const ColumnUpdateNode)! {
-        let out = try _.allocator.alloc(ColumnUpdateNode, upds.len);
+        let out = try unsafe { _.allocator.alloc(ColumnUpdateNode, upds.len) };
         let i: usize = 0;
         while (i < upds.len) : (i += 1) {
             out[i] = ColumnUpdateNode.create(
@@ -1116,14 +1116,14 @@ pub struct OperationNodeTransformer {
     }
 
     fn transformInsertQuery(q: InsertQueryNode): InsertQueryNode! {
-        let cols = try _.allocator.alloc(ColumnNode, q.columns.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, q.columns.len) };
         let i: usize = 0;
         while (i < q.columns.len) : (i += 1) {
             cols[i] = try _.transformColumn(q.columns[i]);
         }
         let vn_opt: ValuesNode? = null;
         if (vn := q.values_node) {
-            let rows = try _.allocator.alloc(CoreNodePtr, vn.rows.len);
+            let rows = try unsafe { _.allocator.alloc(CoreNodePtr, vn.rows.len) };
             let r: usize = 0;
             while (r < vn.rows.len) : (r += 1) {
                 rows[r] = try _.transformCoreNode(vn.rows[r]);
@@ -1134,7 +1134,7 @@ pub struct OperationNodeTransformer {
         if (oc := q.on_conflict) {
             let oc_cols: ([]const ColumnNode)? = null;
             if (cs := oc.columns) {
-                let c_out = try _.allocator.alloc(ColumnNode, cs.len);
+                let c_out = try unsafe { _.allocator.alloc(ColumnNode, cs.len) };
                 let c: usize = 0;
                 while (c < cs.len) : (c += 1) {
                     c_out[c] = try _.transformColumn(cs[c]);
@@ -1168,14 +1168,14 @@ pub struct OperationNodeTransformer {
             or_replace: q.or_replace,
             explain: q.explain,
             top: q.top,
-            end_modifiers: try _.allocator.dupe(RawNode, q.end_modifiers),
+            end_modifiers: try unsafe { _.allocator.dupe(RawNode, q.end_modifiers) },
         };
     }
 
     fn transformUpdateQuery(q: UpdateQueryNode): UpdateQueryNode! {
         let from_opt: FromNode? = null;
         if (f := q.from) {
-            let froms = try _.allocator.alloc(CoreNodePtr, f.froms.len);
+            let froms = try unsafe { _.allocator.alloc(CoreNodePtr, f.froms.len) };
             let i: usize = 0;
             while (i < f.froms.len) : (i += 1) {
                 froms[i] = try _.transformCoreNode(f.froms[i]);
@@ -1195,19 +1195,19 @@ pub struct OperationNodeTransformer {
             order_by: if (ob := q.order_by) try _.transformOrderBy(ob) else null,
             limit: if (l := q.limit) LimitNode.create(try _.transformCoreNode(l.limit)) else null,
             top: q.top,
-            end_modifiers: try _.allocator.dupe(RawNode, q.end_modifiers),
+            end_modifiers: try unsafe { _.allocator.dupe(RawNode, q.end_modifiers) },
         };
     }
 
     fn transformDeleteQuery(q: DeleteQueryNode): DeleteQueryNode! {
-        let froms = try _.allocator.alloc(CoreNodePtr, q.from.froms.len);
+        let froms = try unsafe { _.allocator.alloc(CoreNodePtr, q.from.froms.len) };
         let i: usize = 0;
         while (i < q.from.froms.len) : (i += 1) {
             froms[i] = try _.transformCoreNode(q.from.froms[i]);
         }
         let using_opt: UsingNode? = null;
         if (u := q.using) {
-            let tbls = try _.allocator.alloc(CoreNodePtr, u.tables.len);
+            let tbls = try unsafe { _.allocator.alloc(CoreNodePtr, u.tables.len) };
             let k: usize = 0;
             while (k < u.tables.len) : (k += 1) {
                 tbls[k] = try _.transformCoreNode(u.tables[k]);
@@ -1226,18 +1226,18 @@ pub struct OperationNodeTransformer {
             order_by: if (ob := q.order_by) try _.transformOrderBy(ob) else null,
             limit: if (l := q.limit) LimitNode.create(try _.transformCoreNode(l.limit)) else null,
             top: q.top,
-            end_modifiers: try _.allocator.dupe(RawNode, q.end_modifiers),
+            end_modifiers: try unsafe { _.allocator.dupe(RawNode, q.end_modifiers) },
         };
     }
 
     fn transformCreateTable(ct: CreateTableNode): CreateTableNode! {
-        let cols = try _.allocator.alloc(ColumnDefinitionNode, ct.columns.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnDefinitionNode, ct.columns.len) };
         let i: usize = 0;
         while (i < ct.columns.len) : (i += 1) {
             let col = try ct.columns[i].clone(_.allocator);
             col.column = try _.transformColumn(col.column);
             if (ref_n := col.references) {
-                let r_cols = try _.allocator.alloc(ColumnNode, ref_n.columns.len);
+                let r_cols = try unsafe { _.allocator.alloc(ColumnNode, ref_n.columns.len) };
                 let j: usize = 0;
                 while (j < ref_n.columns.len) : (j += 1) {
                     r_cols[j] = try _.transformColumn(ref_n.columns[j]);

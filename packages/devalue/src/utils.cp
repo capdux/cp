@@ -1,5 +1,7 @@
 // devalue/src/utils.cp — Utilities, DevalueError, identifier generation, escaping & array index filtering
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MAX_ARRAY_INDEX, MAX_ARRAY_LEN } from "./constants.cp";
 
 const NAME_CHARS: []const u8 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$";
@@ -19,45 +21,43 @@ pub struct DevalueError {
     path: []u8,
 
     pub static fn init(allocator: std.mem.Allocator, message: []const u8, pathSegments: []const []const u8) -> !DevalueError {
-        const msgCopy = try allocator.dupe(u8, message);
-        errdefer allocator.free(msgCopy);
-        let pathBuf = std.ArrayList(u8).empty;
-        errdefer pathBuf.deinit(allocator);
-        for (seg of pathSegments) try pathBuf.appendSlice(allocator, seg);
-        return DevalueError{ .name = "DevalueError", .message = msgCopy, .path = try pathBuf.toOwnedSlice(allocator) };
+        const msgCopy = try unsafe { allocator.dupe(u8, message) };
+        errdefer { unsafe { allocator.free(msgCopy); } }
+        let pathBuf = OwnedBytes.init(allocator);
+        for (seg of pathSegments) try pathBuf.appendSlice(seg);
+        return DevalueError{ .name = "DevalueError", .message = msgCopy, .path = try pathBuf.toOwnedSlice() };
     }
 
     pub fn deinit(allocator: std.mem.Allocator) {
-        allocator.free(_.message);
-        allocator.free(_.path);
+        unsafe { allocator.free(_.message); }
+        unsafe { allocator.free(_.path); }
     }
 }
 
 pub union(enum) PathSegment { Prop: []const u8, Index: u64, MapKey: []const u8 }
 
 pub fn formatPath(allocator: std.mem.Allocator, segments: []const PathSegment) -> ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (seg of segments) {
         switch (seg) {
             .Prop => |key| {
                 const formatted = try stringifyKey(allocator, key);
-                defer allocator.free(formatted);
-                try out.appendSlice(allocator, formatted);
+                defer { unsafe { allocator.free(formatted); } }
+                try out.appendSlice(formatted);
             },
             .Index => |idx| {
                 const formatted = try std.fmt.allocPrint(allocator, "[{d}]", .{idx});
-                defer allocator.free(formatted);
-                try out.appendSlice(allocator, formatted);
+                defer { unsafe { allocator.free(formatted); } }
+                try out.appendSlice(formatted);
             },
             .MapKey => |formattedKey| {
-                try out.appendSlice(allocator, ".get(");
-                try out.appendSlice(allocator, formattedKey);
-                try out.append(allocator, ')');
+                try out.appendSlice(".get(");
+                try out.appendSlice(formattedKey);
+                try out.appendByte(')');
             },
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn isReservedName(name: []const u8): bool {
@@ -75,21 +75,20 @@ pub fn isReservedName(name: []const u8): bool {
 }
 
 pub fn getName(allocator: std.mem.Allocator, initialIndex: usize) -> ![]u8 {
-    let chars = std.ArrayList(u8).empty;
-    defer chars.deinit(allocator);
+    let chars = OwnedBytes.init(allocator);
     let index: i64 = @as(i64, @intCast(initialIndex));
     const base: i64 = @as(i64, @intCast(NAME_CHARS.len));
     while (true) {
-        try chars.append(allocator, NAME_CHARS[@as(usize, @intCast(@mod(index, base)))]);
+        try chars.appendByte(NAME_CHARS[@as(usize, @intCast(@mod(index, base)))]);
         index = @divTrunc(index, base) - 1;
         if (index < 0) break;
     }
     const len = chars.items.len;
-    let reversed = try allocator.alloc(u8, len);
+    let reversed = try unsafe { allocator.alloc(u8, len) };
     let i: usize = 0;
     while (i < len) : (i += 1) reversed[i] = chars.items[len - 1 - i];
     if (isReservedName(reversed)) {
-        defer allocator.free(reversed);
+        defer { unsafe { allocator.free(reversed); } }
         return try std.fmt.allocPrint(allocator, "{s}0", .{reversed});
     }
     return reversed;
@@ -112,47 +111,46 @@ pub fn isValidIdentifier(key: []const u8): bool {
 pub fn stringifyKey(allocator: std.mem.Allocator, key: []const u8) -> ![]u8 {
     if (isValidIdentifier(key)) return try std.fmt.allocPrint(allocator, ".{s}", .{key});
     const quoted = try stringifyString(allocator, key);
-    defer allocator.free(quoted);
+    defer { unsafe { allocator.free(quoted); } }
     return try std.fmt.allocPrint(allocator, "[{s}]", .{quoted});
 }
 
 pub fn stringifyString(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '"');
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('"');
     let i: usize = 0;
     while (i < str.len) : (i += 1) {
         const c = str[i];
         switch (c) {
-            '"' => try out.appendSlice(allocator, "\\\""),
-            '\\' => try out.appendSlice(allocator, "\\\\"),
-            '<' => try out.appendSlice(allocator, "\\u003C"),
-            0x08 => try out.appendSlice(allocator, "\\b"),
-            0x0C => try out.appendSlice(allocator, "\\f"),
-            '\n' => try out.appendSlice(allocator, "\\n"),
-            '\r' => try out.appendSlice(allocator, "\\r"),
-            '\t' => try out.appendSlice(allocator, "\\t"),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '<' => try out.appendSlice("\\u003C"),
+            0x08 => try out.appendSlice("\\b"),
+            0x0C => try out.appendSlice("\\f"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
             0x00...0x07, 0x0B, 0x0E...0x1F => {
                 const hex = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{c});
-                defer allocator.free(hex);
-                try out.appendSlice(allocator, hex);
+                defer { unsafe { allocator.free(hex); } }
+                try out.appendSlice(hex);
             },
             else => {
                 if (c == 0xE2 && (i + 2) < str.len && str[i + 1] == 0x80 && (str[i + 2] == 0xA8 || str[i + 2] == 0xA9)) {
-                    try out.appendSlice(allocator, if (str[i + 2] == 0xA8) "\\u2028" else "\\u2029");
+                    try out.appendSlice(if (str[i + 2] == 0xA8) "\\u2028" else "\\u2029");
                     i += 2;
                 } else {
-                    try out.append(allocator, c);
+                    try out.appendByte(c);
                 }
             },
         }
     }
-    try out.append(allocator, '"');
-    return try out.toOwnedSlice(allocator);
+    try out.appendByte('"');
+    return try out.toOwnedSlice();
 }
 
 pub fn safeKey(allocator: std.mem.Allocator, key: []const u8) -> ![]u8 {
-    return if (isValidIdentifier(key)) try allocator.dupe(u8, key) else try stringifyString(allocator, key);
+    return if (isValidIdentifier(key)) try unsafe { allocator.dupe(u8, key) } else try stringifyString(allocator, key);
 }
 
 pub fn safeProp(allocator: std.mem.Allocator, key: []const u8) -> ![]u8 {
@@ -170,8 +168,8 @@ pub struct KeyCache {
     pub fn clear(*_) {
         let it = _.map.iterator();
         while (entry := it.next()) {
-            _.allocator.free(entry.key_ptr.*);
-            _.allocator.free(entry.value_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
+            unsafe { _.allocator.free(entry.value_ptr.*); }
         }
         _.map.clearRetainingCapacity();
     }
@@ -185,10 +183,10 @@ pub struct KeyCache {
         if (key.len > MAX_CACHED_KEY_LENGTH) return try stringifyString(_.allocator, key);
         if (cached := _.map.get(key)) return cached;
         if (_.map.count() >= 1024) _.clear();
-        const keyCopy = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(keyCopy);
+        const keyCopy = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(keyCopy); } }
         const quoted = try stringifyString(_.allocator, key);
-        errdefer _.allocator.free(quoted);
+        errdefer { unsafe { _.allocator.free(quoted); } }
         try _.map.put(keyCopy, quoted);
         return quoted;
     }
@@ -214,7 +212,7 @@ pub fn arrayIndexCut(keys: []const []const u8): usize {
 }
 
 pub fn filterArrayIndices(allocator: std.mem.Allocator, keys: []const []const u8) -> ![][]const u8 {
-    return try allocator.dupe([]const u8, keys[0..arrayIndexCut(keys)]);
+    return try unsafe { allocator.dupe([]const u8, keys[0..arrayIndexCut(keys)]) };
 }
 
 pub fn decimalDigits(n: u64): usize {

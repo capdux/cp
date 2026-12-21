@@ -6,13 +6,15 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const HttpResponseHeader = struct {
     name: []u8,
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -23,10 +25,10 @@ pub const ParsedHttpResponse = struct {
     body: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.reason_phrase);
+        unsafe { alloc.free(_.reason_phrase); }
         for (*h of _.headers.items) h.deinit(alloc);
         _.headers.deinit(alloc);
-        alloc.free(_.body);
+        unsafe { alloc.free(_.body); }
     }
 
     pub fn getHeader(name: []const u8): ([]const u8)? {
@@ -71,20 +73,20 @@ pub fn parseHttpResponse(alloc: std.mem.Allocator, raw: []const u8): !ParsedHttp
     const code = std.fmt.parseInt(u16, after_ver[0..sp2], 10) catch return error.InvalidHttpStatusCode;
     const reason = if (sp2 < after_ver.len) trim(after_ver[sp2 + 1 ..]) else "";
 
-    let headers: std.ArrayList(HttpResponseHeader) = .empty;
+    let headers = ManagedVec<HttpResponseHeader>.init(alloc);
     errdefer {
         for (*h of headers.items) h.deinit(alloc);
-        headers.deinit(alloc);
+        headers.deinit();
     }
 
     while (line_raw := it.next()) {
         const line = trim(line_raw);
         if (line.len == 0) continue;
         if (col := std.mem.indexOfScalar(u8, line, ':')) {
-            const k = try alloc.dupe(u8, trim(line[0..col]));
-            errdefer alloc.free(k);
-            const v = try alloc.dupe(u8, trim(line[col + 1 ..]));
-            try headers.append(alloc, .{ name: k, value: v });
+            const k = try unsafe { alloc.dupe(u8, trim(line[0..col])) };
+            errdefer { unsafe { alloc.free(k); } }
+            const v = try unsafe { alloc.dupe(u8, trim(line[col + 1 ..])) };
+            try headers.push(.{ name: k, value: v });
         }
     }
 
@@ -97,10 +99,10 @@ pub fn parseHttpResponse(alloc: std.mem.Allocator, raw: []const u8): !ParsedHttp
     }
 
     const raw_body = raw[body_start..];
-    const body = if (is_chunked) try decodeChunkedBody(alloc, raw_body) else try alloc.dupe(u8, raw_body);
-    errdefer alloc.free(body);
+    const body = if (is_chunked) try decodeChunkedBody(alloc, raw_body) else try unsafe { alloc.dupe(u8, raw_body) };
+    errdefer { unsafe { alloc.free(body); } }
 
-    const dup_reason = try alloc.dupe(u8, reason);
+    const dup_reason = try unsafe { alloc.dupe(u8, reason) };
     return .{
         status_code: code,
         reason_phrase: dup_reason,
@@ -111,8 +113,7 @@ pub fn parseHttpResponse(alloc: std.mem.Allocator, raw: []const u8): !ParsedHttp
 
 /// Decode RFC 7230 Section 4.1 Transfer-Encoding: chunked body.
 pub fn decodeChunkedBody(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let pos: usize = 0;
     while (pos < raw.len) {
@@ -125,27 +126,26 @@ pub fn decodeChunkedBody(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
         pos = crlf + 2;
         if (chunk_len == 0) break;
         if (pos + chunk_len > raw.len) return error.TruncatedChunk;
-        try out.appendSlice(alloc, raw[pos .. pos + chunk_len]);
+        try out.appendSlice(raw[pos .. pos + chunk_len]);
         pos += chunk_len;
         if (pos + 2 <= raw.len and raw[pos] == '\r' and raw[pos + 1] == '\n') {
             pos += 2;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn resolveRedirectUrl(alloc: std.mem.Allocator, base_origin: []const u8, location: []const u8): ![]u8 {
     if (std.mem.startsWith(u8, location, "http://") or std.mem.startsWith(u8, location, "https://")) {
-        return try alloc.dupe(u8, location);
+        return try unsafe { alloc.dupe(u8, location) };
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, base_origin);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(base_origin);
     if (location.len > 0 and location[0] != '/') {
-        try out.append(alloc, '/');
+        try out.appendByte('/');
     }
-    try out.appendSlice(alloc, location);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice(location);
+    return try out.toOwnedSlice();
 }
 
 pub const OAuth2TokenResponse = struct {
@@ -156,10 +156,10 @@ pub const OAuth2TokenResponse = struct {
     error_code: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.access_token) alloc.free(v);
-        if (v := _.refresh_token) alloc.free(v);
-        if (v := _.token_type) alloc.free(v);
-        if (v := _.error_code) alloc.free(v);
+        if (v := _.access_token) unsafe { alloc.free(v); }
+        if (v := _.refresh_token) unsafe { alloc.free(v); }
+        if (v := _.token_type) unsafe { alloc.free(v); }
+        if (v := _.error_code) unsafe { alloc.free(v); }
     }
 
     pub fn isSuccess(): bool {
@@ -172,16 +172,16 @@ pub fn parseOAuth2TokenJson(alloc: std.mem.Allocator, json: []const u8): !OAuth2
     errdefer res.deinit(alloc);
 
     if (at := extractJsonStr(json, "\"access_token\"")) {
-        res.access_token = try alloc.dupe(u8, at);
+        res.access_token = try unsafe { alloc.dupe(u8, at) };
     }
     if (rt := extractJsonStr(json, "\"refresh_token\"")) {
-        res.refresh_token = try alloc.dupe(u8, rt);
+        res.refresh_token = try unsafe { alloc.dupe(u8, rt) };
     }
     if (tt := extractJsonStr(json, "\"token_type\"")) {
-        res.token_type = try alloc.dupe(u8, tt);
+        res.token_type = try unsafe { alloc.dupe(u8, tt) };
     }
     if (ec := extractJsonStr(json, "\"error\"")) {
-        res.error_code = try alloc.dupe(u8, ec);
+        res.error_code = try unsafe { alloc.dupe(u8, ec) };
     }
     if (ei := extractJsonNum(json, "\"expires_in\"")) {
         res.expires_in = ei;

@@ -2,6 +2,8 @@
 // Reuses cap:pack's native pure-CP RFC 7932 encoder (`lib/pack/brotli.cp`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { brotliCompress, brotliCompressInto } from "../../../lib/pack/brotli.cp";
 import { BrotliJsError } from "./streams.cp";
 
@@ -37,7 +39,7 @@ pub fn compress(alloc: std.mem.Allocator, buffer: []const u8, opts: CompressOpti
 
     // Quality 0 or empty input: emit compact valid RFC 7932 uncompressed metablock(s) directly
     if (buffer.len == 0) {
-        let empty_out = alloc.alloc(u8, 1) catch return BrotliJsError.OutOfMemory;
+        let empty_out = unsafe { alloc.alloc(u8, 1) } catch return BrotliJsError.OutOfMemory;
         // WBITS=16 (0), ISLAST=1 (1), ISLASTEMPTY=1 (1) => 0b00000110 = 0x06
         empty_out[0] = 0x06;
         return empty_out;
@@ -63,8 +65,7 @@ pub fn compressInto(buffer: []const u8, dst: []u8): usize ! BrotliJsError {
 
 /// Encodes `input` as RFC 7932 uncompressed metablock(s) (max 65536 bytes per block).
 pub fn compressUncompressed(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! BrotliJsError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     // Emit WBITS = 16 (single 0 bit) followed by uncompressed metablocks
     let pos: usize = 0;
@@ -84,9 +85,9 @@ pub fn compressUncompressed(alloc: std.mem.Allocator, input: []const u8): ([]u8)
             const b0: u8 = @intCast((mlen_m1 & 0x0F) << 4);
             const b1: u8 = @intCast((mlen_m1 >> 4) & 0xFF);
             const b2: u8 = @intCast(((mlen_m1 >> 12) & 0x0F) | 0x10);
-            out.append(alloc, b0) catch return BrotliJsError.OutOfMemory;
-            out.append(alloc, b1) catch return BrotliJsError.OutOfMemory;
-            out.append(alloc, b2) catch return BrotliJsError.OutOfMemory;
+            out.appendByte(b0) catch return BrotliJsError.OutOfMemory;
+            out.appendByte(b1) catch return BrotliJsError.OutOfMemory;
+            out.appendByte(b2) catch return BrotliJsError.OutOfMemory;
             first = false;
         } else {
             // Byte-aligned subsequent uncompressed metablock:
@@ -98,15 +99,15 @@ pub fn compressUncompressed(alloc: std.mem.Allocator, input: []const u8): ([]u8)
             const b0: u8 = @intCast((mlen_m1 & 0x1F) << 3);
             const b1: u8 = @intCast((mlen_m1 >> 5) & 0xFF);
             const b2: u8 = @intCast(((mlen_m1 >> 13) & 0x07) | 0x08);
-            out.append(alloc, b0) catch return BrotliJsError.OutOfMemory;
-            out.append(alloc, b1) catch return BrotliJsError.OutOfMemory;
-            out.append(alloc, b2) catch return BrotliJsError.OutOfMemory;
+            out.appendByte(b0) catch return BrotliJsError.OutOfMemory;
+            out.appendByte(b1) catch return BrotliJsError.OutOfMemory;
+            out.appendByte(b2) catch return BrotliJsError.OutOfMemory;
         }
-        out.appendSlice(alloc, input[pos .. pos + chunk_len]) catch return BrotliJsError.OutOfMemory;
+        out.appendSlice(input[pos .. pos + chunk_len]) catch return BrotliJsError.OutOfMemory;
         pos += chunk_len;
     }
 
     // Final empty last metablock: ISLAST=1, ISLASTEMPTY=1 => 0x03
-    out.append(alloc, 0x03) catch return BrotliJsError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return BrotliJsError.OutOfMemory;
+    out.appendByte(0x03) catch return BrotliJsError.OutOfMemory;
+    return out.toOwnedSlice() catch return BrotliJsError.OutOfMemory;
 }

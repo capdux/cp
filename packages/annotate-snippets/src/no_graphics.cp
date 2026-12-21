@@ -2,6 +2,8 @@
 // Ported 1:1 from annotate-snippets/src/renderer/no_graphics.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Stylesheet, appendStyleOpen, appendStyleReset } from "./stylesheet.cp";
 import { Level, NOTE, HeaderView } from "./level.cp";
 import {
@@ -118,12 +120,11 @@ pub fn renderNoGraphics(
                     const snippet = cause_data.snippet;
                     const sm = cause_data.source_map;
 
-                    let annotations: std.ArrayList(Annotation) = .empty;
-                    defer annotations.deinit(alloc);
+                    let annotations = ManagedVec<Annotation>.init(alloc);
                     for (a_i of 0..snippet.annotations.items.len) {
                         const ann = snippet.annotations.items[a_i];
                         if (!ann.kind.isVisible()) {
-                            try annotations.append(alloc, ann);
+                            try annotations.push(ann);
                         }
                     }
                     sortAnnotationsForNoGraphics(annotations.items);
@@ -336,7 +337,7 @@ pub fn renderNoGraphics(
                             const st = ElementStyle.Addition.colorSpec(NOTE, stylesheet);
                             const trimmed = trimEndNewlines(patch.replacement);
                             const norm = try normalizeWhitespace(alloc, trimmed);
-                            defer alloc.free(norm);
+                            defer { unsafe { alloc.free(norm); } }
 
                             try appendStyleOpen(alloc, &output, st);
                             try output.appendSlice(alloc, norm);
@@ -458,7 +459,7 @@ pub fn renderTitleNoGraphics(
     }
 
     let owned_norm: ([]u8)? = null;
-    defer if (buf := owned_norm) alloc.free(buf);
+    defer if (buf := owned_norm) unsafe { alloc.free(buf); }
 
     let title_str: []const u8 = title.text;
     let body_style = title_sgr;

@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // Source: crates.io/zerotrie (https://github.com/unicode-org/icu4x)
 // Public `ZeroTrie` family (`ZeroTrie`, `ZeroTrieSimpleAscii`, `ZeroAsciiIgnoreCaseTrie`,
 // `ZeroTriePerfectHash`, `ZeroTrieExtendedCapacity`) and binary/wire Serde support.
@@ -245,8 +246,8 @@ pub struct ZeroTrieSimpleAscii {
     /// Clones the backing bytes into a heap-owned `ZeroTrieSimpleAsciiOwned`.
     @cfg(FEATURE_ALLOC)
     pub fn toOwned(alloc: std.mem.Allocator): ZeroTrieSimpleAsciiOwned? {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        buf.appendSlice(alloc, _.store) catch {
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice(_.store) catch {
             return null;
         };
         return ZeroTrieSimpleAsciiOwned { store: buf };
@@ -404,8 +405,8 @@ pub struct ZeroTrieSimpleAsciiOwned {
                 ok: false,
             };
         }
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        buf.appendSlice(alloc, res.builder.asBytes()) catch {
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice(res.builder.asBytes()) catch {
             return SimpleAsciiBuildResult {
                 trie: ZeroTrieSimpleAsciiOwned.empty(),
                 err: ZeroTrieBuildError.CapacityExceeded,
@@ -520,8 +521,8 @@ pub struct ZeroAsciiIgnoreCaseTrie {
     /// Clones the backing bytes into a heap-owned `ZeroAsciiIgnoreCaseTrieOwned`.
     @cfg(FEATURE_ALLOC)
     pub fn toOwned(alloc: std.mem.Allocator): ZeroAsciiIgnoreCaseTrieOwned? {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        buf.appendSlice(alloc, _.store) catch {
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice(_.store) catch {
             return null;
         };
         return ZeroAsciiIgnoreCaseTrieOwned { store: buf };
@@ -746,8 +747,8 @@ pub struct ZeroTriePerfectHash {
     /// Clones the backing bytes into a heap-owned `ZeroTriePerfectHashOwned`.
     @cfg(FEATURE_ALLOC)
     pub fn toOwned(alloc: std.mem.Allocator): ZeroTriePerfectHashOwned? {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        buf.appendSlice(alloc, _.store) catch {
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice(_.store) catch {
             return null;
         };
         return ZeroTriePerfectHashOwned { store: buf };
@@ -966,8 +967,8 @@ pub struct ZeroTrieExtendedCapacity {
     /// Clones the backing bytes into a heap-owned `ZeroTrieExtendedCapacityOwned`.
     @cfg(FEATURE_ALLOC)
     pub fn toOwned(alloc: std.mem.Allocator): ZeroTrieExtendedCapacityOwned? {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        buf.appendSlice(alloc, _.store) catch {
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice(_.store) catch {
             return null;
         };
         return ZeroTrieExtendedCapacityOwned { store: buf };
@@ -1496,8 +1497,8 @@ pub struct SerdeByteStrOwned {
 
     /// Creates a `SerdeByteStrOwned` by copying `bytes`.
     pub static fn fromSlice(alloc: std.mem.Allocator, bytes: []const u8): SerdeByteStrOwned? {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        buf.appendSlice(alloc, bytes) catch {
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice(bytes) catch {
             return null;
         };
         return SerdeByteStrOwned { data: buf };

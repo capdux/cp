@@ -178,7 +178,7 @@ pub struct MtlsValidationResult {
     pub reject_unauthorized: bool = true,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (c of _.resolved_cas.items) allocator.free(c);
+        for (c of _.resolved_cas.items) unsafe { allocator.free(c); }
         _.resolved_cas.deinit(allocator);
     }
 }

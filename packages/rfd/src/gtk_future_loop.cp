@@ -1,6 +1,8 @@
 // GTK3/GTK4 GMainContext, GCancellable, GtkFuture, GFile, and GListStore filter model
 // Ported from crates.io/rfd@0.18.0/src/backend/{gtk3/gtk_future.rs,gtk3/utils.rs,gtk4.rs}
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { RfdError, FileFilter, MessageLevel } from "./common.cp";
 import { MessageDialogConfig } from "./message_dialog.cp";
 
@@ -55,7 +57,7 @@ pub struct GtkFuture {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (p of _.selected_paths.items) allocator.free(p);
+        for (p of _.selected_paths.items) unsafe { allocator.free(p); }
         _.selected_paths.deinit(allocator);
     }
 
@@ -76,7 +78,7 @@ pub struct GtkFuture {
 
     pub fn finishWithPaths(*_, allocator: std.mem.Allocator, paths: []const []const u8, response: i32): !void {
         for (p of paths) {
-            try _.selected_paths.append(allocator, try allocator.dupe(u8, p));
+            try _.selected_paths.append(allocator, try unsafe { allocator.dupe(u8, p) });
         }
         _.response_code = response;
         _.state = GtkFutureState.Completed;
@@ -99,15 +101,15 @@ pub struct GFileHandle {
 
     pub static fn fromPath(allocator: std.mem.Allocator, path: []const u8): !GFileHandle {
         if (path.len == 0) return RfdError.InvalidPath;
-        const p = try allocator.dupe(u8, path);
-        errdefer allocator.free(p);
+        const p = try unsafe { allocator.dupe(u8, path) };
+        errdefer { unsafe { allocator.free(p); } }
         const u = try std.fmt.allocPrint(allocator, "file://{s}", .{path});
         return GFileHandle { path: p, uri: u };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.uri);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.uri); }
     }
 
     pub fn basename(): []const u8 {
@@ -146,23 +148,23 @@ pub struct Gtk4AlertDialogSpec {
     pub cancel_button: i32,
 
     pub static fn fromMessageConfig(allocator: std.mem.Allocator, cfg: MessageDialogConfig): !Gtk4AlertDialogSpec {
-        const msg = try allocator.dupe(u8, cfg.title);
-        errdefer allocator.free(msg);
-        const det = try allocator.dupe(u8, cfg.description);
-        errdefer allocator.free(det);
-        let btns: std.ArrayList([]u8) = .empty;
+        const msg = try unsafe { allocator.dupe(u8, cfg.title) };
+        errdefer { unsafe { allocator.free(msg); } }
+        const det = try unsafe { allocator.dupe(u8, cfg.description) };
+        errdefer { unsafe { allocator.free(det); } }
+        let btns = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (b of btns.items) allocator.free(b);
-            btns.deinit(allocator);
+            for (b of btns.items) unsafe { allocator.free(b); }
+            btns.deinit();
         }
-        try btns.append(allocator, try allocator.dupe(u8, cfg.buttons.primaryLabel()));
+        try btns.push(try unsafe { allocator.dupe(u8, cfg.buttons.primaryLabel()) });
         if (sec := cfg.buttons.secondaryLabel()) {
-            try btns.append(allocator, try allocator.dupe(u8, sec));
+            try btns.push(try unsafe { allocator.dupe(u8, sec) });
         }
         let cancel_idx: i32 = -1;
         if (can := cfg.buttons.cancelLabel()) {
             cancel_idx = @intCast(btns.items.len);
-            try btns.append(allocator, try allocator.dupe(u8, can));
+            try btns.push(try unsafe { allocator.dupe(u8, can) });
         }
         return Gtk4AlertDialogSpec {
             message: msg,
@@ -175,9 +177,9 @@ pub struct Gtk4AlertDialogSpec {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.message);
-        allocator.free(_.detail);
-        for (b of _.buttons.items) allocator.free(b);
+        unsafe { allocator.free(_.message); }
+        unsafe { allocator.free(_.detail); }
+        for (b of _.buttons.items) unsafe { allocator.free(b); }
         _.buttons.deinit(allocator);
     }
 

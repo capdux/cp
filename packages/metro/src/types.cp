@@ -43,18 +43,18 @@ pub struct GraphNotFoundError {
     pub static fn init(allocator: std.mem.Allocator, graph_id: []const u8): !GraphNotFoundError {
         const msg = try std.fmt.allocPrint(allocator, "The graph `{s}` was not found.", .{graph_id});
         return GraphNotFoundError{
-            graph_id: try allocator.dupe(u8, graph_id),
+            graph_id: try unsafe { allocator.dupe(u8, graph_id) },
             message: msg,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.message.len > 0) {
-            allocator.free(_.message);
+            unsafe { allocator.free(_.message); }
             _.message = &.{};
         }
         if (_.graph_id.len > 0) {
-            allocator.free(_.graph_id);
+            unsafe { allocator.free(_.graph_id); }
             _.graph_id = "";
         }
     }
@@ -68,18 +68,18 @@ pub struct RevisionNotFoundError {
     pub static fn init(allocator: std.mem.Allocator, revision_id: []const u8): !RevisionNotFoundError {
         const msg = try std.fmt.allocPrint(allocator, "The revision `{s}` was not found.", .{revision_id});
         return RevisionNotFoundError{
-            revision_id: try allocator.dupe(u8, revision_id),
+            revision_id: try unsafe { allocator.dupe(u8, revision_id) },
             message: msg,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.message.len > 0) {
-            allocator.free(_.message);
+            unsafe { allocator.free(_.message); }
             _.message = &.{};
         }
         if (_.revision_id.len > 0) {
-            allocator.free(_.revision_id);
+            unsafe { allocator.free(_.revision_id); }
             _.revision_id = "";
         }
     }
@@ -94,7 +94,7 @@ pub struct ResourceNotFoundError {
     pub static fn init(allocator: std.mem.Allocator, resource_path: []const u8): !ResourceNotFoundError {
         const msg = try std.fmt.allocPrint(allocator, "The resource `{s}` was not found.", .{resource_path});
         return ResourceNotFoundError{
-            resource_path: try allocator.dupe(u8, resource_path),
+            resource_path: try unsafe { allocator.dupe(u8, resource_path) },
             status: 404,
             message: msg,
         };
@@ -102,11 +102,11 @@ pub struct ResourceNotFoundError {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.message.len > 0) {
-            allocator.free(_.message);
+            unsafe { allocator.free(_.message); }
             _.message = &.{};
         }
         if (_.resource_path.len > 0) {
-            allocator.free(_.resource_path);
+            unsafe { allocator.free(_.resource_path); }
             _.resource_path = "";
         }
     }
@@ -819,12 +819,12 @@ pub struct BuildOutput {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.code.len > 0) {
-            allocator.free(_.code);
+            unsafe { allocator.free(_.code); }
             _.code = &.{};
         }
         if (m := _.map) {
             if (m.len > 0) {
-                allocator.free(m);
+                unsafe { allocator.free(m); }
             }
             _.map = null;
         }

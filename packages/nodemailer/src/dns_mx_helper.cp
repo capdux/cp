@@ -41,8 +41,8 @@ pub const SpfMechanism = struct {
     argument: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.kind);
-        alloc.free(_.argument);
+        unsafe { alloc.free(_.kind); }
+        unsafe { alloc.free(_.argument); }
     }
 };
 
@@ -53,10 +53,10 @@ pub const ParsedSpfRecord = struct {
     redirect: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.version);
+        unsafe { alloc.free(_.version); }
         for (*m of _.mechanisms.items) m.deinit(alloc);
         _.mechanisms.deinit(alloc);
-        if (r := _.redirect) alloc.free(r);
+        if (r := _.redirect) unsafe { alloc.free(r); }
     }
 };
 
@@ -65,7 +65,7 @@ pub fn parseSpfRecord(alloc: std.mem.Allocator, txt: []const u8): !ParsedSpfReco
     if (!std.mem.startsWith(u8, cleaned, "v=spf1")) return error.InvalidSpfRecord;
 
     let rec = ParsedSpfRecord{
-        version: try alloc.dupe(u8, "spf1"),
+        version: try unsafe { alloc.dupe(u8, "spf1") },
         mechanisms: .empty,
         all_qualifier: null,
         redirect: null,
@@ -79,8 +79,8 @@ pub fn parseSpfRecord(alloc: std.mem.Allocator, txt: []const u8): !ParsedSpfReco
         if (tok.len == 0) continue;
 
         if (std.mem.startsWith(u8, tok, "redirect=")) {
-            if (old := rec.redirect) alloc.free(old);
-            rec.redirect = try alloc.dupe(u8, tok["redirect=".len..]);
+            if (old := rec.redirect) unsafe { alloc.free(old); }
+            rec.redirect = try unsafe { alloc.dupe(u8, tok["redirect=".len..]) };
             continue;
         }
 
@@ -114,9 +114,9 @@ pub fn parseSpfRecord(alloc: std.mem.Allocator, txt: []const u8): !ParsedSpfReco
             kind_slice = body[0..sl];
             arg_slice = body[sl..];
         }
-        const dk = try alloc.dupe(u8, kind_slice);
-        errdefer alloc.free(dk);
-        const da = try alloc.dupe(u8, arg_slice);
+        const dk = try unsafe { alloc.dupe(u8, kind_slice) };
+        errdefer { unsafe { alloc.free(dk); } }
+        const da = try unsafe { alloc.dupe(u8, arg_slice) };
         try rec.mechanisms.append(alloc, .{ qualifier: qual, kind: dk, argument: da });
     }
     return rec;
@@ -144,9 +144,9 @@ pub const ParsedDmarcRecord = struct {
     ruf: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.version);
-        if (v := _.rua) alloc.free(v);
-        if (v := _.ruf) alloc.free(v);
+        unsafe { alloc.free(_.version); }
+        if (v := _.rua) unsafe { alloc.free(v); }
+        if (v := _.ruf) unsafe { alloc.free(v); }
     }
 };
 
@@ -155,7 +155,7 @@ pub fn parseDmarcRecord(alloc: std.mem.Allocator, txt: []const u8): !ParsedDmarc
     if (!std.mem.startsWith(u8, cleaned, "v=DMARC1")) return error.InvalidDmarcRecord;
 
     let rec = ParsedDmarcRecord{
-        version: try alloc.dupe(u8, "DMARC1"),
+        version: try unsafe { alloc.dupe(u8, "DMARC1") },
         policy: .none,
         subdomain_policy: null,
         adkim: .relaxed,
@@ -185,11 +185,11 @@ pub fn parseDmarcRecord(alloc: std.mem.Allocator, txt: []const u8): !ParsedDmarc
         } else if (std.mem.eql(u8, k, "pct")) {
             rec.pct = std.fmt.parseInt(u8, v, 10) catch 100;
         } else if (std.mem.eql(u8, k, "rua")) {
-            if (old := rec.rua) alloc.free(old);
-            rec.rua = try alloc.dupe(u8, v);
+            if (old := rec.rua) unsafe { alloc.free(old); }
+            rec.rua = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "ruf")) {
-            if (old := rec.ruf) alloc.free(old);
-            rec.ruf = try alloc.dupe(u8, v);
+            if (old := rec.ruf) unsafe { alloc.free(old); }
+            rec.ruf = try unsafe { alloc.dupe(u8, v) };
         }
     }
     return rec;

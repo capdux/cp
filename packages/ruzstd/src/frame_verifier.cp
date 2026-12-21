@@ -2,6 +2,8 @@
 // Validates magic numbers, descriptors, headers, entropy tables, content size, and XXH64 checksums.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     ZSTD_MAGIC_NUMBER,
     MAX_BLOCK_SIZE,
@@ -70,8 +72,7 @@ pub struct VerificationReport {
 
     /// Format a human-readable summary of the verification report.
     pub fn formatSummaryAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let buf: [128]u8 = undefined;
         const status_s = if (_.valid) "VALID" else "INVALID";
         const line = std.fmt.bufPrint(
@@ -87,16 +88,16 @@ pub struct VerificationReport {
                 _.checksum_verified,
             },
         ) catch "ZstdVerify\n";
-        try out.appendSlice(alloc, line);
+        try out.appendSlice(line);
 
         for (diag of _.diagnostics.items) {
             const d_str = try diag.formatAlloc(alloc);
-            defer alloc.free(d_str);
-            try out.appendSlice(alloc, "  - ");
-            try out.appendSlice(alloc, d_str);
-            try out.append(alloc, '\n');
+            defer { unsafe { alloc.free(d_str); } }
+            try out.appendSlice("  - ");
+            try out.appendSlice(d_str);
+            try out.appendByte('\n');
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 

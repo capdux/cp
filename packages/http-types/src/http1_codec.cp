@@ -13,6 +13,8 @@ import { trimOws, parseU64 } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Wire Line & Header Framing Helpers
 // ============================================================================
@@ -99,7 +101,7 @@ pub struct DecodedChunkedBody {
     pub allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.data);
+        unsafe { _.allocator.free(_.data); }
         _.trailers.deinit();
     }
 }
@@ -130,21 +132,20 @@ fn parseHexSize(raw: []const u8): usize? {
 /// Decode an RFC 7230 chunked transfer-encoded byte stream (including optional trailing headers).
 /// Returns `null` if the input is malformed or incomplete.
 pub fn decodeChunkedBody(allocator: std.mem.Allocator, raw: []const u8): !(DecodedChunkedBody?) {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let trailers = Trailers.init(allocator);
     errdefer trailers.deinit();
 
     let pos: usize = 0;
     while (pos < raw.len) {
         const line_end = findCrlf(raw, pos) orelse {
-            out.deinit(allocator);
+            out.deinit();
             trailers.deinit();
             return null;
         };
         const size_line = raw[pos..line_end];
         const chunk_len = parseHexSize(size_line) orelse {
-            out.deinit(allocator);
+            out.deinit();
             trailers.deinit();
             return null;
         };
@@ -154,13 +155,13 @@ pub fn decodeChunkedBody(allocator: std.mem.Allocator, raw: []const u8): !(Decod
             // Parse optional trailer headers terminated by empty line `\r\n`
             while (pos < raw.len) {
                 const tr_end = findCrlf(raw, pos) orelse {
-                    out.deinit(allocator);
+                    out.deinit();
                     trailers.deinit();
                     return null;
                 };
                 if (tr_end == pos) {
                     pos = tr_end + 2;
-                    const owned = try out.toOwnedSlice(allocator);
+                    const owned = try out.toOwnedSlice();
                     return DecodedChunkedBody {
                         data: owned,
                         trailers: trailers,
@@ -179,34 +180,34 @@ pub fn decodeChunkedBody(allocator: std.mem.Allocator, raw: []const u8): !(Decod
                     k += 1;
                 }
                 if (colon == null || colon.? == 0) {
-                    out.deinit(allocator);
+                    out.deinit();
                     trailers.deinit();
                     return null;
                 }
                 * = try trailers.append(tr_line[0..colon.?], trimOws(tr_line[colon.? + 1 .. tr_line.len]));
                 pos = tr_end + 2;
             }
-            out.deinit(allocator);
+            out.deinit();
             trailers.deinit();
             return null;
         }
 
         if (pos + chunk_len + 2 > raw.len) {
-            out.deinit(allocator);
+            out.deinit();
             trailers.deinit();
             return null;
         }
-        try out.appendSlice(allocator, raw[pos .. pos + chunk_len]);
+        try out.appendSlice(raw[pos .. pos + chunk_len]);
         pos += chunk_len;
         if (raw[pos] != '\r' || raw[pos + 1] != '\n') {
-            out.deinit(allocator);
+            out.deinit();
             trailers.deinit();
             return null;
         }
         pos += 2;
     }
 
-    out.deinit(allocator);
+    out.deinit();
     trailers.deinit();
     return null;
 }

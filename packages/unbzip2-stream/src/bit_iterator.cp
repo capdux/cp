@@ -31,16 +31,16 @@ pub struct BitIterator {
 
     pub fn deinit(*_) {
         for (i of 0.._.chunks.items.len) {
-            _.allocator.free(_.chunks.items[i]);
+            unsafe { _.allocator.free(_.chunks.items[i]); }
         }
         _.chunks.deinit(_.allocator);
     }
 
     pub fn pushChunk(*_, data: []const u8): BitError!void {
         if (data.len == 0) return;
-        const copy = _.allocator.dupe(u8, data) catch return err.OutOfMemory;
+        const copy = unsafe { _.allocator.dupe(u8, data) } catch return err.OutOfMemory;
         _.chunks.append(_.allocator, copy) catch {
-            _.allocator.free(copy);
+            unsafe { _.allocator.free(copy); }
             return err.OutOfMemory;
         };
         _.total_bytes += data.len;

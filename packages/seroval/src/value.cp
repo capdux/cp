@@ -77,14 +77,14 @@ pub struct SerovalValue {
     pub owned_tag: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owned_str && _.str_val.len > 0) allocator.free(_.str_val);
-        if (_.owned_str2 && _.str_val2.len > 0) allocator.free(_.str_val2);
-        if (_.owned_bytes && _.bytes.len > 0) allocator.free(_.bytes);
-        if (_.owned_tag && _.custom_tag.len > 0) allocator.free(_.custom_tag);
+        if (_.owned_str && _.str_val.len > 0) unsafe { allocator.free(_.str_val); }
+        if (_.owned_str2 && _.str_val2.len > 0) unsafe { allocator.free(_.str_val2); }
+        if (_.owned_bytes && _.bytes.len > 0) unsafe { allocator.free(_.bytes); }
+        if (_.owned_tag && _.custom_tag.len > 0) unsafe { allocator.free(_.custom_tag); }
         _.items.deinit(allocator);
         let i: usize = 0;
         while (i < _.props.items.len) : (i += 1) {
-            allocator.free(_.props.items[i].key);
+            unsafe { allocator.free(_.props.items[i].key); }
         }
         _.props.deinit(allocator);
         _.map_entries.deinit(allocator);
@@ -149,7 +149,7 @@ pub struct ValuePool {
 
     pub fn addString(*_, allocator: std.mem.Allocator, s: []const u8): !usize {
         const id = _.values.items.len;
-        const dup = if (s.len > 0) try allocator.dupe(u8, s) else &.{};
+        const dup = if (s.len > 0) try unsafe { allocator.dupe(u8, s) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.String,
             str_val: dup,
@@ -160,7 +160,7 @@ pub struct ValuePool {
 
     pub fn addBigInt(*_, allocator: std.mem.Allocator, decimal_str: []const u8): !usize {
         const id = _.values.items.len;
-        const dup = if (decimal_str.len > 0) try allocator.dupe(u8, decimal_str) else &.{};
+        const dup = if (decimal_str.len > 0) try unsafe { allocator.dupe(u8, decimal_str) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.BigInt,
             str_val: dup,
@@ -171,7 +171,7 @@ pub struct ValuePool {
 
     pub fn addDate(*_, allocator: std.mem.Allocator, iso_or_empty: []const u8): !usize {
         const id = _.values.items.len;
-        const dup = if (iso_or_empty.len > 0) try allocator.dupe(u8, iso_or_empty) else &.{};
+        const dup = if (iso_or_empty.len > 0) try unsafe { allocator.dupe(u8, iso_or_empty) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.Date,
             str_val: dup,
@@ -182,8 +182,8 @@ pub struct ValuePool {
 
     pub fn addRegExp(*_, allocator: std.mem.Allocator, source: []const u8, flags: []const u8): !usize {
         const id = _.values.items.len;
-        const d1 = if (source.len > 0) try allocator.dupe(u8, source) else &.{};
-        const d2 = if (flags.len > 0) try allocator.dupe(u8, flags) else &.{};
+        const d1 = if (source.len > 0) try unsafe { allocator.dupe(u8, source) } else &.{};
+        const d2 = if (flags.len > 0) try unsafe { allocator.dupe(u8, flags) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.RegExp,
             str_val: d1,
@@ -228,7 +228,7 @@ pub struct ValuePool {
             }
         }
         try props.append(allocator, PropEntry{
-            key: try allocator.dupe(u8, key),
+            key: try unsafe { allocator.dupe(u8, key) },
             value_id: val_id,
         });
     }
@@ -255,8 +255,8 @@ pub struct ValuePool {
 
     pub fn addError(*_, allocator: std.mem.Allocator, kind: ErrorKind, name: []const u8, message: []const u8): !usize {
         const id = _.values.items.len;
-        const dn = if (name.len > 0) try allocator.dupe(u8, name) else &.{};
-        const dm = if (message.len > 0) try allocator.dupe(u8, message) else &.{};
+        const dn = if (name.len > 0) try unsafe { allocator.dupe(u8, name) } else &.{};
+        const dm = if (message.len > 0) try unsafe { allocator.dupe(u8, message) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.Error,
             error_kind: kind,
@@ -270,8 +270,8 @@ pub struct ValuePool {
 
     pub fn addAggregateError(*_, allocator: std.mem.Allocator, name: []const u8, message: []const u8): !usize {
         const id = _.values.items.len;
-        const dn = if (name.len > 0) try allocator.dupe(u8, name) else &.{};
-        const dm = if (message.len > 0) try allocator.dupe(u8, message) else &.{};
+        const dn = if (name.len > 0) try unsafe { allocator.dupe(u8, name) } else &.{};
+        const dm = if (message.len > 0) try unsafe { allocator.dupe(u8, message) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.AggregateError,
             error_kind: ErrorKind.Error,
@@ -285,7 +285,7 @@ pub struct ValuePool {
 
     pub fn addArrayBuffer(*_, allocator: std.mem.Allocator, data: []const u8): !usize {
         const id = _.values.items.len;
-        const db = if (data.len > 0) try allocator.dupe(u8, data) else &.{};
+        const db = if (data.len > 0) try unsafe { allocator.dupe(u8, data) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.ArrayBuffer,
             bytes: db,
@@ -344,7 +344,7 @@ pub struct ValuePool {
 
     pub fn addReference(*_, allocator: std.mem.Allocator, ref_key: []const u8): !usize {
         const id = _.values.items.len;
-        const dk = if (ref_key.len > 0) try allocator.dupe(u8, ref_key) else &.{};
+        const dk = if (ref_key.len > 0) try unsafe { allocator.dupe(u8, ref_key) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.Reference,
             str_val: dk,
@@ -380,7 +380,7 @@ pub struct ValuePool {
 
     pub fn addTemporal(*_, allocator: std.mem.Allocator, kind: TemporalKind, iso_str: []const u8): !usize {
         const id = _.values.items.len;
-        const ds = if (iso_str.len > 0) try allocator.dupe(u8, iso_str) else &.{};
+        const ds = if (iso_str.len > 0) try unsafe { allocator.dupe(u8, iso_str) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.Temporal,
             temporal_kind: kind,
@@ -392,7 +392,7 @@ pub struct ValuePool {
 
     pub fn addOpaqueReference(*_, allocator: std.mem.Allocator, key: []const u8): !usize {
         const id = _.values.items.len;
-        const dk = if (key.len > 0) try allocator.dupe(u8, key) else &.{};
+        const dk = if (key.len > 0) try unsafe { allocator.dupe(u8, key) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.OpaqueReference,
             str_val: dk,
@@ -403,7 +403,7 @@ pub struct ValuePool {
 
     pub fn addCustom(*_, allocator: std.mem.Allocator, tag: []const u8, payload_id: usize): !usize {
         const id = _.values.items.len;
-        const dt = if (tag.len > 0) try allocator.dupe(u8, tag) else &.{};
+        const dt = if (tag.len > 0) try unsafe { allocator.dupe(u8, tag) } else &.{};
         try _.values.append(allocator, SerovalValue{
             kind: ValueKind.Custom,
             custom_tag: dt,
@@ -425,7 +425,7 @@ pub struct ReferenceMap {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            allocator.free(_.entries.items[i].key);
+            unsafe { allocator.free(_.entries.items[i].key); }
         }
         _.entries.deinit(allocator);
     }
@@ -439,7 +439,7 @@ pub struct ReferenceMap {
             }
         }
         try _.entries.append(allocator, ReferenceEntry{
-            key: try allocator.dupe(u8, key),
+            key: try unsafe { allocator.dupe(u8, key) },
             value_id: value_id,
         });
     }

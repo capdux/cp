@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/arch_flags.cp — ELF Architecture Flags, Arch Dynamic Tags, and EABI Build Attributes
 
 import { GoblinError } from "../error.cp";
@@ -148,8 +149,7 @@ pub struct ElfBuildAttributes {
         const vendor = try preadCStr(bytes[off..sec_end], 0);
         off += vendor.len + 1;
 
-        let attrs = std.ArrayListUnmanaged(ElfBuildAttribute).empty;
-        errdefer attrs.deinit(allocator);
+        let attrs = ManagedVec<ElfBuildAttribute>.init(allocator);
 
         if (off + 5 <= sec_end) {
             const sub_tag = try greadU8(bytes, *off);
@@ -163,13 +163,13 @@ pub struct ElfBuildAttributes {
                 if (is_str) {
                     const s = preadCStr(bytes[off..sub_end], 0) catch break;
                     off += s.len + 1;
-                    attrs.append(allocator, ElfBuildAttribute{
+                    attrs.push(ElfBuildAttribute{
                         tag: tag,
                         value: ElfAttrValue{ String: s },
                     }) catch return GoblinError.OutOfMemory;
                 } else {
                     const v = try greadUleb128(bytes, *off);
-                    attrs.append(allocator, ElfBuildAttribute{
+                    attrs.push(ElfBuildAttribute{
                         tag: tag,
                         value: ElfAttrValue{ Uleb: v },
                     }) catch return GoblinError.OutOfMemory;

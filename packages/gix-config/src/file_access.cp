@@ -3,6 +3,8 @@
 // `src/file/access/comfort.rs`, and read-only raw methods in `src/file/access/raw.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Boolean, Integer, Color, Path } from "gix-config-value";
 import { KeyRef, SectionKeyRef } from "./key.cp";
 import {
@@ -23,7 +25,7 @@ pub struct ValueWithSection {
     pub section: SectionRef,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.value);
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -38,7 +40,7 @@ pub struct ValueWithSectionResult {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.value = "";
     }
 }
@@ -128,7 +130,7 @@ pub struct OwnedConfigPath {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.raw_buf.len > 0) alloc.free(_.raw_buf);
+        if (_.raw_buf.len > 0) unsafe { alloc.free(_.raw_buf); }
         _.raw_buf = "";
         _.path = Path {};
     }
@@ -244,7 +246,7 @@ pub fn rawValuesWithSectionsFilterBy(
         return ValuesWithSectionsResult { err: ids_res.err };
     }
 
-    let out = std.ArrayList(ValueWithSection).empty;
+    let out = ManagedVec<ValueWithSection>.init(fs.alloc);
     for (i of 0..ids_res.ids.len) {
         const sid = ids_res.ids[i];
         const sec = fs.getSectionConst(sid) ?? continue;
@@ -254,27 +256,27 @@ pub fn rawValuesWithSectionsFilterBy(
         let vals_opt = sec.body.valuesIn(fs.alloc, fs.backing.items, value_name);
         if (vals_opt == null) {
             for (k of 0..out.items.len) out.items[k].deinit(fs.alloc);
-            out.deinit(fs.alloc);
+            out.deinit();
             return ValuesWithSectionsResult { err: LookupError.outOfMemory() };
         }
         let vals = vals_opt.?;
         defer vals.deinit(fs.alloc);
 
         for (j of 0..vals.items.len) {
-            out.append(fs.alloc, ValueWithSection {
+            out.push(ValueWithSection {
                 value: vals.items[j],
                 section: sref,
             }) catch {
-                for (m of j .. vals.items.len) fs.alloc.free(vals.items[m]);
+                for (m of j .. vals.items.len) unsafe { fs.alloc.free(vals.items[m]); }
                 for (k of 0..out.items.len) out.items[k].deinit(fs.alloc);
-                out.deinit(fs.alloc);
+                out.deinit();
                 return ValuesWithSectionsResult { err: LookupError.outOfMemory() };
             };
         }
     }
 
     if (out.items.len == 0) {
-        out.deinit(fs.alloc);
+        out.deinit();
         return ValuesWithSectionsResult { err: LookupError.keyMissing() };
     }
     return ValuesWithSectionsResult { items: out };
@@ -313,13 +315,13 @@ pub fn rawValuesFilterBy(
 ): BytesListResult {
     let res = rawValuesWithSectionsFilterBy(fs, section_name, subsection_name, value_name, filter);
     if (!res.isOk()) return BytesListResult { err: res.err };
-    let out = std.ArrayList([]u8).empty;
+    let out = ManagedVec<[]u8>.init(fs.alloc);
     for (i of 0..res.items.items.len) {
-        out.append(fs.alloc, res.items.items[i].value) catch {
-            for (m of i .. res.items.items.len) fs.alloc.free(res.items.items[m].value);
+        out.push(res.items.items[i].value) catch {
+            for (m of i .. res.items.items.len) unsafe { fs.alloc.free(res.items.items[m].value); }
             res.items.deinit(fs.alloc);
-            for (k of 0..out.items.len) fs.alloc.free(out.items[k]);
-            out.deinit(fs.alloc);
+            for (k of 0..out.items.len) unsafe { fs.alloc.free(out.items[k]); }
+            out.deinit();
             return BytesListResult { err: LookupError.outOfMemory() };
         };
     }
@@ -546,15 +548,15 @@ pub fn integersFilterBy(
     if (!raw.isOk()) return OptionalI64ListResult { found: false };
     defer raw.deinit(fs.alloc);
 
-    let out = std.ArrayList(i64).empty;
+    let out = ManagedVec<i64>.init(fs.alloc);
     for (i of 0..raw.values.items.len) {
         const parsed = Integer.fromBytesI64(raw.values.items[i]);
         if (!parsed.isOk()) {
-            out.deinit(fs.alloc);
+            out.deinit();
             return OptionalI64ListResult { err: LookupError.failedConversion(parsed.err.message) };
         }
-        out.append(fs.alloc, parsed.value) catch {
-            out.deinit(fs.alloc);
+        out.push(parsed.value) catch {
+            out.deinit();
             return OptionalI64ListResult { err: LookupError.outOfMemory() };
         };
     }

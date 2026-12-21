@@ -3,6 +3,8 @@ import { ServerHeaders, ServerRequest } from "../../srvx/src/index.cp";
 import { H3Event } from "./event.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct ProxyOptions {
     pub target: []const u8 = "",
     pub change_origin: bool = true,
@@ -29,7 +31,7 @@ pub fn rewriteProxyPath(allocator: std.mem.Allocator, target_base: []const u8, r
         path = path[strip_prefix.len..];
     }
     const base = if (target_base.len > 0 && target_base[target_base.len - 1] == '/') target_base[0 .. target_base.len - 1] else target_base;
-    if (path.len == 0) return try allocator.dupe(u8, base);
+    if (path.len == 0) return try unsafe { allocator.dupe(u8, base) };
     if (path[0] == '/') return try std.fmt.allocPrint(allocator, "{s}{s}", .{ base, path });
     return try std.fmt.allocPrint(allocator, "{s}/{s}", .{ base, path });
 }
@@ -50,7 +52,7 @@ pub fn mergeProxyHeaders(allocator: std.mem.Allocator, event: *const H3Event, op
             if (ip.len > 0) {
                 if (existing := out.get("x-forwarded-for")) {
                     const combined = try std.fmt.allocPrint(allocator, "{s}, {s}", .{ existing, ip });
-                    defer allocator.free(combined);
+                    defer { unsafe { allocator.free(combined); } }
                     try out.set(allocator, "x-forwarded-for", combined);
                 } else {
                     try out.set(allocator, "x-forwarded-for", ip);
@@ -69,33 +71,32 @@ pub fn rewriteSetCookieAttr(
     attr_name: []const u8,
     new_value: []const u8,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let it = std.mem.splitScalar(u8, set_cookie, ';');
     let first = true;
     while (seg := it.next()) {
         const t = trim(seg);
-        if (!first) try out.appendSlice(allocator, "; ");
+        if (!first) try out.appendSlice("; ");
         first = false;
         if (eq := std.mem.indexOfScalar(u8, t, '=')) {
             const k = trim(t[0..eq]);
             if (eqIgnoreCase(k, attr_name)) {
                 if (new_value.len > 0) {
-                    try out.appendSlice(allocator, k);
-                    try out.append(allocator, '=');
-                    try out.appendSlice(allocator, new_value);
+                    try out.appendSlice(k);
+                    try out.appendByte('=');
+                    try out.appendSlice(new_value);
                 }
                 continue;
             }
         }
-        try out.appendSlice(allocator, t);
+        try out.appendSlice(t);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn buildProxyRequest(allocator: std.mem.Allocator, event: *const H3Event, opts: ProxyOptions): !ServerRequest {
     const target_url = try rewriteProxyPath(allocator, opts.target, event.path(), opts.strip_prefix);
-    defer allocator.free(target_url);
+    defer { unsafe { allocator.free(target_url); } }
     let req = try ServerRequest.init(allocator, event.req.method, target_url);
     errdefer req.deinit(allocator);
     if (event.req.body.len > 0) try req.setBody(allocator, event.req.body);

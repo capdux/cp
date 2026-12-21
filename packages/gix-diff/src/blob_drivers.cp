@@ -1,6 +1,8 @@
 // Blob diff drivers, attribute routing, bounded resource cache, and word-level diffing (`blob/pipeline.rs`, `blob/platform.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ObjectId } from "gix-hash";
 import { ObjectIdContext, ObjectFinder } from "gix-traverse";
 import { DiffEngine, DiffOpKind, DiffEdit } from "cap:diff";
@@ -138,7 +140,7 @@ pub struct CachedBlob {
     pub sig: Signature?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.bytes);
+        unsafe { alloc.free(_.bytes); }
         if (s := _.sig) {
             let owned = s;
             owned.deinit(alloc);
@@ -213,7 +215,7 @@ pub struct BlobCache {
         }
 
         const owned = try buf.toOwnedSlice(alloc);
-        errdefer alloc.free(owned);
+        errdefer { unsafe { alloc.free(owned); } }
         const is_bin = isBinaryData(owned);
 
         try _.entries.put(alloc, id, CachedBlob {
@@ -278,38 +280,37 @@ pub fn computeWordDiff(
     after: []const u8,
     _algorithm: Algorithm,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const edits = DiffEngine.diffWords(alloc, before, after) catch return error.DiffEngineFailed;
-    defer alloc.free(edits);
+    defer { unsafe { alloc.free(edits); } }
 
     let i: usize = 0;
     while (i < edits.len) {
         const ed = edits[i];
         switch (ed.kind) {
             DiffOpKind.Equal => {
-                try out.appendSlice(alloc, ed.text);
+                try out.appendSlice(ed.text);
                 i += 1;
             },
             DiffOpKind.Delete => {
-                try out.appendSlice(alloc, "[-");
+                try out.appendSlice("[-");
                 while (i < edits.len && edits[i].kind == DiffOpKind.Delete) {
-                    try out.appendSlice(alloc, edits[i].text);
+                    try out.appendSlice(edits[i].text);
                     i += 1;
                 }
-                try out.appendSlice(alloc, "-]");
+                try out.appendSlice("-]");
             },
             DiffOpKind.Insert => {
-                try out.appendSlice(alloc, "{+");
+                try out.appendSlice("{+");
                 while (i < edits.len && edits[i].kind == DiffOpKind.Insert) {
-                    try out.appendSlice(alloc, edits[i].text);
+                    try out.appendSlice(edits[i].text);
                     i += 1;
                 }
-                try out.appendSlice(alloc, "+}");
+                try out.appendSlice("+}");
             },
         }
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

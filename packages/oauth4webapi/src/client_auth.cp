@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { OAuthError } from "./errors.cp";
 import { AuthorizationServer, Client, HttpRequest, ParamList, formUrlEncode } from "./types.cp";
@@ -49,14 +51,14 @@ pub fn None(): ClientAuth {
 pub fn encodeBasicCredentials(allocator: std.mem.Allocator, client_id: []const u8, client_secret: []const u8): ![]u8 {
     // RFC 6749 Section 2.3.1: form-url-encode id and secret before joining with ':' and Base64
     const enc_id = try formUrlEncode(allocator, client_id);
-    defer allocator.free(enc_id);
+    defer { unsafe { allocator.free(enc_id); } }
     const enc_sec = try formUrlEncode(allocator, client_secret);
-    defer allocator.free(enc_sec);
+    defer { unsafe { allocator.free(enc_sec); } }
     const pair = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ enc_id, enc_sec });
-    defer allocator.free(pair);
+    defer { unsafe { allocator.free(pair); } }
     const enc = std.base64.standard.Encoder;
-    const b64 = try allocator.alloc(u8, enc.calcSize(pair.len));
-    defer allocator.free(b64);
+    const b64 = try unsafe { allocator.alloc(u8, enc.calcSize(pair.len)) };
+    defer { unsafe { allocator.free(b64); } }
     * = enc.encode(b64, pair);
     return try std.fmt.allocPrint(allocator, "Basic {s}", .{b64});
 }
@@ -70,17 +72,17 @@ pub fn buildClientAssertionJwt(
     now_epoch: i64,
 ): ![]u8 {
     const jti = try generateRandomToken(allocator, 16);
-    defer allocator.free(jti);
+    defer { unsafe { allocator.free(jti); } }
     const iat = now_epoch + client.clock_skew;
     const exp = iat + 60;
     const header = try std.fmt.allocPrint(allocator, "{{\"alg\":\"{s}\",\"typ\":\"JWT\"}}", .{jwsAlgName(alg)});
-    defer allocator.free(header);
+    defer { unsafe { allocator.free(header); } }
     const payload = try std.fmt.allocPrint(
         allocator,
         "{{\"iss\":\"{s}\",\"sub\":\"{s}\",\"aud\":\"{s}\",\"jti\":\"{s}\",\"iat\":{d},\"exp\":{d}}}",
         .{ client.client_id, client.client_id, server.issuer, jti, iat, exp },
     );
-    defer allocator.free(payload);
+    defer { unsafe { allocator.free(payload); } }
     return try signJwtHmac(allocator, alg, header, payload, secret);
 }
 
@@ -97,7 +99,7 @@ pub fn applyClientAuth(
         .client_secret_basic => {
             const secret = auth.client_secret orelse (client.client_secret orelse return error.InvalidRequest);
             const hdr = try encodeBasicCredentials(allocator, client.client_id, secret);
-            defer allocator.free(hdr);
+            defer { unsafe { allocator.free(hdr); } }
             try req.setHeader(allocator, "authorization", hdr);
         },
         .client_secret_post => {
@@ -108,7 +110,7 @@ pub fn applyClientAuth(
         .client_secret_jwt, .private_key_jwt => {
             const secret = auth.client_secret orelse (client.client_secret orelse return error.InvalidRequest);
             const jwt = try buildClientAssertionJwt(allocator, server, client, auth.jwt_alg, secret, now_epoch);
-            defer allocator.free(jwt);
+            defer { unsafe { allocator.free(jwt); } }
             try body_params.set(allocator, "client_assertion_type", CLIENT_ASSERTION_TYPE_JWT_BEARER);
             try body_params.set(allocator, "client_assertion", jwt);
         },
@@ -150,39 +152,38 @@ pub fn createDPoPProof(
     const htu = http_uri[0..htu_end];
 
     const jti = try generateRandomToken(allocator, 16);
-    defer allocator.free(jti);
+    defer { unsafe { allocator.free(jti); } }
 
     const header = try std.fmt.allocPrint(
         allocator,
         "{{\"typ\":\"dpop+jwt\",\"alg\":\"{s}\",\"jwk\":{{\"kty\":\"{s}\"}}}}",
         .{ jwsAlgName(cfg.alg), cfg.jwk.kty },
     );
-    defer allocator.free(header);
+    defer { unsafe { allocator.free(header); } }
 
-    let payload: std.ArrayList(u8) = .empty;
-    defer payload.deinit(allocator);
+    let payload = OwnedBytes.init(allocator);
     const base_p = try std.fmt.allocPrint(
         allocator,
         "{{\"jti\":\"{s}\",\"htm\":\"{s}\",\"htu\":\"{s}\",\"iat\":{d}",
         .{ jti, http_method, htu, now_epoch },
     );
-    defer allocator.free(base_p);
-    try payload.appendSlice(allocator, base_p);
+    defer { unsafe { allocator.free(base_p); } }
+    try payload.appendSlice(base_p);
 
     if (at := access_token) {
         const digest = sha256Digest(at);
         const ath = try b64uEncode(allocator, &digest);
-        defer allocator.free(ath);
-        try payload.appendSlice(allocator, ",\"ath\":\"");
-        try payload.appendSlice(allocator, ath);
-        try payload.append(allocator, '"');
+        defer { unsafe { allocator.free(ath); } }
+        try payload.appendSlice(",\"ath\":\"");
+        try payload.appendSlice(ath);
+        try payload.appendByte('"');
     }
     if (nonce := cfg.nonce) {
-        try payload.appendSlice(allocator, ",\"nonce\":\"");
-        try payload.appendSlice(allocator, nonce);
-        try payload.append(allocator, '"');
+        try payload.appendSlice(",\"nonce\":\"");
+        try payload.appendSlice(nonce);
+        try payload.appendByte('"');
     }
-    try payload.append(allocator, '}');
+    try payload.appendByte('}');
 
     return try signJwtHmac(allocator, cfg.alg, header, payload.items, cfg.signing_key);
 }
@@ -198,7 +199,7 @@ pub fn issueRequestObject(
     now_epoch: i64,
 ): ![]u8 {
     const jti = try generateRandomToken(allocator, 16);
-    defer allocator.free(jti);
+    defer { unsafe { allocator.free(jti); } }
     const iat = now_epoch + client.clock_skew;
     const exp = iat + 300;
     const header = try std.fmt.allocPrint(
@@ -206,7 +207,7 @@ pub fn issueRequestObject(
         "{{\"alg\":\"{s}\",\"typ\":\"oauth-authz-req+jwt\"}}",
         .{jwsAlgName(alg)},
     );
-    defer allocator.free(header);
+    defer { unsafe { allocator.free(header); } }
 
     let payload: std.ArrayList(u8) = .empty;
     defer payload.deinit(allocator);
@@ -215,7 +216,7 @@ pub fn issueRequestObject(
         "{{\"iss\":\"{s}\",\"aud\":\"{s}\",\"client_id\":\"{s}\",\"jti\":\"{s}\",\"iat\":{d},\"nbf\":{d},\"exp\":{d}",
         .{ client.client_id, server.issuer, client.client_id, jti, iat, iat, exp },
     );
-    defer allocator.free(base);
+    defer { unsafe { allocator.free(base); } }
     try payload.appendSlice(allocator, base);
 
     for (p of params.items.items) {

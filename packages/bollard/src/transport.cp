@@ -47,7 +47,7 @@ pub struct MockTransport {
         _.routes.deinit(alloc);
         let i: usize = 0;
         while (i < _.recorded_paths.items.len) {
-            alloc.free(_.recorded_paths.items[i]);
+            unsafe { alloc.free(_.recorded_paths.items[i]); }
             i += 1;
         }
         _.recorded_paths.deinit(alloc);
@@ -59,7 +59,7 @@ pub struct MockTransport {
 
     /// Dispatch a `BollardRequest` against registered mock routes and record the requested path.
     pub fn execute(*_, alloc: std.mem.Allocator, req: *const BollardRequest): !ExecuteResult {
-        try _.recorded_paths.append(alloc, try alloc.dupe(u8, req.path_and_query));
+        try _.recorded_paths.append(alloc, try unsafe { alloc.dupe(u8, req.path_and_query) });
         const method_str = req.methodStr();
 
         let i: usize = 0;
@@ -70,8 +70,8 @@ pub struct MockTransport {
             {
                 let resp = try BollardResponse.init(alloc, rt.status_code, rt.body);
                 try resp.headers.append(alloc, HttpHeader {
-                    name: try alloc.dupe(u8, "Content-Type"),
-                    value: try alloc.dupe(u8, rt.content_type),
+                    name: try unsafe { alloc.dupe(u8, "Content-Type") },
+                    value: try unsafe { alloc.dupe(u8, rt.content_type) },
                 });
                 const status_err = try Docker.processResponseStatus(alloc, &resp);
                 if (status_err.isErr()) {
@@ -138,7 +138,7 @@ pub fn decodeJsonStreamAlloc(alloc: std.mem.Allocator, body: []const u8): !std.A
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {
-            alloc.free(out.items[i]);
+            unsafe { alloc.free(out.items[i]); }
             i += 1;
         }
         out.deinit(alloc);
@@ -170,13 +170,13 @@ pub fn decodeLogStreamAlloc(
 /// Decode the base64-encoded JSON `X-Docker-Container-Path-Stat` header returned by `HEAD /containers/{id}/archive`.
 pub fn decodePathStatHeaderAlloc(alloc: std.mem.Allocator, b64_header: []const u8): !OwnedPathStat? {
     const max_len = (b64_header.len * 3) / 4 + 4;
-    const raw = try alloc.alloc(u8, max_len);
-    defer alloc.free(raw);
+    const raw = try unsafe { alloc.alloc(u8, max_len) };
+    defer { unsafe { alloc.free(raw); } }
     const decoded_len = standard.Decoder.decode(raw, b64_header) catch return null;
     const json_slice = raw[0..decoded_len];
 
-    const name = (try extractJsonStringFieldAlloc(alloc, json_slice, "name")) orelse try alloc.dupe(u8, "");
-    const mtime = (try extractJsonStringFieldAlloc(alloc, json_slice, "mtime")) orelse try alloc.dupe(u8, "");
+    const name = (try extractJsonStringFieldAlloc(alloc, json_slice, "name")) orelse try unsafe { alloc.dupe(u8, "") };
+    const mtime = (try extractJsonStringFieldAlloc(alloc, json_slice, "mtime")) orelse try unsafe { alloc.dupe(u8, "") };
     const link_target = try extractJsonStringFieldAlloc(alloc, json_slice, "linkTarget");
     const size_i = extractJsonIntField(json_slice, "size") orelse 0;
     const mode_i = extractJsonIntField(json_slice, "mode") orelse 0;
@@ -199,9 +199,9 @@ pub struct OwnedPathStat {
     pub link_target: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.mtime.len > 0) alloc.free(_.mtime);
-        if (lt := _.link_target) alloc.free(lt);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.mtime.len > 0) unsafe { alloc.free(_.mtime); }
+        if (lt := _.link_target) unsafe { alloc.free(lt); }
         _.name = [];
         _.mtime = [];
         _.link_target = null;
@@ -212,7 +212,7 @@ pub struct OwnedPathStat {
 pub fn freeStringList(alloc: std.mem.Allocator, list: *std.ArrayList([]u8)) {
     let i: usize = 0;
     while (i < list.items.len) {
-        alloc.free(list.items[i]);
+        unsafe { alloc.free(list.items[i]); }
         i += 1;
     }
     list.deinit(alloc);

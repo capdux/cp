@@ -7,6 +7,8 @@ import { JSONValue, JSONEntry, JSONKind, parseJson, stringifyJson, jsonEqual, js
 import { trimWhitespace, stripMarkdownCodeFence, containsStr } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // JSON Schema AST & Builders (jsonSchema / zod-like Schema wrapper)
 // ============================================================================
@@ -176,7 +178,7 @@ pub struct Schema {
 
     pub fn toJsonString(allocator: std.mem.Allocator): !string {
         if (_.raw_schema_json.len > 0) {
-            return try allocator.dupe(u8, _.raw_schema_json);
+            return try unsafe { allocator.dupe(u8, _.raw_schema_json) };
         }
         return try _.json_schema.toJsonString(allocator);
     }
@@ -200,7 +202,7 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
 
     if (s.schema_type != .Any) {
         if (s.nullable) {
-            let arr = try allocator.alloc(JSONValue, 2);
+            let arr = try unsafe { allocator.alloc(JSONValue, 2) };
             arr[0] = JSONValue.fromString(schemaTypeName(s.schema_type));
             arr[1] = JSONValue.fromString("null");
             try entries.append(allocator, JSONEntry{ key: "type", value: JSONValue.fromArray(arr) });
@@ -221,7 +223,7 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
         try entries.append(allocator, JSONEntry{ key: "format", value: JSONValue.fromString(s.format) });
     }
     if (s.enum_values.len > 0) {
-        let arr = try allocator.alloc(JSONValue, s.enum_values.len);
+        let arr = try unsafe { allocator.alloc(JSONValue, s.enum_values.len) };
         let i: usize = 0;
         while (i < s.enum_values.len) {
             arr[i] = JSONValue.fromString(s.enum_values[i]);
@@ -255,7 +257,7 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
         try entries.append(allocator, JSONEntry{ key: "items", value: item_jv });
     }
     if (s.properties.len > 0) {
-        let prop_entries = try allocator.alloc(JSONEntry, s.properties.len);
+        let prop_entries = try unsafe { allocator.alloc(JSONEntry, s.properties.len) };
         let i: usize = 0;
         while (i < s.properties.len) {
             prop_entries[i] = JSONEntry{
@@ -270,7 +272,7 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
         });
     }
     if (s.required.len > 0) {
-        let req_arr = try allocator.alloc(JSONValue, s.required.len);
+        let req_arr = try unsafe { allocator.alloc(JSONValue, s.required.len) };
         let i: usize = 0;
         while (i < s.required.len) {
             req_arr[i] = JSONValue.fromString(s.required[i]);
@@ -285,7 +287,7 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
         });
     }
     if (s.any_of.len > 0) {
-        let arr = try allocator.alloc(JSONValue, s.any_of.len);
+        let arr = try unsafe { allocator.alloc(JSONValue, s.any_of.len) };
         let i: usize = 0;
         while (i < s.any_of.len) {
             arr[i] = try schemaToJsonValue(allocator, s.any_of[i].*);
@@ -294,7 +296,7 @@ pub fn schemaToJsonValue(allocator: std.mem.Allocator, s: JsonSchema): !JSONValu
         try entries.append(allocator, JSONEntry{ key: "anyOf", value: JSONValue.fromArray(arr) });
     }
     if (s.one_of.len > 0) {
-        let arr = try allocator.alloc(JSONValue, s.one_of.len);
+        let arr = try unsafe { allocator.alloc(JSONValue, s.one_of.len) };
         let i: usize = 0;
         while (i < s.one_of.len) {
             arr[i] = try schemaToJsonValue(allocator, s.one_of[i].*);
@@ -321,18 +323,17 @@ pub struct ValidationResult {
     issues: []const ValidationIssue = [],
 
     pub fn formatIssues(allocator: std.mem.Allocator): !string {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.issues.len) {
-            if (i > 0) try buf.appendSlice(allocator, "; ");
+            if (i > 0) try buf.appendSlice("; ");
             let iss = _.issues[i];
             let line = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ iss.path, iss.message });
-            defer allocator.free(line);
-            try buf.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try buf.appendSlice(line);
             i += 1;
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -692,7 +693,7 @@ pub struct PartialJsonResult {
 
 pub fn fixJson(allocator: std.mem.Allocator, input: string): !string {
     let trimmed = trimWhitespace(input);
-    if (trimmed.len == 0) return try allocator.dupe(u8, "");
+    if (trimmed.len == 0) return try unsafe { allocator.dupe(u8, "") };
 
     let stack = std.ArrayListUnmanaged(u8).empty;
     defer stack.deinit(allocator);

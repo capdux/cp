@@ -174,12 +174,12 @@ pub struct SetStream {
         let out: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
             for (i of 0..out.items.len) {
-                alloc.free(out.items[i]);
+                unsafe { alloc.free(out.items[i]); }
             }
             out.deinit(alloc);
         }
         while (k := try _.next()) {
-            const dup = try alloc.dupe(u8, k);
+            const dup = try unsafe { alloc.dupe(u8, k) };
             try out.append(alloc, dup);
         }
         return out;

@@ -2,6 +2,8 @@
 // Mirrors crates.io/seccompiler src/frontend/json.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { TargetArch, SeccompAction } from "./bpf.cp";
 import { SeccompCmpArgLen, SeccompCmpOp, SeccompCondition } from "./condition.cp";
 import { SeccompRule, SeccompFilter, BpfMap } from "./filter.cp";
@@ -84,13 +86,12 @@ pub fn compileFromJson(allocator: std.mem.Allocator, jsonSrc: string, arch: Targ
                         try filter.addSyscall(scNr);
                         continue;
                     }
-                    let conds = std.ArrayListUnmanaged(SeccompCondition).empty;
-                    defer conds.deinit(allocator);
+                    let conds = ManagedVec<SeccompCondition>.init(allocator);
 
                     let ai: usize = 0;
                     while (ai < argsVal.array.items.len) : (ai += 1) {
                         const cond = try parseCondition(argsVal.array.items[ai]);
-                        try conds.append(allocator, cond);
+                        try conds.push(cond);
                     }
                     let rule = try SeccompRule.init(allocator, conds.items);
                     defer rule.deinit();
@@ -102,7 +103,7 @@ pub fn compileFromJson(allocator: std.mem.Allocator, jsonSrc: string, arch: Targ
         }
 
         const prog = try filter.compileToBpf(allocator);
-        defer allocator.free(prog);
+        defer { unsafe { allocator.free(prog); } }
         try map.insert(threadName, prog);
     }
 

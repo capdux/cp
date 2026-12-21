@@ -1,5 +1,7 @@
 // Source: npm/regex-recursion@6.0.2 (https://github.com/slevithan/regex-recursion, MIT) | Upstream LOC: 365 -> CP LOC: 395 (108.2%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { isDigit } from "cap:ascii";
 
 pub const RecursionError = error{
@@ -19,10 +21,10 @@ pub struct RecursionResult {
     hidden_captures: []usize,
     capture_transfers: []CaptureTransfer,
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.pattern);
-        alloc.free(_.hidden_captures);
-        for (i of 0.._.capture_transfers.len) alloc.free(_.capture_transfers[i].from);
-        alloc.free(_.capture_transfers);
+        unsafe { alloc.free(_.pattern); }
+        unsafe { alloc.free(_.hidden_captures); }
+        for (i of 0.._.capture_transfers.len) unsafe { alloc.free(_.capture_transfers[i].from); }
+        unsafe { alloc.free(_.capture_transfers); }
     }
 }
 
@@ -219,9 +221,9 @@ fn makeRecursive(alloc: std.mem.Allocator, left: []const u8, right: []const u8, 
     try bwd_pat.appendSlice(alloc, right); try bwd_pat.append(alloc, ')');
 
     const fwd = try repeatWithDepth(alloc, fwd_pat.items, true, reps, names_ptr, hidden_captures, added_hidden, num_captures_passed);
-    defer alloc.free(fwd);
+    defer { unsafe { alloc.free(fwd); } }
     const bwd = try repeatWithDepth(alloc, bwd_pat.items, false, reps, names_ptr, hidden_captures, added_hidden, num_captures_passed);
-    defer alloc.free(bwd);
+    defer { unsafe { alloc.free(bwd); } }
 
     let res: std.ArrayList(u8) = .empty;
     errdefer res.deinit(alloc);
@@ -247,7 +249,7 @@ fn mapCaptureTransfers(alloc: std.mem.Allocator, transfers: *std.ArrayList(Captu
             else if (f <= delim_num + in_left) { for (k of 0..(reps + 1)) try new_from.append(alloc, f + in_left * k); }
             else { for (k of 0..(reps + 1)) try new_from.append(alloc, f + added_left + in_right * k); }
         }
-        alloc.free(tr.from);
+        unsafe { alloc.free(tr.from); }
         tr.from = try new_from.toOwnedSlice(alloc);
     }
 }
@@ -257,21 +259,20 @@ pub fn recursion(alloc: std.mem.Allocator, input_pattern: []const u8, opts: Recu
     try hidden.appendSlice(alloc, opts.hidden_captures);
     let transfers: std.ArrayList(CaptureTransfer) = .empty;
     for (i of 0..opts.capture_transfers.len) {
-        try transfers.append(alloc, CaptureTransfer { to: opts.capture_transfers[i].to, from: try alloc.dupe(usize, opts.capture_transfers[i].from) });
+        try transfers.append(alloc, CaptureTransfer { to: opts.capture_transfers[i].to, from: try unsafe { alloc.dupe(usize, opts.capture_transfers[i].from) } });
     }
     if (!hasUnescapedRecToken(input_pattern)) {
-        return RecursionResult { pattern: try alloc.dupe(u8, input_pattern), hidden_captures: try hidden.toOwnedSlice(alloc), capture_transfers: try transfers.toOwnedSlice(alloc) };
+        return RecursionResult { pattern: try unsafe { alloc.dupe(u8, input_pattern) }, hidden_captures: try hidden.toOwnedSlice(alloc), capture_transfers: try transfers.toOwnedSlice(alloc) };
     }
     if (opts.mode == .plugin and hasUnescapedSubstr(input_pattern, "(?(DEFINE)")) return RecursionError.DefineNotAllowed;
 
-    let pattern = try alloc.dupe(u8, input_pattern);
+    let pattern = try unsafe { alloc.dupe(u8, input_pattern) };
     let added_hidden: std.ArrayList(usize) = .empty;
     defer added_hidden.deinit(alloc);
     const has_num_backref = hasUnescapedNumberedBackref(pattern);
     let group_starts = std.StringHashMap(usize).init(alloc);
-    defer { let kit = group_starts.keyIterator(); while (k := kit.next()) alloc.free(k.*); group_starts.deinit(); }
-    let open_groups: std.ArrayList(OpenGroup) = .empty;
-    defer open_groups.deinit(alloc);
+    defer { let kit = group_starts.keyIterator(); while (k := kit.next()) unsafe { alloc.free(k.*); } group_starts.deinit(); }
+    let open_groups = ManagedVec<OpenGroup>.init(alloc);
     let has_recursed = false;
     let in_class: usize = 0;
     let num_captures_passed: usize = 0;
@@ -289,7 +290,7 @@ pub fn recursion(alloc: std.mem.Allocator, input_pattern: []const u8, opts: Recu
                 const reps = max_d - 1;
                 const expanded = try makeRecursive(alloc, left, right, reps, false, &hidden, &added_hidden, num_captures_passed);
                 try mapCaptureTransfers(alloc, &transfers, left, reps, added_hidden.items.len, 0, num_captures_passed);
-                alloc.free(pattern);
+                unsafe { alloc.free(pattern); }
                 pattern = expanded;
                 break;
             }
@@ -315,13 +316,13 @@ pub fn recursion(alloc: std.mem.Allocator, input_pattern: []const u8, opts: Recu
                 const pre_added = added_hidden.items.len;
                 const reps = max_d - 1;
                 const exp = try makeRecursive(alloc, g_left, g_right, reps, true, &hidden, &added_hidden, num_captures_passed);
-                defer alloc.free(exp);
+                defer { unsafe { alloc.free(exp); } }
                 try mapCaptureTransfers(alloc, &transfers, g_left, reps, added_hidden.items.len - pre_added, pre_added, num_captures_passed);
-                let next_pat: std.ArrayList(u8) = .empty;
-                try next_pat.appendSlice(alloc, pattern[0..start_pos]); try next_pat.appendSlice(alloc, exp); try next_pat.appendSlice(alloc, pattern[start_pos + gcontents.len ..]);
+                let next_pat = OwnedBytes.init(alloc);
+                try next_pat.appendSlice(pattern[0..start_pos]); try next_pat.appendSlice(exp); try next_pat.appendSlice(pattern[start_pos + gcontents.len ..]);
                 const next_pos = start_pos + exp.len;
-                alloc.free(pattern);
-                pattern = try next_pat.toOwnedSlice(alloc);
+                unsafe { alloc.free(pattern); }
+                pattern = try next_pat.toOwnedSlice();
                 pos = next_pos;
                 for (gi of 0..open_groups.items.len) open_groups.items[gi].has_recursed_within = true;
                 has_recursed = true;
@@ -330,9 +331,9 @@ pub fn recursion(alloc: std.mem.Allocator, input_pattern: []const u8, opts: Recu
             if (nc := matchNamedCapture(pattern, pos)) {
                 num_captures_passed += 1;
                 try group_starts.put(try std.fmt.allocPrint(alloc, "{d}", .{num_captures_passed}), nc.end);
-                const name_k = try alloc.dupe(u8, nc.name);
+                const name_k = try unsafe { alloc.dupe(u8, nc.name) };
                 try group_starts.put(name_k, nc.end);
-                try open_groups.append(alloc, OpenGroup { num: num_captures_passed, name: name_k });
+                try open_groups.push(OpenGroup { num: num_captures_passed, name: name_k });
                 pos = nc.end;
                 continue;
             }
@@ -341,8 +342,8 @@ pub fn recursion(alloc: std.mem.Allocator, input_pattern: []const u8, opts: Recu
                 if (is_unnamed) {
                     num_captures_passed += 1;
                     try group_starts.put(try std.fmt.allocPrint(alloc, "{d}", .{num_captures_passed}), pos + 1);
-                    try open_groups.append(alloc, OpenGroup { num: num_captures_passed });
-                } else { try open_groups.append(alloc, OpenGroup {}); }
+                    try open_groups.push(OpenGroup { num: num_captures_passed });
+                } else { try open_groups.push(OpenGroup {}); }
                 pos += 1;
                 continue;
             }
@@ -358,22 +359,21 @@ pub fn recursion(alloc: std.mem.Allocator, input_pattern: []const u8, opts: Recu
 }
 
 pub fn expandShorthand(alloc: std.mem.Allocator, pat: []const u8, max_depth: usize): RecursionResult! {
-    let rewritten: std.ArrayList(u8) = .empty;
-    defer rewritten.deinit(alloc);
+    let rewritten = OwnedBytes.init(alloc);
     let depth_buf: [16]u8 = undefined;
     const dstr = std.fmt.bufPrint(&depth_buf, "{d}", .{max_depth}) catch unreachable;
     let i: usize = 0;
     while (i < pat.len) {
-        if (pat[i] == '\\') { const end = if (i + 1 < pat.len) i + 2 else i + 1; try rewritten.appendSlice(alloc, pat[i..end]); i = end; continue; }
+        if (pat[i] == '\\') { const end = if (i + 1 < pat.len) i + 2 else i + 1; try rewritten.appendSlice(pat[i..end]); i = end; continue; }
         if (std.mem.startsWith(u8, pat[i..], "(?R)")) {
-            try rewritten.appendSlice(alloc, "(?R="); try rewritten.appendSlice(alloc, dstr); try rewritten.append(alloc, ')');
+            try rewritten.appendSlice("(?R="); try rewritten.appendSlice(dstr); try rewritten.appendByte(')');
             i += 4;
             continue;
         }
         if (std.mem.startsWith(u8, pat[i..], "(?&")) {
             if (close := std.mem.indexOfScalarPos(u8, pat, i + 3, ')')) {
-                try rewritten.appendSlice(alloc, "\\g<"); try rewritten.appendSlice(alloc, pat[i + 3 .. close]);
-                try rewritten.appendSlice(alloc, "&R="); try rewritten.appendSlice(alloc, dstr); try rewritten.append(alloc, '>');
+                try rewritten.appendSlice("\\g<"); try rewritten.appendSlice(pat[i + 3 .. close]);
+                try rewritten.appendSlice("&R="); try rewritten.appendSlice(dstr); try rewritten.appendByte('>');
                 i = close + 1;
                 continue;
             }
@@ -382,13 +382,13 @@ pub fn expandShorthand(alloc: std.mem.Allocator, pat: []const u8, max_depth: usi
             let p = i + 2;
             while (p < pat.len and isDigit(pat[p])) p += 1;
             if (p < pat.len and pat[p] == ')') {
-                try rewritten.appendSlice(alloc, "\\g<"); try rewritten.appendSlice(alloc, pat[i + 2 .. p]);
-                try rewritten.appendSlice(alloc, "&R="); try rewritten.appendSlice(alloc, dstr); try rewritten.append(alloc, '>');
+                try rewritten.appendSlice("\\g<"); try rewritten.appendSlice(pat[i + 2 .. p]);
+                try rewritten.appendSlice("&R="); try rewritten.appendSlice(dstr); try rewritten.appendByte('>');
                 i = p + 1;
                 continue;
             }
         }
-        try rewritten.append(alloc, pat[i]);
+        try rewritten.appendByte(pat[i]);
         i += 1;
     }
     return try recursion(alloc, rewritten.items, RecursionOptions {});

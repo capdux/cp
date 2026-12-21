@@ -1,5 +1,7 @@
 // Capability-based path normalization, component parsing, and sandbox confinement (mirrors fs/manually/).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { CapIoError } from "./errors.cp";
 
 /// Maximum symlink expansions allowed before returning `SymlinkLoop` (mirrors POSIX SYMLOOP_MAX / MAXSYMLINKS).
@@ -130,7 +132,7 @@ pub struct ResolvedRelPath {
     depth: usize;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.normalized);
+        unsafe { _.allocator.free(_.normalized); }
     }
 
     pub fn asSlice(): []const u8 {
@@ -163,8 +165,7 @@ pub fn resolveBeneathLexical(allocator: std.mem.Allocator, rel_path: []const u8)
     }
 
     const trailing = hasTrailingSlash(rel_path);
-    let stack: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<[]const u8>.init(allocator);
 
     let iter = PathComponentIter.init(rel_path);
     while (comp := iter.next()) {
@@ -179,13 +180,13 @@ pub fn resolveBeneathLexical(allocator: std.mem.Allocator, rel_path: []const u8)
             },
             .normal => |seg| {
                 try validateComponent(seg);
-                try stack.append(allocator, seg);
+                try stack.push(seg);
             },
         }
     }
 
     if (stack.items.len == 0) {
-        const dot = try allocator.dupe(u8, ".");
+        const dot = try unsafe { allocator.dupe(u8, ".") };
         return .{
             .allocator = allocator,
             .normalized = dot,
@@ -202,7 +203,7 @@ pub fn resolveBeneathLexical(allocator: std.mem.Allocator, rel_path: []const u8)
         i += 1;
     }
 
-    let out = try allocator.alloc(u8, total_len);
+    let out = try unsafe { allocator.alloc(u8, total_len) };
     let cursor: usize = 0;
     let j: usize = 0;
     while (j < stack.items.len) {
@@ -272,7 +273,7 @@ pub fn joinRootAndRel(allocator: std.mem.Allocator, root_path: []const u8, rel_p
     }
 
     if (resolved.isRoot()) {
-        return allocator.dupe(u8, clean_root);
+        return unsafe { allocator.dupe(u8, clean_root) };
     }
 
     if (std.mem.eql(u8, clean_root, "/")) {
@@ -300,7 +301,7 @@ pub fn resolveSymlinkTargetBeneath(
         return resolveBeneathLexical(allocator, link_target);
     }
     const combined = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ current_dir_rel, link_target });
-    defer allocator.free(combined);
+    defer { unsafe { allocator.free(combined); } }
     return resolveBeneathLexical(allocator, combined);
 }
 
@@ -341,12 +342,12 @@ pub fn stripRootPrefix(allocator: std.mem.Allocator, root_abs: []const u8, candi
         cand = cand[0..cand.len - 1];
     }
     if (cand.len == root.len) {
-        return allocator.dupe(u8, ".");
+        return unsafe { allocator.dupe(u8, ".") };
     }
     if (std.mem.eql(u8, root, "/")) {
-        return allocator.dupe(u8, cand[1..]);
+        return unsafe { allocator.dupe(u8, cand[1..]) };
     }
-    return allocator.dupe(u8, cand[root.len + 1..]);
+    return unsafe { allocator.dupe(u8, cand[root.len + 1..]) };
 }
 
 /// Compute the file extension of a path (excluding the leading `.`), or null if none.

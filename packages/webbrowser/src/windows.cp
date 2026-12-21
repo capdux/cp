@@ -1,6 +1,8 @@
 // Windows browser command quoting, UNC path rewriting & launching mirroring `crates.io/webbrowser@1.2.8/src/windows.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Browser, BrowserOptions, TargetType, WebbrowserError } from "./types.cp";
 import { CommandSpec, tokenizeWindowsCommand, freeTokenList, runCommand, fileExists } from "./common.cp";
 
@@ -11,7 +13,7 @@ pub const ASSOCSTR_COMMAND: i32 = 1;
 /// Uses `pathExistsFn` predicate (or filesystem check) to detect valid executable prefixes.
 pub fn ensureCmdQuotes(alloc: std.mem.Allocator, cmdline: []const u8): ![]u8 {
     if (cmdline.len == 0 or cmdline[0] == '"') {
-        return try alloc.dupe(u8, cmdline);
+        return try unsafe { alloc.dupe(u8, cmdline) };
     }
     let end: usize = 0;
     let i: usize = 0;
@@ -36,7 +38,7 @@ pub fn ensureCmdQuotes(alloc: std.mem.Allocator, cmdline: []const u8): ![]u8 {
         try out.appendSlice(alloc, cmdline[end..]);
         return try out.toOwnedSlice(alloc);
     }
-    return try alloc.dupe(u8, cmdline);
+    return try unsafe { alloc.dupe(u8, cmdline) };
 }
 
 /// Return the URL string to pass to a Windows browser for `target`.
@@ -46,23 +48,22 @@ pub fn uncAwareUrlArg(alloc: std.mem.Allocator, target: *const TargetType): ![]u
     if (std.mem.eql(u8, target.scheme(), "file")) {
         if (host := target.hostStr()) {
             if (host.len > 0) {
-                let out = std.ArrayList(u8).empty;
-                errdefer out.deinit(alloc);
-                try out.appendSlice(alloc, "file://///");
-                try out.appendSlice(alloc, host);
-                try out.appendSlice(alloc, target.pathStr());
-                return try out.toOwnedSlice(alloc);
+                let out = OwnedBytes.init(alloc);
+                try out.appendSlice("file://///");
+                try out.appendSlice(host);
+                try out.appendSlice(target.pathStr());
+                return try out.toOwnedSlice();
             }
         }
     }
-    return try alloc.dupe(u8, target.asStr());
+    return try unsafe { alloc.dupe(u8, target.asStr()) };
 }
 
 /// Given a registry browser command line (`cmdline`) and a `TargetType`,
 /// expand `%0` / `%1` placeholders into the UNC-aware URL and produce a `CommandSpec`.
 pub fn getBrowserCmd(alloc: std.mem.Allocator, cmdline: []const u8, target: *const TargetType): !(CommandSpec?) {
     const url_arg = try uncAwareUrlArg(alloc, target);
-    defer alloc.free(url_arg);
+    defer { unsafe { alloc.free(url_arg); } }
 
     let tokens = try tokenizeWindowsCommand(alloc, cmdline);
     defer freeTokenList(alloc, &tokens);
@@ -100,7 +101,7 @@ pub fn openBrowserWindows(
         return WebbrowserError.ok();
     }
     const url_arg = uncAwareUrlArg(alloc, target) catch return WebbrowserError.other("oom");
-    defer alloc.free(url_arg);
+    defer { unsafe { alloc.free(url_arg); } }
     let spec = CommandSpec.init(alloc, "cmd") catch return WebbrowserError.other("oom");
     defer spec.deinit();
     spec.pushArg("/C") catch return WebbrowserError.other("oom");

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, trim } from "cap:ascii";
 
 pub const NODE_BUILTINS: [52][]const u8 = [
@@ -40,7 +42,7 @@ pub fn isNodeBuiltin(id: []const u8): bool {
 }
 
 pub fn normalizeSlash(alloc: std.mem.Allocator, p: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, p);
+    let out = try unsafe { alloc.dupe(u8, p) };
     for (i of 0..out.len) {
         if (out[i] == '\\') out[i] = '/';
     }
@@ -85,23 +87,22 @@ fn hexVal(c: u8): u8? {
 }
 
 pub fn percentDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             const hi = hexVal(input[i + 1]);
             const lo = hexVal(input[i + 2]);
             if (hi != null && lo != null) {
-                try out.append(alloc, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn fileURLToPath(alloc: std.mem.Allocator, id: []const u8): ![]u8 {
@@ -117,29 +118,28 @@ pub fn fileURLToPath(alloc: std.mem.Allocator, id: []const u8): ![]u8 {
 
 pub fn pathToFileURL(alloc: std.mem.Allocator, id: []const u8): ![]u8 {
     if (std.mem.startsWith(u8, id, "file://")) {
-        return try alloc.dupe(u8, id);
+        return try unsafe { alloc.dupe(u8, id) };
     }
     const norm = try normalizeSlash(alloc, id);
-    defer alloc.free(norm);
+    defer { unsafe { alloc.free(norm); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "file://");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("file://");
     if (norm.len == 0 || norm[0] != '/') {
-        try out.append(alloc, '/');
+        try out.appendByte('/');
     }
     const hex_chars = "0123456789ABCDEF";
     for (i of 0..norm.len) {
         const c = norm[i];
         if (c == '%' || c == '#' || c == '?' || c == ' ') {
-            try out.append(alloc, '%');
-            try out.append(alloc, hex_chars[c >> 4]);
-            try out.append(alloc, hex_chars[c & 0x0F]);
+            try out.appendByte('%');
+            try out.appendByte(hex_chars[c >> 4]);
+            try out.appendByte(hex_chars[c & 0x0F]);
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn isInvalidUriComponentChar(c: u8): bool {
@@ -152,34 +152,32 @@ fn isInvalidUriComponentChar(c: u8): bool {
 }
 
 pub fn sanitizeURIComponent(alloc: std.mem.Allocator, name: []const u8, replacement: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < name.len) {
         if (isInvalidUriComponentChar(name[i])) {
             while (i < name.len && isInvalidUriComponentChar(name[i])) i += 1;
-            try out.appendSlice(alloc, replacement);
+            try out.appendSlice(replacement);
         } else {
-            try out.append(alloc, name[i]);
+            try out.appendByte(name[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn sanitizeFilePath(alloc: std.mem.Allocator, file_path: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let it = std.mem.splitScalar(u8, file_path, '/');
     let first = true;
     while (seg := it.next()) {
-        if (!first) try out.append(alloc, '/');
+        if (!first) try out.appendByte('/');
         first = false;
         const clean = try sanitizeURIComponent(alloc, seg, "_");
-        defer alloc.free(clean);
-        try out.appendSlice(alloc, clean);
+        defer { unsafe { alloc.free(clean); } }
+        try out.appendSlice(clean);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn normalizeid(alloc: std.mem.Allocator, id: []const u8): ![]u8 {
@@ -189,7 +187,7 @@ pub fn normalizeid(alloc: std.mem.Allocator, id: []const u8): ![]u8 {
         std.mem.startsWith(u8, id, "http:") ||
         std.mem.startsWith(u8, id, "https:"))
     {
-        return try alloc.dupe(u8, id);
+        return try unsafe { alloc.dupe(u8, id) };
     }
     if (isNodeBuiltin(id)) {
         return try std.fmt.allocPrint(alloc, "node:{s}", .{ id });
@@ -197,13 +195,13 @@ pub fn normalizeid(alloc: std.mem.Allocator, id: []const u8): ![]u8 {
     if (std.mem.startsWith(u8, id, "/")) {
         return try pathToFileURL(alloc, id);
     }
-    return try alloc.dupe(u8, id);
+    return try unsafe { alloc.dupe(u8, id) };
 }
 
 pub fn toDataURL(alloc: std.mem.Allocator, code: []const u8): ![]u8 {
     const enc_len = std.base64.standard.Encoder.calcSize(code.len);
     const prefix = "data:text/javascript;base64,";
-    let out = try alloc.alloc(u8, prefix.len + enc_len);
+    let out = try unsafe { alloc.alloc(u8, prefix.len + enc_len) };
     @memcpy(out[0..prefix.len], prefix);
     * = std.base64.standard.Encoder.encode(out[prefix.len..], code);
     return out;
@@ -290,14 +288,13 @@ pub fn readFileTextSync(alloc: std.mem.Allocator, filepath: []const u8): !([]u8)
     if (fd < 0) return null;
     defer { * = std.c.close(fd); }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let chunk: [4096]u8 = undefined;
     while (true) {
         const n = std.c.read(fd, &chunk, chunk.len);
         if (n < 0) return null;
         if (n == 0) break;
-        try out.appendSlice(alloc, chunk[0..(n as usize)]);
+        try out.appendSlice(chunk[0..(n as usize)]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

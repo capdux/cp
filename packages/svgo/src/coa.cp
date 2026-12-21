@@ -2,6 +2,8 @@
 // Ported from svgo@4.1.0 lib/svgo/coa.js & lib/svgo-node.js
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, isDigit, eqIgnoreCase } from "cap:ascii";
 import { StringifyOptions, EolKind, DataUriKind } from "./stringifier.cp";
 import { PluginId, BUILTIN_PLUGINS, resolvePluginId } from "./plugins_convert.cp";
@@ -62,7 +64,7 @@ pub struct LoadedConfig {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.plugins.deinit(alloc);
-        if (_.path.len > 0) alloc.free(_.path);
+        if (_.path.len > 0) unsafe { alloc.free(_.path); }
     }
 }
 
@@ -190,23 +192,22 @@ pub fn formatOptimizationStats(
 
 /// Formats the full list of builtin plugins with descriptions (`svgo --show-plugins`).
 pub fn formatBuiltinPluginsList(alloc: std.mem.Allocator): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "Currently available plugins:\n");
+    try out.appendSlice("Currently available plugins:\n");
     let i: usize = 0;
     while (i < BUILTIN_PLUGINS.len) : (i += 1) {
         const p = BUILTIN_PLUGINS[i];
-        try out.appendSlice(alloc, "  [ ");
-        try out.appendSlice(alloc, p.name);
-        try out.appendSlice(alloc, " ] ");
-        try out.appendSlice(alloc, p.description);
+        try out.appendSlice("  [ ");
+        try out.appendSlice(p.name);
+        try out.appendSlice(" ] ");
+        try out.appendSlice(p.description);
         if (p.in_preset_default) {
-            try out.appendSlice(alloc, " (default)");
+            try out.appendSlice(" (default)");
         }
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -225,29 +226,28 @@ struct JsonScanner {
         _.skipWs();
         if (_.pos >= _.input.len || _.input[_.pos] != '"') return ConfigError.InvalidJson;
         _.pos += 1;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         while (_.pos < _.input.len) : (_.pos += 1) {
             const c = _.input[_.pos];
             if (c == '"') {
                 _.pos += 1;
-                return out.toOwnedSlice(alloc);
+                return out.toOwnedSlice();
             }
             if (c == '\\' && _.pos + 1 < _.input.len) {
                 _.pos += 1;
                 const esc = _.input[_.pos];
                 if (esc == 'n') {
-                    try out.append(alloc, '\n');
+                    try out.appendByte('\n');
                 } else if (esc == 'r') {
-                    try out.append(alloc, '\r');
+                    try out.appendByte('\r');
                 } else if (esc == 't') {
-                    try out.append(alloc, '\t');
+                    try out.appendByte('\t');
                 } else {
-                    try out.append(alloc, esc);
+                    try out.appendByte(esc);
                 }
             } else {
-                try out.append(alloc, c);
+                try out.appendByte(c);
             }
         }
         return ConfigError.InvalidJson;
@@ -341,7 +341,7 @@ pub fn loadConfig(alloc: std.mem.Allocator, json_str: []const u8): LoadedConfig!
         }
 
         const key = try sc.readString(alloc);
-        defer alloc.free(key);
+        defer { unsafe { alloc.free(key); } }
 
         sc.skipWs();
         if (sc.pos >= sc.input.len || sc.input[sc.pos] != ':') return ConfigError.InvalidJson;
@@ -353,11 +353,11 @@ pub fn loadConfig(alloc: std.mem.Allocator, json_str: []const u8): LoadedConfig!
         } else if (std.mem.eql(u8, key, "floatPrecision")) {
             cfg.float_precision = try sc.readInt();
         } else if (std.mem.eql(u8, key, "path")) {
-            if (cfg.path.len > 0) alloc.free(cfg.path);
+            if (cfg.path.len > 0) unsafe { alloc.free(cfg.path); }
             cfg.path = try sc.readString(alloc);
         } else if (std.mem.eql(u8, key, "datauri")) {
             const dv = try sc.readString(alloc);
-            defer alloc.free(dv);
+            defer { unsafe { alloc.free(dv); } }
             if (eqIgnoreCase(dv, "base64")) {
                 cfg.datauri = .Base64;
             } else if (eqIgnoreCase(dv, "enc")) {
@@ -376,7 +376,7 @@ pub fn loadConfig(alloc: std.mem.Allocator, json_str: []const u8): LoadedConfig!
                         break;
                     }
                     const jk = try sc.readString(alloc);
-                    defer alloc.free(jk);
+                    defer { unsafe { alloc.free(jk); } }
                     sc.skipWs();
                     if (sc.pos >= sc.input.len || sc.input[sc.pos] != ':') return ConfigError.InvalidJson;
                     sc.pos += 1;
@@ -393,7 +393,7 @@ pub fn loadConfig(alloc: std.mem.Allocator, json_str: []const u8): LoadedConfig!
                         cfg.js2svg.use_short_tags = try sc.readBool();
                     } else if (std.mem.eql(u8, jk, "eol")) {
                         const ev = try sc.readString(alloc);
-                        defer alloc.free(ev);
+                        defer { unsafe { alloc.free(ev); } }
                         cfg.js2svg.eol = if (eqIgnoreCase(ev, "crlf")) .Crlf else .Lf;
                     } else {
                         try sc.skipValue();
@@ -417,13 +417,13 @@ pub fn loadConfig(alloc: std.mem.Allocator, json_str: []const u8): LoadedConfig!
                     }
                     if (sc.input[sc.pos] == '"') {
                         const pname = try sc.readString(alloc);
-                        defer alloc.free(pname);
+                        defer { unsafe { alloc.free(pname); } }
                         const pid = resolvePluginId(pname) orelse return ConfigError.UnknownPlugin;
                         try cfg.plugins.append(alloc, pid);
                     } else if (sc.input[sc.pos] == '{') {
                         sc.pos += 1;
                         let found_name: ([]u8)? = null;
-                        defer if (fn_s := found_name) alloc.free(fn_s);
+                        defer if (fn_s := found_name) unsafe { alloc.free(fn_s); }
                         while (sc.pos < sc.input.len) {
                             sc.skipWs();
                             if (sc.pos >= sc.input.len) return ConfigError.InvalidJson;
@@ -432,7 +432,7 @@ pub fn loadConfig(alloc: std.mem.Allocator, json_str: []const u8): LoadedConfig!
                                 break;
                             }
                             const pk = try sc.readString(alloc);
-                            defer alloc.free(pk);
+                            defer { unsafe { alloc.free(pk); } }
                             sc.skipWs();
                             if (sc.pos >= sc.input.len || sc.input[sc.pos] != ':') return ConfigError.InvalidJson;
                             sc.pos += 1;

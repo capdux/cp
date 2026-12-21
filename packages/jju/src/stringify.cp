@@ -1,5 +1,7 @@
 // jju/src/stringify.cp — JSON5 / CJSON / JSON formatter & stringifier
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isDigit, hexCharLower } from "cap:ascii";
 import { isLineTerminator, isIdentifierStart, isIdentifierPart, decodeAt } from "./unicode.cp";
 import { ParseMode } from "./parse.cp";
@@ -136,7 +138,7 @@ pub fn stringifyKey(allocator: std.mem.Allocator, key: string, options: Stringif
         return try stringifyString(allocator, key, options);
     }
     if (isNonNegativeNumericKey(key)) {
-        return try allocator.dupe(u8, key);
+        return try unsafe { allocator.dupe(u8, key) };
     }
 
     let out = std.ArrayList(u8).empty;
@@ -192,14 +194,14 @@ const KeySortHelper = struct {
 
 fn stringifyNumber(allocator: std.mem.Allocator, f: f64, json5: bool): ![]u8 {
     if (std.math.isNan(f)) {
-        return try allocator.dupe(u8, if (json5) "NaN" else "null");
+        return try unsafe { allocator.dupe(u8, if (json5) "NaN" else "null") };
     }
     if (std.math.isInf(f)) {
-        if (!json5) return try allocator.dupe(u8, "null");
-        return try allocator.dupe(u8, if (f < 0) "-Infinity" else "Infinity");
+        if (!json5) return try unsafe { allocator.dupe(u8, "null") };
+        return try unsafe { allocator.dupe(u8, if (f < 0) "-Infinity" else "Infinity") };
     }
     if (f == 0.0 && std.math.signbit(f)) {
-        return try allocator.dupe(u8, "-0");
+        return try unsafe { allocator.dupe(u8, "-0") };
     }
     return try std.fmt.allocPrint(allocator, "{d}", .{f});
 }
@@ -207,11 +209,11 @@ fn stringifyNumber(allocator: std.mem.Allocator, f: f64, json5: bool): ![]u8 {
 fn stringifyNode(allocator: std.mem.Allocator, val: std.json.Value, options: StringifyOptions, lvl: usize): anyerror![]u8 {
     const json5 = options.mode == .json5;
     switch (val) {
-        .null => return try allocator.dupe(u8, "null"),
-        .bool => |b| return try allocator.dupe(u8, if (b) "true" else "false"),
+        .null => return try unsafe { allocator.dupe(u8, "null") },
+        .bool => |b| return try unsafe { allocator.dupe(u8, if (b) "true" else "false") },
         .integer => |n| return try std.fmt.allocPrint(allocator, "{d}", .{n}),
         .float => |f| return try stringifyNumber(allocator, f, json5),
-        .number_string => |s| return try allocator.dupe(u8, s),
+        .number_string => |s| return try unsafe { allocator.dupe(u8, s) },
         .string => |s| return try stringifyString(allocator, s, options),
         .array => |arr| return try stringifyArray(allocator, arr, options, lvl),
         .object => |obj| return try stringifyObject(allocator, obj, options, lvl),
@@ -267,14 +269,14 @@ fn joinContainer(
 fn stringifyArray(allocator: std.mem.Allocator, arr: std.json.Array, options: StringifyOptions, lvl: usize): anyerror![]u8 {
     let parts = std.ArrayList([]u8).empty;
     defer {
-        for (p of parts.items) allocator.free(p);
+        for (p of parts.items) unsafe { allocator.free(p); }
         parts.deinit(allocator);
     }
     let total_len: usize = 0;
     for (elem of arr.items) {
         const s = try stringifyNode(allocator, elem, options, lvl + 1);
-        defer allocator.free(s);
-        let with_comma = try allocator.alloc(u8, s.len + 1);
+        defer { unsafe { allocator.free(s); } }
+        let with_comma = try unsafe { allocator.alloc(u8, s.len + 1) };
         @memcpy(with_comma[0..s.len], s);
         with_comma[s.len] = ',';
         total_len += s.len + 2;
@@ -284,16 +286,15 @@ fn stringifyArray(allocator: std.mem.Allocator, arr: std.json.Array, options: St
 }
 
 fn stringifyObject(allocator: std.mem.Allocator, obj: std.json.ObjectMap, options: StringifyOptions, lvl: usize): anyerror![]u8 {
-    let keys = std.ArrayList(string).empty;
-    defer keys.deinit(allocator);
+    let keys = ManagedVec<string>.init(allocator);
 
     if (options.replacer_keys.len > 0) {
         for (rk of options.replacer_keys) {
-            if (obj.contains(rk)) try keys.append(allocator, rk);
+            if (obj.contains(rk)) try keys.push(rk);
         }
     } else {
         for (k of obj.keys()) {
-            try keys.append(allocator, k);
+            try keys.push(k);
         }
         if (options.sort_keys || options.sort_keys_fn != null) {
             const helper = KeySortHelper{ cmp: options.sort_keys_fn };
@@ -304,7 +305,7 @@ fn stringifyObject(allocator: std.mem.Allocator, obj: std.json.ObjectMap, option
     const has_indent = if (ind := options.indent) ind.len > 0 else false;
     let parts = std.ArrayList([]u8).empty;
     defer {
-        for (p of parts.items) allocator.free(p);
+        for (p of parts.items) unsafe { allocator.free(p); }
         parts.deinit(allocator);
     }
     let total_len: usize = 0;
@@ -312,12 +313,12 @@ fn stringifyObject(allocator: std.mem.Allocator, obj: std.json.ObjectMap, option
     for (key of keys.items) {
         const v = obj.get(key) orelse continue;
         const k_str = try stringifyKey(allocator, key, options);
-        defer allocator.free(k_str);
+        defer { unsafe { allocator.free(k_str); } }
         const v_str = try stringifyNode(allocator, v, options, lvl + 1);
-        defer allocator.free(v_str);
+        defer { unsafe { allocator.free(v_str); } }
 
         const sep: string = if (has_indent) ": " else ":";
-        let entry = try allocator.alloc(u8, k_str.len + sep.len + v_str.len + 1);
+        let entry = try unsafe { allocator.alloc(u8, k_str.len + sep.len + v_str.len + 1) };
         @memcpy(entry[0..k_str.len], k_str);
         @memcpy(entry[k_str.len .. k_str.len + sep.len], sep);
         @memcpy(entry[k_str.len + sep.len .. k_str.len + sep.len + v_str.len], v_str);

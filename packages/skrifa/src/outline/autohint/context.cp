@@ -131,8 +131,8 @@ pub struct AutohintContext {
         errdefer styleClasses.deinit(allocator);
         try styleClasses.resize(allocator, numGlyphs);
 
-        let baseScripts = try allocator.alloc(ScriptId, numGlyphs);
-        defer allocator.free(baseScripts);
+        let baseScripts = try unsafe { allocator.alloc(ScriptId, numGlyphs) };
+        defer { unsafe { allocator.free(baseScripts); } }
         let i: usize = 0;
         while (i < numGlyphs) : (i += 1) {
             const gs = styleMap.get(GlyphId.new(@intCast(i)));

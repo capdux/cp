@@ -1,5 +1,7 @@
 // Source: npm/ansi-html-community@0.0.8 (https://github.com/mahdyar/ansi-html-community, Apache-2.0) | Upstream LOC: 176 -> CP LOC: 194 (110.2%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { hasAnsi } from "cap:ansi";
 import { isDigit, strEq } from "cap:ascii";
 
@@ -131,12 +133,11 @@ pub struct AnsiHtml {
 
     /// Converts text with ANSI color codes to HTML markup.
     pub fn convert(alloc: std.mem.Allocator, text: string): ![]u8 {
-        if (!hasAnsi(text)) return alloc.dupe(u8, text);
+        if (!hasAnsi(text)) return unsafe { alloc.dupe(u8, text) };
 
         let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
-        let ansi_codes: std.ArrayListUnmanaged(string) = .empty;
-        defer ansi_codes.deinit(alloc);
+        let ansi_codes = ManagedVec<string>.init(alloc);
 
         let i: usize = 0;
         while (i < text.len) {
@@ -150,7 +151,7 @@ pub struct AnsiHtml {
                         * = ansi_codes.pop();
                         try out.appendSlice(alloc, "</span>");
                     } else if (try _.writeOpenTag(alloc, &out, seq)) {
-                        try ansi_codes.append(alloc, seq);
+                        try ansi_codes.push(seq);
                     } else if (ct := AnsiHtml.closeTag(seq)) {
                         * = ansi_codes.pop();
                         try out.appendSlice(alloc, ct);

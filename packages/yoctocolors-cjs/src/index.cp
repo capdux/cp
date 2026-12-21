@@ -1,6 +1,8 @@
 // Source: npm/yoctocolors-cjs@2.1.3 (https://github.com/sindresorhus/yoctocolors, MIT) | Upstream LOC: 98 -> CP LOC: 98 (100.0%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 let color_override: bool? = null;
 
 pub fn hasColors(): bool {
@@ -13,7 +15,7 @@ pub fn setHasColors(enabled: bool?) {
 }
 
 pub fn formatWith(alloc: std.mem.Allocator, open: u8, close: u8, input: []const u8, enabled: bool): ![]u8 {
-    if (!enabled) return alloc.dupe(u8, input);
+    if (!enabled) return unsafe { alloc.dupe(u8, input) };
 
     let open_buf: [16]u8 = undefined;
     let close_buf: [16]u8 = undefined;
@@ -25,26 +27,25 @@ pub fn formatWith(alloc: std.mem.Allocator, open: u8, close: u8, input: []const 
         return std.mem.concat(alloc, u8, &.{ open_code, input, close_code });
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, open_code);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(open_code);
 
     const reopen_on_nested = close == 22;
     let last_index: usize = 0;
     let idx: usize? = first_idx;
     while (pos := idx) {
-        try out.appendSlice(alloc, input[last_index..pos]);
+        try out.appendSlice(input[last_index..pos]);
         if (reopen_on_nested) {
-            try out.appendSlice(alloc, close_code);
+            try out.appendSlice(close_code);
         }
-        try out.appendSlice(alloc, open_code);
+        try out.appendSlice(open_code);
         last_index = pos + close_code.len;
         idx = std.mem.indexOfPos(u8, input, last_index, close_code);
     }
 
-    try out.appendSlice(alloc, input[last_index..]);
-    try out.appendSlice(alloc, close_code);
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice(input[last_index..]);
+    try out.appendSlice(close_code);
+    return out.toOwnedSlice();
 }
 
 pub fn format(alloc: std.mem.Allocator, open: u8, close: u8, input: []const u8): ![]u8 {

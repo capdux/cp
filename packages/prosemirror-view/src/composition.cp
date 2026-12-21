@@ -157,7 +157,7 @@ pub const CompositionController = struct {
             _.buffer.clearRetainingCapacity();
             try _.buffer.appendSlice(_.alloc, finalText);
         }
-        const committed = try _.alloc.dupe(u8, _.buffer.items);
+        const committed = try unsafe { _.alloc.dupe(u8, _.buffer.items) };
         _.phase = .idle;
         _.endedAtMs = nowMs;
         _.scheduledEndAtMs = null;

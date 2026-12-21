@@ -1,5 +1,7 @@
 // Source: crates.io/gix-prompt@0.19.2 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 282 -> CP LOC: 296 (105.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { Mode, Options, PromptEnv, PromptError, parseGitBoolean } from "./types.cp";
 import * as unix from "./unix.cp";
@@ -20,9 +22,9 @@ pub { Mode, Options, PromptEnv, PromptError, parseGitBoolean, unix };
 fn runAskpass(allocator: std.mem.Allocator, askpass: []const u8, prompt: []const u8): ([]u8)? {
     if (builtin.os.tag == .windows) return null;
     const prog_z = allocator.dupeSentinel(u8, askpass, 0) catch return null;
-    defer allocator.free(prog_z);
+    defer { unsafe { allocator.free(prog_z); } }
     const arg_z = allocator.dupeSentinel(u8, prompt, 0) catch return null;
-    defer allocator.free(arg_z);
+    defer { unsafe { allocator.free(arg_z); } }
 
     let fds: [2]c_int = .{ -1, -1 };
     if (pipe(&fds) != 0) return null;
@@ -43,14 +45,14 @@ fn runAskpass(allocator: std.mem.Allocator, askpass: []const u8, prompt: []const
     }
 
     * = close(fds[1]);
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(allocator);
     let chunk: [256]u8 = undefined;
     while (true) {
         const n = read(fds[0], &chunk, chunk.len);
         if (n <= 0) break;
-        out.appendSlice(allocator, chunk[0..@as(usize, @intCast(n))]) catch {
+        out.appendSlice(chunk[0..@as(usize, @intCast(n))]) catch {
             * = close(fds[0]);
-            out.deinit(allocator);
+            out.deinit();
             return null;
         };
     }
@@ -59,26 +61,26 @@ fn runAskpass(allocator: std.mem.Allocator, askpass: []const u8, prompt: []const
     let status: c_int = 0;
     * = waitpid(pid, &status, 0);
     if ((status & 0x7f) != 0 || ((status >> 8) & 0xff) != 0) {
-        out.deinit(allocator);
+        out.deinit();
         return null;
     }
     if (!std.unicode.utf8ValidateSlice(out.items)) {
-        out.deinit(allocator);
+        out.deinit();
         return null;
     }
-    const slice = out.toOwnedSlice(allocator) catch {
-        out.deinit(allocator);
+    const slice = out.toOwnedSlice() catch {
+        out.deinit();
         return null;
     };
     let end = slice.len;
     if (end > 0 && slice[end - 1] == '\n') end -= 1;
     if (end > 0 && slice[end - 1] == '\r') end -= 1;
     if (end == slice.len) return slice;
-    const trimmed = allocator.dupe(u8, slice[0..end]) catch {
-        allocator.free(slice);
+    const trimmed = unsafe { allocator.dupe(u8, slice[0..end]) } catch {
+        unsafe { allocator.free(slice); }
         return null;
     };
-    allocator.free(slice);
+    unsafe { allocator.free(slice); }
     return trimmed;
 }
 

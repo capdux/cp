@@ -2,6 +2,8 @@
 // Ported 1:1 from `gix-revision/src/describe.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ObjectId, Oid, hexEncode } from "../../gix-hash/src/index.cp";
 import { RevGraph, GraphObjectKind, IdMap, parseRawCommit } from "./graph.cp";
 import { RevisionError, RevisionErrorKind } from "./spec.cp";
@@ -22,8 +24,7 @@ pub struct DescribeFormat {
     pub fn isExactMatch(): bool { return _.depth == 0; }
     pub fn setLong(*_, long_val: bool): *DescribeFormat { _.long = long_val; return _; }
     pub fn format(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let hex_buf: [64]u8 = undefined;
         const raw = _.id.asSlice();
         hexEncode(raw, hex_buf[0..(raw.len * 2)]);
@@ -31,21 +32,21 @@ pub struct DescribeFormat {
         const abbrev = full_hex[0..@min(_.hex_len, full_hex.len)];
 
         if (n := _.name) {
-            if (!_.long && _.isExactMatch()) try out.appendSlice(alloc, n); else {
-                try out.appendSlice(alloc, n);
-                try out.append(alloc, '-');
+            if (!_.long && _.isExactMatch()) try out.appendSlice(n); else {
+                try out.appendSlice(n);
+                try out.appendByte('-');
                 let num_buf: [24]u8 = undefined;
                 const depth_str = std.fmt.bufPrint(&num_buf, "{d}", .{_.depth}) catch "";
-                try out.appendSlice(alloc, depth_str);
-                try out.appendSlice(alloc, "-g");
-                try out.appendSlice(alloc, abbrev);
+                try out.appendSlice(depth_str);
+                try out.appendSlice("-g");
+                try out.appendSlice(abbrev);
             }
-        } else try out.appendSlice(alloc, abbrev);
+        } else try out.appendSlice(abbrev);
         if (suffix := _.dirty_suffix) {
-            try out.append(alloc, '-');
-            try out.appendSlice(alloc, suffix);
+            try out.appendByte('-');
+            try out.appendSlice(suffix);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 

@@ -1,6 +1,8 @@
 // NATS Wire Protocol Encoder & Incremental Parser (INFO, CONNECT, PUB, HPUB, SUB, UNSUB, MSG, HMSG, PING, PONG, +OK, -ERR)
 // Ported from crates.io/async-nats@0.53.0 src/{connection,connector,options,message}.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NatsErr, StatusCode } from "./errors.cp";
 import { HeaderMap } from "./header.cp";
 
@@ -34,65 +36,63 @@ pub struct ConnectInfo {
     pub pass: string? = null;
 
     pub fn encodeConnectOp(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, "CONNECT {\"verbose\":")?;
-        out.appendSlice(alloc, if (_.verbose) "true" else "false")?;
-        out.appendSlice(alloc, ",\"pedantic\":")?;
-        out.appendSlice(alloc, if (_.pedantic) "true" else "false")?;
-        out.appendSlice(alloc, ",\"tls_required\":")?;
-        out.appendSlice(alloc, if (_.tls_required) "true" else "false")?;
-        out.appendSlice(alloc, ",\"lang\":\"")?;
-        out.appendSlice(alloc, _.lang)?;
-        out.appendSlice(alloc, "\",\"version\":\"")?;
-        out.appendSlice(alloc, _.version)?;
-        out.appendSlice(alloc, "\",\"protocol\":1,\"echo\":")?;
-        out.appendSlice(alloc, if (_.echo) "true" else "false")?;
-        out.appendSlice(alloc, ",\"headers\":")?;
-        out.appendSlice(alloc, if (_.headers) "true" else "false")?;
-        out.appendSlice(alloc, ",\"no_responders\":")?;
-        out.appendSlice(alloc, if (_.no_responders) "true" else "false")?;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("CONNECT {\"verbose\":")?;
+        out.appendSlice(if (_.verbose) "true" else "false")?;
+        out.appendSlice(",\"pedantic\":")?;
+        out.appendSlice(if (_.pedantic) "true" else "false")?;
+        out.appendSlice(",\"tls_required\":")?;
+        out.appendSlice(if (_.tls_required) "true" else "false")?;
+        out.appendSlice(",\"lang\":\"")?;
+        out.appendSlice(_.lang)?;
+        out.appendSlice("\",\"version\":\"")?;
+        out.appendSlice(_.version)?;
+        out.appendSlice("\",\"protocol\":1,\"echo\":")?;
+        out.appendSlice(if (_.echo) "true" else "false")?;
+        out.appendSlice(",\"headers\":")?;
+        out.appendSlice(if (_.headers) "true" else "false")?;
+        out.appendSlice(",\"no_responders\":")?;
+        out.appendSlice(if (_.no_responders) "true" else "false")?;
         if (nm := _.name) {
-            out.appendSlice(alloc, ",\"name\":\"")?;
-            out.appendSlice(alloc, nm)?;
-            out.append(alloc, '"')?;
+            out.appendSlice(",\"name\":\"")?;
+            out.appendSlice(nm)?;
+            out.appendByte('"')?;
         }
         if (tk := _.auth_token) {
-            out.appendSlice(alloc, ",\"auth_token\":\"")?;
-            out.appendSlice(alloc, tk)?;
-            out.append(alloc, '"')?;
+            out.appendSlice(",\"auth_token\":\"")?;
+            out.appendSlice(tk)?;
+            out.appendByte('"')?;
         }
         if (u := _.user) {
-            out.appendSlice(alloc, ",\"user\":\"")?;
-            out.appendSlice(alloc, u)?;
-            out.append(alloc, '"')?;
+            out.appendSlice(",\"user\":\"")?;
+            out.appendSlice(u)?;
+            out.appendByte('"')?;
         }
         if (p := _.pass) {
-            out.appendSlice(alloc, ",\"pass\":\"")?;
-            out.appendSlice(alloc, p)?;
-            out.append(alloc, '"')?;
+            out.appendSlice(",\"pass\":\"")?;
+            out.appendSlice(p)?;
+            out.appendByte('"')?;
         }
-        out.appendSlice(alloc, "}\r\n")?;
-        return out.toOwnedSlice(alloc);
+        out.appendSlice("}\r\n")?;
+        return out.toOwnedSlice();
     }
 }
 
 // Encode client wire operations
 pub fn encodePub(alloc: std.mem.Allocator, subject: string, reply: string?, payload: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "PUB ")?;
-    out.appendSlice(alloc, subject)?;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("PUB ")?;
+    out.appendSlice(subject)?;
     if (r := reply) {
-        out.append(alloc, ' ')?;
-        out.appendSlice(alloc, r)?;
+        out.appendByte(' ')?;
+        out.appendSlice(r)?;
     }
     let lbuf: [32]u8 = [0; 32];
     const ls = std.fmt.bufPrint(&lbuf, " {d}\r\n", .{payload.len}) catch return NatsErr.OutOfMemory;
-    out.appendSlice(alloc, ls)?;
-    out.appendSlice(alloc, payload)?;
-    out.appendSlice(alloc, "\r\n")?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice(ls)?;
+    out.appendSlice(payload)?;
+    out.appendSlice("\r\n")?;
+    return out.toOwnedSlice();
 }
 
 pub fn encodeHPub(
@@ -103,38 +103,36 @@ pub fn encodeHPub(
     payload: []const u8,
 ): ![]u8 {
     const hdr_bytes = headers.encode(alloc)?;
-    defer alloc.free(hdr_bytes);
+    defer { unsafe { alloc.free(hdr_bytes); } }
     const total_len = hdr_bytes.len + payload.len;
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "HPUB ")?;
-    out.appendSlice(alloc, subject)?;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("HPUB ")?;
+    out.appendSlice(subject)?;
     if (r := reply) {
-        out.append(alloc, ' ')?;
-        out.appendSlice(alloc, r)?;
+        out.appendByte(' ')?;
+        out.appendSlice(r)?;
     }
     let lbuf: [48]u8 = [0; 48];
     const ls = std.fmt.bufPrint(&lbuf, " {d} {d}\r\n", .{ hdr_bytes.len, total_len }) catch return NatsErr.OutOfMemory;
-    out.appendSlice(alloc, ls)?;
-    out.appendSlice(alloc, hdr_bytes)?;
-    out.appendSlice(alloc, payload)?;
-    out.appendSlice(alloc, "\r\n")?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice(ls)?;
+    out.appendSlice(hdr_bytes)?;
+    out.appendSlice(payload)?;
+    out.appendSlice("\r\n")?;
+    return out.toOwnedSlice();
 }
 
 pub fn encodeSub(alloc: std.mem.Allocator, subject: string, queue_group: string?, sid: u64): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "SUB ")?;
-    out.appendSlice(alloc, subject)?;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("SUB ")?;
+    out.appendSlice(subject)?;
     if (q := queue_group) {
-        out.append(alloc, ' ')?;
-        out.appendSlice(alloc, q)?;
+        out.appendByte(' ')?;
+        out.appendSlice(q)?;
     }
     let sbuf: [32]u8 = [0; 32];
     const ss = std.fmt.bufPrint(&sbuf, " {d}\r\n", .{sid}) catch return NatsErr.OutOfMemory;
-    out.appendSlice(alloc, ss)?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice(ss)?;
+    return out.toOwnedSlice();
 }
 
 pub fn encodeUnsub(alloc: std.mem.Allocator, sid: u64, max_msgs: u64?): ![]u8 {
@@ -143,7 +141,7 @@ pub fn encodeUnsub(alloc: std.mem.Allocator, sid: u64, max_msgs: u64?): ![]u8 {
         std.fmt.bufPrint(&buf, "UNSUB {d} {d}\r\n", .{ sid, m }) catch return NatsErr.OutOfMemory
     else
         std.fmt.bufPrint(&buf, "UNSUB {d}\r\n", .{sid}) catch return NatsErr.OutOfMemory;
-    return alloc.dupe(u8, s);
+    return unsafe { alloc.dupe(u8, s) };
 }
 
 pub const PING_OP: string = "PING\r\n";
@@ -268,10 +266,10 @@ pub struct ServerAddr {
             const auth = rest[0..at];
             rest = rest[(at + 1)..];
             if (col := std.mem.indexOfScalar(u8, auth, ':')) {
-                user = alloc.dupe(u8, auth[0..col])?;
-                pass = alloc.dupe(u8, auth[(col + 1)..])?;
+                user = unsafe { alloc.dupe(u8, auth[0..col]) }?;
+                pass = unsafe { alloc.dupe(u8, auth[(col + 1)..]) }?;
             } else {
-                user = alloc.dupe(u8, auth)?;
+                user = unsafe { alloc.dupe(u8, auth) }?;
             }
         }
         let host: string = rest;
@@ -282,8 +280,8 @@ pub struct ServerAddr {
         }
         if (host.len == 0) { return NatsErr.InvalidServerAddr; }
         return ServerAddr{
-            scheme: alloc.dupe(u8, scheme)?,
-            host: alloc.dupe(u8, host)?,
+            scheme: unsafe { alloc.dupe(u8, scheme) }?,
+            host: unsafe { alloc.dupe(u8, host) }?,
             port: port,
             username: user,
             password: pass,
@@ -291,10 +289,10 @@ pub struct ServerAddr {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.scheme);
-        alloc.free(_.host);
-        if (u := _.username) { alloc.free(u); }
-        if (p := _.password) { alloc.free(p); }
+        unsafe { alloc.free(_.scheme); }
+        unsafe { alloc.free(_.host); }
+        if (u := _.username) { unsafe { alloc.free(u); } }
+        if (p := _.password) { unsafe { alloc.free(p); } }
     }
 
     pub fn isTls(): bool {

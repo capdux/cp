@@ -168,12 +168,12 @@ pub struct ParsedOpts {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (i of 0.._.entries.items.len) {
-            allocator.free(_.entries.items[i].key);
+            unsafe { allocator.free(_.entries.items[i].key); }
             _.entries.items[i].value.deinit(allocator);
         }
         _.entries.deinit(allocator);
         for (i of 0.._.order.items.len) {
-            allocator.free(_.order.items[i].key);
+            unsafe { allocator.free(_.order.items[i].key); }
             _.order.items[i].value.deinit(allocator);
         }
         _.order.deinit(allocator);
@@ -280,7 +280,7 @@ pub struct BashCompletionArgs {
 
 /// Transform option name to key by replacing '-' with '_'.
 pub fn optionKeyFromName(allocator: std.mem.Allocator, name: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, name.len);
+    let out = try unsafe { allocator.alloc(u8, name.len) };
     for (i of 0..name.len) {
         out[i] = if (name[i] == '-') '_' else name[i];
     }

@@ -95,9 +95,9 @@ pub fn binarySearchU16(arr: []const u16, target: u16): i64 {
 
 /// Generate a range of u32 values [start, end).
 pub fn rangeU32(allocator: std.mem.Allocator, start: u32, end: u32): ![]u32 {
-    if (end <= start) return try allocator.alloc(u32, 0);
+    if (end <= start) return try unsafe { allocator.alloc(u32, 0) };
     const count = @as(usize, end - start);
-    let out = try allocator.alloc(u32, count);
+    let out = try unsafe { allocator.alloc(u32, count) };
     let i: usize = 0;
     while (i < count) {
         out[i] = start + @as(u32, @intCast(i));
@@ -125,7 +125,7 @@ pub fn decodeBase64(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     while (len > 0 and (input[len - 1] == '\n' or input[len - 1] == '\r' or input[len - 1] == ' ')) {
         len -= 1;
     }
-    if (len == 0) return try allocator.alloc(u8, 0);
+    if (len == 0) return try unsafe { allocator.alloc(u8, 0) };
 
     let bufferLength = (len * 3) / 4;
     if (len >= 1 and input[len - 1] == '=') {
@@ -135,7 +135,7 @@ pub fn decodeBase64(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         }
     }
 
-    let bytes = try allocator.alloc(u8, bufferLength);
+    let bytes = try unsafe { allocator.alloc(u8, bufferLength) };
     let p: usize = 0;
     let i: usize = 0;
     while (i + 3 < len) {
@@ -164,9 +164,9 @@ pub fn decodeBase64(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Encode bytes into a Base64 string.
 pub fn encodeBase64(allocator: std.mem.Allocator, data: []const u8): ![]u8 {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    if (data.len == 0) return try allocator.alloc(u8, 0);
+    if (data.len == 0) return try unsafe { allocator.alloc(u8, 0) };
     const outLen = ((data.len + 2) / 3) * 4;
-    let out = try allocator.alloc(u8, outLen);
+    let out = try unsafe { allocator.alloc(u8, outLen) };
     let i: usize = 0;
     let o: usize = 0;
     while (i < data.len) {
@@ -585,11 +585,11 @@ pub struct UnicodeTrie {
         } else {
             return error.DecompressionFailed;
         }
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
 
         const count = @as(usize, uncompressedLen) / 4;
         if (raw.len < count * 4) return error.InvalidTrie;
-        let data = try allocator.alloc(u32, count);
+        let data = try unsafe { allocator.alloc(u32, count) };
         let i: usize = 0;
         while (i < count) {
             const off = i * 4;
@@ -610,12 +610,12 @@ pub struct UnicodeTrie {
 
     pub static fn fromBase64(allocator: std.mem.Allocator, b64: []const u8): !UnicodeTrie {
         const bytes = try decodeBase64(allocator, b64);
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return try UnicodeTrie.fromCompressed(allocator, bytes);
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.data);
+        unsafe { _.allocator.free(_.data); }
     }
 
     pub fn get(codePoint: u32): u32 {

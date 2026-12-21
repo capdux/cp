@@ -3,6 +3,8 @@
 // field path extraction, pathTemplate sub-segment matching, multi-parameter precedence, and header encoding.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim } from "cap:ascii";
 import { KeyValueParam, buildRoutingHeader, percentEncode } from "./routing_header.cp";
 
@@ -20,7 +22,7 @@ pub struct RoutingExtractionResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.params.deinit(alloc);
-        if (_.encodedHeader.len > 0) alloc.free(_.encodedHeader);
+        if (_.encodedHeader.len > 0) unsafe { alloc.free(_.encodedHeader); }
     }
 }
 
@@ -177,19 +179,18 @@ pub fn parseQueryString(alloc: std.mem.Allocator, qsIn: string): std.ArrayListUn
 
 /// Encode `KeyValueParam` slice into an HTTP query string (`a=1&b=2`).
 pub fn encodeQueryString(alloc: std.mem.Allocator, params: []const KeyValueParam): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < params.len) {
-        if (i > 0) try out.append(alloc, '&');
+        if (i > 0) try out.appendByte('&');
         const ek = try percentEncode(alloc, params[i].key);
-        defer alloc.free(ek);
+        defer { unsafe { alloc.free(ek); } }
         const ev = try percentEncode(alloc, params[i].value);
-        defer alloc.free(ev);
-        try out.appendSlice(alloc, ek);
-        try out.append(alloc, '=');
-        try out.appendSlice(alloc, ev);
+        defer { unsafe { alloc.free(ev); } }
+        try out.appendSlice(ek);
+        try out.appendByte('=');
+        try out.appendSlice(ev);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

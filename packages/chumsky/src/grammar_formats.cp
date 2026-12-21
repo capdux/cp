@@ -2,6 +2,8 @@
 // Provides S-Expression, RFC 4180 CSV, INI/Config, and SemVer combinator parsers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, isDigit, isAlnum } from "cap:ascii";
 import { SimpleSpan } from "./span.cp";
 import { ParseValue } from "./extra.cp";
@@ -54,7 +56,7 @@ pub struct CsvRow {
     fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.fields.items.len) : (i += 1) {
-            alloc.free(_.fields.items[i]);
+            unsafe { alloc.free(_.fields.items[i]); }
         }
         _.fields.deinit(alloc);
     }
@@ -103,22 +105,21 @@ pub fn parseCsv(alloc: std.mem.Allocator, source: string, delim: u8): CsvTable! 
         errdefer row.deinit(alloc);
 
         while (true) {
-            let field: std.ArrayListUnmanaged(u8) = .empty;
-            errdefer field.deinit(alloc);
+            let field = OwnedBytes.init(alloc);
 
             if (pos < source.len && source[pos] == '"') {
                 pos += 1;
                 while (pos < source.len) {
                     if (source[pos] == '"') {
                         if (pos + 1 < source.len && source[pos + 1] == '"') {
-                            try field.append(alloc, '"');
+                            try field.appendByte('"');
                             pos += 2;
                             continue;
                         }
                         pos += 1;
                         break;
                     }
-                    try field.append(alloc, source[pos]);
+                    try field.appendByte(source[pos]);
                     pos += 1;
                 }
             } else {

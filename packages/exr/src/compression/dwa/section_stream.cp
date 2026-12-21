@@ -101,7 +101,7 @@ pub struct WireChannelRule {
     pub csc_index: i8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
         _.name = &[];
     }
 }
@@ -157,7 +157,7 @@ pub fn readRuleTable(
             else => return ExrError.InvalidDwaData,
         };
 
-        const name_copy = allocator.alloc(u8, suffix.len) catch return ExrError.OutOfMemory;
+        const name_copy = unsafe { allocator.alloc(u8, suffix.len) } catch return ExrError.OutOfMemory;
         @memcpy(name_copy, suffix);
 
         out.append(allocator, WireChannelRule {
@@ -165,7 +165,7 @@ pub fn readRuleTable(
             scheme: scheme,
             csc_index: csc_i8,
         }) catch {
-            allocator.free(name_copy);
+            unsafe { allocator.free(name_copy); }
             return ExrError.OutOfMemory;
         };
     }

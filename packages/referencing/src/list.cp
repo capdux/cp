@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Iterator over URI strings stored in a `List` (head/innermost to tail/outermost).
 pub struct ListIter {
     items: []const []const u8 = [],
@@ -65,10 +67,10 @@ pub struct List {
 
     pub fn deinit(*_) {
         for (s of _.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         if (_.items.len > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
             _.items = [];
         }
     }
@@ -98,18 +100,18 @@ pub struct List {
     /// Returns a new `List` with `value` prepended at the front.
     pub fn pushFront(value: []const u8): List! {
         const new_len = _.items.len + 1;
-        let new_items = try _.allocator.alloc([]const u8, new_len);
+        let new_items = try unsafe { _.allocator.alloc([]const u8, new_len) };
         let copied: usize = 0;
         errdefer {
             for (j of 0..copied) {
-                _.allocator.free(new_items[j]);
+                unsafe { _.allocator.free(new_items[j]); }
             }
-            _.allocator.free(new_items);
+            unsafe { _.allocator.free(new_items); }
         }
-        new_items[0] = try _.allocator.dupe(u8, value);
+        new_items[0] = try unsafe { _.allocator.dupe(u8, value) };
         copied = 1;
         for (i of 0.._.items.len) {
-            new_items[i + 1] = try _.allocator.dupe(u8, _.items[i]);
+            new_items[i + 1] = try unsafe { _.allocator.dupe(u8, _.items[i]) };
             copied = i + 2;
         }
         return List{
@@ -123,16 +125,16 @@ pub struct List {
         if (_.items.len == 0) {
             return List.init(_.allocator);
         }
-        let new_items = try _.allocator.alloc([]const u8, _.items.len);
+        let new_items = try unsafe { _.allocator.alloc([]const u8, _.items.len) };
         let copied: usize = 0;
         errdefer {
             for (j of 0..copied) {
-                _.allocator.free(new_items[j]);
+                unsafe { _.allocator.free(new_items[j]); }
             }
-            _.allocator.free(new_items);
+            unsafe { _.allocator.free(new_items); }
         }
         for (i of 0.._.items.len) {
-            new_items[i] = try _.allocator.dupe(u8, _.items[i]);
+            new_items[i] = try unsafe { _.allocator.dupe(u8, _.items[i]) };
             copied = i + 1;
         }
         return List{
@@ -183,16 +185,15 @@ pub struct List {
 
     /// Format the scope list as `"[uri1, uri2, ...]"`, matching upstream `Resolver` debug output.
     pub fn formatAlloc(allocator: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.append(allocator, '[');
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendByte('[');
         for (i of 0.._.items.len) {
             if (i > 0) {
-                try buf.appendSlice(allocator, ", ");
+                try buf.appendSlice(", ");
             }
-            try buf.appendSlice(allocator, _.items[i]);
+            try buf.appendSlice(_.items[i]);
         }
-        try buf.append(allocator, ']');
-        return buf.toOwnedSlice(allocator);
+        try buf.appendByte(']');
+        return buf.toOwnedSlice();
     }
 }

@@ -34,6 +34,8 @@ import {
 import { CleanCssContext } from "./options.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ---------------------------------------------------------------------------
 // Tokenizer rule classification tables
 // ---------------------------------------------------------------------------
@@ -220,9 +222,9 @@ fn tokenizeBlock(
             // Stray closing brace at top-level: warn and skip
             let m = cursor.meta();
             let pos_str = m.formatPosition(allocator)?;
-            defer allocator.free(pos_str);
+            defer { unsafe { allocator.free(pos_str); } }
             let warn_msg = std.fmt.allocPrint(allocator, "Unexpected '}}' at {s}.", .{pos_str})?;
-            defer allocator.free(warn_msg);
+            defer { unsafe { allocator.free(warn_msg); } }
             context.addWarning(allocator, warn_msg)?;
             * = cursor.advance();
             continue;
@@ -238,12 +240,12 @@ fn tokenizeBlock(
         if (ch == MARKER_FORWARD_SLASH && cursor.peekAt(1) == MARKER_ASTERISK) {
             let start_meta = cursor.meta();
             let comment_str = readComment(allocator, cursor, context)?;
-            defer allocator.free(comment_str);
+            defer { unsafe { allocator.free(comment_str); } }
 
             if (strEq(trim(comment_str), IGNORE_START_COMMENT)) {
                 // Consume raw content until /* clean-css ignore:end */
                 let raw_str = readRawUntilIgnoreEnd(allocator, cursor)?;
-                defer allocator.free(raw_str);
+                defer { unsafe { allocator.free(raw_str); } }
                 let raw_tok = CssToken.initOwnedLeaf(allocator, TokenKind.Raw, raw_str, start_meta)?;
                 tokens.append(allocator, raw_tok)?;
             } else {
@@ -257,7 +259,7 @@ fn tokenizeBlock(
         // Read selector / at-rule header up to '{', ';', or '}'
         let header_meta = cursor.meta();
         let header_res = readHeader(allocator, cursor, context)?;
-        defer allocator.free(header_res.text);
+        defer { unsafe { allocator.free(header_res.text); } }
 
         // Emit any comments captured inside the header if header is empty
         let trimmed_header = trim(header_res.text);
@@ -314,9 +316,9 @@ fn tokenizeBlock(
                 tokens.append(allocator, at_tok)?;
             } else {
                 let pos_str = header_meta.formatPosition(allocator)?;
-                defer allocator.free(pos_str);
+                defer { unsafe { allocator.free(pos_str); } }
                 let warn_msg = std.fmt.allocPrint(allocator, "Broken rule '{s}' at {s}.", .{ trimmed_header, pos_str })?;
-                defer allocator.free(warn_msg);
+                defer { unsafe { allocator.free(warn_msg); } }
                 context.addWarning(allocator, warn_msg)?;
             }
         }
@@ -334,19 +336,18 @@ fn readComment(
     context: *CleanCssContext,
 ): string! {
     let start_meta = cursor.meta();
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     // Consume "/*"
-    buf.append(allocator, cursor.advance())?;
-    buf.append(allocator, cursor.advance())?;
+    buf.appendByte(cursor.advance())?;
+    buf.appendByte(cursor.advance())?;
 
     let closed = false;
     while (!cursor.eof()) {
         let ch = cursor.advance();
-        buf.append(allocator, ch)?;
+        buf.appendByte(ch)?;
         if (ch == MARKER_ASTERISK && cursor.peek() == MARKER_FORWARD_SLASH) {
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             closed = true;
             break;
         }
@@ -354,13 +355,13 @@ fn readComment(
 
     if (!closed) {
         let pos_str = start_meta.formatPosition(allocator)?;
-        defer allocator.free(pos_str);
+        defer { unsafe { allocator.free(pos_str); } }
         let warn_msg = std.fmt.allocPrint(allocator, "Unclosed comment at {s}.", .{pos_str})?;
-        defer allocator.free(warn_msg);
+        defer { unsafe { allocator.free(warn_msg); } }
         context.addWarning(allocator, warn_msg)?;
     }
 
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -370,8 +371,7 @@ fn readRawUntilIgnoreEnd(
     allocator: std.mem.Allocator,
     cursor: *TokenizerCursor,
 ): string! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     while (!cursor.eof()) {
         if (cursor.peek() == MARKER_FORWARD_SLASH && cursor.peekAt(1) == MARKER_ASTERISK) {
@@ -385,10 +385,10 @@ fn readRawUntilIgnoreEnd(
                 break;
             }
         }
-        buf.append(allocator, cursor.advance())?;
+        buf.appendByte(cursor.advance())?;
     }
 
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -404,8 +404,7 @@ fn readHeader(
     cursor: *TokenizerCursor,
     context: *CleanCssContext,
 ): HeaderResult! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let in_single = false;
     let in_double = false;
@@ -418,25 +417,25 @@ fn readHeader(
         let ch = cursor.peek();
 
         if (escaped) {
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             escaped = false;
             continue;
         }
 
         if (ch == MARKER_BACK_SLASH) {
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             escaped = true;
             continue;
         }
 
         if (in_single) {
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             if (ch == MARKER_SINGLE_QUOTE) in_single = false;
             continue;
         }
 
         if (in_double) {
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             if (ch == MARKER_DOUBLE_QUOTE) in_double = false;
             continue;
         }
@@ -444,47 +443,47 @@ fn readHeader(
         // Inline comment inside selector/at-rule header
         if (ch == MARKER_FORWARD_SLASH && cursor.peekAt(1) == MARKER_ASTERISK) {
             let c = readComment(allocator, cursor, context)?;
-            allocator.free(c);
+            unsafe { allocator.free(c); }
             // Insert space if needed to prevent token merging
             if (buf.items.len > 0 && !isWhitespaceByte(buf.items[buf.items.len - 1])) {
-                buf.append(allocator, ' ')?;
+                buf.appendByte(' ')?;
             }
             continue;
         }
 
         if (ch == MARKER_SINGLE_QUOTE) {
             in_single = true;
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_DOUBLE_QUOTE) {
             in_double = true;
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_OPEN_ROUND) {
             round_depth += 1;
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_CLOSE_ROUND) {
             if (round_depth > 0) round_depth -= 1;
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_OPEN_SQUARE) {
             square_depth += 1;
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_CLOSE_SQUARE) {
             if (square_depth > 0) square_depth -= 1;
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             continue;
         }
 
@@ -499,10 +498,10 @@ fn readHeader(
             }
         }
 
-        buf.append(allocator, cursor.advance())?;
+        buf.appendByte(cursor.advance())?;
     }
 
-    let text = buf.toOwnedSlice(allocator)?;
+    let text = buf.toOwnedSlice()?;
     return HeaderResult{ text: text, terminator: terminator };
 }
 
@@ -626,10 +625,10 @@ fn tokenizeDeclarations(
         if (ch == MARKER_FORWARD_SLASH && cursor.peekAt(1) == MARKER_ASTERISK) {
             let cmeta = cursor.meta();
             let cstr = readComment(allocator, cursor, context)?;
-            defer allocator.free(cstr);
+            defer { unsafe { allocator.free(cstr); } }
             if (strEq(trim(cstr), IGNORE_START_COMMENT)) {
                 let raw_str = readRawUntilIgnoreEnd(allocator, cursor)?;
-                defer allocator.free(raw_str);
+                defer { unsafe { allocator.free(raw_str); } }
                 let raw_tok = CssToken.initOwnedLeaf(allocator, TokenKind.Raw, raw_str, cmeta)?;
                 props.append(allocator, raw_tok)?;
             } else if (cstr.len >= 3 && cstr[2] == MARKER_EXCLAMATION) {
@@ -644,7 +643,7 @@ fn tokenizeDeclarations(
         if (ch == MARKER_AT) {
             let at_meta = cursor.meta();
             let h = readHeader(allocator, cursor, context)?;
-            defer allocator.free(h.text);
+            defer { unsafe { allocator.free(h.text); } }
             let th = trim(h.text);
             if (h.terminator == MARKER_OPEN_CURLY && th.len > 0) {
                 let ab = CssToken.initContainer(TokenKind.AtRuleBlock, at_meta);
@@ -663,7 +662,7 @@ fn tokenizeDeclarations(
         // Read property name up to ':', ';', or '}'
         let prop_meta = cursor.meta();
         let name_res = readPropertyName(allocator, cursor, context)?;
-        defer allocator.free(name_res.text);
+        defer { unsafe { allocator.free(name_res.text); } }
 
         let prop_name = trim(name_res.text);
         if (name_res.terminator != MARKER_COLON) {
@@ -672,9 +671,9 @@ fn tokenizeDeclarations(
             }
             if (prop_name.len > 0) {
                 let pos_str = prop_meta.formatPosition(allocator)?;
-                defer allocator.free(pos_str);
+                defer { unsafe { allocator.free(pos_str); } }
                 let warn_msg = std.fmt.allocPrint(allocator, "Invalid property '{s}' at {s}. Ignoring.", .{ prop_name, pos_str })?;
-                defer allocator.free(warn_msg);
+                defer { unsafe { allocator.free(warn_msg); } }
                 context.addWarning(allocator, warn_msg)?;
             }
             continue;
@@ -729,8 +728,7 @@ fn readPropertyName(
     cursor: *TokenizerCursor,
     context: *CleanCssContext,
 ): HeaderResult! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let escaped = false;
     let terminator: u8 = 0;
@@ -738,28 +736,28 @@ fn readPropertyName(
     while (!cursor.eof()) {
         let ch = cursor.peek();
         if (escaped) {
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             escaped = false;
             continue;
         }
         if (ch == MARKER_BACK_SLASH) {
-            buf.append(allocator, cursor.advance())?;
+            buf.appendByte(cursor.advance())?;
             escaped = true;
             continue;
         }
         if (ch == MARKER_FORWARD_SLASH && cursor.peekAt(1) == MARKER_ASTERISK) {
             let c = readComment(allocator, cursor, context)?;
-            allocator.free(c);
+            unsafe { allocator.free(c); }
             continue;
         }
         if (ch == MARKER_COLON || ch == MARKER_SEMICOLON || ch == MARKER_CLOSE_CURLY) {
             terminator = cursor.advance();
             break;
         }
-        buf.append(allocator, cursor.advance())?;
+        buf.appendByte(cursor.advance())?;
     }
 
-    let text = buf.toOwnedSlice(allocator)?;
+    let text = buf.toOwnedSlice()?;
     return HeaderResult{ text: text, terminator: terminator };
 }
 
@@ -835,8 +833,7 @@ fn readPropertyValues(
     is_custom_prop: bool,
     prop_tok: *CssToken,
 ): bool! {
-    let cur = std.ArrayList(u8).empty;
-    defer cur.deinit(allocator);
+    let cur = OwnedBytes.init(allocator);
 
     let in_single = false;
     let in_double = false;
@@ -850,25 +847,25 @@ fn readPropertyValues(
         let ch = cursor.peek();
 
         if (escaped) {
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             escaped = false;
             continue;
         }
 
         if (ch == MARKER_BACK_SLASH) {
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             escaped = true;
             continue;
         }
 
         if (in_single) {
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             if (ch == MARKER_SINGLE_QUOTE) in_single = false;
             continue;
         }
 
         if (in_double) {
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             if (ch == MARKER_DOUBLE_QUOTE) in_double = false;
             continue;
         }
@@ -876,7 +873,7 @@ fn readPropertyValues(
         // Comment inside value
         if (ch == MARKER_FORWARD_SLASH && cursor.peekAt(1) == MARKER_ASTERISK) {
             let c = readComment(allocator, cursor, context)?;
-            allocator.free(c);
+            unsafe { allocator.free(c); }
             if (!is_custom_prop && round_depth == 0 && square_depth == 0 && cur.items.len > 0) {
                 flushPropertyValueToken(allocator, cur.items, val_meta, prop_tok)?;
                 cur.clearRetainingCapacity();
@@ -887,40 +884,40 @@ fn readPropertyValues(
         if (ch == MARKER_SINGLE_QUOTE) {
             if (cur.items.len == 0) val_meta = cursor.meta();
             in_single = true;
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_DOUBLE_QUOTE) {
             if (cur.items.len == 0) val_meta = cursor.meta();
             in_double = true;
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_OPEN_ROUND) {
             if (cur.items.len == 0) val_meta = cursor.meta();
             round_depth += 1;
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_CLOSE_ROUND) {
             if (round_depth > 0) round_depth -= 1;
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_OPEN_SQUARE) {
             if (cur.items.len == 0) val_meta = cursor.meta();
             square_depth += 1;
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             continue;
         }
 
         if (ch == MARKER_CLOSE_SQUARE) {
             if (square_depth > 0) square_depth -= 1;
-            cur.append(allocator, cursor.advance())?;
+            cur.appendByte(cursor.advance())?;
             continue;
         }
 
@@ -938,7 +935,7 @@ fn readPropertyValues(
             // Custom properties preserve raw value string (trimmed) as a single token
             if (is_custom_prop) {
                 if (cur.items.len == 0) val_meta = cursor.meta();
-                cur.append(allocator, cursor.advance())?;
+                cur.appendByte(cursor.advance())?;
                 continue;
             }
 
@@ -968,7 +965,7 @@ fn readPropertyValues(
         }
 
         if (cur.items.len == 0) val_meta = cursor.meta();
-        cur.append(allocator, cursor.advance())?;
+        cur.appendByte(cursor.advance())?;
     }
 
     if (cur.items.len > 0) {

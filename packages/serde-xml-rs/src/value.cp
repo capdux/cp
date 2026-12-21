@@ -7,9 +7,9 @@ pub struct XmlAttrPair {
     value: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, k: []const u8, v: []const u8): !XmlAttrPair {
-        const dk = try alloc.dupe(u8, k);
-        errdefer alloc.free(dk);
-        const dv = try alloc.dupe(u8, v);
+        const dk = try unsafe { alloc.dupe(u8, k) };
+        errdefer { unsafe { alloc.free(dk); } }
+        const dv = try unsafe { alloc.dupe(u8, v) };
         return XmlAttrPair { name: dk, value: dv };
     }
 
@@ -18,8 +18,8 @@ pub struct XmlAttrPair {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -29,19 +29,19 @@ pub struct XmlField {
     value: XmlValue,
 
     pub static fn init(alloc: std.mem.Allocator, k: []const u8, val: XmlValue): !XmlField {
-        const dk = try alloc.dupe(u8, k);
+        const dk = try unsafe { alloc.dupe(u8, k) };
         return XmlField { key: dk, value: val };
     }
 
     pub fn clone(alloc: std.mem.Allocator): !XmlField {
-        const dk = try alloc.dupe(u8, _.key);
-        errdefer alloc.free(dk);
+        const dk = try unsafe { alloc.dupe(u8, _.key) };
+        errdefer { unsafe { alloc.free(dk); } }
         const dv = try _.value.clone(alloc);
         return XmlField { key: dk, value: dv };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
+        unsafe { alloc.free(_.key); }
         _.value.deinit(alloc);
     }
 }
@@ -54,7 +54,7 @@ pub struct XmlElementValue {
     text: ([]u8)? = null,
 
     pub static fn init(alloc: std.mem.Allocator, tag_name: []const u8): !XmlElementValue {
-        const dn = try alloc.dupe(u8, tag_name);
+        const dn = try unsafe { alloc.dupe(u8, tag_name) };
         return XmlElementValue {
             name: dn,
             attributes: .empty,
@@ -73,9 +73,9 @@ pub struct XmlElementValue {
     }
 
     pub fn setText(*_, alloc: std.mem.Allocator, content: []const u8): !void {
-        const dup = try alloc.dupe(u8, content);
+        const dup = try unsafe { alloc.dupe(u8, content) };
         if (old := _.text) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
         }
         _.text = dup;
     }
@@ -123,13 +123,13 @@ pub struct XmlElementValue {
             try out.fields.append(alloc, try f.clone(alloc));
         }
         if (t := _.text) {
-            out.text = try alloc.dupe(u8, t);
+            out.text = try unsafe { alloc.dupe(u8, t) };
         }
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         for (i of 0.._.attributes.items.len) {
             _.attributes.items[i].deinit(alloc);
         }
@@ -139,7 +139,7 @@ pub struct XmlElementValue {
         }
         _.fields.deinit(alloc);
         if (t := _.text) {
-            alloc.free(t);
+            unsafe { alloc.free(t); }
             _.text = null;
         }
     }
@@ -173,7 +173,7 @@ pub const XmlValue = union(enum) {
     }
 
     pub static fn strVal(alloc: std.mem.Allocator, s: []const u8): !XmlValue {
-        return XmlValue { .Str = try alloc.dupe(u8, s) };
+        return XmlValue { .Str = try unsafe { alloc.dupe(u8, s) } };
     }
 
     pub static fn emptySeq(): XmlValue {
@@ -298,7 +298,7 @@ pub const XmlValue = union(enum) {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .Null, .Bool, .Int, .Float => {},
-            .Str => |s| alloc.free(s),
+            .Str => |s| unsafe { alloc.free(s) },
             .Seq => |*list| {
                 for (i of 0..list.items.len) {
                     list.items[i].deinit(alloc);

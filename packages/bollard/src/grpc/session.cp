@@ -31,13 +31,13 @@ pub struct BuildRef {
     pub value: []u8,
 
     pub static fn fromStr(alloc: std.mem.Allocator, s: []const u8): !BuildRef {
-        return BuildRef { value: try alloc.dupe(u8, s) };
+        return BuildRef { value: try unsafe { alloc.dupe(u8, s) } };
     }
 
     /// Generate a deterministic or pseudo-random 25-char BuildKit ref ID from a seed.
     pub static fn fromSeed(alloc: std.mem.Allocator, seed: u64): !BuildRef {
         const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
-        let out = try alloc.alloc(u8, 25);
+        let out = try unsafe { alloc.alloc(u8, 25) };
         let state = seed ^ 0x9E3779B97F4A7C15;
         let i: usize = 0;
         while (i < 25) {
@@ -54,7 +54,7 @@ pub struct BuildRef {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
             _.value = [];
         }
     }
@@ -66,7 +66,7 @@ pub struct RegistryAuthEntry {
     pub creds: DockerCredentials,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.host.len > 0) alloc.free(_.host);
+        if (_.host.len > 0) unsafe { alloc.free(_.host); }
         _.host = [];
     }
 }
@@ -126,7 +126,7 @@ pub struct AuthProvider {
             i += 1;
         }
         try _.entries.append(alloc, RegistryAuthEntry {
-            host: try alloc.dupe(u8, norm),
+            host: try unsafe { alloc.dupe(u8, norm) },
             creds: creds,
         });
     }
@@ -172,7 +172,7 @@ pub struct SecretEntry {
     pub source: SecretSource,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
         _.id = [];
     }
 }
@@ -185,7 +185,7 @@ pub struct SecretResolveResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.data = [];
         }
     }
@@ -220,7 +220,7 @@ pub struct SecretsProvider {
             i += 1;
         }
         try _.entries.append(alloc, SecretEntry {
-            id: try alloc.dupe(u8, id),
+            id: try unsafe { alloc.dupe(u8, id) },
             source: source,
         });
     }
@@ -234,7 +234,7 @@ pub struct SecretsProvider {
                 if (src.kind == SecretSourceKind.Bytes) {
                     return SecretResolveResult {
                         ok: true,
-                        data: try alloc.dupe(u8, src.data),
+                        data: try unsafe { alloc.dupe(u8, src.data) },
                         err: GrpcError.ok(),
                     };
                 }
@@ -299,9 +299,9 @@ pub struct BuildkitSession {
         shared_key: []const u8,
     ): !BuildkitSession {
         return BuildkitSession {
-            session_id: try alloc.dupe(u8, session_id),
-            session_name: try alloc.dupe(u8, session_name),
-            shared_key: try alloc.dupe(u8, shared_key),
+            session_id: try unsafe { alloc.dupe(u8, session_id) },
+            session_name: try unsafe { alloc.dupe(u8, session_name) },
+            shared_key: try unsafe { alloc.dupe(u8, shared_key) },
             auth: AuthProvider.init(),
             secrets: SecretsProvider.init(),
             ssh: SshForwardServer.init(false),
@@ -312,9 +312,9 @@ pub struct BuildkitSession {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.session_id.len > 0) alloc.free(_.session_id);
-        if (_.session_name.len > 0) alloc.free(_.session_name);
-        if (_.shared_key.len > 0) alloc.free(_.shared_key);
+        if (_.session_id.len > 0) unsafe { alloc.free(_.session_id); }
+        if (_.session_name.len > 0) unsafe { alloc.free(_.session_name); }
+        if (_.shared_key.len > 0) unsafe { alloc.free(_.shared_key); }
         _.auth.deinit(alloc);
         _.secrets.deinit(alloc);
         _.ssh.deinit(alloc);
@@ -358,7 +358,7 @@ pub struct BuildkitSession {
 pub fn computeSharedKeyHexAlloc(alloc: std.mem.Allocator, seed_material: []const u8): ![]u8 {
     let digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(seed_material, &digest, .{});
-    const out = try alloc.alloc(u8, Hex.encodedLen(32));
+    const out = try unsafe { alloc.alloc(u8, Hex.encodedLen(32)) };
     const n = Hex.encodeLower(digest[0..32], out);
     return out[0..n];
 }

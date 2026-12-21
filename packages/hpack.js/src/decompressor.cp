@@ -38,8 +38,8 @@ pub struct Decompressor {
 
     pub fn clearHeaders(*_) {
         for (i of 0.._.headers.items.len) {
-            _.allocator.free(_.headers.items[i].name);
-            _.allocator.free(_.headers.items[i].value);
+            unsafe { _.allocator.free(_.headers.items[i].name); }
+            unsafe { _.allocator.free(_.headers.items[i].value); }
         }
         _.headers.clearRetainingCapacity();
     }
@@ -92,10 +92,10 @@ pub struct Decompressor {
         const index = try _.decoder.decodeInt();
         const entry = try _.table.lookup(index);
 
-        const name_copy = _.allocator.dupe(u8, entry.name) catch return HpackError.OutOfMemory;
-        errdefer _.allocator.free(name_copy);
-        const value_copy = _.allocator.dupe(u8, entry.value) catch return HpackError.OutOfMemory;
-        errdefer _.allocator.free(value_copy);
+        const name_copy = unsafe { _.allocator.dupe(u8, entry.name) } catch return HpackError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(name_copy); } }
+        const value_copy = unsafe { _.allocator.dupe(u8, entry.value) } catch return HpackError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(value_copy); } }
 
         _.headers.append(_.allocator, DecodedHeader{
             name: name_copy,
@@ -114,13 +114,13 @@ pub struct Decompressor {
             name_size = name.len;
         } else {
             const entry = try _.table.lookup(index);
-            name = _.allocator.dupe(u8, entry.name) catch return HpackError.OutOfMemory;
+            name = unsafe { _.allocator.dupe(u8, entry.name) } catch return HpackError.OutOfMemory;
             name_size = entry.name_size;
         }
-        errdefer _.allocator.free(name);
+        errdefer { unsafe { _.allocator.free(name); } }
 
         const value = try _.decoder.decodeStr(_.allocator);
-        errdefer _.allocator.free(value);
+        errdefer { unsafe { _.allocator.free(value); } }
         const value_size = value.len;
 
         if (incremental) {

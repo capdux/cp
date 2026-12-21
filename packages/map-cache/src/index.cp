@@ -26,7 +26,7 @@ pub fn MapCache(comptime V: type): type {
         pub fn deinit(*_) {
             let it = _.data.keyIterator();
             while (key_ptr := it.next()) {
-                _.allocator.free(key_ptr.*);
+                unsafe { _.allocator.free(key_ptr.*); }
             }
             _.data.deinit();
         }
@@ -37,7 +37,7 @@ pub fn MapCache(comptime V: type): type {
             if (!isProtoKey(key)) {
                 const gop = try _.data.getOrPut(key);
                 if (!gop.found_existing) {
-                    gop.key_ptr.* = try _.allocator.dupe(u8, key);
+                    gop.key_ptr.* = try unsafe { _.allocator.dupe(u8, key) };
                 }
                 gop.value_ptr.* = value;
             }
@@ -67,7 +67,7 @@ pub fn MapCache(comptime V: type): type {
                 return false;
             }
             if (kv := _.data.fetchRemove(key)) {
-                _.allocator.free(kv.key);
+                unsafe { _.allocator.free(kv.key); }
                 return true;
             }
             return false;
@@ -77,7 +77,7 @@ pub fn MapCache(comptime V: type): type {
         pub fn clear(*_) {
             let it = _.data.keyIterator();
             while (key_ptr := it.next()) {
-                _.allocator.free(key_ptr.*);
+                unsafe { _.allocator.free(key_ptr.*); }
             }
             _.data.clearRetainingCapacity();
         }

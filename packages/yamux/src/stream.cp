@@ -177,16 +177,16 @@ pub struct Stream {
     /// Delivers inbound payload bytes from a decoded `Data` frame into this stream's buffer.
     pub fn onRecvData(*_, alloc: std.mem.Allocator, payload: []u8): ConnectionError? {
         if (_.state == StreamState.RecvClosed || _.state == StreamState.Closed) {
-            alloc.free(payload);
+            unsafe { alloc.free(payload); }
             return ConnectionError { protocol_error: "received data on recv-closed stream" };
         }
         const len_u32 = @as(u32, @intCast(payload.len));
         if (!_.flow.consumeReceiveWindow(len_u32)) {
-            alloc.free(payload);
+            unsafe { alloc.free(payload); }
             return ConnectionError.invalid_window_update;
         }
         _.recv_buf.pushOwned(alloc, payload) catch {
-            alloc.free(payload);
+            unsafe { alloc.free(payload); }
             return ConnectionError.out_of_memory;
         };
         return null;

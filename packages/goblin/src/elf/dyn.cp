@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/dyn.cp — ELF32/ELF64 Dynamic Linking section (PT_DYNAMIC / SHT_DYNAMIC)
 
 import { GoblinError } from "../error.cp";
@@ -392,12 +393,11 @@ pub struct Dynamic {
                 const end = try checkedAdd(start, sz);
                 if (end > bytes.len) return GoblinError.BufferTooShort;
                 const ent = Dyn.size(ctx);
-                let dyns = std.ArrayListUnmanaged(Dyn).empty;
-                errdefer dyns.deinit(allocator);
+                let dyns = ManagedVec<Dyn>.init(allocator);
                 let off: usize = start + 0;
                 while (off + ent <= end) {
                     const d = try Dyn.parseOne(bytes, *off, ctx);
-                    dyns.append(allocator, d) catch return GoblinError.OutOfMemory;
+                    dyns.push(d) catch return GoblinError.OutOfMemory;
                     if (d.d_tag == DT_NULL) break;
                 }
                 const info = DynamicInfo.init(dyns.items, phdrs);
@@ -428,12 +428,11 @@ pub struct Dynamic {
                 const end = try checkedAdd(start, sz);
                 if (end > bytes.len) return GoblinError.BufferTooShort;
                 const ent = Dyn.size(ctx);
-                let dyns = std.ArrayListUnmanaged(Dyn).empty;
-                errdefer dyns.deinit(allocator);
+                let dyns = ManagedVec<Dyn>.init(allocator);
                 let off: usize = start + 0;
                 while (off + ent <= end) {
                     const d = try Dyn.parseOne(bytes, *off, ctx);
-                    dyns.append(allocator, d) catch return GoblinError.OutOfMemory;
+                    dyns.push(d) catch return GoblinError.OutOfMemory;
                     if (d.d_tag == DT_NULL) break;
                 }
                 const info = DynamicInfo.init(dyns.items, phdrs);

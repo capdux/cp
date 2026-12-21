@@ -54,7 +54,7 @@ pub struct CatharsisNode {
 }
 
 pub fn catharsisTransform(allocator: std.mem.Allocator, node: *const AstNode): !*CatharsisNode {
-    let res = try allocator.create(CatharsisNode);
+    let res = try unsafe { allocator.create(CatharsisNode) };
     res.* = CatharsisNode{ kind: .unknown_literal };
 
     switch (node.kind) {
@@ -72,7 +72,7 @@ pub fn catharsisTransform(allocator: std.mem.Allocator, node: *const AstNode): !
         },
         .name, .number_lit, .string_value, .property, .special_name_path, .symbol_type => {
             res.kind = .name_expression;
-            res.name = try allocator.dupe(u8, node.text);
+            res.name = try unsafe { allocator.dupe(u8, node.text) };
         },
         .nullable => {
             res.kind = .nullable_type;
@@ -104,13 +104,13 @@ pub fn catharsisTransform(allocator: std.mem.Allocator, node: *const AstNode): !
         },
         .parenthesis => {
             if (el := node.element) {
-                allocator.destroy(res);
+                unsafe { allocator.destroy(res); }
                 return try catharsisTransform(allocator, el);
             }
         },
         .union_type, .intersection_type => {
             res.kind = .type_union;
-            let elems = try allocator.alloc(*CatharsisNode, node.elements.len);
+            let elems = try unsafe { allocator.alloc(*CatharsisNode, node.elements.len) };
             for (i of 0..node.elements.len) {
                 elems[i] = try catharsisTransform(allocator, node.elements[i]);
             }
@@ -121,7 +121,7 @@ pub fn catharsisTransform(allocator: std.mem.Allocator, node: *const AstNode): !
             if (l := node.left) {
                 res.expression = try catharsisTransform(allocator, l);
             }
-            let apps = try allocator.alloc(*CatharsisNode, node.elements.len);
+            let apps = try unsafe { allocator.alloc(*CatharsisNode, node.elements.len) };
             for (i of 0..node.elements.len) {
                 apps[i] = try catharsisTransform(allocator, node.elements[i]);
             }
@@ -129,7 +129,7 @@ pub fn catharsisTransform(allocator: std.mem.Allocator, node: *const AstNode): !
         },
         .object_type => {
             res.kind = .record_type;
-            let flds = try allocator.alloc(*CatharsisNode, node.elements.len);
+            let flds = try unsafe { allocator.alloc(*CatharsisNode, node.elements.len) };
             for (i of 0..node.elements.len) {
                 flds[i] = try catharsisTransform(allocator, node.elements[i]);
             }
@@ -137,7 +137,7 @@ pub fn catharsisTransform(allocator: std.mem.Allocator, node: *const AstNode): !
         },
         .object_field, .key_value => {
             res.kind = .field_type;
-            res.name = try allocator.dupe(u8, node.text);
+            res.name = try unsafe { allocator.dupe(u8, node.text) };
             res.optional = node.meta.optional;
             if (r := node.right) {
                 res.expression = try catharsisTransform(allocator, r);
@@ -145,7 +145,7 @@ pub fn catharsisTransform(allocator: std.mem.Allocator, node: *const AstNode): !
         },
         .function_type, .call_signature, .constructor_signature, .method_signature => {
             res.kind = .function_type;
-            let ps = try allocator.alloc(*CatharsisNode, node.parameters.len);
+            let ps = try unsafe { allocator.alloc(*CatharsisNode, node.parameters.len) };
             for (i of 0..node.parameters.len) {
                 ps[i] = try catharsisTransform(allocator, node.parameters[i]);
             }
@@ -156,7 +156,7 @@ pub fn catharsisTransform(allocator: std.mem.Allocator, node: *const AstNode): !
         },
         else => {
             res.kind = .name_expression;
-            res.name = try allocator.dupe(u8, node.text);
+            res.name = try unsafe { allocator.dupe(u8, node.text) };
         },
     }
     return res;

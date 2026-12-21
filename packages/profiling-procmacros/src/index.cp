@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Active profiler backend selected by Cargo feature flags.
 pub enum ProfilerBackend {
     None,
@@ -79,13 +81,13 @@ pub fn expandFunction(
     body: []const u8,
 ): ![]u8 {
     const wrapped = try wrapBody(allocator, backend, body, fn_name);
-    defer allocator.free(wrapped);
+    defer { unsafe { allocator.free(wrapped); } }
     return std.fmt.allocPrint(allocator, "{s} {s}", .{ signature, wrapped });
 }
 
 /// Expand `#[profiling::skip]`: identity pass-through leaving the item unmodified.
 pub fn expandSkip(allocator: std.mem.Allocator, item_src: []const u8): ![]u8 {
-    return allocator.dupe(u8, item_src);
+    return unsafe { allocator.dupe(u8, item_src) };
 }
 
 /// Expand `#[profiling::all_functions]` across all methods of `impl <struct_name>`, honoring `#[profiling::skip]`.
@@ -95,33 +97,32 @@ pub fn expandAllFunctions(
     struct_name: []const u8,
     methods: []const ImplMethod,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const hdr = try std.fmt.allocPrint(allocator, "impl {s} {{\n", .{struct_name});
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try out.appendSlice(hdr);
 
     let i: usize = 0;
     while (i < methods.len) {
         const m = methods[i];
         if (m.has_profiling_skip) {
             const raw = try std.fmt.allocPrint(allocator, "    {s} {{ {s} }}\n", .{ m.signature, m.body });
-            defer allocator.free(raw);
-            try out.appendSlice(allocator, raw);
+            defer { unsafe { allocator.free(raw); } }
+            try out.appendSlice(raw);
         } else {
             const calling_info = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ struct_name, m.name });
-            defer allocator.free(calling_info);
+            defer { unsafe { allocator.free(calling_info); } }
             const wrapped = try wrapBody(allocator, backend, m.body, calling_info);
-            defer allocator.free(wrapped);
+            defer { unsafe { allocator.free(wrapped); } }
             const full = try std.fmt.allocPrint(allocator, "    {s} {s}\n", .{ m.signature, wrapped });
-            defer allocator.free(full);
-            try out.appendSlice(allocator, full);
+            defer { unsafe { allocator.free(full); } }
+            try out.appendSlice(full);
         }
         i += 1;
     }
 
-    try out.append(allocator, '}');
+    try out.appendByte('}');
     return out.toOwnedSlice(allocator);
 }
 

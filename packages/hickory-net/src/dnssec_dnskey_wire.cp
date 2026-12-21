@@ -7,8 +7,8 @@ import { DnssecAlgorithm, DigestType, DnskeyRecord, DsRecord } from "./dnssec_ty
 
 /// Compute the RFC 4034 Section 5.1.4 DS digest over `canonical_owner_wire || dnskey_rdata`.
 pub fn computeDsDigest(alloc: std.mem.Allocator, owner_name: []const u8, key: *const DnskeyRecord, digest_type: DigestType): ([]u8)! {
-    let lower_owner = alloc.alloc(u8, owner_name.len)?;
-    defer alloc.free(lower_owner);
+    let lower_owner = unsafe { alloc.alloc(u8, owner_name.len) }?;
+    defer { unsafe { alloc.free(lower_owner); } }
     for (i of 0..owner_name.len) lower_owner[i] = std.ascii.toLower(owner_name[i]);
 
     let owner_wire: std.ArrayList(u8) = std.ArrayList(u8).empty;
@@ -16,7 +16,7 @@ pub fn computeDsDigest(alloc: std.mem.Allocator, owner_name: []const u8, key: *c
     encodeDnsName(&owner_wire, alloc, lower_owner)?;
 
     const key_rdata = key.encodeRdata(alloc)?;
-    defer alloc.free(key_rdata);
+    defer { unsafe { alloc.free(key_rdata); } }
 
     switch (digest_type) {
         .Sha1 => {
@@ -25,7 +25,7 @@ pub fn computeDsDigest(alloc: std.mem.Allocator, owner_name: []const u8, key: *c
             h.update(owner_wire.items);
             h.update(key_rdata);
             h.final(&out);
-            return alloc.dupe(u8, &out);
+            return unsafe { alloc.dupe(u8, &out) };
         },
         .Sha256 => {
             let out: [32]u8 = std.mem.zeroes([32]u8);
@@ -33,7 +33,7 @@ pub fn computeDsDigest(alloc: std.mem.Allocator, owner_name: []const u8, key: *c
             h.update(owner_wire.items);
             h.update(key_rdata);
             h.final(&out);
-            return alloc.dupe(u8, &out);
+            return unsafe { alloc.dupe(u8, &out) };
         },
         .Sha384 => {
             let out: [48]u8 = std.mem.zeroes([48]u8);
@@ -41,7 +41,7 @@ pub fn computeDsDigest(alloc: std.mem.Allocator, owner_name: []const u8, key: *c
             h.update(owner_wire.items);
             h.update(key_rdata);
             h.final(&out);
-            return alloc.dupe(u8, &out);
+            return unsafe { alloc.dupe(u8, &out) };
         },
     }
 }
@@ -49,7 +49,7 @@ pub fn computeDsDigest(alloc: std.mem.Allocator, owner_name: []const u8, key: *c
 /// Build a `DsRecord` directly from an owner zone name and `DnskeyRecord`.
 pub fn buildDsFromDnskey(alloc: std.mem.Allocator, owner_name: []const u8, key: *const DnskeyRecord, digest_type: DigestType): DsRecord! {
     const dig = computeDsDigest(alloc, owner_name, key, digest_type)?;
-    defer alloc.free(dig);
+    defer { unsafe { alloc.free(dig); } }
     return DsRecord.init(alloc, key.calculateKeyTag(), key.algorithm, digest_type, dig);
 }
 
@@ -57,7 +57,7 @@ pub fn buildDsFromDnskey(alloc: std.mem.Allocator, owner_name: []const u8, key: 
 pub fn verifyDsMatchesDnskey(alloc: std.mem.Allocator, owner_name: []const u8, ds: *const DsRecord, key: *const DnskeyRecord): bool! {
     if (!ds.matchesKey(key)) return false;
     const expected = computeDsDigest(alloc, owner_name, key, ds.digest_type)?;
-    defer alloc.free(expected);
+    defer { unsafe { alloc.free(expected); } }
     return std.mem.eql(u8, expected, ds.digest);
 }
 

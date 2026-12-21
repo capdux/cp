@@ -5,6 +5,8 @@
 // Mirrors npm/msw@3.0.10 src/http/http-response.ts, src/utils/delay.ts,
 // src/utils/passthrough.ts, src/utils/bypass.ts, src/core/utils/response-decorators.ts.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     eqIgnoreCase,
     trim,
@@ -130,17 +132,16 @@ pub struct HttpResponse {
         fields: []const StringPair,
         init_opt: HttpResponseInit?,
     ): MswResponse! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(alloc);
-        try buf.append(alloc, '{');
+        let buf = OwnedBytes.init(alloc);
+        try buf.appendByte('{');
         let i: usize = 0;
         while (i < fields.len) : (i += 1) {
-            if (i > 0) try buf.append(alloc, ',');
+            if (i > 0) try buf.appendByte(',');
             try appendJsonEscapedString(alloc, *buf, fields[i].key);
-            try buf.append(alloc, ':');
+            try buf.appendByte(':');
             try appendJsonEscapedString(alloc, *buf, fields[i].value);
         }
-        try buf.append(alloc, '}');
+        try buf.appendByte('}');
         return try HttpResponse.json(alloc, buf.items, init_opt);
     }
 
@@ -204,16 +205,15 @@ pub struct HttpResponse {
         init_opt: HttpResponseInit?,
     ): MswResponse! {
         const body_bytes = try serializeMultipartFormData(alloc, fields, DEFAULT_MULTIPART_BOUNDARY);
-        defer alloc.free(body_bytes);
+        defer { unsafe { alloc.free(body_bytes); } }
 
         let res = try normalizeAndDecorateResponse(alloc, body_bytes, init_opt);
         errdefer res.deinit(alloc);
 
         if (!res.headers.has("content-type")) {
-            let ct_buf: std.ArrayListUnmanaged(u8) = .empty;
-            defer ct_buf.deinit(alloc);
-            try ct_buf.appendSlice(alloc, "multipart/form-data; boundary=");
-            try ct_buf.appendSlice(alloc, DEFAULT_MULTIPART_BOUNDARY);
+            let ct_buf = OwnedBytes.init(alloc);
+            try ct_buf.appendSlice("multipart/form-data; boundary=");
+            try ct_buf.appendSlice(DEFAULT_MULTIPART_BOUNDARY);
             try res.headers.set(alloc, "content-type", ct_buf.items);
             res.is_default_content_type = true;
         }
@@ -247,31 +247,30 @@ pub fn serializeMultipartFormData(
     fields: []const MultipartField,
     boundary: []const u8,
 ): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < fields.len) : (i += 1) {
         const f = fields[i];
-        try buf.appendSlice(alloc, "--");
-        try buf.appendSlice(alloc, boundary);
-        try buf.appendSlice(alloc, "\r\nContent-Disposition: form-data; name=\"");
-        try buf.appendSlice(alloc, f.name);
-        try buf.append(alloc, '"');
+        try buf.appendSlice("--");
+        try buf.appendSlice(boundary);
+        try buf.appendSlice("\r\nContent-Disposition: form-data; name=\"");
+        try buf.appendSlice(f.name);
+        try buf.appendByte('"');
         if (f.filename.len > 0) {
-            try buf.appendSlice(alloc, "; filename=\"");
-            try buf.appendSlice(alloc, f.filename);
-            try buf.append(alloc, '"');
+            try buf.appendSlice("; filename=\"");
+            try buf.appendSlice(f.filename);
+            try buf.appendByte('"');
         }
-        try buf.appendSlice(alloc, "\r\n");
+        try buf.appendSlice("\r\n");
         if (f.content_type.len > 0) {
-            try buf.appendSlice(alloc, "Content-Type: ");
-            try buf.appendSlice(alloc, f.content_type);
-            try buf.appendSlice(alloc, "\r\n");
+            try buf.appendSlice("Content-Type: ");
+            try buf.appendSlice(f.content_type);
+            try buf.appendSlice("\r\n");
         }
-        try buf.appendSlice(alloc, "\r\n");
-        try buf.appendSlice(alloc, f.data);
-        try buf.appendSlice(alloc, "\r\n");
+        try buf.appendSlice("\r\n");
+        try buf.appendSlice(f.data);
+        try buf.appendSlice("\r\n");
     }
     try buf.appendSlice(alloc, "--");
     try buf.appendSlice(alloc, boundary);
@@ -300,8 +299,8 @@ pub struct HttpResponseBuilder {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.status_text.len > 0) alloc.free(_.status_text);
-        if (_.body.len > 0) alloc.free(_.body);
+        if (_.status_text.len > 0) unsafe { alloc.free(_.status_text); }
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.headers.deinit(alloc);
         _.status_text = "";
         _.body = "";
@@ -313,8 +312,8 @@ pub struct HttpResponseBuilder {
     }
 
     pub fn statusText(*_, alloc: std.mem.Allocator, text_val: []const u8): (*HttpResponseBuilder)! {
-        const dup = try alloc.dupe(u8, text_val);
-        if (_.status_text.len > 0) alloc.free(_.status_text);
+        const dup = try unsafe { alloc.dupe(u8, text_val) };
+        if (_.status_text.len > 0) unsafe { alloc.free(_.status_text); }
         _.status_text = dup;
         return _;
     }
@@ -331,7 +330,7 @@ pub struct HttpResponseBuilder {
 
     pub fn cookie(*_, alloc: std.mem.Allocator, c: MswCookie): (*HttpResponseBuilder)! {
         const formatted = try c.formatSetCookie(alloc);
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         try _.headers.append(alloc, "set-cookie", formatted);
         return _;
     }
@@ -347,8 +346,8 @@ pub struct HttpResponseBuilder {
     }
 
     pub fn textBody(*_, alloc: std.mem.Allocator, content: []const u8): (*HttpResponseBuilder)! {
-        const dup = try alloc.dupe(u8, content);
-        if (_.body.len > 0) alloc.free(_.body);
+        const dup = try unsafe { alloc.dupe(u8, content) };
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.body = dup;
         if (!_.headers.has("content-type")) {
             try _.headers.set(alloc, "content-type", "text/plain");
@@ -357,8 +356,8 @@ pub struct HttpResponseBuilder {
     }
 
     pub fn jsonBody(*_, alloc: std.mem.Allocator, json_content: []const u8): (*HttpResponseBuilder)! {
-        const dup = try alloc.dupe(u8, json_content);
-        if (_.body.len > 0) alloc.free(_.body);
+        const dup = try unsafe { alloc.dupe(u8, json_content) };
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.body = dup;
         if (!_.headers.has("content-type")) {
             try _.headers.set(alloc, "content-type", "application/json");
@@ -367,8 +366,8 @@ pub struct HttpResponseBuilder {
     }
 
     pub fn rawBody(*_, alloc: std.mem.Allocator, bytes: []const u8): (*HttpResponseBuilder)! {
-        const dup = try alloc.dupe(u8, bytes);
-        if (_.body.len > 0) alloc.free(_.body);
+        const dup = try unsafe { alloc.dupe(u8, bytes) };
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.body = dup;
         return _;
     }
@@ -466,28 +465,27 @@ pub fn stripBypassHeader(alloc: std.mem.Allocator, request: *const MswRequest): 
 
 /// Serializes an `MswResponse` to HTTP/1.1 wire format (`HTTP/1.1 <status> <reason>\r\n...`).
 pub fn serializeHttp1Response(alloc: std.mem.Allocator, response: *const MswResponse): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    try buf.appendSlice(alloc, "HTTP/1.1 ");
+    try buf.appendSlice("HTTP/1.1 ");
     try appendUint(alloc, *buf, response.status);
-    try buf.append(alloc, ' ');
+    try buf.appendByte(' ');
     const reason = if (response.status_text.len > 0) response.status_text else getHttpStatusMessage(response.status);
-    try buf.appendSlice(alloc, reason);
-    try buf.appendSlice(alloc, "\r\n");
+    try buf.appendSlice(reason);
+    try buf.appendSlice("\r\n");
 
     const hdr_wire = try response.headers.formatWire(alloc);
-    defer alloc.free(hdr_wire);
-    try buf.appendSlice(alloc, hdr_wire);
+    defer { unsafe { alloc.free(hdr_wire); } }
+    try buf.appendSlice(hdr_wire);
 
     if (!response.headers.has("content-length") && response.body.len > 0) {
-        try buf.appendSlice(alloc, "content-length: ");
+        try buf.appendSlice("content-length: ");
         try appendUint(alloc, *buf, response.body.len);
-        try buf.appendSlice(alloc, "\r\n");
+        try buf.appendSlice("\r\n");
     }
-    try buf.appendSlice(alloc, "\r\n");
-    try buf.appendSlice(alloc, response.body);
-    return try buf.toOwnedSlice(alloc);
+    try buf.appendSlice("\r\n");
+    try buf.appendSlice(response.body);
+    return try buf.toOwnedSlice();
 }
 
 /// Summarizes a response body for MSW console logging (truncates long payloads).
@@ -497,15 +495,15 @@ pub fn formatResponseBodyPreview(
     max_len: usize,
 ): ([]u8)! {
     if (response.is_network_error) {
-        return try alloc.dupe(u8, "[network error]");
+        return try unsafe { alloc.dupe(u8, "[network error]") };
     }
     if (response.body.len == 0) {
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
     if (response.body.len <= max_len) {
-        return try alloc.dupe(u8, response.body);
+        return try unsafe { alloc.dupe(u8, response.body) };
     }
-    let out = try alloc.alloc(u8, max_len + 3);
+    let out = try unsafe { alloc.alloc(u8, max_len + 3) };
     std.mem.copyForwards(u8, out[0..max_len], response.body[0..max_len]);
     out[max_len] = '.';
     out[max_len + 1] = '.';
@@ -554,13 +552,12 @@ pub fn responseInternalServerError(alloc: std.mem.Allocator, message: []const u8
 }
 
 fn buildJsonErrorResponse(alloc: std.mem.Allocator, status: u16, message: []const u8): MswResponse! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(alloc);
-    try buf.appendSlice(alloc, "{\"error\":");
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice("{\"error\":");
     try appendJsonEscapedString(alloc, *buf, message);
-    try buf.appendSlice(alloc, ",\"status\":");
+    try buf.appendSlice(",\"status\":");
     try appendUint(alloc, *buf, status);
-    try buf.append(alloc, '}');
+    try buf.appendByte('}');
     return try HttpResponse.json(alloc, buf.items, HttpResponseInit { status: status });
 }
 
@@ -595,8 +592,8 @@ pub struct SerializedResponseInit {
     body: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.status_text.len > 0) alloc.free(_.status_text);
-        if (_.body.len > 0) alloc.free(_.body);
+        if (_.status_text.len > 0) unsafe { alloc.free(_.status_text); }
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.headers.deinit(alloc);
         _.status_text = "";
         _.body = "";
@@ -610,34 +607,33 @@ pub fn toResponseInit(alloc: std.mem.Allocator, response: *const MswResponse): S
         status: response.status,
     };
     errdefer out.deinit(alloc);
-    if (response.status_text.len > 0) out.status_text = try alloc.dupe(u8, response.status_text);
-    if (response.body.len > 0) out.body = try alloc.dupe(u8, response.body);
+    if (response.status_text.len > 0) out.status_text = try unsafe { alloc.dupe(u8, response.status_text) };
+    if (response.body.len > 0) out.body = try unsafe { alloc.dupe(u8, response.body) };
     out.headers = try response.headers.clone(alloc);
     return out;
 }
 
 /// Serializes an `MswRequest` to HTTP/1.1 wire format (`METHOD URL HTTP/1.1\r\n...`).
 pub fn serializeHttp1Request(alloc: std.mem.Allocator, request: *const MswRequest): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    try buf.appendSlice(alloc, request.method);
-    try buf.append(alloc, ' ');
-    try buf.appendSlice(alloc, request.url);
-    try buf.appendSlice(alloc, " HTTP/1.1\r\n");
+    try buf.appendSlice(request.method);
+    try buf.appendByte(' ');
+    try buf.appendSlice(request.url);
+    try buf.appendSlice(" HTTP/1.1\r\n");
 
     const hdr_wire = try request.headers.formatWire(alloc);
-    defer alloc.free(hdr_wire);
-    try buf.appendSlice(alloc, hdr_wire);
+    defer { unsafe { alloc.free(hdr_wire); } }
+    try buf.appendSlice(hdr_wire);
 
     if (!request.headers.has("content-length") && request.body.len > 0) {
-        try buf.appendSlice(alloc, "content-length: ");
+        try buf.appendSlice("content-length: ");
         try appendUint(alloc, *buf, request.body.len);
-        try buf.appendSlice(alloc, "\r\n");
+        try buf.appendSlice("\r\n");
     }
-    try buf.appendSlice(alloc, "\r\n");
-    try buf.appendSlice(alloc, request.body);
-    return try buf.toOwnedSlice(alloc);
+    try buf.appendSlice("\r\n");
+    try buf.appendSlice(request.body);
+    return try buf.toOwnedSlice();
 }
 
 /// Parses an HTTP/1.1 wire response (`HTTP/1.1 200 OK\r\n...\r\n\r\nbody`) into `MswResponse`.
@@ -714,7 +710,7 @@ pub struct ResponseBodyObserver {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.chunks.items.len) : (i += 1) {
-            alloc.free(_.chunks.items[i]);
+            unsafe { alloc.free(_.chunks.items[i]); }
         }
         _.chunks.deinit(alloc);
         _.total_bytes = 0;
@@ -722,7 +718,7 @@ pub struct ResponseBodyObserver {
 
     pub fn pushChunk(*_, alloc: std.mem.Allocator, chunk: []const u8): void! {
         if (_.is_closed || _.is_errored) return error.ConnectionClosed;
-        const dup = try alloc.dupe(u8, chunk);
+        const dup = try unsafe { alloc.dupe(u8, chunk) };
         try _.chunks.append(alloc, dup);
         _.total_bytes += chunk.len;
     }
@@ -740,7 +736,7 @@ pub struct ResponseBodyObserver {
     }
 
     pub fn collectBytes(alloc: std.mem.Allocator): ([]u8)! {
-        let out = try alloc.alloc(u8, _.total_bytes);
+        let out = try unsafe { alloc.alloc(u8, _.total_bytes) };
         let offset: usize = 0;
         let i: usize = 0;
         while (i < _.chunks.items.len) : (i += 1) {
@@ -754,23 +750,22 @@ pub struct ResponseBodyObserver {
 
 /// Serializes an `MswRequest` into a JSON object mirroring `browser/utils/deserialize-request.ts`.
 pub fn serializeRequestToJson(alloc: std.mem.Allocator, request: *const MswRequest): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    try buf.appendSlice(alloc, "{\"method\":");
+    try buf.appendSlice("{\"method\":");
     try appendJsonEscapedString(alloc, *buf, request.method);
-    try buf.appendSlice(alloc, ",\"url\":");
+    try buf.appendSlice(",\"url\":");
     try appendJsonEscapedString(alloc, *buf, request.url);
-    try buf.appendSlice(alloc, ",\"headers\":{");
+    try buf.appendSlice(",\"headers\":{");
 
     let i: usize = 0;
     while (i < request.headers.entries.items.len) : (i += 1) {
-        if (i > 0) try buf.append(alloc, ',');
+        if (i > 0) try buf.appendByte(',');
         try appendJsonEscapedString(alloc, *buf, request.headers.entries.items[i].name);
-        try buf.append(alloc, ':');
+        try buf.appendByte(':');
         try appendJsonEscapedString(alloc, *buf, request.headers.entries.items[i].value);
     }
-    try buf.append(alloc, '}');
+    try buf.appendByte('}');
 
     if (request.body.len > 0) {
         try buf.appendSlice(alloc, ",\"body\":");
@@ -813,7 +808,7 @@ pub fn applyResponseCookie(
     cookie: MswCookie,
 ): void! {
     const formatted = try cookie.formatSetCookie(alloc);
-    defer alloc.free(formatted);
+    defer { unsafe { alloc.free(formatted); } }
     try response.headers.append(alloc, "set-cookie", formatted);
 }
 
@@ -830,21 +825,21 @@ pub fn applyDefaultSecurityHeaders(alloc: std.mem.Allocator, response: *MswRespo
 pub fn deserializeRequestFromJson(alloc: std.mem.Allocator, raw_json: []const u8): MswRequest! {
     const method_opt = try extractJsonStringFieldLocal(alloc, raw_json, "method");
     const method = method_opt ?? return error.InvalidJson;
-    defer alloc.free(method);
+    defer { unsafe { alloc.free(method); } }
 
     const url_opt = try extractJsonStringFieldLocal(alloc, raw_json, "url");
     const url = url_opt ?? return error.InvalidJson;
-    defer alloc.free(url);
+    defer { unsafe { alloc.free(url); } }
 
     let req = try MswRequest.init(alloc, method, url);
     errdefer req.deinit(alloc);
 
     if (body := try extractJsonStringFieldLocal(alloc, raw_json, "body")) {
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         try req.setBody(alloc, body);
     }
     if (dest := try extractJsonStringFieldLocal(alloc, raw_json, "destination")) {
-        defer alloc.free(dest);
+        defer { unsafe { alloc.free(dest); } }
         try req.setDestination(alloc, dest);
     }
     return req;
@@ -885,7 +880,7 @@ fn extractJsonStringFieldLocal(alloc: std.mem.Allocator, json_text: []const u8, 
             const v_slice = json_text[v_start..i];
             i += 1;
             if (std.mem.eql(u8, k_slice, key)) {
-                return try alloc.dupe(u8, v_slice);
+                return try unsafe { alloc.dupe(u8, v_slice) };
             }
         } else if (json_text[i] == '{' || json_text[i] == '[') {
             let depth: usize = 0;
@@ -982,12 +977,12 @@ pub struct JsonObjectBuilder {
             try _.buf.append(alloc, '}');
             _.closed = true;
         }
-        return try alloc.dupe(u8, _.buf.items);
+        return try unsafe { alloc.dupe(u8, _.buf.items) };
     }
 
     pub fn intoResponse(*_, alloc: std.mem.Allocator, init_opt: HttpResponseInit?): MswResponse! {
         const json_str = try _.finish(alloc);
-        defer alloc.free(json_str);
+        defer { unsafe { alloc.free(json_str); } }
         return try HttpResponse.json(alloc, json_str, init_opt);
     }
 }

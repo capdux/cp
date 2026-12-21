@@ -72,9 +72,9 @@ pub struct CheckResult {
     pub report: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.expected.len > 0) alloc.free(_.expected);
-        if (_.actual.len > 0) alloc.free(_.actual);
-        if (_.report.len > 0) alloc.free(_.report);
+        if (_.expected.len > 0) unsafe { alloc.free(_.expected); }
+        if (_.actual.len > 0) unsafe { alloc.free(_.actual); }
+        if (_.report.len > 0) unsafe { alloc.free(_.report); }
         _.expected = _.expected[0..0];
         _.actual = _.actual[0..0];
         _.report = _.report[0..0];
@@ -118,7 +118,7 @@ pub struct Expect {
     /// Returns the indentation-trimmed expected text.
     pub fn trimmed(alloc: std.mem.Allocator): ExpectError![]u8 {
         if (std.mem.indexOfScalar(u8, _.data, '\n') == null) {
-            return alloc.dupe(u8, _.data) catch ExpectError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, _.data) } catch ExpectError.OutOfMemory;
         }
         return trimIndent(alloc, _.data);
     }
@@ -126,11 +126,11 @@ pub struct Expect {
     /// Checks whether `actual` matches this snapshot and returns a detailed diff report on mismatch.
     pub fn checkEq(alloc: std.mem.Allocator, actual: []const u8): ExpectError!CheckResult {
         const expected = try _.trimmed(alloc);
-        errdefer alloc.free(expected);
+        errdefer { unsafe { alloc.free(expected); } }
 
         if (std.mem.eql(u8, expected, actual)) {
-            const actual_copy = alloc.dupe(u8, actual) catch return ExpectError.OutOfMemory;
-            const empty_rep = alloc.alloc(u8, 0) catch return ExpectError.OutOfMemory;
+            const actual_copy = unsafe { alloc.dupe(u8, actual) } catch return ExpectError.OutOfMemory;
+            const empty_rep = unsafe { alloc.alloc(u8, 0) } catch return ExpectError.OutOfMemory;
             return CheckResult {
                 matched: true,
                 expected: expected,
@@ -140,12 +140,12 @@ pub struct Expect {
         }
 
         const pos_str = try _.position.formatAlloc(alloc);
-        defer alloc.free(pos_str);
+        defer { unsafe { alloc.free(pos_str); } }
 
         const rep = try formatFailure(alloc, pos_str, expected, actual, true);
-        errdefer alloc.free(rep);
+        errdefer { unsafe { alloc.free(rep); } }
 
-        const actual_copy = alloc.dupe(u8, actual) catch return ExpectError.OutOfMemory;
+        const actual_copy = unsafe { alloc.dupe(u8, actual) } catch return ExpectError.OutOfMemory;
         return CheckResult {
             matched: false,
             expected: expected,
@@ -158,7 +158,7 @@ pub struct Expect {
     /// Returns `ExpectError.AssertionFailed` on mismatch (unless `UPDATE_EXPECT` is set).
     pub fn assertEq(alloc: std.mem.Allocator, actual: []const u8): ExpectError!void {
         const expected = try _.trimmed(alloc);
-        defer alloc.free(expected);
+        defer { unsafe { alloc.free(expected); } }
 
         if (std.mem.eql(u8, expected, actual)) {
             return;
@@ -177,7 +177,7 @@ pub struct Expect {
     /// Asserts that the debug representation `"{any}\n"` of `value` equals this snapshot.
     pub fn assertDebugEq(alloc: std.mem.Allocator, value: anytype): ExpectError!void {
         const formatted = std.fmt.allocPrint(alloc, "{any}\n", .{value}) catch return ExpectError.OutOfMemory;
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         try _.assertEq(alloc, formatted);
     }
 
@@ -255,9 +255,9 @@ pub struct ExpectFile {
         let threaded = std.Io.Threaded.init_single_threaded;
         const io = threaded.io();
         const raw_bytes = std.Io.Dir.readFileAlloc(.cwd(), io, _.path, alloc, @enumFromInt(16 * 1024 * 1024)) catch {
-            return alloc.alloc(u8, 0) catch ExpectError.OutOfMemory;
+            return unsafe { alloc.alloc(u8, 0) } catch ExpectError.OutOfMemory;
         };
-        defer alloc.free(raw_bytes);
+        defer { unsafe { alloc.free(raw_bytes); } }
         return normalizeCrLf(alloc, raw_bytes);
     }
 
@@ -273,11 +273,11 @@ pub struct ExpectFile {
     /// Checks file contents against `actual` and returns a `CheckResult`.
     pub fn checkEq(alloc: std.mem.Allocator, actual: []const u8): ExpectError!CheckResult {
         const expected = try _.readData(alloc);
-        errdefer alloc.free(expected);
+        errdefer { unsafe { alloc.free(expected); } }
 
         if (std.mem.eql(u8, expected, actual)) {
-            const actual_copy = alloc.dupe(u8, actual) catch return ExpectError.OutOfMemory;
-            const empty_rep = alloc.alloc(u8, 0) catch return ExpectError.OutOfMemory;
+            const actual_copy = unsafe { alloc.dupe(u8, actual) } catch return ExpectError.OutOfMemory;
+            const empty_rep = unsafe { alloc.alloc(u8, 0) } catch return ExpectError.OutOfMemory;
             return CheckResult {
                 matched: true,
                 expected: expected,
@@ -287,8 +287,8 @@ pub struct ExpectFile {
         }
 
         const rep = try formatFailure(alloc, _.path, expected, actual, true);
-        errdefer alloc.free(rep);
-        const actual_copy = alloc.dupe(u8, actual) catch return ExpectError.OutOfMemory;
+        errdefer { unsafe { alloc.free(rep); } }
+        const actual_copy = unsafe { alloc.dupe(u8, actual) } catch return ExpectError.OutOfMemory;
         return CheckResult {
             matched: false,
             expected: expected,
@@ -300,7 +300,7 @@ pub struct ExpectFile {
     /// Asserts that file contents equal `actual`. Updates the file if `UPDATE_EXPECT` is set.
     pub fn assertEq(alloc: std.mem.Allocator, actual: []const u8): ExpectError!void {
         const expected = try _.readData(alloc);
-        defer alloc.free(expected);
+        defer { unsafe { alloc.free(expected); } }
 
         if (std.mem.eql(u8, expected, actual)) {
             return;
@@ -315,7 +315,7 @@ pub struct ExpectFile {
     /// Asserts that file contents equal `"{any}\n"` of `value`.
     pub fn assertDebugEq(alloc: std.mem.Allocator, value: anytype): ExpectError!void {
         const formatted = std.fmt.allocPrint(alloc, "{any}\n", .{value}) catch return ExpectError.OutOfMemory;
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         try _.assertEq(alloc, formatted);
     }
 }
@@ -332,7 +332,7 @@ pub struct FileRuntime {
         const orig = std.Io.Dir.readFileAlloc(.cwd(), io, exp.position.file, alloc, @enumFromInt(16 * 1024 * 1024)) catch {
             return ExpectError.IoError;
         };
-        errdefer alloc.free(orig);
+        errdefer { unsafe { alloc.free(orig); } }
         const pw = try Patchwork.new(alloc, orig);
         return FileRuntime {
             path: exp.position.file,
@@ -342,7 +342,7 @@ pub struct FileRuntime {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.original_text);
+        unsafe { alloc.free(_.original_text); }
         _.patchwork.deinit(alloc);
     }
 
@@ -350,7 +350,7 @@ pub struct FileRuntime {
         const loc = exp.locate(_.original_text) ?? return ExpectError.InvalidLocation;
         const desired_indent: usize? = if (exp.do_indent) loc.line_indent else null;
         const patched = try formatPatch(alloc, desired_indent, actual);
-        defer alloc.free(patched);
+        defer { unsafe { alloc.free(patched); } }
         try _.patchwork.patch(alloc, loc.literal_range, patched);
 
         let threaded = std.Io.Threaded.init_single_threaded;
@@ -402,7 +402,7 @@ pub fn formatFailure(
     show_help: bool,
 ): ExpectError![]u8 {
     const diff_str = try formatDiff(alloc, expected, actual);
-    defer alloc.free(diff_str);
+    defer { unsafe { alloc.free(diff_str); } }
     const help = if (show_help) HELP_TEXT else "";
 
     return std.fmt.allocPrint(

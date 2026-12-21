@@ -247,7 +247,7 @@ pub struct GrpcFrame {
     pub payload: []const u8;
 
     pub static fn encodeAlloc(alloc: std.mem.Allocator, compressed: bool, payload: []const u8): ![]u8 {
-        let out = try alloc.alloc(u8, 5 + payload.len);
+        let out = try unsafe { alloc.alloc(u8, 5 + payload.len) };
         out[0] = if (compressed) 1 else 0;
         std.mem.writeInt(u32, out[1..5], @intCast(payload.len), .big);
         @memcpy(out[5..], payload);

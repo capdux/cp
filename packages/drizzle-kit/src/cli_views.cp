@@ -27,7 +27,7 @@ pub const ANSI_CYAN: []const u8 = "\x1b[36m";
 
 /// Wraps `text` in an ANSI escape code if `use_color` is true.
 pub fn styleText(allocator: std.mem.Allocator, text: []const u8, ansi_code: []const u8, use_color: bool): ![]u8 {
-    if (!use_color) return try allocator.dupe(u8, text);
+    if (!use_color) return try unsafe { allocator.dupe(u8, text) };
     return try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ ansi_code, text, ANSI_RESET });
 }
 
@@ -239,7 +239,7 @@ pub fn renderDiagnostics(allocator: std.mem.Allocator, diags: []const Diagnostic
             .err => ANSI_RED,
         };
         const styled = try styleText(allocator, tag, color, use_color);
-        defer allocator.free(styled);
+        defer { unsafe { allocator.free(styled); } }
         try sb.append(allocator, styled);
         try sb.appendByte(allocator, ' ');
         if (d.code.len > 0) {

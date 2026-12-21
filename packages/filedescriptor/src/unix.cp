@@ -418,8 +418,8 @@ pub fn unixPoll(pfds: []PollFd, timeout_ms: i32?): FdError!usize {
 
     // Fallback for > 64 descriptors using page allocator
     const alloc = std.heap.page_allocator;
-    let sys_slice = alloc.alloc(std.os.linux.pollfd, pfds.len) catch return FdError.OutOfMemory;
-    defer alloc.free(sys_slice);
+    let sys_slice = unsafe { alloc.alloc(std.os.linux.pollfd, pfds.len) } catch return FdError.OutOfMemory;
+    defer { unsafe { alloc.free(sys_slice); } }
     for (i of 0..pfds.len) {
         sys_slice[i].fd = pfds[i].fd;
         sys_slice[i].events = pfds[i].events;

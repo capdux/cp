@@ -1,5 +1,7 @@
 // Source: npm/joycon@3.1.1 (https://github.com/egoist/joycon, MIT) | Upstream LOC: 286 -> CP LOC: 304 (106.3%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 
 pub const JoyConError = error {
@@ -44,8 +46,8 @@ pub struct NormalizedOptions {
     pub use_cache: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.cwd);
-        alloc.free(_.stop_dir);
+        unsafe { alloc.free(_.cwd); }
+        unsafe { alloc.free(_.stop_dir); }
     }
 }
 
@@ -54,8 +56,8 @@ pub struct LoadResult {
     pub data: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path != null) alloc.free(_.path.?);
-        if (_.data != null) alloc.free(_.data.?);
+        if (_.path != null) unsafe { alloc.free(_.path.?); }
+        if (_.data != null) unsafe { alloc.free(_.data.?); }
         _.path = null;
         _.data = null;
     }
@@ -81,16 +83,15 @@ pub fn readFileSync(alloc: std.mem.Allocator, filepath: []const u8): ![]u8 {
     if (fd < 0) return JoyConError.FileReadFailed;
     defer { * = std.c.close(fd); }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let chunk: [4096]u8 = undefined;
     while (true) {
         const n = std.c.read(fd, &chunk, chunk.len);
         if (n < 0) return JoyConError.FileReadFailed;
         if (n == 0) break;
-        try out.appendSlice(alloc, chunk[0..(n as usize)]);
+        try out.appendSlice(chunk[0..(n as usize)]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn extractPackageKeyJson(alloc: std.mem.Allocator, raw_json: []const u8, key: []const u8): !([]u8)? {
@@ -105,9 +106,9 @@ fn extractPackageKeyJson(alloc: std.mem.Allocator, raw_json: []const u8, key: []
 
 fn getRootPath(alloc: std.mem.Allocator, p: []const u8): ![]u8 {
     if (p.len >= 2 && p[1] == ':') {
-        return try alloc.dupe(u8, p[0..2]);
+        return try unsafe { alloc.dupe(u8, p[0..2]) };
     }
-    return try alloc.dupe(u8, "/");
+    return try unsafe { alloc.dupe(u8, "/") };
 }
 
 pub struct JoyCon {
@@ -164,20 +165,20 @@ pub struct JoyCon {
 
     pub fn clearCache(*_) {
         let it1 = _.exists_cache.keyIterator();
-        while (k := it1.next()) _.allocator.free(k.*);
+        while (k := it1.next()) unsafe { _.allocator.free(k.*); }
         _.exists_cache.clearRetainingCapacity();
 
         let it2 = _.package_json_cache.iterator();
         while (entry := it2.next()) {
-            _.allocator.free(entry.key_ptr.*);
-            _.allocator.free(entry.value_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
+            unsafe { _.allocator.free(entry.value_ptr.*); }
         }
         _.package_json_cache.clearRetainingCapacity();
 
         let it3 = _.load_cache.iterator();
         while (entry := it3.next()) {
-            _.allocator.free(entry.key_ptr.*);
-            _.allocator.free(entry.value_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
+            unsafe { _.allocator.free(entry.value_ptr.*); }
         }
         _.load_cache.clearRetainingCapacity();
     }
@@ -189,7 +190,7 @@ pub struct JoyCon {
         const raw_cwd = if (override.cwd != null) override.cwd.? else (if (_.options.cwd != null) _.options.cwd.? else ".");
         const cwd_parts: [1][]const u8 = [raw_cwd];
         const cwd = try std.fs.path.resolve(_.allocator, &cwd_parts);
-        errdefer _.allocator.free(cwd);
+        errdefer { unsafe { _.allocator.free(cwd); } }
 
         const raw_stop = if (override.stop_dir != null) override.stop_dir else _.options.stop_dir;
         const stop_dir = if (raw_stop != null) blk: {
@@ -218,7 +219,7 @@ pub struct JoyCon {
             const parts: [2][]const u8 = [cur_dir, opts.files[i]];
             const file = try std.fs.path.resolve(_.allocator, &parts);
             let keep_file = false;
-            defer { if (!keep_file) _.allocator.free(file); }
+            defer { if (!keep_file) unsafe { _.allocator.free(file); } }
 
             let exists = false;
             if (opts.use_cache && _.exists_cache.contains(file)) {
@@ -226,7 +227,7 @@ pub struct JoyCon {
             } else {
                 exists = pathExistsSync(file);
                 if (opts.use_cache) {
-                    const key_dup = try _.allocator.dupe(u8, file);
+                    const key_dup = try unsafe { _.allocator.dupe(u8, file) };
                     try _.exists_cache.put(_.allocator, key_dup, exists);
                 }
             }
@@ -238,14 +239,14 @@ pub struct JoyCon {
                     return file;
                 }
                 const raw = try readFileSync(_.allocator, file);
-                defer _.allocator.free(raw);
+                defer { unsafe { _.allocator.free(raw); } }
                 const extracted = try extractPackageKeyJson(_.allocator, raw, opts.package_key.?);
                 if (extracted != null) {
                     if (old := _.package_json_cache.fetchRemove(file)) {
-                        _.allocator.free(old.key);
-                        _.allocator.free(old.value);
+                        unsafe { _.allocator.free(old.key); }
+                        unsafe { _.allocator.free(old.value); }
                     }
-                    const kdup = try _.allocator.dupe(u8, file);
+                    const kdup = try unsafe { _.allocator.dupe(u8, file) };
                     try _.package_json_cache.put(_.allocator, kdup, extracted.?);
                     keep_file = true;
                     return file;
@@ -277,7 +278,7 @@ pub struct JoyCon {
 
         if (opts.use_cache && _.load_cache.contains(filepath)) {
             const cached = _.load_cache.get(filepath).?;
-            return LoadResult { path: filepath, data: try _.allocator.dupe(u8, cached) };
+            return LoadResult { path: filepath, data: try unsafe { _.allocator.dupe(u8, cached) } };
         }
 
         let data: []u8 = undefined;
@@ -285,14 +286,14 @@ pub struct JoyCon {
         if (custom != null) {
             data = try custom.?.load_fn(_.allocator, filepath);
         } else if (pkg_val := _.package_json_cache.get(filepath)) {
-            data = try _.allocator.dupe(u8, pkg_val);
+            data = try unsafe { _.allocator.dupe(u8, pkg_val) };
         } else {
             data = try readFileSync(_.allocator, filepath);
         }
 
         if (opts.use_cache) {
-            const kdup = try _.allocator.dupe(u8, filepath);
-            const vdup = try _.allocator.dupe(u8, data);
+            const kdup = try unsafe { _.allocator.dupe(u8, filepath) };
+            const vdup = try unsafe { _.allocator.dupe(u8, data) };
             try _.load_cache.put(_.allocator, kdup, vdup);
         }
         return LoadResult { path: filepath, data: data };

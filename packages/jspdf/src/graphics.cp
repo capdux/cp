@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 vector graphics, path drawing primitives, graphics states, patterns, and Form XObjects.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Color,
     Matrix,
@@ -103,7 +105,7 @@ pub struct GraphicsWriter {
     pub fn setLineCap(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), cap: LineCapStyle): !void {
         _.state.line_cap = cap;
         const s = try std.fmt.allocPrint(alloc, "{d} J\n", .{cap.pdfCode()});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
 
@@ -111,7 +113,7 @@ pub struct GraphicsWriter {
     pub fn setLineJoin(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), join: LineJoinStyle): !void {
         _.state.line_join = join;
         const s = try std.fmt.allocPrint(alloc, "{d} j\n", .{join.pdfCode()});
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         try out.appendSlice(alloc, s);
     }
 
@@ -145,7 +147,7 @@ pub struct GraphicsWriter {
     pub fn setDrawColor(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), color: Color): !void {
         _.state.draw_color = color;
         const op = try color.toPdfOperator(alloc, true);
-        defer alloc.free(op);
+        defer { unsafe { alloc.free(op); } }
         try out.appendSlice(alloc, op);
         try out.append(alloc, '\n');
     }
@@ -154,7 +156,7 @@ pub struct GraphicsWriter {
     pub fn setFillColor(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), color: Color): !void {
         _.state.fill_color = color;
         const op = try color.toPdfOperator(alloc, false);
-        defer alloc.free(op);
+        defer { unsafe { alloc.free(op); } }
         try out.appendSlice(alloc, op);
         try out.append(alloc, '\n');
     }
@@ -175,7 +177,7 @@ pub struct GraphicsWriter {
     pub fn setCurrentTransformationMatrix(*_, alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), m: Matrix): !void {
         _.state.ctm = _.state.ctm.multiply(m);
         const cm = try m.toPdfCm(alloc);
-        defer alloc.free(cm);
+        defer { unsafe { alloc.free(cm); } }
         try out.appendSlice(alloc, cm);
         try out.append(alloc, '\n');
     }
@@ -471,40 +473,39 @@ pub struct FormXObject {
     object_number: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.stream.len > 0) alloc.free(_.stream);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
+        if (_.stream.len > 0) unsafe { alloc.free(_.stream); }
     }
 }
 
 /// Serialize a PDF ShadingPattern dictionary (Type 2 Axial or Type 3 Radial) with linear interpolation function.
 pub fn serializeShadingPatternDict(alloc: std.mem.Allocator, pattern: ShadingPattern): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const c0: [3]u8 = if (pattern.colors.len > 0) pattern.colors[0].color.toRgbBytes() else [ 0, 0, 0 ];
     const c1: [3]u8 = if (pattern.colors.len > 1) pattern.colors[pattern.colors.len - 1].color.toRgbBytes() else c0;
 
-    try out.appendSlice(alloc, "<< /Type /Pattern /PatternType 2 /Shading << /ShadingType ");
+    try out.appendSlice("<< /Type /Pattern /PatternType 2 /Shading << /ShadingType ");
     const st = try std.fmt.allocPrint(alloc, "{d}", .{pattern.shading_type.pdfCode()});
-    defer alloc.free(st);
-    try out.appendSlice(alloc, st);
-    try out.appendSlice(alloc, " /ColorSpace /DeviceRGB /Coords [");
+    defer { unsafe { alloc.free(st); } }
+    try out.appendSlice(st);
+    try out.appendSlice(" /ColorSpace /DeviceRGB /Coords [");
     if (pattern.shading_type == .Axial) {
         const coords_s = try std.fmt.allocPrint(alloc, "{d:.3} {d:.3} {d:.3} {d:.3}", .{
             pattern.coords[0], pattern.coords[1], pattern.coords[2], pattern.coords[3],
         });
-        defer alloc.free(coords_s);
-        try out.appendSlice(alloc, coords_s);
+        defer { unsafe { alloc.free(coords_s); } }
+        try out.appendSlice(coords_s);
     } else {
         const coords_s = try std.fmt.allocPrint(alloc, "{d:.3} {d:.3} {d:.3} {d:.3} {d:.3} {d:.3}", .{
             pattern.coords[0], pattern.coords[1], pattern.coords[2],
             pattern.coords[3], pattern.coords[4], pattern.coords[5],
         });
-        defer alloc.free(coords_s);
-        try out.appendSlice(alloc, coords_s);
+        defer { unsafe { alloc.free(coords_s); } }
+        try out.appendSlice(coords_s);
     }
-    try out.appendSlice(alloc, "] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [");
+    try out.appendSlice("] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [");
     const fn_s = try std.fmt.allocPrint(
         alloc,
         "{d:.3} {d:.3} {d:.3}] /C1 [{d:.3} {d:.3} {d:.3}] /N 1 >> >>",
@@ -517,24 +518,24 @@ pub fn serializeShadingPatternDict(alloc: std.mem.Allocator, pattern: ShadingPat
             @as(f64, @floatFromInt(c1[2])) / 255.0,
         },
     );
-    defer alloc.free(fn_s);
-    try out.appendSlice(alloc, fn_s);
+    defer { unsafe { alloc.free(fn_s); } }
+    try out.appendSlice(fn_s);
 
     if (!pattern.matrix.isIdentity()) {
         const m_str = try pattern.matrix.join(alloc, " ");
-        defer alloc.free(m_str);
-        try out.appendSlice(alloc, " /Matrix [");
-        try out.appendSlice(alloc, m_str);
-        try out.append(alloc, ']');
+        defer { unsafe { alloc.free(m_str); } }
+        try out.appendSlice(" /Matrix [");
+        try out.appendSlice(m_str);
+        try out.appendByte(']');
     }
-    try out.appendSlice(alloc, " >>");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice(" >>");
+    return out.toOwnedSlice();
 }
 
 /// Serialize a PDF TilingPattern dictionary header.
 pub fn serializeTilingPatternDict(alloc: std.mem.Allocator, pattern: TilingPattern): ![]u8 {
     const m_str = try pattern.matrix.join(alloc, " ");
-    defer alloc.free(m_str);
+    defer { unsafe { alloc.free(m_str); } }
     return std.fmt.allocPrint(
         alloc,
         "<< /Type /Pattern /PatternType 1 /PaintType {d} /TilingType {d} /BBox [{d:.3} {d:.3} {d:.3} {d:.3}] /XStep {d:.3} /YStep {d:.3} /Matrix [{s}] /Resources << >> /Length {d} >>",

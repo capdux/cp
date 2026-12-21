@@ -1,5 +1,7 @@
 // HAST (Hypertext Abstract Syntax Tree) node types and emitter for lowlight@3.3.0
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 pub enum HastNodeType {
@@ -24,19 +26,19 @@ pub struct HastNode {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.value.deinit(alloc);
         for (i of 0.._.class_names.items.len) {
-            alloc.free(_.class_names.items[i]);
+            unsafe { alloc.free(_.class_names.items[i]); }
         }
         _.class_names.deinit(alloc);
         for (i of 0.._.children.items.len) {
             _.children.items[i].deinit(alloc);
-            alloc.destroy(_.children.items[i]);
+            unsafe { alloc.destroy(_.children.items[i]); }
         }
         _.children.deinit(alloc);
     }
 
     pub fn free(*_, alloc: std.mem.Allocator) {
         _.deinit(alloc);
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn hasClass(cls: []const u8): bool {
@@ -121,15 +123,15 @@ pub struct HastEmitter {
     stack: std.ArrayList(*HastNode),
 
     pub static fn init(alloc: std.mem.Allocator, class_prefix: []const u8): !HastEmitter {
-        let root = try alloc.create(HastNode);
+        let root = try unsafe { alloc.create(HastNode) };
         root.* = HastNode{ node_type: .Root };
-        let stack = std.ArrayList(*HastNode).empty;
+        let stack = ManagedVec<*HastNode>.init(alloc);
         errdefer {
-            stack.deinit(alloc);
+            stack.deinit();
             root.deinit(alloc);
-            alloc.destroy(root);
+            unsafe { alloc.destroy(root); }
         }
-        try stack.append(alloc, root);
+        try stack.push(root);
         return HastEmitter{
             alloc: alloc,
             class_prefix: class_prefix,
@@ -152,11 +154,11 @@ pub struct HastEmitter {
                 return;
             }
         }
-        let node = try _.alloc.create(HastNode);
+        let node = try unsafe { _.alloc.create(HastNode) };
         node.* = HastNode{ node_type: .Text };
         errdefer {
             node.deinit(_.alloc);
-            _.alloc.destroy(node);
+            unsafe { _.alloc.destroy(node); }
         }
         try node.value.appendSlice(_.alloc, text);
         try current.children.append(_.alloc, node);
@@ -174,31 +176,30 @@ pub struct HastEmitter {
     /// subsequent segments get repeated `_` suffixes (matching lowlight/issues/43).
     pub fn openNode(*_, name: []const u8): !void {
         const current = _.stack.items[_.stack.items.len - 1];
-        let child = try _.alloc.create(HastNode);
+        let child = try unsafe { _.alloc.create(HastNode) };
         child.* = HastNode{
             node_type: .Element,
             tag_name: "span",
         };
         errdefer {
             child.deinit(_.alloc);
-            _.alloc.destroy(child);
+            unsafe { _.alloc.destroy(child); }
         }
 
         let it = std.mem.splitScalar(u8, name, '.');
         let idx: usize = 0;
         while (seg := it.next()) {
-            let cls = std.ArrayList(u8).empty;
-            errdefer cls.deinit(_.alloc);
+            let cls = OwnedBytes.init(_.alloc);
             if (idx == 0) {
-                try cls.appendSlice(_.alloc, _.class_prefix);
-                try cls.appendSlice(_.alloc, seg);
+                try cls.appendSlice(_.class_prefix);
+                try cls.appendSlice(seg);
             } else {
-                try cls.appendSlice(_.alloc, seg);
+                try cls.appendSlice(seg);
                 for (_u of 0..idx) {
-                    try cls.append(_.alloc, '_');
+                    try cls.appendByte('_');
                 }
             }
-            const owned = try cls.toOwnedSlice(_.alloc);
+            const owned = try cls.toOwnedSlice();
             try child.class_names.append(_.alloc, owned);
             idx += 1;
         }
@@ -216,13 +217,13 @@ pub struct HastEmitter {
     pub fn addSublanguage(*_, other_root: *HastNode, name: ([]const u8)?): !void {
         const current = _.stack.items[_.stack.items.len - 1];
         if (lang_name := name) {
-            let span = try _.alloc.create(HastNode);
+            let span = try unsafe { _.alloc.create(HastNode) };
             span.* = HastNode{ node_type: .Element, tag_name: "span" };
             errdefer {
                 span.deinit(_.alloc);
-                _.alloc.destroy(span);
+                unsafe { _.alloc.destroy(span); }
             }
-            const owned = try _.alloc.dupe(u8, lang_name);
+            const owned = try unsafe { _.alloc.dupe(u8, lang_name) };
             try span.class_names.append(_.alloc, owned);
             for (i of 0..other_root.children.items.len) {
                 try span.children.append(_.alloc, other_root.children.items[i]);

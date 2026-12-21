@@ -1,6 +1,8 @@
 // Codec implementations for unsigned integer primitives, fixed byte arrays, Option<T>, tuples, and UTF-8 strings.
 // Ported 1:1 from Rust `tls_codec` 0.5.0 (`src/primitives.rs`, `src/arrays.rs`, `src/string.rs`).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     TlsError,
     U8Result,
@@ -36,9 +38,9 @@ pub fn serializeU8(alloc: std.mem.Allocator, value: u8, writer: *std.ArrayList(u
 
 /// Serialize `u8` into a newly allocated byte list.
 pub fn serializeU8Bytes(alloc: std.mem.Allocator, value: u8): BytesResult {
-    let out: std.ArrayList(u8) = .empty;
-    out.append(alloc, value) catch {
-        out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    out.appendByte(value) catch {
+        out.deinit();
         return BytesResult { err: TlsError { EncodingError: "out of memory" } };
     };
     return BytesResult { ok: out };
@@ -274,9 +276,9 @@ pub fn serializeArray(comptime LEN: usize, alloc: std.mem.Allocator, arr: [LEN]u
 
 /// Serialize a fixed-size byte array `[LEN]u8` into a newly allocated byte list.
 pub fn serializeArrayBytes(comptime LEN: usize, alloc: std.mem.Allocator, arr: [LEN]u8): BytesResult {
-    let out: std.ArrayList(u8) = .empty;
-    out.appendSlice(alloc, &arr) catch {
-        out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice(&arr) catch {
+        out.deinit();
         return BytesResult { err: TlsError { EncodingError: "out of memory" } };
     };
     return BytesResult { ok: out };
@@ -473,9 +475,9 @@ pub fn deserializeString(alloc: std.mem.Allocator, reader: *ByteReader): BytesRe
     if (!std.unicode.utf8ValidateSlice(slice)) {
         return BytesResult { err: TlsError { DecodingError: "invalid utf8" } };
     }
-    let out: std.ArrayList(u8) = .empty;
-    out.appendSlice(alloc, slice) catch {
-        out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice(slice) catch {
+        out.deinit();
         return BytesResult { err: TlsError { DecodingError: "out of memory" } };
     };
     reader.pos += length;

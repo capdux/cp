@@ -32,21 +32,21 @@ pub enum CaseStyle {
 
 /// Converts all ASCII letters in `s` to lowercase.
 pub fn toAsciiLowercase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     for (i of 0..s.len) out[i] = asciiToLower(s[i]);
     return out;
 }
 
 /// Converts all ASCII letters in `s` to uppercase.
 pub fn toAsciiUppercase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     for (i of 0..s.len) out[i] = asciiToUpper(s[i]);
     return out;
 }
 
 /// Swaps ASCII uppercase and lowercase letters.
 pub fn swapAsciiCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     for (i of 0..s.len) {
         const c = s[i];
         if (isAsciiLowercase(c)) {
@@ -62,7 +62,7 @@ pub fn swapAsciiCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 
 /// Capitalizes the first ASCII letter and lowercases the rest.
 pub fn capitalize(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     for (i of 0..s.len) {
         out[i] = if (i == 0) asciiToUpper(s[i]) else asciiToLower(s[i]);
     }
@@ -71,7 +71,7 @@ pub fn capitalize(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 
 /// Lowercases the first ASCII letter, keeping the rest unchanged.
 pub fn decapitalize(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     @memcpy(out, s);
     if (out.len > 0) out[0] = asciiToLower(out[0]);
     return out;
@@ -130,7 +130,7 @@ fn appendTitleWord(allocator: std.mem.Allocator, buf: *std.ArrayList(u8), w: []c
 /// Converts `s` to `lowerCamelCase`.
 pub fn toLowerCamelCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (i of 0..words.len) {
@@ -146,7 +146,7 @@ pub fn toLowerCamelCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `UpperCamelCase` / `PascalCase`.
 pub fn toUpperCamelCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (w of words) try appendTitleWord(allocator, &out, w);
@@ -166,7 +166,7 @@ pub fn toCamelCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `snake_case`.
 pub fn toSnakeCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (i of 0..words.len) {
@@ -179,7 +179,7 @@ pub fn toSnakeCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `SHOUTY_SNAKE_CASE`.
 pub fn toShoutySnakeCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (i of 0..words.len) {
@@ -192,7 +192,7 @@ pub fn toShoutySnakeCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `kebab-case`.
 pub fn toKebabCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (i of 0..words.len) {
@@ -205,7 +205,7 @@ pub fn toKebabCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `SHOUTY-KEBAB-CASE` / `COBOL-CASE`.
 pub fn toShoutyKebabCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (i of 0..words.len) {
@@ -218,7 +218,7 @@ pub fn toShoutyKebabCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `Train-Case`.
 pub fn toTrainCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (i of 0..words.len) {
@@ -231,7 +231,7 @@ pub fn toTrainCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `Title Case`.
 pub fn toTitleCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (i of 0..words.len) {
@@ -244,7 +244,7 @@ pub fn toTitleCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `Ada_Case`.
 pub fn toAdaCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (i of 0..words.len) {
@@ -257,7 +257,7 @@ pub fn toAdaCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `flatcase` (no delimiters, all lowercase).
 pub fn toFlatCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (w of words) try appendLowerWord(allocator, &out, w);
@@ -267,7 +267,7 @@ pub fn toFlatCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
 /// Converts `s` to `UPPERFLATCASE` (no delimiters, all uppercase).
 pub fn toUpperFlatCase(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
     const words = try splitCaseWords(allocator, s);
-    defer allocator.free(words);
+    defer { unsafe { allocator.free(words); } }
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     for (w of words) try appendUpperWord(allocator, &out, w);

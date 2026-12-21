@@ -2,47 +2,47 @@
 // Proxy configuration formatting & NO_PROXY bypass matching (`session.ProxyConfiguration` + `browser.createUserContext`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { ProxyConfig, ProxyType } from "./parser_session_browser.cp";
 
 /// Format Chromium `Target.createBrowserContext` `proxyServer` string from `ProxyConfig`.
 pub fn formatCdpProxyServer(alloc: std.mem.Allocator, cfg: ProxyConfig): []u8! {
-    if (cfg.proxyType != ProxyType.Manual) return alloc.dupe(u8, "");
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (cfg.proxyType != ProxyType.Manual) return unsafe { alloc.dupe(u8, "") };
+    let out = OwnedBytes.init(alloc);
 
     if (cfg.httpProxy.len > 0) {
-        try out.appendSlice(alloc, "http=");
-        try out.appendSlice(alloc, cfg.httpProxy);
+        try out.appendSlice("http=");
+        try out.appendSlice(cfg.httpProxy);
     }
     if (cfg.sslProxy.len > 0) {
-        if (out.items.len > 0) try out.append(alloc, ';');
-        try out.appendSlice(alloc, "https=");
-        try out.appendSlice(alloc, cfg.sslProxy);
+        if (out.items.len > 0) try out.appendByte(';');
+        try out.appendSlice("https=");
+        try out.appendSlice(cfg.sslProxy);
     }
     if (cfg.socksProxy.len > 0) {
-        if (out.items.len > 0) try out.append(alloc, ';');
+        if (out.items.len > 0) try out.appendByte(';');
         const scheme: string = if (cfg.socksVersion == 4) "socks4://" else "socks5://";
-        try out.appendSlice(alloc, scheme);
-        try out.appendSlice(alloc, cfg.socksProxy);
+        try out.appendSlice(scheme);
+        try out.appendSlice(cfg.socksProxy);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Format Chromium `proxyBypassList` semicolon-separated string from comma-separated `noProxy`.
 pub fn formatCdpProxyBypassList(alloc: std.mem.Allocator, noProxyCsv: string): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let it = std.mem.splitScalar(u8, noProxyCsv, ',');
     let count: usize = 0;
     while (raw := it.next()) {
         const entry = trim(raw);
         if (entry.len == 0) continue;
-        if (count > 0) try out.append(alloc, ';');
-        try out.appendSlice(alloc, entry);
+        if (count > 0) try out.appendByte(';');
+        try out.appendSlice(entry);
         count += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Evaluate whether `host` matches a comma/semicolon-separated `noProxy` bypass list.

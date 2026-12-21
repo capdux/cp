@@ -3,6 +3,8 @@
 // Migrated from @jsonjoy.com/fs-node/lib/volume.js & @jsonjoy.com/fs-node-utils/lib/inspect.js
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     S_IFMT,
     DEFAULT_DIR_MODE,
@@ -195,29 +197,29 @@ pub fn sbMountSync(
     entries: []const MountEntry,
 ): void! {
     const base = try resolvePath(sb.alloc, sb.cwd, if (mount_point.len == 0) "/" else mount_point);
-    defer sb.alloc.free(base);
+    defer { unsafe { sb.alloc.free(base); } }
 
     if (!std.mem.eql(u8, base, "/")) {
         const created = try sbMkdirSync(sb, base, MkdirOptions{ .recursive = true, .mode = DEFAULT_DIR_MODE });
-        if (c := created) sb.alloc.free(c);
+        if (c := created) unsafe { sb.alloc.free(c); }
     }
 
     for (i of 0..entries.len) {
         const ent = entries[i];
         const full_path = try joinPaths(sb.alloc, base, ent.path);
-        defer sb.alloc.free(full_path);
+        defer { unsafe { sb.alloc.free(full_path); } }
 
         if (content := ent.content) {
             // Ensure parent directory exists
             const parent_dir = parentOfPath(full_path);
             if (parent_dir.len > 0 && !std.mem.eql(u8, parent_dir, "/")) {
                 const c2 = try sbMkdirSync(sb, parent_dir, MkdirOptions{ .recursive = true, .mode = DEFAULT_DIR_MODE });
-                if (p := c2) sb.alloc.free(p);
+                if (p := c2) unsafe { sb.alloc.free(p); }
             }
             try sbWriteFileSync(sb, full_path, content, WriteFileOptions{});
         } else {
             const c3 = try sbMkdirSync(sb, full_path, MkdirOptions{ .recursive = true, .mode = DEFAULT_DIR_MODE });
-            if (p := c3) sb.alloc.free(p);
+            if (p := c3) unsafe { sb.alloc.free(p); }
         }
     }
 }
@@ -240,16 +242,15 @@ pub fn sbToTreeString(sb: *Superblock, root_path: []const u8): ([]u8)! {
     const root_link = sb.links.getPtr(link_id) ??
         return sb.recordError(ErrorCode.ENOENT, "inspect", target, "");
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(sb.alloc);
+    let out = OwnedBytes.init(sb.alloc);
 
     const root_abs = try root_link.getPath(sb.alloc);
-    defer sb.alloc.free(root_abs);
-    try out.appendSlice(sb.alloc, root_abs);
-    try out.append(sb.alloc, '\n');
+    defer { unsafe { sb.alloc.free(root_abs); } }
+    try out.appendSlice(root_abs);
+    try out.appendByte('\n');
 
     try renderTreeChildren(sb, link_id, "", *out);
-    return out.toOwnedSlice(sb.alloc);
+    return out.toOwnedSlice();
 }
 
 fn renderTreeChildren(
@@ -264,7 +265,7 @@ fn renderTreeChildren(
     };
     defer {
         for (i of 0..child_names.items.len) {
-            sb.alloc.free(child_names.items[i]);
+            unsafe { sb.alloc.free(child_names.items[i]); }
         }
         child_names.deinit(sb.alloc);
     }

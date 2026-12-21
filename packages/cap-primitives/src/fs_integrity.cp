@@ -1,6 +1,8 @@
 // Content fingerprinting (FNV-1a 64-bit & CRC32), capability directory tree snapshots,
 // and deterministic directory diffing for integrity verification.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { CapIoError } from "./errors.cp";
 import { FileType, OpenOptions } from "./fs_types.cp";
 import { CapDirHandle, openBeneath, readDirBeneath, statBeneath } from "./posix_backend.cp";
@@ -50,7 +52,7 @@ pub struct SnapshotEntry {
     mode: u32;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rel_path);
+        unsafe { allocator.free(_.rel_path); }
     }
 }
 
@@ -100,31 +102,31 @@ pub struct DirSnapshot {
         let snap = DirSnapshot.init(allocator);
         errdefer snap.deinit();
 
-        let stack: std.ArrayListUnmanaged([]u8) = .empty;
+        let stack = ManagedVec<[]u8>.init(allocator);
         defer {
             let i: usize = 0;
             while (i < stack.items.len) {
-                allocator.free(stack.items[i]);
+                unsafe { allocator.free(stack.items[i]); }
                 i += 1;
             }
-            stack.deinit(allocator);
+            stack.deinit();
         }
 
-        try stack.append(allocator, try allocator.dupe(u8, rel_root));
+        try stack.push(try unsafe { allocator.dupe(u8, rel_root) });
 
         while (stack.items.len > 0) {
             const cur = stack.pop().?;
-            defer allocator.free(cur);
+            defer { unsafe { allocator.free(cur); } }
 
             let rd = try readDirBeneath(allocator, dir, cur);
             defer rd.deinit();
 
             while (ent := rd.next()) {
                 const child_rel = if (std.mem.eql(u8, cur, "."))
-                    try allocator.dupe(u8, ent.fileName())
+                    try unsafe { allocator.dupe(u8, ent.fileName()) }
                 else
                     try std.fmt.allocPrint(allocator, "{s}/{s}", .{ cur, ent.fileName() });
-                errdefer allocator.free(child_rel);
+                errdefer { unsafe { allocator.free(child_rel); } }
 
                 const meta = try statBeneath(allocator, dir, child_rel, .no);
                 let hash: u64 = 0;
@@ -132,7 +134,7 @@ pub struct DirSnapshot {
                     let f = try openBeneath(allocator, dir, child_rel, OpenOptions.readOnly());
                     defer f.close();
                     const bytes = try f.readAll(allocator, 64 * 1024 * 1024);
-                    defer allocator.free(bytes);
+                    defer { unsafe { allocator.free(bytes); } }
                     hash = fnv1a64(bytes);
                 }
 
@@ -145,7 +147,7 @@ pub struct DirSnapshot {
                 });
 
                 if (meta.isDir()) {
-                    try stack.append(allocator, try allocator.dupe(u8, child_rel));
+                    try stack.push(try unsafe { allocator.dupe(u8, child_rel) });
                 }
             }
         }
@@ -169,7 +171,7 @@ pub struct DirDiffItem {
     kind: DirDiffKind;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rel_path);
+        unsafe { allocator.free(_.rel_path); }
     }
 }
 
@@ -219,23 +221,23 @@ pub fn computeDirDiff(
         if (a := after.find(b.rel_path)) {
             if (!b.file_type.eql(a.file_type)) {
                 try diff.items.append(allocator, .{
-                    .rel_path = try allocator.dupe(u8, b.rel_path),
+                    .rel_path = try unsafe { allocator.dupe(u8, b.rel_path) },
                     .kind = .modified_type,
                 });
             } else if (b.size != a.size || b.content_hash != a.content_hash) {
                 try diff.items.append(allocator, .{
-                    .rel_path = try allocator.dupe(u8, b.rel_path),
+                    .rel_path = try unsafe { allocator.dupe(u8, b.rel_path) },
                     .kind = .modified_content,
                 });
             } else if (b.mode != a.mode) {
                 try diff.items.append(allocator, .{
-                    .rel_path = try allocator.dupe(u8, b.rel_path),
+                    .rel_path = try unsafe { allocator.dupe(u8, b.rel_path) },
                     .kind = .modified_mode,
                 });
             }
         } else {
             try diff.items.append(allocator, .{
-                .rel_path = try allocator.dupe(u8, b.rel_path),
+                .rel_path = try unsafe { allocator.dupe(u8, b.rel_path) },
                 .kind = .removed,
             });
         }
@@ -248,7 +250,7 @@ pub fn computeDirDiff(
         const a = after.entries.items[j];
         if (before.find(a.rel_path) == null) {
             try diff.items.append(allocator, .{
-                .rel_path = try allocator.dupe(u8, a.rel_path),
+                .rel_path = try unsafe { allocator.dupe(u8, a.rel_path) },
                 .kind = .added,
             });
         }

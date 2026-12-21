@@ -15,7 +15,7 @@ fn emptyObject(): JsonValue {
 }
 
 pub fn jsoncParse(allocator: std.mem.Allocator, raw: []const u8): JsonValue {
-    let out_buf = allocator.alloc(u8, raw.len + 1) catch return emptyObject();
+    let out_buf = unsafe { allocator.alloc(u8, raw.len + 1) } catch return emptyObject();
     const cleaned = minifyJsonc(raw, out_buf) orelse return emptyObject();
     const trimmed = std.mem.trim(u8, cleaned, " \t\r\n");
     if (trimmed.len == 0) return emptyObject();
@@ -26,11 +26,11 @@ fn joinDup(allocator: std.mem.Allocator, a: []const u8, b: []const u8): ([]u8)? 
     let buf: [4096]u8 = undefined;
     const parts: [2][]const u8 = [a, b];
     const joined = joinPosix(parts[0..], buf[0..]);
-    return allocator.dupe(u8, joined) catch null;
+    return unsafe { allocator.dupe(u8, joined) } catch null;
 }
 
 fn checkFileOrJson(allocator: std.mem.Allocator, candidate: []const u8): ([]u8)? {
-    if (exists(candidate)) return allocator.dupe(u8, candidate) catch null;
+    if (exists(candidate)) return unsafe { allocator.dupe(u8, candidate) } catch null;
     if (!std.mem.endsWith(u8, candidate, ".json")) {
         const with_ext = std.fmt.allocPrint(allocator, "{s}.json", .{candidate}) catch return null;
         if (exists(with_ext)) return with_ext;
@@ -55,12 +55,12 @@ pub fn findUp(allocator: std.mem.Allocator, name: []const u8, start_dir: []const
 }
 
 pub fn resolveTsConfigFromFile(allocator: std.mem.Allocator, cwd: []const u8, filename: []const u8): ([]u8)? {
-    if (isAbsolutePosix(filename)) return if (exists(filename)) (allocator.dupe(u8, filename) catch null) else null;
+    if (isAbsolutePosix(filename)) return if (exists(filename)) (unsafe { allocator.dupe(u8, filename) } catch null) else null;
     return findUp(allocator, filename, cwd, null);
 }
 
 pub fn resolveTsConfigFromExtends(allocator: std.mem.Allocator, cwd: []const u8, name: []const u8): ([]u8)? {
-    if (isAbsolutePosix(name)) return if (exists(name)) (allocator.dupe(u8, name) catch null) else null;
+    if (isAbsolutePosix(name)) return if (exists(name)) (unsafe { allocator.dupe(u8, name) } catch null) else null;
     if (std.mem.startsWith(u8, name, ".")) return findUp(allocator, name, cwd, null);
     let dir = cwd;
     while (true) {
@@ -150,7 +150,7 @@ fn resolveBaseUrl(allocator: std.mem.Allocator, data: JsonValue, config_dir: []c
     const single_arr: [1]JsonField = [JsonField{ key: "compilerOptions", value: JsonValue{ tag: .Object, obj_val: co_slice } }];
     return mergeConfigs(allocator, data, JsonValue{
         tag: .Object,
-        obj_val: allocator.dupe(JsonField, single_arr[0..]) catch return data,
+        obj_val: unsafe { allocator.dupe(JsonField, single_arr[0..]) } catch return data,
     }, false);
 }
 

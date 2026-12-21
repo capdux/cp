@@ -1,5 +1,7 @@
 // TIFF, BigTIFF, and HEIF/AVIF/HEIC container dimension detectors.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { View, ImageDim, ImageResult, ImageSizeError, BoxInfo, fourCC, findBox } from "./view.cp";
 
 // --- TIFF & BigTIFF ---
@@ -172,7 +174,7 @@ fn readIpma(
         if (off + 1 > view.len()) break;
         const count = (view.u8At(off) catch break) as usize;
         off += 1;
-        let p_list = try alloc.alloc(u32, count);
+        let p_list = try unsafe { alloc.alloc(u32, count) };
         let filled: usize = 0;
         for (j of 0..count) {
             * = j;
@@ -209,12 +211,12 @@ pub fn calcHeif(alloc: std.mem.Allocator, view: View): ImageSizeError!ImageResul
     defer arena.deinit();
     const tmp = arena.allocator();
 
-    let images = std.ArrayList(ImageDim).empty;
-    let raw_sizes = std.ArrayList(ImageDim).empty;
-    let ispe_indices = std.ArrayList(u32).empty;
-    let claps = std.ArrayList(PropEntryBox).empty;
-    let irots = std.ArrayList(PropEntryU8).empty;
-    let imirs = std.ArrayList(PropEntryU8).empty;
+    let images = ManagedVec<ImageDim>.init(tmp);
+    let raw_sizes = ManagedVec<ImageDim>.init(tmp);
+    let ispe_indices = ManagedVec<u32>.init(tmp);
+    let claps = ManagedVec<PropEntryBox>.init(tmp);
+    let irots = ManagedVec<PropEntryU8>.init(tmp);
+    let imirs = ManagedVec<PropEntryU8>.init(tmp);
 
     let orientation: u16 = 1;
     let pending_irot: u8? = null;
@@ -232,21 +234,21 @@ pub fn calcHeif(alloc: std.mem.Allocator, view: View): ImageSizeError!ImageResul
             const rh = try view.u32be(off + 16);
             orientation = toHeifOrientation(pending_irot, pending_imir);
             const dim = ImageDim { width: rw, height: rh };
-            images.append(tmp, dim) catch return ImageSizeError.OutOfMemory;
-            raw_sizes.append(tmp, dim) catch return ImageSizeError.OutOfMemory;
-            ispe_indices.append(tmp, prop_idx) catch return ImageSizeError.OutOfMemory;
+            images.push(dim) catch return ImageSizeError.OutOfMemory;
+            raw_sizes.push(dim) catch return ImageSizeError.OutOfMemory;
+            ispe_indices.push(prop_idx) catch return ImageSizeError.OutOfMemory;
             pending_irot = null;
             pending_imir = null;
         } else if (view.is(off + 4, "clap")) {
-            claps.append(tmp, PropEntryBox { prop_index: prop_idx, box: BoxInfo { offset: off, size: size } }) catch return ImageSizeError.OutOfMemory;
+            claps.push(PropEntryBox { prop_index: prop_idx, box: BoxInfo { offset: off, size: size } }) catch return ImageSizeError.OutOfMemory;
         } else if (view.is(off + 4, "irot")) {
             const angle = (try view.u8At(off + 8)) & 0x03;
             pending_irot = angle;
-            irots.append(tmp, PropEntryU8 { prop_index: prop_idx, value: angle }) catch return ImageSizeError.OutOfMemory;
+            irots.push(PropEntryU8 { prop_index: prop_idx, value: angle }) catch return ImageSizeError.OutOfMemory;
         } else if (view.is(off + 4, "imir")) {
             const axis = (try view.u8At(off + 8)) & 0x01;
             pending_imir = axis;
-            imirs.append(tmp, PropEntryU8 { prop_index: prop_idx, value: axis }) catch return ImageSizeError.OutOfMemory;
+            imirs.push(PropEntryU8 { prop_index: prop_idx, value: axis }) catch return ImageSizeError.OutOfMemory;
         }
         prop_idx += 1;
         off += size;
@@ -296,6 +298,6 @@ pub fn calcHeif(alloc: std.mem.Allocator, view: View): ImageSizeError!ImageResul
     if (images.items.len == 1) {
         return ImageResult { width: w0, height: h0, type_name: brand_name, orientation: orientation };
     }
-    const out_imgs = alloc.dupe(ImageDim, images.items) catch return ImageSizeError.OutOfMemory;
+    const out_imgs = unsafe { alloc.dupe(ImageDim, images.items) } catch return ImageSizeError.OutOfMemory;
     return ImageResult { width: w0, height: h0, type_name: brand_name, orientation: orientation, images: out_imgs };
 }

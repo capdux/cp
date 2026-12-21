@@ -8,13 +8,15 @@ import { Socket } from "./socket.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const NamespaceBinding = struct {
     nsp: []u8,
     socket_id: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.nsp);
-        alloc.free(_.socket_id);
+        unsafe { alloc.free(_.nsp); }
+        unsafe { alloc.free(_.socket_id); }
     }
 };
 
@@ -30,9 +32,9 @@ pub struct Client {
     close_reason: DisconnectReason? = null,
 
     pub static fn init(alloc: std.mem.Allocator, id: []const u8, remote: []const u8, connect_timeout_ms: u64, now_ms: i64): !Client {
-        const dup_id = try alloc.dupe(u8, id);
-        errdefer alloc.free(dup_id);
-        const dup_remote = try alloc.dupe(u8, remote);
+        const dup_id = try unsafe { alloc.dupe(u8, id) };
+        errdefer { unsafe { alloc.free(dup_id); } }
+        const dup_remote = try unsafe { alloc.dupe(u8, remote) };
         return .{
             alloc: alloc,
             id: dup_id,
@@ -47,26 +49,26 @@ pub struct Client {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.id);
-        _.alloc.free(_.remoteAddress);
+        unsafe { _.alloc.free(_.id); }
+        unsafe { _.alloc.free(_.remoteAddress); }
         for (*b of _.connected_nsps.items) b.deinit(_.alloc);
         _.connected_nsps.deinit(_.alloc);
-        for (f of _.encoded_frames.items) _.alloc.free(f);
+        for (f of _.encoded_frames.items) unsafe { _.alloc.free(f); }
         _.encoded_frames.deinit(_.alloc);
     }
 
     pub fn bindNamespace(*_, nsp: []const u8, socket_id: []const u8): !void {
         for (*b of _.connected_nsps.items) {
             if (std.mem.eql(u8, b.nsp, nsp)) {
-                _.alloc.free(b.socket_id);
-                b.socket_id = try _.alloc.dupe(u8, socket_id);
+                unsafe { _.alloc.free(b.socket_id); }
+                b.socket_id = try unsafe { _.alloc.dupe(u8, socket_id) };
                 _.connect_deadline_ms = 0;
                 return;
             }
         }
-        const n = try _.alloc.dupe(u8, nsp);
-        errdefer _.alloc.free(n);
-        const sid = try _.alloc.dupe(u8, socket_id);
+        const n = try unsafe { _.alloc.dupe(u8, nsp) };
+        errdefer { unsafe { _.alloc.free(n); } }
+        const sid = try unsafe { _.alloc.dupe(u8, socket_id) };
         try _.connected_nsps.append(_.alloc, .{ nsp: n, socket_id: sid });
         // Once at least one namespace is connected, clear connectTimeout
         _.connect_deadline_ms = 0;
@@ -116,25 +118,24 @@ pub struct Client {
         defer out.deinit(_.alloc);
         for (item of out.items) {
             switch (item) {
-                .str => |s| try _.encoded_frames.append(_.alloc, try _.alloc.dupe(u8, s)),
-                .binary => |b| try _.encoded_frames.append(_.alloc, try _.alloc.dupe(u8, b)),
+                .str => |s| try _.encoded_frames.append(_.alloc, try unsafe { _.alloc.dupe(u8, s) }),
+                .binary => |b| try _.encoded_frames.append(_.alloc, try unsafe { _.alloc.dupe(u8, b) }),
             }
         }
     }
 
     pub fn encodeConnectError(*_, nsp: []const u8, message: []const u8): ![]u8 {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.alloc);
-        try buf.append(_.alloc, '4'); // PacketType.CONNECT_ERROR
+        let buf = OwnedBytes.init(_.alloc);
+        try buf.appendByte('4'); // PacketType.CONNECT_ERROR
         if (!std.mem.eql(u8, nsp, "/")) {
-            try buf.appendSlice(_.alloc, nsp);
-            try buf.append(_.alloc, ',');
+            try buf.appendSlice(nsp);
+            try buf.appendByte(',');
         }
-        try buf.appendSlice(_.alloc, "{\"message\":\"");
-        try buf.appendSlice(_.alloc, message);
-        try buf.appendSlice(_.alloc, "\"}");
-        const wire = try buf.toOwnedSlice(_.alloc);
-        try _.encoded_frames.append(_.alloc, try _.alloc.dupe(u8, wire));
+        try buf.appendSlice("{\"message\":\"");
+        try buf.appendSlice(message);
+        try buf.appendSlice("\"}");
+        const wire = try buf.toOwnedSlice();
+        try _.encoded_frames.append(_.alloc, try unsafe { _.alloc.dupe(u8, wire) });
         return wire;
     }
 
@@ -147,7 +148,7 @@ pub struct Client {
     }
 
     pub fn clearFrames(*_) {
-        for (f of _.encoded_frames.items) _.alloc.free(f);
+        for (f of _.encoded_frames.items) unsafe { _.alloc.free(f); }
         _.encoded_frames.clearRetainingCapacity();
     }
 }

@@ -39,7 +39,7 @@ pub struct WBuf {
     pub fn deinit(*_) {
         if (_.owns_buffers) {
             for (buf of _.buffers.items) {
-                _.allocator.free(buf);
+                unsafe { _.allocator.free(buf); }
             }
         }
         _.buffers.deinit(_.allocator);
@@ -76,7 +76,7 @@ pub struct WBuf {
         let buf: []u8 = undefined;
         if (_.slice_queue_head >= _.slice_queue.items.len) {
             // Most common case
-            buf = _.allocator.alloc(u8, _.to_reserve) catch return error.OutOfMemory;
+            buf = unsafe { _.allocator.alloc(u8, _.to_reserve) } catch return error.OutOfMemory;
         } else {
             // Only for `.slice()` results
             buf = _.slice_queue.items[_.slice_queue_head];
@@ -90,7 +90,7 @@ pub struct WBuf {
         _.to_reserve = 0;
 
         _.buffers.append(_.allocator, buf) catch {
-            if (_.owns_buffers) _.allocator.free(buf);
+            if (_.owns_buffers) unsafe { _.allocator.free(buf); }
             return error.OutOfMemory;
         };
         _.avail = buf.len;
@@ -413,8 +413,8 @@ pub struct WBuf {
 
     pub fn renderFlat(allocator: std.mem.Allocator): WBufError!([]u8) {
         const chunks = _.render(allocator)?;
-        defer allocator.free(chunks);
-        let flat = allocator.alloc(u8, _.size) catch return error.OutOfMemory;
+        defer { unsafe { allocator.free(chunks); } }
+        let flat = unsafe { allocator.alloc(u8, _.size) } catch return error.OutOfMemory;
         let pos: usize = 0;
         for (c of chunks) {
             @memcpy(flat[pos .. pos + c.len], c);

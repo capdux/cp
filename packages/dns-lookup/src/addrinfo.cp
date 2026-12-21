@@ -78,7 +78,7 @@ pub struct AddrInfo {
     /// Free any heap-allocated `canonname` owned by this `AddrInfo`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.canonname != null) {
-            alloc.free(_.canonname.?);
+            unsafe { alloc.free(_.canonname.?); }
             _.canonname = null;
         }
     }
@@ -164,7 +164,7 @@ pub struct AddrInfoIter {
         let canon: ([]u8)? = null;
         if (node.canonname != null) {
             const cslice = std.mem.span(node.canonname.?);
-            canon = try _.alloc.dupe(u8, cslice);
+            canon = try unsafe { _.alloc.dupe(u8, cslice) };
         }
         return AddrInfo {
             flags: 0,
@@ -201,7 +201,7 @@ pub fn freeAddrInfoSlice(alloc: std.mem.Allocator, items: []AddrInfo) {
         items[i].deinit(alloc);
         i += 1;
     }
-    alloc.free(items);
+    unsafe { alloc.free(items); }
 }
 
 /// Retrieve socket information for a host, service, or both via libc `getaddrinfo`.
@@ -220,7 +220,7 @@ pub fn getaddrinfo(
 
     let host_buf: ([]u8)? = null;
     defer {
-        if (host_buf != null) alloc.free(host_buf.?);
+        if (host_buf != null) unsafe { alloc.free(host_buf.?); }
     }
     if (host != null) {
         const hs = host.?;
@@ -228,7 +228,7 @@ pub fn getaddrinfo(
             setErrOut(err_out, LookupError.fromIo("Interior nul byte in host"));
             return error.NulByteInInput;
         }
-        let hb = try alloc.alloc(u8, hs.len + 1);
+        let hb = try unsafe { alloc.alloc(u8, hs.len + 1) };
         @memcpy(hb[0..hs.len], hs);
         hb[hs.len] = 0;
         host_buf = hb;
@@ -236,7 +236,7 @@ pub fn getaddrinfo(
 
     let serv_buf: ([]u8)? = null;
     defer {
-        if (serv_buf != null) alloc.free(serv_buf.?);
+        if (serv_buf != null) unsafe { alloc.free(serv_buf.?); }
     }
     if (service != null) {
         const ss = service.?;
@@ -244,7 +244,7 @@ pub fn getaddrinfo(
             setErrOut(err_out, LookupError.fromIo("Interior nul byte in service"));
             return error.NulByteInInput;
         }
-        let sb = try alloc.alloc(u8, ss.len + 1);
+        let sb = try unsafe { alloc.alloc(u8, ss.len + 1) };
         @memcpy(sb[0..ss.len], ss);
         sb[ss.len] = 0;
         serv_buf = sb;

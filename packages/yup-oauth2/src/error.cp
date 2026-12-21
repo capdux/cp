@@ -1,6 +1,8 @@
 // Error types and rich diagnostic formatting for yup-oauth2 (RFC 6749 §5.2 & RFC 8628 §3.5)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 /// Unified CP error set for yup-oauth2 operations.
@@ -81,13 +83,13 @@ pub struct AuthError {
     error_uri: ([]u8)? = null,
 
     static fn init(alloc: std.mem.Allocator, code_str: []const u8, description: ([]const u8)?, uri: ([]const u8)?): Self! {
-        const raw_copy = alloc.dupe(u8, code_str)?;
-        errdefer alloc.free(raw_copy);
+        const raw_copy = unsafe { alloc.dupe(u8, code_str) }?;
+        errdefer { unsafe { alloc.free(raw_copy); } }
         let desc_copy: ([]u8)? = null;
-        if (d := description) desc_copy = alloc.dupe(u8, d)?;
-        errdefer if (d := desc_copy) alloc.free(d);
+        if (d := description) desc_copy = unsafe { alloc.dupe(u8, d) }?;
+        errdefer if (d := desc_copy) unsafe { alloc.free(d); }
         let uri_copy: ([]u8)? = null;
-        if (u := uri) uri_copy = alloc.dupe(u8, u)?;
+        if (u := uri) uri_copy = unsafe { alloc.dupe(u8, u) }?;
         return AuthError{
             error_code: AuthErrorCode.fromString(code_str),
             raw_code: raw_copy,
@@ -140,25 +142,24 @@ pub struct AuthError {
 
     /// Formats matching upstream Display: `<code>[: <description>][; See <uri> for more info]`.
     fn format(alloc: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.appendSlice(alloc, _.codeStr())?;
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice(_.codeStr())?;
         if (desc := _.error_description) {
-            buf.appendSlice(alloc, ": ")?;
-            buf.appendSlice(alloc, desc)?;
+            buf.appendSlice(": ")?;
+            buf.appendSlice(desc)?;
         }
         if (uri := _.error_uri) {
-            buf.appendSlice(alloc, "; See ")?;
-            buf.appendSlice(alloc, uri)?;
-            buf.appendSlice(alloc, " for more info")?;
+            buf.appendSlice("; See ")?;
+            buf.appendSlice(uri)?;
+            buf.appendSlice(" for more info")?;
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.raw_code.len > 0) alloc.free(_.raw_code);
-        if (d := _.error_description) alloc.free(d);
-        if (u := _.error_uri) alloc.free(u);
+        if (_.raw_code.len > 0) unsafe { alloc.free(_.raw_code); }
+        if (d := _.error_description) unsafe { alloc.free(d); }
+        if (u := _.error_uri) unsafe { alloc.free(u); }
         _.raw_code = [];
         _.error_description = null;
         _.error_uri = null;
@@ -175,11 +176,11 @@ pub struct SendError {
 
     static fn timeout(): SendError { return SendError{ kind: .Timeout, detail: [] }; }
     static fn init(alloc: std.mem.Allocator, kind: SendErrorKind, msg: []const u8): Self! {
-        return SendError{ kind: kind, detail: alloc.dupe(u8, msg)? };
+        return SendError{ kind: kind, detail: unsafe { alloc.dupe(u8, msg) }? };
     }
 
     fn format(alloc: std.mem.Allocator): ([]u8)! {
-        if (_.kind == .Timeout) return alloc.dupe(u8, "Request timed out");
+        if (_.kind == .Timeout) return unsafe { alloc.dupe(u8, "Request timed out") };
         const prefix: []const u8 = switch (_.kind) {
             .Timeout => "Request timed out",
             .ConnectionFailed => "Connection failed: ",
@@ -191,7 +192,7 @@ pub struct SendError {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.detail.len > 0) alloc.free(_.detail);
+        if (_.detail.len > 0) unsafe { alloc.free(_.detail); }
         _.detail = [];
     }
 }
@@ -205,7 +206,7 @@ pub struct TokenStorageError {
     message: []u8 = [],
 
     static fn init(alloc: std.mem.Allocator, kind: TokenStorageErrorKind, msg: []const u8): Self! {
-        return TokenStorageError{ kind: kind, message: alloc.dupe(u8, msg)? };
+        return TokenStorageError{ kind: kind, message: unsafe { alloc.dupe(u8, msg) }? };
     }
 
     fn format(alloc: std.mem.Allocator): ([]u8)! {
@@ -219,7 +220,7 @@ pub struct TokenStorageError {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
         _.message = [];
     }
 }
@@ -233,7 +234,7 @@ pub struct CredentialSourceError {
     detail: []u8 = [],
 
     static fn init(alloc: std.mem.Allocator, kind: CredentialSourceErrorKind, detail: []const u8): Self! {
-        return CredentialSourceError{ kind: kind, detail: alloc.dupe(u8, detail)? };
+        return CredentialSourceError{ kind: kind, detail: unsafe { alloc.dupe(u8, detail) }? };
     }
 
     fn format(alloc: std.mem.Allocator): ([]u8)! {
@@ -249,7 +250,7 @@ pub struct CredentialSourceError {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.detail.len > 0) alloc.free(_.detail);
+        if (_.detail.len > 0) unsafe { alloc.free(_.detail); }
         _.detail = [];
     }
 }
@@ -269,16 +270,16 @@ pub struct OAuthError {
     http_status: u16 = 0,
 
     static fn init(alloc: std.mem.Allocator, kind: ErrorKind, msg: []const u8): Self! {
-        return OAuthError{ kind: kind, message: alloc.dupe(u8, msg)? };
+        return OAuthError{ kind: kind, message: unsafe { alloc.dupe(u8, msg) }? };
     }
 
     static fn httpError(alloc: std.mem.Allocator, status: u16, msg: []const u8): Self! {
-        return OAuthError{ kind: .HttpError, message: alloc.dupe(u8, msg)?, http_status: status };
+        return OAuthError{ kind: .HttpError, message: unsafe { alloc.dupe(u8, msg) }?, http_status: status };
     }
 
     static fn fromAuthError(alloc: std.mem.Allocator, auth_err: AuthError): Self! {
         const formatted = auth_err.format(alloc)?;
-        errdefer alloc.free(formatted);
+        errdefer { unsafe { alloc.free(formatted); } }
         return OAuthError{ kind: .AuthError, message: formatted, auth_error: auth_err.clone(alloc)? };
     }
 
@@ -311,7 +312,7 @@ pub struct OAuthError {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
         _.message = [];
         if (ae := _.auth_error) {
             let tmp = ae;

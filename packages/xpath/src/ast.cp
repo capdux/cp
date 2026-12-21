@@ -146,7 +146,7 @@ pub struct ExprArena {
     root: ExprId = NULL_EXPR,
 
     pub static fn init(alloc: std.mem.Allocator, source: []const u8): ExprArena ! XPathError {
-        const copy = alloc.dupe(u8, source) catch return XPathError.OutOfMemory;
+        const copy = unsafe { alloc.dupe(u8, source) } catch return XPathError.OutOfMemory;
         return ExprArena{ .alloc = alloc, .source_copy = copy };
     }
 
@@ -158,7 +158,7 @@ pub struct ExprArena {
         }
         _.exprs.deinit(_.alloc);
         if (_.source_copy.len > 0) {
-            _.alloc.free(_.source_copy);
+            unsafe { _.alloc.free(_.source_copy); }
             _.source_copy = &.{};
         }
     }

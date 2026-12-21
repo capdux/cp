@@ -219,10 +219,10 @@ pub fn splitLeafNode2(
     params: RTreeParams,
 ): !usize {
     const n = pool.nodes.items[node_id].items.items.len;
-    let entries = try allocator.alloc(SplitEntry2, n);
-    defer allocator.free(entries);
-    let work = try allocator.alloc(SplitEntry2, n);
-    defer allocator.free(work);
+    let entries = try unsafe { allocator.alloc(SplitEntry2, n) };
+    defer { unsafe { allocator.free(entries); } }
+    let work = try unsafe { allocator.alloc(SplitEntry2, n) };
+    defer { unsafe { allocator.free(work); } }
 
     for (i of 0..n) {
         entries[i] = SplitEntry2 {
@@ -234,8 +234,8 @@ pub fn splitLeafNode2(
     }
 
     const plan = computeRStarSplit2(entries, work, params.min_size);
-    const old_items = try allocator.dupe(T, pool.nodes.items[node_id].items.items);
-    defer allocator.free(old_items);
+    const old_items = try unsafe { allocator.dupe(T, pool.nodes.items[node_id].items.items) };
+    defer { unsafe { allocator.free(old_items); } }
 
     const sibling_id = try pool.allocNode(allocator, .Leaf);
     pool.nodes.items[node_id].items.clearRetainingCapacity();
@@ -261,10 +261,10 @@ pub fn splitParentNode2(
     params: RTreeParams,
 ): !usize {
     const n = pool.nodes.items[node_id].children.items.len;
-    let entries = try allocator.alloc(SplitEntry2, n);
-    defer allocator.free(entries);
-    let work = try allocator.alloc(SplitEntry2, n);
-    defer allocator.free(work);
+    let entries = try unsafe { allocator.alloc(SplitEntry2, n) };
+    defer { unsafe { allocator.free(entries); } }
+    let work = try unsafe { allocator.alloc(SplitEntry2, n) };
+    defer { unsafe { allocator.free(work); } }
 
     for (i of 0..n) {
         const cid = pool.nodes.items[node_id].children.items[i];
@@ -277,8 +277,8 @@ pub fn splitParentNode2(
     }
 
     const plan = computeRStarSplit2(entries, work, params.min_size);
-    const old_children = try allocator.dupe(usize, pool.nodes.items[node_id].children.items);
-    defer allocator.free(old_children);
+    const old_children = try unsafe { allocator.dupe(usize, pool.nodes.items[node_id].children.items) };
+    defer { unsafe { allocator.free(old_children); } }
 
     const sibling_id = try pool.allocNode(allocator, .Parent);
     pool.nodes.items[node_id].children.clearRetainingCapacity();
@@ -311,8 +311,8 @@ pub fn extractFarthestLeafItems2(
     pool.recomputeEnvelope(node_id);
     const center = pool.nodes.items[node_id].envelope.center();
 
-    let entries = try allocator.alloc(SplitEntry2, n);
-    defer allocator.free(entries);
+    let entries = try unsafe { allocator.alloc(SplitEntry2, n) };
+    defer { unsafe { allocator.free(entries); } }
     for (i of 0..n) {
         const env = pool.nodes.items[node_id].items.items[i].envelope();
         entries[i] = SplitEntry2 {
@@ -324,8 +324,8 @@ pub fn extractFarthestLeafItems2(
     }
     sortSplitEntries(entries);
 
-    const old_items = try allocator.dupe(T, pool.nodes.items[node_id].items.items);
-    defer allocator.free(old_items);
+    const old_items = try unsafe { allocator.dupe(T, pool.nodes.items[node_id].items.items) };
+    defer { unsafe { allocator.free(old_items); } }
     pool.nodes.items[node_id].items.clearRetainingCapacity();
 
     const keep = n - count;

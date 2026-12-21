@@ -146,7 +146,7 @@ pub union(ValueRefTag) ValueRef {
                     items[i].deinit(alloc);
                 }
                 if (items.len > 0) {
-                    alloc.free(items);
+                    unsafe { alloc.free(items); }
                 }
             },
             .Map => |entries| {
@@ -155,7 +155,7 @@ pub union(ValueRefTag) ValueRef {
                     entries[i].val.deinit(alloc);
                 }
                 if (entries.len > 0) {
-                    alloc.free(entries);
+                    unsafe { alloc.free(entries); }
                 }
             },
             else => {},

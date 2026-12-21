@@ -5,6 +5,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 import {
     ColorSetting,
     UnstableFlags,
@@ -321,7 +323,7 @@ pub struct RunReport {
     pub output: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.output);
+        unsafe { alloc.free(_.output); }
     }
 }
 
@@ -334,17 +336,15 @@ pub fn runToBuffer(
 ): !RunReport {
     let conclusion = Conclusion.empty();
 
-    let kept_trials = std.ArrayList(Trial).empty;
-    defer kept_trials.deinit(alloc);
-    let kept_infos = std.ArrayList(TestInfo).empty;
-    defer kept_infos.deinit(alloc);
+    let kept_trials = ManagedVec<Trial>.init(alloc);
+    let kept_infos = ManagedVec<TestInfo>.init(alloc);
 
     for (t of trials) {
         if (try isTrialFilteredOut(alloc, args, &t)) {
             conclusion.num_filtered_out += 1;
         } else {
-            try kept_trials.append(alloc, t);
-            try kept_infos.append(alloc, t.info);
+            try kept_trials.push(t);
+            try kept_infos.push(t.info);
         }
     }
 
@@ -362,8 +362,7 @@ pub fn runToBuffer(
 
     try printer.printTitle(alloc, @as(u64, @intCast(kept_trials.items.len)));
 
-    let failed_tests = std.ArrayList(FailureRecord).empty;
-    defer failed_tests.deinit(alloc);
+    let failed_tests = ManagedVec<FailureRecord>.init(alloc);
 
     const test_mode = !args.bench;
 
@@ -379,7 +378,7 @@ pub fn runToBuffer(
         switch (outcome) {
             .passed => conclusion.num_passed += 1,
             .failed => |f| {
-                try failed_tests.append(alloc, FailureRecord { info: t.info, msg: f.msg });
+                try failed_tests.push(FailureRecord { info: t.info, msg: f.msg });
                 conclusion.num_failed += 1;
             },
             .ignored => conclusion.num_ignored += 1,

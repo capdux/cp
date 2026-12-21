@@ -1,5 +1,7 @@
 // packages/epaint/src/shapes/shape.cp — Shape, ClippedShape, ClippedPrimitive, Primitive (epaint::shapes::shape)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Align2, Pos2, pos2, Rangef, Rect, Rot2, TSTransform, Vec2 } from "../../../emath/src/index.cp";
 import { Color32 } from "../../../ecolor/src/index.cp";
 import { CornerRadius } from "../corner_radius.cp";
@@ -75,12 +77,12 @@ pub enum Shape {
         switch (_) {
             .Noop => return .Noop,
             .Vec list => {
-                let out: std.ArrayListUnmanaged(Shape) = .empty;
+                let out = ManagedVec<Shape>.init(alloc);
                 errdefer {
                     for (*s of out.items) s.deinit(alloc);
-                    out.deinit(alloc);
+                    out.deinit();
                 }
-                out.ensureTotalCapacity(alloc, list.items.len)?;
+                out.reserve(list.items.len)?;
                 for (s of list.items) {
                     out.appendAssumeCapacity(s.clone(alloc)?);
                 }

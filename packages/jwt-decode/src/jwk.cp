@@ -504,7 +504,7 @@ pub enum ThumbprintHash {
 /// Computes a digest of `data` using the requested `ThumbprintHash`, reusing `cap:crypto`.
 pub fn compute_thumbprint_digest(alloc: std.mem.Allocator, data: []const u8, hash_fn: ThumbprintHash): JwtResult<[]u8> {
     if (hash_fn == .SHA256) {
-        let out = alloc.alloc(u8, 32) catch {
+        let out = unsafe { alloc.alloc(u8, 32) } catch {
             return JwtResult<[]u8>.fail_kind(.Provider("out of memory"));
         };
         let digest: [32]u8 = undefined;
@@ -513,7 +513,7 @@ pub fn compute_thumbprint_digest(alloc: std.mem.Allocator, data: []const u8, has
         return JwtResult<[]u8>.ok(out);
     }
     if (hash_fn == .SHA384) {
-        let out = alloc.alloc(u8, 48) catch {
+        let out = unsafe { alloc.alloc(u8, 48) } catch {
             return JwtResult<[]u8>.fail_kind(.Provider("out of memory"));
         };
         let digest: [48]u8 = undefined;
@@ -521,7 +521,7 @@ pub fn compute_thumbprint_digest(alloc: std.mem.Allocator, data: []const u8, has
         @memcpy(out[0..48], digest[0..48]);
         return JwtResult<[]u8>.ok(out);
     }
-    let out = alloc.alloc(u8, 64) catch {
+    let out = unsafe { alloc.alloc(u8, 64) } catch {
         return JwtResult<[]u8>.fail_kind(.Provider("out of memory"));
     };
     let digest: [64]u8 = undefined;
@@ -662,7 +662,7 @@ pub struct Jwk {
             return JwtResult<[]u8>.fail(digest_res.unwrap_err());
         }
         const digest_bytes = digest_res.unwrap();
-        defer alloc.free(digest_bytes);
+        defer { unsafe { alloc.free(digest_bytes); } }
         return b64_encode(alloc, digest_bytes);
     }
 
@@ -696,7 +696,7 @@ pub struct Jwk {
             } else if (strEql(field.key, "x5t#S256") && field.value.tag == .string) {
                 common.x509_sha256_fingerprint = field.value.string_val;
             } else if (strEql(field.key, "key_ops") && field.value.tag == .array) {
-                let ops = alloc.alloc(KeyOperations, field.value.array_val.len) catch {
+                let ops = unsafe { alloc.alloc(KeyOperations, field.value.array_val.len) } catch {
                     return JwtResult<Jwk>.fail(JwtError.from_json("out of memory parsing key_ops"));
                 };
                 let k: usize = 0;
@@ -711,7 +711,7 @@ pub struct Jwk {
                 }
                 common.key_operations = ops;
             } else if (strEql(field.key, "x5c") && field.value.tag == .array) {
-                let certs = alloc.alloc(string, field.value.array_val.len) catch {
+                let certs = unsafe { alloc.alloc(string, field.value.array_val.len) } catch {
                     return JwtResult<Jwk>.fail(JwtError.from_json("out of memory parsing x5c"));
                 };
                 let k: usize = 0;
@@ -850,14 +850,14 @@ pub struct JwkSet {
             const field = root.object_val[i];
             if (strEql(field.key, "keys") && field.value.tag == .array) {
                 const arr = field.value.array_val;
-                let parsed_keys = alloc.alloc(Jwk, arr.len) catch {
+                let parsed_keys = unsafe { alloc.alloc(Jwk, arr.len) } catch {
                     return JwtResult<JwkSet>.fail(JwtError.from_json("out of memory allocating JwkSet"));
                 };
                 let k: usize = 0;
                 while (k < arr.len) {
                     const jwk_res = Jwk.from_json_value(alloc, arr[k]);
                     if (jwk_res.is_err()) {
-                        alloc.free(parsed_keys);
+                        unsafe { alloc.free(parsed_keys); }
                         return JwtResult<JwkSet>.fail(jwk_res.unwrap_err());
                     }
                     parsed_keys[k] = jwk_res.unwrap();

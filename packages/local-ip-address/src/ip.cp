@@ -272,7 +272,7 @@ pub struct Ipv6Addr {
                 try out.append(alloc, ':');
             }
             let tmp = try std.fmt.allocPrint(alloc, "{x}", .{ segs[i] });
-            defer alloc.free(tmp);
+            defer { unsafe { alloc.free(tmp); } }
             try out.appendSlice(alloc, tmp);
             i += 1;
         }
@@ -370,7 +370,7 @@ pub struct NetIfa {
 
     /// Free owned interface name memory.
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
     }
 }
 
@@ -384,8 +384,8 @@ pub struct NetIfaList {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         for (item of _.items) {
-            alloc.free(item.name);
+            unsafe { alloc.free(item.name); }
         }
-        alloc.free(_.items);
+        unsafe { alloc.free(_.items); }
     }
 }

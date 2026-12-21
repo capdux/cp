@@ -1,5 +1,7 @@
 // tikv_jemalloc_ctl::stats_print — Structured jemalloc_stats_print options & text/JSON formatter (src/stats_print.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MallctlEngine } from "./raw.cp";
 import { StatsSnapshot } from "./stats.cp";
 
@@ -43,18 +45,17 @@ pub struct StatsPrintOptions {
 
     /// Encode options into jemalloc's single-character `opts` flag string.
     pub fn toFlagString(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        if (_.skip_constants) try out.append(allocator, 'g');
-        if (_.skip_merged_arenas) try out.append(allocator, 'm');
-        if (_.skip_destroyed_arenas) try out.append(allocator, 'd');
-        if (_.skip_per_arena) try out.append(allocator, 'a');
-        if (_.skip_bin_stats) try out.append(allocator, 'b');
-        if (_.skip_large_stats) try out.append(allocator, 'l');
-        if (_.skip_extents) try out.append(allocator, 'e');
-        if (_.skip_mutex_stats) try out.append(allocator, 'x');
-        if (_.json_format) try out.append(allocator, 'J');
-        return try out.toOwnedSlice(allocator);
+        let out = OwnedBytes.init(allocator);
+        if (_.skip_constants) try out.appendByte('g');
+        if (_.skip_merged_arenas) try out.appendByte('m');
+        if (_.skip_destroyed_arenas) try out.appendByte('d');
+        if (_.skip_per_arena) try out.appendByte('a');
+        if (_.skip_bin_stats) try out.appendByte('b');
+        if (_.skip_large_stats) try out.appendByte('l');
+        if (_.skip_extents) try out.appendByte('e');
+        if (_.skip_mutex_stats) try out.appendByte('x');
+        if (_.json_format) try out.appendByte('J');
+        return try out.toOwnedSlice();
     }
 }
 
@@ -77,22 +78,21 @@ pub fn formatStatsPrint(
         );
     }
 
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
-    try buf.appendSlice(allocator, "___ Begin jemalloc statistics ___\n");
+    try buf.appendSlice("___ Begin jemalloc statistics ___\n");
     if (!opts.skip_constants) {
         const header = try std.fmt.allocPrint(allocator, "Version: \"{s}\"\n", .{ver});
-        defer allocator.free(header);
-        try buf.appendSlice(allocator, header);
+        defer { unsafe { allocator.free(header); } }
+        try buf.appendSlice(header);
     }
     const body = try std.fmt.allocPrint(
         allocator,
         "Allocated: {d}, active: {d}, metadata: {d}, resident: {d}, mapped: {d}, retained: {d}\n",
         .{ snap.allocated, snap.active, snap.metadata, snap.resident, snap.mapped, snap.retained },
     );
-    defer allocator.free(body);
-    try buf.appendSlice(allocator, body);
-    try buf.appendSlice(allocator, "--- End jemalloc statistics ---\n");
-    return try buf.toOwnedSlice(allocator);
+    defer { unsafe { allocator.free(body); } }
+    try buf.appendSlice(body);
+    try buf.appendSlice("--- End jemalloc statistics ---\n");
+    return try buf.toOwnedSlice();
 }

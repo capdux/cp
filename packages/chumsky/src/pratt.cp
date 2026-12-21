@@ -3,6 +3,8 @@
 // Associativity, left, right, none, OperatorResult, Infix, Prefix, Postfix, BoxedOperator, Pratt.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ParseValue } from "./extra.cp";
 import {
     ParserEngine,
@@ -280,11 +282,10 @@ pub fn postfix(precedence: u16, op_parser: Parser, cb: PrattUnaryCallback?): Pos
 }
 
 pub fn pratt(engine: *ParserEngine, atom: Parser, ops: []const Operator): Parser! {
-    let entries: std.ArrayListUnmanaged(PrattOpEntry) = .empty;
-    defer entries.deinit(engine.alloc);
+    let entries = ManagedVec<PrattOpEntry>.init(engine.alloc);
     let i: usize = 0;
     while (i < ops.len) : (i += 1) {
-        try entries.append(engine.alloc, ops[i].entry);
+        try entries.push(ops[i].entry);
     }
     const range = try engine.appendPrattOps(entries.items);
     const id = try engine.addNode(ParserNode{

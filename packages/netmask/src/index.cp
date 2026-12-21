@@ -1,6 +1,8 @@
 // Source: npm/netmask@2.1.2 (https://github.com/rs/node-netmask, MIT) | Upstream LOC: 444 -> CP LOC: 469 (105.6%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MAX_IPV6: u128 = (@as(u128, 0xFFFFFFFFFFFFFFFF) << 64) | @as(u128, 0xFFFFFFFFFFFFFFFF);
 
 pub fn long2ip(allocator: std.mem.Allocator, longVal: u32) -> ![]u8 {
@@ -144,22 +146,21 @@ pub fn bigint2ip6(allocator: std.mem.Allocator, nInput: u128) -> ![]u8 {
         i += 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let segBuf: [4]u8 = undefined;
     i = 0;
     while (i < 8) {
         if (bestLen >= 2 && i == bestStart) {
-            try out.appendSlice(allocator, "::");
+            try out.appendSlice("::");
             i += bestLen;
             continue;
         }
-        if (i > 0 && !(bestLen >= 2 && i == bestStart + bestLen)) { try out.append(allocator, ':'); }
+        if (i > 0 && !(bestLen >= 2 && i == bestStart + bestLen)) { try out.appendByte(':'); }
         const seg = std.fmt.bufPrint(&segBuf, "{x}", .{groups[i]}) catch unreachable;
-        try out.appendSlice(allocator, seg);
+        try out.appendSlice(seg);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn ipv4MaskFromBits(bits: u32) -> u32 {
@@ -229,16 +230,16 @@ pub struct Netmask4Impl {
         const size: u64 = @as(u64, 1) << @as(u6, @intCast(32 - bitmask));
 
         const base = try long2ip(allocator, netLong);
-        errdefer allocator.free(base);
+        errdefer { unsafe { allocator.free(base); } }
         const mask = try long2ip(allocator, maskLong);
-        errdefer allocator.free(mask);
+        errdefer { unsafe { allocator.free(mask); } }
         const hostmask = try long2ip(allocator, ~maskLong);
-        errdefer allocator.free(hostmask);
-        const first = if (bitmask <= 30) try long2ip(allocator, netLong +% 1) else try allocator.dupe(u8, base);
-        errdefer allocator.free(first);
+        errdefer { unsafe { allocator.free(hostmask); } }
+        const first = if (bitmask <= 30) try long2ip(allocator, netLong +% 1) else try unsafe { allocator.dupe(u8, base) };
+        errdefer { unsafe { allocator.free(first); } }
         const lastLong: u32 = @as(u32, @truncate(@as(u64, netLong) + size - (if (bitmask <= 30) @as(u64, 2) else @as(u64, 1))));
         const last = try long2ip(allocator, lastLong);
-        errdefer allocator.free(last);
+        errdefer { unsafe { allocator.free(last); } }
         const broadcast: ([]u8)? = if (bitmask <= 30) try long2ip(allocator, @as(u32, @truncate(@as(u64, netLong) + size - 1))) else null;
 
         return Netmask4Impl{
@@ -248,12 +249,12 @@ pub struct Netmask4Impl {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.base);
-        allocator.free(_.mask);
-        allocator.free(_.hostmask);
-        allocator.free(_.first);
-        allocator.free(_.last);
-        if (b := _.broadcast) { allocator.free(b); }
+        unsafe { allocator.free(_.base); }
+        unsafe { allocator.free(_.mask); }
+        unsafe { allocator.free(_.hostmask); }
+        unsafe { allocator.free(_.first); }
+        unsafe { allocator.free(_.last); }
+        if (b := _.broadcast) { unsafe { allocator.free(b); } }
     }
 
     pub fn contains(allocator: std.mem.Allocator, ip: []const u8) -> !bool {
@@ -274,7 +275,7 @@ pub struct Netmask4Impl {
     pub fn next(allocator: std.mem.Allocator, count: i64) -> !Netmask4Impl {
         const nextVal: i64 = @as(i64, @intCast(_.netLong)) + @as(i64, @intCast(_.size)) * count;
         const nextIp = try long2ip(allocator, @as(u32, @truncate(@as(u64, @bitCast(nextVal)))));
-        defer allocator.free(nextIp);
+        defer { unsafe { allocator.free(nextIp); } }
         return try Netmask4Impl.init(allocator, nextIp, _.mask);
     }
 
@@ -284,7 +285,7 @@ pub struct Netmask4Impl {
         let index: usize = 0;
         while (cur <= end) {
             const ipStr = try long2ip(allocator, @as(u32, @truncate(cur)));
-            defer allocator.free(ipStr);
+            defer { unsafe { allocator.free(ipStr); } }
             cb(ipStr, cur, index);
             index += 1;
             cur += 1;
@@ -327,13 +328,13 @@ pub struct Netmask6Impl {
         const size: f64 = std.math.pow(f64, 2.0, @as(f64, @floatFromInt(hostBits)));
 
         const base = try bigint2ip6(allocator, netBigint);
-        errdefer allocator.free(base);
+        errdefer { unsafe { allocator.free(base); } }
         const mask = try bigint2ip6(allocator, maskBigint);
-        errdefer allocator.free(mask);
+        errdefer { unsafe { allocator.free(mask); } }
         const hostmask = try bigint2ip6(allocator, (~maskBigint) & MAX_IPV6);
-        errdefer allocator.free(hostmask);
-        const first = try allocator.dupe(u8, base);
-        errdefer allocator.free(first);
+        errdefer { unsafe { allocator.free(hostmask); } }
+        const first = try unsafe { allocator.dupe(u8, base) };
+        errdefer { unsafe { allocator.free(first); } }
         const lastAddr: u128 = if (hostBits == 128) MAX_IPV6 else netBigint + ((@as(u128, 1) << @as(u7, @intCast(hostBits))) - 1);
         const last = try bigint2ip6(allocator, lastAddr);
 
@@ -344,11 +345,11 @@ pub struct Netmask6Impl {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.base);
-        allocator.free(_.mask);
-        allocator.free(_.hostmask);
-        allocator.free(_.first);
-        allocator.free(_.last);
+        unsafe { allocator.free(_.base); }
+        unsafe { allocator.free(_.mask); }
+        unsafe { allocator.free(_.hostmask); }
+        unsafe { allocator.free(_.first); }
+        unsafe { allocator.free(_.last); }
     }
 
     pub fn contains(allocator: std.mem.Allocator, ip: []const u8) -> !bool {
@@ -371,7 +372,7 @@ pub struct Netmask6Impl {
         const nextBase: u128 = if (count >= 0) _.netBigint +% (step *% @as(u128, @intCast(count)))
             else _.netBigint -% (step *% @as(u128, @intCast(-count)));
         const nextStr = try bigint2ip6(allocator, nextBase);
-        defer allocator.free(nextStr);
+        defer { unsafe { allocator.free(nextStr); } }
         let bitsBuf: [4]u8 = undefined;
         const bitsStr = std.fmt.bufPrint(&bitsBuf, "{d}", .{_.bitmask}) catch unreachable;
         return try Netmask6Impl.init(allocator, nextStr, bitsStr);
@@ -384,7 +385,7 @@ pub struct Netmask6Impl {
         let index: usize = 0;
         while (true) {
             const ipStr = try bigint2ip6(allocator, addr);
-            defer allocator.free(ipStr);
+            defer { unsafe { allocator.free(ipStr); } }
             cb(ipStr, @as(u64, @truncate(addr)), index);
             if (addr == lastAddr) { break; }
             index += 1;

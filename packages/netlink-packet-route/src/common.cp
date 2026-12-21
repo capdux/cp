@@ -384,8 +384,8 @@ pub struct RouteWireBuf {
     }
 
     pub fn writeNlaString(*_, kind: u16, text: []const u8): void! {
-        let tmp = try _.allocator.alloc(u8, text.len + 1);
-        defer _.allocator.free(tmp);
+        let tmp = try unsafe { _.allocator.alloc(u8, text.len + 1) };
+        defer { unsafe { _.allocator.free(tmp); } }
         @memcpy(tmp[0..text.len], text);
         tmp[text.len] = 0;
         try _.writeNla(kind, tmp);
@@ -404,12 +404,12 @@ pub struct RawRouteNla {
     pub static fn init(allocator: std.mem.Allocator, kind: u16, val: []const u8): RawRouteNla! {
         return .{
             .kind = kind,
-            .value = try allocator.dupe(u8, val),
+            .value = try unsafe { allocator.dupe(u8, val) },
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.value);
+        unsafe { allocator.free(_.value); }
     }
 
     pub fn alignedLen(): usize {

@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const OuroborosError = error{
     BorrowTargetNotFound,
     BorrowTargetDeclaredAfterBorrower,
@@ -22,7 +24,7 @@ pub fn AliasableBox(comptime T: type): type {
         allocator: std.mem.Allocator,
 
         pub static fn new(allocator: std.mem.Allocator, value: T): !Self {
-            let p = try allocator.create(T);
+            let p = try unsafe { allocator.create(T) };
             p.* = value;
             return .{ .ptr = p, .allocator = allocator };
         }
@@ -37,12 +39,12 @@ pub fn AliasableBox(comptime T: type): type {
 
         pub fn unbox(*_): T {
             const val = _.ptr.*;
-            _.allocator.destroy(_.ptr);
+            unsafe { _.allocator.destroy(_.ptr); }
             return val;
         }
 
         pub fn deinit(*_) {
-            _.allocator.destroy(_.ptr);
+            unsafe { _.allocator.destroy(_.ptr); }
         }
     };
 }
@@ -152,8 +154,8 @@ pub struct FieldBorrowSummary {
 /// 2. No field may be borrowed mutably more than once.
 /// 3. No field may be borrowed both mutably and immutably.
 pub fn validateBorrowGraph(allocator: std.mem.Allocator, spec: SelfRefStructSpec): ![]FieldBorrowSummary {
-    let summaries = try allocator.alloc(FieldBorrowSummary, spec.fields.len);
-    errdefer allocator.free(summaries);
+    let summaries = try unsafe { allocator.alloc(FieldBorrowSummary, spec.fields.len) };
+    errdefer { unsafe { allocator.free(summaries); } }
 
     let i: usize = 0;
     while (i < spec.fields.len) {
@@ -205,41 +207,40 @@ pub fn validateBorrowGraph(allocator: std.mem.Allocator, spec: SelfRefStructSpec
 /// for a validated `#[self_referencing]` struct.
 pub fn generateSelfReferencingApi(allocator: std.mem.Allocator, spec: SelfRefStructSpec): ![]u8 {
     const summaries = try validateBorrowGraph(allocator, spec);
-    defer allocator.free(summaries);
+    defer { unsafe { allocator.free(summaries); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const extra_vis = if (spec.pub_extras and spec.visibility.len > 0)
         try std.fmt.allocPrint(allocator, "{s} ", .{spec.visibility})
     else
-        try allocator.dupe(u8, "");
-    defer allocator.free(extra_vis);
+        try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(extra_vis); } }
 
     // 1. Builder struct
     const b_hdr = try std.fmt.allocPrint(allocator, "{s}struct {s}Builder {{\n", .{ extra_vis, spec.name });
-    defer allocator.free(b_hdr);
-    try out.appendSlice(allocator, b_hdr);
+    defer { unsafe { allocator.free(b_hdr); } }
+    try out.appendSlice(b_hdr);
     let i: usize = 0;
     while (i < spec.fields.len) {
         const f = spec.fields[i];
         if (f.role == .SelfReferencing) {
             const line = try std.fmt.allocPrint(allocator, "    {s}{s}_builder: impl FnOnce(...) -> {s},\n", .{ extra_vis, f.name, f.ty });
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         } else {
             const line = try std.fmt.allocPrint(allocator, "    {s}{s}: {s},\n", .{ extra_vis, f.name, f.ty });
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
         i += 1;
     }
-    try out.appendSlice(allocator, "}\n\n");
+    try out.appendSlice("}\n\n");
 
     // 2. Accessor methods
     const impl_hdr = try std.fmt.allocPrint(allocator, "impl {s} {{\n", .{spec.name});
-    defer allocator.free(impl_hdr);
-    try out.appendSlice(allocator, impl_hdr);
+    defer { unsafe { allocator.free(impl_hdr); } }
+    try out.appendSlice(impl_hdr);
 
     i = 0;
     while (i < spec.fields.len) {
@@ -248,8 +249,8 @@ pub fn generateSelfReferencingApi(allocator: std.mem.Allocator, spec: SelfRefStr
         const fvis = if (f.visibility.len > 0)
             try std.fmt.allocPrint(allocator, "{s} ", .{f.visibility})
         else
-            try allocator.dupe(u8, "");
-        defer allocator.free(fvis);
+            try unsafe { allocator.dupe(u8, "") };
+        defer { unsafe { allocator.free(fvis); } }
 
         if (sum.allowsSharedAccess()) {
             const w = try std.fmt.allocPrint(
@@ -257,8 +258,8 @@ pub fn generateSelfReferencingApi(allocator: std.mem.Allocator, spec: SelfRefStr
                 "    {s}fn with_{s}<R>(&self, user: impl FnOnce(&{s}) -> R) -> R\n",
                 .{ fvis, f.name, f.ty },
             );
-            defer allocator.free(w);
-            try out.appendSlice(allocator, w);
+            defer { unsafe { allocator.free(w); } }
+            try out.appendSlice(w);
 
             if (f.covariant) {
                 const br = try std.fmt.allocPrint(
@@ -266,8 +267,8 @@ pub fn generateSelfReferencingApi(allocator: std.mem.Allocator, spec: SelfRefStr
                     "    {s}fn borrow_{s}(&self) -> &{s}\n",
                     .{ fvis, f.name, f.ty },
                 );
-                defer allocator.free(br);
-                try out.appendSlice(allocator, br);
+                defer { unsafe { allocator.free(br); } }
+                try out.appendSlice(br);
             }
         }
         if (sum.allowsMutableAccess()) {
@@ -276,16 +277,16 @@ pub fn generateSelfReferencingApi(allocator: std.mem.Allocator, spec: SelfRefStr
                 "    {s}fn with_{s}_mut<R>(&mut self, user: impl FnOnce(&mut {s}) -> R) -> R\n",
                 .{ fvis, f.name, f.ty },
             );
-            defer allocator.free(wm);
-            try out.appendSlice(allocator, wm);
+            defer { unsafe { allocator.free(wm); } }
+            try out.appendSlice(wm);
         }
         i += 1;
     }
 
     const tail = try std.fmt.allocPrint(allocator, "    {s}fn into_heads(self) -> Heads\n}}", .{extra_vis});
-    defer allocator.free(tail);
-    try out.appendSlice(allocator, tail);
-    return out.toOwnedSlice(allocator);
+    defer { unsafe { allocator.free(tail); } }
+    try out.appendSlice(tail);
+    return out.toOwnedSlice();
 }
 
 /// Check whether a type name is a known std heap-owning smart pointer (`Box`, `Arc`, `Rc`),

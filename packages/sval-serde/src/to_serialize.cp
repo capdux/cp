@@ -202,7 +202,7 @@ pub struct SerdeEventLog {
 
     pub fn deinit(*_) {
         for (s of _.owned_slices.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_slices.deinit(_.allocator);
         _.events.deinit(_.allocator);
@@ -210,7 +210,7 @@ pub struct SerdeEventLog {
 
     pub fn clear(*_) {
         for (s of _.owned_slices.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_slices.clearRetainingCapacity();
         _.events.clearRetainingCapacity();
@@ -222,22 +222,22 @@ pub struct SerdeEventLog {
     pub fn push(*_, ev: SerdeEvent): SerializeError {
         let str_copy: []const u8 = ev.str_val;
         if (ev.str_val.len > 0) {
-            const dup = _.allocator.dupe(u8, ev.str_val) catch {
+            const dup = unsafe { _.allocator.dupe(u8, ev.str_val) } catch {
                 return SerializeError.custom("out of memory duplicating str_val");
             };
             _.owned_slices.append(_.allocator, dup) catch {
-                _.allocator.free(dup);
+                unsafe { _.allocator.free(dup); }
                 return SerializeError.custom("out of memory recording str_val");
             };
             str_copy = dup;
         }
         let bytes_copy: []const u8 = ev.bytes_val;
         if (ev.bytes_val.len > 0) {
-            const dup = _.allocator.dupe(u8, ev.bytes_val) catch {
+            const dup = unsafe { _.allocator.dupe(u8, ev.bytes_val) } catch {
                 return SerializeError.custom("out of memory duplicating bytes_val");
             };
             _.owned_slices.append(_.allocator, dup) catch {
-                _.allocator.free(dup);
+                unsafe { _.allocator.free(dup); }
                 return SerializeError.custom("out of memory recording bytes_val");
             };
             bytes_copy = dup;

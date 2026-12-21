@@ -6,6 +6,8 @@ import { normalizeLineEndingsUnix, normalizeLineEndingsWindows } from "./encodin
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // --- JsonTransport (json-transport/index.js) ---
 
 pub const JsonTransportResult = struct {
@@ -15,9 +17,9 @@ pub const JsonTransportResult = struct {
     json: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.envelope_from);
-        alloc.free(_.message_id);
-        alloc.free(_.json);
+        unsafe { alloc.free(_.envelope_from); }
+        unsafe { alloc.free(_.message_id); }
+        unsafe { alloc.free(_.json); }
     }
 };
 
@@ -61,10 +63,10 @@ pub struct JsonTransport {
         try out.appendSlice(_.alloc, "\"}");
 
         const json_str = try out.toOwnedSlice(_.alloc);
-        errdefer _.alloc.free(json_str);
-        const dup_from = try _.alloc.dupe(u8, sender);
-        errdefer _.alloc.free(dup_from);
-        const dup_mid = try _.alloc.dupe(u8, message_id);
+        errdefer { unsafe { _.alloc.free(json_str); } }
+        const dup_from = try unsafe { _.alloc.dupe(u8, sender) };
+        errdefer { unsafe { _.alloc.free(dup_from); } }
+        const dup_mid = try unsafe { _.alloc.dupe(u8, message_id) };
 
         return .{
             envelope_from: dup_from,
@@ -106,9 +108,9 @@ pub const StreamTransportResult = struct {
     message: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.envelope_from);
-        alloc.free(_.message_id);
-        alloc.free(_.message);
+        unsafe { alloc.free(_.envelope_from); }
+        unsafe { alloc.free(_.message_id); }
+        unsafe { alloc.free(_.message); }
     }
 };
 
@@ -128,10 +130,10 @@ pub struct StreamTransport {
             .unix => try normalizeLineEndingsUnix(_.alloc, raw_mime),
             .windows => try normalizeLineEndingsWindows(_.alloc, raw_mime),
         };
-        errdefer _.alloc.free(msg);
-        const dup_from = try _.alloc.dupe(u8, sender);
-        errdefer _.alloc.free(dup_from);
-        const dup_mid = try _.alloc.dupe(u8, message_id);
+        errdefer { unsafe { _.alloc.free(msg); } }
+        const dup_from = try unsafe { _.alloc.dupe(u8, sender) };
+        errdefer { unsafe { _.alloc.free(dup_from); } }
+        const dup_mid = try unsafe { _.alloc.dupe(u8, message_id) };
 
         return .{
             envelope_from: dup_from,
@@ -175,16 +177,16 @@ pub struct SendmailTransport {
 
         let args: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (a of args.items) _.alloc.free(a);
+            for (a of args.items) unsafe { _.alloc.free(a); }
             args.deinit(_.alloc);
         }
-        try args.append(_.alloc, try _.alloc.dupe(u8, "-i"));
+        try args.append(_.alloc, try unsafe { _.alloc.dupe(u8, "-i") });
         if (sender.len > 0) {
-            try args.append(_.alloc, try _.alloc.dupe(u8, "-f"));
-            try args.append(_.alloc, try _.alloc.dupe(u8, sender));
+            try args.append(_.alloc, try unsafe { _.alloc.dupe(u8, "-f") });
+            try args.append(_.alloc, try unsafe { _.alloc.dupe(u8, sender) });
         }
         for (r of recipients) {
-            try args.append(_.alloc, try _.alloc.dupe(u8, r));
+            try args.append(_.alloc, try unsafe { _.alloc.dupe(u8, r) });
         }
         return args;
     }
@@ -207,11 +209,11 @@ pub const SesRawEmailPayload = struct {
     configuration_set: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.source);
-        for (d of _.destinations.items) alloc.free(d);
+        unsafe { alloc.free(_.source); }
+        for (d of _.destinations.items) unsafe { alloc.free(d); }
         _.destinations.deinit(alloc);
-        alloc.free(_.raw_data);
-        if (cs := _.configuration_set) alloc.free(cs);
+        unsafe { alloc.free(_.raw_data); }
+        if (cs := _.configuration_set) unsafe { alloc.free(cs); }
     }
 };
 
@@ -227,18 +229,18 @@ pub struct SesTransport {
     }
 
     pub fn buildRawEmailRequest(*_, sender: []const u8, to: []const []const u8, raw_mime: []const u8): !SesRawEmailPayload {
-        let dests: std.ArrayList([]u8) = .empty;
+        let dests = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
-            for (d of dests.items) _.alloc.free(d);
-            dests.deinit(_.alloc);
+            for (d of dests.items) unsafe { _.alloc.free(d); }
+            dests.deinit();
         }
-        for (r of to) try dests.append(_.alloc, try _.alloc.dupe(u8, r));
+        for (r of to) try dests.push(try unsafe { _.alloc.dupe(u8, r) });
 
-        const src = try _.alloc.dupe(u8, sender);
-        errdefer _.alloc.free(src);
-        const raw = try _.alloc.dupe(u8, raw_mime);
-        errdefer _.alloc.free(raw);
-        const cs: ([]u8)? = if (c := _.opts.configurationSetName) try _.alloc.dupe(u8, c) else null;
+        const src = try unsafe { _.alloc.dupe(u8, sender) };
+        errdefer { unsafe { _.alloc.free(src); } }
+        const raw = try unsafe { _.alloc.dupe(u8, raw_mime) };
+        errdefer { unsafe { _.alloc.free(raw); } }
+        const cs: ([]u8)? = if (c := _.opts.configurationSetName) try unsafe { _.alloc.dupe(u8, c) } else null;
 
         _.sent_count += 1;
         return .{

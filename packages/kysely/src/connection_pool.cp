@@ -390,7 +390,7 @@ pub struct QueryMetrics {
         }
         if (duration_ms >= _.slow_threshold_ms) {
             try _.slow_queries.append(_.allocator, SlowQueryRecord{
-                sql: try _.allocator.dupe(u8, compiled.sql),
+                sql: try unsafe { _.allocator.dupe(u8, compiled.sql) },
                 duration_ms: duration_ms,
                 param_count: compiled.parameters.len,
             });

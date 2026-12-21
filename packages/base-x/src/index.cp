@@ -2,6 +2,8 @@
 // Encode and decode any base alphabet. Ported 1:1 from Rust `base-x` 0.3.0 to pure CP.
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// Error returned when decoding an input string or validating a base-x alphabet fails.
 pub error BaseXError {
     DecodeError,
@@ -18,7 +20,7 @@ pub struct DecodeError {
     }
 
     pub fn display(allocator: std.mem.Allocator): ![]u8 {
-        return allocator.dupe(u8, DecodeError.message());
+        return unsafe { allocator.dupe(u8, DecodeError.message()) };
     }
 }
 
@@ -74,16 +76,15 @@ fn utf8ToCodepoints(allocator: std.mem.Allocator, s: []const u8): ![]u21 {
 
 /// Encode a slice of Unicode codepoints (`u21`) in reverse order into a UTF-8 string.
 fn codepointsRevToUtf8(allocator: std.mem.Allocator, cps: []const u21): ![]u8 {
-    let list = std.ArrayList(u8).empty;
-    errdefer list.deinit(allocator);
+    let list = OwnedBytes.init(allocator);
     let i: usize = cps.len;
     while (i > 0) {
         i -= 1;
         let buf: [4]u8 = [0; 4];
         const n = std.unicode.utf8Encode(cps[i], &buf) catch return BaseXError.InvalidUtf8;
-        try list.appendSlice(allocator, buf[0..n]);
+        try list.appendSlice(buf[0..n]);
     }
-    return list.toOwnedSlice(allocator);
+    return list.toOwnedSlice();
 }
 
 /// Arbitrary-precision unsigned integer represented as big-endian `u32` chunks.
@@ -92,12 +93,11 @@ pub struct BigUint {
     pub allocator: std.mem.Allocator,
 
     pub static fn withCapacity(allocator: std.mem.Allocator, capacity: usize): !BigUint {
-        let chunks = std.ArrayList(u32).empty;
-        errdefer chunks.deinit(allocator);
+        let chunks = ManagedVec<u32>.init(allocator);
         if (capacity > 0) {
-            try chunks.ensureTotalCapacity(allocator, capacity);
+            try chunks.reserve(capacity);
         }
-        try chunks.append(allocator, 0);
+        try chunks.push(0);
         return BigUint {
             chunks: chunks,
             allocator: allocator,
@@ -179,9 +179,9 @@ pub struct BigUint {
         }
         const total_bytes = _.chunks.items.len * 4;
         if (skip >= total_bytes) {
-            return allocator.alloc(u8, 0);
+            return unsafe { allocator.alloc(u8, 0) };
         }
-        let out = try allocator.alloc(u8, total_bytes - skip);
+        let out = try unsafe { allocator.alloc(u8, total_bytes - skip) };
         let out_idx: usize = 0;
         let byte_pos: usize = 0;
         for (c of _.chunks.items) {
@@ -206,9 +206,8 @@ pub struct BigUint {
     pub static fn fromBytesBe(allocator: std.mem.Allocator, bytes: []const u8): !BigUint {
         const modulo = bytes.len % 4;
         const chunk_len = bytes.len / 4 + (if (modulo > 0) @as(usize, 1) else @as(usize, 0));
-        let chunks = std.ArrayList(u32).empty;
-        errdefer chunks.deinit(allocator);
-        try chunks.ensureTotalCapacity(allocator, chunk_len);
+        let chunks = ManagedVec<u32>.init(allocator);
+        try chunks.reserve(chunk_len);
         let pos: usize = 0;
         if (modulo > 0) {
             let first: u32 = 0;
@@ -217,14 +216,14 @@ pub struct BigUint {
                 first = (first << 8) | @as(u32, bytes[pos]);
                 pos += 1;
             }
-            try chunks.append(allocator, first);
+            try chunks.push(first);
         }
         while (pos < bytes.len) {
             const val: u32 = (@as(u32, bytes[pos]) << 24)
                 | (@as(u32, bytes[pos + 1]) << 16)
                 | (@as(u32, bytes[pos + 2]) << 8)
                 | @as(u32, bytes[pos + 3]);
-            try chunks.append(allocator, val);
+            try chunks.push(val);
             pos += 4;
         }
         return BigUint {
@@ -246,7 +245,7 @@ fn powU32(base: u32, exp: u32): u32 {
 /// Core generic encoder returning digits in reverse order for both `u8` and `u21` alphabets.
 fn encodeRawGeneric(comptime T: type, allocator: std.mem.Allocator, alpha: []const T, input: []const u8): ![]T {
     if (input.len == 0) {
-        return allocator.alloc(T, 0);
+        return unsafe { allocator.alloc(T, 0) };
     }
     const base = @as(u32, @intCast(alpha.len));
     if (base < 2) {
@@ -303,8 +302,8 @@ pub fn encodeRawChars(allocator: std.mem.Allocator, alpha: []const u21, input: [
 
 fn finalizeDecoded(allocator: std.mem.Allocator, big: *BigUint, leaders: usize): ![]u8 {
     const raw_bytes = try big.toBytesBe(allocator);
-    defer allocator.free(raw_bytes);
-    let result = try allocator.alloc(u8, leaders + raw_bytes.len);
+    defer { unsafe { allocator.free(raw_bytes); } }
+    let result = try unsafe { allocator.alloc(u8, leaders + raw_bytes.len) };
     @memset(result[0..leaders], 0);
     @memcpy(result[leaders..], raw_bytes);
     return result;
@@ -336,7 +335,7 @@ pub struct U8Decoder {
 
     pub fn decode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         if (input.len == 0) {
-            return allocator.alloc(u8, 0);
+            return unsafe { allocator.alloc(u8, 0) };
         }
         const base = @as(u32, @intCast(_.alphabet.len));
         if (base == 0) {
@@ -379,7 +378,7 @@ pub struct CharDecoder {
 
     pub fn decode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         if (input.len == 0) {
-            return allocator.alloc(u8, 0);
+            return unsafe { allocator.alloc(u8, 0) };
         }
         const base = @as(u32, @intCast(_.alphabet.len));
         if (base == 0) {
@@ -387,7 +386,7 @@ pub struct CharDecoder {
         }
 
         const input_cps = try utf8ToCodepoints(allocator, input);
-        defer allocator.free(input_cps);
+        defer { unsafe { allocator.free(input_cps); } }
         let big = try BigUint.withCapacity(allocator, 4);
         defer big.deinit();
         for (cp of input_cps) {
@@ -434,10 +433,10 @@ pub fn encode(allocator: std.mem.Allocator, alphabet: []const u8, input: []const
         return out;
     }
     const alpha_cps = try utf8ToCodepoints(allocator, alphabet);
-    defer allocator.free(alpha_cps);
+    defer { unsafe { allocator.free(alpha_cps); } }
     try validateUniqueChars(alpha_cps);
     const raw_cps = try encodeRawChars(allocator, alpha_cps, input);
-    defer allocator.free(raw_cps);
+    defer { unsafe { allocator.free(raw_cps); } }
     return codepointsRevToUtf8(allocator, raw_cps);
 }
 
@@ -448,7 +447,7 @@ pub fn decode(allocator: std.mem.Allocator, alphabet: []const u8, input: []const
         return U8Decoder.new(alphabet).decode(allocator, input);
     }
     const alpha_cps = try utf8ToCodepoints(allocator, alphabet);
-    defer allocator.free(alpha_cps);
+    defer { unsafe { allocator.free(alpha_cps); } }
     try validateUniqueChars(alpha_cps);
     return CharDecoder.new(alpha_cps).decode(allocator, input);
 }

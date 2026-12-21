@@ -16,6 +16,8 @@ import {
 } from "./value.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn isValue(value: JsValue): bool {
     return value.kind != JsKind.Undefined && value.kind != JsKind.Null;
 }
@@ -41,16 +43,16 @@ pub fn coerceString(allocator: std.mem.Allocator, value: JsValue): OptString ! a
     if (value.non_coercible) return OptString.none();
     if (value.kind == JsKind.Symbol) return OptString.none();
     if (value.kind == JsKind.String) {
-        return OptString.some(try allocator.dupe(u8, value.str_val));
+        return OptString.some(try unsafe { allocator.dupe(u8, value.str_val) });
     }
     if (value.kind == JsKind.Boolean) {
-        return OptString.some(try allocator.dupe(u8, if (value.bool_val) "true" else "false"));
+        return OptString.some(try unsafe { allocator.dupe(u8, if (value.bool_val) "true" else "false") });
     }
     if (value.kind == JsKind.Number) {
-        if (std.math.isNan(value.num_val)) return OptString.some(try allocator.dupe(u8, "NaN"));
-        if (std.math.isPositiveInf(value.num_val)) return OptString.some(try allocator.dupe(u8, "Infinity"));
-        if (std.math.isNegativeInf(value.num_val)) return OptString.some(try allocator.dupe(u8, "-Infinity"));
-        if (value.num_val == 0.0) return OptString.some(try allocator.dupe(u8, "0"));
+        if (std.math.isNan(value.num_val)) return OptString.some(try unsafe { allocator.dupe(u8, "NaN") });
+        if (std.math.isPositiveInf(value.num_val)) return OptString.some(try unsafe { allocator.dupe(u8, "Infinity") });
+        if (std.math.isNegativeInf(value.num_val)) return OptString.some(try unsafe { allocator.dupe(u8, "-Infinity") });
+        if (value.num_val == 0.0) return OptString.some(try unsafe { allocator.dupe(u8, "0") });
         let trunc = @trunc(value.num_val);
         if (trunc == value.num_val && @abs(value.num_val) < 1e15) {
             let iv: i64 = @intFromFloat(trunc);
@@ -64,10 +66,10 @@ pub fn coerceString(allocator: std.mem.Allocator, value: JsValue): OptString ! a
     // Objects: reject default Object.prototype.toString coercion unless custom toString is provided
     if (isObject(value)) {
         if (value.has_custom_to_string) {
-            return OptString.some(try allocator.dupe(u8, value.custom_to_string));
+            return OptString.some(try unsafe { allocator.dupe(u8, value.custom_to_string) });
         }
         if (value.kind == JsKind.Date) {
-            if (std.math.isNan(value.date_ms)) return OptString.some(try allocator.dupe(u8, "Invalid Date"));
+            if (std.math.isNan(value.date_ms)) return OptString.some(try unsafe { allocator.dupe(u8, "Invalid Date") });
             let iv: i64 = @intFromFloat(@trunc(value.date_ms));
             return OptString.some(try std.fmt.allocPrint(allocator, "Date({d})", .{iv}));
         }
@@ -76,23 +78,22 @@ pub fn coerceString(allocator: std.mem.Allocator, value: JsValue): OptString ! a
         }
         if (value.kind == JsKind.Error) {
             let ename = if (value.error_name.len > 0) value.error_name else "Error";
-            if (value.str_val.len == 0) return OptString.some(try allocator.dupe(u8, ename));
+            if (value.str_val.len == 0) return OptString.some(try unsafe { allocator.dupe(u8, ename) });
             return OptString.some(try std.fmt.allocPrint(allocator, "{s}: {s}", .{ ename, value.str_val }));
         }
         if (value.kind == JsKind.Array) {
-            let buf = std.ArrayList(u8).empty;
-            defer buf.deinit(allocator);
+            let buf = OwnedBytes.init(allocator);
             let i: usize = 0;
             while (i < value.items.len) {
-                if (i > 0) try buf.append(allocator, ',');
+                if (i > 0) try buf.appendByte(',');
                 let s_opt = try coerceString(allocator, value.items[i]);
                 if (s_opt.has_value) {
-                    defer allocator.free(s_opt.value);
-                    try buf.appendSlice(allocator, s_opt.value);
+                    defer { unsafe { allocator.free(s_opt.value); } }
+                    try buf.appendSlice(s_opt.value);
                 }
                 i += 1;
             }
-            return OptString.some(try buf.toOwnedSlice(allocator));
+            return OptString.some(try buf.toOwnedSlice());
         }
         return OptString.none();
     }

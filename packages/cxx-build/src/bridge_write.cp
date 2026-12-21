@@ -45,22 +45,22 @@ pub struct CodegenOpt {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (inc of _.extra_includes.items) alloc.free(inc);
+        for (inc of _.extra_includes.items) unsafe { alloc.free(inc); }
         _.extra_includes.deinit(alloc);
         if (ann := _.cxx_impl_annotations) {
-            alloc.free(ann);
+            unsafe { alloc.free(ann); }
             _.cxx_impl_annotations = null;
         }
         _.cfg_eval.deinit(alloc);
     }
 
     pub fn addInclude(*_, alloc: std.mem.Allocator, path: []const u8): !void {
-        try _.extra_includes.append(alloc, try alloc.dupe(u8, path));
+        try _.extra_includes.append(alloc, try unsafe { alloc.dupe(u8, path) });
     }
 
     pub fn setAnnotations(*_, alloc: std.mem.Allocator, ann: []const u8): !void {
-        if (old := _.cxx_impl_annotations) alloc.free(old);
-        _.cxx_impl_annotations = try alloc.dupe(u8, ann);
+        if (old := _.cxx_impl_annotations) unsafe { alloc.free(old); }
+        _.cxx_impl_annotations = try unsafe { alloc.dupe(u8, ann) };
     }
 }
 
@@ -74,8 +74,8 @@ pub struct GeneratedCode {
     pub rust_fn_count: usize;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.header);
-        alloc.free(_.implementation);
+        unsafe { alloc.free(_.header); }
+        unsafe { alloc.free(_.implementation); }
     }
 }
 
@@ -137,7 +137,7 @@ fn writeCppType(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), ty: CxxType, 
             try buf.appendSlice(alloc, "::std::array<");
             if (inn := ty.inner) try writeCppType(alloc, buf, inn.*, types);
             const s = try std.fmt.allocPrint(alloc, ", {d}>", .{ty.array_len});
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try buf.appendSlice(alloc, s);
         },
         TypeKind.Ref => {
@@ -253,7 +253,7 @@ fn writeStructDef(alloc: std.mem.Allocator, out: *OutFile, st: StructItem, types
     try out.body.writeLine(alloc, " final {");
     for (f of st.fields.items) {
         const cpp_t = try formatCppTypeAlloc(alloc, f.ty, types);
-        defer alloc.free(cpp_t);
+        defer { unsafe { alloc.free(cpp_t); } }
         try out.body.write(alloc, "  ");
         try out.body.write(alloc, cpp_t);
         try out.body.write(alloc, " ");
@@ -289,7 +289,7 @@ fn writeEnumDef(alloc: std.mem.Allocator, out: *OutFile, en: EnumItem, doxygen: 
 
     for (v of en.variants.items) {
         const line = try std.fmt.allocPrint(alloc, "  {s} = {d},", .{ v.name.cxx.text, v.discriminant });
-        defer alloc.free(line);
+        defer { unsafe { alloc.free(line); } }
         try out.body.writeLine(alloc, line);
     }
     try out.body.writeLine(alloc, "};");
@@ -326,7 +326,7 @@ fn writeRustFnHeaderDecl(alloc: std.mem.Allocator, out: *OutFile, efn: ExternFnI
     }
     if (ret := efn.ret) {
         const ret_cpp = try formatCppTypeAlloc(alloc, ret, types);
-        defer alloc.free(ret_cpp);
+        defer { unsafe { alloc.free(ret_cpp); } }
         try out.body.write(alloc, ret_cpp);
     } else {
         try out.body.write(alloc, "void");
@@ -340,7 +340,7 @@ fn writeRustFnHeaderDecl(alloc: std.mem.Allocator, out: *OutFile, efn: ExternFnI
         if (i > 0) try out.body.write(alloc, ", ");
         const arg = efn.args.items[i];
         const arg_cpp = try formatCppTypeAlloc(alloc, arg.ty, types);
-        defer alloc.free(arg_cpp);
+        defer { unsafe { alloc.free(arg_cpp); } }
         try out.body.write(alloc, arg_cpp);
         try out.body.write(alloc, " ");
         try out.body.write(alloc, arg.name.cxx.text);
@@ -368,8 +368,8 @@ fn writeCxxFnTrampoline(alloc: std.mem.Allocator, out: *OutFile, efn: ExternFnIt
         try out.body.write(alloc, " ");
     }
 
-    const ret_cpp = if (efn.ret != null) try formatCppTypeAlloc(alloc, efn.ret.?, types) else try alloc.dupe(u8, "void");
-    defer alloc.free(ret_cpp);
+    const ret_cpp = if (efn.ret != null) try formatCppTypeAlloc(alloc, efn.ret.?, types) else try unsafe { alloc.dupe(u8, "void") };
+    defer { unsafe { alloc.free(ret_cpp); } }
 
     try out.body.write(alloc, ret_cpp);
     try out.body.write(alloc, " ");
@@ -391,7 +391,7 @@ fn writeCxxFnTrampoline(alloc: std.mem.Allocator, out: *OutFile, efn: ExternFnIt
     for (arg of efn.args.items) {
         if (need_comma) try out.body.write(alloc, ", ");
         const arg_cpp = try formatCppTypeAlloc(alloc, arg.ty, types);
-        defer alloc.free(arg_cpp);
+        defer { unsafe { alloc.free(arg_cpp); } }
         try out.body.write(alloc, arg_cpp);
         try out.body.write(alloc, " ");
         try out.body.write(alloc, arg.name.cxx.text);
@@ -425,8 +425,8 @@ fn writeRustFnWrapperImpl(alloc: std.mem.Allocator, out: *OutFile, efn: ExternFn
     let sym = try Symbol.forExternFn(alloc, efn);
     defer sym.deinit(alloc);
 
-    const ret_cpp = if (efn.ret != null) try formatCppTypeAlloc(alloc, efn.ret.?, types) else try alloc.dupe(u8, "void");
-    defer alloc.free(ret_cpp);
+    const ret_cpp = if (efn.ret != null) try formatCppTypeAlloc(alloc, efn.ret.?, types) else try unsafe { alloc.dupe(u8, "void") };
+    defer { unsafe { alloc.free(ret_cpp); } }
 
     try openNamespace(alloc, &out.body, efn.name.namespace);
     try out.body.writeLine(alloc, "extern \"C\" {");
@@ -439,7 +439,7 @@ fn writeRustFnWrapperImpl(alloc: std.mem.Allocator, out: *OutFile, efn: ExternFn
         if (i > 0) try out.body.write(alloc, ", ");
         const arg = efn.args.items[i];
         const arg_cpp = try formatCppTypeAlloc(alloc, arg.ty, types);
-        defer alloc.free(arg_cpp);
+        defer { unsafe { alloc.free(arg_cpp); } }
         try out.body.write(alloc, arg_cpp);
         try out.body.write(alloc, " ");
         try out.body.write(alloc, arg.name.cxx.text);
@@ -457,7 +457,7 @@ fn writeRustFnWrapperImpl(alloc: std.mem.Allocator, out: *OutFile, efn: ExternFn
         if (i > 0) try out.body.write(alloc, ", ");
         const arg = efn.args.items[i];
         const arg_cpp = try formatCppTypeAlloc(alloc, arg.ty, types);
-        defer alloc.free(arg_cpp);
+        defer { unsafe { alloc.free(arg_cpp); } }
         try out.body.write(alloc, arg_cpp);
         try out.body.write(alloc, " ");
         try out.body.write(alloc, arg.name.cxx.text);

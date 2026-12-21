@@ -46,13 +46,13 @@ pub struct SerovalNode {
     pub o_flag: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owned_s && _.s_str.len > 0) allocator.free(_.s_str);
-        if (_.owned_c && _.c_str.len > 0) allocator.free(_.c_str);
-        if (_.owned_m && _.m_str.len > 0) allocator.free(_.m_str);
+        if (_.owned_s && _.s_str.len > 0) unsafe { allocator.free(_.s_str); }
+        if (_.owned_c && _.c_str.len > 0) unsafe { allocator.free(_.c_str); }
+        if (_.owned_m && _.m_str.len > 0) unsafe { allocator.free(_.m_str); }
         _.a_items.deinit(allocator);
         let idx: usize = 0;
         while (idx < _.p_props.items.len) : (idx += 1) {
-            allocator.free(_.p_props.items[idx].key);
+            unsafe { allocator.free(_.p_props.items[idx].key); }
         }
         _.p_props.deinit(allocator);
         _.e_pairs.deinit(allocator);
@@ -63,7 +63,7 @@ pub fn encodeArrayBufferBase64(allocator: std.mem.Allocator, bytes: []const u8, 
     if (max_len == 0) return error.InvalidMaxBase64Length;
     const enc_len = Base64.encodeLen(bytes.len);
     if (enc_len > max_len) return error.Base64LengthLimit;
-    let dest = try allocator.alloc(u8, enc_len);
+    let dest = try unsafe { allocator.alloc(u8, enc_len) };
     const written = standard.Encoder.encode(dest, bytes);
     return dest[0..written];
 }
@@ -71,7 +71,7 @@ pub fn encodeArrayBufferBase64(allocator: std.mem.Allocator, bytes: []const u8, 
 pub fn decodeArrayBufferBase64(allocator: std.mem.Allocator, b64: []const u8, max_len: usize): ![]u8 {
     if (max_len == 0) return error.InvalidMaxBase64Length;
     if (b64.len > max_len) return error.Base64LengthLimit;
-    if (b64.len == 0) return try allocator.alloc(u8, 0);
+    if (b64.len == 0) return try unsafe { allocator.alloc(u8, 0) };
     return Base64.decodeAlloc(allocator, b64) catch return error.MalformedNode;
 }
 
@@ -118,7 +118,7 @@ pub struct NodeArena {
     }
 
     pub fn createStringNode(*_, allocator: std.mem.Allocator, s: []const u8): !usize {
-        const dup = if (s.len > 0) try allocator.dupe(u8, s) else &.{};
+        const dup = if (s.len > 0) try unsafe { allocator.dupe(u8, s) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.String,
             s_str: dup,
@@ -127,7 +127,7 @@ pub struct NodeArena {
     }
 
     pub fn createBigIntNode(*_, allocator: std.mem.Allocator, decimal_str: []const u8): !usize {
-        const dup = if (decimal_str.len > 0) try allocator.dupe(u8, decimal_str) else &.{};
+        const dup = if (decimal_str.len > 0) try unsafe { allocator.dupe(u8, decimal_str) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.BigInt,
             s_str: dup,
@@ -140,7 +140,7 @@ pub struct NodeArena {
     }
 
     pub fn createDateNode(*_, allocator: std.mem.Allocator, id: usize, iso: []const u8): !usize {
-        const dup = if (iso.len > 0) try allocator.dupe(u8, iso) else &.{};
+        const dup = if (iso.len > 0) try unsafe { allocator.dupe(u8, iso) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.Date,
             i: id,
@@ -150,8 +150,8 @@ pub struct NodeArena {
     }
 
     pub fn createRegExpNode(*_, allocator: std.mem.Allocator, id: usize, source: []const u8, flags: []const u8): !usize {
-        const ds = if (source.len > 0) try allocator.dupe(u8, source) else &.{};
-        const dc = if (flags.len > 0) try allocator.dupe(u8, flags) else &.{};
+        const ds = if (source.len > 0) try unsafe { allocator.dupe(u8, source) } else &.{};
+        const dc = if (flags.len > 0) try unsafe { allocator.dupe(u8, flags) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.RegExp,
             i: id,
@@ -187,8 +187,8 @@ pub struct NodeArena {
     }
 
     pub fn createErrorNode(*_, allocator: std.mem.Allocator, id: usize, kind: ErrorKind, name: []const u8, msg: []const u8): !usize {
-        const ds = if (name.len > 0) try allocator.dupe(u8, name) else &.{};
-        const dm = if (msg.len > 0) try allocator.dupe(u8, msg) else &.{};
+        const ds = if (name.len > 0) try unsafe { allocator.dupe(u8, name) } else &.{};
+        const dm = if (msg.len > 0) try unsafe { allocator.dupe(u8, msg) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.Error,
             i: id,
@@ -201,8 +201,8 @@ pub struct NodeArena {
     }
 
     pub fn createAggregateErrorNode(*_, allocator: std.mem.Allocator, id: usize, name: []const u8, msg: []const u8): !usize {
-        const ds = if (name.len > 0) try allocator.dupe(u8, name) else &.{};
-        const dm = if (msg.len > 0) try allocator.dupe(u8, msg) else &.{};
+        const ds = if (name.len > 0) try unsafe { allocator.dupe(u8, name) } else &.{};
+        const dm = if (msg.len > 0) try unsafe { allocator.dupe(u8, msg) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.AggregateError,
             i: id,
@@ -273,7 +273,7 @@ pub struct NodeArena {
     }
 
     pub fn createReferenceNode(*_, allocator: std.mem.Allocator, id: usize, ref_key: []const u8): !usize {
-        const ds = if (ref_key.len > 0) try allocator.dupe(u8, ref_key) else &.{};
+        const ds = if (ref_key.len > 0) try unsafe { allocator.dupe(u8, ref_key) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.Reference,
             i: id,
@@ -312,7 +312,7 @@ pub struct NodeArena {
         else if (kind == TemporalKind.PlainTime) nt = SerovalNodeType.TemporalPlainTime
         else if (kind == TemporalKind.PlainYearMonth) nt = SerovalNodeType.TemporalPlainYearMonth
         else if (kind == TemporalKind.ZonedDateTime) nt = SerovalNodeType.TemporalZonedDateTime;
-        const ds = if (iso.len > 0) try allocator.dupe(u8, iso) else &.{};
+        const ds = if (iso.len > 0) try unsafe { allocator.dupe(u8, iso) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: nt,
             i: id,
@@ -322,7 +322,7 @@ pub struct NodeArena {
     }
 
     pub fn createOpaqueReferenceNode(*_, allocator: std.mem.Allocator, id: usize, key: []const u8): !usize {
-        const ds = if (key.len > 0) try allocator.dupe(u8, key) else &.{};
+        const ds = if (key.len > 0) try unsafe { allocator.dupe(u8, key) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.OpaqueReference,
             i: id,
@@ -332,7 +332,7 @@ pub struct NodeArena {
     }
 
     pub fn createCustomNode(*_, allocator: std.mem.Allocator, id: usize, tag: []const u8, payload_node: usize): !usize {
-        const dc = if (tag.len > 0) try allocator.dupe(u8, tag) else &.{};
+        const dc = if (tag.len > 0) try unsafe { allocator.dupe(u8, tag) } else &.{};
         return try _.push(allocator, SerovalNode{
             t: SerovalNodeType.Custom,
             i: id,
@@ -363,7 +363,7 @@ fn writeJsonEscaped(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []
         else if (c == '\t') try out.appendSlice(allocator, "\\t")
         else if (c < 0x20) {
             const esc = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{c});
-            defer allocator.free(esc);
+            defer { unsafe { allocator.free(esc); } }
             try out.appendSlice(allocator, esc);
         } else try out.append(allocator, c);
     }
@@ -378,23 +378,23 @@ fn appendNodeJson(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
     const n = arena.get(node_idx);
     const t_val: u8 = @intFromEnum(n.t);
     const head = try std.fmt.allocPrint(allocator, "{{\"t\":{d}", .{t_val});
-    defer allocator.free(head);
+    defer { unsafe { allocator.free(head); } }
     try out.appendSlice(allocator, head);
 
     if (id := n.i) {
         const id_str = try std.fmt.allocPrint(allocator, ",\"i\":{d}", .{id});
-        defer allocator.free(id_str);
+        defer { unsafe { allocator.free(id_str); } }
         try out.appendSlice(allocator, id_str);
     }
 
     if (n.t == SerovalNodeType.Number) {
         const ns = try formatJsNumber(allocator, n.s_num);
-        defer allocator.free(ns);
+        defer { unsafe { allocator.free(ns); } }
         try out.appendSlice(allocator, ",\"s\":");
         try out.appendSlice(allocator, ns);
     } else if (n.t == SerovalNodeType.Constant) {
         const cs = try std.fmt.allocPrint(allocator, ",\"s\":{d}", .{@intFromEnum(n.s_const)});
-        defer allocator.free(cs);
+        defer { unsafe { allocator.free(cs); } }
         try out.appendSlice(allocator, cs);
     } else if (n.t == SerovalNodeType.String || n.t == SerovalNodeType.BigInt ||
         n.t == SerovalNodeType.Date || n.t == SerovalNodeType.ArrayBuffer ||
@@ -410,11 +410,11 @@ fn appendNodeJson(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
         try writeJsonEscaped(allocator, out, n.c_str);
     } else if (n.t == SerovalNodeType.WKSymbol) {
         const ss = try std.fmt.allocPrint(allocator, ",\"s\":{d}", .{@intFromEnum(n.symbol_tag)});
-        defer allocator.free(ss);
+        defer { unsafe { allocator.free(ss); } }
         try out.appendSlice(allocator, ss);
     } else if (n.t == SerovalNodeType.Error || n.t == SerovalNodeType.AggregateError) {
         const ks = try std.fmt.allocPrint(allocator, ",\"s\":{d}", .{@intFromEnum(n.error_kind)});
-        defer allocator.free(ks);
+        defer { unsafe { allocator.free(ks); } }
         try out.appendSlice(allocator, ks);
         try out.appendSlice(allocator, ",\"c\":");
         try writeJsonEscaped(allocator, out, n.s_str);
@@ -424,17 +424,17 @@ fn appendNodeJson(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
         const ts = try std.fmt.allocPrint(allocator, ",\"c\":{d},\"b\":{d},\"l\":{d}", .{
             @intFromEnum(n.typed_array_tag), n.b_offset, n.l_length,
         });
-        defer allocator.free(ts);
+        defer { unsafe { allocator.free(ts); } }
         try out.appendSlice(allocator, ts);
     } else if (n.t == SerovalNodeType.BigIntTypedArray) {
         const ts = try std.fmt.allocPrint(allocator, ",\"c\":{d},\"b\":{d},\"l\":{d}", .{
             @intFromEnum(n.bigint_typed_array_tag), n.b_offset, n.l_length,
         });
-        defer allocator.free(ts);
+        defer { unsafe { allocator.free(ts); } }
         try out.appendSlice(allocator, ts);
     } else if (n.t == SerovalNodeType.DataView) {
         const ds = try std.fmt.allocPrint(allocator, ",\"b\":{d},\"l\":{d}", .{ n.b_offset, n.l_length });
-        defer allocator.free(ds);
+        defer { unsafe { allocator.free(ds); } }
         try out.appendSlice(allocator, ds);
     } else if (n.t == SerovalNodeType.Custom) {
         try out.appendSlice(allocator, ",\"c\":");
@@ -445,7 +445,7 @@ fn appendNodeJson(allocator: std.mem.Allocator, arena: *const NodeArena, node_id
 
     if (n.object_flag != ObjectFlag.None) {
         const fs = try std.fmt.allocPrint(allocator, ",\"o\":{d}", .{@intFromEnum(n.object_flag)});
-        defer allocator.free(fs);
+        defer { unsafe { allocator.free(fs); } }
         try out.appendSlice(allocator, fs);
     }
     if (n.f_node != NO_NODE) {
@@ -498,7 +498,7 @@ pub fn nodeToJsonString(allocator: std.mem.Allocator, arena: *const NodeArena, r
     let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     const hdr = try std.fmt.allocPrint(allocator, "{{\"f\":{d},\"t\":", .{features});
-    defer allocator.free(hdr);
+    defer { unsafe { allocator.free(hdr); } }
     try out.appendSlice(allocator, hdr);
     try appendNodeJson(allocator, arena, root_idx, &out);
     try out.append(allocator, '}');

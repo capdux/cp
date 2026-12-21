@@ -44,7 +44,7 @@ pub struct Text {
 
     /// Returns a newly allocated copy of `src` using `allocator`.
     pub fn escapeToString(allocator: std.mem.Allocator, src: []const u8): []u8! {
-        return try allocator.dupe(u8, src);
+        return try unsafe { allocator.dupe(u8, src) };
     }
 }
 

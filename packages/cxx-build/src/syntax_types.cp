@@ -55,7 +55,7 @@ pub struct CxxType {
     pub static fn makeIdent(alloc: std.mem.Allocator, name: []const u8): !CxxType {
         return CxxType{
             .kind = TypeKind.Ident,
-            .ident = try alloc.dupe(u8, name),
+            .ident = try unsafe { alloc.dupe(u8, name) },
             .atom = Atom.fromStr(name),
             .inner = null,
             .mutable = false,
@@ -71,12 +71,12 @@ pub struct CxxType {
     pub static fn makeStr(alloc: std.mem.Allocator, lifetime: ([]const u8)?): !CxxType {
         return CxxType{
             .kind = TypeKind.Str,
-            .ident = try alloc.dupe(u8, "str"),
+            .ident = try unsafe { alloc.dupe(u8, "str") },
             .atom = null,
             .inner = null,
             .mutable = false,
             .pinned = false,
-            .lifetime = if (lifetime != null) try alloc.dupe(u8, lifetime.?) else null,
+            .lifetime = if (lifetime != null) try unsafe { alloc.dupe(u8, lifetime.?) } else null,
             .array_len = 0,
             .fn_args = std.ArrayList(*CxxType).empty,
             .fn_ret = null,
@@ -85,7 +85,7 @@ pub struct CxxType {
     }
 
     pub static fn makeWrapper(alloc: std.mem.Allocator, kind: TypeKind, inner_val: CxxType): !CxxType {
-        let ptr = try alloc.create(CxxType);
+        let ptr = try unsafe { alloc.create(CxxType) };
         ptr.* = inner_val;
         return CxxType{
             .kind = kind,
@@ -103,7 +103,7 @@ pub struct CxxType {
     }
 
     pub static fn makeRef(alloc: std.mem.Allocator, inner_val: CxxType, mutable: bool, pinned: bool): !CxxType {
-        let ptr = try alloc.create(CxxType);
+        let ptr = try unsafe { alloc.create(CxxType) };
         ptr.* = inner_val;
         return CxxType{
             .kind = TypeKind.Ref,
@@ -121,7 +121,7 @@ pub struct CxxType {
     }
 
     pub static fn makePtr(alloc: std.mem.Allocator, inner_val: CxxType, mutable: bool): !CxxType {
-        let ptr = try alloc.create(CxxType);
+        let ptr = try unsafe { alloc.create(CxxType) };
         ptr.* = inner_val;
         return CxxType{
             .kind = TypeKind.Ptr,
@@ -139,7 +139,7 @@ pub struct CxxType {
     }
 
     pub static fn makeSliceRef(alloc: std.mem.Allocator, inner_val: CxxType, mutable: bool): !CxxType {
-        let ptr = try alloc.create(CxxType);
+        let ptr = try unsafe { alloc.create(CxxType) };
         ptr.* = inner_val;
         return CxxType{
             .kind = TypeKind.SliceRef,
@@ -157,7 +157,7 @@ pub struct CxxType {
     }
 
     pub static fn makeArray(alloc: std.mem.Allocator, inner_val: CxxType, len: usize): !CxxType {
-        let ptr = try alloc.create(CxxType);
+        let ptr = try unsafe { alloc.create(CxxType) };
         ptr.* = inner_val;
         return CxxType{
             .kind = TypeKind.Array,
@@ -176,26 +176,26 @@ pub struct CxxType {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.ident.len > 0) {
-            alloc.free(_.ident);
+            unsafe { alloc.free(_.ident); }
             _.ident = "";
         }
         if (p := _.inner) {
             p.deinit(alloc);
-            alloc.destroy(p);
+            unsafe { alloc.destroy(p); }
             _.inner = null;
         }
         if (lt := _.lifetime) {
-            alloc.free(lt);
+            unsafe { alloc.free(lt); }
             _.lifetime = null;
         }
         for (a of _.fn_args.items) {
             a.deinit(alloc);
-            alloc.destroy(a);
+            unsafe { alloc.destroy(a); }
         }
         _.fn_args.deinit(alloc);
         if (r := _.fn_ret) {
             r.deinit(alloc);
-            alloc.destroy(r);
+            unsafe { alloc.destroy(r); }
             _.fn_ret = null;
         }
     }
@@ -203,12 +203,12 @@ pub struct CxxType {
     pub fn clone(alloc: std.mem.Allocator): !CxxType {
         let out = CxxType{
             .kind = _.kind,
-            .ident = if (_.ident.len > 0) try alloc.dupe(u8, _.ident) else "",
+            .ident = if (_.ident.len > 0) try unsafe { alloc.dupe(u8, _.ident) } else "",
             .atom = _.atom,
             .inner = null,
             .mutable = _.mutable,
             .pinned = _.pinned,
-            .lifetime = if (_.lifetime != null) try alloc.dupe(u8, _.lifetime.?) else null,
+            .lifetime = if (_.lifetime != null) try unsafe { alloc.dupe(u8, _.lifetime.?) } else null,
             .array_len = _.array_len,
             .fn_args = std.ArrayList(*CxxType).empty,
             .fn_ret = null,
@@ -216,17 +216,17 @@ pub struct CxxType {
         };
         errdefer out.deinit(alloc);
         if (p := _.inner) {
-            let np = try alloc.create(CxxType);
+            let np = try unsafe { alloc.create(CxxType) };
             np.* = try p.clone(alloc);
             out.inner = np;
         }
         for (a of _.fn_args.items) {
-            let na = try alloc.create(CxxType);
+            let na = try unsafe { alloc.create(CxxType) };
             na.* = try a.clone(alloc);
             try out.fn_args.append(alloc, na);
         }
         if (r := _.fn_ret) {
-            let nr = try alloc.create(CxxType);
+            let nr = try unsafe { alloc.create(CxxType) };
             nr.* = try r.clone(alloc);
             out.fn_ret = nr;
         }
@@ -305,7 +305,7 @@ pub struct CxxType {
                 try buf.append(alloc, '[');
                 if (p := _.inner) try p.writeRust(alloc, buf);
                 const len_s = try std.fmt.allocPrint(alloc, "; {d}]", .{_.array_len});
-                defer alloc.free(len_s);
+                defer { unsafe { alloc.free(len_s); } }
                 try buf.appendSlice(alloc, len_s);
             },
             TypeKind.Fn => {
@@ -334,7 +334,7 @@ pub struct IncludeItem {
 
     pub static fn create(alloc: std.mem.Allocator, path: []const u8, kind: IncludeKind, span: Span): !IncludeItem {
         return IncludeItem{
-            .path = try alloc.dupe(u8, path),
+            .path = try unsafe { alloc.dupe(u8, path) },
             .kind = kind,
             .cfg = CfgExpr.unconditional(),
             .span = span,
@@ -342,7 +342,7 @@ pub struct IncludeItem {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
         _.cfg.deinit(alloc);
     }
 }
@@ -446,7 +446,7 @@ pub struct ReceiverItem {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.ty_name.len > 0) {
-            alloc.free(_.ty_name);
+            unsafe { alloc.free(_.ty_name); }
             _.ty_name = "";
         }
     }
@@ -476,7 +476,7 @@ pub struct ExternFnItem {
             _.receiver = null;
         }
         if (st := _.self_type) {
-            alloc.free(st);
+            unsafe { alloc.free(st); }
             _.self_type = null;
         }
         for (*a of _.args.items) a.deinit(alloc);
@@ -517,7 +517,7 @@ pub struct TypeAliasItem {
         _.cfg.deinit(alloc);
         _.doc.deinit(alloc);
         _.name.deinit(alloc);
-        alloc.free(_.target_cpp);
+        unsafe { alloc.free(_.target_cpp); }
     }
 }
 
@@ -573,14 +573,14 @@ pub struct BridgeFile {
 
     pub static fn init(alloc: std.mem.Allocator, mod_name: []const u8, ns: Namespace): !BridgeFile {
         return BridgeFile{
-            .module_name = try alloc.dupe(u8, mod_name),
+            .module_name = try unsafe { alloc.dupe(u8, mod_name) },
             .namespace = ns,
             .apis = std.ArrayList(ApiItem).empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.module_name);
+        unsafe { alloc.free(_.module_name); }
         _.namespace.deinit(alloc);
         for (*a of _.apis.items) a.deinit(alloc);
         _.apis.deinit(alloc);

@@ -94,11 +94,11 @@ pub struct Launcher {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (p := _.pid_file) allocator.free(p);
-        if (p := _.err_log_path) allocator.free(p);
-        if (p := _.out_log_path) allocator.free(p);
+        if (p := _.pid_file) unsafe { allocator.free(p); }
+        if (p := _.err_log_path) unsafe { allocator.free(p); }
+        if (p := _.out_log_path) unsafe { allocator.free(p); }
         if (_.owns_tmp_dir) {
-            if (d := _.user_data_dir) allocator.free(d);
+            if (d := _.user_data_dir) unsafe { allocator.free(d); }
         }
         _.pid_file = null;
         _.err_log_path = null;
@@ -117,7 +117,7 @@ pub struct Launcher {
             if (fast := darwinFast()) return fast;
         }
         const list = findInstallationsForPlatform(allocator, plat) catch return null;
-        defer allocator.free(list);
+        defer { unsafe { allocator.free(list); } }
         if (list.len == 0) return null;
         return list[0];
     }
@@ -134,26 +134,26 @@ pub struct Launcher {
         const plat = _.effectivePlatform();
         let flags: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (item of flags.items) allocator.free(item);
+            for (item of flags.items) unsafe { allocator.free(item); }
             flags.deinit(allocator);
         }
 
         if (!_.opts.ignore_default_flags) {
             for (f of DEFAULT_FLAGS) {
-                try flags.append(allocator, try allocator.dupe(u8, f));
+                try flags.append(allocator, try unsafe { allocator.dupe(u8, f) });
             }
         }
         if (!_.use_remote_debugging_pipe) {
             try flags.append(allocator, try std.fmt.allocPrint(allocator, "--remote-debugging-port={d}", .{_.port}));
         }
         if (!_.opts.ignore_default_flags && plat == .linux) {
-            try flags.append(allocator, try allocator.dupe(u8, "--disable-setuid-sandbox"));
+            try flags.append(allocator, try unsafe { allocator.dupe(u8, "--disable-setuid-sandbox") });
         }
         if (!_.use_default_profile) {
             if (dir := _.user_data_dir) {
                 if (plat == .wsl) {
                     const win_dir = try toWin32Path(allocator, dir);
-                    defer allocator.free(win_dir);
+                    defer { unsafe { allocator.free(win_dir); } }
                     try flags.append(allocator, try std.fmt.allocPrint(allocator, "--user-data-dir={s}", .{win_dir}));
                 } else {
                     try flags.append(allocator, try std.fmt.allocPrint(allocator, "--user-data-dir={s}", .{dir}));
@@ -161,12 +161,12 @@ pub struct Launcher {
             }
         }
         if (getEnv("HEADLESS") != null) {
-            try flags.append(allocator, try allocator.dupe(u8, "--headless"));
+            try flags.append(allocator, try unsafe { allocator.dupe(u8, "--headless") });
         }
         for (f of _.opts.chrome_flags) {
-            try flags.append(allocator, try allocator.dupe(u8, f));
+            try flags.append(allocator, try unsafe { allocator.dupe(u8, f) });
         }
-        try flags.append(allocator, try allocator.dupe(u8, _.opts.starting_url));
+        try flags.append(allocator, try unsafe { allocator.dupe(u8, _.opts.starting_url) });
         return try flags.toOwnedSlice(allocator);
     }
 
@@ -197,12 +197,12 @@ pub struct Launcher {
         if (prefs.len == 0) return;
         const dir = _.user_data_dir orelse return;
         const profile_dir = try std.fmt.allocPrint(allocator, "{s}/Default", .{dir});
-        defer allocator.free(profile_dir);
+        defer { unsafe { allocator.free(profile_dir); } }
         if (!exists(profile_dir)) {
             mkdir(profile_dir);
         }
         const pref_file = try std.fmt.allocPrint(allocator, "{s}/Preferences", .{profile_dir});
-        defer allocator.free(pref_file);
+        defer { unsafe { allocator.free(pref_file); } }
         writeFileSync(pref_file, prefs);
     }
 
@@ -235,11 +235,11 @@ pub struct Launcher {
     }
 
     pub fn readChromeStderr(allocator: std.mem.Allocator): ![]u8 {
-        const path = _.err_log_path orelse return try allocator.dupe(u8, "");
-        if (!exists(path)) return try allocator.dupe(u8, "");
+        const path = _.err_log_path orelse return try unsafe { allocator.dupe(u8, "") };
+        if (!exists(path)) return try unsafe { allocator.dupe(u8, "") };
         const full = readFileSync(path);
         const start = if (full.len > STDERR_LOG_TAIL_BYTES) full.len - STDERR_LOG_TAIL_BYTES else 0;
-        return try allocator.dupe(u8, full[start..]);
+        return try unsafe { allocator.dupe(u8, full[start..]) };
     }
 
     pub fn isDebuggerReady(): bool {
@@ -259,12 +259,12 @@ pub struct Launcher {
         const pref_file = std.fmt.allocPrint(allocator, "{s}/Default/Preferences", .{dir}) catch null;
         if (pf := pref_file) {
             if (exists(pf)) remove(pf);
-            allocator.free(pf);
+            unsafe { allocator.free(pf); }
         }
         const def_dir = std.fmt.allocPrint(allocator, "{s}/Default", .{dir}) catch null;
         if (dd := def_dir) {
             if (exists(dd)) rmdir(dd);
-            allocator.free(dd);
+            unsafe { allocator.free(dd); }
         }
         if (exists(dir)) rmdir(dir);
     }

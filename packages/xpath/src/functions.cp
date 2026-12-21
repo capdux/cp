@@ -2,6 +2,8 @@
 // plus variable & custom function resolver hooks.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DomDocument, DomNodeType, NodeId, NULL_NODE, XPathError } from "./types.cp";
 import { NodeSet, XPathValue, ValueKind, isXPathSpace, parseXPathNumber } from "./nodeset.cp";
 
@@ -107,13 +109,13 @@ fn fnId(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathErro
         let i: usize = 0;
         while (i < ns.nodes.items.len) {
             const s = try fctx.doc.stringValue(fctx.alloc, ns.nodes.items[i]);
-            defer fctx.alloc.free(s);
+            defer { unsafe { fctx.alloc.free(s); } }
             try collectIdsFromWhitespaceSeparated(fctx.doc, s, &out);
             i += 1;
         }
     } else {
         const s = try args[0].toString(fctx.alloc, fctx.doc);
-        defer fctx.alloc.free(s);
+        defer { unsafe { fctx.alloc.free(s); } }
         try collectIdsFromWhitespaceSeparated(fctx.doc, s, &out);
     }
     out.sortAndDedup(fctx.doc);
@@ -192,42 +194,41 @@ fn fnString(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPath
 
 fn fnConcat(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
     if (args.len < 2) return XPathError.InvalidArity;
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(fctx.alloc);
+    let buf = OwnedBytes.init(fctx.alloc);
     let i: usize = 0;
     while (i < args.len) {
         const s = try args[i].toString(fctx.alloc, fctx.doc);
-        defer fctx.alloc.free(s);
-        buf.appendSlice(fctx.alloc, s) catch return XPathError.OutOfMemory;
+        defer { unsafe { fctx.alloc.free(s); } }
+        buf.appendSlice(s) catch return XPathError.OutOfMemory;
         i += 1;
     }
-    return XPathValue.fromOwnedString(buf.toOwnedSlice(fctx.alloc) catch return XPathError.OutOfMemory);
+    return XPathValue.fromOwnedString(buf.toOwnedSlice() catch return XPathError.OutOfMemory);
 }
 
 fn fnStartsWith(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
     if (args.len != 2) return XPathError.InvalidArity;
     const s1 = try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s1);
+    defer { unsafe { fctx.alloc.free(s1); } }
     const s2 = try args[1].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s2);
+    defer { unsafe { fctx.alloc.free(s2); } }
     return XPathValue.fromBoolean(std.mem.startsWith(u8, s1, s2));
 }
 
 fn fnContains(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
     if (args.len != 2) return XPathError.InvalidArity;
     const s1 = try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s1);
+    defer { unsafe { fctx.alloc.free(s1); } }
     const s2 = try args[1].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s2);
+    defer { unsafe { fctx.alloc.free(s2); } }
     return XPathValue.fromBoolean(std.mem.indexOf(u8, s1, s2) != null);
 }
 
 fn fnSubstringBefore(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
     if (args.len != 2) return XPathError.InvalidArity;
     const s1 = try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s1);
+    defer { unsafe { fctx.alloc.free(s1); } }
     const s2 = try args[1].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s2);
+    defer { unsafe { fctx.alloc.free(s2); } }
     if (s2.len == 0) return XPathValue.fromString(fctx.alloc, "");
     if (idx := std.mem.indexOf(u8, s1, s2)) {
         return XPathValue.fromString(fctx.alloc, s1[0..idx]);
@@ -238,9 +239,9 @@ fn fnSubstringBefore(fctx: FunctionContext, args: []const XPathValue): XPathValu
 fn fnSubstringAfter(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
     if (args.len != 2) return XPathError.InvalidArity;
     const s1 = try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s1);
+    defer { unsafe { fctx.alloc.free(s1); } }
     const s2 = try args[1].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s2);
+    defer { unsafe { fctx.alloc.free(s2); } }
     if (s2.len == 0) return XPathValue.fromString(fctx.alloc, s1);
     if (idx := std.mem.indexOf(u8, s1, s2)) {
         return XPathValue.fromString(fctx.alloc, s1[idx + s2.len ..]);
@@ -256,7 +257,7 @@ fn xpathRound(x: f64): f64 {
 fn fnSubstring(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
     if (args.len != 2 and args.len != 3) return XPathError.InvalidArity;
     const s = try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s);
+    defer { unsafe { fctx.alloc.free(s); } }
     const start_raw = try args[1].toNumber(fctx.alloc, fctx.doc);
     if (std.math.isNan(start_raw)) return XPathValue.fromString(fctx.alloc, "");
     const start_pos = xpathRound(start_raw);
@@ -268,20 +269,19 @@ fn fnSubstring(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XP
         end_pos = start_pos + xpathRound(len_raw);
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(fctx.alloc);
+    let out = OwnedBytes.init(fctx.alloc);
     let idx: usize = 0;
     let char_pos: f64 = 1.0;
     while (idx < s.len) {
         const clen = std.unicode.utf8ByteSequenceLength(s[idx]) catch 1;
         const next_idx = @min(idx + clen, s.len);
         if (char_pos >= start_pos and char_pos < end_pos) {
-            out.appendSlice(fctx.alloc, s[idx..next_idx]) catch return XPathError.OutOfMemory;
+            out.appendSlice(s[idx..next_idx]) catch return XPathError.OutOfMemory;
         }
         idx = next_idx;
         char_pos += 1.0;
     }
-    return XPathValue.fromOwnedString(out.toOwnedSlice(fctx.alloc) catch return XPathError.OutOfMemory);
+    return XPathValue.fromOwnedString(out.toOwnedSlice() catch return XPathError.OutOfMemory);
 }
 
 fn fnStringLength(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
@@ -290,7 +290,7 @@ fn fnStringLength(fctx: FunctionContext, args: []const XPathValue): XPathValue !
         try fctx.doc.stringValue(fctx.alloc, fctx.context_node)
     else
         try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s);
+    defer { unsafe { fctx.alloc.free(s); } }
 
     let count: usize = 0;
     let idx: usize = 0;
@@ -308,20 +308,19 @@ fn fnNormalizeSpace(fctx: FunctionContext, args: []const XPathValue): XPathValue
         try fctx.doc.stringValue(fctx.alloc, fctx.context_node)
     else
         try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(s);
+    defer { unsafe { fctx.alloc.free(s); } }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(fctx.alloc);
+    let out = OwnedBytes.init(fctx.alloc);
     let i: usize = 0;
     let in_space = true;
     while (i < s.len) {
         if (isXPathSpace(s[i])) {
             if (!in_space) {
-                out.append(fctx.alloc, ' ') catch return XPathError.OutOfMemory;
+                out.appendByte(' ') catch return XPathError.OutOfMemory;
                 in_space = true;
             }
         } else {
-            out.append(fctx.alloc, s[i]) catch return XPathError.OutOfMemory;
+            out.appendByte(s[i]) catch return XPathError.OutOfMemory;
             in_space = false;
         }
         i += 1;
@@ -329,34 +328,33 @@ fn fnNormalizeSpace(fctx: FunctionContext, args: []const XPathValue): XPathValue
     if (out.items.len > 0 and out.items[out.items.len - 1] == ' ') {
         out.items.len -= 1;
     }
-    return XPathValue.fromOwnedString(out.toOwnedSlice(fctx.alloc) catch return XPathError.OutOfMemory);
+    return XPathValue.fromOwnedString(out.toOwnedSlice() catch return XPathError.OutOfMemory);
 }
 
 fn fnTranslate(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
     if (args.len != 3) return XPathError.InvalidArity;
     const src = try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(src);
+    defer { unsafe { fctx.alloc.free(src); } }
     const from_s = try args[1].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(from_s);
+    defer { unsafe { fctx.alloc.free(from_s); } }
     const to_s = try args[2].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(to_s);
+    defer { unsafe { fctx.alloc.free(to_s); } }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(fctx.alloc);
+    let out = OwnedBytes.init(fctx.alloc);
 
     let i: usize = 0;
     while (i < src.len) {
         const c = src[i];
         if (idx := std.mem.indexOfScalar(u8, from_s, c)) {
             if (idx < to_s.len) {
-                out.append(fctx.alloc, to_s[idx]) catch return XPathError.OutOfMemory;
+                out.appendByte(to_s[idx]) catch return XPathError.OutOfMemory;
             }
         } else {
-            out.append(fctx.alloc, c) catch return XPathError.OutOfMemory;
+            out.appendByte(c) catch return XPathError.OutOfMemory;
         }
         i += 1;
     }
-    return XPathValue.fromOwnedString(out.toOwnedSlice(fctx.alloc) catch return XPathError.OutOfMemory);
+    return XPathValue.fromOwnedString(out.toOwnedSlice() catch return XPathError.OutOfMemory);
 }
 
 // --- Section 4.3: Boolean Functions ---
@@ -384,7 +382,7 @@ fn fnFalse(args: []const XPathValue): XPathValue ! XPathError {
 fn fnLang(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathError {
     if (args.len != 1) return XPathError.InvalidArity;
     const target = try args[0].toString(fctx.alloc, fctx.doc);
-    defer fctx.alloc.free(target);
+    defer { unsafe { fctx.alloc.free(target); } }
 
     let cur: NodeId = fctx.context_node;
     while (cur != NULL_NODE) {
@@ -412,7 +410,7 @@ fn fnNumber(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPath
     if (args.len > 1) return XPathError.InvalidArity;
     if (args.len == 0) {
         const s = try fctx.doc.stringValue(fctx.alloc, fctx.context_node);
-        defer fctx.alloc.free(s);
+        defer { unsafe { fctx.alloc.free(s); } }
         return XPathValue.fromNumber(parseXPathNumber(s));
     }
     return XPathValue.fromNumber(try args[0].toNumber(fctx.alloc, fctx.doc));
@@ -426,7 +424,7 @@ fn fnSum(fctx: FunctionContext, args: []const XPathValue): XPathValue ! XPathErr
     let i: usize = 0;
     while (i < ns.nodes.items.len) {
         const s = try fctx.doc.stringValue(fctx.alloc, ns.nodes.items[i]);
-        defer fctx.alloc.free(s);
+        defer { unsafe { fctx.alloc.free(s); } }
         total += parseXPathNumber(s);
         i += 1;
     }

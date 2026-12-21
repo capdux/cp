@@ -17,7 +17,7 @@ pub struct DsoHandle {
     pub static fn init(allocator: std.mem.Allocator, id: usize, name: []const u8): !DsoHandle {
         return .{
             .id = id,
-            .name = try allocator.dupe(u8, name),
+            .name = try unsafe { allocator.dupe(u8, name) },
             .unloaded = false,
         };
     }
@@ -27,7 +27,7 @@ pub struct DsoHandle {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -40,7 +40,7 @@ pub struct CxaAtexitEntry {
     pub called: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.label);
+        unsafe { allocator.free(_.label); }
     }
 }
 
@@ -62,7 +62,7 @@ pub struct CxaAtexitTable {
             .func = func,
             .arg = arg,
             .dso_id = dso_id,
-            .label = try allocator.dupe(u8, label),
+            .label = try unsafe { allocator.dupe(u8, label) },
             .called = false,
         });
     }
@@ -84,7 +84,7 @@ pub struct CxaAtexitTable {
             if (f := e.func) {
                 if (a := e.arg) f(a);
             }
-            try _.call_log.append(allocator, try allocator.dupe(u8, e.label));
+            try _.call_log.append(allocator, try unsafe { allocator.dupe(u8, e.label) });
             ran += 1;
         }
         return ran;
@@ -102,7 +102,7 @@ pub struct CxaAtexitTable {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) _.entries.items[i].deinit(allocator);
         _.entries.deinit(allocator);
-        for (s of _.call_log.items) allocator.free(s);
+        for (s of _.call_log.items) unsafe { allocator.free(s); }
         _.call_log.deinit(allocator);
     }
 }
@@ -116,8 +116,8 @@ pub struct SectionSlot {
     pub ran: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.section);
-        allocator.free(_.symbol);
+        unsafe { allocator.free(_.section); }
+        unsafe { allocator.free(_.symbol); }
     }
 }
 
@@ -141,10 +141,10 @@ pub struct LinkerSectionRunner {
     }
 
     pub fn appendSlot(*_, allocator: std.mem.Allocator, section: []const u8, symbol: []const u8, priority: u16, func: CExitFn?): !void {
-        const dup_sec = try allocator.dupe(u8, section);
-        errdefer allocator.free(dup_sec);
-        const dup_sym = try allocator.dupe(u8, symbol);
-        errdefer allocator.free(dup_sym);
+        const dup_sec = try unsafe { allocator.dupe(u8, section) };
+        errdefer { unsafe { allocator.free(dup_sec); } }
+        const dup_sym = try unsafe { allocator.dupe(u8, symbol) };
+        errdefer { unsafe { allocator.free(dup_sym); } }
         try _.slots.append(allocator, .{
             .section = dup_sec,
             .symbol = dup_sym,
@@ -167,7 +167,7 @@ pub struct LinkerSectionRunner {
                 }
                 slot.ran = true;
                 if (f := slot.func) f();
-                try _.executed_symbols.append(allocator, try allocator.dupe(u8, slot.symbol));
+                try _.executed_symbols.append(allocator, try unsafe { allocator.dupe(u8, slot.symbol) });
                 ran += 1;
             }
         } else {
@@ -180,7 +180,7 @@ pub struct LinkerSectionRunner {
                 }
                 slot.ran = true;
                 if (f := slot.func) f();
-                try _.executed_symbols.append(allocator, try allocator.dupe(u8, slot.symbol));
+                try _.executed_symbols.append(allocator, try unsafe { allocator.dupe(u8, slot.symbol) });
                 ran += 1;
             }
         }
@@ -195,7 +195,7 @@ pub struct LinkerSectionRunner {
         let i: usize = 0;
         while (i < _.slots.items.len) : (i += 1) _.slots.items[i].deinit(allocator);
         _.slots.deinit(allocator);
-        for (s of _.executed_symbols.items) allocator.free(s);
+        for (s of _.executed_symbols.items) unsafe { allocator.free(s); }
         _.executed_symbols.deinit(allocator);
     }
 }

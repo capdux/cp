@@ -3,6 +3,8 @@
 // Mirrors `src/lib.rs` lines 95-145 and 810-1383.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Language } from "./language.cp";
 import { Os2Width } from "./os2.cp";
 
@@ -189,23 +191,23 @@ pub struct FaceInfo {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (i of 0.._.families.items.len) {
-            alloc.free(_.families.items[i].name);
+            unsafe { alloc.free(_.families.items[i].name); }
         }
         _.families.deinit(alloc);
         if (_.post_script_name.len > 0) {
-            alloc.free(_.post_script_name);
+            unsafe { alloc.free(_.post_script_name); }
             _.post_script_name = _.post_script_name[0..0];
         }
         switch (_.source) {
             .binary => |b| {
-                if (b.len > 0) alloc.free(b);
+                if (b.len > 0) unsafe { alloc.free(b); }
             },
             .file => |p| {
-                if (p.len > 0) alloc.free(p);
+                if (p.len > 0) unsafe { alloc.free(p); }
             },
             .shared_file => |sf| {
-                if (sf.path.len > 0) alloc.free(sf.path);
-                if (sf.data.len > 0) alloc.free(sf.data);
+                if (sf.path.len > 0) unsafe { alloc.free(sf.path); }
+                if (sf.data.len > 0) unsafe { alloc.free(sf.data); }
             },
         }
     }
@@ -267,10 +269,9 @@ pub fn findBestMatch(
     }
 
     // Track surviving candidate indices
-    let active: std.ArrayList(usize) = .empty;
-    defer active.deinit(alloc);
+    let active = ManagedVec<usize>.init(alloc);
     for (i of 0..candidates.len) {
-        active.append(alloc, i) catch return 0;
+        active.push(i) catch return 0;
     }
 
     // Step 1: Font Stretch Matching (CSS Fonts Level 4 §5.2.4a)
@@ -330,12 +331,11 @@ pub fn findBestMatch(
         }
     }
 
-    let after_stretch: std.ArrayList(usize) = .empty;
-    defer after_stretch.deinit(alloc);
+    let after_stretch = ManagedVec<usize>.init(alloc);
     for (i of 0..active.items.len) {
         const idx = active.items[i];
         if (candidates[idx].stretch.toNumber() == best_stretch) {
-            after_stretch.append(alloc, idx) catch break;
+            after_stretch.push(idx) catch break;
         }
     }
     if (after_stretch.items.len == 1) {
@@ -349,14 +349,13 @@ pub fn findBestMatch(
         .Normal => [ .Normal, .Oblique, .Italic ],
     };
 
-    let after_style: std.ArrayList(usize) = .empty;
-    defer after_style.deinit(alloc);
+    let after_style = ManagedVec<usize>.init(alloc);
     for (s_idx of 0..3) {
         const wanted = style_order[s_idx];
         for (i of 0..after_stretch.items.len) {
             const idx = after_stretch.items[i];
             if (candidates[idx].style == wanted) {
-                after_style.append(alloc, idx) catch break;
+                after_style.push(idx) catch break;
             }
         }
         if (after_style.items.len > 0) {

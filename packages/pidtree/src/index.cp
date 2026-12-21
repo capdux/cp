@@ -1,5 +1,7 @@
 // Source: npm/pidtree@1.0.0 (https://github.com/simonepri/pidtree, MIT) | Upstream LOC: 519 -> CP LOC: 480 (92.5%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, trim } from "cap:ascii";
 import { startsWithBytes } from "cap:bin";
 
@@ -38,7 +40,7 @@ pub struct CommandResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.stdout.len > 0) {
-            alloc.free(_.stdout);
+            unsafe { alloc.free(_.stdout); }
             _.stdout = "";
         }
     }
@@ -111,7 +113,7 @@ pub fn runBin(alloc: std.mem.Allocator, argv: []const []const u8): CommandResult
     const res = std.process.run(alloc, io, .{ .argv = argv }) catch {
         return PidTreeError.CommandNotFound;
     };
-    alloc.free(res.stderr);
+    unsafe { alloc.free(res.stderr); }
 
     const exit_code: i32 = switch (res.term) {
         .exited => |code| code as i32,
@@ -142,14 +144,14 @@ pub fn wmic(alloc: std.mem.Allocator): ([]PidPair)!PidTreeError {
 
 /// Encodes an ASCII command string to UTF-16LE Base64 for PowerShell `-EncodedCommand`.
 pub fn encodePowerShellCommand(alloc: std.mem.Allocator, cmd: []const u8): ([]u8)!PidTreeError {
-    let utf16 = alloc.alloc(u8, cmd.len * 2) catch return PidTreeError.OutOfMemory;
-    defer alloc.free(utf16);
+    let utf16 = unsafe { alloc.alloc(u8, cmd.len * 2) } catch return PidTreeError.OutOfMemory;
+    defer { unsafe { alloc.free(utf16); } }
     for (i of 0..cmd.len) {
         utf16[i * 2] = cmd[i];
         utf16[i * 2 + 1] = 0;
     }
     const enc_len = std.base64.standard.Encoder.calcSize(utf16.len);
-    let out = alloc.alloc(u8, enc_len) catch return PidTreeError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, enc_len) } catch return PidTreeError.OutOfMemory;
     * = std.base64.standard.Encoder.encode(out, utf16);
     return out;
 }
@@ -157,7 +159,7 @@ pub fn encodePowerShellCommand(alloc: std.mem.Allocator, cmd: []const u8): ([]u8
 /// Lists all system PIDs through PowerShell Get-CimInstance (Windows fallback).
 pub fn powershell(alloc: std.mem.Allocator): ([]PidPair)!PidTreeError {
     const encoded = try encodePowerShellCommand(alloc, POWERSHELL_COMMAND);
-    defer alloc.free(encoded);
+    defer { unsafe { alloc.free(encoded); } }
     const argv: [5][]const u8 = [ "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded ];
     let res = try runBin(alloc, &argv);
     defer res.deinit(alloc);
@@ -199,7 +201,7 @@ pub fn pidtreeFromPairs(
     }
 
     if (pid == -1) {
-        let all = alloc.alloc(PidEntry, pairs.len) catch return PidTreeError.OutOfMemory;
+        let all = unsafe { alloc.alloc(PidEntry, pairs.len) } catch return PidTreeError.OutOfMemory;
         for (i of 0..pairs.len) {
             all[i] = PidEntry{
                 ppid: if (opts.advanced) pairs[i].ppid else null,
@@ -282,8 +284,8 @@ pub fn pidtreePidsFromPairs(
     include_root: bool,
 ): ([]i32)!PidTreeError {
     const entries = try pidtreeFromPairs(alloc, pairs, pid, PidTreeOptions{ root: include_root, advanced: false });
-    defer alloc.free(entries);
-    let out = alloc.alloc(i32, entries.len) catch return PidTreeError.OutOfMemory;
+    defer { unsafe { alloc.free(entries); } }
+    let out = unsafe { alloc.alloc(i32, entries.len) } catch return PidTreeError.OutOfMemory;
     for (i of 0..entries.len) {
         out[i] = entries[i].pid;
     }
@@ -296,7 +298,7 @@ pub fn pidtree(alloc: std.mem.Allocator, pid: i32, opts: PidTreeOptions): ([]Pid
         return PidTreeError.InvalidPid;
     }
     const pairs = try get(alloc);
-    defer alloc.free(pairs);
+    defer { unsafe { alloc.free(pairs); } }
     return pidtreeFromPairs(alloc, pairs, pid, opts);
 }
 
@@ -306,7 +308,7 @@ pub fn pidtreePids(alloc: std.mem.Allocator, pid: i32, include_root: bool): ([]i
         return PidTreeError.InvalidPid;
     }
     const pairs = try get(alloc);
-    defer alloc.free(pairs);
+    defer { unsafe { alloc.free(pairs); } }
     return pidtreePidsFromPairs(alloc, pairs, pid, include_root);
 }
 
@@ -372,17 +374,16 @@ pub fn parseCliArgs(args: []const []const u8): CliConfig!PidTreeError {
 }
 
 pub fn formatList(alloc: std.mem.Allocator, pids: []const i32): ([]u8)!PidTreeError {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..pids.len) {
         if (i > 0) {
-            out.append(alloc, '\n') catch return PidTreeError.OutOfMemory;
+            out.appendByte('\n') catch return PidTreeError.OutOfMemory;
         }
         const s = std.fmt.allocPrint(alloc, "{d}", .{pids[i]}) catch return PidTreeError.OutOfMemory;
-        defer alloc.free(s);
-        out.appendSlice(alloc, s) catch return PidTreeError.OutOfMemory;
+        defer { unsafe { alloc.free(s); } }
+        out.appendSlice(s) catch return PidTreeError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return PidTreeError.OutOfMemory;
+    return out.toOwnedSlice() catch return PidTreeError.OutOfMemory;
 }
 
 fn formatBranchRec(
@@ -402,7 +403,7 @@ fn formatBranchRec(
     }
 
     const line = std.fmt.allocPrint(alloc, "{s}{s}{d}\n", .{ branch, branch_head, node }) catch return PidTreeError.OutOfMemory;
-    defer alloc.free(line);
+    defer { unsafe { alloc.free(line); } }
     out.appendSlice(alloc, line) catch return PidTreeError.OutOfMemory;
 
     if (!has_children) return;
@@ -426,9 +427,9 @@ fn formatBranchRec(
     }
 
     const next_branch = std.fmt.allocPrint(alloc, "{s}├─", .{base_buf.items}) catch return PidTreeError.OutOfMemory;
-    defer alloc.free(next_branch);
+    defer { unsafe { alloc.free(next_branch); } }
     const last_branch = std.fmt.allocPrint(alloc, "{s}└─", .{base_buf.items}) catch return PidTreeError.OutOfMemory;
-    defer alloc.free(last_branch);
+    defer { unsafe { alloc.free(last_branch); } }
 
     for (i of 0..children.len) {
         const b = if (i + 1 == children.len) last_branch else next_branch;

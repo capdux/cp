@@ -3,6 +3,8 @@
 // Reuses CP standard library `cap:base64` and packages `bs58` & `data-encoding`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Base64Variant, encodeAlloc as b64EncodeAlloc, decodeAlloc as b64DecodeAlloc } from "cap:base64";
 import { Base58Alphabet, encodeBase58With, decodeBase58With } from "bs58";
 import { hexLowerEncode, hexUpperEncode, hexDecode } from "data-encoding";
@@ -20,7 +22,7 @@ pub struct Decoded {
     pub data: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 }
 
@@ -130,7 +132,7 @@ pub enum Base {
     /// Encode bytes without the multibase prefix character.
     pub fn encode(alloc: std.mem.Allocator, input: []const u8): MultibaseError![]u8 {
         return switch (_) {
-            .Identity => alloc.dupe(u8, input) catch return error.OutOfMemory,
+            .Identity => unsafe { alloc.dupe(u8, input) } catch return error.OutOfMemory,
             .Base2 => encodeBits(alloc, input, ALPHABET_BASE2, 1, false),
             .Base8 => encodeBits(alloc, input, ALPHABET_BASE8, 3, false),
             .Base10 => encodeBaseX(alloc, input, ALPHABET_BASE10),
@@ -161,7 +163,7 @@ pub enum Base {
     /// Decode a payload string (without the multibase prefix character).
     pub fn decode(alloc: std.mem.Allocator, input: []const u8): MultibaseError![]u8 {
         return switch (_) {
-            .Identity => alloc.dupe(u8, input) catch return error.OutOfMemory,
+            .Identity => unsafe { alloc.dupe(u8, input) } catch return error.OutOfMemory,
             .Base2 => decodeBits(alloc, input, ALPHABET_BASE2, 1, false, false),
             .Base8 => decodeBits(alloc, input, ALPHABET_BASE8, 3, false, false),
             .Base10 => decodeBaseX(alloc, input, ALPHABET_BASE10, false),
@@ -187,7 +189,7 @@ pub enum Base {
 /// Encode bytes with the given `Base`, prepending its multibase prefix code.
 pub fn encode(alloc: std.mem.Allocator, base: Base, input: []const u8): MultibaseError![]u8 {
     let payload = try base.encode(alloc, input);
-    defer alloc.free(payload);
+    defer { unsafe { alloc.free(payload); } }
 
     let cp = base.code();
     let prefix_buf: [4]u8 = undefined;
@@ -199,7 +201,7 @@ pub fn encode(alloc: std.mem.Allocator, base: Base, input: []const u8): Multibas
         prefix_len = std.unicode.utf8Encode(@intCast(cp), &prefix_buf) catch return error.InvalidBaseString;
     }
 
-    let out = alloc.alloc(u8, prefix_len + payload.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, prefix_len + payload.len) } catch return error.OutOfMemory;
     @memcpy(out[0..prefix_len], prefix_buf[0..prefix_len]);
     @memcpy(out[prefix_len..], payload);
     return out;
@@ -217,40 +219,39 @@ pub fn decode(alloc: std.mem.Allocator, input: []const u8): MultibaseError!Decod
 }
 
 fn encodeHexAlloc(alloc: std.mem.Allocator, input: []const u8, upper: bool): MultibaseError![]u8 {
-    let out = alloc.alloc(u8, input.len * 2) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, input.len * 2) } catch return error.OutOfMemory;
     if (upper) { * = hexUpperEncode(input, out); } else { * = hexLowerEncode(input, out); }
     return out;
 }
 
 fn decodeHexAlloc(alloc: std.mem.Allocator, input: []const u8): MultibaseError![]u8 {
     if (input.len % 2 != 0) return error.InvalidBaseString;
-    let out = alloc.alloc(u8, input.len / 2) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, input.len / 2) } catch return error.OutOfMemory;
     let res = hexDecode(input, out);
     if (!res.ok) {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return error.InvalidBaseString;
     }
     return out;
 }
 
 fn encodeBs58Alloc(alloc: std.mem.Allocator, input: []const u8, alpha: Base58Alphabet): MultibaseError![]u8 {
-    let tmp = alloc.alloc(u8, input.len * 2 + 16) catch return error.OutOfMemory;
-    defer alloc.free(tmp);
+    let tmp = unsafe { alloc.alloc(u8, input.len * 2 + 16) } catch return error.OutOfMemory;
+    defer { unsafe { alloc.free(tmp); } }
     const enc = encodeBase58With(input, alpha, tmp) orelse return error.InvalidBaseString;
-    return alloc.dupe(u8, enc) catch return error.OutOfMemory;
+    return unsafe { alloc.dupe(u8, enc) } catch return error.OutOfMemory;
 }
 
 fn decodeBs58Alloc(alloc: std.mem.Allocator, input: []const u8, alpha: Base58Alphabet): MultibaseError![]u8 {
-    let tmp = alloc.alloc(u8, input.len + 16) catch return error.OutOfMemory;
-    defer alloc.free(tmp);
+    let tmp = unsafe { alloc.alloc(u8, input.len + 16) } catch return error.OutOfMemory;
+    defer { unsafe { alloc.free(tmp); } }
     const decoded_str = decodeBase58With(input, alpha, tmp) orelse return error.InvalidBaseString;
-    return alloc.dupe(u8, decoded_str) catch return error.OutOfMemory;
+    return unsafe { alloc.dupe(u8, decoded_str) } catch return error.OutOfMemory;
 }
 
 fn encodeBits(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8, bits: u5, pad: bool): MultibaseError![]u8 {
-    if (input.len == 0) return alloc.alloc(u8, 0) catch return error.OutOfMemory;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    if (input.len == 0) return unsafe { alloc.alloc(u8, 0) } catch return error.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
     let acc: u32 = 0;
     let acc_bits: u5 = 0;
     let mask: u32 = (@as(u32, 1) << bits) - 1;
@@ -260,20 +261,20 @@ fn encodeBits(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8,
         while (acc_bits >= bits) {
             acc_bits -= bits;
             let idx: usize = @intCast((acc >> acc_bits) & mask);
-            out.append(alloc, alphabet[idx]) catch return error.OutOfMemory;
+            out.appendByte(alphabet[idx]) catch return error.OutOfMemory;
         }
     }
     if (acc_bits > 0) {
         let shift: u5 = bits - acc_bits;
         let idx: usize = @intCast((acc << shift) & mask);
-        out.append(alloc, alphabet[idx]) catch return error.OutOfMemory;
+        out.appendByte(alphabet[idx]) catch return error.OutOfMemory;
     }
     if (pad && bits == 5) {
         while (out.items.len % 8 != 0) {
-            out.append(alloc, '=') catch return error.OutOfMemory;
+            out.appendByte('=') catch return error.OutOfMemory;
         }
     }
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn buildLookup(alphabet: []const u8, case_insensitive: bool): [256]u8 {
@@ -291,7 +292,7 @@ fn buildLookup(alphabet: []const u8, case_insensitive: bool): [256]u8 {
 }
 
 fn decodeBits(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8, bits: u5, require_pad: bool, case_insensitive: bool): MultibaseError![]u8 {
-    if (input.len == 0) return alloc.alloc(u8, 0) catch return error.OutOfMemory;
+    if (input.len == 0) return unsafe { alloc.alloc(u8, 0) } catch return error.OutOfMemory;
     let end = input.len;
     if (require_pad) {
         if (bits == 5 && input.len % 8 != 0) return error.InvalidBaseString;
@@ -302,8 +303,7 @@ fn decodeBits(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8,
         }
     }
     let lookup = buildLookup(alphabet, case_insensitive);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let acc: u32 = 0;
     let acc_bits: u5 = 0;
     for (i of 0..end) {
@@ -313,21 +313,20 @@ fn decodeBits(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8,
         acc_bits += bits;
         while (acc_bits >= 8) {
             acc_bits -= 8;
-            out.append(alloc, @intCast((acc >> acc_bits) & 0xFF)) catch return error.OutOfMemory;
+            out.appendByte(@intCast((acc >> acc_bits) & 0xFF)) catch return error.OutOfMemory;
         }
     }
     if (acc_bits >= bits) return error.InvalidBaseString;
     if (acc_bits > 0 && (acc & ((@as(u32, 1) << acc_bits) - 1)) != 0) return error.InvalidBaseString;
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn encodeBaseX(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8): MultibaseError![]u8 {
-    if (input.len == 0) return alloc.alloc(u8, 0) catch return error.OutOfMemory;
+    if (input.len == 0) return unsafe { alloc.alloc(u8, 0) } catch return error.OutOfMemory;
     let base: u32 = @intCast(alphabet.len);
     let zeros: usize = 0;
     while (zeros < input.len && input[zeros] == 0) { zeros += 1; }
-    let digits = std.ArrayList(u8).empty;
-    defer digits.deinit(alloc);
+    let digits = OwnedBytes.init(alloc);
     for (i of zeros..input.len) {
         let carry: u32 = @as(u32, input[i]);
         let j: usize = 0;
@@ -338,24 +337,23 @@ fn encodeBaseX(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8
             j += 1;
         }
         while (carry > 0) {
-            digits.append(alloc, @intCast(carry % base)) catch return error.OutOfMemory;
+            digits.appendByte(@intCast(carry % base)) catch return error.OutOfMemory;
             carry /= base;
         }
     }
-    let out = alloc.alloc(u8, zeros + digits.items.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, zeros + digits.items.len) } catch return error.OutOfMemory;
     for (i of 0..zeros) { out[i] = alphabet[0]; }
     for (i of 0..digits.items.len) { out[zeros + i] = alphabet[digits.items[digits.items.len - 1 - i]]; }
     return out;
 }
 
 fn decodeBaseX(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8, case_insensitive: bool): MultibaseError![]u8 {
-    if (input.len == 0) return alloc.alloc(u8, 0) catch return error.OutOfMemory;
+    if (input.len == 0) return unsafe { alloc.alloc(u8, 0) } catch return error.OutOfMemory;
     let lookup = buildLookup(alphabet, case_insensitive);
     let base: u32 = @intCast(alphabet.len);
     let zeros: usize = 0;
     while (zeros < input.len && lookup[input[zeros]] == 0) { zeros += 1; }
-    let bytes = std.ArrayList(u8).empty;
-    defer bytes.deinit(alloc);
+    let bytes = OwnedBytes.init(alloc);
     for (i of zeros..input.len) {
         let val = lookup[input[i]];
         if (val == 255) return error.InvalidBaseString;
@@ -368,35 +366,34 @@ fn decodeBaseX(alloc: std.mem.Allocator, input: []const u8, alphabet: []const u8
             j += 1;
         }
         while (carry > 0) {
-            bytes.append(alloc, @intCast(carry & 0xFF)) catch return error.OutOfMemory;
+            bytes.appendByte(@intCast(carry & 0xFF)) catch return error.OutOfMemory;
             carry >>= 8;
         }
     }
-    let out = alloc.alloc(u8, zeros + bytes.items.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, zeros + bytes.items.len) } catch return error.OutOfMemory;
     for (i of 0..zeros) { out[i] = 0; }
     for (i of 0..bytes.items.len) { out[zeros + i] = bytes.items[bytes.items.len - 1 - i]; }
     return out;
 }
 
 fn encodeBase45(alloc: std.mem.Allocator, input: []const u8): MultibaseError![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i + 1 < input.len) {
         let x: u32 = (@as(u32, input[i]) << 8) | @as(u32, input[i + 1]);
         let e = x / (45 * 45);
         let rem = x % (45 * 45);
-        out.append(alloc, ALPHABET_BASE45[rem % 45]) catch return error.OutOfMemory;
-        out.append(alloc, ALPHABET_BASE45[rem / 45]) catch return error.OutOfMemory;
-        out.append(alloc, ALPHABET_BASE45[e]) catch return error.OutOfMemory;
+        out.appendByte(ALPHABET_BASE45[rem % 45]) catch return error.OutOfMemory;
+        out.appendByte(ALPHABET_BASE45[rem / 45]) catch return error.OutOfMemory;
+        out.appendByte(ALPHABET_BASE45[e]) catch return error.OutOfMemory;
         i += 2;
     }
     if (i < input.len) {
         let x: u32 = @as(u32, input[i]);
-        out.append(alloc, ALPHABET_BASE45[x % 45]) catch return error.OutOfMemory;
-        out.append(alloc, ALPHABET_BASE45[x / 45]) catch return error.OutOfMemory;
+        out.appendByte(ALPHABET_BASE45[x % 45]) catch return error.OutOfMemory;
+        out.appendByte(ALPHABET_BASE45[x / 45]) catch return error.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn base45Val(ch: u8): u8 {
@@ -409,8 +406,7 @@ fn base45Val(ch: u8): u8 {
 
 fn decodeBase45(alloc: std.mem.Allocator, input: []const u8): MultibaseError![]u8 {
     if (input.len % 3 == 1) return error.InvalidBaseString;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i + 2 < input.len) {
         let c = base45Val(input[i]);
@@ -419,8 +415,8 @@ fn decodeBase45(alloc: std.mem.Allocator, input: []const u8): MultibaseError![]u
         if (c == 255 || d == 255 || e == 255) return error.InvalidBaseString;
         let x: u32 = @as(u32, c) + @as(u32, d) * 45 + @as(u32, e) * 45 * 45;
         if (x > 0xFFFF) return error.InvalidBaseString;
-        out.append(alloc, @intCast((x >> 8) & 0xFF)) catch return error.OutOfMemory;
-        out.append(alloc, @intCast(x & 0xFF)) catch return error.OutOfMemory;
+        out.appendByte(@intCast((x >> 8) & 0xFF)) catch return error.OutOfMemory;
+        out.appendByte(@intCast(x & 0xFF)) catch return error.OutOfMemory;
         i += 3;
     }
     if (i + 1 < input.len) {
@@ -429,9 +425,9 @@ fn decodeBase45(alloc: std.mem.Allocator, input: []const u8): MultibaseError![]u
         if (c == 255 || d == 255) return error.InvalidBaseString;
         let x: u32 = @as(u32, c) + @as(u32, d) * 45;
         if (x > 0xFF) return error.InvalidBaseString;
-        out.append(alloc, @intCast(x)) catch return error.OutOfMemory;
+        out.appendByte(@intCast(x)) catch return error.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 const EMOJI_ALPHABET_UTF8: []const u8 = "🚀🪐☄🛰🌌🌑🌒🌓🌔🌕🌖🌗🌘🌍🌏🌎🐉☀💻🖥💾💿😂❤😍🤣😊🙏💕😭😘👍😅👏😁🔥🥰💔💖💙😢🤔😆🙄💪😉☺👌🤗💜😔😎😇🌹🤦🎉💞✌✨🤷😱😌🌸🙌😋💗💚😏💛🙂💓🤩😄😀🖤😃💯🙈👇🎶😒🤭❣😜💋👀😪😑💥🙋😞😩😡🤪👊🥳😥🤤👉💃😳✋😚😝😴🌟😬🙃🍀🌷😻😓⭐✅🥺🌈😈🤘💦✔😣🏃💐☹🎊💘😠☝😕🌺🎂🌻😐🖕💝🙊😹🗣💫💀👑🎵🤞😛🔴😤🌼😫⚽🤙☕🏆🤫👈😮🙆🍻🍃🐶💁😲🌿🧡🎁⚡🌞🎈❌✊👋😰🤨😶🤝🚶💰🍓💢🤟🙁🚨💨🤬✈🎀🍺🤓😙💟🌱😖👶🥴▶➡❓💎💸⬇😨🌚🦋😷🕺⚠🙅😟😵👎🤲🤠🤧📌🔵💅🧐🐾🍒😗🤑🌊🤯🐷☎💧😯💆👆🎤🙇🍑❄🌴💣🐸💌📍🥀🤢👅💡💩👐📸👻🤐🤮🎼🥵🚩🍎🍊👼💍📣🥂";
@@ -446,10 +442,9 @@ fn encodeBase256Emoji(alloc: std.mem.Allocator, input: []const u8): MultibaseErr
         pos += clen;
         idx += 1;
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    for (b of input) { out.appendSlice(alloc, table[b]) catch return error.OutOfMemory; }
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    for (b of input) { out.appendSlice(table[b]) catch return error.OutOfMemory; }
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 fn decodeBase256Emoji(alloc: std.mem.Allocator, input: []const u8): MultibaseError![]u8 {
@@ -463,8 +458,7 @@ fn decodeBase256Emoji(alloc: std.mem.Allocator, input: []const u8): MultibaseErr
         pos += clen;
         idx += 1;
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         let clen = std.unicode.utf8ByteSequenceLength(input[i]) catch return error.InvalidBaseString;
@@ -473,7 +467,7 @@ fn decodeBase256Emoji(alloc: std.mem.Allocator, input: []const u8): MultibaseErr
         let found: bool = false;
         for (j of 0..256) {
             if (table[j] == cp) {
-                out.append(alloc, @intCast(j)) catch return error.OutOfMemory;
+                out.appendByte(@intCast(j)) catch return error.OutOfMemory;
                 found = true;
                 break;
             }
@@ -481,5 +475,5 @@ fn decodeBase256Emoji(alloc: std.mem.Allocator, input: []const u8): MultibaseErr
         if (!found) return error.InvalidBaseString;
         i += clen;
     }
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }

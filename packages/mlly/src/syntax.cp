@@ -59,7 +59,7 @@ fn containsImportMeta(code: []const u8): bool {
 
 pub fn hasESMSyntax(alloc: std.mem.Allocator, code_in: []const u8, opts: DetectSyntaxOptions): !bool {
     const owned = if (opts.strip_comments) try stripComments(alloc, code_in) else null;
-    defer { if (owned != null) alloc.free(owned.?); }
+    defer { if (owned != null) unsafe { alloc.free(owned.?); } }
     const code = if (owned != null) owned.? else code_in;
 
     if (containsImportMeta(code)) return true;
@@ -102,7 +102,7 @@ pub fn hasESMSyntax(alloc: std.mem.Allocator, code_in: []const u8, opts: DetectS
 
 pub fn hasCJSSyntax(alloc: std.mem.Allocator, code_in: []const u8, opts: DetectSyntaxOptions): !bool {
     const owned = if (opts.strip_comments) try stripComments(alloc, code_in) else null;
-    defer { if (owned != null) alloc.free(owned.?); }
+    defer { if (owned != null) unsafe { alloc.free(owned.?); } }
     const code = if (owned != null) owned.? else code_in;
 
     let i: usize = 0;
@@ -201,7 +201,7 @@ pub fn isValidNodeImportPathSync(alloc: std.mem.Allocator, resolved_path: []cons
     if (hasEsmPathHint(resolved_path)) return false;
 
     const file_code = if (opts.code != null) null else try readFileTextSync(alloc, resolved_path);
-    defer { if (file_code != null) alloc.free(file_code.?); }
+    defer { if (file_code != null) unsafe { alloc.free(file_code.?); } }
     const src = if (opts.code != null) opts.code.? else (if (file_code != null) file_code.? else "");
     return !(try hasESMSyntax(alloc, src, DetectSyntaxOptions { strip_comments: opts.strip_comments }));
 }
@@ -219,8 +219,8 @@ fn flattenExportsRec(
 ): !void {
     if (val == .string) {
         try out.append(alloc, ExportSubpathEntry {
-            subpath: try alloc.dupe(u8, parent_subpath),
-            target: try alloc.dupe(u8, val.string),
+            subpath: try unsafe { alloc.dupe(u8, parent_subpath) },
+            target: try unsafe { alloc.dupe(u8, val.string) },
         });
         return;
     }
@@ -236,34 +236,34 @@ fn flattenExportsRec(
 
 pub fn lookupNodeModuleSubpathSync(alloc: std.mem.Allocator, filepath: []const u8): !([]u8)? {
     const nm = parseNodeModulePath(filepath) orelse return null;
-    if (nm.subpath.len == 0) return try alloc.dupe(u8, ".");
+    if (nm.subpath.len == 0) return try unsafe { alloc.dupe(u8, ".") };
     const pjson = try std.fmt.allocPrint(alloc, "{s}{s}/package.json", .{ nm.dir, nm.name });
-    defer alloc.free(pjson);
-    if (!fileExistsSync(pjson)) return try alloc.dupe(u8, nm.subpath);
+    defer { unsafe { alloc.free(pjson); } }
+    if (!fileExistsSync(pjson)) return try unsafe { alloc.dupe(u8, nm.subpath) };
 
-    const raw = (try readFileTextSync(alloc, pjson)) orelse return try alloc.dupe(u8, nm.subpath);
-    defer alloc.free(raw);
-    let parsed = std.json.parseFromSlice(std.json.Value, alloc, raw, .{}) catch return try alloc.dupe(u8, nm.subpath);
+    const raw = (try readFileTextSync(alloc, pjson)) orelse return try unsafe { alloc.dupe(u8, nm.subpath) };
+    defer { unsafe { alloc.free(raw); } }
+    let parsed = std.json.parseFromSlice(std.json.Value, alloc, raw, .{}) catch return try unsafe { alloc.dupe(u8, nm.subpath) };
     defer parsed.deinit();
-    if (parsed.value != .object) return try alloc.dupe(u8, nm.subpath);
-    const exp = parsed.value.object.get("exports") orelse return try alloc.dupe(u8, nm.subpath);
+    if (parsed.value != .object) return try unsafe { alloc.dupe(u8, nm.subpath) };
+    const exp = parsed.value.object.get("exports") orelse return try unsafe { alloc.dupe(u8, nm.subpath) };
 
     let flat: std.ArrayListUnmanaged(ExportSubpathEntry) = .empty;
     defer {
         for (i of 0..flat.items.len) {
-            alloc.free(flat.items[i].subpath);
-            alloc.free(flat.items[i].target);
+            unsafe { alloc.free(flat.items[i].subpath); }
+            unsafe { alloc.free(flat.items[i].target); }
         }
         flat.deinit(alloc);
     }
     try flattenExportsRec(alloc, exp, ".", &flat);
 
     const rel_target = try std.fmt.allocPrint(alloc, ".{s}", .{ nm.subpath });
-    defer alloc.free(rel_target);
+    defer { unsafe { alloc.free(rel_target); } }
     for (i of 0..flat.items.len) {
         if (std.mem.eql(u8, flat.items[i].target, rel_target) || std.mem.eql(u8, flat.items[i].target, nm.subpath)) {
-            return try alloc.dupe(u8, flat.items[i].subpath);
+            return try unsafe { alloc.dupe(u8, flat.items[i].subpath) };
         }
     }
-    return try alloc.dupe(u8, nm.subpath);
+    return try unsafe { alloc.dupe(u8, nm.subpath) };
 }

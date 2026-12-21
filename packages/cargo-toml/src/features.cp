@@ -33,7 +33,7 @@ pub struct TargetKey {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (t := _.target) { if (t.len > 0) alloc.free(t); _.target = null; }
+        if (t := _.target) { if (t.len > 0) unsafe { alloc.free(t); } _.target = null; }
     }
 }
 
@@ -79,7 +79,7 @@ pub struct DepAction {
 
     pub static fn init(alloc: std.mem.Allocator, key: []const u8, is_cond: bool, is_dep: bool): !DepAction {
         return DepAction {
-            dep_key: try alloc.dupe(u8, key),
+            dep_key: try unsafe { alloc.dupe(u8, key) },
             is_conditional: is_cond,
             is_dep_only: is_dep,
             dep_features: StringList.init(),
@@ -88,7 +88,7 @@ pub struct DepAction {
 
     pub fn clone(alloc: std.mem.Allocator): !DepAction {
         return DepAction {
-            dep_key: try alloc.dupe(u8, _.dep_key),
+            dep_key: try unsafe { alloc.dupe(u8, _.dep_key) },
             is_conditional: _.is_conditional,
             is_dep_only: _.is_dep_only,
             dep_features: try _.dep_features.clone(alloc),
@@ -96,7 +96,7 @@ pub struct DepAction {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.dep_key.len > 0) { alloc.free(_.dep_key); _.dep_key = ""; }
+        if (_.dep_key.len > 0) { unsafe { alloc.free(_.dep_key); } _.dep_key = ""; }
         _.dep_features.deinit(alloc);
     }
 }
@@ -109,8 +109,8 @@ pub struct EnabledDepRecord {
     action: DepAction = DepAction {},
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.dep_key.len > 0) { alloc.free(_.dep_key); _.dep_key = ""; }
-        if (_.by_feature.len > 0) { alloc.free(_.by_feature); _.by_feature = ""; }
+        if (_.dep_key.len > 0) { unsafe { alloc.free(_.dep_key); } _.dep_key = ""; }
+        if (_.by_feature.len > 0) { unsafe { alloc.free(_.by_feature); } _.by_feature = ""; }
         _.action.deinit(alloc);
     }
 }
@@ -150,7 +150,7 @@ pub struct Feature {
     explicit: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator, feature_key: []const u8, is_explicit: bool): !Feature {
-        return Feature { key: try alloc.dupe(u8, feature_key), explicit: is_explicit };
+        return Feature { key: try unsafe { alloc.dupe(u8, feature_key) }, explicit: is_explicit };
     }
 
     pub fn isUserFacing(): bool {
@@ -215,7 +215,7 @@ pub struct Feature {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) { alloc.free(_.key); _.key = ""; }
+        if (_.key.len > 0) { unsafe { alloc.free(_.key); } _.key = ""; }
         for (*act of _.enables_deps.items) { act.deinit(alloc); }
         _.enables_deps.deinit(alloc);
         _.enables_features.deinit(alloc);
@@ -234,10 +234,10 @@ fn addFeatureRecursive(alloc: std.mem.Allocator, feat: Feature, all_features: []
     if (!inserted) return;
     for (act of feat.enables_deps.items) {
         if (!act.is_conditional) {
-            const dk = try alloc.dupe(u8, act.dep_key);
-            errdefer alloc.free(dk);
-            const bf = try alloc.dupe(u8, feat.key);
-            errdefer alloc.free(bf);
+            const dk = try unsafe { alloc.dupe(u8, act.dep_key) };
+            errdefer { unsafe { alloc.free(dk); } }
+            const bf = try unsafe { alloc.dupe(u8, feat.key) };
+            errdefer { unsafe { alloc.free(bf); } }
             const ac = try act.clone(alloc);
             try out.deps.append(alloc, EnabledDepRecord { dep_key: dk, by_feature: bf, action: ac });
         }
@@ -268,8 +268,8 @@ pub struct FeatureDependency {
     pub fn kind(): DepKind { return _.targets.items[0].target_key.kind; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) { alloc.free(_.key); _.key = ""; }
-        if (_.crate_name.len > 0) { alloc.free(_.crate_name); _.crate_name = ""; }
+        if (_.key.len > 0) { unsafe { alloc.free(_.key); } _.key = ""; }
+        if (_.crate_name.len > 0) { unsafe { alloc.free(_.crate_name); } _.crate_name = ""; }
         for (*t of _.targets.items) { t.deinit(alloc); }
         _.targets.deinit(alloc);
     }
@@ -280,7 +280,7 @@ pub struct HiddenFeatureRedirect {
     replacements: StringList = StringList.init(),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.hidden_key.len > 0) { alloc.free(_.hidden_key); _.hidden_key = ""; }
+        if (_.hidden_key.len > 0) { unsafe { alloc.free(_.hidden_key); } _.hidden_key = ""; }
         _.replacements.deinit(alloc);
     }
 }
@@ -454,23 +454,23 @@ fn addDepsGroup(
         if (ex := existing_dep) {
             target_dep_ptr = ex;
         } else {
-            const k_dup = try alloc.dupe(u8, key);
-            errdefer alloc.free(k_dup);
-            const c_dup = try alloc.dupe(u8, de.value.package() ?? key);
-            errdefer alloc.free(c_dup);
+            const k_dup = try unsafe { alloc.dupe(u8, key) };
+            errdefer { unsafe { alloc.free(k_dup); } }
+            const c_dup = try unsafe { alloc.dupe(u8, de.value.package() ?? key) };
+            errdefer { unsafe { alloc.free(c_dup); } }
             try deps_for_features.append(alloc, FeatureDependency { key: k_dup, crate_name: c_dup, targets: .empty });
             target_dep_ptr = &deps_for_features.items[deps_for_features.items.len - 1];
         }
 
         let t_dup: ([]const u8)? = null;
-        if (t := only_for_target) t_dup = try alloc.dupe(u8, t);
+        if (t := only_for_target) t_dup = try unsafe { alloc.dupe(u8, t) };
         const tk = TargetKey { kind: dep_kind, target: t_dup };
         let has_tk = false;
         for (existing_t of target_dep_ptr.targets.items) {
             if (existing_t.target_key.eql(tk)) { has_tk = true; break; }
         }
         if (has_tk) {
-            if (td := t_dup) alloc.free(td);
+            if (td := t_dup) unsafe { alloc.free(td); }
         } else {
             try target_dep_ptr.targets.append(alloc, FeatureDepTarget { target_key: tk, dep: try de.value.clone(alloc) });
         }
@@ -509,7 +509,7 @@ fn removeRedundantDepActionFeatures(alloc: std.mem.Allocator, features: *std.Arr
                         const df = act.dep_features.items.items[i];
                         if ((det.default_features && std.mem.eql(u8, df, "default")) || det.features.contains(df)) {
                             const removed = act.dep_features.items.orderedRemove(i);
-                            if (removed.len > 0) alloc.free(removed);
+                            if (removed.len > 0) unsafe { alloc.free(removed); }
                         } else {
                             i += 1;
                         }
@@ -592,8 +592,8 @@ fn removeHiddenFeatures(alloc: std.mem.Allocator, features: *std.ArrayList(Featu
                 }
             }
         }
-        const hk_dup = try alloc.dupe(u8, janky.key);
-        errdefer alloc.free(hk_dup);
+        const hk_dup = try unsafe { alloc.dupe(u8, janky.key) };
+        errdefer { unsafe { alloc.free(hk_dup); } }
         try hidden_redirects.append(alloc, HiddenFeatureRedirect {
             hidden_key: hk_dup,
             replacements: try janky.enables_features.clone(alloc),

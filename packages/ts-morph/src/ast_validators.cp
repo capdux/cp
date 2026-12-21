@@ -12,6 +12,8 @@ import { SourceFile } from "./source_file.cp";
 import { Project } from "./project.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// Severity level for static lint issues.
 pub enum LintSeverity {
     Off,
@@ -166,16 +168,15 @@ pub struct LintReport {
     }
 
     pub fn formatAll(alloc: std.mem.Allocator): string! {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.issues.items.len) : (i += 1) {
-            if (i > 0) try buf.append(alloc, '\n');
+            if (i > 0) try buf.appendByte('\n');
             const line = try _.issues.items[i].format(alloc);
-            defer alloc.free(line);
-            try buf.appendSlice(alloc, line);
+            defer { unsafe { alloc.free(line); } }
+            try buf.appendSlice(line);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -206,9 +207,8 @@ pub fn lintSourceFile(
     // Rule: no-duplicate-imports
     if (cfg.no_duplicate_imports != .Off) {
         const imps = try sf.getImportDeclarations(alloc);
-        defer alloc.free(imps);
-        let seen_specs = std.ArrayListUnmanaged(string).empty;
-        defer seen_specs.deinit(alloc);
+        defer { unsafe { alloc.free(imps); } }
+        let seen_specs = ManagedVec<string>.init(alloc);
         for (imp of imps) {
             const spec = imp.getModuleSpecifierValue();
             let dup = false;
@@ -231,14 +231,14 @@ pub fn lintSourceFile(
                     message: "Duplicate import from the same module specifier.",
                 });
             } else {
-                try seen_specs.append(alloc, spec);
+                try seen_specs.push(spec);
             }
         }
     }
 
     const root = sf.getRootNode() orelse return;
     const nodes = try root.getDescendants(alloc);
-    defer alloc.free(nodes);
+    defer { unsafe { alloc.free(nodes); } }
 
     for (n of nodes) {
         const k = n.getKind();
@@ -392,7 +392,7 @@ pub fn lintSourceFile(
             }
             if (cfg.max_parameters != .Off) {
                 const params = try f.getParameters(alloc);
-                defer alloc.free(params);
+                defer { unsafe { alloc.free(params); } }
                 if (params.len > cfg.max_parameters_limit) {
                     try report.add(LintIssue{
                         rule: .MaxParameters,
@@ -424,7 +424,7 @@ pub fn lintSourceFile(
             }
             if (cfg.max_parameters != .Off) {
                 const params = try m.getParameters(alloc);
-                defer alloc.free(params);
+                defer { unsafe { alloc.free(params); } }
                 if (params.len > cfg.max_parameters_limit) {
                     try report.add(LintIssue{
                         rule: .MaxParameters,
@@ -444,11 +444,11 @@ pub fn lintSourceFile(
         if (cfg.no_empty_interface != .Off and k == .InterfaceDeclaration) {
             const iface = InterfaceDeclaration{ node: n };
             const props = try iface.getProperties(alloc);
-            defer alloc.free(props);
+            defer { unsafe { alloc.free(props); } }
             const methods = try iface.getMethods(alloc);
-            defer alloc.free(methods);
+            defer { unsafe { alloc.free(methods); } }
             const exts = try iface.getExtends(alloc);
-            defer alloc.free(exts);
+            defer { unsafe { alloc.free(exts); } }
             if (props.len == 0 and methods.len == 0 and exts.len == 0) {
                 try report.add(LintIssue{
                     rule: .NoEmptyInterface,

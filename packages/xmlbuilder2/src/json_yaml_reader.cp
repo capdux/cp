@@ -1,6 +1,8 @@
 // JSON, YAML, and Object Readers matching xmlbuilder2 `JSONReader`, `YAMLReader`, and `ObjectReader`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { XmlBuilderError, ConvertKeys, isAsciiSpace, trimSpaces } from "./constants.cp";
 import { XmlDom, NodeId } from "./dom.cp";
 
@@ -40,7 +42,7 @@ pub struct ObjValue {
     }
 
     pub static fn makeString(alloc: std.mem.Allocator, s: []const u8): ObjValue ! XmlBuilderError {
-        const dup = alloc.dupe(u8, s) catch return XmlBuilderError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, s) } catch return XmlBuilderError.OutOfMemory;
         return ObjValue{ .kind = ObjKind.String, .str = dup };
     }
 
@@ -54,7 +56,7 @@ pub struct ObjValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == ObjKind.String and _.str.len > 0) {
-            alloc.free(_.str);
+            unsafe { alloc.free(_.str); }
             _.str = &.{};
         }
         let i: usize = 0;
@@ -65,7 +67,7 @@ pub struct ObjValue {
         _.items.deinit(alloc);
         i = 0;
         while (i < _.entries.items.len) {
-            alloc.free(_.entries.items[i].key);
+            unsafe { alloc.free(_.entries.items[i].key); }
             _.entries.items[i].val.deinit(alloc);
             i += 1;
         }
@@ -73,9 +75,9 @@ pub struct ObjValue {
     }
 
     pub fn put(*_, alloc: std.mem.Allocator, key: []const u8, val: ObjValue): void ! XmlBuilderError {
-        const kdup = alloc.dupe(u8, key) catch return XmlBuilderError.OutOfMemory;
+        const kdup = unsafe { alloc.dupe(u8, key) } catch return XmlBuilderError.OutOfMemory;
         _.entries.append(alloc, ObjEntry{ .key = kdup, .val = val }) catch {
-            alloc.free(kdup);
+            unsafe { alloc.free(kdup); }
             return XmlBuilderError.OutOfMemory;
         };
     }
@@ -95,8 +97,8 @@ pub struct ObjValue {
     }
 
     pub fn formatScalar(alloc: std.mem.Allocator): ([]u8) ! XmlBuilderError {
-        if (_.kind == ObjKind.String) return alloc.dupe(u8, _.str) catch return XmlBuilderError.OutOfMemory;
-        if (_.kind == ObjKind.Bool) return alloc.dupe(u8, if (_.flag) "true" else "false") catch return XmlBuilderError.OutOfMemory;
+        if (_.kind == ObjKind.String) return unsafe { alloc.dupe(u8, _.str) } catch return XmlBuilderError.OutOfMemory;
+        if (_.kind == ObjKind.Bool) return unsafe { alloc.dupe(u8, if (_.flag) "true" else "false") } catch return XmlBuilderError.OutOfMemory;
         if (_.kind == ObjKind.Number) {
             const tr = @trunc(_.num);
             if (tr == _.num and @abs(_.num) < 9007199254740992.0) {
@@ -105,7 +107,7 @@ pub struct ObjValue {
             }
             return std.fmt.allocPrint(alloc, "{d}", .{_.num}) catch return XmlBuilderError.OutOfMemory;
         }
-        return alloc.alloc(u8, 0) catch return XmlBuilderError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return XmlBuilderError.OutOfMemory;
     }
 }
 
@@ -121,7 +123,7 @@ fn applyObject(dom: *XmlDom, parent_id: NodeId, obj: *const ObjValue, keys: Conv
     if (obj.kind == ObjKind.Null) return;
     if (obj.kind == ObjKind.String or obj.kind == ObjKind.Number or obj.kind == ObjKind.Bool) {
         const s = try obj.formatScalar(dom.alloc);
-        defer dom.alloc.free(s);
+        defer { unsafe { dom.alloc.free(s); } }
         * = try dom.createText(parent_id, s);
         return;
     }
@@ -151,14 +153,14 @@ fn applyObject(dom: *XmlDom, parent_id: NodeId, obj: *const ObjValue, keys: Conv
                     continue;
                 }
                 const av = try ae.val.formatScalar(dom.alloc);
-                defer dom.alloc.free(av);
+                defer { unsafe { dom.alloc.free(av); } }
                 try dom.setAttribute(parent_id, ae.key, av, "");
                 a += 1;
             }
         } else if (std.mem.startsWith(u8, k, keys.att) and k.len > keys.att.len) {
             if (v.kind != ObjKind.Null or dom.options.keep_null_attributes) {
                 const av = try v.formatScalar(dom.alloc);
-                defer dom.alloc.free(av);
+                defer { unsafe { dom.alloc.free(av); } }
                 try dom.setAttribute(parent_id, k[keys.att.len ..], av, "");
             }
         } else if (std.mem.eql(u8, k, keys.text) or std.mem.startsWith(u8, k, keys.text)) {
@@ -166,26 +168,26 @@ fn applyObject(dom: *XmlDom, parent_id: NodeId, obj: *const ObjValue, keys: Conv
                 let t: usize = 0;
                 while (t < v.items.items.len) {
                     const ts = try v.items.items[t].formatScalar(dom.alloc);
-                    defer dom.alloc.free(ts);
+                    defer { unsafe { dom.alloc.free(ts); } }
                     * = try dom.createText(parent_id, ts);
                     t += 1;
                 }
             } else if (v.kind != ObjKind.Null) {
                 const ts = try v.formatScalar(dom.alloc);
-                defer dom.alloc.free(ts);
+                defer { unsafe { dom.alloc.free(ts); } }
                 * = try dom.createText(parent_id, ts);
             }
         } else if (std.mem.eql(u8, k, keys.cdata)) {
             const cs = try v.formatScalar(dom.alloc);
-            defer dom.alloc.free(cs);
+            defer { unsafe { dom.alloc.free(cs); } }
             * = try dom.createCData(parent_id, cs);
         } else if (std.mem.eql(u8, k, keys.comment)) {
             const cs = try v.formatScalar(dom.alloc);
-            defer dom.alloc.free(cs);
+            defer { unsafe { dom.alloc.free(cs); } }
             * = try dom.createComment(parent_id, cs);
         } else if (std.mem.eql(u8, k, keys.ins)) {
             const ps = try v.formatScalar(dom.alloc);
-            defer dom.alloc.free(ps);
+            defer { unsafe { dom.alloc.free(ps); } }
             if (sp := std.mem.indexOfScalar(u8, ps, ' ')) {
                 * = try dom.createPI(parent_id, ps[0..sp], trimSpaces(ps[sp + 1 ..]));
             } else {
@@ -278,7 +280,7 @@ pub struct JSONReader {
             _.skipWs();
             if (_.pos >= _.src.len or _.src[_.pos] != '"') return XmlBuilderError.InvalidJson;
             const key = try _.parseString();
-            errdefer _.alloc.free(key);
+            errdefer { unsafe { _.alloc.free(key); } }
             _.skipWs();
             if (_.pos >= _.src.len or _.src[_.pos] != ':') return XmlBuilderError.InvalidJson;
             _.pos += 1;
@@ -369,8 +371,7 @@ pub struct JSONReader {
 /// Indentation-based YAML block-mapping/sequence reader matching xmlbuilder2 `YAMLReader`.
 pub struct YAMLReader {
     pub static fn parseInto(dom: *XmlDom, parent_id: NodeId, yaml_str: []const u8): void ! XmlBuilderError {
-        let lines = std.ArrayList([]const u8).empty;
-        defer lines.deinit(dom.alloc);
+        let lines = ManagedVec<[]const u8>.init(dom.alloc);
 
         let start: usize = 0;
         let i: usize = 0;
@@ -380,7 +381,7 @@ pub struct YAMLReader {
                 if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
                 const trimmed = trimSpaces(line);
                 if (trimmed.len > 0 and trimmed[0] != '#' and !std.mem.eql(u8, trimmed, "---") and !std.mem.eql(u8, trimmed, "...")) {
-                    lines.append(dom.alloc, line) catch return XmlBuilderError.OutOfMemory;
+                    lines.push(line) catch return XmlBuilderError.OutOfMemory;
                 }
                 start = i + 1;
             }

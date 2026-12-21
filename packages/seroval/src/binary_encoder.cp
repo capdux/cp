@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU16LE, readU32LE, writeU16LE, writeU32LE } from "cap:bin";
 import {
     SerovalConstant, ObjectFlag, WellKnownSymbol, ErrorKind,
@@ -191,27 +193,26 @@ pub struct ByteReader {
         const byte_len: usize = @intCast(hdr & STRING_LENGTH_MASK);
         const raw = try _.readSlice(byte_len);
         if (!is_utf16) {
-            return try allocator.dupe(u8, raw);
+            return try unsafe { allocator.dupe(u8, raw) };
         }
         // Decode UTF-16LE code units to UTF-8
         if ((byte_len & 1) != 0) return error.MalformedBinarySource;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i + 2 <= raw.len) : (i += 2) {
             const cu = readU16LE(raw, i) ?? return error.MalformedBinarySource;
             if (cu < 0x80) {
-                try out.append(allocator, @intCast(cu));
+                try out.appendByte(@intCast(cu));
             } else if (cu < 0x800) {
-                try out.append(allocator, @intCast(0xC0 | (cu >> 6)));
-                try out.append(allocator, @intCast(0x80 | (cu & 0x3F)));
+                try out.appendByte(@intCast(0xC0 | (cu >> 6)));
+                try out.appendByte(@intCast(0x80 | (cu & 0x3F)));
             } else {
-                try out.append(allocator, @intCast(0xE0 | (cu >> 12)));
-                try out.append(allocator, @intCast(0x80 | ((cu >> 6) & 0x3F)));
-                try out.append(allocator, @intCast(0x80 | (cu & 0x3F)));
+                try out.appendByte(@intCast(0xE0 | (cu >> 12)));
+                try out.appendByte(@intCast(0x80 | ((cu >> 6) & 0x3F)));
+                try out.appendByte(@intCast(0x80 | (cu & 0x3F)));
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn readBigIntDecimalAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
@@ -222,7 +223,7 @@ pub struct ByteReader {
         if (is_neg) {
             return try std.fmt.allocPrint(allocator, "-{s}", .{raw});
         }
-        return try allocator.dupe(u8, raw);
+        return try unsafe { allocator.dupe(u8, raw) };
     }
 }
 

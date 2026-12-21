@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Unified CP error set for all memfs filesystem operations
 pub const FsError = error{
     EPERM,
@@ -278,12 +280,12 @@ pub struct SystemErrorInfo {
         path: []const u8,
         dest: []const u8,
     ): SystemErrorInfo! {
-        const sc = try alloc.dupe(u8, syscall);
-        errdefer alloc.free(sc);
-        const p = try alloc.dupe(u8, path);
-        errdefer alloc.free(p);
-        const d = try alloc.dupe(u8, dest);
-        errdefer alloc.free(d);
+        const sc = try unsafe { alloc.dupe(u8, syscall) };
+        errdefer { unsafe { alloc.free(sc); } }
+        const p = try unsafe { alloc.dupe(u8, path) };
+        errdefer { unsafe { alloc.free(p); } }
+        const d = try unsafe { alloc.dupe(u8, dest) };
+        errdefer { unsafe { alloc.free(d); } }
         const msg = try formatErrorMessage(alloc, code, syscall, path, dest);
         return SystemErrorInfo{
             .code = code,
@@ -296,10 +298,10 @@ pub struct SystemErrorInfo {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.syscall);
-        alloc.free(_.path);
-        alloc.free(_.dest);
-        alloc.free(_.message);
+        unsafe { alloc.free(_.syscall); }
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.dest); }
+        unsafe { alloc.free(_.message); }
         _.syscall = &.{};
         _.path = &.{};
         _.dest = &.{};
@@ -317,27 +319,26 @@ pub fn formatErrorMessage(
     path: []const u8,
     dest: []const u8,
 ): ([]u8)! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, code.codeName());
-    try out.appendSlice(alloc, ": ");
-    try out.appendSlice(alloc, code.description());
+    try out.appendSlice(code.codeName());
+    try out.appendSlice(": ");
+    try out.appendSlice(code.description());
     if (syscall.len > 0) {
-        try out.appendSlice(alloc, ", ");
-        try out.appendSlice(alloc, syscall);
+        try out.appendSlice(", ");
+        try out.appendSlice(syscall);
     }
     if (path.len > 0) {
-        try out.appendSlice(alloc, " '");
-        try out.appendSlice(alloc, path);
-        try out.append(alloc, '\'');
+        try out.appendSlice(" '");
+        try out.appendSlice(path);
+        try out.appendByte('\'');
     }
     if (dest.len > 0) {
-        try out.appendSlice(alloc, " -> '");
-        try out.appendSlice(alloc, dest);
-        try out.append(alloc, '\'');
+        try out.appendSlice(" -> '");
+        try out.appendSlice(dest);
+        try out.appendByte('\'');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Create a watch error info structure (syscall = "watch")

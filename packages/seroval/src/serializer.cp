@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     SerovalNodeType, ObjectFlag, REFERENCES_KEY, GLOBAL_CONTEXT_R,
     constantToString, symbolDescription, errorKindName, typedArrayName,
@@ -46,10 +48,10 @@ pub struct SerializerContext {
 
     pub fn deinit(*_) {
         let i: usize = 0;
-        while (i < _.bindings.items.len) : (i += 1) _.allocator.free(_.bindings.items[i].name);
+        while (i < _.bindings.items.len) : (i += 1) unsafe { _.allocator.free(_.bindings.items[i].name); }
         _.bindings.deinit(_.allocator);
         i = 0;
-        while (i < _.deferred.items.len) : (i += 1) _.allocator.free(_.deferred.items[i].code);
+        while (i < _.deferred.items.len) : (i += 1) unsafe { _.allocator.free(_.deferred.items[i].code); }
         _.deferred.deinit(_.allocator);
         _.stack_ids.deinit(_.allocator);
     }
@@ -63,7 +65,7 @@ pub struct SerializerContext {
         if (_.cross) {
             if (sid := _.scope_id) {
                 const esc = try escapeJsString(_.allocator, sid);
-                defer _.allocator.free(esc);
+                defer { unsafe { _.allocator.free(esc); } }
                 name = try std.fmt.allocPrint(_.allocator, "$R[\"{s}\"][{d}]", .{ esc, ref_id });
             } else {
                 name = try std.fmt.allocPrint(_.allocator, "$R[{d}]", .{ref_id});
@@ -89,7 +91,7 @@ pub struct SerializerContext {
             if (_.cross || _.tree.isMarked(rid)) {
                 const vname = try _.getVarName(rid);
                 const wrapped = try std.fmt.allocPrint(_.allocator, "({s}={s})", .{ vname, expr });
-                _.allocator.free(expr);
+                unsafe { _.allocator.free(expr); }
                 return wrapped;
             }
         }
@@ -97,9 +99,9 @@ pub struct SerializerContext {
     }
 
     fn emitPropertyKey(key: []const u8): ![]u8 {
-        if (isValidIdentifier(key)) return try _.allocator.dupe(u8, key);
+        if (isValidIdentifier(key)) return try unsafe { _.allocator.dupe(u8, key) };
         const esc = try escapeJsString(_.allocator, key);
-        defer _.allocator.free(esc);
+        defer { unsafe { _.allocator.free(esc); } }
         return try std.fmt.allocPrint(_.allocator, "\"{s}\"", .{esc});
     }
 
@@ -108,7 +110,7 @@ pub struct SerializerContext {
             return try std.fmt.allocPrint(_.allocator, "{s}.{s}", .{ target, key });
         }
         const esc = try escapeJsString(_.allocator, key);
-        defer _.allocator.free(esc);
+        defer { unsafe { _.allocator.free(esc); } }
         return try std.fmt.allocPrint(_.allocator, "{s}[\"{s}\"]", .{ target, esc });
     }
 
@@ -126,18 +128,18 @@ pub struct SerializerContext {
     }
 
     pub fn serializeNode(*_, node_idx: usize): ![]u8 {
-        if (node_idx == NO_NODE) return try _.allocator.dupe(u8, "");
+        if (node_idx == NO_NODE) return try unsafe { _.allocator.dupe(u8, "") };
         const n = _.tree.arena.get(node_idx);
 
         if (n.t == SerovalNodeType.Constant) {
-            return try _.allocator.dupe(u8, constantToString(n.s_const));
+            return try unsafe { _.allocator.dupe(u8, constantToString(n.s_const)) };
         }
         if (n.t == SerovalNodeType.Number) {
             return try formatJsNumber(_.allocator, n.s_num);
         }
         if (n.t == SerovalNodeType.String) {
             const esc = try escapeJsString(_.allocator, n.s_str);
-            defer _.allocator.free(esc);
+            defer { unsafe { _.allocator.free(esc); } }
             return try std.fmt.allocPrint(_.allocator, "\"{s}\"", .{esc});
         }
         if (n.t == SerovalNodeType.BigInt) {
@@ -146,30 +148,30 @@ pub struct SerializerContext {
         if (n.t == SerovalNodeType.IndexedValue) {
             const rid = n.i ?? return error.MalformedNode;
             const vname = try _.getVarName(rid);
-            return try _.allocator.dupe(u8, vname);
+            return try unsafe { _.allocator.dupe(u8, vname) };
         }
         if (n.t == SerovalNodeType.WKSymbol) {
-            const expr = try _.allocator.dupe(u8, symbolDescription(n.symbol_tag));
+            const expr = try unsafe { _.allocator.dupe(u8, symbolDescription(n.symbol_tag)) };
             return try _.wrapWithAssign(n.i, expr);
         }
         if (n.t == SerovalNodeType.Reference) {
             const esc = try escapeJsString(_.allocator, n.s_str);
-            defer _.allocator.free(esc);
+            defer { unsafe { _.allocator.free(esc); } }
             const expr = try std.fmt.allocPrint(_.allocator, "globalThis.{s}.get(\"{s}\")", .{ REFERENCES_KEY, esc });
             return try _.wrapWithAssign(n.i, expr);
         }
         if (n.t == SerovalNodeType.OpaqueReference) {
             const esc = try escapeJsString(_.allocator, n.s_str);
-            defer _.allocator.free(esc);
+            defer { unsafe { _.allocator.free(esc); } }
             const expr = try std.fmt.allocPrint(_.allocator, "/*opaque:{s}*/void 0", .{esc});
             return try _.wrapWithAssign(n.i, expr);
         }
         if (n.t == SerovalNodeType.Date) {
             const expr = if (n.s_str.len == 0)
-                try _.allocator.dupe(u8, "new Date(0/0)")
+                try unsafe { _.allocator.dupe(u8, "new Date(0/0)") }
             else blk: {
                 const esc = try escapeJsString(_.allocator, n.s_str);
-                defer _.allocator.free(esc);
+                defer { unsafe { _.allocator.free(esc); } }
                 break :blk try std.fmt.allocPrint(_.allocator, "new Date(\"{s}\")", .{esc});
             };
             return try _.wrapWithAssign(n.i, expr);
@@ -181,13 +183,13 @@ pub struct SerializerContext {
         }
         if (n.t == SerovalNodeType.ArrayBuffer) {
             const esc = try escapeJsString(_.allocator, n.s_str);
-            defer _.allocator.free(esc);
+            defer { unsafe { _.allocator.free(esc); } }
             const expr = try std.fmt.allocPrint(_.allocator, "Uint8Array.from(atob(\"{s}\"),c=>c.charCodeAt(0)).buffer", .{esc});
             return try _.wrapWithAssign(n.i, expr);
         }
         if (n.t == SerovalNodeType.TypedArray) {
             const inner = try _.serializeNode(n.f_node);
-            defer _.allocator.free(inner);
+            defer { unsafe { _.allocator.free(inner); } }
             const expr = try std.fmt.allocPrint(_.allocator, "new {s}({s},{d},{d})", .{
                 typedArrayName(n.typed_array_tag), inner, n.b_offset, n.l_length,
             });
@@ -195,7 +197,7 @@ pub struct SerializerContext {
         }
         if (n.t == SerovalNodeType.BigIntTypedArray) {
             const inner = try _.serializeNode(n.f_node);
-            defer _.allocator.free(inner);
+            defer { unsafe { _.allocator.free(inner); } }
             const expr = try std.fmt.allocPrint(_.allocator, "new {s}({s},{d},{d})", .{
                 bigIntTypedArrayName(n.bigint_typed_array_tag), inner, n.b_offset, n.l_length,
             });
@@ -203,7 +205,7 @@ pub struct SerializerContext {
         }
         if (n.t == SerovalNodeType.DataView) {
             const inner = try _.serializeNode(n.f_node);
-            defer _.allocator.free(inner);
+            defer { unsafe { _.allocator.free(inner); } }
             const expr = try std.fmt.allocPrint(_.allocator, "new DataView({s},{d},{d})", .{
                 inner, n.b_offset, n.l_length,
             });
@@ -211,22 +213,22 @@ pub struct SerializerContext {
         }
         if (n.t == SerovalNodeType.Boxed) {
             const inner = try _.serializeNode(n.f_node);
-            defer _.allocator.free(inner);
+            defer { unsafe { _.allocator.free(inner); } }
             const expr = try std.fmt.allocPrint(_.allocator, "Object({s})", .{inner});
             return try _.wrapWithAssign(n.i, expr);
         }
         if (n.t == SerovalNodeType.Promise) {
             const inner = try _.serializeNode(n.f_node);
-            defer _.allocator.free(inner);
+            defer { unsafe { _.allocator.free(inner); } }
             const method = if (n.o_flag) "Promise.resolve" else "Promise.reject";
             const expr = try std.fmt.allocPrint(_.allocator, "{s}({s})", .{ method, inner });
             return try _.wrapWithAssign(n.i, expr);
         }
         if (n.t == SerovalNodeType.Custom) {
             const inner = try _.serializeNode(n.f_node);
-            defer _.allocator.free(inner);
+            defer { unsafe { _.allocator.free(inner); } }
             const esc = try escapeJsString(_.allocator, n.c_str);
-            defer _.allocator.free(esc);
+            defer { unsafe { _.allocator.free(esc); } }
             const expr = try std.fmt.allocPrint(_.allocator, "/*plugin:{s}*/({s})", .{ esc, inner });
             return try _.wrapWithAssign(n.i, expr);
         }
@@ -235,7 +237,7 @@ pub struct SerializerContext {
             const tk_idx: u8 = @intFromEnum(n.t) - @intFromEnum(SerovalNodeType.TemporalInstant);
             const tname = temporalKindName(@enumFromInt(tk_idx));
             const esc = try escapeJsString(_.allocator, n.s_str);
-            defer _.allocator.free(esc);
+            defer { unsafe { _.allocator.free(esc); } }
             const expr = try std.fmt.allocPrint(_.allocator, "Temporal.{s}.from(\"{s}\")", .{ tname, esc });
             return try _.wrapWithAssign(n.i, expr);
         }
@@ -266,16 +268,15 @@ pub struct SerializerContext {
         try _.stack_ids.append(_.allocator, rid);
         defer * = _.stack_ids.pop();
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.allocator);
-        try buf.append(_.allocator, '[');
+        let buf = OwnedBytes.init(_.allocator);
+        try buf.appendByte('[');
         let i: usize = 0;
         while (i < n.a_items.items.len) : (i += 1) {
-            if (i > 0) try buf.append(_.allocator, ',');
+            if (i > 0) try buf.appendByte(',');
             const elem_idx = n.a_items.items[i];
             if (elem_idx == NO_NODE) {
                 // Sparse array hole
-                if (i + 1 == n.a_items.items.len) try buf.append(_.allocator, ',');
+                if (i + 1 == n.a_items.items.len) try buf.appendByte(',');
                 continue;
             }
             const elem_node = _.tree.arena.get(elem_idx);
@@ -291,12 +292,12 @@ pub struct SerializerContext {
                 }
             }
             const part = try _.serializeNode(elem_idx);
-            defer _.allocator.free(part);
-            try buf.appendSlice(_.allocator, part);
+            defer { unsafe { _.allocator.free(part); } }
+            try buf.appendSlice(part);
         }
-        try buf.append(_.allocator, ']');
+        try buf.appendByte(']');
         try _.scheduleObjectFlag(rid, n.object_flag);
-        const raw = try buf.toOwnedSlice(_.allocator);
+        const raw = try buf.toOwnedSlice();
         return try _.wrapWithAssign(n.i, raw);
     }
 
@@ -307,12 +308,11 @@ pub struct SerializerContext {
         try _.stack_ids.append(_.allocator, rid);
         defer * = _.stack_ids.pop();
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.allocator);
+        let buf = OwnedBytes.init(_.allocator);
         if (is_null_proto) {
-            try buf.appendSlice(_.allocator, "Object.assign(Object.create(null),{");
+            try buf.appendSlice("Object.assign(Object.create(null),{");
         } else {
-            try buf.append(_.allocator, '{');
+            try buf.appendByte('{');
         }
 
         let emitted: usize = 0;
@@ -326,30 +326,30 @@ pub struct SerializerContext {
                         const target_v = try _.getVarName(rid);
                         const ref_v = try _.getVarName(vref);
                         const lhs = try _.emitPropertyAccess(target_v, p.key);
-                        defer _.allocator.free(lhs);
+                        defer { unsafe { _.allocator.free(lhs); } }
                         const patch = try std.fmt.allocPrint(_.allocator, "{s}={s}", .{ lhs, ref_v });
                         try _.deferred.append(_.allocator, DeferredAssign{ code: patch });
                         continue;
                     }
                 }
             }
-            if (emitted > 0) try buf.append(_.allocator, ',');
+            if (emitted > 0) try buf.appendByte(',');
             const kstr = try _.emitPropertyKey(p.key);
-            defer _.allocator.free(kstr);
+            defer { unsafe { _.allocator.free(kstr); } }
             const vstr = try _.serializeNode(p.value_node);
-            defer _.allocator.free(vstr);
-            try buf.appendSlice(_.allocator, kstr);
-            try buf.append(_.allocator, ':');
-            try buf.appendSlice(_.allocator, vstr);
+            defer { unsafe { _.allocator.free(vstr); } }
+            try buf.appendSlice(kstr);
+            try buf.appendByte(':');
+            try buf.appendSlice(vstr);
             emitted += 1;
         }
         if (is_null_proto) {
-            try buf.appendSlice(_.allocator, "})");
+            try buf.appendSlice("})");
         } else {
-            try buf.append(_.allocator, '}');
+            try buf.appendByte('}');
         }
         try _.scheduleObjectFlag(rid, n.object_flag);
-        const raw = try buf.toOwnedSlice(_.allocator);
+        const raw = try buf.toOwnedSlice();
         return try _.wrapWithAssign(n.i, raw);
     }
 
@@ -359,9 +359,8 @@ pub struct SerializerContext {
         try _.stack_ids.append(_.allocator, rid);
         defer * = _.stack_ids.pop();
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.allocator);
-        try buf.appendSlice(_.allocator, "new Set([");
+        let buf = OwnedBytes.init(_.allocator);
+        try buf.appendSlice("new Set([");
         let emitted: usize = 0;
         let i: usize = 0;
         while (i < n.a_items.items.len) : (i += 1) {
@@ -378,14 +377,14 @@ pub struct SerializerContext {
                     }
                 }
             }
-            if (emitted > 0) try buf.append(_.allocator, ',');
+            if (emitted > 0) try buf.appendByte(',');
             const part = try _.serializeNode(elem_idx);
-            defer _.allocator.free(part);
-            try buf.appendSlice(_.allocator, part);
+            defer { unsafe { _.allocator.free(part); } }
+            try buf.appendSlice(part);
             emitted += 1;
         }
-        try buf.appendSlice(_.allocator, "])");
-        const raw = try buf.toOwnedSlice(_.allocator);
+        try buf.appendSlice("])");
+        const raw = try buf.toOwnedSlice();
         return try _.wrapWithAssign(n.i, raw);
     }
 
@@ -395,9 +394,8 @@ pub struct SerializerContext {
         try _.stack_ids.append(_.allocator, rid);
         defer * = _.stack_ids.pop();
 
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(_.allocator);
-        try buf.appendSlice(_.allocator, "new Map([");
+        let buf = OwnedBytes.init(_.allocator);
+        try buf.appendSlice("new Map([");
         let emitted: usize = 0;
         let i: usize = 0;
         while (i < n.e_pairs.items.len) : (i += 1) {
@@ -414,27 +412,27 @@ pub struct SerializerContext {
             if (cyclic) {
                 const tv = try _.getVarName(rid);
                 const ks = try _.serializeNode(pair.key_node);
-                defer _.allocator.free(ks);
+                defer { unsafe { _.allocator.free(ks); } }
                 const vs = try _.serializeNode(pair.value_node);
-                defer _.allocator.free(vs);
+                defer { unsafe { _.allocator.free(vs); } }
                 const patch = try std.fmt.allocPrint(_.allocator, "{s}.set({s},{s})", .{ tv, ks, vs });
                 try _.deferred.append(_.allocator, DeferredAssign{ code: patch });
                 continue;
             }
-            if (emitted > 0) try buf.append(_.allocator, ',');
+            if (emitted > 0) try buf.appendByte(',');
             const ks = try _.serializeNode(pair.key_node);
-            defer _.allocator.free(ks);
+            defer { unsafe { _.allocator.free(ks); } }
             const vs = try _.serializeNode(pair.value_node);
-            defer _.allocator.free(vs);
-            try buf.append(_.allocator, '[');
-            try buf.appendSlice(_.allocator, ks);
-            try buf.append(_.allocator, ',');
-            try buf.appendSlice(_.allocator, vs);
-            try buf.append(_.allocator, ']');
+            defer { unsafe { _.allocator.free(vs); } }
+            try buf.appendByte('[');
+            try buf.appendSlice(ks);
+            try buf.appendByte(',');
+            try buf.appendSlice(vs);
+            try buf.appendByte(']');
             emitted += 1;
         }
-        try buf.appendSlice(_.allocator, "])");
-        const raw = try buf.toOwnedSlice(_.allocator);
+        try buf.appendSlice("])");
+        const raw = try buf.toOwnedSlice();
         return try _.wrapWithAssign(n.i, raw);
     }
 
@@ -442,20 +440,19 @@ pub struct SerializerContext {
         const n = _.tree.arena.get(node_idx);
         const rid = n.i ?? 0;
         const esc_msg = try escapeJsString(_.allocator, n.m_str);
-        defer _.allocator.free(esc_msg);
+        defer { unsafe { _.allocator.free(esc_msg); } }
         let expr: []u8 = undefined;
         if (n.t == SerovalNodeType.AggregateError) {
-            let errs_buf: std.ArrayList(u8) = .empty;
-            defer errs_buf.deinit(_.allocator);
-            try errs_buf.append(_.allocator, '[');
+            let errs_buf = OwnedBytes.init(_.allocator);
+            try errs_buf.appendByte('[');
             let i: usize = 0;
             while (i < n.a_items.items.len) : (i += 1) {
-                if (i > 0) try errs_buf.append(_.allocator, ',');
+                if (i > 0) try errs_buf.appendByte(',');
                 const part = try _.serializeNode(n.a_items.items[i]);
-                defer _.allocator.free(part);
-                try errs_buf.appendSlice(_.allocator, part);
+                defer { unsafe { _.allocator.free(part); } }
+                try errs_buf.appendSlice(part);
             }
-            try errs_buf.append(_.allocator, ']');
+            try errs_buf.appendByte(']');
             expr = try std.fmt.allocPrint(_.allocator, "new AggregateError({s},\"{s}\")", .{ errs_buf.items, esc_msg });
         } else {
             expr = try std.fmt.allocPrint(_.allocator, "new {s}(\"{s}\")", .{ errorKindName(n.error_kind), esc_msg });
@@ -467,14 +464,14 @@ pub struct SerializerContext {
             while (i < n.p_props.items.len) : (i += 1) {
                 const p = n.p_props.items[i];
                 const lhs = try _.emitPropertyAccess(tv, p.key);
-                defer _.allocator.free(lhs);
+                defer { unsafe { _.allocator.free(lhs); } }
                 const vs = try _.serializeNode(p.value_node);
-                defer _.allocator.free(vs);
+                defer { unsafe { _.allocator.free(vs); } }
                 const patch = try std.fmt.allocPrint(_.allocator, "{s}={s}", .{ lhs, vs });
                 try _.deferred.append(_.allocator, DeferredAssign{ code: patch });
             }
             const assigned = try std.fmt.allocPrint(_.allocator, "({s}={s})", .{ tv, expr });
-            _.allocator.free(expr);
+            unsafe { _.allocator.free(expr); }
             return assigned;
         }
         return try _.wrapWithAssign(n.i, expr);
@@ -482,10 +479,10 @@ pub struct SerializerContext {
 
     pub fn emitProgram(*_): ![]u8 {
         const body = try _.serializeNode(_.tree.root);
-        defer _.allocator.free(body);
+        defer { unsafe { _.allocator.free(body); } }
 
         if (_.cross) {
-            if (_.deferred.items.len == 0) return try _.allocator.dupe(u8, body);
+            if (_.deferred.items.len == 0) return try unsafe { _.allocator.dupe(u8, body) };
             let out: std.ArrayList(u8) = .empty;
             errdefer out.deinit(_.allocator);
             try out.appendSlice(_.allocator, "((");
@@ -500,7 +497,7 @@ pub struct SerializerContext {
         }
 
         if (_.bindings.items.len == 0 && _.deferred.items.len == 0) {
-            return try _.allocator.dupe(u8, body);
+            return try unsafe { _.allocator.dupe(u8, body) };
         }
 
         let out: std.ArrayList(u8) = .empty;

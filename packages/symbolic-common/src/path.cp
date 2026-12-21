@@ -1,5 +1,7 @@
 // Cross-platform UNIX & Windows path manipulation utilities (port of symbolic-common/src/path.rs).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlpha } from "cap:ascii";
 
 /// Result of splitting a path into optional directory component and filename component.
@@ -73,13 +75,13 @@ fn trimTrailingSeps(s: []const u8): []const u8 {
 /// - Chooses `\` when `base` is a Windows path and `/` otherwise.
 pub fn joinPath(alloc: std.mem.Allocator, base: []const u8, other: []const u8): ![]u8 {
     if (base.len == 0) {
-        return try alloc.dupe(u8, other);
+        return try unsafe { alloc.dupe(u8, other) };
     }
     if (other.len == 0) {
-        return try alloc.dupe(u8, base);
+        return try unsafe { alloc.dupe(u8, base) };
     }
     if (isAbsolutePath(other)) {
-        return try alloc.dupe(u8, other);
+        return try unsafe { alloc.dupe(u8, other) };
     }
 
     const win = isWindowsPath(base);
@@ -90,29 +92,28 @@ pub fn joinPath(alloc: std.mem.Allocator, base: []const u8, other: []const u8): 
         trimmed_other = trimmed_other[1..];
     }
 
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
-    try buf.appendSlice(alloc, trimmed_base);
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice(trimmed_base);
     if (trimmed_base.len > 0 && !isPathSep(trimmed_base[trimmed_base.len - 1])) {
-        try buf.append(alloc, sep);
+        try buf.appendByte(sep);
     }
     for (b of trimmed_other) {
         if (win && b == '/') {
-            try buf.append(alloc, '\\');
+            try buf.appendByte('\\');
         } else if (!win && b == '\\') {
-            try buf.append(alloc, '/');
+            try buf.appendByte('/');
         } else {
-            try buf.append(alloc, b);
+            try buf.appendByte(b);
         }
     }
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 /// Normalizes a UNIX or Windows path by collapsing duplicate separators, removing `.` segments,
 /// and resolving `..` segments where possible (matching `symbolic_common::clean_path`).
 pub fn cleanPath(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
     if (path.len == 0) {
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
 
     const win = isWindowsPath(path);
@@ -255,7 +256,7 @@ pub fn fileExtension(path: []const u8): ([]const u8)? {
 /// with `...` (matching `symbolic_common::shorten_path`).
 pub fn shortenPath(alloc: std.mem.Allocator, path: []const u8, max_len: usize): ![]u8 {
     if (path.len <= max_len) {
-        return try alloc.dupe(u8, path);
+        return try unsafe { alloc.dupe(u8, path) };
     }
 
     const win = isWindowsPath(path);
@@ -263,7 +264,7 @@ pub fn shortenPath(alloc: std.mem.Allocator, path: []const u8, max_len: usize): 
     const ellipsis: []const u8 = if (win) "...\\" else ".../";
 
     if (max_len <= ellipsis.len) {
-        return try alloc.dupe(u8, path[path.len - max_len..]);
+        return try unsafe { alloc.dupe(u8, path[path.len - max_len..]) };
     }
 
     const budget = max_len - ellipsis.len;
@@ -307,7 +308,7 @@ pub fn shortenPath(alloc: std.mem.Allocator, path: []const u8, max_len: usize): 
 
 /// Replaces all Windows backslashes with POSIX forward slashes.
 pub fn toPosixSeparators(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, path);
+    let out = try unsafe { alloc.dupe(u8, path) };
     for (i of 0..out.len) {
         if (out[i] == '\\') {
             out[i] = '/';

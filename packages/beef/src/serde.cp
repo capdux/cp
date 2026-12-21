@@ -8,6 +8,8 @@
 //     `deserializeJsonStr` unescapes into an **owned** `Cow` using `alloc`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GenericCow } from "./generic.cp";
 
 export const SerdeError = error {
@@ -23,33 +25,32 @@ export const SerdeError = error {
 /// Serializes a string `Cow` as a quoted, properly escaped JSON string literal.
 export fn serializeJsonStr(alloc: std.mem.Allocator, cow: anytype) -> ![]u8 {
     const s = cow.asStr();
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.append(alloc, '"');
+    try out.appendByte('"');
     for (i of 0..s.len) {
         const c = s[i];
         switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            0x08 => try out.appendSlice(alloc, "\\b"),
-            0x0c => try out.appendSlice(alloc, "\\f"),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            0x08 => try out.appendSlice("\\b"),
+            0x0c => try out.appendSlice("\\f"),
             else => {
                 if (c < 0x20) {
                     const hex = "0123456789abcdef";
                     let esc: [6]u8 = [ '\\', 'u', '0', '0', hex[(c >> 4) & 0x0f], hex[c & 0x0f] ];
-                    try out.appendSlice(alloc, &esc);
+                    try out.appendSlice(&esc);
                 } else {
-                    try out.append(alloc, c);
+                    try out.appendByte(c);
                 }
             },
         }
     }
-    try out.append(alloc, '"');
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte('"');
+    return try out.toOwnedSlice();
 }
 
 /// Deserializes a JSON string literal `"..."` into a `GenericCow(u8, Cap)`.
@@ -82,8 +83,7 @@ export fn deserializeJsonStr(
     }
 
     // Slow path: unescape into owned buffer
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < inner.len) {
@@ -92,7 +92,7 @@ export fn deserializeJsonStr(
             if (c == '"' or c < 0x20) {
                 return SerdeError.InvalidJsonString;
             }
-            try buf.append(alloc, c);
+            try buf.appendByte(c);
             i += 1;
             continue;
         }
@@ -103,14 +103,14 @@ export fn deserializeJsonStr(
         const esc = inner[i];
         i += 1;
         switch (esc) {
-            '"' => try buf.append(alloc, '"'),
-            '\\' => try buf.append(alloc, '\\'),
-            '/' => try buf.append(alloc, '/'),
-            'b' => try buf.append(alloc, 0x08),
-            'f' => try buf.append(alloc, 0x0c),
-            'n' => try buf.append(alloc, '\n'),
-            'r' => try buf.append(alloc, '\r'),
-            't' => try buf.append(alloc, '\t'),
+            '"' => try buf.appendByte('"'),
+            '\\' => try buf.appendByte('\\'),
+            '/' => try buf.appendByte('/'),
+            'b' => try buf.appendByte(0x08),
+            'f' => try buf.appendByte(0x0c),
+            'n' => try buf.appendByte('\n'),
+            'r' => try buf.appendByte('\r'),
+            't' => try buf.appendByte('\t'),
             'u' => {
                 if (i + 4 > inner.len) {
                     return SerdeError.UnexpectedEof;
@@ -123,7 +123,7 @@ export fn deserializeJsonStr(
                 const n = std.unicode.utf8Encode(@as(u21, cp), &utf8_buf) catch {
                     return SerdeError.InvalidUnicodeEscape;
                 };
-                try buf.appendSlice(alloc, utf8_buf[0..n]);
+                try buf.appendSlice(utf8_buf[0..n]);
             },
             else => return SerdeError.InvalidEscape,
         }
@@ -151,17 +151,16 @@ fn parseHex4(hex: []const u8) -> !u16 {
 /// Serializes a byte-slice `Cow` (`GenericCow(u8, Cap)`) as a JSON integer array `[b0,b1,...]`.
 export fn serializeJsonBytes(alloc: std.mem.Allocator, cow: anytype) -> ![]u8 {
     const s = cow.asSlice();
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '[');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('[');
     for (i of 0..s.len) {
-        if (i > 0) try out.append(alloc, ',');
+        if (i > 0) try out.appendByte(',');
         let num_buf: [8]u8 = undefined;
         const txt = std.fmt.bufPrint(&num_buf, "{d}", .{s[i]}) catch unreachable;
-        try out.appendSlice(alloc, txt);
+        try out.appendSlice(txt);
     }
-    try out.append(alloc, ']');
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte(']');
+    return try out.toOwnedSlice();
 }
 
 /// Deserializes a JSON byte array `[b0, b1, ...]` into an owned `GenericCow(u8, Cap)`
@@ -180,15 +179,14 @@ export fn deserializeJsonBytes(
     if (inner.len == 0) {
         return CowT.default();
     }
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let it = std.mem.splitScalar(u8, inner, ',');
     while (tok := it.next()) {
         const piece = std.mem.trim(u8, tok, " \t\r\n");
         const val = std.fmt.parseInt(u8, piece, 10) catch {
             return SerdeError.InvalidJsonString;
         };
-        try buf.append(alloc, val);
+        try buf.appendByte(val);
     }
     return try CowT.owned(buf);
 }

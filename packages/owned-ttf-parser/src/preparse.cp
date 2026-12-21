@@ -1,6 +1,8 @@
 // Pre-parsed cmap & kern subtable cache mirroring `owned_ttf_parser::preparse`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Tag, GlyphId } from "font-types";
 import { Face, getU16, getI16, getU32 } from "./convert.cp";
 import { OwnedFace } from "./owned.cp";
@@ -101,8 +103,8 @@ pub struct FaceSubtables {
     h_kern: std.ArrayList(KernSubtable),
 
     pub static fn fromFace(alloc: std.mem.Allocator, face: *const Face): FaceSubtables {
-        let cmap_list = std.ArrayList(CmapSubtable).empty;
-        let kern_list = std.ArrayList(KernSubtable).empty;
+        let cmap_list = ManagedVec<CmapSubtable>.init(alloc);
+        let kern_list = ManagedVec<KernSubtable>.init(alloc);
         if (cmap_ts := face.cmap) {
             const cbytes = cmap_ts.bytes(face.data);
             const num_tables = getU16(cbytes, 2) orelse 0;
@@ -117,7 +119,7 @@ pub struct FaceSubtables {
                         platform_id: pid, encoding_id: eid,
                         format: getU16(cbytes, sub_off) orelse 0, data: cbytes[sub_off..],
                     };
-                    if (st.isUnicode()) cmap_list.append(alloc, st) catch {};
+                    if (st.isUnicode()) cmap_list.push(st) catch {};
                 }
                 i += 1;
             }
@@ -135,7 +137,7 @@ pub struct FaceSubtables {
                         const n_pairs = getU16(kbytes, off + 6) orelse 0;
                         const p_start = off + 14;
                         const p_end = @min(kbytes.len, p_start + @as(usize, n_pairs) * 6);
-                        kern_list.append(alloc, KernSubtable {
+                        kern_list.push(KernSubtable {
                             horizontal: true, variable: false, n_pairs: n_pairs, pairs_data: kbytes[p_start..p_end],
                         }) catch {};
                     }

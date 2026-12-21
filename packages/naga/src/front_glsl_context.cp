@@ -423,7 +423,7 @@ pub struct GlslContext {
                     const zero_lit = Literal.zero(scalar) ?? .F32(0.0);
                     const zero_expr = try _.addLiteral(allocator, zero_lit, span, body);
                     const needed = target_size.asUsize() - src_size.asUsize();
-                    let comps = try allocator.alloc(Handle(Expression), 1 + needed);
+                    let comps = try unsafe { allocator.alloc(Handle(Expression), 1 + needed) };
                     comps[0] = expr;
                     let k: usize = 0;
                     while (k < needed) {

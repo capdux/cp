@@ -8,10 +8,10 @@ pub struct Mark {
     pub attrs: Attrs = Attrs.init(),
 
     pub static fn init(allocator: std.mem.Allocator, type_name: []const u8, rank: usize, excludes: []const u8, attrs: Attrs): !Mark {
-        const name_dup = try allocator.dupe(u8, type_name);
-        errdefer allocator.free(name_dup);
-        const exc_dup = try allocator.dupe(u8, excludes);
-        errdefer allocator.free(exc_dup);
+        const name_dup = try unsafe { allocator.dupe(u8, type_name) };
+        errdefer { unsafe { allocator.free(name_dup); } }
+        const exc_dup = try unsafe { allocator.dupe(u8, excludes) };
+        errdefer { unsafe { allocator.free(exc_dup); } }
         const attrs_dup = try attrs.clone(allocator);
         return Mark{
             type_name: name_dup,
@@ -26,8 +26,8 @@ pub struct Mark {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.type_name.len > 0) allocator.free(_.type_name);
-        if (_.excludes.len > 0) allocator.free(_.excludes);
+        if (_.type_name.len > 0) unsafe { allocator.free(_.type_name); }
+        if (_.excludes.len > 0) unsafe { allocator.free(_.excludes); }
         _.attrs.deinit(allocator);
         _.type_name = "";
         _.excludes = "";
@@ -133,8 +133,8 @@ pub struct Mark {
     }
 
     pub static fn setFrom(allocator: std.mem.Allocator, marks: []const Mark): ![]Mark {
-        if (marks.len == 0) return try allocator.alloc(Mark, 0);
-        let result = try allocator.alloc(Mark, 0);
+        if (marks.len == 0) return try unsafe { allocator.alloc(Mark, 0) };
+        let result = try unsafe { allocator.alloc(Mark, 0) };
         for (m of marks) {
             const next = try m.addToSet(allocator, result);
             freeMarkSet(allocator, result);
@@ -145,13 +145,13 @@ pub struct Mark {
 }
 
 pub fn cloneMarkSet(allocator: std.mem.Allocator, set: []const Mark): ![]Mark {
-    let out = try allocator.alloc(Mark, set.len);
+    let out = try unsafe { allocator.alloc(Mark, set.len) };
     let built: usize = 0;
     errdefer {
         for (i of 0..built) {
             out[@as(usize, @intCast(i))].deinit(allocator);
         }
-        allocator.free(out);
+        unsafe { allocator.free(out); }
     }
     for (i of 0..set.len) {
         const idx = @as(usize, @intCast(i));
@@ -165,7 +165,7 @@ pub fn freeMarkSet(allocator: std.mem.Allocator, set: []Mark) {
     for (i of 0..set.len) {
         set[@as(usize, @intCast(i))].deinit(allocator);
     }
-    if (set.len > 0) allocator.free(set);
+    if (set.len > 0) unsafe { allocator.free(set); }
 }
 
 pub fn markTypeInSet(type_name: []const u8, set: []const Mark): Mark? {

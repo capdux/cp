@@ -39,8 +39,8 @@ pub struct Unbzip2Stream {
             return true;
         }
         const buf_size: usize = 100000 * (_.block_size as usize);
-        let buf = _.allocator.alloc(u32, buf_size) catch return err.OutOfMemory;
-        defer _.allocator.free(buf);
+        let buf = unsafe { _.allocator.alloc(u32, buf_size) } catch return err.OutOfMemory;
+        defer { unsafe { _.allocator.free(buf); } }
 
         const cur_crc = _.stream_crc ?? 0;
         const next_crc = _.decoder.decompressBlock(_.allocator, &_.bits, &_.output, buf, cur_crc)?;

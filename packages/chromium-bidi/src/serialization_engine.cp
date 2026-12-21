@@ -94,14 +94,14 @@ pub struct RemoteValue {
     /// Format as W3C BiDi JSON `RemoteValue` (`{"type":"string","value":"..."}`).
     pub fn formatJson(alloc: std.mem.Allocator): []u8! {
         return switch (_.valueType) {
-            BidiValueType.Undefined => alloc.dupe(u8, "{\"type\":\"undefined\"}"),
-            BidiValueType.Null => alloc.dupe(u8, "{\"type\":\"null\"}"),
+            BidiValueType.Undefined => unsafe { alloc.dupe(u8, "{\"type\":\"undefined\"}") },
+            BidiValueType.Null => unsafe { alloc.dupe(u8, "{\"type\":\"null\"}") },
             BidiValueType.String => std.fmt.allocPrint(alloc, "{{\"type\":\"string\",\"value\":\"{s}\"}}", .{ _.stringVal }),
             BidiValueType.Boolean => std.fmt.allocPrint(alloc, "{{\"type\":\"boolean\",\"value\":{s}}}", .{ if (_.boolVal) "true" else "false" }),
             BidiValueType.Number => blk: {
-                if (std.math.isNan(_.numberVal)) break :blk alloc.dupe(u8, "{\"type\":\"number\",\"value\":\"NaN\"}");
-                if (std.math.isPositiveInf(_.numberVal)) break :blk alloc.dupe(u8, "{\"type\":\"number\",\"value\":\"Infinity\"}");
-                if (std.math.isNegativeInf(_.numberVal)) break :blk alloc.dupe(u8, "{\"type\":\"number\",\"value\":\"-Infinity\"}");
+                if (std.math.isNan(_.numberVal)) break :blk unsafe { alloc.dupe(u8, "{\"type\":\"number\",\"value\":\"NaN\"}") };
+                if (std.math.isPositiveInf(_.numberVal)) break :blk unsafe { alloc.dupe(u8, "{\"type\":\"number\",\"value\":\"Infinity\"}") };
+                if (std.math.isNegativeInf(_.numberVal)) break :blk unsafe { alloc.dupe(u8, "{\"type\":\"number\",\"value\":\"-Infinity\"}") };
                 break :blk std.fmt.allocPrint(alloc, "{{\"type\":\"number\",\"value\":{d}}}", .{ _.numberVal });
             },
             BidiValueType.Node => std.fmt.allocPrint(alloc, "{{\"type\":\"node\",\"sharedId\":\"{s}\"}}", .{ _.sharedId }),

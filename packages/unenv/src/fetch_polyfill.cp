@@ -6,6 +6,8 @@ import { HttpHeader, httpStatusText } from "./http.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct FetchHeaders {
     alloc: std.mem.Allocator,
     items: std.ArrayList(HttpHeader),
@@ -22,28 +24,27 @@ pub struct FetchHeaders {
     pub fn set(*_, name: []const u8, value: []const u8): !void {
         for (*h of _.items.items) {
             if (std.ascii.eqlIgnoreCase(h.name, name)) {
-                _.alloc.free(h.value);
-                h.value = try _.alloc.dupe(u8, value);
+                unsafe { _.alloc.free(h.value); }
+                h.value = try unsafe { _.alloc.dupe(u8, value) };
                 return;
             }
         }
-        let lower = try _.alloc.alloc(u8, name.len);
-        errdefer _.alloc.free(lower);
+        let lower = try unsafe { _.alloc.alloc(u8, name.len) };
+        errdefer { unsafe { _.alloc.free(lower); } }
         for (i of 0..name.len) lower[i] = std.ascii.toLower(name[i]);
-        const v = try _.alloc.dupe(u8, value);
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.items.append(_.alloc, .{ name: lower, value: v });
     }
 
     pub fn append(*_, name: []const u8, value: []const u8): !void {
         for (*h of _.items.items) {
             if (std.ascii.eqlIgnoreCase(h.name, name)) {
-                let buf: std.ArrayList(u8) = .empty;
-                errdefer buf.deinit(_.alloc);
-                try buf.appendSlice(_.alloc, h.value);
-                try buf.appendSlice(_.alloc, ", ");
-                try buf.appendSlice(_.alloc, value);
-                _.alloc.free(h.value);
-                h.value = try buf.toOwnedSlice(_.alloc);
+                let buf = OwnedBytes.init(_.alloc);
+                try buf.appendSlice(h.value);
+                try buf.appendSlice(", ");
+                try buf.appendSlice(value);
+                unsafe { _.alloc.free(h.value); }
+                h.value = try buf.toOwnedSlice();
                 return;
             }
         }
@@ -115,11 +116,11 @@ pub struct FetchRequest {
     bodyUsed: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator, url: []const u8, method: []const u8, body: []const u8): !FetchRequest {
-        const u = try alloc.dupe(u8, url);
-        errdefer alloc.free(u);
-        const m = try alloc.dupe(u8, method);
-        errdefer alloc.free(m);
-        const b = try alloc.dupe(u8, body);
+        const u = try unsafe { alloc.dupe(u8, url) };
+        errdefer { unsafe { alloc.free(u); } }
+        const m = try unsafe { alloc.dupe(u8, method) };
+        errdefer { unsafe { alloc.free(m); } }
+        const b = try unsafe { alloc.dupe(u8, body) };
         return .{
             alloc: alloc,
             url: u,
@@ -131,10 +132,10 @@ pub struct FetchRequest {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.url);
-        _.alloc.free(_.method);
+        unsafe { _.alloc.free(_.url); }
+        unsafe { _.alloc.free(_.method); }
         _.headers.deinit();
-        _.alloc.free(_.body);
+        unsafe { _.alloc.free(_.body); }
     }
 
     pub fn text(*_): []const u8 {
@@ -158,7 +159,7 @@ pub struct FetchResponse {
             status: status,
             statusText: httpStatusText(status),
             headers: FetchHeaders.init(alloc),
-            body: try alloc.dupe(u8, body),
+            body: try unsafe { alloc.dupe(u8, body) },
             bodyUsed: false,
             redirected: false,
         };
@@ -181,7 +182,7 @@ pub struct FetchResponse {
 
     pub fn deinit(*_) {
         _.headers.deinit();
-        _.alloc.free(_.body);
+        unsafe { _.alloc.free(_.body); }
     }
 
     pub fn ok(): bool {
@@ -202,10 +203,10 @@ pub const StaticRoute = struct {
     content_type: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.method);
-        alloc.free(_.path);
-        alloc.free(_.body);
-        alloc.free(_.content_type);
+        unsafe { alloc.free(_.method); }
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.body); }
+        unsafe { alloc.free(_.content_type); }
     }
 };
 
@@ -225,11 +226,11 @@ pub struct LocalFetchRouter {
 
     pub fn register(*_, method: []const u8, path: []const u8, status: u16, body: []const u8, ct: []const u8): !void {
         try _.routes.append(_.alloc, .{
-            method: try _.alloc.dupe(u8, method),
-            path: try _.alloc.dupe(u8, path),
+            method: try unsafe { _.alloc.dupe(u8, method) },
+            path: try unsafe { _.alloc.dupe(u8, path) },
             status: status,
-            body: try _.alloc.dupe(u8, body),
-            content_type: try _.alloc.dupe(u8, ct),
+            body: try unsafe { _.alloc.dupe(u8, body) },
+            content_type: try unsafe { _.alloc.dupe(u8, ct) },
         });
     }
 

@@ -3,6 +3,8 @@
 // finding instructions for a source line, and formatting token streams for diagnostics.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Span } from "../error.cp";
 import { Token, TokenKind, TokenStream } from "./tokens.cp";
 import { Instructions, InstructionKind } from "./instructions.cp";
@@ -23,7 +25,7 @@ pub struct SourceMap {
     /// consecutive instructions sharing the same source `Span`.
     pub static fn build(alloc: std.mem.Allocator, instrs: *const Instructions): SourceMap! {
         let sm = SourceMap{
-            template_name: alloc.dupe(u8, instrs.name)?,
+            template_name: unsafe { alloc.dupe(u8, instrs.name) }?,
             entries: .empty,
         };
         errdefer sm.deinit(alloc);
@@ -85,12 +87,11 @@ pub struct SourceMap {
 
     /// Formats the source map as a readable table for debugging.
     pub fn formatAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const hdr = std.fmt.allocPrint(alloc, "SourceMap({s}, entries={d})\n", .{ _.template_name, _.entries.items.len })?;
-        defer alloc.free(hdr);
-        out.appendSlice(alloc, hdr)?;
+        defer { unsafe { alloc.free(hdr); } }
+        out.appendSlice(hdr)?;
 
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
@@ -100,22 +101,21 @@ pub struct SourceMap {
                 "  ip[{d}..{d}] -> {d}:{d}-{d}:{d}\n",
                 .{ e.start_ip, e.end_ip, e.span.start_line, e.span.start_col, e.span.end_line, e.span.end_col },
             )?;
-            defer alloc.free(line);
-            out.appendSlice(alloc, line)?;
+            defer { unsafe { alloc.free(line); } }
+            out.appendSlice(line)?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.template_name);
+        unsafe { alloc.free(_.template_name); }
         _.entries.deinit(alloc);
     }
 }
 
 /// Formats a `TokenStream` into a human-readable multi-line dump for lexer debugging.
 pub fn formatTokenStreamAlloc(alloc: std.mem.Allocator, stream: *const TokenStream): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const toks = stream.items();
     let i: usize = 0;
@@ -126,28 +126,28 @@ pub fn formatTokenStreamAlloc(alloc: std.mem.Allocator, stream: *const TokenStre
             "[{d: >3}] {d}:{d} {s}",
             .{ i, t.span.start_line, t.span.start_col, TokenKind.description(t.kind) },
         )?;
-        defer alloc.free(prefix);
-        out.appendSlice(alloc, prefix)?;
+        defer { unsafe { alloc.free(prefix); } }
+        out.appendSlice(prefix)?;
 
         switch (t.kind) {
             .TemplateData, .Ident, .Str => {
-                out.appendSlice(alloc, "(\"")?;
-                out.appendSlice(alloc, t.text)?;
-                out.appendSlice(alloc, "\")")?;
+                out.appendSlice("(\"")?;
+                out.appendSlice(t.text)?;
+                out.appendSlice("\")")?;
             },
             .Int => {
                 const s = std.fmt.allocPrint(alloc, "({d})", .{t.int_val})?;
-                defer alloc.free(s);
-                out.appendSlice(alloc, s)?;
+                defer { unsafe { alloc.free(s); } }
+                out.appendSlice(s)?;
             },
             .Float => {
                 const s = std.fmt.allocPrint(alloc, "({d})", .{t.float_val})?;
-                defer alloc.free(s);
-                out.appendSlice(alloc, s)?;
+                defer { unsafe { alloc.free(s); } }
+                out.appendSlice(s)?;
             },
             else => {},
         }
-        out.append(alloc, '\n')?;
+        out.appendByte('\n')?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

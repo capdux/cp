@@ -84,8 +84,8 @@ pub struct Location {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (f := _.file) { alloc.free(f); _.file = null; }
-        if (m := _.module_path) { alloc.free(m); _.module_path = null; }
+        if (f := _.file) { unsafe { alloc.free(f); } _.file = null; }
+        if (m := _.module_path) { unsafe { alloc.free(m); } _.module_path = null; }
     }
 
     pub fn formatDisplay(alloc: std.mem.Allocator): ([]u8)! {
@@ -101,11 +101,11 @@ pub struct Location {
         }
         if (line_no := _.line) {
             const line_str = std.fmt.allocPrint(alloc, ":{d}", .{line_no})?;
-            defer alloc.free(line_str);
+            defer { unsafe { alloc.free(line_str); } }
             buf.appendSlice(alloc, line_str)?;
             if (col_no := _.column) {
                 const col_str = std.fmt.allocPrint(alloc, ":{d}", .{col_no})?;
-                defer alloc.free(col_str);
+                defer { unsafe { alloc.free(col_str); } }
                 buf.appendSlice(alloc, col_str)?;
             }
         }
@@ -126,8 +126,8 @@ pub struct Location {
         while (!reader.isEof()) {
             const tag = reader.readTag()?;
             switch (tag.field_number) {
-                1 => { if (old := out.file) alloc.free(old); out.file = dupeStr(alloc, reader.readBytes()?)?; },
-                2 => { if (old := out.module_path) alloc.free(old); out.module_path = dupeStr(alloc, reader.readBytes()?)?; },
+                1 => { if (old := out.file) unsafe { alloc.free(old); } out.file = dupeStr(alloc, reader.readBytes()?)?; },
+                2 => { if (old := out.module_path) unsafe { alloc.free(old); } out.module_path = dupeStr(alloc, reader.readBytes()?)?; },
                 3 => { out.line = reader.readU32()?; },
                 4 => { out.column = reader.readU32()?; },
                 else => { reader.skipField(tag.wire_type)?; },
@@ -152,7 +152,7 @@ pub struct FieldName {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.tag == .StrName && _.str_name.len > 0) {
-            alloc.free(_.str_name);
+            unsafe { alloc.free(_.str_name); }
             _.str_name = "";
         }
     }
@@ -181,18 +181,18 @@ pub struct FieldValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if ((_.tag == .DebugVal || _.tag == .StrVal) && _.str_val.len > 0) {
-            alloc.free(_.str_val);
+            unsafe { alloc.free(_.str_val); }
             _.str_val = "";
         }
     }
 
     pub fn formatDisplay(alloc: std.mem.Allocator): ([]u8)! {
         return switch (_.tag) {
-            .DebugVal => alloc.dupe(u8, _.str_val),
-            .StrVal => alloc.dupe(u8, _.str_val),
+            .DebugVal => unsafe { alloc.dupe(u8, _.str_val) },
+            .StrVal => unsafe { alloc.dupe(u8, _.str_val) },
             .U64Val => std.fmt.allocPrint(alloc, "{d}", .{_.u64_val}),
             .I64Val => std.fmt.allocPrint(alloc, "{d}", .{_.i64_val}),
-            .BoolVal => alloc.dupe(u8, if (_.bool_val) "true" else "false"),
+            .BoolVal => unsafe { alloc.dupe(u8, if (_.bool_val) "true" else "false") },
         };
     }
 }
@@ -212,12 +212,12 @@ pub struct Field {
             if (n.tag == .StrName) {
                 if (v := _.value) {
                     const vs = v.formatDisplay(alloc)?;
-                    defer alloc.free(vs);
+                    defer { unsafe { alloc.free(vs); } }
                     return std.fmt.allocPrint(alloc, "{s}={s}", .{ n.str_name, vs });
                 }
             }
         }
-        return alloc.dupe(u8, "");
+        return unsafe { alloc.dupe(u8, "") };
     }
 
     pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
@@ -367,12 +367,12 @@ pub struct Metadata {
     pub fn levelEnum(): MetadataLevel { return MetadataLevel.fromI32(_.level) orelse .Error; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.target.len > 0) alloc.free(_.target);
-        if (_.module_path.len > 0) alloc.free(_.module_path);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.target.len > 0) unsafe { alloc.free(_.target); }
+        if (_.module_path.len > 0) unsafe { alloc.free(_.module_path); }
         if (*loc := _.location) loc.deinit(alloc);
         for (fn_name of _.field_names.items) {
-            if (fn_name.len > 0) alloc.free(fn_name);
+            if (fn_name.len > 0) unsafe { alloc.free(fn_name); }
         }
         _.field_names.deinit(alloc);
     }
@@ -394,9 +394,9 @@ pub struct Metadata {
         while (!reader.isEof()) {
             const tag = reader.readTag()?;
             switch (tag.field_number) {
-                1 => { if (out.name.len > 0) alloc.free(out.name); out.name = dupeStr(alloc, reader.readBytes()?)?; },
-                2 => { if (out.target.len > 0) alloc.free(out.target); out.target = dupeStr(alloc, reader.readBytes()?)?; },
-                3 => { if (out.module_path.len > 0) alloc.free(out.module_path); out.module_path = dupeStr(alloc, reader.readBytes()?)?; },
+                1 => { if (out.name.len > 0) unsafe { alloc.free(out.name); } out.name = dupeStr(alloc, reader.readBytes()?)?; },
+                2 => { if (out.target.len > 0) unsafe { alloc.free(out.target); } out.target = dupeStr(alloc, reader.readBytes()?)?; },
+                3 => { if (out.module_path.len > 0) unsafe { alloc.free(out.module_path); } out.module_path = dupeStr(alloc, reader.readBytes()?)?; },
                 4 => { if (*old := out.location) old.deinit(alloc); out.location = Location.decode(alloc, reader.readBytes()?)?; },
                 5 => { out.kind = reader.readI32()?; },
                 6 => { out.level = reader.readI32()?; },
@@ -504,7 +504,7 @@ pub struct Attribute {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (*f := _.field) f.deinit(alloc);
-        if (u := _.unit) alloc.free(u);
+        if (u := _.unit) unsafe { alloc.free(u); }
     }
 
     pub fn encode(buf: *std.ArrayList(u8), alloc: std.mem.Allocator): !void {
@@ -520,7 +520,7 @@ pub struct Attribute {
             const tag = reader.readTag()?;
             switch (tag.field_number) {
                 1 => { out.field = Field.decode(alloc, reader.readBytes()?)?; },
-                2 => { if (old := out.unit) alloc.free(old); out.unit = dupeStr(alloc, reader.readBytes()?)?; },
+                2 => { if (old := out.unit) unsafe { alloc.free(old); } out.unit = dupeStr(alloc, reader.readBytes()?)?; },
                 else => { reader.skipField(tag.wire_type)?; },
             }
         }

@@ -34,15 +34,15 @@ pub struct ParsedArgs {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (o of _.opts.items) {
-            allocator.free(o.name);
-            allocator.free(o.value);
+            unsafe { allocator.free(o.name); }
+            unsafe { allocator.free(o.value); }
         }
         _.opts.deinit(allocator);
-        for (t of _.task_names.items) allocator.free(t);
+        for (t of _.task_names.items) unsafe { allocator.free(t); }
         _.task_names.deinit(allocator);
         for (e of _.env_vars.items) {
-            allocator.free(e.key);
-            allocator.free(e.value);
+            unsafe { allocator.free(e.key); }
+            unsafe { allocator.free(e.value); }
         }
         _.env_vars.deinit(allocator);
     }
@@ -72,15 +72,15 @@ pub struct ParsedArgs {
         for (i of 0.._.opts.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.opts.items[idx].name, name)) {
-                allocator.free(_.opts.items[idx].value);
-                _.opts.items[idx].value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(_.opts.items[idx].value); }
+                _.opts.items[idx].value = try unsafe { allocator.dupe(u8, value) };
                 _.opts.items[idx].is_flag = is_flag;
                 return;
             }
         }
-        const n = try allocator.dupe(u8, name);
-        errdefer allocator.free(n);
-        const v = try allocator.dupe(u8, value);
+        const n = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(n); } }
+        const v = try unsafe { allocator.dupe(u8, value) };
         try _.opts.append(allocator, ParsedOpt{ name: n, value: v, is_flag: is_flag });
     }
 }
@@ -146,15 +146,15 @@ pub struct ArgParser {
                 // Environment variable assignment KEY=VAL (not inside task[arg=val])
                 const bracket = std.mem.indexOfScalar(u8, arg, '[');
                 if (bracket == null || eq < bracket.?) {
-                    const k = try allocator.dupe(u8, arg[0..eq]);
-                    errdefer allocator.free(k);
-                    const v = try allocator.dupe(u8, arg[eq + 1 ..]);
+                    const k = try unsafe { allocator.dupe(u8, arg[0..eq]) };
+                    errdefer { unsafe { allocator.free(k); } }
+                    const v = try unsafe { allocator.dupe(u8, arg[eq + 1 ..]) };
                     try res.env_vars.append(allocator, EnvAssignment{ key: k, value: v });
                 } else {
-                    try res.task_names.append(allocator, try allocator.dupe(u8, arg));
+                    try res.task_names.append(allocator, try unsafe { allocator.dupe(u8, arg) });
                 }
             } else {
-                try res.task_names.append(allocator, try allocator.dupe(u8, arg));
+                try res.task_names.append(allocator, try unsafe { allocator.dupe(u8, arg) });
             }
             i += 1;
         }

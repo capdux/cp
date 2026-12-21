@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Apple Metal GPU memory allocator in pure CP.
 // Port of crates.io/gpu-allocator/src/metal/mod.rs.
 
@@ -328,8 +329,7 @@ pub struct MetalAllocator {
     pub pools: std.ArrayListUnmanaged(MetalMemoryPool),
 
     pub static fn init(allocator: std.mem.Allocator, desc: MetalAllocatorCreateDesc): !MetalAllocator {
-        let pools = std.ArrayListUnmanaged(MetalMemoryPool).empty;
-        errdefer pools.deinit(allocator);
+        let pools = ManagedVec<MetalMemoryPool>.init(allocator);
 
         let modes: [4]MTLStorageMode = [
             MTLStorageMode.Shared,
@@ -339,7 +339,7 @@ pub struct MetalAllocator {
         ];
         let i: usize = 0;
         while (i < 4) : (i += 1) {
-            try pools.append(allocator, MetalMemoryPool.new(i, modes[i]));
+            try pools.push(MetalMemoryPool.new(i, modes[i]));
         }
 
         return MetalAllocator {

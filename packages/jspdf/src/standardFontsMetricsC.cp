@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 AFM Standard-14 font descriptors, PDFDocEncoding, StandardEncoding, Adobe Glyph List subset, and metrics codec.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsPdfError } from "./types.cp";
 
 /// Complete Adobe Font Metrics (AFM) header descriptor for a Standard 14 PDF font.
@@ -456,12 +458,11 @@ pub fn glyphNameToUnicode(name: []const u8): u16? {
 pub fn compressMetricInt(alloc: std.mem.Allocator, value: i32): ![]u8 {
     const hex_chars = "0123456789abcdef";
     const enc_chars = "klmnopqrstuvwxyz";
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let mag: u32 = 0;
     if (value < 0) {
-        try out.append(alloc, '-');
+        try out.appendByte('-');
         mag = @intCast(-value);
     } else {
         mag = @intCast(value);
@@ -485,12 +486,12 @@ pub fn compressMetricInt(alloc: std.mem.Allocator, value: i32): ![]u8 {
         i -= 1;
         const nib = tmp[i];
         if (i == 0) {
-            try out.append(alloc, enc_chars[nib]);
+            try out.appendByte(enc_chars[nib]);
         } else {
-            try out.append(alloc, hex_chars[nib]);
+            try out.appendByte(hex_chars[nib]);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Decode a single jsPDF compressed metric integer token (`[0-9a-f]*[k-z]`).

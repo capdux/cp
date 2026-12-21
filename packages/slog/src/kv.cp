@@ -1,5 +1,7 @@
 // Key-Value primitives: SingleKV, BorrowedKV, OwnedKV, OwnedKVList, FnValue, ErrorValue.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Key, LogValue, BytesKind } from "./key.cp";
 
 /// A single key-value pair (mirrors `slog::SingleKV`).
@@ -113,10 +115,9 @@ pub struct OwnedKV {
     }
 
     pub static fn fromSlice(alloc: std.mem.Allocator, slice: []const SingleKV): !OwnedKV {
-        let list = std.ArrayListUnmanaged(SingleKV).empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<SingleKV>.init(alloc);
         for (kv of slice) {
-            try list.append(alloc, try kv.clone(alloc));
+            try list.push(try kv.clone(alloc));
         }
         return OwnedKV { items: list };
     }
@@ -168,10 +169,9 @@ pub struct OwnedKVList {
     }
 
     pub static fn fromSlice(alloc: std.mem.Allocator, slice: []const SingleKV): !OwnedKVList {
-        let list = std.ArrayListUnmanaged(SingleKV).empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<SingleKV>.init(alloc);
         for (kv of slice) {
-            try list.append(alloc, try kv.clone(alloc));
+            try list.push(try kv.clone(alloc));
         }
         return OwnedKVList {
             items: list,
@@ -181,13 +181,12 @@ pub struct OwnedKVList {
 
     /// Create a new child `OwnedKVList` containing all parent pairs followed by `extra`.
     pub fn extend(alloc: std.mem.Allocator, extra: []const SingleKV): !OwnedKVList {
-        let list = std.ArrayListUnmanaged(SingleKV).empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<SingleKV>.init(alloc);
         for (kv of _.items.items) {
-            try list.append(alloc, try kv.clone(alloc));
+            try list.push(try kv.clone(alloc));
         }
         for (kv of extra) {
-            try list.append(alloc, try kv.clone(alloc));
+            try list.push(try kv.clone(alloc));
         }
         return OwnedKVList {
             items: list,
@@ -285,6 +284,6 @@ pub struct ErrorValue {
         if (c := _.cause) {
             return try std.fmt.allocPrint(alloc, "{s}: {s}", .{ _.description, c });
         }
-        return try alloc.dupe(u8, _.description);
+        return try unsafe { alloc.dupe(u8, _.description) };
     }
 }

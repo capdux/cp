@@ -56,12 +56,12 @@ pub struct SvcParam {
         return SvcParam{
             key_raw: @intFromEnum(key),
             key: key,
-            value: alloc.dupe(u8, val)?,
+            value: unsafe { alloc.dupe(u8, val) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
     }
 }
 
@@ -79,7 +79,7 @@ pub struct RDataSVCB {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.target_name.len > 0) alloc.free(_.target_name);
+        if (_.target_name.len > 0) unsafe { alloc.free(_.target_name); }
         for (*p of _.params.items) p.deinit(alloc);
         _.params.deinit(alloc);
     }
@@ -134,7 +134,7 @@ pub struct RDataSVCB {
             out.params.append(alloc, SvcParam{
                 key_raw: k,
                 key: SvcParamKey.fromU16(k),
-                value: alloc.dupe(u8, rdata[pos .. pos + vlen])?,
+                value: unsafe { alloc.dupe(u8, rdata[pos .. pos + vlen]) }?,
             })?;
             pos += vlen;
         }

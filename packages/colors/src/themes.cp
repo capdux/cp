@@ -21,7 +21,7 @@ pub const GENERIC_LOGGING_THEME: [10]ThemeRule = [
 ];
 
 pub fn applyNamedStyle(alloc: std.mem.Allocator, text: []const u8, style_name: []const u8, enabled: bool): ![]u8 {
-    if (!enabled) return try alloc.dupe(u8, text);
+    if (!enabled) return try unsafe { alloc.dupe(u8, text) };
     if (id := parseStyleName(style_name)) {
         return wrapStyle(alloc, text, id, true);
     }
@@ -31,16 +31,16 @@ pub fn applyNamedStyle(alloc: std.mem.Allocator, text: []const u8, style_name: [
     if (std.mem.eql(u8, style_name, "random")) return randomColor(alloc, text, 42, true);
     if (std.mem.eql(u8, style_name, "trap")) return trap(alloc, text, 42);
     if (std.mem.eql(u8, style_name, "zalgo")) return zalgo(alloc, text, ZalgoOptions {});
-    return try alloc.dupe(u8, text);
+    return try unsafe { alloc.dupe(u8, text) };
 }
 
 pub fn applyStyleChain(alloc: std.mem.Allocator, text: []const u8, styles: []const []const u8, enabled: bool): ![]u8 {
-    let cur = try alloc.dupe(u8, text);
-    errdefer alloc.free(cur);
+    let cur = try unsafe { alloc.dupe(u8, text) };
+    errdefer { unsafe { alloc.free(cur); } }
     if (!enabled) return cur;
     for (s of styles) {
         const next = try applyNamedStyle(alloc, cur, s, true);
-        alloc.free(cur);
+        unsafe { alloc.free(cur); }
         cur = next;
     }
     return cur;
@@ -122,12 +122,12 @@ pub struct StyleChain {
     pub fn bgYellow(): StyleChain { return _.push(.bgYellow); }
 
     pub fn format(alloc: std.mem.Allocator, text: []const u8): ![]u8 {
-        let cur = try alloc.dupe(u8, text);
-        errdefer alloc.free(cur);
+        let cur = try unsafe { alloc.dupe(u8, text) };
+        errdefer { unsafe { alloc.free(cur); } }
         if (!_.enabled) return cur;
         for (i of 0.._.len) {
             const next = try wrapStyle(alloc, cur, _.styles[i], true);
-            alloc.free(cur);
+            unsafe { alloc.free(cur); }
             cur = next;
         }
         return cur;

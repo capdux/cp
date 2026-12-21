@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 PDF stream filters (ASCIIHex, ASCII85, FlateDecode via cap:zlib, RunLength, PNG predictors).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     compressZlib,
     decompressZlib,
@@ -45,7 +47,7 @@ pub enum PdfFilter {
 /// ASCIIHexEncode filter: encodes each byte as two uppercase hex digits followed by `>`.
 pub fn asciiHexEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out = try alloc.alloc(u8, data.len * 2 + 1);
+    let out = try unsafe { alloc.alloc(u8, data.len * 2 + 1) };
     let idx: usize = 0;
     while (idx < data.len) {
         const b = data[idx];
@@ -59,30 +61,28 @@ pub fn asciiHexEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
 
 /// ASCIIHexDecode filter: decodes hex digits until `>` or EOF.
 pub fn asciiHexDecode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let high: u8? = null;
     for (c of encoded) {
         if (c == '>') break;
         if (c == ' ' or c == '\t' or c == '\r' or c == '\n') continue;
         const nib = hexNibble(c) orelse return JsPdfError.InvalidHex;
         if (h := high) {
-            try out.append(alloc, (h << 4) | nib);
+            try out.appendByte((h << 4) | nib);
             high = null;
         } else {
             high = nib;
         }
     }
     if (h := high) {
-        try out.append(alloc, h << 4);
+        try out.appendByte(h << 4);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// ASCII85Encode (Base85 / Adobe) filter, ending with `~>`.
 pub fn ascii85Encode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < data.len) {
@@ -99,7 +99,7 @@ pub fn ascii85Encode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
         }
 
         if (chunk_len == 4 and val == 0) {
-            try out.append(alloc, 'z');
+            try out.appendByte('z');
         } else {
             let digits: [5]u8 = undefined;
             let n: u32 = val;
@@ -110,18 +110,17 @@ pub fn ascii85Encode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
                 n /= 85;
             }
             const emit = chunk_len + 1;
-            try out.appendSlice(alloc, digits[0..emit]);
+            try out.appendSlice(digits[0..emit]);
         }
         i += chunk_len;
     }
-    try out.appendSlice(alloc, "~>");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("~>");
+    return out.toOwnedSlice();
 }
 
 /// ASCII85Decode filter: decodes Adobe Base85 until `~>` or EOF.
 pub fn ascii85Decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let tuple: [5]u32 = [0; 5];
     let count: usize = 0;
@@ -136,7 +135,7 @@ pub fn ascii85Decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
         }
         if (c == 'z') {
             if (count != 0) return JsPdfError.InvalidFilter;
-            try out.appendSlice(alloc, &.{ 0, 0, 0, 0 });
+            try out.appendSlice(&.{ 0, 0, 0, 0 });
             continue;
         }
         if (c < 33 or c > 117) return JsPdfError.InvalidFilter;
@@ -149,10 +148,10 @@ pub fn ascii85Decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
             }
             if (val > 0xFFFFFFFF) return JsPdfError.InvalidFilter;
             const v32: u32 = @intCast(val);
-            try out.append(alloc, @truncate((v32 >> 24) & 0xFF));
-            try out.append(alloc, @truncate((v32 >> 16) & 0xFF));
-            try out.append(alloc, @truncate((v32 >> 8) & 0xFF));
-            try out.append(alloc, @truncate(v32 & 0xFF));
+            try out.appendByte(@truncate((v32 >> 24) & 0xFF));
+            try out.appendByte(@truncate((v32 >> 16) & 0xFF));
+            try out.appendByte(@truncate((v32 >> 8) & 0xFF));
+            try out.appendByte(@truncate(v32 & 0xFF));
             count = 0;
         }
     }
@@ -170,11 +169,11 @@ pub fn ascii85Decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
         }
         const v32: u32 = @truncate(val);
         const emit = count - 1;
-        if (emit >= 1) try out.append(alloc, @truncate((v32 >> 24) & 0xFF));
-        if (emit >= 2) try out.append(alloc, @truncate((v32 >> 16) & 0xFF));
-        if (emit >= 3) try out.append(alloc, @truncate((v32 >> 8) & 0xFF));
+        if (emit >= 1) try out.appendByte(@truncate((v32 >> 24) & 0xFF));
+        if (emit >= 2) try out.appendByte(@truncate((v32 >> 16) & 0xFF));
+        if (emit >= 3) try out.appendByte(@truncate((v32 >> 8) & 0xFF));
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// FlateEncode filter backed by `cap:deflate` (`compressZlib`).
@@ -197,7 +196,7 @@ pub fn flateDecode(alloc: std.mem.Allocator, compressed: []const u8): ![]u8 {
 pub fn flateDecodeMax(alloc: std.mem.Allocator, compressed: []const u8, max_bytes: usize): ![]u8 {
     const out = decompressZlib(alloc, compressed) catch return JsPdfError.DecompressionFailed;
     if (out.len > max_bytes) {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return JsPdfError.BufferTooSmall;
     }
     return out;
@@ -214,8 +213,7 @@ pub fn computeAdler32(data: []const u8): u32 {
 
 /// PDF RunLengthEncode filter (PackBits-style, terminated with EOD byte 0x80).
 pub fn runLengthEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < data.len) {
@@ -226,8 +224,8 @@ pub fn runLengthEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
         }
         if (run_len >= 3) {
             const ctrl: u8 = @intCast(257 - run_len);
-            try out.append(alloc, ctrl);
-            try out.append(alloc, data[i]);
+            try out.appendByte(ctrl);
+            try out.appendByte(data[i]);
             i += run_len;
         } else {
             // Literal run
@@ -241,19 +239,18 @@ pub fn runLengthEncode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
                 lit_len += 1;
             }
             if (lit_len > 0) {
-                try out.append(alloc, @intCast(lit_len - 1));
-                try out.appendSlice(alloc, data[start .. start + lit_len]);
+                try out.appendByte(@intCast(lit_len - 1));
+                try out.appendSlice(data[start .. start + lit_len]);
             }
         }
     }
-    try out.append(alloc, 0x80); // EOD marker
-    return out.toOwnedSlice(alloc);
+    try out.appendByte(0x80); // EOD marker
+    return out.toOwnedSlice();
 }
 
 /// PDF RunLengthDecode filter.
 pub fn runLengthDecode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < encoded.len) {
@@ -263,7 +260,7 @@ pub fn runLengthDecode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
         if (len_byte < 128) {
             const count: usize = @as(usize, len_byte) + 1;
             if (i + count > encoded.len) return JsPdfError.InvalidFilter;
-            try out.appendSlice(alloc, encoded[i .. i + count]);
+            try out.appendSlice(encoded[i .. i + count]);
             i += count;
         } else {
             const count: usize = 257 - @as(usize, len_byte);
@@ -272,18 +269,18 @@ pub fn runLengthDecode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
             i += 1;
             let k: usize = 0;
             while (k < count) {
-                try out.append(alloc, val);
+                try out.appendByte(val);
                 k += 1;
             }
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Apply an ordered chain of PDF stream filters (jsPDF `processDataByFilters`).
 pub fn applyFilters(alloc: std.mem.Allocator, data: []const u8, filters: []const PdfFilter): ![]u8 {
-    let current = try alloc.dupe(u8, data);
-    errdefer alloc.free(current);
+    let current = try unsafe { alloc.dupe(u8, data) };
+    errdefer { unsafe { alloc.free(current); } }
 
     for (filter of filters) {
         const next = switch (filter) {
@@ -292,7 +289,7 @@ pub fn applyFilters(alloc: std.mem.Allocator, data: []const u8, filters: []const
             .FlateEncode => try flateEncode(alloc, current),
             .RunLengthEncode => try runLengthEncode(alloc, current),
         };
-        alloc.free(current);
+        unsafe { alloc.free(current); }
         current = next;
     }
     return current;
@@ -320,7 +317,7 @@ pub fn applyPngScanlineFilter(
     bpp: usize,
     filter_type: u8,
 ): ![]u8 {
-    let out = try alloc.alloc(u8, line.len + 1);
+    let out = try unsafe { alloc.alloc(u8, line.len + 1) };
     out[0] = filter_type;
     let i: usize = 0;
     while (i < line.len) {

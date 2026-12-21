@@ -63,18 +63,18 @@ pub struct PrettyContext {
 }
 
 fn splitCsvList(allocator: std.mem.Allocator, raw: string?): ![]string {
-    const src = raw orelse return try allocator.alloc(string, 0);
-    if (src.len == 0) return try allocator.alloc(string, 0);
+    const src = raw orelse return try unsafe { allocator.alloc(string, 0) };
+    if (src.len == 0) return try unsafe { allocator.alloc(string, 0) };
     let out = std.ArrayListUnmanaged(string).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
     let it = std.mem.splitScalar(u8, src, ',');
     while (part := it.next()) {
         const cleaned = trim(part);
         if (cleaned.len > 0) {
-            try out.append(allocator, try allocator.dupe(u8, cleaned));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, cleaned) });
         }
     }
     return try out.toOwnedSlice(allocator);
@@ -97,39 +97,39 @@ fn resolveMinimumLevel(raw: string?, customLevels: []const CustomLevelEntry, use
 
 pub fn parseFactoryOptions(allocator: std.mem.Allocator, options: PrettyOptions): !PrettyContext {
     const eol: string = if (options.crlf) "\r\n" else "\n";
-    const customLevels = if (cl := options.customLevels) try parseCustomLevels(allocator, cl) else try allocator.alloc(CustomLevelEntry, 0);
+    const customLevels = if (cl := options.customLevels) try parseCustomLevels(allocator, cl) else try unsafe { allocator.alloc(CustomLevelEntry, 0) };
     errdefer {
-        for (e of customLevels) allocator.free(e.name);
-        allocator.free(customLevels);
+        for (e of customLevels) unsafe { allocator.free(e.name); }
+        unsafe { allocator.free(customLevels); }
     }
     const customColors = if (cc := options.customColors)
         try parseCustomColors(allocator, cc, customLevels, options.useOnlyCustomProps)
     else
-        try allocator.alloc(CustomColorEntry, 0);
-    errdefer allocator.free(customColors);
+        try unsafe { allocator.alloc(CustomColorEntry, 0) };
+    errdefer { unsafe { allocator.free(customColors); } }
 
     const errorLikeKeys = try splitCsvList(allocator, options.errorLikeObjectKeys);
     errdefer {
-        for (s of errorLikeKeys) allocator.free(s);
-        allocator.free(errorLikeKeys);
+        for (s of errorLikeKeys) unsafe { allocator.free(s); }
+        unsafe { allocator.free(errorLikeKeys); }
     }
     const errorProps = try splitCsvList(allocator, options.errorProps);
     errdefer {
-        for (s of errorProps) allocator.free(s);
-        allocator.free(errorProps);
+        for (s of errorProps) unsafe { allocator.free(s); }
+        unsafe { allocator.free(errorProps); }
     }
     const includeKeys = try splitCsvList(allocator, options.include);
     errdefer {
-        for (s of includeKeys) allocator.free(s);
-        allocator.free(includeKeys);
+        for (s of includeKeys) unsafe { allocator.free(s); }
+        unsafe { allocator.free(includeKeys); }
     }
     const ignoreKeys = if (includeKeys.len == 0)
         try splitCsvList(allocator, options.ignore)
     else
-        try allocator.alloc(string, 0);
+        try unsafe { allocator.alloc(string, 0) };
     errdefer {
-        for (s of ignoreKeys) allocator.free(s);
-        allocator.free(ignoreKeys);
+        for (s of ignoreKeys) unsafe { allocator.free(s); }
+        unsafe { allocator.free(ignoreKeys); }
     }
 
     const colorizer = getColorizer(options.colorize, customColors, options.useOnlyCustomProps);
@@ -163,17 +163,17 @@ pub fn parseFactoryOptions(allocator: std.mem.Allocator, options: PrettyOptions)
 }
 
 pub fn prettyContextDeinit(ctx: *PrettyContext, allocator: std.mem.Allocator) {
-    for (e of ctx.customLevels) allocator.free(e.name);
-    allocator.free(ctx.customLevels);
-    allocator.free(ctx.customColors);
-    for (s of ctx.errorLikeObjectKeys) allocator.free(s);
-    allocator.free(ctx.errorLikeObjectKeys);
-    for (s of ctx.errorProps) allocator.free(s);
-    allocator.free(ctx.errorProps);
-    for (s of ctx.ignoreKeys) allocator.free(s);
-    allocator.free(ctx.ignoreKeys);
-    for (s of ctx.includeKeys) allocator.free(s);
-    allocator.free(ctx.includeKeys);
+    for (e of ctx.customLevels) unsafe { allocator.free(e.name); }
+    unsafe { allocator.free(ctx.customLevels); }
+    unsafe { allocator.free(ctx.customColors); }
+    for (s of ctx.errorLikeObjectKeys) unsafe { allocator.free(s); }
+    unsafe { allocator.free(ctx.errorLikeObjectKeys); }
+    for (s of ctx.errorProps) unsafe { allocator.free(s); }
+    unsafe { allocator.free(ctx.errorProps); }
+    for (s of ctx.ignoreKeys) unsafe { allocator.free(s); }
+    unsafe { allocator.free(ctx.ignoreKeys); }
+    for (s of ctx.includeKeys) unsafe { allocator.free(s); }
+    unsafe { allocator.free(ctx.includeKeys); }
 }
 
 pub fn parseCliArgs(args: []const string): PrettyOptions {

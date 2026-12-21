@@ -15,6 +15,8 @@ import { generateObject, GenerateObjectOptions } from "./generate_object.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct ExtractExample {
     input: string,
     output_json: string,
@@ -39,26 +41,25 @@ pub struct ExtractResult {
 }
 
 pub fn extract(allocator: std.mem.Allocator, opts: ExtractOptions): !ExtractResult {
-    let sys_buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer sys_buf.deinit(allocator);
+    let sys_buf = OwnedBytes.init(allocator);
 
-    try sys_buf.appendSlice(allocator, "Extract structured data from the provided document strictly matching the JSON schema.");
+    try sys_buf.appendSlice("Extract structured data from the provided document strictly matching the JSON schema.");
     if (opts.instructions.len > 0) {
-        try sys_buf.appendSlice(allocator, "\nInstructions: ");
-        try sys_buf.appendSlice(allocator, opts.instructions);
+        try sys_buf.appendSlice("\nInstructions: ");
+        try sys_buf.appendSlice(opts.instructions);
     }
     if (opts.examples.len > 0) {
-        try sys_buf.appendSlice(allocator, "\nExamples:\n");
+        try sys_buf.appendSlice("\nExamples:\n");
         for (ex of opts.examples) {
-            try sys_buf.appendSlice(allocator, "Input: ");
-            try sys_buf.appendSlice(allocator, ex.input);
-            try sys_buf.appendSlice(allocator, "\nOutput: ");
-            try sys_buf.appendSlice(allocator, ex.output_json);
-            try sys_buf.append(allocator, '\n');
+            try sys_buf.appendSlice("Input: ");
+            try sys_buf.appendSlice(ex.input);
+            try sys_buf.appendSlice("\nOutput: ");
+            try sys_buf.appendSlice(ex.output_json);
+            try sys_buf.appendByte('\n');
         }
     }
 
-    let sys_prompt = try sys_buf.toOwnedSlice(allocator);
+    let sys_prompt = try sys_buf.toOwnedSlice();
     let obj_res = try generateObject(allocator, GenerateObjectOptions{
         model: opts.model,
         output: .Object,
@@ -92,7 +93,7 @@ pub fn extractBatch(
     schema: Schema,
     instructions: string
 ): !ExtractBatchResult {
-    let out = try allocator.alloc(JSONValue, documents.len);
+    let out = try unsafe { allocator.alloc(JSONValue, documents.len) };
     let total_usage = LanguageModelUsage.zero();
     let failed: usize = 0;
     let i: usize = 0;
@@ -120,7 +121,7 @@ pub fn extractBatch(
 }
 
 pub fn chunkDocument(allocator: std.mem.Allocator, text: string, max_chunk_chars: usize, overlap_chars: usize): ![]string {
-    if (text.len == 0) return try allocator.alloc(string, 0);
+    if (text.len == 0) return try unsafe { allocator.alloc(string, 0) };
     let chunk_len = if (max_chunk_chars == 0) 4000 else max_chunk_chars;
     let overlap = if (overlap_chars >= chunk_len) chunk_len / 4 else overlap_chars;
     let step = chunk_len - overlap;

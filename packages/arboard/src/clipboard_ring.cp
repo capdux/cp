@@ -42,7 +42,7 @@ pub struct RingEntry {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (t := _.text_payload) allocator.free(t);
+        if (t := _.text_payload) unsafe { allocator.free(t); }
         if (_.image_payload != null) _.image_payload.?.deinit(allocator);
     }
 }
@@ -101,7 +101,7 @@ pub struct ClipboardRing {
             .kind = .Text,
             .fingerprint = fp,
             .pinned = false,
-            .text_payload = try allocator.dupe(u8, text),
+            .text_payload = try unsafe { allocator.dupe(u8, text) },
             .image_payload = null,
             .byte_size = text.len,
         });
@@ -119,7 +119,7 @@ pub struct ClipboardRing {
             .kind = .Html,
             .fingerprint = fp,
             .pinned = false,
-            .text_payload = try allocator.dupe(u8, html),
+            .text_payload = try unsafe { allocator.dupe(u8, html) },
             .image_payload = null,
             .byte_size = html.len,
         });

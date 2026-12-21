@@ -4,6 +4,8 @@
 // 1:1 port of dtolnay/cxx syntax/check.rs and bridge/check.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Atom, Diagnostics, Lang, Safety, Span, isCppKeyword } from "./syntax_atom.cp";
 import {
     ApiItem,
@@ -65,8 +67,7 @@ pub struct TypeChecker {
     }
 
     fn checkDuplicateNames(*_, bridge: BridgeFile): !void {
-        let seen_types = std.ArrayList([]const u8).empty;
-        defer seen_types.deinit(_.alloc);
+        let seen_types = ManagedVec<[]const u8>.init(_.alloc);
 
         for (api of bridge.apis.items) {
             let name_opt: ([]const u8)? = null;
@@ -99,7 +100,7 @@ pub struct TypeChecker {
                         break;
                     }
                 }
-                try seen_types.append(_.alloc, name);
+                try seen_types.push(name);
             }
         }
     }

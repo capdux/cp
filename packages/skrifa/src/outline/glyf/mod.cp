@@ -4,6 +4,8 @@
 // Ported from `skrifa::outline::glyf::mod` (crates.io/skrifa@0.50.0).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import {
     F2Dot14,
     Fixed,
@@ -202,8 +204,8 @@ pub struct GlyfOutlines {
         // Emit contours to pen
         if (outline.glyphPointCount > 0) {
             if (isUnscaled) {
-                let ptsF32 = allocator.alloc(PointF32, outline.glyphPointCount) catch return DrawError.OutOfMemory;
-                defer allocator.free(ptsF32);
+                let ptsF32 = unsafe { allocator.alloc(PointF32, outline.glyphPointCount) } catch return DrawError.OutOfMemory;
+                defer { unsafe { allocator.free(ptsF32); } }
                 const p0x = if (outline.points.items.len >= outline.glyphPointCount + 4)
                     outline.points.items[outline.glyphPointCount].x
                 else
@@ -387,8 +389,8 @@ pub struct GlyfOutlines {
     ): void! {
         // Count components first
         const compCount = comp.componentCount();
-        let deltaBuf = allocator.alloc(PointI32, compCount + 4) catch return DrawError.OutOfMemory;
-        defer allocator.free(deltaBuf);
+        let deltaBuf = unsafe { allocator.alloc(PointI32, compCount + 4) } catch return DrawError.OutOfMemory;
+        defer { unsafe { allocator.free(deltaBuf); } }
         if (coords.len > 0) {
             if (gvar := _.gvarOpt) {
                 try computeCompositeGlyphDeltas(allocator, gvar, gid, coords, deltaBuf);
@@ -401,18 +403,12 @@ pub struct GlyfOutlines {
             while (z < deltaBuf.len) : (z += 1) deltaBuf[z] = PointI32.ZERO;
         }
 
-        let accumUnscaled = std.ArrayListUnmanaged(PointI32).empty;
-        defer accumUnscaled.deinit(allocator);
-        let accumOrig = std.ArrayListUnmanaged(PointI32).empty;
-        defer accumOrig.deinit(allocator);
-        let accumPts = std.ArrayListUnmanaged(PointI32).empty;
-        defer accumPts.deinit(allocator);
-        let accumFlags = std.ArrayListUnmanaged(PointFlags).empty;
-        defer accumFlags.deinit(allocator);
-        let accumTouched = std.ArrayListUnmanaged(u8).empty;
-        defer accumTouched.deinit(allocator);
-        let accumContours = std.ArrayListUnmanaged(u16).empty;
-        defer accumContours.deinit(allocator);
+        let accumUnscaled = ManagedVec<PointI32>.init(allocator);
+        let accumOrig = ManagedVec<PointI32>.init(allocator);
+        let accumPts = ManagedVec<PointI32>.init(allocator);
+        let accumFlags = ManagedVec<PointFlags>.init(allocator);
+        let accumTouched = OwnedBytes.init(allocator);
+        let accumContours = ManagedVec<u16>.init(allocator);
 
         let metricsPhantom: [4]PointI32 = _.phantomPoints(gid, coords, comp.xMin(), comp.yMax());
         // Apply composite phantom deltas
@@ -488,16 +484,16 @@ pub struct GlyfOutlines {
                 const tPt = c.transform.transformPointI32(sub.points.items[pi]);
                 const tOrig = c.transform.transformPointI32(sub.original.items[pi]);
                 const tUnsc = c.transform.transformPointI32(sub.unscaled.items[pi]);
-                accumPts.append(allocator, PointI32 { .x = tPt.x +% offX, .y = tPt.y +% offY }) catch return DrawError.OutOfMemory;
-                accumOrig.append(allocator, PointI32 { .x = tOrig.x +% offX, .y = tOrig.y +% offY }) catch return DrawError.OutOfMemory;
-                accumUnscaled.append(allocator, PointI32 { .x = tUnsc.x, .y = tUnsc.y }) catch return DrawError.OutOfMemory;
-                accumFlags.append(allocator, sub.flags.items[pi]) catch return DrawError.OutOfMemory;
-                accumTouched.append(allocator, 0) catch return DrawError.OutOfMemory;
+                accumPts.push(PointI32 { .x = tPt.x +% offX, .y = tPt.y +% offY }) catch return DrawError.OutOfMemory;
+                accumOrig.push(PointI32 { .x = tOrig.x +% offX, .y = tOrig.y +% offY }) catch return DrawError.OutOfMemory;
+                accumUnscaled.push(PointI32 { .x = tUnsc.x, .y = tUnsc.y }) catch return DrawError.OutOfMemory;
+                accumFlags.push(sub.flags.items[pi]) catch return DrawError.OutOfMemory;
+                accumTouched.appendByte(0) catch return DrawError.OutOfMemory;
             }
 
             // Append shifted contour end indices
             for (endU16 of sub.contours.items) {
-                accumContours.append(allocator, endU16 +% basePtOffset) catch return DrawError.OutOfMemory;
+                accumContours.push(endU16 +% basePtOffset) catch return DrawError.OutOfMemory;
             }
 
             if (c.flags.useMyMetrics() and !hasUseMyMetrics and sub.points.items.len >= sub.glyphPointCount + 4) {

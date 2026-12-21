@@ -237,9 +237,9 @@ pub struct Instructions {
 
     /// Interns a string copy into this `Instructions` pool.
     pub fn internStr(*_, alloc: std.mem.Allocator, s: []const u8): ([]const u8)! {
-        const copy = alloc.dupe(u8, s)?;
+        const copy = unsafe { alloc.dupe(u8, s) }?;
         _.owned_strings.append(alloc, copy) catch e => {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return e;
         };
         return copy;
@@ -298,7 +298,7 @@ pub struct Instructions {
         while (i < _.code.items.len) : (i += 1) {
             const ins = _.code.items[i];
             const line = std.fmt.allocPrint(alloc, "{d:0>4}: {s}", .{ i, InstructionKind.mnemonic(ins.kind) })?;
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
             out.appendSlice(alloc, line)?;
             if (ins.name.len > 0) {
                 out.appendSlice(alloc, " \"")?;
@@ -307,12 +307,12 @@ pub struct Instructions {
             }
             if (ins.arg > 0 || ins.kind == InstructionKind.LoadConst) {
                 const arg_s = std.fmt.allocPrint(alloc, " arg={d}", .{ins.arg})?;
-                defer alloc.free(arg_s);
+                defer { unsafe { alloc.free(arg_s); } }
                 out.appendSlice(alloc, arg_s)?;
             }
             if (ins.jump_target > 0 && ins.jump_target != UNPATCHED_JUMP) {
                 const jmp_s = std.fmt.allocPrint(alloc, " -> {d:0>4}", .{ins.jump_target})?;
-                defer alloc.free(jmp_s);
+                defer { unsafe { alloc.free(jmp_s); } }
                 out.appendSlice(alloc, jmp_s)?;
             }
             out.append(alloc, '\n')?;
@@ -338,7 +338,7 @@ pub struct Instructions {
 
         let s: usize = 0;
         while (s < _.owned_strings.items.len) : (s += 1) {
-            alloc.free(_.owned_strings.items[s]);
+            unsafe { alloc.free(_.owned_strings.items[s]); }
         }
         _.owned_strings.deinit(alloc);
     }

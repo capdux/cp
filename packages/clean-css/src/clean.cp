@@ -87,8 +87,8 @@ pub struct CleanCSS {
 
         let i: usize = 0;
         while (i < items.len) {
-            let key_dup = allocator.dupe(u8, items[i].key)?;
-            errdefer allocator.free(key_dup);
+            let key_dup = unsafe { allocator.dupe(u8, items[i].key) }?;
+            errdefer { unsafe { allocator.free(key_dup); } }
             let min_out = _.minify(allocator, items[i].styles)?;
             result.entries.append(allocator, BatchOutputEntry{
                 key: key_dup,
@@ -121,7 +121,7 @@ fn runOptimizeAndSerialize(
     }
 
     let styles = serializeStyles(allocator, tokens.items, context.*)?;
-    errdefer allocator.free(styles);
+    errdefer { unsafe { allocator.free(styles); } }
 
     let smap: string = "";
     if (context.options.source_map) {
@@ -133,7 +133,7 @@ fn runOptimizeAndSerialize(
             original_input,
         )?;
     }
-    errdefer if (smap.len > 0) allocator.free(smap);
+    errdefer if (smap.len > 0) unsafe { allocator.free(smap); }
 
     let orig_size = context.original_size;
     let min_size = styles.len;
@@ -160,17 +160,17 @@ fn runOptimizeAndSerialize(
     // Move errors, warnings, inlined_stylesheets into output
     let ei: usize = 0;
     while (ei < context.errors.items.len) {
-        out.errors.append(allocator, allocator.dupe(u8, context.errors.items[ei])?)?;
+        out.errors.append(allocator, unsafe { allocator.dupe(u8, context.errors.items[ei]) }?)?;
         ei += 1;
     }
     let wi: usize = 0;
     while (wi < context.warnings.items.len) {
-        out.warnings.append(allocator, allocator.dupe(u8, context.warnings.items[wi])?)?;
+        out.warnings.append(allocator, unsafe { allocator.dupe(u8, context.warnings.items[wi]) }?)?;
         wi += 1;
     }
     let ii: usize = 0;
     while (ii < context.inlined_stylesheets.items.len) {
-        out.inlined_stylesheets.append(allocator, allocator.dupe(u8, context.inlined_stylesheets.items[ii])?)?;
+        out.inlined_stylesheets.append(allocator, unsafe { allocator.dupe(u8, context.inlined_stylesheets.items[ii]) }?)?;
         ii += 1;
     }
 

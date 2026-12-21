@@ -59,7 +59,7 @@ pub fn writeElementJson(allocator: std.mem.Allocator, store: *const GraphStore, 
     try out.appendSlice(allocator, if (elem.grabbable) "true" else "false");
     try out.appendSlice(allocator, ",\"classes\":");
     const cls = try elem.classes.join(allocator, " ");
-    defer allocator.free(cls);
+    defer { unsafe { allocator.free(cls); } }
     try appendJsonEscapedString(allocator, out, cls);
     try out.append(allocator, '}');
 }

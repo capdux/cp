@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Doubly-linked O(1) LRU Cache with string keys (matching thingies/LruCache.js).
 pub fn LruCache(comptime V: type): type {
     return struct {
@@ -29,7 +31,7 @@ pub fn LruCache(comptime V: type): type {
 
         pub fn deinit(*_) {
             for (n of _.nodes.items) {
-                if (n.alive) _.allocator.free(n.key);
+                if (n.alive) unsafe { _.allocator.free(n.key); }
             }
             _.nodes.deinit(_.allocator);
             _.free_list.deinit(_.allocator);
@@ -81,15 +83,15 @@ pub fn LruCache(comptime V: type): type {
                     const old_key = _.nodes.items[h].key;
                     * = _.index.remove(old_key);
                     _.unlink(h);
-                    _.allocator.free(old_key);
+                    unsafe { _.allocator.free(old_key); }
                     _.nodes.items[h].alive = false;
                     try _.free_list.append(_.allocator, h);
                     _.count -= 1;
                 }
             }
 
-            const owned_key = try _.allocator.dupe(u8, key);
-            errdefer _.allocator.free(owned_key);
+            const owned_key = try unsafe { _.allocator.dupe(u8, key) };
+            errdefer { unsafe { _.allocator.free(owned_key); } }
 
             let slot: usize = 0;
             if (_.free_list.items.len > 0) {
@@ -140,7 +142,7 @@ pub fn LruCache(comptime V: type): type {
             const owned_key = _.nodes.items[idx].key;
             * = _.index.remove(owned_key);
             _.unlink(idx);
-            _.allocator.free(owned_key);
+            unsafe { _.allocator.free(owned_key); }
             _.nodes.items[idx].alive = false;
             _.free_list.append(_.allocator, idx) catch {};
             _.count -= 1;
@@ -149,7 +151,7 @@ pub fn LruCache(comptime V: type): type {
 
         pub fn clear(*_) {
             for (n of _.nodes.items) {
-                if (n.alive) _.allocator.free(n.key);
+                if (n.alive) unsafe { _.allocator.free(n.key); }
             }
             _.nodes.clearRetainingCapacity();
             _.free_list.clearRetainingCapacity();
@@ -241,7 +243,7 @@ pub fn TtlCache(comptime V: type): type {
         pub fn deinit(*_) {
             let it = _.map.keyIterator();
             while (k := it.next()) {
-                _.allocator.free(k.*);
+                unsafe { _.allocator.free(k.*); }
             }
             _.map.deinit(_.allocator);
         }
@@ -257,8 +259,8 @@ pub fn TtlCache(comptime V: type): type {
                 ptr.value = value;
                 return;
             }
-            const owned_key = try _.allocator.dupe(u8, key);
-            errdefer _.allocator.free(owned_key);
+            const owned_key = try unsafe { _.allocator.dupe(u8, key) };
+            errdefer { unsafe { _.allocator.free(owned_key); } }
             try _.map.put(_.allocator, owned_key, CacheEntry { t: now, value: value });
 
             if (_.map.count() > _.max_entries) {
@@ -267,7 +269,7 @@ pub fn TtlCache(comptime V: type): type {
                     if (!std.mem.eql(u8, k.*, owned_key)) {
                         const victim = k.*;
                         * = _.map.remove(victim);
-                        _.allocator.free(victim);
+                        unsafe { _.allocator.free(victim); }
                         break;
                     }
                 }
@@ -300,19 +302,18 @@ pub fn TtlCache(comptime V: type): type {
 
         pub fn remove(*_, key: []const u8): bool {
             if (kv := _.map.fetchRemove(key)) {
-                _.allocator.free(kv.key);
+                unsafe { _.allocator.free(kv.key); }
                 return true;
             }
             return false;
         }
 
         pub fn runGC(*_, now: i64): usize {
-            let expired = std.ArrayList([]const u8).empty;
-            defer expired.deinit(_.allocator);
+            let expired = ManagedVec<[]const u8>.init(_.allocator);
             let it = _.map.iterator();
             while (entry := it.next()) {
                 if (now - entry.value_ptr.t >= _.eviction_time) {
-                    expired.append(_.allocator, entry.key_ptr.*) catch break;
+                    expired.push(entry.key_ptr.*) catch break;
                 }
             }
             let removed: usize = 0;

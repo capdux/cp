@@ -101,14 +101,14 @@ pub fn lengthV(v: RValue): usize {
 
 /// Returns a singleton list containing the given value (`R.of` — named `ofList`).
 pub fn ofList(comptime T: type, alloc: std.mem.Allocator, x: T): ([]T)! {
-    let out = try alloc.alloc(T, 1);
+    let out = try unsafe { alloc.alloc(T, 1) };
     out[0] = x;
     return out;
 }
 
 /// `RValue` `R.of`.
 pub fn ofVal(alloc: std.mem.Allocator, x: RValue): RValue! {
-    let out = try alloc.alloc(RValue, 1);
+    let out = try unsafe { alloc.alloc(RValue, 1) };
     out[0] = x;
     return RValue.fromList(out);
 }
@@ -123,7 +123,7 @@ pub fn PairOf(comptime A: type, comptime B: type): type {
 
 /// Takes two arguments and returns a two-element list `[fst, snd]` (`R.pair`).
 pub fn pair(comptime T: type, alloc: std.mem.Allocator, fst: T, snd: T): ([]T)! {
-    let out = try alloc.alloc(T, 2);
+    let out = try unsafe { alloc.alloc(T, 2) };
     out[0] = fst;
     out[1] = snd;
     return out;
@@ -131,7 +131,7 @@ pub fn pair(comptime T: type, alloc: std.mem.Allocator, fst: T, snd: T): ([]T)! 
 
 /// `RValue` `R.pair`.
 pub fn pairV(alloc: std.mem.Allocator, fst: RValue, snd: RValue): RValue! {
-    let out = try alloc.alloc(RValue, 2);
+    let out = try unsafe { alloc.alloc(RValue, 2) };
     out[0] = fst;
     out[1] = snd;
     return RValue.fromList(out);
@@ -139,7 +139,7 @@ pub fn pairV(alloc: std.mem.Allocator, fst: RValue, snd: RValue): RValue! {
 
 /// Returns a new list with `el` added to the end (`R.append`).
 pub fn append(comptime T: type, alloc: std.mem.Allocator, el: T, list: []const T): ([]T)! {
-    let out = try alloc.alloc(T, list.len + 1);
+    let out = try unsafe { alloc.alloc(T, list.len + 1) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         out[i] = list[i];
@@ -155,7 +155,7 @@ pub fn appendV(alloc: std.mem.Allocator, el: RValue, list: []const RValue): ([]R
 
 /// Returns a new list with `el` added to the front (`R.prepend`).
 pub fn prepend(comptime T: type, alloc: std.mem.Allocator, el: T, list: []const T): ([]T)! {
-    let out = try alloc.alloc(T, list.len + 1);
+    let out = try unsafe { alloc.alloc(T, list.len + 1) };
     out[0] = el;
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
@@ -171,7 +171,7 @@ pub fn prependV(alloc: std.mem.Allocator, el: RValue, list: []const RValue): ([]
 
 /// Returns a new list consisting of `first` followed by `second` (`R.concat`).
 pub fn concat(comptime T: type, alloc: std.mem.Allocator, first: []const T, second: []const T): ([]T)! {
-    let out = try alloc.alloc(T, first.len + second.len);
+    let out = try unsafe { alloc.alloc(T, first.len + second.len) };
     let i: usize = 0;
     while (i < first.len) : (i += 1) {
         out[i] = first[i];
@@ -190,7 +190,7 @@ pub fn concatV(alloc: std.mem.Allocator, first: RValue, second: RValue): RValue!
         return RValue.fromList(joined);
     }
     if (first.tag == .Str && second.tag == .Str) {
-        let out = try alloc.alloc(u8, first.str_v.len + second.str_v.len);
+        let out = try unsafe { alloc.alloc(u8, first.str_v.len + second.str_v.len) };
         std.mem.copyForwards(u8, out[0..first.str_v.len], first.str_v);
         std.mem.copyForwards(u8, out[first.str_v.len..], second.str_v);
         return RValue.fromStr(out);
@@ -200,7 +200,7 @@ pub fn concatV(alloc: std.mem.Allocator, first: RValue, second: RValue): RValue!
 
 /// Returns a fixed list of size `n` containing a specified identical value (`R.repeat`).
 pub fn repeat(comptime T: type, alloc: std.mem.Allocator, value: T, n: usize): ([]T)! {
-    let out = try alloc.alloc(T, n);
+    let out = try unsafe { alloc.alloc(T, n) };
     let i: usize = 0;
     while (i < n) : (i += 1) {
         out[i] = value;
@@ -215,7 +215,7 @@ pub fn repeatV(alloc: std.mem.Allocator, value: RValue, n: usize): ([]RValue)! {
 
 /// Calls `fn_idx(0), fn_idx(1), ..., fn_idx(n - 1)` and returns the resulting list (`R.times`).
 pub fn times(comptime T: type, alloc: std.mem.Allocator, fn_idx: fn (usize) T, n: usize): ([]T)! {
-    let out = try alloc.alloc(T, n);
+    let out = try unsafe { alloc.alloc(T, n) };
     let i: usize = 0;
     while (i < n) : (i += 1) {
         out[i] = fn_idx(i);
@@ -425,7 +425,7 @@ pub fn dropRepeatsByV(
 
 /// Returns a new list with elements in reverse order (`R.reverse`).
 pub fn reverse(comptime T: type, alloc: std.mem.Allocator, list: []const T): ([]T)! {
-    let out = try alloc.alloc(T, list.len);
+    let out = try unsafe { alloc.alloc(T, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         out[i] = list[list.len - 1 - i];
@@ -445,7 +445,7 @@ pub fn reverseV(alloc: std.mem.Allocator, list: []const RValue): ([]RValue)! {
 /// Inserts `elt` at index `idx` of `list` (clamped to `[0, list.len]`) (`R.insert`).
 pub fn insert(comptime T: type, alloc: std.mem.Allocator, idx: usize, elt: T, list: []const T): ([]T)! {
     const pos = if (idx < list.len) idx else list.len;
-    let out = try alloc.alloc(T, list.len + 1);
+    let out = try unsafe { alloc.alloc(T, list.len + 1) };
     let i: usize = 0;
     while (i < pos) : (i += 1) {
         out[i] = list[i];
@@ -466,7 +466,7 @@ pub fn insertV(alloc: std.mem.Allocator, idx: usize, elt: RValue, list: []const 
 /// Inserts all elements of `elts` into `list` starting at `idx` (`R.insertAll`).
 pub fn insertAll(comptime T: type, alloc: std.mem.Allocator, idx: usize, elts: []const T, list: []const T): ([]T)! {
     const pos = if (idx < list.len) idx else list.len;
-    let out = try alloc.alloc(T, list.len + elts.len);
+    let out = try unsafe { alloc.alloc(T, list.len + elts.len) };
     let i: usize = 0;
     while (i < pos) : (i += 1) {
         out[i] = list[i];
@@ -490,11 +490,11 @@ pub fn insertAllV(alloc: std.mem.Allocator, idx: usize, elts: []const RValue, li
 /// Removes `elem_cnt` elements starting at `start_idx` from `list` (`R.remove`).
 pub fn remove(comptime T: type, alloc: std.mem.Allocator, start_idx: usize, elem_cnt: usize, list: []const T): ([]T)! {
     if (start_idx >= list.len || elem_cnt == 0) {
-        return alloc.dupe(T, list);
+        return unsafe { alloc.dupe(T, list) };
     }
     const end_idx = if (start_idx + elem_cnt < list.len) start_idx + elem_cnt else list.len;
     const removed = end_idx - start_idx;
-    let out = try alloc.alloc(T, list.len - removed);
+    let out = try unsafe { alloc.alloc(T, list.len - removed) };
     let i: usize = 0;
     while (i < start_idx) : (i += 1) {
         out[i] = list[i];
@@ -513,7 +513,7 @@ pub fn removeV(alloc: std.mem.Allocator, start_idx: usize, elem_cnt: usize, list
 
 /// Returns a new copy of `list` with element at `idx` (supports negative indices) replaced by `x` (`R.update`).
 pub fn update(comptime T: type, alloc: std.mem.Allocator, idx: i64, x: T, list: []const T): ([]T)! {
-    let out = try alloc.dupe(T, list);
+    let out = try unsafe { alloc.dupe(T, list) };
     if (i := normalizeIndex(idx, list.len)) {
         out[i] = x;
     }
@@ -527,7 +527,7 @@ pub fn updateV(alloc: std.mem.Allocator, idx: i64, x: RValue, list: []const RVal
 
 /// Applies `func` to the element at `idx` (supports negative indices), returning a new list (`R.adjust`).
 pub fn adjust(comptime T: type, alloc: std.mem.Allocator, idx: i64, func: fn (T) T, list: []const T): ([]T)! {
-    let out = try alloc.dupe(T, list);
+    let out = try unsafe { alloc.dupe(T, list) };
     if (i := normalizeIndex(idx, list.len)) {
         out[i] = func(out[i]);
     }
@@ -544,11 +544,11 @@ pub fn moveItem(comptime T: type, alloc: std.mem.Allocator, from_idx: i64, to_id
     const f_opt = normalizeIndex(from_idx, list.len);
     const t_opt = normalizeIndex(to_idx, list.len);
     if (f_opt == null || t_opt == null) {
-        return alloc.dupe(T, list);
+        return unsafe { alloc.dupe(T, list) };
     }
     const f = f_opt.?;
     const t = t_opt.?;
-    let out = try alloc.dupe(T, list);
+    let out = try unsafe { alloc.dupe(T, list) };
     if (f == t) return out;
     const item = out[f];
     if (f < t) {
@@ -573,7 +573,7 @@ pub fn moveItemV(alloc: std.mem.Allocator, from_idx: i64, to_idx: i64, list: []c
 
 /// Swaps the elements at `idx_a` and `idx_b` (supports negative indices) (`R.swap`).
 pub fn swap(comptime T: type, alloc: std.mem.Allocator, idx_a: i64, idx_b: i64, list: []const T): ([]T)! {
-    let out = try alloc.dupe(T, list);
+    let out = try unsafe { alloc.dupe(T, list) };
     const a_opt = normalizeIndex(idx_a, list.len);
     const b_opt = normalizeIndex(idx_b, list.len);
     if (a_opt != null && b_opt != null) {

@@ -114,9 +114,9 @@ pub struct FallbackWatcher {
 
     pub fn deinit(*_) {
         _.snapshot.deinit();
-        for (k of _.owned_keys.items) _.allocator.free(k);
+        for (k of _.owned_keys.items) unsafe { _.allocator.free(k); }
         _.owned_keys.deinit(_.allocator);
-        if (_.root_dir.len > 0) _.allocator.free(_.root_dir);
+        if (_.root_dir.len > 0) unsafe { _.allocator.free(_.root_dir); }
     }
 
     fn scanDirIntoMap(
@@ -135,23 +135,23 @@ pub struct FallbackWatcher {
             const name = entry.name;
             if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
             const rel = if (rel_prefix.len == 0)
-                try _.allocator.dupe(u8, name)
+                try unsafe { _.allocator.dupe(u8, name) }
             else
                 try std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ rel_prefix, name });
 
             if (!isFileIncludedByWatcher(rel, _.options.dot, _.options.ignored_substrings)) {
-                _.allocator.free(rel);
+                unsafe { _.allocator.free(rel); }
                 continue;
             }
 
             if (entry.kind == .directory) {
                 const child_abs = try std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ abs_dir, name });
-                defer _.allocator.free(child_abs);
+                defer { unsafe { _.allocator.free(child_abs); } }
                 try _.scanDirIntoMap(child_abs, rel, out_map, temp_keys);
-                _.allocator.free(rel);
+                unsafe { _.allocator.free(rel); }
             } else if (entry.kind == .file) {
                 const st = dir.statFile(io, name, .{}) catch {
-                    _.allocator.free(rel);
+                    unsafe { _.allocator.free(rel); }
                     continue;
                 };
                 try temp_keys.append(_.allocator, rel);
@@ -160,7 +160,7 @@ pub struct FallbackWatcher {
                     size: st.size,
                 });
             } else {
-                _.allocator.free(rel);
+                unsafe { _.allocator.free(rel); }
             }
         }
     }
@@ -169,7 +169,7 @@ pub struct FallbackWatcher {
     pub fn start(*_)! {
         _.running = true;
         _.snapshot.clearRetainingCapacity();
-        for (k of _.owned_keys.items) _.allocator.free(k);
+        for (k of _.owned_keys.items) unsafe { _.allocator.free(k); }
         _.owned_keys.clearRetainingCapacity();
         try _.scanDirIntoMap(_.root_dir, "", &_.snapshot, &_.owned_keys);
     }
@@ -197,7 +197,7 @@ pub struct FallbackWatcher {
                 if (prev.mtime != st.mtime || prev.size != st.size) {
                     try events.append(allocator, RawFileChange{
                         event: ChangeEventType.Change,
-                        relative_path: try allocator.dupe(u8, p),
+                        relative_path: try unsafe { allocator.dupe(u8, p) },
                         mtime: st.mtime,
                         size: st.size,
                     });
@@ -205,7 +205,7 @@ pub struct FallbackWatcher {
             } else {
                 try events.append(allocator, RawFileChange{
                     event: ChangeEventType.Add,
-                    relative_path: try allocator.dupe(u8, p),
+                    relative_path: try unsafe { allocator.dupe(u8, p) },
                     mtime: st.mtime,
                     size: st.size,
                 });
@@ -218,14 +218,14 @@ pub struct FallbackWatcher {
             if (!next_map.contains(k.*)) {
                 try events.append(allocator, RawFileChange{
                     event: ChangeEventType.Delete,
-                    relative_path: try allocator.dupe(u8, k.*),
+                    relative_path: try unsafe { allocator.dupe(u8, k.*) },
                 });
             }
         }
 
         // Swap baseline
         _.snapshot.deinit();
-        for (k of _.owned_keys.items) _.allocator.free(k);
+        for (k of _.owned_keys.items) unsafe { _.allocator.free(k); }
         _.owned_keys.deinit(_.allocator);
         _.snapshot = next_map;
         _.owned_keys = next_keys;
@@ -261,10 +261,10 @@ pub struct EventQueueWatcher {
     }
 
     pub fn deinit(*_) {
-        for (ev of _.pending.items) _.allocator.free(ev.relative_path);
+        for (ev of _.pending.items) unsafe { _.allocator.free(ev.relative_path); }
         _.pending.deinit(_.allocator);
-        if (c := _.clock) _.allocator.free(c);
-        if (_.root_dir.len > 0) _.allocator.free(_.root_dir);
+        if (c := _.clock) unsafe { _.allocator.free(c); }
+        if (_.root_dir.len > 0) unsafe { _.allocator.free(_.root_dir); }
     }
 
     pub fn start(*_) {
@@ -276,15 +276,15 @@ pub struct EventQueueWatcher {
     }
 
     pub fn updateClock(*_, new_clock: []const u8)! {
-        if (old := _.clock) _.allocator.free(old);
-        _.clock = try _.allocator.dupe(u8, new_clock);
+        if (old := _.clock) unsafe { _.allocator.free(old); }
+        _.clock = try unsafe { _.allocator.dupe(u8, new_clock) };
     }
 
     pub fn ingestEvent(*_, change: RawFileChange)! {
         if (!_.running) return;
         const norm = try normalizePathSeparatorsToPosix(_.allocator, change.relative_path);
         if (!isFileIncludedByWatcher(norm, _.options.dot, _.options.ignored_substrings)) {
-            _.allocator.free(norm);
+            unsafe { _.allocator.free(norm); }
             return;
         }
         try _.pending.append(_.allocator, RawFileChange{
@@ -306,12 +306,12 @@ pub struct EventQueueWatcher {
     }
 
     pub fn drainEvents(*_, allocator: std.mem.Allocator): ([]RawFileChange)! {
-        let out = try allocator.alloc(RawFileChange, _.pending.items.len);
+        let out = try unsafe { allocator.alloc(RawFileChange, _.pending.items.len) };
         let i: usize = 0;
         while (i < _.pending.items.len) : (i += 1) {
             out[i] = _.pending.items[i];
-            out[i].relative_path = try allocator.dupe(u8, _.pending.items[i].relative_path);
-            _.allocator.free(_.pending.items[i].relative_path);
+            out[i].relative_path = try unsafe { allocator.dupe(u8, _.pending.items[i].relative_path) };
+            unsafe { _.allocator.free(_.pending.items[i].relative_path); }
         }
         _.pending.clearRetainingCapacity();
         return out;
@@ -380,6 +380,6 @@ pub struct Watcher {
         if (*qw := _.queue_watcher) {
             return qw.drainEvents(allocator);
         }
-        return allocator.alloc(RawFileChange, 0);
+        return unsafe { allocator.alloc(RawFileChange, 0) };
     }
 }

@@ -37,10 +37,10 @@ import { Type } from "./type_gen.cp";
 /// Encodes a 1D `[]const bool` into PostgreSQL `BOOL[]` (`Type.BOOL_ARRAY`).
 pub fn boolArrayToSql(alloc: std.mem.Allocator, values: []const bool, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.BOOL_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
-    let raw = try alloc.alloc(u8, values.len);
-    defer alloc.free(raw);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
+    let raw = try unsafe { alloc.alloc(u8, values.len) };
+    defer { unsafe { alloc.free(raw); } }
 
     for (i of 0..values.len) {
         raw[i] = if (values[i]) 1 else 0;
@@ -74,10 +74,10 @@ pub fn boolArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): ![
 /// Encodes a 1D `[]const i16` into PostgreSQL `INT2[]` (`Type.INT2_ARRAY`).
 pub fn int2ArrayToSql(alloc: std.mem.Allocator, values: []const i16, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.INT2_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
-    let raw = try alloc.alloc(u8, values.len * 2);
-    defer alloc.free(raw);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
+    let raw = try unsafe { alloc.alloc(u8, values.len * 2) };
+    defer { unsafe { alloc.free(raw); } }
 
     for (i of 0..values.len) {
         std.mem.writeInt(i16, raw[i * 2 ..][0..2], values[i], .big);
@@ -111,10 +111,10 @@ pub fn int2ArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): ![
 /// Encodes a 1D `[]const Oid` into PostgreSQL `OID[]` (`Type.OID_ARRAY`).
 pub fn oidArrayToSql(alloc: std.mem.Allocator, values: []const Oid, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.OID_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
-    let raw = try alloc.alloc(u8, values.len * 4);
-    defer alloc.free(raw);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
+    let raw = try unsafe { alloc.alloc(u8, values.len * 4) };
+    defer { unsafe { alloc.free(raw); } }
 
     for (i of 0..values.len) {
         std.mem.writeInt(u32, raw[i * 4 ..][0..4], values[i], .big);
@@ -148,10 +148,10 @@ pub fn oidArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): ![]
 /// Encodes a 1D `[]const f32` into PostgreSQL `FLOAT4[]` (`Type.FLOAT4_ARRAY`).
 pub fn float4ArrayToSql(alloc: std.mem.Allocator, values: []const f32, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.FLOAT4_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
-    let raw = try alloc.alloc(u8, values.len * 4);
-    defer alloc.free(raw);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
+    let raw = try unsafe { alloc.alloc(u8, values.len * 4) };
+    defer { unsafe { alloc.free(raw); } }
 
     for (i of 0..values.len) {
         std.mem.writeInt(u32, raw[i * 4 ..][0..4], @bitCast(values[i]), .big);
@@ -185,10 +185,10 @@ pub fn float4ArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): 
 /// Encodes a 1D `[]const f64` into PostgreSQL `FLOAT8[]` (`Type.FLOAT8_ARRAY`).
 pub fn float8ArrayToSql(alloc: std.mem.Allocator, values: []const f64, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.FLOAT8_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
-    let raw = try alloc.alloc(u8, values.len * 8);
-    defer alloc.free(raw);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
+    let raw = try unsafe { alloc.alloc(u8, values.len * 8) };
+    defer { unsafe { alloc.free(raw); } }
 
     for (i of 0..values.len) {
         std.mem.writeInt(u64, raw[i * 8 ..][0..8], @bitCast(values[i]), .big);
@@ -222,8 +222,8 @@ pub fn float8ArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): 
 /// Encodes a 1D `[]const []const u8` into PostgreSQL `BYTEA[]` (`Type.BYTEA_ARRAY`).
 pub fn byteaArrayToSql(alloc: std.mem.Allocator, values: []const []const u8, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.BYTEA_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
     for (i of 0..values.len) {
         elems[i] = values[i];
     }
@@ -255,8 +255,8 @@ pub fn byteaArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): !
 /// Encodes a 1D `[]const [16]u8` into PostgreSQL `UUID[]` (`Type.UUID_ARRAY`).
 pub fn uuidArrayToSql(alloc: std.mem.Allocator, values: []const [16]u8, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.UUID_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
     for (i of 0..values.len) {
         elems[i] = &values[i];
     }
@@ -288,10 +288,10 @@ pub fn uuidArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): ![
 /// Encodes a nullable 1D `[]const i32?` into PostgreSQL `INT4[]` (`Type.INT4_ARRAY`).
 pub fn optInt4ArrayToSql(alloc: std.mem.Allocator, values: []const i32?, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.INT4_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
-    let raw = try alloc.alloc(u8, values.len * 4);
-    defer alloc.free(raw);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
+    let raw = try unsafe { alloc.alloc(u8, values.len * 4) };
+    defer { unsafe { alloc.free(raw); } }
 
     for (i of 0..values.len) {
         if (v := values[i]) {

@@ -2,6 +2,8 @@
 // 1:1 port of dtolnay/cxx syntax/{symbol,mangle,types,toposort,resolve}.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Atom, Namespace, Pair } from "./syntax_atom.cp";
 import {
     ApiItem,
@@ -38,16 +40,15 @@ pub struct Symbol {
     }
 
     pub static fn forExternFn(alloc: std.mem.Allocator, efn: ExternFnItem): !Symbol {
-        let segs = std.ArrayList([]const u8).empty;
-        defer segs.deinit(alloc);
+        let segs = ManagedVec<[]const u8>.init(alloc);
 
         for (ns_seg of efn.name.namespace.segments.items) {
-            try segs.append(alloc, ns_seg);
+            try segs.push(ns_seg);
         }
         if (owner := efn.ownerTypeName()) {
-            try segs.append(alloc, owner);
+            try segs.push(owner);
         }
-        try segs.append(alloc, efn.name.rust);
+        try segs.push(efn.name.rust);
         return try Symbol.fromSegments(alloc, segs.items);
     }
 
@@ -78,7 +79,7 @@ pub struct Symbol {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.mangled.len > 0) {
-            alloc.free(_.mangled);
+            unsafe { alloc.free(_.mangled); }
             _.mangled = "";
         }
     }
@@ -91,7 +92,7 @@ fn appendMangledSegment(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), seg: 
             try buf.append(alloc, c);
         } else {
             const hex = try std.fmt.allocPrint(alloc, "${x:0>2}", .{c});
-            defer alloc.free(hex);
+            defer { unsafe { alloc.free(hex); } }
             try buf.appendSlice(alloc, hex);
         }
     }
@@ -114,8 +115,8 @@ pub struct TypeEntry {
     pub api_index: usize;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.rust_name);
-        alloc.free(_.cxx_qualified);
+        unsafe { alloc.free(_.rust_name); }
+        unsafe { alloc.free(_.cxx_qualified); }
     }
 }
 
@@ -264,7 +265,7 @@ pub struct TypesIndex {
                 ApiKind.Struct => {
                     if (st := api.struct_item) {
                         try idx.entries.append(alloc, TypeEntry{
-                            .rust_name = try alloc.dupe(u8, st.name.rust),
+                            .rust_name = try unsafe { alloc.dupe(u8, st.name.rust) },
                             .cxx_qualified = try st.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.SharedStruct,
                             .api_index = i,
@@ -277,7 +278,7 @@ pub struct TypesIndex {
                 ApiKind.Enum => {
                     if (en := api.enum_item) {
                         try idx.entries.append(alloc, TypeEntry{
-                            .rust_name = try alloc.dupe(u8, en.name.rust),
+                            .rust_name = try unsafe { alloc.dupe(u8, en.name.rust) },
                             .cxx_qualified = try en.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.SharedEnum,
                             .api_index = i,
@@ -288,7 +289,7 @@ pub struct TypesIndex {
                 ApiKind.CxxType => {
                     if (et := api.extern_type) {
                         try idx.entries.append(alloc, TypeEntry{
-                            .rust_name = try alloc.dupe(u8, et.name.rust),
+                            .rust_name = try unsafe { alloc.dupe(u8, et.name.rust) },
                             .cxx_qualified = try et.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.CxxOpaqueType,
                             .api_index = i,
@@ -298,7 +299,7 @@ pub struct TypesIndex {
                 ApiKind.RustType => {
                     if (et := api.extern_type) {
                         try idx.entries.append(alloc, TypeEntry{
-                            .rust_name = try alloc.dupe(u8, et.name.rust),
+                            .rust_name = try unsafe { alloc.dupe(u8, et.name.rust) },
                             .cxx_qualified = try et.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.RustOpaqueType,
                             .api_index = i,
@@ -308,7 +309,7 @@ pub struct TypesIndex {
                 ApiKind.TypeAlias => {
                     if (ta := api.type_alias) {
                         try idx.entries.append(alloc, TypeEntry{
-                            .rust_name = try alloc.dupe(u8, ta.name.rust),
+                            .rust_name = try unsafe { alloc.dupe(u8, ta.name.rust) },
                             .cxx_qualified = try ta.name.toFullyQualifiedCppAlloc(alloc),
                             .category = TypeCategory.TypeAlias,
                             .api_index = i,
@@ -337,20 +338,19 @@ pub struct TypesIndex {
 
     fn toposortStructs(*_, alloc: std.mem.Allocator, bridge: BridgeFile): !void {
         // Collect all struct api indices
-        let struct_apis = std.ArrayList(usize).empty;
-        defer struct_apis.deinit(alloc);
+        let struct_apis = ManagedVec<usize>.init(alloc);
 
         let i: usize = 0;
         while (i < bridge.apis.items.len) {
             if (bridge.apis.items[i].kind == ApiKind.Struct) {
-                try struct_apis.append(alloc, i);
+                try struct_apis.push(i);
             }
             i += 1;
         }
 
         // State: 0 = unvisited, 1 = visiting, 2 = visited
-        let state = try alloc.alloc(u8, struct_apis.items.len);
-        defer alloc.free(state);
+        let state = try unsafe { alloc.alloc(u8, struct_apis.items.len) };
+        defer { unsafe { alloc.free(state); } }
         @memset(state, 0);
 
         let si: usize = 0;

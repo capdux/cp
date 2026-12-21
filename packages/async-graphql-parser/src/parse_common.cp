@@ -129,7 +129,7 @@ pub struct Parser {
             },
             TokenKind.String, TokenKind.BlockString => {
                 const s = try _.parseStringToken();
-                defer _.alloc.free(s);
+                defer { unsafe { _.alloc.free(s); } }
                 return try ConstValue.fromStr(_.alloc, s);
             },
             TokenKind.Name => {
@@ -187,7 +187,7 @@ pub struct Parser {
             },
             TokenKind.String, TokenKind.BlockString => {
                 const s = try _.parseStringToken();
-                defer _.alloc.free(s);
+                defer { unsafe { _.alloc.free(s); } }
                 return try Value.fromStr(_.alloc, s);
             },
             TokenKind.Name => {

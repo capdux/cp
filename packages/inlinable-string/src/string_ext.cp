@@ -2,6 +2,8 @@
 // Ported 1:1 from Rust `inlinable_string` 0.1.15 (`src/string_ext.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     decodeCodepointAt,
     hashStrBytes,
@@ -22,41 +24,39 @@ pub error StringExtError {
 /// Decodes `raw` bytes into a valid UTF-8 owned slice, replacing invalid byte sequences
 /// with the Unicode replacement character U+FFFD (`\xEF\xBF\xBD`).
 pub fn decodeUtf8Lossy(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, raw.len);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(raw.len);
 
     let i: usize = 0;
     while (i < raw.len) {
         const b = raw[i];
         if (b < 0x80) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
             i += 1;
             continue;
         }
         const seq_len = std.unicode.utf8ByteSequenceLength(b) catch {
-            try out.appendSlice(alloc, "\xEF\xBF\xBD");
+            try out.appendSlice("\xEF\xBF\xBD");
             i += 1;
             continue;
         };
         if (i + seq_len <= raw.len) {
             if (std.unicode.utf8Decode(raw[i .. i + seq_len]) catch null != null) {
-                try out.appendSlice(alloc, raw[i .. i + seq_len]);
+                try out.appendSlice(raw[i .. i + seq_len]);
                 i += seq_len;
                 continue;
             }
         }
-        try out.appendSlice(alloc, "\xEF\xBF\xBD");
+        try out.appendSlice("\xEF\xBF\xBD");
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Decodes a UTF-16 code unit slice into a valid UTF-8 owned slice.
 /// Returns `StringExtError.InvalidUtf16` if any unpaired surrogate is encountered.
 pub fn decodeUtf16Strict(alloc: std.mem.Allocator, units: []const u16): StringExtError![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < units.len) {
@@ -85,12 +85,12 @@ pub fn decodeUtf16Strict(alloc: std.mem.Allocator, units: []const u16): StringEx
         const enc_len = std.unicode.utf8Encode(cp, &enc) catch {
             return StringExtError.InvalidUtf16;
         };
-        out.appendSlice(alloc, enc[0..enc_len]) catch {
+        out.appendSlice(enc[0..enc_len]) catch {
             return StringExtError.OutOfMemory;
         };
     }
 
-    return out.toOwnedSlice(alloc) catch {
+    return out.toOwnedSlice() catch {
         return StringExtError.OutOfMemory;
     };
 }
@@ -98,8 +98,7 @@ pub fn decodeUtf16Strict(alloc: std.mem.Allocator, units: []const u16): StringEx
 /// Decodes a UTF-16 code unit slice into a valid UTF-8 owned slice, replacing
 /// unpaired surrogates with U+FFFD.
 pub fn decodeUtf16Lossy(alloc: std.mem.Allocator, units: []const u16): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < units.len) {
@@ -125,9 +124,9 @@ pub fn decodeUtf16Lossy(alloc: std.mem.Allocator, units: []const u16): ![]u8 {
 
         let enc: [4]u8 = undefined;
         const enc_len = std.unicode.utf8Encode(cp, &enc) catch 0;
-        try out.appendSlice(alloc, enc[0..enc_len]);
+        try out.appendSlice(enc[0..enc_len]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Heap-backed growable UTF-8 string implementing the full `StringExt` API.

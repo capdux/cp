@@ -1,6 +1,8 @@
 // Source: npm/msgpackr-extract@3.0.7 (https://github.com/kriszyp/msgpackr-extract, MIT) | Upstream LOC: 331 -> CP LOC: 280 (84.6%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error returned while extracting packed MessagePack string blocks.
 pub const ExtractError = error{
     UnexpectedEof,
@@ -18,9 +20,9 @@ pub struct ExtractedStrings {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (s of _.strings) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
         }
-        allocator.free(_.strings);
+        unsafe { allocator.free(_.strings); }
     }
 
     pub fn len(): usize {
@@ -159,7 +161,7 @@ pub fn extractStrings(allocator: std.mem.Allocator, position: usize, size: usize
     let ext = Extractor.init(source, position, size);
     let list: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (s of list.items) allocator.free(s);
+        for (s of list.items) unsafe { allocator.free(s); }
         list.deinit(allocator);
     }
 
@@ -175,7 +177,7 @@ pub fn extractStrings(allocator: std.mem.Allocator, position: usize, size: usize
             } else {
                 utf8_count += 1;
             }
-            let copy = try allocator.dupe(u8, s);
+            let copy = try unsafe { allocator.dupe(u8, s) };
             try list.append(allocator, copy);
         } else {
             break;
@@ -192,29 +194,28 @@ pub fn extractStrings(allocator: std.mem.Allocator, position: usize, size: usize
 
 /// Encode a list of strings into a contiguous MessagePack string block (for round-trip & packing).
 pub fn packStrings(allocator: std.mem.Allocator, strings: []const []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     for (s of strings) {
         if (s.len <= 31) {
-            try out.append(allocator, @intCast(0xA0 | s.len));
+            try out.appendByte(@intCast(0xA0 | s.len));
         } else if (s.len <= 255) {
-            try out.append(allocator, 0xD9);
-            try out.append(allocator, @intCast(s.len));
+            try out.appendByte(0xD9);
+            try out.appendByte(@intCast(s.len));
         } else if (s.len <= 65535) {
-            try out.append(allocator, 0xDA);
+            try out.appendByte(0xDA);
             let b: [2]u8 = std.mem.zeroes([2]u8);
             std.mem.writeInt(u16, &b, @intCast(s.len), .big);
-            try out.appendSlice(allocator, &b);
+            try out.appendSlice(&b);
         } else {
-            try out.append(allocator, 0xDB);
+            try out.appendByte(0xDB);
             let b: [4]u8 = std.mem.zeroes([4]u8);
             std.mem.writeInt(u32, &b, @intCast(s.len), .big);
-            try out.appendSlice(allocator, &b);
+            try out.appendSlice(&b);
         }
-        try out.appendSlice(allocator, s);
+        try out.appendSlice(s);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Check if the native accelerator is available (always true in native CP!).

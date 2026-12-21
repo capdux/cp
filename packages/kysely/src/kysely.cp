@@ -25,6 +25,8 @@ import { KyselyPlugin, PluginPipeline } from "./plugins.cp";
 import { Migrator, MigratorProps } from "./migration.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Errors & Transaction Settings
 // ============================================================================
@@ -76,21 +78,21 @@ pub struct TransactionSettings {
     }
 
     fn beginSql(allocator: std.mem.Allocator, dialect: Dialect): string! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(allocator);
         if (dialect.kind == .Mssql) {
-            try out.appendSlice(allocator, "begin transaction");
-            return try out.toOwnedSlice(allocator);
+            try out.appendSlice("begin transaction");
+            return try out.toOwnedSlice();
         }
-        try out.appendSlice(allocator, "begin");
+        try out.appendSlice("begin");
         if (lvl := _.isolation_level) {
-            try out.appendSlice(allocator, " isolation level ");
-            try out.appendSlice(allocator, isolationLevelSql(lvl));
+            try out.appendSlice(" isolation level ");
+            try out.appendSlice(isolationLevelSql(lvl));
         }
         if (am := _.access_mode) {
-            try out.appendSlice(allocator, " ");
-            try out.appendSlice(allocator, accessModeSql(am));
+            try out.appendSlice(" ");
+            try out.appendSlice(accessModeSql(am));
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -146,7 +148,7 @@ pub struct MemoryConnection {
     fn executeQuery(*_, compiled: CompiledQuery): QueryResult! {
         if (_.destroyed) return err.ConnectionDestroyed;
         try _.history.append(_.allocator, RecordedQuery{
-            sql: try _.allocator.dupe(u8, compiled.sql),
+            sql: try unsafe { _.allocator.dupe(u8, compiled.sql) },
             parameters: compiled.parameters,
             query_id: compiled.query_id.query_id,
         });

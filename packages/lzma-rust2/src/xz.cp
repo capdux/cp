@@ -10,6 +10,8 @@
 //   - src/xz/writer_mt.rs
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { readU32LE, readU64LE, writeU32LE, writeU64LE } from "cap:bin";
 import { LzmaErrorKind, LzmaErrorSet, LzmaError } from "./error.cp";
 import {
@@ -1092,7 +1094,7 @@ fn encodeBlockPayloadAlloc(
     let has_owned: bool = false;
     errdefer {
         if (has_owned) {
-            allocator.free(owned_buf);
+            unsafe { allocator.free(owned_buf); }
         }
     }
 
@@ -1113,7 +1115,7 @@ fn encodeBlockPayloadAlloc(
         }
 
         if (has_owned) {
-            allocator.free(owned_buf);
+            unsafe { allocator.free(owned_buf); }
         }
         owned_buf = next_buf;
         has_owned = true;
@@ -1140,7 +1142,7 @@ fn encodeBlockPayloadAlloc(
     const compressed = encodeLzma2Alloc(allocator, lzma2_input, lz2_opts) ?;
 
     if (has_owned) {
-        allocator.free(owned_buf);
+        unsafe { allocator.free(owned_buf); }
     }
     return compressed;
 }
@@ -1156,7 +1158,7 @@ fn decodeBlockPayloadAlloc(
 
     const dict_size = filters[filters.len - 1].property;
     let current = decodeLzma2WithDictAlloc(allocator, compressed, dict_size, null) ?;
-    errdefer allocator.free(current);
+    errdefer { unsafe { allocator.free(current); } }
 
     if (filters.len <= 1) {
         return current;
@@ -1178,7 +1180,7 @@ fn decodeBlockPayloadAlloc(
             return LzmaErrorSet.UnsupportedFilter;
         }
 
-        allocator.free(current);
+        unsafe { allocator.free(current); }
         current = next_buf;
     }
 
@@ -1497,8 +1499,7 @@ pub struct XzStreamScanner {
         }
 
         // First collect streams in reverse order (from end of buffer to start).
-        let rev_streams = std.ArrayList(XzStreamInfo).empty;
-        defer rev_streams.deinit(_.allocator);
+        let rev_streams = ManagedVec<XzStreamInfo>.init(_.allocator);
 
         let stream_end: usize = data.len;
 
@@ -1551,7 +1552,7 @@ pub struct XzStreamScanner {
                 block_count: idx.recordCount(),
                 uncompressed_size: stream_uncomp,
             };
-            rev_streams.append(_.allocator, sinfo) catch return LzmaErrorSet.OutOfMemory;
+            rev_streams.push(sinfo) catch return LzmaErrorSet.OutOfMemory;
 
             if (stream_start == 0) {
                 break;
@@ -1710,7 +1711,7 @@ fn decodeLocatedXzBlockAlloc(
         block_slice[payload_start..payload_end],
         hdr.activeFilters(),
     ) ?;
-    errdefer allocator.free(plain);
+    errdefer { unsafe { allocator.free(plain); } }
 
     if ((plain.len as u64) != loc.uncompressed_size) {
         return LzmaErrorSet.InvalidData;
@@ -1736,7 +1737,7 @@ fn encodeSingleXzBlockInto(
     const hdr_bytes_written = hdr.encodeInto(allocator, out) ?;
 
     const payload = encodeBlockPayloadAlloc(allocator, plain, filters, lzma_options) ?;
-    defer allocator.free(payload);
+    defer { unsafe { allocator.free(payload); } }
 
     out.appendSlice(allocator, payload) catch return LzmaErrorSet.OutOfMemory;
 
@@ -1799,7 +1800,7 @@ pub struct XzReader {
         const loc_opt = _.scanner.blockAt(_.next_block_idx);
         if (loc := loc_opt) {
             const plain = decodeLocatedXzBlockAlloc(_.allocator, _.source, loc, _.mem_limit_kb) ?;
-            defer _.allocator.free(plain);
+            defer { unsafe { _.allocator.free(plain); } }
             _.current_block_buf.clearRetainingCapacity();
             _.current_block_buf.appendSlice(_.allocator, plain) catch return LzmaErrorSet.OutOfMemory;
             _.current_block_pos = 0;
@@ -1829,15 +1830,14 @@ pub struct XzReader {
     }
 
     pub fn readAllAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let chunk: [8192]u8 = [0; 8192];
         while (true) {
             const n = _.read(chunk[0..]) ?;
             if (n == 0) break;
-            out.appendSlice(allocator, chunk[0..n]) catch return LzmaErrorSet.OutOfMemory;
+            out.appendSlice(chunk[0..n]) catch return LzmaErrorSet.OutOfMemory;
         }
-        return out.toOwnedSlice(allocator) catch return LzmaErrorSet.OutOfMemory;
+        return out.toOwnedSlice() catch return LzmaErrorSet.OutOfMemory;
     }
 
     pub fn streamCount(): usize { return _.scanner.streamCount(); }
@@ -1907,7 +1907,7 @@ pub struct XzReaderMt {
         const loc_opt = _.scanner.blockAt(_.next_block_idx);
         if (loc := loc_opt) {
             const plain = decodeLocatedXzBlockAlloc(_.allocator, _.source, loc, _.mem_limit_kb) ?;
-            defer _.allocator.free(plain);
+            defer { unsafe { _.allocator.free(plain); } }
             _.current_chunk.clearRetainingCapacity();
             _.current_chunk.appendSlice(_.allocator, plain) catch return LzmaErrorSet.OutOfMemory;
             _.current_chunk_pos = 0;
@@ -1936,15 +1936,14 @@ pub struct XzReaderMt {
     }
 
     pub fn readAllAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let chunk: [8192]u8 = [0; 8192];
         while (true) {
             const n = _.read(chunk[0..]) ?;
             if (n == 0) break;
-            out.appendSlice(allocator, chunk[0..n]) catch return LzmaErrorSet.OutOfMemory;
+            out.appendSlice(chunk[0..n]) catch return LzmaErrorSet.OutOfMemory;
         }
-        return out.toOwnedSlice(allocator) catch return LzmaErrorSet.OutOfMemory;
+        return out.toOwnedSlice() catch return LzmaErrorSet.OutOfMemory;
     }
 
     pub fn stats(): XzReaderMtStats {
@@ -2258,7 +2257,7 @@ pub fn verifyXzIntegrity(
     input: []const u8,
 ): !bool {
     const plain = decodeXzAlloc(allocator, input) catch return false;
-    allocator.free(plain);
+    unsafe { allocator.free(plain); }
     return true;
 }
 

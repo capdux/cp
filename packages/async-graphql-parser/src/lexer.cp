@@ -1,6 +1,8 @@
 // GraphQL specification lexer and block-string dedent processor.
 // Mirrors crates.io/async-graphql-parser grammar & parse/utils.rs.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { encodeCodepoint } from "cap:utf8";
 import { Pos } from "./pos.cp";
 
@@ -35,23 +37,22 @@ pub struct Token {
 
 /// Strip common indentation and leading/trailing blank lines per GraphQL spec BlockStringValue().
 pub fn blockStringValue(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let lines: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer lines.deinit(alloc);
+    let lines = ManagedVec<[]const u8>.init(alloc);
 
     let start: usize = 0;
     let i: usize = 0;
     while (i < raw.len) {
         if (raw[i] == '\r') {
-            try lines.append(alloc, raw[start..i]);
+            try lines.push(raw[start..i]);
             if (i + 1 < raw.len && raw[i + 1] == '\n') i += 1;
             start = i + 1;
         } else if (raw[i] == '\n') {
-            try lines.append(alloc, raw[start..i]);
+            try lines.push(raw[start..i]);
             start = i + 1;
         }
         i += 1;
     }
-    try lines.append(alloc, raw[start..raw.len]);
+    try lines.push(raw[start..raw.len]);
 
     let common_indent: usize? = null;
     let li: usize = 1;
@@ -90,15 +91,14 @@ pub fn blockStringValue(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
         last_non_blank -= 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let k: usize = first_non_blank;
     while (k < last_non_blank) {
-        if (k > first_non_blank) try out.append(alloc, '\n');
-        try out.appendSlice(alloc, lines.items[k]);
+        if (k > first_non_blank) try out.appendByte('\n');
+        try out.appendSlice(lines.items[k]);
         k += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn leadingWhitespace(s: []const u8): usize {
@@ -113,8 +113,7 @@ fn isBlankLine(s: []const u8): bool {
 
 /// Unescape a single-line GraphQL string literal (without outer quotes).
 pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < raw.len) {
         const c = raw[i];
@@ -124,14 +123,14 @@ pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
             const esc = raw[i];
             i += 1;
             switch (esc) {
-                '"' => try out.append(alloc, '"'),
-                '\\' => try out.append(alloc, '\\'),
-                '/' => try out.append(alloc, '/'),
-                'b' => try out.append(alloc, 0x08),
-                'f' => try out.append(alloc, 0x0c),
-                'n' => try out.append(alloc, '\n'),
-                'r' => try out.append(alloc, '\r'),
-                't' => try out.append(alloc, '\t'),
+                '"' => try out.appendByte('"'),
+                '\\' => try out.appendByte('\\'),
+                '/' => try out.appendByte('/'),
+                'b' => try out.appendByte(0x08),
+                'f' => try out.appendByte(0x0c),
+                'n' => try out.appendByte('\n'),
+                'r' => try out.appendByte('\r'),
+                't' => try out.appendByte('\t'),
                 'u' => {
                     if (i < raw.len && raw[i] == '{') {
                         i += 1;
@@ -147,7 +146,7 @@ pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
                         i += 1;
                         let ubuf: [4]u8 = undefined;
                         const n = encodeCodepoint(cp, &ubuf);
-                        try out.appendSlice(alloc, ubuf[0..n]);
+                        try out.appendSlice(ubuf[0..n]);
                     } else {
                         if (i + 4 > raw.len) return error.InvalidString;
                         let cp: u32 = 0;
@@ -160,13 +159,13 @@ pub fn unescapeString(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
                         i += 4;
                         let ubuf: [4]u8 = undefined;
                         const n = encodeCodepoint(cp, &ubuf);
-                        try out.appendSlice(alloc, ubuf[0..n]);
+                        try out.appendSlice(ubuf[0..n]);
                     }
                 },
                 else => return error.InvalidString,
             }
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         }
     }
     return try out.toOwnedSlice(alloc);

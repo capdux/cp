@@ -68,7 +68,7 @@ pub struct StepMap {
     pub static fn init(allocator: std.mem.Allocator, ranges: []const usize, inverted: bool): !StepMap {
         if (ranges.len == 0) return StepMap.empty();
         return StepMap{
-            ranges: try allocator.dupe(usize, ranges),
+            ranges: try unsafe { allocator.dupe(usize, ranges) },
             inverted: inverted,
         };
     }
@@ -86,19 +86,19 @@ pub struct StepMap {
     pub fn clone(allocator: std.mem.Allocator): !StepMap {
         if (_.ranges.len == 0) return StepMap{ ranges: [], inverted: _.inverted };
         return StepMap{
-            ranges: try allocator.dupe(usize, _.ranges),
+            ranges: try unsafe { allocator.dupe(usize, _.ranges) },
             inverted: _.inverted,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.ranges.len > 0) allocator.free(_.ranges);
+        if (_.ranges.len > 0) unsafe { allocator.free(_.ranges); }
         _.ranges = [];
     }
 
     pub fn invert(allocator: std.mem.Allocator): !StepMap {
         return StepMap{
-            ranges: if (_.ranges.len > 0) try allocator.dupe(usize, _.ranges) else [],
+            ranges: if (_.ranges.len > 0) try unsafe { allocator.dupe(usize, _.ranges) } else [],
             inverted: !_.inverted,
         };
     }

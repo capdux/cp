@@ -95,5 +95,5 @@ pub fn parseVboxShowVmInfo(text: []const u8): VboxInfoData {
 
 /// Returns VirtualBox VMs (empty when `VBoxManage` is not invoked externally).
 pub fn vboxInfo(allocator: std.mem.Allocator): ![]VboxInfoData {
-    return allocator.alloc(VboxInfoData, 0);
+    return unsafe { allocator.alloc(VboxInfoData, 0) };
 }

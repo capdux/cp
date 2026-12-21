@@ -2,6 +2,8 @@
 // Mirrors `crates.io/bollard@0.22.0/src/exec.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Method } from "cap:http";
 import { appendJsonEscaped, DockerCredentialsHeader } from "./auth.cp";
 import { escapeSegmentAlloc, QueryBuilder } from "./uri.cp";
@@ -42,7 +44,7 @@ pub struct CreateExecOptions {
         if (cs := _.console_size) {
             try appendSep(alloc, &out, &first);
             const s = try std.fmt.allocPrint(alloc, "\"ConsoleSize\":[{d},{d}]", .{ cs[0], cs[1] });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         }
         if (v := _.detach_keys) {
@@ -55,14 +57,14 @@ pub struct CreateExecOptions {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"Env\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.env);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (_.cmd.len > 0) {
             try appendSep(alloc, &out, &first);
             try out.appendSlice(alloc, "\"Cmd\":");
             const j = try serializeStringArrayJsonAlloc(alloc, _.cmd);
-            defer alloc.free(j);
+            defer { unsafe { alloc.free(j); } }
             try out.appendSlice(alloc, j);
         }
         if (v := _.privileged) try appendBool(alloc, &out, &first, "Privileged", v);
@@ -97,13 +99,12 @@ pub struct StartExecOptions {
     }
 
     pub fn toJsonAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"Detach\":");
-        try out.appendSlice(alloc, if (_.detach) "true" else "false");
-        try out.appendSlice(alloc, ",\"Tty\":");
-        try out.appendSlice(alloc, if (_.tty) "true" else "false");
-        try out.append(alloc, '}');
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"Detach\":");
+        try out.appendSlice(if (_.detach) "true" else "false");
+        try out.appendSlice(",\"Tty\":");
+        try out.appendSlice(if (_.tty) "true" else "false");
+        try out.appendByte('}');
         return out.toOwnedSlice(alloc);
     }
 }
@@ -136,11 +137,11 @@ pub fn buildCreateExecRequest(
     config: CreateExecOptions,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, container_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/containers/{s}/exec", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, path, null, body);
 }
 
@@ -153,11 +154,11 @@ pub fn buildStartExecRequest(
 ): !BuildRequestResult {
     const opts = options orelse StartExecOptions.defaultOptions();
     const escaped = try escapeSegmentAlloc(alloc, exec_id);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/exec/{s}/start", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const body = try opts.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
 
     let res = try docker.buildRequest(
         alloc,
@@ -182,9 +183,9 @@ pub fn buildInspectExecRequest(
     exec_id: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, exec_id);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/exec/{s}/json", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -196,11 +197,11 @@ pub fn buildResizeExecRequest(
     options: ResizeExecOptions,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, exec_id);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/exec/{s}/resize", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildPostJson(alloc, path, qs, null);
 }
 

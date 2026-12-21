@@ -61,16 +61,16 @@ pub const DomNode = struct {
     pub alive: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tagName);
-        alloc.free(_.textContent);
+        unsafe { alloc.free(_.tagName); }
+        unsafe { alloc.free(_.textContent); }
         _.children.deinit(alloc);
         for (a of _.attrs.items) {
-            alloc.free(a.name);
-            alloc.free(a.value);
+            unsafe { alloc.free(a.name); }
+            unsafe { alloc.free(a.value); }
         }
         _.attrs.deinit(alloc);
         for (c of _.classList.items) {
-            alloc.free(c);
+            unsafe { alloc.free(c); }
         }
         _.classList.deinit(alloc);
     }
@@ -161,8 +161,8 @@ pub const DomTree = struct {
         try _.nodes.append(_.alloc, DomNode{
             id: id,
             kind: .element,
-            tagName: try _.alloc.dupe(u8, tag),
-            textContent: try _.alloc.dupe(u8, ""),
+            tagName: try unsafe { _.alloc.dupe(u8, tag) },
+            textContent: try unsafe { _.alloc.dupe(u8, "") },
             parentId: DOM_NONE,
             children: std.ArrayListUnmanaged(u32).empty,
             attrs: std.ArrayListUnmanaged(DomAttr).empty,
@@ -184,8 +184,8 @@ pub const DomTree = struct {
         try _.nodes.append(_.alloc, DomNode{
             id: id,
             kind: .text,
-            tagName: try _.alloc.dupe(u8, "#text"),
-            textContent: try _.alloc.dupe(u8, text),
+            tagName: try unsafe { _.alloc.dupe(u8, "#text") },
+            textContent: try unsafe { _.alloc.dupe(u8, text) },
             parentId: DOM_NONE,
             children: std.ArrayListUnmanaged(u32).empty,
             attrs: std.ArrayListUnmanaged(DomAttr).empty,
@@ -214,8 +214,8 @@ pub const DomTree = struct {
 
     pub fn setText(*_, id: u32, text: []const u8): !void {
         if (id >= _.nodes.items.len) return;
-        const dup = try _.alloc.dupe(u8, text);
-        _.alloc.free(_.nodes.items[id].textContent);
+        const dup = try unsafe { _.alloc.dupe(u8, text) };
+        unsafe { _.alloc.free(_.nodes.items[id].textContent); }
         _.nodes.items[id].textContent = dup;
         _.nodes.items[id].rect.right = _.nodes.items[id].rect.left + @as(f64, @floatFromInt(text.len)) * _.charWidthPx;
     }
@@ -225,15 +225,15 @@ pub const DomTree = struct {
         let node = &_.nodes.items[id];
         for (*a of node.attrs.items) {
             if (std.mem.eql(u8, a.name, name)) {
-                const vDup = try _.alloc.dupe(u8, value);
-                _.alloc.free(a.value);
+                const vDup = try unsafe { _.alloc.dupe(u8, value) };
+                unsafe { _.alloc.free(a.value); }
                 a.value = vDup;
                 return;
             }
         }
         try node.attrs.append(_.alloc, DomAttr{
-            name: try _.alloc.dupe(u8, name),
-            value: try _.alloc.dupe(u8, value),
+            name: try unsafe { _.alloc.dupe(u8, name) },
+            value: try unsafe { _.alloc.dupe(u8, value) },
         });
     }
 
@@ -243,8 +243,8 @@ pub const DomTree = struct {
         let i: usize = 0;
         while (i < node.attrs.items.len) : (i += 1) {
             if (std.mem.eql(u8, node.attrs.items[i].name, name)) {
-                _.alloc.free(node.attrs.items[i].name);
-                _.alloc.free(node.attrs.items[i].value);
+                unsafe { _.alloc.free(node.attrs.items[i].name); }
+                unsafe { _.alloc.free(node.attrs.items[i].value); }
                 * = node.attrs.orderedRemove(i);
                 return true;
             }
@@ -255,7 +255,7 @@ pub const DomTree = struct {
     pub fn addClass(*_, id: u32, cls: []const u8): !void {
         if (id >= _.nodes.items.len) return;
         if (_.nodes.items[id].hasClass(cls)) return;
-        try _.nodes.items[id].classList.append(_.alloc, try _.alloc.dupe(u8, cls));
+        try _.nodes.items[id].classList.append(_.alloc, try unsafe { _.alloc.dupe(u8, cls) });
     }
 
     pub fn removeClass(*_, id: u32, cls: []const u8): bool {
@@ -264,7 +264,7 @@ pub const DomTree = struct {
         let i: usize = 0;
         while (i < node.classList.items.len) : (i += 1) {
             if (std.mem.eql(u8, node.classList.items[i], cls)) {
-                _.alloc.free(node.classList.items[i]);
+                unsafe { _.alloc.free(node.classList.items[i]); }
                 * = node.classList.orderedRemove(i);
                 return true;
             }

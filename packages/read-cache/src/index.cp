@@ -25,7 +25,7 @@ pub fn convert(alloc: std.mem.Allocator, content: []const u8, encoding: ([]const
         if (std.ascii.eqlIgnoreCase(enc, "hex")) return Hex.encodeAlloc(alloc, content) catch return ReadCacheError.OutOfMemory;
         if (std.ascii.eqlIgnoreCase(enc, "base64")) return Base64.encodeAlloc(alloc, content) catch return ReadCacheError.OutOfMemory;
     }
-    return alloc.dupe(u8, content) catch return ReadCacheError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, content) } catch return ReadCacheError.OutOfMemory;
 }
 
 pub struct ReadCache {
@@ -42,15 +42,15 @@ pub struct ReadCache {
     pub fn clear(*_) {
         let it = _.entries.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*.content);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.free(entry.value_ptr.*.content); }
         }
         _.entries.clearRetainingCapacity();
     }
     fn invalidate(*_, resolved: []const u8) {
         if (kv := _.entries.fetchRemove(resolved)) {
-            _.alloc.free(kv.key);
-            _.alloc.free(kv.value.content);
+            unsafe { _.alloc.free(kv.key); }
+            unsafe { _.alloc.free(kv.value.content); }
         }
     }
     pub fn read(*_, path: []const u8, encoding: ([]const u8)?): ![]u8 {
@@ -70,17 +70,17 @@ pub struct ReadCache {
             return ReadCacheError.ReadFailed;
         };
         if (old := _.entries.getPtr(resolved)) {
-            _.alloc.free(old.*.content);
+            unsafe { _.alloc.free(old.*.content); }
             old.*.mtime_ns = mtime_ns;
             old.*.content = data;
         } else {
-            const owned_key = _.alloc.dupe(u8, resolved) catch {
-                _.alloc.free(data);
+            const owned_key = unsafe { _.alloc.dupe(u8, resolved) } catch {
+                unsafe { _.alloc.free(data); }
                 return ReadCacheError.OutOfMemory;
             };
             _.entries.put(_.alloc, owned_key, CacheItem { mtime_ns: mtime_ns, content: data }) catch {
-                _.alloc.free(owned_key);
-                _.alloc.free(data);
+                unsafe { _.alloc.free(owned_key); }
+                unsafe { _.alloc.free(data); }
                 return ReadCacheError.OutOfMemory;
             };
         }

@@ -1,6 +1,8 @@
 // KaTeX TeX Recursive-Descent Parser
 // Ported from src/Parser.ts and src/parseTree.ts
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Mode, StyleStr, AtomGroup, Measurement, ErrorCode } from "./types.cp";
 import { Settings } from "./settings.cp";
 import { SourceLocation } from "./sourceLocation.cp";
@@ -299,14 +301,13 @@ pub struct Parser {
                 if (superscript != NO_NODE) {
                     return _.fail(.double_superscript, "Double superscript", lex);
                 }
-                let primeChildren = std.ArrayListUnmanaged(u32).empty;
-                defer primeChildren.deinit(_.allocator);
+                let primeChildren = ManagedVec<u32>.init(_.allocator);
                 while (true) {
                     const pTok = try _.fetch();
                     if (!pTok.eqlText("'")) break;
                     _.consume();
                     const pNode = try _.pool.makeTextOrd(.math, "\\prime", pTok.loc);
-                    try primeChildren.append(_.allocator, pNode);
+                    try primeChildren.push(pNode);
                 }
                 // Check if immediately followed by ^
                 const afterPrime = try _.fetch();
@@ -314,7 +315,7 @@ pub struct Parser {
                     _.consume();
                     const extraSup = try _.parseGroup("superscript", breakOnTokenText);
                     if (extraSup != NO_NODE) {
-                        try primeChildren.append(_.allocator, extraSup);
+                        try primeChildren.push(extraSup);
                     }
                 }
                 superscript = try _.pool.makeOrdgroup(.math, primeChildren.items, false);
@@ -362,7 +363,7 @@ pub struct Parser {
             _.consume();
             try _.gullet.beginGroup();
             const expr = try _.parseExpression(false, closeTok);
-            defer _.allocator.free(expr);
+            defer { unsafe { _.allocator.free(expr); } }
             try _.expect(closeTok, true);
             try _.gullet.endGroup();
             return try _.pool.makeOrdgroup(_.mode, expr, isBegingroup);
@@ -460,11 +461,11 @@ pub struct Parser {
                 }
             }
             if (allHex) {
-                let buf = try _.allocator.alloc(u8, trimmed.len + 1);
+                let buf = try unsafe { _.allocator.alloc(u8, trimmed.len + 1) };
                 buf[0] = '#';
                 @memcpy(buf[1..], trimmed);
                 const duped = try _.pool.dupeString(buf);
-                _.allocator.free(buf);
+                unsafe { _.allocator.free(buf); }
                 return duped;
             }
         }
@@ -483,14 +484,13 @@ pub struct Parser {
             return _.fail(.invalid_unit, raw, tok);
         }
         // Unbraced TeX dimension: optional sign, digits/dot, 2-char unit
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        defer buf.deinit(_.allocator);
+        let buf = OwnedBytes.init(_.allocator);
         while (true) {
             const t = try _.fetch();
             if (t.isEof() || t.isSpace() || t.isOpenBrace() || t.isCloseBrace() || t.isControlSequence()) {
                 break;
             }
-            try buf.appendSlice(_.allocator, t.text);
+            try buf.appendSlice(t.text);
             _.consume();
             // Stop once we have a valid measurement (number + 2-char unit)
             if (buf.items.len >= 3) {
@@ -512,8 +512,7 @@ pub struct Parser {
         const tok = try _.fetch();
         if (tok.isOpenBrace()) {
             _.consume();
-            let buf = std.ArrayListUnmanaged(u8).empty;
-            defer buf.deinit(_.allocator);
+            let buf = OwnedBytes.init(_.allocator);
             let depth: usize = 1;
             while (depth > 0) {
                 const t = try _.fetch();
@@ -523,14 +522,14 @@ pub struct Parser {
                 _.consume();
                 if (t.isOpenBrace()) {
                     depth += 1;
-                    try buf.appendSlice(_.allocator, t.text);
+                    try buf.appendSlice(t.text);
                 } else if (t.isCloseBrace()) {
                     depth -= 1;
                     if (depth > 0) {
-                        try buf.appendSlice(_.allocator, t.text);
+                        try buf.appendSlice(t.text);
                     }
                 } else {
-                    try buf.appendSlice(_.allocator, t.text);
+                    try buf.appendSlice(t.text);
                 }
             }
             return try _.pool.dupeString(buf.items);
@@ -551,7 +550,7 @@ pub struct Parser {
         const savedMode = _.mode;
         _.switchMode(mode);
         const expr = try _.parseExpression(false, "]");
-        defer _.allocator.free(expr);
+        defer { unsafe { _.allocator.free(expr); } }
         try _.expect("]", true);
         _.switchMode(savedMode);
         return try _.pool.makeOrdgroup(mode, expr, false);
@@ -565,8 +564,7 @@ pub struct Parser {
             return null;
         }
         _.consume();
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        defer buf.deinit(_.allocator);
+        let buf = OwnedBytes.init(_.allocator);
         while (true) {
             const t = try _.fetch();
             if (t.isEof() || t.eqlText("]")) {
@@ -574,7 +572,7 @@ pub struct Parser {
                 break;
             }
             _.consume();
-            try buf.appendSlice(_.allocator, t.text);
+            try buf.appendSlice(t.text);
         }
         return try _.pool.dupeString(buf.items);
     }
@@ -741,7 +739,7 @@ pub struct Parser {
                 const leftDelim = try _.parseDelimiter();
                 _.leftrightDepth += 1;
                 const body = try _.parseExpression(false, "\\right");
-                defer _.allocator.free(body);
+                defer { unsafe { _.allocator.free(body); } }
                 _.leftrightDepth -= 1;
                 try _.expect("\\right", true);
                 const rightDelim = try _.parseDelimiter();
@@ -776,7 +774,7 @@ pub struct Parser {
             .color_switch => {
                 const color = try _.parseColorGroup();
                 const body = try _.parseExpression(false, breakOnTokenText);
-                defer _.allocator.free(body);
+                defer { unsafe { _.allocator.free(body); } }
                 return try _.pool.makeColor(_.mode, color, body);
             },
             .colorbox => {
@@ -815,7 +813,7 @@ pub struct Parser {
             },
             .font_switch => {
                 const body = try _.parseExpression(false, breakOnTokenText);
-                defer _.allocator.free(body);
+                defer { unsafe { _.allocator.free(body); } }
                 const grp = try _.pool.makeOrdgroup(_.mode, body, false);
                 return try _.pool.makeFont(_.mode, spec.param, grp);
             },
@@ -834,7 +832,7 @@ pub struct Parser {
             .sizing => {
                 const sz: u8 = std.fmt.parseInt(u8, spec.param, 10) catch 6;
                 const body = try _.parseExpression(false, breakOnTokenText);
-                defer _.allocator.free(body);
+                defer { unsafe { _.allocator.free(body); } }
                 let node = ParseNode{
                     kind: .sizing,
                     mode: _.mode,
@@ -848,7 +846,7 @@ pub struct Parser {
             .styling => {
                 const st = StyleStr.fromString(spec.param) orelse .text;
                 const body = try _.parseExpression(false, breakOnTokenText);
-                defer _.allocator.free(body);
+                defer { unsafe { _.allocator.free(body); } }
                 let node = ParseNode{
                     kind: .styling,
                     mode: _.mode,
@@ -1095,7 +1093,7 @@ pub struct Parser {
                 const saved = _.mode;
                 _.switchMode(.math);
                 const expr = try _.parseExpression(false, closeTok);
-                defer _.allocator.free(expr);
+                defer { unsafe { _.allocator.free(expr); } }
                 try _.expect(closeTok, true);
                 _.switchMode(saved);
                 return try _.pool.makeOrdgroup(.math, expr, false);
@@ -1216,13 +1214,12 @@ pub struct Parser {
             }
         }
 
-        let rows = std.ArrayListUnmanaged(ArrayRow).empty;
+        let rows = ManagedVec<ArrayRow>.init(_.allocator);
         errdefer {
             for (*r of rows.items) r.deinit(_.allocator);
-            rows.deinit(_.allocator);
+            rows.deinit();
         }
-        let hlines = std.ArrayListUnmanaged(u8).empty;
-        errdefer hlines.deinit(_.allocator);
+        let hlines = OwnedBytes.init(_.allocator);
 
         let curRow = ArrayRow{};
         let maxCols: usize = 0;
@@ -1238,9 +1235,9 @@ pub struct Parser {
                 _.consume();
                 if (hlines.items.len <= rows.items.len) {
                     while (hlines.items.len < rows.items.len) {
-                        try hlines.append(_.allocator, 0);
+                        try hlines.appendByte(0);
                     }
-                    try hlines.append(_.allocator, kindByte);
+                    try hlines.appendByte(kindByte);
                 }
                 continue;
             }
@@ -1248,15 +1245,14 @@ pub struct Parser {
             if (peek.eqlText("\\end") || peek.isEof()) {
                 if (curRow.cells.items.len > 0) {
                     if (curRow.cells.items.len > maxCols) maxCols = curRow.cells.items.len;
-                    try rows.append(_.allocator, curRow);
+                    try rows.push(curRow);
                     curRow = ArrayRow{};
                 }
                 break;
             }
 
             // Parse one cell expression up to `&`, `\\`, `\cr`, or `\end`
-            let cellNodes = std.ArrayListUnmanaged(u32).empty;
-            defer cellNodes.deinit(_.allocator);
+            let cellNodes = ManagedVec<u32>.init(_.allocator);
 
             while (true) {
                 try _.consumeSpaces();
@@ -1268,7 +1264,7 @@ pub struct Parser {
                 if (atomId == NO_NODE) break;
                 const an = _.pool.get(atomId);
                 if (an.kind == .internal) continue;
-                try cellNodes.append(_.allocator, atomId);
+                try cellNodes.push(atomId);
             }
 
             const cellGroup = try _.pool.makeOrdgroup(.math, cellNodes.items, false);
@@ -1283,11 +1279,11 @@ pub struct Parser {
                     curRow.rowGap = parseMeasurement(opt);
                 }
                 if (curRow.cells.items.len > maxCols) maxCols = curRow.cells.items.len;
-                try rows.append(_.allocator, curRow);
+                try rows.push(curRow);
                 curRow = ArrayRow{};
             } else if (sep.eqlText("\\end") || sep.isEof()) {
                 if (curRow.cells.items.len > maxCols) maxCols = curRow.cells.items.len;
-                try rows.append(_.allocator, curRow);
+                try rows.push(curRow);
                 curRow = ArrayRow{};
                 break;
             }

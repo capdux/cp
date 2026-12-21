@@ -1,5 +1,7 @@
 // Source: npm/glob-to-regex.js@1.3.1 (https://github.com/streamich/glob-to-regex, Apache-2.0) | Upstream LOC: 455 -> CP LOC: 501 (110.1%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, isAlpha, isDigit } from "cap:ascii";
 import { indexOfBytes, findByteInBytes } from "cap:bin";
 
@@ -16,7 +18,7 @@ pub struct ToRegexOptions {
 pub struct RegexPattern {
     pub source: []u8,
     pub flags: []const u8,
-    pub fn deinit(*_, alloc: std.mem.Allocator) { alloc.free(_.source); }
+    pub fn deinit(*_, alloc: std.mem.Allocator) { unsafe { alloc.free(_.source); } }
 }
 
 pub struct RegExpLiteral {
@@ -112,13 +114,12 @@ fn classSource(alloc: std.mem.Allocator, pattern: []const u8, i: usize, end: usi
         try appendLiteral(alloc, &single, pattern[last - 1]);
         return try single.toOwnedSlice(alloc);
     }
-    if (members == 0) return try alloc.dupe(u8, if (negate) "[^/]" else "[]");
-    let res: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer res.deinit(alloc);
-    try res.appendSlice(alloc, if (negate) "[^" else "[");
-    try res.appendSlice(alloc, body.items);
-    try res.append(alloc, ']');
-    return try res.toOwnedSlice(alloc);
+    if (members == 0) return try unsafe { alloc.dupe(u8, if (negate) "[^/]" else "[]") };
+    let res = OwnedBytes.init(alloc);
+    try res.appendSlice(if (negate) "[^" else "[");
+    try res.appendSlice(body.items);
+    try res.appendByte(']');
+    return try res.toOwnedSlice();
 }
 
 fn groupEnd(pattern: []const u8, start_i: usize): usize? {
@@ -168,64 +169,62 @@ fn isExtglobPrefix(code: u8): bool {
 }
 
 fn altsSource(alloc: std.mem.Allocator, alts: []const []const u8, extglob: bool, nodot: bool, tail: []const u8, seg_start: bool): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..alts.len) {
-        if (i > 0) try out.append(alloc, '|');
+        if (i > 0) try out.appendByte('|');
         const part = try compile(alloc, alts[i], extglob, nodot, tail, seg_start);
-        defer alloc.free(part);
-        try out.appendSlice(alloc, part);
+        defer { unsafe { alloc.free(part); } }
+        try out.appendSlice(part);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn extglobSource(alloc: std.mem.Allocator, kind: u8, alts: []const []const u8, extglob: bool, nodot: bool, tail: []const u8, seg_start: bool): ![]u8 {
     const guard: []const u8 = if (nodot && seg_start) NODOT else "";
     const body = try altsSource(alloc, alts, extglob, nodot, tail, seg_start);
-    defer alloc.free(body);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    defer { unsafe { alloc.free(body); } }
+    let out = OwnedBytes.init(alloc);
     if (kind == '?' || kind == '@') {
-        try out.appendSlice(alloc, "(?:");
-        try out.appendSlice(alloc, body);
-        try out.appendSlice(alloc, if (kind == '?') ")?" else ")");
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("(?:");
+        try out.appendSlice(body);
+        try out.appendSlice(if (kind == '?') ")?" else ")");
+        return try out.toOwnedSlice();
     }
     if (kind == '!') {
         if (alts.len == 1 && alts[0].len == 0) {
-            try out.appendSlice(alloc, guard);
-            try out.appendSlice(alloc, "[^/]+");
-            return try out.toOwnedSlice(alloc);
+            try out.appendSlice(guard);
+            try out.appendSlice("[^/]+");
+            return try out.toOwnedSlice();
         }
-        try out.appendSlice(alloc, "(?!(?:");
-        try out.appendSlice(alloc, body);
-        try out.append(alloc, ')');
-        try out.appendSlice(alloc, tail);
-        try out.appendSlice(alloc, "$)");
-        try out.appendSlice(alloc, guard);
-        try out.appendSlice(alloc, STAR);
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("(?!(?:");
+        try out.appendSlice(body);
+        try out.appendByte(')');
+        try out.appendSlice(tail);
+        try out.appendSlice("$)");
+        try out.appendSlice(guard);
+        try out.appendSlice(STAR);
+        return try out.toOwnedSlice();
     }
     let owned_more: ([]u8)? = null;
-    defer if (m := owned_more) { alloc.free(m); }
+    defer if (m := owned_more) { unsafe { alloc.free(m); } }
     const more: []const u8 = if (guard.len > 0) blk: {
         owned_more = try altsSource(alloc, alts, extglob, nodot, tail, false);
         break :blk owned_more.?;
     } else body;
     if (strEq(more, body)) {
-        try out.appendSlice(alloc, "(?:");
-        try out.appendSlice(alloc, body);
-        try out.appendSlice(alloc, if (kind == '*') ")*" else ")+");
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("(?:");
+        try out.appendSlice(body);
+        try out.appendSlice(if (kind == '*') ")*" else ")+");
+        return try out.toOwnedSlice();
     }
-    if (kind == '*') try out.appendSlice(alloc, "(?:");
-    try out.appendSlice(alloc, "(?:");
-    try out.appendSlice(alloc, body);
-    try out.appendSlice(alloc, ")(?:");
-    try out.appendSlice(alloc, more);
-    try out.appendSlice(alloc, ")*");
-    if (kind == '*') try out.appendSlice(alloc, ")?");
-    return try out.toOwnedSlice(alloc);
+    if (kind == '*') try out.appendSlice("(?:");
+    try out.appendSlice("(?:");
+    try out.appendSlice(body);
+    try out.appendSlice(")(?:");
+    try out.appendSlice(more);
+    try out.appendSlice(")*");
+    if (kind == '*') try out.appendSlice(")?");
+    return try out.toOwnedSlice();
 }
 
 fn compile(alloc: std.mem.Allocator, pattern: []const u8, extglob: bool, nodot: bool, tail: []const u8, seg_start: bool): ![]u8 {
@@ -238,15 +237,14 @@ fn compile(alloc: std.mem.Allocator, pattern: []const u8, extglob: bool, nodot: 
         if (extglob && i + 1 < pattern.len && pattern[i + 1] == '(' && isExtglobPrefix(code)) {
             if (end := groupEnd(pattern, i + 2)) {
                 const after = try compile(alloc, pattern[end..], extglob, nodot, tail, false);
-                defer alloc.free(after);
+                defer { unsafe { alloc.free(after); } }
                 const alts = try splitAlts(alloc, pattern[i + 2 .. end - 1]);
-                defer alloc.free(alts);
-                let combined_tail: std.ArrayListUnmanaged(u8) = .empty;
-                defer combined_tail.deinit(alloc);
-                try combined_tail.appendSlice(alloc, after);
-                try combined_tail.appendSlice(alloc, tail);
+                defer { unsafe { alloc.free(alts); } }
+                let combined_tail = OwnedBytes.init(alloc);
+                try combined_tail.appendSlice(after);
+                try combined_tail.appendSlice(tail);
                 const eg = try extglobSource(alloc, code, alts, extglob, nodot, combined_tail.items, start);
-                defer alloc.free(eg);
+                defer { unsafe { alloc.free(eg); } }
                 try out.appendSlice(alloc, eg);
                 try out.appendSlice(alloc, after);
                 return try out.toOwnedSlice(alloc);
@@ -295,7 +293,7 @@ fn compile(alloc: std.mem.Allocator, pattern: []const u8, extglob: bool, nodot: 
             '[' => {
                 if (end := classEnd(pattern, i)) {
                     const cls = try classSource(alloc, pattern, i, end);
-                    defer alloc.free(cls);
+                    defer { unsafe { alloc.free(cls); } }
                     if (cls.len > 0 && cls[0] == '[') try out.appendSlice(alloc, guard);
                     try out.appendSlice(alloc, cls);
                     i = end;
@@ -356,7 +354,7 @@ fn rangeOf(alloc: std.mem.Allocator, body: []const u8, max: usize): !([][]u8)? {
     }
 
     let out: std.ArrayListUnmanaged([]u8) = .empty;
-    errdefer { for (item of out.items) alloc.free(item); out.deinit(alloc); }
+    errdefer { for (item of out.items) unsafe { alloc.free(item); } out.deinit(alloc); }
 
     if (p1.len == 1 && p2.len == 1 && isAlpha(p1[0]) && isAlpha(p2[0])) {
         const lo: i64 = @intCast(p1[0]);
@@ -364,7 +362,7 @@ fn rangeOf(alloc: std.mem.Allocator, body: []const u8, max: usize): !([][]u8)? {
         const dir: i64 = if (lo <= hi) step_val else -step_val;
         let n = lo;
         while ((if (dir > 0) n <= hi else n >= hi) && out.items.len < max) {
-            let ch_buf = try alloc.alloc(u8, 1);
+            let ch_buf = try unsafe { alloc.alloc(u8, 1) };
             ch_buf[0] = @intCast(n);
             try out.append(alloc, ch_buf);
             n += dir;
@@ -382,7 +380,7 @@ fn rangeOf(alloc: std.mem.Allocator, body: []const u8, max: usize): !([][]u8)? {
         const raw = std.fmt.bufPrint(&tmp, "{d}", .{n}) catch unreachable;
         if (width > raw.len) {
             const need = width - raw.len;
-            let buf = try alloc.alloc(u8, width);
+            let buf = try unsafe { alloc.alloc(u8, width) };
             if (n < 0) {
                 buf[0] = '-';
                 @memset(buf[1 .. 1 + need], '0');
@@ -392,15 +390,15 @@ fn rangeOf(alloc: std.mem.Allocator, body: []const u8, max: usize): !([][]u8)? {
                 @memcpy(buf[need..], raw);
             }
             try out.append(alloc, buf);
-        } else try out.append(alloc, try alloc.dupe(u8, raw));
+        } else try out.append(alloc, try unsafe { alloc.dupe(u8, raw) });
         n += dir;
     }
     return try out.toOwnedSlice(alloc);
 }
 
 fn freeStringList(alloc: std.mem.Allocator, list: [][]u8) {
-    for (item of list) alloc.free(item);
-    alloc.free(list);
+    for (item of list) unsafe { alloc.free(item); }
+    unsafe { alloc.free(list); }
 }
 
 fn expandInto(alloc: std.mem.Allocator, pattern: []const u8, out: *std.ArrayListUnmanaged([]u8), max: usize): !void {
@@ -413,7 +411,7 @@ fn expandInto(alloc: std.mem.Allocator, pattern: []const u8, out: *std.ArrayList
         let range_alts: ([][]u8)? = null;
         if (comma_alts == null) range_alts = try rangeOf(alloc, body, max);
         if (comma_alts == null && range_alts == null) continue;
-        defer if (ca := comma_alts) { alloc.free(ca); }
+        defer if (ca := comma_alts) { unsafe { alloc.free(ca); } }
         defer if (ra := range_alts) { freeStringList(alloc, ra); }
 
         const prefix = pattern[0..open];
@@ -428,7 +426,7 @@ fn expandInto(alloc: std.mem.Allocator, pattern: []const u8, out: *std.ArrayList
             for (h of heads) {
                 for (suf of suffixes) {
                     if (out.items.len >= max) return;
-                    const item = try alloc.alloc(u8, prefix.len + h.len + suf.len);
+                    const item = try unsafe { alloc.alloc(u8, prefix.len + h.len + suf.len) };
                     @memcpy(item[0..prefix.len], prefix);
                     @memcpy(item[prefix.len .. prefix.len + h.len], h);
                     @memcpy(item[prefix.len + h.len ..], suf);
@@ -438,12 +436,12 @@ fn expandInto(alloc: std.mem.Allocator, pattern: []const u8, out: *std.ArrayList
         }
         return;
     }
-    if (out.items.len < max) try out.append(alloc, try alloc.dupe(u8, pattern));
+    if (out.items.len < max) try out.append(alloc, try unsafe { alloc.dupe(u8, pattern) });
 }
 
 pub fn expandBraces(alloc: std.mem.Allocator, pattern: []const u8, max: usize): ![][]u8 {
     let out: std.ArrayListUnmanaged([]u8) = .empty;
-    errdefer { for (item of out.items) alloc.free(item); out.deinit(alloc); }
+    errdefer { for (item of out.items) unsafe { alloc.free(item); } out.deinit(alloc); }
     try expandInto(alloc, pattern, &out, max);
     return try out.toOwnedSlice(alloc);
 }
@@ -471,16 +469,16 @@ pub fn toRegex(alloc: std.mem.Allocator, pattern: []const u8, opts: ToRegexOptio
                 if (seen_count > 0) try buf.append(alloc, '|');
                 seen_count += 1;
                 const part = try compile(alloc, expanded[i], extglob, nodot, "", true);
-                defer alloc.free(part);
+                defer { unsafe { alloc.free(part); } }
                 try buf.appendSlice(alloc, part);
             }
             try buf.append(alloc, ')');
             body = try buf.toOwnedSlice(alloc);
         }
     }
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
 
-    let wrapped = try alloc.alloc(u8, body.len + 2);
+    let wrapped = try unsafe { alloc.alloc(u8, body.len + 2) };
     wrapped[0] = '^';
     @memcpy(wrapped[1 .. 1 + body.len], body);
     wrapped[1 + body.len] = '$';

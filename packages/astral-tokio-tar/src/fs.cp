@@ -1,6 +1,8 @@
 // Path security validation (traversal/symlink escape prevention) and VirtualFs for safe TAR unpacking.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Returns `true` if `path` starts with `/` or a Windows drive prefix (`C:\` / `C:/`).
 pub fn isAbsolutePath(path: []const u8): bool {
     if (path.len == 0) return false;
@@ -27,20 +29,19 @@ pub fn sanitizeArchivePath(allocator: std.mem.Allocator, raw_path: []const u8): 
     if (std.mem.indexOfScalar(u8, raw_path, 0) != null) return error.PathContainsNul;
     if (isAbsolutePath(raw_path)) return error.AbsolutePathRejected;
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let it = std.mem.splitAny(u8, raw_path, "/\\");
     while (comp := it.next()) {
         if (comp.len == 0 or std.mem.eql(u8, comp, ".")) continue;
         if (std.mem.eql(u8, comp, "..")) return error.PathTraversal;
         if (out.items.len > 0) {
-            out.append(allocator, '/')?;
+            out.appendByte('/')?;
         }
-        out.appendSlice(allocator, comp)?;
+        out.appendSlice(comp)?;
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Validates that a symlink or hardlink target from `entry_path` does not escape the extraction root
@@ -112,9 +113,9 @@ pub const VirtualFs = struct {
 
     pub fn deinit(*_) {
         for (node in _.nodes.items) {
-            _.allocator.free(node.path);
-            _.allocator.free(node.data);
-            _.allocator.free(node.link_target);
+            unsafe { _.allocator.free(node.path); }
+            unsafe { _.allocator.free(node.data); }
+            unsafe { _.allocator.free(node.link_target); }
         }
         _.nodes.deinit(_.allocator);
     }
@@ -175,12 +176,12 @@ pub const VirtualFs = struct {
             _.nodes.items[idx].mtime = mtime;
             return;
         }
-        const p = _.allocator.dupe(u8, clean_path)?;
-        errdefer _.allocator.free(p);
-        const empty_d = _.allocator.alloc(u8, 0)?;
-        errdefer _.allocator.free(empty_d);
-        const empty_l = _.allocator.alloc(u8, 0)?;
-        errdefer _.allocator.free(empty_l);
+        const p = unsafe { _.allocator.dupe(u8, clean_path) }?;
+        errdefer { unsafe { _.allocator.free(p); } }
+        const empty_d = unsafe { _.allocator.alloc(u8, 0) }?;
+        errdefer { unsafe { _.allocator.free(empty_d); } }
+        const empty_l = unsafe { _.allocator.alloc(u8, 0) }?;
+        errdefer { unsafe { _.allocator.free(empty_l); } }
         _.nodes.append(_.allocator, VirtualNode {
             path: p,
             kind: .Directory,
@@ -206,8 +207,8 @@ pub const VirtualFs = struct {
         _.ensureParents(clean_path)?;
         if (idx := _.findIndex(clean_path)) {
             if (!overwrite) return error.AlreadyExists;
-            const new_data = _.allocator.dupe(u8, content)?;
-            _.allocator.free(_.nodes.items[idx].data);
+            const new_data = unsafe { _.allocator.dupe(u8, content) }?;
+            unsafe { _.allocator.free(_.nodes.items[idx].data); }
             _.nodes.items[idx].kind = .File;
             _.nodes.items[idx].data = new_data;
             _.nodes.items[idx].mode = mode;
@@ -216,12 +217,12 @@ pub const VirtualFs = struct {
             _.nodes.items[idx].gid = gid;
             return;
         }
-        const p = _.allocator.dupe(u8, clean_path)?;
-        errdefer _.allocator.free(p);
-        const d = _.allocator.dupe(u8, content)?;
-        errdefer _.allocator.free(d);
-        const empty_l = _.allocator.alloc(u8, 0)?;
-        errdefer _.allocator.free(empty_l);
+        const p = unsafe { _.allocator.dupe(u8, clean_path) }?;
+        errdefer { unsafe { _.allocator.free(p); } }
+        const d = unsafe { _.allocator.dupe(u8, content) }?;
+        errdefer { unsafe { _.allocator.free(d); } }
+        const empty_l = unsafe { _.allocator.alloc(u8, 0) }?;
+        errdefer { unsafe { _.allocator.free(empty_l); } }
         _.nodes.append(_.allocator, VirtualNode {
             path: p,
             kind: .File,
@@ -249,20 +250,20 @@ pub const VirtualFs = struct {
         const kind: VirtualNodeKind = if (is_symlink) .Symlink else .HardLink;
         if (idx := _.findIndex(clean_path)) {
             if (!overwrite) return error.AlreadyExists;
-            const new_t = _.allocator.dupe(u8, target)?;
-            _.allocator.free(_.nodes.items[idx].link_target);
+            const new_t = unsafe { _.allocator.dupe(u8, target) }?;
+            unsafe { _.allocator.free(_.nodes.items[idx].link_target); }
             _.nodes.items[idx].kind = kind;
             _.nodes.items[idx].link_target = new_t;
             _.nodes.items[idx].mode = mode;
             _.nodes.items[idx].mtime = mtime;
             return;
         }
-        const p = _.allocator.dupe(u8, clean_path)?;
-        errdefer _.allocator.free(p);
-        const empty_d = _.allocator.alloc(u8, 0)?;
-        errdefer _.allocator.free(empty_d);
-        const t = _.allocator.dupe(u8, target)?;
-        errdefer _.allocator.free(t);
+        const p = unsafe { _.allocator.dupe(u8, clean_path) }?;
+        errdefer { unsafe { _.allocator.free(p); } }
+        const empty_d = unsafe { _.allocator.alloc(u8, 0) }?;
+        errdefer { unsafe { _.allocator.free(empty_d); } }
+        const t = unsafe { _.allocator.dupe(u8, target) }?;
+        errdefer { unsafe { _.allocator.free(t); } }
         _.nodes.append(_.allocator, VirtualNode {
             path: p,
             kind: kind,

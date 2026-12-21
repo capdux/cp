@@ -1,6 +1,8 @@
 // Keyboard Accelerators: Modifiers, W3C KeyCode, Parser, Formatter, and Win32/macOS/iOS/GTK keymaps
 // Ported from crates.io/muda@0.22.2/src/accelerator/{mod.rs,windows.rs,macos.rs,ios.rs,gtk.rs,gtk4.rs}
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MudaError } from "./error.cp";
 
 pub const MOD_NONE: u32 = 0x00;
@@ -319,36 +321,34 @@ pub struct Accelerator {
     }
 
     pub fn formatDisplay(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        if (_.mods.contains(MOD_CONTROL)) try out.appendSlice(allocator, "Ctrl+");
-        if (_.mods.contains(MOD_ALT)) try out.appendSlice(allocator, "Alt+");
-        if (_.mods.contains(MOD_SHIFT)) try out.appendSlice(allocator, "Shift+");
-        if (_.mods.contains(MOD_META)) try out.appendSlice(allocator, "Super+");
+        let out = OwnedBytes.init(allocator);
+        if (_.mods.contains(MOD_CONTROL)) try out.appendSlice("Ctrl+");
+        if (_.mods.contains(MOD_ALT)) try out.appendSlice("Alt+");
+        if (_.mods.contains(MOD_SHIFT)) try out.appendSlice("Shift+");
+        if (_.mods.contains(MOD_META)) try out.appendSlice("Super+");
         const idx = @intFromEnum(_.key);
         if (idx <= @intFromEnum(KeyCode.KeyZ)) {
-            try out.append(allocator, @as(u8, 'A') + @as(u8, @truncate(idx)));
+            try out.appendByte(@as(u8, 'A') + @as(u8, @truncate(idx)));
         } else if (idx >= @intFromEnum(KeyCode.Digit0) and idx <= @intFromEnum(KeyCode.Digit9)) {
-            try out.append(allocator, @as(u8, '0') + @as(u8, @truncate(idx - @intFromEnum(KeyCode.Digit0))));
+            try out.appendByte(@as(u8, '0') + @as(u8, @truncate(idx - @intFromEnum(KeyCode.Digit0))));
         } else {
-            try out.appendSlice(allocator, @tagName(_.key));
+            try out.appendSlice(@tagName(_.key));
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn formatGtkAccelerator(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        if (_.mods.contains(MOD_CONTROL)) try out.appendSlice(allocator, "<Primary>");
-        if (_.mods.contains(MOD_ALT)) try out.appendSlice(allocator, "<Alt>");
-        if (_.mods.contains(MOD_SHIFT)) try out.appendSlice(allocator, "<Shift>");
-        if (_.mods.contains(MOD_META)) try out.appendSlice(allocator, "<Super>");
+        let out = OwnedBytes.init(allocator);
+        if (_.mods.contains(MOD_CONTROL)) try out.appendSlice("<Primary>");
+        if (_.mods.contains(MOD_ALT)) try out.appendSlice("<Alt>");
+        if (_.mods.contains(MOD_SHIFT)) try out.appendSlice("<Shift>");
+        if (_.mods.contains(MOD_META)) try out.appendSlice("<Super>");
         const idx = @intFromEnum(_.key);
         if (idx <= @intFromEnum(KeyCode.KeyZ)) {
-            try out.append(allocator, @as(u8, 'a') + @as(u8, @truncate(idx)));
+            try out.appendByte(@as(u8, 'a') + @as(u8, @truncate(idx)));
         } else {
-            try out.appendSlice(allocator, @tagName(_.key));
+            try out.appendSlice(@tagName(_.key));
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

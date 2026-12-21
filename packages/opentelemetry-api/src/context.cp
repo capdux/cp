@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Execution-scoped context propagation (Context & ContextStack).
 // Port of crates.io/opentelemetry_api/src/context.rs.
 
@@ -35,11 +36,10 @@ pub struct Context {
     pub fn cloneContext(allocator: std.mem.Allocator): !Context {
         let bag = try _.baggage.cloneBaggage(allocator);
         errdefer bag.deinit(allocator);
-        let slots = std.ArrayListUnmanaged(ContextSlot).empty;
-        errdefer slots.deinit(allocator);
+        let slots = ManagedVec<ContextSlot>.init(allocator);
         let i: usize = 0;
         while (i < _.slots.items.len) : (i += 1) {
-            try slots.append(allocator, _.slots.items[i]);
+            try slots.push(_.slots.items[i]);
         }
         return Context {
             span_context: _.span_context,

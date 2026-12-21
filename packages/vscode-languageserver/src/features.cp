@@ -5,6 +5,8 @@
 // showDocument.js, textDocumentContent.js, node/files.js)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import {
     MessageType,
@@ -49,8 +51,8 @@ pub struct OutgoingMessage {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.method);
-        _.allocator.free(_.frame);
+        unsafe { _.allocator.free(_.method); }
+        unsafe { _.allocator.free(_.frame); }
     }
 }
 
@@ -76,9 +78,9 @@ pub struct MessageQueue {
 
     pub fn sendNotification(*_, method: []const u8, params_json: ([]const u8)?): void! {
         const frame = try encodeLspNotification(_.allocator, method, params_json);
-        errdefer _.allocator.free(frame);
-        const m_copy = try _.allocator.dupe(u8, method);
-        errdefer _.allocator.free(m_copy);
+        errdefer { unsafe { _.allocator.free(frame); } }
+        const m_copy = try unsafe { _.allocator.dupe(u8, method) };
+        errdefer { unsafe { _.allocator.free(m_copy); } }
         try _.messages.append(_.allocator, OutgoingMessage{
             .method = m_copy,
             .frame = frame,
@@ -92,9 +94,9 @@ pub struct MessageQueue {
         const id = _.next_id;
         _.next_id += 1;
         const frame = try encodeLspRequest(_.allocator, id, method, params_json);
-        errdefer _.allocator.free(frame);
-        const m_copy = try _.allocator.dupe(u8, method);
-        errdefer _.allocator.free(m_copy);
+        errdefer { unsafe { _.allocator.free(frame); } }
+        const m_copy = try unsafe { _.allocator.dupe(u8, method) };
+        errdefer { unsafe { _.allocator.free(m_copy); } }
         try _.messages.append(_.allocator, OutgoingMessage{
             .method = m_copy,
             .frame = frame,
@@ -133,7 +135,7 @@ pub struct TrackedError {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.message);
+        unsafe { _.allocator.free(_.message); }
     }
 }
 
@@ -164,7 +166,7 @@ pub struct ErrorMessageTracker {
                 return;
             }
         }
-        const dup = try _.allocator.dupe(u8, message);
+        const dup = try unsafe { _.allocator.dupe(u8, message) };
         try _.entries.append(_.allocator, TrackedError{
             .message = dup,
             .count = 1,
@@ -212,10 +214,10 @@ pub struct BulkRegistrationEntry {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.id);
-        _.allocator.free(_.method);
+        unsafe { _.allocator.free(_.id); }
+        unsafe { _.allocator.free(_.method); }
         if (o := _.options_json) {
-            _.allocator.free(o);
+            unsafe { _.allocator.free(o); }
         }
     }
 }
@@ -243,12 +245,12 @@ pub struct BulkRegistration {
     pub fn add(*_, method: []const u8, options_json: ([]const u8)?): ([]const u8)! {
         _.seq += 1;
         const id = try std.fmt.allocPrint(_.allocator, "reg-{d}", .{_.seq});
-        errdefer _.allocator.free(id);
-        const m_copy = try _.allocator.dupe(u8, method);
-        errdefer _.allocator.free(m_copy);
+        errdefer { unsafe { _.allocator.free(id); } }
+        const m_copy = try unsafe { _.allocator.dupe(u8, method) };
+        errdefer { unsafe { _.allocator.free(m_copy); } }
         let opt_copy: ([]u8)? = null;
         if (o := options_json) {
-            opt_copy = try _.allocator.dupe(u8, o);
+            opt_copy = try unsafe { _.allocator.dupe(u8, o) };
         }
         try _.entries.append(_.allocator, BulkRegistrationEntry{
             .id = id,
@@ -424,13 +426,13 @@ pub struct RemoteClient {
 
     pub fn register(*_, bulk: *const BulkRegistration): i64! {
         const json = try bulk.toRegisterParamsJson(_.allocator);
-        defer _.allocator.free(json);
+        defer { unsafe { _.allocator.free(json); } }
         return try _.queue.sendRequest(RegistrationRequest.method, json);
     }
 
     pub fn unregister(*_, bulk: *const BulkRegistration): i64! {
         const json = try bulk.toUnregisterParamsJson(_.allocator);
-        defer _.allocator.free(json);
+        defer { unsafe { _.allocator.free(json); } }
         return try _.queue.sendRequest(UnregistrationRequest.method, json);
     }
 }
@@ -524,8 +526,7 @@ pub const Files = struct {
             return null;
         }
         const rest = uri[7..];
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < rest.len) {
             if (rest[i] == '%' and i + 2 < rest.len) {
@@ -533,37 +534,36 @@ pub const Files = struct {
                 const lo = hexVal(rest[i + 2]);
                 if (hi != null and lo != null) {
                     const byte: u8 = (hi.? << 4) | lo.?;
-                    out.append(alloc, byte) catch return null;
+                    out.appendByte(byte) catch return null;
                     i += 3;
                     continue;
                 }
             }
-            out.append(alloc, rest[i]) catch return null;
+            out.appendByte(rest[i]) catch return null;
             i += 1;
         }
-        return out.toOwnedSlice(alloc) catch null;
+        return out.toOwnedSlice() catch null;
     }
 
     pub static fn filePathToUri(alloc: std.mem.Allocator, path: []const u8): ([]u8)! {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "file://");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("file://");
         if (path.len > 0 and path[0] != '/') {
-            try out.append(alloc, '/');
+            try out.appendByte('/');
         }
         const hex = "0123456789ABCDEF";
         let i: usize = 0;
         while (i < path.len) : (i += 1) {
             const c = path[i];
             if (c == ' ' or c == '#' or c == '?' or c == '%') {
-                try out.append(alloc, '%');
-                try out.append(alloc, hex[(c >> 4) & 0x0f]);
-                try out.append(alloc, hex[c & 0x0f]);
+                try out.appendByte('%');
+                try out.appendByte(hex[(c >> 4) & 0x0f]);
+                try out.appendByte(hex[c & 0x0f]);
             } else {
-                try out.append(alloc, c);
+                try out.appendByte(c);
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     static fn hexVal(c: u8): u8? {

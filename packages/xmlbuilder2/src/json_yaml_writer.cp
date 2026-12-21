@@ -51,7 +51,7 @@ pub struct JSONWriter {
         }
         if (val.kind == ObjKind.Number) {
             const s = try val.formatScalar(_.alloc);
-            defer _.alloc.free(s);
+            defer { unsafe { _.alloc.free(s); } }
             _.out.appendSlice(_.alloc, s) catch return XmlBuilderError.OutOfMemory;
             return;
         }
@@ -166,7 +166,7 @@ pub struct YAMLWriter {
         }
         if (val.kind == ObjKind.Number) {
             const s = try val.formatScalar(_.alloc);
-            defer _.alloc.free(s);
+            defer { unsafe { _.alloc.free(s); } }
             _.out.appendSlice(_.alloc, s) catch return XmlBuilderError.OutOfMemory;
             return;
         }

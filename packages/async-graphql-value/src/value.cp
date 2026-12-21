@@ -83,14 +83,14 @@ pub struct Value {
     pub static fn fromStr(alloc: std.mem.Allocator, s: []const u8): !Value {
         let v = Value.nullValue();
         v.kind = ValueKind.String;
-        v.str_val = try alloc.dupe(u8, s);
+        v.str_val = try unsafe { alloc.dupe(u8, s) };
         return v;
     }
 
     pub static fn fromBinary(alloc: std.mem.Allocator, bytes: []const u8): !Value {
         let v = Value.nullValue();
         v.kind = ValueKind.Binary;
-        v.bin_val = try alloc.dupe(u8, bytes);
+        v.bin_val = try unsafe { alloc.dupe(u8, bytes) };
         return v;
     }
 
@@ -152,11 +152,11 @@ pub struct Value {
         switch (_.kind) {
             ValueKind.Variable => _.var_name.deinit(alloc),
             ValueKind.String => {
-                if (_.str_val.len > 0) alloc.free(_.str_val);
+                if (_.str_val.len > 0) unsafe { alloc.free(_.str_val); }
                 _.str_val = "";
             },
             ValueKind.Binary => {
-                if (_.bin_val.len > 0) alloc.free(_.bin_val);
+                if (_.bin_val.len > 0) unsafe { alloc.free(_.bin_val); }
                 _.bin_val = "";
             },
             ValueKind.Enum => _.enum_val.deinit(alloc),

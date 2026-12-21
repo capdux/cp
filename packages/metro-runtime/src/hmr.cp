@@ -162,9 +162,9 @@ pub struct HMRClient {
             _.pending_update.?.deinit(_.allocator);
             _.pending_update = null;
         }
-        for (m of _.queue.items) _.allocator.free(m);
+        for (m of _.queue.items) unsafe { _.allocator.free(m); }
         _.queue.deinit(_.allocator);
-        for (m of _.sent_log.items) _.allocator.free(m);
+        for (m of _.sent_log.items) unsafe { _.allocator.free(m); }
         _.sent_log.deinit(_.allocator);
     }
 
@@ -192,11 +192,11 @@ pub struct HMRClient {
     pub fn send(*_, message: []const u8): !void {
         switch (_.state) {
             HmrState.Opening => {
-                const owned = try _.allocator.dupe(u8, message);
+                const owned = try unsafe { _.allocator.dupe(u8, message) };
                 try _.queue.append(_.allocator, owned);
             },
             HmrState.Open => {
-                const owned = try _.allocator.dupe(u8, message);
+                const owned = try unsafe { _.allocator.dupe(u8, message) };
                 try _.sent_log.append(_.allocator, owned);
             },
             HmrState.Closed => {},

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { endsWith, startsWith, strEq, trim } from "cap:ascii";
 import { exists } from "cap:fs";
 import { ChromeLauncherError, Platform, getEnv, getPlatform, getWSLLocalAppDataPath, toWSLPath } from "./utils.cp";
@@ -65,8 +67,7 @@ pub fn uniqPaths(allocator: std.mem.Allocator, paths: []const []const u8): ![][]
 
 pub fn sortInstallations(allocator: std.mem.Allocator, installations: []const []const u8, priorities: []const PriorityRule): ![][]const u8 {
     const default_weight: i32 = 10;
-    let weighted: std.ArrayList(WeightedPath) = .empty;
-    defer weighted.deinit(allocator);
+    let weighted = ManagedVec<WeightedPath>.init(allocator);
 
     for (inst of installations) {
         let w = default_weight;
@@ -76,7 +77,7 @@ pub fn sortInstallations(allocator: std.mem.Allocator, installations: []const []
                 break;
             }
         }
-        try weighted.append(allocator, WeightedPath{ path: inst, weight: w });
+        try weighted.push(WeightedPath{ path: inst, weight: w });
     }
 
     // Stable insertion sort by weight descending (preserves upstream ordering on ties)
@@ -92,7 +93,7 @@ pub fn sortInstallations(allocator: std.mem.Allocator, installations: []const []
         i += 1;
     }
 
-    let out = try allocator.alloc([]const u8, weighted.items.len);
+    let out = try unsafe { allocator.alloc([]const u8, weighted.items.len) };
     let k: usize = 0;
     while (k < weighted.items.len) {
         out[k] = weighted.items[k].path;
@@ -139,34 +140,32 @@ pub fn darwinFast(): ([]const u8)? {
 }
 
 pub fn darwin(allocator: std.mem.Allocator): ![][]const u8 {
-    let found: std.ArrayList([]const u8) = .empty;
-    defer found.deinit(allocator);
+    let found = ManagedVec<[]const u8>.init(allocator);
 
     if (custom := resolveChromePath()) {
-        try found.append(allocator, custom);
+        try found.push(custom);
     }
     const known: [2][]const u8 = .{
         "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     };
     for (p of known) {
-        if (canAccess(p)) try found.append(allocator, p);
+        if (canAccess(p)) try found.push(p);
     }
 
-    let rules: std.ArrayList(PriorityRule) = .empty;
-    defer rules.deinit(allocator);
+    let rules = ManagedVec<PriorityRule>.init(allocator);
     if (cp := getEnv("CHROME_PATH")) {
-        try rules.append(allocator, PriorityRule{ pattern: cp, kind: .contains, weight: 151 });
+        try rules.push(PriorityRule{ pattern: cp, kind: .contains, weight: 151 });
     }
     if (lp := getEnv("LIGHTHOUSE_CHROMIUM_PATH")) {
-        try rules.append(allocator, PriorityRule{ pattern: lp, kind: .contains, weight: 150 });
+        try rules.push(PriorityRule{ pattern: lp, kind: .contains, weight: 150 });
     }
-    try rules.append(allocator, PriorityRule{ pattern: "/Applications/Google Chrome Canary.app", kind: .prefix, weight: 101 });
-    try rules.append(allocator, PriorityRule{ pattern: "/Applications/Google Chrome.app", kind: .prefix, weight: 100 });
-    try rules.append(allocator, PriorityRule{ pattern: "/Volumes/", kind: .prefix, weight: -1 });
+    try rules.push(PriorityRule{ pattern: "/Applications/Google Chrome Canary.app", kind: .prefix, weight: 101 });
+    try rules.push(PriorityRule{ pattern: "/Applications/Google Chrome.app", kind: .prefix, weight: 100 });
+    try rules.push(PriorityRule{ pattern: "/Volumes/", kind: .prefix, weight: -1 });
 
     const dedup = try uniqPaths(allocator, found.items);
-    defer allocator.free(dedup);
+    defer { unsafe { allocator.free(dedup); } }
     return try sortInstallations(allocator, dedup, rules.items);
 }
 
@@ -180,7 +179,7 @@ fn findInPath(allocator: std.mem.Allocator, exe_name: []const u8): !([]u8)? {
         if (dir.len > 0) {
             const full = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dir, exe_name });
             if (canAccess(full)) return full;
-            allocator.free(full);
+            unsafe { allocator.free(full); }
         }
         if (end >= path_env.len) break;
         start = end + 1;
@@ -189,11 +188,10 @@ fn findInPath(allocator: std.mem.Allocator, exe_name: []const u8): !([]u8)? {
 }
 
 pub fn linux(allocator: std.mem.Allocator): ![][]const u8 {
-    let found: std.ArrayList([]const u8) = .empty;
-    defer found.deinit(allocator);
+    let found = ManagedVec<[]const u8>.init(allocator);
 
     if (custom := resolveChromePath()) {
-        try found.append(allocator, custom);
+        try found.push(custom);
     }
 
     const executables: [4][]const u8 = .{
@@ -204,7 +202,7 @@ pub fn linux(allocator: std.mem.Allocator): ![][]const u8 {
     };
     for (exe of executables) {
         if (resolved := try findInPath(allocator, exe)) {
-            try found.append(allocator, resolved);
+            try found.push(resolved);
         }
     }
 
@@ -212,22 +210,21 @@ pub fn linux(allocator: std.mem.Allocator): ![][]const u8 {
         return error.ChromePathNotSet;
     }
 
-    let rules: std.ArrayList(PriorityRule) = .empty;
-    defer rules.deinit(allocator);
+    let rules = ManagedVec<PriorityRule>.init(allocator);
     if (cp := getEnv("CHROME_PATH")) {
-        try rules.append(allocator, PriorityRule{ pattern: cp, kind: .contains, weight: 101 });
+        try rules.push(PriorityRule{ pattern: cp, kind: .contains, weight: 101 });
     }
     if (lp := getEnv("LIGHTHOUSE_CHROMIUM_PATH")) {
-        try rules.append(allocator, PriorityRule{ pattern: lp, kind: .contains, weight: 100 });
+        try rules.push(PriorityRule{ pattern: lp, kind: .contains, weight: 100 });
     }
-    try rules.append(allocator, PriorityRule{ pattern: "chrome-wrapper", kind: .suffix, weight: 51 });
-    try rules.append(allocator, PriorityRule{ pattern: "google-chrome-stable", kind: .suffix, weight: 50 });
-    try rules.append(allocator, PriorityRule{ pattern: "google-chrome", kind: .suffix, weight: 49 });
-    try rules.append(allocator, PriorityRule{ pattern: "chromium-browser", kind: .suffix, weight: 48 });
-    try rules.append(allocator, PriorityRule{ pattern: "chromium", kind: .suffix, weight: 47 });
+    try rules.push(PriorityRule{ pattern: "chrome-wrapper", kind: .suffix, weight: 51 });
+    try rules.push(PriorityRule{ pattern: "google-chrome-stable", kind: .suffix, weight: 50 });
+    try rules.push(PriorityRule{ pattern: "google-chrome", kind: .suffix, weight: 49 });
+    try rules.push(PriorityRule{ pattern: "chromium-browser", kind: .suffix, weight: 48 });
+    try rules.push(PriorityRule{ pattern: "chromium", kind: .suffix, weight: 47 });
 
     const dedup = try uniqPaths(allocator, found.items);
-    defer allocator.free(dedup);
+    defer { unsafe { allocator.free(dedup); } }
     return try sortInstallations(allocator, dedup, rules.items);
 }
 
@@ -249,7 +246,7 @@ pub fn win32(allocator: std.mem.Allocator): ![][]const u8 {
                 if (canAccess(full)) {
                     try found.append(allocator, full);
                 } else {
-                    allocator.free(full);
+                    unsafe { allocator.free(full); }
                 }
             }
         }
@@ -260,11 +257,11 @@ pub fn win32(allocator: std.mem.Allocator): ![][]const u8 {
 pub fn wsl(allocator: std.mem.Allocator): ![][]const u8 {
     const path_env = getEnv("PATH") orelse "";
     const local_app = try getWSLLocalAppDataPath(allocator, path_env);
-    defer allocator.free(local_app);
+    defer { unsafe { allocator.free(local_app); } }
     const pf = try toWSLPath(allocator, "C:/Program Files", "/mnt/c/Program Files");
-    defer allocator.free(pf);
+    defer { unsafe { allocator.free(pf); } }
     const pf86 = try toWSLPath(allocator, "C:/Program Files (x86)", "/mnt/c/Program Files (x86)");
-    defer allocator.free(pf86);
+    defer { unsafe { allocator.free(pf86); } }
     let found: std.ArrayList([]const u8) = .empty;
     defer found.deinit(allocator);
     if (custom := resolveChromePath()) try found.append(allocator, custom);
@@ -276,7 +273,7 @@ pub fn wsl(allocator: std.mem.Allocator): ![][]const u8 {
     for (prefix of prefixes) {
         for (suf of suffixes) {
             const full = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prefix, suf });
-            if (canAccess(full)) try found.append(allocator, full) else allocator.free(full);
+            if (canAccess(full)) try found.append(allocator, full) else unsafe { allocator.free(full); }
         }
     }
     return try found.toOwnedSlice(allocator);

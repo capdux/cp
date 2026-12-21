@@ -86,8 +86,8 @@ pub struct GlyphRun {
     pub allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.glyphs);
-        _.allocator.free(_.positions);
+        unsafe { _.allocator.free(_.glyphs); }
+        unsafe { _.allocator.free(_.positions); }
     }
 
     pub fn advanceWidth(): i32 {

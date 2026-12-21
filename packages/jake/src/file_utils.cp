@@ -4,6 +4,8 @@ import { readdirR as filelistReaddirR } from "../../filelist/src/index.cp";
 import { JakeError } from "./logger.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub fn isAbsolute(p: []const u8): bool {
     if (p.len == 0) return false;
     if (p[0] == '/') return true;
@@ -16,24 +18,23 @@ pub fn isAbsolute(p: []const u8): bool {
 pub fn absolutize(allocator: std.mem.Allocator, p: []const u8, cwd: []const u8): ![]u8 {
     if (isAbsolute(p)) return try normalizePath(allocator, p);
     const joined = try joinPath(allocator, cwd, p);
-    defer allocator.free(joined);
+    defer { unsafe { allocator.free(joined); } }
     return try normalizePath(allocator, joined);
 }
 
 pub fn joinPath(allocator: std.mem.Allocator, a: []const u8, b: []const u8): ![]u8 {
-    if (a.len == 0) return try allocator.dupe(u8, b);
-    if (b.len == 0) return try allocator.dupe(u8, a);
-    if (isAbsolute(b)) return try allocator.dupe(u8, b);
+    if (a.len == 0) return try unsafe { allocator.dupe(u8, b) };
+    if (b.len == 0) return try unsafe { allocator.dupe(u8, a) };
+    if (isAbsolute(b)) return try unsafe { allocator.dupe(u8, b) };
     const a_trim = if (a[a.len - 1] == '/') a[0 .. a.len - 1] else a;
     const b_trim = if (b[0] == '/') b[1..] else b;
     return try std.fmt.allocPrint(allocator, "{s}/{s}", .{ a_trim, b_trim });
 }
 
 pub fn normalizePath(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    if (raw.len == 0) return try allocator.dupe(u8, ".");
+    if (raw.len == 0) return try unsafe { allocator.dupe(u8, ".") };
     const abs = raw[0] == '/';
-    let segs = std.ArrayList([]const u8).empty;
-    defer segs.deinit(allocator);
+    let segs = ManagedVec<[]const u8>.init(allocator);
 
     let it = std.mem.splitScalar(u8, raw, '/');
     while (seg := it.next()) {
@@ -42,23 +43,22 @@ pub fn normalizePath(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
             if (segs.items.len > 0 && !std.mem.eql(u8, segs.items[segs.items.len - 1], "..")) {
                 * = segs.pop();
             } else if (!abs) {
-                try segs.append(allocator, "..");
+                try segs.push("..");
             }
         } else {
-            try segs.append(allocator, seg);
+            try segs.push(seg);
         }
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (abs) try out.append(allocator, '/');
+    let out = OwnedBytes.init(allocator);
+    if (abs) try out.appendByte('/');
     for (i of 0..segs.items.len) {
         const idx = @as(usize, @intCast(i));
-        if (idx > 0) try out.append(allocator, '/');
-        try out.appendSlice(allocator, segs.items[idx]);
+        if (idx > 0) try out.appendByte('/');
+        try out.appendSlice(segs.items[idx]);
     }
-    if (out.items.len == 0) try out.append(allocator, '.');
-    return try out.toOwnedSlice(allocator);
+    if (out.items.len == 0) try out.appendByte('.');
+    return try out.toOwnedSlice();
 }
 
 pub fn dirname(p: []const u8): []const u8 {
@@ -132,7 +132,7 @@ pub fn copyFile(from_path: []const u8, to_path: []const u8): !void {
         try mkdirP(parent);
     }
     const content = try readFileSync(std.heap.page_allocator, from_path);
-    defer std.heap.page_allocator.free(content);
+    defer { unsafe { std.heap.page_allocator.free(content); } }
     try writeFileSync(to_path, content);
 }
 
@@ -142,7 +142,7 @@ pub fn cpR(allocator: std.mem.Allocator, from_path: []const u8, to_path: []const
     if (!isDirectoryPath(from_path)) {
         if (fileExists(to_path) && isDirectoryPath(to_path)) {
             const dest = try joinPath(allocator, to_path, basename(from_path));
-            defer allocator.free(dest);
+            defer { unsafe { allocator.free(dest); } }
             try copyFile(from_path, dest);
         } else {
             try copyFile(from_path, to_path);
@@ -152,8 +152,8 @@ pub fn cpR(allocator: std.mem.Allocator, from_path: []const u8, to_path: []const
     try mkdirP(to_path);
     const all = try filelistReaddirR(allocator, from_path);
     defer {
-        for (p of all) allocator.free(p);
-        allocator.free(all);
+        for (p of all) unsafe { allocator.free(p); }
+        unsafe { allocator.free(all); }
     }
     for (p of all) {
         if (std.mem.eql(u8, p, from_path)) continue;
@@ -163,7 +163,7 @@ pub fn cpR(allocator: std.mem.Allocator, from_path: []const u8, to_path: []const
             if (rel.len > 0 && rel[0] == '/') rel = rel[1..];
         }
         const dest = try joinPath(allocator, to_path, rel);
-        defer allocator.free(dest);
+        defer { unsafe { allocator.free(dest); } }
         if (isDirectoryPath(p)) {
             try mkdirP(dest);
         } else {

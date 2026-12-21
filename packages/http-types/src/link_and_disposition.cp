@@ -17,8 +17,8 @@ pub struct LinkParam {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -29,7 +29,7 @@ pub struct LinkValue {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, uri_in: []const u8): !LinkValue {
-        const u = try allocator.dupe(u8, uri_in);
+        const u = try unsafe { allocator.dupe(u8, uri_in) };
         return LinkValue {
             uri_str: u,
             params: std.ArrayList(LinkParam).empty,
@@ -38,7 +38,7 @@ pub struct LinkValue {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.uri_str);
+        unsafe { _.allocator.free(_.uri_str); }
         let i: usize = 0;
         while (i < _.params.items.len) {
             _.params.items[i].deinit(_.allocator);
@@ -55,16 +55,16 @@ pub struct LinkValue {
         let i: usize = 0;
         while (i < _.params.items.len) {
             if (eqIgnoreCase(_.params.items[i].key, key)) {
-                const nv = try _.allocator.dupe(u8, val);
-                _.allocator.free(_.params.items[i].value);
+                const nv = try unsafe { _.allocator.dupe(u8, val) };
+                unsafe { _.allocator.free(_.params.items[i].value); }
                 _.params.items[i].value = nv;
                 return;
             }
             i += 1;
         }
-        const k = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, val);
+        const k = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(k); } }
+        const v = try unsafe { _.allocator.dupe(u8, val) };
         try _.params.append(_.allocator, LinkParam { key: k, value: v });
     }
 
@@ -263,7 +263,7 @@ pub struct LinkHeader {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(LINK, val);
     }
 }
@@ -328,19 +328,19 @@ pub struct ContentDisposition {
     }
 
     pub fn deinit(*_) {
-        if (_.name_str != null) _.allocator.free(_.name_str.?);
-        if (_.filename_str != null) _.allocator.free(_.filename_str.?);
+        if (_.name_str != null) unsafe { _.allocator.free(_.name_str.?); }
+        if (_.filename_str != null) unsafe { _.allocator.free(_.filename_str.?); }
     }
 
     pub fn setName(*_, n: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, n);
-        if (_.name_str != null) _.allocator.free(_.name_str.?);
+        const dup = try unsafe { _.allocator.dupe(u8, n) };
+        if (_.name_str != null) unsafe { _.allocator.free(_.name_str.?); }
         _.name_str = dup;
     }
 
     pub fn setFilename(*_, f: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, f);
-        if (_.filename_str != null) _.allocator.free(_.filename_str.?);
+        const dup = try unsafe { _.allocator.dupe(u8, f) };
+        if (_.filename_str != null) unsafe { _.allocator.free(_.filename_str.?); }
         _.filename_str = dup;
     }
 
@@ -434,7 +434,7 @@ pub struct ContentDisposition {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(CONTENT_DISPOSITION, val);
     }
 }

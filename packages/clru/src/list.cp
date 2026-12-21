@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Sentinel index representing an absent node link (`usize::MAX`).
 pub const SENTINEL: usize = std.math.maxInt(usize);
 
@@ -55,9 +57,9 @@ pub struct FixedSizeList<T> {
     /// Creates an empty `FixedSizeList` with capacity `cap` and pre-allocated storage for `res` nodes.
     pub static fn withMemory(alloc: std.mem.Allocator, cap: usize, res: usize): FixedSizeList<T>! {
         const clamped = if (res > cap) cap else res;
-        let nodes_list: std.ArrayList(FixedSizeListNode<T>?) = .empty;
+        let nodes_list = ManagedVec<FixedSizeListNode<T>?>.init(alloc);
         if (clamped > 0) {
-            try nodes_list.ensureTotalCapacity(alloc, clamped);
+            try nodes_list.reserve(clamped);
         }
         return FixedSizeList<T> {
             alloc: alloc,

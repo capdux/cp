@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub err XmlBuilderError {
     InvalidXml,
     InvalidJson,
@@ -95,8 +97,8 @@ pub struct XmlDeclInfo {
     standalone: bool? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.version.len > 0) alloc.free(_.version);
-        if (_.encoding.len > 0) alloc.free(_.encoding);
+        if (_.version.len > 0) unsafe { alloc.free(_.version); }
+        if (_.encoding.len > 0) unsafe { alloc.free(_.encoding); }
         _.version = &.{};
         _.encoding = &.{};
     }
@@ -108,9 +110,9 @@ pub struct DocTypeInfo {
     sys_id: []u8 = &.{},
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.pub_id.len > 0) alloc.free(_.pub_id);
-        if (_.sys_id.len > 0) alloc.free(_.sys_id);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.pub_id.len > 0) unsafe { alloc.free(_.pub_id); }
+        if (_.sys_id.len > 0) unsafe { alloc.free(_.sys_id); }
         _.name = &.{};
         _.pub_id = &.{};
         _.sys_id = &.{};
@@ -151,29 +153,28 @@ fn startsWithXmlEntity(s: []const u8, pos: usize): bool {
 
 /// Encodes XML text node values (`&`, `<`, `>`, `\r`) matching xmlbuilder2 `constants.js`.
 pub fn encodeTextValue(alloc: std.mem.Allocator, input: []const u8, no_double_encoding: bool): ([]u8) ! XmlBuilderError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const c = input[i];
         if (c == '&') {
             if (no_double_encoding and startsWithXmlEntity(input, i)) {
-                out.append(alloc, '&') catch return XmlBuilderError.OutOfMemory;
+                out.appendByte('&') catch return XmlBuilderError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "&amp;") catch return XmlBuilderError.OutOfMemory;
+                out.appendSlice("&amp;") catch return XmlBuilderError.OutOfMemory;
             }
         } else if (c == '<') {
-            out.appendSlice(alloc, "&lt;") catch return XmlBuilderError.OutOfMemory;
+            out.appendSlice("&lt;") catch return XmlBuilderError.OutOfMemory;
         } else if (c == '>') {
-            out.appendSlice(alloc, "&gt;") catch return XmlBuilderError.OutOfMemory;
+            out.appendSlice("&gt;") catch return XmlBuilderError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "&#13;") catch return XmlBuilderError.OutOfMemory;
+            out.appendSlice("&#13;") catch return XmlBuilderError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return XmlBuilderError.OutOfMemory;
+            out.appendByte(c) catch return XmlBuilderError.OutOfMemory;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc) catch return XmlBuilderError.OutOfMemory;
+    return out.toOwnedSlice() catch return XmlBuilderError.OutOfMemory;
 }
 
 /// Encodes XML attribute values (`&`, `<`, `>`, `"`, `\t`, `\n`, `\r`) matching xmlbuilder2 `constants.js`.

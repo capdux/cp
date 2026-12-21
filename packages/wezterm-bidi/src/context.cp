@@ -10,6 +10,8 @@ import { ParagraphDirectionHint, BidiRun, ReorderedRun, BracketPair, findBracket
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Represents a maximal level run `[start, end)` after X9 removal.
 struct LevelRun {
     start: usize,
@@ -332,8 +334,8 @@ pub struct BidiContext {
         if (runs.items.len == 0) return seqs;
 
         // Track which runs have been consumed into a sequence
-        let consumed = try _.alloc.alloc(bool, runs.items.len);
-        defer _.alloc.free(consumed);
+        let consumed = try unsafe { _.alloc.alloc(bool, runs.items.len) };
+        defer { unsafe { _.alloc.free(consumed); } }
         for (i of 0..consumed.len) {
             consumed[i] = false;
         }
@@ -666,7 +668,7 @@ pub struct BidiContext {
     /// Applies UAX #9 Rule L1 to reset trailing whitespace/separators on line `[line_start, line_end)`.
     fn computeLineLevels(*_, alloc: std.mem.Allocator, line_start: usize, line_end: usize): ![]Level {
         const line_len = line_end - line_start;
-        let line_levels = try alloc.alloc(Level, line_len);
+        let line_levels = try unsafe { alloc.alloc(Level, line_len) };
         for (i of 0..line_len) {
             const iu: usize = @intCast(i);
             const orig_i = line_start + iu;
@@ -715,7 +717,7 @@ pub struct BidiContext {
         if (line_start >= line_end || line_end > _.levels.items.len) return out;
 
         const line_levels = try _.computeLineLevels(alloc, line_start, line_end);
-        defer alloc.free(line_levels);
+        defer { unsafe { alloc.free(line_levels); } }
 
         // Group into contiguous level runs (skipping removed-by-X9 entries)
         let pos: usize = 0;
@@ -778,8 +780,7 @@ pub struct BidiContext {
         let runs = try _.reorderedRuns(alloc, 0, _.codepoints.items.len);
         defer runs.deinit(alloc);
 
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let enc: [4]u8 = undefined;
 
         for (run of runs.items) {
@@ -788,17 +789,17 @@ pub struct BidiContext {
                 while (idx > run.start) {
                     idx -= 1;
                     const n = encodeCodepoint(_.codepoints.items[idx], &enc);
-                    try buf.appendSlice(alloc, enc[0..n]);
+                    try buf.appendSlice(enc[0..n]);
                 }
             } else {
                 let idx = run.start;
                 while (idx < run.end) {
                     const n = encodeCodepoint(_.codepoints.items[idx], &enc);
-                    try buf.appendSlice(alloc, enc[0..n]);
+                    try buf.appendSlice(enc[0..n]);
                     idx += 1;
                 }
             }
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 }

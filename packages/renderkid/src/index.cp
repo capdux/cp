@@ -1,5 +1,7 @@
 // Source: npm/renderkid@3.0.0 (https://github.com/AriaMinaei/RenderKid, MIT) | Upstream LOC: 3382 -> CP LOC: 2761 (81.6%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, eqIgnoreCase } from "cap:ascii";
 import { JsonValue } from "cap:json";
 import { DomNodeType } from "dom-converter";
@@ -136,20 +138,19 @@ pub struct RenderKid {
 
     /// Render an HTML/XML markup string into ANSI-colored (or plain) console output.
     pub fn render(input: []const u8, with_colors: bool): ![]u8 {
-        let wrapped = std.ArrayList(u8).empty;
-        defer wrapped.deinit(_.alloc);
-        try wrapped.appendSlice(_.alloc, "<body>");
-        try wrapped.appendSlice(_.alloc, input);
-        try wrapped.appendSlice(_.alloc, "</body>");
+        let wrapped = OwnedBytes.init(_.alloc);
+        try wrapped.appendSlice("<body>");
+        try wrapped.appendSlice(input);
+        try wrapped.appendSlice("</body>");
 
         let frag = try stringToDom(_.alloc, wrapped.items);
         defer {
             frag.deinit(_.alloc);
-            _.alloc.destroy(frag);
+            unsafe { _.alloc.destroy(frag); }
         }
 
         const raw_markup = try _.renderDom(frag);
-        defer _.alloc.free(raw_markup);
+        defer { unsafe { _.alloc.free(raw_markup); } }
         return _.paintOutput(raw_markup, with_colors);
     }
 
@@ -158,13 +159,13 @@ pub struct RenderKid {
         let inner_frag = try objectToDom(_.alloc, val);
         defer {
             inner_frag.deinit(_.alloc);
-            _.alloc.destroy(inner_frag);
+            unsafe { _.alloc.destroy(inner_frag); }
         }
 
         let body = try RkNode.createTag(_.alloc, "body");
         defer {
             body.deinit(_.alloc);
-            _.alloc.destroy(body);
+            unsafe { _.alloc.destroy(body); }
         }
         // Move parsed children into fake <body> root
         for (i of 0..inner_frag.children.items.len) {
@@ -178,14 +179,14 @@ pub struct RenderKid {
         try _.renderBlockNode(body, root_block);
 
         const raw_markup = try layout.get(_.alloc);
-        defer _.alloc.free(raw_markup);
+        defer { unsafe { _.alloc.free(raw_markup); } }
         return _.paintOutput(raw_markup, with_colors);
     }
 
     fn paintOutput(markup: []const u8, with_colors: bool): ![]u8 {
         const painted = try paint(_.alloc, markup);
         if (with_colors) return painted;
-        defer _.alloc.free(painted);
+        defer { unsafe { _.alloc.free(painted); } }
         return stripAnsi(_.alloc, painted);
     }
 
@@ -229,11 +230,11 @@ pub struct RenderKid {
 
     fn renderText(node: *const RkNode, parent_display: DisplayKind, parent_block: *Block): !void {
         const collapsed = try collapseWhitespace(_.alloc, node.data);
-        defer _.alloc.free(collapsed);
+        defer { unsafe { _.alloc.free(collapsed); } }
         const text = if (parent_display != .Inline) std.mem.trim(u8, collapsed, " \t\r\n") else collapsed;
         if (text.len == 0) return;
         const with_nl = try replaceAll(_.alloc, text, "&nl;", "\n");
-        defer _.alloc.free(with_nl);
+        defer { unsafe { _.alloc.free(with_nl); } }
         try parent_block.write(with_nl);
     }
 

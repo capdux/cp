@@ -101,7 +101,7 @@ pub struct Handler {
         // 3. Try matching forwarding rules
         if (fwd := _.state.matchForwardingRule(req)) {
             const target = try buildForwardedTargetUrl(_.alloc, fwd.config.target_base_url, req);
-            defer _.alloc.free(target);
+            defer { unsafe { _.alloc.free(target); } }
 
             let fwd_req = try req.clone(_.alloc);
             defer fwd_req.deinit(_.alloc);
@@ -124,7 +124,7 @@ pub struct Handler {
         // 4. Try matching proxy rules
         if (prx := _.state.matchProxyRule(req)) {
             const target = try req.uri.formatAbsoluteForm(_.alloc);
-            defer _.alloc.free(target);
+            defer { unsafe { _.alloc.free(target); } }
 
             let prx_req = try req.clone(_.alloc);
             defer prx_req.deinit(_.alloc);
@@ -171,7 +171,7 @@ pub struct Handler {
                     return try buildJsonErrorResponse(_.alloc, 404, "Mock not found");
                 };
                 const body = try std.fmt.allocPrint(_.alloc, "{{\"id\":{d},\"call_counter\":{d}}}", .{ id, hits });
-                defer _.alloc.free(body);
+                defer { unsafe { _.alloc.free(body); } }
                 return try buildJsonResponse(_.alloc, 200, body);
             },
             AdminRouteKind.DeleteMock => {
@@ -185,7 +185,7 @@ pub struct Handler {
                 const yaml = req.bodyBytes();
                 const count = try loadStaticMocksFromYaml(_.alloc, yaml, _.state);
                 const body = try std.fmt.allocPrint(_.alloc, "{{\"loaded\":{d}}}", .{count});
-                defer _.alloc.free(body);
+                defer { unsafe { _.alloc.free(body); } }
                 return try buildJsonResponse(_.alloc, 201, body);
             },
             AdminRouteKind.DeleteForwardingRule => {
@@ -207,7 +207,7 @@ pub struct Handler {
                 const yaml = _.state.exportRecordingYaml(_.alloc, id) catch {
                     return try buildJsonErrorResponse(_.alloc, 404, "Recording not found");
                 };
-                defer _.alloc.free(yaml);
+                defer { unsafe { _.alloc.free(yaml); } }
                 let resp = HttpMockResponse { status: 200, headers: .empty, body: HttpMockBytes.empty() };
                 errdefer resp.deinit(_.alloc);
                 try resp.headers.append(_.alloc, try KeyValuePair.init(_.alloc, "content-type", "application/yaml"));
@@ -228,7 +228,7 @@ pub struct Handler {
                     "{{\"active_mocks\":{d},\"static_mocks\":{d},\"history\":{d},\"forwarding_rules\":{d},\"proxy_rules\":{d},\"recordings\":{d}}}",
                     .{ st.active_mocks, st.static_mocks, st.recorded_history_len, st.forwarding_rules, st.proxy_rules, st.active_recordings },
                 );
-                defer _.alloc.free(body);
+                defer { unsafe { _.alloc.free(body); } }
                 return try buildJsonResponse(_.alloc, 200, body);
             },
             else => {
@@ -360,7 +360,7 @@ pub fn buildForwardedTargetUrl(
     else
         target_base_url;
     const origin = try req.uri.formatOriginForm(alloc);
-    defer alloc.free(origin);
+    defer { unsafe { alloc.free(origin); } }
     return try std.fmt.allocPrint(alloc, "{s}{s}", .{ base, origin });
 }
 
@@ -396,6 +396,6 @@ fn buildJsonErrorResponse(alloc: std.mem.Allocator, status: u16, msg: []const u8
     let er = try ErrorResponse.init(alloc, msg);
     defer er.deinit(alloc);
     const json = try er.toJson(alloc);
-    defer alloc.free(json);
+    defer { unsafe { alloc.free(json); } }
     return try buildJsonResponse(alloc, status, json);
 }

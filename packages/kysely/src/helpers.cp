@@ -53,6 +53,8 @@ import { SelectQueryBuilder } from "./select_builder.cp";
 import { PluginPipeline } from "./plugins.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // Dialect-Specific JSON Aggregation & Object Helpers
 // (Mirrors kysely/helpers/postgres, mysql, sqlite, mssql)
@@ -88,10 +90,10 @@ pub fn postgresJsonArrayFrom(
 ): RawBuilder! {
     const compiled = try subquery.compile();
     const sub_node = try CoreNode.allocSubquery(allocator, compiled.sql, compiled.parameters);
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "coalesce((select json_agg(agg) from ";
     frags[1] = " as agg), '[]')";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = sub_node;
     return try sqlTemplate(allocator, frags, params);
 }
@@ -103,10 +105,10 @@ pub fn postgresJsonObjectFrom(
 ): RawBuilder! {
     const compiled = try subquery.compile();
     const sub_node = try CoreNode.allocSubquery(allocator, compiled.sql, compiled.parameters);
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "(select to_json(obj) from ";
     frags[1] = " as obj)";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = sub_node;
     return try sqlTemplate(allocator, frags, params);
 }
@@ -126,10 +128,10 @@ pub fn mysqlJsonArrayFrom(
 ): RawBuilder! {
     const compiled = try subquery.compile();
     const sub_node = try CoreNode.allocSubquery(allocator, compiled.sql, compiled.parameters);
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "coalesce((select json_arrayagg(agg) from ";
     frags[1] = " as agg), json_array())";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = sub_node;
     return try sqlTemplate(allocator, frags, params);
 }
@@ -141,10 +143,10 @@ pub fn mysqlJsonObjectFrom(
 ): RawBuilder! {
     const compiled = try subquery.compile();
     const sub_node = try CoreNode.allocSubquery(allocator, compiled.sql, compiled.parameters);
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "(select json_object(obj) from ";
     frags[1] = " as obj)";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = sub_node;
     return try sqlTemplate(allocator, frags, params);
 }
@@ -164,10 +166,10 @@ pub fn sqliteJsonArrayFrom(
 ): RawBuilder! {
     const compiled = try subquery.compile();
     const sub_node = try CoreNode.allocSubquery(allocator, compiled.sql, compiled.parameters);
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "coalesce((select json_group_array(agg) from ";
     frags[1] = " as agg), '[]')";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = sub_node;
     return try sqlTemplate(allocator, frags, params);
 }
@@ -179,10 +181,10 @@ pub fn sqliteJsonObjectFrom(
 ): RawBuilder! {
     const compiled = try subquery.compile();
     const sub_node = try CoreNode.allocSubquery(allocator, compiled.sql, compiled.parameters);
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "(select json_object(obj) from ";
     frags[1] = " as obj)";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = sub_node;
     return try sqlTemplate(allocator, frags, params);
 }
@@ -202,10 +204,10 @@ pub fn mssqlJsonArrayFrom(
 ): RawBuilder! {
     const compiled = try subquery.compile();
     const sub_node = try CoreNode.allocSubquery(allocator, compiled.sql, compiled.parameters);
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "coalesce((select * from ";
     frags[1] = " as [agg] for json path), '[]')";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = sub_node;
     return try sqlTemplate(allocator, frags, params);
 }
@@ -217,10 +219,10 @@ pub fn mssqlJsonObjectFrom(
 ): RawBuilder! {
     const compiled = try subquery.compile();
     const sub_node = try CoreNode.allocSubquery(allocator, compiled.sql, compiled.parameters);
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "(select * from ";
     frags[1] = " as [obj] for json path, without_array_wrapper)";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = sub_node;
     return try sqlTemplate(allocator, frags, params);
 }
@@ -276,8 +278,8 @@ fn buildJsonObjectCall(
         const empty_sql = try std.fmt.allocPrint(allocator, "{s}()", .{func_name});
         return try sqlRaw(allocator, empty_sql);
     }
-    let frags = try allocator.alloc(string, fields.len * 2 + 1);
-    let params = try allocator.alloc(CoreNodePtr, fields.len * 2);
+    let frags = try unsafe { allocator.alloc(string, fields.len * 2 + 1) };
+    let params = try unsafe { allocator.alloc(CoreNodePtr, fields.len * 2) };
     frags[0] = try std.fmt.allocPrint(allocator, "{s}(", .{func_name});
     let i: usize = 0;
     while (i < fields.len) : (i += 1) {
@@ -297,8 +299,7 @@ fn buildJsonObjectCall(
 /// `"name asc"`, or `"person.id"`.
 pub fn parseOrderByString(allocator: std.mem.Allocator, spec: string): OrderByItemNode! {
     const s = trim(spec);
-    let tokens: std.ArrayListUnmanaged(string) = .empty;
-    defer tokens.deinit(allocator);
+    let tokens = ManagedVec<string>.init(allocator);
 
     let i: usize = 0;
     while (i < s.len) {
@@ -306,7 +307,7 @@ pub fn parseOrderByString(allocator: std.mem.Allocator, spec: string): OrderByIt
         if (i >= s.len) break;
         const start = i;
         while (i < s.len && !isSpace(s[i])) : (i += 1) {}
-        try tokens.append(allocator, s[start..i]);
+        try tokens.push(s[start..i]);
     }
 
     if (tokens.items.len == 0) {
@@ -374,7 +375,7 @@ pub fn parseGroupByList(allocator: std.mem.Allocator, csv_cols: string): ([]cons
 
 /// Parses a slice of `SqlField` into `[]const ColumnUpdateNode`.
 pub fn parseUpdateObject(allocator: std.mem.Allocator, fields: []const SqlField): ([]const ColumnUpdateNode)! {
-    let out = try allocator.alloc(ColumnUpdateNode, fields.len);
+    let out = try unsafe { allocator.alloc(ColumnUpdateNode, fields.len) };
     let i: usize = 0;
     while (i < fields.len) : (i += 1) {
         const col_n = try CoreNode.allocColumn(allocator, ColumnNode.create(fields[i].key));

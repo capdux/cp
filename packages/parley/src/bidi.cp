@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Source: /data/dev/capsurf/vendor/parley/parley_engine/src/bidi.rs
 // Lightweight Unicode UAX #9 BiDi resolution, UTF-8 decoding, and script classification.
 
@@ -214,8 +215,8 @@ pub struct BidiParagraph {
 
     /// Frees the owned `chars` and `levels` buffers and resets slices to empty.
     pub fn deinit(*_) {
-        if (_.chars.len > 0) _.alloc.free(_.chars);
-        if (_.levels.len > 0) _.alloc.free(_.levels);
+        if (_.chars.len > 0) unsafe { _.alloc.free(_.chars); }
+        if (_.levels.len > 0) unsafe { _.alloc.free(_.levels); }
         _.chars = [];
         _.levels = [];
     }
@@ -248,28 +249,27 @@ pub fn resolveBidiParagraph(
     text: []const u8,
     base_dir: BaseDirection
 ): BidiParagraph! {
-    let char_list: std.ArrayListUnmanaged(DecodedChar) = .empty;
-    defer char_list.deinit(alloc);
+    let char_list = ManagedVec<DecodedChar>.init(alloc);
 
     let off: usize = 0;
     while (off < text.len) {
         const dc = decodeUtf8Next(text, off);
-        try char_list.append(alloc, dc);
+        try char_list.push(dc);
         off = dc.byte_end;
     }
 
     const n = char_list.items.len;
-    const chars = try alloc.alloc(DecodedChar, n);
-    errdefer alloc.free(chars);
+    const chars = try unsafe { alloc.alloc(DecodedChar, n) };
+    errdefer { unsafe { alloc.free(chars); } }
     if (n > 0) {
         @memcpy(chars, char_list.items);
     }
 
-    let levels = try alloc.alloc(u8, n);
-    errdefer alloc.free(levels);
+    let levels = try unsafe { alloc.alloc(u8, n) };
+    errdefer { unsafe { alloc.free(levels); } }
 
-    let classes = try alloc.alloc(BidiClass, n);
-    defer alloc.free(classes);
+    let classes = try unsafe { alloc.alloc(BidiClass, n) };
+    defer { unsafe { alloc.free(classes); } }
 
     let i: usize = 0;
     while (i < n) : (i += 1) {
@@ -434,7 +434,7 @@ pub fn resolveBidiParagraph(
 /// Returns a newly allocated slice of logical indices in visual left-to-right order.
 pub fn reorderVisualRuns(alloc: std.mem.Allocator, levels: []const u8): []usize! {
     const n = levels.len;
-    let order = try alloc.alloc(usize, n);
+    let order = try unsafe { alloc.alloc(usize, n) };
     let i: usize = 0;
     let max_level: u8 = 0;
     let min_odd: u8 = 255;

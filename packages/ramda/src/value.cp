@@ -4,6 +4,8 @@
 import { strEq, eqIgnoreCase } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Runtime type tag mirroring Ramda's `R.type` classification.
 pub enum ValueKind {
     Nil,
@@ -88,7 +90,7 @@ pub struct RValue {
     }
 
     pub static fn makeReduced(alloc: std.mem.Allocator, val: RValue): RValue! {
-        let ptr = try alloc.create(RValue);
+        let ptr = try unsafe { alloc.create(RValue) };
         ptr.* = val;
         return RValue{ tag: .Reduced, inner_v: ptr };
     }
@@ -485,11 +487,11 @@ pub fn clone(alloc: std.mem.Allocator, v: RValue): RValue! {
         .Int => RValue.fromInt(v.int_v),
         .Float => RValue.fromFloat(v.float_v),
         .Str => {
-            const dup = try alloc.dupe(u8, v.str_v);
+            const dup = try unsafe { alloc.dupe(u8, v.str_v) };
             return RValue.fromStr(dup);
         },
         .List => {
-            let out = try alloc.alloc(RValue, v.list_v.len);
+            let out = try unsafe { alloc.alloc(RValue, v.list_v.len) };
             let i: usize = 0;
             while (i < v.list_v.len) : (i += 1) {
                 out[i] = try clone(alloc, v.list_v[i]);
@@ -497,10 +499,10 @@ pub fn clone(alloc: std.mem.Allocator, v: RValue): RValue! {
             return RValue.fromList(out);
         },
         .Obj => {
-            let out = try alloc.alloc(ObjEntry, v.obj_v.len);
+            let out = try unsafe { alloc.alloc(ObjEntry, v.obj_v.len) };
             let i: usize = 0;
             while (i < v.obj_v.len) : (i += 1) {
-                const k = try alloc.dupe(u8, v.obj_v[i].key);
+                const k = try unsafe { alloc.dupe(u8, v.obj_v[i].key) };
                 const val = try clone(alloc, v.obj_v[i].value);
                 out[i] = ObjEntry{ key: k, value: val };
             }
@@ -515,14 +517,14 @@ pub fn clone(alloc: std.mem.Allocator, v: RValue): RValue! {
 
 /// Deep clone of a typed slice.
 pub fn cloneSlice(comptime T: type, alloc: std.mem.Allocator, slice: []const T): ([]T)! {
-    return alloc.dupe(T, slice);
+    return unsafe { alloc.dupe(T, slice) };
 }
 
 /// Formats an `RValue` into its Ramda-compatible string representation (`R.toString`).
 pub fn toString(alloc: std.mem.Allocator, v: RValue): ([]u8)! {
-    let buf: std.ArrayList(u8) = .empty;
+    let buf = OwnedBytes.init(alloc);
     try writeValueString(alloc, *buf, v);
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 fn writeEscapedStr(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: []const u8): void! {
@@ -739,7 +741,7 @@ pub fn clampSliceIndex(idx: i64, len: usize): usize {
 
 /// Convenience builder for creating a list `RValue` from `i64` slice.
 pub fn listFromI64(alloc: std.mem.Allocator, nums: []const i64): RValue! {
-    let out = try alloc.alloc(RValue, nums.len);
+    let out = try unsafe { alloc.alloc(RValue, nums.len) };
     let i: usize = 0;
     while (i < nums.len) : (i += 1) {
         out[i] = RValue.fromInt(nums[i]);
@@ -749,7 +751,7 @@ pub fn listFromI64(alloc: std.mem.Allocator, nums: []const i64): RValue! {
 
 /// Convenience builder for creating a list `RValue` from `f64` slice.
 pub fn listFromF64(alloc: std.mem.Allocator, nums: []const f64): RValue! {
-    let out = try alloc.alloc(RValue, nums.len);
+    let out = try unsafe { alloc.alloc(RValue, nums.len) };
     let i: usize = 0;
     while (i < nums.len) : (i += 1) {
         out[i] = RValue.fromFloat(nums[i]);
@@ -759,7 +761,7 @@ pub fn listFromF64(alloc: std.mem.Allocator, nums: []const f64): RValue! {
 
 /// Convenience builder for creating a list `RValue` from string slice.
 pub fn listFromStrings(alloc: std.mem.Allocator, strs: []const []const u8): RValue! {
-    let out = try alloc.alloc(RValue, strs.len);
+    let out = try unsafe { alloc.alloc(RValue, strs.len) };
     let i: usize = 0;
     while (i < strs.len) : (i += 1) {
         out[i] = RValue.fromStr(strs[i]);

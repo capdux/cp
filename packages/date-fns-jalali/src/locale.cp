@@ -2,6 +2,8 @@
 // Ported from locale/fa-IR/* and locale/en-US/* (localize, formatDistance, formatRelative, formatLong, match).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, isAlpha } from "cap:ascii";
 import {
     LocaleCode,
@@ -541,128 +543,128 @@ pub fn formatDistanceLocale(
     if (locale == LocaleCode.FaIR) {
         base = switch (token) {
             DistanceToken.LessThanXSeconds => if (count == 1)
-                try allocator.dupe(u8, "کمتر از یک ثانیه")
+                try unsafe { allocator.dupe(u8, "کمتر از یک ثانیه") }
             else
                 try std.fmt.allocPrint(allocator, "کمتر از {d} ثانیه", .{ count }),
             DistanceToken.XSeconds => if (count == 1)
-                try allocator.dupe(u8, "1 ثانیه")
+                try unsafe { allocator.dupe(u8, "1 ثانیه") }
             else
                 try std.fmt.allocPrint(allocator, "{d} ثانیه", .{ count }),
-            DistanceToken.HalfAMinute => try allocator.dupe(u8, "نیم دقیقه"),
+            DistanceToken.HalfAMinute => try unsafe { allocator.dupe(u8, "نیم دقیقه") },
             DistanceToken.LessThanXMinutes => if (count == 1)
-                try allocator.dupe(u8, "کمتر از یک دقیقه")
+                try unsafe { allocator.dupe(u8, "کمتر از یک دقیقه") }
             else
                 try std.fmt.allocPrint(allocator, "کمتر از {d} دقیقه", .{ count }),
             DistanceToken.XMinutes => if (count == 1)
-                try allocator.dupe(u8, "1 دقیقه")
+                try unsafe { allocator.dupe(u8, "1 دقیقه") }
             else
                 try std.fmt.allocPrint(allocator, "{d} دقیقه", .{ count }),
             DistanceToken.AboutXHours => if (count == 1)
-                try allocator.dupe(u8, "حدود 1 ساعت")
+                try unsafe { allocator.dupe(u8, "حدود 1 ساعت") }
             else
                 try std.fmt.allocPrint(allocator, "حدود {d} ساعت", .{ count }),
             DistanceToken.XHours => if (count == 1)
-                try allocator.dupe(u8, "1 ساعت")
+                try unsafe { allocator.dupe(u8, "1 ساعت") }
             else
                 try std.fmt.allocPrint(allocator, "{d} ساعت", .{ count }),
             DistanceToken.XDays => if (count == 1)
-                try allocator.dupe(u8, "1 روز")
+                try unsafe { allocator.dupe(u8, "1 روز") }
             else
                 try std.fmt.allocPrint(allocator, "{d} روز", .{ count }),
             DistanceToken.AboutXWeeks => if (count == 1)
-                try allocator.dupe(u8, "حدود 1 هفته")
+                try unsafe { allocator.dupe(u8, "حدود 1 هفته") }
             else
                 try std.fmt.allocPrint(allocator, "حدود {d} هفته", .{ count }),
             DistanceToken.XWeeks => if (count == 1)
-                try allocator.dupe(u8, "1 هفته")
+                try unsafe { allocator.dupe(u8, "1 هفته") }
             else
                 try std.fmt.allocPrint(allocator, "{d} هفته", .{ count }),
             DistanceToken.AboutXMonths => if (count == 1)
-                try allocator.dupe(u8, "حدود 1 ماه")
+                try unsafe { allocator.dupe(u8, "حدود 1 ماه") }
             else
                 try std.fmt.allocPrint(allocator, "حدود {d} ماه", .{ count }),
             DistanceToken.XMonths => if (count == 1)
-                try allocator.dupe(u8, "1 ماه")
+                try unsafe { allocator.dupe(u8, "1 ماه") }
             else
                 try std.fmt.allocPrint(allocator, "{d} ماه", .{ count }),
             DistanceToken.AboutXYears => if (count == 1)
-                try allocator.dupe(u8, "حدود 1 سال")
+                try unsafe { allocator.dupe(u8, "حدود 1 سال") }
             else
                 try std.fmt.allocPrint(allocator, "حدود {d} سال", .{ count }),
             DistanceToken.XYears => if (count == 1)
-                try allocator.dupe(u8, "1 سال")
+                try unsafe { allocator.dupe(u8, "1 سال") }
             else
                 try std.fmt.allocPrint(allocator, "{d} سال", .{ count }),
             DistanceToken.OverXYears => if (count == 1)
-                try allocator.dupe(u8, "بیشتر از 1 سال")
+                try unsafe { allocator.dupe(u8, "بیشتر از 1 سال") }
             else
                 try std.fmt.allocPrint(allocator, "بیشتر از {d} سال", .{ count }),
             DistanceToken.AlmostXYears => if (count == 1)
-                try allocator.dupe(u8, "نزدیک 1 سال")
+                try unsafe { allocator.dupe(u8, "نزدیک 1 سال") }
             else
                 try std.fmt.allocPrint(allocator, "نزدیک {d} سال", .{ count }),
         };
     } else {
         base = switch (token) {
             DistanceToken.LessThanXSeconds => if (count == 1)
-                try allocator.dupe(u8, "less than a second")
+                try unsafe { allocator.dupe(u8, "less than a second") }
             else
                 try std.fmt.allocPrint(allocator, "less than {d} seconds", .{ count }),
             DistanceToken.XSeconds => if (count == 1)
-                try allocator.dupe(u8, "1 second")
+                try unsafe { allocator.dupe(u8, "1 second") }
             else
                 try std.fmt.allocPrint(allocator, "{d} seconds", .{ count }),
-            DistanceToken.HalfAMinute => try allocator.dupe(u8, "half a minute"),
+            DistanceToken.HalfAMinute => try unsafe { allocator.dupe(u8, "half a minute") },
             DistanceToken.LessThanXMinutes => if (count == 1)
-                try allocator.dupe(u8, "less than a minute")
+                try unsafe { allocator.dupe(u8, "less than a minute") }
             else
                 try std.fmt.allocPrint(allocator, "less than {d} minutes", .{ count }),
             DistanceToken.XMinutes => if (count == 1)
-                try allocator.dupe(u8, "1 minute")
+                try unsafe { allocator.dupe(u8, "1 minute") }
             else
                 try std.fmt.allocPrint(allocator, "{d} minutes", .{ count }),
             DistanceToken.AboutXHours => if (count == 1)
-                try allocator.dupe(u8, "about 1 hour")
+                try unsafe { allocator.dupe(u8, "about 1 hour") }
             else
                 try std.fmt.allocPrint(allocator, "about {d} hours", .{ count }),
             DistanceToken.XHours => if (count == 1)
-                try allocator.dupe(u8, "1 hour")
+                try unsafe { allocator.dupe(u8, "1 hour") }
             else
                 try std.fmt.allocPrint(allocator, "{d} hours", .{ count }),
             DistanceToken.XDays => if (count == 1)
-                try allocator.dupe(u8, "1 day")
+                try unsafe { allocator.dupe(u8, "1 day") }
             else
                 try std.fmt.allocPrint(allocator, "{d} days", .{ count }),
             DistanceToken.AboutXWeeks => if (count == 1)
-                try allocator.dupe(u8, "about 1 week")
+                try unsafe { allocator.dupe(u8, "about 1 week") }
             else
                 try std.fmt.allocPrint(allocator, "about {d} weeks", .{ count }),
             DistanceToken.XWeeks => if (count == 1)
-                try allocator.dupe(u8, "1 week")
+                try unsafe { allocator.dupe(u8, "1 week") }
             else
                 try std.fmt.allocPrint(allocator, "{d} weeks", .{ count }),
             DistanceToken.AboutXMonths => if (count == 1)
-                try allocator.dupe(u8, "about 1 month")
+                try unsafe { allocator.dupe(u8, "about 1 month") }
             else
                 try std.fmt.allocPrint(allocator, "about {d} months", .{ count }),
             DistanceToken.XMonths => if (count == 1)
-                try allocator.dupe(u8, "1 month")
+                try unsafe { allocator.dupe(u8, "1 month") }
             else
                 try std.fmt.allocPrint(allocator, "{d} months", .{ count }),
             DistanceToken.AboutXYears => if (count == 1)
-                try allocator.dupe(u8, "about 1 year")
+                try unsafe { allocator.dupe(u8, "about 1 year") }
             else
                 try std.fmt.allocPrint(allocator, "about {d} years", .{ count }),
             DistanceToken.XYears => if (count == 1)
-                try allocator.dupe(u8, "1 year")
+                try unsafe { allocator.dupe(u8, "1 year") }
             else
                 try std.fmt.allocPrint(allocator, "{d} years", .{ count }),
             DistanceToken.OverXYears => if (count == 1)
-                try allocator.dupe(u8, "over 1 year")
+                try unsafe { allocator.dupe(u8, "over 1 year") }
             else
                 try std.fmt.allocPrint(allocator, "over {d} years", .{ count }),
             DistanceToken.AlmostXYears => if (count == 1)
-                try allocator.dupe(u8, "almost 1 year")
+                try unsafe { allocator.dupe(u8, "almost 1 year") }
             else
                 try std.fmt.allocPrint(allocator, "almost {d} years", .{ count }),
         };
@@ -670,7 +672,7 @@ pub fn formatDistanceLocale(
 
     if (opts := options) {
         if (opts.add_suffix) {
-            defer allocator.free(base);
+            defer { unsafe { allocator.free(base); } }
             if (locale == LocaleCode.FaIR) {
                 if (opts.comparison > 0) {
                     return try std.fmt.allocPrint(allocator, "در {s}", .{ base });
@@ -696,27 +698,25 @@ pub fn formatDistanceLocale(
 
 /// Converts ASCII digits `'0'..'9'` in `input` to Persian digits `'۰'..'۹'` (UTF-8 `0xDB 0xB0..0xB9`).
 pub fn toPersianDigits(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
         const b = input[i];
         if (isDigit(b)) {
-            try out.append(allocator, 0xDB);
-            try out.append(allocator, 0xB0 + (b - '0'));
+            try out.appendByte(0xDB);
+            try out.appendByte(0xB0 + (b - '0'));
         } else {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Converts Persian digits (`۰..۹`, UTF-8 `0xDB 0xB0..0xB9`) and Arabic-Indic digits
 /// (`٠..٩`, UTF-8 `0xD9 0xA0..0xA9`) in `input` to ASCII `'0'..'9'`.
 pub fn fromPersianDigits(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -724,20 +724,20 @@ pub fn fromPersianDigits(allocator: std.mem.Allocator, input: []const u8): ([]u8
             const b0 = input[i];
             const b1 = input[i + 1];
             if (b0 == 0xDB && b1 >= 0xB0 && b1 <= 0xB9) {
-                try out.append(allocator, '0' + (b1 - 0xB0));
+                try out.appendByte('0' + (b1 - 0xB0));
                 i += 2;
                 continue;
             }
             if (b0 == 0xD9 && b1 >= 0xA0 && b1 <= 0xA9) {
-                try out.append(allocator, '0' + (b1 - 0xA0));
+                try out.appendByte('0' + (b1 - 0xA0));
                 i += 2;
                 continue;
             }
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================

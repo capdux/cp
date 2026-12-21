@@ -2,6 +2,8 @@
 // Pure-CP port of node-gyp `lib/find-visualstudio.js` VisualStudioFinder.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Logger, SemverTriple, parseSemver } from "./log_util.cp";
 
@@ -235,20 +237,19 @@ pub struct VisualStudioFinder {
 
     /// Format troubleshooting summary when no valid Visual Studio installation is found.
     pub fn formatFailureSummary(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "Could not find any Visual Studio installation to use.\n");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("Could not find any Visual Studio installation to use.\n");
         let i: usize = 0;
         while (i < _.rejectReasons.items.len) {
             const r = _.rejectReasons.items[i];
-            try out.appendSlice(alloc, "  - ");
-            try out.appendSlice(alloc, r.path);
-            try out.appendSlice(alloc, ": ");
-            try out.appendSlice(alloc, r.reason);
-            try out.append(alloc, '\n');
+            try out.appendSlice("  - ");
+            try out.appendSlice(r.path);
+            try out.appendSlice(": ");
+            try out.appendSlice(r.reason);
+            try out.appendByte('\n');
             i += 1;
         }
-        try out.appendSlice(alloc, "Install the \"Desktop development with C++\" workload with Windows SDK.");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice("Install the \"Desktop development with C++\" workload with Windows SDK.");
+        return out.toOwnedSlice();
     }
 }

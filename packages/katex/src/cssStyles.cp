@@ -1,5 +1,7 @@
 // KaTeX CSS Classes, Font-Face Metadata & Style Helpers
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { hyphenate } from "./utils.cp";
 
 pub struct FontFaceInfo {
@@ -74,18 +76,17 @@ pub struct CssStyleBuilder {
     }
 
     pub fn formatCss(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (i > 0) try out.append(allocator, ';');
+            if (i > 0) try out.appendByte(';');
             const hy = try hyphenate(allocator, _.entries.items[i].prop);
-            defer allocator.free(hy);
-            try out.appendSlice(allocator, hy);
-            try out.append(allocator, ':');
-            try out.appendSlice(allocator, _.entries.items[i].val);
+            defer { unsafe { allocator.free(hy); } }
+            try out.appendSlice(hy);
+            try out.appendByte(':');
+            try out.appendSlice(_.entries.items[i].val);
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

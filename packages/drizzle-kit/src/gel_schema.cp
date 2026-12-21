@@ -211,7 +211,7 @@ pub struct GelSchema {
             if (ti > 0) try sb.appendByte(allocator, ',');
             try sb.append(allocator, "\n    ");
             const key = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ t.schema, t.name });
-            defer allocator.free(key);
+            defer { unsafe { allocator.free(key); } }
             try sb.appendJsonString(allocator, key);
             try sb.append(allocator, ": { \"name\": ");
             try sb.appendJsonString(allocator, t.name);

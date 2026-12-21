@@ -1,5 +1,7 @@
 // Configuration, Hooks, and Plugins registry for jsep (npm/jsep@1.6.0)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isAlpha, isDigit } from "cap:ascii";
 import { LiteralValue, Expr, JsepError } from "./ast.cp";
 
@@ -45,9 +47,8 @@ pub struct Hooks {
                 return;
             }
         }
-        let cbs: std.ArrayList(HookCallback) = .empty;
-        errdefer cbs.deinit(alloc);
-        try cbs.append(alloc, callback);
+        let cbs = ManagedVec<HookCallback>.init(alloc);
+        try cbs.push(callback);
         try _.entries.append(alloc, HookEntry{ name: name, callbacks: cbs });
     }
 

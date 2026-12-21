@@ -2,6 +2,8 @@
 // Ported from Rust `xcursor` v0.3.12 (`src/parser.rs`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { readU32LE, bytesEq } from "cap:bin";
 
 pub const MAX_IMAGE_BYTES: usize = (~@as(usize, 0)) >> 1;
@@ -54,7 +56,7 @@ pub struct CommentChunk {
     text: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
         _.text = "";
     }
 }
@@ -71,8 +73,8 @@ pub struct Image {
     pixels_argb: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.pixels_rgba);
-        alloc.free(_.pixels_argb);
+        unsafe { alloc.free(_.pixels_rgba); }
+        unsafe { alloc.free(_.pixels_argb); }
     }
 
     pub fn formatSummary(buf: []u8): ![]const u8 {
@@ -118,7 +120,7 @@ pub struct CursorReader {
 
     pub fn takeBytes(*_, alloc: std.mem.Allocator, len: usize): ![]u8 {
         if (len > _.data.len - _.pos) return XcursorError.UnexpectedEof;
-        const out = try alloc.alloc(u8, len);
+        const out = try unsafe { alloc.alloc(u8, len) };
         @memcpy(out, _.data[_.pos.._.pos + len]);
         _.pos += len;
         return out;
@@ -145,7 +147,7 @@ pub fn parseToc(reader: *CursorReader): !Toc {
 /// Convert an RGBA byte slice into an ARGB byte buffer (ignoring trailing <4 bytes).
 pub fn rgbaToArgb(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     const usable = (input.len / 4) * 4;
-    let res = try alloc.alloc(u8, usable);
+    let res = try unsafe { alloc.alloc(u8, usable) };
     let idx: usize = 0;
     while (idx < usable) {
         res[idx] = input[idx + 3];
@@ -177,7 +179,7 @@ pub fn parseImg(alloc: std.mem.Allocator, reader: *CursorReader): !Image {
     const img_length_u64: u64 = @as(u64, width) * @as(u64, height) * 4;
     if (img_length_u64 > @as(u64, MAX_IMAGE_BYTES)) return XcursorError.ImageTooLarge;
     const pixels_rgba = try reader.takeBytes(alloc, @intCast(img_length_u64));
-    errdefer alloc.free(pixels_rgba);
+    errdefer { unsafe { alloc.free(pixels_rgba); } }
     const pixels_argb = try rgbaToArgb(alloc, pixels_rgba);
 
     return Image {
@@ -209,14 +211,13 @@ pub fn parseXcursorStream(alloc: std.mem.Allocator, reader: *CursorReader): ![]I
     const hdr = try parseHeader(reader);
     try reader.seekStart(@intCast(hdr.header_size));
 
-    let img_positions = std.ArrayList(u32).empty;
-    defer img_positions.deinit(alloc);
+    let img_positions = ManagedVec<u32>.init(alloc);
 
     let i: u32 = 0;
     while (i < hdr.ntoc) {
         const toc = try parseToc(reader);
         if (toc.toctype == CHUNK_TYPE_IMAGE) {
-            try img_positions.append(alloc, toc.pos);
+            try img_positions.push(toc.pos);
         }
         i += 1;
     }
@@ -249,14 +250,13 @@ pub fn parseXcursorComments(alloc: std.mem.Allocator, content: []const u8): ![]C
     const hdr = try parseHeader(&reader);
     try reader.seekStart(@intCast(hdr.header_size));
 
-    let comment_positions = std.ArrayList(u32).empty;
-    defer comment_positions.deinit(alloc);
+    let comment_positions = ManagedVec<u32>.init(alloc);
 
     let i: u32 = 0;
     while (i < hdr.ntoc) {
         const toc = try parseToc(&reader);
         if (toc.toctype == CHUNK_TYPE_COMMENT) {
-            try comment_positions.append(alloc, toc.pos);
+            try comment_positions.push(toc.pos);
         }
         i += 1;
     }
@@ -283,7 +283,7 @@ pub fn freeImages(alloc: std.mem.Allocator, imgs: []Image) {
         let mut_img = img;
         mut_img.deinit(alloc);
     }
-    alloc.free(imgs);
+    unsafe { alloc.free(imgs); }
 }
 
 /// Free a slice of `CommentChunk` values returned by `parseXcursorComments`.
@@ -292,5 +292,5 @@ pub fn freeComments(alloc: std.mem.Allocator, comments: []CommentChunk) {
         let mut_c = c;
         mut_c.deinit(alloc);
     }
-    alloc.free(comments);
+    unsafe { alloc.free(comments); }
 }

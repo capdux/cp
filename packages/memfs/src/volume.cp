@@ -655,7 +655,7 @@ pub struct MemFsInstance {
 
     pub fn deinit(*_) {
         _.vol.deinit();
-        _.alloc.destroy(_.vol);
+        unsafe { _.alloc.destroy(_.vol); }
     }
 }
 
@@ -665,8 +665,8 @@ pub fn memfs(
     entries: []const FlatJsonPair,
     cwd: []const u8,
 ): MemFsInstance! {
-    let vol_ptr = try alloc.create(Volume);
-    errdefer alloc.destroy(vol_ptr);
+    let vol_ptr = try unsafe { alloc.create(Volume) };
+    errdefer { unsafe { alloc.destroy(vol_ptr); } }
     vol_ptr.* = try Volume.fromJSON(alloc, entries, cwd);
     return MemFsInstance{
         .alloc = alloc,
@@ -681,8 +681,8 @@ pub fn memfsFromJsonString(
     json_text: []const u8,
     cwd: []const u8,
 ): MemFsInstance! {
-    let vol_ptr = try alloc.create(Volume);
-    errdefer alloc.destroy(vol_ptr);
+    let vol_ptr = try unsafe { alloc.create(Volume) };
+    errdefer { unsafe { alloc.destroy(vol_ptr); } }
     vol_ptr.* = try Volume.fromNestedJSON(alloc, json_text, cwd);
     return MemFsInstance{
         .alloc = alloc,

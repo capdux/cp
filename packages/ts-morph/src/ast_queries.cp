@@ -12,6 +12,8 @@ import { SourceFile } from "./source_file.cp";
 import { Project } from "./project.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Declarative filter for searching AST nodes across a SourceFile or Project.
 pub struct NodeQueryFilter {
     kind: SyntaxKind? = null,
@@ -45,9 +47,9 @@ pub struct NodeQueryFilter {
 
 /// Query all descendants in a `SourceFile` matching `filter`.
 pub fn queryNodes(alloc: std.mem.Allocator, sf: *SourceFile, filter: NodeQueryFilter): ![]Node {
-    const root = sf.getRootNode() orelse return try alloc.alloc(Node, 0);
+    const root = sf.getRootNode() orelse return try unsafe { alloc.alloc(Node, 0) };
     const all = try root.getDescendants(alloc);
-    defer alloc.free(all);
+    defer { unsafe { alloc.free(all); } }
 
     let out = std.ArrayListUnmanaged(Node).empty;
     errdefer out.deinit(alloc);
@@ -62,7 +64,7 @@ pub fn queryNodes(alloc: std.mem.Allocator, sf: *SourceFile, filter: NodeQueryFi
 /// Find all CallExpressions invoking a callee whose text equals `callee_name` (or ends with `.callee_name`).
 pub fn findCallsByCallee(alloc: std.mem.Allocator, sf: *SourceFile, callee_name: string): ![]CallExpression {
     const calls = try sf.getDescendantsOfKind(alloc, .CallExpression);
-    defer alloc.free(calls);
+    defer { unsafe { alloc.free(calls); } }
 
     let out = std.ArrayListUnmanaged(CallExpression).empty;
     errdefer out.deinit(alloc);
@@ -82,9 +84,9 @@ pub fn findCallsByCallee(alloc: std.mem.Allocator, sf: *SourceFile, callee_name:
 /// Find all StringLiteral nodes inside a `SourceFile`.
 pub fn findAllStringLiterals(alloc: std.mem.Allocator, sf: *SourceFile): ![]StringLiteral {
     const nodes = try sf.getDescendantsOfKind(alloc, .StringLiteral);
-    defer alloc.free(nodes);
+    defer { unsafe { alloc.free(nodes); } }
 
-    let out = try alloc.alloc(StringLiteral, nodes.len);
+    let out = try unsafe { alloc.alloc(StringLiteral, nodes.len) };
     let i: usize = 0;
     while (i < nodes.len) : (i += 1) {
         out[i] = StringLiteral{ node: nodes[i] };
@@ -125,7 +127,7 @@ pub struct DependencyGraph {
             try g.nodes.append(alloc, fp);
 
             const imps = try sf.getImportDeclarations(alloc);
-            defer alloc.free(imps);
+            defer { unsafe { alloc.free(imps); } }
             for (imp of imps) {
                 const spec = imp.getModuleSpecifierValue();
                 const resolved = try resolveModuleSpecifier(alloc, &project.fs, fp, spec, base_url);
@@ -144,7 +146,7 @@ pub struct DependencyGraph {
 
     pub fn deinit(*_) {
         for (e of _.edges.items) {
-            _.alloc.free(e.to_file);
+            unsafe { _.alloc.free(e.to_file); }
         }
         _.edges.deinit(_.alloc);
         _.nodes.deinit(_.alloc);
@@ -190,8 +192,8 @@ pub struct DependencyGraph {
         const n = _.nodes.items.len;
         if (n == 0) return false;
         // 0 = unvisited, 1 = visiting, 2 = visited
-        let color = try alloc.alloc(u8, n);
-        defer alloc.free(color);
+        let color = try unsafe { alloc.alloc(u8, n) };
+        defer { unsafe { alloc.free(color); } }
         @memset(color, 0);
 
         let i: usize = 0;
@@ -220,8 +222,8 @@ pub struct DependencyGraph {
     /// Compute topological build order (dependencies before dependents) via Kahn's algorithm.
     pub fn getTopologicalOrder(alloc: std.mem.Allocator): ![]string {
         const n = _.nodes.items.len;
-        let in_deg = try alloc.alloc(usize, n);
-        defer alloc.free(in_deg);
+        let in_deg = try unsafe { alloc.alloc(usize, n) };
+        defer { unsafe { alloc.free(in_deg); } }
         @memset(in_deg, 0);
 
         for (e of _.edges.items) {
@@ -232,11 +234,10 @@ pub struct DependencyGraph {
             }
         }
 
-        let queue = std.ArrayListUnmanaged(usize).empty;
-        defer queue.deinit(alloc);
+        let queue = ManagedVec<usize>.init(alloc);
         let i: usize = 0;
         while (i < n) : (i += 1) {
-            if (in_deg[i] == 0) try queue.append(alloc, i);
+            if (in_deg[i] == 0) try queue.push(i);
         }
 
         let order = std.ArrayListUnmanaged(string).empty;
@@ -252,7 +253,7 @@ pub struct DependencyGraph {
                 if (u := _.indexOfNode(e.from_file)) {
                     if (in_deg[u] > 0) {
                         in_deg[u] -= 1;
-                        if (in_deg[u] == 0) try queue.append(alloc, u);
+                        if (in_deg[u] == 0) try queue.push(u);
                     }
                 }
             }
@@ -318,7 +319,7 @@ pub fn computeFileMetrics(alloc: std.mem.Allocator, sf: *SourceFile): FileMetric
 
     if (root := sf.getRootNode()) {
         const desc = try root.getDescendants(alloc);
-        defer alloc.free(desc);
+        defer { unsafe { alloc.free(desc); } }
         for (n of desc) {
             switch (n.getKind()) {
                 .ClassDeclaration => m.class_count += 1,
@@ -419,9 +420,9 @@ pub fn diffSourceFileApis(alloc: std.mem.Allocator, old_sf: *SourceFile, new_sf:
     errdefer report.deinit();
 
     const old_exports = try old_sf.getExportedDeclarations(alloc);
-    defer alloc.free(old_exports);
+    defer { unsafe { alloc.free(old_exports); } }
     const new_exports = try new_sf.getExportedDeclarations(alloc);
-    defer alloc.free(new_exports);
+    defer { unsafe { alloc.free(new_exports); } }
 
     // Check for removed or modified exports
     for (oe of old_exports) {

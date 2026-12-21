@@ -1,5 +1,7 @@
 // Source: npm/strip-literal@4.0.0 (https://github.com/antfu/strip-literal, MIT) | Upstream LOC: 66 -> CP LOC: 75 (113.6%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { JsTokenKind, nextJsToken } from "../../js-tokens/src/index.cp";
 pub const FILL_COMMENT: u8 = ' ';
 pub enum TokenType { SingleLineComment, MultiLineComment, StringLiteral, NoSubstitutionTemplate, TemplateHead, TemplateMiddle, TemplateTail, RegularExpressionLiteral, IdentifierName, NumericLiteral, Punctuator, WhiteSpace, LineTerminatorSequence, Invalid }
@@ -8,7 +10,7 @@ pub type FilterFn = *const fn ([]const u8) bool;
 pub struct StripLiteralOptions { pub fillChar: u8 = ' ', pub filter: FilterFn? = null }
 pub struct StripLiteralDetailedResult {
     pub result: []u8, pub tokens: []Token,
-    pub fn deinit(allocator: std.mem.Allocator) { allocator.free(_.result); allocator.free(_.tokens); }
+    pub fn deinit(allocator: std.mem.Allocator) { unsafe { allocator.free(_.result); } unsafe { allocator.free(_.tokens); } }
 }
 fn shouldStrip(body: []const u8, filter: FilterFn?) -> bool { if (f := filter) return f(body); return true; }
 fn fillKeepNl(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8, ch: u8) -> !void { for (c of s) try out.append(alloc, if (c == '\n' || c == '\r') c else ch); }
@@ -32,9 +34,9 @@ fn appendStripped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), to
     }
 }
 pub fn stripLiteralDetailed(allocator: std.mem.Allocator, code: []const u8, options: StripLiteralOptions) -> !StripLiteralDetailedResult {
-    let tokens: std.ArrayListUnmanaged(Token) = .empty; errdefer tokens.deinit(allocator);
+    let tokens = ManagedVec<Token>.init(allocator); errdefer tokens.deinit();
     let out: std.ArrayListUnmanaged(u8) = .empty; errdefer out.deinit(allocator);
-    let braces: std.ArrayListUnmanaged(u8) = .empty; defer braces.deinit(allocator);
+    let braces = OwnedBytes.init(allocator); defer braces.deinit();
     let pos: usize = 0; let expect_regex = true;
     while (pos < code.len) {
         let tok: Token = undefined;
@@ -58,18 +60,18 @@ pub fn stripLiteralDetailed(allocator: std.mem.Allocator, code: []const u8, opti
         } else {
             const jt = nextJsToken(code, pos) orelse break;
             tok = Token{ .kind = mapKind(jt.kind), .value = code[jt.start..jt.end], .closed = jt.closed };
-            if (tok.kind == .TemplateHead) { try braces.append(allocator, 1); expect_regex = true; }
+            if (tok.kind == .TemplateHead) { try braces.appendByte(1); expect_regex = true; }
             else if (tok.kind == .Punctuator) {
-                if (std.mem.eql(u8, tok.value, "{")) try braces.append(allocator, 0) else if (std.mem.eql(u8, tok.value, "}") && braces.items.len > 0) * = braces.pop();
+                if (std.mem.eql(u8, tok.value, "{")) try braces.appendByte(0) else if (std.mem.eql(u8, tok.value, "}") && braces.items.len > 0) * = braces.pop();
                 const last = tok.value[tok.value.len - 1];
                 expect_regex = !std.mem.eql(u8, tok.value, "++") && !std.mem.eql(u8, tok.value, "--") && last != ')' && last != ']' && last != '}';
             } else if (tok.kind == .IdentifierName) expect_regex = isRegexKw(tok.value)
             else if (tok.kind == .NumericLiteral || tok.kind == .StringLiteral || tok.kind == .NoSubstitutionTemplate) expect_regex = false;
         }
-        try tokens.append(allocator, tok); try appendStripped(allocator, &out, tok, options.fillChar, options.filter);
+        try tokens.push(tok); try appendStripped(allocator, &out, tok, options.fillChar, options.filter);
         pos += tok.value.len;
     }
     return StripLiteralDetailedResult{ .result = try out.toOwnedSlice(allocator), .tokens = try tokens.toOwnedSlice(allocator) };
 }
-pub fn stripLiteral(allocator: std.mem.Allocator, code: []const u8, options: StripLiteralOptions) -> ![]u8 { const d = try stripLiteralDetailed(allocator, code, options); allocator.free(d.tokens); return d.result; }
+pub fn stripLiteral(allocator: std.mem.Allocator, code: []const u8, options: StripLiteralOptions) -> ![]u8 { const d = try stripLiteralDetailed(allocator, code, options); unsafe { allocator.free(d.tokens); } return d.result; }
 pub fn stripLiteralJsTokens(allocator: std.mem.Allocator, code: []const u8, options: StripLiteralOptions) -> !StripLiteralDetailedResult { return stripLiteralDetailed(allocator, code, options); }

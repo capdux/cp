@@ -16,6 +16,8 @@ import { Lookup, MAX_TTL } from "./lookup.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// TTL clamping configuration for `DnsLru`.
 @[Copy, Clone, Debug]
 pub struct TtlConfig {
@@ -447,8 +449,7 @@ pub struct DnsLru {
             );
             const q_lower = q.toLower();
 
-            let group = std.ArrayListUnmanaged(Record).empty;
-            defer group.deinit(alloc);
+            let group = ManagedVec<Record>.init(alloc);
 
             let j: usize = i;
             while (j < records.len) {
@@ -460,7 +461,7 @@ pub struct DnsLru {
                     );
                     if (cand.toLower().equals(q_lower)) {
                         processed.items[j] = true;
-                        group.append(alloc, records[j]) catch {
+                        group.push(records[j]) catch {
                             if (matched_lookup != null) {
                                 matched_lookup.?.deinit(alloc);
                             }

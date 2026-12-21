@@ -1,6 +1,8 @@
 // Source: npm/before-after-hook@4.0.0 (https://github.com/gr2m/before-after-hook, Apache-2.0) | Upstream LOC: 137 -> CP LOC: 147 (107.3%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub err HookError {
     MethodFailed,
     HookAborted,
@@ -90,11 +92,10 @@ pub struct HookCollection<Opts, Res> {
     }
 
     pub fn invoke(*_, name: []const u8, method: *const fn (*Opts) anyerror!Res, options: *Opts): Res! {
-        let matched: std.ArrayList(usize) = .empty;
-        defer matched.deinit(_.allocator);
+        let matched = ManagedVec<usize>.init(_.allocator);
         for (i of 0.._.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].name, name)) {
-                try matched.append(_.allocator, i);
+                try matched.push(i);
             }
         }
         return _.runChain(matched.items, matched.items.len, method, options);

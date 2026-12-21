@@ -150,15 +150,15 @@ pub struct MetroRuntime {
         _.segment_definers.deinit(_.allocator);
         _.defining_segment.deinit(_.allocator);
         let bit = _.bundle_paths.valueIterator();
-        while (v := bit.next()) _.allocator.free(v.*);
+        while (v := bit.next()) unsafe { _.allocator.free(v.*); }
         _.bundle_paths.deinit(_.allocator);
-        for (p of _.prefetched_bundles.items) _.allocator.free(p);
+        for (p of _.prefetched_bundles.items) unsafe { _.allocator.free(p); }
         _.prefetched_bundles.deinit(_.allocator);
     }
 
     pub fn clear(*_) {
         let nit = _.verbose_names.keyIterator();
-        while (k := nit.next()) _.allocator.free(k.*);
+        while (k := nit.next()) unsafe { _.allocator.free(k.*); }
         _.verbose_names.clearRetainingCapacity();
         _.modules.clearRetainingCapacity();
         _.initializing_ids.clearRetainingCapacity();
@@ -182,8 +182,8 @@ pub struct MetroRuntime {
         try _.modules.put(_.allocator, module_id, rec);
         if (_.dev_mode) {
             if (name := verbose_name) {
-                const owned = try _.allocator.dupe(u8, name);
-                errdefer _.allocator.free(owned);
+                const owned = try unsafe { _.allocator.dupe(u8, name) };
+                errdefer { unsafe { _.allocator.free(owned); } }
                 try _.verbose_names.put(_.allocator, owned, module_id);
             }
         }
@@ -282,7 +282,7 @@ pub struct MetroRuntime {
             }
             return e;
         };
-        defer _.allocator.free(sorted);
+        defer { unsafe { _.allocator.free(sorted); } }
 
         let has_boundary = false;
         for (uid of sorted) {
@@ -324,17 +324,17 @@ pub struct MetroRuntime {
     }
 
     pub fn registerBundlePath(*_, module_id: u32, bundle_path: []const u8): !void {
-        const owned = try _.allocator.dupe(u8, bundle_path);
-        errdefer _.allocator.free(owned);
+        const owned = try unsafe { _.allocator.dupe(u8, bundle_path) };
+        errdefer { unsafe { _.allocator.free(owned); } }
         if (old := _.bundle_paths.fetchRemove(module_id)) {
-            _.allocator.free(old.value);
+            unsafe { _.allocator.free(old.value); }
         }
         try _.bundle_paths.put(_.allocator, module_id, owned);
     }
 
     pub fn prefetch(*_, module_id: u32): !bool {
         const path = _.bundle_paths.get(module_id) orelse return false;
-        const owned = try _.allocator.dupe(u8, path);
+        const owned = try unsafe { _.allocator.dupe(u8, path) };
         try _.prefetched_bundles.append(_.allocator, owned);
         return true;
     }

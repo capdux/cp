@@ -1,6 +1,8 @@
 // URI path pattern matcher (`/users/:id/posts/*rest`), shortest relative URI diff,
 // and CORS / origin allowlist matching.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { URI } from "./uri.cp";
 import { Path } from "./path.cp";
 
@@ -126,35 +128,34 @@ pub fn diffRelativeUri(alloc: std.mem.Allocator, base: *const URI, target: *cons
         common += 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const up_count = b_dir_len - common;
     let wrote_any = false;
     for (u of 0..up_count) {
         * = u;
-        if (wrote_any) try out.append(alloc, '/');
-        try out.appendSlice(alloc, "..");
+        if (wrote_any) try out.appendByte('/');
+        try out.appendSlice("..");
         wrote_any = true;
     }
     for (i of common..t_segs.len) {
-        if (wrote_any) try out.append(alloc, '/');
-        try out.appendSlice(alloc, t_segs[i].asStr());
+        if (wrote_any) try out.appendByte('/');
+        try out.appendSlice(t_segs[i].asStr());
         wrote_any = true;
     }
     if (!wrote_any) {
-        try out.append(alloc, '.');
+        try out.appendByte('.');
     }
 
     if (q := target.query()) {
-        try out.append(alloc, '?');
-        try out.appendSlice(alloc, q.asStr());
+        try out.appendByte('?');
+        try out.appendSlice(q.asStr());
     }
     if (f := target.fragment()) {
-        try out.append(alloc, '#');
-        try out.appendSlice(alloc, f.asStr());
+        try out.appendByte('#');
+        try out.appendSlice(f.asStr());
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Checks whether `host` matches a wildcard hostname pattern (e.g. `*.example.com` or `example.com`).
@@ -171,7 +172,7 @@ pub fn matchHostPattern(pattern: []const u8, host: []const u8): bool {
 /// Checks whether a candidate `URI` matches any origin pattern in `allowlist` (`*` or `scheme://host[:port]`).
 pub fn isOriginAllowed(alloc: std.mem.Allocator, candidate: *const URI, allowlist: []const []const u8): !bool {
     const cand_origin = (try candidate.originString(alloc)) orelse return false;
-    defer alloc.free(cand_origin);
+    defer { unsafe { alloc.free(cand_origin); } }
     for (i of 0..allowlist.len) {
         const rule = allowlist[i];
         if (std.mem.eql(u8, rule, "*")) return true;

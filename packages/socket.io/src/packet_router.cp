@@ -14,8 +14,8 @@ pub const ParsedWireFrame = struct {
     data: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.nsp);
-        alloc.free(_.data);
+        unsafe { alloc.free(_.nsp); }
+        unsafe { alloc.free(_.data); }
     }
 };
 
@@ -67,9 +67,9 @@ pub fn parseWirePacket(alloc: std.mem.Allocator, raw: []const u8): !ParsedWireFr
     }
 
     const data_slice = if (i < raw.len) raw[i..] else "";
-    const dup_nsp = try alloc.dupe(u8, nsp_slice);
-    errdefer alloc.free(dup_nsp);
-    const dup_data = try alloc.dupe(u8, data_slice);
+    const dup_nsp = try unsafe { alloc.dupe(u8, nsp_slice) };
+    errdefer { unsafe { alloc.free(dup_nsp); } }
+    const dup_data = try unsafe { alloc.dupe(u8, data_slice) };
 
     return .{
         packet_type: ptype,
@@ -147,7 +147,7 @@ pub const AnyHookEntry = struct {
     last_event: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (le := _.last_event) alloc.free(le);
+        if (le := _.last_event) unsafe { alloc.free(le); }
     }
 };
 
@@ -194,8 +194,8 @@ pub struct AnyHookRegistry {
         for (*h of _.hooks.items) {
             if (h.is_outgoing == is_outgoing) {
                 h.call_count += 1;
-                if (old := h.last_event) _.alloc.free(old);
-                h.last_event = try _.alloc.dupe(u8, event);
+                if (old := h.last_event) unsafe { _.alloc.free(old); }
+                h.last_event = try unsafe { _.alloc.dupe(u8, event) };
                 notified += 1;
             }
         }

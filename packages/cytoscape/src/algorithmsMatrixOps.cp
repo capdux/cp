@@ -14,11 +14,11 @@ pub struct CsrGraphMatrix {
     pub values: []f64 = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.nodeIds.len > 0) allocator.free(_.nodeIds);
-        if (_.elemToDense.len > 0) allocator.free(_.elemToDense);
-        if (_.rowPtr.len > 0) allocator.free(_.rowPtr);
-        if (_.colIdx.len > 0) allocator.free(_.colIdx);
-        if (_.values.len > 0) allocator.free(_.values);
+        if (_.nodeIds.len > 0) unsafe { allocator.free(_.nodeIds); }
+        if (_.elemToDense.len > 0) unsafe { allocator.free(_.elemToDense); }
+        if (_.rowPtr.len > 0) unsafe { allocator.free(_.rowPtr); }
+        if (_.colIdx.len > 0) unsafe { allocator.free(_.colIdx); }
+        if (_.values.len > 0) unsafe { allocator.free(_.values); }
     }
 
     pub fn nnz(): usize {
@@ -63,8 +63,8 @@ pub fn buildCsrMatrix(
     directed: bool,
 ): !CsrGraphMatrix {
     const total = store.elements.items.len;
-    let elemToDense = try allocator.alloc(usize, total);
-    errdefer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, total) };
+    errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
     let nodes = std.ArrayListUnmanaged(usize).empty;
@@ -78,10 +78,10 @@ pub fn buildCsrMatrix(
 
     const n = nodes.items.len;
     const nodeIds = try nodes.toOwnedSlice(allocator);
-    errdefer allocator.free(nodeIds);
+    errdefer { unsafe { allocator.free(nodeIds); } }
 
-    let rowPtr = try allocator.alloc(usize, n + 1);
-    errdefer allocator.free(rowPtr);
+    let rowPtr = try unsafe { allocator.alloc(usize, n + 1) };
+    errdefer { unsafe { allocator.free(rowPtr); } }
     let colList = std.ArrayListUnmanaged(usize).empty;
     errdefer colList.deinit(allocator);
     let valList = std.ArrayListUnmanaged(f64).empty;

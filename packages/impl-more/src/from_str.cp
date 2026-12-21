@@ -1,5 +1,7 @@
 // impl_more::from_str — Code generators for impl_from_str! and forward_from_str! (src/from_str.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ImplMoreError, TypeSpec, renderImplBlock } from "./generics.cp";
 
 /// String-to-variant mapping entry for `impl_from_str!` on an enum.
@@ -20,16 +22,15 @@ pub fn genFromStrEnum(
     if (arms.len == 0) return ImplMoreError.EmptyVariantList;
     if (err_type.len == 0) return ImplMoreError.EmptyTypeName;
 
-    let body: std.ArrayList(u8) = .empty;
-    errdefer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
 
     const hdr = try std.fmt.allocPrint(
         allocator,
         "    type Err = {s};\n\n    fn from_str(s: &str) -> ::core::result::Result<Self, Self::Err> {{\n",
         .{err_type},
     );
-    defer allocator.free(hdr);
-    try body.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try body.appendSlice(hdr);
 
     if (case_insensitive) {
         let i: usize = 0;
@@ -40,34 +41,34 @@ pub fn genFromStrEnum(
                 "        {s} s.eq_ignore_ascii_case(\"{s}\") {{\n            ::core::result::Result::Ok(Self::{s})\n",
                 .{ kw, arms[i].literal, arms[i].variant_name },
             );
-            defer allocator.free(branch);
-            try body.appendSlice(allocator, branch);
+            defer { unsafe { allocator.free(branch); } }
+            try body.appendSlice(branch);
         }
         const tail = try std.fmt.allocPrint(
             allocator,
             "        }} else {{\n            ::core::result::Result::Err({s})\n        }}\n    }}\n",
             .{err_expr},
         );
-        defer allocator.free(tail);
-        try body.appendSlice(allocator, tail);
+        defer { unsafe { allocator.free(tail); } }
+        try body.appendSlice(tail);
     } else {
-        try body.appendSlice(allocator, "        match s {\n");
+        try body.appendSlice("        match s {\n");
         for (arm of arms) {
             const line = try std.fmt.allocPrint(
                 allocator,
                 "            \"{s}\" => ::core::result::Result::Ok(Self::{s}),\n",
                 .{ arm.literal, arm.variant_name },
             );
-            defer allocator.free(line);
-            try body.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try body.appendSlice(line);
         }
         const tail = try std.fmt.allocPrint(
             allocator,
             "            _ => ::core::result::Result::Err({s}),\n        }}\n    }}\n",
             .{err_expr},
         );
-        defer allocator.free(tail);
-        try body.appendSlice(allocator, tail);
+        defer { unsafe { allocator.free(tail); } }
+        try body.appendSlice(tail);
     }
 
     return try renderImplBlock(allocator, enum_ty, "::core::str::FromStr", body.items);
@@ -84,14 +85,14 @@ pub fn genForwardFromStr(
     const ctor = if (fname := field_name)
         try std.fmt.allocPrint(allocator, "Self {{ {s}: val }}", .{fname})
     else
-        try allocator.dupe(u8, "Self(val)");
-    defer allocator.free(ctor);
+        try unsafe { allocator.dupe(u8, "Self(val)") };
+    defer { unsafe { allocator.free(ctor); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
         "    type Err = <{s} as ::core::str::FromStr>::Err;\n\n    fn from_str(s: &str) -> ::core::result::Result<Self, Self::Err> {{\n        ::core::str::FromStr::from_str(s).map(|val| {s})\n    }}\n",
         .{ inner_type, ctor },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return try renderImplBlock(allocator, ty, "::core::str::FromStr", body);
 }

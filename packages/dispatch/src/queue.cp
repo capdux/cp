@@ -217,7 +217,7 @@ pub struct Queue {
     }
 
     pub fn map(*_, comptime T: type, comptime U: type, allocator: std.mem.Allocator, slice: []const T, ctx: anytype, f: *const fn (@TypeOf(ctx), T) U): ![]U {
-        let out = try allocator.alloc(U, slice.len);
+        let out = try unsafe { allocator.alloc(U, slice.len) };
         let i: usize = 0;
         while (i < slice.len) {
             out[i] = f(ctx, slice[i]);

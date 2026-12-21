@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // OpenTelemetry Metric Readers, Aggregators, ScopeMetrics/ResourceMetrics, and Prometheus Text Exposition.
 
 import { KeyValue, InstrumentationScope } from "./common.cp";
@@ -316,7 +317,7 @@ pub struct ManualMetricReader {
 
 /// Sanitize a metric name to Prometheus format (replace `.` and `-` and `/` with `_`).
 pub fn sanitizePrometheusName(allocator: std.mem.Allocator, name: string): ![]u8 {
-    let out = try allocator.alloc(u8, name.len);
+    let out = try unsafe { allocator.alloc(u8, name.len) };
     let i: usize = 0;
     while (i < name.len) : (i += 1) {
         let c: u8 = name[i];
@@ -331,14 +332,13 @@ pub fn sanitizePrometheusName(allocator: std.mem.Allocator, name: string): ![]u8
 
 /// Format a slice of `MetricSnapshot`s into Prometheus text exposition format 0.0.4.
 pub fn formatPrometheusText(allocator: std.mem.Allocator, snapshots: []const MetricSnapshot): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < snapshots.len) : (i += 1) {
         let s = snapshots[i];
         let pname = try sanitizePrometheusName(allocator, s.name);
-        defer allocator.free(pname);
+        defer { unsafe { allocator.free(pname); } }
 
         let ptype: string = match (s.kind) {
             .Counter => "counter",
@@ -347,12 +347,12 @@ pub fn formatPrometheusText(allocator: std.mem.Allocator, snapshots: []const Met
             else => "gauge",
         };
         let help_line = try std.fmt.allocPrint(allocator, "# HELP {s} {s}\n# TYPE {s} {s}\n", .{ pname, s.description, pname, ptype });
-        defer allocator.free(help_line);
-        try out.appendSlice(allocator, help_line);
+        defer { unsafe { allocator.free(help_line); } }
+        try out.appendSlice(help_line);
 
         let val_line = try std.fmt.allocPrint(allocator, "{s} {d}\n", .{ pname, s.scalar_f64 });
-        defer allocator.free(val_line);
-        try out.appendSlice(allocator, val_line);
+        defer { unsafe { allocator.free(val_line); } }
+        try out.appendSlice(val_line);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

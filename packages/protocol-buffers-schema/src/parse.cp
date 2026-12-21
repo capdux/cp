@@ -1,5 +1,7 @@
 // protocol-buffers-schema/src/parse.cp — 1:1 port of parse.js
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { tokenize } from "./tokenize.cp";
 
 pub const MAX_RANGE: i64 = 0x1FFFFFFF;
@@ -131,7 +133,7 @@ fn copyTrimQuotes(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
     let end: usize = s.len;
     while (start < end && s[start] == '"') start += 1;
     while (end > start && s[end - 1] == '"') end -= 1;
-    let buf = try alloc.alloc(u8, end - start);
+    let buf = try unsafe { alloc.alloc(u8, end - start) };
     @memcpy(buf, s[start..end]);
     return buf;
 }
@@ -222,12 +224,12 @@ fn onFieldOptions(alloc: std.mem.Allocator, ts: *TokenStream): ![]OptionEntry {
                 name = try ts.shift();
                 * = try ts.shift();
             }
-            let path: std.ArrayListUnmanaged([]const u8) = .empty;
-            try path.append(alloc, name);
+            let path = ManagedVec<[]const u8>.init(alloc);
+            try path.push(name);
             if (next := ts.peek()) {
                 if (next.len > 0 && next[0] == '.') {
                     let it = std.mem.splitScalar(u8, next[1..], '.');
-                    while (seg := it.next()) try path.append(alloc, seg);
+                    while (seg := it.next()) try path.push(seg);
                     * = try ts.shift();
                 }
             }
@@ -255,7 +257,7 @@ fn onField(alloc: std.mem.Allocator, ts: *TokenStream): !Field {
     let map_info: MapType? = null;
     let required = false;
     let repeated = false;
-    let options: []const OptionEntry = try alloc.alloc(OptionEntry, 0);
+    let options: []const OptionEntry = try unsafe { alloc.alloc(OptionEntry, 0) };
 
     while (ts.len() > 0) {
         const tok = ts.peek() orelse break;
@@ -356,7 +358,7 @@ fn onOptionMap(alloc: std.mem.Allocator, ts: *TokenStream): ![]OptionEntry {
                     else => return ParseError.DuplicateOption,
                 }
             } else {
-                let lst = try alloc.alloc([]const OptionEntry, 1);
+                let lst = try unsafe { alloc.alloc([]const OptionEntry, 1) };
                 lst[0] = sub;
                 try entries.append(alloc, OptionEntry{ .key = key, .value = OptionValue{ .list = lst } });
             }
@@ -439,7 +441,7 @@ fn onEnumValue(alloc: std.mem.Allocator, ts: *TokenStream): !EnumValue? {
     * = try ts.shift();
     const num_s = try ts.shift();
     const num_v = std.fmt.parseInt(i64, num_s, 10) catch return ParseError.InvalidEnumValue;
-    let options: []const OptionEntry = try alloc.alloc(OptionEntry, 0);
+    let options: []const OptionEntry = try unsafe { alloc.alloc(OptionEntry, 0) };
     if (p := ts.peek()) {
         if (eql(p, "[")) options = try onFieldOptions(alloc, ts);
     }
@@ -550,7 +552,7 @@ fn onMessage(alloc: std.mem.Allocator, ts: *TokenStream): !ProtoMessage {
     const name = try ts.shift();
     if (!eql(try ts.shift(), "{")) return ParseError.UnexpectedToken;
 
-    let body_tokens: std.ArrayListUnmanaged([]const u8) = .empty;
+    let body_tokens = ManagedVec<[]const u8>.init(alloc);
     let lvl: usize = 1;
     while (ts.len() > 0) {
         const cur = ts.peek() orelse break;
@@ -566,7 +568,7 @@ fn onMessage(alloc: std.mem.Allocator, ts: *TokenStream): !ProtoMessage {
             try onMessageBody(alloc, &sub, &msg);
             return msg;
         }
-        try body_tokens.append(alloc, try ts.shift());
+        try body_tokens.push(try ts.shift());
     }
     return ParseError.MissingClosingTag;
 }
@@ -714,8 +716,8 @@ pub fn parse(backing: std.mem.Allocator, input: []const u8): !Schema {
     const alloc = arena_ptr.allocator();
 
     const raw_tokens = try tokenize(alloc, input);
-    let token_list: std.ArrayListUnmanaged([]const u8) = .empty;
-    for (t of raw_tokens) try token_list.append(alloc, t);
+    let token_list = ManagedVec<[]const u8>.init(alloc);
+    for (t of raw_tokens) try token_list.push(t);
 
     let ts = TokenStream{ .items = token_list, .pos = 0, .alloc = alloc };
 

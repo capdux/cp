@@ -18,10 +18,10 @@ pub const ResolvedAttachment = struct {
     cid: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.filename);
-        alloc.free(_.content_type);
-        alloc.free(_.content);
-        if (c := _.cid) alloc.free(c);
+        unsafe { alloc.free(_.filename); }
+        unsafe { alloc.free(_.content_type); }
+        unsafe { alloc.free(_.content); }
+        if (c := _.cid) unsafe { alloc.free(c); }
     }
 };
 
@@ -34,13 +34,13 @@ pub fn resolveAttachmentFromDataUri(
     let parsed = try parseDataUri(alloc, data_uri);
     defer parsed.deinit(alloc);
 
-    const fname = if (f := filename_opt) try sanitizeFilename(alloc, f) else try alloc.dupe(u8, "attachment.bin");
-    errdefer alloc.free(fname);
-    const ct = try alloc.dupe(u8, parsed.mime_type);
-    errdefer alloc.free(ct);
-    const body = try alloc.dupe(u8, parsed.data);
-    errdefer alloc.free(body);
-    const cid: ([]u8)? = if (c := cid_opt) try alloc.dupe(u8, c) else null;
+    const fname = if (f := filename_opt) try sanitizeFilename(alloc, f) else try unsafe { alloc.dupe(u8, "attachment.bin") };
+    errdefer { unsafe { alloc.free(fname); } }
+    const ct = try unsafe { alloc.dupe(u8, parsed.mime_type) };
+    errdefer { unsafe { alloc.free(ct); } }
+    const body = try unsafe { alloc.dupe(u8, parsed.data) };
+    errdefer { unsafe { alloc.free(body); } }
+    const cid: ([]u8)? = if (c := cid_opt) try unsafe { alloc.dupe(u8, c) } else null;
 
     return .{
         filename: fname,
@@ -70,19 +70,19 @@ pub struct MailMessage {
     }
 
     pub fn deinit(*_) {
-        if (m := _.message_id) _.alloc.free(m);
-        if (f := _.normalized_from) _.alloc.free(f);
-        for (r of _.normalized_to.items) _.alloc.free(r);
+        if (m := _.message_id) unsafe { _.alloc.free(m); }
+        if (f := _.normalized_from) unsafe { _.alloc.free(f); }
+        for (r of _.normalized_to.items) unsafe { _.alloc.free(r); }
         _.normalized_to.deinit(_.alloc);
-        if (c := _.compiled_mime) _.alloc.free(c);
+        if (c := _.compiled_mime) unsafe { _.alloc.free(c); }
     }
 
     pub fn resolveEnvelope(*_): !void {
         if (old := _.normalized_from) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
             _.normalized_from = null;
         }
-        for (r of _.normalized_to.items) _.alloc.free(r);
+        for (r of _.normalized_to.items) unsafe { _.alloc.free(r); }
         _.normalized_to.clearRetainingCapacity();
 
         if (s := _.data.sender) {
@@ -103,7 +103,7 @@ pub struct MailMessage {
     pub fn ensureMessageId(*_, domain: []const u8, seed: u64): ![]const u8 {
         if (m := _.message_id) return m;
         if (opt_mid := _.data.messageId) {
-            _.message_id = try _.alloc.dupe(u8, opt_mid);
+            _.message_id = try unsafe { _.alloc.dupe(u8, opt_mid) };
         } else {
             _.message_id = try generateMessageId(_.alloc, domain, seed);
         }

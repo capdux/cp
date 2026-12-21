@@ -46,25 +46,25 @@ pub struct Event {
 
     pub static fn init(allocator: std.mem.Allocator): !Event {
         return Event {
-            event: try allocator.alloc(u8, 0),
-            data: try allocator.alloc(u8, 0),
-            id: try allocator.alloc(u8, 0),
+            event: try unsafe { allocator.alloc(u8, 0) },
+            data: try unsafe { allocator.alloc(u8, 0) },
+            id: try unsafe { allocator.alloc(u8, 0) },
             retry_ms: null,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.event);
-        allocator.free(_.data);
-        allocator.free(_.id);
+        unsafe { allocator.free(_.event); }
+        unsafe { allocator.free(_.data); }
+        unsafe { allocator.free(_.id); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !Event {
-        const ev = try allocator.dupe(u8, _.event);
-        errdefer allocator.free(ev);
-        const da = try allocator.dupe(u8, _.data);
-        errdefer allocator.free(da);
-        const id_copy = try allocator.dupe(u8, _.id);
+        const ev = try unsafe { allocator.dupe(u8, _.event) };
+        errdefer { unsafe { allocator.free(ev); } }
+        const da = try unsafe { allocator.dupe(u8, _.data) };
+        errdefer { unsafe { allocator.free(da); } }
+        const id_copy = try unsafe { allocator.dupe(u8, _.id) };
         return Event {
             event: ev,
             data: da,
@@ -152,15 +152,15 @@ struct EventBuilder {
         }
 
         const ev_name = if (_.event_buf.items.len == 0)
-            try allocator.dupe(u8, "message")
+            try unsafe { allocator.dupe(u8, "message") }
         else
-            try allocator.dupe(u8, _.event_buf.items);
-        errdefer allocator.free(ev_name);
+            try unsafe { allocator.dupe(u8, _.event_buf.items) };
+        errdefer { unsafe { allocator.free(ev_name); } }
 
-        const data_copy = try allocator.dupe(u8, _.data_buf.items);
-        errdefer allocator.free(data_copy);
+        const data_copy = try unsafe { allocator.dupe(u8, _.data_buf.items) };
+        errdefer { unsafe { allocator.free(data_copy); } }
 
-        const id_copy = try allocator.dupe(u8, _.id_buf.items);
+        const id_copy = try unsafe { allocator.dupe(u8, _.id_buf.items) };
 
         _.event_buf.clearRetainingCapacity();
         _.data_buf.clearRetainingCapacity();
@@ -249,7 +249,7 @@ pub struct EventStream {
             return;
         }
         const text = try _.utf8.push(allocator, chunk);
-        defer allocator.free(text);
+        defer { unsafe { allocator.free(text); } }
         if (text.len == 0) {
             return;
         }
@@ -270,7 +270,7 @@ pub struct EventStream {
             return;
         }
         if (tail := try _.utf8.finish(allocator)) {
-            defer allocator.free(tail);
+            defer { unsafe { allocator.free(tail); } }
             try _.buffer.appendSlice(allocator, tail);
         }
         // If buffer ends with a bare '\r', finalize it as an EOL now that EOF is reached.

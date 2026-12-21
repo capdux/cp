@@ -2,6 +2,8 @@
 // Ported from svgo@4.1.0 lib/stringifier.js & lib/svgo/tools.js
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { XastDoc, XastNode, XastNodeKind, NO_NODE } from "./xast.cp";
 import { isTextElem } from "./collections_elems.cp";
 
@@ -310,14 +312,13 @@ fn isUnreservedUriByte(b: u8): bool {
 /// Encodes an SVG string as a `data:image/svg+xml` URI (`Base64`, `Enc`, or `Unenc`).
 pub fn encodeSVGDatauri(alloc: std.mem.Allocator, data: []const u8, kind: DataUriKind): []u8! {
     if (kind == .None) {
-        return try alloc.dupe(u8, data);
+        return try unsafe { alloc.dupe(u8, data) };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (kind == .Base64) {
-        try out.appendSlice(alloc, "data:image/svg+xml;base64,");
+        try out.appendSlice("data:image/svg+xml;base64,");
         let i: usize = 0;
         while (i < data.len) : (i += 3) {
             const b0: u32 = data[i];
@@ -327,34 +328,34 @@ pub fn encodeSVGDatauri(alloc: std.mem.Allocator, data: []const u8, kind: DataUr
             const b2: u32 = if (has2) data[i + 2] else 0;
             const triple: u32 = (b0 << 16) | (b1 << 8) | b2;
 
-            try out.append(alloc, BASE64_TABLE[(triple >> 18) & 0x3F]);
-            try out.append(alloc, BASE64_TABLE[(triple >> 12) & 0x3F]);
-            try out.append(alloc, if (has1) BASE64_TABLE[(triple >> 6) & 0x3F] else '=');
-            try out.append(alloc, if (has2) BASE64_TABLE[triple & 0x3F] else '=');
+            try out.appendByte(BASE64_TABLE[(triple >> 18) & 0x3F]);
+            try out.appendByte(BASE64_TABLE[(triple >> 12) & 0x3F]);
+            try out.appendByte(if (has1) BASE64_TABLE[(triple >> 6) & 0x3F] else '=');
+            try out.appendByte(if (has2) BASE64_TABLE[triple & 0x3F] else '=');
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     if (kind == .Enc) {
-        try out.appendSlice(alloc, "data:image/svg+xml,");
+        try out.appendSlice("data:image/svg+xml,");
         let i: usize = 0;
         while (i < data.len) : (i += 1) {
             const b = data[i];
             if (isUnreservedUriByte(b)) {
-                try out.append(alloc, b);
+                try out.appendByte(b);
             } else {
-                try out.append(alloc, '%');
-                try out.append(alloc, HEX_UPPER[b >> 4]);
-                try out.append(alloc, HEX_UPPER[b & 0x0F]);
+                try out.appendByte('%');
+                try out.appendByte(HEX_UPPER[b >> 4]);
+                try out.appendByte(HEX_UPPER[b & 0x0F]);
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     // Unenc: raw UTF-8 data URI
-    try out.appendSlice(alloc, "data:image/svg+xml;utf8,");
-    try out.appendSlice(alloc, data);
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("data:image/svg+xml;utf8,");
+    try out.appendSlice(data);
+    return out.toOwnedSlice();
 }
 
 fn svgoHexVal(b: u8): u8? {
@@ -368,40 +369,39 @@ fn svgoHexVal(b: u8): u8? {
 pub fn decodeSVGDatauri(alloc: std.mem.Allocator, data: []const u8): []u8! {
     const prefix = "data:image/svg+xml";
     if (!std.mem.startsWith(u8, data, prefix)) {
-        return try alloc.dupe(u8, data);
+        return try unsafe { alloc.dupe(u8, data) };
     }
     const comma_opt = std.mem.indexOfScalar(u8, data, ',');
-    const comma = comma_opt orelse return try alloc.dupe(u8, data);
+    const comma = comma_opt orelse return try unsafe { alloc.dupe(u8, data) };
     const meta = data[prefix.len..comma];
     const payload = data[comma + 1 ..];
 
     if (std.mem.indexOf(u8, meta, ";base64") != null) {
         const decoder = std.base64.standard.Decoder;
-        const decoded_len = decoder.calcSizeForSlice(payload) catch return try alloc.dupe(u8, payload);
-        const buf = try alloc.alloc(u8, decoded_len);
+        const decoded_len = decoder.calcSizeForSlice(payload) catch return try unsafe { alloc.dupe(u8, payload) };
+        const buf = try unsafe { alloc.alloc(u8, decoded_len) };
         decoder.decode(buf, payload) catch {
-            alloc.free(buf);
-            return try alloc.dupe(u8, payload);
+            unsafe { alloc.free(buf); }
+            return try unsafe { alloc.dupe(u8, payload) };
         };
         return buf;
     }
 
     // Percent-decode
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < payload.len) {
         if (payload[i] == '%' && i + 2 < payload.len) {
             if (hi := svgoHexVal(payload[i + 1])) {
                 if (lo := svgoHexVal(payload[i + 2])) {
-                    try out.append(alloc, (hi << 4) | lo);
+                    try out.appendByte((hi << 4) | lo);
                     i += 3;
                     continue;
                 }
             }
         }
-        try out.append(alloc, payload[i]);
+        try out.appendByte(payload[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

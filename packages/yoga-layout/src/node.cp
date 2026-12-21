@@ -65,7 +65,7 @@ pub struct Node {
     pub static fn createDefault(allocator: std.mem.Allocator): !*Node { return Node.create(allocator, null); }
     pub static fn createWithConfig(allocator: std.mem.Allocator, config: *Config): !*Node { return Node.create(allocator, config); }
     pub static fn create(allocator: std.mem.Allocator, config: (*Config)?): !*Node {
-        let node = try allocator.create(Node);
+        let node = try unsafe { allocator.create(Node) };
         node.* = Node{ allocator: allocator, config: config };
         if (cfg := config) {
             if (cfg.use_web_defaults) {
@@ -81,7 +81,7 @@ pub struct Node {
         if (p := _.parent) p.removeChild(_);
         for (ch of _.children.items) ch.parent = null;
         _.children.deinit(_.allocator);
-        _.allocator.destroy(_);
+        unsafe { _.allocator.destroy(_); }
     }
     pub fn freeRecursive(*_) {
         while (_.children.items.len > 0) _.children.items[0].freeRecursive();

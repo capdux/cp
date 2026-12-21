@@ -1,5 +1,7 @@
 // Core `Emitter` and `DefaultConfig` orchestration for `vergen` (1:1 port of `vergen-lib` Emitter API).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     VERGEN_IDEMPOTENT_OUTPUT,
     VERGEN_IDEMPOTENT_ENV,
@@ -45,8 +47,8 @@ pub struct RustcEnvEntry {
     pub value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -67,16 +69,16 @@ pub struct CargoRustcEnvMap {
     pub fn put(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.key, key)) {
-                const new_val = alloc.dupe(u8, value)?;
-                alloc.free(e.value);
+                const new_val = unsafe { alloc.dupe(u8, value) }?;
+                unsafe { alloc.free(e.value); }
                 e.value = new_val;
                 return;
             }
         }
-        const k = alloc.dupe(u8, key)?;
-        errdefer alloc.free(k);
-        const v = alloc.dupe(u8, value)?;
-        errdefer alloc.free(v);
+        const k = unsafe { alloc.dupe(u8, key) }?;
+        errdefer { unsafe { alloc.free(k); } }
+        const v = unsafe { alloc.dupe(u8, value) }?;
+        errdefer { unsafe { alloc.free(v); } }
         _.entries.append(alloc, RustcEnvEntry{ .key = k, .value = v })?;
     }
 
@@ -103,12 +105,12 @@ pub struct CargoWarning {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (m of _.messages.items) alloc.free(m);
+        for (m of _.messages.items) unsafe { alloc.free(m); }
         _.messages.deinit(alloc);
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, msg: []const u8): !void {
-        _.messages.append(alloc, alloc.dupe(u8, msg)?)?;
+        _.messages.append(alloc, unsafe { alloc.dupe(u8, msg) }?)?;
     }
 
     pub fn len(): usize {
@@ -126,9 +128,9 @@ pub struct CargoRerunIfChanged {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (p of _.paths.items) alloc.free(p);
+        for (p of _.paths.items) unsafe { alloc.free(p); }
         _.paths.deinit(alloc);
-        for (e of _.envs.items) alloc.free(e);
+        for (e of _.envs.items) unsafe { alloc.free(e); }
         _.envs.deinit(alloc);
     }
 
@@ -136,14 +138,14 @@ pub struct CargoRerunIfChanged {
         for (p of _.paths.items) {
             if (std.mem.eql(u8, p, path)) return;
         }
-        _.paths.append(alloc, alloc.dupe(u8, path)?)?;
+        _.paths.append(alloc, unsafe { alloc.dupe(u8, path) }?)?;
     }
 
     pub fn addEnv(*_, alloc: std.mem.Allocator, env_name: []const u8): !void {
         for (e of _.envs.items) {
             if (std.mem.eql(u8, e, env_name)) return;
         }
-        _.envs.append(alloc, alloc.dupe(u8, env_name)?)?;
+        _.envs.append(alloc, unsafe { alloc.dupe(u8, env_name) }?)?;
     }
 }
 
@@ -161,7 +163,7 @@ pub fn addDefaultMapEntry(
 ): !void {
     map.put(alloc, key.name(), VERGEN_IDEMPOTENT_OUTPUT)?;
     const msg = std.fmt.allocPrint(alloc, "{s} set to default", .{key.name()})?;
-    defer alloc.free(msg);
+    defer { unsafe { alloc.free(msg); } }
     warnings.push(alloc, msg)?;
 }
 
@@ -174,7 +176,7 @@ pub fn addUnavailableMapEntry(
 ): !void {
     map.put(alloc, key.name(), VERGEN_IDEMPOTENT_OUTPUT)?;
     const msg = std.fmt.allocPrint(alloc, "{s} set to default (unavailable)", .{key.name()})?;
-    defer alloc.free(msg);
+    defer { unsafe { alloc.free(msg); } }
     warnings.push(alloc, msg)?;
 }
 
@@ -335,33 +337,32 @@ pub struct Emitter {
         _.rerun.addEnv(alloc, VERGEN_DEFAULT_ON_ERROR_ENV)?;
         _.rerun.addEnv(alloc, SOURCE_DATE_EPOCH_ENV)?;
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         for (e of _.env_map.entries.items) {
-            out.appendSlice(alloc, "cargo:rustc-env=")?;
-            out.appendSlice(alloc, e.key)?;
-            out.append(alloc, '=')?;
-            out.appendSlice(alloc, e.value)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice("cargo:rustc-env=")?;
+            out.appendSlice(e.key)?;
+            out.appendByte('=')?;
+            out.appendSlice(e.value)?;
+            out.appendByte('\n')?;
         }
         if (!_.config.quiet) {
             for (w of _.warnings.messages.items) {
-                out.appendSlice(alloc, "cargo:warning=")?;
-                out.appendSlice(alloc, w)?;
-                out.append(alloc, '\n')?;
+                out.appendSlice("cargo:warning=")?;
+                out.appendSlice(w)?;
+                out.appendByte('\n')?;
             }
         }
         for (p of _.rerun.paths.items) {
-            out.appendSlice(alloc, "cargo:rerun-if-changed=")?;
-            out.appendSlice(alloc, p)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice("cargo:rerun-if-changed=")?;
+            out.appendSlice(p)?;
+            out.appendByte('\n')?;
         }
         for (ev of _.rerun.envs.items) {
-            out.appendSlice(alloc, "cargo:rerun-if-env-changed=")?;
-            out.appendSlice(alloc, ev)?;
-            out.append(alloc, '\n')?;
+            out.appendSlice("cargo:rerun-if-env-changed=")?;
+            out.appendSlice(ev)?;
+            out.appendByte('\n')?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }

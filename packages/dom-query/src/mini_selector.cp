@@ -54,13 +54,13 @@ pub struct MiniSelectorPart {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (t := _.tag) alloc.free(t);
-        if (id := _.id) alloc.free(id);
-        for (c of _.classes.items) alloc.free(c);
+        if (t := _.tag) unsafe { alloc.free(t); }
+        if (id := _.id) unsafe { alloc.free(id); }
+        for (c of _.classes.items) unsafe { alloc.free(c); }
         _.classes.deinit(alloc);
-        if (an := _.attr_name) alloc.free(an);
-        if (av := _.attr_val) alloc.free(av);
-        if (et := _.ext_text) alloc.free(et);
+        if (an := _.attr_name) unsafe { alloc.free(an); }
+        if (av := _.attr_val) unsafe { alloc.free(av); }
+        if (et := _.ext_text) unsafe { alloc.free(et); }
         _.tag = null;
         _.id = null;
         _.attr_name = null;
@@ -96,7 +96,7 @@ pub struct MiniSelectorPart {
                 (extractImmediateText(alloc, tree, node_id) catch return false)
             else
                 (extractText(alloc, tree, node_id) catch return false);
-            defer alloc.free(txt);
+            defer { unsafe { alloc.free(txt); } }
             const clean = trimHtmlWhitespace(txt);
             switch (_.ext_kind) {
                 MiniExtensionKind.HasText, MiniExtensionKind.ContainsText => {
@@ -144,19 +144,19 @@ pub struct MiniSelector {
 
                 if (c == '*') {
                     pos += 1;
-                    part.tag = try alloc.dupe(u8, "*");
+                    part.tag = try unsafe { alloc.dupe(u8, "*") };
                 } else if (c == '#') {
                     pos += 1;
                     const start = pos;
                     while (pos < s.len && isMiniIdent(s[pos])) pos += 1;
                     if (pos == start) return error.InvalidMiniSelector;
-                    part.id = try alloc.dupe(u8, s[start..pos]);
+                    part.id = try unsafe { alloc.dupe(u8, s[start..pos]) };
                 } else if (c == '.') {
                     pos += 1;
                     const start = pos;
                     while (pos < s.len && isMiniIdent(s[pos])) pos += 1;
                     if (pos == start) return error.InvalidMiniSelector;
-                    try part.classes.append(alloc, try alloc.dupe(u8, s[start..pos]));
+                    try part.classes.append(alloc, try unsafe { alloc.dupe(u8, s[start..pos]) });
                 } else if (c == '[') {
                     pos += 1;
                     while (pos < s.len && isHtmlWhitespace(s[pos])) pos += 1;
@@ -173,12 +173,12 @@ pub struct MiniSelector {
                             pos += 1;
                             const vstart = pos;
                             while (pos < s.len && s[pos] != q) pos += 1;
-                            part.attr_val = try alloc.dupe(u8, s[vstart..pos]);
+                            part.attr_val = try unsafe { alloc.dupe(u8, s[vstart..pos]) };
                             if (pos < s.len) pos += 1;
                         } else {
                             const vstart = pos;
                             while (pos < s.len && s[pos] != ']' && !isHtmlWhitespace(s[pos])) pos += 1;
-                            part.attr_val = try alloc.dupe(u8, s[vstart..pos]);
+                            part.attr_val = try unsafe { alloc.dupe(u8, s[vstart..pos]) };
                         }
                     }
                     while (pos < s.len && s[pos] != ']') pos += 1;
@@ -214,7 +214,7 @@ pub struct MiniSelector {
                     } else {
                         return error.UnsupportedMiniExtension;
                     }
-                    part.ext_text = try alloc.dupe(u8, arg);
+                    part.ext_text = try unsafe { alloc.dupe(u8, arg) };
                 } else if (isMiniIdent(c)) {
                     const tstart = pos;
                     while (pos < s.len && isMiniIdent(s[pos])) pos += 1;

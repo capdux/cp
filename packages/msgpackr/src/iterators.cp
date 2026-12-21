@@ -210,7 +210,7 @@ pub struct UnpackIterator {
             const chunk = _.chunks[_.chunk_index];
             _.chunk_index += 1;
             const decoded = try unpackChunk(&_.state, chunk);
-            defer if (decoded.len > 0) _.state.allocator.free(decoded);
+            defer if (decoded.len > 0) unsafe { _.state.allocator.free(decoded); }
             for (i of 0..decoded.len) {
                 try _.buffered.append(_.state.allocator, decoded[i]);
             }

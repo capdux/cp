@@ -2,6 +2,8 @@
 // Reuses `cap:json` string escaping / unescaping primitives.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { quoteJsonString, unescapeJsonContent } from "cap:json";
 import { Dtype, SafeTensorError, dtypeName, parseDtype } from "./dtype.cp";
 
@@ -77,13 +79,13 @@ struct JsonCursor {
                 const raw = _.src[start.._.pos];
                 _.pos += 1;
                 if (!has_escape) {
-                    const dup = allocator.dupe(u8, raw) catch return SafeTensorError.OutOfMemory;
+                    const dup = unsafe { allocator.dupe(u8, raw) } catch return SafeTensorError.OutOfMemory;
                     return dup;
                 }
-                let tmp = allocator.alloc(u8, raw.len) catch return SafeTensorError.OutOfMemory;
-                defer allocator.free(tmp);
+                let tmp = unsafe { allocator.alloc(u8, raw.len) } catch return SafeTensorError.OutOfMemory;
+                defer { unsafe { allocator.free(tmp); } }
                 const unesc = unescapeJsonContent(raw, tmp) orelse return SafeTensorError.InvalidHeaderDeserialization;
-                return allocator.dupe(u8, unesc) catch return SafeTensorError.OutOfMemory;
+                return unsafe { allocator.dupe(u8, unesc) } catch return SafeTensorError.OutOfMemory;
             } else {
                 _.pos += 1;
             }
@@ -135,8 +137,8 @@ fn parseMetadataMap(cur: *JsonCursor, allocator: std.mem.Allocator): SafeTensorE
     let entries: std.ArrayListUnmanaged(MetadataEntry) = .empty;
     errdefer {
         for (i of 0..entries.items.len) {
-            allocator.free(entries.items[i].key);
-            allocator.free(entries.items[i].value);
+            unsafe { allocator.free(entries.items[i].key); }
+            unsafe { allocator.free(entries.items[i].value); }
         }
         entries.deinit(allocator);
     }
@@ -147,10 +149,10 @@ fn parseMetadataMap(cur: *JsonCursor, allocator: std.mem.Allocator): SafeTensorE
     }
     while (true) {
         const k = try cur.parseString(allocator);
-        errdefer allocator.free(k);
+        errdefer { unsafe { allocator.free(k); } }
         try cur.expectChar(':');
         const v = try cur.parseString(allocator);
-        errdefer allocator.free(v);
+        errdefer { unsafe { allocator.free(v); } }
         entries.append(allocator, MetadataEntry { key: k, value: v }) catch return SafeTensorError.OutOfMemory;
         cur.skipWs();
         if (cur.pos >= cur.src.len) return SafeTensorError.InvalidHeaderDeserialization;
@@ -173,18 +175,18 @@ fn parseTensorObject(cur: *JsonCursor, allocator: std.mem.Allocator, name: []u8)
     let has_offsets: bool = false;
     let dtype_val: Dtype = Dtype.U8;
     let shape_val: []usize = @as([]usize, &.{});
-    errdefer if (has_shape) allocator.free(shape_val);
+    errdefer if (has_shape) unsafe { allocator.free(shape_val); }
     let off_start: usize = 0;
     let off_end: usize = 0;
 
     cur.skipWs();
     while (true) {
         const field = try cur.parseString(allocator);
-        defer allocator.free(field);
+        defer { unsafe { allocator.free(field); } }
         try cur.expectChar(':');
         if (std.mem.eql(u8, field, "dtype")) {
             const ds = try cur.parseString(allocator);
-            defer allocator.free(ds);
+            defer { unsafe { allocator.free(ds); } }
             if (dt := parseDtype(ds)) {
                 dtype_val = dt;
                 has_dtype = true;
@@ -192,12 +194,12 @@ fn parseTensorObject(cur: *JsonCursor, allocator: std.mem.Allocator, name: []u8)
                 return SafeTensorError.InvalidHeaderDeserialization;
             }
         } else if (std.mem.eql(u8, field, "shape")) {
-            if (has_shape) allocator.free(shape_val);
+            if (has_shape) unsafe { allocator.free(shape_val); }
             shape_val = try cur.parseUsizeArray(allocator);
             has_shape = true;
         } else if (std.mem.eql(u8, field, "data_offsets")) {
             const offs = try cur.parseUsizeArray(allocator);
-            defer allocator.free(offs);
+            defer { unsafe { allocator.free(offs); } }
             if (offs.len != 2) return SafeTensorError.InvalidHeaderDeserialization;
             off_start = offs[0];
             off_end = offs[1];
@@ -241,19 +243,19 @@ pub fn parseHeaderJson(allocator: std.mem.Allocator, header_bytes: []const u8): 
     let has_meta: bool = false;
     errdefer if (has_meta) {
         for (i of 0..entries.len) {
-            allocator.free(entries[i].key);
-            allocator.free(entries[i].value);
+            unsafe { allocator.free(entries[i].key); }
+            unsafe { allocator.free(entries[i].value); }
         }
-        allocator.free(entries);
+        unsafe { allocator.free(entries); }
     }
 
-    let tensors: std.ArrayListUnmanaged(ParsedTensor) = .empty;
+    let tensors = ManagedVec<ParsedTensor>.init(allocator);
     errdefer {
         for (i of 0..tensors.items.len) {
-            allocator.free(tensors.items[i].name);
-            allocator.free(tensors.items[i].shape);
+            unsafe { allocator.free(tensors.items[i].name); }
+            unsafe { allocator.free(tensors.items[i].shape); }
         }
-        tensors.deinit(allocator);
+        tensors.deinit();
     }
 
     cur.skipWs();
@@ -264,27 +266,27 @@ pub fn parseHeaderJson(allocator: std.mem.Allocator, header_bytes: []const u8): 
             const key = try cur.parseString(allocator);
             try cur.expectChar(':');
             if (std.mem.eql(u8, key, "__metadata__")) {
-                allocator.free(key);
+                unsafe { allocator.free(key); }
                 cur.skipWs();
                 if (cur.pos + 4 <= cur.src.len && std.mem.eql(u8, cur.src[cur.pos..(cur.pos + 4)], "null")) {
                     cur.pos += 4;
                 } else {
                     if (has_meta) {
                         for (i of 0..entries.len) {
-                            allocator.free(entries[i].key);
-                            allocator.free(entries[i].value);
+                            unsafe { allocator.free(entries[i].key); }
+                            unsafe { allocator.free(entries[i].value); }
                         }
-                        allocator.free(entries);
+                        unsafe { allocator.free(entries); }
                     }
                     entries = try parseMetadataMap(&cur, allocator);
                     has_meta = true;
                 }
             } else {
                 const pt = parseTensorObject(&cur, allocator, key) catch |e| {
-                    allocator.free(key);
+                    unsafe { allocator.free(key); }
                     return e;
                 };
-                tensors.append(allocator, pt) catch return SafeTensorError.OutOfMemory;
+                tensors.push(pt) catch return SafeTensorError.OutOfMemory;
             }
             cur.skipWs();
             if (cur.pos >= cur.src.len) return SafeTensorError.InvalidHeaderDeserialization;
@@ -311,8 +313,8 @@ pub fn parseHeaderJson(allocator: std.mem.Allocator, header_bytes: []const u8): 
 }
 
 fn appendQuoted(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): SafeTensorError!void {
-    let tmp = allocator.alloc(u8, s.len * 6 + 2) catch return SafeTensorError.OutOfMemory;
-    defer allocator.free(tmp);
+    let tmp = unsafe { allocator.alloc(u8, s.len * 6 + 2) } catch return SafeTensorError.OutOfMemory;
+    defer { unsafe { allocator.free(tmp); } }
     const q = quoteJsonString(s, tmp) orelse return SafeTensorError.OutOfMemory;
     buf.appendSlice(allocator, q) catch return SafeTensorError.OutOfMemory;
 }

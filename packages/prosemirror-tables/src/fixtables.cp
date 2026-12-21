@@ -5,6 +5,8 @@ import { TableRole, tableRoleOf, createEmptyCell, cellRowspan, cellColspan } fro
 import { TableMap, ProblemKind } from "./tablemap.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Repair a single table at `table_pos` in `doc`, appending repair steps to `tr`.
 /// Returns true if any repairs were applied.
 pub fn fixTable(
@@ -52,14 +54,14 @@ pub fn fixTable(
                 row_end += rn.nodeSize();
                 r += 1;
             }
-            let cells = std.ArrayList(Node).empty;
+            let cells = ManagedVec<Node>.init(allocator);
             defer {
                 for (i of 0..cells.items.len) cells.items[@as(usize, @intCast(i))].deinit(allocator);
-                cells.deinit(allocator);
+                cells.deinit();
             }
             let k: usize = 0;
             while (k < prob.n) {
-                try cells.append(allocator, try createEmptyCell(allocator, schema, false));
+                try cells.push(try createEmptyCell(allocator, schema, false));
                 k += 1;
             }
             let frag = try Fragment.fromSlice(allocator, cells.items);

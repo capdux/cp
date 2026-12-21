@@ -235,7 +235,7 @@ pub struct ParseUnits {
             },
         }
         const digits = mag.toDecString(alloc)?;
-        defer alloc.free(digits);
+        defer { unsafe { alloc.free(digits); } }
         const decimals = unit.decimals as usize;
 
         let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;

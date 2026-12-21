@@ -171,8 +171,8 @@ pub fn computeLatencyPercentiles(
     results: []const BatchResultItem
 ): !LatencyPercentiles {
     if (results.len == 0) return LatencyPercentiles{};
-    let sorted = try allocator.alloc(i64, results.len);
-    defer allocator.free(sorted);
+    let sorted = try unsafe { allocator.alloc(i64, results.len) };
+    defer { unsafe { allocator.free(sorted); } }
     let sum: i64 = 0;
     let i: usize = 0;
     while (i < results.len) {

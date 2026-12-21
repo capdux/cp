@@ -3,6 +3,8 @@
 // percent-encoding/decoding, and relative resolution for JSON Schema references.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { removeDotSegments, isUnreserved } from "cap:url";
 import { RefError, UriError } from "./error.cp";
 
@@ -256,26 +258,25 @@ pub struct UriRef {
 
     /// Recompose URI components into a newly allocated string.
     pub fn recompose(allocator: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         if (_.has_scheme) {
-            try buf.appendSlice(allocator, _.scheme);
-            try buf.append(allocator, ':');
+            try buf.appendSlice(_.scheme);
+            try buf.appendByte(':');
         }
         if (_.has_authority) {
-            try buf.appendSlice(allocator, "//");
-            try buf.appendSlice(allocator, _.authority);
+            try buf.appendSlice("//");
+            try buf.appendSlice(_.authority);
         }
-        try buf.appendSlice(allocator, _.path);
+        try buf.appendSlice(_.path);
         if (_.has_query) {
-            try buf.append(allocator, '?');
-            try buf.appendSlice(allocator, _.query);
+            try buf.appendByte('?');
+            try buf.appendSlice(_.query);
         }
         if (_.has_fragment) {
-            try buf.append(allocator, '#');
-            try buf.appendSlice(allocator, _.fragment);
+            try buf.appendByte('#');
+            try buf.appendSlice(_.fragment);
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 }
 
@@ -350,30 +351,30 @@ fn mergePaths(
     ref_path: []const u8,
 ): ([]u8)! {
     if (base_has_authority && base_path.len == 0) {
-        let out = try allocator.alloc(u8, 1 + ref_path.len);
+        let out = try unsafe { allocator.alloc(u8, 1 + ref_path.len) };
         out[0] = '/';
         std.mem.copyForwards(u8, out[1..], ref_path);
         return out;
     }
     if (last_slash := std.mem.lastIndexOfScalar(u8, base_path, '/')) {
         const prefix_len = last_slash + 1;
-        let out = try allocator.alloc(u8, prefix_len + ref_path.len);
+        let out = try unsafe { allocator.alloc(u8, prefix_len + ref_path.len) };
         std.mem.copyForwards(u8, out[0..prefix_len], base_path[0..prefix_len]);
         std.mem.copyForwards(u8, out[prefix_len..], ref_path);
         return out;
     }
-    return allocator.dupe(u8, ref_path);
+    return unsafe { allocator.dupe(u8, ref_path) };
 }
 
 /// Remove dot segments from a URI path using `cap:url.removeDotSegments`.
 fn removeDotSegmentsAlloc(allocator: std.mem.Allocator, path: []const u8): ([]u8)! {
-    if (path.len == 0) return allocator.dupe(u8, "");
-    const buf = try allocator.alloc(u8, path.len + 4);
-    defer allocator.free(buf);
+    if (path.len == 0) return unsafe { allocator.dupe(u8, "") };
+    const buf = try unsafe { allocator.alloc(u8, path.len + 4) };
+    defer { unsafe { allocator.free(buf); } }
     if (cleaned := removeDotSegments(path, buf)) {
-        return allocator.dupe(u8, cleaned);
+        return unsafe { allocator.dupe(u8, cleaned) };
     }
-    return allocator.dupe(u8, path);
+    return unsafe { allocator.dupe(u8, path) };
 }
 
 /// Lowercase ASCII scheme and normalize host/percent-encoding in a URI string.
@@ -384,24 +385,23 @@ pub fn normalizeUri(allocator: std.mem.Allocator, input: []const u8): UriStringR
     }
     const u = parsed.value;
 
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     // Lowercase scheme
     if (u.has_scheme) {
         for (c of u.scheme) {
             const lower = if (c >= 'A' && c <= 'Z') c + 32 else c;
-            buf.append(allocator, lower) catch return UriStringResult.failure(RefError.outOfMemory());
+            buf.appendByte(lower) catch return UriStringResult.failure(RefError.outOfMemory());
         }
-        buf.append(allocator, ':') catch return UriStringResult.failure(RefError.outOfMemory());
+        buf.appendByte(':') catch return UriStringResult.failure(RefError.outOfMemory());
     }
 
     // Authority: lowercase host portion (preserve userinfo case, lowercase host)
     if (u.has_authority) {
-        buf.appendSlice(allocator, "//") catch return UriStringResult.failure(RefError.outOfMemory());
+        buf.appendSlice("//") catch return UriStringResult.failure(RefError.outOfMemory());
         let host_start: usize = 0;
         if (at_idx := std.mem.indexOfScalar(u8, u.authority, '@')) {
-            buf.appendSlice(allocator, u.authority[0..at_idx + 1]) catch return UriStringResult.failure(RefError.outOfMemory());
+            buf.appendSlice(u.authority[0..at_idx + 1]) catch return UriStringResult.failure(RefError.outOfMemory());
             host_start = at_idx + 1;
         }
         const host_port = u.authority[host_start..];
@@ -412,39 +412,39 @@ pub fn normalizeUri(allocator: std.mem.Allocator, input: []const u8): UriStringR
                 const byte_val = (hexVal(host_port[i + 1]) << 4) | hexVal(host_port[i + 2]);
                 if (isUnreserved(byte_val)) {
                     const lower = if (byte_val >= 'A' && byte_val <= 'Z') byte_val + 32 else byte_val;
-                    buf.append(allocator, lower) catch return UriStringResult.failure(RefError.outOfMemory());
+                    buf.appendByte(lower) catch return UriStringResult.failure(RefError.outOfMemory());
                 } else {
-                    buf.append(allocator, '%') catch return UriStringResult.failure(RefError.outOfMemory());
-                    buf.append(allocator, hexCharUpper(byte_val >> 4)) catch return UriStringResult.failure(RefError.outOfMemory());
-                    buf.append(allocator, hexCharUpper(byte_val & 0x0F)) catch return UriStringResult.failure(RefError.outOfMemory());
+                    buf.appendByte('%') catch return UriStringResult.failure(RefError.outOfMemory());
+                    buf.appendByte(hexCharUpper(byte_val >> 4)) catch return UriStringResult.failure(RefError.outOfMemory());
+                    buf.appendByte(hexCharUpper(byte_val & 0x0F)) catch return UriStringResult.failure(RefError.outOfMemory());
                 }
                 i += 3;
                 continue;
             }
             const lower = if (c >= 'A' && c <= 'Z') c + 32 else c;
-            buf.append(allocator, lower) catch return UriStringResult.failure(RefError.outOfMemory());
+            buf.appendByte(lower) catch return UriStringResult.failure(RefError.outOfMemory());
             i += 1;
         }
     }
 
     // Path: remove dot segments if scheme is present or path contains '.'
     const cleaned_path = removeDotSegmentsAlloc(allocator, u.path) catch return UriStringResult.failure(RefError.outOfMemory());
-    defer allocator.free(cleaned_path);
+    defer { unsafe { allocator.free(cleaned_path); } }
 
     // Normalize percent-encoding in path
     appendNormalizedPct(allocator, *buf, cleaned_path) catch return UriStringResult.failure(RefError.outOfMemory());
 
     if (u.has_query) {
-        buf.append(allocator, '?') catch return UriStringResult.failure(RefError.outOfMemory());
+        buf.appendByte('?') catch return UriStringResult.failure(RefError.outOfMemory());
         appendNormalizedPct(allocator, *buf, u.query) catch return UriStringResult.failure(RefError.outOfMemory());
     }
 
     if (u.has_fragment) {
-        buf.append(allocator, '#') catch return UriStringResult.failure(RefError.outOfMemory());
+        buf.appendByte('#') catch return UriStringResult.failure(RefError.outOfMemory());
         appendNormalizedPct(allocator, *buf, u.fragment) catch return UriStringResult.failure(RefError.outOfMemory());
     }
 
-    const owned = buf.toOwnedSlice(allocator) catch return UriStringResult.failure(RefError.outOfMemory());
+    const owned = buf.toOwnedSlice() catch return UriStringResult.failure(RefError.outOfMemory());
     return UriStringResult.success(owned);
 }
 
@@ -482,7 +482,7 @@ pub fn resolveAgainst(
 ): UriStringResult {
     // Fast path matching upstream: if ref starts with '#' and base already ends with it
     if (ref_str.len > 0 && ref_str[0] == '#' && std.mem.endsWith(u8, base_str, ref_str)) {
-        const dup = allocator.dupe(u8, base_str) catch return UriStringResult.failure(RefError.outOfMemory());
+        const dup = unsafe { allocator.dupe(u8, base_str) } catch return UriStringResult.failure(RefError.outOfMemory());
         return UriStringResult.success(dup);
     }
 
@@ -507,7 +507,7 @@ pub fn resolveAgainst(
     let owned_path: ([]u8)? = null;
     defer {
         if (p := owned_path) {
-            allocator.free(p);
+            unsafe { allocator.free(p); }
         }
     }
 
@@ -551,7 +551,7 @@ pub fn resolveAgainst(
                     target.path = cleaned;
                 } else {
                     const merged = mergePaths(allocator, base.has_authority, base.path, r.path) catch return UriStringResult.failure(RefError.outOfMemory());
-                    defer allocator.free(merged);
+                    defer { unsafe { allocator.free(merged); } }
                     const cleaned = removeDotSegmentsAlloc(allocator, merged) catch return UriStringResult.failure(RefError.outOfMemory());
                     owned_path = cleaned;
                     target.path = cleaned;
@@ -566,7 +566,7 @@ pub fn resolveAgainst(
     target.fragment = r.fragment;
 
     const recomposed = target.recompose(allocator) catch return UriStringResult.failure(RefError.outOfMemory());
-    defer allocator.free(recomposed);
+    defer { unsafe { allocator.free(recomposed); } }
     return normalizeUri(allocator, recomposed);
 }
 
@@ -590,98 +590,93 @@ pub fn percentDecodeUtf8(
     input: []const u8,
 ): UriStringResult {
     if (std.mem.indexOfScalar(u8, input, '%') == null) {
-        const dup = allocator.dupe(u8, input) catch return UriStringResult.failure(RefError.outOfMemory());
+        const dup = unsafe { allocator.dupe(u8, input) } catch return UriStringResult.failure(RefError.outOfMemory());
         return UriStringResult.success(dup);
     }
 
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len && isHexDigit(input[i + 1]) && isHexDigit(input[i + 2])) {
             const byte_val = (hexVal(input[i + 1]) << 4) | hexVal(input[i + 2]);
-            buf.append(allocator, byte_val) catch return UriStringResult.failure(RefError.outOfMemory());
+            buf.appendByte(byte_val) catch return UriStringResult.failure(RefError.outOfMemory());
             i += 3;
         } else {
-            buf.append(allocator, input[i]) catch return UriStringResult.failure(RefError.outOfMemory());
+            buf.appendByte(input[i]) catch return UriStringResult.failure(RefError.outOfMemory());
             i += 1;
         }
     }
 
     if (!std.unicode.utf8ValidateSlice(buf.items)) {
-        buf.deinit(allocator);
+        buf.deinit();
         return UriStringResult.failure(
             RefError.invalidPercentEncoding(original_pointer, "invalid UTF-8 sequence"),
         );
     }
 
-    const owned = buf.toOwnedSlice(allocator) catch return UriStringResult.failure(RefError.outOfMemory());
+    const owned = buf.toOwnedSlice() catch return UriStringResult.failure(RefError.outOfMemory());
     return UriStringResult.success(owned);
 }
 
 /// Percent-encode a string for use in a URI fragment component.
 pub fn percentEncodeFragment(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (c of input) {
         if (isFragmentChar(c)) {
-            try buf.append(allocator, c);
+            try buf.appendByte(c);
         } else {
-            try buf.append(allocator, '%');
-            try buf.append(allocator, hexCharUpper(c >> 4));
-            try buf.append(allocator, hexCharUpper(c & 0x0F));
+            try buf.appendByte('%');
+            try buf.appendByte(hexCharUpper(c >> 4));
+            try buf.appendByte(hexCharUpper(c & 0x0F));
         }
     }
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 /// Percent-encode a string for use in a URI path component.
 pub fn percentEncodePath(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (c of input) {
         if (isPathChar(c)) {
-            try buf.append(allocator, c);
+            try buf.appendByte(c);
         } else {
-            try buf.append(allocator, '%');
-            try buf.append(allocator, hexCharUpper(c >> 4));
-            try buf.append(allocator, hexCharUpper(c & 0x0F));
+            try buf.appendByte('%');
+            try buf.appendByte(hexCharUpper(c >> 4));
+            try buf.appendByte(hexCharUpper(c & 0x0F));
         }
     }
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 /// Generic percent-encode (strict unreserved RFC 3986 characters only).
 pub fn percentEncode(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (c of input) {
         if (isUnreserved(c)) {
-            try buf.append(allocator, c);
+            try buf.appendByte(c);
         } else {
-            try buf.append(allocator, '%');
-            try buf.append(allocator, hexCharUpper(c >> 4));
-            try buf.append(allocator, hexCharUpper(c & 0x0F));
+            try buf.appendByte('%');
+            try buf.appendByte(hexCharUpper(c >> 4));
+            try buf.appendByte(hexCharUpper(c & 0x0F));
         }
     }
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 /// Simple percent-decode returning decoded bytes (for general URI decoding).
 pub fn percentDecodeAlloc(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len && isHexDigit(input[i + 1]) && isHexDigit(input[i + 2])) {
             const byte_val = (hexVal(input[i + 1]) << 4) | hexVal(input[i + 2]);
-            try buf.append(allocator, byte_val);
+            try buf.appendByte(byte_val);
             i += 3;
         } else {
-            try buf.append(allocator, input[i]);
+            try buf.appendByte(input[i]);
             i += 1;
         }
     }
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }

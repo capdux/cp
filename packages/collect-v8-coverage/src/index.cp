@@ -40,7 +40,7 @@ pub struct CoverageInstrumenter {
         try _.postedMethods.append(allocator, "Profiler.disable");
         try _.postedMethods.append(allocator, "Debugger.disable");
         _.instrumenting = false;
-        let out = try allocator.alloc(ScriptCoverage, _.scripts.items.len);
+        let out = try unsafe { allocator.alloc(ScriptCoverage, _.scripts.items.len) };
         const win = _.forceWin32 || builtin.os.tag == .windows;
         for (i of 0.._.scripts.items.len) {
             const idx = @as(usize, @intCast(i));

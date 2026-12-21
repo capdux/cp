@@ -1,3 +1,4 @@
+import { OwnedBytes } from "cap:col";
 // W3C Baggage API: Baggage, BaggageMetadata, percent-encoding, header codec.
 // Port of crates.io/opentelemetry_api/src/baggage.rs.
 
@@ -174,21 +175,20 @@ pub struct Baggage {
 
     /// Format this Baggage into a W3C `baggage` HTTP header string.
     pub fn formatHeader(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.members.items.len) : (i += 1) {
-            if (i > 0) { try out.append(allocator, ','); }
+            if (i > 0) { try out.appendByte(','); }
             let m = _.members.items[i];
-            try out.appendSlice(allocator, m.key);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, m.value);
+            try out.appendSlice(m.key);
+            try out.appendByte('=');
+            try out.appendSlice(m.value);
             if (!m.metadata.isEmpty()) {
-                try out.append(allocator, ';');
-                try out.appendSlice(allocator, m.metadata.raw);
+                try out.appendByte(';');
+                try out.appendSlice(m.metadata.raw);
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn cloneBaggage(allocator: std.mem.Allocator): !Baggage {
@@ -205,22 +205,21 @@ pub struct Baggage {
 /// Percent-encode a string for safe inclusion in W3C Baggage headers.
 pub fn percentEncode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
         let b: u8 = input[i];
         let safe: bool = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') ||
             b == '-' || b == '_' || b == '.' || b == '~';
         if (safe) {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hex[b >> 4]);
-            try out.append(allocator, hex[b & 0x0f]);
+            try out.appendByte('%');
+            try out.appendByte(hex[b >> 4]);
+            try out.appendByte(hex[b & 0x0f]);
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn decodeHexDigit(c: u8): u8? {
@@ -232,21 +231,20 @@ fn decodeHexDigit(c: u8): u8? {
 
 /// Percent-decode a W3C Baggage encoded string.
 pub fn percentDecode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             if (hi := decodeHexDigit(input[i + 1])) {
                 if (lo := decodeHexDigit(input[i + 2])) {
-                    try out.append(allocator, (hi << 4) | lo);
+                    try out.appendByte((hi << 4) | lo);
                     i += 3;
                     continue;
                 }
             }
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

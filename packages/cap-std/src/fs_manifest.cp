@@ -1,5 +1,7 @@
 // Capability directory integrity manifest generation, serialization, parsing, and verification.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     CapIoError,
     DirSnapshot,
@@ -16,7 +18,7 @@ pub struct ManifestEntry {
     crc32: u32;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rel_path);
+        unsafe { allocator.free(_.rel_path); }
     }
 }
 
@@ -70,9 +72,9 @@ pub struct DirManifest {
             const se = snap.entries.items[i];
             if (se.file_type.isFile()) {
                 const bytes = try dir.read(se.rel_path);
-                defer allocator.free(bytes);
-                const path_dup = try allocator.dupe(u8, se.rel_path);
-                errdefer allocator.free(path_dup);
+                defer { unsafe { allocator.free(bytes); } }
+                const path_dup = try unsafe { allocator.dupe(u8, se.rel_path) };
+                errdefer { unsafe { allocator.free(path_dup); } }
                 try manifest.entries.append(allocator, .{
                     .rel_path = path_dup,
                     .size = @intCast(bytes.len),
@@ -87,8 +89,7 @@ pub struct DirManifest {
 
     /// Serialize manifest to a line-oriented text format: `<size> <fnv1a_hex> <crc32_hex> <rel_path>\n`.
     pub fn serializeAlloc(allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let i: usize = 0;
         while (i < _.entries.items.len) {
@@ -98,11 +99,11 @@ pub struct DirManifest {
                 "{d} {x:0>16} {x:0>8} {s}\n",
                 .{ e.size, e.fnv1a, e.crc32, e.rel_path },
             );
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Parse a manifest previously serialized by `serializeAlloc`.
@@ -129,7 +130,7 @@ pub struct DirManifest {
                     if (rel.len == 0) return CapIoError.InvalidData;
 
                     try manifest.entries.append(allocator, .{
-                        .rel_path = try allocator.dupe(u8, rel),
+                        .rel_path = try unsafe { allocator.dupe(u8, rel) },
                         .size = sz,
                         .fnv1a = h64,
                         .crc32 = c32,
@@ -158,7 +159,7 @@ pub struct DirManifest {
                 break :blk b;
             };
             if (bytes := bytes_opt) {
-                defer allocator.free(bytes);
+                defer { unsafe { allocator.free(bytes); } }
                 if (@as(u64, @intCast(bytes.len)) != e.size) {
                     report.size_mismatches += 1;
                 } else if (fnv1a64(bytes) != e.fnv1a || crc32Ieee(bytes) != e.crc32) {

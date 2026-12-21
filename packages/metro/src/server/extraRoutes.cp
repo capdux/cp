@@ -72,9 +72,9 @@ pub fn isSafeProjectFilePath(
 ): !bool {
     if (std.mem.indexOf(u8, requested_rel, "..") != null) {
         const joined = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ project_root, requested_rel });
-        defer allocator.free(joined);
+        defer { unsafe { allocator.free(joined); } }
         const cleaned = try cleanPosixPath(allocator, joined);
-        defer allocator.free(cleaned);
+        defer { unsafe { allocator.free(cleaned); } }
         return isWithinDirectory(project_root, cleaned);
     }
     return true;
@@ -98,9 +98,9 @@ pub struct DevClientActionLog {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (f of _.opened_frames.items) { allocator.free(f); }
+        for (f of _.opened_frames.items) { unsafe { allocator.free(f); } }
         _.opened_frames.deinit(allocator);
-        for (m of _.broadcast_messages.items) { allocator.free(m); }
+        for (m of _.broadcast_messages.items) { unsafe { allocator.free(m); } }
         _.broadcast_messages.deinit(allocator);
     }
 }
@@ -136,7 +136,7 @@ pub fn handleOpenStackFrameEndpoint(
         try res.write(allocator, "Method Not Allowed");
         return res;
     }
-    try log.opened_frames.append(allocator, try allocator.dupe(u8, req.body));
+    try log.opened_frames.append(allocator, try unsafe { allocator.dupe(u8, req.body) });
     res.status_code = 200;
     try res.setHeader(allocator, "Content-Type", "text/plain");
     try res.write(allocator, "OK");
@@ -150,7 +150,7 @@ pub fn handleBroadcastMessageEndpoint(
 ): !MetroHttpResponse {
     let res = MetroHttpResponse.init();
     errdefer res.deinit(allocator);
-    try log.broadcast_messages.append(allocator, try allocator.dupe(u8, req.body));
+    try log.broadcast_messages.append(allocator, try unsafe { allocator.dupe(u8, req.body) });
     res.status_code = 200;
     try res.setHeader(allocator, "Content-Type", "text/plain");
     try res.write(allocator, "OK");
@@ -184,7 +184,7 @@ pub fn handleSourceFileRequest(
     else
         rel_file_path;
     const abs_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ server.project_root, clean_rel });
-    defer allocator.free(abs_path);
+    defer { unsafe { allocator.free(abs_path); } }
 
     if (content := server.incremental_bundler.bundler.dep_graph.getFileContent(abs_path)) {
         const etag = try computeResponseETag(allocator, content);
@@ -215,7 +215,7 @@ pub fn buildMultipartBundleResponse(
     try mp.writeProgressChunk(allocator, 1, 1);
 
     const len_str = try std.fmt.allocPrint(allocator, "{d}", .{built.code.len});
-    defer allocator.free(len_str);
+    defer { unsafe { allocator.free(len_str); } }
     const final_headers: [3]KeyValue = .{
         KeyValue.init("Content-Type", "application/javascript; charset=UTF-8"),
         KeyValue.init("Content-Length", len_str),

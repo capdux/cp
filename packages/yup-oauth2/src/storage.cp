@@ -1,6 +1,8 @@
 // Token storage layer: SeaHash scope hashing, 64-bit bloom filter, MemoryStorage & DiskStorage
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { OAuthErr } from "./error.cp";
 import { TokenInfo } from "./types.cp";
@@ -102,10 +104,10 @@ pub struct JsonTokenEntry {
     filter: ScopeFilter = ScopeFilter{},
 
     static fn init(alloc: std.mem.Allocator, scopes: []const ([]const u8), token: TokenInfo, hash: ScopeHash, filter: ScopeFilter): JsonTokenEntry! {
-        let owned = alloc.alloc([]u8, scopes.len)?;
+        let owned = unsafe { alloc.alloc([]u8, scopes.len) }?;
         let filled: usize = 0;
-        errdefer { for (k of 0..filled) alloc.free(owned[k]); alloc.free(owned); }
-        for (s of scopes) { owned[filled] = alloc.dupe(u8, s)?; filled += 1; }
+        errdefer { for (k of 0..filled) unsafe { alloc.free(owned[k]); } unsafe { alloc.free(owned); } }
+        for (s of scopes) { owned[filled] = unsafe { alloc.dupe(u8, s) }?; filled += 1; }
         return JsonTokenEntry{ scopes: owned, token: token.clone(alloc)?, hash: hash, filter: filter };
     }
 
@@ -121,18 +123,17 @@ pub struct JsonTokenEntry {
     }
 
     fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.appendSlice(alloc, "{\"scopes\":[")?;
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice("{\"scopes\":[")?;
         for (i of 0.._.scopes.len) {
-            if (i > 0) buf.append(alloc, ',')?;
+            if (i > 0) buf.appendByte(',')?;
             appendJsonEscapedString(alloc, *buf, _.scopes[i])?;
         }
-        buf.appendSlice(alloc, "],\"token\":")?;
+        buf.appendSlice("],\"token\":")?;
         const tok_json = _.token.toJson(alloc)?;
-        defer alloc.free(tok_json);
-        buf.appendSlice(alloc, tok_json)?;
-        buf.append(alloc, '}')?;
+        defer { unsafe { alloc.free(tok_json); } }
+        buf.appendSlice(tok_json)?;
+        buf.appendByte('}')?;
         return buf.toOwnedSlice(alloc);
     }
 
@@ -142,12 +143,12 @@ pub struct JsonTokenEntry {
         const scopes_arr = switch (scopes_val) { .array a => a.items, else => return OAuthErr.StorageError };
         const tok_val = jsonGetField(val, "token") ?? return OAuthErr.StorageError;
 
-        let owned = alloc.alloc([]u8, scopes_arr.len)?;
+        let owned = unsafe { alloc.alloc([]u8, scopes_arr.len) }?;
         let filled: usize = 0;
-        errdefer { for (k of 0..filled) alloc.free(owned[k]); alloc.free(owned); }
+        errdefer { for (k of 0..filled) unsafe { alloc.free(owned[k]); } unsafe { alloc.free(owned); } }
         for (item of scopes_arr) {
             const s = switch (item) { .string str => str, else => return OAuthErr.StorageError };
-            owned[filled] = alloc.dupe(u8, s)?;
+            owned[filled] = unsafe { alloc.dupe(u8, s) }?;
             filled += 1;
         }
         let tok = TokenInfo.fromJsonValue(alloc, tok_val)?;
@@ -157,8 +158,8 @@ pub struct JsonTokenEntry {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.scopes) alloc.free(s);
-        if (_.scopes.len > 0) alloc.free(_.scopes);
+        for (s of _.scopes) unsafe { alloc.free(s); }
+        if (_.scopes.len > 0) unsafe { alloc.free(_.scopes); }
         _.scopes = [];
         _.token.deinit(alloc);
     }
@@ -227,17 +228,16 @@ pub struct JsonTokens {
     }
 
     fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.append(alloc, '[')?;
+        let buf = OwnedBytes.init(alloc);
+        buf.appendByte('[')?;
         for (i of 0.._.entries.items.len) {
-            if (i > 0) buf.append(alloc, ',')?;
+            if (i > 0) buf.appendByte(',')?;
             const ej = _.entries.items[i].toJson(alloc)?;
-            defer alloc.free(ej);
-            buf.appendSlice(alloc, ej)?;
+            defer { unsafe { alloc.free(ej); } }
+            buf.appendSlice(ej)?;
         }
-        buf.append(alloc, ']')?;
-        return buf.toOwnedSlice(alloc);
+        buf.appendByte(']')?;
+        return buf.toOwnedSlice();
     }
 
     static fn fromJson(alloc: std.mem.Allocator, json_bytes: []const u8): JsonTokens! {
@@ -277,11 +277,11 @@ pub struct DiskStorage {
     filename: []u8 = [],
 
     static fn open(alloc: std.mem.Allocator, path: []const u8): DiskStorage! {
-        const path_copy = alloc.dupe(u8, path)?;
-        errdefer alloc.free(path_copy);
+        const path_copy = unsafe { alloc.dupe(u8, path) }?;
+        errdefer { unsafe { alloc.free(path_copy); } }
         let tokens = JsonTokens.init();
         if (bytes := readFileBytes(alloc, path) catch null) {
-            defer alloc.free(bytes);
+            defer { unsafe { alloc.free(bytes); } }
             if (bytes.len > 0) tokens = JsonTokens.fromJson(alloc, bytes)?;
         }
         return DiskStorage{ tokens: tokens, filename: path_copy };
@@ -294,14 +294,14 @@ pub struct DiskStorage {
     fn set(*_, alloc: std.mem.Allocator, scopes: []const ([]const u8), token: TokenInfo): ! {
         _.tokens.set(alloc, ScopeSet.fromScopes(scopes), token)?;
         const serialized = _.tokens.toJson(alloc)?;
-        defer alloc.free(serialized);
+        defer { unsafe { alloc.free(serialized); } }
         writeFileBytes(_.filename, serialized)?;
     }
 
     fn remove(*_, alloc: std.mem.Allocator, scopes: []const ([]const u8)): ! {
         if (_.tokens.remove(alloc, ScopeSet.fromScopes(scopes))) {
             const serialized = _.tokens.toJson(alloc)?;
-            defer alloc.free(serialized);
+            defer { unsafe { alloc.free(serialized); } }
             writeFileBytes(_.filename, serialized)?;
         }
     }
@@ -310,7 +310,7 @@ pub struct DiskStorage {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.tokens.deinit(alloc);
-        if (_.filename.len > 0) alloc.free(_.filename);
+        if (_.filename.len > 0) unsafe { alloc.free(_.filename); }
         _.filename = [];
     }
 }
@@ -330,19 +330,19 @@ pub struct TokenStorage {
 
     fn get(alloc: std.mem.Allocator, scopes: []const ([]const u8)): (TokenInfo?)! {
         const norm = normalizeScopes(alloc, scopes)?;
-        defer alloc.free(norm);
+        defer { unsafe { alloc.free(norm); } }
         return switch (_.kind) { .Memory => _.memory.get(alloc, norm), .Disk => _.disk.get(alloc, norm) };
     }
 
     fn set(*_, alloc: std.mem.Allocator, scopes: []const ([]const u8), token: TokenInfo): ! {
         const norm = normalizeScopes(alloc, scopes)?;
-        defer alloc.free(norm);
+        defer { unsafe { alloc.free(norm); } }
         switch (_.kind) { .Memory => _.memory.set(alloc, norm, token)?, .Disk => _.disk.set(alloc, norm, token)? }
     }
 
     fn invalidate(*_, alloc: std.mem.Allocator, scopes: []const ([]const u8)): ! {
         const norm = normalizeScopes(alloc, scopes)?;
-        defer alloc.free(norm);
+        defer { unsafe { alloc.free(norm); } }
         switch (_.kind) { .Memory => { * = _.memory.remove(alloc, norm); }, .Disk => _.disk.remove(alloc, norm)? }
     }
 

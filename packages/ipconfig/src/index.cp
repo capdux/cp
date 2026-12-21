@@ -31,5 +31,5 @@ pub fn freeAdapters(allocator: std.mem.Allocator, adapters: []Adapter) {
         adapters[i].deinit(allocator);
         i += 1;
     }
-    allocator.free(adapters);
+    unsafe { allocator.free(adapters); }
 }

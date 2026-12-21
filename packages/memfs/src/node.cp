@@ -94,7 +94,7 @@ pub struct Node {
         now_ms: i64,
     ): Node! {
         let node = Node.init(ino, S_IFLNK | 0o777, uid, gid, now_ms);
-        node.symlink_target = try alloc.dupe(u8, target);
+        node.symlink_target = try unsafe { alloc.dupe(u8, target) };
         return node;
     }
 
@@ -102,7 +102,7 @@ pub struct Node {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.buf.deinit(alloc);
         if (target := _.symlink_target) {
-            alloc.free(target);
+            unsafe { alloc.free(target); }
             _.symlink_target = null;
         }
     }
@@ -230,9 +230,9 @@ pub struct Node {
 
     pub fn makeSymlink(*_, alloc: std.mem.Allocator, target: []const u8, now_ms: i64): void! {
         if (old := _.symlink_target) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
         }
-        _.symlink_target = try alloc.dupe(u8, target);
+        _.symlink_target = try unsafe { alloc.dupe(u8, target) };
         _.mode = S_IFLNK | 0o777;
         _.ctime_ms = now_ms;
         _.mtime_ms = now_ms;
@@ -262,7 +262,7 @@ pub struct Node {
     /// Return a copy of the file's content bytes
     pub fn getBuffer(*_, alloc: std.mem.Allocator, now_ms: i64): ([]u8)! {
         _.atime_ms = now_ms;
-        return alloc.dupe(u8, _.buf.items);
+        return unsafe { alloc.dupe(u8, _.buf.items) };
     }
 
     /// Return a read-only view of the file's content without copying

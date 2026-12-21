@@ -91,7 +91,7 @@ pub struct ClientStreamSession {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.encodedFrames.items.len) {
-            alloc.free(_.encodedFrames.items[i]);
+            unsafe { alloc.free(_.encodedFrames.items[i]); }
             i += 1;
         }
         _.encodedFrames.deinit(alloc);
@@ -175,7 +175,7 @@ pub struct RestChunkedArrayStream {
         errdefer {
             let k: usize = 0;
             while (k < allObjs.items.len) {
-                alloc.free(allObjs.items[k]);
+                unsafe { alloc.free(allObjs.items[k]); }
                 k += 1;
             }
             allObjs.deinit(alloc);

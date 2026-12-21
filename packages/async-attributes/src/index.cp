@@ -70,7 +70,7 @@ pub fn expandMain(allocator: std.mem.Allocator, decl: AsyncFnDecl): ![]u8 {
     try appendAttrs(&out, allocator, decl.attrs, "    ");
 
     const inner_sig = try std.fmt.allocPrint(allocator, "    async fn main({s})", .{decl.inputs});
-    defer allocator.free(inner_sig);
+    defer { unsafe { allocator.free(inner_sig); } }
     try out.appendSlice(allocator, inner_sig);
     try appendRet(&out, allocator, decl.return_type);
     try out.appendSlice(allocator, " ");
@@ -90,7 +90,7 @@ pub fn expandTest(allocator: std.mem.Allocator, decl: AsyncFnDecl): ![]u8 {
     try appendAttrs(&out, allocator, decl.attrs, "");
     try appendVis(&out, allocator, decl.visibility);
     const sig = try std.fmt.allocPrint(allocator, "fn {s}()", .{decl.name});
-    defer allocator.free(sig);
+    defer { unsafe { allocator.free(sig); } }
     try out.appendSlice(allocator, sig);
     try appendRet(&out, allocator, decl.return_type);
     try out.appendSlice(allocator, " {\n    async_std::task::block_on(async ");
@@ -111,7 +111,7 @@ pub fn expandBench(allocator: std.mem.Allocator, decl: AsyncFnDecl): ![]u8 {
     try appendAttrs(&out, allocator, decl.attrs, "");
     try appendVis(&out, allocator, decl.visibility);
     const sig = try std.fmt.allocPrint(allocator, "fn {s}(b: &mut test::Bencher)", .{decl.name});
-    defer allocator.free(sig);
+    defer { unsafe { allocator.free(sig); } }
     try out.appendSlice(allocator, sig);
     try appendRet(&out, allocator, decl.return_type);
     try out.appendSlice(allocator, " {\n    task::block_on(task::spawn(async ");

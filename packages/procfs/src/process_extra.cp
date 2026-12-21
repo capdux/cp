@@ -44,11 +44,11 @@ pub union(enum) MMapPath {
                 return MMapPath { .TStack = parseDecU32(rest[0 .. rest.len - 1]) catch 0 };
             }
         }
-        if (s[0] == '[') return MMapPath { .Other = try alloc.dupe(u8, s) };
-        return MMapPath { .Path = try alloc.dupe(u8, s) };
+        if (s[0] == '[') return MMapPath { .Other = try unsafe { alloc.dupe(u8, s) } };
+        return MMapPath { .Path = try unsafe { alloc.dupe(u8, s) } };
     }
     pub fn deinit(alloc: std.mem.Allocator) {
-        switch (_) { .Path => |p| alloc.free(p), .Other => |o| alloc.free(o), else => {} }
+        switch (_) { .Path => |p| unsafe { alloc.free(p) }, .Other => |o| unsafe { alloc.free(o) }, else => {} }
     }
 }
 
@@ -127,13 +127,13 @@ pub union(enum) FDTarget {
         if (r := stripPrefix(s, "socket:[")) { if (r.len > 1 && r[r.len - 1] == ']') return FDTarget { .Socket = try parseDecU64(r[0 .. r.len - 1]) }; }
         if (r := stripPrefix(s, "net:[")) { if (r.len > 1 && r[r.len - 1] == ']') return FDTarget { .Net = try parseDecU64(r[0 .. r.len - 1]) }; }
         if (r := stripPrefix(s, "pipe:[")) { if (r.len > 1 && r[r.len - 1] == ']') return FDTarget { .Pipe = try parseDecU64(r[0 .. r.len - 1]) }; }
-        if (r := stripPrefix(s, "anon_inode:[")) { if (r.len > 1 && r[r.len - 1] == ']') return FDTarget { .AnonInode = try alloc.dupe(u8, r[0 .. r.len - 1]) }; }
-        if (r := stripPrefix(s, "/memfd:")) return FDTarget { .MemFD = try alloc.dupe(u8, r) };
-        if (s.len > 0 && s[0] == '/') return FDTarget { .Path = try alloc.dupe(u8, s) };
-        return FDTarget { .Other = try alloc.dupe(u8, s) };
+        if (r := stripPrefix(s, "anon_inode:[")) { if (r.len > 1 && r[r.len - 1] == ']') return FDTarget { .AnonInode = try unsafe { alloc.dupe(u8, r[0 .. r.len - 1]) } }; }
+        if (r := stripPrefix(s, "/memfd:")) return FDTarget { .MemFD = try unsafe { alloc.dupe(u8, r) } };
+        if (s.len > 0 && s[0] == '/') return FDTarget { .Path = try unsafe { alloc.dupe(u8, s) } };
+        return FDTarget { .Other = try unsafe { alloc.dupe(u8, s) } };
     }
     pub fn deinit(alloc: std.mem.Allocator) {
-        switch (_) { .Path => |p| alloc.free(p), .AnonInode => |a| alloc.free(a), .MemFD => |m| alloc.free(m), .Other => |o| alloc.free(o), else => {} }
+        switch (_) { .Path => |p| unsafe { alloc.free(p) }, .AnonInode => |a| unsafe { alloc.free(a) }, .MemFD => |m| unsafe { alloc.free(m) }, .Other => |o| unsafe { alloc.free(o) }, else => {} }
     }
 }
 
@@ -146,8 +146,8 @@ pub struct MountInfoEntry {
     mnt_id: i32, parent_id: i32, majmin_major: u32, majmin_minor: u32,
     root: []u8, mount_point: []u8, mount_options: []u8, fs_type: []u8, mount_source: []u8, super_options: []u8,
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.root); alloc.free(_.mount_point); alloc.free(_.mount_options);
-        alloc.free(_.fs_type); alloc.free(_.mount_source); alloc.free(_.super_options);
+        unsafe { alloc.free(_.root); } unsafe { alloc.free(_.mount_point); } unsafe { alloc.free(_.mount_options); }
+        unsafe { alloc.free(_.fs_type); } unsafe { alloc.free(_.mount_source); } unsafe { alloc.free(_.super_options); }
     }
 }
 
@@ -170,12 +170,12 @@ pub fn parseMountInfo(alloc: std.mem.Allocator, content: []const u8): ![]MountIn
         const src_t = nextToken(trimmed, &c) ?? "";
         const sopts_t = nextToken(trimmed, &c) ?? "";
         const colon = findByteInBytes(majmin_t, ':', 0) ?? continue;
-        const r_o = try alloc.dupe(u8, root_t); errdefer alloc.free(r_o);
-        const mp_o = try alloc.dupe(u8, mp_t); errdefer alloc.free(mp_o);
-        const mo_o = try alloc.dupe(u8, mopts_t); errdefer alloc.free(mo_o);
-        const fs_o = try alloc.dupe(u8, fstype_t); errdefer alloc.free(fs_o);
-        const sr_o = try alloc.dupe(u8, src_t); errdefer alloc.free(sr_o);
-        const so_o = try alloc.dupe(u8, sopts_t); errdefer alloc.free(so_o);
+        const r_o = try unsafe { alloc.dupe(u8, root_t) }; errdefer unsafe { alloc.free(r_o); }
+        const mp_o = try unsafe { alloc.dupe(u8, mp_t) }; errdefer unsafe { alloc.free(mp_o); }
+        const mo_o = try unsafe { alloc.dupe(u8, mopts_t) }; errdefer unsafe { alloc.free(mo_o); }
+        const fs_o = try unsafe { alloc.dupe(u8, fstype_t) }; errdefer unsafe { alloc.free(fs_o); }
+        const sr_o = try unsafe { alloc.dupe(u8, src_t) }; errdefer unsafe { alloc.free(sr_o); }
+        const so_o = try unsafe { alloc.dupe(u8, sopts_t) }; errdefer unsafe { alloc.free(so_o); }
         try list.append(alloc, MountInfoEntry {
             mnt_id: try parseDecI32(mnt_id_t), parent_id: try parseDecI32(par_id_t),
             majmin_major: try parseDecU32(majmin_t[0..colon]), majmin_minor: try parseDecU32(majmin_t[colon + 1 .. majmin_t.len]),
@@ -187,7 +187,7 @@ pub fn parseMountInfo(alloc: std.mem.Allocator, content: []const u8): ![]MountIn
 
 pub struct Namespace {
     ns_type: []u8, path: []u8, identifier: u64,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.ns_type); alloc.free(_.path); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.ns_type); } unsafe { alloc.free(_.path); } }
 }
 
 pub struct PageInfo {
@@ -222,7 +222,7 @@ pub struct PageMap {
 
 pub struct EnvEntry {
     key: []u8, value: []u8,
-    pub fn deinit(alloc: std.mem.Allocator) { alloc.free(_.key); alloc.free(_.value); }
+    pub fn deinit(alloc: std.mem.Allocator) { unsafe { alloc.free(_.key); } unsafe { alloc.free(_.value); } }
 }
 
 pub fn parseEnviron(alloc: std.mem.Allocator, content: []const u8): ![]EnvEntry {
@@ -235,8 +235,8 @@ pub fn parseEnviron(alloc: std.mem.Allocator, content: []const u8): ![]EnvEntry 
         pos = if (end < content.len) end + 1 else content.len;
         if (entry.len == 0) continue;
         const eq = findByteInBytes(entry, '=', 0) ?? continue;
-        const k_o = try alloc.dupe(u8, entry[0..eq]); errdefer alloc.free(k_o);
-        const v_o = try alloc.dupe(u8, entry[eq + 1 .. entry.len]); errdefer alloc.free(v_o);
+        const k_o = try unsafe { alloc.dupe(u8, entry[0..eq]) }; errdefer unsafe { alloc.free(k_o); }
+        const v_o = try unsafe { alloc.dupe(u8, entry[eq + 1 .. entry.len]) }; errdefer unsafe { alloc.free(v_o); }
         try list.append(alloc, EnvEntry { key: k_o, value: v_o });
     }
     return try list.toOwnedSlice(alloc);
@@ -244,14 +244,14 @@ pub fn parseEnviron(alloc: std.mem.Allocator, content: []const u8): ![]EnvEntry 
 
 pub fn parseCmdlineNull(alloc: std.mem.Allocator, content: []const u8): ![][]u8 {
     let list: std.ArrayList([]u8) = .empty;
-    errdefer { for (s of list.items) alloc.free(s); list.deinit(alloc); }
+    errdefer { for (s of list.items) unsafe { alloc.free(s); } list.deinit(alloc); }
     let pos: usize = 0;
     while (pos < content.len) {
         const end = findByteInBytes(content, 0, pos) ?? content.len;
         const arg = content[pos..end];
         pos = if (end < content.len) end + 1 else content.len;
         if (arg.len == 0) continue;
-        try list.append(alloc, try alloc.dupe(u8, arg));
+        try list.append(alloc, try unsafe { alloc.dupe(u8, arg) });
     }
     return try list.toOwnedSlice(alloc);
 }

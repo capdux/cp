@@ -428,12 +428,12 @@ pub struct EnvelopeItem {
 
     pub fn clone(alloc: std.mem.Allocator): !EnvelopeItem {
         return EnvelopeItem {
-            kind: _.kind, payload: try alloc.dupe(u8, _.payload),
+            kind: _.kind, payload: try unsafe { alloc.dupe(u8, _.payload) },
             filename: _.filename, content_type: _.content_type, item_count: _.item_count,
         };
     }
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.payload.len > 0) alloc.free(_.payload);
+        if (_.payload.len > 0) unsafe { alloc.free(_.payload); }
         _.payload = &.{};
     }
 }
@@ -477,33 +477,33 @@ pub struct Envelope {
 
     pub fn addEvent(*_, event: *const SentryEvent): !void {
         const json = try event.toJson(_.alloc);
-        errdefer _.alloc.free(json);
+        errdefer { unsafe { _.alloc.free(json); } }
         if (_.header.event_id == null) _.header.event_id = event.event_id;
         try _.items.append(_.alloc, EnvelopeItem { kind: EnvelopeItemKind.Event, payload: json, filename: null, content_type: "application/json", item_count: 1 });
     }
 
     pub fn addSession(*_, session: *const SessionUpdate): !void {
         const json = try session.toJson(_.alloc);
-        errdefer _.alloc.free(json);
+        errdefer { unsafe { _.alloc.free(json); } }
         try _.items.append(_.alloc, EnvelopeItem { kind: EnvelopeItemKind.Session, payload: json, filename: null, content_type: "application/json", item_count: 1 });
     }
 
     pub fn addTransaction(*_, tx: *const Transaction): !void {
         const json = try tx.toJson(_.alloc);
-        errdefer _.alloc.free(json);
+        errdefer { unsafe { _.alloc.free(json); } }
         if (_.header.event_id == null) _.header.event_id = tx.event_id;
         try _.items.append(_.alloc, EnvelopeItem { kind: EnvelopeItemKind.Transaction, payload: json, filename: null, content_type: "application/json", item_count: 1 });
     }
 
     pub fn addAttachment(*_, att: Attachment): !void {
-        const copy = try _.alloc.dupe(u8, att.buffer);
-        errdefer _.alloc.free(copy);
+        const copy = try unsafe { _.alloc.dupe(u8, att.buffer) };
+        errdefer { unsafe { _.alloc.free(copy); } }
         try _.items.append(_.alloc, EnvelopeItem { kind: EnvelopeItemKind.Attachment, payload: copy, filename: att.filename, content_type: att.content_type, item_count: 1 });
     }
 
     pub fn addRawItem(*_, kind: EnvelopeItemKind, payload: []const u8, count: usize): !void {
-        const copy = try _.alloc.dupe(u8, payload);
-        errdefer _.alloc.free(copy);
+        const copy = try unsafe { _.alloc.dupe(u8, payload) };
+        errdefer { unsafe { _.alloc.free(copy); } }
         try _.items.append(_.alloc, EnvelopeItem { kind: kind, payload: copy, filename: null, content_type: "application/json", item_count: if (count == 0) 1 else count });
     }
 

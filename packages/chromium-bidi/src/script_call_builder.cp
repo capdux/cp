@@ -2,6 +2,8 @@
 // CDP `Runtime.callFunctionOn` request builder for W3C WebDriver BiDi `script.callFunction` (`Realm.js`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { LocalValueArg } from "./script_deep_serializer.cp";
 import { appendJsonQuoted } from "./bidi_event_serializers.cp";
 
@@ -12,30 +14,29 @@ pub fn buildCallFunctionScript(
     thisArg: LocalValueArg?,
     args: []const LocalValueArg,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "(");
-    try out.appendSlice(alloc, functionDeclaration);
-    try out.appendSlice(alloc, ").call(");
+    try out.appendSlice("(");
+    try out.appendSlice(functionDeclaration);
+    try out.appendSlice(").call(");
     if (th := thisArg) {
         const expr = try th.toJsExpression(alloc);
-        defer alloc.free(expr);
-        try out.appendSlice(alloc, expr);
+        defer { unsafe { alloc.free(expr); } }
+        try out.appendSlice(expr);
     } else {
-        try out.appendSlice(alloc, "undefined");
+        try out.appendSlice("undefined");
     }
 
     let i: usize = 0;
     while (i < args.len) {
-        try out.appendSlice(alloc, ", ");
+        try out.appendSlice(", ");
         const expr = try args[i].toJsExpression(alloc);
-        defer alloc.free(expr);
-        try out.appendSlice(alloc, expr);
+        defer { unsafe { alloc.free(expr); } }
+        try out.appendSlice(expr);
         i += 1;
     }
-    try out.append(alloc, ')');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte(')');
+    return out.toOwnedSlice();
 }
 
 /// Build CDP `Runtime.callFunctionOn` JSON parameters targeting an executionContextId.
@@ -55,7 +56,7 @@ pub fn buildCdpCallFunctionOnParams(
         ",\"executionContextId\":{d},\"awaitPromise\":{s},\"userGesture\":{s},\"serializationOptions\":{{\"serialization\":\"deep\"}}}}",
         .{ execCtxId, if (awaitPromise) "true" else "false", if (userGesture) "true" else "false" },
     );
-    defer alloc.free(tail);
+    defer { unsafe { alloc.free(tail); } }
     try out.appendSlice(alloc, tail);
     return out.toOwnedSlice(alloc);
 }

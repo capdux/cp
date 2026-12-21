@@ -1,5 +1,7 @@
 // Random-access TAR archive index for O(1) slice extraction without re-scanning.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { EntryType } from "./entry_type.cp";
 import { Archive } from "./archive.cp";
 
@@ -40,15 +42,15 @@ pub const ArchiveIndex = struct {
             let entry = entry_opt;
             defer entry.deinit();
 
-            const p = allocator.dupe(u8, entry.path())?;
-            errdefer allocator.free(p);
+            const p = unsafe { allocator.dupe(u8, entry.path()) }?;
+            errdefer { unsafe { allocator.free(p); } }
 
             let link: ([]u8)? = null;
             if (ln := entry.linkName()) {
-                link = allocator.dupe(u8, ln)?;
+                link = unsafe { allocator.dupe(u8, ln) }?;
             }
             errdefer {
-                if (l := link) allocator.free(l);
+                if (l := link) unsafe { allocator.free(l); }
             }
 
             const sz = entry.size();
@@ -73,8 +75,8 @@ pub const ArchiveIndex = struct {
 
     pub fn deinit(*_) {
         for (e in _.entries.items) {
-            _.allocator.free(e.path);
-            if (l := e.link_target) _.allocator.free(l);
+            unsafe { _.allocator.free(e.path); }
+            if (l := e.link_target) unsafe { _.allocator.free(l); }
         }
         _.entries.deinit(_.allocator);
     }
@@ -130,8 +132,7 @@ pub const ArchiveIndex = struct {
 
     /// Formats a `tar -tv`-style multi-line listing of all indexed entries.
     pub fn formatListing(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let line_buf: [256]u8 = undefined;
 
         for (e in _.entries.items) {
@@ -140,8 +141,8 @@ pub const ArchiveIndex = struct {
                 "{s} 0o{o:0>4} {d:>8} {s}\n",
                 .{ e.entry_type.name(), e.mode & 0o7777, e.size, e.path },
             )?;
-            out.appendSlice(allocator, line)?;
+            out.appendSlice(line)?;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 };

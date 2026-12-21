@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Lazy evaluation control result mirroring Remeda's `lazyControl`.
 pub struct LazyResult<T> {
     done: bool,
@@ -165,18 +167,17 @@ pub struct LazyPipelineI64 {
     /// Executes the lazy pipeline in a single fused pass with early termination.
     pub fn run(input: []const i64): ![]i64 {
         const op_count = _.ops.items.len;
-        let counters = try _.alloc.alloc(usize, op_count);
-        defer _.alloc.free(counters);
-        let flags = try _.alloc.alloc(bool, op_count);
-        defer _.alloc.free(flags);
+        let counters = try unsafe { _.alloc.alloc(usize, op_count) };
+        defer { unsafe { _.alloc.free(counters); } }
+        let flags = try unsafe { _.alloc.alloc(bool, op_count) };
+        defer { unsafe { _.alloc.free(flags); } }
         let i_init: usize = 0;
         while (i_init < op_count) : (i_init += 1) {
             counters[i_init] = 0;
             flags[i_init] = false;
         }
 
-        let unique_seen: std.ArrayList(i64) = .empty;
-        defer unique_seen.deinit(_.alloc);
+        let unique_seen = ManagedVec<i64>.init(_.alloc);
 
         let out: std.ArrayList(i64) = .empty;
         let stop_all = false;
@@ -246,7 +247,7 @@ pub struct LazyPipelineI64 {
                         keep = false;
                         break;
                     }
-                    try unique_seen.append(_.alloc, val);
+                    try unique_seen.push(val);
                 }
             }
 
@@ -262,7 +263,7 @@ pub struct LazyPipelineI64 {
 /// Fused reduce over a lazy `i64` pipeline.
 pub fn runPipelineSum(pipe: LazyPipelineI64, input: []const i64): !i64 {
     const items = try pipe.run(input);
-    defer pipe.alloc.free(items);
+    defer { unsafe { pipe.alloc.free(items); } }
     let acc: i64 = 0;
     for (v of items) {
         acc += v;

@@ -109,7 +109,7 @@ pub fn computeSegmentBendPoints(
     weights: []const f64,
 ): ![]Point {
     const count = @min(distances.len, weights.len);
-    let out = try allocator.alloc(Point, count);
+    let out = try unsafe { allocator.alloc(Point, count) };
     const dx = tgtPos.x - srcPos.x;
     const dy = tgtPos.y - srcPos.y;
     const len = @sqrt(dx * dx + dy * dy);
@@ -201,7 +201,7 @@ pub fn subdivideDashedSegment(
 /// Sample a quadratic Bezier edge into `steps` polyline vertices for rendering or length measurement.
 pub fn sampleQuadraticEdge(allocator: std.mem.Allocator, p0: Point, cp: Point, p2: Point, steps: usize): ![]Point {
     const n = if (steps < 2) @as(usize, 16) else steps;
-    let pts = try allocator.alloc(Point, n + 1);
+    let pts = try unsafe { allocator.alloc(Point, n + 1) };
     let i: usize = 0;
     while (i <= n) {
         const t = @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(n));

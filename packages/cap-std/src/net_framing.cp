@@ -1,5 +1,7 @@
 // Buffered TCP line reader/writer, UDP datagram buffer, and network traffic metrics.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CapIoError, SocketAddr } from "cap-primitives";
 import { TcpStream } from "./net_tcp.cp";
 import { UdpRecvResult, UdpSocket } from "./net_udp.cp";
@@ -47,7 +49,7 @@ pub struct TcpLineReader {
 
     pub static fn init(allocator: std.mem.Allocator, stream: *TcpStream, capacity: usize): TcpLineReader! {
         const cap = if (capacity == 0) 4096 else capacity;
-        const buf = try allocator.alloc(u8, cap);
+        const buf = try unsafe { allocator.alloc(u8, cap) };
         return .{
             .allocator = allocator,
             .stream = stream,
@@ -60,7 +62,7 @@ pub struct TcpLineReader {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
     }
 
     pub fn fillBuf(*_): ([]const u8)! {
@@ -85,18 +87,17 @@ pub struct TcpLineReader {
 
     /// Read a `\n`-terminated line (stripping optional `\r`), returning null on clean EOF.
     pub fn readLineAlloc(*_, allocator: std.mem.Allocator, max_len: usize): ([]u8)?! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let saw_any = false;
         while (true) {
             const avail = try _.fillBuf();
             if (avail.len == 0) {
                 if (!saw_any) {
-                    out.deinit(allocator);
+                    out.deinit();
                     return null;
                 }
-                const slice = try out.toOwnedSlice(allocator);
+                const slice = try out.toOwnedSlice();
                 return slice;
             }
             saw_any = true;
@@ -104,18 +105,18 @@ pub struct TcpLineReader {
                 if (out.items.len + nl > max_len) {
                     return CapIoError.InvalidData;
                 }
-                try out.appendSlice(allocator, avail[0..nl]);
+                try out.appendSlice(avail[0..nl]);
                 _.consume(nl + 1);
                 if (out.items.len > 0 && out.items[out.items.len - 1] == '\r') {
                     out.items.len -= 1;
                 }
-                const slice = try out.toOwnedSlice(allocator);
+                const slice = try out.toOwnedSlice();
                 return slice;
             }
             if (out.items.len + avail.len > max_len) {
                 return CapIoError.InvalidData;
             }
-            try out.appendSlice(allocator, avail);
+            try out.appendSlice(avail);
             _.consume(avail.len);
         }
     }
@@ -131,7 +132,7 @@ pub struct TcpBufWriter {
 
     pub static fn init(allocator: std.mem.Allocator, stream: *TcpStream, capacity: usize): TcpBufWriter! {
         const cap = if (capacity == 0) 4096 else capacity;
-        const buf = try allocator.alloc(u8, cap);
+        const buf = try unsafe { allocator.alloc(u8, cap) };
         return .{
             .allocator = allocator,
             .stream = stream,
@@ -143,7 +144,7 @@ pub struct TcpBufWriter {
 
     pub fn deinit(*_) {
         _.flush() catch {};
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
     }
 
     pub fn writeAll(*_, data: []const u8): void! {
@@ -188,7 +189,7 @@ pub struct UdpPacket {
     peer: SocketAddr;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.payload);
+        unsafe { allocator.free(_.payload); }
     }
 }
 
@@ -199,11 +200,11 @@ pub fn recvUdpPacketAlloc(
     max_size: usize,
 ): UdpPacket! {
     const cap = if (max_size == 0) 65535 else max_size;
-    let tmp = try allocator.alloc(u8, cap);
-    defer allocator.free(tmp);
+    let tmp = try unsafe { allocator.alloc(u8, cap) };
+    defer { unsafe { allocator.free(tmp); } }
 
     const res: UdpRecvResult = try sock.recvFrom(tmp);
-    const owned = try allocator.dupe(u8, tmp[0..res.bytes_read]);
+    const owned = try unsafe { allocator.dupe(u8, tmp[0..res.bytes_read]) };
     return .{
         .payload = owned,
         .peer = res.peer,

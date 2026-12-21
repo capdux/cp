@@ -52,7 +52,7 @@ pub struct Username {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Username {
-        const dup = try alloc.dupe(u8, _.raw);
+        const dup = try unsafe { alloc.dupe(u8, _.raw) };
         return Username { raw: dup, owned: dup, alloc: alloc, normalized: _.normalized };
     }
 
@@ -108,7 +108,7 @@ pub struct Password {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Password {
-        const dup = try alloc.dupe(u8, _.raw);
+        const dup = try unsafe { alloc.dupe(u8, _.raw) };
         return Password { raw: dup, owned: dup, alloc: alloc, normalized: _.normalized };
     }
 
@@ -164,7 +164,7 @@ pub struct RegisteredName {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !RegisteredName {
-        const dup = try alloc.dupe(u8, _.raw);
+        const dup = try unsafe { alloc.dupe(u8, _.raw) };
         return RegisteredName { raw: dup, owned: dup, alloc: alloc, normalized: _.normalized };
     }
 

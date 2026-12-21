@@ -179,7 +179,7 @@ pub fn serializeArcStr(alloc: std.mem.Allocator, value: *const ArcStr): ArcStrEr
 /// Deserializes a JSON string literal into an `ArcStr`.
 pub fn deserializeArcStr(alloc: std.mem.Allocator, raw: []const u8): ArcStrError!ArcStr {
     const decoded = try deserializeJsonSlice(alloc, raw);
-    defer alloc.free(decoded);
+    defer { unsafe { alloc.free(decoded); } }
     return ArcStr.fromSlice(alloc, decoded);
 }
 

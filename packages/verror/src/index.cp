@@ -1,6 +1,8 @@
 // Source: npm/verror@1.10.1 (https://github.com/joyent/node-verror, MIT) | Upstream LOC: 451 -> CP LOC: 467 (103.5%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Value passed to `sprintf` formatting in `VError` / `SError` / `WError`.
 pub union(enum) SprintfArg {
     str: []const u8,
@@ -231,48 +233,48 @@ pub struct VError {
         const skipCause = options.skipCauseMessage or (kind == VErrorKind.WError);
         const errNameSrc = options.name orelse defaultNameForKind(kind);
 
-        const nameBuf = try allocator.dupe(u8, errNameSrc);
-        errdefer allocator.free(nameBuf);
+        const nameBuf = try unsafe { allocator.dupe(u8, errNameSrc) };
+        errdefer { unsafe { allocator.free(nameBuf); } }
 
-        const shortMsg = if (fmt.len == 0) try allocator.dupe(u8, "")
+        const shortMsg = if (fmt.len == 0) try unsafe { allocator.dupe(u8, "") }
                          else try sprintf(allocator, fmt, args, strict);
-        errdefer allocator.free(shortMsg);
+        errdefer { unsafe { allocator.free(shortMsg); } }
 
         let fullMsg: []u8 = undefined;
         if (c := options.cause) {
             if (!skipCause) {
                 fullMsg = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ shortMsg, c.message });
             } else {
-                fullMsg = try allocator.dupe(u8, shortMsg);
+                fullMsg = try unsafe { allocator.dupe(u8, shortMsg) };
             }
         } else {
-            fullMsg = try allocator.dupe(u8, shortMsg);
+            fullMsg = try unsafe { allocator.dupe(u8, shortMsg) };
         }
-        errdefer allocator.free(fullMsg);
+        errdefer { unsafe { allocator.free(fullMsg); } }
 
-        const stackBuf = if (st := options.stack) try allocator.dupe(u8, st)
+        const stackBuf = if (st := options.stack) try unsafe { allocator.dupe(u8, st) }
                          else if (fullMsg.len > 0) try std.fmt.allocPrint(allocator, "{s}: {s}", .{ nameBuf, fullMsg })
-                         else try allocator.dupe(u8, nameBuf);
-        errdefer allocator.free(stackBuf);
+                         else try unsafe { allocator.dupe(u8, nameBuf) };
+        errdefer { unsafe { allocator.free(stackBuf); } }
 
-        let infoCopy = try allocator.alloc(InfoEntry, options.info.len);
-        errdefer allocator.free(infoCopy);
+        let infoCopy = try unsafe { allocator.alloc(InfoEntry, options.info.len) };
+        errdefer { unsafe { allocator.free(infoCopy); } }
         let copiedCount: usize = 0;
         errdefer {
             for (j of 0..copiedCount) {
-                allocator.free(infoCopy[j].key);
-                allocator.free(infoCopy[j].value);
+                unsafe { allocator.free(infoCopy[j].key); }
+                unsafe { allocator.free(infoCopy[j].value); }
             }
         }
         for (i of 0..options.info.len) {
-            const k = try allocator.dupe(u8, options.info[i].key);
-            errdefer allocator.free(k);
-            const v = try allocator.dupe(u8, options.info[i].value);
+            const k = try unsafe { allocator.dupe(u8, options.info[i].key) };
+            errdefer { unsafe { allocator.free(k); } }
+            const v = try unsafe { allocator.dupe(u8, options.info[i].value) };
             infoCopy[i] = InfoEntry { key: k, value: v };
             copiedCount += 1;
         }
 
-        const emptyMulti = try allocator.alloc(*const VError, 0);
+        const emptyMulti = try unsafe { allocator.alloc(*const VError, 0) };
         return VError {
             kind: kind,
             name: nameBuf,
@@ -318,8 +320,8 @@ pub struct VError {
             &fmtArgs,
         );
         errdefer err.deinit(allocator);
-        allocator.free(err.multiErrors);
-        let listCopy = try allocator.alloc(*const VError, errs.len);
+        unsafe { allocator.free(err.multiErrors); }
+        let listCopy = try unsafe { allocator.alloc(*const VError, errs.len) };
         for (i of 0..errs.len) {
             listCopy[i] = errs[i];
         }
@@ -328,16 +330,16 @@ pub struct VError {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.shortMessage);
-        allocator.free(_.message);
-        allocator.free(_.stack);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.shortMessage); }
+        unsafe { allocator.free(_.message); }
+        unsafe { allocator.free(_.stack); }
         for (i of 0.._.infoEntries.len) {
-            allocator.free(_.infoEntries[i].key);
-            allocator.free(_.infoEntries[i].value);
+            unsafe { allocator.free(_.infoEntries[i].key); }
+            unsafe { allocator.free(_.infoEntries[i].value); }
         }
-        allocator.free(_.infoEntries);
-        allocator.free(_.multiErrors);
+        unsafe { allocator.free(_.infoEntries); }
+        unsafe { allocator.free(_.multiErrors); }
     }
 
     pub fn cause(): (*const VError)? {
@@ -353,24 +355,23 @@ pub struct VError {
     }
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.name);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.name);
         if (_.message.len > 0) {
-            try out.appendSlice(allocator, ": ");
-            try out.appendSlice(allocator, _.message);
+            try out.appendSlice(": ");
+            try out.appendSlice(_.message);
         }
         if (_.kind == VErrorKind.WError) {
             if (c := _.causePtr) {
                 if (c.message.len > 0) {
                     const cs = try c.toString(allocator);
-                    defer allocator.free(cs);
-                    try out.appendSlice(allocator, "; caused by ");
-                    try out.appendSlice(allocator, cs);
+                    defer { unsafe { allocator.free(cs); } }
+                    try out.appendSlice("; caused by ");
+                    try out.appendSlice(cs);
                 }
             }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -435,10 +436,10 @@ pub fn hasCauseWithName(err: *const VError, targetName: []const u8): bool {
 pub fn fullStack(allocator: std.mem.Allocator, err: *const VError): ![]u8 {
     if (c := err.causePtr) {
         const sub = try fullStack(allocator, c);
-        defer allocator.free(sub);
+        defer { unsafe { allocator.free(sub); } }
         return std.fmt.allocPrint(allocator, "{s}\ncaused by: {s}", .{ err.stack, sub });
     }
-    return allocator.dupe(u8, err.stack);
+    return unsafe { allocator.dupe(u8, err.stack) };
 }
 
 pub union(enum) ErrorListResult {

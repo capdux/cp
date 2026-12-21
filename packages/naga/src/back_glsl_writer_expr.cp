@@ -173,7 +173,7 @@ pub fn glslAppendFmt(
     allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), comptime fmt: string, args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
-    defer allocator.free(tmp);
+    defer { unsafe { allocator.free(tmp); } }
     try out.appendSlice(allocator, tmp);
 }
 
@@ -501,7 +501,7 @@ pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *std.ArrayListUnmanag
                 try out.appendSlice(allocator, "intBitsToFloat(0xff800000)");
             } else {
                 const formatted = try std.fmt.allocPrint(allocator, "{d}", .{v});
-                defer allocator.free(formatted);
+                defer { unsafe { allocator.free(formatted); } }
                 try out.appendSlice(allocator, formatted);
                 // Ensure float literal has a decimal point or exponent
                 let has_dot = false;
@@ -553,7 +553,7 @@ pub fn writeGlslLiteral(allocator: std.mem.Allocator, out: *std.ArrayListUnmanag
         },
         .AbstractFloat => |v| {
             const formatted = try std.fmt.allocPrint(allocator, "{d}", .{v});
-            defer allocator.free(formatted);
+            defer { unsafe { allocator.free(formatted); } }
             try out.appendSlice(allocator, formatted);
             let has_dot = false;
             for (ch of formatted) {

@@ -34,7 +34,7 @@ pub struct CowStr {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         if (_.owned) {
-            alloc.free(_.slice);
+            unsafe { alloc.free(_.slice); }
         }
     }
 }
@@ -137,7 +137,7 @@ pub struct Occurrences {
     pub fn deinit(*_) {
         let it = _.map.keyIterator();
         while (key_ptr := it.next()) {
-            _.alloc.free(key_ptr.*);
+            unsafe { _.alloc.free(key_ptr.*); }
         }
         _.map.deinit(_.alloc);
     }
@@ -149,8 +149,8 @@ pub struct Occurrences {
             val_ptr.* = count;
             return old;
         }
-        const owned_key = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(owned_key);
+        const owned_key = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(owned_key); } }
         try _.map.put(_.alloc, owned_key, count);
         return null;
     }
@@ -161,8 +161,8 @@ pub struct Occurrences {
             val_ptr.* += count;
             return;
         }
-        const owned_key = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(owned_key);
+        const owned_key = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(owned_key); } }
         try _.map.put(_.alloc, owned_key, count);
     }
 
@@ -204,7 +204,7 @@ pub struct Occurrences {
         }
 
         for (entry of entries.items) {
-            _.alloc.free(entry.key);
+            unsafe { _.alloc.free(entry.key); }
         }
         _.map.clearRetainingCapacity();
     }

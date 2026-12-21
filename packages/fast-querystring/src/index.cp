@@ -1,6 +1,8 @@
 // Source: npm/fast-querystring@1.1.2 (https://github.com/anonrig/fast-querystring, MIT) | Upstream LOC: 311 -> CP LOC: 271 (87.1%)
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const noEscape: [128]u8 = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -21,7 +23,7 @@ fn appendHexByte(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
 
 pub fn encodeString(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
     const len = str.len;
-    if (len == 0) return try allocator.alloc(u8, 0);
+    if (len == 0) return try unsafe { allocator.alloc(u8, 0) };
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     let lastPos: usize = 0;
@@ -51,7 +53,7 @@ pub fn encodeString(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
 
     if (lastPos == 0) {
         out.deinit(allocator);
-        return try allocator.dupe(u8, str);
+        return try unsafe { allocator.dupe(u8, str) };
     }
     if (lastPos < len) try out.appendSlice(allocator, str[lastPos..len]);
     return try out.toOwnedSlice(allocator);
@@ -65,35 +67,34 @@ fn hexVal(ch: u8) -> (u8)? {
 }
 
 pub fn fastDecode(allocator: std.mem.Allocator, input: []const u8) -> !([]u8)? {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%') {
-            if (i + 2 >= input.len) { out.deinit(allocator); return null; }
+            if (i + 2 >= input.len) { out.deinit(); return null; }
             const hi = hexVal(input[i + 1]);
             const lo = hexVal(input[i + 2]);
-            if (hi == null || lo == null) { out.deinit(allocator); return null; }
-            try out.append(allocator, (hi.? << 4) | lo.?);
+            if (hi == null || lo == null) { out.deinit(); return null; }
+            try out.appendByte((hi.? << 4) | lo.?);
             i += 3;
         } else {
-            try out.append(allocator, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    if (!std.unicode.utf8ValidateSlice(out.items)) { out.deinit(allocator); return null; }
-    return try out.toOwnedSlice(allocator);
+    if (!std.unicode.utf8ValidateSlice(out.items)) { out.deinit(); return null; }
+    return try out.toOwnedSlice();
 }
 
 fn decodePart(allocator: std.mem.Allocator, raw: []const u8, hasPlus: bool, shouldDecode: bool) -> ![]u8 {
-    let owned = try allocator.dupe(u8, raw);
-    errdefer allocator.free(owned);
+    let owned = try unsafe { allocator.dupe(u8, raw) };
+    errdefer { unsafe { allocator.free(owned); } }
     if (hasPlus) {
         for (i of 0..owned.len) if (owned[i] == '+') owned[i] = ' ';
     }
     if (shouldDecode) {
         if (d := try fastDecode(allocator, owned)) {
-            allocator.free(owned);
+            unsafe { allocator.free(owned); }
             return d;
         }
     }
@@ -107,8 +108,8 @@ pub struct ParsedEntry {
     pub fn isArray() -> bool { return _.values.items.len > 1; }
     pub fn first() -> ([]const u8)? { return if (_.values.items.len == 0) null else _.values.items[0]; }
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        for (v of _.values.items) allocator.free(v);
+        unsafe { allocator.free(_.key); }
+        for (v of _.values.items) unsafe { allocator.free(v); }
         _.values.deinit(allocator);
     }
 }
@@ -135,14 +136,13 @@ pub struct ParsedQuery {
     fn insertOwned(*_, allocator: std.mem.Allocator, key: []u8, value: []u8) -> !void {
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.key, key)) {
-                allocator.free(key);
+                unsafe { allocator.free(key); }
                 try e.values.append(allocator, value);
                 return;
             }
         }
-        let vals: std.ArrayListUnmanaged([]u8) = .empty;
-        errdefer vals.deinit(allocator);
-        try vals.append(allocator, value);
+        let vals = ManagedVec<[]u8>.init(allocator);
+        try vals.push(value);
         try _.entries.append(allocator, ParsedEntry{ .key = key, .values = vals });
     }
 }
@@ -168,11 +168,11 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8) -> !ParsedQuery {
             const rawKey = input[@intCast(startingIndex + 1)..@intCast(equalityIndex)];
             if (hasPair || rawKey.len > 0) {
                 const keyOwned = try decodePart(allocator, rawKey, keyHasPlus, shouldDecodeKey);
-                errdefer allocator.free(keyOwned);
+                errdefer { unsafe { allocator.free(keyOwned); } }
                 const valOwned = if (hasPair)
                     try decodePart(allocator, input[@intCast(equalityIndex + 1)..i], valueHasPlus, shouldDecodeValue)
                 else
-                    try allocator.alloc(u8, 0);
+                    try unsafe { allocator.alloc(u8, 0) };
                 try result.insertOwned(allocator, keyOwned, valOwned);
             }
             startingIndex = @intCast(i);
@@ -227,45 +227,44 @@ pub fn getAsPrimitive(allocator: std.mem.Allocator, value: PrimitiveValue) -> ![
     return switch (value.kind) {
         .str => try encodeString(allocator, value.strVal),
         .int => try std.fmt.allocPrint(allocator, "{d}", .{value.intVal}),
-        .boolean => try allocator.dupe(u8, if (value.boolVal) "true" else "false"),
+        .boolean => try unsafe { allocator.dupe(u8, if (value.boolVal) "true" else "false") },
         .float => {
-            if (!std.math.isFinite(value.floatVal)) return try allocator.alloc(u8, 0);
+            if (!std.math.isFinite(value.floatVal)) return try unsafe { allocator.alloc(u8, 0) };
             const formatted = try std.fmt.allocPrint(allocator, "{d}", .{value.floatVal});
             if (value.floatVal < 1e21) return formatted;
-            defer allocator.free(formatted);
+            defer { unsafe { allocator.free(formatted); } }
             return try encodeString(allocator, formatted);
         },
-        .nullVal => try allocator.alloc(u8, 0),
+        .nullVal => try unsafe { allocator.alloc(u8, 0) },
     };
 }
 
 pub fn stringify(allocator: std.mem.Allocator, entries: []const QueryInputEntry) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     for (entry of entries) {
         const encodedKey = try encodeString(allocator, entry.key);
-        defer allocator.free(encodedKey);
-        if (i > 0) try out.append(allocator, '&');
+        defer { unsafe { allocator.free(encodedKey); } }
+        if (i > 0) try out.appendByte('&');
         if (entry.isArray) {
             let j: usize = 0;
             for (val of entry.array) {
-                if (j > 0) try out.append(allocator, '&');
-                try out.appendSlice(allocator, encodedKey);
-                try out.append(allocator, '=');
+                if (j > 0) try out.appendByte('&');
+                try out.appendSlice(encodedKey);
+                try out.appendByte('=');
                 const prim = try getAsPrimitive(allocator, val);
-                defer allocator.free(prim);
-                try out.appendSlice(allocator, prim);
+                defer { unsafe { allocator.free(prim); } }
+                try out.appendSlice(prim);
                 j += 1;
             }
         } else {
-            try out.appendSlice(allocator, encodedKey);
-            try out.append(allocator, '=');
+            try out.appendSlice(encodedKey);
+            try out.appendByte('=');
             const prim = try getAsPrimitive(allocator, entry.primitive);
-            defer allocator.free(prim);
-            try out.appendSlice(allocator, prim);
+            defer { unsafe { allocator.free(prim); } }
+            try out.appendSlice(prim);
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

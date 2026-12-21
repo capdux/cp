@@ -21,6 +21,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Section 1: Node Metadata & ConversationNode
 // ============================================================================
@@ -45,14 +47,14 @@ pub struct NodeMetadata {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (strEq(_.entries.items[i].key, key)) {
-                _.entries.items[i].value = try allocator.dupe(u8, value);
+                _.entries.items[i].value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
             i += 1;
         }
         try _.entries.append(allocator, NodeMetadataEntry{
-            key: try allocator.dupe(u8, key),
-            value: try allocator.dupe(u8, value),
+            key: try unsafe { allocator.dupe(u8, key) },
+            value: try unsafe { allocator.dupe(u8, value) },
         });
     }
 
@@ -265,12 +267,12 @@ pub struct TreeValidationResult {
 
 fn makeTextPreview(allocator: std.mem.Allocator, msg: CoreMessage, max_len: usize): !string {
     let full = try msg.extractText(allocator);
-    defer allocator.free(full);
+    defer { unsafe { allocator.free(full); } }
     if (full.len <= max_len) {
-        return try allocator.dupe(u8, full);
+        return try unsafe { allocator.dupe(u8, full) };
     }
     if (max_len <= 3) {
-        return try allocator.dupe(u8, full[0..max_len]);
+        return try unsafe { allocator.dupe(u8, full[0..max_len]) };
     }
     return try std.fmt.allocPrint(allocator, "{s}...", .{full[0 .. max_len - 3]});
 }
@@ -509,20 +511,19 @@ pub struct ConversationTree {
 
     pub fn getPathToNode(allocator: std.mem.Allocator, node_id: string): ![]string {
         if (!_.hasNode(node_id)) return error.NodeNotFound;
-        let rev = std.ArrayListUnmanaged(string).empty;
-        defer rev.deinit(allocator);
+        let rev = ManagedVec<string>.init(allocator);
 
         let cur: string? = node_id;
         let guard: usize = 0;
         while (cur != null && guard <= _.nodes.items.len) {
             let cid = cur.?;
             let idx = _.findNodeIndex(cid) orelse break;
-            try rev.append(allocator, _.nodes.items[idx].id);
+            try rev.push(_.nodes.items[idx].id);
             cur = _.nodes.items[idx].parent_id;
             guard += 1;
         }
 
-        let out = try allocator.alloc(string, rev.items.len);
+        let out = try unsafe { allocator.alloc(string, rev.items.len) };
         let i: usize = 0;
         while (i < rev.items.len) {
             out[i] = rev.items[rev.items.len - 1 - i];
@@ -540,8 +541,8 @@ pub struct ConversationTree {
 
     pub fn toCoreMessagesForNode(allocator: std.mem.Allocator, node_id: string): ![]CoreMessage {
         let path = try _.getPathToNode(allocator, node_id);
-        defer allocator.free(path);
-        let out = try allocator.alloc(CoreMessage, path.len);
+        defer { unsafe { allocator.free(path); } }
+        let out = try unsafe { allocator.alloc(CoreMessage, path.len) };
         let i: usize = 0;
         while (i < path.len) {
             let idx = _.findNodeIndex(path[i]).?;
@@ -564,11 +565,11 @@ pub struct ConversationTree {
         keep_system: bool
     ): ![]CoreMessage {
         let path = try _.getActivePath(allocator);
-        defer allocator.free(path);
+        defer { unsafe { allocator.free(path); } }
         if (path.len == 0) return [];
 
-        let keep = try allocator.alloc(bool, path.len);
-        defer allocator.free(keep);
+        let keep = try unsafe { allocator.alloc(bool, path.len) };
+        defer { unsafe { allocator.free(keep); } }
         let i: usize = 0;
         while (i < path.len) {
             keep[i] = false;
@@ -618,15 +619,15 @@ pub struct ConversationTree {
         let idx = _.findNodeIndex(node_id) orelse return error.NodeNotFound;
         let parent_id = _.nodes.items[idx].parent_id;
         let active_path = try _.getActivePath(allocator);
-        defer allocator.free(active_path);
+        defer { unsafe { allocator.free(active_path); } }
 
         let sib_ids: []const string = if (pid := parent_id) blk: {
             let p_idx = _.findNodeIndex(pid) orelse return error.ParentNodeNotFound;
             break :blk _.nodes.items[p_idx].children_ids.items;
         } else _.root_ids.items;
 
-        let out = try allocator.alloc(SiblingInfo, sib_ids.len);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc(SiblingInfo, sib_ids.len) };
+        errdefer { unsafe { allocator.free(out); } }
 
         let i: usize = 0;
         while (i < sib_ids.len) {
@@ -728,7 +729,7 @@ pub struct ConversationTree {
 
     pub fn compactToActivePath(*_, allocator: std.mem.Allocator): !usize {
         let active_path = try _.getActivePath(allocator);
-        defer allocator.free(active_path);
+        defer { unsafe { allocator.free(active_path); } }
 
         let removed: usize = 0;
         let i: usize = 0;
@@ -783,10 +784,10 @@ pub struct ConversationTree {
 
     pub fn searchNodes(allocator: std.mem.Allocator, opts: NodeSearchOptions): ![]NodeSearchHit {
         let active_path = try _.getActivePath(allocator);
-        defer allocator.free(active_path);
+        defer { unsafe { allocator.free(active_path); } }
 
-        let query_cmp = if (opts.case_sensitive) try allocator.dupe(u8, opts.query) else try toLowerAlloc(allocator, opts.query);
-        defer allocator.free(query_cmp);
+        let query_cmp = if (opts.case_sensitive) try unsafe { allocator.dupe(u8, opts.query) } else try toLowerAlloc(allocator, opts.query);
+        defer { unsafe { allocator.free(query_cmp); } }
 
         let hits = std.ArrayListUnmanaged(NodeSearchHit).empty;
         errdefer hits.deinit(allocator);
@@ -803,14 +804,14 @@ pub struct ConversationTree {
             }
 
             let text = try n.message.extractText(allocator);
-            defer allocator.free(text);
+            defer { unsafe { allocator.free(text); } }
             let matched: bool = true;
             if (query_cmp.len > 0) {
                 if (opts.case_sensitive) {
                     matched = containsStr(text, query_cmp);
                 } else {
                     let lower_text = try toLowerAlloc(allocator, text);
-                    defer allocator.free(lower_text);
+                    defer { unsafe { allocator.free(lower_text); } }
                     matched = containsStr(lower_text, query_cmp);
                 }
             }
@@ -831,9 +832,9 @@ pub struct ConversationTree {
 
     pub fn findLowestCommonAncestor(allocator: std.mem.Allocator, left_id: string, right_id: string): !string? {
         let lp = try _.getPathToNode(allocator, left_id);
-        defer allocator.free(lp);
+        defer { unsafe { allocator.free(lp); } }
         let rp = try _.getPathToNode(allocator, right_id);
-        defer allocator.free(rp);
+        defer { unsafe { allocator.free(rp); } }
 
         let min_len = if (lp.len < rp.len) lp.len else rp.len;
         let lca: string? = null;
@@ -855,9 +856,9 @@ pub struct ConversationTree {
         right_node_id: string
     ): !BranchDiffResult {
         let lp = try _.getPathToNode(allocator, left_node_id);
-        defer allocator.free(lp);
+        defer { unsafe { allocator.free(lp); } }
         let rp = try _.getPathToNode(allocator, right_node_id);
-        defer allocator.free(rp);
+        defer { unsafe { allocator.free(rp); } }
 
         let max_len = if (lp.len > rp.len) lp.len else rp.len;
         let entries = std.ArrayListUnmanaged(BranchDiffEntry).empty;
@@ -984,7 +985,7 @@ pub struct ConversationTree {
             }
         }
         let active_path = try _.getActivePath(allocator);
-        defer allocator.free(active_path);
+        defer { unsafe { allocator.free(active_path); } }
         stats.active_path_len = active_path.len;
         for (aid of active_path) {
             if (idx := _.findNodeIndex(aid)) {
@@ -1045,7 +1046,7 @@ pub struct ConversationTree {
         let n = _.nodes.items[idx];
         let on_active = sliceContainsId(active_path, n.id);
         let prev = try makeTextPreview(allocator, n.message, max_preview);
-        defer allocator.free(prev);
+        defer { unsafe { allocator.free(prev); } }
 
         let connector = if (is_last) "`-- " else "|-- ";
         let marker = if (on_active) "*" else " ";
@@ -1054,11 +1055,11 @@ pub struct ConversationTree {
             "{s}{s}[{s}] {s} ({s}): {s}\n",
             .{ prefix, connector, marker, n.id, messageRoleName(n.message.role), prev }
         );
-        defer allocator.free(line);
+        defer { unsafe { allocator.free(line); } }
         try buf.appendSlice(allocator, line);
 
         let next_prefix = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prefix, if (is_last) "    " else "|   " });
-        defer allocator.free(next_prefix);
+        defer { unsafe { allocator.free(next_prefix); } }
 
         let i: usize = 0;
         while (i < n.children_ids.items.len) {
@@ -1072,7 +1073,7 @@ pub struct ConversationTree {
         let buf = std.ArrayListUnmanaged(u8).empty;
         errdefer buf.deinit(allocator);
         let active_path = try _.getActivePath(allocator);
-        defer allocator.free(active_path);
+        defer { unsafe { allocator.free(active_path); } }
 
         let i: usize = 0;
         while (i < _.root_ids.items.len) {
@@ -1106,7 +1107,7 @@ pub struct ConversationTree {
             ",\"next_seq\":{d},\"created_at_ms\":{d},\"updated_at_ms\":{d},\"root_ids\":[",
             .{ _.next_seq, _.created_at_ms, _.updated_at_ms }
         );
-        defer allocator.free(header_nums);
+        defer { unsafe { allocator.free(header_nums); } }
         try buf.appendSlice(allocator, header_nums);
 
         let ri: usize = 0;
@@ -1132,7 +1133,7 @@ pub struct ConversationTree {
             try buf.appendSlice(allocator, ",\"role\":");
             try appendEscapedJsonString(allocator, &buf, messageRoleName(n.message.role));
             let text = try n.message.extractText(allocator);
-            defer allocator.free(text);
+            defer { unsafe { allocator.free(text); } }
             try buf.appendSlice(allocator, ",\"content\":");
             try appendEscapedJsonString(allocator, &buf, text);
             try buf.appendSlice(allocator, ",\"model_id\":");
@@ -1144,7 +1145,7 @@ pub struct ConversationTree {
                 ",\"created_at_ms\":{d},\"pinned\":{s},\"token_count\":{d},\"children_ids\":[",
                 .{ n.created_at_ms, if (n.pinned) "true" else "false", n.token_count }
             );
-            defer allocator.free(n_meta);
+            defer { unsafe { allocator.free(n_meta); } }
             try buf.appendSlice(allocator, n_meta);
 
             let ci: usize = 0;
@@ -1171,7 +1172,7 @@ pub struct ConversationTree {
 
     pub fn exportJsonPretty(allocator: std.mem.Allocator, indent: usize): !string {
         let compact = try _.exportJson(allocator);
-        defer allocator.free(compact);
+        defer { unsafe { allocator.free(compact); } }
         let parsed = try parseJson(allocator, compact);
         return try stringifyJsonPretty(allocator, parsed, indent);
     }
@@ -1183,8 +1184,8 @@ pub struct ConversationTree {
         let tree_id = root_val.getStringField("tree_id") orelse "tree-0";
         let title = root_val.getStringField("title") orelse "";
         let tree = ConversationTree.init(
-            try allocator.dupe(u8, tree_id),
-            try allocator.dupe(u8, title)
+            try unsafe { allocator.dupe(u8, tree_id) },
+            try unsafe { allocator.dupe(u8, title) }
         );
         errdefer tree.deinit(allocator);
 
@@ -1194,14 +1195,14 @@ pub struct ConversationTree {
         if (ct := root_val.getIntField("created_at_ms")) tree.created_at_ms = ct;
         if (ut := root_val.getIntField("updated_at_ms")) tree.updated_at_ms = ut;
         if (aid := root_val.getStringField("active_node_id")) {
-            tree.active_node_id = try allocator.dupe(u8, aid);
+            tree.active_node_id = try unsafe { allocator.dupe(u8, aid) };
         }
 
         if (rids_val := root_val.getField("root_ids")) {
             if (rids := rids_val.asArray()) {
                 for (rv of rids) {
                     if (rs := rv.asString()) {
-                        try tree.root_ids.append(allocator, try allocator.dupe(u8, rs));
+                        try tree.root_ids.append(allocator, try unsafe { allocator.dupe(u8, rs) });
                     }
                 }
             }
@@ -1212,16 +1213,16 @@ pub struct ConversationTree {
             for (nv of nodes_arr) {
                 if (!nv.isObject()) continue;
                 let id_raw = nv.getStringField("id") orelse continue;
-                let id = try allocator.dupe(u8, id_raw);
+                let id = try unsafe { allocator.dupe(u8, id_raw) };
                 let pid_opt: string? = null;
                 if (pid_raw := nv.getStringField("parent_id")) {
-                    pid_opt = try allocator.dupe(u8, pid_raw);
+                    pid_opt = try unsafe { allocator.dupe(u8, pid_raw) };
                 }
                 let role_str = nv.getStringField("role") orelse "user";
                 let role = parseMessageRole(role_str) orelse .User;
-                let content = try allocator.dupe(u8, nv.getStringField("content") orelse "");
-                let model_id = try allocator.dupe(u8, nv.getStringField("model_id") orelse "");
-                let branch_label = try allocator.dupe(u8, nv.getStringField("branch_label") orelse "");
+                let content = try unsafe { allocator.dupe(u8, nv.getStringField("content") orelse "") };
+                let model_id = try unsafe { allocator.dupe(u8, nv.getStringField("model_id") orelse "") };
+                let branch_label = try unsafe { allocator.dupe(u8, nv.getStringField("branch_label") orelse "") };
                 let created_ms = nv.getIntField("created_at_ms") orelse currentTimeMs();
 
                 let node = ConversationNode.init(
@@ -1241,7 +1242,7 @@ pub struct ConversationTree {
                     if (cids := cids_val.asArray()) {
                         for (cv of cids) {
                             if (cs := cv.asString()) {
-                                try node.addChild(allocator, try allocator.dupe(u8, cs));
+                                try node.addChild(allocator, try unsafe { allocator.dupe(u8, cs) });
                             }
                         }
                     }
@@ -1276,9 +1277,9 @@ pub struct ConversationTree {
 
     pub fn cloneTree(allocator: std.mem.Allocator): !ConversationTree {
         let copy = ConversationTree{
-            tree_id: try allocator.dupe(u8, _.tree_id),
-            title: try allocator.dupe(u8, _.title),
-            active_node_id: if (_.active_node_id != null) try allocator.dupe(u8, _.active_node_id.?) else null,
+            tree_id: try unsafe { allocator.dupe(u8, _.tree_id) },
+            title: try unsafe { allocator.dupe(u8, _.title) },
+            active_node_id: if (_.active_node_id != null) try unsafe { allocator.dupe(u8, _.active_node_id.?) } else null,
             next_seq: _.next_seq,
             created_at_ms: _.created_at_ms,
             updated_at_ms: _.updated_at_ms,
@@ -1286,15 +1287,15 @@ pub struct ConversationTree {
         errdefer copy.deinit(allocator);
 
         for (rid of _.root_ids.items) {
-            try copy.root_ids.append(allocator, try allocator.dupe(u8, rid));
+            try copy.root_ids.append(allocator, try unsafe { allocator.dupe(u8, rid) });
         }
 
         for (n of _.nodes.items) {
-            let id_dup = try allocator.dupe(u8, n.id);
-            let pid_dup: string? = if (n.parent_id != null) try allocator.dupe(u8, n.parent_id.?) else null;
+            let id_dup = try unsafe { allocator.dupe(u8, n.id) };
+            let pid_dup: string? = if (n.parent_id != null) try unsafe { allocator.dupe(u8, n.parent_id.?) } else null;
             let text_dup = try n.message.extractText(allocator);
-            let model_dup = try allocator.dupe(u8, n.model_id);
-            let label_dup = try allocator.dupe(u8, n.branch_label);
+            let model_dup = try unsafe { allocator.dupe(u8, n.model_id) };
+            let label_dup = try unsafe { allocator.dupe(u8, n.branch_label) };
 
             let cn = ConversationNode.init(
                 id_dup,
@@ -1308,7 +1309,7 @@ pub struct ConversationTree {
             cn.token_count = n.token_count;
             cn.metadata = try n.metadata.clone(allocator);
             for (cid of n.children_ids.items) {
-                try cn.addChild(allocator, try allocator.dupe(u8, cid));
+                try cn.addChild(allocator, try unsafe { allocator.dupe(u8, cid) });
             }
             try copy.nodes.append(allocator, cn);
         }
@@ -1322,7 +1323,7 @@ pub struct ConversationTree {
         attach_parent_id: string?
     ): !string? {
         let other_path = try other.getActivePath(allocator);
-        defer allocator.free(other_path);
+        defer { unsafe { allocator.free(other_path); } }
         if (other_path.len == 0) return null;
 
         let cur_parent = attach_parent_id;
@@ -1365,15 +1366,14 @@ pub struct ConversationTree {
             try _.getPathToNode(allocator, nid)
         else
             try _.getActivePath(allocator);
-        defer allocator.free(path);
+        defer { unsafe { allocator.free(path); } }
 
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
 
         let title_str = if (_.title.len > 0) _.title else _.tree_id;
         let header = try std.fmt.allocPrint(allocator, "# {s}\n\n", .{title_str});
-        defer allocator.free(header);
-        try buf.appendSlice(allocator, header);
+        defer { unsafe { allocator.free(header); } }
+        try buf.appendSlice(header);
 
         let turn: usize = 0;
         for (nid of path) {
@@ -1382,19 +1382,19 @@ pub struct ConversationTree {
             let n = _.nodes.items[idx];
             let role_s = messageRoleName(n.message.role);
             let text = try n.message.extractText(allocator);
-            defer allocator.free(text);
+            defer { unsafe { allocator.free(text); } }
 
             let heading = if (n.model_id.len > 0)
                 try std.fmt.allocPrint(allocator, "## {d}. {s} ({s})\n\n", .{ turn, role_s, n.model_id })
             else
                 try std.fmt.allocPrint(allocator, "## {d}. {s}\n\n", .{ turn, role_s });
-            defer allocator.free(heading);
-            try buf.appendSlice(allocator, heading);
+            defer { unsafe { allocator.free(heading); } }
+            try buf.appendSlice(heading);
 
-            try buf.appendSlice(allocator, text);
-            try buf.appendSlice(allocator, "\n\n");
+            try buf.appendSlice(text);
+            try buf.appendSlice("\n\n");
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -1410,8 +1410,7 @@ pub fn formatBranchDiffReport(
     allocator: std.mem.Allocator,
     diff: BranchDiffResult
 ): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let lca_str = if (diff.lca_node_id != null) diff.lca_node_id.? else "(none)";
     let head = try std.fmt.allocPrint(
@@ -1426,8 +1425,8 @@ pub fn formatBranchDiffReport(
             diff.right_unique_count,
         }
     );
-    defer allocator.free(head);
-    try buf.appendSlice(allocator, head);
+    defer { unsafe { allocator.free(head); } }
+    try buf.appendSlice(head);
 
     for (e of diff.entries) {
         let kind_s = branchDiffKindName(e.kind);
@@ -1438,9 +1437,9 @@ pub fn formatBranchDiffReport(
             "  [d={d}] {s}: L({s})=\"{s}\" | R({s})=\"{s}\"\n",
             .{ e.depth, kind_s, l_id, e.left_preview, r_id, e.right_preview }
         );
-        defer allocator.free(line);
-        try buf.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try buf.appendSlice(line);
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 

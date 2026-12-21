@@ -354,8 +354,8 @@ pub struct FseEncodeTable {
         const table_mask: usize = table_size - 1;
         const step: usize = (table_size >> 1) + (table_size >> 3) + 3;
 
-        let table_symbols = try alloc.alloc(u8, table_size);
-        defer alloc.free(table_symbols);
+        let table_symbols = try unsafe { alloc.alloc(u8, table_size) };
+        defer { unsafe { alloc.free(table_symbols); } }
 
         let cumul: [257]u32 = undefined;
         let high_threshold: usize = table_size - 1;

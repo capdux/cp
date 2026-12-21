@@ -2,6 +2,8 @@ import { decodeCodepoint, encodeCodepoint, isValidUtf8 } from "cap:utf8";
 import { isAscii } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const CP_UTF16LE: u32 = 1200;
 pub const CP_UTF16BE: u32 = 1201;
 pub const CP_UTF32LE: u32 = 12000;
@@ -32,7 +34,7 @@ pub fn decodeUtf8(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     }
     const body = data[start..];
     if (isValidUtf8(body)) {
-        return alloc.dupe(u8, body);
+        return unsafe { alloc.dupe(u8, body) };
     }
     let out: std.ArrayList(u8) = .empty;
     let i: usize = 0;
@@ -45,7 +47,7 @@ pub fn decodeUtf8(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
 }
 
 pub fn encodeUtf8(alloc: std.mem.Allocator, utf8_str: []const u8): ![]u8 {
-    return alloc.dupe(u8, utf8_str);
+    return unsafe { alloc.dupe(u8, utf8_str) };
 }
 
 /// Decodes UTF-16LE (CP 1200) or UTF-16BE (CP 1201) bytes into UTF-8.
@@ -77,7 +79,7 @@ pub fn decodeUtf16(alloc: std.mem.Allocator, data: []const u8, big_endian: bool)
 
 /// Encodes a UTF-8 string into UTF-16LE (CP 1200) or UTF-16BE (CP 1201) bytes.
 pub fn encodeUtf16(alloc: std.mem.Allocator, utf8_str: []const u8, big_endian: bool): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_str.len) {
         const d = decodeCodepoint(utf8_str, i);
@@ -86,30 +88,30 @@ pub fn encodeUtf16(alloc: std.mem.Allocator, utf8_str: []const u8, big_endian: b
         if (cp <= 0xFFFF) {
             const u: u16 = @intCast(cp);
             if (big_endian) {
-                try out.append(alloc, @intCast((u >> 8) & 0xFF));
-                try out.append(alloc, @intCast(u & 0xFF));
+                try out.appendByte(@intCast((u >> 8) & 0xFF));
+                try out.appendByte(@intCast(u & 0xFF));
             } else {
-                try out.append(alloc, @intCast(u & 0xFF));
-                try out.append(alloc, @intCast((u >> 8) & 0xFF));
+                try out.appendByte(@intCast(u & 0xFF));
+                try out.appendByte(@intCast((u >> 8) & 0xFF));
             }
         } else {
             const adj = cp - 0x10000;
             const hi: u16 = @intCast(0xD800 + (adj >> 10));
             const lo: u16 = @intCast(0xDC00 + (adj & 0x3FF));
             if (big_endian) {
-                try out.append(alloc, @intCast((hi >> 8) & 0xFF));
-                try out.append(alloc, @intCast(hi & 0xFF));
-                try out.append(alloc, @intCast((lo >> 8) & 0xFF));
-                try out.append(alloc, @intCast(lo & 0xFF));
+                try out.appendByte(@intCast((hi >> 8) & 0xFF));
+                try out.appendByte(@intCast(hi & 0xFF));
+                try out.appendByte(@intCast((lo >> 8) & 0xFF));
+                try out.appendByte(@intCast(lo & 0xFF));
             } else {
-                try out.append(alloc, @intCast(hi & 0xFF));
-                try out.append(alloc, @intCast((hi >> 8) & 0xFF));
-                try out.append(alloc, @intCast(lo & 0xFF));
-                try out.append(alloc, @intCast((lo >> 8) & 0xFF));
+                try out.appendByte(@intCast(hi & 0xFF));
+                try out.appendByte(@intCast((hi >> 8) & 0xFF));
+                try out.appendByte(@intCast(lo & 0xFF));
+                try out.appendByte(@intCast((lo >> 8) & 0xFF));
             }
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Decodes UTF-32LE (CP 12000) or UTF-32BE (CP 12001) bytes into UTF-8.
@@ -128,55 +130,55 @@ pub fn decodeUtf32(alloc: std.mem.Allocator, data: []const u8, big_endian: bool)
 
 /// Encodes a UTF-8 string into UTF-32LE (CP 12000) or UTF-32BE (CP 12001) bytes.
 pub fn encodeUtf32(alloc: std.mem.Allocator, utf8_str: []const u8, big_endian: bool): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_str.len) {
         const d = decodeCodepoint(utf8_str, i);
         const cp = d.codepoint;
         i += if (d.len > 0) d.len else 1;
         if (big_endian) {
-            try out.append(alloc, @intCast((cp >> 24) & 0xFF));
-            try out.append(alloc, @intCast((cp >> 16) & 0xFF));
-            try out.append(alloc, @intCast((cp >> 8) & 0xFF));
-            try out.append(alloc, @intCast(cp & 0xFF));
+            try out.appendByte(@intCast((cp >> 24) & 0xFF));
+            try out.appendByte(@intCast((cp >> 16) & 0xFF));
+            try out.appendByte(@intCast((cp >> 8) & 0xFF));
+            try out.appendByte(@intCast(cp & 0xFF));
         } else {
-            try out.append(alloc, @intCast(cp & 0xFF));
-            try out.append(alloc, @intCast((cp >> 8) & 0xFF));
-            try out.append(alloc, @intCast((cp >> 16) & 0xFF));
-            try out.append(alloc, @intCast((cp >> 24) & 0xFF));
+            try out.appendByte(@intCast(cp & 0xFF));
+            try out.appendByte(@intCast((cp >> 8) & 0xFF));
+            try out.appendByte(@intCast((cp >> 16) & 0xFF));
+            try out.appendByte(@intCast((cp >> 24) & 0xFF));
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Decodes US-ASCII (CP 20127) masking/replacing high bytes.
 pub fn decodeUsAscii(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-    if (isAscii(data)) return alloc.dupe(u8, data);
-    let out: std.ArrayList(u8) = .empty;
+    if (isAscii(data)) return unsafe { alloc.dupe(u8, data) };
+    let out = OwnedBytes.init(alloc);
     for (b of data) {
         if (b < 0x80) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
-            try out.appendSlice(alloc, "\xEF\xBF\xBD");
+            try out.appendSlice("\xEF\xBF\xBD");
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn encodeUsAscii(alloc: std.mem.Allocator, utf8_str: []const u8, replacement: u8): ![]u8 {
-    if (isAscii(utf8_str)) return alloc.dupe(u8, utf8_str);
-    let out: std.ArrayList(u8) = .empty;
+    if (isAscii(utf8_str)) return unsafe { alloc.dupe(u8, utf8_str) };
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_str.len) {
         const d = decodeCodepoint(utf8_str, i);
         i += if (d.len > 0) d.len else 1;
         if (d.codepoint < 0x80) {
-            try out.append(alloc, @intCast(d.codepoint));
+            try out.appendByte(@intCast(d.codepoint));
         } else {
-            try out.append(alloc, replacement);
+            try out.appendByte(replacement);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 const UTF7_B64: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -230,23 +232,23 @@ pub fn decodeUtf7(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
 
 /// Encodes UTF-8 into RFC 2152 UTF-7 (CP 65000).
 pub fn encodeUtf7(alloc: std.mem.Allocator, utf8_str: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_str.len) {
         const d = decodeCodepoint(utf8_str, i);
         i += if (d.len > 0) d.len else 1;
         if (d.codepoint == '+') {
-            try out.appendSlice(alloc, "+-");
+            try out.appendSlice("+-");
         } else if (d.codepoint < 0x80) {
-            try out.append(alloc, @intCast(d.codepoint));
+            try out.appendByte(@intCast(d.codepoint));
         } else {
-            try out.append(alloc, '+');
+            try out.appendByte('+');
             const u: u32 = d.codepoint & 0xFFFF;
-            try out.append(alloc, UTF7_B64[(u >> 10) & 0x3F]);
-            try out.append(alloc, UTF7_B64[(u >> 4) & 0x3F]);
-            try out.append(alloc, UTF7_B64[(u << 2) & 0x3F]);
-            try out.append(alloc, '-');
+            try out.appendByte(UTF7_B64[(u >> 10) & 0x3F]);
+            try out.appendByte(UTF7_B64[(u >> 4) & 0x3F]);
+            try out.appendByte(UTF7_B64[(u << 2) & 0x3F]);
+            try out.appendByte('-');
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

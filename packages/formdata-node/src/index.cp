@@ -24,6 +24,8 @@ import {
 } from "./file_from_path.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub {
     MAX_CHUNK_SIZE,
     FormDataError,
@@ -57,7 +59,7 @@ pub struct FormDataValue {
     pub static fn fromText(alloc: std.mem.Allocator, s: string): !FormDataValue {
         return FormDataValue{
             kind: FormDataValueKind.Text,
-            text: try alloc.dupe(u8, s),
+            text: try unsafe { alloc.dupe(u8, s) },
             file: File{ blob: try Blob.empty(alloc), name: "", last_modified: 0 },
         };
     }
@@ -75,7 +77,7 @@ pub struct FormDataValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == FormDataValueKind.Text) {
-            if (_.text.len > 0) { alloc.free(_.text); }
+            if (_.text.len > 0) { unsafe { alloc.free(_.text); } }
             _.file.deinit(alloc);
         } else {
             _.file.deinit(alloc);
@@ -93,7 +95,7 @@ struct FieldBucket {
     values: std.ArrayListUnmanaged(FormDataValue),
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } }
         for (i of 0.._.values.items.len) {
             _.values.items[i].deinit(alloc);
         }
@@ -132,10 +134,10 @@ pub struct FormData {
             try _.buckets.items[idx].values.append(alloc, val);
             return;
         }
-        let bucket_vals: std.ArrayListUnmanaged(FormDataValue) = .empty;
-        try bucket_vals.append(alloc, val);
+        let bucket_vals = ManagedVec<FormDataValue>.init(alloc);
+        try bucket_vals.push(val);
         try _.buckets.append(alloc, FieldBucket{
-            name: try alloc.dupe(u8, name),
+            name: try unsafe { alloc.dupe(u8, name) },
             values: bucket_vals,
         });
     }
@@ -229,7 +231,7 @@ pub struct FormData {
 
     /// Returns all unique field names in insertion order.
     pub fn keys(alloc: std.mem.Allocator): ![]string {
-        let out = try alloc.alloc(string, _.buckets.items.len);
+        let out = try unsafe { alloc.alloc(string, _.buckets.items.len) };
         for (i of 0.._.buckets.items.len) {
             out[i] = _.buckets.items[i].name;
         }
@@ -315,7 +317,7 @@ pub struct FormData {
                     try out.appendSlice(alloc, ctype);
                     try out.appendSlice(alloc, "\r\n\r\n");
                     const payload = try val.file.arrayBuffer(alloc);
-                    defer alloc.free(payload);
+                    defer { unsafe { alloc.free(payload); } }
                     try out.appendSlice(alloc, payload);
                     try out.appendSlice(alloc, "\r\n");
                 } else {
@@ -351,7 +353,7 @@ fn appendEscapedHeaderValue(alloc: std.mem.Allocator, out: *std.ArrayListUnmanag
 
 pub fn contentTypeHeader(alloc: std.mem.Allocator, boundary: string): ![]u8 {
     const prefix = "multipart/form-data; boundary=";
-    let out = try alloc.alloc(u8, prefix.len + boundary.len);
+    let out = try unsafe { alloc.alloc(u8, prefix.len + boundary.len) };
     @memcpy(out[0..prefix.len], prefix);
     @memcpy(out[prefix.len..out.len], boundary);
     return out;

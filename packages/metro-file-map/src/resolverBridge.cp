@@ -45,7 +45,7 @@ pub fn resolveAssetVariants(
     platform: ([]const u8)?,
 ): AssetResolutionResult! {
     const norm = try tfs.path_utils.relativeToNormal(allocator, asset_path);
-    defer allocator.free(norm);
+    defer { unsafe { allocator.free(norm); } }
     const dir = dirnamePosix(norm);
     const base = basenamePosix(norm);
     const dot = std.mem.lastIndexOfScalar(u8, base, '.') orelse return AssetResolutionResult{ base_name: base };
@@ -120,7 +120,7 @@ fn probeStemWithExtensions(
 ): ([]u8)?! {
     // 1. Exact file match
     if (tfs.files.contains(stem_normal)) {
-        return try allocator.dupe(u8, stem_normal);
+        return try unsafe { allocator.dupe(u8, stem_normal) };
     }
 
     const default_exts: [4][]const u8 = ["js", "ts", "tsx", "json"];
@@ -131,7 +131,7 @@ fn probeStemWithExtensions(
         for (ext of exts) {
             const cand = try std.fmt.allocPrint(allocator, "{s}.{s}.{s}", .{ stem_normal, plat, ext });
             if (tfs.files.contains(cand)) return cand;
-            allocator.free(cand);
+            unsafe { allocator.free(cand); }
         }
     }
 
@@ -140,7 +140,7 @@ fn probeStemWithExtensions(
         for (ext of exts) {
             const cand = try std.fmt.allocPrint(allocator, "{s}.{s}.{s}", .{ stem_normal, NATIVE_PLATFORM, ext });
             if (tfs.files.contains(cand)) return cand;
-            allocator.free(cand);
+            unsafe { allocator.free(cand); }
         }
     }
 
@@ -148,34 +148,34 @@ fn probeStemWithExtensions(
     for (ext of exts) {
         const cand = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ stem_normal, ext });
         if (tfs.files.contains(cand)) return cand;
-        allocator.free(cand);
+        unsafe { allocator.free(cand); }
     }
 
     // 5. Directory `/index` resolution
     const idx_stem = if (stem_normal.len == 0)
-        try allocator.dupe(u8, "index")
+        try unsafe { allocator.dupe(u8, "index") }
     else
         try std.fmt.allocPrint(allocator, "{s}/index", .{stem_normal});
-    defer allocator.free(idx_stem);
+    defer { unsafe { allocator.free(idx_stem); } }
 
     if (plat := opts.platform) {
         for (ext of exts) {
             const cand = try std.fmt.allocPrint(allocator, "{s}.{s}.{s}", .{ idx_stem, plat, ext });
             if (tfs.files.contains(cand)) return cand;
-            allocator.free(cand);
+            unsafe { allocator.free(cand); }
         }
     }
     if (opts.prefer_native_platform) {
         for (ext of exts) {
             const cand = try std.fmt.allocPrint(allocator, "{s}.{s}.{s}", .{ idx_stem, NATIVE_PLATFORM, ext });
             if (tfs.files.contains(cand)) return cand;
-            allocator.free(cand);
+            unsafe { allocator.free(cand); }
         }
     }
     for (ext of exts) {
         const cand = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ idx_stem, ext });
         if (tfs.files.contains(cand)) return cand;
-        allocator.free(cand);
+        unsafe { allocator.free(cand); }
     }
     return null;
 }
@@ -195,15 +195,15 @@ pub fn resolveModule(
     // Relative specifier: `./...` or `../...`
     if (std.mem.startsWith(u8, specifier, "./") || std.mem.startsWith(u8, specifier, "../") || std.mem.eql(u8, specifier, ".")) {
         const origin_norm = try tfs.path_utils.relativeToNormal(allocator, origin_file);
-        defer allocator.free(origin_norm);
+        defer { unsafe { allocator.free(origin_norm); } }
         const dir = dirnamePosix(origin_norm);
         const joined = if (dir.len == 0)
-            try allocator.dupe(u8, specifier)
+            try unsafe { allocator.dupe(u8, specifier) }
         else
             try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dir, specifier });
-        defer allocator.free(joined);
+        defer { unsafe { allocator.free(joined); } }
         const cleaned = try cleanPosixPath(allocator, joined);
-        defer allocator.free(cleaned);
+        defer { unsafe { allocator.free(cleaned); } }
 
         if (hit := try probeStemWithExtensions(allocator, tfs, cleaned, opts)) {
             return ResolvedModule{
@@ -218,7 +218,7 @@ pub fn resolveModule(
 
     // Bare specifier: try Haste module map first
     if (haste_hit := try haste.getModule(specifier, opts.platform, opts.prefer_native_platform, null)) {
-        const dup = try allocator.dupe(u8, haste_hit);
+        const dup = try unsafe { allocator.dupe(u8, haste_hit) };
         return ResolvedModule{
             found: true,
             normal_path: dup,
@@ -229,16 +229,16 @@ pub fn resolveModule(
 
     // Fall back to hierarchical `node_modules/<specifier>` walk
     const origin_norm = try tfs.path_utils.relativeToNormal(allocator, origin_file);
-    defer allocator.free(origin_norm);
-    let cur_dir = try allocator.dupe(u8, dirnamePosix(origin_norm));
-    defer allocator.free(cur_dir);
+    defer { unsafe { allocator.free(origin_norm); } }
+    let cur_dir = try unsafe { allocator.dupe(u8, dirnamePosix(origin_norm)) };
+    defer { unsafe { allocator.free(cur_dir); } }
 
     while (true) {
         const nm_stem = if (cur_dir.len == 0)
             try std.fmt.allocPrint(allocator, "node_modules/{s}", .{specifier})
         else
             try std.fmt.allocPrint(allocator, "{s}/node_modules/{s}", .{ cur_dir, specifier });
-        defer allocator.free(nm_stem);
+        defer { unsafe { allocator.free(nm_stem); } }
 
         if (hit := try probeStemWithExtensions(allocator, tfs, nm_stem, opts)) {
             return ResolvedModule{
@@ -252,8 +252,8 @@ pub fn resolveModule(
         if (cur_dir.len == 0 || std.mem.eql(u8, cur_dir, "/")) break;
         const parent = dirnamePosix(cur_dir);
         if (std.mem.eql(u8, parent, cur_dir)) break;
-        const next_dir = try allocator.dupe(u8, parent);
-        allocator.free(cur_dir);
+        const next_dir = try unsafe { allocator.dupe(u8, parent) };
+        unsafe { allocator.free(cur_dir); }
         cur_dir = next_dir;
     }
 

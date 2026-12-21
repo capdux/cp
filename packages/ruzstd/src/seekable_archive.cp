@@ -2,6 +2,8 @@
 // Implements the official Zstandard Seekable Format specification on top of FrameCompressor/FrameDecoder.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { CompressionLevel, FrameCompressor } from "./encoder.cp";
 import { FrameDecoder } from "./decoder.cp";
 import { SeekableFrameIndex } from "./streaming_io.cp";
@@ -54,7 +56,7 @@ pub struct SeekableArchiveWriter {
         }
         const fc = FrameCompressor.init(_.level).withChecksum(_.write_checksums);
         const compressed = try fc.compress(alloc, _.pending.items);
-        defer alloc.free(compressed);
+        defer { unsafe { alloc.free(compressed); } }
 
         const csum: u32? = if (_.write_checksums) @as(u32, @truncate(std.hash.XxHash64.hash(0, _.pending.items))) else null;
         try _.index.addFrame(alloc, @intCast(compressed.len), @intCast(_.pending.items.len), csum);
@@ -66,9 +68,9 @@ pub struct SeekableArchiveWriter {
     pub fn finish(*_, alloc: std.mem.Allocator): ![]u8 {
         try _.flushFrame(alloc);
         const table = try _.index.encode(alloc);
-        defer alloc.free(table);
+        defer { unsafe { alloc.free(table); } }
         try _.buf.appendSlice(alloc, table);
-        return try alloc.dupe(u8, _.buf.items);
+        return try unsafe { alloc.dupe(u8, _.buf.items) };
     }
 
     pub fn frameCount(): usize {
@@ -88,16 +90,14 @@ pub struct SeekableArchiveReader {
         let idx = try SeekableFrameIndex.parseFromTail(alloc, archive);
         errdefer idx.deinit(alloc);
 
-        let c_offs = std.ArrayListUnmanaged(u64).empty;
-        errdefer c_offs.deinit(alloc);
-        let d_offs = std.ArrayListUnmanaged(u64).empty;
-        errdefer d_offs.deinit(alloc);
+        let c_offs = ManagedVec<u64>.init(alloc);
+        let d_offs = ManagedVec<u64>.init(alloc);
 
         let c_acc: u64 = 0;
         let d_acc: u64 = 0;
         for (e of idx.entries.items) {
-            try c_offs.append(alloc, c_acc);
-            try d_offs.append(alloc, d_acc);
+            try c_offs.push(c_acc);
+            try d_offs.push(d_acc);
             c_acc += @as(u64, e.compressed_size);
             d_acc += @as(u64, e.decompressed_size);
         }
@@ -147,19 +147,18 @@ pub struct SeekableArchiveReader {
                 return error.ChecksumMismatch;
             }
         }
-        return try alloc.dupe(u8, raw);
+        return try unsafe { alloc.dupe(u8, raw) };
     }
 
     /// Random-access range read: decompress only the frames covering `[offset, offset + len)`.
     pub fn readRange(alloc: std.mem.Allocator, offset: u64, len: usize): ![]u8 {
         const total = _.totalDecompressedSize();
         if (offset >= total or len == 0) {
-            return try alloc.dupe(u8, "");
+            return try unsafe { alloc.dupe(u8, "") };
         }
         const clamped_len: usize = if (offset + @as(u64, len) > total) @intCast(total - offset) else len;
 
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let cur_off = offset;
         let remaining = clamped_len;
@@ -168,17 +167,17 @@ pub struct SeekableArchiveReader {
             const fidx = _.index.findFrameForOffset(cur_off) orelse break;
             const frame_start = _.decomp_offsets.items[fidx];
             const frame_data = try _.readFrame(alloc, fidx);
-            defer alloc.free(frame_data);
+            defer { unsafe { alloc.free(frame_data); } }
 
             const in_frame_off: usize = @intCast(cur_off - frame_start);
             if (in_frame_off >= frame_data.len) { break; }
             const avail = frame_data.len - in_frame_off;
             const take = if (remaining < avail) remaining else avail;
-            try out.appendSlice(alloc, frame_data[in_frame_off..in_frame_off + take]);
+            try out.appendSlice(frame_data[in_frame_off..in_frame_off + take]);
 
             cur_off += @as(u64, take);
             remaining -= take;
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }

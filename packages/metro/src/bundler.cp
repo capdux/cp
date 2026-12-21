@@ -5,6 +5,8 @@
 //   - src/DeltaBundler.js
 //   - src/IncrementalBundler.js
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { MetroConfig } from "../../metro-config/src/index.cp";
 import { JsTransformerConfig } from "../../metro-transform-worker/src/index.cp";
@@ -66,40 +68,39 @@ pub fn generateAssetCodeFileJs(
     asset_registry_path: []const u8,
     asset: MetroAssetData,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const header = try std.fmt.allocPrint(
         allocator,
         "module.exports = require(\"{s}\").registerAsset({{\"__packager_asset\":true,\"httpServerLocation\":\"{s}\",\"name\":\"{s}\",\"type\":\"{s}\",\"hash\":\"{s}\",\"scales\":[",
         .{ asset_registry_path, asset.http_server_location, asset.name, asset.asset_type, asset.hash },
     );
-    defer allocator.free(header);
-    try out.appendSlice(allocator, header);
+    defer { unsafe { allocator.free(header); } }
+    try out.appendSlice(header);
 
     let idx: usize = 0;
     for (sc of asset.scales.items) {
-        if (idx > 0) { try out.append(allocator, ','); }
+        if (idx > 0) { try out.appendByte(','); }
         const s = try std.fmt.allocPrint(allocator, "{d}", .{sc});
-        defer allocator.free(s);
-        try out.appendSlice(allocator, s);
+        defer { unsafe { allocator.free(s); } }
+        try out.appendSlice(s);
         idx += 1;
     }
-    try out.append(allocator, ']');
+    try out.appendByte(']');
 
     if (w := asset.width) {
         const ws = try std.fmt.allocPrint(allocator, ",\"width\":{d}", .{w});
-        defer allocator.free(ws);
-        try out.appendSlice(allocator, ws);
+        defer { unsafe { allocator.free(ws); } }
+        try out.appendSlice(ws);
     }
     if (h := asset.height) {
         const hs = try std.fmt.allocPrint(allocator, ",\"height\":{d}", .{h});
-        defer allocator.free(hs);
-        try out.appendSlice(allocator, hs);
+        defer { unsafe { allocator.free(hs); } }
+        try out.appendSlice(hs);
     }
 
-    try out.appendSlice(allocator, "});");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("});");
+    return try out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +191,7 @@ pub struct DeltaBundler {
         let it = _.calculators.valueIterator();
         while (calc_ptr := it.next()) {
             calc_ptr.*.deinit(allocator);
-            allocator.destroy(calc_ptr.*);
+            unsafe { allocator.destroy(calc_ptr.*); }
         }
         _.calculators.deinit(allocator);
     }
@@ -202,7 +203,7 @@ pub struct DeltaBundler {
         transform_options: MetroTransformOptions,
         traversal_options: GraphTraversalOptions,
     ): !struct { handle: u64, delta: DeltaResult } {
-        let calc = try allocator.create(DeltaCalculator);
+        let calc = try unsafe { allocator.create(DeltaCalculator) };
         calc.* = try DeltaCalculator.init(allocator, entry_points, transform_options, traversal_options);
         const delta = try calc.getDelta(allocator, &_.bundler.dep_graph, &_.bundler.transformer, true);
         const handle = _.next_graph_handle;
@@ -243,7 +244,7 @@ pub struct DeltaBundler {
     pub fn endGraph(*_, allocator: std.mem.Allocator, handle: u64) {
         if (kv := _.calculators.fetchRemove(handle)) {
             kv.value.deinit(allocator);
-            allocator.destroy(kv.value);
+            unsafe { allocator.destroy(kv.value); }
         }
     }
 }
@@ -280,7 +281,7 @@ pub struct IncrementalBundler {
         worker_config: JsTransformerConfig,
         max_workers: usize,
     ): !*IncrementalBundler {
-        let ib = try allocator.create(IncrementalBundler);
+        let ib = try unsafe { allocator.create(IncrementalBundler) };
         ib.* = IncrementalBundler{
             project_root: project_root,
             global_prefix: worker_config.global_prefix,

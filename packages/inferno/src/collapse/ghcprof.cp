@@ -3,6 +3,8 @@
 // mirroring `inferno::collapse::ghcprof`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace } from "cap:ascii";
 import {
     LineReader,
@@ -105,14 +107,14 @@ pub struct GhcprofFolder {
 
     pub fn deinit(*_) {
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.deinit(_.alloc);
     }
 
     fn clearStack(*_) {
         for (s of _.stack.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
         _.stack.clearRetainingCapacity();
     }
@@ -143,7 +145,7 @@ pub struct GhcprofFolder {
         if (depth < prev_len) {
             while (_.stack.items.len > depth) {
                 const popped = _.stack.pop().?;
-                _.alloc.free(popped);
+                unsafe { _.alloc.free(popped); }
             }
         } else if (depth != prev_len) {
             return error.InvalidData;
@@ -164,12 +166,11 @@ pub struct GhcprofFolder {
         try _.stack.append(_.alloc, frame);
 
         // Join stack with ';'
-        let joined: std.ArrayListUnmanaged(u8) = .empty;
-        defer joined.deinit(_.alloc);
+        let joined = OwnedBytes.init(_.alloc);
         let idx: usize = 0;
         while (idx < _.stack.items.len) : (idx += 1) {
-            if (idx > 0) try joined.append(_.alloc, ';');
-            try joined.appendSlice(_.alloc, _.stack.items[idx]);
+            if (idx > 0) try joined.appendByte(';');
+            try joined.appendSlice(_.stack.items[idx]);
         }
         try occurrences.insertOrAdd(joined.items, _.current_cost);
     }

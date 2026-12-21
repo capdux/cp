@@ -1,5 +1,7 @@
 // metro-cache/src/types.cp — Core errors, cache values, and logger types
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 pub err CacheError {
@@ -43,11 +45,11 @@ pub struct CacheValue {
     pub kind: CacheValueKind,
     pub data: []u8,
 
-    pub static fn binary(allocator: std.mem.Allocator, bytes: []const u8): !CacheValue { return CacheValue{ kind: CacheValueKind.Binary, data: try allocator.dupe(u8, bytes) }; }
-    pub static fn json(allocator: std.mem.Allocator, text: []const u8): !CacheValue { return CacheValue{ kind: CacheValueKind.Json, data: try allocator.dupe(u8, text) }; }
-    pub fn clone(allocator: std.mem.Allocator): !CacheValue { return CacheValue{ kind: _.kind, data: try allocator.dupe(u8, _.data) }; }
+    pub static fn binary(allocator: std.mem.Allocator, bytes: []const u8): !CacheValue { return CacheValue{ kind: CacheValueKind.Binary, data: try unsafe { allocator.dupe(u8, bytes) } }; }
+    pub static fn json(allocator: std.mem.Allocator, text: []const u8): !CacheValue { return CacheValue{ kind: CacheValueKind.Json, data: try unsafe { allocator.dupe(u8, text) } }; }
+    pub fn clone(allocator: std.mem.Allocator): !CacheValue { return CacheValue{ kind: _.kind, data: try unsafe { allocator.dupe(u8, _.data) } }; }
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.data.len > 0) { allocator.free(_.data); _.data = &.{}; }
+        if (_.data.len > 0) { unsafe { allocator.free(_.data); } _.data = &.{}; }
     }
     pub fn isBinary(): bool { return _.kind == CacheValueKind.Binary; }
     pub fn asString(): []const u8 { return _.data; }
@@ -65,7 +67,7 @@ pub struct CacheLogger {
     pub enabled: bool = true,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (entry of _.entries.items) allocator.free(entry.log_entry_label);
+        for (entry of _.entries.items) unsafe { allocator.free(entry.log_entry_label); }
         _.entries.deinit(allocator);
     }
 
@@ -73,7 +75,7 @@ pub struct CacheLogger {
         if (!_.enabled) return;
         try _.entries.append(allocator, CacheLogEntry{
             action_name: action_name,
-            log_entry_label: try allocator.dupe(u8, label),
+            log_entry_label: try unsafe { allocator.dupe(u8, label) },
             action_result: result,
             duration_ms: duration_ms,
         });
@@ -82,7 +84,7 @@ pub struct CacheLogger {
     pub fn count(): usize { return _.entries.items.len; }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
-        for (entry of _.entries.items) allocator.free(entry.log_entry_label);
+        for (entry of _.entries.items) unsafe { allocator.free(entry.log_entry_label); }
         _.entries.clearRetainingCapacity();
     }
 }
@@ -107,11 +109,9 @@ pub struct AggregateWriteError {
     }
 
     pub fn formatMessage(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "Cache write failed for store(s): ");
-        let seen: std.ArrayList([]const u8) = .empty;
-        defer seen.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("Cache write failed for store(s): ");
+        let seen = ManagedVec<[]const u8>.init(allocator);
         for (f of _.failures.items) {
             let dup = false;
             for (s of seen.items) {
@@ -121,11 +121,11 @@ pub struct AggregateWriteError {
                 }
             }
             if (!dup) {
-                if (seen.items.len > 0) try out.appendSlice(allocator, ", ");
-                try out.appendSlice(allocator, f.store_name);
-                try seen.append(allocator, f.store_name);
+                if (seen.items.len > 0) try out.appendSlice(", ");
+                try out.appendSlice(f.store_name);
+                try seen.push(f.store_name);
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

@@ -2,6 +2,8 @@
 import { isDigit, strEq, trim } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum ValueKind {
     Undefined,
     Null,
@@ -28,7 +30,7 @@ pub struct DateValue {
     fn getTime(): i64 { return _.timestamp_ms; }
 
     fn toIsoString(allocator: std.mem.Allocator): string! {
-        if (!_.valid) return try allocator.dupe(u8, "Invalid Date");
+        if (!_.valid) return try unsafe { allocator.dupe(u8, "Invalid Date") };
         let total_ms: i64 = _.timestamp_ms;
         let rem_ms: i64 = @mod(total_ms, 1000);
         let total_sec: i64 = @divFloor(total_ms, 1000);
@@ -195,13 +197,13 @@ pub struct Value {
 
     fn toString(allocator: std.mem.Allocator): string! {
         switch (_.kind) {
-            .Undefined => return try allocator.dupe(u8, "undefined"),
-            .Null => return try allocator.dupe(u8, "null"),
-            .Boolean => return try allocator.dupe(u8, if (_.bool_val) "true" else "false"),
+            .Undefined => return try unsafe { allocator.dupe(u8, "undefined") },
+            .Null => return try unsafe { allocator.dupe(u8, "null") },
+            .Boolean => return try unsafe { allocator.dupe(u8, if (_.bool_val) "true" else "false") },
             .Number => {
-                if (std.math.isNan(_.num_val)) return try allocator.dupe(u8, "NaN");
-                if (std.math.isPositiveInf(_.num_val)) return try allocator.dupe(u8, "Infinity");
-                if (std.math.isNegativeInf(_.num_val)) return try allocator.dupe(u8, "-Infinity");
+                if (std.math.isNan(_.num_val)) return try unsafe { allocator.dupe(u8, "NaN") };
+                if (std.math.isPositiveInf(_.num_val)) return try unsafe { allocator.dupe(u8, "Infinity") };
+                if (std.math.isNegativeInf(_.num_val)) return try unsafe { allocator.dupe(u8, "-Infinity") };
                 let floored = @floor(_.num_val);
                 if (floored == _.num_val && _.num_val >= -9007199254740991.0 && _.num_val <= 9007199254740991.0) {
                     let iv: i64 = @intFromFloat(_.num_val);
@@ -209,23 +211,23 @@ pub struct Value {
                 }
                 return try std.fmt.allocPrint(allocator, "{d}", .{_.num_val});
             },
-            .String => return try allocator.dupe(u8, _.str_val),
+            .String => return try unsafe { allocator.dupe(u8, _.str_val) },
             .Date => return try _.date_val.toIsoString(allocator),
             .Array => {
-                let buf = std.ArrayList(u8).empty;
+                let buf = OwnedBytes.init(allocator);
                 let i: usize = 0;
                 while (i < _.arr_val.len) : (i += 1) {
-                    if (i > 0) try buf.appendSlice(allocator, ", ");
+                    if (i > 0) try buf.appendSlice(", ");
                     let s = try _.arr_val[i].toString(allocator);
-                    try buf.appendSlice(allocator, s);
+                    try buf.appendSlice(s);
                 }
-                return try buf.toOwnedSlice(allocator);
+                return try buf.toOwnedSlice();
             },
             .Object => {
                 if (_.type_name.len > 0) {
                     return try std.fmt.allocPrint(allocator, "[object {s}]", .{_.type_name});
                 }
-                return try allocator.dupe(u8, "[object Object]");
+                return try unsafe { allocator.dupe(u8, "[object Object]") };
             },
         }
     }
@@ -236,7 +238,7 @@ pub fn convertToArray(allocator: std.mem.Allocator, val: Value): ([]const Value)
         return val.arr_val;
     }
     if (val.kind == .Object) {
-        let out = try allocator.alloc(Value, val.obj_val.len);
+        let out = try unsafe { allocator.alloc(Value, val.obj_val.len) };
         let i: usize = 0;
         while (i < val.obj_val.len) : (i += 1) {
             out[i] = val.obj_val[i].value;

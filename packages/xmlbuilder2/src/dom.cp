@@ -23,9 +23,9 @@ pub struct DomAttr {
     namespace_uri: []u8 = &.{},
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
-        if (_.namespace_uri.len > 0) alloc.free(_.namespace_uri);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
+        if (_.namespace_uri.len > 0) unsafe { alloc.free(_.namespace_uri); }
     }
 }
 
@@ -43,11 +43,11 @@ pub struct DomNode {
     attrs: std.ArrayList(DomAttr) = std.ArrayList(DomAttr).empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.local_name.len > 0) alloc.free(_.local_name);
-        if (_.prefix.len > 0) alloc.free(_.prefix);
-        if (_.namespace_uri.len > 0) alloc.free(_.namespace_uri);
-        if (_.data.len > 0) alloc.free(_.data);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.local_name.len > 0) unsafe { alloc.free(_.local_name); }
+        if (_.prefix.len > 0) unsafe { alloc.free(_.prefix); }
+        if (_.namespace_uri.len > 0) unsafe { alloc.free(_.namespace_uri); }
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
         _.doctype.deinit(alloc);
         _.children.deinit(alloc);
         let i: usize = 0;
@@ -83,7 +83,7 @@ pub struct DomNode {
 
 fn dupeStr(alloc: std.mem.Allocator, s: []const u8): ([]u8) ! XmlBuilderError {
     if (s.len == 0) return &.{};
-    return alloc.dupe(u8, s) catch return XmlBuilderError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return XmlBuilderError.OutOfMemory;
 }
 
 fn splitQName(qname: []const u8): struct { prefix: []const u8, local: []const u8 } {
@@ -116,7 +116,7 @@ pub struct XmlDom {
             .kind = root_kind,
             .name = root_name,
         }) catch {
-            if (root_name.len > 0) alloc.free(root_name);
+            if (root_name.len > 0) unsafe { alloc.free(root_name); }
             return XmlBuilderError.OutOfMemory;
         };
         dom.root_id = 0;
@@ -190,7 +190,7 @@ pub struct XmlDom {
                 const in_scope = _.lookupNamespaceURI(parent_id, parts.prefix);
                 if (in_scope == null or !std.mem.eql(u8, in_scope.?, eff_ns)) {
                     const attr_name = std.fmt.allocPrint(_.alloc, "xmlns:{s}", .{parts.prefix}) catch return XmlBuilderError.OutOfMemory;
-                    defer _.alloc.free(attr_name);
+                    defer { unsafe { _.alloc.free(attr_name); } }
                     try _.setAttribute(id, attr_name, eff_ns, "");
                 }
             }
@@ -204,7 +204,7 @@ pub struct XmlDom {
         while (i < _.nodes.items[elem_id].attrs.items.len) {
             if (std.mem.eql(u8, _.nodes.items[elem_id].attrs.items[i].name, name)) {
                 if (_.nodes.items[elem_id].attrs.items[i].value.len > 0) {
-                    _.alloc.free(_.nodes.items[elem_id].attrs.items[i].value);
+                    unsafe { _.alloc.free(_.nodes.items[elem_id].attrs.items[i].value); }
                 }
                 _.nodes.items[elem_id].attrs.items[i].value = try dupeStr(_.alloc, value);
                 return;

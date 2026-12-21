@@ -19,6 +19,8 @@ import { UdpSocket } from "./udp.cp";
 import { UnixStream, UnixDatagram } from "./unix.cp";
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const c = std.c;
 
 pub const SO_KEEPALIVE_VAL: u32 = 9;
@@ -112,7 +114,7 @@ pub struct AddrSpec {
     pub fn toSocketAddrs(allocator: std.mem.Allocator): !ResolvedAddrs {
         switch (_.kind) {
             AddrSpecKind.SocketAddr => {
-                let arr = try allocator.alloc(SocketAddr, 1);
+                let arr = try unsafe { allocator.alloc(SocketAddr, 1) };
                 arr[0] = _.addr;
                 return ResolvedAddrs { allocator: allocator, items: arr };
             },
@@ -123,7 +125,7 @@ pub struct AddrSpec {
                 return try resolveHostPort(allocator, _.host_val, _.port_val);
             },
             AddrSpecKind.Slice => {
-                let arr = try allocator.dupe(SocketAddr, _.slice_val);
+                let arr = try unsafe { allocator.dupe(SocketAddr, _.slice_val) };
                 return ResolvedAddrs { allocator: allocator, items: arr };
             },
         }
@@ -191,33 +193,31 @@ pub fn splitTcpStream(stream: *TcpStream): TcpSplitHalves {
 
 /// Read all bytes from a `TcpStream` until EOF, up to `max_bytes`.
 pub fn tcpReadToEnd(allocator: std.mem.Allocator, stream: *TcpStream, max_bytes: usize): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let chunk: [4096]u8 = undefined;
     while (out.items.len < max_bytes) {
         const avail = @min(chunk.len, max_bytes - out.items.len);
         const n = try stream.read(chunk[0..avail]);
         if (n == 0) break;
-        try out.appendSlice(allocator, chunk[0..n]);
+        try out.appendSlice(chunk[0..n]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Read a single `\n`-delimited line from a `TcpStream` (strips optional trailing `\r\n`).
 pub fn tcpReadLine(allocator: std.mem.Allocator, stream: *TcpStream, max_len: usize): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let b: [1]u8 = [0];
     while (out.items.len < max_len) {
         const n = try stream.read(b[0..]);
         if (n == 0) break;
         if (b[0] == '\n') break;
-        try out.append(allocator, b[0]);
+        try out.appendByte(b[0]);
     }
     if (out.items.len > 0 and out.items[out.items.len - 1] == '\r') {
         * = out.pop();
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Read half of a split `UnixStream`.
@@ -313,8 +313,8 @@ pub fn leaveMulticastV6(sock: *const UdpSocket, multiaddr: [16]u8, iface_index: 
 
 /// Remove a Unix domain socket path from the filesystem if it exists (cleanup helper).
 pub fn unlinkUnixPath(allocator: std.mem.Allocator, path: []const u8) {
-    let z = allocator.allocSentinel(u8, path.len, 0) catch return;
-    defer allocator.free(z);
+    let z = unsafe { allocator.allocSentinel(u8, path.len, 0) } catch return;
+    defer { unsafe { allocator.free(z); } }
     std.mem.copyForwards(u8, z[0..path.len], path);
     * = unsafe { c.unlink(z.ptr) };
 }

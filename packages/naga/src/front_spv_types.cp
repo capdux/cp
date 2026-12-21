@@ -3,6 +3,8 @@
 // Ported from `naga-31.0.1/src/front/spv/{error,convert,null,mod}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -962,8 +964,8 @@ pub struct BlockContext {
         arguments: []const FunctionArgument,
         parameter_sampling: []SamplingFlags,
     ): SpvParseError!BlockContext {
-        let bodies = std.ArrayListUnmanaged(Body).empty;
-        try bodies.append(allocator, Body.withParent(0));
+        let bodies = ManagedVec<Body>.init(allocator);
+        try bodies.push(Body.withParent(0));
         return BlockContext{
             phis: std.ArrayListUnmanaged(PhiExpression).empty,
             blocks: .{},
@@ -1259,7 +1261,7 @@ pub struct SpvFrontendState {
                 break;
             }
         }
-        const owned = try _.allocator.dupe(u8, _.temp_bytes.items);
+        const owned = try unsafe { _.allocator.dupe(u8, _.temp_bytes.items) };
         return .{ text: owned, remaining: rem };
     }
 
@@ -1936,7 +1938,7 @@ pub fn generateDefaultBuiltIn(
             .Position => {
                 const zero = try global_expressions.append(allocator, .Literal(.F32(0.0)), span);
                 const one = try global_expressions.append(allocator, .Literal(.F32(1.0)), span);
-                let comps = try allocator.alloc(Handle(Expression), 4);
+                let comps = try unsafe { allocator.alloc(Handle(Expression), 4) };
                 comps[0] = zero;
                 comps[1] = zero;
                 comps[2] = zero;

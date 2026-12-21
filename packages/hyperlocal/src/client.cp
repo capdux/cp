@@ -1,5 +1,7 @@
 // hyperlocal/src/client.cp — UnixConnector, UnixStream, and UnixClientExt
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Hex } from "cap:encoding";
 import { HyperUri, HyperlocalError } from "./uri.cp";
 
@@ -93,7 +95,7 @@ pub struct UnixConnector {
     pub fn pollReady(): bool { return _.ready; }
     pub fn call(alloc: std.mem.Allocator, req: HyperUri): !UnixStream {
         const sock_path = try parseSocketPath(alloc, req);
-        defer alloc.free(sock_path);
+        defer { unsafe { alloc.free(sock_path); } }
         return UnixStream.connect(sock_path);
     }
 }
@@ -103,7 +105,7 @@ pub struct UnixHttpResponse {
     body: []const u8,
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.body.len > 0) {
-            alloc.free(_.body);
+            unsafe { alloc.free(_.body); }
             _.body = "";
         }
     }
@@ -121,16 +123,15 @@ pub struct UnixClient {
             "{s} {s} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: {d}\r\n\r\n{s}",
             .{ method, uri.pathAndQuery(), body.len, body },
         );
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         try stream.writeAll(wire);
 
-        let resp_buf = std.ArrayListUnmanaged(u8).empty;
-        defer resp_buf.deinit(alloc);
+        let resp_buf = OwnedBytes.init(alloc);
         let chunk: [4096]u8 = undefined;
         while (true) {
             const n = try stream.read(&chunk);
             if (n == 0) break;
-            try resp_buf.appendSlice(alloc, chunk[0..n]);
+            try resp_buf.appendSlice(chunk[0..n]);
         }
         const raw = resp_buf.items;
         const hdr_end = std.mem.indexOf(u8, raw, "\r\n\r\n") orelse return HyperlocalError.HttpParseFailed;
@@ -140,7 +141,7 @@ pub struct UnixClient {
         const after_sp1 = status_line[sp1 + 1..];
         const sp2 = std.mem.indexOfScalar(u8, after_sp1, ' ') orelse after_sp1.len;
         const status_code = std.fmt.parseInt(u16, after_sp1[0..sp2], 10) catch return HyperlocalError.HttpParseFailed;
-        return UnixHttpResponse { status: status_code, body: try alloc.dupe(u8, raw[hdr_end + 4..]) };
+        return UnixHttpResponse { status: status_code, body: try unsafe { alloc.dupe(u8, raw[hdr_end + 4..]) } };
     }
 
     pub fn get(alloc: std.mem.Allocator, uri: HyperUri): !UnixHttpResponse {

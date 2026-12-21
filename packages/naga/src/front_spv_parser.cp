@@ -4,6 +4,8 @@
 // Ported from `src/front/spv/{mod,image,null}.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Scalar,
     ScalarKind,
@@ -174,8 +176,7 @@ pub struct SpvWordStream {
 
     /// Decode a NUL-terminated UTF-8 literal string embedded in SPIR-V operand words.
     pub fn decodeString(allocator: std.mem.Allocator, start_word: usize, max_words: usize) -> []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let w_i: usize = 0;
         while (w_i < max_words and start_word + w_i < _.words.len) {
             const w = _.readWord(start_word + w_i);
@@ -184,16 +185,16 @@ pub struct SpvWordStream {
             const b2: u8 = @intCast((w >> 16) & 0xFF);
             const b3: u8 = @intCast((w >> 24) & 0xFF);
             if (b0 == 0) break;
-            try out.append(allocator, b0);
+            try out.appendByte(b0);
             if (b1 == 0) break;
-            try out.append(allocator, b1);
+            try out.appendByte(b1);
             if (b2 == 0) break;
-            try out.append(allocator, b2);
+            try out.appendByte(b2);
             if (b3 == 0) break;
-            try out.append(allocator, b3);
+            try out.appendByte(b3);
             w_i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

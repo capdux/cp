@@ -57,7 +57,7 @@ pub struct LevelConfiguration {
         entries: []ModuleLevelEntry,
     ): !LevelConfiguration {
         if (entries.len == 0) {
-            alloc.free(entries);
+            unsafe { alloc.free(entries); }
             return LevelConfiguration.empty(alloc);
         }
         if (entries.len <= LEVEL_MAP_THRESHOLD) {
@@ -71,18 +71,18 @@ pub struct LevelConfiguration {
         let map = std.StringHashMap(LevelFilter).init(alloc);
         errdefer {
             let kit = map.keyIterator();
-            while (k := kit.next()) alloc.free(k.*);
+            while (k := kit.next()) unsafe { alloc.free(k.*); }
             map.deinit();
         }
         for (entry of entries) {
             if (old := map.fetchPut(entry.module, entry.level) catch |e| {
-                alloc.free(entry.module);
+                unsafe { alloc.free(entry.module); }
                 return e;
             }) {
-                alloc.free(old.key);
+                unsafe { alloc.free(old.key); }
             }
         }
-        alloc.free(entries);
+        unsafe { alloc.free(entries); }
         return LevelConfiguration {
             alloc: alloc,
             mode: .many,
@@ -185,9 +185,9 @@ pub struct LevelConfiguration {
             .just_default => {},
             .minimal => {
                 for (entry of _.minimal_entries) {
-                    _.alloc.free(entry.module);
+                    unsafe { _.alloc.free(entry.module); }
                 }
-                _.alloc.free(_.minimal_entries);
+                unsafe { _.alloc.free(_.minimal_entries); }
                 _.minimal_entries = &empty_module_entries;
             },
             .many => {
@@ -195,7 +195,7 @@ pub struct LevelConfiguration {
                     let mut_map = map;
                     let kit = mut_map.keyIterator();
                     while (k := kit.next()) {
-                        _.alloc.free(k.*);
+                        unsafe { _.alloc.free(k.*); }
                     }
                     mut_map.deinit();
                     _.many_map = null;
@@ -250,7 +250,7 @@ pub struct FormatCallback {
             _.finish(_.record.args());
             return;
         };
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         _.finish(formatted);
     }
 
@@ -432,7 +432,7 @@ pub struct ChannelOutput {
     pub fn log(record: Record) {
         const line = std.fmt.allocPrint(_.alloc, "{s}{s}", .{ record.args(), _.line_sep }) catch return;
         _.queue.append(_.alloc, line) catch {
-            _.alloc.free(line);
+            unsafe { _.alloc.free(line); }
         };
     }
 
@@ -499,7 +499,7 @@ pub struct SharedRuntimeDispatch {
     ref_count: *usize,
 
     pub static fn init(alloc: std.mem.Allocator, inner: *RuntimeDispatch): !SharedRuntimeDispatch {
-        let rc = try alloc.create(usize);
+        let rc = try unsafe { alloc.create(usize) };
         rc.* = 1;
         return SharedRuntimeDispatch {
             alloc: alloc,
@@ -532,8 +532,8 @@ pub struct SharedRuntimeDispatch {
     pub fn deinit(*_) {
         if (_.ref_count.* <= 1) {
             _.ptr.deinit();
-            _.alloc.destroy(_.ptr);
-            _.alloc.destroy(_.ref_count);
+            unsafe { _.alloc.destroy(_.ptr); }
+            unsafe { _.alloc.destroy(_.ref_count); }
         } else {
             _.ref_count.* -= 1;
         }
@@ -619,15 +619,15 @@ pub union(enum) RuntimeOutput {
             .file_out => |*f| f.deinit(),
             .syslog_out => |s| {
                 s.deinit();
-                alloc.destroy(s);
+                unsafe { alloc.destroy(s); }
             },
             .date_based_out => |db| {
                 db.deinit();
-                alloc.destroy(db);
+                unsafe { alloc.destroy(db); }
             },
             .dispatch_out => |d| {
                 d.deinit();
-                alloc.destroy(d);
+                unsafe { alloc.destroy(d); }
             },
             .shared_dispatch_out => |*sd| sd.deinit(),
             else => {},
@@ -716,8 +716,8 @@ pub struct RuntimeDispatch {
         for (i of 0.._.outputs.len) {
             _.outputs[i].deinit(_.alloc);
         }
-        _.alloc.free(_.outputs);
-        _.alloc.free(_.filters);
+        unsafe { _.alloc.free(_.outputs); }
+        unsafe { _.alloc.free(_.filters); }
         _.levels.deinit();
     }
 }

@@ -3,6 +3,8 @@
 // Ported 1:1 from `gix_url::parse` (crates.io/gix-url@0.41.0).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Scheme, SchemeKind, UrlError } from "./scheme.cp";
 import { ParsedUrl } from "./simple_url.cp";
 import { Url, isValidRemoteHelperName } from "./url.cp";
@@ -97,8 +99,8 @@ pub fn findScheme(input: []const u8): InputScheme {
 
 /// Parse remote-helper syntax `<helper>::<address>`.
 pub fn parseRemoteHelper(allocator: std.mem.Allocator, input: []const u8, helperEnd: usize): Url! {
-    const helperName = allocator.dupe(u8, input[0..helperEnd]) catch return UrlError.OutOfMemory;
-    const addr = allocator.dupe(u8, input[helperEnd + 2..]) catch return UrlError.OutOfMemory;
+    const helperName = unsafe { allocator.dupe(u8, input[0..helperEnd]) } catch return UrlError.OutOfMemory;
+    const addr = unsafe { allocator.dupe(u8, input[helperEnd + 2..]) } catch return UrlError.OutOfMemory;
     const scheme = if (std.mem.eql(u8, helperName, "ext"))
         Scheme.ext()
     else
@@ -150,7 +152,7 @@ pub fn parseUrl(allocator: std.mem.Allocator, input: []const u8, protocolEnd: us
 
     const parsed = ParsedUrl.parse(allocator, input)?;
     if (std.mem.eql(u8, parsed.scheme, "ext")) {
-        const fullDup = allocator.dupe(u8, input) catch return UrlError.OutOfMemory;
+        const fullDup = unsafe { allocator.dupe(u8, input) } catch return UrlError.OutOfMemory;
         return Url {
             serializeAlternativeForm: true,
             pathWithPercentEscapes: null,
@@ -170,9 +172,9 @@ pub fn parseUrl(allocator: std.mem.Allocator, input: []const u8, protocolEnd: us
 
     let finalPath: []const u8 = parsed.path;
     if (parsed.path.len == 0 && scheme.isHttp()) {
-        finalPath = allocator.dupe(u8, "/") catch return UrlError.OutOfMemory;
+        finalPath = unsafe { allocator.dupe(u8, "/") } catch return UrlError.OutOfMemory;
     } else if (scheme.isSshOrGit() && std.mem.startsWith(u8, parsed.path, "/~")) {
-        finalPath = allocator.dupe(u8, parsed.path[1..]) catch return UrlError.OutOfMemory;
+        finalPath = unsafe { allocator.dupe(u8, parsed.path[1..]) } catch return UrlError.OutOfMemory;
     }
 
     let user: ([]const u8)? = null;
@@ -230,28 +232,28 @@ pub fn parseScp(allocator: std.mem.Allocator, input: []const u8, colon: usize): 
     let user: ([]const u8)? = null;
     let rawHost: []const u8 = hostPart;
     if (atPos := std.mem.lastIndexOfScalar(u8, hostPart, '@')) {
-        user = allocator.dupe(u8, hostPart[0..atPos]) catch return UrlError.OutOfMemory;
+        user = unsafe { allocator.dupe(u8, hostPart[0..atPos]) } catch return UrlError.OutOfMemory;
         rawHost = hostPart[atPos + 1..];
     }
 
     // Escape literal '%' in SCP host as "%25" before passing to ParsedUrl.
-    let escBuf: std.ArrayListUnmanaged(u8) = .empty;
-    escBuf.appendSlice(allocator, "ssh://") catch return UrlError.OutOfMemory;
+    let escBuf = OwnedBytes.init(allocator);
+    escBuf.appendSlice("ssh://") catch return UrlError.OutOfMemory;
     let hi: usize = 0;
     while (hi < rawHost.len) {
         if (rawHost[hi] == '%') {
-            escBuf.appendSlice(allocator, "%25") catch return UrlError.OutOfMemory;
+            escBuf.appendSlice("%25") catch return UrlError.OutOfMemory;
         } else {
-            escBuf.append(allocator, rawHost[hi]) catch return UrlError.OutOfMemory;
+            escBuf.appendByte(rawHost[hi]) catch return UrlError.OutOfMemory;
         }
         hi += 1;
     }
-    const synthUrl = escBuf.toOwnedSlice(allocator) catch return UrlError.OutOfMemory;
+    const synthUrl = escBuf.toOwnedSlice() catch return UrlError.OutOfMemory;
     const parsed = ParsedUrl.parse(allocator, synthUrl)?;
 
     // Strip leading '/' from paths starting with '/~'
     const cleanPathSlice = if (std.mem.startsWith(u8, pathPart, "/~")) pathPart[1..] else pathPart;
-    const cleanPath = allocator.dupe(u8, cleanPathSlice) catch return UrlError.OutOfMemory;
+    const cleanPath = unsafe { allocator.dupe(u8, cleanPathSlice) } catch return UrlError.OutOfMemory;
 
     return Url {
         serializeAlternativeForm: true,
@@ -289,7 +291,7 @@ pub fn parseFileUrl(allocator: std.mem.Allocator, input: []const u8, protocolCol
 
     let host: ([]const u8)? = null;
     if (winSpecial == null && firstSlash > 0) {
-        host = allocator.dupe(u8, afterProto[0..firstSlash]) catch return UrlError.OutOfMemory;
+        host = unsafe { allocator.dupe(u8, afterProto[0..firstSlash]) } catch return UrlError.OutOfMemory;
     }
 
     const pathSlice = winSpecial ?? afterProto[firstSlash..];
@@ -304,7 +306,7 @@ pub fn parseLocal(allocator: std.mem.Allocator, input: []const u8): Url! {
     if (input.len == 0) {
         return UrlError.EmptyLocalPath;
     }
-    const pathDup = allocator.dupe(u8, input) catch return UrlError.OutOfMemory;
+    const pathDup = unsafe { allocator.dupe(u8, input) } catch return UrlError.OutOfMemory;
     return Url {
         serializeAlternativeForm: true,
         pathWithPercentEscapes: null,
@@ -371,7 +373,7 @@ pub fn fromParts(
     let parsed = parse(allocator, serialized)?;
     if (isHttp) {
         if (path.len > 0) {
-            parsed.path = allocator.dupe(u8, path) catch return UrlError.OutOfMemory;
+            parsed.path = unsafe { allocator.dupe(u8, path) } catch return UrlError.OutOfMemory;
         }
         parsed.pathWithPercentEscapes = null;
     }

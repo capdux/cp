@@ -3,6 +3,8 @@
 // clones, set algebra (`unionSet`, `intersection`, `difference`, `symmetricDifference`), and `diff`.
 // Ported from `im/src/hash/set.rs`.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { SizeHint } from "sized-chunks";
 import { POOL_SIZE, ImError } from "../config.cp";
 import { KeyOps } from "../util.cp";
@@ -299,14 +301,13 @@ pub struct ImHashSet<A> {
 
     /// Compute the differences needed to transform `self` into `other`.
     pub fn diff(other: *const ImHashSet<A>): !HashSetDiffIter<A> {
-        let items: std.ArrayListUnmanaged(HashSetDiffItem<A>) = .empty;
-        errdefer items.deinit(_.map.allocator);
+        let items = ManagedVec<HashSetDiffItem<A>>.init(_.map.allocator);
 
         if (!_.ptrEq(other)) {
             let it1 = _.iter();
             while (ptr := it1.next()) {
                 if (!other.contains(ptr.*)) {
-                    items.append(_.map.allocator, HashSetDiffItem<A> {
+                    items.push(HashSetDiffItem<A> {
                         kind: HashSetDiffKind.Remove,
                         value: ptr.*,
                     }) catch return ImError.OutOfMemory;
@@ -315,7 +316,7 @@ pub struct ImHashSet<A> {
             let it2 = other.iter();
             while (ptr := it2.next()) {
                 if (!_.contains(ptr.*)) {
-                    items.append(_.map.allocator, HashSetDiffItem<A> {
+                    items.push(HashSetDiffItem<A> {
                         kind: HashSetDiffKind.Insert,
                         value: ptr.*,
                     }) catch return ImError.OutOfMemory;

@@ -1,6 +1,8 @@
 // flow-parser/src/types.cp — Core AST, Token, Comment, Location, Error, and ParserOptions types
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub err FlowParserError {
     InvalidFlowOption,
     InvalidSourceType,
@@ -645,13 +647,13 @@ pub struct AstNode {
     pub comments: std.ArrayListUnmanaged(Comment) = std.ArrayListUnmanaged(Comment).empty,
 
     pub static fn create(alloc: std.mem.Allocator, kind: NodeKind): !*AstNode {
-        let node = try alloc.create(AstNode);
+        let node = try unsafe { alloc.create(AstNode) };
         node.* = AstNode{ kind: kind };
         return node;
     }
 
     pub static fn createWithLoc(alloc: std.mem.Allocator, kind: NodeKind, loc: SourceLocation, range: Range): !*AstNode {
-        let node = try alloc.create(AstNode);
+        let node = try unsafe { alloc.create(AstNode) };
         node.* = AstNode{
             kind: kind,
             loc: loc,
@@ -738,10 +740,10 @@ pub struct AstNode {
     }
 
     pub fn setChildList(*_, alloc: std.mem.Allocator, key: []const u8, items: []const *AstNode): !void {
-        let list = std.ArrayListUnmanaged(*AstNode).empty;
+        let list = ManagedVec<*AstNode>.init(alloc);
         for (item of items) {
             item.parent = _;
-            try list.append(alloc, item);
+            try list.push(item);
         }
         let i: usize = 0;
         while (i < _.slots.items.len) {
@@ -766,13 +768,13 @@ pub struct AstNode {
         while (i < _.slots.items.len) {
             if (std.mem.eql(u8, _.slots.items[i].key, key)) {
                 _.slots.items[i].isList = true;
-                try _.slots.items[i].list.append(alloc, child);
+                try _.slots.items[i].list.push(child);
                 return;
             }
             i += 1;
         }
-        let list = std.ArrayListUnmanaged(*AstNode).empty;
-        try list.append(alloc, child);
+        let list = ManagedVec<*AstNode>.init(alloc);
+        try list.push(child);
         try _.slots.append(alloc, ChildSlot{
             key: key,
             isList: true,

@@ -3,6 +3,8 @@ import { isSpace, isDigit, isAlpha, isAlnum, isHexDigit, toLowerByte, toUpperByt
 import { writeStr, writeU64, writeI64, parseU64, parseI64 } from "cap:fmt";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ---------------------------------------------------------------------------
 // Marker constants (mirrors lib/tokenizer/marker.js)
 // ---------------------------------------------------------------------------
@@ -85,20 +87,19 @@ pub struct SourceMeta {
     }
 
     pub fn formatPosition(allocator: std.mem.Allocator): string! {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         if (_.source.len > 0) {
-            out.appendSlice(allocator, _.source)?;
-            out.append(allocator, ':')?;
+            out.appendSlice(_.source)?;
+            out.appendByte(':')?;
         }
         let line_buf: [32]u8 = undefined;
         let line_end = writeU64(_.line as u64, line_buf[0..], 0);
-        out.appendSlice(allocator, line_buf[0..line_end])?;
-        out.append(allocator, ':')?;
+        out.appendSlice(line_buf[0..line_end])?;
+        out.appendByte(':')?;
         let col_buf: [32]u8 = undefined;
         let col_end = writeU64(_.column as u64, col_buf[0..], 0);
-        out.appendSlice(allocator, col_buf[0..col_end])?;
-        return out.toOwnedSlice(allocator);
+        out.appendSlice(col_buf[0..col_end])?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -129,7 +130,7 @@ pub struct CssToken {
     }
 
     pub static fn initOwnedLeaf(allocator: std.mem.Allocator, kind: TokenKind, value: string, meta: SourceMeta): CssToken! {
-        let dup = allocator.dupe(u8, value)?;
+        let dup = unsafe { allocator.dupe(u8, value) }?;
         return CssToken{
             kind: kind,
             value: dup,
@@ -152,9 +153,9 @@ pub struct CssToken {
     }
 
     pub fn setValue(*_, allocator: std.mem.Allocator, new_val: string)! {
-        let dup = allocator.dupe(u8, new_val)?;
+        let dup = unsafe { allocator.dupe(u8, new_val) }?;
         if (_.owns_value && _.value.len > 0) {
-            allocator.free(_.value);
+            unsafe { allocator.free(_.value); }
         }
         _.value = dup;
         _.owns_value = true;
@@ -162,7 +163,7 @@ pub struct CssToken {
 
     pub fn setStaticValue(*_, allocator: std.mem.Allocator, new_val: string) {
         if (_.owns_value && _.value.len > 0) {
-            allocator.free(_.value);
+            unsafe { allocator.free(_.value); }
         }
         _.value = new_val;
         _.owns_value = false;
@@ -184,7 +185,7 @@ pub struct CssToken {
         errdefer copy.deinit(allocator);
 
         if (_.value.len > 0) {
-            copy.value = allocator.dupe(u8, _.value)?;
+            copy.value = unsafe { allocator.dupe(u8, _.value) }?;
             copy.owns_value = true;
         }
         let i: usize = 0;
@@ -204,7 +205,7 @@ pub struct CssToken {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owns_value && _.value.len > 0) {
-            allocator.free(_.value);
+            unsafe { allocator.free(_.value); }
         }
         _.value = "";
         _.owns_value = false;
@@ -321,7 +322,7 @@ pub fn endsWithIgnoreCase(s: string, suffix: string): bool {
 }
 
 pub fn toLowerAlloc(allocator: std.mem.Allocator, s: string): string! {
-    let out = allocator.alloc(u8, s.len)?;
+    let out = unsafe { allocator.alloc(u8, s.len) }?;
     let i: usize = 0;
     while (i < s.len) {
         out[i] = toLowerByte(s[i]);
@@ -572,17 +573,16 @@ pub fn splitWhitespaceTopLevel(allocator: std.mem.Allocator, value: string): std
 
 // Join string slices with a separator
 pub fn joinStrings(allocator: std.mem.Allocator, parts: []const string, sep: string): string! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < parts.len) {
         if (i > 0 && sep.len > 0) {
-            out.appendSlice(allocator, sep)?;
+            out.appendSlice(sep)?;
         }
-        out.appendSlice(allocator, parts[i])?;
+        out.appendSlice(parts[i])?;
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // Parse floating point number strictly from ASCII slice
@@ -597,14 +597,13 @@ pub fn parseFloatStrict(s: string): f64? {
 // Format a float with given decimal precision, trimming trailing zeros
 pub fn formatFloatPrecision(allocator: std.mem.Allocator, val: f64, precision: i32): string! {
     if (val == 0.0) {
-        return allocator.dupe(u8, "0");
+        return unsafe { allocator.dupe(u8, "0") };
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let v = val;
     if (v < 0.0) {
-        out.append(allocator, '-')?;
+        out.appendByte('-')?;
         v = -v;
     }
 
@@ -619,8 +618,8 @@ pub fn formatFloatPrecision(allocator: std.mem.Allocator, val: f64, precision: i
     let scaled = @round(v * scale);
     if (scaled == 0.0) {
         out.clearRetainingCapacity();
-        out.append(allocator, '0')?;
-        return out.toOwnedSlice(allocator);
+        out.appendByte('0')?;
+        return out.toOwnedSlice();
     }
 
     let int_scaled: u64 = @intFromFloat(scaled);
@@ -631,27 +630,27 @@ pub fn formatFloatPrecision(allocator: std.mem.Allocator, val: f64, precision: i
     let buf: [32]u8 = undefined;
     let w_end = writeU64(whole, buf[0..], 0);
     if (whole > 0 || frac == 0) {
-        out.appendSlice(allocator, buf[0..w_end])?;
+        out.appendSlice(buf[0..w_end])?;
     }
 
     if (frac > 0 && p > 0) {
-        out.append(allocator, '.')?;
+        out.appendByte('.')?;
         let f_buf: [32]u8 = undefined;
         let f_len = writeU64(frac, f_buf[0..], 0);
         let pad: usize = (p as usize) - f_len;
         let z: usize = 0;
         while (z < pad) {
-            out.append(allocator, '0')?;
+            out.appendByte('0')?;
             z += 1;
         }
         let trim_len = f_len;
         while (trim_len > 0 && f_buf[trim_len - 1] == '0') {
             trim_len -= 1;
         }
-        out.appendSlice(allocator, f_buf[0..trim_len])?;
+        out.appendSlice(f_buf[0..trim_len])?;
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // Parse hex byte from two ASCII hex chars

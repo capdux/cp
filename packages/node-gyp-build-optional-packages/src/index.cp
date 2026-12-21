@@ -2,13 +2,15 @@
 import { exists } from "cap:fs";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct PlatformTuple {
     pub name: []const u8,
     pub platform: []const u8,
     pub architectures: [][]const u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.architectures);
+        unsafe { allocator.free(_.architectures); }
     }
 }
 
@@ -160,11 +162,11 @@ pub fn optionalPackageName(allocator: std.mem.Allocator, packageName: []const u8
 fn listDirNames(allocator: std.mem.Allocator, dirPath: []const u8): ![][]u8 {
     let out = std.ArrayList([]u8).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
-    let cPath = try allocator.alloc(u8, dirPath.len + 1);
-    defer allocator.free(cPath);
+    let cPath = try unsafe { allocator.alloc(u8, dirPath.len + 1) };
+    defer { unsafe { allocator.free(cPath); } }
     @memcpy(cPath[0..dirPath.len], dirPath);
     cPath[dirPath.len] = 0;
     const dp = std.c.opendir(unsafe { @ptrCast(cPath.ptr) }) orelse return try out.toOwnedSlice(allocator);
@@ -173,14 +175,14 @@ fn listDirNames(allocator: std.mem.Allocator, dirPath: []const u8): ![][]u8 {
         const ptr: [*:0]const u8 = unsafe { @ptrCast(&entry.name) };
         const name = std.mem.span(ptr);
         if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
-        try out.append(allocator, try allocator.dupe(u8, name));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, name) });
     }
     return try out.toOwnedSlice(allocator);
 }
 
 fn freeStringList(allocator: std.mem.Allocator, list: [][]u8) {
-    for (s of list) allocator.free(s);
-    allocator.free(list);
+    for (s of list) unsafe { allocator.free(s); }
+    unsafe { allocator.free(list); }
 }
 
 pub fn resolveFile(allocator: std.mem.Allocator, prebuildsDir: []const u8, env: *const ResolveEnv): !([]u8)? {
@@ -205,7 +207,7 @@ pub fn resolveFile(allocator: std.mem.Allocator, prebuildsDir: []const u8, env: 
 
 pub fn resolvePrebuilds(allocator: std.mem.Allocator, dir: []const u8, env: *const ResolveEnv): !([]u8)? {
     const pbRoot = try std.fmt.allocPrint(allocator, "{s}/prebuilds", .{dir});
-    defer allocator.free(pbRoot);
+    defer { unsafe { allocator.free(pbRoot); } }
     if (!exists(pbRoot)) return null;
 
     const entries = try listDirNames(allocator, pbRoot);
@@ -227,21 +229,21 @@ pub fn resolvePrebuilds(allocator: std.mem.Allocator, dir: []const u8, env: *con
     }
     const idx = bestIdx orelse return null;
     const subDir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ pbRoot, entries[idx] });
-    defer allocator.free(subDir);
+    defer { unsafe { allocator.free(subDir); } }
     return try resolveFile(allocator, subDir, env);
 }
 
 pub fn resolve(allocator: std.mem.Allocator, dir: []const u8, env: *const ResolveEnv): !([]u8)? {
     if (!env.prebuildsOnly) {
         const relDir = try std.fmt.allocPrint(allocator, "{s}/build/Release", .{dir});
-        defer allocator.free(relDir);
+        defer { unsafe { allocator.free(relDir); } }
         const relFiles = try listDirNames(allocator, relDir);
         defer freeStringList(allocator, relFiles);
         for (f of relFiles) {
             if (matchBuild(f)) return try std.fmt.allocPrint(allocator, "{s}/{s}", .{ relDir, f });
         }
         const dbgDir = try std.fmt.allocPrint(allocator, "{s}/build/Debug", .{dir});
-        defer allocator.free(dbgDir);
+        defer { unsafe { allocator.free(dbgDir); } }
         const dbgFiles = try listDirNames(allocator, dbgDir);
         defer freeStringList(allocator, dbgFiles);
         for (f of dbgFiles) {
@@ -260,17 +262,16 @@ pub fn formatTargetInfo(allocator: std.mem.Allocator, env: *const ResolveEnv): !
 }
 
 pub fn envOverrideVarName(allocator: std.mem.Allocator, packageName: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of packageName) {
         if (c == '-') {
-            try out.append(allocator, '_');
+            try out.appendByte('_');
         } else {
-            try out.append(allocator, std.ascii.toUpper(c));
+            try out.appendByte(std.ascii.toUpper(c));
         }
     }
-    try out.appendSlice(allocator, "_PREBUILD");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("_PREBUILD");
+    return try out.toOwnedSlice();
 }
 
 pub fn isElectronEnv(): bool {

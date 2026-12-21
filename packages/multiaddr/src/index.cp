@@ -4,6 +4,8 @@
 // Supports Protocol, Multiaddr, Onion3Addr, PeerId, Ipv4Addr, Ipv6Addr, and URL conversion.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import * as errors_mod from "./errors.cp";
 import * as ip_mod from "./ip.cp";
 import * as onion_mod from "./onion_addr.cp";
@@ -90,8 +92,8 @@ pub struct Multiaddr {
 
     /// Creates a new, empty `Multiaddr` with preallocated byte capacity.
     pub static fn withCapacity(alloc: std.mem.Allocator, cap: usize): MultiaddrError!Multiaddr {
-        let list = std.ArrayList(u8).empty;
-        list.ensureTotalCapacity(alloc, cap) catch return MultiaddrError.OutOfMemory;
+        let list = OwnedBytes.init(alloc);
+        list.reserve(cap) catch return MultiaddrError.OutOfMemory;
         return Multiaddr{ bytes: list };
     }
 
@@ -164,7 +166,7 @@ pub struct Multiaddr {
 
     /// Returns an owned copy of the raw binary bytes.
     pub fn toBytes(alloc: std.mem.Allocator): ![]u8 {
-        return try alloc.dupe(u8, _.bytes.items);
+        return try unsafe { alloc.dupe(u8, _.bytes.items) };
     }
 
     /// Appends a `Protocol` component to the end of this multiaddr.
@@ -256,13 +258,13 @@ pub struct Multiaddr {
 /// Converts a URL string into a `Multiaddr` strictly (fails on information loss).
 pub fn fromUrl(alloc: std.mem.Allocator, url_str: []const u8): FromUrlError!Multiaddr {
     const raw = try url_mod.fromUrlBytes(alloc, url_str, false);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return Multiaddr.fromBytes(alloc, raw) catch return FromUrlError.InvalidMultiaddr;
 }
 
 /// Converts a URL string into a `Multiaddr`, ignoring unsupported URL components.
 pub fn fromUrlLossy(alloc: std.mem.Allocator, url_str: []const u8): FromUrlError!Multiaddr {
     const raw = try url_mod.fromUrlBytes(alloc, url_str, true);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return Multiaddr.fromBytes(alloc, raw) catch return FromUrlError.InvalidMultiaddr;
 }

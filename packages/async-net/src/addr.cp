@@ -325,7 +325,7 @@ pub struct ResolvedAddrs {
     pub items: []SocketAddr,
 
     pub fn deinit(*_) {
-        if (_.items.len > 0) _.allocator.free(_.items);
+        if (_.items.len > 0) unsafe { _.allocator.free(_.items); }
         _.items = &.{};
     }
 
@@ -335,7 +335,7 @@ pub struct ResolvedAddrs {
 /// Resolve a `"host:port"` string or numeric socket address into one or more `SocketAddr`s (`async_net::resolve`).
 pub fn resolve(allocator: std.mem.Allocator, addr_str: []const u8): !ResolvedAddrs {
     if (direct := SocketAddr.parse(addr_str)) {
-        let arr = try allocator.alloc(SocketAddr, 1);
+        let arr = try unsafe { allocator.alloc(SocketAddr, 1) };
         arr[0] = direct;
         return ResolvedAddrs { allocator: allocator, items: arr };
     }
@@ -349,23 +349,23 @@ pub fn resolve(allocator: std.mem.Allocator, addr_str: []const u8): !ResolvedAdd
 /// Resolve `(host, port)` into `ResolvedAddrs` (fast-path for `localhost` and numeric IPs).
 pub fn resolveHostPort(allocator: std.mem.Allocator, host: []const u8, port: u16): !ResolvedAddrs {
     if (v4 := Ipv4Addr.parse(host)) {
-        let arr = try allocator.alloc(SocketAddr, 1);
+        let arr = try unsafe { allocator.alloc(SocketAddr, 1) };
         arr[0] = SocketAddr.fromV4(SocketAddrV4.init(v4, port));
         return ResolvedAddrs { allocator: allocator, items: arr };
     }
     if (oct := parseIpv6Octets(host)) {
-        let arr = try allocator.alloc(SocketAddr, 1);
+        let arr = try unsafe { allocator.alloc(SocketAddr, 1) };
         arr[0] = SocketAddr.fromV6(SocketAddrV6.init(oct, port, 0, 0));
         return ResolvedAddrs { allocator: allocator, items: arr };
     }
     if (bytesEq(host, "localhost")) {
-        let arr = try allocator.alloc(SocketAddr, 1);
+        let arr = try unsafe { allocator.alloc(SocketAddr, 1) };
         arr[0] = SocketAddr.loopbackV4(port);
         return ResolvedAddrs { allocator: allocator, items: arr };
     }
     // Fallback to POSIX getaddrinfo
-    let zhost = try allocator.allocSentinel(u8, host.len, 0);
-    defer allocator.free(zhost);
+    let zhost = try unsafe { allocator.allocSentinel(u8, host.len, 0) };
+    defer { unsafe { allocator.free(zhost); } }
     std.mem.copyForwards(u8, zhost[0..host.len], host);
     let hints: c.addrinfo = unsafe { std.mem.zeroes(c.addrinfo) };
     hints.family = 0;

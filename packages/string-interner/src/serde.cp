@@ -1,5 +1,7 @@
 // JSON array serialization/deserialization for StringInterner (mirrors serde_impl.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { InternerError } from "./symbol";
 
 /// Serialize all interned strings of `interner` as a JSON string array `["a","b",...]`.
@@ -43,8 +45,7 @@ pub fn deserializeJson(
         return interner;
     }
 
-    let tmp = std.ArrayList(u8).empty;
-    defer tmp.deinit(alloc);
+    let tmp = OwnedBytes.init(alloc);
 
     while (true) {
         pos = skipWs(json_bytes, pos);
@@ -72,7 +73,7 @@ pub fn deserializeJson(
                     pos += 4;
                     let utf8_buf: [4]u8 = undefined;
                     const n = std.unicode.utf8Encode(@intCast(cp), &utf8_buf) catch return InternerError.InvalidFormat;
-                    tmp.appendSlice(alloc, utf8_buf[0..n]) catch return InternerError.OutOfMemory;
+                    tmp.appendSlice(utf8_buf[0..n]) catch return InternerError.OutOfMemory;
                 } else {
                     const decoded: u8 = match (esc) {
                         '"' => '"',
@@ -85,10 +86,10 @@ pub fn deserializeJson(
                         't' => '\t',
                         _ => return InternerError.InvalidFormat,
                     };
-                    tmp.append(alloc, decoded) catch return InternerError.OutOfMemory;
+                    tmp.appendByte(decoded) catch return InternerError.OutOfMemory;
                 }
             } else {
-                tmp.append(alloc, c) catch return InternerError.OutOfMemory;
+                tmp.appendByte(c) catch return InternerError.OutOfMemory;
             }
         }
         if (!closed) return InternerError.InvalidFormat;
@@ -200,19 +201,18 @@ pub fn serializeBinary(
     alloc: std.mem.Allocator,
     interner: *const InternerT,
 ) -> InternerError![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let hdr: [4]u8 = undefined;
     std.mem.writeInt(u32, &hdr, @intCast(interner.len()), .little);
-    out.appendSlice(alloc, &hdr) catch return InternerError.OutOfMemory;
+    out.appendSlice(&hdr) catch return InternerError.OutOfMemory;
 
     let it = interner.iter();
     while (entry := it.next()) {
         std.mem.writeInt(u32, &hdr, @intCast(entry.str.len), .little);
-        out.appendSlice(alloc, &hdr) catch return InternerError.OutOfMemory;
-        out.appendSlice(alloc, entry.str) catch return InternerError.OutOfMemory;
+        out.appendSlice(&hdr) catch return InternerError.OutOfMemory;
+        out.appendSlice(entry.str) catch return InternerError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return InternerError.OutOfMemory;
+    return out.toOwnedSlice() catch return InternerError.OutOfMemory;
 }
 
 /// Deserialize a compact length-prefixed binary stream produced by `serializeBinary`.

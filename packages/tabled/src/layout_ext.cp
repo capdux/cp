@@ -2,6 +2,8 @@
 // Ported from `tabled/src/settings/{concat/mod.rs, duplicate/mod.rs, split/mod.rs, highlight/mod.rs, shadow/mod.rs, panel/*}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import {
     ANSIBuf,
@@ -92,13 +94,13 @@ pub struct Dup {
         if (src_pos.items.len == 0 || dst_pos.items.len == 0) return;
 
         // Copy source strings first to avoid aliasing when src and dst overlap
-        let copied: std.ArrayList([]u8) = .empty;
+        let copied = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of copied.items) alloc.free(s);
-            copied.deinit(alloc);
+            for (s of copied.items) unsafe { alloc.free(s); }
+            copied.deinit();
         }
         for (sp of src_pos.items) {
-            try copied.append(alloc, try alloc.dupe(u8, records.getText(sp)));
+            try copied.push(try unsafe { alloc.dupe(u8, records.getText(sp)) });
         }
 
         let i: usize = 0;
@@ -601,13 +603,12 @@ fn insertHorizontalPanel(
         return;
     }
 
-    let row_cells: std.ArrayList([]const u8) = .empty;
-    defer row_cells.deinit(alloc);
-    try row_cells.append(alloc, text);
+    let row_cells = ManagedVec<[]const u8>.init(alloc);
+    try row_cells.push(text);
     let c: usize = 1;
     while (c < n_cols) {
         defer c += 1;
-        try row_cells.append(alloc, "");
+        try row_cells.push("");
     }
 
     // Shift existing row/column spans at or below `row_idx` down by 1
@@ -637,13 +638,12 @@ fn insertVerticalPanel(
         return;
     }
 
-    let col_cells: std.ArrayList([]const u8) = .empty;
-    defer col_cells.deinit(alloc);
-    try col_cells.append(alloc, text);
+    let col_cells = ManagedVec<[]const u8>.init(alloc);
+    try col_cells.push(text);
     let r: usize = 1;
     while (r < n_rows) {
         defer r += 1;
-        try col_cells.append(alloc, "");
+        try col_cells.push("");
     }
 
     try shiftSpansRight(alloc, cfg, col_idx);
@@ -658,26 +658,24 @@ fn insertVerticalPanel(
 }
 
 fn shiftSpansDown(alloc: std.mem.Allocator, cfg: *SpannedConfig, from_row: usize): !void {
-    let col_entries: std.ArrayList(struct { pos: Position, span: usize }) = .empty;
-    defer col_entries.deinit(alloc);
+    let col_entries = ManagedVec<struct { pos: Position, span: usize }>.init(alloc);
     let cit = cfg.span_columns.iterator();
     while (e := cit.next()) {
         let p = e.key_ptr.*;
         if (p.row >= from_row) p.row += 1;
-        try col_entries.append(alloc, .{ .pos = p, .span = e.value_ptr.* });
+        try col_entries.push(.{ .pos = p, .span = e.value_ptr.* });
     }
     cfg.removeColumnSpans();
     for (entry of col_entries.items) {
         try cfg.setColumnSpan(alloc, entry.pos, entry.span);
     }
 
-    let row_entries: std.ArrayList(struct { pos: Position, span: usize }) = .empty;
-    defer row_entries.deinit(alloc);
+    let row_entries = ManagedVec<struct { pos: Position, span: usize }>.init(alloc);
     let rit = cfg.span_rows.iterator();
     while (e := rit.next()) {
         let p = e.key_ptr.*;
         if (p.row >= from_row) p.row += 1;
-        try row_entries.append(alloc, .{ .pos = p, .span = e.value_ptr.* });
+        try row_entries.push(.{ .pos = p, .span = e.value_ptr.* });
     }
     cfg.removeRowSpans();
     for (entry of row_entries.items) {
@@ -686,26 +684,24 @@ fn shiftSpansDown(alloc: std.mem.Allocator, cfg: *SpannedConfig, from_row: usize
 }
 
 fn shiftSpansRight(alloc: std.mem.Allocator, cfg: *SpannedConfig, from_col: usize): !void {
-    let col_entries: std.ArrayList(struct { pos: Position, span: usize }) = .empty;
-    defer col_entries.deinit(alloc);
+    let col_entries = ManagedVec<struct { pos: Position, span: usize }>.init(alloc);
     let cit = cfg.span_columns.iterator();
     while (e := cit.next()) {
         let p = e.key_ptr.*;
         if (p.col >= from_col) p.col += 1;
-        try col_entries.append(alloc, .{ .pos = p, .span = e.value_ptr.* });
+        try col_entries.push(.{ .pos = p, .span = e.value_ptr.* });
     }
     cfg.removeColumnSpans();
     for (entry of col_entries.items) {
         try cfg.setColumnSpan(alloc, entry.pos, entry.span);
     }
 
-    let row_entries: std.ArrayList(struct { pos: Position, span: usize }) = .empty;
-    defer row_entries.deinit(alloc);
+    let row_entries = ManagedVec<struct { pos: Position, span: usize }>.init(alloc);
     let rit = cfg.span_rows.iterator();
     while (e := rit.next()) {
         let p = e.key_ptr.*;
         if (p.col >= from_col) p.col += 1;
-        try row_entries.append(alloc, .{ .pos = p, .span = e.value_ptr.* });
+        try row_entries.push(.{ .pos = p, .span = e.value_ptr.* });
     }
     cfg.removeRowSpans();
     for (entry of row_entries.items) {

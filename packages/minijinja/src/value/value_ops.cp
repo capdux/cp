@@ -2,6 +2,8 @@
 // Ported from `minijinja@3.1.0/src/value/ops.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "../error.cp";
 import { cmpBytes, indexOfSlice, sliceUtf8Chars, UndefinedBehavior } from "../utils.cp";
@@ -163,17 +165,17 @@ pub fn opAdd(alloc: std.mem.Allocator, lhs: Value, rhs: Value): Result(Value) {
         return Result(Value){ .Ok = Value.fromF64(a + b) };
     }
     if (lhs.kind_val == ValueKind.String && rhs.kind_val == ValueKind.String) {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        buf.appendSlice(alloc, lhs.str_val) catch {
-            buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice(lhs.str_val) catch {
+            buf.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
-        buf.appendSlice(alloc, rhs.str_val) catch {
-            buf.deinit(alloc);
+        buf.appendSlice(rhs.str_val) catch {
+            buf.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
-        const owned = buf.toOwnedSlice(alloc) catch {
-            buf.deinit(alloc);
+        const owned = buf.toOwnedSlice() catch {
+            buf.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         if (lhs.isSafe() && rhs.isSafe()) {
@@ -191,14 +193,14 @@ pub fn opAdd(alloc: std.mem.Allocator, lhs: Value, rhs: Value): Result(Value) {
                 const c = sa[i].clone(alloc) catch {
                     unsafe {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     new_seq.push(alloc, c) catch {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -210,14 +212,14 @@ pub fn opAdd(alloc: std.mem.Allocator, lhs: Value, rhs: Value): Result(Value) {
                 const c = sb[i].clone(alloc) catch {
                     unsafe {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     new_seq.push(alloc, c) catch {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -292,22 +294,22 @@ pub fn opMul(alloc: std.mem.Allocator, lhs: Value, rhs: Value): Result(Value) {
 
 fn repeatStringVal(alloc: std.mem.Allocator, sv: Value, count: i64): Result(Value) {
     if (count <= 0 || sv.str_val.len == 0) {
-        const empty = alloc.dupe(u8, "") catch {
+        const empty = unsafe { alloc.dupe(u8, "") } catch {
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         return Result(Value){ .Ok = if (sv.isSafe()) Value.fromSafeStrTake(empty) else Value.fromStrTake(empty) };
     }
     const n = usize(count);
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
+    let buf = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        buf.appendSlice(alloc, sv.str_val) catch {
-            buf.deinit(alloc);
+        buf.appendSlice(sv.str_val) catch {
+            buf.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
     }
-    const owned = buf.toOwnedSlice(alloc) catch {
-        buf.deinit(alloc);
+    const owned = buf.toOwnedSlice() catch {
+        buf.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = if (sv.isSafe()) Value.fromSafeStrTake(owned) else Value.fromStrTake(owned) };
@@ -327,14 +329,14 @@ fn repeatSeqVal(alloc: std.mem.Allocator, seqv: Value, count: i64): Result(Value
             const c = src[i].clone(alloc) catch {
                 unsafe {
                     new_seq.deinit(alloc);
-                    alloc.destroy(new_seq);
+                    unsafe { alloc.destroy(new_seq); }
                 }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             unsafe {
                 new_seq.push(alloc, c) catch {
                     new_seq.deinit(alloc);
-                    alloc.destroy(new_seq);
+                    unsafe { alloc.destroy(new_seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -448,17 +450,17 @@ pub fn opPow(lhs: Value, rhs: Value): Result(Value) {
 
 /// Evaluates `lhs ~ rhs` (Jinja2 string concatenation coercing both sides to string).
 pub fn opStringConcat(alloc: std.mem.Allocator, lhs: Value, rhs: Value): Result(Value) {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
+    let buf = OwnedBytes.init(alloc);
     appendSimpleString(alloc, *buf, lhs) catch {
-        buf.deinit(alloc);
+        buf.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     appendSimpleString(alloc, *buf, rhs) catch {
-        buf.deinit(alloc);
+        buf.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
-    const owned = buf.toOwnedSlice(alloc) catch {
-        buf.deinit(alloc);
+    const owned = buf.toOwnedSlice() catch {
+        buf.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     if (lhs.isSafe() && rhs.isSafe()) {
@@ -477,17 +479,17 @@ pub fn appendSimpleString(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged
             switch (v.num_kind) {
                 .I64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{v.i64_val})?;
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     buf.appendSlice(alloc, s)?;
                 },
                 .U64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{v.u64_val})?;
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     buf.appendSlice(alloc, s)?;
                 },
                 .F64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{v.f64_val})?;
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     buf.appendSlice(alloc, s)?;
                     let has_dot = false;
                     let i: usize = 0;
@@ -637,7 +639,7 @@ pub fn opGetItem(
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             if (sliced.len == 0) {
-                alloc.free(sliced);
+                unsafe { alloc.free(sliced); }
                 return Result(Value){ .Ok = Value.undefinedVal() };
             }
             return Result(Value){ .Ok = Value.fromStrTake(sliced) };
@@ -716,14 +718,14 @@ pub fn opSlice(
                 const c = items[usize(idx)].clone(alloc) catch {
                     unsafe {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     new_seq.push(alloc, c) catch {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -740,14 +742,14 @@ pub fn opSlice(
                 const c = items[usize(idx)].clone(alloc) catch {
                     unsafe {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                     }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 unsafe {
                     new_seq.push(alloc, c) catch {
                         new_seq.deinit(alloc);
-                        alloc.destroy(new_seq);
+                        unsafe { alloc.destroy(new_seq); }
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                 }
@@ -761,8 +763,7 @@ pub fn opSlice(
 
 /// Converts a `Value` to an owned string slice using `appendSimpleString`.
 pub fn coerceToStringAlloc(alloc: std.mem.Allocator, v: Value): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     appendSimpleString(alloc, *buf, v)?;
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }

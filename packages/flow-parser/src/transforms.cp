@@ -1,5 +1,7 @@
 // flow-parser/src/transforms.cp — StripFlowTypes, StripFlowTypesForBabel, TransformEnumSyntax, TransformRecordSyntax, mutateESTreeASTForPrettier
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     AstNode,
     FlowParserError,
@@ -148,12 +150,12 @@ fn stripFlowTypesCallback(alloc: std.mem.Allocator, _: *anyopaque, node: *AstNod
                 return TransformResult.remove();
             }
             const specs = node.getChildList("specifiers");
-            let nonType = std.ArrayListUnmanaged(*AstNode).empty;
+            let nonType = ManagedVec<*AstNode>.init(alloc);
             for (s of specs) {
                 const isTypeSpec = s.kind == .ImportSpecifier &&
                     (std.mem.eql(u8, s.importKind, "type") || std.mem.eql(u8, s.importKind, "typeof"));
                 if (!isTypeSpec) {
-                    try nonType.append(alloc, s);
+                    try nonType.push(s);
                 }
             }
             if (nonType.items.len == specs.len) return TransformResult.keep();
@@ -321,18 +323,18 @@ fn mapEnumDeclaration(alloc: std.mem.Allocator, node: *AstNode, options: *const 
     if (mirrored) {
         const mirroredProp = try ident(alloc, "Mirrored", null);
         const callee = try memberExpression(alloc, enumModule, mirroredProp, false, null);
-        let elems = std.ArrayListUnmanaged(*AstNode).empty;
+        let elems = ManagedVec<*AstNode>.init(alloc);
         for (m of members) {
             const mid = m.getChild("id") orelse continue;
             const label = if (mid.kind == .Identifier) mid.name else mid.strValue;
             const sLit = try stringLiteral(alloc, label, null);
-            try elems.append(alloc, sLit);
+            try elems.push(sLit);
         }
         const arr = try arrayExpression(alloc, elems.items, null);
         const callArgs: [1]*AstNode = .{arr};
         enumExpr = try callExpression(alloc, callee, &callArgs, null);
     } else {
-        let props = std.ArrayListUnmanaged(*AstNode).empty;
+        let props = ManagedVec<*AstNode>.init(alloc);
         for (m of members) {
             const mid = m.getChild("id") orelse continue;
             let valNode: *AstNode = undefined;
@@ -346,7 +348,7 @@ fn mapEnumDeclaration(alloc: std.mem.Allocator, node: *AstNode, options: *const 
                 valNode = m.getChild("init") orelse try stringLiteral(alloc, "", null);
             }
             const prop = try property(alloc, mid, valNode, false, false, null);
-            try props.append(alloc, prop);
+            try props.push(prop);
         }
         const obj = try objectExpression(alloc, props.items, null);
         const callArgs: [1]*AstNode = .{obj};
@@ -375,7 +377,7 @@ fn transformEnumCallback(alloc: std.mem.Allocator, ctxPtr: *anyopaque, node: *As
                     const expClone = try shallowCloneNode(alloc, node, null);
                     const refId = try ident(alloc, enumId.name, null);
                     try expClone.setChild(alloc, "declaration", refId);
-                    let pair = try alloc.alloc(*AstNode, 2);
+                    let pair = try unsafe { alloc.alloc(*AstNode, 2) };
                     pair[0] = enumDecl;
                     pair[1] = expClone;
                     return TransformResult.replaceMany(pair);
@@ -406,8 +408,8 @@ fn mapRecordDeclaration(alloc: std.mem.Allocator, node: *AstNode): !*AstNode {
     const body = node.getChild("body");
     const elements = if (b := body) b.getChildList("elements") else &.{};
 
-    let classMembers = std.ArrayListUnmanaged(*AstNode).empty;
-    let ctorStmts = std.ArrayListUnmanaged(*AstNode).empty;
+    let classMembers = ManagedVec<*AstNode>.init(alloc);
+    let ctorStmts = ManagedVec<*AstNode>.init(alloc);
     const paramName = try ident(alloc, "$$recordProps", null);
 
     for (el of elements) {
@@ -418,7 +420,7 @@ fn mapRecordDeclaration(alloc: std.mem.Allocator, node: *AstNode): !*AstNode {
             try pdef.setChild(alloc, "key", key);
             try pdef.setChild(alloc, "value", null);
             try pdef.setChild(alloc, "typeAnnotation", el.getChild("typeAnnotation"));
-            try classMembers.append(alloc, pdef);
+            try classMembers.push(pdef);
 
             // this.<key> = $$recordProps.<key> ?? <defaultValue>
             const thisNode = try AstNode.create(alloc, .ThisExpression);
@@ -436,7 +438,7 @@ fn mapRecordDeclaration(alloc: std.mem.Allocator, node: *AstNode): !*AstNode {
             }
             const assign = try assignmentExpression(alloc, "=", lhs, rhs, null);
             const stmt = try expressionStatement(alloc, assign, null);
-            try ctorStmts.append(alloc, stmt);
+            try ctorStmts.push(stmt);
         } else if (el.kind == .RecordDeclarationStaticProperty) {
             const key = el.getChild("key") orelse continue;
             const pdef = try AstNode.createWithLoc(alloc, .PropertyDefinition, el.loc, el.range);
@@ -444,7 +446,7 @@ fn mapRecordDeclaration(alloc: std.mem.Allocator, node: *AstNode): !*AstNode {
             try pdef.setChild(alloc, "key", key);
             try pdef.setChild(alloc, "value", el.getChild("value"));
             try pdef.setChild(alloc, "typeAnnotation", el.getChild("typeAnnotation"));
-            try classMembers.append(alloc, pdef);
+            try classMembers.push(pdef);
         }
     }
 
@@ -455,7 +457,7 @@ fn mapRecordDeclaration(alloc: std.mem.Allocator, node: *AstNode): !*AstNode {
     const thisArg = try AstNode.create(alloc, .ThisExpression);
     const freezeArgs: [1]*AstNode = .{thisArg};
     const freezeCall = try callExpression(alloc, freezeMember, &freezeArgs, null);
-    try ctorStmts.append(alloc, try expressionStatement(alloc, freezeCall, null));
+    try ctorStmts.push(try expressionStatement(alloc, freezeCall, null));
 
     const ctorBody = try blockStatement(alloc, ctorStmts.items, null);
     const ctorFn = try AstNode.create(alloc, .FunctionExpression);
@@ -468,7 +470,7 @@ fn mapRecordDeclaration(alloc: std.mem.Allocator, node: *AstNode): !*AstNode {
     ctorMethod.kindStr = "constructor";
     try ctorMethod.setChild(alloc, "key", ctorKey);
     try ctorMethod.setChild(alloc, "value", ctorFn);
-    try classMembers.append(alloc, ctorMethod);
+    try classMembers.push(ctorMethod);
 
     const classBody = try AstNode.create(alloc, .ClassBody);
     try classBody.setChildList(alloc, "body", classMembers.items);

@@ -1,5 +1,7 @@
 // JavaScript Acorn identifier, whitespace, and line-break utilities for js-beautify
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isHexDigit } from "cap:ascii";
 import { decodeCodepoint } from "cap:utf8";
 import { InputScanner } from "../core/input_scanner.cp";
@@ -164,14 +166,13 @@ pub fn detectFirstLineBreak(s: []const u8): []const u8 {
 }
 
 pub fn normalizeAllLineBreaks(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < s.len) {
         const b = s[i];
         if (b == '\r') {
-            try buf.append(allocator, '\n');
+            try buf.appendByte('\n');
             i += 1;
             if (i < s.len and s[i] == '\n') {
                 i += 1;
@@ -179,33 +180,32 @@ pub fn normalizeAllLineBreaks(allocator: std.mem.Allocator, s: []const u8): ([]u
             continue;
         }
         if (b == 0xE2 and i + 2 < s.len and s[i + 1] == 0x80 and (s[i + 2] == 0xA8 or s[i + 2] == 0xA9)) {
-            try buf.append(allocator, '\n');
+            try buf.appendByte('\n');
             i += 3;
             continue;
         }
-        try buf.append(allocator, b);
+        try buf.appendByte(b);
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn normalizeAsciiLineBreaks(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < s.len) {
         const b = s[i];
         if (b == '\r') {
-            try buf.append(allocator, '\n');
+            try buf.appendByte('\n');
             i += 1;
             if (i < s.len and s[i] == '\n') {
                 i += 1;
             }
             continue;
         }
-        try buf.append(allocator, b);
+        try buf.appendByte(b);
         i += 1;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }

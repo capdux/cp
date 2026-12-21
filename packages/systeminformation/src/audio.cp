@@ -108,7 +108,7 @@ pub fn audio(allocator: std.mem.Allocator): ![]AudioData {
             return parseProcAsoundCards(allocator, text);
         }
     }
-    return allocator.alloc(AudioData, 0);
+    return unsafe { allocator.alloc(AudioData, 0) };
 }
 
 /// Parses Windows `Win32_SoundDevice` key-value blocks into `AudioData`.

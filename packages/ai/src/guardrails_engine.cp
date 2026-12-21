@@ -16,6 +16,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Section 1: PII Types, Enums & Configuration
 // ============================================================================
@@ -665,20 +667,19 @@ pub fn detectPii(allocator: std.mem.Allocator, text: string, config: PiiDetectio
     if (config.detect_phone) try scanPhones(allocator, text, &raw);
     if (config.detect_ipv4) try scanIpv4s(allocator, text, config.ignore_private_ipv4, &raw);
 
-    let filtered = std.ArrayListUnmanaged(PiiMatch).empty;
-    defer filtered.deinit(allocator);
+    let filtered = ManagedVec<PiiMatch>.init(allocator);
     for (m of raw.items) {
-        if (m.confidence >= config.min_confidence) try filtered.append(allocator, m);
+        if (m.confidence >= config.min_confidence) try filtered.push(m);
     }
     return try deduplicatePiiMatches(allocator, filtered.items);
 }
 
 fn formatRedactionReplacement(allocator: std.mem.Allocator, m: PiiMatch, config: PiiDetectionConfig): !string {
     switch (config.redaction_strategy) {
-        .Tag => return try allocator.dupe(u8, piiKindRedactionTag(m.kind)),
-        .Remove => return try allocator.dupe(u8, ""),
+        .Tag => return try unsafe { allocator.dupe(u8, piiKindRedactionTag(m.kind)) },
+        .Remove => return try unsafe { allocator.dupe(u8, "") },
         .MaskChars => {
-            let buf = try allocator.alloc(u8, m.raw_text.len);
+            let buf = try unsafe { allocator.alloc(u8, m.raw_text.len) };
             let i: usize = 0;
             while (i < buf.len) {
                 buf[i] = config.mask_char;
@@ -688,9 +689,9 @@ fn formatRedactionReplacement(allocator: std.mem.Allocator, m: PiiMatch, config:
         },
         .PartialMask => {
             if (m.raw_text.len <= config.preserve_last_n) {
-                return try allocator.dupe(u8, piiKindRedactionTag(m.kind));
+                return try unsafe { allocator.dupe(u8, piiKindRedactionTag(m.kind)) };
             }
-            let buf = try allocator.alloc(u8, m.raw_text.len);
+            let buf = try unsafe { allocator.alloc(u8, m.raw_text.len) };
             let mask_len = m.raw_text.len - config.preserve_last_n;
             let i: usize = 0;
             while (i < mask_len) {
@@ -717,29 +718,28 @@ pub fn redactPii(allocator: std.mem.Allocator, text: string, config: PiiDetectio
     let matches = try detectPii(allocator, text, config);
     if (matches.len == 0) {
         return PiiRedactionResult{
-            redacted_text: try allocator.dupe(u8, text),
+            redacted_text: try unsafe { allocator.dupe(u8, text) },
             matches: matches,
             had_pii: false,
         };
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let counts = PiiCountBreakdown{};
     let cursor: usize = 0;
 
     for (m of matches) {
-        if (m.start > cursor) try out.appendSlice(allocator, text[cursor..m.start]);
+        if (m.start > cursor) try out.appendSlice(text[cursor..m.start]);
         let repl = try formatRedactionReplacement(allocator, m, config);
-        defer allocator.free(repl);
-        try out.appendSlice(allocator, repl);
+        defer { unsafe { allocator.free(repl); } }
+        try out.appendSlice(repl);
         counts.increment(m.kind);
         cursor = m.end;
     }
-    if (cursor < text.len) try out.appendSlice(allocator, text[cursor..]);
+    if (cursor < text.len) try out.appendSlice(text[cursor..]);
 
     return PiiRedactionResult{
-        redacted_text: try out.toOwnedSlice(allocator),
+        redacted_text: try out.toOwnedSlice(),
         matches: matches,
         counts: counts,
         had_pii: true,
@@ -861,21 +861,20 @@ const DELIMITER_ESCAPE_MARKERS: []const string = [
 ];
 
 fn normalizeForHeuristicScan(allocator: std.mem.Allocator, input: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let prev_space: bool = true;
     for (c of input) {
         if (isAsciiSpace(c)) {
             if (!prev_space) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 prev_space = true;
             }
         } else {
-            try out.append(allocator, toAsciiLower(c));
+            try out.appendByte(toAsciiLower(c));
             prev_space = false;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn findSubstringOffset(haystack: string, needle: string): usize? {
@@ -929,7 +928,7 @@ pub fn scanPromptInjection(
     errdefer findings.deinit(allocator);
 
     let normalized = try normalizeForHeuristicScan(allocator, input);
-    defer allocator.free(normalized);
+    defer { unsafe { allocator.free(normalized); } }
 
     let score: f64 = 0.0;
     let delimiter_hits: usize = 0;
@@ -1133,7 +1132,7 @@ pub fn classifyTopics(
     mode: TopicPolicyMode
 ): !TopicClassificationResult {
     let lower_text = try toLowerAlloc(allocator, text);
-    defer allocator.free(lower_text);
+    defer { unsafe { allocator.free(lower_text); } }
 
     let matches = std.ArrayListUnmanaged(TopicMatch).empty;
     errdefer matches.deinit(allocator);
@@ -1149,12 +1148,12 @@ pub fn classifyTopics(
         let ph_hits: usize = 0;
         for (kw of rule.keywords) {
             let kw_l = try toLowerAlloc(allocator, kw);
-            defer allocator.free(kw_l);
+            defer { unsafe { allocator.free(kw_l); } }
             kw_hits += countWholeWordOccurrences(lower_text, kw_l);
         }
         for (ph of rule.phrases) {
             let ph_l = try toLowerAlloc(allocator, ph);
-            defer allocator.free(ph_l);
+            defer { unsafe { allocator.free(ph_l); } }
             if (containsStr(lower_text, ph_l)) ph_hits += 1;
         }
         let score: f64 = @as(f64, @floatFromInt(kw_hits)) * rule.keyword_weight +
@@ -1241,7 +1240,7 @@ pub fn filterBlockedTerms(
 ): !LexiconFilterResult {
     if (blocked_terms.len == 0 || text.len == 0) {
         return LexiconFilterResult{
-            filtered_text: try allocator.dupe(u8, text),
+            filtered_text: try unsafe { allocator.dupe(u8, text) },
             matches: [],
             replacement_count: 0,
             was_modified: false,
@@ -1249,11 +1248,11 @@ pub fn filterBlockedTerms(
     }
 
     let lower_text = try toLowerAlloc(allocator, text);
-    defer allocator.free(lower_text);
-    let lower_terms = try allocator.alloc(string, blocked_terms.len);
+    defer { unsafe { allocator.free(lower_text); } }
+    let lower_terms = try unsafe { allocator.alloc(string, blocked_terms.len) };
     defer {
-        for (lt of lower_terms) { allocator.free(lt); }
-        allocator.free(lower_terms);
+        for (lt of lower_terms) { unsafe { allocator.free(lt); } }
+        unsafe { allocator.free(lower_terms); }
     }
     let ti: usize = 0;
     while (ti < blocked_terms.len) {
@@ -1261,8 +1260,7 @@ pub fn filterBlockedTerms(
         ti += 1;
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let hits = std.ArrayListUnmanaged(LexiconMatch).empty;
     errdefer hits.deinit(allocator);
 
@@ -1287,17 +1285,17 @@ pub fn filterBlockedTerms(
         }
         if (best_len > 0) {
             try hits.append(allocator, LexiconMatch{ term: best_term, start: i, end: i + best_len });
-            try out.appendSlice(allocator, replacement);
+            try out.appendSlice(replacement);
             i += best_len;
         } else {
-            try out.append(allocator, text[i]);
+            try out.appendByte(text[i]);
             i += 1;
         }
     }
 
     let count = hits.items.len;
     return LexiconFilterResult{
-        filtered_text: try out.toOwnedSlice(allocator),
+        filtered_text: try out.toOwnedSlice(),
         matches: try hits.toOwnedSlice(allocator),
         replacement_count: count,
         was_modified: count > 0,
@@ -1396,7 +1394,7 @@ fn splitSentences(allocator: std.mem.Allocator, text: string): ![]string {
 
 fn extractTokenHashes(allocator: std.mem.Allocator, text: string, min_len: usize, ignore_stops: bool): ![]u64 {
     let lower = try toLowerAlloc(allocator, text);
-    defer allocator.free(lower);
+    defer { unsafe { allocator.free(lower); } }
     let hashes = std.ArrayListUnmanaged(u64).empty;
     errdefer hashes.deinit(allocator);
 
@@ -1455,17 +1453,16 @@ pub fn checkResponseGrounding(
     config: GroundingConfig
 ): !GroundingReport {
     let sentences = try splitSentences(allocator, response);
-    defer allocator.free(sentences);
+    defer { unsafe { allocator.free(sentences); } }
     if (sentences.len == 0) {
         return GroundingReport{ overall_score: 1.0, is_grounded: true, sentences: [] };
     }
 
-    let all_src = std.ArrayListUnmanaged(u64).empty;
-    defer all_src.deinit(allocator);
-    let per_src = try allocator.alloc([]u64, sources.len);
+    let all_src = ManagedVec<u64>.init(allocator);
+    let per_src = try unsafe { allocator.alloc([]u64, sources.len) };
     defer {
-        for (sh of per_src) { allocator.free(sh); }
-        allocator.free(per_src);
+        for (sh of per_src) { unsafe { allocator.free(sh); } }
+        unsafe { allocator.free(per_src); }
     }
 
     let si: usize = 0;
@@ -1473,7 +1470,7 @@ pub fn checkResponseGrounding(
         let sh = try extractTokenHashes(allocator, sources[si], config.min_token_len, config.ignore_stopwords);
         per_src[si] = sh;
         for (h of sh) {
-            if (!hashSliceContains(all_src.items, h)) try all_src.append(allocator, h);
+            if (!hashSliceContains(all_src.items, h)) try all_src.push(h);
         }
         si += 1;
     }
@@ -1490,7 +1487,7 @@ pub fn checkResponseGrounding(
 
     for (sent of sentences) {
         let sent_h = try extractTokenHashes(allocator, sent, config.min_token_len, config.ignore_stopwords);
-        defer allocator.free(sent_h);
+        defer { unsafe { allocator.free(sent_h); } }
 
         let matched: usize = 0;
         for (h of sent_h) {
@@ -1516,7 +1513,7 @@ pub fn checkResponseGrounding(
         let n_total: usize = 0;
         if (config.verify_numeric_claims) {
             let nums = try extractNumericTokens(allocator, sent);
-            defer allocator.free(nums);
+            defer { unsafe { allocator.free(nums); } }
             n_total = nums.len;
             for (nt of nums) {
                 for (src of sources) {
@@ -1721,7 +1718,7 @@ pub struct GuardrailAuditLog {
         try buf.appendSlice(allocator, "{\"entry_id\":");
         try appendEscapedJsonString(allocator, buf, e.entry_id);
         let ts = try std.fmt.allocPrint(allocator, ",\"timestamp_ms\":{d},\"trace_id\":", .{e.timestamp_ms});
-        defer allocator.free(ts);
+        defer { unsafe { allocator.free(ts); } }
         try buf.appendSlice(allocator, ts);
         try appendEscapedJsonString(allocator, buf, e.trace_id);
         try buf.appendSlice(allocator, ",\"stage\":");
@@ -1733,7 +1730,7 @@ pub struct GuardrailAuditLog {
             ",\"risk_score\":{d:.4},\"hit_count\":{d},\"duration_us\":{d},\"summary\":",
             .{ e.risk_score, e.hit_count, e.duration_us }
         );
-        defer allocator.free(m);
+        defer { unsafe { allocator.free(m); } }
         try buf.appendSlice(allocator, m);
         try appendEscapedJsonString(allocator, buf, e.summary);
         try buf.appendSlice(allocator, ",\"detail\":");
@@ -1750,7 +1747,7 @@ pub struct GuardrailAuditLog {
             "{{\"total\":{d},\"pass\":{d},\"warn\":{d},\"redact\":{d},\"block\":{d},\"avg_risk_score\":{d:.4},\"entries\":[",
             .{ st.total_entries, st.pass_count, st.warn_count, st.redact_count, st.block_count, st.avg_risk_score }
         );
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try buf.appendSlice(allocator, head);
         let i: usize = 0;
         while (i < _.entries.items.len) {

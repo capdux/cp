@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SrvxError } from "./types.cp";
 
 pub struct QueryParam {
@@ -21,13 +23,13 @@ pub struct FastSearchParams {
             if (part.len == 0) continue;
             if (eq := std.mem.indexOfScalar(u8, part, '=')) {
                 const k = try percentDecode(allocator, part[0..eq]);
-                errdefer allocator.free(k);
+                errdefer { unsafe { allocator.free(k); } }
                 const v = try percentDecode(allocator, part[eq + 1 ..]);
-                errdefer allocator.free(v);
+                errdefer { unsafe { allocator.free(v); } }
                 try out.params.append(allocator, QueryParam{ key: k, value: v });
             } else {
                 const k = try percentDecode(allocator, part);
-                errdefer allocator.free(k);
+                errdefer { unsafe { allocator.free(k); } }
                 try out.params.append(allocator, QueryParam{ key: k, value: "" });
             }
         }
@@ -36,8 +38,8 @@ pub struct FastSearchParams {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (p of _.params.items) {
-            if (p.key.len > 0) allocator.free(p.key);
-            if (p.value.len > 0) allocator.free(p.value);
+            if (p.key.len > 0) unsafe { allocator.free(p.key); }
+            if (p.value.len > 0) unsafe { allocator.free(p.value); }
         }
         _.params.deinit(allocator);
     }
@@ -55,8 +57,8 @@ pub struct FastSearchParams {
 
     pub fn append(*_, allocator: std.mem.Allocator, key: []const u8, value: []const u8): !void {
         try _.params.append(allocator, QueryParam{
-            key: try allocator.dupe(u8, key),
-            value: try allocator.dupe(u8, value),
+            key: try unsafe { allocator.dupe(u8, key) },
+            value: try unsafe { allocator.dupe(u8, value) },
         });
     }
 
@@ -70,8 +72,8 @@ pub struct FastSearchParams {
         let i: usize = 0;
         while (i < _.params.items.len) {
             if (std.mem.eql(u8, _.params.items[i].key, key)) {
-                if (_.params.items[i].key.len > 0) allocator.free(_.params.items[i].key);
-                if (_.params.items[i].value.len > 0) allocator.free(_.params.items[i].value);
+                if (_.params.items[i].key.len > 0) unsafe { allocator.free(_.params.items[i].key); }
+                if (_.params.items[i].value.len > 0) unsafe { allocator.free(_.params.items[i].value); }
                 * = _.params.orderedRemove(i);
                 removed = true;
             } else {
@@ -82,16 +84,15 @@ pub struct FastSearchParams {
     }
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.params.items.len) : (i += 1) {
-            if (i > 0) try out.append(allocator, '&');
-            try out.appendSlice(allocator, _.params.items[i].key);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, _.params.items[i].value);
+            if (i > 0) try out.appendByte('&');
+            try out.appendSlice(_.params.items[i].key);
+            try out.appendByte('=');
+            try out.appendSlice(_.params.items[i].value);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -103,29 +104,28 @@ fn hexVal(c: u8): u8? {
 }
 
 pub fn percentDecode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '+') {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             i += 1;
         } else if (input[i] == '%' && i + 2 < input.len) {
             const hi = hexVal(input[i + 1]);
             const lo = hexVal(input[i + 2]);
             if (hi != null && lo != null) {
-                try out.append(allocator, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
-            try out.append(allocator, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         } else {
-            try out.append(allocator, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub struct FastURL {
@@ -142,8 +142,8 @@ pub struct FastURL {
     pub owned_buf: []const u8 = "",
 
     pub static fn parse(allocator: std.mem.Allocator, raw: []const u8): !FastURL {
-        const buf = try allocator.dupe(u8, raw);
-        errdefer allocator.free(buf);
+        const buf = try unsafe { allocator.dupe(u8, raw) };
+        errdefer { unsafe { allocator.free(buf); } }
 
         const scheme_end = std.mem.indexOf(u8, buf, "://") ?? return SrvxError.InvalidUrl;
         if (scheme_end == 0) return SrvxError.InvalidUrl;
@@ -202,7 +202,7 @@ pub struct FastURL {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owned_buf.len > 0) allocator.free(_.owned_buf);
+        if (_.owned_buf.len > 0) unsafe { allocator.free(_.owned_buf); }
         _.owned_buf = "";
     }
 

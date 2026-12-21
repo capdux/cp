@@ -2,6 +2,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/moves.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { u64Key } from "./entity_index.cp";
 import { Allocation, PReg, VOID_UNIT } from "./types.cp";
 
@@ -172,9 +174,8 @@ pub struct ParallelMoves {
         const n = _.parallel_moves.items.len;
         const NONE_IDX: usize = std.math.maxInt(usize);
 
-        let must_come_before = std.ArrayListUnmanaged(usize).empty;
-        defer must_come_before.deinit(alloc);
-        try must_come_before.ensureTotalCapacity(alloc, n);
+        let must_come_before = ManagedVec<usize>.init(alloc);
+        try must_come_before.reserve(n);
         for (m of _.parallel_moves.items) {
             const found = binarySearchByDst(_.parallel_moves.items, m.src);
             must_come_before.appendAssumeCapacity(found orelse NONE_IDX);
@@ -184,12 +185,10 @@ pub struct ParallelMoves {
         errdefer ret.deinit(alloc);
         try ret.moves.ensureTotalCapacity(alloc, n + 4);
 
-        let stack = std.ArrayListUnmanaged(usize).empty;
-        defer stack.deinit(alloc);
+        let stack = ManagedVec<usize>.init(alloc);
 
-        let state = std.ArrayListUnmanaged(DfsState).empty;
-        defer state.deinit(alloc);
-        try state.ensureTotalCapacity(alloc, n);
+        let state = ManagedVec<DfsState>.init(alloc);
+        try state.reserve(n);
         state.items.len = n;
         @memset(state.items, DfsState.ToDo);
 
@@ -206,7 +205,7 @@ pub struct ParallelMoves {
             }
             const start_node = next_todo orelse break;
 
-            try stack.append(alloc, start_node);
+            try stack.push(start_node);
             state.items[start_node] = DfsState.Pending;
 
             while (stack.items.len > 0) {
@@ -223,7 +222,7 @@ pub struct ParallelMoves {
                         state.items[popped] = DfsState.Done;
                     }
                 } else if (state.items[next] == DfsState.ToDo) {
-                    try stack.append(alloc, next);
+                    try stack.push(next);
                     state.items[next] = DfsState.Pending;
                 } else {
                     // Found a cycle: break it using `Allocation.none()` as scratch placeholder.

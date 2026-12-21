@@ -335,11 +335,11 @@ export fn Deserializer(comptime R: type) -> type {
                         if (count_u64 > std.math.maxInt(usize)) return CborError.LengthOutOfRange;
                         const count: usize = @intCast(count_u64);
                         if (count > _.read.remaining()) return CborError.EofWhileParsingArray;
-                        let arr = alloc.alloc(Value, count) catch return CborError.OutOfMemory;
+                        let arr = unsafe { alloc.alloc(Value, count) } catch return CborError.OutOfMemory;
                         let done: usize = 0;
                         errdefer {
                             for (i of 0..done) arr[i].deinit(alloc);
-                            alloc.free(arr);
+                            unsafe { alloc.free(arr); }
                         }
                         for (i of 0..count) {
                             arr[i] = try _.deserializeValue(alloc);
@@ -374,11 +374,11 @@ export fn Deserializer(comptime R: type) -> type {
                         if (count_u64 > std.math.maxInt(usize)) return CborError.LengthOutOfRange;
                         const count: usize = @intCast(count_u64);
                         if (count * 2 > _.read.remaining()) return CborError.EofWhileParsingMap;
-                        let entries = alloc.alloc(MapEntry, count) catch return CborError.OutOfMemory;
+                        let entries = unsafe { alloc.alloc(MapEntry, count) } catch return CborError.OutOfMemory;
                         let done: usize = 0;
                         errdefer {
                             for (i of 0..done) entries[i].deinit(alloc);
-                            alloc.free(entries);
+                            unsafe { alloc.free(entries); }
                         }
                         for (i of 0..count) {
                             let k = try _.deserializeValue(alloc);
@@ -548,11 +548,11 @@ export fn Deserializer(comptime R: type) -> type {
                         const ai = ib & 0x1f;
                         if (major == 3) {
                             const el = try _.readTextBody(ai);
-                            return alloc.dupe(u8, el.asSlice()) catch return CborError.OutOfMemory;
+                            return unsafe { alloc.dupe(u8, el.asSlice()) } catch return CborError.OutOfMemory;
                         }
                         if (major == 2) {
                             const el = try _.readBytesBody(ai);
-                            return alloc.dupe(u8, el.asSlice()) catch return CborError.OutOfMemory;
+                            return unsafe { alloc.dupe(u8, el.asSlice()) } catch return CborError.OutOfMemory;
                         }
                         return CborError.TypeMismatch;
                     }
@@ -634,8 +634,8 @@ export fn Deserializer(comptime R: type) -> type {
                 if (count_u64 > std.math.maxInt(usize)) return CborError.LengthOutOfRange;
                 const count: usize = @intCast(count_u64);
                 if (count > _.read.remaining()) return CborError.EofWhileParsingArray;
-                let out = alloc.alloc(Elem, count) catch return CborError.OutOfMemory;
-                errdefer alloc.free(out);
+                let out = unsafe { alloc.alloc(Elem, count) } catch return CborError.OutOfMemory;
+                errdefer { unsafe { alloc.free(out); } }
                 for (i of 0..count) {
                     out[i] = try _.deserialize(Elem, alloc);
                 }

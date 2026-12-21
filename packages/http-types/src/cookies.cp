@@ -8,6 +8,8 @@ import { HttpDateTime, trimOws, parseU64, appendU64 } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // SameSite Attribute
 // ============================================================================
@@ -58,9 +60,9 @@ pub struct Cookie {
 
     /// Create a new `Cookie` with the given `name` and `value`.
     pub static fn init(allocator: std.mem.Allocator, c_name: []const u8, c_val: []const u8): !Cookie {
-        const n = try allocator.dupe(u8, c_name);
-        errdefer allocator.free(n);
-        const v = try allocator.dupe(u8, c_val);
+        const n = try unsafe { allocator.dupe(u8, c_name) };
+        errdefer { unsafe { allocator.free(n); } }
+        const v = try unsafe { allocator.dupe(u8, c_val) };
         return Cookie {
             name_str: n,
             value_str: v,
@@ -78,10 +80,10 @@ pub struct Cookie {
 
     /// Release all memory owned by this `Cookie`.
     pub fn deinit(*_) {
-        _.allocator.free(_.name_str);
-        _.allocator.free(_.value_str);
-        if (_.path_str != null) _.allocator.free(_.path_str.?);
-        if (_.domain_str != null) _.allocator.free(_.domain_str.?);
+        unsafe { _.allocator.free(_.name_str); }
+        unsafe { _.allocator.free(_.value_str); }
+        if (_.path_str != null) unsafe { _.allocator.free(_.path_str.?); }
+        if (_.domain_str != null) unsafe { _.allocator.free(_.domain_str.?); }
     }
 
     /// Deep-clone this `Cookie`.
@@ -111,8 +113,8 @@ pub struct Cookie {
 
     /// Update the cookie value.
     pub fn setValue(*_, new_val: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, new_val);
-        _.allocator.free(_.value_str);
+        const dup = try unsafe { _.allocator.dupe(u8, new_val) };
+        unsafe { _.allocator.free(_.value_str); }
         _.value_str = dup;
     }
 
@@ -124,8 +126,8 @@ pub struct Cookie {
 
     /// Set the `Path` attribute.
     pub fn setPath(*_, p: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, p);
-        if (_.path_str != null) _.allocator.free(_.path_str.?);
+        const dup = try unsafe { _.allocator.dupe(u8, p) };
+        if (_.path_str != null) unsafe { _.allocator.free(_.path_str.?); }
         _.path_str = dup;
     }
 
@@ -137,8 +139,8 @@ pub struct Cookie {
 
     /// Set the `Domain` attribute.
     pub fn setDomain(*_, d: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, d);
-        if (_.domain_str != null) _.allocator.free(_.domain_str.?);
+        const dup = try unsafe { _.allocator.dupe(u8, d) };
+        if (_.domain_str != null) unsafe { _.allocator.free(_.domain_str.?); }
         _.domain_str = dup;
     }
 
@@ -211,12 +213,11 @@ pub struct Cookie {
 
     /// Format as a `Cookie` request pair (`"name=value"`).
     pub fn toPairString(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.name_str);
-        try out.append(allocator, '=');
-        try out.appendSlice(allocator, _.value_str);
-        return out.toOwnedSlice(allocator);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.name_str);
+        try out.appendByte('=');
+        try out.appendSlice(_.value_str);
+        return out.toOwnedSlice();
     }
 
     /// Format as a full RFC 6265 `Set-Cookie` header value with all configured attributes.
@@ -270,7 +271,7 @@ pub struct Cookie {
     /// Append this cookie as a `Set-Cookie` header on `Headers`.
     pub fn applySetCookie(headers: *Headers): !void {
         const val = try _.toSetCookieHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.append(SET_COOKIE, val);
     }
 
@@ -531,24 +532,23 @@ pub struct CookieJar {
 
     /// Format all cookies in this jar as a single `Cookie` request header value (`"a=1; b=2"`).
     pub fn toCookieHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.cookies.items.len) {
-            if (i > 0) try out.appendSlice(allocator, "; ");
-            try out.appendSlice(allocator, _.cookies.items[i].name());
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, _.cookies.items[i].value());
+            if (i > 0) try out.appendSlice("; ");
+            try out.appendSlice(_.cookies.items[i].name());
+            try out.appendByte('=');
+            try out.appendSlice(_.cookies.items[i].value());
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Apply this jar as a `Cookie` header on request `Headers`.
     pub fn applyToRequestHeaders(headers: *Headers): !void {
         if (_.cookies.items.len == 0) return;
         const val = try _.toCookieHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(COOKIE, val);
     }
 }

@@ -2,6 +2,8 @@
 // Ported from crates.io/exr@1.74.3 `src/io.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ExrError, u64ToUsize, usizeToU32, usizeToI32 } from "./error.cp";
 import { F16 } from "./math.cp";
 
@@ -182,7 +184,7 @@ pub struct SliceReader {
     /// Read `count` bytes into a newly allocated buffer.
     pub fn readAlloc(*_, allocator: std.mem.Allocator, count: usize): ([]u8) ! ExrError {
         const s = _.readSlice(count) catch |e| return e;
-        const out = allocator.alloc(u8, count) catch return ExrError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, count) } catch return ExrError.OutOfMemory;
         @memcpy(out, s);
         return out;
     }
@@ -191,11 +193,11 @@ pub struct SliceReader {
     pub fn readU16SliceLe(*_, allocator: std.mem.Allocator, count: usize): ([]u16) ! ExrError {
         const byte_len = count * 2;
         if (byte_len > _.remaining()) return ExrError.UnexpectedEof;
-        let out = allocator.alloc(u16, count) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u16, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             out[i] = _.readU16Le() catch {
-                allocator.free(out);
+                unsafe { allocator.free(out); }
                 return ExrError.UnexpectedEof;
             };
         }
@@ -206,11 +208,11 @@ pub struct SliceReader {
     pub fn readU32SliceLe(*_, allocator: std.mem.Allocator, count: usize): ([]u32) ! ExrError {
         const byte_len = count * 4;
         if (byte_len > _.remaining()) return ExrError.UnexpectedEof;
-        let out = allocator.alloc(u32, count) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u32, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             out[i] = _.readU32Le() catch {
-                allocator.free(out);
+                unsafe { allocator.free(out); }
                 return ExrError.UnexpectedEof;
             };
         }
@@ -221,11 +223,11 @@ pub struct SliceReader {
     pub fn readU64SliceLe(*_, allocator: std.mem.Allocator, count: usize): ([]u64) ! ExrError {
         const byte_len = count * 8;
         if (byte_len > _.remaining()) return ExrError.UnexpectedEof;
-        let out = allocator.alloc(u64, count) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u64, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             out[i] = _.readU64Le() catch {
-                allocator.free(out);
+                unsafe { allocator.free(out); }
                 return ExrError.UnexpectedEof;
             };
         }
@@ -236,11 +238,11 @@ pub struct SliceReader {
     pub fn readF32SliceLe(*_, allocator: std.mem.Allocator, count: usize): ([]f32) ! ExrError {
         const byte_len = count * 4;
         if (byte_len > _.remaining()) return ExrError.UnexpectedEof;
-        let out = allocator.alloc(f32, count) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(f32, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             out[i] = _.readF32Le() catch {
-                allocator.free(out);
+                unsafe { allocator.free(out); }
                 return ExrError.UnexpectedEof;
             };
         }
@@ -251,11 +253,11 @@ pub struct SliceReader {
     pub fn readF16SliceLe(*_, allocator: std.mem.Allocator, count: usize): ([]F16) ! ExrError {
         const byte_len = count * 2;
         if (byte_len > _.remaining()) return ExrError.UnexpectedEof;
-        let out = allocator.alloc(F16, count) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(F16, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             out[i] = _.readF16Le() catch {
-                allocator.free(out);
+                unsafe { allocator.free(out); }
                 return ExrError.UnexpectedEof;
             };
         }
@@ -279,8 +281,8 @@ pub struct BufferWriter {
     }
 
     pub static fn initCapacity(allocator: std.mem.Allocator, cap: usize): BufferWriter ! ExrError {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        buf.ensureTotalCapacity(allocator, cap) catch return ExrError.OutOfMemory;
+        let buf = OwnedBytes.init(allocator);
+        buf.reserve(cap) catch return ExrError.OutOfMemory;
         return BufferWriter {
             allocator: allocator,
             buf: buf,

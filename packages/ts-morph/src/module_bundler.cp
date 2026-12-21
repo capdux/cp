@@ -11,6 +11,8 @@ import { DependencyGraph } from "./ast_queries.cp";
 import { SourceMapGenerator, MappingEntry } from "./source_map.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Options for `bundleProject`.
 pub struct BundleOptions {
     /// Entry file path (empty means bundle all files in topological order).
@@ -36,8 +38,8 @@ pub struct BundleResult {
     has_circular_dependency: bool = false,
 
     pub fn deinit(*_) {
-        _.alloc.free(_.code);
-        if (_.source_map_json.len > 0) _.alloc.free(_.source_map_json);
+        unsafe { _.alloc.free(_.code); }
+        if (_.source_map_json.len > 0) unsafe { _.alloc.free(_.source_map_json); }
         _.included_files.deinit(_.alloc);
     }
 
@@ -53,13 +55,12 @@ pub fn bundleProject(alloc: std.mem.Allocator, project: *Project, opts: BundleOp
 
     const has_cycle = try graph.hasCircularDependency(alloc);
     const topo = try graph.getTopologicalOrder(alloc);
-    defer alloc.free(topo);
+    defer { unsafe { alloc.free(topo); } }
 
     // Build ordered file list (fallback to project order if a cycle omitted some nodes)
-    let ordered = std.ArrayListUnmanaged(string).empty;
-    defer ordered.deinit(alloc);
+    let ordered = ManagedVec<string>.init(alloc);
     for (p of topo) {
-        try ordered.append(alloc, p);
+        try ordered.push(p);
     }
     for (sf of project.getSourceFiles()) {
         const fp = sf.getFilePath();
@@ -70,15 +71,13 @@ pub fn bundleProject(alloc: std.mem.Allocator, project: *Project, opts: BundleOp
                 break;
             }
         }
-        if (!present) try ordered.append(alloc, fp);
+        if (!present) try ordered.push(fp);
     }
 
     // Collect external (non-relative) imports once at the top
-    let external_imports = std.ArrayListUnmanaged(string).empty;
-    defer external_imports.deinit(alloc);
+    let external_imports = ManagedVec<string>.init(alloc);
 
-    let included = std.ArrayListUnmanaged(string).empty;
-    errdefer included.deinit(alloc);
+    let included = ManagedVec<string>.init(alloc);
 
     let writer = CodeBlockWriter.initDefault(alloc);
     defer writer.deinit();
@@ -90,7 +89,7 @@ pub fn bundleProject(alloc: std.mem.Allocator, project: *Project, opts: BundleOp
     for (fp of ordered.items) {
         const sf = project.getSourceFile(fp) orelse continue;
         const imps = try sf.getImportDeclarations(alloc);
-        defer alloc.free(imps);
+        defer { unsafe { alloc.free(imps); } }
         for (imp of imps) {
             if (imp.isModuleSpecifierRelative()) continue;
             const txt = imp.getText();
@@ -101,7 +100,7 @@ pub fn bundleProject(alloc: std.mem.Allocator, project: *Project, opts: BundleOp
                     break;
                 }
             }
-            if (!dup) try external_imports.append(alloc, txt);
+            if (!dup) try external_imports.push(txt);
         }
     }
 
@@ -118,7 +117,7 @@ pub fn bundleProject(alloc: std.mem.Allocator, project: *Project, opts: BundleOp
     // Pass 2: emit each module body in topological order, stripping internal relative imports
     for (fp of ordered.items) {
         const sf = project.getSourceFile(fp) orelse continue;
-        try included.append(alloc, fp);
+        try included.push(fp);
 
         const src_idx = if (opts.generate_source_map) try smg.addSource(fp) else 0;
 
@@ -130,7 +129,7 @@ pub fn bundleProject(alloc: std.mem.Allocator, project: *Project, opts: BundleOp
 
         if (opts.emit_js) {
             const js_code = try emitJavaScript(alloc, &sf.tree, opts.compiler_options);
-            defer alloc.free(js_code);
+            defer { unsafe { alloc.free(js_code); } }
             let it = std.mem.splitScalar(u8, js_code, '\n');
             let orig_line: u32 = 0;
             while (line := it.next()) {

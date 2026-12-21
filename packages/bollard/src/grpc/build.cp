@@ -232,7 +232,7 @@ pub struct NamedContext {
         if (_.kind == NamedContextKind.OciLayout) {
             return std.fmt.allocPrint(alloc, "oci-layout://{s}", .{ _.location });
         }
-        return alloc.dupe(u8, _.location);
+        return unsafe { alloc.dupe(u8, _.location) };
     }
 }
 
@@ -396,14 +396,14 @@ pub struct ImageBuildFrontendOptions {
         if (nm := _.force_network_mode) try pushAttr(alloc, &attrs, "force-network-mode", nm.asStr());
         if (shm := _.shmsize) {
             const s = try std.fmt.allocPrint(alloc, "{d}", .{ shm });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try pushAttr(alloc, &attrs, "shm-size", s);
         }
 
         let i: usize = 0;
         while (i < _.build_args.items.len) {
             const k = try std.fmt.allocPrint(alloc, "build-arg:{s}", .{ _.build_args.items[i].key });
-            defer alloc.free(k);
+            defer { unsafe { alloc.free(k); } }
             try pushAttr(alloc, &attrs, k, _.build_args.items[i].value);
             i += 1;
         }
@@ -411,7 +411,7 @@ pub struct ImageBuildFrontendOptions {
         i = 0;
         while (i < _.labels.items.len) {
             const k = try std.fmt.allocPrint(alloc, "label:{s}", .{ _.labels.items[i].key });
-            defer alloc.free(k);
+            defer { unsafe { alloc.free(k); } }
             try pushAttr(alloc, &attrs, k, _.labels.items[i].value);
             i += 1;
         }
@@ -423,7 +423,7 @@ pub struct ImageBuildFrontendOptions {
             while (p < _.platforms.items.len) {
                 if (p > 0) try pbuf.append(alloc, ',');
                 const ps = try _.platforms.items[p].formatAlloc(alloc);
-                defer alloc.free(ps);
+                defer { unsafe { alloc.free(ps); } }
                 try pbuf.appendSlice(alloc, ps);
                 p += 1;
             }
@@ -437,7 +437,7 @@ pub struct ImageBuildFrontendOptions {
             while (h < _.extra_hosts.items.len) {
                 if (h > 0) try hbuf.append(alloc, ',');
                 const hs = try _.extra_hosts.items[h].formatAlloc(alloc);
-                defer alloc.free(hs);
+                defer { unsafe { alloc.free(hs); } }
                 try hbuf.appendSlice(alloc, hs);
                 h += 1;
             }
@@ -447,9 +447,9 @@ pub struct ImageBuildFrontendOptions {
         i = 0;
         while (i < _.named_contexts.items.len) {
             const k = try std.fmt.allocPrint(alloc, "context:{s}", .{ _.named_contexts.items[i].name });
-            defer alloc.free(k);
+            defer { unsafe { alloc.free(k); } }
             const v = try _.named_contexts.items[i].frontendValueAlloc(alloc);
-            defer alloc.free(v);
+            defer { unsafe { alloc.free(v); } }
             try pushAttr(alloc, &attrs, k, v);
             i += 1;
         }
@@ -466,16 +466,16 @@ pub struct OwnedAttrPair {
 
 pub fn pushAttr(alloc: std.mem.Allocator, list: *std.ArrayList(OwnedAttrPair), key: []const u8, value: []const u8): !void {
     try list.append(alloc, OwnedAttrPair {
-        key: try alloc.dupe(u8, key),
-        value: try alloc.dupe(u8, value),
+        key: try unsafe { alloc.dupe(u8, key) },
+        value: try unsafe { alloc.dupe(u8, value) },
     });
 }
 
 pub fn freeOwnedAttrs(alloc: std.mem.Allocator, list: *std.ArrayList(OwnedAttrPair)) {
     let i: usize = 0;
     while (i < list.items.len) {
-        alloc.free(list.items[i].key);
-        alloc.free(list.items[i].value);
+        unsafe { alloc.free(list.items[i].key); }
+        unsafe { alloc.free(list.items[i].value); }
         i += 1;
     }
     list.deinit(alloc);

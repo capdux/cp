@@ -1,6 +1,8 @@
 // RFC 3986 URI representation and helpers for LSP document URIs (`lsp-types::Uri`)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsonValue, JsonTag } from "cap:json";
 
 pub err UriError {
@@ -71,19 +73,18 @@ pub struct Uri {
     /// Builds a `file://` URI from an absolute POSIX path, percent-encoding reserved bytes.
     pub static fn fromFilePath(allocator: std.mem.Allocator, file_path: []const u8): Uri! {
         if (file_path.len == 0 || file_path[0] != '/') return error.InvalidPath;
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, "file://");
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice("file://");
         for (c of file_path) {
             if (isUnreservedOrSlash(c)) {
-                try buf.append(allocator, c);
+                try buf.appendByte(c);
             } else {
-                try buf.append(allocator, '%');
-                try buf.append(allocator, hexUpper((c >> 4) & 0x0F));
-                try buf.append(allocator, hexUpper(c & 0x0F));
+                try buf.appendByte('%');
+                try buf.appendByte(hexUpper((c >> 4) & 0x0F));
+                try buf.appendByte(hexUpper(c & 0x0F));
             }
         }
-        const owned = try buf.toOwnedSlice(allocator);
+        const owned = try buf.toOwnedSlice();
         return Uri{ raw: owned };
     }
 
@@ -92,22 +93,21 @@ pub struct Uri {
         if (!std.mem.eql(u8, _.scheme(), "file")) return error.InvalidFileUri;
         const p = _.path();
         if (p.len == 0) return error.InvalidFileUri;
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < p.len) {
             if (p[i] == '%') {
                 if (i + 2 >= p.len) return error.InvalidPercentEncoding;
                 const hi = parseHexNibble(p[i + 1]) ?? return error.InvalidPercentEncoding;
                 const lo = parseHexNibble(p[i + 2]) ?? return error.InvalidPercentEncoding;
-                try buf.append(allocator, (hi << 4) | lo);
+                try buf.appendByte((hi << 4) | lo);
                 i += 3;
             } else {
-                try buf.append(allocator, p[i]);
+                try buf.appendByte(p[i]);
                 i += 1;
             }
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 
     pub fn asStr(): []const u8 {

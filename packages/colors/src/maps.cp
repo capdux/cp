@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { StyleId, wrapStyle } from "./styles.cp";
 
 const RAINBOW_COLORS: [6]StyleId = [ .red, .yellow, .green, .blue, .magenta, .cyan ];
@@ -14,75 +16,71 @@ fn nextLcg(state: *u64): u64 {
 }
 
 pub fn rainbow(alloc: std.mem.Allocator, text: []const u8, enabled: bool): ![]u8 {
-    if (!enabled) return try alloc.dupe(u8, text);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (!enabled) return try unsafe { alloc.dupe(u8, text) };
+    let out = OwnedBytes.init(alloc);
     let color_idx: usize = 0;
     for (ch of text) {
         if (ch == ' ') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
         } else {
             const buf: [1]u8 = [ ch ];
             const styled = try wrapStyle(alloc, &buf, RAINBOW_COLORS[color_idx % RAINBOW_COLORS.len], true);
-            defer alloc.free(styled);
-            try out.appendSlice(alloc, styled);
+            defer { unsafe { alloc.free(styled); } }
+            try out.appendSlice(styled);
             color_idx += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn zebra(alloc: std.mem.Allocator, text: []const u8, enabled: bool): ![]u8 {
-    if (!enabled) return try alloc.dupe(u8, text);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (!enabled) return try unsafe { alloc.dupe(u8, text) };
+    let out = OwnedBytes.init(alloc);
     for (i of 0..text.len) {
         if (i % 2 == 0) {
-            try out.append(alloc, text[i]);
+            try out.appendByte(text[i]);
         } else {
             const buf: [1]u8 = [ text[i] ];
             const styled = try wrapStyle(alloc, &buf, .inverse, true);
-            defer alloc.free(styled);
-            try out.appendSlice(alloc, styled);
+            defer { unsafe { alloc.free(styled); } }
+            try out.appendSlice(styled);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn america(alloc: std.mem.Allocator, text: []const u8, enabled: bool): ![]u8 {
-    if (!enabled) return try alloc.dupe(u8, text);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (!enabled) return try unsafe { alloc.dupe(u8, text) };
+    let out = OwnedBytes.init(alloc);
     for (i of 0..text.len) {
         if (text[i] == ' ') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
         } else {
             const buf: [1]u8 = [ text[i] ];
             const styled = try wrapStyle(alloc, &buf, AMERICA_COLORS[i % AMERICA_COLORS.len], true);
-            defer alloc.free(styled);
-            try out.appendSlice(alloc, styled);
+            defer { unsafe { alloc.free(styled); } }
+            try out.appendSlice(styled);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn randomColor(alloc: std.mem.Allocator, text: []const u8, seed: u64, enabled: bool): ![]u8 {
-    if (!enabled) return try alloc.dupe(u8, text);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (!enabled) return try unsafe { alloc.dupe(u8, text) };
+    let out = OwnedBytes.init(alloc);
     let st: u64 = if (seed == 0) 0x9E3779B97F4A7C15 else seed;
     for (ch of text) {
         if (ch == ' ') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
         } else {
             const idx: usize = @intCast((nextLcg(&st) >> 16) % RANDOM_COLORS.len);
             const buf: [1]u8 = [ ch ];
             const styled = try wrapStyle(alloc, &buf, RANDOM_COLORS[idx], true);
-            defer alloc.free(styled);
-            try out.appendSlice(alloc, styled);
+            defer { unsafe { alloc.free(styled); } }
+            try out.appendSlice(styled);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn trapChoices(c: u8): []const []const u8 {
@@ -119,20 +117,19 @@ fn trapChoices(c: u8): []const []const u8 {
 
 pub fn trap(alloc: std.mem.Allocator, text: []const u8, seed: u64): ![]u8 {
     const src = if (text.len == 0) "Run the trap, drop the bass" else text;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let st: u64 = if (seed == 0) 0x517CC1B727220A95 else seed;
     for (ch of src) {
         const lower = std.ascii.toLower(ch);
         const choices = trapChoices(lower);
         if (choices.len > 0) {
             const idx: usize = @intCast((nextLcg(&st) >> 16) % choices.len);
-            try out.appendSlice(alloc, choices[idx]);
+            try out.appendSlice(choices[idx]);
         } else {
-            try out.append(alloc, lower);
+            try out.appendByte(lower);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub enum ZalgoSize { mini, normal, maxi }
@@ -163,11 +160,10 @@ const ZALGO_MID: [12][]const u8 = [
 
 pub fn zalgo(alloc: std.mem.Allocator, text: []const u8, opts: ZalgoOptions): ![]u8 {
     const src = if (text.len == 0) "   he is here   " else text;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let st: u64 = if (opts.seed == 0) 0xA5A5A5A5 else opts.seed;
     for (ch of src) {
-        try out.append(alloc, ch);
+        try out.appendByte(ch);
         const up_n: usize = switch (opts.size) {
             .mini => @intCast((nextLcg(&st) >> 16) % 4),
             .normal => @intCast(((nextLcg(&st) >> 16) % 6) + 1),
@@ -184,14 +180,14 @@ pub fn zalgo(alloc: std.mem.Allocator, text: []const u8, opts: ZalgoOptions): ![
             .maxi => @intCast(((nextLcg(&st) >> 16) % 12) + 3),
         };
         if (opts.up) {
-            for (k of 0..up_n) { * = k; const idx: usize = @intCast((nextLcg(&st) >> 16) % ZALGO_UP.len); try out.appendSlice(alloc, ZALGO_UP[idx]); }
+            for (k of 0..up_n) { * = k; const idx: usize = @intCast((nextLcg(&st) >> 16) % ZALGO_UP.len); try out.appendSlice(ZALGO_UP[idx]); }
         }
         if (opts.mid) {
-            for (k of 0..mid_n) { * = k; const idx: usize = @intCast((nextLcg(&st) >> 16) % ZALGO_MID.len); try out.appendSlice(alloc, ZALGO_MID[idx]); }
+            for (k of 0..mid_n) { * = k; const idx: usize = @intCast((nextLcg(&st) >> 16) % ZALGO_MID.len); try out.appendSlice(ZALGO_MID[idx]); }
         }
         if (opts.down) {
-            for (k of 0..dn_n) { * = k; const idx: usize = @intCast((nextLcg(&st) >> 16) % ZALGO_DOWN.len); try out.appendSlice(alloc, ZALGO_DOWN[idx]); }
+            for (k of 0..dn_n) { * = k; const idx: usize = @intCast((nextLcg(&st) >> 16) % ZALGO_DOWN.len); try out.appendSlice(ZALGO_DOWN[idx]); }
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

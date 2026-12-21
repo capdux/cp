@@ -6,6 +6,8 @@ import { PackageTask } from "./package_task.cp";
 import { Semver } from "./publish_engine.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct EnvPair {
     pub key: []const u8 = "",
     pub value: []const u8 = "",
@@ -13,8 +15,7 @@ pub struct EnvPair {
 
 /// Expand `${KEY}` and `$KEY` environment placeholders in a command or path template.
 pub fn expandEnvTemplate(allocator: std.mem.Allocator, tmpl: []const u8, env: []const EnvPair): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < tmpl.len) {
         if (tmpl[i] == '$' && i + 1 < tmpl.len) {
@@ -22,7 +23,7 @@ pub fn expandEnvTemplate(allocator: std.mem.Allocator, tmpl: []const u8, env: []
                 if (close := std.mem.indexOfScalarPos(u8, tmpl, i + 2, '}')) {
                     const key = tmpl[i + 2 .. close];
                     if (val := lookupEnv(env, key)) {
-                        try out.appendSlice(allocator, val);
+                        try out.appendSlice(val);
                     }
                     i = close + 1;
                     continue;
@@ -32,16 +33,16 @@ pub fn expandEnvTemplate(allocator: std.mem.Allocator, tmpl: []const u8, env: []
                 while (end < tmpl.len && isIdentChar(tmpl[end])) end += 1;
                 const key = tmpl[i + 1 .. end];
                 if (val := lookupEnv(env, key)) {
-                    try out.appendSlice(allocator, val);
+                    try out.appendSlice(val);
                 }
                 i = end;
                 continue;
             }
         }
-        try out.append(allocator, tmpl[i]);
+        try out.appendByte(tmpl[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn lookupEnv(env: []const EnvPair, key: []const u8): ([]const u8)? {
@@ -71,12 +72,12 @@ pub fn registerPackageTasks(
 ): !void {
     const empty_p: [0][]const u8 = [];
     const clobber_desc = try std.fmt.allocPrint(allocator, "Remove package products for {s}-{s}", .{ pkg_name, pkg_version });
-    defer allocator.free(clobber_desc);
+    defer { unsafe { allocator.free(clobber_desc); } }
     try jake.desc(allocator, clobber_desc);
     * = try jake.task(allocator, "clobberPackage", &empty_p, clean_action);
 
     const pkg_desc = try std.fmt.allocPrint(allocator, "Build package {s}-{s}", .{ pkg_name, pkg_version });
-    defer allocator.free(pkg_desc);
+    defer { unsafe { allocator.free(pkg_desc); } }
     try jake.desc(allocator, pkg_desc);
     * = try jake.task(allocator, "package", &empty_p, stage_action);
 
@@ -121,8 +122,8 @@ pub struct TaskMetadata {
     pub description: []u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.description.len > 0) allocator.free(_.description);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.description.len > 0) unsafe { allocator.free(_.description); }
     }
 }
 
@@ -144,8 +145,8 @@ pub fn scanJakefileDeclarations(allocator: std.mem.Allocator, source: []const u8
         } else if (std.mem.startsWith(u8, t, "task(")) {
             if (q := extractFirstQuoted(t[5..])) {
                 try out.append(allocator, TaskMetadata{
-                    name: try allocator.dupe(u8, q),
-                    description: try allocator.dupe(u8, pending_desc),
+                    name: try unsafe { allocator.dupe(u8, q) },
+                    description: try unsafe { allocator.dupe(u8, pending_desc) },
                 });
                 pending_desc = "";
             }

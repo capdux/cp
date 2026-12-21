@@ -9,6 +9,8 @@ import { base64EncodeAndWrap } from "./encoding_codecs.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // --- RFC 4880 ASCII Armor CRC-24 & Block Formatter/Parser ---
 
 pub const PGP_CRC24_INIT: u32 = 0xB704CE;
@@ -30,17 +32,16 @@ pub fn pgpCrc24(data: []const u8): u32 {
 }
 
 pub fn formatPgpArmor(alloc: std.mem.Allocator, block_type: []const u8, payload: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    try out.appendSlice(alloc, "-----BEGIN ");
-    try out.appendSlice(alloc, block_type);
-    try out.appendSlice(alloc, "-----\r\n\r\n");
+    try out.appendSlice("-----BEGIN ");
+    try out.appendSlice(block_type);
+    try out.appendSlice("-----\r\n\r\n");
 
     const b64 = try base64EncodeAndWrap(alloc, payload, 64);
-    defer alloc.free(b64);
-    try out.appendSlice(alloc, b64);
-    try out.appendSlice(alloc, "\r\n=");
+    defer { unsafe { alloc.free(b64); } }
+    try out.appendSlice(b64);
+    try out.appendSlice("\r\n=");
 
     const crc = pgpCrc24(payload);
     const crc_bytes: [3]u8 = [
@@ -49,13 +50,13 @@ pub fn formatPgpArmor(alloc: std.mem.Allocator, block_type: []const u8, payload:
         @truncate(crc),
     ];
     const crc_b64 = try base64EncodeAndWrap(alloc, crc_bytes[0..], 64);
-    defer alloc.free(crc_b64);
-    try out.appendSlice(alloc, crc_b64);
+    defer { unsafe { alloc.free(crc_b64); } }
+    try out.appendSlice(crc_b64);
 
-    try out.appendSlice(alloc, "\r\n-----END ");
-    try out.appendSlice(alloc, block_type);
-    try out.appendSlice(alloc, "-----\r\n");
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("\r\n-----END ");
+    try out.appendSlice(block_type);
+    try out.appendSlice("-----\r\n");
+    return try out.toOwnedSlice();
 }
 
 pub const ParsedPgpArmor = struct {
@@ -64,9 +65,9 @@ pub const ParsedPgpArmor = struct {
     checksum: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.block_type);
-        alloc.free(_.base64_body);
-        if (c := _.checksum) alloc.free(c);
+        unsafe { alloc.free(_.block_type); }
+        unsafe { alloc.free(_.base64_body); }
+        if (c := _.checksum) unsafe { alloc.free(c); }
     }
 };
 
@@ -89,19 +90,19 @@ pub fn parsePgpArmor(alloc: std.mem.Allocator, text: []const u8): !ParsedPgpArmo
     const inner = trim(text[body_start..e_idx]);
     let b64_slice = inner;
     let cksum: ([]u8)? = null;
-    errdefer if (c := cksum) alloc.free(c);
+    errdefer if (c := cksum) unsafe { alloc.free(c); }
 
     if (eq_line := std.mem.lastIndexOf(u8, inner, "\n=")) {
         b64_slice = trim(inner[0..eq_line]);
-        cksum = try alloc.dupe(u8, trim(inner[eq_line + 2 ..]));
+        cksum = try unsafe { alloc.dupe(u8, trim(inner[eq_line + 2 ..])) };
     } else if (inner.len > 0 and inner[0] == '=') {
         b64_slice = "";
-        cksum = try alloc.dupe(u8, trim(inner[1..]));
+        cksum = try unsafe { alloc.dupe(u8, trim(inner[1..])) };
     }
 
-    const dup_type = try alloc.dupe(u8, block_type);
-    errdefer alloc.free(dup_type);
-    const dup_body = try alloc.dupe(u8, b64_slice);
+    const dup_type = try unsafe { alloc.dupe(u8, block_type) };
+    errdefer { unsafe { alloc.free(dup_type); } }
+    const dup_body = try unsafe { alloc.dupe(u8, b64_slice) };
 
     return .{
         block_type: dup_type,
@@ -119,10 +120,9 @@ pub fn buildPgpMimeSigned(
     armored_sig: []const u8,
     micalg: []const u8,
 ): !MimeNode {
-    let ct: std.ArrayList(u8) = .empty;
-    defer ct.deinit(alloc);
-    try ct.appendSlice(alloc, "multipart/signed; protocol=\"application/pgp-signature\"; micalg=");
-    try ct.appendSlice(alloc, micalg);
+    let ct = OwnedBytes.init(alloc);
+    try ct.appendSlice("multipart/signed; protocol=\"application/pgp-signature\"; micalg=");
+    try ct.appendSlice(micalg);
 
     let root = try MimeNode.init(alloc, ct.items, null);
     errdefer root.deinit();
@@ -150,11 +150,10 @@ pub fn buildPgpMimeEncrypted(alloc: std.mem.Allocator, armored_ciphertext: []con
 // --- RFC 8058 One-Click Unsubscribe & RFC 3834 Auto-Response Detection ---
 
 pub fn applyOneClickUnsubscribe(node: *MimeNode, unsubscribe_url: []const u8): !void {
-    let val: std.ArrayList(u8) = .empty;
-    defer val.deinit(node.alloc);
-    try val.append(node.alloc, '<');
-    try val.appendSlice(node.alloc, unsubscribe_url);
-    try val.append(node.alloc, '>');
+    let val = OwnedBytes.init(node.alloc);
+    try val.appendByte('<');
+    try val.appendSlice(unsubscribe_url);
+    try val.appendByte('>');
     try node.setHeader("List-Unsubscribe", val.items);
     try node.setHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
 }
@@ -197,16 +196,15 @@ pub fn encodeVerpAddress(alloc: std.mem.Allocator, sender_base: []const u8, reci
     const r_local = recipient[0..r_at];
     const r_dom = recipient[r_at + 1 ..];
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, s_local);
-    try out.append(alloc, '+');
-    try out.appendSlice(alloc, r_local);
-    try out.append(alloc, '=');
-    try out.appendSlice(alloc, r_dom);
-    try out.append(alloc, '@');
-    try out.appendSlice(alloc, s_dom);
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(s_local);
+    try out.appendByte('+');
+    try out.appendSlice(r_local);
+    try out.appendByte('=');
+    try out.appendSlice(r_dom);
+    try out.appendByte('@');
+    try out.appendSlice(s_dom);
+    return try out.toOwnedSlice();
 }
 
 /// Decode original recipient from a VERP bounce address (`bounce+user=dest.org@sender.com` -> `user@dest.org`).
@@ -218,10 +216,9 @@ pub fn decodeVerpRecipient(alloc: std.mem.Allocator, verp_addr: []const u8): !([
     const eq = std.mem.lastIndexOfScalar(u8, encoded_rcpt, '=') orelse return null;
     if (eq == 0 or eq + 1 >= encoded_rcpt.len) return null;
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, encoded_rcpt[0..eq]);
-    try out.append(alloc, '@');
-    try out.appendSlice(alloc, encoded_rcpt[eq + 1 ..]);
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(encoded_rcpt[0..eq]);
+    try out.appendByte('@');
+    try out.appendSlice(encoded_rcpt[eq + 1 ..]);
+    return try out.toOwnedSlice();
 }

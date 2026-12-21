@@ -134,13 +134,13 @@ pub fn Box(comptime T: type): type {
         pub ptr: *T,
 
         pub static fn init(allocator: std.mem.Allocator, value: T): !Self {
-            let p = try allocator.create(T);
+            let p = try unsafe { allocator.create(T) };
             p.* = value;
             return Self{ .allocator = allocator, .ptr = p };
         }
 
         pub fn deinit(*_) {
-            _.allocator.destroy(_.ptr);
+            unsafe { _.allocator.destroy(_.ptr); }
         }
 
         pub fn get(): T {
@@ -164,14 +164,14 @@ pub const CowStr = struct {
     }
 
     pub static fn fromOwned(allocator: std.mem.Allocator, s: []const u8): !CowStr {
-        const copy = try allocator.dupe(u8, s);
+        const copy = try unsafe { allocator.dupe(u8, s) };
         return CowStr{ .data = copy, .owned = true, .allocator = allocator };
     }
 
     pub fn deinit(*_) {
         if (_.owned) {
             if (alloc := _.allocator) {
-                alloc.free(_.data);
+                unsafe { alloc.free(_.data); }
             }
             _.owned = false;
         }
@@ -211,7 +211,7 @@ pub fn Arc(comptime T: type): type {
         pub inner: *Inner,
 
         pub static fn init(allocator: std.mem.Allocator, value: T): !Self {
-            let box = try allocator.create(Inner);
+            let box = try unsafe { allocator.create(Inner) };
             box.value = value;
             box.refs = std.atomic.Value(usize).init(1);
             box.allocator = allocator;
@@ -227,7 +227,7 @@ pub fn Arc(comptime T: type): type {
             const prev = _.inner.refs.fetchSub(1, .acq_rel);
             if (prev == 1) {
                 const alloc = _.inner.allocator;
-                alloc.destroy(_.inner);
+                unsafe { alloc.destroy(_.inner); }
             }
         }
 

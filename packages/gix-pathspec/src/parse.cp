@@ -2,6 +2,8 @@
 // 1:1 port of gix-pathspec/src/parse.rs
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Defaults,
     MagicSignature,
@@ -202,7 +204,7 @@ pub fn parseAttributes(
             state.deinit(allocator);
             return PathspecError.InvalidAttributeName;
         }
-        const name_owned = allocator.dupe(u8, name_slice) catch {
+        const name_owned = unsafe { allocator.dupe(u8, name_slice) } catch {
             state.deinit(allocator);
             return PathspecError.OutOfMemory;
         };
@@ -210,7 +212,7 @@ pub fn parseAttributes(
             name: name_owned,
             state: state,
         }) catch {
-            allocator.free(name_owned);
+            unsafe { allocator.free(name_owned); }
             state.deinit(allocator);
             return PathspecError.OutOfMemory;
         };
@@ -220,8 +222,7 @@ pub fn parseAttributes(
 }
 
 fn unescapeAndCheckAttrValue(allocator: std.mem.Allocator, value: []const u8) -> PathspecError![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let idx: usize = 0;
     while (idx < value.len) : (idx += 1) {
         let b = value[idx];
@@ -231,9 +232,9 @@ fn unescapeAndCheckAttrValue(allocator: std.mem.Allocator, value: []const u8) ->
             b = value[idx];
         }
         if (!isValidAttrValue(b)) return PathspecError.InvalidAttributeValue;
-        out.append(allocator, b) catch return PathspecError.OutOfMemory;
+        out.appendByte(b) catch return PathspecError.OutOfMemory;
     }
-    return out.toOwnedSlice(allocator) catch return PathspecError.OutOfMemory;
+    return out.toOwnedSlice() catch return PathspecError.OutOfMemory;
 }
 
 /// Returns `true` if `byte` is valid inside a git pathspec attribute value.

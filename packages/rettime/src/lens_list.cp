@@ -24,7 +24,7 @@ pub struct LensList {
 
     pub fn deinit(*_) {
         for (item of _.items.items) {
-            _.alloc.free(item.key);
+            unsafe { _.alloc.free(item.key); }
         }
         _.items.deinit(_.alloc);
     }
@@ -41,8 +41,8 @@ pub struct LensList {
 
     /// Appends a new (key, payload_idx) entry and returns its unique id.
     pub fn append(*_, key: []const u8, payload_idx: usize): !u64 {
-        const key_copy = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(key_copy);
+        const key_copy = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(key_copy); } }
         const id = _.next_id;
         _.next_id += 1;
         try _.items.append(_.alloc, LensItem {
@@ -55,8 +55,8 @@ pub struct LensList {
 
     /// Prepends a new (key, payload_idx) entry at the front and returns its unique id.
     pub fn prepend(*_, key: []const u8, payload_idx: usize): !u64 {
-        const key_copy = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(key_copy);
+        const key_copy = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(key_copy); } }
         const id = _.next_id;
         _.next_id += 1;
         try _.items.insert(_.alloc, 0, LensItem {
@@ -150,7 +150,7 @@ pub struct LensList {
         for (i of 0.._.items.items.len) {
             if (_.items.items[i].id == id) {
                 const removed = _.items.orderedRemove(i);
-                _.alloc.free(removed.key);
+                unsafe { _.alloc.free(removed.key); }
                 return removed.payload_idx;
             }
         }
@@ -162,7 +162,7 @@ pub struct LensList {
         for (i of 0.._.items.items.len) {
             if (_.items.items[i].payload_idx == payload_idx && std.mem.eql(u8, _.items.items[i].key, key)) {
                 const removed = _.items.orderedRemove(i);
-                _.alloc.free(removed.key);
+                unsafe { _.alloc.free(removed.key); }
                 return true;
             }
         }
@@ -176,7 +176,7 @@ pub struct LensList {
         while (i < _.items.items.len) {
             if (std.mem.eql(u8, _.items.items[i].key, key)) {
                 const removed = _.items.orderedRemove(i);
-                _.alloc.free(removed.key);
+                unsafe { _.alloc.free(removed.key); }
                 removed_count += 1;
             } else {
                 i += 1;
@@ -205,7 +205,7 @@ pub struct LensList {
     /// Removes all entries from the list.
     pub fn clear(*_) {
         for (item of _.items.items) {
-            _.alloc.free(item.key);
+            unsafe { _.alloc.free(item.key); }
         }
         _.items.clearRetainingCapacity();
     }

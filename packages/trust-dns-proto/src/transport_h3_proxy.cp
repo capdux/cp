@@ -23,6 +23,8 @@ import {
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// HTTP/3 ALPN identifier for DNS-over-HTTP/3 (RFC 9114 §3.1).
 pub const DOH3_ALPN_PROTOCOL: []const u8 = "h3";
 /// Maximum RFC 9000 62-bit variable-length integer value (2^62 - 1).
@@ -157,7 +159,7 @@ pub fn encodeH3Frame(
     const t_len = encodeQuicVarIntInto(hdr_buf[0..8], frame_type.toU64())?;
     const l_len = encodeQuicVarIntInto(hdr_buf[t_len..16], payload.len as u64)?;
     const total = t_len + l_len + payload.len;
-    let out = alloc.alloc(u8, total) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total) } catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < t_len + l_len) {
         out[i] = hdr_buf[i];
@@ -214,15 +216,15 @@ pub struct H3DoHClient {
     pub fn encodeQueryFrames(*_, alloc: std.mem.Allocator, request: *DnsRequest): ProtoErr![]u8 {
         request.prepareForSend(alloc);
         let wire = request.message.toBytes(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         * = patchMessageId(wire, 0)?;
 
         const hdr_frame = encodeH3Frame(alloc, H3DoHFrameType.Headers, "POST /dns-query h3")?;
-        defer alloc.free(hdr_frame);
+        defer { unsafe { alloc.free(hdr_frame); } }
         const data_frame = encodeH3Frame(alloc, H3DoHFrameType.Data, wire)?;
-        defer alloc.free(data_frame);
+        defer { unsafe { alloc.free(data_frame); } }
 
-        let out = alloc.alloc(u8, hdr_frame.len + data_frame.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, hdr_frame.len + data_frame.len) } catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < hdr_frame.len) {
             out[i] = hdr_frame[i];
@@ -245,14 +247,13 @@ pub struct H3DoHClient {
         original_id: u16,
     ): ProtoErr!DnsResponse {
         let pos: usize = 0;
-        let dns_body = std.ArrayListUnmanaged(u8).empty;
-        defer dns_body.deinit(alloc);
+        let dns_body = OwnedBytes.init(alloc);
 
         while (pos < stream_bytes.len) {
             const f_opt = decodeH3Frame(stream_bytes[pos..stream_bytes.len])?;
             const frame = f_opt orelse return error.NotEnoughBytes;
             if (frame.frame_type == H3DoHFrameType.Data) {
-                dns_body.appendSlice(alloc, frame.payload) catch return error.OutOfMemory;
+                dns_body.appendSlice(frame.payload) catch return error.OutOfMemory;
             }
             pos += frame.consumed;
         }

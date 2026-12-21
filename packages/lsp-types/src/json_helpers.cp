@@ -133,7 +133,7 @@ pub struct JsonObjectBuilder {
     }
 
     pub fn putStrSlice(*_, key: []const u8, items: []const []const u8): ! {
-        let arr = try _.allocator.alloc(JsonValue, items.len);
+        let arr = try unsafe { _.allocator.alloc(JsonValue, items.len) };
         let i: usize = 0;
         while (i < items.len) {
             arr[i] = jsonStr(items[i]);
@@ -236,7 +236,7 @@ pub fn getOptStrSlice(allocator: std.mem.Allocator, obj: JsonValue, key: []const
     if (!obj.isObject()) return null;
     const field = obj.get(key) ?? return null;
     const arr = field.asArray() ?? return null;
-    let out = try allocator.alloc([]const u8, arr.len);
+    let out = try unsafe { allocator.alloc([]const u8, arr.len) };
     let i: usize = 0;
     while (i < arr.len) {
         out[i] = arr[i].asString() ?? return error.ExpectedString;

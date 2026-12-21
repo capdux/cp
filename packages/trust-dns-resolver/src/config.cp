@@ -21,6 +21,8 @@ import { ResolveErr } from "./error.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Maximum length of a TLS SNI / DNS hostname stored inline in `NameServerConfig`.
 pub const MAX_TLS_DNS_NAME_LEN: usize = 128;
 
@@ -977,11 +979,11 @@ pub struct ResolverConfig {
         search_domains: []const Name,
         name_servers: NameServerConfigGroup,
     ): ResolveErr!ResolverConfig {
-        let search_list = std.ArrayListUnmanaged(Name).empty;
+        let search_list = ManagedVec<Name>.init(alloc);
         let i: usize = 0;
         while (i < search_domains.len) {
-            search_list.append(alloc, search_domains[i]) catch {
-                search_list.deinit(alloc);
+            search_list.push(search_domains[i]) catch {
+                search_list.deinit();
                 return ResolveErr.OutOfMemory;
             };
             i += 1;
@@ -1000,11 +1002,11 @@ pub struct ResolverConfig {
 
     pub fn clone(alloc: std.mem.Allocator): ResolveErr!ResolverConfig {
         let cloned_ns = _.name_servers.clone(alloc)?;
-        let cloned_search = std.ArrayListUnmanaged(Name).empty;
+        let cloned_search = ManagedVec<Name>.init(alloc);
         let i: usize = 0;
         while (i < _.search.items.len) {
-            cloned_search.append(alloc, _.search.items[i]) catch {
-                cloned_search.deinit(alloc);
+            cloned_search.push(_.search.items[i]) catch {
+                cloned_search.deinit();
                 cloned_ns.deinit(alloc);
                 return ResolveErr.OutOfMemory;
             };

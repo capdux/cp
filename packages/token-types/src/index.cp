@@ -1,5 +1,7 @@
 // Source: npm/token-types@6.2.0 (https://github.com/Borewit/token-types, MIT) | Upstream LOC: 419 -> CP LOC: 454 (108.4%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 pub const TokenError = error{
     RangeError,
     OutOfBounds,
@@ -337,9 +339,8 @@ pub struct StringType {
     pub fn getSlice(data: []const u8, offset: usize): []const u8 { return data[offset .. offset + _.len]; }
     pub fn get(allocator: std.mem.Allocator, data: []const u8, offset: usize): ![]u8 {
         const bytes = data[offset .. offset + _.len];
-        if (_.encoding == StringEncoding.utf8 || _.encoding == StringEncoding.ascii) { return allocator.dupe(u8, bytes); }
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        if (_.encoding == StringEncoding.utf8 || _.encoding == StringEncoding.ascii) { return unsafe { allocator.dupe(u8, bytes) }; }
+        let out = OwnedBytes.init(allocator);
         if (_.encoding == StringEncoding.latin1 || _.encoding == StringEncoding.windows1252) {
             let i: usize = 0;
             while (i < bytes.len) : (i += 1) {
@@ -348,9 +349,9 @@ pub struct StringType {
                 if (_.encoding == StringEncoding.windows1252 && b >= 0x80 && b <= 0x9F) { cp = CP1252_EXTRA[b - 0x80]; }
                 let enc_buf: [4]u8 = undefined;
                 const n = std.unicode.utf8Encode(cp, &enc_buf) catch 0;
-                if (n > 0) { try out.appendSlice(allocator, enc_buf[0..n]); }
+                if (n > 0) { try out.appendSlice(enc_buf[0..n]); }
             }
-            return out.toOwnedSlice(allocator);
+            return out.toOwnedSlice();
         }
         const is_le = (_.encoding == StringEncoding.utf16le);
         let i: usize = 0;
@@ -366,9 +367,9 @@ pub struct StringType {
             }
             let enc_buf: [4]u8 = undefined;
             const n = std.unicode.utf8Encode(cp, &enc_buf) catch 0;
-            if (n > 0) { try out.appendSlice(allocator, enc_buf[0..n]); }
+            if (n > 0) { try out.appendSlice(enc_buf[0..n]); }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
     pub fn put(array: []u8, offset: usize, value: []const u8): !usize {
         if (_.encoding == StringEncoding.utf8 || _.encoding == StringEncoding.ascii) {

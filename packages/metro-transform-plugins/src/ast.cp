@@ -1,6 +1,8 @@
 // Core AST, Scope, Constant Evaluation, and Code Generation primitives for metro-transform-plugins.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub err TransformPluginError { ReferenceError, InvalidSyntax, OutOfMemory }
 pub enum ValueKind { Undefined, Null, Bool, Number, String }
 
@@ -166,15 +168,14 @@ pub struct Scope {
         return self.hasBinding(name) or listHas(self.globals.items, name) or listHas(self.labels.items, name) or listHas(self.references.items, name) or listHas(self.uids.items, name);
     }
     pub fn generateUid(*_, allocator: std.mem.Allocator, base: []const u8): ![]u8 {
-        let cleaned = std.ArrayList(u8).empty;
-        defer cleaned.deinit(allocator);
-        try cleaned.append(allocator, '_');
+        let cleaned = OwnedBytes.init(allocator);
+        try cleaned.appendByte('_');
         for (ch of base) {
-            if ((ch >= 'a' and ch <= 'z') or (ch >= 'A' and ch <= 'Z') or (ch >= '0' and ch <= '9') or ch == '_' or ch == '$') try cleaned.append(allocator, ch);
+            if ((ch >= 'a' and ch <= 'z') or (ch >= 'A' and ch <= 'Z') or (ch >= '0' and ch <= '9') or ch == '_' or ch == '$') try cleaned.appendByte(ch);
         }
-        if (cleaned.items.len == 1) try cleaned.appendSlice(allocator, "ref");
+        if (cleaned.items.len == 1) try cleaned.appendSlice("ref");
         if (!self.isNameUsed(cleaned.items)) {
-            const c = try allocator.dupe(u8, cleaned.items);
+            const c = try unsafe { allocator.dupe(u8, cleaned.items) };
             try self.uids.append(allocator, c);
             return c;
         }
@@ -182,7 +183,7 @@ pub struct Scope {
         while (n < 10000) : (n += 1) {
             const c = try std.fmt.allocPrint(allocator, "{s}{d}", .{ cleaned.items, n });
             if (!self.isNameUsed(c)) { try self.uids.append(allocator, c); return c; }
-            allocator.free(c);
+            unsafe { allocator.free(c); }
         }
         return TransformPluginError.ReferenceError;
     }
@@ -213,8 +214,8 @@ pub fn isValidIdentifier(s: []const u8): bool {
     return true;
 }
 
-pub fn allocExpr(allocator: std.mem.Allocator, expr: Expr): (*Expr)! { let p = try allocator.create(Expr); p.* = expr; return p; }
-pub fn allocStmt(allocator: std.mem.Allocator, stmt: Stmt): (*Stmt)! { let p = try allocator.create(Stmt); p.* = stmt; return p; }
+pub fn allocExpr(allocator: std.mem.Allocator, expr: Expr): (*Expr)! { let p = try unsafe { allocator.create(Expr) }; p.* = expr; return p; }
+pub fn allocStmt(allocator: std.mem.Allocator, stmt: Stmt): (*Stmt)! { let p = try unsafe { allocator.create(Stmt) }; p.* = stmt; return p; }
 pub fn makeIdentifier(allocator: std.mem.Allocator, name: []const u8): !*Expr { return allocExpr(allocator, Expr{ kind: ExprKind.Identifier, name: name }); }
 pub fn makeLiteral(allocator: std.mem.Allocator, val: ConstValue): !*Expr { return allocExpr(allocator, Expr{ kind: ExprKind.Literal, lit: val }); }
 pub fn makeStringLiteral(allocator: std.mem.Allocator, s: []const u8): !*Expr { return makeLiteral(allocator, ConstValue.stringVal(s)); }
@@ -238,13 +239,13 @@ pub fn cloneExpr(allocator: std.mem.Allocator, node: *const Expr): !*Expr {
     if (p := node.property) cloned.property = try cloneExpr(allocator, p);
     if (c := node.callee) cloned.callee = try cloneExpr(allocator, c);
     if (node.args.len > 0) {
-        let new_args = try allocator.alloc(*Expr, node.args.len);
+        let new_args = try unsafe { allocator.alloc(*Expr, node.args.len) };
         let i: usize = 0;
         while (i < node.args.len) : (i += 1) new_args[i] = try cloneExpr(allocator, node.args[i]);
         cloned.args = new_args;
     }
     if (node.props.len > 0) {
-        let new_props = try allocator.alloc(ObjectProp, node.props.len);
+        let new_props = try unsafe { allocator.alloc(ObjectProp, node.props.len) };
         let i: usize = 0;
         while (i < node.props.len) : (i += 1) {
             new_props[i] = node.props[i];
@@ -283,7 +284,7 @@ pub fn renderExpr(allocator: std.mem.Allocator, out: *std.ArrayList(u8), expr: *
                     try std.fmt.allocPrint(allocator, "{d}", .{@as(i64, @intFromFloat(num))})
                 else
                     try std.fmt.allocPrint(allocator, "{d}", .{num});
-                defer allocator.free(formatted);
+                defer { unsafe { allocator.free(formatted); } }
                 try out.appendSlice(allocator, formatted);
             },
             ValueKind.String => try appendQuotedString(allocator, out, expr.lit.str_val),

@@ -5,6 +5,8 @@
 // Cubic bezier drawing adapted from `stb_truetype`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { floorF32, ceilF32, sqrtF32, absF32, F32_EPSILON } from "./nostd_float.cp";
 import { Point, point, lerp } from "./geometry.cp";
 
@@ -53,8 +55,8 @@ pub struct Rasterizer {
     /// ```
     pub static fn new(alloc: std.mem.Allocator, width: usize, height: usize): Rasterizer! {
         const total = width * height + 4;
-        let buf: std.ArrayList(f32) = .empty;
-        try buf.ensureTotalCapacity(alloc, total);
+        let buf = ManagedVec<f32>.init(alloc);
+        try buf.reserve(total);
         buf.items.len = total;
         @memset(buf.items, 0.0);
         return Rasterizer {
@@ -301,7 +303,7 @@ pub struct Rasterizer {
     /// Materializes all pixel coverage alphas into a newly allocated `[]f32` slice of length `width * height`.
     pub fn toAlphaSlice(alloc: std.mem.Allocator): ([]f32)! {
         const limit = _.width * _.height;
-        let out = try alloc.alloc(f32, limit);
+        let out = try unsafe { alloc.alloc(f32, limit) };
         let acc: f32 = 0.0;
         let idx: usize = 0;
         while (idx < limit) {

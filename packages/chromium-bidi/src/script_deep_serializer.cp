@@ -23,11 +23,11 @@ pub struct LocalValueArg {
     /// Compile this `LocalValueArg` into an inline JavaScript expression string for CDP `Runtime.callFunctionOn`.
     pub fn toJsExpression(alloc: std.mem.Allocator): []u8! {
         return switch (_.valueType) {
-            BidiValueType.Undefined => alloc.dupe(u8, "undefined"),
-            BidiValueType.Null => alloc.dupe(u8, "null"),
-            BidiValueType.Boolean => alloc.dupe(u8, if (_.boolVal) "true" else "false"),
+            BidiValueType.Undefined => unsafe { alloc.dupe(u8, "undefined") },
+            BidiValueType.Null => unsafe { alloc.dupe(u8, "null") },
+            BidiValueType.Boolean => unsafe { alloc.dupe(u8, if (_.boolVal) "true" else "false") },
             BidiValueType.Number => blk: {
-                if (_.specialNumber.len > 0) break :blk alloc.dupe(u8, _.specialNumber);
+                if (_.specialNumber.len > 0) break :blk unsafe { alloc.dupe(u8, _.specialNumber) };
                 break :blk std.fmt.allocPrint(alloc, "{d}", .{ _.numberVal });
             },
             BidiValueType.String => blk: {
@@ -39,7 +39,7 @@ pub struct LocalValueArg {
             BidiValueType.BigInt => std.fmt.allocPrint(alloc, "BigInt(\"{s}\")", .{ _.stringVal }),
             BidiValueType.Date => std.fmt.allocPrint(alloc, "new Date(\"{s}\")", .{ _.stringVal }),
             BidiValueType.RegExp => std.fmt.allocPrint(alloc, "new RegExp(\"{s}\", \"{s}\")", .{ _.regexPattern, _.regexFlags }),
-            else => alloc.dupe(u8, "undefined"),
+            else => unsafe { alloc.dupe(u8, "undefined") },
         };
     }
 }
@@ -107,7 +107,7 @@ pub fn formatStackTraceJson(alloc: std.mem.Allocator, frames: []const JsStackFra
         try out.appendSlice(alloc, ",\"functionName\":");
         try appendJsonQuoted(alloc, &out, f.functionName);
         const nums = try std.fmt.allocPrint(alloc, ",\"lineNumber\":{d},\"columnNumber\":{d}}}", .{ f.lineNumber, f.columnNumber });
-        defer alloc.free(nums);
+        defer { unsafe { alloc.free(nums); } }
         try out.appendSlice(alloc, nums);
         i += 1;
     }

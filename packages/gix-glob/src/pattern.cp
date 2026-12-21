@@ -1,5 +1,7 @@
 // packages/gix-glob/src/pattern.cp
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { PatternMode, parsePattern, containsByte } from "./parse.cp";
 import { WildmatchMode, wildmatch } from "./wildmatch.cp";
 
@@ -27,7 +29,7 @@ pub struct Pattern {
 
     pub static fn fromBytesOwned(alloc: std.mem.Allocator, raw_text: []const u8): !Pattern? {
         const parsed = parsePattern(raw_text, true) ?? return null;
-        return Pattern { text: try alloc.dupe(u8, parsed.text), mode: parsed.mode, first_wildcard_pos: parsed.first_wildcard_pos, owned_alloc: alloc };
+        return Pattern { text: try unsafe { alloc.dupe(u8, parsed.text) }, mode: parsed.mode, first_wildcard_pos: parsed.first_wildcard_pos, owned_alloc: alloc };
     }
 
     pub static fn fromBytesWithoutNegation(raw_text: []const u8): Pattern? {
@@ -37,15 +39,15 @@ pub struct Pattern {
 
     pub static fn fromBytesWithoutNegationOwned(alloc: std.mem.Allocator, raw_text: []const u8): !Pattern? {
         const parsed = parsePattern(raw_text, false) ?? return null;
-        return Pattern { text: try alloc.dupe(u8, parsed.text), mode: parsed.mode, first_wildcard_pos: parsed.first_wildcard_pos, owned_alloc: alloc };
+        return Pattern { text: try unsafe { alloc.dupe(u8, parsed.text) }, mode: parsed.mode, first_wildcard_pos: parsed.first_wildcard_pos, owned_alloc: alloc };
     }
 
     pub fn deinit(*_) {
-        if (alloc := _.owned_alloc) { alloc.free(_.text); _.owned_alloc = null; }
+        if (alloc := _.owned_alloc) { unsafe { alloc.free(_.text); } _.owned_alloc = null; }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Pattern {
-        return Pattern { text: try alloc.dupe(u8, _.text), mode: _.mode, first_wildcard_pos: _.first_wildcard_pos, owned_alloc: alloc };
+        return Pattern { text: try unsafe { alloc.dupe(u8, _.text) }, mode: _.mode, first_wildcard_pos: _.first_wildcard_pos, owned_alloc: alloc };
     }
 
     pub fn isNegative(): bool { return _.mode.contains(PatternMode.NEGATIVE); }
@@ -87,13 +89,12 @@ pub struct Pattern {
     }
 
     pub fn toDisplayString(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(alloc);
-        if (_.mode.contains(PatternMode.NEGATIVE)) try buf.append(alloc, '!');
-        if (_.mode.contains(PatternMode.ABSOLUTE)) try buf.append(alloc, '/');
-        try buf.appendSlice(alloc, _.text);
-        if (_.mode.contains(PatternMode.MUST_BE_DIR)) try buf.append(alloc, '/');
-        return buf.toOwnedSlice(alloc);
+        let buf = OwnedBytes.init(alloc);
+        if (_.mode.contains(PatternMode.NEGATIVE)) try buf.appendByte('!');
+        if (_.mode.contains(PatternMode.ABSOLUTE)) try buf.appendByte('/');
+        try buf.appendSlice(_.text);
+        if (_.mode.contains(PatternMode.MUST_BE_DIR)) try buf.appendByte('/');
+        return buf.toOwnedSlice();
     }
 
     pub fn eq(other: Pattern): bool {

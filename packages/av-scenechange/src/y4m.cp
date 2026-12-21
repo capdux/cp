@@ -1,5 +1,7 @@
 // YUV4MPEG2 (Y4M) frame encoding/decoding, JSON results serialization, and CLI argument parsing.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Frame, FrameBuilder, ChromaSubsampling, assertPixelType } from "v-frame";
 import { Rational32 } from "./math.cp";
 import { SceneDetectionSpeed } from "./analyze/fast.cp";
@@ -143,8 +145,7 @@ pub fn encodeY4m(
         .Monochrome => "mono",
     };
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let hdr_buf: [128]u8 = undefined;
     const hdr = std.fmt.bufPrint(
@@ -152,10 +153,10 @@ pub fn encodeY4m(
         "YUV4MPEG2 W{d} H{d} F{d}:{d} Ip C{s}\n",
         .{ w, h, fps.numer, fps.denom, cs_tag },
     )?;
-    out.appendSlice(allocator, hdr)?;
+    out.appendSlice(hdr)?;
 
     for (f in frames) {
-        out.appendSlice(allocator, "FRAME\n")?;
+        out.appendSlice("FRAME\n")?;
         const y_s = f.y_plane.geometry().stride();
         const y_o = f.y_plane.geometry().dataOrigin();
         const y_d = f.y_plane.data();
@@ -164,11 +165,11 @@ pub fn encodeY4m(
             let c: usize = 0;
             while (c < w) {
                 if (comptime T == u8) {
-                    out.append(allocator, y_d[y_o + r * y_s + c])?;
+                    out.appendByte(y_d[y_o + r * y_s + c])?;
                 } else {
                     let b2: [2]u8 = undefined;
                     std.mem.writeInt(u16, &b2, y_d[y_o + r * y_s + c], .little);
-                    out.appendSlice(allocator, &b2)?;
+                    out.appendSlice(&b2)?;
                 }
                 c += 1;
             }
@@ -185,11 +186,11 @@ pub fn encodeY4m(
                 while (uc < cw) {
                     const val = u_p.pixel(uc, ur).?;
                     if (comptime T == u8) {
-                        out.append(allocator, val)?;
+                        out.appendByte(val)?;
                     } else {
                         let b2: [2]u8 = undefined;
                         std.mem.writeInt(u16, &b2, val, .little);
-                        out.appendSlice(allocator, &b2)?;
+                        out.appendSlice(&b2)?;
                     }
                     uc += 1;
                 }
@@ -201,11 +202,11 @@ pub fn encodeY4m(
                 while (vc < cw) {
                     const val = v_p.pixel(vc, vr).?;
                     if (comptime T == u8) {
-                        out.append(allocator, val)?;
+                        out.appendByte(val)?;
                     } else {
                         let b2: [2]u8 = undefined;
                         std.mem.writeInt(u16, &b2, val, .little);
-                        out.appendSlice(allocator, &b2)?;
+                        out.appendSlice(&b2)?;
                     }
                     vc += 1;
                 }
@@ -214,27 +215,26 @@ pub fn encodeY4m(
         }
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Serializes `DetectionResults` into JSON matching upstream `av-scenechange --output` format.
 pub fn serializeResultsJson(allocator: std.mem.Allocator, results: *const DetectionResults): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    out.appendSlice(allocator, "{\"scene_changes\":[")?;
+    out.appendSlice("{\"scene_changes\":[")?;
     let i: usize = 0;
     while (i < results.scene_changes.items.len) {
-        if (i > 0) out.append(allocator, ',')?;
+        if (i > 0) out.appendByte(',')?;
         let num_buf: [32]u8 = undefined;
         const s = std.fmt.bufPrint(&num_buf, "{d}", .{results.scene_changes.items[i]})?;
-        out.appendSlice(allocator, s)?;
+        out.appendSlice(s)?;
         i += 1;
     }
     let tail_buf: [64]u8 = undefined;
     const tail = std.fmt.bufPrint(&tail_buf, "],\"frame_count\":{d}}}", .{results.frame_count})?;
-    out.appendSlice(allocator, tail)?;
-    return out.toOwnedSlice(allocator);
+    out.appendSlice(tail)?;
+    return out.toOwnedSlice();
 }
 
 /// Parsed CLI configuration corresponding to upstream `av-scenechange` binary flags.

@@ -1,5 +1,7 @@
 // Pure CP PDF Content Stream Tokenizer, Xref Table Parser, Object Extractor, and Text Extractor.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsPdfError } from "./types.cp";
 import { pdfUnescape } from "./utils.cp";
 
@@ -146,10 +148,9 @@ fn isPdfNumberLexeme(s: []const u8): bool {
 /// Extract all plain text strings rendered via `Tj` / `TJ` operators in an uncompressed PDF content stream.
 pub fn extractTextFromContentStream(alloc: std.mem.Allocator, stream: []const u8): ![]u8 {
     const tokens = try tokenizePdfContentStream(alloc, stream);
-    defer alloc.free(tokens);
+    defer { unsafe { alloc.free(tokens); } }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < tokens.len) {
@@ -157,9 +158,9 @@ pub fn extractTextFromContentStream(alloc: std.mem.Allocator, stream: []const u8
         if (tok.kind == .Operator and std.mem.eql(u8, tok.lexeme, "Tj")) {
             if (i > 0 and tokens[i - 1].kind == .String) {
                 const unesc = try pdfUnescape(alloc, tokens[i - 1].lexeme);
-                defer alloc.free(unesc);
-                if (out.items.len > 0) try out.append(alloc, '\n');
-                try out.appendSlice(alloc, unesc);
+                defer { unsafe { alloc.free(unesc); } }
+                if (out.items.len > 0) try out.appendByte('\n');
+                try out.appendSlice(unesc);
             }
         } else if (tok.kind == .Operator and std.mem.eql(u8, tok.lexeme, "TJ")) {
             // Walk back to matching ArrayStart
@@ -167,20 +168,20 @@ pub fn extractTextFromContentStream(alloc: std.mem.Allocator, stream: []const u8
             while (j > 0 and tokens[j - 1].kind != .ArrayStart) {
                 j -= 1;
             }
-            if (out.items.len > 0) try out.append(alloc, '\n');
+            if (out.items.len > 0) try out.appendByte('\n');
             let k = j;
             while (k < i) {
                 if (tokens[k].kind == .String) {
                     const unesc = try pdfUnescape(alloc, tokens[k].lexeme);
-                    defer alloc.free(unesc);
-                    try out.appendSlice(alloc, unesc);
+                    defer { unsafe { alloc.free(unesc); } }
+                    try out.appendSlice(unesc);
                 }
                 k += 1;
             }
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Parse the `xref` table from a generated PDF binary buffer.

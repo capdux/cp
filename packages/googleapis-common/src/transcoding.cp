@@ -1,5 +1,7 @@
 // googleapis-common/src/transcoding.cp — RFC 3986 encoding, URI template wildcards, headers & User-Agent
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, strEq } from "cap:ascii";
 import { HeaderEntry, ParamEntry, UserAgentDirective } from "./schema.cp";
 
@@ -12,34 +14,32 @@ fn isRfc3986Unreserved(c: u8): bool {
 
 // Percent-encodes strictly per RFC 3986 (including !, ', (, ), *, and /).
 pub fn encodeWithSlashes(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         if (isRfc3986Unreserved(c)) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, HEX_UPPER[(c >> 4) & 0x0f]);
-            try out.append(allocator, HEX_UPPER[c & 0x0f]);
+            try out.appendByte('%');
+            try out.appendByte(HEX_UPPER[(c >> 4) & 0x0f]);
+            try out.appendByte(HEX_UPPER[c & 0x0f]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // Percent-encodes per RFC 3986 while preserving '/'.
 pub fn encodeWithoutSlashes(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         if (isRfc3986Unreserved(c) || c == '/') {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, HEX_UPPER[(c >> 4) & 0x0f]);
-            try out.append(allocator, HEX_UPPER[c & 0x0f]);
+            try out.appendByte('%');
+            try out.appendByte(HEX_UPPER[(c >> 4) & 0x0f]);
+            try out.appendByte(HEX_UPPER[c & 0x0f]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub enum WildcardKind {
@@ -52,7 +52,7 @@ pub struct TemplateWildcard {
     pub kind: WildcardKind,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -85,7 +85,7 @@ pub fn extractWildcards(allocator: std.mem.Allocator, url_template: []const u8):
                 }
                 if (name_slice.len > 0) {
                     try out.append(allocator, TemplateWildcard{
-                        name: try allocator.dupe(u8, name_slice),
+                        name: try unsafe { allocator.dupe(u8, name_slice) },
                         kind: kind,
                     });
                 }
@@ -112,8 +112,7 @@ pub fn expandUrlTemplate(
     url_template: []const u8,
     params: []const ParamEntry,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let pos: usize = 0;
     while (pos < url_template.len) {
@@ -132,19 +131,19 @@ pub fn expandUrlTemplate(
                     name_slice = inner[1..];
                 }
                 if (val := findParamValue(params, name_slice)) {
-                    if (is_slash_prefix) try out.append(allocator, '/');
+                    if (is_slash_prefix) try out.appendByte('/');
                     const enc = if (is_reserved) try encodeWithoutSlashes(allocator, val) else try encodeWithSlashes(allocator, val);
-                    defer allocator.free(enc);
-                    try out.appendSlice(allocator, enc);
+                    defer { unsafe { allocator.free(enc); } }
+                    try out.appendSlice(enc);
                 }
             }
             pos = close + 1;
         } else {
-            try out.append(allocator, url_template[pos]);
+            try out.appendByte(url_template[pos]);
             pos += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn serializeQueryParams(
@@ -152,8 +151,7 @@ pub fn serializeQueryParams(
     params: []const ParamEntry,
     exclude_keys: []const []const u8,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let first = true;
     for (p of params) {
@@ -165,25 +163,25 @@ pub fn serializeQueryParams(
             }
         }
         if (excluded) continue;
-        if (!first) try out.append(allocator, '&');
+        if (!first) try out.appendByte('&');
         const ek = try encodeWithSlashes(allocator, p.key);
-        defer allocator.free(ek);
+        defer { unsafe { allocator.free(ek); } }
         const ev = try encodeWithSlashes(allocator, p.value);
-        defer allocator.free(ev);
-        try out.appendSlice(allocator, ek);
-        try out.append(allocator, '=');
-        try out.appendSlice(allocator, ev);
+        defer { unsafe { allocator.free(ev); } }
+        try out.appendSlice(ek);
+        try out.appendByte('=');
+        try out.appendSlice(ev);
         first = false;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn headersToClassicHeaders(allocator: std.mem.Allocator, headers: []const HeaderEntry): !std.ArrayList(HeaderEntry) {
     let out: std.ArrayList(HeaderEntry) = .empty;
     errdefer {
         for (h of out.items) {
-            allocator.free(h.name);
-            allocator.free(h.value);
+            unsafe { allocator.free(h.name); }
+            unsafe { allocator.free(h.value); }
         }
         out.deinit(allocator);
     }
@@ -191,16 +189,16 @@ pub fn headersToClassicHeaders(allocator: std.mem.Allocator, headers: []const He
         let replaced = false;
         for (*existing of out.items) {
             if (eqIgnoreCase(existing.name, h.name)) {
-                allocator.free(existing.value);
-                existing.value = try allocator.dupe(u8, h.value);
+                unsafe { allocator.free(existing.value); }
+                existing.value = try unsafe { allocator.dupe(u8, h.value) };
                 replaced = true;
                 break;
             }
         }
         if (!replaced) {
             try out.append(allocator, HeaderEntry{
-                name: try allocator.dupe(u8, h.name),
-                value: try allocator.dupe(u8, h.value),
+                name: try unsafe { allocator.dupe(u8, h.name) },
+                value: try unsafe { allocator.dupe(u8, h.value) },
             });
         }
     }
@@ -208,21 +206,20 @@ pub fn headersToClassicHeaders(allocator: std.mem.Allocator, headers: []const He
 }
 
 pub fn formatUserAgent(allocator: std.mem.Allocator, directives: []const UserAgentDirective): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let idx: usize = 0;
     while (idx < directives.len) {
         const d = directives[idx];
-        if (idx > 0) try out.append(allocator, ' ');
-        try out.appendSlice(allocator, d.product);
-        try out.append(allocator, '/');
-        try out.appendSlice(allocator, d.version);
+        if (idx > 0) try out.appendByte(' ');
+        try out.appendSlice(d.product);
+        try out.appendByte('/');
+        try out.appendSlice(d.version);
         if (c := d.comment) {
-            try out.appendSlice(allocator, " (");
-            try out.appendSlice(allocator, c);
-            try out.append(allocator, ')');
+            try out.appendSlice(" (");
+            try out.appendSlice(c);
+            try out.appendByte(')');
         }
         idx += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

@@ -21,7 +21,7 @@ pub fn arrayMap(
     array: []const JsVal,
     iteratee: *const fn (value: JsVal) JsVal,
 ): ![]JsVal {
-    let out = alloc.alloc(JsVal, array.len) catch return DiffError.OutOfMemory;
+    let out = unsafe { alloc.alloc(JsVal, array.len) } catch return DiffError.OutOfMemory;
     for (i of 0..array.len) {
         out[i] = iteratee(array[i]);
     }
@@ -164,11 +164,11 @@ pub fn baseDifference(
     comparator: ComparatorFn?,
 ): ![]JsVal {
     if (array.len == 0) {
-        return alloc.alloc(JsVal, 0) catch return DiffError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return DiffError.OutOfMemory;
     }
 
     let mapped_values: ([]JsVal)? = null;
-    defer if (mv := mapped_values) { alloc.free(mv); }
+    defer if (mv := mapped_values) { unsafe { alloc.free(mv); } }
     let effective_values: []const JsVal = values;
     if (iter := iteratee) {
         const mv = try arrayMap(alloc, values, iter);

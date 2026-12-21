@@ -64,7 +64,7 @@ pub fn removeViewName(
     view_name: []const u8,
 ): ([]u8) ! ExrError {
     if (view_name.len == 0) {
-        const copy = allocator.alloc(u8, channel_name.len) catch return ExrError.OutOfMemory;
+        const copy = unsafe { allocator.alloc(u8, channel_name.len) } catch return ExrError.OutOfMemory;
         @memcpy(copy, channel_name);
         return copy;
     }
@@ -81,7 +81,7 @@ pub fn removeViewName(
     }
 
     const ld = last_dot orelse {
-        const copy = allocator.alloc(u8, channel_name.len) catch return ExrError.OutOfMemory;
+        const copy = unsafe { allocator.alloc(u8, channel_name.len) } catch return ExrError.OutOfMemory;
         @memcpy(copy, channel_name);
         return copy;
     };
@@ -98,7 +98,7 @@ pub fn removeViewName(
 
     const candidate = if (pd := prev_dot) channel_name[pd + 1 .. ld] else channel_name[0..ld];
     if (!std.mem.eql(u8, candidate, view_name)) {
-        const copy = allocator.alloc(u8, channel_name.len) catch return ExrError.OutOfMemory;
+        const copy = unsafe { allocator.alloc(u8, channel_name.len) } catch return ExrError.OutOfMemory;
         @memcpy(copy, channel_name);
         return copy;
     }
@@ -106,13 +106,13 @@ pub fn removeViewName(
     const suffix = channel_name[ld + 1 ..];
     if (pd := prev_dot) {
         const prefix = channel_name[0..pd];
-        let out = allocator.alloc(u8, prefix.len + 1 + suffix.len) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, prefix.len + 1 + suffix.len) } catch return ExrError.OutOfMemory;
         @memcpy(out[0..prefix.len], prefix);
         out[prefix.len] = '.';
         @memcpy(out[prefix.len + 1 ..], suffix);
         return out;
     } else {
-        const out = allocator.alloc(u8, suffix.len) catch return ExrError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, suffix.len) } catch return ExrError.OutOfMemory;
         @memcpy(out, suffix);
         return out;
     }
@@ -125,7 +125,7 @@ pub fn insertViewName(
     view_name: []const u8,
 ): ([]u8) ! ExrError {
     if (view_name.len == 0) {
-        const copy = allocator.alloc(u8, channel_name.len) catch return ExrError.OutOfMemory;
+        const copy = unsafe { allocator.alloc(u8, channel_name.len) } catch return ExrError.OutOfMemory;
         @memcpy(copy, channel_name);
         return copy;
     }
@@ -143,7 +143,7 @@ pub fn insertViewName(
     if (ld := last_dot) {
         const prefix = channel_name[0..ld];
         const suffix = channel_name[ld + 1 ..];
-        let out = allocator.alloc(u8, prefix.len + 1 + view_name.len + 1 + suffix.len) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, prefix.len + 1 + view_name.len + 1 + suffix.len) } catch return ExrError.OutOfMemory;
         @memcpy(out[0..prefix.len], prefix);
         out[prefix.len] = '.';
         @memcpy(out[prefix.len + 1 .. prefix.len + 1 + view_name.len], view_name);
@@ -151,7 +151,7 @@ pub fn insertViewName(
         @memcpy(out[prefix.len + 2 + view_name.len ..], suffix);
         return out;
     } else {
-        let out = allocator.alloc(u8, view_name.len + 1 + channel_name.len) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, view_name.len + 1 + channel_name.len) } catch return ExrError.OutOfMemory;
         @memcpy(out[0..view_name.len], view_name);
         out[view_name.len] = '.';
         @memcpy(out[view_name.len + 1 ..], channel_name);
@@ -192,9 +192,9 @@ pub fn areViewCounterparts(
     if (va.len == 0 || vb.len == 0 || std.mem.eql(u8, va, vb)) return false;
 
     const base_a = removeViewName(allocator, ch_a, va) catch |e| return e;
-    defer allocator.free(base_a);
+    defer { unsafe { allocator.free(base_a); } }
     const base_b = removeViewName(allocator, ch_b, vb) catch |e| return e;
-    defer allocator.free(base_b);
+    defer { unsafe { allocator.free(base_b); } }
 
     return std.mem.eql(u8, base_a, base_b);
 }

@@ -256,7 +256,7 @@ pub fn encodeSpanProto(allocator: std.mem.Allocator, span: Span): ![]u8 {
     let i: usize = 0;
     while (i < span.attributes.items.items.len) : (i += 1) {
         let kv_bytes = try encodeKeyValueProto(allocator, span.attributes.items.items[i]);
-        defer allocator.free(kv_bytes);
+        defer { unsafe { allocator.free(kv_bytes); } }
         try w.writeBytesField(allocator, 9, kv_bytes);
     }
     // field 15: status (Status message)
@@ -278,7 +278,7 @@ pub fn encodeResourceProto(allocator: std.mem.Allocator, res: Resource): ![]u8 {
     let i: usize = 0;
     while (i < res.attributes.items.items.len) : (i += 1) {
         let kv_bytes = try encodeKeyValueProto(allocator, res.attributes.items.items[i]);
-        defer allocator.free(kv_bytes);
+        defer { unsafe { allocator.free(kv_bytes); } }
         try w.writeBytesField(allocator, 1, kv_bytes);
     }
     return try w.toOwnedSlice(allocator);

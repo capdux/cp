@@ -229,10 +229,10 @@ pub fn computeLevenshtein(allocator: std.mem.Allocator, a: []const u8, b: []cons
     if (b.len == 0) return a.len;
 
     const cols = b.len + 1;
-    let prev_row = try allocator.alloc(usize, cols);
-    defer allocator.free(prev_row);
-    let cur_row = try allocator.alloc(usize, cols);
-    defer allocator.free(cur_row);
+    let prev_row = try unsafe { allocator.alloc(usize, cols) };
+    defer { unsafe { allocator.free(prev_row); } }
+    let cur_row = try unsafe { allocator.alloc(usize, cols) };
+    defer { unsafe { allocator.free(cur_row); } }
 
     let j: usize = 0;
     while (j < cols) {
@@ -285,8 +285,8 @@ pub fn detectRenameCandidates(
 
     if (deleted.len == 0 or added.len == 0) return out;
 
-    let used_added = try allocator.alloc(bool, added.len);
-    defer allocator.free(used_added);
+    let used_added = try unsafe { allocator.alloc(bool, added.len) };
+    defer { unsafe { allocator.free(used_added); } }
     @memset(used_added, false);
 
     for (d of deleted) {

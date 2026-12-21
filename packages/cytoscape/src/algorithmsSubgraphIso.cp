@@ -1,6 +1,8 @@
 // Cytoscape Subgraph Pattern Matching & Graph Similarity:
 // VF2-Style Backtracking Subgraph Isomorphism, Triangle/Square Motif Enumeration, and Jaccard Graph Similarity
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 
@@ -8,7 +10,7 @@ pub struct SubgraphMatch {
     pub mapping: []usize, // patternDenseIdx -> targetElemIdx
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.mapping);
+        unsafe { allocator.free(_.mapping); }
     }
 }
 
@@ -57,7 +59,7 @@ fn vf2Backtrack(
 ): !void {
     if (out.matches.items.len >= maxMatches) return;
     if (depth == patNodes.len) {
-        const copy = try allocator.dupe(usize, mapping);
+        const copy = try unsafe { allocator.dupe(usize, mapping) };
         try out.matches.append(allocator, SubgraphMatch{ mapping: copy });
         return;
     }
@@ -107,34 +109,32 @@ pub fn findSubgraphIsomorphisms(
     let out = SubgraphSearchResult.init();
     errdefer out.deinit(allocator);
 
-    let patNodes = std.ArrayListUnmanaged(usize).empty;
-    defer patNodes.deinit(allocator);
+    let patNodes = ManagedVec<usize>.init(allocator);
     let i: usize = 0;
     while (i < pattern.elements.items.len) {
         if (!pattern.elements.items[i].removed && pattern.elements.items[i].isNode()) {
-            try patNodes.append(allocator, i);
+            try patNodes.push(i);
         }
         i += 1;
     }
 
-    let tgtNodes = std.ArrayListUnmanaged(usize).empty;
-    defer tgtNodes.deinit(allocator);
+    let tgtNodes = ManagedVec<usize>.init(allocator);
     i = 0;
     while (i < target.elements.items.len) {
         if (!target.elements.items[i].removed && target.elements.items[i].isNode()) {
-            try tgtNodes.append(allocator, i);
+            try tgtNodes.push(i);
         }
         i += 1;
     }
 
     if (patNodes.items.len == 0 || patNodes.items.len > tgtNodes.items.len) return out;
 
-    let mapping = try allocator.alloc(usize, patNodes.items.len);
-    defer allocator.free(mapping);
+    let mapping = try unsafe { allocator.alloc(usize, patNodes.items.len) };
+    defer { unsafe { allocator.free(mapping); } }
     @memset(mapping, NO_ELEM);
 
-    let usedTarget = try allocator.alloc(bool, target.elements.items.len);
-    defer allocator.free(usedTarget);
+    let usedTarget = try unsafe { allocator.alloc(bool, target.elements.items.len) };
+    defer { unsafe { allocator.free(usedTarget); } }
     @memset(usedTarget, false);
 
     const limit = if (maxMatches > 0) maxMatches else 64;

@@ -65,7 +65,7 @@ pub struct UninterpretedOptionNamePart {
     is_extension: bool,
 
     pub fn deinit(*_: UninterpretedOptionNamePart, allocator: std.mem.Allocator) {
-        allocator.free(_.name_part);
+        unsafe { allocator.free(_.name_part); }
     }
 }
 
@@ -95,9 +95,9 @@ pub struct UninterpretedOption {
             p.deinit(allocator);
         }
         _.name.deinit(allocator);
-        if (v := _.identifier_value) allocator.free(v);
-        if (v := _.string_value) allocator.free(v);
-        if (v := _.aggregate_value) allocator.free(v);
+        if (v := _.identifier_value) unsafe { allocator.free(v); }
+        if (v := _.string_value) unsafe { allocator.free(v); }
+        if (v := _.aggregate_value) unsafe { allocator.free(v); }
     }
 }
 
@@ -147,15 +147,15 @@ pub struct FileOptions {
     }
 
     pub fn deinit(*_: FileOptions, allocator: std.mem.Allocator) {
-        if (v := _.java_package) allocator.free(v);
-        if (v := _.java_outer_classname) allocator.free(v);
-        if (v := _.go_package) allocator.free(v);
-        if (v := _.objc_class_prefix) allocator.free(v);
-        if (v := _.csharp_namespace) allocator.free(v);
-        if (v := _.swift_prefix) allocator.free(v);
-        if (v := _.php_class_prefix) allocator.free(v);
-        if (v := _.php_namespace) allocator.free(v);
-        if (v := _.ruby_package) allocator.free(v);
+        if (v := _.java_package) unsafe { allocator.free(v); }
+        if (v := _.java_outer_classname) unsafe { allocator.free(v); }
+        if (v := _.go_package) unsafe { allocator.free(v); }
+        if (v := _.objc_class_prefix) unsafe { allocator.free(v); }
+        if (v := _.csharp_namespace) unsafe { allocator.free(v); }
+        if (v := _.swift_prefix) unsafe { allocator.free(v); }
+        if (v := _.php_class_prefix) unsafe { allocator.free(v); }
+        if (v := _.php_namespace) unsafe { allocator.free(v); }
+        if (v := _.ruby_package) unsafe { allocator.free(v); }
         for (*u of _.uninterpreted_option.items) {
             u.deinit(allocator);
         }
@@ -352,11 +352,11 @@ pub struct FieldDescriptorProto {
     }
 
     pub fn deinit(*_: FieldDescriptorProto, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        if (v := _.type_name) allocator.free(v);
-        if (v := _.extendee) allocator.free(v);
-        if (v := _.default_value) allocator.free(v);
-        if (v := _.json_name) allocator.free(v);
+        unsafe { allocator.free(_.name); }
+        if (v := _.type_name) unsafe { allocator.free(v); }
+        if (v := _.extendee) unsafe { allocator.free(v); }
+        if (v := _.default_value) unsafe { allocator.free(v); }
+        if (v := _.json_name) unsafe { allocator.free(v); }
         _.options.deinit(allocator);
     }
 }
@@ -366,7 +366,7 @@ pub struct OneofDescriptorProto {
     options: OneofOptions,
 
     pub fn deinit(*_: OneofDescriptorProto, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         _.options.deinit(allocator);
     }
 }
@@ -377,7 +377,7 @@ pub struct EnumValueDescriptorProto {
     options: EnumValueOptions,
 
     pub fn deinit(*_: EnumValueDescriptorProto, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         _.options.deinit(allocator);
     }
 }
@@ -400,7 +400,7 @@ pub struct EnumDescriptorProto {
     }
 
     pub fn deinit(*_: EnumDescriptorProto, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*v of _.value.items) {
             v.deinit(allocator);
         }
@@ -408,7 +408,7 @@ pub struct EnumDescriptorProto {
         _.options.deinit(allocator);
         _.reserved_range.deinit(allocator);
         for (rn of _.reserved_name.items) {
-            allocator.free(rn);
+            unsafe { allocator.free(rn); }
         }
         _.reserved_name.deinit(allocator);
     }
@@ -442,7 +442,7 @@ pub struct DescriptorProto {
     }
 
     pub fn deinit(*_: DescriptorProto, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*f of _.field.items) {
             f.deinit(allocator);
         }
@@ -467,7 +467,7 @@ pub struct DescriptorProto {
         _.options.deinit(allocator);
         _.reserved_range.deinit(allocator);
         for (rn of _.reserved_name.items) {
-            allocator.free(rn);
+            unsafe { allocator.free(rn); }
         }
         _.reserved_name.deinit(allocator);
     }
@@ -496,9 +496,9 @@ pub struct MethodDescriptorProto {
     server_streaming: bool,
 
     pub fn deinit(*_: MethodDescriptorProto, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.input_type);
-        allocator.free(_.output_type);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.input_type); }
+        unsafe { allocator.free(_.output_type); }
         _.options.deinit(allocator);
     }
 }
@@ -517,7 +517,7 @@ pub struct ServiceDescriptorProto {
     }
 
     pub fn deinit(*_: ServiceDescriptorProto, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
         for (*m of _.method.items) {
             m.deinit(allocator);
         }
@@ -556,10 +556,10 @@ pub struct FileDescriptorProto {
     }
 
     pub fn deinit(*_: FileDescriptorProto, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        if (v := _.package) allocator.free(v);
+        unsafe { allocator.free(_.name); }
+        if (v := _.package) unsafe { allocator.free(v); }
         for (d of _.dependency.items) {
-            allocator.free(d);
+            unsafe { allocator.free(d); }
         }
         _.dependency.deinit(allocator);
         _.public_dependency.deinit(allocator);
@@ -581,7 +581,7 @@ pub struct FileDescriptorProto {
         }
         _.extension.deinit(allocator);
         _.options.deinit(allocator);
-        if (v := _.syntax) allocator.free(v);
+        if (v := _.syntax) unsafe { allocator.free(v); }
     }
 
     pub fn messageByName(_: FileDescriptorProto, name: []const u8): DescriptorProto? {

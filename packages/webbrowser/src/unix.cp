@@ -1,6 +1,8 @@
 // Unix/Linux/WSL/Flatpak/Haiku/XDG browser discovery & launching mirroring `crates.io/webbrowser@1.2.8/src/unix.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Browser, BrowserOptions, TargetType, WebbrowserError } from "./types.cp";
 import { CommandSpec, runCommand, findExecutableInPath, captureCommandStdout, getEnvVar, fileExists, readFileAlloc } from "./common.cp";
 
@@ -29,29 +31,28 @@ pub struct FieldCodeResult {
 }
 
 pub fn expandFieldCodes(alloc: std.mem.Allocator, opt: []const u8, url: []const u8): !FieldCodeResult {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let substituted = false;
     let i: usize = 0;
     while (i < opt.len) {
         if (opt[i] == '%' and i + 1 < opt.len) {
             const next = opt[i + 1];
             if (next == 's') {
-                try out.appendSlice(alloc, url);
+                try out.appendSlice(url);
                 substituted = true;
                 i += 2;
                 continue;
             } else if (next == '%') {
-                try out.append(alloc, '%');
+                try out.appendByte('%');
                 i += 2;
                 continue;
             }
         }
-        try out.append(alloc, opt[i]);
+        try out.appendByte(opt[i]);
         i += 1;
     }
     return FieldCodeResult {
-        text: try out.toOwnedSlice(alloc),
+        text: try out.toOwnedSlice(),
         substituted: substituted,
     };
 }
@@ -61,7 +62,7 @@ pub fn expandFieldCodes(alloc: std.mem.Allocator, opt: []const u8, url: []const 
 pub fn browserEnvCmdArr(alloc: std.mem.Allocator, browser_env: []const u8, url: []const u8): !std.ArrayList([]u8) {
     let out = std.ArrayList([]u8).empty;
     errdefer {
-        for (a of out.items) alloc.free(a);
+        for (a of out.items) unsafe { alloc.free(a); }
         out.deinit(alloc);
     }
 
@@ -79,7 +80,7 @@ pub fn browserEnvCmdArr(alloc: std.mem.Allocator, browser_env: []const u8, url: 
     }
 
     if (!url_added and out.items.len > 0) {
-        try out.append(alloc, try alloc.dupe(u8, url));
+        try out.append(alloc, try unsafe { alloc.dupe(u8, url) });
     }
     return out;
 }
@@ -87,7 +88,7 @@ pub fn browserEnvCmdArr(alloc: std.mem.Allocator, browser_env: []const u8, url: 
 /// Detect whether the current Linux kernel is running under Windows Subsystem for Linux (WSL).
 pub fn isWsl(): bool {
     const raw = readFileAlloc(std.heap.page_allocator, "/proc/sys/kernel/osrelease", 512) orelse return false;
-    defer std.heap.page_allocator.free(raw);
+    defer { unsafe { std.heap.page_allocator.free(raw); } }
     return isWslReleaseString(raw);
 }
 
@@ -164,7 +165,7 @@ fn containsIgnoreCase(haystack: []const u8, needle: []const u8): bool {
 pub fn base64Encode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     const TABLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     const out_len = ((input.len + 2) / 3) * 4;
-    let out = try alloc.alloc(u8, out_len);
+    let out = try unsafe { alloc.alloc(u8, out_len) };
     let i: usize = 0;
     let o: usize = 0;
     while (i < input.len) {
@@ -185,21 +186,19 @@ pub fn base64Encode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Build a UTF-16LE Base64-encoded PowerShell `Start-Process '<escaped_url>'` payload for WSL.
 /// Single quotes inside `url` are doubled (`''`) per PowerShell single-quoted string rules.
 pub fn wslPsEncodedStart(alloc: std.mem.Allocator, url: []const u8): ![]u8 {
-    let script = std.ArrayList(u8).empty;
-    defer script.deinit(alloc);
-    try script.appendSlice(alloc, "Start-Process '");
+    let script = OwnedBytes.init(alloc);
+    try script.appendSlice("Start-Process '");
     for (c of url) {
         if (c == '\'') {
-            try script.appendSlice(alloc, "''");
+            try script.appendSlice("''");
         } else {
-            try script.append(alloc, c);
+            try script.appendByte(c);
         }
     }
-    try script.append(alloc, '\'');
+    try script.appendByte('\'');
 
     // Encode UTF-8 script as UTF-16LE bytes (PowerShell -EncodedCommand requirement)
-    let utf16_bytes = std.ArrayList(u8).empty;
-    defer utf16_bytes.deinit(alloc);
+    let utf16_bytes = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < script.items.len) {
         const cp_len = std.unicode.utf8ByteSequenceLength(script.items[i]) catch 1;
@@ -207,16 +206,16 @@ pub fn wslPsEncodedStart(alloc: std.mem.Allocator, url: []const u8): ![]u8 {
         const cp: u21 = std.unicode.utf8Decode(script.items[i..end]) catch @as(u21, script.items[i]);
         if (cp <= 0xFFFF) {
             const u16v: u16 = @as(u16, @intCast(cp));
-            try utf16_bytes.append(alloc, @as(u8, @intCast(u16v & 0xFF)));
-            try utf16_bytes.append(alloc, @as(u8, @intCast((u16v >> 8) & 0xFF)));
+            try utf16_bytes.appendByte(@as(u8, @intCast(u16v & 0xFF)));
+            try utf16_bytes.appendByte(@as(u8, @intCast((u16v >> 8) & 0xFF)));
         } else {
             const v: u32 = @as(u32, cp) - 0x10000;
             const hi: u16 = @as(u16, @intCast(0xD800 + (v >> 10)));
             const lo: u16 = @as(u16, @intCast(0xDC00 + (v & 0x3FF)));
-            try utf16_bytes.append(alloc, @as(u8, @intCast(hi & 0xFF)));
-            try utf16_bytes.append(alloc, @as(u8, @intCast((hi >> 8) & 0xFF)));
-            try utf16_bytes.append(alloc, @as(u8, @intCast(lo & 0xFF)));
-            try utf16_bytes.append(alloc, @as(u8, @intCast((lo >> 8) & 0xFF)));
+            try utf16_bytes.appendByte(@as(u8, @intCast(hi & 0xFF)));
+            try utf16_bytes.appendByte(@as(u8, @intCast((hi >> 8) & 0xFF)));
+            try utf16_bytes.appendByte(@as(u8, @intCast(lo & 0xFF)));
+            try utf16_bytes.appendByte(@as(u8, @intCast((lo >> 8) & 0xFF)));
         }
         i = end;
     }
@@ -228,7 +227,7 @@ pub fn wslPsEncodedStart(alloc: std.mem.Allocator, url: []const u8): ![]u8 {
 pub fn getXdgDirs(alloc: std.mem.Allocator): !std.ArrayList([]u8) {
     let dirs = std.ArrayList([]u8).empty;
     errdefer {
-        for (d of dirs.items) alloc.free(d);
+        for (d of dirs.items) unsafe { alloc.free(d); }
         dirs.deinit(alloc);
     }
 
@@ -255,8 +254,8 @@ pub fn getXdgDirs(alloc: std.mem.Allocator): !std.ArrayList([]u8) {
             start = end + 1;
         }
     } else {
-        try dirs.append(alloc, try alloc.dupe(u8, "/usr/local/share/applications"));
-        try dirs.append(alloc, try alloc.dupe(u8, "/usr/share/applications"));
+        try dirs.append(alloc, try unsafe { alloc.dupe(u8, "/usr/local/share/applications") });
+        try dirs.append(alloc, try unsafe { alloc.dupe(u8, "/usr/share/applications") });
     }
     return dirs;
 }
@@ -284,7 +283,7 @@ pub fn parseDesktopExec(alloc: std.mem.Allocator, content: []const u8, url: []co
     const raw_exec = exec_line orelse return null;
     let args = std.ArrayList([]u8).empty;
     errdefer {
-        for (a of args.items) alloc.free(a);
+        for (a of args.items) unsafe { alloc.free(a); }
         args.deinit(alloc);
     }
 
@@ -315,17 +314,17 @@ pub fn parseDesktopExec(alloc: std.mem.Allocator, content: []const u8, url: []co
         }
         const t = tok.items;
         if (std.mem.eql(u8, t, "%u") or std.mem.eql(u8, t, "%U") or std.mem.eql(u8, t, "%f") or std.mem.eql(u8, t, "%F")) {
-            try args.append(alloc, try alloc.dupe(u8, url));
+            try args.append(alloc, try unsafe { alloc.dupe(u8, url) });
             url_inserted = true;
         } else if (t.len == 2 and t[0] == '%') {
             // Skip other desktop field codes (%i, %c, %k, etc.)
         } else if (t.len > 0) {
-            try args.append(alloc, try alloc.dupe(u8, t));
+            try args.append(alloc, try unsafe { alloc.dupe(u8, t) });
         }
     }
 
     if (!url_inserted and args.items.len > 0) {
-        try args.append(alloc, try alloc.dupe(u8, url));
+        try args.append(alloc, try unsafe { alloc.dupe(u8, url) });
     }
     return args;
 }
@@ -347,12 +346,12 @@ pub fn tryWithBrowserEnv(alloc: std.mem.Allocator, url: []const u8, options: Bro
                 continue;
             };
             defer {
-                for (a of argv.items) alloc.free(a);
+                for (a of argv.items) unsafe { alloc.free(a); }
                 argv.deinit(alloc);
             }
             if (argv.items.len > 0) {
                 if (exe := findExecutableInPath(alloc, argv.items[0])) {
-                    defer alloc.free(exe);
+                    defer { unsafe { alloc.free(exe); } }
                     let spec = CommandSpec.init(alloc, exe) catch return WebbrowserError.other("oom");
                     defer spec.deinit();
                     let k: usize = 1;
@@ -381,9 +380,9 @@ fn tryWsl(alloc: std.mem.Allocator, options: BrowserOptions, target: *const Targ
         if (wsl_file_err.isOk()) return wsl_file_err;
     }
     const ps = findExecutableInPath(alloc, "powershell.exe") orelse return WebbrowserError.notFound("powershell.exe not found");
-    defer alloc.free(ps);
+    defer { unsafe { alloc.free(ps); } }
     const encoded = wslPsEncodedStart(alloc, target.asStr()) catch return WebbrowserError.other("oom");
-    defer alloc.free(encoded);
+    defer { unsafe { alloc.free(encoded); } }
     let spec = CommandSpec.init(alloc, ps) catch return WebbrowserError.other("oom");
     defer spec.deinit();
     spec.pushArg("-NoProfile") catch return WebbrowserError.other("oom");
@@ -395,14 +394,14 @@ fn tryWsl(alloc: std.mem.Allocator, options: BrowserOptions, target: *const Targ
 /// Convert a POSIX path to a Windows path using `wslpath -w` (used for WSL `file://` URLs).
 pub fn wslPathToWindows(alloc: std.mem.Allocator, posix_path: []const u8): ([]u8)? {
     const wslpath = findExecutableInPath(alloc, "wslpath") orelse return null;
-    defer alloc.free(wslpath);
+    defer { unsafe { alloc.free(wslpath); } }
     const out = captureCommandStdout(alloc, &.{ wslpath, "-w", posix_path }) orelse return null;
     const trimmed = std.mem.trim(u8, out, " \t\r\n");
-    const dup = alloc.dupe(u8, trimmed) catch {
-        alloc.free(out);
+    const dup = unsafe { alloc.dupe(u8, trimmed) } catch {
+        unsafe { alloc.free(out); }
         return null;
     };
-    alloc.free(out);
+    unsafe { alloc.free(out); }
     return dup;
 }
 
@@ -428,11 +427,11 @@ pub fn parseRegQueryValue(output: []const u8): ([]const u8)? {
 
 fn tryWslFile(alloc: std.mem.Allocator, options: BrowserOptions, target: *const TargetType): WebbrowserError {
     const win_path = wslPathToWindows(alloc, target.pathStr()) orelse return WebbrowserError.notFound("wslpath failed");
-    defer alloc.free(win_path);
+    defer { unsafe { alloc.free(win_path); } }
     const ps = findExecutableInPath(alloc, "powershell.exe") orelse return WebbrowserError.notFound("powershell.exe not found");
-    defer alloc.free(ps);
+    defer { unsafe { alloc.free(ps); } }
     const encoded = wslPsEncodedStart(alloc, win_path) catch return WebbrowserError.other("oom");
-    defer alloc.free(encoded);
+    defer { unsafe { alloc.free(encoded); } }
     let spec = CommandSpec.init(alloc, ps) catch return WebbrowserError.other("oom");
     defer spec.deinit();
     spec.pushArg("-NoProfile") catch return WebbrowserError.other("oom");
@@ -463,7 +462,7 @@ pub fn buildFlatpakPortalArgs(alloc: std.mem.Allocator, url: []const u8): !Comma
 pub fn tryFlatpak(alloc: std.mem.Allocator, options: BrowserOptions, target: *const TargetType): WebbrowserError {
     if (!target.isHttp()) return WebbrowserError.invalidInput("flatpak portal requires http(s) url");
     const gdbus = findExecutableInPath(alloc, "gdbus") orelse return WebbrowserError.notFound("gdbus not found");
-    defer alloc.free(gdbus);
+    defer { unsafe { alloc.free(gdbus); } }
     let spec = buildFlatpakPortalArgs(alloc, target.asStr()) catch return WebbrowserError.other("oom");
     defer spec.deinit();
     return runCommand(alloc, &spec, true, options);
@@ -472,7 +471,7 @@ pub fn tryFlatpak(alloc: std.mem.Allocator, options: BrowserOptions, target: *co
 /// Try opening `url` on Haiku OS via `/bin/open` or `WebPositive`.
 pub fn tryHaiku(alloc: std.mem.Allocator, options: BrowserOptions, url: []const u8): WebbrowserError {
     if (exe := findExecutableInPath(alloc, "WebPositive")) {
-        defer alloc.free(exe);
+        defer { unsafe { alloc.free(exe); } }
         let spec = CommandSpec.init(alloc, exe) catch return WebbrowserError.other("oom");
         defer spec.deinit();
         spec.pushArg(url) catch return WebbrowserError.other("oom");
@@ -541,7 +540,7 @@ pub fn desktopOpenersForEnv(de: []const u8): []const []const u8 {
 pub fn getMimeappsPaths(alloc: std.mem.Allocator): !std.ArrayList([]u8) {
     let paths = std.ArrayList([]u8).empty;
     errdefer {
-        for (p of paths.items) alloc.free(p);
+        for (p of paths.items) unsafe { alloc.free(p); }
         paths.deinit(alloc);
     }
     if (cfg_home := getEnvVar("XDG_CONFIG_HOME")) {
@@ -553,33 +552,33 @@ pub fn getMimeappsPaths(alloc: std.mem.Allocator): !std.ArrayList([]u8) {
             try paths.append(alloc, try std.fs.path.join(alloc, &.{ home, ".config", "mimeapps.list" }));
         }
     }
-    try paths.append(alloc, try alloc.dupe(u8, "/etc/xdg/mimeapps.list"));
-    try paths.append(alloc, try alloc.dupe(u8, "/usr/local/share/applications/mimeapps.list"));
-    try paths.append(alloc, try alloc.dupe(u8, "/usr/share/applications/mimeapps.list"));
+    try paths.append(alloc, try unsafe { alloc.dupe(u8, "/etc/xdg/mimeapps.list") });
+    try paths.append(alloc, try unsafe { alloc.dupe(u8, "/usr/local/share/applications/mimeapps.list") });
+    try paths.append(alloc, try unsafe { alloc.dupe(u8, "/usr/share/applications/mimeapps.list") });
     return paths;
 }
 
 fn tryOpenDesktopFile(alloc: std.mem.Allocator, desktop_name: []const u8, options: BrowserOptions, url: []const u8): WebbrowserError {
     let dirs = getXdgDirs(alloc) catch return WebbrowserError.other("oom");
     defer {
-        for (d of dirs.items) alloc.free(d);
+        for (d of dirs.items) unsafe { alloc.free(d); }
         dirs.deinit(alloc);
     }
     for (d of dirs.items) {
         const full = std.fs.path.join(alloc, &.{ d, desktop_name }) catch continue;
-        defer alloc.free(full);
+        defer { unsafe { alloc.free(full); } }
         const content = readFileAlloc(alloc, full, 128 * 1024) orelse continue;
-        defer alloc.free(content);
+        defer { unsafe { alloc.free(content); } }
         const parsed_opt = parseDesktopExec(alloc, content, url) catch continue;
         if (argv := parsed_opt) {
             let mut_argv = argv;
             defer {
-                for (a of mut_argv.items) alloc.free(a);
+                for (a of mut_argv.items) unsafe { alloc.free(a); }
                 mut_argv.deinit(alloc);
             }
             if (mut_argv.items.len > 0) {
                 if (exe := findExecutableInPath(alloc, mut_argv.items[0])) {
-                    defer alloc.free(exe);
+                    defer { unsafe { alloc.free(exe); } }
                     let spec = CommandSpec.init(alloc, exe) catch continue;
                     defer spec.deinit();
                     let k: usize = 1;
@@ -599,9 +598,9 @@ fn tryOpenDesktopFile(alloc: std.mem.Allocator, desktop_name: []const u8, option
 fn tryXdg(alloc: std.mem.Allocator, options: BrowserOptions, url: []const u8): WebbrowserError {
     // 1. Try xdg-settings get default-web-browser -> parse .desktop
     if (xdg_settings := findExecutableInPath(alloc, "xdg-settings")) {
-        defer alloc.free(xdg_settings);
+        defer { unsafe { alloc.free(xdg_settings); } }
         if (raw_out := captureCommandStdout(alloc, &.{ xdg_settings, "get", "default-web-browser" })) {
-            defer alloc.free(raw_out);
+            defer { unsafe { alloc.free(raw_out); } }
             const desktop_name = std.mem.trim(u8, raw_out, " \t\r\n");
             if (desktop_name.len > 0) {
                 const err = tryOpenDesktopFile(alloc, desktop_name, options, url);
@@ -614,12 +613,12 @@ fn tryXdg(alloc: std.mem.Allocator, options: BrowserOptions, url: []const u8): W
     if (mime_paths := getMimeappsPaths(alloc) catch null) {
         let mp = mime_paths;
         defer {
-            for (p of mp.items) alloc.free(p);
+            for (p of mp.items) unsafe { alloc.free(p); }
             mp.deinit(alloc);
         }
         for (p of mp.items) {
             const content = readFileAlloc(alloc, p, 128 * 1024) orelse continue;
-            defer alloc.free(content);
+            defer { unsafe { alloc.free(content); } }
             if (desktop_name := parseMimeappsDefaultBrowser(content)) {
                 const err = tryOpenDesktopFile(alloc, desktop_name, options, url);
                 if (err.isOk()) return err;
@@ -641,7 +640,7 @@ fn tryXdg(alloc: std.mem.Allocator, options: BrowserOptions, url: []const u8): W
     ];
     for (cmd of fallbacks) {
         if (exe := findExecutableInPath(alloc, cmd)) {
-            defer alloc.free(exe);
+            defer { unsafe { alloc.free(exe); } }
             let spec = CommandSpec.init(alloc, exe) catch continue;
             defer spec.deinit();
             spec.pushArg(url) catch continue;
@@ -661,7 +660,7 @@ pub fn openBrowserUnix(alloc: std.mem.Allocator, browser: Browser, target: *cons
             else if (browser == Browser.WebPositive) "WebPositive"
             else return WebbrowserError.notFound("Only the default browser is supported on this platform right now");
         const exe = findExecutableInPath(alloc, exe_name) orelse return WebbrowserError.notFound("requested browser not found");
-        defer alloc.free(exe);
+        defer { unsafe { alloc.free(exe); } }
         let spec = CommandSpec.init(alloc, exe) catch return WebbrowserError.other("oom");
         defer spec.deinit();
         spec.pushArg(target.asStr()) catch return WebbrowserError.other("oom");

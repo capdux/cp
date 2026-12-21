@@ -18,9 +18,9 @@ pub struct ListenerEntry {
     pub active: bool = true,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.eventName.len > 0) allocator.free(_.eventName);
-        if (_.namespace.len > 0) allocator.free(_.namespace);
-        if (_.selector.len > 0) allocator.free(_.selector);
+        if (_.eventName.len > 0) unsafe { allocator.free(_.eventName); }
+        if (_.namespace.len > 0) unsafe { allocator.free(_.namespace); }
+        if (_.selector.len > 0) unsafe { allocator.free(_.selector); }
         _.eventName = "";
         _.namespace = "";
         _.selector = "";
@@ -98,7 +98,7 @@ pub struct CyEventEmitter {
         once: bool,
     ): !u64 {
         const specs = try splitWhitespace(allocator, eventsStr);
-        defer allocator.free(specs);
+        defer { unsafe { allocator.free(specs); } }
         let firstId: u64 = 0;
         for (spec of specs) {
             const parsed = parseEventSpec(spec);
@@ -106,11 +106,11 @@ pub struct CyEventEmitter {
             const id = _.nextListenerId;
             _.nextListenerId += 1;
             if (firstId == 0) firstId = id;
-            const en = try allocator.dupe(u8, parsed.eventName);
-            errdefer allocator.free(en);
-            const ns = try allocator.dupe(u8, parsed.namespace);
-            errdefer allocator.free(ns);
-            const sel = try allocator.dupe(u8, trimAscii(selector));
+            const en = try unsafe { allocator.dupe(u8, parsed.eventName) };
+            errdefer { unsafe { allocator.free(en); } }
+            const ns = try unsafe { allocator.dupe(u8, parsed.namespace) };
+            errdefer { unsafe { allocator.free(ns); } }
+            const sel = try unsafe { allocator.dupe(u8, trimAscii(selector)) };
             try _.listeners.append(allocator, ListenerEntry{
                 id: id,
                 eventName: en,
@@ -142,7 +142,7 @@ pub struct CyEventEmitter {
         }
 
         const specs = try splitWhitespace(allocator, trimmedEvents);
-        defer allocator.free(specs);
+        defer { unsafe { allocator.free(specs); } }
 
         let removed: usize = 0;
         let i: usize = 0;

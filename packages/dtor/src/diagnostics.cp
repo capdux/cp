@@ -1,5 +1,7 @@
 // dtor::diagnostics — Compile-time safety auditor & diagnostic formatter for #[dtor] usages
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DtorAttr } from "./attrs.cp";
 import { ParsedFn } from "./parse.cp";
 import { ObjectFormat, TargetSpec } from "./target.cp";
@@ -29,7 +31,7 @@ pub struct DtorDiagnostic {
         return .{
             .level = level,
             .code = code,
-            .message = try allocator.dupe(u8, msg),
+            .message = try unsafe { allocator.dupe(u8, msg) },
         };
     }
 
@@ -38,7 +40,7 @@ pub struct DtorDiagnostic {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.message);
+        unsafe { allocator.free(_.message); }
     }
 }
 
@@ -80,16 +82,15 @@ pub struct DtorAuditReport {
     }
 
     pub fn formatAll(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
-            if (i > 0) try out.append(allocator, '\n');
+            if (i > 0) try out.appendByte('\n');
             const line = try _.items.items[i].format(allocator);
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {

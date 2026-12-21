@@ -78,7 +78,7 @@ pub fn freeExports(alloc: std.mem.Allocator, list: *[]EsmExport) {
     for (i of 0..list.len) {
         list[i].deinit(alloc);
     }
-    alloc.free(list);
+    unsafe { alloc.free(list); }
 }
 
 pub fn findStaticImports(alloc: std.mem.Allocator, code: []const u8): ![]StaticImport {

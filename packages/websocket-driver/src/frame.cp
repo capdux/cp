@@ -97,7 +97,7 @@ pub fn generateAccept(alloc: std.mem.Allocator, sec_ws_key: []const u8): ![]u8 {
     hasher.final(&digest);
 
     const enc_len = std.base64.standard.Encoder.calcSize(digest.len);
-    const out = try alloc.alloc(u8, enc_len);
+    const out = try unsafe { alloc.alloc(u8, enc_len) };
     * = std.base64.standard.Encoder.encode(out, &digest);
     return out;
 }
@@ -110,7 +110,7 @@ pub fn generateKey(alloc: std.mem.Allocator, seed: u64): ![]u8 {
         raw[i] = @truncate(s >> 56);
     }
     const enc_len = std.base64.standard.Encoder.calcSize(raw.len);
-    const out = try alloc.alloc(u8, enc_len);
+    const out = try unsafe { alloc.alloc(u8, enc_len) };
     * = std.base64.standard.Encoder.encode(out, &raw);
     return out;
 }

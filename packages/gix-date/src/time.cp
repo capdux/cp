@@ -93,7 +93,7 @@ pub struct Time {
             .Raw => {
                 let tmp: [32]u8 = undefined;
                 const slice = _.writeToSlice(&tmp) ?? return error.OffsetTooLarge;
-                return allocator.dupe(u8, slice);
+                return unsafe { allocator.dupe(u8, slice) };
             },
         }
     }

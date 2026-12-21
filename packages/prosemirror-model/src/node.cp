@@ -4,6 +4,8 @@ import { ContentMatch } from "./content.cp";
 import { Schema, NodeType } from "./schema.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct ChildIndexResult {
     pub index: usize = 0,
     pub offset: usize = 0,
@@ -47,10 +49,10 @@ pub struct Fragment {
             if (n.isText() && out.items.len > 0) {
                 let last = &out.items[out.items.len - 1];
                 if (last.isText() && Mark.sameSet(last.marks, n.marks)) {
-                    let merged = try allocator.alloc(u8, last.text.len + n.text.len);
+                    let merged = try unsafe { allocator.alloc(u8, last.text.len + n.text.len) };
                     @memcpy(merged[0..last.text.len], last.text);
                     @memcpy(merged[last.text.len..], n.text);
-                    allocator.free(last.text);
+                    unsafe { allocator.free(last.text); }
                     last.text = merged;
                     total_size += n.text.len;
                     continue;
@@ -69,13 +71,13 @@ pub struct Fragment {
 
     pub fn clone(allocator: std.mem.Allocator): !Fragment {
         if (_.content.len == 0) return Fragment.empty();
-        let arr = try allocator.alloc(Node, _.content.len);
+        let arr = try unsafe { allocator.alloc(Node, _.content.len) };
         let built: usize = 0;
         errdefer {
             for (i of 0..built) {
                 arr[@as(usize, @intCast(i))].deinit(allocator);
             }
-            allocator.free(arr);
+            unsafe { allocator.free(arr); }
         }
         for (i of 0.._.content.len) {
             const idx = @as(usize, @intCast(i));
@@ -92,7 +94,7 @@ pub struct Fragment {
         for (i of 0.._.content.len) {
             _.content[@as(usize, @intCast(i))].deinit(allocator);
         }
-        if (_.content.len > 0) allocator.free(_.content);
+        if (_.content.len > 0) unsafe { allocator.free(_.content); }
         _.content = [];
         _.size = 0;
     }
@@ -197,22 +199,21 @@ pub struct Fragment {
     pub fn append(allocator: std.mem.Allocator, other: Fragment): !Fragment {
         if (other.size == 0) return try _.clone(allocator);
         if (_.size == 0) return try other.clone(allocator);
-        let combined = std.ArrayList(Node).empty;
-        defer combined.deinit(allocator);
-        for (n of _.content) try combined.append(allocator, n);
-        for (n of other.content) try combined.append(allocator, n);
+        let combined = ManagedVec<Node>.init(allocator);
+        for (n of _.content) try combined.push(n);
+        for (n of other.content) try combined.push(n);
         return try Fragment.fromSlice(allocator, combined.items);
     }
 
     pub fn replaceChild(allocator: std.mem.Allocator, index: usize, node: Node): !Fragment {
         if (index >= _.content.len) return ModelError.InvalidRange;
-        let arr = try allocator.alloc(Node, _.content.len);
+        let arr = try unsafe { allocator.alloc(Node, _.content.len) };
         let built: usize = 0;
         errdefer {
             for (i of 0..built) {
                 arr[@as(usize, @intCast(i))].deinit(allocator);
             }
-            allocator.free(arr);
+            unsafe { allocator.free(arr); }
         }
         let total: usize = 0;
         for (i of 0.._.content.len) {
@@ -229,18 +230,16 @@ pub struct Fragment {
     }
 
     pub fn addToStart(allocator: std.mem.Allocator, node: Node): !Fragment {
-        let list = std.ArrayList(Node).empty;
-        defer list.deinit(allocator);
-        try list.append(allocator, node);
-        for (n of _.content) try list.append(allocator, n);
+        let list = ManagedVec<Node>.init(allocator);
+        try list.push(node);
+        for (n of _.content) try list.push(n);
         return try Fragment.fromSlice(allocator, list.items);
     }
 
     pub fn addToEnd(allocator: std.mem.Allocator, node: Node): !Fragment {
-        let list = std.ArrayList(Node).empty;
-        defer list.deinit(allocator);
-        for (n of _.content) try list.append(allocator, n);
-        try list.append(allocator, node);
+        let list = ManagedVec<Node>.init(allocator);
+        for (n of _.content) try list.push(n);
+        try list.push(node);
         return try Fragment.fromSlice(allocator, list.items);
     }
 
@@ -412,10 +411,10 @@ pub struct Node {
             let tmp = frag;
             tmp.deinit(allocator);
         }
-        const mset = if (ms := marks) try cloneMarkSet(allocator, ms) else try allocator.alloc(Mark, 0);
+        const mset = if (ms := marks) try cloneMarkSet(allocator, ms) else try unsafe { allocator.alloc(Mark, 0) };
         errdefer freeMarkSet(allocator, mset);
         return Node{
-            type_name: try allocator.dupe(u8, nt.name),
+            type_name: try unsafe { allocator.dupe(u8, nt.name) },
             is_block_node: nt.is_block,
             is_inline_node: nt.is_inline,
             is_text_node: false,
@@ -435,12 +434,12 @@ pub struct Node {
         marks: ([]const Mark)?,
     ): !Node {
         if (text_str.len == 0) return ModelError.InvalidContent;
-        const tdup = try allocator.dupe(u8, text_str);
-        errdefer allocator.free(tdup);
-        const mset = if (ms := marks) try cloneMarkSet(allocator, ms) else try allocator.alloc(Mark, 0);
+        const tdup = try unsafe { allocator.dupe(u8, text_str) };
+        errdefer { unsafe { allocator.free(tdup); } }
+        const mset = if (ms := marks) try cloneMarkSet(allocator, ms) else try unsafe { allocator.alloc(Mark, 0) };
         errdefer freeMarkSet(allocator, mset);
         return Node{
-            type_name: try allocator.dupe(u8, "text"),
+            type_name: try unsafe { allocator.dupe(u8, "text") },
             is_block_node: false,
             is_inline_node: true,
             is_text_node: true,
@@ -467,9 +466,8 @@ pub struct Node {
         let frag = if (c := content) try c.clone(allocator) else Fragment.empty();
         errdefer frag.deinit(allocator);
 
-        let types = std.ArrayList([]const u8).empty;
-        defer types.deinit(allocator);
-        for (ch of frag.content) try types.append(allocator, ch.type_name);
+        let types = ManagedVec<[]const u8>.init(allocator);
+        for (ch of frag.content) try types.push(ch.type_name);
 
         const matched = nt.contentMatch().matchTypeSequence(types.items);
         if (m := matched) {
@@ -481,8 +479,8 @@ pub struct Node {
             const empty_types: [0][]const u8 = [];
             if (fill_names := try m.fillBeforeTypes(allocator, &empty_types, true)) {
                 defer {
-                    for (fnm of fill_names) allocator.free(fnm);
-                    allocator.free(fill_names);
+                    for (fnm of fill_names) unsafe { allocator.free(fnm); }
+                    unsafe { allocator.free(fill_names); }
                 }
                 for (fnm of fill_names) {
                     const maybe_child = try Node.createAndFill(allocator, schema, fnm, null, null, null);
@@ -506,8 +504,8 @@ pub struct Node {
     }
 
     pub fn clone(allocator: std.mem.Allocator): !Node {
-        const name_dup = try allocator.dupe(u8, _.type_name);
-        errdefer allocator.free(name_dup);
+        const name_dup = try unsafe { allocator.dupe(u8, _.type_name) };
+        errdefer { unsafe { allocator.free(name_dup); } }
         const attrs_dup = try _.attrs.clone(allocator);
         errdefer {
             let tmp = attrs_dup;
@@ -520,7 +518,7 @@ pub struct Node {
         }
         const marks_dup = try cloneMarkSet(allocator, _.marks);
         errdefer freeMarkSet(allocator, marks_dup);
-        const text_dup: []u8 = if (_.text.len > 0) try allocator.dupe(u8, _.text) else try allocator.alloc(u8, 0);
+        const text_dup: []u8 = if (_.text.len > 0) try unsafe { allocator.dupe(u8, _.text) } else try unsafe { allocator.alloc(u8, 0) };
         return Node{
             type_name: name_dup,
             is_block_node: _.is_block_node,
@@ -537,11 +535,11 @@ pub struct Node {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.type_name.len > 0) allocator.free(_.type_name);
+        if (_.type_name.len > 0) unsafe { allocator.free(_.type_name); }
         _.attrs.deinit(allocator);
         _.content.deinit(allocator);
         freeMarkSet(allocator, _.marks);
-        if (_.text.len > 0) allocator.free(_.text);
+        if (_.text.len > 0) unsafe { allocator.free(_.text); }
         _.type_name = "";
         _.marks = [];
         _.text = "";
@@ -634,7 +632,7 @@ pub struct Node {
     }
 
     pub fn textContent(allocator: std.mem.Allocator): ![]u8 {
-        if (_.is_text_node) return try allocator.dupe(u8, _.text);
+        if (_.is_text_node) return try unsafe { allocator.dupe(u8, _.text) };
         return try _.content.textBetween(allocator, 0, _.content.size, null, null);
     }
 

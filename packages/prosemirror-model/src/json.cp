@@ -5,6 +5,8 @@ import { Node, Fragment } from "./node.cp";
 import { Slice } from "./replace.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 struct JsonCursor {
     src: []const u8,
     pos: usize = 0,
@@ -34,25 +36,24 @@ struct JsonCursor {
 
     fn parseString(*_, allocator: std.mem.Allocator): ![]u8 {
         try _.expect('"');
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
-            if (c == '"') return try out.toOwnedSlice(allocator);
+            if (c == '"') return try out.toOwnedSlice();
             if (c == '\\') {
                 if (_.pos >= _.src.len) return ModelError.InvalidJson;
                 const esc = _.src[_.pos];
                 _.pos += 1;
-                if (esc == '"') try out.append(allocator, '"')
-                else if (esc == '\\') try out.append(allocator, '\\')
-                else if (esc == '/') try out.append(allocator, '/')
-                else if (esc == 'n') try out.append(allocator, '\n')
-                else if (esc == 'r') try out.append(allocator, '\r')
-                else if (esc == 't') try out.append(allocator, '\t')
-                else try out.append(allocator, esc);
+                if (esc == '"') try out.appendByte('"')
+                else if (esc == '\\') try out.appendByte('\\')
+                else if (esc == '/') try out.appendByte('/')
+                else if (esc == 'n') try out.appendByte('\n')
+                else if (esc == 'r') try out.appendByte('\r')
+                else if (esc == 't') try out.appendByte('\t')
+                else try out.appendByte(esc);
             } else {
-                try out.append(allocator, c);
+                try out.appendByte(c);
             }
         }
         return ModelError.InvalidJson;
@@ -110,7 +111,7 @@ struct JsonCursor {
         }
         while (true) {
             const k = try _.parseString(allocator);
-            defer allocator.free(k);
+            defer { unsafe { allocator.free(k); } }
             try _.expect(':');
             let v = try _.parseAttrValue(allocator);
             defer v.deinit(allocator);
@@ -169,17 +170,17 @@ struct JsonCursor {
     fn parseMark(*_, allocator: std.mem.Allocator, schema: *const Schema): !Mark {
         try _.expect('{');
         let type_name: []u8 = "";
-        defer if (type_name.len > 0) allocator.free(type_name);
+        defer if (type_name.len > 0) unsafe { allocator.free(type_name); }
         let attrs: Attrs? = null;
         defer if (attrs != null) attrs.?.deinit(allocator);
 
         if (_.peek() != '}') {
             while (true) {
                 const k = try _.parseString(allocator);
-                defer allocator.free(k);
+                defer { unsafe { allocator.free(k); } }
                 try _.expect(':');
                 if (std.mem.eql(u8, k, "type")) {
-                    if (type_name.len > 0) allocator.free(type_name);
+                    if (type_name.len > 0) unsafe { allocator.free(type_name); }
                     type_name = try _.parseString(allocator);
                 } else if (std.mem.eql(u8, k, "attrs")) {
                     if (attrs != null) attrs.?.deinit(allocator);
@@ -198,10 +199,10 @@ struct JsonCursor {
 
     fn parseFragment(*_, allocator: std.mem.Allocator, schema: *const Schema): !Fragment {
         try _.expect('[');
-        let list = std.ArrayList(Node).empty;
+        let list = ManagedVec<Node>.init(allocator);
         defer {
             for (i of 0..list.items.len) list.items[@as(usize, @intCast(i))].deinit(allocator);
-            list.deinit(allocator);
+            list.deinit();
         }
         if (_.peek() == ']') {
             _.pos += 1;
@@ -209,7 +210,7 @@ struct JsonCursor {
         }
         while (true) {
             const n = try _.parseNode(allocator, schema);
-            try list.append(allocator, n);
+            try list.push(n);
             if (_.peek() == ']') {
                 _.pos += 1;
                 break;
@@ -222,30 +223,30 @@ struct JsonCursor {
     fn parseNode(*_, allocator: std.mem.Allocator, schema: *const Schema): !Node {
         try _.expect('{');
         let type_name: []u8 = "";
-        defer if (type_name.len > 0) allocator.free(type_name);
+        defer if (type_name.len > 0) unsafe { allocator.free(type_name); }
         let text_val: []u8 = "";
-        defer if (text_val.len > 0) allocator.free(text_val);
+        defer if (text_val.len > 0) unsafe { allocator.free(text_val); }
         let has_text = false;
         let attrs: Attrs? = null;
         defer if (attrs != null) attrs.?.deinit(allocator);
         let content: Fragment? = null;
         defer if (content != null) content.?.deinit(allocator);
-        let marks = std.ArrayList(Mark).empty;
+        let marks = ManagedVec<Mark>.init(allocator);
         defer {
             for (i of 0..marks.items.len) marks.items[@as(usize, @intCast(i))].deinit(allocator);
-            marks.deinit(allocator);
+            marks.deinit();
         }
 
         if (_.peek() != '}') {
             while (true) {
                 const k = try _.parseString(allocator);
-                defer allocator.free(k);
+                defer { unsafe { allocator.free(k); } }
                 try _.expect(':');
                 if (std.mem.eql(u8, k, "type")) {
-                    if (type_name.len > 0) allocator.free(type_name);
+                    if (type_name.len > 0) unsafe { allocator.free(type_name); }
                     type_name = try _.parseString(allocator);
                 } else if (std.mem.eql(u8, k, "text")) {
-                    if (text_val.len > 0) allocator.free(text_val);
+                    if (text_val.len > 0) unsafe { allocator.free(text_val); }
                     text_val = try _.parseString(allocator);
                     has_text = true;
                 } else if (std.mem.eql(u8, k, "attrs")) {
@@ -259,7 +260,7 @@ struct JsonCursor {
                     if (_.peek() != ']') {
                         while (true) {
                             const mk = try _.parseMark(allocator, schema);
-                            try marks.append(allocator, mk);
+                            try marks.push(mk);
                             if (_.peek() == ']') break;
                             try _.expect(',');
                         }
@@ -294,7 +295,7 @@ struct JsonCursor {
         if (_.peek() != '}') {
             while (true) {
                 const k = try _.parseString(allocator);
-                defer allocator.free(k);
+                defer { unsafe { allocator.free(k); } }
                 try _.expect(':');
                 if (std.mem.eql(u8, k, "content")) {
                     content.deinit(allocator);

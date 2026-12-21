@@ -275,7 +275,7 @@ pub enum Value {
     }
 
     static fn fromStr(alloc: std.mem.Allocator, s: []const u8): !Value {
-        const dup = try alloc.dupe(u8, s);
+        const dup = try unsafe { alloc.dupe(u8, s) };
         return Value { String: dup };
     }
 
@@ -406,7 +406,7 @@ pub enum Value {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            Value.String => |s| { alloc.free(s); },
+            Value.String => |s| { unsafe { alloc.free(s); } },
             Value.Array => |*a| { a.deinit(alloc); },
             Value.Object => |*o| { o.deinit(alloc); },
             else => {},

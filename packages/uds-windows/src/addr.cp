@@ -236,20 +236,20 @@ pub struct SocketAddr {
     pub fn formatDebug(allocator: std.mem.Allocator): ![]u8 {
         const k = _.kind();
         switch (k) {
-            .Unnamed => return try allocator.dupe(u8, "(unnamed)"),
+            .Unnamed => return try unsafe { allocator.dupe(u8, "(unnamed)") },
             .Pathname => {
                 const offset = SockAddrUn.sunPathOffset();
                 let plen = _.len - offset;
                 while (plen > 0 and _.addr.sun_path[plen - 1] == 0) plen -= 1;
                 const esc = try formatAsciiEscaped(allocator, _.addr.sun_path[0..plen]);
-                defer allocator.free(esc);
+                defer { unsafe { allocator.free(esc); } }
                 return try std.fmt.allocPrint(allocator, "\"{s}\" (pathname)", .{esc});
             },
             .Abstract => {
                 const offset = SockAddrUn.sunPathOffset();
                 const plen = _.len - offset;
                 const esc = try formatAsciiEscaped(allocator, _.addr.sun_path[1..plen]);
-                defer allocator.free(esc);
+                defer { unsafe { allocator.free(esc); } }
                 return try std.fmt.allocPrint(allocator, "\"{s}\" (abstract)", .{esc});
             },
         }
@@ -276,7 +276,7 @@ pub fn formatAsciiEscaped(allocator: std.mem.Allocator, bytes: []const u8): ![]u
             try out.append(allocator, b);
         } else {
             const hex = try std.fmt.allocPrint(allocator, "\\x{x:0>2}", .{b});
-            defer allocator.free(hex);
+            defer { unsafe { allocator.free(hex); } }
             try out.appendSlice(allocator, hex);
         }
     }
@@ -286,7 +286,7 @@ pub fn formatAsciiEscaped(allocator: std.mem.Allocator, bytes: []const u8): ![]u
 /// Convert a Windows-style backslash path to a normalized UTF-8 socket path slice.
 pub fn normalizeSocketPath(allocator: std.mem.Allocator, raw_path: []const u8): ![]u8 {
     if (raw_path.len == 0) return UdsError.InvalidPath;
-    let out = try allocator.dupe(u8, raw_path);
+    let out = try unsafe { allocator.dupe(u8, raw_path) };
     let i: usize = 0;
     while (i < out.len) : (i += 1) {
         if (out[i] == '\\') out[i] = '/';

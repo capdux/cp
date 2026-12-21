@@ -1,6 +1,8 @@
 // Docker Engine info, images, containers, container stats, processes, and volumes.
 // Ported from systeminformation/lib/docker.js.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     SmallStr,
     MedStr,
@@ -234,7 +236,7 @@ pub fn parseDockerContainersJson(allocator: std.mem.Allocator, json: []const u8)
     errdefer out.deinit(allocator);
 
     const objs = iterateJsonObjects(allocator, json)?;
-    defer allocator.free(objs);
+    defer { unsafe { allocator.free(objs); } }
 
     for (obj of objs) {
         let item = DockerContainerData{};
@@ -264,11 +266,10 @@ pub fn parseDockerContainersJson(allocator: std.mem.Allocator, json: []const u8)
 
 /// Parses Docker Engine `/images/json` response into `DockerImageData`.
 pub fn parseDockerImagesJson(allocator: std.mem.Allocator, json: []const u8): ![]DockerImageData {
-    let out = std.ArrayListUnmanaged(DockerImageData).empty;
-    errdefer out.deinit(allocator);
+    let out = ManagedVec<DockerImageData>.init(allocator);
 
     const objs = iterateJsonObjects(allocator, json)?;
-    defer allocator.free(objs);
+    defer { unsafe { allocator.free(objs); } }
 
     for (obj of objs) {
         let item = DockerImageData{};
@@ -287,7 +288,7 @@ pub fn parseDockerImagesJson(allocator: std.mem.Allocator, json: []const u8): ![
             }
         }
         if (!item.id.isEmpty()) {
-            out.append(allocator, item)?;
+            out.push(item)?;
         }
     }
     return out.toOwnedSlice(allocator);
@@ -330,7 +331,7 @@ pub fn parseDockerVolumesJson(allocator: std.mem.Allocator, json: []const u8): !
 
     const vstart = findJsonKeyValueStart(json, "Volumes") orelse return out.toOwnedSlice(allocator);
     const objs = iterateJsonObjects(allocator, json[vstart..])?;
-    defer allocator.free(objs);
+    defer { unsafe { allocator.free(objs); } }
 
     for (obj of objs) {
         let item = DockerVolumeData{};

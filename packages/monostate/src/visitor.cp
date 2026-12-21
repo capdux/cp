@@ -46,23 +46,23 @@ pub const Unexpected = union(enum) {
 
     pub fn describe(allocator: std.mem.Allocator): ([]u8)! {
         switch (_.*) {
-            .bool_val => |b| return allocator.dupe(u8, if (b) "boolean `true`" else "boolean `false`"),
+            .bool_val => |b| return unsafe { allocator.dupe(u8, if (b) "boolean `true`" else "boolean `false`") },
             .unsigned_val => |u| return std.fmt.allocPrint(allocator, "integer `{d}`", .{u}),
             .unsigned128_val => |u| {
                 const s = try formatUnsignedRadix(allocator, u, 10, false, "");
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 return std.fmt.allocPrint(allocator, "integer `{s}`", .{s});
             },
             .signed_val => |i| return std.fmt.allocPrint(allocator, "integer `{d}`", .{i}),
             .signed128_val => |i| {
                 const s = try formatSignedDec(allocator, i);
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 return std.fmt.allocPrint(allocator, "integer `{s}`", .{s});
             },
             .float_val => |f| return std.fmt.allocPrint(allocator, "floating point `{d}`", .{f}),
             .char_val => |c| {
                 const dbg = try formatDebugChar(allocator, c);
-                defer allocator.free(dbg);
+                defer { unsafe { allocator.free(dbg); } }
                 return std.fmt.allocPrint(allocator, "character {s}", .{dbg});
             },
             .str_val => |s| {
@@ -70,14 +70,14 @@ pub const Unexpected = union(enum) {
                 errdefer q.deinit(allocator);
                 try writeJsonQuotedStr(allocator, &q, s);
                 const quoted = try q.toOwnedSlice(allocator);
-                defer allocator.free(quoted);
+                defer { unsafe { allocator.free(quoted); } }
                 return std.fmt.allocPrint(allocator, "string {s}", .{quoted});
             },
-            .bytes_val => return allocator.dupe(u8, "byte array"),
-            .null_val => return allocator.dupe(u8, "null"),
-            .seq_val => return allocator.dupe(u8, "sequence"),
-            .map_val => return allocator.dupe(u8, "map"),
-            .other_val => |o| return allocator.dupe(u8, o),
+            .bytes_val => return unsafe { allocator.dupe(u8, "byte array") },
+            .null_val => return unsafe { allocator.dupe(u8, "null") },
+            .seq_val => return unsafe { allocator.dupe(u8, "sequence") },
+            .map_val => return unsafe { allocator.dupe(u8, "map") },
+            .other_val => |o| return unsafe { allocator.dupe(u8, o) },
         }
     }
 };
@@ -99,7 +99,7 @@ pub struct ValidationReport {
         expected_desc: []const u8,
     ): ValidationReport! {
         const found_desc = try found.describe(allocator);
-        defer allocator.free(found_desc);
+        defer { unsafe { allocator.free(found_desc); } }
         const msg = try std.fmt.allocPrint(
             allocator,
             "invalid value: {s}, expected {s}",
@@ -118,7 +118,7 @@ pub struct ValidationReport {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (d := _.detail) {
-            allocator.free(d);
+            unsafe { allocator.free(d); }
             _.detail = null;
         }
     }
@@ -170,9 +170,9 @@ pub struct CharVisitor {
 
     pub fn visitJsonReport(allocator: std.mem.Allocator, jv: JsonValue): ValidationReport! {
         const dbg = try formatDebugChar(allocator, _.expected);
-        defer allocator.free(dbg);
+        defer { unsafe { allocator.free(dbg); } }
         const exp = try std.fmt.allocPrint(allocator, "char {s}", .{dbg});
-        defer allocator.free(exp);
+        defer { unsafe { allocator.free(exp); } }
 
         if (jv.tag == .String) {
             const cp = decodeSingleCharUtf8(jv.str_val) catch {
@@ -217,9 +217,9 @@ pub struct UnsignedVisitor {
 
     pub fn visitJsonReport(allocator: std.mem.Allocator, jv: JsonValue): ValidationReport! {
         const num_str = try formatUnsignedRadix(allocator, _.expected, 10, false, "");
-        defer allocator.free(num_str);
+        defer { unsafe { allocator.free(num_str); } }
         const exp = try std.fmt.allocPrint(allocator, "{s} `{s}`", .{ _.type_name, num_str });
-        defer allocator.free(exp);
+        defer { unsafe { allocator.free(exp); } }
 
         if (jv.tag == .Number and @floor(jv.num_val) == jv.num_val) {
             const iv: i64 = @intFromFloat(jv.num_val);
@@ -263,9 +263,9 @@ pub struct SignedVisitor {
 
     pub fn visitJsonReport(allocator: std.mem.Allocator, jv: JsonValue): ValidationReport! {
         const num_str = try formatSignedDec(allocator, _.expected);
-        defer allocator.free(num_str);
+        defer { unsafe { allocator.free(num_str); } }
         const exp = try std.fmt.allocPrint(allocator, "{s} `{s}`", .{ _.type_name, num_str });
-        defer allocator.free(exp);
+        defer { unsafe { allocator.free(exp); } }
 
         if (jv.tag == .Number and @floor(jv.num_val) == jv.num_val) {
             const iv: i64 = @intFromFloat(jv.num_val);
@@ -301,9 +301,9 @@ pub struct StrVisitor {
         errdefer q.deinit(allocator);
         try writeJsonQuotedStr(allocator, &q, _.expected);
         const quoted = try q.toOwnedSlice(allocator);
-        defer allocator.free(quoted);
+        defer { unsafe { allocator.free(quoted); } }
         const exp = try std.fmt.allocPrint(allocator, "string {s}", .{quoted});
-        defer allocator.free(exp);
+        defer { unsafe { allocator.free(exp); } }
 
         if (jv.tag == .String) {
             if (std.mem.eql(u8, jv.str_val, _.expected)) {

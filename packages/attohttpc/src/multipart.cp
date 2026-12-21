@@ -68,10 +68,10 @@ pub struct MultipartPart {
     pub data: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        if (_.filename.len > 0) allocator.free(_.filename);
-        if (_.mime_type.len > 0) allocator.free(_.mime_type);
-        allocator.free(_.data);
+        unsafe { allocator.free(_.name); }
+        if (_.filename.len > 0) unsafe { allocator.free(_.filename); }
+        if (_.mime_type.len > 0) unsafe { allocator.free(_.mime_type); }
+        unsafe { allocator.free(_.data); }
     }
 }
 
@@ -82,8 +82,8 @@ pub struct Multipart {
     pub body: []u8,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.boundary);
-        _.allocator.free(_.body);
+        unsafe { _.allocator.free(_.boundary); }
+        unsafe { _.allocator.free(_.body); }
     }
 
     /// Formats the `Content-Type: multipart/form-data; boundary=...` header value.
@@ -113,13 +113,13 @@ pub struct MultipartBuilder {
     pub static fn withBoundary(allocator: std.mem.Allocator, boundary: []const u8): !MultipartBuilder {
         return MultipartBuilder {
             allocator: allocator,
-            boundary: try allocator.dupe(u8, boundary),
+            boundary: try unsafe { allocator.dupe(u8, boundary) },
             parts: .empty,
         };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.boundary);
+        unsafe { _.allocator.free(_.boundary); }
         let i: usize = 0;
         while (i < _.parts.items.len) {
             _.parts.items[i].deinit(_.allocator);
@@ -130,10 +130,10 @@ pub struct MultipartBuilder {
 
     /// Adds a plain text form field.
     pub fn text(*_, name: []const u8, value: []const u8): !void {
-        const n = try _.allocator.dupe(u8, name);
-        errdefer _.allocator.free(n);
-        const v = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v);
+        const n = try unsafe { _.allocator.dupe(u8, name) };
+        errdefer { unsafe { _.allocator.free(n); } }
+        const v = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.parts.append(_.allocator, MultipartPart {
             kind: MultipartPartKind.Text,
             name: n,
@@ -145,14 +145,14 @@ pub struct MultipartBuilder {
 
     /// Adds a binary/file part (`MultipartFile`).
     pub fn file(*_, mf: MultipartFile): !void {
-        const n = try _.allocator.dupe(u8, mf.field_name);
-        errdefer _.allocator.free(n);
-        const fn_dup = try _.allocator.dupe(u8, mf.filename);
-        errdefer _.allocator.free(fn_dup);
-        const mt_dup = try _.allocator.dupe(u8, mf.mime_type);
-        errdefer _.allocator.free(mt_dup);
-        const d = try _.allocator.dupe(u8, mf.data);
-        errdefer _.allocator.free(d);
+        const n = try unsafe { _.allocator.dupe(u8, mf.field_name) };
+        errdefer { unsafe { _.allocator.free(n); } }
+        const fn_dup = try unsafe { _.allocator.dupe(u8, mf.filename) };
+        errdefer { unsafe { _.allocator.free(fn_dup); } }
+        const mt_dup = try unsafe { _.allocator.dupe(u8, mf.mime_type) };
+        errdefer { unsafe { _.allocator.free(mt_dup); } }
+        const d = try unsafe { _.allocator.dupe(u8, mf.data) };
+        errdefer { unsafe { _.allocator.free(d); } }
         try _.parts.append(_.allocator, MultipartPart {
             kind: MultipartPartKind.File,
             name: n,
@@ -195,7 +195,7 @@ pub struct MultipartBuilder {
 
         return Multipart {
             allocator: allocator,
-            boundary: try allocator.dupe(u8, _.boundary),
+            boundary: try unsafe { allocator.dupe(u8, _.boundary) },
             body: try out.toOwnedSlice(allocator),
         };
     }

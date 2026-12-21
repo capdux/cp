@@ -39,7 +39,7 @@ pub struct ObjectWriter {
                 const pi_str = if (child.data.len > 0)
                     (std.fmt.allocPrint(_.alloc, "{s} {s}", .{ child.name, child.data }) catch return XmlBuilderError.OutOfMemory)
                 else
-                    (_.alloc.dupe(u8, child.name) catch return XmlBuilderError.OutOfMemory);
+                    (unsafe { _.alloc.dupe(u8, child.name) } catch return XmlBuilderError.OutOfMemory);
                 try putGrouped(_.alloc, &root_obj, _.opts.convert.ins, ObjValue{ .kind = ObjKind.String, .str = pi_str }, _.opts.group);
             }
             i += 1;
@@ -82,7 +82,7 @@ pub struct ObjectWriter {
         while (a < n.attrs.items.len) {
             const attr = n.attrs.items[a];
             const key = std.fmt.allocPrint(_.alloc, "{s}{s}", .{ _.opts.convert.att, attr.name }) catch return XmlBuilderError.OutOfMemory;
-            defer _.alloc.free(key);
+            defer { unsafe { _.alloc.free(key); } }
             const val = try ObjValue.makeString(_.alloc, attr.value);
             try obj.put(_.alloc, key, val);
             a += 1;
@@ -109,7 +109,7 @@ pub struct ObjectWriter {
                 const pi_str = if (child.data.len > 0)
                     (std.fmt.allocPrint(_.alloc, "{s} {s}", .{ child.name, child.data }) catch return XmlBuilderError.OutOfMemory)
                 else
-                    (_.alloc.dupe(u8, child.name) catch return XmlBuilderError.OutOfMemory);
+                    (unsafe { _.alloc.dupe(u8, child.name) } catch return XmlBuilderError.OutOfMemory);
                 try putGrouped(_.alloc, &obj, _.opts.convert.ins, ObjValue{ .kind = ObjKind.String, .str = pi_str }, _.opts.group);
             }
             c += 1;
@@ -146,8 +146,8 @@ pub struct MapEntry {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -210,30 +210,30 @@ fn flattenNode(
     const n = dom.getNode(node_id);
     if (n.kind == NodeKind.Element) {
         const cur_path = if (prefix.len == 0)
-            (alloc.dupe(u8, n.name) catch return XmlBuilderError.OutOfMemory)
+            (unsafe { alloc.dupe(u8, n.name) } catch return XmlBuilderError.OutOfMemory)
         else
             (std.fmt.allocPrint(alloc, "{s}/{s}", .{ prefix, n.name }) catch return XmlBuilderError.OutOfMemory);
-        defer alloc.free(cur_path);
+        defer { unsafe { alloc.free(cur_path); } }
 
         let a: usize = 0;
         while (a < n.attrs.items.len) {
             const attr = n.attrs.items[a];
             const ap = std.fmt.allocPrint(alloc, "{s}/{s}{s}", .{ cur_path, opts.convert.att, attr.name }) catch return XmlBuilderError.OutOfMemory;
-            const av = alloc.dupe(u8, attr.value) catch { alloc.free(ap); return XmlBuilderError.OutOfMemory; };
+            const av = unsafe { alloc.dupe(u8, attr.value) } catch { unsafe { alloc.free(ap); } return XmlBuilderError.OutOfMemory; };
             out.entries.append(alloc, MapEntry{ .path = ap, .value = av }) catch {
-                alloc.free(ap);
-                alloc.free(av);
+                unsafe { alloc.free(ap); }
+                unsafe { alloc.free(av); }
                 return XmlBuilderError.OutOfMemory;
             };
             a += 1;
         }
 
         if (n.children.items.len == 1 and dom.getNode(n.children.items[0]).kind == NodeKind.Text) {
-            const tp = alloc.dupe(u8, cur_path) catch return XmlBuilderError.OutOfMemory;
-            const tv = alloc.dupe(u8, dom.getNode(n.children.items[0]).data) catch { alloc.free(tp); return XmlBuilderError.OutOfMemory; };
+            const tp = unsafe { alloc.dupe(u8, cur_path) } catch return XmlBuilderError.OutOfMemory;
+            const tv = unsafe { alloc.dupe(u8, dom.getNode(n.children.items[0]).data) } catch { unsafe { alloc.free(tp); } return XmlBuilderError.OutOfMemory; };
             out.entries.append(alloc, MapEntry{ .path = tp, .value = tv }) catch {
-                alloc.free(tp);
-                alloc.free(tv);
+                unsafe { alloc.free(tp); }
+                unsafe { alloc.free(tv); }
                 return XmlBuilderError.OutOfMemory;
             };
             return;
@@ -247,13 +247,13 @@ fn flattenNode(
     } else if (n.kind == NodeKind.Text or n.kind == NodeKind.CData) {
         const marker = if (n.kind == NodeKind.CData) opts.convert.cdata else opts.convert.text;
         const tp = if (prefix.len == 0)
-            (alloc.dupe(u8, marker) catch return XmlBuilderError.OutOfMemory)
+            (unsafe { alloc.dupe(u8, marker) } catch return XmlBuilderError.OutOfMemory)
         else
             (std.fmt.allocPrint(alloc, "{s}/{s}", .{ prefix, marker }) catch return XmlBuilderError.OutOfMemory);
-        const tv = alloc.dupe(u8, n.data) catch { alloc.free(tp); return XmlBuilderError.OutOfMemory; };
+        const tv = unsafe { alloc.dupe(u8, n.data) } catch { unsafe { alloc.free(tp); } return XmlBuilderError.OutOfMemory; };
         out.entries.append(alloc, MapEntry{ .path = tp, .value = tv }) catch {
-            alloc.free(tp);
-            alloc.free(tv);
+            unsafe { alloc.free(tp); }
+            unsafe { alloc.free(tv); }
             return XmlBuilderError.OutOfMemory;
         };
     }

@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub type IndexType = usize;
 pub type ScoreType = i64;
 
@@ -21,7 +23,7 @@ pub struct MatchResult {
 
     pub fn deinit(*_) {
         if (_.indices.len > 0) {
-            _.allocator.free(_.indices);
+            unsafe { _.allocator.free(_.indices); }
             _.indices = @as([]IndexType, &.{});
         }
     }
@@ -150,8 +152,7 @@ pub fn charRole(prev: u21, cur: u21): CharRole {
 
 /// Format `line` by wrapping each matched character index in `[ch]` for display/testing.
 pub fn wrapMatches(allocator: std.mem.Allocator, line: []const u8, indices: []const IndexType): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let ind_cursor: usize = 0;
     let char_idx: usize = 0;
@@ -163,16 +164,16 @@ pub fn wrapMatches(allocator: std.mem.Allocator, line: []const u8, indices: []co
         const ch_bytes = line[byte_i..end_i];
 
         if (ind_cursor < indices.len && indices[ind_cursor] == char_idx) {
-            try out.append(allocator, '[');
-            try out.appendSlice(allocator, ch_bytes);
-            try out.append(allocator, ']');
+            try out.appendByte('[');
+            try out.appendSlice(ch_bytes);
+            try out.appendByte(']');
             ind_cursor += 1;
         } else {
-            try out.appendSlice(allocator, ch_bytes);
+            try out.appendSlice(ch_bytes);
         }
         char_idx += 1;
         byte_i = end_i;
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

@@ -64,15 +64,15 @@ pub struct StreamingCompressor {
     /// Finalize the Zstandard frame and return the compressed bytes.
     pub fn finish(*_, alloc: std.mem.Allocator): ![]u8 {
         if (_.finished) {
-            return try alloc.dupe(u8, _.output.items);
+            return try unsafe { alloc.dupe(u8, _.output.items) };
         }
         const fc = FrameCompressor.init(_.level).withChecksum(_.write_checksum);
         const frame = try fc.compress(alloc, _.pending.items);
-        defer alloc.free(frame);
+        defer { unsafe { alloc.free(frame); } }
         _.output.clearRetainingCapacity();
         try _.output.appendSlice(alloc, frame);
         _.finished = true;
-        return try alloc.dupe(u8, _.output.items);
+        return try unsafe { alloc.dupe(u8, _.output.items) };
     }
 }
 
@@ -297,7 +297,7 @@ pub fn decompressBounded(alloc: std.mem.Allocator, compressed: []const u8, max_o
     if (out.len > max_output_bytes) {
         return error.OutputLimitExceeded;
     }
-    return try alloc.dupe(u8, out);
+    return try unsafe { alloc.dupe(u8, out) };
 }
 
 fn appendU32Le(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u32): !void {

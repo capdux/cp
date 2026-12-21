@@ -28,7 +28,7 @@ pub struct ResolvedSymbol {
     file_index: usize,
 
     pub fn deinit(*_: ResolvedSymbol, allocator: std.mem.Allocator) {
-        allocator.free(_.full_name);
+        unsafe { allocator.free(_.full_name); }
     }
 
     pub fn toFieldDescriptorType(_: ResolvedSymbol): FieldDescriptorType {
@@ -73,9 +73,9 @@ pub struct TypeResolver {
 
     fn registerEnum(*_: TypeResolver, scope: []const u8, en: Enumeration, file_index: usize): void! {
         const full = try joinScope(_.allocator, scope, en.name);
-        errdefer _.allocator.free(full);
+        errdefer { unsafe { _.allocator.free(full); } }
         if (_.findExact(full) != null) {
-            _.allocator.free(full);
+            unsafe { _.allocator.free(full); }
             return;
         }
         try _.symbols.append(_.allocator, ResolvedSymbol{
@@ -87,7 +87,7 @@ pub struct TypeResolver {
 
     fn registerMessage(*_: TypeResolver, scope: []const u8, msg: ProtoMessage, file_index: usize): void! {
         const full = try joinScope(_.allocator, scope, msg.name);
-        errdefer _.allocator.free(full);
+        errdefer { unsafe { _.allocator.free(full); } }
         if (_.findExact(full) == null) {
             try _.symbols.append(_.allocator, ResolvedSymbol{
                 .kind = ResolvedSymbolKind.ProtoMessage,
@@ -95,10 +95,10 @@ pub struct TypeResolver {
                 .file_index = file_index,
             });
         } else {
-            _.allocator.free(full);
+            unsafe { _.allocator.free(full); }
         }
         const child_scope = try joinScope(_.allocator, scope, msg.name);
-        defer _.allocator.free(child_scope);
+        defer { unsafe { _.allocator.free(child_scope); } }
 
         for (en of msg.enums.items) {
             try _.registerEnum(child_scope, en, file_index);
@@ -119,7 +119,7 @@ pub struct TypeResolver {
                             .file_index = file_index,
                         });
                     } else {
-                        _.allocator.free(gfull);
+                        unsafe { _.allocator.free(gfull); }
                     }
                 }
             }
@@ -155,7 +155,7 @@ pub struct TypeResolver {
         let scope: []const u8 = current_scope;
         while (true) {
             const candidate = try joinScope(_.allocator, scope, raw);
-            defer _.allocator.free(candidate);
+            defer { unsafe { _.allocator.free(candidate); } }
             if (sym := _.findExact(candidate)) {
                 return sym;
             }
@@ -197,12 +197,12 @@ pub struct TypeResolver {
 /// Joins an absolute scope (e.g. `""` or `".a.b"`) with a relative path (e.g. `"C"` or `"C.D"`).
 pub fn joinScope(allocator: std.mem.Allocator, scope: []const u8, rel: []const u8): []u8! {
     if (scope.len == 0) {
-        let out = try allocator.alloc(u8, 1 + rel.len);
+        let out = try unsafe { allocator.alloc(u8, 1 + rel.len) };
         out[0] = '.';
         @memcpy(out[1..], rel);
         return out;
     }
-    let out = try allocator.alloc(u8, scope.len + 1 + rel.len);
+    let out = try unsafe { allocator.alloc(u8, scope.len + 1 + rel.len) };
     @memcpy(out[0..scope.len], scope);
     out[scope.len] = '.';
     @memcpy(out[scope.len + 1 ..], rel);

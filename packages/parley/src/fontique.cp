@@ -362,7 +362,7 @@ fn readFileBytesC(alloc: std.mem.Allocator, path_z: [*:0]const u8, max_bytes: us
     const path = std.mem.span(path_z);
     const data = readFileSync(path);
     if (data.len == 0 || data.len > max_bytes) return null;
-    return alloc.dupe(u8, data) catch return null;
+    return unsafe { alloc.dupe(u8, data) } catch return null;
 }
 
 fn extractAsciiFamilyName(ttf_bytes: []const u8, out_buf: *[128]u8): string? {
@@ -415,13 +415,13 @@ pub struct FontContext {
     /// Releases all registered font buffers, family names, and generic aliases.
     pub fn deinit(*_) {
         for (face of _.faces.items) {
-            if (face.family_name.len > 0) _.alloc.free(face.family_name);
-            if (face.ttf_bytes.len > 0) _.alloc.free(face.ttf_bytes);
+            if (face.family_name.len > 0) unsafe { _.alloc.free(face.family_name); }
+            if (face.ttf_bytes.len > 0) unsafe { _.alloc.free(face.ttf_bytes); }
         }
         _.faces.deinit(_.alloc);
 
         for (entry of _.generic_aliases.items) {
-            if (entry.family_name.len > 0) _.alloc.free(entry.family_name);
+            if (entry.family_name.len > 0) unsafe { _.alloc.free(entry.family_name); }
         }
         _.generic_aliases.deinit(_.alloc);
     }
@@ -429,13 +429,13 @@ pub struct FontContext {
     /// Clears all registered faces and generic aliases while retaining allocator ownership.
     pub fn clear(*_) {
         for (face of _.faces.items) {
-            if (face.family_name.len > 0) _.alloc.free(face.family_name);
-            if (face.ttf_bytes.len > 0) _.alloc.free(face.ttf_bytes);
+            if (face.family_name.len > 0) unsafe { _.alloc.free(face.family_name); }
+            if (face.ttf_bytes.len > 0) unsafe { _.alloc.free(face.ttf_bytes); }
         }
         _.faces.clearRetainingCapacity();
 
         for (entry of _.generic_aliases.items) {
-            if (entry.family_name.len > 0) _.alloc.free(entry.family_name);
+            if (entry.family_name.len > 0) unsafe { _.alloc.free(entry.family_name); }
         }
         _.generic_aliases.clearRetainingCapacity();
     }
@@ -493,11 +493,11 @@ pub struct FontContext {
         const metrics = extractTtfMetrics(ttf_bytes) ?? return FontError.InvalidFontData;
         const glyph_count = parseTtfNumGlyphs(ttf_bytes) ?? 0;
 
-        const fam_copy = _.alloc.dupe(u8, family) catch return FontError.OutOfMemory;
-        errdefer _.alloc.free(fam_copy);
+        const fam_copy = unsafe { _.alloc.dupe(u8, family) } catch return FontError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(fam_copy); } }
 
-        const bytes_copy = _.alloc.dupe(u8, ttf_bytes) catch return FontError.OutOfMemory;
-        errdefer _.alloc.free(bytes_copy);
+        const bytes_copy = unsafe { _.alloc.dupe(u8, ttf_bytes) } catch return FontError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(bytes_copy); } }
 
         const id = _.faces.items.len as u32;
         _.faces.append(_.alloc, FontFaceRecord{
@@ -517,14 +517,14 @@ pub struct FontContext {
     pub fn registerGenericAlias(*_, generic: GenericFamily, family: string): void! {
         for (*entry of _.generic_aliases.items) {
             if (entry.generic == generic) {
-                const new_name = _.alloc.dupe(u8, family) catch return FontError.OutOfMemory;
-                if (entry.family_name.len > 0) _.alloc.free(entry.family_name);
+                const new_name = unsafe { _.alloc.dupe(u8, family) } catch return FontError.OutOfMemory;
+                if (entry.family_name.len > 0) unsafe { _.alloc.free(entry.family_name); }
                 entry.family_name = new_name;
                 return;
             }
         }
-        const fam_copy = _.alloc.dupe(u8, family) catch return FontError.OutOfMemory;
-        errdefer _.alloc.free(fam_copy);
+        const fam_copy = unsafe { _.alloc.dupe(u8, family) } catch return FontError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(fam_copy); } }
         _.generic_aliases.append(_.alloc, GenericAliasEntry{
             generic: generic,
             family_name: fam_copy,
@@ -545,7 +545,7 @@ pub struct FontContext {
         while (i < _.generic_aliases.items.len) : (i += 1) {
             if (_.generic_aliases.items[i].generic == generic) {
                 const removed = _.generic_aliases.orderedRemove(i);
-                if (removed.family_name.len > 0) _.alloc.free(removed.family_name);
+                if (removed.family_name.len > 0) unsafe { _.alloc.free(removed.family_name); }
                 return true;
             }
         }
@@ -586,7 +586,7 @@ pub struct FontContext {
             if (hasFontExtension(name)) {
                 const c_file: [*:0]const u8 = unsafe { @ptrCast(&child_buf) };
                 if (raw_bytes := readFileBytesC(_.alloc, c_file, 16 * 1024 * 1024)) {
-                    defer _.alloc.free(raw_bytes);
+                    defer { unsafe { _.alloc.free(raw_bytes); } }
                     let fam_buf: [128]u8 = undefined;
                     const fam_name = extractAsciiFamilyName(raw_bytes, &fam_buf) ?? name[0 .. name.len - 4];
                     const weight = if (os2 := parseTtfOs2(raw_bytes)) FontWeight.new(os2.weight_class as f32) else inferWeightFromName(name);

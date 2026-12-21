@@ -2,6 +2,8 @@
 // Ported from `minijinja@3.1.0/src/vm/mod.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Span, Result } from "../error.cp";
 import { AutoEscape, UndefinedBehavior } from "../utils.cp";
@@ -258,11 +260,10 @@ fn evalLoop(
             .BuildList => {
                 const count = usize(ins.arg);
                 const seq = SeqData.create(alloc) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-                let tmp: std.ArrayListUnmanaged(Value) = .empty;
-                defer tmp.deinit(alloc);
+                let tmp = ManagedVec<Value>.init(alloc);
                 let i: usize = 0;
                 while (i < count) : (i += 1) {
-                    tmp.append(alloc, stack.pop() ?? Value.undefinedVal()) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                    tmp.push(stack.pop() ?? Value.undefinedVal()) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 }
                 let j = tmp.items.len;
                 while (j > 0) {
@@ -279,16 +280,14 @@ fn evalLoop(
                     MapData.createKwargs(alloc) catch return MjError.new(ErrorKind.InternalError, "out of memory")
                 else
                     MapData.create(alloc) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-                let keys: std.ArrayListUnmanaged(Value) = .empty;
-                defer keys.deinit(alloc);
-                let vals: std.ArrayListUnmanaged(Value) = .empty;
-                defer vals.deinit(alloc);
+                let keys = ManagedVec<Value>.init(alloc);
+                let vals = ManagedVec<Value>.init(alloc);
                 let i: usize = 0;
                 while (i < count) : (i += 1) {
                     const v = stack.pop() ?? Value.undefinedVal();
                     const k = stack.pop() ?? Value.undefinedVal();
-                    keys.append(alloc, k) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-                    vals.append(alloc, v) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                    keys.push(k) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                    vals.push(v) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 }
                 let j = count;
                 while (j > 0) {
@@ -303,15 +302,15 @@ fn evalLoop(
             .MergeKwargs => {
                 const count = usize(ins.arg);
                 const merged = MapData.createKwargs(alloc) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-                let maps: std.ArrayListUnmanaged(Value) = .empty;
+                let maps = ManagedVec<Value>.init(alloc);
                 defer {
                     let m: usize = 0;
                     while (m < maps.items.len) : (m += 1) maps.items[m].deinit(alloc);
-                    maps.deinit(alloc);
+                    maps.deinit();
                 }
                 let i: usize = 0;
                 while (i < count) : (i += 1) {
-                    maps.append(alloc, stack.pop() ?? Value.undefinedVal()) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                    maps.push(stack.pop() ?? Value.undefinedVal()) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 }
                 let j = maps.items.len;
                 while (j > 0) {
@@ -584,11 +583,11 @@ fn evalLoop(
                 const def_idx = usize(ins.arg);
                 const def = instrs.macro_defs.items[def_idx];
                 const def_count = usize(def.defaults_count);
-                let defaults: std.ArrayListUnmanaged(Value) = .empty;
+                let defaults = ManagedVec<Value>.init(alloc);
                 defer {
                     let k: usize = 0;
                     while (k < defaults.items.len) : (k += 1) defaults.items[k].deinit(alloc);
-                    defaults.deinit(alloc);
+                    defaults.deinit();
                 }
                 popArgsReversed(alloc, stack, def_count, *defaults) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 const params = instrs.macro_params.items[usize(def.params_start) .. usize(def.params_start + def.params_len)];

@@ -2,6 +2,8 @@
 // Mirrors `toPathArray`, `toPathString`, `toPointer`, and `fromPointer` from `src/jsonpath.js`.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const PathParseError = error {
     InvalidPath,
     UnclosedBracket,
@@ -115,18 +117,18 @@ fn unquoteKey(arena: std.mem.Allocator, raw: []const u8): ![]const u8 {
     if (raw.len >= 2 and ((raw[0] == '\'' and raw[raw.len - 1] == '\'') or (raw[0] == '"' and raw[raw.len - 1] == '"'))) {
         const inner = raw[1..(raw.len - 1)];
         if (std.mem.indexOfScalar(u8, inner, '\\') == null) return try arena.dupe(u8, inner);
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(arena);
         let i: usize = 0;
         while (i < inner.len) {
             if (inner[i] == '\\' and i + 1 < inner.len) {
-                try out.append(arena, inner[i + 1]);
+                try out.appendByte(inner[i + 1]);
                 i += 2;
             } else {
-                try out.append(arena, inner[i]);
+                try out.appendByte(inner[i]);
                 i += 1;
             }
         }
-        return try out.toOwnedSlice(arena);
+        return try out.toOwnedSlice();
     }
     return try arena.dupe(u8, raw);
 }
@@ -323,28 +325,27 @@ fn parseTypeSelectorStep(
 /// Convert a path segment array (starting with `"$"`) into canonical bracketed JSONPath string:
 /// e.g. `["$", "store", "book", "0", "title"]` -> `$['store']['book'][0]['title']`.
 pub fn toPathString(alloc: std.mem.Allocator, path_arr: []const []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..path_arr.len) {
         const seg = path_arr[i];
         if (i == 0 and std.mem.eql(u8, seg, "$")) {
-            try out.append(alloc, '$');
+            try out.appendByte('$');
             continue;
         }
         if (isNonNegInt(seg)) {
-            try out.append(alloc, '[');
-            try out.appendSlice(alloc, seg);
-            try out.append(alloc, ']');
+            try out.appendByte('[');
+            try out.appendSlice(seg);
+            try out.appendByte(']');
         } else {
-            try out.appendSlice(alloc, "['");
+            try out.appendSlice("['");
             for (c of seg) {
-                if (c == '\'' or c == '\\') try out.append(alloc, '\\');
-                try out.append(alloc, c);
+                if (c == '\'' or c == '\\') try out.appendByte('\\');
+                try out.appendByte(c);
             }
-            try out.appendSlice(alloc, "']");
+            try out.appendSlice("']");
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn isNonNegInt(s: []const u8): bool {
@@ -357,46 +358,44 @@ fn isNonNegInt(s: []const u8): bool {
 
 /// Convert a path segment array into an RFC 6901 JSON Pointer (`~` -> `~0`, `/` -> `~1`).
 pub fn toPointer(alloc: std.mem.Allocator, path_arr: []const []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..path_arr.len) {
         const seg = path_arr[i];
         if (i == 0 and std.mem.eql(u8, seg, "$")) continue;
-        try out.append(alloc, '/');
+        try out.appendByte('/');
         for (c of seg) {
-            if (c == '~') try out.appendSlice(alloc, "~0")
-            else if (c == '/') try out.appendSlice(alloc, "~1")
-            else try out.append(alloc, c);
+            if (c == '~') try out.appendSlice("~0")
+            else if (c == '/') try out.appendSlice("~1")
+            else try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Convert an RFC 6901 JSON Pointer (`/a/b~1c/0`) into an owned path segment array starting with `"$"`.
 pub fn fromPointer(alloc: std.mem.Allocator, pointer: []const u8): ![][]u8 {
     let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (s of out.items) alloc.free(s);
+        for (s of out.items) unsafe { alloc.free(s); }
         out.deinit(alloc);
     }
-    try out.append(alloc, try alloc.dupe(u8, "$"));
+    try out.append(alloc, try unsafe { alloc.dupe(u8, "$") });
     if (pointer.len == 0) return try out.toOwnedSlice(alloc);
     let i: usize = if (pointer[0] == '/') 1 else 0;
     while (i <= pointer.len) {
         const next_slash = std.mem.indexOfScalarPos(u8, pointer, i, '/') orelse pointer.len;
         const raw_seg = pointer[i..next_slash];
-        let seg: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer seg.deinit(alloc);
+        let seg = OwnedBytes.init(alloc);
         let k: usize = 0;
         while (k < raw_seg.len) {
             if (raw_seg[k] == '~' and k + 1 < raw_seg.len) {
-                if (raw_seg[k + 1] == '1') { try seg.append(alloc, '/'); k += 2; continue; }
-                if (raw_seg[k + 1] == '0') { try seg.append(alloc, '~'); k += 2; continue; }
+                if (raw_seg[k + 1] == '1') { try seg.appendByte('/'); k += 2; continue; }
+                if (raw_seg[k + 1] == '0') { try seg.appendByte('~'); k += 2; continue; }
             }
-            try seg.append(alloc, raw_seg[k]);
+            try seg.appendByte(raw_seg[k]);
             k += 1;
         }
-        try out.append(alloc, try seg.toOwnedSlice(alloc));
+        try out.append(alloc, try seg.toOwnedSlice());
         if (next_slash >= pointer.len) break;
         i = next_slash + 1;
     }

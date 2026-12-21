@@ -137,7 +137,7 @@ pub fn extractEntryData(
     const raw_slice = archive[data_start .. data_start + comp_len];
     let payload: []const u8 = raw_slice;
     let decrypted_buf: ([]u8)? = null;
-    defer if (db := decrypted_buf) allocator.free(db);
+    defer if (db := decrypted_buf) unsafe { allocator.free(db); }
 
     if ((flags & FLAG_ENCRYPTED) != 0) {
         const pw = password ?? return error.MissingPassword;
@@ -157,16 +157,16 @@ pub fn extractEntryData(
 
     let out: []u8 = undefined;
     if (compression_method == METHOD_STORE) {
-        out = try allocator.alloc(u8, payload.len);
+        out = try unsafe { allocator.alloc(u8, payload.len) };
         copyStoredSimd(out, payload);
     } else if (compression_method == METHOD_DEFLATE) {
         const inf = inflateRaw(payload) ?? return error.TruncatedEntryData;
-        defer std.heap.page_allocator.free(inf);
-        out = try allocator.dupe(u8, inf);
+        defer { unsafe { std.heap.page_allocator.free(inf); } }
+        out = try unsafe { allocator.dupe(u8, inf) };
     } else {
         return error.UnsupportedCompressionMethod;
     }
-    errdefer allocator.free(out);
+    errdefer { unsafe { allocator.free(out); } }
 
     if (verify_crc && uncompressed_size != 0 && expected_crc32 != 0) {
         const actual_crc = crc32Bytes(out);

@@ -1,6 +1,8 @@
 // packages/gix-config-value/src/color.cp — Git-config color name, attribute bitflags, and Color parser
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, hexVal, strEq, startsWith, isSpace } from "cap:ascii";
 import { isValidUtf8 } from "cap:utf8";
 import { ErrorKind, ConfigValueError } from "./error.cp";
@@ -290,8 +292,7 @@ pub struct Attribute {
     }
 
     pub fn toString(alloc: std.mem.Allocator): ([]u8)? {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let need_space: bool = false;
 
         for (bit of 1..32) {
@@ -301,12 +302,12 @@ pub struct Attribute {
 
             const label = attrFlagLabel(flag) ?? continue;
             if (need_space) {
-                out.append(alloc, ' ') catch return null;
+                out.appendByte(' ') catch return null;
             }
-            out.appendSlice(alloc, label) catch return null;
+            out.appendSlice(label) catch return null;
             need_space = true;
         }
-        return out.toOwnedSlice(alloc) catch null;
+        return out.toOwnedSlice() catch null;
     }
 }
 
@@ -424,32 +425,31 @@ pub struct Color {
     }
 
     pub fn toString(alloc: std.mem.Allocator): ([]u8)? {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let need_space: bool = false;
         let name_buf: [32]u8 = undefined;
 
         if (fg := _.foreground) {
             const s = fg.formatInto(&name_buf);
-            out.appendSlice(alloc, s) catch return null;
+            out.appendSlice(s) catch return null;
             need_space = true;
         }
         if (bg := _.background) {
             if (need_space) {
-                out.append(alloc, ' ') catch return null;
+                out.appendByte(' ') catch return null;
             }
             const s = bg.formatInto(&name_buf);
-            out.appendSlice(alloc, s) catch return null;
+            out.appendSlice(s) catch return null;
             need_space = true;
         }
         if (!_.attributes.isEmpty()) {
             if (need_space) {
-                out.append(alloc, ' ') catch return null;
+                out.appendByte(' ') catch return null;
             }
             const attr_str = _.attributes.toString(alloc) ?? return null;
-            defer alloc.free(attr_str);
-            out.appendSlice(alloc, attr_str) catch return null;
+            defer { unsafe { alloc.free(attr_str); } }
+            out.appendSlice(attr_str) catch return null;
         }
-        return out.toOwnedSlice(alloc) catch null;
+        return out.toOwnedSlice() catch null;
     }
 }

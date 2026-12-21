@@ -2,6 +2,8 @@
 // Writes compact canonical MessagePack wire encodings using `cap:bin` big-endian writers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { writeU16BE, writeU32BE, writeU64BE } from "cap:bin";
 import {
     Marker,
@@ -39,8 +41,8 @@ pub struct ByteWriter {
     }
 
     pub static fn initCapacity(alloc: std.mem.Allocator, cap: usize): EncodeError!ByteWriter {
-        let list = std.ArrayListUnmanaged(u8).empty;
-        list.ensureTotalCapacity(alloc, cap) catch return EncodeError.OutOfMemory;
+        let list = OwnedBytes.init(alloc);
+        list.reserve(cap) catch return EncodeError.OutOfMemory;
         return ByteWriter{ .alloc = alloc, .buf = list };
     }
 
@@ -470,7 +472,7 @@ pub fn encodeValueToSlice(alloc: std.mem.Allocator, val: Value, dst: []u8): Enco
         return EncodeError.BufferTooSmall;
     }
     const bytes = try encodeValueToVec(alloc, val);
-    defer alloc.free(bytes);
+    defer { unsafe { alloc.free(bytes); } }
     @memcpy(dst[0..bytes.len], bytes);
     return dst[0..bytes.len];
 }
@@ -482,7 +484,7 @@ pub fn encodeValueRefToSlice(alloc: std.mem.Allocator, val: ValueRef, dst: []u8)
         return EncodeError.BufferTooSmall;
     }
     const bytes = try encodeValueRefToVec(alloc, val);
-    defer alloc.free(bytes);
+    defer { unsafe { alloc.free(bytes); } }
     @memcpy(dst[0..bytes.len], bytes);
     return dst[0..bytes.len];
 }

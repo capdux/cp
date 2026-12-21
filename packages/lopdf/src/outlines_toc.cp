@@ -15,14 +15,14 @@ pub struct Bookmark {
 
     pub static fn init(alloc: std.mem.Allocator, title: string, page_id: ObjectId): !Bookmark {
         return Bookmark{
-            title: alloc.dupe(u8, title)?,
+            title: unsafe { alloc.dupe(u8, title) }?,
             page_id: page_id,
             children: std.ArrayListUnmanaged(u32).empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.title.len > 0) { alloc.free(_.title); }
+        if (_.title.len > 0) { unsafe { alloc.free(_.title); } }
         _.children.deinit(alloc);
     }
 
@@ -54,7 +54,7 @@ pub struct Toc {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            _.alloc.free(_.entries.items[i].title);
+            unsafe { _.alloc.free(_.entries.items[i].title); }
             i += 1;
         }
         _.entries.deinit(_.alloc);
@@ -63,7 +63,7 @@ pub struct Toc {
     pub fn add(*_, level: usize, title: string, page_number: u32): !void {
         _.entries.append(_.alloc, TocEntry{
             level: level,
-            title: _.alloc.dupe(u8, title)?,
+            title: unsafe { _.alloc.dupe(u8, title) }?,
             page_number: page_number,
         })?;
     }
@@ -94,7 +94,7 @@ pub fn buildImageXObject(
 
     if (compress_flate) {
         const zipped = flateCompress(alloc, pixels)?;
-        defer alloc.free(zipped);
+        defer { unsafe { alloc.free(zipped); } }
         d.set("Filter", Object.name(alloc, "FlateDecode")?)?;
         return Stream.init(alloc, d, zipped);
     }
@@ -131,7 +131,7 @@ pub fn compressDocumentStreams(doc: *Document): !usize {
                 let st_mut = st;
                 if (!st_mut.isCompressed() && st_mut.allows_compression && st_mut.content.len > 0) {
                     const zipped = flateCompress(doc.alloc, st_mut.content)?;
-                    defer doc.alloc.free(zipped);
+                    defer { unsafe { doc.alloc.free(zipped); } }
                     st_mut.setContent(doc.alloc, zipped)?;
                     st_mut.dict.set("Filter", Object.name(doc.alloc, "FlateDecode")?)?;
                     obj.stream_val = st_mut;
@@ -154,7 +154,7 @@ pub fn decompressDocumentStreams(doc: *Document): !usize {
                 if (fname := st_mut.dict.getName("Filter") catch null) {
                     if (std.mem.eql(u8, fname, "FlateDecode")) {
                         const raw = flateDecompress(doc.alloc, st_mut.content)?;
-                        defer doc.alloc.free(raw);
+                        defer { unsafe { doc.alloc.free(raw); } }
                         st_mut.setContent(doc.alloc, raw)?;
                         * = st_mut.dict.remove("Filter");
                         obj.stream_val = st_mut;

@@ -1,5 +1,7 @@
 // CSS stylesheet text parser and semantic HTML preset rules for renderkid@3.0.0
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isSpace } from "cap:ascii";
 import { StyleProp, Styles } from "./styles.cp";
 import { normalizePropertyName } from "./declaration_types.cp";
@@ -31,8 +33,7 @@ pub fn applyCssString(alloc: std.mem.Allocator, styles: *Styles, css: []const u8
 
         if (selector.len == 0) continue;
 
-        let prop_list = std.ArrayList(StyleProp).empty;
-        defer prop_list.deinit(alloc);
+        let prop_list = ManagedVec<StyleProp>.init(alloc);
 
         let decl_it = std.mem.splitScalar(u8, body, ';');
         while (entry := decl_it.next()) {
@@ -42,7 +43,7 @@ pub fn applyCssString(alloc: std.mem.Allocator, styles: *Styles, css: []const u8
             const raw_prop = std.mem.trim(u8, trimmed[0..colon], " \t\r\n");
             const raw_val = std.mem.trim(u8, trimmed[colon + 1 ..], " \t\r\n");
             if (raw_prop.len == 0 or raw_val.len == 0) continue;
-            try prop_list.append(alloc, StyleProp{
+            try prop_list.push(StyleProp{
                 prop: normalizePropertyName(raw_prop),
                 val: raw_val,
             });

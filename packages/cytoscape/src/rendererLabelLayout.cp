@@ -1,6 +1,8 @@
 // Cytoscape Label Text Wrapping, Glyph Metrics, Autorotation, and Text Box Layout
 // Faithfully ported from cytoscape/src/extensions/renderer/base/coord-ele-math/labels.mjs & canvas/drawing-label-text.mjs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Point, BoundingBox, PI, HALF_PI } from "./math.cp";
 import { trimAscii, isAsciiSpace, eqlIgnoreCase, absF64 } from "./util.cp";
 
@@ -57,7 +59,7 @@ pub struct LabelLayout {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (ln of _.lines.items) {
-            allocator.free(ln.text);
+            unsafe { allocator.free(ln.text); }
         }
         _.lines.deinit(allocator);
     }
@@ -96,11 +98,11 @@ pub fn measureTextWidth(text: []const u8, fontSize: f64): f64 {
 /// Truncate a single line with "..." ellipsis to fit within `maxWidth`.
 pub fn truncateWithEllipsis(allocator: std.mem.Allocator, text: []const u8, fontSize: f64, maxWidth: f64): ![]u8 {
     if (measureTextWidth(text, fontSize) <= maxWidth) {
-        return try allocator.dupe(u8, text);
+        return try unsafe { allocator.dupe(u8, text) };
     }
     const ellipsisW = measureTextWidth("...", fontSize);
     if (maxWidth <= ellipsisW) {
-        return try allocator.dupe(u8, "...");
+        return try unsafe { allocator.dupe(u8, "...") };
     }
     let accW: f64 = 0.0;
     let end: usize = 0;
@@ -110,11 +112,10 @@ pub fn truncateWithEllipsis(allocator: std.mem.Allocator, text: []const u8, font
         accW += cw;
         end += 1;
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, trimAscii(text[0..end]));
-    try out.appendSlice(allocator, "...");
-    return try out.toOwnedSlice(allocator);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(trimAscii(text[0..end]));
+    try out.appendSlice("...");
+    return try out.toOwnedSlice();
 }
 
 /// Wrap text into multiple lines honoring explicit `\n`, word boundaries, and `maxWidth`.
@@ -136,7 +137,7 @@ pub fn layoutLabelText(
     if (spec.wrapMode == TextWrapMode.None) {
         const w = measureTextWidth(text, spec.fontSize);
         try layout.lines.append(allocator, TextLine{
-            text: try allocator.dupe(u8, text),
+            text: try unsafe { allocator.dupe(u8, text) },
             width: w,
             yOffset: 0.0,
         });
@@ -158,13 +159,12 @@ pub fn layoutLabelText(
 
             if (para.len == 0) {
                 try layout.lines.append(allocator, TextLine{
-                    text: try allocator.dupe(u8, ""),
+                    text: try unsafe { allocator.dupe(u8, "") },
                     width: 0.0,
                     yOffset: 0.0,
                 });
             } else {
-                let curLine = std.ArrayListUnmanaged(u8).empty;
-                defer curLine.deinit(allocator);
+                let curLine = OwnedBytes.init(allocator);
                 let i: usize = 0;
                 while (i < para.len) {
                     while (i < para.len && isAsciiSpace(para[i])) i += 1;
@@ -174,25 +174,25 @@ pub fn layoutLabelText(
                     if (word.len == 0) continue;
 
                     if (curLine.items.len == 0) {
-                        try curLine.appendSlice(allocator, word);
+                        try curLine.appendSlice(word);
                     } else {
                         const candW = measureTextWidth(curLine.items, spec.fontSize) +
                             measureTextWidth(" ", spec.fontSize) +
                             measureTextWidth(word, spec.fontSize);
                         if (candW <= spec.maxWidth) {
-                            try curLine.append(allocator, ' ');
-                            try curLine.appendSlice(allocator, word);
+                            try curLine.appendByte(' ');
+                            try curLine.appendSlice(word);
                         } else {
-                            const owned = try allocator.dupe(u8, curLine.items);
+                            const owned = try unsafe { allocator.dupe(u8, curLine.items) };
                             const lw = measureTextWidth(owned, spec.fontSize);
                             try layout.lines.append(allocator, TextLine{ text: owned, width: lw, yOffset: 0.0 });
                             curLine.clearRetainingCapacity();
-                            try curLine.appendSlice(allocator, word);
+                            try curLine.appendSlice(word);
                         }
                     }
                 }
                 if (curLine.items.len > 0) {
-                    const owned = try allocator.dupe(u8, curLine.items);
+                    const owned = try unsafe { allocator.dupe(u8, curLine.items) };
                     const lw = measureTextWidth(owned, spec.fontSize);
                     try layout.lines.append(allocator, TextLine{ text: owned, width: lw, yOffset: 0.0 });
                 }

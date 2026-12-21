@@ -10,6 +10,8 @@
 //   - src/DeltaBundler/WorkerFarm.js
 //   - src/DeltaBundler/Transformer.js
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { stableHashHex } from "../../../metro-cache/src/index.cp";
 import {
@@ -47,13 +49,13 @@ pub fn getTransformCacheKey(
     cache_version: []const u8,
 ): ![]u8 {
     const worker_key = try workerGetCacheKey(allocator, transformer_config, project_root);
-    defer allocator.free(worker_key);
+    defer { unsafe { allocator.free(worker_key); } }
     const combined = try std.fmt.allocPrint(allocator, "\"{s}:{s}:{s}\"", .{
         cache_version,
         project_root,
         worker_key,
     });
-    defer allocator.free(combined);
+    defer { unsafe { allocator.free(combined); } }
     return try stableHashHex(allocator, combined);
 }
 
@@ -200,7 +202,7 @@ pub struct MetroTransformer {
                 asset_b,
             },
         );
-        defer allocator.free(key_input);
+        defer { unsafe { allocator.free(key_input); } }
         const cache_key = try stableHashHex(allocator, key_input);
 
         if (cached := _.cache.get(cache_key)) {
@@ -432,14 +434,13 @@ pub struct Graph {
         let delta = DeltaResult.init(_.dependencies.count() == 0);
         errdefer delta.deinit(allocator);
 
-        let queue = std.ArrayListUnmanaged([]const u8).empty;
-        defer queue.deinit(allocator);
+        let queue = ManagedVec<[]const u8>.init(allocator);
         let queued_set = std.StringHashMapUnmanaged(bool).empty;
         defer queued_set.deinit(allocator);
 
         for (r of roots) {
             if (!queued_set.contains(r)) {
-                try queue.append(allocator, r);
+                try queue.push(r);
                 try queued_set.put(allocator, r, true);
             }
         }
@@ -472,13 +473,12 @@ pub struct Graph {
             defer tx_res.deinit(allocator);
 
             // Collect old dependency targets before replacing so we can update inverse edges
-            let old_targets = std.ArrayListUnmanaged([]const u8).empty;
-            defer old_targets.deinit(allocator);
+            let old_targets = ManagedVec<[]const u8>.init(allocator);
             if (existing_mod := _.dependencies.getPtr(mod_path)) {
                 for (dep_key of existing_mod.dependency_order.items) {
                     if (d := existing_mod.dependencies.get(dep_key)) {
                         if (d.is_resolved && d.absolute_path.len > 0) {
-                            try old_targets.append(allocator, d.absolute_path);
+                            try old_targets.push(d.absolute_path);
                         }
                     }
                 }
@@ -527,7 +527,7 @@ pub struct Graph {
 
                     if (!_.isWeakOrLazy(edge, opts)) {
                         if (!_.dependencies.contains(res.file_path) && !queued_set.contains(res.file_path)) {
-                            try queue.append(allocator, res.file_path);
+                            try queue.push(res.file_path);
                             try queued_set.put(allocator, res.file_path, true);
                         }
                     }
@@ -787,11 +787,10 @@ pub struct DeltaCalculator {
             return DeltaResult.init(false);
         }
 
-        let roots = std.ArrayListUnmanaged([]const u8).empty;
-        defer roots.deinit(allocator);
+        let roots = ManagedVec<[]const u8>.init(allocator);
         let it = _.modified_files.keyIterator();
         while (k := it.next()) {
-            try roots.append(allocator, k.*);
+            try roots.push(k.*);
         }
         _.modified_files.clearRetainingCapacity();
         _.deleted_files.clearRetainingCapacity();

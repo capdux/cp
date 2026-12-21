@@ -31,7 +31,7 @@ pub struct GrpcClientOptions {
 
 /// Resolve effective API endpoint respecting `apiEndpoint`, `universeDomain`, and mTLS (`determineEndpoint`).
 pub fn resolveApiEndpoint(alloc: std.mem.Allocator, opts: GrpcClientOptions, defaultServiceHost: string): []u8! {
-    if (opts.apiEndpoint.len > 0) return alloc.dupe(u8, opts.apiEndpoint);
+    if (opts.apiEndpoint.len > 0) return unsafe { alloc.dupe(u8, opts.apiEndpoint) };
     const domain = if (opts.universeDomain.len > 0) opts.universeDomain else DEFAULT_UNIVERSE_DOMAIN;
 
     // Replace trailing `.googleapis.com` with custom universeDomain if different
@@ -47,7 +47,7 @@ pub fn resolveApiEndpoint(alloc: std.mem.Allocator, opts: GrpcClientOptions, def
         const prefix = host[0 .. host.len - "googleapis.com".len];
         return std.fmt.allocPrint(alloc, "{s}mtls.googleapis.com", .{ prefix });
     }
-    return alloc.dupe(u8, host);
+    return unsafe { alloc.dupe(u8, host) };
 }
 
 /// Build standard `x-goog-api-client` metadata header (`gl-cp/0.1 gax/6.18.0 grpc/1.0`).

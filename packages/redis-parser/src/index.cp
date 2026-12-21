@@ -3,15 +3,15 @@ const std = @import("std");
 
 pub struct ReplyError {
     message: []u8,
-    pub static fn init(allocator: std.mem.Allocator, msg: []const u8): !ReplyError { return ReplyError{ message: try allocator.dupe(u8, msg) }; }
-    pub fn deinit(*_, allocator: std.mem.Allocator) { allocator.free(_.message); }
+    pub static fn init(allocator: std.mem.Allocator, msg: []const u8): !ReplyError { return ReplyError{ message: try unsafe { allocator.dupe(u8, msg) } }; }
+    pub fn deinit(*_, allocator: std.mem.Allocator) { unsafe { allocator.free(_.message); } }
 }
 
 pub struct ParserError {
     message: []u8,
     buffer: []u8,
     offset: usize,
-    pub fn deinit(*_, allocator: std.mem.Allocator) { allocator.free(_.message); allocator.free(_.buffer); }
+    pub fn deinit(*_, allocator: std.mem.Allocator) { unsafe { allocator.free(_.message); } unsafe { allocator.free(_.buffer); } }
 }
 
 pub const RedisValue = union(enum) {
@@ -37,14 +37,14 @@ pub const RedisValue = union(enum) {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
             .null_val, .integer => {},
-            .simple_string => |s| allocator.free(s),
-            .bulk_string => |s| allocator.free(s),
-            .buffer_val => |b| allocator.free(b),
-            .string_number => |s| allocator.free(s),
+            .simple_string => |s| unsafe { allocator.free(s) },
+            .bulk_string => |s| unsafe { allocator.free(s) },
+            .buffer_val => |b| unsafe { allocator.free(b) },
+            .string_number => |s| unsafe { allocator.free(s) },
             .reply_error => |*re| re.deinit(allocator),
             .array => |arr| {
                 for (i of 0..arr.len) arr[i].deinit(allocator);
-                allocator.free(arr);
+                unsafe { allocator.free(arr); }
             },
         }
     }
@@ -157,16 +157,16 @@ pub struct JavascriptRedisParser {
         if (buf := _.buffer) {
             let ownedInCache = false;
             for (c of _.bufferCache.items) if (c.ptr == buf.ptr) { ownedInCache = true; break; }
-            if (!ownedInCache) _.allocator.free(buf);
+            if (!ownedInCache) unsafe { _.allocator.free(buf); }
             _.buffer = null;
         }
-        for (c of _.bufferCache.items) _.allocator.free(c);
+        for (c of _.bufferCache.items) unsafe { _.allocator.free(c); }
         _.bufferCache.clearRetainingCapacity();
         for (i of 0.._.arrayCache.items.len) {
             const arr = _.arrayCache.items[i];
             const filled = if (i < _.arrayPos.items.len) _.arrayPos.items[i] else 0;
             for (j of 0..filled) arr[j].deinit(_.allocator);
-            _.allocator.free(arr);
+            unsafe { _.allocator.free(arr); }
         }
         _.arrayCache.clearRetainingCapacity();
         _.arrayPos.clearRetainingCapacity();
@@ -224,12 +224,12 @@ pub struct JavascriptRedisParser {
 
     fn parseStringNumbers(*_): !(([]u8)?) {
         const line = _.readLine() ?? return null;
-        return try _.allocator.dupe(u8, line);
+        return try unsafe { _.allocator.dupe(u8, line) };
     }
 
     fn parseSimpleString(*_): !ParseOutcome {
         const line = _.readLine() ?? return .incomplete;
-        const slice = try _.allocator.dupe(u8, line);
+        const slice = try unsafe { _.allocator.dupe(u8, line) };
         if (_.optionReturnBuffers) return ParseOutcome{ .value = RedisValue{ .buffer_val = slice } };
         return ParseOutcome{ .value = RedisValue{ .simple_string = slice } };
     }
@@ -259,7 +259,7 @@ pub struct JavascriptRedisParser {
         }
         const start = _.offset;
         _.offset = endOff + 2;
-        const slice = try _.allocator.dupe(u8, buf[start..endOff]);
+        const slice = try unsafe { _.allocator.dupe(u8, buf[start..endOff]) };
         if (_.optionReturnBuffers) return ParseOutcome{ .value = RedisValue{ .buffer_val = slice } };
         return ParseOutcome{ .value = RedisValue{ .bulk_string = slice } };
     }
@@ -272,10 +272,10 @@ pub struct JavascriptRedisParser {
 
     fn handleError(*_, typeByte: u8): !ParseOutcome {
         const msg = try std.fmt.allocPrint(_.allocator, "Protocol error, got \"{c}\" as reply type byte", .{typeByte});
-        errdefer _.allocator.free(msg);
-        const bufSnap = if (b := _.buffer) try _.allocator.dupe(u8, b) else try _.allocator.dupe(u8, "");
+        errdefer { unsafe { _.allocator.free(msg); } }
+        const bufSnap = if (b := _.buffer) try unsafe { _.allocator.dupe(u8, b) } else try unsafe { _.allocator.dupe(u8, "") };
         const errOffset = _.offset;
-        if (b := _.buffer) { _.allocator.free(b); _.buffer = null; }
+        if (b := _.buffer) { unsafe { _.allocator.free(b); } _.buffer = null; }
         try _.emitFatalError(ParserError{ message: msg, buffer: bufSnap, offset: errOffset });
         return .fatal;
     }
@@ -288,7 +288,7 @@ pub struct JavascriptRedisParser {
     fn parseArray(*_): !ParseOutcome {
         const rawLen = _.parseLength() ?? return .incomplete;
         if (rawLen < 0) return ParseOutcome{ .value = .null_val };
-        const responses = try _.allocator.alloc(RedisValue, @as(usize, @intCast(rawLen)));
+        const responses = try unsafe { _.allocator.alloc(RedisValue, @as(usize, @intCast(rawLen))) };
         return try _.parseArrayElements(responses, 0);
     }
 
@@ -305,7 +305,7 @@ pub struct JavascriptRedisParser {
                 .incomplete => { try _.pushArrayCache(tmp, pos); return .incomplete; },
                 .fatal => {
                     for (j of 0..pos) tmp[j].deinit(_.allocator);
-                    _.allocator.free(tmp);
+                    unsafe { _.allocator.free(tmp); }
                     return .fatal;
                 },
                 .value => |v| { tmp[pos] = v; pos += 1; },
@@ -332,7 +332,7 @@ pub struct JavascriptRedisParser {
                 },
                 .fatal => {
                     for (j of 0..i) responses[j].deinit(_.allocator);
-                    _.allocator.free(responses);
+                    unsafe { _.allocator.free(responses); }
                     return .fatal;
                 },
                 .value => |val| { responses[i] = val; i += 1; },
@@ -363,7 +363,7 @@ pub struct JavascriptRedisParser {
         if (endOff <= 2) {
             if (chunks == 2) {
                 const sliceEnd = list[0].len + endOff - 2;
-                const copy = try _.allocator.dupe(u8, list[0][oldOffset..sliceEnd]);
+                const copy = try unsafe { _.allocator.dupe(u8, list[0][oldOffset..sliceEnd]) };
                 if (_.optionReturnBuffers) return RedisValue{ .buffer_val = copy };
                 return RedisValue{ .bulk_string = copy };
             }
@@ -372,7 +372,7 @@ pub struct JavascriptRedisParser {
         }
         if (_.optionReturnBuffers) _.pool.resize(totalLen);
 
-        let out = try _.allocator.alloc(u8, totalLen);
+        let out = try unsafe { _.allocator.alloc(u8, totalLen) };
         let writePos: usize = 0;
         const firstPart = list[0][oldOffset..];
         @memcpy(out[writePos .. writePos + firstPart.len], firstPart);
@@ -398,18 +398,18 @@ pub struct JavascriptRedisParser {
     }
 
     pub fn execute(*_, chunk: []const u8): !void {
-        const ownedChunk = try _.allocator.dupe(u8, chunk);
+        const ownedChunk = try unsafe { _.allocator.dupe(u8, chunk) };
         if (_.buffer == null) {
             _.buffer = ownedChunk;
             _.offset = 0;
         } else if (_.bigStrSize == 0) {
             const prevBuf = _.buffer.?;
             const remainingLength = prevBuf.len - _.offset;
-            let newBuffer = try _.allocator.alloc(u8, remainingLength + ownedChunk.len);
+            let newBuffer = try unsafe { _.allocator.alloc(u8, remainingLength + ownedChunk.len) };
             @memcpy(newBuffer[0..remainingLength], prevBuf[_.offset..prevBuf.len]);
             @memcpy(newBuffer[remainingLength..], ownedChunk);
-            _.allocator.free(prevBuf);
-            _.allocator.free(ownedChunk);
+            unsafe { _.allocator.free(prevBuf); }
+            unsafe { _.allocator.free(ownedChunk); }
             _.buffer = newBuffer;
             _.offset = 0;
             if (_.arrayCache.items.len > 0) {
@@ -423,7 +423,7 @@ pub struct JavascriptRedisParser {
             let tmp = try _.concatBulkChunks();
             _.bigStrSize = 0;
             const lastIdx = _.bufferCache.items.len - 1;
-            for (ci of 0..lastIdx) _.allocator.free(_.bufferCache.items[ci]);
+            for (ci of 0..lastIdx) unsafe { _.allocator.free(_.bufferCache.items[ci]); }
             _.bufferCache.clearRetainingCapacity();
             _.buffer = ownedChunk;
             if (_.arrayCache.items.len > 0) {
@@ -463,7 +463,7 @@ pub struct JavascriptRedisParser {
                 },
             }
         }
-        if (doneBuf := _.buffer) { _.allocator.free(doneBuf); _.buffer = null; }
+        if (doneBuf := _.buffer) { unsafe { _.allocator.free(doneBuf); } _.buffer = null; }
     }
 }
 

@@ -1,6 +1,8 @@
 // Windows Common Item Dialog (IFileOpenDialog, IFileSaveDialog, COMDLG_FILTERSPEC, TaskDialog/MessageBoxW)
 // Ported from crates.io/rfd@0.18.0/src/backend/win_cid/
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     RfdError,
     FileFilter,
@@ -61,15 +63,15 @@ pub struct ComDlgFilterSpec {
     pub spec: []u8,
 
     pub static fn fromFileFilter(allocator: std.mem.Allocator, f: FileFilter): !ComDlgFilterSpec {
-        const nm = try allocator.dupe(u8, f.name);
-        errdefer allocator.free(nm);
+        const nm = try unsafe { allocator.dupe(u8, f.name) };
+        errdefer { unsafe { allocator.free(nm); } }
         const sp = try f.formatGlobList(allocator, ";");
         return ComDlgFilterSpec { name: nm, spec: sp };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.spec);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.spec); }
     }
 }
 
@@ -102,35 +104,35 @@ pub struct Win32FileDialogSpec {
         }
 
         let title: ([]u8)? = null;
-        if (t := cfg.title) title = try allocator.dupe(u8, t);
-        errdefer if (s := title) allocator.free(s);
+        if (t := cfg.title) title = try unsafe { allocator.dupe(u8, t) };
+        errdefer if (s := title) unsafe { allocator.free(s); }
 
         let fname: ([]u8)? = null;
-        if (n := cfg.file_name) fname = try allocator.dupe(u8, n);
-        errdefer if (s := fname) allocator.free(s);
+        if (n := cfg.file_name) fname = try unsafe { allocator.dupe(u8, n) };
+        errdefer if (s := fname) unsafe { allocator.free(s); }
 
         let folder: ([]u8)? = null;
         if (d := cfg.starting_directory) {
             folder = try normalizeWin32Path(allocator, d);
         }
-        errdefer if (s := folder) allocator.free(s);
+        errdefer if (s := folder) unsafe { allocator.free(s); }
 
         let def_ext: ([]u8)? = null;
         if (cfg.filters.items.len > 0 and cfg.filters.items[0].extensions.items.len > 0) {
             const first_ext = cfg.filters.items[0].extensions.items[0];
             if (!std.mem.eql(u8, first_ext, "*")) {
-                def_ext = try allocator.dupe(u8, first_ext);
+                def_ext = try unsafe { allocator.dupe(u8, first_ext) };
             }
         }
-        errdefer if (s := def_ext) allocator.free(s);
+        errdefer if (s := def_ext) unsafe { allocator.free(s); }
 
-        let specs: std.ArrayList(ComDlgFilterSpec) = .empty;
+        let specs = ManagedVec<ComDlgFilterSpec>.init(allocator);
         errdefer {
             for (*sp of specs.items) sp.deinit(allocator);
-            specs.deinit(allocator);
+            specs.deinit();
         }
         for (f of cfg.filters.items) {
-            try specs.append(allocator, try ComDlgFilterSpec.fromFileFilter(allocator, f));
+            try specs.push(try ComDlgFilterSpec.fromFileFilter(allocator, f));
         }
 
         return Win32FileDialogSpec {
@@ -146,10 +148,10 @@ pub struct Win32FileDialogSpec {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.title) allocator.free(s);
-        if (s := _.file_name) allocator.free(s);
-        if (s := _.default_folder) allocator.free(s);
-        if (s := _.default_extension) allocator.free(s);
+        if (s := _.title) unsafe { allocator.free(s); }
+        if (s := _.file_name) unsafe { allocator.free(s); }
+        if (s := _.default_folder) unsafe { allocator.free(s); }
+        if (s := _.default_extension) unsafe { allocator.free(s); }
         for (*sp of _.filter_specs.items) sp.deinit(allocator);
         _.filter_specs.deinit(allocator);
     }
@@ -161,7 +163,7 @@ pub struct Win32FileDialogSpec {
 
 /// Convert forward slashes to Windows backslashes for `SHCreateItemFromParsingName`.
 pub fn normalizeWin32Path(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
-    let out = try allocator.dupe(u8, path);
+    let out = try unsafe { allocator.dupe(u8, path) };
     let i: usize = 0;
     while (i < out.len) : (i += 1) {
         if (out[i] == '/') out[i] = '\\';

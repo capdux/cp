@@ -1,6 +1,8 @@
 // NATS NKey Base32 / CRC16-CCITT validation and `.creds` JWT/Seed file parser
 // Ported from crates.io/async-nats@0.53.0 src/{auth_utils,auth,crypto}.rs
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { NatsErr } from "./errors.cp";
 
 pub const NKEY_PREFIX_SEED: u8 = 18 << 3;     // 'S'
@@ -34,8 +36,8 @@ pub struct ParsedCredentials {
     pub nkey_seed: []u8;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.jwt);
-        alloc.free(_.nkey_seed);
+        unsafe { alloc.free(_.jwt); }
+        unsafe { alloc.free(_.nkey_seed); }
     }
 }
 
@@ -60,8 +62,8 @@ pub fn parseNatsCredentials(alloc: std.mem.Allocator, content: string): !ParsedC
         return NatsErr.InvalidCredentials;
     }
     return ParsedCredentials{
-        jwt: alloc.dupe(u8, jwt_trimmed)?,
-        nkey_seed: alloc.dupe(u8, seed_trimmed)?,
+        jwt: unsafe { alloc.dupe(u8, jwt_trimmed) }?,
+        nkey_seed: unsafe { alloc.dupe(u8, seed_trimmed) }?,
     };
 }
 
@@ -72,8 +74,7 @@ pub fn applySubjectTransform(
     dest_template: string,
     subject: string,
 ): !([]u8)? {
-    let wildcards = std.ArrayListUnmanaged([]const u8).empty;
-    defer wildcards.deinit(alloc);
+    let wildcards = ManagedVec<[]const u8>.init(alloc);
 
     let p_it = std.mem.splitScalar(u8, src_pattern, '.');
     let s_it = std.mem.splitScalar(u8, subject, '.');
@@ -85,30 +86,29 @@ pub fn applySubjectTransform(
         const st = st_opt orelse return null;
         if (std.mem.eql(u8, pt, ">")) {
             // Capture remainder
-            wildcards.append(alloc, st)?;
+            wildcards.push(st)?;
             break;
         } else if (std.mem.eql(u8, pt, "*")) {
-            wildcards.append(alloc, st)?;
+            wildcards.push(st)?;
         } else if (!std.mem.eql(u8, pt, st)) {
             return null;
         }
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < dest_template.len) {
         if (dest_template[i] == '$' && i + 1 < dest_template.len && dest_template[i + 1] >= '1' && dest_template[i + 1] <= '9') {
             const idx = (dest_template[i + 1] - '1') as usize;
             if (idx < wildcards.items.len) {
-                out.appendSlice(alloc, wildcards.items[idx])?;
+                out.appendSlice(wildcards.items[idx])?;
             }
             i += 2;
         } else {
-            out.append(alloc, dest_template[i])?;
+            out.appendByte(dest_template[i])?;
             i += 1;
         }
     }
-    const res = out.toOwnedSlice(alloc)?;
+    const res = out.toOwnedSlice()?;
     return res;
 }

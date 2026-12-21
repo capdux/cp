@@ -22,13 +22,13 @@ pub struct RecordStructure {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (i of 0.._.keys.items.len) {
-            allocator.free(_.keys.items[i]);
+            unsafe { allocator.free(_.keys.items[i]); }
         }
         _.keys.deinit(allocator);
     }
 
     pub fn addKey(*_, allocator: std.mem.Allocator, key: []const u8): void! {
-        const dup = try allocator.dupe(u8, key);
+        const dup = try unsafe { allocator.dupe(u8, key) };
         try _.keys.append(allocator, dup);
     }
 

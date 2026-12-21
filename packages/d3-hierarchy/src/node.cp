@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const HierarchyError = error {
     DuplicateId,
     MissingParent,
@@ -101,7 +103,7 @@ pub struct Hierarchy {
 
     pub fn count(*_): !void {
         const order = try _.postOrder(_.allocator, _.root);
-        defer _.allocator.free(order);
+        defer { unsafe { _.allocator.free(order); } }
         for (i of 0..order.len) {
             const idx = order[i];
             const ch = _.nodes.items[idx].children.items;
@@ -119,7 +121,7 @@ pub struct Hierarchy {
 
     pub fn sum(*_): !void {
         const order = try _.postOrder(_.allocator, _.root);
-        defer _.allocator.free(order);
+        defer { unsafe { _.allocator.free(order); } }
         for (i of 0..order.len) {
             const idx = order[i];
             let total: f64 = _.nodes.items[idx].data_value;
@@ -177,9 +179,8 @@ pub struct Hierarchy {
     pub fn preOrder(alloc: std.mem.Allocator, start: usize): ![]usize {
         let out: std.ArrayListUnmanaged(usize) = .empty;
         errdefer out.deinit(alloc);
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(alloc);
-        try stack.append(alloc, start);
+        let stack = ManagedVec<usize>.init(alloc);
+        try stack.push(start);
         while (stack.items.len > 0) {
             const idx = stack.pop().?;
             try out.append(alloc, idx);
@@ -187,24 +188,23 @@ pub struct Hierarchy {
             let k: usize = ch.len;
             while (k > 0) {
                 k -= 1;
-                try stack.append(alloc, ch[k]);
+                try stack.push(ch[k]);
             }
         }
         return try out.toOwnedSlice(alloc);
     }
 
     pub fn postOrder(alloc: std.mem.Allocator, start: usize): ![]usize {
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(alloc);
+        let stack = ManagedVec<usize>.init(alloc);
         let rev: std.ArrayListUnmanaged(usize) = .empty;
         errdefer rev.deinit(alloc);
-        try stack.append(alloc, start);
+        try stack.push(start);
         while (stack.items.len > 0) {
             const idx = stack.pop().?;
             try rev.append(alloc, idx);
             const ch = _.nodes.items[idx].children.items;
             for (i of 0..ch.len) {
-                try stack.append(alloc, ch[i]);
+                try stack.push(ch[i]);
             }
         }
         let out = try rev.toOwnedSlice(alloc);
@@ -245,7 +245,7 @@ pub struct Hierarchy {
 
     pub fn leaves(alloc: std.mem.Allocator, start: usize): ![]usize {
         const order = try _.preOrder(alloc, start);
-        defer alloc.free(order);
+        defer { unsafe { alloc.free(order); } }
         let out: std.ArrayListUnmanaged(usize) = .empty;
         errdefer out.deinit(alloc);
         for (i of 0..order.len) {
@@ -258,7 +258,7 @@ pub struct Hierarchy {
 
     pub fn links(alloc: std.mem.Allocator, start: usize): ![]Link {
         const order = try _.preOrder(alloc, start);
-        defer alloc.free(order);
+        defer { unsafe { alloc.free(order); } }
         let out: std.ArrayListUnmanaged(Link) = .empty;
         errdefer out.deinit(alloc);
         for (i of 0..order.len) {
@@ -362,9 +362,8 @@ pub fn stratify(allocator: std.mem.Allocator, rows: []const StratifyRow): !Hiera
     h.root = root_opt.?;
 
     // Compute depths via BFS & detect cycles
-    let queue: std.ArrayListUnmanaged(usize) = .empty;
-    defer queue.deinit(allocator);
-    try queue.append(allocator, h.root);
+    let queue = ManagedVec<usize>.init(allocator);
+    try queue.push(h.root);
     let head: usize = 0;
     while (head < queue.items.len) {
         const idx = queue.items[head];
@@ -376,7 +375,7 @@ pub fn stratify(allocator: std.mem.Allocator, rows: []const StratifyRow): !Hiera
                 return HierarchyError.CycleDetected;
             }
             h.nodes.items[ch[j]].depth = d + 1;
-            try queue.append(allocator, ch[j]);
+            try queue.push(ch[j]);
         }
     }
     if (queue.items.len != rows.len) return HierarchyError.CycleDetected;

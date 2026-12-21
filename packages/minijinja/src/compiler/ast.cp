@@ -182,9 +182,9 @@ pub struct AstArena {
 
     /// Interns an owned string inside the arena so AST nodes can reference it safely.
     pub fn dupeStr(*_, alloc: std.mem.Allocator, s: []const u8): ([]const u8)! {
-        const copy = alloc.dupe(u8, s)?;
+        const copy = unsafe { alloc.dupe(u8, s) }?;
         _.owned_strings.append(alloc, copy) catch e => {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return e;
         };
         return copy;
@@ -284,7 +284,7 @@ pub struct AstArena {
         _.named_exprs.deinit(alloc);
         let j: usize = 0;
         while (j < _.owned_strings.items.len) : (j += 1) {
-            alloc.free(_.owned_strings.items[j]);
+            unsafe { alloc.free(_.owned_strings.items[j]); }
         }
         _.owned_strings.deinit(alloc);
     }

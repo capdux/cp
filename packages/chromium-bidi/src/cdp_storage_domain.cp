@@ -30,7 +30,7 @@ pub struct StoragePartitionKey {
 /// Extract origin (`scheme://host[:port]`) from a full URL for `sourceOrigin` partitioning.
 pub fn extractOriginFromUrl(alloc: std.mem.Allocator, url: string): []u8! {
     const p = parseBidiUrl(url);
-    if (!p.valid) return alloc.dupe(u8, "null");
+    if (!p.valid) return unsafe { alloc.dupe(u8, "null") };
     if (p.port.len > 0) {
         return std.fmt.allocPrint(alloc, "{s}://{s}:{s}", .{ p.protocol, p.hostname, p.port });
     }
@@ -60,7 +60,7 @@ pub fn resolveStoragePartition(
 /// Format CDP `Storage.getCookies` params JSON for a given `browserContextId`.
 pub fn formatCdpStorageGetCookies(alloc: std.mem.Allocator, browserContextId: string): []u8! {
     if (browserContextId.len == 0 || std.mem.eql(u8, browserContextId, "default")) {
-        return alloc.dupe(u8, "{}");
+        return unsafe { alloc.dupe(u8, "{}") };
     }
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);

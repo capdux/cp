@@ -3,6 +3,8 @@
 // Complements `minijinja@3.1.0/src/syntax.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { isSpace } from "cap:ascii";
 import { MjError, ErrorKind, Result } from "./error.cp";
@@ -228,8 +230,7 @@ pub fn normalizeTemplateWhitespace(
     source: []const u8,
     strip_trailing_spaces: bool,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let pos: usize = 0;
     while (pos < source.len) {
@@ -242,15 +243,15 @@ pub fn normalizeTemplateWhitespace(
         if (strip_trailing_spaces) {
             while (content_end > pos && (source[content_end - 1] == ' ' || source[content_end - 1] == '\t')) : (content_end -= 1) {}
         }
-        out.appendSlice(alloc, source[pos..content_end])?;
+        out.appendSlice(source[pos..content_end])?;
         if (end < source.len && source[end] == '\n') {
-            out.append(alloc, '\n')?;
+            out.appendByte('\n')?;
             pos = end + 1;
         } else {
             break;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Counts occurrences of variable tags, block tags, and comment tags in a raw template string.

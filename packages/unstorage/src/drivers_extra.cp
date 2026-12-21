@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import {
     StorageError,
@@ -80,72 +82,68 @@ pub struct VercelRuntimeCacheOptions {
 pub fn sanitizeAzureKeyVaultName(allocator: std.mem.Allocator, raw_key: []const u8): ![]u8 {
     // Azure Key Vault secret names only allow [0-9a-zA-Z-]
     const norm = try normalizeKey(allocator, raw_key);
-    defer allocator.free(norm);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    defer { unsafe { allocator.free(norm); } }
+    let out = OwnedBytes.init(allocator);
     for (ch of norm) {
         const is_alnum = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
         if (is_alnum || ch == '-') {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         } else {
-            try out.append(allocator, '-');
+            try out.appendByte('-');
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn buildAzureAppConfigUrl(allocator: std.mem.Allocator, opts: AzureAppConfigOptions, key: []const u8): ![]u8 {
-    let base_buf: std.ArrayList(u8) = .empty;
-    defer base_buf.deinit(allocator);
+    let base_buf = OwnedBytes.init(allocator);
     if (opts.endpoint.len > 0) {
-        try base_buf.appendSlice(allocator, opts.endpoint);
+        try base_buf.appendSlice(opts.endpoint);
     } else {
         try validateRequiredOption(opts.app_config_name);
-        try base_buf.appendSlice(allocator, "https://");
-        try base_buf.appendSlice(allocator, opts.app_config_name);
-        try base_buf.appendSlice(allocator, ".azconfig.io");
+        try base_buf.appendSlice("https://");
+        try base_buf.appendSlice(opts.app_config_name);
+        try base_buf.appendSlice(".azconfig.io");
     }
-    try base_buf.appendSlice(allocator, "/kv");
+    try base_buf.appendSlice("/kv");
     if (opts.prefix.len > 0) {
-        try base_buf.append(allocator, '/');
-        try base_buf.appendSlice(allocator, opts.prefix);
+        try base_buf.appendByte('/');
+        try base_buf.appendSlice(opts.prefix);
     }
     return try joinUrlPath(allocator, base_buf.items, key);
 }
 
 pub fn buildAzureCosmosUrl(allocator: std.mem.Allocator, opts: AzureCosmosOptions, key: []const u8): ![]u8 {
-    let base_buf: std.ArrayList(u8) = .empty;
-    defer base_buf.deinit(allocator);
+    let base_buf = OwnedBytes.init(allocator);
     if (opts.endpoint.len > 0) {
-        try base_buf.appendSlice(allocator, opts.endpoint);
+        try base_buf.appendSlice(opts.endpoint);
     } else {
         try validateRequiredOption(opts.account_name);
-        try base_buf.appendSlice(allocator, "https://");
-        try base_buf.appendSlice(allocator, opts.account_name);
-        try base_buf.appendSlice(allocator, ".documents.azure.com:443");
+        try base_buf.appendSlice("https://");
+        try base_buf.appendSlice(opts.account_name);
+        try base_buf.appendSlice(".documents.azure.com:443");
     }
-    try base_buf.appendSlice(allocator, "/dbs/");
-    try base_buf.appendSlice(allocator, opts.database_name);
-    try base_buf.appendSlice(allocator, "/colls/");
-    try base_buf.appendSlice(allocator, opts.container_name);
-    try base_buf.appendSlice(allocator, "/docs");
+    try base_buf.appendSlice("/dbs/");
+    try base_buf.appendSlice(opts.database_name);
+    try base_buf.appendSlice("/colls/");
+    try base_buf.appendSlice(opts.container_name);
+    try base_buf.appendSlice("/docs");
     return try joinUrlPath(allocator, base_buf.items, key);
 }
 
 pub fn buildAzureKeyVaultUrl(allocator: std.mem.Allocator, opts: AzureKeyVaultOptions, key: []const u8): ![]u8 {
-    let base_buf: std.ArrayList(u8) = .empty;
-    defer base_buf.deinit(allocator);
+    let base_buf = OwnedBytes.init(allocator);
     if (opts.service_url.len > 0) {
-        try base_buf.appendSlice(allocator, opts.service_url);
+        try base_buf.appendSlice(opts.service_url);
     } else {
         try validateRequiredOption(opts.vault_name);
-        try base_buf.appendSlice(allocator, "https://");
-        try base_buf.appendSlice(allocator, opts.vault_name);
-        try base_buf.appendSlice(allocator, ".vault.azure.net");
+        try base_buf.appendSlice("https://");
+        try base_buf.appendSlice(opts.vault_name);
+        try base_buf.appendSlice(".vault.azure.net");
     }
-    try base_buf.appendSlice(allocator, "/secrets");
+    try base_buf.appendSlice("/secrets");
     const secret_name = try sanitizeAzureKeyVaultName(allocator, key);
-    defer allocator.free(secret_name);
+    defer { unsafe { allocator.free(secret_name); } }
     return try joinUrlPath(allocator, base_buf.items, secret_name);
 }
 
@@ -160,13 +158,12 @@ pub fn buildAzureTableUrl(allocator: std.mem.Allocator, opts: AzureTableOptions,
 }
 
 pub fn buildCloudflareCacheUrl(allocator: std.mem.Allocator, opts: CloudflareCacheOptions, key: []const u8): ![]u8 {
-    let prefix: std.ArrayList(u8) = .empty;
-    defer prefix.deinit(allocator);
-    try prefix.appendSlice(allocator, "https://unstorage.internal/");
-    try prefix.appendSlice(allocator, opts.cache_name);
+    let prefix = OwnedBytes.init(allocator);
+    try prefix.appendSlice("https://unstorage.internal/");
+    try prefix.appendSlice(opts.cache_name);
     if (opts.base.len > 0) {
-        try prefix.append(allocator, '/');
-        try prefix.appendSlice(allocator, opts.base);
+        try prefix.appendByte('/');
+        try prefix.appendSlice(opts.base);
     }
     return try joinUrlPath(allocator, prefix.items, key);
 }

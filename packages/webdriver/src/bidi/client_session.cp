@@ -338,7 +338,7 @@ pub struct BidiBrowser {
 
     pub fn deinit(*_) {
         for (uc of _.user_contexts.items) {
-            _.allocator.free(uc);
+            unsafe { _.allocator.free(uc); }
         }
         _.user_contexts.deinit(_.allocator);
         _.user_contexts = .empty;
@@ -352,9 +352,9 @@ pub struct BidiBrowser {
         for (existing of _.user_contexts.items) {
             if (std.mem.eql(u8, existing, uc_id)) return;
         }
-        const duped = _.allocator.dupe(u8, uc_id) catch return BidiError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, uc_id) } catch return BidiError.OutOfMemory;
         _.user_contexts.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return BidiError.OutOfMemory;
         };
     }
@@ -363,7 +363,7 @@ pub struct BidiBrowser {
         let i: usize = 0;
         while (i < _.user_contexts.items.len) {
             if (std.mem.eql(u8, _.user_contexts.items[i], uc_id)) {
-                _.allocator.free(_.user_contexts.items[i]);
+                unsafe { _.allocator.free(_.user_contexts.items[i]); }
                 * = _.user_contexts.orderedRemove(i);
                 return;
             }

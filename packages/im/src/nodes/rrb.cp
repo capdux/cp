@@ -516,7 +516,7 @@ pub struct RrbNode<A> {
             }
             mut_ch.release(allocator);
         }
-        allocator.destroy(node_ref.inner);
+        unsafe { allocator.destroy(node_ref.inner); }
     }
 
     /// Return the total number of elements stored in this subtree.

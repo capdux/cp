@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/exception.cp — PE x64/ARM64 Exception Directory (`.pdata` / Unwind Info)
 
 import { GoblinError } from "../error.cp";
@@ -137,8 +138,7 @@ pub struct UnwindInfo {
         const frame_register = frame_reg_off & 0x0f;
         const frame_offset = (frame_reg_off >> 4) * 16;
 
-        let unwind_codes = std.ArrayListUnmanaged(UnwindCode).empty;
-        errdefer unwind_codes.deinit(allocator);
+        let unwind_codes = ManagedVec<UnwindCode>.init(allocator);
 
         const codes_end = try checkedAdd(off, @as(usize, count_of_codes) * 2);
         if (codes_end > bytes.len) return GoblinError.BufferTooShort;
@@ -154,7 +154,7 @@ pub struct UnwindInfo {
 
             switch (op_code) {
                 UWOP_PUSH_NONVOL => {
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ PushNonVolatile: op_info },
                     }) catch return GoblinError.OutOfMemory;
@@ -168,20 +168,20 @@ pub struct UnwindInfo {
                         alloc_size = try preadU32(bytes, off + idx * 2, LE);
                         idx += 2;
                     }
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ AllocLarge: alloc_size },
                     }) catch return GoblinError.OutOfMemory;
                 },
                 UWOP_ALLOC_SMALL => {
                     const alloc_size: u32 = (@as(u32, op_info) * 8) + 8;
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ AllocSmall: alloc_size },
                     }) catch return GoblinError.OutOfMemory;
                 },
                 UWOP_SET_FPREG => {
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation.SetFPRegister,
                     }) catch return GoblinError.OutOfMemory;
@@ -192,7 +192,7 @@ pub struct UnwindInfo {
                         stack_off = @as(u32, try preadU16(bytes, off + idx * 2, LE)) * 8;
                         idx += 1;
                     }
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ SaveNonVolatile: .{ register: op_info, stack_offset: stack_off } },
                     }) catch return GoblinError.OutOfMemory;
@@ -203,7 +203,7 @@ pub struct UnwindInfo {
                         stack_off = try preadU32(bytes, off + idx * 2, LE);
                         idx += 2;
                     }
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ SaveNonVolatile: .{ register: op_info, stack_offset: stack_off } },
                     }) catch return GoblinError.OutOfMemory;
@@ -214,7 +214,7 @@ pub struct UnwindInfo {
                         stack_off = @as(u32, try preadU16(bytes, off + idx * 2, LE)) * 16;
                         idx += 1;
                     }
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ SaveXMM128: .{ register: op_info, stack_offset: stack_off } },
                     }) catch return GoblinError.OutOfMemory;
@@ -225,25 +225,25 @@ pub struct UnwindInfo {
                         stack_off = try preadU32(bytes, off + idx * 2, LE);
                         idx += 2;
                     }
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ SaveXMM128: .{ register: op_info, stack_offset: stack_off } },
                     }) catch return GoblinError.OutOfMemory;
                 },
                 UWOP_EPILOG => {
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ Epilog: .{ flags: op_info, offset: code_offset } },
                     }) catch return GoblinError.OutOfMemory;
                 },
                 UWOP_PUSH_MACHFRAME => {
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ PushMachineFrame: op_info != 0 },
                     }) catch return GoblinError.OutOfMemory;
                 },
                 else => {
-                    unwind_codes.append(allocator, UnwindCode{
+                    unwind_codes.push(UnwindCode{
                         code_offset: code_offset,
                         operation: UnwindOperation{ Unknown: op_code },
                     }) catch return GoblinError.OutOfMemory;
@@ -302,8 +302,7 @@ pub struct ExceptionData {
         file_alignment: u32,
         opts: PeOptions,
     ): !ExceptionData {
-        let functions = std.ArrayListUnmanaged(RuntimeFunction).empty;
-        errdefer functions.deinit(allocator);
+        let functions = ManagedVec<RuntimeFunction>.init(allocator);
 
         const dir_off = findOffset(@as(usize, dd.virtual_address), sections, file_alignment, opts) orelse return GoblinError.Malformed;
         const dir_end = try checkedAdd(dir_off, @as(usize, dd.size));
@@ -313,7 +312,7 @@ pub struct ExceptionData {
         while (cur + SIZEOF_RUNTIME_FUNCTION <= dir_end) {
             const rf = try RuntimeFunction.parse(bytes, *cur);
             if (rf.begin_address == 0 and rf.end_address == 0 and rf.unwind_info_address == 0) break;
-            functions.append(allocator, rf) catch return GoblinError.OutOfMemory;
+            functions.push(rf) catch return GoblinError.OutOfMemory;
         }
 
         return ExceptionData{ functions: functions, allocator: allocator };

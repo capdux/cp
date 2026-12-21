@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Direct3D 12 GPU memory allocator in pure CP.
 // Port of crates.io/gpu-allocator/src/d3d12/mod.rs.
 
@@ -326,8 +327,7 @@ pub struct D3D12Allocator {
     pub pools: std.ArrayListUnmanaged(D3D12MemoryPool),
 
     pub static fn init(allocator: std.mem.Allocator, desc: D3D12AllocatorCreateDesc): !D3D12Allocator {
-        let pools = std.ArrayListUnmanaged(D3D12MemoryPool).empty;
-        errdefer pools.deinit(allocator);
+        let pools = ManagedVec<D3D12MemoryPool>.init(allocator);
 
         // 3 heap types (Default, Upload, Readback) x 3 categories (for Tier 1 compatibility) = 9 pools
         let heap_types: [3]D3D12HeapType = [D3D12HeapType.Default, D3D12HeapType.Upload, D3D12HeapType.Readback];
@@ -336,7 +336,7 @@ pub struct D3D12Allocator {
             let ci: usize = 0;
             while (ci < 3) : (ci += 1) {
                 let idx: usize = hi * 3 + ci;
-                try pools.append(allocator, D3D12MemoryPool.new(idx, heap_types[hi]));
+                try pools.push(D3D12MemoryPool.new(idx, heap_types[hi]));
             }
         }
 

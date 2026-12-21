@@ -76,7 +76,7 @@ pub struct Cache {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let it = _.hits.iterator();
-        while (entry := it.next()) allocator.free(entry.key_ptr.*);
+        while (entry := it.next()) unsafe { allocator.free(entry.key_ptr.*); }
         _.hits.deinit(allocator);
         _.stores.deinit(allocator);
     }
@@ -86,13 +86,13 @@ pub struct Cache {
 
     pub fn get(*_, allocator: std.mem.Allocator, key: []const u8): !CacheValue? {
         const key_hex = try bytesToHex(allocator, key);
-        defer allocator.free(key_hex);
+        defer { unsafe { allocator.free(key_hex); } }
 
         let idx: usize = 0;
         while (idx < _.stores.items.len) {
             const store = _.stores.items[idx];
             const label = try std.fmt.allocPrint(allocator, "{s}::{s}", .{ store.getName(), key_hex });
-            defer allocator.free(label);
+            defer { unsafe { allocator.free(label); } }
 
             if (lg := _.logger) try lg.log(allocator, "Cache get", label, "start", 0);
 
@@ -104,8 +104,8 @@ pub struct Cache {
             }
 
             if (maybe_val != null) {
-                if (old := _.hits.fetchRemove(key_hex)) allocator.free(old.key);
-                try _.hits.put(allocator, try allocator.dupe(u8, key_hex), idx);
+                if (old := _.hits.fetchRemove(key_hex)) unsafe { allocator.free(old.key); }
+                try _.hits.put(allocator, try unsafe { allocator.dupe(u8, key_hex) }, idx);
                 return maybe_val;
             }
             idx += 1;
@@ -120,7 +120,7 @@ pub struct Cache {
 
     pub fn set(*_, allocator: std.mem.Allocator, key: []const u8, value: *const CacheValue): !void {
         const key_hex = try bytesToHex(allocator, key);
-        defer allocator.free(key_hex);
+        defer { unsafe { allocator.free(key_hex); } }
 
         const stop = _.stopIndex(key_hex);
         let agg = AggregateWriteError{};
@@ -131,7 +131,7 @@ pub struct Cache {
             const store = _.stores.items[i];
             const store_name = store.getName();
             const label = try std.fmt.allocPrint(allocator, "{s}::{s}", .{ store_name, key_hex });
-            defer allocator.free(label);
+            defer { unsafe { allocator.free(label); } }
 
             if (lg := _.logger) try lg.log(allocator, "Cache set", label, "start", 0);
 

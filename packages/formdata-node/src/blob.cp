@@ -2,6 +2,8 @@ import { toLowerByte, strEq } from "cap:ascii";
 import { exists, readFileSync, statSize } from "cap:fs";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const MAX_CHUNK_SIZE: usize = 65536;
 
 pub const FormDataError = error{
@@ -25,9 +27,9 @@ pub fn isValidMimeType(mime: string): bool {
 /// Normalizes MIME type to ASCII lowercase, returning empty string if invalid.
 pub fn normalizeMimeType(alloc: std.mem.Allocator, mime: string): ![]u8 {
     if (!isValidMimeType(mime) || mime.len == 0) {
-        return alloc.alloc(u8, 0);
+        return unsafe { alloc.alloc(u8, 0) };
     }
-    let out = try alloc.alloc(u8, mime.len);
+    let out = try unsafe { alloc.alloc(u8, mime.len) };
     for (i of 0..mime.len) {
         out[i] = toLowerByte(mime[i]);
     }
@@ -70,7 +72,7 @@ pub struct BlobPart {
     pub static fn fromBytes(alloc: std.mem.Allocator, data: []const u8): !BlobPart {
         return BlobPart{
             kind: BlobPartKind.Bytes,
-            bytes: try alloc.dupe(u8, data),
+            bytes: try unsafe { alloc.dupe(u8, data) },
             file_ref: FileBacking{ path: "", start: 0, size: 0, last_modified: 0, expected_file_size: 0 },
         };
     }
@@ -80,7 +82,7 @@ pub struct BlobPart {
             kind: BlobPartKind.FileRef,
             bytes: "",
             file_ref: FileBacking{
-                path: try alloc.dupe(u8, path),
+                path: try unsafe { alloc.dupe(u8, path) },
                 start: start,
                 size: size,
                 last_modified: last_modified,
@@ -103,9 +105,9 @@ pub struct BlobPart {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == BlobPartKind.Bytes) {
-            if (_.bytes.len > 0) { alloc.free(_.bytes); }
+            if (_.bytes.len > 0) { unsafe { alloc.free(_.bytes); } }
         } else {
-            if (_.file_ref.path.len > 0) { alloc.free(_.file_ref.path); }
+            if (_.file_ref.path.len > 0) { unsafe { alloc.free(_.file_ref.path); } }
         }
     }
 }
@@ -122,18 +124,18 @@ pub struct Blob {
     pub static fn empty(alloc: std.mem.Allocator): !Blob {
         return Blob{
             parts: .empty,
-            mime_type: try alloc.alloc(u8, 0),
+            mime_type: try unsafe { alloc.alloc(u8, 0) },
             total_size: 0,
         };
     }
 
     pub static fn fromSlices(alloc: std.mem.Allocator, slices: []const []const u8, opts: BlobOptions): !Blob {
-        let parts: std.ArrayListUnmanaged(BlobPart) = .empty;
+        let parts = ManagedVec<BlobPart>.init(alloc);
         let total: usize = 0;
         for (i of 0..slices.len) {
             const p = try BlobPart.fromBytes(alloc, slices[i]);
             total += p.byteLen();
-            try parts.append(alloc, p);
+            try parts.push(p);
         }
         return Blob{
             parts: parts,
@@ -148,12 +150,12 @@ pub struct Blob {
     }
 
     pub static fn fromParts(alloc: std.mem.Allocator, raw_parts: []const BlobPart, opts: BlobOptions): !Blob {
-        let parts: std.ArrayListUnmanaged(BlobPart) = .empty;
+        let parts = ManagedVec<BlobPart>.init(alloc);
         let total: usize = 0;
         for (i of 0..raw_parts.len) {
             const cloned = try raw_parts[i].clone(alloc);
             total += cloned.byteLen();
-            try parts.append(alloc, cloned);
+            try parts.push(cloned);
         }
         return Blob{
             parts: parts,
@@ -176,7 +178,7 @@ pub struct Blob {
         let rel_end: usize = if (raw_end < 0) @intCast(@max(blob_size + raw_end, 0)) else @intCast(@min(raw_end, blob_size));
         const span: usize = if (rel_end > rel_start) rel_end - rel_start else 0;
 
-        let out_parts: std.ArrayListUnmanaged(BlobPart) = .empty;
+        let out_parts = ManagedVec<BlobPart>.init(alloc);
         let added: usize = 0;
         for (i of 0.._.parts.items.len) {
             if (added >= span) { break; }
@@ -190,9 +192,9 @@ pub struct Blob {
                 const take_len = if (take_end > rel_start) take_end - rel_start else 0;
                 if (take_len > 0) {
                     if (part.kind == BlobPartKind.Bytes) {
-                        try out_parts.append(alloc, try BlobPart.fromBytes(alloc, part.bytes[rel_start..take_end]));
+                        try out_parts.push(try BlobPart.fromBytes(alloc, part.bytes[rel_start..take_end]));
                     } else {
-                        try out_parts.append(alloc, try BlobPart.fromFileBacking(
+                        try out_parts.push(try BlobPart.fromFileBacking(
                             alloc,
                             part.file_ref.path,
                             part.file_ref.start + rel_start,
@@ -216,7 +218,7 @@ pub struct Blob {
 
     /// Reads all Blob parts into a contiguous byte buffer (equivalent to `Blob#arrayBuffer()`).
     pub fn arrayBuffer(alloc: std.mem.Allocator): ![]u8 {
-        let out = try alloc.alloc(u8, _.total_size);
+        let out = try unsafe { alloc.alloc(u8, _.total_size) };
         let offset: usize = 0;
         for (i of 0.._.parts.items.len) {
             const part = _.parts.items[i];
@@ -226,12 +228,12 @@ pub struct Blob {
             } else {
                 const fb = part.file_ref;
                 if (!exists(fb.path)) {
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                     return FormDataError.NotReadableError;
                 }
                 const cur_size = statSize(fb.path);
                 if (fb.expected_file_size >= 0 && cur_size != fb.expected_file_size) {
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                     return FormDataError.NotReadableError;
                 }
                 const raw = readFileSync(fb.path);
@@ -253,13 +255,13 @@ pub struct Blob {
     /// Splits the Blob payload into chunks of at most `chunk_size` bytes (default 64KiB).
     pub fn streamChunks(alloc: std.mem.Allocator, chunk_size: usize): ![][]u8 {
         const raw = try _.arrayBuffer(alloc);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         const step = if (chunk_size == 0) MAX_CHUNK_SIZE else chunk_size;
         let list: std.ArrayListUnmanaged([]u8) = .empty;
         let offset: usize = 0;
         while (offset < raw.len) {
             const end_pos = @min(offset + step, raw.len);
-            try list.append(alloc, try alloc.dupe(u8, raw[offset..end_pos]));
+            try list.append(alloc, try unsafe { alloc.dupe(u8, raw[offset..end_pos]) });
             offset = end_pos;
         }
         return list.toOwnedSlice(alloc);
@@ -274,7 +276,7 @@ pub struct Blob {
             _.parts.items[i].deinit(alloc);
         }
         _.parts.deinit(alloc);
-        if (_.mime_type.len > 0) { alloc.free(_.mime_type); }
+        if (_.mime_type.len > 0) { unsafe { alloc.free(_.mime_type); } }
     }
 }
 
@@ -287,7 +289,7 @@ pub struct File {
         const b = try Blob.fromSlices(alloc, slices, BlobOptions{ mime_type: opts.mime_type });
         return File{
             blob: b,
-            name: try alloc.dupe(u8, file_name),
+            name: try unsafe { alloc.dupe(u8, file_name) },
             last_modified: opts.last_modified,
         };
     }
@@ -302,7 +304,7 @@ pub struct File {
         const cloned = try Blob.fromParts(alloc, src.parts.items, BlobOptions{ mime_type: mime });
         return File{
             blob: cloned,
-            name: try alloc.dupe(u8, file_name),
+            name: try unsafe { alloc.dupe(u8, file_name) },
             last_modified: opts.last_modified,
         };
     }
@@ -323,14 +325,14 @@ pub struct File {
     pub fn clone(alloc: std.mem.Allocator): !File {
         return File{
             blob: try _.blob.clone(alloc),
-            name: try alloc.dupe(u8, _.name),
+            name: try unsafe { alloc.dupe(u8, _.name) },
             last_modified: _.last_modified,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.blob.deinit(alloc);
-        if (_.name.len > 0) { alloc.free(_.name); }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } }
     }
 }
 

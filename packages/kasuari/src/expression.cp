@@ -2,6 +2,8 @@
 // Linear algebraic expression (`sum(coeff_i * var_i) + constant`) matching crates.io/kasuari@0.4.13.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Variable } from "./variable.cp";
 import { Term } from "./term.cp";
 
@@ -39,8 +41,8 @@ pub struct Expression {
 
     /// Construct an expression from a single `Term` (`Expression::from_term`).
     pub static fn fromTerm(alloc: std.mem.Allocator, t: Term): !Expression {
-        let list: std.ArrayListUnmanaged(Term) = .empty;
-        try list.append(alloc, t);
+        let list = ManagedVec<Term>.init(alloc);
+        try list.push(t);
         return Expression{
             .terms = list,
             .constant = 0.0,

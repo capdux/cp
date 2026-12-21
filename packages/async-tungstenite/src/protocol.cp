@@ -188,13 +188,13 @@ pub struct CloseFrame {
 
     static fn cloneAlloc(alloc: std.mem.Allocator, code: u16, reason: []const u8): CloseFrame! {
         if (reason.len == 0) return CloseFrame{ code: code, reason: "", owned_reason: null };
-        const dup = alloc.dupe(u8, reason)?;
+        const dup = unsafe { alloc.dupe(u8, reason) }?;
         return CloseFrame{ code: code, reason: dup, owned_reason: dup };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (buf := _.owned_reason) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             _.owned_reason = null;
             _.reason = "";
         }
@@ -337,11 +337,11 @@ pub struct WsMessage {
             if (cf := _.close_frame) {
                 let tmp: [125]u8 = undefined;
                 const n = cf.encodePayload(tmp[0..])?;
-                return alloc.dupe(u8, tmp[0..n]);
+                return unsafe { alloc.dupe(u8, tmp[0..n]) };
             }
-            return alloc.dupe(u8, "");
+            return unsafe { alloc.dupe(u8, "") };
         }
-        return alloc.dupe(u8, _.data.items);
+        return unsafe { alloc.dupe(u8, _.data.items) };
     }
 
     fn opcode(): Opcode {
@@ -410,8 +410,8 @@ pub struct HeaderEntry {
     owned_value: ([]u8)? = null,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (n := _.owned_name) alloc.free(n);
-        if (v := _.owned_value) alloc.free(v);
+        if (n := _.owned_name) unsafe { alloc.free(n); }
+        if (v := _.owned_value) unsafe { alloc.free(v); }
         _.owned_name = null;
         _.owned_value = null;
     }
@@ -426,16 +426,16 @@ pub struct HttpHeaders {
         _.entries.deinit(alloc);
     }
     fn append(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): ! {
-        const dn = alloc.dupe(u8, name)?;
-        const dv = alloc.dupe(u8, value)?;
+        const dn = unsafe { alloc.dupe(u8, name) }?;
+        const dv = unsafe { alloc.dupe(u8, value) }?;
         _.entries.append(alloc, HeaderEntry{ name: dn, value: dv, owned_name: dn, owned_value: dv })?;
     }
     fn insert(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): ! {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             if (std.ascii.eqlIgnoreCase(_.entries.items[i].name, name)) {
-                if (old_v := _.entries.items[i].owned_value) alloc.free(old_v);
-                const dv = alloc.dupe(u8, value)?;
+                if (old_v := _.entries.items[i].owned_value) unsafe { alloc.free(old_v); }
+                const dv = unsafe { alloc.dupe(u8, value) }?;
                 _.entries.items[i].value = dv;
                 _.entries.items[i].owned_value = dv;
                 return;

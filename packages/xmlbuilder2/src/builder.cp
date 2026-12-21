@@ -222,7 +222,7 @@ pub struct XMLBuilder {
 
     pub fn toArray(alloc: std.mem.Allocator): ([]NodeId) ! XmlBuilderError {
         const cur = _.dom.getNode(_.current);
-        return alloc.dupe(NodeId, cur.children.items) catch return XmlBuilderError.OutOfMemory;
+        return unsafe { alloc.dupe(NodeId, cur.children.items) } catch return XmlBuilderError.OutOfMemory;
     }
 
     // --- Serialization & Conversion ---

@@ -108,31 +108,31 @@ pub struct TestAgent {
 
     pub fn deinit(*_) {
         _.jar.deinit();
-        if (h := _.host_header) _.allocator.free(h);
+        if (h := _.host_header) unsafe { _.allocator.free(h); }
         for (hdr of _.default_headers.items) {
-            _.allocator.free(hdr.name);
-            _.allocator.free(hdr.value);
+            unsafe { _.allocator.free(hdr.name); }
+            unsafe { _.allocator.free(hdr.value); }
         }
         _.default_headers.deinit(_.allocator);
     }
 
     pub fn host(*_, h: []const u8): !*TestAgent {
-        if (old := _.host_header) _.allocator.free(old);
-        _.host_header = try _.allocator.dupe(u8, h);
+        if (old := _.host_header) unsafe { _.allocator.free(old); }
+        _.host_header = try unsafe { _.allocator.dupe(u8, h) };
         return _;
     }
 
     pub fn setDefaultHeader(*_, name: []const u8, value: []const u8): !*TestAgent {
         for (i of 0.._.default_headers.items.len) {
             if (eqIgnoreCase(_.default_headers.items[i].name, name)) {
-                _.allocator.free(_.default_headers.items[i].value);
-                _.default_headers.items[i].value = try _.allocator.dupe(u8, value);
+                unsafe { _.allocator.free(_.default_headers.items[i].value); }
+                _.default_headers.items[i].value = try unsafe { _.allocator.dupe(u8, value) };
                 return _;
             }
         }
         try _.default_headers.append(_.allocator, HeaderEntry{
-            .name = try _.allocator.dupe(u8, name),
-            .value = try _.allocator.dupe(u8, value),
+            .name = try unsafe { _.allocator.dupe(u8, name) },
+            .value = try unsafe { _.allocator.dupe(u8, value) },
         });
         return _;
     }

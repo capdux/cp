@@ -20,7 +20,7 @@ pub struct TextureMeta {
 
     /// Free owned name memory.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
     }
 
     /// Size in bytes: `width * height * bytes_per_pixel`.
@@ -173,8 +173,8 @@ pub struct TextureManager {
         const id = TextureId.managed(_.next_id);
         _.next_id += 1;
 
-        const name_copy = alloc.dupe(u8, name)?;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) }?;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
         const rec = TextureRecord{
             id: id,

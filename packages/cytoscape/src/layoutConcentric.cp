@@ -1,6 +1,8 @@
 // Cytoscape Concentric Layout: arranges nodes in concentric circles ordered by metric (default: degree)
 // Ported from cytoscape/src/extensions/layout/concentric.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, PI, TWO_PI } from "./math.cp";
@@ -39,8 +41,8 @@ pub fn runConcentricLayout(
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
-    let scored = try allocator.alloc(IndexedKey, n);
-    defer allocator.free(scored);
+    let scored = try unsafe { allocator.alloc(IndexedKey, n) };
+    defer { unsafe { allocator.free(scored); } }
 
     let maxVal: f64 = 0.0;
     let maxNodeSize: f64 = 30.0;
@@ -90,10 +92,8 @@ pub fn runConcentricLayout(
     }
 
     const center = opts.bounds.center();
-    let orderedIds = std.ArrayListUnmanaged(usize).empty;
-    defer orderedIds.deinit(allocator);
-    let positions = std.ArrayListUnmanaged(Point).empty;
-    defer positions.deinit(allocator);
+    let orderedIds = ManagedVec<usize>.init(allocator);
+    let positions = ManagedVec<Point>.init(allocator);
 
     let r: f64 = 0.0;
     const minDist = (maxNodeSize + opts.minNodeSpacing) * opts.spacingFactor;
@@ -102,8 +102,8 @@ pub fn runConcentricLayout(
         const lv = levels.items[li].items;
         const count = lv.len;
         if (li == 0 && count == 1) {
-            try orderedIds.append(allocator, lv[0]);
-            try positions.append(allocator, center);
+            try orderedIds.push(lv[0]);
+            try positions.push(center);
         } else {
             const sweep = opts.sweep orelse TWO_PI;
             const dTheta = sweep / @as(f64, @floatFromInt(@max(count, @as(usize, 1))));
@@ -124,8 +124,8 @@ pub fn runConcentricLayout(
             while (j < count) {
                 const step = @as(f64, @floatFromInt(j)) * dTheta;
                 const theta = if (opts.clockwise) opts.startAngle + step else opts.startAngle - step;
-                try orderedIds.append(allocator, lv[j]);
-                try positions.append(allocator, Point{
+                try orderedIds.push(lv[j]);
+                try positions.push(Point{
                     x: center.x + r * @cos(theta),
                     y: center.y + r * @sin(theta),
                 });

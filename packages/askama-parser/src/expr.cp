@@ -1,5 +1,7 @@
 // packages/askama-parser/src/expr.cp — Full Rust/Jinja expression AST & precedence-climbing parser (mirrors askama_parser::expr)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Span,
     ParseError,
@@ -356,9 +358,8 @@ fn parseConcatExpr(
         return first;
     }
 
-    let parts = std.ArrayListUnmanaged(ExprId).empty;
-    defer parts.deinit(arena.allocator);
-    parts.append(arena.allocator, first.id) catch {
+    let parts = ManagedVec<ExprId>.init(arena.allocator);
+    parts.push(first.id) catch {
         return ExprParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, pos));
     };
 
@@ -366,7 +367,7 @@ fn parseConcatExpr(
         pos = skipWhitespace(src, pos + 1);
         const next = parseBinOpExpr(arena, targets, src, pos, 1, depth + 1);
         if (next.err != null) return next;
-        parts.append(arena.allocator, next.id) catch {
+        parts.push(next.id) catch {
             return ExprParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, pos));
         };
         pos = skipWhitespace(src, next.nextPos);
@@ -901,9 +902,8 @@ fn parseGroupOrTuple(
         return ExprParseResult.ok(id, pos + 1);
     }
 
-    let elems = std.ArrayListUnmanaged(ExprId).empty;
-    defer elems.deinit(arena.allocator);
-    elems.append(arena.allocator, first.id) catch {
+    let elems = ManagedVec<ExprId>.init(arena.allocator);
+    elems.push(first.id) catch {
         return ExprParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, openPos));
     };
 
@@ -912,7 +912,7 @@ fn parseGroupOrTuple(
         if (pos < src.len and src[pos] == ')') break;
         const next = parseExpr(arena, targets, src, pos, depth + 1);
         if (next.err != null) return next;
-        elems.append(arena.allocator, next.id) catch {
+        elems.push(next.id) catch {
             return ExprParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, pos));
         };
         pos = skipWhitespace(src, next.nextPos);
@@ -944,8 +944,7 @@ fn parseArrayExpr(
     depth: usize,
 ): ExprParseResult {
     let pos = skipWhitespace(src, openPos + 1);
-    let elems = std.ArrayListUnmanaged(ExprId).empty;
-    defer elems.deinit(arena.allocator);
+    let elems = ManagedVec<ExprId>.init(arena.allocator);
 
     if (pos < src.len and src[pos] != ']') {
         const first = parseExpr(arena, targets, src, pos, depth + 1);
@@ -969,7 +968,7 @@ fn parseArrayExpr(
             return ExprParseResult.ok(id, closePos + 1);
         }
 
-        elems.append(arena.allocator, first.id) catch {
+        elems.push(first.id) catch {
             return ExprParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, openPos));
         };
         while (pos < src.len and src[pos] == ',') {
@@ -977,7 +976,7 @@ fn parseArrayExpr(
             if (pos < src.len and src[pos] == ']') break;
             const next = parseExpr(arena, targets, src, pos, depth + 1);
             if (next.err != null) return next;
-            elems.append(arena.allocator, next.id) catch {
+            elems.push(next.id) catch {
                 return ExprParseResult.fail(ParseError.atOffset(.OutOfMemory, "out of memory", src, pos));
             };
             pos = skipWhitespace(src, next.nextPos);

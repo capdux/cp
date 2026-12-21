@@ -1,6 +1,8 @@
 // RFC 3987 Internationalized Resource Identifier (IRI) <-> RFC 3986 URI converter
 // and Punycode (RFC 3492) ASCII-compatible domain label encoder/decoder.
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { HEX_UPPER, getPercentEncodedValue } from "./utility.cp";
 
 pub error IriError {
@@ -43,28 +45,26 @@ pub fn isIriPrivate(cp: u21): bool {
 /// Converts an RFC 3987 UTF-8 IRI into an ASCII RFC 3986 URI by percent-encoding all non-ASCII UTF-8 bytes.
 pub fn iriToUri(alloc: std.mem.Allocator, iri: []const u8): ![]u8 {
     if (!std.unicode.utf8ValidateSlice(iri)) return IriError.InvalidUtf8;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, iri.len);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(iri.len);
 
     for (i of 0..iri.len) {
         const b = iri[i];
         if (b < 0x80) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
-            try out.append(alloc, '%');
-            try out.append(alloc, HEX_UPPER[@as(usize, b >> 4)]);
-            try out.append(alloc, HEX_UPPER[@as(usize, b & 0x0F)]);
+            try out.appendByte('%');
+            try out.appendByte(HEX_UPPER[@as(usize, b >> 4)]);
+            try out.appendByte(HEX_UPPER[@as(usize, b & 0x0F)]);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Converts an RFC 3986 ASCII URI into a human-readable RFC 3987 IRI by decoding percent-encoded
 /// valid UTF-8 `ucschar` sequences while preserving ASCII percent-encodings.
 pub fn uriToIri(alloc: std.mem.Allocator, uri_str: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < uri_str.len) {
@@ -92,7 +92,7 @@ pub fn uriToIri(alloc: std.mem.Allocator, uri_str: []const u8): ![]u8 {
                         if (ok && std.unicode.utf8ValidateSlice(utf8_buf[0..seq_len])) {
                             const cp = std.unicode.utf8Decode(utf8_buf[0..seq_len]) catch 0;
                             if (isIriUcschar(cp)) {
-                                try out.appendSlice(alloc, utf8_buf[0..seq_len]);
+                                try out.appendSlice(utf8_buf[0..seq_len]);
                                 i += seq_len * 3;
                                 continue;
                             }
@@ -101,10 +101,10 @@ pub fn uriToIri(alloc: std.mem.Allocator, uri_str: []const u8): ![]u8 {
                 }
             }
         }
-        try out.append(alloc, uri_str[i]);
+        try out.appendByte(uri_str[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 // RFC 3492 Punycode constants
@@ -143,27 +143,25 @@ fn decodeBasicDigit(b: u8): u32? {
 pub fn punycodeEncodeLabel(alloc: std.mem.Allocator, label: []const u8): ![]u8 {
     if (!std.unicode.utf8ValidateSlice(label)) return IriError.InvalidUtf8;
 
-    let cps: std.ArrayListUnmanaged(u32) = .empty;
-    defer cps.deinit(alloc);
+    let cps = ManagedVec<u32>.init(alloc);
     let view = std.unicode.Utf8View.initUnchecked(label);
     let it = view.iterator();
     while (cp := it.nextCodepoint()) {
-        try cps.append(alloc, @as(u32, cp));
+        try cps.push(@as(u32, cp));
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let basic_count: u32 = 0;
     for (i of 0..cps.items.len) {
         if (cps.items[i] < 0x80) {
-            try out.append(alloc, @intCast(cps.items[i]));
+            try out.appendByte(@intCast(cps.items[i]));
             basic_count += 1;
         }
     }
     let handled = basic_count;
     if (basic_count > 0) {
-        try out.append(alloc, '-');
+        try out.appendByte('-');
     }
 
     let n: u32 = PUNY_INITIAL_N;
@@ -190,11 +188,11 @@ pub fn punycodeEncodeLabel(alloc: std.mem.Allocator, label: []const u8): ![]u8 {
                 while (true) {
                     const t: u32 = if (k <= bias) PUNY_TMIN else if (k >= bias + PUNY_TMAX) PUNY_TMAX else k - bias;
                     if (q < t) break;
-                    try out.append(alloc, encodeBasicDigit(t + ((q - t) % (PUNY_BASE - t))));
+                    try out.appendByte(encodeBasicDigit(t + ((q - t) % (PUNY_BASE - t))));
                     q = (q - t) / (PUNY_BASE - t);
                     k += PUNY_BASE;
                 }
-                try out.append(alloc, encodeBasicDigit(q));
+                try out.appendByte(encodeBasicDigit(q));
                 bias = punyAdapt(delta, handled + 1, handled == basic_count);
                 delta = 0;
                 handled += 1;
@@ -203,17 +201,16 @@ pub fn punycodeEncodeLabel(alloc: std.mem.Allocator, label: []const u8): ![]u8 {
         delta += 1;
         n += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Converts a UTF-8 internationalized hostname into ASCII `xn--` Punycode labels.
 pub fn idnaHostToAscii(alloc: std.mem.Allocator, host: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let it = std.mem.splitScalar(u8, host, '.');
     let first = true;
     while (label := it.next()) {
-        if (!first) try out.append(alloc, '.');
+        if (!first) try out.appendByte('.');
         first = false;
         let is_ascii = true;
         for (i of 0..label.len) {
@@ -223,13 +220,13 @@ pub fn idnaHostToAscii(alloc: std.mem.Allocator, host: []const u8): ![]u8 {
             }
         }
         if (is_ascii) {
-            for (i of 0..label.len) try out.append(alloc, std.ascii.toLower(label[i]));
+            for (i of 0..label.len) try out.appendByte(std.ascii.toLower(label[i]));
         } else {
-            try out.appendSlice(alloc, "xn--");
+            try out.appendSlice("xn--");
             const enc = try punycodeEncodeLabel(alloc, label);
-            defer alloc.free(enc);
-            try out.appendSlice(alloc, enc);
+            defer { unsafe { alloc.free(enc); } }
+            try out.appendSlice(enc);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

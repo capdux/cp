@@ -2,6 +2,8 @@
 // /proc/buddyinfo, /proc/interrupts, /proc/softirqs, /proc/net/netstat, /proc/sys/{fs,vm}.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { startsWith } from "cap:ascii";
 import {
     LineIter,
@@ -34,9 +36,9 @@ pub struct SwapEntry {
         const us_s = sp.next() orelse return error.Incomplete;
         const pr_s = sp.next() orelse return error.Incomplete;
 
-        const fn_c = try alloc.dupe(u8, fn_s);
-        errdefer alloc.free(fn_c);
-        const ty_c = try alloc.dupe(u8, ty_s);
+        const fn_c = try unsafe { alloc.dupe(u8, fn_s) };
+        errdefer { unsafe { alloc.free(fn_c); } }
+        const ty_c = try unsafe { alloc.dupe(u8, ty_s) };
         return SwapEntry {
             filename: fn_c,
             swap_type: ty_c,
@@ -47,8 +49,8 @@ pub struct SwapEntry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.filename.len > 0) { alloc.free(_.filename); _.filename = &.{}; }
-        if (_.swap_type.len > 0) { alloc.free(_.swap_type); _.swap_type = &.{}; }
+        if (_.filename.len > 0) { unsafe { alloc.free(_.filename); } _.filename = &.{}; }
+        if (_.swap_type.len > 0) { unsafe { alloc.free(_.swap_type); } _.swap_type = &.{}; }
     }
 }
 
@@ -98,7 +100,7 @@ pub struct FilesystemEntry {
     name: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
     }
 }
 
@@ -118,12 +120,12 @@ pub struct Filesystems {
                 const name_s = sp.next() orelse continue;
                 try out.entries.append(alloc, FilesystemEntry {
                     nodev: true,
-                    name: try alloc.dupe(u8, name_s),
+                    name: try unsafe { alloc.dupe(u8, name_s) },
                 });
             } else {
                 try out.entries.append(alloc, FilesystemEntry {
                     nodev: false,
-                    name: try alloc.dupe(u8, first),
+                    name: try unsafe { alloc.dupe(u8, first) },
                 });
             }
         }
@@ -193,7 +195,7 @@ pub struct SlabEntry {
         }
 
         return SlabEntry {
-            name: try alloc.dupe(u8, name_s),
+            name: try unsafe { alloc.dupe(u8, name_s) },
             active_objs: active_objs,
             num_objs: num_objs,
             objsize: objsize,
@@ -209,7 +211,7 @@ pub struct SlabEntry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
     }
 
     pub fn activeBytes(): u64 {
@@ -263,13 +265,12 @@ pub struct BuddyZone {
         * = sp.next() orelse return error.Incomplete; // "zone"
         const zone_s = sp.next() orelse return error.Incomplete;
 
-        const zone_c = try alloc.dupe(u8, zone_s);
-        errdefer alloc.free(zone_c);
+        const zone_c = try unsafe { alloc.dupe(u8, zone_s) };
+        errdefer { unsafe { alloc.free(zone_c); } }
 
-        let counts = std.ArrayListUnmanaged(u64).empty;
-        errdefer counts.deinit(alloc);
+        let counts = ManagedVec<u64>.init(alloc);
         while (tok := sp.next()) {
-            try counts.append(alloc, try parseU64(tok));
+            try counts.push(try parseU64(tok));
         }
         return BuddyZone {
             node: node_id,
@@ -279,7 +280,7 @@ pub struct BuddyZone {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.zone.len > 0) { alloc.free(_.zone); _.zone = &.{}; }
+        if (_.zone.len > 0) { unsafe { alloc.free(_.zone); } _.zone = &.{}; }
         _.free_counts.deinit(alloc);
     }
 
@@ -506,9 +507,9 @@ pub struct IrqRow {
     description: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) { alloc.free(_.name); _.name = &.{}; }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } _.name = &.{}; }
         _.per_cpu.deinit(alloc);
-        if (_.description.len > 0) { alloc.free(_.description); _.description = &.{}; }
+        if (_.description.len > 0) { unsafe { alloc.free(_.description); } _.description = &.{}; }
     }
 
     pub fn totalCount(): u64 {
@@ -541,20 +542,19 @@ pub struct Softirqs {
             const trimmed = trimAscii(line);
             if (trimmed.len == 0) { continue; }
             const pair = splitOnce(trimmed, ':') orelse continue;
-            const name_c = try alloc.dupe(u8, trimAscii(pair.left));
-            errdefer alloc.free(name_c);
+            const name_c = try unsafe { alloc.dupe(u8, trimAscii(pair.left)) };
+            errdefer { unsafe { alloc.free(name_c); } }
 
-            let counts = std.ArrayListUnmanaged(u64).empty;
-            errdefer counts.deinit(alloc);
+            let counts = ManagedVec<u64>.init(alloc);
             let sp = SplitWhitespace.init(pair.right);
             let idx: usize = 0;
             while (idx < out.cpu_count) {
                 const tok = sp.next() orelse break;
-                try counts.append(alloc, parseU64(tok) catch 0);
+                try counts.push(parseU64(tok) catch 0);
                 idx += 1;
             }
             const desc = sp.restTrimmed();
-            const desc_c = try alloc.dupe(u8, desc);
+            const desc_c = try unsafe { alloc.dupe(u8, desc) };
             try out.rows.append(alloc, IrqRow {
                 name: name_c,
                 per_cpu: counts,

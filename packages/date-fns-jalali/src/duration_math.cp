@@ -2,6 +2,8 @@
 // and localized human/compact duration formatting.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit } from "cap:ascii";
 import {
     DateTime,
@@ -321,8 +323,7 @@ pub fn formatCompactDuration(
     locale: LocaleCode,
     persian_digits: bool,
 ): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const vals: [7]i64 = [ d.years, d.months, d.weeks, d.days, d.hours, d.minutes, d.seconds ];
     const en_units: [7]string = [ "y", "mo", "w", "d", "h", "m", "s" ];
@@ -333,23 +334,23 @@ pub fn formatCompactDuration(
     while (i < 7) : (i += 1) {
         if (vals[i] != 0) {
             if (!first) {
-                try out.appendSlice(allocator, if (locale == LocaleCode.FaIR) " و " else " ");
+                try out.appendSlice(if (locale == LocaleCode.FaIR) " و " else " ");
             }
             const u = if (locale == LocaleCode.FaIR) fa_units[i] else en_units[i];
             const piece = try std.fmt.allocPrint(allocator, "{d}{s}", .{ vals[i], u });
-            defer allocator.free(piece);
-            try out.appendSlice(allocator, piece);
+            defer { unsafe { allocator.free(piece); } }
+            try out.appendSlice(piece);
             first = false;
         }
     }
 
     if (first) {
-        try out.appendSlice(allocator, if (locale == LocaleCode.FaIR) "0 ثانیه" else "0s");
+        try out.appendSlice(if (locale == LocaleCode.FaIR) "0 ثانیه" else "0s");
     }
 
-    const raw = try out.toOwnedSlice(allocator);
+    const raw = try out.toOwnedSlice();
     if (persian_digits) {
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return try toPersianDigits(allocator, raw);
     }
     return raw;

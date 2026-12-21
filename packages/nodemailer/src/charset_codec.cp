@@ -6,6 +6,8 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const EmailCharset = enum(u8) {
     utf8 = 0,
     us_ascii = 1,
@@ -65,42 +67,39 @@ pub fn detectBomCharset(data: []const u8): EmailCharset? {
 }
 
 pub fn decodeLatin1ToUtf8(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let buf: [4]u8 = undefined;
     for (b of input) {
         if (b < 0x80) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
             const n = std.unicode.utf8Encode(@as(u21, b), &buf) catch 1;
-            try out.appendSlice(alloc, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn decodeWindows1252ToUtf8(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let buf: [4]u8 = undefined;
     for (b of input) {
         if (b < 0x80) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else if (b >= 0x80 and b <= 0x9F) {
             const cp = WIN1252_HIGH_MAP[usize(b - 0x80)];
             const n = std.unicode.utf8Encode(cp, &buf) catch 1;
-            try out.appendSlice(alloc, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         } else {
             const n = std.unicode.utf8Encode(@as(u21, b), &buf) catch 1;
-            try out.appendSlice(alloc, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn decodeUtf16ToUtf8(alloc: std.mem.Allocator, input: []const u8, is_le: bool): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let buf: [4]u8 = undefined;
     let i: usize = 0;
     while (i + 1 < input.len) {
@@ -118,14 +117,14 @@ pub fn decodeUtf16ToUtf8(alloc: std.mem.Allocator, input: []const u8, is_le: boo
                 i += 2;
                 const cp: u21 = (@as(u21, u - 0xD800) << 10) + @as(u21, low_unit - 0xDC00) + 0x10000;
                 const n = std.unicode.utf8Encode(cp, &buf) catch continue;
-                try out.appendSlice(alloc, buf[0..n]);
+                try out.appendSlice(buf[0..n]);
                 continue;
             }
         }
         const n = std.unicode.utf8Encode(@as(u21, u), &buf) catch continue;
-        try out.appendSlice(alloc, buf[0..n]);
+        try out.appendSlice(buf[0..n]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn decodeEmailText(alloc: std.mem.Allocator, raw: []const u8, charset_name: []const u8): ![]u8 {
@@ -133,7 +132,7 @@ pub fn decodeEmailText(alloc: std.mem.Allocator, raw: []const u8, charset_name: 
     const data = stripBom(raw);
     const cs = bom_cs orelse resolveEmailCharset(charset_name);
     return switch (cs) {
-        .utf8, .us_ascii, .unknown => try alloc.dupe(u8, data),
+        .utf8, .us_ascii, .unknown => try unsafe { alloc.dupe(u8, data) },
         .iso_8859_1 => try decodeLatin1ToUtf8(alloc, data),
         .windows_1252 => try decodeWindows1252ToUtf8(alloc, data),
         .utf16_le => try decodeUtf16ToUtf8(alloc, data, true),

@@ -1,5 +1,7 @@
 // lodash.union internal array, flatten, and deduplication algorithms
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     LARGE_ARRAY_SIZE,
     UnionError,
@@ -159,14 +161,13 @@ pub fn baseUniq(
     comparator: ComparatorFn?,
 ): ![]JsVal {
     if (array.len == 0) {
-        return alloc.alloc(JsVal, 0) catch return UnionError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return UnionError.OutOfMemory;
     }
 
     let result: std.ArrayListUnmanaged(JsVal) = .empty;
     errdefer result.deinit(alloc);
 
-    let seen_list: std.ArrayListUnmanaged(JsVal) = .empty;
-    defer seen_list.deinit(alloc);
+    let seen_list = ManagedVec<JsVal>.init(alloc);
 
     const is_large = comparator == null && array.len >= LARGE_ARRAY_SIZE;
     let seen_cache = SetCache.init(alloc);
@@ -192,9 +193,9 @@ pub fn baseUniq(
         if (comp := comparator) {
             if (!arrayIncludesWith(seen_list.items, computed, comp)) {
                 if (iteratee != null) {
-                    seen_list.append(alloc, computed) catch return UnionError.OutOfMemory;
+                    seen_list.push(computed) catch return UnionError.OutOfMemory;
                 } else {
-                    seen_list.append(alloc, value) catch return UnionError.OutOfMemory;
+                    seen_list.push(value) catch return UnionError.OutOfMemory;
                 }
                 result.append(alloc, value) catch return UnionError.OutOfMemory;
             }
@@ -211,7 +212,7 @@ pub fn baseUniq(
 
         if (iteratee != null) {
             if (!arrayIncludes(seen_list.items, computed)) {
-                seen_list.append(alloc, computed) catch return UnionError.OutOfMemory;
+                seen_list.push(computed) catch return UnionError.OutOfMemory;
                 result.append(alloc, value) catch return UnionError.OutOfMemory;
             }
         } else {

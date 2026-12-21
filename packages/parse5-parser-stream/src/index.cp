@@ -45,15 +45,15 @@ pub struct ParserStream {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (t of _.tokens.items) allocator.free(t.data);
+        for (t of _.tokens.items) unsafe { allocator.free(t.data); }
         _.tokens.deinit(allocator);
-        for (s of _.pending_html_insertions.items) allocator.free(s);
+        for (s of _.pending_html_insertions.items) unsafe { allocator.free(s); }
         _.pending_html_insertions.deinit(allocator);
         _.buffer.deinit(allocator);
     }
 
     pub fn documentWrite(*_, allocator: std.mem.Allocator, html: []const u8): !void {
-        if (!_.stopped) try _.pending_html_insertions.append(allocator, try allocator.dupe(u8, html));
+        if (!_.stopped) try _.pending_html_insertions.append(allocator, try unsafe { allocator.dupe(u8, html) });
     }
 
     pub fn resumeParsing(*_, allocator: std.mem.Allocator): !void {
@@ -62,7 +62,7 @@ pub struct ParserStream {
             const idx = _.pending_html_insertions.items.len - 1;
             const html = _.pending_html_insertions.items[idx];
             _.pending_html_insertions.items.len = idx;
-            defer allocator.free(html);
+            defer { unsafe { allocator.free(html); } }
             try _.buffer.appendSlice(allocator, html);
             try _.drainBuffer(allocator);
         }
@@ -71,7 +71,7 @@ pub struct ParserStream {
     pub fn flushCharacters(*_, allocator: std.mem.Allocator): !void {
         if (_.buffer.items.len == 0) return;
         if (std.mem.indexOfScalar(u8, _.buffer.items, '<') == null) {
-            try _.tokens.append(allocator, HtmlToken{ kind: HtmlTokenKind.Text, data: try allocator.dupe(u8, _.buffer.items) });
+            try _.tokens.append(allocator, HtmlToken{ kind: HtmlTokenKind.Text, data: try unsafe { allocator.dupe(u8, _.buffer.items) } });
             _.buffer.clearRetainingCapacity();
         }
     }
@@ -87,7 +87,7 @@ pub struct ParserStream {
         if (final_chunk.len > 0) try _.buffer.appendSlice(allocator, final_chunk);
         try _.drainBuffer(allocator);
         if (_.buffer.items.len > 0) {
-            try _.tokens.append(allocator, HtmlToken{ kind: HtmlTokenKind.Text, data: try allocator.dupe(u8, _.buffer.items) });
+            try _.tokens.append(allocator, HtmlToken{ kind: HtmlTokenKind.Text, data: try unsafe { allocator.dupe(u8, _.buffer.items) } });
             _.buffer.clearRetainingCapacity();
         }
         _.ended = true;
@@ -102,7 +102,7 @@ pub struct ParserStream {
                 const inner = data[pos + 1 .. close];
                 const is_end = inner.len > 0 && inner[0] == '/';
                 const tag = if (is_end) inner[1..] else inner;
-                try _.tokens.append(allocator, HtmlToken{ kind: if (is_end) HtmlTokenKind.EndTag else HtmlTokenKind.StartTag, data: try allocator.dupe(u8, tag) });
+                try _.tokens.append(allocator, HtmlToken{ kind: if (is_end) HtmlTokenKind.EndTag else HtmlTokenKind.StartTag, data: try unsafe { allocator.dupe(u8, tag) } });
                 if (is_end && std.mem.eql(u8, tag, "script")) {
                     _.script_events += 1;
                     if (_.options.scripting_enabled) _.paused = true;
@@ -111,7 +111,7 @@ pub struct ParserStream {
                 if (_.paused) break;
             } else {
                 const next_lt = std.mem.indexOfScalarPos(u8, data, pos, '<') orelse break;
-                try _.tokens.append(allocator, HtmlToken{ kind: HtmlTokenKind.Text, data: try allocator.dupe(u8, data[pos..next_lt]) });
+                try _.tokens.append(allocator, HtmlToken{ kind: HtmlTokenKind.Text, data: try unsafe { allocator.dupe(u8, data[pos..next_lt]) } });
                 pos = next_lt;
             }
         }

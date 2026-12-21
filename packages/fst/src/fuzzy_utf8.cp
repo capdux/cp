@@ -8,10 +8,10 @@ pub fn levenshteinDistance(alloc: std.mem.Allocator, a: []const u8, b: []const u
     if (a.len == 0) return b.len;
     if (b.len == 0) return a.len;
 
-    let prev = try alloc.alloc(usize, b.len + 1);
-    defer alloc.free(prev);
-    let curr = try alloc.alloc(usize, b.len + 1);
-    defer alloc.free(curr);
+    let prev = try unsafe { alloc.alloc(usize, b.len + 1) };
+    defer { unsafe { alloc.free(prev); } }
+    let curr = try unsafe { alloc.alloc(usize, b.len + 1) };
+    defer { unsafe { alloc.free(curr); } }
 
     for (j of 0..b.len + 1) {
         prev[j] = j;
@@ -37,12 +37,12 @@ pub fn damerauDistance(alloc: std.mem.Allocator, a: []const u8, b: []const u8): 
     if (b.len == 0) return a.len;
 
     const cols = b.len + 1;
-    let prev2 = try alloc.alloc(usize, cols);
-    defer alloc.free(prev2);
-    let prev1 = try alloc.alloc(usize, cols);
-    defer alloc.free(prev1);
-    let curr = try alloc.alloc(usize, cols);
-    defer alloc.free(curr);
+    let prev2 = try unsafe { alloc.alloc(usize, cols) };
+    defer { unsafe { alloc.free(prev2); } }
+    let prev1 = try unsafe { alloc.alloc(usize, cols) };
+    defer { unsafe { alloc.free(prev1); } }
+    let curr = try unsafe { alloc.alloc(usize, cols) };
+    defer { unsafe { alloc.free(curr); } }
 
     for (j of 0..cols) {
         prev1[j] = j;
@@ -75,9 +75,9 @@ pub struct FuzzyMatch {
 /// Frees a slice of `FuzzyMatch` entries.
 pub fn freeFuzzyMatches(alloc: std.mem.Allocator, matches: []FuzzyMatch) {
     for (i of 0..matches.len) {
-        alloc.free(matches[i].key);
+        unsafe { alloc.free(matches[i].key); }
     }
-    alloc.free(matches);
+    unsafe { alloc.free(matches); }
 }
 
 /// Searches `fst` for all keys within Damerau-Levenshtein edit distance `<= max_dist` of `query`,
@@ -91,7 +91,7 @@ pub fn searchFstDamerau(
     let out: std.ArrayListUnmanaged(FuzzyMatch) = .empty;
     errdefer {
         for (i of 0..out.items.len) {
-            alloc.free(out.items[i].key);
+            unsafe { alloc.free(out.items[i].key); }
         }
         out.deinit(alloc);
     }
@@ -105,7 +105,7 @@ pub fn searchFstDamerau(
 
         const d = try damerauDistance(alloc, query, item.key);
         if (d <= max_dist) {
-            const dup = try alloc.dupe(u8, item.key);
+            const dup = try unsafe { alloc.dupe(u8, item.key) };
             try out.append(alloc, FuzzyMatch {
                 key: dup,
                 value: item.output.val,
@@ -144,13 +144,13 @@ pub fn closestFuzzyKey(
 ): !FuzzyMatch? {
     const all = try searchFstDamerau(alloc, map.raw, query, max_dist);
     if (all.len == 0) {
-        alloc.free(all);
+        unsafe { alloc.free(all); }
         return null;
     }
     const best = all[0];
     for (i of 1..all.len) {
-        alloc.free(all[i].key);
+        unsafe { alloc.free(all[i].key); }
     }
-    alloc.free(all);
+    unsafe { alloc.free(all); }
     return best;
 }

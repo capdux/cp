@@ -4,6 +4,8 @@
 // SSE event streams, rate-limit headers, and common API assertions.
 // Mirrors the full ergonomic surface of crates.io/httpmock@0.9.0 src/api/spec.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Method, HttpMockRequest } from "./common_types.cp";
 import { JsonValue } from "./common_util.cp";
 import { When } from "./api_spec_when.cp";
@@ -81,11 +83,11 @@ pub fn whenAcceptsJson(w: *When): (*When)! {
 /// Require HTTP Basic Authentication (`Authorization: Basic <base64(user:pass)>`).
 pub fn whenBasicAuth(w: *When, username: []const u8, password: []const u8): (*When)! {
     const raw = try std.fmt.allocPrint(w.alloc, "{s}:{s}", .{ username, password });
-    defer w.alloc.free(raw);
+    defer { unsafe { w.alloc.free(raw); } }
     const b64 = try encodeBase64Alloc(w.alloc, raw);
-    defer w.alloc.free(b64);
+    defer { unsafe { w.alloc.free(b64); } }
     const hdr = try std.fmt.allocPrint(w.alloc, "Basic {s}", .{b64});
-    defer w.alloc.free(hdr);
+    defer { unsafe { w.alloc.free(hdr); } }
     return try w.header("authorization", hdr);
 }
 
@@ -173,7 +175,7 @@ pub fn thenProblemJson(
         "{{\"status\":{d},\"title\":\"{s}\",\"detail\":\"{s}\"}}",
         .{ status, title, detail },
     );
-    defer t.alloc.free(body);
+    defer { unsafe { t.alloc.free(body); } }
     return try t.body(body);
 }
 
@@ -211,18 +213,18 @@ pub fn thenRateLimitHeaders(
     retry_after_secs: u64?,
 ): (*Then)! {
     const l_s = try std.fmt.allocPrint(t.alloc, "{d}", .{limit});
-    defer t.alloc.free(l_s);
+    defer { unsafe { t.alloc.free(l_s); } }
     const r_s = try std.fmt.allocPrint(t.alloc, "{d}", .{remaining});
-    defer t.alloc.free(r_s);
+    defer { unsafe { t.alloc.free(r_s); } }
     const e_s = try std.fmt.allocPrint(t.alloc, "{d}", .{reset_epoch});
-    defer t.alloc.free(e_s);
+    defer { unsafe { t.alloc.free(e_s); } }
 
     * = try t.header("x-ratelimit-limit", l_s);
     * = try t.header("x-ratelimit-remaining", r_s);
     * = try t.header("x-ratelimit-reset", e_s);
     if (ra := retry_after_secs) {
         const ra_s = try std.fmt.allocPrint(t.alloc, "{d}", .{ra});
-        defer t.alloc.free(ra_s);
+        defer { unsafe { t.alloc.free(ra_s); } }
         * = try t.header("retry-after", ra_s);
     }
     return t;
@@ -246,26 +248,25 @@ pub fn thenSetCookieWithAttrs(
     same_site: ([]const u8)?,
     max_age: i64?,
 ): (*Then)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(t.alloc);
-    try buf.appendSlice(t.alloc, name);
-    try buf.append(t.alloc, '=');
-    try buf.appendSlice(t.alloc, value);
+    let buf = OwnedBytes.init(t.alloc);
+    try buf.appendSlice(name);
+    try buf.appendByte('=');
+    try buf.appendSlice(value);
     if (p := path) {
-        try buf.appendSlice(t.alloc, "; Path=");
-        try buf.appendSlice(t.alloc, p);
+        try buf.appendSlice("; Path=");
+        try buf.appendSlice(p);
     }
     if (ma := max_age) {
         const s = try std.fmt.allocPrint(t.alloc, "; Max-Age={d}", .{ma});
-        defer t.alloc.free(s);
-        try buf.appendSlice(t.alloc, s);
+        defer { unsafe { t.alloc.free(s); } }
+        try buf.appendSlice(s);
     }
     if (ss := same_site) {
-        try buf.appendSlice(t.alloc, "; SameSite=");
-        try buf.appendSlice(t.alloc, ss);
+        try buf.appendSlice("; SameSite=");
+        try buf.appendSlice(ss);
     }
-    if (secure) try buf.appendSlice(t.alloc, "; Secure");
-    if (http_only) try buf.appendSlice(t.alloc, "; HttpOnly");
+    if (secure) try buf.appendSlice("; Secure");
+    if (http_only) try buf.appendSlice("; HttpOnly");
     return try t.header("set-cookie", buf.items);
 }
 
@@ -280,20 +281,19 @@ pub fn thenSseEvent(
     * = try t.contentType("text/event-stream");
     * = try t.header("cache-control", "no-cache");
 
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(t.alloc);
+    let buf = OwnedBytes.init(t.alloc);
     if (id := event_id) {
-        try buf.appendSlice(t.alloc, "id: ");
-        try buf.appendSlice(t.alloc, id);
-        try buf.append(t.alloc, '\n');
+        try buf.appendSlice("id: ");
+        try buf.appendSlice(id);
+        try buf.appendByte('\n');
     }
     if (ev := event_name) {
-        try buf.appendSlice(t.alloc, "event: ");
-        try buf.appendSlice(t.alloc, ev);
-        try buf.append(t.alloc, '\n');
+        try buf.appendSlice("event: ");
+        try buf.appendSlice(ev);
+        try buf.appendByte('\n');
     }
-    try buf.appendSlice(t.alloc, "data: ");
-    try buf.appendSlice(t.alloc, data);
-    try buf.appendSlice(t.alloc, "\n\n");
+    try buf.appendSlice("data: ");
+    try buf.appendSlice(data);
+    try buf.appendSlice("\n\n");
     return try t.body(buf.items);
 }

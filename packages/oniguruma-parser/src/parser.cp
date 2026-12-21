@@ -68,7 +68,7 @@ class ParserState {
                 * = _.next();
                 if (elems.items.len > 0 && isQuantifiable(elems.items[elems.items.len - 1])) {
                     const target = elems.items[elems.items.len - 1];
-                    let qbody = try _.alloc.alloc(AstNode, 1);
+                    let qbody = try unsafe { _.alloc.alloc(AstNode, 1) };
                     qbody[0] = target;
                     elems.items[elems.items.len - 1] = AstNode{
                         kind: .quantifier, raw: tok.raw, min: tok.min, max: tok.max,

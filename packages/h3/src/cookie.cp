@@ -3,6 +3,8 @@ import { H3Event } from "./event.cp";
 import { H3Err } from "./error.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum SameSite {
     None,
     Lax,
@@ -30,8 +32,8 @@ pub fn parseCookieHeader(allocator: std.mem.Allocator, header: []const u8): ![]C
     let list = std.ArrayList(CookiePair).empty;
     errdefer {
         for (p of list.items) {
-            allocator.free(p.name);
-            allocator.free(p.value);
+            unsafe { allocator.free(p.name); }
+            unsafe { allocator.free(p.value); }
         }
         list.deinit(allocator);
     }
@@ -48,8 +50,8 @@ pub fn parseCookieHeader(allocator: std.mem.Allocator, header: []const u8): ![]C
             val = val[1 .. val.len - 1];
         }
         const dec_val = try percentDecodeCookie(allocator, val);
-        errdefer allocator.free(dec_val);
-        const kdup = try allocator.dupe(u8, name);
+        errdefer { unsafe { allocator.free(dec_val); } }
+        const kdup = try unsafe { allocator.dupe(u8, name) };
         try list.append(allocator, CookiePair{ name: kdup, value: dec_val });
     }
     return try list.toOwnedSlice(allocator);
@@ -57,14 +59,14 @@ pub fn parseCookieHeader(allocator: std.mem.Allocator, header: []const u8): ![]C
 
 pub fn freeCookiePairs(allocator: std.mem.Allocator, pairs: []CookiePair) {
     for (p of pairs) {
-        allocator.free(p.name);
-        allocator.free(p.value);
+        unsafe { allocator.free(p.name); }
+        unsafe { allocator.free(p.value); }
     }
-    if (pairs.len > 0) allocator.free(pairs);
+    if (pairs.len > 0) unsafe { allocator.free(pairs); }
 }
 
 pub fn parseCookies(allocator: std.mem.Allocator, event: *const H3Event): ![]CookiePair {
-    const hdr = event.req.headers.get("cookie") orelse return try allocator.alloc(CookiePair, 0);
+    const hdr = event.req.headers.get("cookie") orelse return try unsafe { allocator.alloc(CookiePair, 0) };
     return try parseCookieHeader(allocator, hdr);
 }
 
@@ -73,7 +75,7 @@ pub fn getCookie(allocator: std.mem.Allocator, event: *const H3Event, name: []co
     defer freeCookiePairs(allocator, pairs);
     for (p of pairs) {
         if (std.mem.eql(u8, p.name, name)) {
-            return try allocator.dupe(u8, p.value);
+            return try unsafe { allocator.dupe(u8, p.value) };
         }
     }
     return null;
@@ -86,42 +88,41 @@ pub fn serializeCookie(
     opts: CookieSerializeOptions,
 ): ![]u8 {
     if (name.len == 0) return H3Err.InvalidCookie;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, name);
-    try out.append(allocator, '=');
+    try out.appendSlice(name);
+    try out.appendByte('=');
     const enc = try percentEncodeCookie(allocator, value);
-    defer allocator.free(enc);
-    try out.appendSlice(allocator, enc);
+    defer { unsafe { allocator.free(enc); } }
+    try out.appendSlice(enc);
 
     if (ma := opts.max_age) {
         const s = try std.fmt.allocPrint(allocator, "; Max-Age={d}", .{ma});
-        defer allocator.free(s);
-        try out.appendSlice(allocator, s);
+        defer { unsafe { allocator.free(s); } }
+        try out.appendSlice(s);
     }
     if (opts.domain.len > 0) {
-        try out.appendSlice(allocator, "; Domain=");
-        try out.appendSlice(allocator, opts.domain);
+        try out.appendSlice("; Domain=");
+        try out.appendSlice(opts.domain);
     }
     if (opts.path.len > 0) {
-        try out.appendSlice(allocator, "; Path=");
-        try out.appendSlice(allocator, opts.path);
+        try out.appendSlice("; Path=");
+        try out.appendSlice(opts.path);
     }
     if (opts.expires.len > 0) {
-        try out.appendSlice(allocator, "; Expires=");
-        try out.appendSlice(allocator, opts.expires);
+        try out.appendSlice("; Expires=");
+        try out.appendSlice(opts.expires);
     }
-    if (opts.http_only) try out.appendSlice(allocator, "; HttpOnly");
-    if (opts.secure) try out.appendSlice(allocator, "; Secure");
-    if (opts.partitioned) try out.appendSlice(allocator, "; Partitioned");
+    if (opts.http_only) try out.appendSlice("; HttpOnly");
+    if (opts.secure) try out.appendSlice("; Secure");
+    if (opts.partitioned) try out.appendSlice("; Partitioned");
     switch (opts.same_site) {
-        .Lax => { try out.appendSlice(allocator, "; SameSite=Lax"); }
-        .Strict => { try out.appendSlice(allocator, "; SameSite=Strict"); }
-        .None => { try out.appendSlice(allocator, "; SameSite=None"); }
+        .Lax => { try out.appendSlice("; SameSite=Lax"); }
+        .Strict => { try out.appendSlice("; SameSite=Strict"); }
+        .None => { try out.appendSlice("; SameSite=None"); }
         .Unset => {}
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn setCookie(
@@ -132,7 +133,7 @@ pub fn setCookie(
     opts: CookieSerializeOptions,
 ): !void {
     const serialized = try serializeCookie(allocator, name, value, opts);
-    defer allocator.free(serialized);
+    defer { unsafe { allocator.free(serialized); } }
     try event.res.headers.append(allocator, "set-cookie", serialized);
 }
 
@@ -175,7 +176,7 @@ pub fn setChunkedCookie(
     while (offset < value.len) {
         const end = if (offset + csz < value.len) offset + csz else value.len;
         const cname = try std.fmt.allocPrint(allocator, "{s}.{d}", .{ name, idx });
-        defer allocator.free(cname);
+        defer { unsafe { allocator.free(cname); } }
         try setCookie(event, allocator, cname, value[offset..end], opts);
         offset = end;
         idx += 1;
@@ -188,17 +189,16 @@ pub fn getChunkedCookie(allocator: std.mem.Allocator, event: *const H3Event, nam
     }
     const pairs = try parseCookies(allocator, event);
     defer freeCookiePairs(allocator, pairs);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let idx: usize = 0;
     while (true) {
         const cname = try std.fmt.allocPrint(allocator, "{s}.{d}", .{ name, idx });
-        defer allocator.free(cname);
+        defer { unsafe { allocator.free(cname); } }
         let found = false;
         for (p of pairs) {
             if (std.mem.eql(u8, p.name, cname)) {
-                try out.appendSlice(allocator, p.value);
+                try out.appendSlice(p.value);
                 found = true;
                 break;
             }
@@ -207,10 +207,10 @@ pub fn getChunkedCookie(allocator: std.mem.Allocator, event: *const H3Event, nam
         idx += 1;
     }
     if (idx == 0) {
-        out.deinit(allocator);
+        out.deinit();
         return null;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn deleteChunkedCookie(
@@ -224,28 +224,27 @@ pub fn deleteChunkedCookie(
     let i: usize = 0;
     while (i < max_chunks) {
         const cname = try std.fmt.allocPrint(allocator, "{s}.{d}", .{ name, i });
-        defer allocator.free(cname);
+        defer { unsafe { allocator.free(cname); } }
         try deleteCookie(event, allocator, cname, opts);
         i += 1;
     }
 }
 
 fn percentEncodeCookie(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const hex = "0123456789ABCDEF";
     for (c of s) {
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
             c == '-' || c == '_' || c == '.' || c == '~' || c == '!' || c == ':' || c == '/')
         {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hex[(c >> 4) & 0x0F]);
-            try out.append(allocator, hex[c & 0x0F]);
+            try out.appendByte('%');
+            try out.appendByte(hex[(c >> 4) & 0x0F]);
+            try out.appendByte(hex[c & 0x0F]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn hexVal(c: u8): u8? {
@@ -256,21 +255,20 @@ fn hexVal(c: u8): u8? {
 }
 
 fn percentDecodeCookie(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '%' && i + 2 < s.len) {
             if (hi := hexVal(s[i + 1])) {
                 if (lo := hexVal(s[i + 2])) {
-                    try out.append(allocator, (hi << 4) | lo);
+                    try out.appendByte((hi << 4) | lo);
                     i += 3;
                     continue;
                 }
             }
         }
-        try out.append(allocator, s[i]);
+        try out.appendByte(s[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

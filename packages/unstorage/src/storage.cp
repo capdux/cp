@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, startsWith } from "cap:ascii";
 import {
     StorageError,
@@ -54,7 +56,7 @@ pub struct Storage {
             meta_store: std.StringHashMap(StorageMeta).init(allocator),
         };
         errdefer s.dispose(allocator);
-        const root_base = try allocator.alloc(u8, 0);
+        const root_base = try unsafe { allocator.alloc(u8, 0) };
         try s.mounts.append(allocator, MountEntry{ base: root_base, driver: root_driver });
         return s;
     }
@@ -62,12 +64,12 @@ pub struct Storage {
     pub fn dispose(*_, allocator: std.mem.Allocator) {
         for (i of 0.._.mounts.items.len) {
             _.mounts.items[i].driver.dispose(allocator);
-            allocator.free(_.mounts.items[i].base);
+            unsafe { allocator.free(_.mounts.items[i].base); }
         }
         _.mounts.deinit(allocator);
         _.watchers.deinit(allocator);
         let it = _.meta_store.keyIterator();
-        while (kp := it.next()) allocator.free(kp.*);
+        while (kp := it.next()) unsafe { allocator.free(kp.*); }
         _.meta_store.deinit();
     }
 
@@ -93,12 +95,12 @@ pub struct Storage {
 
     pub fn mount(*_, allocator: std.mem.Allocator, raw_base: []const u8, driver: Driver): !void {
         const base = try normalizeBaseKey(allocator, raw_base);
-        errdefer allocator.free(base);
+        errdefer { unsafe { allocator.free(base); } }
         for (i of 0.._.mounts.items.len) {
             if (strEq(_.mounts.items[i].base, base)) {
                 _.mounts.items[i].driver.dispose(allocator);
                 _.mounts.items[i].driver = driver;
-                allocator.free(base);
+                unsafe { allocator.free(base); }
                 return;
             }
         }
@@ -108,13 +110,13 @@ pub struct Storage {
 
     pub fn unmount(*_, allocator: std.mem.Allocator, raw_base: []const u8, dispose_driver: bool): !bool {
         const base = try normalizeBaseKey(allocator, raw_base);
-        defer allocator.free(base);
+        defer { unsafe { allocator.free(base); } }
         if (base.len == 0) return false; // cannot unmount root
         for (i of 0.._.mounts.items.len) {
             if (strEq(_.mounts.items[i].base, base)) {
                 const rem = _.mounts.orderedRemove(@intCast(i));
                 if (dispose_driver) rem.driver.dispose(allocator);
-                allocator.free(rem.base);
+                unsafe { allocator.free(rem.base); }
                 return true;
             }
         }
@@ -173,7 +175,7 @@ pub struct Storage {
 
     pub fn hasItem(allocator: std.mem.Allocator, raw_key: []const u8, opts: TransactionOptions): !bool {
         const key = try normalizeKey(allocator, raw_key);
-        defer allocator.free(key);
+        defer { unsafe { allocator.free(key); } }
         if (key.len == 0) return false;
         const m = _.getMount(key);
         return try m.driver.hasItem(allocator, m.relative_key, opts);
@@ -185,7 +187,7 @@ pub struct Storage {
 
     pub fn getItem(allocator: std.mem.Allocator, raw_key: []const u8, opts: TransactionOptions): !([]u8)? {
         const key = try normalizeKey(allocator, raw_key);
-        defer allocator.free(key);
+        defer { unsafe { allocator.free(key); } }
         if (key.len == 0) return null;
         const m = _.getMount(key);
         return try m.driver.getItem(allocator, m.relative_key, opts);
@@ -207,11 +209,11 @@ pub struct Storage {
         }
         for (rk of raw_keys) {
             const norm = try normalizeKey(allocator, rk);
-            errdefer allocator.free(norm);
+            errdefer { unsafe { allocator.free(norm); } }
             if (val := try _.getItem(allocator, norm, opts)) {
                 try out.append(allocator, OwnedKeyValue{ key: norm, value: val });
             } else {
-                allocator.free(norm);
+                unsafe { allocator.free(norm); }
             }
         }
         return try out.toOwnedSlice(allocator);
@@ -219,7 +221,7 @@ pub struct Storage {
 
     pub fn setItem(*_, allocator: std.mem.Allocator, raw_key: []const u8, value: []const u8, opts: TransactionOptions): !void {
         const key = try normalizeKey(allocator, raw_key);
-        defer allocator.free(key);
+        defer { unsafe { allocator.free(key); } }
         if (key.len == 0) return StorageError.InvalidKey;
         const m = _.getMount(key);
         try m.driver.setItem(allocator, m.relative_key, value, opts);
@@ -242,13 +244,13 @@ pub struct Storage {
 
     pub fn removeItem(*_, allocator: std.mem.Allocator, raw_key: []const u8, opts: TransactionOptions): !void {
         const key = try normalizeKey(allocator, raw_key);
-        defer allocator.free(key);
+        defer { unsafe { allocator.free(key); } }
         if (key.len == 0) return;
         const m = _.getMount(key);
         try m.driver.removeItem(allocator, m.relative_key, opts);
         if (opts.remove_meta) {
             if (kv := _.meta_store.fetchRemove(key)) {
-                allocator.free(kv.key);
+                unsafe { allocator.free(kv.key); }
             }
         }
         _.notifyWatchers(.remove, key);
@@ -264,7 +266,7 @@ pub struct Storage {
 
     pub fn getMeta(allocator: std.mem.Allocator, raw_key: []const u8, opts: TransactionOptions): !StorageMeta {
         const key = try normalizeKey(allocator, raw_key);
-        defer allocator.free(key);
+        defer { unsafe { allocator.free(key); } }
         let merged = StorageMeta{};
         if (key.len > 0) {
             const m = _.getMount(key);
@@ -286,10 +288,10 @@ pub struct Storage {
 
     pub fn setMeta(*_, allocator: std.mem.Allocator, raw_key: []const u8, meta: StorageMeta): !void {
         const key = try normalizeKey(allocator, raw_key);
-        errdefer allocator.free(key);
+        errdefer { unsafe { allocator.free(key); } }
         if (existing := _.meta_store.getPtr(key)) {
             existing.* = meta;
-            allocator.free(key);
+            unsafe { allocator.free(key); }
         } else {
             try _.meta_store.put(key, meta);
         }
@@ -297,9 +299,9 @@ pub struct Storage {
 
     pub fn removeMeta(*_, allocator: std.mem.Allocator, raw_key: []const u8): !void {
         const key = try normalizeKey(allocator, raw_key);
-        defer allocator.free(key);
+        defer { unsafe { allocator.free(key); } }
         if (kv := _.meta_store.fetchRemove(key)) {
-            allocator.free(kv.key);
+            unsafe { allocator.free(kv.key); }
         }
     }
 
@@ -309,18 +311,18 @@ pub struct Storage {
 
     pub fn getKeys(allocator: std.mem.Allocator, raw_base: []const u8, opts: TransactionOptions): ![][]u8 {
         const base = try normalizeBaseKey(allocator, raw_base);
-        defer allocator.free(base);
+        defer { unsafe { allocator.free(base); } }
 
         let seen = std.StringHashMap(bool).init(allocator);
         defer {
             let it = seen.keyIterator();
-            while (kp := it.next()) allocator.free(kp.*);
+            while (kp := it.next()) unsafe { allocator.free(kp.*); }
             seen.deinit();
         }
 
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (k of out.items) allocator.free(k);
+            for (k of out.items) unsafe { allocator.free(k); }
             out.deinit(allocator);
         }
 
@@ -338,21 +340,20 @@ pub struct Storage {
 
             for (sk of sub_keys) {
                 if (isMetaKey(sk)) continue;
-                let full: std.ArrayList(u8) = .empty;
-                errdefer full.deinit(allocator);
-                if (m.base.len > 0) try full.appendSlice(allocator, m.base);
-                try full.appendSlice(allocator, sk);
-                const full_key = try full.toOwnedSlice(allocator);
+                let full = OwnedBytes.init(allocator);
+                if (m.base.len > 0) try full.appendSlice(m.base);
+                try full.appendSlice(sk);
+                const full_key = try full.toOwnedSlice();
 
                 if (filterKeyByBase(full_key, base) && filterKeyByDepth(full_key, opts.max_depth)) {
                     if (!seen.contains(full_key)) {
-                        try seen.put(try allocator.dupe(u8, full_key), true);
+                        try seen.put(try unsafe { allocator.dupe(u8, full_key) }, true);
                         try out.append(allocator, full_key);
                     } else {
-                        allocator.free(full_key);
+                        unsafe { allocator.free(full_key); }
                     }
                 } else {
-                    allocator.free(full_key);
+                    unsafe { allocator.free(full_key); }
                 }
             }
         }
@@ -368,7 +369,7 @@ pub struct Storage {
 
     pub fn clear(*_, allocator: std.mem.Allocator, raw_base: []const u8): !void {
         const base = try normalizeBaseKey(allocator, raw_base);
-        defer allocator.free(base);
+        defer { unsafe { allocator.free(base); } }
         for (m of _.mounts.items) {
             if (base.len == 0) {
                 try m.driver.clear(allocator, "");
@@ -401,7 +402,7 @@ pub struct PrefixedStorage {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.base);
+        unsafe { allocator.free(_.base); }
     }
 
     fn prefixedKey(allocator: std.mem.Allocator, key: []const u8): ![]u8 {
@@ -411,43 +412,43 @@ pub struct PrefixedStorage {
 
     pub fn hasItem(allocator: std.mem.Allocator, key: []const u8): !bool {
         const fk = try _.prefixedKey(allocator, key);
-        defer allocator.free(fk);
+        defer { unsafe { allocator.free(fk); } }
         return try _.storage.has(allocator, fk);
     }
 
     pub fn getItem(allocator: std.mem.Allocator, key: []const u8): !([]u8)? {
         const fk = try _.prefixedKey(allocator, key);
-        defer allocator.free(fk);
+        defer { unsafe { allocator.free(fk); } }
         return try _.storage.get(allocator, fk);
     }
 
     pub fn setItem(allocator: std.mem.Allocator, key: []const u8, value: []const u8): !void {
         const fk = try _.prefixedKey(allocator, key);
-        defer allocator.free(fk);
+        defer { unsafe { allocator.free(fk); } }
         try _.storage.set(allocator, fk, value);
     }
 
     pub fn removeItem(allocator: std.mem.Allocator, key: []const u8): !void {
         const fk = try _.prefixedKey(allocator, key);
-        defer allocator.free(fk);
+        defer { unsafe { allocator.free(fk); } }
         try _.storage.del(allocator, fk);
     }
 
     pub fn getKeys(allocator: std.mem.Allocator, sub_base: []const u8): ![][]u8 {
         const fk = try _.prefixedKey(allocator, sub_base);
-        defer allocator.free(fk);
+        defer { unsafe { allocator.free(fk); } }
         const full_keys = try _.storage.keys(allocator, fk);
         defer freeKeyList(allocator, full_keys);
-        let out = try allocator.alloc([]u8, full_keys.len);
+        let out = try unsafe { allocator.alloc([]u8, full_keys.len) };
         for (i of 0..full_keys.len) {
-            out[i] = try allocator.dupe(u8, stripBasePrefix(full_keys[i], _.base));
+            out[i] = try unsafe { allocator.dupe(u8, stripBasePrefix(full_keys[i], _.base)) };
         }
         return out;
     }
 
     pub fn clear(allocator: std.mem.Allocator, sub_base: []const u8): !void {
         const fk = try _.prefixedKey(allocator, sub_base);
-        defer allocator.free(fk);
+        defer { unsafe { allocator.free(fk); } }
         try _.storage.clear(allocator, fk);
     }
 }
@@ -471,7 +472,7 @@ pub fn snapshot(allocator: std.mem.Allocator, storage: *Storage, base: []const u
     for (k of all_keys) {
         if (val := try storage.get(allocator, k)) {
             try out.append(allocator, OwnedKeyValue{
-                key: try allocator.dupe(u8, k),
+                key: try unsafe { allocator.dupe(u8, k) },
                 value: val,
             });
         }
@@ -485,7 +486,7 @@ pub fn restoreSnapshot(allocator: std.mem.Allocator, storage: *Storage, data: []
         if (base.len > 0) {
             const parts: [2][]const u8 = [base, entry.key];
             const fk = try joinKeys(allocator, &parts);
-            defer allocator.free(fk);
+            defer { unsafe { allocator.free(fk); } }
             try storage.set(allocator, fk, entry.value);
         } else {
             try storage.set(allocator, entry.key, entry.value);

@@ -134,7 +134,7 @@ pub struct BiMap<K, V> {
 
     /// Copy all forward keys into a newly allocated slice.
     pub fn keys(allocator: std.mem.Allocator): ([]K)! {
-        let out = try allocator.alloc(K, _.entries.items.len);
+        let out = try unsafe { allocator.alloc(K, _.entries.items.len) };
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             out[i] = _.entries.items[i].key;
@@ -144,7 +144,7 @@ pub struct BiMap<K, V> {
 
     /// Copy all values into a newly allocated slice.
     pub fn values(allocator: std.mem.Allocator): ([]V)! {
-        let out = try allocator.alloc(V, _.entries.items.len);
+        let out = try unsafe { allocator.alloc(V, _.entries.items.len) };
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             out[i] = _.entries.items[i].value;
@@ -458,7 +458,7 @@ pub struct DefaultWeakMap<V> {
 /// Built-in default normalizer: ASCII lowercase + trim whitespace into caller buffer.
 pub fn defaultFuzzyNormalize(allocator: std.mem.Allocator, raw: []const u8): FuzzyBuf ! std.mem.Allocator.Error {
     const trimmed = std.mem.trim(u8, raw, " \t\r\n");
-    let out = try allocator.alloc(u8, trimmed.len);
+    let out = try unsafe { allocator.alloc(u8, trimmed.len) };
     let i: usize = 0;
     while (i < trimmed.len) : (i += 1) {
         let ch = trimmed[i];
@@ -497,7 +497,7 @@ pub struct FuzzyMap<V> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.owned_keys.items.len) : (i += 1) {
-            _.allocator.free(_.owned_keys.items[i]);
+            unsafe { _.allocator.free(_.owned_keys.items[i]); }
         }
         _.owned_keys.deinit(_.allocator);
         _.map.deinit(_.allocator);
@@ -519,7 +519,7 @@ pub struct FuzzyMap<V> {
         if (_.map.contains(norm)) {
             * = try _.map.put(_.allocator, norm, value);
             // Existing owned key is still used as map key; free temporary `norm`
-            _.allocator.free(norm);
+            unsafe { _.allocator.free(norm); }
             return;
         }
         try _.owned_keys.append(_.allocator, norm);
@@ -529,21 +529,21 @@ pub struct FuzzyMap<V> {
     /// Look up `raw_key` via its normalized key.
     pub fn get(raw_key: []const u8): V?! {
         const norm = try _.hash_fn(_.allocator, raw_key);
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         return _.map.get(norm);
     }
 
     /// Check existence of `raw_key` via its normalized key.
     pub fn has(raw_key: []const u8): bool! {
         const norm = try _.hash_fn(_.allocator, raw_key);
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         return _.map.contains(norm);
     }
 
     /// Delete `raw_key` via its normalized key.
     pub fn delete(*_, raw_key: []const u8): bool! {
         const norm = try _.hash_fn(_.allocator, raw_key);
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         return _.map.remove(norm);
     }
 
@@ -551,7 +551,7 @@ pub struct FuzzyMap<V> {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.owned_keys.items.len) : (i += 1) {
-            _.allocator.free(_.owned_keys.items[i]);
+            unsafe { _.allocator.free(_.owned_keys.items[i]); }
         }
         _.owned_keys.clearRetainingCapacity();
         _.map.clearRetainingCapacity();
@@ -600,7 +600,7 @@ pub struct FuzzyMultiMap<V> {
         _.buckets.deinit(_.allocator);
         i = 0;
         while (i < _.owned_keys.items.len) : (i += 1) {
-            _.allocator.free(_.owned_keys.items[i]);
+            unsafe { _.allocator.free(_.owned_keys.items[i]); }
         }
         _.owned_keys.deinit(_.allocator);
         _.map.deinit(_.allocator);
@@ -621,7 +621,7 @@ pub struct FuzzyMultiMap<V> {
     pub fn set(*_, raw_key: []const u8, value: V)! {
         const norm = try _.hash_fn(_.allocator, raw_key);
         if (bucket_idx := _.map.get(norm)) {
-            _.allocator.free(norm);
+            unsafe { _.allocator.free(norm); }
             try _.buckets.items[bucket_idx].items.append(_.allocator, value);
             _.total_size += 1;
             return;
@@ -638,7 +638,7 @@ pub struct FuzzyMultiMap<V> {
     /// Retrieve read-only slice of values associated with `raw_key`, or null if absent.
     pub fn get(raw_key: []const u8): ([]const V)?! {
         const norm = try _.hash_fn(_.allocator, raw_key);
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         if (bucket_idx := _.map.get(norm)) {
             return _.buckets.items[bucket_idx].items.items;
         }
@@ -648,14 +648,14 @@ pub struct FuzzyMultiMap<V> {
     /// Check if `raw_key` has any associated values.
     pub fn has(raw_key: []const u8): bool! {
         const norm = try _.hash_fn(_.allocator, raw_key);
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         return _.map.contains(norm);
     }
 
     /// Count number of values stored under `raw_key`.
     pub fn count(raw_key: []const u8): usize! {
         const norm = try _.hash_fn(_.allocator, raw_key);
-        defer _.allocator.free(norm);
+        defer { unsafe { _.allocator.free(norm); } }
         if (bucket_idx := _.map.get(norm)) {
             return _.buckets.items[bucket_idx].items.items.len;
         }
@@ -671,7 +671,7 @@ pub struct FuzzyMultiMap<V> {
         _.buckets.clearRetainingCapacity();
         i = 0;
         while (i < _.owned_keys.items.len) : (i += 1) {
-            _.allocator.free(_.owned_keys.items[i]);
+            unsafe { _.allocator.free(_.owned_keys.items[i]); }
         }
         _.owned_keys.clearRetainingCapacity();
         _.map.clearRetainingCapacity();

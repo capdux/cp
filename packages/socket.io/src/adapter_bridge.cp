@@ -32,12 +32,12 @@ pub const ClusterMessage = struct {
     request_id: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.uid);
-        alloc.free(_.nsp);
-        if (r := _.room) alloc.free(r);
-        if (e := _.event) alloc.free(e);
-        alloc.free(_.payload);
-        if (rid := _.request_id) alloc.free(rid);
+        unsafe { alloc.free(_.uid); }
+        unsafe { alloc.free(_.nsp); }
+        if (r := _.room) unsafe { alloc.free(r); }
+        if (e := _.event) unsafe { alloc.free(e); }
+        unsafe { alloc.free(_.payload); }
+        if (rid := _.request_id) unsafe { alloc.free(rid); }
     }
 
     pub fn encodeJson(alloc: std.mem.Allocator): ![]u8 {
@@ -78,8 +78,8 @@ pub const RoomEntry = struct {
     sids: std.ArrayList([]u8),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.room);
-        for (s of _.sids.items) alloc.free(s);
+        unsafe { alloc.free(_.room); }
+        for (s of _.sids.items) unsafe { alloc.free(s); }
         _.sids.deinit(alloc);
     }
 
@@ -87,7 +87,7 @@ pub const RoomEntry = struct {
         for (s of _.sids.items) {
             if (std.mem.eql(u8, s, sid)) return false;
         }
-        try _.sids.append(alloc, try alloc.dupe(u8, sid));
+        try _.sids.append(alloc, try unsafe { alloc.dupe(u8, sid) });
         return true;
     }
 
@@ -95,7 +95,7 @@ pub const RoomEntry = struct {
         let i: usize = 0;
         while (i < _.sids.items.len) {
             if (std.mem.eql(u8, _.sids.items[i], sid)) {
-                alloc.free(_.sids.items[i]);
+                unsafe { alloc.free(_.sids.items[i]); }
                 * = _.sids.orderedRemove(i);
                 return true;
             }
@@ -139,7 +139,7 @@ pub struct RoomIndex {
             }
         }
         let entry = RoomEntry{
-            room: try _.alloc.dupe(u8, room),
+            room: try unsafe { _.alloc.dupe(u8, room) },
             sids: .empty,
         };
         errdefer entry.deinit(_.alloc);
@@ -200,13 +200,13 @@ pub struct RoomIndex {
     pub fn socketsInRoom(alloc: std.mem.Allocator, room: []const u8): !std.ArrayList([]u8) {
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (s of out.items) alloc.free(s);
+            for (s of out.items) unsafe { alloc.free(s); }
             out.deinit(alloc);
         }
         for (r of _.rooms.items) {
             if (std.mem.eql(u8, r.room, room)) {
                 for (s of r.sids.items) {
-                    try out.append(alloc, try alloc.dupe(u8, s));
+                    try out.append(alloc, try unsafe { alloc.dupe(u8, s) });
                 }
                 break;
             }
@@ -224,12 +224,12 @@ pub const PersistedPacket = struct {
     except_rooms: std.ArrayList([]u8),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.id);
-        alloc.free(_.event);
-        alloc.free(_.payload);
-        for (r of _.rooms.items) alloc.free(r);
+        unsafe { alloc.free(_.id); }
+        unsafe { alloc.free(_.event); }
+        unsafe { alloc.free(_.payload); }
+        for (r of _.rooms.items) unsafe { alloc.free(r); }
         _.rooms.deinit(alloc);
-        for (e of _.except_rooms.items) alloc.free(e);
+        for (e of _.except_rooms.items) unsafe { alloc.free(e); }
         _.except_rooms.deinit(alloc);
     }
 
@@ -279,20 +279,20 @@ pub struct SessionRecoveryStore {
     ): ![]u8 {
         const ts: u64 = if (now_ms > 0) u64(now_ms) else 1;
         const pkt_id = try _.yeast.nextAtAlloc(_.alloc, ts);
-        errdefer _.alloc.free(pkt_id);
+        errdefer { unsafe { _.alloc.free(pkt_id); } }
 
         let p = PersistedPacket{
-            id: try _.alloc.dupe(u8, pkt_id),
+            id: try unsafe { _.alloc.dupe(u8, pkt_id) },
             emitted_at_ms: now_ms,
-            event: try _.alloc.dupe(u8, event),
-            payload: try _.alloc.dupe(u8, payload),
+            event: try unsafe { _.alloc.dupe(u8, event) },
+            payload: try unsafe { _.alloc.dupe(u8, payload) },
             rooms: .empty,
             except_rooms: .empty,
         };
         errdefer p.deinit(_.alloc);
 
-        for (r of rooms) try p.rooms.append(_.alloc, try _.alloc.dupe(u8, r));
-        for (e of except_rooms) try p.except_rooms.append(_.alloc, try _.alloc.dupe(u8, e));
+        for (r of rooms) try p.rooms.append(_.alloc, try unsafe { _.alloc.dupe(u8, r) });
+        for (e of except_rooms) try p.except_rooms.append(_.alloc, try unsafe { _.alloc.dupe(u8, e) });
 
         try _.packets.append(_.alloc, p);
         return pkt_id;
@@ -316,14 +316,14 @@ pub struct SessionRecoveryStore {
 
         let missed: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (m of missed.items) alloc.free(m);
+            for (m of missed.items) unsafe { alloc.free(m); }
             missed.deinit(alloc);
         }
         let j: usize = start;
         while (j < _.packets.items.len) {
             const p = _.packets.items[j];
             if (p.matchesRooms(socket_rooms)) {
-                try missed.append(alloc, try alloc.dupe(u8, p.payload));
+                try missed.append(alloc, try unsafe { alloc.dupe(u8, p.payload) });
             }
             j += 1;
         }

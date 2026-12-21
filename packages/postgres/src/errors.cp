@@ -2,6 +2,8 @@
 // Pure-CP port of `postgres@4.2.0` `src/errors.js` + PostgreSQL SQLSTATE error fields & classification.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 
 /// PostgreSQL ErrorResponse / NoticeResponse single-byte field tags (v3.0 wire spec).
@@ -112,27 +114,26 @@ pub struct PostgresError {
 
     /// Format a human-readable diagnostic summary of this error.
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.name);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.name);
         if (_.code.len > 0) {
-            try out.append(alloc, '[');
-            try out.appendSlice(alloc, _.code);
-            try out.append(alloc, ']');
+            try out.appendByte('[');
+            try out.appendSlice(_.code);
+            try out.appendByte(']');
         }
-        try out.appendSlice(alloc, ": ");
-        try out.appendSlice(alloc, _.message);
+        try out.appendSlice(": ");
+        try out.appendSlice(_.message);
         if (_.detail.len > 0) {
-            try out.appendSlice(alloc, " (detail: ");
-            try out.appendSlice(alloc, _.detail);
-            try out.append(alloc, ')');
+            try out.appendSlice(" (detail: ");
+            try out.appendSlice(_.detail);
+            try out.appendByte(')');
         }
         if (_.hint.len > 0) {
-            try out.appendSlice(alloc, " [hint: ");
-            try out.appendSlice(alloc, _.hint);
-            try out.append(alloc, ']');
+            try out.appendSlice(" [hint: ");
+            try out.appendSlice(_.hint);
+            try out.appendByte(']');
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 

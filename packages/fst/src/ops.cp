@@ -1,6 +1,8 @@
 // Multi-FST streaming set/map algebra: Union, Intersection, Difference, SymmetricDifference.
 // Mirrors fst/src/raw/ops.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Output } from "./types.cp";
 import { RawFst, RawStream } from "./raw_fst.cp";
 
@@ -68,17 +70,17 @@ struct StreamMerger {
     out_vals: std.ArrayListUnmanaged(IndexedValue),
 
     pub static fn init(alloc: std.mem.Allocator, streams: []RawStream): !StreamMerger {
-        let slots: std.ArrayListUnmanaged(StreamSlot) = .empty;
+        let slots = ManagedVec<StreamSlot>.init(alloc);
         errdefer {
             for (i of 0..slots.items.len) {
                 slots.items[i].deinit(alloc);
             }
-            slots.deinit(alloc);
+            slots.deinit();
         }
         for (i of 0..streams.len) {
             let slot = StreamSlot.init(streams[i], i);
             * = try slot.advance(alloc);
-            try slots.append(alloc, slot);
+            try slots.push(slot);
         }
         return StreamMerger {
             alloc: alloc,
@@ -257,25 +259,25 @@ pub struct OpBuilder {
 
     pub fn unionOp(*_): !Union {
         const owned = try _.streams.toOwnedSlice(_.alloc);
-        defer _.alloc.free(owned);
+        defer { unsafe { _.alloc.free(owned); } }
         return Union.init(_.alloc, owned);
     }
 
     pub fn intersectionOp(*_): !Intersection {
         const owned = try _.streams.toOwnedSlice(_.alloc);
-        defer _.alloc.free(owned);
+        defer { unsafe { _.alloc.free(owned); } }
         return Intersection.init(_.alloc, owned);
     }
 
     pub fn differenceOp(*_): !Difference {
         const owned = try _.streams.toOwnedSlice(_.alloc);
-        defer _.alloc.free(owned);
+        defer { unsafe { _.alloc.free(owned); } }
         return Difference.init(_.alloc, owned);
     }
 
     pub fn symmetricDifferenceOp(*_): !SymmetricDifference {
         const owned = try _.streams.toOwnedSlice(_.alloc);
-        defer _.alloc.free(owned);
+        defer { unsafe { _.alloc.free(owned); } }
         return SymmetricDifference.init(_.alloc, owned);
     }
 }

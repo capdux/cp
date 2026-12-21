@@ -21,6 +21,8 @@ import { DnsAddr, Protocol } from "./xfer_request.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // WirePacketDissector (Zero-Copy Section Offset Scanner)
 // ============================================================================
@@ -161,81 +163,80 @@ pub fn formatMessageDig(
     msg: *const DnsMessage,
     opts: DigFormatOptions,
 ): ProtoErr![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (opts.include_header) {
         let hbuf: [128]u8 = [0; 128];
         const hstr = msg.getHeader().formatInto(hbuf[0..128])?;
-        out.appendSlice(alloc, ";; ->>HEADER<<- ") catch return error.OutOfMemory;
-        out.appendSlice(alloc, hstr) catch return error.OutOfMemory;
-        out.appendSlice(alloc, "\n") catch return error.OutOfMemory;
+        out.appendSlice(";; ->>HEADER<<- ") catch return error.OutOfMemory;
+        out.appendSlice(hstr) catch return error.OutOfMemory;
+        out.appendSlice("\n") catch return error.OutOfMemory;
     }
 
     if (opts.include_edns) {
         if (ed := msg.edns) {
             let ebuf: [96]u8 = [0; 96];
             const estr = ed.formatInto(ebuf[0..96])?;
-            out.appendSlice(alloc, ";; OPT PSEUDOSECTION: ") catch return error.OutOfMemory;
-            out.appendSlice(alloc, estr) catch return error.OutOfMemory;
-            out.appendSlice(alloc, "\n") catch return error.OutOfMemory;
+            out.appendSlice(";; OPT PSEUDOSECTION: ") catch return error.OutOfMemory;
+            out.appendSlice(estr) catch return error.OutOfMemory;
+            out.appendSlice("\n") catch return error.OutOfMemory;
         }
     }
 
     if (opts.include_question && msg.queryCount() > 0) {
-        out.appendSlice(alloc, ";; QUESTION SECTION:\n") catch return error.OutOfMemory;
+        out.appendSlice(";; QUESTION SECTION:\n") catch return error.OutOfMemory;
         const qs = msg.queriesSlice();
         let i: usize = 0;
         while (i < qs.len) {
             let qbuf: [320]u8 = [0; 320];
             const qstr = qs[i].formatInto(qbuf[0..320])?;
-            out.appendSlice(alloc, ";") catch return error.OutOfMemory;
-            out.appendSlice(alloc, qstr) catch return error.OutOfMemory;
-            out.appendSlice(alloc, "\n") catch return error.OutOfMemory;
+            out.appendSlice(";") catch return error.OutOfMemory;
+            out.appendSlice(qstr) catch return error.OutOfMemory;
+            out.appendSlice("\n") catch return error.OutOfMemory;
             i += 1;
         }
     }
 
     if (opts.include_answers && msg.answerCount() > 0) {
-        out.appendSlice(alloc, ";; ANSWER SECTION:\n") catch return error.OutOfMemory;
+        out.appendSlice(";; ANSWER SECTION:\n") catch return error.OutOfMemory;
         const ans = msg.answersSlice();
         let i: usize = 0;
         while (i < ans.len) {
             let rbuf: [512]u8 = [0; 512];
             const rstr = ans[i].formatInto(rbuf[0..512])?;
-            out.appendSlice(alloc, rstr) catch return error.OutOfMemory;
-            out.appendSlice(alloc, "\n") catch return error.OutOfMemory;
+            out.appendSlice(rstr) catch return error.OutOfMemory;
+            out.appendSlice("\n") catch return error.OutOfMemory;
             i += 1;
         }
     }
 
     if (opts.include_authority && msg.nameServerCount() > 0) {
-        out.appendSlice(alloc, ";; AUTHORITY SECTION:\n") catch return error.OutOfMemory;
+        out.appendSlice(";; AUTHORITY SECTION:\n") catch return error.OutOfMemory;
         const auths = msg.nameServersSlice();
         let i: usize = 0;
         while (i < auths.len) {
             let rbuf: [512]u8 = [0; 512];
             const rstr = auths[i].formatInto(rbuf[0..512])?;
-            out.appendSlice(alloc, rstr) catch return error.OutOfMemory;
-            out.appendSlice(alloc, "\n") catch return error.OutOfMemory;
+            out.appendSlice(rstr) catch return error.OutOfMemory;
+            out.appendSlice("\n") catch return error.OutOfMemory;
             i += 1;
         }
     }
 
     if (opts.include_additional && msg.additionalCount() > 0) {
-        out.appendSlice(alloc, ";; ADDITIONAL SECTION:\n") catch return error.OutOfMemory;
+        out.appendSlice(";; ADDITIONAL SECTION:\n") catch return error.OutOfMemory;
         const adds = msg.additionalsSlice();
         let i: usize = 0;
         while (i < adds.len) {
             let rbuf: [512]u8 = [0; 512];
             const rstr = adds[i].formatInto(rbuf[0..512])?;
-            out.appendSlice(alloc, rstr) catch return error.OutOfMemory;
-            out.appendSlice(alloc, "\n") catch return error.OutOfMemory;
+            out.appendSlice(rstr) catch return error.OutOfMemory;
+            out.appendSlice("\n") catch return error.OutOfMemory;
             i += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 // ============================================================================

@@ -68,7 +68,7 @@ pub struct ReadStream {
     pub on_error: (*const fn (FsStreamError))?,
 
     pub static fn init(alloc: std.mem.Allocator, path: []const u8, opts: ReadStreamOptions): FsStreamError!ReadStream {
-        const path_copy = alloc.dupe(u8, path) catch return FsStreamError.OutOfMemory;
+        const path_copy = unsafe { alloc.dupe(u8, path) } catch return FsStreamError.OutOfMemory;
         let rs = ReadStream{
             .alloc = alloc,
             .path = path_copy,
@@ -103,7 +103,7 @@ pub struct ReadStream {
     pub fn deinit(*_) {
         _.close();
         _.buffer.deinit(_.alloc);
-        _.alloc.free(_.path);
+        unsafe { _.alloc.free(_.path); }
     }
 
     pub fn getFd(): i32? { return _.fd; }
@@ -168,8 +168,8 @@ pub struct ReadStream {
             return 0;
         }
         const chunk_cap = if (want > 65536) 65536 else want;
-        const tmp = _.alloc.alloc(u8, chunk_cap) catch return FsStreamError.OutOfMemory;
-        defer _.alloc.free(tmp);
+        const tmp = unsafe { _.alloc.alloc(u8, chunk_cap) } catch return FsStreamError.OutOfMemory;
+        defer { unsafe { _.alloc.free(tmp); } }
 
         const rc = std.os.linux.read(raw_fd, tmp.ptr, tmp.len);
         const e = std.os.linux.errno(rc);
@@ -224,13 +224,13 @@ pub struct ReadStream {
         }
         const avail = _.buffer.items.len - _.read_offset;
         if (avail == 0) {
-            return alloc.alloc(u8, 0) catch return FsStreamError.OutOfMemory;
+            return unsafe { alloc.alloc(u8, 0) } catch return FsStreamError.OutOfMemory;
         }
         let take = avail;
         if (mb := max_bytes) {
             if (mb < take) take = mb;
         }
-        const out = alloc.dupe(u8, _.buffer.items[_.read_offset .. _.read_offset + take]) catch return FsStreamError.OutOfMemory;
+        const out = unsafe { alloc.dupe(u8, _.buffer.items[_.read_offset .. _.read_offset + take]) } catch return FsStreamError.OutOfMemory;
         _.read_offset += take;
         return out;
     }
@@ -238,7 +238,7 @@ pub struct ReadStream {
     pub fn readAll(*_, alloc: std.mem.Allocator): FsStreamError![]u8 {
         try _.pumpAll();
         const slice = _.buffer.items[_.read_offset..];
-        const out = alloc.dupe(u8, slice) catch return FsStreamError.OutOfMemory;
+        const out = unsafe { alloc.dupe(u8, slice) } catch return FsStreamError.OutOfMemory;
         _.read_offset = _.buffer.items.len;
         return out;
     }

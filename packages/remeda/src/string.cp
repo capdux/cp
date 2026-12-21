@@ -2,6 +2,8 @@ import { isAlpha, isDigit, isSpace } from "cap:ascii";
 import { RemedaRng } from "./math.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 fn toLowerByte(b: u8): u8 {
     return if (b >= 'A' && b <= 'Z') b + 32 else b;
 }
@@ -19,7 +21,7 @@ fn isLowerByte(b: u8): bool {
 }
 
 pub fn toLowerCase(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         out[i] = toLowerByte(s[i]);
@@ -28,7 +30,7 @@ pub fn toLowerCase(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
 }
 
 pub fn toUpperCase(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         out[i] = toUpperByte(s[i]);
@@ -37,7 +39,7 @@ pub fn toUpperCase(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
 }
 
 pub fn capitalize(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, s);
+    let out = try unsafe { alloc.dupe(u8, s) };
     if (out.len > 0) {
         out[0] = toUpperByte(out[0]);
     }
@@ -45,7 +47,7 @@ pub fn capitalize(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
 }
 
 pub fn uncapitalize(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, s);
+    let out = try unsafe { alloc.dupe(u8, s) };
     if (out.len > 0) {
         out[0] = toLowerByte(out[0]);
     }
@@ -84,67 +86,67 @@ pub fn words(alloc: std.mem.Allocator, s: []const u8): ![][]const u8 {
 
 pub fn toCamelCase(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
     const ws = try words(alloc, s);
-    defer alloc.free(ws);
-    let out: std.ArrayList(u8) = .empty;
+    defer { unsafe { alloc.free(ws); } }
+    let out = OwnedBytes.init(alloc);
     let idx: usize = 0;
     while (idx < ws.len) : (idx += 1) {
         const w = ws[idx];
         let j: usize = 0;
         while (j < w.len) : (j += 1) {
             if (idx == 0) {
-                try out.append(alloc, toLowerByte(w[j]));
+                try out.appendByte(toLowerByte(w[j]));
             } else if (j == 0) {
-                try out.append(alloc, toUpperByte(w[j]));
+                try out.appendByte(toUpperByte(w[j]));
             } else {
-                try out.append(alloc, toLowerByte(w[j]));
+                try out.appendByte(toLowerByte(w[j]));
             }
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn toKebabCase(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
     const ws = try words(alloc, s);
-    defer alloc.free(ws);
-    let out: std.ArrayList(u8) = .empty;
+    defer { unsafe { alloc.free(ws); } }
+    let out = OwnedBytes.init(alloc);
     let idx: usize = 0;
     while (idx < ws.len) : (idx += 1) {
-        if (idx > 0) try out.append(alloc, '-');
+        if (idx > 0) try out.appendByte('-');
         for (ch of ws[idx]) {
-            try out.append(alloc, toLowerByte(ch));
+            try out.appendByte(toLowerByte(ch));
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn toSnakeCase(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
     const ws = try words(alloc, s);
-    defer alloc.free(ws);
-    let out: std.ArrayList(u8) = .empty;
+    defer { unsafe { alloc.free(ws); } }
+    let out = OwnedBytes.init(alloc);
     let idx: usize = 0;
     while (idx < ws.len) : (idx += 1) {
-        if (idx > 0) try out.append(alloc, '_');
+        if (idx > 0) try out.appendByte('_');
         for (ch of ws[idx]) {
-            try out.append(alloc, toLowerByte(ch));
+            try out.appendByte(toLowerByte(ch));
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn toTitleCase(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
     const ws = try words(alloc, s);
-    defer alloc.free(ws);
-    let out: std.ArrayList(u8) = .empty;
+    defer { unsafe { alloc.free(ws); } }
+    let out = OwnedBytes.init(alloc);
     let idx: usize = 0;
     while (idx < ws.len) : (idx += 1) {
-        if (idx > 0) try out.append(alloc, ' ');
+        if (idx > 0) try out.appendByte(' ');
         const w = ws[idx];
         let j: usize = 0;
         while (j < w.len) : (j += 1) {
-            try out.append(alloc, if (j == 0) toUpperByte(w[j]) else toLowerByte(w[j]));
+            try out.appendByte(if (j == 0) toUpperByte(w[j]) else toLowerByte(w[j]));
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn startsWith(s: []const u8, prefix: []const u8): bool {
@@ -201,13 +203,13 @@ pub fn split(alloc: std.mem.Allocator, s: []const u8, sep: []const u8, limit: us
 }
 
 pub fn joinStr(alloc: std.mem.Allocator, parts: []const []const u8, glue: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < parts.len) : (i += 1) {
-        if (i > 0) try out.appendSlice(alloc, glue);
-        try out.appendSlice(alloc, parts[i]);
+        if (i > 0) try out.appendSlice(glue);
+        try out.appendSlice(parts[i]);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub struct TruncateOptions {
@@ -216,24 +218,24 @@ pub struct TruncateOptions {
 }
 
 pub fn truncate(alloc: std.mem.Allocator, s: []const u8, max_len: usize, opts: TruncateOptions): ![]u8 {
-    if (s.len <= max_len) return alloc.dupe(u8, s);
-    if (max_len <= opts.omission.len) return alloc.dupe(u8, opts.omission[0..max_len]);
+    if (s.len <= max_len) return unsafe { alloc.dupe(u8, s) };
+    if (max_len <= opts.omission.len) return unsafe { alloc.dupe(u8, opts.omission[0..max_len]) };
     let cut = max_len - opts.omission.len;
     if (opts.separator.len > 0) {
         if (last_sep := std.mem.lastIndexOf(u8, s[0..cut], opts.separator)) {
             cut = last_sep;
         }
     }
-    let out: std.ArrayList(u8) = .empty;
-    try out.appendSlice(alloc, s[0..cut]);
-    try out.appendSlice(alloc, opts.omission);
-    return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(s[0..cut]);
+    try out.appendSlice(opts.omission);
+    return out.toOwnedSlice();
 }
 
 pub const ALPHANUMERIC_CHARS: []const u8 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 pub fn randomString(alloc: std.mem.Allocator, rng: *RemedaRng, len: usize): ![]u8 {
-    let out = try alloc.alloc(u8, len);
+    let out = try unsafe { alloc.alloc(u8, len) };
     let i: usize = 0;
     while (i < len) : (i += 1) {
         const idx: usize = @intCast(rng.nextU64() % ALPHANUMERIC_CHARS.len);

@@ -1,5 +1,7 @@
 // Cytoscape Planarity Checks, Crossing Detection, and Geometric Embedding Quality Metrics
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, BoundingBox, checkSegmentsIntersect, dist, angleBetween, PI, distToSegment } from "./math.cp";
@@ -27,13 +29,12 @@ fn hasUndirectedEdge(store: *const GraphStore, scope: *const Collection, u: usiz
 /// Evaluate Euler planarity bounds and K5 subgraph detection on `scope`.
 pub fn checkPlanarityBounds(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !PlanarityCheckResult {
     let res = PlanarityCheckResult{};
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx >= store.elements.items.len || store.elements.items[idx].removed) continue;
         if (store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         } else if (!store.elements.items[idx].isLoop()) {
             res.simpleEdgeCount += 1;
         }
@@ -130,20 +131,18 @@ pub struct LayoutQualityReport {
 
 pub fn evaluateLayoutQuality(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !LayoutQualityReport {
     let report = LayoutQualityReport{};
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
-    let edges = std.ArrayListUnmanaged(usize).empty;
-    defer edges.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
+    let edges = ManagedVec<usize>.init(allocator);
 
     let bb = BoundingBox.empty();
     for (idx of scope.ids.items) {
         if (idx >= store.elements.items.len || store.elements.items[idx].removed) continue;
         const elem = &store.elements.items[idx];
         if (elem.isNode() && !elem.isParent()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
             bb.includeBox(elem.nodeBoundingBox());
         } else if (elem.isEdge() && !elem.isLoop() && elem.sourceIdx != NO_ELEM && elem.targetIdx != NO_ELEM) {
-            try edges.append(allocator, idx);
+            try edges.push(idx);
         }
     }
 
@@ -172,8 +171,8 @@ pub fn evaluateLayoutQuality(allocator: std.mem.Allocator, store: *const GraphSt
     report.minNodeSeparation = if (std.math.isInf(minSep)) 0.0 else minSep;
 
     // Edge lengths
-    let lengths = try allocator.alloc(f64, edges.items.len);
-    defer allocator.free(lengths);
+    let lengths = try unsafe { allocator.alloc(f64, edges.items.len) };
+    defer { unsafe { allocator.free(lengths); } }
     let sumLen: f64 = 0.0;
     i = 0;
     while (i < edges.items.len) {

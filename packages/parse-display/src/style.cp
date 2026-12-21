@@ -89,9 +89,9 @@ pub fn splitIdentifierWords(allocator: std.mem.Allocator, ident: []const u8): !s
 
 /// Convert an identifier string into the requested `DisplayStyle`.
 pub fn convertStyle(allocator: std.mem.Allocator, ident: []const u8, style: DisplayStyle): ![]u8 {
-    if (style == DisplayStyle.None) return allocator.dupe(u8, ident);
+    if (style == DisplayStyle.None) return unsafe { allocator.dupe(u8, ident) };
     if (style == DisplayStyle.LowerCase) {
-        let out = try allocator.dupe(u8, ident);
+        let out = try unsafe { allocator.dupe(u8, ident) };
         let i: usize = 0;
         while (i < out.len) {
             out[i] = toLower(out[i]);
@@ -100,7 +100,7 @@ pub fn convertStyle(allocator: std.mem.Allocator, ident: []const u8, style: Disp
         return out;
     }
     if (style == DisplayStyle.UpperCase) {
-        let out = try allocator.dupe(u8, ident);
+        let out = try unsafe { allocator.dupe(u8, ident) };
         let i: usize = 0;
         while (i < out.len) {
             out[i] = toUpper(out[i]);
@@ -161,7 +161,7 @@ pub fn matchEnumVariant(
     let i: usize = 0;
     while (i < variants.len) {
         const formatted = try convertStyle(allocator, variants[i], style);
-        defer allocator.free(formatted);
+        defer { unsafe { allocator.free(formatted); } }
         if (std.mem.eql(u8, input, formatted)) return i;
         i += 1;
     }

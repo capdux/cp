@@ -2,6 +2,8 @@
 // SWC AST node attribute & derive macro expanders: `#[ast_node]`, `#[ast_serde]`, `Spanned`, `DeserializeEnum`, `Encode`, `Decode`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 export * from "./types.cp";
 export * from "./spanned.cp";
 export * from "./enum_deserialize.cp";
@@ -88,39 +90,37 @@ pub fn expandAstSerde(allocator: std.mem.Allocator, raw_args: []const u8, input:
         );
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "#[derive(::serde::Serialize, ::serde::Deserialize)]\n");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("#[derive(::serde::Serialize, ::serde::Deserialize)]\n");
     if (trimmed_args.len > 0) {
         const parsed = try AstNodeArgs.parse(trimmed_args);
         if (input.data_kind == .Struct and input.struct_fields_kind == .Named) {
-            try out.appendSlice(allocator, "#[serde(tag = \"type\")]\n");
+            try out.appendSlice("#[serde(tag = \"type\")]\n");
         }
-        try out.appendSlice(allocator, "#[serde(rename_all = \"camelCase\")]\n");
+        try out.appendSlice("#[serde(rename_all = \"camelCase\")]\n");
         const ren = try std.fmt.allocPrint(allocator, "#[serde(rename = \"{s}\")]\n", .{parsed.ty});
-        defer allocator.free(ren);
-        try out.appendSlice(allocator, ren);
+        defer { unsafe { allocator.free(ren); } }
+        try out.appendSlice(ren);
     } else {
-        try out.appendSlice(allocator, "#[serde(rename_all = \"camelCase\")]\n");
+        try out.appendSlice("#[serde(rename_all = \"camelCase\")]\n");
     }
-    try out.appendSlice(allocator, item_source);
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice(item_source);
+    return out.toOwnedSlice();
 }
 
 /// Expand `#[ast_node(...)]` attribute macro on a struct or enum.
 pub fn expandAstNode(allocator: std.mem.Allocator, raw_args: []const u8, input: DeriveInput, item_source: []const u8): ![]u8 {
     const trimmed_args = std.mem.trim(u8, raw_args, " \t\r\n");
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (input.data_kind == .Enum) {
         const opts = try EnumAstNodeOptions.parse(trimmed_args);
-        try out.appendSlice(allocator, "#[allow(clippy::derive_partial_eq_without_eq)]\n");
-        try out.appendSlice(allocator, "#[cfg_attr(feature = \"serde-impl\", derive(::serde::Serialize))]\n");
-        try out.appendSlice(allocator, "#[derive(::swc_common::FromVariant, ::swc_common::Spanned, Debug, PartialEq, ::swc_common::DeserializeEnum)]\n");
-        if (!opts.no_clone) try out.appendSlice(allocator, "#[derive(Clone)]\n");
+        try out.appendSlice("#[allow(clippy::derive_partial_eq_without_eq)]\n");
+        try out.appendSlice("#[cfg_attr(feature = \"serde-impl\", derive(::serde::Serialize))]\n");
+        try out.appendSlice("#[derive(::swc_common::FromVariant, ::swc_common::Spanned, Debug, PartialEq, ::swc_common::DeserializeEnum)]\n");
+        if (!opts.no_clone) try out.appendSlice("#[derive(Clone)]\n");
         if (!opts.no_unknown) {
-            try out.appendSlice(allocator, "#[cfg_attr(swc_ast_unknown, non_exhaustive)]\n");
+            try out.appendSlice("#[cfg_attr(swc_ast_unknown, non_exhaustive)]\n");
             let all_unit = true;
             let vi: usize = 0;
             while (vi < input.variants.len) {
@@ -131,15 +131,15 @@ pub fn expandAstNode(allocator: std.mem.Allocator, raw_args: []const u8, input: 
                 vi += 1;
             }
             if (all_unit) {
-                try out.appendSlice(allocator, "// injected variant: Unknown(u32)\n");
+                try out.appendSlice("// injected variant: Unknown(u32)\n");
             } else {
-                try out.appendSlice(allocator, "// injected variant: Unknown(u32, swc_common::unknown::Unknown)\n");
+                try out.appendSlice("// injected variant: Unknown(u32, swc_common::unknown::Unknown)\n");
             }
         }
-        try out.appendSlice(allocator, "#[cfg_attr(feature = \"serde-impl\", serde(untagged))]\n");
-        try out.appendSlice(allocator, "#[cfg_attr(feature = \"encoding-impl\", derive(::swc_common::Encode, ::swc_common::Decode))]\n");
-        try out.appendSlice(allocator, item_source);
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice("#[cfg_attr(feature = \"serde-impl\", serde(untagged))]\n");
+        try out.appendSlice("#[cfg_attr(feature = \"encoding-impl\", derive(::swc_common::Encode, ::swc_common::Decode))]\n");
+        try out.appendSlice(item_source);
+        return out.toOwnedSlice();
     }
 
     let parsed_opt: AstNodeArgs? = null;
@@ -148,29 +148,29 @@ pub fn expandAstNode(allocator: std.mem.Allocator, raw_args: []const u8, input: 
     }
 
     const partial_eq = if (p := parsed_opt) (if (p.no_partial_eq) "" else ", PartialEq") else ", PartialEq";
-    try out.appendSlice(allocator, "#[allow(clippy::derive_partial_eq_without_eq)]\n");
+    try out.appendSlice("#[allow(clippy::derive_partial_eq_without_eq)]\n");
     const drv = try std.fmt.allocPrint(allocator, "#[derive(::swc_common::Spanned, Clone, Debug{s})]\n", .{partial_eq});
-    defer allocator.free(drv);
-    try out.appendSlice(allocator, drv);
-    try out.appendSlice(allocator, "#[cfg_attr(feature = \"serde-impl\", derive(::serde::Serialize, ::serde::Deserialize))]\n");
+    defer { unsafe { allocator.free(drv); } }
+    try out.appendSlice(drv);
+    try out.appendSlice("#[cfg_attr(feature = \"serde-impl\", derive(::serde::Serialize, ::serde::Deserialize))]\n");
     if (p := parsed_opt) {
         if (input.data_kind == .Struct and input.struct_fields_kind == .Named) {
-            try out.appendSlice(allocator, "#[cfg_attr(feature = \"serde-impl\", serde(tag = \"type\"))]\n");
+            try out.appendSlice("#[cfg_attr(feature = \"serde-impl\", serde(tag = \"type\"))]\n");
         }
-        try out.appendSlice(allocator, "#[cfg_attr(feature = \"serde-impl\", serde(rename_all = \"camelCase\"))]\n");
+        try out.appendSlice("#[cfg_attr(feature = \"serde-impl\", serde(rename_all = \"camelCase\"))]\n");
         const ren = try std.fmt.allocPrint(allocator, "#[cfg_attr(feature = \"serde-impl\", serde(rename = \"{s}\"))]\n", .{p.ty});
-        defer allocator.free(ren);
-        try out.appendSlice(allocator, ren);
+        defer { unsafe { allocator.free(ren); } }
+        try out.appendSlice(ren);
     } else {
-        try out.appendSlice(allocator, "#[cfg_attr(feature = \"serde-impl\", serde(rename_all = \"camelCase\"))]\n");
+        try out.appendSlice("#[cfg_attr(feature = \"serde-impl\", serde(rename_all = \"camelCase\"))]\n");
     }
-    try out.appendSlice(allocator, "#[cfg_attr(feature = \"encoding-impl\", derive(::swc_common::Encode, ::swc_common::Decode))]\n");
-    try out.appendSlice(allocator, item_source);
+    try out.appendSlice("#[cfg_attr(feature = \"encoding-impl\", derive(::swc_common::Encode, ::swc_common::Decode))]\n");
+    try out.appendSlice(item_source);
     if (p := parsed_opt) {
         const impl_blk = try expandAstNodeStructImpl(allocator, p, input);
-        defer allocator.free(impl_blk);
-        try out.append(allocator, '\n');
-        try out.appendSlice(allocator, impl_blk);
+        defer { unsafe { allocator.free(impl_blk); } }
+        try out.appendByte('\n');
+        try out.appendSlice(impl_blk);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

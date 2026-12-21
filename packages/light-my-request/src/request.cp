@@ -1,5 +1,7 @@
 // light-my-request Request simulation, HeaderMap, MockSocket, and Node HTTP header aggregation (lib/request.js 1:1 port)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { QueryParam, ParsedUrl, parseURL } from "./parse_url.cp";
 import { RequestCookie, encodeCookiesHeader } from "./cookies.cp";
 import { FormData, serializeFormData } from "./form_data.cp";
@@ -36,7 +38,7 @@ pub fn isSingleValueHeader(lower_field: []const u8): bool {
 
 /// Allocate an ASCII-lowercased copy of `s`.
 pub fn toLowerAsciiAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     for (i of 0..s.len) {
         let ch = s[i];
         if (ch >= 'A' && ch <= 'Z') ch += 32;
@@ -47,7 +49,7 @@ pub fn toLowerAsciiAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
 
 /// Allocate an ASCII-uppercased copy of `s`.
 pub fn toUpperAsciiAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     for (i of 0..s.len) {
         let ch = s[i];
         if (ch >= 'a' && ch <= 'z') ch -= 32;
@@ -58,18 +60,17 @@ pub fn toUpperAsciiAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
 
 /// Aggregate multiple values for `field` matching Node's `http.IncomingMessage` rules (`joinHeaderValues`).
 pub fn joinHeaderValues(alloc: std.mem.Allocator, lower_field: []const u8, values: []const []const u8): ![]u8 {
-    if (values.len == 0) return try alloc.dupe(u8, "");
+    if (values.len == 0) return try unsafe { alloc.dupe(u8, "") };
     if (isSingleValueHeader(lower_field)) {
-        return try alloc.dupe(u8, values[0]);
+        return try unsafe { alloc.dupe(u8, values[0]) };
     }
     const sep: []const u8 = if (std.mem.eql(u8, lower_field, "cookie")) "; " else ", ";
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..values.len) {
-        if (i > 0) try out.appendSlice(alloc, sep);
-        try out.appendSlice(alloc, values[i]);
+        if (i > 0) try out.appendSlice(sep);
+        try out.appendSlice(values[i]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Single HTTP header key/value pair.
@@ -96,8 +97,8 @@ pub struct HeaderMap {
 
     pub fn deinit(*_) {
         for (e of _.entries.items) {
-            _.alloc.free(e.name);
-            _.alloc.free(e.value);
+            unsafe { _.alloc.free(e.name); }
+            unsafe { _.alloc.free(e.value); }
         }
         _.entries.deinit(_.alloc);
     }
@@ -105,23 +106,23 @@ pub struct HeaderMap {
     /// Replace all existing entries for `name` (case-insensitive) with a single `value`.
     pub fn set(*_, name: []const u8, value: []const u8): !void {
         const lower = try toLowerAsciiAlloc(_.alloc, name);
-        errdefer _.alloc.free(lower);
+        errdefer { unsafe { _.alloc.free(lower); } }
         _.removeLower(lower);
-        const val_dup = try _.alloc.dupe(u8, value);
+        const val_dup = try unsafe { _.alloc.dupe(u8, value) };
         try _.entries.append(_.alloc, HeaderPair { name: lower, value: val_dup });
     }
 
     /// Append a value for `name` without removing previous values (e.g. `set-cookie` or duplicate headers).
     pub fn append(*_, name: []const u8, value: []const u8): !void {
         const lower = try toLowerAsciiAlloc(_.alloc, name);
-        const val_dup = try _.alloc.dupe(u8, value);
+        const val_dup = try unsafe { _.alloc.dupe(u8, value) };
         try _.entries.append(_.alloc, HeaderPair { name: lower, value: val_dup });
     }
 
     /// Append using Node HTTP incoming header aggregation rules.
     pub fn addIncoming(*_, name: []const u8, value: []const u8): !void {
         const lower = try toLowerAsciiAlloc(_.alloc, name);
-        defer _.alloc.free(lower);
+        defer { unsafe { _.alloc.free(lower); } }
 
         if (std.mem.eql(u8, lower, "set-cookie")) {
             try _.append(lower, value);
@@ -134,7 +135,7 @@ pub struct HeaderMap {
                 }
                 const sep: []const u8 = if (std.mem.eql(u8, lower, "cookie")) "; " else ", ";
                 const combined = try std.fmt.allocPrint(_.alloc, "{s}{s}{s}", .{ _.entries.items[i].value, sep, value });
-                _.alloc.free(_.entries.items[i].value);
+                unsafe { _.alloc.free(_.entries.items[i].value); }
                 _.entries.items[i].value = combined;
                 return;
             }
@@ -146,8 +147,8 @@ pub struct HeaderMap {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].name, lower)) {
-                _.alloc.free(_.entries.items[i].name);
-                _.alloc.free(_.entries.items[i].value);
+                unsafe { _.alloc.free(_.entries.items[i].name); }
+                unsafe { _.alloc.free(_.entries.items[i].value); }
                 let * = _.entries.orderedRemove(i);
             } else {
                 i += 1;
@@ -157,7 +158,7 @@ pub struct HeaderMap {
 
     pub fn remove(*_, name: []const u8): !void {
         const lower = try toLowerAsciiAlloc(_.alloc, name);
-        defer _.alloc.free(lower);
+        defer { unsafe { _.alloc.free(lower); } }
         _.removeLower(lower);
     }
 
@@ -282,25 +283,25 @@ pub struct InjectRequest {
         defer parsed.deinit();
 
         const full_path = try parsed.pathWithQuery(alloc);
-        errdefer alloc.free(full_path);
-        const path_only = try alloc.dupe(u8, parsed.pathname);
-        errdefer alloc.free(path_only);
+        errdefer { unsafe { alloc.free(full_path); } }
+        const path_only = try unsafe { alloc.dupe(u8, parsed.pathname) };
+        errdefer { unsafe { alloc.free(path_only); } }
         const method_upper = try toUpperAsciiAlloc(alloc, if (opts.method.len > 0) opts.method else "GET");
-        errdefer alloc.free(method_upper);
+        errdefer { unsafe { alloc.free(method_upper); } }
 
         let hdrs = HeaderMap.init(alloc);
         errdefer hdrs.deinit();
-        let raw_hdrs = std.ArrayListUnmanaged([]u8).empty;
+        let raw_hdrs = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (rh of raw_hdrs.items) alloc.free(rh);
-            raw_hdrs.deinit(alloc);
+            for (rh of raw_hdrs.items) unsafe { alloc.free(rh); }
+            raw_hdrs.deinit();
         }
 
         // Copy caller headers
         for (hp of opts.headers) {
             try hdrs.addIncoming(hp.name, hp.value);
-            try raw_hdrs.append(alloc, try alloc.dupe(u8, hp.name));
-            try raw_hdrs.append(alloc, try alloc.dupe(u8, hp.value));
+            try raw_hdrs.push(try unsafe { alloc.dupe(u8, hp.name) });
+            try raw_hdrs.push(try unsafe { alloc.dupe(u8, hp.value) });
         }
 
         // Default user-agent & host
@@ -308,15 +309,15 @@ pub struct InjectRequest {
             try hdrs.set("user-agent", "lightMyRequest");
         }
         if (!hdrs.has("host")) {
-            const host_val = if (opts.authority != null) try alloc.dupe(u8, opts.authority.?) else try parsed.hostHeader(alloc);
-            defer alloc.free(host_val);
+            const host_val = if (opts.authority != null) try unsafe { alloc.dupe(u8, opts.authority.?) } else try parsed.hostHeader(alloc);
+            defer { unsafe { alloc.free(host_val); } }
             try hdrs.set("host", host_val);
         }
 
         // Encode matching RFC 6265 cookies into Cookie header
         if (opts.cookies.len > 0) {
             const cookie_hdr = try encodeCookiesHeader(alloc, opts.cookies, parsed.pathname);
-            defer alloc.free(cookie_hdr);
+            defer { unsafe { alloc.free(cookie_hdr); } }
             if (cookie_hdr.len > 0) {
                 try hdrs.addIncoming("cookie", cookie_hdr);
             }
@@ -327,23 +328,23 @@ pub struct InjectRequest {
         if (fd := opts.form_data) {
             let ser = try serializeFormData(alloc, fd, 0x1a2b3c4d);
             defer ser.deinit();
-            body_bytes = try alloc.dupe(u8, ser.body);
+            body_bytes = try unsafe { alloc.dupe(u8, ser.body) };
             if (!hdrs.has("content-type")) {
                 try hdrs.set("content-type", ser.content_type);
             }
         } else if (pl := opts.payload) {
-            body_bytes = try alloc.dupe(u8, pl);
+            body_bytes = try unsafe { alloc.dupe(u8, pl) };
             if (opts.is_json_payload && !hdrs.has("content-type")) {
                 try hdrs.set("content-type", "application/json");
             }
         } else {
-            body_bytes = try alloc.dupe(u8, "");
+            body_bytes = try unsafe { alloc.dupe(u8, "") };
         }
-        errdefer alloc.free(body_bytes);
+        errdefer { unsafe { alloc.free(body_bytes); } }
 
         if (body_bytes.len > 0 && !hdrs.has("content-length") && !hdrs.has("transfer-encoding")) {
             const cl_str = try std.fmt.allocPrint(alloc, "{d}", .{body_bytes.len});
-            defer alloc.free(cl_str);
+            defer { unsafe { alloc.free(cl_str); } }
             try hdrs.set("content-length", cl_str);
         }
 
@@ -371,13 +372,13 @@ pub struct InjectRequest {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.method);
-        _.alloc.free(_.url);
-        _.alloc.free(_.pathname);
+        unsafe { _.alloc.free(_.method); }
+        unsafe { _.alloc.free(_.url); }
+        unsafe { _.alloc.free(_.pathname); }
         _.headers.deinit();
-        for (rh of _.raw_headers.items) _.alloc.free(rh);
+        for (rh of _.raw_headers.items) unsafe { _.alloc.free(rh); }
         _.raw_headers.deinit(_.alloc);
-        _.alloc.free(_.payload);
+        unsafe { _.alloc.free(_.payload); }
     }
 
     /// Read next chunk of up to `max_bytes` from request body (simulating Readable stream).

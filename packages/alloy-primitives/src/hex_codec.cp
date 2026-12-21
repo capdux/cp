@@ -103,25 +103,25 @@ pub fn hexEncodePrefixedToSlice(bytes: []const u8, out: []u8, upper: bool): ![]u
 }
 
 pub fn hexEncode(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, bytes.len * 2)?;
+    let out = unsafe { alloc.alloc(u8, bytes.len * 2) }?;
     * = hexEncodeToSlice(bytes, out, false)?;
     return out;
 }
 
 pub fn hexEncodeUpper(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, bytes.len * 2)?;
+    let out = unsafe { alloc.alloc(u8, bytes.len * 2) }?;
     * = hexEncodeToSlice(bytes, out, true)?;
     return out;
 }
 
 pub fn hexEncodePrefixed(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, bytes.len * 2 + 2)?;
+    let out = unsafe { alloc.alloc(u8, bytes.len * 2 + 2) }?;
     * = hexEncodePrefixedToSlice(bytes, out, false)?;
     return out;
 }
 
 pub fn hexEncodePrefixedUpper(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, bytes.len * 2 + 2)?;
+    let out = unsafe { alloc.alloc(u8, bytes.len * 2 + 2) }?;
     * = hexEncodePrefixedToSlice(bytes, out, true)?;
     return out;
 }
@@ -170,8 +170,8 @@ pub fn hexDecode(alloc: std.mem.Allocator, input: string): ![]u8 {
         return AlloyErr.OddLength;
     }
     const byte_len = raw.len / 2;
-    let out = alloc.alloc(u8, byte_len)?;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, byte_len) }?;
+    errdefer { unsafe { alloc.free(out); } }
     let i: usize = 0;
     while (i < byte_len) {
         const hi = hexVal(raw[i * 2]) orelse return AlloyErr.InvalidHexCharacter;
@@ -187,8 +187,8 @@ pub fn hexDecodeStrict(alloc: std.mem.Allocator, input: string): ![]u8 {
         return AlloyErr.OddLength;
     }
     const byte_len = input.len / 2;
-    let out = alloc.alloc(u8, byte_len)?;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, byte_len) }?;
+    errdefer { unsafe { alloc.free(out); } }
     let i: usize = 0;
     while (i < byte_len) {
         const hi = hexVal(input[i * 2]) orelse return AlloyErr.InvalidHexCharacter;
@@ -221,7 +221,7 @@ pub fn parseHexLiteral(alloc: std.mem.Allocator, literal: string): ![]u8 {
         return AlloyErr.OddLength;
     }
     const byte_len = cleaned.items.len / 2;
-    let out = alloc.alloc(u8, byte_len)?;
+    let out = unsafe { alloc.alloc(u8, byte_len) }?;
     let j: usize = 0;
     while (j < byte_len) {
         const hi = hexVal(cleaned.items[j * 2]) orelse unreachable;
@@ -268,7 +268,7 @@ pub fn hexEncodeQuantity(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
         start += 1;
     }
     if (start == bytes.len) {
-        let z = alloc.alloc(u8, 3)?;
+        let z = unsafe { alloc.alloc(u8, 3) }?;
         z[0] = '0';
         z[1] = 'x';
         z[2] = '0';
@@ -278,7 +278,7 @@ pub fn hexEncodeQuantity(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     const skip_high = (first >> 4) == 0;
     const rem_bytes = bytes.len - start;
     const hex_chars = rem_bytes * 2 - (if (skip_high) 1 as usize else 0 as usize);
-    let out = alloc.alloc(u8, 2 + hex_chars)?;
+    let out = unsafe { alloc.alloc(u8, 2 + hex_chars) }?;
     out[0] = '0';
     out[1] = 'x';
     let pos: usize = 2;
@@ -312,8 +312,8 @@ pub fn hexDecodeQuantity(alloc: std.mem.Allocator, input: string): ![]u8 {
         return AlloyErr.InvalidHexCharacter;
     }
     const byte_len = (raw.len + 1) / 2;
-    let out = alloc.alloc(u8, byte_len)?;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, byte_len) }?;
+    errdefer { unsafe { alloc.free(out); } }
     hexDecodeLeftPadded(raw, out)?;
     return out;
 }
@@ -324,9 +324,9 @@ pub fn hexEncodeTruncated(alloc: std.mem.Allocator, bytes: []const u8, max_bytes
     }
     const half = max_bytes / 2;
     const head = hexEncode(alloc, bytes[0..half])?;
-    defer alloc.free(head);
+    defer { unsafe { alloc.free(head); } }
     const tail = hexEncode(alloc, bytes[(bytes.len - half)..])?;
-    defer alloc.free(tail);
+    defer { unsafe { alloc.free(tail); } }
     let out: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
     errdefer out.deinit(alloc);
     out.appendSlice(alloc, "0x")?;

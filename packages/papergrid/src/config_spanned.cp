@@ -2,6 +2,8 @@
 // Ported from `papergrid/src/config/spanned/{entity_map.rs, borders_config.rs, mod.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ANSIBuf, ANSIStr } from "./ansi.cp";
 import { CompactConfig } from "./config_compact.cp";
 import {
@@ -860,12 +862,11 @@ pub struct SpannedConfig {
 
     pub fn removeOverriddenHorizontal(*_, alloc: std.mem.Allocator, pos: Position) {
         * = _.horizontal_chars_pos.remove(pos);
-        let to_rm: std.ArrayList(PosOffsetKey) = .empty;
-        defer to_rm.deinit(alloc);
+        let to_rm = ManagedVec<PosOffsetKey>.init(alloc);
         let kit = _.horizontal_chars.keyIterator();
         while (k := kit.next()) {
             if (k.pos.eql(pos)) {
-                to_rm.append(alloc, k.*) catch {};
+                to_rm.push(k.*) catch {};
             }
         }
         for (k of to_rm.items) {
@@ -895,12 +896,11 @@ pub struct SpannedConfig {
 
     pub fn removeOverriddenVertical(*_, alloc: std.mem.Allocator, pos: Position) {
         * = _.vertical_chars_pos.remove(pos);
-        let to_rm: std.ArrayList(PosOffsetKey) = .empty;
-        defer to_rm.deinit(alloc);
+        let to_rm = ManagedVec<PosOffsetKey>.init(alloc);
         let kit = _.vertical_chars.keyIterator();
         while (k := kit.next()) {
             if (k.pos.eql(pos)) {
-                to_rm.append(alloc, k.*) catch {};
+                to_rm.push(k.*) catch {};
             }
         }
         for (k of to_rm.items) {

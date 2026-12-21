@@ -10,6 +10,8 @@
 
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 /// Discriminant for each segment in a deserialization `Path`.
 pub enum PathKind {
     Root,
@@ -165,71 +167,69 @@ pub struct Path {
     /// Formats this path as an RFC 6901 JSON Pointer (e.g. `"/dependencies/serde/typo"`).
     pub fn toJsonPointerAlloc(alloc: std.mem.Allocator): ![]u8 {
         if (_.kind == .Root) {
-            return alloc.dupe(u8, "");
+            return unsafe { alloc.dupe(u8, "") };
         }
         // Collect parent chain from parent to root
-        let chain = std.ArrayList(*const Path).empty;
-        defer chain.deinit(alloc);
+        let chain = ManagedVec<*const Path>.init(alloc);
         let cur: (*const Path)? = _.parent;
         while (node := cur) {
             if (node.kind == .Root) break;
-            try chain.append(alloc, node);
+            try chain.push(node);
             cur = node.parent;
         }
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = chain.items.len;
         while (i > 0) {
             i -= 1;
             const seg = chain.items[i];
-            try out.append(alloc, '/');
+            try out.appendByte('/');
             switch (seg.kind) {
                 .Map => {
                     for (ch of seg.key) {
                         if (ch == '~') {
-                            try out.appendSlice(alloc, "~0");
+                            try out.appendSlice("~0");
                         } else if (ch == '/') {
-                            try out.appendSlice(alloc, "~1");
+                            try out.appendSlice("~1");
                         } else {
-                            try out.append(alloc, ch);
+                            try out.appendByte(ch);
                         }
                     }
                 },
                 .Seq => {
                     let num_buf: [32]u8 = undefined;
                     const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{seg.index}) catch return error.OutOfMemory;
-                    try out.appendSlice(alloc, num_str);
+                    try out.appendSlice(num_str);
                 },
                 .Some, .NewtypeStruct, .NewtypeVariant => {
-                    try out.append(alloc, '?');
+                    try out.appendByte('?');
                 },
                 .Root => {},
             }
         }
-        try out.append(alloc, '/');
+        try out.appendByte('/');
         switch (_.kind) {
             .Map => {
                 for (ch of _.key) {
                     if (ch == '~') {
-                        try out.appendSlice(alloc, "~0");
+                        try out.appendSlice("~0");
                     } else if (ch == '/') {
-                        try out.appendSlice(alloc, "~1");
+                        try out.appendSlice("~1");
                     } else {
-                        try out.append(alloc, ch);
+                        try out.appendByte(ch);
                     }
                 }
             },
             .Seq => {
                 let num_buf: [32]u8 = undefined;
                 const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{_.index}) catch return error.OutOfMemory;
-                try out.appendSlice(alloc, num_str);
+                try out.appendSlice(num_str);
             },
             .Some, .NewtypeStruct, .NewtypeVariant => {
-                try out.append(alloc, '?');
+                try out.appendByte('?');
             },
             .Root => {},
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Creates an owned heap snapshot of this path.
@@ -246,7 +246,7 @@ pub struct OwnedSegment {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == .Map && _.key.len > 0) {
-            alloc.free(_.key);
+            unsafe { alloc.free(_.key); }
             _.key = "";
         }
     }
@@ -259,25 +259,24 @@ pub struct OwnedPath {
 
     pub static fn fromPath(alloc: std.mem.Allocator, p: *const Path): !OwnedPath {
         const formatted = try p.formatAlloc(alloc);
-        errdefer alloc.free(formatted);
+        errdefer { unsafe { alloc.free(formatted); } }
 
         // Gather nodes from leaf to root
-        let rev = std.ArrayList(*const Path).empty;
-        defer rev.deinit(alloc);
+        let rev = ManagedVec<*const Path>.init(alloc);
         let cur: (*const Path)? = p;
         while (node := cur) {
             if (node.kind == .Root) break;
-            try rev.append(alloc, node);
+            try rev.push(node);
             cur = node.parent;
         }
 
-        let segs = try alloc.alloc(OwnedSegment, rev.items.len);
+        let segs = try unsafe { alloc.alloc(OwnedSegment, rev.items.len) };
         let filled: usize = 0;
         errdefer {
             for (j of 0..filled) {
                 segs[j].deinit(alloc);
             }
-            alloc.free(segs);
+            unsafe { alloc.free(segs); }
         }
 
         let idx: usize = 0;
@@ -286,7 +285,7 @@ pub struct OwnedPath {
             ri -= 1;
             const node = rev.items[ri];
             if (node.kind == .Map) {
-                const dup_key = try alloc.dupe(u8, node.key);
+                const dup_key = try unsafe { alloc.dupe(u8, node.key) };
                 segs[idx] = OwnedSegment{
                     kind: .Map,
                     index: 0,
@@ -329,8 +328,8 @@ pub struct OwnedPath {
         for (i of 0.._.segments.len) {
             _.segments[i].deinit(alloc);
         }
-        alloc.free(_.segments);
-        alloc.free(_.formatted);
+        unsafe { alloc.free(_.segments); }
+        unsafe { alloc.free(_.formatted); }
         _.segments = [];
         _.formatted = [];
     }

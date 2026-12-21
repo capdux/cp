@@ -27,7 +27,7 @@ pub struct SigningKeyCache {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (*entry of _.entries.items) {
-            if (entry.kid.len > 0) allocator.free(entry.kid);
+            if (entry.kid.len > 0) unsafe { allocator.free(entry.kid); }
             entry.key.deinit(allocator);
         }
         _.entries.deinit(allocator);
@@ -83,12 +83,12 @@ pub struct SigningKeyCache {
                     lru_idx = idx;
                 }
             }
-            if (_.entries.items[lru_idx].kid.len > 0) allocator.free(_.entries.items[lru_idx].kid);
+            if (_.entries.items[lru_idx].kid.len > 0) unsafe { allocator.free(_.entries.items[lru_idx].kid); }
             _.entries.items[lru_idx].key.deinit(allocator);
             * = _.entries.swapRemove(lru_idx);
         }
         try _.entries.append(allocator, CacheEntry{
-            kid: if (kid.len > 0) try allocator.dupe(u8, kid) else "",
+            kid: if (kid.len > 0) try unsafe { allocator.dupe(u8, kid) } else "",
             key: try key.clone(allocator),
             fetched_at_ms: now_ms,
             last_access_seq: _.access_seq,

@@ -1,5 +1,7 @@
 // Lightweight spec-aware HTML DOM parser and CSS selector matcher for html-to-text
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { HtmlToTextError, BaseElementsOptions, BaseOrderBy, SelectorDef } from "./options.cp";
 import { eqlIgnoreCase, asciiLower, decodeEntitiesAlloc } from "./helpers.cp";
 
@@ -23,16 +25,16 @@ pub struct DomNode {
     pub children: std.ArrayListUnmanaged(*DomNode) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.data.len > 0) alloc.free(_.data);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
         for (a of _.attrs.items) {
-            alloc.free(a.name);
-            alloc.free(a.value);
+            unsafe { alloc.free(a.name); }
+            unsafe { alloc.free(a.value); }
         }
         _.attrs.deinit(alloc);
         for (c of _.children.items) {
             c.deinit(alloc);
-            alloc.destroy(c);
+            unsafe { alloc.destroy(c); }
         }
         _.children.deinit(alloc);
     }
@@ -127,7 +129,7 @@ fn parseAttributes(
                 raw_val = html[vstart..i];
             }
         }
-        const attr_val = if (decode_entities) try decodeEntitiesAlloc(alloc, raw_val) else try alloc.dupe(u8, raw_val);
+        const attr_val = if (decode_entities) try decodeEntitiesAlloc(alloc, raw_val) else try unsafe { alloc.dupe(u8, raw_val) };
         try attrs.append(alloc, HtmlAttr { name: attr_name, value: attr_val });
     }
     pos_ptr.* = i;
@@ -136,16 +138,15 @@ fn parseAttributes(
 
 /// Parse HTML input into a `DomNode` document tree.
 pub fn parseHtml(alloc: std.mem.Allocator, html: []const u8, decode_entities: bool): (*DomNode) ! HtmlToTextError {
-    let root = try alloc.create(DomNode);
+    let root = try unsafe { alloc.create(DomNode) };
     root.* = DomNode { kind: DomNodeKind.document };
     errdefer {
         root.deinit(alloc);
-        alloc.destroy(root);
+        unsafe { alloc.destroy(root); }
     }
 
-    let stack: std.ArrayListUnmanaged(*DomNode) = .empty;
-    defer stack.deinit(alloc);
-    try stack.append(alloc, root);
+    let stack = ManagedVec<*DomNode>.init(alloc);
+    try stack.push(root);
 
     let i: usize = 0;
     while (i < html.len) {
@@ -190,7 +191,7 @@ pub fn parseHtml(alloc: std.mem.Allocator, html: []const u8, decode_entities: bo
                 const raw_tag = html[tstart..k];
                 const tag_name = try asciiLower(alloc, raw_tag);
 
-                let elem = try alloc.create(DomNode);
+                let elem = try unsafe { alloc.create(DomNode) };
                 elem.* = DomNode { kind: DomNodeKind.element, name: tag_name };
                 const self_closing = try parseAttributes(alloc, html, &k, &elem.attrs, decode_entities);
                 i = k;
@@ -211,17 +212,17 @@ pub fn parseHtml(alloc: std.mem.Allocator, html: []const u8, decode_entities: bo
                         scan += 1;
                     }
                     if (end_raw > i) {
-                        let txt = try alloc.create(DomNode);
+                        let txt = try unsafe { alloc.create(DomNode) };
                         txt.* = DomNode {
                             kind: DomNodeKind.text,
-                            data: try alloc.dupe(u8, html[i..end_raw]),
+                            data: try unsafe { alloc.dupe(u8, html[i..end_raw]) },
                         };
                         try elem.children.append(alloc, txt);
                     }
                     const gt = std.mem.indexOfScalarPos(u8, html, end_raw, '>') orelse html.len;
                     i = if (gt < html.len) gt + 1 else html.len;
                 } else if (!self_closing && !isVoidElement(tag_name)) {
-                    try stack.append(alloc, elem);
+                    try stack.push(elem);
                 }
                 continue;
             }
@@ -230,10 +231,10 @@ pub fn parseHtml(alloc: std.mem.Allocator, html: []const u8, decode_entities: bo
         i += 1;
         while (i < html.len && html[i] != '<') i += 1;
         const raw_text = html[text_start..i];
-        let txt = try alloc.create(DomNode);
+        let txt = try unsafe { alloc.create(DomNode) };
         txt.* = DomNode {
             kind: DomNodeKind.text,
-            data: if (decode_entities) try decodeEntitiesAlloc(alloc, raw_text) else try alloc.dupe(u8, raw_text),
+            data: if (decode_entities) try decodeEntitiesAlloc(alloc, raw_text) else try unsafe { alloc.dupe(u8, raw_text) },
         };
         const parent = stack.items[stack.items.len - 1];
         try parent.children.append(alloc, txt);

@@ -1194,10 +1194,10 @@ pub struct DeclOrder {
         errdefer result.deinit(allocator);
         if (count == 0) return result;
 
-        let decl_names = try allocator.alloc(string?, count);
-        defer allocator.free(decl_names);
-        let decl_spans = try allocator.alloc(Span, count);
-        defer allocator.free(decl_spans);
+        let decl_names = try unsafe { allocator.alloc(string?, count) };
+        defer { unsafe { allocator.free(decl_names); } }
+        let decl_spans = try unsafe { allocator.alloc(Span, count) };
+        defer { unsafe { allocator.free(decl_spans); } }
 
         let i: usize = 0;
         while (i < count) {
@@ -1222,8 +1222,8 @@ pub struct DeclOrder {
             i += 1;
         }
 
-        let states = try allocator.alloc(VisitState, count);
-        defer allocator.free(states);
+        let states = try unsafe { allocator.alloc(VisitState, count) };
+        defer { unsafe { allocator.free(states); } }
         @memset(states, .Unvisited);
 
         let idx: usize = 0;
@@ -1942,8 +1942,8 @@ pub struct Lowerer {
     fn lowerStruct(*_, s: *const AstStruct, span: Span, ctx: *GlobalContext): Handle(Type)! {
         let offset: u32 = 0;
         let struct_alignment = Alignment.ONE;
-        let members = try ctx.allocator.alloc(IrStructMember, s.members.items.len);
-        errdefer ctx.allocator.free(members);
+        let members = try unsafe { ctx.allocator.alloc(IrStructMember, s.members.items.len) };
+        errdefer { unsafe { ctx.allocator.free(members); } }
 
         let const_ctx = ctx.asConst();
         let i: usize = 0;
@@ -2154,7 +2154,7 @@ pub fn ensureExternalTextureSpecialTypes(allocator: std.mem.Allocator, module: *
     const mat3x2f_ty = try module.types.insert(allocator, Type.unnamed(.Matrix { columns: .Tri, rows: .Bi, scalar: Scalar.F32 }), Span.UNDEFINED);
     const mat4x4f_ty = try module.types.insert(allocator, Type.unnamed(.Matrix { columns: .Quad, rows: .Quad, scalar: Scalar.F32 }), Span.UNDEFINED);
 
-    let tf_members = try allocator.alloc(IrStructMember, 8);
+    let tf_members = try unsafe { allocator.alloc(IrStructMember, 8) };
     tf_members[0] = IrStructMember{ name: "a", ty: f32_ty, binding: null, offset: 0 };
     tf_members[1] = IrStructMember{ name: "b", ty: f32_ty, binding: null, offset: 4 };
     tf_members[2] = IrStructMember{ name: "g", ty: f32_ty, binding: null, offset: 8 };
@@ -2166,7 +2166,7 @@ pub fn ensureExternalTextureSpecialTypes(allocator: std.mem.Allocator, module: *
     const tf_ty = try module.types.insert(allocator, Type.named("NagaExternalTextureTransferFn", .Struct { members: tf_members, span: 32 }), Span.UNDEFINED);
     module.special_types.external_texture_transfer_function = tf_ty;
 
-    let params_members = try allocator.alloc(IrStructMember, 9);
+    let params_members = try unsafe { allocator.alloc(IrStructMember, 9) };
     params_members[0] = IrStructMember{ name: "yuv_conversion_matrix", ty: mat4x4f_ty, binding: null, offset: 0 };
     params_members[1] = IrStructMember{ name: "gamut_conversion_matrix", ty: mat4x4f_ty, binding: null, offset: 64 };
     params_members[2] = IrStructMember{ name: "src_tf", ty: tf_ty, binding: null, offset: 128 };

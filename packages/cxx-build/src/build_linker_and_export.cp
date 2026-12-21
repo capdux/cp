@@ -15,8 +15,8 @@ pub struct SymlinkAction {
     pub link: []u8;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.original);
-        alloc.free(_.link);
+        unsafe { alloc.free(_.original); }
+        unsafe { alloc.free(_.link); }
     }
 }
 
@@ -36,15 +36,15 @@ pub struct HeaderExportPlan {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*s of _.symlinks.items) s.deinit(alloc);
         _.symlinks.deinit(alloc);
-        for (d of _.exported_dirs.items) alloc.free(d);
+        for (d of _.exported_dirs.items) unsafe { alloc.free(d); }
         _.exported_dirs.deinit(alloc);
         _.cargo_lines.deinit(alloc);
     }
 
     pub fn addSymlink(*_, alloc: std.mem.Allocator, orig: []const u8, link: []const u8): !void {
         try _.symlinks.append(alloc, SymlinkAction{
-            .original = try alloc.dupe(u8, orig),
-            .link = try alloc.dupe(u8, link),
+            .original = try unsafe { alloc.dupe(u8, orig) },
+            .link = try unsafe { alloc.dupe(u8, link) },
         });
     }
 
@@ -52,7 +52,7 @@ pub struct HeaderExportPlan {
         for (existing of _.exported_dirs.items) {
             if (std.mem.eql(u8, existing, dir)) return;
         }
-        try _.exported_dirs.append(alloc, try alloc.dupe(u8, dir));
+        try _.exported_dirs.append(alloc, try unsafe { alloc.dupe(u8, dir) });
     }
 
     pub fn applyToVfs(alloc: std.mem.Allocator, vfs: *VirtualFs): !usize {
@@ -86,17 +86,17 @@ pub fn planHeaderExports(
     for (dir of cfg.exported_header_dirs.items) {
         try plan.addExportedDir(alloc, dir.path);
         const norm_prefix = try normalizeRelPathAlloc(alloc, dir.include_prefix);
-        defer alloc.free(norm_prefix);
+        defer { unsafe { alloc.free(norm_prefix); } }
         const link_dst = try joinPathAlloc(alloc, layout.include_dir, norm_prefix);
-        defer alloc.free(link_dst);
+        defer { unsafe { alloc.free(link_dst); } }
         try plan.addSymlink(alloc, dir.path, link_dst);
     }
 
     for (lnk of cfg.exported_header_links.items) {
         const norm_dst = try normalizeRelPathAlloc(alloc, lnk.dst_rel_path);
-        defer alloc.free(norm_dst);
+        defer { unsafe { alloc.free(norm_dst); } }
         const link_dst = try joinPathAlloc(alloc, layout.include_dir, norm_dst);
-        defer alloc.free(link_dst);
+        defer { unsafe { alloc.free(link_dst); } }
         try plan.addSymlink(alloc, lnk.src_path, link_dst);
     }
 
@@ -142,9 +142,9 @@ pub fn materializeBuildPlanToVfs(
 
     // Materialize full `rust/cxx.h` and `cxx.cc` runtime companion
     const full_hdr = try emitFullCxxHeaderAlloc(alloc, FullHeaderOptions.default());
-    defer alloc.free(full_hdr);
+    defer { unsafe { alloc.free(full_hdr); } }
     const full_hdr_path = try joinPathAlloc(alloc, out_dir, "cxxbridge/include/rust/cxx_full.h");
-    defer alloc.free(full_hdr_path);
+    defer { unsafe { alloc.free(full_hdr_path); } }
     if (try vfs.writeIfChanged(alloc, full_hdr_path, full_hdr)) {
         stats.files_written += 1;
     } else {
@@ -153,9 +153,9 @@ pub fn materializeBuildPlanToVfs(
     stats.total_bytes += full_hdr.len;
 
     const full_cc = try emitFullCxxRuntimeCcAlloc(alloc, RuntimeCcOptions.default());
-    defer alloc.free(full_cc);
+    defer { unsafe { alloc.free(full_cc); } }
     const full_cc_path = try joinPathAlloc(alloc, out_dir, "cxxbridge/sources/cxx.cc");
-    defer alloc.free(full_cc_path);
+    defer { unsafe { alloc.free(full_cc_path); } }
     if (try vfs.writeIfChanged(alloc, full_cc_path, full_cc)) {
         stats.files_written += 1;
     } else {
@@ -191,8 +191,8 @@ pub struct StaticLibArchivePlan {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.archive_name);
-        for (o of _.object_files.items) alloc.free(o);
+        unsafe { alloc.free(_.archive_name); }
+        for (o of _.object_files.items) unsafe { alloc.free(o); }
         _.object_files.deinit(alloc);
         _.link_directives.deinit(alloc);
     }

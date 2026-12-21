@@ -1,6 +1,8 @@
 import { ServerResponse, ServerHeaders, statusTextFor } from "../../srvx/src/index.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub err H3Err {
     OutOfMemory,
     BadRequest,
@@ -33,8 +35,8 @@ pub struct H3Error {
         const st_text = statusTextFor(clean_status);
         return H3Error{
             status: clean_status,
-            status_text: try allocator.dupe(u8, st_text),
-            message: try allocator.dupe(u8, if (message.len > 0) message else st_text),
+            status_text: try unsafe { allocator.dupe(u8, st_text) },
+            message: try unsafe { allocator.dupe(u8, if (message.len > 0) message else st_text) },
             data: "",
             unhandled: false,
             fatal: false,
@@ -55,9 +57,9 @@ pub struct H3Error {
         const st = if (status_text.len > 0) status_text else statusTextFor(clean_status);
         return H3Error{
             status: clean_status,
-            status_text: try allocator.dupe(u8, st),
-            message: try allocator.dupe(u8, if (message.len > 0) message else st),
-            data: if (data.len > 0) try allocator.dupe(u8, data) else "",
+            status_text: try unsafe { allocator.dupe(u8, st) },
+            message: try unsafe { allocator.dupe(u8, if (message.len > 0) message else st) },
+            data: if (data.len > 0) try unsafe { allocator.dupe(u8, data) } else "",
             unhandled: unhandled,
             fatal: fatal,
             cause_msg: "",
@@ -67,20 +69,20 @@ pub struct H3Error {
     pub fn clone(allocator: std.mem.Allocator): !H3Error {
         return H3Error{
             status: _.status,
-            status_text: if (_.status_text.len > 0) try allocator.dupe(u8, _.status_text) else "",
-            message: if (_.message.len > 0) try allocator.dupe(u8, _.message) else "",
-            data: if (_.data.len > 0) try allocator.dupe(u8, _.data) else "",
+            status_text: if (_.status_text.len > 0) try unsafe { allocator.dupe(u8, _.status_text) } else "",
+            message: if (_.message.len > 0) try unsafe { allocator.dupe(u8, _.message) } else "",
+            data: if (_.data.len > 0) try unsafe { allocator.dupe(u8, _.data) } else "",
             unhandled: _.unhandled,
             fatal: _.fatal,
-            cause_msg: if (_.cause_msg.len > 0) try allocator.dupe(u8, _.cause_msg) else "",
+            cause_msg: if (_.cause_msg.len > 0) try unsafe { allocator.dupe(u8, _.cause_msg) } else "",
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.status_text.len > 0) allocator.free(_.status_text);
-        if (_.message.len > 0) allocator.free(_.message);
-        if (_.data.len > 0) allocator.free(_.data);
-        if (_.cause_msg.len > 0) allocator.free(_.cause_msg);
+        if (_.status_text.len > 0) unsafe { allocator.free(_.status_text); }
+        if (_.message.len > 0) unsafe { allocator.free(_.message); }
+        if (_.data.len > 0) unsafe { allocator.free(_.data); }
+        if (_.cause_msg.len > 0) unsafe { allocator.free(_.cause_msg); }
         _.status_text = "";
         _.message = "";
         _.data = "";
@@ -88,20 +90,20 @@ pub struct H3Error {
     }
 
     pub fn setData(*_, allocator: std.mem.Allocator, data: []const u8): !void {
-        if (_.data.len > 0) allocator.free(_.data);
-        _.data = try allocator.dupe(u8, data);
+        if (_.data.len > 0) unsafe { allocator.free(_.data); }
+        _.data = try unsafe { allocator.dupe(u8, data) };
     }
 
     pub fn setCause(*_, allocator: std.mem.Allocator, cause: []const u8): !void {
-        if (_.cause_msg.len > 0) allocator.free(_.cause_msg);
-        _.cause_msg = try allocator.dupe(u8, cause);
+        if (_.cause_msg.len > 0) unsafe { allocator.free(_.cause_msg); }
+        _.cause_msg = try unsafe { allocator.dupe(u8, cause) };
     }
 
     pub fn toJson(allocator: std.mem.Allocator): ![]u8 {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
         const head = try std.fmt.allocPrint(allocator, "{{\"error\":true,\"status\":{d},\"statusText\":", .{_.status});
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try out.appendSlice(allocator, head);
         try appendJsonQuoted(allocator, &out, _.status_text);
         try out.appendSlice(allocator, ",\"message\":");
@@ -116,7 +118,7 @@ pub struct H3Error {
 
     pub fn toResponse(allocator: std.mem.Allocator): !ServerResponse {
         const body = try _.toJson(allocator);
-        defer allocator.free(body);
+        defer { unsafe { allocator.free(body); } }
         return try ServerResponse.json(allocator, _.status, body);
     }
 }
@@ -135,14 +137,13 @@ pub fn sanitizeStatusCode(status_code: u16, default_code: u16): u16 {
 }
 
 pub fn sanitizeStatusMessage(allocator: std.mem.Allocator, message: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of message) {
         if (c >= 0x20 && c <= 0x7E) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn appendJsonQuoted(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {

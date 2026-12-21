@@ -16,6 +16,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Total number of Redis Cluster hash slots (2^14 = 16384).
 pub const SLOT_COUNT: u16 = 16384;
 
@@ -74,16 +76,15 @@ pub fn crc16(bytes: []const u8): u16 {
 /// Convert a UTF-16 code-unit slice into a newly allocated UTF-8 byte slice,
 /// matching upstream `toUTF8Array` surrogate-pair encoding semantics.
 pub fn toUTF8Array(allocator: std.mem.Allocator, units: []const u16): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < units.len) : (i += 1) {
         let code: u32 = units[i];
         if (code < 128) {
-            try out.append(allocator, @intCast(code));
+            try out.appendByte(@intCast(code));
         } else if (code < 2048) {
-            try out.append(allocator, @intCast((code >> 6) | 192));
-            try out.append(allocator, @intCast((code & 63) | 128));
+            try out.appendByte(@intCast((code >> 6) | 192));
+            try out.appendByte(@intCast((code & 63) | 128));
         } else if (
             ((code & 0xFC00) == 0xD800) &&
             (i + 1) < units.len &&
@@ -91,17 +92,17 @@ pub fn toUTF8Array(allocator: std.mem.Allocator, units: []const u16): ![]u8 {
         ) {
             i += 1;
             code = 0x10000 + ((code & 0x03FF) << 10) + (@as(u32, units[i]) & 0x03FF);
-            try out.append(allocator, @intCast((code >> 18) | 240));
-            try out.append(allocator, @intCast(((code >> 12) & 63) | 128));
-            try out.append(allocator, @intCast(((code >> 6) & 63) | 128));
-            try out.append(allocator, @intCast((code & 63) | 128));
+            try out.appendByte(@intCast((code >> 18) | 240));
+            try out.appendByte(@intCast(((code >> 12) & 63) | 128));
+            try out.appendByte(@intCast(((code >> 6) & 63) | 128));
+            try out.appendByte(@intCast((code & 63) | 128));
         } else {
-            try out.append(allocator, @intCast((code >> 12) | 224));
-            try out.append(allocator, @intCast(((code >> 6) & 63) | 128));
-            try out.append(allocator, @intCast((code & 63) | 128));
+            try out.appendByte(@intCast((code >> 12) | 224));
+            try out.appendByte(@intCast(((code >> 6) & 63) | 128));
+            try out.appendByte(@intCast((code & 63) | 128));
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Extract the Redis Cluster `{hashtag}` slice from `key` if a non-empty

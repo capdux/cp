@@ -158,7 +158,7 @@ pub fn createMockLanguageModel(cfg: MockLanguageModelConfig): LanguageModelV2 {
 }
 
 pub fn mockTextResponse(allocator: std.mem.Allocator, text: string, input_toks: u64, output_toks: u64): !LanguageModelV2GenerateResult {
-    let parts = try allocator.alloc(ModelContentPart, 1);
+    let parts = try unsafe { allocator.alloc(ModelContentPart, 1) };
     parts[0] = ModelContentPart{ kind: .Text, text: text };
     return LanguageModelV2GenerateResult{
         content: parts,
@@ -174,7 +174,7 @@ pub fn mockToolCallResponse(
     tool_name: string,
     input_json: string
 ): !LanguageModelV2GenerateResult {
-    let parts = try allocator.alloc(ModelContentPart, 1);
+    let parts = try unsafe { allocator.alloc(ModelContentPart, 1) };
     parts[0] = ModelContentPart{
         kind: .ToolCall,
         tool_call_id: tool_call_id,
@@ -227,12 +227,12 @@ fn mockDoEmbed(
     opts: EmbeddingModelV2CallOptions
 ): !EmbeddingModelV2Result {
     let dim: usize = if (ctx_id == 0) 8 else ctx_id;
-    let embeddings = try allocator.alloc([]const f64, opts.values.len);
+    let embeddings = try unsafe { allocator.alloc([]const f64, opts.values.len) };
     let total_toks: u64 = 0;
 
     let i: usize = 0;
     while (i < opts.values.len) {
-        let vec = try allocator.alloc(f64, dim);
+        let vec = try unsafe { allocator.alloc(f64, dim) };
         let h = fnv1aHash64(opts.values[i]);
         let d: usize = 0;
         while (d < dim) {
@@ -280,7 +280,7 @@ fn mockDoGenerateImage(
     opts: ImageModelV2CallOptions
 ): !ImageModelV2Result {
     * = ctx_id;
-    let imgs = try allocator.alloc([]const u8, opts.n);
+    let imgs = try unsafe { allocator.alloc([]const u8, opts.n) };
     let i: usize = 0;
     while (i < opts.n) {
         imgs[i] = &MOCK_PNG_HEADER;
@@ -333,7 +333,7 @@ fn mockDoTranscribe(
     opts: TranscriptionModelV2CallOptions
 ): !TranscriptionModelV2Result {
     * = ctx_id;
-    let segs = try allocator.alloc(ModelTranscriptSegment, 2);
+    let segs = try unsafe { allocator.alloc(ModelTranscriptSegment, 2) };
     segs[0] = ModelTranscriptSegment{ text: "Hello from mock transcription.", start_second: 0.0, end_second: 1.5 };
     segs[1] = ModelTranscriptSegment{ text: "Testing AI SDK audio pipeline.", start_second: 1.6, end_second: 3.4 };
     return TranscriptionModelV2Result{
@@ -360,7 +360,7 @@ fn mockDoGenerateVideo(
     opts: VideoModelV2CallOptions
 ): !VideoModelV2Result {
     * = ctx_id;
-    let vids = try allocator.alloc([]const u8, opts.n);
+    let vids = try unsafe { allocator.alloc([]const u8, opts.n) };
     let i: usize = 0;
     while (i < opts.n) {
         vids[i] = &MOCK_MP4_HEADER;
@@ -391,13 +391,13 @@ fn mockDoRerank(
 ): !RerankingModelV2Result {
     * = ctx_id;
     let q_low = try toLowerAlloc(allocator, opts.query);
-    defer allocator.free(q_low);
+    defer { unsafe { allocator.free(q_low); } }
 
-    let items = try allocator.alloc(ModelRankedItem, opts.documents.len);
+    let items = try unsafe { allocator.alloc(ModelRankedItem, opts.documents.len) };
     let i: usize = 0;
     while (i < opts.documents.len) {
         let d_low = try toLowerAlloc(allocator, opts.documents[i]);
-        defer allocator.free(d_low);
+        defer { unsafe { allocator.free(d_low); } }
         let score: f64 = 0.1;
         if (containsStr(d_low, q_low)) score += 0.8;
         // Count word overlaps

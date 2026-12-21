@@ -3,6 +3,8 @@
 // Ported from `naga-31.0.1/src/back/spv/image.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Scalar,
     ScalarKind,
@@ -254,8 +256,7 @@ pub fn emitImageSample(
     // 4. Build ImageOperands mask and extra operand IDs in SPIR-V bit-order:
     //    Bias (0x1), Lod (0x2), Grad (0x4), ConstOffset (0x8)
     let operands = ImageOperands.NONE;
-    let extra_ids = std.ArrayListUnmanaged(Word).empty;
-    defer extra_ids.deinit(allocator);
+    let extra_ids = ManagedVec<Word>.init(allocator);
 
     let is_explicit = false;
     switch (params.level_kind) {
@@ -263,28 +264,28 @@ pub fn emitImageSample(
         .Zero => {
             is_explicit = true;
             operands = operands.unionWith(ImageOperands.LOD);
-            try extra_ids.append(allocator, ctx.zero_f32_id);
+            try extra_ids.push(ctx.zero_f32_id);
         },
         .Exact => {
             is_explicit = true;
             operands = operands.unionWith(ImageOperands.LOD);
-            try extra_ids.append(allocator, params.level_expr_id ?? ctx.zero_f32_id);
+            try extra_ids.push(params.level_expr_id ?? ctx.zero_f32_id);
         },
         .Bias => {
             operands = operands.unionWith(ImageOperands.BIAS);
-            try extra_ids.append(allocator, params.level_expr_id ?? ctx.zero_f32_id);
+            try extra_ids.push(params.level_expr_id ?? ctx.zero_f32_id);
         },
         .Gradient => {
             is_explicit = true;
             operands = operands.unionWith(ImageOperands.GRAD);
-            try extra_ids.append(allocator, params.grad_x_id ?? ctx.zero_f32_id);
-            try extra_ids.append(allocator, params.grad_y_id ?? ctx.zero_f32_id);
+            try extra_ids.push(params.grad_x_id ?? ctx.zero_f32_id);
+            try extra_ids.push(params.grad_y_id ?? ctx.zero_f32_id);
         },
     }
 
     if (off_id := params.offset_id) {
         operands = operands.unionWith(ImageOperands.CONST_OFFSET);
-        try extra_ids.append(allocator, off_id);
+        try extra_ids.push(off_id);
     }
 
     // 5. Emit Gather or Sample instruction
@@ -495,16 +496,15 @@ pub fn emitImageLoad(
     }
 
     let operands = ImageOperands.NONE;
-    let extra_ids = std.ArrayListUnmanaged(Word).empty;
-    defer extra_ids.deinit(allocator);
+    let extra_ids = ManagedVec<Word>.init(allocator);
 
     if (lvl := level_id) {
         operands = operands.unionWith(ImageOperands.LOD);
-        try extra_ids.append(allocator, lvl);
+        try extra_ids.push(lvl);
     }
     if (smp := sample_id) {
         operands = operands.unionWith(ImageOperands.SAMPLE);
-        try extra_ids.append(allocator, smp);
+        try extra_ids.push(smp);
     }
 
     const op: Op = switch (params.class) {
@@ -581,8 +581,7 @@ fn emitImageBoundsCheck(
     let out_coord_id = full_coord_id;
     let out_level_id = level_id;
     let out_sample_id = sample_id;
-    let conds = std.ArrayListUnmanaged(Word).empty;
-    defer conds.deinit(allocator);
+    let conds = ManagedVec<Word>.init(allocator);
 
     // 1. Check mip level if mipmapped
     if (lvl := level_id) {
@@ -611,7 +610,7 @@ fn emitImageBoundsCheck(
                     allocator,
                     try Instruction.binary(allocator, .ULessThan, ctx.bool_type_id, lvl_ok_id, lvl, num_levels_id),
                 );
-                try conds.append(allocator, lvl_ok_id);
+                try conds.push(lvl_ok_id);
             }
         }
     }
@@ -643,7 +642,7 @@ fn emitImageBoundsCheck(
                     allocator,
                     try Instruction.binary(allocator, .ULessThan, ctx.bool_type_id, smp_ok_id, smp, num_samples_id),
                 );
-                try conds.append(allocator, smp_ok_id);
+                try conds.push(smp_ok_id);
             }
         }
     }
@@ -719,7 +718,7 @@ fn emitImageBoundsCheck(
                     allocator,
                     try Instruction.binary(allocator, .ULessThan, ctx.bool_type_id, cmp_id, u_coord_id, size_id),
                 );
-                try conds.append(allocator, cmp_id);
+                try conds.push(cmp_id);
             } else {
                 // Compare each component individually so we don't require a separate bvecN type ID here
                 let c_idx: u32 = 0;
@@ -740,7 +739,7 @@ fn emitImageBoundsCheck(
                         allocator,
                         try Instruction.binary(allocator, .ULessThan, ctx.bool_type_id, comp_ok, comp_c, comp_s),
                     );
-                    try conds.append(allocator, comp_ok);
+                    try conds.push(comp_ok);
                     c_idx += 1;
                 }
             }

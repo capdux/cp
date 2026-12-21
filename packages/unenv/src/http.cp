@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const HTTP_METHODS: [33][]const u8 = [
     "ACL", "BIND", "CHECKOUT", "CONNECT", "COPY", "DELETE", "GET", "HEAD",
     "LINK", "LOCK", "M-SEARCH", "MERGE", "MKACTIVITY", "MKCALENDAR", "MKCOL",
@@ -70,8 +72,8 @@ pub const HttpHeader = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -89,9 +91,9 @@ pub struct IncomingMessage {
     destroyed: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator, method: []const u8, url: []const u8): !IncomingMessage {
-        const m = try alloc.dupe(u8, method);
-        errdefer alloc.free(m);
-        const u = try alloc.dupe(u8, url);
+        const m = try unsafe { alloc.dupe(u8, method) };
+        errdefer { unsafe { alloc.free(m); } }
+        const u = try unsafe { alloc.dupe(u8, url) };
         return .{
             alloc: alloc,
             httpVersion: "1.1",
@@ -108,17 +110,17 @@ pub struct IncomingMessage {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.method);
-        _.alloc.free(_.url);
+        unsafe { _.alloc.free(_.method); }
+        unsafe { _.alloc.free(_.url); }
         for (*h of _.headers.items) h.deinit(_.alloc);
         _.headers.deinit(_.alloc);
         _.body.deinit(_.alloc);
     }
 
     pub fn setHeader(*_, name: []const u8, value: []const u8): !void {
-        const k = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.headers.append(_.alloc, .{ name: k, value: v });
     }
 
@@ -176,14 +178,14 @@ pub struct ServerResponse {
     pub fn setHeader(*_, name: []const u8, value: []const u8): !void {
         for (*h of _.headers.items) {
             if (std.ascii.eqlIgnoreCase(h.name, name)) {
-                _.alloc.free(h.value);
-                h.value = try _.alloc.dupe(u8, value);
+                unsafe { _.alloc.free(h.value); }
+                h.value = try unsafe { _.alloc.dupe(u8, value) };
                 return;
             }
         }
-        const k = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.headers.append(_.alloc, .{ name: k, value: v });
     }
 
@@ -245,28 +247,28 @@ pub const FetchCallResult = struct {
     headers: std.ArrayList(HttpHeader),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.body);
+        unsafe { alloc.free(_.body); }
         for (*h of _.headers.items) h.deinit(alloc);
         _.headers.deinit(alloc);
     }
 };
 
 pub fn responseToFetchResult(alloc: std.mem.Allocator, res: *const ServerResponse): !FetchCallResult {
-    let hdrs: std.ArrayList(HttpHeader) = .empty;
+    let hdrs = ManagedVec<HttpHeader>.init(alloc);
     errdefer {
         for (*h of hdrs.items) h.deinit(alloc);
-        hdrs.deinit(alloc);
+        hdrs.deinit();
     }
     for (h of res.headers.items) {
-        try hdrs.append(alloc, .{
-            name: try alloc.dupe(u8, h.name),
-            value: try alloc.dupe(u8, h.value),
+        try hdrs.push(.{
+            name: try unsafe { alloc.dupe(u8, h.name) },
+            value: try unsafe { alloc.dupe(u8, h.value) },
         });
     }
     return .{
         status: res.statusCode,
         statusText: res.statusMessage,
-        body: try alloc.dupe(u8, res.body.items),
+        body: try unsafe { alloc.dupe(u8, res.body.items) },
         headers: hdrs,
     };
 }

@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Easily extendable Error base struct mirroring `ExtendableError` from `es6-error@4.1.1`.
 ///
 /// Preserves:
@@ -97,7 +99,7 @@ pub struct ExtendableError {
     /// Format as `"<name>: <message>"` or `"<name>"` if message is empty (mirrors `Error.prototype.toString()`).
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         if (_.message.len == 0) {
-            return allocator.dupe(u8, _.name);
+            return unsafe { allocator.dupe(u8, _.name) };
         }
         return std.fmt.allocPrint(allocator, "{s}: {s}", .{ _.name, _.message });
     }
@@ -106,7 +108,7 @@ pub struct ExtendableError {
     pub fn formatWithStack(allocator: std.mem.Allocator): ![]u8 {
         const head = try _.toString(allocator);
         if (st := _.stack) {
-            defer allocator.free(head);
+            defer { unsafe { allocator.free(head); } }
             return std.fmt.allocPrint(allocator, "{s}\n{s}", .{ head, st });
         }
         return head;
@@ -114,20 +116,19 @@ pub struct ExtendableError {
 
     /// Format the full error chain including all nested `Caused by:` entries.
     pub fn formatChain(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         const first = try _.formatWithStack(allocator);
-        defer allocator.free(first);
-        try out.appendSlice(allocator, first);
+        defer { unsafe { allocator.free(first); } }
+        try out.appendSlice(first);
         let cur = _.cause;
         while (c := cur) {
             const part = try c.formatWithStack(allocator);
-            defer allocator.free(part);
-            try out.appendSlice(allocator, "\nCaused by: ");
-            try out.appendSlice(allocator, part);
+            defer { unsafe { allocator.free(part); } }
+            try out.appendSlice("\nCaused by: ");
+            try out.appendSlice(part);
             cur = c.cause;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

@@ -1,6 +1,8 @@
 // GraphQL Dynamic Schema Executor, Request/Response, DataLoader, Relay Connections, and graphql-transport-ws
 // Ported from crates.io/async-graphql@7.2.1 src/{schema,dynamic/*,dataloader/*,types/connection/*,http/websocket}.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GqlErr, Pos, Value, ServerError, appendEscapedJsonString } from "./value.cp";
 import { ExecutableDocument, OperationDef, Selection, SelectionKind, GqlParser } from "./parser.cp";
 import { Registry, MetaType, MetaField, validateDocument } from "./registry.cp";
@@ -29,9 +31,8 @@ pub struct Response {
     }
 
     pub static fn fromError(alloc: std.mem.Allocator, msg: string, pos: Pos?): !Response {
-        let errs = std.ArrayListUnmanaged(ServerError).empty;
-        errdefer errs.deinit(alloc);
-        errs.append(alloc, ServerError.init(alloc, msg, pos)?)?;
+        let errs = ManagedVec<ServerError>.init(alloc);
+        errs.push(ServerError.init(alloc, msg, pos)?)?;
         return Response{
             alloc: alloc,
             data: Value.nullVal(),
@@ -254,7 +255,7 @@ pub struct DataLoaderCache {
     pub fn deinit(*_) {
         let it = _.entries.iterator();
         while (e := it.next()) {
-            _.alloc.free(e.key_ptr.*);
+            unsafe { _.alloc.free(e.key_ptr.*); }
             e.value_ptr.deinit(_.alloc);
         }
         _.entries.deinit(_.alloc);
@@ -266,8 +267,8 @@ pub struct DataLoaderCache {
             old.* = val;
             return;
         }
-        const kdup = _.alloc.dupe(u8, key)?;
-        errdefer _.alloc.free(kdup);
+        const kdup = unsafe { _.alloc.dupe(u8, key) }?;
+        errdefer { unsafe { _.alloc.free(kdup); } }
         _.entries.put(_.alloc, kdup, val)?;
     }
 
@@ -289,8 +290,8 @@ pub struct PageInfo {
     pub end_cursor: ([]u8)? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (s := _.start_cursor) { alloc.free(s); }
-        if (e := _.end_cursor) { alloc.free(e); }
+        if (s := _.start_cursor) { unsafe { alloc.free(s); } }
+        if (e := _.end_cursor) { unsafe { alloc.free(e); } }
     }
 }
 

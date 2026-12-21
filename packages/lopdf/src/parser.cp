@@ -2,6 +2,8 @@
 // indirect objects, content stream operations, and xref tables
 // Ported from crates.io/lopdf@0.48.0 src/parser/mod.rs & src/reader.rs
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { PdfErr, ObjectId, Object, Dictionary, Stream, StringFormat } from "./object.cp";
 import { Operation, Content } from "./content.cp";
 import { Xref, XrefEntry, XrefType } from "./xref.cp";
@@ -51,7 +53,7 @@ pub struct PdfParser {
         while (end < _.data.len && _.data[end] != '\r' && _.data[end] != '\n') {
             end += 1;
         }
-        return _.alloc.dupe(u8, _.data[5..end]);
+        return unsafe { _.alloc.dupe(u8, _.data[5..end]) };
     }
 
     pub fn readToken(*_): []const u8 {
@@ -68,23 +70,22 @@ pub struct PdfParser {
             return PdfErr.SyntaxError;
         }
         _.pos += 1;
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
         while (_.pos < _.data.len && !isPdfWhitespace(_.data[_.pos]) && !isPdfDelimiter(_.data[_.pos])) {
             const c = _.data[_.pos];
             if (c == '#' && _.pos + 2 < _.data.len) {
                 if (hi := hexNib(_.data[_.pos + 1])) {
                     if (lo := hexNib(_.data[_.pos + 2])) {
-                        buf.append(_.alloc, (hi << 4) | lo)?;
+                        buf.appendByte((hi << 4) | lo)?;
                         _.pos += 3;
                         continue;
                     }
                 }
             }
-            buf.append(_.alloc, c)?;
+            buf.appendByte(c)?;
             _.pos += 1;
         }
-        return Object{ kind: .Name, bytes_val: buf.toOwnedSlice(_.alloc)? };
+        return Object{ kind: .Name, bytes_val: buf.toOwnedSlice()? };
     }
 
     pub fn parseLiteralString(*_): !Object {
@@ -92,8 +93,7 @@ pub struct PdfParser {
             return PdfErr.SyntaxError;
         }
         _.pos += 1;
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
         let depth: usize = 1;
         while (_.pos < _.data.len && depth > 0) {
             const c = _.data[_.pos];
@@ -102,12 +102,12 @@ pub struct PdfParser {
                 const esc = _.data[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    'n' => buf.append(_.alloc, '\n')?,
-                    'r' => buf.append(_.alloc, '\r')?,
-                    't' => buf.append(_.alloc, '\t')?,
-                    'b' => buf.append(_.alloc, 0x08)?,
-                    'f' => buf.append(_.alloc, 0x0c)?,
-                    '(', ')', '\\' => buf.append(_.alloc, esc)?,
+                    'n' => buf.appendByte('\n')?,
+                    'r' => buf.appendByte('\r')?,
+                    't' => buf.appendByte('\t')?,
+                    'b' => buf.appendByte(0x08)?,
+                    'f' => buf.appendByte(0x0c)?,
+                    '(', ')', '\\' => buf.appendByte(esc)?,
                     '\n' => {},
                     '\r' => {
                         if (_.pos < _.data.len && _.data[_.pos] == '\n') { _.pos += 1; }
@@ -121,25 +121,25 @@ pub struct PdfParser {
                                 _.pos += 1;
                                 k += 1;
                             }
-                            buf.append(_.alloc, (oct & 0xff) as u8)?;
+                            buf.appendByte((oct & 0xff) as u8)?;
                         } else {
-                            buf.append(_.alloc, esc)?;
+                            buf.appendByte(esc)?;
                         }
                     },
                 }
             } else if (c == '(') {
                 depth += 1;
-                buf.append(_.alloc, '(')?;
+                buf.appendByte('(')?;
             } else if (c == ')') {
                 depth -= 1;
                 if (depth > 0) {
-                    buf.append(_.alloc, ')')?;
+                    buf.appendByte(')')?;
                 }
             } else {
-                buf.append(_.alloc, c)?;
+                buf.appendByte(c)?;
             }
         }
-        return Object{ kind: .String, bytes_val: buf.toOwnedSlice(_.alloc)?, str_format: .Literal };
+        return Object{ kind: .String, bytes_val: buf.toOwnedSlice()?, str_format: .Literal };
     }
 
     pub fn parseHexString(*_): !Object {
@@ -147,8 +147,7 @@ pub struct PdfParser {
             return PdfErr.SyntaxError;
         }
         _.pos += 1;
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
         let hi: u8? = null;
         while (_.pos < _.data.len) {
             const c = _.data[_.pos];
@@ -157,16 +156,16 @@ pub struct PdfParser {
             if (isPdfWhitespace(c)) { continue; }
             const nib = hexNib(c) orelse return PdfErr.SyntaxError;
             if (h := hi) {
-                buf.append(_.alloc, (h << 4) | nib)?;
+                buf.appendByte((h << 4) | nib)?;
                 hi = null;
             } else {
                 hi = nib;
             }
         }
         if (h := hi) {
-            buf.append(_.alloc, h << 4)?;
+            buf.appendByte(h << 4)?;
         }
-        return Object{ kind: .String, bytes_val: buf.toOwnedSlice(_.alloc)?, str_format: .Hexadecimal };
+        return Object{ kind: .String, bytes_val: buf.toOwnedSlice()?, str_format: .Hexadecimal };
     }
 
     pub fn parseArray(*_): !Object {
@@ -296,14 +295,14 @@ pub struct PdfParser {
         let content = Content.init(alloc);
         errdefer content.deinit();
         let parser = PdfParser.init(alloc, raw);
-        let operands = std.ArrayListUnmanaged(Object).empty;
+        let operands = ManagedVec<Object>.init(alloc);
         defer {
             let k: usize = 0;
             while (k < operands.items.len) {
                 operands.items[k].deinit(alloc);
                 k += 1;
             }
-            operands.deinit(alloc);
+            operands.deinit();
         }
         while (true) {
             parser.skipWhitespaceAndComments();
@@ -312,21 +311,21 @@ pub struct PdfParser {
             const c = parser.data[parser.pos];
             if (c == '/' || c == '(' || c == '[' || c == '<') {
                 const obj = parser.parseObject()?;
-                operands.append(alloc, obj)?;
+                operands.push(obj)?;
                 continue;
             }
             const tok = parser.readToken();
             if (tok.len == 0) { break; }
             if (std.mem.eql(u8, tok, "true")) {
-                operands.append(alloc, Object.boolean(true))?;
+                operands.push(Object.boolean(true))?;
             } else if (std.mem.eql(u8, tok, "false")) {
-                operands.append(alloc, Object.boolean(false))?;
+                operands.push(Object.boolean(false))?;
             } else if (std.mem.eql(u8, tok, "null")) {
-                operands.append(alloc, Object.nullObj())?;
+                operands.push(Object.nullObj())?;
             } else if (iv := std.fmt.parseInt(i64, tok, 10) catch null) {
-                operands.append(alloc, Object.integer(iv))?;
+                operands.push(Object.integer(iv))?;
             } else if (rv := std.fmt.parseFloat(f64, tok) catch null) {
-                operands.append(alloc, Object.real(rv))?;
+                operands.push(Object.real(rv))?;
             } else {
                 // Operator keyword
                 * = save;

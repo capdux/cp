@@ -76,7 +76,7 @@ pub struct RangeObject {
             unsafe {
                 seq.push(alloc, Value.fromI64(elem)) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
@@ -181,7 +181,7 @@ pub struct JoinerObject {
     used: bool = false,
 
     pub static fn initOwned(alloc: std.mem.Allocator, sep: []const u8): JoinerObject! {
-        const copy = alloc.dupe(u8, sep)?;
+        const copy = unsafe { alloc.dupe(u8, sep) }?;
         return JoinerObject{
             sep: copy,
             sep_owned: true,
@@ -200,7 +200,7 @@ pub struct JoinerObject {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.sep_owned && _.sep.len > 0) {
-            alloc.free(_.sep);
+            unsafe { alloc.free(_.sep); }
         }
         _.sep = "";
         _.sep_owned = false;
@@ -242,7 +242,7 @@ pub struct MergeObject {
         errdefer {
             unsafe {
                 out.deinit(alloc);
-                alloc.destroy(out);
+                unsafe { alloc.destroy(out); }
             }
         }
         // Iterate in reverse so earlier maps overwrite later maps
@@ -280,7 +280,7 @@ pub struct ModuleObject {
 
     pub static fn initOwned(alloc: std.mem.Allocator, mod_name: []const u8): ModuleObject! {
         return ModuleObject{
-            name: alloc.dupe(u8, mod_name)?,
+            name: unsafe { alloc.dupe(u8, mod_name) }?,
             name_owned: true,
             exports: .empty,
         };
@@ -313,7 +313,7 @@ pub struct ModuleObject {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name_owned && _.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         let i: usize = 0;
         while (i < _.exports.items.len) : (i += 1) {

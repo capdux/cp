@@ -1,5 +1,7 @@
 // dtor::parse — Rust function item parser & destructor signature validator (src/parse.rs)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { DtorError } from "./attrs.cp";
 
 /// Rust item visibility parsed from `fn` declarations.
@@ -61,11 +63,11 @@ pub struct ParsedFn {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (a := _.abi) allocator.free(a);
-        allocator.free(_.name);
-        if (rt := _.return_type) allocator.free(rt);
-        allocator.free(_.body);
-        for (oa of _.outer_attrs.items) allocator.free(oa);
+        if (a := _.abi) unsafe { allocator.free(a); }
+        unsafe { allocator.free(_.name); }
+        if (rt := _.return_type) unsafe { allocator.free(rt); }
+        unsafe { allocator.free(_.body); }
+        for (oa of _.outer_attrs.items) unsafe { allocator.free(oa); }
         _.outer_attrs.deinit(allocator);
     }
 }
@@ -124,16 +126,16 @@ fn findMatchingDelim(src: []const u8, open_pos: usize, open_ch: u8, close_ch: u8
 /// Parse a Rust `fn` item source string into a `ParsedFn` descriptor.
 pub fn parseFnItem(allocator: std.mem.Allocator, src: []const u8): !ParsedFn {
     let pos: usize = skipWs(src, 0);
-    let outer_attrs: std.ArrayList([]u8) = .empty;
+    let outer_attrs = ManagedVec<[]u8>.init(allocator);
     errdefer {
-        for (oa of outer_attrs.items) allocator.free(oa);
-        outer_attrs.deinit(allocator);
+        for (oa of outer_attrs.items) unsafe { allocator.free(oa); }
+        outer_attrs.deinit();
     }
 
     // Collect leading outer attributes (`#[...]`)
     while (pos + 1 < src.len and src[pos] == '#' and src[pos + 1] == '[') {
         const close = findMatchingDelim(src, pos + 1, '[', ']') orelse return DtorError.InvalidFnSignature;
-        try outer_attrs.append(allocator, try allocator.dupe(u8, src[pos .. close + 1]));
+        try outer_attrs.push(try unsafe { allocator.dupe(u8, src[pos .. close + 1]) });
         pos = skipWs(src, close + 1);
     }
 
@@ -143,7 +145,7 @@ pub fn parseFnItem(allocator: std.mem.Allocator, src: []const u8): !ParsedFn {
     let is_async = false;
     let is_extern = false;
     let abi_opt: ([]u8)? = null;
-    errdefer if (a := abi_opt) allocator.free(a);
+    errdefer if (a := abi_opt) unsafe { allocator.free(a); }
 
     // Parse qualifiers until `fn`
     while (pos < src.len) {
@@ -181,7 +183,7 @@ pub fn parseFnItem(allocator: std.mem.Allocator, src: []const u8): !ParsedFn {
                 let end_q = pos + 1;
                 while (end_q < src.len and src[end_q] != '"') : (end_q += 1) {}
                 if (end_q >= src.len) return DtorError.InvalidFnSignature;
-                abi_opt = try allocator.dupe(u8, src[pos + 1 .. end_q]);
+                abi_opt = try unsafe { allocator.dupe(u8, src[pos + 1 .. end_q]) };
                 pos = skipWs(src, end_q + 1);
             }
         } else if (std.mem.eql(u8, w.word, "fn")) {
@@ -195,8 +197,8 @@ pub fn parseFnItem(allocator: std.mem.Allocator, src: []const u8): !ParsedFn {
     // Function name
     const name_w = readWord(src, pos);
     if (name_w.word.len == 0) return DtorError.InvalidFnSignature;
-    const fn_name = try allocator.dupe(u8, name_w.word);
-    errdefer allocator.free(fn_name);
+    const fn_name = try unsafe { allocator.dupe(u8, name_w.word) };
+    errdefer { unsafe { allocator.free(fn_name); } }
     pos = skipWs(src, name_w.next);
 
     // Optional generics `<...>`
@@ -222,19 +224,19 @@ pub fn parseFnItem(allocator: std.mem.Allocator, src: []const u8): !ParsedFn {
 
     // Optional return type `-> ...`
     let ret_opt: ([]u8)? = null;
-    errdefer if (rt := ret_opt) allocator.free(rt);
+    errdefer if (rt := ret_opt) unsafe { allocator.free(rt); }
     if (pos + 1 < src.len and src[pos] == '-' and src[pos + 1] == '>') {
         pos = skipWs(src, pos + 2);
         const rt_start = pos;
         while (pos < src.len and src[pos] != '{') : (pos += 1) {}
-        ret_opt = try allocator.dupe(u8, std.mem.trim(u8, src[rt_start..pos], " \t\r\n"));
+        ret_opt = try unsafe { allocator.dupe(u8, std.mem.trim(u8, src[rt_start..pos], " \t\r\n")) };
     }
 
     // Function body `{ ... }`
     pos = skipWs(src, pos);
     if (pos >= src.len or src[pos] != '{') return DtorError.InvalidFnSignature;
     const close_b = findMatchingDelim(src, pos, '{', '}') orelse return DtorError.InvalidFnSignature;
-    const body = try allocator.dupe(u8, src[pos .. close_b + 1]);
+    const body = try unsafe { allocator.dupe(u8, src[pos .. close_b + 1]) };
 
     return .{
         .visibility = vis,

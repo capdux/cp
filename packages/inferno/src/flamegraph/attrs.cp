@@ -34,11 +34,11 @@ pub struct FrameAttrs {
 
     pub fn deinit(*_) {
         if (t := _.title) {
-            _.alloc.free(t);
+            unsafe { _.alloc.free(t); }
         }
         for (pair of _.attrs.items) {
-            _.alloc.free(pair.name);
-            _.alloc.free(pair.value);
+            unsafe { _.alloc.free(pair.name); }
+            unsafe { _.alloc.free(pair.value); }
         }
         _.attrs.deinit(_.alloc);
     }
@@ -58,23 +58,23 @@ pub struct FrameAttrs {
 
     pub fn setTitle(*_, val: []const u8)! {
         if (old := _.title) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
         }
-        _.title = try _.alloc.dupe(u8, val);
+        _.title = try unsafe { _.alloc.dupe(u8, val) };
     }
 
     pub fn addAttr(*_, name: []const u8, value: []const u8)! {
         for (*pair of _.attrs.items) {
             if (std.mem.eql(u8, pair.name, name)) {
-                const new_val = try _.alloc.dupe(u8, value);
-                _.alloc.free(pair.value);
+                const new_val = try unsafe { _.alloc.dupe(u8, value) };
+                unsafe { _.alloc.free(pair.value); }
                 pair.value = new_val;
                 return;
             }
         }
-        const owned_name = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(owned_name);
-        const owned_val = try _.alloc.dupe(u8, value);
+        const owned_name = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(owned_name); } }
+        const owned_val = try unsafe { _.alloc.dupe(u8, value) };
         try _.attrs.append(_.alloc, AttrPair {
             name: owned_name,
             value: owned_val,
@@ -147,7 +147,7 @@ pub struct FuncFrameAttrsMap {
     pub fn deinit(*_) {
         let it = _.map.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
             entry.value_ptr.deinit();
         }
         _.map.deinit(_.alloc);
@@ -169,8 +169,8 @@ pub struct FuncFrameAttrsMap {
             // Get or insert FrameAttrs for `func`.
             let attrs_ptr = result.map.getPtr(func);
             if (attrs_ptr == null) {
-                const owned_func = try alloc.dupe(u8, func);
-                errdefer alloc.free(owned_func);
+                const owned_func = try unsafe { alloc.dupe(u8, func) };
+                errdefer { unsafe { alloc.free(owned_func); } }
                 try result.map.put(alloc, owned_func, FrameAttrs.init(alloc));
                 attrs_ptr = result.map.getPtr(func);
             }
@@ -211,7 +211,7 @@ pub struct FuncFrameAttrsMap {
     /// Parse frame attributes from a file path on disk.
     pub static fn fromFile(alloc: std.mem.Allocator, path: []const u8): FuncFrameAttrsMap! {
         const data = try readFileBytes(alloc, path, 64 * 1024 * 1024);
-        defer alloc.free(data);
+        defer { unsafe { alloc.free(data); } }
         return FuncFrameAttrsMap.fromSlice(alloc, data);
     }
 

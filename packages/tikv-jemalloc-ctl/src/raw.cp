@@ -78,14 +78,14 @@ pub const MallctlValue = union(enum) {
             .isize_val => |i| .{ .isize_val = i },
             .u64_val => |u| .{ .u64_val = u },
             .u32_val => |u| .{ .u32_val = u },
-            .str_val => |s| .{ .str_val = try allocator.dupe(u8, s) },
+            .str_val => |s| .{ .str_val = try unsafe { allocator.dupe(u8, s) } },
             .void_val => .void_val,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .str_val => |s| allocator.free(s),
+            .str_val => |s| unsafe { allocator.free(s) },
             else => {},
         }
     }
@@ -99,7 +99,7 @@ pub struct MallctlSlot {
     pub value: MallctlValue,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
         _.value.deinit(allocator);
     }
 }
@@ -191,7 +191,7 @@ pub struct MallctlEngine {
     pub fn defineSlot(*_, allocator: std.mem.Allocator, key: []const u8, access: AccessMode, val: MallctlValue): !void {
         const mib = try _.mib_table.intern(allocator, key);
         try _.slots.append(allocator, .{
-            .key = try allocator.dupe(u8, key),
+            .key = try unsafe { allocator.dupe(u8, key) },
             .mib = mib,
             .access = access,
             .value = val,
@@ -219,7 +219,7 @@ pub struct MallctlEngine {
     }
 
     pub fn defineStr(*_, allocator: std.mem.Allocator, key: []const u8, access: AccessMode, v: []const u8): !void {
-        try _.defineSlot(allocator, key, access, .{ .str_val = try allocator.dupe(u8, v) });
+        try _.defineSlot(allocator, key, access, .{ .str_val = try unsafe { allocator.dupe(u8, v) } });
     }
 
     fn findSlotByName(key: []const u8): usize? {
@@ -291,7 +291,7 @@ pub struct MallctlEngine {
         const idx = _.findSlotByName(key) orelse return JemallocError.NoSuchKey;
         const slot = _.slots.items[idx];
         if (!slot.access.canRead()) return JemallocError.PermissionDenied;
-        return try allocator.dupe(u8, try slot.value.asStr());
+        return try unsafe { allocator.dupe(u8, try slot.value.asStr()) };
     }
 
     /// Read a value by numeric `Mib` (`raw::read_mib`).

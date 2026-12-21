@@ -2,6 +2,8 @@
 // Mirrors `src/ttf_parser/name.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Language } from "./language.cp";
 import { Stream, readU16At } from "./parser.cp";
 
@@ -88,8 +90,7 @@ pub fn decodeUtf16Be(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)? {
     if ((bytes.len & 1) != 0) {
         return null;
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i + 1 < bytes.len) {
@@ -99,12 +100,12 @@ pub fn decodeUtf16Be(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)? {
         if (unit >= 0xD800 && unit <= 0xDBFF) {
             // High surrogate
             if (i + 1 >= bytes.len) {
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             }
             const low: u16 = ((bytes[i] as u16) << 8) | (bytes[i + 1] as u16);
             if (low < 0xDC00 || low > 0xDFFF) {
-                out.deinit(alloc);
+                out.deinit();
                 return null;
             }
             i += 2;
@@ -113,7 +114,7 @@ pub fn decodeUtf16Be(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)? {
             cp = 0x10000 + (hi_bits << 10) + lo_bits;
         } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
             // Unpaired low surrogate
-            out.deinit(alloc);
+            out.deinit();
             return null;
         } else {
             cp = @intCast(unit);
@@ -121,42 +122,41 @@ pub fn decodeUtf16Be(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)? {
 
         let utf8_buf: [4]u8 = undefined;
         const n = std.unicode.utf8Encode(cp, &utf8_buf) catch {
-            out.deinit(alloc);
+            out.deinit();
             return null;
         };
-        out.appendSlice(alloc, utf8_buf[0..n]) catch {
-            out.deinit(alloc);
+        out.appendSlice(utf8_buf[0..n]) catch {
+            out.deinit();
             return null;
         };
     }
 
-    return out.toOwnedSlice(alloc) catch null;
+    return out.toOwnedSlice() catch null;
 }
 
 /// Decode Macintosh Roman bytes into UTF-8 (ASCII bytes pass through directly).
 pub fn decodeMacRoman(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)? {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     for (i of 0..bytes.len) {
         const b = bytes[i];
         if (b < 0x80) {
-            out.append(alloc, b) catch {
-                out.deinit(alloc);
+            out.appendByte(b) catch {
+                out.deinit();
                 return null;
             };
         } else {
             // Map high bytes to Latin-1 / replacement
             let utf8_buf: [4]u8 = undefined;
             const n = std.unicode.utf8Encode(@as(u21, b), &utf8_buf) catch continue;
-            out.appendSlice(alloc, utf8_buf[0..n]) catch {
-                out.deinit(alloc);
+            out.appendSlice(utf8_buf[0..n]) catch {
+                out.deinit();
                 return null;
             };
         }
     }
 
-    return out.toOwnedSlice(alloc) catch null;
+    return out.toOwnedSlice() catch null;
 }
 
 /// Parsed OpenType `name` table view (mirrors `ttf_parser::name::Table`).
@@ -229,7 +229,7 @@ pub struct NameTable {
                     if (s.len > 0) {
                         return s;
                     }
-                    alloc.free(s);
+                    unsafe { alloc.free(s); }
                 }
             }
         }
@@ -241,7 +241,7 @@ pub struct NameTable {
                     if (s.len > 0) {
                         return s;
                     }
-                    alloc.free(s);
+                    unsafe { alloc.free(s); }
                 }
             }
         }

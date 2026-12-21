@@ -129,7 +129,7 @@ pub struct StreamArrayParser {
         errdefer {
             let k: usize = 0;
             while (k < emitted.items.len) {
-                alloc.free(emitted.items[k]);
+                unsafe { alloc.free(emitted.items[k]); }
                 k += 1;
             }
             emitted.deinit(alloc);
@@ -164,7 +164,7 @@ pub struct StreamArrayParser {
                 _.depth -= 1;
                 if (_.depth == 0) {
                     if (s := _.objStart) {
-                        const objCopy = try alloc.dupe(u8, _.buf.items[s .. i + 1]);
+                        const objCopy = try unsafe { alloc.dupe(u8, _.buf.items[s .. i + 1]) };
                         try emitted.append(alloc, objCopy);
                         _.objectsEmitted += 1;
                         _.objStart = null;

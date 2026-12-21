@@ -107,13 +107,13 @@ pub struct Selector {
 
     pub static fn init(alloc: std.mem.Allocator, text: []const u8): !Selector {
         return Selector{
-            text: try alloc.dupe(u8, text),
+            text: try unsafe { alloc.dupe(u8, text) },
             priority: calculatePriority(text),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
     }
 
     /// Calculate RenderKid CSS selector specificity (`#` -> 100, alpha tokens -> 2, `*` -> 1).
@@ -154,8 +154,8 @@ pub struct Rule {
     styles: DeclarationBlock,
 
     pub static fn init(alloc: std.mem.Allocator, selector_text: []const u8): !*Rule {
-        let r = try alloc.create(Rule);
-        errdefer alloc.destroy(r);
+        let r = try unsafe { alloc.create(Rule) };
+        errdefer { unsafe { alloc.destroy(r); } }
         r.* = Rule{
             selector: try Selector.init(alloc, selector_text),
             styles: DeclarationBlock.init(alloc),
@@ -189,7 +189,7 @@ pub struct StyleSheet {
     pub fn deinit(*_) {
         for (i of 0.._.rules.items.len) {
             _.rules.items[i].deinit(_.alloc);
-            _.alloc.destroy(_.rules.items[i]);
+            unsafe { _.alloc.destroy(_.rules.items[i]); }
         }
         _.rules.deinit(_.alloc);
     }
@@ -246,7 +246,7 @@ pub struct Styles {
         try st.default_styles.setRule("*", &star_props);
 
         const w_str = try std.fmt.allocPrint(alloc, "{d} !important", .{ terminal_width });
-        defer alloc.free(w_str);
+        defer { unsafe { alloc.free(w_str); } }
         const body_props: [4]StyleProp = [
             StyleProp{ prop: "background", val: "none" },
             StyleProp{ prop: "color", val: "white" },

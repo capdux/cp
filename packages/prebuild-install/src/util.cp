@@ -2,6 +2,8 @@ import { sha512 } from "cap:crypto";
 import { PackageMeta, RcConfig, EnvConfig } from "./types.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const DEFAULT_PACKAGE_TEMPLATE: []const u8 = "{name}-v{version}-{runtime}-v{abi}-{platform}{libc}-{arch}.tar.gz";
 
 pub fn stripScope(pkg_name: []const u8): []const u8 {
@@ -27,7 +29,7 @@ pub fn trimSlashes(str: []const u8): []const u8 {
 }
 
 pub fn githubFromRepo(allocator: std.mem.Allocator, repo_url: ([]const u8)?): ![]u8 {
-    const raw = repo_url orelse return try allocator.dupe(u8, "");
+    const raw = repo_url orelse return try unsafe { allocator.dupe(u8, "") };
     let s = raw;
     if (std.mem.startsWith(u8, s, "git+")) s = s[4..];
     if (std.mem.startsWith(u8, s, "git://")) {
@@ -39,13 +41,12 @@ pub fn githubFromRepo(allocator: std.mem.Allocator, repo_url: ([]const u8)?): ![
     if (std.mem.startsWith(u8, s, "github:")) {
         return try std.fmt.allocPrint(allocator, "https://github.com/{s}", .{s[7..]});
     }
-    return try allocator.dupe(u8, s);
+    return try unsafe { allocator.dupe(u8, s) };
 }
 
 pub fn getEnvPrefix(allocator: std.mem.Allocator, pkg_name: []const u8): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
-    try buf.appendSlice(allocator, "npm_config_");
+    let buf = OwnedBytes.init(allocator);
+    try buf.appendSlice("npm_config_");
     let first = true;
     for (ch of pkg_name) {
         const is_alnum = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
@@ -55,14 +56,14 @@ pub fn getEnvPrefix(allocator: std.mem.Allocator, pkg_name: []const u8): ![]u8 {
             continue;
         }
         first = false;
-        try buf.append(allocator, mapped);
+        try buf.appendByte(mapped);
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn urlTemplate(allocator: std.mem.Allocator, pkg: *const PackageMeta, opts: *const RcConfig, env: *const EnvConfig): ![]u8 {
     if (dl := opts.download) {
-        if (dl.len > 0) return try allocator.dupe(u8, dl);
+        if (dl.len > 0) return try unsafe { allocator.dupe(u8, dl) };
     }
     if (mirror := env.host_mirror) {
         if (mirror.len > 0) {
@@ -74,21 +75,20 @@ pub fn urlTemplate(allocator: std.mem.Allocator, pkg: *const PackageMeta, opts: 
     }
     if (bin := pkg.binary) {
         if (host := bin.host) {
-            let parts = std.ArrayList([]const u8).empty;
-            defer parts.deinit(allocator);
+            let parts = ManagedVec<[]const u8>.init(allocator);
             const h = trimSlashes(host);
-            if (h.len > 0) try parts.append(allocator, h);
+            if (h.len > 0) try parts.push(h);
             if (rp := bin.remote_path) {
                 const r = trimSlashes(rp);
-                if (r.len > 0) try parts.append(allocator, r);
+                if (r.len > 0) try parts.push(r);
             }
             const pn = if (custom_pn := bin.package_name) trimSlashes(custom_pn) else DEFAULT_PACKAGE_TEMPLATE;
-            if (pn.len > 0) try parts.append(allocator, pn);
+            if (pn.len > 0) try parts.push(pn);
             return try std.mem.join(allocator, "/", parts.items);
         }
     }
     const gh = try githubFromRepo(allocator, pkg.repository);
-    defer allocator.free(gh);
+    defer { unsafe { allocator.free(gh); } }
     return try std.fmt.allocPrint(allocator, "{s}/releases/download/{{tag_prefix}}{{version}}/{s}", .{
         gh,
         DEFAULT_PACKAGE_TEMPLATE,
@@ -110,13 +110,13 @@ fn splitVersionPart(ver: []const u8, idx: usize): []const u8 {
 
 fn replaceToken(allocator: std.mem.Allocator, src: []const u8, key: []const u8, val: []const u8): ![]u8 {
     const needle = try std.fmt.allocPrint(allocator, "{{{s}}}", .{key});
-    defer allocator.free(needle);
+    defer { unsafe { allocator.free(needle); } }
     return try std.mem.replaceOwned(u8, allocator, src, needle, val);
 }
 
 pub fn getDownloadUrl(allocator: std.mem.Allocator, pkg: *const PackageMeta, opts: *const RcConfig, env: *const EnvConfig): ![]u8 {
     let current = try urlTemplate(allocator, pkg, opts, env);
-    errdefer allocator.free(current);
+    errdefer { unsafe { allocator.free(current); } }
 
     const pkg_name = stripScope(pkg.name);
     const config_str: []const u8 = if (opts.debug) "Debug" else "Release";
@@ -144,35 +144,35 @@ pub fn getDownloadUrl(allocator: std.mem.Allocator, pkg: *const PackageMeta, opt
 
     for (pair of pairs) {
         const next = try replaceToken(allocator, current, pair[0], pair[1]);
-        allocator.free(current);
+        unsafe { allocator.free(current); }
         current = next;
     }
     const next_mod = try replaceToken(allocator, current, "module_name", mod_name);
-    allocator.free(current);
+    unsafe { allocator.free(current); }
     current = next_mod;
 
     const next_tag = try replaceToken(allocator, current, "tag_prefix", opts.tag_prefix);
-    allocator.free(current);
+    unsafe { allocator.free(current); }
     return next_tag;
 }
 
 pub fn getApiUrl(allocator: std.mem.Allocator, pkg: *const PackageMeta): ![]u8 {
     const gh = try githubFromRepo(allocator, pkg.repository);
-    defer allocator.free(gh);
+    defer { unsafe { allocator.free(gh); } }
     const replaced = try std.mem.replaceOwned(u8, allocator, gh, "github.com", "api.github.com/repos");
-    defer allocator.free(replaced);
+    defer { unsafe { allocator.free(replaced); } }
     return try std.fmt.allocPrint(allocator, "{s}/releases", .{replaced});
 }
 
 pub fn getAssetUrl(allocator: std.mem.Allocator, pkg: *const PackageMeta, asset_id: u64): ![]u8 {
     const api = try getApiUrl(allocator, pkg);
-    defer allocator.free(api);
+    defer { unsafe { allocator.free(api); } }
     return try std.fmt.allocPrint(allocator, "{s}/assets/{d}", .{ api, asset_id });
 }
 
 pub fn npmCache(allocator: std.mem.Allocator, env: *const EnvConfig): ![]u8 {
     if (c := env.npm_config_cache) {
-        if (c.len > 0) return try allocator.dupe(u8, c);
+        if (c.len > 0) return try unsafe { allocator.dupe(u8, c) };
     }
     if (app := env.appdata) {
         if (app.len > 0) return try std.fs.path.join(allocator, &.{ app, "npm-cache" });
@@ -182,37 +182,36 @@ pub fn npmCache(allocator: std.mem.Allocator, env: *const EnvConfig): ![]u8 {
 
 pub fn prebuildCache(allocator: std.mem.Allocator, env: *const EnvConfig): ![]u8 {
     const base = try npmCache(allocator, env);
-    defer allocator.free(base);
+    defer { unsafe { allocator.free(base); } }
     return try std.fs.path.join(allocator, &.{ base, "_prebuilds" });
 }
 
 fn sanitizeBasename(allocator: std.mem.Allocator, url: []const u8): ![]u8 {
     const base = std.fs.path.basename(url);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let in_dash = false;
     for (ch of base) {
         const ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '.';
         if (ok) {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
             in_dash = false;
         } else if (!in_dash) {
-            try out.append(allocator, '-');
+            try out.appendByte('-');
             in_dash = true;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn cachedPrebuild(allocator: std.mem.Allocator, url: []const u8, env: *const EnvConfig): ![]u8 {
     const hex = sha512(url);
     const prefix = if (hex.len >= 6) hex[0..6] else hex;
     const clean = try sanitizeBasename(allocator, url);
-    defer allocator.free(clean);
+    defer { unsafe { allocator.free(clean); } }
     const cache_dir = try prebuildCache(allocator, env);
-    defer allocator.free(cache_dir);
+    defer { unsafe { allocator.free(cache_dir); } }
     const fname = try std.fmt.allocPrint(allocator, "{s}-{s}", .{ prefix, clean });
-    defer allocator.free(fname);
+    defer { unsafe { allocator.free(fname); } }
     return try std.fs.path.join(allocator, &.{ cache_dir, fname });
 }
 

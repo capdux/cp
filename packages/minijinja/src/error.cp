@@ -2,6 +2,8 @@
 // Ported from `minijinja@3.1.0/src/error.rs` and `minijinja@3.1.0/src/compiler/tokens.rs` (Span).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 
 /// Represents a byte/line/column span in a template source string.
@@ -285,7 +287,7 @@ pub struct DebugInfo {
 
     /// Creates a `DebugInfo` owning a duplicated copy of `src`.
     pub static fn fromSourceOwned(alloc: std.mem.Allocator, src: []const u8): DebugInfo! {
-        const copy = alloc.dupe(u8, src)?;
+        const copy = unsafe { alloc.dupe(u8, src) }?;
         return DebugInfo{
             template_source: copy,
             referenced_locals: .empty,
@@ -295,10 +297,10 @@ pub struct DebugInfo {
 
     /// Records a referenced local variable name and formatted value representation.
     pub fn addLocal(*_, alloc: std.mem.Allocator, name: []const u8, value_repr: []const u8)! {
-        const name_copy = alloc.dupe(u8, name)?;
-        errdefer alloc.free(name_copy);
-        const val_copy = alloc.dupe(u8, value_repr)?;
-        errdefer alloc.free(val_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) }?;
+        errdefer { unsafe { alloc.free(name_copy); } }
+        const val_copy = unsafe { alloc.dupe(u8, value_repr) }?;
+        errdefer { unsafe { alloc.free(val_copy); } }
         _.referenced_locals.append(alloc, DebugLocal{
             name: name_copy,
             value_repr: val_copy,
@@ -319,7 +321,7 @@ pub struct DebugInfo {
     pub fn clone(alloc: std.mem.Allocator): DebugInfo! {
         let out = DebugInfo{};
         if (src := _.template_source) {
-            out.template_source = alloc.dupe(u8, src)?;
+            out.template_source = unsafe { alloc.dupe(u8, src) }?;
             out.owned_source = true;
         }
         let i: usize = 0;
@@ -334,13 +336,13 @@ pub struct DebugInfo {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_source) {
             if (src := _.template_source) {
-                alloc.free(src);
+                unsafe { alloc.free(src); }
             }
         }
         let i: usize = 0;
         while (i < _.referenced_locals.items.len) : (i += 1) {
-            alloc.free(_.referenced_locals.items[i].name);
-            alloc.free(_.referenced_locals.items[i].value_repr);
+            unsafe { alloc.free(_.referenced_locals.items[i].name); }
+            unsafe { alloc.free(_.referenced_locals.items[i].value_repr); }
         }
         _.referenced_locals.deinit(alloc);
         _.template_source = null;
@@ -364,7 +366,7 @@ pub struct UndefinedOrigin {
     }
 
     pub static fn dupe(alloc: std.mem.Allocator, name: []const u8): UndefinedOrigin! {
-        const copy = alloc.dupe(u8, name)?;
+        const copy = unsafe { alloc.dupe(u8, name) }?;
         return UndefinedOrigin{ name: copy, owned: true };
     }
 
@@ -374,7 +376,7 @@ pub struct UndefinedOrigin {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         _.name = "";
         _.owned = false;
@@ -419,7 +421,7 @@ pub struct MjError {
         if (err_detail.len == 0) {
             return MjError{ kind_val: err_kind };
         }
-        const copy = alloc.dupe(u8, err_detail)?;
+        const copy = unsafe { alloc.dupe(u8, err_detail) }?;
         return MjError{
             kind_val: err_kind,
             detail_val: copy,
@@ -576,10 +578,10 @@ pub struct MjError {
     pub fn setFilenameAndLineOwned(*_, alloc: std.mem.Allocator, tpl_name: []const u8, line_num: usize)! {
         if (_.name_owned) {
             if (old := _.name_val) {
-                alloc.free(old);
+                unsafe { alloc.free(old); }
             }
         }
-        _.name_val = alloc.dupe(u8, tpl_name)?;
+        _.name_val = unsafe { alloc.dupe(u8, tpl_name) }?;
         _.name_owned = true;
         if (_.lineno == 0) {
             _.lineno = line_num;
@@ -599,10 +601,10 @@ pub struct MjError {
     pub fn setFilenameAndSpanOwned(*_, alloc: std.mem.Allocator, tpl_name: []const u8, err_span: Span)! {
         if (_.name_owned) {
             if (old := _.name_val) {
-                alloc.free(old);
+                unsafe { alloc.free(old); }
             }
         }
-        _.name_val = alloc.dupe(u8, tpl_name)?;
+        _.name_val = unsafe { alloc.dupe(u8, tpl_name) }?;
         _.name_owned = true;
         _.span_val = err_span;
         _.lineno = usize(err_span.start_line);
@@ -612,10 +614,10 @@ pub struct MjError {
     pub fn setDetailOwned(*_, alloc: std.mem.Allocator, err_detail: []const u8)! {
         if (_.detail_owned) {
             if (old := _.detail_val) {
-                alloc.free(old);
+                unsafe { alloc.free(old); }
             }
         }
-        _.detail_val = alloc.dupe(u8, err_detail)?;
+        _.detail_val = unsafe { alloc.dupe(u8, err_detail) }?;
         _.detail_owned = true;
     }
 
@@ -636,7 +638,7 @@ pub struct MjError {
 
     /// Attaches a chained source cause error (takes heap ownership of `cause`).
     pub fn setSource(*_, alloc: std.mem.Allocator, cause: MjError)! {
-        let ptr = alloc.create(MjError)?;
+        let ptr = unsafe { alloc.create(MjError) }?;
         ptr.* = cause;
         _.source_err = ptr;
     }
@@ -648,58 +650,56 @@ pub struct MjError {
 
     /// Formats a concise one-line error string (`kind: detail (in name:line)`).
     pub fn toStringAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        buf.appendSlice(alloc, _.kind_val.description())?;
+        buf.appendSlice(_.kind_val.description())?;
         if (det := _.detail_val) {
             if (det.len > 0) {
-                buf.appendSlice(alloc, ": ")?;
-                buf.appendSlice(alloc, det)?;
+                buf.appendSlice(": ")?;
+                buf.appendSlice(det)?;
             }
         }
         if (nm := _.name_val) {
-            buf.appendSlice(alloc, " (in ")?;
-            buf.appendSlice(alloc, nm)?;
+            buf.appendSlice(" (in ")?;
+            buf.appendSlice(nm)?;
             if (ln := _.line()) {
                 const ln_str = std.fmt.allocPrint(alloc, ":{d}", .{ln})?;
-                defer alloc.free(ln_str);
-                buf.appendSlice(alloc, ln_str)?;
+                defer { unsafe { alloc.free(ln_str); } }
+                buf.appendSlice(ln_str)?;
             }
-            buf.append(alloc, ')')?;
+            buf.appendByte(')')?;
         } else if (ln := _.line()) {
             const ln_str = std.fmt.allocPrint(alloc, " (at line {d})", .{ln})?;
-            defer alloc.free(ln_str);
-            buf.appendSlice(alloc, ln_str)?;
+            defer { unsafe { alloc.free(ln_str); } }
+            buf.appendSlice(ln_str)?;
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     /// Formats a detailed multi-line display string including source snippet and locals if available.
     pub fn displayDetailedAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
         const head = _.toStringAlloc(alloc)?;
-        defer alloc.free(head);
-        buf.appendSlice(alloc, head)?;
+        defer { unsafe { alloc.free(head); } }
+        buf.appendSlice(head)?;
 
         if (info := _.debug_info_val) {
             if (src := info.source()) {
                 if (ln := _.line()) {
-                    buf.appendSlice(alloc, "\n")?;
+                    buf.appendSlice("\n")?;
                     appendSourceExcerpt(alloc, *buf, src, ln, _.span_val)?;
                 }
             }
             if (info.referenced_locals.items.len > 0) {
-                buf.appendSlice(alloc, "\nreferenced variables:")?;
+                buf.appendSlice("\nreferenced variables:")?;
                 let i: usize = 0;
                 while (i < info.referenced_locals.items.len) : (i += 1) {
                     const loc = info.referenced_locals.items[i];
-                    buf.appendSlice(alloc, "\n    ")?;
-                    buf.appendSlice(alloc, loc.name)?;
-                    buf.appendSlice(alloc, ": ")?;
-                    buf.appendSlice(alloc, loc.value_repr)?;
+                    buf.appendSlice("\n    ")?;
+                    buf.appendSlice(loc.name)?;
+                    buf.appendSlice(": ")?;
+                    buf.appendSlice(loc.value_repr)?;
                 }
             }
         }
@@ -708,13 +708,13 @@ pub struct MjError {
             unsafe {
                 const cause_ptr = _.source_err.?;
                 const cause_str = cause_ptr.toStringAlloc(alloc)?;
-                defer alloc.free(cause_str);
-                buf.appendSlice(alloc, "\ncaused by: ")?;
-                buf.appendSlice(alloc, cause_str)?;
+                defer { unsafe { alloc.free(cause_str); } }
+                buf.appendSlice("\ncaused by: ")?;
+                buf.appendSlice(cause_str)?;
             }
         }
 
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     /// Deep-clones this error using `alloc`.
@@ -726,11 +726,11 @@ pub struct MjError {
         };
         errdefer out.deinit(alloc);
         if (det := _.detail_val) {
-            out.detail_val = alloc.dupe(u8, det)?;
+            out.detail_val = unsafe { alloc.dupe(u8, det) }?;
             out.detail_owned = true;
         }
         if (nm := _.name_val) {
-            out.name_val = alloc.dupe(u8, nm)?;
+            out.name_val = unsafe { alloc.dupe(u8, nm) }?;
             out.name_owned = true;
         }
         if (info := _.debug_info_val) {
@@ -752,12 +752,12 @@ pub struct MjError {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.detail_owned) {
             if (det := _.detail_val) {
-                alloc.free(det);
+                unsafe { alloc.free(det); }
             }
         }
         if (_.name_owned) {
             if (nm := _.name_val) {
-                alloc.free(nm);
+                unsafe { alloc.free(nm); }
             }
         }
         if (_.debug_info_val != null) {
@@ -774,7 +774,7 @@ pub struct MjError {
             unsafe {
                 const ptr = _.source_err.?;
                 ptr.deinit(alloc);
-                alloc.destroy(ptr);
+                unsafe { alloc.destroy(ptr); }
             }
             _.source_err = null;
         }
@@ -812,7 +812,7 @@ pub fn appendSourceExcerpt(
                 cur_line,
                 source[pos..content_end],
             })?;
-            defer alloc.free(line_str);
+            defer { unsafe { alloc.free(line_str); } }
             buf.appendSlice(alloc, line_str)?;
 
             if (cur_line == target_line) {

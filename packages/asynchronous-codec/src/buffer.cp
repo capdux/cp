@@ -136,7 +136,7 @@ pub struct BytesMut {
     /// Splits off the first `at` bytes into an owned slice and advances the buffer.
     pub fn splitTo(*_, allocator: std.mem.Allocator, at: usize): ([]u8)! {
         const take = if (at > _.len()) _.len() else at;
-        const out = try allocator.dupe(u8, _.data.items[_.head.._.head + take]);
+        const out = try unsafe { allocator.dupe(u8, _.data.items[_.head.._.head + take]) };
         _.advance(take);
         return out;
     }
@@ -151,7 +151,7 @@ pub struct BytesMut {
     }
 
     pub fn toOwnedSlice(*_, allocator: std.mem.Allocator): ([]u8)! {
-        const out = try allocator.dupe(u8, _.readable());
+        const out = try unsafe { allocator.dupe(u8, _.readable()) };
         _.clear();
         return out;
     }

@@ -50,8 +50,8 @@ pub struct DebugMessage {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.command);
-        allocator.free(_.message);
+        unsafe { allocator.free(_.command); }
+        unsafe { allocator.free(_.message); }
     }
 }
 
@@ -62,7 +62,7 @@ pub struct ObjectLabel {
     pub label: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.label);
+        unsafe { allocator.free(_.label); }
     }
 }
 
@@ -106,9 +106,9 @@ pub struct EglDebugLogger {
 
     pub fn log(*_, allocator: std.mem.Allocator, error_code: i32, command: []const u8, severity: DebugSeverity, msg: []const u8): !void {
         if (!_.isEnabled(severity)) return;
-        const dc = try allocator.dupe(u8, command);
-        errdefer allocator.free(dc);
-        const dm = try allocator.dupe(u8, msg);
+        const dc = try unsafe { allocator.dupe(u8, command) };
+        errdefer { unsafe { allocator.free(dc); } }
+        const dm = try unsafe { allocator.dupe(u8, msg) };
         try _.messages.append(allocator, .{
             .error_code = error_code,
             .command = dc,
@@ -121,15 +121,15 @@ pub struct EglDebugLogger {
         let i: usize = 0;
         while (i < _.labels.items.len) : (i += 1) {
             if (_.labels.items[i].object_type == object_type and _.labels.items[i].handle == handle) {
-                allocator.free(_.labels.items[i].label);
-                _.labels.items[i].label = try allocator.dupe(u8, label);
+                unsafe { allocator.free(_.labels.items[i].label); }
+                _.labels.items[i].label = try unsafe { allocator.dupe(u8, label) };
                 return;
             }
         }
         try _.labels.append(allocator, .{
             .object_type = object_type,
             .handle = handle,
-            .label = try allocator.dupe(u8, label),
+            .label = try unsafe { allocator.dupe(u8, label) },
         });
     }
 

@@ -2,6 +2,8 @@
 // Ported 1:1 from `crates.io/libflate@2.3.2` (`src/huffman.rs`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { FlateError } from "./error.cp";
 import { BitReader, BitWriter } from "./bit.cp";
 
@@ -176,13 +178,12 @@ pub struct HuffmanDecoderBuilder {
     }
 
     pub fn restoreCanonical(*_, bitwidthes: []const u8): HuffmanDecoderResult {
-        let symbols: std.ArrayListUnmanaged(SymbolWidth) = .empty;
-        defer symbols.deinit(_.alloc);
+        let symbols = ManagedVec<SymbolWidth>.init(_.alloc);
 
         let i: usize = 0;
         while (i < bitwidthes.len) {
             if (bitwidthes[i] > 0) {
-                symbols.append(_.alloc, SymbolWidth {
+                symbols.push(SymbolWidth {
                     symbol: @as(u16, @intCast(i)),
                     width: bitwidthes[i],
                 }) catch @panic("libflate: out of memory");
@@ -372,7 +373,7 @@ pub struct HuffmanEncoderBuilder {
         const opt_bw = calcOptimalMaxBitwidth(alloc, symbol_frequencies);
         const eff_bw: u8 = if (max_bitwidth < opt_bw) max_bitwidth else opt_bw;
         const code_bitwidthes = calcLengthLimitedBitwidthes(alloc, eff_bw, symbol_frequencies);
-        defer alloc.free(code_bitwidthes);
+        defer { unsafe { alloc.free(code_bitwidthes); } }
         return HuffmanEncoderBuilder.fromBitwidthes(alloc, code_bitwidthes);
     }
 
@@ -386,13 +387,12 @@ pub struct HuffmanEncoderBuilder {
     }
 
     pub fn restoreCanonical(*_, bitwidthes: []const u8): HuffmanEncoderResult {
-        let symbols: std.ArrayListUnmanaged(SymbolWidth) = .empty;
-        defer symbols.deinit(_.alloc);
+        let symbols = ManagedVec<SymbolWidth>.init(_.alloc);
 
         let i: usize = 0;
         while (i < bitwidthes.len) {
             if (bitwidthes[i] > 0) {
-                symbols.append(_.alloc, SymbolWidth {
+                symbols.push(SymbolWidth {
                     symbol: @as(u16, @intCast(i)),
                     width: bitwidthes[i],
                 }) catch @panic("libflate: out of memory");
@@ -557,8 +557,8 @@ struct PmNode {
     }
 
     static fn single(alloc: std.mem.Allocator, sym: u16, weight: usize): PmNode {
-        let s: std.ArrayListUnmanaged(u16) = .empty;
-        s.append(alloc, sym) catch @panic("libflate: out of memory");
+        let s = ManagedVec<u16>.init(alloc);
+        s.push(sym) catch @panic("libflate: out of memory");
         return PmNode { symbols: s, weight: weight };
     }
 
@@ -700,7 +700,7 @@ pub fn calcLengthLimitedBitwidthes(
     }
     packageNodes(alloc, &weighted);
 
-    let code_bitwidthes = alloc.alloc(u8, frequencies.len) catch @panic("libflate: out of memory");
+    let code_bitwidthes = unsafe { alloc.alloc(u8, frequencies.len) } catch @panic("libflate: out of memory");
     let k: usize = 0;
     while (k < code_bitwidthes.len) {
         code_bitwidthes[k] = 0;

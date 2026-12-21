@@ -1,6 +1,8 @@
 // Source: npm/generate-function@2.3.1 (https://github.com/mafintosh/generate-function, MIT) | Upstream LOC: 181 -> CP LOC: 210 (116.0%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const RESERVED: [50]string = [
     "do", "if", "in", "for", "let", "new", "try", "var", "case", "else",
     "enum", "eval", "null", "this", "true", "void", "with", "await", "break", "catch",
@@ -29,34 +31,33 @@ pub fn isVariable(name: string): bool { return isProperty(name) && !isReserved(n
 pub union(enum) FormatArg { Str: string, Int: i64, Float: f64, Bool: bool, Json: string }
 
 pub fn formatJsonString(alloc: std.mem.Allocator, s: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '"');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('"');
     const hex = "0123456789abcdef";
     for (c of s) {
-        if (c == '"') try out.appendSlice(alloc, "\\\"")
-        else if (c == '\\') try out.appendSlice(alloc, "\\\\")
-        else if (c == '\n') try out.appendSlice(alloc, "\\n")
-        else if (c == '\r') try out.appendSlice(alloc, "\\r")
-        else if (c == '\t') try out.appendSlice(alloc, "\\t")
+        if (c == '"') try out.appendSlice("\\\"")
+        else if (c == '\\') try out.appendSlice("\\\\")
+        else if (c == '\n') try out.appendSlice("\\n")
+        else if (c == '\r') try out.appendSlice("\\r")
+        else if (c == '\t') try out.appendSlice("\\t")
         else if (c < 0x20) {
-            try out.appendSlice(alloc, "\\u00");
-            try out.append(alloc, hex[@as(usize, c >> 4)]);
-            try out.append(alloc, hex[@as(usize, c & 0x0f)]);
-        } else try out.append(alloc, c);
+            try out.appendSlice("\\u00");
+            try out.appendByte(hex[@as(usize, c >> 4)]);
+            try out.appendByte(hex[@as(usize, c & 0x0f)]);
+        } else try out.appendByte(c);
     }
-    try out.append(alloc, '"');
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte('"');
+    return try out.toOwnedSlice();
 }
 
 fn appendFormatArg(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), arg: FormatArg, spec: u8): !void {
     switch (arg) {
         .Str => |s| {
-            if (spec == 'o' || spec == 'j') { const q = try formatJsonString(alloc, s); defer alloc.free(q); try out.appendSlice(alloc, q); }
+            if (spec == 'o' || spec == 'j') { const q = try formatJsonString(alloc, s); defer unsafe { alloc.free(q); } try out.appendSlice(alloc, q); }
             else try out.appendSlice(alloc, s);
         },
-        .Int => |v| { const t = try std.fmt.allocPrint(alloc, "{d}", .{v}); defer alloc.free(t); try out.appendSlice(alloc, t); },
-        .Float => |v| { const t = try std.fmt.allocPrint(alloc, "{d}", .{v}); defer alloc.free(t); try out.appendSlice(alloc, t); },
+        .Int => |v| { const t = try std.fmt.allocPrint(alloc, "{d}", .{v}); defer unsafe { alloc.free(t); } try out.appendSlice(alloc, t); },
+        .Float => |v| { const t = try std.fmt.allocPrint(alloc, "{d}", .{v}); defer unsafe { alloc.free(t); } try out.appendSlice(alloc, t); },
         .Bool => |b| try out.appendSlice(alloc, if (b) "true" else "false"),
         .Json => |raw| try out.appendSlice(alloc, raw),
     }
@@ -102,17 +103,17 @@ pub struct GenFun {
         let g = GenFun.init(alloc); errdefer g.deinit(); try g.line(first_line); return g;
     }
     pub fn deinit(*_) {
-        for (ln of _.lines.items) _.alloc.free(ln);
+        for (ln of _.lines.items) unsafe { _.alloc.free(ln); }
         _.lines.deinit(_.alloc);
-        for (vc of _.vars.items) _.alloc.free(vc.name);
+        for (vc of _.vars.items) unsafe { _.alloc.free(vc.name); }
         _.vars.deinit(_.alloc);
-        for (se of _.scope.items) { _.alloc.free(se.key); _.alloc.free(se.value); }
+        for (se of _.scope.items) { unsafe { _.alloc.free(se.key); } unsafe { _.alloc.free(se.value); } }
         _.scope.deinit(_.alloc);
     }
 
     fn pushRaw(*_, str: string): !void {
         const n: usize = if (_.indent > 0) @as(usize, @intCast(_.indent)) * 2 else 0;
-        let buf = try _.alloc.alloc(u8, n + str.len);
+        let buf = try unsafe { _.alloc.alloc(u8, n + str.len) };
         @memset(buf[0..n], ' ');
         @memcpy(buf[n..], str);
         try _.lines.append(_.alloc, buf);
@@ -137,7 +138,7 @@ pub struct GenFun {
 
     pub fn lineFmt(*_, fmt: string, args: []const FormatArg): !void {
         if (fmt.len == 0) return;
-        const f = try utilFormat(_.alloc, fmt, args); defer _.alloc.free(f); try _.pushLine(f);
+        const f = try utilFormat(_.alloc, fmt, args); defer unsafe { _.alloc.free(f); } try _.pushLine(f);
     }
 
     pub fn sym(*_, name: string?): ![]u8 {
@@ -148,19 +149,19 @@ pub struct GenFun {
             if (std.mem.eql(u8, _.vars.items[i].name, base)) {
                 const idx = _.vars.items[i].count;
                 _.vars.items[i].count += 1;
-                return if (idx == 0) try _.alloc.dupe(u8, base) else try std.fmt.allocPrint(_.alloc, "{s}{d}", .{ base, idx });
+                return if (idx == 0) try unsafe { _.alloc.dupe(u8, base) } else try std.fmt.allocPrint(_.alloc, "{s}{d}", .{ base, idx });
             }
             i += 1;
         }
-        try _.vars.append(_.alloc, VarCounter { name: try _.alloc.dupe(u8, base), count: 1 });
-        return try _.alloc.dupe(u8, base);
+        try _.vars.append(_.alloc, VarCounter { name: try unsafe { _.alloc.dupe(u8, base) }, count: 1 });
+        return try unsafe { _.alloc.dupe(u8, base) };
     }
 
     pub fn property(*_, obj: string, name: string): ![]u8 {
-        if (isProperty(name)) return if (obj.len > 0) try std.fmt.allocPrint(_.alloc, "{s}.{s}", .{ obj, name }) else try _.alloc.dupe(u8, name);
+        if (isProperty(name)) return if (obj.len > 0) try std.fmt.allocPrint(_.alloc, "{s}.{s}", .{ obj, name }) else try unsafe { _.alloc.dupe(u8, name) };
         const q = try formatJsonString(_.alloc, name);
-        defer _.alloc.free(q);
-        return if (obj.len > 0) try std.fmt.allocPrint(_.alloc, "{s}[{s}]", .{ obj, q }) else try _.alloc.dupe(u8, q);
+        defer { unsafe { _.alloc.free(q); } }
+        return if (obj.len > 0) try std.fmt.allocPrint(_.alloc, "{s}[{s}]", .{ obj, q }) else try unsafe { _.alloc.dupe(u8, q) };
     }
     pub fn propertyOnly(*_, name: string): ![]u8 { return try _.property("", name); }
 
@@ -168,42 +169,42 @@ pub struct GenFun {
         let i: usize = 0;
         while (i < _.scope.items.len) {
             if (std.mem.eql(u8, _.scope.items[i].key, key)) {
-                _.alloc.free(_.scope.items[i].value);
-                _.scope.items[i].value = try _.alloc.dupe(u8, value);
+                unsafe { _.alloc.free(_.scope.items[i].value); }
+                _.scope.items[i].value = try unsafe { _.alloc.dupe(u8, value) };
                 return;
             }
             i += 1;
         }
-        const k = try _.alloc.dupe(u8, key); errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, key) }; errdefer unsafe { _.alloc.free(k); }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.scope.append(_.alloc, ScopeEntry { key: k, value: v });
     }
 
     pub fn toString(&_): []u8 {
-        let out = std.ArrayListUnmanaged(u8).empty; errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc); errdefer out.deinit();
         let i: usize = 0;
         while (i < _.lines.items.len) {
-            if (i > 0) out.append(_.alloc, '\n') catch @panic("OOM");
-            out.appendSlice(_.alloc, _.lines.items[i]) catch @panic("OOM");
+            if (i > 0) out.appendByte('\n') catch @panic("OOM");
+            out.appendSlice(_.lines.items[i]) catch @panic("OOM");
             i += 1;
         }
-        return out.toOwnedSlice(_.alloc) catch @panic("OOM");
+        return out.toOwnedSlice() catch @panic("OOM");
     }
 
     pub fn toFunctionSource(*_, extra_keys: []const string): ![]u8 {
-        const body = _.toString(); defer _.alloc.free(body);
-        let params = std.ArrayListUnmanaged(u8).empty; defer params.deinit(_.alloc);
+        const body = _.toString(); defer unsafe { _.alloc.free(body); }
+        let params = OwnedBytes.init(_.alloc); defer params.deinit();
         let first = true;
         for (k of extra_keys) {
-            if (!first) try params.appendSlice(_.alloc, ", ");
-            try params.appendSlice(_.alloc, k); first = false;
+            if (!first) try params.appendSlice(", ");
+            try params.appendSlice(k); first = false;
         }
         for (se of _.scope.items) {
             let exists = false;
             for (k of extra_keys) { if (std.mem.eql(u8, k, se.key)) { exists = true; break; } }
             if (!exists) {
-                if (!first) try params.appendSlice(_.alloc, ", ");
-                try params.appendSlice(_.alloc, se.key); first = false;
+                if (!first) try params.appendSlice(", ");
+                try params.appendSlice(se.key); first = false;
             }
         }
         return try std.fmt.allocPrint(_.alloc, "(function({s}) {{ return ({s}); }})", .{ params.items, body });

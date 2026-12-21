@@ -1,6 +1,8 @@
 // UTF-8 path validation, owned Utf8PathBuf manipulation, relative path diffing,
 // and portable path normalization utilities for capability-based filesystems.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { CapIoError } from "./errors.cp";
 import { containsNullByte, isAbsolutePath, pathExtension, pathFileName } from "./path_sandbox.cp";
 
@@ -161,8 +163,7 @@ pub fn normalizeLexicalAlloc(allocator: std.mem.Allocator, raw: []const u8): ([]
     try validateUtf8Path(raw);
     const abs = isAbsolutePath(raw);
 
-    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer segs.deinit(allocator);
+    let segs = ManagedVec<[]const u8>.init(allocator);
 
     let pos: usize = 0;
     while (pos < raw.len) {
@@ -182,37 +183,36 @@ pub fn normalizeLexicalAlloc(allocator: std.mem.Allocator, raw: []const u8): ([]
             if (segs.items.len > 0 && !std.mem.eql(u8, segs.items[segs.items.len - 1], "..")) {
                 * = segs.pop();
             } else if (!abs) {
-                try segs.append(allocator, "..");
+                try segs.push("..");
             }
             continue;
         }
-        try segs.append(allocator, seg);
+        try segs.push(seg);
     }
 
     if (segs.items.len == 0) {
-        return allocator.dupe(u8, if (abs) "/" else ".");
+        return unsafe { allocator.dupe(u8, if (abs) "/" else ".") };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     if (abs) {
-        try out.append(allocator, '/');
+        try out.appendByte('/');
     }
     let i: usize = 0;
     while (i < segs.items.len) {
-        if (i > 0) try out.append(allocator, '/');
-        try out.appendSlice(allocator, segs.items[i]);
+        if (i > 0) try out.appendByte('/');
+        try out.appendSlice(segs.items[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Compute a relative path from `base` to `target` (both normalized paths of the same rootedness).
 pub fn diffPathsAlloc(allocator: std.mem.Allocator, base: []const u8, target: []const u8): ([]u8)! {
     const nb = try normalizeLexicalAlloc(allocator, base);
-    defer allocator.free(nb);
+    defer { unsafe { allocator.free(nb); } }
     const nt = try normalizeLexicalAlloc(allocator, target);
-    defer allocator.free(nt);
+    defer { unsafe { allocator.free(nt); } }
 
     if (isAbsolutePath(nb) != isAbsolutePath(nt)) {
         return CapIoError.InvalidInput;
@@ -234,30 +234,29 @@ pub fn diffPathsAlloc(allocator: std.mem.Allocator, base: []const u8, target: []
         common += 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let up: usize = b_segs.items.len - common;
     let first = true;
     while (up > 0) {
-        if (!first) try out.append(allocator, '/');
-        try out.appendSlice(allocator, "..");
+        if (!first) try out.appendByte('/');
+        try out.appendSlice("..");
         first = false;
         up -= 1;
     }
 
     let j: usize = common;
     while (j < t_segs.items.len) {
-        if (!first) try out.append(allocator, '/');
-        try out.appendSlice(allocator, t_segs.items[j]);
+        if (!first) try out.appendByte('/');
+        try out.appendSlice(t_segs.items[j]);
         first = false;
         j += 1;
     }
 
     if (out.items.len == 0) {
-        return allocator.dupe(u8, ".");
+        return unsafe { allocator.dupe(u8, ".") };
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn splitSegments(allocator: std.mem.Allocator, path: []const u8, out: *std.ArrayListUnmanaged([]const u8)): void! {

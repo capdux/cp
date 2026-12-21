@@ -411,10 +411,10 @@ pub struct SystemTime {
 /// Encodes a 1D slice of `i32` as PostgreSQL `INT4[]` (`Type.INT4_ARRAY`).
 pub fn int4ArrayToSql(alloc: std.mem.Allocator, values: []const i32, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.INT4_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
-    let raw_storage = try alloc.alloc(u8, values.len * 4);
-    defer alloc.free(raw_storage);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
+    let raw_storage = try unsafe { alloc.alloc(u8, values.len * 4) };
+    defer { unsafe { alloc.free(raw_storage); } }
 
     for (i of 0..values.len) {
         std.mem.writeInt(i32, raw_storage[i * 4 ..][0..4], values[i], .big);
@@ -449,10 +449,10 @@ pub fn int4ArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): ![
 /// Encodes a 1D slice of `i64` as PostgreSQL `INT8[]` (`Type.INT8_ARRAY`).
 pub fn int8ArrayToSql(alloc: std.mem.Allocator, values: []const i64, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.INT8_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
-    let raw_storage = try alloc.alloc(u8, values.len * 8);
-    defer alloc.free(raw_storage);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
+    let raw_storage = try unsafe { alloc.alloc(u8, values.len * 8) };
+    defer { unsafe { alloc.free(raw_storage); } }
 
     for (i of 0..values.len) {
         std.mem.writeInt(i64, raw_storage[i * 8 ..][0..8], values[i], .big);
@@ -487,8 +487,8 @@ pub fn int8ArrayFromSql(alloc: std.mem.Allocator, ty: Type, raw: []const u8): ![
 /// Encodes a 1D slice of UTF-8 strings as PostgreSQL `TEXT[]` (`Type.TEXT_ARRAY` or `Type.VARCHAR_ARRAY`).
 pub fn textArrayToSql(alloc: std.mem.Allocator, values: []const []const u8, ty: Type, out: *ByteBuf): !IsNull {
     if (!ty.eql(Type.TEXT_ARRAY) and !ty.eql(Type.VARCHAR_ARRAY)) return error.WrongType;
-    let elems = try alloc.alloc(([]const u8)?, values.len);
-    defer alloc.free(elems);
+    let elems = try unsafe { alloc.alloc(([]const u8)?, values.len) };
+    defer { unsafe { alloc.free(elems); } }
     for (i of 0..values.len) {
         elems[i] = values[i];
     }

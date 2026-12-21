@@ -24,11 +24,11 @@ pub const FilteredState = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (entry of _.items.items) {
-            alloc.free(entry.id);
+            unsafe { alloc.free(entry.id); }
         }
         _.items.deinit(alloc);
         for (g of _.groups.items) {
-            alloc.free(g);
+            unsafe { alloc.free(g); }
         }
         _.groups.deinit(alloc);
     }
@@ -40,7 +40,7 @@ pub const FilteredState = struct {
                 return;
             }
         }
-        const dup = try alloc.dupe(u8, id);
+        const dup = try unsafe { alloc.dupe(u8, id) };
         try _.items.append(alloc, ItemScoreEntry{ id: dup, score: score });
     }
 
@@ -55,7 +55,7 @@ pub const FilteredState = struct {
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.items.items[i].id, id)) {
-                alloc.free(_.items.items[i].id);
+                unsafe { alloc.free(_.items.items[i].id); }
                 * = _.items.orderedRemove(i);
                 return;
             }
@@ -64,14 +64,14 @@ pub const FilteredState = struct {
 
     pub fn clearGroups(*_, alloc: std.mem.Allocator) {
         for (g of _.groups.items) {
-            alloc.free(g);
+            unsafe { alloc.free(g); }
         }
         _.groups.clearRetainingCapacity();
     }
 
     pub fn addGroup(*_, alloc: std.mem.Allocator, groupId: []const u8): !void {
         if (_.hasGroup(groupId)) return;
-        const dup = try alloc.dupe(u8, groupId);
+        const dup = try unsafe { alloc.dupe(u8, groupId) };
         try _.groups.append(alloc, dup);
     }
 
@@ -103,8 +103,8 @@ pub const CommandStore = struct {
     pub scheduledMask: u16,
 
     pub static fn init(alloc: std.mem.Allocator, initialValue: []const u8): !CommandStore {
-        const searchBuf = try alloc.dupe(u8, "");
-        const valueBuf = try alloc.dupe(u8, initialValue);
+        const searchBuf = try unsafe { alloc.dupe(u8, "") };
+        const valueBuf = try unsafe { alloc.dupe(u8, initialValue) };
         return CommandStore{
             alloc: alloc,
             search: searchBuf,
@@ -121,9 +121,9 @@ pub const CommandStore = struct {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.search);
-        _.alloc.free(_.value);
-        if (sid := _.selectedItemId) _.alloc.free(sid);
+        unsafe { _.alloc.free(_.search); }
+        unsafe { _.alloc.free(_.value); }
+        if (sid := _.selectedItemId) unsafe { _.alloc.free(sid); }
         _.filtered.deinit(_.alloc);
     }
 
@@ -163,27 +163,27 @@ pub const CommandStore = struct {
 
     pub fn setSearchRaw(*_, nextSearch: []const u8): !bool {
         if (std.mem.eql(u8, _.search, nextSearch)) return false;
-        const dup = try _.alloc.dupe(u8, nextSearch);
-        _.alloc.free(_.search);
+        const dup = try unsafe { _.alloc.dupe(u8, nextSearch) };
+        unsafe { _.alloc.free(_.search); }
         _.search = dup;
         return true;
     }
 
     pub fn setValueRaw(*_, nextValue: []const u8): !bool {
         if (std.mem.eql(u8, _.value, nextValue)) return false;
-        const dup = try _.alloc.dupe(u8, nextValue);
-        _.alloc.free(_.value);
+        const dup = try unsafe { _.alloc.dupe(u8, nextValue) };
+        unsafe { _.alloc.free(_.value); }
         _.value = dup;
         return true;
     }
 
     pub fn setSelectedItemId(*_, id: ([]const u8)?): !void {
         if (old := _.selectedItemId) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
             _.selectedItemId = null;
         }
         if (nextId := id) {
-            _.selectedItemId = try _.alloc.dupe(u8, nextId);
+            _.selectedItemId = try unsafe { _.alloc.dupe(u8, nextId) };
         }
     }
 

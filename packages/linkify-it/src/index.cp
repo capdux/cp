@@ -28,7 +28,7 @@ pub struct Match {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_url && _.url.len > 0) {
-            alloc.free(_.url);
+            unsafe { alloc.free(_.url); }
             _.owned_url = false;
             _.url = "";
         }
@@ -267,12 +267,12 @@ fn scanMailName(s: []const u8, start: usize): usize {
 pub fn unpackDefaultTlds(alloc: std.mem.Allocator): [][]u8! {
     let list: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (i of 0..list.items.len) alloc.free(list.items[i]);
+        for (i of 0..list.items.len) unsafe { alloc.free(list.items[i]); }
         list.deinit(alloc);
     }
     let it = std.mem.splitScalar(u8, TLDS_DEFAULT, '|');
     while (tok := it.next()) {
-        if (tok.len > 0) try list.append(alloc, try alloc.dupe(u8, tok));
+        if (tok.len > 0) try list.append(alloc, try unsafe { alloc.dupe(u8, tok) });
     }
     let it2 = std.mem.splitScalar(u8, TLDS_2CH, '|');
     while (item := it2.next()) {
@@ -297,7 +297,7 @@ pub struct LinkifyIt {
         let self = LinkifyIt { alloc: alloc, opts: opts, tld_list: .empty, schemas: .empty };
         errdefer self.deinit();
         const defaults = try unpackDefaultTlds(alloc);
-        defer alloc.free(defaults);
+        defer { unsafe { alloc.free(defaults); } }
         for (i of 0..defaults.len) try self.tld_list.append(alloc, defaults[i]);
         try self.schemas.append(alloc, SchemaEntry { name: "http:", kind: .web });
         try self.schemas.append(alloc, SchemaEntry { name: "https:", kind: .web });
@@ -308,7 +308,7 @@ pub struct LinkifyIt {
     }
 
     pub fn deinit(*_) {
-        for (i of 0.._.tld_list.items.len) _.alloc.free(_.tld_list.items[i]);
+        for (i of 0.._.tld_list.items.len) unsafe { _.alloc.free(_.tld_list.items[i]); }
         _.tld_list.deinit(_.alloc);
         _.schemas.deinit(_.alloc);
     }
@@ -317,10 +317,10 @@ pub struct LinkifyIt {
 
     pub fn tlds(*_, list: []const []const u8, keep_old: bool): void! {
         if (!keep_old) {
-            for (i of 0.._.tld_list.items.len) _.alloc.free(_.tld_list.items[i]);
+            for (i of 0.._.tld_list.items.len) unsafe { _.alloc.free(_.tld_list.items[i]); }
             _.tld_list.clearRetainingCapacity();
         }
-        for (i of 0..list.len) try _.tld_list.append(_.alloc, try _.alloc.dupe(u8, list[i]));
+        for (i of 0..list.len) try _.tld_list.append(_.alloc, try unsafe { _.alloc.dupe(u8, list[i]) });
     }
 
     pub fn add(*_, schema: []const u8, validator: (fn([]const u8, usize) -> usize)?): void! {

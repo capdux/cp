@@ -130,7 +130,7 @@ pub const Unit = union(enum) {
     /// Clone a `Unit`, duplicating `other` slice if present.
     pub fn clone(alloc: std.mem.Allocator): Unit ! PrometheusError {
         return switch (_) {
-            .other => |s| Unit { .other = alloc.dupe(u8, s) catch return PrometheusError.OutOfMemory },
+            .other => |s| Unit { .other = unsafe { alloc.dupe(u8, s) } catch return PrometheusError.OutOfMemory },
             else => _,
         };
     }
@@ -139,7 +139,7 @@ pub const Unit = union(enum) {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .other => |s| {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) unsafe { alloc.free(s); }
             },
             else => {},
         }
@@ -170,9 +170,9 @@ pub struct OwnedLabelPair {
         name: []const u8,
         value: []const u8,
     ): OwnedLabelPair ! PrometheusError {
-        const n = alloc.dupe(u8, name) catch return PrometheusError.OutOfMemory;
-        errdefer alloc.free(n);
-        const v = alloc.dupe(u8, value) catch return PrometheusError.OutOfMemory;
+        const n = unsafe { alloc.dupe(u8, name) } catch return PrometheusError.OutOfMemory;
+        errdefer { unsafe { alloc.free(n); } }
+        const v = unsafe { alloc.dupe(u8, value) } catch return PrometheusError.OutOfMemory;
         return OwnedLabelPair { name: n, value: v };
     }
 
@@ -182,11 +182,11 @@ pub struct OwnedLabelPair {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = _.name[0..0];
         }
         if (_.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
             _.value = _.value[0..0];
         }
     }
@@ -346,10 +346,10 @@ pub struct Descriptor {
         unit: Unit?,
         labels: []const LabelPair,
     ): Descriptor ! PrometheusError {
-        const name_dup = alloc.dupe(u8, name) catch return PrometheusError.OutOfMemory;
-        errdefer alloc.free(name_dup);
-        const help_dup = alloc.dupe(u8, help) catch return PrometheusError.OutOfMemory;
-        errdefer alloc.free(help_dup);
+        const name_dup = unsafe { alloc.dupe(u8, name) } catch return PrometheusError.OutOfMemory;
+        errdefer { unsafe { alloc.free(name_dup); } }
+        const help_dup = unsafe { alloc.dupe(u8, help) } catch return PrometheusError.OutOfMemory;
+        errdefer { unsafe { alloc.free(help_dup); } }
         let unit_dup: Unit? = null;
         if (u := unit) {
             unit_dup = try u.clone(alloc);
@@ -370,8 +370,8 @@ pub struct Descriptor {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.help);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.help); }
         if (u := _.unit) {
             u.deinit(alloc);
         }

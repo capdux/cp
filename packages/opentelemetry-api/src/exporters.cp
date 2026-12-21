@@ -37,12 +37,12 @@ fn appendOtlpValueJson(allocator: std.mem.Allocator, out: *std.ArrayListUnmanage
         },
         .I64 => {
             let s = try std.fmt.allocPrint(allocator, "{{\"intValue\":\"{d}\"}}", .{val.i64_val});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .F64 => {
             let s = try std.fmt.allocPrint(allocator, "{{\"doubleValue\":{d}}}", .{val.f64_val});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .String => {
@@ -95,7 +95,7 @@ pub fn serializeSpanOtlpJson(allocator: std.mem.Allocator, span: Span): ![]u8 {
         ",\"kind\":\"{s}\",\"startTimeUnixNano\":\"{d}\",\"endTimeUnixNano\":\"{d}\",\"status\":{{\"code\":\"{s}\"}},\"attributes\":",
         .{ span.kind.name(), span.start_time_ns, span.end_time_ns, span.status.code.name() },
     );
-    defer allocator.free(meta);
+    defer { unsafe { allocator.free(meta); } }
     try out.appendSlice(allocator, meta);
     try appendAttributesJson(allocator, &out, span.attributes.items.items);
     try out.append(allocator, '}');
@@ -117,7 +117,7 @@ pub fn serializeMetricSnapshotJson(allocator: std.mem.Allocator, snap: MetricSna
         ",\"kind\":\"{s}\",\"temporality\":\"{s}\",\"timestampUnixNano\":\"{d}\",\"value\":{d},\"count\":{d},\"min\":{d},\"max\":{d}}}",
         .{ snap.kind.name(), snap.temporality.name(), snap.timestamp_ns, snap.scalar_f64, snap.count, snap.min_val, snap.max_val },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     try out.appendSlice(allocator, body);
     return out.toOwnedSlice(allocator);
 }
@@ -140,18 +140,18 @@ pub fn serializeLogRecordJson(allocator: std.mem.Allocator, rec: LogRecord): ![]
         "{{\"timeUnixNano\":\"{d}\",\"observedTimeUnixNano\":\"{d}\",\"severityNumber\":{d},\"severityText\":\"{s}\",\"body\":",
         .{ rec.timestamp_ns, rec.observed_timestamp_ns, sev_num, sev_txt },
     );
-    defer allocator.free(head);
+    defer { unsafe { allocator.free(head); } }
     try out.appendSlice(allocator, head);
     match (rec.body.kind) {
         .String => try appendJsonEscaped(allocator, &out, rec.body.str_val),
         .Int => {
             let s = try std.fmt.allocPrint(allocator, "{d}", .{rec.body.int_val});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .Double => {
             let s = try std.fmt.allocPrint(allocator, "{d}", .{rec.body.double_val});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         .Boolean => try out.appendSlice(allocator, if (rec.body.bool_val) { "true" } else { "false" }),

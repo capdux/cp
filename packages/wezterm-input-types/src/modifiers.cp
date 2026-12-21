@@ -1,6 +1,8 @@
 // Modifiers, KeyboardLedStatus, KittyKeyboardFlags, WindowDecorations, Mouse types, and Geometry.
 // Mirrors crates.io/wezterm-input-types bitflags and UI/mouse structs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim } from "cap:ascii";
 
 pub struct Point {
@@ -50,14 +52,13 @@ pub struct KeyboardLedStatus {
     pub fn remove(*_, mask: u8) { _.bits &= ~mask; }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        if (_.contains(CAPS_LOCK)) try out.appendSlice(alloc, "CAPS_LOCK");
+        let out = OwnedBytes.init(alloc);
+        if (_.contains(CAPS_LOCK)) try out.appendSlice("CAPS_LOCK");
         if (_.contains(NUM_LOCK)) {
-            if (out.items.len > 0) try out.append(alloc, '|');
-            try out.appendSlice(alloc, "NUM_LOCK");
+            if (out.items.len > 0) try out.appendByte('|');
+            try out.appendSlice("NUM_LOCK");
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -237,26 +238,25 @@ pub struct WindowDecorations {
     pub fn eql(other: WindowDecorations): bool { return _.bits == other.bits; }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        if (_.contains(TITLE)) try out.appendSlice(alloc, "TITLE");
+        let out = OwnedBytes.init(alloc);
+        if (_.contains(TITLE)) try out.appendSlice("TITLE");
         if (_.contains(RESIZE)) {
-            if (out.items.len > 0) try out.append(alloc, '|');
-            try out.appendSlice(alloc, "RESIZE");
+            if (out.items.len > 0) try out.appendByte('|');
+            try out.appendSlice("RESIZE");
         }
         if (_.contains(INTEGRATED_BUTTONS)) {
-            if (out.items.len > 0) try out.append(alloc, '|');
-            try out.appendSlice(alloc, "INTEGRATED_BUTTONS");
+            if (out.items.len > 0) try out.appendByte('|');
+            try out.appendSlice("INTEGRATED_BUTTONS");
         }
         if (_.contains(MACOS_FORCE_ENABLE_SHADOW)) {
-            if (out.items.len > 0) try out.append(alloc, '|');
-            try out.appendSlice(alloc, "MACOS_FORCE_ENABLE_SHADOW");
+            if (out.items.len > 0) try out.appendByte('|');
+            try out.appendSlice("MACOS_FORCE_ENABLE_SHADOW");
         } else if (_.contains(MACOS_FORCE_DISABLE_SHADOW)) {
-            if (out.items.len > 0) try out.append(alloc, '|');
-            try out.appendSlice(alloc, "MACOS_FORCE_DISABLE_SHADOW");
+            if (out.items.len > 0) try out.appendByte('|');
+            try out.appendSlice("MACOS_FORCE_DISABLE_SHADOW");
         }
-        if (out.items.len == 0) try out.appendSlice(alloc, "NONE");
-        return try out.toOwnedSlice(alloc);
+        if (out.items.len == 0) try out.appendSlice("NONE");
+        return try out.toOwnedSlice();
     }
 
     pub static fn fromStr(s: []const u8): !WindowDecorations {

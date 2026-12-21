@@ -1,6 +1,8 @@
 // KaTeX Common HTML Building Primitives (makeSymbol, makeSpan, makeVList, makeGlue, fontMap)
 // Ported from src/buildCommon.ts
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Mode, FontVariant, Measurement } from "./types.cp";
 import { Options } from "./options.cp";
 import { DomPool, NO_DOM } from "./domTree.cp";
@@ -157,8 +159,7 @@ pub struct VListChild {
 
 /// Build a vertical list (`vlist-t` / `vlist-r` / `vlist`) positioning children at specified vertical shifts.
 pub fn makeVList(dom: *DomPool, children: []const VListChild): !u32 {
-    let rows = std.ArrayListUnmanaged(u32).empty;
-    defer rows.deinit(dom.allocator);
+    let rows = ManagedVec<u32>.init(dom.allocator);
 
     let maxHeight: f64 = 0.0;
     let maxDepth: f64 = 0.0;
@@ -186,7 +187,7 @@ pub fn makeVList(dom: *DomPool, children: []const VListChild): !u32 {
             const mr = try dom.makeEmStr(child.marginRight);
             try dom.setStyle(rowId, "marginRight", mr);
         }
-        try rows.append(dom.allocator, rowId);
+        try rows.push(rowId);
     }
 
     const vlistClasses: [1][]const u8 = ["vlist"];

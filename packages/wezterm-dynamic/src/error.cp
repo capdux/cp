@@ -4,6 +4,8 @@
 import { Value, Object } from "./value.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub error DynamicError {
     InvalidVariantForType,
     UnknownFieldForStruct,
@@ -129,10 +131,10 @@ pub struct ErrorDetail {
         return switch (_.kind) {
             ErrorKind.InvalidVariantForType => std.fmt.allocPrint(alloc, "`{s}` is not a valid {s} variant. {s}", .{_.field_name, _.type_name, _.message}),
             ErrorKind.UnknownFieldForStruct => std.fmt.allocPrint(alloc, "`{s}` is not a valid {s} field. {s}", .{_.field_name, _.type_name, _.message}),
-            ErrorKind.Message => alloc.dupe(u8, _.message),
+            ErrorKind.Message => unsafe { alloc.dupe(u8, _.message) },
             ErrorKind.ArraySizeMismatch => std.fmt.allocPrint(alloc, "Cannot coerce vec of size {d} to array of size {d}", .{_.vec_size, _.array_size}),
             ErrorKind.NoConversion => std.fmt.allocPrint(alloc, "Cannot convert `{s}` to `{s}`", .{_.source_type, _.dest_type}),
-            ErrorKind.CharFromWrongSizedString => alloc.dupe(u8, "Expected char to be a string with a single character"),
+            ErrorKind.CharFromWrongSizedString => unsafe { alloc.dupe(u8, "Expected char to be a string with a single character") },
             ErrorKind.IncorrectNumberOfEnumKeys => std.fmt.allocPrint(alloc, "Expected a valid `{s}` variant name as single key in object, but there are {d} keys", .{_.type_name, _.num_keys}),
             ErrorKind.ErrorInField => std.fmt.allocPrint(alloc, "Error processing {s}::{s}: {s}", .{_.type_name, _.field_name, _.message}),
             ErrorKind.ErrorInNestedField => std.fmt.allocPrint(alloc, "Error processing {s} (types: {s}) {s}", .{_.field_name, _.type_name, _.message}),
@@ -152,7 +154,7 @@ pub struct WarningBuffer {
     }
 
     fn push(*_, msg: []const u8): !void {
-        const dup = try _.alloc.dupe(u8, msg);
+        const dup = try unsafe { _.alloc.dupe(u8, msg) };
         try _.messages.append(_.alloc, dup);
     }
 
@@ -166,7 +168,7 @@ pub struct WarningBuffer {
 
     fn deinit(*_) {
         for (m of _.messages.items) {
-            _.alloc.free(m);
+            unsafe { _.alloc.free(m); }
         }
         _.messages.deinit(_.alloc);
     }
@@ -241,57 +243,54 @@ pub fn jaroWinkler(a: []const u8, b: []const u8): f64 {
 
 /// Formats "Did you mean `...`?" and alternative field suggestions.
 pub fn possibleMatches(alloc: std.mem.Allocator, used: []const u8, possible: []const string): ![]u8 {
-    let suggestions = std.ArrayListUnmanaged(string).empty;
-    defer suggestions.deinit(alloc);
-    let others = std.ArrayListUnmanaged(string).empty;
-    defer others.deinit(alloc);
+    let suggestions = ManagedVec<string>.init(alloc);
+    let others = ManagedVec<string>.init(alloc);
 
     for (name of possible) {
         if (jaroWinkler(used, name) > 0.8) {
-            try suggestions.append(alloc, name);
+            try suggestions.push(name);
         } else {
-            try others.append(alloc, name);
+            try others.push(name);
         }
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (suggestions.items.len == 1) {
-        try out.appendSlice(alloc, "Did you mean `");
-        try out.appendSlice(alloc, suggestions.items[0]);
-        try out.appendSlice(alloc, "`?");
+        try out.appendSlice("Did you mean `");
+        try out.appendSlice(suggestions.items[0]);
+        try out.appendSlice("`?");
     } else if (suggestions.items.len > 1) {
-        try out.appendSlice(alloc, "Did you mean one of ");
+        try out.appendSlice("Did you mean one of ");
         for (i of 0..suggestions.items.len) {
-            if (i > 0) try out.appendSlice(alloc, ", ");
-            try out.append(alloc, '`');
-            try out.appendSlice(alloc, suggestions.items[i]);
-            try out.append(alloc, '`');
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendByte('`');
+            try out.appendSlice(suggestions.items[i]);
+            try out.appendByte('`');
         }
-        try out.append(alloc, '?');
+        try out.appendByte('?');
     }
 
     if (others.items.len > 0) {
         if (others.items.len > 5) {
-            try out.appendSlice(alloc, " There are too many alternatives to list here; consult the documentation!");
+            try out.appendSlice(" There are too many alternatives to list here; consult the documentation!");
         } else {
             if (suggestions.items.len == 0) {
-                try out.appendSlice(alloc, "Possible alternatives are ");
+                try out.appendSlice("Possible alternatives are ");
             } else if (suggestions.items.len == 1) {
-                try out.appendSlice(alloc, " The other option is ");
+                try out.appendSlice(" The other option is ");
             } else {
-                try out.appendSlice(alloc, " Other alternatives are ");
+                try out.appendSlice(" Other alternatives are ");
             }
             for (i of 0..others.items.len) {
-                if (i > 0) try out.appendSlice(alloc, ", ");
-                try out.append(alloc, '`');
-                try out.appendSlice(alloc, others.items[i]);
-                try out.append(alloc, '`');
+                if (i > 0) try out.appendSlice(", ");
+                try out.appendByte('`');
+                try out.appendSlice(others.items[i]);
+                try out.appendByte('`');
             }
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Validates unknown fields in an Object according to FromDynamicOptions.
@@ -312,10 +311,10 @@ pub fn raiseUnknownFields(alloc: std.mem.Allocator, options: FromDynamicOptions,
                 if (!found) {
                     unknown_count += 1;
                     const sugg = possibleMatches(alloc, s, possible) catch return error.OutOfMemory;
-                    defer alloc.free(sugg);
+                    defer { unsafe { alloc.free(sugg); } }
                     const detail = ErrorDetail.unknownField(type_name, s, sugg);
                     const msg = detail.format(alloc) catch return error.OutOfMemory;
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     if (options.unknown_fields == UnknownFieldAction.Warn) {
                         emitWarning(msg);
                     } else if (options.unknown_fields == UnknownFieldAction.Deny) {
@@ -340,7 +339,7 @@ pub fn raiseDeprecatedField(alloc: std.mem.Allocator, options: FromDynamicOption
     if (options.deprecated_fields == UnknownFieldAction.Ignore) return;
     const detail = ErrorDetail.deprecatedField(type_name, field_name, reason);
     const msg = detail.format(alloc) catch return error.OutOfMemory;
-    defer alloc.free(msg);
+    defer { unsafe { alloc.free(msg); } }
     if (options.deprecated_fields == UnknownFieldAction.Deny) {
         return error.DeprecatedField;
     }

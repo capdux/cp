@@ -17,6 +17,8 @@ import {
 import { formatSseComment, formatSseData, trimWhitespace, generatePrefixedId } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // UI Message Stream Outcome & Response ID Helpers
 // ============================================================================
@@ -185,27 +187,26 @@ pub fn formatSseStreamWithKeepAlives(
     parts: []const UIMessageStreamPart,
     keep_alive_every_n_parts: usize
 ): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let interval = if (keep_alive_every_n_parts == 0) 10 else keep_alive_every_n_parts;
     let i: usize = 0;
     while (i < parts.len) {
         if (i > 0 && (i % interval) == 0) {
             let ka = try formatSseComment(allocator, "keep-alive");
-            defer allocator.free(ka);
-            try buf.appendSlice(allocator, ka);
+            defer { unsafe { allocator.free(ka); } }
+            try buf.appendSlice(ka);
         }
         let j = try encodeUIMessageStreamPartJson(allocator, parts[i]);
-        defer allocator.free(j);
+        defer { unsafe { allocator.free(j); } }
         let sse = try formatSseData(allocator, j);
-        defer allocator.free(sse);
-        try buf.appendSlice(allocator, sse);
+        defer { unsafe { allocator.free(sse); } }
+        try buf.appendSlice(sse);
         i += 1;
     }
     let done = try formatSseData(allocator, "[DONE]");
-    defer allocator.free(done);
-    try buf.appendSlice(allocator, done);
-    return try buf.toOwnedSlice(allocator);
+    defer { unsafe { allocator.free(done); } }
+    try buf.appendSlice(done);
+    return try buf.toOwnedSlice();
 }
 
 // ============================================================================
@@ -216,22 +217,22 @@ pub fn encodeLegacyDataStreamPart(allocator: std.mem.Allocator, part: UIMessageS
     switch (part.kind) {
         .TextDelta => {
             let s = try stringifyJson(allocator, JSONValue.fromString(part.delta));
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             return try std.fmt.allocPrint(allocator, "0:{s}\n", .{s});
         },
         .ReasoningDelta => {
             let s = try stringifyJson(allocator, JSONValue.fromString(part.delta));
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             return try std.fmt.allocPrint(allocator, "g:{s}\n", .{s});
         },
         .Error => {
             let s = try stringifyJson(allocator, JSONValue.fromString(part.error_text));
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             return try std.fmt.allocPrint(allocator, "3:{s}\n", .{s});
         },
         .Data => {
             let s = try stringifyJson(allocator, part.data);
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             return try std.fmt.allocPrint(allocator, "2:[{s}]\n", .{s});
         },
         .Finish => {
@@ -239,10 +240,10 @@ pub fn encodeLegacyDataStreamPart(allocator: std.mem.Allocator, part: UIMessageS
                 JSONEntry{ key: "finishReason", value: JSONValue.fromString(if (part.finish_reason.len > 0) part.finish_reason else "stop") },
             ];
             let s = try stringifyJson(allocator, JSONValue.fromObject(&entries));
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             return try std.fmt.allocPrint(allocator, "d:{s}\n", .{s});
         },
-        else => return try allocator.dupe(u8, ""),
+        else => return try unsafe { allocator.dupe(u8, "") },
     }
 }
 

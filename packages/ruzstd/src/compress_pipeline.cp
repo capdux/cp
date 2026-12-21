@@ -192,7 +192,7 @@ pub struct PipelineStats {
                 _.total_sequences,
             },
         ) catch "PipelineStats";
-        return try alloc.dupe(u8, text);
+        return try unsafe { alloc.dupe(u8, text) };
     }
 }
 
@@ -203,7 +203,7 @@ pub struct PipelineResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.data = &.{};
         }
     }

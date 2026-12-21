@@ -1,6 +1,8 @@
 // WTF-8 types: CodePoint, Wtf8, Wtf8Buf, Wtf8CodePoints, IllFormedUtf16CodeUnits
 // Mirrors hstr/src/wtf8/mod.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     MAX_CODE_POINT,
     LEAD_SURROGATE_MIN,
@@ -214,16 +216,15 @@ pub struct Wtf8 {
 
     /// Converts to an owned valid UTF-8 string, replacing unpaired surrogates with U+FFFD.
     pub fn toStringLossy(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let it = _.codePoints();
         let buf: [4]u8 = undefined;
         while (cp := it.next()) {
             const scalar = cp.toCharLossy();
             const n = encodeUtf8Raw(@as(u32, scalar), &buf).?;
-            try out.appendSlice(alloc, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn toOwned(alloc: std.mem.Allocator): !Wtf8Buf {

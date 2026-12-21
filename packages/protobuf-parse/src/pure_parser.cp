@@ -2,6 +2,8 @@
 // Ported from crates.io/protobuf-parse@3.7.2 src/pure/parser.rs
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { Loc, Token, TokenKind, StrLit, Tokenizer, LexerError } from "./lexer.cp";
 import { ProtobufAbsPath, ProtobufPath, ProtoPath, PathError } from "./ident.cp";
 import {
@@ -110,7 +112,7 @@ pub struct PureParser {
                 seen_syntax = true;
                 try _.tokenizer.nextSymbolExpectEq('=');
                 const syn_str = try _.tokenizer.nextStrLitDecoded(_.allocator);
-                defer _.allocator.free(syn_str);
+                defer { unsafe { _.allocator.free(syn_str); } }
                 if (std.mem.eql(u8, syn_str, "proto2")) {
                     _.syntax = Syntax.Proto2;
                     fd.syntax = Syntax.Proto2;
@@ -140,7 +142,7 @@ pub struct PureParser {
                 if (seen_package) return error.DuplicatePackage;
                 seen_package = true;
                 const pkg_str = try _.nextFullIdent();
-                defer _.allocator.free(pkg_str);
+                defer { unsafe { _.allocator.free(pkg_str); } }
                 fd.package.deinit(_.allocator);
                 fd.package = try ProtobufAbsPath.fromPackage(_.allocator, pkg_str);
                 try _.tokenizer.nextSymbolExpectEq(';');
@@ -196,7 +198,7 @@ pub struct PureParser {
             vis = ImportVis.Weak;
         }
         const raw_path = try _.tokenizer.nextStrLitDecoded(_.allocator);
-        defer _.allocator.free(raw_path);
+        defer { unsafe { _.allocator.free(raw_path); } }
         const proto_path = try ProtoPath.fromSlice(_.allocator, raw_path);
         try _.tokenizer.nextSymbolExpectEq(';');
         return Import{
@@ -207,45 +209,43 @@ pub struct PureParser {
 
     /// Parses a dotted identifier `foo.bar.baz` (relative, no leading dot).
     fn nextFullIdent(*_: PureParser): []u8! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
         const first = try _.tokenizer.nextIdent();
-        try out.appendSlice(_.allocator, first);
+        try out.appendSlice(first);
         while (try _.tokenizer.nextSymbolIfEq('.')) {
-            try out.append(_.allocator, '.');
+            try out.appendByte('.');
             const part = try _.tokenizer.nextIdent();
-            try out.appendSlice(_.allocator, part);
+            try out.appendSlice(part);
         }
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Parses a possibly absolute protobuf type path: `.foo.Bar` or `foo.Bar`.
     fn nextTypePath(*_: PureParser): ProtobufPath! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
         if (try _.tokenizer.nextSymbolIfEq('.')) {
-            try out.append(_.allocator, '.');
+            try out.appendByte('.');
         }
         const first = try _.tokenizer.nextIdent();
-        try out.appendSlice(_.allocator, first);
+        try out.appendSlice(first);
         while (try _.tokenizer.nextSymbolIfEq('.')) {
-            try out.append(_.allocator, '.');
+            try out.appendByte('.');
             const part = try _.tokenizer.nextIdent();
-            try out.appendSlice(_.allocator, part);
+            try out.appendSlice(part);
         }
-        const slice = try out.toOwnedSlice(_.allocator);
-        defer _.allocator.free(slice);
+        const slice = try out.toOwnedSlice();
+        defer { unsafe { _.allocator.free(slice); } }
         return ProtobufPath.fromSlice(_.allocator, slice);
     }
 
     /// Parses an option name: `foo` or `(ext).bar.(baz)`.
     fn parseOptionName(*_: PureParser): ProtobufOptionName! {
-        let parts = std.ArrayListUnmanaged(OptionNamePart).empty;
+        let parts = ManagedVec<OptionNamePart>.init(_.allocator);
         errdefer {
             for (*p of parts.items) {
                 p.deinit(_.allocator);
             }
-            parts.deinit(_.allocator);
+            parts.deinit();
         }
 
         while (true) {
@@ -254,11 +254,11 @@ pub struct PureParser {
                 defer p.deinit(_.allocator);
                 try _.tokenizer.nextSymbolExpectEq(')');
                 const part = try OptionNamePart.ext(_.allocator, p.asStr());
-                try parts.append(_.allocator, part);
+                try parts.push(part);
             } else {
                 const ident = try _.tokenizer.nextIdent();
                 const part = try OptionNamePart.direct(_.allocator, ident);
-                try parts.append(_.allocator, part);
+                try parts.push(part);
             }
             if (!(try _.tokenizer.nextSymbolIfEq('.'))) {
                 break;
@@ -266,9 +266,9 @@ pub struct PureParser {
         }
 
         if (parts.items.len == 1 and !parts.items[0].is_extension) {
-            const name = try _.allocator.dupe(u8, parts.items[0].name);
+            const name = try unsafe { _.allocator.dupe(u8, parts.items[0].name) };
             parts.items[0].deinit(_.allocator);
-            parts.deinit(_.allocator);
+            parts.deinit();
             return ProtobufOptionName{
                 .is_builtin = true,
                 .builtin_name = name,
@@ -331,17 +331,17 @@ pub struct PureParser {
 
         // Repeated array literal `[ ... ]`
         if (try _.tokenizer.nextSymbolIfEq('[')) {
-            let items = std.ArrayListUnmanaged(ProtobufConstant).empty;
+            let items = ManagedVec<ProtobufConstant>.init(_.allocator);
             errdefer {
                 for (*item of items.items) {
                     item.deinit(_.allocator);
                 }
-                items.deinit(_.allocator);
+                items.deinit();
             }
             if (!(try _.tokenizer.lookaheadIsSymbol(']'))) {
                 while (true) {
                     const elem = try _.parseConstant();
-                    try items.append(_.allocator, elem);
+                    try items.push(elem);
                     if (try _.tokenizer.nextSymbolIfEq(',')) {
                         if (try _.tokenizer.lookaheadIsSymbol(']')) break;
                         continue;
@@ -466,9 +466,9 @@ pub struct PureParser {
         if (try _.tokenizer.nextSymbolIfEq('[')) {
             let first = try _.nextTypePath();
             if (try _.tokenizer.nextSymbolIfEq('/')) {
-                const prefix = try _.allocator.dupe(u8, first.asStr());
+                const prefix = try unsafe { _.allocator.dupe(u8, first.asStr()) };
                 first.deinit(_.allocator);
-                errdefer _.allocator.free(prefix);
+                errdefer { unsafe { _.allocator.free(prefix); } }
                 const full_type = try _.nextTypePath();
                 try _.tokenizer.nextSymbolExpectEq(']');
                 return ConstantMessageFieldName.initAnyTypeUrl(AnyTypeUrl{
@@ -486,7 +486,7 @@ pub struct PureParser {
     fn parseMessageAfterKeyword(*_: PureParser): ProtoMessage! {
         const loc = _.tokenizer.loc();
         const name_slice = try _.tokenizer.nextIdent();
-        const name = try _.allocator.dupe(u8, name_slice);
+        const name = try unsafe { _.allocator.dupe(u8, name_slice) };
         let msg = ProtoMessage.init(loc, name);
         errdefer msg.deinit(_.allocator);
 
@@ -538,7 +538,7 @@ pub struct PureParser {
     fn parseOneOfAfterKeyword(*_: PureParser): OneOf! {
         const loc = _.tokenizer.loc();
         const name_slice = try _.tokenizer.nextIdent();
-        const name = try _.allocator.dupe(u8, name_slice);
+        const name = try unsafe { _.allocator.dupe(u8, name_slice) };
         let oo = OneOf{
             .loc = loc,
             .name = name,
@@ -587,8 +587,8 @@ pub struct PureParser {
             errdefer val_ty.deinit(_.allocator);
             try _.tokenizer.nextSymbolExpectEq('>');
             const fname_slice = try _.tokenizer.nextIdent();
-            const fname = try _.allocator.dupe(u8, fname_slice);
-            errdefer _.allocator.free(fname);
+            const fname = try unsafe { _.allocator.dupe(u8, fname_slice) };
+            errdefer { unsafe { _.allocator.free(fname); } }
             try _.tokenizer.nextSymbolExpectEq('=');
             const num = try _.parseFieldNumber();
             let opts = std.ArrayListUnmanaged(ProtobufOption).empty;
@@ -616,8 +616,8 @@ pub struct PureParser {
             if (gname_slice.len == 0 or !std.ascii.isUpper(gname_slice[0])) {
                 return error.GroupNameMustBeCapitalized;
             }
-            const gname = try _.allocator.dupe(u8, gname_slice);
-            errdefer _.allocator.free(gname);
+            const gname = try unsafe { _.allocator.dupe(u8, gname_slice) };
+            errdefer { unsafe { _.allocator.free(gname); } }
             try _.tokenizer.nextSymbolExpectEq('=');
             const num = try _.parseFieldNumber();
             let opts = std.ArrayListUnmanaged(ProtobufOption).empty;
@@ -627,18 +627,18 @@ pub struct PureParser {
             }
             try _.parseInlineOptions(&opts);
             try _.tokenizer.nextSymbolExpectEq('{');
-            let gfields = std.ArrayListUnmanaged(Field).empty;
+            let gfields = ManagedVec<Field>.init(_.allocator);
             errdefer {
                 for (*gf of gfields.items) gf.deinit(_.allocator);
-                gfields.deinit(_.allocator);
+                gfields.deinit();
             }
             while (!(try _.tokenizer.lookaheadIsSymbol('}'))) {
                 if (try _.tokenizer.nextSymbolIfEq(';')) continue;
                 const gf = try _.parseField(false);
-                try gfields.append(_.allocator, gf);
+                try gfields.push(gf);
             }
             try _.tokenizer.nextSymbolExpectEq('}');
-            let lower_name = try _.allocator.alloc(u8, gname.len);
+            let lower_name = try unsafe { _.allocator.alloc(u8, gname.len) };
             let idx: usize = 0;
             while (idx < gname.len) {
                 lower_name[idx] = std.ascii.toLower(gname[idx]);
@@ -666,8 +666,8 @@ pub struct PureParser {
         errdefer fty.deinit(_.allocator);
 
         const fname_slice = try _.tokenizer.nextIdent();
-        const fname = try _.allocator.dupe(u8, fname_slice);
-        errdefer _.allocator.free(fname);
+        const fname = try unsafe { _.allocator.dupe(u8, fname_slice) };
+        errdefer { unsafe { _.allocator.free(fname); } }
 
         try _.tokenizer.nextSymbolExpectEq('=');
         const num = try _.parseFieldNumber();
@@ -706,16 +706,15 @@ pub struct PureParser {
                 return FieldType.primitive(prim.?);
             }
             // Followed by `.` -> qualified path starting with a scalar keyword name
-            let out = std.ArrayListUnmanaged(u8).empty;
-            errdefer out.deinit(_.allocator);
-            try out.appendSlice(_.allocator, peeked.text);
+            let out = OwnedBytes.init(_.allocator);
+            try out.appendSlice(peeked.text);
             while (try _.tokenizer.nextSymbolIfEq('.')) {
-                try out.append(_.allocator, '.');
+                try out.appendByte('.');
                 const seg = try _.tokenizer.nextIdent();
-                try out.appendSlice(_.allocator, seg);
+                try out.appendSlice(seg);
             }
-            const slice = try out.toOwnedSlice(_.allocator);
-            defer _.allocator.free(slice);
+            const slice = try out.toOwnedSlice();
+            defer { unsafe { _.allocator.free(slice); } }
             return FieldType.messageOrEnum(try ProtobufPath.fromSlice(_.allocator, slice));
         }
 
@@ -750,7 +749,7 @@ pub struct PureParser {
     fn parseEnumAfterKeyword(*_: PureParser): Enumeration! {
         const loc = _.tokenizer.loc();
         const name_slice = try _.tokenizer.nextIdent();
-        const name = try _.allocator.dupe(u8, name_slice);
+        const name = try unsafe { _.allocator.dupe(u8, name_slice) };
         let en = Enumeration{
             .loc = loc,
             .name = name,
@@ -775,8 +774,8 @@ pub struct PureParser {
             }
             const vloc = _.tokenizer.loc();
             const vname_slice = try _.tokenizer.nextIdent();
-            const vname = try _.allocator.dupe(u8, vname_slice);
-            errdefer _.allocator.free(vname);
+            const vname = try unsafe { _.allocator.dupe(u8, vname_slice) };
+            errdefer { unsafe { _.allocator.free(vname); } }
             try _.tokenizer.nextSymbolExpectEq('=');
             const num = try _.parseSignedI32();
             let vopts = std.ArrayListUnmanaged(ProtobufOption).empty;
@@ -877,7 +876,7 @@ pub struct PureParser {
     fn parseServiceAfterKeyword(*_: PureParser): Service! {
         const loc = _.tokenizer.loc();
         const name_slice = try _.tokenizer.nextIdent();
-        const name = try _.allocator.dupe(u8, name_slice);
+        const name = try unsafe { _.allocator.dupe(u8, name_slice) };
         let svc = Service{
             .loc = loc,
             .name = name,
@@ -908,8 +907,8 @@ pub struct PureParser {
     fn parseRpcAfterKeyword(*_: PureParser): Method! {
         const loc = _.tokenizer.loc();
         const name_slice = try _.tokenizer.nextIdent();
-        const name = try _.allocator.dupe(u8, name_slice);
-        errdefer _.allocator.free(name);
+        const name = try unsafe { _.allocator.dupe(u8, name_slice) };
+        errdefer { unsafe { _.allocator.free(name); } }
 
         try _.tokenizer.nextSymbolExpectEq('(');
         const client_streaming = try _.tokenizer.nextIdentIfEq("stream");
@@ -925,10 +924,10 @@ pub struct PureParser {
         errdefer output_type.deinit(_.allocator);
         try _.tokenizer.nextSymbolExpectEq(')');
 
-        let opts = std.ArrayListUnmanaged(ProtobufOption).empty;
+        let opts = ManagedVec<ProtobufOption>.init(_.allocator);
         errdefer {
             for (*o of opts.items) o.deinit(_.allocator);
-            opts.deinit(_.allocator);
+            opts.deinit();
         }
 
         if (try _.tokenizer.nextSymbolIfEq('{')) {
@@ -936,7 +935,7 @@ pub struct PureParser {
                 if (try _.tokenizer.nextSymbolIfEq(';')) continue;
                 if (try _.tokenizer.nextIdentIfEq("option")) {
                     const opt = try _.parseOptionAfterKeyword();
-                    try opts.append(_.allocator, opt);
+                    try opts.push(opt);
                     continue;
                 }
                 return error.UnexpectedToken;

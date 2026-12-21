@@ -5,6 +5,8 @@ import { TokenKind, CssToken } from "./utils.cp";
 import { CleanCssOptions, MinifyOutput } from "./options.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ---------------------------------------------------------------------------
 // Plugin Hook Registry (mirrors lib/options/plugins.js)
 // ---------------------------------------------------------------------------
@@ -151,8 +153,7 @@ pub struct SourceMapBuilder {
     }
 
     pub fn encodeMappings(allocator: std.mem.Allocator): string! {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let prev_gen_line: i64 = 0;
         let prev_gen_col: i64 = 0;
@@ -167,13 +168,13 @@ pub struct SourceMapBuilder {
                 let diff = m.gen_line - prev_gen_line;
                 let k: i64 = 0;
                 while (k < diff) {
-                    out.append(allocator, ';')?;
+                    out.appendByte(';')?;
                     k += 1;
                 }
                 prev_gen_line = m.gen_line;
                 prev_gen_col = 0;
             } else if (i > 0) {
-                out.append(allocator, ',')?;
+                out.appendByte(',')?;
             }
 
             encodeVlqValue(allocator, m.gen_col - prev_gen_col, *out)?;
@@ -188,7 +189,7 @@ pub struct SourceMapBuilder {
             i += 1;
         }
 
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -209,7 +210,7 @@ pub struct BatchOutputEntry {
     pub output: MinifyOutput,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.key.len > 0) allocator.free(_.key);
+        if (_.key.len > 0) unsafe { allocator.free(_.key); }
         _.key = "";
         _.output.deinit(allocator);
     }

@@ -2,6 +2,8 @@
 // Mirrors upstream `src/decimal128.ts` with exact 34-digit significand parsing,
 // exponent range [-6176, +6111], NaN/Infinity/-0 support, and canonical BID string formatting.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { BSONError } from "./error.cp";
 
 const EXPONENT_MAX: i32 = 6111;
@@ -256,8 +258,8 @@ pub struct Decimal128 {
         const negative = (lh.hi & SIGN_BIT_MASK) != 0;
         const comb = (lh.hi >> 58) & 0x1F;
 
-        if (comb == 0x1F) return try alloc.dupe(u8, "NaN");
-        if (comb == 0x1E) return try alloc.dupe(u8, if (negative) "-Infinity" else "Infinity");
+        if (comb == 0x1F) return try unsafe { alloc.dupe(u8, "NaN") };
+        if (comb == 0x1E) return try unsafe { alloc.dupe(u8, if (negative) "-Infinity" else "Infinity") };
 
         let biased_exp: i32 = 0;
         let significand: u128 = 0;
@@ -290,47 +292,46 @@ pub struct Decimal128 {
         const digs = dig_buf[dig_start..];
         const adj_exp: i32 = exponent + @as(i32, @intCast(digs.len)) - 1;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        if (negative) try out.append(alloc, '-');
+        let out = OwnedBytes.init(alloc);
+        if (negative) try out.appendByte('-');
 
         if (exponent <= 0 and adj_exp >= -6) {
             if (exponent == 0) {
-                try out.appendSlice(alloc, digs);
+                try out.appendSlice(digs);
             } else {
                 const shift: usize = @intCast(-exponent);
                 if (shift < digs.len) {
                     const split = digs.len - shift;
-                    try out.appendSlice(alloc, digs[0..split]);
-                    try out.append(alloc, '.');
-                    try out.appendSlice(alloc, digs[split..]);
+                    try out.appendSlice(digs[0..split]);
+                    try out.appendByte('.');
+                    try out.appendSlice(digs[split..]);
                 } else {
-                    try out.appendSlice(alloc, "0.");
+                    try out.appendSlice("0.");
                     const zeros = shift - digs.len;
-                    for (z of 0..zeros) { * = z; try out.append(alloc, '0'); }
-                    try out.appendSlice(alloc, digs);
+                    for (z of 0..zeros) { * = z; try out.appendByte('0'); }
+                    try out.appendSlice(digs);
                 }
             }
         } else {
             // Scientific notation
-            try out.append(alloc, digs[0]);
+            try out.appendByte(digs[0]);
             if (digs.len > 1) {
-                try out.append(alloc, '.');
-                try out.appendSlice(alloc, digs[1..]);
+                try out.appendByte('.');
+                try out.appendSlice(digs[1..]);
             }
-            try out.append(alloc, 'E');
-            if (adj_exp >= 0) try out.append(alloc, '+');
+            try out.appendByte('E');
+            if (adj_exp >= 0) try out.appendByte('+');
             const exp_s = try std.fmt.allocPrint(alloc, "{d}", .{ adj_exp });
-            defer alloc.free(exp_s);
-            try out.appendSlice(alloc, exp_s);
+            defer { unsafe { alloc.free(exp_s); } }
+            try out.appendSlice(exp_s);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Format as Extended JSON `{"$numberDecimal":"<str>"}`.
     pub fn toExtendedJSON(alloc: std.mem.Allocator): ![]u8 {
         const s = try _.toString(alloc);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return try std.fmt.allocPrint(alloc, "{{\"$numberDecimal\":\"{s}\"}}", .{ s });
     }
 }

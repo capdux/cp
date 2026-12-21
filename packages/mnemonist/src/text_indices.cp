@@ -4,6 +4,8 @@
 // and Symmetric Delete spelling correction engine.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { levenshteinDistance, boundedLevenshtein } from "./utils.cp";
 
@@ -20,7 +22,7 @@ pub fn defaultTokenize(allocator: std.mem.Allocator, text: []const u8): ([][]u8)
         const start = i;
         while (i < text.len && std.ascii.isAlphanumeric(text[i])) : (i += 1) {}
         if (i > start) {
-            let tok = try allocator.alloc(u8, i - start);
+            let tok = try unsafe { allocator.alloc(u8, i - start) };
             let k: usize = 0;
             while (k < tok.len) : (k += 1) {
                 let c = text[start + k];
@@ -62,7 +64,7 @@ pub struct InvertedIndex<V> {
         _.postings.deinit(_.allocator);
         i = 0;
         while (i < _.owned_terms.items.len) : (i += 1) {
-            _.allocator.free(_.owned_terms.items[i]);
+            unsafe { _.allocator.free(_.owned_terms.items[i]); }
         }
         _.owned_terms.deinit(_.allocator);
         _.term_map.deinit(_.allocator);
@@ -88,9 +90,9 @@ pub struct InvertedIndex<V> {
         defer {
             let t_i: usize = 0;
             while (t_i < toks.len) : (t_i += 1) {
-                _.allocator.free(toks[t_i]);
+                unsafe { _.allocator.free(toks[t_i]); }
             }
-            _.allocator.free(toks);
+            unsafe { _.allocator.free(toks); }
         }
 
         let i: usize = 0;
@@ -103,7 +105,7 @@ pub struct InvertedIndex<V> {
                     try list.append(_.allocator, doc_id);
                 }
             } else {
-                const owned = try _.allocator.alloc(u8, tok.len);
+                const owned = try unsafe { _.allocator.alloc(u8, tok.len) };
                 @memcpy(owned, tok);
                 const p_idx = _.postings.items.len;
                 let list: std.ArrayListUnmanaged(usize) = .empty;
@@ -129,7 +131,7 @@ pub struct InvertedIndex<V> {
                     try list.append(_.allocator, doc_id);
                 }
             } else {
-                const owned = try _.allocator.alloc(u8, tok.len);
+                const owned = try unsafe { _.allocator.alloc(u8, tok.len) };
                 @memcpy(owned, tok);
                 const p_idx = _.postings.items.len;
                 let list: std.ArrayListUnmanaged(usize) = .empty;
@@ -161,9 +163,9 @@ pub struct InvertedIndex<V> {
         defer {
             let t_i: usize = 0;
             while (t_i < toks.len) : (t_i += 1) {
-                allocator.free(toks[t_i]);
+                unsafe { allocator.free(toks[t_i]); }
             }
-            allocator.free(toks);
+            unsafe { allocator.free(toks); }
         }
         if (toks.len == 0) return try out.toOwnedSlice(allocator);
 
@@ -182,7 +184,7 @@ pub struct InvertedIndex<V> {
                 break;
             }
             const next_ids = _.postings.items[p_opt.?].items;
-            let intersected: std.ArrayListUnmanaged(usize) = .empty;
+            let intersected = ManagedVec<usize>.init(allocator);
             let a: usize = 0;
             let b: usize = 0;
             while (a < current.items.len && b < next_ids.len) {
@@ -191,7 +193,7 @@ pub struct InvertedIndex<V> {
                 } else if (next_ids[b] < current.items[a]) {
                     b += 1;
                 } else {
-                    try intersected.append(allocator, current.items[a]);
+                    try intersected.push(current.items[a]);
                     a += 1;
                     b += 1;
                 }
@@ -214,14 +216,14 @@ pub struct InvertedIndex<V> {
         defer {
             let t_i: usize = 0;
             while (t_i < toks.len) : (t_i += 1) {
-                allocator.free(toks[t_i]);
+                unsafe { allocator.free(toks[t_i]); }
             }
-            allocator.free(toks);
+            unsafe { allocator.free(toks); }
         }
         if (toks.len == 0 || _.docs.items.len == 0) return try out.toOwnedSlice(allocator);
 
-        let seen = try allocator.alloc(bool, _.docs.items.len);
-        defer allocator.free(seen);
+        let seen = try unsafe { allocator.alloc(bool, _.docs.items.len) };
+        defer { unsafe { allocator.free(seen); } }
         @memset(seen, false);
 
         let t: usize = 0;
@@ -255,7 +257,7 @@ pub struct InvertedIndex<V> {
         _.postings.clearRetainingCapacity();
         i = 0;
         while (i < _.owned_terms.items.len) : (i += 1) {
-            _.allocator.free(_.owned_terms.items[i]);
+            unsafe { _.allocator.free(_.owned_terms.items[i]); }
         }
         _.owned_terms.clearRetainingCapacity();
         _.term_map.clearRetainingCapacity();
@@ -316,7 +318,7 @@ pub struct PassjoinIndex {
         _.buckets.deinit(_.allocator);
         i = 0;
         while (i < _.owned_keys.items.len) : (i += 1) {
-            _.allocator.free(_.owned_keys.items[i]);
+            unsafe { _.allocator.free(_.owned_keys.items[i]); }
         }
         _.owned_keys.deinit(_.allocator);
         _.seg_map.deinit(_.allocator);
@@ -359,7 +361,7 @@ pub struct PassjoinIndex {
 
             const key = try PassjoinIndex.makeSegmentKey(_.allocator, item.len, p, seg);
             if (b_idx := _.seg_map.get(key)) {
-                _.allocator.free(key);
+                unsafe { _.allocator.free(key); }
                 try _.buckets.items[b_idx].doc_ids.append(_.allocator, id);
             } else {
                 const b_idx = _.buckets.items.len;
@@ -383,8 +385,8 @@ pub struct PassjoinIndex {
         const min_cand_len = if (qlen > k) qlen - k else 0;
         const max_cand_len = qlen + k;
 
-        let checked = try allocator.alloc(bool, _.items.items.len);
-        defer allocator.free(checked);
+        let checked = try unsafe { allocator.alloc(bool, _.items.items.len) };
+        defer { unsafe { allocator.free(checked); } }
         @memset(checked, false);
 
         const low_len = if (min_cand_len > _.min_len) min_cand_len else _.min_len;
@@ -410,7 +412,7 @@ pub struct PassjoinIndex {
                     while (pos <= max_pos) : (pos += 1) {
                         const sub = query[pos .. pos + seg_len];
                         const key = try PassjoinIndex.makeSegmentKey(allocator, cand_len, p, sub);
-                        defer allocator.free(key);
+                        defer { unsafe { allocator.free(key); } }
 
                         if (b_idx := _.seg_map.get(key)) {
                             const ids = _.buckets.items[b_idx].doc_ids.items;
@@ -458,7 +460,7 @@ pub struct PassjoinIndex {
         _.buckets.clearRetainingCapacity();
         i = 0;
         while (i < _.owned_keys.items.len) : (i += 1) {
-            _.allocator.free(_.owned_keys.items[i]);
+            unsafe { _.allocator.free(_.owned_keys.items[i]); }
         }
         _.owned_keys.clearRetainingCapacity();
         _.seg_map.clearRetainingCapacity();
@@ -528,7 +530,7 @@ pub struct SymSpell {
         _.delete_buckets.deinit(_.allocator);
         i = 0;
         while (i < _.owned_deletes.items.len) : (i += 1) {
-            _.allocator.free(_.owned_deletes.items[i]);
+            unsafe { _.allocator.free(_.owned_deletes.items[i]); }
         }
         _.owned_deletes.deinit(_.allocator);
         _.deletes_map.deinit(_.allocator);
@@ -561,14 +563,14 @@ pub struct SymSpell {
         defer {
             let qi: usize = 0;
             while (qi < queue.items.len) : (qi += 1) {
-                allocator.free(queue.items[qi]);
+                unsafe { allocator.free(queue.items[qi]); }
             }
             queue.deinit(allocator);
         }
         let depths: std.ArrayListUnmanaged(usize) = .empty;
         defer depths.deinit(allocator);
 
-        const initial = try allocator.alloc(u8, word.len);
+        const initial = try unsafe { allocator.alloc(u8, word.len) };
         @memcpy(initial, word);
         try queue.append(allocator, initial);
         try depths.append(allocator, 0);
@@ -581,19 +583,19 @@ pub struct SymSpell {
 
             let i: usize = 0;
             while (i < cur.len) : (i += 1) {
-                let del_buf = try allocator.alloc(u8, cur.len - 1);
+                let del_buf = try unsafe { allocator.alloc(u8, cur.len - 1) };
                 if (i > 0) @memcpy(del_buf[0..i], cur[0..i]);
                 if (i + 1 < cur.len) @memcpy(del_buf[i..], cur[i + 1 ..]);
 
                 if (seen.contains(del_buf)) {
-                    allocator.free(del_buf);
+                    unsafe { allocator.free(del_buf); }
                     continue;
                 }
                 try out.append(allocator, del_buf);
                 try seen.put(allocator, del_buf, 1);
 
                 if (d + 1 < max_d) {
-                    let q_copy = try allocator.alloc(u8, del_buf.len);
+                    let q_copy = try unsafe { allocator.alloc(u8, del_buf.len) };
                     @memcpy(q_copy, del_buf);
                     try queue.append(allocator, q_copy);
                     try depths.append(allocator, d + 1);
@@ -615,22 +617,21 @@ pub struct SymSpell {
 
         // Index deletes of the prefix up to `prefix_length`
         const pref = if (term.len > _.prefix_length) term[0.._.prefix_length] else term;
-        let deletes: std.ArrayListUnmanaged([]u8) = .empty;
-        defer deletes.deinit(_.allocator);
+        let deletes = ManagedVec<[]u8>.init(_.allocator);
         try SymSpell.generateDeletes(_.allocator, pref, _.max_distance, *deletes);
 
         // Also index `pref` itself if shorter than `term`
         if (pref.len < term.len) {
-            let p_copy = try _.allocator.alloc(u8, pref.len);
+            let p_copy = try unsafe { _.allocator.alloc(u8, pref.len) };
             @memcpy(p_copy, pref);
-            try deletes.append(_.allocator, p_copy);
+            try deletes.push(p_copy);
         }
 
         let i: usize = 0;
         while (i < deletes.items.len) : (i += 1) {
             const del_key = deletes.items[i];
             if (b_idx := _.deletes_map.get(del_key)) {
-                _.allocator.free(del_key);
+                unsafe { _.allocator.free(del_key); }
                 let list = &_.delete_buckets.items[b_idx].term_ids;
                 if (list.items.len == 0 || list.items[list.items.len - 1] != term_id) {
                     try list.append(_.allocator, term_id);
@@ -658,8 +659,8 @@ pub struct SymSpell {
         if (_.terms.items.len == 0) return try out.toOwnedSlice(allocator);
 
         const max_d = if (edit_dist_in <= _.max_distance) edit_dist_in else _.max_distance;
-        let visited = try allocator.alloc(bool, _.terms.items.len);
-        defer allocator.free(visited);
+        let visited = try unsafe { allocator.alloc(bool, _.terms.items.len) };
+        defer { unsafe { allocator.free(visited); } }
         @memset(visited, false);
 
         // 1. Exact match check
@@ -675,18 +676,18 @@ pub struct SymSpell {
 
         // 2. Check delete buckets for `query_prefix` and all its delete variants
         const q_pref = if (query.len > _.prefix_length) query[0.._.prefix_length] else query;
-        let probes: std.ArrayListUnmanaged([]u8) = .empty;
+        let probes = ManagedVec<[]u8>.init(allocator);
         defer {
             let pi: usize = 0;
             while (pi < probes.items.len) : (pi += 1) {
-                allocator.free(probes.items[pi]);
+                unsafe { allocator.free(probes.items[pi]); }
             }
-            probes.deinit(allocator);
+            probes.deinit();
         }
 
-        let qp_copy = try allocator.alloc(u8, q_pref.len);
+        let qp_copy = try unsafe { allocator.alloc(u8, q_pref.len) };
         @memcpy(qp_copy, q_pref);
-        try probes.append(allocator, qp_copy);
+        try probes.push(qp_copy);
         try SymSpell.generateDeletes(allocator, q_pref, max_d, *probes);
 
         let p_i: usize = 0;
@@ -746,7 +747,7 @@ pub struct SymSpell {
     /// Return the single best spelling suggestion for `query`, or null if none within `max_d`.
     pub fn bestSuggestion(allocator: std.mem.Allocator, query: []const u8, edit_dist: usize = 2): SymSpellMatch?! {
         const matches = try _.search(allocator, query, edit_dist);
-        defer allocator.free(matches);
+        defer { unsafe { allocator.free(matches); } }
         if (matches.len == 0) return null;
         return matches[0];
     }
@@ -760,7 +761,7 @@ pub struct SymSpell {
         _.delete_buckets.clearRetainingCapacity();
         i = 0;
         while (i < _.owned_deletes.items.len) : (i += 1) {
-            _.allocator.free(_.owned_deletes.items[i]);
+            unsafe { _.allocator.free(_.owned_deletes.items[i]); }
         }
         _.owned_deletes.clearRetainingCapacity();
         _.deletes_map.clearRetainingCapacity();

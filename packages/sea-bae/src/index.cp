@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const SeaBaeError = error{
     UnnamedField,
     EmptyTypePath,
@@ -31,8 +33,7 @@ pub struct StructSpec {
 
 /// Convert a PascalCase struct name (e.g. `MyAttr`) to `snake_case` (`my_attr`).
 pub fn toSnakeCase(allocator: std.mem.Allocator, name: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < name.len) {
         const c = name[i];
@@ -43,16 +44,16 @@ pub fn toSnakeCase(allocator: std.mem.Allocator, name: []const u8): ![]u8 {
                 const prev_digit = prev >= '0' and prev <= '9';
                 const next_lower = (i + 1 < name.len) and (name[i + 1] >= 'a' and name[i + 1] <= 'z');
                 if (prev_lower or prev_digit or (prev >= 'A' and prev <= 'Z' and next_lower)) {
-                    try out.append(allocator, '_');
+                    try out.appendByte('_');
                 }
             }
-            try out.append(allocator, c + 32);
+            try out.appendByte(c + 32);
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Extract the inner type `T` from `Option<T>` or `std::option::Option<T>`, or `null` if not an Option.
@@ -82,12 +83,11 @@ pub fn fieldIsSwitch(field: FieldSpec): bool {
 
 /// Format sorted backtick-quoted supported argument names (`\`a\`, \`b\``) for error messages.
 pub fn formatSupportedArgs(allocator: std.mem.Allocator, fields: []const FieldSpec): ![]u8 {
-    let names: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer names.deinit(allocator);
+    let names = ManagedVec<[]const u8>.init(allocator);
     let i: usize = 0;
     while (i < fields.len) {
         const n = fields[i].ident orelse return SeaBaeError.UnnamedField;
-        try names.append(allocator, n);
+        try names.push(n);
         i += 1;
     }
     // Insertion sort lexicographically
@@ -102,32 +102,27 @@ pub fn formatSupportedArgs(allocator: std.mem.Allocator, fields: []const FieldSp
         names.items[j] = key;
         i += 1;
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     i = 0;
     while (i < names.items.len) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
-        try out.append(allocator, '`');
-        try out.appendSlice(allocator, names.items[i]);
-        try out.append(allocator, '`');
+        if (i > 0) try out.appendSlice(", ");
+        try out.appendByte('`');
+        try out.appendSlice(names.items[i]);
+        try out.appendByte('`');
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Generate `impl Struct { try_from_attributes, from_attributes }` and `impl syn::parse::Parse for Struct`.
 pub fn deriveFromAttributes(allocator: std.mem.Allocator, spec: StructSpec): ![]u8 {
     const attr_name = try toSnakeCase(allocator, spec.ident);
-    defer allocator.free(attr_name);
+    defer { unsafe { allocator.free(attr_name); } }
 
-    let var_decls: std.ArrayListUnmanaged(u8) = .empty;
-    defer var_decls.deinit(allocator);
-    let match_arms: std.ArrayListUnmanaged(u8) = .empty;
-    defer match_arms.deinit(allocator);
-    let unwraps: std.ArrayListUnmanaged(u8) = .empty;
-    defer unwraps.deinit(allocator);
-    let set_fields: std.ArrayListUnmanaged(u8) = .empty;
-    defer set_fields.deinit(allocator);
+    let var_decls = OwnedBytes.init(allocator);
+    let match_arms = OwnedBytes.init(allocator);
+    let unwraps = OwnedBytes.init(allocator);
+    let set_fields = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < spec.fields.len) {
@@ -135,8 +130,8 @@ pub fn deriveFromAttributes(allocator: std.mem.Allocator, spec: StructSpec): ![]
         const fname = f.ident orelse return SeaBaeError.UnnamedField;
 
         const vd = try std.fmt.allocPrint(allocator, "        let mut {s} = std::option::Option::None;\n", .{fname});
-        defer allocator.free(vd);
-        try var_decls.appendSlice(allocator, vd);
+        defer { unsafe { allocator.free(vd); } }
+        try var_decls.appendSlice(vd);
 
         if (fieldIsSwitch(f)) {
             const arm = try std.fmt.allocPrint(
@@ -144,16 +139,16 @@ pub fn deriveFromAttributes(allocator: std.mem.Allocator, spec: StructSpec): ![]
                 "                \"{s}\" => {{\n                    {s} = std::option::Option::Some(());\n                }}\n",
                 .{ fname, fname },
             );
-            defer allocator.free(arm);
-            try match_arms.appendSlice(allocator, arm);
+            defer { unsafe { allocator.free(arm); } }
+            try match_arms.appendSlice(arm);
         } else {
             const arm = try std.fmt.allocPrint(
                 allocator,
                 "                \"{s}\" => {{\n                    input.parse::<syn::Token![=]>()?;\n                    {s} = std::option::Option::Some(input.parse()?);\n                }}\n",
                 .{ fname, fname },
             );
-            defer allocator.free(arm);
-            try match_arms.appendSlice(allocator, arm);
+            defer { unsafe { allocator.free(arm); } }
+            try match_arms.appendSlice(arm);
         }
 
         if (!fieldIsOptional(f)) {
@@ -162,17 +157,17 @@ pub fn deriveFromAttributes(allocator: std.mem.Allocator, spec: StructSpec): ![]
                 "        let {s} = if let std::option::Option::Some({s}) = {s} {{\n            {s}\n        }} else {{\n            return syn::Result::Err(input.error(&format!(\"`#[{{}}]` is missing `{{}}` argument\", \"{s}\", \"{s}\")));\n        }};\n",
                 .{ fname, fname, fname, fname, attr_name, fname },
             );
-            defer allocator.free(uw);
-            try unwraps.appendSlice(allocator, uw);
+            defer { unsafe { allocator.free(uw); } }
+            try unwraps.appendSlice(uw);
         }
 
-        if (i > 0) try set_fields.appendSlice(allocator, ", ");
-        try set_fields.appendSlice(allocator, fname);
+        if (i > 0) try set_fields.appendSlice(", ");
+        try set_fields.appendSlice(fname);
         i += 1;
     }
 
     const supported = try formatSupportedArgs(allocator, spec.fields);
-    defer allocator.free(supported);
+    defer { unsafe { allocator.free(supported); } }
 
     return std.fmt.allocPrint(
         allocator,
@@ -294,7 +289,7 @@ pub fn hasArg(args: []const ParsedArg, key: []const u8): bool {
 /// for the attribute matching `spec.ident` in snake_case, and parse its arguments.
 pub fn tryFromAttributes(allocator: std.mem.Allocator, spec: StructSpec, attrs: []const []const u8): !(([]ParsedArg)?) {
     const attr_name = try toSnakeCase(allocator, spec.ident);
-    defer allocator.free(attr_name);
+    defer { unsafe { allocator.free(attr_name); } }
 
     let i: usize = 0;
     while (i < attrs.len) {

@@ -71,7 +71,7 @@ pub struct Engine {
         slide_rects_in: []const NodeRect,
         options: EmblaOptions,
     ): Engine! {
-        let slide_rects = try allocator.dupe(NodeRect, slide_rects_in);
+        let slide_rects = try unsafe { allocator.dupe(NodeRect, slide_rects_in) };
         const axis = Axis.init(options.axis, options.direction);
         const view_size = axis.measureSize(container_rect);
         const percent = PercentOfView.init(view_size);
@@ -148,10 +148,10 @@ pub struct Engine {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.slide_rects.len > 0) allocator.free(_.slide_rects);
+        if (_.slide_rects.len > 0) unsafe { allocator.free(_.slide_rects); }
         _.sizes_info.deinit(allocator);
-        for (g of _.slide_groups) allocator.free(g.indices);
-        if (_.slide_groups.len > 0) allocator.free(_.slide_groups);
+        for (g of _.slide_groups) unsafe { allocator.free(g.indices); }
+        if (_.slide_groups.len > 0) unsafe { allocator.free(_.slide_groups); }
         _.snaps_info.deinit(allocator);
         _.slide_looper.deinit(allocator);
     }
@@ -362,7 +362,7 @@ pub struct EmblaCarousel {
 
     pub fn slidesNotInView(allocator: std.mem.Allocator): ([]usize)! {
         const in_view = try _.slidesInView(allocator);
-        defer allocator.free(in_view);
+        defer { unsafe { allocator.free(in_view); } }
         let out = std.ArrayList(usize).empty;
         errdefer out.deinit(allocator);
         let i: usize = 0;

@@ -53,14 +53,14 @@ pub struct DomNode {
     pub offset_height: f64 = 0.0,
 
     pub static fn createElement(allocator: std.mem.Allocator, tag: []const u8, doc: (*DomNode)?): !*DomNode {
-        let node = try allocator.create(DomNode);
+        let node = try unsafe { allocator.create(DomNode) };
         node.* = DomNode{
             .allocator = allocator,
             .node_type = ELEMENT_NODE,
-            .tag_name = try allocator.dupe(u8, tag),
-            .id = try allocator.dupe(u8, ""),
-            .class_name = try allocator.dupe(u8, ""),
-            .text_content = try allocator.dupe(u8, ""),
+            .tag_name = try unsafe { allocator.dupe(u8, tag) },
+            .id = try unsafe { allocator.dupe(u8, "") },
+            .class_name = try unsafe { allocator.dupe(u8, "") },
+            .text_content = try unsafe { allocator.dupe(u8, "") },
             .owner_doc = doc,
             .children = .empty,
             .attrs = .empty,
@@ -73,8 +73,8 @@ pub struct DomNode {
     pub static fn createText(allocator: std.mem.Allocator, content: []const u8, doc: (*DomNode)?): !*DomNode {
         let node = try DomNode.createElement(allocator, "#text", doc);
         node.node_type = TEXT_NODE;
-        allocator.free(node.text_content);
-        node.text_content = try allocator.dupe(u8, content);
+        unsafe { allocator.free(node.text_content); }
+        node.text_content = try unsafe { allocator.dupe(u8, content) };
         return node;
     }
 
@@ -99,28 +99,28 @@ pub struct DomNode {
     }
 
     pub fn setId(*_, new_id: []const u8): !void {
-        _.allocator.free(_.id);
-        _.id = try _.allocator.dupe(u8, new_id);
+        unsafe { _.allocator.free(_.id); }
+        _.id = try unsafe { _.allocator.dupe(u8, new_id) };
     }
 
     pub fn destroy(*_) {
-        _.allocator.free(_.tag_name);
-        _.allocator.free(_.id);
-        _.allocator.free(_.class_name);
-        _.allocator.free(_.text_content);
+        unsafe { _.allocator.free(_.tag_name); }
+        unsafe { _.allocator.free(_.id); }
+        unsafe { _.allocator.free(_.class_name); }
+        unsafe { _.allocator.free(_.text_content); }
         for (a in _.attrs.items) {
-            _.allocator.free(a.key);
-            _.allocator.free(a.value);
+            unsafe { _.allocator.free(a.key); }
+            unsafe { _.allocator.free(a.value); }
         }
         _.attrs.deinit(_.allocator);
         for (s in _.styles.items) {
-            _.allocator.free(s.key);
-            _.allocator.free(s.value);
+            unsafe { _.allocator.free(s.key); }
+            unsafe { _.allocator.free(s.value); }
         }
         _.styles.deinit(_.allocator);
         _.children.deinit(_.allocator);
         _.listeners.deinit(_.allocator);
-        _.allocator.destroy(_);
+        unsafe { _.allocator.destroy(_); }
     }
 }
 

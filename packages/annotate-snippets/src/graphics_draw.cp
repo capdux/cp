@@ -4,6 +4,8 @@
 // Ported 1:1 from annotate-snippets/src/renderer/graphics.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Stylesheet } from "./stylesheet.cp";
 import { Margin } from "./margin.cp";
 import {
@@ -59,7 +61,7 @@ pub fn maybeAnonymized(
     }
 
     const total_len = if (text.len > max_line_num_len) text.len else max_line_num_len;
-    let out = try alloc.alloc(u8, total_len);
+    let out = try unsafe { alloc.alloc(u8, total_len) };
     const pad = total_len - text.len;
     for (i of 0..pad) {
         out[i] = ' ';
@@ -310,12 +312,11 @@ pub fn drawLine(
 
     if (line_len > right) {
         // Walk characters of `code` in reverse to compute how many trailing chars to replace.
-        let char_widths: std.ArrayList(usize) = .empty;
-        defer char_widths.deinit(alloc);
+        let char_widths = ManagedVec<usize>.init(alloc);
         let p: usize = 0;
         while (p < code.len) {
             const d = decodeUtf8At(code, p);
-            try char_widths.append(alloc, charWidth(d.cp));
+            try char_widths.push(charWidth(d.cp));
             p += d.len;
         }
         let char_taken: usize = 0;
@@ -333,7 +334,7 @@ pub fn drawLine(
     }
 
     const ln_str = try maybeAnonymized(alloc, cfg, line_index, max_line_num_len, line_numbering);
-    defer alloc.free(ln_str);
+    defer { unsafe { alloc.free(ln_str); } }
     try buffer.puts(line_offset, 0, ln_str, ElementStyle.LineNumber);
 
     try drawColSeparatorNoSpace(cfg, buffer, line_offset, satSubUsize(width_offset, 2));
@@ -368,11 +369,11 @@ pub fn drawCodeLine(
                 max_line_num_len,
                 line_numbering,
             );
-            defer alloc.free(ln_str);
+            defer { unsafe { alloc.free(ln_str); } }
             try buffer.puts(row_num.* - 1, 0, ln_str, ElementStyle.LineNumber);
             try buffer.puts(row_num.* - 1, max_line_num_len + 1, "- ", ElementStyle.Removal);
             const norm = try normalizeWhitespace(alloc, line_to_remove.line);
-            defer alloc.free(norm);
+            defer { unsafe { alloc.free(norm); } }
             try buffer.puts(row_num.* - 1, max_line_num_len + 3, norm, ElementStyle.NoStyle);
             if (index < replaced_parts.len) {
                 styleSubstitutionHighlights(
@@ -413,11 +414,11 @@ pub fn drawCodeLine(
                     max_line_num_len,
                     line_numbering,
                 );
-                defer alloc.free(ln_str);
+                defer { unsafe { alloc.free(ln_str); } }
                 try buffer.puts(row_num.* - 1, 0, ln_str, ElementStyle.LineNumber);
                 try buffer.puts(row_num.* - 1, max_line_num_len + 1, "- ", ElementStyle.Removal);
                 const norm_last = try normalizeWhitespace(alloc, last_line.line);
-                defer alloc.free(norm_last);
+                defer { unsafe { alloc.free(norm_last); } }
                 try buffer.puts(row_num.* - 1, max_line_num_len + 3, norm_last, ElementStyle.NoStyle);
                 styleSubstitutionHighlights(
                     last_replaced,
@@ -438,18 +439,18 @@ pub fn drawCodeLine(
                         max_line_num_len,
                         line_numbering,
                     );
-                    defer alloc.free(add_ln_str);
+                    defer { unsafe { alloc.free(add_ln_str); } }
                     try buffer.puts(row_num.*, 0, add_ln_str, ElementStyle.LineNumber);
                     try buffer.puts(row_num.*, max_line_num_len + 1, "+ ", ElementStyle.Addition);
                     const norm_add = try normalizeWhitespace(alloc, line_to_add);
-                    defer alloc.free(norm_add);
+                    defer { unsafe { alloc.free(norm_add); } }
                     try buffer.append(row_num.*, norm_add, ElementStyle.NoStyle);
                 }
             }
         }
     } else if (is_multiline) {
         const ln_str = try maybeAnonymized(alloc, cfg, line_num, max_line_num_len, line_numbering);
-        defer alloc.free(ln_str);
+        defer { unsafe { alloc.free(ln_str); } }
         try buffer.puts(row_num.*, 0, ln_str, ElementStyle.LineNumber);
 
         const is_full_addition = highlight_parts.len == 1 &&
@@ -471,23 +472,23 @@ pub fn drawCodeLine(
         }
 
         const norm_add = try normalizeWhitespace(alloc, line_to_add);
-        defer alloc.free(norm_add);
+        defer { unsafe { alloc.free(norm_add); } }
         try buffer.puts(row_num.*, max_line_num_len + 3, norm_add, ElementStyle.NoStyle);
     } else if (show_code_change == DisplaySuggestion.Add) {
         const ln_str = try maybeAnonymized(alloc, cfg, line_num, max_line_num_len, line_numbering);
-        defer alloc.free(ln_str);
+        defer { unsafe { alloc.free(ln_str); } }
         try buffer.puts(row_num.*, 0, ln_str, ElementStyle.LineNumber);
         try buffer.puts(row_num.*, max_line_num_len + 1, "+ ", ElementStyle.Addition);
         const norm_add = try normalizeWhitespace(alloc, line_to_add);
-        defer alloc.free(norm_add);
+        defer { unsafe { alloc.free(norm_add); } }
         try buffer.append(row_num.*, norm_add, ElementStyle.NoStyle);
     } else {
         const ln_str = try maybeAnonymized(alloc, cfg, line_num, max_line_num_len, line_numbering);
-        defer alloc.free(ln_str);
+        defer { unsafe { alloc.free(ln_str); } }
         try buffer.puts(row_num.*, 0, ln_str, ElementStyle.LineNumber);
         try drawColSeparator(alloc, cfg, buffer, row_num.*, max_line_num_len + 1);
         const norm_add = try normalizeWhitespace(alloc, line_to_add);
-        defer alloc.free(norm_add);
+        defer { unsafe { alloc.free(norm_add); } }
         try buffer.append(row_num.*, norm_add, ElementStyle.NoStyle);
     }
 

@@ -2,6 +2,8 @@
 // Ported from `minijinja@3.1.0/src/value/{serialize.rs, deserialize.rs}` and `minijinja@3.1.0/src/json.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, isDigit } from "cap:ascii";
 import { encodeCodepoint } from "cap:utf8";
 import { MjError, ErrorKind, Result } from "../error.cp";
@@ -33,12 +35,12 @@ pub fn writeValueJson(
             switch (val.num_kind) {
                 .I64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{val.i64_val})?;
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     out.appendSlice(alloc, s)?;
                 },
                 .U64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{val.u64_val})?;
-                    defer alloc.free(s);
+                    defer { unsafe { alloc.free(s); } }
                     out.appendSlice(alloc, s)?;
                 },
                 .F64 => {
@@ -46,7 +48,7 @@ pub fn writeValueJson(
                         out.appendSlice(alloc, "null")?;
                     } else {
                         const s = std.fmt.allocPrint(alloc, "{d}", .{val.f64_val})?;
-                        defer alloc.free(s);
+                        defer { unsafe { alloc.free(s); } }
                         out.appendSlice(alloc, s)?;
                     }
                 },
@@ -60,7 +62,7 @@ pub fn writeValueJson(
             while (i < val.str_val.len) : (i += 1) {
                 if (i > 0) out.append(alloc, ',')?;
                 const s = std.fmt.allocPrint(alloc, "{d}", .{val.str_val[i]})?;
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 out.appendSlice(alloc, s)?;
             }
             out.append(alloc, ']')?;
@@ -131,7 +133,7 @@ pub fn writeValueJson(
                     writeJsonString(alloc, out, ks, opts.html_safe)?;
                 } else {
                     const key_json = valueToJsonAlloc(alloc, entries[i].key, JsonSerializeOptions{ html_safe: opts.html_safe, compact: true })?;
-                    defer alloc.free(key_json);
+                    defer { unsafe { alloc.free(key_json); } }
                     writeJsonString(alloc, out, key_json, opts.html_safe)?;
                 }
                 if (opts.compact && opts.indent_spaces == 0) {
@@ -162,10 +164,9 @@ fn appendIndent(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), spac
 
 /// Serializes `val` to an owned JSON byte slice with the given options.
 pub fn valueToJsonAlloc(alloc: std.mem.Allocator, val: Value, opts: JsonSerializeOptions): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     writeValueJson(alloc, *buf, val, opts, 0)?;
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 /// Serializes `val` to compact JSON (not HTML-escaped).
@@ -261,92 +262,92 @@ pub struct JsonValueParser {
 
     fn parseString(*_, alloc: std.mem.Allocator): Result(Value) {
         _.pos += 1; // skip opening '"'
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(alloc);
         while (_.pos < _.src.len) {
             const b = _.src[_.pos];
             _.pos += 1;
             if (b == '"') {
-                const owned = out.toOwnedSlice(alloc) catch {
-                    out.deinit(alloc);
+                const owned = out.toOwnedSlice() catch {
+                    out.deinit();
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 return Result(Value){ .Ok = Value.fromStrTake(owned) };
             }
             if (b == '\\') {
                 if (_.pos >= _.src.len) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "unterminated string escape") };
                 }
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => out.append(alloc, '"') catch {
-                        out.deinit(alloc);
+                    '"' => out.appendByte('"') catch {
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     },
-                    '\\' => out.append(alloc, '\\') catch {
-                        out.deinit(alloc);
+                    '\\' => out.appendByte('\\') catch {
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     },
-                    '/' => out.append(alloc, '/') catch {
-                        out.deinit(alloc);
+                    '/' => out.appendByte('/') catch {
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     },
-                    'b' => out.append(alloc, 0x08) catch {
-                        out.deinit(alloc);
+                    'b' => out.appendByte(0x08) catch {
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     },
-                    'f' => out.append(alloc, 0x0C) catch {
-                        out.deinit(alloc);
+                    'f' => out.appendByte(0x0C) catch {
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     },
-                    'n' => out.append(alloc, '\n') catch {
-                        out.deinit(alloc);
+                    'n' => out.appendByte('\n') catch {
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     },
-                    'r' => out.append(alloc, '\r') catch {
-                        out.deinit(alloc);
+                    'r' => out.appendByte('\r') catch {
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     },
-                    't' => out.append(alloc, '\t') catch {
-                        out.deinit(alloc);
+                    't' => out.appendByte('\t') catch {
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     },
                     'u' => {
                         if (_.pos + 4 > _.src.len) {
-                            out.deinit(alloc);
+                            out.deinit();
                             return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "short \\u escape") };
                         }
                         const cp_opt = parseHexDigits(_.src[_.pos .. _.pos + 4]);
                         if (cp_opt == null) {
-                            out.deinit(alloc);
+                            out.deinit();
                             return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "invalid \\u escape") };
                         }
                         _.pos += 4;
                         let enc: [4]u8 = [0, 0, 0, 0];
                         const n = encodeCodepoint(cp_opt.?, enc[0..4]);
                         if (n == 0) {
-                            out.deinit(alloc);
+                            out.deinit();
                             return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "invalid codepoint") };
                         }
-                        out.appendSlice(alloc, enc[0..n]) catch {
-                            out.deinit(alloc);
+                        out.appendSlice(enc[0..n]) catch {
+                            out.deinit();
                             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                         };
                     },
                     else => {
-                        out.deinit(alloc);
+                        out.deinit();
                         return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "unknown JSON escape") };
                     },
                 }
             } else {
-                out.append(alloc, b) catch {
-                    out.deinit(alloc);
+                out.appendByte(b) catch {
+                    out.deinit();
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
         }
-        out.deinit(alloc);
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "unterminated JSON string") };
     }
 
@@ -400,7 +401,7 @@ pub struct JsonValueParser {
             if (elem_res.isErr()) {
                 unsafe {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                 }
                 _.depth -= 1;
                 return elem_res;
@@ -408,7 +409,7 @@ pub struct JsonValueParser {
             unsafe {
                 seq.push(alloc, elem_res.unwrap()) catch {
                     seq.deinit(alloc);
-                    alloc.destroy(seq);
+                    unsafe { alloc.destroy(seq); }
                     _.depth -= 1;
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
@@ -425,7 +426,7 @@ pub struct JsonValueParser {
             }
             unsafe {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
             _.depth -= 1;
             return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "expected ',' or ']' in JSON array") };
@@ -450,7 +451,7 @@ pub struct JsonValueParser {
             if (_.pos >= _.src.len || _.src[_.pos] != '"') {
                 unsafe {
                     map.deinit(alloc);
-                    alloc.destroy(map);
+                    unsafe { alloc.destroy(map); }
                 }
                 _.depth -= 1;
                 return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "expected string key in JSON object") };
@@ -459,7 +460,7 @@ pub struct JsonValueParser {
             if (key_res.isErr()) {
                 unsafe {
                     map.deinit(alloc);
-                    alloc.destroy(map);
+                    unsafe { alloc.destroy(map); }
                 }
                 _.depth -= 1;
                 return key_res;
@@ -470,7 +471,7 @@ pub struct JsonValueParser {
                 k.deinit(alloc);
                 unsafe {
                     map.deinit(alloc);
-                    alloc.destroy(map);
+                    unsafe { alloc.destroy(map); }
                 }
                 _.depth -= 1;
                 return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "expected ':' in JSON object") };
@@ -482,7 +483,7 @@ pub struct JsonValueParser {
                 k.deinit(alloc);
                 unsafe {
                     map.deinit(alloc);
-                    alloc.destroy(map);
+                    unsafe { alloc.destroy(map); }
                 }
                 _.depth -= 1;
                 return val_res;
@@ -490,7 +491,7 @@ pub struct JsonValueParser {
             unsafe {
                 map.set(alloc, key_res.unwrap(), val_res.unwrap()) catch {
                     map.deinit(alloc);
-                    alloc.destroy(map);
+                    unsafe { alloc.destroy(map); }
                     _.depth -= 1;
                     return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
@@ -507,7 +508,7 @@ pub struct JsonValueParser {
             }
             unsafe {
                 map.deinit(alloc);
-                alloc.destroy(map);
+                unsafe { alloc.destroy(map); }
             }
             _.depth -= 1;
             return Result(Value){ .Err = MjError.new(ErrorKind.CannotDeserialize, "expected ',' or '}' in JSON object") };

@@ -100,13 +100,13 @@ pub struct MemoryBidiTransport {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.inbound.items.len) {
-            alloc.free(_.inbound.items[i]);
+            unsafe { alloc.free(_.inbound.items[i]); }
             i += 1;
         }
         _.inbound.deinit(alloc);
         i = 0;
         while (i < _.outbound.items.len) {
-            alloc.free(_.outbound.items[i]);
+            unsafe { alloc.free(_.outbound.items[i]); }
             i += 1;
         }
         _.outbound.deinit(alloc);
@@ -114,7 +114,7 @@ pub struct MemoryBidiTransport {
 
     pub fn sendMessage(*_, alloc: std.mem.Allocator, payload: string): bool! {
         if (_.closed) return false;
-        const copy = try alloc.dupe(u8, payload);
+        const copy = try unsafe { alloc.dupe(u8, payload) };
         try _.outbound.append(alloc, copy);
         _.counters.messagesSent += 1;
         _.counters.bytesSent += u64(payload.len);
@@ -123,7 +123,7 @@ pub struct MemoryBidiTransport {
 
     pub fn receiveMessage(*_, alloc: std.mem.Allocator, payload: string): bool! {
         if (_.closed) return false;
-        const copy = try alloc.dupe(u8, payload);
+        const copy = try unsafe { alloc.dupe(u8, payload) };
         try _.inbound.append(alloc, copy);
         _.counters.messagesReceived += 1;
         _.counters.bytesReceived += u64(payload.len);

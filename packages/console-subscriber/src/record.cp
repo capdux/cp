@@ -67,7 +67,7 @@ pub struct RecordedEvent {
     detail: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.detail.len > 0) { alloc.free(_.detail); _.detail = []; }
+        if (_.detail.len > 0) { unsafe { alloc.free(_.detail); } _.detail = []; }
     }
 
     pub fn toJsonLine(alloc: std.mem.Allocator): ([]u8)! {
@@ -94,16 +94,16 @@ pub struct Recorder {
         };
         errdefer rec.deinit(alloc);
         if (p := path) {
-            rec.path = alloc.dupe(u8, p)?;
+            rec.path = unsafe { alloc.dupe(u8, p) }?;
         }
         const hdr_line = rec.header.toJsonLine(alloc)?;
-        defer alloc.free(hdr_line);
+        defer { unsafe { alloc.free(hdr_line); } }
         rec.buffer.appendSlice(alloc, hdr_line)?;
         return rec;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.path) { alloc.free(p); _.path = null; }
+        if (p := _.path) { unsafe { alloc.free(p); } _.path = null; }
         _.buffer.deinit(alloc);
     }
 
@@ -113,7 +113,7 @@ pub struct Recorder {
             "{{\"kind\":\"{s}\",\"at_ns\":{d},\"id\":{d},\"meta_id\":{d},\"detail\":\"{s}\"}}\n",
             .{ kind.asStr(), at_ns, entity_id, meta_id, detail },
         )?;
-        defer alloc.free(line);
+        defer { unsafe { alloc.free(line); } }
 
         if (_.buffer.items.len + line.len > _.max_buffer_bytes) {
             _.dropped_count += 1;

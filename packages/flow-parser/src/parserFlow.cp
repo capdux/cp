@@ -1,5 +1,7 @@
 // flow-parser/src/parserFlow.cp — Flow TypeAlias, OpaqueType, Interface, Enum, and Match Pattern Parsers
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     AstNode,
     NodeKind,
@@ -72,7 +74,7 @@ pub fn parseInterfaceDeclaration(p: *ParserState, isDeclare: bool): anyerror!*As
     if (p.isPunct("<")) {
         typeParams = try parseTypeParameterDeclaration(p);
     }
-    let extendsList = std.ArrayListUnmanaged(*AstNode).empty;
+    let extendsList = ManagedVec<*AstNode>.init(p.alloc);
     if (p.eatKeyword("extends")) {
         while (!p.isEof() && !p.isPunct("{")) {
             const eStart = p.startLoc();
@@ -85,7 +87,7 @@ pub fn parseInterfaceDeclaration(p: *ParserState, isDeclare: bool): anyerror!*As
             const ext = try AstNode.createWithLoc(p.alloc, .InterfaceExtends, p.finishLoc(eStart), p.finishRange(eRng));
             try ext.setChild(p.alloc, "id", eid);
             try ext.setChild(p.alloc, "typeArguments", targs);
-            try extendsList.append(p.alloc, ext);
+            try extendsList.push(ext);
             if (!p.eatPunct(",")) break;
         }
     }
@@ -111,7 +113,7 @@ pub fn parseEnumDeclaration(p: *ParserState, isDeclare: bool): anyerror!*AstNode
     const bodyStart = p.startLoc();
     const bodyRng = p.startRange();
     try p.expectPunct("{");
-    let members = std.ArrayListUnmanaged(*AstNode).empty;
+    let members = ManagedVec<*AstNode>.init(p.alloc);
     let hasUnknown = false;
     while (!p.isEof() && !p.isPunct("}")) {
         if (p.eatPunct("...")) {
@@ -134,11 +136,11 @@ pub fn parseEnumDeclaration(p: *ParserState, isDeclare: bool): anyerror!*AstNode
             const mem = try AstNode.createWithLoc(p.alloc, mKind, p.finishLoc(mStart), p.finishRange(mRng));
             try mem.setChild(p.alloc, "id", mid);
             try mem.setChild(p.alloc, "init", initVal);
-            try members.append(p.alloc, mem);
+            try members.push(mem);
         } else {
             const mem = try AstNode.createWithLoc(p.alloc, .EnumDefaultedMember, p.finishLoc(mStart), p.finishRange(mRng));
             try mem.setChild(p.alloc, "id", mid);
-            try members.append(p.alloc, mem);
+            try members.push(mem);
         }
         if (!p.eatPunct(",")) break;
     }
@@ -161,11 +163,11 @@ pub fn parseMatchPattern(p: *ParserState): anyerror!*AstNode {
     let pat = try parseMatchSubPattern(p);
 
     if (p.isPunct("|")) {
-        let patterns = std.ArrayListUnmanaged(*AstNode).empty;
-        try patterns.append(p.alloc, pat);
+        let patterns = ManagedVec<*AstNode>.init(p.alloc);
+        try patterns.push(pat);
         while (p.eatPunct("|")) {
             const nxt = try parseMatchSubPattern(p);
-            try patterns.append(p.alloc, nxt);
+            try patterns.push(nxt);
         }
         const orPat = try AstNode.createWithLoc(p.alloc, .MatchOrPattern, p.finishLoc(startLoc), p.finishRange(startRng));
         try orPat.setChildList(p.alloc, "patterns", patterns.items);
@@ -226,7 +228,7 @@ pub fn parseMatchSubPattern(p: *ParserState): anyerror!*AstNode {
         return node;
     }
     if (p.eatPunct("[")) {
-        let elements = std.ArrayListUnmanaged(*AstNode).empty;
+        let elements = ManagedVec<*AstNode>.init(p.alloc);
         let rest: (*AstNode)? = null;
         while (!p.isEof() && !p.isPunct("]")) {
             if (p.eatPunct("...")) {
@@ -243,7 +245,7 @@ pub fn parseMatchSubPattern(p: *ParserState): anyerror!*AstNode {
                 break;
             }
             const el = try parseMatchPattern(p);
-            try elements.append(p.alloc, el);
+            try elements.push(el);
             if (!p.eatPunct(",")) break;
         }
         try p.expectPunct("]");
@@ -253,7 +255,7 @@ pub fn parseMatchSubPattern(p: *ParserState): anyerror!*AstNode {
         return node;
     }
     if (p.eatPunct("{")) {
-        let props = std.ArrayListUnmanaged(*AstNode).empty;
+        let props = ManagedVec<*AstNode>.init(p.alloc);
         let rest: (*AstNode)? = null;
         while (!p.isEof() && !p.isPunct("}")) {
             if (p.eatPunct("...")) {
@@ -278,7 +280,7 @@ pub fn parseMatchSubPattern(p: *ParserState): anyerror!*AstNode {
                 prop.setFlag(FLAG_SHORTHAND, true);
                 try prop.setChild(p.alloc, "key", key);
                 try prop.setChild(p.alloc, "pattern", bp);
-                try props.append(p.alloc, prop);
+                try props.push(prop);
             } else {
                 const key = if (p.cur().kind == .String || p.cur().kind == .Numeric) try p.parseLiteralNode() else try p.parseIdentifierNode();
                 try p.expectPunct(":");
@@ -287,7 +289,7 @@ pub fn parseMatchSubPattern(p: *ParserState): anyerror!*AstNode {
                 prop.setFlag(FLAG_SHORTHAND, false);
                 try prop.setChild(p.alloc, "key", key);
                 try prop.setChild(p.alloc, "pattern", pat);
-                try props.append(p.alloc, prop);
+                try props.push(prop);
             }
             if (!p.eatPunct(",")) break;
         }

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, startsWith } from "cap:ascii";
 import {
     StorageError,
@@ -71,42 +73,40 @@ pub fn lookupBuiltinDriver(name: []const u8): BuiltinDriverMeta? {
 // ============================================================================
 
 pub fn makePrefixedKey(allocator: std.mem.Allocator, base: []const u8, key: []const u8): ![]u8 {
-    if (base.len == 0) return try allocator.dupe(u8, key);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, base);
-    if (base[base.len - 1] != ':' && key.len > 0) try out.append(allocator, ':');
-    try out.appendSlice(allocator, key);
-    return try out.toOwnedSlice(allocator);
+    if (base.len == 0) return try unsafe { allocator.dupe(u8, key) };
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(base);
+    if (base[base.len - 1] != ':' && key.len > 0) try out.appendByte(':');
+    try out.appendSlice(key);
+    return try out.toOwnedSlice();
 }
 
 pub fn stripPrefixedKey(allocator: std.mem.Allocator, base: []const u8, full: []const u8): ![]u8 {
-    if (base.len == 0) return try allocator.dupe(u8, full);
+    if (base.len == 0) return try unsafe { allocator.dupe(u8, full) };
     if (startsWith(full, base)) {
         let rest = full[base.len..];
         if (rest.len > 0 && rest[0] == ':') rest = rest[1..];
-        return try allocator.dupe(u8, rest);
+        return try unsafe { allocator.dupe(u8, rest) };
     }
-    return try allocator.dupe(u8, full);
+    return try unsafe { allocator.dupe(u8, full) };
 }
 
 pub fn joinUrlPath(allocator: std.mem.Allocator, base_url: []const u8, key: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let b = base_url;
     while (b.len > 1 && b[b.len - 1] == '/') b = b[0 .. b.len - 1];
-    try out.appendSlice(allocator, b);
-    try out.append(allocator, '/');
+    try out.appendSlice(b);
+    try out.appendByte('/');
     for (c of key) {
         if (c == ':') {
-            try out.append(allocator, '/');
+            try out.appendByte('/');
         } else if (c == ' ') {
-            try out.appendSlice(allocator, "%20");
+            try out.appendSlice("%20");
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -216,35 +216,33 @@ pub fn buildHttpItemUrl(allocator: std.mem.Allocator, opts: HttpDriverOptions, k
 pub fn buildS3ObjectUrl(allocator: std.mem.Allocator, opts: S3DriverOptions, key: []const u8): ![]u8 {
     try validateRequiredOption(opts.bucket);
     const full_key = try makePrefixedKey(allocator, opts.base, key);
-    defer allocator.free(full_key);
-    let base_buf: std.ArrayList(u8) = .empty;
-    defer base_buf.deinit(allocator);
+    defer { unsafe { allocator.free(full_key); } }
+    let base_buf = OwnedBytes.init(allocator);
     if (opts.endpoint.len > 0) {
-        try base_buf.appendSlice(allocator, opts.endpoint);
-        if (opts.endpoint[opts.endpoint.len - 1] != '/') try base_buf.append(allocator, '/');
-        try base_buf.appendSlice(allocator, opts.bucket);
+        try base_buf.appendSlice(opts.endpoint);
+        if (opts.endpoint[opts.endpoint.len - 1] != '/') try base_buf.appendByte('/');
+        try base_buf.appendSlice(opts.bucket);
     } else {
-        try base_buf.appendSlice(allocator, "https://");
-        try base_buf.appendSlice(allocator, opts.bucket);
-        try base_buf.appendSlice(allocator, ".s3.");
-        try base_buf.appendSlice(allocator, opts.region);
-        try base_buf.appendSlice(allocator, ".amazonaws.com");
+        try base_buf.appendSlice("https://");
+        try base_buf.appendSlice(opts.bucket);
+        try base_buf.appendSlice(".s3.");
+        try base_buf.appendSlice(opts.region);
+        try base_buf.appendSlice(".amazonaws.com");
     }
     return try joinUrlPath(allocator, base_buf.items, full_key);
 }
 
 pub fn buildGitHubRawUrl(allocator: std.mem.Allocator, opts: GitHubDriverOptions, key: []const u8): ![]u8 {
     try validateRequiredOption(opts.repo);
-    let base: std.ArrayList(u8) = .empty;
-    defer base.deinit(allocator);
-    try base.appendSlice(allocator, opts.raw_url);
-    try base.append(allocator, '/');
-    try base.appendSlice(allocator, opts.repo);
-    try base.append(allocator, '/');
-    try base.appendSlice(allocator, opts.branch);
+    let base = OwnedBytes.init(allocator);
+    try base.appendSlice(opts.raw_url);
+    try base.appendByte('/');
+    try base.appendSlice(opts.repo);
+    try base.appendByte('/');
+    try base.appendSlice(opts.branch);
     if (opts.dir.len > 0) {
-        try base.append(allocator, '/');
-        try base.appendSlice(allocator, opts.dir);
+        try base.appendByte('/');
+        try base.appendSlice(opts.dir);
     }
     return try joinUrlPath(allocator, base.items, key);
 }
@@ -253,7 +251,7 @@ pub fn buildCloudflareKvUrl(allocator: std.mem.Allocator, opts: CloudflareKvHttp
     try validateRequiredOption(opts.account_id);
     try validateRequiredOption(opts.namespace_id);
     const full_key = try makePrefixedKey(allocator, opts.base, key);
-    defer allocator.free(full_key);
+    defer { unsafe { allocator.free(full_key); } }
     return try std.fmt.allocPrint(
         allocator,
         "{s}/client/v4/accounts/{s}/storage/kv/namespaces/{s}/values/{s}",
@@ -268,7 +266,7 @@ pub fn buildAzureBlobUrl(allocator: std.mem.Allocator, opts: AzureBlobOptions, k
         "https://{s}.blob.core.windows.net/{s}",
         .{ opts.account_name, opts.container_name },
     );
-    defer allocator.free(base);
+    defer { unsafe { allocator.free(base); } }
     return try joinUrlPath(allocator, base, key);
 }
 
@@ -295,12 +293,12 @@ pub struct NamespacedAdapterDriver {
         no_clear: bool,
         default_ttl: u64,
     ): !*NamespacedAdapterDriver {
-        let self = try allocator.create(NamespacedAdapterDriver);
-        errdefer allocator.destroy(self);
-        const bp = try allocator.dupe(u8, base_prefix);
-        errdefer allocator.free(bp);
-        const eu = try allocator.dupe(u8, endpoint_url);
-        errdefer allocator.free(eu);
+        let self = try unsafe { allocator.create(NamespacedAdapterDriver) };
+        errdefer { unsafe { allocator.destroy(self); } }
+        const bp = try unsafe { allocator.dupe(u8, base_prefix) };
+        errdefer { unsafe { allocator.free(bp); } }
+        const eu = try unsafe { allocator.dupe(u8, endpoint_url) };
+        errdefer { unsafe { allocator.free(eu); } }
         const mem = try MemoryDriver.create(allocator);
         self.* = NamespacedAdapterDriver{
             driver_name: driver_name,
@@ -335,14 +333,14 @@ pub struct NamespacedAdapterDriver {
     static fn vHasItem(ctx: *anyopaque, allocator: std.mem.Allocator, key: []const u8, opts: TransactionOptions): !bool {
         const self = NamespacedAdapterDriver.asSelf(ctx);
         const full = try makePrefixedKey(allocator, self.base_prefix, key);
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         return try self.store.driver().hasItem(allocator, full, opts);
     }
 
     static fn vGetItem(ctx: *anyopaque, allocator: std.mem.Allocator, key: []const u8, opts: TransactionOptions): !([]u8)? {
         const self = NamespacedAdapterDriver.asSelf(ctx);
         const full = try makePrefixedKey(allocator, self.base_prefix, key);
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         return try self.store.driver().getItem(allocator, full, opts);
     }
 
@@ -350,7 +348,7 @@ pub struct NamespacedAdapterDriver {
         const self = NamespacedAdapterDriver.asSelf(ctx);
         if (self.readonly) return StorageError.ReadOnly;
         const full = try makePrefixedKey(allocator, self.base_prefix, key);
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         try self.store.driver().setItem(allocator, full, value, opts);
     }
 
@@ -358,22 +356,22 @@ pub struct NamespacedAdapterDriver {
         const self = NamespacedAdapterDriver.asSelf(ctx);
         if (self.readonly) return StorageError.ReadOnly;
         const full = try makePrefixedKey(allocator, self.base_prefix, key);
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         try self.store.driver().removeItem(allocator, full, opts);
     }
 
     static fn vGetKeys(ctx: *anyopaque, allocator: std.mem.Allocator, base: []const u8, opts: TransactionOptions): ![][]u8 {
         const self = NamespacedAdapterDriver.asSelf(ctx);
         const full_base = try makePrefixedKey(allocator, self.base_prefix, base);
-        defer allocator.free(full_base);
+        defer { unsafe { allocator.free(full_base); } }
         const raw_keys = try self.store.driver().getKeys(allocator, full_base, TransactionOptions{});
         defer {
-            for (k of raw_keys) allocator.free(k);
-            allocator.free(raw_keys);
+            for (k of raw_keys) unsafe { allocator.free(k); }
+            unsafe { allocator.free(raw_keys); }
         }
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (k of out.items) allocator.free(k);
+            for (k of out.items) unsafe { allocator.free(k); }
             out.deinit(allocator);
         }
         for (rk of raw_keys) {
@@ -381,7 +379,7 @@ pub struct NamespacedAdapterDriver {
             if (filterKeyByBase(stripped, base) && filterKeyByDepth(stripped, opts.max_depth)) {
                 try out.append(allocator, stripped);
             } else {
-                allocator.free(stripped);
+                unsafe { allocator.free(stripped); }
             }
         }
         const slice = try out.toOwnedSlice(allocator);
@@ -392,7 +390,7 @@ pub struct NamespacedAdapterDriver {
     static fn vGetMeta(ctx: *anyopaque, allocator: std.mem.Allocator, key: []const u8, opts: TransactionOptions): !StorageMeta? {
         const self = NamespacedAdapterDriver.asSelf(ctx);
         const full = try makePrefixedKey(allocator, self.base_prefix, key);
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         return try self.store.driver().getMeta(allocator, full, opts);
     }
 
@@ -400,16 +398,16 @@ pub struct NamespacedAdapterDriver {
         const self = NamespacedAdapterDriver.asSelf(ctx);
         if (self.readonly || self.no_clear) return;
         const full_base = try makePrefixedKey(allocator, self.base_prefix, base);
-        defer allocator.free(full_base);
+        defer { unsafe { allocator.free(full_base); } }
         try self.store.driver().clear(allocator, full_base);
     }
 
     static fn vDispose(ctx: *anyopaque, allocator: std.mem.Allocator) {
         let self = NamespacedAdapterDriver.asSelf(ctx);
         self.store.driver().dispose(allocator);
-        allocator.free(self.base_prefix);
-        allocator.free(self.endpoint_url);
-        allocator.destroy(self);
+        unsafe { allocator.free(self.base_prefix); }
+        unsafe { allocator.free(self.endpoint_url); }
+        unsafe { allocator.destroy(self); }
     }
 }
 

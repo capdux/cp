@@ -320,11 +320,11 @@ pub fn parseProcNetDev(allocator: std.mem.Allocator, text: []const u8, filter_if
 /// Reads live network interface traffic stats from `/proc/net/dev`.
 pub fn networkStats(allocator: std.mem.Allocator, iface: []const u8): ![]NetworkStatsData {
     if (comptime builtin.os.tag == .linux) {
-        const text = readFileAlloc(allocator, "/proc/net/dev", 128 * 1024) catch return allocator.alloc(NetworkStatsData, 0);
-        defer allocator.free(text);
+        const text = readFileAlloc(allocator, "/proc/net/dev", 128 * 1024) catch return unsafe { allocator.alloc(NetworkStatsData, 0) };
+        defer { unsafe { allocator.free(text); } }
         return parseProcNetDev(allocator, text, iface);
     }
-    return allocator.alloc(NetworkStatsData, 0);
+    return unsafe { allocator.alloc(NetworkStatsData, 0) };
 }
 
 // ============================================================================
@@ -398,9 +398,9 @@ pub fn networkConnections(allocator: std.mem.Allocator): ![]NetworkConnectionsDa
     if (comptime builtin.os.tag == .linux) {
         for (src of PROC_NET_SOURCES) {
             const text = readFileAlloc(allocator, src.path, 512 * 1024) catch continue;
-            defer allocator.free(text);
+            defer { unsafe { allocator.free(text); } }
             const sub = parseProcNetSockets(allocator, text, src.proto, src.v6)?;
-            defer allocator.free(sub);
+            defer { unsafe { allocator.free(sub); } }
             all.appendSlice(allocator, sub)?;
         }
     }

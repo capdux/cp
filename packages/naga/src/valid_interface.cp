@@ -2,6 +2,8 @@
 // Ported from `naga-31.0.1/src/valid/{interface,handles,immediates,compose}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span, NonMaxU32 } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena, HandleVec, BadHandle, BadRangeError } from "./arena.cp";
 import {
@@ -1822,8 +1824,7 @@ pub struct InterfaceValidator {
         info: *const FunctionInfo,
     ): InterfaceErr!void {
         let immediate_count: usize = 0;
-        let seen_bindings = std.ArrayListUnmanaged(ResourceBinding).empty;
-        defer seen_bindings.deinit(allocator);
+        let seen_bindings = ManagedVec<ResourceBinding>.init(allocator);
 
         let gi: usize = 0;
         while (gi < module.global_variables.len() && gi < info.global_uses.items.len) {
@@ -1886,7 +1887,7 @@ pub struct InterfaceValidator {
                                 return error.InvalidEntryPoint;
                             }
                         }
-                        seen_bindings.append(allocator, rb) catch return error.OutOfMemory;
+                        seen_bindings.push(rb) catch return error.OutOfMemory;
                     }
                 }
             }

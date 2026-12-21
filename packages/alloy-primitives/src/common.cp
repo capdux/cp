@@ -180,7 +180,7 @@ pub fn AddressMap(comptime V: type): type {
 
         pub fn deinit(*_) {
             if (_.slots.len > 0) {
-                _.alloc.free(_.slots);
+                unsafe { _.alloc.free(_.slots); }
             }
             _.slots = &.{};
             _.count = 0;
@@ -196,7 +196,7 @@ pub fn AddressMap(comptime V: type): type {
         }
 
         fn grow(*_, new_cap: usize): !void {
-            let new_slots = _.alloc.alloc(Entry, new_cap)?;
+            let new_slots = unsafe { _.alloc.alloc(Entry, new_cap) }?;
             let i: usize = 0;
             while (i < new_cap) {
                 new_slots[i] = Entry{};
@@ -216,7 +216,7 @@ pub fn AddressMap(comptime V: type): type {
                 old_i += 1;
             }
             if (_.slots.len > 0) {
-                _.alloc.free(_.slots);
+                unsafe { _.alloc.free(_.slots); }
             }
             _.slots = new_slots;
             _.tombstones = 0;
@@ -327,7 +327,7 @@ pub fn B256Map(comptime V: type): type {
 
         pub fn deinit(*_) {
             if (_.slots.len > 0) {
-                _.alloc.free(_.slots);
+                unsafe { _.alloc.free(_.slots); }
             }
             _.slots = &.{};
             _.count = 0;
@@ -338,7 +338,7 @@ pub fn B256Map(comptime V: type): type {
         pub fn isEmpty(): bool { return _.count == 0; }
 
         fn grow(*_, new_cap: usize): !void {
-            let new_slots = _.alloc.alloc(Entry, new_cap)?;
+            let new_slots = unsafe { _.alloc.alloc(Entry, new_cap) }?;
             let i: usize = 0;
             while (i < new_cap) {
                 new_slots[i] = Entry{};
@@ -358,7 +358,7 @@ pub fn B256Map(comptime V: type): type {
                 old_i += 1;
             }
             if (_.slots.len > 0) {
-                _.alloc.free(_.slots);
+                unsafe { _.alloc.free(_.slots); }
             }
             _.slots = new_slots;
             _.tombstones = 0;
@@ -441,11 +441,11 @@ pub fn B256Map(comptime V: type): type {
 
 // Postgres NUMERIC / BYTEA binary encoding helpers for U256/Address/B256 (matching postgres.rs / sqlx.rs)
 pub fn pgEncodeByteaHex(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, 2 + data.len * 2)?;
+    let out = unsafe { alloc.alloc(u8, 2 + data.len * 2) }?;
     out[0] = '\\';
     out[1] = 'x';
     const h = hexEncodePrefixed(alloc, data)?;
-    defer alloc.free(h);
+    defer { unsafe { alloc.free(h); } }
     @memcpy(out[2..], h[2..]);
     return out;
 }

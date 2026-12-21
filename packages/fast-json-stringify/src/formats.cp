@@ -4,6 +4,8 @@ import { SchemaType, SchemaFormat, SchemaNode, RefResolver } from "./schema.cp";
 import { ValidationErrorInfo, ValidationResult } from "./validator.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct Draft07KeywordSpec {
     pub name: []const u8,
     pub expects_object: bool = false,
@@ -126,14 +128,14 @@ pub fn checkFormatUriReference(s: []const u8): bool {
 }
 
 pub fn escapeRefForAjv(alloc: std.mem.Allocator, ref_str: []const u8): ![]u8 {
-    const hash = std.mem.indexOfScalar(u8, ref_str, '#') orelse return alloc.dupe(u8, ref_str);
-    let out: std.ArrayList(u8) = .empty;
-    try out.appendSlice(alloc, ref_str[0..hash]);
+    const hash = std.mem.indexOfScalar(u8, ref_str, '#') orelse return unsafe { alloc.dupe(u8, ref_str) };
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(ref_str[0..hash]);
     for (c of ref_str[hash..]) {
-        if (c == '%') try out.appendSlice(alloc, "%25")
-        else try out.append(alloc, c);
+        if (c == '%') try out.appendSlice("%25")
+        else try out.appendByte(c);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn validateDraft07JsonValue(alloc: std.mem.Allocator, jv: JsonValue, path: []const u8, errs: *std.ArrayList(ValidationErrorInfo), depth: usize): !void {

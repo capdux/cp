@@ -2,6 +2,8 @@
 // Mirror of npm/asn1@0.2.6 lib/ber/writer.js
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { BerType } from "./types.cp";
 import { Asn1Error } from "./errors.cp";
 
@@ -25,7 +27,7 @@ pub struct BerWriter {
     pub static fn initWithOptions(alloc: std.mem.Allocator, opts: BerWriterOptions): !BerWriter {
         const initial_size: usize = if (opts.size > 0) opts.size else 1024;
         const growth: usize = if (opts.growth_factor > 1) opts.growth_factor else 8;
-        const buf = try alloc.alloc(u8, initial_size);
+        const buf = try unsafe { alloc.alloc(u8, initial_size) };
         @memset(buf, 0);
         return BerWriter {
             _alloc: alloc,
@@ -185,14 +187,13 @@ pub struct BerWriter {
 
     /// Writes a dotted-decimal OID string (e.g. `"1.2.840.113549.1.1"`) with custom tag.
     pub fn writeOIDTag(*_, s: []const u8, tag: u8): !void {
-        let arcs = std.ArrayList(u32).empty;
-        defer arcs.deinit(_._alloc);
+        let arcs = ManagedVec<u32>.init(_._alloc);
 
         let it = std.mem.splitScalar(u8, s, '.');
         while (part := it.next()) {
             if (part.len == 0) return Asn1Error.InvalidOid;
             const num = std.fmt.parseInt(u32, part, 10) catch return Asn1Error.InvalidOid;
-            try arcs.append(_._alloc, num);
+            try arcs.push(num);
         }
         // Matches upstream regex `/^([0-9]+\.){3,}[0-9]+$/` requiring >= 4 components
         if (arcs.items.len < 4) return Asn1Error.InvalidOid;

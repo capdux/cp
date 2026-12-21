@@ -34,7 +34,7 @@ pub struct ErrLineMessage {
 
     /// Clone an error message slice into an owned `ErrLineMessage`.
     pub static fn init(alloc: std.mem.Allocator, msg: []const u8): PacketLineError!ErrLineMessage {
-        const copy = alloc.dupe(u8, msg) catch return PacketLineError.OutOfMemory;
+        const copy = unsafe { alloc.dupe(u8, msg) } catch return PacketLineError.OutOfMemory;
         return ErrLineMessage { alloc: alloc, data: copy };
     }
 
@@ -45,7 +45,7 @@ pub struct ErrLineMessage {
 
     /// Free owned memory.
     pub fn deinit(*_) {
-        _.alloc.free(_.data);
+        unsafe { _.alloc.free(_.data); }
     }
 }
 

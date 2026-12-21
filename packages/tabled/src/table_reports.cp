@@ -65,16 +65,16 @@ pub struct BenchmarkReport {
 
         for (e of _.entries.items) {
             const s_ops = try std.fmt.allocPrint(alloc, "{d:.1}", .{ e.ops_per_sec });
-            defer alloc.free(s_ops);
+            defer { unsafe { alloc.free(s_ops); } }
             const s_mean = try std.fmt.allocPrint(alloc, "{d:.2}", .{ e.mean_us });
-            defer alloc.free(s_mean);
+            defer { unsafe { alloc.free(s_mean); } }
             const s_p99 = try std.fmt.allocPrint(alloc, "{d:.2}", .{ e.p99_us });
-            defer alloc.free(s_p99);
+            defer { unsafe { alloc.free(s_p99); } }
             const s_spd = try std.fmt.allocPrint(alloc, "{d:.2}x", .{ e.ops_per_sec / base_ops });
-            defer alloc.free(s_spd);
+            defer { unsafe { alloc.free(s_spd); } }
             const ratio = if (max_ops <= 0.0) 0.0 else e.ops_per_sec / max_ops;
             const s_bar = try bar_fmt.format(alloc, ratio);
-            defer alloc.free(s_bar);
+            defer { unsafe { alloc.free(s_bar); } }
 
             const row: [6][]const u8 = [e.name, s_ops, s_mean, s_p99, s_spd, s_bar];
             * = try b.pushRecord(alloc, &row);
@@ -146,16 +146,16 @@ pub struct TestSummaryReport {
                 try BadgeKind.Ok.format(alloc, "PASS")
             else
                 try BadgeKind.Error.format(alloc, "FAIL");
-            defer alloc.free(badge);
+            defer { unsafe { alloc.free(badge); } }
 
             const sp = try std.fmt.allocPrint(alloc, "{d}", .{ s.passed });
-            defer alloc.free(sp);
+            defer { unsafe { alloc.free(sp); } }
             const sf = try std.fmt.allocPrint(alloc, "{d}", .{ s.failed });
-            defer alloc.free(sf);
+            defer { unsafe { alloc.free(sf); } }
             const sk = try std.fmt.allocPrint(alloc, "{d}", .{ s.skipped });
-            defer alloc.free(sk);
+            defer { unsafe { alloc.free(sk); } }
             const sd = try displayDurationMs(alloc, s.duration_ms);
-            defer alloc.free(sd);
+            defer { unsafe { alloc.free(sd); } }
 
             const row: [6][]const u8 = [s.suite, badge, sp, sf, sk, sd];
             * = try b.pushRecord(alloc, &row);
@@ -166,15 +166,15 @@ pub struct TestSummaryReport {
             try BadgeKind.Ok.format(alloc, "ALL PASS")
         else
             try BadgeKind.Error.format(alloc, "FAILED");
-        defer alloc.free(tot_badge);
+        defer { unsafe { alloc.free(tot_badge); } }
         const tp = try std.fmt.allocPrint(alloc, "{d}", .{ tot_pass });
-        defer alloc.free(tp);
+        defer { unsafe { alloc.free(tp); } }
         const tf = try std.fmt.allocPrint(alloc, "{d}", .{ tot_fail });
-        defer alloc.free(tf);
+        defer { unsafe { alloc.free(tf); } }
         const tk = try std.fmt.allocPrint(alloc, "{d}", .{ tot_skip });
-        defer alloc.free(tk);
+        defer { unsafe { alloc.free(tk); } }
         const td = try displayDurationMs(alloc, tot_ms);
-        defer alloc.free(td);
+        defer { unsafe { alloc.free(td); } }
 
         const tot_row: [6][]const u8 = ["TOTAL", tot_badge, tp, tf, tk, td];
         * = try b.pushRecord(alloc, &tot_row);
@@ -237,8 +237,8 @@ pub struct HistogramTable {
         const span = if (hi > lo) hi - lo else 1.0;
         const bin_w = span / @as(f64, @floatFromInt(_.num_bins));
 
-        let counts = try alloc.alloc(usize, _.num_bins);
-        defer alloc.free(counts);
+        let counts = try unsafe { alloc.alloc(usize, _.num_bins) };
+        defer { unsafe { alloc.free(counts); } }
         @memset(counts, 0);
 
         for (v of samples) {
@@ -259,15 +259,15 @@ pub struct HistogramTable {
             const b_lo = lo + @as(f64, @floatFromInt(i)) * bin_w;
             const b_hi = b_lo + bin_w;
             const s_rng = try std.fmt.allocPrint(alloc, "[{d:.2}, {d:.2})", .{ b_lo, b_hi });
-            defer alloc.free(s_rng);
+            defer { unsafe { alloc.free(s_rng); } }
             const s_cnt = try std.fmt.allocPrint(alloc, "{d}", .{ counts[i] });
-            defer alloc.free(s_cnt);
+            defer { unsafe { alloc.free(s_cnt); } }
             const share = (@as(f64, @floatFromInt(counts[i])) / @as(f64, @floatFromInt(samples.len))) * 100.0;
             const s_sh = try std.fmt.allocPrint(alloc, "{d:.1}%", .{ share });
-            defer alloc.free(s_sh);
+            defer { unsafe { alloc.free(s_sh); } }
             const ratio = @as(f64, @floatFromInt(counts[i])) / @as(f64, @floatFromInt(max_cnt));
             const s_bar = try bar_fmt.format(alloc, ratio);
-            defer alloc.free(s_bar);
+            defer { unsafe { alloc.free(s_bar); } }
 
             const row: [4][]const u8 = [s_rng, s_cnt, s_sh, s_bar];
             * = try b.pushRecord(alloc, &row);

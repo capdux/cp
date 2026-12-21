@@ -1,5 +1,7 @@
 // Builder and command preparation logic for `gix-command` (1:1 port of `src/prepare.rs`).
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { commandLine, EnvEntry } from "./parse.cp";
 
 /// Standard I/O stream configuration for spawned child processes.
@@ -54,12 +56,12 @@ pub struct CommandSpec {
     pub stderr: Stdio,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.program);
-        for (a of _.argv.items) alloc.free(a);
+        unsafe { alloc.free(_.program); }
+        for (a of _.argv.items) unsafe { alloc.free(a); }
         _.argv.deinit(alloc);
         for (e of _.env.items) {
-            alloc.free(e.key);
-            alloc.free(e.value);
+            unsafe { alloc.free(e.key); }
+            unsafe { alloc.free(e.value); }
         }
         _.env.deinit(alloc);
     }
@@ -209,31 +211,31 @@ pub struct Prepare {
 
     /// Finalize this `Prepare` configuration into a `CommandSpec` (mirrors `TryFrom<Prepare> for Command`).
     pub fn toCommandSpec(alloc: std.mem.Allocator): !CommandSpec {
-        let argv: std.ArrayList([]u8) = .empty;
+        let argv = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (a of argv.items) alloc.free(a);
-            argv.deinit(alloc);
+            for (a of argv.items) unsafe { alloc.free(a); }
+            argv.deinit();
         }
         let env_out: std.ArrayList(EnvEntry) = .empty;
         errdefer {
             for (e of env_out.items) {
-                alloc.free(e.key);
-                alloc.free(e.value);
+                unsafe { alloc.free(e.key); }
+                unsafe { alloc.free(e.value); }
             }
             env_out.deinit(alloc);
         }
-        let inline_env: std.ArrayList(EnvEntry) = .empty;
+        let inline_env = ManagedVec<EnvEntry>.init(alloc);
         defer {
             for (e of inline_env.items) {
-                alloc.free(e.key);
-                alloc.free(e.value);
+                unsafe { alloc.free(e.key); }
+                unsafe { alloc.free(e.value); }
             }
-            inline_env.deinit(alloc);
+            inline_env.deinit();
         }
 
         let program_owned: []u8 = undefined;
         let program_set = false;
-        errdefer if (program_set) alloc.free(program_owned);
+        errdefer if (program_set) unsafe { alloc.free(program_owned); }
 
         if (_.use_shell) {
             let split_done = false;
@@ -242,16 +244,16 @@ pub struct Prepare {
                 if (parsed_val := parsed_opt) {
                     let parsed = parsed_val;
                     defer parsed.deinit(alloc);
-                    program_owned = alloc.dupe(u8, parsed.command)?;
+                    program_owned = unsafe { alloc.dupe(u8, parsed.command) }?;
                     program_set = true;
-                    argv.append(alloc, alloc.dupe(u8, parsed.command)?)?;
+                    argv.push(unsafe { alloc.dupe(u8, parsed.command) }?)?;
                     for (pa of parsed.args.items) {
-                        argv.append(alloc, alloc.dupe(u8, pa)?)?;
+                        argv.push(unsafe { alloc.dupe(u8, pa) }?)?;
                     }
                     for (pe of parsed.env.items) {
-                        inline_env.append(alloc, EnvEntry{
-                            .key = alloc.dupe(u8, pe.key)?,
-                            .value = alloc.dupe(u8, pe.value)?,
+                        inline_env.push(EnvEntry{
+                            .key = unsafe { alloc.dupe(u8, pe.key) }?,
+                            .value = unsafe { alloc.dupe(u8, pe.value) }?,
                         })?;
                     }
                     split_done = true;
@@ -260,51 +262,50 @@ pub struct Prepare {
 
             if (!split_done) {
                 const shell = _.shell_program orelse "sh";
-                program_owned = alloc.dupe(u8, shell)?;
+                program_owned = unsafe { alloc.dupe(u8, shell) }?;
                 program_set = true;
                 const base = std.fs.path.basename(shell);
                 const arg0 = if (base.len > 0) base else "_";
 
-                argv.append(alloc, alloc.dupe(u8, shell)?)?;
-                argv.append(alloc, alloc.dupe(u8, "-c")?)?;
+                argv.push(unsafe { alloc.dupe(u8, shell) }?)?;
+                argv.push(unsafe { alloc.dupe(u8, "-c") }?)?;
 
                 if (_.args_list.items.len > 0) {
                     if (std.mem.indexOf(u8, _.command, "$@") == null) {
-                        let cmd_buf: std.ArrayList(u8) = .empty;
-                        defer cmd_buf.deinit(alloc);
+                        let cmd_buf = OwnedBytes.init(alloc);
                         if (_.quote_command) {
                             const q = quoteSingle(alloc, _.command)?;
-                            defer alloc.free(q);
-                            cmd_buf.appendSlice(alloc, q)?;
+                            defer { unsafe { alloc.free(q); } }
+                            cmd_buf.appendSlice(q)?;
                         } else {
-                            cmd_buf.appendSlice(alloc, _.command)?;
+                            cmd_buf.appendSlice(_.command)?;
                         }
-                        cmd_buf.appendSlice(alloc, " \"$@\"")?;
-                        argv.append(alloc, cmd_buf.toOwnedSlice(alloc)?)?;
+                        cmd_buf.appendSlice(" \"$@\"")?;
+                        argv.push(cmd_buf.toOwnedSlice()?)?;
                     } else {
-                        argv.append(alloc, alloc.dupe(u8, _.command)?)?;
+                        argv.push(unsafe { alloc.dupe(u8, _.command) }?)?;
                     }
                 } else {
-                    argv.append(alloc, alloc.dupe(u8, _.command)?)?;
+                    argv.push(unsafe { alloc.dupe(u8, _.command) }?)?;
                 }
-                argv.append(alloc, alloc.dupe(u8, arg0)?)?;
+                argv.push(unsafe { alloc.dupe(u8, arg0) }?)?;
             }
         } else {
-            program_owned = alloc.dupe(u8, _.command)?;
+            program_owned = unsafe { alloc.dupe(u8, _.command) }?;
             program_set = true;
-            argv.append(alloc, alloc.dupe(u8, _.command)?)?;
+            argv.push(unsafe { alloc.dupe(u8, _.command) }?)?;
         }
 
         // Append user args
         for (a of _.args_list.items) {
-            argv.append(alloc, alloc.dupe(u8, a)?)?;
+            argv.push(unsafe { alloc.dupe(u8, a) }?)?;
         }
 
         // Append user env
         for (e of _.env_list.items) {
             env_out.append(alloc, EnvEntry{
-                .key = alloc.dupe(u8, e.key)?,
-                .value = alloc.dupe(u8, e.value)?,
+                .key = unsafe { alloc.dupe(u8, e.key) }?,
+                .value = unsafe { alloc.dupe(u8, e.value) }?,
             })?;
         }
 
@@ -356,8 +357,8 @@ pub struct Prepare {
         let spec = _.toCommandSpec(alloc)?;
         defer spec.deinit(alloc);
 
-        let argv_const = alloc.alloc([]const u8, spec.argv.items.len)?;
-        defer alloc.free(argv_const);
+        let argv_const = unsafe { alloc.alloc([]const u8, spec.argv.items.len) }?;
+        defer { unsafe { alloc.free(argv_const); } }
         let i: usize = 0;
         while (i < spec.argv.items.len) : (i += 1) {
             argv_const[i] = spec.argv.items[i];
@@ -373,27 +374,26 @@ pub struct Prepare {
 }
 
 fn quoteSingle(alloc: std.mem.Allocator, value: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.append(alloc, '\'')?;
+    let out = OwnedBytes.init(alloc);
+    out.appendByte('\'')?;
     let rem = value;
     while (pos := std.mem.indexOfAny(u8, rem, "'!")) {
-        out.appendSlice(alloc, rem[0..pos])?;
-        out.append(alloc, '\'')?;
-        out.append(alloc, '\\')?;
-        out.append(alloc, rem[pos])?;
-        out.append(alloc, '\'')?;
+        out.appendSlice(rem[0..pos])?;
+        out.appendByte('\'')?;
+        out.appendByte('\\')?;
+        out.appendByte(rem[pos])?;
+        out.appendByte('\'')?;
         rem = rem[(pos + 1)..];
     }
-    out.appendSlice(alloc, rem)?;
-    out.append(alloc, '\'')?;
-    return out.toOwnedSlice(alloc);
+    out.appendSlice(rem)?;
+    out.appendByte('\'')?;
+    return out.toOwnedSlice();
 }
 
 fn appendEnv(alloc: std.mem.Allocator, list: *std.ArrayList(EnvEntry), k: []const u8, v: []const u8): !void {
-    const key = alloc.dupe(u8, k)?;
-    errdefer alloc.free(key);
-    const val = alloc.dupe(u8, v)?;
-    errdefer alloc.free(val);
+    const key = unsafe { alloc.dupe(u8, k) }?;
+    errdefer { unsafe { alloc.free(key); } }
+    const val = unsafe { alloc.dupe(u8, v) }?;
+    errdefer { unsafe { alloc.free(val); } }
     list.append(alloc, EnvEntry{ .key = key, .value = val })?;
 }

@@ -5,6 +5,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 import { LzmaErrorSet } from "./error.cp";
 import {
     MATCH_LEN_MAX,
@@ -456,8 +458,7 @@ pub struct Lzma2WriterMt {
         else
             num_workers;
 
-        let work_buf: std.ArrayList(u8) = .empty;
-        errdefer work_buf.deinit(allocator);
+        let work_buf = OwnedBytes.init(allocator);
 
         return Lzma2WriterMt {
             allocator: allocator,

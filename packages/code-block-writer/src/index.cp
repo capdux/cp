@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error set returned by `CodeBlockWriter` operations.
 pub const WriterError = error{
     /// Passed-in indentation level was less than zero.
@@ -99,26 +101,25 @@ pub type ReverseCharCallback = *const fn (u8, usize): bool?;
 /// (1:1 port of `utils/string_utils.js` `escapeForWithinString`).
 /// Caller owns the returned slice and must free it with `allocator.free`.
 pub fn escapeForWithinString(allocator: std.mem.Allocator, str: []const u8, quote_kind: u8): ![]u8 {
-    let result: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer result.deinit(allocator);
+    let result = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < str.len) {
         if (str[i] == quote_kind) {
-            try result.append(allocator, '\\');
+            try result.appendByte('\\');
         } else if (str[i] == '\r' && i + 1 < str.len && str[i + 1] == '\n') {
-            try result.appendSlice(allocator, "\\r\\n\\");
+            try result.appendSlice("\\r\\n\\");
             i += 1; // skip the \r
         } else if (str[i] == '\n') {
-            try result.appendSlice(allocator, "\\n\\");
+            try result.appendSlice("\\n\\");
         } else if (str[i] == '\\') {
-            try result.append(allocator, '\\');
+            try result.appendByte('\\');
         }
-        try result.append(allocator, str[i]);
+        try result.appendByte(str[i]);
         i += 1;
     }
 
-    return result.toOwnedSlice(allocator);
+    return result.toOwnedSlice();
 }
 
 /// Resolves either a direct string slice or a lazy string provider function
@@ -144,9 +145,9 @@ pub fn isRegExStart(current_char: u8, past_char: u8?, past_past_char: u8?): bool
 /// Allocates the single-level indentation string (`"\t"` or `number_spaces` spaces).
 pub fn getIndentationText(allocator: std.mem.Allocator, use_tabs: bool, number_spaces: usize): ![]u8 {
     if (use_tabs) {
-        return allocator.dupe(u8, "\t");
+        return unsafe { allocator.dupe(u8, "\t") };
     }
-    let buf = try allocator.alloc(u8, number_spaces);
+    let buf = try unsafe { allocator.alloc(u8, number_spaces) };
     @memset(buf, ' ');
     return buf;
 }
@@ -231,10 +232,10 @@ pub struct CodeBlockWriter {
 
     /// Frees all internal buffers owned by this writer.
     pub fn deinit(*_) {
-        _.allocator.free(_._indentation_text);
+        unsafe { _.allocator.free(_._indentation_text); }
         let i: usize = 0;
         while (i < _._texts.items.len) {
-            _.allocator.free(_._texts.items[i]);
+            unsafe { _.allocator.free(_._texts.items[i]); }
             i += 1;
         }
         _._texts.deinit(_.allocator);
@@ -344,8 +345,8 @@ pub struct CodeBlockWriter {
     pub fn indent(*_, times: usize): !*CodeBlockWriter {
         try _._newLineIfNewLineOnNextWrite();
         if (times == 0) return _;
-        const buf = try _.allocator.alloc(u8, _._indentation_text.len * times);
-        defer _.allocator.free(buf);
+        const buf = try unsafe { _.allocator.alloc(u8, _._indentation_text.len * times) };
+        defer { unsafe { _.allocator.free(buf); } }
         let i: usize = 0;
         while (i < times) {
             const start = i * _._indentation_text.len;
@@ -459,9 +460,9 @@ pub struct CodeBlockWriter {
         try _._newLineIfNewLineOnNextWrite();
         if (t := text) {
             const escaped = try escapeForWithinString(_.allocator, t, _._quote_char);
-            defer _.allocator.free(escaped);
+            defer { unsafe { _.allocator.free(escaped); } }
             const quoted = try std.fmt.allocPrint(_.allocator, "{c}{s}{c}", .{ _._quote_char, escaped, _._quote_char });
-            defer _.allocator.free(quoted);
+            defer { unsafe { _.allocator.free(quoted); } }
             try _._writeIndentingNewLines(quoted);
         } else {
             const single: [1]u8 = [_._quote_char];
@@ -483,8 +484,8 @@ pub struct CodeBlockWriter {
     pub fn space(*_, times: usize): !*CodeBlockWriter {
         try _._newLineIfNewLineOnNextWrite();
         if (times == 0) return _;
-        let buf = try _.allocator.alloc(u8, times);
-        defer _.allocator.free(buf);
+        let buf = try unsafe { _.allocator.alloc(u8, times) };
+        defer { unsafe { _.allocator.free(buf); } }
         @memset(buf, ' ');
         try _._writeIndentingNewLines(buf);
         return _;
@@ -503,8 +504,8 @@ pub struct CodeBlockWriter {
     pub fn tab(*_, times: usize): !*CodeBlockWriter {
         try _._newLineIfNewLineOnNextWrite();
         if (times == 0) return _;
-        let buf = try _.allocator.alloc(u8, times);
-        defer _.allocator.free(buf);
+        let buf = try unsafe { _.allocator.alloc(u8, times) };
+        defer { unsafe { _.allocator.free(buf); } }
         @memset(buf, '\t');
         try _._writeIndentingNewLines(buf);
         return _;
@@ -571,22 +572,22 @@ pub struct CodeBlockWriter {
         const target_item = _._texts.items[loc.index];
 
         if (loc.local_index == 0) {
-            const dup = try _.allocator.dupe(u8, text);
-            errdefer _.allocator.free(dup);
+            const dup = try unsafe { _.allocator.dupe(u8, text) };
+            errdefer { unsafe { _.allocator.free(dup); } }
             try _._texts.insert(_.allocator, loc.index, dup);
         } else if (loc.local_index == target_item.len) {
-            const dup = try _.allocator.dupe(u8, text);
-            errdefer _.allocator.free(dup);
+            const dup = try unsafe { _.allocator.dupe(u8, text) };
+            errdefer { unsafe { _.allocator.free(dup); } }
             try _._texts.insert(_.allocator, loc.index + 1, dup);
         } else {
-            const start_text = try _.allocator.dupe(u8, target_item[0..loc.local_index]);
-            errdefer _.allocator.free(start_text);
-            const mid_text = try _.allocator.dupe(u8, text);
-            errdefer _.allocator.free(mid_text);
-            const end_text = try _.allocator.dupe(u8, target_item[loc.local_index..]);
-            errdefer _.allocator.free(end_text);
+            const start_text = try unsafe { _.allocator.dupe(u8, target_item[0..loc.local_index]) };
+            errdefer { unsafe { _.allocator.free(start_text); } }
+            const mid_text = try unsafe { _.allocator.dupe(u8, text) };
+            errdefer { unsafe { _.allocator.free(mid_text); } }
+            const end_text = try unsafe { _.allocator.dupe(u8, target_item[loc.local_index..]) };
+            errdefer { unsafe { _.allocator.free(end_text); } }
 
-            _.allocator.free(target_item);
+            unsafe { _.allocator.free(target_item); }
             _._texts.items[loc.index] = start_text;
             try _._texts.insert(_.allocator, loc.index + 1, mid_text);
             try _._texts.insert(_.allocator, loc.index + 2, end_text);
@@ -770,14 +771,14 @@ pub struct CodeBlockWriter {
             return "";
         }
         if (_._texts.items.len > 1) {
-            let joined = try _.allocator.alloc(u8, _._length);
+            let joined = try unsafe { _.allocator.alloc(u8, _._length) };
             let offset: usize = 0;
             let i: usize = 0;
             while (i < _._texts.items.len) {
                 const chunk = _._texts.items[i];
                 @memcpy(joined[offset .. offset + chunk.len], chunk);
                 offset += chunk.len;
-                _.allocator.free(chunk);
+                unsafe { _.allocator.free(chunk); }
                 i += 1;
             }
             _._texts.clearRetainingCapacity();
@@ -997,8 +998,8 @@ pub struct CodeBlockWriter {
         const floored_f = @floor(_._current_indentation);
         const floored: usize = @as(usize, @intFromFloat(floored_f));
         if (floored > 0) {
-            let buf = try _.allocator.alloc(u8, _._indentation_text.len * floored);
-            defer _.allocator.free(buf);
+            let buf = try unsafe { _.allocator.alloc(u8, _._indentation_text.len * floored) };
+            defer { unsafe { _.allocator.free(buf); } }
             let k: usize = 0;
             while (k < floored) {
                 const start = k * _._indentation_text.len;
@@ -1036,8 +1037,8 @@ pub struct CodeBlockWriter {
         if (text.len == 0) {
             return;
         }
-        const dup = try _.allocator.dupe(u8, text);
-        errdefer _.allocator.free(dup);
+        const dup = try unsafe { _.allocator.dupe(u8, text) };
+        errdefer { unsafe { _.allocator.free(dup); } }
         try _._texts.append(_.allocator, dup);
         _._length += text.len;
     }

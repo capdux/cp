@@ -1,6 +1,8 @@
 // Network adapter model, `OperStatus`, `IfType`, and adapter enumeration mirroring `ipconfig/src/adapter.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { IpConfigError } from "./error.cp";
 import { IpAddr, parseIpv4 } from "./bindings.cp";
 
@@ -93,11 +95,11 @@ pub struct Adapter {
         oper_status: OperStatus,
         if_type: IfType,
     ): !Adapter {
-        const an = try allocator.dupe(u8, name);
-        errdefer allocator.free(an);
-        const desc = try allocator.dupe(u8, desc_str);
-        errdefer allocator.free(desc);
-        const fnm = try allocator.dupe(u8, friendly_name);
+        const an = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(an); } }
+        const desc = try unsafe { allocator.dupe(u8, desc_str) };
+        errdefer { unsafe { allocator.free(desc); } }
+        const fnm = try unsafe { allocator.dupe(u8, friendly_name) };
         return .{
             .adapter_name_val = an,
             .ip_addresses_val = .empty,
@@ -118,14 +120,14 @@ pub struct Adapter {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.adapter_name_val);
+        unsafe { allocator.free(_.adapter_name_val); }
         _.ip_addresses_val.deinit(allocator);
         _.prefixes_val.deinit(allocator);
         _.gateways_val.deinit(allocator);
         _.dns_servers_val.deinit(allocator);
-        allocator.free(_.description_val);
-        allocator.free(_.friendly_name_val);
-        if (mac := _.physical_address_val) allocator.free(mac);
+        unsafe { allocator.free(_.description_val); }
+        unsafe { allocator.free(_.friendly_name_val); }
+        if (mac := _.physical_address_val) unsafe { allocator.free(mac); }
     }
 
     pub fn adapterName(): []const u8 {
@@ -205,8 +207,8 @@ pub struct Adapter {
     }
 
     pub fn setPhysicalAddress(*_, allocator: std.mem.Allocator, mac: []const u8): !void {
-        if (old := _.physical_address_val) allocator.free(old);
-        _.physical_address_val = try allocator.dupe(u8, mac);
+        if (old := _.physical_address_val) unsafe { allocator.free(old); }
+        _.physical_address_val = try unsafe { allocator.dupe(u8, mac) };
     }
 }
 
@@ -235,17 +237,16 @@ pub fn parseResolvConfNameservers(allocator: std.mem.Allocator, resolv_text: []c
 
 /// Format a MAC address slice (`6` bytes) as `"aa:bb:cc:dd:ee:ff"`.
 pub fn formatMacAddress(allocator: std.mem.Allocator, mac: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < mac.len) {
-        if (i > 0) try out.append(allocator, ':');
+        if (i > 0) try out.appendByte(':');
         const hex = try std.fmt.allocPrint(allocator, "{x:0>2}", .{mac[i]});
-        defer allocator.free(hex);
-        try out.appendSlice(allocator, hex);
+        defer { unsafe { allocator.free(hex); } }
+        try out.appendSlice(hex);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Return a default loopback adapter populated with `127.0.0.1/8` and `::1/128`.

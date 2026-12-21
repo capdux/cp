@@ -15,7 +15,7 @@ pub struct StreamChunk {
 
     pub static fn data(alloc: std.mem.Allocator, slice: []const u8): !StreamChunk {
         return StreamChunk {
-            bytes: try alloc.dupe(u8, slice),
+            bytes: try unsafe { alloc.dupe(u8, slice) },
             eof: false,
         };
     }
@@ -29,7 +29,7 @@ pub struct StreamChunk {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bytes.len > 0) {
-            alloc.free(_.bytes);
+            unsafe { alloc.free(_.bytes); }
             _.bytes = [];
         }
     }
@@ -89,7 +89,7 @@ pub struct IntoAsyncRead {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.chunks.items.len) {
-            alloc.free(_.chunks.items[i]);
+            unsafe { alloc.free(_.chunks.items[i]); }
             i += 1;
         }
         _.chunks.deinit(alloc);
@@ -97,7 +97,7 @@ pub struct IntoAsyncRead {
 
     pub fn pushChunk(*_, alloc: std.mem.Allocator, data: []const u8): !void {
         if (data.len == 0) return;
-        try _.chunks.append(alloc, try alloc.dupe(u8, data));
+        try _.chunks.append(alloc, try unsafe { alloc.dupe(u8, data) });
     }
 
     pub fn markClosed(*_) {
@@ -143,7 +143,7 @@ pub struct IntoAsyncRead {
     /// Drain all currently buffered bytes into a single contiguous slice.
     pub fn readAllAlloc(*_, alloc: std.mem.Allocator): ![]u8 {
         const total = _.bufferedBytes();
-        const out = try alloc.alloc(u8, total);
+        const out = try unsafe { alloc.alloc(u8, total) };
         const n = _.read(out);
         return out[0..n];
     }
@@ -232,7 +232,7 @@ pub struct GrpcFrameHeader {
 
 /// Encode a protobuf payload into a 5-byte length-prefixed gRPC frame.
 pub fn encodeGrpcFrameAlloc(alloc: std.mem.Allocator, compressed: bool, payload: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, 5 + payload.len);
+    let out = try unsafe { alloc.alloc(u8, 5 + payload.len) };
     const hdr = GrpcFrameHeader {
         compressed: compressed,
         length: u32(payload.len),

@@ -81,10 +81,10 @@ pub struct ForceCollide {
         const n = nodes.len;
         if (n == 0) return;
         if (_.radii.items.len != n) try _.initialize(allocator, nodes);
-        let xs = try allocator.alloc(f64, n);
-        defer allocator.free(xs);
-        let ys = try allocator.alloc(f64, n);
-        defer allocator.free(ys);
+        let xs = try unsafe { allocator.alloc(f64, n) };
+        defer { unsafe { allocator.free(xs); } }
+        let ys = try unsafe { allocator.alloc(f64, n) };
+        defer { unsafe { allocator.free(ys); } }
 
         for (k of 0.._.iters) {
             * = k;
@@ -183,8 +183,8 @@ pub struct ForceLink {
     pub fn initialize(*_, allocator: std.mem.Allocator, nodes: []const SimNode): void ! {
         const n = nodes.len;
         const m = _.links.items.len;
-        let count = try allocator.alloc(usize, n);
-        defer allocator.free(count);
+        let count = try unsafe { allocator.alloc(usize, n) };
+        defer { unsafe { allocator.free(count); } }
         @memset(count, 0);
         for (i of 0..m) {
             _.links.items[i].index = i;
@@ -263,10 +263,10 @@ pub struct ForceManyBody {
         const n = nodes.len;
         if (n == 0) return;
         if (_.strengths.items.len != n) try _.initialize(allocator, nodes);
-        let xs = try allocator.alloc(f64, n);
-        defer allocator.free(xs);
-        let ys = try allocator.alloc(f64, n);
-        defer allocator.free(ys);
+        let xs = try unsafe { allocator.alloc(f64, n) };
+        defer { unsafe { allocator.free(xs); } }
+        let ys = try unsafe { allocator.alloc(f64, n) };
+        defer { unsafe { allocator.free(ys); } }
         for (i of 0..n) { xs[i] = nodes[i].x; ys[i] = nodes[i].y; }
         let tree = Quadtree.init();
         defer tree.deinit(allocator);

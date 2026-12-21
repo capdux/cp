@@ -1,5 +1,7 @@
 // tikv_jemalloc_ctl::key_catalog — Complete jemalloc 5.3 mallctl key specification & introspection catalog
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { AccessMode } from "./raw.cp";
 
 /// Value type tag advertised by a jemalloc `mallctl` key.
@@ -105,8 +107,7 @@ pub fn countKeysInNamespace(ns: []const u8): usize {
 
 /// Format documentation lines for all keys in a given namespace.
 pub fn formatNamespaceDocs(allocator: std.mem.Allocator, ns: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (spec of JEMALLOC_KEY_CATALOG) {
         if (!std.mem.eql(u8, spec.namespace, ns)) continue;
         const line = try std.fmt.allocPrint(
@@ -114,8 +115,8 @@ pub fn formatNamespaceDocs(allocator: std.mem.Allocator, ns: []const u8): ![]u8 
             "{s} ({s}): {s}\n",
             .{ spec.name, spec.value_type.label(), spec.summary },
         );
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

@@ -1,6 +1,8 @@
 // Multi-table DashboardLayout, SplitPaneView, and CalloutBox framing helpers built on `tabled`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     AlignmentHorizontal,
     BordersChar,
@@ -92,7 +94,7 @@ pub struct CalloutBox {
     pub fn render(alloc: std.mem.Allocator): ![]u8 {
         const inner_budget = if (_.max_width > 2 + _.pad_h * 2) _.max_width - 2 - _.pad_h * 2 else 4;
         const wrapped = try wrapText(alloc, _.body, inner_budget, true);
-        defer alloc.free(wrapped);
+        defer { unsafe { alloc.free(wrapped); } }
 
         const dim = getTextDimension(wrapped);
         const title_w = getLineWidth(_.title);
@@ -246,7 +248,7 @@ pub struct DashboardLayout {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*row of _.rows.items) {
-            for (blk of row.items) alloc.free(blk);
+            for (blk of row.items) unsafe { alloc.free(blk); }
             row.deinit(alloc);
         }
         _.rows.deinit(alloc);
@@ -270,25 +272,25 @@ pub struct DashboardLayout {
 
     /// Adds a row containing a single full-width rendered block.
     pub fn addSingleRow(*_, alloc: std.mem.Allocator, block: []const u8): !*DashboardLayout {
-        let row: std.ArrayList([]u8) = .empty;
+        let row = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (s of row.items) alloc.free(s);
-            row.deinit(alloc);
+            for (s of row.items) unsafe { alloc.free(s); }
+            row.deinit();
         }
-        try row.append(alloc, try alloc.dupe(u8, block));
+        try row.push(try unsafe { alloc.dupe(u8, block) });
         try _.rows.append(alloc, row);
         return _;
     }
 
     /// Adds a row containing multiple side-by-side rendered blocks.
     pub fn addMultiRow(*_, alloc: std.mem.Allocator, blocks: []const []const u8): !*DashboardLayout {
-        let row: std.ArrayList([]u8) = .empty;
+        let row = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (s of row.items) alloc.free(s);
-            row.deinit(alloc);
+            for (s of row.items) unsafe { alloc.free(s); }
+            row.deinit();
         }
         for (b of blocks) {
-            try row.append(alloc, try alloc.dupe(u8, b));
+            try row.push(try unsafe { alloc.dupe(u8, b) });
         }
         try _.rows.append(alloc, row);
         return _;
@@ -296,25 +298,23 @@ pub struct DashboardLayout {
 
     /// Renders the complete multi-panel dashboard into an owned UTF-8 string.
     pub fn render(alloc: std.mem.Allocator): ![]u8 {
-        let row_blocks: std.ArrayList([]u8) = .empty;
+        let row_blocks = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (s of row_blocks.items) alloc.free(s);
-            row_blocks.deinit(alloc);
+            for (s of row_blocks.items) unsafe { alloc.free(s); }
+            row_blocks.deinit();
         }
 
         for (r of _.rows.items) {
-            let slices: std.ArrayList([]const u8) = .empty;
-            defer slices.deinit(alloc);
-            for (b of r.items) try slices.append(alloc, b);
+            let slices = ManagedVec<[]const u8>.init(alloc);
+            for (b of r.items) try slices.push(b);
             const merged = try GridComposer.horizontal(alloc, slices.items, _.col_gap);
-            try row_blocks.append(alloc, merged);
+            try row_blocks.push(merged);
         }
 
-        let all_slices: std.ArrayList([]const u8) = .empty;
-        defer all_slices.deinit(alloc);
-        if (t := _.title) try all_slices.append(alloc, t);
-        for (rb of row_blocks.items) try all_slices.append(alloc, rb);
-        if (f := _.footer) try all_slices.append(alloc, f);
+        let all_slices = ManagedVec<[]const u8>.init(alloc);
+        if (t := _.title) try all_slices.push(t);
+        for (rb of row_blocks.items) try all_slices.push(rb);
+        if (f := _.footer) try all_slices.push(f);
 
         return try GridComposer.vertical(alloc, all_slices.items, _.row_gap, .Left);
     }

@@ -1,5 +1,7 @@
 // metro-source-map/src/consumer.cp — MappingsConsumer, SectionsConsumer, and unified delegating Consumer
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import {
     SourceMapError,
@@ -48,7 +50,7 @@ pub struct MappingsConsumer {
         _.decoded_mappings.deinit(_.allocator);
         _.line_starts.deinit(_.allocator);
         for (s of _.normalized_sources.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.normalized_sources.deinit(_.allocator);
     }
@@ -196,7 +198,7 @@ pub struct MappingsConsumer {
         const sc = _.source_map.sources_content ?? return null;
         const norm_sources = try _.normalizeAndCacheSources();
         const needle = try normalizeSourcePath(_.allocator, source, _.source_map.source_root);
-        defer _.allocator.free(needle);
+        defer { unsafe { _.allocator.free(needle); } }
         let i: usize = 0;
         while (i < norm_sources.len) {
             if (strEq(norm_sources[i], needle)) {
@@ -219,20 +221,19 @@ pub struct SectionsConsumer {
     is_flattened: bool,
 
     pub static fn init(allocator: std.mem.Allocator, source_map: IndexSourceMap): !SectionsConsumer {
-        let offsets = std.ArrayList(GeneratedOffset).empty;
-        errdefer offsets.deinit(allocator);
-        let consumers = std.ArrayList(MappingsConsumer).empty;
+        let offsets = ManagedVec<GeneratedOffset>.init(allocator);
+        let consumers = ManagedVec<MappingsConsumer>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < consumers.items.len) {
                 consumers.items[k].deinit();
                 k += 1;
             }
-            consumers.deinit(allocator);
+            consumers.deinit();
         }
         for (sec of source_map.sections) {
-            try offsets.append(allocator, sec.offset);
-            try consumers.append(allocator, MappingsConsumer.init(allocator, sec.map));
+            try offsets.push(sec.offset);
+            try consumers.push(MappingsConsumer.init(allocator, sec.map));
         }
         return SectionsConsumer{
             allocator: allocator,

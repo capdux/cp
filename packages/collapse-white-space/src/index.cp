@@ -1,5 +1,7 @@
 // Source: npm/collapse-white-space@2.1.0 (https://github.com/wooorm/collapse-white-space, MIT) | Upstream LOC: 86 -> CP LOC: 86 (100.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, eqIgnoreCase } from "cap:ascii";
 import { decodeCodepoint } from "cap:utf8";
 
@@ -62,13 +64,12 @@ fn replaceRun(run: string, start: usize, end: usize, total_len: usize, options: 
 
 /// Collapse white space according to `options` (`js` or `html` style).
 pub fn collapseWhiteSpace(allocator: std.mem.Allocator, value: string, options: Options): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < value.len) {
         const ws_len = matchWhitespaceAt(value, i, options.style);
         if (ws_len == 0) {
-            try out.append(allocator, value[i]);
+            try out.appendByte(value[i]);
             i += 1;
             continue;
         }
@@ -80,7 +81,7 @@ pub fn collapseWhiteSpace(allocator: std.mem.Allocator, value: string, options: 
             i += next_ws;
         }
         const replacement = replaceRun(value[run_start..i], run_start, i, value.len, options);
-        try out.appendSlice(allocator, replacement);
+        try out.appendSlice(replacement);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

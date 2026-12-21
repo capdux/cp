@@ -3,22 +3,23 @@ import { exists, isDirectory } from "cap:fs";
 import { Glob } from "cap:glob";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub fn escapeRegExpChars(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         if (c == '^' || c == '$' || c == '/' || c == '.' || c == '*' || c == '+' || c == '?' ||
             c == '|' || c == '(' || c == ')' || c == '[' || c == ']' || c == '{' || c == '}' || c == '\\')
         {
-            try out.append(allocator, '\\');
+            try out.appendByte('\\');
         }
-        try out.append(allocator, c);
+        try out.appendByte(c);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn normalizeSlashes(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = try allocator.dupe(u8, input);
+    let out = try unsafe { allocator.dupe(u8, input) };
     for (i of 0..out.len) {
         const u = @as(usize, @intCast(i));
         if (out[u] == '\\') out[u] = '/';
@@ -27,11 +28,11 @@ pub fn normalizeSlashes(allocator: std.mem.Allocator, input: []const u8): ![]u8 
 }
 
 pub fn basedir(allocator: std.mem.Allocator, pathParam: []const u8): ![]u8 {
-    if (pathParam.len == 0) return try allocator.dupe(u8, ".");
-    if (pathParam[0] == '*') return try allocator.dupe(u8, ".");
+    if (pathParam.len == 0) return try unsafe { allocator.dupe(u8, ".") };
+    if (pathParam[0] == '*') return try unsafe { allocator.dupe(u8, ".") };
 
     let p = try normalizeSlashes(allocator, pathParam);
-    defer allocator.free(p);
+    defer { unsafe { allocator.free(p); } }
 
     let withSlash: []u8 = undefined;
     let ownsSlash = false;
@@ -41,41 +42,39 @@ pub fn basedir(allocator: std.mem.Allocator, pathParam: []const u8): ![]u8 {
     } else {
         withSlash = p;
     }
-    defer if (ownsSlash) allocator.free(withSlash);
+    defer if (ownsSlash) unsafe { allocator.free(withSlash); }
 
-    let parts = std.ArrayList([]const u8).empty;
-    defer parts.deinit(allocator);
+    let parts = ManagedVec<[]const u8>.init(allocator);
     let it = std.mem.splitScalar(u8, withSlash, '/');
     while (seg := it.next()) {
-        try parts.append(allocator, seg);
+        try parts.push(seg);
     }
 
-    let bd = std.ArrayList(u8).empty;
-    errdefer bd.deinit(allocator);
+    let bd = OwnedBytes.init(allocator);
     if (parts.items.len > 1) {
         for (i of 0..parts.items.len - 1) {
             const u = @as(usize, @intCast(i));
             const part = parts.items[u];
             if (std.mem.indexOfScalar(u8, part, '*') != null) break;
-            try bd.appendSlice(allocator, part);
-            try bd.append(allocator, '/');
+            try bd.appendSlice(part);
+            try bd.appendByte('/');
         }
     }
 
     if (bd.items.len == 0) {
-        bd.deinit(allocator);
-        return try allocator.dupe(u8, ".");
+        bd.deinit();
+        return try unsafe { allocator.dupe(u8, ".") };
     }
     if (bd.items.len > 1 && bd.items[bd.items.len - 1] == '/') {
         bd.items.len -= 1;
     }
-    return try bd.toOwnedSlice(allocator);
+    return try bd.toOwnedSlice();
 }
 
 fn readDirRec(allocator: std.mem.Allocator, dirPath: []const u8, out: *std.ArrayList([]u8)): !void {
-    try out.append(allocator, try allocator.dupe(u8, dirPath));
-    let cPath = try allocator.alloc(u8, dirPath.len + 1);
-    defer allocator.free(cPath);
+    try out.append(allocator, try unsafe { allocator.dupe(u8, dirPath) });
+    let cPath = try unsafe { allocator.alloc(u8, dirPath.len + 1) };
+    defer { unsafe { allocator.free(cPath); } }
     @memcpy(cPath[0..dirPath.len], dirPath);
     cPath[dirPath.len] = 0;
     const dirPtr = std.c.opendir(unsafe { @ptrCast(cPath.ptr) }) orelse return;
@@ -85,14 +84,14 @@ fn readDirRec(allocator: std.mem.Allocator, dirPath: []const u8, out: *std.Array
         const name = std.mem.span(namePtr);
         if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
         const joined = if (std.mem.eql(u8, dirPath, "."))
-            try allocator.dupe(u8, name)
+            try unsafe { allocator.dupe(u8, name) }
         else if (std.mem.endsWith(u8, dirPath, "/"))
             try std.fmt.allocPrint(allocator, "{s}{s}", .{ dirPath, name })
         else
             try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dirPath, name });
         if (exists(joined) && isDirectory(joined)) {
             try readDirRec(allocator, joined, out);
-            allocator.free(joined);
+            unsafe { allocator.free(joined); }
         } else {
             try out.append(allocator, joined);
         }
@@ -102,7 +101,7 @@ fn readDirRec(allocator: std.mem.Allocator, dirPath: []const u8, out: *std.Array
 pub fn readdirR(allocator: std.mem.Allocator, dirPath: []const u8): ![][]u8 {
     let out = std.ArrayList([]u8).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
     try readDirRec(allocator, dirPath, &out);
@@ -111,26 +110,26 @@ pub fn readdirR(allocator: std.mem.Allocator, dirPath: []const u8): ![][]u8 {
 
 pub fn globSync(allocator: std.mem.Allocator, pat: []const u8): ![][]u8 {
     const normPat = try normalizeSlashes(allocator, pat);
-    defer allocator.free(normPat);
+    defer { unsafe { allocator.free(normPat); } }
     const dir = try basedir(allocator, normPat);
-    defer allocator.free(dir);
+    defer { unsafe { allocator.free(dir); } }
 
     let matches = std.ArrayList([]u8).empty;
     errdefer {
-        for (s of matches.items) allocator.free(s);
+        for (s of matches.items) unsafe { allocator.free(s); }
         matches.deinit(allocator);
     }
     if (!exists(dir)) return try matches.toOwnedSlice(allocator);
 
     const files = try readdirR(allocator, dir);
     defer {
-        for (s of files) allocator.free(s);
-        allocator.free(files);
+        for (s of files) unsafe { allocator.free(s); }
+        unsafe { allocator.free(files); }
     }
 
     for (f of files) {
         if (Glob.match(normPat, f)) {
-            try matches.append(allocator, try allocator.dupe(u8, f));
+            try matches.append(allocator, try unsafe { allocator.dupe(u8, f) });
         }
     }
     return try matches.toOwnedSlice(allocator);
@@ -194,18 +193,18 @@ pub struct FileList {
     }
 
     pub fn deinit(*_) {
-        for (it of _.pendingAdd.items) _.allocator.free(it.path);
+        for (it of _.pendingAdd.items) unsafe { _.allocator.free(it.path); }
         _.pendingAdd.deinit(_.allocator);
-        for (r of _.excludeRules.items) _.allocator.free(r.pattern);
+        for (r of _.excludeRules.items) unsafe { _.allocator.free(r.pattern); }
         _.excludeRules.deinit(_.allocator);
         _.excludeFuncs.deinit(_.allocator);
-        for (s of _.items.items) _.allocator.free(s);
+        for (s of _.items.items) unsafe { _.allocator.free(s); }
         _.items.deinit(_.allocator);
     }
 
     pub fn include(*_, pattern: []const u8): !void {
         if (pattern.len == 0) return;
-        const copy = try _.allocator.dupe(u8, pattern);
+        const copy = try unsafe { _.allocator.dupe(u8, pattern) };
         try _.pendingAdd.append(_.allocator, IncludeItem { path: copy });
         _.pending = true;
     }
@@ -216,7 +215,7 @@ pub struct FileList {
 
     pub fn exclude(*_, pattern: []const u8): !void {
         if (pattern.len == 0) return;
-        const copy = try _.allocator.dupe(u8, pattern);
+        const copy = try unsafe { _.allocator.dupe(u8, pattern) };
         const isG = std.mem.indexOfScalar(u8, pattern, '*') != null || std.mem.indexOfScalar(u8, pattern, '?') != null;
         try _.excludeRules.append(_.allocator, ExcludeRule { pattern: copy, isGlob: isG });
         if (!_.pending) {
@@ -252,7 +251,7 @@ pub struct FileList {
         while (i < _.items.items.len) {
             if (_.shouldExclude(_.items.items[i])) {
                 const removed = _.items.orderedRemove(i);
-                _.allocator.free(removed);
+                unsafe { _.allocator.free(removed); }
             } else {
                 i += 1;
             }
@@ -263,7 +262,7 @@ pub struct FileList {
         for (existing of _.items.items) {
             if (std.mem.eql(u8, existing, path)) return;
         }
-        try _.items.append(_.allocator, try _.allocator.dupe(u8, path));
+        try _.items.append(_.allocator, try unsafe { _.allocator.dupe(u8, path) });
     }
 
     pub fn resolve(*_): !void {
@@ -273,8 +272,8 @@ pub struct FileList {
             if (hasGlobChar(item.path)) {
                 const matched = try globSync(_.allocator, item.path);
                 defer {
-                    for (m of matched) _.allocator.free(m);
-                    _.allocator.free(matched);
+                    for (m of matched) unsafe { _.allocator.free(m); }
+                    unsafe { _.allocator.free(matched); }
                 }
                 for (m of matched) {
                     try _.appendUnique(m);
@@ -282,7 +281,7 @@ pub struct FileList {
             } else {
                 try _.appendUnique(item.path);
             }
-            _.allocator.free(item.path);
+            unsafe { _.allocator.free(item.path); }
         }
         _.pendingAdd.clearRetainingCapacity();
         _.resolveExclude();
@@ -299,13 +298,13 @@ pub struct FileList {
     }
 
     pub fn clearInclusions(*_) {
-        for (it of _.pendingAdd.items) _.allocator.free(it.path);
+        for (it of _.pendingAdd.items) unsafe { _.allocator.free(it.path); }
         _.pendingAdd.clearRetainingCapacity();
     }
 
     pub fn clearExclusions(*_) {
         _.useDefaultExcludes = false;
-        for (r of _.excludeRules.items) _.allocator.free(r.pattern);
+        for (r of _.excludeRules.items) unsafe { _.allocator.free(r.pattern); }
         _.excludeRules.clearRetainingCapacity();
         _.excludeFuncs.clearRetainingCapacity();
     }
@@ -318,11 +317,11 @@ pub struct FileList {
         copy.useDefaultExcludes = _.useDefaultExcludes;
         copy.verbose = _.verbose;
         for (s of _.items.items) {
-            try copy.items.append(allocator, try allocator.dupe(u8, s));
+            try copy.items.append(allocator, try unsafe { allocator.dupe(u8, s) });
         }
         for (r of _.excludeRules.items) {
             try copy.excludeRules.append(allocator, ExcludeRule {
-                pattern: try allocator.dupe(u8, r.pattern),
+                pattern: try unsafe { allocator.dupe(u8, r.pattern) },
                 isGlob: r.isGlob,
             });
         }
@@ -334,7 +333,7 @@ pub struct FileList {
 
     pub fn push(*_, path: []const u8): !void {
         if (_.pending) try _.resolve();
-        try _.items.append(_.allocator, try _.allocator.dupe(u8, path));
+        try _.items.append(_.allocator, try unsafe { _.allocator.dupe(u8, path) });
     }
 
     pub fn pop(*_): !([]u8)? {
@@ -376,7 +375,7 @@ pub struct FileList {
         if (s < e) {
             for (i of s..e) {
                 const u = @as(usize, @intCast(i));
-                try out.items.append(allocator, try allocator.dupe(u8, _.items.items[u]));
+                try out.items.append(allocator, try unsafe { allocator.dupe(u8, _.items.items[u]) });
             }
         }
         return out;
@@ -391,7 +390,7 @@ pub struct FileList {
         out.verbose = _.verbose;
         for (s of _.items.items) {
             if (pred(s)) {
-                try out.items.append(allocator, try allocator.dupe(u8, s));
+                try out.items.append(allocator, try unsafe { allocator.dupe(u8, s) });
             }
         }
         return out;
@@ -402,36 +401,34 @@ pub struct FileList {
         errdefer out.deinit();
         const otherItems = try other.toArray();
         for (s of otherItems) {
-            try out.items.append(allocator, try allocator.dupe(u8, s));
+            try out.items.append(allocator, try unsafe { allocator.dupe(u8, s) });
         }
         return out;
     }
 
     pub fn join(*_, allocator: std.mem.Allocator, sep: []const u8): ![]u8 {
         if (_.pending) try _.resolve();
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (i of 0.._.items.items.len) {
             const u = @as(usize, @intCast(i));
-            if (u > 0) try buf.appendSlice(allocator, sep);
-            try buf.appendSlice(allocator, _.items.items[u]);
+            if (u > 0) try buf.appendSlice(sep);
+            try buf.appendSlice(_.items.items[u]);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 }
 
 pub fn readdirRString(allocator: std.mem.Allocator, dirPath: []const u8): ![]u8 {
     const files = try readdirR(allocator, dirPath);
     defer {
-        for (f of files) allocator.free(f);
-        allocator.free(files);
+        for (f of files) unsafe { allocator.free(f); }
+        unsafe { allocator.free(files); }
     }
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (i of 0..files.len) {
         const u = @as(usize, @intCast(i));
-        if (u > 0) try buf.append(allocator, '\n');
-        try buf.appendSlice(allocator, files[u]);
+        if (u > 0) try buf.appendByte('\n');
+        try buf.appendSlice(files[u]);
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }

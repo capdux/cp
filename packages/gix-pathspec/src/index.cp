@@ -50,14 +50,14 @@ pub union(enum) AttrState {
     Set, Unset, Unspecified, Value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        switch (_.*) { .Value => |v| allocator.free(v), else => {} }
+        switch (_.*) { .Value => |v| unsafe { allocator.free(v) }, else => {} }
     }
     pub fn clone(allocator: std.mem.Allocator) -> !AttrState {
         return switch (_) {
             .Set => AttrState { .Set = {} },
             .Unset => AttrState { .Unset = {} },
             .Unspecified => AttrState { .Unspecified = {} },
-            .Value => |v| AttrState { .Value = try allocator.dupe(u8, v) },
+            .Value => |v| AttrState { .Value = try unsafe { allocator.dupe(u8, v) } },
         };
     }
     pub fn eql(other: AttrState) -> bool {
@@ -74,9 +74,9 @@ pub struct AttrAssignment {
     pub name: []u8,
     pub state: AttrState,
 
-    pub fn deinit(*_, allocator: std.mem.Allocator) { allocator.free(_.name); _.state.deinit(allocator); }
+    pub fn deinit(*_, allocator: std.mem.Allocator) { unsafe { allocator.free(_.name); } _.state.deinit(allocator); }
     pub fn clone(allocator: std.mem.Allocator) -> !AttrAssignment {
-        const nc = try allocator.dupe(u8, _.name); errdefer allocator.free(nc);
+        const nc = try unsafe { allocator.dupe(u8, _.name) }; errdefer unsafe { allocator.free(nc); }
         return AttrAssignment { name: nc, state: try _.state.clone(allocator) };
     }
     pub fn eql(other: AttrAssignment) -> bool { return std.mem.eql(u8, _.name, other.name) and _.state.eql(other.state); }
@@ -108,7 +108,7 @@ pub struct AttrOutcome {
         _.assignments.clearRetainingCapacity();
     }
     pub fn push(*_, name: []const u8, state: AttrState) -> !void {
-        const nc = try _.allocator.dupe(u8, name); errdefer _.allocator.free(nc);
+        const nc = try unsafe { _.allocator.dupe(u8, name) }; errdefer unsafe { _.allocator.free(nc); }
         try _.assignments.append(_.allocator, AttrAssignment { name: nc, state: try state.clone(_.allocator) });
     }
 }

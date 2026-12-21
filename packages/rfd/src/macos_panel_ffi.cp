@@ -1,6 +1,8 @@
 // macOS AppKit panel_ffi: NSURL, NSPopUpButton accessory format selector, NSAlert, NSWindow sheets
 // Ported from crates.io/rfd@0.18.0/src/backend/macos/{file_dialog/panel_ffi.rs,utils/user_alert.rs,message_dialog.rs}
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { RfdError, FileFilter, MessageLevel, MessageButtonsKind } from "./common.cp";
 import { FileDialogConfig } from "./file_dialog.cp";
 import { MessageDialogConfig } from "./message_dialog.cp";
@@ -14,14 +16,14 @@ pub struct NsUrl {
     pub static fn fileUrlWithPath(allocator: std.mem.Allocator, path: []const u8, is_dir: bool): !NsUrl {
         if (path.len == 0) return RfdError.InvalidPath;
         return NsUrl {
-            raw_path: try allocator.dupe(u8, path),
+            raw_path: try unsafe { allocator.dupe(u8, path) },
             is_file_url: true,
             is_directory: is_dir,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.raw_path);
+        unsafe { allocator.free(_.raw_path); }
     }
 
     pub fn lastPathComponent(): []const u8 {
@@ -54,7 +56,7 @@ pub struct NsUrl {
 
     pub fn clone(allocator: std.mem.Allocator): !NsUrl {
         return NsUrl {
-            raw_path: try allocator.dupe(u8, _.raw_path),
+            raw_path: try unsafe { allocator.dupe(u8, _.raw_path) },
             is_file_url: _.is_file_url,
             is_directory: _.is_directory,
         };
@@ -68,18 +70,18 @@ pub struct SaveFormatMenuItem {
     pub ut_type: []u8,
 
     pub static fn init(allocator: std.mem.Allocator, title: []const u8, ext: []const u8): !SaveFormatMenuItem {
-        const t = try allocator.dupe(u8, title);
-        errdefer allocator.free(t);
-        const e = try allocator.dupe(u8, ext);
-        errdefer allocator.free(e);
-        const u = try allocator.dupe(u8, extensionToUtType(ext));
+        const t = try unsafe { allocator.dupe(u8, title) };
+        errdefer { unsafe { allocator.free(t); } }
+        const e = try unsafe { allocator.dupe(u8, ext) };
+        errdefer { unsafe { allocator.free(e); } }
+        const u = try unsafe { allocator.dupe(u8, extensionToUtType(ext)) };
         return SaveFormatMenuItem { title: t, primary_ext: e, ut_type: u };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.title);
-        allocator.free(_.primary_ext);
-        allocator.free(_.ut_type);
+        unsafe { allocator.free(_.title); }
+        unsafe { allocator.free(_.primary_ext); }
+        unsafe { allocator.free(_.ut_type); }
     }
 }
 
@@ -91,18 +93,18 @@ pub struct NsSaveFormatAccessory {
     pub current_file_name: []u8,
 
     pub static fn fromConfig(allocator: std.mem.Allocator, cfg: FileDialogConfig): !NsSaveFormatAccessory {
-        const lbl = try allocator.dupe(u8, cfg.format_label orelse "Format:");
-        errdefer allocator.free(lbl);
-        const fname = try allocator.dupe(u8, cfg.file_name orelse "Untitled");
-        errdefer allocator.free(fname);
-        let items: std.ArrayList(SaveFormatMenuItem) = .empty;
+        const lbl = try unsafe { allocator.dupe(u8, cfg.format_label orelse "Format:") };
+        errdefer { unsafe { allocator.free(lbl); } }
+        const fname = try unsafe { allocator.dupe(u8, cfg.file_name orelse "Untitled") };
+        errdefer { unsafe { allocator.free(fname); } }
+        let items = ManagedVec<SaveFormatMenuItem>.init(allocator);
         errdefer {
             for (*it of items.items) it.deinit(allocator);
-            items.deinit(allocator);
+            items.deinit();
         }
         for (f of cfg.filters.items) {
             const primary = if (f.extensions.items.len > 0) f.extensions.items[0] else "*";
-            try items.append(allocator, try SaveFormatMenuItem.init(allocator, f.name, primary));
+            try items.push(try SaveFormatMenuItem.init(allocator, f.name, primary));
         }
         return NsSaveFormatAccessory {
             label: lbl,
@@ -113,8 +115,8 @@ pub struct NsSaveFormatAccessory {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.label);
-        allocator.free(_.current_file_name);
+        unsafe { allocator.free(_.label); }
+        unsafe { allocator.free(_.current_file_name); }
         for (*it of _.items.items) it.deinit(allocator);
         _.items.deinit(allocator);
     }
@@ -136,7 +138,7 @@ pub struct NsSaveFormatAccessory {
             }
         }
         const updated = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ stem, ext });
-        allocator.free(_.current_file_name);
+        unsafe { allocator.free(_.current_file_name); }
         _.current_file_name = updated;
     }
 
@@ -162,21 +164,21 @@ pub struct NsAlertBuilder {
     pub shows_suppression_button: bool,
 
     pub static fn fromMessageConfig(allocator: std.mem.Allocator, cfg: MessageDialogConfig): !NsAlertBuilder {
-        const msg = try allocator.dupe(u8, cfg.title);
-        errdefer allocator.free(msg);
-        const info = try allocator.dupe(u8, cfg.description);
-        errdefer allocator.free(info);
-        let btns: std.ArrayList([]u8) = .empty;
+        const msg = try unsafe { allocator.dupe(u8, cfg.title) };
+        errdefer { unsafe { allocator.free(msg); } }
+        const info = try unsafe { allocator.dupe(u8, cfg.description) };
+        errdefer { unsafe { allocator.free(info); } }
+        let btns = ManagedVec<[]u8>.init(allocator);
         errdefer {
-            for (b of btns.items) allocator.free(b);
-            btns.deinit(allocator);
+            for (b of btns.items) unsafe { allocator.free(b); }
+            btns.deinit();
         }
-        try btns.append(allocator, try allocator.dupe(u8, cfg.buttons.primaryLabel()));
+        try btns.push(try unsafe { allocator.dupe(u8, cfg.buttons.primaryLabel()) });
         if (sec := cfg.buttons.secondaryLabel()) {
-            try btns.append(allocator, try allocator.dupe(u8, sec));
+            try btns.push(try unsafe { allocator.dupe(u8, sec) });
         }
         if (can := cfg.buttons.cancelLabel()) {
-            try btns.append(allocator, try allocator.dupe(u8, can));
+            try btns.push(try unsafe { allocator.dupe(u8, can) });
         }
         const style: NSAlertStyle = switch (cfg.level) {
             .Info => NSAlertStyle.Informational,
@@ -195,9 +197,9 @@ pub struct NsAlertBuilder {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.message_text);
-        allocator.free(_.informative_text);
-        for (b of _.buttons.items) allocator.free(b);
+        unsafe { allocator.free(_.message_text); }
+        unsafe { allocator.free(_.informative_text); }
+        for (b of _.buttons.items) unsafe { allocator.free(b); }
         _.buttons.deinit(allocator);
     }
 

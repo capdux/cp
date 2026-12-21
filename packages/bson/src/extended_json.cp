@@ -54,7 +54,7 @@ fn writeJsonStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: [
             else => {
                 if (c < 0x20) {
                     const hex = try std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{ c });
-                    defer alloc.free(hex);
+                    defer { unsafe { alloc.free(hex); } }
                     try out.appendSlice(alloc, hex);
                 } else {
                     try out.append(alloc, c);
@@ -144,17 +144,17 @@ fn writeValEjson(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val
         .int32 => |iv| {
             if (opts.relaxed) {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{ iv.value });
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{{\"$numberInt\":\"{d}\"}}", .{ iv.value });
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             }
         },
         .long => |lv| {
             const dec_str = try lv.toString(alloc, 10);
-            defer alloc.free(dec_str);
+            defer { unsafe { alloc.free(dec_str); } }
             if (opts.relaxed) {
                 try out.appendSlice(alloc, dec_str);
             } else {
@@ -170,17 +170,17 @@ fn writeValEjson(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val
                 try out.appendSlice(alloc, if (dv.value > 0.0) "{\"$numberDouble\":\"Infinity\"}" else "{\"$numberDouble\":\"-Infinity\"}");
             } else if (opts.relaxed) {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{ dv.value });
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{{\"$numberDouble\":\"{d}\"}}", .{ dv.value });
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             }
         },
         .decimal128 => |d128| {
             const s = try d128.toString(alloc);
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, "{\"$numberDecimal\":\"");
             try out.appendSlice(alloc, s);
             try out.appendSlice(alloc, "\"}");
@@ -193,9 +193,9 @@ fn writeValEjson(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val
         },
         .binary => |bin| {
             const b64 = try toBase64(alloc, bin.value());
-            defer alloc.free(b64);
+            defer { unsafe { alloc.free(b64); } }
             const st = try std.fmt.allocPrint(alloc, "{x:0>2}", .{ bin.sub_type });
-            defer alloc.free(st);
+            defer { unsafe { alloc.free(st); } }
             try out.appendSlice(alloc, "{\"$binary\":{\"base64\":\"");
             try out.appendSlice(alloc, b64);
             try out.appendSlice(alloc, "\",\"subType\":\"");
@@ -206,19 +206,19 @@ fn writeValEjson(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val
             // Relaxed uses ISO-8601 for years 1970..9999 (0 <= ms <= 253402300799999)
             if (opts.relaxed and ms >= 0 and ms <= 253402300799999) {
                 const iso = try formatIsoDateUtc(alloc, ms);
-                defer alloc.free(iso);
+                defer { unsafe { alloc.free(iso); } }
                 try out.appendSlice(alloc, "{\"$date\":\"");
                 try out.appendSlice(alloc, iso);
                 try out.appendSlice(alloc, "\"}");
             } else {
                 const s = try std.fmt.allocPrint(alloc, "{{\"$date\":{{\"$numberLong\":\"{d}\"}}}}", .{ ms });
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             }
         },
         .timestamp => |ts| {
             const s = try std.fmt.allocPrint(alloc, "{{\"$timestamp\":{{\"t\":{d},\"i\":{d}}}}}", .{ ts.t, ts.i });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .regexp => |re| {

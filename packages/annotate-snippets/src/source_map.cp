@@ -2,6 +2,8 @@
 // Ported 1:1 from annotate-snippets/src/renderer/source_map.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span, Annotation, AnnotationKind, Patch } from "./snippet.cp";
 import {
     Loc,
@@ -235,7 +237,7 @@ pub struct TrimmedPatch {
                     span.start + res.prefix,
                     satSubUsize(span.end, res.suffix),
                 );
-                const duped = try alloc.dupe(u8, res.substr);
+                const duped = try unsafe { alloc.dupe(u8, res.substr) };
                 owned = duped;
                 replacement = duped;
             }
@@ -269,7 +271,7 @@ pub struct TrimmedPatch {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (buf := _.owned_replacement) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             _.owned_replacement = null;
         }
     }
@@ -294,7 +296,7 @@ pub struct SplicedLines {
     pub replaced_highlights: std.ArrayList(std.ArrayList(SubstitutionHighlight)),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.complete);
+        unsafe { alloc.free(_.complete); }
         for (i of 0.._.patches.items.len) {
             _.patches.items[i].deinit(alloc);
         }
@@ -382,11 +384,10 @@ pub struct SourceMap {
 
     /// Build a `SourceMap` indexing every line of `source_text` starting at 1-based `line_start`.
     pub static fn init(alloc: std.mem.Allocator, source_text: []const u8, line_start: usize): SourceMap! {
-        let lines: std.ArrayList(LineInfo) = .empty;
-        errdefer lines.deinit(alloc);
+        let lines = ManagedVec<LineInfo>.init(alloc);
 
         if (source_text.len == 0) {
-            try lines.append(alloc, LineInfo {
+            try lines.push(LineInfo {
                 line: "",
                 line_index: line_start,
                 start_byte: 0,
@@ -423,7 +424,7 @@ pub struct SourceMap {
 
             const line_len = line_slice.len;
             const end_line_size = end_line.byteLen();
-            try lines.append(alloc, LineInfo {
+            try lines.push(LineInfo {
                 line: line_slice,
                 line_index: line_start + idx,
                 start_byte: current_index,
@@ -671,16 +672,14 @@ pub struct SourceMap {
         defer snapshot.deinit(alloc);
         try snapshot.appendSlice(alloc, multiline_annotations.items);
 
-        let primary_starts: std.ArrayList(Loc) = .empty;
-        defer primary_starts.deinit(alloc);
-        let primary_ends: std.ArrayList(Loc) = .empty;
-        defer primary_ends.deinit(alloc);
+        let primary_starts = ManagedVec<Loc>.init(alloc);
+        let primary_ends = ManagedVec<Loc>.init(alloc);
 
         for (outer_i of 0..snapshot.items.len) {
             const ann = snapshot.items[outer_i];
             if (ann.kind.isPrimary()) {
-                try primary_starts.append(alloc, ann.start);
-                try primary_ends.append(alloc, ann.end);
+                try primary_starts.push(ann.start);
+                try primary_ends.push(ann.end);
             }
             for (inner_i of 0..multiline_annotations.items.len) {
                 let a = &multiline_annotations.items[inner_i];
@@ -804,14 +803,14 @@ pub struct SourceMap {
         const bounding_lo = bounding.start;
         const bounding_hi = bounding.end;
 
-        let trimmed_patches: std.ArrayList(TrimmedPatch) = .empty;
+        let trimmed_patches = ManagedVec<TrimmedPatch>.init(alloc);
         errdefer {
             for (i of 0..trimmed_patches.items.len) trimmed_patches.items[i].deinit(alloc);
-            trimmed_patches.deinit(alloc);
+            trimmed_patches.deinit();
         }
         for (i of 0..sorted_patches.items.len) {
             const tp = try TrimmedPatch.init(alloc, sorted_patches.items[i], _.source_text);
-            try trimmed_patches.append(alloc, tp);
+            try trimmed_patches.push(tp);
         }
 
         let highlights: std.ArrayList(std.ArrayList(SubstitutionHighlight)) = .empty;
@@ -826,8 +825,7 @@ pub struct SourceMap {
         let buf: std.ArrayList(u8) = .empty;
         errdefer buf.deinit(alloc);
 
-        let line_highlight: std.ArrayList(SubstitutionHighlight) = .empty;
-        errdefer line_highlight.deinit(alloc);
+        let line_highlight = ManagedVec<SubstitutionHighlight>.init(alloc);
 
         let acc: isize = 0;
         for (i of 0..trimmed_patches.items.len) {
@@ -869,7 +867,7 @@ pub struct SourceMap {
             const seg_len: isize = @intCast(replacementSegmentWidth(first_seg));
             const start_signed: isize = @as(isize, @intCast(cur_lo.char_col)) + acc;
             const end_signed: isize = start_signed + seg_len;
-            try line_highlight.append(alloc, SubstitutionHighlight {
+            try line_highlight.push(SubstitutionHighlight {
                 start: if (start_signed > 0) @intCast(start_signed) else 0,
                 end: if (end_signed > 0) @intCast(end_signed) else 0,
             });
@@ -891,7 +889,7 @@ pub struct SourceMap {
                         seg = rem[0..p];
                     }
                     const end_col = replacementSegmentWidth(seg);
-                    try line_highlight.append(alloc, SubstitutionHighlight {
+                    try line_highlight.push(SubstitutionHighlight {
                         start: 0,
                         end: end_col,
                     });
@@ -970,7 +968,7 @@ pub struct SourceMap {
         if (!any_highlight) {
             buf.deinit(alloc);
             for (i of 0..trimmed_patches.items.len) trimmed_patches.items[i].deinit(alloc);
-            trimmed_patches.deinit(alloc);
+            trimmed_patches.deinit();
             for (i of 0..highlights.items.len) highlights.items[i].deinit(alloc);
             highlights.deinit(alloc);
             for (i of 0..replaced_highlights.items.len) replaced_highlights.items[i].deinit(alloc);

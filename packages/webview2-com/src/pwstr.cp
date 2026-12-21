@@ -1,5 +1,7 @@
 // UTF-16 PWSTR / PCWSTR and CoTaskMemAlloc RAII wrappers (ported from webview2-com/src/pwstr.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { WebView2Error } from "./error.cp";
 
 /// Constant view over a null-terminated UTF-16 string buffer (analogous to Win32 PCWSTR).
@@ -77,7 +79,7 @@ pub struct Pwstr {
 
     pub fn free(*_, allocator: std.mem.Allocator) {
         if (slice := _.units) {
-            allocator.free(slice);
+            unsafe { allocator.free(slice); }
             _.units = null;
         }
     }
@@ -230,8 +232,7 @@ pub fn encodeUtf16LeNullTerminated(allocator: std.mem.Allocator, source: []const
 
 /// Lossy UTF-16 to UTF-8 decoder (replaces unpaired surrogates with U+FFFD).
 pub fn decodeUtf16Lossy(allocator: std.mem.Allocator, units: []const u16): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < units.len) {
@@ -263,33 +264,33 @@ pub fn decodeUtf16Lossy(allocator: std.mem.Allocator, units: []const u16): ![]u8
         }
 
         if (cp < 0x80) {
-            try out.append(allocator, @truncate(cp));
+            try out.appendByte(@truncate(cp));
         } else if (cp < 0x800) {
-            try out.append(allocator, @truncate(0xC0 | (cp >> 6)));
-            try out.append(allocator, @truncate(0x80 | (cp & 0x3F)));
+            try out.appendByte(@truncate(0xC0 | (cp >> 6)));
+            try out.appendByte(@truncate(0x80 | (cp & 0x3F)));
         } else if (cp < 0x10000) {
-            try out.append(allocator, @truncate(0xE0 | (cp >> 12)));
-            try out.append(allocator, @truncate(0x80 | ((cp >> 6) & 0x3F)));
-            try out.append(allocator, @truncate(0x80 | (cp & 0x3F)));
+            try out.appendByte(@truncate(0xE0 | (cp >> 12)));
+            try out.appendByte(@truncate(0x80 | ((cp >> 6) & 0x3F)));
+            try out.appendByte(@truncate(0x80 | (cp & 0x3F)));
         } else {
-            try out.append(allocator, @truncate(0xF0 | (cp >> 18)));
-            try out.append(allocator, @truncate(0x80 | ((cp >> 12) & 0x3F)));
-            try out.append(allocator, @truncate(0x80 | ((cp >> 6) & 0x3F)));
-            try out.append(allocator, @truncate(0x80 | (cp & 0x3F)));
+            try out.appendByte(@truncate(0xF0 | (cp >> 18)));
+            try out.appendByte(@truncate(0x80 | ((cp >> 12) & 0x3F)));
+            try out.appendByte(@truncate(0x80 | ((cp >> 6) & 0x3F)));
+            try out.appendByte(@truncate(0x80 | (cp & 0x3F)));
         }
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Copy a PCWSTR from an input parameter into a newly allocated UTF-8 string.
 pub fn stringFromPcwstr(allocator: std.mem.Allocator, source: Pcwstr): ![]u8 {
     if (source.isNull()) {
-        return allocator.dupe(u8, "");
+        return unsafe { allocator.dupe(u8, "") };
     }
     const len = source.lenW();
     if (len == 0) {
-        return allocator.dupe(u8, "");
+        return unsafe { allocator.dupe(u8, "") };
     }
     return decodeUtf16Lossy(allocator, source.codeUnits());
 }

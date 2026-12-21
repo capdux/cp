@@ -2,6 +2,8 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/ast.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Pos } from "./files.cp";
 import { logTrace } from "./log.cp";
 
@@ -13,7 +15,7 @@ pub struct Ident {
     /// Construct a new owned `Ident`.
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, pos: Pos): !Ident {
         return Ident {
-            name: try alloc.dupe(u8, name),
+            name: try unsafe { alloc.dupe(u8, name) },
             pos: pos,
         };
     }
@@ -21,7 +23,7 @@ pub struct Ident {
     /// Free owned string memory.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = "";
         }
     }
@@ -423,7 +425,7 @@ pub struct ModelField {
         _.name.deinit(alloc);
         if (t := _.ty) {
             t.deinit(alloc);
-            alloc.destroy(t);
+            unsafe { alloc.destroy(t); }
             _.ty = null;
         }
     }
@@ -486,7 +488,7 @@ pub struct SpecBinding {
         _.name.deinit(alloc);
         if (e := _.expr) {
             e.deinit(alloc);
-            alloc.destroy(e);
+            unsafe { alloc.destroy(e); }
             _.expr = null;
         }
     }
@@ -509,7 +511,7 @@ pub struct Arm {
         _.args.deinit(alloc);
         if (b := _.body) {
             b.deinit(alloc);
-            alloc.destroy(b);
+            unsafe { alloc.destroy(b); }
             _.body = null;
         }
     }
@@ -525,7 +527,7 @@ pub struct FieldInit {
         _.name.deinit(alloc);
         if (v := _.value) {
             v.deinit(alloc);
-            alloc.destroy(v);
+            unsafe { alloc.destroy(v); }
             _.value = null;
         }
     }
@@ -557,17 +559,17 @@ pub struct SpecExpr {
         _.ident2.deinit(alloc);
         if (a := _.sub_a) {
             a.deinit(alloc);
-            alloc.destroy(a);
+            unsafe { alloc.destroy(a); }
             _.sub_a = null;
         }
         if (b := _.sub_b) {
             b.deinit(alloc);
-            alloc.destroy(b);
+            unsafe { alloc.destroy(b); }
             _.sub_b = null;
         }
         if (mt := _.model_ty) {
             mt.deinit(alloc);
-            alloc.destroy(mt);
+            unsafe { alloc.destroy(mt); }
             _.model_ty = null;
         }
         let i: usize = 0;
@@ -817,7 +819,7 @@ pub struct Pattern {
         _.ident.deinit(alloc);
         if (sp := _.subpat) {
             sp.deinit(alloc);
-            alloc.destroy(sp);
+            unsafe { alloc.destroy(sp); }
             _.subpat = null;
         }
         let i: usize = 0;
@@ -841,7 +843,7 @@ pub struct Pattern {
         errdefer out.deinit(alloc);
 
         if (sp := _.subpat) {
-            let dup_sp = try alloc.create(Pattern);
+            let dup_sp = try unsafe { alloc.create(Pattern) };
             dup_sp.* = try sp.clone(alloc);
             out.subpat = dup_sp;
         }
@@ -881,8 +883,8 @@ pub struct Pattern {
                         }
                         return _.clone(alloc);
                     }
-                    let new_sp = try alloc.create(Pattern);
-                    errdefer alloc.destroy(new_sp);
+                    let new_sp = try unsafe { alloc.create(Pattern) };
+                    errdefer { unsafe { alloc.destroy(new_sp); } }
                     new_sp.* = try sp.makeMacroTemplate(alloc, macro_args);
                     return Pattern {
                         kind: PatternKind.BindPattern,
@@ -908,17 +910,17 @@ pub struct Pattern {
                 return _.clone(alloc);
             },
             .And => {
-                let subpats = std.ArrayListUnmanaged(Pattern).empty;
+                let subpats = ManagedVec<Pattern>.init(alloc);
                 errdefer {
                     let j: usize = 0;
                     while (j < subpats.items.len) {
                         subpats.items[j].deinit(alloc);
                         j += 1;
                     }
-                    subpats.deinit(alloc);
+                    subpats.deinit();
                 }
                 for (sub of _.args.items) {
-                    try subpats.append(alloc, try sub.makeMacroTemplate(alloc, macro_args));
+                    try subpats.push(try sub.makeMacroTemplate(alloc, macro_args));
                 }
                 return Pattern {
                     kind: PatternKind.And,
@@ -927,17 +929,17 @@ pub struct Pattern {
                 };
             },
             .Term => {
-                let new_args = std.ArrayListUnmanaged(Pattern).empty;
+                let new_args = ManagedVec<Pattern>.init(alloc);
                 errdefer {
                     let j: usize = 0;
                     while (j < new_args.items.len) {
                         new_args.items[j].deinit(alloc);
                         j += 1;
                     }
-                    new_args.deinit(alloc);
+                    new_args.deinit();
                 }
                 for (arg of _.args.items) {
-                    try new_args.append(alloc, try arg.makeMacroTemplate(alloc, macro_args));
+                    try new_args.push(try arg.makeMacroTemplate(alloc, macro_args));
                 }
                 return Pattern {
                     kind: PatternKind.Term,
@@ -963,7 +965,7 @@ pub struct Pattern {
                 const sp = _.subpat orelse return null;
                 const sub_opt = try sp.substMacroArgs(alloc, macro_args);
                 const sub_val = sub_opt orelse return null;
-                let boxed = try alloc.create(Pattern);
+                let boxed = try unsafe { alloc.create(Pattern) };
                 boxed.* = sub_val;
                 return Pattern {
                     kind: PatternKind.BindPattern,
@@ -973,26 +975,26 @@ pub struct Pattern {
                 };
             },
             .And => {
-                let subpats = std.ArrayListUnmanaged(Pattern).empty;
+                let subpats = ManagedVec<Pattern>.init(alloc);
                 errdefer {
                     let j: usize = 0;
                     while (j < subpats.items.len) {
                         subpats.items[j].deinit(alloc);
                         j += 1;
                     }
-                    subpats.deinit(alloc);
+                    subpats.deinit();
                 }
                 for (sub of _.args.items) {
                     const sub_opt = try sub.substMacroArgs(alloc, macro_args);
                     if (s := sub_opt) {
-                        try subpats.append(alloc, s);
+                        try subpats.push(s);
                     } else {
                         let j: usize = 0;
                         while (j < subpats.items.len) {
                             subpats.items[j].deinit(alloc);
                             j += 1;
                         }
-                        subpats.deinit(alloc);
+                        subpats.deinit();
                         return null;
                     }
                 }
@@ -1003,26 +1005,26 @@ pub struct Pattern {
                 };
             },
             .Term => {
-                let new_args = std.ArrayListUnmanaged(Pattern).empty;
+                let new_args = ManagedVec<Pattern>.init(alloc);
                 errdefer {
                     let j: usize = 0;
                     while (j < new_args.items.len) {
                         new_args.items[j].deinit(alloc);
                         j += 1;
                     }
-                    new_args.deinit(alloc);
+                    new_args.deinit();
                 }
                 for (arg of _.args.items) {
                     const arg_opt = try arg.substMacroArgs(alloc, macro_args);
                     if (a := arg_opt) {
-                        try new_args.append(alloc, a);
+                        try new_args.push(a);
                     } else {
                         let j: usize = 0;
                         while (j < new_args.items.len) {
                             new_args.items[j].deinit(alloc);
                             j += 1;
                         }
-                        new_args.deinit(alloc);
+                        new_args.deinit();
                         return null;
                     }
                 }
@@ -1068,7 +1070,7 @@ pub struct LetDef {
         _.ty.deinit(alloc);
         if (v := _.val) {
             v.deinit(alloc);
-            alloc.destroy(v);
+            unsafe { alloc.destroy(v); }
             _.val = null;
         }
     }
@@ -1081,7 +1083,7 @@ pub struct LetDef {
         };
         errdefer out.deinit(alloc);
         if (v := _.val) {
-            let dup_v = try alloc.create(Expr);
+            let dup_v = try unsafe { alloc.create(Expr) };
             dup_v.* = try v.clone(alloc);
             out.val = dup_v;
         }
@@ -1116,7 +1118,7 @@ pub struct Expr {
         _.defs.deinit(alloc);
         if (b := _.body) {
             b.deinit(alloc);
-            alloc.destroy(b);
+            unsafe { alloc.destroy(b); }
             _.body = null;
         }
     }
@@ -1138,7 +1140,7 @@ pub struct Expr {
             try out.defs.append(alloc, try d.clone(alloc));
         }
         if (b := _.body) {
-            let dup_b = try alloc.create(Expr);
+            let dup_b = try unsafe { alloc.create(Expr) };
             dup_b.* = try b.clone(alloc);
             out.body = dup_b;
         }

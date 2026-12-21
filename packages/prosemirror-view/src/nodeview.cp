@@ -33,7 +33,7 @@ pub const NodeViewInstance = struct {
     pub spec: NodeViewSpec,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.nodeType);
+        unsafe { alloc.free(_.nodeType); }
     }
 
     pub fn tryUpdate(*_, newText: []const u8): bool {
@@ -144,7 +144,7 @@ pub const NodeViewRegistry = struct {
         const id = @as(u32, @intCast(_.instances.items.len));
         try _.instances.append(_.alloc, NodeViewInstance{
             id: id,
-            nodeType: try _.alloc.dupe(u8, nodeType),
+            nodeType: try unsafe { _.alloc.dupe(u8, nodeType) },
             domId: outerDom,
             contentDomId: contentDom,
             selected: false,
@@ -315,8 +315,8 @@ pub const ViewTreeUpdater = struct {
                 try dom.appendChild(parentDom, spanDom);
             }
             const mDesc = try vt.allocDesc(.mark, _.currentDescId, spanDom, spanDom);
-            vt.alloc.free(vt.descs.items[mDesc].markKind);
-            vt.descs.items[mDesc].markKind = try vt.alloc.dupe(u8, mk);
+            unsafe { vt.alloc.free(vt.descs.items[mDesc].markKind); }
+            vt.descs.items[mDesc].markKind = try unsafe { vt.alloc.dupe(u8, mk) };
             if (sn := dom.getNodeMut(spanDom)) sn.viewDescId = mDesc;
             _.markStack[_.markDepth] = MarkFrame{
                 markKind: mk,

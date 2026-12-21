@@ -17,8 +17,8 @@ pub union(enum) Action {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
             .get => |*ctx| ctx.deinit(allocator),
-            .store => |buf| allocator.free(buf),
-            .erase => |buf| allocator.free(buf),
+            .store => |buf| unsafe { allocator.free(buf) },
+            .erase => |buf| unsafe { allocator.free(buf) },
         }
     }
 
@@ -74,12 +74,12 @@ pub struct NextAction {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.previous_output);
+        unsafe { allocator.free(_.previous_output); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): NextAction! {
         return NextAction {
-            previous_output: try allocator.dupe(u8, _.previous_output),
+            previous_output: try unsafe { allocator.dupe(u8, _.previous_output) },
             options: _.options,
         };
     }
@@ -89,11 +89,11 @@ pub struct NextAction {
     }
 
     pub fn store(allocator: std.mem.Allocator): Action! {
-        return Action { .store = try allocator.dupe(u8, _.previous_output) };
+        return Action { .store = try unsafe { allocator.dupe(u8, _.previous_output) } };
     }
 
     pub fn erase(allocator: std.mem.Allocator): Action! {
-        return Action { .erase = try allocator.dupe(u8, _.previous_output) };
+        return Action { .erase = try unsafe { allocator.dupe(u8, _.previous_output) } };
     }
 }
 
@@ -108,11 +108,11 @@ pub struct HelperOutcome {
     pub next: NextAction,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (s := _.username) allocator.free(s);
-        if (s := _.password) allocator.free(s);
-        if (s := _.authtype) allocator.free(s);
-        if (s := _.credential) allocator.free(s);
-        if (s := _.oauth_refresh_token) allocator.free(s);
+        if (s := _.username) unsafe { allocator.free(s); }
+        if (s := _.password) unsafe { allocator.free(s); }
+        if (s := _.authtype) unsafe { allocator.free(s); }
+        if (s := _.credential) unsafe { allocator.free(s); }
+        if (s := _.oauth_refresh_token) unsafe { allocator.free(s); }
         _.next.deinit(allocator);
     }
 
@@ -258,13 +258,13 @@ pub struct Cascade {
             null;
 
         if (name := name_opt) {
-            let out = try allocator.alloc(Program, 1);
+            let out = try unsafe { allocator.alloc(Program, 1) };
             out[0] = Program.fromKind(ProgramKind {
-                .external_name = try allocator.dupe(u8, name),
+                .external_name = try unsafe { allocator.dupe(u8, name) },
             });
             return out;
         }
-        return try allocator.alloc(Program, 0);
+        return try unsafe { allocator.alloc(Program, 0) };
     }
 
     pub fn addProgram(*_, allocator: std.mem.Allocator, program: Program)! {
@@ -304,7 +304,7 @@ pub struct Cascade {
             }
             // Take url after destructuring (helpers receive structured fields).
             if (u := ctx.url) {
-                allocator.free(u);
+                unsafe { allocator.free(u); }
                 ctx.url = null;
             }
         }
@@ -318,11 +318,11 @@ pub struct Cascade {
             if (ctx := action.context()) {
                 stdin_buf = try ctx.toBytes(allocator);
             } else if (pl := action.payload()) {
-                stdin_buf = try allocator.dupe(u8, pl);
+                stdin_buf = try unsafe { allocator.dupe(u8, pl) };
             } else {
-                stdin_buf = try allocator.alloc(u8, 0);
+                stdin_buf = try unsafe { allocator.alloc(u8, 0) };
             }
-            defer allocator.free(stdin_buf);
+            defer { unsafe { allocator.free(stdin_buf); } }
 
             const stdout_opt = invoker(allocator, prog.*, action_arg, stdin_buf) catch |e| {
                 if (e == error.HelperFailed) continue;
@@ -331,7 +331,7 @@ pub struct Cascade {
             };
 
             if (stdout := stdout_opt) {
-                defer allocator.free(stdout);
+                defer { unsafe { allocator.free(stdout); } }
                 let parsed = try Context.fromBytes(allocator, stdout, _.context_options);
                 defer parsed.deinit(allocator);
 
@@ -353,11 +353,11 @@ pub struct Cascade {
                 ctx.clearWwwAuthenticate(allocator);
             }
             let h_outcome = HelperOutcome {
-                username: if (v := ctx.username) try allocator.dupe(u8, v) else null,
-                password: if (v := ctx.password) try allocator.dupe(u8, v) else null,
-                authtype: if (ctx.supportsAuthtype()) (if (v := ctx.authtype) try allocator.dupe(u8, v) else null) else null,
-                credential: if (ctx.supportsAuthtype()) (if (v := ctx.credential) try allocator.dupe(u8, v) else null) else null,
-                oauth_refresh_token: if (v := ctx.oauth_refresh_token) try allocator.dupe(u8, v) else null,
+                username: if (v := ctx.username) try unsafe { allocator.dupe(u8, v) } else null,
+                password: if (v := ctx.password) try unsafe { allocator.dupe(u8, v) } else null,
+                authtype: if (ctx.supportsAuthtype()) (if (v := ctx.authtype) try unsafe { allocator.dupe(u8, v) } else null) else null,
+                credential: if (ctx.supportsAuthtype()) (if (v := ctx.credential) try unsafe { allocator.dupe(u8, v) } else null) else null,
+                oauth_refresh_token: if (v := ctx.oauth_refresh_token) try unsafe { allocator.dupe(u8, v) } else null,
                 quit: ctx.quit orelse false,
                 next: try NextAction.fromContext(allocator, ctx.*),
             };
@@ -390,11 +390,11 @@ fn mergeHelperContext(
     if (v := src.oauth_refresh_token) try dst.setOauthRefreshToken(allocator, v);
 
     if (u := src.url) {
-        if (old := dst.url) allocator.free(old);
-        dst.url = try allocator.dupe(u8, u);
+        if (old := dst.url) unsafe { allocator.free(old); }
+        dst.url = try unsafe { allocator.dupe(u8, u) };
         try dst.destructureUrlInPlace(allocator, use_http_path);
         if (taken := dst.url) {
-            allocator.free(taken);
+            unsafe { allocator.free(taken); }
             dst.url = null;
         }
     }
@@ -404,7 +404,7 @@ fn mergeHelperContext(
             dst.password_expiry_utc = null;
             dst.clearSecrets(allocator);
             if (at := dst.authtype) {
-                allocator.free(at);
+                unsafe { allocator.free(at); }
                 dst.authtype = null;
             }
             dst.ephemeral = null;

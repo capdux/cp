@@ -2,6 +2,8 @@
 // Mirrors upstream `src/Safe-Script.js` with full operator precedence and prototype-pollution guards.
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub const SafeScriptError = error {
     BlockedProperty,
     SyntaxError,
@@ -296,7 +298,7 @@ fn unquoteString(arena: std.mem.Allocator, raw: []const u8): ![]const u8 {
     if (raw.len < 2) return "";
     const inner = raw[1..(raw.len - 1)];
     if (std.mem.indexOfScalar(u8, inner, '\\') == null) return inner;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(arena);
     let i: usize = 0;
     while (i < inner.len) {
         if (inner[i] == '\\' and i + 1 < inner.len) {
@@ -310,14 +312,14 @@ fn unquoteString(arena: std.mem.Allocator, raw: []const u8): ![]const u8 {
                 '"' => '"',
                 else => nxt,
             };
-            try out.append(arena, ch);
+            try out.appendByte(ch);
             i += 2;
         } else {
-            try out.append(arena, inner[i]);
+            try out.appendByte(inner[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(arena);
+    return try out.toOwnedSlice();
 }
 
 /// Safe property access on an `EvalVal` (blocks prototype properties).
@@ -622,10 +624,10 @@ const Evaluator = struct {
     fn evalMethodCall(*_, recv: EvalVal, method: []const u8): !EvalVal {
         if (isBlockedProperty(method)) return SafeScriptError.BlockedProperty;
         * = _.advance(); // consume '('
-        let args: std.ArrayListUnmanaged(EvalVal) = .empty;
+        let args = ManagedVec<EvalVal>.init(_.arena);
         if (_.curTok().kind != .rparen) {
             while (true) {
-                try args.append(_.arena, try _.evalExpr());
+                try args.push(try _.evalExpr());
                 if (_.curTok().kind == .comma) { * = _.advance(); } else break;
             }
         }
@@ -696,12 +698,12 @@ const Evaluator = struct {
             }
             if (std.mem.eql(u8, method, "join")) {
                 const sep = if (args.items.len >= 1) try args.items[0].toStringAlloc(_.arena) else ",";
-                let out: std.ArrayListUnmanaged(u8) = .empty;
+                let out = OwnedBytes.init(_.arena);
                 for (i of 0..arr.len) {
-                    if (i > 0) try out.appendSlice(_.arena, sep);
-                    try out.appendSlice(_.arena, try EvalVal.fromJson(&arr[i]).toStringAlloc(_.arena));
+                    if (i > 0) try out.appendSlice(sep);
+                    try out.appendSlice(try EvalVal.fromJson(&arr[i]).toStringAlloc(_.arena));
                 }
-                return .{ .str_val = try out.toOwnedSlice(_.arena) };
+                return .{ .str_val = try out.toOwnedSlice() };
             }
         }
         return .undefined_val;
@@ -709,10 +711,10 @@ const Evaluator = struct {
 
     fn evalGlobalCall(*_, name: []const u8): !EvalVal {
         * = _.advance(); // consume '('
-        let args: std.ArrayListUnmanaged(EvalVal) = .empty;
+        let args = ManagedVec<EvalVal>.init(_.arena);
         if (_.curTok().kind != .rparen) {
             while (true) {
-                try args.append(_.arena, try _.evalExpr());
+                try args.push(try _.evalExpr());
                 if (_.curTok().kind == .comma) { * = _.advance(); } else break;
             }
         }
@@ -744,10 +746,10 @@ const Evaluator = struct {
             return .undefined_val;
         }
         * = _.advance(); // '('
-        let args: std.ArrayListUnmanaged(EvalVal) = .empty;
+        let args = ManagedVec<EvalVal>.init(_.arena);
         if (_.curTok().kind != .rparen) {
             while (true) {
-                try args.append(_.arena, try _.evalExpr());
+                try args.push(try _.evalExpr());
                 if (_.curTok().kind == .comma) { * = _.advance(); } else break;
             }
         }
@@ -847,11 +849,11 @@ const Evaluator = struct {
 /// Evaluate a JSONPath-Plus filter or script expression safely without `eval()`.
 pub fn evalSafeScript(arena: std.mem.Allocator, expr: []const u8, ctx: EvalContext): !EvalVal {
     let lex = Lexer { src: expr };
-    let tokens: std.ArrayListUnmanaged(Token) = .empty;
+    let tokens = ManagedVec<Token>.init(arena);
     while (true) {
         const tok = try lex.next();
         if (tok.kind == .eof) break;
-        try tokens.append(arena, tok);
+        try tokens.push(tok);
     }
     if (tokens.items.len == 0) return .undefined_val;
     let ev = Evaluator { arena: arena, ctx: ctx, tokens: tokens.items };

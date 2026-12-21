@@ -9,6 +9,8 @@ import { trimOws, parseQuotedString } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // AuthenticationScheme (from src/auth/authentication_scheme.rs)
 // ============================================================================
@@ -70,7 +72,7 @@ pub struct Authorization {
 
     /// Construct a new `Authorization` header with a scheme and credentials parameter.
     pub static fn init(allocator: std.mem.Allocator, sch: AuthenticationScheme, p: []const u8): !Authorization {
-        const dup = try allocator.dupe(u8, p);
+        const dup = try unsafe { allocator.dupe(u8, p) };
         return Authorization {
             scheme_val: sch,
             param_str: dup,
@@ -104,7 +106,7 @@ pub struct Authorization {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.param_str);
+        unsafe { _.allocator.free(_.param_str); }
     }
 
     /// Get the authentication scheme.
@@ -120,7 +122,7 @@ pub struct Authorization {
     /// Format as `"<scheme> <param>"`.
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
         const sc = _.scheme_val.asStr();
-        let out = try allocator.alloc(u8, sc.len + 1 + _.param_str.len);
+        let out = try unsafe { allocator.alloc(u8, sc.len + 1 + _.param_str.len) };
         let i: usize = 0;
         while (i < sc.len) {
             out[i] = sc[i];
@@ -138,7 +140,7 @@ pub struct Authorization {
     /// Apply this `Authorization` header to `Headers`.
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(AUTHORIZATION, val);
     }
 }
@@ -155,9 +157,9 @@ pub struct BasicAuth {
 
     /// Construct a `BasicAuth` from username and password.
     pub static fn init(allocator: std.mem.Allocator, user: []const u8, pass: []const u8): !BasicAuth {
-        const u = try allocator.dupe(u8, user);
-        errdefer allocator.free(u);
-        const p = try allocator.dupe(u8, pass);
+        const u = try unsafe { allocator.dupe(u8, user) };
+        errdefer { unsafe { allocator.free(u); } }
+        const p = try unsafe { allocator.dupe(u8, pass) };
         return BasicAuth {
             user_str: u,
             pass_str: p,
@@ -171,7 +173,7 @@ pub struct BasicAuth {
         defer auth.deinit();
         if (auth.scheme() != AuthenticationScheme.Basic) return null;
         const decoded = decodeAlloc(allocator, auth.param(), Base64Variant.Standard) catch return null;
-        defer allocator.free(decoded);
+        defer { unsafe { allocator.free(decoded); } }
         let colon: usize? = null;
         let i: usize = 0;
         while (i < decoded.len) {
@@ -192,8 +194,8 @@ pub struct BasicAuth {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.user_str);
-        _.allocator.free(_.pass_str);
+        unsafe { _.allocator.free(_.user_str); }
+        unsafe { _.allocator.free(_.pass_str); }
     }
 
     /// Get the username.
@@ -208,8 +210,8 @@ pub struct BasicAuth {
 
     /// Format as `"Basic <base64(username:password)>"`.
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let raw = try allocator.alloc(u8, _.user_str.len + 1 + _.pass_str.len);
-        defer allocator.free(raw);
+        let raw = try unsafe { allocator.alloc(u8, _.user_str.len + 1 + _.pass_str.len) };
+        defer { unsafe { allocator.free(raw); } }
         let i: usize = 0;
         while (i < _.user_str.len) {
             raw[i] = _.user_str[i];
@@ -223,9 +225,9 @@ pub struct BasicAuth {
         }
 
         const encoded = try encodeAlloc(allocator, raw, Base64Variant.Standard);
-        defer allocator.free(encoded);
+        defer { unsafe { allocator.free(encoded); } }
 
-        let out = try allocator.alloc(u8, 6 + encoded.len);
+        let out = try unsafe { allocator.alloc(u8, 6 + encoded.len) };
         const prefix = "Basic ";
         i = 0;
         while (i < 6) {
@@ -243,7 +245,7 @@ pub struct BasicAuth {
     /// Apply this `BasicAuth` credential as an `Authorization` header on `Headers`.
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(AUTHORIZATION, val);
     }
 }
@@ -261,7 +263,7 @@ pub struct WwwAuthenticate {
 
     /// Create a new `WWW-Authenticate` challenge with `scheme` and `realm`.
     pub static fn init(allocator: std.mem.Allocator, sch: AuthenticationScheme, rlm: []const u8): !WwwAuthenticate {
-        const r = try allocator.dupe(u8, rlm);
+        const r = try unsafe { allocator.dupe(u8, rlm) };
         return WwwAuthenticate {
             scheme_val: sch,
             realm_str: r,
@@ -317,7 +319,7 @@ pub struct WwwAuthenticate {
             defer val_list.deinit(allocator);
             if (vpos < param_src.len && param_src[vpos] == '"') {
                 const after = parseQuotedString(allocator, param_src[vpos..param_src.len], &val_list) orelse {
-                    if (realm_owned != null) allocator.free(realm_owned.?);
+                    if (realm_owned != null) unsafe { allocator.free(realm_owned.?); }
                     return null;
                 };
                 pos = param_src.len - after.len;
@@ -325,14 +327,14 @@ pub struct WwwAuthenticate {
                 let end = vpos;
                 while (end < param_src.len && param_src[end] != ',') end += 1;
                 val_list.appendSlice(allocator, trimOws(param_src[vpos..end])) catch {
-                    if (realm_owned != null) allocator.free(realm_owned.?);
+                    if (realm_owned != null) unsafe { allocator.free(realm_owned.?); }
                     return null;
                 };
                 pos = if (end < param_src.len) end + 1 else param_src.len;
             }
             if (is_realm) {
-                if (realm_owned != null) allocator.free(realm_owned.?);
-                realm_owned = allocator.dupe(u8, val_list.items) catch return null;
+                if (realm_owned != null) unsafe { allocator.free(realm_owned.?); }
+                realm_owned = unsafe { allocator.dupe(u8, val_list.items) } catch return null;
             } else if (is_charset) {
                 if (eqIgnoreCase(val_list.items, "UTF-8")) {
                     has_utf8 = true;
@@ -356,7 +358,7 @@ pub struct WwwAuthenticate {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.realm_str);
+        unsafe { _.allocator.free(_.realm_str); }
     }
 
     pub fn scheme(): AuthenticationScheme {
@@ -377,27 +379,26 @@ pub struct WwwAuthenticate {
 
     /// Format as `"<Scheme> realm=\"<realm>\"[, charset=\"UTF-8\"]"`.
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.scheme_val.asStr());
-        try out.appendSlice(allocator, " realm=\"");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.scheme_val.asStr());
+        try out.appendSlice(" realm=\"");
         for (i of 0.._.realm_str.len) {
             if (_.realm_str[i] == '"' || _.realm_str[i] == '\\') {
-                try out.append(allocator, '\\');
+                try out.appendByte('\\');
             }
-            try out.append(allocator, _.realm_str[i]);
+            try out.appendByte(_.realm_str[i]);
         }
-        try out.append(allocator, '"');
+        try out.appendByte('"');
         if (_.charset_utf8) {
-            try out.appendSlice(allocator, ", charset=\"UTF-8\"");
+            try out.appendSlice(", charset=\"UTF-8\"");
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Apply this `WWW-Authenticate` header to `Headers`.
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(WWW_AUTHENTICATE, val);
     }
 }

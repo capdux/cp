@@ -84,6 +84,6 @@ pub fn lookupAddr(
     const sock = addr.toSocketAddress(0);
     const flags: i32 = NI_NUMERICSERV | NI_NAMEREQD;
     let info = try getnameinfo(alloc, sock, flags, err_out);
-    alloc.free(info.service);
+    unsafe { alloc.free(info.service); }
     return info.host;
 }

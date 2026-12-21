@@ -21,7 +21,7 @@ pub struct StoredNetworkBody {
     pub disowned: bool = false;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.data.len > 0) alloc.free(_.data);
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
     }
 }
 
@@ -123,7 +123,7 @@ pub struct NetworkDataStore {
             if (!evicted) break;
         }
 
-        const copy = try alloc.dupe(u8, payload);
+        const copy = try unsafe { alloc.dupe(u8, payload) };
         try _.bodies.append(alloc, StoredNetworkBody{
             requestId: requestId,
             bodyType: bodyType,

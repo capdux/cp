@@ -1,6 +1,8 @@
 // Dissolve codegen internals mirroring `derive_getters::dissolve`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DeriveGettersError } from "./faultmsg.cp";
 import { DataKind, DeriveInput, FieldInput } from "./getters.cp";
 
@@ -92,49 +94,47 @@ pub fn extractDissolveFields(allocator: std.mem.Allocator, input: DeriveInput): 
 /// Emit `impl ... { pub fn dissolve(self) -> (T1, T2, ...) { (self.a, self.b, ...) } }`.
 pub fn emitDissolve(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
     const fields = try extractDissolveFields(allocator, input);
-    defer allocator.free(fields);
+    defer { unsafe { allocator.free(fields); } }
 
     const rename_opt = try dissolveRenameFrom(input.attrs);
     const fn_name = rename_opt orelse "dissolve";
 
-    let ret_ty: std.ArrayListUnmanaged(u8) = .empty;
-    defer ret_ty.deinit(allocator);
+    let ret_ty = OwnedBytes.init(allocator);
     if (fields.len > 1) {
-        try ret_ty.append(allocator, '(');
+        try ret_ty.appendByte('(');
         let i: usize = 0;
         while (i < fields.len) {
-            if (i > 0) try ret_ty.appendSlice(allocator, ", ");
-            try ret_ty.appendSlice(allocator, fields[i].ty);
+            if (i > 0) try ret_ty.appendSlice(", ");
+            try ret_ty.appendSlice(fields[i].ty);
             i += 1;
         }
-        try ret_ty.append(allocator, ')');
+        try ret_ty.appendByte(')');
     } else if (fields.len == 1) {
-        try ret_ty.appendSlice(allocator, fields[0].ty);
+        try ret_ty.appendSlice(fields[0].ty);
     } else {
-        try ret_ty.appendSlice(allocator, "()");
+        try ret_ty.appendSlice("()");
     }
 
-    let body: std.ArrayListUnmanaged(u8) = .empty;
-    defer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
     if (fields.len > 0) {
-        try body.appendSlice(allocator, "( ");
+        try body.appendSlice("( ");
         let i: usize = 0;
         while (i < fields.len) {
-            if (i > 0) try body.appendSlice(allocator, ", ");
+            if (i > 0) try body.appendSlice(", ");
             switch (fields[i].kind) {
                 .Name => {
-                    try body.appendSlice(allocator, "self.");
-                    try body.appendSlice(allocator, fields[i].name);
+                    try body.appendSlice("self.");
+                    try body.appendSlice(fields[i].name);
                 },
                 .Index => {
                     const idx_expr = try std.fmt.allocPrint(allocator, "self.{d}", .{fields[i].index});
-                    defer allocator.free(idx_expr);
-                    try body.appendSlice(allocator, idx_expr);
+                    defer { unsafe { allocator.free(idx_expr); } }
+                    try body.appendSlice(idx_expr);
                 },
             }
             i += 1;
         }
-        try body.appendSlice(allocator, " )");
+        try body.appendSlice(" )");
     }
 
     return std.fmt.allocPrint(

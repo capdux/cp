@@ -158,7 +158,7 @@ pub fn applyTrustedProxy(
     }
 
     let new_host_buf: []u8 = [];
-    defer if (new_host_buf.len > 0) allocator.free(new_host_buf);
+    defer if (new_host_buf.len > 0) unsafe { allocator.free(new_host_buf); }
     let new_host = parsed.host;
 
     if (h := xf_host) {
@@ -186,6 +186,6 @@ pub fn applyTrustedProxy(
         parsed.search,
         parsed.hash,
     });
-    defer allocator.free(rebuilt);
+    defer { unsafe { allocator.free(rebuilt); } }
     try req.setUrl(allocator, rebuilt);
 }

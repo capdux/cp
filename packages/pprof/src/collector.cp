@@ -95,7 +95,7 @@ pub struct HashCounter {
         while (n < numBuckets) {
             n *= 2;
         }
-        let buckets = try allocator.alloc(Bucket, n);
+        let buckets = try unsafe { allocator.alloc(Bucket, n) };
         let i: usize = 0;
         while (i < n) : (i += 1) {
             buckets[i] = Bucket.empty();
@@ -110,7 +110,7 @@ pub struct HashCounter {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.buckets);
+        unsafe { _.allocator.free(_.buckets); }
     }
 
     /// Adds a sample with `count` and returns an evicted Entry if the bucket overflowed.

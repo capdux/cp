@@ -2,6 +2,8 @@
 // timestamps and optimised `FixedTimespanSet` schedules from a `Table`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Table, ZoneInfo, RuleInfo, Saving } from "./table.cp";
 
 /// An individual timespan with a fixed UTC offset, DST offset, and abbreviation.
@@ -27,12 +29,12 @@ export struct FixedTimespan {
         return FixedTimespan {
             utc_offset: _.utc_offset,
             dst_offset: _.dst_offset,
-            name: try alloc.dupe(u8, _.name),
+            name: try unsafe { alloc.dupe(u8, _.name) },
         };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
     }
 
     pub fn eql(other: FixedTimespan) -> bool {
@@ -122,7 +124,7 @@ export fn computeTimespans(
         let insert_start_transition = (i > 0);
         let start_zone_id: ([]u8)? = null;
         defer {
-            if (sz := start_zone_id) alloc.free(sz);
+            if (sz := start_zone_id) unsafe { alloc.free(sz); }
         }
         let start_utc_offset: i64 = zone_info.offset;
         let start_dst_offset: i64 = 0;
@@ -168,8 +170,8 @@ export fn computeTimespans(
         if (insert_start_transition) {
             if (sz := start_zone_id) {
                 if (st := builder.start_time) {
-                    const name_copy = try alloc.dupe(u8, sz);
-                    errdefer alloc.free(name_copy);
+                    const name_copy = try unsafe { alloc.dupe(u8, sz) };
+                    errdefer { unsafe { alloc.free(name_copy); } }
                     try builder.rest.append(alloc, Transition {
                         timestamp: st,
                         timespan: FixedTimespan {
@@ -232,14 +234,14 @@ struct FixedTimespanSetBuilder {
         dst_offset.* = amount;
         const formatted = try timespan.format.format(_.alloc, utc_offset, dst_offset.*, null);
         if (old := start_zone_id.*) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
         }
         start_zone_id.* = formatted;
 
         if (insert_start_transition.*) {
             const t = _.start_time orelse 0;
-            const name_copy = try _.alloc.dupe(u8, formatted);
-            errdefer _.alloc.free(name_copy);
+            const name_copy = try unsafe { _.alloc.dupe(u8, formatted) };
+            errdefer { unsafe { _.alloc.free(name_copy); } }
             try _.rest.append(_.alloc, Transition {
                 timestamp: t,
                 timespan: FixedTimespan {
@@ -250,8 +252,8 @@ struct FixedTimespanSetBuilder {
             });
             insert_start_transition.* = false;
         } else {
-            const name_copy = try _.alloc.dupe(u8, formatted);
-            errdefer _.alloc.free(name_copy);
+            const name_copy = try unsafe { _.alloc.dupe(u8, formatted) };
+            errdefer { unsafe { _.alloc.free(name_copy); } }
             if (old_f := _.first) {
                 old_f.deinit(_.alloc);
             }
@@ -275,8 +277,7 @@ struct FixedTimespanSetBuilder {
         start_utc_offset: *i64,
         start_dst_offset: *i64,
     ) -> !void {
-        let activated = std.ArrayListUnmanaged(*const RuleInfo).empty;
-        defer activated.deinit(_.alloc);
+        let activated = ManagedVec<*const RuleInfo>.init(_.alloc);
 
         let year: i64 = 1800;
         while (year < 2100) {
@@ -289,7 +290,7 @@ struct FixedTimespanSetBuilder {
             activated.clearRetainingCapacity();
             for (r_idx of 0..rules.len) {
                 if (rules[r_idx].appliesToYear(year)) {
-                    try activated.append(_.alloc, &rules[r_idx]);
+                    try activated.push(&rules[r_idx]);
                 }
             }
 
@@ -340,7 +341,7 @@ struct FixedTimespanSetBuilder {
                                 dst_offset.*,
                                 earliest_rule.lettersSlice(),
                             );
-                            if (old := start_zone_id.*) _.alloc.free(old);
+                            if (old := start_zone_id.*) unsafe { _.alloc.free(old); }
                             start_zone_id.* = fmt_str;
                             continue;
                         }
@@ -362,7 +363,7 @@ struct FixedTimespanSetBuilder {
                     earliest_rule.time_to_add,
                     earliest_rule.lettersSlice(),
                 );
-                errdefer _.alloc.free(t_name);
+                errdefer { unsafe { _.alloc.free(t_name); } }
 
                 try _.rest.append(_.alloc, Transition {
                     timestamp: best_time,
@@ -401,7 +402,7 @@ struct FixedTimespanSetBuilder {
                     first_val = FixedTimespan {
                         utc_offset: 0,
                         dst_offset: 0,
-                        name: try _.alloc.dupe(u8, "UTC"),
+                        name: try unsafe { _.alloc.dupe(u8, "UTC") },
                     };
                 }
             }

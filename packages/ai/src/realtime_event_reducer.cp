@@ -22,6 +22,8 @@ import {
 import { currentTimeMs, decodeBase64 } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // SECTION 1: Audio Playback Queue & Transcript / Tool / RateLimit Records
 // ============================================================================
@@ -289,8 +291,8 @@ pub fn computeTurnLatencyPercentiles(
     samples: []const i64
 ): !TurnLatencyPercentiles {
     if (samples.len == 0) return TurnLatencyPercentiles{};
-    let copy = try allocator.alloc(i64, samples.len);
-    defer allocator.free(copy);
+    let copy = try unsafe { allocator.alloc(i64, samples.len) };
+    defer { unsafe { allocator.free(copy); } }
 
     let sum: i64 = 0;
     let i: usize = 0;
@@ -388,21 +390,21 @@ pub struct TurnHistory {
         let audio_p = try _.firstAudioLatencyPercentiles(allocator);
         let dur_p = try _.turnDurationPercentiles(allocator);
 
-        let lat_e = try allocator.alloc(JSONEntry, 5);
+        let lat_e = try unsafe { allocator.alloc(JSONEntry, 5) };
         lat_e[0] = JSONEntry{ key: "count", value: JSONValue.fromInt(@intCast(audio_p.count)) };
         lat_e[1] = JSONEntry{ key: "minMs", value: JSONValue.fromInt(audio_p.min_ms) };
         lat_e[2] = JSONEntry{ key: "p50Ms", value: JSONValue.fromInt(audio_p.p50_ms) };
         lat_e[3] = JSONEntry{ key: "p90Ms", value: JSONValue.fromInt(audio_p.p90_ms) };
         lat_e[4] = JSONEntry{ key: "p99Ms", value: JSONValue.fromInt(audio_p.p99_ms) };
 
-        let dur_e = try allocator.alloc(JSONEntry, 5);
+        let dur_e = try unsafe { allocator.alloc(JSONEntry, 5) };
         dur_e[0] = JSONEntry{ key: "count", value: JSONValue.fromInt(@intCast(dur_p.count)) };
         dur_e[1] = JSONEntry{ key: "minMs", value: JSONValue.fromInt(dur_p.min_ms) };
         dur_e[2] = JSONEntry{ key: "p50Ms", value: JSONValue.fromInt(dur_p.p50_ms) };
         dur_e[3] = JSONEntry{ key: "p90Ms", value: JSONValue.fromInt(dur_p.p90_ms) };
         dur_e[4] = JSONEntry{ key: "p99Ms", value: JSONValue.fromInt(dur_p.p99_ms) };
 
-        let root_e = try allocator.alloc(JSONEntry, 5);
+        let root_e = try unsafe { allocator.alloc(JSONEntry, 5) };
         root_e[0] = JSONEntry{ key: "totalTurns", value: JSONValue.fromInt(@intCast(_.records.items.len)) };
         root_e[1] = JSONEntry{ key: "bargeInCount", value: JSONValue.fromInt(@intCast(_.barge_ins.items.len)) };
         root_e[2] = JSONEntry{ key: "bargeInRate", value: JSONValue.fromFloat(_.bargeInRate()) };
@@ -419,21 +421,19 @@ pub struct TurnHistory {
     }
 
     pub fn firstAudioLatencyPercentiles(allocator: std.mem.Allocator): !TurnLatencyPercentiles {
-        let samples = std.ArrayListUnmanaged(i64).empty;
-        defer samples.deinit(allocator);
+        let samples = ManagedVec<i64>.init(allocator);
         for (rec of _.records.items) {
             let lat = rec.timeToFirstAudioMs();
-            if (lat > 0) try samples.append(allocator, lat);
+            if (lat > 0) try samples.push(lat);
         }
         return try computeTurnLatencyPercentiles(allocator, samples.items);
     }
 
     pub fn turnDurationPercentiles(allocator: std.mem.Allocator): !TurnLatencyPercentiles {
-        let samples = std.ArrayListUnmanaged(i64).empty;
-        defer samples.deinit(allocator);
+        let samples = ManagedVec<i64>.init(allocator);
         for (rec of _.records.items) {
             let dur = rec.totalTurnDurationMs();
-            if (dur > 0) try samples.append(allocator, dur);
+            if (dur > 0) try samples.push(dur);
         }
         return try computeTurnLatencyPercentiles(allocator, samples.items);
     }
@@ -641,20 +641,19 @@ pub struct RealtimeReducedState {
     }
 
     pub fn toSummaryJson(allocator: std.mem.Allocator): !string {
-        let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-        defer entries.deinit(allocator);
+        let entries = ManagedVec<JSONEntry>.init(allocator);
 
-        try entries.append(allocator, JSONEntry{ key: "sessionId", value: JSONValue.fromString(_.session_id) });
-        try entries.append(allocator, JSONEntry{ key: "status", value: JSONValue.fromString(realtimeStateName(_.status)) });
-        try entries.append(allocator, JSONEntry{ key: "responseStatus", value: JSONValue.fromString(activeResponseStatusName(_.active_response.status)) });
-        try entries.append(allocator, JSONEntry{ key: "totalEvents", value: JSONValue.fromInt(@intCast(_.metrics.total_events)) });
-        try entries.append(allocator, JSONEntry{ key: "totalTurns", value: JSONValue.fromInt(@intCast(_.metrics.total_turns)) });
-        try entries.append(allocator, JSONEntry{ key: "bargeInCount", value: JSONValue.fromInt(@intCast(_.metrics.barge_in_count)) });
-        try entries.append(allocator, JSONEntry{ key: "itemCount", value: JSONValue.fromInt(@intCast(_.items.items.len)) });
-        try entries.append(allocator, JSONEntry{ key: "transcriptCount", value: JSONValue.fromInt(@intCast(_.transcripts.items.len)) });
-        try entries.append(allocator, JSONEntry{ key: "pendingToolCalls", value: JSONValue.fromInt(@intCast(_.pending_tool_calls.items.len)) });
-        try entries.append(allocator, JSONEntry{ key: "bufferedAudioBytes", value: JSONValue.fromInt(@intCast(_.playback_queue.bufferedBytes())) });
-        try entries.append(allocator, JSONEntry{ key: "errorCount", value: JSONValue.fromInt(@intCast(_.error_log.items.len)) });
+        try entries.push(JSONEntry{ key: "sessionId", value: JSONValue.fromString(_.session_id) });
+        try entries.push(JSONEntry{ key: "status", value: JSONValue.fromString(realtimeStateName(_.status)) });
+        try entries.push(JSONEntry{ key: "responseStatus", value: JSONValue.fromString(activeResponseStatusName(_.active_response.status)) });
+        try entries.push(JSONEntry{ key: "totalEvents", value: JSONValue.fromInt(@intCast(_.metrics.total_events)) });
+        try entries.push(JSONEntry{ key: "totalTurns", value: JSONValue.fromInt(@intCast(_.metrics.total_turns)) });
+        try entries.push(JSONEntry{ key: "bargeInCount", value: JSONValue.fromInt(@intCast(_.metrics.barge_in_count)) });
+        try entries.push(JSONEntry{ key: "itemCount", value: JSONValue.fromInt(@intCast(_.items.items.len)) });
+        try entries.push(JSONEntry{ key: "transcriptCount", value: JSONValue.fromInt(@intCast(_.transcripts.items.len)) });
+        try entries.push(JSONEntry{ key: "pendingToolCalls", value: JSONValue.fromInt(@intCast(_.pending_tool_calls.items.len)) });
+        try entries.push(JSONEntry{ key: "bufferedAudioBytes", value: JSONValue.fromInt(@intCast(_.playback_queue.bufferedBytes())) });
+        try entries.push(JSONEntry{ key: "errorCount", value: JSONValue.fromInt(@intCast(_.error_log.items.len)) });
         return try stringifyJson(allocator, JSONValue.fromObject(entries.items));
     }
 }
@@ -966,7 +965,7 @@ pub fn reduceRealtimeEvent(
             let final_text = if (event.delta.len > 0)
                 event.delta
             else
-                try allocator.dupe(u8, state.active_response.text_buf.items);
+                try unsafe { allocator.dupe(u8, state.active_response.text_buf.items) };
             if (final_text.len > 0) {
                 try appendTranscriptBounded(allocator, state, TranscriptEntry{
                     id: if (event.item_id.len > 0) event.item_id else state.active_response.response_id,
@@ -1014,7 +1013,7 @@ pub fn reduceRealtimeEvent(
         },
         .ResponseAudioDone => {
             if (state.active_response.transcript_buf.items.len > 0) {
-                let copy = try allocator.dupe(u8, state.active_response.transcript_buf.items);
+                let copy = try unsafe { allocator.dupe(u8, state.active_response.transcript_buf.items) };
                 try appendTranscriptBounded(allocator, state, TranscriptEntry{
                     id: if (event.item_id.len > 0) event.item_id else state.active_response.response_id,
                     role: "assistant",
@@ -1195,7 +1194,7 @@ pub struct RealtimeEventChannel {
 
     pub static fn init(allocator: std.mem.Allocator, ring_capacity: usize): !RealtimeEventChannel {
         let cap = if (ring_capacity == 0) 256 else ring_capacity;
-        let ring = try allocator.alloc(BufferedChannelEvent, cap);
+        let ring = try unsafe { allocator.alloc(BufferedChannelEvent, cap) };
         let i: usize = 0;
         while (i < cap) {
             ring[i] = BufferedChannelEvent{};
@@ -1210,7 +1209,7 @@ pub struct RealtimeEventChannel {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.subscribers.deinit(allocator);
         if (_.ring.len > 0) {
-            allocator.free(_.ring);
+            unsafe { allocator.free(_.ring); }
             _.ring = [];
         }
         _.ring_capacity = 0;
@@ -1345,8 +1344,8 @@ pub struct RealtimeEventChannel {
         let all = try _.replaySince(allocator, 0, topic_filter);
         if (all.len <= max_count) return all;
         let start = all.len - max_count;
-        let trimmed = try allocator.dupe(BufferedChannelEvent, all[start..]);
-        allocator.free(all);
+        let trimmed = try unsafe { allocator.dupe(BufferedChannelEvent, all[start..]) };
+        unsafe { allocator.free(all); }
         return trimmed;
     }
 

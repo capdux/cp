@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Progress ID tag for remote progress messages (`*b"FERP"`).
 pub const PROGRESS_ID_REMOTE_PROGRESS: [4]u8 = ['F', 'E', 'R', 'P'];
 
@@ -145,7 +147,7 @@ pub struct ProgressSink {
     pub static fn init(alloc: std.mem.Allocator, initial_name: ([]const u8)?): ProgressSink {
         let owned: ([]u8)? = null;
         if (n := initial_name) {
-            owned = alloc.dupe(u8, n) catch null;
+            owned = unsafe { alloc.dupe(u8, n) } catch null;
         }
         return ProgressSink { name: owned };
     }
@@ -157,28 +159,27 @@ pub struct ProgressSink {
                 cur[0..colon]
             else
                 cur;
-            let out = std.ArrayListUnmanaged(u8).empty;
-            errdefer out.deinit(alloc);
-            out.appendSlice(alloc, prefix) catch return null;
-            out.appendSlice(alloc, ": ") catch return null;
-            out.appendSlice(alloc, action) catch return null;
-            return out.toOwnedSlice(alloc) catch null;
+            let out = OwnedBytes.init(alloc);
+            out.appendSlice(prefix) catch return null;
+            out.appendSlice(": ") catch return null;
+            out.appendSlice(action) catch return null;
+            return out.toOwnedSlice() catch null;
         }
-        return alloc.dupe(u8, action) catch null;
+        return unsafe { alloc.dupe(u8, action) } catch null;
     }
 
     /// Set the current progress name.
     pub fn setName(*_, alloc: std.mem.Allocator, new_name: []const u8) {
-        const copy = alloc.dupe(u8, new_name) catch return;
-        if (old := _.name) alloc.free(old);
+        const copy = unsafe { alloc.dupe(u8, new_name) } catch return;
+        if (old := _.name) unsafe { alloc.free(old); }
         _.name = copy;
     }
 
     /// Record a failure message.
     pub fn fail(*_, alloc: std.mem.Allocator, msg: []const u8) {
         _.failed = true;
-        const copy = alloc.dupe(u8, msg) catch return;
-        if (old := _.fail_message) alloc.free(old);
+        const copy = unsafe { alloc.dupe(u8, msg) } catch return;
+        if (old := _.fail_message) unsafe { alloc.free(old); }
         _.fail_message = copy;
     }
 
@@ -196,7 +197,7 @@ pub struct ProgressSink {
         _.updates_count += 1;
         if (rp := RemoteProgress.fromBytes(text)) {
             if (formatted := ProgressSink.formatProgressName(alloc, _.name, rp.action)) {
-                if (old := _.name) alloc.free(old);
+                if (old := _.name) unsafe { alloc.free(old); }
                 _.name = formatted;
             }
             _.max = rp.max;
@@ -205,7 +206,7 @@ pub struct ProgressSink {
             }
         } else {
             if (formatted := ProgressSink.formatProgressName(alloc, _.name, text)) {
-                if (old := _.name) alloc.free(old);
+                if (old := _.name) unsafe { alloc.free(old); }
                 _.name = formatted;
             }
         }
@@ -214,11 +215,11 @@ pub struct ProgressSink {
     /// Free owned strings.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (n := _.name) {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             _.name = null;
         }
         if (f := _.fail_message) {
-            alloc.free(f);
+            unsafe { alloc.free(f); }
             _.fail_message = null;
         }
     }

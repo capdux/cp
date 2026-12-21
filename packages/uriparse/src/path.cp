@@ -1,6 +1,8 @@
 // RFC 3986 Section 3.3 Path & Segment components + Section 5.2.4 remove_dot_segments.
 // Mirrors uriparse/src/path.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     percentEncodedEquality,
     percentEncodedHash,
@@ -56,7 +58,7 @@ pub struct Segment {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Segment {
-        const dup = try alloc.dupe(u8, _.raw);
+        const dup = try unsafe { alloc.dupe(u8, _.raw) };
         return Segment { raw: dup, owned: dup, alloc: alloc, normalized: _.normalized };
     }
 
@@ -213,10 +215,10 @@ pub struct Path {
 
     /// RFC 3986 Section 5.2.4 `remove_dot_segments` algorithm applied in place.
     pub fn removeDotSegments(*_): !void {
-        let out: std.ArrayListUnmanaged(Segment) = .empty;
+        let out = ManagedVec<Segment>.init(_.alloc);
         errdefer {
             for (i of 0..out.items.len) out.items[i].deinit();
-            out.deinit(_.alloc);
+            out.deinit();
         }
 
         const total = _.segments_list.items.len;
@@ -235,21 +237,21 @@ pub struct Path {
                         let popped = out.pop().?;
                         popped.deinit();
                     } else {
-                        try out.append(_.alloc, try seg.clone(_.alloc));
+                        try out.push(try seg.clone(_.alloc));
                     }
                 } else if (!_.absolute) {
-                    try out.append(_.alloc, try seg.clone(_.alloc));
+                    try out.push(try seg.clone(_.alloc));
                 }
                 continue;
             }
             was_dir_dot = false;
-            try out.append(_.alloc, try seg.clone(_.alloc));
+            try out.push(try seg.clone(_.alloc));
         }
 
         // Preserve trailing slash when input ended with `.` or `..` (e.g. `/a/b/.` -> `/a/b/`, `/a/b/..` -> `/a/`)
         if (was_dir_dot && (_.absolute || out.items.len > 0)) {
             if (out.items.len == 0 || !out.items[out.items.len - 1].isEmpty()) {
-                try out.append(_.alloc, Segment.empty());
+                try out.push(Segment.empty());
             }
         }
 

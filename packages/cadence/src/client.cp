@@ -27,9 +27,9 @@ pub struct OwnedTag {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (k := _.key) {
-            alloc.free(k);
+            unsafe { alloc.free(k); }
         }
-        alloc.free(_.value);
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -120,7 +120,7 @@ pub struct MetricBuilder {
             return CadenceError.InvalidInput;
         }
         const wire = _.formatter.format() catch return CadenceError.EncodingError;
-        errdefer _.client.allocator.free(wire);
+        errdefer { unsafe { _.client.allocator.free(wire); } }
         * = try _.client.sink.emit(wire);
         return wire;
     }
@@ -128,7 +128,7 @@ pub struct MetricBuilder {
     /// Formats and emits the metric, freeing the temporary wire buffer after emission.
     pub fn trySend(*_): CadenceError!void {
         const wire = try _.trySendRaw();
-        _.client.allocator.free(wire);
+        unsafe { _.client.allocator.free(wire); }
     }
 
     /// Formats and emits the metric; on failure, invokes the client's error handler instead of returning an error.
@@ -167,18 +167,18 @@ pub struct StatsdClientBuilder {
 
     /// Adds a default `key:value` tag attached to every metric built by this client.
     pub fn withTag(*_, key: []const u8, value: []const u8): !*StatsdClientBuilder {
-        const k = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v);
+        const k = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(k); } }
+        const v = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.default_tags.append(_.allocator, OwnedTag{ .key = k, .value = v });
         return _;
     }
 
     /// Adds a default bare value tag attached to every metric built by this client.
     pub fn withTagValue(*_, value: []const u8): !*StatsdClientBuilder {
-        const v = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v);
+        const v = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v); } }
         try _.default_tags.append(_.allocator, OwnedTag{ .key = null, .value = v });
         return _;
     }
@@ -186,9 +186,9 @@ pub struct StatsdClientBuilder {
     /// Sets a default Datadog container ID attached to every metric built by this client.
     pub fn withContainerId(*_, cid: []const u8): !*StatsdClientBuilder {
         if (old := _.default_container_id) {
-            _.allocator.free(old);
+            unsafe { _.allocator.free(old); }
         }
-        _.default_container_id = try _.allocator.dupe(u8, cid);
+        _.default_container_id = try unsafe { _.allocator.dupe(u8, cid) };
         return _;
     }
 
@@ -223,7 +223,7 @@ pub struct StatsdClientBuilder {
         }
         _.default_tags.deinit(_.allocator);
         if (cid := _.default_container_id) {
-            _.allocator.free(cid);
+            unsafe { _.allocator.free(cid); }
         }
     }
 }
@@ -463,13 +463,13 @@ pub struct StatsdClient {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.prefix);
+        unsafe { _.allocator.free(_.prefix); }
         for (i of 0.._.default_tags.items.len) {
             _.default_tags.items[i].deinit(_.allocator);
         }
         _.default_tags.deinit(_.allocator);
         if (cid := _.default_container_id) {
-            _.allocator.free(cid);
+            unsafe { _.allocator.free(cid); }
         }
     }
 }

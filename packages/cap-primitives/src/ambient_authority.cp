@@ -228,7 +228,7 @@ pub struct AuditEvent {
     timestamp_ns: i64;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.detail);
+        unsafe { allocator.free(_.detail); }
     }
 }
 
@@ -259,7 +259,7 @@ pub struct SandboxAuditLog {
         if (_.max_entries > 0 && _.events.items.len >= _.max_entries) {
             return;
         }
-        const copy = try _.allocator.dupe(u8, detail);
+        const copy = try unsafe { _.allocator.dupe(u8, detail) };
         try _.events.append(_.allocator, .{
             .kind = kind,
             .detail = copy,

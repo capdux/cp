@@ -1,5 +1,7 @@
 // Source: npm/jsbn@1.1.0 (https://github.com/andyperlitch/jsbn, MIT) | Upstream LOC: 1361 -> CP LOC: 1106 (81.3%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     DB, DB_USIZE, DV, DM, LOWPRIMES,
     int2char, char2int, nbits, clampList, cmpMag,
@@ -32,13 +34,13 @@ pub struct BigInteger {
     pub static fn init(allocator: std.mem.Allocator): !BigInteger {
         return BigInteger{
             allocator: allocator,
-            limbs: try allocator.alloc(u32, 0),
+            limbs: try unsafe { allocator.alloc(u32, 0) },
             neg: false,
         };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.limbs);
+        unsafe { _.allocator.free(_.limbs); }
         _.limbs = &.{};
         _.neg = false;
     }
@@ -46,7 +48,7 @@ pub struct BigInteger {
     pub fn clone(allocator: std.mem.Allocator): !BigInteger {
         return BigInteger{
             allocator: allocator,
-            limbs: try allocator.dupe(u32, _.limbs),
+            limbs: try unsafe { allocator.dupe(u32, _.limbs) },
             neg: _.neg && _.limbs.len > 0,
         };
     }
@@ -90,15 +92,15 @@ pub struct BigInteger {
             s = s[2..];
         }
 
-        let limbs = try allocator.alloc(u32, 0);
-        errdefer allocator.free(limbs);
+        let limbs = try unsafe { allocator.alloc(u32, 0) };
+        errdefer { unsafe { allocator.free(limbs); } }
 
         for (c of s) {
             if (c == '_' || c == ' ') continue;
             const d = char2int(c);
             if (d < 0 || @as(u32, @intCast(d)) >= radix) continue;
             const next = try mulAddSmall(allocator, limbs, radix, @intCast(d));
-            allocator.free(limbs);
+            unsafe { allocator.free(limbs); }
             limbs = next;
         }
 
@@ -110,11 +112,11 @@ pub struct BigInteger {
     }
 
     pub static fn fromBytes(allocator: std.mem.Allocator, bytes: []const u8): !BigInteger {
-        let limbs = try allocator.alloc(u32, 0);
-        errdefer allocator.free(limbs);
+        let limbs = try unsafe { allocator.alloc(u32, 0) };
+        errdefer { unsafe { allocator.free(limbs); } }
         for (b of bytes) {
             const next = try mulAddSmall(allocator, limbs, 256, b);
-            allocator.free(limbs);
+            unsafe { allocator.free(limbs); }
             limbs = next;
         }
         return BigInteger{
@@ -168,50 +170,48 @@ pub struct BigInteger {
 
     pub fn toRadix(allocator: std.mem.Allocator, radixVal: u32): ![]u8 {
         const radix = if (radixVal < 2 || radixVal > 36) 10 else radixVal;
-        if (_.limbs.len == 0) return try allocator.dupe(u8, "0");
+        if (_.limbs.len == 0) return try unsafe { allocator.dupe(u8, "0") };
 
-        let digits = std.ArrayList(u8).empty;
-        errdefer digits.deinit(allocator);
+        let digits = OwnedBytes.init(allocator);
 
-        let cur = try allocator.dupe(u32, _.limbs);
-        defer allocator.free(cur);
+        let cur = try unsafe { allocator.dupe(u32, _.limbs) };
+        defer { unsafe { allocator.free(cur); } }
 
         while (cur.len > 0) {
             const dr = try divRemSmall(allocator, cur, radix);
-            allocator.free(cur);
+            unsafe { allocator.free(cur); }
             cur = dr.quot;
-            try digits.append(allocator, int2char(@intCast(dr.rem)));
+            try digits.appendByte(int2char(@intCast(dr.rem)));
         }
 
-        if (_.neg) try digits.append(allocator, '-');
+        if (_.neg) try digits.appendByte('-');
         std.mem.reverse(u8, digits.items);
-        return try digits.toOwnedSlice(allocator);
+        return try digits.toOwnedSlice();
     }
 
     pub fn toByteArray(allocator: std.mem.Allocator): ![]u8 {
         if (_.limbs.len == 0) {
-            let z = try allocator.alloc(u8, 1);
+            let z = try unsafe { allocator.alloc(u8, 1) };
             z[0] = 0;
             return z;
         }
-        let bytes = std.ArrayList(u8).empty;
-        errdefer bytes.deinit(allocator);
-        let cur = try allocator.dupe(u32, _.limbs);
-        defer allocator.free(cur);
+        let bytes = OwnedBytes.init(allocator);
+        let cur = try unsafe { allocator.dupe(u32, _.limbs) };
+        defer { unsafe { allocator.free(cur); } }
         while (cur.len > 0) {
             const dr = try divRemSmall(allocator, cur, 256);
-            allocator.free(cur);
+            unsafe { allocator.free(cur); }
             cur = dr.quot;
-            try bytes.append(allocator, @intCast(dr.rem));
+            try bytes.appendByte(@intCast(dr.rem));
         }
         std.mem.reverse(u8, bytes.items);
-        return try bytes.toOwnedSlice(allocator);
+        return try bytes.toOwnedSlice();
     }
 
     pub fn abs(allocator: std.mem.Allocator): !BigInteger {
         return BigInteger{
             allocator: allocator,
-            limbs: try allocator.dupe(u32, _.limbs),
+            limbs: try unsafe { allocator.dupe(u32, _.limbs) },
             neg: false,
         };
     }
@@ -219,7 +219,7 @@ pub struct BigInteger {
     pub fn negate(allocator: std.mem.Allocator): !BigInteger {
         return BigInteger{
             allocator: allocator,
-            limbs: try allocator.dupe(u32, _.limbs),
+            limbs: try unsafe { allocator.dupe(u32, _.limbs) },
             neg: if (_.limbs.len == 0) false else !_.neg,
         };
     }

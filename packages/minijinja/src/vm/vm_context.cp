@@ -41,13 +41,13 @@ pub struct Frame {
                 return;
             }
         }
-        const dup = alloc.dupe(u8, var_name)?;
+        const dup = unsafe { alloc.dupe(u8, var_name) }?;
         _.locals.append(alloc, LocalBinding{
             name: dup,
             name_owned: true,
             val: val,
         }) catch e => {
-            alloc.free(dup);
+            unsafe { alloc.free(dup); }
             return e;
         };
     }
@@ -76,7 +76,7 @@ pub struct Frame {
         let i: usize = 0;
         while (i < _.locals.items.len) : (i += 1) {
             if (_.locals.items[i].name_owned && _.locals.items[i].name.len > 0) {
-                alloc.free(_.locals.items[i].name);
+                unsafe { alloc.free(_.locals.items[i].name); }
             }
             _.locals.items[i].val.deinit(alloc);
         }
@@ -115,13 +115,13 @@ pub struct Context {
                 return;
             }
         }
-        const dup = alloc.dupe(u8, var_name)?;
+        const dup = unsafe { alloc.dupe(u8, var_name) }?;
         _.globals.append(alloc, LocalBinding{
             name: dup,
             name_owned: true,
             val: val,
         }) catch e => {
-            alloc.free(dup);
+            unsafe { alloc.free(dup); }
             return e;
         };
     }
@@ -185,7 +185,7 @@ pub struct Context {
         errdefer {
             unsafe {
                 map.deinit(alloc);
-                alloc.destroy(map);
+                unsafe { alloc.destroy(map); }
             }
         }
         if (_.frames.items.len > 0) {
@@ -208,7 +208,7 @@ pub struct Context {
         errdefer {
             unsafe {
                 map.deinit(alloc);
-                alloc.destroy(map);
+                unsafe { alloc.destroy(map); }
             }
         }
         let g: usize = 0;
@@ -253,7 +253,7 @@ pub struct Context {
         let g: usize = 0;
         while (g < _.globals.items.len) : (g += 1) {
             if (_.globals.items[g].name_owned && _.globals.items[g].name.len > 0) {
-                alloc.free(_.globals.items[g].name);
+                unsafe { alloc.free(_.globals.items[g].name); }
             }
             _.globals.items[g].val.deinit(alloc);
         }

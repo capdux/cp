@@ -204,7 +204,7 @@ pub struct LoopbackPair {
 
             if (_.client.pendingOutboundBytes() > 0) {
                 const c2s = _.client.takeOutboundBytes(alloc) catch return ConnectionError.out_of_memory;
-                defer alloc.free(c2s);
+                defer { unsafe { alloc.free(c2s); } }
                 _.total_c2s_bytes += @as(u64, @intCast(c2s.len));
                 if (e := _.server.feedWireBytes(alloc, c2s)) return e;
                 moved = true;
@@ -212,7 +212,7 @@ pub struct LoopbackPair {
 
             if (_.server.pendingOutboundBytes() > 0) {
                 const s2c = _.server.takeOutboundBytes(alloc) catch return ConnectionError.out_of_memory;
-                defer alloc.free(s2c);
+                defer { unsafe { alloc.free(s2c); } }
                 _.total_s2c_bytes += @as(u64, @intCast(s2c.len));
                 if (e := _.client.feedWireBytes(alloc, s2c)) return e;
                 moved = true;
@@ -227,7 +227,7 @@ pub struct LoopbackPair {
     pub fn pumpClientToServer(*_, alloc: std.mem.Allocator): !bool {
         if (_.client.pendingOutboundBytes() == 0) return false;
         const c2s = try _.client.takeOutboundBytes(alloc);
-        defer alloc.free(c2s);
+        defer { unsafe { alloc.free(c2s); } }
         _.total_c2s_bytes += @as(u64, @intCast(c2s.len));
         if (_.server.feedWireBytes(alloc, c2s) != null) {
             return error.YamuxProtocolError;
@@ -239,7 +239,7 @@ pub struct LoopbackPair {
     pub fn pumpServerToClient(*_, alloc: std.mem.Allocator): !bool {
         if (_.server.pendingOutboundBytes() == 0) return false;
         const s2c = try _.server.takeOutboundBytes(alloc);
-        defer alloc.free(s2c);
+        defer { unsafe { alloc.free(s2c); } }
         _.total_s2c_bytes += @as(u64, @intCast(s2c.len));
         if (_.client.feedWireBytes(alloc, s2c) != null) {
             return error.YamuxProtocolError;

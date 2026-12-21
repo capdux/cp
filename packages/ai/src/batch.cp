@@ -18,6 +18,8 @@ import { AbortSignal } from "./retry.cp";
 import { generatePrefixedId, currentTimeMs, trimWhitespace } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum BatchStatus {
     Pending,
     Validating,
@@ -175,8 +177,7 @@ pub fn runBatch(allocator: std.mem.Allocator, opts: BatchOptions): !BatchJobResu
 }
 
 pub fn serializeBatchRequestsJsonl(allocator: std.mem.Allocator, requests: []const BatchRequestItem): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (req of requests) {
         let entries = [
             JSONEntry{ key: "custom_id", value: JSONValue.fromString(req.custom_id) },
@@ -184,11 +185,11 @@ pub fn serializeBatchRequestsJsonl(allocator: std.mem.Allocator, requests: []con
             JSONEntry{ key: "system", value: JSONValue.fromString(req.system orelse "") },
         ];
         let line = try stringifyJson(allocator, JSONValue.fromObject(&entries));
-        defer allocator.free(line);
-        try buf.appendSlice(allocator, line);
-        try buf.append(allocator, '\n');
+        defer { unsafe { allocator.free(line); } }
+        try buf.appendSlice(line);
+        try buf.appendByte('\n');
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn parseBatchResultsJsonl(allocator: std.mem.Allocator, jsonl: string): ![]BatchResultItem {

@@ -3,6 +3,8 @@
 // mirroring `inferno::collapse::xctrace`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace } from "cap:ascii";
 import { unescapeXml } from "cap:xml";
 import {
@@ -213,17 +215,16 @@ fn getU64Attr(attrs_raw: []const u8, key: []const u8): u64! {
 }
 
 fn unescapeXctraceText(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     // Use cap:xml unescapeXml into stack/dynamic buffer
     let cap_needed = raw.len + 16;
-    const tmp = try alloc.alloc(u8, cap_needed);
-    defer alloc.free(tmp);
+    const tmp = try unsafe { alloc.alloc(u8, cap_needed) };
+    defer { unsafe { alloc.free(tmp); } }
     const decoded = unescapeXml(raw, tmp) orelse {
         // Fallback: copy raw if entity cannot be unescaped
-        return alloc.dupe(u8, raw);
+        return unsafe { alloc.dupe(u8, raw) };
     };
-    return alloc.dupe(u8, decoded);
+    return unsafe { alloc.dupe(u8, decoded) };
 }
 
 fn getNameAttr(alloc: std.mem.Allocator, attrs_raw: []const u8): ([]u8)! {
@@ -260,7 +261,7 @@ pub struct XctraceFolder {
 
         let fr_it = _.frames.valueIterator();
         while (fr := fr_it.next()) {
-            _.alloc.free(fr.name);
+            unsafe { _.alloc.free(fr.name); }
         }
         _.frames.clearRetainingCapacity();
     }
@@ -289,8 +290,7 @@ pub struct XctraceFolder {
 
     fn resolveBacktrace(bt_id: u64): ([]u8)! {
         const bt = _.backtraces.get(bt_id) ?? return error.InvalidData;
-        let folded: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer folded.deinit(_.alloc);
+        let folded = OwnedBytes.init(_.alloc);
 
         // xctrace frames are ordered top-to-bottom (leaf-first), so iterate in reverse.
         let first = true;
@@ -298,16 +298,16 @@ pub struct XctraceFolder {
         while (idx > 0) {
             idx -= 1;
             if (!first) {
-                try folded.append(_.alloc, ';');
+                try folded.appendByte(';');
             }
             first = false;
             const frame_id = bt.frames.items[idx];
             const frame = _.frames.get(frame_id) ?? return error.InvalidData;
             let fixed = try fixPartiallyDemangledRustSymbol(_.alloc, frame.name);
             defer fixed.deinit(_.alloc);
-            try folded.appendSlice(_.alloc, fixed.slice);
+            try folded.appendSlice(fixed.slice);
         }
-        return folded.toOwnedSlice(_.alloc);
+        return folded.toOwnedSlice();
     }
 
     /// Collapse `xctrace` XML export into folded stacks appended to `out`.
@@ -318,7 +318,7 @@ pub struct XctraceFolder {
         let tag_stack: std.ArrayListUnmanaged(XctTagFrame) = .empty;
         defer {
             for (*tf of tag_stack.items) {
-                if (tf.name.len > 0) _.alloc.free(tf.name);
+                if (tf.name.len > 0) unsafe { _.alloc.free(tf.name); }
                 tf.frames.deinit(_.alloc);
             }
             tag_stack.deinit(_.alloc);
@@ -416,7 +416,7 @@ pub struct XctraceFolder {
                     }
                 } else if (popped.kind == XctTagKind.Frame) {
                     if (_.frames.contains(popped.id)) {
-                        _.alloc.free(popped.name);
+                        unsafe { _.alloc.free(popped.name); }
                         return error.InvalidData;
                     }
                     try _.frames.put(_.alloc, popped.id, XctFrame {
@@ -456,7 +456,7 @@ pub struct XctraceFolder {
                         const id = try getU64Attr(tok.attrs_raw, XCT_ATTR_ID);
                         const name = try getNameAttr(_.alloc, tok.attrs_raw);
                         if (_.frames.contains(id)) {
-                            _.alloc.free(name);
+                            unsafe { _.alloc.free(name); }
                             return error.InvalidData;
                         }
                         try _.frames.put(_.alloc, id, XctFrame {
@@ -491,7 +491,7 @@ pub struct XctraceFolder {
         let it = bt_counts.iterator();
         while (entry := it.next()) {
             const resolved = try _.resolveBacktrace(entry.key_ptr.*);
-            defer _.alloc.free(resolved);
+            defer { unsafe { _.alloc.free(resolved); } }
             try occurrences.insertOrAdd(resolved, entry.value_ptr.*);
         }
 

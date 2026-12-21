@@ -1,5 +1,7 @@
 // Source: npm/lodash.difference@4.5.0 (https://github.com/lodash/lodash, MIT) | Upstream LOC: 1170 -> CP LOC: 1088 (93.0%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import {
     LARGE_ARRAY_SIZE,
@@ -98,11 +100,11 @@ pub fn differenceValues(
     exclude_arrays: []const JsVal,
 ): ![]JsVal {
     if (!isArrayLikeObject(array)) {
-        return alloc.alloc(JsVal, 0) catch return DiffError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return DiffError.OutOfMemory;
     }
-    const items = array.asSlice() ?? return alloc.alloc(JsVal, 0) catch return DiffError.OutOfMemory;
+    const items = array.asSlice() ?? return unsafe { alloc.alloc(JsVal, 0) } catch return DiffError.OutOfMemory;
     const flat_exclude = try flattenArrayLikeObjects(alloc, exclude_arrays);
-    defer alloc.free(flat_exclude);
+    defer { unsafe { alloc.free(flat_exclude); } }
     return baseDifference(alloc, items, flat_exclude, null, null);
 }
 
@@ -122,7 +124,7 @@ pub fn differenceMany(
     exclude_arrays: []const []const JsVal,
 ): ![]JsVal {
     if (array.len == 0) {
-        return alloc.alloc(JsVal, 0) catch return DiffError.OutOfMemory;
+        return unsafe { alloc.alloc(JsVal, 0) } catch return DiffError.OutOfMemory;
     }
     let flat: std.ArrayListUnmanaged(JsVal) = .empty;
     defer flat.deinit(alloc);
@@ -319,12 +321,11 @@ pub fn differenceBytes(
     for (b of values) {
         exclude[b] = true;
     }
-    let result: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer result.deinit(alloc);
+    let result = OwnedBytes.init(alloc);
     for (b of array) {
         if (!exclude[b]) {
-            result.append(alloc, b) catch return DiffError.OutOfMemory;
+            result.appendByte(b) catch return DiffError.OutOfMemory;
         }
     }
-    return result.toOwnedSlice(alloc) catch return DiffError.OutOfMemory;
+    return result.toOwnedSlice() catch return DiffError.OutOfMemory;
 }

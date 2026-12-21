@@ -7,6 +7,8 @@ import { TranscriptionSegment } from "./transcribe.cp";
 import { trimWhitespace, startsWith, indexOfChar } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Image Dimension & Metadata Parser (PNG, JPEG, GIF, WebP)
 // ============================================================================
@@ -169,8 +171,7 @@ pub fn parseSrtSubtitles(allocator: std.mem.Allocator, srt_text: string): ![]Tra
     let cur_start: f64 = 0.0;
     let cur_end: f64 = 0.0;
     let has_cue: bool = false;
-    let text_buf = std.ArrayListUnmanaged(u8).empty;
-    defer text_buf.deinit(allocator);
+    let text_buf = OwnedBytes.init(allocator);
 
     while (i <= srt_text.len) {
         if (i == srt_text.len || srt_text[i] == '\n') {
@@ -178,7 +179,7 @@ pub fn parseSrtSubtitles(allocator: std.mem.Allocator, srt_text: string): ![]Tra
             if (line.len == 0) {
                 if (has_cue && text_buf.items.len > 0) {
                     try out.append(allocator, TranscriptionSegment{
-                        text: try allocator.dupe(u8, text_buf.items),
+                        text: try unsafe { allocator.dupe(u8, text_buf.items) },
                         start_second: cur_start,
                         end_second: cur_end,
                     });
@@ -197,8 +198,8 @@ pub fn parseSrtSubtitles(allocator: std.mem.Allocator, srt_text: string): ![]Tra
                     }
                 }
             } else if (has_cue) {
-                if (text_buf.items.len > 0) try text_buf.append(allocator, ' ');
-                try text_buf.appendSlice(allocator, line);
+                if (text_buf.items.len > 0) try text_buf.appendByte(' ');
+                try text_buf.appendSlice(line);
             }
             start = i + 1;
         }
@@ -206,7 +207,7 @@ pub fn parseSrtSubtitles(allocator: std.mem.Allocator, srt_text: string): ![]Tra
     }
     if (has_cue && text_buf.items.len > 0) {
         try out.append(allocator, TranscriptionSegment{
-            text: try allocator.dupe(u8, text_buf.items),
+            text: try unsafe { allocator.dupe(u8, text_buf.items) },
             start_second: cur_start,
             end_second: cur_end,
         });

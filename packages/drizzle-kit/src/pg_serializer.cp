@@ -334,10 +334,10 @@ pub fn normalizePgDefault(raw: []const u8): []const u8 {
 
 /// Formats a PostgreSQL default value for SQL DDL emission.
 pub fn formatPgDefaultValue(allocator: std.mem.Allocator, col: PgColumn): ![]u8 {
-    const raw = col.default_val orelse return try allocator.dupe(u8, "");
+    const raw = col.default_val orelse return try unsafe { allocator.dupe(u8, "") };
     const trimmed = trimSpaces(raw);
-    if (trimmed.len == 0) return try allocator.dupe(u8, "''");
-    if (col.default_is_expr) return try allocator.dupe(u8, trimmed);
+    if (trimmed.len == 0) return try unsafe { allocator.dupe(u8, "''") };
+    if (col.default_is_expr) return try unsafe { allocator.dupe(u8, trimmed) };
 
     // Already quoted or SQL keyword/function expression
     if (trimmed[0] == '\'' or
@@ -353,14 +353,14 @@ pub fn formatPgDefaultValue(allocator: std.mem.Allocator, col: PgColumn): ![]u8 
         startsWithIgnoreCase(trimmed, "nextval(") or
         startsWithIgnoreCase(trimmed, "ARRAY["))
     {
-        return try allocator.dupe(u8, trimmed);
+        return try unsafe { allocator.dupe(u8, trimmed) };
     }
 
     // Check if numeric literal
     const cat = classifyPgType(col.col_type);
     if (cat == .integer or cat == .floating or cat == .numeric) {
         if (isNumericLiteral(trimmed)) {
-            return try allocator.dupe(u8, trimmed);
+            return try unsafe { allocator.dupe(u8, trimmed) };
         }
     }
     if (cat == .json) {

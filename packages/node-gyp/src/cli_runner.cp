@@ -2,6 +2,8 @@
 // Pure-CP port of `bin/node-gyp.js` CLI dispatcher, npm_config_* env hydration, and execution summary.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Gyp, GypCommand, GypOpts, commandName, VERSION, formatErrorMessage, formatIssueMessage } from "./index.cp";
 import { EnvSnapshot, HostPlatform, resolveDevDir, normalizeNodeArch } from "./toolchain_env.cp";
@@ -23,8 +25,8 @@ pub struct CliRunResult {
     pub devDir: []u8 = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.output.len > 0) alloc.free(_.output);
-        if (_.devDir.len > 0) alloc.free(_.devDir);
+        if (_.output.len > 0) unsafe { alloc.free(_.output); }
+        if (_.devDir.len > 0) unsafe { alloc.free(_.devDir); }
     }
 }
 
@@ -89,7 +91,7 @@ pub fn runNodeGypCli(
     gyp.logger.setLevel(gyp.opts.loglevel);
 
     const devDir = try resolveDevDir(alloc, platform, gyp.opts.devdir, env);
-    errdefer alloc.free(devDir);
+    errdefer { unsafe { alloc.free(devDir); } }
 
     if (gyp.opts.version) {
         const out = try std.fmt.allocPrint(alloc, "v{s}\n", .{ VERSION });
@@ -102,7 +104,7 @@ pub fn runNodeGypCli(
     }
 
     if (gyp.opts.help || gyp.todo.items.len == 0) {
-        const out = try alloc.dupe(u8, gyp.usage());
+        const out = try unsafe { alloc.dupe(u8, gyp.usage()) };
         return CliRunResult{
             exitCode: if (gyp.opts.help) CliExitCode.Ok else CliExitCode.UsageError,
             commandsExecuted: 0,
@@ -111,8 +113,7 @@ pub fn runNodeGypCli(
         };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let executed: usize = 0;
     let i: usize = 0;
@@ -120,9 +121,9 @@ pub fn runNodeGypCli(
         const item = gyp.todo.items[i];
         switch (item.command) {
             GypCommand.Clean => {
-                try out.appendSlice(alloc, "clean: ");
-                try out.appendSlice(alloc, cleanTargetDir());
-                try out.append(alloc, '\n');
+                try out.appendSlice("clean: ");
+                try out.appendSlice(cleanTargetDir());
+                try out.appendByte('\n');
                 executed += 1;
             },
             GypCommand.Configure => {
@@ -134,15 +135,15 @@ pub fn runNodeGypCli(
                     pythonPath: if (gyp.opts.python.len > 0) gyp.opts.python else "python3",
                 });
                 defer cfg.deinit(alloc);
-                try out.appendSlice(alloc, "configure: ok (");
-                try out.appendSlice(alloc, if (gyp.opts.debug) "Debug" else "Release");
-                try out.appendSlice(alloc, ")\n");
+                try out.appendSlice("configure: ok (");
+                try out.appendSlice(if (gyp.opts.debug) "Debug" else "Release");
+                try out.appendSlice(")\n");
                 executed += 1;
             },
             GypCommand.Build => {
-                try out.appendSlice(alloc, "build: ok (");
-                try out.appendSlice(alloc, if (gyp.opts.debug) "Debug" else "Release");
-                try out.appendSlice(alloc, ")\n");
+                try out.appendSlice("build: ok (");
+                try out.appendSlice(if (gyp.opts.debug) "Debug" else "Release");
+                try out.appendSlice(")\n");
                 executed += 1;
             },
             GypCommand.Rebuild => {
@@ -150,9 +151,9 @@ pub fn runNodeGypCli(
                 defer seq.deinit(alloc);
                 let si: usize = 0;
                 while (si < seq.items.len) {
-                    try out.appendSlice(alloc, "rebuild->");
-                    try out.appendSlice(alloc, seq.items[si]);
-                    try out.append(alloc, '\n');
+                    try out.appendSlice("rebuild->");
+                    try out.appendSlice(seq.items[si]);
+                    try out.appendByte('\n');
                     si += 1;
                 }
                 executed += 1;
@@ -161,32 +162,32 @@ pub fn runNodeGypCli(
                 const ver = if (gyp.opts.target.len > 0) gyp.opts.target else nodeVersion;
                 let plan = try planInstall(alloc, ver, gyp.opts.distUrl, devDir, gyp.opts.ensure, false, platform == HostPlatform.Win32);
                 defer plan.deinit(alloc);
-                try out.appendSlice(alloc, "install: ");
-                try out.appendSlice(alloc, plan.release.tarballUrl);
-                try out.append(alloc, '\n');
+                try out.appendSlice("install: ");
+                try out.appendSlice(plan.release.tarballUrl);
+                try out.appendByte('\n');
                 executed += 1;
             },
             GypCommand.List => {
-                try out.appendSlice(alloc, "list: ");
-                try out.appendSlice(alloc, devDir);
-                try out.append(alloc, '\n');
+                try out.appendSlice("list: ");
+                try out.appendSlice(devDir);
+                try out.appendByte('\n');
                 executed += 1;
             },
             GypCommand.Remove => {
-                try out.appendSlice(alloc, "remove: ok\n");
+                try out.appendSlice("remove: ok\n");
                 executed += 1;
             },
             else => {
                 const errMsg = try formatErrorMessage(alloc, "unknown command", commandName(item.command));
-                defer alloc.free(errMsg);
+                defer { unsafe { alloc.free(errMsg); } }
                 const issueMsg = try formatIssueMessage(alloc, nodeVersion, "Linux");
-                defer alloc.free(issueMsg);
-                try out.appendSlice(alloc, errMsg);
-                try out.appendSlice(alloc, issueMsg);
+                defer { unsafe { alloc.free(issueMsg); } }
+                try out.appendSlice(errMsg);
+                try out.appendSlice(issueMsg);
                 return CliRunResult{
                     exitCode: CliExitCode.UsageError,
                     commandsExecuted: executed,
-                    output: try out.toOwnedSlice(alloc),
+                    output: try out.toOwnedSlice(),
                     devDir: devDir,
                 };
             },
@@ -194,11 +195,11 @@ pub fn runNodeGypCli(
         i += 1;
     }
 
-    try out.appendSlice(alloc, "gyp info ok\n");
+    try out.appendSlice("gyp info ok\n");
     return CliRunResult{
         exitCode: CliExitCode.Ok,
         commandsExecuted: executed,
-        output: try out.toOwnedSlice(alloc),
+        output: try out.toOwnedSlice(),
         devDir: devDir,
     };
 }

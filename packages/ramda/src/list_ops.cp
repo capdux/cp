@@ -18,13 +18,15 @@ import {
 import { strEq } from "cap:ascii";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // Mapping, Filtering & Rejecting
 // ============================================================================
 
 /// Applies `func` to each element of `list`, returning a new list (`R.map`).
 pub fn mapList(comptime A: type, comptime B: type, alloc: std.mem.Allocator, func: fn (A) B, list: []const A): ([]B)! {
-    let out = try alloc.alloc(B, list.len);
+    let out = try unsafe { alloc.alloc(B, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         out[i] = func(list[i]);
@@ -39,7 +41,7 @@ pub fn mapV(alloc: std.mem.Allocator, func: fn (RValue) RValue, list: []const RV
 
 /// Applies `func(elem, index)` to each element (`R.addIndex(R.map)`).
 pub fn mapIndexed(comptime A: type, comptime B: type, alloc: std.mem.Allocator, func: fn (A, usize) B, list: []const A): ([]B)! {
-    let out = try alloc.alloc(B, list.len);
+    let out = try unsafe { alloc.alloc(B, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         out[i] = func(list[i], i);
@@ -200,7 +202,7 @@ pub fn scan(
     init_acc: Acc,
     list: []const T,
 ): ([]Acc)! {
-    let out = try alloc.alloc(Acc, list.len + 1);
+    let out = try unsafe { alloc.alloc(Acc, list.len + 1) };
     let acc = init_acc;
     out[0] = acc;
     let i: usize = 0;
@@ -242,7 +244,7 @@ pub fn mapAccum(
     init_acc: Acc,
     list: []const A,
 ): (MapAccumResult(Acc, B))! {
-    let out = try alloc.alloc(B, list.len);
+    let out = try unsafe { alloc.alloc(B, list.len) };
     let acc = init_acc;
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
@@ -264,7 +266,7 @@ pub fn mapAccumRight(
     init_acc: Acc,
     list: []const A,
 ): (MapAccumResult(Acc, B))! {
-    let out = try alloc.alloc(B, list.len);
+    let out = try unsafe { alloc.alloc(B, list.len) };
     let acc = init_acc;
     let i: usize = list.len;
     while (i > 0) {
@@ -333,7 +335,7 @@ pub fn unnest(comptime T: type, alloc: std.mem.Allocator, nested: []const []cons
     while (i < nested.len) : (i += 1) {
         total += nested[i].len;
     }
-    let out = try alloc.alloc(T, total);
+    let out = try unsafe { alloc.alloc(T, total) };
     let pos: usize = 0;
     let j: usize = 0;
     while (j < nested.len) : (j += 1) {
@@ -391,7 +393,7 @@ pub fn ap(
     fns: []const (fn (A) B),
     values: []const A,
 ): ([]B)! {
-    let out = try alloc.alloc(B, fns.len * values.len);
+    let out = try unsafe { alloc.alloc(B, fns.len * values.len) };
     let pos: usize = 0;
     let i: usize = 0;
     while (i < fns.len) : (i += 1) {
@@ -425,7 +427,7 @@ pub fn ZipPair(comptime A: type, comptime B: type): type {
 pub fn zip(comptime A: type, comptime B: type, alloc: std.mem.Allocator, xs: []const A, ys: []const B): ([]ZipPair(A, B))! {
     const PairT = ZipPair(A, B);
     const n = if (xs.len < ys.len) xs.len else ys.len;
-    let out = try alloc.alloc(PairT, n);
+    let out = try unsafe { alloc.alloc(PairT, n) };
     let i: usize = 0;
     while (i < n) : (i += 1) {
         out[i] = PairT{ first: xs[i], second: ys[i] };
@@ -444,7 +446,7 @@ pub fn zipWith(
     ys: []const B,
 ): ([]C)! {
     const n = if (xs.len < ys.len) xs.len else ys.len;
-    let out = try alloc.alloc(C, n);
+    let out = try unsafe { alloc.alloc(C, n) };
     let i: usize = 0;
     while (i < n) : (i += 1) {
         out[i] = func(xs[i], ys[i]);
@@ -477,7 +479,7 @@ pub fn zipObj(alloc: std.mem.Allocator, keys: []const []const u8, vals: []const 
 /// Creates a list of all possible pairs from `xs` and `ys` (`R.xprod`).
 pub fn xprod(comptime A: type, comptime B: type, alloc: std.mem.Allocator, xs: []const A, ys: []const B): ([]ZipPair(A, B))! {
     const PairT = ZipPair(A, B);
-    let out = try alloc.alloc(PairT, xs.len * ys.len);
+    let out = try unsafe { alloc.alloc(PairT, xs.len * ys.len) };
     let pos: usize = 0;
     let i: usize = 0;
     while (i < xs.len) : (i += 1) {
@@ -497,7 +499,7 @@ pub fn transpose(comptime T: type, alloc: std.mem.Allocator, outer: []const []co
     while (r < outer.len) : (r += 1) {
         if (outer[r].len > max_cols) max_cols = outer[r].len;
     }
-    let out = try alloc.alloc([]T, max_cols);
+    let out = try unsafe { alloc.alloc([]T, max_cols) };
     let c: usize = 0;
     while (c < max_cols) : (c += 1) {
         let col: std.ArrayList(T) = .empty;
@@ -520,9 +522,9 @@ pub fn transpose(comptime T: type, alloc: std.mem.Allocator, outer: []const []co
 
 /// Returns sliding windows of size `n` over `list` (`R.aperture`).
 pub fn aperture(comptime T: type, alloc: std.mem.Allocator, n: usize, list: []const T): ([][]const T)! {
-    if (n == 0 || n > list.len) return alloc.alloc([]const T, 0);
+    if (n == 0 || n > list.len) return unsafe { alloc.alloc([]const T, 0) };
     const elem_cnt = list.len - n + 1;
-    let out = try alloc.alloc([]const T, elem_cnt);
+    let out = try unsafe { alloc.alloc([]const T, elem_cnt) };
     let i: usize = 0;
     while (i < elem_cnt) : (i += 1) {
         out[i] = list[i .. i + n];
@@ -547,9 +549,9 @@ pub fn splitAt(comptime T: type, idx: i64, list: []const T): SplitPair(T) {
 
 /// Splits a list into chunks of size `n` (`R.splitEvery`).
 pub fn splitEvery(comptime T: type, alloc: std.mem.Allocator, n: usize, list: []const T): ([][]const T)! {
-    if (n == 0 || list.len == 0) return alloc.alloc([]const T, 0);
+    if (n == 0 || list.len == 0) return unsafe { alloc.alloc([]const T, 0) };
     const num_chunks = (list.len + n - 1) / n;
-    let out = try alloc.alloc([]const T, num_chunks);
+    let out = try unsafe { alloc.alloc([]const T, num_chunks) };
     let i: usize = 0;
     let pos: usize = 0;
     while (pos < list.len) : (i += 1) {
@@ -597,9 +599,8 @@ pub fn GroupBucket(comptime T: type): type {
 
 /// Splits `list` into groups keyed by `key_fn` (`R.groupBy`).
 pub fn groupBy(comptime T: type, alloc: std.mem.Allocator, key_fn: fn (T) []const u8, list: []const T): ([]GroupBucket(T))! {
-    let keys_list: std.ArrayList([]const u8) = .empty;
+    let keys_list = ManagedVec<[]const u8>.init(alloc);
     let buckets: std.ArrayList(std.ArrayList(T)) = .empty;
-    defer keys_list.deinit(alloc);
     defer buckets.deinit(alloc);
 
     let i: usize = 0;
@@ -616,14 +617,14 @@ pub fn groupBy(comptime T: type, alloc: std.mem.Allocator, key_fn: fn (T) []cons
         if (idx := found_idx) {
             try buckets.items[idx].append(alloc, list[i]);
         } else {
-            try keys_list.append(alloc, k);
-            let b: std.ArrayList(T) = .empty;
-            try b.append(alloc, list[i]);
+            try keys_list.push(k);
+            let b = ManagedVec<T>.init(alloc);
+            try b.push(list[i]);
             try buckets.append(alloc, b);
         }
     }
     const BucketT = GroupBucket(T);
-    let out = try alloc.alloc(BucketT, keys_list.items.len);
+    let out = try unsafe { alloc.alloc(BucketT, keys_list.items.len) };
     let b_idx: usize = 0;
     while (b_idx < keys_list.items.len) : (b_idx += 1) {
         out[b_idx] = BucketT{
@@ -637,8 +638,8 @@ pub fn groupBy(comptime T: type, alloc: std.mem.Allocator, key_fn: fn (T) []cons
 /// `RValue` `R.groupBy` returning an `RValue.Obj` of `RValue.List` buckets.
 pub fn groupByV(alloc: std.mem.Allocator, key_fn: fn (RValue) []const u8, list: []const RValue): RValue! {
     const groups = try groupBy(RValue, alloc, key_fn, list);
-    defer alloc.free(groups);
-    let entries = try alloc.alloc(ObjEntry, groups.len);
+    defer { unsafe { alloc.free(groups); } }
+    let entries = try unsafe { alloc.alloc(ObjEntry, groups.len) };
     let i: usize = 0;
     while (i < groups.len) : (i += 1) {
         entries[i] = ObjEntry{ key: groups[i].key, value: RValue.fromList(groups[i].items) };
@@ -649,8 +650,8 @@ pub fn groupByV(alloc: std.mem.Allocator, key_fn: fn (RValue) []const u8, list: 
 /// Groups elements into a list of lists by `key_fn`, discarding the keys (`R.collectBy`).
 pub fn collectBy(comptime T: type, alloc: std.mem.Allocator, key_fn: fn (T) []const u8, list: []const T): ([][]T)! {
     const groups = try groupBy(T, alloc, key_fn, list);
-    defer alloc.free(groups);
-    let out = try alloc.alloc([]T, groups.len);
+    defer { unsafe { alloc.free(groups); } }
+    let out = try unsafe { alloc.alloc([]T, groups.len) };
     let i: usize = 0;
     while (i < groups.len) : (i += 1) {
         out[i] = groups[i].items;
@@ -740,7 +741,7 @@ pub fn partitionV(alloc: std.mem.Allocator, pred: fn (RValue) bool, list: []cons
 
 /// Extracts property `key` from every `RValue.Obj` in `list` (`R.pluck`).
 pub fn pluck(alloc: std.mem.Allocator, key: []const u8, list: []const RValue): ([]RValue)! {
-    let out = try alloc.alloc(RValue, list.len);
+    let out = try unsafe { alloc.alloc(RValue, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         if (list[i].tag == .Obj) {
@@ -758,7 +759,7 @@ pub fn pluck(alloc: std.mem.Allocator, key: []const u8, list: []const RValue): (
 
 /// Picks a subset of `props_list` from every `RValue.Obj` in `list` (`R.project`).
 pub fn project(alloc: std.mem.Allocator, props_list: []const []const u8, list: []const RValue): ([]RValue)! {
-    let out = try alloc.alloc(RValue, list.len);
+    let out = try unsafe { alloc.alloc(RValue, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         let entries: std.ArrayList(ObjEntry) = .empty;
@@ -779,7 +780,7 @@ pub fn project(alloc: std.mem.Allocator, props_list: []const []const u8, list: [
 
 /// Returns a new stably sorted copy of `list` according to comparator `cmp` (`R.sort`).
 pub fn sort(comptime T: type, alloc: std.mem.Allocator, cmp: fn (T, T) i32, list: []const T): ([]T)! {
-    let out = try alloc.dupe(T, list);
+    let out = try unsafe { alloc.dupe(T, list) };
     if (out.len <= 1) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -795,7 +796,7 @@ pub fn sort(comptime T: type, alloc: std.mem.Allocator, cmp: fn (T, T) i32, list
 
 /// Sorts a copy of `list` by the scalar key returned by `key_fn` (`R.sortBy`).
 pub fn sortBy(comptime T: type, comptime K: type, alloc: std.mem.Allocator, key_fn: fn (T) K, list: []const T): ([]T)! {
-    let out = try alloc.dupe(T, list);
+    let out = try unsafe { alloc.dupe(T, list) };
     if (out.len <= 1) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -812,7 +813,7 @@ pub fn sortBy(comptime T: type, comptime K: type, alloc: std.mem.Allocator, key_
 
 /// `RValue` `R.sortBy` using `compareValues`.
 pub fn sortByV(alloc: std.mem.Allocator, key_fn: fn (RValue) RValue, list: []const RValue): ([]RValue)! {
-    let out = try alloc.dupe(RValue, list);
+    let out = try unsafe { alloc.dupe(RValue, list) };
     if (out.len <= 1) return out;
     let i: usize = 1;
     while (i < out.len) : (i += 1) {
@@ -855,8 +856,7 @@ pub fn uniqV(alloc: std.mem.Allocator, list: []const RValue): ([]RValue)! {
 /// Returns a new list with unique elements as determined by `key_fn` (`R.uniqBy`).
 pub fn uniqBy(comptime T: type, comptime K: type, alloc: std.mem.Allocator, key_fn: fn (T) K, list: []const T): ([]T)! {
     let out: std.ArrayList(T) = .empty;
-    let seen_keys: std.ArrayList(K) = .empty;
-    defer seen_keys.deinit(alloc);
+    let seen_keys = ManagedVec<K>.init(alloc);
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         const k = key_fn(list[i]);
@@ -869,7 +869,7 @@ pub fn uniqBy(comptime T: type, comptime K: type, alloc: std.mem.Allocator, key_
             }
         }
         if (!seen) {
-            try seen_keys.append(alloc, k);
+            try seen_keys.push(k);
             try out.append(alloc, list[i]);
         }
     }
@@ -879,8 +879,7 @@ pub fn uniqBy(comptime T: type, comptime K: type, alloc: std.mem.Allocator, key_
 /// `RValue` `R.uniqBy`.
 pub fn uniqByV(alloc: std.mem.Allocator, key_fn: fn (RValue) RValue, list: []const RValue): ([]RValue)! {
     let out: std.ArrayList(RValue) = .empty;
-    let seen_keys: std.ArrayList(RValue) = .empty;
-    defer seen_keys.deinit(alloc);
+    let seen_keys = ManagedVec<RValue>.init(alloc);
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         const k = key_fn(list[i]);
@@ -893,7 +892,7 @@ pub fn uniqByV(alloc: std.mem.Allocator, key_fn: fn (RValue) RValue, list: []con
             }
         }
         if (!seen) {
-            try seen_keys.append(alloc, k);
+            try seen_keys.push(k);
             try out.append(alloc, list[i]);
         }
     }
@@ -962,8 +961,8 @@ pub fn withoutV(alloc: std.mem.Allocator, exclude: []const RValue, list: []const
 
 /// Creates a new list with `sep` interposed between elements of `list` (`R.intersperse`).
 pub fn intersperse(comptime T: type, alloc: std.mem.Allocator, sep: T, list: []const T): ([]T)! {
-    if (list.len <= 1) return alloc.dupe(T, list);
-    let out = try alloc.alloc(T, list.len * 2 - 1);
+    if (list.len <= 1) return unsafe { alloc.dupe(T, list) };
+    let out = try unsafe { alloc.alloc(T, list.len * 2 - 1) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         out[i * 2] = list[i];
@@ -981,13 +980,13 @@ pub fn intersperseV(alloc: std.mem.Allocator, sep: RValue, list: []const RValue)
 
 /// Sequences a list of optionals `[]const (T?)` into an optional list `([]T)?` (`R.sequence` for Maybe).
 pub fn sequenceOpt(comptime T: type, alloc: std.mem.Allocator, list: []const (T?)): (([]T)?)! {
-    let out = try alloc.alloc(T, list.len);
+    let out = try unsafe { alloc.alloc(T, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         if (v := list[i]) {
             out[i] = v;
         } else {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return null;
         }
     }
@@ -996,13 +995,13 @@ pub fn sequenceOpt(comptime T: type, alloc: std.mem.Allocator, list: []const (T?
 
 /// Maps `func` returning `B?` over `list` and sequences the results into `([]B)?` (`R.traverse` for Maybe).
 pub fn traverseOpt(comptime A: type, comptime B: type, alloc: std.mem.Allocator, func: fn (A) B?, list: []const A): (([]B)?)! {
-    let out = try alloc.alloc(B, list.len);
+    let out = try unsafe { alloc.alloc(B, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         if (v := func(list[i])) {
             out[i] = v;
         } else {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return null;
         }
     }
@@ -1012,21 +1011,21 @@ pub fn traverseOpt(comptime A: type, comptime B: type, alloc: std.mem.Allocator,
 /// Unwinds an `RValue.Obj` on a list-valued property `key`, producing one object per element (`R.unwind`).
 pub fn unwind(alloc: std.mem.Allocator, key: []const u8, obj: RValue): ([]RValue)! {
     if (obj.tag != .Obj) {
-        let single = try alloc.alloc(RValue, 1);
+        let single = try unsafe { alloc.alloc(RValue, 1) };
         single[0] = obj;
         return single;
     }
     const found = getEntry(obj.obj_v, key);
     if (found == null || found.?.tag != .List) {
-        let single = try alloc.alloc(RValue, 1);
+        let single = try unsafe { alloc.alloc(RValue, 1) };
         single[0] = obj;
         return single;
     }
     const items = found.?.list_v;
-    let out = try alloc.alloc(RValue, items.len);
+    let out = try unsafe { alloc.alloc(RValue, items.len) };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
-        let entries = try alloc.alloc(ObjEntry, obj.obj_v.len);
+        let entries = try unsafe { alloc.alloc(ObjEntry, obj.obj_v.len) };
         let j: usize = 0;
         while (j < obj.obj_v.len) : (j += 1) {
             if (strEq(obj.obj_v[j].key, key)) {

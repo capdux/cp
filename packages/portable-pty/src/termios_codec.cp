@@ -1,6 +1,8 @@
 // portable_pty::termios_codec — POSIX termios control chars, Win32 console mode flags & serial line signals
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Standard POSIX `termios.c_cc` special control character indices (Linux).
 pub const VINTR: usize = 0;
 pub const VQUIT: usize = 1;
@@ -134,8 +136,7 @@ pub struct SerialLineSignals {
 
 /// Strip basic ANSI CSI escape sequences (`ESC [ ... <final>`) from terminal output for log capture.
 pub fn stripAnsiEscapes(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -147,9 +148,9 @@ pub fn stripAnsiEscapes(allocator: std.mem.Allocator, input: []const u8): ![]u8 
                 if (c >= 0x40 and c <= 0x7E) break;
             }
         } else {
-            try out.append(allocator, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

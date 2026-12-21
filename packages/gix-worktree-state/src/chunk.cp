@@ -46,9 +46,9 @@ pub struct ChunkOutcome {
         for (*e of _.errors.items) e.deinit(alloc);
         _.errors.deinit(alloc);
         _.delayed_symlinks.deinit(alloc);
-        for (p of _.delayed_paths_unknown.items) alloc.free(p);
+        for (p of _.delayed_paths_unknown.items) unsafe { alloc.free(p); }
         _.delayed_paths_unknown.deinit(alloc);
-        for (p of _.delayed_paths_unprocessed.items) alloc.free(p);
+        for (p of _.delayed_paths_unprocessed.items) unsafe { alloc.free(p); }
         _.delayed_paths_unprocessed.deinit(alloc);
     }
 
@@ -94,7 +94,7 @@ pub fn classifyCollision(e: anyerror): CollisionKind? {
 /// Record a collision if `e` is a collision error, returning true if handled.
 pub fn recordCollision(alloc: std.mem.Allocator, e: anyerror, entry_path: []const u8, collisions: *std.ArrayListUnmanaged(Collision), files: *ProgressCounter): !bool {
     const kind = classifyCollision(e) orelse return false;
-    try collisions.append(alloc, Collision { path: try alloc.dupe(u8, entry_path), error_kind: kind });
+    try collisions.append(alloc, Collision { path: try unsafe { alloc.dupe(u8, entry_path) }, error_kind: kind });
     files.add(1);
     return true;
 }
@@ -102,9 +102,9 @@ pub fn recordCollision(alloc: std.mem.Allocator, e: anyerror, entry_path: []cons
 /// Handle a non-collision checkout error according to `keep_going`.
 pub fn handleError(alloc: std.mem.Allocator, e: anyerror, entry_path: []const u8, files: *ProgressCounter, errors: *std.ArrayListUnmanaged(ErrorRecord), keep_going: bool): !void {
     if (keep_going) {
-        const owned_path = try alloc.dupe(u8, entry_path);
-        errdefer alloc.free(owned_path);
-        try errors.append(alloc, ErrorRecord { path: owned_path, message: try alloc.dupe(u8, @errorName(e)) });
+        const owned_path = try unsafe { alloc.dupe(u8, entry_path) };
+        errdefer { unsafe { alloc.free(owned_path); } }
+        try errors.append(alloc, ErrorRecord { path: owned_path, message: try unsafe { alloc.dupe(u8, @errorName(e)) } });
         files.add(1);
         return;
     }
@@ -193,7 +193,7 @@ pub fn processDelayedFilterResults(
     // Handle any unknown paths reported by the filter driver.
     for (unknown_path of filters.extra_unknown_delayed.items) {
         if (opts.keep_going) {
-            const dup = try alloc.dupe(u8, unknown_path);
+            const dup = try unsafe { alloc.dupe(u8, unknown_path) };
             try out.delayed_paths_unknown.append(alloc, dup);
         } else {
             return error.UnknownDelayedPath;
@@ -240,7 +240,7 @@ pub fn processDelayedFilterResults(
             out.files += 1;
         } else {
             if (opts.keep_going) {
-                const dup = try alloc.dupe(u8, item.rela_path);
+                const dup = try unsafe { alloc.dupe(u8, item.rela_path) };
                 try out.delayed_paths_unknown.append(alloc, dup);
             } else {
                 return error.UnknownDelayedPath;
@@ -251,7 +251,7 @@ pub fn processDelayedFilterResults(
     // Collect any delayed entries that the filter driver failed to return.
     for (*delayed of delayed_filter_results.items) {
         if (!delayed.processed) {
-            const dup = try alloc.dupe(u8, delayed.entry_path);
+            const dup = try unsafe { alloc.dupe(u8, delayed.entry_path) };
             try out.delayed_paths_unprocessed.append(alloc, dup);
         }
     }

@@ -1,6 +1,8 @@
 import { Base64 } from "cap:encoding";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DEFAULT_ALPHABET: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-";
 
 pub err ThingiesError {
@@ -29,24 +31,23 @@ fn isUriUnescaped(c: u8): bool {
 /// Percent-encodes a string matching JS encodeURIComponent.
 pub fn encodeUriComponent(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         if (isUriUnescaped(c)) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hex[c >> 4]);
-            try out.append(allocator, hex[c & 0x0f]);
+            try out.appendByte('%');
+            try out.appendByte(hex[c >> 4]);
+            try out.appendByte(hex[c & 0x0f]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Creates a `data:<mime>;utf8,<encoded>` URI from text data.
 pub fn dataUri(allocator: std.mem.Allocator, data: []const u8, mime: []const u8): ![]u8 {
     const enc = try encodeUriComponent(allocator, data);
-    defer allocator.free(enc);
+    defer { unsafe { allocator.free(enc); } }
     return try std.fmt.allocPrint(allocator, "data:{s};utf8,{s}", .{ mime, enc });
 }
 
@@ -91,7 +92,7 @@ pub fn makeXorShift32(seed: i32): XorShift32 {
 /// Generates a random string of `length` from `alphabet` using XorShift32.
 pub fn randomStrWithRng(allocator: std.mem.Allocator, length: usize, alphabet: []const u8, rng: *XorShift32): ![]u8 {
     const alpha = if (alphabet.len > 0) alphabet else DEFAULT_ALPHABET;
-    let out = try allocator.alloc(u8, length);
+    let out = try unsafe { allocator.alloc(u8, length) };
     let i: usize = 0;
     while (i < length) {
         const idx = rng.nextU32() % @as(u32, @intCast(alpha.len));
@@ -119,19 +120,18 @@ pub fn normalizeEmail(allocator: std.mem.Allocator, email: []const u8): ![]u8 {
     if (std.mem.indexOfScalar(u8, host_raw, '@') != null) return error.InvalidEmail;
 
     const before_plus = if (plus := std.mem.indexOfScalar(u8, local_raw, '+')) local_raw[0..plus] else local_raw;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     for (c of before_plus) {
         if (c == '.') continue;
-        try out.append(allocator, std.ascii.toLower(c));
+        try out.appendByte(std.ascii.toLower(c));
     }
     if (out.items.len == 0) return error.InvalidEmail;
-    try out.append(allocator, '@');
+    try out.appendByte('@');
     for (c of host_raw) {
-        try out.append(allocator, std.ascii.toLower(c));
+        try out.appendByte(std.ascii.toLower(c));
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Checks if a slice of entries is non-empty (matching hasKeys(obj)).

@@ -242,10 +242,10 @@ pub fn mergeOverlappingIntervals(
     allocator: std.mem.Allocator,
     intervals: []const Interval,
 ): ([]Interval)! {
-    if (intervals.len == 0) return try allocator.alloc(Interval, 0);
+    if (intervals.len == 0) return try unsafe { allocator.alloc(Interval, 0) };
 
-    let sorted = try allocator.alloc(Interval, intervals.len);
-    defer allocator.free(sorted);
+    let sorted = try unsafe { allocator.alloc(Interval, intervals.len) };
+    defer { unsafe { allocator.free(sorted); } }
 
     let valid_count: usize = 0;
     let i: usize = 0;
@@ -371,7 +371,7 @@ pub fn totalDurationMsOfIntervals(
     intervals: []const Interval,
 ): i64! {
     const merged = try mergeOverlappingIntervals(allocator, intervals);
-    defer allocator.free(merged);
+    defer { unsafe { allocator.free(merged); } }
 
     let total: i64 = 0;
     let i: usize = 0;
@@ -428,7 +428,7 @@ pub fn sortDatesDesc(allocator: std.mem.Allocator, dates: []const DateTime): ([]
 /// Returns a newly allocated sorted slice with duplicate instants removed.
 pub fn deduplicateDates(allocator: std.mem.Allocator, dates: []const DateTime): ([]DateTime)! {
     const sorted = try sortDatesAsc(allocator, dates);
-    defer allocator.free(sorted);
+    defer { unsafe { allocator.free(sorted); } }
 
     let out = std.ArrayList(DateTime).empty;
     errdefer out.deinit(allocator);

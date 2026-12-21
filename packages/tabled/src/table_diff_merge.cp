@@ -1,6 +1,8 @@
 // Structured `TablePatch`, reversible cell-level patches, and 3-way table merging (`TableMerge3`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Entity, Position } from "../../papergrid/src/index.cp";
 import { Builder } from "./builder.cp";
 import { Color } from "./color.cp";
@@ -13,15 +15,15 @@ pub struct CellPatch {
     pub new_value: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, pos: Position, old_v: []const u8, new_v: []const u8): !CellPatch {
-        const o = try alloc.dupe(u8, old_v);
-        errdefer alloc.free(o);
-        const n = try alloc.dupe(u8, new_v);
+        const o = try unsafe { alloc.dupe(u8, old_v) };
+        errdefer { unsafe { alloc.free(o); } }
+        const n = try unsafe { alloc.dupe(u8, new_v) };
         return CellPatch { .pos = pos, .old_value = o, .new_value = n };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.old_value);
-        alloc.free(_.new_value);
+        unsafe { alloc.free(_.old_value); }
+        unsafe { alloc.free(_.new_value); }
     }
 }
 
@@ -111,9 +113,9 @@ pub struct TablePatch {
 
         for (e of _.edits.items) {
             const sr = try std.fmt.allocPrint(alloc, "{d}", .{ e.pos.row });
-            defer alloc.free(sr);
+            defer { unsafe { alloc.free(sr); } }
             const sc = try std.fmt.allocPrint(alloc, "{d}", .{ e.pos.col });
-            defer alloc.free(sc);
+            defer { unsafe { alloc.free(sc); } }
             const row: [4][]const u8 = [sr, sc, e.old_value, e.new_value];
             * = try b.pushRecord(alloc, &row);
         }
@@ -166,19 +168,17 @@ pub struct TableMerge3 {
 
         let out = try Table.empty(alloc);
         errdefer out.deinit(alloc);
-        let conflicts: std.ArrayList(Position) = .empty;
-        errdefer conflicts.deinit(alloc);
+        let conflicts = ManagedVec<Position>.init(alloc);
 
         let r: usize = 0;
         while (r < rows) {
             defer r += 1;
-            let owned: std.ArrayList([]u8) = .empty;
+            let owned = ManagedVec<[]u8>.init(alloc);
             defer {
-                for (s of owned.items) alloc.free(s);
-                owned.deinit(alloc);
+                for (s of owned.items) unsafe { alloc.free(s); }
+                owned.deinit();
             }
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
 
             let c: usize = 0;
             while (c < cols) {
@@ -192,22 +192,22 @@ pub struct TableMerge3 {
                 const t_changed = !std.mem.eql(u8, tv, bv);
 
                 if (!o_changed && !t_changed) {
-                    try row_slices.append(alloc, bv);
+                    try row_slices.push(bv);
                 } else if (o_changed && !t_changed) {
-                    try row_slices.append(alloc, ov);
+                    try row_slices.push(ov);
                 } else if (!o_changed && t_changed) {
-                    try row_slices.append(alloc, tv);
+                    try row_slices.push(tv);
                 } else if (std.mem.eql(u8, ov, tv)) {
-                    try row_slices.append(alloc, ov);
+                    try row_slices.push(ov);
                 } else {
-                    try conflicts.append(alloc, pos);
+                    try conflicts.push(pos);
                     switch (strategy) {
-                        .PreferOurs => try row_slices.append(alloc, ov),
-                        .PreferTheirs => try row_slices.append(alloc, tv),
+                        .PreferOurs => try row_slices.push(ov),
+                        .PreferTheirs => try row_slices.push(tv),
                         .MarkConflict => {
                             const marked = try std.fmt.allocPrint(alloc, "<<<{s}|||{s}>>>", .{ ov, tv });
-                            try owned.append(alloc, marked);
-                            try row_slices.append(alloc, marked);
+                            try owned.push(marked);
+                            try row_slices.push(marked);
                             try Color.FG_RED.applyEntity(alloc, &out.cfg, Entity.cell(r, c));
                         },
                     }

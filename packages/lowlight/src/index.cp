@@ -428,7 +428,7 @@ pub struct Lowlight {
         defer emitter.deinit();
         errdefer {
             emitter.root.deinit(_.alloc);
-            _.alloc.destroy(emitter.root);
+            unsafe { _.alloc.destroy(emitter.root); }
         }
 
         const kind = classifyGrammar(canonical);
@@ -474,7 +474,7 @@ pub struct Lowlight {
         if (winner_lang := best_lang) {
             return _.highlight(winner_lang, value, HighlightOptions{ prefix: options.prefix });
         }
-        let empty_root = try _.alloc.create(HastNode);
+        let empty_root = try unsafe { _.alloc.create(HastNode) };
         empty_root.* = HastNode{ node_type: .Root };
         return empty_root;
     }

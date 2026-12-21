@@ -39,7 +39,7 @@ pub struct DeepRgbaImage {
     ): DeepRgbaImage ! ExrError {
         if (!compression.supportsDeepData()) return ExrError.InvalidDeepData;
         const count = checkedMulUsize(resolution.x, resolution.y) catch return ExrError.IntegerOverflow;
-        let pixels = allocator.alloc(std.ArrayListUnmanaged(DeepRgbaSample), count) catch return ExrError.OutOfMemory;
+        let pixels = unsafe { allocator.alloc(std.ArrayListUnmanaged(DeepRgbaSample), count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             pixels[i] = std.ArrayListUnmanaged(DeepRgbaSample).empty;
@@ -124,12 +124,12 @@ pub struct DeepRgbaImage {
     /// (5 `f32` channels sorted alphabetically: `A`, `B`, `G`, `R`, `Z`).
     pub fn writeToBuffer(allocator: std.mem.Allocator): ([]u8) ! ExrError {
         const ch_names: [5][]const u8 = ["A", "B", "G", "R", "Z"];
-        let descs = allocator.alloc(ChannelDescription, 5) catch return ExrError.OutOfMemory;
+        let descs = unsafe { allocator.alloc(ChannelDescription, 5) } catch return ExrError.OutOfMemory;
         let ci: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < ci) : (j += 1) descs[j].deinit(allocator);
-            allocator.free(descs);
+            unsafe { allocator.free(descs); }
         }
         while (ci < 5) : (ci += 1) {
             const t = Text.fromSlice(allocator, ch_names[ci]) catch |e| return e;
@@ -152,8 +152,8 @@ pub struct DeepRgbaImage {
         let bw = BlockWriter.init(allocator, meta, true) catch |e| return e;
         defer bw.deinit();
 
-        let row_counts = allocator.alloc(u32, _.resolution.x) catch return ExrError.OutOfMemory;
-        defer allocator.free(row_counts);
+        let row_counts = unsafe { allocator.alloc(u32, _.resolution.x) } catch return ExrError.OutOfMemory;
+        defer { unsafe { allocator.free(row_counts); } }
 
         let y: usize = 0;
         while (y < _.resolution.y) : (y += 1) {
@@ -173,8 +173,8 @@ pub struct DeepRgbaImage {
             defer tbl.deinit(allocator);
 
             // Pack channel-planar sample data for this scanline: A, B, G, R, Z (each row_total * 4 bytes)
-            let data = allocator.alloc(u8, row_total * 5 * 4) catch return ExrError.OutOfMemory;
-            defer allocator.free(data);
+            let data = unsafe { allocator.alloc(u8, row_total * 5 * 4) } catch return ExrError.OutOfMemory;
+            defer { unsafe { allocator.free(data); } }
 
             let ch: usize = 0;
             while (ch < 5) : (ch += 1) {
@@ -305,7 +305,7 @@ pub struct DeepRgbaImage {
         while (i < _.pixels.len) : (i += 1) {
             _.pixels[i].deinit(allocator);
         }
-        if (_.pixels.len > 0) allocator.free(_.pixels);
+        if (_.pixels.len > 0) unsafe { allocator.free(_.pixels); }
         _.pixels = &[];
         _.resolution = Vec2Usize.zero();
     }

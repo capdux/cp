@@ -17,8 +17,8 @@ pub struct SshAgentBinding {
     pub resolved_socket: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (rs := _.resolved_socket) alloc.free(rs);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (rs := _.resolved_socket) unsafe { alloc.free(rs); }
         _.id = [];
         _.resolved_socket = null;
     }
@@ -41,12 +41,12 @@ pub struct ForwardAgentFrame {
 
     pub static fn init(alloc: std.mem.Allocator, payload: []const u8): !ForwardAgentFrame {
         return ForwardAgentFrame {
-            data: try alloc.dupe(u8, payload),
+            data: try unsafe { alloc.dupe(u8, payload) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.data.len > 0) alloc.free(_.data);
+        if (_.data.len > 0) unsafe { alloc.free(_.data); }
         _.data = [];
     }
 }
@@ -85,7 +85,7 @@ pub struct SshForwardServer {
             if (std.mem.eql(u8, _.bindings.items[i].id, key)) {
                 _.bindings.items[i].source = source;
                 if (rs := _.bindings.items[i].resolved_socket) {
-                    alloc.free(rs);
+                    unsafe { alloc.free(rs); }
                     _.bindings.items[i].resolved_socket = null;
                 }
                 return;
@@ -93,7 +93,7 @@ pub struct SshForwardServer {
             i += 1;
         }
         try _.bindings.append(alloc, SshAgentBinding {
-            id: try alloc.dupe(u8, key),
+            id: try unsafe { alloc.dupe(u8, key) },
             source: source,
             resolved_socket: null,
         });
@@ -108,11 +108,11 @@ pub struct SshForwardServer {
                 const src = _.bindings.items[i].source;
                 if (src.kind == SshAgentSourceKind.SocketPath) {
                     if (src.path.len == 0) return null;
-                    return try alloc.dupe(u8, src.path);
+                    return try unsafe { alloc.dupe(u8, src.path) };
                 }
                 if (src.kind == SshAgentSourceKind.KeyFile) {
                     if (src.path.len == 0) return null;
-                    return try alloc.dupe(u8, src.path);
+                    return try unsafe { alloc.dupe(u8, src.path) };
                 }
                 // Default -> $SSH_AUTH_SOCK
                 return getSshAuthSockAlloc(alloc);
@@ -130,7 +130,7 @@ pub struct SshForwardServer {
         const target_id = if (req.id.len == 0) DEFAULT_SSH_ID else req.id;
         const resolved = try _.resolveSocketPathAlloc(alloc, target_id);
         if (sock := resolved) {
-            defer alloc.free(sock);
+            defer { unsafe { alloc.free(sock); } }
             if (sock.len == 0) {
                 return CheckAgentResponse {
                     ok: false,
@@ -157,7 +157,7 @@ pub struct SshForwardServer {
 pub fn getSshAuthSockAlloc(alloc: std.mem.Allocator): !([]u8)? {
     const val = std.process.getEnvVarOwned(alloc, "SSH_AUTH_SOCK") catch return null;
     if (val.len == 0) {
-        alloc.free(val);
+        unsafe { alloc.free(val); }
         return null;
     }
     return val;

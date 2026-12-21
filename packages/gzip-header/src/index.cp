@@ -351,15 +351,15 @@ pub struct GzHeader {
     /// Releases any heap-allocated fields owned by this header.
     pub fn deinit(*_) {
         if (b := _.extra_buf) {
-            _.alloc.free(b);
+            unsafe { _.alloc.free(b); }
             _.extra_buf = null;
         }
         if (b := _.filename_buf) {
-            _.alloc.free(b);
+            unsafe { _.alloc.free(b); }
             _.filename_buf = null;
         }
         if (b := _.comment_buf) {
-            _.alloc.free(b);
+            unsafe { _.alloc.free(b); }
             _.comment_buf = null;
         }
     }
@@ -497,14 +497,14 @@ pub fn readGzHeader(alloc: std.mem.Allocator, r: auto): GzHeader! {
     let extra_buf: ([]u8)? = null;
     errdefer {
         if (b := extra_buf) {
-            alloc.free(b);
+            unsafe { alloc.free(b); }
         }
     }
     if ((flg & FEXTRA) != 0) {
         const xlen = readLeU16(*crc_reader) catch return GzError.UnexpectedEof;
-        const buf = try alloc.alloc(u8, @as(usize, xlen));
+        const buf = try unsafe { alloc.alloc(u8, @as(usize, xlen)) };
         crc_reader.readExact(buf) catch {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return GzError.UnexpectedEof;
         };
         extra_buf = buf;
@@ -513,7 +513,7 @@ pub fn readGzHeader(alloc: std.mem.Allocator, r: auto): GzHeader! {
     let filename_buf: ([]u8)? = null;
     errdefer {
         if (b := filename_buf) {
-            alloc.free(b);
+            unsafe { alloc.free(b); }
         }
     }
     if ((flg & FNAME) != 0) {
@@ -532,7 +532,7 @@ pub fn readGzHeader(alloc: std.mem.Allocator, r: auto): GzHeader! {
     let comment_buf: ([]u8)? = null;
     errdefer {
         if (b := comment_buf) {
-            alloc.free(b);
+            unsafe { alloc.free(b); }
         }
     }
     if ((flg & FCOMMENT) != 0) {

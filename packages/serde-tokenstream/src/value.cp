@@ -1,5 +1,7 @@
 // serde_tokenstream::value — Value AST, OrderedMap (ordered_map.rs), and literal decoders
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SerdeTokenStreamError } from "./error.cp";
 import { Literal, LiteralKind, TokenStream } from "./token.cp";
 
@@ -9,7 +11,7 @@ pub struct MapEntry {
     pub value: Value,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
         _.value.deinit(allocator);
     }
 }
@@ -31,8 +33,8 @@ pub struct OrderedMap {
         if (!_.allow_duplicates and _.containsKey(key)) {
             return SerdeTokenStreamError.DuplicateKey;
         }
-        const k = try allocator.dupe(u8, key);
-        errdefer allocator.free(k);
+        const k = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(k); } }
         try _.entries.append(allocator, .{ .key = k, .value = value });
     }
 
@@ -72,7 +74,7 @@ pub struct OrderedMap {
     }
 
     pub fn keys(allocator: std.mem.Allocator): ![][]const u8 {
-        let out = try allocator.alloc([]const u8, _.entries.items.len);
+        let out = try unsafe { allocator.alloc([]const u8, _.entries.items.len) };
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             out[i] = _.entries.items[i].key;
@@ -172,8 +174,8 @@ pub const Value = union(enum) {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .string_val => |s| allocator.free(s),
-            .bytes_val => |b| allocator.free(b),
+            .string_val => |s| unsafe { allocator.free(s) },
+            .bytes_val => |b| unsafe { allocator.free(b) },
             .seq => |*s| {
                 let i: usize = 0;
                 while (i < s.items.len) : (i += 1) s.items[i].deinit(allocator);
@@ -202,18 +204,17 @@ pub fn stripNumericSuffixAndUnderscores(allocator: std.mem.Allocator, raw: []con
             }
         }
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of raw[0..end]) {
-        if (c != '_') try out.append(allocator, c);
+        if (c != '_') try out.appendByte(c);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Decode a Rust integer literal (`123`, `0xff`, `0b1010`, `0o755`, `1_000i64`) with optional leading minus.
 pub fn decodeIntLiteral(allocator: std.mem.Allocator, raw: []const u8, negative: bool): !i64 {
     const clean = try stripNumericSuffixAndUnderscores(allocator, raw);
-    defer allocator.free(clean);
+    defer { unsafe { allocator.free(clean); } }
     if (clean.len == 0) return SerdeTokenStreamError.InvalidInteger;
 
     let base: u8 = 10;
@@ -243,7 +244,7 @@ pub fn decodeIntLiteral(allocator: std.mem.Allocator, raw: []const u8, negative:
 /// Decode a Rust floating-point literal (`3.14`, `1e-5`, `2.5_f64`) with optional leading minus.
 pub fn decodeFloatLiteral(allocator: std.mem.Allocator, raw: []const u8, negative: bool): !f64 {
     const clean = try stripNumericSuffixAndUnderscores(allocator, raw);
-    defer allocator.free(clean);
+    defer { unsafe { allocator.free(clean); } }
     const val = std.fmt.parseFloat(f64, clean) catch return SerdeTokenStreamError.InvalidFloat;
     return if (negative) -val else val;
 }
@@ -254,7 +255,7 @@ pub fn decodeStringLiteral(allocator: std.mem.Allocator, lit: Literal): ![]u8 {
         const first_q = std.mem.indexOfScalar(u8, lit.raw, '"') orelse return SerdeTokenStreamError.InvalidLiteral;
         const last_q = std.mem.lastIndexOfScalar(u8, lit.raw, '"') orelse return SerdeTokenStreamError.InvalidLiteral;
         if (last_q <= first_q) return SerdeTokenStreamError.InvalidLiteral;
-        return try allocator.dupe(u8, lit.raw[first_q + 1 .. last_q]);
+        return try unsafe { allocator.dupe(u8, lit.raw[first_q + 1 .. last_q]) };
     }
     if (lit.kind != .Str and lit.kind != .ByteStr) return SerdeTokenStreamError.InvalidLiteral;
     const start_q: usize = if (lit.kind == .ByteStr) 2 else 1;

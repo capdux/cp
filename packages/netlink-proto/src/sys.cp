@@ -81,7 +81,7 @@ pub struct DatagramPacket {
     addr: SocketAddr;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.data);
+        unsafe { allocator.free(_.data); }
     }
 }
 
@@ -194,7 +194,7 @@ pub struct MemorySocket {
 
     /// Push a simulated incoming datagram from the kernel or remote peer.
     pub fn pushIncoming(*_, payload: []const u8, src_addr: SocketAddr): void! {
-        const copy = try _.allocator.dupe(u8, payload);
+        const copy = try unsafe { _.allocator.dupe(u8, payload) };
         try _.rx_queue.append(_.allocator, .{
             .data = copy,
             .addr = src_addr,
@@ -258,14 +258,14 @@ pub struct MemorySocket {
         if (_.closed) {
             return .closed;
         }
-        const copy = _.allocator.dupe(u8, data) catch {
+        const copy = unsafe { _.allocator.dupe(u8, data) } catch {
             return .{ .err = 12 }; // ENOMEM
         };
         _.tx_queue.append(_.allocator, .{
             .data = copy,
             .addr = addr,
         }) catch {
-            _.allocator.free(copy);
+            unsafe { _.allocator.free(copy); }
             return .{ .err = 12 };
         };
         return .{ .ready = data.len };

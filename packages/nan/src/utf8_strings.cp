@@ -1,5 +1,7 @@
 // nan::utf8_strings — Nan::Utf8String, UTF-16/Latin1 conversion & StringBytes helpers
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NanValue } from "./value.cp";
 import { nanToString } from "./converters.cp";
 
@@ -14,13 +16,13 @@ pub struct NanUtf8String {
     }
 
     pub static fn fromSlice(allocator: std.mem.Allocator, s: []const u8): !NanUtf8String {
-        let raw = try allocator.dupe(u8, s);
+        let raw = try unsafe { allocator.dupe(u8, s) };
         return NanUtf8String{ buf: raw, len: raw.len };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.buf.len > 0) {
-            allocator.free(_.buf);
+            unsafe { allocator.free(_.buf); }
             _.buf = "";
             _.len = 0;
         }
@@ -72,7 +74,7 @@ pub struct NanUtf16String {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.units.len > 0) {
-            allocator.free(_.units);
+            unsafe { allocator.free(_.units); }
             _.units = &.{};
         }
     }
@@ -82,8 +84,7 @@ pub struct NanUtf16String {
     }
 
     pub fn toUtf8(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.units.len) {
             let unit1 = _.units[i];
@@ -91,43 +92,42 @@ pub struct NanUtf16String {
                 let unit2 = _.units[i + 1];
                 if (unit2 >= 0xDC00 and unit2 <= 0xDFFF) {
                     let cp: u32 = 0x10000 + ((@as(u32, unit1 - 0xD800) << 10) | @as(u32, unit2 - 0xDC00));
-                    try out.append(allocator, @intCast(0xF0 | (cp >> 18)));
-                    try out.append(allocator, @intCast(0x80 | ((cp >> 12) & 0x3F)));
-                    try out.append(allocator, @intCast(0x80 | ((cp >> 6) & 0x3F)));
-                    try out.append(allocator, @intCast(0x80 | (cp & 0x3F)));
+                    try out.appendByte(@intCast(0xF0 | (cp >> 18)));
+                    try out.appendByte(@intCast(0x80 | ((cp >> 12) & 0x3F)));
+                    try out.appendByte(@intCast(0x80 | ((cp >> 6) & 0x3F)));
+                    try out.appendByte(@intCast(0x80 | (cp & 0x3F)));
                     i += 2;
                     continue;
                 }
             }
             if (unit1 < 0x80) {
-                try out.append(allocator, @intCast(unit1));
+                try out.appendByte(@intCast(unit1));
             } else if (unit1 < 0x800) {
-                try out.append(allocator, @intCast(0xC0 | (unit1 >> 6)));
-                try out.append(allocator, @intCast(0x80 | (unit1 & 0x3F)));
+                try out.appendByte(@intCast(0xC0 | (unit1 >> 6)));
+                try out.appendByte(@intCast(0x80 | (unit1 & 0x3F)));
             } else {
-                try out.append(allocator, @intCast(0xE0 | (unit1 >> 12)));
-                try out.append(allocator, @intCast(0x80 | ((unit1 >> 6) & 0x3F)));
-                try out.append(allocator, @intCast(0x80 | (unit1 & 0x3F)));
+                try out.appendByte(@intCast(0xE0 | (unit1 >> 12)));
+                try out.appendByte(@intCast(0x80 | ((unit1 >> 6) & 0x3F)));
+                try out.appendByte(@intCast(0x80 | (unit1 & 0x3F)));
             }
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
 /// Latin-1 (ISO-8859-1) string encoder/decoder (`v8::String::NewFromOneByte`).
 pub fn latin1ToUtf8(allocator: std.mem.Allocator, latin1: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (b of latin1) {
         if (b < 0x80) {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         } else {
-            try out.append(allocator, 0xC0 | (b >> 6));
-            try out.append(allocator, 0x80 | (b & 0x3F));
+            try out.appendByte(0xC0 | (b >> 6));
+            try out.appendByte(0x80 | (b & 0x3F));
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Count UTF-16 code units needed to represent a UTF-8 string (`v8::String::Length`).

@@ -2,6 +2,8 @@
 // and constraint coordinate transformation for cytoscape-fcose@2.2.0.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     FDLayoutConstants,
     PointD,
@@ -150,7 +152,7 @@ pub fn buildAdjacency(
     nodes: []const FcoseNodeInput,
     edges: []const FcoseEdgeInput,
 ): ([]std.ArrayList(usize))! {
-    let adj = try allocator.alloc(std.ArrayList(usize), nodes.len);
+    let adj = try unsafe { allocator.alloc(std.ArrayList(usize), nodes.len) };
     let i: usize = 0;
     while (i < nodes.len) : (i += 1) {
         adj[i] = std.ArrayList(usize).empty;
@@ -184,7 +186,7 @@ pub fn freeAdjacency(allocator: std.mem.Allocator, adj: []std.ArrayList(usize)) 
     while (i < adj.len) : (i += 1) {
         adj[i].deinit(allocator);
     }
-    allocator.free(adj);
+    unsafe { allocator.free(adj); }
 }
 
 /// Partition graph nodes into connected components via BFS.
@@ -196,15 +198,14 @@ pub fn findConnectedComponents(
     const adj = try buildAdjacency(allocator, nodes, edges);
     defer freeAdjacency(allocator, adj);
 
-    let visited = try allocator.alloc(bool, nodes.len);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, nodes.len) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
     let components = std.ArrayList([]usize).empty;
     errdefer components.deinit(allocator);
 
-    let queue = std.ArrayList(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     let start: usize = 0;
     while (start < nodes.len) : (start += 1) {
@@ -212,7 +213,7 @@ pub fn findConnectedComponents(
         let comp = std.ArrayList(usize).empty;
         errdefer comp.deinit(allocator);
         queue.clearRetainingCapacity();
-        try queue.append(allocator, start);
+        try queue.push(start);
         visited[start] = true;
         let head: usize = 0;
         while (head < queue.items.len) : (head += 1) {
@@ -221,7 +222,7 @@ pub fn findConnectedComponents(
             for (v of adj[u].items) {
                 if (!visited[v]) {
                     visited[v] = true;
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 }
             }
         }

@@ -1,5 +1,7 @@
 // Source: npm/fast-content-type-parse@4.0.1 (https://github.com/fastify/fast-content-type-parse, MIT) | Upstream LOC: 316 -> CP LOC: 336 (106.3%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { toLower } from "cap:ascii";
 
 const HTAB: u8 = 0x09; // '\t'
@@ -70,7 +72,7 @@ pub struct ContentType {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.parameters.deinit(alloc);
         for (i of 0.._.owned.items.len) {
-            alloc.free(_.owned.items[i]);
+            unsafe { alloc.free(_.owned.items[i]); }
         }
         _.owned.deinit(alloc);
     }
@@ -83,26 +85,25 @@ pub fn defaultContentType(): ContentType {
 
 /// Remove the backslashes of the quoted-pairs in header[start..end].
 fn unescapeQuotedPairs(alloc: std.mem.Allocator, header: string, start_in: usize, end: usize): ![]u8 {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    try buf.ensureTotalCapacity(alloc, end - start_in);
+    let buf = OwnedBytes.init(alloc);
+    try buf.reserve(end - start_in);
 
     let start: usize = start_in;
     let index: usize = start_in;
     while (index < end) {
         if (header[index] == BSLASH) {
-            try buf.appendSlice(alloc, header[start..index]);
+            try buf.appendSlice(header[start..index]);
             index += 1;
             start = index;
         }
         index += 1;
     }
-    try buf.appendSlice(alloc, header[start..end]);
-    return buf.toOwnedSlice(alloc);
+    try buf.appendSlice(header[start..end]);
+    return buf.toOwnedSlice();
 }
 
 fn toLowerAlloc(alloc: std.mem.Allocator, s: string): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     * = toLower(s, out);
     return out;
 }

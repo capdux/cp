@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub err LexerError {
     UnexpectedEof,
     UnterminatedString,
@@ -43,16 +45,16 @@ pub struct StrLit {
     escaped: []const u8,
 
     pub static fn fromEscaped(allocator: std.mem.Allocator, s: []const u8): StrLit! {
-        return StrLit{ .escaped = try allocator.dupe(u8, s) };
+        return StrLit{ .escaped = try unsafe { allocator.dupe(u8, s) } };
     }
 
     pub fn deinit(*_: StrLit, allocator: std.mem.Allocator) {
-        allocator.free(_.escaped);
+        unsafe { allocator.free(_.escaped); }
         _.escaped = "";
     }
 
     pub fn clone(_: StrLit, allocator: std.mem.Allocator): StrLit! {
-        return StrLit{ .escaped = try allocator.dupe(u8, _.escaped) };
+        return StrLit{ .escaped = try unsafe { allocator.dupe(u8, _.escaped) } };
     }
 
     pub fn asEscaped(_: StrLit): []const u8 {
@@ -65,7 +67,7 @@ pub struct StrLit {
 
     /// Formats the string literal wrapped in double quotes.
     pub fn quoted(_: StrLit, allocator: std.mem.Allocator): []u8! {
-        let out = try allocator.alloc(u8, _.escaped.len + 2);
+        let out = try unsafe { allocator.alloc(u8, _.escaped.len + 2) };
         out[0] = '"';
         @memcpy(out[1 .. _.escaped.len + 1], _.escaped);
         out[_.escaped.len + 1] = '"';
@@ -74,16 +76,15 @@ pub struct StrLit {
 
     /// Decodes C/Protobuf escape sequences into raw bytes.
     pub fn decodeBytes(_: StrLit, allocator: std.mem.Allocator): []u8! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.ensureTotalCapacity(allocator, _.escaped.len);
+        let out = OwnedBytes.init(allocator);
+        try out.reserve(_.escaped.len);
 
         let i: usize = 0;
         const src = _.escaped;
         while (i < src.len) {
             const c = src[i];
             if (c != '\\') {
-                try out.append(allocator, c);
+                try out.appendByte(c);
                 i += 1;
                 continue;
             }
@@ -92,17 +93,17 @@ pub struct StrLit {
             const esc = src[i];
             i += 1;
             switch (esc) {
-                'a' => try out.append(allocator, 0x07),
-                'b' => try out.append(allocator, 0x08),
-                'f' => try out.append(allocator, 0x0C),
-                'n' => try out.append(allocator, '\n'),
-                'r' => try out.append(allocator, '\r'),
-                't' => try out.append(allocator, '\t'),
-                'v' => try out.append(allocator, 0x0B),
-                '\\' => try out.append(allocator, '\\'),
-                '\'' => try out.append(allocator, '\''),
-                '"' => try out.append(allocator, '"'),
-                '?' => try out.append(allocator, '?'),
+                'a' => try out.appendByte(0x07),
+                'b' => try out.appendByte(0x08),
+                'f' => try out.appendByte(0x0C),
+                'n' => try out.appendByte('\n'),
+                'r' => try out.appendByte('\r'),
+                't' => try out.appendByte('\t'),
+                'v' => try out.appendByte(0x0B),
+                '\\' => try out.appendByte('\\'),
+                '\'' => try out.appendByte('\''),
+                '"' => try out.appendByte('"'),
+                '?' => try out.appendByte('?'),
                 '0'...'7' => {
                     let val: u32 = @as(u32, esc - '0');
                     let digits: usize = 1;
@@ -111,7 +112,7 @@ pub struct StrLit {
                         i += 1;
                         digits += 1;
                     }
-                    try out.append(allocator, @as(u8, @truncate(val)));
+                    try out.appendByte(@as(u8, @truncate(val)));
                 },
                 'x', 'X' => {
                     if (i >= src.len) return error.InvalidEscapeSequence;
@@ -124,7 +125,7 @@ pub struct StrLit {
                             i += 1;
                         }
                     }
-                    try out.append(allocator, val);
+                    try out.appendByte(val);
                 },
                 'u' => {
                     if (i + 4 > src.len) return error.InvalidEscapeSequence;
@@ -132,7 +133,7 @@ pub struct StrLit {
                     i += 4;
                     let utf8_buf: [4]u8 = undefined;
                     const n = std.unicode.utf8Encode(cp, &utf8_buf) catch return error.InvalidEscapeSequence;
-                    try out.appendSlice(allocator, utf8_buf[0..n]);
+                    try out.appendSlice(utf8_buf[0..n]);
                 },
                 'U' => {
                     if (i + 8 > src.len) return error.InvalidEscapeSequence;
@@ -140,19 +141,19 @@ pub struct StrLit {
                     i += 8;
                     let utf8_buf: [4]u8 = undefined;
                     const n = std.unicode.utf8Encode(cp, &utf8_buf) catch return error.InvalidEscapeSequence;
-                    try out.appendSlice(allocator, utf8_buf[0..n]);
+                    try out.appendSlice(utf8_buf[0..n]);
                 },
                 else => return error.InvalidEscapeSequence,
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Decodes escape sequences and validates UTF-8.
     pub fn decodeUtf8(_: StrLit, allocator: std.mem.Allocator): []u8! {
         const bytes = try _.decodeBytes(allocator);
         if (!std.unicode.utf8ValidateSlice(bytes)) {
-            allocator.free(bytes);
+            unsafe { allocator.free(bytes); }
             return error.InvalidEscapeSequence;
         }
         return bytes;
@@ -179,13 +180,13 @@ fn parseHexU21(hex: []const u8): u21! {
 /// Formats a floating point value in protobuf style (`inf`, `-inf`, `nan`, or decimal).
 pub fn formatProtobufFloat(allocator: std.mem.Allocator, v: f64): []u8! {
     if (std.math.isNan(v)) {
-        return try allocator.dupe(u8, "nan");
+        return try unsafe { allocator.dupe(u8, "nan") };
     }
     if (std.math.isPositiveInf(v)) {
-        return try allocator.dupe(u8, "inf");
+        return try unsafe { allocator.dupe(u8, "inf") };
     }
     if (std.math.isNegativeInf(v)) {
-        return try allocator.dupe(u8, "-inf");
+        return try unsafe { allocator.dupe(u8, "-inf") };
     }
     return try std.fmt.allocPrint(allocator, "{d}", .{v});
 }
@@ -400,14 +401,13 @@ pub struct Tokenizer {
     pub fn nextStrLit(*_: Tokenizer, allocator: std.mem.Allocator): StrLit! {
         const first = try _.next();
         if (first.kind != TokenKind.StrLit) return error.UnexpectedToken;
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, first.text);
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice(first.text);
         while (try _.lookaheadIsStrLit()) {
             const more = try _.next();
-            try buf.appendSlice(allocator, more.text);
+            try buf.appendSlice(more.text);
         }
-        return StrLit{ .escaped = try buf.toOwnedSlice(allocator) };
+        return StrLit{ .escaped = try buf.toOwnedSlice() };
     }
 
     /// Reads one or more adjacent string literals and returns their decoded UTF-8 text.

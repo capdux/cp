@@ -18,6 +18,8 @@ import { toAsciiUpper } from "./rr_domain.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 fn eqAsciiCi(a: []const u8, b: []const u8): bool {
     if (a.len != b.len) { return false; }
     let i: usize = 0;
@@ -507,7 +509,7 @@ pub struct PublicKeyBuf {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.key_buf.len > 0) {
-            alloc.free(_.key_buf);
+            unsafe { alloc.free(_.key_buf); }
         }
         _.key_buf = "";
         _.owned = false;
@@ -741,7 +743,7 @@ pub struct KeyPair {
     pub static fn fromRaw(alloc: std.mem.Allocator, algorithm: Algorithm, pub_bytes: []const u8, priv_bytes: []const u8): ProtoErr!KeyPair {
         const pk = dupeBytes(alloc, pub_bytes)?;
         const sk = dupeBytes(alloc, priv_bytes) catch {
-            alloc.free(pk);
+            unsafe { alloc.free(pk); }
             return error.OutOfMemory;
         };
         return KeyPair {
@@ -754,8 +756,8 @@ pub struct KeyPair {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            if (_.raw_public.len > 0) { alloc.free(_.raw_public); }
-            if (_.raw_private.len > 0) { alloc.free(_.raw_private); }
+            if (_.raw_public.len > 0) { unsafe { alloc.free(_.raw_public); } }
+            if (_.raw_private.len > 0) { unsafe { alloc.free(_.raw_private); } }
         }
         _.raw_public = "";
         _.raw_private = "";
@@ -988,16 +990,14 @@ pub fn derWriteBitString(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(
 
 /// Encode a DNSKEY wire public key into SubjectPublicKeyInfo (SPKI) DER bytes.
 pub fn publicKeyToSpkiDerAlloc(alloc: std.mem.Allocator, algorithm: Algorithm, dnskey_wire: []const u8): ProtoErr![]u8 {
-    let alg_seq = std.ArrayListUnmanaged(u8).empty;
-    defer alg_seq.deinit(alloc);
-    let bit_payload = std.ArrayListUnmanaged(u8).empty;
-    defer bit_payload.deinit(alloc);
+    let alg_seq = OwnedBytes.init(alloc);
+    let bit_payload = OwnedBytes.init(alloc);
 
     switch (algorithm) {
         .ED25519 => {
             if (dnskey_wire.len != 32) { return error.InvalidKey; }
             derWriteTlv(alloc, *alg_seq, ASN1_TAG_OID, OID_ED25519[0..3])?;
-            bit_payload.appendSlice(alloc, dnskey_wire) catch return error.OutOfMemory;
+            bit_payload.appendSlice(dnskey_wire) catch return error.OutOfMemory;
         },
         .ECDSAP256SHA256 => {
             const ec = EcPublicKey.fromWire(algorithm, dnskey_wire)?;
@@ -1005,7 +1005,7 @@ pub fn publicKeyToSpkiDerAlloc(alloc: std.mem.Allocator, algorithm: Algorithm, d
             const sec1_s = ec.toSec1UncompressedInto(sec1[0..65])?;
             derWriteTlv(alloc, *alg_seq, ASN1_TAG_OID, OID_EC_PUBLIC_KEY[0..7])?;
             derWriteTlv(alloc, *alg_seq, ASN1_TAG_OID, OID_PRIME256V1[0..8])?;
-            bit_payload.appendSlice(alloc, sec1_s) catch return error.OutOfMemory;
+            bit_payload.appendSlice(sec1_s) catch return error.OutOfMemory;
         },
         .ECDSAP384SHA384 => {
             const ec = EcPublicKey.fromWire(algorithm, dnskey_wire)?;
@@ -1013,14 +1013,13 @@ pub fn publicKeyToSpkiDerAlloc(alloc: std.mem.Allocator, algorithm: Algorithm, d
             const sec1_s = ec.toSec1UncompressedInto(sec1[0..97])?;
             derWriteTlv(alloc, *alg_seq, ASN1_TAG_OID, OID_EC_PUBLIC_KEY[0..7])?;
             derWriteTlv(alloc, *alg_seq, ASN1_TAG_OID, OID_SECP384R1[0..5])?;
-            bit_payload.appendSlice(alloc, sec1_s) catch return error.OutOfMemory;
+            bit_payload.appendSlice(sec1_s) catch return error.OutOfMemory;
         },
         .RSASHA1, .RSASHA1NSEC3SHA1, .RSASHA256, .RSASHA512 => {
             const rsa = RsaPublicKey.fromWire(dnskey_wire)?;
             derWriteTlv(alloc, *alg_seq, ASN1_TAG_OID, OID_RSA_ENCRYPTION[0..9])?;
             derWriteTlv(alloc, *alg_seq, ASN1_TAG_NULL, "")?;
-            let rsa_seq = std.ArrayListUnmanaged(u8).empty;
-            defer rsa_seq.deinit(alloc);
+            let rsa_seq = OwnedBytes.init(alloc);
             derWriteUnsignedInt(alloc, *rsa_seq, rsa.getModulus())?;
             derWriteUnsignedInt(alloc, *rsa_seq, rsa.getExponent())?;
             derWriteTlv(alloc, *bit_payload, ASN1_TAG_SEQUENCE, rsa_seq.items)?;
@@ -1028,15 +1027,13 @@ pub fn publicKeyToSpkiDerAlloc(alloc: std.mem.Allocator, algorithm: Algorithm, d
         else => return error.UnsupportedAlgorithm,
     }
 
-    let body = std.ArrayListUnmanaged(u8).empty;
-    defer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
     derWriteTlv(alloc, *body, ASN1_TAG_SEQUENCE, alg_seq.items)?;
     derWriteBitString(alloc, *body, bit_payload.items)?;
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     derWriteTlv(alloc, *out, ASN1_TAG_SEQUENCE, body.items)?;
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Decode a SubjectPublicKeyInfo (SPKI) DER public key into a DNSKEY wire `PublicKeyBuf`.
@@ -1084,35 +1081,33 @@ pub fn publicKeyFromSpkiDer(alloc: std.mem.Allocator, spki_der: []const u8, rsa_
 /// Encode DER bytes into RFC 7468 PEM format with 64-character line wrapping.
 pub fn encodePemAlloc(alloc: std.mem.Allocator, label: []const u8, der_bytes: []const u8): ProtoErr![]u8 {
     const max_b64 = ((der_bytes.len + 2) / 3) * 4 + 4;
-    let b64_buf = alloc.alloc(u8, max_b64) catch return error.OutOfMemory;
-    defer alloc.free(b64_buf);
+    let b64_buf = unsafe { alloc.alloc(u8, max_b64) } catch return error.OutOfMemory;
+    defer { unsafe { alloc.free(b64_buf); } }
     const b64 = encodeToSlice(b64_buf, der_bytes, Base64Variant.Standard) catch return error.BufferTooSmall;
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "-----BEGIN ") catch return error.OutOfMemory;
-    out.appendSlice(alloc, label) catch return error.OutOfMemory;
-    out.appendSlice(alloc, "-----\n") catch return error.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("-----BEGIN ") catch return error.OutOfMemory;
+    out.appendSlice(label) catch return error.OutOfMemory;
+    out.appendSlice("-----\n") catch return error.OutOfMemory;
 
     let off: usize = 0;
     while (off < b64.len) {
         const rem = b64.len - off;
         const chunk = if (rem > 64) (64 as usize) else rem;
-        out.appendSlice(alloc, b64[off..(off + chunk)]) catch return error.OutOfMemory;
-        out.append(alloc, '\n') catch return error.OutOfMemory;
+        out.appendSlice(b64[off..(off + chunk)]) catch return error.OutOfMemory;
+        out.appendByte('\n') catch return error.OutOfMemory;
         off += chunk;
     }
 
-    out.appendSlice(alloc, "-----END ") catch return error.OutOfMemory;
-    out.appendSlice(alloc, label) catch return error.OutOfMemory;
-    out.appendSlice(alloc, "-----\n") catch return error.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    out.appendSlice("-----END ") catch return error.OutOfMemory;
+    out.appendSlice(label) catch return error.OutOfMemory;
+    out.appendSlice("-----\n") catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 /// Decode an RFC 7468 PEM block into raw DER bytes via `cap:base64`.
 pub fn decodePemAlloc(alloc: std.mem.Allocator, pem_text: []const u8): ProtoErr![]u8 {
-    let b64_clean = std.ArrayListUnmanaged(u8).empty;
-    defer b64_clean.deinit(alloc);
+    let b64_clean = OwnedBytes.init(alloc);
 
     let in_body = false;
     let i: usize = 0;
@@ -1139,7 +1134,7 @@ pub fn decodePemAlloc(alloc: std.mem.Allocator, pem_text: []const u8): ProtoErr!
             while (j < line.len) {
                 const ch = line[j];
                 if (ch != ' ' && ch != '\t') {
-                    b64_clean.append(alloc, ch) catch return error.OutOfMemory;
+                    b64_clean.appendByte(ch) catch return error.OutOfMemory;
                 }
                 j += 1;
             }

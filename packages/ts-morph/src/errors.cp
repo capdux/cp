@@ -2,6 +2,8 @@
 import { isSpace, isAlpha, isDigit, strEq } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Zig error set returned by fallible ts-morph operations.
 pub err TsMorphErr {
     ArgumentError,
@@ -183,28 +185,27 @@ pub struct TsMorphError {
     }
 
     pub fn format(alloc: std.mem.Allocator): string! {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        try buf.appendSlice(alloc, _.kind.name());
+        try buf.appendSlice(_.kind.name());
         if (_.arg_name.len > 0) {
-            try buf.appendSlice(alloc, " (");
-            try buf.appendSlice(alloc, _.arg_name);
-            try buf.appendSlice(alloc, ")");
+            try buf.appendSlice(" (");
+            try buf.appendSlice(_.arg_name);
+            try buf.appendSlice(")");
         }
-        try buf.appendSlice(alloc, ": ");
-        try buf.appendSlice(alloc, _.message);
+        try buf.appendSlice(": ");
+        try buf.appendSlice(_.message);
         if (_.file_path.len > 0) {
-            try buf.appendSlice(alloc, " [");
-            try buf.appendSlice(alloc, _.file_path);
+            try buf.appendSlice(" [");
+            try buf.appendSlice(_.file_path);
             if (_.line > 0) {
                 const loc = try std.fmt.allocPrint(alloc, ":{d}:{d}", .{ _.line, _.column });
-                defer alloc.free(loc);
-                try buf.appendSlice(alloc, loc);
+                defer { unsafe { alloc.free(loc); } }
+                try buf.appendSlice(loc);
             }
-            try buf.appendSlice(alloc, "]");
+            try buf.appendSlice("]");
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     pub fn isFileSystemError(): bool {
@@ -232,7 +233,7 @@ pub struct ErrorBag {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.owned_strings.items) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
         _.owned_strings.deinit(alloc);
         _.items.deinit(alloc);
@@ -243,10 +244,10 @@ pub struct ErrorBag {
     }
 
     pub fn pushFormatted(*_, alloc: std.mem.Allocator, kind: TsMorphErrorKind, file_path: string, line: u32, col: u32, msg: string): !void {
-        const dup_msg = try alloc.dupe(u8, msg);
+        const dup_msg = try unsafe { alloc.dupe(u8, msg) };
         try _.owned_strings.append(alloc, dup_msg);
         const dup_path = if (file_path.len > 0) blk: {
-            const p = try alloc.dupe(u8, file_path);
+            const p = try unsafe { alloc.dupe(u8, file_path) };
             try _.owned_strings.append(alloc, p);
             break :blk p;
         } else "";
@@ -284,26 +285,25 @@ pub struct ErrorBag {
 
     pub fn clear(*_, alloc: std.mem.Allocator) {
         for (s of _.owned_strings.items) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
         _.owned_strings.clearRetainingCapacity();
         _.items.clearRetainingCapacity();
     }
 
     pub fn formatAll(alloc: std.mem.Allocator): string! {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let i: usize = 0;
 
         while (i < _.items.items.len) : (i += 1) {
 
             const item = _.items.items[i];
-            if (i > 0) try buf.append(alloc, '\n');
+            if (i > 0) try buf.appendByte('\n');
             const formatted = try item.format(alloc);
-            defer alloc.free(formatted);
-            try buf.appendSlice(alloc, formatted);
+            defer { unsafe { alloc.free(formatted); } }
+            try buf.appendSlice(formatted);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 

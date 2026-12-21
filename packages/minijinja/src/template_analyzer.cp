@@ -27,7 +27,7 @@ pub struct LintDiagnostic {
     span: Span = Span.zero(),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.message);
+        unsafe { alloc.free(_.message); }
     }
 }
 
@@ -49,9 +49,9 @@ pub struct StringSet {
 
     pub fn add(*_, alloc: std.mem.Allocator, s: []const u8)! {
         if (_.contains(s)) return;
-        const dup = alloc.dupe(u8, s)?;
+        const dup = unsafe { alloc.dupe(u8, s) }?;
         _.items.append(alloc, dup) catch e => {
-            alloc.free(dup);
+            unsafe { alloc.free(dup); }
             return e;
         };
     }
@@ -63,7 +63,7 @@ pub struct StringSet {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
-            alloc.free(_.items.items[i]);
+            unsafe { alloc.free(_.items.items[i]); }
         }
         _.items.deinit(alloc);
     }
@@ -89,7 +89,7 @@ pub struct TemplateAnalysis {
         _.diagnostics.append(alloc, LintDiagnostic{
             severity: sev,
             code: code,
-            message: alloc.dupe(u8, msg)?,
+            message: unsafe { alloc.dupe(u8, msg) }?,
             span: sp,
         })?;
     }
@@ -378,10 +378,10 @@ pub struct TemplateDepGraph {
     pub fn addDependency(*_, alloc: std.mem.Allocator, from_tpl: []const u8, to_tpl: []const u8)! {
         _.nodes.add(alloc, from_tpl)?;
         _.nodes.add(alloc, to_tpl)?;
-        const f_copy = alloc.dupe(u8, from_tpl)?;
-        errdefer alloc.free(f_copy);
-        const t_copy = alloc.dupe(u8, to_tpl)?;
-        errdefer alloc.free(t_copy);
+        const f_copy = unsafe { alloc.dupe(u8, from_tpl) }?;
+        errdefer { unsafe { alloc.free(f_copy); } }
+        const t_copy = unsafe { alloc.dupe(u8, to_tpl) }?;
+        errdefer { unsafe { alloc.free(t_copy); } }
         _.edges.append(alloc, DepEdge{ from: f_copy, to: t_copy })?;
     }
 
@@ -390,8 +390,8 @@ pub struct TemplateDepGraph {
         const n = _.nodes.len();
         if (n == 0) return false;
         // 0 = unvisited, 1 = visiting, 2 = done
-        let color = alloc.alloc(u8, n)?;
-        defer alloc.free(color);
+        let color = unsafe { alloc.alloc(u8, n) }?;
+        defer { unsafe { alloc.free(color); } }
         @memset(color, 0);
 
         let i: usize = 0;
@@ -431,8 +431,8 @@ pub struct TemplateDepGraph {
         _.nodes.deinit(alloc);
         let i: usize = 0;
         while (i < _.edges.items.len) : (i += 1) {
-            alloc.free(_.edges.items[i].from);
-            alloc.free(_.edges.items[i].to);
+            unsafe { alloc.free(_.edges.items[i].from); }
+            unsafe { alloc.free(_.edges.items[i].to); }
         }
         _.edges.deinit(alloc);
     }

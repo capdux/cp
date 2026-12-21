@@ -1,6 +1,8 @@
 // Cytoscape Selector Matching Engine against GraphStore & Element
 // Ported from cytoscape/src/selector/matching.mjs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Selector, CompoundSelector, SimpleSelector, GroupFilter, DataFilter, DataOp,
     StateKind, Combinator, parseSelector,
@@ -286,13 +288,12 @@ pub fn applyStyleSheetToElement(allocator: std.mem.Allocator, store: *GraphStore
     const isEdge = store.elements.items[elemIdx].isEdge();
 
     // Collect matching rules and sort by (specificity, order)
-    let matched = std.ArrayListUnmanaged(MatchedRule).empty;
-    defer matched.deinit(allocator);
+    let matched = ManagedVec<MatchedRule>.init(allocator);
 
     let rIdx: usize = 0;
     while (rIdx < sheet.rules.items.len) {
         if (matchesSelector(store, elemIdx, &sheet.rules.items[rIdx].selector)) {
-            try matched.append(allocator, MatchedRule{
+            try matched.push(MatchedRule{
                 ruleIdx: rIdx,
                 spec: sheet.rules.items[rIdx].specificity(),
                 order: sheet.rules.items[rIdx].order,

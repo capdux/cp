@@ -21,12 +21,12 @@ pub struct FsStat {
     pub xattrs: std.ArrayList(XattrPair),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) alloc.free(_.path);
-        if (ln := _.link_name) alloc.free(ln);
+        if (_.path.len > 0) unsafe { alloc.free(_.path); }
+        if (ln := _.link_name) unsafe { alloc.free(ln); }
         let i: usize = 0;
         while (i < _.xattrs.items.len) {
-            alloc.free(_.xattrs.items[i].name);
-            alloc.free(_.xattrs.items[i].value);
+            unsafe { alloc.free(_.xattrs.items[i].name); }
+            unsafe { alloc.free(_.xattrs.items[i].value); }
             i += 1;
         }
         _.xattrs.deinit(alloc);
@@ -49,7 +49,7 @@ pub struct WalkEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.stat.deinit(alloc);
-        if (_.host_path.len > 0) alloc.free(_.host_path);
+        if (_.host_path.len > 0) unsafe { alloc.free(_.host_path); }
         _.host_path = [];
     }
 }
@@ -169,9 +169,9 @@ pub fn walkDirectory(
         if (res.has_matcher) exclude_matcher = res.matcher;
     } else if (options.load_dockerignore) {
         const ignore_path = try std.fs.path.join(alloc, &.{ root_dir, options.dockerignore_filename });
-        defer alloc.free(ignore_path);
+        defer { unsafe { alloc.free(ignore_path); } }
         if (content := std.fs.cwd().readFileAlloc(alloc, ignore_path, 4 * 1024 * 1024) catch null) {
-            defer alloc.free(content);
+            defer { unsafe { alloc.free(content); } }
             let res = try PatternMatcher.fromDockerignoreText(alloc, content);
             if (!res.ok) {
                 return WalkResult {
@@ -259,10 +259,10 @@ fn walkRecursive(
     counters: *WalkCounters,
 ): !GrpcError {
     const cur_dir_path = if (rel_prefix.len == 0)
-        try alloc.dupe(u8, root_dir)
+        try unsafe { alloc.dupe(u8, root_dir) }
     else
         try std.fs.path.join(alloc, &.{ root_dir, rel_prefix });
-    defer alloc.free(cur_dir_path);
+    defer { unsafe { alloc.free(cur_dir_path); } }
 
     let dir = std.fs.cwd().openDir(cur_dir_path, .{ .iterate = true }) catch {
         return GrpcError.fileSyncError("failed to open directory during FileSync walk");
@@ -274,7 +274,7 @@ fn walkRecursive(
     defer {
         let k: usize = 0;
         while (k < names.items.len) {
-            alloc.free(names.items[k]);
+            unsafe { alloc.free(names.items[k]); }
             k += 1;
         }
         names.deinit(alloc);
@@ -282,7 +282,7 @@ fn walkRecursive(
 
     let iter = dir.iterate();
     while (item := iter.next() catch null) {
-        try names.append(alloc, try alloc.dupe(u8, item.name));
+        try names.append(alloc, try unsafe { alloc.dupe(u8, item.name) });
     }
     sortStrings(names.items);
 
@@ -292,7 +292,7 @@ fn walkRecursive(
         i += 1;
 
         const rel_path = if (rel_prefix.len == 0)
-            try alloc.dupe(u8, name)
+            try unsafe { alloc.dupe(u8, name) }
         else
             try std.fmt.allocPrint(alloc, "{s}/{s}", .{ rel_prefix, name });
 
@@ -303,16 +303,16 @@ fn walkRecursive(
             if (em.matchesOrParent(rel_path)) {
                 // If there are no `!` exceptions, we can prune the whole subtree immediately.
                 if (!em.hasExclusions()) {
-                    alloc.free(rel_path);
-                    alloc.free(host_path);
+                    unsafe { alloc.free(rel_path); }
+                    unsafe { alloc.free(host_path); }
                     continue;
                 }
             }
         }
 
         const st = dir.statFile(name) catch {
-            alloc.free(rel_path);
-            alloc.free(host_path);
+            unsafe { alloc.free(rel_path); }
+            unsafe { alloc.free(host_path); }
             continue;
         };
 
@@ -350,8 +350,8 @@ fn walkRecursive(
 
             const lim_err = counters.checkLimits(options.limits);
             if (lim_err.isErr()) {
-                alloc.free(rel_path);
-                alloc.free(host_path);
+                unsafe { alloc.free(rel_path); }
+                unsafe { alloc.free(host_path); }
                 return lim_err;
             }
 
@@ -359,14 +359,14 @@ fn walkRecursive(
             if (is_symlink) {
                 let lbuf: [1024]u8 = undefined;
                 if (target := dir.readLink(name, &lbuf) catch null) {
-                    link_target = try alloc.dupe(u8, target);
+                    link_target = try unsafe { alloc.dupe(u8, target) };
                 }
             }
 
             try entries.append(alloc, WalkEntry {
                 id: 0,
                 stat: FsStat {
-                    path: try alloc.dupe(u8, rel_path),
+                    path: try unsafe { alloc.dupe(u8, rel_path) },
                     mode: FileMode.fromBits(mode_bits),
                     uid: 0,
                     gid: 0,
@@ -377,7 +377,7 @@ fn walkRecursive(
                     dev_minor: 0,
                     xattrs: std.ArrayList(XattrPair).empty,
                 },
-                host_path: try alloc.dupe(u8, host_path),
+                host_path: try unsafe { alloc.dupe(u8, host_path) },
             });
         }
 
@@ -392,12 +392,12 @@ fn walkRecursive(
                 entries,
                 counters,
             );
-            alloc.free(rel_path);
-            alloc.free(host_path);
+            unsafe { alloc.free(rel_path); }
+            unsafe { alloc.free(host_path); }
             if (sub_err.isErr()) return sub_err;
         } else {
-            alloc.free(rel_path);
-            alloc.free(host_path);
+            unsafe { alloc.free(rel_path); }
+            unsafe { alloc.free(host_path); }
         }
     }
 
@@ -440,8 +440,8 @@ pub fn filterTransferableXattrsAlloc(alloc: std.mem.Allocator, raw: []const Xatt
     errdefer {
         let i: usize = 0;
         while (i < out.items.len) {
-            alloc.free(out.items[i].name);
-            alloc.free(out.items[i].value);
+            unsafe { alloc.free(out.items[i].name); }
+            unsafe { alloc.free(out.items[i].value); }
             i += 1;
         }
         out.deinit(alloc);
@@ -450,8 +450,8 @@ pub fn filterTransferableXattrsAlloc(alloc: std.mem.Allocator, raw: []const Xatt
     while (i < raw.len) {
         if (isTransferableXattr(raw[i].name)) {
             try out.append(alloc, XattrPair {
-                name: try alloc.dupe(u8, raw[i].name),
-                value: try alloc.dupe(u8, raw[i].value),
+                name: try unsafe { alloc.dupe(u8, raw[i].name) },
+                value: try unsafe { alloc.dupe(u8, raw[i].value) },
             });
         }
         i += 1;

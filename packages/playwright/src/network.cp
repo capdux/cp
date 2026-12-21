@@ -110,8 +110,8 @@ pub struct WorkerInfo {
     pub fn evaluate(alloc: std.mem.Allocator, expression: []const u8): ([]u8)!PlaywrightError {
         const ep = _.endpoint orelse return PlaywrightError.NotConnected;
         if (ep.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
-        const dyn_params = alloc.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
-        defer alloc.free(dyn_params);
+        const dyn_params = unsafe { alloc.alloc(u8, expression.len * 6 + 256) } catch return PlaywrightError.OutOfMemory;
+        defer { unsafe { alloc.free(dyn_params); } }
         const req = RuntimeDomain.evaluate(
             ep.next_id,
             _.session_id,
@@ -122,8 +122,8 @@ pub struct WorkerInfo {
             },
             dyn_params,
         ) catch return PlaywrightError.BufferTooSmall;
-        const fbuf = alloc.alloc(u8, req.params_json.len + _.session_id.len + 256) catch return PlaywrightError.OutOfMemory;
-        defer alloc.free(fbuf);
+        const fbuf = unsafe { alloc.alloc(u8, req.params_json.len + _.session_id.len + 256) } catch return PlaywrightError.OutOfMemory;
+        defer { unsafe { alloc.free(fbuf); } }
         const cmd_id = ep.sendCommand(_.session_id, req.method, req.params_json, fbuf) catch return PlaywrightError.ProtocolError;
         if (resp := ep.takeResponse(cmd_id)) {
             if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
@@ -131,15 +131,15 @@ pub struct WorkerInfo {
             }
             if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
                 if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                    return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, val) } catch return PlaywrightError.OutOfMemory;
                 }
                 if (raw := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
-                    return alloc.dupe(u8, raw) catch return PlaywrightError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, raw) } catch return PlaywrightError.OutOfMemory;
                 }
             }
-            return alloc.dupe(u8, resp.result_json) catch return PlaywrightError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, resp.result_json) } catch return PlaywrightError.OutOfMemory;
         }
-        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "") } catch return PlaywrightError.OutOfMemory;
     }
 }
 
@@ -530,13 +530,13 @@ pub struct WebSocketRoute {
 
     pub fn deinit(*_) {
         for (m of _.sent_to_page.items) {
-            _.allocator.free(m);
+            unsafe { _.allocator.free(m); }
         }
         _.sent_to_page.deinit(_.allocator);
         _.sent_to_page = .empty;
 
         for (m of _.sent_to_server.items) {
-            _.allocator.free(m);
+            unsafe { _.allocator.free(m); }
         }
         _.sent_to_server.deinit(_.allocator);
         _.sent_to_server = .empty;
@@ -552,18 +552,18 @@ pub struct WebSocketRoute {
 
     pub fn send(*_, message: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.ConnectionClosed;
-        const duped = _.allocator.dupe(u8, message) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, message) } catch return PlaywrightError.OutOfMemory;
         _.sent_to_page.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
     }
 
     pub fn sendToServer(*_, message: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.ConnectionClosed;
-        const duped = _.allocator.dupe(u8, message) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, message) } catch return PlaywrightError.OutOfMemory;
         _.sent_to_server.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
     }

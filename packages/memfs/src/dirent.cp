@@ -3,6 +3,8 @@
 // Migrated from @jsonjoy.com/fs-node/lib/Dirent.js & Dir.js
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     S_IFMT,
     S_IFREG,
@@ -35,8 +37,8 @@ pub struct Dirent {
         enc: Encoding,
     ): Dirent! {
         const encoded_name = try encodeBytes(alloc, raw_name, enc);
-        errdefer alloc.free(encoded_name);
-        const owned_parent = try alloc.dupe(u8, parent_path);
+        errdefer { unsafe { alloc.free(encoded_name); } }
+        const owned_parent = try unsafe { alloc.dupe(u8, parent_path) };
         return Dirent{
             .name = encoded_name,
             .parent_path = owned_parent,
@@ -47,9 +49,9 @@ pub struct Dirent {
 
     /// Clone a Dirent (allocates fresh copies of name and parent_path)
     pub fn clone(alloc: std.mem.Allocator): Dirent! {
-        const name_copy = try alloc.dupe(u8, _.name);
-        errdefer alloc.free(name_copy);
-        const parent_copy = try alloc.dupe(u8, _.parent_path);
+        const name_copy = try unsafe { alloc.dupe(u8, _.name) };
+        errdefer { unsafe { alloc.free(name_copy); } }
+        const parent_copy = try unsafe { alloc.dupe(u8, _.parent_path) };
         return Dirent{
             .name = name_copy,
             .parent_path = parent_copy,
@@ -60,8 +62,8 @@ pub struct Dirent {
 
     /// Release heap memory owned by this Dirent
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.parent_path);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.parent_path); }
         _.name = &.{};
         _.parent_path = &.{};
     }
@@ -100,14 +102,13 @@ pub struct Dirent {
 
     /// Construct the full path (`parent_path + "/" + name`)
     pub fn fullPath(alloc: std.mem.Allocator): ([]u8)! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.parent_path);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.parent_path);
         if (_.parent_path.len == 0 || _.parent_path[_.parent_path.len - 1] != SEP) {
-            try out.append(alloc, SEP);
+            try out.appendByte(SEP);
         }
-        try out.appendSlice(alloc, _.name);
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice(_.name);
+        return out.toOwnedSlice();
     }
 }
 
@@ -134,7 +135,7 @@ pub struct Dir {
         entries: std.ArrayListUnmanaged(Dirent),
         buffer_size: usize,
     ): Dir! {
-        const owned_path = try alloc.dupe(u8, dir_path);
+        const owned_path = try unsafe { alloc.dupe(u8, dir_path) };
         return Dir{
             .path = owned_path,
             .entries = entries,
@@ -146,7 +147,7 @@ pub struct Dir {
 
     /// Free all resources owned by this Dir
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
         _.path = &.{};
         for (i of 0.._.entries.items.len) {
             _.entries.items[i].deinit(alloc);

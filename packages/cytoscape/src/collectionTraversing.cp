@@ -1,6 +1,8 @@
 // Cytoscape Collection Graph Traversal & Degree Queries
 // Ported from cytoscape/src/collection/{traversing.mjs, degree.mjs}
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 
@@ -197,12 +199,11 @@ pub fn outgoers(allocator: std.mem.Allocator, store: *const GraphStore, col: *co
 pub fn predecessors(allocator: std.mem.Allocator, store: *const GraphStore, col: *const Collection): !Collection {
     let out = Collection.empty();
     errdefer out.deinit(allocator);
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (idx of col.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try queue.append(allocator, idx);
+            try queue.push(idx);
         }
     }
 
@@ -217,7 +218,7 @@ pub fn predecessors(allocator: std.mem.Allocator, store: *const GraphStore, col:
             const src = edge.sourceIdx;
             if (src != NO_ELEM && !store.elements.items[src].removed && !col.contains(src)) {
                 if (try out.addIndex(allocator, src)) {
-                    try queue.append(allocator, src);
+                    try queue.push(src);
                 }
             }
         }
@@ -229,12 +230,11 @@ pub fn predecessors(allocator: std.mem.Allocator, store: *const GraphStore, col:
 pub fn successors(allocator: std.mem.Allocator, store: *const GraphStore, col: *const Collection): !Collection {
     let out = Collection.empty();
     errdefer out.deinit(allocator);
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     for (idx of col.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try queue.append(allocator, idx);
+            try queue.push(idx);
         }
     }
 
@@ -249,7 +249,7 @@ pub fn successors(allocator: std.mem.Allocator, store: *const GraphStore, col: *
             const tgt = edge.targetIdx;
             if (tgt != NO_ELEM && !store.elements.items[tgt].removed && !col.contains(tgt)) {
                 if (try out.addIndex(allocator, tgt)) {
-                    try queue.append(allocator, tgt);
+                    try queue.push(tgt);
                 }
             }
         }

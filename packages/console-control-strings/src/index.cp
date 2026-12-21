@@ -1,6 +1,8 @@
 // Source: npm/console-control-strings@1.1.0 (https://github.com/iarna/console-control-strings, ISC) | Upstream LOC: 125 -> CP LOC: 102 (81.6%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const PREFIX: []const u8 = "\x1b[";
 pub const ControlError = error { UnknownColor };
 
@@ -82,18 +84,17 @@ pub fn colorNameToCode(name: []const u8): !u8 {
 }
 
 pub fn color(alloc: std.mem.Allocator, names: []const []const u8): ![]u8 {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    try buf.appendSlice(alloc, PREFIX);
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendSlice(PREFIX);
     for (i of 0..names.len) {
         const code = try colorNameToCode(names[i]);
-        if (i > 0) try buf.append(alloc, ';');
+        if (i > 0) try buf.appendByte(';');
         let num_buf: [8]u8 = undefined;
         const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{code}) catch unreachable;
-        try buf.appendSlice(alloc, num_str);
+        try buf.appendSlice(num_str);
     }
-    try buf.append(alloc, 'm');
-    return try buf.toOwnedSlice(alloc);
+    try buf.appendByte('m');
+    return try buf.toOwnedSlice();
 }
 
 pub fn colorSingle(alloc: std.mem.Allocator, name: []const u8): ![]u8 {

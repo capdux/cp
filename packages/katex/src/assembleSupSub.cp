@@ -1,6 +1,8 @@
 // KaTeX TeXbook Rule 18 Superscript & Subscript Geometry Assembly
 // Ported from src/functions/utils/assembleSupSub.ts and src/functions/supsub.ts
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Options } from "./options.cp";
 import { Style } from "./style.cp";
 import { DomPool, NO_DOM } from "./domTree.cp";
@@ -103,20 +105,19 @@ pub fn assembleLimitsStack(
     const baseH = dom.get(baseDom).height;
     const baseD = dom.get(baseDom).depth;
 
-    let vChildren = std.ArrayListUnmanaged(VListChild).empty;
-    defer vChildren.deinit(dom.allocator);
+    let vChildren = ManagedVec<VListChild>.init(dom.allocator);
 
     if (subDom != NO_DOM) {
         const subH = dom.get(subDom).height;
         const subGap = maxF64(fm.bigOpSpacing2, fm.bigOpSpacing4 - subH);
-        try vChildren.append(dom.allocator, VListChild{
+        try vChildren.push(VListChild{
             domId: subDom,
             shift: baseD + subGap + subH,
             marginLeft: -baseItalic / 2.0,
         });
     }
 
-    try vChildren.append(dom.allocator, VListChild{
+    try vChildren.push(VListChild{
         domId: baseDom,
         shift: 0.0,
     });
@@ -124,7 +125,7 @@ pub fn assembleLimitsStack(
     if (supDom != NO_DOM) {
         const supD = dom.get(supDom).depth;
         const supGap = maxF64(fm.bigOpSpacing1, fm.bigOpSpacing3 - supD);
-        try vChildren.append(dom.allocator, VListChild{
+        try vChildren.push(VListChild{
             domId: supDom,
             shift: -(baseH + supGap + supD),
             marginLeft: baseItalic / 2.0,
@@ -146,18 +147,17 @@ pub fn assembleSideSupSub(
     subDom: u32,
     metrics: SupSubMetrics,
 ): !u32 {
-    let vChildren = std.ArrayListUnmanaged(VListChild).empty;
-    defer vChildren.deinit(dom.allocator);
+    let vChildren = ManagedVec<VListChild>.init(dom.allocator);
 
     if (subDom != NO_DOM && metrics.hasSub) {
-        try vChildren.append(dom.allocator, VListChild{
+        try vChildren.push(VListChild{
             domId: subDom,
             shift: metrics.subShift,
             marginLeft: metrics.subKern,
         });
     }
     if (supDom != NO_DOM && metrics.hasSup) {
-        try vChildren.append(dom.allocator, VListChild{
+        try vChildren.push(VListChild{
             domId: supDom,
             shift: -metrics.supShift,
         });

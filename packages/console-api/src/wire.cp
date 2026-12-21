@@ -291,5 +291,5 @@ pub struct WireReader {
 }
 
 pub fn dupeStr(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    return alloc.dupe(u8, s);
+    return unsafe { alloc.dupe(u8, s) };
 }

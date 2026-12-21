@@ -8,6 +8,8 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // --- crypto (runtime/node/crypto) ---
 
 pub fn timingSafeEqual(a: []const u8, b: []const u8): !bool {
@@ -33,7 +35,7 @@ pub fn randomUUID(alloc: std.mem.Allocator, seed: u64): ![]u8 {
     b[8] = (b[8] & 0x3F) | 0x80; // RFC 4122 variant
 
     const hex = "0123456789abcdef";
-    let out = try alloc.alloc(u8, 36);
+    let out = try unsafe { alloc.alloc(u8, 36) };
     let pos: usize = 0;
     for (i of 0..16) {
         if (i == 4 or i == 6 or i == 8 or i == 10) {
@@ -95,7 +97,7 @@ pub fn hmacSha256Hex(alloc: std.mem.Allocator, key: []const u8, data: []const u8
 
 pub fn bytesToHex(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     const hex = "0123456789abcdef";
-    let out = try alloc.alloc(u8, bytes.len * 2);
+    let out = try unsafe { alloc.alloc(u8, bytes.len * 2) };
     for (i of 0..bytes.len) {
         out[i * 2] = hex[bytes[i] >> 4];
         out[i * 2 + 1] = hex[bytes[i] & 0x0F];
@@ -110,8 +112,8 @@ pub const MimeParam = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -129,12 +131,12 @@ pub struct MIMEType {
         const raw_sub = trim(ess[slash + 1 ..]);
         if (raw_type.len == 0 or raw_sub.len == 0) return error.InvalidMimeType;
 
-        let t = try alloc.alloc(u8, raw_type.len);
-        errdefer alloc.free(t);
+        let t = try unsafe { alloc.alloc(u8, raw_type.len) };
+        errdefer { unsafe { alloc.free(t); } }
         for (i of 0..raw_type.len) t[i] = std.ascii.toLower(raw_type[i]);
 
-        let s = try alloc.alloc(u8, raw_sub.len);
-        errdefer alloc.free(s);
+        let s = try unsafe { alloc.alloc(u8, raw_sub.len) };
+        errdefer { unsafe { alloc.free(s); } }
         for (i of 0..raw_sub.len) s[i] = std.ascii.toLower(raw_sub[i]);
 
         let mime = MIMEType{
@@ -163,8 +165,8 @@ pub struct MIMEType {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.media_type);
-        _.alloc.free(_.subtype);
+        unsafe { _.alloc.free(_.media_type); }
+        unsafe { _.alloc.free(_.subtype); }
         for (*p of _.params.items) p.deinit(_.alloc);
         _.params.deinit(_.alloc);
     }
@@ -172,15 +174,15 @@ pub struct MIMEType {
     pub fn setParam(*_, key: []const u8, value: []const u8): !void {
         for (*p of _.params.items) {
             if (std.ascii.eqlIgnoreCase(p.key, key)) {
-                _.alloc.free(p.value);
-                p.value = try _.alloc.dupe(u8, value);
+                unsafe { _.alloc.free(p.value); }
+                p.value = try unsafe { _.alloc.dupe(u8, value) };
                 return;
             }
         }
-        let k = try _.alloc.alloc(u8, key.len);
-        errdefer _.alloc.free(k);
+        let k = try unsafe { _.alloc.alloc(u8, key.len) };
+        errdefer { unsafe { _.alloc.free(k); } }
         for (i of 0..key.len) k[i] = std.ascii.toLower(key[i]);
-        const v = try _.alloc.dupe(u8, value);
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.params.append(_.alloc, .{ key: k, value: v });
     }
 
@@ -192,60 +194,57 @@ pub struct MIMEType {
     }
 
     pub fn essence(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.media_type);
-        try out.append(alloc, '/');
-        try out.appendSlice(alloc, _.subtype);
-        return try out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.media_type);
+        try out.appendByte('/');
+        try out.appendSlice(_.subtype);
+        return try out.toOwnedSlice();
     }
 
     pub fn toString(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.media_type);
-        try out.append(alloc, '/');
-        try out.appendSlice(alloc, _.subtype);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.media_type);
+        try out.appendByte('/');
+        try out.appendSlice(_.subtype);
         for (p of _.params.items) {
-            try out.appendSlice(alloc, ";");
-            try out.appendSlice(alloc, p.key);
-            try out.append(alloc, '=');
-            try out.appendSlice(alloc, p.value);
+            try out.appendSlice(";");
+            try out.appendSlice(p.key);
+            try out.appendByte('=');
+            try out.appendSlice(p.value);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
 /// printf-style util.format supporting %s, %d, %i, %j, and %%.
 pub fn utilFormat(alloc: std.mem.Allocator, fmt: []const u8, args: []const []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let arg_idx: usize = 0;
     let i: usize = 0;
     while (i < fmt.len) {
         if (fmt[i] == '%' and i + 1 < fmt.len) {
             const spec = fmt[i + 1];
             if (spec == '%') {
-                try out.append(alloc, '%');
+                try out.appendByte('%');
                 i += 2;
                 continue;
             }
             if ((spec == 's' or spec == 'd' or spec == 'i' or spec == 'j' or spec == 'o' or spec == 'O') and arg_idx < args.len) {
-                try out.appendSlice(alloc, args[arg_idx]);
+                try out.appendSlice(args[arg_idx]);
                 arg_idx += 1;
                 i += 2;
                 continue;
             }
         }
-        try out.append(alloc, fmt[i]);
+        try out.appendByte(fmt[i]);
         i += 1;
     }
     while (arg_idx < args.len) {
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, args[arg_idx]);
+        try out.appendByte(' ');
+        try out.appendSlice(args[arg_idx]);
         arg_idx += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub const ValueKind = enum(u8) {

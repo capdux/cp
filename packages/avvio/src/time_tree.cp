@@ -12,12 +12,12 @@ pub struct TimeTreeNode {
     diff: i64 = -1,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.id);
-        if (p := _.parent) alloc.free(p);
-        alloc.free(_.label);
+        unsafe { alloc.free(_.id); }
+        if (p := _.parent) unsafe { alloc.free(p); }
+        unsafe { alloc.free(_.label); }
         for (i of 0.._.nodes.items.len) {
             _.nodes.items[i].deinit(alloc);
-            alloc.destroy(_.nodes.items[i]);
+            unsafe { alloc.destroy(_.nodes.items[i]); }
         }
         _.nodes.deinit(alloc);
     }
@@ -56,7 +56,7 @@ pub struct TimeTree {
         _.active_nodes.deinit(_.alloc);
         if (r := _.root) {
             r.deinit(_.alloc);
-            _.alloc.destroy(r);
+            unsafe { _.alloc.destroy(r); }
             _.root = null;
         }
     }
@@ -109,13 +109,13 @@ pub struct TimeTree {
         if (parent_node == null) {
             if (old := _.root) {
                 old.deinit(_.alloc);
-                _.alloc.destroy(old);
+                unsafe { _.alloc.destroy(old); }
             }
-            let r = try _.alloc.create(TimeTreeNode);
+            let r = try unsafe { _.alloc.create(TimeTreeNode) };
             r.* = TimeTreeNode{
-                id: try _.alloc.dupe(u8, "root"),
+                id: try unsafe { _.alloc.dupe(u8, "root") },
                 parent: null,
-                label: try _.alloc.dupe(u8, label),
+                label: try unsafe { _.alloc.dupe(u8, label) },
                 start: start_ms,
                 stop: null,
                 diff: -1,
@@ -128,13 +128,13 @@ pub struct TimeTree {
         const seq = _.next_seq;
         _.next_seq += 1;
         const node_id = try std.fmt.allocPrint(_.alloc, "{s}-{d}", .{ label, seq });
-        errdefer _.alloc.free(node_id);
+        errdefer { unsafe { _.alloc.free(node_id); } }
 
-        let child = try _.alloc.create(TimeTreeNode);
+        let child = try unsafe { _.alloc.create(TimeTreeNode) };
         child.* = TimeTreeNode{
             id: node_id,
-            parent: if (pl := parent_label) try _.alloc.dupe(u8, pl) else null,
-            label: try _.alloc.dupe(u8, label),
+            parent: if (pl := parent_label) try unsafe { _.alloc.dupe(u8, pl) } else null,
+            label: try unsafe { _.alloc.dupe(u8, label) },
             start: start_ms,
             stop: null,
             diff: -1,
@@ -189,7 +189,7 @@ fn writePrettyNode(
     out: *std.ArrayList(u8),
 ): !void {
     const header = try std.fmt.allocPrint(alloc, "{s} {d} ms\n", .{ node.label, node.diff });
-    defer alloc.free(header);
+    defer { unsafe { alloc.free(header); } }
     try out.appendSlice(alloc, header);
 
     const count = node.nodes.items.len;
@@ -253,7 +253,7 @@ fn writeJsonNode(alloc: std.mem.Allocator, node: *const TimeTreeNode, out: *std.
     try out.appendSlice(alloc, ",\"label\":");
     try appendJsonEscaped(alloc, out, node.label);
     const timing = try std.fmt.allocPrint(alloc, ",\"start\":{d},\"diff\":{d},\"nodes\":[", .{ node.start, node.diff });
-    defer alloc.free(timing);
+    defer { unsafe { alloc.free(timing); } }
     try out.appendSlice(alloc, timing);
     for (i of 0..node.nodes.items.len) {
         if (i > 0) try out.append(alloc, ',');

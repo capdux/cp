@@ -64,7 +64,7 @@ pub struct WatchEvent {
     sequence: u64;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rel_path);
+        unsafe { allocator.free(_.rel_path); }
     }
 
     pub fn relPath(): []const u8 {
@@ -91,8 +91,8 @@ pub struct CapDirWatcher {
         mask: WatchMask,
         hash_files: bool,
     ): CapDirWatcher! {
-        const root_dup = try allocator.dupe(u8, rel_root);
-        errdefer allocator.free(root_dup);
+        const root_dup = try unsafe { allocator.dupe(u8, rel_root) };
+        errdefer { unsafe { allocator.free(root_dup); } }
 
         let snap = try DirSnapshot.capture(allocator, dir, rel_root, hash_files);
         errdefer snap.deinit();
@@ -111,7 +111,7 @@ pub struct CapDirWatcher {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.rel_root);
+        unsafe { _.allocator.free(_.rel_root); }
         _.baseline.deinit();
         let i: usize = _.head;
         while (i < _.queue.items.len) {
@@ -135,7 +135,7 @@ pub struct CapDirWatcher {
             const d = diff.items.items[i];
             const kind = WatchEventKind.fromDiffKind(d.kind);
             if (_.mask.matches(kind)) {
-                const path_dup = try _.allocator.dupe(u8, d.rel_path);
+                const path_dup = try unsafe { _.allocator.dupe(u8, d.rel_path) };
                 try _.queue.append(_.allocator, .{
                     .rel_path = path_dup,
                     .kind = kind,

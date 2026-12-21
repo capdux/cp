@@ -1,5 +1,7 @@
 // Cytoscape Graph Query Builder, Ego-Network Extraction, Graph Diff, and Summary Analytics
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { components as findComponents, computeDegreeStats } from "./collectionTraversing.cp";
@@ -74,16 +76,15 @@ pub fn extractEgoNetwork(
     errdefer ego.deinit(allocator);
     if (centerIdx >= n || store.elements.items[centerIdx].removed || !scope.contains(centerIdx)) return ego;
 
-    let distArr = try allocator.alloc(usize, n);
-    defer allocator.free(distArr);
+    let distArr = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(distArr); } }
     @memset(distArr, NO_ELEM);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     distArr[centerIdx] = 0;
     * = try ego.addIndex(allocator, centerIdx);
-    try queue.append(allocator, centerIdx);
+    try queue.push(centerIdx);
 
     let head: usize = 0;
     while (head < queue.items.len) {
@@ -100,7 +101,7 @@ pub fn extractEgoNetwork(
             if (distArr[v] == NO_ELEM) {
                 distArr[v] = distArr[u] + 1;
                 * = try ego.addIndex(allocator, v);
-                try queue.append(allocator, v);
+                try queue.push(v);
             }
         }
     }
@@ -127,9 +128,9 @@ pub struct GraphDiff {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (s of _.addedIds.items) allocator.free(s);
+        for (s of _.addedIds.items) unsafe { allocator.free(s); }
         _.addedIds.deinit(allocator);
-        for (s of _.removedIds.items) allocator.free(s);
+        for (s of _.removedIds.items) unsafe { allocator.free(s); }
         _.removedIds.deinit(allocator);
     }
 
@@ -145,7 +146,7 @@ pub fn diffGraphs(allocator: std.mem.Allocator, before: *const GraphStore, after
     for (elem of before.elements.items) {
         if (elem.removed) continue;
         if (after.getIndexById(elem.id) == null) {
-            try diff.removedIds.append(allocator, try allocator.dupe(u8, elem.id));
+            try diff.removedIds.append(allocator, try unsafe { allocator.dupe(u8, elem.id) });
         } else {
             diff.commonCount += 1;
         }
@@ -153,7 +154,7 @@ pub fn diffGraphs(allocator: std.mem.Allocator, before: *const GraphStore, after
     for (elem of after.elements.items) {
         if (elem.removed) continue;
         if (before.getIndexById(elem.id) == null) {
-            try diff.addedIds.append(allocator, try allocator.dupe(u8, elem.id));
+            try diff.addedIds.append(allocator, try unsafe { allocator.dupe(u8, elem.id) });
         }
     }
     return diff;

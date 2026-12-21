@@ -60,7 +60,7 @@ pub struct ProcessesData {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.list.len > 0) {
-            allocator.free(_.list);
+            unsafe { allocator.free(_.list); }
             _.list = &.{};
         }
     }

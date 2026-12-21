@@ -1,6 +1,8 @@
 // packages/metrics-exporter-prometheus/src/common.cp
 // Core metric types, matchers, label sets, units, and build errors.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import fmtMod from "./formatting.cp";
 
 /// Errors returned while configuring or building a Prometheus recorder/exporter.
@@ -102,15 +104,15 @@ pub struct OwnedLabel {
     pub value: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, k: []const u8, v: []const u8): !OwnedLabel {
-        const kd = alloc.dupe(u8, k)?;
-        errdefer alloc.free(kd);
-        const vd = alloc.dupe(u8, v)?;
+        const kd = unsafe { alloc.dupe(u8, k) }?;
+        errdefer { unsafe { alloc.free(kd); } }
+        const vd = unsafe { alloc.dupe(u8, v) }?;
         return OwnedLabel{ .key = kd, .value = vd };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !OwnedLabel {
@@ -139,22 +141,22 @@ pub const Matcher = union(enum) {
     suffix: []u8,
 
     pub static fn fromFull(alloc: std.mem.Allocator, s: []const u8): !Matcher {
-        return .{ .full = alloc.dupe(u8, s)? };
+        return .{ .full = unsafe { alloc.dupe(u8, s) }? };
     }
 
     pub static fn fromPrefix(alloc: std.mem.Allocator, s: []const u8): !Matcher {
-        return .{ .prefix = alloc.dupe(u8, s)? };
+        return .{ .prefix = unsafe { alloc.dupe(u8, s) }? };
     }
 
     pub static fn fromSuffix(alloc: std.mem.Allocator, s: []const u8): !Matcher {
-        return .{ .suffix = alloc.dupe(u8, s)? };
+        return .{ .suffix = unsafe { alloc.dupe(u8, s) }? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .full => |s| alloc.free(s),
-            .prefix => |s| alloc.free(s),
-            .suffix => |s| alloc.free(s),
+            .full => |s| unsafe { alloc.free(s) },
+            .prefix => |s| unsafe { alloc.free(s) },
+            .suffix => |s| unsafe { alloc.free(s) },
         }
     }
 
@@ -235,8 +237,8 @@ pub struct LabelSet {
     pub fn upsert(*_, k: []const u8, v: []const u8): !void {
         for (*l of _.labels.items) {
             if (std.mem.eql(u8, l.key, k)) {
-                const nv = _.alloc.dupe(u8, v)?;
-                _.alloc.free(l.value);
+                const nv = unsafe { _.alloc.dupe(u8, v) }?;
+                unsafe { _.alloc.free(l.value); }
                 l.value = nv;
                 return;
             }
@@ -264,15 +266,14 @@ pub struct LabelSet {
 
     /// Canonical string key for deduplicating series by label set.
     pub fn canonicalKey(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (l of _.labels.items) {
-            out.appendSlice(alloc, l.key)?;
-            out.append(alloc, '\x00')?;
-            out.appendSlice(alloc, l.value)?;
-            out.append(alloc, '\x01')?;
+            out.appendSlice(l.key)?;
+            out.appendByte('\x00')?;
+            out.appendSlice(l.value)?;
+            out.appendByte('\x01')?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -283,7 +284,7 @@ pub struct DescriptionEntry {
     pub unit: Unit? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.description);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.description); }
     }
 }

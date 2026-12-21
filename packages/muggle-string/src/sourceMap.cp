@@ -42,11 +42,11 @@ pub struct DecodedSourceMap {
     mappings: []DecodedLine,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.sources);
-        alloc.free(_.sourcesContent);
-        alloc.free(_.names);
-        for (line of _.mappings) alloc.free(line.segments);
-        alloc.free(_.mappings);
+        unsafe { alloc.free(_.sources); }
+        unsafe { alloc.free(_.sourcesContent); }
+        unsafe { alloc.free(_.names); }
+        for (line of _.mappings) unsafe { alloc.free(line.segments); }
+        unsafe { alloc.free(_.mappings); }
     }
 }
 
@@ -58,10 +58,10 @@ pub struct EncodedSourceMap {
     mappings: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.sources);
-        alloc.free(_.sourcesContent);
-        alloc.free(_.names);
-        alloc.free(_.mappings);
+        unsafe { alloc.free(_.sources); }
+        unsafe { alloc.free(_.sourcesContent); }
+        unsafe { alloc.free(_.names); }
+        unsafe { alloc.free(_.mappings); }
     }
 }
 
@@ -70,7 +70,7 @@ pub struct RenderMapResult {
     map: EncodedSourceMap,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
         _.map.deinit(alloc);
     }
 }
@@ -80,7 +80,7 @@ pub struct RenderDecodedMapResult {
     map: DecodedSourceMap,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
         _.map.deinit(alloc);
     }
 }
@@ -232,11 +232,11 @@ struct ArrayWriter {
     }
 
     fn finish(*_): ![]DecodedLine {
-        let out = try _.alloc.alloc(DecodedLine, _.lines.items.len);
+        let out = try unsafe { _.alloc.alloc(DecodedLine, _.lines.items.len) };
         let built: usize = 0;
         errdefer {
-            for (j of 0..built) _.alloc.free(out[j].segments);
-            _.alloc.free(out);
+            for (j of 0..built) unsafe { _.alloc.free(out[j].segments); }
+            unsafe { _.alloc.free(out); }
         }
         for (i of 0.._.lines.items.len) {
             out[i] = DecodedLine{ segments: try _.lines.items[i].toOwnedSlice(_.alloc) };
@@ -278,7 +278,7 @@ pub fn encodeMappings(alloc: std.mem.Allocator, mappings: []const DecodedLine): 
 pub fn decodeMappings(alloc: std.mem.Allocator, mappings: []const u8): ![]DecodedLine {
     let lines: std.ArrayList(DecodedLine) = .empty;
     errdefer {
-        for (l of lines.items) alloc.free(l.segments);
+        for (l of lines.items) unsafe { alloc.free(l.segments); }
         lines.deinit(alloc);
     }
 
@@ -375,7 +375,7 @@ struct MapRenderState {
 
     fn deinit(*_) {
         let it = _.sources.valueIterator();
-        while (v := it.next()) _.alloc.free(v.line_starts);
+        while (v := it.next()) unsafe { _.alloc.free(v.line_starts); }
         _.sources.deinit(_.alloc);
         _.source_names.deinit(_.alloc);
         _.sources_content.deinit(_.alloc);
@@ -459,7 +459,7 @@ struct MapRenderState {
             }
             const idx = _.source_names.items.len;
             const owned_starts = try starts.toOwnedSlice(_.alloc);
-            errdefer _.alloc.free(owned_starts);
+            errdefer { unsafe { _.alloc.free(owned_starts); } }
             try _.source_names.append(_.alloc, _.source_name_fn(src));
             try _.sources_content.append(_.alloc, src.content);
             gop.value_ptr.* = KnownSource{ index: idx, line_starts: owned_starts, line: 0 };
@@ -591,13 +591,13 @@ pub fn renderWithSourceMap(alloc: std.mem.Allocator, producer: PieceProducer, so
     if (state.ends_without_source) try state.newLine();
 
     const text = try state.text.toOwnedSlice(alloc);
-    errdefer alloc.free(text);
+    errdefer { unsafe { alloc.free(text); } }
     const sources = try state.source_names.toOwnedSlice(alloc);
-    errdefer alloc.free(sources);
+    errdefer { unsafe { alloc.free(sources); } }
     const sources_content = try state.sources_content.toOwnedSlice(alloc);
-    errdefer alloc.free(sources_content);
+    errdefer { unsafe { alloc.free(sources_content); } }
     const names = try state.names.toOwnedSlice(alloc);
-    errdefer alloc.free(names);
+    errdefer { unsafe { alloc.free(names); } }
     const mappings = try bw.finish();
 
     return RenderMapResult{
@@ -617,13 +617,13 @@ pub fn renderWithDecodedSourceMap(alloc: std.mem.Allocator, producer: PieceProdu
     if (state.ends_without_source) try state.newLine();
 
     const text = try state.text.toOwnedSlice(alloc);
-    errdefer alloc.free(text);
+    errdefer { unsafe { alloc.free(text); } }
     const sources = try state.source_names.toOwnedSlice(alloc);
-    errdefer alloc.free(sources);
+    errdefer { unsafe { alloc.free(sources); } }
     const sources_content = try state.sources_content.toOwnedSlice(alloc);
-    errdefer alloc.free(sources_content);
+    errdefer { unsafe { alloc.free(sources_content); } }
     const names = try state.names.toOwnedSlice(alloc);
-    errdefer alloc.free(names);
+    errdefer { unsafe { alloc.free(names); } }
     const mappings = try aw.finish();
 
     return RenderDecodedMapResult{

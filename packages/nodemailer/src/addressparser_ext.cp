@@ -8,10 +8,12 @@ import { punycodeToASCII, hasNonAscii } from "./punycode.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Normalize an email address: lowercase ASCII domain and Punycode-encode IDN domains.
 pub fn normalizeEmailAddress(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     const cleaned = trim(raw);
-    const at = std.mem.lastIndexOfScalar(u8, cleaned, '@') orelse return try alloc.dupe(u8, cleaned);
+    const at = std.mem.lastIndexOfScalar(u8, cleaned, '@') orelse return try unsafe { alloc.dupe(u8, cleaned) };
     const local = cleaned[0..at];
     const domain = cleaned[at + 1 ..];
 
@@ -19,41 +21,39 @@ pub fn normalizeEmailAddress(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     if (hasNonAscii(domain)) {
         norm_domain = try punycodeToASCII(alloc, domain);
     } else {
-        norm_domain = try alloc.alloc(u8, domain.len);
+        norm_domain = try unsafe { alloc.alloc(u8, domain.len) };
         for (i of 0..domain.len) norm_domain[i] = std.ascii.toLower(domain[i]);
     }
-    defer alloc.free(norm_domain);
+    defer { unsafe { alloc.free(norm_domain); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, local);
-    try out.append(alloc, '@');
-    try out.appendSlice(alloc, norm_domain);
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(local);
+    try out.appendByte('@');
+    try out.appendSlice(norm_domain);
+    return try out.toOwnedSlice();
 }
 
 /// Format a slice of ParsedAddress entries into a comma-separated RFC 5322 header value.
 pub fn formatAddressList(alloc: std.mem.Allocator, addrs: []const ParsedAddress): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let idx: usize = 0;
     for (a of addrs) {
-        if (idx > 0) try out.appendSlice(alloc, ", ");
+        if (idx > 0) try out.appendSlice(", ");
         if (a.group.items.len > 0) {
-            try out.appendSlice(alloc, a.name);
-            try out.appendSlice(alloc, ": ");
+            try out.appendSlice(a.name);
+            try out.appendSlice(": ");
             const inner = try formatAddressList(alloc, a.group.items);
-            defer alloc.free(inner);
-            try out.appendSlice(alloc, inner);
-            try out.append(alloc, ';');
+            defer { unsafe { alloc.free(inner); } }
+            try out.appendSlice(inner);
+            try out.appendByte(';');
         } else {
             const single = try formatAddress(alloc, a.name, a.address);
-            defer alloc.free(single);
-            try out.appendSlice(alloc, single);
+            defer { unsafe { alloc.free(single); } }
+            try out.appendSlice(single);
         }
         idx += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Extract and deduplicate all email addresses across To, Cc, and Bcc headers.
@@ -65,7 +65,7 @@ pub fn extractUniqueRecipients(
 ): !std.ArrayList([]u8) {
     let out: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (r of out.items) alloc.free(r);
+        for (r of out.items) unsafe { alloc.free(r); }
         out.deinit(alloc);
     }
 
@@ -80,7 +80,7 @@ pub fn extractUniqueRecipients(
             for (a of parsed.items) {
                 if (a.address.len == 0) continue;
                 const norm = try normalizeEmailAddress(alloc, a.address);
-                errdefer alloc.free(norm);
+                errdefer { unsafe { alloc.free(norm); } }
                 let exists = false;
                 for (prev of out.items) {
                     if (std.ascii.eqlIgnoreCase(prev, norm)) {
@@ -89,7 +89,7 @@ pub fn extractUniqueRecipients(
                     }
                 }
                 if (exists) {
-                    alloc.free(norm);
+                    unsafe { alloc.free(norm); }
                 } else {
                     try out.append(alloc, norm);
                 }
@@ -154,9 +154,9 @@ pub const AddressValidationBatch = struct {
     invalid: std.ArrayList([]u8),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (v of _.valid.items) alloc.free(v);
+        for (v of _.valid.items) unsafe { alloc.free(v); }
         _.valid.deinit(alloc);
-        for (inv of _.invalid.items) alloc.free(inv);
+        for (inv of _.invalid.items) unsafe { alloc.free(inv); }
         _.invalid.deinit(alloc);
     }
 };
@@ -168,9 +168,9 @@ pub fn validateAddressBatch(alloc: std.mem.Allocator, list: []const []const u8):
     for (addr of list) {
         const trimmed = trim(addr);
         if (validateEmailAddress(trimmed)) {
-            try batch.valid.append(alloc, try alloc.dupe(u8, trimmed));
+            try batch.valid.append(alloc, try unsafe { alloc.dupe(u8, trimmed) });
         } else {
-            try batch.invalid.append(alloc, try alloc.dupe(u8, trimmed));
+            try batch.invalid.append(alloc, try unsafe { alloc.dupe(u8, trimmed) });
         }
     }
     return batch;

@@ -1,6 +1,8 @@
 // Attribute search, macro expansion, metadata collection, and outcome engine.
 // 1:1 port of `src/search/mod.rs`, `src/search/attributes.rs`, `src/search/outcome.rs`, `src/search/refmap.rs`.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import {
     Pattern,
     PatternMode,
@@ -91,7 +93,7 @@ pub struct PatternMapping {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.pattern.deinit();
-        if (mn := _.macro_name) alloc.free(mn);
+        if (mn := _.macro_name) unsafe { alloc.free(mn); }
         _.value.deinit(alloc);
     }
 }
@@ -105,8 +107,8 @@ pub struct PatternList {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*p of _.patterns.items) p.deinit(alloc);
         _.patterns.deinit(alloc);
-        if (s := _.source) alloc.free(s);
-        if (b := _.base) alloc.free(b);
+        if (s := _.source) unsafe { alloc.free(s); }
+        if (b := _.base) unsafe { alloc.free(b); }
     }
 
     /// Compute the base prefix for `source` relative to `root`, matching `gix-glob`.
@@ -115,7 +117,7 @@ pub struct PatternList {
         const parent = pathParent(source) orelse return null;
         const rel = pathStripPrefix(parent, r) orelse return null;
         if (rel.len == 0) return null;
-        let out = alloc.alloc(u8, rel.len + 1)?;
+        let out = unsafe { alloc.alloc(u8, rel.len + 1) }?;
         @memcpy(out[0..rel.len], rel);
         out[rel.len] = '/';
         return out;
@@ -133,7 +135,7 @@ pub struct PatternList {
         errdefer list.deinit(alloc);
 
         if (s := source) {
-            list.source = alloc.dupe(u8, s)?;
+            list.source = unsafe { alloc.dupe(u8, s) }?;
             list.base = PatternList.computeBase(alloc, s, root)?;
         }
 
@@ -144,7 +146,7 @@ pub struct PatternList {
             let pl = pl_val;
             defer pl.deinit(alloc);
 
-            let tracked: std.ArrayList(TrackedAssignment) = .empty;
+            let tracked = ManagedVec<TrackedAssignment>.init(alloc);
             let attrs_ok = true;
             while (true) {
                 const a_res = pl.attrs.next() catch {
@@ -153,14 +155,14 @@ pub struct PatternList {
                 };
                 const a_ref = a_res orelse break;
                 const owned = a_ref.toOwned(alloc)?;
-                tracked.append(alloc, TrackedAssignment{
+                tracked.push(TrackedAssignment{
                     .id = AttributeId.default(),
                     .inner = owned,
                 })?;
             }
             if (!attrs_ok) {
                 for (*t of tracked.items) t.deinit(alloc);
-                tracked.deinit(alloc);
+                tracked.deinit();
                 continue;
             }
 
@@ -168,10 +170,10 @@ pub struct PatternList {
                 .macro => |macro_name| {
                     if (!allow_macros) {
                         for (*t of tracked.items) t.deinit(alloc);
-                        tracked.deinit(alloc);
+                        tracked.deinit();
                         continue;
                     }
-                    const mn = alloc.dupe(u8, macro_name.asStr())?;
+                    const mn = unsafe { alloc.dupe(u8, macro_name.asStr()) }?;
                     const dummy_pat_opt = Pattern.fromBytesOwned(alloc, macro_name.asStr())?;
                     const dummy_pat = dummy_pat_opt orelse Pattern{
                         .text = "",
@@ -193,7 +195,7 @@ pub struct PatternList {
                 .pattern => |pat| {
                     if (pat.isNegative()) {
                         for (*t of tracked.items) t.deinit(alloc);
-                        tracked.deinit(alloc);
+                        tracked.deinit();
                         continue;
                     }
                     const owned_pat = pat.clone(alloc)?;
@@ -241,7 +243,7 @@ pub struct MetadataCollection {
             m.deinit(alloc);
         }
         _.name_to_meta.deinit();
-        for (k of _.owned_keys.items) alloc.free(k);
+        for (k of _.owned_keys.items) unsafe { alloc.free(k); }
         _.owned_keys.deinit(alloc);
     }
 
@@ -277,8 +279,8 @@ pub struct MetadataCollection {
             order = existing.id;
         } else {
             order = AttributeId.new(_.name_to_meta.count());
-            const k = alloc.dupe(u8, name)?;
-            errdefer alloc.free(k);
+            const k = unsafe { alloc.dupe(u8, name) }?;
+            errdefer { unsafe { alloc.free(k); } }
             _.owned_keys.append(alloc, k)?;
             _.name_to_meta.put(k, Metadata{ .id = order })?;
         }
@@ -300,8 +302,8 @@ pub struct MetadataCollection {
             return existing.id;
         }
         const order = AttributeId.new(_.name_to_meta.count());
-        const k = alloc.dupe(u8, name)?;
-        errdefer alloc.free(k);
+        const k = unsafe { alloc.dupe(u8, name) }?;
+        errdefer { unsafe { alloc.free(k); } }
         _.owned_keys.append(alloc, k)?;
         _.name_to_meta.put(k, Metadata{ .id = order })?;
         return order;
@@ -361,17 +363,17 @@ struct StoredMatch {
     sequence_number: usize,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.pattern_text);
+        unsafe { alloc.free(_.pattern_text); }
         _.assignment.deinit(alloc);
-        if (s := _.source) alloc.free(s);
+        if (s := _.source) unsafe { alloc.free(s); }
     }
 
     fn clone(alloc: std.mem.Allocator): !StoredMatch {
-        const pt = alloc.dupe(u8, _.pattern_text)?;
-        errdefer alloc.free(pt);
+        const pt = unsafe { alloc.dupe(u8, _.pattern_text) }?;
+        errdefer { unsafe { alloc.free(pt); } }
         let asgn = _.assignment.clone(alloc)?;
         errdefer asgn.deinit(alloc);
-        const src = if (s := _.source) alloc.dupe(u8, s)? else null;
+        const src = if (s := _.source) unsafe { alloc.dupe(u8, s) }? else null;
         return StoredMatch{
             .pattern_text = pt,
             .assignment = asgn,
@@ -435,7 +437,7 @@ pub struct Outcome {
         _.matches_by_id.deinit(alloc);
         for (*it of _.attrs_stack.items) it.assignment.deinit(alloc);
         _.attrs_stack.deinit(alloc);
-        for (sel of _.selected.items) alloc.free(sel.name);
+        for (sel of _.selected.items) unsafe { alloc.free(sel.name); }
         _.selected.deinit(alloc);
     }
 
@@ -475,10 +477,10 @@ pub struct Outcome {
         collection: *const MetadataCollection,
         attribute_names: []const []const u8,
     ): !void {
-        for (sel of _.selected.items) alloc.free(sel.name);
+        for (sel of _.selected.items) unsafe { alloc.free(sel.name); }
         _.selected.clearRetainingCapacity();
         for (name of attribute_names) {
-            const dup = alloc.dupe(u8, name)?;
+            const dup = unsafe { alloc.dupe(u8, name) }?;
             const id_opt = if (m := collection.get(name)) m.id else null;
             _.selected.append(alloc, SelectedEntry{ .name = dup, .id = id_opt })?;
         }
@@ -627,9 +629,9 @@ pub struct Outcome {
             const is_macro = _.matches_by_id.items[item.id.id].macro_attributes.items.len > 0;
             const expand_macro = is_macro && (item.assignment.state == .set);
 
-            const pat_copy = alloc.dupe(u8, pattern.text)?;
-            errdefer alloc.free(pat_copy);
-            const src_copy = if (s := source) alloc.dupe(u8, s)? else null;
+            const pat_copy = unsafe { alloc.dupe(u8, pattern.text) }?;
+            errdefer { unsafe { alloc.free(pat_copy); } }
+            const src_copy = if (s := source) unsafe { alloc.dupe(u8, s) }? else null;
 
             _.matches_by_id.items[item.id.id].matched = StoredMatch{
                 .pattern_text = pat_copy,
@@ -755,14 +757,13 @@ pub struct Search {
         const file = std.Io.Dir.cwd().openFile(io, source, .{}) catch return false;
         defer file.close(io);
 
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let chunk: [4096]u8 = undefined;
         let offset: u64 = 0;
         while (true) {
             const n = file.readPositionalAll(io, &chunk, offset) catch break;
             if (n == 0) break;
-            buf.appendSlice(alloc, chunk[0..n])?;
+            buf.appendSlice(chunk[0..n])?;
             offset += n;
             if (n < chunk.len) break;
         }

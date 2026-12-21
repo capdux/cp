@@ -112,7 +112,7 @@ pub fn parseJsoncTokens(alloc: std.mem.Allocator, jsonc_src: []const u8, opts: J
 
 pub fn assembleJson(alloc: std.mem.Allocator, json_src: []const u8, opts: AssemblerOptions): !StreamValue {
     const toks = try parseTokens(alloc, json_src, ParserOptions{});
-    defer alloc.free(toks);
+    defer { unsafe { alloc.free(toks); } }
     let a = Assembler.init(opts);
     defer a.deinit(alloc);
     for (t of toks) {
@@ -154,40 +154,40 @@ pub fn verifyJsonc(alloc: std.mem.Allocator, jsonc_src: []const u8, opts: JsoncV
 
 pub fn pickJson(alloc: std.mem.Allocator, json_src: []const u8, path_pattern: []const u8): ![]u8 {
     const toks = try parseTokens(alloc, json_src, ParserOptions{});
-    defer alloc.free(toks);
+    defer { unsafe { alloc.free(toks); } }
     const m = try PathMatcher.compile(alloc, path_pattern, '.');
     let f = TokenFilter.init(m, FilterOptions{ .mode = FilterMode.pick });
     defer f.deinit(alloc);
     const out_toks = try f.processTokens(alloc, toks);
-    defer alloc.free(out_toks);
+    defer { unsafe { alloc.free(out_toks); } }
     return stringifyTokens(alloc, out_toks, StringerOptions{});
 }
 
 pub fn ignoreJson(alloc: std.mem.Allocator, json_src: []const u8, path_pattern: []const u8): ![]u8 {
     const toks = try parseTokens(alloc, json_src, ParserOptions{});
-    defer alloc.free(toks);
+    defer { unsafe { alloc.free(toks); } }
     const m = try PathMatcher.compile(alloc, path_pattern, '.');
     let f = TokenFilter.init(m, FilterOptions{ .mode = FilterMode.ignore });
     defer f.deinit(alloc);
     const out_toks = try f.processTokens(alloc, toks);
-    defer alloc.free(out_toks);
+    defer { unsafe { alloc.free(out_toks); } }
     return stringifyTokens(alloc, out_toks, StringerOptions{});
 }
 
 pub fn replaceJson(alloc: std.mem.Allocator, json_src: []const u8, path_pattern: []const u8, replacement: []const Token): ![]u8 {
     const toks = try parseTokens(alloc, json_src, ParserOptions{});
-    defer alloc.free(toks);
+    defer { unsafe { alloc.free(toks); } }
     const m = try PathMatcher.compile(alloc, path_pattern, '.');
     let f = TokenFilter.init(m, FilterOptions{ .mode = FilterMode.replace, .replacement = replacement });
     defer f.deinit(alloc);
     const out_toks = try f.processTokens(alloc, toks);
-    defer alloc.free(out_toks);
+    defer { unsafe { alloc.free(out_toks); } }
     return stringifyTokens(alloc, out_toks, StringerOptions{});
 }
 
 pub fn streamArrayJson(alloc: std.mem.Allocator, json_src: []const u8): ![]StreamArrayItem {
     const toks = try parseTokens(alloc, json_src, ParserOptions{});
-    defer alloc.free(toks);
+    defer { unsafe { alloc.free(toks); } }
     let sa = StreamArray.init(AssemblerOptions{});
     defer sa.deinit(alloc);
     return sa.processTokens(alloc, toks);
@@ -195,7 +195,7 @@ pub fn streamArrayJson(alloc: std.mem.Allocator, json_src: []const u8): ![]Strea
 
 pub fn streamObjectJson(alloc: std.mem.Allocator, json_src: []const u8): ![]StreamObjectItem {
     const toks = try parseTokens(alloc, json_src, ParserOptions{});
-    defer alloc.free(toks);
+    defer { unsafe { alloc.free(toks); } }
     let so = StreamObject.init(AssemblerOptions{});
     defer so.deinit(alloc);
     return so.processTokens(alloc, toks);
@@ -203,7 +203,7 @@ pub fn streamObjectJson(alloc: std.mem.Allocator, json_src: []const u8): ![]Stre
 
 pub fn streamValuesJson(alloc: std.mem.Allocator, json_src: []const u8): ![]StreamValueItem {
     const toks = try parseTokens(alloc, json_src, ParserOptions{ .json_streaming = true });
-    defer alloc.free(toks);
+    defer { unsafe { alloc.free(toks); } }
     let sv = StreamValues.init(AssemblerOptions{});
     defer sv.deinit(alloc);
     return sv.processTokens(alloc, toks);

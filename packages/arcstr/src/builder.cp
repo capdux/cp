@@ -2,6 +2,8 @@
 // construction and sharing of `ArcStr` values.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ArcStrError } from "./packed.cp";
 import { ArcStr, Substr } from "./arc_str.cp";
 
@@ -20,8 +22,8 @@ pub struct ArcStrBuilder {
 
     /// Creates an `ArcStrBuilder` with pre-allocated byte capacity.
     pub static fn initCapacity(alloc: std.mem.Allocator, cap: usize): ArcStrError!ArcStrBuilder {
-        let buf = std.ArrayList(u8).empty;
-        buf.ensureTotalCapacity(alloc, cap) catch return ArcStrError.OutOfMemory;
+        let buf = OwnedBytes.init(alloc);
+        buf.reserve(cap) catch return ArcStrError.OutOfMemory;
         return ArcStrBuilder {
             alloc: alloc,
             buf: buf,

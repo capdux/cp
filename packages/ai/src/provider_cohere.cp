@@ -23,6 +23,8 @@ import {
 import { currentTimeMs } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub fn mapCohereFinishReason(raw: string): FinishReason {
     if (strEq(raw, "COMPLETE") || strEq(raw, "STOP_SEQUENCE")) return .Stop;
     if (strEq(raw, "MAX_TOKENS")) return .Length;
@@ -37,32 +39,30 @@ pub fn serializeToCohereChatV2Request(
     opts: LanguageModelV2CallOptions,
     stream: bool
 ): !string {
-    let root = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer root.deinit(allocator);
-    try root.append(allocator, JSONEntry{ key: "model", value: JSONValue.fromString(model_id) });
-    if (stream) try root.append(allocator, JSONEntry{ key: "stream", value: JSONValue.fromBool(true) });
+    let root = ManagedVec<JSONEntry>.init(allocator);
+    try root.push(JSONEntry{ key: "model", value: JSONValue.fromString(model_id) });
+    if (stream) try root.push(JSONEntry{ key: "stream", value: JSONValue.fromBool(true) });
 
-    let msgs = std.ArrayListUnmanaged(JSONValue).empty;
-    defer msgs.deinit(allocator);
+    let msgs = ManagedVec<JSONValue>.init(allocator);
     if (opts.system.len > 0) {
-        let se = try allocator.alloc(JSONEntry, 2);
+        let se = try unsafe { allocator.alloc(JSONEntry, 2) };
         se[0] = JSONEntry{ key: "role", value: JSONValue.fromString("system") };
         se[1] = JSONEntry{ key: "content", value: JSONValue.fromString(opts.system) };
-        try msgs.append(allocator, JSONValue.fromObject(se));
+        try msgs.push(JSONValue.fromObject(se));
     }
     for (pm of opts.prompt_messages) {
-        let me = try allocator.alloc(JSONEntry, 2);
+        let me = try unsafe { allocator.alloc(JSONEntry, 2) };
         me[0] = JSONEntry{ key: "role", value: JSONValue.fromString(pm.role) };
         me[1] = JSONEntry{ key: "content", value: JSONValue.fromString(if (strEq(pm.role, "tool")) pm.tool_output_json else pm.content) };
-        try msgs.append(allocator, JSONValue.fromObject(me));
+        try msgs.push(JSONValue.fromObject(me));
     }
-    try root.append(allocator, JSONEntry{ key: "messages", value: JSONValue.fromArray(msgs.items) });
+    try root.push(JSONEntry{ key: "messages", value: JSONValue.fromArray(msgs.items) });
 
-    if (temp := opts.temperature) try root.append(allocator, JSONEntry{ key: "temperature", value: JSONValue.fromFloat(temp) });
-    if (mt := opts.max_output_tokens) try root.append(allocator, JSONEntry{ key: "max_tokens", value: JSONValue.fromInt(@intCast(mt)) });
-    if (tp := opts.top_p) try root.append(allocator, JSONEntry{ key: "p", value: JSONValue.fromFloat(tp) });
-    if (tk := opts.top_k) try root.append(allocator, JSONEntry{ key: "k", value: JSONValue.fromInt(@intCast(tk)) });
-    if (seed := opts.seed) try root.append(allocator, JSONEntry{ key: "seed", value: JSONValue.fromInt(seed) });
+    if (temp := opts.temperature) try root.push(JSONEntry{ key: "temperature", value: JSONValue.fromFloat(temp) });
+    if (mt := opts.max_output_tokens) try root.push(JSONEntry{ key: "max_tokens", value: JSONValue.fromInt(@intCast(mt)) });
+    if (tp := opts.top_p) try root.push(JSONEntry{ key: "p", value: JSONValue.fromFloat(tp) });
+    if (tk := opts.top_k) try root.push(JSONEntry{ key: "k", value: JSONValue.fromInt(@intCast(tk)) });
+    if (seed := opts.seed) try root.push(JSONEntry{ key: "seed", value: JSONValue.fromInt(seed) });
 
     return try stringifyJson(allocator, JSONValue.fromObject(root.items));
 }
@@ -139,20 +139,19 @@ pub fn serializeToCohereRerankRequest(
     model_id: string,
     opts: RerankingModelV2CallOptions
 ): !string {
-    let root = std.ArrayListUnmanaged(JSONEntry).empty;
-    defer root.deinit(allocator);
-    try root.append(allocator, JSONEntry{ key: "model", value: JSONValue.fromString(model_id) });
-    try root.append(allocator, JSONEntry{ key: "query", value: JSONValue.fromString(opts.query) });
+    let root = ManagedVec<JSONEntry>.init(allocator);
+    try root.push(JSONEntry{ key: "model", value: JSONValue.fromString(model_id) });
+    try root.push(JSONEntry{ key: "query", value: JSONValue.fromString(opts.query) });
 
-    let docs = try allocator.alloc(JSONValue, opts.documents.len);
+    let docs = try unsafe { allocator.alloc(JSONValue, opts.documents.len) };
     let i: usize = 0;
     while (i < opts.documents.len) {
         docs[i] = JSONValue.fromString(opts.documents[i]);
         i += 1;
     }
-    try root.append(allocator, JSONEntry{ key: "documents", value: JSONValue.fromArray(docs) });
+    try root.push(JSONEntry{ key: "documents", value: JSONValue.fromArray(docs) });
     if (tn := opts.top_n) {
-        try root.append(allocator, JSONEntry{ key: "top_n", value: JSONValue.fromInt(@intCast(tn)) });
+        try root.push(JSONEntry{ key: "top_n", value: JSONValue.fromInt(@intCast(tn)) });
     }
     return try stringifyJson(allocator, JSONValue.fromObject(root.items));
 }

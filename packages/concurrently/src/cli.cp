@@ -42,14 +42,14 @@ pub fn getSpawnOptions(command: []const u8, cwd: ([]const u8)?, raw: bool, is_wi
 // Parse top-level keys of a JSON/JSONC object section (e.g. "scripts" in package.json or "tasks" in deno.json)
 pub fn extractScriptNamesFromJsonc(allocator: std.mem.Allocator, raw_jsonc: []const u8, section_name: []const u8): ![][]u8 {
     const clean = try stripJsonc(allocator, raw_jsonc);
-    defer allocator.free(clean);
+    defer { unsafe { allocator.free(clean); } }
 
     const needle = try std.fmt.allocPrint(allocator, "\"{s}\"", .{section_name});
-    defer allocator.free(needle);
+    defer { unsafe { allocator.free(needle); } }
 
     let out: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
 
@@ -83,7 +83,7 @@ pub fn extractScriptNamesFromJsonc(allocator: std.mem.Allocator, raw_jsonc: []co
             // Check if followed by ':'
             while (i < clean.len && (clean[i] == ' ' || clean[i] == '\t' || clean[i] == '\r' || clean[i] == '\n')) i += 1;
             if (i < clean.len && clean[i] == ':') {
-                try out.append(allocator, try allocator.dupe(u8, key));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, key) });
                 i += 1;
                 // Skip string value if present so we don't mistake value strings for keys
                 while (i < clean.len && (clean[i] == ' ' || clean[i] == '\t' || clean[i] == '\r' || clean[i] == '\n')) i += 1;
@@ -104,7 +104,7 @@ pub fn extractScriptNamesFromJsonc(allocator: std.mem.Allocator, raw_jsonc: []co
 }
 
 pub fn readPackageJsonScripts(allocator: std.mem.Allocator, pkg_path: []const u8): ![][]u8 {
-    if (!exists(pkg_path)) return try allocator.alloc([]u8, 0);
+    if (!exists(pkg_path)) return try unsafe { allocator.alloc([]u8, 0) };
     const content = readFileSync(pkg_path);
     return try extractScriptNamesFromJsonc(allocator, content, "scripts");
 }
@@ -153,7 +153,7 @@ pub struct ParsedCliArgs {
     pub no_color: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (c of _.commands.items) allocator.free(c);
+        for (c of _.commands.items) unsafe { allocator.free(c); }
         _.commands.deinit(allocator);
         _.names.deinit(allocator);
         _.prefix_colors.deinit(allocator);
@@ -192,7 +192,7 @@ pub struct ParsedCliArgs {
     }
 
     pub fn buildCommandSpecs(allocator: std.mem.Allocator): ![]CommandSpec {
-        let specs = try allocator.alloc(CommandSpec, _.commands.items.len);
+        let specs = try unsafe { allocator.alloc(CommandSpec, _.commands.items.len) };
         let i: usize = 0;
         while (i < _.commands.items.len) {
             const name: []const u8 = if (i < _.names.items.len) _.names.items[i] else "";
@@ -251,7 +251,7 @@ pub fn parseCliArgs(allocator: std.mem.Allocator, argv: []const []const u8): !Pa
             if (i + 1 >= argv.len) return error.InvalidOption;
             i += 1;
             const cols = try splitCsv(allocator, argv[i], ',');
-            defer allocator.free(cols);
+            defer { unsafe { allocator.free(cols); } }
             for (c of cols) try parsed.prefix_colors.append(allocator, c);
         } else if (strEq(arg, "-p") || strEq(arg, "--prefix")) {
             if (i + 1 >= argv.len) return error.InvalidOption;
@@ -314,13 +314,13 @@ pub fn parseCliArgs(allocator: std.mem.Allocator, argv: []const []const u8): !Pa
             if (i + 1 >= argv.len) return error.InvalidOption;
             i += 1;
             const items = try splitCsv(allocator, argv[i], ',');
-            defer allocator.free(items);
+            defer { unsafe { allocator.free(items); } }
             for (h of items) try parsed.hide.append(allocator, h);
         } else if (strEq(arg, "--show")) {
             if (i + 1 >= argv.len) return error.InvalidOption;
             i += 1;
             const items = try splitCsv(allocator, argv[i], ',');
-            defer allocator.free(items);
+            defer { unsafe { allocator.free(items); } }
             for (s of items) try parsed.show.append(allocator, s);
         } else if (strEq(arg, "--teardown")) {
             if (i + 1 >= argv.len) return error.InvalidOption;
@@ -336,7 +336,7 @@ pub fn parseCliArgs(allocator: std.mem.Allocator, argv: []const []const u8): !Pa
 
     if (nr := names_raw) {
         const ns = try splitCsv(allocator, nr, parsed.name_separator);
-        defer allocator.free(ns);
+        defer { unsafe { allocator.free(ns); } }
         for (n of ns) try parsed.names.append(allocator, n);
     }
 

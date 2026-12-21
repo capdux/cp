@@ -2,6 +2,8 @@
 // Ported 1:1 from `gix-commitgraph/src/file/mod.rs` and `gix-commitgraph/src/file/init.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Id as ChunkId,
     UsizeRange,
@@ -203,11 +205,11 @@ export struct File {
     /// Release owned heap buffers if this `File` owns its data or path.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owns_data) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.owns_data = false;
         }
         if (_.owns_path) {
-            alloc.free(_.path_str);
+            unsafe { alloc.free(_.path_str); }
             _.owns_path = false;
         }
     }
@@ -360,16 +362,16 @@ export struct File {
         const bytes = readFileBytes(alloc, path_str) orelse {
             return FileResult { err: CommitGraphError.NotFound };
         };
-        const path_dup = alloc.dupe(u8, path_str) catch {
-            alloc.free(bytes);
+        const path_dup = unsafe { alloc.dupe(u8, path_str) } catch {
+            unsafe { alloc.free(bytes); }
             return FileResult { err: CommitGraphError.OutOfMemory };
         };
         const res = File.fromBytes(alloc, bytes, path_dup, true, true);
         switch (res) {
             .ok => return res,
             .err => {
-                alloc.free(bytes);
-                alloc.free(path_dup);
+                unsafe { alloc.free(bytes); }
+                unsafe { alloc.free(path_dup); }
                 return res;
             },
         }
@@ -381,14 +383,13 @@ pub fn readFileBytes(alloc: std.mem.Allocator, path_str: []const u8): ([]u8)? {
     const fd = std.posix.open(path_str, .{ .ACCMODE = .RDONLY }, 0) catch return null;
     defer std.posix.close(fd);
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let buf: [8192]u8 = undefined;
     while (true) {
         const n = std.posix.read(fd, &buf) catch return null;
         if (n == 0) break;
-        out.appendSlice(alloc, buf[0..n]) catch return null;
+        out.appendSlice(buf[0..n]) catch return null;
     }
-    return out.toOwnedSlice(alloc) catch null;
+    return out.toOwnedSlice() catch null;
 }

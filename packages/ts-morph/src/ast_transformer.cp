@@ -11,6 +11,8 @@ import { SourceFile } from "./source_file.cp";
 import { Project } from "./project.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Statistics reported by a codemod transformation run.
 pub struct TransformStats {
     files_visited: usize = 0,
@@ -20,14 +22,14 @@ pub struct TransformStats {
 
 /// Rewrite relative import & export module specifiers by appending `.js` (NodeNext / ESM migration codemod).
 pub fn addJsExtensionsToRelativeImports(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
+    let changes = ManagedVec<TextChange>.init(alloc);
     defer {
-        for (c of changes.items) alloc.free(c.new_text);
-        changes.deinit(alloc);
+        for (c of changes.items) unsafe { alloc.free(c.new_text); }
+        changes.deinit();
     }
 
     const imps = try sf.getImportDeclarations(alloc);
-    defer alloc.free(imps);
+    defer { unsafe { alloc.free(imps); } }
     for (imp of imps) {
         if (!imp.isModuleSpecifierRelative()) continue;
         const spec_node = imp.getModuleSpecifier() orelse continue;
@@ -43,7 +45,7 @@ pub fn addJsExtensionsToRelativeImports(alloc: std.mem.Allocator, sf: *SourceFil
         if (std.mem.endsWith(u8, stem, ".ts")) stem = stem[0 .. stem.len - 3];
         if (std.mem.endsWith(u8, stem, ".tsx")) stem = stem[0 .. stem.len - 4];
         const new_lit = try std.fmt.allocPrint(alloc, "{c}{s}.js{c}", .{ quote_ch, stem, quote_ch });
-        try changes.append(alloc, TextChange{
+        try changes.push(TextChange{
             start: spec_node.getStart(),
             end: spec_node.getEnd(),
             new_text: new_lit,
@@ -51,7 +53,7 @@ pub fn addJsExtensionsToRelativeImports(alloc: std.mem.Allocator, sf: *SourceFil
     }
 
     const exps = try sf.getExportDeclarations(alloc);
-    defer alloc.free(exps);
+    defer { unsafe { alloc.free(exps); } }
     for (exp of exps) {
         const spec_node = exp.getModuleSpecifier() orelse continue;
         const raw = spec_node.getText();
@@ -62,7 +64,7 @@ pub fn addJsExtensionsToRelativeImports(alloc: std.mem.Allocator, sf: *SourceFil
         let stem = val;
         if (std.mem.endsWith(u8, stem, ".ts")) stem = stem[0 .. stem.len - 3];
         const new_lit = try std.fmt.allocPrint(alloc, "{c}{s}.js{c}", .{ quote_ch, stem, quote_ch });
-        try changes.append(alloc, TextChange{
+        try changes.push(TextChange{
             start: spec_node.getStart(),
             end: spec_node.getEnd(),
             new_text: new_lit,
@@ -83,21 +85,21 @@ pub fn rewriteModuleSpecifier(
     old_specifier: string,
     new_specifier: string,
 ): usize! {
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
+    let changes = ManagedVec<TextChange>.init(alloc);
     defer {
-        for (c of changes.items) alloc.free(c.new_text);
-        changes.deinit(alloc);
+        for (c of changes.items) unsafe { alloc.free(c.new_text); }
+        changes.deinit();
     }
 
     const imps = try sf.getImportDeclarations(alloc);
-    defer alloc.free(imps);
+    defer { unsafe { alloc.free(imps); } }
     for (imp of imps) {
         if (!strEq(imp.getModuleSpecifierValue(), old_specifier)) continue;
         const spec_node = imp.getModuleSpecifier() orelse continue;
         const raw = spec_node.getText();
         const q: u8 = if (raw.len > 0 and raw[0] == '\'') '\'' else '"';
         const repl = try std.fmt.allocPrint(alloc, "{c}{s}{c}", .{ q, new_specifier, q });
-        try changes.append(alloc, TextChange{
+        try changes.push(TextChange{
             start: spec_node.getStart(),
             end: spec_node.getEnd(),
             new_text: repl,
@@ -105,7 +107,7 @@ pub fn rewriteModuleSpecifier(
     }
 
     const exps = try sf.getExportDeclarations(alloc);
-    defer alloc.free(exps);
+    defer { unsafe { alloc.free(exps); } }
     for (exp of exps) {
         const val = exp.getModuleSpecifierValue() orelse continue;
         if (!strEq(val, old_specifier)) continue;
@@ -113,7 +115,7 @@ pub fn rewriteModuleSpecifier(
         const raw = spec_node.getText();
         const q: u8 = if (raw.len > 0 and raw[0] == '\'') '\'' else '"';
         const repl = try std.fmt.allocPrint(alloc, "{c}{s}{c}", .{ q, new_specifier, q });
-        try changes.append(alloc, TextChange{
+        try changes.push(TextChange{
             start: spec_node.getStart(),
             end: spec_node.getEnd(),
             new_text: repl,
@@ -130,17 +132,16 @@ pub fn rewriteModuleSpecifier(
 /// Codemod: replace all `var` declarations with `let` across a `SourceFile`.
 pub fn convertVarToLet(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
     const vss = try sf.getDescendantsOfKind(alloc, .VariableStatement);
-    defer alloc.free(vss);
+    defer { unsafe { alloc.free(vss); } }
 
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
-    defer changes.deinit(alloc);
+    let changes = ManagedVec<TextChange>.init(alloc);
 
     for (n of vss) {
         const vs = VariableStatement{ node: n };
         if (vs.getDeclarationKind() != .Var) continue;
         const list = vs.getDeclarationList() orelse continue;
         if (std.mem.startsWith(u8, list.getText(), "var")) {
-            try changes.append(alloc, TextChange{
+            try changes.push(TextChange{
                 start: list.getStart(),
                 end: list.getStart() + 3,
                 new_text: "let",
@@ -158,10 +159,9 @@ pub fn convertVarToLet(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
 /// Codemod: upgrade loose equality operators (`==` -> `===`, `!=` -> `!==`) across a `SourceFile`.
 pub fn upgradeLooseEquality(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
     const bins = try sf.getDescendantsOfKind(alloc, .BinaryExpression);
-    defer alloc.free(bins);
+    defer { unsafe { alloc.free(bins); } }
 
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
-    defer changes.deinit(alloc);
+    let changes = ManagedVec<TextChange>.init(alloc);
 
     const src = sf.getFullText();
     for (n of bins) {
@@ -174,7 +174,7 @@ pub fn upgradeLooseEquality(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
         const needle: string = if (op == .EqualsEqualsToken) "==" else "!=";
         if (rel_idx := std.mem.indexOf(u8, between, needle)) {
             const abs_pos = lhs.getEnd() + rel_idx;
-            try changes.append(alloc, TextChange{
+            try changes.push(TextChange{
                 start: abs_pos,
                 end: abs_pos + 2,
                 new_text: if (op == .EqualsEqualsToken) "===" else "!==",
@@ -192,13 +192,12 @@ pub fn upgradeLooseEquality(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
 /// Codemod: remove all `debugger;` statements from a `SourceFile`.
 pub fn stripDebuggerStatements(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
     const nodes = try sf.getDescendantsOfKind(alloc, .DebuggerStatement);
-    defer alloc.free(nodes);
+    defer { unsafe { alloc.free(nodes); } }
 
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
-    defer changes.deinit(alloc);
+    let changes = ManagedVec<TextChange>.init(alloc);
 
     for (n of nodes) {
-        try changes.append(alloc, TextChange{
+        try changes.push(TextChange{
             start: n.getStart(),
             end: n.getEnd(),
             new_text: "",
@@ -215,12 +214,12 @@ pub fn stripDebuggerStatements(alloc: std.mem.Allocator, sf: *SourceFile): usize
 /// Codemod: convert `const enum Foo { A = 1, B = "x" }` into `export const Foo = { A: 1, B: "x" } as const;`.
 pub fn convertEnumsToConstObjects(alloc: std.mem.Allocator, sf: *SourceFile): usize! {
     const enums = try sf.getEnums(alloc);
-    defer alloc.free(enums);
+    defer { unsafe { alloc.free(enums); } }
 
-    let changes = std.ArrayListUnmanaged(TextChange).empty;
+    let changes = ManagedVec<TextChange>.init(alloc);
     defer {
-        for (c of changes.items) alloc.free(c.new_text);
-        changes.deinit(alloc);
+        for (c of changes.items) unsafe { alloc.free(c.new_text); }
+        changes.deinit();
     }
 
     for (en of enums) {
@@ -234,7 +233,7 @@ pub fn convertEnumsToConstObjects(alloc: std.mem.Allocator, sf: *SourceFile): us
         try w.openInlineBlock();
 
         const members = try en.getMembers(alloc);
-        defer alloc.free(members);
+        defer { unsafe { alloc.free(members); } }
         let next_num: i64 = 0;
         for (m of members) {
             try w.write(m.getName());
@@ -253,7 +252,7 @@ pub fn convertEnumsToConstObjects(alloc: std.mem.Allocator, sf: *SourceFile): us
         try w.closeBlockWith(" as const;");
 
         const repl = try w.toOwnedSlice();
-        try changes.append(alloc, TextChange{
+        try changes.push(TextChange{
             start: en.node.getStart(),
             end: en.node.getEnd(),
             new_text: repl,

@@ -17,7 +17,7 @@ pub struct ArcBox<T> {
     /// Allocate a new `ArcBox<T>` with atomic `strong = 1`.
     pub static fn new(allocator: std.mem.Allocator, value: T): !ArcBox<T> {
         const proto: ArcInner<T> = undefined;
-        let cell = allocator.create(@TypeOf(proto)) catch return ImError.OutOfMemory;
+        let cell = unsafe { allocator.create(@TypeOf(proto)) } catch return ImError.OutOfMemory;
         cell.* = ArcInner<T> {
             strong: std.atomic.Value(usize).init(1),
             value: value,
@@ -64,14 +64,14 @@ pub struct ArcBox<T> {
     pub fn makeMutShallow(*_, allocator: std.mem.Allocator): !*T {
         if (_.inner.strong.load(.acquire) > 1) {
             const proto: ArcInner<T> = undefined;
-            let copy_cell = allocator.create(@TypeOf(proto)) catch return ImError.OutOfMemory;
+            let copy_cell = unsafe { allocator.create(@TypeOf(proto)) } catch return ImError.OutOfMemory;
             copy_cell.* = ArcInner<T> {
                 strong: std.atomic.Value(usize).init(1),
                 value: _.inner.value,
             };
             const prev = _.inner.strong.fetchSub(1, .acq_rel);
             if (prev <= 1) {
-                allocator.destroy(_.inner);
+                unsafe { allocator.destroy(_.inner); }
             }
             _.inner = copy_cell;
         }
@@ -83,14 +83,14 @@ pub struct ArcBox<T> {
         if (_.inner.strong.load(.acquire) > 1) {
             const cloned_val = try clone_fn(&_.inner.value, allocator);
             const proto: ArcInner<T> = undefined;
-            let copy_cell = allocator.create(@TypeOf(proto)) catch return ImError.OutOfMemory;
+            let copy_cell = unsafe { allocator.create(@TypeOf(proto)) } catch return ImError.OutOfMemory;
             copy_cell.* = ArcInner<T> {
                 strong: std.atomic.Value(usize).init(1),
                 value: cloned_val,
             };
             const prev = _.inner.strong.fetchSub(1, .acq_rel);
             if (prev <= 1) {
-                allocator.destroy(_.inner);
+                unsafe { allocator.destroy(_.inner); }
             }
             _.inner = copy_cell;
         }
@@ -101,7 +101,7 @@ pub struct ArcBox<T> {
     pub fn release(*_, allocator: std.mem.Allocator) {
         const prev = _.inner.strong.fetchSub(1, .acq_rel);
         if (prev <= 1) {
-            allocator.destroy(_.inner);
+            unsafe { allocator.destroy(_.inner); }
         }
     }
 
@@ -110,7 +110,7 @@ pub struct ArcBox<T> {
         const prev = _.inner.strong.fetchSub(1, .acq_rel);
         if (prev <= 1) {
             drop_fn(&_.inner.value, allocator);
-            allocator.destroy(_.inner);
+            unsafe { allocator.destroy(_.inner); }
         }
     }
 }
@@ -228,13 +228,13 @@ pub struct AtomicPool<T> {
         if (_.free_list.items.len < _.max_size) {
             _.free_list.append(_.allocator, cell) catch {
                 _.releaseLock();
-                _.allocator.destroy(cell);
+                unsafe { _.allocator.destroy(cell); }
                 return;
             };
             _.releaseLock();
         } else {
             _.releaseLock();
-            _.allocator.destroy(cell);
+            unsafe { _.allocator.destroy(cell); }
         }
     }
 
@@ -243,7 +243,7 @@ pub struct AtomicPool<T> {
         _.acquireLock();
         let i: usize = 0;
         while (i < _.free_list.items.len) {
-            _.allocator.destroy(_.free_list.items[i]);
+            unsafe { _.allocator.destroy(_.free_list.items[i]); }
             i += 1;
         }
         _.free_list.deinit(_.allocator);

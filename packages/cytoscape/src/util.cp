@@ -2,6 +2,8 @@
 // Ported from cytoscape/src/util/index.mjs, is.mjs, sort.mjs, regex.mjs
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const VERSION: []const u8 = "3.35.0";
 
 /// Dynamic value type for element data, scratchpad, style values, and JSON export/import.
@@ -46,7 +48,7 @@ pub struct Value {
     }
 
     pub static fn makeStr(allocator: std.mem.Allocator, s: []const u8): !Value {
-        const copy = try allocator.dupe(u8, s);
+        const copy = try unsafe { allocator.dupe(u8, s) };
         return Value{ tag: ValueTag.Str, strVal: copy };
     }
 
@@ -61,7 +63,7 @@ pub struct Value {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.tag) {
             ValueTag.Str => {
-                if (_.strVal.len > 0) allocator.free(_.strVal);
+                if (_.strVal.len > 0) unsafe { allocator.free(_.strVal); }
                 _.strVal = "";
             },
             ValueTag.List => {
@@ -75,7 +77,7 @@ pub struct Value {
             ValueTag.Map => {
                 let i: usize = 0;
                 while (i < _.mapVal.items.len) {
-                    if (_.mapVal.items[i].key.len > 0) allocator.free(_.mapVal.items[i].key);
+                    if (_.mapVal.items[i].key.len > 0) unsafe { allocator.free(_.mapVal.items[i].key); }
                     _.mapVal.items[i].value.deinit(allocator);
                     i += 1;
                 }
@@ -106,8 +108,8 @@ pub struct Value {
                 let out = Value.makeMap();
                 errdefer out.deinit(allocator);
                 for (entry of _.mapVal.items) {
-                    const k = try allocator.dupe(u8, entry.key);
-                    errdefer allocator.free(k);
+                    const k = try unsafe { allocator.dupe(u8, entry.key) };
+                    errdefer { unsafe { allocator.free(k); } }
                     const v = try entry.value.clone(allocator);
                     try out.mapVal.append(allocator, MapEntry{ key: k, value: v });
                 }
@@ -224,8 +226,8 @@ pub struct Value {
             }
             i += 1;
         }
-        const k = try allocator.dupe(u8, key);
-        errdefer allocator.free(k);
+        const k = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(k); } }
         try _.mapVal.append(allocator, MapEntry{ key: k, value: val });
     }
 
@@ -234,7 +236,7 @@ pub struct Value {
         let i: usize = 0;
         while (i < _.mapVal.items.len) {
             if (std.mem.eql(u8, _.mapVal.items[i].key, key)) {
-                allocator.free(_.mapVal.items[i].key);
+                unsafe { allocator.free(_.mapVal.items[i].key); }
                 _.mapVal.items[i].value.deinit(allocator);
                 * = _.mapVal.orderedRemove(i);
                 return true;
@@ -387,7 +389,7 @@ pub struct PropertyMap {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (_.entries.items[i].key.len > 0) allocator.free(_.entries.items[i].key);
+            if (_.entries.items[i].key.len > 0) unsafe { allocator.free(_.entries.items[i].key); }
             _.entries.items[i].value.deinit(allocator);
             i += 1;
         }
@@ -398,8 +400,8 @@ pub struct PropertyMap {
         let out = PropertyMap.init();
         errdefer out.deinit(allocator);
         for (entry of _.entries.items) {
-            const k = try allocator.dupe(u8, entry.key);
-            errdefer allocator.free(k);
+            const k = try unsafe { allocator.dupe(u8, entry.key) };
+            errdefer { unsafe { allocator.free(k); } }
             const v = try entry.value.clone(allocator);
             try out.entries.append(allocator, MapEntry{ key: k, value: v });
         }
@@ -466,8 +468,8 @@ pub struct PropertyMap {
             }
             i += 1;
         }
-        const k = try allocator.dupe(u8, key);
-        errdefer allocator.free(k);
+        const k = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(k); } }
         try _.entries.append(allocator, MapEntry{ key: k, value: val });
     }
 
@@ -492,7 +494,7 @@ pub struct PropertyMap {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].key, key)) {
-                allocator.free(_.entries.items[i].key);
+                unsafe { allocator.free(_.entries.items[i].key); }
                 _.entries.items[i].value.deinit(allocator);
                 * = _.entries.orderedRemove(i);
                 return true;
@@ -505,7 +507,7 @@ pub struct PropertyMap {
     pub fn clear(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (_.entries.items[i].key.len > 0) allocator.free(_.entries.items[i].key);
+            if (_.entries.items[i].key.len > 0) unsafe { allocator.free(_.entries.items[i].key); }
             _.entries.items[i].value.deinit(allocator);
             i += 1;
         }
@@ -639,7 +641,7 @@ pub fn containsIgnoreCase(haystack: []const u8, needle: []const u8): bool {
 }
 
 pub fn toLowerString(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         out[i] = toLowerAscii(s[i]);
@@ -650,35 +652,33 @@ pub fn toLowerString(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
 
 /// Convert camelCase to dash-case (e.g. "backgroundColor" -> "background-color").
 pub fn camelToDash(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of s) {
         if (ch >= 'A' && ch <= 'Z') {
-            try out.append(allocator, '-');
-            try out.append(allocator, ch + 32);
+            try out.appendByte('-');
+            try out.appendByte(ch + 32);
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Convert dash-case to camelCase (e.g. "background-color" -> "backgroundColor").
 pub fn dashToCamel(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let upperNext = false;
     for (ch of s) {
         if (ch == '-') {
             upperNext = true;
         } else if (upperNext) {
-            try out.append(allocator, toUpperAscii(ch));
+            try out.appendByte(toUpperAscii(ch));
             upperNext = false;
         } else {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn appendJsonEscapedString(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): !void {
@@ -1008,8 +1008,8 @@ pub fn sortF64Asc(items: []f64) {
 
 pub fn medianF64(allocator: std.mem.Allocator, values: []const f64): !f64 {
     if (values.len == 0) return 0.0;
-    const copy = try allocator.dupe(f64, values);
-    defer allocator.free(copy);
+    const copy = try unsafe { allocator.dupe(f64, values) };
+    defer { unsafe { allocator.free(copy); } }
     sortF64Asc(copy);
     const mid = copy.len / 2;
     if (copy.len % 2 == 1) return copy[mid];
@@ -1022,9 +1022,9 @@ pub struct DisjointSet {
     pub rank: []u32,
 
     pub static fn init(allocator: std.mem.Allocator, n: usize): !DisjointSet {
-        let parent = try allocator.alloc(usize, n);
-        errdefer allocator.free(parent);
-        let rank = try allocator.alloc(u32, n);
+        let parent = try unsafe { allocator.alloc(usize, n) };
+        errdefer { unsafe { allocator.free(parent); } }
+        let rank = try unsafe { allocator.alloc(u32, n) };
         let i: usize = 0;
         while (i < n) {
             parent[i] = i;
@@ -1035,8 +1035,8 @@ pub struct DisjointSet {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.parent);
-        allocator.free(_.rank);
+        unsafe { allocator.free(_.parent); }
+        unsafe { allocator.free(_.rank); }
     }
 
     pub fn find(*_, x: usize): usize {
@@ -1078,7 +1078,7 @@ pub struct StringSet {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (s of _.items.items) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
         }
         _.items.deinit(allocator);
     }
@@ -1087,7 +1087,7 @@ pub struct StringSet {
         let out = StringSet.init();
         errdefer out.deinit(allocator);
         for (s of _.items.items) {
-            const copy = try allocator.dupe(u8, s);
+            const copy = try unsafe { allocator.dupe(u8, s) };
             try out.items.append(allocator, copy);
         }
         return out;
@@ -1104,7 +1104,7 @@ pub struct StringSet {
         const trimmed = trimAscii(s);
         if (trimmed.len == 0) return false;
         if (_.has(trimmed)) return false;
-        const copy = try allocator.dupe(u8, trimmed);
+        const copy = try unsafe { allocator.dupe(u8, trimmed) };
         try _.items.append(allocator, copy);
         return true;
     }
@@ -1113,7 +1113,7 @@ pub struct StringSet {
         let i: usize = 0;
         while (i < _.items.items.len) {
             if (std.mem.eql(u8, _.items.items[i], s)) {
-                allocator.free(_.items.items[i]);
+                unsafe { allocator.free(_.items.items[i]); }
                 * = _.items.orderedRemove(i);
                 return true;
             }
@@ -1133,7 +1133,7 @@ pub struct StringSet {
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
         for (s of _.items.items) {
-            allocator.free(s);
+            unsafe { allocator.free(s); }
         }
         _.items.clearRetainingCapacity();
     }
@@ -1143,14 +1143,13 @@ pub struct StringSet {
     }
 
     pub fn join(allocator: std.mem.Allocator, sep: []const u8): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.items.items.len) {
-            if (i > 0) try out.appendSlice(allocator, sep);
-            try out.appendSlice(allocator, _.items.items[i]);
+            if (i > 0) try out.appendSlice(sep);
+            try out.appendSlice(_.items.items[i]);
             i += 1;
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

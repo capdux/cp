@@ -1,5 +1,7 @@
 // Source: npm/aws4fetch@1.0.20 (https://github.com/mhart/aws4fetch, MIT) | Upstream LOC: 292 -> CP LOC: 349 (119.5%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const HmacSha256 = std.crypto.auth.hmac.sha2.HmacSha256;
 
@@ -17,12 +19,12 @@ pub struct SignedRequest {
     authorization: ([]u8)?, signature: []u8,
 
     pub fn deinit(*_) {
-        _.alloc.free(_.method);
-        _.alloc.free(_.url);
-        for (h in _.headers.items) { _.alloc.free(h.key); _.alloc.free(h.value); }
+        unsafe { _.alloc.free(_.method); }
+        unsafe { _.alloc.free(_.url); }
+        for (h in _.headers.items) { unsafe { _.alloc.free(h.key); } unsafe { _.alloc.free(h.value); } }
         _.headers.deinit(_.alloc);
-        if (a := _.authorization) _.alloc.free(a);
-        _.alloc.free(_.signature);
+        if (a := _.authorization) unsafe { _.alloc.free(a); }
+        unsafe { _.alloc.free(_.signature); }
     }
     pub fn getHeader(name: []const u8): ([]const u8)? {
         for (h in _.headers.items) { if (std.ascii.eqlIgnoreCase(h.key, name)) return h.value; }
@@ -78,13 +80,12 @@ pub fn buf2hex(bytes: *const [32]u8): [64]u8 {
 fn isUnreserved(c: u8): bool { return std.ascii.isAlphanumeric(c) || c == '-' || c == '_' || c == '.' || c == '~'; }
 pub fn encodeRfc3986(alloc: std.mem.Allocator, input: []const u8, keep_slash: bool): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (c in input) {
-        if (isUnreserved(c) || (keep_slash && c == '/')) { try out.append(alloc, c); }
-        else { try out.append(alloc, '%'); try out.append(alloc, hex[(c >> 4) & 0x0f]); try out.append(alloc, hex[c & 0x0f]); }
+        if (isUnreserved(c) || (keep_slash && c == '/')) { try out.appendByte(c); }
+        else { try out.appendByte('%'); try out.appendByte(hex[(c >> 4) & 0x0f]); try out.appendByte(hex[c & 0x0f]); }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn hexVal(c: u8): u8? {
@@ -94,20 +95,19 @@ fn hexVal(c: u8): u8? {
     return null;
 }
 fn percentDecode(alloc: std.mem.Allocator, input: []const u8, plus_as_space: bool): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
-        if (plus_as_space && input[i] == '+') { try out.append(alloc, ' '); i += 1; }
+        if (plus_as_space && input[i] == '+') { try out.appendByte(' '); i += 1; }
         else if (input[i] == '%' && i + 2 < input.len) {
             if (hi := hexVal(input[i + 1])) {
-                if (lo := hexVal(input[i + 2])) { try out.append(alloc, (hi << 4) | lo); i += 3; continue; }
+                if (lo := hexVal(input[i + 2])) { try out.appendByte((hi << 4) | lo); i += 3; continue; }
             }
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
-        } else { try out.append(alloc, input[i]); i += 1; }
+        } else { try out.appendByte(input[i]); i += 1; }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn endsWithDashDigit(s: []const u8): bool { return s.len >= 2 && s[s.len - 2] == '-' && std.ascii.isDigit(s[s.len - 1]); }
@@ -182,14 +182,13 @@ fn queryLess(_: void, a: QueryParam, b: QueryParam): bool {
     return if (ko != .eq) ko == .lt else std.mem.order(u8, a.value, b.value) == .lt;
 }
 fn collapseSpaces(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let in_sp = false;
     for (c in std.mem.trim(u8, s, " \t\r\n")) {
-        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') { if (!in_sp) { try out.append(alloc, ' '); in_sp = true; } }
-        else { try out.append(alloc, c); in_sp = false; }
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') { if (!in_sp) { try out.appendByte(' '); in_sp = true; } }
+        else { try out.appendByte(c); in_sp = false; }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub struct AwsV4Signer {
@@ -201,7 +200,7 @@ pub struct AwsV4Signer {
         const parsed = parseUrl(_.opts.url);
         const method_raw = if (_.opts.method.len > 0) _.opts.method else if (_.opts.body.len > 0) "POST" else "GET";
         const method = try std.ascii.allocUpperString(_.alloc, method_raw);
-        errdefer _.alloc.free(method);
+        errdefer { unsafe { _.alloc.free(method); } }
         let amz_target: ([]const u8)? = null;
         let content_sha: ([]const u8)? = null;
         for (h in _.opts.headers) {
@@ -213,109 +212,105 @@ pub struct AwsV4Signer {
         const region = _.opts.region ?? (if (guessed.region.len > 0) guessed.region else "us-east-1");
         const append_tok = _.opts.append_session_token || std.mem.eql(u8, service, "iotdevicegateway");
 
-        let headers = std.ArrayList(Header).empty;
-        errdefer { for (h in headers.items) { _.alloc.free(h.key); _.alloc.free(h.value); } headers.deinit(_.alloc); }
+        let headers = ManagedVec<Header>.init(_.alloc);
+        errdefer { for (h in headers.items) { unsafe { _.alloc.free(h.key); } unsafe { _.alloc.free(h.value); } } headers.deinit(); }
         for (h in _.opts.headers) {
             if (std.ascii.eqlIgnoreCase(h.key, "host")) continue;
-            try headers.append(_.alloc, .{ .key = try std.ascii.allocLowerString(_.alloc, h.key), .value = try _.alloc.dupe(u8, h.value) });
+            try headers.push(.{ .key = try std.ascii.allocLowerString(_.alloc, h.key), .value = try unsafe { _.alloc.dupe(u8, h.value) } });
         }
         if (std.mem.eql(u8, service, "s3") && !_.opts.sign_query && content_sha == null) {
-            try headers.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "x-amz-content-sha256"), .value = try _.alloc.dupe(u8, "UNSIGNED-PAYLOAD") });
+            try headers.push(.{ .key = try unsafe { _.alloc.dupe(u8, "x-amz-content-sha256") }, .value = try unsafe { _.alloc.dupe(u8, "UNSIGNED-PAYLOAD") } });
             content_sha = "UNSIGNED-PAYLOAD";
         }
         if (!_.opts.sign_query) {
-            try headers.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "x-amz-date"), .value = try _.alloc.dupe(u8, _.opts.datetime) });
-            if (tok := _.opts.session_token) { if (!append_tok) try headers.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "x-amz-security-token"), .value = try _.alloc.dupe(u8, tok) }); }
+            try headers.push(.{ .key = try unsafe { _.alloc.dupe(u8, "x-amz-date") }, .value = try unsafe { _.alloc.dupe(u8, _.opts.datetime) } });
+            if (tok := _.opts.session_token) { if (!append_tok) try headers.push(.{ .key = try unsafe { _.alloc.dupe(u8, "x-amz-security-token") }, .value = try unsafe { _.alloc.dupe(u8, tok) } }); }
         }
-        let signable = std.ArrayList(Header).empty;
-        defer signable.deinit(_.alloc);
-        try signable.append(_.alloc, .{ .key = "host", .value = parsed.host });
-        for (h in headers.items) { if (_.opts.all_headers || !isUnsignableHeader(h.key)) try signable.append(_.alloc, h); }
+        let signable = ManagedVec<Header>.init(_.alloc);
+        try signable.push(.{ .key = "host", .value = parsed.host });
+        for (h in headers.items) { if (_.opts.all_headers || !isUnsignableHeader(h.key)) try signable.push(h); }
         std.mem.sort(Header, signable.items, {}, headerLess);
 
-        let signed_hdrs = std.ArrayList(u8).empty;
-        defer signed_hdrs.deinit(_.alloc);
-        let canon_hdrs = std.ArrayList(u8).empty;
-        defer canon_hdrs.deinit(_.alloc);
+        let signed_hdrs = OwnedBytes.init(_.alloc);
+        let canon_hdrs = OwnedBytes.init(_.alloc);
         let hi: usize = 0;
         for (h in signable.items) {
-            if (hi > 0) try signed_hdrs.append(_.alloc, ';');
+            if (hi > 0) try signed_hdrs.appendByte(';');
             hi += 1;
-            try signed_hdrs.appendSlice(_.alloc, h.key);
+            try signed_hdrs.appendSlice(h.key);
             const val = try collapseSpaces(_.alloc, h.value);
-            defer _.alloc.free(val);
-            try canon_hdrs.appendSlice(_.alloc, h.key);
-            try canon_hdrs.append(_.alloc, ':');
-            try canon_hdrs.appendSlice(_.alloc, val);
-            try canon_hdrs.append(_.alloc, '\n');
+            defer { unsafe { _.alloc.free(val); } }
+            try canon_hdrs.appendSlice(h.key);
+            try canon_hdrs.appendByte(':');
+            try canon_hdrs.appendSlice(val);
+            try canon_hdrs.appendByte('\n');
         }
         const date8 = _.opts.datetime[0..@min(8, _.opts.datetime.len)];
         const cred_scope = try std.fmt.allocPrint(_.alloc, "{s}/{s}/{s}/aws4_request", .{ date8, region, service });
-        defer _.alloc.free(cred_scope);
+        defer { unsafe { _.alloc.free(cred_scope); } }
 
-        let qparams = std.ArrayList(QueryParam).empty;
-        defer { for (q in qparams.items) { _.alloc.free(q.key); _.alloc.free(q.value); } qparams.deinit(_.alloc); }
+        let qparams = ManagedVec<QueryParam>.init(_.alloc);
+        defer { for (q in qparams.items) { unsafe { _.alloc.free(q.key); } unsafe { _.alloc.free(q.value); } } qparams.deinit(); }
         if (parsed.query.len > 0) {
             let qit = std.mem.splitScalar(u8, parsed.query, '&');
             while (seg := qit.next()) {
                 if (seg.len == 0) continue;
                 const eq = std.mem.indexOfScalar(u8, seg, '=');
                 const dk = try percentDecode(_.alloc, if (e := eq) seg[0..e] else seg, true);
-                defer _.alloc.free(dk);
+                defer { unsafe { _.alloc.free(dk); } }
                 const dv = try percentDecode(_.alloc, if (e := eq) seg[e + 1 ..] else "", true);
-                defer _.alloc.free(dv);
-                try qparams.append(_.alloc, .{ .key = try encodeRfc3986(_.alloc, dk, false), .value = try encodeRfc3986(_.alloc, dv, false) });
+                defer { unsafe { _.alloc.free(dv); } }
+                try qparams.push(.{ .key = try encodeRfc3986(_.alloc, dk, false), .value = try encodeRfc3986(_.alloc, dv, false) });
             }
         }
         if (_.opts.sign_query) {
             const cred_full = try std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ _.opts.access_key_id, cred_scope });
-            defer _.alloc.free(cred_full);
-            try qparams.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "X-Amz-Algorithm"), .value = try _.alloc.dupe(u8, "AWS4-HMAC-SHA256") });
-            try qparams.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "X-Amz-Credential"), .value = try encodeRfc3986(_.alloc, cred_full, false) });
-            try qparams.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "X-Amz-Date"), .value = try _.alloc.dupe(u8, _.opts.datetime) });
-            if (std.mem.eql(u8, service, "s3")) try qparams.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "X-Amz-Expires"), .value = try _.alloc.dupe(u8, "86400") });
-            try qparams.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "X-Amz-SignedHeaders"), .value = try encodeRfc3986(_.alloc, signed_hdrs.items, false) });
-            if (tok := _.opts.session_token) { if (!append_tok) try qparams.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "X-Amz-Security-Token"), .value = try encodeRfc3986(_.alloc, tok, false) }); }
+            defer { unsafe { _.alloc.free(cred_full); } }
+            try qparams.push(.{ .key = try unsafe { _.alloc.dupe(u8, "X-Amz-Algorithm") }, .value = try unsafe { _.alloc.dupe(u8, "AWS4-HMAC-SHA256") } });
+            try qparams.push(.{ .key = try unsafe { _.alloc.dupe(u8, "X-Amz-Credential") }, .value = try encodeRfc3986(_.alloc, cred_full, false) });
+            try qparams.push(.{ .key = try unsafe { _.alloc.dupe(u8, "X-Amz-Date") }, .value = try unsafe { _.alloc.dupe(u8, _.opts.datetime) } });
+            if (std.mem.eql(u8, service, "s3")) try qparams.push(.{ .key = try unsafe { _.alloc.dupe(u8, "X-Amz-Expires") }, .value = try unsafe { _.alloc.dupe(u8, "86400") } });
+            try qparams.push(.{ .key = try unsafe { _.alloc.dupe(u8, "X-Amz-SignedHeaders") }, .value = try encodeRfc3986(_.alloc, signed_hdrs.items, false) });
+            if (tok := _.opts.session_token) { if (!append_tok) try qparams.push(.{ .key = try unsafe { _.alloc.dupe(u8, "X-Amz-Security-Token") }, .value = try encodeRfc3986(_.alloc, tok, false) }); }
         }
         std.mem.sort(QueryParam, qparams.items, {}, queryLess);
-        let canon_qs = std.ArrayList(u8).empty;
-        defer canon_qs.deinit(_.alloc);
+        let canon_qs = OwnedBytes.init(_.alloc);
         let qi: usize = 0;
         for (q in qparams.items) {
-            if (qi > 0) try canon_qs.append(_.alloc, '&');
+            if (qi > 0) try canon_qs.appendByte('&');
             qi += 1;
-            try canon_qs.appendSlice(_.alloc, q.key);
-            try canon_qs.append(_.alloc, '=');
-            try canon_qs.appendSlice(_.alloc, q.value);
+            try canon_qs.appendSlice(q.key);
+            try canon_qs.appendByte('=');
+            try canon_qs.appendSlice(q.value);
         }
-        const decoded_path = if (std.mem.eql(u8, service, "s3")) try percentDecode(_.alloc, parsed.pathname, true) else try _.alloc.dupe(u8, parsed.pathname);
-        defer _.alloc.free(decoded_path);
-        const enc_path = if (_.opts.single_encode) try _.alloc.dupe(u8, decoded_path) else try encodeRfc3986(_.alloc, decoded_path, true);
-        defer _.alloc.free(enc_path);
+        const decoded_path = if (std.mem.eql(u8, service, "s3")) try percentDecode(_.alloc, parsed.pathname, true) else try unsafe { _.alloc.dupe(u8, parsed.pathname) };
+        defer { unsafe { _.alloc.free(decoded_path); } }
+        const enc_path = if (_.opts.single_encode) try unsafe { _.alloc.dupe(u8, decoded_path) } else try encodeRfc3986(_.alloc, decoded_path, true);
+        defer { unsafe { _.alloc.free(enc_path); } }
         const body_hash_buf = sha256Hex(_.opts.body);
         const body_hash: []const u8 = content_sha ?? (if (std.mem.eql(u8, service, "s3") && _.opts.sign_query) "UNSIGNED-PAYLOAD" else &body_hash_buf);
         const canonical_req = try std.fmt.allocPrint(_.alloc, "{s}\n{s}\n{s}\n{s}\n{s}\n{s}", .{ method, enc_path, canon_qs.items, canon_hdrs.items, signed_hdrs.items, body_hash });
-        defer _.alloc.free(canonical_req);
+        defer { unsafe { _.alloc.free(canonical_req); } }
         const canon_hash = sha256Hex(canonical_req);
         const string_to_sign = try std.fmt.allocPrint(_.alloc, "AWS4-HMAC-SHA256\n{s}\n{s}\n{s}", .{ _.opts.datetime, cred_scope, &canon_hash });
-        defer _.alloc.free(string_to_sign);
+        defer { unsafe { _.alloc.free(string_to_sign); } }
 
         const cache_key = try std.fmt.allocPrint(_.alloc, "{s},{s},{s},{s}", .{ _.opts.secret_access_key, date8, region, service });
-        defer _.alloc.free(cache_key);
+        defer { unsafe { _.alloc.free(cache_key); } }
         let k_creds: [32]u8 = undefined;
         if (cached := _.cache.get(cache_key)) { k_creds = cached; } else {
             const aws4_secret = try std.mem.concat(_.alloc, u8, &.{ "AWS4", _.opts.secret_access_key });
-            defer _.alloc.free(aws4_secret);
+            defer { unsafe { _.alloc.free(aws4_secret); } }
             const k_date = hmacSha256(aws4_secret, date8);
             const k_region = hmacSha256(&k_date, region);
             const k_service = hmacSha256(&k_region, service);
             k_creds = hmacSha256(&k_service, "aws4_request");
-            try _.cache.put(try _.alloc.dupe(u8, cache_key), k_creds);
+            try _.cache.put(try unsafe { _.alloc.dupe(u8, cache_key) }, k_creds);
         }
         const sig_raw = hmacSha256(&k_creds, string_to_sign);
         const sig_hex = buf2hex(&sig_raw);
-        const sig_owned = try _.alloc.dupe(u8, &sig_hex);
-        errdefer _.alloc.free(sig_owned);
+        const sig_owned = try unsafe { _.alloc.dupe(u8, &sig_hex) };
+        errdefer { unsafe { _.alloc.free(sig_owned); } }
 
         let final_url: []u8 = undefined;
         let auth_hdr: ([]u8)? = null;
@@ -324,8 +319,8 @@ pub struct AwsV4Signer {
         } else {
             const ah = try std.fmt.allocPrint(_.alloc, "AWS4-HMAC-SHA256 Credential={s}/{s}, SignedHeaders={s}, Signature={s}", .{ _.opts.access_key_id, cred_scope, signed_hdrs.items, sig_owned });
             auth_hdr = ah;
-            try headers.append(_.alloc, .{ .key = try _.alloc.dupe(u8, "authorization"), .value = try _.alloc.dupe(u8, ah) });
-            final_url = try _.alloc.dupe(u8, _.opts.url);
+            try headers.push(.{ .key = try unsafe { _.alloc.dupe(u8, "authorization") }, .value = try unsafe { _.alloc.dupe(u8, ah) } });
+            final_url = try unsafe { _.alloc.dupe(u8, _.opts.url) };
         }
         return .{ .alloc = _.alloc, .method = method, .url = final_url, .headers = headers, .authorization = auth_hdr, .signature = sig_owned };
     }
@@ -339,7 +334,7 @@ pub struct AwsClient {
     }
     pub fn deinit(*_) {
         let it = _.cache.keyIterator();
-        while (k := it.next()) _.alloc.free(k.*);
+        while (k := it.next()) unsafe { _.alloc.free(k.*); }
         _.cache.deinit();
     }
     pub fn sign(*_, url: []const u8, method: []const u8, headers: []const Header, body: []const u8, datetime: []const u8, sign_query: bool): !SignedRequest {

@@ -341,9 +341,9 @@ pub struct AuthenticationRequired {
 
     /// Record a `WWW-Authenticate` header value in server-supplied order.
     pub fn addChallenge(*_, alloc: std.mem.Allocator, value: []const u8): bool {
-        const copy = alloc.dupe(u8, value) catch return false;
+        const copy = unsafe { alloc.dupe(u8, value) } catch return false;
         _.www_authenticate.append(alloc, copy) catch {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return false;
         };
         return true;
@@ -378,7 +378,7 @@ pub struct AuthenticationRequired {
     /// Free all owned challenge strings.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (item of _.www_authenticate.items) {
-            alloc.free(item);
+            unsafe { alloc.free(item); }
         }
         _.www_authenticate.deinit(alloc);
     }
@@ -506,7 +506,7 @@ pub struct TransportError {
 
     /// Construct an `UnsupportedProtocolVersion` error with an owned copy of `version`.
     pub static fn unsupportedProtocolVersionOwned(alloc: std.mem.Allocator, version: []const u8): TransportError {
-        const copy = alloc.dupe(u8, version) catch {
+        const copy = unsafe { alloc.dupe(u8, version) } catch {
             return TransportError.unsupportedProtocolVersion(version);
         };
         return TransportError {
@@ -560,7 +560,7 @@ pub struct TransportError {
 
     /// Construct an `AmbiguousPath` error with an owned copy of `path`.
     pub static fn ambiguousPathOwned(alloc: std.mem.Allocator, path: []const u8): TransportError {
-        const copy = alloc.dupe(u8, path) catch return TransportError.ambiguousPath(path);
+        const copy = unsafe { alloc.dupe(u8, path) } catch return TransportError.ambiguousPath(path);
         return TransportError {
             kind: TransportErrorKind.AmbiguousPath,
             message: "The repository path could be mistaken for a command-line argument",
@@ -641,11 +641,11 @@ pub struct TransportError {
     /// Free any heap-owned strings inside this error.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (m := _.owned_message) {
-            alloc.free(m);
+            unsafe { alloc.free(m); }
             _.owned_message = null;
         }
         if (d := _.owned_detail) {
-            alloc.free(d);
+            unsafe { alloc.free(d); }
             _.owned_detail = null;
         }
     }

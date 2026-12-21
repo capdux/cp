@@ -233,13 +233,13 @@ pub fn passRestructBlock(nodes: *[]CssNode, stats: *CleanStats) {
 
 fn tryCollapseFourSideShorthand(alloc: std.mem.Allocator, decls: *[]Declaration, prefix: []const u8, stats: *CleanStats): !void {
     const p_top = try std.fmt.allocPrint(alloc, "{s}-top", .{prefix});
-    defer alloc.free(p_top);
+    defer { unsafe { alloc.free(p_top); } }
     const p_right = try std.fmt.allocPrint(alloc, "{s}-right", .{prefix});
-    defer alloc.free(p_right);
+    defer { unsafe { alloc.free(p_right); } }
     const p_bottom = try std.fmt.allocPrint(alloc, "{s}-bottom", .{prefix});
-    defer alloc.free(p_bottom);
+    defer { unsafe { alloc.free(p_bottom); } }
     const p_left = try std.fmt.allocPrint(alloc, "{s}-left", .{prefix});
-    defer alloc.free(p_left);
+    defer { unsafe { alloc.free(p_left); } }
 
     let i_top: usize? = null;
     let i_right: usize? = null;
@@ -268,7 +268,7 @@ fn tryCollapseFourSideShorthand(alloc: std.mem.Allocator, decls: *[]Declaration,
         decls[i_left.?].value,
     };
     const collapsed = (try compressFourSided(alloc, &toks)) orelse return;
-    decls[i_top.?].property = try alloc.dupe(u8, prefix);
+    decls[i_top.?].property = try unsafe { alloc.dupe(u8, prefix) };
     decls[i_top.?].value = collapsed;
     decls[i_right.?].removed = true;
     decls[i_bottom.?].removed = true;

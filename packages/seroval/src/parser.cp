@@ -219,7 +219,7 @@ pub struct ParserContext {
             while (i < v.props.items.len) : (i += 1) {
                 const p = v.props.items[i];
                 const val_node = try _.parseValue(p.value_id, depth + 1);
-                const key_dup = try _.allocator.dupe(u8, p.key);
+                const key_dup = try unsafe { _.allocator.dupe(u8, p.key) };
                 try _.arena.getMut(node_idx).p_props.append(_.allocator, NodeProp{
                     key: key_dup,
                     value_node: val_node,
@@ -259,7 +259,7 @@ pub struct ParserContext {
             while (i < v.props.items.len) : (i += 1) {
                 const p = v.props.items[i];
                 const vn = try _.parseValue(p.value_id, depth + 1);
-                const kd = try _.allocator.dupe(u8, p.key);
+                const kd = try unsafe { _.allocator.dupe(u8, p.key) };
                 try _.arena.getMut(node_idx).p_props.append(_.allocator, NodeProp{ key: kd, value_node: vn });
             }
             return node_idx;
@@ -276,7 +276,7 @@ pub struct ParserContext {
             while (i < v.props.items.len) : (i += 1) {
                 const p = v.props.items[i];
                 const vn = try _.parseValue(p.value_id, depth + 1);
-                const kd = try _.allocator.dupe(u8, p.key);
+                const kd = try unsafe { _.allocator.dupe(u8, p.key) };
                 try _.arena.getMut(node_idx).p_props.append(_.allocator, NodeProp{ key: kd, value_node: vn });
             }
             return node_idx;

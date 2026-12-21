@@ -3,6 +3,8 @@ import { strEq } from "cap:ascii";
 import { TokenType, EOF, tokenLabel, tokenName } from "./tokens.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Separator used in follow-set keys (matches upstream `constants.ts`).
 pub const IN: string = "_~IN~_";
 
@@ -861,7 +863,7 @@ pub fn appendJsonEscaped(
             else => {
                 if (ch < 0x20) {
                     const esc = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{ch});
-                    defer allocator.free(esc);
+                    defer { unsafe { allocator.free(esc); } }
                     try buf.appendSlice(allocator, esc);
                 } else {
                     try buf.append(allocator, ch);
@@ -917,7 +919,7 @@ pub fn writeSerializedGastJson(
         try buf.appendSlice(allocator, ",\n");
         try appendIndent(allocator, buf, depth + 1);
         const idx_str = try std.fmt.allocPrint(allocator, "\"idx\": {d}", .{node.idx});
-        defer allocator.free(idx_str);
+        defer { unsafe { allocator.free(idx_str); } }
         try buf.appendSlice(allocator, idx_str);
     }
     if (node.separator_name.len > 0) {
@@ -957,20 +959,19 @@ pub fn serializeGrammarToJson(
     allocator: std.mem.Allocator,
     grammar: []const ISerializedGast,
 ): string! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
-    try buf.appendSlice(allocator, "[\n");
+    try buf.appendSlice("[\n");
     let i: usize = 0;
     while (i < grammar.len) : (i += 1) {
         try appendIndent(allocator, *buf, 1);
         try writeSerializedGastJson(allocator, *buf, &grammar[i], 1);
         if (i + 1 < grammar.len) {
-            try buf.appendSlice(allocator, ",\n");
+            try buf.appendSlice(",\n");
         } else {
-            try buf.appendSlice(allocator, "\n");
+            try buf.appendSlice("\n");
         }
     }
-    try buf.append(allocator, ']');
-    return try buf.toOwnedSlice(allocator);
+    try buf.appendByte(']');
+    return try buf.toOwnedSlice();
 }

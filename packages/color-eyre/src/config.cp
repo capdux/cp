@@ -2,6 +2,8 @@
 // Mirrors crates.io/color-eyre/src/config.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { startsWith } from "cap:ascii";
 import { Style, ThemeColor, EnvSection, writeSourceSnippet } from "./writers.cp";
 import { GithubIssueConfig } from "./section_github.cp";
@@ -277,14 +279,14 @@ pub struct Frame {
     ): !Frame {
         let n_copy: ([]u8)? = null;
         if (n := name) {
-            n_copy = try alloc.dupe(u8, n);
+            n_copy = try unsafe { alloc.dupe(u8, n) };
         }
         errdefer {
-            if (nc := n_copy) { alloc.free(nc); }
+            if (nc := n_copy) { unsafe { alloc.free(nc); } }
         }
         let f_copy: ([]u8)? = null;
         if (f := filename) {
-            f_copy = try alloc.dupe(u8, f);
+            f_copy = try unsafe { alloc.dupe(u8, f) };
         }
         return Frame {
             name: n_copy,
@@ -304,11 +306,11 @@ pub struct Frame {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (n := _.name) {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             _.name = null;
         }
         if (f := _.filename) {
-            alloc.free(f);
+            unsafe { alloc.free(f); }
             _.filename = null;
         }
     }
@@ -644,7 +646,7 @@ pub struct PanicReport {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (ps := _.panic_section) {
-            alloc.free(ps);
+            unsafe { alloc.free(ps); }
             _.panic_section = null;
         }
         if (_.backtrace != null) {
@@ -744,7 +746,7 @@ pub struct PanicHook {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (ps := _.panic_section) {
-            alloc.free(ps);
+            unsafe { alloc.free(ps); }
             _.panic_section = null;
         }
         _.filters.deinit(alloc);
@@ -758,10 +760,10 @@ pub struct PanicHook {
     pub fn panicReport(alloc: std.mem.Allocator, info: PanicInfo, bt_opt: Backtrace?): !PanicReport {
         let ps_copy: ([]u8)? = null;
         if (ps := _.panic_section) {
-            ps_copy = try alloc.dupe(u8, ps);
+            ps_copy = try unsafe { alloc.dupe(u8, ps) };
         }
         errdefer {
-            if (p := ps_copy) { alloc.free(p); }
+            if (p := ps_copy) { unsafe { alloc.free(p); } }
         }
 
         let bt_copy: Backtrace? = null;
@@ -920,7 +922,7 @@ pub struct HookBuilder {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (ps := _.panic_section_val) {
-            alloc.free(ps);
+            unsafe { alloc.free(ps); }
             _.panic_section_val = null;
         }
         _.filters.deinit(alloc);
@@ -937,9 +939,9 @@ pub struct HookBuilder {
 
     pub fn panicSection(*_, alloc: std.mem.Allocator, text: []const u8): !*HookBuilder {
         if (prev := _.panic_section_val) {
-            alloc.free(prev);
+            unsafe { alloc.free(prev); }
         }
-        _.panic_section_val = try alloc.dupe(u8, text);
+        _.panic_section_val = try unsafe { alloc.dupe(u8, text) };
         return _;
     }
 
@@ -1001,26 +1003,24 @@ pub struct HookBuilder {
 
     /// Build both `PanicHook` and `EyreHook` from this builder's configuration.
     pub fn intoHooks(alloc: std.mem.Allocator): !HooksPair {
-        let panic_filters = std.ArrayListUnmanaged(FrameFilterFn).empty;
-        errdefer panic_filters.deinit(alloc);
-        let eyre_filters = std.ArrayListUnmanaged(FrameFilterFn).empty;
-        errdefer eyre_filters.deinit(alloc);
+        let panic_filters = ManagedVec<FrameFilterFn>.init(alloc);
+        let eyre_filters = ManagedVec<FrameFilterFn>.init(alloc);
 
         if (_.use_default_filters) {
-            try panic_filters.append(alloc, defaultFrameFilter);
-            try eyre_filters.append(alloc, defaultFrameFilter);
+            try panic_filters.push(defaultFrameFilter);
+            try eyre_filters.push(defaultFrameFilter);
         }
         for (flt of _.filters.items) {
-            try panic_filters.append(alloc, flt);
-            try eyre_filters.append(alloc, flt);
+            try panic_filters.push(flt);
+            try eyre_filters.push(flt);
         }
 
         let ps_copy: ([]u8)? = null;
         if (ps := _.panic_section_val) {
-            ps_copy = try alloc.dupe(u8, ps);
+            ps_copy = try unsafe { alloc.dupe(u8, ps) };
         }
         errdefer {
-            if (p := ps_copy) { alloc.free(p); }
+            if (p := ps_copy) { unsafe { alloc.free(p); } }
         }
 
         let gh_panic: GithubIssueConfig? = null;

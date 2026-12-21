@@ -107,7 +107,7 @@ pub struct CompiledLogger {
     /// Release all resources owned by this compiled logger.
     pub fn deinit(*_) {
         _.root.deinit();
-        _.alloc.destroy(_.root);
+        unsafe { _.alloc.destroy(_.root); }
     }
 }
 
@@ -378,7 +378,7 @@ fn compileOutput(alloc: std.mem.Allocator, out: Output): !CompiledOutput {
         },
         .dispatch_kind => |child| {
             const compiled = try child.intoRuntimeDispatch();
-            alloc.destroy(child);
+            unsafe { alloc.destroy(child); }
             return CompiledOutput {
                 max_level: compiled.max_level,
                 output: RuntimeOutput { dispatch_out: compiled.root },
@@ -437,7 +437,7 @@ pub struct Dispatch {
 
     /// Allocate a `Dispatch` on the heap (convenient for passing to `chainDispatch`).
     pub static fn create(alloc: std.mem.Allocator): !*Dispatch {
-        let ptr = try alloc.create(Dispatch);
+        let ptr = try unsafe { alloc.create(Dispatch) };
         ptr.* = Dispatch.init(alloc);
         return ptr;
     }
@@ -498,8 +498,8 @@ pub struct Dispatch {
                 return _;
             }
         }
-        const duped = try _.alloc.dupe(u8, module);
-        errdefer _.alloc.free(duped);
+        const duped = try unsafe { _.alloc.dupe(u8, module) };
+        errdefer { unsafe { _.alloc.free(duped); } }
         try _.levels.append(_.alloc, ModuleLevelEntry {
             module: duped,
             level: lvl,
@@ -609,11 +609,11 @@ pub struct Dispatch {
         const effective_max = self_max.minWith(children_max);
 
         const filter_slice = try _.filters.toOwnedSlice(_.alloc);
-        errdefer _.alloc.free(filter_slice);
+        errdefer { unsafe { _.alloc.free(filter_slice); } }
 
         const out_slice = try compiled_outputs.toOwnedSlice(_.alloc);
 
-        let root = try _.alloc.create(RuntimeDispatch);
+        let root = try unsafe { _.alloc.create(RuntimeDispatch) };
         root.* = RuntimeDispatch {
             alloc: _.alloc,
             outputs: out_slice,
@@ -641,15 +641,15 @@ pub struct Dispatch {
                 },
                 .syslog_kind => |s| {
                     s.deinit();
-                    _.alloc.destroy(s);
+                    unsafe { _.alloc.destroy(s); }
                 },
                 .date_based_kind => |db| {
                     db.deinit();
-                    _.alloc.destroy(db);
+                    unsafe { _.alloc.destroy(db); }
                 },
                 .dispatch_kind => |child| {
                     child.deinit();
-                    _.alloc.destroy(child);
+                    unsafe { _.alloc.destroy(child); }
                 },
                 .shared_dispatch_kind => |sd| {
                     let mut_sd = sd;
@@ -660,7 +660,7 @@ pub struct Dispatch {
         }
         _.outputs.deinit(_.alloc);
         for (entry of _.levels.items) {
-            _.alloc.free(entry.module);
+            unsafe { _.alloc.free(entry.module); }
         }
         _.levels.deinit(_.alloc);
         _.filters.deinit(_.alloc);

@@ -1,5 +1,7 @@
 // Full Unicode BMP Canonical NFD 2-Codepoint Decomposition Table + Hangul Algorithmic NFD/NFC
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeUtf8Char, encodeUtf8Char } from "./types.cp";
 
 pub struct Nfd2Entry { pub src: u32; pub first: u32; pub second: u32; }
@@ -1033,8 +1035,7 @@ pub fn decomposeHangul(cp: u32, out: *[3]u32): usize {
 }
 
 pub fn decomposeNfdString(alloc: std.mem.Allocator, input: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const dc = decodeUtf8Char(input[i..]);
@@ -1046,20 +1047,20 @@ pub fn decomposeNfdString(alloc: std.mem.Allocator, input: string): ![]u8 {
             while (k < hn) {
                 let ub: [4]u8 = [0; 4];
                 const n = encodeUtf8Char(h_buf[k], &ub);
-                out.appendSlice(alloc, ub[0..n])?;
+                out.appendSlice(ub[0..n])?;
                 k += 1;
             }
         } else if (e := lookupNfd2(dc.cp)) {
             let ub1: [4]u8 = [0; 4];
             const n1 = encodeUtf8Char(e.first, &ub1);
-            out.appendSlice(alloc, ub1[0..n1])?;
+            out.appendSlice(ub1[0..n1])?;
             let ub2: [4]u8 = [0; 4];
             const n2 = encodeUtf8Char(e.second, &ub2);
-            out.appendSlice(alloc, ub2[0..n2])?;
+            out.appendSlice(ub2[0..n2])?;
         } else {
-            out.appendSlice(alloc, input[i..(i + step)])?;
+            out.appendSlice(input[i..(i + step)])?;
         }
         i += step;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

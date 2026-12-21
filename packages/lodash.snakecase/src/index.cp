@@ -1,5 +1,7 @@
 // Source: npm/lodash.snakecase@4.1.1 (https://github.com/lodash/lodash, MIT) | Upstream LOC: 435 -> CP LOC: 403 (92.6%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlpha, isDigit, isAlnum, toLowerByte } from "cap:ascii";
 import { decodeCodepoint } from "cap:utf8";
 
@@ -168,15 +170,14 @@ pub fn deburrLetter(cp: u32): ([]const u8)? {
 /// Deburrs `input` by converting Latin-1 Supplement and Latin Extended-A letters to
 /// basic Latin letters and removing combining diacritical marks.
 pub fn deburr(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.ensureTotalCapacity(allocator, input.len);
+    let out = OwnedBytes.init(allocator);
+    try out.reserve(input.len);
 
     let i: usize = 0;
     while (i < input.len) {
         const b = input[i];
         if (b < 0x80) {
-            try out.append(allocator, b);
+            try out.appendByte(b);
             i += 1;
             continue;
         }
@@ -188,21 +189,20 @@ pub fn deburr(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
                 continue;
             }
             if (mapped := deburrLetter(decoded.codepoint)) {
-                try out.appendSlice(allocator, mapped);
+                try out.appendSlice(mapped);
                 i += step;
                 continue;
             }
         }
-        try out.appendSlice(allocator, input[i .. i + step]);
+        try out.appendSlice(input[i .. i + step]);
         i += step;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Removes ASCII apostrophes (`'`) and Unicode right single quotation marks (`\u2019`).
 pub fn stripApostrophes(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '\'') {
@@ -213,10 +213,10 @@ pub fn stripApostrophes(allocator: std.mem.Allocator, input: []const u8): ![]u8 
             i += 3;
             continue;
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Checks if `input` contains a compound or Unicode word needing `unicodeWords`
@@ -292,7 +292,7 @@ fn tokenizeCodepoints(allocator: std.mem.Allocator, input: []const u8): ![]CpTok
 /// Splits a Unicode / camelCase / compound `input` string into words (`unicodeWords`).
 pub fn unicodeWords(allocator: std.mem.Allocator, input: []const u8): ![][]const u8 {
     const tokens = try tokenizeCodepoints(allocator, input);
-    defer allocator.free(tokens);
+    defer { unsafe { allocator.free(tokens); } }
 
     let list: std.ArrayListUnmanaged([]const u8) = .empty;
     errdefer list.deinit(allocator);
@@ -353,7 +353,7 @@ pub fn unicodeWords(allocator: std.mem.Allocator, input: []const u8): ![][]const
 /// Splits `input` into an array of its words (matching `_.words(string)`).
 pub fn words(allocator: std.mem.Allocator, input: []const u8): ![][]const u8 {
     if (input.len == 0) {
-        return try allocator.alloc([]const u8, 0);
+        return try unsafe { allocator.alloc([]const u8, 0) };
     }
     if (hasUnicodeWord(input)) {
         return try unicodeWords(allocator, input);
@@ -370,34 +370,33 @@ pub fn words(allocator: std.mem.Allocator, input: []const u8): ![][]const u8 {
 /// - `snakeCase(alloc, "déjà vu")` => `"deja_vu"`
 pub fn snakeCase(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     if (input.len == 0) {
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
     const deburred = try deburr(allocator, input);
-    defer allocator.free(deburred);
+    defer { unsafe { allocator.free(deburred); } }
 
     const cleaned = try stripApostrophes(allocator, deburred);
-    defer allocator.free(cleaned);
+    defer { unsafe { allocator.free(cleaned); } }
 
     const word_list = try words(allocator, cleaned);
-    defer allocator.free(word_list);
+    defer { unsafe { allocator.free(word_list); } }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     for (idx of 0..word_list.len) {
         if (idx > 0) {
-            try out.append(allocator, '_');
+            try out.appendByte('_');
         }
         const w = word_list[idx];
         for (j of 0..w.len) {
-            try out.append(allocator, toLowerByte(w[j]));
+            try out.appendByte(toLowerByte(w[j]));
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Converts an optional string to snake case (`null` returns `""`, matching `_.snakeCase(null)`).
 pub fn snakeCaseOptional(allocator: std.mem.Allocator, input: ([]const u8)?): ![]u8 {
-    const s = input orelse return try allocator.dupe(u8, "");
+    const s = input orelse return try unsafe { allocator.dupe(u8, "") };
     return try snakeCase(allocator, s);
 }

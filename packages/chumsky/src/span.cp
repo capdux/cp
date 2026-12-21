@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Ordering comparison result for spans and offsets.
 pub enum SpanOrder {
     Less,
@@ -489,25 +491,24 @@ pub struct SourceMap {
 
     /// Format a diagnostic snippet pointing at `span` with a caret underline.
     fn formatSnippet(alloc: std.mem.Allocator, span: SimpleSpan, message: string): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const lc = _.spanToLineCol(span);
         try out.print(alloc, "{s}:{d}:{d}: {s}\n", .{ _.name, lc.start.line, lc.start.col, message });
         if (line := _.lineText(lc.start.line)) {
             try out.print(alloc, " {d} | {s}\n", .{ lc.start.line, line });
-            try out.appendSlice(alloc, "   | ");
+            try out.appendSlice("   | ");
             let c: usize = 1;
             while (c < lc.start.col) : (c += 1) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
             }
             const width = if (lc.isSingleLine() && lc.end.col > lc.start.col) lc.end.col - lc.start.col else 1;
             let w: usize = 0;
             while (w < width) : (w += 1) {
-                try out.append(alloc, '^');
+                try out.appendByte('^');
             }
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 

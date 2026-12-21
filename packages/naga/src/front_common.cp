@@ -167,7 +167,7 @@ pub fn generateRayDescType(allocator: std.mem.Allocator, module: *Module): Handl
         Type.unnamed(.Vector { size: .Tri, scalar: Scalar.F32 }),
         Span.UNDEFINED,
     );
-    let members = try allocator.alloc(StructMember, 6);
+    let members = try unsafe { allocator.alloc(StructMember, 6) };
     members[0] = StructMember{ name: "flags", ty: u32_ty, binding: null, offset: 0 };
     members[1] = StructMember{ name: "cull_mask", ty: u32_ty, binding: null, offset: 4 };
     members[2] = StructMember{ name: "tmin", ty: f32_ty, binding: null, offset: 8 };
@@ -202,7 +202,7 @@ pub fn generateRayIntersectionType(allocator: std.mem.Allocator, module: *Module
         Type.unnamed(.Matrix { columns: .Quad, rows: .Tri, scalar: Scalar.F32 }),
         Span.UNDEFINED,
     );
-    let members = try allocator.alloc(StructMember, 10);
+    let members = try unsafe { allocator.alloc(StructMember, 10) };
     members[0] = StructMember{ name: "kind", ty: u32_ty, binding: null, offset: 0 };
     members[1] = StructMember{ name: "t", ty: f32_ty, binding: null, offset: 4 };
     members[2] = StructMember{ name: "instance_custom_data", ty: u32_ty, binding: null, offset: 8 };

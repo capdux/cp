@@ -1,5 +1,7 @@
 // Source: npm/css-declaration-sorter@7.4.0 (https://github.com/Siilwyn/css-declaration-sorter, ISC) | Upstream LOC: 2625 -> CP LOC: 2710 (103.2%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { strEq, isAlnum, trim } from "cap:ascii";
 import { SHORTHAND_DATA } from "./shorthand_data.cp";
 import { ALPHABETICAL_PROPERTIES } from "./orders/alphabetical.cp";
@@ -157,8 +159,7 @@ pub fn sortDeclarations(nodes: []CssNode, opts: SorterOptions) {
 }
 
 pub fn sortCssBlock(allocator: std.mem.Allocator, block: []const u8, opts: SorterOptions): ![]u8 {
-    let nodes: std.ArrayList(CssNode) = .empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<CssNode>.init(allocator);
 
     let it = std.mem.splitScalar(u8, block, ';');
     while (part := it.next()) {
@@ -169,20 +170,19 @@ pub fn sortCssBlock(allocator: std.mem.Allocator, block: []const u8, opts: Sorte
         const prop = trim(trimmed[0..colon.?]);
         const val = trim(trimmed[colon.? + 1 ..]);
         if (prop.len > 0) {
-            try nodes.append(allocator, CssNode.decl(prop, val));
+            try nodes.push(CssNode.decl(prop, val));
         }
     }
 
     sortDeclarations(nodes.items, opts);
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..nodes.items.len) {
-        if (i > 0) try out.append(allocator, ' ');
-        try out.appendSlice(allocator, nodes.items[i].prop);
-        try out.appendSlice(allocator, ": ");
-        try out.appendSlice(allocator, nodes.items[i].val);
-        try out.append(allocator, ';');
+        if (i > 0) try out.appendByte(' ');
+        try out.appendSlice(nodes.items[i].prop);
+        try out.appendSlice(": ");
+        try out.appendSlice(nodes.items[i].val);
+        try out.appendByte(';');
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

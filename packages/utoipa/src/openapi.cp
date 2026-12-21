@@ -831,7 +831,7 @@ pub struct OpenApi {
     /// Serialize and validate the generated JSON against strict RFC 8259 rules.
     pub fn validateJson(alloc: std.mem.Allocator): !bool {
         const json = try _.toJson(alloc);
-        defer alloc.free(json);
+        defer { unsafe { alloc.free(json); } }
         return isValidJson(json);
     }
 }

@@ -1,5 +1,7 @@
 // Source: npm/hookable@6.1.2 (https://github.com/unjs/hookable, MIT) | Upstream LOC: 257 -> CP LOC: 273 (106.2%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 pub type HookCallbackFn = *const fn ((*anyopaque)?, []const []const u8) void;
 pub type SpyCallbackFn = *const fn ((*anyopaque)?, *HookSpyEvent) void;
 pub type HookCallerFn = *const fn ([]const HookCallback, []const []const u8, []const u8) void;
@@ -30,26 +32,26 @@ pub struct HookTask {
 pub fn createTask(name: []const u8) -> HookTask { return HookTask{ .name = name }; }
 fn flatHooksInto(alloc: std.mem.Allocator, entries: []const NestedHookEntry, out: *std.ArrayListUnmanaged(HookEntry), parent: ([]const u8)?) -> !void {
     for (entry of entries) {
-        const full = if (p := parent) try std.fmt.allocPrint(alloc, "{s}:{s}", .{ p, entry.key }) else try alloc.dupe(u8, entry.key);
+        const full = if (p := parent) try std.fmt.allocPrint(alloc, "{s}:{s}", .{ p, entry.key }) else try unsafe { alloc.dupe(u8, entry.key) };
         switch (entry.node) {
             .callback => |cb| try out.append(alloc, HookEntry{ .name = full, .callback = cb }),
-            .group => |children| { defer alloc.free(full); try flatHooksInto(alloc, children, out, full); },
+            .group => |children| { defer unsafe { alloc.free(full); } try flatHooksInto(alloc, children, out, full); },
         }
     }
 }
 pub fn flatHooks(allocator: std.mem.Allocator, configHooks: []const NestedHookEntry, parentName: ([]const u8)?) -> ![]HookEntry {
     let out: std.ArrayListUnmanaged(HookEntry) = .empty;
-    errdefer { for (e of out.items) allocator.free(e.name); out.deinit(allocator); }
+    errdefer { for (e of out.items) unsafe { allocator.free(e.name); } out.deinit(allocator); }
     try flatHooksInto(allocator, configHooks, &out, parentName);
     return out.toOwnedSlice(allocator);
 }
 pub fn freeFlatHooks(allocator: std.mem.Allocator, entries: []HookEntry) {
-    for (e of entries) allocator.free(e.name);
-    allocator.free(entries);
+    for (e of entries) unsafe { allocator.free(e.name); }
+    unsafe { allocator.free(entries); }
 }
 pub fn mergeHooks(allocator: std.mem.Allocator, hookTrees: []const []const NestedHookEntry) -> ![]MergedHookGroup {
-    let buckets: std.ArrayListUnmanaged(HookBucket) = .empty;
-    errdefer { for (i of 0..buckets.items.len) { allocator.free(buckets.items[i].name); buckets.items[i].callbacks.deinit(allocator); } buckets.deinit(allocator); }
+    let buckets = ManagedVec<HookBucket>.init(allocator);
+    errdefer { for (i of 0..buckets.items.len) { unsafe { allocator.free(buckets.items[i].name); } buckets.items[i].callbacks.deinit(allocator); } buckets.deinit(); }
     for (tree of hookTrees) {
         const flat = try flatHooks(allocator, tree, null);
         defer freeFlatHooks(allocator, flat);
@@ -57,23 +59,23 @@ pub fn mergeHooks(allocator: std.mem.Allocator, hookTrees: []const []const Neste
             let found: usize? = null;
             for (m of 0..buckets.items.len) if (std.mem.eql(u8, buckets.items[m].name, item.name)) { found = m; break; }
             if (idx := found) { try buckets.items[idx].callbacks.append(allocator, item.callback); } else {
-                const name = try allocator.dupe(u8, item.name);
-                errdefer allocator.free(name);
-                let cbs: std.ArrayListUnmanaged(HookCallback) = .empty;
-                try cbs.append(allocator, item.callback);
-                try buckets.append(allocator, HookBucket{ .name = name, .callbacks = cbs });
+                const name = try unsafe { allocator.dupe(u8, item.name) };
+                errdefer { unsafe { allocator.free(name); } }
+                let cbs = ManagedVec<HookCallback>.init(allocator);
+                try cbs.push(item.callback);
+                try buckets.push(HookBucket{ .name = name, .callbacks = cbs });
             }
         }
     }
     let result: std.ArrayListUnmanaged(MergedHookGroup) = .empty;
-    errdefer { for (g of result.items) { allocator.free(g.name); allocator.free(g.callbacks); } result.deinit(allocator); }
+    errdefer { for (g of result.items) { unsafe { allocator.free(g.name); } unsafe { allocator.free(g.callbacks); } } result.deinit(allocator); }
     for (i of 0..buckets.items.len) try result.append(allocator, MergedHookGroup{ .name = buckets.items[i].name, .callbacks = try buckets.items[i].callbacks.toOwnedSlice(allocator) });
-    buckets.deinit(allocator);
+    buckets.deinit();
     return result.toOwnedSlice(allocator);
 }
 pub fn freeMergedHooks(allocator: std.mem.Allocator, groups: []MergedHookGroup) {
-    for (g of groups) { allocator.free(g.name); allocator.free(g.callbacks); }
-    allocator.free(groups);
+    for (g of groups) { unsafe { allocator.free(g.name); } unsafe { allocator.free(g.callbacks); } }
+    unsafe { allocator.free(groups); }
 }
 pub fn serial(tasks: []const []const u8, ctx: (*anyopaque)?, func: *const fn ((*anyopaque)?, []const u8) void) { for (t of tasks) func(ctx, t); }
 pub fn serialCaller(hooks: []const HookCallback, args: []const []const u8) { for (h of hooks) h.call(args); }
@@ -102,9 +104,9 @@ pub struct Hookable {
         _.buckets.deinit(_.allocator);
         _.before_spies.deinit(_.allocator);
         _.after_spies.deinit(_.allocator);
-        for (d of _.deprecated_hooks.items) { _.allocator.free(d.name); _.allocator.free(d.to); if (m := d.message) _.allocator.free(m); }
+        for (d of _.deprecated_hooks.items) { unsafe { _.allocator.free(d.name); } unsafe { _.allocator.free(d.to); } if (m := d.message) unsafe { _.allocator.free(m); } }
         _.deprecated_hooks.deinit(_.allocator);
-        for (m of _.deprecated_messages.items) _.allocator.free(m);
+        for (m of _.deprecated_messages.items) unsafe { _.allocator.free(m); }
         _.deprecated_messages.deinit(_.allocator);
     }
     fn findBucketIndex(name: []const u8) -> usize? {
@@ -117,7 +119,7 @@ pub struct Hookable {
     }
     fn recordDeprecationMessage(*_, msg: []const u8) -> !void {
         for (m of _.deprecated_messages.items) if (std.mem.eql(u8, m, msg)) return;
-        try _.deprecated_messages.append(_.allocator, try _.allocator.dupe(u8, msg));
+        try _.deprecated_messages.append(_.allocator, try unsafe { _.allocator.dupe(u8, msg) });
     }
     pub fn hook(*_, name: []const u8, callback: HookCallback, options: HookOptions) -> !HookUnregister {
         if (name.len == 0) return HookUnregister{ .name = name, .callback = callback };
@@ -129,7 +131,7 @@ pub struct Hookable {
                 const dep = _.deprecated_hooks.items[d];
                 if (m := dep.message) { try _.recordDeprecationMessage(m); } else {
                     const msg = try std.fmt.allocPrint(_.allocator, "{s} hook has been deprecated, please use {s}", .{ name, dep.to });
-                    defer _.allocator.free(msg);
+                    defer { unsafe { _.allocator.free(msg); } }
                     try _.recordDeprecationMessage(msg);
                 }
             }
@@ -138,10 +140,10 @@ pub struct Hookable {
             try _.buckets.items[b_idx].callbacks.append(_.allocator, callback);
             return HookUnregister{ .name = _.buckets.items[b_idx].name, .callback = callback };
         }
-        const owned = try _.allocator.dupe(u8, target);
-        errdefer _.allocator.free(owned);
-        let cbs: std.ArrayListUnmanaged(HookCallback) = .empty;
-        try cbs.append(_.allocator, callback);
+        const owned = try unsafe { _.allocator.dupe(u8, target) };
+        errdefer { unsafe { _.allocator.free(owned); } }
+        let cbs = ManagedVec<HookCallback>.init(_.allocator);
+        try cbs.push(callback);
         try _.buckets.append(_.allocator, HookBucket{ .name = owned, .callbacks = cbs });
         return HookUnregister{ .name = owned, .callback = callback };
     }
@@ -156,30 +158,30 @@ pub struct Hookable {
         if (_.buckets.items[idx].callbacks.items.len == 0) _.clearBucketAt(idx);
     }
     fn clearBucketAt(*_, idx: usize) {
-        _.allocator.free(_.buckets.items[idx].name);
+        unsafe { _.allocator.free(_.buckets.items[idx].name); }
         _.buckets.items[idx].callbacks.deinit(_.allocator);
         * = _.buckets.orderedRemove(idx);
     }
     pub fn unregister(*_, handle: HookUnregister) { _.removeHook(handle.name, handle.callback); }
     pub fn clearHook(*_, name: []const u8) { if (idx := _.findBucketIndex(name)) _.clearBucketAt(idx); }
     pub fn deprecateHook(*_, name: []const u8, deprecated: DeprecatedHook) -> !void {
-        const owned_to = try _.allocator.dupe(u8, deprecated.to);
-        errdefer _.allocator.free(owned_to);
-        const owned_msg: ([]u8)? = if (m := deprecated.message) try _.allocator.dupe(u8, m) else null;
-        errdefer if (m := owned_msg) _.allocator.free(m);
+        const owned_to = try unsafe { _.allocator.dupe(u8, deprecated.to) };
+        errdefer { unsafe { _.allocator.free(owned_to); } }
+        const owned_msg: ([]u8)? = if (m := deprecated.message) try unsafe { _.allocator.dupe(u8, m) } else null;
+        errdefer if (m := owned_msg) unsafe { _.allocator.free(m); }
         if (idx := _.findDeprecatedIndex(name)) {
-            _.allocator.free(_.deprecated_hooks.items[idx].to);
-            if (old_m := _.deprecated_hooks.items[idx].message) _.allocator.free(old_m);
+            unsafe { _.allocator.free(_.deprecated_hooks.items[idx].to); }
+            if (old_m := _.deprecated_hooks.items[idx].message) unsafe { _.allocator.free(old_m); }
             _.deprecated_hooks.items[idx].to = owned_to;
             _.deprecated_hooks.items[idx].message = owned_msg;
         } else {
-            const owned_name = try _.allocator.dupe(u8, name);
-            errdefer _.allocator.free(owned_name);
+            const owned_name = try unsafe { _.allocator.dupe(u8, name) };
+            errdefer { unsafe { _.allocator.free(owned_name); } }
             try _.deprecated_hooks.append(_.allocator, DeprecatedRecord{ .name = owned_name, .to = owned_to, .message = owned_msg });
         }
         if (b_idx := _.findBucketIndex(name)) {
-            const existing = try _.allocator.dupe(HookCallback, _.buckets.items[b_idx].callbacks.items);
-            defer _.allocator.free(existing);
+            const existing = try unsafe { _.allocator.dupe(HookCallback, _.buckets.items[b_idx].callbacks.items) };
+            defer { unsafe { _.allocator.free(existing); } }
             _.clearBucketAt(b_idx);
             for (cb of existing) * = try _.hook(name, cb, HookOptions{});
         }
@@ -199,26 +201,26 @@ pub struct Hookable {
         for (item of flat) _.removeHook(item.name, item.callback);
     }
     pub fn removeAllHooks(*_) {
-        for (i of 0.._.buckets.items.len) { _.allocator.free(_.buckets.items[i].name); _.buckets.items[i].callbacks.deinit(_.allocator); }
+        for (i of 0.._.buckets.items.len) { unsafe { _.allocator.free(_.buckets.items[i].name); } _.buckets.items[i].callbacks.deinit(_.allocator); }
         _.buckets.clearRetainingCapacity();
     }
     pub fn callHook(*_, name: []const u8, args: []const []const u8) -> !void { try _.callHookWith(serialTaskCaller, name, args); }
     pub fn callHookParallel(*_, name: []const u8, args: []const []const u8) -> !void { try _.callHookWith(parallelTaskCaller, name, args); }
     pub fn callHookWith(*_, caller: HookCallerFn, name: []const u8, args: []const []const u8) -> !void {
         let event = HookSpyEvent{ .name = name, .args = args };
-        if (_.before_spies.items.len > 0) { const snap = try _.allocator.dupe(SpyCallback, _.before_spies.items); defer _.allocator.free(snap); callEachWith(snap, &event); }
+        if (_.before_spies.items.len > 0) { const snap = try unsafe { _.allocator.dupe(SpyCallback, _.before_spies.items) }; defer unsafe { _.allocator.free(snap); } callEachWith(snap, &event); }
         let snapshot: ([]HookCallback)? = null;
         if (b_idx := _.findBucketIndex(name)) {
-            snapshot = try _.allocator.dupe(HookCallback, _.buckets.items[b_idx].callbacks.items);
+            snapshot = try unsafe { _.allocator.dupe(HookCallback, _.buckets.items[b_idx].callbacks.items) };
             let k: usize = 0;
             while (k < _.buckets.items[b_idx].callbacks.items.len) {
                 if (_.buckets.items[b_idx].callbacks.items[k].once) * = _.buckets.items[b_idx].callbacks.orderedRemove(k) else k += 1;
             }
             if (_.buckets.items[b_idx].callbacks.items.len == 0) _.clearBucketAt(b_idx);
         }
-        defer if (snap := snapshot) _.allocator.free(snap);
+        defer if (snap := snapshot) unsafe { _.allocator.free(snap); }
         if (snap := snapshot) caller(snap, args, name) else { const empty: [0]HookCallback = []; caller(&empty, args, name); }
-        if (_.after_spies.items.len > 0) { const snap = try _.allocator.dupe(SpyCallback, _.after_spies.items); defer _.allocator.free(snap); callEachWith(snap, &event); }
+        if (_.after_spies.items.len > 0) { const snap = try unsafe { _.allocator.dupe(SpyCallback, _.after_spies.items) }; defer unsafe { _.allocator.free(snap); } callEachWith(snap, &event); }
     }
     pub fn beforeEach(*_, spy: SpyCallback) -> !void { try _.before_spies.append(_.allocator, spy); }
     pub fn afterEach(*_, spy: SpyCallback) -> !void { try _.after_spies.append(_.allocator, spy); }
@@ -251,7 +253,7 @@ pub struct HookDebugger {
         _.hooks.removeAfterEach(SpyCallback{ .func = debugAfterSpy, .ctx = _ });
         _.closed = true;
     }
-    pub fn destroy(*_) { _.close(); _.allocator.destroy(_); }
+    pub fn destroy(*_) { _.close(); unsafe { _.allocator.destroy(_); } }
 }
 fn debugBeforeSpy(ctx: (*anyopaque)?, event: *HookSpyEvent) {
     let dbg: *HookDebugger = unsafe { @ptrCast(@alignCast(ctx orelse return)) };
@@ -264,9 +266,9 @@ fn debugAfterSpy(ctx: (*anyopaque)?, event: *HookSpyEvent) {
     if (dbg.matchesFilter(event.name)) dbg.after_count += 1;
 }
 pub fn createDebugger(allocator: std.mem.Allocator, hooks: *Hookable, options: CreateDebuggerOptions) -> !*HookDebugger {
-    let dbg = try allocator.create(HookDebugger);
+    let dbg = try unsafe { allocator.create(HookDebugger) };
     dbg.* = HookDebugger{ .allocator = allocator, .hooks = hooks, .options = options };
-    errdefer allocator.destroy(dbg);
+    errdefer { unsafe { allocator.destroy(dbg); } }
     try hooks.beforeEach(SpyCallback{ .func = debugBeforeSpy, .ctx = dbg });
     try hooks.afterEach(SpyCallback{ .func = debugAfterSpy, .ctx = dbg });
     return dbg;

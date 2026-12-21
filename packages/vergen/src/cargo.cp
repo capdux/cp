@@ -1,5 +1,7 @@
 // `VERGEN_CARGO_*` instruction generator (1:1 port of `src/feature/cargo.rs`).
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { RegexLite } from "regex-lite";
 import {
     CARGO_DEBUG,
@@ -191,7 +193,7 @@ pub struct Cargo {
                 addMapEntry(alloc, VergenKey.CargoFeatures, ov, env_map)?;
             } else {
                 const feat_str = collectCargoFeatures(alloc, env_store)?;
-                defer alloc.free(feat_str);
+                defer { unsafe { alloc.free(feat_str); } }
                 addMapEntry(alloc, VergenKey.CargoFeatures, feat_str, env_map)?;
             }
         }
@@ -230,7 +232,7 @@ pub struct Cargo {
                     _.name_filter,
                     _.dep_kind_filter,
                 )?;
-                defer alloc.free(dep_str);
+                defer { unsafe { alloc.free(dep_str); } }
                 addMapEntry(alloc, VergenKey.CargoDependencies, dep_str, env_map)?;
             }
         }
@@ -244,15 +246,15 @@ pub fn collectCargoFeatures(alloc: std.mem.Allocator, env_store: *const EnvStore
     let raw_pairs = env_store.collectWithPrefix(alloc, prefix)?;
     defer raw_pairs.deinit(alloc);
 
-    let names: std.ArrayList([]u8) = .empty;
+    let names = ManagedVec<[]u8>.init(alloc);
     defer {
-        for (n of names.items) alloc.free(n);
-        names.deinit(alloc);
+        for (n of names.items) unsafe { alloc.free(n); }
+        names.deinit();
     }
 
     for (pair of raw_pairs.items) {
         const suffix = pair.key[prefix.len..];
-        let norm = alloc.alloc(u8, suffix.len)?;
+        let norm = unsafe { alloc.alloc(u8, suffix.len) }?;
         let i: usize = 0;
         while (i < suffix.len) : (i += 1) {
             const c = suffix[i];
@@ -264,19 +266,18 @@ pub fn collectCargoFeatures(alloc: std.mem.Allocator, env_store: *const EnvStore
                 norm[i] = c;
             }
         }
-        names.append(alloc, norm)?;
+        names.push(norm)?;
     }
 
     sortStringSlices(names.items);
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let idx: usize = 0;
     while (idx < names.items.len) : (idx += 1) {
-        if (idx > 0) out.append(alloc, ',')?;
-        out.appendSlice(alloc, names.items[idx])?;
+        if (idx > 0) out.appendByte(',')?;
+        out.appendSlice(names.items[idx])?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Format dependency entries as sorted, comma-separated `name version` pairs after
@@ -294,10 +295,10 @@ pub fn formatDependencies(
         re_opt = compiled;
     }
 
-    let formatted: std.ArrayList([]u8) = .empty;
+    let formatted = ManagedVec<[]u8>.init(alloc);
     defer {
-        for (s of formatted.items) alloc.free(s);
-        formatted.deinit(alloc);
+        for (s of formatted.items) unsafe { alloc.free(s); }
+        formatted.deinit();
     }
 
     for (entry of entries) {
@@ -308,19 +309,18 @@ pub fn formatDependencies(
             if (!re.isMatch(entry.name)) continue;
         }
         const line = std.fmt.allocPrint(alloc, "{s} {s}", .{ entry.name, entry.version })?;
-        formatted.append(alloc, line)?;
+        formatted.push(line)?;
     }
 
     sortStringSlices(formatted.items);
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < formatted.items.len) : (i += 1) {
-        if (i > 0) out.append(alloc, ',')?;
-        out.appendSlice(alloc, formatted.items[i])?;
+        if (i > 0) out.appendByte(',')?;
+        out.appendSlice(formatted.items[i])?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// In-place insertion sort for byte slices (deterministic lexicographical order).

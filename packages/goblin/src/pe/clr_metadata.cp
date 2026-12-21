@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/clr_metadata.cp — ECMA-335 .NET CLI Metadata Root, Streams, and Table Headers
 
 import { GoblinError } from "../error.cp";
@@ -130,8 +131,7 @@ pub struct MetadataRoot {
         const flags = try greadU16(bytes, *cur, LE);
         const num_streams = try greadU16(bytes, *cur, LE);
 
-        let streams = std.ArrayListUnmanaged(MetadataStreamHeader).empty;
-        errdefer streams.deinit(allocator);
+        let streams = ManagedVec<MetadataStreamHeader>.init(allocator);
 
         let i: u16 = 0;
         while (i < num_streams) {
@@ -139,7 +139,7 @@ pub struct MetadataRoot {
             const s_sz = try greadU32(bytes, *cur, LE);
             const s_name = try preadCStr(bytes, cur);
             cur = alignUp(cur + s_name.len + 1, 4);
-            streams.append(allocator, MetadataStreamHeader{
+            streams.push(MetadataStreamHeader{
                 offset: s_off,
                 size: s_sz,
                 name: s_name,

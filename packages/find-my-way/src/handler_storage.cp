@@ -1,5 +1,7 @@
 // Bitmask-accelerated HandlerStorage per radix-tree leaf (port of find-my-way lib/handler-storage.js)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     HostStorage,
     SemVerStore,
@@ -57,40 +59,40 @@ pub struct RouteHandler {
         constraints: []const ConstraintPair,
         meta_label: ([]const u8)?,
     ): !*RouteHandler {
-        let rh = try alloc.create(RouteHandler);
-        errdefer alloc.destroy(rh);
+        let rh = try unsafe { alloc.create(RouteHandler) };
+        errdefer { unsafe { alloc.destroy(rh); } }
 
-        const m_dup = try alloc.dupe(u8, method);
-        errdefer alloc.free(m_dup);
-        const p_dup = try alloc.dupe(u8, path);
-        errdefer alloc.free(p_dup);
+        const m_dup = try unsafe { alloc.dupe(u8, method) };
+        errdefer { unsafe { alloc.free(m_dup); } }
+        const p_dup = try unsafe { alloc.dupe(u8, path) };
+        errdefer { unsafe { alloc.free(p_dup); } }
 
-        let params = std.ArrayList([]u8).empty;
+        let params = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (pn of params.items) alloc.free(pn);
-            params.deinit(alloc);
+            for (pn of params.items) unsafe { alloc.free(pn); }
+            params.deinit();
         }
         for (pn of param_names) {
-            try params.append(alloc, try alloc.dupe(u8, pn));
+            try params.push(try unsafe { alloc.dupe(u8, pn) });
         }
 
-        let owned_c = std.ArrayList(OwnedConstraint).empty;
+        let owned_c = ManagedVec<OwnedConstraint>.init(alloc);
         errdefer {
             for (oc of owned_c.items) {
-                alloc.free(oc.name);
-                alloc.free(oc.value);
+                unsafe { alloc.free(oc.name); }
+                unsafe { alloc.free(oc.value); }
             }
-            owned_c.deinit(alloc);
+            owned_c.deinit();
         }
         for (c of constraints) {
-            const cn = try alloc.dupe(u8, c.name);
-            errdefer alloc.free(cn);
-            const cv = try alloc.dupe(u8, c.value);
-            errdefer alloc.free(cv);
-            try owned_c.append(alloc, OwnedConstraint { name: cn, value: cv });
+            const cn = try unsafe { alloc.dupe(u8, c.name) };
+            errdefer { unsafe { alloc.free(cn); } }
+            const cv = try unsafe { alloc.dupe(u8, c.value) };
+            errdefer { unsafe { alloc.free(cv); } }
+            try owned_c.push(OwnedConstraint { name: cn, value: cv });
         }
 
-        const ml_dup: ([]u8)? = if (ml := meta_label) try alloc.dupe(u8, ml) else null;
+        const ml_dup: ([]u8)? = if (ml := meta_label) try unsafe { alloc.dupe(u8, ml) } else null;
 
         rh.* = RouteHandler {
             id: id,
@@ -106,17 +108,17 @@ pub struct RouteHandler {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.method);
-        alloc.free(_.path);
-        for (pn of _.params.items) alloc.free(pn);
+        unsafe { alloc.free(_.method); }
+        unsafe { alloc.free(_.path); }
+        for (pn of _.params.items) unsafe { alloc.free(pn); }
         _.params.deinit(alloc);
         for (oc of _.constraints.items) {
-            alloc.free(oc.name);
-            alloc.free(oc.value);
+            unsafe { alloc.free(oc.name); }
+            unsafe { alloc.free(oc.value); }
         }
         _.constraints.deinit(alloc);
-        if (ml := _.meta_label) alloc.free(ml);
-        alloc.destroy(_);
+        if (ml := _.meta_label) unsafe { alloc.free(ml); }
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn getConstraint(name: []const u8): ([]const u8)? {
@@ -146,7 +148,7 @@ pub struct CompiledConstraintSlot {
     pub generic_store: GenericConstraintStore?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         if (_.host_store != null) _.host_store.?.deinit();
         if (_.version_store != null) _.version_store.?.deinit();
         if (_.generic_store != null) _.generic_store.?.deinit();
@@ -178,7 +180,7 @@ pub struct HandlerStorage {
     pub fn deinit(*_) {
         for (h of _.handlers.items) h.deinit(_.alloc);
         _.handlers.deinit(_.alloc);
-        for (cn of _.constraint_names.items) _.alloc.free(cn);
+        for (cn of _.constraint_names.items) unsafe { _.alloc.free(cn); }
         _.constraint_names.deinit(_.alloc);
         for (i of 0.._.slots.items.len) {
             _.slots.items[i].deinit(_.alloc);
@@ -218,8 +220,8 @@ pub struct HandlerStorage {
                 }
             }
             if (!exists) {
-                const dup = try _.alloc.dupe(u8, c.name);
-                errdefer _.alloc.free(dup);
+                const dup = try unsafe { _.alloc.dupe(u8, c.name) };
+                errdefer { unsafe { _.alloc.free(dup); } }
                 if (std.mem.eql(u8, c.name, "version")) {
                     try _.constraint_names.insert(_.alloc, 0, dup);
                 } else {
@@ -252,8 +254,8 @@ pub struct HandlerStorage {
             }
             const unconstrained_mask = (~constrained_mask) & all_mask;
 
-            const name_dup = try _.alloc.dupe(u8, cname);
-            errdefer _.alloc.free(name_dup);
+            const name_dup = try unsafe { _.alloc.dupe(u8, cname) };
+            errdefer { unsafe { _.alloc.free(name_dup); } }
 
             let slot = CompiledConstraintSlot {
                 name: name_dup,

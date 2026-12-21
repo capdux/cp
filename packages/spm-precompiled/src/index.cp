@@ -46,7 +46,7 @@ pub struct DoubleArray {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.array.len > 0) {
-            alloc.free(_.array);
+            unsafe { alloc.free(_.array); }
             _.array = &.{};
         }
     }
@@ -117,8 +117,8 @@ fn parseCharsmap(alloc: std.mem.Allocator, raw: []const u8): !ParsedCharsmap {
     if (4 + trie_byte_len > raw.len) return error.ParseError;
 
     const trie_char_size: usize = trie_byte_len / 4;
-    let trie_blob = try alloc.alloc(ArrayUnit, trie_char_size);
-    errdefer alloc.free(trie_blob);
+    let trie_blob = try unsafe { alloc.alloc(ArrayUnit, trie_char_size) };
+    errdefer { unsafe { alloc.free(trie_blob); } }
 
     for (i of 0..trie_char_size) {
         const n = readU32LE(raw, 4 + i * 4) orelse return error.ParseError;
@@ -169,13 +169,13 @@ pub struct Precompiled {
 
     pub static fn fromBytes(alloc: std.mem.Allocator, precompiled_charsmap: []const u8): !Precompiled {
         const parsed = try parseCharsmap(alloc, precompiled_charsmap);
-        errdefer alloc.free(parsed.trie_blob);
+        errdefer { unsafe { alloc.free(parsed.trie_blob); } }
         if (!isValidUtf8(parsed.normalized_blob)) return error.NormalizedInvalidUtf8;
 
-        const raw_copy = try alloc.dupe(u8, precompiled_charsmap);
-        errdefer alloc.free(raw_copy);
-        const norm_copy = try alloc.dupe(u8, parsed.normalized_blob);
-        errdefer alloc.free(norm_copy);
+        const raw_copy = try unsafe { alloc.dupe(u8, precompiled_charsmap) };
+        errdefer { unsafe { alloc.free(raw_copy); } }
+        const norm_copy = try unsafe { alloc.dupe(u8, parsed.normalized_blob) };
+        errdefer { unsafe { alloc.free(norm_copy); } }
 
         return Precompiled {
             precompiled_charsmap: raw_copy,
@@ -190,7 +190,7 @@ pub struct Precompiled {
 
     pub static fn fromBase64(alloc: std.mem.Allocator, encoded: []const u8): !Precompiled {
         const decoded = decodeAlloc(alloc, encoded, Base64Variant.Standard) catch return error.InvalidBase64;
-        defer alloc.free(decoded);
+        defer { unsafe { alloc.free(decoded); } }
         return Precompiled.fromBytes(alloc, decoded);
     }
 
@@ -199,8 +199,8 @@ pub struct Precompiled {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.precompiled_charsmap.len > 0) alloc.free(_.precompiled_charsmap);
-        if (_.normalized.len > 0) alloc.free(_.normalized);
+        if (_.precompiled_charsmap.len > 0) unsafe { alloc.free(_.precompiled_charsmap); }
+        if (_.normalized.len > 0) unsafe { alloc.free(_.normalized); }
         _.trie.deinit(alloc);
         _.precompiled_charsmap = &.{};
         _.normalized = &.{};

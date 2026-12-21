@@ -1,5 +1,7 @@
 // Cytoscape Constraint-Based Layout Solver (WebCola-style Separation, Alignment, Boundary, and Overlap Removal)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, BoundingBox } from "./math.cp";
@@ -165,12 +167,11 @@ pub fn removeNodeOverlaps(
     padding: f64,
     maxIterations: usize,
 ): !usize {
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed &&
             store.elements.items[idx].isNode() && !store.elements.items[idx].isParent()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 

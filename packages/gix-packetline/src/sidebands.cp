@@ -1,5 +1,7 @@
 // Sideband demultiplexing reader (ported from crates.io/gix-packetline@0.24.2 src/blocking_io/sidebands.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isValidUtf8 } from "cap:utf8";
 import {
     U16_HEX_BYTES,
@@ -177,15 +179,14 @@ pub fn WithSidebands(comptime R: type): type {
 
         /// Read all remaining demultiplexed payload bytes until EOF or delimiter into an allocated slice.
         pub fn readAll(*_, alloc: std.mem.Allocator): PacketLineError![]u8 {
-            let out = std.ArrayListUnmanaged(u8).empty;
-            errdefer out.deinit(alloc);
+            let out = OwnedBytes.init(alloc);
             while (true) {
                 const chunk = try _.fillBuf();
                 if (chunk.len == 0) break;
-                out.appendSlice(alloc, chunk) catch return PacketLineError.OutOfMemory;
+                out.appendSlice(chunk) catch return PacketLineError.OutOfMemory;
                 _.consume(chunk.len);
             }
-            return out.toOwnedSlice(alloc) catch return PacketLineError.OutOfMemory;
+            return out.toOwnedSlice() catch return PacketLineError.OutOfMemory;
         }
 
         /// Read one packet line of UTF-8 text into `out_buf` (mirrors `WithSidebands::read_line_to_string`).
@@ -228,11 +229,11 @@ pub struct SidebandCollector {
     /// Release all recorded progress and error strings.
     pub fn deinit(*_) {
         for (line of _.progress_lines.items) {
-            _.alloc.free(line);
+            unsafe { _.alloc.free(line); }
         }
         _.progress_lines.deinit(_.alloc);
         for (line of _.error_lines.items) {
-            _.alloc.free(line);
+            unsafe { _.alloc.free(line); }
         }
         _.error_lines.deinit(_.alloc);
     }
@@ -251,16 +252,16 @@ pub struct SidebandCollector {
     pub static fn onProgress(ctx: (*anyopaque)?, is_error: bool, text: []const u8): ProgressAction {
         const raw_ptr = ctx orelse return .Continue;
         let collector: *SidebandCollector = unsafe { @ptrCast(@alignCast(raw_ptr)) };
-        const copy = collector.alloc.dupe(u8, text) catch return .Break;
+        const copy = unsafe { collector.alloc.dupe(u8, text) } catch return .Break;
         if (is_error) {
             collector.error_lines.append(collector.alloc, copy) catch {
-                collector.alloc.free(copy);
+                unsafe { collector.alloc.free(copy); }
                 return .Break;
             };
             if (collector.abort_on_error) return .Break;
         } else {
             collector.progress_lines.append(collector.alloc, copy) catch {
-                collector.alloc.free(copy);
+                unsafe { collector.alloc.free(copy); }
                 return .Break;
             };
         }

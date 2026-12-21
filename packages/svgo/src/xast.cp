@@ -341,7 +341,7 @@ pub struct XastDoc {
 
         // Snapshot children of node_id
         const child_count = _.nodes.items[node_id].children.items.len;
-        let kids = try alloc.alloc(usize, child_count);
+        let kids = try unsafe { alloc.alloc(usize, child_count) };
         let k: usize = 0;
         while (k < child_count) : (k += 1) {
             kids[k] = _.nodes.items[node_id].children.items[k];
@@ -620,7 +620,7 @@ fn visitRec(
     const count = doc.nodes.items[node_id].children.items.len;
     if (count > 0) {
         const alloc = doc.arena.allocator();
-        let snap = alloc.alloc(usize, count) catch return true;
+        let snap = unsafe { alloc.alloc(usize, count) } catch return true;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             snap[i] = doc.nodes.items[node_id].children.items[i];

@@ -16,7 +16,7 @@ pub struct InterfaceMac {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = _.name[0..0];
         }
     }
@@ -43,10 +43,10 @@ pub fn readInterfaceMacFromDir(
     name: []const u8,
 ): MacAddress? {
     const addr_path = std.fmt.allocPrint(alloc, "{s}/{s}/address", .{ sysfs_dir, name }) catch return null;
-    defer alloc.free(addr_path);
+    defer { unsafe { alloc.free(addr_path); } }
 
     const content = readFile(alloc, addr_path) catch return null;
-    defer alloc.free(content);
+    defer { unsafe { alloc.free(content); } }
 
     return parseSysfsAddressContent(content);
 }
@@ -62,10 +62,10 @@ fn readInterfaceIsLoopback(
         return true;
     }
     const type_path = std.fmt.allocPrint(alloc, "{s}/{s}/type", .{ sysfs_dir, name }) catch return mac.isNil();
-    defer alloc.free(type_path);
+    defer { unsafe { alloc.free(type_path); } }
 
     const content = readFile(alloc, type_path) catch return mac.isNil();
-    defer alloc.free(content);
+    defer { unsafe { alloc.free(content); } }
 
     const trimmed = std.mem.trim(u8, content, " \t\r\n");
     return std.mem.eql(u8, trimmed, "772");
@@ -96,14 +96,14 @@ pub fn collectInterfacesFromDir(
             continue;
         }
         if (mac := readInterfaceMacFromDir(alloc, sysfs_dir, entry.name)) {
-            const name_dup = alloc.dupe(u8, entry.name) catch return MacAddressError.InternalError;
+            const name_dup = unsafe { alloc.dupe(u8, entry.name) } catch return MacAddressError.InternalError;
             const loopback = readInterfaceIsLoopback(alloc, sysfs_dir, entry.name, mac);
             list.append(alloc, InterfaceMac {
                 name: name_dup,
                 address: mac,
                 is_loopback: loopback,
             }) catch {
-                alloc.free(name_dup);
+                unsafe { alloc.free(name_dup); }
                 return MacAddressError.InternalError;
             };
         }
@@ -172,7 +172,7 @@ pub fn getIfnameFromDir(
 
     for (i of 0..entries.items.len) {
         if (entries.items[i].address.eql(mac)) {
-            const dup = alloc.dupe(u8, entries.items[i].name) catch return MacAddressError.InternalError;
+            const dup = unsafe { alloc.dupe(u8, entries.items[i].name) } catch return MacAddressError.InternalError;
             return dup;
         }
     }

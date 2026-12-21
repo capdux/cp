@@ -17,8 +17,8 @@ pub struct WaylandMimeOffer {
     pub data: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.mime_type);
-        allocator.free(_.data);
+        unsafe { allocator.free(_.mime_type); }
+        unsafe { allocator.free(_.data); }
     }
 }
 
@@ -50,9 +50,9 @@ pub struct WaylandSelection {
     }
 
     pub fn addOffer(*_, allocator: std.mem.Allocator, mime: []const u8, data: []const u8): !void {
-        const dm = try allocator.dupe(u8, mime);
-        errdefer allocator.free(dm);
-        const dd = try allocator.dupe(u8, data);
+        const dm = try unsafe { allocator.dupe(u8, mime) };
+        errdefer { unsafe { allocator.free(dm); } }
+        const dd = try unsafe { allocator.dupe(u8, data) };
         try _.offers.append(allocator, .{ .mime_type = dm, .data = dd });
     }
 
@@ -82,7 +82,7 @@ pub struct WaylandClipboard {
 
     pub static fn init(allocator: std.mem.Allocator, wayland_display: []const u8): !WaylandClipboard {
         return .{
-            .wayland_display = try allocator.dupe(u8, wayland_display),
+            .wayland_display = try unsafe { allocator.dupe(u8, wayland_display) },
             .clipboard_sel = WaylandSelection.init(),
             .primary_sel = WaylandSelection.init(),
             .next_serial = 1,
@@ -113,8 +113,8 @@ pub struct WaylandClipboard {
 
     pub fn getText(*_, allocator: std.mem.Allocator, kind: LinuxClipboardKind): ![]u8 {
         const sel = try _.selMut(kind);
-        if (s := sel.findOffer(WAYLAND_MIME_UTF8)) return try allocator.dupe(u8, s);
-        if (s := sel.findOffer(WAYLAND_MIME_PLAIN)) return try allocator.dupe(u8, s);
+        if (s := sel.findOffer(WAYLAND_MIME_UTF8)) return try unsafe { allocator.dupe(u8, s) };
+        if (s := sel.findOffer(WAYLAND_MIME_PLAIN)) return try unsafe { allocator.dupe(u8, s) };
         return ArboardError.ContentNotAvailable;
     }
 
@@ -133,7 +133,7 @@ pub struct WaylandClipboard {
 
     pub fn getHtml(*_, allocator: std.mem.Allocator, kind: LinuxClipboardKind): ![]u8 {
         const sel = try _.selMut(kind);
-        if (h := sel.findOffer(WAYLAND_MIME_HTML)) return try allocator.dupe(u8, h);
+        if (h := sel.findOffer(WAYLAND_MIME_HTML)) return try unsafe { allocator.dupe(u8, h) };
         return ArboardError.ContentNotAvailable;
     }
 
@@ -159,7 +159,7 @@ pub struct WaylandClipboard {
         let sel = try _.selMut(kind);
         sel.clear(allocator);
         const enc = try encodeFileUriList(allocator, paths);
-        defer allocator.free(enc);
+        defer { unsafe { allocator.free(enc); } }
         try sel.addOffer(allocator, WAYLAND_MIME_URI_LIST, enc);
         sel.serial = ser;
     }
@@ -178,6 +178,6 @@ pub struct WaylandClipboard {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.clipboard_sel.deinit(allocator);
         _.primary_sel.deinit(allocator);
-        allocator.free(_.wayland_display);
+        unsafe { allocator.free(_.wayland_display); }
     }
 }

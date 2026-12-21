@@ -9,7 +9,7 @@ pub struct ErrorNode {
     state: State,
 
     pub static fn create(alloc: std.mem.Allocator, kind: ErrorKind, state: State): !*ErrorNode {
-        let node = try alloc.create(ErrorNode);
+        let node = try unsafe { alloc.create(ErrorNode) };
         node.* = ErrorNode {
             kind: kind,
             state: state,
@@ -32,7 +32,7 @@ pub struct ErrorNode {
     pub fn destroy(*_, alloc: std.mem.Allocator) {
         _.kind.deinit(alloc);
         _.state.deinit(alloc);
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 }
 

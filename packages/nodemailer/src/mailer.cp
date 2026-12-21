@@ -12,6 +12,8 @@ import { parseConnectionUrl } from "./shared.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const TransportBackend = union(enum) {
     smtp: SmtpTransport,
     pool: SmtpPool,
@@ -46,10 +48,10 @@ pub const SentMessageInfo = struct {
     raw_output: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.messageId);
-        alloc.free(_.envelope_from);
-        alloc.free(_.response);
-        if (r := _.raw_output) alloc.free(r);
+        unsafe { alloc.free(_.messageId); }
+        unsafe { alloc.free(_.envelope_from); }
+        unsafe { alloc.free(_.response); }
+        if (r := _.raw_output) unsafe { alloc.free(r); }
     }
 };
 
@@ -62,8 +64,8 @@ pub const TestAccount = struct {
     web_url: []const u8 = "https://ethereal.email",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.user);
-        alloc.free(_.pass);
+        unsafe { alloc.free(_.user); }
+        unsafe { alloc.free(_.pass); }
     }
 };
 
@@ -138,15 +140,15 @@ pub struct Mailer {
 
     pub fn deinit(*_) {
         _.backend.deinit();
-        if (d := _.defaults_sender) _.alloc.free(d);
+        if (d := _.defaults_sender) unsafe { _.alloc.free(d); }
         if (_.dkim != null) {
             _.dkim.?.deinit();
         }
     }
 
     pub fn setDefaultSender(*_, sender: []const u8): !void {
-        if (old := _.defaults_sender) _.alloc.free(old);
-        _.defaults_sender = try _.alloc.dupe(u8, sender);
+        if (old := _.defaults_sender) unsafe { _.alloc.free(old); }
+        _.defaults_sender = try unsafe { _.alloc.dupe(u8, sender) };
     }
 
     pub fn enableDkim(*_, key: DkimKeyConfig, timestamp_sec: i64): !void {
@@ -202,24 +204,24 @@ pub struct Mailer {
         defer env.deinit(_.alloc);
 
         let raw_mime = try tree.build(_.alloc);
-        defer _.alloc.free(raw_mime);
+        defer { unsafe { _.alloc.free(raw_mime); } }
 
         let final_mime: []u8 = undefined;
         if (signer := _.dkim) {
             final_mime = try signer.signMessage(raw_mime);
         } else {
-            final_mime = try _.alloc.dupe(u8, raw_mime);
+            final_mime = try unsafe { _.alloc.dupe(u8, raw_mime) };
         }
-        defer _.alloc.free(final_mime);
+        defer { unsafe { _.alloc.free(final_mime); } }
 
         const mid = if (m := opts.messageId)
-            try _.alloc.dupe(u8, m)
+            try unsafe { _.alloc.dupe(u8, m) }
         else
             try generateMessageId(_.alloc, "localhost", _.sent_messages + 1);
-        errdefer _.alloc.free(mid);
+        errdefer { unsafe { _.alloc.free(mid); } }
 
-        let rcpts = try _.alloc.alloc([]const u8, env.to.items.len);
-        defer _.alloc.free(rcpts);
+        let rcpts = try unsafe { _.alloc.alloc([]const u8, env.to.items.len) };
+        defer { unsafe { _.alloc.free(rcpts); } }
         for (i of 0..env.to.items.len) rcpts[i] = env.to.items[i];
 
         _.sent_messages += 1;
@@ -230,11 +232,11 @@ pub struct Mailer {
                 defer res.deinit(_.alloc);
                 return .{
                     messageId: mid,
-                    envelope_from: try _.alloc.dupe(u8, env.from),
+                    envelope_from: try unsafe { _.alloc.dupe(u8, env.from) },
                     accepted_count: res.accepted.items.len,
                     rejected_count: res.rejected.items.len,
-                    response: try _.alloc.dupe(u8, res.response),
-                    raw_output: try _.alloc.dupe(u8, final_mime),
+                    response: try unsafe { _.alloc.dupe(u8, res.response) },
+                    raw_output: try unsafe { _.alloc.dupe(u8, final_mime) },
                 };
             },
             .pool => |*p| {
@@ -242,11 +244,11 @@ pub struct Mailer {
                 * = try p.processNext(i64(_.sent_messages * 1000));
                 return .{
                     messageId: mid,
-                    envelope_from: try _.alloc.dupe(u8, env.from),
+                    envelope_from: try unsafe { _.alloc.dupe(u8, env.from) },
                     accepted_count: rcpts.len,
                     rejected_count: 0,
-                    response: try _.alloc.dupe(u8, "250 2.0.0 OK queued via pool"),
-                    raw_output: try _.alloc.dupe(u8, final_mime),
+                    response: try unsafe { _.alloc.dupe(u8, "250 2.0.0 OK queued via pool") },
+                    raw_output: try unsafe { _.alloc.dupe(u8, final_mime) },
                 };
             },
             .json => |j| {
@@ -254,11 +256,11 @@ pub struct Mailer {
                 defer res.deinit(_.alloc);
                 return .{
                     messageId: mid,
-                    envelope_from: try _.alloc.dupe(u8, env.from),
+                    envelope_from: try unsafe { _.alloc.dupe(u8, env.from) },
                     accepted_count: rcpts.len,
                     rejected_count: 0,
-                    response: try _.alloc.dupe(u8, "250 JSON OK"),
-                    raw_output: try _.alloc.dupe(u8, res.json),
+                    response: try unsafe { _.alloc.dupe(u8, "250 JSON OK") },
+                    raw_output: try unsafe { _.alloc.dupe(u8, res.json) },
                 };
             },
             .stream => |st| {
@@ -266,11 +268,11 @@ pub struct Mailer {
                 defer res.deinit(_.alloc);
                 return .{
                     messageId: mid,
-                    envelope_from: try _.alloc.dupe(u8, env.from),
+                    envelope_from: try unsafe { _.alloc.dupe(u8, env.from) },
                     accepted_count: rcpts.len,
                     rejected_count: 0,
-                    response: try _.alloc.dupe(u8, "250 Stream OK"),
-                    raw_output: try _.alloc.dupe(u8, res.message),
+                    response: try unsafe { _.alloc.dupe(u8, "250 Stream OK") },
+                    raw_output: try unsafe { _.alloc.dupe(u8, res.message) },
                 };
             },
         }
@@ -297,19 +299,18 @@ pub fn createTestAccount(alloc: std.mem.Allocator, seed: u64): !TestAccount {
     let pbuf: [32]u8 = undefined;
     const p = std.fmt.bufPrint(&pbuf, "eth_pass_{x}", .{seed ^ 0x5A5A5A5A}) catch "eth_pass";
     return .{
-        user: try alloc.dupe(u8, u),
-        pass: try alloc.dupe(u8, p),
+        user: try unsafe { alloc.dupe(u8, u) },
+        pass: try unsafe { alloc.dupe(u8, p) },
     };
 }
 
 pub fn getTestMessageUrl(alloc: std.mem.Allocator, response: []const u8): !([]u8)? {
     if (pos := std.mem.indexOf(u8, response, "MSGID=")) {
         const id = response[pos + 6 ..];
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "https://ethereal.email/message/");
-        try out.appendSlice(alloc, id);
-        return try out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("https://ethereal.email/message/");
+        try out.appendSlice(id);
+        return try out.toOwnedSlice();
     }
     return null;
 }

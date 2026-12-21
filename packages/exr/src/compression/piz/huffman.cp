@@ -34,8 +34,8 @@ pub struct DecodingTable {
     pub long_pool: []u32,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.entries.len > 0) allocator.free(_.entries);
-        if (_.long_pool.len > 0) allocator.free(_.long_pool);
+        if (_.entries.len > 0) unsafe { allocator.free(_.entries); }
+        if (_.long_pool.len > 0) unsafe { allocator.free(_.long_pool); }
         _.entries = &[];
         _.long_pool = &[];
     }
@@ -160,7 +160,7 @@ struct TableRange {
 
 /// Count frequencies of each 16-bit symbol in `uncompressed`.
 fn countFrequencies(allocator: std.mem.Allocator, uncompressed: []const u16): ([]u64) ! ExrError {
-    let freqs = allocator.alloc(u64, ENCODING_TABLE_SIZE) catch return ExrError.OutOfMemory;
+    let freqs = unsafe { allocator.alloc(u64, ENCODING_TABLE_SIZE) } catch return ExrError.OutOfMemory;
     @memset(freqs, 0);
     for (v of uncompressed) {
         freqs[v as usize] += 1;
@@ -174,8 +174,8 @@ fn buildEncodingTable(allocator: std.mem.Allocator, freqs: []u64): TableRange ! 
     let heap = std.ArrayListUnmanaged(HeapNode).empty;
     defer heap.deinit(allocator);
 
-    let links = allocator.alloc(usize, ENCODING_TABLE_SIZE) catch return ExrError.OutOfMemory;
-    defer allocator.free(links);
+    let links = unsafe { allocator.alloc(usize, ENCODING_TABLE_SIZE) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(links); } }
     let i: usize = 0;
     while (i < ENCODING_TABLE_SIZE) : (i += 1) {
         links[i] = i;
@@ -201,8 +201,8 @@ fn buildEncodingTable(allocator: std.mem.Allocator, freqs: []u64): TableRange ! 
     freqs[max_idx] = 1;
     heapPush(&heap, allocator, HeapNode { freq: 1, index: max_idx }) catch |e| return e;
 
-    let code_lengths = allocator.alloc(u64, ENCODING_TABLE_SIZE) catch return ExrError.OutOfMemory;
-    defer allocator.free(code_lengths);
+    let code_lengths = unsafe { allocator.alloc(u64, ENCODING_TABLE_SIZE) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(code_lengths); } }
     @memset(code_lengths, 0);
 
     // Merge smallest frequency trees until 1 root remains
@@ -320,8 +320,8 @@ fn readEncodingTable(
     min_idx: usize,
     max_idx: usize,
 ): ([]u64) ! ExrError {
-    let table = allocator.alloc(u64, ENCODING_TABLE_SIZE) catch return ExrError.OutOfMemory;
-    errdefer allocator.free(table);
+    let table = unsafe { allocator.alloc(u64, ENCODING_TABLE_SIZE) } catch return ExrError.OutOfMemory;
+    errdefer { unsafe { allocator.free(table); } }
     @memset(table, 0);
 
     let bit_buf: u64 = 0;
@@ -379,8 +379,8 @@ fn buildDecodingTable(
     min_idx: usize,
     max_idx: usize,
 ): DecodingTable ! ExrError {
-    let entries = allocator.alloc(DecodeEntry, DECODING_TABLE_SIZE) catch return ExrError.OutOfMemory;
-    errdefer allocator.free(entries);
+    let entries = unsafe { allocator.alloc(DecodeEntry, DECODING_TABLE_SIZE) } catch return ExrError.OutOfMemory;
+    errdefer { unsafe { allocator.free(entries); } }
 
     let i: usize = 0;
     while (i < DECODING_TABLE_SIZE) : (i += 1) {
@@ -388,8 +388,8 @@ fn buildDecodingTable(
     }
 
     // First pass: count how many long codes map to each 14-bit prefix
-    let long_counts = allocator.alloc(u32, DECODING_TABLE_SIZE) catch return ExrError.OutOfMemory;
-    defer allocator.free(long_counts);
+    let long_counts = unsafe { allocator.alloc(u32, DECODING_TABLE_SIZE) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(long_counts); } }
     @memset(long_counts, 0);
 
     let total_long: usize = 0;
@@ -424,8 +424,8 @@ fn buildDecodingTable(
     }
 
     // Allocate flat pool for long codes
-    let long_pool = allocator.alloc(u32, total_long) catch return ExrError.OutOfMemory;
-    errdefer allocator.free(long_pool);
+    let long_pool = unsafe { allocator.alloc(u32, total_long) } catch return ExrError.OutOfMemory;
+    errdefer { unsafe { allocator.free(long_pool); } }
 
     let cursor: u32 = 0;
     i = 0;
@@ -529,8 +529,8 @@ fn decodeWithTables(
     rle_code: u32,
     expected_size: usize,
 ): ([]u16) ! ExrError {
-    let out = allocator.alloc(u16, expected_size) catch return ExrError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u16, expected_size) } catch return ExrError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     let out_pos: usize = 0;
     let in_pos: usize = 0;
@@ -632,11 +632,11 @@ fn decodeWithTables(
 /// Compress a slice of `u16` values into an OpenEXR Huffman-coded byte buffer.
 pub fn compress(allocator: std.mem.Allocator, uncompressed: []const u16): ([]u8) ! ExrError {
     if (uncompressed.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
     const table = countFrequencies(allocator, uncompressed) catch |e| return e;
-    defer allocator.free(table);
+    defer { unsafe { allocator.free(table); } }
 
     const range = buildEncodingTable(allocator, table) catch |e| return e;
 
@@ -669,7 +669,7 @@ pub fn decompress(
     expected_size: usize,
 ): ([]u16) ! ExrError {
     if (expected_size == 0) {
-        return allocator.alloc(u16, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u16, 0) } catch return ExrError.OutOfMemory;
     }
 
     let reader = SliceReader.init(compressed);
@@ -690,7 +690,7 @@ pub fn decompress(
     }
 
     const encoding_table = readEncodingTable(allocator, &reader, min_idx, max_idx) catch |e| return e;
-    defer allocator.free(encoding_table);
+    defer { unsafe { allocator.free(encoding_table); } }
 
     const remaining = reader.remainingSlice();
     if (RoundingMode.up.divideUsize(bit_count, 8) > remaining.len) {

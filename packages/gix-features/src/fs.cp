@@ -23,7 +23,7 @@ pub struct WalkDirEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) {
-            alloc.free(_.path);
+            unsafe { alloc.free(_.path); }
             _.path = _.path[0..0];
         }
     }
@@ -212,7 +212,7 @@ fn walkDirRec(
     const kind = classifyPathKind(path, opts.follow_links) orelse return;
     if (depth >= opts.min_depth) {
         try out.append(alloc, WalkDirEntry {
-            path: try alloc.dupe(u8, path),
+            path: try unsafe { alloc.dupe(u8, path) },
             depth: depth,
             kind: kind,
         });
@@ -236,7 +236,7 @@ fn walkDirRec(
 
     let names = std.ArrayList([]u8).empty;
     defer {
-        for (nm of names.items) alloc.free(nm);
+        for (nm of names.items) unsafe { alloc.free(nm); }
         names.deinit(alloc);
     }
 
@@ -249,7 +249,7 @@ fn walkDirRec(
         }
         if (std.mem.eql(u8, name_slice, ".") or std.mem.eql(u8, name_slice, "..")) continue;
         if (opts.skip_hidden and name_slice.len > 0 and name_slice[0] == '.') continue;
-        try names.append(alloc, try alloc.dupe(u8, name_slice));
+        try names.append(alloc, try unsafe { alloc.dupe(u8, name_slice) });
     }
 
     if (opts.sort_by_name and names.items.len > 1) {
@@ -269,7 +269,7 @@ fn walkDirRec(
 
     for (nm of names.items) {
         const child = try std.fs.path.join(alloc, &.{ path, nm });
-        defer alloc.free(child);
+        defer { unsafe { alloc.free(child); } }
         try walkDirRec(alloc, child, depth + 1, opts, out);
     }
 }

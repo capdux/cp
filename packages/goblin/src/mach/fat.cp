@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/mach/fat.cp — Mach-O Fat (Universal / Multi-Architecture) binary parser
 
 import { GoblinError } from "../error.cp";
@@ -133,18 +134,17 @@ pub struct MultiArch {
         const end = try checkedAdd(SIZEOF_FAT_HEADER, total);
         if (end > bytes.len) return GoblinError.BufferTooShort;
 
-        let arches = std.ArrayListUnmanaged(FatArch).empty;
-        errdefer arches.deinit(allocator);
+        let arches = ManagedVec<FatArch>.init(allocator);
 
         let cur: usize = SIZEOF_FAT_HEADER;
         let i: u32 = 0;
         while (i < header.nfat_arch) {
             if (is_64) {
                 const a64 = try FatArch64.parse(bytes, *cur);
-                arches.append(allocator, a64.toFatArch()) catch return GoblinError.OutOfMemory;
+                arches.push(a64.toFatArch()) catch return GoblinError.OutOfMemory;
             } else {
                 const a32 = try FatArch32.parse(bytes, *cur);
-                arches.append(allocator, a32.toFatArch()) catch return GoblinError.OutOfMemory;
+                arches.push(a32.toFatArch()) catch return GoblinError.OutOfMemory;
             }
             i += 1;
         }

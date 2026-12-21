@@ -3,6 +3,8 @@
 // Mirrors upstream src/inline.rs and src/boxed.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     MAX_INLINE,
     Marker,
@@ -256,15 +258,15 @@ pub struct BoxedString {
 
     /// Creates a `BoxedString` pre-allocated with at least `cap` bytes.
     pub static fn withCapacity(alloc: std.mem.Allocator, cap: usize): SmartStringError!BoxedString {
-        let list = std.ArrayList(u8).empty;
-        list.ensureTotalCapacity(alloc, cap) catch return SmartStringError.OutOfMemory;
+        let list = OwnedBytes.init(alloc);
+        list.reserve(cap) catch return SmartStringError.OutOfMemory;
         return BoxedString{ buf: list };
     }
 
     /// Creates a `BoxedString` initialized with a copy of `s`.
     pub static fn fromSlice(alloc: std.mem.Allocator, s: []const u8): SmartStringError!BoxedString {
-        let list = std.ArrayList(u8).empty;
-        list.appendSlice(alloc, s) catch return SmartStringError.OutOfMemory;
+        let list = OwnedBytes.init(alloc);
+        list.appendSlice(s) catch return SmartStringError.OutOfMemory;
         return BoxedString{ buf: list };
     }
 
@@ -275,10 +277,10 @@ pub struct BoxedString {
         extra_cap: usize,
     ): SmartStringError!BoxedString {
         const src = inl.asStr();
-        let list = std.ArrayList(u8).empty;
-        list.ensureTotalCapacity(alloc, src.len + extra_cap) catch return SmartStringError.OutOfMemory;
-        list.appendSlice(alloc, src) catch {
-            list.deinit(alloc);
+        let list = OwnedBytes.init(alloc);
+        list.reserve(src.len + extra_cap) catch return SmartStringError.OutOfMemory;
+        list.appendSlice(src) catch {
+            list.deinit();
             return SmartStringError.OutOfMemory;
         };
         return BoxedString{ buf: list };

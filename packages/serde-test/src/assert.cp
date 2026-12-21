@@ -2,6 +2,8 @@
 // Mirrors crates.io/serde_test src/assert.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Token, tokenEql, tokensEql, formatToken } from "./token.cp";
 import { SerdeTestError, ErrorKind, SerdeError } from "./error.cp";
 import { Serializer } from "./ser.cp";
@@ -246,14 +248,13 @@ pub fn formatTokenDiff(expected: []const Token, actual: []const Token, buf: []u8
 
 /// Validates structural balance of a token stream (matching container start/end pairs).
 pub fn validateTokenStream(allocator: std.mem.Allocator, tokens: []const Token): !AssertOutcome {
-    let stack = std.ArrayListUnmanaged(Token).empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<Token>.init(allocator);
 
     let i: usize = 0;
     while (i < tokens.len) : (i += 1) {
         const tok = tokens[i];
         if (endTok := tok.matchingEnd()) {
-            try stack.append(allocator, endTok);
+            try stack.push(endTok);
         } else if (tok.isContainerEnd()) {
             if (stack.items.len == 0) {
                 return AssertOutcome.failure(SerdeTestError.withKind(.InvalidStructure, "unexpected container end token with empty stack"), tokens.len - i);

@@ -73,7 +73,7 @@ pub struct PaletteMap {
     pub fn deinit(*_) {
         let kit = _.map.keyIterator();
         while (k := kit.next()) {
-            _.alloc.free(k.*);
+            unsafe { _.alloc.free(k.*); }
         }
         _.map.deinit(_.alloc);
     }
@@ -90,8 +90,8 @@ pub struct PaletteMap {
             ptr.* = color;
             return old;
         }
-        const owned = try _.alloc.dupe(u8, func);
-        errdefer _.alloc.free(owned);
+        const owned = try unsafe { _.alloc.dupe(u8, func) };
+        errdefer { unsafe { _.alloc.free(owned); } }
         try _.map.put(_.alloc, owned, color);
         return null;
     }
@@ -142,7 +142,7 @@ pub struct PaletteMap {
         const data = readFileBytes(alloc, path, 64 * 1024 * 1024) catch {
             return PaletteMap.init(alloc);
         };
-        defer alloc.free(data);
+        defer { unsafe { alloc.free(data); } }
         return PaletteMap.fromSlice(alloc, data);
     }
 

@@ -85,8 +85,8 @@ pub fn appendStyled(
         return;
     }
     const buf_len = text.len + 64;
-    let buf = try alloc.alloc(u8, buf_len);
-    defer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, buf_len) };
+    defer { unsafe { alloc.free(buf); } }
     if (styled := formatStyled(text, style, buf)) {
         try out.appendSlice(alloc, styled);
     } else {

@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error message returned when `decodeAll` finds unconsumed trailing bytes.
 pub const DECODE_ALL_ERR_MSG: []const u8 = "Input buffer has still data left after decoding!";
 
@@ -122,31 +124,30 @@ pub struct ScaleError {
     /// Format this error with tab-indented causal chain, matching Parity's `Display` impl:
     /// `"final type:\n\twrap cause:\n\t\troot cause\n"`.
     pub fn format(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         if (_.depth == 0) {
-            try out.appendSlice(allocator, "Codec error");
-            return out.toOwnedSlice(allocator);
+            try out.appendSlice("Codec error");
+            return out.toOwnedSlice();
         }
 
         let indent: usize = 0;
         while (indent < _.depth) {
             let t: usize = 0;
             while (t < indent) {
-                try out.append(allocator, '\t');
+                try out.appendByte('\t');
                 t += 1;
             }
             const idx = _.depth - 1 - indent;
-            try out.appendSlice(allocator, _.chain_descs[idx]);
+            try out.appendSlice(_.chain_descs[idx]);
             if (idx > 0) {
-                try out.appendSlice(allocator, ":\n");
+                try out.appendSlice(":\n");
             } else if (indent != 0) {
-                try out.append(allocator, '\n');
+                try out.appendByte('\n');
             }
             indent += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

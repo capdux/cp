@@ -271,10 +271,10 @@ pub fn generateFunctionMap(allocator: std.mem.Allocator, code: []const u8): !Fun
     }
 
     const name_items = names.items();
-    let owned_names = try allocator.alloc([]const u8, name_items.len);
+    let owned_names = try unsafe { allocator.alloc([]const u8, name_items.len) };
     let k: usize = 0;
     while (k < name_items.len) {
-        owned_names[k] = try allocator.dupe(u8, name_items[k]);
+        owned_names[k] = try unsafe { allocator.dupe(u8, name_items[k]) };
         k += 1;
     }
     return FunctionMap{
@@ -345,22 +345,22 @@ pub fn parseBasicSourceMapJson(allocator: std.mem.Allocator, json_text: []const 
     const obj = parsed.value.object;
     let file_str: ([]const u8)? = null;
     if (fv := obj.get("file")) {
-        if (fv == .string) { file_str = try allocator.dupe(u8, fv.string); }
+        if (fv == .string) { file_str = try unsafe { allocator.dupe(u8, fv.string) }; }
     }
     let source_root: ([]const u8)? = null;
     if (rv := obj.get("sourceRoot")) {
-        if (rv == .string) { source_root = try allocator.dupe(u8, rv.string); }
+        if (rv == .string) { source_root = try unsafe { allocator.dupe(u8, rv.string) }; }
     }
     let mappings_str: []const u8 = "";
     if (mv := obj.get("mappings")) {
-        if (mv == .string) { mappings_str = try allocator.dupe(u8, mv.string); }
+        if (mv == .string) { mappings_str = try unsafe { allocator.dupe(u8, mv.string) }; }
     }
     let sources_list = std.ArrayList([]const u8).empty;
     if (sv := obj.get("sources")) {
         if (sv == .array) {
             for (item of sv.array.items) {
                 if (item == .string) {
-                    try sources_list.append(allocator, try allocator.dupe(u8, item.string));
+                    try sources_list.append(allocator, try unsafe { allocator.dupe(u8, item.string) });
                 }
             }
         }
@@ -370,7 +370,7 @@ pub fn parseBasicSourceMapJson(allocator: std.mem.Allocator, json_text: []const 
         if (nv == .array) {
             for (item of nv.array.items) {
                 if (item == .string) {
-                    try names_list.append(allocator, try allocator.dupe(u8, item.string));
+                    try names_list.append(allocator, try unsafe { allocator.dupe(u8, item.string) });
                 }
             }
         }
@@ -381,7 +381,7 @@ pub fn parseBasicSourceMapJson(allocator: std.mem.Allocator, json_text: []const 
             let sc_list = std.ArrayList(([]const u8)?).empty;
             for (item of scv.array.items) {
                 if (item == .string) {
-                    try sc_list.append(allocator, try allocator.dupe(u8, item.string));
+                    try sc_list.append(allocator, try unsafe { allocator.dupe(u8, item.string) });
                 } else {
                     try sc_list.append(allocator, null);
                 }

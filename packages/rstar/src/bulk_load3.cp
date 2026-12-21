@@ -1,6 +1,8 @@
 // 3D OMT/STR bulk loading & 3D spatial range/distance query helpers for `RTree3<T>`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Point3 } from "./point.cp";
 import { AABB3 } from "./aabb.cp";
 import { RTreeParams } from "./params.cp";
@@ -99,8 +101,8 @@ pub fn bulkLoadSequential3(
     params: RTreeParams,
 ): !usize {
     if (objects.len == 0) return NULL_NODE;
-    let work = try allocator.alloc(BulkItem3(T), objects.len);
-    defer allocator.free(work);
+    let work = try unsafe { allocator.alloc(BulkItem3(T), objects.len) };
+    defer { unsafe { allocator.free(work); } }
     for (i of 0..objects.len) {
         const c = objects[i].envelope().center();
         work[i] = BulkItem3<T> {
@@ -124,9 +126,8 @@ pub fn collectInEnvelope3(
     let out: std.ArrayList(T) = .empty;
     errdefer out.deinit(allocator);
     if (root_id == NULL_NODE) return try out.toOwnedSlice(allocator);
-    let stack: std.ArrayList(usize) = .empty;
-    defer stack.deinit(allocator);
-    try stack.append(allocator, root_id);
+    let stack = ManagedVec<usize>.init(allocator);
+    try stack.push(root_id);
     while (nid := stack.pop()) {
         const node = &pool.nodes.items[nid];
         if (!node.envelope.intersects(envelope)) continue;
@@ -139,7 +140,7 @@ pub fn collectInEnvelope3(
         } else {
             for (cid of node.children.items) {
                 if (pool.nodes.items[cid].envelope.intersects(envelope)) {
-                    try stack.append(allocator, cid);
+                    try stack.push(cid);
                 }
             }
         }
@@ -159,9 +160,8 @@ pub fn collectWithinDistance3(
     let out: std.ArrayList(T) = .empty;
     errdefer out.deinit(allocator);
     if (root_id == NULL_NODE) return try out.toOwnedSlice(allocator);
-    let stack: std.ArrayList(usize) = .empty;
-    defer stack.deinit(allocator);
-    try stack.append(allocator, root_id);
+    let stack = ManagedVec<usize>.init(allocator);
+    try stack.push(root_id);
     while (nid := stack.pop()) {
         const node = &pool.nodes.items[nid];
         if (node.envelope.distance2(center) > max_dist2) continue;
@@ -174,7 +174,7 @@ pub fn collectWithinDistance3(
         } else {
             for (cid of node.children.items) {
                 if (pool.nodes.items[cid].envelope.distance2(center) <= max_dist2) {
-                    try stack.append(allocator, cid);
+                    try stack.push(cid);
                 }
             }
         }

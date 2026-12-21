@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Kind of JSON Pointer path segment.
 pub enum LocationSegmentKind {
     Key,
@@ -71,7 +73,7 @@ pub struct LocationSegment {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned_key && _.key.len > 0) {
-            allocator.free(_.key);
+            unsafe { allocator.free(_.key); }
             _.key = "";
             _.owned_key = false;
         }
@@ -105,7 +107,7 @@ pub struct Location {
     }
 
     pub fn pushKey(*_, key: []const u8): void! {
-        const dup = try _.allocator.dupe(u8, key);
+        const dup = try unsafe { _.allocator.dupe(u8, key) };
         try _.segments.append(_.allocator, LocationSegment.fromOwnedKey(dup));
     }
 
@@ -154,33 +156,31 @@ pub struct Location {
 
     /// Format this location as an RFC 6901 JSON Pointer string (e.g. `""` or `"/a/0/b~1c"`).
     pub fn toPointerString(allocator: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (seg of _.segments.items) {
-            try buf.append(allocator, '/');
+            try buf.appendByte('/');
             if (seg.isKey()) {
                 try writeEscapedStr(allocator, *buf, seg.key);
             } else {
                 try writeIndex(allocator, *buf, seg.index);
             }
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 
     /// Format this location as a fragment JSON Pointer string (e.g. `"#"` or `"#/a/0/b~1c"`).
     pub fn toFragmentString(allocator: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
-        try buf.append(allocator, '#');
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendByte('#');
         for (seg of _.segments.items) {
-            try buf.append(allocator, '/');
+            try buf.appendByte('/');
             if (seg.isKey()) {
                 try writeEscapedStr(allocator, *buf, seg.key);
             } else {
                 try writeIndex(allocator, *buf, seg.index);
             }
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 
     pub fn clone(allocator: std.mem.Allocator): Location! {
@@ -275,8 +275,7 @@ pub fn writeIndex(
 
 /// Allocate and return the RFC 6901 escaped version of a single JSON Pointer segment.
 pub fn escapePathSegment(allocator: std.mem.Allocator, value: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     try writeEscapedStr(allocator, *buf, value);
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }

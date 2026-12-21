@@ -2,6 +2,8 @@
 // Pure-CP port of `google-gax@6.18.0` `status.js`, `googleError.js`, and `warnings.js`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 
 /// Canonical gRPC status codes (`src/status.js`).
@@ -229,25 +231,24 @@ pub struct GoogleError {
 
     /// Format a full diagnostic string matching `GoogleError.prototype.toString`.
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const header = try std.fmt.allocPrint(alloc, "GoogleError[{d} {s}]: {s}", .{ @intFromEnum(_.code), statusName(_.code), _.message });
-        defer alloc.free(header);
-        try out.appendSlice(alloc, header);
+        defer { unsafe { alloc.free(header); } }
+        try out.appendSlice(header);
         if (_.reason.len > 0) {
-            try out.appendSlice(alloc, " (reason=");
-            try out.appendSlice(alloc, _.reason);
+            try out.appendSlice(" (reason=");
+            try out.appendSlice(_.reason);
             if (_.domain.len > 0) {
-                try out.appendSlice(alloc, ", domain=");
-                try out.appendSlice(alloc, _.domain);
+                try out.appendSlice(", domain=");
+                try out.appendSlice(_.domain);
             }
-            try out.append(alloc, ')');
+            try out.appendByte(')');
         }
         if (_.note.len > 0) {
-            try out.appendSlice(alloc, " - ");
-            try out.appendSlice(alloc, _.note);
+            try out.appendSlice(" - ");
+            try out.appendSlice(_.note);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 

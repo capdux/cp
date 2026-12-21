@@ -8,6 +8,8 @@ import { Schema } from "./schema.cp";
 import { ToolSet, ToolDefinition, ToolExecuteFn } from "./tool.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const MCP_PROTOCOL_VERSION: string = "2025-03-26";
 pub const JSONRPC_VERSION: string = "2.0";
 
@@ -17,13 +19,12 @@ pub struct JsonRpcRequest {
     params: JSONValue = JSONValue.nil(),
 
     pub fn toJson(allocator: std.mem.Allocator): !string {
-        let entries = std.ArrayListUnmanaged(JSONEntry).empty;
-        defer entries.deinit(allocator);
-        try entries.append(allocator, JSONEntry{ key: "jsonrpc", value: JSONValue.fromString(JSONRPC_VERSION) });
-        try entries.append(allocator, JSONEntry{ key: "id", value: JSONValue.fromInt(_.id) });
-        try entries.append(allocator, JSONEntry{ key: "method", value: JSONValue.fromString(_.method) });
+        let entries = ManagedVec<JSONEntry>.init(allocator);
+        try entries.push(JSONEntry{ key: "jsonrpc", value: JSONValue.fromString(JSONRPC_VERSION) });
+        try entries.push(JSONEntry{ key: "id", value: JSONValue.fromInt(_.id) });
+        try entries.push(JSONEntry{ key: "method", value: JSONValue.fromString(_.method) });
         if (!_.params.isNull()) {
-            try entries.append(allocator, JSONEntry{ key: "params", value: _.params });
+            try entries.push(JSONEntry{ key: "params", value: _.params });
         }
         return try stringifyJson(allocator, JSONValue.fromObject(entries.items));
     }
@@ -121,11 +122,11 @@ pub struct McpClient {
     }
 
     pub fn buildInitializeRequest(*_, allocator: std.mem.Allocator): !string {
-        let info_e = try allocator.alloc(JSONEntry, 2);
+        let info_e = try unsafe { allocator.alloc(JSONEntry, 2) };
         info_e[0] = JSONEntry{ key: "name", value: JSONValue.fromString(_.client_name) };
         info_e[1] = JSONEntry{ key: "version", value: JSONValue.fromString(_.client_version) };
 
-        let params_e = try allocator.alloc(JSONEntry, 2);
+        let params_e = try unsafe { allocator.alloc(JSONEntry, 2) };
         params_e[0] = JSONEntry{ key: "protocolVersion", value: JSONValue.fromString(MCP_PROTOCOL_VERSION) };
         params_e[1] = JSONEntry{ key: "clientInfo", value: JSONValue.fromObject(info_e) };
 
@@ -157,7 +158,7 @@ pub struct McpClient {
     pub fn buildListToolsRequest(*_, allocator: std.mem.Allocator, cursor: string?): !string {
         let params = JSONValue.nil();
         if (c := cursor) {
-            let pe = try allocator.alloc(JSONEntry, 1);
+            let pe = try unsafe { allocator.alloc(JSONEntry, 1) };
             pe[0] = JSONEntry{ key: "cursor", value: JSONValue.fromString(c) };
             params = JSONValue.fromObject(pe);
         }
@@ -201,7 +202,7 @@ pub struct McpClient {
         tool_name: string,
         arguments: JSONValue
     ): !string {
-        let pe = try allocator.alloc(JSONEntry, 2);
+        let pe = try unsafe { allocator.alloc(JSONEntry, 2) };
         pe[0] = JSONEntry{ key: "name", value: JSONValue.fromString(tool_name) };
         pe[1] = JSONEntry{ key: "arguments", value: arguments };
         let req = JsonRpcRequest{

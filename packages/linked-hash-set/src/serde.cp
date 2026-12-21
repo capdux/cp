@@ -65,7 +65,7 @@ pub fn serializeJson(allocator: std.mem.Allocator, set: anytype): ![]u8 {
             try appendJsonString(allocator, &out, item);
         } else {
             const formatted = try std.fmt.allocPrint(allocator, "{any}", .{item});
-            defer allocator.free(formatted);
+            defer { unsafe { allocator.free(formatted); } }
             try out.appendSlice(allocator, formatted);
         }
     }
@@ -104,14 +104,14 @@ pub fn deserializeJsonStringsOwned(comptime SetT: type, allocator: std.mem.Alloc
     let set = try SetT.withCapacity(allocator, parsed.value.len);
     errdefer {
         let it = set.iter();
-        while (s := it.next()) allocator.free(s);
+        while (s := it.next()) unsafe { allocator.free(s); }
         set.deinit();
     }
     for (i of 0..parsed.value.len) {
-        const duped = try allocator.dupe(u8, parsed.value[i]);
+        const duped = try unsafe { allocator.dupe(u8, parsed.value[i]) };
         const inserted = try set.insert(duped);
         if (!inserted) {
-            allocator.free(duped);
+            unsafe { allocator.free(duped); }
         }
     }
     return set;

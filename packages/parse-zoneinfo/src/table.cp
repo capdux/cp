@@ -5,6 +5,8 @@
 // `Alternate` `PST/PDT`, `Placeholder` `E%sT`, and `Offset` `%z`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Year,
     Month,
@@ -65,7 +67,7 @@ export struct RuleInfo {
 
     pub static fn fromLineRule(alloc: std.mem.Allocator, rule: Rule) -> !RuleInfo {
         const owned_letters: ([]u8)? = if (l := rule.letters)
-            try alloc.dupe(u8, l)
+            try unsafe { alloc.dupe(u8, l) }
         else
             null;
         return RuleInfo {
@@ -82,7 +84,7 @@ export struct RuleInfo {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         if (l := _.letters) {
-            alloc.free(l);
+            unsafe { alloc.free(l); }
         }
     }
 
@@ -139,13 +141,13 @@ export union(enum) Saving {
         return switch (s) {
             .NoSaving => Saving.NoSaving,
             .OneOff => |t| Saving { OneOff: t.asSeconds() },
-            .Multiple => |name| Saving { Multiple: try alloc.dupe(u8, name) },
+            .Multiple => |name| Saving { Multiple: try unsafe { alloc.dupe(u8, name) } },
         };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
-            .Multiple => |name| alloc.free(name),
+            .Multiple => |name| unsafe { alloc.free(name) },
             else => {},
         }
     }
@@ -171,29 +173,29 @@ export union(enum) Format {
     /// Parses a `FORMAT` column template into a `Format`.
     pub static fn init(alloc: std.mem.Allocator, template: []const u8) -> !Format {
         if (slash_pos := std.mem.indexOfScalar(u8, template, '/')) {
-            const std_part = try alloc.dupe(u8, template[0..slash_pos]);
-            errdefer alloc.free(std_part);
-            const dst_part = try alloc.dupe(u8, template[slash_pos + 1 ..]);
+            const std_part = try unsafe { alloc.dupe(u8, template[0..slash_pos]) };
+            errdefer { unsafe { alloc.free(std_part); } }
+            const dst_part = try unsafe { alloc.dupe(u8, template[slash_pos + 1 ..]) };
             return Format {
                 Alternate: AlternateFormat { standard: std_part, dst: dst_part },
             };
         }
         if (std.mem.indexOf(u8, template, "%s") != null) {
-            return Format { Placeholder: try alloc.dupe(u8, template) };
+            return Format { Placeholder: try unsafe { alloc.dupe(u8, template) } };
         }
         if (std.mem.eql(u8, template, "%z")) {
             return Format.Offset;
         }
-        return Format { Constant: try alloc.dupe(u8, template) };
+        return Format { Constant: try unsafe { alloc.dupe(u8, template) } };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
-            .Constant => |s| alloc.free(s),
-            .Placeholder => |s| alloc.free(s),
+            .Constant => |s| unsafe { alloc.free(s) },
+            .Placeholder => |s| unsafe { alloc.free(s) },
             .Alternate => |alt| {
-                alloc.free(alt.standard);
-                alloc.free(alt.dst);
+                unsafe { alloc.free(alt.standard); }
+                unsafe { alloc.free(alt.dst); }
             },
             .Offset => {},
         }
@@ -208,23 +210,23 @@ export union(enum) Format {
     ) -> ![]u8 {
         const l_str: []const u8 = letters orelse "";
         switch (_) {
-            .Constant => |s| return try alloc.dupe(u8, s),
+            .Constant => |s| return try unsafe { alloc.dupe(u8, s) },
             .Placeholder => |tmpl| {
                 if (idx := std.mem.indexOf(u8, tmpl, "%s")) {
                     const out_len = tmpl.len - 2 + l_str.len;
-                    let out = try alloc.alloc(u8, out_len);
+                    let out = try unsafe { alloc.alloc(u8, out_len) };
                     @memcpy(out[0..idx], tmpl[0..idx]);
                     @memcpy(out[idx .. idx + l_str.len], l_str);
                     @memcpy(out[idx + l_str.len ..], tmpl[idx + 2 ..]);
                     return out;
                 }
-                return try alloc.dupe(u8, tmpl);
+                return try unsafe { alloc.dupe(u8, tmpl) };
             },
             .Alternate => |alt| {
                 if (dst_offset == 0) {
-                    return try alloc.dupe(u8, alt.standard);
+                    return try unsafe { alloc.dupe(u8, alt.standard) };
                 }
-                return try alloc.dupe(u8, alt.dst);
+                return try unsafe { alloc.dupe(u8, alt.dst) };
             },
             .Offset => {
                 const total = utc_offset + dst_offset;
@@ -244,7 +246,7 @@ export union(enum) Format {
     /// Returns a copy of the constant format string, or `TableError.InvalidFormat`.
     pub fn formatConstant(alloc: std.mem.Allocator) -> ![]u8 {
         return switch (_) {
-            .Constant => |s| try alloc.dupe(u8, s),
+            .Constant => |s| try unsafe { alloc.dupe(u8, s) },
             else => TableError.InvalidFormat,
         };
     }
@@ -301,7 +303,7 @@ export struct Table {
     pub fn deinit(*_) {
         let rit = _.rulesets.iterator();
         while (entry := rit.next()) {
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
             for (i of 0..entry.value_ptr.items.len) {
                 entry.value_ptr.items[i].deinit(_.alloc);
             }
@@ -311,7 +313,7 @@ export struct Table {
 
         let zit = _.zonesets.iterator();
         while (entry := zit.next()) {
-            _.alloc.free(entry.key_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
             for (i of 0..entry.value_ptr.items.len) {
                 entry.value_ptr.items[i].deinit(_.alloc);
             }
@@ -321,8 +323,8 @@ export struct Table {
 
         let lit = _.links.iterator();
         while (entry := lit.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.free(entry.value_ptr.*); }
         }
         _.links.deinit(_.alloc);
     }
@@ -386,7 +388,7 @@ export struct TableBuilder {
 
     pub fn deinit(*_) {
         if (name := _.current_zoneset_name) {
-            _.table.alloc.free(name);
+            unsafe { _.table.alloc.free(name); }
             _.current_zoneset_name = null;
         }
         _.table.deinit();
@@ -420,24 +422,24 @@ export struct TableBuilder {
         }
 
         const alloc = _.table.alloc;
-        const key = try alloc.dupe(u8, zone_line.name);
-        errdefer alloc.free(key);
+        const key = try unsafe { alloc.dupe(u8, zone_line.name) };
+        errdefer { unsafe { alloc.free(key); } }
 
-        let list = std.ArrayListUnmanaged(ZoneInfo).empty;
+        let list = ManagedVec<ZoneInfo>.init(alloc);
         errdefer {
             for (i of 0..list.items.len) list.items[i].deinit(alloc);
-            list.deinit(alloc);
+            list.deinit();
         }
 
         let zi = try ZoneInfo.fromLineZoneInfo(alloc, zone_line.info);
         errdefer zi.deinit(alloc);
-        try list.append(alloc, zi);
+        try list.push(zi);
         try _.table.zonesets.put(alloc, key, list);
 
         if (prev := _.current_zoneset_name) {
-            alloc.free(prev);
+            unsafe { alloc.free(prev); }
         }
-        _.current_zoneset_name = try alloc.dupe(u8, zone_line.name);
+        _.current_zoneset_name = try unsafe { alloc.dupe(u8, zone_line.name) };
     }
 
     /// Appends a continuation `ZoneInfo` line to the currently active zone.
@@ -460,16 +462,15 @@ export struct TableBuilder {
         if (existing := _.table.rulesets.getPtr(rule_line.name)) {
             try existing.append(alloc, ri);
         } else {
-            const key = try alloc.dupe(u8, rule_line.name);
-            errdefer alloc.free(key);
-            let list = std.ArrayListUnmanaged(RuleInfo).empty;
-            errdefer list.deinit(alloc);
-            try list.append(alloc, ri);
+            const key = try unsafe { alloc.dupe(u8, rule_line.name) };
+            errdefer { unsafe { alloc.free(key); } }
+            let list = ManagedVec<RuleInfo>.init(alloc);
+            try list.push(ri);
             try _.table.rulesets.put(alloc, key, list);
         }
 
         if (prev := _.current_zoneset_name) {
-            alloc.free(prev);
+            unsafe { alloc.free(prev); }
             _.current_zoneset_name = null;
         }
     }
@@ -480,14 +481,14 @@ export struct TableBuilder {
         if (_.table.links.contains(link_line.new)) {
             return TableError.DuplicateLink;
         }
-        const key = try alloc.dupe(u8, link_line.new);
-        errdefer alloc.free(key);
-        const val = try alloc.dupe(u8, link_line.existing);
-        errdefer alloc.free(val);
+        const key = try unsafe { alloc.dupe(u8, link_line.new) };
+        errdefer { unsafe { alloc.free(key); } }
+        const val = try unsafe { alloc.dupe(u8, link_line.existing) };
+        errdefer { unsafe { alloc.free(val); } }
         try _.table.links.put(alloc, key, val);
 
         if (prev := _.current_zoneset_name) {
-            alloc.free(prev);
+            unsafe { alloc.free(prev); }
             _.current_zoneset_name = null;
         }
     }
@@ -506,7 +507,7 @@ export struct TableBuilder {
     /// Caller owns the returned `Table` and must NOT call `builder.deinit()`.
     pub fn build(*_) -> Table {
         if (name := _.current_zoneset_name) {
-            _.table.alloc.free(name);
+            unsafe { _.table.alloc.free(name); }
             _.current_zoneset_name = null;
         }
         return _.table;

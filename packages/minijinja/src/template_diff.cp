@@ -2,6 +2,8 @@
 // HTML/text snapshot comparison utilities for MiniJinja template testing.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { isSpace } from "cap:ascii";
 
@@ -37,14 +39,13 @@ pub struct RenderedDiff {
 
     /// Formats the diff as a unified-diff style string (` `, `-`, `+` prefixes).
     pub fn formatUnifiedAlloc(alloc: std.mem.Allocator, old_label: []const u8, new_label: []const u8): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        out.appendSlice(alloc, "--- ")?;
-        out.appendSlice(alloc, old_label)?;
-        out.appendSlice(alloc, "\n+++ ")?;
-        out.appendSlice(alloc, new_label)?;
-        out.append(alloc, '\n')?;
+        out.appendSlice("--- ")?;
+        out.appendSlice(old_label)?;
+        out.appendSlice("\n+++ ")?;
+        out.appendSlice(new_label)?;
+        out.appendByte('\n')?;
 
         let i: usize = 0;
         while (i < _.lines.items.len) : (i += 1) {
@@ -54,11 +55,11 @@ pub struct RenderedDiff {
                 .Delete => '-',
                 .Insert => '+',
             };
-            out.append(alloc, prefix)?;
-            out.appendSlice(alloc, dl.text)?;
-            out.append(alloc, '\n')?;
+            out.appendByte(prefix)?;
+            out.appendSlice(dl.text)?;
+            out.appendByte('\n')?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -101,8 +102,8 @@ pub fn diffRenderedOutputs(
     const cols = n + 1;
 
     // DP table of LCS lengths
-    let dp = alloc.alloc(usize, (m + 1) * cols)?;
-    defer alloc.free(dp);
+    let dp = unsafe { alloc.alloc(usize, (m + 1) * cols) }?;
+    defer { unsafe { alloc.free(dp); } }
     @memset(dp, 0);
 
     let i = m;
@@ -182,8 +183,7 @@ pub fn diffRenderedOutputs(
 /// Collapses runs of whitespace and trims whitespace between HTML tags (`>   <` -> `><`)
 /// for whitespace-insensitive HTML template snapshot assertions.
 pub fn normalizeHtmlWhitespaceAlloc(alloc: std.mem.Allocator, html: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let in_ws = false;
     let i: usize = 0;
@@ -195,20 +195,20 @@ pub fn normalizeHtmlWhitespaceAlloc(alloc: std.mem.Allocator, html: []const u8):
         }
         if (in_ws) {
             if (out.items.len > 0 && out.items[out.items.len - 1] != '>' && b != '<') {
-                out.append(alloc, ' ')?;
+                out.appendByte(' ')?;
             }
             in_ws = false;
         }
-        out.append(alloc, b)?;
+        out.appendByte(b)?;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Compares two rendered HTML strings ignoring insignificant whitespace differences.
 pub fn htmlEquiv(alloc: std.mem.Allocator, a: []const u8, b: []const u8): bool! {
     const na = normalizeHtmlWhitespaceAlloc(alloc, a)?;
-    defer alloc.free(na);
+    defer { unsafe { alloc.free(na); } }
     const nb = normalizeHtmlWhitespaceAlloc(alloc, b)?;
-    defer alloc.free(nb);
+    defer { unsafe { alloc.free(nb); } }
     return bytesEq(na, nb);
 }

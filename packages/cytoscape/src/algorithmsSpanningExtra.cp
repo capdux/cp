@@ -1,6 +1,8 @@
 // Cytoscape Spanning Tree Extensions & Cycle Basis:
 // Maximum Spanning Tree, Fundamental Cycle Basis (from spanning forest + chords), and Shortest Path Tree (SPT)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { defaultEdgeWeight, dijkstra, DijkstraOptions } from "./algorithmsShortestPath.cp";
@@ -16,8 +18,7 @@ pub fn maximumSpanningTree(allocator: std.mem.Allocator, store: *const GraphStor
     let dsu = try DisjointSet.init(allocator, n);
     defer dsu.deinit(allocator);
 
-    let edges = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer edges.deinit(allocator);
+    let edges = ManagedVec<IndexedKey>.init(allocator);
 
     for (idx of scope.ids.items) {
         if (idx >= n || store.elements.items[idx].removed) continue;
@@ -27,7 +28,7 @@ pub fn maximumSpanningTree(allocator: std.mem.Allocator, store: *const GraphStor
             const e = &store.elements.items[idx];
             if (!e.isLoop() && e.sourceIdx != NO_ELEM && e.targetIdx != NO_ELEM &&
                 scope.contains(e.sourceIdx) && scope.contains(e.targetIdx)) {
-                try edges.append(allocator, IndexedKey{ index: idx, key: defaultEdgeWeight(store, idx) });
+                try edges.push(IndexedKey{ index: idx, key: defaultEdgeWeight(store, idx) });
             }
         }
     }
@@ -96,31 +97,30 @@ pub fn fundamentalCycleBasis(allocator: std.mem.Allocator, store: *const GraphSt
     let res = CycleBasisResult.init();
     errdefer res.deinit(allocator);
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let parent = try allocator.alloc(usize, n);
-    defer allocator.free(parent);
+    let parent = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(parent); } }
     @memset(parent, NO_ELEM);
 
-    let depth = try allocator.alloc(usize, n);
-    defer allocator.free(depth);
+    let depth = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(depth); } }
     @memset(depth, 0);
 
-    let isTreeEdge = try allocator.alloc(bool, n);
-    defer allocator.free(isTreeEdge);
+    let isTreeEdge = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(isTreeEdge); } }
     @memset(isTreeEdge, false);
 
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
     // Build BFS spanning forest
     for (start of scope.ids.items) {
         if (start >= n || store.elements.items[start].removed || !store.elements.items[start].isNode() || visited[start]) continue;
         visited[start] = true;
         queue.clearRetainingCapacity();
-        try queue.append(allocator, start);
+        try queue.push(start);
 
         let head: usize = 0;
         while (head < queue.items.len) {
@@ -136,7 +136,7 @@ pub fn fundamentalCycleBasis(allocator: std.mem.Allocator, store: *const GraphSt
                     parent[v] = u;
                     depth[v] = depth[u] + 1;
                     isTreeEdge[eIdx] = true;
-                    try queue.append(allocator, v);
+                    try queue.push(v);
                 }
             }
         }
@@ -149,10 +149,8 @@ pub fn fundamentalCycleBasis(allocator: std.mem.Allocator, store: *const GraphSt
         if (e.sourceIdx == NO_ELEM || e.targetIdx == NO_ELEM) continue;
         if (!scope.contains(e.sourceIdx) || !scope.contains(e.targetIdx)) continue;
 
-        let pathU = std.ArrayListUnmanaged(usize).empty;
-        defer pathU.deinit(allocator);
-        let pathV = std.ArrayListUnmanaged(usize).empty;
-        defer pathV.deinit(allocator);
+        let pathU = ManagedVec<usize>.init(allocator);
+        let pathV = ManagedVec<usize>.init(allocator);
 
         let u = e.sourceIdx;
         let v = e.targetIdx;
@@ -166,10 +164,10 @@ pub fn fundamentalCycleBasis(allocator: std.mem.Allocator, store: *const GraphSt
         let guard: usize = 0;
         while (u != v && guard <= n) {
             if (depth[u] >= depth[v] && parent[u] != NO_ELEM) {
-                try pathU.append(allocator, u);
+                try pathU.push(u);
                 u = parent[u];
             } else if (parent[v] != NO_ELEM) {
-                try pathV.append(allocator, v);
+                try pathV.push(v);
                 v = parent[v];
             } else {
                 break;

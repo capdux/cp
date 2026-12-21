@@ -13,7 +13,7 @@ pub const MOCKS_DIR_PREFIX: []const u8 = "__mocks__/";
 /// Example: `src/__mocks__/fs.js` -> `"fs"`, `src/__mocks__/@scope/pkg.ts` -> `"@scope/pkg"`.
 pub fn getMockName(allocator: std.mem.Allocator, file_path: []const u8): ([]u8)?! {
     const posix = try normalizePathSeparatorsToPosix(allocator, file_path);
-    defer allocator.free(posix);
+    defer { unsafe { allocator.free(posix); } }
 
     let after_mocks: []const u8 = "";
     if (idx := std.mem.lastIndexOf(u8, posix, MOCKS_DIR_SEGMENT)) {
@@ -40,7 +40,7 @@ pub fn getMockName(allocator: std.mem.Allocator, file_path: []const u8): ([]u8)?
         }
     }
     if (stripped.len == 0) return null;
-    return try allocator.dupe(u8, stripped);
+    return try unsafe { allocator.dupe(u8, stripped) };
 }
 
 pub struct DuplicateMockEntry {
@@ -78,12 +78,12 @@ pub struct MockPlugin {
         _.mocks.deinit();
         _.path_to_mock.deinit();
         _.duplicates.deinit(_.allocator);
-        for (s of _.owned_strings.items) _.allocator.free(s);
+        for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
         _.owned_strings.deinit(_.allocator);
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
-        const dup = try _.allocator.dupe(u8, s);
+        const dup = try unsafe { _.allocator.dupe(u8, s) };
         try _.owned_strings.append(_.allocator, dup);
         return dup;
     }
@@ -104,7 +104,7 @@ pub struct MockPlugin {
         if (!_.isMockPath(normal_path)) return;
         const mock_opt = try getMockName(_.allocator, normal_path);
         const mock_owned = mock_opt orelse return;
-        defer _.allocator.free(mock_owned);
+        defer { unsafe { _.allocator.free(mock_owned); } }
 
         const key_path = try _.intern(normal_path);
         const key_name = try _.intern(mock_owned);

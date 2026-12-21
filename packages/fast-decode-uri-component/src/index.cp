@@ -1,6 +1,8 @@
 // Source: npm/fast-decode-uri-component@1.0.1 (https://github.com/delvedor/fast-decode-uri-component, MIT) | Upstream LOC: 115 -> CP LOC: 105 (91.3%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const UTF8_ACCEPT: u8 = 12;
 pub const UTF8_REJECT: u8 = 0;
 
@@ -42,11 +44,10 @@ pub fn hexCodeToInt(c: u8, shift: u3) -> u8 {
 
 pub fn decodeURIComponent(allocator: std.mem.Allocator, uri: []const u8) -> !([]u8)? {
     const first_pct = std.mem.indexOfScalar(u8, uri, '%');
-    if (first_pct == null) { return try allocator.dupe(u8, uri); }
+    if (first_pct == null) { return try unsafe { allocator.dupe(u8, uri) }; }
 
     const length = uri.len;
-    let decoded: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer decoded.deinit(allocator);
+    let decoded = OwnedBytes.init(allocator);
 
     let last: usize = 0;
     let codepoint: u32 = 0;
@@ -57,7 +58,7 @@ pub fn decodeURIComponent(allocator: std.mem.Allocator, uri: []const u8) -> !([]
 
     while (has_more && percent_pos < length) {
         if (percent_pos + 2 >= length) {
-            decoded.deinit(allocator);
+            decoded.deinit();
             return null;
         }
         const byte_val: u8 = hexCodeToInt(uri[percent_pos + 1], 4) | hexCodeToInt(uri[percent_pos + 2], 0);
@@ -66,13 +67,13 @@ pub fn decodeURIComponent(allocator: std.mem.Allocator, uri: []const u8) -> !([]
         codepoint = (codepoint << 6) | @as(u32, byte_val & UTF8_DATA[364 + @as(usize, char_type)]);
 
         if (state == UTF8_ACCEPT) {
-            try decoded.appendSlice(allocator, uri[last..start_of_octets]);
+            try decoded.appendSlice(uri[last..start_of_octets]);
             let utf8_buf: [4]u8 = [0; 4];
             const encoded_len = std.unicode.utf8Encode(@as(u21, @intCast(codepoint)), &utf8_buf) catch {
-                decoded.deinit(allocator);
+                decoded.deinit();
                 return null;
             };
-            try decoded.appendSlice(allocator, utf8_buf[0..encoded_len]);
+            try decoded.appendSlice(utf8_buf[0..encoded_len]);
             codepoint = 0;
             last = percent_pos + 3;
             if (np := std.mem.indexOfScalarPos(u8, uri, last, '%')) {
@@ -82,22 +83,22 @@ pub fn decodeURIComponent(allocator: std.mem.Allocator, uri: []const u8) -> !([]
                 has_more = false;
             }
         } else if (state == UTF8_REJECT) {
-            decoded.deinit(allocator);
+            decoded.deinit();
             return null;
         } else {
             percent_pos += 3;
             if (percent_pos < length && uri[percent_pos] == '%') { continue; }
-            decoded.deinit(allocator);
+            decoded.deinit();
             return null;
         }
     }
 
     if (state != UTF8_ACCEPT) {
-        decoded.deinit(allocator);
+        decoded.deinit();
         return null;
     }
-    try decoded.appendSlice(allocator, uri[last..length]);
-    return try decoded.toOwnedSlice(allocator);
+    try decoded.appendSlice(uri[last..length]);
+    return try decoded.toOwnedSlice();
 }
 
 pub fn fastDecodeURIComponent(allocator: std.mem.Allocator, uri: []const u8) -> !([]u8)? {

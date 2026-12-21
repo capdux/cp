@@ -2,6 +2,8 @@
 // Synchronizes cookies between `Network.responseReceivedExtraInfo` (`Set-Cookie`) and `CookieStorage`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CookieStorage, BidiCookie } from "./storage_cookies.cp";
 import { parseSetCookieHeader } from "./network_headers_cookies.cp";
 
@@ -49,8 +51,7 @@ pub fn buildRequestCookieHeader(
     isSecure: bool,
     userContextId: string,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let written: usize = 0;
     let i: usize = 0;
@@ -62,13 +63,13 @@ pub fn buildRequestCookieHeader(
             (c.domain.len > 1 && c.domain[0] == '.' && std.mem.endsWith(u8, domain, c.domain));
         const pathOk = c.path.len == 0 || std.mem.startsWith(u8, path, c.path);
         if (ucOk && secOk && domOk && pathOk) {
-            if (written > 0) try out.appendSlice(alloc, "; ");
-            try out.appendSlice(alloc, c.name);
-            try out.append(alloc, '=');
-            try out.appendSlice(alloc, c.value);
+            if (written > 0) try out.appendSlice("; ");
+            try out.appendSlice(c.name);
+            try out.appendByte('=');
+            try out.appendSlice(c.value);
             written += 1;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

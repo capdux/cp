@@ -1,5 +1,7 @@
 // JetStream Stream API DTOs, Builders, Validators, and JSON Codecs (ported from jetstream/stream.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NatsErr } from "./errors.cp";
 
 fn appendJsonStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: string): !void {
@@ -693,13 +695,12 @@ pub struct StreamDeleteMsgResponse {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"success\":")?;
-        out.appendSlice(alloc, if (_.success) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"success\":")?;
+        out.appendSlice(if (_.success) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

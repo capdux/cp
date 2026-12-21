@@ -3,6 +3,8 @@
 // Ported from `naga-31.0.1/src/front/glsl/{parser,parser/declarations,parser/types,parser/functions}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span } from "./span.cp";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -871,8 +873,7 @@ pub struct GlslParser {
 
         let members = std.ArrayListUnmanaged(StructMember).empty;
         errdefer members.deinit(_.allocator);
-        let overrides = std.ArrayListUnmanaged(MemberLayoutOverride).empty;
-        defer overrides.deinit(_.allocator);
+        let overrides = ManagedVec<MemberLayoutOverride>.init(_.allocator);
 
         while (!_.stream.isEof() && _.stream.peek().value != .RightBrace) {
             const iter_start = _.stream.index;
@@ -915,7 +916,7 @@ pub struct GlslParser {
                     binding: null,
                     offset: 0,
                 });
-                try overrides.append(_.allocator, MemberLayoutOverride{
+                try overrides.push(MemberLayoutOverride{
                     explicit_offset: m_offset,
                     explicit_align: m_align,
                 });
@@ -961,13 +962,12 @@ pub struct GlslParser {
 
     /// Parses one or more `[const_expr?]` array dimensions and wraps `base_ty` from innermost to outermost.
     fn parseArraySpecifiers(*_, base_ty: Handle(Type)): Handle(Type)! {
-        let dims = std.ArrayListUnmanaged(ArraySize).empty;
-        defer dims.deinit(_.allocator);
+        let dims = ManagedVec<ArraySize>.init(_.allocator);
         const start_span = _.stream.currentSpan();
 
         while (_.stream.bumpIf(.LeftBracket) != null) {
             if (_.stream.bumpIf(.RightBracket) != null) {
-                try dims.append(_.allocator, .Dynamic);
+                try dims.push(.Dynamic);
             } else {
                 const dim_span = _.stream.currentSpan();
                 let dummy_fn = Function.init();
@@ -994,7 +994,7 @@ pub struct GlslParser {
                     }
                 }
                 * = _.stream.expect(_.allocator, .RightBracket, &_.state.errors);
-                try dims.append(_.allocator, arr_size);
+                try dims.push(arr_size);
             }
         }
 
@@ -1134,8 +1134,7 @@ pub struct GlslParser {
 
         * = _.stream.expect(_.allocator, .LeftBrace, &_.state.errors);
 
-        let members = std.ArrayListUnmanaged(InterfaceBlockMemberSpec).empty;
-        defer members.deinit(_.allocator);
+        let members = ManagedVec<InterfaceBlockMemberSpec>.init(_.allocator);
 
         while (!_.stream.isEof() && _.stream.peek().value != .RightBrace) {
             const iter_start = _.stream.index;
@@ -1192,7 +1191,7 @@ pub struct GlslParser {
                     };
                 }
 
-                try members.append(_.allocator, InterfaceBlockMemberSpec{
+                try members.push(InterfaceBlockMemberSpec{
                     name: m_name,
                     ty: final_m_ty,
                     binding: m_binding,
@@ -1676,12 +1675,12 @@ pub struct GlslParser {
         * = _.stream.expect(_.allocator, .LeftBrace, &_.state.errors);
         try ctx.emitRestart(_.allocator, body, sw_tok.meta);
 
-        let cases = std.ArrayListUnmanaged(SwitchCase).empty;
+        let cases = ManagedVec<SwitchCase>.init(_.allocator);
         errdefer {
             for (*c of cases.items) {
                 c.body.deinit(_.allocator);
             }
-            cases.deinit(_.allocator);
+            cases.deinit();
         }
 
         _.switch_depth += 1;
@@ -1698,7 +1697,7 @@ pub struct GlslParser {
                     let prev_case = prev;
                     try ctx.emitRestart(_.allocator, &prev_case.body, tok.meta);
                     prev_case.fall_through = finalizeSwitchCaseBody(&prev_case.body);
-                    try cases.append(_.allocator, prev_case);
+                    try cases.push(prev_case);
                     current_case = null;
                 }
 
@@ -1753,12 +1752,12 @@ pub struct GlslParser {
             try ctx.emitRestart(_.allocator, &last_case.body, sw_tok.meta);
             * = finalizeSwitchCaseBody(&last_case.body);
             last_case.fall_through = false;
-            try cases.append(_.allocator, last_case);
+            try cases.push(last_case);
         }
 
         // Ensure Naga IR Switch always has a Default case
         if (!has_default) {
-            try cases.append(_.allocator, SwitchCase{
+            try cases.push(SwitchCase{
                 value: .Default,
                 body: Block.init(),
                 fall_through: false,

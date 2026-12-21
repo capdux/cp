@@ -188,19 +188,19 @@ pub struct EntryRecord {
     pub linkpath: ([]u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.rel_path);
-        if (lp := _.linkpath) allocator.free(lp);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.rel_path); }
+        if (lp := _.linkpath) unsafe { allocator.free(lp); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !EntryRecord {
-        const p = try allocator.dupe(u8, _.path);
-        errdefer allocator.free(p);
-        const rp = try allocator.dupe(u8, _.rel_path);
-        errdefer allocator.free(rp);
+        const p = try unsafe { allocator.dupe(u8, _.path) };
+        errdefer { unsafe { allocator.free(p); } }
+        const rp = try unsafe { allocator.dupe(u8, _.rel_path) };
+        errdefer { unsafe { allocator.free(rp); } }
         let lp: ([]u8)? = null;
         if (src_lp := _.linkpath) {
-            lp = try allocator.dupe(u8, src_lp);
+            lp = try unsafe { allocator.dupe(u8, src_lp) };
         }
         return EntryRecord {
             path: p,
@@ -233,51 +233,51 @@ pub fn makePathRecursive(path: []const u8): !void {
 }
 
 pub fn toCString(allocator: std.mem.Allocator, s: []const u8): ![:0]u8 {
-    let buf = try allocator.allocSentinel(u8, s.len, 0);
+    let buf = try unsafe { allocator.allocSentinel(u8, s.len, 0) };
     @memcpy(buf[0..s.len], s);
     return buf;
 }
 
 pub fn readLinkAlloc(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
     const c_path = try toCString(allocator, path);
-    defer allocator.free(c_path);
+    defer { unsafe { allocator.free(c_path); } }
     let buf: [4096]u8 = undefined;
     const n = std.c.readlink(c_path.ptr, &buf, buf.len);
     if (n < 0) return error.IoFailed;
-    return try allocator.dupe(u8, buf[0..@intCast(n)]);
+    return try unsafe { allocator.dupe(u8, buf[0..@intCast(n)]) };
 }
 
 pub fn createSymlinkPath(allocator: std.mem.Allocator, target: []const u8, link_path: []const u8): !void {
     const c_target = try toCString(allocator, target);
-    defer allocator.free(c_target);
+    defer { unsafe { allocator.free(c_target); } }
     const c_link = try toCString(allocator, link_path);
-    defer allocator.free(c_link);
+    defer { unsafe { allocator.free(c_link); } }
     if (std.c.symlink(c_target.ptr, c_link.ptr) != 0) return error.IoFailed;
 }
 
 pub fn createHardlinkPath(allocator: std.mem.Allocator, target: []const u8, link_path: []const u8): !void {
     const c_target = try toCString(allocator, target);
-    defer allocator.free(c_target);
+    defer { unsafe { allocator.free(c_target); } }
     const c_link = try toCString(allocator, link_path);
-    defer allocator.free(c_link);
+    defer { unsafe { allocator.free(c_link); } }
     if (std.c.link(c_target.ptr, c_link.ptr) != 0) return error.IoFailed;
 }
 
 pub fn listDirNames(allocator: std.mem.Allocator, dir_path: []const u8): ![][]u8 {
     let out = std.ArrayList([]u8).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
     const c_path = try toCString(allocator, dir_path);
-    defer allocator.free(c_path);
+    defer { unsafe { allocator.free(c_path); } }
     const dp = std.c.opendir(c_path.ptr) orelse return try out.toOwnedSlice(allocator);
     defer * = std.c.closedir(dp);
     while (entry := std.c.readdir(dp)) {
         const ptr: [*:0]const u8 = unsafe { @ptrCast(&entry.name) };
         const name = std.mem.span(ptr);
         if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
-        try out.append(allocator, try allocator.dupe(u8, name));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, name) });
     }
     return try out.toOwnedSlice(allocator);
 }
@@ -287,12 +287,12 @@ pub fn deleteTreeRecursive(allocator: std.mem.Allocator, path: []const u8): !voi
     if (et == EntryType.Directory) {
         const names = try listDirNames(allocator, path);
         defer {
-            for (n of names) allocator.free(n);
-            allocator.free(names);
+            for (n of names) unsafe { allocator.free(n); }
+            unsafe { allocator.free(names); }
         }
         for (name of names) {
             const child = try std.fs.path.join(allocator, &.{ path, name });
-            defer allocator.free(child);
+            defer { unsafe { allocator.free(child); } }
             try deleteTreeRecursive(allocator, child);
         }
         rmdir(path);

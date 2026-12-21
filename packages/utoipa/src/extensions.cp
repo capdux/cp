@@ -627,7 +627,7 @@ pub struct Extensions {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (entry of _.entries.items) {
             if (entry.owned_key) {
-                alloc.free(entry.key);
+                unsafe { alloc.free(entry.key); }
             }
         }
         _.entries.deinit(alloc);
@@ -684,7 +684,7 @@ pub struct Extensions {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].key, prefixed)) {
-                alloc.free(prefixed);
+                unsafe { alloc.free(prefixed); }
                 _.entries.items[i].value = value;
                 return;
             }
@@ -701,12 +701,12 @@ pub struct Extensions {
     pub fn merge(*_, alloc: std.mem.Allocator, other: Extensions): !void {
         for (entry of other.entries.items) {
             if (entry.owned_key) {
-                const dup = try alloc.dupe(u8, entry.key);
+                const dup = try unsafe { alloc.dupe(u8, entry.key) };
                 let replaced = false;
                 let i: usize = 0;
                 while (i < _.entries.items.len) {
                     if (std.mem.eql(u8, _.entries.items[i].key, dup)) {
-                        alloc.free(dup);
+                        unsafe { alloc.free(dup); }
                         _.entries.items[i].value = entry.value;
                         replaced = true;
                         break;

@@ -54,7 +54,7 @@ pub struct RegisteredFamily {
         return .{
             .allocator = allocator,
             .id = id,
-            .name = try allocator.dupe(u8, name),
+            .name = try unsafe { allocator.dupe(u8, name) },
             .version = version,
             .hdrsize = 0,
             .maxattr = 0,
@@ -64,7 +64,7 @@ pub struct RegisteredFamily {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.name);
+        unsafe { _.allocator.free(_.name); }
         _.ops.deinit(_.allocator);
         let i: usize = 0;
         while (i < _.mcast_groups.items.len) {
@@ -80,7 +80,7 @@ pub struct RegisteredFamily {
 
     pub fn addMcastGroup(*_, group_name: []const u8, group_id: u32): void! {
         try _.mcast_groups.append(_.allocator, .{
-            .name = try _.allocator.dupe(u8, group_name),
+            .name = try unsafe { _.allocator.dupe(u8, group_name) },
             .id = group_id,
         });
     }
@@ -108,7 +108,7 @@ pub struct RegisteredFamily {
         try genl.attrs.pushU32(CtrlAttr.MAXATTR, _.maxattr);
 
         if (_.ops.items.len > 0) {
-            let op_attrs = try allocator.alloc(Nlattr, _.ops.items.len);
+            let op_attrs = try unsafe { allocator.alloc(Nlattr, _.ops.items.len) };
             let built: usize = 0;
             errdefer {
                 let k: usize = 0;
@@ -116,7 +116,7 @@ pub struct RegisteredFamily {
                     op_attrs[k].deinit();
                     k += 1;
                 }
-                allocator.free(op_attrs);
+                unsafe { allocator.free(op_attrs); }
             }
             let i: usize = 0;
             while (i < _.ops.items.len) {
@@ -136,13 +136,13 @@ pub struct RegisteredFamily {
                     op_attrs[k].deinit();
                     k += 1;
                 }
-                allocator.free(op_attrs);
+                unsafe { allocator.free(op_attrs); }
             }
             try genl.attrs.push(try Nlattr.initNested(allocator, CtrlAttr.OPS, op_attrs));
         }
 
         if (_.mcast_groups.items.len > 0) {
-            let grp_attrs = try allocator.alloc(Nlattr, _.mcast_groups.items.len);
+            let grp_attrs = try unsafe { allocator.alloc(Nlattr, _.mcast_groups.items.len) };
             let built: usize = 0;
             errdefer {
                 let k: usize = 0;
@@ -150,7 +150,7 @@ pub struct RegisteredFamily {
                     grp_attrs[k].deinit();
                     k += 1;
                 }
-                allocator.free(grp_attrs);
+                unsafe { allocator.free(grp_attrs); }
             }
             let i: usize = 0;
             while (i < _.mcast_groups.items.len) {
@@ -170,7 +170,7 @@ pub struct RegisteredFamily {
                     grp_attrs[k].deinit();
                     k += 1;
                 }
-                allocator.free(grp_attrs);
+                unsafe { allocator.free(grp_attrs); }
             }
             try genl.attrs.push(try Nlattr.initNested(allocator, CtrlAttr.MCAST_GROUPS, grp_attrs));
         }

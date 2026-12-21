@@ -34,7 +34,7 @@ pub struct TextContainer {
     pub text_bounds: std.ArrayListUnmanaged(TextBounds),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) alloc.free(_.text);
+        if (_.text.len > 0) unsafe { alloc.free(_.text); }
         let i: usize = 0;
         while (i < _.text_bounds.items.len) {
             _.text_bounds.items[i].deinit(alloc);
@@ -70,11 +70,11 @@ pub struct ElementContainer {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.styles.deinit();
-        if (_.tag.len > 0) alloc.free(_.tag);
-        if (_.form_value.len > 0) alloc.free(_.form_value);
-        if (_.img_src.len > 0) alloc.free(_.img_src);
-        if (_.canvas_pixels.len > 0) alloc.free(_.canvas_pixels);
-        if (_.svg_markup.len > 0) alloc.free(_.svg_markup);
+        if (_.tag.len > 0) unsafe { alloc.free(_.tag); }
+        if (_.form_value.len > 0) unsafe { alloc.free(_.form_value); }
+        if (_.img_src.len > 0) unsafe { alloc.free(_.img_src); }
+        if (_.canvas_pixels.len > 0) unsafe { alloc.free(_.canvas_pixels); }
+        if (_.svg_markup.len > 0) unsafe { alloc.free(_.svg_markup); }
         let i: usize = 0;
         while (i < _.text_nodes.items.len) {
             _.text_nodes.items[i].deinit(alloc);
@@ -162,8 +162,8 @@ fn createContainerFromDom(ctx: *Context, tree: *ContainerTree, dom_node: DomNode
     const flags = computeElementFlags(styles, dom_node.tag, is_root);
     const id: u32 = tree.containers.items.len as u32;
 
-    const tag_copy = try tree.alloc.dupe(u8, dom_node.tag);
-    errdefer tree.alloc.free(tag_copy);
+    const tag_copy = try unsafe { tree.alloc.dupe(u8, dom_node.tag) };
+    errdefer { unsafe { tree.alloc.free(tag_copy); } }
 
     let container = ElementContainer {
         id: id,
@@ -187,17 +187,17 @@ fn createContainerFromDom(ctx: *Context, tree: *ContainerTree, dom_node: DomNode
         container.has_li_value = true;
     }
     if (dom_node.input_value.len > 0) {
-        container.form_value = try tree.alloc.dupe(u8, dom_node.input_value);
+        container.form_value = try unsafe { tree.alloc.dupe(u8, dom_node.input_value) };
     }
     if (dom_node.img_src.len > 0) {
-        container.img_src = try tree.alloc.dupe(u8, dom_node.img_src);
+        container.img_src = try unsafe { tree.alloc.dupe(u8, dom_node.img_src) };
         * = try ctx.cache.addImage(dom_node.img_src);
     }
     if (dom_node.canvas_pixels.len > 0) {
-        container.canvas_pixels = try tree.alloc.dupe(u8, dom_node.canvas_pixels);
+        container.canvas_pixels = try unsafe { tree.alloc.dupe(u8, dom_node.canvas_pixels) };
     }
     if (dom_node.svg_markup.len > 0) {
-        container.svg_markup = try tree.alloc.dupe(u8, dom_node.svg_markup);
+        container.svg_markup = try unsafe { tree.alloc.dupe(u8, dom_node.svg_markup) };
     }
 
     // Cache background images
@@ -219,8 +219,8 @@ fn parseNodeChildren(ctx: *Context, doc: *const DomDocument, tree: *ContainerTre
             const trimmed = std.mem.trim(u8, child_node.text, " \t\r\n");
             if (trimmed.len == 0) continue;
             const parent_c = &tree.containers.items[container_id];
-            const text_copy = try tree.alloc.dupe(u8, child_node.text);
-            errdefer tree.alloc.free(text_copy);
+            const text_copy = try unsafe { tree.alloc.dupe(u8, child_node.text) };
+            errdefer { unsafe { tree.alloc.free(text_copy); } }
             const fs_px = if (parent_c.styles.font_size.number > 0.0) parent_c.styles.font_size.number else 16.0;
             const tb = try layoutTextBounds(
                 tree.alloc,

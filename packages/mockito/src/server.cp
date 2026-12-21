@@ -173,8 +173,8 @@ pub struct Mock {
             m.deinit(_.alloc);
             return error.InvalidHeaderName;
         }
-        const n = _.alloc.dupe(u8, name)?;
-        errdefer _.alloc.free(n);
+        const n = unsafe { _.alloc.dupe(u8, name) }?;
+        errdefer { unsafe { _.alloc.free(n); } }
         _.inner.headers.append(_.alloc, HeaderMatcherEntry{
             .name = n,
             .matcher = matcher,
@@ -327,7 +327,7 @@ pub struct Mock {
     pub fn assertReport(*_, alloc: std.mem.Allocator): !AssertionReport {
         const h = _.hits();
         const last_unmatched = _.state.getLastUnmatchedRequest(alloc)?;
-        defer if (u := last_unmatched) alloc.free(u);
+        defer if (u := last_unmatched) unsafe { alloc.free(u); }
         return buildAssertionReport(alloc, &_.inner, h, last_unmatched);
     }
 
@@ -359,7 +359,7 @@ pub struct Server {
 
     /// Create a new mock server with custom `ServerOpts`.
     pub static fn newWithOpts(alloc: std.mem.Allocator, opts: ServerOpts): !Server {
-        let st = alloc.create(ServerState)?;
+        let st = unsafe { alloc.create(ServerState) }?;
         st.* = ServerState.init(alloc);
         const port_val: u16 = if (opts.port == 0) 18080 else opts.port;
         return Server{
@@ -372,7 +372,7 @@ pub struct Server {
 
     pub fn deinit(*_) {
         _.state.deinit();
-        _.alloc.destroy(_.state);
+        unsafe { _.alloc.destroy(_.state); }
     }
 
     /// Return the base URL of this mock server (e.g. `"http://127.0.0.1:18080"`).
@@ -396,7 +396,7 @@ pub struct Server {
     /// Initialize a new `Mock` builder for `method` and `path_matcher` (call `.create()` to activate).
     pub fn mock(*_, method_str: []const u8, path_matcher: Matcher): !Mock {
         const id_str = _.state.nextMockId()?;
-        defer _.alloc.free(id_str);
+        defer { unsafe { _.alloc.free(id_str); } }
         const inner = InnerMock.init(_.alloc, id_str, method_str, path_matcher)?;
         return Mock{
             .state = _.state,
@@ -479,15 +479,15 @@ pub struct Server {
 
     /// Dispatch a batch of raw HTTP/1.1 requests sequentially and return their serialized responses.
     pub fn handleRawHttp1Batch(*_, alloc: std.mem.Allocator, raw_reqs: []const []const u8): ![][]u8 {
-        let out = alloc.alloc([]u8, raw_reqs.len)?;
+        let out = unsafe { alloc.alloc([]u8, raw_reqs.len) }?;
         let i: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < i) {
-                alloc.free(out[k]);
+                unsafe { alloc.free(out[k]); }
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         while (i < raw_reqs.len) {
             out[i] = _.handleRawHttp1(alloc, raw_reqs[i])?;

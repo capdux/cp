@@ -157,7 +157,7 @@ pub struct XPathResult {
 
     pub fn deinit(*_) {
         if (_.string_value.len > 0) {
-            _.alloc.free(_.string_value);
+            unsafe { _.alloc.free(_.string_value); }
             _.string_value = &.{};
         }
         _.nodes.deinit(_.alloc);
@@ -223,12 +223,12 @@ fn evalExpr(env: *const EvalEnv, expr_id: ExprId, ctx_node: NodeId, pos: usize, 
         return evalBinary(env, e.bin_op, e.lhs, e.rhs, ctx_node, pos, size);
     }
     if (e.kind == ExprKind.FunctionCall) {
-        let eval_args = env.alloc.alloc(XPathValue, e.args.items.len) catch return XPathError.OutOfMemory;
+        let eval_args = unsafe { env.alloc.alloc(XPathValue, e.args.items.len) } catch return XPathError.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < built) { eval_args[k].deinit(env.alloc); k += 1; }
-            env.alloc.free(eval_args);
+            unsafe { env.alloc.free(eval_args); }
         }
         while (built < e.args.items.len) {
             eval_args[built] = try evalExpr(env, e.args.items[built], ctx_node, pos, size);
@@ -237,7 +237,7 @@ fn evalExpr(env: *const EvalEnv, expr_id: ExprId, ctx_node: NodeId, pos: usize, 
         defer {
             let k: usize = 0;
             while (k < eval_args.len) { eval_args[k].deinit(env.alloc); k += 1; }
-            env.alloc.free(eval_args);
+            unsafe { env.alloc.free(eval_args); }
         }
         const fctx = FunctionContext{
             .alloc = env.alloc,
@@ -497,7 +497,7 @@ pub struct CompiledXPath {
     pub fn selectNodes(doc: *const DomDocument, context_node: NodeId, opts: EvaluateOptions): ([]NodeId) ! XPathError {
         let ns = try _.evaluateNodeSet(doc, context_node, opts);
         defer ns.deinit();
-        return _.alloc.dupe(NodeId, ns.toArray()) catch return XPathError.OutOfMemory;
+        return unsafe { _.alloc.dupe(NodeId, ns.toArray()) } catch return XPathError.OutOfMemory;
     }
 
     pub fn select1Node(doc: *const DomDocument, context_node: NodeId, opts: EvaluateOptions): NodeId? ! XPathError {

@@ -30,7 +30,7 @@ import { EJSON, EJSONOptions } from "./extended_json.cp";
 pub fn stringifyEjsonPretty(alloc: std.mem.Allocator, doc: BSONDocument, opts: EJSONOptions, indent: usize): ![]u8 {
     const compact = try EJSON.stringify(alloc, doc, opts);
     if (indent == 0) return compact;
-    defer alloc.free(compact);
+    defer { unsafe { alloc.free(compact); } }
 
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);

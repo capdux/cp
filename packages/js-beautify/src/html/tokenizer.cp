@@ -1,5 +1,7 @@
 // HTML Tokenizer for js-beautify
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isAlpha, toLowerByte } from "cap:ascii";
 import { InputScanner } from "../core/input_scanner.cp";
 import { Token, TokenType, TokenStream, NO_TOKEN } from "../core/token.cp";
@@ -33,8 +35,7 @@ pub struct HtmlTokenizer {
         let stream = TokenStream.init();
         errdefer stream.deinit(allocator);
 
-        let open_stack: std.ArrayList(i32) = .empty;
-        defer open_stack.deinit(allocator);
+        let open_stack = ManagedVec<i32>.init(allocator);
 
         let previous_idx: i32 = NO_TOKEN;
         let previous_tok = Token.init(.Start, "", 0, "");
@@ -56,7 +57,7 @@ pub struct HtmlTokenizer {
             }
 
             if (isHtmlOpening(current.token_type)) {
-                try open_stack.append(allocator, open_token_idx);
+                try open_stack.push(open_token_idx);
                 open_token_idx = current_idx;
             } else if (open_token_idx != NO_TOKEN) {
                 const open_tok = stream.get(open_token_idx).?;

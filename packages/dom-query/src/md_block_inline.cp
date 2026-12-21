@@ -2,6 +2,8 @@
 // aligned GFM tables, reference-style links, and semantic elements (<figure>, <details>, <kbd>, <mark>).
 // Mirrors crates.io/dom_query serializing/md/{block,inline,text_utils}.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isHtmlWhitespace, trimHtmlWhitespace } from "./entities.cp";
 import { NodeId, NodeKind } from "./node_data.cp";
 import { Tree } from "./tree.cp";
@@ -47,46 +49,45 @@ pub struct RichMdOptions {
 
 /// Context-sensitive Markdown escaping that only escapes characters where they could trigger syntax.
 pub fn escapeMdSmart(alloc: std.mem.Allocator, text: []const u8, at_line_start: bool): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let line_start = at_line_start;
     let i: usize = 0;
     while (i < text.len) {
         const c = text[i];
         if (c == '\n') {
-            try out.append(alloc, '\n');
+            try out.appendByte('\n');
             line_start = true;
             i += 1;
             continue;
         }
         if (line_start && (c == '#' || c == '>' || c == '+' || c == '-')) {
             if (i + 1 < text.len && (text[i + 1] == ' ' || text[i + 1] == '\t' || text[i + 1] == c)) {
-                try out.append(alloc, '\\');
+                try out.appendByte('\\');
             }
-            try out.append(alloc, c);
+            try out.appendByte(c);
             line_start = false;
             i += 1;
             continue;
         }
         switch (c) {
             '\\', '`', '*', '[', ']' => {
-                try out.append(alloc, '\\');
-                try out.append(alloc, c);
+                try out.appendByte('\\');
+                try out.appendByte(c);
             },
             '_' => {
                 // Only escape underscore at word boundaries (not inside snake_case)
                 const prev_alnum = i > 0 && std.ascii.isAlphanumeric(text[i - 1]);
                 const next_alnum = i + 1 < text.len && std.ascii.isAlphanumeric(text[i + 1]);
-                if (!(prev_alnum && next_alnum)) try out.append(alloc, '\\');
-                try out.append(alloc, '_');
+                if (!(prev_alnum && next_alnum)) try out.appendByte('\\');
+                try out.appendByte('_');
             },
-            else => try out.append(alloc, c),
+            else => try out.appendByte(c),
         }
         if (!isHtmlWhitespace(c)) line_start = false;
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Returns true if `url` is a clean http/https/mailto URL suitable for `<autolink>` syntax.
@@ -123,7 +124,7 @@ pub fn serializeToMarkdownRich(alloc: std.mem.Allocator, tree: *const Tree, root
 
     if (opts.reference_links && links.links.items.len > 0) {
         const footer = try links.renderFooter(alloc);
-        defer alloc.free(footer);
+        defer { unsafe { alloc.free(footer); } }
         try ctx.ensureBlankLine(&out);
         try out.appendSlice(alloc, footer);
     }
@@ -176,13 +177,13 @@ struct RichMdSerializer {
             NodeKind.Doctype, NodeKind.Comment, NodeKind.ProcessingInstruction => {},
             NodeKind.Text => {
                 const collapsed = try collapseInlineWhitespace(_.alloc, node.data.text);
-                defer _.alloc.free(collapsed);
+                defer { unsafe { _.alloc.free(collapsed); } }
                 if (collapsed.len == 0) return;
                 const at_start = out.items.len == 0 || out.items[out.items.len - 1] == '\n';
                 if (std.mem.eql(u8, collapsed, " ") && (at_start || out.items[out.items.len - 1] == ' ')) return;
                 if (_.opts.smart_escape) {
                     const esc = try escapeMdSmart(_.alloc, collapsed, at_start);
-                    defer _.alloc.free(esc);
+                    defer { unsafe { _.alloc.free(esc); } }
                     try out.appendSlice(_.alloc, esc);
                 } else {
                     try out.appendSlice(_.alloc, collapsed);
@@ -198,7 +199,7 @@ struct RichMdSerializer {
                 }
                 if (std.mem.eql(u8, tag, "p")) {
                     const inner = try _.renderChildrenStr(id);
-                    defer _.alloc.free(inner);
+                    defer { unsafe { _.alloc.free(inner); } }
                     const text = trimHtmlWhitespace(inner);
                     if (text.len > 0) {
                         try _.ensureBlankLine(out);
@@ -219,12 +220,12 @@ struct RichMdSerializer {
                 }
                 if (std.mem.eql(u8, tag, "blockquote")) {
                     const inner = try _.renderChildrenStr(id);
-                    defer _.alloc.free(inner);
+                    defer { unsafe { _.alloc.free(inner); } }
                     const norm = try normalizeMdOutput(_.alloc, inner);
-                    defer _.alloc.free(norm);
+                    defer { unsafe { _.alloc.free(norm); } }
                     if (norm.len > 0) {
                         const q = try prefixLines(_.alloc, norm, "> ");
-                        defer _.alloc.free(q);
+                        defer { unsafe { _.alloc.free(q); } }
                         try _.ensureBlankLine(out);
                         try out.appendSlice(_.alloc, q);
                         try out.appendSlice(_.alloc, "\n\n");
@@ -237,7 +238,7 @@ struct RichMdSerializer {
                 }
                 if (std.mem.eql(u8, tag, "code") || std.mem.eql(u8, tag, "kbd") || std.mem.eql(u8, tag, "samp")) {
                     const raw = try extractText(_.alloc, _.tree, id);
-                    defer _.alloc.free(raw);
+                    defer { unsafe { _.alloc.free(raw); } }
                     if (raw.len == 0) return;
                     const fl = computeBacktickFenceLen(raw, 1);
                     let i: usize = 0;
@@ -303,7 +304,7 @@ struct RichMdSerializer {
                 }
                 if (std.mem.eql(u8, tag, "figcaption") || std.mem.eql(u8, tag, "summary")) {
                     const inner = try _.renderChildrenStr(id);
-                    defer _.alloc.free(inner);
+                    defer { unsafe { _.alloc.free(inner); } }
                     const text = trimHtmlWhitespace(inner);
                     if (text.len > 0) {
                         try _.ensureBlankLine(out);
@@ -328,7 +329,7 @@ struct RichMdSerializer {
 
     fn renderHeading(*_, id: NodeId, level: u8, out: *std.ArrayListUnmanaged(u8)): !void {
         const inner = try _.renderChildrenStr(id);
-        defer _.alloc.free(inner);
+        defer { unsafe { _.alloc.free(inner); } }
         const text = trimHtmlWhitespace(inner);
         if (text.len == 0) return;
         try _.ensureBlankLine(out);
@@ -351,7 +352,7 @@ struct RichMdSerializer {
 
     fn renderDelimited(*_, id: NodeId, delim: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
         const inner = try _.renderChildrenStr(id);
-        defer _.alloc.free(inner);
+        defer { unsafe { _.alloc.free(inner); } }
         const trimmed = trimHtmlWhitespace(inner);
         if (trimmed.len == 0) return;
         try out.appendSlice(_.alloc, delim);
@@ -374,7 +375,7 @@ struct RichMdSerializer {
             cur = cn.next_sibling;
         }
         const raw = try extractText(_.alloc, _.tree, code_id);
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
         try _.ensureBlankLine(out);
         const fl = computeBacktickFenceLen(raw, 3);
         let i: usize = 0;
@@ -391,7 +392,7 @@ struct RichMdSerializer {
     fn renderLink(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
         const node = _.tree.get(id) orelse return;
         const inner = try _.renderChildrenStr(id);
-        defer _.alloc.free(inner);
+        defer { unsafe { _.alloc.free(inner); } }
         const text = trimHtmlWhitespace(inner);
         const href = node.getAttr("href") orelse {
             try out.appendSlice(_.alloc, text);
@@ -402,7 +403,7 @@ struct RichMdSerializer {
         if (_.opts.reference_links) {
             const ref_id = try _.links.addLink(href, title);
             const s = try std.fmt.allocPrint(_.alloc, "[{s}][{d}]", .{ if (text.len > 0) text else href, ref_id });
-            defer _.alloc.free(s);
+            defer { unsafe { _.alloc.free(s); } }
             try out.appendSlice(_.alloc, s);
             return;
         }
@@ -415,7 +416,7 @@ struct RichMdSerializer {
         }
 
         const url = try formatMdUrl(_.alloc, href);
-        defer _.alloc.free(url);
+        defer { unsafe { _.alloc.free(url); } }
         try out.append(_.alloc, '[');
         try out.appendSlice(_.alloc, if (text.len > 0) text else url);
         try out.appendSlice(_.alloc, "](");
@@ -436,7 +437,7 @@ struct RichMdSerializer {
         const src = node.getAttr("src") orelse return;
         const alt = trimHtmlWhitespace(node.getAttr("alt") orelse "");
         const url = try formatMdUrl(_.alloc, src);
-        defer _.alloc.free(url);
+        defer { unsafe { _.alloc.free(url); } }
         try out.appendSlice(_.alloc, "![");
         try out.appendSlice(_.alloc, alt);
         try out.appendSlice(_.alloc, "](");
@@ -489,7 +490,7 @@ struct RichMdSerializer {
                 while (d < _.list_depth) { try out.appendSlice(_.alloc, "  "); d += 1; }
                 if (ordered) {
                     const num = try std.fmt.allocPrint(_.alloc, "{d}. ", .{index});
-                    defer _.alloc.free(num);
+                    defer { unsafe { _.alloc.free(num); } }
                     try out.appendSlice(_.alloc, num);
                     index += 1;
                 } else {
@@ -500,9 +501,9 @@ struct RichMdSerializer {
                     try out.appendSlice(_.alloc, if (checked) "[x] " else "[ ] ");
                 }
                 const item_raw = try _.renderChildrenStr(cid);
-                defer _.alloc.free(item_raw);
+                defer { unsafe { _.alloc.free(item_raw); } }
                 const item_norm = try normalizeMdOutput(_.alloc, item_raw);
-                defer _.alloc.free(item_norm);
+                defer { unsafe { _.alloc.free(item_norm); } }
                 try out.appendSlice(_.alloc, item_norm);
                 try out.append(_.alloc, '\n');
             }
@@ -519,7 +520,7 @@ struct RichMdSerializer {
             const cn = _.tree.get(cid) orelse break;
             if (cn.hasTagName("dt")) {
                 const t = try _.renderChildrenStr(cid);
-                defer _.alloc.free(t);
+                defer { unsafe { _.alloc.free(t); } }
                 const tr = trimHtmlWhitespace(t);
                 if (tr.len > 0) {
                     try out.appendSlice(_.alloc, "**");
@@ -528,7 +529,7 @@ struct RichMdSerializer {
                 }
             } else if (cn.hasTagName("dd")) {
                 const t = try _.renderChildrenStr(cid);
-                defer _.alloc.free(t);
+                defer { unsafe { _.alloc.free(t); } }
                 const tr = trimHtmlWhitespace(t);
                 if (tr.len > 0) {
                     try out.appendSlice(_.alloc, ": ");
@@ -564,7 +565,7 @@ struct RichMdSerializer {
                         if (al != TableAlignment.Default) try tb.setAlignment(col, al);
                     }
                     const raw_cell = try _.renderChildrenStr(cid);
-                    defer _.alloc.free(raw_cell);
+                    defer { unsafe { _.alloc.free(raw_cell); } }
                     const clean_cell = try escapeTableCell(_.alloc, raw_cell);
                     try row.cells.append(_.alloc, clean_cell);
                     col += 1;
@@ -580,7 +581,7 @@ struct RichMdSerializer {
         }
 
         const rendered = try tb.render(_.alloc);
-        defer _.alloc.free(rendered);
+        defer { unsafe { _.alloc.free(rendered); } }
         if (rendered.len > 0) {
             try _.ensureBlankLine(out);
             try out.appendSlice(_.alloc, rendered);

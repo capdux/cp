@@ -1,6 +1,8 @@
 // Source: crates.io/peg-runtime@0.8.6 (https://github.com/kevinmehall/rust-peg, MIT) | Upstream LOC: 337 -> CP LOC: 397 (117.8%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Generic matched payload for `RuleResult`.
 pub fn Matched(comptime T: type): type {
     return struct {
@@ -131,20 +133,19 @@ pub struct ExpectedSet {
 
     pub fn formatAlloc(allocator: std.mem.Allocator): ![]u8 {
         if (_.items.items.len == 0) {
-            return try allocator.dupe(u8, "<unreported>");
+            return try unsafe { allocator.dupe(u8, "<unreported>") };
         }
         if (_.items.items.len == 1) {
-            return try allocator.dupe(u8, _.items.items[0]);
+            return try unsafe { allocator.dupe(u8, _.items.items[0]) };
         }
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, "one of ");
-        try buf.appendSlice(allocator, _.items.items[0]);
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice("one of ");
+        try buf.appendSlice(_.items.items[0]);
         for (i of 1.._.items.items.len) {
-            try buf.appendSlice(allocator, ", ");
-            try buf.appendSlice(allocator, _.items.items[i]);
+            try buf.appendSlice(", ");
+            try buf.appendSlice(_.items.items[i]);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -160,10 +161,10 @@ pub fn ParseError(comptime L: type): type {
 
         pub fn formatAlloc(allocator: std.mem.Allocator): ![]u8 {
             const exp_str = try _.expected.formatAlloc(allocator);
-            defer allocator.free(exp_str);
+            defer { unsafe { allocator.free(exp_str); } }
             if (L == LineCol) {
                 const loc_str = try _.location.formatAlloc(allocator);
-                defer allocator.free(loc_str);
+                defer { unsafe { allocator.free(loc_str); } }
                 return try std.fmt.allocPrint(allocator, "error at {s}: expected {s}", .{ loc_str, exp_str });
             }
             return try std.fmt.allocPrint(allocator, "error at {d}: expected {s}", .{ _.location, exp_str });

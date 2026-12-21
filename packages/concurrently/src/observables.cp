@@ -19,7 +19,7 @@ pub struct StreamEvent {
     pub payload: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.payload);
+        unsafe { allocator.free(_.payload); }
     }
 }
 
@@ -51,7 +51,7 @@ pub struct EventBus {
             kind: kind,
             command_index: cmd_idx,
             timestamp_ms: ts_ms,
-            payload: try allocator.dupe(u8, payload),
+            payload: try unsafe { allocator.dupe(u8, payload) },
         };
         try _.events.append(allocator, ev);
         for (cb of _.subscribers.items) {
@@ -66,7 +66,7 @@ pub struct EventBus {
             command_index: cmd_idx,
             exit_code: exit_code,
             timestamp_ms: ts_ms,
-            payload: try allocator.dupe(u8, ""),
+            payload: try unsafe { allocator.dupe(u8, "") },
         };
         try _.events.append(allocator, ev);
         for (cb of _.subscribers.items) {
@@ -99,15 +99,15 @@ pub struct OutputErrorHandler {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (e := _.last_error) allocator.free(e);
+        if (e := _.last_error) unsafe { allocator.free(e); }
         _.last_error = null;
     }
 
     pub fn handleWriteError(*_, allocator: std.mem.Allocator, err_code: []const u8): !bool {
         if (_.aborted) return false;
         _.aborted = true;
-        if (prev := _.last_error) allocator.free(prev);
-        _.last_error = try allocator.dupe(u8, err_code);
+        if (prev := _.last_error) unsafe { allocator.free(prev); }
+        _.last_error = try unsafe { allocator.dupe(u8, err_code) };
         return true;
     }
 

@@ -351,7 +351,7 @@ pub fn toSentenceCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Check to see if a string is sentence case.
 pub fn isSentenceCase(alloc: std.mem.Allocator, input: []const u8): !bool {
     const converted = try toSentenceCase(alloc, input);
-    defer alloc.free(converted);
+    defer { unsafe { alloc.free(converted); } }
     return std.mem.eql(u8, input, converted);
 }
 
@@ -363,7 +363,7 @@ pub fn toTitleCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Check to see if a string is Title Case.
 pub fn isTitleCase(alloc: std.mem.Allocator, input: []const u8): !bool {
     const converted = try toTitleCase(alloc, input);
-    defer alloc.free(converted);
+    defer { unsafe { alloc.free(converted); } }
     return std.mem.eql(u8, input, converted);
 }
 
@@ -409,7 +409,7 @@ pub fn toCamelCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Check to see if a string is camelCase.
 pub fn isCamelCase(alloc: std.mem.Allocator, input: []const u8): !bool {
     const converted = try toCamelCase(alloc, input);
-    defer alloc.free(converted);
+    defer { unsafe { alloc.free(converted); } }
     return std.mem.eql(u8, input, converted);
 }
 
@@ -421,7 +421,7 @@ pub fn toPascalCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Check to see if a string is PascalCase.
 pub fn isPascalCase(alloc: std.mem.Allocator, input: []const u8): !bool {
     const converted = try toPascalCase(alloc, input);
-    defer alloc.free(converted);
+    defer { unsafe { alloc.free(converted); } }
     return std.mem.eql(u8, input, converted);
 }
 
@@ -433,7 +433,7 @@ pub fn toKebabCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Check to see if a string is kebab-case.
 pub fn isKebabCase(alloc: std.mem.Allocator, input: []const u8): !bool {
     const converted = try toKebabCase(alloc, input);
-    defer alloc.free(converted);
+    defer { unsafe { alloc.free(converted); } }
     return std.mem.eql(u8, input, converted);
 }
 
@@ -445,7 +445,7 @@ pub fn toTrainCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Check to see if a string is Train-Case.
 pub fn isTrainCase(alloc: std.mem.Allocator, input: []const u8): !bool {
     const converted = try toTrainCase(alloc, input);
-    defer alloc.free(converted);
+    defer { unsafe { alloc.free(converted); } }
     return std.mem.eql(u8, input, converted);
 }
 
@@ -457,7 +457,7 @@ pub fn toSnakeCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Check to see if a string is snake_case.
 pub fn isSnakeCase(alloc: std.mem.Allocator, input: []const u8): !bool {
     const converted = try toSnakeCase(alloc, input);
-    defer alloc.free(converted);
+    defer { unsafe { alloc.free(converted); } }
     return std.mem.eql(u8, input, converted);
 }
 
@@ -477,7 +477,7 @@ pub fn toConstantCase(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Check to see if a string is CONSTANT_CASE.
 pub fn isConstantCase(alloc: std.mem.Allocator, input: []const u8): !bool {
     const converted = try toConstantCase(alloc, input);
-    defer alloc.free(converted);
+    defer { unsafe { alloc.free(converted); } }
     return std.mem.eql(u8, input, converted);
 }
 
@@ -502,20 +502,20 @@ pub fn ordinalSuffix(n: i64): []const u8 {
 /// Converts a numeric string into its English ordinal form ("1" -> "1st").
 pub fn ordinalize(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     if (input.len == 0) {
-        return try alloc.dupe(u8, input);
+        return try unsafe { alloc.dupe(u8, input) };
     }
 
     let start: usize = 0;
     if (input[0] == '-' || input[0] == '+') {
         if (input.len == 1) {
-            return try alloc.dupe(u8, input);
+            return try unsafe { alloc.dupe(u8, input) };
         }
         start = 1;
     }
 
     for (i of start..input.len) {
         if (!isDigit(input[i])) {
-            return try alloc.dupe(u8, input);
+            return try unsafe { alloc.dupe(u8, input) };
         }
     }
 
@@ -530,7 +530,7 @@ pub fn ordinalize(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     }
 
     const suffix = ordinalSuffix(last2 as i64);
-    let out = try alloc.alloc(u8, input.len + suffix.len);
+    let out = try unsafe { alloc.alloc(u8, input.len + suffix.len) };
     @memcpy(out[0..input.len], input);
     @memcpy(out[input.len..], suffix);
     return out;
@@ -539,7 +539,7 @@ pub fn ordinalize(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Strips a trailing English ordinal suffix ("st", "nd", "rd", "th") from a numeric string.
 pub fn deordinalize(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     if (input.len < 3) {
-        return try alloc.dupe(u8, input);
+        return try unsafe { alloc.dupe(u8, input) };
     }
     const stem = input[0 .. input.len - 2];
     const tail = input[input.len - 2 ..];
@@ -547,14 +547,14 @@ pub fn deordinalize(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     let start: usize = 0;
     if (stem[0] == '-' || stem[0] == '+') {
         if (stem.len == 1) {
-            return try alloc.dupe(u8, input);
+            return try unsafe { alloc.dupe(u8, input) };
         }
         start = 1;
     }
 
     for (i of start..stem.len) {
         if (!isDigit(stem[i])) {
-            return try alloc.dupe(u8, input);
+            return try unsafe { alloc.dupe(u8, input) };
         }
     }
 
@@ -565,7 +565,7 @@ pub fn deordinalize(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         std.mem.eql(u8, tail, "th");
 
     if (!is_valid_suffix) {
-        return try alloc.dupe(u8, input);
+        return try unsafe { alloc.dupe(u8, input) };
     }
-    return try alloc.dupe(u8, stem);
+    return try unsafe { alloc.dupe(u8, stem) };
 }

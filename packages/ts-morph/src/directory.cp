@@ -47,10 +47,10 @@ pub struct Directory {
     /// List immediate child directory paths.
     pub fn getChildDirectoryPaths(alloc: std.mem.Allocator): ![][]u8 {
         const entries = try _.fs.readDirSync(alloc, _.path);
-        defer alloc.free(entries);
+        defer { unsafe { alloc.free(entries); } }
         let out = std.ArrayListUnmanaged([]u8).empty;
         errdefer {
-            for (p of out.items) alloc.free(p);
+            for (p of out.items) unsafe { alloc.free(p); }
             out.deinit(alloc);
         }
         for (e of entries) {
@@ -65,10 +65,10 @@ pub struct Directory {
     /// List immediate child file paths.
     pub fn getChildFilePaths(alloc: std.mem.Allocator): ![][]u8 {
         const entries = try _.fs.readDirSync(alloc, _.path);
-        defer alloc.free(entries);
+        defer { unsafe { alloc.free(entries); } }
         let out = std.ArrayListUnmanaged([]u8).empty;
         errdefer {
-            for (p of out.items) alloc.free(p);
+            for (p of out.items) unsafe { alloc.free(p); }
             out.deinit(alloc);
         }
         for (e of entries) {
@@ -83,7 +83,7 @@ pub struct Directory {
     /// List all descendant file paths recursively under this directory.
     pub fn getDescendantFilePaths(alloc: std.mem.Allocator): ![]string {
         const all_files = try _.fs.getAllFilePaths(alloc);
-        defer alloc.free(all_files);
+        defer { unsafe { alloc.free(all_files); } }
         let out = std.ArrayListUnmanaged(string).empty;
         errdefer out.deinit(alloc);
         for (fp of all_files) {
@@ -97,7 +97,7 @@ pub struct Directory {
     /// List all descendant directory paths recursively under this directory.
     pub fn getDescendantDirectoryPaths(alloc: std.mem.Allocator): ![]string {
         const all_dirs = try _.fs.getAllDirectoryPaths(alloc);
-        defer alloc.free(all_dirs);
+        defer { unsafe { alloc.free(all_dirs); } }
         let out = std.ArrayListUnmanaged(string).empty;
         errdefer out.deinit(alloc);
         for (dp of all_dirs) {
@@ -111,7 +111,7 @@ pub struct Directory {
     /// Create a child directory at `relative_or_abs_path`.
     pub fn createDirectory(alloc: std.mem.Allocator, relative_or_abs_path: string): []u8! {
         const target = try resolvePath(alloc, _.path, relative_or_abs_path);
-        errdefer alloc.free(target);
+        errdefer { unsafe { alloc.free(target); } }
         try _.fs.mkdirSync(target);
         return target;
     }
@@ -119,7 +119,7 @@ pub struct Directory {
     /// Create or overwrite a file under this directory in the VFS.
     pub fn writeFile(alloc: std.mem.Allocator, relative_or_abs_path: string, content: string): []u8! {
         const target = try resolvePath(alloc, _.path, relative_or_abs_path);
-        errdefer alloc.free(target);
+        errdefer { unsafe { alloc.free(target); } }
         try _.fs.writeFileSync(target, content);
         return target;
     }
@@ -127,7 +127,7 @@ pub struct Directory {
     /// Copy this directory tree to `dest_path`.
     pub fn copy(alloc: std.mem.Allocator, dest_path: string): []u8! {
         const resolved = try resolvePath(alloc, getDirName(_.path), dest_path);
-        errdefer alloc.free(resolved);
+        errdefer { unsafe { alloc.free(resolved); } }
         try _.fs.copySync(_.path, resolved);
         return resolved;
     }
@@ -135,7 +135,7 @@ pub struct Directory {
     /// Move this directory tree to `dest_path`.
     pub fn move(alloc: std.mem.Allocator, dest_path: string): []u8! {
         const resolved = try resolvePath(alloc, getDirName(_.path), dest_path);
-        errdefer alloc.free(resolved);
+        errdefer { unsafe { alloc.free(resolved); } }
         try _.fs.moveSync(_.path, resolved);
         return resolved;
     }
@@ -153,7 +153,7 @@ pub struct Directory {
     /// Compute TypeScript module specifier from this directory to `target_file_path`.
     pub fn getRelativePathAsModuleSpecifierTo(alloc: std.mem.Allocator, target_file_path: string): string! {
         const dummy_from = try joinPaths(alloc, _.path, "__dummy__.ts");
-        defer alloc.free(dummy_from);
+        defer { unsafe { alloc.free(dummy_from); } }
         return try getRelativePathAsModuleSpecifier(alloc, dummy_from, target_file_path);
     }
 }

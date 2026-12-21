@@ -53,7 +53,7 @@ pub struct ParsedEntry {
     pub content: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.content);
+        unsafe { allocator.free(_.content); }
     }
 }
 
@@ -137,7 +137,7 @@ pub fn parse(allocator: std.mem.Allocator, data: []const u8, options: ParseOptio
             options.password,
             options.verify_crc,
         );
-        errdefer allocator.free(content);
+        errdefer { unsafe { allocator.free(content); } }
 
         const etype = if (sz_vars.uncompressed_size == 0 && entry_path.len > 0 &&
             (entry_path[entry_path.len - 1] == '/' || entry_path[entry_path.len - 1] == '\\'))
@@ -206,7 +206,7 @@ pub fn buildZipBuffer(allocator: std.mem.Allocator, specs: []const ZipEntrySpec)
         let flags: u16 = FLAG_UTF8;
 
         let comp_owned: ([]u8)? = null;
-        defer if (co := comp_owned) allocator.free(co);
+        defer if (co := comp_owned) unsafe { allocator.free(co); }
         let body: []const u8 = s.content;
         if (s.compress && s.content.len > 0) {
             method = METHOD_DEFLATE;
@@ -216,7 +216,7 @@ pub fn buildZipBuffer(allocator: std.mem.Allocator, specs: []const ZipEntrySpec)
         }
 
         let enc_owned: ([]u8)? = null;
-        defer if (eo := enc_owned) allocator.free(eo);
+        defer if (eo := enc_owned) unsafe { allocator.free(eo); }
         if (pw := s.password) {
             flags = flags | FLAG_ENCRYPTED;
             const check_byte: u8 = @intCast((crc >> 24) & 0xFF);

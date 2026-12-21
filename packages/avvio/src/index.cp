@@ -1,5 +1,7 @@
 // Source: npm/avvio@10.0.0 (https://github.com/fastify/avvio, MIT) | Upstream LOC: 1446 -> CP LOC: 1232 (85.2%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 export {
     AvvioError,
@@ -125,15 +127,15 @@ pub struct Boot {
     total_plugins_loaded: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator, opts: BootOptions): !*Boot {
-        let b = try alloc.create(Boot);
-        errdefer alloc.destroy(b);
+        let b = try unsafe { alloc.create(Boot) };
+        errdefer { unsafe { alloc.destroy(b); } }
 
-        let root_rec = try alloc.create(PluginRecord);
-        errdefer alloc.destroy(root_rec);
+        let root_rec = try unsafe { alloc.create(PluginRecord) };
+        errdefer { unsafe { alloc.destroy(root_rec); } }
         root_rec.* = PluginRecord{
             id: 0,
             kind: .Plugin,
-            name: try alloc.dupe(u8, "root"),
+            name: try unsafe { alloc.dupe(u8, "root") },
             parent_name: null,
             opts: PluginOpts{},
             is_after: false,
@@ -141,9 +143,8 @@ pub struct Boot {
             children: std.ArrayList(*PluginRecord).empty,
         };
 
-        let stack = std.ArrayList(*PluginRecord).empty;
-        errdefer stack.deinit(alloc);
-        try stack.append(alloc, root_rec);
+        let stack = ManagedVec<*PluginRecord>.init(alloc);
+        try stack.push(root_rec);
 
         b.* = Boot{
             alloc: alloc,
@@ -168,8 +169,8 @@ pub struct Boot {
         _.listeners.deinit(alloc);
         _.plugin_tree.deinit();
         _.root.deinit(alloc);
-        alloc.destroy(_.root);
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_.root); }
+        unsafe { alloc.destroy(_); }
     }
 
     fn nowMs(*_): i64 {
@@ -186,14 +187,14 @@ pub struct Boot {
             _.last_err = null;
         }
         if (msg := _.last_err_msg) {
-            _.alloc.free(msg);
+            unsafe { _.alloc.free(msg); }
             _.last_err_msg = null;
         }
     }
 
     fn setLastError(*_, detail: ErrorDetail): !void {
         _.clearLastError();
-        _.last_err_msg = try _.alloc.dupe(u8, detail.detail);
+        _.last_err_msg = try unsafe { _.alloc.dupe(u8, detail.detail) };
         _.last_err = detail;
     }
 
@@ -373,7 +374,7 @@ pub struct Boot {
         _.root.start_time_ms = root_start;
         _.root.state = .Executing;
         const root_node_id = try _.plugin_tree.start(null, _.root.name, root_start);
-        _.root.time_node_id = try _.alloc.dupe(u8, root_node_id);
+        _.root.time_node_id = try unsafe { _.alloc.dupe(u8, root_node_id) };
 
         try _.drainChildren(_.root, _.server);
 
@@ -412,9 +413,9 @@ pub struct Boot {
                     // Clear error before invoking after() — if after() succeeds, error is recovered!
                     let saved_err: ([]u8)? = null;
                     if (ce := current_err) {
-                        saved_err = try _.alloc.dupe(u8, ce);
+                        saved_err = try unsafe { _.alloc.dupe(u8, ce) };
                     }
-                    defer if (se := saved_err) _.alloc.free(se);
+                    defer if (se := saved_err) unsafe { _.alloc.free(se); }
 
                     const res = afn(saved_err, parent_ctx);
                     if (res.ok) {
@@ -447,7 +448,7 @@ pub struct Boot {
         plugin.state = .Executing;
 
         const node_id = try _.plugin_tree.start(plugin.parent_name, plugin.name, start_ms);
-        plugin.time_node_id = try _.alloc.dupe(u8, node_id);
+        plugin.time_node_id = try unsafe { _.alloc.dupe(u8, node_id) };
         _.emit(.PluginStart);
 
         // Apply encapsulation override unless skip_override is set

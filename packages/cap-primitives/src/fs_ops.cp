@@ -500,7 +500,7 @@ pub struct WalkEntry {
     depth: usize;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rel_path);
+        unsafe { allocator.free(_.rel_path); }
     }
 
     pub fn relPath(): []const u8 {
@@ -539,31 +539,31 @@ pub fn collectTree(
     defer {
         let i: usize = 0;
         while (i < stack_paths.items.len) {
-            allocator.free(stack_paths.items[i]);
+            unsafe { allocator.free(stack_paths.items[i]); }
             i += 1;
         }
         stack_paths.deinit(allocator);
         stack_depths.deinit(allocator);
     }
 
-    const start_copy = try allocator.dupe(u8, rel_root);
+    const start_copy = try unsafe { allocator.dupe(u8, rel_root) };
     try stack_paths.append(allocator, start_copy);
     try stack_depths.append(allocator, 0);
 
     while (stack_paths.items.len > 0) {
         const cur_rel = stack_paths.pop().?;
         const cur_depth = stack_depths.pop().?;
-        defer allocator.free(cur_rel);
+        defer { unsafe { allocator.free(cur_rel); } }
 
         let rd = try readDirBeneath(allocator, start_dir, cur_rel);
         defer rd.deinit();
 
         while (ent := rd.next()) {
             const child_rel = if (std.mem.eql(u8, cur_rel, "."))
-                try allocator.dupe(u8, ent.fileName())
+                try unsafe { allocator.dupe(u8, ent.fileName()) }
             else
                 try std.fmt.allocPrint(allocator, "{s}/{s}", .{ cur_rel, ent.fileName() });
-            errdefer allocator.free(child_rel);
+            errdefer { unsafe { allocator.free(child_rel); } }
 
             try results.append(allocator, .{
                 .rel_path = child_rel,
@@ -572,7 +572,7 @@ pub fn collectTree(
             });
 
             if (ent.fileType().isDir() && (max_depth == 0 || cur_depth + 1 < max_depth)) {
-                const next_copy = try allocator.dupe(u8, child_rel);
+                const next_copy = try unsafe { allocator.dupe(u8, child_rel) };
                 try stack_paths.append(allocator, next_copy);
                 try stack_depths.append(allocator, cur_depth + 1);
             }

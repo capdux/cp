@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const PI: f64 = 3.14159265358979323846;
 pub const TWO_PI: f64 = 6.28318530717958647692;
 pub const MIN_DB: f64 = -120.0;
@@ -71,7 +73,7 @@ pub fn clampF64(v: f64, lo: f64, hi: f64): f64 {
 }
 
 pub fn pcm16ToFloat32(allocator: std.mem.Allocator, pcm: []const i16): ![]f32 {
-    let out = try allocator.alloc(f32, pcm.len);
+    let out = try unsafe { allocator.alloc(f32, pcm.len) };
     let i: usize = 0;
     while (i < pcm.len) {
         let s = pcm[i];
@@ -86,7 +88,7 @@ pub fn pcm16ToFloat32(allocator: std.mem.Allocator, pcm: []const i16): ![]f32 {
 }
 
 pub fn float32ToPcm16(allocator: std.mem.Allocator, samples: []const f32): ![]i16 {
-    let out = try allocator.alloc(i16, samples.len);
+    let out = try unsafe { allocator.alloc(i16, samples.len) };
     let i: usize = 0;
     while (i < samples.len) {
         out[i] = floatSampleToI16(samples[i]);
@@ -109,7 +111,7 @@ pub fn floatSampleToI16(sample: f32): i16 {
 
 pub fn pcm16BytesToFloat32(allocator: std.mem.Allocator, bytes_le: []const u8): ![]f32 {
     let count = bytes_le.len / 2;
-    let out = try allocator.alloc(f32, count);
+    let out = try unsafe { allocator.alloc(f32, count) };
     let i: usize = 0;
     while (i < count) {
         let lo: u16 = bytes_le[i * 2];
@@ -123,7 +125,7 @@ pub fn pcm16BytesToFloat32(allocator: std.mem.Allocator, bytes_le: []const u8): 
 }
 
 pub fn float32ToPcm16Bytes(allocator: std.mem.Allocator, samples: []const f32): ![]u8 {
-    let out = try allocator.alloc(u8, samples.len * 2);
+    let out = try unsafe { allocator.alloc(u8, samples.len * 2) };
     let i: usize = 0;
     while (i < samples.len) {
         let s = floatSampleToI16(samples[i]);
@@ -194,7 +196,7 @@ pub enum DownmixMode {
 
 pub fn stereoToMono(allocator: std.mem.Allocator, stereo: []const f32, mode: DownmixMode): ![]f32 {
     let frames = stereo.len / 2;
-    let out = try allocator.alloc(f32, frames);
+    let out = try unsafe { allocator.alloc(f32, frames) };
     let inv_sqrt2: f32 = 0.70710678;
     let i: usize = 0;
     while (i < frames) {
@@ -216,7 +218,7 @@ pub fn monoToStereo(allocator: std.mem.Allocator, mono: []const f32): ![]f32 {
 }
 
 pub fn monoToStereoPanned(allocator: std.mem.Allocator, mono: []const f32, pan: f32): ![]f32 {
-    let out = try allocator.alloc(f32, mono.len * 2);
+    let out = try unsafe { allocator.alloc(f32, mono.len * 2) };
     let p = clampF64(pan, -1.0, 1.0);
     let angle = (p + 1.0) * 0.25 * PI;
     let gain_l: f32 = @floatCast(@cos(angle));
@@ -240,15 +242,15 @@ pub fn linearResample(
     dst_rate: u32
 ): ![]f32 {
     if (samples.len == 0 || src_rate == 0 || dst_rate == 0) {
-        return try allocator.alloc(f32, 0);
+        return try unsafe { allocator.alloc(f32, 0) };
     }
     if (src_rate == dst_rate) {
-        return try allocator.dupe(f32, samples);
+        return try unsafe { allocator.dupe(f32, samples) };
     }
     let ratio: f64 = @as(f64, @floatFromInt(src_rate)) / @as(f64, @floatFromInt(dst_rate));
     let dst_len_f = @as(f64, @floatFromInt(samples.len)) / ratio;
     let dst_len: usize = @intFromFloat(@max(1.0, @round(dst_len_f)));
-    let out = try allocator.alloc(f32, dst_len);
+    let out = try unsafe { allocator.alloc(f32, dst_len) };
 
     let i: usize = 0;
     while (i < dst_len) {
@@ -610,9 +612,9 @@ pub fn trimSilence(
 ): ![]f32 {
     let bounds = findSpeechBounds(samples, sample_rate, cfg);
     if (!bounds.speech_detected || bounds.end_sample <= bounds.start_sample) {
-        return try allocator.alloc(f32, 0);
+        return try unsafe { allocator.alloc(f32, 0) };
     }
-    return try allocator.dupe(f32, samples[bounds.start_sample..bounds.end_sample]);
+    return try unsafe { allocator.dupe(f32, samples[bounds.start_sample..bounds.end_sample]) };
 }
 
 // ============================================================================
@@ -915,19 +917,19 @@ pub struct AudioFrameChunker {
 
     pub fn pushPcm16(*_, pcm: []const i16): ![]AudioFrame {
         let f32_buf = try pcm16ToFloat32(_.allocator, pcm);
-        defer _.allocator.free(f32_buf);
+        defer { unsafe { _.allocator.free(f32_buf); } }
         return try _.pushFloat32(f32_buf);
     }
 
     fn drainReadyFrames(*_): ![]AudioFrame {
         let out = std.ArrayListUnmanaged(AudioFrame).empty;
         errdefer {
-            for (f of out.items) { _.allocator.free(f.samples); }
+            for (f of out.items) { unsafe { _.allocator.free(f.samples); } }
             out.deinit(_.allocator);
         }
         let consumed: usize = 0;
         while (_.buffer.items.len - consumed >= _.frame_samples) {
-            let slice = try _.allocator.dupe(f32, _.buffer.items[consumed..consumed + _.frame_samples]);
+            let slice = try unsafe { _.allocator.dupe(f32, _.buffer.items[consumed..consumed + _.frame_samples]) };
             let idx = _.next_frame_index;
             _.next_frame_index += 1;
             try out.append(_.allocator, AudioFrame{
@@ -950,7 +952,7 @@ pub struct AudioFrameChunker {
 
     pub fn flushPadded(*_): !AudioFrame? {
         if (_.buffer.items.len == 0) { return null; }
-        let slice = try _.allocator.alloc(f32, _.frame_samples);
+        let slice = try unsafe { _.allocator.alloc(f32, _.frame_samples) };
         let n = @min(_.buffer.items.len, _.frame_samples);
         @memcpy(slice[0..n], _.buffer.items[0..n]);
         let i = n;
@@ -971,8 +973,8 @@ pub struct AudioFrameChunker {
 }
 
 pub fn freeAudioFrames(allocator: std.mem.Allocator, frames: []AudioFrame) {
-    for (f of frames) { allocator.free(f.samples); }
-    allocator.free(frames);
+    for (f of frames) { unsafe { allocator.free(f.samples); } }
+    unsafe { allocator.free(frames); }
 }
 
 // ============================================================================
@@ -987,7 +989,7 @@ pub fn generateSineWaveFloat32(
     amplitude: f32
 ): ![]f32 {
     let n = (@as(usize, sample_rate) * @as(usize, duration_ms)) / 1000;
-    let out = try allocator.alloc(f32, n);
+    let out = try unsafe { allocator.alloc(f32, n) };
     let amp = clampF64(amplitude, 0.0, 1.0);
     let fs: f64 = @floatFromInt(@max(1, sample_rate));
     let i: usize = 0;
@@ -1007,7 +1009,7 @@ pub fn generateSineWavePcm16(
     amplitude: f32
 ): ![]i16 {
     let f32_buf = try generateSineWaveFloat32(allocator, freq_hz, sample_rate, duration_ms, amplitude);
-    defer allocator.free(f32_buf);
+    defer { unsafe { allocator.free(f32_buf); } }
     return try float32ToPcm16(allocator, f32_buf);
 }
 
@@ -1020,7 +1022,7 @@ pub fn generateChirpPcm16(
     amplitude: f32
 ): ![]i16 {
     let n = (@as(usize, sample_rate) * @as(usize, duration_ms)) / 1000;
-    let out = try allocator.alloc(i16, n);
+    let out = try unsafe { allocator.alloc(i16, n) };
     let amp = clampF64(amplitude, 0.0, 1.0);
     let fs: f64 = @floatFromInt(@max(1, sample_rate));
     let dur_s = @as(f64, @floatFromInt(@max(1, duration_ms))) / 1000.0;
@@ -1045,7 +1047,7 @@ pub fn generateDualTonePcm16(
     amplitude: f32
 ): ![]i16 {
     let n = (@as(usize, sample_rate) * @as(usize, duration_ms)) / 1000;
-    let out = try allocator.alloc(i16, n);
+    let out = try unsafe { allocator.alloc(i16, n) };
     let amp = clampF64(amplitude, 0.0, 1.0) * 0.5;
     let fs: f64 = @floatFromInt(@max(1, sample_rate));
     let i: usize = 0;
@@ -1064,7 +1066,7 @@ pub fn generateWhiteNoiseFloat32(
     amplitude: f32,
     seed: u64
 ): ![]f32 {
-    let out = try allocator.alloc(f32, num_samples);
+    let out = try unsafe { allocator.alloc(f32, num_samples) };
     let state: u64 = if (seed == 0) 0x9E3779B97F4A7C15 else seed;
     let amp = clampF32(amplitude, 0.0, 1.0);
     let i: usize = 0;
@@ -1211,8 +1213,7 @@ pub fn decodeDtmfSequence(
     sample_rate: u32,
     frame_ms: u32
 ): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let f_ms = if (frame_ms == 0) 40 else frame_ms;
     let frame_len = @max(64, (@as(usize, sample_rate) * @as(usize, f_ms)) / 1000);
     let last_digit: u8? = null;
@@ -1224,7 +1225,7 @@ pub fn decodeDtmfSequence(
         if (det.valid) {
             if (d := det.digit) {
                 if (armed || last_digit == null || last_digit.? != d) {
-                    try out.append(allocator, d);
+                    try out.appendByte(d);
                     last_digit = d;
                     armed = false;
                 }
@@ -1235,7 +1236,7 @@ pub fn decodeDtmfSequence(
         }
         pos += frame_len;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn generateDtmfTonePcm16(
@@ -1359,7 +1360,7 @@ pub enum WindowKind {
 }
 
 pub fn generateWindow(allocator: std.mem.Allocator, len: usize, kind: WindowKind): ![]f32 {
-    let out = try allocator.alloc(f32, len);
+    let out = try unsafe { allocator.alloc(f32, len) };
     if (len == 0) { return out; }
     if (len == 1) {
         out[0] = 1.0;
@@ -1417,7 +1418,7 @@ pub fn crossfadeConcat(
 ): ![]f32 {
     let ov = @min(overlap_samples, @min(a.len, b.len));
     let total = a.len + b.len - ov;
-    let out = try allocator.alloc(f32, total);
+    let out = try unsafe { allocator.alloc(f32, total) };
     if (a.len > ov) {
         @memcpy(out[0..a.len - ov], a[0..a.len - ov]);
     }
@@ -1476,7 +1477,7 @@ pub fn encodeWavPcm16(
     let ch: u16 = if (channels == 0) 1 else channels;
     let data_bytes: u32 = @intCast(pcm.len * 2);
     let total_len: usize = 44 + @as(usize, data_bytes);
-    let out = try allocator.alloc(u8, total_len);
+    let out = try unsafe { allocator.alloc(u8, total_len) };
 
     @memcpy(out[0..4], "RIFF");
     writeU32Le(out, 4, 36 + data_bytes);

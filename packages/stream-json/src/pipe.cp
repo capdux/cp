@@ -91,7 +91,7 @@ pub struct StreamChain {
     }
 
     pub fn runToTokens(alloc: std.mem.Allocator, input: []const u8): ![]Token {
-        let cur_toks: []Token = try alloc.alloc(Token, 0);
+        let cur_toks: []Token = try unsafe { alloc.alloc(Token, 0) };
         if (_.use_jsonc) {
             let jp = JsoncParser.init(_.jsonc_opts);
             defer jp.deinit(alloc);
@@ -118,7 +118,7 @@ pub struct StreamChain {
             });
             defer tf.deinit(alloc);
             const next_toks = try tf.processTokens(alloc, cur_toks);
-            alloc.free(cur_toks);
+            unsafe { alloc.free(cur_toks); }
             cur_toks = next_toks;
         }
         return cur_toks;
@@ -126,7 +126,7 @@ pub struct StreamChain {
 
     pub fn runToJson(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
         const toks = try _.runToTokens(alloc, input);
-        defer alloc.free(toks);
+        defer { unsafe { alloc.free(toks); } }
         let s = Stringer.init(_.stringer_opts);
         defer s.deinit(alloc);
         for (t of toks) try s.consume(alloc, t);
@@ -135,7 +135,7 @@ pub struct StreamChain {
 
     pub fn runToValues(alloc: std.mem.Allocator, input: []const u8): ![]StreamValue {
         const toks = try _.runToTokens(alloc, input);
-        defer alloc.free(toks);
+        defer { unsafe { alloc.free(toks); } }
         let a = Assembler.init(AssemblerOptions{});
         defer a.deinit(alloc);
         let out: std.ArrayList(StreamValue) = .empty;
@@ -148,7 +148,7 @@ pub struct StreamChain {
 
     pub fn runToArrayItems(alloc: std.mem.Allocator, input: []const u8): ![]StreamArrayItem {
         const toks = try _.runToTokens(alloc, input);
-        defer alloc.free(toks);
+        defer { unsafe { alloc.free(toks); } }
         let sa = StreamArray.init(AssemblerOptions{});
         defer sa.deinit(alloc);
         return sa.processTokens(alloc, toks);
@@ -156,7 +156,7 @@ pub struct StreamChain {
 
     pub fn runToObjectItems(alloc: std.mem.Allocator, input: []const u8): ![]StreamObjectItem {
         const toks = try _.runToTokens(alloc, input);
-        defer alloc.free(toks);
+        defer { unsafe { alloc.free(toks); } }
         let so = StreamObject.init(AssemblerOptions{});
         defer so.deinit(alloc);
         return so.processTokens(alloc, toks);

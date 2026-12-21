@@ -85,7 +85,7 @@ pub struct Serialized {
     /// Frees the underlying allocated buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.data = _.data[0..0];
         }
     }
@@ -163,8 +163,8 @@ pub fn escapeJsonParse(alloc: std.mem.Allocator, json_val: RawValue, options: Op
 pub fn jsonEscape(alloc: std.mem.Allocator, input: []const u8): SerializeError![]u8 {
     // First pass: RFC 8259 JSON escaping via cap:json
     const tmp_cap = input.len * 6 + 16;
-    const tmp = alloc.alloc(u8, tmp_cap) catch return SerializeError.OutOfMemory;
-    defer alloc.free(tmp);
+    const tmp = unsafe { alloc.alloc(u8, tmp_cap) } catch return SerializeError.OutOfMemory;
+    defer { unsafe { alloc.free(tmp); } }
 
     const escaped = escapeJsonContent(input, tmp) ?? return SerializeError.BufferTooSmall;
 
@@ -200,7 +200,7 @@ pub fn jsonEscape(alloc: std.mem.Allocator, input: []const u8): SerializeError![
 /// Creates a `Serialized` wrapper containing raw JavaScript code without any escaping.
 /// Callers must ensure the input is trusted JavaScript source.
 pub fn raw(alloc: std.mem.Allocator, js_code: []const u8): SerializeError!Serialized {
-    const dup = alloc.dupe(u8, js_code) catch return SerializeError.OutOfMemory;
+    const dup = unsafe { alloc.dupe(u8, js_code) } catch return SerializeError.OutOfMemory;
     return Serialized.fromStringUnchecked(dup);
 }
 
@@ -208,7 +208,7 @@ pub fn raw(alloc: std.mem.Allocator, js_code: []const u8): SerializeError!Serial
 /// into JSON and then wraps it in an XSS-safe `JSON.parse('...')` JavaScript expression.
 pub fn serialize(alloc: std.mem.Allocator, value: anytype, options: Options): SerializeError!Serialized {
     const json_str = try toJsonString(alloc, value);
-    defer alloc.free(json_str);
+    defer { unsafe { alloc.free(json_str); } }
     return escapeJsonParse(alloc, RawValue.fromRaw(json_str), options);
 }
 
@@ -221,10 +221,10 @@ fn toJsonString(alloc: std.mem.Allocator, value: anytype): SerializeError![]u8 {
     }
 
     return switch (info) {
-        .bool => alloc.dupe(u8, if (value) "true" else "false") catch SerializeError.OutOfMemory,
+        .bool => unsafe { alloc.dupe(u8, if (value) "true" else "false") } catch SerializeError.OutOfMemory,
         .int, .comptime_int, .float, .comptime_float => std.fmt.allocPrint(alloc, "{d}", .{value}) catch SerializeError.OutOfMemory,
-        .null => alloc.dupe(u8, "null") catch SerializeError.OutOfMemory,
-        .optional => if (inner := value) toJsonString(alloc, inner) else alloc.dupe(u8, "null") catch SerializeError.OutOfMemory,
+        .null => unsafe { alloc.dupe(u8, "null") } catch SerializeError.OutOfMemory,
+        .optional => if (inner := value) toJsonString(alloc, inner) else unsafe { alloc.dupe(u8, "null") } catch SerializeError.OutOfMemory,
         .pointer => |ptr| blk: {
             if (ptr.size == .one) {
                 const child_info = @typeInfo(ptr.child);
@@ -240,13 +240,13 @@ fn toJsonString(alloc: std.mem.Allocator, value: anytype): SerializeError![]u8 {
 
 fn quoteToOwnedJson(alloc: std.mem.Allocator, s: []const u8): SerializeError![]u8 {
     const cap = s.len * 6 + 4;
-    let tmp = alloc.alloc(u8, cap) catch return SerializeError.OutOfMemory;
-    defer alloc.free(tmp);
+    let tmp = unsafe { alloc.alloc(u8, cap) } catch return SerializeError.OutOfMemory;
+    defer { unsafe { alloc.free(tmp); } }
 
     const body = escapeJsonContent(s, tmp[1..tmp.len - 1]) ?? return SerializeError.BufferTooSmall;
     tmp[0] = '"';
     tmp[1 + body.len] = '"';
-    return alloc.dupe(u8, tmp[0..body.len + 2]) catch SerializeError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, tmp[0..body.len + 2]) } catch SerializeError.OutOfMemory;
 }
 
 /// Template variable binding for `renderTemplate`.
@@ -273,27 +273,27 @@ pub fn renderTemplate(
     fields: []const TemplateField,
     options: Options,
 ): SerializeError!Serialized {
-    let current = alloc.dupe(u8, template) catch return SerializeError.OutOfMemory;
-    errdefer alloc.free(current);
+    let current = unsafe { alloc.dupe(u8, template) } catch return SerializeError.OutOfMemory;
+    errdefer { unsafe { alloc.free(current); } }
 
     for (f of fields) {
         const placeholder = if (f.is_raw)
             std.fmt.allocPrint(alloc, "__RAW_{s}__", .{f.name}) catch return SerializeError.OutOfMemory
         else
             std.fmt.allocPrint(alloc, "__TEMPLATE_{s}__", .{f.name}) catch return SerializeError.OutOfMemory;
-        defer alloc.free(placeholder);
+        defer { unsafe { alloc.free(placeholder); } }
 
         let replacement: []u8 = undefined;
         if (f.is_raw) {
-            replacement = alloc.dupe(u8, f.value) catch return SerializeError.OutOfMemory;
+            replacement = unsafe { alloc.dupe(u8, f.value) } catch return SerializeError.OutOfMemory;
         } else {
             const ser = try escapeJsonParse(alloc, RawValue.fromRaw(f.value), options);
             replacement = ser.intoString();
         }
-        defer alloc.free(replacement);
+        defer { unsafe { alloc.free(replacement); } }
 
         const next = try replaceAllAlloc(alloc, current, placeholder, replacement);
-        alloc.free(current);
+        unsafe { alloc.free(current); }
         current = next;
     }
 
@@ -302,7 +302,7 @@ pub fn renderTemplate(
 
 fn replaceAllAlloc(alloc: std.mem.Allocator, haystack: []const u8, needle: []const u8, repl: []const u8): SerializeError![]u8 {
     if (needle.len == 0) {
-        return alloc.dupe(u8, haystack) catch SerializeError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, haystack) } catch SerializeError.OutOfMemory;
     }
     let out = std.ArrayList(u8).initCapacity(alloc, haystack.len) catch return SerializeError.OutOfMemory;
     errdefer out.deinit(alloc);
@@ -335,6 +335,6 @@ pub struct SerializedOnce {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.json_buf);
+        unsafe { alloc.free(_.json_buf); }
     }
 }

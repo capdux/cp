@@ -67,7 +67,7 @@ pub struct DataBuffer {
         const cap = _.bytes.capacity;
         const len = _.bytes.items.len;
         if (cap > COMPACT_OUTPUT_THRESHOLD and len < cap / COMPACT_OUTPUT_RATIO) {
-            const output = alloc.dupe(u8, _.bytes.items) catch return SseError.OutOfMemory;
+            const output = unsafe { alloc.dupe(u8, _.bytes.items) } catch return SseError.OutOfMemory;
             _.bytes.clearRetainingCapacity();
             if (_.bytes.capacity > MAX_RETAINED_CAPACITY) {
                 _.bytes.deinit(alloc);

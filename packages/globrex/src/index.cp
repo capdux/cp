@@ -1,6 +1,8 @@
 // Source: npm/globrex@0.1.2 (https://github.com/terkelg/globrex, MIT) | Upstream LOC: 271 -> CP LOC: 302 (111.4%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const SEP_POSIX: []const u8 = "\\/";
 pub const SEP_WIN: []const u8 = "\\\\+";
 pub const SEP_ESC_POSIX: []const u8 = "/";
@@ -30,11 +32,11 @@ pub struct GlobrexPathResult {
     globstar: []u8,
 
     pub fn deinit(allocator: std.mem.Allocator) {
-        allocator.free(_.regex);
-        allocator.free(_.flags);
-        for (seg of _.segments) allocator.free(seg);
-        allocator.free(_.segments);
-        allocator.free(_.globstar);
+        unsafe { allocator.free(_.regex); }
+        unsafe { allocator.free(_.flags); }
+        for (seg of _.segments) unsafe { allocator.free(seg); }
+        unsafe { allocator.free(_.segments); }
+        unsafe { allocator.free(_.globstar); }
     }
 }
 
@@ -44,8 +46,8 @@ pub struct GlobrexResult {
     path: GlobrexPathResult? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.regex);
-        allocator.free(_.flags);
+        unsafe { allocator.free(_.regex); }
+        unsafe { allocator.free(_.flags); }
         if (p_val := _.path) {
             let p = p_val;
             p.deinit(allocator);
@@ -67,7 +69,7 @@ pub fn hasFlag(flags: []const u8, flag: u8): bool {
 }
 
 fn formatPattern(allocator: std.mem.Allocator, s: []const u8, hasGFlag: bool) -> ![]u8 {
-    return if (!hasGFlag) try std.fmt.allocPrint(allocator, "^{s}$", .{s}) else try allocator.dupe(u8, s);
+    return if (!hasGFlag) try std.fmt.allocPrint(allocator, "^{s}$", .{s}) else try unsafe { allocator.dupe(u8, s) };
 }
 
 struct GlobrexBuilder {
@@ -101,7 +103,7 @@ struct GlobrexBuilder {
         _.regexBuf.deinit(_.allocator);
         _.segmentBuf.deinit(_.allocator);
         _.pathRegexBuf.deinit(_.allocator);
-        for (seg of _.pathSegments.items) _.allocator.free(seg);
+        for (seg of _.pathSegments.items) unsafe { _.allocator.free(seg); }
         _.pathSegments.deinit(_.allocator);
     }
 
@@ -139,8 +141,7 @@ pub fn globrex(allocator: std.mem.Allocator, glob: []const u8, opts: GlobrexOpti
 
     let inGroup: bool = false;
     let inRange: bool = false;
-    let ext = std.ArrayList(u8).empty;
-    defer ext.deinit(allocator);
+    let ext = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < glob.len) : (i += 1) {
@@ -179,14 +180,14 @@ pub fn globrex(allocator: std.mem.Allocator, glob: []const u8, opts: GlobrexOpti
         }
         if (c == '+') {
             if (hasNext && n == '(' && opts.extended) {
-                try ext.append(allocator, c);
+                try ext.appendByte(c);
             } else {
                 try builder.appendEscapedByte(c, AddOpts{});
             }
             continue;
         }
         if (c == '@' && opts.extended && hasNext && n == '(') {
-            try ext.append(allocator, c);
+            try ext.appendByte(c);
             continue;
         }
         if (c == '!') {
@@ -196,7 +197,7 @@ pub fn globrex(allocator: std.mem.Allocator, glob: []const u8, opts: GlobrexOpti
                     continue;
                 }
                 if (hasNext && n == '(') {
-                    try ext.append(allocator, c);
+                    try ext.appendByte(c);
                     try builder.appendStr("(?!", AddOpts{});
                     i += 1;
                     continue;
@@ -207,7 +208,7 @@ pub fn globrex(allocator: std.mem.Allocator, glob: []const u8, opts: GlobrexOpti
         }
         if (c == '?') {
             if (opts.extended) {
-                if (hasNext && n == '(') try ext.append(allocator, c) else try builder.appendByte('.', AddOpts{});
+                if (hasNext && n == '(') try ext.appendByte(c) else try builder.appendByte('.', AddOpts{});
             } else {
                 try builder.appendEscapedByte(c, AddOpts{});
             }
@@ -255,7 +256,7 @@ pub fn globrex(allocator: std.mem.Allocator, glob: []const u8, opts: GlobrexOpti
         }
         if (c == '*') {
             if (hasNext && n == '(' && opts.extended) {
-                try ext.append(allocator, c);
+                try ext.appendByte(c);
                 continue;
             }
             const hasPrev = i > 0;
@@ -285,14 +286,14 @@ pub fn globrex(allocator: std.mem.Allocator, glob: []const u8, opts: GlobrexOpti
     }
 
     const finalRegex = try formatPattern(allocator, builder.regexBuf.items, builder.hasGFlag);
-    const finalFlags = try allocator.dupe(u8, opts.flags);
+    const finalFlags = try unsafe { allocator.dupe(u8, opts.flags) };
 
     let pathResult: GlobrexPathResult? = null;
     if (opts.filepath) {
         try builder.pathSegments.append(allocator, try formatPattern(allocator, builder.segmentBuf.items, builder.hasGFlag));
         pathResult = GlobrexPathResult{
             .regex = try formatPattern(allocator, builder.pathRegexBuf.items, builder.hasGFlag),
-            .flags = try allocator.dupe(u8, opts.flags),
+            .flags = try unsafe { allocator.dupe(u8, opts.flags) },
             .segments = try builder.pathSegments.toOwnedSlice(allocator),
             .globstar = try formatPattern(allocator, builder.globstarSegment, builder.hasGFlag),
         };

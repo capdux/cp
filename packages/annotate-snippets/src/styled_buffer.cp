@@ -2,6 +2,8 @@
 // Ported 1:1 from annotate-snippets/src/renderer/styled_buffer.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { SgrStyle } from "cap:ansi";
 import { Stylesheet, stylesEqual, appendStyleOpen, appendStyleReset } from "./stylesheet.cp";
 import { Level } from "./level.cp";
@@ -164,13 +166,12 @@ pub struct StyledBuffer {
             return;
         }
 
-        let replacement_cells: std.ArrayList(StyledChar) = .empty;
-        defer replacement_cells.deinit(_.alloc);
+        let replacement_cells = ManagedVec<StyledChar>.init(_.alloc);
 
         let pos: usize = 0;
         while (pos < text.len) {
             const d = decodeUtf8At(text, pos);
-            try replacement_cells.append(_.alloc, StyledChar.init(d.cp, ElementStyle.LineNumber));
+            try replacement_cells.push(StyledChar.init(d.cp, ElementStyle.LineNumber));
             pos += d.len;
         }
 

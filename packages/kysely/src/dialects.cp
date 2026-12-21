@@ -18,6 +18,8 @@ import {
 } from "./query_compiler.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Database Introspection Metadata Types
 // ============================================================================
@@ -195,7 +197,7 @@ pub struct PostgresAdapter {
     }
 
     fn releaseMigrationLockSql(allocator: std.mem.Allocator): string! {
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
 }
 
@@ -427,11 +429,11 @@ pub struct SqliteAdapter {
     }
 
     fn acquireMigrationLockSql(allocator: std.mem.Allocator): string! {
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
 
     fn releaseMigrationLockSql(allocator: std.mem.Allocator): string! {
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
 }
 
@@ -512,16 +514,16 @@ pub struct MssqlQueryCompiler {
     }
 
     fn sanitizeIdentifier(allocator: std.mem.Allocator, id: string): string! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < id.len) : (i += 1) {
             if (id[i] == ']') {
-                try out.appendSlice(allocator, "]]");
+                try out.appendSlice("]]");
             } else {
-                try out.append(allocator, id[i]);
+                try out.appendByte(id[i]);
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 

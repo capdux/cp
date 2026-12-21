@@ -69,13 +69,13 @@ pub struct Primitive {
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         _.value_block.hex.is_hex_only = true;
         const val_buf = try _.value_block.hex.toBER(alloc, size_only);
-        defer alloc.free(val_buf);
+        defer { unsafe { alloc.free(val_buf); } }
         try writeDefiniteTlv(alloc, *_.id_block, *_.len_block, val_buf, size_only, writer);
     }
 
     pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! {
         const hx = try bytesToHex(alloc, _.value_block.hex.value_hex_view);
-        defer alloc.free(hx);
+        defer { unsafe { alloc.free(hx); } }
         return std.fmt.allocPrint(alloc, "PRIMITIVE : {s}", .{ hx });
     }
 }
@@ -86,7 +86,7 @@ pub struct LocalEndOfContentValueBlock {
     pub static fn blockName(): string { return "EndOfContentValueBlock"; }
     pub fn deinit(*_, alloc: std.mem.Allocator) { _.base.deinit(alloc); }
     pub fn fromBER(input_offset: isize): isize { return input_offset; }
-    pub fn toBER(alloc: std.mem.Allocator): ([]u8)! { return alloc.alloc(u8, 0); }
+    pub fn toBER(alloc: std.mem.Allocator): ([]u8)! { return unsafe { alloc.alloc(u8, 0) }; }
 }
 
 pub struct EndOfContent {
@@ -107,16 +107,16 @@ pub struct EndOfContent {
     }
     pub fn toBER(alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
         * = size_only;
-        let out = try alloc.alloc(u8, 2);
+        let out = try unsafe { alloc.alloc(u8, 2) };
         out[0] = 0; out[1] = 0;
         return out;
     }
     pub fn toBERWithWriter(alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const buf = try _.toBER(alloc, size_only);
-        defer alloc.free(buf);
+        defer { unsafe { alloc.free(buf); } }
         try writer.write(alloc, buf);
     }
-    pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! { return alloc.dupe(u8, "EndOfContent : "); }
+    pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! { return unsafe { alloc.dupe(u8, "EndOfContent : ") }; }
 }
 
 pub struct Null {
@@ -156,17 +156,17 @@ pub struct Null {
     }
 
     pub fn toBER(alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
-        let ret = try alloc.alloc(u8, 2);
+        let ret = try unsafe { alloc.alloc(u8, 2) };
         ret[0] = if (size_only) 0 else 0x05;
         ret[1] = 0x00;
         return ret;
     }
     pub fn toBERWithWriter(alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const ret = try _.toBER(alloc, size_only);
-        defer alloc.free(ret);
+        defer { unsafe { alloc.free(ret); } }
         try writer.write(alloc, ret);
     }
-    pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! { return alloc.dupe(u8, "NULL"); }
+    pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! { return unsafe { alloc.dupe(u8, "NULL") }; }
 }
 
 // ============================================================================
@@ -209,9 +209,9 @@ pub struct LocalBooleanValueBlock {
     }
 
     pub fn toBER(alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
-        if (_.hex.value_hex_view.len == 0) { let out = try alloc.alloc(u8, 1); out[0] = 0; return out; }
-        if (size_only) { let out = try alloc.alloc(u8, _.hex.value_hex_view.len); @memset(out, 0); return out; }
-        return alloc.dupe(u8, _.hex.value_hex_view);
+        if (_.hex.value_hex_view.len == 0) { let out = try unsafe { alloc.alloc(u8, 1) }; out[0] = 0; return out; }
+        if (size_only) { let out = try unsafe { alloc.alloc(u8, _.hex.value_hex_view.len) }; @memset(out, 0); return out; }
+        return unsafe { alloc.dupe(u8, _.hex.value_hex_view) };
     }
 }
 
@@ -249,7 +249,7 @@ pub struct Boolean {
 
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const val_buf = try _.value_block.toBER(alloc, size_only);
-        defer alloc.free(val_buf);
+        defer { unsafe { alloc.free(val_buf); } }
         try writeDefiniteTlv(alloc, *_.id_block, *_.len_block, val_buf, size_only, writer);
     }
 
@@ -298,7 +298,7 @@ pub struct LocalIntegerValueBlock {
 
     pub fn setValueDec(*_, alloc: std.mem.Allocator, v: i64): void! {
         const encoded = try signedI64ToBytes(alloc, v);
-        defer alloc.free(encoded);
+        defer { unsafe { alloc.free(encoded); } }
         try _.hex.setValueHex(alloc, encoded);
         _.hex.is_hex_only = false;
         _.value_dec = v;
@@ -309,16 +309,16 @@ pub struct LocalIntegerValueBlock {
         if (offset == -1) return -1;
         const view = _.hex.value_hex_view;
         if (view.len >= 2 && view[0] == 0 && (view[1] & 0x80) != 0) {
-            const stripped = try alloc.dupe(u8, view[1..]);
-            defer alloc.free(stripped);
+            const stripped = try unsafe { alloc.dupe(u8, view[1..]) };
+            defer { unsafe { alloc.free(stripped); } }
             try _.hex.setValueHex(alloc, stripped);
         } else if (expected_length != 0 && view.len < expected_length) {
             let target_len = expected_length;
             if (target_len - view.len > 1) target_len = view.len + 1;
             const diff = target_len - view.len;
             if (diff < view.len) {
-                const sub = try alloc.dupe(u8, view[diff..]);
-                defer alloc.free(sub);
+                const sub = try unsafe { alloc.dupe(u8, view[diff..]) };
+                defer { unsafe { alloc.free(sub); } }
                 try _.hex.setValueHex(alloc, sub);
             }
         }
@@ -328,14 +328,14 @@ pub struct LocalIntegerValueBlock {
     pub fn toDER(*_, alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
         const view = _.hex.value_hex_view;
         if (view.len > 0 && (view[0] & 0x80) != 0) {
-            let updated = try alloc.alloc(u8, view.len + 1);
-            defer alloc.free(updated);
+            let updated = try unsafe { alloc.alloc(u8, view.len + 1) };
+            defer { unsafe { alloc.free(updated); } }
             updated[0] = 0;
             @memcpy(updated[1..], view);
             try _.hex.setValueHex(alloc, updated);
         } else if (view.len >= 2 && view[0] == 0 && (view[1] & 0x80) == 0) {
-            const stripped = try alloc.dupe(u8, view[1..]);
-            defer alloc.free(stripped);
+            const stripped = try unsafe { alloc.dupe(u8, view[1..]) };
+            defer { unsafe { alloc.free(stripped); } }
             try _.hex.setValueHex(alloc, stripped);
         }
         return _.toBER(alloc, size_only);
@@ -357,9 +357,9 @@ pub struct LocalIntegerValueBlock {
     }
 
     pub fn toBER(alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
-        if (_.hex.value_hex_view.len == 0) { let out = try alloc.alloc(u8, 1); out[0] = 0; return out; }
-        if (size_only) { let out = try alloc.alloc(u8, _.hex.value_hex_view.len); @memset(out, 0); return out; }
-        return alloc.dupe(u8, _.hex.value_hex_view);
+        if (_.hex.value_hex_view.len == 0) { let out = try unsafe { alloc.alloc(u8, 1) }; out[0] = 0; return out; }
+        if (size_only) { let out = try unsafe { alloc.alloc(u8, _.hex.value_hex_view.len) }; @memset(out, 0); return out; }
+        return unsafe { alloc.dupe(u8, _.hex.value_hex_view) };
     }
 
     pub fn toString(alloc: std.mem.Allocator): ([]u8)! { return bytesToBigIntDecimal(alloc, _.hex.value_hex_view); }
@@ -379,7 +379,7 @@ pub struct Integer {
     pub static fn initHex(alloc: std.mem.Allocator, value_hex: []const u8): Integer! { return Integer{ value_block: try LocalIntegerValueBlock.initHex(alloc, value_hex) }; }
     pub static fn fromBigIntDecimal(alloc: std.mem.Allocator, dec_str: string): Integer! {
         const raw = try bigIntDecimalToBytes(alloc, dec_str);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return Integer.initHex(alloc, raw);
     }
     pub fn deinit(*_, alloc: std.mem.Allocator) { _.base.deinit(alloc); _.id_block.deinit(alloc); _.len_block.deinit(alloc); _.value_block.deinit(alloc); }
@@ -387,7 +387,7 @@ pub struct Integer {
     pub fn convertToDER(alloc: std.mem.Allocator): Integer! {
         let out = try Integer.initHex(alloc, _.value_block.hex.value_hex_view);
         const tmp = try out.value_block.toDER(alloc, false);
-        alloc.free(tmp);
+        unsafe { alloc.free(tmp); }
         return out;
     }
     pub fn convertFromDER(alloc: std.mem.Allocator): Integer! {
@@ -414,13 +414,13 @@ pub struct Integer {
 
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const val_buf = try _.value_block.toBER(alloc, size_only);
-        defer alloc.free(val_buf);
+        defer { unsafe { alloc.free(val_buf); } }
         try writeDefiniteTlv(alloc, *_.id_block, *_.len_block, val_buf, size_only, writer);
     }
 
     pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! {
         const dec_buf = try _.value_block.toString(alloc);
-        defer alloc.free(dec_buf);
+        defer { unsafe { alloc.free(dec_buf); } }
         return std.fmt.allocPrint(alloc, "INTEGER : {s}", .{ dec_buf });
     }
 }
@@ -441,7 +441,7 @@ pub struct Enumerated {
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! { return _.inner.toBERWithWriter(alloc, size_only, writer); }
     pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! {
         const dec_buf = try _.inner.value_block.toString(alloc);
-        defer alloc.free(dec_buf);
+        defer { unsafe { alloc.free(dec_buf); } }
         return std.fmt.allocPrint(alloc, "ENUMERATED : {s}", .{ dec_buf });
     }
 }
@@ -489,7 +489,7 @@ pub struct LocalSidValueBlock {
 
     pub fn setValueU128(*_, alloc: std.mem.Allocator, value: u128): void! {
         const digits = try encodeBase128(alloc, value);
-        defer alloc.free(digits);
+        defer { unsafe { alloc.free(digits); } }
         try _.hex.setValueHex(alloc, digits);
         _.hex.base.block_length = digits.len;
         _.hex.base.error_msg = "";
@@ -517,8 +517,8 @@ pub struct LocalSidValueBlock {
             return -1;
         }
         _.hex.base.block_length = sid_len;
-        let digits = try alloc.alloc(u8, sid_len);
-        defer alloc.free(digits);
+        let digits = try unsafe { alloc.alloc(u8, sid_len) };
+        defer { unsafe { alloc.free(digits); } }
         for (i of 0..sid_len) digits[i] = int_buf[i] & 0x7F;
         try _.hex.setValueHex(alloc, digits);
         if (sid_len > 1 && digits[0] == 0) try _.hex.base.addWarning(alloc, "Needlessly long format of SID encoding");
@@ -538,17 +538,17 @@ pub struct LocalSidValueBlock {
     pub fn toBER(*_, alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
         if (_.hex.is_hex_only) {
             const cur = _.hex.value_hex_view;
-            if (cur.len == 0) return alloc.alloc(u8, 0);
-            let out = try alloc.alloc(u8, cur.len);
+            if (cur.len == 0) return unsafe { alloc.alloc(u8, 0) };
+            let out = try unsafe { alloc.alloc(u8, cur.len) };
             if (size_only) { @memset(out, 0); return out; }
             for (i of 0..(cur.len - 1)) out[i] = cur[i] | 0x80;
             out[cur.len - 1] = cur[cur.len - 1];
             return out;
         }
-        if (_.value_dec < 0) { _.hex.base.error_msg = "Error during encoding SID value"; return alloc.alloc(u8, 0); }
+        if (_.value_dec < 0) { _.hex.base.error_msg = "Error during encoding SID value"; return unsafe { alloc.alloc(u8, 0) }; }
         const encoded = try encodeBase128(alloc, @intCast(_.value_dec));
-        defer alloc.free(encoded);
-        let out = try alloc.alloc(u8, encoded.len);
+        defer { unsafe { alloc.free(encoded); } }
+        let out = try unsafe { alloc.alloc(u8, encoded.len) };
         if (size_only) { @memset(out, 0); return out; }
         for (i of 0..(encoded.len - 1)) out[i] = encoded[i] | 0x80;
         out[encoded.len - 1] = encoded[encoded.len - 1];
@@ -603,11 +603,11 @@ fn encodeOidSids(alloc: std.mem.Allocator, base: *LocalBaseBlock, sids: *SidList
     defer writer.deinit(alloc);
     for (i of 0..sids.items.len) {
         const buf = try sids.items[i].toBER(alloc, size_only);
-        defer alloc.free(buf);
+        defer { unsafe { alloc.free(buf); } }
         if (buf.len == 0) {
             base.error_msg = "Error during encoding SID value";
             if (strict) return Asn1Error.StrictOidError;
-            return alloc.alloc(u8, 0);
+            return unsafe { alloc.alloc(u8, 0) };
         }
         try writer.write(alloc, buf);
     }
@@ -620,7 +620,7 @@ fn formatOidSids(alloc: std.mem.Allocator, sids: []const LocalSidValueBlock): ([
     for (i of 0..sids.len) {
         if (i > 0) try out.append(alloc, '.');
         const part = try sids[i].toString(alloc);
-        defer alloc.free(part);
+        defer { unsafe { alloc.free(part); } }
         try out.appendSlice(alloc, part);
     }
     return out.toOwnedSlice(alloc);
@@ -736,13 +736,13 @@ pub struct ObjectIdentifier {
     }
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const val_buf = try _.value_block.toBER(alloc, size_only);
-        defer alloc.free(val_buf);
+        defer { unsafe { alloc.free(val_buf); } }
         _.syncError();
         try writeDefiniteTlv(alloc, *_.id_block, *_.len_block, val_buf, size_only, writer);
     }
     pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! {
         const s = try _.value_block.toString(alloc);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return std.fmt.allocPrint(alloc, "OBJECT IDENTIFIER : {s}", .{ if (s.len > 0) s else "empty" });
     }
 }
@@ -836,13 +836,13 @@ pub struct RelativeObjectIdentifier {
     }
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const val_buf = try _.value_block.toBER(alloc, size_only);
-        defer alloc.free(val_buf);
+        defer { unsafe { alloc.free(val_buf); } }
         _.syncError();
         try writeDefiniteTlv(alloc, *_.id_block, *_.len_block, val_buf, size_only, writer);
     }
     pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! {
         const s = try _.value_block.toString(alloc);
-        defer alloc.free(s);
+        defer { unsafe { alloc.free(s); } }
         return std.fmt.allocPrint(alloc, "RelativeObjectIdentifier : {s}", .{ if (s.len > 0) s else "empty" });
     }
 }

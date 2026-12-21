@@ -2,6 +2,8 @@
 // Validates ParserEngine graphs (undefined recursive slots, direct left-recursion, reachability) and provides typed AST builders.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { SimpleSpan } from "./span.cp";
 import { ParseValue } from "./extra.cp";
 import { ParserEngine, ParserNode, ParserKind } from "./parser_core.cp";
@@ -93,14 +95,13 @@ pub struct GrammarAnalyzer {
 
         // 3. BFS reachability from root_id
         if (root_id < engine.nodes.items.len) {
-            let visited = try alloc.alloc(bool, engine.nodes.items.len);
-            defer alloc.free(visited);
+            let visited = try unsafe { alloc.alloc(bool, engine.nodes.items.len) };
+            defer { unsafe { alloc.free(visited); } }
             let vi: usize = 0;
             while (vi < visited.len) : (vi += 1) visited[vi] = false;
 
-            let queue: std.ArrayListUnmanaged(usize) = .empty;
-            defer queue.deinit(alloc);
-            try queue.append(alloc, root_id);
+            let queue = ManagedVec<usize>.init(alloc);
+            try queue.push(root_id);
             visited[root_id] = true;
 
             let q_idx: usize = 0;

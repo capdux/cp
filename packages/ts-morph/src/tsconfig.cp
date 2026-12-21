@@ -8,14 +8,16 @@ import {
 } from "./vfs.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Path alias mapping entry from `compilerOptions.paths` (e.g. `"@app/*": ["src/app/*"]`).
 pub struct PathMappingEntry {
     pattern: []u8,
     targets: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.pattern);
-        for (t of _.targets.items) alloc.free(t);
+        unsafe { alloc.free(_.pattern); }
+        for (t of _.targets.items) unsafe { alloc.free(t); }
         _.targets.deinit(alloc);
     }
 }
@@ -38,15 +40,15 @@ pub struct TsConfigData {
     }
 
     pub fn deinit(*_) {
-        if (_.extends_path.len > 0) _.alloc.free(_.extends_path);
-        if (_.owned_out_dir.len > 0) _.alloc.free(_.owned_out_dir);
-        if (_.owned_root_dir.len > 0) _.alloc.free(_.owned_root_dir);
-        if (_.owned_base_url.len > 0) _.alloc.free(_.owned_base_url);
-        for (s of _.include.items) _.alloc.free(s);
+        if (_.extends_path.len > 0) unsafe { _.alloc.free(_.extends_path); }
+        if (_.owned_out_dir.len > 0) unsafe { _.alloc.free(_.owned_out_dir); }
+        if (_.owned_root_dir.len > 0) unsafe { _.alloc.free(_.owned_root_dir); }
+        if (_.owned_base_url.len > 0) unsafe { _.alloc.free(_.owned_base_url); }
+        for (s of _.include.items) unsafe { _.alloc.free(s); }
         _.include.deinit(_.alloc);
-        for (s of _.exclude.items) _.alloc.free(s);
+        for (s of _.exclude.items) unsafe { _.alloc.free(s); }
         _.exclude.deinit(_.alloc);
-        for (s of _.files.items) _.alloc.free(s);
+        for (s of _.files.items) unsafe { _.alloc.free(s); }
         _.files.deinit(_.alloc);
         let i: usize = 0;
         while (i < _.paths.items.len) : (i += 1) {
@@ -76,11 +78,11 @@ pub struct TsConfigData {
                                 .{ target[0..t_star], matched, target[t_star + 1 ..] },
                             );
                         }
-                        return try alloc.dupe(u8, target);
+                        return try unsafe { alloc.dupe(u8, target) };
                     }
                 }
             } else if (strEq(pat, specifier) and entry.targets.items.len > 0) {
-                return try alloc.dupe(u8, entry.targets.items[0]);
+                return try unsafe { alloc.dupe(u8, entry.targets.items[0]) };
             }
         }
         return null;
@@ -111,8 +113,7 @@ pub struct TsConfigData {
 
 /// Strip single-line `//` comments, multi-line `/* */` comments, and trailing commas from JSONC text.
 pub fn stripJsoncComments(alloc: std.mem.Allocator, raw: string): []u8! {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     let in_string = false;
@@ -120,7 +121,7 @@ pub fn stripJsoncComments(alloc: std.mem.Allocator, raw: string): []u8! {
     while (i < raw.len) {
         const ch = raw[i];
         if (in_string) {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
             if (escaped) {
                 escaped = false;
             } else if (ch == '\\') {
@@ -133,7 +134,7 @@ pub fn stripJsoncComments(alloc: std.mem.Allocator, raw: string): []u8! {
         }
         if (ch == '"') {
             in_string = true;
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
             i += 1;
             continue;
         }
@@ -148,10 +149,10 @@ pub fn stripJsoncComments(alloc: std.mem.Allocator, raw: string): []u8! {
             if (i + 1 < raw.len) i += 2;
             continue;
         }
-        try out.append(alloc, ch);
+        try out.appendByte(ch);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Lightweight JSONC scanner cursor for parsing `tsconfig.json`.
@@ -184,23 +185,22 @@ struct JsonCursor {
         _.skipWs();
         if (_.pos >= _.text.len or _.text[_.pos] != '"') return null;
         _.pos += 1;
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         while (_.pos < _.text.len) {
             const ch = _.text[_.pos];
             _.pos += 1;
             if (ch == '\\' and _.pos < _.text.len) {
                 const nxt = _.text[_.pos];
                 _.pos += 1;
-                buf.append(alloc, nxt) catch return null;
+                buf.appendByte(nxt) catch return null;
                 continue;
             }
             if (ch == '"') {
-                return buf.toOwnedSlice(alloc) catch return null;
+                return buf.toOwnedSlice() catch return null;
             }
-            buf.append(alloc, ch) catch return null;
+            buf.appendByte(ch) catch return null;
         }
-        buf.deinit(alloc);
+        buf.deinit();
         return null;
     }
 
@@ -221,7 +221,7 @@ struct JsonCursor {
         if (!_.eat('[')) return;
         while (_.pos < _.text.len and _.peek() != ']') {
             if (s := _.parseString(alloc)) {
-                try out.append(alloc, s);
+                try out.appendByte(s);
             } else {
                 _.skipValue();
             }
@@ -284,7 +284,7 @@ struct JsonCursor {
 /// Parse a `tsconfig.json` (JSONC) string into a full `TsConfigData` struct.
 pub fn parseTsConfigFull(alloc: std.mem.Allocator, raw_jsonc: string): TsConfigData! {
     const clean = try stripJsoncComments(alloc, raw_jsonc);
-    defer alloc.free(clean);
+    defer { unsafe { alloc.free(clean); } }
 
     let cfg = TsConfigData.init(alloc);
     errdefer cfg.deinit();
@@ -295,13 +295,13 @@ pub fn parseTsConfigFull(alloc: std.mem.Allocator, raw_jsonc: string): TsConfigD
     while (cur.pos < cur.text.len and cur.peek() != '}') {
         const key_opt = cur.parseString(alloc);
         const key = key_opt orelse break;
-        defer alloc.free(key);
+        defer { unsafe { alloc.free(key); } }
 
         if (!cur.eat(':')) break;
 
         if (strEq(key, "extends")) {
             if (val := cur.parseString(alloc)) {
-                if (cfg.extends_path.len > 0) alloc.free(cfg.extends_path);
+                if (cfg.extends_path.len > 0) unsafe { alloc.free(cfg.extends_path); }
                 cfg.extends_path = val;
             } else {
                 cur.skipValue();
@@ -328,7 +328,7 @@ fn parseCompilerOptionsObject(alloc: std.mem.Allocator, cur: *JsonCursor, cfg: *
     if (!cur.eat('{')) return;
     while (cur.pos < cur.text.len and cur.peek() != '}') {
         const key = cur.parseString(alloc) orelse break;
-        defer alloc.free(key);
+        defer { unsafe { alloc.free(key); } }
         if (!cur.eat(':')) break;
 
         if (strEq(key, "strict")) {
@@ -355,35 +355,35 @@ fn parseCompilerOptionsObject(alloc: std.mem.Allocator, cur: *JsonCursor, cfg: *
             if (b := cur.parseBool()) cfg.compiler_options.skip_lib_check = b else cur.skipValue();
         } else if (strEq(key, "outDir")) {
             if (s := cur.parseString(alloc)) {
-                if (cfg.owned_out_dir.len > 0) alloc.free(cfg.owned_out_dir);
+                if (cfg.owned_out_dir.len > 0) unsafe { alloc.free(cfg.owned_out_dir); }
                 cfg.owned_out_dir = s;
                 cfg.compiler_options.out_dir = s;
             } else cur.skipValue();
         } else if (strEq(key, "rootDir")) {
             if (s := cur.parseString(alloc)) {
-                if (cfg.owned_root_dir.len > 0) alloc.free(cfg.owned_root_dir);
+                if (cfg.owned_root_dir.len > 0) unsafe { alloc.free(cfg.owned_root_dir); }
                 cfg.owned_root_dir = s;
                 cfg.compiler_options.root_dir = s;
             } else cur.skipValue();
         } else if (strEq(key, "baseUrl")) {
             if (s := cur.parseString(alloc)) {
-                if (cfg.owned_base_url.len > 0) alloc.free(cfg.owned_base_url);
+                if (cfg.owned_base_url.len > 0) unsafe { alloc.free(cfg.owned_base_url); }
                 cfg.owned_base_url = s;
                 cfg.compiler_options.base_url = s;
             } else cur.skipValue();
         } else if (strEq(key, "target")) {
             if (s := cur.parseString(alloc)) {
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 cfg.compiler_options.target = parseTargetString(s);
             } else cur.skipValue();
         } else if (strEq(key, "module")) {
             if (s := cur.parseString(alloc)) {
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 cfg.compiler_options.module = parseModuleString(s);
             } else cur.skipValue();
         } else if (strEq(key, "moduleResolution")) {
             if (s := cur.parseString(alloc)) {
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 cfg.compiler_options.module_resolution = parseModuleResolutionString(s);
             } else cur.skipValue();
         } else if (strEq(key, "paths")) {
@@ -402,7 +402,7 @@ fn parsePathsObject(alloc: std.mem.Allocator, cur: *JsonCursor, out: *std.ArrayL
     while (cur.pos < cur.text.len and cur.peek() != '}') {
         const pat = cur.parseString(alloc) orelse break;
         if (!cur.eat(':')) {
-            alloc.free(pat);
+            unsafe { alloc.free(pat); }
             break;
         }
         let entry = PathMappingEntry{ pattern: pat };
@@ -466,7 +466,7 @@ pub fn loadTsConfigWithExtends(
     if (child.extends_path.len > 0) {
         const base_dir = getDirName(config_path);
         const parent_path = try resolvePath(alloc, base_dir, child.extends_path);
-        defer alloc.free(parent_path);
+        defer { unsafe { alloc.free(parent_path); } }
 
         if (fs.fileExistsSync(parent_path)) {
             let parent = try loadTsConfigWithExtends(alloc, fs, parent_path);

@@ -1,5 +1,7 @@
 // Core interpolation engine: format, writeTo, formatSlice, :i iter, and pre-parsed Template.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ErrorDetail, InterpolatorError, ParseError, Trait, recordDetail } from "./error.cp";
 import { Context, Entry, Formattable } from "./formattable.cp";
 import { Count, FormatParser, FormatSegment, FormatSpec, IterSpec, Placeholder } from "./parser.cp";
@@ -252,25 +254,24 @@ pub struct Template {
     pub source: []const u8,
 
     pub static fn compile(allocator: std.mem.Allocator, fmt_str: []const u8, detail_out: (*ErrorDetail)?): Template! {
-        let segs = std.ArrayList(FormatSegment).empty;
-        errdefer segs.deinit(allocator);
+        let segs = ManagedVec<FormatSegment>.init(allocator);
 
         let parser = FormatParser.init(fmt_str);
         while (!parser.isEof()) {
             const b = parser.src[parser.pos];
             if (b == '{') {
                 if (parser.peekAt(1) != null and parser.peekAt(1).? == '{') {
-                    try segs.append(allocator, FormatSegment { .literal = "{" });
+                    try segs.push(FormatSegment { .literal = "{" });
                     parser.step(2);
                     continue;
                 }
                 const brace_start = parser.pos;
                 parser.step(1);
                 const ph = try parser.parsePlaceholder(brace_start, detail_out);
-                try segs.append(allocator, FormatSegment { .placeholder = ph });
+                try segs.push(FormatSegment { .placeholder = ph });
             } else if (b == '}') {
                 if (parser.peekAt(1) != null and parser.peekAt(1).? == '}') {
-                    try segs.append(allocator, FormatSegment { .literal = "}" });
+                    try segs.push(FormatSegment { .literal = "}" });
                     parser.step(2);
                     continue;
                 }
@@ -282,7 +283,7 @@ pub struct Template {
                 while (!parser.isEof() and parser.src[parser.pos] != '{' and parser.src[parser.pos] != '}') {
                     parser.pos += 1;
                 }
-                try segs.append(allocator, FormatSegment { .literal = parser.src[lit_start..parser.pos] });
+                try segs.push(FormatSegment { .literal = parser.src[lit_start..parser.pos] });
             }
         }
 

@@ -111,7 +111,7 @@ pub fn calculateServerName(host: []const u8): []const u8 {
 }
 
 pub fn toLowerAlloc(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         out[i] = std.ascii.toLower(s[i]);
@@ -129,8 +129,8 @@ pub struct HeaderMap {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (e of _.entries.items) {
-            if (e.name.len > 0) allocator.free(e.name);
-            if (e.value.len > 0) allocator.free(e.value);
+            if (e.name.len > 0) unsafe { allocator.free(e.name); }
+            if (e.value.len > 0) unsafe { allocator.free(e.value); }
         }
         _.entries.deinit(allocator);
     }
@@ -139,14 +139,14 @@ pub struct HeaderMap {
         try validateHeaderName(name);
         try validateHeaderValue(name, value);
         const lower = try toLowerAlloc(allocator, name);
-        errdefer allocator.free(lower);
-        const val_dup = try allocator.dupe(u8, value);
-        errdefer allocator.free(val_dup);
+        errdefer { unsafe { allocator.free(lower); } }
+        const val_dup = try unsafe { allocator.dupe(u8, value) };
+        errdefer { unsafe { allocator.free(val_dup); } }
 
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.name, lower)) {
-                allocator.free(lower);
-                if (e.value.len > 0) allocator.free(e.value);
+                unsafe { allocator.free(lower); }
+                if (e.value.len > 0) unsafe { allocator.free(e.value); }
                 e.value = val_dup;
                 return;
             }
@@ -156,13 +156,13 @@ pub struct HeaderMap {
 
     pub fn setRaw(*_, allocator: std.mem.Allocator, name: []const u8, value: []const u8): !void {
         const lower = try toLowerAlloc(allocator, name);
-        errdefer allocator.free(lower);
-        const val_dup = try allocator.dupe(u8, value);
-        errdefer allocator.free(val_dup);
+        errdefer { unsafe { allocator.free(lower); } }
+        const val_dup = try unsafe { allocator.dupe(u8, value) };
+        errdefer { unsafe { allocator.free(val_dup); } }
         for (*e of _.entries.items) {
             if (std.mem.eql(u8, e.name, lower)) {
-                allocator.free(lower);
-                if (e.value.len > 0) allocator.free(e.value);
+                unsafe { allocator.free(lower); }
+                if (e.value.len > 0) unsafe { allocator.free(e.value); }
                 e.value = val_dup;
                 return;
             }
@@ -185,8 +185,8 @@ pub struct HeaderMap {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             if (std.ascii.eqlIgnoreCase(_.entries.items[i].name, name)) {
-                if (_.entries.items[i].name.len > 0) allocator.free(_.entries.items[i].name);
-                if (_.entries.items[i].value.len > 0) allocator.free(_.entries.items[i].value);
+                if (_.entries.items[i].name.len > 0) unsafe { allocator.free(_.entries.items[i].name); }
+                if (_.entries.items[i].value.len > 0) unsafe { allocator.free(_.entries.items[i].value); }
                 * = _.entries.orderedRemove(i);
                 return true;
             }
@@ -195,7 +195,7 @@ pub struct HeaderMap {
     }
 
     pub fn getHeaderNames(allocator: std.mem.Allocator): ![][]const u8 {
-        let names = try allocator.alloc([]const u8, _.entries.items.len);
+        let names = try unsafe { allocator.alloc([]const u8, _.entries.items.len) };
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             names[i] = _.entries.items[i].name;
@@ -342,12 +342,12 @@ pub struct EventForwarder {
     pub forwarded_events: std.ArrayList([]const u8) = .empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (ev of _.forwarded_events.items) allocator.free(ev);
+        for (ev of _.forwarded_events.items) unsafe { allocator.free(ev); }
         _.forwarded_events.deinit(allocator);
     }
 
     pub fn record(*_, allocator: std.mem.Allocator, event_name: []const u8): !void {
-        try _.forwarded_events.append(allocator, try allocator.dupe(u8, event_name));
+        try _.forwarded_events.append(allocator, try unsafe { allocator.dupe(u8, event_name) });
     }
 
     pub fn hasEvent(event_name: []const u8): bool {

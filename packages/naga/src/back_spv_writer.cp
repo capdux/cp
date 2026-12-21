@@ -3,6 +3,8 @@
 // Ported from `naga-31.0.1/src/back/spv/writer.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
     Type, TypeInner, Scalar, ScalarKind, VectorSize, CooperativeSize, CooperativeRole,
@@ -862,8 +864,7 @@ pub struct SpvWriter {
                 },
                 .Struct { members } => {
                     let has_runtime_array = false;
-                    let member_ids = std.ArrayListUnmanaged(Word).empty;
-                    defer member_ids.deinit(_.allocator);
+                    let member_ids = ManagedVec<Word>.init(_.allocator);
 
                     let idx: u32 = 0;
                     for (m of members) {
@@ -872,7 +873,7 @@ pub struct SpvWriter {
                             else => {},
                         }
                         try _.writeStructMemberDecorations(id, idx, m, &ir_module.types);
-                        try member_ids.append(_.allocator, try _.getHandleTypeId(m.ty));
+                        try member_ids.push(try _.getHandleTypeId(m.ty));
                         idx += 1;
                     }
                     if (has_runtime_array) { try _.decorateBlockOnce(id); }
@@ -1242,10 +1243,9 @@ pub struct SpvWriter {
             },
             .Compose { ty: ty_handle, components } => {
                 const type_id = try _.getOrWriteHandleTypeId(ir_module, ty_handle);
-                let comp_ids = std.ArrayListUnmanaged(Word).empty;
-                defer comp_ids.deinit(_.allocator);
+                let comp_ids = ManagedVec<Word>.init(_.allocator);
                 for (comp_h of components) {
-                    try comp_ids.append(_.allocator, try _.writeConstantExpr(comp_h, ir_module, mod_info));
+                    try comp_ids.push(try _.writeConstantExpr(comp_h, ir_module, mod_info));
                 }
                 id = try _.getConstantComposite(type_id, comp_ids.items);
             },
@@ -2204,8 +2204,7 @@ pub struct SpvWriter {
         }
 
         // 2. Load input varyings and assemble inner call arguments
-        let call_args = std.ArrayListUnmanaged(Word).empty;
-        defer call_args.deinit(_.allocator);
+        let call_args = ManagedVec<Word>.init(_.allocator);
 
         let input_cursor: usize = 0;
         for (arg of entry_point.function.arguments.items) {
@@ -2214,28 +2213,27 @@ pub struct SpvWriter {
                     const vvar = ctx.inputs.items[input_cursor];
                     input_cursor += 1;
                     const val_id = try _.loadIoWithF16Polyfill(&entry_block, vvar.id, vvar.type_id, ir_module.types.get(arg.ty).inner);
-                    try call_args.append(_.allocator, val_id);
+                    try call_args.push(val_id);
                 }
             } else {
                 switch (ir_module.types.get(arg.ty).inner) {
                     .Struct { members } => {
-                        let member_vals = std.ArrayListUnmanaged(Word).empty;
-                        defer member_vals.deinit(_.allocator);
+                        let member_vals = ManagedVec<Word>.init(_.allocator);
                         for (m of members) {
                             if (m.binding != null && input_cursor < ctx.inputs.items.len) {
                                 const vvar = ctx.inputs.items[input_cursor];
                                 input_cursor += 1;
                                 const m_val = try _.loadIoWithF16Polyfill(&entry_block, vvar.id, vvar.type_id, ir_module.types.get(m.ty).inner);
-                                try member_vals.append(_.allocator, m_val);
+                                try member_vals.push(m_val);
                             } else {
                                 const m_ty_id = try _.getOrWriteHandleTypeId(ir_module, m.ty);
-                                try member_vals.append(_.allocator, try _.getConstantNull(m_ty_id));
+                                try member_vals.push(try _.getConstantNull(m_ty_id));
                             }
                         }
                         const struct_ty_id = try _.getOrWriteHandleTypeId(ir_module, arg.ty);
                         const composed_id = _.id_gen.next();
                         try entry_block.push(_.allocator, try Instruction.compositeConstruct(_.allocator, struct_ty_id, composed_id, member_vals.items));
-                        try call_args.append(_.allocator, composed_id);
+                        try call_args.push(composed_id);
                     },
                     else => {},
                 }

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/import.cp — PE Import Directory Table, Lookup Table, and Hint/Name Entries
 
 import { GoblinError } from "../error.cp";
@@ -141,19 +142,17 @@ pub struct ImportData {
         is_64: bool,
         opts: PeOptions,
     ): !ImportData {
-        let import_data = std.ArrayListUnmanaged(SyntheticImportDirectoryEntry).empty;
+        let import_data = ManagedVec<SyntheticImportDirectoryEntry>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < import_data.items.len) {
                 import_data.items[k].deinit(allocator);
                 k += 1;
             }
-            import_data.deinit(allocator);
+            import_data.deinit();
         }
-        let imports = std.ArrayListUnmanaged(PeImport).empty;
-        errdefer imports.deinit(allocator);
-        let libraries = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer libraries.deinit(allocator);
+        let imports = ManagedVec<PeImport>.init(allocator);
+        let libraries = ManagedVec<[]const u8>.init(allocator);
 
         const dir_off = findOffset(@as(usize, dd.virtual_address), sections, file_alignment, opts) orelse return GoblinError.Malformed;
         let cur: usize = dir_off + 0;
@@ -167,10 +166,9 @@ pub struct ImportData {
             if (noff := findOffset(@as(usize, ide.name_rva), sections, file_alignment, opts)) {
                 dll_name = preadCStr(bytes, noff) catch "";
             }
-            libraries.append(allocator, dll_name) catch return GoblinError.OutOfMemory;
+            libraries.push(dll_name) catch return GoblinError.OutOfMemory;
 
-            let lookup_table = std.ArrayListUnmanaged(ImportLookupTableEntry).empty;
-            errdefer lookup_table.deinit(allocator);
+            let lookup_table = ManagedVec<ImportLookupTableEntry>.init(allocator);
 
             const table_rva = if (ide.import_lookup_table_rva != 0) ide.import_lookup_table_rva else ide.import_address_table_rva;
             if (toff := findOffset(@as(usize, table_rva), sections, file_alignment, opts)) {
@@ -193,8 +191,8 @@ pub struct ImportData {
 
                     if (is_ord) {
                         const ord: u16 = @truncate(raw_val & 0xffff);
-                        lookup_table.append(allocator, ImportLookupTableEntry{ OrdinalNumber: ord }) catch return GoblinError.OutOfMemory;
-                        imports.append(allocator, PeImport{
+                        lookup_table.push(ImportLookupTableEntry{ OrdinalNumber: ord }) catch return GoblinError.OutOfMemory;
+                        imports.push(PeImport{
                             name: "",
                             dll: dll_name,
                             ordinal: ord,
@@ -207,8 +205,8 @@ pub struct ImportData {
                         const hint_rva: usize = @intCast(raw_val & 0x7fff_ffff);
                         if (hoff := findOffset(hint_rva, sections, file_alignment, opts)) {
                             if (hne := HintNameTableEntry.parse(bytes, hoff) catch null) {
-                                lookup_table.append(allocator, ImportLookupTableEntry{ HintName: hne }) catch return GoblinError.OutOfMemory;
-                                imports.append(allocator, PeImport{
+                                lookup_table.push(ImportLookupTableEntry{ HintName: hne }) catch return GoblinError.OutOfMemory;
+                                imports.push(PeImport{
                                     name: hne.name,
                                     dll: dll_name,
                                     ordinal: hne.hint,
@@ -225,7 +223,7 @@ pub struct ImportData {
                 }
             }
 
-            import_data.append(allocator, SyntheticImportDirectoryEntry{
+            import_data.push(SyntheticImportDirectoryEntry{
                 import_directory_entry: ide,
                 name: dll_name,
                 lookup_table: lookup_table,

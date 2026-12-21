@@ -18,6 +18,8 @@ import { compactUnusedTokens, sortRuleScopes } from "./level1.cp";
 import { optimizeLevel2Properties, isComponentOf } from "./level2_props.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ---------------------------------------------------------------------------
 // CSS Selector Specificity (mirrors lib/optimizer/level-2/specificity.js)
 // ---------------------------------------------------------------------------
@@ -314,20 +316,18 @@ fn tokensEqualValues(p1: CssToken, p2: CssToken): bool {
 // Canonical serialization keys for fast equality comparison
 // ---------------------------------------------------------------------------
 pub fn serializeScopesKey(allocator: std.mem.Allocator, scopes: []const CssToken): string! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < scopes.len) {
-        if (i > 0) out.append(allocator, ',')?;
-        out.appendSlice(allocator, scopes[i].value)?;
+        if (i > 0) out.appendByte(',')?;
+        out.appendSlice(scopes[i].value)?;
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn serializeBodyKey(allocator: std.mem.Allocator, body: []const CssToken): string! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < body.len) {
         let item = body[i];
@@ -335,22 +335,22 @@ pub fn serializeBodyKey(allocator: std.mem.Allocator, body: []const CssToken): s
             i += 1;
             continue;
         }
-        if (out.items.len > 0) out.append(allocator, ';')?;
+        if (out.items.len > 0) out.appendByte(';')?;
         if (item.kind == TokenKind.Property && item.body.items.len > 0) {
-            out.appendSlice(allocator, item.body.items[0].value)?;
-            out.append(allocator, ':')?;
+            out.appendSlice(item.body.items[0].value)?;
+            out.appendByte(':')?;
             let j: usize = 1;
             while (j < item.body.items.len) {
-                if (j > 1) out.append(allocator, ' ')?;
-                out.appendSlice(allocator, item.body.items[j].value)?;
+                if (j > 1) out.appendByte(' ')?;
+                out.appendSlice(item.body.items[j].value)?;
                 j += 1;
             }
         } else {
-            out.appendSlice(allocator, item.value)?;
+            out.appendSlice(item.value)?;
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -391,9 +391,9 @@ pub fn mergeAdjacentRules(
         }
 
         let prev_scopes_key = serializeScopesKey(allocator, prev.scopes.items)?;
-        defer allocator.free(prev_scopes_key);
+        defer { unsafe { allocator.free(prev_scopes_key); } }
         let cur_scopes_key = serializeScopesKey(allocator, cur.scopes.items)?;
-        defer allocator.free(cur_scopes_key);
+        defer { unsafe { allocator.free(cur_scopes_key); } }
 
         // Case A: Identical selectors -> merge declarations into prev
         if (strEq(prev_scopes_key, cur_scopes_key)) {
@@ -416,9 +416,9 @@ pub fn mergeAdjacentRules(
             && prev.scopes.items.len + cur.scopes.items.len <= compat.merge_limit)
         {
             let prev_body_key = serializeBodyKey(allocator, prev.body.items)?;
-            defer allocator.free(prev_body_key);
+            defer { unsafe { allocator.free(prev_body_key); } }
             let cur_body_key = serializeBodyKey(allocator, cur.body.items)?;
-            defer allocator.free(cur_body_key);
+            defer { unsafe { allocator.free(cur_body_key); } }
 
             if (prev_body_key.len > 0 && strEq(prev_body_key, cur_body_key)) {
                 appendUniqueScopes(allocator, *prev.scopes, cur.scopes.items)?;
@@ -476,9 +476,9 @@ pub fn removeDuplicateRules(
             continue;
         }
         let s1 = serializeScopesKey(allocator, tokens.items[i].scopes.items)?;
-        defer allocator.free(s1);
+        defer { unsafe { allocator.free(s1); } }
         let b1 = serializeBodyKey(allocator, tokens.items[i].body.items)?;
-        defer allocator.free(b1);
+        defer { unsafe { allocator.free(b1); } }
 
         let j = i + 1;
         while (j < tokens.items.len) {
@@ -487,10 +487,10 @@ pub fn removeDuplicateRules(
                 continue;
             }
             let s2 = serializeScopesKey(allocator, tokens.items[j].scopes.items)?;
-            defer allocator.free(s2);
+            defer { unsafe { allocator.free(s2); } }
             if (strEq(s1, s2)) {
                 let b2 = serializeBodyKey(allocator, tokens.items[j].body.items)?;
-                defer allocator.free(b2);
+                defer { unsafe { allocator.free(b2); } }
                 if (strEq(b1, b2)) {
                     // Exact duplicate: remove earlier one if reorderable across intervening rules
                     let can_drop_earlier = true;
@@ -537,7 +537,7 @@ pub fn mergeNonAdjacentBySelector(
             continue;
         }
         let s1 = serializeScopesKey(allocator, tokens.items[i].scopes.items)?;
-        defer allocator.free(s1);
+        defer { unsafe { allocator.free(s1); } }
 
         let j = i + 1;
         while (j < tokens.items.len) {
@@ -550,7 +550,7 @@ pub fn mergeNonAdjacentBySelector(
                 break;
             }
             let s2 = serializeScopesKey(allocator, tokens.items[j].scopes.items)?;
-            defer allocator.free(s2);
+            defer { unsafe { allocator.free(s2); } }
             if (strEq(s1, s2)) {
                 // Check if rule[i] can move down to rule[j]
                 let can_move_down = true;
@@ -617,7 +617,7 @@ pub fn mergeNonAdjacentByBody(
             continue;
         }
         let b1 = serializeBodyKey(allocator, tokens.items[i].body.items)?;
-        defer allocator.free(b1);
+        defer { unsafe { allocator.free(b1); } }
         if (b1.len == 0) {
             i += 1;
             continue;
@@ -636,7 +636,7 @@ pub fn mergeNonAdjacentByBody(
                 && tokens.items[i].scopes.items.len + tokens.items[j].scopes.items.len <= compat.merge_limit)
             {
                 let b2 = serializeBodyKey(allocator, tokens.items[j].body.items)?;
-                defer allocator.free(b2);
+                defer { unsafe { allocator.free(b2); } }
                 if (strEq(b1, b2)) {
                     let can_move_down = true;
                     let mid = i + 1;
@@ -683,7 +683,7 @@ pub fn reduceNonAdjacentRules(
             continue;
         }
         let s1 = serializeScopesKey(allocator, tokens.items[i].scopes.items)?;
-        defer allocator.free(s1);
+        defer { unsafe { allocator.free(s1); } }
 
         let j = i + 1;
         while (j < tokens.items.len) {
@@ -692,7 +692,7 @@ pub fn reduceNonAdjacentRules(
                 continue;
             }
             let s2 = serializeScopesKey(allocator, tokens.items[j].scopes.items)?;
-            defer allocator.free(s2);
+            defer { unsafe { allocator.free(s2); } }
             if (strEq(s1, s2)) {
                 // Remove any property in i that is identically named & overridden in j
                 let pi: usize = 0;
@@ -749,7 +749,7 @@ pub fn mergeMediaQueries(
             continue;
         }
         let s1 = serializeScopesKey(allocator, tokens.items[i].scopes.items)?;
-        defer allocator.free(s1);
+        defer { unsafe { allocator.free(s1); } }
         if (!startsWithIgnoreCase(s1, "@media")) {
             i += 1;
             continue;
@@ -763,7 +763,7 @@ pub fn mergeMediaQueries(
             }
             if (tokens.items[j].kind == TokenKind.NestedBlock) {
                 let s2 = serializeScopesKey(allocator, tokens.items[j].scopes.items)?;
-                defer allocator.free(s2);
+                defer { unsafe { allocator.free(s2); } }
                 if (strEq(s1, s2)) {
                     // Only merge adjacent or safely reorderable @media blocks
                     let can_merge = (j == i + 1);
@@ -811,7 +811,7 @@ pub fn removeDuplicateFontAtRules(
             continue;
         }
         let b1 = serializeBodyKey(allocator, tokens.items[i].body.items)?;
-        defer allocator.free(b1);
+        defer { unsafe { allocator.free(b1); } }
 
         let j = i + 1;
         while (j < tokens.items.len) {
@@ -820,7 +820,7 @@ pub fn removeDuplicateFontAtRules(
                 && startsWithIgnoreCase(tokens.items[j].scopes.items[0].value, "@font-face"))
             {
                 let b2 = serializeBodyKey(allocator, tokens.items[j].body.items)?;
-                defer allocator.free(b2);
+                defer { unsafe { allocator.free(b2); } }
                 if (strEq(b1, b2)) {
                     tokens.items[j].unused = true;
                     changed = true;
@@ -849,7 +849,7 @@ pub fn removeDuplicateMediaQueries(
             continue;
         }
         let s1 = serializeScopesKey(allocator, tokens.items[i].scopes.items)?;
-        defer allocator.free(s1);
+        defer { unsafe { allocator.free(s1); } }
         if (!startsWithIgnoreCase(s1, "@media")) {
             i += 1;
             continue;
@@ -859,7 +859,7 @@ pub fn removeDuplicateMediaQueries(
         while (j < tokens.items.len) {
             if (!tokens.items[j].unused && tokens.items[j].kind == TokenKind.NestedBlock) {
                 let s2 = serializeScopesKey(allocator, tokens.items[j].scopes.items)?;
-                defer allocator.free(s2);
+                defer { unsafe { allocator.free(s2); } }
                 if (strEq(s1, s2) && nestedBlocksEqual(allocator, tokens.items[i].body.items, tokens.items[j].body.items)?) {
                     tokens.items[i].unused = true;
                     changed = true;
@@ -883,14 +883,14 @@ fn nestedBlocksEqual(allocator: std.mem.Allocator, a: []const CssToken, b: []con
     while (i < a.len) {
         if (a[i].kind != b[i].kind) return false;
         let sa = serializeScopesKey(allocator, a[i].scopes.items)?;
-        defer allocator.free(sa);
+        defer { unsafe { allocator.free(sa); } }
         let sb = serializeScopesKey(allocator, b[i].scopes.items)?;
-        defer allocator.free(sb);
+        defer { unsafe { allocator.free(sb); } }
         if (!strEq(sa, sb)) return false;
         let ba = serializeBodyKey(allocator, a[i].body.items)?;
-        defer allocator.free(ba);
+        defer { unsafe { allocator.free(ba); } }
         let bb = serializeBodyKey(allocator, b[i].body.items)?;
-        defer allocator.free(bb);
+        defer { unsafe { allocator.free(bb); } }
         if (!strEq(ba, bb)) return false;
         i += 1;
     }

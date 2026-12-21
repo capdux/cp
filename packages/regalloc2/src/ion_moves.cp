@@ -3,6 +3,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/ion/moves.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Block, Inst, u64Key } from "./entity_index.cp";
 import {
     Allocation,
@@ -156,16 +158,13 @@ pub fn applyAllocationsAndInsertMoves(env: *IonEnv): !InsertedMoves {
 
     let inter_block_sources = std.AutoHashMapUnmanaged(u32, Allocation).empty;
     defer inter_block_sources.deinit(alloc);
-    let inter_block_dests = std.ArrayListUnmanaged(InterBlockDest).empty;
-    defer inter_block_dests.deinit(alloc);
+    let inter_block_dests = ManagedVec<InterBlockDest>.init(alloc);
 
     let block_param_sources = std.AutoHashMapUnmanaged(u64, Allocation).empty;
     defer block_param_sources.deinit(alloc);
-    let block_param_dests = std.ArrayListUnmanaged(BlockparamDest).empty;
-    defer block_param_dests.deinit(alloc);
+    let block_param_dests = ManagedVec<BlockparamDest>.init(alloc);
 
-    let reuse_input_insts = std.ArrayListUnmanaged(Inst).empty;
-    defer reuse_input_insts.deinit(alloc);
+    let reuse_input_insts = ManagedVec<Inst>.init(alloc);
 
     const debug_labels = env.func.debugValueLabels();
     const num_blocks = env.func.numBlocks();
@@ -265,7 +264,7 @@ pub fn applyAllocationsAndInsertMoves(env: *IonEnv): !InsertedMoves {
                         break;
                     }
                     if (bpi.to_vreg.eql(vreg_idx) and bpi.to_block.eql(blk)) {
-                        try block_param_dests.append(alloc, BlockparamDest {
+                        try block_param_dests.push(BlockparamDest {
                             src_block: bpi.from_block,
                             dst_block: bpi.to_block,
                             dst_vreg: bpi.to_vreg,
@@ -281,7 +280,7 @@ pub fn applyAllocationsAndInsertMoves(env: *IonEnv): !InsertedMoves {
                         if (range.containsPoint(env.ctx.cfginfo.block_exit.items[pred.index()])) {
                             continue;
                         }
-                        try inter_block_dests.append(alloc, InterBlockDest {
+                        try inter_block_dests.push(InterBlockDest {
                             src: pred,
                             dst: blk,
                             alloc: range_alloc,
@@ -297,7 +296,7 @@ pub fn applyAllocationsAndInsertMoves(env: *IonEnv): !InsertedMoves {
                 env.setAlloc(inst, @as(usize, u.slot), range_alloc);
                 switch (u.operand.constraint()) {
                     .Reuse => {
-                        try reuse_input_insts.append(alloc, inst);
+                        try reuse_input_insts.push(inst);
                     },
                     else => {},
                 }

@@ -1,5 +1,7 @@
 // packages/rtoolbox/src/safe_string_serde.cp — JSON serialization/deserialization for SafeString
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SafeString } from "./safe_string.cp";
 
 pub const SerdeError = error{
@@ -13,31 +15,30 @@ const HEX_DIGITS: []const u8 = "0123456789abcdef";
 
 /// Serializes a `SafeString` as a quoted, properly escaped JSON string.
 pub fn serializeSafeString(allocator: std.mem.Allocator, s: SafeString): SerdeError![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    out.append(allocator, '"') catch return SerdeError.OutOfMemory;
+    out.appendByte('"') catch return SerdeError.OutOfMemory;
     for (b of s.asSlice()) {
         switch (b) {
-            '"' => out.appendSlice(allocator, "\\\"") catch return SerdeError.OutOfMemory,
-            '\\' => out.appendSlice(allocator, "\\\\") catch return SerdeError.OutOfMemory,
-            '\n' => out.appendSlice(allocator, "\\n") catch return SerdeError.OutOfMemory,
-            '\r' => out.appendSlice(allocator, "\\r") catch return SerdeError.OutOfMemory,
-            '\t' => out.appendSlice(allocator, "\\t") catch return SerdeError.OutOfMemory,
-            0x08 => out.appendSlice(allocator, "\\b") catch return SerdeError.OutOfMemory,
-            0x0c => out.appendSlice(allocator, "\\f") catch return SerdeError.OutOfMemory,
+            '"' => out.appendSlice("\\\"") catch return SerdeError.OutOfMemory,
+            '\\' => out.appendSlice("\\\\") catch return SerdeError.OutOfMemory,
+            '\n' => out.appendSlice("\\n") catch return SerdeError.OutOfMemory,
+            '\r' => out.appendSlice("\\r") catch return SerdeError.OutOfMemory,
+            '\t' => out.appendSlice("\\t") catch return SerdeError.OutOfMemory,
+            0x08 => out.appendSlice("\\b") catch return SerdeError.OutOfMemory,
+            0x0c => out.appendSlice("\\f") catch return SerdeError.OutOfMemory,
             else => {
                 if (b < 0x20) {
                     const esc: [6]u8 = [ '\\', 'u', '0', '0', HEX_DIGITS[(b >> 4) & 0xF], HEX_DIGITS[b & 0xF] ];
-                    out.appendSlice(allocator, &esc) catch return SerdeError.OutOfMemory;
+                    out.appendSlice(&esc) catch return SerdeError.OutOfMemory;
                 } else {
-                    out.append(allocator, b) catch return SerdeError.OutOfMemory;
+                    out.appendByte(b) catch return SerdeError.OutOfMemory;
                 }
             },
         }
     }
-    out.append(allocator, '"') catch return SerdeError.OutOfMemory;
-    return out.toOwnedSlice(allocator) catch return SerdeError.OutOfMemory;
+    out.appendByte('"') catch return SerdeError.OutOfMemory;
+    return out.toOwnedSlice() catch return SerdeError.OutOfMemory;
 }
 
 fn hexVal(c: u8): u8? {

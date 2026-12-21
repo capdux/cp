@@ -2,6 +2,8 @@
 // A thread pool to execute scheduled actions in parallel.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import mutexMod from "cap:sync/mutex";
 const Mutex = mutexMod.Mutex;
 import { Condition } from "cap:sync/condition";
@@ -39,7 +41,7 @@ pub struct CancelFlag {
     allocator: std.mem.Allocator;
 
     pub static fn create(allocator: std.mem.Allocator, initial_refs: usize): (*CancelFlag)! {
-        let ptr = try allocator.create(CancelFlag);
+        let ptr = try unsafe { allocator.create(CancelFlag) };
         ptr.* = .{
             .canceled = std.atomic.Value(bool).init(false),
             .refs = std.atomic.Value(usize).init(initial_refs),
@@ -55,7 +57,7 @@ pub struct CancelFlag {
     pub fn release(*_) {
         if (_.refs.fetchSub(1, .acq_rel) == 1) {
             const alloc = _.allocator;
-            alloc.destroy(_);
+            unsafe { alloc.destroy(_); }
         }
     }
 
@@ -346,7 +348,7 @@ struct SharedPool {
 
 fn workerMain(shared: *SharedPool, thread_name: ([]u8)?) {
     if (name := thread_name) {
-        defer shared.allocator.free(name);
+        defer { unsafe { shared.allocator.free(name); } }
         * = name;
     }
     while (job := shared.getJob()) {
@@ -357,20 +359,19 @@ fn workerMain(shared: *SharedPool, thread_name: ([]u8)?) {
 fn formatThreadName(allocator: std.mem.Allocator, pattern: []const u8, index: usize): ([]u8)! {
     let idx_buf: [32]u8 = undefined;
     const idx_str = std.fmt.bufPrint(&idx_buf, "{d}", .{index}) catch "0";
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < pattern.len) {
         if (i + 1 < pattern.len and pattern[i] == '{' and pattern[i + 1] == '}') {
-            try out.appendSlice(allocator, idx_str);
+            try out.appendSlice(idx_str);
             i += 2;
         } else {
-            try out.append(allocator, pattern[i]);
+            try out.appendByte(pattern[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// A pool of threads which can run tasks immediately, after a delay, or periodically.
@@ -399,7 +400,7 @@ pub struct ScheduledThreadPool {
         on_drop_behavior: OnPoolDropBehavior,
     ): ScheduledThreadPool! {
         if (num_threads == 0) return PoolError.ZeroThreads;
-        let pool_shared = try allocator.create(SharedPool);
+        let pool_shared = try unsafe { allocator.create(SharedPool) };
         pool_shared.* = .{
             .allocator = allocator,
             .on_drop_behavior = on_drop_behavior,
@@ -411,7 +412,7 @@ pub struct ScheduledThreadPool {
                 name_opt = formatThreadName(allocator, pat, i) catch null;
             }
             const t = std.Thread.spawn(.{}, workerMain, .{ pool_shared, name_opt }) catch {
-                if (nm := name_opt) allocator.free(nm);
+                if (nm := name_opt) unsafe { allocator.free(nm); }
                 pool_shared.mutex.lock();
                 pool_shared.shutdown = true;
                 pool_shared.on_drop_behavior = OnPoolDropBehavior.DiscardPendingScheduled;
@@ -420,7 +421,7 @@ pub struct ScheduledThreadPool {
                 for (th of pool_shared.threads.items) th.join();
                 pool_shared.threads.deinit(allocator);
                 pool_shared.queue.clearAndRelease(allocator);
-                allocator.destroy(pool_shared);
+                unsafe { allocator.destroy(pool_shared); }
                 return PoolError.ThreadSpawnFailed;
             };
             pool_shared.threads.append(allocator, t) catch {};
@@ -529,6 +530,6 @@ pub struct ScheduledThreadPool {
         const alloc = shared.allocator;
         shared.threads.deinit(alloc);
         shared.queue.clearAndRelease(alloc);
-        alloc.destroy(shared);
+        unsafe { alloc.destroy(shared); }
     }
 }

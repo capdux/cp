@@ -1,6 +1,8 @@
 // light-my-request multipart/form-data serializer (lib/form-data.js 1:1 port)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Single multipart form-data field (either text or binary file upload).
 pub struct FormDataEntry {
     pub name: []const u8,
@@ -90,33 +92,32 @@ pub struct SerializedFormData {
     pub content_type: []u8,
 
     pub fn deinit(*_) {
-        _.alloc.free(_.body);
-        _.alloc.free(_.content_type);
+        unsafe { _.alloc.free(_.body); }
+        unsafe { _.alloc.free(_.content_type); }
     }
 }
 
 /// Normalize bare `\r` or `\n` into `\r\n` (`normalizeLinefeeds`).
 pub fn normalizeLinefeeds(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '\r') {
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice("\r\n");
             if (i + 1 < s.len && s[i + 1] == '\n') {
                 i += 2;
             } else {
                 i += 1;
             }
         } else if (s[i] == '\n') {
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice("\r\n");
             i += 1;
         } else {
-            try out.append(alloc, s[i]);
+            try out.appendByte(s[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Escape `\n`, `\r`, and `"` in multipart `Content-Disposition` parameter values (`escape`).
@@ -144,42 +145,41 @@ pub fn serializeFormData(
     boundary_seed: u64,
 ): !SerializedFormData {
     const boundary = try std.fmt.allocPrint(alloc, "----formdata-lmr-{x}", .{boundary_seed});
-    defer alloc.free(boundary);
+    defer { unsafe { alloc.free(boundary); } }
 
-    let body = std.ArrayListUnmanaged(u8).empty;
-    errdefer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
 
     for (entry of fd.entries.items) {
-        try body.appendSlice(alloc, "--");
-        try body.appendSlice(alloc, boundary);
-        try body.appendSlice(alloc, "\r\nContent-Disposition: form-data; name=\"");
+        try body.appendSlice("--");
+        try body.appendSlice(boundary);
+        try body.appendSlice("\r\nContent-Disposition: form-data; name=\"");
         const norm_name = try normalizeLinefeeds(alloc, entry.name);
-        defer alloc.free(norm_name);
+        defer { unsafe { alloc.free(norm_name); } }
         const esc_name = try escapeMultipartAttr(alloc, norm_name);
-        defer alloc.free(esc_name);
-        try body.appendSlice(alloc, esc_name);
-        try body.append(alloc, '"');
+        defer { unsafe { alloc.free(esc_name); } }
+        try body.appendSlice(esc_name);
+        try body.appendByte('"');
 
         if (!entry.is_file) {
-            try body.appendSlice(alloc, "\r\n\r\n");
+            try body.appendSlice("\r\n\r\n");
             const norm_val = try normalizeLinefeeds(alloc, entry.value);
-            defer alloc.free(norm_val);
-            try body.appendSlice(alloc, norm_val);
-            try body.appendSlice(alloc, "\r\n");
+            defer { unsafe { alloc.free(norm_val); } }
+            try body.appendSlice(norm_val);
+            try body.appendSlice("\r\n");
         } else {
             if (fname := entry.filename) {
-                try body.appendSlice(alloc, "; filename=\"");
+                try body.appendSlice("; filename=\"");
                 const esc_fn = try escapeMultipartAttr(alloc, fname);
-                defer alloc.free(esc_fn);
-                try body.appendSlice(alloc, esc_fn);
-                try body.append(alloc, '"');
+                defer { unsafe { alloc.free(esc_fn); } }
+                try body.appendSlice(esc_fn);
+                try body.appendByte('"');
             }
             const ct = entry.content_type orelse "application/octet-stream";
-            try body.appendSlice(alloc, "\r\nContent-Type: ");
-            try body.appendSlice(alloc, ct);
-            try body.appendSlice(alloc, "\r\n\r\n");
-            try body.appendSlice(alloc, entry.value);
-            try body.appendSlice(alloc, "\r\n");
+            try body.appendSlice("\r\nContent-Type: ");
+            try body.appendSlice(ct);
+            try body.appendSlice("\r\n\r\n");
+            try body.appendSlice(entry.value);
+            try body.appendSlice("\r\n");
         }
     }
 

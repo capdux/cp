@@ -22,7 +22,7 @@ pub struct ListVolumesOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -61,14 +61,14 @@ pub struct VolumeCreateRequest {
             first = false;
             try out.appendSlice(alloc, "\"DriverOpts\":");
             const dj = try serializeStringMapJsonAlloc(alloc, _.driver_opts);
-            defer alloc.free(dj);
+            defer { unsafe { alloc.free(dj); } }
             try out.appendSlice(alloc, dj);
         }
         if (_.labels.len > 0) {
             if (!first) try out.append(alloc, ',');
             try out.appendSlice(alloc, "\"Labels\":");
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
-            defer alloc.free(lj);
+            defer { unsafe { alloc.free(lj); } }
             try out.appendSlice(alloc, lj);
         }
         try out.append(alloc, '}');
@@ -97,7 +97,7 @@ pub struct PruneVolumesOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -112,7 +112,7 @@ pub fn buildListVolumesRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/volumes", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/volumes", null);
@@ -125,7 +125,7 @@ pub fn buildCreateVolumeRequest(
     config: VolumeCreateRequest,
 ): !BuildRequestResult {
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, "/volumes/create", null, body);
 }
 
@@ -136,9 +136,9 @@ pub fn buildInspectVolumeRequest(
     volume_name: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, volume_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/volumes/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -150,12 +150,12 @@ pub fn buildRemoveVolumeRequest(
     options: RemoveVolumeOptions?,
 ): !BuildRequestResult {
     const escaped = try escapeSegmentAlloc(alloc, volume_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/volumes/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildDelete(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildDelete(alloc, path, null);
@@ -169,7 +169,7 @@ pub fn buildPruneVolumesRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, "/volumes/prune", if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, "/volumes/prune", null, null);

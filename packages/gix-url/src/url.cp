@@ -4,6 +4,8 @@
 // Ported 1:1 from `gix_url` (`lib.rs` & `impls.rs`, crates.io/gix-url@0.41.0).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Scheme, SchemeKind, UrlError } from "./scheme.cp";
 import {
     isValidIpv6,
@@ -113,7 +115,7 @@ fn decodeQueryComponent(
     if (std.mem.indexOfScalar(u8, original, '+') == null) {
         return decoded;
     }
-    let out = allocator.dupe(u8, decoded) catch return UrlError.OutOfMemory;
+    let out = unsafe { allocator.dupe(u8, decoded) } catch return UrlError.OutOfMemory;
     let offset: usize = 0;
     let start: usize = 0;
     let i: usize = 0;
@@ -296,7 +298,7 @@ pub struct Url {
     ///
     /// Other schemes return `_.path` unchanged with `hasQuery = false` and `fragment = null`.
     pub fn pathQueryFragment(allocator: std.mem.Allocator): PathComponents! {
-        const emptyPairs: []const QueryPair = allocator.alloc(QueryPair, 0) catch return UrlError.OutOfMemory;
+        const emptyPairs: []const QueryPair = unsafe { allocator.alloc(QueryPair, 0) } catch return UrlError.OutOfMemory;
         if (!_.scheme.isHttp()) {
             return PathComponents {
                 path: _.path,
@@ -479,7 +481,7 @@ pub struct Url {
 
     /// Serialize this URL into a newly allocated byte slice (including password).
     pub fn toBString(allocator: std.mem.Allocator): ([]const u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(allocator);
 
         if (_.scheme.isRemoteHelperForm()) {
             if (_.scheme.kind == SchemeKind.Helper) {
@@ -490,10 +492,10 @@ pub struct Url {
             if (_.user != null || _.password != null || _.host != null || _.port != null) {
                 return UrlError.InvalidUrlStructure;
             }
-            out.appendSlice(allocator, _.scheme.asStr()) catch return UrlError.OutOfMemory;
-            out.appendSlice(allocator, "::") catch return UrlError.OutOfMemory;
-            out.appendSlice(allocator, _.path) catch return UrlError.OutOfMemory;
-            return out.toOwnedSlice(allocator) catch return UrlError.OutOfMemory;
+            out.appendSlice(_.scheme.asStr()) catch return UrlError.OutOfMemory;
+            out.appendSlice("::") catch return UrlError.OutOfMemory;
+            out.appendSlice(_.path) catch return UrlError.OutOfMemory;
+            return out.toOwnedSlice() catch return UrlError.OutOfMemory;
         }
 
         let hostSupportsAlt: bool = true;
@@ -549,27 +551,27 @@ pub struct Url {
     }
 
     fn serializeAlternative(allocator: std.mem.Allocator): ([]const u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(allocator);
         const needsBrackets = _.hostNeedsBrackets();
 
         if (u := _.user) {
             const h = _.host ?? return UrlError.UserWithoutHost;
-            out.appendSlice(allocator, u) catch return UrlError.OutOfMemory;
-            out.append(allocator, '@') catch return UrlError.OutOfMemory;
-            if (needsBrackets) out.append(allocator, '[') catch return UrlError.OutOfMemory;
-            out.appendSlice(allocator, h) catch return UrlError.OutOfMemory;
-            if (needsBrackets) out.append(allocator, ']') catch return UrlError.OutOfMemory;
+            out.appendSlice(u) catch return UrlError.OutOfMemory;
+            out.appendByte('@') catch return UrlError.OutOfMemory;
+            if (needsBrackets) out.appendByte('[') catch return UrlError.OutOfMemory;
+            out.appendSlice(h) catch return UrlError.OutOfMemory;
+            if (needsBrackets) out.appendByte(']') catch return UrlError.OutOfMemory;
         } else if (h := _.host) {
-            if (needsBrackets) out.append(allocator, '[') catch return UrlError.OutOfMemory;
-            out.appendSlice(allocator, h) catch return UrlError.OutOfMemory;
-            if (needsBrackets) out.append(allocator, ']') catch return UrlError.OutOfMemory;
+            if (needsBrackets) out.appendByte('[') catch return UrlError.OutOfMemory;
+            out.appendSlice(h) catch return UrlError.OutOfMemory;
+            if (needsBrackets) out.appendByte(']') catch return UrlError.OutOfMemory;
         }
 
         if (_.scheme.kind == SchemeKind.Ssh) {
-            out.append(allocator, ':') catch return UrlError.OutOfMemory;
+            out.appendByte(':') catch return UrlError.OutOfMemory;
         }
-        out.appendSlice(allocator, _.path) catch return UrlError.OutOfMemory;
-        return out.toOwnedSlice(allocator) catch return UrlError.OutOfMemory;
+        out.appendSlice(_.path) catch return UrlError.OutOfMemory;
+        return out.toOwnedSlice() catch return UrlError.OutOfMemory;
     }
 
     fn serializeCanonical(allocator: std.mem.Allocator): ([]const u8)! {

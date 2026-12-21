@@ -35,10 +35,10 @@ pub struct LRUCache<V> {
     /// Allocate an LRUCache with fixed maximum `capacity`.
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): LRUCache<V>! {
         const cap = if (capacity == 0) 1 else capacity;
-        let keys = try allocator.alloc([]const u8, cap);
-        let values = try allocator.alloc(V, cap);
-        let forward = try allocator.alloc(usize, cap);
-        let backward = try allocator.alloc(usize, cap);
+        let keys = try unsafe { allocator.alloc([]const u8, cap) };
+        let values = try unsafe { allocator.alloc(V, cap) };
+        let forward = try unsafe { allocator.alloc(usize, cap) };
+        let backward = try unsafe { allocator.alloc(usize, cap) };
         @memset(forward, LRU_NONE);
         @memset(backward, LRU_NONE);
         return LRUCache<V>{
@@ -57,10 +57,10 @@ pub struct LRUCache<V> {
 
     /// Free all backing arrays and hash index.
     pub fn deinit(*_) {
-        _.allocator.free(_.keys);
-        _.allocator.free(_.values);
-        _.allocator.free(_.forward);
-        _.allocator.free(_.backward);
+        unsafe { _.allocator.free(_.keys); }
+        unsafe { _.allocator.free(_.values); }
+        unsafe { _.allocator.free(_.forward); }
+        unsafe { _.allocator.free(_.backward); }
         _.items.deinit(_.allocator);
         _.capacity = 0;
         _.length = 0;
@@ -183,7 +183,7 @@ pub struct LRUCache<V> {
 
     /// Copy keys in MRU-to-LRU order into a newly allocated slice.
     pub fn keysSlice(allocator: std.mem.Allocator): ([][]const u8)! {
-        let out = try allocator.alloc([]const u8, _.length);
+        let out = try unsafe { allocator.alloc([]const u8, _.length) };
         let cur = _.head;
         let i: usize = 0;
         while (cur != LRU_NONE && i < _.length) : (i += 1) {
@@ -195,7 +195,7 @@ pub struct LRUCache<V> {
 
     /// Copy values in MRU-to-LRU order into a newly allocated slice.
     pub fn valuesSlice(allocator: std.mem.Allocator): ([]V)! {
-        let out = try allocator.alloc(V, _.length);
+        let out = try unsafe { allocator.alloc(V, _.length) };
         let cur = _.head;
         let i: usize = 0;
         while (cur != LRU_NONE && i < _.length) : (i += 1) {
@@ -230,11 +230,11 @@ pub struct LRUCacheWithDelete<V> {
     /// Allocate an LRUCacheWithDelete with fixed maximum `capacity`.
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): LRUCacheWithDelete<V>! {
         const cap = if (capacity == 0) 1 else capacity;
-        let keys = try allocator.alloc([]const u8, cap);
-        let values = try allocator.alloc(V, cap);
-        let forward = try allocator.alloc(usize, cap);
-        let backward = try allocator.alloc(usize, cap);
-        let free_slots = try allocator.alloc(usize, cap);
+        let keys = try unsafe { allocator.alloc([]const u8, cap) };
+        let values = try unsafe { allocator.alloc(V, cap) };
+        let forward = try unsafe { allocator.alloc(usize, cap) };
+        let backward = try unsafe { allocator.alloc(usize, cap) };
+        let free_slots = try unsafe { allocator.alloc(usize, cap) };
         @memset(forward, LRU_NONE);
         @memset(backward, LRU_NONE);
         @memset(free_slots, 0);
@@ -257,11 +257,11 @@ pub struct LRUCacheWithDelete<V> {
 
     /// Free all backing arrays and hash index.
     pub fn deinit(*_) {
-        _.allocator.free(_.keys);
-        _.allocator.free(_.values);
-        _.allocator.free(_.forward);
-        _.allocator.free(_.backward);
-        _.allocator.free(_.free_slots);
+        unsafe { _.allocator.free(_.keys); }
+        unsafe { _.allocator.free(_.values); }
+        unsafe { _.allocator.free(_.forward); }
+        unsafe { _.allocator.free(_.backward); }
+        unsafe { _.allocator.free(_.free_slots); }
         _.items.deinit(_.allocator);
         _.capacity = 0;
         _.length = 0;
@@ -447,7 +447,7 @@ pub struct LRUCacheWithDelete<V> {
 
     /// Copy keys in MRU-to-LRU order.
     pub fn keysSlice(allocator: std.mem.Allocator): ([][]const u8)! {
-        let out = try allocator.alloc([]const u8, _.length);
+        let out = try unsafe { allocator.alloc([]const u8, _.length) };
         let cur = _.head;
         let i: usize = 0;
         while (cur != LRU_NONE && i < _.length) : (i += 1) {
@@ -554,7 +554,7 @@ pub struct BloomFilter {
         const m = BloomFilter.optimalBitLength(capacity, error_rate);
         const k = BloomFilter.optimalHashCount(m, capacity);
         const words = (m + 31) / 32;
-        let bits = try allocator.alloc(u32, words);
+        let bits = try unsafe { allocator.alloc(u32, words) };
         @memset(bits, 0);
         return BloomFilter{
             bits: bits,
@@ -572,7 +572,7 @@ pub struct BloomFilter {
         const m = if (bit_length < 8) 8 else bit_length;
         const k = if (hash_functions == 0) 1 else hash_functions;
         const words = (m + 31) / 32;
-        let bits = try allocator.alloc(u32, words);
+        let bits = try unsafe { allocator.alloc(u32, words) };
         @memset(bits, 0);
         return BloomFilter{
             bits: bits,
@@ -587,7 +587,7 @@ pub struct BloomFilter {
 
     /// Free the backing bit array.
     pub fn deinit(*_) {
-        _.allocator.free(_.bits);
+        unsafe { _.allocator.free(_.bits); }
         _.bits = [];
         _.length = 0;
         _.items_added = 0;

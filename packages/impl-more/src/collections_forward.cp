@@ -1,5 +1,7 @@
 // impl_more::collections_forward — Code generators for FromIterator, Extend & inherent collection delegators
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FieldSelector, ImplMoreError, TypeSpec, renderImplBlock } from "./generics.cp";
 
 /// Generate `impl core::iter::FromIterator<Item> for Wrapper` building the inner collection.
@@ -11,13 +13,13 @@ pub fn genForwardFromIterator(
 ): ![]u8 {
     if (item_type.len == 0) return ImplMoreError.EmptyTypeName;
     const trait_path = try std.fmt.allocPrint(allocator, "::core::iter::FromIterator<{s}>", .{item_type});
-    defer allocator.free(trait_path);
+    defer { unsafe { allocator.free(trait_path); } }
 
     const ctor = if (fname := field_name)
         try std.fmt.allocPrint(allocator, "Self {{ {s}: ::core::iter::FromIterator::from_iter(iter) }}", .{fname})
     else
-        try allocator.dupe(u8, "Self(::core::iter::FromIterator::from_iter(iter))");
-    defer allocator.free(ctor);
+        try unsafe { allocator.dupe(u8, "Self(::core::iter::FromIterator::from_iter(iter))") };
+    defer { unsafe { allocator.free(ctor); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
@@ -28,7 +30,7 @@ pub fn genForwardFromIterator(
         ,
         .{ item_type, ctor },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return try renderImplBlock(allocator, ty, trait_path, body);
 }
 
@@ -41,9 +43,9 @@ pub fn genForwardExtend(
 ): ![]u8 {
     if (item_type.len == 0) return ImplMoreError.EmptyTypeName;
     const access = try field.formatSelfAccess(allocator);
-    defer allocator.free(access);
+    defer { unsafe { allocator.free(access); } }
     const trait_path = try std.fmt.allocPrint(allocator, "::core::iter::Extend<{s}>", .{item_type});
-    defer allocator.free(trait_path);
+    defer { unsafe { allocator.free(trait_path); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
@@ -54,7 +56,7 @@ pub fn genForwardExtend(
         ,
         .{ item_type, access },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return try renderImplBlock(allocator, ty, trait_path, body);
 }
 
@@ -99,46 +101,45 @@ pub fn genCollectionInherentMethods(
 ): ![]u8 {
     try ty.validate();
     const impl_gen = try ty.formatImplGenerics(allocator);
-    defer allocator.free(impl_gen);
+    defer { unsafe { allocator.free(impl_gen); } }
     const full_ty = try ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const where_cl = try ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
     const access = try field.formatSelfAccess(allocator);
-    defer allocator.free(access);
+    defer { unsafe { allocator.free(access); } }
 
-    let body: std.ArrayList(u8) = .empty;
-    errdefer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
 
     if (opts.delegate_len) {
         const m = try std.fmt.allocPrint(allocator, "    pub fn len(&self) -> usize {{\n        {s}.len()\n    }}\n\n", .{access});
-        defer allocator.free(m);
-        try body.appendSlice(allocator, m);
+        defer { unsafe { allocator.free(m); } }
+        try body.appendSlice(m);
     }
     if (opts.delegate_is_empty) {
         const m = try std.fmt.allocPrint(allocator, "    pub fn is_empty(&self) -> bool {{\n        {s}.is_empty()\n    }}\n\n", .{access});
-        defer allocator.free(m);
-        try body.appendSlice(allocator, m);
+        defer { unsafe { allocator.free(m); } }
+        try body.appendSlice(m);
     }
     if (opts.delegate_clear) {
         const m = try std.fmt.allocPrint(allocator, "    pub fn clear(&mut self) {{\n        {s}.clear();\n    }}\n\n", .{access});
-        defer allocator.free(m);
-        try body.appendSlice(allocator, m);
+        defer { unsafe { allocator.free(m); } }
+        try body.appendSlice(m);
     }
     if (opts.delegate_capacity) {
         const m = try std.fmt.allocPrint(allocator, "    pub fn capacity(&self) -> usize {{\n        {s}.capacity()\n    }}\n\n", .{access});
-        defer allocator.free(m);
-        try body.appendSlice(allocator, m);
+        defer { unsafe { allocator.free(m); } }
+        try body.appendSlice(m);
     }
     if (opts.delegate_reserve) {
         const m = try std.fmt.allocPrint(allocator, "    pub fn reserve(&mut self, additional: usize) {{\n        {s}.reserve(additional);\n    }}\n\n", .{access});
-        defer allocator.free(m);
-        try body.appendSlice(allocator, m);
+        defer { unsafe { allocator.free(m); } }
+        try body.appendSlice(m);
     }
     if (opts.delegate_shrink_to_fit) {
         const m = try std.fmt.allocPrint(allocator, "    pub fn shrink_to_fit(&mut self) {{\n        {s}.shrink_to_fit();\n    }}\n", .{access});
-        defer allocator.free(m);
-        try body.appendSlice(allocator, m);
+        defer { unsafe { allocator.free(m); } }
+        try body.appendSlice(m);
     }
 
     return try std.fmt.allocPrint(

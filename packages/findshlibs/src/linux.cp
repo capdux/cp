@@ -1,5 +1,7 @@
 // Linux ELF shared library enumeration, program header inspection, and PT_NOTE GNU build-id parsing.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { Svma, Avma, Bias, IterationControl, SharedLibraryId } from "./types.cp";
 
@@ -292,7 +294,7 @@ pub const LinuxSharedLibrary = struct {
         if (comptime builtin.os.tag != .linux) return;
 
         let maps_buf = readProcSelfMaps(std.heap.page_allocator) catch return;
-        defer std.heap.page_allocator.free(maps_buf);
+        defer { unsafe { std.heap.page_allocator.free(maps_buf); } }
 
         iterateProcMaps(maps_buf, Context, ctx, callback);
     }
@@ -413,15 +415,14 @@ fn readProcSelfMaps(allocator: std.mem.Allocator): ![]u8 {
         * = std.os.linux.close(fd);
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let chunk: [4096]u8 = undefined;
     while (true) {
         const n_rc = std.os.linux.read(fd, &chunk, chunk.len);
         const n_signed: isize = @bitCast(n_rc);
         if (n_signed <= 0) break;
         const n: usize = @intCast(n_signed);
-        out.appendSlice(allocator, chunk[0..n])?;
+        out.appendSlice(chunk[0..n])?;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

@@ -50,7 +50,7 @@ pub struct PromisePool {
         _.nodes.deinit(_.allocator);
         _.scheduled_handlers.deinit(_.allocator);
         for (lst in _.owned_lists.items) {
-            _.allocator.free(lst);
+            unsafe { _.allocator.free(lst); }
         }
         _.owned_lists.deinit(_.allocator);
         _.queue.deinit();
@@ -58,7 +58,7 @@ pub struct PromisePool {
     }
 
     pub fn allocValueList(*_, items: []const PromiseValue): ![]const PromiseValue {
-        const dup = try _.allocator.dupe(PromiseValue, items);
+        const dup = try unsafe { _.allocator.dupe(PromiseValue, items) };
         try _.owned_lists.append(_.allocator, dup);
         return dup;
     }

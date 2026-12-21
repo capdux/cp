@@ -20,8 +20,8 @@ pub struct SlideSizesInfo {
     pub end_gap: f64 = 0.0;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.slide_sizes.len > 0) allocator.free(_.slide_sizes);
-        if (_.slide_sizes_with_gaps.len > 0) allocator.free(_.slide_sizes_with_gaps);
+        if (_.slide_sizes.len > 0) unsafe { allocator.free(_.slide_sizes); }
+        if (_.slide_sizes_with_gaps.len > 0) unsafe { allocator.free(_.slide_sizes_with_gaps); }
     }
 }
 
@@ -36,8 +36,8 @@ pub fn computeSlideSizes(
     const n = slide_rects.len;
     if (n == 0) return SlideSizesInfo{};
 
-    let sizes = try allocator.alloc(f64, n);
-    let sizes_with_gaps = try allocator.alloc(f64, n);
+    let sizes = try unsafe { allocator.alloc(f64, n) };
+    let sizes_with_gaps = try unsafe { allocator.alloc(f64, n) };
     let i: usize = 0;
     while (i < n) : (i += 1) {
         sizes[i] = axis.measureSize(slide_rects[i]);
@@ -79,7 +79,7 @@ pub fn groupSlides(
     loop_mode: bool,
 ): ([]SlideGroup)! {
     const n = slide_sizes_with_gaps.len;
-    if (n == 0) return allocator.alloc(SlideGroup, 0);
+    if (n == 0) return unsafe { allocator.alloc(SlideGroup, 0) };
 
     let groups = std.ArrayList(SlideGroup).empty;
     errdefer groups.deinit(allocator);
@@ -89,7 +89,7 @@ pub fn groupSlides(
         let i: usize = 0;
         while (i < n) : (i += chunk) {
             const end = @min(i + chunk, n);
-            let idxs = try allocator.alloc(usize, end - i);
+            let idxs = try unsafe { allocator.alloc(usize, end - i) };
             let k: usize = 0;
             while (i + k < end) : (k += 1) idxs[k] = i + k;
             try groups.append(allocator, SlideGroup{ indices: idxs });
@@ -124,8 +124,8 @@ pub struct ScrollSnapsInfo {
     pub content_size: f64 = 0.0;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.snaps.len > 0) allocator.free(_.snaps);
-        if (_.snaps_aligned.len > 0) allocator.free(_.snaps_aligned);
+        if (_.snaps.len > 0) unsafe { allocator.free(_.snaps); }
+        if (_.snaps_aligned.len > 0) unsafe { allocator.free(_.snaps_aligned); }
     }
 }
 
@@ -148,8 +148,8 @@ pub fn computeScrollSnaps(
     let content_size: f64 = 0.0;
     for (swg of sizes_info.slide_sizes_with_gaps) content_size += swg;
 
-    let raw_snaps = try allocator.alloc(f64, groups.len);
-    let aligned_snaps = try allocator.alloc(f64, groups.len);
+    let raw_snaps = try unsafe { allocator.alloc(f64, groups.len) };
+    let aligned_snaps = try unsafe { allocator.alloc(f64, groups.len) };
 
     const container_start = axis.startEdge(container_rect);
     let g: usize = 0;
@@ -170,10 +170,10 @@ pub fn computeScrollSnaps(
         if (content_size <= view_size) {
             const centered = alignment.measure(content_size);
             if (contain_mode == ScrollContainMode.TrimSnaps) {
-                allocator.free(raw_snaps);
-                allocator.free(aligned_snaps);
-                let single_raw = try allocator.alloc(f64, 1);
-                let single_aligned = try allocator.alloc(f64, 1);
+                unsafe { allocator.free(raw_snaps); }
+                unsafe { allocator.free(aligned_snaps); }
+                let single_raw = try unsafe { allocator.alloc(f64, 1) };
+                let single_aligned = try unsafe { allocator.alloc(f64, 1) };
                 single_raw[0] = 0.0;
                 single_aligned[0] = centered;
                 return ScrollSnapsInfo{ snaps: single_raw, snaps_aligned: single_aligned, content_size: content_size };
@@ -199,8 +199,8 @@ pub fn computeScrollSnaps(
                         try trimmed_aligned.append(allocator, aligned_snaps[k]);
                     }
                 }
-                allocator.free(raw_snaps);
-                allocator.free(aligned_snaps);
+                unsafe { allocator.free(raw_snaps); }
+                unsafe { allocator.free(aligned_snaps); }
                 return ScrollSnapsInfo{
                     snaps: try trimmed_raw.toOwnedSlice(allocator),
                     snaps_aligned: try trimmed_aligned.toOwnedSlice(allocator),
@@ -293,7 +293,7 @@ pub struct SlideLooper {
     ): SlideLooper! {
         const n = slide_sizes_with_gaps.len;
         if (n == 0 || content_size <= view_size) {
-            return SlideLooper{ can_loop: false, loop_points: try allocator.alloc(LoopPoint, 0) };
+            return SlideLooper{ can_loop: false, loop_points: try unsafe { allocator.alloc(LoopPoint, 0) } };
         }
         let max_slide: f64 = 0.0;
         for (s of slide_sizes_with_gaps) {
@@ -301,7 +301,7 @@ pub struct SlideLooper {
         }
         const can = content_size - max_slide >= view_size;
         if (!can) {
-            return SlideLooper{ can_loop: false, loop_points: try allocator.alloc(LoopPoint, 0) };
+            return SlideLooper{ can_loop: false, loop_points: try unsafe { allocator.alloc(LoopPoint, 0) } };
         }
 
         let pts = std.ArrayList(LoopPoint).empty;
@@ -322,6 +322,6 @@ pub struct SlideLooper {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.loop_points.len > 0) allocator.free(_.loop_points);
+        if (_.loop_points.len > 0) unsafe { allocator.free(_.loop_points); }
     }
 }

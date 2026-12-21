@@ -42,8 +42,8 @@ pub struct PushHint {
     pub reason: []u8 = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.statement_sql.len > 0) allocator.free(_.statement_sql);
-        if (_.reason.len > 0) allocator.free(_.reason);
+        if (_.statement_sql.len > 0) unsafe { allocator.free(_.statement_sql); }
+        if (_.reason.len > 0) unsafe { allocator.free(_.reason); }
     }
 }
 
@@ -60,7 +60,7 @@ pub struct PushPlan {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (s of _.statements_to_execute.items) allocator.free(s);
+        for (s of _.statements_to_execute.items) unsafe { allocator.free(s); }
         _.statements_to_execute.deinit(allocator);
         for (*h of _.hints.items) h.deinit(allocator);
         _.hints.deinit(allocator);
@@ -182,7 +182,7 @@ fn buildDialectPushPlan(
     for (st of statements) {
         const sql = try generateStatementSql(allocator, st);
         if (sql.len == 0) {
-            allocator.free(sql);
+            unsafe { allocator.free(sql); }
             continue;
         }
         try plan.statements_to_execute.append(allocator, sql);
@@ -195,7 +195,7 @@ fn buildDialectPushPlan(
                 try plan.hints.append(allocator, PushHint{
                     .severity = .danger,
                     .table = st.table_name,
-                    .statement_sql = try allocator.dupe(u8, sql),
+                    .statement_sql = try unsafe { allocator.dupe(u8, sql) },
                     .reason = try std.fmt.allocPrint(
                         allocator,
                         "Dropping table '{s}' ({d} existing row(s))",
@@ -210,7 +210,7 @@ fn buildDialectPushPlan(
                     .severity = .danger,
                     .table = st.table_name,
                     .column = st.column.name,
-                    .statement_sql = try allocator.dupe(u8, sql),
+                    .statement_sql = try unsafe { allocator.dupe(u8, sql) },
                     .reason = try std.fmt.allocPrint(
                         allocator,
                         "Dropping column '{s}' from table '{s}'",
@@ -227,7 +227,7 @@ fn buildDialectPushPlan(
                         .severity = .danger,
                         .table = st.table_name,
                         .column = st.column.name,
-                        .statement_sql = try allocator.dupe(u8, sql),
+                        .statement_sql = try unsafe { allocator.dupe(u8, sql) },
                         .reason = try std.fmt.allocPrint(
                             allocator,
                             "Adding NOT NULL column '{s}' without default to non-empty table '{s}' ({d} rows) requires TRUNCATE or DEFAULT",
@@ -242,7 +242,7 @@ fn buildDialectPushPlan(
                     try plan.hints.append(allocator, PushHint{
                         .severity = .warning,
                         .table = st.table_name,
-                        .statement_sql = try allocator.dupe(u8, sql),
+                        .statement_sql = try unsafe { allocator.dupe(u8, sql) },
                         .reason = try std.fmt.allocPrint(
                             allocator,
                             "Adding unique constraint '{s}' on populated table '{s}' ({d} rows)",
@@ -256,7 +256,7 @@ fn buildDialectPushPlan(
                 try plan.hints.append(allocator, PushHint{
                     .severity = .warning,
                     .table = st.table_name,
-                    .statement_sql = try allocator.dupe(u8, sql),
+                    .statement_sql = try unsafe { allocator.dupe(u8, sql) },
                     .reason = try std.fmt.allocPrint(
                         allocator,
                         "SQLite table '{s}' requires full table recreation to apply schema changes",

@@ -6,6 +6,8 @@ import { parseU64, appendU64 } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Percent-Encoding & Decoding (RFC 3986 / application/x-www-form-urlencoded)
 // ============================================================================
@@ -25,46 +27,44 @@ fn hexValByte(b: u8): u8 {
 /// Percent-encode `input` per RFC 3986 (leaving unreserved chars unescaped).
 /// If `form_space` is `true`, encodes `' '` as `'+'` (for `application/x-www-form-urlencoded`).
 pub fn percentEncode(allocator: std.mem.Allocator, input: []const u8, form_space: bool): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         const b = input[i];
         if (isUnreserved(b)) {
-            try out.append(allocator, b);
+            try out.appendByte(b);
         } else if (form_space && b == ' ') {
-            try out.append(allocator, '+');
+            try out.appendByte('+');
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, HEX_UPPER[@as(usize, b >> 4)]);
-            try out.append(allocator, HEX_UPPER[@as(usize, b & 0xF)]);
+            try out.appendByte('%');
+            try out.appendByte(HEX_UPPER[@as(usize, b >> 4)]);
+            try out.appendByte(HEX_UPPER[@as(usize, b & 0xF)]);
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Percent-decode `input` into a newly allocated buffer.
 /// If `form_plus` is `true`, decodes `'+'` as `' '` (for `application/x-www-form-urlencoded`).
 pub fn percentDecode(allocator: std.mem.Allocator, input: []const u8, form_plus: bool): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         const b = input[i];
         if (b == '%' && i + 2 < input.len && isHexDigit(input[i + 1]) && isHexDigit(input[i + 2])) {
             const decoded: u8 = (hexValByte(input[i + 1]) << 4) | hexValByte(input[i + 2]);
-            try out.append(allocator, decoded);
+            try out.appendByte(decoded);
             i += 3;
         } else if (form_plus && b == '+') {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             i += 1;
         } else {
-            try out.append(allocator, b);
+            try out.appendByte(b);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -77,8 +77,8 @@ pub struct QueryParam {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -128,13 +128,13 @@ pub struct QueryParams {
                 }
                 if (eq != null) {
                     const dk = try percentDecode(allocator, seg[0..eq.?], true);
-                    errdefer allocator.free(dk);
+                    errdefer { unsafe { allocator.free(dk); } }
                     const dv = try percentDecode(allocator, seg[eq.? + 1 .. seg.len], true);
                     try qp.pairs.append(allocator, QueryParam { key: dk, value: dv });
                 } else {
                     const dk = try percentDecode(allocator, seg, true);
-                    errdefer allocator.free(dk);
-                    const dv = try allocator.dupe(u8, "");
+                    errdefer { unsafe { allocator.free(dk); } }
+                    const dv = try unsafe { allocator.dupe(u8, "") };
                     try qp.pairs.append(allocator, QueryParam { key: dk, value: dv });
                 }
             }
@@ -146,9 +146,9 @@ pub struct QueryParams {
 
     /// Append a `(key, value)` pair.
     pub fn append(*_, key: []const u8, val: []const u8): !void {
-        const k = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, val);
+        const k = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(k); } }
+        const v = try unsafe { _.allocator.dupe(u8, val) };
         try _.pairs.append(_.allocator, QueryParam { key: k, value: v });
     }
 
@@ -196,21 +196,20 @@ pub struct QueryParams {
 
     /// Encode all parameters as `"k1=v1&k2=v2"` (`application/x-www-form-urlencoded`).
     pub fn encode(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.pairs.items.len) {
-            if (i > 0) try out.append(allocator, '&');
+            if (i > 0) try out.appendByte('&');
             const ek = try percentEncode(allocator, _.pairs.items[i].key, true);
-            defer allocator.free(ek);
+            defer { unsafe { allocator.free(ek); } }
             const ev = try percentEncode(allocator, _.pairs.items[i].value, true);
-            defer allocator.free(ev);
-            try out.appendSlice(allocator, ek);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, ev);
+            defer { unsafe { allocator.free(ev); } }
+            try out.appendSlice(ek);
+            try out.appendByte('=');
+            try out.appendSlice(ev);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -242,7 +241,7 @@ pub struct HttpUrl {
         }
         if (sep == null || sep.? == 0) return null;
 
-        let sch_buf = allocator.alloc(u8, sep.?) catch return null;
+        let sch_buf = unsafe { allocator.alloc(u8, sep.?) } catch return null;
         for (k of 0..sep.?) sch_buf[k] = toLowerByte(raw[k]);
 
         const after_scheme = raw[sep.? + 3 .. raw.len];
@@ -284,7 +283,7 @@ pub struct HttpUrl {
         }
         const authority = before_q[0..slash_pos];
         if (authority.len == 0) {
-            allocator.free(sch_buf);
+            unsafe { allocator.free(sch_buf); }
             return null;
         }
         const path_slice = if (slash_pos < before_q.len) before_q[slash_pos..before_q.len] else "/";
@@ -303,21 +302,21 @@ pub struct HttpUrl {
                 k += 1;
             }
             if (rb == null) {
-                allocator.free(sch_buf);
+                unsafe { allocator.free(sch_buf); }
                 return null;
             }
             host_slice = authority[0 .. rb.? + 1];
             if (rb.? + 1 < authority.len) {
                 if (authority[rb.? + 1] != ':') {
-                    allocator.free(sch_buf);
+                    unsafe { allocator.free(sch_buf); }
                     return null;
                 }
                 const pv = parseU64(authority[rb.? + 2 .. authority.len]) orelse {
-                    allocator.free(sch_buf);
+                    unsafe { allocator.free(sch_buf); }
                     return null;
                 };
                 if (pv > 65535) {
-                    allocator.free(sch_buf);
+                    unsafe { allocator.free(sch_buf); }
                     return null;
                 }
                 port_opt = @intCast(pv);
@@ -335,46 +334,46 @@ pub struct HttpUrl {
             if (colon != null) {
                 host_slice = authority[0..colon.?];
                 const pv = parseU64(authority[colon.? + 1 .. authority.len]) orelse {
-                    allocator.free(sch_buf);
+                    unsafe { allocator.free(sch_buf); }
                     return null;
                 };
                 if (pv > 65535) {
-                    allocator.free(sch_buf);
+                    unsafe { allocator.free(sch_buf); }
                     return null;
                 }
                 port_opt = @intCast(pv);
             }
         }
 
-        let host_buf = allocator.alloc(u8, host_slice.len) catch {
-            allocator.free(sch_buf);
+        let host_buf = unsafe { allocator.alloc(u8, host_slice.len) } catch {
+            unsafe { allocator.free(sch_buf); }
             return null;
         };
         for (k of 0..host_slice.len) host_buf[k] = toLowerByte(host_slice[k]);
 
-        const path_buf = allocator.dupe(u8, path_slice) catch {
-            allocator.free(sch_buf);
-            allocator.free(host_buf);
+        const path_buf = unsafe { allocator.dupe(u8, path_slice) } catch {
+            unsafe { allocator.free(sch_buf); }
+            unsafe { allocator.free(host_buf); }
             return null;
         };
 
         let q_buf: ([]u8)? = null;
         if (q_slice != null) {
-            q_buf = allocator.dupe(u8, q_slice.?) catch {
-                allocator.free(sch_buf);
-                allocator.free(host_buf);
-                allocator.free(path_buf);
+            q_buf = unsafe { allocator.dupe(u8, q_slice.?) } catch {
+                unsafe { allocator.free(sch_buf); }
+                unsafe { allocator.free(host_buf); }
+                unsafe { allocator.free(path_buf); }
                 return null;
             };
         }
 
         let f_buf: ([]u8)? = null;
         if (frag_slice != null) {
-            f_buf = allocator.dupe(u8, frag_slice.?) catch {
-                allocator.free(sch_buf);
-                allocator.free(host_buf);
-                allocator.free(path_buf);
-                if (q_buf != null) allocator.free(q_buf.?);
+            f_buf = unsafe { allocator.dupe(u8, frag_slice.?) } catch {
+                unsafe { allocator.free(sch_buf); }
+                unsafe { allocator.free(host_buf); }
+                unsafe { allocator.free(path_buf); }
+                if (q_buf != null) unsafe { allocator.free(q_buf.?); }
                 return null;
             };
         }
@@ -391,11 +390,11 @@ pub struct HttpUrl {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.scheme_str);
-        _.allocator.free(_.host_str);
-        _.allocator.free(_.path_str);
-        if (_.query_str != null) _.allocator.free(_.query_str.?);
-        if (_.fragment_str != null) _.allocator.free(_.fragment_str.?);
+        unsafe { _.allocator.free(_.scheme_str); }
+        unsafe { _.allocator.free(_.host_str); }
+        unsafe { _.allocator.free(_.path_str); }
+        if (_.query_str != null) unsafe { _.allocator.free(_.query_str.?); }
+        if (_.fragment_str != null) unsafe { _.allocator.free(_.fragment_str.?); }
     }
 
     pub fn scheme(): []const u8 {

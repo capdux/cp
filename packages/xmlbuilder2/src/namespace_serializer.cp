@@ -40,22 +40,22 @@ pub struct NamespacePrefixMap {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            _.alloc.free(_.entries.items[i].prefix);
-            _.alloc.free(_.entries.items[i].uri);
+            unsafe { _.alloc.free(_.entries.items[i].prefix); }
+            unsafe { _.alloc.free(_.entries.items[i].uri); }
             i += 1;
         }
         _.entries.deinit(_.alloc);
     }
 
     pub fn bind(*_, prefix: []const u8, uri: []const u8, depth: usize): void ! XmlBuilderError {
-        const p = _.alloc.dupe(u8, prefix) catch return XmlBuilderError.OutOfMemory;
-        const u = _.alloc.dupe(u8, uri) catch {
-            _.alloc.free(p);
+        const p = unsafe { _.alloc.dupe(u8, prefix) } catch return XmlBuilderError.OutOfMemory;
+        const u = unsafe { _.alloc.dupe(u8, uri) } catch {
+            unsafe { _.alloc.free(p); }
             return XmlBuilderError.OutOfMemory;
         };
         _.entries.append(_.alloc, NsEntry{ .prefix = p, .uri = u, .depth = depth }) catch {
-            _.alloc.free(p);
-            _.alloc.free(u);
+            unsafe { _.alloc.free(p); }
+            unsafe { _.alloc.free(u); }
             return XmlBuilderError.OutOfMemory;
         };
     }
@@ -63,8 +63,8 @@ pub struct NamespacePrefixMap {
     pub fn popDepth(*_, depth: usize) {
         while (_.entries.items.len > 0 and _.entries.items[_.entries.items.len - 1].depth >= depth) {
             const top = _.entries.pop().?;
-            _.alloc.free(top.prefix);
-            _.alloc.free(top.uri);
+            unsafe { _.alloc.free(top.prefix); }
+            unsafe { _.alloc.free(top.uri); }
         }
     }
 
@@ -106,7 +106,7 @@ pub struct NamespacePrefixMap {
             const cand = std.fmt.allocPrint(alloc, "ns{d}", .{_.generated_counter}) catch return XmlBuilderError.OutOfMemory;
             _.generated_counter += 1;
             if (_.lookupUri(cand) == null) return cand;
-            alloc.free(cand);
+            unsafe { alloc.free(cand); }
         }
     }
 }
@@ -199,7 +199,7 @@ pub struct NamespaceAwareXmlWriter {
             try _.writeElementNS(dom, n, level, ns_depth);
         } else if (n.kind == NodeKind.Text) {
             const enc = try encodeTextValue(_.alloc, n.data, _.opts.no_double_encoding);
-            defer _.alloc.free(enc);
+            defer { unsafe { _.alloc.free(enc); } }
             _.out.appendSlice(_.alloc, enc) catch return XmlBuilderError.OutOfMemory;
         } else if (n.kind == NodeKind.CData) {
             _.out.appendSlice(_.alloc, "<![CDATA[") catch return XmlBuilderError.OutOfMemory;
@@ -234,8 +234,8 @@ pub struct NamespaceAwareXmlWriter {
         defer {
             let p: usize = 0;
             while (p < pending.items.len) {
-                _.alloc.free(pending.items[p].name);
-                _.alloc.free(pending.items[p].value);
+                unsafe { _.alloc.free(pending.items[p].name); }
+                unsafe { _.alloc.free(pending.items[p].value); }
                 p += 1;
             }
             pending.deinit(_.alloc);
@@ -261,8 +261,8 @@ pub struct NamespaceAwareXmlWriter {
         }
 
         // Step 2: Ensure element's own namespace URI is bound
-        let qname = _.alloc.dupe(u8, n.name) catch return XmlBuilderError.OutOfMemory;
-        defer _.alloc.free(qname);
+        let qname = unsafe { _.alloc.dupe(u8, n.name) } catch return XmlBuilderError.OutOfMemory;
+        defer { unsafe { _.alloc.free(qname); } }
         if (n.namespace_uri.len > 0) {
             if (n.prefix.len == 0) {
                 if (!_.ns_map.isAlreadyBound("", n.namespace_uri)) {
@@ -273,7 +273,7 @@ pub struct NamespaceAwareXmlWriter {
                 if (!_.ns_map.isAlreadyBound(n.prefix, n.namespace_uri)) {
                     try _.ns_map.bind(n.prefix, n.namespace_uri, ns_depth);
                     const decl_name = std.fmt.allocPrint(_.alloc, "xmlns:{s}", .{n.prefix}) catch return XmlBuilderError.OutOfMemory;
-                    defer _.alloc.free(decl_name);
+                    defer { unsafe { _.alloc.free(decl_name); } }
                     try appendPending(_.alloc, &pending, decl_name, n.namespace_uri);
                 }
             }
@@ -287,17 +287,17 @@ pub struct NamespaceAwareXmlWriter {
                 if (attr.namespace_uri.len > 0 and std.mem.indexOfScalar(u8, attr.name, ':') == null) {
                     if (existing := _.ns_map.preferredPrefix(attr.namespace_uri)) {
                         const qual = std.fmt.allocPrint(_.alloc, "{s}:{s}", .{ existing, attr.name }) catch return XmlBuilderError.OutOfMemory;
-                        defer _.alloc.free(qual);
+                        defer { unsafe { _.alloc.free(qual); } }
                         try appendPending(_.alloc, &pending, qual, attr.value);
                     } else {
                         const gen = try _.ns_map.generatePrefix(_.alloc);
-                        defer _.alloc.free(gen);
+                        defer { unsafe { _.alloc.free(gen); } }
                         try _.ns_map.bind(gen, attr.namespace_uri, ns_depth);
                         const decl_name = std.fmt.allocPrint(_.alloc, "xmlns:{s}", .{gen}) catch return XmlBuilderError.OutOfMemory;
-                        defer _.alloc.free(decl_name);
+                        defer { unsafe { _.alloc.free(decl_name); } }
                         try appendPending(_.alloc, &pending, decl_name, attr.namespace_uri);
                         const qual = std.fmt.allocPrint(_.alloc, "{s}:{s}", .{ gen, attr.name }) catch return XmlBuilderError.OutOfMemory;
-                        defer _.alloc.free(qual);
+                        defer { unsafe { _.alloc.free(qual); } }
                         try appendPending(_.alloc, &pending, qual, attr.value);
                     }
                 } else {
@@ -315,7 +315,7 @@ pub struct NamespaceAwareXmlWriter {
         let p: usize = 0;
         while (p < pending.items.len) {
             const enc = try encodeAttributeValue(_.alloc, pending.items[p].value, _.opts.no_double_encoding);
-            defer _.alloc.free(enc);
+            defer { unsafe { _.alloc.free(enc); } }
             _.out.append(_.alloc, ' ') catch return XmlBuilderError.OutOfMemory;
             _.out.appendSlice(_.alloc, pending.items[p].name) catch return XmlBuilderError.OutOfMemory;
             _.out.appendSlice(_.alloc, "=\"") catch return XmlBuilderError.OutOfMemory;
@@ -366,14 +366,14 @@ pub struct NamespaceAwareXmlWriter {
 }
 
 fn appendPending(alloc: std.mem.Allocator, list: *std.ArrayList(PendingAttr), name: []const u8, value: []const u8): void ! XmlBuilderError {
-    const nd = alloc.dupe(u8, name) catch return XmlBuilderError.OutOfMemory;
-    const vd = alloc.dupe(u8, value) catch {
-        alloc.free(nd);
+    const nd = unsafe { alloc.dupe(u8, name) } catch return XmlBuilderError.OutOfMemory;
+    const vd = unsafe { alloc.dupe(u8, value) } catch {
+        unsafe { alloc.free(nd); }
         return XmlBuilderError.OutOfMemory;
     };
     list.append(alloc, PendingAttr{ .name = nd, .value = vd }) catch {
-        alloc.free(nd);
-        alloc.free(vd);
+        unsafe { alloc.free(nd); }
+        unsafe { alloc.free(vd); }
         return XmlBuilderError.OutOfMemory;
     };
 }

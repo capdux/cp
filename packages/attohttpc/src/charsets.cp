@@ -106,7 +106,7 @@ pub fn decodeToUtf8Alloc(allocator: std.mem.Allocator, raw: []const u8, default_
     const data = raw[bom.bom_len..];
 
     if (cs == Charset.Utf8) {
-        return allocator.dupe(u8, data);
+        return unsafe { allocator.dupe(u8, data) };
     }
 
     let out: std.ArrayList(u8) = .empty;

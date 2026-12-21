@@ -3,6 +3,8 @@
 // 1:1 port of dtolnay/cxx gen/cmd/src/{app,cfg,main,output,test}.rs.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { CXX_BRIDGE_VERSION } from "./syntax_atom.cp";
 import { CfgEvaluator } from "./syntax_cfg.cp";
 import { CodegenOpt, GeneratedCode, generateFromSource } from "./bridge_write.cp";
@@ -30,13 +32,13 @@ pub struct OutputTarget {
     pub static fn filePath(alloc: std.mem.Allocator, p: []const u8): !OutputTarget {
         return OutputTarget{
             .kind = OutputKind.FilePath,
-            .path = try alloc.dupe(u8, p),
+            .path = try unsafe { alloc.dupe(u8, p) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) {
-            alloc.free(_.path);
+            unsafe { alloc.free(_.path); }
             _.path = "";
         }
     }
@@ -77,18 +79,18 @@ pub struct CliOptions {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (inp := _.input_path) {
-            alloc.free(inp);
+            unsafe { alloc.free(inp); }
             _.input_path = null;
         }
-        for (i of _.includes.items) alloc.free(i);
+        for (i of _.includes.items) unsafe { alloc.free(i); }
         _.includes.deinit(alloc);
         if (ann := _.cxx_impl_annotations) {
-            alloc.free(ann);
+            unsafe { alloc.free(ann); }
             _.cxx_impl_annotations = null;
         }
         for (*o of _.outputs.items) o.deinit(alloc);
         _.outputs.deinit(alloc);
-        for (c of _.cfg_flags.items) alloc.free(c);
+        for (c of _.cfg_flags.items) unsafe { alloc.free(c); }
         _.cfg_flags.deinit(alloc);
     }
 
@@ -134,27 +136,27 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): !CliOpt
         }
         if (std.mem.eql(u8, arg, "-i") || std.mem.eql(u8, arg, "--include")) {
             if (i + 1 >= argv.len) return error.MissingFlagValue;
-            try opts.includes.append(alloc, try alloc.dupe(u8, argv[i + 1]));
+            try opts.includes.append(alloc, try unsafe { alloc.dupe(u8, argv[i + 1]) });
             i += 2;
             continue;
         }
         if (std.mem.startsWith(u8, arg, "--include=")) {
             const val = arg["--include=".len..];
-            try opts.includes.append(alloc, try alloc.dupe(u8, val));
+            try opts.includes.append(alloc, try unsafe { alloc.dupe(u8, val) });
             i += 1;
             continue;
         }
         if (std.mem.eql(u8, arg, "--cxx-impl-annotations")) {
             if (i + 1 >= argv.len) return error.MissingFlagValue;
-            if (old := opts.cxx_impl_annotations) alloc.free(old);
-            opts.cxx_impl_annotations = try alloc.dupe(u8, argv[i + 1]);
+            if (old := opts.cxx_impl_annotations) unsafe { alloc.free(old); }
+            opts.cxx_impl_annotations = try unsafe { alloc.dupe(u8, argv[i + 1]) };
             i += 2;
             continue;
         }
         if (std.mem.startsWith(u8, arg, "--cxx-impl-annotations=")) {
             const val = arg["--cxx-impl-annotations=".len..];
-            if (old := opts.cxx_impl_annotations) alloc.free(old);
-            opts.cxx_impl_annotations = try alloc.dupe(u8, val);
+            if (old := opts.cxx_impl_annotations) unsafe { alloc.free(old); }
+            opts.cxx_impl_annotations = try unsafe { alloc.dupe(u8, val) };
             i += 1;
             continue;
         }
@@ -181,13 +183,13 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): !CliOpt
         }
         if (std.mem.eql(u8, arg, "--cfg")) {
             if (i + 1 >= argv.len) return error.MissingFlagValue;
-            try opts.cfg_flags.append(alloc, try alloc.dupe(u8, argv[i + 1]));
+            try opts.cfg_flags.append(alloc, try unsafe { alloc.dupe(u8, argv[i + 1]) });
             i += 2;
             continue;
         }
         if (std.mem.startsWith(u8, arg, "--cfg=")) {
             const val = arg["--cfg=".len..];
-            try opts.cfg_flags.append(alloc, try alloc.dupe(u8, val));
+            try opts.cfg_flags.append(alloc, try unsafe { alloc.dupe(u8, val) });
             i += 1;
             continue;
         }
@@ -199,7 +201,7 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): !CliOpt
         if (opts.input_path != null) {
             return error.TooManyPositionalArgs;
         }
-        opts.input_path = try alloc.dupe(u8, arg);
+        opts.input_path = try unsafe { alloc.dupe(u8, arg) };
         i += 1;
     }
 
@@ -223,8 +225,8 @@ pub struct CliRunResult {
     pub files_written: usize;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.stdout_text.len > 0) alloc.free(_.stdout_text);
-        if (_.stderr_text.len > 0) alloc.free(_.stderr_text);
+        if (_.stdout_text.len > 0) unsafe { alloc.free(_.stdout_text); }
+        if (_.stderr_text.len > 0) unsafe { alloc.free(_.stderr_text); }
     }
 
     pub fn isOk(): bool {
@@ -297,7 +299,7 @@ pub fn runCxxbridgeCli(
         },
         EmitKind.RuntimeCxxHeader => {
             const content = try emitFullCxxHeaderAlloc(alloc, FullHeaderOptions.default());
-            defer alloc.free(content);
+            defer { unsafe { alloc.free(content); } }
             return try dispatchOutputs(alloc, opts, kind, content, vfs);
         },
         EmitKind.Header, EmitKind.Implementation => {
@@ -305,7 +307,7 @@ pub fn runCxxbridgeCli(
                 return CliRunResult{
                     .exit_code = 1,
                     .stdout_text = "",
-                    .stderr_text = try alloc.dupe(u8, "cxxbridge error: missing input Rust source\n"),
+                    .stderr_text = try unsafe { alloc.dupe(u8, "cxxbridge error: missing input Rust source\n") },
                     .emit_kind = kind,
                     .files_written = 0,
                 };
@@ -347,13 +349,12 @@ fn dispatchOutputs(
     content: []const u8,
     vfs: (*VirtualFs)?,
 ): !CliRunResult {
-    let stdout_buf = std.ArrayList(u8).empty;
-    errdefer stdout_buf.deinit(alloc);
+    let stdout_buf = OwnedBytes.init(alloc);
     let written: usize = 0;
 
     for (target of opts.outputs.items) {
         if (target.kind == OutputKind.Stdout) {
-            try stdout_buf.appendSlice(alloc, content);
+            try stdout_buf.appendSlice(content);
         } else {
             if (fs := vfs) {
                 * = try fs.writeIfChanged(alloc, target.path, content);
@@ -364,7 +365,7 @@ fn dispatchOutputs(
 
     return CliRunResult{
         .exit_code = 0,
-        .stdout_text = try stdout_buf.toOwnedSlice(alloc),
+        .stdout_text = try stdout_buf.toOwnedSlice(),
         .stderr_text = "",
         .emit_kind = kind,
         .files_written = written,
@@ -387,8 +388,8 @@ pub struct DualEmitResult {
     pub source: []u8;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.header);
-        alloc.free(_.source);
+        unsafe { alloc.free(_.header); }
+        unsafe { alloc.free(_.source); }
     }
 }
 
@@ -399,26 +400,24 @@ pub fn runDualEmit(
     extra_include: ([]const u8)?,
     cfg_flag: ([]const u8)?,
 ): !DualEmitResult {
-    let h_args = std.ArrayList([]const u8).empty;
-    defer h_args.deinit(alloc);
-    let c_args = std.ArrayList([]const u8).empty;
-    defer c_args.deinit(alloc);
+    let h_args = ManagedVec<[]const u8>.init(alloc);
+    let c_args = ManagedVec<[]const u8>.init(alloc);
 
-    try h_args.append(alloc, "--header");
+    try h_args.push("--header");
     if (inc := extra_include) {
-        try h_args.append(alloc, "--include");
-        try h_args.append(alloc, inc);
-        try c_args.append(alloc, "--include");
-        try c_args.append(alloc, inc);
+        try h_args.push("--include");
+        try h_args.push(inc);
+        try c_args.push("--include");
+        try c_args.push(inc);
     }
     if (cf := cfg_flag) {
-        try h_args.append(alloc, "--cfg");
-        try h_args.append(alloc, cf);
-        try c_args.append(alloc, "--cfg");
-        try c_args.append(alloc, cf);
+        try h_args.push("--cfg");
+        try h_args.push(cf);
+        try c_args.push("--cfg");
+        try c_args.push(cf);
     }
-    try h_args.append(alloc, input_name);
-    try c_args.append(alloc, input_name);
+    try h_args.push(input_name);
+    try c_args.push(input_name);
 
     let r_hdr = try runCxxbridgeCli(alloc, h_args.items, rust_source, null);
     errdefer r_hdr.deinit(alloc);
@@ -428,9 +427,9 @@ pub fn runDualEmit(
     errdefer r_src.deinit(alloc);
     if (!r_src.isOk()) return error.SourceEmitFailed;
 
-    const out_h = try alloc.dupe(u8, r_hdr.stdout_text);
-    errdefer alloc.free(out_h);
-    const out_c = try alloc.dupe(u8, r_src.stdout_text);
+    const out_h = try unsafe { alloc.dupe(u8, r_hdr.stdout_text) };
+    errdefer { unsafe { alloc.free(out_h); } }
+    const out_c = try unsafe { alloc.dupe(u8, r_src.stdout_text) };
     r_hdr.deinit(alloc);
     r_src.deinit(alloc);
     return DualEmitResult{

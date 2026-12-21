@@ -4,6 +4,8 @@
 // matching crates.io/lzma-rust2@0.26.0 (src/lzma2_reader.rs & src/lzma2_reader_mt.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU16BE } from "cap:bin";
 import { LzmaErrorSet } from "./error.cp";
 import {
@@ -1181,7 +1183,7 @@ pub struct Lzma2WorkUnit {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.data.len > 0) {
-            allocator.free(_.data);
+            unsafe { allocator.free(_.data); }
             _.data = _.data[0..0];
         }
     }
@@ -1194,7 +1196,7 @@ pub struct Lzma2BlockResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.data.len > 0) {
-            allocator.free(_.data);
+            unsafe { allocator.free(_.data); }
             _.data = _.data[0..0];
         }
     }
@@ -1212,15 +1214,14 @@ pub fn splitLzma2WorkUnitsAlloc(
         let ui: usize = 0;
         while (ui < units.items.len) {
             if (units.items[ui].data.len > 0) {
-                allocator.free(units.items[ui].data);
+                unsafe { allocator.free(units.items[ui].data); }
             }
             ui += 1;
         }
         units.deinit(allocator);
     }
 
-    let current: std.ArrayList(u8) = .empty;
-    defer current.deinit(allocator);
+    let current = OwnedBytes.init(allocator);
 
     let seq: u64 = 0;
     let cur_uncomp: usize = 0;
@@ -1236,8 +1237,8 @@ pub fn splitLzma2WorkUnitsAlloc(
 
         if (hdr.isEnd()) {
             if (current.items.len > 0) {
-                current.append(allocator, LZMA2_CONTROL_END) catch return LzmaErrorSet.OutOfMemory;
-                const owned = current.toOwnedSlice(allocator) catch return LzmaErrorSet.OutOfMemory;
+                current.appendByte(LZMA2_CONTROL_END) catch return LzmaErrorSet.OutOfMemory;
+                const owned = current.toOwnedSlice() catch return LzmaErrorSet.OutOfMemory;
                 units.append(allocator, Lzma2WorkUnit {
                     sequence_id: seq,
                     data: owned,
@@ -1252,8 +1253,8 @@ pub fn splitLzma2WorkUnitsAlloc(
         }
 
         if (hdr.isIndependentStart() and current.items.len > 0) {
-            current.append(allocator, LZMA2_CONTROL_END) catch return LzmaErrorSet.OutOfMemory;
-            const owned = current.toOwnedSlice(allocator) catch return LzmaErrorSet.OutOfMemory;
+            current.appendByte(LZMA2_CONTROL_END) catch return LzmaErrorSet.OutOfMemory;
+            const owned = current.toOwnedSlice() catch return LzmaErrorSet.OutOfMemory;
             units.append(allocator, Lzma2WorkUnit {
                 sequence_id: seq,
                 data: owned,
@@ -1265,15 +1266,15 @@ pub fn splitLzma2WorkUnitsAlloc(
             cur_chunks = 0;
         }
 
-        current.appendSlice(allocator, input[pos..pos + total_chunk]) catch return LzmaErrorSet.OutOfMemory;
+        current.appendSlice(input[pos..pos + total_chunk]) catch return LzmaErrorSet.OutOfMemory;
         cur_uncomp += hdr.uncompressed_size;
         cur_chunks += 1;
         pos += total_chunk;
     }
 
     if (current.items.len > 0) {
-        current.append(allocator, LZMA2_CONTROL_END) catch return LzmaErrorSet.OutOfMemory;
-        const owned = current.toOwnedSlice(allocator) catch return LzmaErrorSet.OutOfMemory;
+        current.appendByte(LZMA2_CONTROL_END) catch return LzmaErrorSet.OutOfMemory;
+        const owned = current.toOwnedSlice() catch return LzmaErrorSet.OutOfMemory;
         units.append(allocator, Lzma2WorkUnit {
             sequence_id: seq,
             data: owned,
@@ -1320,14 +1321,14 @@ pub struct Lzma2ReaderMt {
             let ui: usize = 0;
             while (ui < units.len) {
                 if (units[ui].data.len > 0) {
-                    allocator.free(units[ui].data);
+                    unsafe { allocator.free(units[ui].data); }
                 }
                 ui += 1;
             }
-            allocator.free(units);
+            unsafe { allocator.free(units); }
         }
 
-        const empty_blk = allocator.alloc(u8, 0) catch return LzmaErrorSet.OutOfMemory;
+        const empty_blk = unsafe { allocator.alloc(u8, 0) } catch return LzmaErrorSet.OutOfMemory;
         return Lzma2ReaderMt {
             allocator: allocator,
             dict_size: dict_size,
@@ -1346,7 +1347,7 @@ pub struct Lzma2ReaderMt {
     /// Releases all partitioned work units and the current decoded block buffer.
     pub fn deinit(*_) {
         if (_.current_block.len > 0) {
-            _.allocator.free(_.current_block);
+            unsafe { _.allocator.free(_.current_block); }
             _.current_block = _.current_block[0..0];
         }
         let i: usize = 0;
@@ -1355,7 +1356,7 @@ pub struct Lzma2ReaderMt {
             i += 1;
         }
         if (_.work_units.len > 0) {
-            _.allocator.free(_.work_units);
+            unsafe { _.allocator.free(_.work_units); }
             _.work_units = _.work_units[0..0];
         }
     }
@@ -1388,7 +1389,7 @@ pub struct Lzma2ReaderMt {
     /// Decodes the next independent work unit into `current_block`.
     fn loadNextBlock(*_): !bool {
         if (_.current_block.len > 0) {
-            _.allocator.free(_.current_block);
+            unsafe { _.allocator.free(_.current_block); }
             _.current_block = _.current_block[0..0];
         }
         _.current_pos = 0;

@@ -2,6 +2,8 @@
 import { IndentationText, NewLineKind, QuoteKind } from "./syntax_kind.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Configuration options for CodeBlockWriter.
 pub struct CodeBlockWriterOptions {
     new_line: string = "\n",
@@ -494,14 +496,14 @@ pub struct CodeBlockWriter {
     /// Write a formatted decimal integer.
     pub fn writeInt(*_, val: i64): !void {
         const s = try std.fmt.allocPrint(_.alloc, "{d}", .{val});
-        defer _.alloc.free(s);
+        defer { unsafe { _.alloc.free(s); } }
         try _.write(s);
     }
 
     /// Write a formatted unsigned integer.
     pub fn writeUint(*_, val: u64): !void {
         const s = try std.fmt.allocPrint(_.alloc, "{d}", .{val});
-        defer _.alloc.free(s);
+        defer { unsafe { _.alloc.free(s); } }
         try _.write(s);
     }
 
@@ -558,28 +560,27 @@ pub fn unescapeStringLiteral(alloc: std.mem.Allocator, raw: string): string! {
             inner = inner[1 .. inner.len - 1];
         }
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < inner.len) {
         if (inner[i] == '\\' and i + 1 < inner.len) {
             const next = inner[i + 1];
             switch (next) {
-                'n' => try out.append(alloc, '\n'),
-                'r' => try out.append(alloc, '\r'),
-                't' => try out.append(alloc, '\t'),
-                '\\' => try out.append(alloc, '\\'),
-                '\'' => try out.append(alloc, '\''),
-                '"' => try out.append(alloc, '"'),
-                '`' => try out.append(alloc, '`'),
-                '0' => try out.append(alloc, 0),
-                else => try out.append(alloc, next),
+                'n' => try out.appendByte('\n'),
+                'r' => try out.appendByte('\r'),
+                't' => try out.appendByte('\t'),
+                '\\' => try out.appendByte('\\'),
+                '\'' => try out.appendByte('\''),
+                '"' => try out.appendByte('"'),
+                '`' => try out.appendByte('`'),
+                '0' => try out.appendByte(0),
+                else => try out.appendByte(next),
             }
             i += 2;
         } else {
-            try out.append(alloc, inner[i]);
+            try out.appendByte(inner[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlpha, isAlnum, isDigit } from "cap:ascii";
 import {
     JsValueKind, JsProp, JsValue,
@@ -48,13 +50,13 @@ pub fn getStyleColor(style_type: []const u8): ([]const u8)? {
 }
 
 pub fn stylize(allocator: std.mem.Allocator, text: []const u8, style_type: []const u8, use_colors: bool): ![]u8 {
-    if (!use_colors) return try allocator.dupe(u8, text);
+    if (!use_colors) return try unsafe { allocator.dupe(u8, text) };
     if (color_name := getStyleColor(style_type)) {
         if (pair := getColorCode(color_name)) {
             return try std.fmt.allocPrint(allocator, "\x1b[{d}m{s}\x1b[{d}m", .{ pair.open, text, pair.close });
         }
     }
-    return try allocator.dupe(u8, text);
+    return try unsafe { allocator.dupe(u8, text) };
 }
 
 pub fn escapeSingleQuoted(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
@@ -76,7 +78,7 @@ pub fn escapeSingleQuoted(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
             try buf.appendSlice(allocator, "\\t");
         } else if (c < 0x20) {
             const esc = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{c});
-            defer allocator.free(esc);
+            defer { unsafe { allocator.free(esc); } }
             try buf.appendSlice(allocator, esc);
         } else {
             try buf.append(allocator, c);
@@ -87,9 +89,9 @@ pub fn escapeSingleQuoted(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
 }
 
 pub fn formatNumberAlloc(allocator: std.mem.Allocator, n: f64): ![]u8 {
-    if (std.math.isNan(n)) return try allocator.dupe(u8, "NaN");
-    if (std.math.isPositiveInf(n)) return try allocator.dupe(u8, "Infinity");
-    if (std.math.isNegativeInf(n)) return try allocator.dupe(u8, "-Infinity");
+    if (std.math.isNan(n)) return try unsafe { allocator.dupe(u8, "NaN") };
+    if (std.math.isPositiveInf(n)) return try unsafe { allocator.dupe(u8, "Infinity") };
+    if (std.math.isNegativeInf(n)) return try unsafe { allocator.dupe(u8, "-Infinity") };
     const rounded = @trunc(n);
     if (rounded == n && n >= -9007199254740991.0 && n <= 9007199254740991.0) {
         const iv: i64 = @intFromFloat(n);
@@ -134,20 +136,19 @@ fn visibleLengthNoAnsi(s: []const u8): usize {
 }
 
 fn indentMultiline(allocator: std.mem.Allocator, s: []const u8, is_array: bool): ![]u8 {
-    if (std.mem.indexOfScalar(u8, s, '\n') == null) return try allocator.dupe(u8, s);
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    if (std.mem.indexOfScalar(u8, s, '\n') == null) return try unsafe { allocator.dupe(u8, s) };
+    let buf = OwnedBytes.init(allocator);
     const prefix = if (is_array) "  " else "   ";
-    if (!is_array) try buf.append(allocator, '\n');
+    if (!is_array) try buf.appendByte('\n');
     let first = true;
     let it = std.mem.splitScalar(u8, s, '\n');
     while (line := it.next()) {
-        if (!first) try buf.append(allocator, '\n');
-        if (!(first && is_array)) try buf.appendSlice(allocator, prefix);
-        try buf.appendSlice(allocator, line);
+        if (!first) try buf.appendByte('\n');
+        if (!(first && is_array)) try buf.appendSlice(prefix);
+        try buf.appendSlice(line);
         first = false;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 fn reduceToSingleString(allocator: std.mem.Allocator, output: []const []u8, base: []const u8, open_brace: u8, close_brace: u8): ![]u8 {
@@ -156,34 +157,33 @@ fn reduceToSingleString(allocator: std.mem.Allocator, output: []const []u8, base
     while (i < output.len) : (i += 1) {
         total_len += visibleLengthNoAnsi(output[i]) + 1;
     }
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
-    try buf.append(allocator, open_brace);
+    let buf = OwnedBytes.init(allocator);
+    try buf.appendByte(open_brace);
     if (total_len > 60) {
         if (base.len > 0) {
-            try buf.appendSlice(allocator, base);
-            try buf.appendSlice(allocator, "\n ");
+            try buf.appendSlice(base);
+            try buf.appendSlice("\n ");
         }
-        try buf.append(allocator, ' ');
+        try buf.appendByte(' ');
         i = 0;
         while (i < output.len) : (i += 1) {
-            if (i > 0) try buf.appendSlice(allocator, ",\n  ");
-            try buf.appendSlice(allocator, output[i]);
+            if (i > 0) try buf.appendSlice(",\n  ");
+            try buf.appendSlice(output[i]);
         }
-        try buf.append(allocator, ' ');
-        try buf.append(allocator, close_brace);
+        try buf.appendByte(' ');
+        try buf.appendByte(close_brace);
     } else {
-        try buf.appendSlice(allocator, base);
-        try buf.append(allocator, ' ');
+        try buf.appendSlice(base);
+        try buf.appendByte(' ');
         i = 0;
         while (i < output.len) : (i += 1) {
-            if (i > 0) try buf.appendSlice(allocator, ", ");
-            try buf.appendSlice(allocator, output[i]);
+            if (i > 0) try buf.appendSlice(", ");
+            try buf.appendSlice(output[i]);
         }
-        try buf.append(allocator, ' ');
-        try buf.append(allocator, close_brace);
+        try buf.appendByte(' ');
+        try buf.appendByte(close_brace);
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 fn containsId(seen: []const usize, id: usize): bool {
@@ -199,12 +199,12 @@ fn formatPrimitive(allocator: std.mem.Allocator, value: JsValue, opts: InspectOp
     if (isUndefined(value)) return try stylize(allocator, "undefined", "undefined", opts.colors);
     if (isString(value)) {
         const quoted = try escapeSingleQuoted(allocator, value.str_val);
-        defer allocator.free(quoted);
+        defer { unsafe { allocator.free(quoted); } }
         return try stylize(allocator, quoted, "string", opts.colors);
     }
     if (isNumber(value)) {
         const ns = try formatNumberAlloc(allocator, value.num_val);
-        defer allocator.free(ns);
+        defer { unsafe { allocator.free(ns); } }
         return try stylize(allocator, ns, "number", opts.colors);
     }
     if (isBoolean(value)) {
@@ -213,7 +213,7 @@ fn formatPrimitive(allocator: std.mem.Allocator, value: JsValue, opts: InspectOp
     if (isNull(value)) return try stylize(allocator, "null", "null", opts.colors);
     if (isSymbol(value)) {
         const sym = try std.fmt.allocPrint(allocator, "Symbol({s})", .{value.str_val});
-        defer allocator.free(sym);
+        defer { unsafe { allocator.free(sym); } }
         return try stylize(allocator, sym, "special", opts.colors);
     }
     return null;
@@ -228,19 +228,18 @@ pub fn formatError(allocator: std.mem.Allocator, value: JsValue): ![]u8 {
 }
 
 fn formatBuffer(allocator: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
-    try buf.appendSlice(allocator, "<Buffer");
+    let buf = OwnedBytes.init(allocator);
+    try buf.appendSlice("<Buffer");
     const limit = if (bytes.len > 50) 50 else bytes.len;
     let i: usize = 0;
     while (i < limit) : (i += 1) {
         const h = try std.fmt.allocPrint(allocator, " {x:0>2}", .{bytes[i]});
-        defer allocator.free(h);
-        try buf.appendSlice(allocator, h);
+        defer { unsafe { allocator.free(h); } }
+        try buf.appendSlice(h);
     }
-    if (bytes.len > 50) try buf.appendSlice(allocator, " ... ");
-    try buf.append(allocator, '>');
-    return try buf.toOwnedSlice(allocator);
+    if (bytes.len > 50) try buf.appendSlice(" ... ");
+    try buf.appendByte('>');
+    return try buf.toOwnedSlice();
 }
 
 fn formatProperty(
@@ -271,24 +270,24 @@ fn formatProperty(
         let next_depth: i32? = null;
         if (rt := recurse_times) { next_depth = rt - 1; }
         const raw = try formatValue(allocator, prop.value, next_depth, opts, seen);
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         final_val = try indentMultiline(allocator, raw, is_arr);
     }
-    defer allocator.free(final_val);
+    defer { unsafe { allocator.free(final_val); } }
 
     let key_str: []u8 = undefined;
     if (!prop.enumerable) {
         key_str = try std.fmt.allocPrint(allocator, "[{s}]", .{prop.key});
     } else if (is_arr && isAllDigits(prop.key)) {
-        return try allocator.dupe(u8, final_val);
+        return try unsafe { allocator.dupe(u8, final_val) };
     } else if (isSimpleIdentifier(prop.key)) {
         key_str = try stylize(allocator, prop.key, "name", opts.colors);
     } else {
         const q = try escapeSingleQuoted(allocator, prop.key);
-        defer allocator.free(q);
+        defer { unsafe { allocator.free(q); } }
         key_str = try stylize(allocator, q, "string", opts.colors);
     }
-    defer allocator.free(key_str);
+    defer { unsafe { allocator.free(key_str); } }
 
     return try std.fmt.allocPrint(allocator, "{s}: {s}", .{ key_str, final_val });
 }
@@ -314,8 +313,8 @@ fn formatValue(
             const label = if (value.name_val.len > 0)
                 try std.fmt.allocPrint(allocator, "[Function: {s}]", .{value.name_val})
             else
-                try allocator.dupe(u8, "[Function]");
-            defer allocator.free(label);
+                try unsafe { allocator.dupe(u8, "[Function]") };
+            defer { unsafe { allocator.free(label); } }
             return try stylize(allocator, label, "special", opts.colors);
         }
         if (isRegExp(value)) return try stylize(allocator, value.str_val, "regexp", opts.colors);
@@ -328,19 +327,19 @@ fn formatValue(
     const close_b: u8 = if (is_arr) ']' else '}';
 
     let base_buf: ([]u8)? = null;
-    defer if (b := base_buf) allocator.free(b);
+    defer if (b := base_buf) unsafe { allocator.free(b); }
     if (isFunction(value)) {
         base_buf = if (value.name_val.len > 0)
             try std.fmt.allocPrint(allocator, " [Function: {s}]", .{value.name_val})
         else
-            try allocator.dupe(u8, " [Function]");
+            try unsafe { allocator.dupe(u8, " [Function]") };
     } else if (isRegExp(value)) {
         base_buf = try std.fmt.allocPrint(allocator, " {s}", .{value.str_val});
     } else if (isDate(value)) {
         base_buf = try std.fmt.allocPrint(allocator, " {s}", .{value.str_val});
     } else if (isError(value)) {
         const ef = try formatError(allocator, value);
-        defer allocator.free(ef);
+        defer { unsafe { allocator.free(ef); } }
         base_buf = try std.fmt.allocPrint(allocator, " {s}", .{ef});
     }
     const base = base_buf ?? "";
@@ -360,7 +359,7 @@ fn formatValue(
     let output: std.ArrayList([]u8) = .empty;
     defer {
         let oi: usize = 0;
-        while (oi < output.items.len) : (oi += 1) allocator.free(output.items[oi]);
+        while (oi < output.items.len) : (oi += 1) unsafe { allocator.free(output.items[oi]); }
         output.deinit(allocator);
     }
 
@@ -374,7 +373,7 @@ fn formatValue(
                 try output.append(allocator, try stylize(allocator, "[Circular]", "special", opts.colors));
             } else {
                 const raw = try formatValue(allocator, elem, next_depth, opts, seen);
-                defer allocator.free(raw);
+                defer { unsafe { allocator.free(raw); } }
                 try output.append(allocator, try indentMultiline(allocator, raw, true));
             }
         }

@@ -293,13 +293,13 @@ pub fn isIterateeCall(value: JsVal, index: JsVal, object: JsVal): bool {
 pub fn baseTimesIndices(alloc: std.mem.Allocator, n: usize): ![][]u8 {
     let list: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (item of list.items) alloc.free(item);
+        for (item of list.items) unsafe { alloc.free(item); }
         list.deinit(alloc);
     }
     for (i of 0..n) {
         const s = std.fmt.allocPrint(alloc, "{d}", .{i}) catch return DefaultsError.OutOfMemory;
         list.append(alloc, s) catch {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
             return DefaultsError.OutOfMemory;
         };
     }
@@ -308,8 +308,8 @@ pub fn baseTimesIndices(alloc: std.mem.Allocator, n: usize): ![][]u8 {
 
 /// Frees a key list allocated by `keysIn`, `baseKeysIn`, or `arrayLikeKeys`.
 pub fn freeKeyList(alloc: std.mem.Allocator, keys: [][]u8) {
-    for (k of keys) alloc.free(k);
-    alloc.free(keys);
+    for (k of keys) unsafe { alloc.free(k); }
+    unsafe { alloc.free(keys); }
 }
 
 fn containsKey(list: []const []u8, key: []const u8): bool {
@@ -329,14 +329,14 @@ pub fn arrayLikeKeys(alloc: std.mem.Allocator, obj: *const JsObject, inherited: 
 
     let result: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (item of result.items) alloc.free(item);
+        for (item of result.items) unsafe { alloc.free(item); }
         result.deinit(alloc);
     }
     if (skip_indexes) {
         for (i of 0..len_val) {
             const idx_s = std.fmt.allocPrint(alloc, "{d}", .{i}) catch return DefaultsError.OutOfMemory;
             result.append(alloc, idx_s) catch {
-                alloc.free(idx_s);
+                unsafe { alloc.free(idx_s); }
                 return DefaultsError.OutOfMemory;
             };
         }
@@ -350,9 +350,9 @@ pub fn arrayLikeKeys(alloc: std.mem.Allocator, obj: *const JsObject, inherited: 
             if (!inherited && depth > 0) continue;
             if (skip_indexes && (std.mem.eql(u8, p.key, "length") || isIndex(p.key, len_val))) continue;
             if (!containsKey(result.items, p.key)) {
-                const dup = alloc.dupe(u8, p.key) catch return DefaultsError.OutOfMemory;
+                const dup = unsafe { alloc.dupe(u8, p.key) } catch return DefaultsError.OutOfMemory;
                 result.append(alloc, dup) catch {
-                    alloc.free(dup);
+                    unsafe { alloc.free(dup); }
                     return DefaultsError.OutOfMemory;
                 };
             }
@@ -368,7 +368,7 @@ pub fn arrayLikeKeys(alloc: std.mem.Allocator, obj: *const JsObject, inherited: 
 pub fn nativeKeysIn(alloc: std.mem.Allocator, obj: *const JsObject): ![][]u8 {
     let result: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (item of result.items) alloc.free(item);
+        for (item of result.items) unsafe { alloc.free(item); }
         result.deinit(alloc);
     }
     let cur: (*const JsObject)? = obj;
@@ -378,9 +378,9 @@ pub fn nativeKeysIn(alloc: std.mem.Allocator, obj: *const JsObject): ![][]u8 {
         for (p of node.props.items) {
             if (!p.enumerable) continue;
             if (!containsKey(result.items, p.key)) {
-                const dup = alloc.dupe(u8, p.key) catch return DefaultsError.OutOfMemory;
+                const dup = unsafe { alloc.dupe(u8, p.key) } catch return DefaultsError.OutOfMemory;
                 result.append(alloc, dup) catch {
-                    alloc.free(dup);
+                    unsafe { alloc.free(dup); }
                     return DefaultsError.OutOfMemory;
                 };
             }
@@ -396,7 +396,7 @@ pub fn baseKeysIn(alloc: std.mem.Allocator, obj: *const JsObject): ![][]u8 {
     const is_proto = isPrototype(obj);
     let result: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (item of result.items) alloc.free(item);
+        for (item of result.items) unsafe { alloc.free(item); }
         result.deinit(alloc);
     }
     const all_keys = try nativeKeysIn(alloc, obj);
@@ -405,9 +405,9 @@ pub fn baseKeysIn(alloc: std.mem.Allocator, obj: *const JsObject): ![][]u8 {
         if (std.mem.eql(u8, k, "constructor") && (is_proto || !obj.hasOwnProperty(k))) {
             continue;
         }
-        const dup = alloc.dupe(u8, k) catch return DefaultsError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, k) } catch return DefaultsError.OutOfMemory;
         result.append(alloc, dup) catch {
-            alloc.free(dup);
+            unsafe { alloc.free(dup); }
             return DefaultsError.OutOfMemory;
         };
     }

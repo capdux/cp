@@ -1,6 +1,8 @@
 // Source: npm/html-parse-stringify@4.0.1 (https://github.com/i18next/html-parse-stringify, MIT) | Upstream LOC: 480 -> CP LOC: 452 (94.2%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const VOID_ELEMENTS: [16][]const u8 = [
     "area", "base", "br", "col", "embed", "hr", "img", "input",
     "link", "meta", "param", "source", "track", "wbr", "!doctype", "!DOCTYPE",
@@ -24,37 +26,37 @@ pub struct ASTNode {
     pub comment: []const u8,
 
     static fn createEmpty(alloc: std.mem.Allocator, nt: NodeType): !*ASTNode {
-        let node = try alloc.create(ASTNode);
+        let node = try unsafe { alloc.create(ASTNode) };
         node.* = ASTNode { .node_type = nt, .name = "", .void_element = false, .attrs = .empty, .children = .empty, .content = "", .comment = "" };
         return node;
     }
 
     pub static fn createTag(alloc: std.mem.Allocator, name: []const u8, void_el: bool): !*ASTNode {
-        let node = try createEmpty(alloc, .tag); errdefer alloc.destroy(node);
-        node.name = try alloc.dupe(u8, name);
+        let node = try createEmpty(alloc, .tag); errdefer unsafe { alloc.destroy(node); }
+        node.name = try unsafe { alloc.dupe(u8, name) };
         node.void_element = void_el;
         return node;
     }
 
     pub static fn createText(alloc: std.mem.Allocator, text_content: []const u8): !*ASTNode {
-        let node = try createEmpty(alloc, .text); errdefer alloc.destroy(node);
-        node.content = try alloc.dupe(u8, text_content);
+        let node = try createEmpty(alloc, .text); errdefer unsafe { alloc.destroy(node); }
+        node.content = try unsafe { alloc.dupe(u8, text_content) };
         return node;
     }
 
     pub static fn createComment(alloc: std.mem.Allocator, comment_text: []const u8): !*ASTNode {
-        let node = try createEmpty(alloc, .comment); errdefer alloc.destroy(node);
-        node.comment = try alloc.dupe(u8, comment_text);
+        let node = try createEmpty(alloc, .comment); errdefer unsafe { alloc.destroy(node); }
+        node.comment = try unsafe { alloc.dupe(u8, comment_text) };
         return node;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.content.len > 0) alloc.free(_.content);
-        if (_.comment.len > 0) alloc.free(_.comment);
-        for (a of _.attrs.items) { alloc.free(a.key); if (v := a.value) alloc.free(v); }
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.content.len > 0) unsafe { alloc.free(_.content); }
+        if (_.comment.len > 0) unsafe { alloc.free(_.comment); }
+        for (a of _.attrs.items) { unsafe { alloc.free(a.key); } if (v := a.value) unsafe { alloc.free(v); } }
         _.attrs.deinit(alloc);
-        for (c of _.children.items) { c.deinit(alloc); alloc.destroy(c); }
+        for (c of _.children.items) { c.deinit(alloc); unsafe { alloc.destroy(c); } }
         _.children.deinit(alloc);
     }
 
@@ -62,14 +64,14 @@ pub struct ASTNode {
         let i: usize = 0;
         while (i < _.attrs.items.len) {
             if (std.mem.eql(u8, _.attrs.items[i].key, key)) {
-                if (old := _.attrs.items[i].value) alloc.free(old);
-                _.attrs.items[i].value = if (nv := value) try alloc.dupe(u8, nv) else null;
+                if (old := _.attrs.items[i].value) unsafe { alloc.free(old); }
+                _.attrs.items[i].value = if (nv := value) try unsafe { alloc.dupe(u8, nv) } else null;
                 return true;
             }
             i += 1;
         }
-        const k = try alloc.dupe(u8, key); errdefer alloc.free(k);
-        const v: ([]const u8)? = if (nv := value) try alloc.dupe(u8, nv) else null;
+        const k = try unsafe { alloc.dupe(u8, key) }; errdefer unsafe { alloc.free(k); }
+        const v: ([]const u8)? = if (nv := value) try unsafe { alloc.dupe(u8, nv) } else null;
         try _.attrs.append(alloc, Attr { .key = k, .value = v });
         return false;
     }
@@ -93,7 +95,7 @@ pub struct Document {
 
     pub static fn init(alloc: std.mem.Allocator): Document { return Document { .allocator = alloc, .nodes = .empty }; }
     pub fn deinit(*_) {
-        for (n of _.nodes.items) { n.deinit(_.allocator); _.allocator.destroy(n); }
+        for (n of _.nodes.items) { n.deinit(_.allocator); unsafe { _.allocator.destroy(n); } }
         _.nodes.deinit(_.allocator);
     }
     pub fn count(): usize { return _.nodes.items.len; }
@@ -145,7 +147,7 @@ pub fn parseTag(alloc: std.mem.Allocator, tag: []const u8): !*ASTNode {
     }
 
     const res = try ASTNode.createTag(alloc, tag_name, is_void);
-    errdefer { res.deinit(alloc); alloc.destroy(res); }
+    errdefer { res.deinit(alloc); unsafe { alloc.destroy(res); } }
 
     let pos: usize = 1;
     if (pos < tag.len && tag[pos] == '/') pos += 1;
@@ -211,7 +213,7 @@ fn findNextTagMatch(html: []const u8, start_pos: usize): TagMatch? {
 }
 
 fn replaceSentinel(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, s);
+    let out = try unsafe { alloc.dupe(u8, s) };
     let i: usize = 0;
     while (i < out.len) { if (out[i] == SENTINEL) out[i] = '<'; i += 1; }
     return out;
@@ -221,13 +223,13 @@ fn restoreSentinels(alloc: std.mem.Allocator, nodes: []const *ASTNode): !bool {
     for (node of nodes) {
         if (node.node_type == .text) {
             if (std.mem.indexOfScalar(u8, node.content, SENTINEL) != null) {
-                const f = try replaceSentinel(alloc, node.content); alloc.free(node.content); node.content = f;
+                const f = try replaceSentinel(alloc, node.content); unsafe { alloc.free(node.content); } node.content = f;
             }
             continue;
         }
         if (node.node_type == .comment) {
             if (std.mem.indexOfScalar(u8, node.comment, SENTINEL) != null) {
-                const f = try replaceSentinel(alloc, node.comment); alloc.free(node.comment); node.comment = f;
+                const f = try replaceSentinel(alloc, node.comment); unsafe { alloc.free(node.comment); } node.comment = f;
             }
             continue;
         }
@@ -235,7 +237,7 @@ fn restoreSentinels(alloc: std.mem.Allocator, nodes: []const *ASTNode): !bool {
         while (a < node.attrs.items.len) {
             if (val := node.attrs.items[a].value) {
                 if (std.mem.indexOfScalar(u8, val, SENTINEL) != null) {
-                    const f = try replaceSentinel(alloc, val); alloc.free(val); node.attrs.items[a].value = f;
+                    const f = try replaceSentinel(alloc, val); unsafe { alloc.free(val); } node.attrs.items[a].value = f;
                 }
             }
             a += 1;
@@ -252,7 +254,7 @@ fn isTagAllowed(name: []const u8, options: ParseOptions): bool {
 }
 
 fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.dupe(u8, s);
+    let out = try unsafe { alloc.dupe(u8, s) };
     let i: usize = 0;
     while (i < out.len) { out[i] = std.ascii.toLower(out[i]); i += 1; }
     return out;
@@ -260,7 +262,7 @@ fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
 
 pub fn parse(alloc: std.mem.Allocator, html_input: []const u8, options: ParseOptions): !Document {
     let owned_filtered: ([]u8)? = null;
-    defer if (buf := owned_filtered) alloc.free(buf);
+    defer if (buf := owned_filtered) unsafe { alloc.free(buf); }
     let html: []const u8 = html_input;
     let restore_needed = false;
 
@@ -286,9 +288,9 @@ pub fn parse(alloc: std.mem.Allocator, html_input: []const u8, options: ParseOpt
         try doc.nodes.append(alloc, try ASTNode.createText(alloc, if (first_lt != null) html[0..first_lt.?] else html));
     }
 
-    let matches = std.ArrayListUnmanaged(TagMatch).empty; defer matches.deinit(alloc);
+    let matches = ManagedVec<TagMatch>.init(alloc); defer matches.deinit();
     let m_pos: usize = 0;
-    while (m := findNextTagMatch(html, m_pos)) { try matches.append(alloc, m); m_pos = m.index + m.len; }
+    while (m := findNextTagMatch(html, m_pos)) { try matches.push(m); m_pos = m.index + m.len; }
 
     // Split mismatched `<` brackets outside quoted attribute values
     let mi: usize = 0;
@@ -315,12 +317,12 @@ pub fn parse(alloc: std.mem.Allocator, html_input: []const u8, options: ParseOpt
         mi += 1;
     }
 
-    let stack = std.ArrayListUnmanaged(*ASTNode).empty; defer stack.deinit(alloc);
+    let stack = ManagedVec<*ASTNode>.init(alloc); defer stack.deinit();
     let level: i64 = -1;
     let in_component = false;
     let raw_until: usize = 0;
     let html_lower: ([]u8)? = null;
-    defer if (hl := html_lower) alloc.free(hl);
+    defer if (hl := html_lower) unsafe { alloc.free(hl); }
 
     let idx: usize = 0;
     while (idx < matches.items.len) {
@@ -330,7 +332,7 @@ pub fn parse(alloc: std.mem.Allocator, html_input: []const u8, options: ParseOpt
 
         if (in_component && level >= 0) {
             const exp = try std.fmt.allocPrint(alloc, "</{s}>", .{stack.items[@as(usize, @intCast(level))].name});
-            defer alloc.free(exp);
+            defer { unsafe { alloc.free(exp); } }
             if (!std.mem.eql(u8, tag, exp)) continue;
             in_component = false;
         }
@@ -369,8 +371,8 @@ pub fn parse(alloc: std.mem.Allocator, html_input: []const u8, options: ParseOpt
             if (!in_component && !cur.void_element && isRawTextTag(cur.name)) {
                 is_raw = true;
                 if (html_lower == null) html_lower = try toLowerAlloc(alloc, html);
-                const lname = try toLowerAlloc(alloc, cur.name); defer alloc.free(lname);
-                const needle = try std.fmt.allocPrint(alloc, "</{s}>", .{lname}); defer alloc.free(needle);
+                const lname = try toLowerAlloc(alloc, cur.name); defer unsafe { alloc.free(lname); }
+                const needle = try std.fmt.allocPrint(alloc, "</{s}>", .{lname}); defer unsafe { alloc.free(needle); }
                 const crel = std.mem.indexOf(u8, html_lower.?[start..], needle);
                 const cend = if (crel != null) start + crel.? else html.len;
                 if (cend > start) try cur.children.append(alloc, try ASTNode.createText(alloc, html[start..cend]));
@@ -381,7 +383,7 @@ pub fn parse(alloc: std.mem.Allocator, html_input: []const u8, options: ParseOpt
             }
             if (level == 0) try doc.nodes.append(alloc, cur) else try stack.items[@as(usize, @intCast(level - 1))].children.append(alloc, cur);
             const ul = @as(usize, @intCast(level));
-            if (ul < stack.items.len) stack.items[ul] = cur else try stack.append(alloc, cur);
+            if (ul < stack.items.len) stack.items[ul] = cur else try stack.push(cur);
         }
 
         const cur_void = level >= 0 && stack.items[@as(usize, @intCast(level))].void_element;

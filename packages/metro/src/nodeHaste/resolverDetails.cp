@@ -5,6 +5,8 @@
 //   - src/node-haste/DependencyGraph/createFileMap.js
 //   - src/node-haste/DependencyGraph/createModuleResolver.js
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { MetroError } from "../types.cp";
 import { DependencyGraph } from "../nodeHaste.cp";
@@ -50,31 +52,30 @@ pub struct ResolutionDiagnostic {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (p of _.candidate_paths.items) {
-            allocator.free(p);
+            unsafe { allocator.free(p); }
         }
         _.candidate_paths.deinit(allocator);
     }
 
     pub fn addCandidate(*_, allocator: std.mem.Allocator, candidate: []const u8): !void {
-        try _.candidate_paths.append(allocator, try allocator.dupe(u8, candidate));
+        try _.candidate_paths.append(allocator, try unsafe { allocator.dupe(u8, candidate) });
     }
 
     /// Format a human- and AI-friendly UnableToResolveError message matching Metro's exact style.
     pub fn formatMessage(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         const header = try std.fmt.allocPrint(
             allocator,
             "Unable to resolve module {s} from {s}: ",
             .{ _.target_module_name, _.origin_module_path },
         );
-        defer allocator.free(header);
-        try out.appendSlice(allocator, header);
+        defer { unsafe { allocator.free(header); } }
+        try out.appendSlice(header);
 
         switch (_.kind) {
             ResolutionFailureKind.RelativeFileNotFound => {
-                try out.appendSlice(allocator, "None of these files exist:\n");
+                try out.appendSlice("None of these files exist:\n");
             },
             ResolutionFailureKind.PackageNotFound => {
                 const msg = try std.fmt.allocPrint(
@@ -82,36 +83,36 @@ pub struct ResolutionDiagnostic {
                     "{s} could not be found within the project or in these directories:\n",
                     .{_.target_module_name},
                 );
-                defer allocator.free(msg);
-                try out.appendSlice(allocator, msg);
+                defer { unsafe { allocator.free(msg); } }
+                try out.appendSlice(msg);
             },
             ResolutionFailureKind.HasteModuleNotFound => {
-                try out.appendSlice(allocator, "Haste module does not exist in the Haste map.\n");
+                try out.appendSlice("Haste module does not exist in the Haste map.\n");
             },
             ResolutionFailureKind.AssetNotFound => {
-                try out.appendSlice(allocator, "Asset could not be resolved for any scale or platform.\n");
+                try out.appendSlice("Asset could not be resolved for any scale or platform.\n");
             },
             ResolutionFailureKind.InvalidPackageJson => {
-                try out.appendSlice(allocator, "Enclosing package.json is malformed.\n");
+                try out.appendSlice("Enclosing package.json is malformed.\n");
             },
             ResolutionFailureKind.BlockedByExclusionList => {
-                try out.appendSlice(allocator, "Module path is excluded by resolver.blockList.\n");
+                try out.appendSlice("Module path is excluded by resolver.blockList.\n");
             },
         }
 
         for (cand of _.candidate_paths.items) {
             const line = try std.fmt.allocPrint(allocator, "  * {s}\n", .{cand});
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
 
         if (_.hint.len > 0) {
-            try out.appendSlice(allocator, "\nHint: ");
-            try out.appendSlice(allocator, _.hint);
-            try out.append(allocator, '\n');
+            try out.appendSlice("\nHint: ");
+            try out.appendSlice(_.hint);
+            try out.appendByte('\n');
         }
 
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -142,9 +143,9 @@ pub fn diagnoseResolutionFailure(
         }
         for (ext of dep_graph.source_exts.items) {
             const cand = try std.fmt.allocPrint(allocator, "{s}/{s}.{s}", .{ from_dir, to_specifier, ext });
-            defer allocator.free(cand);
+            defer { unsafe { allocator.free(cand); } }
             const cleaned = try cleanPosixPath(allocator, cand);
-            defer allocator.free(cleaned);
+            defer { unsafe { allocator.free(cleaned); } }
             try diag.addCandidate(allocator, cleaned);
         }
         diag.hint = "Check the relative path and file extension, or verify the file exists.";
@@ -158,7 +159,7 @@ pub fn diagnoseResolutionFailure(
                 try std.fmt.allocPrint(allocator, "/node_modules/{s}", .{to_specifier})
             else
                 try std.fmt.allocPrint(allocator, "{s}/node_modules/{s}", .{ search_dir, to_specifier });
-            defer allocator.free(nm);
+            defer { unsafe { allocator.free(nm); } }
             try diag.addCandidate(allocator, nm);
 
             if (strEq(search_dir, "/") || search_dir.len == 0) { break; }

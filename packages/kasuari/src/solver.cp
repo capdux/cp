@@ -119,7 +119,7 @@ pub struct Solver {
         let rit = _.rows.valueIterator();
         while (rp := rit.next()) {
             rp.*.deinit();
-            _.alloc.destroy(rp.*);
+            unsafe { _.alloc.destroy(rp.*); }
         }
         let cit = _.constraints.valueIterator();
         while (sc := cit.next()) {
@@ -133,7 +133,7 @@ pub struct Solver {
 
     /// Allocate a heap-owned `Row` from a value.
     fn allocRow(*_, r: Row): !*Row {
-        let ptr = try _.alloc.create(Row);
+        let ptr = try unsafe { _.alloc.create(Row) };
         ptr.* = r;
         return ptr;
     }
@@ -141,7 +141,7 @@ pub struct Solver {
     /// Destroy a heap-owned `Row`.
     fn destroyRow(*_, ptr: *Row) {
         ptr.deinit();
-        _.alloc.destroy(ptr);
+        unsafe { _.alloc.destroy(ptr); }
     }
 
     /// Add a slice of constraints to the solver in order (`Solver::add_constraints`).

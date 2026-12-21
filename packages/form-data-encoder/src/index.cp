@@ -1,5 +1,7 @@
 // Source: npm/form-data-encoder@4.1.0 (https://github.com/octet-stream/form-data-encoder, MIT) | Upstream LOC: 347 -> CP LOC: 391 (112.7%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 pub const MAX_CHUNK_SIZE: usize = 65536;
 pub const BOUNDARY_ALPHABET: []const u8 = "abcdefghijklmnopqrstuvwxyz0123456789";
 pub const CRLF: []const u8 = "\r\n";
@@ -47,30 +49,29 @@ pub fn escapeName(allocator: std.mem.Allocator, name: []const u8) -> ![]u8 {
     return try out.toOwnedSlice(allocator);
 }
 pub fn normalizeValue(allocator: std.mem.Allocator, value: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < value.len) {
         const c = value[i];
         if (c == '\r') {
             if (i + 1 < value.len && value[i + 1] == '\n') {
-                try out.appendSlice(allocator, "\r\n");
+                try out.appendSlice("\r\n");
                 i += 2;
                 continue;
             }
-            try out.appendSlice(allocator, "\r\n");
+            try out.appendSlice("\r\n");
             i += 1;
             continue;
         }
         if (c == '\n') {
-            try out.appendSlice(allocator, "\r\n");
+            try out.appendSlice("\r\n");
             i += 1;
             continue;
         }
-        try out.append(allocator, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 pub struct ChunkIterator {
     pub data: []const u8,
@@ -211,17 +212,17 @@ pub struct FormDataEncoder {
     pub form_entries: []FormEntry,
     pub static fn init(allocator: std.mem.Allocator, form: FormData, options: EncoderOptions) -> !FormDataEncoder {
         const boundary = if (options.boundary != null)
-            try allocator.dupe(u8, options.boundary.?)
+            try unsafe { allocator.dupe(u8, options.boundary.?) }
         else
             try createDefaultBoundary(allocator, options.seed);
-        errdefer allocator.free(boundary);
+        errdefer { unsafe { allocator.free(boundary); } }
         const content_type = try std.fmt.allocPrint(allocator, "multipart/form-data; boundary={s}", .{boundary});
-        errdefer allocator.free(content_type);
+        errdefer { unsafe { allocator.free(content_type); } }
         const footer = try std.fmt.allocPrint(allocator, "{s}{s}{s}{s}{s}", .{ DASHES, boundary, DASHES, CRLF, CRLF });
-        errdefer allocator.free(footer);
+        errdefer { unsafe { allocator.free(footer); } }
         const src_entries = form.entries();
-        const form_entries = try allocator.alloc(FormEntry, src_entries.len);
-        errdefer allocator.free(form_entries);
+        const form_entries = try unsafe { allocator.alloc(FormEntry, src_entries.len) };
+        errdefer { unsafe { allocator.free(form_entries); } }
         @memcpy(form_entries, src_entries);
         let encoder = FormDataEncoder {
             boundary: boundary,
@@ -244,41 +245,40 @@ pub struct FormDataEncoder {
         return encoder;
     }
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.boundary);
-        allocator.free(_.contentType);
+        unsafe { allocator.free(_.boundary); }
+        unsafe { allocator.free(_.contentType); }
         if (_.contentLength != null) {
-            allocator.free(_.contentLength.?);
+            unsafe { allocator.free(_.contentLength.?); }
             _.contentLength = null;
         }
-        allocator.free(_.footer);
-        allocator.free(_.form_entries);
+        unsafe { allocator.free(_.footer); }
+        unsafe { allocator.free(_.form_entries); }
     }
     pub fn getFieldHeader(allocator: std.mem.Allocator, name: []const u8, value: FormValue, normalized_text_len: usize) -> ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         const escaped_name = try escapeName(allocator, name);
-        defer allocator.free(escaped_name);
-        try out.appendSlice(allocator, DASHES);
-        try out.appendSlice(allocator, _.boundary);
-        try out.appendSlice(allocator, CRLF);
-        try out.appendSlice(allocator, "Content-Disposition: form-data; name=\"");
-        try out.appendSlice(allocator, escaped_name);
-        try out.append(allocator, '"');
+        defer { unsafe { allocator.free(escaped_name); } }
+        try out.appendSlice(DASHES);
+        try out.appendSlice(_.boundary);
+        try out.appendSlice(CRLF);
+        try out.appendSlice("Content-Disposition: form-data; name=\"");
+        try out.appendSlice(escaped_name);
+        try out.appendByte('"');
         if (isFile(value)) {
             const escaped_filename = try escapeName(allocator, value.file.name);
-            defer allocator.free(escaped_filename);
-            try out.appendSlice(allocator, "; filename=\"");
-            try out.appendSlice(allocator, escaped_filename);
-            try out.append(allocator, '"');
-            try out.appendSlice(allocator, CRLF);
-            try out.appendSlice(allocator, "Content-Type: ");
-            try out.appendSlice(allocator, value.file.effectiveType());
+            defer { unsafe { allocator.free(escaped_filename); } }
+            try out.appendSlice("; filename=\"");
+            try out.appendSlice(escaped_filename);
+            try out.appendByte('"');
+            try out.appendSlice(CRLF);
+            try out.appendSlice("Content-Type: ");
+            try out.appendSlice(value.file.effectiveType());
         }
         if (_.options.enableAdditionalHeaders) {
             const maybe_size: usize? = if (isFile(value)) value.file.byteSize() else normalized_text_len;
             if (maybe_size != null) {
                 const size_str = try std.fmt.allocPrint(allocator, "{d}", .{maybe_size.?});
-                defer allocator.free(size_str);
+                defer { unsafe { allocator.free(size_str); } }
                 try out.appendSlice(allocator, CRLF);
                 try out.appendSlice(allocator, "Content-Length: ");
                 try out.appendSlice(allocator, size_str);
@@ -297,15 +297,15 @@ pub struct FormDataEncoder {
                 const file_size = entry.value.file.byteSize();
                 if (file_size == null) { return null; }
                 const header = try _.getFieldHeader(allocator, entry.name, entry.value, 0);
-                defer allocator.free(header);
+                defer { unsafe { allocator.free(header); } }
                 total += header.len;
                 total += file_size.?;
                 total += CRLF.len;
             } else {
                 const norm = try normalizeValue(allocator, entry.value.text);
-                defer allocator.free(norm);
+                defer { unsafe { allocator.free(norm); } }
                 const header = try _.getFieldHeader(allocator, entry.name, entry.value, norm.len);
-                defer allocator.free(header);
+                defer { unsafe { allocator.free(header); } }
                 total += header.len;
                 total += norm.len;
                 total += CRLF.len;
@@ -315,30 +315,29 @@ pub struct FormDataEncoder {
         return total + _.footer.len;
     }
     pub fn encodeAll(allocator: std.mem.Allocator) -> ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.form_entries.len) {
             const entry = _.form_entries[i];
             if (isFile(entry.value)) {
                 const header = try _.getFieldHeader(allocator, entry.name, entry.value, 0);
-                defer allocator.free(header);
-                try out.appendSlice(allocator, header);
-                try out.appendSlice(allocator, entry.value.file.data);
-                try out.appendSlice(allocator, CRLF);
+                defer { unsafe { allocator.free(header); } }
+                try out.appendSlice(header);
+                try out.appendSlice(entry.value.file.data);
+                try out.appendSlice(CRLF);
             } else {
                 const norm = try normalizeValue(allocator, entry.value.text);
-                defer allocator.free(norm);
+                defer { unsafe { allocator.free(norm); } }
                 const header = try _.getFieldHeader(allocator, entry.name, entry.value, norm.len);
-                defer allocator.free(header);
-                try out.appendSlice(allocator, header);
-                try out.appendSlice(allocator, norm);
-                try out.appendSlice(allocator, CRLF);
+                defer { unsafe { allocator.free(header); } }
+                try out.appendSlice(header);
+                try out.appendSlice(norm);
+                try out.appendSlice(CRLF);
             }
             i += 1;
         }
-        try out.appendSlice(allocator, _.footer);
-        return try out.toOwnedSlice(allocator);
+        try out.appendSlice(_.footer);
+        return try out.toOwnedSlice();
     }
     pub fn values(allocator: std.mem.Allocator) -> ![][]u8 {
         let parts: std.ArrayListUnmanaged([]u8) = .empty;
@@ -349,18 +348,18 @@ pub struct FormDataEncoder {
             if (isFile(entry.value)) {
                 const header = try _.getFieldHeader(allocator, entry.name, entry.value, 0);
                 try parts.append(allocator, header);
-                try parts.append(allocator, try allocator.dupe(u8, entry.value.file.data));
-                try parts.append(allocator, try allocator.dupe(u8, CRLF));
+                try parts.append(allocator, try unsafe { allocator.dupe(u8, entry.value.file.data) });
+                try parts.append(allocator, try unsafe { allocator.dupe(u8, CRLF) });
             } else {
                 const norm = try normalizeValue(allocator, entry.value.text);
                 const header = try _.getFieldHeader(allocator, entry.name, entry.value, norm.len);
                 try parts.append(allocator, header);
                 try parts.append(allocator, norm);
-                try parts.append(allocator, try allocator.dupe(u8, CRLF));
+                try parts.append(allocator, try unsafe { allocator.dupe(u8, CRLF) });
             }
             i += 1;
         }
-        try parts.append(allocator, try allocator.dupe(u8, _.footer));
+        try parts.append(allocator, try unsafe { allocator.dupe(u8, _.footer) });
         return try parts.toOwnedSlice(allocator);
     }
     pub fn encode(allocator: std.mem.Allocator) -> ![][]u8 {
@@ -374,7 +373,7 @@ pub struct FormDataEncoder {
             while (true) {
                 const piece = iter.next();
                 if (piece == null) { break; }
-                try chunks.append(allocator, try allocator.dupe(u8, piece.?));
+                try chunks.append(allocator, try unsafe { allocator.dupe(u8, piece.?) });
             }
             i += 1;
         }
@@ -384,8 +383,8 @@ pub struct FormDataEncoder {
 pub fn freeChunks(allocator: std.mem.Allocator, chunks: [][]u8) {
     let i: usize = 0;
     while (i < chunks.len) {
-        allocator.free(chunks[i]);
+        unsafe { allocator.free(chunks[i]); }
         i += 1;
     }
-    allocator.free(chunks);
+    unsafe { allocator.free(chunks); }
 }

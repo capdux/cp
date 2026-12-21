@@ -2,6 +2,8 @@
 // Supports HMR / Fast Refresh affected-file propagation, cycle detection, and change history replay.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ChangeEventType, RawFileChange } from "./constants.cp";
 import { sortStrings } from "./pathUtils.cp";
 import { DependencyPlugin } from "./dependencyPlugin.cp";
@@ -33,8 +35,8 @@ pub struct ChangeStream {
 
     pub fn deinit(*_) {
         for (b of _.batches.items) {
-            for (p of b.paths) _.allocator.free(p);
-            _.allocator.free(b.paths);
+            for (p of b.paths) unsafe { _.allocator.free(p); }
+            unsafe { _.allocator.free(b.paths); }
         }
         _.batches.deinit(_.allocator);
     }
@@ -52,10 +54,10 @@ pub struct ChangeStream {
         let added: usize = 0;
         let modified: usize = 0;
         let removed: usize = 0;
-        let paths = try _.allocator.alloc([]u8, changes.len);
+        let paths = try unsafe { _.allocator.alloc([]u8, changes.len) };
         let i: usize = 0;
         while (i < changes.len) : (i += 1) {
-            paths[i] = try _.allocator.dupe(u8, changes[i].relative_path);
+            paths[i] = try unsafe { _.allocator.dupe(u8, changes[i].relative_path) };
             switch (changes[i].event) {
                 ChangeEventType.Add => added += 1,
                 ChangeEventType.Change => modified += 1,
@@ -68,8 +70,8 @@ pub struct ChangeStream {
 
         if (_.batches.items.len >= _.max_history) {
             const oldest = _.batches.orderedRemove(0);
-            for (p of oldest.paths) _.allocator.free(p);
-            _.allocator.free(oldest.paths);
+            for (p of oldest.paths) unsafe { _.allocator.free(p); }
+            unsafe { _.allocator.free(oldest.paths); }
         }
 
         try _.batches.append(_.allocator, ChangeBatchRecord{
@@ -120,23 +122,22 @@ pub struct DependencyGraphIndex {
     ): ([][]const u8)! {
         let visited = std.StringHashMap(bool).init(allocator);
         defer visited.deinit();
-        let queue = std.ArrayList([]const u8).empty;
-        defer queue.deinit(allocator);
+        let queue = ManagedVec<[]const u8>.init(allocator);
         let result = std.ArrayList([]const u8).empty;
         errdefer result.deinit(allocator);
 
         try visited.put(start_file, true);
-        try queue.append(allocator, start_file);
+        try queue.push(start_file);
 
         let head: usize = 0;
         while (head < queue.items.len) : (head += 1) {
             const cur = queue.items[head];
             const direct = try _.plugin.getDependencies(allocator, cur);
-            defer allocator.free(direct);
+            defer { unsafe { allocator.free(direct); } }
             for (dep of direct) {
                 if (!visited.contains(dep)) {
                     try visited.put(dep, true);
-                    try queue.append(allocator, dep);
+                    try queue.push(dep);
                     try result.append(allocator, dep);
                 }
             }
@@ -153,23 +154,22 @@ pub struct DependencyGraphIndex {
     ): ([][]const u8)! {
         let visited = std.StringHashMap(bool).init(allocator);
         defer visited.deinit();
-        let queue = std.ArrayList([]const u8).empty;
-        defer queue.deinit(allocator);
+        let queue = ManagedVec<[]const u8>.init(allocator);
         let result = std.ArrayList([]const u8).empty;
         errdefer result.deinit(allocator);
 
         try visited.put(changed_file, true);
-        try queue.append(allocator, changed_file);
+        try queue.push(changed_file);
 
         let head: usize = 0;
         while (head < queue.items.len) : (head += 1) {
             const cur = queue.items[head];
             const direct = try _.plugin.getDependents(allocator, cur);
-            defer allocator.free(direct);
+            defer { unsafe { allocator.free(direct); } }
             for (d of direct) {
                 if (!visited.contains(d)) {
                     try visited.put(d, true);
-                    try queue.append(allocator, d);
+                    try queue.push(d);
                     try result.append(allocator, d);
                 }
             }
@@ -195,7 +195,7 @@ pub struct DependencyGraphIndex {
                 try out.append(allocator, cf);
             }
             const rev = try _.getTransitiveDependents(allocator, cf);
-            defer allocator.free(rev);
+            defer { unsafe { allocator.free(rev); } }
             for (r of rev) {
                 if (!affected.contains(r)) {
                     try affected.put(r, true);
@@ -211,16 +211,15 @@ pub struct DependencyGraphIndex {
     pub fn hasCycleFrom(allocator: std.mem.Allocator, start_file: []const u8): bool! {
         let visited = std.StringHashMap(bool).init(allocator);
         defer visited.deinit();
-        let queue = std.ArrayList([]const u8).empty;
-        defer queue.deinit(allocator);
+        let queue = ManagedVec<[]const u8>.init(allocator);
 
         const initial = try _.plugin.getDependencies(allocator, start_file);
-        defer allocator.free(initial);
+        defer { unsafe { allocator.free(initial); } }
         for (dep of initial) {
             if (std.mem.eql(u8, dep, start_file)) return true;
             if (!visited.contains(dep)) {
                 try visited.put(dep, true);
-                try queue.append(allocator, dep);
+                try queue.push(dep);
             }
         }
 
@@ -228,12 +227,12 @@ pub struct DependencyGraphIndex {
         while (head < queue.items.len) : (head += 1) {
             const cur = queue.items[head];
             const nexts = try _.plugin.getDependencies(allocator, cur);
-            defer allocator.free(nexts);
+            defer { unsafe { allocator.free(nexts); } }
             for (n of nexts) {
                 if (std.mem.eql(u8, n, start_file)) return true;
                 if (!visited.contains(n)) {
                     try visited.put(n, true);
-                    try queue.append(allocator, n);
+                    try queue.push(n);
                 }
             }
         }

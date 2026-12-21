@@ -27,6 +27,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Internal JSON & Formatting Helpers
 // ============================================================================
@@ -51,7 +53,7 @@ fn appendStringArrayField(
     key: string,
     values: []const string
 ): !void {
-    let arr = try allocator.alloc(JSONValue, values.len);
+    let arr = try unsafe { allocator.alloc(JSONValue, values.len) };
     let i: usize = 0;
     while (i < values.len) {
         arr[i] = JSONValue.fromString(values[i]);
@@ -904,7 +906,7 @@ pub fn buildElevenLabsEndpointUrl(
     errdefer buf.deinit(allocator);
 
     let path = try std.fmt.allocPrint(allocator, "{s}/text-to-speech/{s}{s}", .{ base, req.voice_id, suffix });
-    defer allocator.free(path);
+    defer { unsafe { allocator.free(path); } }
     try buf.appendSlice(allocator, path);
 
     let has_q = false;
@@ -912,7 +914,7 @@ pub fn buildElevenLabsEndpointUrl(
     if (lat := req.optimize_streaming_latency) {
         let clamped: u32 = if (lat > 4) 4 else lat;
         let lat_s = try std.fmt.allocPrint(allocator, "{d}", .{clamped});
-        defer allocator.free(lat_s);
+        defer { unsafe { allocator.free(lat_s); } }
         try appendUrlQueryParam(allocator, &buf, &has_q, "optimize_streaming_latency", lat_s);
     }
 
@@ -1002,8 +1004,7 @@ pub fn parseElevenLabsAlignment(
 
     let char_list = std.ArrayListUnmanaged(ElevenLabsCharAlignment).empty;
     errdefer char_list.deinit(allocator);
-    let full_buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer full_buf.deinit(allocator);
+    let full_buf = OwnedBytes.init(allocator);
 
     let max_end: f64 = 0.0;
     let i: usize = 0;
@@ -1016,7 +1017,7 @@ pub fn parseElevenLabsAlignment(
             start_seconds: s,
             end_seconds: e,
         });
-        try full_buf.appendSlice(allocator, chars_raw[i]);
+        try full_buf.appendSlice(chars_raw[i]);
         i += 1;
     }
 
@@ -1027,7 +1028,7 @@ pub fn parseElevenLabsAlignment(
         characters: chars_owned,
         words: words,
         total_duration_seconds: max_end,
-        full_text: try full_buf.toOwnedSlice(allocator),
+        full_text: try full_buf.toOwnedSlice(),
     };
 }
 
@@ -1046,8 +1047,7 @@ pub fn groupElevenLabsCharsIntoWords(
     let words = std.ArrayListUnmanaged(ElevenLabsWordTiming).empty;
     errdefer words.deinit(allocator);
 
-    let cur_word = std.ArrayListUnmanaged(u8).empty;
-    defer cur_word.deinit(allocator);
+    let cur_word = OwnedBytes.init(allocator);
 
     let in_word = false;
     let word_start_time: f64 = 0.0;
@@ -1060,7 +1060,7 @@ pub fn groupElevenLabsCharsIntoWords(
         if (isAlignmentWhitespace(ch.character)) {
             if (in_word) {
                 try words.append(allocator, ElevenLabsWordTiming{
-                    word: try allocator.dupe(u8, cur_word.items),
+                    word: try unsafe { allocator.dupe(u8, cur_word.items) },
                     start_seconds: word_start_time,
                     end_seconds: word_end_time,
                     char_start_index: word_start_idx,
@@ -1076,14 +1076,14 @@ pub fn groupElevenLabsCharsIntoWords(
                 word_start_idx = i;
             }
             word_end_time = ch.end_seconds;
-            try cur_word.appendSlice(allocator, ch.character);
+            try cur_word.appendSlice(ch.character);
         }
         i += 1;
     }
 
     if (in_word && cur_word.items.len > 0) {
         try words.append(allocator, ElevenLabsWordTiming{
-            word: try allocator.dupe(u8, cur_word.items),
+            word: try unsafe { allocator.dupe(u8, cur_word.items) },
             start_seconds: word_start_time,
             end_seconds: word_end_time,
             char_start_index: word_start_idx,
@@ -1194,7 +1194,7 @@ pub fn buildDeepgramQueryUrl(
     if (opts.utterances) try appendUrlQueryParam(allocator, &buf, &has_q, "utterances", "true");
     if (us := opts.utt_split) {
         let s = try std.fmt.allocPrint(allocator, "{d:.2}", .{us});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try appendUrlQueryParam(allocator, &buf, &has_q, "utt_split", s);
     }
     if (opts.paragraphs) try appendUrlQueryParam(allocator, &buf, &has_q, "paragraphs", "true");
@@ -1205,12 +1205,12 @@ pub fn buildDeepgramQueryUrl(
     if (opts.encoding.len > 0) try appendUrlQueryParam(allocator, &buf, &has_q, "encoding", opts.encoding);
     if (sr := opts.sample_rate) {
         let s = try std.fmt.allocPrint(allocator, "{d}", .{sr});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try appendUrlQueryParam(allocator, &buf, &has_q, "sample_rate", s);
     }
     if (ch := opts.channels) {
         let s = try std.fmt.allocPrint(allocator, "{d}", .{ch});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try appendUrlQueryParam(allocator, &buf, &has_q, "channels", s);
     }
 
@@ -1422,8 +1422,7 @@ pub fn formatDeepgramDiarizedTranscript(
     allocator: std.mem.Allocator,
     resp: DeepgramResponse
 ): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     if (resp.utterances.len > 0) {
         for (u of resp.utterances) {
@@ -1434,10 +1433,10 @@ pub fn formatDeepgramDiarizedTranscript(
                 u.end,
                 trimWhitespace(u.transcript),
             });
-            defer allocator.free(line);
-            try buf.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try buf.appendSlice(line);
         }
-        return try buf.toOwnedSlice(allocator);
+        return try buf.toOwnedSlice();
     }
 
     let words = resp.primaryWords();
@@ -1450,21 +1449,21 @@ pub fn formatDeepgramDiarizedTranscript(
         }
         if (changed) {
             if (cur_speaker != null) {
-                try buf.append(allocator, '\n');
+                try buf.appendByte('\n');
             }
             let prefix = try std.fmt.allocPrint(allocator, "[Speaker {d}]: ", .{sid});
-            defer allocator.free(prefix);
-            try buf.appendSlice(allocator, prefix);
+            defer { unsafe { allocator.free(prefix); } }
+            try buf.appendSlice(prefix);
             cur_speaker = sid;
         } else {
-            try buf.append(allocator, ' ');
+            try buf.appendByte(' ');
         }
-        try buf.appendSlice(allocator, if (w.punctuated_word.len > 0) w.punctuated_word else w.word);
+        try buf.appendSlice(if (w.punctuated_word.len > 0) w.punctuated_word else w.word);
     }
     if (words.len > 0) {
-        try buf.append(allocator, '\n');
+        try buf.appendByte('\n');
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 // ============================================================================

@@ -52,9 +52,9 @@ pub fn makeAtRule(name: []const u8, params: []const u8): CssNode {
 
 pub fn freeFindings(allocator: std.mem.Allocator, findings: []HackFinding) {
     for (f of findings) {
-        if (f.owned_hack) allocator.free(f.hack);
+        if (f.owned_hack) unsafe { allocator.free(f.hack); }
     }
-    allocator.free(findings);
+    unsafe { allocator.free(findings); }
 }
 
 fn parseTargetBrowser(target: []const u8): struct { name: []const u8, maj: u32, min: u32 } {
@@ -91,7 +91,7 @@ pub fn detect(allocator: std.mem.Allocator, node: CssNode): !bool {
     let findings = std.ArrayList(HackFinding).empty;
     defer {
         for (f of findings.items) {
-            if (f.owned_hack) allocator.free(f.hack);
+            if (f.owned_hack) unsafe { allocator.free(f.hack); }
         }
         findings.deinit(allocator);
     }
@@ -136,12 +136,12 @@ pub struct Stylehacks {
 
     pub fn analyze(allocator: std.mem.Allocator, nodes: []const CssNode): ![]HackFinding {
         const active = try _.activePlugins(allocator);
-        defer allocator.free(active);
+        defer { unsafe { allocator.free(active); } }
 
         let findings = std.ArrayList(HackFinding).empty;
         errdefer {
             for (f of findings.items) {
-                if (f.owned_hack) allocator.free(f.hack);
+                if (f.owned_hack) unsafe { allocator.free(f.hack); }
             }
             findings.deinit(allocator);
         }

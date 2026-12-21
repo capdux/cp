@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 /// Splits a namespaced event name by a (possibly multi-byte) delimiter.
@@ -18,13 +20,12 @@ pub fn splitNamespace(alloc: std.mem.Allocator, event: []const u8, delimiter: []
 
 /// Joins namespace segments using `delimiter`.
 pub fn joinNamespace(alloc: std.mem.Allocator, segs: []const []const u8, delimiter: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..segs.len) {
-        if (i > 0) try out.appendSlice(alloc, delimiter);
-        try out.appendSlice(alloc, segs[i]);
+        if (i > 0) try out.appendSlice(delimiter);
+        try out.appendSlice(segs[i]);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Checks whether a listener ID is already present in `out`.
@@ -51,9 +52,9 @@ pub struct TreeNode {
     listeners: std.ArrayListUnmanaged(u64) = .empty,
 
     pub static fn create(alloc: std.mem.Allocator, seg: []const u8): !*TreeNode {
-        let node = try alloc.create(TreeNode);
-        errdefer alloc.destroy(node);
-        const dup_seg = try alloc.dupe(u8, seg);
+        let node = try unsafe { alloc.create(TreeNode) };
+        errdefer { unsafe { alloc.destroy(node); } }
+        const dup_seg = try unsafe { alloc.dupe(u8, seg) };
         node.* = TreeNode {
             segment: dup_seg,
             children: .empty,
@@ -68,8 +69,8 @@ pub struct TreeNode {
         }
         _.children.deinit(alloc);
         _.listeners.deinit(alloc);
-        alloc.free(_.segment);
-        alloc.destroy(_);
+        unsafe { alloc.free(_.segment); }
+        unsafe { alloc.destroy(_); }
     }
 
     pub fn findChild(seg: []const u8): (*TreeNode)? {

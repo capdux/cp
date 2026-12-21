@@ -3,6 +3,8 @@
 // 1:1 port of dtolnay/cxx `bridge/nested.rs`, `syntax/doc.rs`, and round-trip formatters.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Doc, IncludeKind, Lang, Namespace, Safety } from "./syntax_atom.cp";
 import { ApiKind, BridgeFile, EnumItem, ExternFnItem, StructItem } from "./syntax_types.cp";
 
@@ -16,7 +18,7 @@ pub struct NestedNamespaceWriter {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.current.items) alloc.free(s);
+        for (s of _.current.items) unsafe { alloc.free(s); }
         _.current.deinit(alloc);
     }
 
@@ -35,7 +37,7 @@ pub struct NestedNamespaceWriter {
         // Close diverging inner namespaces
         while (_.current.items.len > common) {
             const popped = _.current.pop().?;
-            defer alloc.free(popped);
+            defer { unsafe { alloc.free(popped); } }
             try buf.appendSlice(alloc, "} // namespace ");
             try buf.appendSlice(alloc, popped);
             try buf.append(alloc, '\n');
@@ -45,7 +47,7 @@ pub struct NestedNamespaceWriter {
         let i = common;
         while (i < target.segments.items.len) {
             const seg = target.segments.items[i];
-            try _.current.append(alloc, try alloc.dupe(u8, seg));
+            try _.current.append(alloc, try unsafe { alloc.dupe(u8, seg) });
             try buf.appendSlice(alloc, "namespace ");
             try buf.appendSlice(alloc, seg);
             try buf.appendSlice(alloc, " {\n");
@@ -67,31 +69,30 @@ pub struct NestedNamespaceWriter {
 /// escaping nested `*/` sequences safely.
 pub fn formatDoxygenBlockAlloc(alloc: std.mem.Allocator, doc: Doc, indent: []const u8): ![]u8 {
     if (doc.isEmpty() || doc.hidden) {
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    try buf.appendSlice(alloc, indent);
-    try buf.appendSlice(alloc, "/**\n");
+    try buf.appendSlice(indent);
+    try buf.appendSlice("/**\n");
     for (frag of doc.fragments.items) {
-        try buf.appendSlice(alloc, indent);
-        try buf.appendSlice(alloc, " * ");
+        try buf.appendSlice(indent);
+        try buf.appendSlice(" * ");
         let i: usize = 0;
         while (i < frag.len) {
             if (i + 1 < frag.len && frag[i] == '*' && frag[i + 1] == '/') {
-                try buf.appendSlice(alloc, "*\\/");
+                try buf.appendSlice("*\\/");
                 i += 2;
             } else {
-                try buf.append(alloc, frag[i]);
+                try buf.appendByte(frag[i]);
                 i += 1;
             }
         }
-        try buf.append(alloc, '\n');
+        try buf.appendByte('\n');
     }
-    try buf.appendSlice(alloc, indent);
-    try buf.appendSlice(alloc, " */\n");
-    return try buf.toOwnedSlice(alloc);
+    try buf.appendSlice(indent);
+    try buf.appendSlice(" */\n");
+    return try buf.toOwnedSlice();
 }
 
 /// Pretty-prints a parsed `BridgeFile` AST back into canonical `#[cxx::bridge]` Rust syntax.
@@ -103,14 +104,14 @@ pub fn formatBridgeAstAlloc(alloc: std.mem.Allocator, bridge: BridgeFile): ![]u8
         try buf.appendSlice(alloc, "#[cxx::bridge]\n");
     } else {
         const ns_str = try bridge.namespace.formatJoinedAlloc(alloc, "::");
-        defer alloc.free(ns_str);
+        defer { unsafe { alloc.free(ns_str); } }
         const attr = try std.fmt.allocPrint(alloc, "#[cxx::bridge(namespace = \"{s}\")]\n", .{ns_str});
-        defer alloc.free(attr);
+        defer { unsafe { alloc.free(attr); } }
         try buf.appendSlice(alloc, attr);
     }
 
     const mod_hdr = try std.fmt.allocPrint(alloc, "mod {s} {{\n", .{bridge.module_name});
-    defer alloc.free(mod_hdr);
+    defer { unsafe { alloc.free(mod_hdr); } }
     try buf.appendSlice(alloc, mod_hdr);
 
     for (api of bridge.apis.items) {
@@ -143,7 +144,7 @@ pub fn formatBridgeAstAlloc(alloc: std.mem.Allocator, bridge: BridgeFile): ![]u8
             if (api.kind == ApiKind.RustType) {
                 if (et := api.extern_type) {
                     const line = try std.fmt.allocPrint(alloc, "        type {s};\n", .{et.name.rust});
-                    defer alloc.free(line);
+                    defer { unsafe { alloc.free(line); } }
                     try buf.appendSlice(alloc, line);
                 }
             } else if (api.kind == ApiKind.RustFunction) {
@@ -169,13 +170,13 @@ pub fn formatBridgeAstAlloc(alloc: std.mem.Allocator, bridge: BridgeFile): ![]u8
             if (api.kind == ApiKind.Include) {
                 if (inc := api.include_item) {
                     const line = try std.fmt.allocPrint(alloc, "        include!(\"{s}\");\n", .{inc.path});
-                    defer alloc.free(line);
+                    defer { unsafe { alloc.free(line); } }
                     try buf.appendSlice(alloc, line);
                 }
             } else if (api.kind == ApiKind.CxxType) {
                 if (et := api.extern_type) {
                     const line = try std.fmt.allocPrint(alloc, "        type {s};\n", .{et.name.rust});
-                    defer alloc.free(line);
+                    defer { unsafe { alloc.free(line); } }
                     try buf.appendSlice(alloc, line);
                 }
             } else if (api.kind == ApiKind.CxxFunction) {
@@ -193,13 +194,13 @@ pub fn formatBridgeAstAlloc(alloc: std.mem.Allocator, bridge: BridgeFile): ![]u8
 
 fn formatStructAst(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), st: StructItem): !void {
     const hdr = try std.fmt.allocPrint(alloc, "    struct {s} {{\n", .{st.name.rust});
-    defer alloc.free(hdr);
+    defer { unsafe { alloc.free(hdr); } }
     try buf.appendSlice(alloc, hdr);
     for (f of st.fields.items) {
         const ty_s = try f.ty.formatRustAlloc(alloc);
-        defer alloc.free(ty_s);
+        defer { unsafe { alloc.free(ty_s); } }
         const line = try std.fmt.allocPrint(alloc, "        {s}: {s},\n", .{ f.name.rust, ty_s });
-        defer alloc.free(line);
+        defer { unsafe { alloc.free(line); } }
         try buf.appendSlice(alloc, line);
     }
     try buf.appendSlice(alloc, "    }\n");
@@ -207,11 +208,11 @@ fn formatStructAst(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), st: Struct
 
 fn formatEnumAst(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), en: EnumItem): !void {
     const repr_l = try std.fmt.allocPrint(alloc, "    #[repr({s})]\n    enum {s} {{\n", .{ en.repr.rustName(), en.name.rust });
-    defer alloc.free(repr_l);
+    defer { unsafe { alloc.free(repr_l); } }
     try buf.appendSlice(alloc, repr_l);
     for (v of en.variants.items) {
         const line = try std.fmt.allocPrint(alloc, "        {s} = {d},\n", .{ v.name.rust, v.discriminant });
-        defer alloc.free(line);
+        defer { unsafe { alloc.free(line); } }
         try buf.appendSlice(alloc, line);
     }
     try buf.appendSlice(alloc, "    }\n");
@@ -231,16 +232,16 @@ fn formatFnAst(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), efn: ExternFnI
     for (a of efn.args.items) {
         if (need_comma) try buf.appendSlice(alloc, ", ");
         const ty_s = try a.ty.formatRustAlloc(alloc);
-        defer alloc.free(ty_s);
+        defer { unsafe { alloc.free(ty_s); } }
         const arg_s = try std.fmt.allocPrint(alloc, "{s}: {s}", .{ a.name.rust, ty_s });
-        defer alloc.free(arg_s);
+        defer { unsafe { alloc.free(arg_s); } }
         try buf.appendSlice(alloc, arg_s);
         need_comma = true;
     }
     try buf.append(alloc, ')');
     if (r := efn.ret) {
         const r_s = try r.formatRustAlloc(alloc);
-        defer alloc.free(r_s);
+        defer { unsafe { alloc.free(r_s); } }
         try buf.appendSlice(alloc, " -> ");
         if (efn.throws) {
             try buf.appendSlice(alloc, "Result<");

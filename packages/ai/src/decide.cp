@@ -15,6 +15,8 @@ import { generateObject, GenerateObjectOptions } from "./generate_object.cp";
 import { AbortSignal } from "./retry.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct DecisionOption {
     id: string,
     label: string = "",
@@ -49,26 +51,25 @@ pub fn decide(allocator: std.mem.Allocator, opts: DecideOptions): !DecideResult 
         return DecideResult{ err_info: e };
     }
 
-    let sys_buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer sys_buf.deinit(allocator);
-    try sys_buf.appendSlice(allocator, "Select the best matching option ID for the user input. Respond with JSON containing \"selectedId\", \"confidence\" (0.0 to 1.0), and \"rationale\".\nAvailable options:\n");
+    let sys_buf = OwnedBytes.init(allocator);
+    try sys_buf.appendSlice("Select the best matching option ID for the user input. Respond with JSON containing \"selectedId\", \"confidence\" (0.0 to 1.0), and \"rationale\".\nAvailable options:\n");
     for (opt of opts.options) {
-        try sys_buf.appendSlice(allocator, "- ");
-        try sys_buf.appendSlice(allocator, opt.id);
+        try sys_buf.appendSlice("- ");
+        try sys_buf.appendSlice(opt.id);
         if (opt.label.len > 0) {
-            try sys_buf.appendSlice(allocator, " (");
-            try sys_buf.appendSlice(allocator, opt.label);
-            try sys_buf.append(allocator, ')');
+            try sys_buf.appendSlice(" (");
+            try sys_buf.appendSlice(opt.label);
+            try sys_buf.appendByte(')');
         }
         if (opt.description.len > 0) {
-            try sys_buf.appendSlice(allocator, ": ");
-            try sys_buf.appendSlice(allocator, opt.description);
+            try sys_buf.appendSlice(": ");
+            try sys_buf.appendSlice(opt.description);
         }
-        try sys_buf.append(allocator, '\n');
+        try sys_buf.appendByte('\n');
     }
     if (opts.instructions.len > 0) {
-        try sys_buf.appendSlice(allocator, "\nAdditional instructions: ");
-        try sys_buf.appendSlice(allocator, opts.instructions);
+        try sys_buf.appendSlice("\nAdditional instructions: ");
+        try sys_buf.appendSlice(opts.instructions);
     }
 
     let id_schema = stringSchema("Selected option ID");
@@ -87,7 +88,7 @@ pub fn decide(allocator: std.mem.Allocator, opts: DecideOptions): !DecideResult 
         output: .Object,
         schema: dec_schema,
         schema_name: "decision",
-        system: try sys_buf.toOwnedSlice(allocator),
+        system: try sys_buf.toOwnedSlice(),
         prompt: opts.input,
         settings: opts.settings,
         abort_signal: opts.abort_signal,

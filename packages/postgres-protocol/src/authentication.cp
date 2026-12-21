@@ -1,6 +1,8 @@
 // Authentication and password hashing — 1:1 port of crates.io/postgres-protocol@0.6.13
 // `authentication/mod.rs`, `authentication/sasl.rs`, and `password/mod.rs`.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { writeLowerHex } from "./buf.cp";
 
 pub const SCRAM_SHA_256: []const u8 = "SCRAM-SHA-256";
@@ -36,7 +38,7 @@ pub fn md5Hash(
     let d2: [16]u8 = undefined;
     h2.final(&d2);
 
-    let out = try alloc.alloc(u8, 35);
+    let out = try unsafe { alloc.alloc(u8, 35) };
     out[0] = 'm';
     out[1] = 'd';
     out[2] = '5';
@@ -102,15 +104,15 @@ fn constantTimeEql(a: []const u8, b: []const u8): bool {
 
 fn base64EncodeAlloc(alloc: std.mem.Allocator, src: []const u8): ![]u8 {
     const enc_len = std.base64.standard.Encoder.calcSize(src.len);
-    const out = try alloc.alloc(u8, enc_len);
+    const out = try unsafe { alloc.alloc(u8, enc_len) };
     * = std.base64.standard.Encoder.encode(out, src);
     return out;
 }
 
 fn base64DecodeAlloc(alloc: std.mem.Allocator, src: []const u8): ![]u8 {
     const dec_len = std.base64.standard.Decoder.calcSizeForSlice(src) catch return error.InvalidBase64;
-    const out = try alloc.alloc(u8, dec_len);
-    errdefer alloc.free(out);
+    const out = try unsafe { alloc.alloc(u8, dec_len) };
+    errdefer { unsafe { alloc.free(out); } }
     std.base64.standard.Decoder.decode(out, src) catch return error.InvalidBase64;
     return out;
 }
@@ -124,7 +126,7 @@ pub fn passwordMd5(alloc: std.mem.Allocator, password: []const u8, username: []c
     let digest: [16]u8 = undefined;
     h.final(&digest);
 
-    let out = try alloc.alloc(u8, 35);
+    let out = try unsafe { alloc.alloc(u8, 35) };
     out[0] = 'm';
     out[1] = 'd';
     out[2] = '5';
@@ -146,11 +148,11 @@ pub fn passwordScramSha256Salt(
     const server_key = hmacSha256(&salted_password, "Server Key");
 
     const salt_b64 = try base64EncodeAlloc(alloc, &salt);
-    defer alloc.free(salt_b64);
+    defer { unsafe { alloc.free(salt_b64); } }
     const stored_b64 = try base64EncodeAlloc(alloc, &stored_key);
-    defer alloc.free(stored_b64);
+    defer { unsafe { alloc.free(stored_b64); } }
     const server_b64 = try base64EncodeAlloc(alloc, &server_key);
-    defer alloc.free(server_b64);
+    defer { unsafe { alloc.free(server_b64); } }
 
     return std.fmt.allocPrint(
         alloc,
@@ -206,11 +208,10 @@ pub const ChannelBinding = union(enum) {
 /// - Validates UTF-8; if invalid, returns a copy of the original byte sequence.
 pub fn saslPrep(alloc: std.mem.Allocator, password: []const u8): ![]u8 {
     if (!std.unicode.utf8ValidateSlice(password)) {
-        return alloc.dupe(u8, password);
+        return unsafe { alloc.dupe(u8, password) };
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, password.len);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(password.len);
 
     let i: usize = 0;
     while (i < password.len) {
@@ -218,23 +219,23 @@ pub fn saslPrep(alloc: std.mem.Allocator, password: []const u8): ![]u8 {
         if (b < 0x80) {
             // Reject ASCII control characters (RFC 4013 C.2.1) by falling back to raw bytes.
             if (b <= 0x1F or b == 0x7F) {
-                out.deinit(alloc);
-                return alloc.dupe(u8, password);
+                out.deinit();
+                return unsafe { alloc.dupe(u8, password) };
             }
-            try out.append(alloc, b);
+            try out.appendByte(b);
             i += 1;
         } else {
             const seq_len = std.unicode.utf8ByteSequenceLength(b) catch {
-                out.deinit(alloc);
-                return alloc.dupe(u8, password);
+                out.deinit();
+                return unsafe { alloc.dupe(u8, password) };
             };
             if (i + seq_len > password.len) {
-                out.deinit(alloc);
-                return alloc.dupe(u8, password);
+                out.deinit();
+                return unsafe { alloc.dupe(u8, password) };
             }
             const cp = std.unicode.utf8Decode(password[i .. i + seq_len]) catch {
-                out.deinit(alloc);
-                return alloc.dupe(u8, password);
+                out.deinit();
+                return unsafe { alloc.dupe(u8, password) };
             };
             // RFC 4013 B.1 commonly mapped to nothing
             if (cp == 0x00AD or cp == 0x034F or cp == 0x1806 or cp == 0x200B or cp == 0x200C or cp == 0x200D or cp == 0x2060 or cp == 0xFEFF) {
@@ -243,20 +244,20 @@ pub fn saslPrep(alloc: std.mem.Allocator, password: []const u8): ![]u8 {
             }
             // RFC 4013 C.1.2 non-ASCII space -> ASCII space
             if (cp == 0x00A0 or cp == 0x1680 or (cp >= 0x2000 and cp <= 0x200A) or cp == 0x202F or cp == 0x205F or cp == 0x3000) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
                 i += seq_len;
                 continue;
             }
             // RFC 4013 C.2.2 non-ASCII control characters -> fallback to raw bytes
             if ((cp >= 0x0080 and cp <= 0x009F) or cp == 0x06DD or cp == 0x070F or cp == 0x180E) {
-                out.deinit(alloc);
-                return alloc.dupe(u8, password);
+                out.deinit();
+                return unsafe { alloc.dupe(u8, password) };
             }
-            try out.appendSlice(alloc, password[i .. i + seq_len]);
+            try out.appendSlice(password[i .. i + seq_len]);
             i += seq_len;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Internal state of `ScramSha256`.
@@ -288,31 +289,31 @@ pub struct ScramSha256 {
         channel_binding: ChannelBinding,
         nonce: []const u8,
     ): !ScramSha256 {
-        const pwd_copy = try alloc.dupe(u8, password);
-        errdefer alloc.free(pwd_copy);
+        const pwd_copy = try unsafe { alloc.dupe(u8, password) };
+        errdefer { unsafe { alloc.free(pwd_copy); } }
 
-        const nonce_copy = try alloc.dupe(u8, nonce);
-        errdefer alloc.free(nonce_copy);
+        const nonce_copy = try unsafe { alloc.dupe(u8, nonce) };
+        errdefer { unsafe { alloc.free(nonce_copy); } }
 
         let cb_kind: u8 = 0;
-        let cb_data: []u8 = try alloc.alloc(u8, 0);
+        let cb_data: []u8 = try unsafe { alloc.alloc(u8, 0) };
         switch (channel_binding) {
             .Unsupported => { cb_kind = 0; },
             .Unrequested => { cb_kind = 1; },
             .TlsServerEndPoint => |d| {
                 cb_kind = 2;
-                alloc.free(cb_data);
-                cb_data = try alloc.dupe(u8, d);
+                unsafe { alloc.free(cb_data); }
+                cb_data = try unsafe { alloc.dupe(u8, d) };
             },
         }
-        errdefer alloc.free(cb_data);
+        errdefer { unsafe { alloc.free(cb_data); } }
 
         const bare = try std.fmt.allocPrint(alloc, "n=,r={s}", .{nonce_copy});
-        errdefer alloc.free(bare);
+        errdefer { unsafe { alloc.free(bare); } }
 
         const gs2 = channel_binding.gs2Header();
         const first_msg = try std.fmt.allocPrint(alloc, "{s}{s}", .{ gs2, bare });
-        errdefer alloc.free(first_msg);
+        errdefer { unsafe { alloc.free(first_msg); } }
 
         const zero_sig: [SHA256_LEN]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         return ScramSha256 {
@@ -340,16 +341,16 @@ pub struct ScramSha256 {
         let raw_nonce: [NONCE_LEN]u8 = undefined;
         rand.bytes(&raw_nonce);
         const nonce_b64 = try base64EncodeAlloc(alloc, &raw_nonce);
-        defer alloc.free(nonce_b64);
+        defer { unsafe { alloc.free(nonce_b64); } }
         return ScramSha256.newWithNonce(alloc, password, channel_binding, nonce_b64);
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.password);
-        _.alloc.free(_.channel_binding_data);
-        _.alloc.free(_.nonce);
-        _.alloc.free(_.client_first_bare);
-        _.alloc.free(_.current_message);
+        unsafe { _.alloc.free(_.password); }
+        unsafe { _.alloc.free(_.channel_binding_data); }
+        unsafe { _.alloc.free(_.nonce); }
+        unsafe { _.alloc.free(_.client_first_bare); }
+        unsafe { _.alloc.free(_.current_message); }
     }
 
     /// Returns the message to send to the server for the current handshake step.
@@ -398,7 +399,7 @@ pub struct ScramSha256 {
         }
 
         const salt = try base64DecodeAlloc(_.alloc, s_b64);
-        defer _.alloc.free(salt);
+        defer { unsafe { _.alloc.free(salt); } }
 
         // Compute channel binding input: gs2-header || cb-data
         const gs2: []const u8 = if (_.channel_binding_kind == 0)
@@ -408,28 +409,28 @@ pub struct ScramSha256 {
         else
             "p=tls-server-end-point,,";
 
-        const cb_raw = try _.alloc.alloc(u8, gs2.len + _.channel_binding_data.len);
-        defer _.alloc.free(cb_raw);
+        const cb_raw = try unsafe { _.alloc.alloc(u8, gs2.len + _.channel_binding_data.len) };
+        defer { unsafe { _.alloc.free(cb_raw); } }
         @memcpy(cb_raw[0..gs2.len], gs2);
         if (_.channel_binding_data.len > 0) {
             @memcpy(cb_raw[gs2.len..], _.channel_binding_data);
         }
         const cb_b64 = try base64EncodeAlloc(_.alloc, cb_raw);
-        defer _.alloc.free(cb_b64);
+        defer { unsafe { _.alloc.free(cb_b64); } }
 
         const client_final_without_proof = try std.fmt.allocPrint(
             _.alloc,
             "c={s},r={s}",
             .{ cb_b64, r_nonce },
         );
-        defer _.alloc.free(client_final_without_proof);
+        defer { unsafe { _.alloc.free(client_final_without_proof); } }
 
         const auth_message = try std.fmt.allocPrint(
             _.alloc,
             "{s},{s},{s}",
             .{ _.client_first_bare, server_first, client_final_without_proof },
         );
-        defer _.alloc.free(auth_message);
+        defer { unsafe { _.alloc.free(auth_message); } }
 
         const salted_password = scramHi(_.password, salt, iter_count);
         const client_key = hmacSha256(&salted_password, "Client Key");
@@ -441,14 +442,14 @@ pub struct ScramSha256 {
         _.expected_server_sig = hmacSha256(&server_key, auth_message);
 
         const proof_b64 = try base64EncodeAlloc(_.alloc, &client_proof);
-        defer _.alloc.free(proof_b64);
+        defer { unsafe { _.alloc.free(proof_b64); } }
 
         const next_msg = try std.fmt.allocPrint(
             _.alloc,
             "{s},p={s}",
             .{ client_final_without_proof, proof_b64 },
         );
-        _.alloc.free(_.current_message);
+        unsafe { _.alloc.free(_.current_message); }
         _.current_message = next_msg;
         _.state = ScramState.ClientFinal;
     }
@@ -463,7 +464,7 @@ pub struct ScramSha256 {
         }
         const v_b64 = server_final[2..];
         const decoded = try base64DecodeAlloc(_.alloc, v_b64);
-        defer _.alloc.free(decoded);
+        defer { unsafe { _.alloc.free(decoded); } }
 
         if (!constantTimeEql(decoded, &_.expected_server_sig)) {
             return error.InvalidServerSignature;

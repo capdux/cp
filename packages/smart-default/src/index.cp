@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const SmartDefaultError = error{
     MultipleDefaultAttributes,
     VariantDefaultHasValue,
@@ -205,8 +207,8 @@ pub struct FieldDefault {
     pub doc: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.expr);
-        allocator.free(_.doc);
+        unsafe { allocator.free(_.expr); }
+        unsafe { allocator.free(_.doc); }
     }
 }
 
@@ -217,16 +219,16 @@ pub fn fieldDefaultExprAndDoc(allocator: std.mem.Allocator, field: FieldDef): !F
         const raw_code = default_attr.code orelse return SmartDefaultError.FieldDefaultMissingValue;
         const strategy = default_attr.conversionStrategy();
         const expr = switch (strategy) {
-            .NoConversion => try allocator.dupe(u8, raw_code),
+            .NoConversion => try unsafe { allocator.dupe(u8, raw_code) },
             .Into => try std.fmt.allocPrint(allocator, "({s}).into()", .{raw_code}),
         };
-        errdefer allocator.free(expr);
-        const doc = try allocator.dupe(u8, expr);
+        errdefer { unsafe { allocator.free(expr); } }
+        const doc = try unsafe { allocator.dupe(u8, expr) };
         return .{ .expr = expr, .doc = doc };
     }
-    const expr = try allocator.dupe(u8, "Default::default()");
-    errdefer allocator.free(expr);
-    const doc = try allocator.dupe(u8, "Default::default()");
+    const expr = try unsafe { allocator.dupe(u8, "Default::default()") };
+    errdefer { unsafe { allocator.free(expr); } }
+    const doc = try unsafe { allocator.dupe(u8, "Default::default()") };
     return .{ .expr = expr, .doc = doc };
 }
 
@@ -236,44 +238,42 @@ pub struct BodyTokens {
     pub doc: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.body);
-        allocator.free(_.doc);
+        unsafe { allocator.free(_.body); }
+        unsafe { allocator.free(_.doc); }
     }
 }
 
 /// Build the `{ ... }`, `(...)`, or empty unit body and its documentation string.
 pub fn defaultBody(allocator: std.mem.Allocator, kind: FieldsKind, fields: []const FieldDef): !BodyTokens {
-    let body: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer body.deinit(allocator);
-    let doc: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer doc.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
+    let doc = OwnedBytes.init(allocator);
 
     switch (kind) {
         .Named => {
-            try body.appendSlice(allocator, " {\n");
-            try doc.appendSlice(allocator, " {");
+            try body.appendSlice(" {\n");
+            try doc.appendSlice(" {");
             let i: usize = 0;
             while (i < fields.len) {
                 const fname = fields[i].name orelse "_";
                 let fd = try fieldDefaultExprAndDoc(allocator, fields[i]);
                 defer fd.deinit(allocator);
-                try body.appendSlice(allocator, "    ");
-                try body.appendSlice(allocator, fname);
-                try body.appendSlice(allocator, ": ");
-                try body.appendSlice(allocator, fd.expr);
-                if (i + 1 < fields.len) try body.append(allocator, ',');
-                try body.append(allocator, '\n');
+                try body.appendSlice("    ");
+                try body.appendSlice(fname);
+                try body.appendSlice(": ");
+                try body.appendSlice(fd.expr);
+                if (i + 1 < fields.len) try body.appendByte(',');
+                try body.appendByte('\n');
 
-                try doc.appendSlice(allocator, "\n    ");
-                try doc.appendSlice(allocator, fname);
-                try doc.appendSlice(allocator, ": ");
-                try doc.appendSlice(allocator, fd.doc);
-                if (i + 1 < fields.len) try doc.append(allocator, ',');
+                try doc.appendSlice("\n    ");
+                try doc.appendSlice(fname);
+                try doc.appendSlice(": ");
+                try doc.appendSlice(fd.doc);
+                if (i + 1 < fields.len) try doc.appendByte(',');
                 i += 1;
             }
-            if (fields.len > 0) try doc.append(allocator, '\n');
-            try body.append(allocator, '}');
-            try doc.append(allocator, '}');
+            if (fields.len > 0) try doc.appendByte('\n');
+            try body.appendByte('}');
+            try doc.appendByte('}');
         },
         .Unnamed => {
             try body.append(allocator, '(');
@@ -297,7 +297,7 @@ pub fn defaultBody(allocator: std.mem.Allocator, kind: FieldsKind, fields: []con
     }
 
     const body_slice = try body.toOwnedSlice(allocator);
-    errdefer allocator.free(body_slice);
+    errdefer { unsafe { allocator.free(body_slice); } }
     const doc_slice = try doc.toOwnedSlice(allocator);
     return .{ .body = body_slice, .doc = doc_slice };
 }
@@ -312,7 +312,7 @@ pub fn deriveSmartDefault(allocator: std.mem.Allocator, input: DeriveInput): ![]
             let bt = try defaultBody(allocator, input.struct_fields_kind, input.struct_fields);
             defer bt.deinit(allocator);
             default_expr = try std.fmt.allocPrint(allocator, "{s}{s}", .{ input.ident, bt.body });
-            errdefer allocator.free(default_expr);
+            errdefer { unsafe { allocator.free(default_expr); } }
             doc_text = try std.fmt.allocPrint(allocator, "Return `{s}{s}`", .{ input.ident, bt.doc });
         },
         .Enum => {
@@ -332,13 +332,13 @@ pub fn deriveSmartDefault(allocator: std.mem.Allocator, input: DeriveInput): ![]
             let bt = try defaultBody(allocator, v.fields_kind, v.fields);
             defer bt.deinit(allocator);
             default_expr = try std.fmt.allocPrint(allocator, "{s}::{s}{s}", .{ input.ident, v.ident, bt.body });
-            errdefer allocator.free(default_expr);
+            errdefer { unsafe { allocator.free(default_expr); } }
             doc_text = try std.fmt.allocPrint(allocator, "Return `{s}::{s}{s}`", .{ input.ident, v.ident, bt.doc });
         },
         .Union => return SmartDefaultError.UnionNotSupported,
     }
-    defer allocator.free(default_expr);
-    defer allocator.free(doc_text);
+    defer { unsafe { allocator.free(default_expr); } }
+    defer { unsafe { allocator.free(doc_text); } }
 
     return std.fmt.allocPrint(
         allocator,

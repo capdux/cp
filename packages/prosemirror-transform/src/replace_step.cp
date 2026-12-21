@@ -13,7 +13,7 @@ pub struct StepResult {
     pub static fn fail(allocator: std.mem.Allocator, message: []const u8): !StepResult {
         return StepResult{
             doc: null,
-            failed: try allocator.dupe(u8, message),
+            failed: try unsafe { allocator.dupe(u8, message) },
         };
     }
 
@@ -31,7 +31,7 @@ pub struct StepResult {
             _.doc = null;
         }
         if (msg := _.failed) {
-            allocator.free(msg);
+            unsafe { allocator.free(msg); }
             _.failed = null;
         }
     }
@@ -122,7 +122,7 @@ pub struct ReplaceStep {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
         const head = try std.fmt.allocPrint(allocator, "{{\"stepType\":\"replace\",\"from\":{d},\"to\":{d}", .{ _.from_pos, _.to_pos });
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try out.appendSlice(allocator, head);
         if (_.slice.size() > 0) {
             try out.appendSlice(allocator, ",\"slice\":");
@@ -258,7 +258,7 @@ pub struct ReplaceAroundStep {
             "{{\"stepType\":\"replaceAround\",\"from\":{d},\"to\":{d},\"gapFrom\":{d},\"gapTo\":{d},\"insert\":{d}",
             .{ _.from_pos, _.to_pos, _.gap_from, _.gap_to, _.insert },
         );
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try out.appendSlice(allocator, head);
         if (_.slice.size() > 0) {
             try out.appendSlice(allocator, ",\"slice\":");
@@ -275,7 +275,7 @@ pub struct ReplaceAroundStep {
 pub fn contentBetween(doc: *const Node, from_pos: usize, to_pos: usize): bool {
     if (from_pos >= to_pos) return false;
     const txt = doc.textBetween(std.heap.page_allocator, from_pos, to_pos, null, null) catch return false;
-    defer std.heap.page_allocator.free(txt);
+    defer { unsafe { std.heap.page_allocator.free(txt); } }
     return txt.len > 0;
 }
 

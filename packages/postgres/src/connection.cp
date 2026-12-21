@@ -3,6 +3,8 @@
 // Prepared statement cache, Query/Result containers, and pipelined Connection state machine.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { WireWriter, BackendFrame, ColumnMeta, TxIndicator, NotificationMsg, CommandTag, parseRowDescription, parseDataRow, parseCommandComplete, parseReadyForQuery, parseNotificationResponse, BE_ROW_DESCRIPTION, BE_DATA_ROW, BE_COMMAND_COMPLETE, BE_READY_FOR_QUERY, BE_ERROR_RESPONSE, BE_NOTICE_RESPONSE, BE_NOTIFICATION, BE_PARSE_COMPLETE, BE_BIND_COMPLETE, BE_NO_DATA, BE_EMPTY_QUERY } from "./protocol.cp";
 import { PgValue, WireFormat, encodeTextValue, encodeBinaryValue, decodeTextValue, decodeBinaryValue, inferOid } from "./types.cp";
 import { PostgresError, parseErrorFields } from "./errors.cp";
@@ -105,8 +107,8 @@ pub struct StatementCache {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            alloc.free(_.entries.items[i].key);
-            alloc.free(_.entries.items[i].name);
+            unsafe { alloc.free(_.entries.items[i].key); }
+            unsafe { alloc.free(_.entries.items[i].name); }
             i += 1;
         }
         _.entries.deinit(alloc);
@@ -144,17 +146,17 @@ pub struct StatementCache {
                 }
                 i += 1;
             }
-            alloc.free(_.entries.items[lruIdx].key);
-            alloc.free(_.entries.items[lruIdx].name);
+            unsafe { alloc.free(_.entries.items[lruIdx].key); }
+            unsafe { alloc.free(_.entries.items[lruIdx].name); }
             * = _.entries.swapRemove(lruIdx);
         }
 
         const id = _.nextId;
         _.nextId += 1;
-        const keyOwned = try alloc.dupe(u8, sql);
-        errdefer alloc.free(keyOwned);
+        const keyOwned = try unsafe { alloc.dupe(u8, sql) };
+        errdefer { unsafe { alloc.free(keyOwned); } }
         const nameOwned = try std.fmt.allocPrint(alloc, "p{d}", .{ id });
-        errdefer alloc.free(nameOwned);
+        errdefer { unsafe { alloc.free(nameOwned); } }
 
         try _.entries.append(alloc, CachedStatement{
             key: keyOwned,
@@ -168,8 +170,8 @@ pub struct StatementCache {
     pub fn clear(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            alloc.free(_.entries.items[i].key);
-            alloc.free(_.entries.items[i].name);
+            unsafe { alloc.free(_.entries.items[i].key); }
+            unsafe { alloc.free(_.entries.items[i].name); }
             i += 1;
         }
         _.entries.clearRetainingCapacity();
@@ -297,33 +299,33 @@ pub struct Connection {
             } else {
                 // Encode params
                 let encodedParams: std.ArrayListUnmanaged(([]const u8)?) = .empty;
-                let ownedBufs: std.ArrayListUnmanaged([]u8) = .empty;
-                let paramFormats: std.ArrayListUnmanaged(u16) = .empty;
+                let ownedBufs = ManagedVec<[]u8>.init(alloc);
+                let paramFormats = ManagedVec<u16>.init(alloc);
                 defer {
                     let k: usize = 0;
                     while (k < ownedBufs.items.len) {
-                        alloc.free(ownedBufs.items[k]);
+                        unsafe { alloc.free(ownedBufs.items[k]); }
                         k += 1;
                     }
-                    ownedBufs.deinit(alloc);
+                    ownedBufs.deinit();
                     encodedParams.deinit(alloc);
-                    paramFormats.deinit(alloc);
+                    paramFormats.deinit();
                 }
 
                 let pi: usize = 0;
                 while (pi < built.params.items.len) {
                     if (opts.binaryParams) {
-                        try paramFormats.append(alloc, 1);
+                        try paramFormats.push(1);
                         if (b := try encodeBinaryValue(alloc, built.params.items[pi])) {
-                            try ownedBufs.append(alloc, b);
+                            try ownedBufs.push(b);
                             try encodedParams.append(alloc, b);
                         } else {
                             try encodedParams.append(alloc, null);
                         }
                     } else {
-                        try paramFormats.append(alloc, 0);
+                        try paramFormats.push(0);
                         if (t := try encodeTextValue(alloc, built.params.items[pi])) {
-                            try ownedBufs.append(alloc, t);
+                            try ownedBufs.push(t);
                             try encodedParams.append(alloc, t);
                         } else {
                             try encodedParams.append(alloc, null);
@@ -332,8 +334,7 @@ pub struct Connection {
                     pi += 1;
                 }
 
-                let resFmts: std.ArrayListUnmanaged(u16) = .empty;
-                defer resFmts.deinit(alloc);
+                let resFmts = ManagedVec<u16>.init(alloc);
                 try _.writer.writeBind(alloc, "", stmtName, paramFormats.items, encodedParams.items, resFmts.items);
                 if (needParse) {
                     try _.writer.writeDescribe(alloc, 'P', "");

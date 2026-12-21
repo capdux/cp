@@ -89,7 +89,7 @@ pub struct UniqueIDGeneretor {
 
     pub static fn createID(alloc: std.mem.Allocator, existing_id: string?): []u8! {
         if (existing_id != null) {
-            return alloc.dupe(u8, existing_id.?);
+            return unsafe { alloc.dupe(u8, existing_id.?) };
         }
         const id = g_unique_last_id;
         g_unique_last_id += 1;
@@ -347,7 +347,7 @@ pub struct LinkedList {
     }
 
     pub fn toArray(alloc: std.mem.Allocator): []usize! {
-        let out = try alloc.alloc(usize, _.length);
+        let out = try unsafe { alloc.alloc(usize, _.length) };
         let i: usize = 0;
         let cur = _.head;
         while (cur != LL_NONE && i < _.length) {

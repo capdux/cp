@@ -101,9 +101,9 @@ struct XmlCursor {
 
         if (std.mem.eql(u8, tag_raw, "true/") or std.mem.eql(u8, tag_raw, "true")) return PlistValue{ Bool: true };
         if (std.mem.eql(u8, tag_raw, "false/") or std.mem.eql(u8, tag_raw, "false")) return PlistValue{ Bool: false };
-        if (std.mem.eql(u8, tag_raw, "dict/")) return PlistValue{ Dict: try _.allocator.alloc(DictEntry, 0) };
-        if (std.mem.eql(u8, tag_raw, "array/")) return PlistValue{ Array: try _.allocator.alloc(PlistValue, 0) };
-        if (std.mem.eql(u8, tag_raw, "string/")) return PlistValue{ String: try _.allocator.dupe(u8, "") };
+        if (std.mem.eql(u8, tag_raw, "dict/")) return PlistValue{ Dict: try unsafe { _.allocator.alloc(DictEntry, 0) } };
+        if (std.mem.eql(u8, tag_raw, "array/")) return PlistValue{ Array: try unsafe { _.allocator.alloc(PlistValue, 0) } };
+        if (std.mem.eql(u8, tag_raw, "string/")) return PlistValue{ String: try unsafe { _.allocator.dupe(u8, "") } };
 
         if (std.mem.eql(u8, tag_raw, "string")) {
             return PlistValue{ String: try unescapeXml(_.allocator, try _.readTagText("</string>")) };
@@ -120,7 +120,7 @@ struct XmlCursor {
         }
         if (std.mem.eql(u8, tag_raw, "data")) {
             const txt = std.mem.trim(u8, try _.readTagText("</data>"), " \t\r\n");
-            return PlistValue{ Data: try _.allocator.dupe(u8, txt) };
+            return PlistValue{ Data: try unsafe { _.allocator.dupe(u8, txt) } };
         }
         if (std.mem.eql(u8, tag_raw, "array")) {
             let items: std.ArrayList(PlistValue) = .empty;
@@ -138,7 +138,7 @@ struct XmlCursor {
         if (std.mem.eql(u8, tag_raw, "dict")) {
             let entries: std.ArrayList(DictEntry) = .empty;
             errdefer {
-                for (e of entries.items) { _.allocator.free(e.key); let v = e.value; v.deinit(_.allocator); }
+                for (e of entries.items) { unsafe { _.allocator.free(e.key); } let v = e.value; v.deinit(_.allocator); }
                 entries.deinit(_.allocator);
             }
             while (true) {
@@ -148,7 +148,7 @@ struct XmlCursor {
                 _.pos += 5;
                 const key_raw = try _.readTagText("</key>");
                 const key = try unescapeXml(_.allocator, key_raw);
-                errdefer _.allocator.free(key);
+                errdefer { unsafe { _.allocator.free(key); } }
                 const val = try _.parseValue();
                 try entries.append(_.allocator, DictEntry{ key: key, value: val });
             }
@@ -181,12 +181,12 @@ fn writeXmlValue(allocator: std.mem.Allocator, out: *std.ArrayList(u8), val: Pli
         PlistValue.Bool => |b| try out.appendSlice(allocator, if (b) "<true/>\n" else "<false/>\n"),
         PlistValue.Int => |n| {
             const s = try std.fmt.allocPrint(allocator, "<integer>{d}</integer>\n", .{n});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         PlistValue.Real => |r| {
             const s = try std.fmt.allocPrint(allocator, "<real>{d}</real>\n", .{r});
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         },
         PlistValue.String => |s| {
@@ -319,20 +319,20 @@ pub fn createBinary(allocator: std.mem.Allocator, value: PlistValue): ([]u8)! {
 /// Synchronously reads and parses an XML or binary `.plist` file.
 pub fn readFileSync(allocator: std.mem.Allocator, file_path: []const u8): PlistValue! {
     const raw = fsReadFileSync(file_path);
-    if (raw.len == 0) return PlistValue{ Dict: try allocator.alloc(DictEntry, 0) };
+    if (raw.len == 0) return PlistValue{ Dict: try unsafe { allocator.alloc(DictEntry, 0) } };
     return try parse(allocator, raw);
 }
 
 /// Synchronously serializes `value` as XML `.plist` and writes it to `file_path`.
 pub fn writeFileSync(allocator: std.mem.Allocator, file_path: []const u8, value: PlistValue): void! {
     const xml = try stringify(allocator, value);
-    defer allocator.free(xml);
+    defer { unsafe { allocator.free(xml); } }
     fsWriteFileSync(file_path, xml);
 }
 
 /// Synchronously encodes `value` as binary `bplist00` and writes it to `file_path`.
 pub fn writeBinaryFileSync(allocator: std.mem.Allocator, file_path: []const u8, value: PlistValue): void! {
     const bin = try createBinary(allocator, value);
-    defer allocator.free(bin);
+    defer { unsafe { allocator.free(bin); } }
     fsWriteFileSync(file_path, bin);
 }

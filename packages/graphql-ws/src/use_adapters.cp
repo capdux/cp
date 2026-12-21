@@ -2,6 +2,8 @@
 // Sec-WebSocket-Protocol CSV parser, keep-alive/init-timeout watchdogs, and GraphQL error formatting.
 import { trim } from "cap:ascii";
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     GRAPHQL_TRANSPORT_WS_PROTOCOL,
     DEPRECATED_GRAPHQL_WS_PROTOCOL,
@@ -39,20 +41,19 @@ pub fn headerIsDeprecatedProtocolOnly(header_value: []const u8): bool {
 
 /// Format a GraphQL error payload array (`[{"message":"..."}]`) for `MessageType.ErrorMsg`.
 pub fn formatGraphQLErrorArray(allocator: std.mem.Allocator, message: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "[{\"message\":\"");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("[{\"message\":\"");
     for (ch of message) {
         switch (ch) {
-            '"' => try out.appendSlice(allocator, "\\\""),
-            '\\' => try out.appendSlice(allocator, "\\\\"),
-            '\n' => try out.appendSlice(allocator, "\\n"),
-            '\r' => try out.appendSlice(allocator, "\\r"),
-            else => try out.append(allocator, ch),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            else => try out.appendByte(ch),
         }
     }
-    try out.appendSlice(allocator, "\"}]");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("\"}]");
+    return out.toOwnedSlice();
 }
 
 /// Check whether a raw JSON payload looks like a non-empty GraphQL errors array (`[{"message":...}]`).

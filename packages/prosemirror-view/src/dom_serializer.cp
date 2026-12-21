@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DomTree, DomNode, DOM_NONE } from "./dom";
 import { escapeHtmlAlloc } from "./clipboard";
 
@@ -17,7 +19,7 @@ fn serializeNodeRec(dom: *const DomTree, nodeId: u32, alloc: std.mem.Allocator, 
 
     if (node.kind == .text) {
         const escaped = try escapeHtmlAlloc(alloc, node.textContent);
-        defer alloc.free(escaped);
+        defer { unsafe { alloc.free(escaped); } }
         try out.appendSlice(alloc, escaped);
         return;
     }
@@ -51,7 +53,7 @@ fn serializeNodeRec(dom: *const DomTree, nodeId: u32, alloc: std.mem.Allocator, 
         try out.appendSlice(alloc, a.name);
         try out.appendSlice(alloc, "=\"");
         const escVal = try escapeHtmlAlloc(alloc, a.value);
-        defer alloc.free(escVal);
+        defer { unsafe { alloc.free(escVal); } }
         try out.appendSlice(alloc, escVal);
         try out.append(alloc, '"');
     }
@@ -93,8 +95,7 @@ pub fn cleanClipboardHtml(alloc: std.mem.Allocator, rawHtml: []const u8): ![]u8 
         }
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < html.len) {
@@ -113,16 +114,16 @@ pub fn cleanClipboardHtml(alloc: std.mem.Allocator, rawHtml: []const u8): ![]u8 
         if (std.mem.startsWith(u8, html[i..], "<span class=\"Apple-converted-space\">")) {
             const prefixLen = "<span class=\"Apple-converted-space\">".len;
             if (closeSpan := std.mem.indexOf(u8, html[(i + prefixLen)..], "</span>")) {
-                try out.append(alloc, ' ');
+                try out.appendByte(' ');
                 i += prefixLen + closeSpan + "</span>".len;
                 continue;
             }
         }
-        try out.append(alloc, html[i]);
+        try out.appendByte(html[i]);
         i += 1;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Wraps detached table cell / list item fragments in valid parent tags for HTML parsing.
@@ -140,7 +141,7 @@ pub fn wrapClipboardFragment(alloc: std.mem.Allocator, html: []const u8): ![]u8 
     if (std.mem.startsWith(u8, trimmed, "<li")) {
         return std.fmt.allocPrint(alloc, "<ul>{s}</ul>", .{trimmed});
     }
-    return alloc.dupe(u8, trimmed);
+    return unsafe { alloc.dupe(u8, trimmed) };
 }
 
 /// Parses a simple HTML snippet into DOM nodes attached under `parentId`.

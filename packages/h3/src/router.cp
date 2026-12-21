@@ -3,6 +3,8 @@ import { H3Event, KeyValuePair } from "./event.cp";
 import { H3CorsOptions } from "./cors.cp";
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub struct RouteParam {
     pub key: []u8 = "",
     pub value: []u8 = "",
@@ -14,10 +16,10 @@ pub struct RouteMatch {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (p of _.params) {
-            allocator.free(p.key);
-            allocator.free(p.value);
+            unsafe { allocator.free(p.key); }
+            unsafe { allocator.free(p.value); }
         }
-        if (_.params.len > 0) allocator.free(_.params);
+        if (_.params.len > 0) unsafe { allocator.free(_.params); }
         _.params = [];
     }
 
@@ -36,8 +38,8 @@ pub struct RoutePattern {
     pub active: bool = true,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.method.len > 0) allocator.free(_.method);
-        if (_.pattern.len > 0) allocator.free(_.pattern);
+        if (_.method.len > 0) unsafe { allocator.free(_.method); }
+        if (_.pattern.len > 0) unsafe { allocator.free(_.pattern); }
     }
 }
 
@@ -60,9 +62,9 @@ pub struct H3Router {
     pub fn addRoute(*_, allocator: std.mem.Allocator, method: []const u8, pattern: []const u8, handler_id: usize): !usize {
         const idx = _.routes.items.len;
         const norm = try normalizeRoutePath(allocator, pattern);
-        errdefer allocator.free(norm);
-        const mdup: []u8 = if (method.len > 0) try allocator.dupe(u8, method) else try allocator.alloc(u8, 0);
-        errdefer if (mdup.len > 0) allocator.free(mdup);
+        errdefer { unsafe { allocator.free(norm); } }
+        const mdup: []u8 = if (method.len > 0) try unsafe { allocator.dupe(u8, method) } else try unsafe { allocator.alloc(u8, 0) };
+        errdefer if (mdup.len > 0) unsafe { allocator.free(mdup); }
         try _.routes.append(allocator, RoutePattern{
             method: mdup,
             pattern: norm,
@@ -89,7 +91,7 @@ pub struct H3Router {
 
     pub fn match(allocator: std.mem.Allocator, method: []const u8, path: []const u8): !RouteMatch? {
         const norm_path = try normalizeRoutePath(allocator, path);
-        defer allocator.free(norm_path);
+        defer { unsafe { allocator.free(norm_path); } }
 
         // Pass 1: exact static matches first (highest specificity)
         for (i of 0.._.routes.items.len) {
@@ -120,46 +122,43 @@ pub struct H3Router {
 }
 
 pub fn normalizeRoutePath(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    if (raw.len == 0) return try allocator.dupe(u8, "/");
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    if (raw[0] != '/') try out.append(allocator, '/');
+    if (raw.len == 0) return try unsafe { allocator.dupe(u8, "/") };
+    let out = OwnedBytes.init(allocator);
+    if (raw[0] != '/') try out.appendByte('/');
     let prev_slash = false;
     for (c of raw) {
         if (c == '/') {
-            if (!prev_slash) try out.append(allocator, '/');
+            if (!prev_slash) try out.appendByte('/');
             prev_slash = true;
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             prev_slash = false;
         }
     }
     if (out.items.len > 1 && out.items[out.items.len - 1] == '/') {
         out.items.len -= 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn matchPattern(allocator: std.mem.Allocator, pattern: []const u8, path: []const u8): !([]RouteParam)? {
-    let pat_segs = std.ArrayList([]const u8).empty;
-    defer pat_segs.deinit(allocator);
-    let path_segs = std.ArrayList([]const u8).empty;
-    defer path_segs.deinit(allocator);
+    let pat_segs = ManagedVec<[]const u8>.init(allocator);
+    let path_segs = ManagedVec<[]const u8>.init(allocator);
 
     let pit = std.mem.splitScalar(u8, pattern, '/');
     while (seg := pit.next()) {
-        if (seg.len > 0) try pat_segs.append(allocator, seg);
+        if (seg.len > 0) try pat_segs.push(seg);
     }
     let sit = std.mem.splitScalar(u8, path, '/');
     while (seg := sit.next()) {
-        if (seg.len > 0) try path_segs.append(allocator, seg);
+        if (seg.len > 0) try path_segs.push(seg);
     }
 
     let params = std.ArrayList(RouteParam).empty;
     errdefer {
         for (p of params.items) {
-            allocator.free(p.key);
-            allocator.free(p.value);
+            unsafe { allocator.free(p.key); }
+            unsafe { allocator.free(p.value); }
         }
         params.deinit(allocator);
     }
@@ -170,38 +169,37 @@ pub fn matchPattern(allocator: std.mem.Allocator, pattern: []const u8, path: []c
         const pseg = pat_segs.items[pi];
         if (std.mem.startsWith(u8, pseg, "**")) {
             const pname = if (pseg.len > 2 && pseg[2] == ':') pseg[3..] else "_";
-            let rest = std.ArrayList(u8).empty;
-            defer rest.deinit(allocator);
+            let rest = OwnedBytes.init(allocator);
             let k = si;
             while (k < path_segs.items.len) {
-                if (k > si) try rest.append(allocator, '/');
-                try rest.appendSlice(allocator, path_segs.items[k]);
+                if (k > si) try rest.appendByte('/');
+                try rest.appendSlice(path_segs.items[k]);
                 k += 1;
             }
             try params.append(allocator, RouteParam{
-                key: try allocator.dupe(u8, pname),
-                value: try allocator.dupe(u8, rest.items),
+                key: try unsafe { allocator.dupe(u8, pname) },
+                value: try unsafe { allocator.dupe(u8, rest.items) },
             });
             return try params.toOwnedSlice(allocator);
         }
         if (si >= path_segs.items.len) {
-            for (p of params.items) { allocator.free(p.key); allocator.free(p.value); }
+            for (p of params.items) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
             params.deinit(allocator);
             return null;
         }
         const sseg = path_segs.items[si];
         if (pseg[0] == ':') {
             try params.append(allocator, RouteParam{
-                key: try allocator.dupe(u8, pseg[1..]),
-                value: try allocator.dupe(u8, sseg),
+                key: try unsafe { allocator.dupe(u8, pseg[1..]) },
+                value: try unsafe { allocator.dupe(u8, sseg) },
             });
         } else if (std.mem.eql(u8, pseg, "*")) {
             try params.append(allocator, RouteParam{
-                key: try allocator.dupe(u8, "_"),
-                value: try allocator.dupe(u8, sseg),
+                key: try unsafe { allocator.dupe(u8, "_") },
+                value: try unsafe { allocator.dupe(u8, sseg) },
             });
         } else if (!std.mem.eql(u8, pseg, sseg)) {
-            for (p of params.items) { allocator.free(p.key); allocator.free(p.value); }
+            for (p of params.items) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
             params.deinit(allocator);
             return null;
         }
@@ -210,7 +208,7 @@ pub fn matchPattern(allocator: std.mem.Allocator, pattern: []const u8, path: []c
     }
 
     if (si != path_segs.items.len) {
-        for (p of params.items) { allocator.free(p.key); allocator.free(p.value); }
+        for (p of params.items) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
         params.deinit(allocator);
         return null;
     }
@@ -256,8 +254,8 @@ pub struct RouteRuleMatcher {
         errdefer matched.deinit(allocator);
         for (r of _.rules.items) {
             if (params := try matchPattern(allocator, r.pattern, path)) {
-                for (p of params) { allocator.free(p.key); allocator.free(p.value); }
-                if (params.len > 0) allocator.free(params);
+                for (p of params) { unsafe { allocator.free(p.key); } unsafe { allocator.free(p.value); } }
+                if (params.len > 0) unsafe { allocator.free(params); }
                 try matched.append(allocator, r);
             }
         }

@@ -2,6 +2,8 @@
 // Mirrors crates.io/color-eyre/src/writers.rs and fmt.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { exists, readFileSync } from "cap:fs";
 
 /// ANSI 16-color palette for color-eyre themes.
@@ -369,8 +371,7 @@ pub fn writeSourceSnippet(
 
 /// Strip all ANSI CSI escape sequences from a formatted report string.
 pub fn stripAnsiCodes(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == 0x1b and i + 1 < input.len and input[i + 1] == '[') {
@@ -383,8 +384,8 @@ pub fn stripAnsiCodes(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
             }
             continue;
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

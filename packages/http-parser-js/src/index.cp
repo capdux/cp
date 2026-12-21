@@ -65,11 +65,11 @@ pub struct HeaderInfo {
     pub static fn initEmpty() -> HeaderInfo { return HeaderInfo{}; }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (h of _.headers.items) allocator.free(h);
+        for (h of _.headers.items) unsafe { allocator.free(h); }
         _.headers.deinit(allocator);
-        if (m := _.methodName) { allocator.free(m); _.methodName = null; }
-        if (u := _.url) { allocator.free(u); _.url = null; }
-        if (s := _.statusMessage) { allocator.free(s); _.statusMessage = null; }
+        if (m := _.methodName) { unsafe { allocator.free(m); } _.methodName = null; }
+        if (u := _.url) { unsafe { allocator.free(u); } _.url = null; }
+        if (s := _.statusMessage) { unsafe { allocator.free(s); } _.statusMessage = null; }
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
@@ -182,7 +182,7 @@ pub struct HTTPParser {
 
     pub fn deinit(*_) {
         _.info.deinit(_.allocator);
-        for (t of _.trailers.items) _.allocator.free(t);
+        for (t of _.trailers.items) unsafe { _.allocator.free(t); }
         _.trailers.deinit(_.allocator);
         _.line.deinit(_.allocator);
         _.connection.deinit(_.allocator);
@@ -192,7 +192,7 @@ pub struct HTTPParser {
         _.parser_type = kind;
         _.state = if (kind == .REQUEST) .REQUEST_LINE else .RESPONSE_LINE;
         _.info.clear(_.allocator);
-        for (t of _.trailers.items) _.allocator.free(t);
+        for (t of _.trailers.items) unsafe { _.allocator.free(t); }
         _.trailers.clearRetainingCapacity();
         _.line.clearRetainingCapacity();
         _.isChunked = false;
@@ -282,7 +282,7 @@ pub struct HTTPParser {
         if (nl := std.mem.indexOfScalarPos(u8, data[0.._.end], _.offset, '\n')) {
             try _.line.appendSlice(_.allocator, data[_.offset..nl]);
             if (_.line.items.len > 0 and _.line.items[_.line.items.len - 1] == '\r') _.line.items.len -= 1;
-            const out = try _.allocator.dupe(u8, _.line.items);
+            const out = try unsafe { _.allocator.dupe(u8, _.line.items) };
             _.line.clearRetainingCapacity();
             _.offset = nl + 1;
             return out;
@@ -295,18 +295,18 @@ pub struct HTTPParser {
     pub fn parseHeader(*_, line_str: []const u8, target_headers: *std.ArrayListUnmanaged([]u8)) -> !void {
         if (std.mem.indexOfScalar(u8, line_str, '\r') != null) return ParseError.HPE_LF_EXPECTED;
         if (m := matchHeaderLine(line_str)) {
-            const k = try _.allocator.dupe(u8, m.name);
-            errdefer _.allocator.free(k);
-            const v = try _.allocator.dupe(u8, m.value);
-            errdefer _.allocator.free(v);
+            const k = try unsafe { _.allocator.dupe(u8, m.name) };
+            errdefer { unsafe { _.allocator.free(k); } }
+            const v = try unsafe { _.allocator.dupe(u8, m.value) };
+            errdefer { unsafe { _.allocator.free(v); } }
             try target_headers.append(_.allocator, k);
             try target_headers.append(_.allocator, v);
         } else if (cont := matchHeaderContinue(line_str)) {
             if (target_headers.items.len > 0) {
                 const last_idx = target_headers.items.len - 1;
                 const prev = target_headers.items[last_idx];
-                const joined = if (prev.len > 0) try std.fmt.allocPrint(_.allocator, "{s} {s}", .{ prev, cont }) else try _.allocator.dupe(u8, cont);
-                _.allocator.free(prev);
+                const joined = if (prev.len > 0) try std.fmt.allocPrint(_.allocator, "{s} {s}", .{ prev, cont }) else try unsafe { _.allocator.dupe(u8, cont) };
+                unsafe { _.allocator.free(prev); }
                 target_headers.items[last_idx] = joined;
             }
         }
@@ -348,14 +348,14 @@ pub struct HTTPParser {
 
     fn handleRequestLine(*_) -> !bool {
         const line_str = (try _.consumeLine()) orelse return false;
-        defer _.allocator.free(line_str);
+        defer { unsafe { _.allocator.free(line_str); } }
         if (line_str.len == 0) return false;
         const m = matchRequestLine(line_str) orelse return ParseError.HPE_INVALID_CONSTANT;
         const idx = methodIndex(m.method);
         if (idx == -1) return ParseError.InvalidRequestMethod;
         _.info.method = idx;
-        _.info.methodName = try _.allocator.dupe(u8, m.method);
-        _.info.url = try _.allocator.dupe(u8, m.url);
+        _.info.methodName = try unsafe { _.allocator.dupe(u8, m.method) };
+        _.info.url = try unsafe { _.allocator.dupe(u8, m.url) };
         _.info.versionMajor = m.versionMajor;
         _.info.versionMinor = m.versionMinor;
         _.body_bytes = 0;
@@ -365,13 +365,13 @@ pub struct HTTPParser {
 
     fn handleResponseLine(*_) -> !bool {
         const line_str = (try _.consumeLine()) orelse return false;
-        defer _.allocator.free(line_str);
+        defer { unsafe { _.allocator.free(line_str); } }
         if (line_str.len == 0) return false;
         const m = matchResponseLine(line_str) orelse return ParseError.HPE_INVALID_CONSTANT;
         _.info.versionMajor = m.versionMajor;
         _.info.versionMinor = m.versionMinor;
         _.info.statusCode = m.statusCode;
-        _.info.statusMessage = try _.allocator.dupe(u8, m.statusMessage);
+        _.info.statusMessage = try unsafe { _.allocator.dupe(u8, m.statusMessage) };
         if ((m.statusCode / 100) == 1 or m.statusCode == 204 or m.statusCode == 304) _.body_bytes = 0;
         _.state = .HEADER;
         return false;
@@ -379,7 +379,7 @@ pub struct HTTPParser {
 
     fn handleHeader(*_) -> !bool {
         const line_str = (try _.consumeLine()) orelse return false;
-        defer _.allocator.free(line_str);
+        defer { unsafe { _.allocator.free(line_str); } }
         if (line_str.len > 0) {
             try _.parseHeader(line_str, &_.info.headers);
             return false;
@@ -439,7 +439,7 @@ pub struct HTTPParser {
 
     fn handleBodyChunkHead(*_) -> !bool {
         const line_str = (try _.consumeLine()) orelse return false;
-        defer _.allocator.free(line_str);
+        defer { unsafe { _.allocator.free(line_str); } }
         const sz = parseJsHexInt(line_str);
         _.body_bytes = sz;
         _.state = if (sz == 0) .BODY_CHUNKTRAILERS else .BODY_CHUNK;
@@ -448,7 +448,7 @@ pub struct HTTPParser {
 
     fn handleBodyChunkEmptyLine(*_) -> !bool {
         const line_str = (try _.consumeLine()) orelse return false;
-        defer _.allocator.free(line_str);
+        defer { unsafe { _.allocator.free(line_str); } }
         if (line_str.len != 0) return ParseError.ExpectedEmptyLine;
         _.state = .BODY_CHUNKHEAD;
         return false;
@@ -456,7 +456,7 @@ pub struct HTTPParser {
 
     fn handleBodyChunkTrailers(*_) -> !bool {
         const line_str = (try _.consumeLine()) orelse return false;
-        defer _.allocator.free(line_str);
+        defer { unsafe { _.allocator.free(line_str); } }
         if (line_str.len > 0) {
             try _.parseHeader(line_str, &_.trailers);
         } else {

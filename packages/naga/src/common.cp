@@ -525,7 +525,7 @@ pub fn formatLiteralWgsl(allocator: std.mem.Allocator, lit: Literal): ([]u8)! {
         .I32(v) => std.fmt.allocPrint(allocator, "{d}i", [v]),
         .U64(v) => std.fmt.allocPrint(allocator, "{d}lu", [v]),
         .I64(v) => std.fmt.allocPrint(allocator, "{d}li", [v]),
-        .Bool(v) => allocator.dupe(u8, if (v) "true" else "false"),
+        .Bool(v) => unsafe { allocator.dupe(u8, if (v) "true" else "false") },
         .AbstractInt(v) => std.fmt.allocPrint(allocator, "{d}", [v]),
         .AbstractFloat(v) => std.fmt.allocPrint(allocator, "{d}", [v]),
     };

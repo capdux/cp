@@ -2,6 +2,8 @@
 // Safe byte-range reader/writer over a file descriptor or buffer with reference counting.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FD, pread, pwrite, close } from "cap:sys";
 
 pub const FdSlicerError = error{
@@ -117,34 +119,33 @@ pub struct FdReadStream {
             try _.context.unref();
             return null;
         }
-        const buf = try allocator.alloc(u8, to_read);
-        errdefer allocator.free(buf);
+        const buf = try unsafe { allocator.alloc(u8, to_read) };
+        errdefer { unsafe { allocator.free(buf); } }
         const bytes_read = _.context.read(buf, 0, to_read, _.pos) catch |e| {
             _.destroy();
             return e;
         };
         if (bytes_read == 0) {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             _.destroyed = true;
             try _.context.unref();
             return null;
         }
         _.pos += @as(u64, bytes_read);
         if (bytes_read < buf.len) {
-            const shrunk = try allocator.realloc(buf, bytes_read);
+            const shrunk = try unsafe { allocator.realloc(buf, bytes_read) };
             return shrunk;
         }
         return buf;
     }
 
     pub fn readAll(*_, allocator: std.mem.Allocator): ([]u8) ! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         while (chunk := try _.readChunk(allocator, _.high_water_mark)) {
-            defer allocator.free(chunk);
-            try out.appendSlice(allocator, chunk);
+            defer { unsafe { allocator.free(chunk); } }
+            try out.appendSlice(chunk);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn destroy(*_) {

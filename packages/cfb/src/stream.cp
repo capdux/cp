@@ -574,8 +574,8 @@ pub fn writeDataToStream(
             // Preserve existing bytes [0..old_stream_len] (or prefix up to buf_offset_from_start
             // plus any tail beyond end_off — here end_off >= MINI_STREAM_CUTOFF > old_stream_len,
             // so we only need prefix [0..buf_offset_from_start]).
-            let tmp = try alloc.alloc(u8, buf_offset_from_start as usize);
-            defer alloc.free(tmp);
+            let tmp = try unsafe { alloc.alloc(u8, buf_offset_from_start as usize) };
+            defer { unsafe { alloc.free(tmp); } }
             {
                 let old_chain = try minialloc.openMiniChain(alloc, old_start_sector);
                 try old_chain.readExact(alloc, tmp);
@@ -642,8 +642,8 @@ pub fn resizeStream(
             new_start_sector = old_start_sector;
         } else {
             // Case 2c: Promote from mini-chain to regular chain.
-            let tmp = try alloc.alloc(u8, old_stream_len as usize);
-            defer alloc.free(tmp);
+            let tmp = try unsafe { alloc.alloc(u8, old_stream_len as usize) };
+            defer { unsafe { alloc.free(tmp); } }
             {
                 let old_chain = try minialloc.openMiniChain(alloc, old_start_sector);
                 try old_chain.readExact(alloc, tmp);
@@ -662,8 +662,8 @@ pub fn resizeStream(
             new_start_sector = END_OF_CHAIN;
         } else if (new_stream_len < (MINI_STREAM_CUTOFF as u64)) {
             // Case 3b: Demote from regular chain to mini-chain.
-            let tmp = try alloc.alloc(u8, new_stream_len as usize);
-            defer alloc.free(tmp);
+            let tmp = try unsafe { alloc.alloc(u8, new_stream_len as usize) };
+            defer { unsafe { alloc.free(tmp); } }
             {
                 let old_chain = try minialloc.openChain(alloc, old_start_sector, .Zero);
                 try old_chain.readExact(tmp);

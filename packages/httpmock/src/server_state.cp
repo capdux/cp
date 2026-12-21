@@ -3,6 +3,8 @@
 // diagnostics, forwarding rules, proxy rules, and traffic recording.
 // Mirrors crates.io/httpmock@0.9.0 src/server/state/{mod.rs, proxy.rs, record.rs}.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     HttpMockRequest,
     HttpMockResponse,
@@ -451,11 +453,11 @@ pub fn buildRecordedMockDefinition(
     let def = MockDefinition.init();
     errdefer def.deinit(alloc);
 
-    if (sch := req.scheme()) def.request.scheme = try alloc.dupe(u8, sch);
-    if (h := req.host()) def.request.host = try alloc.dupe(u8, h);
+    if (sch := req.scheme()) def.request.scheme = try unsafe { alloc.dupe(u8, sch) };
+    if (h := req.host()) def.request.host = try unsafe { alloc.dupe(u8, h) };
     def.request.port = req.port();
-    def.request.method = try alloc.dupe(u8, req.methodStr());
-    def.request.path = try alloc.dupe(u8, req.path());
+    def.request.method = try unsafe { alloc.dupe(u8, req.methodStr()) };
+    def.request.path = try unsafe { alloc.dupe(u8, req.path()) };
 
     // Record query params
     let qps = try req.queryParams(alloc);
@@ -504,15 +506,14 @@ fn shouldRecordHeader(allow_list: []const []u8, header_name: []const u8): bool {
 
 /// Serialize a slice of `MockDefinition`s to multi-document YAML (`---` separated).
 pub fn serializeMockDefsToYaml(alloc: std.mem.Allocator, mocks: []const MockDefinition): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..mocks.len) {
-        if (i > 0) try out.appendSlice(alloc, "---\n");
+        if (i > 0) try out.appendSlice("---\n");
         let st = try StaticMockDefinition.fromMockDefinition(alloc, &mocks[i]);
         defer st.deinit(alloc);
         const doc = try st.toYaml(alloc);
-        defer alloc.free(doc);
-        try out.appendSlice(alloc, doc);
+        defer { unsafe { alloc.free(doc); } }
+        try out.appendSlice(doc);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

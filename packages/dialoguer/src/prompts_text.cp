@@ -2,6 +2,8 @@
 // Ported from crates.io/dialoguer@0.12.1 (src/prompts/{confirm,input,password}.rs)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isSpace, strEq } from "cap:ascii";
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 import { Key, KeyKind } from "./error.cp";
@@ -163,16 +165,15 @@ pub struct Confirm {
 // ============================================================================
 
 fn encodeCharsToString(alloc: std.mem.Allocator, chars: []const u32): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let buf: [4]u8 = undefined;
     for (i of 0..chars.len) {
         const n = encodeCodepoint(chars[i], &buf);
         if (n > 0) {
-            try out.appendSlice(alloc, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn appendDecodedChars(alloc: std.mem.Allocator, chars: *std.ArrayList(u32), text: []const u8): !void {
@@ -370,7 +371,7 @@ pub struct Input {
 
                         if (position < chars.items.len) {
                             const tail = try encodeCharsToString(alloc, chars.items[position..chars.items.len]);
-                            defer alloc.free(tail);
+                            defer { unsafe { alloc.free(tail); } }
                             try term.writeStr(tail);
                             const total = position + prompt_len + (chars.items.len - position);
                             const total_line = total / line_size;
@@ -386,7 +387,7 @@ pub struct Input {
                 } else if (key.kind == .char_key && key.isPrintableChar()) {
                     try chars.insert(alloc, position, key.codepoint);
                     const tail = try encodeCharsToString(alloc, chars.items[position..chars.items.len]);
-                    defer alloc.free(tail);
+                    defer { unsafe { alloc.free(tail); } }
                     position += 1;
                     try term.writeStr(tail);
                     const tail_after = chars.items.len - position;
@@ -486,7 +487,7 @@ pub struct Input {
                 } else if (key.kind == .tab || key.kind == .arrow_right) {
                     if (comp := _.completion) {
                         const current = try encodeCharsToString(alloc, chars.items);
-                        defer alloc.free(current);
+                        defer { unsafe { alloc.free(current); } }
                         if (completed := comp.get(current)) {
                             try term.clearChars(chars.items.len);
                             chars.clearRetainingCapacity();
@@ -535,7 +536,7 @@ pub struct Input {
             try render.clear();
 
             if (chars.items.len == 0) {
-                alloc.free(input_str);
+                unsafe { alloc.free(input_str); }
                 if (def := _.default_val) {
                     if (err := _.runValidators(def)) {
                         try render.renderError(err);
@@ -545,7 +546,7 @@ pub struct Input {
                         try render.inputPromptSelection(_.completionPrompt(), def);
                     }
                     try term.flush();
-                    return try alloc.dupe(u8, def);
+                    return try unsafe { alloc.dupe(u8, def) };
                 } else if (!_.permit_empty) {
                     continue;
                 } else {
@@ -557,12 +558,12 @@ pub struct Input {
                         try render.inputPromptSelection(_.completionPrompt(), "");
                     }
                     try term.flush();
-                    return try alloc.dupe(u8, "");
+                    return try unsafe { alloc.dupe(u8, "") };
                 }
             }
 
             if (err := _.runValidators(input_str)) {
-                alloc.free(input_str);
+                unsafe { alloc.free(input_str); }
                 try render.renderError(err);
                 continue;
             }
@@ -608,7 +609,7 @@ pub struct Input {
             try render.clear();
 
             if (input_str.len == 0) {
-                alloc.free(input_str);
+                unsafe { alloc.free(input_str); }
                 if (def := _.default_val) {
                     if (err := _.runValidators(def)) {
                         try render.renderError(err);
@@ -618,7 +619,7 @@ pub struct Input {
                         try render.inputPromptSelection(_.completionPrompt(), def);
                     }
                     try term.flush();
-                    return try alloc.dupe(u8, def);
+                    return try unsafe { alloc.dupe(u8, def) };
                 } else if (!_.permit_empty) {
                     continue;
                 } else {
@@ -630,12 +631,12 @@ pub struct Input {
                         try render.inputPromptSelection(_.completionPrompt(), "");
                     }
                     try term.flush();
-                    return try alloc.dupe(u8, "");
+                    return try unsafe { alloc.dupe(u8, "") };
                 }
             }
 
             if (err := _.runValidators(input_str)) {
-                alloc.free(input_str);
+                unsafe { alloc.free(input_str); }
                 try render.renderError(err);
                 continue;
             }
@@ -652,7 +653,7 @@ pub struct Input {
     pub fn interactIntOn(alloc: std.mem.Allocator, term: *Term): !i64 {
         while (true) {
             const text = try _.interactTextOn(alloc, term);
-            defer alloc.free(text);
+            defer { unsafe { alloc.free(text); } }
             const parsed = std.fmt.parseInt(i64, text, 10) catch {
                 let render = TermThemeRenderer.new(term, _.theme);
                 try render.renderError("invalid integer");
@@ -789,7 +790,7 @@ pub struct Password {
 
             if (err := _.runValidators(password)) {
                 zeroizeBytes(password);
-                alloc.free(password);
+                unsafe { alloc.free(password); }
                 try render.renderError(err);
                 continue;
             }
@@ -798,11 +799,11 @@ pub struct Password {
                 const pw2 = try _.promptPassword(alloc, &render, conf_prompt);
                 const matches = strEq(password, pw2);
                 zeroizeBytes(pw2);
-                alloc.free(pw2);
+                unsafe { alloc.free(pw2); }
 
                 if (!matches) {
                     zeroizeBytes(password);
-                    alloc.free(password);
+                    unsafe { alloc.free(password); }
                     let mismatch_msg: []const u8 = "Passwords do not match";
                     if (m := _.confirm_mismatch_err) {
                         mismatch_msg = m;
@@ -829,8 +830,7 @@ pub struct Password {
             try render.term.flush();
 
             if (mask := _.mask_char) {
-                let chars = std.ArrayList(u32).empty;
-                defer chars.deinit(alloc);
+                let chars = ManagedVec<u32>.init(alloc);
                 let mask_buf: [4]u8 = undefined;
                 const mask_len = encodeCodepoint(mask, &mask_buf);
                 const mask_slice = mask_buf[0..mask_len];
@@ -838,7 +838,7 @@ pub struct Password {
                 while (true) {
                     const key = try render.term.readKey();
                     if (key.kind == .char_key && key.isPrintableChar()) {
-                        try chars.append(alloc, key.codepoint);
+                        try chars.push(key.codepoint);
                         if (mask_len > 0) {
                             try render.term.writeStr(mask_slice);
                         }
@@ -867,7 +867,7 @@ pub struct Password {
                 if (input.len > 0 || _.allow_empty_flag) {
                     return input;
                 }
-                alloc.free(input);
+                unsafe { alloc.free(input); }
             }
         }
     }

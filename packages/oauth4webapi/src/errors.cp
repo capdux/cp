@@ -65,10 +65,10 @@ pub struct WwwAuthenticateChallenge {
     pub parameters: std.ArrayList(WwwAuthenticateParam) = .empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.scheme);
+        unsafe { allocator.free(_.scheme); }
         for (p of _.parameters.items) {
-            allocator.free(p.key);
-            allocator.free(p.value);
+            unsafe { allocator.free(p.key); }
+            unsafe { allocator.free(p.value); }
         }
         _.parameters.deinit(allocator);
     }
@@ -82,7 +82,7 @@ pub struct WwwAuthenticateChallenge {
 }
 
 fn toLowerDup(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];

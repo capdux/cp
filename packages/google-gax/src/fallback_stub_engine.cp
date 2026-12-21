@@ -101,7 +101,7 @@ pub struct FallbackStubRegistry {
         }
 
         const url = try buildFallbackRpcUrl(alloc, _.endpoint, _.port, serviceName, methodName);
-        const bodyCopy = try alloc.dupe(u8, bodyJson);
+        const bodyCopy = try unsafe { alloc.dupe(u8, bodyJson) };
         return FallbackHttpRequest{
             method: "POST",
             fullUrl: url,

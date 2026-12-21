@@ -3,6 +3,8 @@
 // Mirrors `figment::value::ser`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Value, Num, Empty, FigmentDict } from "./value.cp";
 import { Tag } from "./tag.cp";
 import { quoteString } from "./escape.cp";
@@ -202,10 +204,9 @@ pub static class ValueSerializer {
 
     /// Formats a `Value` into compact JSON text.
     pub fn toJsonString(alloc: std.mem.Allocator, val: Value): ([]u8)! {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         writeValueJson(alloc, *out, val)?;
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -221,17 +222,17 @@ fn writeValueJson(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: Value)
             let buf: [4]u8 = [0; 4];
             const n: usize = std.unicode.utf8Encode(val.char_val, &buf) catch 0;
             const quoted = quoteString(alloc, buf[0..n])?;
-            defer alloc.free(quoted);
+            defer { unsafe { alloc.free(quoted); } }
             out.appendSlice(alloc, quoted)?;
         },
         .String => {
             const quoted = quoteString(alloc, val.str_val)?;
-            defer alloc.free(quoted);
+            defer { unsafe { alloc.free(quoted); } }
             out.appendSlice(alloc, quoted)?;
         },
         .Num => {
             const num_str = val.num_val.formatAlloc(alloc)?;
-            defer alloc.free(num_str);
+            defer { unsafe { alloc.free(num_str); } }
             out.appendSlice(alloc, num_str)?;
         },
         .Array => {
@@ -250,7 +251,7 @@ fn writeValueJson(alloc: std.mem.Allocator, out: *std.ArrayList(u8), val: Value)
                 if (i > 0) out.append(alloc, ',')?;
                 const entry = val.dict_val.entries.items[i];
                 const qk = quoteString(alloc, entry.key)?;
-                defer alloc.free(qk);
+                defer { unsafe { alloc.free(qk); } }
                 out.appendSlice(alloc, qk)?;
                 out.append(alloc, ':')?;
                 writeValueJson(alloc, out, entry.value)?;

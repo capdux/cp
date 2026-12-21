@@ -288,7 +288,7 @@ pub struct Frame {
     }
 
     pub static fn dataCopy(alloc: std.mem.Allocator, id: StreamId, payload: []const u8): !Frame {
-        const dup = try alloc.dupe(u8, payload);
+        const dup = try unsafe { alloc.dupe(u8, payload) };
         return Frame.dataOwned(id, dup);
     }
 
@@ -338,7 +338,7 @@ pub struct Frame {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.body.len > 0) {
-            alloc.free(_.body);
+            unsafe { alloc.free(_.body); }
         }
         _.body = emptyFrameBody();
     }

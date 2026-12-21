@@ -238,8 +238,8 @@ pub struct WebSocketCore {
                     continue;
                 }
 
-                let payload = _.allocator.alloc(u8, hdr.payload_len) catch return PollMessage.readyErr(WsError.fromIo(IoError.other("out of memory")));
-                defer _.allocator.free(payload);
+                let payload = unsafe { _.allocator.alloc(u8, hdr.payload_len) } catch return PollMessage.readyErr(WsError.fromIo(IoError.other("out of memory")));
+                defer { unsafe { _.allocator.free(payload); } }
                 if (hdr.payload_len > 0) {
                     @memcpy(payload, avail[hdr.header_len .. frame_total]);
                     if (hdr.masked) Mask.apply(payload, hdr.mask_key);
@@ -437,7 +437,7 @@ pub struct SharedWebSocket {
     ref_count: usize = 2,
 
     static fn create(alloc: std.mem.Allocator, stream: WebSocketStream, pair_id: u64): (*SharedWebSocket!)! {
-        let ptr = alloc.create(SharedWebSocket)?;
+        let ptr = unsafe { alloc.create(SharedWebSocket) }?;
         unsafe { ptr.* = SharedWebSocket{ stream: stream, pair_id: pair_id, ref_count: 2 }; }
         return ptr;
     }
@@ -486,7 +486,7 @@ pub fn reuniteStream(alloc: std.mem.Allocator, sender: WebSocketSender, receiver
     if (!sender.isPairOf(receiver)) return null;
     unsafe {
         const ws = sender.shared.stream;
-        alloc.destroy(sender.shared);
+        unsafe { alloc.destroy(sender.shared); }
         return ws;
     }
 }

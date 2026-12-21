@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const ImplTuplesError = error{
     MissingMacroArgs,
     TooManyMacroArgs,
@@ -68,7 +70,7 @@ pub fn generateTupleElementIdents(allocator: std.mem.Allocator, count: usize): !
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            allocator.free(out.items[k]);
+            unsafe { allocator.free(out.items[k]); }
             k += 1;
         }
         out.deinit(allocator);
@@ -85,10 +87,10 @@ pub fn generateTupleElementIdents(allocator: std.mem.Allocator, count: usize): !
 pub fn freeOwnedStrings(allocator: std.mem.Allocator, items: [][]u8) {
     let i: usize = 0;
     while (i < items.len) {
-        allocator.free(items[i]);
+        unsafe { allocator.free(items[i]); }
         i += 1;
     }
-    allocator.free(items);
+    unsafe { allocator.free(items); }
 }
 
 pub fn isIdentChar(c: u8): bool {
@@ -109,19 +111,18 @@ pub fn isUnitReturnType(ret_ty: []const u8): bool {
 /// Format the tuple type `(TupleElement0, TupleElement1, )` or `(&TupleElement0, ...)`
 /// matching upstream `( #( #tuple_elements, )* )`.
 pub fn formatTupleSelfType(allocator: std.mem.Allocator, tuples: []const []const u8, ref_tuples: bool): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '(');
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('(');
     let i: usize = 0;
     while (i < tuples.len) {
-        if (i > 0) try out.append(allocator, ' ');
-        if (ref_tuples) try out.append(allocator, '&');
-        try out.appendSlice(allocator, tuples[i]);
-        try out.append(allocator, ',');
+        if (i > 0) try out.appendByte(' ');
+        if (ref_tuples) try out.appendByte('&');
+        try out.appendSlice(tuples[i]);
+        try out.appendByte(',');
         i += 1;
     }
-    try out.append(allocator, ')');
-    return out.toOwnedSlice(allocator);
+    try out.appendByte(')');
+    return out.toOwnedSlice();
 }
 
 /// Merge existing generic parameters with tuple element generics (`TupleElement0: Bound, ...`).
@@ -136,51 +137,49 @@ pub fn buildImplGenerics(
         inner_existing = std.mem.trim(u8, inner_existing[1 .. inner_existing.len - 1], " \t\r\n");
     }
     if (inner_existing.len == 0 and tuples.len == 0) {
-        return allocator.dupe(u8, "");
+        return unsafe { allocator.dupe(u8, "") };
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '<');
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('<');
     let need_comma = false;
     if (inner_existing.len > 0) {
-        try out.appendSlice(allocator, inner_existing);
+        try out.appendSlice(inner_existing);
         need_comma = true;
     }
     let i: usize = 0;
     while (i < tuples.len) {
-        if (need_comma) try out.appendSlice(allocator, ", ");
-        try out.appendSlice(allocator, tuples[i]);
+        if (need_comma) try out.appendSlice(", ");
+        try out.appendSlice(tuples[i]);
         if (b := bound) {
             if (b.len > 0) {
-                try out.appendSlice(allocator, ": ");
-                try out.appendSlice(allocator, b);
+                try out.appendSlice(": ");
+                try out.appendSlice(b);
             }
         }
         need_comma = true;
         i += 1;
     }
-    try out.append(allocator, '>');
-    return out.toOwnedSlice(allocator);
+    try out.appendByte('>');
+    return out.toOwnedSlice();
 }
 
 /// Replace all whole-word occurrences of `search` in `src` with `replace`.
 pub fn replaceWholeIdent(allocator: std.mem.Allocator, src: []const u8, search: []const u8, replace: []const u8): ![]u8 {
-    if (search.len == 0) return allocator.dupe(u8, src);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    if (search.len == 0) return unsafe { allocator.dupe(u8, src) };
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < src.len) {
         if (i + search.len <= src.len and std.mem.eql(u8, src[i .. i + search.len], search)) {
             const left_ok = i == 0 or !isIdentChar(src[i - 1]);
             const right_ok = (i + search.len == src.len) or !isIdentChar(src[i + search.len]);
             if (left_ok and right_ok) {
-                try out.appendSlice(allocator, replace);
+                try out.appendSlice(replace);
                 i += search.len;
                 continue;
             }
         }
-        try out.append(allocator, src[i]);
+        try out.appendByte(src[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

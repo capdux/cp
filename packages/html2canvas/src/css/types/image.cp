@@ -56,7 +56,7 @@ pub struct CSSImageValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_url && _.url.len > 0) {
-            alloc.free(_.url);
+            unsafe { alloc.free(_.url); }
             _.url = "";
             _.owned_url = false;
         }
@@ -81,7 +81,7 @@ pub struct CSSImageValue {
         out.stops = std.ArrayListUnmanaged(UnprocessedColorStop).empty;
         out.owned_url = false;
         if (_.url.len > 0) {
-            out.url = try alloc.dupe(u8, _.url);
+            out.url = try unsafe { alloc.dupe(u8, _.url) };
             out.owned_url = true;
         }
         errdefer out.deinit(alloc);
@@ -318,7 +318,7 @@ pub fn parseWebkitGradient(alloc: std.mem.Allocator, values: []const CSSValue): 
 
 pub fn parseImage(alloc: std.mem.Allocator, val: CSSValue): !CSSImageValue {
     if (isUrlToken(val)) {
-        const copy = try alloc.dupe(u8, val.token.value);
+        const copy = try unsafe { alloc.dupe(u8, val.token.value) };
         return CSSImageValue {
             kind: CSSImageType.Url,
             url: copy,
@@ -329,7 +329,7 @@ pub fn parseImage(alloc: std.mem.Allocator, val: CSSValue): !CSSImageValue {
         if (asciiEqualsIgnoreCase(val.name, "url")) {
             for (v of val.values.items) {
                 if (isStringToken(v) || isUrlToken(v)) {
-                    const copy = try alloc.dupe(u8, v.token.value);
+                    const copy = try unsafe { alloc.dupe(u8, v.token.value) };
                     return CSSImageValue {
                         kind: CSSImageType.Url,
                         url: copy,
@@ -372,8 +372,8 @@ pub fn processColorStops(alloc: std.mem.Allocator, stops: []const UnprocessedCol
     errdefer out.deinit(alloc);
     if (stops.len == 0) return out;
 
-    let resolved = try alloc.alloc(f64?, stops.len);
-    defer alloc.free(resolved);
+    let resolved = try unsafe { alloc.alloc(f64?, stops.len) };
+    defer { unsafe { alloc.free(resolved); } }
 
     let i: usize = 0;
     while (i < stops.len) {

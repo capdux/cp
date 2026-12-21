@@ -3,6 +3,8 @@
 // Migrated from @jsonjoy.com/fs-core/lib/json.js & Superblock.js
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { DEFAULT_DIR_MODE, SEP } from "./constants.cp";
 import { FsError } from "./errors.cp";
 import { resolvePath, joinPaths, dirname } from "./path_util.cp";
@@ -15,10 +17,10 @@ pub struct JsonFileEntry {
     pub content: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
         _.path = &.{};
         if (c := _.content) {
-            alloc.free(c);
+            unsafe { alloc.free(c); }
             _.content = null;
         }
     }
@@ -70,21 +72,20 @@ pub struct DirectoryJson {
 
     /// Serialize this DirectoryJson into a valid JSON object string
     pub fn toJsonString(alloc: std.mem.Allocator): ([]u8)! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.append(alloc, '{');
+        let out = OwnedBytes.init(alloc);
+        try out.appendByte('{');
         for (i of 0.._.entries.items.len) {
-            if (i > 0) try out.append(alloc, ',');
+            if (i > 0) try out.appendByte(',');
             try appendJsonEscapedString(alloc, *out, _.entries.items[i].path);
-            try out.append(alloc, ':');
+            try out.appendByte(':');
             if (c := _.entries.items[i].content) {
                 try appendJsonEscapedString(alloc, *out, c);
             } else {
-                try out.appendSlice(alloc, "null");
+                try out.appendSlice("null");
             }
         }
-        try out.append(alloc, '}');
-        return out.toOwnedSlice(alloc);
+        try out.appendByte('}');
+        return out.toOwnedSlice();
     }
 }
 
@@ -101,23 +102,23 @@ pub fn sbFromJSON(
     cwd: []const u8,
 ): void! {
     const base = try resolvePath(sb.alloc, sb.cwd, if (cwd.len == 0) "/" else cwd);
-    defer sb.alloc.free(base);
+    defer { unsafe { sb.alloc.free(base); } }
 
     for (i of 0..entries.len) {
         const pair = entries[i];
         const full = try joinPaths(sb.alloc, base, pair.path);
-        defer sb.alloc.free(full);
+        defer { unsafe { sb.alloc.free(full); } }
 
         if (content := pair.content) {
             const parent_dir = dirname(full);
             if (!std.mem.eql(u8, parent_dir, "/") && !std.mem.eql(u8, parent_dir, ".")) {
                 const created = try sbMkdirSync(sb, parent_dir, MkdirOptions{ .recursive = true, .mode = DEFAULT_DIR_MODE });
-                if (c := created) sb.alloc.free(c);
+                if (c := created) unsafe { sb.alloc.free(c); }
             }
             try sbWriteFileSync(sb, full, content, WriteFileOptions{});
         } else {
             const created = try sbMkdirSync(sb, full, MkdirOptions{ .recursive = true, .mode = DEFAULT_DIR_MODE });
-            if (c := created) sb.alloc.free(c);
+            if (c := created) unsafe { sb.alloc.free(c); }
         }
     }
 }
@@ -157,10 +158,10 @@ fn exportLinkToJson(
 
     if (node.isFile()) {
         const abs = try link.getPath(sb.alloc);
-        errdefer sb.alloc.free(abs);
+        errdefer { unsafe { sb.alloc.free(abs); } }
         const key = try formatExportKey(sb.alloc, abs, relative_prefix);
-        sb.alloc.free(abs);
-        const content_copy = try sb.alloc.dupe(u8, node.viewBytes());
+        unsafe { sb.alloc.free(abs); }
+        const content_copy = try unsafe { sb.alloc.dupe(u8, node.viewBytes()) };
         try out.entries.append(sb.alloc, JsonFileEntry{
             .path = key,
             .content = content_copy,
@@ -172,9 +173,9 @@ fn exportLinkToJson(
         if (link.isEmptyDir()) {
             if (!link.is_root) {
                 const abs = try link.getPath(sb.alloc);
-                errdefer sb.alloc.free(abs);
+                errdefer { unsafe { sb.alloc.free(abs); } }
                 const key = try formatExportKey(sb.alloc, abs, relative_prefix);
-                sb.alloc.free(abs);
+                unsafe { sb.alloc.free(abs); }
                 try out.entries.append(sb.alloc, JsonFileEntry{
                     .path = key,
                     .content = null,
@@ -185,7 +186,7 @@ fn exportLinkToJson(
         let child_names = try link.collectSortedChildNames(sb.alloc);
         defer {
             for (i of 0..child_names.items.len) {
-                sb.alloc.free(child_names.items[i]);
+                unsafe { sb.alloc.free(child_names.items[i]); }
             }
             child_names.deinit(sb.alloc);
         }
@@ -206,10 +207,10 @@ fn formatExportKey(alloc: std.mem.Allocator, abs_path: []const u8, relative_pref
             if (start < abs_path.len && abs_path[start] == SEP) {
                 start += 1;
             }
-            return alloc.dupe(u8, abs_path[start..abs_path.len]);
+            return unsafe { alloc.dupe(u8, abs_path[start..abs_path.len]) };
         }
     }
-    return alloc.dupe(u8, abs_path);
+    return unsafe { alloc.dupe(u8, abs_path) };
 }
 
 /// Export the filesystem directly to a JSON string
@@ -224,7 +225,7 @@ pub fn sbToJsonString(sb: *Superblock): ([]u8)! {
 /// and populate the Superblock relative to `cwd`.
 pub fn sbFromJsonString(sb: *Superblock, json_text: []const u8, cwd: []const u8): void! {
     const base = try resolvePath(sb.alloc, sb.cwd, if (cwd.len == 0) "/" else cwd);
-    defer sb.alloc.free(base);
+    defer { unsafe { sb.alloc.free(base); } }
 
     let parser = JsonObjParser{
         .src = json_text,
@@ -268,7 +269,7 @@ struct JsonObjParser {
             // Empty nested object creates an empty directory
             if (!std.mem.eql(u8, dir_abs, "/")) {
                 const c = try sbMkdirSync(sb, dir_abs, MkdirOptions{ .recursive = true, .mode = DEFAULT_DIR_MODE });
-                if (p := c) sb.alloc.free(p);
+                if (p := c) unsafe { sb.alloc.free(p); }
             }
             return;
         }
@@ -276,7 +277,7 @@ struct JsonObjParser {
         while (true) {
             _.skipWs();
             const key = try _.parseString(sb.alloc);
-            defer sb.alloc.free(key);
+            defer { unsafe { sb.alloc.free(key); } }
 
             _.skipWs();
             if (_.pos >= _.src.len || _.src[_.pos] != ':') {
@@ -289,7 +290,7 @@ struct JsonObjParser {
                 try resolvePath(sb.alloc, "/", key)
             else
                 try joinPaths(sb.alloc, dir_abs, key);
-            defer sb.alloc.free(entry_path);
+            defer { unsafe { sb.alloc.free(entry_path); } }
 
             if (_.pos >= _.src.len) {
                 return FsError.InvalidJson;
@@ -297,11 +298,11 @@ struct JsonObjParser {
             const ch = _.src[_.pos];
             if (ch == '"') {
                 const val = try _.parseString(sb.alloc);
-                defer sb.alloc.free(val);
+                defer { unsafe { sb.alloc.free(val); } }
                 const parent_dir = dirname(entry_path);
                 if (!std.mem.eql(u8, parent_dir, "/") && !std.mem.eql(u8, parent_dir, ".")) {
                     const c = try sbMkdirSync(sb, parent_dir, MkdirOptions{ .recursive = true, .mode = DEFAULT_DIR_MODE });
-                    if (p := c) sb.alloc.free(p);
+                    if (p := c) unsafe { sb.alloc.free(p); }
                 }
                 try sbWriteFileSync(sb, entry_path, val, WriteFileOptions{});
             } else if (ch == '{') {
@@ -310,7 +311,7 @@ struct JsonObjParser {
                 if (_.pos + 4 <= _.src.len && std.mem.eql(u8, _.src[_.pos..(_.pos + 4)], "null")) {
                     _.pos += 4;
                     const c = try sbMkdirSync(sb, entry_path, MkdirOptions{ .recursive = true, .mode = DEFAULT_DIR_MODE });
-                    if (p := c) sb.alloc.free(p);
+                    if (p := c) unsafe { sb.alloc.free(p); }
                 } else {
                     return FsError.InvalidJson;
                 }
@@ -339,47 +340,46 @@ struct JsonObjParser {
             return FsError.InvalidJson;
         }
         _.pos += 1;
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                return out.toOwnedSlice(alloc);
+                return out.toOwnedSlice();
             }
             if (c == '\\') {
                 if (_.pos >= _.src.len) return FsError.InvalidJson;
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => try out.append(alloc, '"'),
-                    '\\' => try out.append(alloc, '\\'),
-                    '/' => try out.append(alloc, '/'),
-                    'b' => try out.append(alloc, 0x08),
-                    'f' => try out.append(alloc, 0x0C),
-                    'n' => try out.append(alloc, '\n'),
-                    'r' => try out.append(alloc, '\r'),
-                    't' => try out.append(alloc, '\t'),
+                    '"' => try out.appendByte('"'),
+                    '\\' => try out.appendByte('\\'),
+                    '/' => try out.appendByte('/'),
+                    'b' => try out.appendByte(0x08),
+                    'f' => try out.appendByte(0x0C),
+                    'n' => try out.appendByte('\n'),
+                    'r' => try out.appendByte('\r'),
+                    't' => try out.appendByte('\t'),
                     'u' => {
                         if (_.pos + 4 > _.src.len) return FsError.InvalidJson;
                         const cp = parseHex4(_.src[_.pos..(_.pos + 4)]) ?? return FsError.InvalidJson;
                         _.pos += 4;
                         if (cp < 0x80) {
-                            try out.append(alloc, cp as u8);
+                            try out.appendByte(cp as u8);
                         } else if (cp < 0x800) {
-                            try out.append(alloc, (0xC0 | (cp >> 6)) as u8);
-                            try out.append(alloc, (0x80 | (cp & 0x3F)) as u8);
+                            try out.appendByte((0xC0 | (cp >> 6)) as u8);
+                            try out.appendByte((0x80 | (cp & 0x3F)) as u8);
                         } else {
-                            try out.append(alloc, (0xE0 | (cp >> 12)) as u8);
-                            try out.append(alloc, (0x80 | ((cp >> 6) & 0x3F)) as u8);
-                            try out.append(alloc, (0x80 | (cp & 0x3F)) as u8);
+                            try out.appendByte((0xE0 | (cp >> 12)) as u8);
+                            try out.appendByte((0x80 | ((cp >> 6) & 0x3F)) as u8);
+                            try out.appendByte((0x80 | (cp & 0x3F)) as u8);
                         }
                     },
                     else => return FsError.InvalidJson,
                 }
             } else {
-                try out.append(alloc, c);
+                try out.appendByte(c);
             }
         }
         return FsError.InvalidJson;

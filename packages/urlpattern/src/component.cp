@@ -2,6 +2,8 @@
 // Mirrors crates.io/urlpattern@0.6.0 src/component.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { UrlPatternErr } from "./error.cp";
 import {
     Part,
@@ -46,7 +48,7 @@ pub struct Component {
         defer freeParts(allocator, parts);
 
         const pat_str = try generatePatternString(allocator, parts, options);
-        errdefer allocator.free(pat_str);
+        errdefer { unsafe { allocator.free(pat_str); } }
 
         let re_spec = try generateRegexAndNameList(allocator, parts, options);
         errdefer re_spec.deinit(allocator);
@@ -80,12 +82,12 @@ pub struct Component {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.pattern_string);
-        allocator.free(_.regex_string);
+        unsafe { allocator.free(_.pattern_string); }
+        unsafe { allocator.free(_.regex_string); }
         for (n of _.group_names) {
-            allocator.free(n);
+            unsafe { allocator.free(n); }
         }
-        allocator.free(_.group_names);
+        unsafe { allocator.free(_.group_names); }
         _.matcher.deinit(allocator);
     }
 }
@@ -128,18 +130,16 @@ fn buildOptimizedMatcher(
 
     if (can_single_capture and capture_idx != null) {
         const ci = capture_idx.?;
-        let prefix_buf: std.ArrayList(u8) = .empty;
-        defer prefix_buf.deinit(allocator);
+        let prefix_buf = OwnedBytes.init(allocator);
         for (i of 0..ci) {
-            try prefix_buf.appendSlice(allocator, parts[i].value);
+            try prefix_buf.appendSlice(parts[i].value);
         }
-        try prefix_buf.appendSlice(allocator, parts[ci].prefix);
+        try prefix_buf.appendSlice(parts[ci].prefix);
 
-        let suffix_buf: std.ArrayList(u8) = .empty;
-        defer suffix_buf.deinit(allocator);
-        try suffix_buf.appendSlice(allocator, parts[ci].suffix);
+        let suffix_buf = OwnedBytes.init(allocator);
+        try suffix_buf.appendSlice(parts[ci].suffix);
         for (i of (ci + 1)..parts.len) {
-            try suffix_buf.appendSlice(allocator, parts[i].value);
+            try suffix_buf.appendSlice(parts[i].value);
         }
 
         const is_full = (parts[ci].kind == PartType.FullWildcard);

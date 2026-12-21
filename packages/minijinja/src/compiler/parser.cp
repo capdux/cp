@@ -7,6 +7,8 @@
 // Ported from `minijinja@3.1.0/src/compiler/parser.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Span, Result } from "../error.cp";
 import { SyntaxConfig, WhitespaceConfig } from "../syntax.cp";
@@ -127,7 +129,7 @@ pub struct Parser {
         const msg = std.fmt.allocPrint(_.alloc, "expected keyword '{s}'", .{kw}) catch {
             return MjError.syntaxError("expected keyword", tok.span);
         };
-        defer _.alloc.free(msg);
+        defer { unsafe { _.alloc.free(msg); } }
         return MjError.syntaxErrorOwned(_.alloc, msg, tok.span) catch MjError.syntaxError("expected keyword", tok.span);
     }
 
@@ -150,13 +152,12 @@ pub struct Parser {
     /// Parses a complete template into `arena.root_stmt` (a `StmtKind.Template` node).
     pub fn parseTemplate(*_): MjError? {
         const start_span = _.current().span;
-        let stmts: std.ArrayListUnmanaged(StmtId) = .empty;
-        defer stmts.deinit(_.alloc);
+        let stmts = ManagedVec<StmtId>.init(_.alloc);
 
         while (!_.check(TokenKind.Eof)) {
             const stmt_res = _.parseStmt();
             if (stmt_res.isErr()) return stmt_res.unwrapErr();
-            stmts.append(_.alloc, stmt_res.unwrap()) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            stmts.push(stmt_res.unwrap()) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         }
         const range = _.arena.addStmtIds(_.alloc, stmts.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         const root = _.arena.addStmt(_.alloc, StmtNode{
@@ -185,8 +186,7 @@ pub struct Parser {
     // =========================================================================
 
     fn parseBodyUntil(*_, stop_tags: []const []const u8): Result([2]u32) {
-        let stmts: std.ArrayListUnmanaged(StmtId) = .empty;
-        defer stmts.deinit(_.alloc);
+        let stmts = ManagedVec<StmtId>.init(_.alloc);
 
         while (!_.check(TokenKind.Eof)) {
             if (_.check(TokenKind.BlockStart)) {
@@ -197,7 +197,7 @@ pub struct Parser {
             }
             const stmt_res = _.parseStmt();
             if (stmt_res.isErr()) return Result([2]u32){ .Err = stmt_res.unwrapErr() };
-            stmts.append(_.alloc, stmt_res.unwrap()) catch {
+            stmts.push(stmt_res.unwrap()) catch {
                 return Result([2]u32){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -292,7 +292,7 @@ pub struct Parser {
         const msg = std.fmt.allocPrint(_.alloc, "unknown statement '{s}'", .{tag.text}) catch {
             return Result(StmtId){ .Err = MjError.syntaxError("unknown statement", tag.span) };
         };
-        defer _.alloc.free(msg);
+        defer { unsafe { _.alloc.free(msg); } }
         const err = MjError.syntaxErrorOwned(_.alloc, msg, tag.span) catch MjError.syntaxError("unknown statement", tag.span);
         return Result(StmtId){ .Err = err };
     }
@@ -436,8 +436,7 @@ pub struct Parser {
     }
 
     fn parseWithStmt(*_, start_span: Span): Result(StmtId) {
-        let assigns: std.ArrayListUnmanaged(NamedExpr) = .empty;
-        defer assigns.deinit(_.alloc);
+        let assigns = ManagedVec<NamedExpr>.init(_.alloc);
 
         while (!_.check(TokenKind.BlockEnd) && !_.check(TokenKind.Eof)) {
             if (assigns.items.len > 0) {
@@ -453,7 +452,7 @@ pub struct Parser {
             const duped = _.arena.dupeStr(_.alloc, name_res.unwrap().text) catch {
                 return Result(StmtId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
-            assigns.append(_.alloc, NamedExpr{ name: duped, expr: val_res.unwrap() }) catch {
+            assigns.push(NamedExpr{ name: duped, expr: val_res.unwrap() }) catch {
                 return Result(StmtId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -723,8 +722,7 @@ pub struct Parser {
         if (expr_res.isErr()) return Result(StmtId){ .Err = expr_res.unwrapErr() };
         if (kw_err := _.expectKeyword("import")) return Result(StmtId){ .Err = kw_err };
 
-        let names: std.ArrayListUnmanaged(NamedExpr) = .empty;
-        defer names.deinit(_.alloc);
+        let names = ManagedVec<NamedExpr>.init(_.alloc);
 
         while (true) {
             const item_res = _.expectIdent();
@@ -740,7 +738,7 @@ pub struct Parser {
                     return Result(StmtId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
             }
-            names.append(_.alloc, NamedExpr{ name: item_name, alias: alias_opt, expr: NO_NODE }) catch {
+            names.push(NamedExpr{ name: item_name, alias: alias_opt, expr: NO_NODE }) catch {
                 return Result(StmtId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             if (!_.matchKind(TokenKind.Comma)) break;
@@ -781,8 +779,7 @@ pub struct Parser {
         const open_p = _.expectKind(TokenKind.ParenOpen);
         if (open_p.isErr()) return Result(StmtId){ .Err = open_p.unwrapErr() };
 
-        let params: std.ArrayListUnmanaged(NamedExpr) = .empty;
-        defer params.deinit(_.alloc);
+        let params = ManagedVec<NamedExpr>.init(_.alloc);
 
         if (!_.check(TokenKind.ParenClose)) {
             while (true) {
@@ -797,7 +794,7 @@ pub struct Parser {
                     if (d_res.isErr()) return Result(StmtId){ .Err = d_res.unwrapErr() };
                     def_expr = d_res.unwrap();
                 }
-                params.append(_.alloc, NamedExpr{ name: p_name, expr: def_expr }) catch {
+                params.push(NamedExpr{ name: p_name, expr: def_expr }) catch {
                     return Result(StmtId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 if (!_.matchKind(TokenKind.Comma)) break;
@@ -841,8 +838,7 @@ pub struct Parser {
     }
 
     fn parseCallBlockStmt(*_, start_span: Span): Result(StmtId) {
-        let caller_params: std.ArrayListUnmanaged(NamedExpr) = .empty;
-        defer caller_params.deinit(_.alloc);
+        let caller_params = ManagedVec<NamedExpr>.init(_.alloc);
 
         // Optional caller args: `{% call(a, b) macro_call() %}`
         if (_.matchKind(TokenKind.ParenOpen)) {
@@ -859,7 +855,7 @@ pub struct Parser {
                         if (d_res.isErr()) return Result(StmtId){ .Err = d_res.unwrapErr() };
                         def_expr = d_res.unwrap();
                     }
-                    caller_params.append(_.alloc, NamedExpr{ name: p_name, expr: def_expr }) catch {
+                    caller_params.push(NamedExpr{ name: p_name, expr: def_expr }) catch {
                         return Result(StmtId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                     if (!_.matchKind(TokenKind.Comma)) break;
@@ -924,17 +920,16 @@ pub struct Parser {
         if (first_res.isErr()) return first_res;
         if (!_.check(TokenKind.Comma)) return first_res;
 
-        let items: std.ArrayListUnmanaged(ExprId) = .empty;
-        defer items.deinit(_.alloc);
+        let items = ManagedVec<ExprId>.init(_.alloc);
         const start_span = _.arena.getExpr(first_res.unwrap()).span;
-        items.append(_.alloc, first_res.unwrap()) catch {
+        items.push(first_res.unwrap()) catch {
             return Result(ExprId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         while (_.matchKind(TokenKind.Comma)) {
             if (_.checkIdent("in") || _.check(TokenKind.Assign) || _.check(TokenKind.ParenClose)) break;
             const next_res = _.parseSingleAssignTarget();
             if (next_res.isErr()) return next_res;
-            items.append(_.alloc, next_res.unwrap()) catch {
+            items.push(next_res.unwrap()) catch {
                 return Result(ExprId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -1498,8 +1493,7 @@ pub struct Parser {
         const open_p = _.expectKind(TokenKind.ParenOpen);
         if (open_p.isErr()) return Result([2]u32){ .Err = open_p.unwrapErr() };
 
-        let args: std.ArrayListUnmanaged(CallArg) = .empty;
-        defer args.deinit(_.alloc);
+        let args = ManagedVec<CallArg>.init(_.alloc);
 
         if (!_.check(TokenKind.ParenClose)) {
             while (true) {
@@ -1511,7 +1505,7 @@ pub struct Parser {
                     const duped = _.arena.dupeStr(_.alloc, k_tok.text) catch {
                         return Result([2]u32){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
-                    args.append(_.alloc, CallArg{
+                    args.push(CallArg{
                         kw_name: duped,
                         expr: val_res.unwrap(),
                         is_kwarg: true,
@@ -1521,7 +1515,7 @@ pub struct Parser {
                 } else {
                     const val_res = _.parseExpr();
                     if (val_res.isErr()) return Result([2]u32){ .Err = val_res.unwrapErr() };
-                    args.append(_.alloc, CallArg{
+                    args.push(CallArg{
                         kw_name: null,
                         expr: val_res.unwrap(),
                         is_kwarg: false,
@@ -1663,8 +1657,7 @@ pub struct Parser {
             },
             .BraceOpen => {
                 * = _.advance();
-                let pairs: std.ArrayListUnmanaged(ExprPair) = .empty;
-                defer pairs.deinit(_.alloc);
+                let pairs = ManagedVec<ExprPair>.init(_.alloc);
                 if (!_.check(TokenKind.BraceClose)) {
                     while (true) {
                         const k_res = _.parseExpr();
@@ -1673,7 +1666,7 @@ pub struct Parser {
                         if (col.isErr()) return Result(ExprId){ .Err = col.unwrapErr() };
                         const v_res = _.parseExpr();
                         if (v_res.isErr()) return v_res;
-                        pairs.append(_.alloc, ExprPair{ key: k_res.unwrap(), val: v_res.unwrap() }) catch {
+                        pairs.push(ExprPair{ key: k_res.unwrap(), val: v_res.unwrap() }) catch {
                             return Result(ExprId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                         };
                         if (!_.matchKind(TokenKind.Comma)) break;

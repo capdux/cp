@@ -234,8 +234,8 @@ pub struct PartialFnV {
     bound: []const RValue,
 
     pub fn call(alloc: std.mem.Allocator, rest: []const RValue): RValue! {
-        let combined = try alloc.alloc(RValue, _.bound.len + rest.len);
-        defer alloc.free(combined);
+        let combined = try unsafe { alloc.alloc(RValue, _.bound.len + rest.len) };
+        defer { unsafe { alloc.free(combined); } }
         let i: usize = 0;
         while (i < _.bound.len) : (i += 1) {
             combined[i] = _.bound[i];
@@ -258,8 +258,8 @@ pub struct PartialRightFnV {
     bound: []const RValue,
 
     pub fn call(alloc: std.mem.Allocator, leading: []const RValue): RValue! {
-        let combined = try alloc.alloc(RValue, leading.len + _.bound.len);
-        defer alloc.free(combined);
+        let combined = try unsafe { alloc.alloc(RValue, leading.len + _.bound.len) };
+        defer { unsafe { alloc.free(combined); } }
         let i: usize = 0;
         while (i < leading.len) : (i += 1) {
             combined[i] = leading[i];
@@ -539,8 +539,8 @@ pub fn converge(
     branches: []const (fn (In) BranchOut),
     input: In,
 ): Out! {
-    let results = try alloc.alloc(BranchOut, branches.len);
-    defer alloc.free(results);
+    let results = try unsafe { alloc.alloc(BranchOut, branches.len) };
+    defer { unsafe { alloc.free(results); } }
     let i: usize = 0;
     while (i < branches.len) : (i += 1) {
         results[i] = branches[i](input);
@@ -586,7 +586,7 @@ pub fn juxt(
     fns: []const (fn (In) Out),
     input: In,
 ): ([]Out)! {
-    let out = try alloc.alloc(Out, fns.len);
+    let out = try unsafe { alloc.alloc(Out, fns.len) };
     let i: usize = 0;
     while (i < fns.len) : (i += 1) {
         out[i] = fns[i](input);
@@ -733,7 +733,7 @@ pub fn lift2(
     xs: []const A,
     ys: []const B,
 ): ([]R)! {
-    let out = try alloc.alloc(R, xs.len * ys.len);
+    let out = try unsafe { alloc.alloc(R, xs.len * ys.len) };
     let pos: usize = 0;
     let i: usize = 0;
     while (i < xs.len) : (i += 1) {
@@ -758,7 +758,7 @@ pub fn lift3(
     ys: []const B,
     zs: []const C,
 ): ([]R)! {
-    let out = try alloc.alloc(R, xs.len * ys.len * zs.len);
+    let out = try unsafe { alloc.alloc(R, xs.len * ys.len * zs.len) };
     let pos: usize = 0;
     let i: usize = 0;
     while (i < xs.len) : (i += 1) {
@@ -782,7 +782,7 @@ pub fn addIndexMap(
     func: fn (A, usize, []const A) B,
     list: []const A,
 ): ([]B)! {
-    let out = try alloc.alloc(B, list.len);
+    let out = try unsafe { alloc.alloc(B, list.len) };
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         out[i] = func(list[i], i, list);

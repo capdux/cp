@@ -345,8 +345,8 @@ pub struct AxisHints {
         // Sort edges by ascending `fpos` and remap segment edgeIdx
         const ne = _.edges.items.len;
         if (ne > 1) {
-            let perm = _.allocator.alloc(usize, ne) catch return;
-            defer _.allocator.free(perm);
+            let perm = unsafe { _.allocator.alloc(usize, ne) } catch return;
+            defer { unsafe { _.allocator.free(perm); } }
             let p: usize = 0;
             while (p < ne) : (p += 1) perm[p] = p;
 
@@ -366,8 +366,8 @@ pub struct AxisHints {
             }
 
             // Build inverse mapping oldIdx -> newIdx
-            let inv = _.allocator.alloc(u16, ne) catch return;
-            defer _.allocator.free(inv);
+            let inv = unsafe { _.allocator.alloc(u16, ne) } catch return;
+            defer { unsafe { _.allocator.free(inv); } }
             let q: usize = 0;
             while (q < ne) : (q += 1) {
                 inv[perm[q]] = @intCast(q);

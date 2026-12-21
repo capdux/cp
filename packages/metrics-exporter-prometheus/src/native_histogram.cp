@@ -174,10 +174,10 @@ pub struct NativeHistogramSnapshot {
     alloc: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.alloc.free(_.positive_spans);
-        _.alloc.free(_.positive_deltas);
-        _.alloc.free(_.negative_spans);
-        _.alloc.free(_.negative_deltas);
+        unsafe { _.alloc.free(_.positive_spans); }
+        unsafe { _.alloc.free(_.positive_deltas); }
+        unsafe { _.alloc.free(_.negative_spans); }
+        unsafe { _.alloc.free(_.negative_deltas); }
     }
 }
 
@@ -368,8 +368,8 @@ pub struct NativeHistogram {
     pub fn snapshot(alloc: std.mem.Allocator): !NativeHistogramSnapshot {
         const pos = encodeSpansAndDeltas(alloc, _.positive_buckets.items)?;
         errdefer {
-            alloc.free(pos.spans);
-            alloc.free(pos.deltas);
+            unsafe { alloc.free(pos.spans); }
+            unsafe { alloc.free(pos.deltas); }
         }
         const neg = encodeSpansAndDeltas(alloc, _.negative_buckets.items)?;
         return NativeHistogramSnapshot{

@@ -15,6 +15,8 @@ import { TableMap, Rect, Direction } from "./tablemap.cp";
 import { TableRect, selectedRect, rowIsHeader, columnIsHeader, findTable, findCellPos, nextCell , mapSince } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub enum ToggleHeaderType {
     Row,
     Column,
@@ -123,10 +125,10 @@ pub fn addRow(allocator: std.mem.Allocator, schema: *const Schema, tr: *Transfor
         r += 1;
     }
 
-    let cells = std.ArrayList(Node).empty;
+    let cells = ManagedVec<Node>.init(allocator);
     defer {
         for (i of 0..cells.items.len) cells.items[@as(usize, @intCast(i))].deinit(allocator);
-        cells.deinit(allocator);
+        cells.deinit();
     }
 
     let col: usize = 0;
@@ -142,7 +144,7 @@ pub fn addRow(allocator: std.mem.Allocator, schema: *const Schema, tr: *Transfor
                 continue;
             }
         }
-        try cells.append(allocator, try createEmptyCell(allocator, schema, false));
+        try cells.push(try createEmptyCell(allocator, schema, false));
         col += 1;
     }
 
@@ -204,7 +206,7 @@ pub fn mergeCells(allocator: std.mem.Allocator, schema: *const Schema, tr: *Tran
     if (r.width() <= 1 && r.height() <= 1) return false;
 
     const cells = try trect.map.cellsInRect(allocator, r);
-    defer allocator.free(cells);
+    defer { unsafe { allocator.free(cells); } }
     if (cells.len <= 1) return false;
 
     const first_rel = cells[0];
@@ -215,7 +217,7 @@ pub fn mergeCells(allocator: std.mem.Allocator, schema: *const Schema, tr: *Tran
     for (cpos of cells) {
         if (cell := trect.table.nodeAt(cpos)) {
             const txt = try cell.textContent(allocator);
-            defer allocator.free(txt);
+            defer { unsafe { allocator.free(txt); } }
             if (txt.len > 0 || merged_content.childCount() == 0) {
                 let next = try merged_content.append(allocator, cell.content);
                 merged_content.deinit(allocator);
@@ -285,14 +287,14 @@ pub fn splitCell(allocator: std.mem.Allocator, schema: *const Schema, tr: *Trans
             const insert_col = if (row == rect.top) rect.left + 1 else rect.left;
             const rel_pos = map.positionAt(row, insert_col, tbl.node);
             const abs_pos = mapSince(tr, base_step, tbl.start + rel_pos);
-            let extra = std.ArrayList(Node).empty;
+            let extra = ManagedVec<Node>.init(allocator);
             defer {
                 for (k of 0..extra.items.len) extra.items[@as(usize, @intCast(k))].deinit(allocator);
-                extra.deinit(allocator);
+                extra.deinit();
             }
             let k: usize = 0;
             while (k < count) {
-                try extra.append(allocator, try createEmptyCell(allocator, schema, is_hdr));
+                try extra.push(try createEmptyCell(allocator, schema, is_hdr));
                 k += 1;
             }
             let efrag = try Fragment.fromSlice(allocator, extra.items);
@@ -318,7 +320,7 @@ pub fn setCellAttr(
     let trect = (try selectedRect(allocator, schema, &tr.doc, from_pos, to_pos)) orelse return false;
     defer trect.deinit(allocator);
     const cells = try trect.map.cellsInRect(allocator, trect.rect());
-    defer allocator.free(cells);
+    defer { unsafe { allocator.free(cells); } }
     for (cpos of cells) {
         const abs_pos = mapSince(tr, base_step, trect.table_start + cpos);
         try tr.setNodeAttribute(allocator, abs_pos, name, value);
@@ -346,7 +348,7 @@ pub fn toggleHeader(
             const target_type = if (is_hdr) types.cell else types.header_cell;
             const row_rect = Rect{ left: 0, top: 0, right: trect.map.width, bottom: 1 };
             const cells = try trect.map.cellsInRect(allocator, row_rect);
-            defer allocator.free(cells);
+            defer { unsafe { allocator.free(cells); } }
             for (cpos of cells) {
                 const abs_pos = mapSince(tr, base_step, trect.table_start + cpos);
                 try tr.setNodeMarkup(allocator, abs_pos, target_type, null);
@@ -358,7 +360,7 @@ pub fn toggleHeader(
             const target_type = if (is_hdr) types.cell else types.header_cell;
             const col_rect = Rect{ left: 0, top: 0, right: 1, bottom: trect.map.height };
             const cells = try trect.map.cellsInRect(allocator, col_rect);
-            defer allocator.free(cells);
+            defer { unsafe { allocator.free(cells); } }
             for (cpos of cells) {
                 const abs_pos = mapSince(tr, base_step, trect.table_start + cpos);
                 try tr.setNodeMarkup(allocator, abs_pos, target_type, null);
@@ -367,7 +369,7 @@ pub fn toggleHeader(
         }
         .Cell => {
             const cells = try trect.map.cellsInRect(allocator, trect.rect());
-            defer allocator.free(cells);
+            defer { unsafe { allocator.free(cells); } }
             for (cpos of cells) {
                 const abs_pos = mapSince(tr, base_step, trect.table_start + cpos);
                 if (cell := tr.doc.nodeAt(abs_pos)) {

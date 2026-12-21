@@ -2,6 +2,8 @@
 // Mirrors types & constants in `crates.io/bollard@0.22.0/src/docker.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 const builtin = @import("builtin");
 import { Method } from "cap:http";
 import { BollardError } from "./errors.cp";
@@ -94,8 +96,8 @@ pub struct HttpHeader {
     pub value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.name = [];
         _.value = [];
     }
@@ -126,7 +128,7 @@ pub struct BodyType {
         if (data.len == 0) return BodyType.empty();
         return BodyType {
             kind: BodyKind.Full,
-            bytes: try alloc.dupe(u8, data),
+            bytes: try unsafe { alloc.dupe(u8, data) },
             owned: true,
         };
     }
@@ -142,7 +144,7 @@ pub struct BodyType {
     pub static fn stream(alloc: std.mem.Allocator, data: []const u8): !BodyType {
         return BodyType {
             kind: BodyKind.Stream,
-            bytes: try alloc.dupe(u8, data),
+            bytes: try unsafe { alloc.dupe(u8, data) },
             owned: true,
         };
     }
@@ -157,7 +159,7 @@ pub struct BodyType {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.bytes.len > 0) {
-            alloc.free(_.bytes);
+            unsafe { alloc.free(_.bytes); }
         }
         _.bytes = [];
         _.owned = false;
@@ -185,8 +187,8 @@ pub struct BollardRequest {
     pub static fn init(alloc: std.mem.Allocator, method: Method, uri: []const u8, path_and_query: []const u8): !BollardRequest {
         return BollardRequest {
             method: method,
-            uri: try alloc.dupe(u8, uri),
-            path_and_query: try alloc.dupe(u8, path_and_query),
+            uri: try unsafe { alloc.dupe(u8, uri) },
+            path_and_query: try unsafe { alloc.dupe(u8, path_and_query) },
             headers: std.ArrayList(HttpHeader).empty,
             body: BodyType.empty(),
         };
@@ -196,15 +198,15 @@ pub struct BollardRequest {
         let i: usize = 0;
         while (i < _.headers.items.len) {
             if (std.ascii.eqlIgnoreCase(_.headers.items[i].name, name)) {
-                alloc.free(_.headers.items[i].value);
-                _.headers.items[i].value = try alloc.dupe(u8, value);
+                unsafe { alloc.free(_.headers.items[i].value); }
+                _.headers.items[i].value = try unsafe { alloc.dupe(u8, value) };
                 return;
             }
             i += 1;
         }
         try _.headers.append(alloc, HttpHeader {
-            name: try alloc.dupe(u8, name),
-            value: try alloc.dupe(u8, value),
+            name: try unsafe { alloc.dupe(u8, name) },
+            value: try unsafe { alloc.dupe(u8, value) },
         });
     }
 
@@ -232,45 +234,44 @@ pub struct BollardRequest {
 
     /// Serialize this request into an HTTP/1.1 wire message buffer.
     pub fn toHttp1WireAlloc(alloc: std.mem.Allocator, host_header: []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        try out.appendSlice(alloc, _.methodStr());
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, _.path_and_query);
-        try out.appendSlice(alloc, " HTTP/1.1\r\n");
+        try out.appendSlice(_.methodStr());
+        try out.appendByte(' ');
+        try out.appendSlice(_.path_and_query);
+        try out.appendSlice(" HTTP/1.1\r\n");
 
         if (_.getHeader("Host") == null) {
-            try out.appendSlice(alloc, "Host: ");
-            try out.appendSlice(alloc, host_header);
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice("Host: ");
+            try out.appendSlice(host_header);
+            try out.appendSlice("\r\n");
         }
 
         let i: usize = 0;
         while (i < _.headers.items.len) {
-            try out.appendSlice(alloc, _.headers.items[i].name);
-            try out.appendSlice(alloc, ": ");
-            try out.appendSlice(alloc, _.headers.items[i].value);
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice(_.headers.items[i].name);
+            try out.appendSlice(": ");
+            try out.appendSlice(_.headers.items[i].value);
+            try out.appendSlice("\r\n");
             i += 1;
         }
 
         if (_.body.len() > 0 && _.getHeader("Content-Length") == null) {
             let clbuf: [32]u8 = undefined;
             const cls = std.fmt.bufPrint(&clbuf, "Content-Length: {d}\r\n", .{ _.body.len() }) catch "";
-            try out.appendSlice(alloc, cls);
+            try out.appendSlice(cls);
         }
 
-        try out.appendSlice(alloc, "\r\n");
+        try out.appendSlice("\r\n");
         if (_.body.len() > 0) {
-            try out.appendSlice(alloc, _.body.asSlice());
+            try out.appendSlice(_.body.asSlice());
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.uri.len > 0) alloc.free(_.uri);
-        if (_.path_and_query.len > 0) alloc.free(_.path_and_query);
+        if (_.uri.len > 0) unsafe { alloc.free(_.uri); }
+        if (_.path_and_query.len > 0) unsafe { alloc.free(_.path_and_query); }
         let i: usize = 0;
         while (i < _.headers.items.len) {
             _.headers.items[i].deinit(alloc);
@@ -293,7 +294,7 @@ pub struct BollardResponse {
         return BollardResponse {
             status_code: status_code,
             headers: std.ArrayList(HttpHeader).empty,
-            body: try alloc.dupe(u8, body),
+            body: try unsafe { alloc.dupe(u8, body) },
         };
     }
 
@@ -329,14 +330,14 @@ pub struct BollardResponse {
         const sp2 = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
         const status_code = std.fmt.parseInt(u16, rest[0..sp2], 10) catch return null;
 
-        let headers = std.ArrayList(HttpHeader).empty;
+        let headers = ManagedVec<HttpHeader>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < headers.items.len) {
                 headers.items[i].deinit(alloc);
                 i += 1;
             }
-            headers.deinit(alloc);
+            headers.deinit();
         }
 
         let is_chunked = false;
@@ -350,9 +351,9 @@ pub struct BollardResponse {
                 {
                     is_chunked = true;
                 }
-                try headers.append(alloc, HttpHeader {
-                    name: try alloc.dupe(u8, name),
-                    value: try alloc.dupe(u8, val),
+                try headers.push(HttpHeader {
+                    name: try unsafe { alloc.dupe(u8, name) },
+                    value: try unsafe { alloc.dupe(u8, val) },
                 });
             }
         }
@@ -360,7 +361,7 @@ pub struct BollardResponse {
         const decoded_body = if (is_chunked)
             try decodeChunkedBodyAlloc(alloc, body_raw)
         else
-            try alloc.dupe(u8, body_raw);
+            try unsafe { alloc.dupe(u8, body_raw) };
 
         return BollardResponse {
             status_code: status_code,
@@ -376,15 +377,14 @@ pub struct BollardResponse {
             i += 1;
         }
         _.headers.deinit(alloc);
-        if (_.body.len > 0) alloc.free(_.body);
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.body = [];
     }
 }
 
 /// Decode HTTP/1.1 `Transfer-Encoding: chunked` body payload.
 pub fn decodeChunkedBodyAlloc(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos < raw.len) {
         const crlf = std.mem.indexOfPos(u8, raw, pos, "\r\n") orelse break;
@@ -394,16 +394,16 @@ pub fn decodeChunkedBodyAlloc(alloc: std.mem.Allocator, raw: []const u8): ![]u8 
         pos = crlf + 2;
         if (chunk_len == 0) break;
         if (pos + chunk_len > raw.len) {
-            try out.appendSlice(alloc, raw[pos..]);
+            try out.appendSlice(raw[pos..]);
             break;
         }
-        try out.appendSlice(alloc, raw[pos .. pos + chunk_len]);
+        try out.appendSlice(raw[pos .. pos + chunk_len]);
         pos += chunk_len;
         if (pos + 2 <= raw.len && raw[pos] == '\r' && raw[pos + 1] == '\n') {
             pos += 2;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Standard Docker daemon error response body (`{"message": "..."}`).
@@ -412,7 +412,7 @@ pub struct DockerErrorMessage {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
             _.message = [];
         }
     }

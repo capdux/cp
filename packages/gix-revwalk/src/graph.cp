@@ -2,6 +2,8 @@
 // Ported 1:1 from `gix-revwalk/src/graph/mod.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     Kind as HashKind,
     Oid,
@@ -264,13 +266,12 @@ export fn Graph(comptime T: type): type {
                 .err => |e| return e,
             };
 
-            let parents: std.ArrayList(ObjectId) = .empty;
-            defer parents.deinit(alloc);
+            let parents = ManagedVec<ObjectId>.init(alloc);
 
             let pit = commit.iterParents();
             while (pres := pit.next()) {
                 switch (pres) {
-                    .ok => |pid| parents.append(alloc, pid) catch return RevwalkError.OutOfMemory,
+                    .ok => |pid| parents.push(pid) catch return RevwalkError.OutOfMemory,
                     .err => |e| return e,
                 }
             }

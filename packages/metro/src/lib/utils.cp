@@ -6,6 +6,8 @@
 // reservedString, isResolvedDependency, metroRuntime, metroBabelRuntime, getSchemeResolvers,
 // metroSchemeResolver, resolveInlineModule, formatBundlingError.
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import { RESERVED_STRING, countLines as workerCountLines } from "../../../metro-transform-worker/src/index.cp";
 import { BasicSourceMap, appendJsonString } from "../../../metro-source-map/src/index.cp";
@@ -240,19 +242,18 @@ pub struct BundleStringResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.code.len > 0) {
-            allocator.free(_.code);
+            unsafe { allocator.free(_.code); }
             _.code = &.{};
         }
     }
 }
 
 pub fn bundleToString(allocator: std.mem.Allocator, bundle: SerializedBundle): !BundleStringResult {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let line_count: usize = 0;
     if (bundle.pre.len > 0) {
-        try out.appendSlice(allocator, bundle.pre);
+        try out.appendSlice(bundle.pre);
         line_count += countLines(bundle.pre);
     }
 
@@ -261,22 +262,22 @@ pub fn bundleToString(allocator: std.mem.Allocator, bundle: SerializedBundle): !
             continue;
         }
         if (out.items.len > 0) {
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
-        try out.appendSlice(allocator, mod.code);
+        try out.appendSlice(mod.code);
         line_count += countLines(mod.code);
     }
 
     if (bundle.post.len > 0) {
         if (out.items.len > 0) {
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
-        try out.appendSlice(allocator, bundle.post);
+        try out.appendSlice(bundle.post);
         line_count += countLines(bundle.post);
     }
 
     return BundleStringResult{
-        code: try out.toOwnedSlice(allocator),
+        code: try out.toOwnedSlice(),
         line_count: line_count,
     };
 }
@@ -648,7 +649,7 @@ pub fn parseJsonBody(
 // ---------------------------------------------------------------------------
 
 pub fn normalizePathToPosix(allocator: std.mem.Allocator, p: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, p.len);
+    let out = try unsafe { allocator.alloc(u8, p.len) };
     let i: usize = 0;
     for (ch of p) {
         out[i] = if (ch == '\\') '/' else ch;
@@ -674,26 +675,25 @@ pub fn stripTrailingSlash(p: []const u8): []const u8 {
 
 pub fn joinPosixPath(allocator: std.mem.Allocator, base: []const u8, rel: []const u8): ![]u8 {
     if (rel.len == 0) {
-        return try allocator.dupe(u8, base);
+        return try unsafe { allocator.dupe(u8, base) };
     }
     if (rel[0] == '/') {
         return try cleanPosixPath(allocator, rel);
     }
     const clean_base = stripTrailingSlash(base);
     const combined = if (clean_base.len == 0)
-        try allocator.dupe(u8, rel)
+        try unsafe { allocator.dupe(u8, rel) }
     else if (strEq(clean_base, "/"))
         try std.fmt.allocPrint(allocator, "/{s}", .{rel})
     else
         try std.fmt.allocPrint(allocator, "{s}/{s}", .{ clean_base, rel });
-    defer allocator.free(combined);
+    defer { unsafe { allocator.free(combined); } }
     return try cleanPosixPath(allocator, combined);
 }
 
 pub fn cleanPosixPath(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
     const is_abs = raw.len > 0 && raw[0] == '/';
-    let parts = std.ArrayListUnmanaged([]const u8).empty;
-    defer parts.deinit(allocator);
+    let parts = ManagedVec<[]const u8>.init(allocator);
 
     let it = std.mem.splitScalar(u8, raw, '/');
     while (seg := it.next()) {
@@ -704,50 +704,47 @@ pub fn cleanPosixPath(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
             if (parts.items.len > 0 && !strEq(parts.items[parts.items.len - 1], "..")) {
                 * = parts.pop();
             } else if (!is_abs) {
-                try parts.append(allocator, "..");
+                try parts.push("..");
             }
         } else {
-            try parts.append(allocator, seg);
+            try parts.push(seg);
         }
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     if (is_abs) {
-        try out.append(allocator, '/');
+        try out.appendByte('/');
     }
     let i: usize = 0;
     for (seg of parts.items) {
         if (i > 0) {
-            try out.append(allocator, '/');
+            try out.appendByte('/');
         }
-        try out.appendSlice(allocator, seg);
+        try out.appendSlice(seg);
         i += 1;
     }
     if (out.items.len == 0) {
-        try out.append(allocator, '.');
+        try out.appendByte('.');
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn relativePosixPath(allocator: std.mem.Allocator, from_dir: []const u8, to_path: []const u8): ![]u8 {
     const clean_from = try cleanPosixPath(allocator, from_dir);
-    defer allocator.free(clean_from);
+    defer { unsafe { allocator.free(clean_from); } }
     const clean_to = try cleanPosixPath(allocator, to_path);
-    defer allocator.free(clean_to);
+    defer { unsafe { allocator.free(clean_to); } }
 
-    let from_segs = std.ArrayListUnmanaged([]const u8).empty;
-    defer from_segs.deinit(allocator);
-    let to_segs = std.ArrayListUnmanaged([]const u8).empty;
-    defer to_segs.deinit(allocator);
+    let from_segs = ManagedVec<[]const u8>.init(allocator);
+    let to_segs = ManagedVec<[]const u8>.init(allocator);
 
     let it_f = std.mem.splitScalar(u8, clean_from, '/');
     while (s := it_f.next()) {
-        if (s.len > 0) { try from_segs.append(allocator, s); }
+        if (s.len > 0) { try from_segs.push(s); }
     }
     let it_t = std.mem.splitScalar(u8, clean_to, '/');
     while (s := it_t.next()) {
-        if (s.len > 0) { try to_segs.append(allocator, s); }
+        if (s.len > 0) { try to_segs.push(s); }
     }
 
     let common: usize = 0;
@@ -757,25 +754,24 @@ pub fn relativePosixPath(allocator: std.mem.Allocator, from_dir: []const u8, to_
         }
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let first = true;
     let i = common;
     while (i < from_segs.items.len) : (i += 1) {
-        if (!first) { try out.append(allocator, '/'); }
-        try out.appendSlice(allocator, "..");
+        if (!first) { try out.appendByte('/'); }
+        try out.appendSlice("..");
         first = false;
     }
     let j = common;
     while (j < to_segs.items.len) : (j += 1) {
-        if (!first) { try out.append(allocator, '/'); }
-        try out.appendSlice(allocator, to_segs.items[j]);
+        if (!first) { try out.appendByte('/'); }
+        try out.appendSlice(to_segs.items[j]);
         first = false;
     }
     if (out.items.len == 0) {
-        return try allocator.dupe(u8, "");
+        return try unsafe { allocator.dupe(u8, "") };
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn isWithinDirectory(dir: []const u8, candidate: []const u8): bool {
@@ -796,7 +792,7 @@ pub fn filePathToModuleUrlPath(
     file_path: []const u8,
 ): ![]u8 {
     const rel = try relativePosixPath(allocator, server_root, file_path);
-    defer allocator.free(rel);
+    defer { unsafe { allocator.free(rel); } }
     return try normalizePathToPosix(allocator, rel);
 }
 
@@ -809,7 +805,7 @@ pub fn relativizeSourceMapInline(
     source_map: *BasicSourceMap,
     sources_root: []const u8,
 ): !void {
-    let updated = try allocator.alloc([]const u8, source_map.sources.len);
+    let updated = try unsafe { allocator.alloc([]const u8, source_map.sources.len) };
     let i: usize = 0;
     while (i < source_map.sources.len) : (i += 1) {
         const src = source_map.sources[i];
@@ -891,21 +887,21 @@ pub fn resolveMetroRuntimeModule(allocator: std.mem.Allocator, subpath: []const 
         return SchemeResolutionResult{
             matched: true,
             resolved_path: "metro-runtime/src/modules/empty-module.js",
-            virtual_code: try allocator.dupe(u8, "module.exports = {};"),
+            virtual_code: try unsafe { allocator.dupe(u8, "module.exports = {};") },
         };
     }
     if (strEq(subpath, "asyncRequire") || strEq(subpath, "src/modules/asyncRequire")) {
         return SchemeResolutionResult{
             matched: true,
             resolved_path: "metro-runtime/src/modules/asyncRequire.js",
-            virtual_code: try allocator.dupe(u8, "module.exports = function asyncRequire(moduleId) { return Promise.resolve(__r(moduleId)); };"),
+            virtual_code: try unsafe { allocator.dupe(u8, "module.exports = function asyncRequire(moduleId) { return Promise.resolve(__r(moduleId)); };") },
         };
     }
     if (strEq(subpath, "AssetRegistry") || strEq(subpath, "src/modules/AssetRegistry")) {
         return SchemeResolutionResult{
             matched: true,
             resolved_path: "metro-runtime/src/modules/AssetRegistry.js",
-            virtual_code: try allocator.dupe(u8, "var assets = []; exports.registerAsset = function(a) { return assets.push(a); }; exports.getAssetByID = function(id) { return assets[id - 1]; };"),
+            virtual_code: try unsafe { allocator.dupe(u8, "var assets = []; exports.registerAsset = function(a) { return assets.push(a); }; exports.getAssetByID = function(id) { return assets[id - 1]; };") },
         };
     }
     return SchemeResolutionResult{ matched: false };
@@ -916,14 +912,14 @@ pub fn resolveMetroBabelRuntimeHelper(allocator: std.mem.Allocator, helper_name:
         return SchemeResolutionResult{
             matched: true,
             resolved_path: "metro-babel-runtime/helpers/interopRequireDefault.js",
-            virtual_code: try allocator.dupe(u8, "module.exports = function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { default: obj }; };"),
+            virtual_code: try unsafe { allocator.dupe(u8, "module.exports = function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { default: obj }; };") },
         };
     }
     if (strEq(helper_name, "interopRequireWildcard")) {
         return SchemeResolutionResult{
             matched: true,
             resolved_path: "metro-babel-runtime/helpers/interopRequireWildcard.js",
-            virtual_code: try allocator.dupe(u8, "module.exports = function _interopRequireWildcard(obj) { return obj && obj.__esModule ? obj : { default: obj }; };"),
+            virtual_code: try unsafe { allocator.dupe(u8, "module.exports = function _interopRequireWildcard(obj) { return obj && obj.__esModule ? obj : { default: obj }; };") },
         };
     }
     return SchemeResolutionResult{ matched: false };
@@ -955,47 +951,45 @@ pub fn resolveInlineModule(allocator: std.mem.Allocator, specifier: []const u8):
 }
 
 pub fn percentDecode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             const hi = hexDigitValue(input[i + 1]);
             const lo = hexDigitValue(input[i + 2]);
             if (hi != null && lo != null) {
-                try out.append(allocator, @as(u8, (hi.? << 4) | lo.?));
+                try out.appendByte(@as(u8, (hi.? << 4) | lo.?));
                 i += 3;
                 continue;
             }
         }
         if (input[i] == '+') {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
         } else {
-            try out.append(allocator, input[i]);
+            try out.appendByte(input[i]);
         }
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn percentEncode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     const hex = "0123456789ABCDEF";
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of input) {
         const safe = (ch >= 'A' && ch <= 'Z') ||
             (ch >= 'a' && ch <= 'z') ||
             (ch >= '0' && ch <= '9') ||
             ch == '-' || ch == '_' || ch == '.' || ch == '~' || ch == '/';
         if (safe) {
-            try out.append(allocator, ch);
+            try out.appendByte(ch);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, hex[(ch >> 4) & 0xF]);
-            try out.append(allocator, hex[ch & 0xF]);
+            try out.appendByte('%');
+            try out.appendByte(hex[(ch >> 4) & 0xF]);
+            try out.appendByte(hex[ch & 0xF]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn hexDigitValue(c: u8): u8? {
@@ -1040,8 +1034,7 @@ pub fn buildCodeFrame(
     target_line: u32,
     target_col: u32,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const start_line: u32 = if (target_line > 2) target_line - 2 else 1;
     const end_line: u32 = target_line + 2;
@@ -1053,16 +1046,16 @@ pub fn buildCodeFrame(
             const line = std.mem.trimEnd(u8, line_raw, "\r");
             const marker: []const u8 = if (current_line == target_line) ">" else " ";
             const formatted = try std.fmt.allocPrint(allocator, "{s} {d: >4} | {s}\n", .{ marker, current_line, line });
-            defer allocator.free(formatted);
-            try out.appendSlice(allocator, formatted);
+            defer { unsafe { allocator.free(formatted); } }
+            try out.appendSlice(formatted);
 
             if (current_line == target_line) {
-                try out.appendSlice(allocator, "       | ");
+                try out.appendSlice("       | ");
                 let c: u32 = 1;
                 while (c < target_col) : (c += 1) {
-                    try out.append(allocator, ' ');
+                    try out.appendByte(' ');
                 }
-                try out.appendSlice(allocator, "^\n");
+                try out.appendSlice("^\n");
             }
         }
         current_line += 1;
@@ -1071,7 +1064,7 @@ pub fn buildCodeFrame(
         }
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn formatBundlingErrorJson(allocator: std.mem.Allocator, err_info: FormattedBundlingError): ![]u8 {
@@ -1088,12 +1081,12 @@ pub fn formatBundlingErrorJson(allocator: std.mem.Allocator, err_info: Formatted
     }
     if (ln := err_info.line_number) {
         const s = try std.fmt.allocPrint(allocator, ",\"lineNumber\":{d}", .{ln});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
     }
     if (col := err_info.column) {
         const s = try std.fmt.allocPrint(allocator, ",\"column\":{d}", .{col});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try out.appendSlice(allocator, s);
     }
     if (err_info.snippet.len > 0) {

@@ -1,6 +1,8 @@
 // Source: npm/earcut@3.2.4 (https://github.com/mapbox/earcut, ISC) | Upstream LOC: 1025 -> CP LOC: 1188 (115.9%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 const NONE: u32 = 0xFFFFFFFF;
 const K: usize = 16; // edges per block in hole-bridge bbox index
 
@@ -33,8 +35,8 @@ pub struct FlattenResult {
     dimensions: usize,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.vertices);
-        alloc.free(_.holes);
+        unsafe { alloc.free(_.vertices); }
+        unsafe { alloc.free(_.holes); }
     }
 }
 
@@ -699,8 +701,7 @@ struct EarcutCtx {
     }
 
     fn eliminateHoles(*_, data: []const f64, hole_indices: []const usize, outer_in: u32, dim: usize): !u32 {
-        let queue: std.ArrayListUnmanaged(u32) = .empty;
-        defer queue.deinit(_.alloc);
+        let queue = ManagedVec<u32>.init(_.alloc);
 
         for (i of 0..hole_indices.len) {
             const start = hole_indices[i] * dim;
@@ -708,7 +709,7 @@ struct EarcutCtx {
             const list = try _.linkedList(data, start, end, dim, false);
             if (list != NONE) {
                 if (list == _.nodes.items[list].next) _.nodes.items[list].steiner = true;
-                try queue.append(_.alloc, _.getLeftmost(list));
+                try queue.push(_.getLeftmost(list));
             }
         }
 
@@ -882,7 +883,7 @@ pub fn earcut(
     }
 
     if (data.len < 3 * dim) {
-        return try alloc.alloc(usize, 0);
+        return try unsafe { alloc.alloc(usize, 0) };
     }
 
     let ctx = EarcutCtx.init(alloc);
@@ -890,7 +891,7 @@ pub fn earcut(
 
     let outer_node = try ctx.linkedList(data, 0, outer_len, dim, true);
     if (outer_node == NONE || ctx.nodes.items[outer_node].next == ctx.nodes.items[outer_node].prev) {
-        return try alloc.alloc(usize, 0);
+        return try unsafe { alloc.alloc(usize, 0) };
     }
 
     let min_x: f64 = 0.0;
@@ -1058,12 +1059,12 @@ pub fn refine(
     const n = triangles.len;
     if (n < 6) return;
 
-    let edge_stack = try alloc.alloc(usize, n);
-    defer alloc.free(edge_stack);
-    let he = try alloc.alloc(isize, n);
-    defer alloc.free(he);
-    let edge_stamp = try alloc.alloc(u8, n);
-    defer alloc.free(edge_stamp);
+    let edge_stack = try unsafe { alloc.alloc(usize, n) };
+    defer { unsafe { alloc.free(edge_stack); } }
+    let he = try unsafe { alloc.alloc(isize, n) };
+    defer { unsafe { alloc.free(he); } }
+    let edge_stamp = try unsafe { alloc.alloc(u8, n) };
+    defer { unsafe { alloc.free(edge_stamp); } }
 
     for (k of 0..n) {
         he[k] = -1;
@@ -1074,10 +1075,10 @@ pub fn refine(
     while (size < n * 4) size <<= 1;
     const h_mask = size - 1;
 
-    let h_table = try alloc.alloc(isize, size);
-    defer alloc.free(h_table);
-    let h_stamp = try alloc.alloc(u32, size);
-    defer alloc.free(h_stamp);
+    let h_table = try unsafe { alloc.alloc(isize, size) };
+    defer { unsafe { alloc.free(h_table); } }
+    let h_stamp = try unsafe { alloc.alloc(u32, size) };
+    defer { unsafe { alloc.free(h_stamp); } }
     for (k of 0..size) {
         h_table[k] = -1;
         h_stamp[k] = 0;

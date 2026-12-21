@@ -185,7 +185,7 @@ pub struct Writable {
     }
 
     pub fn takeWritten(*_, alloc: std.mem.Allocator): ![]u8 {
-        const out = try alloc.dupe(u8, _.sink.items);
+        const out = try unsafe { alloc.dupe(u8, _.sink.items) };
         _.sink.clearRetainingCapacity();
         _.state.buffered_bytes = 0;
         return out;
@@ -195,7 +195,7 @@ pub struct Writable {
 pub fn pipeReadableToWritable(src: *Readable, dst: *Writable): !usize {
     let total: usize = 0;
     while (chunk := src.read()) {
-        defer src.allocator.free(chunk);
+        defer { unsafe { src.allocator.free(chunk); } }
         total += chunk.len;
         * = try dst.write(chunk);
     }

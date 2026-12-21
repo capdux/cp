@@ -2,6 +2,8 @@
 // Mirrors `crates.io/bollard@0.22.0/src/plugin.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Method } from "cap:http";
 import { appendJsonEscaped, DockerCredentials, DockerCredentialsHeader } from "./auth.cp";
 import { escapeReferenceAlloc, QueryBuilder } from "./uri.cp";
@@ -29,7 +31,7 @@ pub struct PluginPrivilege {
         try appendJsonEscaped(alloc, &out, _.description);
         try out.appendSlice(alloc, ",\"Value\":");
         const vj = try serializeStringArrayJsonAlloc(alloc, _.value);
-        defer alloc.free(vj);
+        defer { unsafe { alloc.free(vj); } }
         try out.appendSlice(alloc, vj);
         try out.append(alloc, '}');
         return out.toOwnedSlice(alloc);
@@ -38,19 +40,18 @@ pub struct PluginPrivilege {
 
 /// Serialize a list of `PluginPrivilege` items as a JSON array.
 pub fn serializePrivilegesJsonAlloc(alloc: std.mem.Allocator, privileges: []const PluginPrivilege): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '[');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('[');
     let i: usize = 0;
     while (i < privileges.len) {
-        if (i > 0) try out.append(alloc, ',');
+        if (i > 0) try out.appendByte(',');
         const pj = try privileges[i].toJsonAlloc(alloc);
-        defer alloc.free(pj);
-        try out.appendSlice(alloc, pj);
+        defer { unsafe { alloc.free(pj); } }
+        try out.appendSlice(pj);
         i += 1;
     }
-    try out.append(alloc, ']');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte(']');
+    return out.toOwnedSlice();
 }
 
 /// Query options for `GET /plugins`.
@@ -62,7 +63,7 @@ pub struct ListPluginsOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -163,7 +164,7 @@ pub fn buildListPluginsRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/plugins", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/plugins", null);
@@ -176,9 +177,9 @@ pub fn buildInspectPluginRequest(
     plugin_name: []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, plugin_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/plugins/{s}/json", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -190,12 +191,12 @@ pub fn buildRemovePluginRequest(
     options: RemovePluginOptions?,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, plugin_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/plugins/{s}", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildDelete(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildDelete(alloc, path, null);
@@ -209,12 +210,12 @@ pub fn buildEnablePluginRequest(
     options: EnablePluginOptions?,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, plugin_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/plugins/{s}/enable", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, path, if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, path, null, null);
@@ -228,12 +229,12 @@ pub fn buildDisablePluginRequest(
     options: DisablePluginOptions?,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, plugin_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/plugins/{s}/disable", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, path, if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, path, null, null);
@@ -246,7 +247,7 @@ pub fn buildGetPluginPrivilegesRequest(
     options: GetPluginPrivilegesOptions,
 ): !BuildRequestResult {
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildGet(alloc, "/plugins/privileges", qs);
 }
 
@@ -259,9 +260,9 @@ pub fn buildInstallPluginRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     const body = try serializePrivilegesJsonAlloc(alloc, privileges);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildRequest(
         alloc,
         "/plugins/pull",
@@ -281,7 +282,7 @@ pub fn buildCreatePluginRequest(
     tar_payload: []const u8,
 ): !BuildRequestResult {
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildPostBinary(alloc, "/plugins/create", qs, tar_payload, "application/x-tar", DockerCredentialsHeader.none());
 }
 
@@ -295,13 +296,13 @@ pub fn buildUpgradePluginRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, plugin_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/plugins/{s}/upgrade", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     const body = try serializePrivilegesJsonAlloc(alloc, privileges);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildRequest(
         alloc,
         path,
@@ -321,9 +322,9 @@ pub fn buildPushPluginRequest(
     credentials: DockerCredentials?,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, plugin_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/plugins/{s}/push", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildRequest(
         alloc,
         path,
@@ -343,10 +344,10 @@ pub fn buildSetPluginConfigRequest(
     settings: []const []const u8,
 ): !BuildRequestResult {
     const escaped = try escapeReferenceAlloc(alloc, plugin_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     const path = try std.fmt.allocPrint(alloc, "/plugins/{s}/set", .{ escaped });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const body = try serializeStringArrayJsonAlloc(alloc, settings);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, path, null, body);
 }

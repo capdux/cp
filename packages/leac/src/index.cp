@@ -1,6 +1,8 @@
 // Source: npm/leac@0.7.0 (https://github.com/mxxii/leac.git, MIT) | Upstream LOC: 131 -> CP LOC: 156 (119.1%)
 // Composable sticky lexer / tokenizer backed by `regex-lite`.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { RegexLite } from "../../regex-lite/src/index.cp";
 
 pub const LeacError = error{ EmptyRuleName, EmptyStringRule, GlobalFlagNotAllowed, InvalidPattern };
@@ -10,11 +12,10 @@ pub struct Position { line: usize, column: usize }
 pub struct PositionQuery {
     allocator: std.mem.Allocator, offsets: std.ArrayList(i64), line_index: usize,
     pub static fn init(allocator: std.mem.Allocator, str: []const u8): anyerror!PositionQuery {
-        let offsets: std.ArrayList(i64) = .empty;
-        errdefer offsets.deinit(allocator);
-        try offsets.append(allocator, -1);
+        let offsets = ManagedVec<i64>.init(allocator);
+        try offsets.push(-1);
         let idx: usize = 0;
-        while (idx < str.len) { if (str[idx] == '\n') try offsets.append(allocator, @as(i64, @intCast(idx))); idx += 1; }
+        while (idx < str.len) { if (str[idx] == '\n') try offsets.push(@as(i64, @intCast(idx))); idx += 1; }
         return PositionQuery{ allocator: allocator, offsets: offsets, line_index: 1 };
     }
     pub fn deinit(*_) { _.offsets.deinit(_.allocator); }
@@ -34,7 +35,7 @@ pub struct Token {
 pub struct LexerResult {
     allocator: std.mem.Allocator, tokens: std.ArrayList(Token), offset: usize, complete: bool,
     pub fn deinit(*_) {
-        for (tok of _.tokens.items) { if (tok.text_owned) _.allocator.free(tok.text); }
+        for (tok of _.tokens.items) { if (tok.text_owned) unsafe { _.allocator.free(tok.text); } }
         _.tokens.deinit(_.allocator);
     }
 }
@@ -55,13 +56,12 @@ pub struct Rule {
 }
 
 pub fn escapeRegExp(allocator: std.mem.Allocator, str: []const u8): anyerror![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (ch of str) {
-        if (std.mem.indexOfScalar(u8, "-[]{}()*+!<=:?./\\^$|#, \t\n\r\x0c", ch) != null) try out.append(allocator, '\\');
-        try out.append(allocator, ch);
+        if (std.mem.indexOfScalar(u8, "-[]{}()*+!<=:?./\\^$|#, \t\n\r\x0c", ch) != null) try out.appendByte('\\');
+        try out.appendByte(ch);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn matchStickyPattern(pattern: []const u8, input: []const u8, offset: usize, ci: bool): usize {
@@ -79,18 +79,17 @@ pub fn matchStickyPattern(pattern: []const u8, input: []const u8, offset: usize,
 }
 
 fn applyReplaceTemplate(allocator: std.mem.Allocator, matched: []const u8, tmpl: []const u8): anyerror![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < tmpl.len) {
         if (tmpl[i] == '$' && i + 1 < tmpl.len) {
-            if (tmpl[i + 1] == '&') { try out.appendSlice(allocator, matched); i += 2; continue; }
-            if (tmpl[i + 1] == '$') { try out.append(allocator, '$'); i += 2; continue; }
+            if (tmpl[i + 1] == '&') { try out.appendSlice(matched); i += 2; continue; }
+            if (tmpl[i + 1] == '$') { try out.appendByte('$'); i += 2; continue; }
         }
-        try out.append(allocator, tmpl[i]);
+        try out.appendByte(tmpl[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub struct Lexer {
@@ -114,7 +113,7 @@ pub struct Lexer {
         let pos = Position{ line: 0, column: 0 };
         let cur = offset;
         let tokens: std.ArrayList(Token) = .empty;
-        errdefer { for (t of tokens.items) { if (t.text_owned) allocator.free(t.text); } tokens.deinit(allocator); }
+        errdefer { for (t of tokens.items) { if (t.text_owned) unsafe { allocator.free(t.text); } } tokens.deinit(allocator); }
         let should_pop = false;
         while (cur < str.len && !should_pop) {
             let any_match = false;

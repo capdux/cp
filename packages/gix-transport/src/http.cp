@@ -5,6 +5,8 @@
 //  `src/client/blocking_io/http/curl/mod.rs`, `src/client/blocking_io/http/reqwest/mod.rs`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { encodeAlloc, Base64Variant } from "cap:base64";
 import { Url } from "gix-url";
 import { Credentials } from "gix-sec";
@@ -244,9 +246,9 @@ pub struct HttpOptions {
 
     /// Add an extra HTTP header line (e.g. `"X-Custom: value"`).
     pub fn addExtraHeader(*_, alloc: std.mem.Allocator, header: []const u8): bool {
-        const copy = alloc.dupe(u8, header) catch return false;
+        const copy = unsafe { alloc.dupe(u8, header) } catch return false;
         _.extra_headers.append(alloc, copy) catch {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return false;
         };
         return true;
@@ -255,11 +257,11 @@ pub struct HttpOptions {
     /// Set the proxy URL string.
     pub fn setProxy(*_, alloc: std.mem.Allocator, proxy_url: ([]const u8)?): bool {
         if (old := _.proxy) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
             _.proxy = null;
         }
         if (p := proxy_url) {
-            _.proxy = alloc.dupe(u8, p) catch return false;
+            _.proxy = unsafe { alloc.dupe(u8, p) } catch return false;
         }
         return true;
     }
@@ -267,23 +269,23 @@ pub struct HttpOptions {
     /// Set the custom `User-Agent` string.
     pub fn setUserAgent(*_, alloc: std.mem.Allocator, ua: ([]const u8)?): bool {
         if (old := _.user_agent) {
-            alloc.free(old);
+            unsafe { alloc.free(old); }
             _.user_agent = null;
         }
         if (u := ua) {
-            _.user_agent = alloc.dupe(u8, u) catch return false;
+            _.user_agent = unsafe { alloc.dupe(u8, u) } catch return false;
         }
         return true;
     }
 
     /// Free all owned strings in `HttpOptions`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (h of _.extra_headers.items) alloc.free(h);
+        for (h of _.extra_headers.items) unsafe { alloc.free(h); }
         _.extra_headers.deinit(alloc);
-        if (p := _.proxy) alloc.free(p);
-        if (np := _.no_proxy) alloc.free(np);
-        if (ua := _.user_agent) alloc.free(ua);
-        if (ca := _.ssl_ca_info) alloc.free(ca);
+        if (p := _.proxy) unsafe { alloc.free(p); }
+        if (np := _.no_proxy) unsafe { alloc.free(np); }
+        if (ua := _.user_agent) unsafe { alloc.free(ua); }
+        if (ca := _.ssl_ca_info) unsafe { alloc.free(ca); }
         _.proxy = null;
         _.no_proxy = null;
         _.user_agent = null;
@@ -323,9 +325,9 @@ pub struct HttpHeaderList {
 
     /// Append a header line, cloning `line`.
     pub fn push(*_, alloc: std.mem.Allocator, line: []const u8): bool {
-        const copy = alloc.dupe(u8, line) catch return false;
+        const copy = unsafe { alloc.dupe(u8, line) } catch return false;
         _.items.append(alloc, copy) catch {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return false;
         };
         return true;
@@ -357,7 +359,7 @@ pub struct HttpHeaderList {
 
     /// Free all owned header strings.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (line of _.items.items) alloc.free(line);
+        for (line of _.items.items) unsafe { alloc.free(line); }
         _.items.deinit(alloc);
     }
 }
@@ -397,7 +399,7 @@ pub struct AuthHeaderResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (h := _.header) {
-            alloc.free(h);
+            unsafe { alloc.free(h); }
             _.header = null;
         }
         _.err.deinit(alloc);
@@ -424,22 +426,21 @@ pub fn buildAuthorizationHeader(
         const user = credentials.username() ?? "";
         const pass = credentials.password() ?? "";
 
-        let pair = std.ArrayListUnmanaged(u8).empty;
-        defer pair.deinit(alloc);
-        pair.appendSlice(alloc, user) catch {
+        let pair = OwnedBytes.init(alloc);
+        pair.appendSlice(user) catch {
             return AuthHeaderResult { ok: false, err: TransportError.io(.OutOfMemory, "oom") };
         };
-        pair.append(alloc, ':') catch {
+        pair.appendByte(':') catch {
             return AuthHeaderResult { ok: false, err: TransportError.io(.OutOfMemory, "oom") };
         };
-        pair.appendSlice(alloc, pass) catch {
+        pair.appendSlice(pass) catch {
             return AuthHeaderResult { ok: false, err: TransportError.io(.OutOfMemory, "oom") };
         };
 
         const encoded = encodeAlloc(alloc, pair.items, Base64Variant.Standard) catch {
             return AuthHeaderResult { ok: false, err: TransportError.io(.OutOfMemory, "base64 encode failed") };
         };
-        defer alloc.free(encoded);
+        defer { unsafe { alloc.free(encoded); } }
 
         let hdr = std.ArrayListUnmanaged(u8).empty;
         errdefer hdr.deinit(alloc);
@@ -500,18 +501,17 @@ pub fn checkContentType(
     kind: []const u8,
     raw_headers: []const u8,
 ): TransportUnitResult {
-    let wanted = std.ArrayListUnmanaged(u8).empty;
-    defer wanted.deinit(alloc);
-    wanted.appendSlice(alloc, "application/x-") catch {
+    let wanted = OwnedBytes.init(alloc);
+    wanted.appendSlice("application/x-") catch {
         return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
     };
-    wanted.appendSlice(alloc, service.asStr()) catch {
+    wanted.appendSlice(service.asStr()) catch {
         return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
     };
-    wanted.append(alloc, '-') catch {
+    wanted.appendByte('-') catch {
         return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
     };
-    wanted.appendSlice(alloc, kind) catch {
+    wanted.appendSlice(kind) catch {
         return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
     };
 
@@ -575,11 +575,11 @@ pub struct HttpTransport {
         trace: bool,
     ): HttpTransport? {
         const url_bytes = url.toBString(alloc) catch return null;
-        const url_copy = alloc.dupe(u8, url_bytes) catch {
-            alloc.free(url_bytes);
+        const url_copy = unsafe { alloc.dupe(u8, url_bytes) } catch {
+            unsafe { alloc.free(url_bytes); }
             return null;
         };
-        alloc.free(url_bytes);
+        unsafe { alloc.free(url_bytes); }
 
         let creds: Credentials? = null;
         if (u := url.getUser()) {
@@ -632,18 +632,17 @@ pub struct HttpTransport {
         if (!canReuseCredentials(_.alloc, redir, _.url)) {
             _.credentials = null;
         }
-        const copy = _.alloc.dupe(u8, redir) catch return false;
-        if (_.url.len > 0) _.alloc.free(_.url);
+        const copy = unsafe { _.alloc.dupe(u8, redir) } catch return false;
+        if (_.url.len > 0) unsafe { _.alloc.free(_.url); }
         _.url = copy;
         return true;
     }
 
     /// Build the handshake GET URL: `<base>/info/refs?service=<service>`.
     pub fn buildHandshakeUrl(service: Service): ([]u8)? {
-        let suffix = std.ArrayListUnmanaged(u8).empty;
-        defer suffix.deinit(_.alloc);
-        suffix.appendSlice(_.alloc, "info/refs?service=") catch return null;
-        suffix.appendSlice(_.alloc, service.asStr()) catch return null;
+        let suffix = OwnedBytes.init(_.alloc);
+        suffix.appendSlice("info/refs?service=") catch return null;
+        suffix.appendSlice(service.asStr()) catch return null;
         return appendUrl(_.alloc, _.url, suffix.items);
     }
 
@@ -714,30 +713,28 @@ pub struct HttpTransport {
             return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
         }
 
-        let ct = std.ArrayListUnmanaged(u8).empty;
-        defer ct.deinit(_.alloc);
-        ct.appendSlice(_.alloc, "Content-Type: application/x-") catch {
+        let ct = OwnedBytes.init(_.alloc);
+        ct.appendSlice("Content-Type: application/x-") catch {
             return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
         };
-        ct.appendSlice(_.alloc, service.asStr()) catch {
+        ct.appendSlice(service.asStr()) catch {
             return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
         };
-        ct.appendSlice(_.alloc, "-request") catch {
+        ct.appendSlice("-request") catch {
             return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
         };
         if (!out_headers.push(_.alloc, ct.items)) {
             return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
         }
 
-        let acc = std.ArrayListUnmanaged(u8).empty;
-        defer acc.deinit(_.alloc);
-        acc.appendSlice(_.alloc, "Accept: application/x-") catch {
+        let acc = OwnedBytes.init(_.alloc);
+        acc.appendSlice("Accept: application/x-") catch {
             return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
         };
-        acc.appendSlice(_.alloc, service.asStr()) catch {
+        acc.appendSlice(service.asStr()) catch {
             return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
         };
-        acc.appendSlice(_.alloc, "-result") catch {
+        acc.appendSlice("-result") catch {
             return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
         };
         if (!out_headers.push(_.alloc, acc.items)) {
@@ -758,12 +755,11 @@ pub struct HttpTransport {
         }
 
         if (_.actual_version != .V1) {
-            let gp = std.ArrayListUnmanaged(u8).empty;
-            defer gp.deinit(_.alloc);
-            gp.appendSlice(_.alloc, "Git-Protocol: ") catch {
+            let gp = OwnedBytes.init(_.alloc);
+            gp.appendSlice("Git-Protocol: ") catch {
                 return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
             };
-            gp.appendSlice(_.alloc, _.actual_version.asParamStr()) catch {
+            gp.appendSlice(_.actual_version.asParamStr()) catch {
                 return TransportUnitResult.fail(TransportError.io(.OutOfMemory, "oom"));
             };
             if (!out_headers.push(_.alloc, gp.items)) {
@@ -919,7 +915,7 @@ pub struct HttpTransport {
     /// Free all owned resources of this `HttpTransport`.
     pub fn deinit(*_) {
         if (_.url.len > 0) {
-            _.alloc.free(_.url);
+            unsafe { _.alloc.free(_.url); }
             _.url = &.{};
         }
         _.options.deinit(_.alloc);

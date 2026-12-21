@@ -6,6 +6,8 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const CapturedMail = struct {
     mail_from: []u8,
     rcpt_to: std.ArrayList([]u8),
@@ -13,11 +15,11 @@ pub const CapturedMail = struct {
     authenticated_user: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.mail_from);
-        for (r of _.rcpt_to.items) alloc.free(r);
+        unsafe { alloc.free(_.mail_from); }
+        for (r of _.rcpt_to.items) unsafe { alloc.free(r); }
         _.rcpt_to.deinit(alloc);
-        alloc.free(_.data);
-        if (u := _.authenticated_user) alloc.free(u);
+        unsafe { alloc.free(_.data); }
+        if (u := _.authenticated_user) unsafe { alloc.free(u); }
     }
 };
 
@@ -61,8 +63,8 @@ pub struct SmtpLoopbackServer {
     }
 
     pub fn deinit(*_) {
-        if (f := _.current_from) _.alloc.free(f);
-        for (r of _.current_rcpts.items) _.alloc.free(r);
+        if (f := _.current_from) unsafe { _.alloc.free(f); }
+        for (r of _.current_rcpts.items) unsafe { _.alloc.free(r); }
         _.current_rcpts.deinit(_.alloc);
         _.current_data.deinit(_.alloc);
         for (*m of _.captured.items) m.deinit(_.alloc);
@@ -70,12 +72,11 @@ pub struct SmtpLoopbackServer {
     }
 
     pub fn greeting(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "220 ");
-        try out.appendSlice(alloc, _.cfg.banner_host);
-        try out.appendSlice(alloc, " ESMTP NodemailerLoopback\r\n");
-        return try out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("220 ");
+        try out.appendSlice(_.cfg.banner_host);
+        try out.appendSlice(" ESMTP NodemailerLoopback\r\n");
+        return try out.toOwnedSlice();
     }
 
     pub fn handleLine(*_, raw_line: []const u8): ![]u8 {
@@ -94,83 +95,82 @@ pub struct SmtpLoopbackServer {
             if (line.len == 0 or line[line.len - 1] != '\n') {
                 try _.current_data.appendSlice(_.alloc, "\r\n");
             }
-            return try _.alloc.dupe(u8, "");
+            return try unsafe { _.alloc.dupe(u8, "") };
         }
 
         const line = trim(raw_line);
-        if (line.len == 0) return try _.alloc.dupe(u8, "500 Empty command\r\n");
+        if (line.len == 0) return try unsafe { _.alloc.dupe(u8, "500 Empty command\r\n") };
 
         if (startsWithIgnoreCase(line, "EHLO ")) {
             return try _.buildEhloReply();
         }
         if (startsWithIgnoreCase(line, "HELO ")) {
-            return try _.alloc.dupe(u8, "250 Hello\r\n");
+            return try unsafe { _.alloc.dupe(u8, "250 Hello\r\n") };
         }
         if (std.ascii.eqlIgnoreCase(line, "STARTTLS")) {
             _.tls_started = true;
-            return try _.alloc.dupe(u8, "220 2.0.0 Ready to start TLS\r\n");
+            return try unsafe { _.alloc.dupe(u8, "220 2.0.0 Ready to start TLS\r\n") };
         }
         if (startsWithIgnoreCase(line, "AUTH ")) {
             _.authenticated = true;
-            return try _.alloc.dupe(u8, "235 2.7.0 Authentication successful\r\n");
+            return try unsafe { _.alloc.dupe(u8, "235 2.7.0 Authentication successful\r\n") };
         }
         if (startsWithIgnoreCase(line, "MAIL FROM:")) {
             if (_.cfg.require_auth and !_.authenticated) {
-                return try _.alloc.dupe(u8, "530 5.7.0 Authentication required\r\n");
+                return try unsafe { _.alloc.dupe(u8, "530 5.7.0 Authentication required\r\n") };
             }
             const addr = extractAngleAddr(line["MAIL FROM:".len..]);
-            if (old := _.current_from) _.alloc.free(old);
-            _.current_from = try _.alloc.dupe(u8, addr);
-            for (r of _.current_rcpts.items) _.alloc.free(r);
+            if (old := _.current_from) unsafe { _.alloc.free(old); }
+            _.current_from = try unsafe { _.alloc.dupe(u8, addr) };
+            for (r of _.current_rcpts.items) unsafe { _.alloc.free(r); }
             _.current_rcpts.clearRetainingCapacity();
             _.current_data.clearRetainingCapacity();
-            return try _.alloc.dupe(u8, "250 2.1.0 OK\r\n");
+            return try unsafe { _.alloc.dupe(u8, "250 2.1.0 OK\r\n") };
         }
         if (startsWithIgnoreCase(line, "RCPT TO:")) {
             if (_.current_from == null) {
-                return try _.alloc.dupe(u8, "503 5.5.1 Need MAIL command\r\n");
+                return try unsafe { _.alloc.dupe(u8, "503 5.5.1 Need MAIL command\r\n") };
             }
             const addr = extractAngleAddr(line["RCPT TO:".len..]);
-            try _.current_rcpts.append(_.alloc, try _.alloc.dupe(u8, addr));
-            return try _.alloc.dupe(u8, "250 2.1.5 OK\r\n");
+            try _.current_rcpts.append(_.alloc, try unsafe { _.alloc.dupe(u8, addr) });
+            return try unsafe { _.alloc.dupe(u8, "250 2.1.5 OK\r\n") };
         }
         if (std.ascii.eqlIgnoreCase(line, "DATA")) {
             if (_.current_rcpts.items.len == 0) {
-                return try _.alloc.dupe(u8, "503 5.5.1 Need RCPT command\r\n");
+                return try unsafe { _.alloc.dupe(u8, "503 5.5.1 Need RCPT command\r\n") };
             }
             _.in_data_mode = true;
-            return try _.alloc.dupe(u8, "354 End data with <CR><LF>.<CR><LF>\r\n");
+            return try unsafe { _.alloc.dupe(u8, "354 End data with <CR><LF>.<CR><LF>\r\n") };
         }
         if (std.ascii.eqlIgnoreCase(line, "RSET")) {
             _.resetTransaction();
-            return try _.alloc.dupe(u8, "250 2.0.0 Reset OK\r\n");
+            return try unsafe { _.alloc.dupe(u8, "250 2.0.0 Reset OK\r\n") };
         }
         if (std.ascii.eqlIgnoreCase(line, "NOOP")) {
-            return try _.alloc.dupe(u8, "250 2.0.0 OK\r\n");
+            return try unsafe { _.alloc.dupe(u8, "250 2.0.0 OK\r\n") };
         }
         if (std.ascii.eqlIgnoreCase(line, "QUIT")) {
-            return try _.alloc.dupe(u8, "221 2.0.0 Bye\r\n");
+            return try unsafe { _.alloc.dupe(u8, "221 2.0.0 Bye\r\n") };
         }
-        return try _.alloc.dupe(u8, "502 5.5.2 Command not recognized\r\n");
+        return try unsafe { _.alloc.dupe(u8, "502 5.5.2 Command not recognized\r\n") };
     }
 
     fn buildEhloReply(): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
-        try out.appendSlice(_.alloc, "250-");
-        try out.appendSlice(_.alloc, _.cfg.banner_host);
-        try out.appendSlice(_.alloc, "\r\n");
+        let out = OwnedBytes.init(_.alloc);
+        try out.appendSlice("250-");
+        try out.appendSlice(_.cfg.banner_host);
+        try out.appendSlice("\r\n");
         if (_.cfg.advertise_starttls and !_.tls_started) {
-            try out.appendSlice(_.alloc, "250-STARTTLS\r\n");
+            try out.appendSlice("250-STARTTLS\r\n");
         }
-        if (_.cfg.advertise_pipelining) try out.appendSlice(_.alloc, "250-PIPELINING\r\n");
-        if (_.cfg.advertise_8bitmime) try out.appendSlice(_.alloc, "250-8BITMIME\r\n");
-        if (_.cfg.advertise_smtputf8) try out.appendSlice(_.alloc, "250-SMTPUTF8\r\n");
+        if (_.cfg.advertise_pipelining) try out.appendSlice("250-PIPELINING\r\n");
+        if (_.cfg.advertise_8bitmime) try out.appendSlice("250-8BITMIME\r\n");
+        if (_.cfg.advertise_smtputf8) try out.appendSlice("250-SMTPUTF8\r\n");
         let sbuf: [48]u8 = undefined;
         const sz = std.fmt.bufPrint(&sbuf, "250-SIZE {d}\r\n", .{_.cfg.max_message_size}) catch "";
-        try out.appendSlice(_.alloc, sz);
-        try out.appendSlice(_.alloc, "250 AUTH PLAIN LOGIN CRAM-MD5 XOAUTH2\r\n");
-        return try out.toOwnedSlice(_.alloc);
+        try out.appendSlice(sz);
+        try out.appendSlice("250 AUTH PLAIN LOGIN CRAM-MD5 XOAUTH2\r\n");
+        return try out.toOwnedSlice();
     }
 
     fn commitCurrentMail(*_): ![]u8 {
@@ -180,7 +180,7 @@ pub struct SmtpLoopbackServer {
         if (f := _.current_from) {
             mf = f;
         } else {
-            mf = try _.alloc.dupe(u8, "");
+            mf = try unsafe { _.alloc.dupe(u8, "") };
         }
         _.current_from = null;
         const body = try _.current_data.toOwnedSlice(_.alloc);
@@ -196,15 +196,15 @@ pub struct SmtpLoopbackServer {
         let rbuf: [64]u8 = undefined;
         const reply = std.fmt.bufPrint(&rbuf, "250 2.0.0 OK queued as lb-{d}\r\n", .{_.seq}) catch "250 2.0.0 OK\r\n";
         _.seq += 1;
-        return try _.alloc.dupe(u8, reply);
+        return try unsafe { _.alloc.dupe(u8, reply) };
     }
 
     fn resetTransaction(*_) {
         if (f := _.current_from) {
-            _.alloc.free(f);
+            unsafe { _.alloc.free(f); }
             _.current_from = null;
         }
-        for (r of _.current_rcpts.items) _.alloc.free(r);
+        for (r of _.current_rcpts.items) unsafe { _.alloc.free(r); }
         _.current_rcpts.clearRetainingCapacity();
         _.current_data.clearRetainingCapacity();
         _.in_data_mode = false;

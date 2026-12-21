@@ -231,7 +231,7 @@ pub struct LinkedList<T> {
 
     /// Copy elements in head-to-tail order into a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         let cur = _.head;
         let i: usize = 0;
         while (cur != LL_NONE && i < _.length) : (i += 1) {
@@ -262,7 +262,7 @@ pub struct HashedArrayTree<T> {
     pub static fn init(allocator: std.mem.Allocator, init_power: u6 = 2): HashedArrayTree<T>! {
         const p: u6 = if (init_power < 1) 1 else init_power;
         const leaf_sz: usize = @as(usize, 1) << p;
-        let leaves = try allocator.alloc([]T, leaf_sz);
+        let leaves = try unsafe { allocator.alloc([]T, leaf_sz) };
         let i: usize = 0;
         while (i < leaf_sz) : (i += 1) {
             leaves[i] = [];
@@ -283,11 +283,11 @@ pub struct HashedArrayTree<T> {
         let i: usize = 0;
         while (i < _.leaves.len) : (i += 1) {
             if (_.leaves[i].len > 0) {
-                _.allocator.free(_.leaves[i]);
+                unsafe { _.allocator.free(_.leaves[i]); }
             }
         }
         if (_.leaves.len > 0) {
-            _.allocator.free(_.leaves);
+            unsafe { _.allocator.free(_.leaves); }
         }
         _.leaves = [];
         _.allocated_leaves = 0;
@@ -313,7 +313,7 @@ pub struct HashedArrayTree<T> {
     fn grow(*_)! {
         const new_power: u6 = _.power + 1;
         const new_leaf_size: usize = @as(usize, 1) << new_power;
-        let new_leaves = try _.allocator.alloc([]T, new_leaf_size);
+        let new_leaves = try unsafe { _.allocator.alloc([]T, new_leaf_size) };
         let i: usize = 0;
         while (i < new_leaf_size) : (i += 1) {
             new_leaves[i] = [];
@@ -323,23 +323,23 @@ pub struct HashedArrayTree<T> {
         const pairs = _.allocated_leaves / 2;
         let p: usize = 0;
         while (p < pairs) : (p += 1) {
-            let block = try _.allocator.alloc(T, new_leaf_size);
+            let block = try unsafe { _.allocator.alloc(T, new_leaf_size) };
             @memcpy(block[0..old_leaf_size], _.leaves[p * 2]);
             @memcpy(block[old_leaf_size..new_leaf_size], _.leaves[p * 2 + 1]);
-            _.allocator.free(_.leaves[p * 2]);
-            _.allocator.free(_.leaves[p * 2 + 1]);
+            unsafe { _.allocator.free(_.leaves[p * 2]); }
+            unsafe { _.allocator.free(_.leaves[p * 2 + 1]); }
             new_leaves[p] = block;
         }
         let new_alloc_leaves = pairs;
         if ((_.allocated_leaves & 1) == 1) {
-            let block = try _.allocator.alloc(T, new_leaf_size);
+            let block = try unsafe { _.allocator.alloc(T, new_leaf_size) };
             @memcpy(block[0..old_leaf_size], _.leaves[_.allocated_leaves - 1]);
-            _.allocator.free(_.leaves[_.allocated_leaves - 1]);
+            unsafe { _.allocator.free(_.leaves[_.allocated_leaves - 1]); }
             new_leaves[new_alloc_leaves] = block;
             new_alloc_leaves += 1;
         }
 
-        _.allocator.free(_.leaves);
+        unsafe { _.allocator.free(_.leaves); }
         _.leaves = new_leaves;
         _.allocated_leaves = new_alloc_leaves;
         _.power = new_power;
@@ -355,7 +355,7 @@ pub struct HashedArrayTree<T> {
         const top_idx = _.length >> _.power;
         const leaf_idx = _.length & _.mask;
         if (_.leaves[top_idx].len == 0) {
-            _.leaves[top_idx] = try _.allocator.alloc(T, _.leaf_size);
+            _.leaves[top_idx] = try unsafe { _.allocator.alloc(T, _.leaf_size) };
             if (top_idx + 1 > _.allocated_leaves) {
                 _.allocated_leaves = top_idx + 1;
             }
@@ -401,7 +401,7 @@ pub struct HashedArrayTree<T> {
 
     /// Copy all elements into a contiguous newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         let i: usize = 0;
         while (i < _.length) : (i += 1) {
             out[i] = _.leaves[i >> _.power][i & _.mask];
@@ -425,8 +425,8 @@ pub struct StaticDisjointSet {
 
     /// Create a StaticDisjointSet with `length` singleton sets `0..length`.
     pub static fn init(allocator: std.mem.Allocator, length: usize): StaticDisjointSet! {
-        let parents = try allocator.alloc(usize, length);
-        let ranks = try allocator.alloc(u8, length);
+        let parents = try unsafe { allocator.alloc(usize, length) };
+        let ranks = try unsafe { allocator.alloc(u8, length) };
         let i: usize = 0;
         while (i < length) : (i += 1) {
             parents[i] = i;
@@ -443,8 +443,8 @@ pub struct StaticDisjointSet {
 
     /// Free backing arrays.
     pub fn deinit(*_) {
-        _.allocator.free(_.parents);
-        _.allocator.free(_.ranks);
+        unsafe { _.allocator.free(_.parents); }
+        unsafe { _.allocator.free(_.ranks); }
         _.parents = [];
         _.ranks = [];
         _.length = 0;
@@ -567,9 +567,9 @@ pub struct MultiArray<T> {
 
     /// Create a MultiArray supporting integer keys in `[0, length)`.
     pub static fn init(allocator: std.mem.Allocator, length: usize): MultiArray<T>! {
-        let heads = try allocator.alloc(usize, length);
-        let tails = try allocator.alloc(usize, length);
-        let counts = try allocator.alloc(usize, length);
+        let heads = try unsafe { allocator.alloc(usize, length) };
+        let tails = try unsafe { allocator.alloc(usize, length) };
+        let counts = try unsafe { allocator.alloc(usize, length) };
         @memset(heads, MA_NONE);
         @memset(tails, MA_NONE);
         @memset(counts, 0);
@@ -589,9 +589,9 @@ pub struct MultiArray<T> {
 
     /// Free all allocated memory.
     pub fn deinit(*_) {
-        _.allocator.free(_.heads);
-        _.allocator.free(_.tails);
-        _.allocator.free(_.counts);
+        unsafe { _.allocator.free(_.heads); }
+        unsafe { _.allocator.free(_.tails); }
+        unsafe { _.allocator.free(_.counts); }
         _.values.deinit(_.allocator);
         _.next_ptrs.deinit(_.allocator);
         _.free_slots.deinit(_.allocator);
@@ -657,9 +657,9 @@ pub struct MultiArray<T> {
     /// Collect all values associated with `key` into a newly allocated slice.
     pub fn get(allocator: std.mem.Allocator, key: usize): ([]T)! {
         if (key >= _.length || _.counts[key] == 0) {
-            return try allocator.alloc(T, 0);
+            return try unsafe { allocator.alloc(T, 0) };
         }
-        let out = try allocator.alloc(T, _.counts[key]);
+        let out = try unsafe { allocator.alloc(T, _.counts[key]) };
         let cur = _.heads[key];
         let i: usize = 0;
         while (cur != MA_NONE && i < out.len) : (i += 1) {

@@ -97,7 +97,7 @@ pub struct AgentMemory {
         for (m of pruned) {
             try _.messages.append(allocator, m);
         }
-        allocator.free(pruned);
+        unsafe { allocator.free(pruned); }
     }
 
     pub fn clear(*_) {

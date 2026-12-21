@@ -23,7 +23,7 @@ pub struct Bytes {
         if (src.len == 0) {
             return Bytes{ data: &.{}, alloc: alloc };
         }
-        let buf = alloc.alloc(u8, src.len)?;
+        let buf = unsafe { alloc.alloc(u8, src.len) }?;
         @memcpy(buf, src);
         return Bytes{ data: buf, alloc: alloc };
     }
@@ -33,7 +33,7 @@ pub struct Bytes {
     }
 
     pub static fn fromByte(alloc: std.mem.Allocator, b: u8): !Bytes {
-        let buf = alloc.alloc(u8, 1)?;
+        let buf = unsafe { alloc.alloc(u8, 1) }?;
         buf[0] = b;
         return Bytes{ data: buf, alloc: alloc };
     }
@@ -42,7 +42,7 @@ pub struct Bytes {
         if (count == 0) {
             return Bytes{ data: &.{}, alloc: alloc };
         }
-        let buf = alloc.alloc(u8, count)?;
+        let buf = unsafe { alloc.alloc(u8, count) }?;
         @memset(buf, b);
         return Bytes{ data: buf, alloc: alloc };
     }
@@ -67,25 +67,25 @@ pub struct Bytes {
     }
 
     pub static fn fromU64Be(alloc: std.mem.Allocator, val: u64): !Bytes {
-        let buf = alloc.alloc(u8, 8)?;
+        let buf = unsafe { alloc.alloc(u8, 8) }?;
         std.mem.writeInt(u64, buf[0..8], val, .big);
         return Bytes{ data: buf, alloc: alloc };
     }
 
     pub static fn fromU64Le(alloc: std.mem.Allocator, val: u64): !Bytes {
-        let buf = alloc.alloc(u8, 8)?;
+        let buf = unsafe { alloc.alloc(u8, 8) }?;
         std.mem.writeInt(u64, buf[0..8], val, .little);
         return Bytes{ data: buf, alloc: alloc };
     }
 
     pub static fn fromU32Be(alloc: std.mem.Allocator, val: u32): !Bytes {
-        let buf = alloc.alloc(u8, 4)?;
+        let buf = unsafe { alloc.alloc(u8, 4) }?;
         std.mem.writeInt(u32, buf[0..4], val, .big);
         return Bytes{ data: buf, alloc: alloc };
     }
 
     pub static fn fromU32Le(alloc: std.mem.Allocator, val: u32): !Bytes {
-        let buf = alloc.alloc(u8, 4)?;
+        let buf = unsafe { alloc.alloc(u8, 4) }?;
         std.mem.writeInt(u32, buf[0..4], val, .little);
         return Bytes{ data: buf, alloc: alloc };
     }
@@ -100,7 +100,7 @@ pub struct Bytes {
         if (total == 0) {
             return Bytes{ data: &.{}, alloc: alloc };
         }
-        let buf = alloc.alloc(u8, total)?;
+        let buf = unsafe { alloc.alloc(u8, total) }?;
         let pos: usize = 0;
         i = 0;
         while (i < slices.len) {
@@ -257,7 +257,7 @@ pub struct Bytes {
         if (_.data.len >= target_len) {
             return Bytes.fromSlice(alloc, _.data);
         }
-        let buf = alloc.alloc(u8, target_len)?;
+        let buf = unsafe { alloc.alloc(u8, target_len) }?;
         const pad = target_len - _.data.len;
         @memset(buf[0..pad], 0);
         @memcpy(buf[pad..target_len], _.data);
@@ -268,7 +268,7 @@ pub struct Bytes {
         if (_.data.len >= target_len) {
             return Bytes.fromSlice(alloc, _.data);
         }
-        let buf = alloc.alloc(u8, target_len)?;
+        let buf = unsafe { alloc.alloc(u8, target_len) }?;
         @memcpy(buf[0.._.data.len], _.data);
         @memset(buf[_.data.len..target_len], 0);
         return Bytes{ data: buf, alloc: alloc };
@@ -294,7 +294,7 @@ pub struct Bytes {
         if (_.data.len != other.data.len) {
             return AlloyErr.InvalidFixedBytesLength;
         }
-        let buf = alloc.alloc(u8, _.data.len)?;
+        let buf = unsafe { alloc.alloc(u8, _.data.len) }?;
         let i: usize = 0;
         while (i < _.data.len) {
             buf[i] = _.data[i] ^ other.data[i];
@@ -316,7 +316,7 @@ pub struct Bytes {
     }
 
     pub fn borshEncode(alloc: std.mem.Allocator): ![]u8 {
-        let buf = alloc.alloc(u8, 4 + _.data.len)?;
+        let buf = unsafe { alloc.alloc(u8, 4 + _.data.len) }?;
         std.mem.writeInt(u32, buf[0..4], _.data.len as u32, .little);
         if (_.data.len > 0) {
             @memcpy(buf[4..], _.data);
@@ -336,12 +336,12 @@ pub struct Bytes {
     }
 
     pub fn toJsonString(alloc: std.mem.Allocator): ![]u8 {
-        let out = alloc.alloc(u8, _.data.len * 2 + 4)?;
+        let out = unsafe { alloc.alloc(u8, _.data.len * 2 + 4) }?;
         out[0] = '"';
         out[1] = '0';
         out[2] = 'x';
         const hex_part = hexEncode(alloc, _.data)?;
-        defer alloc.free(hex_part);
+        defer { unsafe { alloc.free(hex_part); } }
         @memcpy(out[3..(3 + hex_part.len)], hex_part);
         out[3 + hex_part.len] = '"';
         return out;

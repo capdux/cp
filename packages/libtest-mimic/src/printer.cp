@@ -1,6 +1,8 @@
 // Output formatting and ANSI styling for libtest-mimic.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Arguments, ColorSetting, FormatSetting } from "./args.cp";
 
 /// ANSI color sequences matching `anstyle::AnsiColor`.
@@ -178,17 +180,16 @@ pub fn fmtWithThousandSep(alloc: std.mem.Allocator, v_in: u64): ![]u8 {
             v /= 10;
         }
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let idx: usize = dlen;
     while (idx > 0) {
         idx -= 1;
-        try out.append(alloc, digits[idx]);
+        try out.appendByte(digits[idx]);
         if (idx > 0 && (idx % 3) == 0) {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Escapes a UTF-8 string according to RFC 8259 JSON string rules.
@@ -454,9 +455,9 @@ pub struct Printer {
         switch (outcome) {
             .measured => |m| {
                 const avg_s = try fmtWithThousandSep(alloc, m.avg);
-                defer alloc.free(avg_s);
+                defer { unsafe { alloc.free(avg_s); } }
                 const var_s = try fmtWithThousandSep(alloc, m.variance);
-                defer alloc.free(var_s);
+                defer { unsafe { alloc.free(var_s); } }
                 try _.writeStr(alloc, ": ");
                 if (avg_s.len < 11) {
                     try _.writeSpaces(alloc, 11 - avg_s.len);

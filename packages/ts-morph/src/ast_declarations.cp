@@ -36,7 +36,7 @@ pub fn nodeScope(node: Node): Scope? {
 /// Helper: collect leading JSDoc comments for any declaration node.
 pub fn collectJsDocs(alloc: std.mem.Allocator, node: Node): ![]ParsedJsDoc {
     const leading = try node.getLeadingCommentRanges(alloc);
-    defer alloc.free(leading);
+    defer { unsafe { alloc.free(leading); } }
     let docs = std.ArrayListUnmanaged(ParsedJsDoc).empty;
     errdefer {
         for (d of docs.items) {
@@ -95,11 +95,11 @@ pub struct Decorator {
     }
 
     pub fn getArguments(alloc: std.mem.Allocator): ![]Node {
-        const expr = _.getExpression() orelse return try alloc.alloc(Node, 0);
-        if (expr.getKind() != .CallExpression) return try alloc.alloc(Node, 0);
+        const expr = _.getExpression() orelse return try unsafe { alloc.alloc(Node, 0) };
+        if (expr.getKind() != .CallExpression) return try unsafe { alloc.alloc(Node, 0) };
         const ids = expr.getChildIds();
-        if (ids.len <= 1) return try alloc.alloc(Node, 0);
-        let out = try alloc.alloc(Node, ids.len - 1);
+        if (ids.len <= 1) return try unsafe { alloc.alloc(Node, 0) };
+        let out = try unsafe { alloc.alloc(Node, ids.len - 1) };
         let i: usize = 1;
         while (i < ids.len) : (i += 1) {
             out[i - 1] = Node{ tree: _.node.tree, id: ids[i] };
@@ -672,7 +672,7 @@ pub struct ModuleDeclaration {
         if (body := _.getBody()) {
             return try body.getChildren(alloc);
         }
-        return try alloc.alloc(Node, 0);
+        return try unsafe { alloc.alloc(Node, 0) };
     }
 }
 

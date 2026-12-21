@@ -66,7 +66,7 @@ pub struct SimpleTempDir {
             if (_.refs.items[i].content_id.eql(content_id)) {
                 if (_.refs.items[i].count == 1) {
                     if (path := _.pathForContent(_.alloc, content_id) catch null) {
-                        defer _.alloc.free(path);
+                        defer { unsafe { _.alloc.free(path); } }
                         if (exists(path)) remove(path);
                     }
                     _.refs.items[i].count = 0;
@@ -81,11 +81,11 @@ pub struct SimpleTempDir {
     fn storeBlob(*_, content_id: ContentId, data: []const u8, _lease_id: LeaseId): void ! BlobLeaseError {
         * = _lease_id;
         const dest_path = try _.pathForContent(_.alloc, content_id);
-        defer _.alloc.free(dest_path);
+        defer { unsafe { _.alloc.free(dest_path); } }
         let rand_buf: [10]u8 = undefined;
         fillHexRandom(&rand_buf);
         const tmp_path = std.fmt.allocPrint(_.alloc, "{s}/new-{s}", .{_.root_path, rand_buf[0..10]}) catch return error.OutOfMemory;
-        defer _.alloc.free(tmp_path);
+        defer { unsafe { _.alloc.free(tmp_path); } }
         writeFileSync(tmp_path, data);
         rename(tmp_path, dest_path);
         try _.addRef(content_id);
@@ -94,7 +94,7 @@ pub struct SimpleTempDir {
     fn leaseByContentBlob(*_, content_id: ContentId, _lease_id: LeaseId): void ! BlobLeaseError {
         * = _lease_id;
         const path = try _.pathForContent(_.alloc, content_id);
-        defer _.alloc.free(path);
+        defer { unsafe { _.alloc.free(path); } }
         if (exists(path)) {
             try _.addRef(content_id);
             return;
@@ -105,10 +105,10 @@ pub struct SimpleTempDir {
     fn getDataBlob(alloc: std.mem.Allocator, content_id: ContentId, _lease_id: LeaseId): ([]u8) ! BlobLeaseError {
         * = _lease_id;
         const path = try _.pathForContent(_.alloc, content_id);
-        defer _.alloc.free(path);
+        defer { unsafe { _.alloc.free(path); } }
         if (!exists(path)) return error.ContentNotFound;
         const raw = readFileSync(path);
-        const copy = alloc.alloc(u8, raw.len) catch return error.OutOfMemory;
+        const copy = unsafe { alloc.alloc(u8, raw.len) } catch return error.OutOfMemory;
         if (raw.len > 0) @memcpy(copy, raw);
         return copy;
     }
@@ -130,13 +130,13 @@ pub struct SimpleTempDir {
     fn deinit(*_) {
         for (entry of _.refs.items) {
             if (path := _.pathForContent(_.alloc, entry.content_id) catch null) {
-                defer _.alloc.free(path);
+                defer { unsafe { _.alloc.free(path); } }
                 if (exists(path)) remove(path);
             }
         }
         rmdir(_.root_path);
         _.refs.deinit(_.alloc);
-        _.alloc.free(_.root_path);
+        unsafe { _.alloc.free(_.root_path); }
     }
 }
 

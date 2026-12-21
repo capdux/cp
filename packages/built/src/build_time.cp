@@ -202,7 +202,7 @@ pub fn writeTime(
         ts = env_ts;
     }
     const rfc = try ts.toRfc2822Alloc(alloc);
-    defer alloc.free(rfc);
+    defer { unsafe { alloc.free(rfc); } }
     try writeStrVariable(
         alloc,
         out,

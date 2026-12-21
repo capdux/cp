@@ -196,8 +196,8 @@ fn sortSliceAsc(comptime T: type, slice: []T) {
 /// Returns `NaN` for an empty list, matching Ramda's `R.median([])`.
 pub fn median(alloc: std.mem.Allocator, list: []const f64): f64! {
     if (list.len == 0) return std.math.nan(f64);
-    let copy = try alloc.dupe(f64, list);
-    defer alloc.free(copy);
+    let copy = try unsafe { alloc.dupe(f64, list) };
+    defer { unsafe { alloc.free(copy); } }
     sortSliceAsc(f64, copy);
     const width: usize = if (copy.len % 2 == 0) 2 else 1;
     const idx: usize = (copy.len - width) / 2;
@@ -208,8 +208,8 @@ pub fn median(alloc: std.mem.Allocator, list: []const f64): f64! {
 /// Returns the median of an `i64` slice as `f64`, or `null` if empty.
 pub fn medianI64(alloc: std.mem.Allocator, list: []const i64): (f64?)! {
     if (list.len == 0) return null;
-    let copy = try alloc.dupe(i64, list);
-    defer alloc.free(copy);
+    let copy = try unsafe { alloc.dupe(i64, list) };
+    defer { unsafe { alloc.free(copy); } }
     sortSliceAsc(i64, copy);
     const mid: usize = copy.len / 2;
     if (copy.len % 2 == 1) {
@@ -223,10 +223,10 @@ pub fn medianI64(alloc: std.mem.Allocator, list: []const i64): (f64?)! {
 /// Returns a list of numbers from `start_val` (inclusive) to `end_val` (exclusive) (`R.range`).
 pub fn range(alloc: std.mem.Allocator, start_val: i64, end_val: i64): ([]i64)! {
     if (start_val >= end_val) {
-        return alloc.alloc(i64, 0);
+        return unsafe { alloc.alloc(i64, 0) };
     }
     const elem_cnt: usize = @intCast(end_val - start_val);
-    let out = try alloc.alloc(i64, elem_cnt);
+    let out = try unsafe { alloc.alloc(i64, elem_cnt) };
     let i: usize = 0;
     let cur: i64 = start_val;
     while (i < elem_cnt) : (i += 1) {
@@ -238,9 +238,9 @@ pub fn range(alloc: std.mem.Allocator, start_val: i64, end_val: i64): ([]i64)! {
 
 /// Returns a list of numbers from `start_val` (inclusive) to `end_val` (exclusive) with custom `step`.
 pub fn rangeStep(alloc: std.mem.Allocator, start_val: i64, end_val: i64, step: i64): ([]i64)! {
-    if (step == 0) return alloc.alloc(i64, 0);
-    if (step > 0 && start_val >= end_val) return alloc.alloc(i64, 0);
-    if (step < 0 && start_val <= end_val) return alloc.alloc(i64, 0);
+    if (step == 0) return unsafe { alloc.alloc(i64, 0) };
+    if (step > 0 && start_val >= end_val) return unsafe { alloc.alloc(i64, 0) };
+    if (step < 0 && start_val <= end_val) return unsafe { alloc.alloc(i64, 0) };
     let out: std.ArrayList(i64) = .empty;
     let cur = start_val;
     if (step > 0) {
@@ -460,8 +460,8 @@ pub fn meanV(list: []const RValue): RValue {
 /// Polymorphic `R.median` on a slice of `RValue`.
 pub fn medianV(alloc: std.mem.Allocator, list: []const RValue): RValue! {
     if (list.len == 0) return RValue.fromFloat(std.math.nan(f64));
-    let nums = try alloc.alloc(f64, list.len);
-    defer alloc.free(nums);
+    let nums = try unsafe { alloc.alloc(f64, list.len) };
+    defer { unsafe { alloc.free(nums); } }
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
         nums[i] = toNumOrNan(list[i]);
@@ -474,7 +474,7 @@ pub fn medianV(alloc: std.mem.Allocator, list: []const RValue): RValue! {
 pub fn rangeV(alloc: std.mem.Allocator, start_val: i64, end_val: i64): RValue! {
     if (start_val >= end_val) return RValue.fromList([]);
     const elem_cnt: usize = @intCast(end_val - start_val);
-    let out = try alloc.alloc(RValue, elem_cnt);
+    let out = try unsafe { alloc.alloc(RValue, elem_cnt) };
     let i: usize = 0;
     let cur = start_val;
     while (i < elem_cnt) : (i += 1) {

@@ -139,8 +139,8 @@ fn findMatchesWithPrefix(
     // Cap prefix to last 64 KiB so offsets stay small and fast
     const pfx_slice = if (prefix.len > 65536) prefix[prefix.len - 65536..] else prefix;
     const total_len = pfx_slice.len + block.len;
-    let combined = try alloc.alloc(u8, total_len);
-    defer alloc.free(combined);
+    let combined = try unsafe { alloc.alloc(u8, total_len) };
+    defer { unsafe { alloc.free(combined); } }
     if (pfx_slice.len > 0) {
         @memcpy(combined[0..pfx_slice.len], pfx_slice);
     }
@@ -149,8 +149,8 @@ fn findMatchesWithPrefix(
     const hlog: u5 = 14;
     const hshift: u5 = 18;
     const hlen: usize = @as(usize, 1) << hlog;
-    let ht = try alloc.alloc(u32, hlen);
-    defer alloc.free(ht);
+    let ht = try unsafe { alloc.alloc(u32, hlen) };
+    defer { unsafe { alloc.free(ht); } }
     @memset(ht, 0xffff_ffff);
 
     // Pre-populate hash table with dictionary prefix positions

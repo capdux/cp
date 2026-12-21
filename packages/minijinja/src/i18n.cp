@@ -2,6 +2,8 @@
 // and named parameter interpolation) for MiniJinja templates.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { Value } from "./value/value_core.cp";
@@ -45,11 +47,11 @@ pub struct TranslationEntry {
     msgstr_many: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.context);
-        alloc.free(_.msgid);
-        alloc.free(_.msgstr_singular);
-        alloc.free(_.msgstr_plural);
-        alloc.free(_.msgstr_many);
+        unsafe { alloc.free(_.context); }
+        unsafe { alloc.free(_.msgid); }
+        unsafe { alloc.free(_.msgstr_singular); }
+        unsafe { alloc.free(_.msgstr_plural); }
+        unsafe { alloc.free(_.msgstr_many); }
     }
 }
 
@@ -61,7 +63,7 @@ pub struct LocaleCatalog {
 
     pub static fn init(alloc: std.mem.Allocator, loc: []const u8, rule: PluralRule): LocaleCatalog! {
         return LocaleCatalog{
-            locale: alloc.dupe(u8, loc)?,
+            locale: unsafe { alloc.dupe(u8, loc) }?,
             plural_rule: rule,
             entries: .empty,
         };
@@ -90,21 +92,21 @@ pub struct LocaleCatalog {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             if (bytesEq(_.entries.items[i].context, ctx) && bytesEq(_.entries.items[i].msgid, msgid)) {
-                alloc.free(_.entries.items[i].msgstr_singular);
-                alloc.free(_.entries.items[i].msgstr_plural);
-                alloc.free(_.entries.items[i].msgstr_many);
-                _.entries.items[i].msgstr_singular = alloc.dupe(u8, singular)?;
-                _.entries.items[i].msgstr_plural = alloc.dupe(u8, plural)?;
-                _.entries.items[i].msgstr_many = alloc.dupe(u8, many)?;
+                unsafe { alloc.free(_.entries.items[i].msgstr_singular); }
+                unsafe { alloc.free(_.entries.items[i].msgstr_plural); }
+                unsafe { alloc.free(_.entries.items[i].msgstr_many); }
+                _.entries.items[i].msgstr_singular = unsafe { alloc.dupe(u8, singular) }?;
+                _.entries.items[i].msgstr_plural = unsafe { alloc.dupe(u8, plural) }?;
+                _.entries.items[i].msgstr_many = unsafe { alloc.dupe(u8, many) }?;
                 return;
             }
         }
         _.entries.append(alloc, TranslationEntry{
-            context: alloc.dupe(u8, ctx)?,
-            msgid: alloc.dupe(u8, msgid)?,
-            msgstr_singular: alloc.dupe(u8, singular)?,
-            msgstr_plural: alloc.dupe(u8, plural)?,
-            msgstr_many: alloc.dupe(u8, many)?,
+            context: unsafe { alloc.dupe(u8, ctx) }?,
+            msgid: unsafe { alloc.dupe(u8, msgid) }?,
+            msgstr_singular: unsafe { alloc.dupe(u8, singular) }?,
+            msgstr_plural: unsafe { alloc.dupe(u8, plural) }?,
+            msgstr_many: unsafe { alloc.dupe(u8, many) }?,
         })?;
     }
 
@@ -143,7 +145,7 @@ pub struct LocaleCatalog {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.locale);
+        unsafe { alloc.free(_.locale); }
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             _.entries.items[i].deinit(alloc);
@@ -154,8 +156,7 @@ pub struct LocaleCatalog {
 
 /// Interpolates Python/gettext-style `%(name)s` placeholders in `msg` using a map `Value`.
 pub fn interpolateGettextAlloc(alloc: std.mem.Allocator, msg: []const u8, params: Value): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < msg.len) {
@@ -175,19 +176,19 @@ pub fn interpolateGettextAlloc(alloc: std.mem.Allocator, msg: []const u8, params
                 }
                 if (fv := found_opt) {
                     const s = coerceToStringAlloc(alloc, fv)?;
-                    defer alloc.free(s);
-                    out.appendSlice(alloc, s)?;
+                    defer { unsafe { alloc.free(s); } }
+                    out.appendSlice(s)?;
                 } else {
-                    out.appendSlice(alloc, msg[i .. key_end + 2])?;
+                    out.appendSlice(msg[i .. key_end + 2])?;
                 }
                 i = key_end + 2;
                 continue;
             }
         }
-        out.append(alloc, msg[i])?;
+        out.appendByte(msg[i])?;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Multi-locale translation manager supporting fallback locale resolution.

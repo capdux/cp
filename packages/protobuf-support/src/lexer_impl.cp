@@ -2,6 +2,8 @@
 // Protobuf, TextFormat, and JSON lexer with line/col location tracking and string escape decoding.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeCodepoint, encodeCodepoint, isValidUtf8 } from "cap:utf8";
 import {
     Loc,
@@ -268,7 +270,7 @@ pub struct Lexer {
                 if (!isIdentPart(c)) break;
                 * = _.nextCharOpt();
             }
-            return try alloc.dupe(u8, _.input[start.._.pos]);
+            return try unsafe { alloc.dupe(u8, _.input[start.._.pos]) };
         }
         return null;
     }
@@ -470,8 +472,7 @@ pub struct Lexer {
 
     /// Parses one or more adjacent quoted string literals, concatenating their raw escaped content.
     fn nextStrLitRaw(*_, alloc: std.mem.Allocator): ![]const u8 {
-        let raw: std.ArrayList(u8) = .empty;
-        errdefer raw.deinit(alloc);
+        let raw = OwnedBytes.init(alloc);
 
         let first = true;
         while (true) {
@@ -493,9 +494,9 @@ pub struct Lexer {
                 * = try _.nextStrLitBytes();
             }
             try _.nextCharExpectEq(q);
-            try raw.appendSlice(alloc, _.input[start + 1 .. _.pos - 1]);
+            try raw.appendSlice(_.input[start + 1 .. _.pos - 1]);
         }
-        return try raw.toOwnedSlice(alloc);
+        return try raw.toOwnedSlice();
     }
 
     /// Parses an optional quoted string literal.
@@ -511,56 +512,55 @@ pub struct Lexer {
         if (!_.lookaheadCharIsIn("-0123456789")) {
             return null;
         }
-        let s: std.ArrayList(u8) = .empty;
-        errdefer s.deinit(alloc);
+        let s = OwnedBytes.init(alloc);
 
         if (_.nextCharIfEq('-')) {
-            try s.append(alloc, '-');
+            try s.appendByte('-');
         }
         if (_.nextCharIfEq('0')) {
-            try s.append(alloc, '0');
+            try s.appendByte('0');
         } else {
             const first_d = _.lookaheadChar() ?? return LexerError.IncorrectJsonNumber;
             if (first_d < '1' || first_d > '9') return LexerError.IncorrectJsonNumber;
             * = _.nextCharOpt();
-            try s.append(alloc, @intCast(first_d));
+            try s.appendByte(@intCast(first_d));
             while (d := _.lookaheadChar()) {
                 if (!isAsciiDigit(d)) break;
                 * = _.nextCharOpt();
-                try s.append(alloc, @intCast(d));
+                try s.appendByte(@intCast(d));
             }
         }
 
         if (_.nextCharIfEq('.')) {
-            try s.append(alloc, '.');
+            try s.appendByte('.');
             const frac_d = _.lookaheadChar() ?? return LexerError.IncorrectJsonNumber;
             if (!isAsciiDigit(frac_d)) return LexerError.IncorrectJsonNumber;
             * = _.nextCharOpt();
-            try s.append(alloc, @intCast(frac_d));
+            try s.appendByte(@intCast(frac_d));
             while (d := _.lookaheadChar()) {
                 if (!isAsciiDigit(d)) break;
                 * = _.nextCharOpt();
-                try s.append(alloc, @intCast(d));
+                try s.appendByte(@intCast(d));
             }
         }
 
         if (exp_c := _.nextCharIfIn("eE")) {
-            try s.append(alloc, @intCast(exp_c));
+            try s.appendByte(@intCast(exp_c));
             if (sign_c := _.nextCharIfIn("+-")) {
-                try s.append(alloc, @intCast(sign_c));
+                try s.appendByte(@intCast(sign_c));
             }
             const exp_d = _.lookaheadChar() ?? return LexerError.IncorrectJsonNumber;
             if (!isAsciiDigit(exp_d)) return LexerError.IncorrectJsonNumber;
             * = _.nextCharOpt();
-            try s.append(alloc, @intCast(exp_d));
+            try s.appendByte(@intCast(exp_d));
             while (d := _.lookaheadChar()) {
                 if (!isAsciiDigit(d)) break;
                 * = _.nextCharOpt();
-                try s.append(alloc, @intCast(d));
+                try s.appendByte(@intCast(d));
             }
         }
 
-        return JsonNumberLit.init(try s.toOwnedSlice(alloc));
+        return JsonNumberLit.init(try s.toOwnedSlice());
     }
 
     fn nextTokenInner(*_, alloc: std.mem.Allocator): !Token {
@@ -572,11 +572,11 @@ pub struct Lexer {
 
         if (ident := try _.nextIdentOpt(alloc)) {
             if (_.language != .Json && std.mem.eql(u8, ident, PROTOBUF_NAN)) {
-                alloc.free(ident);
+                unsafe { alloc.free(ident); }
                 return Token.makeFloatLit(std.math.nan(f64));
             }
             if (_.language != .Json && std.mem.eql(u8, ident, PROTOBUF_INF)) {
-                alloc.free(ident);
+                unsafe { alloc.free(ident); }
                 return Token.makeFloatLit(std.math.inf(f64));
             }
             return Token.makeIdent(ident);
@@ -637,20 +637,19 @@ pub struct Lexer {
 /// Decodes a `StrLit`'s escaped bytes into raw `[]u8`.
 pub fn decodeStrLitBytes(alloc: std.mem.Allocator, lit: StrLit): ![]u8 {
     let lexer = Lexer.init(lit.escaped, .Json);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     while (!lexer.eof()) {
         const db = lexer.nextStrLitBytes() catch return StrLitDecodeError.OtherError;
-        try out.appendSlice(alloc, db.bytes());
+        try out.appendSlice(db.bytes());
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Decodes a `StrLit`'s escaped bytes and validates UTF-8 via `cap:utf8`.
 pub fn decodeStrLitUtf8(alloc: std.mem.Allocator, lit: StrLit): ![]u8 {
     const raw = try decodeStrLitBytes(alloc, lit);
     if (!isValidUtf8(raw)) {
-        alloc.free(raw);
+        unsafe { alloc.free(raw); }
         return StrLitDecodeError.InvalidUtf8;
     }
     return raw;

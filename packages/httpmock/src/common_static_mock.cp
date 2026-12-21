@@ -21,15 +21,15 @@ pub struct NameValueStringPair {
     value: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, value: []const u8): NameValueStringPair! {
-        const n = try alloc.dupe(u8, name);
-        errdefer alloc.free(n);
-        const v = try alloc.dupe(u8, value);
+        const n = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(n); } }
+        const v = try unsafe { alloc.dupe(u8, value) };
         return NameValueStringPair { name: n, value: v };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.name = "";
         _.value = "";
     }
@@ -40,15 +40,15 @@ pub struct NameValuePatternPair {
     value: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, value: []const u8): NameValuePatternPair! {
-        const n = try alloc.dupe(u8, name);
-        errdefer alloc.free(n);
-        const v = try alloc.dupe(u8, value);
+        const n = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(n); } }
+        const v = try unsafe { alloc.dupe(u8, value) };
         return NameValuePatternPair { name: n, value: v };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.name = "";
         _.value = "";
     }
@@ -65,15 +65,15 @@ pub struct StaticKeyValuePatternCountTriple {
         value: []const u8,
         count: usize,
     ): StaticKeyValuePatternCountTriple! {
-        const n = try alloc.dupe(u8, name);
-        errdefer alloc.free(n);
-        const v = try alloc.dupe(u8, value);
+        const n = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(n); } }
+        const v = try unsafe { alloc.dupe(u8, value) };
         return StaticKeyValuePatternCountTriple { name: n, value: v, count: count };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.name = "";
         _.value = "";
     }
@@ -323,9 +323,9 @@ pub struct StaticMockDefinition {
         errdefer def.deinit(alloc);
         def.up_to_n_times = _.up_to_n_times;
 
-        if (s := _.when.scheme) def.request.scheme = try alloc.dupe(u8, s);
-        if (s := _.when.scheme_not) def.request.scheme_not = try alloc.dupe(u8, s);
-        if (s := _.when.host) def.request.host = try alloc.dupe(u8, s);
+        if (s := _.when.scheme) def.request.scheme = try unsafe { alloc.dupe(u8, s) };
+        if (s := _.when.scheme_not) def.request.scheme_not = try unsafe { alloc.dupe(u8, s) };
+        if (s := _.when.host) def.request.host = try unsafe { alloc.dupe(u8, s) };
         try copyStrings(alloc, &_.when.host_not, &def.request.host_not);
         try copyStrings(alloc, &_.when.host_contains, &def.request.host_contains);
         try copyStrings(alloc, &_.when.host_excludes, &def.request.host_excludes);
@@ -337,10 +337,10 @@ pub struct StaticMockDefinition {
 
         def.request.port = _.when.port;
         try def.request.port_not.appendSlice(alloc, _.when.port_not.items);
-        if (s := _.when.method) def.request.method = try alloc.dupe(u8, s);
+        if (s := _.when.method) def.request.method = try unsafe { alloc.dupe(u8, s) };
         try copyStrings(alloc, &_.when.method_not, &def.request.method_not);
 
-        if (s := _.when.path) def.request.path = try alloc.dupe(u8, s);
+        if (s := _.when.path) def.request.path = try unsafe { alloc.dupe(u8, s) };
         try copyStrings(alloc, &_.when.path_not, &def.request.path_not);
         try copyStrings(alloc, &_.when.path_includes, &def.request.path_includes);
         try copyStrings(alloc, &_.when.path_excludes, &def.request.path_excludes);
@@ -447,9 +447,9 @@ pub struct StaticMockDefinition {
         errdefer out.deinit(alloc);
         out.up_to_n_times = def.up_to_n_times;
 
-        if (s := def.request.scheme) out.when.scheme = try alloc.dupe(u8, s);
-        if (s := def.request.scheme_not) out.when.scheme_not = try alloc.dupe(u8, s);
-        if (s := def.request.host) out.when.host = try alloc.dupe(u8, s);
+        if (s := def.request.scheme) out.when.scheme = try unsafe { alloc.dupe(u8, s) };
+        if (s := def.request.scheme_not) out.when.scheme_not = try unsafe { alloc.dupe(u8, s) };
+        if (s := def.request.host) out.when.host = try unsafe { alloc.dupe(u8, s) };
         try copyStrings(alloc, &def.request.host_not, &out.when.host_not);
         try copyStrings(alloc, &def.request.host_contains, &out.when.host_contains);
         try copyStrings(alloc, &def.request.host_excludes, &out.when.host_excludes);
@@ -458,15 +458,15 @@ pub struct StaticMockDefinition {
         try copyStrings(alloc, &def.request.host_prefix_not, &out.when.host_prefix_not);
         try copyStrings(alloc, &def.request.host_suffix_not, &out.when.host_suffix_not);
         for (r of def.request.host_matches.items) {
-            try out.when.host_matches.append(alloc, try alloc.dupe(u8, r.asStr()));
+            try out.when.host_matches.append(alloc, try unsafe { alloc.dupe(u8, r.asStr()) });
         }
 
         out.when.port = def.request.port;
         try out.when.port_not.appendSlice(alloc, def.request.port_not.items);
-        if (s := def.request.method) out.when.method = try alloc.dupe(u8, s);
+        if (s := def.request.method) out.when.method = try unsafe { alloc.dupe(u8, s) };
         try copyStrings(alloc, &def.request.method_not, &out.when.method_not);
 
-        if (s := def.request.path) out.when.path = try alloc.dupe(u8, s);
+        if (s := def.request.path) out.when.path = try unsafe { alloc.dupe(u8, s) };
         try copyStrings(alloc, &def.request.path_not, &out.when.path_not);
         try copyStrings(alloc, &def.request.path_includes, &out.when.path_includes);
         try copyStrings(alloc, &def.request.path_excludes, &out.when.path_excludes);
@@ -475,7 +475,7 @@ pub struct StaticMockDefinition {
         try copyStrings(alloc, &def.request.path_prefix_not, &out.when.path_prefix_not);
         try copyStrings(alloc, &def.request.path_suffix_not, &out.when.path_suffix_not);
         for (r of def.request.path_matches.items) {
-            try out.when.path_matches.append(alloc, try alloc.dupe(u8, r.asStr()));
+            try out.when.path_matches.append(alloc, try unsafe { alloc.dupe(u8, r.asStr()) });
         }
 
         try copyKvToPairs(alloc, &def.request.query_param, &out.when.query_param);
@@ -494,7 +494,7 @@ pub struct StaticMockDefinition {
         if (b := def.request.body) {
             const slice = b.asSlice();
             if (isValidUtf8(slice)) {
-                out.when.body = try alloc.dupe(u8, slice);
+                out.when.body = try unsafe { alloc.dupe(u8, slice) };
             } else {
                 out.when.body_base64 = try encodeBase64Alloc(alloc, slice);
             }
@@ -508,7 +508,7 @@ pub struct StaticMockDefinition {
         if (b := def.response.body) {
             const slice = b.asSlice();
             if (isValidUtf8(slice)) {
-                out.then.body = try alloc.dupe(u8, slice);
+                out.then.body = try unsafe { alloc.dupe(u8, slice) };
             } else {
                 out.then.body_base64 = try encodeBase64Alloc(alloc, slice);
             }
@@ -526,7 +526,7 @@ pub struct StaticMockDefinition {
         if (s := _.when.host) try writeYamlScalar(alloc, &out, "  host", s);
         if (p := _.when.port) {
             const ps = try std.fmt.allocPrint(alloc, "  port: {d}\n", .{p});
-            defer alloc.free(ps);
+            defer { unsafe { alloc.free(ps); } }
             try out.appendSlice(alloc, ps);
         }
         if (s := _.when.method) try writeYamlScalar(alloc, &out, "  method", s);
@@ -544,14 +544,14 @@ pub struct StaticMockDefinition {
         if (b64 := _.when.body_base64) try writeYamlScalar(alloc, &out, "  body_base64", b64);
         if (jb := _.when.json_body) {
             const js = try jb.stringify(alloc);
-            defer alloc.free(js);
+            defer { unsafe { alloc.free(js); } }
             try writeYamlScalar(alloc, &out, "  json_body", js);
         }
 
         try out.appendSlice(alloc, "then:\n");
         if (st := _.then.status) {
             const ss = try std.fmt.allocPrint(alloc, "  status: {d}\n", .{st});
-            defer alloc.free(ss);
+            defer { unsafe { alloc.free(ss); } }
             try out.appendSlice(alloc, ss);
         }
         if (_.then.header.items.len > 0) {
@@ -561,12 +561,12 @@ pub struct StaticMockDefinition {
         if (b64 := _.then.body_base64) try writeYamlScalar(alloc, &out, "  body_base64", b64);
         if (d := _.then.delay_ms) {
             const ds = try std.fmt.allocPrint(alloc, "  delay: {d}\n", .{d});
-            defer alloc.free(ds);
+            defer { unsafe { alloc.free(ds); } }
             try out.appendSlice(alloc, ds);
         }
         if (n := _.up_to_n_times) {
             const ns = try std.fmt.allocPrint(alloc, "up_to_n_times: {d}\n", .{n});
-            defer alloc.free(ns);
+            defer { unsafe { alloc.free(ns); } }
             try out.appendSlice(alloc, ns);
         }
 
@@ -617,7 +617,7 @@ fn parseSingleStaticMockYaml(alloc: std.mem.Allocator, src: []const u8): StaticM
     // Active list key inside when/then
     let active_list: []const u8 = "";
     let pending_name: ([]u8)? = null;
-    defer if (pn := pending_name) alloc.free(pn);
+    defer if (pn := pending_name) unsafe { alloc.free(pn); }
 
     let pos: usize = 0;
     while (pos < src.len) {
@@ -658,13 +658,13 @@ fn parseSingleStaticMockYaml(alloc: std.mem.Allocator, src: []const u8): StaticM
                 const lk = trimYamlSpace(after_dash[0..colon]);
                 const lv = unquoteYamlScalar(trimYamlSpace(after_dash[colon + 1 ..]));
                 if (std.mem.eql(u8, lk, "name")) {
-                    if (pn := pending_name) alloc.free(pn);
-                    pending_name = try alloc.dupe(u8, lv);
+                    if (pn := pending_name) unsafe { alloc.free(pn); }
+                    pending_name = try unsafe { alloc.dupe(u8, lv) };
                 } else if (std.mem.eql(u8, lk, "value")) {
                     const nm = pending_name ?? "";
                     try pushYamlPair(alloc, &def, section, active_list, nm, lv);
                     if (pn := pending_name) {
-                        alloc.free(pn);
+                        unsafe { alloc.free(pn); }
                         pending_name = null;
                     }
                 } else {
@@ -690,7 +690,7 @@ fn parseSingleStaticMockYaml(alloc: std.mem.Allocator, src: []const u8): StaticM
             // Check if this is `value:` continuation of a `- name: ...` pair
             if (std.mem.eql(u8, k, "value") && pending_name != null) {
                 try pushYamlPair(alloc, &def, section, active_list, pending_name.?, v);
-                alloc.free(pending_name.?);
+                unsafe { alloc.free(pending_name.?); }
                 pending_name = null;
                 continue;
             }
@@ -715,27 +715,27 @@ fn applyWhenScalar(
 ): void! {
     if (std.mem.eql(u8, k, "scheme")) {
         freeOpt(alloc, &w.scheme);
-        w.scheme = try alloc.dupe(u8, v);
+        w.scheme = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "scheme_not")) {
         freeOpt(alloc, &w.scheme_not);
-        w.scheme_not = try alloc.dupe(u8, v);
+        w.scheme_not = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "host")) {
         freeOpt(alloc, &w.host);
-        w.host = try alloc.dupe(u8, v);
+        w.host = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "port")) {
         w.port = std.fmt.parseInt(u16, v, 10) catch return error.InvalidYaml;
     } else if (std.mem.eql(u8, k, "method")) {
         freeOpt(alloc, &w.method);
-        w.method = try alloc.dupe(u8, v);
+        w.method = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "path")) {
         freeOpt(alloc, &w.path);
-        w.path = try alloc.dupe(u8, v);
+        w.path = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "body")) {
         freeOpt(alloc, &w.body);
-        w.body = try alloc.dupe(u8, v);
+        w.body = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "body_base64")) {
         freeOpt(alloc, &w.body_base64);
-        w.body_base64 = try alloc.dupe(u8, v);
+        w.body_base64 = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "json_body")) {
         if (w.json_body != null) w.json_body.?.deinit(alloc);
         w.json_body = try JsonValue.parse(alloc, v);
@@ -755,13 +755,13 @@ fn applyThenScalar(
         t.status = std.fmt.parseInt(u16, v, 10) catch return error.InvalidYaml;
     } else if (std.mem.eql(u8, k, "body")) {
         freeOpt(alloc, &t.body);
-        t.body = try alloc.dupe(u8, v);
+        t.body = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "body_base64")) {
         freeOpt(alloc, &t.body_base64);
-        t.body_base64 = try alloc.dupe(u8, v);
+        t.body_base64 = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "body_file")) {
         freeOpt(alloc, &t.body_file);
-        t.body_file = try alloc.dupe(u8, v);
+        t.body_file = try unsafe { alloc.dupe(u8, v) };
     } else if (std.mem.eql(u8, k, "delay") || std.mem.eql(u8, k, "delay_ms")) {
         t.delay_ms = std.fmt.parseInt(u64, v, 10) catch return error.InvalidYaml;
     }
@@ -814,17 +814,17 @@ fn pushYamlStringList(
 ): void! {
     if (section != 1) return;
     if (std.mem.eql(u8, list_name, "path_includes")) {
-        try def.when.path_includes.append(alloc, try alloc.dupe(u8, val));
+        try def.when.path_includes.append(alloc, try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "path_matches")) {
-        try def.when.path_matches.append(alloc, try alloc.dupe(u8, val));
+        try def.when.path_matches.append(alloc, try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "header_exists")) {
-        try def.when.header_exists.append(alloc, try alloc.dupe(u8, val));
+        try def.when.header_exists.append(alloc, try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "query_param_exists")) {
-        try def.when.query_param_exists.append(alloc, try alloc.dupe(u8, val));
+        try def.when.query_param_exists.append(alloc, try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "cookie_exists")) {
-        try def.when.cookie_exists.append(alloc, try alloc.dupe(u8, val));
+        try def.when.cookie_exists.append(alloc, try unsafe { alloc.dupe(u8, val) });
     } else if (std.mem.eql(u8, list_name, "body_includes")) {
-        try def.when.body_includes.append(alloc, try alloc.dupe(u8, val));
+        try def.when.body_includes.append(alloc, try unsafe { alloc.dupe(u8, val) });
     }
 }
 
@@ -835,7 +835,7 @@ fn pushYamlStringList(
 pub fn encodeBase64Alloc(alloc: std.mem.Allocator, data: []const u8): []u8! {
     const enc = std.base64.standard.Encoder;
     const out_len = enc.calcSize(data.len);
-    const out = try alloc.alloc(u8, out_len);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
     * = enc.encode(out, data);
     return out;
 }
@@ -843,8 +843,8 @@ pub fn encodeBase64Alloc(alloc: std.mem.Allocator, data: []const u8): []u8! {
 pub fn decodeBase64Alloc(alloc: std.mem.Allocator, encoded: []const u8): []u8! {
     const decoder = std.base64.standard.Decoder;
     const out_len = decoder.calcSizeForSlice(encoded) catch return error.InvalidBase64;
-    const out = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(out);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
+    errdefer { unsafe { alloc.free(out); } }
     decoder.decode(out, encoded) catch return error.InvalidBase64;
     return out;
 }
@@ -904,13 +904,13 @@ fn unquoteYamlScalar(s: []const u8): []const u8 {
 
 fn freeOpt(alloc: std.mem.Allocator, opt: *([]u8)?) {
     if (s := opt.*) {
-        alloc.free(s);
+        unsafe { alloc.free(s); }
         opt.* = null;
     }
 }
 
 fn freeStrings(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
-    for (s of list.items) if (s.len > 0) alloc.free(s);
+    for (s of list.items) if (s.len > 0) unsafe { alloc.free(s); }
     list.deinit(alloc);
 }
 
@@ -934,7 +934,7 @@ fn copyStrings(
     src: *const std.ArrayListUnmanaged([]u8),
     dst: *std.ArrayListUnmanaged([]u8),
 ): void! {
-    for (s of src.items) try dst.append(alloc, try alloc.dupe(u8, s));
+    for (s of src.items) try dst.append(alloc, try unsafe { alloc.dupe(u8, s) });
 }
 
 fn copyStringsToBytes(

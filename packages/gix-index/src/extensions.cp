@@ -1,5 +1,7 @@
 // REUC, FSMN, LINK, UNTR index extensions and unified extension dispatcher (crates.io/gix-index@0.59.0)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { findByteInBytes } from "cap:bin";
 import { Kind as HashKind, ObjectId } from "gix-hash";
 import { EwahVec } from "gix-bitmap";
@@ -103,13 +105,13 @@ pub struct ResolveUndoPath {
     pub stages: [3]ResolveUndoStage?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
         _.name = emptyMutBytes();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !ResolveUndoPath {
         return ResolveUndoPath{
-            name: try alloc.dupe(u8, _.name),
+            name: try unsafe { alloc.dupe(u8, _.name) },
             stages: _.stages,
         };
     }
@@ -182,7 +184,7 @@ pub struct ResolveUndo {
                 si += 1;
             }
 
-            const owned_name = alloc.dupe(u8, path_split.head) catch {
+            const owned_name = unsafe { alloc.dupe(u8, path_split.head) } catch {
                 out.deinit(alloc);
                 return null;
             };
@@ -190,7 +192,7 @@ pub struct ResolveUndo {
                 name: owned_name,
                 stages: stages,
             }) catch {
-                alloc.free(owned_name);
+                unsafe { alloc.free(owned_name); }
                 out.deinit(alloc);
                 return null;
             };
@@ -243,13 +245,13 @@ fn decodeEwahInline(alloc: std.mem.Allocator, data: []const u8): DecodedEwahInli
     if (mul_res[1] != 0 || len_res.rest.len < mul_res[0]) return null;
 
     let bits_bytes = len_res.rest[0..mul_res[0]];
-    let buf: std.ArrayList(u64) = .empty;
-    buf.ensureTotalCapacity(alloc, word_len) catch return null;
+    let buf = ManagedVec<u64>.init(alloc);
+    buf.reserve(word_len) catch return null;
     let i: usize = 0;
     while (i < word_len) {
         const w_opt = readBeU64(bits_bytes);
         if (w_opt == null) {
-            buf.deinit(alloc);
+            buf.deinit();
             return null;
         }
         buf.appendAssumeCapacity(w_opt.?.value);
@@ -259,7 +261,7 @@ fn decodeEwahInline(alloc: std.mem.Allocator, data: []const u8): DecodedEwahInli
 
     const rlw_opt = readBeU32(len_res.rest[mul_res[0]..]);
     if (rlw_opt == null) {
-        buf.deinit(alloc);
+        buf.deinit();
         return null;
     }
     const rlw_res = rlw_opt.?;
@@ -295,7 +297,7 @@ pub struct FsMonitorToken {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == FsMonitorTokenKind.V2 && _.token.len > 0) {
-            alloc.free(_.token);
+            unsafe { alloc.free(_.token); }
         }
         _.token = emptyMutBytes();
     }
@@ -304,7 +306,7 @@ pub struct FsMonitorToken {
         if (_.kind == FsMonitorTokenKind.V1) {
             return FsMonitorToken.v1(_.nanos_since_1970);
         }
-        return FsMonitorToken.v2(try alloc.dupe(u8, _.token));
+        return FsMonitorToken.v2(try unsafe { alloc.dupe(u8, _.token) });
     }
 }
 
@@ -339,7 +341,7 @@ pub struct FsMonitor {
             data = ns_res.rest;
         } else if (ver_res.value == 2) {
             const tok_split = splitAtByteExclusive(data, 0) ?? return null;
-            const owned = alloc.dupe(u8, tok_split.head) catch return null;
+            const owned = unsafe { alloc.dupe(u8, tok_split.head) } catch return null;
             tok = FsMonitorToken.v2(owned);
             data = tok_split.tail;
         } else {
@@ -546,7 +548,7 @@ pub struct UntrackedDirectory {
 
     pub static fn new(alloc: std.mem.Allocator, name_slice: []const u8): !UntrackedDirectory {
         return UntrackedDirectory{
-            name: try alloc.dupe(u8, name_slice),
+            name: try unsafe { alloc.dupe(u8, name_slice) },
             untracked_entries: .empty,
             sub_directories: .empty,
             stat: null,
@@ -556,12 +558,12 @@ pub struct UntrackedDirectory {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
         _.name = emptyMutBytes();
         let i: usize = 0;
         while (i < _.untracked_entries.items.len) {
             if (_.untracked_entries.items[i].len > 0) {
-                alloc.free(_.untracked_entries.items[i]);
+                unsafe { alloc.free(_.untracked_entries.items[i]); }
             }
             i += 1;
         }
@@ -578,7 +580,7 @@ pub struct UntrackedDirectory {
         try out.untracked_entries.ensureTotalCapacity(alloc, _.untracked_entries.items.len);
         let i: usize = 0;
         while (i < _.untracked_entries.items.len) {
-            out.untracked_entries.appendAssumeCapacity(try alloc.dupe(u8, _.untracked_entries.items[i]));
+            out.untracked_entries.appendAssumeCapacity(try unsafe { alloc.dupe(u8, _.untracked_entries.items[i]) });
             i += 1;
         }
         try out.sub_directories.appendSlice(alloc, _.sub_directories.items);
@@ -589,7 +591,7 @@ pub struct UntrackedDirectory {
         let i: usize = 0;
         while (i < _.untracked_entries.items.len) {
             if (_.untracked_entries.items[i].len > 0) {
-                alloc.free(_.untracked_entries.items[i]);
+                unsafe { alloc.free(_.untracked_entries.items[i]); }
             }
             i += 1;
         }
@@ -619,9 +621,9 @@ pub struct UntrackedCache {
         exclude_per_dir: []const u8,
         dir_flags: u32,
     ): !UntrackedCache {
-        const id_owned = try alloc.dupe(u8, identifier_slice);
-        errdefer if (id_owned.len > 0) alloc.free(id_owned);
-        const ex_owned = try alloc.dupe(u8, exclude_per_dir);
+        const id_owned = try unsafe { alloc.dupe(u8, identifier_slice) };
+        errdefer if (id_owned.len > 0) unsafe { alloc.free(id_owned); }
+        const ex_owned = try unsafe { alloc.dupe(u8, exclude_per_dir) };
         return UntrackedCache{
             identifier: id_owned,
             info_exclude: null,
@@ -633,9 +635,9 @@ pub struct UntrackedCache {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.identifier.len > 0) alloc.free(_.identifier);
+        if (_.identifier.len > 0) unsafe { alloc.free(_.identifier); }
         _.identifier = emptyMutBytes();
-        if (_.exclude_filename_per_dir.len > 0) alloc.free(_.exclude_filename_per_dir);
+        if (_.exclude_filename_per_dir.len > 0) unsafe { alloc.free(_.exclude_filename_per_dir); }
         _.exclude_filename_per_dir = emptyMutBytes();
         let i: usize = 0;
         while (i < _.directories.items.len) {
@@ -892,12 +894,12 @@ pub struct UntrackedCache {
         }
 
         if (num_dirs > 0) {
-            let valid_bits = try alloc.alloc(bool, num_dirs);
-            defer alloc.free(valid_bits);
-            let check_bits = try alloc.alloc(bool, num_dirs);
-            defer alloc.free(check_bits);
-            let hash_bits = try alloc.alloc(bool, num_dirs);
-            defer alloc.free(hash_bits);
+            let valid_bits = try unsafe { alloc.alloc(bool, num_dirs) };
+            defer { unsafe { alloc.free(valid_bits); } }
+            let check_bits = try unsafe { alloc.alloc(bool, num_dirs) };
+            defer { unsafe { alloc.free(check_bits); } }
+            let hash_bits = try unsafe { alloc.alloc(bool, num_dirs) };
+            defer { unsafe { alloc.free(hash_bits); } }
 
             let bi: usize = 0;
             while (bi < num_dirs) {
@@ -1025,7 +1027,7 @@ fn decodeUntrackedDirBlock(
         }
         const u_split = u_opt.?;
         data = u_split.tail;
-        const owned_u = alloc.dupe(u8, u_split.head) catch {
+        const owned_u = unsafe { alloc.dupe(u8, u_split.head) } catch {
             dir.deinit(alloc);
             return null;
         };

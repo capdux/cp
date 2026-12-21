@@ -93,7 +93,7 @@ pub struct FdTableEntry {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (p := _.preopen_path) {
-            allocator.free(p);
+            unsafe { allocator.free(p); }
             _.preopen_path = null;
         }
     }
@@ -175,8 +175,8 @@ pub struct CapFdTable {
         rights_inheriting: CapabilityRights,
     ): CapFd! {
         const fd = try _.allocFd();
-        const path_dup = try _.allocator.dupe(u8, guest_path);
-        errdefer _.allocator.free(path_dup);
+        const path_dup = try unsafe { _.allocator.dupe(u8, guest_path) };
+        errdefer { unsafe { _.allocator.free(path_dup); } }
 
         try _.entries.put(_.allocator, fd, .{
             .fd = fd,

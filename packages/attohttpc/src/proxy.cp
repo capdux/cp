@@ -3,6 +3,8 @@
 // matching crates.io/attohttpc@0.32.0 (src/request/proxy.rs).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, isSpace } from "cap:ascii";
 import { Base64 } from "cap:encoding";
 import { AttoErrorSet } from "./error.cp";
@@ -105,10 +107,10 @@ pub struct ProxySettings {
     }
 
     pub fn deinit(*_) {
-        if (hp := _.http_proxy) _.allocator.free(hp);
-        if (sp := _.https_proxy) _.allocator.free(sp);
+        if (hp := _.http_proxy) unsafe { _.allocator.free(hp); }
+        if (sp := _.https_proxy) unsafe { _.allocator.free(sp); }
         for (rule of _.no_proxy.items) {
-            _.allocator.free(rule);
+            unsafe { _.allocator.free(rule); }
         }
         _.no_proxy.deinit(_.allocator);
     }
@@ -116,10 +118,10 @@ pub struct ProxySettings {
     pub fn clone(allocator: std.mem.Allocator): !ProxySettings {
         let copy = ProxySettings.init(allocator);
         errdefer copy.deinit();
-        if (hp := _.http_proxy) copy.http_proxy = try allocator.dupe(u8, hp);
-        if (sp := _.https_proxy) copy.https_proxy = try allocator.dupe(u8, sp);
+        if (hp := _.http_proxy) copy.http_proxy = try unsafe { allocator.dupe(u8, hp) };
+        if (sp := _.https_proxy) copy.https_proxy = try unsafe { allocator.dupe(u8, sp) };
         for (rule of _.no_proxy.items) {
-            try copy.no_proxy.append(allocator, try allocator.dupe(u8, rule));
+            try copy.no_proxy.append(allocator, try unsafe { allocator.dupe(u8, rule) });
         }
         return copy;
     }
@@ -159,21 +161,21 @@ pub struct ProxySettingsBuilder {
 
     /// Sets the HTTP proxy URL (e.g. `http://127.0.0.1:8080`).
     pub fn httpProxy(*_, url: []const u8): !void {
-        if (old := _.settings.http_proxy) _.settings.allocator.free(old);
-        _.settings.http_proxy = try _.settings.allocator.dupe(u8, url);
+        if (old := _.settings.http_proxy) unsafe { _.settings.allocator.free(old); }
+        _.settings.http_proxy = try unsafe { _.settings.allocator.dupe(u8, url) };
     }
 
     /// Sets the HTTPS proxy URL.
     pub fn httpsProxy(*_, url: []const u8): !void {
-        if (old := _.settings.https_proxy) _.settings.allocator.free(old);
-        _.settings.https_proxy = try _.settings.allocator.dupe(u8, url);
+        if (old := _.settings.https_proxy) unsafe { _.settings.allocator.free(old); }
+        _.settings.https_proxy = try unsafe { _.settings.allocator.dupe(u8, url) };
     }
 
     /// Adds a single `NO_PROXY` host/domain/CIDR pattern.
     pub fn noProxyDomain(*_, pattern: []const u8): !void {
         const trimmed = std.mem.trim(u8, pattern, " \t\r\n");
         if (trimmed.len == 0) return;
-        try _.settings.no_proxy.append(_.settings.allocator, try _.settings.allocator.dupe(u8, trimmed));
+        try _.settings.no_proxy.append(_.settings.allocator, try unsafe { _.settings.allocator.dupe(u8, trimmed) });
     }
 
     /// Parses a comma-separated `NO_PROXY` list (e.g. `localhost,127.0.0.1,.corp.local,10.0.0.0/8`).
@@ -203,30 +205,29 @@ pub fn buildConnectRequestAlloc(
     proxy_user: []const u8,
     proxy_pass: []const u8,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const req_line = try std.fmt.allocPrint(
         allocator,
         "CONNECT {s}:{d} HTTP/1.1\r\nHost: {s}:{d}\r\n",
         .{ target_host, target_port, target_host, target_port },
     );
-    defer allocator.free(req_line);
-    try out.appendSlice(allocator, req_line);
+    defer { unsafe { allocator.free(req_line); } }
+    try out.appendSlice(req_line);
 
     if (proxy_user.len > 0) {
         const creds = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ proxy_user, proxy_pass });
-        defer allocator.free(creds);
+        defer { unsafe { allocator.free(creds); } }
         const enc_len = Base64.encodeLen(creds.len);
-        const b64_buf = try allocator.alloc(u8, enc_len);
-        defer allocator.free(b64_buf);
+        const b64_buf = try unsafe { allocator.alloc(u8, enc_len) };
+        defer { unsafe { allocator.free(b64_buf); } }
         const written = Base64.encode(b64_buf, creds);
-        try out.appendSlice(allocator, "Proxy-Authorization: Basic ");
-        try out.appendSlice(allocator, b64_buf[0..written]);
-        try out.appendSlice(allocator, "\r\n");
+        try out.appendSlice("Proxy-Authorization: Basic ");
+        try out.appendSlice(b64_buf[0..written]);
+        try out.appendSlice("\r\n");
     }
 
-    try out.appendSlice(allocator, "\r\n");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("\r\n");
+    return out.toOwnedSlice();
 }
 
 /// Validates a proxy `CONNECT` response status line (expects 2xx).

@@ -136,7 +136,7 @@ pub struct ProfilerGuard {
     /// Produces a resolved `Report` snapshot at `nowNanos` using `resolver`.
     pub fn report(nowNanos: i64, resolver: (*SymbolResolver)?): !Report {
         const merged = try _.collector.mergeAll(_.allocator);
-        defer _.allocator.free(merged);
+        defer { unsafe { _.allocator.free(merged); } }
         let rb = ReportBuilder.init(_.allocator, merged, _.timer.timing(nowNanos));
         if (r := resolver) {
             * = rb.withResolver(r);

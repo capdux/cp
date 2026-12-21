@@ -5,13 +5,15 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const SearchParam = struct {
     name: []u8,
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -33,13 +35,13 @@ pub struct URLSearchParams {
             if (pair.len == 0) continue;
             if (eq := std.mem.indexOfScalar(u8, pair, '=')) {
                 const k = try urlDecode(alloc, pair[0..eq]);
-                errdefer alloc.free(k);
+                errdefer { unsafe { alloc.free(k); } }
                 const v = try urlDecode(alloc, pair[eq + 1 ..]);
                 try params.entries.append(alloc, .{ name: k, value: v });
             } else {
                 const k = try urlDecode(alloc, pair);
-                errdefer alloc.free(k);
-                const v = try alloc.dupe(u8, "");
+                errdefer { unsafe { alloc.free(k); } }
+                const v = try unsafe { alloc.dupe(u8, "") };
                 try params.entries.append(alloc, .{ name: k, value: v });
             }
         }
@@ -52,9 +54,9 @@ pub struct URLSearchParams {
     }
 
     pub fn append(*_, name: []const u8, value: []const u8): !void {
-        const k = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.entries.append(_.alloc, .{ name: k, value: v });
     }
 
@@ -64,8 +66,8 @@ pub struct URLSearchParams {
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].name, name)) {
                 if (first_idx == null) {
-                    _.alloc.free(_.entries.items[i].value);
-                    _.entries.items[i].value = try _.alloc.dupe(u8, value);
+                    unsafe { _.alloc.free(_.entries.items[i].value); }
+                    _.entries.items[i].value = try unsafe { _.alloc.dupe(u8, value) };
                     first_idx = i;
                     i += 1;
                 } else {
@@ -138,36 +140,36 @@ pub struct ParsedUrl {
 
     pub static fn parse(alloc: std.mem.Allocator, input: []const u8): !ParsedUrl {
         let rest = trim(input);
-        let protocol = try alloc.dupe(u8, "");
-        errdefer alloc.free(protocol);
-        let username = try alloc.dupe(u8, "");
-        errdefer alloc.free(username);
-        let password = try alloc.dupe(u8, "");
-        errdefer alloc.free(password);
-        let hostname = try alloc.dupe(u8, "");
-        errdefer alloc.free(hostname);
-        let port = try alloc.dupe(u8, "");
-        errdefer alloc.free(port);
-        let pathname = try alloc.dupe(u8, "/");
-        errdefer alloc.free(pathname);
-        let search = try alloc.dupe(u8, "");
-        errdefer alloc.free(search);
-        let hash = try alloc.dupe(u8, "");
-        errdefer alloc.free(hash);
+        let protocol = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(protocol); } }
+        let username = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(username); } }
+        let password = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(password); } }
+        let hostname = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(hostname); } }
+        let port = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(port); } }
+        let pathname = try unsafe { alloc.dupe(u8, "/") };
+        errdefer { unsafe { alloc.free(pathname); } }
+        let search = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(search); } }
+        let hash = try unsafe { alloc.dupe(u8, "") };
+        errdefer { unsafe { alloc.free(hash); } }
 
         if (h := std.mem.indexOfScalar(u8, rest, '#')) {
-            alloc.free(hash);
-            hash = try alloc.dupe(u8, rest[h..]);
+            unsafe { alloc.free(hash); }
+            hash = try unsafe { alloc.dupe(u8, rest[h..]) };
             rest = rest[0..h];
         }
         if (q := std.mem.indexOfScalar(u8, rest, '?')) {
-            alloc.free(search);
-            search = try alloc.dupe(u8, rest[q..]);
+            unsafe { alloc.free(search); }
+            search = try unsafe { alloc.dupe(u8, rest[q..]) };
             rest = rest[0..q];
         }
         if (scheme := std.mem.indexOf(u8, rest, "://")) {
-            alloc.free(protocol);
-            let p = try alloc.alloc(u8, scheme + 1);
+            unsafe { alloc.free(protocol); }
+            let p = try unsafe { alloc.alloc(u8, scheme + 1) };
             for (i of 0..scheme) p[i] = std.ascii.toLower(rest[i]);
             p[scheme] = ':';
             protocol = p;
@@ -177,33 +179,33 @@ pub struct ParsedUrl {
         let auth = rest;
         if (slash := std.mem.indexOfScalar(u8, rest, '/')) {
             auth = rest[0..slash];
-            alloc.free(pathname);
-            pathname = try alloc.dupe(u8, rest[slash..]);
+            unsafe { alloc.free(pathname); }
+            pathname = try unsafe { alloc.dupe(u8, rest[slash..]) };
         }
 
         let hp = auth;
         if (at := std.mem.lastIndexOfScalar(u8, hp, '@')) {
             const ui = hp[0..at];
             if (col := std.mem.indexOfScalar(u8, ui, ':')) {
-                alloc.free(username);
-                username = try alloc.dupe(u8, ui[0..col]);
-                alloc.free(password);
-                password = try alloc.dupe(u8, ui[col + 1 ..]);
+                unsafe { alloc.free(username); }
+                username = try unsafe { alloc.dupe(u8, ui[0..col]) };
+                unsafe { alloc.free(password); }
+                password = try unsafe { alloc.dupe(u8, ui[col + 1 ..]) };
             } else {
-                alloc.free(username);
-                username = try alloc.dupe(u8, ui);
+                unsafe { alloc.free(username); }
+                username = try unsafe { alloc.dupe(u8, ui) };
             }
             hp = hp[at + 1 ..];
         }
 
         if (col := std.mem.lastIndexOfScalar(u8, hp, ':')) {
-            alloc.free(hostname);
-            hostname = try alloc.dupe(u8, hp[0..col]);
-            alloc.free(port);
-            port = try alloc.dupe(u8, hp[col + 1 ..]);
+            unsafe { alloc.free(hostname); }
+            hostname = try unsafe { alloc.dupe(u8, hp[0..col]) };
+            unsafe { alloc.free(port); }
+            port = try unsafe { alloc.dupe(u8, hp[col + 1 ..]) };
         } else {
-            alloc.free(hostname);
-            hostname = try alloc.dupe(u8, hp);
+            unsafe { alloc.free(hostname); }
+            hostname = try unsafe { alloc.dupe(u8, hp) };
         }
 
         const sp = try URLSearchParams.parse(alloc, search);
@@ -222,52 +224,50 @@ pub struct ParsedUrl {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.protocol);
-        _.alloc.free(_.username);
-        _.alloc.free(_.password);
-        _.alloc.free(_.hostname);
-        _.alloc.free(_.port);
-        _.alloc.free(_.pathname);
-        _.alloc.free(_.search);
-        _.alloc.free(_.hash);
+        unsafe { _.alloc.free(_.protocol); }
+        unsafe { _.alloc.free(_.username); }
+        unsafe { _.alloc.free(_.password); }
+        unsafe { _.alloc.free(_.hostname); }
+        unsafe { _.alloc.free(_.port); }
+        unsafe { _.alloc.free(_.pathname); }
+        unsafe { _.alloc.free(_.search); }
+        unsafe { _.alloc.free(_.hash); }
         _.searchParams.deinit();
     }
 
     pub fn origin(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.protocol);
-        try out.appendSlice(alloc, "//");
-        try out.appendSlice(alloc, _.hostname);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.protocol);
+        try out.appendSlice("//");
+        try out.appendSlice(_.hostname);
         if (_.port.len > 0) {
-            try out.append(alloc, ':');
-            try out.appendSlice(alloc, _.port);
+            try out.appendByte(':');
+            try out.appendSlice(_.port);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn href(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, _.protocol);
-        try out.appendSlice(alloc, "//");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(_.protocol);
+        try out.appendSlice("//");
         if (_.username.len > 0) {
-            try out.appendSlice(alloc, _.username);
+            try out.appendSlice(_.username);
             if (_.password.len > 0) {
-                try out.append(alloc, ':');
-                try out.appendSlice(alloc, _.password);
+                try out.appendByte(':');
+                try out.appendSlice(_.password);
             }
-            try out.append(alloc, '@');
+            try out.appendByte('@');
         }
-        try out.appendSlice(alloc, _.hostname);
+        try out.appendSlice(_.hostname);
         if (_.port.len > 0) {
-            try out.append(alloc, ':');
-            try out.appendSlice(alloc, _.port);
+            try out.appendByte(':');
+            try out.appendSlice(_.port);
         }
-        try out.appendSlice(alloc, _.pathname);
-        try out.appendSlice(alloc, _.search);
-        try out.appendSlice(alloc, _.hash);
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice(_.pathname);
+        try out.appendSlice(_.search);
+        try out.appendSlice(_.hash);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -287,12 +287,11 @@ pub fn appendUrlEncoded(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []
 }
 
 pub fn urlDecode(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '+') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             i += 1;
             continue;
         }
@@ -300,15 +299,15 @@ pub fn urlDecode(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
             const hi = hexNibble(s[i + 1]);
             const lo = hexNibble(s[i + 2]);
             if (hi != null and lo != null) {
-                try out.append(alloc, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         }
-        try out.append(alloc, s[i]);
+        try out.appendByte(s[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn hexNibble(c: u8): u8? {

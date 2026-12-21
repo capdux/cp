@@ -55,14 +55,14 @@ pub fn SmallMap(comptime V: type): type {
                 if (_.owned_keys) {
                     let it = _.large.keyIterator();
                     while (k := it.next()) {
-                        _.allocator.free(k.*);
+                        unsafe { _.allocator.free(k.*); }
                     }
                 }
                 _.large.deinit();
             } else {
                 if (_.owned_keys) {
                     for (i of 0.._.small_len) {
-                        _.allocator.free(_.small_entries[i].key);
+                        unsafe { _.allocator.free(_.small_entries[i].key); }
                     }
                 }
                 _.large.deinit();
@@ -133,7 +133,7 @@ pub fn SmallMap(comptime V: type): type {
                     }
                 }
                 if (_.small_len < INLINE_CAP) {
-                    const stored_key = if (_.owned_keys) try _.allocator.dupe(u8, key) else key;
+                    const stored_key = if (_.owned_keys) try unsafe { _.allocator.dupe(u8, key) } else key;
                     _.small_entries[_.small_len] = Entry{
                         key: stored_key,
                         value: value,
@@ -148,9 +148,9 @@ pub fn SmallMap(comptime V: type): type {
                 existing.* = value;
                 return;
             }
-            const stored_key = if (_.owned_keys) try _.allocator.dupe(u8, key) else key;
+            const stored_key = if (_.owned_keys) try unsafe { _.allocator.dupe(u8, key) } else key;
             errdefer {
-                if (_.owned_keys) _.allocator.free(stored_key);
+                if (_.owned_keys) unsafe { _.allocator.free(stored_key); }
             }
             try _.large.put(stored_key, value);
         }
@@ -159,7 +159,7 @@ pub fn SmallMap(comptime V: type): type {
             if (_.is_large) {
                 if (kv := _.large.fetchRemove(key)) {
                     if (_.owned_keys) {
-                        _.allocator.free(kv.key);
+                        unsafe { _.allocator.free(kv.key); }
                     }
                     return true;
                 }
@@ -168,7 +168,7 @@ pub fn SmallMap(comptime V: type): type {
             for (i of 0.._.small_len) {
                 if (std.mem.eql(u8, _.small_entries[i].key, key)) {
                     if (_.owned_keys) {
-                        _.allocator.free(_.small_entries[i].key);
+                        unsafe { _.allocator.free(_.small_entries[i].key); }
                     }
                     const last = _.small_len - 1;
                     if (i != last) {
@@ -186,14 +186,14 @@ pub fn SmallMap(comptime V: type): type {
                 if (_.owned_keys) {
                     let it = _.large.keyIterator();
                     while (k := it.next()) {
-                        _.allocator.free(k.*);
+                        unsafe { _.allocator.free(k.*); }
                     }
                 }
                 _.large.clearRetainingCapacity();
             } else {
                 if (_.owned_keys) {
                     for (i of 0.._.small_len) {
-                        _.allocator.free(_.small_entries[i].key);
+                        unsafe { _.allocator.free(_.small_entries[i].key); }
                     }
                 }
                 _.small_len = 0;

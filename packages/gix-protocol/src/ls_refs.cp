@@ -2,6 +2,8 @@
 // Ported from `crates.io/gix-protocol@0.69.0` (`src/ls_refs.rs`).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import {
     Protocol,
     Capabilities,
@@ -27,9 +29,9 @@ pub struct RefPrefixes {
         for (existing of _.prefixes.items) {
             if (std.mem.eql(u8, existing, prefix)) return true;
         }
-        const copy = alloc.dupe(u8, prefix) catch return false;
+        const copy = unsafe { alloc.dupe(u8, prefix) } catch return false;
         _.prefixes.append(alloc, copy) catch {
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return false;
         };
         return true;
@@ -85,16 +87,15 @@ pub struct RefPrefixes {
         ];
         if (!_.add(alloc, spec)) return false;
 
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
         let idx: usize = 0;
         while (idx < dwim_prefixes.len) {
             buf.clearRetainingCapacity();
-            buf.appendSlice(alloc, dwim_prefixes[idx]) catch return false;
-            buf.appendSlice(alloc, spec) catch return false;
+            buf.appendSlice(dwim_prefixes[idx]) catch return false;
+            buf.appendSlice(spec) catch return false;
             if (idx == 4) {
-                buf.appendSlice(alloc, "/HEAD") catch return false;
+                buf.appendSlice("/HEAD") catch return false;
             }
             if (!_.add(alloc, buf.items)) return false;
             idx += 1;
@@ -113,12 +114,11 @@ pub struct RefPrefixes {
 
     /// Append `"ref-prefix <p>"` arguments for every stored prefix into `out_args`.
     pub fn appendAsArgs(alloc: std.mem.Allocator, out_args: *ArgList): bool {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        defer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (prefix of _.prefixes.items) {
             buf.clearRetainingCapacity();
-            buf.appendSlice(alloc, "ref-prefix ") catch return false;
-            buf.appendSlice(alloc, prefix) catch return false;
+            buf.appendSlice("ref-prefix ") catch return false;
+            buf.appendSlice(prefix) catch return false;
             if (!out_args.push(alloc, buf.items)) return false;
         }
         return true;
@@ -137,7 +137,7 @@ pub struct RefPrefixes {
 
     /// Free all owned prefix strings.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (p of _.prefixes.items) alloc.free(p);
+        for (p of _.prefixes.items) unsafe { alloc.free(p); }
         _.prefixes.deinit(alloc);
     }
 }
@@ -181,10 +181,9 @@ pub struct LsRefsCommand {
 
     /// Validate this command's arguments and features against the server's capabilities.
     pub fn validate(alloc: std.mem.Allocator): ProtocolUnitResult {
-        let arg_slices = std.ArrayListUnmanaged([]const u8).empty;
-        defer arg_slices.deinit(alloc);
+        let arg_slices = ManagedVec<[]const u8>.init(alloc);
         for (a of _.arguments.items.items) {
-            arg_slices.append(alloc, a) catch {
+            arg_slices.push(a) catch {
                 return ProtocolUnitResult.fail(ProtocolError.outOfMemory());
             };
         }
@@ -209,18 +208,16 @@ pub struct LsRefsCommand {
             return V2RefsResult { ok: false, err: val_res.err };
         }
 
-        let caps = std.ArrayListUnmanaged(CommandCapability).empty;
-        defer caps.deinit(alloc);
+        let caps = ManagedVec<CommandCapability>.init(alloc);
         for (f of _.features.items.items) {
-            caps.append(alloc, f.toCommandCapability()) catch {
+            caps.push(f.toCommandCapability()) catch {
                 return V2RefsResult { ok: false, err: ProtocolError.outOfMemory() };
             };
         }
 
-        let arg_slices = std.ArrayListUnmanaged([]const u8).empty;
-        defer arg_slices.deinit(alloc);
+        let arg_slices = ManagedVec<[]const u8>.init(alloc);
         for (a of _.arguments.items.items) {
-            arg_slices.append(alloc, a) catch {
+            arg_slices.push(a) catch {
                 return V2RefsResult { ok: false, err: ProtocolError.outOfMemory() };
             };
         }

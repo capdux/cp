@@ -93,7 +93,7 @@ pub struct SfntBuilder {
             totalLen += (t.data.len + 3) & ~@as(usize, 3);
         }
 
-        let out = try _.allocator.alloc(u8, totalLen);
+        let out = try unsafe { _.allocator.alloc(u8, totalLen) };
         @memset(out, 0);
 
         // Compute searchRange, entrySelector, rangeShift

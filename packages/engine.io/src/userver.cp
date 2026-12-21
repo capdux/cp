@@ -30,20 +30,20 @@ pub const UwsUpgradeInfo = struct {
             q = req.url[qidx + 1 ..];
         }
         return .{
-            sec_ws_key: try alloc.dupe(u8, key),
-            sec_ws_protocol: try alloc.dupe(u8, proto),
-            sec_ws_extensions: try alloc.dupe(u8, ext),
-            url: try alloc.dupe(u8, req.url),
-            query: try alloc.dupe(u8, q),
+            sec_ws_key: try unsafe { alloc.dupe(u8, key) },
+            sec_ws_protocol: try unsafe { alloc.dupe(u8, proto) },
+            sec_ws_extensions: try unsafe { alloc.dupe(u8, ext) },
+            url: try unsafe { alloc.dupe(u8, req.url) },
+            query: try unsafe { alloc.dupe(u8, q) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.sec_ws_key);
-        alloc.free(_.sec_ws_protocol);
-        alloc.free(_.sec_ws_extensions);
-        alloc.free(_.url);
-        alloc.free(_.query);
+        unsafe { alloc.free(_.sec_ws_key); }
+        unsafe { alloc.free(_.sec_ws_protocol); }
+        unsafe { alloc.free(_.sec_ws_extensions); }
+        unsafe { alloc.free(_.url); }
+        unsafe { alloc.free(_.query); }
     }
 };
 
@@ -64,8 +64,8 @@ pub struct ResponseWrapper {
         val: []u8,
 
         pub fn deinit(*_, alloc: std.mem.Allocator) {
-            alloc.free(_.key);
-            alloc.free(_.val);
+            unsafe { alloc.free(_.key); }
+            unsafe { alloc.free(_.val); }
         }
     };
 
@@ -107,9 +107,9 @@ pub struct ResponseWrapper {
 
     pub fn writeHeader(*_, key: []const u8, val: []const u8): !void {
         if (_.aborted) return;
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, val);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, val) };
         try _.headers.append(_.alloc, .{ key: k, val: v });
     }
 
@@ -189,7 +189,7 @@ pub struct UwsAppRouter {
         b.is_uws = true;
         return .{
             alloc: alloc,
-            base_path: try alloc.dupe(u8, opts.path),
+            base_path: try unsafe { alloc.dupe(u8, opts.path) },
             server: b,
             ws_idle_timeout_sec: 120,
             max_payload_length: opts.maxHttpBufferSize,
@@ -198,7 +198,7 @@ pub struct UwsAppRouter {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.base_path);
+        unsafe { _.alloc.free(_.base_path); }
         _.server.deinit();
     }
 

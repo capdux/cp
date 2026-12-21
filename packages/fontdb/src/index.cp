@@ -6,6 +6,8 @@
 // Ported 1:1 from `crates.io/fontdb` v0.24.0 (`src/lib.rs`, `src/ttf_parser/*`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { readFile } from "cap:sys";
 import { Language } from "./language.cp";
 import {
@@ -118,7 +120,7 @@ pub fn collectFamilies(
     let families: std.ArrayList(FamilyEntry) = .empty;
     errdefer {
         for (i of 0..families.items.len) {
-            alloc.free(families.items[i].name);
+            unsafe { alloc.free(families.items[i].name); }
         }
         families.deinit(alloc);
     }
@@ -138,7 +140,7 @@ pub fn collectFamilies(
             }
             if (decoded := rec.toUtf8(alloc)) {
                 if (decoded.len == 0) {
-                    alloc.free(decoded);
+                    unsafe { alloc.free(decoded); }
                     continue;
                 }
                 const lang = rec.language();
@@ -153,14 +155,14 @@ pub fn collectFamilies(
                     }
                 }
                 if (dup_found) {
-                    alloc.free(decoded);
+                    unsafe { alloc.free(decoded); }
                     continue;
                 }
                 families.append(alloc, FamilyEntry {
                     name: decoded,
                     language: lang,
                 }) catch {
-                    alloc.free(decoded);
+                    unsafe { alloc.free(decoded); }
                     return LoadError.OutOfMemory;
                 };
             }
@@ -188,7 +190,7 @@ pub fn parseFaceInfo(
     let families = try collectFamilies(alloc, name_table);
     errdefer {
         for (i of 0..families.items.len) {
-            alloc.free(families.items[i].name);
+            unsafe { alloc.free(families.items[i].name); }
         }
         families.deinit(alloc);
     }
@@ -198,8 +200,8 @@ pub fn parseFaceInfo(
     }
 
     const ps_name = name_table.findFirstUtf8(alloc, NAME_ID_POST_SCRIPT_NAME) orelse
-        (alloc.dupe(u8, "") catch return LoadError.OutOfMemory);
-    errdefer alloc.free(ps_name);
+        (unsafe { alloc.dupe(u8, "") } catch return LoadError.OutOfMemory);
+    errdefer { unsafe { alloc.free(ps_name); } }
 
     // Extract weight, stretch, and style from OS/2 (with head table fallback)
     let weight = Weight.NORMAL;
@@ -278,16 +280,16 @@ pub struct Database {
 
     /// Create a new, empty font `Database` with default generic family mappings.
     pub static fn init(alloc: std.mem.Allocator): Database ! LoadError {
-        const s_serif = alloc.dupe(u8, "Times New Roman") catch return LoadError.OutOfMemory;
-        errdefer alloc.free(s_serif);
-        const s_sans = alloc.dupe(u8, "Arial") catch return LoadError.OutOfMemory;
-        errdefer alloc.free(s_sans);
-        const s_cursive = alloc.dupe(u8, "Comic Sans MS") catch return LoadError.OutOfMemory;
-        errdefer alloc.free(s_cursive);
-        const s_fantasy = alloc.dupe(u8, "Impact") catch return LoadError.OutOfMemory;
-        errdefer alloc.free(s_fantasy);
-        const s_mono = alloc.dupe(u8, "Courier New") catch return LoadError.OutOfMemory;
-        errdefer alloc.free(s_mono);
+        const s_serif = unsafe { alloc.dupe(u8, "Times New Roman") } catch return LoadError.OutOfMemory;
+        errdefer { unsafe { alloc.free(s_serif); } }
+        const s_sans = unsafe { alloc.dupe(u8, "Arial") } catch return LoadError.OutOfMemory;
+        errdefer { unsafe { alloc.free(s_sans); } }
+        const s_cursive = unsafe { alloc.dupe(u8, "Comic Sans MS") } catch return LoadError.OutOfMemory;
+        errdefer { unsafe { alloc.free(s_cursive); } }
+        const s_fantasy = unsafe { alloc.dupe(u8, "Impact") } catch return LoadError.OutOfMemory;
+        errdefer { unsafe { alloc.free(s_fantasy); } }
+        const s_mono = unsafe { alloc.dupe(u8, "Courier New") } catch return LoadError.OutOfMemory;
+        errdefer { unsafe { alloc.free(s_mono); } }
 
         return Database {
             alloc: alloc,
@@ -307,11 +309,11 @@ pub struct Database {
             _.faces_list.items[i].deinit(_.alloc);
         }
         _.faces_list.deinit(_.alloc);
-        _.alloc.free(_.family_serif);
-        _.alloc.free(_.family_sans_serif);
-        _.alloc.free(_.family_cursive);
-        _.alloc.free(_.family_fantasy);
-        _.alloc.free(_.family_monospace);
+        unsafe { _.alloc.free(_.family_serif); }
+        unsafe { _.alloc.free(_.family_sans_serif); }
+        unsafe { _.alloc.free(_.family_cursive); }
+        unsafe { _.alloc.free(_.family_fantasy); }
+        unsafe { _.alloc.free(_.family_monospace); }
     }
 
     /// Returns true if no font faces are currently loaded.
@@ -367,36 +369,36 @@ pub struct Database {
 
     /// Set the concrete family name used for `Family.serif`.
     pub fn setSerifFamily(*_, name: []const u8): void ! LoadError {
-        const dup = _.alloc.dupe(u8, name) catch return LoadError.OutOfMemory;
-        _.alloc.free(_.family_serif);
+        const dup = unsafe { _.alloc.dupe(u8, name) } catch return LoadError.OutOfMemory;
+        unsafe { _.alloc.free(_.family_serif); }
         _.family_serif = dup;
     }
 
     /// Set the concrete family name used for `Family.sans_serif`.
     pub fn setSansSerifFamily(*_, name: []const u8): void ! LoadError {
-        const dup = _.alloc.dupe(u8, name) catch return LoadError.OutOfMemory;
-        _.alloc.free(_.family_sans_serif);
+        const dup = unsafe { _.alloc.dupe(u8, name) } catch return LoadError.OutOfMemory;
+        unsafe { _.alloc.free(_.family_sans_serif); }
         _.family_sans_serif = dup;
     }
 
     /// Set the concrete family name used for `Family.cursive`.
     pub fn setCursiveFamily(*_, name: []const u8): void ! LoadError {
-        const dup = _.alloc.dupe(u8, name) catch return LoadError.OutOfMemory;
-        _.alloc.free(_.family_cursive);
+        const dup = unsafe { _.alloc.dupe(u8, name) } catch return LoadError.OutOfMemory;
+        unsafe { _.alloc.free(_.family_cursive); }
         _.family_cursive = dup;
     }
 
     /// Set the concrete family name used for `Family.fantasy`.
     pub fn setFantasyFamily(*_, name: []const u8): void ! LoadError {
-        const dup = _.alloc.dupe(u8, name) catch return LoadError.OutOfMemory;
-        _.alloc.free(_.family_fantasy);
+        const dup = unsafe { _.alloc.dupe(u8, name) } catch return LoadError.OutOfMemory;
+        unsafe { _.alloc.free(_.family_fantasy); }
         _.family_fantasy = dup;
     }
 
     /// Set the concrete family name used for `Family.monospace`.
     pub fn setMonospaceFamily(*_, name: []const u8): void ! LoadError {
-        const dup = _.alloc.dupe(u8, name) catch return LoadError.OutOfMemory;
-        _.alloc.free(_.family_monospace);
+        const dup = unsafe { _.alloc.dupe(u8, name) } catch return LoadError.OutOfMemory;
+        unsafe { _.alloc.free(_.family_monospace); }
         _.family_monospace = dup;
     }
 
@@ -442,10 +444,10 @@ pub struct Database {
         let loaded: usize = 0;
 
         for (face_idx of 0..num_faces) {
-            const copy = _.alloc.dupe(u8, data) catch return LoadError.OutOfMemory;
+            const copy = unsafe { _.alloc.dupe(u8, data) } catch return LoadError.OutOfMemory;
             const src = Source { .binary = copy };
             const info = parseFaceInfo(_.alloc, src, copy, @intCast(face_idx)) catch {
-                _.alloc.free(copy);
+                unsafe { _.alloc.free(copy); }
                 continue;
             };
             * = try _.pushFaceInfo(info);
@@ -458,16 +460,16 @@ pub struct Database {
     /// Returns the number of faces successfully loaded.
     pub fn loadFontFile(*_, path: []const u8): usize ! LoadError {
         const bytes = readFile(_.alloc, path) catch return LoadError.IoError;
-        defer _.alloc.free(bytes);
+        defer { unsafe { _.alloc.free(bytes); } }
 
         const num_faces = fontsInCollection(bytes) orelse 1;
         let loaded: usize = 0;
 
         for (face_idx of 0..num_faces) {
-            const path_dup = _.alloc.dupe(u8, path) catch return LoadError.OutOfMemory;
+            const path_dup = unsafe { _.alloc.dupe(u8, path) } catch return LoadError.OutOfMemory;
             const src = Source { .file = path_dup };
             const info = parseFaceInfo(_.alloc, src, bytes, @intCast(face_idx)) catch {
-                _.alloc.free(path_dup);
+                unsafe { _.alloc.free(path_dup); }
                 continue;
             };
             * = try _.pushFaceInfo(info);
@@ -490,7 +492,7 @@ pub struct Database {
                 continue;
             }
             const child_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ dir_path, entry.name }) catch continue;
-            defer _.alloc.free(child_path);
+            defer { unsafe { _.alloc.free(child_path); } }
 
             if (entry.kind == .directory) {
                 total += _.loadFontsDir(child_path);
@@ -523,13 +525,12 @@ pub struct Database {
     pub fn query(q: Query): ID? {
         for (f_idx of 0..q.families.len) {
             const target_name = _.familyName(q.families[f_idx]);
-            let candidates: std.ArrayList(*const FaceInfo) = .empty;
-            defer candidates.deinit(_.alloc);
+            let candidates = ManagedVec<*const FaceInfo>.init(_.alloc);
 
             for (i of 0.._.faces_list.items.len) {
                 const face_ptr: *const FaceInfo = &_.faces_list.items[i];
                 if (face_ptr.matchesFamilyName(target_name)) {
-                    candidates.append(_.alloc, face_ptr) catch break;
+                    candidates.push(face_ptr) catch break;
                 }
             }
 
@@ -582,8 +583,8 @@ pub struct Database {
     pub fn copyFaceData(*_, alloc: std.mem.Allocator, id: ID): ([]u8) ! LoadError {
         const f = _.face(id) orelse return LoadError.InvalidFontData;
         return switch (f.source) {
-            .binary => |b| alloc.dupe(u8, b) catch LoadError.OutOfMemory,
-            .shared_file => |sf| alloc.dupe(u8, sf.data) catch LoadError.OutOfMemory,
+            .binary => |b| unsafe { alloc.dupe(u8, b) } catch LoadError.OutOfMemory,
+            .shared_file => |sf| unsafe { alloc.dupe(u8, sf.data) } catch LoadError.OutOfMemory,
             .file => |p| readFile(alloc, p) catch LoadError.IoError,
         };
     }

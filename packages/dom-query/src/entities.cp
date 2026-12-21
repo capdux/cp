@@ -1,6 +1,8 @@
 // HTML attribute representation, HTML5 entity encoding/decoding, and string utilities.
 // Mirrors crates.io/dom_query entities.rs and HTML5 entity helpers.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { encodeCodepoint } from "cap:utf8";
 
 /// Owned HTML attribute `(name, value)` pair.
@@ -9,15 +11,15 @@ pub struct Attr {
     value: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, value: []const u8): !Attr {
-        const n = try alloc.dupe(u8, name);
-        errdefer alloc.free(n);
-        const v = try alloc.dupe(u8, value);
+        const n = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(n); } }
+        const v = try unsafe { alloc.dupe(u8, value) };
         return Attr { name: n, value: v };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.name = "";
         _.value = "";
     }
@@ -27,8 +29,8 @@ pub struct Attr {
     }
 
     pub fn setValue(*_, alloc: std.mem.Allocator, new_val: []const u8): !void {
-        const v = try alloc.dupe(u8, new_val);
-        if (_.value.len > 0) alloc.free(_.value);
+        const v = try unsafe { alloc.dupe(u8, new_val) };
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.value = v;
     }
 
@@ -53,7 +55,7 @@ pub fn trimHtmlWhitespace(s: []const u8): []const u8 {
 
 /// Allocate an ASCII-lowercased copy of `s`.
 pub fn allocAsciiLower(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         out[i] = std.ascii.toLower(s[i]);
@@ -186,13 +188,12 @@ pub fn lookupNamedEntity(name: []const u8): ([]const u8)? {
 
 /// Decode HTML5 named and numeric character references (`&amp;`, `&#65;`, `&#x1F600;`).
 pub fn decodeHtmlEntities(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] != '&') {
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
             continue;
         }
@@ -223,24 +224,24 @@ pub fn decodeHtmlEntities(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
                     const safe_cp: u32 = if (code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) 0xFFFD else code;
                     let ubuf: [4]u8 = undefined;
                     const n = encodeCodepoint(safe_cp, &ubuf);
-                    try out.appendSlice(alloc, ubuf[0..n]);
+                    try out.appendSlice(ubuf[0..n]);
                     i = end_idx + 1;
                     continue;
                 }
             } else if (body.len > 0) {
                 if (rep := lookupNamedEntity(body)) {
-                    try out.appendSlice(alloc, rep);
+                    try out.appendSlice(rep);
                     i = end_idx + 1;
                     continue;
                 }
             }
         }
 
-        try out.append(alloc, '&');
+        try out.appendByte('&');
         i += 1;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Returns true if the given lowercase HTML tag name is a void (self-closing) element.

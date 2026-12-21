@@ -31,6 +31,8 @@ import {
 } from "./emit.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Exported declaration summary entry returned by `SourceFile.getExportedDeclarations`.
 pub struct ExportedDeclarationEntry {
     name: string,
@@ -52,8 +54,8 @@ pub struct SourceFile {
         source_text: string,
         settings: ManipulationSettings,
     ): SourceFile! {
-        const dup_path = try alloc.dupe(u8, file_path);
-        errdefer alloc.free(dup_path);
+        const dup_path = try unsafe { alloc.dupe(u8, file_path) };
+        errdefer { unsafe { alloc.free(dup_path); } }
         let tree = try parseSourceFile(alloc, source_text);
         errdefer tree.deinit();
         return SourceFile{
@@ -68,7 +70,7 @@ pub struct SourceFile {
 
     pub fn deinit(*_) {
         _.tree.deinit();
-        _.alloc.free(_.file_path);
+        unsafe { _.alloc.free(_.file_path); }
     }
 
     // ==================== Path & Metadata ====================
@@ -92,12 +94,12 @@ pub struct SourceFile {
     // ==================== AST Queries ====================
 
     pub fn getStatements(*_, alloc: std.mem.Allocator): ![]Node {
-        const root = _.tree.getRootNode() orelse return try alloc.alloc(Node, 0);
+        const root = _.tree.getRootNode() orelse return try unsafe { alloc.alloc(Node, 0) };
         return try root.getChildren(alloc);
     }
 
     pub fn getDescendantsOfKind(*_, alloc: std.mem.Allocator, kind: SyntaxKind): ![]Node {
-        const root = _.tree.getRootNode() orelse return try alloc.alloc(Node, 0);
+        const root = _.tree.getRootNode() orelse return try unsafe { alloc.alloc(Node, 0) };
         return try root.getDescendantsOfKind(alloc, kind);
     }
 
@@ -305,10 +307,10 @@ pub struct SourceFile {
         let out = std.ArrayListUnmanaged(VariableDeclaration).empty;
         errdefer out.deinit(alloc);
         const stmts = try _.getVariableStatements(alloc);
-        defer alloc.free(stmts);
+        defer { unsafe { alloc.free(stmts); } }
         for (vs of stmts) {
             const decls = try vs.getDeclarations(alloc);
-            defer alloc.free(decls);
+            defer { unsafe { alloc.free(decls); } }
             for (d of decls) {
                 try out.append(alloc, d);
             }
@@ -370,7 +372,7 @@ pub struct SourceFile {
             if (k == .VariableStatement) {
                 const vs = VariableStatement{ node: n };
                 const decls = try vs.getDeclarations(alloc);
-                defer alloc.free(decls);
+                defer { unsafe { alloc.free(decls); } }
                 for (d of decls) {
                     try out.append(alloc, ExportedDeclarationEntry{ name: d.getName(), node: d.node });
                 }
@@ -394,43 +396,42 @@ pub struct SourceFile {
     /// Insert text at byte offset `pos`.
     pub fn insertText(*_, pos: usize, text: string): !void {
         const updated = try insertTextAt(_.alloc, _.tree.source_text, pos, text);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
     }
 
     /// Replace byte range `[start, end)` with `text`.
     pub fn replaceText(*_, start: usize, end: usize, text: string): !void {
         const updated = try replaceTextRange(_.alloc, _.tree.source_text, start, end, text);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
     }
 
     /// Remove byte range `[start, end)`.
     pub fn removeText(*_, start: usize, end: usize): !void {
         const updated = try removeTextRange(_.alloc, _.tree.source_text, start, end);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
     }
 
     /// Apply a batch of non-overlapping text changes.
     pub fn applyTextChanges(*_, changes: []const TextChange): !void {
         const updated = try manipApplyTextChanges(_.alloc, _.tree.source_text, changes);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
     }
 
     /// Append raw statement text to the end of the file.
     pub fn addStatements(*_, statements_text: string): !void {
         const nl = _.manipulation_settings.getNewLineKindAsString();
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        defer buf.deinit(_.alloc);
-        try buf.appendSlice(_.alloc, _.tree.source_text);
+        let buf = OwnedBytes.init(_.alloc);
+        try buf.appendSlice(_.tree.source_text);
         if (buf.items.len > 0 and !std.mem.endsWith(u8, buf.items, nl)) {
-            try buf.appendSlice(_.alloc, nl);
+            try buf.appendSlice(nl);
         }
-        try buf.appendSlice(_.alloc, statements_text);
+        try buf.appendSlice(statements_text);
         if (!std.mem.endsWith(u8, buf.items, nl)) {
-            try buf.appendSlice(_.alloc, nl);
+            try buf.appendSlice(nl);
         }
         try _.replaceWithText(buf.items);
     }
@@ -438,17 +439,16 @@ pub struct SourceFile {
     /// Append a declaration with blank-line separation from existing content.
     fn appendDeclarationText(*_, decl_text: string): !void {
         const nl = _.manipulation_settings.getNewLineKindAsString();
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        defer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
         const existing = std.mem.trimEnd(u8, _.tree.source_text, " \t\r\n");
         if (existing.len > 0) {
-            try buf.appendSlice(_.alloc, existing);
-            try buf.appendSlice(_.alloc, nl);
-            try buf.appendSlice(_.alloc, nl);
+            try buf.appendSlice(existing);
+            try buf.appendSlice(nl);
+            try buf.appendSlice(nl);
         }
-        try buf.appendSlice(_.alloc, decl_text);
+        try buf.appendSlice(decl_text);
         if (!std.mem.endsWith(u8, buf.items, nl)) {
-            try buf.appendSlice(_.alloc, nl);
+            try buf.appendSlice(nl);
         }
         try _.replaceWithText(buf.items);
     }
@@ -491,7 +491,7 @@ pub struct SourceFile {
     pub fn removeImportDeclaration(*_, module_specifier: string): !bool {
         const imp = _.getImportDeclaration(module_specifier) orelse return false;
         const updated = try removeNodeFromText(_.alloc, _.tree.source_text, imp.node);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -520,7 +520,7 @@ pub struct SourceFile {
     pub fn removeFunction(*_, name: string): !bool {
         const f = _.getFunction(name) orelse return false;
         const updated = try removeNodeFromText(_.alloc, _.tree.source_text, f.node);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -535,7 +535,7 @@ pub struct SourceFile {
     pub fn removeClass(*_, name: string): !bool {
         const cls = _.getClass(name) orelse return false;
         const updated = try removeNodeFromText(_.alloc, _.tree.source_text, cls.node);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -546,7 +546,7 @@ pub struct SourceFile {
         defer writer.deinit();
         try prop.write(&writer);
         const updated = try insertInsideBlockNode(_.alloc, _.tree.source_text, cls.node, writer.getText(), _.manipulation_settings);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -557,7 +557,7 @@ pub struct SourceFile {
         defer writer.deinit();
         try method.write(&writer);
         const updated = try insertInsideBlockNode(_.alloc, _.tree.source_text, cls.node, writer.getText(), _.manipulation_settings);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -572,7 +572,7 @@ pub struct SourceFile {
     pub fn removeInterface(*_, name: string): !bool {
         const iface = _.getInterface(name) orelse return false;
         const updated = try removeNodeFromText(_.alloc, _.tree.source_text, iface.node);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -583,7 +583,7 @@ pub struct SourceFile {
         defer writer.deinit();
         try prop.write(&writer);
         const updated = try insertInsideBlockNode(_.alloc, _.tree.source_text, iface.node, writer.getText(), _.manipulation_settings);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -598,7 +598,7 @@ pub struct SourceFile {
     pub fn removeTypeAlias(*_, name: string): !bool {
         const ta = _.getTypeAlias(name) orelse return false;
         const updated = try removeNodeFromText(_.alloc, _.tree.source_text, ta.node);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -613,7 +613,7 @@ pub struct SourceFile {
     pub fn removeEnum(*_, name: string): !bool {
         const en = _.getEnum(name) orelse return false;
         const updated = try removeNodeFromText(_.alloc, _.tree.source_text, en.node);
-        defer _.alloc.free(updated);
+        defer { unsafe { _.alloc.free(updated); } }
         try _.replaceWithText(updated);
         return true;
     }
@@ -635,7 +635,7 @@ pub struct SourceFile {
     /// Rename all occurrences of identifier `old_name` to `new_name` in this file.
     pub fn renameSymbol(*_, old_name: string, new_name: string): usize! {
         const res = try renameSymbolInText(_.alloc, _.tree.source_text, old_name, new_name);
-        defer _.alloc.free(res.new_text);
+        defer { unsafe { _.alloc.free(res.new_text); } }
         if (res.occurrences_renamed > 0) {
             try _.replaceWithText(res.new_text);
         }
@@ -645,7 +645,7 @@ pub struct SourceFile {
     /// Organize, merge, sort, and prune unused imports in this file.
     pub fn organizeImports(*_): !void {
         const organized = try organizeImportsInText(_.alloc, _.tree.source_text, _.manipulation_settings);
-        defer _.alloc.free(organized);
+        defer { unsafe { _.alloc.free(organized); } }
         try _.replaceWithText(organized);
     }
 
@@ -653,7 +653,7 @@ pub struct SourceFile {
     pub fn formatText(*_, settings_opt: FormatCodeSettings?): !void {
         const fmt = settings_opt orelse FormatCodeSettings.fromManipulationSettings(_.manipulation_settings);
         const formatted = try formatSourceText(_.alloc, _.tree.source_text, fmt);
-        defer _.alloc.free(formatted);
+        defer { unsafe { _.alloc.free(formatted); } }
         try _.replaceWithText(formatted);
     }
 
@@ -673,7 +673,7 @@ pub struct SourceFile {
         }
         if (!opts.emit_declaration_only) {
             const js_path = try computeEmitFilePath(alloc, _.file_path, opts, ".js");
-            errdefer alloc.free(js_path);
+            errdefer { unsafe { alloc.free(js_path); } }
             const js_text = try emitJavaScript(alloc, &_.tree, opts);
             try res.files.append(alloc, EmittedFile{
                 file_path: js_path,
@@ -682,7 +682,7 @@ pub struct SourceFile {
         }
         if (opts.declaration or opts.emit_declaration_only) {
             const dts_path = try computeEmitFilePath(alloc, _.file_path, opts, ".d.ts");
-            errdefer alloc.free(dts_path);
+            errdefer { unsafe { alloc.free(dts_path); } }
             const dts_text = try emitDeclarationFile(alloc, &_.tree);
             try res.files.append(alloc, EmittedFile{
                 file_path: dts_path,

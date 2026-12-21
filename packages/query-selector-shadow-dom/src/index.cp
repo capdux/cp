@@ -1,6 +1,8 @@
 // Source: npm/query-selector-shadow-dom@1.0.1 (https://github.com/webdriverio/query-selector-shadow-dom, MIT) | Upstream LOC: 342 -> CP LOC: 334 (97.7%)
 const std = @import("std");
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 pub enum DomNodeType {
     element = 1,
     document = 9,
@@ -113,8 +115,7 @@ fn isCombinator(c: u8): bool {
 
 pub fn normalizeSelector(allocator: std.mem.Allocator, rawSel: []const u8): ![]u8 {
     const sel = std.mem.trim(u8, rawSel, " \t\n\r");
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     let bracketDepth: usize = 0;
     let parenDepth: usize = 0;
@@ -124,10 +125,10 @@ pub fn normalizeSelector(allocator: std.mem.Allocator, rawSel: []const u8): ![]u
     while (i < sel.len) {
         const c = sel[i];
         if (quote != 0) {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             if (c == '\\' && i + 1 < sel.len) {
                 i += 1;
-                try out.append(allocator, sel[i]);
+                try out.appendByte(sel[i]);
             } else if (c == quote) {
                 quote = 0;
             }
@@ -142,36 +143,36 @@ pub fn normalizeSelector(allocator: std.mem.Allocator, rawSel: []const u8): ![]u
             continue;
         }
         if (c == '"' || c == '\'') {
-            if (pendingSpace) { try out.append(allocator, ' '); pendingSpace = false; }
+            if (pendingSpace) { try out.appendByte(' '); pendingSpace = false; }
             quote = c;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
         if (c == '[') {
-            if (pendingSpace) { try out.append(allocator, ' '); pendingSpace = false; }
+            if (pendingSpace) { try out.appendByte(' '); pendingSpace = false; }
             bracketDepth += 1;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
         if (c == ']') {
             if (bracketDepth > 0) bracketDepth -= 1;
             pendingSpace = false;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
         if (c == '(') {
             parenDepth += 1;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
         if (c == ')') {
             if (parenDepth > 0) parenDepth -= 1;
             pendingSpace = false;
-            try out.append(allocator, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
@@ -181,58 +182,57 @@ pub fn normalizeSelector(allocator: std.mem.Allocator, rawSel: []const u8): ![]u
             continue;
         }
         if (bracketDepth == 0 && parenDepth == 0 && isCombinator(c)) {
-            if (out.items.len > 0 && out.items[out.items.len - 1] != ' ') try out.append(allocator, ' ');
-            try out.append(allocator, c);
+            if (out.items.len > 0 && out.items[out.items.len - 1] != ' ') try out.appendByte(' ');
+            try out.appendByte(c);
             pendingSpace = true;
             i += 1;
             continue;
         }
         if (pendingSpace) {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
             pendingSpace = false;
         }
-        try out.append(allocator, c);
+        try out.appendByte(c);
         i += 1;
     }
     const trimmed = std.mem.trim(u8, out.items, " ");
-    const res = try allocator.dupe(u8, trimmed);
-    out.deinit(allocator);
+    const res = try unsafe { allocator.dupe(u8, trimmed) };
+    out.deinit();
     return res;
 }
 
 pub fn splitByCharacterUnlessQuoted(allocator: std.mem.Allocator, selector: []const u8, ch: u8): ![][]u8 {
     let parts = std.ArrayList([]u8).empty;
     errdefer {
-        for (p of parts.items) allocator.free(p);
+        for (p of parts.items) unsafe { allocator.free(p); }
         parts.deinit(allocator);
     }
-    let cur = std.ArrayList(u8).empty;
-    defer cur.deinit(allocator);
+    let cur = OwnedBytes.init(allocator);
     let dQuote = false;
     let sQuote = false;
     let i: usize = 0;
     while (i < selector.len) {
         const c = selector[i];
         if (c == '\\' && i + 1 < selector.len) {
-            try cur.append(allocator, c);
-            try cur.append(allocator, selector[i + 1]);
+            try cur.appendByte(c);
+            try cur.appendByte(selector[i + 1]);
             i += 2;
             continue;
         }
         if (c == '"' && !sQuote) {
             dQuote = !dQuote;
-            try cur.append(allocator, c);
+            try cur.appendByte(c);
         } else if (c == '\'' && !dQuote) {
             sQuote = !sQuote;
-            try cur.append(allocator, c);
+            try cur.appendByte(c);
         } else if (!dQuote && !sQuote && c == ch) {
-            try parts.append(allocator, try cur.toOwnedSlice(allocator));
+            try parts.append(allocator, try cur.toOwnedSlice());
         } else {
-            try cur.append(allocator, c);
+            try cur.appendByte(c);
         }
         i += 1;
     }
-    try parts.append(allocator, try cur.toOwnedSlice(allocator));
+    try parts.append(allocator, try cur.toOwnedSlice());
     return try parts.toOwnedSlice(allocator);
 }
 
@@ -291,11 +291,11 @@ fn elementMatchesChain(el: *const ShadowElement, parts: []const []const u8, root
 
 pub fn querySelectorAllDeep(allocator: std.mem.Allocator, rawSelector: []const u8, root: *const ShadowElement): ![]*const ShadowElement {
     const norm = try normalizeSelector(allocator, rawSelector);
-    defer allocator.free(norm);
+    defer { unsafe { allocator.free(norm); } }
     const groups = try splitByCharacterUnlessQuoted(allocator, norm, ',');
     defer {
-        for (g of groups) allocator.free(g);
-        allocator.free(groups);
+        for (g of groups) unsafe { allocator.free(g); }
+        unsafe { allocator.free(groups); }
     }
     let results = std.ArrayList(*const ShadowElement).empty;
     errdefer results.deinit(allocator);
@@ -305,18 +305,17 @@ pub fn querySelectorAllDeep(allocator: std.mem.Allocator, rawSelector: []const u
         if (trimmedGrp.len == 0) continue;
         const rawTokens = try splitByCharacterUnlessQuoted(allocator, trimmedGrp, ' ');
         defer {
-            for (t of rawTokens) allocator.free(t);
-            allocator.free(rawTokens);
+            for (t of rawTokens) unsafe { allocator.free(t); }
+            unsafe { allocator.free(rawTokens); }
         }
-        let tokens = std.ArrayList([]const u8).empty;
-        defer tokens.deinit(allocator);
+        let tokens = ManagedVec<[]const u8>.init(allocator);
         for (t of rawTokens) {
-            if (t.len > 0 && !std.mem.eql(u8, t, ">")) try tokens.append(allocator, t);
+            if (t.len > 0 && !std.mem.eql(u8, t, ">")) try tokens.push(t);
         }
         if (tokens.items.len == 0) continue;
         const last = tokens.items[tokens.items.len - 1];
         const candidates = try collectAllElementsDeep(allocator, last, root);
-        defer allocator.free(candidates);
+        defer { unsafe { allocator.free(candidates); } }
         for (c of candidates) {
             if (elementMatchesChain(c, tokens.items, root)) {
                 try results.append(allocator, c);
@@ -328,7 +327,7 @@ pub fn querySelectorAllDeep(allocator: std.mem.Allocator, rawSelector: []const u
 
 pub fn querySelectorDeep(allocator: std.mem.Allocator, rawSelector: []const u8, root: *const ShadowElement): !(*const ShadowElement)? {
     const all = try querySelectorAllDeep(allocator, rawSelector, root);
-    defer allocator.free(all);
+    defer { unsafe { allocator.free(all); } }
     if (all.len == 0) return null;
     return all[0];
 }

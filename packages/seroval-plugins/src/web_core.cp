@@ -62,7 +62,7 @@ pub fn getNumberProp(pool: *const ValuePool, obj_id: usize, key: []const u8): f6
 
 pub fn appendQuotedJs(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): !void {
     const escaped = try escapeJsString(allocator, s);
-    defer allocator.free(escaped);
+    defer { unsafe { allocator.free(escaped); } }
     try out.append(allocator, '"');
     try out.appendSlice(allocator, escaped);
     try out.append(allocator, '"');
@@ -81,7 +81,7 @@ pub fn decodeURL(allocator: std.mem.Allocator, pool: *const ValuePool, custom_id
     const v = pool.get(custom_id);
     if (v.kind != ValueKind.Custom || !std.mem.eql(u8, v.custom_tag, TAG_URL)) return SerovalPluginError.InvalidTag;
     const href = getStringProp(pool, v.inner_id, "value") ?? return SerovalPluginError.MissingField;
-    return WebURL{ href: try allocator.dupe(u8, href), owned: true };
+    return WebURL{ href: try unsafe { allocator.dupe(u8, href) }, owned: true };
 }
 
 pub fn serializeURL(allocator: std.mem.Allocator, value: WebURL): ![]u8 {
@@ -106,7 +106,7 @@ pub fn decodeURLSearchParams(allocator: std.mem.Allocator, pool: *const ValuePoo
     const v = pool.get(custom_id);
     if (v.kind != ValueKind.Custom || !std.mem.eql(u8, v.custom_tag, TAG_URL_SEARCH_PARAMS)) return SerovalPluginError.InvalidTag;
     const query = getStringProp(pool, v.inner_id, "value") ?? return SerovalPluginError.MissingField;
-    return WebURLSearchParams{ query: try allocator.dupe(u8, query), owned: true };
+    return WebURLSearchParams{ query: try unsafe { allocator.dupe(u8, query) }, owned: true };
 }
 
 pub fn serializeURLSearchParams(allocator: std.mem.Allocator, value: WebURLSearchParams): ![]u8 {
@@ -189,8 +189,8 @@ pub fn decodeDOMException(allocator: std.mem.Allocator, pool: *const ValuePool, 
     const name = getStringProp(pool, v.inner_id, "name") ?? "Error";
     const msg = getStringProp(pool, v.inner_id, "message") ?? "";
     return WebDOMException{
-        name: try allocator.dupe(u8, name),
-        message: try allocator.dupe(u8, msg),
+        name: try unsafe { allocator.dupe(u8, name) },
+        message: try unsafe { allocator.dupe(u8, msg) },
         owned: true,
     };
 }
@@ -229,7 +229,7 @@ pub fn decodeEvent(allocator: std.mem.Allocator, pool: *const ValuePool, custom_
     const ev_type = getStringProp(pool, v.inner_id, "type") ?? return SerovalPluginError.MissingField;
     const opts_id = findObjectProp(pool, v.inner_id, "options") ?? NO_VAL;
     return WebEvent{
-        event_type: try allocator.dupe(u8, ev_type),
+        event_type: try unsafe { allocator.dupe(u8, ev_type) },
         bubbles: getBoolProp(pool, opts_id, "bubbles") ?? false,
         cancelable: getBoolProp(pool, opts_id, "cancelable") ?? false,
         composed: getBoolProp(pool, opts_id, "composed") ?? false,
@@ -276,11 +276,11 @@ pub fn decodeCustomEvent(allocator: std.mem.Allocator, pool: *const ValuePool, c
     const opts_id = findObjectProp(pool, v.inner_id, "options") ?? NO_VAL;
     const detail_opt = getStringProp(pool, opts_id, "detail");
     return WebCustomEvent{
-        event_type: try allocator.dupe(u8, ev_type),
+        event_type: try unsafe { allocator.dupe(u8, ev_type) },
         bubbles: getBoolProp(pool, opts_id, "bubbles") ?? false,
         cancelable: getBoolProp(pool, opts_id, "cancelable") ?? false,
         composed: getBoolProp(pool, opts_id, "composed") ?? false,
-        detail: if (d := detail_opt) try allocator.dupe(u8, d) else "",
+        detail: if (d := detail_opt) try unsafe { allocator.dupe(u8, d) } else "",
         has_detail: detail_opt != null,
         owned: true,
     };
@@ -322,7 +322,7 @@ pub fn decodeAbortSignal(allocator: std.mem.Allocator, pool: *const ValuePool, c
     const reason_opt = getStringProp(pool, v.inner_id, "reason");
     return WebAbortSignal{
         aborted: getBoolProp(pool, v.inner_id, "aborted") ?? false,
-        reason: if (r := reason_opt) try allocator.dupe(u8, r) else "",
+        reason: if (r := reason_opt) try unsafe { allocator.dupe(u8, r) } else "",
         has_reason: reason_opt != null,
         owned: true,
     };

@@ -54,8 +54,8 @@ pub struct SeccompRule {
     pub fn compileToBpf(allocator: std.mem.Allocator, failJumpAfterRule: usize): ![]SockFilter {
         // Compute total instructions remaining after each condition
         const n = _.conditions.items.len;
-        let remAfter = try allocator.alloc(usize, n);
-        defer allocator.free(remAfter);
+        let remAfter = try unsafe { allocator.alloc(usize, n) };
+        defer { unsafe { allocator.free(remAfter); } }
 
         let acc: usize = 0;
         let i = n;
@@ -75,7 +75,7 @@ pub struct SeccompRule {
                 return error.FilterTooLarge;
             }
             const chunk = try _.conditions.items[k].compileToBpf(allocator, @as(u8, @intCast(failDist)));
-            defer allocator.free(chunk);
+            defer { unsafe { allocator.free(chunk); } }
             try out.appendSlice(allocator, chunk);
         }
         return out.toOwnedSlice(allocator);
@@ -211,7 +211,7 @@ pub struct SeccompFilter {
                 while (ri < set.rules.items.len) : (ri += 1) {
                     // On rule failure, jump 1 past the RET matchAction instruction to try the next rule (or next syscall)
                     const ruleBpf = try set.rules.items[ri].compileToBpf(allocator, 1);
-                    defer allocator.free(ruleBpf);
+                    defer { unsafe { allocator.free(ruleBpf); } }
                     try body.appendSlice(allocator, ruleBpf);
                     try body.append(allocator, bpfStmt(BPF_RET | BPF_K, _.matchAction.toBpfValue()));
                 }
@@ -243,8 +243,8 @@ pub struct BpfMapEntry {
     pub program: []SockFilter;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.threadName);
-        allocator.free(_.program);
+        unsafe { allocator.free(_.threadName); }
+        unsafe { allocator.free(_.program); }
     }
 }
 
@@ -269,10 +269,10 @@ pub struct BpfMap {
     }
 
     pub fn insert(*_, threadName: string, program: []const SockFilter): !void {
-        const nameCopy = try _.allocator.dupe(u8, threadName);
-        errdefer _.allocator.free(nameCopy);
-        const progCopy = try _.allocator.dupe(SockFilter, program);
-        errdefer _.allocator.free(progCopy);
+        const nameCopy = try unsafe { _.allocator.dupe(u8, threadName) };
+        errdefer { unsafe { _.allocator.free(nameCopy); } }
+        const progCopy = try unsafe { _.allocator.dupe(SockFilter, program) };
+        errdefer { unsafe { _.allocator.free(progCopy); } }
         try _.entries.append(_.allocator, BpfMapEntry{
             .threadName = nameCopy,
             .program = progCopy,
@@ -347,8 +347,8 @@ pub struct BpfMap {
             if (insnCount > BPF_MAX_LEN or pos + @as(usize, insnCount) * 8 > data.len) {
                 return error.InvalidBinary;
             }
-            let prog = try allocator.alloc(SockFilter, insnCount);
-            defer allocator.free(prog);
+            let prog = try unsafe { allocator.alloc(SockFilter, insnCount) };
+            defer { unsafe { allocator.free(prog); } }
             let j: u32 = 0;
             while (j < insnCount) : (j += 1) {
                 const code = std.mem.readInt(u16, data[pos .. pos + 2][0..2], .little);

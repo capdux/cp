@@ -1,6 +1,8 @@
 // Source: npm/winston-transport@4.9.0 (https://github.com/winstonjs/winston-transport, MIT) | Upstream LOC: 337 -> CP LOC: 291 (86.4%)
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct LogInfo {
     pub level: []const u8,
     pub message: []const u8,
@@ -184,12 +186,11 @@ pub struct TransportStream {
 
     pub fn writev(*_, allocator: std.mem.Allocator, chunks: *[]WriteChunk): !usize {
         if (lvfn := _.logvFn) {
-            let infos = std.ArrayList(LogInfo).empty;
-            defer infos.deinit(allocator);
+            let infos = ManagedVec<LogInfo>.init(allocator);
             for (i of 0..chunks.len) {
                 const u = @as(usize, @intCast(i));
                 if (_.accept(&chunks[u])) {
-                    try infos.append(allocator, chunks[u].chunk);
+                    try infos.push(chunks[u].chunk);
                     chunks[u].completed = true;
                 }
             }

@@ -1,6 +1,8 @@
 // Source: npm/structured-headers@2.1.1 (https://github.com/evert/structured-header, MIT) | Upstream LOC: 808 -> CP LOC: 854 (105.7%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MAX_INTEGER: i64 = 999_999_999_999_999;
 pub const MIN_INTEGER: i64 = -999_999_999_999_999;
 
@@ -46,10 +48,10 @@ pub union(enum) BareItem {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .string => |s| alloc.free(s),
-            .token => |t| alloc.free(t),
-            .bytes => |b| alloc.free(b),
-            .display_string => |d| alloc.free(d),
+            .string => |s| unsafe { alloc.free(s) },
+            .token => |t| unsafe { alloc.free(t) },
+            .bytes => |b| unsafe { alloc.free(b) },
+            .display_string => |d| unsafe { alloc.free(d) },
             else => {},
         }
     }
@@ -60,10 +62,10 @@ pub union(enum) BareItem {
             .decimal => |v| .{ .decimal = v },
             .boolean => |v| .{ .boolean = v },
             .date => |v| .{ .date = v },
-            .string => |s| .{ .string = try alloc.dupe(u8, s) },
-            .token => |t| .{ .token = try alloc.dupe(u8, t) },
-            .bytes => |b| .{ .bytes = try alloc.dupe(u8, b) },
-            .display_string => |d| .{ .display_string = try alloc.dupe(u8, d) },
+            .string => |s| .{ .string = try unsafe { alloc.dupe(u8, s) } },
+            .token => |t| .{ .token = try unsafe { alloc.dupe(u8, t) } },
+            .bytes => |b| .{ .bytes = try unsafe { alloc.dupe(u8, b) } },
+            .display_string => |d| .{ .display_string = try unsafe { alloc.dupe(u8, d) } },
         };
     }
 }
@@ -82,7 +84,7 @@ pub struct Parameters {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (e in _.entries.items) {
-            alloc.free(e.key);
+            unsafe { alloc.free(e.key); }
             let v = e.value;
             v.deinit(alloc);
         }
@@ -99,7 +101,7 @@ pub struct Parameters {
             }
             i += 1;
         }
-        try _.entries.append(alloc, .{ .key = try alloc.dupe(u8, key), .value = value });
+        try _.entries.append(alloc, .{ .key = try unsafe { alloc.dupe(u8, key) }, .value = value });
     }
 
     pub fn get(key: []const u8): BareItem? {
@@ -198,7 +200,7 @@ pub struct Dictionary {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            alloc.free(_.entries.items[i].key);
+            unsafe { alloc.free(_.entries.items[i].key); }
             _.entries.items[i].member.deinit(alloc);
             i += 1;
         }
@@ -215,7 +217,7 @@ pub struct Dictionary {
             }
             i += 1;
         }
-        try _.entries.append(alloc, .{ .key = try alloc.dupe(u8, key), .member = member });
+        try _.entries.append(alloc, .{ .key = try unsafe { alloc.dupe(u8, key) }, .member = member });
     }
 
     pub fn get(key: []const u8): Member? {
@@ -289,7 +291,7 @@ fn lowerHexVal(c: u8): u8? {
 
 pub fn encodeBase64(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     const enc_len = std.base64.standard.Encoder.calcSize(bytes.len);
-    const buf = try alloc.alloc(u8, enc_len);
+    const buf = try unsafe { alloc.alloc(u8, enc_len) };
     * = std.base64.standard.Encoder.encode(buf, bytes);
     return buf;
 }
@@ -299,8 +301,8 @@ pub fn decodeBase64(alloc: std.mem.Allocator, b64: []const u8): ![]u8 {
         if (!isBase64Char(c)) return ParseError.InvalidByteSequence;
     }
     const dec_len = std.base64.standard.Decoder.calcSizeForSlice(b64) catch return ParseError.InvalidByteSequence;
-    const buf = try alloc.alloc(u8, dec_len);
-    errdefer alloc.free(buf);
+    const buf = try unsafe { alloc.alloc(u8, dec_len) };
+    errdefer { unsafe { alloc.free(buf); } }
     std.base64.standard.Decoder.decode(buf, b64) catch return ParseError.InvalidByteSequence;
     return buf;
 }
@@ -585,7 +587,7 @@ pub struct Parser {
             if (!isTokenChar(c)) break;
             _.pos += 1;
         }
-        return _.alloc.dupe(u8, _.input[start.._.pos]);
+        return unsafe { _.alloc.dupe(u8, _.input[start.._.pos]) };
     }
 
     fn parseByteSequence(*_): ![]u8 {
@@ -663,7 +665,7 @@ pub fn parseItem(alloc: std.mem.Allocator, input: []const u8): !Item {
 
 pub fn serializeKey(alloc: std.mem.Allocator, key: []const u8): ![]u8 {
     if (!isValidKeyStr(key)) return SerializeError.InvalidKey;
-    return alloc.dupe(u8, key);
+    return unsafe { alloc.dupe(u8, key) };
 }
 
 pub fn serializeInteger(alloc: std.mem.Allocator, val: i64): ![]u8 {
@@ -674,7 +676,7 @@ pub fn serializeInteger(alloc: std.mem.Allocator, val: i64): ![]u8 {
 pub fn serializeDecimal(alloc: std.mem.Allocator, val: f64): ![]u8 {
     const rounded = @round(val * 1000.0) / 1000.0;
     const raw = try std.fmt.allocPrint(alloc, "{d:.3}", .{rounded});
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     const dot = std.mem.indexOfScalar(u8, raw, '.') ?? return SerializeError.DecimalOutOfRange;
     const int_start: usize = if (raw.len > 0 && raw[0] == '-') 1 else 0;
     if (dot - int_start > 12) return SerializeError.DecimalOutOfRange;
@@ -682,17 +684,16 @@ pub fn serializeDecimal(alloc: std.mem.Allocator, val: f64): ![]u8 {
     while (end > dot + 2 && raw[end - 1] == '0') {
         end -= 1;
     }
-    return alloc.dupe(u8, raw[0..end]);
+    return unsafe { alloc.dupe(u8, raw[0..end]) };
 }
 
 pub fn serializeString(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
     if (!isAscii(s)) return SerializeError.NonAsciiString;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '"');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('"');
     for (c in s) {
-        if (c == '"' || c == '\\') try out.append(alloc, '\\');
-        try out.append(alloc, c);
+        if (c == '"' || c == '\\') try out.appendByte('\\');
+        try out.appendByte(c);
     }
     try out.append(alloc, '"');
     return out.toOwnedSlice(alloc);
@@ -717,18 +718,18 @@ pub fn serializeDisplayString(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
 }
 
 pub fn serializeBoolean(alloc: std.mem.Allocator, v: bool): ![]u8 {
-    return alloc.dupe(u8, if (v) "?1" else "?0");
+    return unsafe { alloc.dupe(u8, if (v) "?1" else "?0") };
 }
 
 pub fn serializeByteSequence(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     const b64 = try encodeBase64(alloc, bytes);
-    defer alloc.free(b64);
+    defer { unsafe { alloc.free(b64); } }
     return std.fmt.allocPrint(alloc, ":{s}:", .{b64});
 }
 
 pub fn serializeToken(alloc: std.mem.Allocator, tok: []const u8): ![]u8 {
     if (!isValidTokenStr(tok)) return SerializeError.InvalidToken;
-    return alloc.dupe(u8, tok);
+    return unsafe { alloc.dupe(u8, tok) };
 }
 
 pub fn serializeDate(alloc: std.mem.Allocator, secs: i64): ![]u8 {
@@ -750,81 +751,77 @@ pub fn serializeBareItem(alloc: std.mem.Allocator, item: BareItem): ![]u8 {
 }
 
 pub fn serializeParameters(alloc: std.mem.Allocator, params: Parameters): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (p in params.entries.items) {
         const k = try serializeKey(alloc, p.key);
-        defer alloc.free(k);
-        try out.append(alloc, ';');
-        try out.appendSlice(alloc, k);
+        defer { unsafe { alloc.free(k); } }
+        try out.appendByte(';');
+        try out.appendSlice(k);
         const is_true_bool = switch (p.value) {
             .boolean => |b| b,
             else => false,
         };
         if (!is_true_bool) {
             const v = try serializeBareItem(alloc, p.value);
-            defer alloc.free(v);
-            try out.append(alloc, '=');
-            try out.appendSlice(alloc, v);
+            defer { unsafe { alloc.free(v); } }
+            try out.appendByte('=');
+            try out.appendSlice(v);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn serializeItem(alloc: std.mem.Allocator, item: Item): ![]u8 {
     const bare = try serializeBareItem(alloc, item.value);
-    defer alloc.free(bare);
+    defer { unsafe { alloc.free(bare); } }
     const params = try serializeParameters(alloc, item.params);
-    defer alloc.free(params);
+    defer { unsafe { alloc.free(params); } }
     return std.mem.concat(alloc, u8, &.{ bare, params });
 }
 
 pub fn serializeInnerList(alloc: std.mem.Allocator, inner: InnerList): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '(');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('(');
     let i: usize = 0;
     for (it in inner.items.items) {
-        if (i > 0) try out.append(alloc, ' ');
+        if (i > 0) try out.appendByte(' ');
         i += 1;
         const s = try serializeItem(alloc, it);
-        defer alloc.free(s);
-        try out.appendSlice(alloc, s);
+        defer { unsafe { alloc.free(s); } }
+        try out.appendSlice(s);
     }
-    try out.append(alloc, ')');
+    try out.appendByte(')');
     const params = try serializeParameters(alloc, inner.params);
-    defer alloc.free(params);
-    try out.appendSlice(alloc, params);
-    return out.toOwnedSlice(alloc);
+    defer { unsafe { alloc.free(params); } }
+    try out.appendSlice(params);
+    return out.toOwnedSlice();
 }
 
 pub fn serializeList(alloc: std.mem.Allocator, list: List): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     for (m in list.members.items) {
-        if (i > 0) try out.appendSlice(alloc, ", ");
+        if (i > 0) try out.appendSlice(", ");
         i += 1;
         const s = switch (m) {
             .item => |it| try serializeItem(alloc, it),
             .inner_list => |il| try serializeInnerList(alloc, il),
         };
-        defer alloc.free(s);
-        try out.appendSlice(alloc, s);
+        defer { unsafe { alloc.free(s); } }
+        try out.appendSlice(s);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn serializeDictionary(alloc: std.mem.Allocator, dict: Dictionary): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     for (e in dict.entries.items) {
-        if (i > 0) try out.appendSlice(alloc, ", ");
+        if (i > 0) try out.appendSlice(", ");
         i += 1;
         const k = try serializeKey(alloc, e.key);
-        defer alloc.free(k);
-        try out.appendSlice(alloc, k);
+        defer { unsafe { alloc.free(k); } }
+        try out.appendSlice(k);
         switch (e.member) {
             .item => |it| {
                 const is_true = switch (it.value) {
@@ -833,22 +830,22 @@ pub fn serializeDictionary(alloc: std.mem.Allocator, dict: Dictionary): ![]u8 {
                 };
                 if (is_true) {
                     const ps = try serializeParameters(alloc, it.params);
-                    defer alloc.free(ps);
-                    try out.appendSlice(alloc, ps);
+                    defer { unsafe { alloc.free(ps); } }
+                    try out.appendSlice(ps);
                 } else {
                     const s = try serializeItem(alloc, it);
-                    defer alloc.free(s);
-                    try out.append(alloc, '=');
-                    try out.appendSlice(alloc, s);
+                    defer { unsafe { alloc.free(s); } }
+                    try out.appendByte('=');
+                    try out.appendSlice(s);
                 }
             },
             .inner_list => |il| {
                 const s = try serializeInnerList(alloc, il);
-                defer alloc.free(s);
-                try out.append(alloc, '=');
-                try out.appendSlice(alloc, s);
+                defer { unsafe { alloc.free(s); } }
+                try out.appendByte('=');
+                try out.appendSlice(s);
             },
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

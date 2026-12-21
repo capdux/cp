@@ -32,7 +32,7 @@ fn getEnvSlice(key: [*:0]const u8): ([]const u8)? {
 }
 
 fn resolveHome(allocator: std.mem.Allocator, override: ([]const u8)?, home: ([]const u8)?, sub: []const []const u8): !([]u8)? {
-    if (override != null && override.?.len > 0) return try allocator.dupe(u8, override.?);
+    if (override != null && override.?.len > 0) return try unsafe { allocator.dupe(u8, override.?) };
     if (home != null && home.?.len > 0) {
         let parts: [4][]const u8 = undefined;
         parts[0] = home.?;
@@ -68,7 +68,7 @@ pub fn xdgCache(allocator: std.mem.Allocator, env: XdgEnv): !([]u8)? {
 
 pub fn xdgRuntime(allocator: std.mem.Allocator, env: XdgEnv): !([]u8)? {
     if (env.xdg_runtime_dir != null && env.xdg_runtime_dir.?.len > 0) {
-        return try allocator.dupe(u8, env.xdg_runtime_dir.?);
+        return try unsafe { allocator.dupe(u8, env.xdg_runtime_dir.?) };
     }
     return null;
 }
@@ -76,31 +76,31 @@ pub fn xdgRuntime(allocator: std.mem.Allocator, env: XdgEnv): !([]u8)? {
 fn collectDirs(allocator: std.mem.Allocator, primary: ([]u8)?, env_dirs: ([]const u8)?, fallback: []const u8): ![][]u8 {
     let list: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
-        for (item of list.items) { allocator.free(item); }
+        for (item of list.items) { unsafe { allocator.free(item); } }
         list.deinit(allocator);
     }
     if (primary != null) try list.append(allocator, primary.?);
     const raw = if (env_dirs != null && env_dirs.?.len > 0) env_dirs.? else fallback;
     let it = std.mem.splitScalar(u8, raw, ':');
     while (seg := it.next()) {
-        try list.append(allocator, try allocator.dupe(u8, seg));
+        try list.append(allocator, try unsafe { allocator.dupe(u8, seg) });
     }
     return list.toOwnedSlice(allocator);
 }
 
 pub fn xdgDataDirectories(allocator: std.mem.Allocator, env: XdgEnv): ![][]u8 {
     const primary = try xdgData(allocator, env);
-    errdefer if (primary != null) allocator.free(primary.?);
+    errdefer if (primary != null) unsafe { allocator.free(primary.?); }
     return collectDirs(allocator, primary, env.xdg_data_dirs, "/usr/local/share/:/usr/share/");
 }
 
 pub fn xdgConfigDirectories(allocator: std.mem.Allocator, env: XdgEnv): ![][]u8 {
     const primary = try xdgConfig(allocator, env);
-    errdefer if (primary != null) allocator.free(primary.?);
+    errdefer if (primary != null) unsafe { allocator.free(primary.?); }
     return collectDirs(allocator, primary, env.xdg_config_dirs, "/etc/xdg");
 }
 
 pub fn freeDirectories(allocator: std.mem.Allocator, dirs: [][]u8) {
-    for (d of dirs) { allocator.free(d); }
-    allocator.free(dirs);
+    for (d of dirs) { unsafe { allocator.free(d); } }
+    unsafe { allocator.free(dirs); }
 }

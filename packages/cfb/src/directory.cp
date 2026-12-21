@@ -2,6 +2,8 @@
 // O(1) case-insensitive name index, validation, insertion/rebalancing, and removal.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { writeU32LE } from "cap:bin";
 import {
     DIR_ENTRY_LEN,
@@ -108,7 +110,7 @@ pub struct Directory {
     fn clearNameIndex(*_, alloc: std.mem.Allocator) {
         let it = _.name_index.keyIterator();
         while (key_ptr := it.next()) {
-            alloc.free(key_ptr.*);
+            unsafe { alloc.free(key_ptr.*); }
         }
         _.name_index.clearRetainingCapacity();
     }
@@ -117,7 +119,7 @@ pub struct Directory {
     fn putNameIndex(*_, alloc: std.mem.Allocator, parent_id: u32, name: string, stream_id: u32): !bool {
         const key = try makeNameIndexKey(alloc, parent_id, name);
         if (existing := _.name_index.getPtr(key)) {
-            alloc.free(key);
+            unsafe { alloc.free(key); }
             existing.* = stream_id;
             return true;
         }
@@ -128,17 +130,16 @@ pub struct Directory {
     /// Removes `(parent_id, name)` from `name_index` and frees its owned key.
     fn removeNameIndex(*_, alloc: std.mem.Allocator, parent_id: u32, name: string): !void {
         const key = try makeNameIndexKey(alloc, parent_id, name);
-        defer alloc.free(key);
+        defer { unsafe { alloc.free(key); } }
         if (kv := _.name_index.fetchRemove(key)) {
-            alloc.free(kv.key);
+            unsafe { alloc.free(kv.key); }
         }
     }
 
     /// Moves all index entries of the sibling tree rooted at `child` from `old_parent` to `new_parent`.
     fn rekeyChildren(*_, alloc: std.mem.Allocator, child: u32, old_parent: u32, new_parent: u32): !void {
-        let stack: std.ArrayList(u32) = .empty;
-        defer stack.deinit(alloc);
-        try stack.append(alloc, child);
+        let stack = ManagedVec<u32>.init(alloc);
+        try stack.push(child);
         while (stack.items.len > 0) {
             const stream_id = stack.pop().?;
             if (stream_id == NO_STREAM) continue;
@@ -146,8 +147,8 @@ pub struct Directory {
             const left = entry.left_sibling;
             const right = entry.right_sibling;
             const name_slice = entry.name;
-            try stack.append(alloc, left);
-            try stack.append(alloc, right);
+            try stack.push(left);
+            try stack.push(right);
             try _.removeNameIndex(alloc, old_parent, name_slice);
             * = try _.putNameIndex(alloc, new_parent, name_slice, stream_id);
         }
@@ -156,9 +157,8 @@ pub struct Directory {
     /// Walks all reachable directory entries from root and populates `name_index`.
     fn buildNameIndex(*_, alloc: std.mem.Allocator, validation: Validation): !void {
         _.clearNameIndex(alloc);
-        let stack: std.ArrayList(IndexFrame) = .empty;
-        defer stack.deinit(alloc);
-        try stack.append(alloc, IndexFrame{
+        let stack = ManagedVec<IndexFrame>.init(alloc);
+        try stack.push(IndexFrame{
             stream_id: ROOT_STREAM_ID,
             parent_id: ROOT_STREAM_ID,
         });
@@ -172,19 +172,19 @@ pub struct Directory {
                 }
             }
             if (entry.left_sibling != NO_STREAM) {
-                try stack.append(alloc, IndexFrame{
+                try stack.push(IndexFrame{
                     stream_id: entry.left_sibling,
                     parent_id: frame.parent_id,
                 });
             }
             if (entry.right_sibling != NO_STREAM) {
-                try stack.append(alloc, IndexFrame{
+                try stack.push(IndexFrame{
                     stream_id: entry.right_sibling,
                     parent_id: frame.parent_id,
                 });
             }
             if (entry.child != NO_STREAM) {
-                try stack.append(alloc, IndexFrame{
+                try stack.push(IndexFrame{
                     stream_id: entry.child,
                     parent_id: frame.stream_id,
                 });
@@ -239,7 +239,7 @@ pub struct Directory {
     /// Looks up the stream ID of a direct child named `name` inside `parent_id`.
     pub fn streamIdForChild(alloc: std.mem.Allocator, parent_id: u32, name: string): !u32? {
         const key = try makeNameIndexKey(alloc, parent_id, name);
-        defer alloc.free(key);
+        defer { unsafe { alloc.free(key); } }
         return _.name_index.get(key);
     }
 
@@ -297,9 +297,8 @@ pub struct Directory {
 
         let visited: std.AutoHashMapUnmanaged(u32, u8) = .empty;
         defer visited.deinit(alloc);
-        let stack: std.ArrayList(ValidateFrame) = .empty;
-        defer stack.deinit(alloc);
-        try stack.append(alloc, ValidateFrame{
+        let stack = ManagedVec<ValidateFrame>.init(alloc);
+        try stack.push(ValidateFrame{
             stream_id: ROOT_STREAM_ID,
             parent_is_red: false,
         });
@@ -333,7 +332,7 @@ pub struct Directory {
                 if (compareNames(left_entry.name, entry.name) != .Less) {
                     return CfbError.MalformedDirectory;
                 }
-                try stack.append(alloc, ValidateFrame{
+                try stack.push(ValidateFrame{
                     stream_id: entry.left_sibling,
                     parent_is_red: node_is_red,
                 });
@@ -347,7 +346,7 @@ pub struct Directory {
                 if (compareNames(entry.name, right_entry.name) != .Less) {
                     return CfbError.MalformedDirectory;
                 }
-                try stack.append(alloc, ValidateFrame{
+                try stack.push(ValidateFrame{
                     stream_id: entry.right_sibling,
                     parent_is_red: node_is_red,
                 });
@@ -357,7 +356,7 @@ pub struct Directory {
                 if ((entry.child as usize) >= _.dir_entries.items.len) {
                     return CfbError.MalformedDirectory;
                 }
-                try stack.append(alloc, ValidateFrame{
+                try stack.push(ValidateFrame{
                     stream_id: entry.child,
                     parent_is_red: false,
                 });
@@ -558,13 +557,12 @@ pub struct Directory {
     /// Removes the directory entry named `name` under `parent_id`, restructures
     /// the sibling BST, updates disk records, and recycles its stream ID.
     pub fn removeDirEntry(*_, alloc: std.mem.Allocator, parent_id: u32, name: string): !void {
-        let stream_ids: std.ArrayList(u32) = .empty;
-        defer stream_ids.deinit(alloc);
+        let stream_ids = ManagedVec<u32>.init(alloc);
 
         let stream_id = _.dirEntry(parent_id).child;
         while (true) {
             if (stream_id == NO_STREAM) return CfbError.NotFound;
-            try stream_ids.append(alloc, stream_id);
+            try stream_ids.push(stream_id);
             const entry = _.dirEntry(stream_id);
             const ord = compareNames(name, entry.name);
             switch (ord) {
@@ -593,7 +591,7 @@ pub struct Directory {
             // Find in-order predecessor (rightmost node in left subtree).
             let pred_id = left_sib;
             while (true) {
-                try stream_ids.append(alloc, pred_id);
+                try stream_ids.push(pred_id);
                 const next_id = _.dirEntry(pred_id).right_sibling;
                 if (next_id == NO_STREAM) break;
                 pred_id = next_id;

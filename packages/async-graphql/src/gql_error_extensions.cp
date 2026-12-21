@@ -1,5 +1,7 @@
 // GraphQL Error Extensions, Diagnostic Codes, Suggestion Engine, and Structured Error Serialization
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GqlErr, appendEscapedJsonString } from "./value.cp";
 
 fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
@@ -785,22 +787,21 @@ pub struct ErrorSanitizerConfig {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"mask_internal_errors\":")?;
-        out.appendSlice(alloc, if (_.mask_internal_errors) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"include_stack_trace\":")?;
-        out.appendSlice(alloc, if (_.include_stack_trace) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"include_locations\":")?;
-        out.appendSlice(alloc, if (_.include_locations) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"include_path\":")?;
-        out.appendSlice(alloc, if (_.include_path) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"mask_internal_errors\":")?;
+        out.appendSlice(if (_.mask_internal_errors) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"include_stack_trace\":")?;
+        out.appendSlice(if (_.include_stack_trace) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"include_locations\":")?;
+        out.appendSlice(if (_.include_locations) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"include_path\":")?;
+        out.appendSlice(if (_.include_path) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

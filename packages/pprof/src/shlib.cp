@@ -36,8 +36,8 @@ pub struct SharedObject {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.buildId);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.buildId); }
     }
 }
 
@@ -114,10 +114,10 @@ pub struct SharedObjectMap {
                 pathStr = std.mem.trimStart(u8, after4[sp5..], " \t");
             }
 
-            const ownedPath = try allocator.dupe(u8, pathStr);
-            errdefer allocator.free(ownedPath);
-            const ownedBuild = try allocator.dupe(u8, "");
-            errdefer allocator.free(ownedBuild);
+            const ownedPath = try unsafe { allocator.dupe(u8, pathStr) };
+            errdefer { unsafe { allocator.free(ownedPath); } }
+            const ownedBuild = try unsafe { allocator.dupe(u8, "") };
+            errdefer { unsafe { allocator.free(ownedBuild); } }
 
             try map.objects.append(allocator, SharedObject{
                 .id = nextId,
@@ -143,10 +143,10 @@ pub struct SharedObjectMap {
         isExecutable: bool,
     ): !u64 {
         const id = @as(u64, _.objects.items.len) + 1;
-        const ownedPath = try _.allocator.dupe(u8, path);
-        errdefer _.allocator.free(ownedPath);
-        const ownedBuild = try _.allocator.dupe(u8, buildId);
-        errdefer _.allocator.free(ownedBuild);
+        const ownedPath = try unsafe { _.allocator.dupe(u8, path) };
+        errdefer { unsafe { _.allocator.free(ownedPath); } }
+        const ownedBuild = try unsafe { _.allocator.dupe(u8, buildId) };
+        errdefer { unsafe { _.allocator.free(ownedBuild); } }
         try _.objects.append(_.allocator, SharedObject{
             .id = id,
             .memoryStart = memoryStart,
@@ -253,7 +253,7 @@ pub struct DiffEntry {
     pub delta: isize;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.stackName);
+        unsafe { allocator.free(_.stackName); }
     }
 }
 
@@ -271,7 +271,7 @@ pub fn diffReportsAlloc(allocator: std.mem.Allocator, before: *const Report, aft
     let i: usize = 0;
     while (i < after.data.items.len) : (i += 1) {
         const stackStr = try after.data.items[i].frames.formatFoldedAlloc(allocator, false);
-        errdefer allocator.free(stackStr);
+        errdefer { unsafe { allocator.free(stackStr); } }
         let prevCount: isize = 0;
         let j: usize = 0;
         while (j < before.data.items.len) : (j += 1) {

@@ -1,5 +1,7 @@
 // Source: npm/cacheable-request@13.0.19 (https://github.com/jaredwray/cacheable, MIT) | Upstream LOC: 368 -> CP LOC: 339 (92.1%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { toLowerByte, eqIgnoreCase } from "cap:ascii";
 import { Response, ResponseOptions, HeaderInput } from "../../responselike/src/index.cp";
 import { CacheControl } from "../../cache-control-parser/src/index.cp";
@@ -62,20 +64,19 @@ pub fn normalizeUrlObject(u: ParsedUrl): ParsedUrl {
 }
 
 pub fn formatNormalizedUrl(alloc: std.mem.Allocator, u: ParsedUrl): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    for (ch of u.protocol) try out.append(alloc, toLowerByte(ch));
-    try out.appendSlice(alloc, "//");
-    if (a := u.auth) { try out.appendSlice(alloc, a); try out.append(alloc, '@'); }
-    for (ch of u.hostname) try out.append(alloc, toLowerByte(ch));
+    let out = OwnedBytes.init(alloc);
+    for (ch of u.protocol) try out.appendByte(toLowerByte(ch));
+    try out.appendSlice("//");
+    if (a := u.auth) { try out.appendSlice(a); try out.appendByte('@'); }
+    for (ch of u.hostname) try out.appendByte(toLowerByte(ch));
     if (p := u.port) {
         const is_default = (eqIgnoreCase(u.protocol, "http:") && std.mem.eql(u8, p, "80")) ||
             (eqIgnoreCase(u.protocol, "https:") && std.mem.eql(u8, p, "443"));
-        if (!is_default && p.len > 0) { try out.append(alloc, ':'); try out.appendSlice(alloc, p); }
+        if (!is_default && p.len > 0) { try out.appendByte(':'); try out.appendSlice(p); }
     }
-    try out.appendSlice(alloc, if (u.pathname.len > 0) u.pathname else "/");
-    try out.appendSlice(alloc, u.search);
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice(if (u.pathname.len > 0) u.pathname else "/");
+    try out.appendSlice(u.search);
+    return out.toOwnedSlice();
 }
 
 pub struct RequestOptions {
@@ -123,10 +124,9 @@ pub struct CachePolicy {
         let must_reval = false;
         let etag_val: []const u8 = "";
         let lm_val: []const u8 = "";
-        let hdrs: std.ArrayListUnmanaged(HeaderInput) = .empty;
-        errdefer hdrs.deinit(alloc);
+        let hdrs = ManagedVec<HeaderInput>.init(alloc);
         for (h of res_headers) {
-            try hdrs.append(alloc, h);
+            try hdrs.push(h);
             if (eqIgnoreCase(h.name, "cache-control")) {
                 const cc = CacheControl.parse(h.value);
                 if (cc.no_store) no_store = true;
@@ -136,16 +136,16 @@ pub struct CachePolicy {
             } else if (eqIgnoreCase(h.name, "etag")) { etag_val = h.value; }
             else if (eqIgnoreCase(h.name, "last-modified")) { lm_val = h.value; }
         }
-        const etag_copy = try alloc.dupe(u8, etag_val);
-        errdefer alloc.free(etag_copy);
-        const lm_copy = try alloc.dupe(u8, lm_val);
+        const etag_copy = try unsafe { alloc.dupe(u8, etag_val) };
+        errdefer { unsafe { alloc.free(etag_copy); } }
+        const lm_copy = try unsafe { alloc.dupe(u8, lm_val) };
         return CachePolicy {
             status_code: res_status, created_at_ms: now_ms, max_age_sec: max_age,
             no_store: no_store, no_cache: no_cache, must_revalidate: must_reval,
             etag: etag_copy, last_modified: lm_copy, headers: hdrs,
         };
     }
-    pub fn deinit(*_, alloc: std.mem.Allocator) { alloc.free(_.etag); alloc.free(_.last_modified); _.headers.deinit(alloc); }
+    pub fn deinit(*_, alloc: std.mem.Allocator) { unsafe { alloc.free(_.etag); } unsafe { alloc.free(_.last_modified); } _.headers.deinit(alloc); }
     pub fn storable(*_): bool {
         if (_.no_store) return false;
         return _.status_code == 200 || _.status_code == 203 || _.status_code == 204 ||
@@ -174,7 +174,7 @@ pub struct CacheEntry {
     pub policy: CachePolicy,
     pub expires_at_ms: i64 = 0,
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key); alloc.free(_.url); alloc.free(_.body); _.policy.deinit(alloc);
+        unsafe { alloc.free(_.key); } unsafe { alloc.free(_.url); } unsafe { alloc.free(_.body); } _.policy.deinit(alloc);
     }
 }
 
@@ -183,7 +183,7 @@ pub struct CacheableResponse {
     pub from_cache: bool = false,
     pub revalidated: bool = false,
     pub cache_key: []u8,
-    pub fn deinit(*_, alloc: std.mem.Allocator) { _.response.deinit(); alloc.free(_.cache_key); }
+    pub fn deinit(*_, alloc: std.mem.Allocator) { _.response.deinit(); unsafe { alloc.free(_.cache_key); } }
 }
 
 pub type UpstreamFn = *const fn (req: RequestOptions, if_none_match: ([]const u8)?, if_modified_since: ([]const u8)?) UpstreamResponse;
@@ -223,7 +223,7 @@ pub struct CacheableRequest {
             protocol: opts.protocol, hostname: opts.hostname, port: opts.port, pathname: opts.path,
         });
         const norm_url = try formatNormalizedUrl(_.alloc, parsed);
-        defer _.alloc.free(norm_url);
+        defer { unsafe { _.alloc.free(norm_url); } }
         const is_write = eqIgnoreCase(opts.method, "POST") || eqIgnoreCase(opts.method, "PATCH") || eqIgnoreCase(opts.method, "PUT");
         if (is_write && !opts.body_is_stream) {
             if (body := opts.body) {
@@ -265,7 +265,7 @@ pub struct CacheableRequest {
     pub fn execute(*_, opts: RequestOptions, now_ms: i64, upstream: UpstreamFn): !CacheableResponse {
         const use_cache = opts.cache && !opts.body_is_stream;
         const key = try _.buildCacheKey(opts);
-        errdefer _.alloc.free(key);
+        errdefer { unsafe { _.alloc.free(key); } }
 
         if (use_cache && _.simulate_cache_error) {
             if (!opts.automatic_failover) return CacheableError.CacheError;
@@ -293,15 +293,14 @@ pub struct CacheableRequest {
         const up = upstream(opts, if_none_match, if_modified_since);
         if (up.status_code == 304) {
             if (idx := cached_idx) {
-                let merged: std.ArrayListUnmanaged(HeaderInput) = .empty;
-                defer merged.deinit(_.alloc);
-                for (h of up.headers) try merged.append(_.alloc, h);
+                let merged = ManagedVec<HeaderInput>.init(_.alloc);
+                for (h of up.headers) try merged.push(h);
                 for (pname of PRESERVE_HEADERS) {
                     let has_in_304 = false;
                     for (h of up.headers) { if (eqIgnoreCase(h.name, pname)) has_in_304 = true; }
                     if (!has_in_304) {
                         if (orig := _.entries.items[idx].policy.getHeader(pname)) {
-                            try merged.append(_.alloc, HeaderInput { name: pname, value: orig });
+                            try merged.push(HeaderInput { name: pname, value: orig });
                         }
                     }
                 }
@@ -323,8 +322,8 @@ pub struct CacheableRequest {
                 if (opts.max_ttl_ms > 0) ttl_ms = if (ttl_ms > 0 && ttl_ms < opts.max_ttl_ms) ttl_ms else opts.max_ttl_ms;
                 const exp_ms: i64 = if (ttl_ms > 0) now_ms + (ttl_ms as i64) else 0;
                 try _.entries.append(_.alloc, CacheEntry {
-                    key: try _.alloc.dupe(u8, key), url: try _.alloc.dupe(u8, up.url),
-                    status_code: up.status_code, body: try _.alloc.dupe(u8, up.body),
+                    key: try unsafe { _.alloc.dupe(u8, key) }, url: try unsafe { _.alloc.dupe(u8, up.url) },
+                    status_code: up.status_code, body: try unsafe { _.alloc.dupe(u8, up.body) },
                     policy: policy, expires_at_ms: exp_ms,
                 });
             } else { policy.deinit(_.alloc); }

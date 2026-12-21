@@ -48,7 +48,7 @@ pub struct Query {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Query {
-        const dup = try alloc.dupe(u8, _.raw);
+        const dup = try unsafe { alloc.dupe(u8, _.raw) };
         return Query { raw: dup, owned: dup, alloc: alloc, normalized: _.normalized };
     }
 
@@ -154,9 +154,9 @@ pub struct QueryBuilder {
     pub fn appendPair(*_, key: []const u8, value: []const u8): !void {
         if (_.count > 0) try _.buf.append(_.alloc, '&');
         const ek = try percentEncodeUnreserved(_.alloc, key);
-        defer _.alloc.free(ek);
+        defer { unsafe { _.alloc.free(ek); } }
         const ev = try percentEncodeUnreserved(_.alloc, value);
-        defer _.alloc.free(ev);
+        defer { unsafe { _.alloc.free(ev); } }
         try _.buf.appendSlice(_.alloc, ek);
         try _.buf.append(_.alloc, '=');
         try _.buf.appendSlice(_.alloc, ev);

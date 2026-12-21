@@ -58,6 +58,8 @@ import { AbortSignal } from "./retry.cp";
 import { currentTimeMs, generatePrefixedId } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub struct StepResult {
     step_number: usize = 0,
     text: string = "",
@@ -175,10 +177,9 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         messages: opts.messages,
     });
 
-    let conversation = std.ArrayListUnmanaged(CoreMessage).empty;
-    errdefer conversation.deinit(allocator);
+    let conversation = ManagedVec<CoreMessage>.init(allocator);
     for (m of std_prompt.messages) {
-        try conversation.append(allocator, m);
+        try conversation.push(m);
     }
 
     let response_msgs = std.ArrayListUnmanaged(CoreMessage).empty;
@@ -187,8 +188,7 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
     let steps = std.ArrayListUnmanaged(StepResult).empty;
     errdefer steps.deinit(allocator);
 
-    let summaries = std.ArrayListUnmanaged(StepSummary).empty;
-    defer summaries.deinit(allocator);
+    let summaries = ManagedVec<StepSummary>.init(allocator);
 
     let total_usage = LanguageModelUsage.zero();
     let step_idx: usize = 0;
@@ -274,8 +274,8 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         }
 
         // Extract text, reasoning, files, sources, and tool calls from model content parts
-        let text_buf = std.ArrayListUnmanaged(u8).empty;
-        let reasoning_buf = std.ArrayListUnmanaged(u8).empty;
+        let text_buf = OwnedBytes.init(allocator);
+        let reasoning_buf = OwnedBytes.init(allocator);
         let files_list = std.ArrayListUnmanaged(GeneratedFile).empty;
         let sources_list = std.ArrayListUnmanaged(Source).empty;
         let tool_calls_list = std.ArrayListUnmanaged(ToolCall).empty;
@@ -284,11 +284,11 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         for (part of gen_res.content) {
             switch (part.kind) {
                 .Text => {
-                    try text_buf.appendSlice(allocator, part.text);
+                    try text_buf.appendSlice(part.text);
                     try assistant_parts.append(allocator, ContentPart.textPart(part.text));
                 },
                 .Reasoning => {
-                    try reasoning_buf.appendSlice(allocator, part.text);
+                    try reasoning_buf.appendSlice(part.text);
                     try assistant_parts.append(allocator, ContentPart.reasoningPart(part.text, ""));
                 },
                 .File => {
@@ -319,8 +319,8 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
             }
         }
 
-        let step_text = try text_buf.toOwnedSlice(allocator);
-        let step_reasoning = try reasoning_buf.toOwnedSlice(allocator);
+        let step_text = try text_buf.toOwnedSlice();
+        let step_reasoning = try reasoning_buf.toOwnedSlice();
         let step_files = try files_list.toOwnedSlice(allocator);
         let step_sources = try sources_list.toOwnedSlice(allocator);
         let step_tool_calls = try tool_calls_list.toOwnedSlice(allocator);
@@ -328,7 +328,7 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         // Append assistant message to conversation & response messages
         if (assistant_parts.items.len > 0) {
             let amsg = assistantPartsMessage(try assistant_parts.toOwnedSlice(allocator));
-            try conversation.append(allocator, amsg);
+            try conversation.push(amsg);
             try response_msgs.append(allocator, amsg);
         }
 
@@ -369,7 +369,7 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
 
         if (tool_msg_parts.items.len > 0) {
             let tmsg = toolResultMessage(try tool_msg_parts.toOwnedSlice(allocator));
-            try conversation.append(allocator, tmsg);
+            try conversation.push(tmsg);
             try response_msgs.append(allocator, tmsg);
         }
 
@@ -394,7 +394,7 @@ pub fn generateText(allocator: std.mem.Allocator, opts: GenerateTextOptions): !G
         };
 
         try steps.append(allocator, step_res);
-        try summaries.append(allocator, step_res.toSummary());
+        try summaries.push(step_res.toSummary());
 
         if (cb := opts.on_step_finish) {
             cb(step_res);

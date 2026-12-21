@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub error MonostateErr {
     InvalidType,
     InvalidValue,
@@ -54,7 +56,7 @@ pub struct FormatBuf {
     }
 
     pub fn toOwnedSlice(allocator: std.mem.Allocator): ([]u8)! {
-        return allocator.dupe(u8, _.buf[0.._.pos]);
+        return unsafe { allocator.dupe(u8, _.buf[0.._.pos]) };
     }
 }
 
@@ -86,17 +88,16 @@ pub fn formatUnsignedRadix(
         }
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     if (prefix.len > 0) {
-        try out.appendSlice(allocator, prefix);
+        try out.appendSlice(prefix);
     }
     let idx = count;
     while (idx > 0) {
         idx -= 1;
-        try out.append(allocator, tmp[idx]);
+        try out.appendByte(tmp[idx]);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Formats a signed 128-bit integer in decimal (base 10).
@@ -129,11 +130,10 @@ pub fn formatSignedRadix(
 /// Formats an unsigned 128-bit integer in scientific notation (`lower_exp` or `upper_exp`).
 pub fn formatUnsignedExp(allocator: std.mem.Allocator, val: u128, uppercase: bool): ([]u8)! {
     const dec_buf = try formatUnsignedRadix(allocator, val, 10, false, "");
-    defer allocator.free(dec_buf);
+    defer { unsafe { allocator.free(dec_buf); } }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, dec_buf[0]);
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte(dec_buf[0]);
 
     // Trim trailing zeros from fractional mantissa
     let end = dec_buf.len;
@@ -141,15 +141,15 @@ pub fn formatUnsignedExp(allocator: std.mem.Allocator, val: u128, uppercase: boo
         end -= 1;
     }
     if (end > 1) {
-        try out.append(allocator, '.');
-        try out.appendSlice(allocator, dec_buf[1..end]);
+        try out.appendByte('.');
+        try out.appendSlice(dec_buf[1..end]);
     }
-    try out.append(allocator, if (uppercase) 'E' else 'e');
+    try out.appendByte(if (uppercase) 'E' else 'e');
     const exp: usize = dec_buf.len - 1;
     let exp_buf: [32]u8 = undefined;
     const exp_str = try std.fmt.bufPrint(&exp_buf, "{d}", .{exp});
-    try out.appendSlice(allocator, exp_str);
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice(exp_str);
+    return out.toOwnedSlice();
 }
 
 /// Formats a signed 128-bit integer in scientific notation (`lower_exp` or `upper_exp`).
@@ -159,12 +159,11 @@ pub fn formatSignedExp(allocator: std.mem.Allocator, val: i128, uppercase: bool)
     }
     const mag: u128 = @intCast(-val);
     const body = try formatUnsignedExp(allocator, mag, uppercase);
-    defer allocator.free(body);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '-');
-    try out.appendSlice(allocator, body);
-    return out.toOwnedSlice(allocator);
+    defer { unsafe { allocator.free(body); } }
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('-');
+    try out.appendSlice(body);
+    return out.toOwnedSlice();
 }
 
 /// Writes a JSON-escaped quoted string into `out`.
@@ -229,7 +228,7 @@ pub fn formatDebugChar(allocator: std.mem.Allocator, cp: u21): ([]u8)! {
 pub fn encodeCharUtf8(allocator: std.mem.Allocator, cp: u21): ([]u8)! {
     let buf: [4]u8 = undefined;
     const n = std.unicode.utf8Encode(cp, &buf) catch return MonostateErr.InvalidUtf8;
-    return allocator.dupe(u8, buf[0..n]);
+    return unsafe { allocator.dupe(u8, buf[0..n]) };
 }
 
 /// Decodes a UTF-8 string containing exactly one Unicode scalar value.

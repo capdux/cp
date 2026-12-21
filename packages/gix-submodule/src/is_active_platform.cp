@@ -2,6 +2,8 @@
 // Mirrors crates.io/gix-submodule/src/is_active_platform.rs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { File as ConfigFile } from "../../gix-config/src/index.cp";
 import { Glob } from "cap:glob";
 
@@ -49,14 +51,14 @@ pub struct ActiveSpec {
         }
 
         return ActiveSpec {
-            pattern: try alloc.dupe(u8, rest),
+            pattern: try unsafe { alloc.dupe(u8, rest) },
             excluded: excluded,
             case_insensitive: icase,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.pattern);
+        unsafe { alloc.free(_.pattern); }
     }
 
     pub fn matches(name: []const u8): bool {
@@ -86,18 +88,18 @@ pub struct IsActivePlatform {
         }
         let raw = raw_opt.?;
         defer {
-            for (item of raw.items) alloc.free(item);
+            for (item of raw.items) unsafe { alloc.free(item); }
             raw.deinit(alloc);
         }
 
-        let specs = std.ArrayListUnmanaged(ActiveSpec).empty;
+        let specs = ManagedVec<ActiveSpec>.init(alloc);
         errdefer {
             for (*sp of specs.items) sp.deinit(alloc);
-            specs.deinit(alloc);
+            specs.deinit();
         }
 
         for (pat_bytes of raw.items) {
-            try specs.append(alloc, try ActiveSpec.parse(alloc, pat_bytes));
+            try specs.push(try ActiveSpec.parse(alloc, pat_bytes));
         }
         return IsActivePlatform { alloc: alloc, specs: specs, has_specs: true };
     }
@@ -128,7 +130,7 @@ pub struct IsActivePlatform {
         }
 
         if (u := config.stringBy("submodule", name, "url")) {
-            _.alloc.free(u);
+            unsafe { _.alloc.free(u); }
             return true;
         }
         return false;

@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { startsWith, strEq, trim } from "cap:ascii";
 import { exists, mkdir } from "cap:fs";
 
@@ -125,22 +127,21 @@ pub fn isWin32DrivePath(dir: []const u8): bool {
 pub fn toWinDirFormat(allocator: std.mem.Allocator, dir: []const u8): ![]u8 {
     if (dir.len >= 7 && startsWith(dir, "/mnt/") && dir[5] >= 'a' && dir[5] <= 'z' && dir[6] == '/') {
         const rest = dir[7..];
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.append(allocator, toUpperAscii(dir[5]));
-        try out.append(allocator, ':');
-        try out.append(allocator, '\\');
+        let out = OwnedBytes.init(allocator);
+        try out.appendByte(toUpperAscii(dir[5]));
+        try out.appendByte(':');
+        try out.appendByte('\\');
         for (ch of rest) {
-            try out.append(allocator, if (ch == '/') '\\' else ch);
+            try out.appendByte(if (ch == '/') '\\' else ch);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
-    return try allocator.dupe(u8, dir);
+    return try unsafe { allocator.dupe(u8, dir) };
 }
 
 pub fn toWin32Path(allocator: std.mem.Allocator, dir: []const u8): ![]u8 {
     if (isWin32DrivePath(dir)) {
-        return try allocator.dupe(u8, dir);
+        return try unsafe { allocator.dupe(u8, dir) };
     }
     return try toWinDirFormat(allocator, dir);
 }
@@ -148,17 +149,16 @@ pub fn toWin32Path(allocator: std.mem.Allocator, dir: []const u8): ![]u8 {
 pub fn toWSLPath(allocator: std.mem.Allocator, dir: []const u8, fallback: []const u8): ![]u8 {
     if (dir.len >= 3 && ((dir[0] >= 'a' && dir[0] <= 'z') || (dir[0] >= 'A' && dir[0] <= 'Z')) && dir[1] == ':' && (dir[2] == '\\' || dir[2] == '/')) {
         const drive = if (dir[0] >= 'A' && dir[0] <= 'Z') dir[0] + 32 else dir[0];
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "/mnt/");
-        try out.append(allocator, drive);
-        try out.append(allocator, '/');
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("/mnt/");
+        try out.appendByte(drive);
+        try out.appendByte('/');
         for (ch of dir[3..]) {
-            try out.append(allocator, if (ch == '\\') '/' else ch);
+            try out.appendByte(if (ch == '\\') '/' else ch);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
-    return try allocator.dupe(u8, fallback);
+    return try unsafe { allocator.dupe(u8, fallback) };
 }
 
 pub fn getLocalAppDataPath(allocator: std.mem.Allocator, path_env: []const u8): ![]u8 {
@@ -179,7 +179,7 @@ pub fn getLocalAppDataPath(allocator: std.mem.Allocator, path_env: []const u8): 
             }
         }
     }
-    return try allocator.dupe(u8, "/mnt/c/Users/Default/AppData/Local");
+    return try unsafe { allocator.dupe(u8, "/mnt/c/Users/Default/AppData/Local") };
 }
 
 pub fn getWSLLocalAppDataPath(allocator: std.mem.Allocator, path_env: []const u8): ![]u8 {
@@ -192,7 +192,7 @@ pub fn makeUnixTmpDir(allocator: std.mem.Allocator): ![]u8 {
     g_tmp_seq += 1;
     const rand_id: u64 = (seq *% 2654435761) ^ 0x5A5A1234;
     const dir_path = try std.fmt.allocPrint(allocator, "{s}/lighthouse.{x}", .{ trim(tmp_base), rand_id });
-    errdefer allocator.free(dir_path);
+    errdefer { unsafe { allocator.free(dir_path); } }
     if (!exists(dir_path)) {
         mkdir(dir_path);
     }

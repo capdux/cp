@@ -87,12 +87,12 @@ pub struct BinaryDeserializer {
         }
         if (raw_tag == @intFromEnum(BinTag.String)) {
             const s = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(s);
+            defer { unsafe { _.allocator.free(s); } }
             return try _.pool.addString(_.allocator, s);
         }
         if (raw_tag == @intFromEnum(BinTag.BigInt)) {
             const s = try reader.readBigIntDecimalAlloc(_.allocator);
-            defer _.allocator.free(s);
+            defer { unsafe { _.allocator.free(s); } }
             return try _.pool.addBigInt(_.allocator, s);
         }
         if (raw_tag == @intFromEnum(BinTag.Ref)) {
@@ -102,7 +102,7 @@ pub struct BinaryDeserializer {
         if (raw_tag == @intFromEnum(BinTag.ExternalRef)) {
             const rid = try reader.readU32();
             const key = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(key);
+            defer { unsafe { _.allocator.free(key); } }
             if (rmap := _.options.refs) {
                 if (existing := rmap.getByKey(key)) {
                     try _.registerRef(rid, existing);
@@ -116,7 +116,7 @@ pub struct BinaryDeserializer {
         if (raw_tag == @intFromEnum(BinTag.OpaqueRef)) {
             const rid = try reader.readU32();
             const key = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(key);
+            defer { unsafe { _.allocator.free(key); } }
             const vid = try _.pool.addOpaqueReference(_.allocator, key);
             try _.registerRef(rid, vid);
             return vid;
@@ -132,7 +132,7 @@ pub struct BinaryDeserializer {
         if (raw_tag == @intFromEnum(BinTag.Date)) {
             const rid = try reader.readU32();
             const iso = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(iso);
+            defer { unsafe { _.allocator.free(iso); } }
             const vid = try _.pool.addDate(_.allocator, iso);
             try _.registerRef(rid, vid);
             return vid;
@@ -140,10 +140,10 @@ pub struct BinaryDeserializer {
         if (raw_tag == @intFromEnum(BinTag.RegExp)) {
             const rid = try reader.readU32();
             const src = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(src);
+            defer { unsafe { _.allocator.free(src); } }
             if (src.len > _.options.max_regexp_source_length) return error.MalformedBinarySource;
             const flags = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(flags);
+            defer { unsafe { _.allocator.free(flags); } }
             const vid = try _.pool.addRegExp(_.allocator, src, flags);
             try _.registerRef(rid, vid);
             return vid;
@@ -153,7 +153,7 @@ pub struct BinaryDeserializer {
             const tb = try reader.readByte();
             const tk = temporalKindFromTag(tb) ?? return error.MalformedBinaryType;
             const iso = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(iso);
+            defer { unsafe { _.allocator.free(iso); } }
             const vid = try _.pool.addTemporal(_.allocator, tk, iso);
             try _.registerRef(rid, vid);
             return vid;
@@ -216,7 +216,7 @@ pub struct BinaryDeserializer {
         if (raw_tag == @intFromEnum(BinTag.Custom)) {
             const rid = try reader.readU32();
             const tag = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(tag);
+            defer { unsafe { _.allocator.free(tag); } }
             if (preg := _.options.plugins) {
                 if (!preg.has(tag)) return error.MissingPlugin;
             }
@@ -248,7 +248,7 @@ pub struct BinaryDeserializer {
             let i: usize = 0;
             while (i < count) : (i += 1) {
                 const key = try reader.readStringAlloc(_.allocator);
-                defer _.allocator.free(key);
+                defer { unsafe { _.allocator.free(key); } }
                 const val_id = try _.decodeValue(reader, depth + 1);
                 if (isValidPropertyKey(key)) {
                     try _.pool.objectSet(_.allocator, vid, key, val_id);
@@ -286,16 +286,16 @@ pub struct BinaryDeserializer {
             const ek_byte = try reader.readByte();
             const ek = errorKindFromTag(ek_byte) ?? return error.MalformedBinaryType;
             const name = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(name);
+            defer { unsafe { _.allocator.free(name); } }
             const msg = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(msg);
+            defer { unsafe { _.allocator.free(msg); } }
             const vid = try _.pool.addError(_.allocator, ek, name, msg);
             try _.registerRef(rid, vid);
             const pcount: usize = @intCast(try reader.readU32());
             let i: usize = 0;
             while (i < pcount) : (i += 1) {
                 const key = try reader.readStringAlloc(_.allocator);
-                defer _.allocator.free(key);
+                defer { unsafe { _.allocator.free(key); } }
                 const val_id = try _.decodeValue(reader, depth + 1);
                 if (isValidPropertyKey(key)) {
                     try _.pool.objectSet(_.allocator, vid, key, val_id);
@@ -306,9 +306,9 @@ pub struct BinaryDeserializer {
         if (raw_tag == @intFromEnum(BinTag.AggregateError)) {
             const rid = try reader.readU32();
             const name = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(name);
+            defer { unsafe { _.allocator.free(name); } }
             const msg = try reader.readStringAlloc(_.allocator);
-            defer _.allocator.free(msg);
+            defer { unsafe { _.allocator.free(msg); } }
             const vid = try _.pool.addAggregateError(_.allocator, name, msg);
             try _.registerRef(rid, vid);
             const ecount: usize = @intCast(try reader.readU32());
@@ -321,7 +321,7 @@ pub struct BinaryDeserializer {
             i = 0;
             while (i < pcount) : (i += 1) {
                 const key = try reader.readStringAlloc(_.allocator);
-                defer _.allocator.free(key);
+                defer { unsafe { _.allocator.free(key); } }
                 const val_id = try _.decodeValue(reader, depth + 1);
                 if (isValidPropertyKey(key)) {
                     try _.pool.objectSet(_.allocator, vid, key, val_id);

@@ -25,7 +25,7 @@ pub struct CachedTemplateMeta {
     hit_count: u64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
     }
 }
 
@@ -103,7 +103,7 @@ pub struct TemplateCache {
         const add_res = _.env.addTemplate(tpl_name, tpl_source);
         if (add_res.isErr()) return Result(bool){ .Err = add_res.unwrapErr() };
 
-        const name_copy = _.alloc.dupe(u8, tpl_name) catch {
+        const name_copy = unsafe { _.alloc.dupe(u8, tpl_name) } catch {
             return Result(bool){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         _.generation += 1;
@@ -114,7 +114,7 @@ pub struct TemplateCache {
             generation: _.generation,
             hit_count: 0,
         }) catch {
-            _.alloc.free(name_copy);
+            unsafe { _.alloc.free(name_copy); }
             return Result(bool){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         _.misses += 1;

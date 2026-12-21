@@ -157,7 +157,7 @@ fn writeJson(
                     try writeQuotedString(alloc, out, txt);
                 } else {
                     const k_diag = try toDiagnosticNotation(alloc, &entries[i].key);
-                    defer alloc.free(k_diag);
+                    defer { unsafe { alloc.free(k_diag); } }
                     try writeQuotedString(alloc, out, k_diag);
                 }
                 appendByte(alloc, out, ':') catch return CborError.OutOfMemory;

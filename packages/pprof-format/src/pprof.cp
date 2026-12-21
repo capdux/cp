@@ -46,7 +46,7 @@ pub struct ValueType {
 
     pub fn encode(alloc: std.mem.Allocator): ![]u8 {
         const len = _.measure();
-        let buf = try alloc.alloc(u8, len);
+        let buf = try unsafe { alloc.alloc(u8, len) };
         const end = _.encodeToBuffer(buf, 0);
         try verifyEncodedLength(end, len);
         return buf;
@@ -508,8 +508,8 @@ pub struct Profile {
         total += measureI64Field(14, _.default_sample_type, false);
         total += measureI64Field(15, _.doc_url, false);
 
-        let buf = try alloc.alloc(u8, total);
-        errdefer alloc.free(buf);
+        let buf = try unsafe { alloc.alloc(u8, total) };
+        errdefer { unsafe { alloc.free(buf); } }
         ctx.resetCursor();
 
         let pos: usize = 0;

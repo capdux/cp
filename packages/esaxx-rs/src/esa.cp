@@ -3,6 +3,8 @@
 // stack to enumerate all internal branching nodes (L, R, D).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { saisxx } from "./sais.cp";
 
 struct StackEntry {
@@ -22,10 +24,10 @@ pub fn computeLcpArray(
     }
     if (n == 0) return;
 
-    let phi = allocator.alloc(usize, n) catch return error.OutOfMemory;
-    defer allocator.free(phi);
-    let plcp = allocator.alloc(usize, n) catch return error.OutOfMemory;
-    defer allocator.free(plcp);
+    let phi = unsafe { allocator.alloc(usize, n) } catch return error.OutOfMemory;
+    defer { unsafe { allocator.free(phi); } }
+    let plcp = unsafe { allocator.alloc(usize, n) } catch return error.OutOfMemory;
+    defer { unsafe { allocator.free(plcp); } }
 
     phi[suffix_array[0]] = suffix_array[n - 1];
     for (i of 1..n) {
@@ -87,9 +89,8 @@ pub fn suffixTree(
         left[i] = right[suffix_array[i]];
     }
 
-    let stack: std.ArrayListUnmanaged(StackEntry) = .empty;
-    defer stack.deinit(allocator);
-    stack.append(allocator, StackEntry{ left: -1, depth: -1 }) catch return error.OutOfMemory;
+    let stack = ManagedVec<StackEntry>.init(allocator);
+    stack.push(StackEntry{ left: -1, depth: -1 }) catch return error.OutOfMemory;
 
     let node_num: usize = 0;
     let i: usize = 0;
@@ -112,12 +113,12 @@ pub fn suffixTree(
         }
 
         if (cand.depth < cur_depth) {
-            stack.append(allocator, StackEntry{ left: cur_left, depth: cur_depth }) catch return error.OutOfMemory;
+            stack.push(StackEntry{ left: cur_left, depth: cur_depth }) catch return error.OutOfMemory;
         }
         if (i == n) break;
 
         const leaf_depth: i64 = i64(n - suffix_array[i] + 1);
-        stack.append(allocator, StackEntry{ left: i64(i), depth: leaf_depth }) catch return error.OutOfMemory;
+        stack.push(StackEntry{ left: i64(i), depth: leaf_depth }) catch return error.OutOfMemory;
         i += 1;
     }
 

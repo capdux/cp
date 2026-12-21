@@ -1,6 +1,8 @@
 // Cytoscape Retained Vector Path2D Builder:
 // MoveTo, LineTo, QuadTo, CubicTo, Arc, RoundRect, Affine Transform, Flattening, BoundingBox, and SVG `d` Export
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Point, BoundingBox, Matrix2D, qbezierPtAt, cbezierPtAt, TWO_PI } from "./math.cp";
 
 pub enum PathCmdKind {
@@ -187,35 +189,34 @@ pub struct Path2D {
 
     /// Serialize to an SVG path `d` attribute string.
     pub fn toSvgPathD(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (cmd of _.commands.items) {
             switch (cmd.kind) {
                 PathCmdKind.MoveTo => {
                     const s = try std.fmt.allocPrint(allocator, "M {d:.2} {d:.2} ", .{ cmd.p1.x, cmd.p1.y });
-                    defer allocator.free(s);
-                    try out.appendSlice(allocator, s);
+                    defer { unsafe { allocator.free(s); } }
+                    try out.appendSlice(s);
                 },
                 PathCmdKind.LineTo => {
                     const s = try std.fmt.allocPrint(allocator, "L {d:.2} {d:.2} ", .{ cmd.p1.x, cmd.p1.y });
-                    defer allocator.free(s);
-                    try out.appendSlice(allocator, s);
+                    defer { unsafe { allocator.free(s); } }
+                    try out.appendSlice(s);
                 },
                 PathCmdKind.QuadTo => {
                     const s = try std.fmt.allocPrint(allocator, "Q {d:.2} {d:.2} {d:.2} {d:.2} ", .{ cmd.p1.x, cmd.p1.y, cmd.p2.x, cmd.p2.y });
-                    defer allocator.free(s);
-                    try out.appendSlice(allocator, s);
+                    defer { unsafe { allocator.free(s); } }
+                    try out.appendSlice(s);
                 },
                 PathCmdKind.CubicTo => {
                     const s = try std.fmt.allocPrint(allocator, "C {d:.2} {d:.2} {d:.2} {d:.2} {d:.2} {d:.2} ", .{ cmd.p1.x, cmd.p1.y, cmd.p2.x, cmd.p2.y, cmd.p3.x, cmd.p3.y });
-                    defer allocator.free(s);
-                    try out.appendSlice(allocator, s);
+                    defer { unsafe { allocator.free(s); } }
+                    try out.appendSlice(s);
                 },
                 PathCmdKind.Close => {
-                    try out.appendSlice(allocator, "Z ");
+                    try out.appendSlice("Z ");
                 },
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

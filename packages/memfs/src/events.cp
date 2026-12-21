@@ -50,9 +50,9 @@ pub struct FsEventRecord {
         ino: u64,
         timestamp_ms: i64,
     ): FsEventRecord! {
-        const owned_path = try alloc.dupe(u8, full_path);
-        errdefer alloc.free(owned_path);
-        const owned_name = try alloc.dupe(u8, filename);
+        const owned_path = try unsafe { alloc.dupe(u8, full_path) };
+        errdefer { unsafe { alloc.free(owned_path); } }
+        const owned_name = try unsafe { alloc.dupe(u8, filename) };
         return FsEventRecord{
             .seq = seq,
             .kind = kind,
@@ -68,8 +68,8 @@ pub struct FsEventRecord {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.filename);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.filename); }
         _.path = &.{};
         _.filename = &.{};
     }

@@ -1,5 +1,7 @@
 // Credential helper program representation, command-line construction, and helper main dispatch.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Context, ContextOptions } from "./protocol.cp";
 
 /// The kind of credential helper program to invoke.
@@ -16,18 +18,18 @@ pub union(enum) ProgramKind {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
             .builtin => {},
-            .external_name => |s| allocator.free(s),
-            .external_path => |s| allocator.free(s),
-            .external_shell_script => |s| allocator.free(s),
+            .external_name => |s| unsafe { allocator.free(s) },
+            .external_path => |s| unsafe { allocator.free(s) },
+            .external_shell_script => |s| unsafe { allocator.free(s) },
         }
     }
 
     pub fn clone(allocator: std.mem.Allocator): ProgramKind! {
         return switch (_) {
             .builtin => ProgramKind { .builtin = {} },
-            .external_name => |s| ProgramKind { .external_name = try allocator.dupe(u8, s) },
-            .external_path => |s| ProgramKind { .external_path = try allocator.dupe(u8, s) },
-            .external_shell_script => |s| ProgramKind { .external_shell_script = try allocator.dupe(u8, s) },
+            .external_name => |s| ProgramKind { .external_name = try unsafe { allocator.dupe(u8, s) } },
+            .external_path => |s| ProgramKind { .external_path = try unsafe { allocator.dupe(u8, s) } },
+            .external_shell_script => |s| ProgramKind { .external_shell_script = try unsafe { allocator.dupe(u8, s) } },
         };
     }
 
@@ -41,18 +43,17 @@ pub union(enum) ProgramKind {
 
 /// Shell-safe POSIX single-quoting helper (equivalent to `gix_quote::single`).
 pub fn quoteSingle(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.append(allocator, '\'');
+    let out = OwnedBytes.init(allocator);
+    try out.appendByte('\'');
     for (i of 0..input.len) {
         if (input[i] == '\'') {
-            try out.appendSlice(allocator, "'\\''");
+            try out.appendSlice("'\\''");
         } else {
-            try out.append(allocator, input[i]);
+            try out.appendByte(input[i]);
         }
     }
-    try out.append(allocator, '\'');
-    return out.toOwnedSlice(allocator);
+    try out.appendByte('\'');
+    return out.toOwnedSlice();
 }
 
 /// Returns true if `path` is an absolute path on POSIX or Windows.
@@ -84,18 +85,18 @@ pub struct Program {
     pub static fn fromCustomDefinition(allocator: std.mem.Allocator, input: []const u8): Program! {
         if (input.len > 0 and input[0] == '!') {
             return Program.fromKind(ProgramKind {
-                .external_shell_script = try allocator.dupe(u8, input[1..]),
+                .external_shell_script = try unsafe { allocator.dupe(u8, input[1..]) },
             });
         }
         const first_space = std.mem.indexOfScalar(u8, input, ' ');
         const exe_part = if (pos := first_space) input[0..pos] else input;
         if (isAbsolutePath(exe_part)) {
             return Program.fromKind(ProgramKind {
-                .external_path = try allocator.dupe(u8, input),
+                .external_path = try unsafe { allocator.dupe(u8, input) },
             });
         }
         return Program.fromKind(ProgramKind {
-            .external_name = try allocator.dupe(u8, input),
+            .external_name = try unsafe { allocator.dupe(u8, input) },
         });
     }
 
@@ -121,7 +122,7 @@ pub struct Program {
             .builtin => std.fmt.allocPrint(allocator, "{s} credential {s}", .{ git_program, action_arg }),
             .external_name => |name_and_args| {
                 const quoted_git = try quoteSingle(allocator, git_program);
-                defer allocator.free(quoted_git);
+                defer { unsafe { allocator.free(quoted_git); } }
                 return std.fmt.allocPrint(allocator, "{s} credential-{s} {s}", .{ quoted_git, name_and_args, action_arg });
             },
             .external_path => |path_and_args| std.fmt.allocPrint(allocator, "{s} {s}", .{ path_and_args, action_arg }),
@@ -133,37 +134,37 @@ pub struct Program {
     pub fn buildArgv(allocator: std.mem.Allocator, git_program: []const u8, action_arg: []const u8): ([][]u8)! {
         let argv = std.ArrayList([]u8).empty;
         errdefer {
-            for (i of 0..argv.items.len) allocator.free(argv.items[i]);
+            for (i of 0..argv.items.len) unsafe { allocator.free(argv.items[i]); }
             argv.deinit(allocator);
         }
         switch (_.kind) {
             .builtin => {
-                try argv.append(allocator, try allocator.dupe(u8, git_program));
-                try argv.append(allocator, try allocator.dupe(u8, "credential"));
-                try argv.append(allocator, try allocator.dupe(u8, action_arg));
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, git_program) });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "credential") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, action_arg) });
             },
             .external_name => |name_and_args| {
                 const quoted_git = try quoteSingle(allocator, git_program);
-                defer allocator.free(quoted_git);
+                defer { unsafe { allocator.free(quoted_git); } }
                 const full = try std.fmt.allocPrint(allocator, "{s} credential-{s} {s}", .{ quoted_git, name_and_args, action_arg });
-                errdefer allocator.free(full);
-                try argv.append(allocator, try allocator.dupe(u8, "sh"));
-                try argv.append(allocator, try allocator.dupe(u8, "-c"));
+                errdefer { unsafe { allocator.free(full); } }
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "sh") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "-c") });
                 try argv.append(allocator, full);
             },
             .external_path => |path_and_args| {
                 const full = try std.fmt.allocPrint(allocator, "{s} {s}", .{ path_and_args, action_arg });
-                errdefer allocator.free(full);
-                try argv.append(allocator, try allocator.dupe(u8, "sh"));
-                try argv.append(allocator, try allocator.dupe(u8, "-c"));
+                errdefer { unsafe { allocator.free(full); } }
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "sh") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "-c") });
                 try argv.append(allocator, full);
             },
             .external_shell_script => |script| {
-                try argv.append(allocator, try allocator.dupe(u8, "sh"));
-                try argv.append(allocator, try allocator.dupe(u8, "-c"));
-                try argv.append(allocator, try allocator.dupe(u8, script));
-                try argv.append(allocator, try allocator.dupe(u8, "--"));
-                try argv.append(allocator, try allocator.dupe(u8, action_arg));
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "sh") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "-c") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, script) });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, "--") });
+                try argv.append(allocator, try unsafe { allocator.dupe(u8, action_arg) });
             },
         }
         return argv.toOwnedSlice(allocator);
@@ -192,7 +193,7 @@ pub struct MainResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (buf := _.output) {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             _.output = null;
         }
     }

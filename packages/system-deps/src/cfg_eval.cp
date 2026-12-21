@@ -168,31 +168,31 @@ pub struct CfgNode {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.key.len > 0) {
-            alloc.free(_.key);
+            unsafe { alloc.free(_.key); }
             _.key = "";
         }
         if (_.val.len > 0) {
-            alloc.free(_.val);
+            unsafe { alloc.free(_.val); }
             _.val = "";
         }
         for (ch of _.children.items) {
             ch.deinit(alloc);
-            alloc.destroy(ch);
+            unsafe { alloc.destroy(ch); }
         }
         _.children.deinit(alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): !*CfgNode {
-        let node = try alloc.create(CfgNode);
+        let node = try unsafe { alloc.create(CfgNode) };
         node.* = CfgNode{
             .kind = _.kind,
-            .key = if (_.key.len > 0) try alloc.dupe(u8, _.key) else "",
-            .val = if (_.val.len > 0) try alloc.dupe(u8, _.val) else "",
+            .key = if (_.key.len > 0) try unsafe { alloc.dupe(u8, _.key) } else "",
+            .val = if (_.val.len > 0) try unsafe { alloc.dupe(u8, _.val) } else "",
             .children = std.ArrayList(*CfgNode).empty,
         };
         errdefer {
             node.deinit(alloc);
-            alloc.destroy(node);
+            unsafe { alloc.destroy(node); }
         }
         for (ch of _.children.items) {
             const c = try ch.clone(alloc);
@@ -277,16 +277,16 @@ pub struct CfgExpression {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.raw.len > 0) {
-            alloc.free(_.raw);
+            unsafe { alloc.free(_.raw); }
             _.raw = "";
         }
         _.root.deinit(alloc);
-        alloc.destroy(_.root);
+        unsafe { alloc.destroy(_.root); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !CfgExpression {
         return CfgExpression{
-            .raw = try alloc.dupe(u8, _.raw),
+            .raw = try unsafe { alloc.dupe(u8, _.raw) },
             .root = try _.root.clone(alloc),
         };
     }
@@ -368,7 +368,7 @@ struct CfgParser {
             }
 
             _.pos += 1; // '('
-            let node = try _.alloc.create(CfgNode);
+            let node = try unsafe { _.alloc.create(CfgNode) };
             node.* = CfgNode{
                 .kind = kind,
                 .key = "",
@@ -377,7 +377,7 @@ struct CfgParser {
             };
             errdefer {
                 node.deinit(_.alloc);
-                _.alloc.destroy(node);
+                unsafe { _.alloc.destroy(node); }
             }
 
             _.skipWs();
@@ -421,20 +421,20 @@ struct CfgParser {
         if (_.pos < _.src.len && _.src[_.pos] == '=') {
             _.pos += 1;
             const val = try _.parseQuotedString();
-            let node = try _.alloc.create(CfgNode);
+            let node = try unsafe { _.alloc.create(CfgNode) };
             node.* = CfgNode{
                 .kind = CfgNodeKind.KeyValue,
-                .key = try _.alloc.dupe(u8, ident),
-                .val = try _.alloc.dupe(u8, val),
+                .key = try unsafe { _.alloc.dupe(u8, ident) },
+                .val = try unsafe { _.alloc.dupe(u8, val) },
                 .children = std.ArrayList(*CfgNode).empty,
             };
             return node;
         }
 
-        let node = try _.alloc.create(CfgNode);
+        let node = try unsafe { _.alloc.create(CfgNode) };
         node.* = CfgNode{
             .kind = CfgNodeKind.Ident,
-            .key = try _.alloc.dupe(u8, ident),
+            .key = try unsafe { _.alloc.dupe(u8, ident) },
             .val = "",
             .children = std.ArrayList(*CfgNode).empty,
         };
@@ -457,7 +457,7 @@ pub fn parseCfgExpr(alloc: std.mem.Allocator, raw: []const u8): !CfgExpression {
     let root = try parser.parseExpr();
     errdefer {
         root.deinit(alloc);
-        alloc.destroy(root);
+        unsafe { alloc.destroy(root); }
     }
     parser.skipWs();
     if (parser.pos != parser.src.len) {
@@ -465,7 +465,7 @@ pub fn parseCfgExpr(alloc: std.mem.Allocator, raw: []const u8): !CfgExpression {
     }
 
     return CfgExpression{
-        .raw = try alloc.dupe(u8, trimmed),
+        .raw = try unsafe { alloc.dupe(u8, trimmed) },
         .root = root,
     };
 }

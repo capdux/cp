@@ -11,7 +11,7 @@ pub struct AttrStep {
     pub static fn init(allocator: std.mem.Allocator, pos: usize, attr: []const u8, value: AttrValue): !AttrStep {
         return AttrStep{
             pos: pos,
-            attr: try allocator.dupe(u8, attr),
+            attr: try unsafe { allocator.dupe(u8, attr) },
             value: try value.clone(allocator),
         };
     }
@@ -21,7 +21,7 @@ pub struct AttrStep {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.attr.len > 0) allocator.free(_.attr);
+        if (_.attr.len > 0) unsafe { allocator.free(_.attr); }
         _.value.deinit(allocator);
         _.attr = "";
     }
@@ -55,7 +55,7 @@ pub struct AttrStep {
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
         const head = try std.fmt.allocPrint(allocator, "{{\"stepType\":\"attr\",\"pos\":{d},\"attr\":", .{_.pos});
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try out.appendSlice(allocator, head);
         try writeJsonString(allocator, &out, _.attr);
         try out.appendSlice(allocator, ",\"value\":");
@@ -71,7 +71,7 @@ pub struct DocAttrStep {
 
     pub static fn init(allocator: std.mem.Allocator, attr: []const u8, value: AttrValue): !DocAttrStep {
         return DocAttrStep{
-            attr: try allocator.dupe(u8, attr),
+            attr: try unsafe { allocator.dupe(u8, attr) },
             value: try value.clone(allocator),
         };
     }
@@ -81,7 +81,7 @@ pub struct DocAttrStep {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.attr.len > 0) allocator.free(_.attr);
+        if (_.attr.len > 0) unsafe { allocator.free(_.attr); }
         _.value.deinit(allocator);
         _.attr = "";
     }

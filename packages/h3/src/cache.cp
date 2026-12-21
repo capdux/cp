@@ -54,22 +54,22 @@ pub fn formatCacheControl(allocator: std.mem.Allocator, dir: CacheControlDirecti
     if (dir.immutable) try appendDirective(allocator, &out, "immutable");
     if (ma := dir.max_age) {
         const s = try std.fmt.allocPrint(allocator, "max-age={d}", .{ma});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try appendDirective(allocator, &out, s);
     }
     if (sma := dir.s_maxage) {
         const s = try std.fmt.allocPrint(allocator, "s-maxage={d}", .{sma});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try appendDirective(allocator, &out, s);
     }
     if (swr := dir.stale_while_revalidate) {
         const s = try std.fmt.allocPrint(allocator, "stale-while-revalidate={d}", .{swr});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try appendDirective(allocator, &out, s);
     }
     if (sie := dir.stale_if_error) {
         const s = try std.fmt.allocPrint(allocator, "stale-if-error={d}", .{sie});
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         try appendDirective(allocator, &out, s);
     }
     return try out.toOwnedSlice(allocator);
@@ -103,7 +103,7 @@ pub fn handleCacheHeaders(event: *H3Event, allocator: std.mem.Allocator, opts: C
         try setResponseHeader(event, allocator, "cache-control", opts.cache_controls);
     } else if (ma := opts.max_age) {
         const cc = try std.fmt.allocPrint(allocator, "public, max-age={d}, s-maxage={d}", .{ ma, ma });
-        defer allocator.free(cc);
+        defer { unsafe { allocator.free(cc); } }
         try setResponseHeader(event, allocator, "cache-control", cc);
     }
     if (opts.modified_time.len > 0) {
@@ -156,10 +156,10 @@ pub struct CacheEntry {
     pub stale_until: i64 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.key.len > 0) allocator.free(_.key);
-        if (_.body.len > 0) allocator.free(_.body);
-        if (_.etag.len > 0) allocator.free(_.etag);
-        if (_.content_type.len > 0) allocator.free(_.content_type);
+        if (_.key.len > 0) unsafe { allocator.free(_.key); }
+        if (_.body.len > 0) unsafe { allocator.free(_.body); }
+        if (_.etag.len > 0) unsafe { allocator.free(_.etag); }
+        if (_.content_type.len > 0) unsafe { allocator.free(_.content_type); }
     }
 }
 
@@ -193,16 +193,16 @@ pub struct MemoryCacheStore {
         swr_sec: i64,
     ): !void {
         const etag = try computeEtag(allocator, body, false);
-        errdefer allocator.free(etag);
+        errdefer { unsafe { allocator.free(etag); } }
         for (i of 0.._.entries.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.entries.items[idx].key, key)) {
                 _.entries.items[idx].deinit(allocator);
                 _.entries.items[idx] = CacheEntry{
-                    key: try allocator.dupe(u8, key),
-                    body: try allocator.dupe(u8, body),
+                    key: try unsafe { allocator.dupe(u8, key) },
+                    body: try unsafe { allocator.dupe(u8, body) },
                     etag: etag,
-                    content_type: try allocator.dupe(u8, content_type),
+                    content_type: try unsafe { allocator.dupe(u8, content_type) },
                     status: status,
                     expires_at: now_sec + max_age_sec,
                     stale_until: now_sec + max_age_sec + swr_sec,
@@ -215,10 +215,10 @@ pub struct MemoryCacheStore {
             * = _.entries.orderedRemove(0);
         }
         try _.entries.append(allocator, CacheEntry{
-            key: try allocator.dupe(u8, key),
-            body: try allocator.dupe(u8, body),
+            key: try unsafe { allocator.dupe(u8, key) },
+            body: try unsafe { allocator.dupe(u8, body) },
             etag: etag,
-            content_type: try allocator.dupe(u8, content_type),
+            content_type: try unsafe { allocator.dupe(u8, content_type) },
             status: status,
             expires_at: now_sec + max_age_sec,
             stale_until: now_sec + max_age_sec + swr_sec,

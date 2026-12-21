@@ -1,5 +1,7 @@
 // CSSOM Rule classes and CSSStyleSheet
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import {
     CssomError,
@@ -33,20 +35,20 @@ pub struct CSSStyleRule {
     }
 
     pub fn deinit(*_) {
-        if (_.selector_text.len > 0) _.alloc.free(_.selector_text);
+        if (_.selector_text.len > 0) unsafe { _.alloc.free(_.selector_text); }
         _.style.deinit();
     }
 
     pub fn setSelectorText(*_, sel: []const u8): void! {
-        const dup = try _.alloc.dupe(u8, sel);
-        if (_.selector_text.len > 0) _.alloc.free(_.selector_text);
+        const dup = try unsafe { _.alloc.dupe(u8, sel) };
+        if (_.selector_text.len > 0) unsafe { _.alloc.free(_.selector_text); }
         _.selector_text = dup;
     }
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
-        if (_.selector_text.len == 0) return alloc.dupe(u8, "");
+        if (_.selector_text.len == 0) return unsafe { alloc.dupe(u8, "") };
         const st = try _.style.cssText(alloc);
-        defer alloc.free(st);
+        defer { unsafe { alloc.free(st); } }
         return std.fmt.allocPrint(alloc, "{s} {{{s}}}", .{ _.selector_text, st });
     }
 
@@ -59,7 +61,7 @@ pub struct CSSStyleRule {
     pub fn clone(alloc: std.mem.Allocator): CSSStyleRule! {
         let out = CSSStyleRule.init(alloc);
         errdefer out.deinit();
-        if (_.selector_text.len > 0) out.selector_text = try alloc.dupe(u8, _.selector_text);
+        if (_.selector_text.len > 0) out.selector_text = try unsafe { alloc.dupe(u8, _.selector_text) };
         out.style.deinit();
         out.style = try _.style.clone(alloc);
         return out;
@@ -70,10 +72,8 @@ pub struct CSSStyleRule {
         let rule = CSSStyleRule.init(alloc);
         errdefer rule.deinit();
         let state: u8 = 0; // 0=selector, 1=name, 2=value
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(alloc);
-        let name: std.ArrayList(u8) = .empty;
-        defer name.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        let name = OwnedBytes.init(alloc);
         let priority: []const u8 = "";
         let i: usize = 0;
 
@@ -81,7 +81,7 @@ pub struct CSSStyleRule {
             const c = rule_text[i];
             if (isCssSpace(c)) {
                 if (state == 0 || state == 2) {
-                    if (i == 0 || !isCssSpace(rule_text[i - 1])) try buf.append(alloc, ' ');
+                    if (i == 0 || !isCssSpace(rule_text[i - 1])) try buf.appendByte(' ');
                 }
                 i += 1;
                 continue;
@@ -90,7 +90,7 @@ pub struct CSSStyleRule {
                 const quote = c;
                 const end_pos = std.mem.indexOfScalarPos(u8, rule_text, i + 1, quote) ??
                     return if (quote == '"') CssomError.UnmatchedDoubleQuote else CssomError.UnmatchedSingleQuote;
-                try buf.appendSlice(alloc, rule_text[i..(end_pos + 1)]);
+                try buf.appendSlice(rule_text[i..(end_pos + 1)]);
                 i = end_pos + 1;
                 continue;
             }
@@ -111,11 +111,11 @@ pub struct CSSStyleRule {
             if (c == ':') {
                 if (state == 1) {
                     name.clearRetainingCapacity();
-                    try name.appendSlice(alloc, trimCss(buf.items));
+                    try name.appendSlice(trimCss(buf.items));
                     buf.clearRetainingCapacity();
                     state = 2;
                 } else {
-                    try buf.append(alloc, c);
+                    try buf.appendByte(c);
                 }
                 i += 1;
                 continue;
@@ -132,7 +132,7 @@ pub struct CSSStyleRule {
                     buf.clearRetainingCapacity();
                     state = 1;
                 } else {
-                    try buf.append(alloc, c);
+                    try buf.appendByte(c);
                 }
                 i += 1;
                 continue;
@@ -145,13 +145,13 @@ pub struct CSSStyleRule {
                 } else if (state == 1) {
                     break;
                 } else {
-                    try buf.append(alloc, c);
+                    try buf.appendByte(c);
                 }
                 state = 0;
                 i += 1;
                 continue;
             }
-            try buf.append(alloc, c);
+            try buf.appendByte(c);
             i += 1;
         }
         return rule;
@@ -172,19 +172,19 @@ pub struct CSSImportRule {
     }
 
     pub fn deinit(*_) {
-        if (_.href.len > 0) _.alloc.free(_.href);
+        if (_.href.len > 0) unsafe { _.alloc.free(_.href); }
         _.media.deinit();
     }
 
     pub fn setHref(*_, url: []const u8): void! {
-        const dup = try _.alloc.dupe(u8, url);
-        if (_.href.len > 0) _.alloc.free(_.href);
+        const dup = try unsafe { _.alloc.dupe(u8, url) };
+        if (_.href.len > 0) unsafe { _.alloc.free(_.href); }
         _.href = dup;
     }
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
         const mt = try _.media.mediaText(alloc);
-        defer alloc.free(mt);
+        defer { unsafe { alloc.free(mt); } }
         if (mt.len > 0) {
             return std.fmt.allocPrint(alloc, "@import url({s}) {s};", .{ _.href, mt });
         }
@@ -193,8 +193,7 @@ pub struct CSSImportRule {
 
     pub fn setCssText(*_, css_text: []const u8): void! {
         let state: u8 = 0; // 0=init, 1=after-import, 2=url, 3=media
-        let buf: std.ArrayList(u8) = .empty;
-        defer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
         let i: usize = 0;
 
         while (i < css_text.len) {
@@ -203,7 +202,7 @@ pub struct CSSImportRule {
                 if (state == 1) {
                     state = 2;
                 } else {
-                    try buf.append(_.alloc, c);
+                    try buf.appendByte(c);
                 }
                 i += 1;
                 continue;
@@ -241,7 +240,7 @@ pub struct CSSImportRule {
                 i += 1;
                 continue;
             }
-            if (state == 3) try buf.append(_.alloc, c);
+            if (state == 3) try buf.appendByte(c);
             i += 1;
         }
     }
@@ -249,7 +248,7 @@ pub struct CSSImportRule {
     pub fn clone(alloc: std.mem.Allocator): CSSImportRule! {
         let out = CSSImportRule.init(alloc);
         errdefer out.deinit();
-        if (_.href.len > 0) out.href = try alloc.dupe(u8, _.href);
+        if (_.href.len > 0) out.href = try unsafe { alloc.dupe(u8, _.href) };
         out.media.deinit();
         out.media = try _.media.clone(alloc);
         return out;
@@ -268,7 +267,7 @@ pub struct CSSFontFaceRule {
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
         const st = try _.style.cssText(alloc);
-        defer alloc.free(st);
+        defer { unsafe { alloc.free(st); } }
         return std.fmt.allocPrint(alloc, "@font-face {{{s}}}", .{st});
     }
 
@@ -287,26 +286,26 @@ pub struct CSSKeyframeRule {
     }
 
     pub fn deinit(*_) {
-        if (_.key_text.len > 0) _.alloc.free(_.key_text);
+        if (_.key_text.len > 0) unsafe { _.alloc.free(_.key_text); }
         _.style.deinit();
     }
 
     pub fn setKeyText(*_, kt: []const u8): void! {
-        const dup = try _.alloc.dupe(u8, kt);
-        if (_.key_text.len > 0) _.alloc.free(_.key_text);
+        const dup = try unsafe { _.alloc.dupe(u8, kt) };
+        if (_.key_text.len > 0) unsafe { _.alloc.free(_.key_text); }
         _.key_text = dup;
     }
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
         const st = try _.style.cssText(alloc);
-        defer alloc.free(st);
+        defer { unsafe { alloc.free(st); } }
         return std.fmt.allocPrint(alloc, "{s} {{{s}}}", .{ _.key_text, st });
     }
 
     pub fn clone(alloc: std.mem.Allocator): CSSKeyframeRule! {
         let out = CSSKeyframeRule.init(alloc);
         errdefer out.deinit();
-        if (_.key_text.len > 0) out.key_text = try alloc.dupe(u8, _.key_text);
+        if (_.key_text.len > 0) out.key_text = try unsafe { alloc.dupe(u8, _.key_text) };
         out.style.deinit();
         out.style = try _.style.clone(alloc);
         return out;
@@ -314,15 +313,14 @@ pub struct CSSKeyframeRule {
 }
 
 fn joinChildRulesCssText(alloc: std.mem.Allocator, rules: []const *CSSRule, sep: []const u8): []u8! {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     for (i of 0..rules.len) {
-        if (i > 0 && sep.len > 0) try buf.appendSlice(alloc, sep);
+        if (i > 0 && sep.len > 0) try buf.appendSlice(sep);
         const rt = try rules[i].cssText(alloc);
-        defer alloc.free(rt);
-        try buf.appendSlice(alloc, rt);
+        defer { unsafe { alloc.free(rt); } }
+        try buf.appendSlice(rt);
     }
-    return buf.toOwnedSlice(alloc);
+    return buf.toOwnedSlice();
 }
 
 fn cloneRuleList(alloc: std.mem.Allocator, src: []const *CSSRule): std.ArrayList(*CSSRule)! {
@@ -330,7 +328,7 @@ fn cloneRuleList(alloc: std.mem.Allocator, src: []const *CSSRule): std.ArrayList
     errdefer {
         for (i of 0..out.items.len) {
             out.items[i].deinit();
-            alloc.destroy(out.items[i]);
+            unsafe { alloc.destroy(out.items[i]); }
         }
         out.deinit(alloc);
     }
@@ -344,7 +342,7 @@ fn cloneRuleList(alloc: std.mem.Allocator, src: []const *CSSRule): std.ArrayList
 fn freeRuleList(alloc: std.mem.Allocator, list: *std.ArrayList(*CSSRule)) {
     for (i of 0..list.items.len) {
         list.items[i].deinit();
-        alloc.destroy(list.items[i]);
+        unsafe { alloc.destroy(list.items[i]); }
     }
     list.deinit(alloc);
 }
@@ -365,9 +363,9 @@ pub struct CSSMediaRule {
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
         const mt = try _.media.mediaText(alloc);
-        defer alloc.free(mt);
+        defer { unsafe { alloc.free(mt); } }
         const inner = try joinChildRulesCssText(alloc, _.css_rules.items, "");
-        defer alloc.free(inner);
+        defer { unsafe { alloc.free(inner); } }
         return std.fmt.allocPrint(alloc, "@media {s} {{{s}}}", .{ mt, inner });
     }
 
@@ -389,26 +387,26 @@ pub struct CSSSupportsRule {
     }
 
     pub fn deinit(*_) {
-        if (_.condition_text.len > 0) _.alloc.free(_.condition_text);
+        if (_.condition_text.len > 0) unsafe { _.alloc.free(_.condition_text); }
         freeRuleList(_.alloc, &_.css_rules);
     }
 
     pub fn setConditionText(*_, cond: []const u8): void! {
-        const dup = try _.alloc.dupe(u8, cond);
-        if (_.condition_text.len > 0) _.alloc.free(_.condition_text);
+        const dup = try unsafe { _.alloc.dupe(u8, cond) };
+        if (_.condition_text.len > 0) unsafe { _.alloc.free(_.condition_text); }
         _.condition_text = dup;
     }
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
         const inner = try joinChildRulesCssText(alloc, _.css_rules.items, "");
-        defer alloc.free(inner);
+        defer { unsafe { alloc.free(inner); } }
         return std.fmt.allocPrint(alloc, "@supports {s} {{{s}}}", .{ _.condition_text, inner });
     }
 
     pub fn clone(alloc: std.mem.Allocator): CSSSupportsRule! {
         let out = CSSSupportsRule.init(alloc);
         errdefer out.deinit();
-        if (_.condition_text.len > 0) out.condition_text = try alloc.dupe(u8, _.condition_text);
+        if (_.condition_text.len > 0) out.condition_text = try unsafe { alloc.dupe(u8, _.condition_text) };
         out.css_rules = try cloneRuleList(alloc, _.css_rules.items);
         return out;
     }
@@ -430,9 +428,9 @@ pub struct CSSDocumentRule {
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
         const mt = try _.matcher.matcherText(alloc);
-        defer alloc.free(mt);
+        defer { unsafe { alloc.free(mt); } }
         const inner = try joinChildRulesCssText(alloc, _.css_rules.items, "");
-        defer alloc.free(inner);
+        defer { unsafe { alloc.free(inner); } }
         return std.fmt.allocPrint(alloc, "@-moz-document {s} {{{s}}}", .{ mt, inner });
     }
 
@@ -456,7 +454,7 @@ pub struct CSSHostRule {
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
         const inner = try joinChildRulesCssText(alloc, _.css_rules.items, "");
-        defer alloc.free(inner);
+        defer { unsafe { alloc.free(inner); } }
         return std.fmt.allocPrint(alloc, "@host {{{s}}}", .{inner});
     }
 
@@ -476,34 +474,34 @@ pub struct CSSKeyframesRule {
     }
 
     pub fn deinit(*_) {
-        if (_.name.len > 0) _.alloc.free(_.name);
-        if (_.vendor_prefix.len > 0) _.alloc.free(_.vendor_prefix);
+        if (_.name.len > 0) unsafe { _.alloc.free(_.name); }
+        if (_.vendor_prefix.len > 0) unsafe { _.alloc.free(_.vendor_prefix); }
         freeRuleList(_.alloc, &_.css_rules);
     }
 
     pub fn setName(*_, n: []const u8): void! {
-        const dup = try _.alloc.dupe(u8, n);
-        if (_.name.len > 0) _.alloc.free(_.name);
+        const dup = try unsafe { _.alloc.dupe(u8, n) };
+        if (_.name.len > 0) unsafe { _.alloc.free(_.name); }
         _.name = dup;
     }
 
     pub fn setVendorPrefix(*_, vp: []const u8): void! {
-        const dup = try _.alloc.dupe(u8, vp);
-        if (_.vendor_prefix.len > 0) _.alloc.free(_.vendor_prefix);
+        const dup = try unsafe { _.alloc.dupe(u8, vp) };
+        if (_.vendor_prefix.len > 0) unsafe { _.alloc.free(_.vendor_prefix); }
         _.vendor_prefix = dup;
     }
 
     pub fn cssText(alloc: std.mem.Allocator): []u8! {
         const inner = try joinChildRulesCssText(alloc, _.css_rules.items, "\n");
-        defer alloc.free(inner);
+        defer { unsafe { alloc.free(inner); } }
         return std.fmt.allocPrint(alloc, "@{s}keyframes {s} {{\n{s}\n}}", .{ _.vendor_prefix, _.name, inner });
     }
 
     pub fn clone(alloc: std.mem.Allocator): CSSKeyframesRule! {
         let out = CSSKeyframesRule.init(alloc);
         errdefer out.deinit();
-        if (_.name.len > 0) out.name = try alloc.dupe(u8, _.name);
-        if (_.vendor_prefix.len > 0) out.vendor_prefix = try alloc.dupe(u8, _.vendor_prefix);
+        if (_.name.len > 0) out.name = try unsafe { alloc.dupe(u8, _.name) };
+        if (_.vendor_prefix.len > 0) out.vendor_prefix = try unsafe { alloc.dupe(u8, _.vendor_prefix) };
         out.css_rules = try cloneRuleList(alloc, _.css_rules.items);
         return out;
     }
@@ -587,8 +585,8 @@ pub struct CSSRule {
     }
 
     pub fn clone(alloc: std.mem.Allocator): (*CSSRule)! {
-        let out = try alloc.create(CSSRule);
-        errdefer alloc.destroy(out);
+        let out = try unsafe { alloc.create(CSSRule) };
+        errdefer { unsafe { alloc.destroy(out); } }
         out.* = CSSRule { kind: _.kind, starts: _.starts, ends: _.ends };
         if (_.kind == .style) out.style_rule = try _.style_rule.?.clone(alloc);
         else if (_.kind == .import_rule) out.import_rule = try _.import_rule.?.clone(alloc);
@@ -619,19 +617,18 @@ pub struct CSSStyleSheet {
         if (index >= _.css_rules.items.len) return CssomError.IndexSizeError;
         const removed = _.css_rules.orderedRemove(index);
         removed.deinit();
-        _.alloc.destroy(removed);
+        unsafe { _.alloc.destroy(removed); }
     }
 
     pub fn toString(alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (i of 0.._.css_rules.items.len) {
             const rt = try _.css_rules.items[i].cssText(alloc);
-            defer alloc.free(rt);
-            try buf.appendSlice(alloc, rt);
-            try buf.append(alloc, '\n');
+            defer { unsafe { alloc.free(rt); } }
+            try buf.appendSlice(rt);
+            try buf.appendByte('\n');
         }
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice();
     }
 
     pub fn clone(alloc: std.mem.Allocator): CSSStyleSheet! {

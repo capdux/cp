@@ -2,6 +2,8 @@
 // and automatic column data-type inference & auto-alignment.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     ANSI_RESET,
     AlignmentHorizontal,
@@ -54,7 +56,7 @@ pub struct TableParser {
     /// Parses an ASCII box table (`+---+---+` / `| a | b |`) into a `Table`.
     pub static fn parseAscii(alloc: std.mem.Allocator, text: []const u8): !Table {
         const clean = try stripAnsiAlloc(alloc, text);
-        defer alloc.free(clean);
+        defer { unsafe { alloc.free(clean); } }
 
         let b = Builder.new();
         defer b.deinit(alloc);
@@ -69,11 +71,10 @@ pub struct TableParser {
             if (inner.len > 0 && inner[0] == '|') inner = inner[1..];
             if (inner.len > 0 && inner[inner.len - 1] == '|') inner = inner[0..inner.len - 1];
 
-            let cells: std.ArrayList([]const u8) = .empty;
-            defer cells.deinit(alloc);
+            let cells = ManagedVec<[]const u8>.init(alloc);
             let cit = std.mem.splitScalar(u8, inner, '|');
             while (cell := cit.next()) {
-                try cells.append(alloc, std.mem.trim(u8, cell, " \t"));
+                try cells.push(std.mem.trim(u8, cell, " \t"));
             }
             if (cells.items.len > 0) {
                 * = try b.pushRecord(alloc, cells.items);
@@ -86,7 +87,7 @@ pub struct TableParser {
     /// Parses a UTF-8 box-drawing table (`│` or `║` vertical separators) into a `Table`.
     pub static fn parseUnicodeBox(alloc: std.mem.Allocator, text: []const u8): !Table {
         const clean = try stripAnsiAlloc(alloc, text);
-        defer alloc.free(clean);
+        defer { unsafe { alloc.free(clean); } }
 
         const sep: []const u8 = if (std.mem.indexOf(u8, clean, "║") != null) "║" else "│";
 
@@ -103,11 +104,10 @@ pub struct TableParser {
             if (std.mem.startsWith(u8, inner, sep)) inner = inner[sep.len..];
             if (std.mem.endsWith(u8, inner, sep)) inner = inner[0..inner.len - sep.len];
 
-            let cells: std.ArrayList([]const u8) = .empty;
-            defer cells.deinit(alloc);
+            let cells = ManagedVec<[]const u8>.init(alloc);
             let cit = std.mem.splitSequence(u8, inner, sep);
             while (cell := cit.next()) {
-                try cells.append(alloc, std.mem.trim(u8, cell, " \t"));
+                try cells.push(std.mem.trim(u8, cell, " \t"));
             }
             if (cells.items.len > 0) {
                 * = try b.pushRecord(alloc, cells.items);

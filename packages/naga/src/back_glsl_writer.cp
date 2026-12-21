@@ -629,7 +629,7 @@ pub struct GlslWriter {
         _.clearBakedNames(allocator);
         _.baked_names.deinit(allocator);
         for (cs of _.combined_samplers.items) {
-            allocator.free(cs.name);
+            unsafe { allocator.free(cs.name); }
         }
         _.combined_samplers.deinit(allocator);
         _.need_bake_expressions.deinit(allocator);
@@ -643,7 +643,7 @@ pub struct GlslWriter {
 
     fn clearBakedNames(*_, allocator: std.mem.Allocator) {
         for (e of _.baked_names.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.baked_names.clearRetainingCapacity();
     }
@@ -651,7 +651,7 @@ pub struct GlslWriter {
     fn registerBakedName(*_, allocator: std.mem.Allocator, handle: Handle(Expression), name: []u8): void! {
         for (*e of _.baked_names.items) {
             if (e.handle.eql(handle)) {
-                allocator.free(e.name);
+                unsafe { allocator.free(e.name); }
                 e.name = name;
                 return;
             }
@@ -1167,7 +1167,7 @@ pub struct GlslWriter {
         const combined_name = if (sh := sampler)
             try std.fmt.allocPrint(allocator, "{s}_{s}", .{ tex_name, _.names.get(.GlobalVariable(sh)) ?? "_smp" })
         else
-            try allocator.dupe(u8, tex_name);
+            try unsafe { allocator.dupe(u8, tex_name) };
         try _.combined_samplers.append(allocator, CombinedSamplerEntry{
             texture: texture,
             sampler: sampler,
@@ -1925,7 +1925,7 @@ pub struct GlslWriter {
 
         // Combined texture-sampler mappings
         for (cs of _.combined_samplers.items) {
-            const name_copy = try allocator.dupe(u8, cs.name);
+            const name_copy = try unsafe { allocator.dupe(u8, cs.name) };
             try refl.texture_mapping.append(allocator, TextureMapping{
                 name: name_copy,
                 texture: cs.texture,
@@ -1940,7 +1940,7 @@ pub struct GlslWriter {
             const gv = _.module.global_variables.get(gh);
             if (gv.space == .Uniform || gv.space == .Immediate) {
                 if (nm := _.names.get(.GlobalVariable(gh))) {
-                    const nm_copy = try allocator.dupe(u8, nm);
+                    const nm_copy = try unsafe { allocator.dupe(u8, nm) };
                     try refl.uniforms.append(allocator, UniformReflectionEntry{
                         handle: gh,
                         name: nm_copy,
@@ -2018,7 +2018,7 @@ pub struct GlslWriter {
                     const m = members[m_idx];
                     const m_name = _.names.get(.StructMember { ty: ty, member: m_idx }) ?? "_m";
                     const next_prefix = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ prefix, m_name });
-                    defer allocator.free(next_prefix);
+                    defer { unsafe { allocator.free(next_prefix); } }
                     try _.collectImmediatesItems(allocator, m.ty, next_prefix, base_offset + m.offset, out_items);
                     m_idx += 1;
                 }
@@ -2029,7 +2029,7 @@ pub struct GlslWriter {
                         let i: u32 = 0;
                         while (i < count) {
                             const next_prefix = try std.fmt.allocPrint(allocator, "{s}[{d}]", .{ prefix, i });
-                            defer allocator.free(next_prefix);
+                            defer { unsafe { allocator.free(next_prefix); } }
                             try _.collectImmediatesItems(allocator, base, next_prefix, base_offset + i * stride, out_items);
                             i += 1;
                         }
@@ -2038,7 +2038,7 @@ pub struct GlslWriter {
                 }
             },
             else => {
-                const owned = try allocator.dupe(u8, prefix);
+                const owned = try unsafe { allocator.dupe(u8, prefix) };
                 try out_items.append(allocator, ImmediateItem{
                     name: owned,
                     ty: ty,
@@ -2071,7 +2071,7 @@ pub struct GlslOutput {
     reflection: ReflectionInfo,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.source);
+        unsafe { allocator.free(_.source); }
         _.reflection.deinit(allocator);
     }
 }

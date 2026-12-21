@@ -2,6 +2,8 @@
 // and BIP-341 Taproot script tree builder & verifier (`TaprootScriptTree`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { HashError } from "./hex_codec.cp";
 import { Sha256dHash } from "./sha256d.cp";
 import { Sha256tHash, tapLeafHash, tapBranchHash } from "./sha256t.cp";
@@ -23,7 +25,7 @@ pub struct MerkleProof {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.siblings);
+        unsafe { _.allocator.free(_.siblings); }
     }
 }
 
@@ -36,12 +38,12 @@ pub struct BitcoinMerkleTree {
 
     /// Builds a complete Bitcoin Merkle tree from `leaves`.
     pub static fn build(alloc: std.mem.Allocator, leaves: []const Sha256dHash): !BitcoinMerkleTree {
-        let levels: std.ArrayList([]Sha256dHash) = .empty;
+        let levels = ManagedVec<[]Sha256dHash>.init(alloc);
         errdefer {
             for (i of 0..levels.items.len) {
-                alloc.free(levels.items[i]);
+                unsafe { alloc.free(levels.items[i]); }
             }
-            levels.deinit(alloc);
+            levels.deinit();
         }
 
         if (leaves.len == 0) {
@@ -52,13 +54,13 @@ pub struct BitcoinMerkleTree {
             };
         }
 
-        let cur = try alloc.dupe(Sha256dHash, leaves);
-        try levels.append(alloc, cur);
+        let cur = try unsafe { alloc.dupe(Sha256dHash, leaves) };
+        try levels.push(cur);
 
         while (cur.len > 1) {
             const next_len = (cur.len + 1) / 2;
-            let next = try alloc.alloc(Sha256dHash, next_len);
-            errdefer alloc.free(next);
+            let next = try unsafe { alloc.alloc(Sha256dHash, next_len) };
+            errdefer { unsafe { alloc.free(next); } }
 
             let out_idx: usize = 0;
             let i: usize = 0;
@@ -82,7 +84,7 @@ pub struct BitcoinMerkleTree {
                 i += 2;
             }
 
-            try levels.append(alloc, next);
+            try levels.push(next);
             cur = next;
         }
 
@@ -116,7 +118,7 @@ pub struct BitcoinMerkleTree {
             return HashError.InvalidLength;
         }
         const proof_len = _.levels.items.len - 1;
-        let siblings = try alloc.alloc(Sha256dHash, proof_len);
+        let siblings = try unsafe { alloc.alloc(Sha256dHash, proof_len) };
         let idx = index;
         for (lvl of 0..proof_len) {
             const level_nodes = _.levels.items[lvl];
@@ -133,7 +135,7 @@ pub struct BitcoinMerkleTree {
 
     pub fn deinit(*_) {
         for (i of 0.._.levels.items.len) {
-            _.allocator.free(_.levels.items[i]);
+            unsafe { _.allocator.free(_.levels.items[i]); }
         }
         _.levels.deinit(_.allocator);
     }
@@ -163,8 +165,8 @@ pub fn verifyTaprootMerklePath(
 pub fn computeTaprootTreeRoot(alloc: std.mem.Allocator, specs: []const TapLeafSpec): !Sha256tHash? {
     if (specs.len == 0) return null;
 
-    let nodes = try alloc.alloc(Sha256tHash, specs.len);
-    defer alloc.free(nodes);
+    let nodes = try unsafe { alloc.alloc(Sha256tHash, specs.len) };
+    defer { unsafe { alloc.free(nodes); } }
     for (i of 0..specs.len) {
         nodes[i] = tapLeafHash(specs[i].leaf_version, specs[i].script);
     }

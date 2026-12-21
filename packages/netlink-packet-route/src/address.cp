@@ -139,7 +139,7 @@ pub const AddressAttribute = union(enum) {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .label => |s| allocator.free(s),
+            .label => |s| unsafe { allocator.free(s) },
             .other => |*raw| raw.deinit(allocator),
             else => {},
         }
@@ -187,7 +187,7 @@ pub const AddressAttribute = union(enum) {
         return switch (kind) {
             IFA_ADDRESS => .{ .address = try RouteIpAddr.fromBytes(val) },
             IFA_LOCAL => .{ .local = try RouteIpAddr.fromBytes(val) },
-            IFA_LABEL => .{ .label = try allocator.dupe(u8, readCStringSafe(val)) },
+            IFA_LABEL => .{ .label = try unsafe { allocator.dupe(u8, readCStringSafe(val)) } },
             IFA_BROADCAST => blk: {
                 if (val.len < 4) return RouteDecodeErr.InvalidIpAddress;
                 break :blk .{ .broadcast = .{ val[0], val[1], val[2], val[3] } };

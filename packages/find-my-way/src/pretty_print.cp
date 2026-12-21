@@ -1,5 +1,7 @@
 // Radix-tree pretty printer (port of find-my-way lib/pretty-print.js)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Node, NodeKind } from "./node.cp";
 import { RouteHandler } from "./handler_storage.cp";
 
@@ -85,7 +87,7 @@ fn renderNodeRecursive(
         parent_prefix,
         if (is_last) "    " else "│   ",
     });
-    defer alloc.free(next_prefix);
+    defer { unsafe { alloc.free(next_prefix); } }
 
     for (i of 0..children.items.len) {
         try renderNodeRecursive(alloc, out, children.items[i], next_prefix, i + 1 == children.items.len, opts);
@@ -110,32 +112,31 @@ pub fn prettyPrintFlat(
     routes: []const *RouteHandler,
     opts: PrettyPrintOptions,
 ): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (r of routes) {
         if (mf := opts.method) {
             if (!std.mem.eql(u8, r.method, mf)) continue;
         }
-        try out.appendSlice(alloc, r.method);
-        try out.append(alloc, ' ');
-        try out.appendSlice(alloc, r.path);
+        try out.appendSlice(r.method);
+        try out.appendByte(' ');
+        try out.appendSlice(r.path);
         if (r.constraints.items.len > 0) {
-            try out.appendSlice(alloc, " {");
+            try out.appendSlice(" {");
             for (ci of 0..r.constraints.items.len) {
-                if (ci > 0) try out.appendSlice(alloc, ", ");
-                try out.appendSlice(alloc, r.constraints.items[ci].name);
-                try out.append(alloc, ':');
-                try out.appendSlice(alloc, r.constraints.items[ci].value);
+                if (ci > 0) try out.appendSlice(", ");
+                try out.appendSlice(r.constraints.items[ci].name);
+                try out.appendByte(':');
+                try out.appendSlice(r.constraints.items[ci].value);
             }
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         }
         if (opts.include_meta) {
             if (ml := r.meta_label) {
-                try out.appendSlice(alloc, " • ");
-                try out.appendSlice(alloc, ml);
+                try out.appendSlice(" • ");
+                try out.appendSlice(ml);
             }
         }
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
     return try out.toOwnedSlice(alloc);
 }

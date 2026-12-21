@@ -202,11 +202,11 @@ pub fn dedupeDocumentsByField(alloc: std.mem.Allocator, docs: []const BSONDocume
 
 /// Compute a 64-bit FNV-1a hash of a `BSONDocument` via its canonical compound index encoding.
 pub fn hashDocumentByFields(alloc: std.mem.Allocator, doc: BSONDocument, fields: []const []const u8): !u64 {
-    let specs = try alloc.alloc(SortKeySpec, fields.len);
-    defer alloc.free(specs);
+    let specs = try unsafe { alloc.alloc(SortKeySpec, fields.len) };
+    defer { unsafe { alloc.free(specs); } }
     for (i of 0..fields.len) specs[i] = SortKeySpec { field: fields[i], direction: .asc };
     const key_bytes = try encodeCompoundIndexKey(alloc, doc, specs);
-    defer alloc.free(key_bytes);
+    defer { unsafe { alloc.free(key_bytes); } }
     let h: u64 = 0xcbf29ce484222325;
     for (b of key_bytes) {
         h ^= @as(u64, b);

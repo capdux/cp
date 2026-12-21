@@ -63,7 +63,7 @@ pub struct ContainerCreateResponse {
     pub warnings: std.ArrayList([]u8),
 
     pub static fn parseJson(alloc: std.mem.Allocator, json_text: []const u8): !ContainerCreateResponse {
-        const id = (try extractJsonStringFieldAlloc(alloc, json_text, "Id")) orelse try alloc.dupe(u8, "");
+        const id = (try extractJsonStringFieldAlloc(alloc, json_text, "Id")) orelse try unsafe { alloc.dupe(u8, "") };
         return ContainerCreateResponse {
             id: id,
             warnings: std.ArrayList([]u8).empty,
@@ -71,10 +71,10 @@ pub struct ContainerCreateResponse {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
         let i: usize = 0;
         while (i < _.warnings.items.len) {
-            alloc.free(_.warnings.items[i]);
+            unsafe { alloc.free(_.warnings.items[i]); }
             i += 1;
         }
         _.warnings.deinit(alloc);
@@ -132,7 +132,7 @@ pub struct ContainerState {
     pub static fn parseJson(alloc: std.mem.Allocator, json_text: []const u8): !ContainerState {
         let st = ContainerState {};
         if (s := try extractJsonStringFieldAlloc(alloc, json_text, "Status")) {
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             st.status = ContainerStateStatus.parse(s);
         }
         st.running = extractJsonBoolField(json_text, "Running") orelse false;
@@ -149,9 +149,9 @@ pub struct ContainerState {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (e := _.error_msg) alloc.free(e);
-        if (s := _.started_at) alloc.free(s);
-        if (f := _.finished_at) alloc.free(f);
+        if (e := _.error_msg) unsafe { alloc.free(e); }
+        if (s := _.started_at) unsafe { alloc.free(s); }
+        if (f := _.finished_at) unsafe { alloc.free(f); }
         _.error_msg = null;
         _.started_at = null;
         _.finished_at = null;
@@ -185,13 +185,13 @@ pub struct ContainerInspectResponse {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.created) alloc.free(v);
-        if (v := _.path) alloc.free(v);
-        if (v := _.image) alloc.free(v);
-        if (v := _.name) alloc.free(v);
-        if (v := _.driver) alloc.free(v);
-        if (v := _.platform) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.created) unsafe { alloc.free(v); }
+        if (v := _.path) unsafe { alloc.free(v); }
+        if (v := _.image) unsafe { alloc.free(v); }
+        if (v := _.name) unsafe { alloc.free(v); }
+        if (v := _.driver) unsafe { alloc.free(v); }
+        if (v := _.platform) unsafe { alloc.free(v); }
         _.state.deinit(alloc);
     }
 }
@@ -213,7 +213,7 @@ pub struct ContainerWaitResponse {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (m := _.error_message) alloc.free(m);
+        if (m := _.error_message) unsafe { alloc.free(m); }
         _.error_message = null;
     }
 }
@@ -260,15 +260,15 @@ pub struct SystemVersion {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.version) alloc.free(v);
-        if (v := _.api_version) alloc.free(v);
-        if (v := _.min_api_version) alloc.free(v);
-        if (v := _.git_commit) alloc.free(v);
-        if (v := _.go_version) alloc.free(v);
-        if (v := _.os) alloc.free(v);
-        if (v := _.arch) alloc.free(v);
-        if (v := _.kernel_version) alloc.free(v);
-        if (v := _.build_time) alloc.free(v);
+        if (v := _.version) unsafe { alloc.free(v); }
+        if (v := _.api_version) unsafe { alloc.free(v); }
+        if (v := _.min_api_version) unsafe { alloc.free(v); }
+        if (v := _.git_commit) unsafe { alloc.free(v); }
+        if (v := _.go_version) unsafe { alloc.free(v); }
+        if (v := _.os) unsafe { alloc.free(v); }
+        if (v := _.arch) unsafe { alloc.free(v); }
+        if (v := _.kernel_version) unsafe { alloc.free(v); }
+        if (v := _.build_time) unsafe { alloc.free(v); }
     }
 }
 
@@ -309,13 +309,13 @@ pub struct SystemInfo {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.driver) alloc.free(v);
-        if (v := _.operating_system) alloc.free(v);
-        if (v := _.os_type) alloc.free(v);
-        if (v := _.architecture) alloc.free(v);
-        if (v := _.server_version) alloc.free(v);
-        if (v := _.name) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.driver) unsafe { alloc.free(v); }
+        if (v := _.operating_system) unsafe { alloc.free(v); }
+        if (v := _.os_type) unsafe { alloc.free(v); }
+        if (v := _.architecture) unsafe { alloc.free(v); }
+        if (v := _.server_version) unsafe { alloc.free(v); }
+        if (v := _.name) unsafe { alloc.free(v); }
     }
 }
 
@@ -345,12 +345,12 @@ pub struct BuildInfo {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.stream) alloc.free(v);
-        if (v := _.error_msg) alloc.free(v);
-        if (v := _.status) alloc.free(v);
-        if (v := _.progress) alloc.free(v);
-        if (v := _.aux_id) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.stream) unsafe { alloc.free(v); }
+        if (v := _.error_msg) unsafe { alloc.free(v); }
+        if (v := _.status) unsafe { alloc.free(v); }
+        if (v := _.progress) unsafe { alloc.free(v); }
+        if (v := _.aux_id) unsafe { alloc.free(v); }
     }
 }
 
@@ -371,10 +371,10 @@ pub struct CreateImageInfo {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.status) alloc.free(v);
-        if (v := _.progress) alloc.free(v);
-        if (v := _.error_msg) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.status) unsafe { alloc.free(v); }
+        if (v := _.progress) unsafe { alloc.free(v); }
+        if (v := _.error_msg) unsafe { alloc.free(v); }
     }
 }
 
@@ -395,10 +395,10 @@ pub struct PushImageInfo {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.status) alloc.free(v);
-        if (v := _.progress) alloc.free(v);
-        if (v := _.error_msg) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.status) unsafe { alloc.free(v); }
+        if (v := _.progress) unsafe { alloc.free(v); }
+        if (v := _.error_msg) unsafe { alloc.free(v); }
     }
 }
 
@@ -431,9 +431,9 @@ pub struct ExecInspectResponse {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.detach_keys) alloc.free(v);
-        if (v := _.id) alloc.free(v);
-        if (v := _.container_id) alloc.free(v);
+        if (v := _.detach_keys) unsafe { alloc.free(v); }
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.container_id) unsafe { alloc.free(v); }
     }
 }
 
@@ -464,14 +464,14 @@ pub struct ImageInspect {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.parent) alloc.free(v);
-        if (v := _.comment) alloc.free(v);
-        if (v := _.created) alloc.free(v);
-        if (v := _.docker_version) alloc.free(v);
-        if (v := _.author) alloc.free(v);
-        if (v := _.architecture) alloc.free(v);
-        if (v := _.os) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.parent) unsafe { alloc.free(v); }
+        if (v := _.comment) unsafe { alloc.free(v); }
+        if (v := _.created) unsafe { alloc.free(v); }
+        if (v := _.docker_version) unsafe { alloc.free(v); }
+        if (v := _.author) unsafe { alloc.free(v); }
+        if (v := _.architecture) unsafe { alloc.free(v); }
+        if (v := _.os) unsafe { alloc.free(v); }
     }
 }
 
@@ -500,12 +500,12 @@ pub struct EventMessage {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.event_type) alloc.free(v);
-        if (v := _.action) alloc.free(v);
-        if (v := _.status) alloc.free(v);
-        if (v := _.id) alloc.free(v);
-        if (v := _.from) alloc.free(v);
-        if (v := _.scope) alloc.free(v);
+        if (v := _.event_type) unsafe { alloc.free(v); }
+        if (v := _.action) unsafe { alloc.free(v); }
+        if (v := _.status) unsafe { alloc.free(v); }
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.from) unsafe { alloc.free(v); }
+        if (v := _.scope) unsafe { alloc.free(v); }
     }
 }
 
@@ -536,11 +536,11 @@ pub struct NetworkModel {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.name) alloc.free(v);
-        if (v := _.id) alloc.free(v);
-        if (v := _.created) alloc.free(v);
-        if (v := _.scope) alloc.free(v);
-        if (v := _.driver) alloc.free(v);
+        if (v := _.name) unsafe { alloc.free(v); }
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.created) unsafe { alloc.free(v); }
+        if (v := _.scope) unsafe { alloc.free(v); }
+        if (v := _.driver) unsafe { alloc.free(v); }
     }
 }
 
@@ -563,11 +563,11 @@ pub struct VolumeModel {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.name) alloc.free(v);
-        if (v := _.driver) alloc.free(v);
-        if (v := _.mountpoint) alloc.free(v);
-        if (v := _.created_at) alloc.free(v);
-        if (v := _.scope) alloc.free(v);
+        if (v := _.name) unsafe { alloc.free(v); }
+        if (v := _.driver) unsafe { alloc.free(v); }
+        if (v := _.mountpoint) unsafe { alloc.free(v); }
+        if (v := _.created_at) unsafe { alloc.free(v); }
+        if (v := _.scope) unsafe { alloc.free(v); }
     }
 }
 

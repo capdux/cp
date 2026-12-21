@@ -1,5 +1,7 @@
 // Source: npm/unist-util-remove-position@5.0.0 (https://github.com/syntax-tree/unist-util-remove-position, MIT) | Upstream LOC: 47 -> CP LOC: 52 (110.6%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 pub const UNIST_NONE: u32 = 0xFFFFFFFF;
 pub struct Point { pub line: usize, pub column: usize, pub offset: usize? }
 pub struct Position { pub start: Point, pub end: Point }
@@ -34,15 +36,14 @@ pub fn removeNodePosition(node: *UnistNode, options: Options?) {
 }
 pub fn removePositionAt(tree: *UnistTree, root_idx: u32, options: Options?): !void {
     if (@as(usize, @intCast(root_idx)) >= tree.nodes.items.len) return;
-    let stack = std.ArrayListUnmanaged(u32).empty;
-    defer stack.deinit(tree.alloc);
-    try stack.append(tree.alloc, root_idx);
+    let stack = ManagedVec<u32>.init(tree.alloc);
+    try stack.push(root_idx);
     while (stack.items.len > 0) {
         const cur_idx = @as(usize, @intCast(stack.pop().?));
         removeNodePosition(&tree.nodes.items[cur_idx], options);
         let ch = tree.nodes.items[cur_idx].first_child;
         while (ch != UNIST_NONE && @as(usize, @intCast(ch)) < tree.nodes.items.len) {
-            try stack.append(tree.alloc, ch);
+            try stack.push(ch);
             ch = tree.nodes.items[@as(usize, @intCast(ch))].next_sibling;
         }
     }

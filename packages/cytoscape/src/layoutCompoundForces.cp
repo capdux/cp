@@ -1,5 +1,7 @@
 // Cytoscape Compound Force Relaxation & Layout Keyframe Transition Interpolator
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, BoundingBox } from "./math.cp";
@@ -22,20 +24,19 @@ pub fn relaxCompoundLayout(
     scope: *const Collection,
     opts: CompoundRelaxOptions,
 ): !usize {
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed &&
             store.elements.items[idx].isNode() && !store.elements.items[idx].isParent()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
     const n = nodes.items.len;
     if (n <= 1) return 0;
 
-    let disp = try allocator.alloc(Point, n);
-    defer allocator.free(disp);
+    let disp = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(disp); } }
 
     let iter: usize = 0;
     while (iter < opts.iterations) {

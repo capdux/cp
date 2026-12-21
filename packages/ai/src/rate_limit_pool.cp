@@ -12,6 +12,8 @@ import {
 } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // Section 1: Enums & Core Configuration Types
 // ============================================================================
@@ -397,7 +399,7 @@ pub struct ApiKeySlotConfig {
 }
 
 pub fn maskApiKeyValue(allocator: std.mem.Allocator, raw_key: string): !string {
-    if (raw_key.len <= 8) return try allocator.dupe(u8, "****");
+    if (raw_key.len <= 8) return try unsafe { allocator.dupe(u8, "****") };
     let head_len: usize = if (raw_key.len >= 12) 6 else 3;
     let tail_start = raw_key.len - 4;
     return try std.fmt.allocPrint(allocator, "{s}...{s}", .{
@@ -1011,7 +1013,7 @@ pub struct RateLimitPool {
                 sum.avg_ewma_latency_ms,
             }
         );
-        defer allocator.free(head);
+        defer { unsafe { allocator.free(head); } }
         try buf.appendSlice(allocator, head);
 
         let i: usize = 0;
@@ -1037,7 +1039,7 @@ pub struct RateLimitPool {
                     s.metrics.healthScore(),
                 }
             );
-            defer allocator.free(metrics);
+            defer { unsafe { allocator.free(metrics); } }
             try buf.appendSlice(allocator, metrics);
             i += 1;
         }
@@ -1092,14 +1094,13 @@ pub fn planHedgedRequest(
     errdefer legs.deinit(allocator);
 
     // Collect candidate available slots sorted by effective latency
-    let candidates = std.ArrayListUnmanaged(usize).empty;
-    defer candidates.deinit(allocator);
+    let candidates = ManagedVec<usize>.init(allocator);
 
     let i: usize = 0;
     while (i < pool.slots.items.len) {
         let s_match = if (provider_opt != null) (provider_opt.?.len == 0 || eqlIgnoreCase(pool.slots.items[i].provider, provider_opt.?)) else true;
         if (s_match && pool.slots.items[i].canAccept(now_ms, est_tokens)) {
-            try candidates.append(allocator, i);
+            try candidates.push(i);
         }
         i += 1;
     }
@@ -1447,11 +1448,11 @@ pub fn allocateProviderTokenBudget(
     total_token_budget: u64,
     now_ms: i64
 ): ![]ProviderBudgetShare {
-    let out = try allocator.alloc(ProviderBudgetShare, providers.len);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(ProviderBudgetShare, providers.len) };
+    errdefer { unsafe { allocator.free(out); } }
 
-    let scores = try allocator.alloc(f64, providers.len);
-    defer allocator.free(scores);
+    let scores = try unsafe { allocator.alloc(f64, providers.len) };
+    defer { unsafe { allocator.free(scores); } }
 
     let score_sum: f64 = 0.0;
     let i: usize = 0;
@@ -1505,7 +1506,7 @@ pub fn formatQuotaForecastJson(allocator: std.mem.Allocator, fc: QuotaForecast):
             fc.recommended_scale_factor,
         }
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     try buf.appendSlice(allocator, body);
     return try buf.toOwnedSlice(allocator);
 }

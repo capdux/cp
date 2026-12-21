@@ -3,6 +3,8 @@
 // and `tabled/src/grid/records/into_records/{buf_records.rs, limit_row_records.rs, limit_column_records.rs, skip_row_records.rs, truncate_records.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     IterRecords,
     Position,
@@ -153,12 +155,11 @@ pub struct BufRecords {
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
-            let row_list: std.ArrayList([]const u8) = .empty;
-            defer row_list.deinit(alloc);
+            let row_list = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try row_list.append(alloc, _.getText(Position.init(r, c)));
+                try row_list.push(_.getText(Position.init(r, c)));
             }
             try recs.pushRowOwned(alloc, row_list.items);
         }
@@ -310,21 +311,20 @@ pub struct TruncateRecords {
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
-            let row_cells: std.ArrayList([]u8) = .empty;
+            let row_cells = ManagedVec<[]u8>.init(alloc);
             defer {
-                for (s of row_cells.items) alloc.free(s);
-                row_cells.deinit(alloc);
+                for (s of row_cells.items) unsafe { alloc.free(s); }
+                row_cells.deinit();
             }
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
 
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
                 const orig = src.getText(Position.init(r, c));
                 const trunc = try truncateMultiline(alloc, orig, max_width, suffix, null);
-                try row_cells.append(alloc, trunc);
-                try row_slices.append(alloc, trunc);
+                try row_cells.push(trunc);
+                try row_slices.push(trunc);
             }
             try out.pushRowOwned(alloc, row_slices.items);
         }
@@ -386,12 +386,11 @@ pub struct ResizableRecords {
         let r: usize = 0;
         while (r < rows) {
             defer r += 1;
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < cols) {
                 defer c += 1;
-                try row_slices.append(alloc, fill);
+                try row_slices.push(fill);
             }
             try res.inner.pushRowOwned(alloc, row_slices.items);
         }
@@ -412,12 +411,11 @@ pub struct ResizableRecords {
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try row_slices.append(alloc, _.getText(Position.init(r, c)));
+                try row_slices.push(_.getText(Position.init(r, c)));
             }
             try out.inner.pushRowOwned(alloc, row_slices.items);
         }
@@ -508,18 +506,18 @@ pub struct ResizableRecords {
             _.inner.count_cols = target_cols;
         }
 
-        let row_vec: std.ArrayList(Text) = .empty;
+        let row_vec = ManagedVec<Text>.init(alloc);
         errdefer {
             for (*t of row_vec.items) t.deinit(alloc);
-            row_vec.deinit(alloc);
+            row_vec.deinit();
         }
-        try row_vec.ensureTotalCapacity(alloc, target_cols);
+        try row_vec.reserve(target_cols);
 
         let c: usize = 0;
         while (c < target_cols) {
             defer c += 1;
             const text_val = if (c < cells.len) cells[c] else "";
-            try row_vec.append(alloc, try Text.initOwned(alloc, text_val));
+            try row_vec.push(try Text.initOwned(alloc, text_val));
         }
 
         try _.inner.data.append(alloc, row_vec);
@@ -528,15 +526,15 @@ pub struct ResizableRecords {
 
     /// Appends a blank row of `""` cells.
     pub fn pushEmptyRow(*_, alloc: std.mem.Allocator): !void {
-        let row_vec: std.ArrayList(Text) = .empty;
+        let row_vec = ManagedVec<Text>.init(alloc);
         errdefer {
             for (*t of row_vec.items) t.deinit(alloc);
-            row_vec.deinit(alloc);
+            row_vec.deinit();
         }
         let c: usize = 0;
         while (c < _.inner.count_cols) {
             defer c += 1;
-            try row_vec.append(alloc, Text.empty());
+            try row_vec.push(Text.empty());
         }
         try _.inner.data.append(alloc, row_vec);
         _.inner.count_rows = _.inner.data.items.len;
@@ -557,18 +555,18 @@ pub struct ResizableRecords {
             _.inner.count_cols = target_cols;
         }
 
-        let row_vec: std.ArrayList(Text) = .empty;
+        let row_vec = ManagedVec<Text>.init(alloc);
         errdefer {
             for (*t of row_vec.items) t.deinit(alloc);
-            row_vec.deinit(alloc);
+            row_vec.deinit();
         }
-        try row_vec.ensureTotalCapacity(alloc, target_cols);
+        try row_vec.reserve(target_cols);
 
         let c: usize = 0;
         while (c < target_cols) {
             defer c += 1;
             const text_val = if (c < cells.len) cells[c] else "";
-            try row_vec.append(alloc, try Text.initOwned(alloc, text_val));
+            try row_vec.push(try Text.initOwned(alloc, text_val));
         }
 
         const pos = if (index > _.inner.data.items.len) _.inner.data.items.len else index;
@@ -616,12 +614,12 @@ pub struct ResizableRecords {
             let r: usize = 0;
             while (r < cells.len) {
                 defer r += 1;
-                let row_vec: std.ArrayList(Text) = .empty;
+                let row_vec = ManagedVec<Text>.init(alloc);
                 errdefer {
                     for (*t of row_vec.items) t.deinit(alloc);
-                    row_vec.deinit(alloc);
+                    row_vec.deinit();
                 }
-                try row_vec.append(alloc, try Text.initOwned(alloc, cells[r]));
+                try row_vec.push(try Text.initOwned(alloc, cells[r]));
                 try _.inner.data.append(alloc, row_vec);
             }
             _.inner.count_rows = _.inner.data.items.len;
@@ -745,12 +743,11 @@ pub struct ResizableRecords {
         let c: usize = 0;
         while (c < old_cols) {
             defer c += 1;
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
             let r: usize = 0;
             while (r < old_rows) {
                 defer r += 1;
-                try row_slices.append(alloc, _.getText(Position.init(r, c)));
+                try row_slices.push(_.getText(Position.init(r, c)));
             }
             try new_recs.pushRow(alloc, row_slices.items);
         }
@@ -798,12 +795,11 @@ pub struct ResizableRecords {
         while (c_rev < old_cols) {
             defer c_rev += 1;
             const c = old_cols - 1 - c_rev;
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
             let r: usize = 0;
             while (r < old_rows) {
                 defer r += 1;
-                try row_slices.append(alloc, _.getText(Position.init(r, c)));
+                try row_slices.push(_.getText(Position.init(r, c)));
             }
             try new_recs.pushRow(alloc, row_slices.items);
         }
@@ -824,13 +820,12 @@ pub struct ResizableRecords {
         let c: usize = 0;
         while (c < old_cols) {
             defer c += 1;
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
             let r_rev: usize = 0;
             while (r_rev < old_rows) {
                 defer r_rev += 1;
                 const r = old_rows - 1 - r_rev;
-                try row_slices.append(alloc, _.getText(Position.init(r, c)));
+                try row_slices.push(_.getText(Position.init(r, c)));
             }
             try new_recs.pushRow(alloc, row_slices.items);
         }
@@ -872,12 +867,11 @@ pub struct ResizableRecords {
             let r = r0;
             while (r < r1) {
                 defer r += 1;
-                let row_slices: std.ArrayList([]const u8) = .empty;
-                defer row_slices.deinit(alloc);
+                let row_slices = ManagedVec<[]const u8>.init(alloc);
                 let c = c0;
                 while (c < c1) {
                     defer c += 1;
-                    try row_slices.append(alloc, _.getText(Position.init(r, c)));
+                    try row_slices.push(_.getText(Position.init(r, c)));
                 }
                 try new_recs.pushRow(alloc, row_slices.items);
             }
@@ -896,12 +890,11 @@ pub struct ResizableRecords {
         const other_cols = other.countColumns();
 
         while (_.countRows() < max_rows) {
-            let empty_row: std.ArrayList([]const u8) = .empty;
-            defer empty_row.deinit(alloc);
+            let empty_row = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < my_cols) {
                 defer c += 1;
-                try empty_row.append(alloc, default_cell);
+                try empty_row.push(default_cell);
             }
             try _.pushRow(alloc, empty_row.items);
         }
@@ -939,13 +932,12 @@ pub struct ResizableRecords {
         let r: usize = 0;
         while (r < other.countRows()) {
             defer r += 1;
-            let row_slices: std.ArrayList([]const u8) = .empty;
-            defer row_slices.deinit(alloc);
+            let row_slices = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < max_cols) {
                 defer c += 1;
                 const val = if (c < other_cols) other.getText(Position.init(r, c)) else default_cell;
-                try row_slices.append(alloc, val);
+                try row_slices.push(val);
             }
             try _.pushRow(alloc, row_slices.items);
         }

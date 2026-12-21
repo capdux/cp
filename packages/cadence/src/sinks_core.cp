@@ -292,9 +292,9 @@ pub struct MemoryMetricSink {
     }
 
     pub fn emit(*_, metric: []const u8): CadenceError!usize {
-        const dup = _.allocator.dupe(u8, metric) catch return CadenceError.OutOfMemory;
+        const dup = unsafe { _.allocator.dupe(u8, metric) } catch return CadenceError.OutOfMemory;
         _.entries.append(_.allocator, dup) catch {
-            _.allocator.free(dup);
+            unsafe { _.allocator.free(dup); }
             return CadenceError.OutOfMemory;
         };
         _.sock_stats.recordSent(metric.len);
@@ -330,7 +330,7 @@ pub struct MemoryMetricSink {
 
     pub fn clear(*_) {
         for (i of 0.._.entries.items.len) {
-            _.allocator.free(_.entries.items[i]);
+            unsafe { _.allocator.free(_.entries.items[i]); }
         }
         _.entries.clearRetainingCapacity();
     }

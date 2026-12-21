@@ -1,12 +1,14 @@
 // InlineTextBuilder: word wrapping, line budget tracking, and long-word splitting
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Options, HtmlToTextError, maxLineLengthFromOptions } from "./options.cp";
 
 pub struct WordLine {
     pub words: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (w of _.words.items) alloc.free(w);
+        for (w of _.words.items) unsafe { alloc.free(w); }
         _.words.deinit(alloc);
     }
 }
@@ -38,7 +40,7 @@ pub struct InlineTextBuilder {
             _.lines.items[i].deinit(_.alloc);
         }
         _.lines.deinit(_.alloc);
-        for (w of _.next_line_words.items) _.alloc.free(w);
+        for (w of _.next_line_words.items) unsafe { _.alloc.free(w); }
         _.next_line_words.deinit(_.alloc);
     }
 
@@ -50,13 +52,13 @@ pub struct InlineTextBuilder {
         const is_line_start = _.next_line_words.items.len == 0;
         const cost: isize = @as(isize, @intCast(word.len)) + (if (is_line_start) @as(isize, 0) else @as(isize, 1));
         if (cost <= _.next_line_available_chars || no_wrap) {
-            const owned = try _.alloc.dupe(u8, word);
+            const owned = try unsafe { _.alloc.dupe(u8, word) };
             try _.next_line_words.append(_.alloc, owned);
             _.next_line_available_chars -= cost;
         } else {
             let parts = try _.splitLongWord(word);
             defer {
-                for (p of parts.items) _.alloc.free(p);
+                for (p of parts.items) unsafe { _.alloc.free(p); }
                 parts.deinit(_.alloc);
             }
             if (!is_line_start) {
@@ -66,7 +68,7 @@ pub struct InlineTextBuilder {
                 if (idx > 0) {
                     try _.startNewLine(1);
                 }
-                const owned = try _.alloc.dupe(u8, parts.items[idx]);
+                const owned = try unsafe { _.alloc.dupe(u8, parts.items[idx]) };
                 try _.next_line_words.append(_.alloc, owned);
                 _.next_line_available_chars -= @as(isize, @intCast(owned.len));
             }
@@ -90,9 +92,9 @@ pub struct InlineTextBuilder {
             _.word_break_opportunity = false;
         } else {
             if (last := _.popWord()) {
-                defer _.alloc.free(last);
+                defer { unsafe { _.alloc.free(last); } }
                 const joined = try std.fmt.allocPrint(_.alloc, "{s}{s}", .{ last, word });
-                defer _.alloc.free(joined);
+                defer { unsafe { _.alloc.free(joined); } }
                 try _.pushWord(joined, no_wrap);
             } else {
                 try _.pushWord(word, no_wrap);
@@ -124,7 +126,7 @@ pub struct InlineTextBuilder {
             _.lines.items[i].deinit(_.alloc);
         }
         _.lines.clearRetainingCapacity();
-        for (w of _.next_line_words.items) _.alloc.free(w);
+        for (w of _.next_line_words.items) unsafe { _.alloc.free(w); }
         _.next_line_words.clearRetainingCapacity();
         _.next_line_available_chars = @as(isize, @intCast(_.max_line_length));
         _.stashed_space = false;
@@ -133,29 +135,28 @@ pub struct InlineTextBuilder {
 
     /// Join all completed lines and the current line into a single allocated string.
     pub fn toString(alloc: std.mem.Allocator): ([]u8) ! HtmlToTextError {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (line_idx of 0.._.lines.items.len) {
-            if (line_idx > 0) try out.append(alloc, '\n');
+            if (line_idx > 0) try out.appendByte('\n');
             const words = _.lines.items[line_idx].words.items;
             for (w_idx of 0..words.len) {
-                if (w_idx > 0) try out.append(alloc, ' ');
-                try out.appendSlice(alloc, words[w_idx]);
+                if (w_idx > 0) try out.appendByte(' ');
+                try out.appendSlice(words[w_idx]);
             }
         }
-        if (_.lines.items.len > 0) try out.append(alloc, '\n');
+        if (_.lines.items.len > 0) try out.appendByte('\n');
         for (w_idx of 0.._.next_line_words.items.len) {
-            if (w_idx > 0) try out.append(alloc, ' ');
-            try out.appendSlice(alloc, _.next_line_words.items[w_idx]);
+            if (w_idx > 0) try out.appendByte(' ');
+            try out.appendSlice(_.next_line_words.items[w_idx]);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Split a word longer than `max_line_length` using `wrap_characters` or `force_wrap_on_limit`.
     pub fn splitLongWord(*_, input: []const u8): (std.ArrayListUnmanaged([]u8)) ! HtmlToTextError {
         let parts: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
-            for (p of parts.items) _.alloc.free(p);
+            for (p of parts.items) unsafe { _.alloc.free(p); }
             parts.deinit(_.alloc);
         }
         let word: []const u8 = input;
@@ -168,7 +169,7 @@ pub struct InlineTextBuilder {
                 found_split = std.mem.lastIndexOfScalar(u8, first_line, _.wrap_characters[idx]);
             }
             if (sp := found_split) {
-                const head = try _.alloc.dupe(u8, first_line[0 .. sp + 1]);
+                const head = try unsafe { _.alloc.dupe(u8, first_line[0 .. sp + 1]) };
                 try parts.append(_.alloc, head);
                 word = word[sp + 1..];
             } else {
@@ -177,7 +178,7 @@ pub struct InlineTextBuilder {
                     continue;
                 }
                 if (_.force_wrap_on_limit) {
-                    const head = try _.alloc.dupe(u8, first_line);
+                    const head = try unsafe { _.alloc.dupe(u8, first_line) };
                     try parts.append(_.alloc, head);
                     word = remaining;
                     if (word.len > _.max_line_length) continue;
@@ -185,7 +186,7 @@ pub struct InlineTextBuilder {
                 break;
             }
         }
-        try parts.append(_.alloc, try _.alloc.dupe(u8, word));
+        try parts.append(_.alloc, try unsafe { _.alloc.dupe(u8, word) });
         return parts;
     }
 }

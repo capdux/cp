@@ -2,6 +2,8 @@
 // and HTML entity helpers for sanitize-html@2.18.2 (reusing cap:html).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { parseSrcset, SrcsetCandidate } from "../../../lib/html/assetScanner.cp";
 import {
     SanitizeError,
@@ -27,7 +29,7 @@ pub fn trimAscii(s: []const u8): []const u8 {
 }
 
 pub fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ([]u8) ! SanitizeError {
-    let out = alloc.alloc(u8, s.len) catch return SanitizeError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, s.len) } catch return SanitizeError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
@@ -142,8 +144,7 @@ fn decodeHtmlEntity(body: []const u8): u21? {
 }
 
 pub fn unescapeHtmlAlloc(alloc: std.mem.Allocator, src: []const u8): ([]u8) ! SanitizeError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < src.len) {
         if (src[i] == '&') {
@@ -160,17 +161,17 @@ pub fn unescapeHtmlAlloc(alloc: std.mem.Allocator, src: []const u8): ([]u8) ! Sa
                     let utf8_buf: [4]u8 = undefined;
                     const n = std.unicode.utf8Encode(cp, &utf8_buf) catch 0;
                     if (n > 0) {
-                        out.appendSlice(alloc, utf8_buf[0..n]) catch return SanitizeError.OutOfMemory;
+                        out.appendSlice(utf8_buf[0..n]) catch return SanitizeError.OutOfMemory;
                         i = sp + 1;
                         continue;
                     }
                 }
             }
         }
-        out.append(alloc, src[i]) catch return SanitizeError.OutOfMemory;
+        out.appendByte(src[i]) catch return SanitizeError.OutOfMemory;
         i += 1;
     }
-    return out.toOwnedSlice(alloc) catch return SanitizeError.OutOfMemory;
+    return out.toOwnedSlice() catch return SanitizeError.OutOfMemory;
 }
 
 /// Checks if an attribute name is always a URL sink (including colon-prefixed names like `xlink:href`).
@@ -190,17 +191,16 @@ pub fn isAlwaysUrlAttribute(attr_name: []const u8): bool {
 
 /// Strips control characters and whitespace from a URL before scheme inspection (mirrors launder/WHATWG).
 pub fn stripControlAndSpaces(alloc: std.mem.Allocator, href: []const u8): ([]u8) ! SanitizeError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < href.len) {
         const c = href[i];
         if (c > 0x20 and c != 0x7F) {
-            out.append(alloc, c) catch return SanitizeError.OutOfMemory;
+            out.appendByte(c) catch return SanitizeError.OutOfMemory;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc) catch return SanitizeError.OutOfMemory;
+    return out.toOwnedSlice() catch return SanitizeError.OutOfMemory;
 }
 
 /// Extracts URL scheme if present (e.g. "https" from "https://example.com"). Returns null for relative URLs.
@@ -229,7 +229,7 @@ pub fn isNaughtyHref(alloc: std.mem.Allocator, tag_name: []const u8, href: []con
     if (trimmed.len == 0) return false;
 
     const cleaned = try stripControlAndSpaces(alloc, trimmed);
-    defer alloc.free(cleaned);
+    defer { unsafe { alloc.free(cleaned); } }
     if (cleaned.len == 0) return false;
 
     // Protocol-relative URLs (//example.com or \\example.com)
@@ -310,8 +310,7 @@ pub fn isAllowedIframeUrl(url: []const u8, options: SanitizeOptions): bool {
 pub fn sanitizeSrcset(alloc: std.mem.Allocator, tag_name: []const u8, srcset: []const u8, options: SanitizeOptions): ([]u8) ! SanitizeError {
     let candidates: [64]SrcsetCandidate = undefined;
     const count = parseSrcset(srcset, &candidates);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let emitted: usize = 0;
     let i: usize = 0;
     while (i < count) {
@@ -319,18 +318,18 @@ pub fn sanitizeSrcset(alloc: std.mem.Allocator, tag_name: []const u8, srcset: []
         if (cand.url.len > 0) {
             const naughty = try isNaughtyHref(alloc, tag_name, cand.url, options);
             if (!naughty) {
-                if (emitted > 0) out.appendSlice(alloc, ", ") catch return SanitizeError.OutOfMemory;
-                out.appendSlice(alloc, cand.url) catch return SanitizeError.OutOfMemory;
+                if (emitted > 0) out.appendSlice(", ") catch return SanitizeError.OutOfMemory;
+                out.appendSlice(cand.url) catch return SanitizeError.OutOfMemory;
                 if (cand.descriptor.len > 0) {
-                    out.append(alloc, ' ') catch return SanitizeError.OutOfMemory;
-                    out.appendSlice(alloc, cand.descriptor) catch return SanitizeError.OutOfMemory;
+                    out.appendByte(' ') catch return SanitizeError.OutOfMemory;
+                    out.appendSlice(cand.descriptor) catch return SanitizeError.OutOfMemory;
                 }
                 emitted += 1;
             }
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc) catch return SanitizeError.OutOfMemory;
+    return out.toOwnedSlice() catch return SanitizeError.OutOfMemory;
 }
 
 /// Filters CSS classes against tag-specific and wildcard (`*`) allowlists (supporting `*` globs).
@@ -344,11 +343,10 @@ pub fn filterClasses(alloc: std.mem.Allocator, tag_name: []const u8, classes: []
         }
     }
     if (!has_rule or allow_all) {
-        return alloc.dupe(u8, classes) catch return SanitizeError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, classes) } catch return SanitizeError.OutOfMemory;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     let first = true;
     while (i < classes.len) {
@@ -370,13 +368,13 @@ pub fn filterClasses(alloc: std.mem.Allocator, tag_name: []const u8, classes: []
                 }
             }
             if (matched) {
-                if (!first) out.append(alloc, ' ') catch return SanitizeError.OutOfMemory;
-                out.appendSlice(alloc, cls) catch return SanitizeError.OutOfMemory;
+                if (!first) out.appendByte(' ') catch return SanitizeError.OutOfMemory;
+                out.appendSlice(cls) catch return SanitizeError.OutOfMemory;
                 first = false;
             }
         }
     }
-    return out.toOwnedSlice(alloc) catch return SanitizeError.OutOfMemory;
+    return out.toOwnedSlice() catch return SanitizeError.OutOfMemory;
 }
 
 fn findPropRules(rules: []const TagStyleRule, tag_name: []const u8, prop: []const u8, val: []const u8): bool {
@@ -399,7 +397,7 @@ fn findPropRules(rules: []const TagStyleRule, tag_name: []const u8, prop: []cons
 /// Parses and filters inline CSS `style` declarations against `allowed_styles`.
 pub fn filterStyleAttribute(alloc: std.mem.Allocator, tag_name: []const u8, style_val: []const u8, rules: []const TagStyleRule): ([]u8) ! SanitizeError {
     if (rules.len == 0) {
-        return alloc.dupe(u8, style_val) catch return SanitizeError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, style_val) } catch return SanitizeError.OutOfMemory;
     }
     let has_tag_rule = false;
     for (r of 0..rules.len) {
@@ -409,11 +407,10 @@ pub fn filterStyleAttribute(alloc: std.mem.Allocator, tag_name: []const u8, styl
         }
     }
     if (!has_tag_rule) {
-        return alloc.dupe(u8, style_val) catch return SanitizeError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, style_val) } catch return SanitizeError.OutOfMemory;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     let emitted: usize = 0;
     while (i < style_val.len) {
@@ -435,37 +432,36 @@ pub fn filterStyleAttribute(alloc: std.mem.Allocator, tag_name: []const u8, styl
                 }
             }
             if (raw_prop.len > 0 and raw_val.len > 0 and findPropRules(rules, tag_name, raw_prop, raw_val)) {
-                if (emitted > 0) out.append(alloc, ';') catch return SanitizeError.OutOfMemory;
+                if (emitted > 0) out.appendByte(';') catch return SanitizeError.OutOfMemory;
                 const lower_prop = try toLowerAlloc(alloc, raw_prop);
-                defer alloc.free(lower_prop);
-                out.appendSlice(alloc, lower_prop) catch return SanitizeError.OutOfMemory;
-                out.append(alloc, ':') catch return SanitizeError.OutOfMemory;
-                out.appendSlice(alloc, raw_val) catch return SanitizeError.OutOfMemory;
-                if (important) out.appendSlice(alloc, " !important") catch return SanitizeError.OutOfMemory;
+                defer { unsafe { alloc.free(lower_prop); } }
+                out.appendSlice(lower_prop) catch return SanitizeError.OutOfMemory;
+                out.appendByte(':') catch return SanitizeError.OutOfMemory;
+                out.appendSlice(raw_val) catch return SanitizeError.OutOfMemory;
+                if (important) out.appendSlice(" !important") catch return SanitizeError.OutOfMemory;
                 emitted += 1;
             }
         }
     }
-    return out.toOwnedSlice(alloc) catch return SanitizeError.OutOfMemory;
+    return out.toOwnedSlice() catch return SanitizeError.OutOfMemory;
 }
 
 pub fn replaceCdataOutsideXml(alloc: std.mem.Allocator, html: []const u8): ([]u8) ! SanitizeError {
     const needle = "<![CDATA[";
     const repl = "<!&#91;CDATA[";
     if (std.mem.indexOf(u8, html, needle) == null) {
-        return alloc.dupe(u8, html) catch return SanitizeError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, html) } catch return SanitizeError.OutOfMemory;
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < html.len) {
         if (i + needle.len <= html.len and std.mem.eql(u8, html[i .. i + needle.len], needle)) {
-            out.appendSlice(alloc, repl) catch return SanitizeError.OutOfMemory;
+            out.appendSlice(repl) catch return SanitizeError.OutOfMemory;
             i += needle.len;
         } else {
-            out.append(alloc, html[i]) catch return SanitizeError.OutOfMemory;
+            out.appendByte(html[i]) catch return SanitizeError.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc) catch return SanitizeError.OutOfMemory;
+    return out.toOwnedSlice() catch return SanitizeError.OutOfMemory;
 }

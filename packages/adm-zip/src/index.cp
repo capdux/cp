@@ -1,5 +1,7 @@
 // Source: npm/adm-zip@0.6.1 (https://github.com/cthackers/adm-zip, MIT) | Upstream LOC: 3526 -> CP LOC: 2870 (81.4%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { exists, writeFileSync } from "cap:fs";
 import { endsWith, startsWith } from "cap:ascii";
 import {
@@ -130,9 +132,9 @@ pub struct AdmZip {
 
     pub static fn initFromFile(allocator: std.mem.Allocator, path: []const u8): !AdmZip {
         const raw = try readLocalFile(allocator, path);
-        defer allocator.free(raw);
-        const path_dup = try allocator.dupe(u8, path);
-        errdefer allocator.free(path_dup);
+        defer { unsafe { allocator.free(raw); } }
+        const path_dup = try unsafe { allocator.dupe(u8, path) };
+        errdefer { unsafe { allocator.free(path_dup); } }
         return AdmZip{
             zip: try ZipFile.initFromBuffer(allocator, raw),
             file_path: path_dup,
@@ -143,7 +145,7 @@ pub struct AdmZip {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.zip.deinit(allocator);
         if (fp := _.file_path) {
-            allocator.free(fp);
+            unsafe { allocator.free(fp); }
             _.file_path = null;
         }
     }
@@ -158,7 +160,7 @@ pub struct AdmZip {
     }
 
     pub fn readAsText(*_, allocator: std.mem.Allocator, entry_name: []const u8, password: ([]const u8)?): ![]u8 {
-        const entry = _.zip.getEntry(entry_name) orelse return try allocator.alloc(u8, 0);
+        const entry = _.zip.getEntry(entry_name) orelse return try unsafe { allocator.alloc(u8, 0) };
         return try entry.getDataAsText(allocator, password);
     }
 
@@ -292,7 +294,7 @@ pub struct AdmZip {
         comment: []const u8,
     ): !void {
         const content = try readLocalFile(allocator, local_path);
-        defer allocator.free(content);
+        defer { unsafe { allocator.free(content); } }
 
         const base_name = if (zip_name.len > 0) zip_name else blk: {
             if (slash := std.mem.lastIndexOfScalar(u8, local_path, '/')) {
@@ -301,14 +303,13 @@ pub struct AdmZip {
             break :blk local_path;
         };
 
-        let full_name: std.ArrayList(u8) = .empty;
-        defer full_name.deinit(allocator);
+        let full_name = OwnedBytes.init(allocator);
         if (zip_path.len > 0) {
             const norm_zp = try normalizeEntryName(allocator, zip_path, true);
-            defer allocator.free(norm_zp);
-            try full_name.appendSlice(allocator, norm_zp);
+            defer { unsafe { allocator.free(norm_zp); } }
+            try full_name.appendSlice(norm_zp);
         }
-        try full_name.appendSlice(allocator, base_name);
+        try full_name.appendSlice(base_name);
 
         try _.addFile(allocator, full_name.items, content, comment, 0);
     }
@@ -448,7 +449,7 @@ pub struct AdmZip {
     pub fn writeZip(*_, allocator: std.mem.Allocator, target_file: ([]const u8)?): !void {
         const out_path = target_file orelse _.file_path orelse return AdmZipError.InvalidEntryName;
         const buf = try _.zip.compressToBuffer(allocator);
-        defer allocator.free(buf);
+        defer { unsafe { allocator.free(buf); } }
         try ensureParentDirs(allocator, out_path);
         writeFileSync(out_path, buf);
     }
@@ -474,7 +475,7 @@ pub struct AdmZip {
                 try _.addDirectory(allocator, src.entry_name);
             } else {
                 const data = try src.getData(allocator, password);
-                defer allocator.free(data);
+                defer { unsafe { allocator.free(data); } }
                 try _.addFile(allocator, src.entry_name, data, src.comment, src.getAttr().permissions);
             }
             merged += 1;
@@ -496,6 +497,6 @@ pub fn isZipBuffer(buf: []const u8): bool {
 pub fn isZipFile(allocator: std.mem.Allocator, path: []const u8): bool {
     if (!exists(path)) return false;
     const data = readLocalFile(allocator, path) catch return false;
-    defer allocator.free(data);
+    defer { unsafe { allocator.free(data); } }
     return isZipBuffer(data);
 }

@@ -1,5 +1,7 @@
 // JavaScript Tokenizer for js-beautify
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { isDigit, isHexDigit } from "cap:ascii";
 import { encodeCodepoint } from "cap:utf8";
 import { InputScanner, sliceInList, trimAscii } from "../core/input_scanner.cp";
@@ -78,11 +80,9 @@ pub struct JsTokenizer {
         let stream = TokenStream.init();
         errdefer stream.deinit(allocator);
 
-        let open_stack: std.ArrayList(i32) = .empty;
-        defer open_stack.deinit(allocator);
+        let open_stack = ManagedVec<i32>.init(allocator);
 
-        let pending_comments: std.ArrayList(Token) = .empty;
-        defer pending_comments.deinit(allocator);
+        let pending_comments = ManagedVec<Token>.init(allocator);
 
         let previous_idx: i32 = NO_TOKEN;
         let previous_tok = Token.init(.Start, "", 0, "");
@@ -91,7 +91,7 @@ pub struct JsTokenizer {
         while (previous_tok.token_type != .Eof) {
             let current = try _.getNextToken(allocator, &stream, previous_tok, previous_idx);
             while (isJsComment(current.token_type)) {
-                try pending_comments.append(allocator, current);
+                try pending_comments.push(current);
                 current = try _.getNextToken(allocator, &stream, previous_tok, previous_idx);
             }
 
@@ -117,7 +117,7 @@ pub struct JsTokenizer {
             }
 
             if (isJsOpening(current.token_type)) {
-                try open_stack.append(allocator, open_token_idx);
+                try open_stack.push(open_token_idx);
                 open_token_idx = current_idx;
             } else if (open_token_idx != NO_TOKEN) {
                 const open_tok = stream.get(open_token_idx).?;
@@ -466,12 +466,12 @@ pub struct JsTokenizer {
         let raw_slice = try buf.toOwnedSlice(allocator);
         if (_.has_char_escapes and _.options.unescape_strings) {
             const unesc = try unescapeJsString(allocator, raw_slice);
-            allocator.free(raw_slice);
+            unsafe { allocator.free(raw_slice); }
             raw_slice = unesc;
         }
 
         const norm = try normalizeAllLineBreaks(allocator, raw_slice);
-        allocator.free(raw_slice);
+        unsafe { allocator.free(raw_slice); }
         const owned = try stream.ownString(allocator, norm);
         return _.createToken(.String, owned);
     }
@@ -679,15 +679,15 @@ pub fn unescapeJsString(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
         if (next_c == 'x') {
             if (i + 4 > s.len or !isHexDigit(s[i + 2]) or !isHexDigit(s[i + 3])) {
                 out.deinit(allocator);
-                return try allocator.dupe(u8, s);
+                return try unsafe { allocator.dupe(u8, s) };
             }
             const val = std.fmt.parseInt(u32, s[i + 2 .. i + 4], 16) catch {
                 out.deinit(allocator);
-                return try allocator.dupe(u8, s);
+                return try unsafe { allocator.dupe(u8, s) };
             };
             if (val > 0x7e and val <= 0xff) {
                 out.deinit(allocator);
-                return try allocator.dupe(u8, s);
+                return try unsafe { allocator.dupe(u8, s) };
             } else if (val < 0x20) {
                 try out.appendSlice(allocator, s[i .. i + 4]);
             } else if (val == 0x22 or val == 0x27 or val == 0x5c) {
@@ -707,7 +707,7 @@ pub fn unescapeJsString(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
                 while (p < s.len and isHexDigit(s[p])) : (p += 1) {}
                 if (p == i + 3 or p >= s.len or s[p] != '}') {
                     out.deinit(allocator);
-                    return try allocator.dupe(u8, s);
+                    return try unsafe { allocator.dupe(u8, s) };
                 }
                 hex_slice = s[i + 3 .. p];
                 seq_end = p + 1;
@@ -718,11 +718,11 @@ pub fn unescapeJsString(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
                 seq_end = i + 6;
             } else {
                 out.deinit(allocator);
-                return try allocator.dupe(u8, s);
+                return try unsafe { allocator.dupe(u8, s) };
             }
             const val = std.fmt.parseInt(u32, hex_slice, 16) catch {
                 out.deinit(allocator);
-                return try allocator.dupe(u8, s);
+                return try unsafe { allocator.dupe(u8, s) };
             };
             if (val < 0x20 or val > 0x10FFFF) {
                 try out.appendSlice(allocator, s[i..seq_end]);

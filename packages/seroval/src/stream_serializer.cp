@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     escapeJsString, getCrossReferenceHeader,
 } from "./constants.cp";
@@ -24,7 +26,7 @@ pub struct StreamChunk {
     pub payload: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.payload);
+        unsafe { allocator.free(_.payload); }
     }
 }
 
@@ -61,7 +63,7 @@ pub struct StreamSerializer {
     fn formatRefSlot(ref_id: usize): ![]u8 {
         if (sid := _.scope_id) {
             const esc = try escapeJsString(_.allocator, sid);
-            defer _.allocator.free(esc);
+            defer { unsafe { _.allocator.free(esc); } }
             return try std.fmt.allocPrint(_.allocator, "$R[\"{s}\"][{d}]", .{ esc, ref_id });
         }
         return try std.fmt.allocPrint(_.allocator, "$R[{d}]", .{ref_id});
@@ -97,9 +99,9 @@ pub struct StreamSerializer {
         let opts = _.options;
         opts.scope_id = _.scope_id;
         const val_code = try crossSerialize(_.allocator, pool, val_id, opts);
-        defer _.allocator.free(val_code);
+        defer { unsafe { _.allocator.free(val_code); } }
         const slot = try _.formatRefSlot(target_ref_id);
-        defer _.allocator.free(slot);
+        defer { unsafe { _.allocator.free(slot); } }
         const code = try std.fmt.allocPrint(_.allocator, "{s}.s({s})", .{ slot, val_code });
         try _.chunks.append(_.allocator, StreamChunk{
             kind: ChunkKind.PromiseResolve,
@@ -114,9 +116,9 @@ pub struct StreamSerializer {
         let opts = _.options;
         opts.scope_id = _.scope_id;
         const err_code = try crossSerialize(_.allocator, pool, err_id, opts);
-        defer _.allocator.free(err_code);
+        defer { unsafe { _.allocator.free(err_code); } }
         const slot = try _.formatRefSlot(target_ref_id);
-        defer _.allocator.free(slot);
+        defer { unsafe { _.allocator.free(slot); } }
         const code = try std.fmt.allocPrint(_.allocator, "{s}.f({s})", .{ slot, err_code });
         try _.chunks.append(_.allocator, StreamChunk{
             kind: ChunkKind.PromiseReject,
@@ -131,9 +133,9 @@ pub struct StreamSerializer {
         let opts = _.options;
         opts.scope_id = _.scope_id;
         const val_code = try crossSerialize(_.allocator, pool, val_id, opts);
-        defer _.allocator.free(val_code);
+        defer { unsafe { _.allocator.free(val_code); } }
         const slot = try _.formatRefSlot(target_ref_id);
-        defer _.allocator.free(slot);
+        defer { unsafe { _.allocator.free(slot); } }
         const code = try std.fmt.allocPrint(_.allocator, "{s}.next({s})", .{ slot, val_code });
         try _.chunks.append(_.allocator, StreamChunk{
             kind: ChunkKind.StreamNext,
@@ -148,9 +150,9 @@ pub struct StreamSerializer {
         let opts = _.options;
         opts.scope_id = _.scope_id;
         const err_code = try crossSerialize(_.allocator, pool, err_id, opts);
-        defer _.allocator.free(err_code);
+        defer { unsafe { _.allocator.free(err_code); } }
         const slot = try _.formatRefSlot(target_ref_id);
-        defer _.allocator.free(slot);
+        defer { unsafe { _.allocator.free(slot); } }
         const code = try std.fmt.allocPrint(_.allocator, "{s}.throw({s})", .{ slot, err_code });
         try _.chunks.append(_.allocator, StreamChunk{
             kind: ChunkKind.StreamThrow,
@@ -165,9 +167,9 @@ pub struct StreamSerializer {
         let opts = _.options;
         opts.scope_id = _.scope_id;
         const val_code = try crossSerialize(_.allocator, pool, val_id, opts);
-        defer _.allocator.free(val_code);
+        defer { unsafe { _.allocator.free(val_code); } }
         const slot = try _.formatRefSlot(target_ref_id);
-        defer _.allocator.free(slot);
+        defer { unsafe { _.allocator.free(slot); } }
         const code = try std.fmt.allocPrint(_.allocator, "{s}.return({s})", .{ slot, val_code });
         try _.chunks.append(_.allocator, StreamChunk{
             kind: ChunkKind.StreamReturn,
@@ -182,23 +184,22 @@ pub struct StreamSerializer {
         try _.chunks.append(_.allocator, StreamChunk{
             kind: ChunkKind.Done,
             target_ref_id: 0,
-            payload: try _.allocator.dupe(u8, ""),
+            payload: try unsafe { _.allocator.dupe(u8, "") },
         });
     }
 
     pub fn joinScript(separator: []const u8): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
         let i: usize = 0;
         let emitted: usize = 0;
         while (i < _.chunks.items.len) : (i += 1) {
             const p = _.chunks.items[i].payload;
             if (p.len == 0) continue;
-            if (emitted > 0) try out.appendSlice(_.allocator, separator);
-            try out.appendSlice(_.allocator, p);
+            if (emitted > 0) try out.appendSlice(separator);
+            try out.appendSlice(p);
             emitted += 1;
         }
-        return try out.toOwnedSlice(_.allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -211,7 +212,7 @@ pub fn toCrossJSONStream(
     let out: std.ArrayList([]u8) = .empty;
     errdefer {
         let j: usize = 0;
-        while (j < out.items.len) : (j += 1) allocator.free(out.items[j]);
+        while (j < out.items.len) : (j += 1) unsafe { allocator.free(out.items[j]); }
         out.deinit(allocator);
     }
     let i: usize = 0;

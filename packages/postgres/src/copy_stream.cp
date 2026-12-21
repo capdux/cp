@@ -76,7 +76,7 @@ pub fn decodeCopyTextRow(alloc: std.mem.Allocator, lineIn: string): std.ArrayLis
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            if (s := out.items[k]) alloc.free(s);
+            if (s := out.items[k]) unsafe { alloc.free(s); }
             k += 1;
         }
         out.deinit(alloc);
@@ -174,7 +174,7 @@ pub struct CopyInSession {
 
     pub fn sendTextRow(*_, alloc: std.mem.Allocator, writer: *WireWriter, fields: []const string?): void! {
         const encoded = try encodeCopyTextRow(alloc, fields);
-        defer alloc.free(encoded);
+        defer { unsafe { alloc.free(encoded); } }
         try writer.writeCopyData(alloc, encoded);
         _.rowsWritten += 1;
         _.bytesWritten += u64(encoded.len);

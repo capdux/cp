@@ -3,6 +3,8 @@
 // locale/_lib/buildMatchFn.js, locale/_lib/buildMatchPatternFn.js) plus Persian text helpers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit, isAlpha, isSpace } from "cap:ascii";
 import {
     LocaleCode,
@@ -43,8 +45,7 @@ import {
 /// Normalizes Arabic Kaf (`ك` U+0643 -> `ک` U+06A9), Arabic Yeh (`ي` U+064A / `ى` U+0649 -> `ی` U+06CC),
 /// Persian/Arabic digits (`۰-۹`, `٠-٩` -> `0-9`), and collapses multiple spaces.
 pub fn normalizePersianText(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -54,27 +55,27 @@ pub fn normalizePersianText(allocator: std.mem.Allocator, input: []const u8): ([
 
             // Arabic Kaf U+0643 (0xD9 0x83) -> Persian Kaf U+06A9 (0xDA 0xA9)
             if (b0 == 0xD9 && b1 == 0x83) {
-                try out.append(allocator, 0xDA);
-                try out.append(allocator, 0xA9);
+                try out.appendByte(0xDA);
+                try out.appendByte(0xA9);
                 i += 2;
                 continue;
             }
             // Arabic Yeh U+064A (0xD9 0x8A) or Alef Maksura U+0649 (0xD9 0x89) -> Persian Yeh U+06CC (0xDB 0x8C)
             if (b0 == 0xD9 && (b1 == 0x8A || b1 == 0x89)) {
-                try out.append(allocator, 0xDB);
-                try out.append(allocator, 0x8C);
+                try out.appendByte(0xDB);
+                try out.appendByte(0x8C);
                 i += 2;
                 continue;
             }
             // Persian digits U+06F0..U+06F9 (0xDB 0xB0..0xB9) -> ASCII '0'..'9'
             if (b0 == 0xDB && b1 >= 0xB0 && b1 <= 0xB9) {
-                try out.append(allocator, '0' + (b1 - 0xB0));
+                try out.appendByte('0' + (b1 - 0xB0));
                 i += 2;
                 continue;
             }
             // Arabic-Indic digits U+0660..U+0669 (0xD9 0xA0..0xA9) -> ASCII '0'..'9'
             if (b0 == 0xD9 && b1 >= 0xA0 && b1 <= 0xA9) {
-                try out.append(allocator, '0' + (b1 - 0xA0));
+                try out.appendByte('0' + (b1 - 0xA0));
                 i += 2;
                 continue;
             }
@@ -84,18 +85,17 @@ pub fn normalizePersianText(allocator: std.mem.Allocator, input: []const u8): ([
                 continue;
             }
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Strips UTF-8 Zero-Width Non-Joiner (ZWNJ, U+200C: `0xE2 0x80 0x8C`) and Zero-Width Joiner
 /// (ZWJ, U+200D: `0xE2 0x80 0x8D`) from `input` for forgiving Persian text comparison.
 pub fn stripZwnj(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -105,10 +105,10 @@ pub fn stripZwnj(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
             i += 3;
             continue;
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Returns `true` if `input` contains any Persian (`۰-۹`) or Arabic-Indic (`٠-٩`) digit bytes.
@@ -166,7 +166,7 @@ pub const FA_DAY_ALT_SHORT: [7]string = [
 /// Matches an ordinal number at the start of `input` (supporting ASCII, Persian digits, `-ام`, `st/nd/rd/th`).
 pub fn matchOrdinalNumber(allocator: std.mem.Allocator, locale: LocaleCode, input: []const u8): (LocaleMatchResult?)! {
     const norm = try fromPersianDigits(allocator, input);
-    defer allocator.free(norm);
+    defer { unsafe { allocator.free(norm); } }
 
     let i: usize = 0;
     let val: i64 = 0;
@@ -209,7 +209,7 @@ pub fn matchMonthForgiving(
     input: []const u8,
 ): (LocaleMatchResult?)! {
     const norm = try normalizePersianText(allocator, input);
-    defer allocator.free(norm);
+    defer { unsafe { allocator.free(norm); } }
 
     let best_val: i32 = -1;
     let best_len: usize = 0;
@@ -262,7 +262,7 @@ pub fn matchDayForgiving(
     input: []const u8,
 ): (LocaleMatchResult?)! {
     const norm = try normalizePersianText(allocator, input);
-    defer allocator.free(norm);
+    defer { unsafe { allocator.free(norm); } }
 
     let best_val: i32 = -1;
     let best_len: usize = 0;
@@ -346,7 +346,7 @@ const FA_ORDINAL_DAYS: [31]string = [
 
 /// Converts an integer in `[0, 999_999]` into standard Persian words (e.g. `1403` -> `"یک هزار و چهارصد و سه"`).
 pub fn persianNumberToWords(allocator: std.mem.Allocator, num: i64): ([]u8)! {
-    if (num == 0) return try allocator.dupe(u8, "صفر");
+    if (num == 0) return try unsafe { allocator.dupe(u8, "صفر") };
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
 
@@ -418,7 +418,7 @@ pub fn formatPersianVerbalDate(allocator: std.mem.Allocator, dt: DateTime, inclu
     if (!isValid(dt)) return error.InvalidDate;
     const p = decomposeJalali(dt);
     const year_words = try persianNumberToWords(allocator, @as(i64, p.year));
-    defer allocator.free(year_words);
+    defer { unsafe { allocator.free(year_words); } }
 
     const day_word = persianOrdinalDay(p.day);
     const month_word = FA_MONTH_WIDE[@as(usize, @intCast(p.month))];

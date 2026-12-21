@@ -1,5 +1,7 @@
 // Source: npm/graphql-tag@2.12.7 (https://github.com/apollographql/graphql-tag, MIT) | Upstream LOC: 372 -> CP LOC: 420 (112.9%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import {
     GqlLexer, parseGraphql, GQL_TOK_EOF, GQL_TOK_ERROR, GQL_TOK_NAME,
     GQL_TOK_LBRACE, GQL_TOK_RBRACE, GQL_TOK_LPAREN, GQL_TOK_RPAREN,
@@ -18,7 +20,7 @@ pub struct DefinitionNode {
     pub fragment_refs: [][]const u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.fragment_refs);
+        unsafe { allocator.free(_.fragment_refs); }
     }
 }
 
@@ -34,8 +36,8 @@ pub struct DocumentNode {
         for (i of 0.._.definitions.len) {
             _.definitions[i].deinit(allocator);
         }
-        allocator.free(_.definitions);
-        allocator.free(_.source_body);
+        unsafe { allocator.free(_.definitions); }
+        unsafe { allocator.free(_.source_body); }
     }
 }
 
@@ -45,20 +47,19 @@ fn isNormSep(c: u8): bool { return c == ' ' || c == '\t' || c == '\n' || c == '\
 
 /// Strip insignificant whitespace and commas, collapsing runs to a single space and trimming.
 pub fn normalize(allocator: std.mem.Allocator, src: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let in_sep = true;
     for (i of 0..src.len) {
         const c = src[i];
         if (isNormSep(c)) {
-            if (!in_sep) { try out.append(allocator, ' '); in_sep = true; }
+            if (!in_sep) { try out.appendByte(' '); in_sep = true; }
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             in_sep = false;
         }
     }
     if (out.items.len > 0 && out.items[out.items.len - 1] == ' ') * = out.pop();
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Extract leading `#import <path>` directives from a `.graphql` source (parity with `loader.js`).
@@ -223,17 +224,17 @@ pub struct GqlTagContext {
     pub fn resetCaches(*_) {
         let doc_it = _.doc_cache.iterator();
         while (entry := doc_it.next()) {
-            _.allocator.free(entry.key_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
             entry.value_ptr.deinit(_.allocator);
         }
         _.doc_cache.clearRetainingCapacity();
 
         let frag_it = _.fragment_source_map.iterator();
         while (entry := frag_it.next()) {
-            _.allocator.free(entry.key_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
             let set_it = entry.value_ptr.iterator();
             while (se := set_it.next()) {
-                _.allocator.free(se.key_ptr.*);
+                unsafe { _.allocator.free(se.key_ptr.*); }
             }
             entry.value_ptr.deinit(_.allocator);
         }
@@ -250,7 +251,7 @@ pub struct GqlTagContext {
         let seen_keys: std.StringHashMapUnmanaged(u8) = .empty;
         defer {
             let sit = seen_keys.iterator();
-            while (e := sit.next()) _.allocator.free(e.key_ptr.*);
+            while (e := sit.next()) unsafe { _.allocator.free(e.key_ptr.*); }
             seen_keys.deinit(_.allocator);
         }
 
@@ -263,7 +264,7 @@ pub struct GqlTagContext {
             if (def.kind == .fragment && def.name != null) {
                 const fname = def.name.?;
                 const source_key = try normalize(_.allocator, def.source);
-                errdefer _.allocator.free(source_key);
+                errdefer { unsafe { _.allocator.free(source_key); } }
 
                 if (set_ptr := _.fragment_source_map.getPtr(fname)) {
                     if (!set_ptr.contains(source_key)) {
@@ -271,14 +272,14 @@ pub struct GqlTagContext {
                             warnings += 1;
                             _.fragment_warnings += 1;
                         }
-                        const owned_sk = try _.allocator.dupe(u8, source_key);
+                        const owned_sk = try unsafe { _.allocator.dupe(u8, source_key) };
                         try set_ptr.put(_.allocator, owned_sk, 0);
                     }
                 } else {
                     let new_set: std.StringHashMapUnmanaged(u8) = .empty;
-                    const owned_sk = try _.allocator.dupe(u8, source_key);
+                    const owned_sk = try unsafe { _.allocator.dupe(u8, source_key) };
                     try new_set.put(_.allocator, owned_sk, 0);
-                    const owned_fn = try _.allocator.dupe(u8, fname);
+                    const owned_fn = try unsafe { _.allocator.dupe(u8, fname) };
                     try _.fragment_source_map.put(_.allocator, owned_fn, new_set);
                 }
 
@@ -286,14 +287,14 @@ pub struct GqlTagContext {
                     try seen_keys.put(_.allocator, source_key, 0);
                     try kept.append(_.allocator, def);
                 } else {
-                    _.allocator.free(source_key);
+                    unsafe { _.allocator.free(source_key); }
                     def.deinit(_.allocator);
                 }
             } else {
                 try kept.append(_.allocator, def);
             }
         }
-        _.allocator.free(raw_defs);
+        unsafe { _.allocator.free(raw_defs); }
         return .{ .defs = try kept.toOwnedSlice(_.allocator), .warnings = warnings };
     }
 
@@ -301,16 +302,16 @@ pub struct GqlTagContext {
     pub fn gql(*_, source: []const u8): !*const DocumentNode {
         const cache_key = try normalize(_.allocator, source);
         if (existing := _.doc_cache.getPtr(cache_key)) {
-            _.allocator.free(cache_key);
+            unsafe { _.allocator.free(cache_key); }
             return existing;
         }
-        errdefer _.allocator.free(cache_key);
+        errdefer { unsafe { _.allocator.free(cache_key); } }
 
         const parsed_meta = parseGraphql(source);
         if (!parsed_meta.ok) return GqlTagError.InvalidDocument;
 
-        const body = try _.allocator.dupe(u8, source);
-        errdefer _.allocator.free(body);
+        const body = try unsafe { _.allocator.dupe(u8, source) };
+        errdefer { unsafe { _.allocator.free(body); } }
 
         const raw_defs = try parseDefinitions(_.allocator, body);
         const proc = try _.processFragments(raw_defs);
@@ -334,15 +335,14 @@ pub struct GqlTagContext {
 
     /// Tagged template literal interpolation supporting both raw strings and `DocumentNode` fragments.
     pub fn gqlTagged(*_, literals: []const []const u8, args: []const GqlArg): !*const DocumentNode {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(_.allocator);
-        if (literals.len > 0) try buf.appendSlice(_.allocator, literals[0]);
+        let buf = OwnedBytes.init(_.allocator);
+        if (literals.len > 0) try buf.appendSlice(literals[0]);
         for (i of 0..args.len) {
             switch (args[i]) {
-                .text => |t| try buf.appendSlice(_.allocator, t),
-                .document => |d| try buf.appendSlice(_.allocator, d.source_body),
+                .text => |t| try buf.appendSlice(t),
+                .document => |d| try buf.appendSlice(d.source_body),
             }
-            if (i + 1 < literals.len) try buf.appendSlice(_.allocator, literals[i + 1]);
+            if (i + 1 < literals.len) try buf.appendSlice(literals[i + 1]);
         }
         return _.gql(buf.items);
     }
@@ -372,11 +372,10 @@ pub struct GqlTagContext {
 
         let all_refs: std.StringHashMapUnmanaged(u8) = .empty;
         defer all_refs.deinit(_.allocator);
-        let queue: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer queue.deinit(_.allocator);
+        let queue = ManagedVec<[]const u8>.init(_.allocator);
 
         const root_def = doc.definitions[root_idx.?];
-        for (i of 0..root_def.fragment_refs.len) try queue.append(_.allocator, root_def.fragment_refs[i]);
+        for (i of 0..root_def.fragment_refs.len) try queue.push(root_def.fragment_refs[i]);
 
         while (queue.items.len > 0) {
             const ref_name = queue.orderedRemove(0);
@@ -385,23 +384,22 @@ pub struct GqlTagContext {
             for (j of 0..doc.definitions.len) {
                 const d = doc.definitions[j];
                 if (d.name != null && std.mem.eql(u8, d.name.?, ref_name)) {
-                    for (k of 0..d.fragment_refs.len) try queue.append(_.allocator, d.fragment_refs[k]);
+                    for (k of 0..d.fragment_refs.len) try queue.push(d.fragment_refs[k]);
                 }
             }
         }
 
-        let body_buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer body_buf.deinit(_.allocator);
-        try body_buf.appendSlice(_.allocator, root_def.source);
+        let body_buf = OwnedBytes.init(_.allocator);
+        try body_buf.appendSlice(root_def.source);
         for (j of 0..doc.definitions.len) {
             const d = doc.definitions[j];
             if (j != root_idx.? && d.name != null && all_refs.contains(d.name.?)) {
-                try body_buf.append(_.allocator, '\n');
-                try body_buf.appendSlice(_.allocator, d.source);
+                try body_buf.appendByte('\n');
+                try body_buf.appendSlice(d.source);
             }
         }
-        const owned_body = try body_buf.toOwnedSlice(_.allocator);
-        errdefer _.allocator.free(owned_body);
+        const owned_body = try body_buf.toOwnedSlice();
+        errdefer { unsafe { _.allocator.free(owned_body); } }
         const defs = try parseDefinitions(_.allocator, owned_body);
         let ops: usize = 0;
         let frags: usize = 0;

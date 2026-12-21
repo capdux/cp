@@ -1,5 +1,7 @@
 // Line-by-line `.gitattributes` parser (1:1 port of `src/parse.rs`).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Pattern, PatternMode } from "gix-glob";
 import { AttrError, NameRef, StateRef, AssignmentRef } from "./types.cp";
 
@@ -96,7 +98,7 @@ pub struct ParsedLine {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (buf := _.owned_pattern_buf) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             _.owned_pattern_buf = null;
         }
     }
@@ -170,8 +172,7 @@ struct UnquoteResult {
 /// Undo Git ANSI-C double-quoted pattern syntax (`"foo\tbar"`).
 fn unquoteAnsiC(alloc: std.mem.Allocator, input: []const u8): !UnquoteResult? {
     if (input.len == 0 || input[0] != '"') return null;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 1;
     while (i < input.len) {
@@ -179,7 +180,7 @@ fn unquoteAnsiC(alloc: std.mem.Allocator, input: []const u8): !UnquoteResult? {
         i += 1;
         if (c == '"') {
             return UnquoteResult{
-                .text = out.toOwnedSlice(alloc)?,
+                .text = out.toOwnedSlice()?,
                 .consumed = i,
             };
         }
@@ -188,15 +189,15 @@ fn unquoteAnsiC(alloc: std.mem.Allocator, input: []const u8): !UnquoteResult? {
             const esc = input[i];
             i += 1;
             switch (esc) {
-                'a' => out.append(alloc, 0x07)?,
-                'b' => out.append(alloc, 0x08)?,
-                'f' => out.append(alloc, 0x0c)?,
-                'n' => out.append(alloc, '\n')?,
-                'r' => out.append(alloc, '\r')?,
-                't' => out.append(alloc, '\t')?,
-                'v' => out.append(alloc, 0x0b)?,
-                '\\' => out.append(alloc, '\\')?,
-                '"' => out.append(alloc, '"')?,
+                'a' => out.appendByte(0x07)?,
+                'b' => out.appendByte(0x08)?,
+                'f' => out.appendByte(0x0c)?,
+                'n' => out.appendByte('\n')?,
+                'r' => out.appendByte('\r')?,
+                't' => out.appendByte('\t')?,
+                'v' => out.appendByte(0x0b)?,
+                '\\' => out.appendByte('\\')?,
+                '"' => out.appendByte('"')?,
                 '0'...'7' => {
                     let val: u16 = @as(u16, esc - '0');
                     let digits: usize = 1;
@@ -205,12 +206,12 @@ fn unquoteAnsiC(alloc: std.mem.Allocator, input: []const u8): !UnquoteResult? {
                         i += 1;
                     }
                     if (val > 255) return AttrError.InvalidQuotedPattern;
-                    out.append(alloc, @as(u8, @intCast(val)))?;
+                    out.appendByte(@as(u8, @intCast(val)))?;
                 },
                 else => return AttrError.InvalidQuotedPattern,
             }
         } else {
-            out.append(alloc, c)?;
+            out.appendByte(c)?;
         }
     }
     return AttrError.InvalidQuotedPattern;
@@ -222,7 +223,7 @@ fn parseLine(alloc: std.mem.Allocator, line: []const u8, line_no: usize): !Parse
     let pat_slice: []const u8 = undefined;
     let attrs_slice: []const u8 = "";
     let owned_buf: ([]u8)? = null;
-    errdefer if (b := owned_buf) alloc.free(b);
+    errdefer if (b := owned_buf) unsafe { alloc.free(b); }
 
     if (line[0] == '"') {
         const uq_opt = unquoteAnsiC(alloc, line) catch null;
@@ -263,7 +264,7 @@ fn parseLine(alloc: std.mem.Allocator, line: []const u8, line_no: usize): !Parse
 
     const pat_opt = Pattern.fromBytes(pat_slice);
     const pat = pat_opt orelse {
-        if (b := owned_buf) alloc.free(b);
+        if (b := owned_buf) unsafe { alloc.free(b); }
         return null;
     };
     if (pat.mode.contains(PatternMode.NEGATIVE)) {

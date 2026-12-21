@@ -1,6 +1,8 @@
 // `NormalizedString` with bidirectional original <-> normalized byte offset alignment tracking
 // Ported from crates.io/tokenizers@0.23.2 src/tokenizer/normalizer.rs
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import {
     TokErr, Offsets, SplitDelimiterBehavior, OffsetReferential,
     decodeUtf8Char, encodeUtf8Char, isWhitespaceCp, isControlCp,
@@ -16,14 +18,12 @@ pub struct NormalizedString {
     pub original_shift: usize = 0;
 
     pub static fn init(alloc: std.mem.Allocator, text: string): !NormalizedString {
-        const orig = alloc.dupe(u8, text)?;
-        errdefer alloc.free(orig);
-        let norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer norm.deinit(alloc);
-        norm.appendSlice(alloc, text)?;
-        let aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer aligns.deinit(alloc);
-        aligns.ensureTotalCapacity(alloc, text.len)?;
+        const orig = unsafe { alloc.dupe(u8, text) }?;
+        errdefer { unsafe { alloc.free(orig); } }
+        let norm = OwnedBytes.init(alloc);
+        norm.appendSlice(text)?;
+        let aligns = ManagedVec<Offsets>.init(alloc);
+        aligns.reserve(text.len)?;
         let i: usize = 0;
         while (i < text.len) {
             const dc = decodeUtf8Char(text[i..]);
@@ -47,18 +47,17 @@ pub struct NormalizedString {
 
     pub fn deinit(*_) {
         if (_.original.len > 0) {
-            _.alloc.free(_.original);
+            unsafe { _.alloc.free(_.original); }
         }
         _.normalized.deinit(_.alloc);
         _.alignments.deinit(_.alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): !NormalizedString {
-        const orig = alloc.dupe(u8, _.original)?;
-        errdefer alloc.free(orig);
-        let norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer norm.deinit(alloc);
-        norm.appendSlice(alloc, _.normalized.items)?;
+        const orig = unsafe { alloc.dupe(u8, _.original) }?;
+        errdefer { unsafe { alloc.free(orig); } }
+        let norm = OwnedBytes.init(alloc);
+        norm.appendSlice(_.normalized.items)?;
         let aligns = std.ArrayListUnmanaged(Offsets).empty;
         errdefer aligns.deinit(alloc);
         aligns.appendSlice(alloc, _.alignments.items)?;
@@ -159,10 +158,8 @@ pub struct NormalizedString {
 
     // Lowercase all codepoints while preserving exact alignments
     pub fn lowercase(*_): !void {
-        let new_norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer new_norm.deinit(_.alloc);
-        let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer new_aligns.deinit(_.alloc);
+        let new_norm = OwnedBytes.init(_.alloc);
+        let new_aligns = ManagedVec<Offsets>.init(_.alloc);
         let i: usize = 0;
         const src = _.normalized.items;
         while (i < src.len) {
@@ -172,10 +169,10 @@ pub struct NormalizedString {
             const low = toLowerCp(dc.cp);
             let enc_buf: [4]u8 = [0; 4];
             const n = encodeUtf8Char(low, &enc_buf);
-            new_norm.appendSlice(_.alloc, enc_buf[0..n])?;
+            new_norm.appendSlice(enc_buf[0..n])?;
             let k: usize = 0;
             while (k < n) {
-                new_aligns.append(_.alloc, orig_span)?;
+                new_aligns.push(orig_span)?;
                 k += 1;
             }
             i += step;
@@ -188,10 +185,8 @@ pub struct NormalizedString {
 
     // Uppercase all codepoints while preserving alignments
     pub fn uppercase(*_): !void {
-        let new_norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer new_norm.deinit(_.alloc);
-        let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer new_aligns.deinit(_.alloc);
+        let new_norm = OwnedBytes.init(_.alloc);
+        let new_aligns = ManagedVec<Offsets>.init(_.alloc);
         let i: usize = 0;
         const src = _.normalized.items;
         while (i < src.len) {
@@ -201,10 +196,10 @@ pub struct NormalizedString {
             const up = toUpperCp(dc.cp);
             let enc_buf: [4]u8 = [0; 4];
             const n = encodeUtf8Char(up, &enc_buf);
-            new_norm.appendSlice(_.alloc, enc_buf[0..n])?;
+            new_norm.appendSlice(enc_buf[0..n])?;
             let k: usize = 0;
             while (k < n) {
-                new_aligns.append(_.alloc, orig_span)?;
+                new_aligns.push(orig_span)?;
                 k += 1;
             }
             i += step;
@@ -240,9 +235,8 @@ pub struct NormalizedString {
             }
         }
         if (start == 0 && end == src.len) { return; }
-        let new_norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer new_norm.deinit(_.alloc);
-        new_norm.appendSlice(_.alloc, src[start..end])?;
+        let new_norm = OwnedBytes.init(_.alloc);
+        new_norm.appendSlice(src[start..end])?;
         let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
         errdefer new_aligns.deinit(_.alloc);
         new_aligns.appendSlice(_.alloc, _.alignments.items[start..end])?;
@@ -254,10 +248,8 @@ pub struct NormalizedString {
 
     // Strip combining accent marks and map precomposed accented Latin letters to base ASCII
     pub fn stripAccents(*_): !void {
-        let new_norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer new_norm.deinit(_.alloc);
-        let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer new_aligns.deinit(_.alloc);
+        let new_norm = OwnedBytes.init(_.alloc);
+        let new_aligns = ManagedVec<Offsets>.init(_.alloc);
         let i: usize = 0;
         const src = _.normalized.items;
         while (i < src.len) {
@@ -271,10 +263,10 @@ pub struct NormalizedString {
             const mapped = stripAccentCp(dc.cp);
             let enc_buf: [4]u8 = [0; 4];
             const n = encodeUtf8Char(mapped, &enc_buf);
-            new_norm.appendSlice(_.alloc, enc_buf[0..n])?;
+            new_norm.appendSlice(enc_buf[0..n])?;
             let k: usize = 0;
             while (k < n) {
-                new_aligns.append(_.alloc, orig_span)?;
+                new_aligns.push(orig_span)?;
                 k += 1;
             }
             i += step;
@@ -287,10 +279,8 @@ pub struct NormalizedString {
 
     // BERT clean_text: remove control chars and convert all whitespace to ASCII space ' '
     pub fn cleanText(*_): !void {
-        let new_norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer new_norm.deinit(_.alloc);
-        let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer new_aligns.deinit(_.alloc);
+        let new_norm = OwnedBytes.init(_.alloc);
+        let new_aligns = ManagedVec<Offsets>.init(_.alloc);
         let i: usize = 0;
         const src = _.normalized.items;
         while (i < src.len) {
@@ -302,13 +292,13 @@ pub struct NormalizedString {
             }
             const orig_span = _.alignments.items[i];
             if (isWhitespaceCp(dc.cp)) {
-                new_norm.append(_.alloc, ' ')?;
-                new_aligns.append(_.alloc, orig_span)?;
+                new_norm.appendByte(' ')?;
+                new_aligns.push(orig_span)?;
             } else {
-                new_norm.appendSlice(_.alloc, src[i..(i + step)])?;
+                new_norm.appendSlice(src[i..(i + step)])?;
                 let k: usize = 0;
                 while (k < step) {
-                    new_aligns.append(_.alloc, orig_span)?;
+                    new_aligns.push(orig_span)?;
                     k += 1;
                 }
             }
@@ -322,10 +312,8 @@ pub struct NormalizedString {
 
     // BERT handle_chinese_chars: surround each CJK character with spaces
     pub fn handleChineseChars(*_): !void {
-        let new_norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer new_norm.deinit(_.alloc);
-        let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer new_aligns.deinit(_.alloc);
+        let new_norm = OwnedBytes.init(_.alloc);
+        let new_aligns = ManagedVec<Offsets>.init(_.alloc);
         let i: usize = 0;
         const src = _.normalized.items;
         while (i < src.len) {
@@ -333,21 +321,21 @@ pub struct NormalizedString {
             const step = if (dc.byte_len == 0) 1 as usize else dc.byte_len;
             const orig_span = _.alignments.items[i];
             if (isChineseCp(dc.cp)) {
-                new_norm.append(_.alloc, ' ')?;
-                new_aligns.append(_.alloc, Offsets.init(orig_span.start, orig_span.start))?;
-                new_norm.appendSlice(_.alloc, src[i..(i + step)])?;
+                new_norm.appendByte(' ')?;
+                new_aligns.push(Offsets.init(orig_span.start, orig_span.start))?;
+                new_norm.appendSlice(src[i..(i + step)])?;
                 let k: usize = 0;
                 while (k < step) {
-                    new_aligns.append(_.alloc, orig_span)?;
+                    new_aligns.push(orig_span)?;
                     k += 1;
                 }
-                new_norm.append(_.alloc, ' ')?;
-                new_aligns.append(_.alloc, Offsets.init(orig_span.end, orig_span.end))?;
+                new_norm.appendByte(' ')?;
+                new_aligns.push(Offsets.init(orig_span.end, orig_span.end))?;
             } else {
-                new_norm.appendSlice(_.alloc, src[i..(i + step)])?;
+                new_norm.appendSlice(src[i..(i + step)])?;
                 let k: usize = 0;
                 while (k < step) {
-                    new_aligns.append(_.alloc, orig_span)?;
+                    new_aligns.push(orig_span)?;
                     k += 1;
                 }
             }
@@ -362,10 +350,8 @@ pub struct NormalizedString {
     // Literal substring replacement while maintaining alignments
     pub fn replaceLiteral(*_, pattern: string, replacement: string): !void {
         if (pattern.len == 0) { return; }
-        let new_norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer new_norm.deinit(_.alloc);
-        let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer new_aligns.deinit(_.alloc);
+        let new_norm = OwnedBytes.init(_.alloc);
+        let new_aligns = ManagedVec<Offsets>.init(_.alloc);
         const src = _.normalized.items;
         let i: usize = 0;
         while (i < src.len) {
@@ -373,16 +359,16 @@ pub struct NormalizedString {
                 const start_orig = _.alignments.items[i].start;
                 const end_orig = _.alignments.items[i + pattern.len - 1].end;
                 const span = Offsets.init(start_orig, end_orig);
-                new_norm.appendSlice(_.alloc, replacement)?;
+                new_norm.appendSlice(replacement)?;
                 let k: usize = 0;
                 while (k < replacement.len) {
-                    new_aligns.append(_.alloc, span)?;
+                    new_aligns.push(span)?;
                     k += 1;
                 }
                 i += pattern.len;
             } else {
-                new_norm.append(_.alloc, src[i])?;
-                new_aligns.append(_.alloc, _.alignments.items[i])?;
+                new_norm.appendByte(src[i])?;
+                new_aligns.push(_.alignments.items[i])?;
                 i += 1;
             }
         }
@@ -403,14 +389,12 @@ pub struct NormalizedString {
         const clamped_end = if (orig_end_local <= _.original.len) orig_end_local else _.original.len;
         const clamped_start = if (orig_start_local <= clamped_end) orig_start_local else clamped_end;
 
-        const orig_dup = alloc.dupe(u8, _.original[clamped_start..clamped_end])?;
-        errdefer alloc.free(orig_dup);
-        let norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer norm.deinit(alloc);
-        norm.appendSlice(alloc, _.normalized.items[start..end])?;
-        let aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer aligns.deinit(alloc);
-        aligns.ensureTotalCapacity(alloc, end - start)?;
+        const orig_dup = unsafe { alloc.dupe(u8, _.original[clamped_start..clamped_end]) }?;
+        errdefer { unsafe { alloc.free(orig_dup); } }
+        let norm = OwnedBytes.init(alloc);
+        norm.appendSlice(_.normalized.items[start..end])?;
+        let aligns = ManagedVec<Offsets>.init(alloc);
+        aligns.reserve(end - start)?;
         let i = start;
         while (i < end) {
             const a = _.alignments.items[i];

@@ -1,5 +1,7 @@
 // Source: npm/md5@2.3.0 (https://github.com/pvorb/node-md5, BSD-3-Clause) | Upstream LOC: 160 -> CP LOC: 171 (106.9%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { md5Raw, Hash, HashAlgorithm } from "cap:crypto";
 
 pub const BLOCK_SIZE: usize = 64;
@@ -90,24 +92,23 @@ pub fn md5(allocator: std.mem.Allocator, data: []const u8): ![]u8 {
 }
 
 fn decodeBinaryLatin1(allocator: std.mem.Allocator, data: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < data.len) {
         const b = data[i];
         if (b < 0x80) {
-            try out.append(allocator, b);
+            try out.appendByte(b);
             i += 1;
         } else if ((b & 0xe0) == 0xc0 and i + 1 < data.len) {
             const cp: u32 = (@as(u32, b & 0x1f) << 6) | @as(u32, data[i + 1] & 0x3f);
-            try out.append(allocator, @as(u8, @truncate(cp)));
+            try out.appendByte(@as(u8, @truncate(cp)));
             i += 2;
         } else {
-            try out.append(allocator, b);
+            try out.appendByte(b);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Compute the MD5 digest with npm `md5` options (`asBytes`, `asString`, `encoding`).
@@ -115,20 +116,20 @@ pub fn md5WithOptions(allocator: std.mem.Allocator, data: []const u8, options: M
     let digest: [16]u8 = undefined;
     if (options.encoding == Encoding.Binary) {
         const raw = try decodeBinaryLatin1(allocator, data);
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         digest = md5Bytes(raw);
     } else {
         digest = md5Bytes(data);
     }
 
     if (options.asBytes or options.asString) {
-        const res = try allocator.alloc(u8, DIGEST_SIZE);
+        const res = try unsafe { allocator.alloc(u8, DIGEST_SIZE) };
         @memcpy(res, digest[0..DIGEST_SIZE]);
         return res;
     }
 
     const hex = bytesToHex(digest);
-    const res = try allocator.alloc(u8, HEX_SIZE);
+    const res = try unsafe { allocator.alloc(u8, HEX_SIZE) };
     @memcpy(res, hex[0..HEX_SIZE]);
     return res;
 }
@@ -155,7 +156,7 @@ pub struct Md5Hasher {
 
     pub fn digestHex(*_, allocator: std.mem.Allocator): ![]u8 {
         const hex = _.inner.digest();
-        const copy = try allocator.alloc(u8, hex.len);
+        const copy = try unsafe { allocator.alloc(u8, hex.len) };
         @memcpy(copy, hex);
         return copy;
     }

@@ -74,13 +74,13 @@ struct MdSerializer {
             NodeKind.Doctype, NodeKind.Comment, NodeKind.ProcessingInstruction => {},
             NodeKind.Text => {
                 const collapsed = try collapseInlineWhitespace(_.alloc, node.data.text);
-                defer _.alloc.free(collapsed);
+                defer { unsafe { _.alloc.free(collapsed); } }
                 if (collapsed.len == 0) return;
                 if (std.mem.eql(u8, collapsed, " ") && (out.items.len == 0 || out.items[out.items.len - 1] == '\n' || out.items[out.items.len - 1] == ' ')) {
                     return;
                 }
                 const escaped = try escapeMdText(_.alloc, collapsed, _.cfg.escape_misc);
-                defer _.alloc.free(escaped);
+                defer { unsafe { _.alloc.free(escaped); } }
                 try out.appendSlice(_.alloc, escaped);
             },
             NodeKind.Element => {
@@ -169,7 +169,7 @@ struct MdSerializer {
 
     fn renderHeading(*_, id: NodeId, level: u8, out: *std.ArrayListUnmanaged(u8)): !void {
         const inner = try _.renderChildrenToString(id);
-        defer _.alloc.free(inner);
+        defer { unsafe { _.alloc.free(inner); } }
         const text = trimHtmlWhitespace(inner);
         if (text.len == 0) return;
 
@@ -199,7 +199,7 @@ struct MdSerializer {
 
     fn renderParagraph(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
         const inner = try _.renderChildrenToString(id);
-        defer _.alloc.free(inner);
+        defer { unsafe { _.alloc.free(inner); } }
         const text = trimHtmlWhitespace(inner);
         if (text.len == 0) return;
         try _.ensureBlankLine(out);
@@ -209,13 +209,13 @@ struct MdSerializer {
 
     fn renderBlockquote(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
         const inner = try _.renderChildrenToString(id);
-        defer _.alloc.free(inner);
+        defer { unsafe { _.alloc.free(inner); } }
         const norm = try normalizeMdOutput(_.alloc, inner);
-        defer _.alloc.free(norm);
+        defer { unsafe { _.alloc.free(norm); } }
         if (norm.len == 0) return;
 
         const quoted = try prefixLines(_.alloc, norm, "> ");
-        defer _.alloc.free(quoted);
+        defer { unsafe { _.alloc.free(quoted); } }
         try _.ensureBlankLine(out);
         try out.appendSlice(_.alloc, quoted);
         try out.appendSlice(_.alloc, "\n\n");
@@ -238,12 +238,12 @@ struct MdSerializer {
         }
 
         const raw_code = try extractText(_.alloc, _.tree, code_id);
-        defer _.alloc.free(raw_code);
+        defer { unsafe { _.alloc.free(raw_code); } }
         try _.ensureBlankLine(out);
 
         if (_.cfg.code_block_style == CodeBlockStyle.Indented && lang == null) {
             const indented = try prefixLines(_.alloc, raw_code, "    ");
-            defer _.alloc.free(indented);
+            defer { unsafe { _.alloc.free(indented); } }
             try out.appendSlice(_.alloc, indented);
             try out.appendSlice(_.alloc, "\n\n");
             return;
@@ -263,7 +263,7 @@ struct MdSerializer {
 
     fn renderInlineCode(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
         const raw = try extractText(_.alloc, _.tree, id);
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
         if (raw.len == 0) return;
         const fence_len = computeBacktickFenceLen(raw, 1);
         const pad = raw[0] == '`' || raw[raw.len - 1] == '`';
@@ -278,7 +278,7 @@ struct MdSerializer {
 
     fn renderWrappedInline(*_, id: NodeId, delim: []const u8, out: *std.ArrayListUnmanaged(u8)): !void {
         const inner = try _.renderChildrenToString(id);
-        defer _.alloc.free(inner);
+        defer { unsafe { _.alloc.free(inner); } }
         const trimmed = trimHtmlWhitespace(inner);
         if (trimmed.len == 0) return;
         const lead_sp = inner.len > 0 && isHtmlWhitespace(inner[0]);
@@ -295,14 +295,14 @@ struct MdSerializer {
     fn renderLink(*_, id: NodeId, out: *std.ArrayListUnmanaged(u8)): !void {
         const node = _.tree.get(id) orelse return;
         const inner = try _.renderChildrenToString(id);
-        defer _.alloc.free(inner);
+        defer { unsafe { _.alloc.free(inner); } }
         const text = trimHtmlWhitespace(inner);
         const href = node.getAttr("href") orelse {
             try out.appendSlice(_.alloc, text);
             return;
         };
         const url = try formatMdUrl(_.alloc, href);
-        defer _.alloc.free(url);
+        defer { unsafe { _.alloc.free(url); } }
         try out.append(_.alloc, '[');
         try out.appendSlice(_.alloc, if (text.len > 0) text else url);
         try out.appendSlice(_.alloc, "](");
@@ -323,7 +323,7 @@ struct MdSerializer {
         const src = node.getAttr("src") orelse return;
         const alt = trimHtmlWhitespace(node.getAttr("alt") orelse "");
         const url = try formatMdUrl(_.alloc, src);
-        defer _.alloc.free(url);
+        defer { unsafe { _.alloc.free(url); } }
         try out.appendSlice(_.alloc, "![");
         try out.appendSlice(_.alloc, alt);
         try out.appendSlice(_.alloc, "](");
@@ -368,7 +368,7 @@ struct MdSerializer {
                 }
                 if (ordered) {
                     const num = try std.fmt.allocPrint(_.alloc, "{d}. ", .{index});
-                    defer _.alloc.free(num);
+                    defer { unsafe { _.alloc.free(num); } }
                     try out.appendSlice(_.alloc, num);
                     index += 1;
                 } else {
@@ -376,9 +376,9 @@ struct MdSerializer {
                     try out.append(_.alloc, ' ');
                 }
                 const item_raw = try _.renderChildrenToString(cid);
-                defer _.alloc.free(item_raw);
+                defer { unsafe { _.alloc.free(item_raw); } }
                 const item_norm = try normalizeMdOutput(_.alloc, item_raw);
-                defer _.alloc.free(item_norm);
+                defer { unsafe { _.alloc.free(item_norm); } }
                 try out.appendSlice(_.alloc, item_norm);
                 try out.append(_.alloc, '\n');
             }
@@ -400,7 +400,7 @@ struct MdSerializer {
             const tr = _.tree.get(rows.items[row_idx]) orelse { row_idx += 1; continue; };
             let cells: std.ArrayListUnmanaged([]u8) = .empty;
             defer {
-                for (c of cells.items) _.alloc.free(c);
+                for (c of cells.items) unsafe { _.alloc.free(c); }
                 cells.deinit(_.alloc);
             }
             let cur = tr.first_child;
@@ -408,7 +408,7 @@ struct MdSerializer {
                 const cn = _.tree.get(cid) orelse break;
                 if (cn.hasTagName("th") || cn.hasTagName("td")) {
                     const cell_raw = try _.renderChildrenToString(cid);
-                    defer _.alloc.free(cell_raw);
+                    defer { unsafe { _.alloc.free(cell_raw); } }
                     const cell_clean = try collapseInlineWhitespace(_.alloc, trimHtmlWhitespace(cell_raw));
                     try cells.append(_.alloc, cell_clean);
                 }

@@ -1,6 +1,8 @@
 // Full Unicode BMP 1-to-1 NFKC Compatibility Normalization Table
 // Powers SentencePiece / BERT / Llama NFKC normalizer
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CpPair } from "./unicode_tables.cp";
 import { decodeUtf8Char, encodeUtf8Char } from "./types.cp";
 
@@ -1835,8 +1837,7 @@ pub fn nfkcMapSingle(cp: u32): u32 {
 }
 
 pub fn normalizeNfkcString(alloc: std.mem.Allocator, input: string): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         const dc = decodeUtf8Char(input[i..]);
@@ -1844,8 +1845,8 @@ pub fn normalizeNfkcString(alloc: std.mem.Allocator, input: string): ![]u8 {
         const mapped = nfkcMapSingle(dc.cp);
         let buf: [4]u8 = [0; 4];
         const n = encodeUtf8Char(mapped, &buf);
-        out.appendSlice(alloc, buf[0..n])?;
+        out.appendSlice(buf[0..n])?;
         i += step;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

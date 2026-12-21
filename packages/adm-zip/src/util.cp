@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { exists, isDir, mkdir, readFileSync, writeFileSync, readdir } from "cap:fs";
 import { crc32 as deflateCrc32 } from "cap:deflate";
 import { startsWith, endsWith, strEq } from "cap:ascii";
@@ -355,8 +357,7 @@ pub fn crc32(data: []const u8): u32 {
 }
 
 pub fn canonicalPath(allocator: std.mem.Allocator, raw_path: []const u8): ![]u8 {
-    let parts: std.ArrayList([]const u8) = .empty;
-    defer parts.deinit(allocator);
+    let parts = ManagedVec<[]const u8>.init(allocator);
     let i: usize = 0;
     while (i < raw_path.len) {
         while (i < raw_path.len && (raw_path[i] == '/' || raw_path[i] == '\\')) i += 1;
@@ -369,45 +370,42 @@ pub fn canonicalPath(allocator: std.mem.Allocator, raw_path: []const u8): ![]u8 
         } else if (strEq(seg, "..")) {
             if (parts.items.len > 0) * = parts.pop();
         } else if (seg.len > 0) {
-            try parts.append(allocator, seg);
+            try parts.push(seg);
         }
         i = end;
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (idx of 0..parts.items.len) {
-        if (idx > 0) try out.append(allocator, '/');
-        try out.appendSlice(allocator, parts.items[idx]);
+        if (idx > 0) try out.appendByte('/');
+        try out.appendSlice(parts.items[idx]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn sanitizePath(allocator: std.mem.Allocator, prefix: []const u8, entry_name: []const u8): ![]u8 {
     if (std.mem.indexOfScalar(u8, entry_name, 0) != null) return AdmZipError.PathTraversal;
     const clean = try canonicalPath(allocator, entry_name);
-    defer allocator.free(clean);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    defer { unsafe { allocator.free(clean); } }
+    let out = OwnedBytes.init(allocator);
     let p = prefix;
     while (p.len > 1 && (p[p.len - 1] == '/' || p[p.len - 1] == '\\')) {
         p = p[0 .. p.len - 1];
     }
-    try out.appendSlice(allocator, p);
+    try out.appendSlice(p);
     if (clean.len > 0) {
-        if (p.len > 0 && p[p.len - 1] != '/') try out.append(allocator, '/');
-        try out.appendSlice(allocator, clean);
+        if (p.len > 0 && p[p.len - 1] != '/') try out.appendByte('/');
+        try out.appendSlice(clean);
     }
-    const result = try out.toOwnedSlice(allocator);
+    const result = try out.toOwnedSlice();
     if (p.len > 0 && !startsWith(result, p)) {
-        allocator.free(result);
+        unsafe { allocator.free(result); }
         return AdmZipError.PathTraversal;
     }
     return result;
 }
 
 pub fn normalizeEntryName(allocator: std.mem.Allocator, raw: []const u8, force_dir: bool): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let start: usize = 0;
     while (start < raw.len && (raw[start] == '/' || raw[start] == '\\')) start += 1;
     let prev_slash = false;
@@ -415,18 +413,18 @@ pub fn normalizeEntryName(allocator: std.mem.Allocator, raw: []const u8, force_d
     while (i < raw.len) {
         const c = if (raw[i] == '\\') '/' else raw[i];
         if (c == '/') {
-            if (!prev_slash) try out.append(allocator, '/');
+            if (!prev_slash) try out.appendByte('/');
             prev_slash = true;
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             prev_slash = false;
         }
         i += 1;
     }
     if (force_dir && out.items.len > 0 && out.items[out.items.len - 1] != '/') {
-        try out.append(allocator, '/');
+        try out.appendByte('/');
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn ensureParentDirs(allocator: std.mem.Allocator, file_path: []const u8): !void {
@@ -440,11 +438,10 @@ pub fn ensureParentDirs(allocator: std.mem.Allocator, file_path: []const u8): !v
 pub fn makeDirRecursive(allocator: std.mem.Allocator, dir_path: []const u8): !void {
     if (dir_path.len == 0) return;
     if (exists(dir_path)) return;
-    let cur: std.ArrayList(u8) = .empty;
-    defer cur.deinit(allocator);
+    let cur = OwnedBytes.init(allocator);
     let i: usize = 0;
     if (dir_path[0] == '/') {
-        try cur.append(allocator, '/');
+        try cur.appendByte('/');
         i = 1;
     }
     while (i < dir_path.len) {
@@ -452,9 +449,9 @@ pub fn makeDirRecursive(allocator: std.mem.Allocator, dir_path: []const u8): !vo
         while (end < dir_path.len && dir_path[end] != '/') end += 1;
         if (end > i) {
             if (cur.items.len > 0 && cur.items[cur.items.len - 1] != '/') {
-                try cur.append(allocator, '/');
+                try cur.appendByte('/');
             }
-            try cur.appendSlice(allocator, dir_path[i..end]);
+            try cur.appendSlice(dir_path[i..end]);
             if (!exists(cur.items)) {
                 mkdir(cur.items);
             }
@@ -473,8 +470,8 @@ pub fn writeFileTo(allocator: std.mem.Allocator, path: []const u8, content: []co
 pub fn collectLocalFiles(allocator: std.mem.Allocator, dir_path: []const u8, out: *std.ArrayList([]u8)): !void {
     const entries = readdir(allocator, dir_path);
     defer {
-        for (e of entries) allocator.free(e);
-        allocator.free(entries);
+        for (e of entries) unsafe { allocator.free(e); }
+        unsafe { allocator.free(entries); }
     }
     for (name of entries) {
         if (strEq(name, ".") || strEq(name, "..")) continue;
@@ -485,7 +482,7 @@ pub fn collectLocalFiles(allocator: std.mem.Allocator, dir_path: []const u8, out
         try full.appendSlice(allocator, name);
         const owned = try full.toOwnedSlice(allocator);
         if (isDir(owned)) {
-            defer allocator.free(owned);
+            defer { unsafe { allocator.free(owned); } }
             try collectLocalFiles(allocator, owned, out);
         } else {
             try out.append(allocator, owned);
@@ -500,5 +497,5 @@ pub fn hasTrailingSlash(s: []const u8): bool {
 pub fn readLocalFile(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
     if (!exists(path)) return AdmZipError.FileNotFound;
     const raw = readFileSync(path);
-    return try allocator.dupe(u8, raw);
+    return try unsafe { allocator.dupe(u8, raw) };
 }

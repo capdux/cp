@@ -1,6 +1,8 @@
 // Generic Netlink (GENL) header, family discovery, and multicast group resolution
 // (mirrors neli/src/genl.rs).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     CtrlAttr,
     CtrlAttrMcastGrp,
@@ -72,7 +74,7 @@ pub struct GenlMcastGroup {
     id: u32;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -87,7 +89,7 @@ pub struct GenlFamilyInfo {
     mcast_groups: std.ArrayListUnmanaged(GenlMcastGroup);
 
     pub fn deinit(*_) {
-        _.allocator.free(_.family_name);
+        unsafe { _.allocator.free(_.family_name); }
         let i: usize = 0;
         while (i < _.mcast_groups.items.len) {
             _.mcast_groups.items[i].deinit(_.allocator);
@@ -136,7 +138,7 @@ pub fn buildNewFamilyResponse(
     try genl.attrs.pushU32(CtrlAttr.VERSION, version);
 
     if (groups.len > 0) {
-        let grp_entries = try allocator.alloc(Nlattr, groups.len);
+        let grp_entries = try unsafe { allocator.alloc(Nlattr, groups.len) };
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -144,7 +146,7 @@ pub fn buildNewFamilyResponse(
                 grp_entries[k].deinit();
                 k += 1;
             }
-            allocator.free(grp_entries);
+            unsafe { allocator.free(grp_entries); }
         }
 
         let i: usize = 0;
@@ -165,7 +167,7 @@ pub fn buildNewFamilyResponse(
                 grp_entries[k].deinit();
                 k += 1;
             }
-            allocator.free(grp_entries);
+            unsafe { allocator.free(grp_entries); }
         }
         const mcast_attr = try Nlattr.initNested(allocator, CtrlAttr.MCAST_GROUPS, grp_entries);
         try genl.attrs.push(mcast_attr);
@@ -182,21 +184,21 @@ pub fn parseNewFamilyResponse(allocator: std.mem.Allocator, payload: []const u8)
 
     const fid = (try genl.attrs.getU16(CtrlAttr.FAMILY_ID)) orelse return NeliErr.FamilyNotFound;
     const fname_slice = genl.attrs.getString(CtrlAttr.FAMILY_NAME) orelse "";
-    const fname = try allocator.dupe(u8, fname_slice);
-    errdefer allocator.free(fname);
+    const fname = try unsafe { allocator.dupe(u8, fname_slice) };
+    errdefer { unsafe { allocator.free(fname); } }
 
     const ver = (try genl.attrs.getU32(CtrlAttr.VERSION)) orelse 1;
     const hdrsize = (try genl.attrs.getU32(CtrlAttr.HDRSIZE)) orelse 0;
     const maxattr = (try genl.attrs.getU32(CtrlAttr.MAXATTR)) orelse 0;
 
-    let mcast_groups: std.ArrayListUnmanaged(GenlMcastGroup) = .empty;
+    let mcast_groups = ManagedVec<GenlMcastGroup>.init(allocator);
     errdefer {
         let i: usize = 0;
         while (i < mcast_groups.items.len) {
             mcast_groups.items[i].deinit(allocator);
             i += 1;
         }
-        mcast_groups.deinit(allocator);
+        mcast_groups.deinit();
     }
 
     if (mcast_opt := try genl.attrs.getNested(allocator, CtrlAttr.MCAST_GROUPS)) {
@@ -209,8 +211,8 @@ pub fn parseNewFamilyResponse(allocator: std.mem.Allocator, payload: []const u8)
             const gname = grp_attrs.getString(CtrlAttrMcastGrp.NAME) orelse "";
             const gid = (try grp_attrs.getU32(CtrlAttrMcastGrp.ID)) orelse 0;
             if (gname.len > 0 && gid != 0) {
-                try mcast_groups.append(allocator, .{
-                    .name = try allocator.dupe(u8, gname),
+                try mcast_groups.push(.{
+                    .name = try unsafe { allocator.dupe(u8, gname) },
                     .id = gid,
                 });
             }

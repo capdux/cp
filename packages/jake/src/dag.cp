@@ -4,6 +4,8 @@ import { resolveNamespaceName } from "./namespace.cp";
 import { Jake } from "./jake.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct DependencyEdge {
     pub from_task: []u8 = "",
     pub to_prereq: []u8 = "",
@@ -14,7 +16,7 @@ pub struct ParallelWave {
     pub task_names: std.ArrayList([]u8) = std.ArrayList([]u8).empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (n of _.task_names.items) allocator.free(n);
+        for (n of _.task_names.items) unsafe { allocator.free(n); }
         _.task_names.deinit(allocator);
     }
 }
@@ -31,7 +33,7 @@ pub struct ExecutionPlan {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (n of _.order.items) allocator.free(n);
+        for (n of _.order.items) unsafe { allocator.free(n); }
         _.order.deinit(allocator);
         for (i of 0.._.waves.items.len) {
             _.waves.items[@as(usize, @intCast(i))].deinit(allocator);
@@ -79,7 +81,7 @@ pub fn computeExecutionPlan(
             for (i of 0..plan.order.items.len) {
                 const idx = @as(usize, @intCast(i));
                 if (depths.items[idx] == lvl) {
-                    try wave.task_names.append(allocator, try allocator.dupe(u8, plan.order.items[idx]));
+                    try wave.task_names.append(allocator, try unsafe { allocator.dupe(u8, plan.order.items[idx]) });
                 }
             }
             try plan.waves.append(allocator, wave);
@@ -115,7 +117,7 @@ fn dfsPlan(
     depths: *std.ArrayList(usize),
 ): !usize {
     const scoped = try resolveNamespaceName(allocator, caller_ns, raw_name);
-    defer allocator.free(scoped);
+    defer { unsafe { allocator.free(scoped); } }
     const tid = jake.findTaskIndex(scoped) orelse (jake.findTaskIndex(raw_name) orelse return JakeError.TaskNotFound);
     const task = &jake.tasks.items[tid];
 
@@ -138,7 +140,7 @@ fn dfsPlan(
     }
 
     try visited.append(allocator, task.full_name);
-    try order.append(allocator, try allocator.dupe(u8, task.full_name));
+    try order.append(allocator, try unsafe { allocator.dupe(u8, task.full_name) });
     try depths.append(allocator, my_depth);
     return my_depth;
 }
@@ -157,23 +159,22 @@ pub fn hasCycle(allocator: std.mem.Allocator, jake: *const Jake): !bool {
 
 /// Export the task dependency graph in Graphviz DOT format.
 pub fn formatDotGraph(allocator: std.mem.Allocator, jake: *const Jake): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "digraph jake {\n");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("digraph jake {\n");
     for (t of jake.tasks.items) {
         const line = try std.fmt.allocPrint(allocator, "  \"{s}\";\n", .{t.full_name});
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
         for (pr of t.prereqs.items) {
             let pp = try parsePrereqName(allocator, pr);
             defer pp.deinit(allocator);
             const edge = try std.fmt.allocPrint(allocator, "  \"{s}\" -> \"{s}\";\n", .{ t.full_name, pp.name });
-            defer allocator.free(edge);
-            try out.appendSlice(allocator, edge);
+            defer { unsafe { allocator.free(edge); } }
+            try out.appendSlice(edge);
         }
     }
-    try out.appendSlice(allocator, "}\n");
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice("}\n");
+    return try out.toOwnedSlice();
 }
 
 /// Render an ASCII dependency tree rooted at `target_task`.
@@ -202,7 +203,7 @@ fn writeTreeNode(
     }
     if (indent > 0) try out.appendSlice(allocator, "|- ");
     const scoped = try resolveNamespaceName(allocator, caller_ns, name);
-    defer allocator.free(scoped);
+    defer { unsafe { allocator.free(scoped); } }
     const tid_opt = jake.findTaskIndex(scoped) orelse jake.findTaskIndex(name);
     if (tid_opt == null) {
         try out.appendSlice(allocator, name);

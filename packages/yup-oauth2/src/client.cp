@@ -19,16 +19,16 @@ pub struct HttpHeader {
     value: []u8 = [],
 
     static fn init(alloc: std.mem.Allocator, name: []const u8, value: []const u8): HttpHeader! {
-        const n = alloc.dupe(u8, name)?;
-        errdefer alloc.free(n);
-        return HttpHeader{ name: n, value: alloc.dupe(u8, value)? };
+        const n = unsafe { alloc.dupe(u8, name) }?;
+        errdefer { unsafe { alloc.free(n); } }
+        return HttpHeader{ name: n, value: unsafe { alloc.dupe(u8, value) }? };
     }
 
     fn clone(alloc: std.mem.Allocator): HttpHeader! { return HttpHeader.init(alloc, _.name, _.value); }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.name = [];
         _.value = [];
     }
@@ -42,13 +42,13 @@ pub struct HttpRequest {
     body: []u8 = [],
 
     static fn get(alloc: std.mem.Allocator, uri: []const u8): HttpRequest! {
-        return HttpRequest{ method: .Get, uri: alloc.dupe(u8, uri)? };
+        return HttpRequest{ method: .Get, uri: unsafe { alloc.dupe(u8, uri) }? };
     }
 
     static fn post(alloc: std.mem.Allocator, uri: []const u8, body: []const u8): HttpRequest! {
-        const u = alloc.dupe(u8, uri)?;
-        errdefer alloc.free(u);
-        return HttpRequest{ method: .Post, uri: u, body: alloc.dupe(u8, body)? };
+        const u = unsafe { alloc.dupe(u8, uri) }?;
+        errdefer { unsafe { alloc.free(u); } }
+        return HttpRequest{ method: .Post, uri: u, body: unsafe { alloc.dupe(u8, body) }? };
     }
 
     static fn postForm(alloc: std.mem.Allocator, uri: []const u8, form_body: []const u8): HttpRequest! {
@@ -73,7 +73,7 @@ pub struct HttpRequest {
 
     fn withBearerAuth(*_, alloc: std.mem.Allocator, token: []const u8): ! {
         const val = std.fmt.allocPrint(alloc, "Bearer {s}", .{token})?;
-        defer alloc.free(val);
+        defer { unsafe { alloc.free(val); } }
         _.addHeader(alloc, "Authorization", val)?;
     }
 
@@ -87,8 +87,8 @@ pub struct HttpRequest {
     fn clone(alloc: std.mem.Allocator): HttpRequest! {
         let out = HttpRequest{
             method: _.method,
-            uri: alloc.dupe(u8, _.uri)?,
-            body: if (_.body.len > 0) alloc.dupe(u8, _.body)? else [],
+            uri: unsafe { alloc.dupe(u8, _.uri) }?,
+            body: if (_.body.len > 0) unsafe { alloc.dupe(u8, _.body) }? else [],
         };
         errdefer out.deinit(alloc);
         for (h of _.headers.items) out.headers.append(alloc, h.clone(alloc)?)?;
@@ -96,8 +96,8 @@ pub struct HttpRequest {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.uri.len > 0) alloc.free(_.uri);
-        if (_.body.len > 0) alloc.free(_.body);
+        if (_.uri.len > 0) unsafe { alloc.free(_.uri); }
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         for (*h of _.headers.items) h.deinit(alloc);
         _.headers.deinit(alloc);
         _.uri = [];
@@ -112,7 +112,7 @@ pub struct HttpResponse {
     body: []u8 = [],
 
     static fn init(alloc: std.mem.Allocator, status: u16, body: []const u8): HttpResponse! {
-        return HttpResponse{ status: status, body: alloc.dupe(u8, body)? };
+        return HttpResponse{ status: status, body: unsafe { alloc.dupe(u8, body) }? };
     }
 
     fn addHeader(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): ! {
@@ -131,14 +131,14 @@ pub struct HttpResponse {
     }
 
     fn clone(alloc: std.mem.Allocator): HttpResponse! {
-        let out = HttpResponse{ status: _.status, body: if (_.body.len > 0) alloc.dupe(u8, _.body)? else [] };
+        let out = HttpResponse{ status: _.status, body: if (_.body.len > 0) unsafe { alloc.dupe(u8, _.body) }? else [] };
         errdefer out.deinit(alloc);
         for (h of _.headers.items) out.headers.append(alloc, h.clone(alloc)?)?;
         return out;
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.body.len > 0) alloc.free(_.body);
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         for (*h of _.headers.items) h.deinit(alloc);
         _.headers.deinit(alloc);
         _.body = [];
@@ -155,8 +155,8 @@ pub struct MockRoute {
     simulate_timeout: bool = false,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.uri_prefix.len > 0) alloc.free(_.uri_prefix);
-        if (_.body.len > 0) alloc.free(_.body);
+        if (_.uri_prefix.len > 0) unsafe { alloc.free(_.uri_prefix); }
+        if (_.body.len > 0) unsafe { alloc.free(_.body); }
         _.uri_prefix = [];
         _.body = [];
     }
@@ -170,10 +170,10 @@ pub struct MockHttpClient {
     static fn init(): MockHttpClient { return MockHttpClient{}; }
 
     fn enqueue(*_, alloc: std.mem.Allocator, uri_prefix: []const u8, status: u16, body: []const u8, repeatable: bool, timeout: bool): ! {
-        const p = alloc.dupe(u8, uri_prefix)?;
-        errdefer alloc.free(p);
-        const b: []u8 = if (body.len > 0) alloc.dupe(u8, body)? else alloc.alloc(u8, 0)?;
-        errdefer if (b.len > 0) alloc.free(b);
+        const p = unsafe { alloc.dupe(u8, uri_prefix) }?;
+        errdefer { unsafe { alloc.free(p); } }
+        const b: []u8 = if (body.len > 0) unsafe { alloc.dupe(u8, body) }? else unsafe { alloc.alloc(u8, 0) }?;
+        errdefer if (b.len > 0) unsafe { alloc.free(b); }
         _.routes.append(alloc, MockRoute{ uri_prefix: p, status: status, body: b, repeatable: repeatable, simulate_timeout: timeout })?;
     }
 

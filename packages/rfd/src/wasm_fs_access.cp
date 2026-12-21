@@ -13,8 +13,8 @@ pub struct WebFileBlob {
     pub last_modified_ms: u64,
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8, data: []const u8, last_mod: u64): !WebFileBlob {
-        const nm = try allocator.dupe(u8, name);
-        errdefer allocator.free(nm);
+        const nm = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(nm); } }
         let ext: []const u8 = "";
         let i = name.len;
         while (i > 0) {
@@ -24,9 +24,9 @@ pub struct WebFileBlob {
                 break;
             }
         }
-        const mime = try allocator.dupe(u8, extensionToMimeType(ext));
-        errdefer allocator.free(mime);
-        const bytes = try allocator.dupe(u8, data);
+        const mime = try unsafe { allocator.dupe(u8, extensionToMimeType(ext)) };
+        errdefer { unsafe { allocator.free(mime); } }
+        const bytes = try unsafe { allocator.dupe(u8, data) };
         return WebFileBlob {
             name: nm,
             mime_type: mime,
@@ -36,9 +36,9 @@ pub struct WebFileBlob {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.mime_type);
-        allocator.free(_.data);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.mime_type); }
+        unsafe { allocator.free(_.data); }
     }
 
     pub fn size(): usize {
@@ -53,8 +53,8 @@ pub struct WebFileBlob {
     }
 
     pub fn overwrite(*_, allocator: std.mem.Allocator, new_data: []const u8): !void {
-        const dup = try allocator.dupe(u8, new_data);
-        allocator.free(_.data);
+        const dup = try unsafe { allocator.dupe(u8, new_data) };
+        unsafe { allocator.free(_.data); }
         _.data = dup;
     }
 }
@@ -139,13 +139,13 @@ pub fn sanitizeFileName(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
 
 pub fn ensureSaveExtension(allocator: std.mem.Allocator, filename: []const u8, default_ext: []const u8): ![]u8 {
     if (default_ext.len == 0 or std.mem.eql(u8, default_ext, "*")) {
-        return allocator.dupe(u8, filename);
+        return unsafe { allocator.dupe(u8, filename) };
     }
     const clean_ext = std.mem.trimStart(u8, default_ext, ".");
     if (filename.len > clean_ext.len + 1) {
         const dot_idx = filename.len - clean_ext.len - 1;
         if (filename[dot_idx] == '.' and std.ascii.eqlIgnoreCase(filename[dot_idx + 1 ..], clean_ext)) {
-            return allocator.dupe(u8, filename);
+            return unsafe { allocator.dupe(u8, filename) };
         }
     }
     return std.fmt.allocPrint(allocator, "{s}.{s}", .{ filename, clean_ext });

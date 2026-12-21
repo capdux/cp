@@ -1,6 +1,8 @@
 // Cytoscape Node Shapes: all 25 built-in node shapes with polygon generation, hit testing, line intersection, and SVG path emission
 // Faithfully ported from cytoscape/src/extensions/renderer/base/node-shapes.mjs & canvas/node-shapes.mjs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Point, BoundingBox, PI, TWO_PI, EPSILON,
     pointInsideNormalizedPolygon, intersectLineEllipse, intersectLineRectangle,
@@ -97,7 +99,7 @@ pub fn nodeShapeName(kind: NodeShapeKind): []const u8 {
 
 /// Generate normalized [-1, 1] vertices for a regular N-gon starting at `startAngle`.
 pub fn generateRegularPolygon(allocator: std.mem.Allocator, sides: usize, startAngle: f64): ![]Point {
-    let pts = try allocator.alloc(Point, sides);
+    let pts = try unsafe { allocator.alloc(Point, sides) };
     const step = TWO_PI / @as(f64, @floatFromInt(sides));
     let i: usize = 0;
     while (i < sides) {
@@ -112,14 +114,14 @@ pub fn generateRegularPolygon(allocator: std.mem.Allocator, sides: usize, startA
 pub fn getShapeNormalizedPolygon(allocator: std.mem.Allocator, kind: NodeShapeKind): ![]Point {
     switch (kind) {
         NodeShapeKind.Triangle, NodeShapeKind.RoundTriangle => {
-            let pts = try allocator.alloc(Point, 3);
+            let pts = try unsafe { allocator.alloc(Point, 3) };
             pts[0] = Point{ x: 0.0, y: -1.0 };
             pts[1] = Point{ x: 1.0, y: 1.0 };
             pts[2] = Point{ x: -1.0, y: 1.0 };
             return pts;
         },
         NodeShapeKind.Rectangle, NodeShapeKind.RoundRectangle, NodeShapeKind.BottomRoundRectangle, NodeShapeKind.Barrel => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: -1.0, y: -1.0 };
             pts[1] = Point{ x: 1.0, y: -1.0 };
             pts[2] = Point{ x: 1.0, y: 1.0 };
@@ -127,7 +129,7 @@ pub fn getShapeNormalizedPolygon(allocator: std.mem.Allocator, kind: NodeShapeKi
             return pts;
         },
         NodeShapeKind.CutRectangle => {
-            let pts = try allocator.alloc(Point, 8);
+            let pts = try unsafe { allocator.alloc(Point, 8) };
             const c: f64 = 0.75;
             pts[0] = Point{ x: -c, y: -1.0 };
             pts[1] = Point{ x: c, y: -1.0 };
@@ -140,7 +142,7 @@ pub fn getShapeNormalizedPolygon(allocator: std.mem.Allocator, kind: NodeShapeKi
             return pts;
         },
         NodeShapeKind.Rhomboid => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: -0.33, y: -1.0 };
             pts[1] = Point{ x: 1.0, y: -1.0 };
             pts[2] = Point{ x: 0.33, y: 1.0 };
@@ -148,7 +150,7 @@ pub fn getShapeNormalizedPolygon(allocator: std.mem.Allocator, kind: NodeShapeKi
             return pts;
         },
         NodeShapeKind.Diamond, NodeShapeKind.RoundDiamond => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: 0.0, y: -1.0 };
             pts[1] = Point{ x: 1.0, y: 0.0 };
             pts[2] = Point{ x: 0.0, y: 1.0 };
@@ -162,7 +164,7 @@ pub fn getShapeNormalizedPolygon(allocator: std.mem.Allocator, kind: NodeShapeKi
             return try generateRegularPolygon(allocator, 6, 0.0);
         },
         NodeShapeKind.ConcaveHexagon => {
-            let pts = try allocator.alloc(Point, 6);
+            let pts = try unsafe { allocator.alloc(Point, 6) };
             pts[0] = Point{ x: -1.0, y: -0.95 };
             pts[1] = Point{ x: 1.0, y: -0.95 };
             pts[2] = Point{ x: 0.75, y: 0.0 };
@@ -179,7 +181,7 @@ pub fn getShapeNormalizedPolygon(allocator: std.mem.Allocator, kind: NodeShapeKi
         },
         NodeShapeKind.Star => {
             // 5-pointed star (10 alternating outer/inner vertices)
-            let pts = try allocator.alloc(Point, 10);
+            let pts = try unsafe { allocator.alloc(Point, 10) };
             const innerR: f64 = 0.42;
             let i: usize = 0;
             while (i < 10) {
@@ -191,7 +193,7 @@ pub fn getShapeNormalizedPolygon(allocator: std.mem.Allocator, kind: NodeShapeKi
             return pts;
         },
         NodeShapeKind.Tag, NodeShapeKind.RoundTag => {
-            let pts = try allocator.alloc(Point, 5);
+            let pts = try unsafe { allocator.alloc(Point, 5) };
             pts[0] = Point{ x: -1.0, y: -1.0 };
             pts[1] = Point{ x: 0.25, y: -1.0 };
             pts[2] = Point{ x: 1.0, y: 0.0 };
@@ -200,7 +202,7 @@ pub fn getShapeNormalizedPolygon(allocator: std.mem.Allocator, kind: NodeShapeKi
             return pts;
         },
         NodeShapeKind.Vee => {
-            let pts = try allocator.alloc(Point, 4);
+            let pts = try unsafe { allocator.alloc(Point, 4) };
             pts[0] = Point{ x: -1.0, y: -1.0 };
             pts[1] = Point{ x: 0.0, y: -0.33 };
             pts[2] = Point{ x: 1.0, y: -1.0 };
@@ -255,7 +257,7 @@ pub fn checkPointInNodeShape(
         },
         else => {
             const poly = try getShapeNormalizedPolygon(allocator, kind);
-            defer allocator.free(poly);
+            defer { unsafe { allocator.free(poly); } }
             return pointInsideNormalizedPolygon(x, y, poly, cx, cy, w, h, padding);
         },
     }
@@ -284,7 +286,7 @@ pub fn intersectLineNodeShape(
         },
         else => {
             const poly = try getShapeNormalizedPolygon(allocator, kind);
-            defer allocator.free(poly);
+            defer { unsafe { allocator.free(poly); } }
             return intersectLineNormalizedPolygon(x, y, cx, cy, w, h, poly, padding);
         },
     }
@@ -298,8 +300,7 @@ pub fn nodeShapeSvgPath(
     w: f64, h: f64,
     cornerRadius: f64,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const hw = w * 0.5;
     const hh = h * 0.5;
 
@@ -309,9 +310,9 @@ pub fn nodeShapeSvgPath(
             "M {d:.2} {d:.2} A {d:.2} {d:.2} 0 1 0 {d:.2} {d:.2} A {d:.2} {d:.2} 0 1 0 {d:.2} {d:.2} Z",
             .{ cx - hw, cy, hw, hh, cx + hw, cy, hw, hh, cx - hw, cy },
         );
-        defer allocator.free(s);
-        try out.appendSlice(allocator, s);
-        return try out.toOwnedSlice(allocator);
+        defer { unsafe { allocator.free(s); } }
+        try out.appendSlice(s);
+        return try out.toOwnedSlice();
     }
 
     if (kind == NodeShapeKind.RoundRectangle) {
@@ -335,13 +336,13 @@ pub fn nodeShapeSvgPath(
                 x1, y1, x1 + r, y1,
             },
         );
-        defer allocator.free(s);
-        try out.appendSlice(allocator, s);
-        return try out.toOwnedSlice(allocator);
+        defer { unsafe { allocator.free(s); } }
+        try out.appendSlice(s);
+        return try out.toOwnedSlice();
     }
 
     const poly = try getShapeNormalizedPolygon(allocator, kind);
-    defer allocator.free(poly);
+    defer { unsafe { allocator.free(poly); } }
 
     let i: usize = 0;
     while (i < poly.len) {
@@ -349,10 +350,10 @@ pub fn nodeShapeSvgPath(
         const py = cy + poly[i].y * hh;
         const cmd = if (i == 0) "M" else "L";
         const seg = try std.fmt.allocPrint(allocator, "{s} {d:.2} {d:.2} ", .{ cmd, px, py });
-        defer allocator.free(seg);
-        try out.appendSlice(allocator, seg);
+        defer { unsafe { allocator.free(seg); } }
+        try out.appendSlice(seg);
         i += 1;
     }
-    try out.append(allocator, 'Z');
-    return try out.toOwnedSlice(allocator);
+    try out.appendByte('Z');
+    return try out.toOwnedSlice();
 }

@@ -3,6 +3,8 @@ import { H3Event, setResponseHeader, appendResponseHeader } from "./event.cp";
 import { sendNoContent } from "./response.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum CorsOriginMode {
     Wildcard,
     Null,
@@ -75,14 +77,14 @@ pub fn appendCorsPreflightHeaders(event: *H3Event, allocator: std.mem.Allocator,
     }
     if (opts.methods.len > 0) {
         const joined = try joinWithComma(allocator, opts.methods);
-        defer allocator.free(joined);
+        defer { unsafe { allocator.free(joined); } }
         try setResponseHeader(event, allocator, "access-control-allow-methods", joined);
     } else if (req_method := event.req.headers.get("access-control-request-method")) {
         try setResponseHeader(event, allocator, "access-control-allow-methods", req_method);
     }
     if (opts.allow_headers.len > 0) {
         const joined = try joinWithComma(allocator, opts.allow_headers);
-        defer allocator.free(joined);
+        defer { unsafe { allocator.free(joined); } }
         try setResponseHeader(event, allocator, "access-control-allow-headers", joined);
     } else if (req_hdrs := event.req.headers.get("access-control-request-headers")) {
         try setResponseHeader(event, allocator, "access-control-allow-headers", req_hdrs);
@@ -100,7 +102,7 @@ pub fn appendCorsActualHeaders(event: *H3Event, allocator: std.mem.Allocator, op
     }
     if (opts.expose_headers.len > 0) {
         const joined = try joinWithComma(allocator, opts.expose_headers);
-        defer allocator.free(joined);
+        defer { unsafe { allocator.free(joined); } }
         try setResponseHeader(event, allocator, "access-control-expose-headers", joined);
     }
 }
@@ -118,12 +120,11 @@ pub fn handleCors(event: *H3Event, allocator: std.mem.Allocator, opts: H3CorsOpt
 }
 
 fn joinWithComma(allocator: std.mem.Allocator, items: []const []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..items.len) {
         const idx = @as(usize, @intCast(i));
-        if (idx > 0) try out.appendSlice(allocator, ", ");
-        try out.appendSlice(allocator, items[idx]);
+        if (idx > 0) try out.appendSlice(", ");
+        try out.appendSlice(items[idx]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

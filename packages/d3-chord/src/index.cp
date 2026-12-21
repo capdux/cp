@@ -39,8 +39,8 @@ pub struct Chords {
     pub groups: []ChordGroup,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.chords);
-        allocator.free(_.groups);
+        unsafe { allocator.free(_.chords); }
+        unsafe { allocator.free(_.groups); }
     }
 }
 
@@ -111,23 +111,23 @@ pub struct ChordLayout {
     pub fn sortChords(*_, cmp: Comparator?): *ChordLayout { _.sort_chords = cmp; return _; }
 
     pub fn compute(allocator: std.mem.Allocator, matrix: []const f64, n: usize): !Chords {
-        let m = try allocator.alloc(f64, n * n);
-        defer allocator.free(m);
+        let m = try unsafe { allocator.alloc(f64, n * n) };
+        defer { unsafe { allocator.free(m); } }
         for (i of 0..n) {
             for (j of 0..n) {
                 m[i * n + j] = if (_.transpose) matrix[j * n + i] else matrix[i * n + j];
             }
         }
 
-        let group_sums = try allocator.alloc(f64, n);
-        defer allocator.free(group_sums);
-        let group_index = try allocator.alloc(usize, n);
-        defer allocator.free(group_index);
-        let slots = try allocator.alloc(ChordSlot, n * n);
-        defer allocator.free(slots);
+        let group_sums = try unsafe { allocator.alloc(f64, n) };
+        defer { unsafe { allocator.free(group_sums); } }
+        let group_index = try unsafe { allocator.alloc(usize, n) };
+        defer { unsafe { allocator.free(group_index); } }
+        let slots = try unsafe { allocator.alloc(ChordSlot, n * n) };
+        defer { unsafe { allocator.free(slots); } }
         for (idx of 0..slots.len) slots[idx] = ChordSlot {};
-        let groups = try allocator.alloc(ChordGroup, n);
-        errdefer allocator.free(groups);
+        let groups = try unsafe { allocator.alloc(ChordGroup, n) };
+        errdefer { unsafe { allocator.free(groups); } }
 
         let total: f64 = 0.0;
         for (i of 0..n) {
@@ -228,7 +228,7 @@ pub fn chordDirected(): ChordLayout { return ChordLayout { directed: true }; }
 
 fn appendFmt(allocator: std.mem.Allocator, buf: *std.ArrayList(u8), comptime fmt: string, args: anytype): !void {
     const s = try std.fmt.allocPrint(allocator, fmt, args);
-    defer allocator.free(s);
+    defer { unsafe { allocator.free(s); } }
     try buf.appendSlice(allocator, s);
 }
 

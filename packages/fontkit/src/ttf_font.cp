@@ -219,7 +219,7 @@ pub struct TTFFont {
             gasp: gaspTbl,
             cff: cffTbl,
             glyfBytes: glyfBytes,
-            variationCoords: try allocator.alloc(f64, 0),
+            variationCoords: try unsafe { allocator.alloc(f64, 0) },
             allocator: allocator,
         };
     }
@@ -244,7 +244,7 @@ pub struct TTFFont {
         if (_.cpal != null) _.cpal.?.deinit();
         if (_.gasp != null) _.gasp.?.deinit();
         if (_.cff != null) _.cff.?.deinit();
-        _.allocator.free(_.variationCoords);
+        unsafe { _.allocator.free(_.variationCoords); }
     }
 
     // ---- Metadata properties ----
@@ -310,7 +310,7 @@ pub struct TTFFont {
             const proc = CmapProcessor.init(&_.cmap.?);
             return try proc.getCharacterSet(allocator);
         }
-        return try allocator.alloc(u32, 0);
+        return try unsafe { allocator.alloc(u32, 0) };
     }
 
     pub fn getAdvanceWidth(gid: u16): u16 {
@@ -366,7 +366,7 @@ pub struct TTFFont {
     /// Full text layout pipeline: UTF-8 -> code points -> script detection -> shaper -> GSUB -> GPOS / kern.
     pub fn layout(allocator: std.mem.Allocator, text: []const u8, userFeatures: []const []const u8): !GlyphRun {
         const cps = try utf8ToCodePoints(allocator, text);
-        defer allocator.free(cps);
+        defer { unsafe { allocator.free(cps); } }
 
         const script = scriptForCodePoints(cps);
         const dir = directionForScript(script);
@@ -419,8 +419,8 @@ pub struct TTFFont {
         }
 
         // Initialize glyph positions from hmtx
-        let positions = try allocator.alloc(GlyphPosition, glyphs.items.len);
-        errdefer allocator.free(positions);
+        let positions = try unsafe { allocator.alloc(GlyphPosition, glyphs.items.len) };
+        errdefer { unsafe { allocator.free(positions); } }
         let p: usize = 0;
         while (p < glyphs.items.len) {
             const adv = @as(i32, _.getAdvanceWidth(glyphs.items[p].id));

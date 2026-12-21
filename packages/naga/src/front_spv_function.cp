@@ -3,6 +3,8 @@
 // Ported from `naga-31.0.1/src/front/spv/{function,image}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span } from "./span.cp";
 import { Handle, Range, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -561,7 +563,7 @@ pub fn consumeSwitch(
         }
     }
 
-    let cases_list = std.ArrayListUnmanaged(SwitchCaseBody).empty;
+    let cases_list = ManagedVec<SwitchCaseBody>.init(state.allocator);
     for (group of state.switch_cases.items) {
         if (group.target_id == default_id) {
             continue;
@@ -577,7 +579,7 @@ pub fn consumeSwitch(
         };
 
         for (lit_val of group.literals.items) {
-            try cases_list.append(state.allocator, SwitchCaseBody{
+            try cases_list.push(SwitchCaseBody{
                 value: lit_val,
                 body_idx: case_body_idx,
             });
@@ -731,7 +733,7 @@ fn lowerBodyImpl(
                 );
             },
             .Switch { selector, cases, default } => {
-                let ir_cases = std.ArrayListUnmanaged(SwitchCase).empty;
+                let ir_cases = ManagedVec<SwitchCase>.init(allocator);
                 for (c of cases.items) {
                     const c_body = try lowerBodyImpl(allocator, blocks, bodies, c.body_idx);
                     let fall_through = true;
@@ -741,14 +743,14 @@ fn lowerBodyImpl(
                             fall_through = false;
                         }
                     }
-                    try ir_cases.append(allocator, SwitchCase{
+                    try ir_cases.push(SwitchCase{
                         value: .I32(c.value),
                         body: c_body,
                         fall_through: fall_through,
                     });
                 }
                 const def_body = try lowerBodyImpl(allocator, blocks, bodies, default);
-                try ir_cases.append(allocator, SwitchCase{
+                try ir_cases.push(SwitchCase{
                     value: .Default,
                     body: def_body,
                     fall_through: false,
@@ -875,10 +877,10 @@ pub fn parseFunctionHeader(
         i += 1;
     }
 
-    let parameters_sampling = std.ArrayListUnmanaged(SamplingFlags).empty;
+    let parameters_sampling = ManagedVec<SamplingFlags>.init(state.allocator);
     let s_idx: usize = 0;
     while (s_idx < fun.arguments.items.len) {
-        try parameters_sampling.append(state.allocator, SamplingFlags.EMPTY);
+        try parameters_sampling.push(SamplingFlags.EMPTY);
         s_idx += 1;
     }
 
@@ -1037,7 +1039,7 @@ pub fn processEntryPoint(
 
                         let active_members = sub_members;
                         if (culled_any) {
-                            let new_mems = try state.allocator.alloc(StructMember, sub_members.len);
+                            let new_mems = try unsafe { state.allocator.alloc(StructMember, sub_members.len) };
                             let mi: usize = 0;
                             while (mi < sub_members.len) {
                                 let m = sub_members[mi];
@@ -1190,8 +1192,8 @@ pub fn processEntryPoint(
         members.deinit(state.allocator);
         components.deinit(state.allocator);
     } else if (members.items.len > 1) {
-        let spans = try state.allocator.alloc(Span, components.items.len);
-        defer state.allocator.free(spans);
+        let spans = try unsafe { state.allocator.alloc(Span, components.items.len) };
+        defer { unsafe { state.allocator.free(spans); } }
         let si: usize = 0;
         while (si < components.items.len) {
             spans[si] = function.expressions.getSpan(components.items[si]);
@@ -1331,7 +1333,7 @@ pub fn extractImageCoordinates(
             let extracted: Handle(Expression) = base;
             if (req_vs := required_size) {
                 const n = req_vs.asUsize();
-                let comps = try allocator.alloc(Handle(Expression), n);
+                let comps = try unsafe { allocator.alloc(Handle(Expression), n) };
                 let idx: u32 = 0;
                 while (idx < req_vs.asU32()) {
                     comps[usize(idx)] = try ctx.expressions.append(
@@ -1370,7 +1372,7 @@ pub fn extractImageCoordinates(
             let divided: Handle(Expression) = base;
             if (req_vs := required_size) {
                 const n = req_vs.asUsize();
-                let comps = try allocator.alloc(Handle(Expression), n);
+                let comps = try unsafe { allocator.alloc(Handle(Expression), n) };
                 let idx: u32 = 0;
                 while (idx < req_vs.asU32()) {
                     const temp = try ctx.expressions.append(

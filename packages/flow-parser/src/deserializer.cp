@@ -1,5 +1,7 @@
 // flow-parser/src/deserializer.cp — Binary AST Serializer & Deserializer (Flow/Hermes wire protocol)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     AstNode,
     Comment,
@@ -298,12 +300,12 @@ pub struct FlowParserDeserializer {
             const isList = (try _.next()) != 0;
             if (isList) {
                 const count = try _.next();
-                let list = std.ArrayListUnmanaged(*AstNode).empty;
+                let list = ManagedVec<*AstNode>.init(_.alloc);
                 let j: u32 = 0;
                 while (j < count) {
                     const childRes = try _.deserializeNode();
                     if (child := childRes.node) {
-                        try list.append(_.alloc, child);
+                        try list.push(child);
                     }
                     j += 1;
                 }
@@ -330,12 +332,12 @@ pub struct FlowParserDeserializer {
 
         // Body
         const bodyCount = try _.next();
-        let body = std.ArrayListUnmanaged(*AstNode).empty;
+        let body = ManagedVec<*AstNode>.init(_.alloc);
         let i: u32 = 0;
         while (i < bodyCount) {
             const stmtRes = try _.deserializeNode();
             if (stmt := stmtRes.node) {
-                try body.append(_.alloc, stmt);
+                try body.push(stmt);
             }
             i += 1;
         }
@@ -343,14 +345,14 @@ pub struct FlowParserDeserializer {
 
         // Comments
         const commentCount = try _.next();
-        let comments = std.ArrayListUnmanaged(Comment).empty;
+        let comments = ManagedVec<Comment>.init(_.alloc);
         i = 0;
         while (i < commentCount) {
             const cTypeWord = try _.next();
             const cLocId = try _.next();
             const cVal = try _.readStringOrEmpty();
             const cType: CommentType = if (cTypeWord == 0) .Block else .Line;
-            try comments.append(_.alloc, Comment.init(cType, cVal, try _.lookupLoc(cLocId), try _.lookupRange(cLocId)));
+            try comments.push(Comment.init(cType, cVal, try _.lookupLoc(cLocId), try _.lookupRange(cLocId)));
             i += 1;
         }
 
@@ -363,7 +365,7 @@ pub struct FlowParserDeserializer {
 
         // Tokens
         const tokenCount = try _.next();
-        let tokens = std.ArrayListUnmanaged(Token).empty;
+        let tokens = ManagedVec<Token>.init(_.alloc);
         i = 0;
         while (i < tokenCount) {
             const tKindWord = try _.next();
@@ -371,7 +373,7 @@ pub struct FlowParserDeserializer {
             const tVal = try _.readStringOrEmpty();
             const tRaw = try _.readStringOrEmpty();
             if (_.options.tokens) {
-                try tokens.append(_.alloc, Token.init(
+                try tokens.push(Token.init(
                     TokenType.fromIndex(tKindWord),
                     tVal,
                     tRaw,
@@ -385,12 +387,12 @@ pub struct FlowParserDeserializer {
 
         // Errors
         const errCount = try _.next();
-        let errors = std.ArrayListUnmanaged(ParseError).empty;
+        let errors = ManagedVec<ParseError>.init(_.alloc);
         i = 0;
         while (i < errCount) {
             const eLocId = try _.next();
             const eMsg = try _.readStringOrEmpty();
-            try errors.append(_.alloc, ParseError.init(eMsg, try _.lookupLoc(eLocId), try _.lookupRange(eLocId)));
+            try errors.push(ParseError.init(eMsg, try _.lookupLoc(eLocId), try _.lookupRange(eLocId)));
             i += 1;
         }
 

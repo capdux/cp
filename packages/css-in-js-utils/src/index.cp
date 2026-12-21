@@ -1,5 +1,7 @@
 // Source: npm/css-in-js-utils@3.1.0 (https://github.com/robinweser/css-in-js-utils, MIT) | Upstream LOC: 189 -> CP LOC: 214 (113.2%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { toLowerByte, toUpperByte, strEq, startsWith } from "cap:ascii";
 import { hyphenateStyleName } from "../../hyphenate-style-name/src/index.cp";
 
@@ -73,12 +75,12 @@ fn camelCaseInto(property: string, buf: []u8): usize {
 }
 
 pub fn camelCaseProperty(alloc: std.mem.Allocator, property: string): ![]u8 {
-    let tmp = try alloc.alloc(u8, property.len);
+    let tmp = try unsafe { alloc.alloc(u8, property.len) };
     const n = camelCaseInto(property, tmp);
     if (n == property.len) return tmp;
-    let out = try alloc.alloc(u8, n);
+    let out = try unsafe { alloc.alloc(u8, n) };
     @memcpy(out, tmp[0..n]);
-    alloc.free(tmp);
+    unsafe { alloc.free(tmp); }
     return out;
 }
 
@@ -101,7 +103,7 @@ pub fn unprefixProperty(alloc: std.mem.Allocator, property: string): ![]u8 {
             break;
         }
     }
-    let out = try alloc.alloc(u8, rest.len);
+    let out = try unsafe { alloc.alloc(u8, rest.len) };
     if (rest.len > 0) {
         @memcpy(out, rest);
         out[0] = toLowerByte(out[0]);
@@ -110,8 +112,7 @@ pub fn unprefixProperty(alloc: std.mem.Allocator, property: string): ![]u8 {
 }
 
 pub fn unprefixValue(alloc: std.mem.Allocator, value: string): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < value.len) {
         let matched: usize = 0;
@@ -124,16 +125,16 @@ pub fn unprefixValue(alloc: std.mem.Allocator, value: string): ![]u8 {
         if (matched > 0) {
             i += matched;
         } else {
-            try out.append(alloc, value[i]);
+            try out.appendByte(value[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn normalizeProperty(alloc: std.mem.Allocator, property: string): ![]u8 {
     const camel = try camelCaseProperty(alloc, property);
-    defer alloc.free(camel);
+    defer { unsafe { alloc.free(camel); } }
     return unprefixProperty(alloc, camel);
 }
 
@@ -159,8 +160,8 @@ pub fn isUnitlessProperty(property: string): bool {
 
 pub fn cssifyDeclaration(alloc: std.mem.Allocator, property: string, value: string): ![]u8 {
     const hyp = try hyphenateProperty(alloc, property);
-    defer alloc.free(hyp);
-    let out = try alloc.alloc(u8, hyp.len + 1 + value.len);
+    defer { unsafe { alloc.free(hyp); } }
+    let out = try unsafe { alloc.alloc(u8, hyp.len + 1 + value.len) };
     @memcpy(out[0..hyp.len], hyp);
     out[hyp.len] = ':';
     @memcpy(out[hyp.len + 1 ..], value);
@@ -168,31 +169,29 @@ pub fn cssifyDeclaration(alloc: std.mem.Allocator, property: string, value: stri
 }
 
 pub fn resolveArrayValue(alloc: std.mem.Allocator, property: string, values: []const string): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const hyp = try hyphenateProperty(alloc, property);
-    defer alloc.free(hyp);
+    defer { unsafe { alloc.free(hyp); } }
     for (i of 0..values.len) {
         if (i > 0) {
-            try out.append(alloc, ';');
-            try out.appendSlice(alloc, hyp);
-            try out.append(alloc, ':');
+            try out.appendByte(';');
+            try out.appendSlice(hyp);
+            try out.appendByte(':');
         }
-        try out.appendSlice(alloc, values[i]);
+        try out.appendSlice(values[i]);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn cssifyObject(alloc: std.mem.Allocator, entries: []const StyleEntry): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..entries.len) {
-        if (i > 0) try out.append(alloc, ';');
+        if (i > 0) try out.appendByte(';');
         const decl = try cssifyDeclaration(alloc, entries[i].key, entries[i].value);
-        defer alloc.free(decl);
-        try out.appendSlice(alloc, decl);
+        defer { unsafe { alloc.free(decl); } }
+        try out.appendSlice(decl);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn assignStyle(alloc: std.mem.Allocator, base: []const StyleEntry, overrides: []const StyleEntry): ![]StyleEntry {

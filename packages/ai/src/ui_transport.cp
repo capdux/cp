@@ -161,7 +161,7 @@ pub fn processUIMessageSseString(
     sse_payload: string
 )! {
     let parts = try parseUIMessageStreamSse(allocator, sse_payload);
-    defer allocator.free(parts);
+    defer { unsafe { allocator.free(parts); } }
     try processUIMessageStreamParts(allocator, chat, parts);
 }
 
@@ -228,7 +228,7 @@ pub fn buildHttpChatRequest(
     chat_id: string,
     messages: []const UIMessage
 ): !HttpChatRequestPayload {
-    let msg_vals = try allocator.alloc(JSONValue, messages.len);
+    let msg_vals = try unsafe { allocator.alloc(JSONValue, messages.len) };
     let i: usize = 0;
     while (i < messages.len) {
         let txt = try messages[i].getText(allocator);
@@ -237,7 +237,7 @@ pub fn buildHttpChatRequest(
             .User => "user",
             .Assistant => "assistant",
         };
-        let entries = try allocator.alloc(JSONEntry, 3);
+        let entries = try unsafe { allocator.alloc(JSONEntry, 3) };
         entries[0] = JSONEntry{ key: "id", value: JSONValue.fromString(messages[i].id) };
         entries[1] = JSONEntry{ key: "role", value: JSONValue.fromString(role_str) };
         entries[2] = JSONEntry{ key: "content", value: JSONValue.fromString(txt) };

@@ -1,6 +1,8 @@
 // Source: npm/encoding-sniffer@1.0.2 (https://github.com/fb55/encoding-sniffer, MIT) | Upstream LOC: 1237 -> CP LOC: 1397 (112.9%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // https://html.spec.whatwg.org/multipage/syntax.html#prescan-a-byte-stream-to-determine-its-encoding
 
 /// Internal state machine states for the incremental HTML encoding sniffer.
@@ -514,7 +516,7 @@ pub struct Sniffer {
     /// Free internal buffers owned by this `Sniffer`.
     pub fn deinit(*_) {
         if (np := _.needs_pragma) {
-            _.alloc.free(np);
+            unsafe { _.alloc.free(np); }
             _.needs_pragma = null;
         }
         _.attribute_value.deinit(_.alloc);
@@ -522,7 +524,7 @@ pub struct Sniffer {
 
     fn clearNeedsPragma(*_) {
         if (np := _.needs_pragma) {
-            _.alloc.free(np);
+            unsafe { _.alloc.free(np); }
             _.needs_pragma = null;
         }
     }
@@ -893,7 +895,7 @@ pub struct Sniffer {
         }
 
         if (_.needs_pragma == null) {
-            _.needs_pragma = _.alloc.dupe(u8, _.attribute_value.items) catch null;
+            _.needs_pragma = unsafe { _.alloc.dupe(u8, _.attribute_value.items) } catch null;
         }
 
         _.attribute_value.clearRetainingCapacity();
@@ -1224,14 +1226,13 @@ pub struct TextDecoder {
 
         if (std.mem.eql(u8, _.encoding, "UTF-16LE") || std.mem.eql(u8, _.encoding, "UTF-16BE")) {
             const is_be = std.mem.eql(u8, _.encoding, "UTF-16BE");
-            let combined = std.ArrayListUnmanaged(u8).empty;
-            defer combined.deinit(alloc);
+            let combined = OwnedBytes.init(alloc);
 
             if (pb := _.pending_byte) {
-                try combined.append(alloc, pb);
+                try combined.appendByte(pb);
                 _.pending_byte = null;
             }
-            try combined.appendSlice(alloc, input_in);
+            try combined.appendSlice(input_in);
 
             let slice = combined.items;
             if (!_.bom_seen && slice.len >= 2) {
@@ -1338,7 +1339,7 @@ pub struct DecodeStream {
     /// Release all internal buffers and sniffer resources.
     pub fn deinit(*_) {
         for (buf of _.buffers.items) {
-            _.alloc.free(buf);
+            unsafe { _.alloc.free(buf); }
         }
         _.buffers.deinit(_.alloc);
         _.sniffer.deinit();
@@ -1353,7 +1354,7 @@ pub struct DecodeStream {
             _.read_bytes += chunk.len;
 
             if (_.read_bytes < _.max_bytes) {
-                const copy = try _.alloc.dupe(u8, chunk);
+                const copy = try unsafe { _.alloc.dupe(u8, chunk) };
                 try _.buffers.append(_.alloc, copy);
                 return;
             }
@@ -1362,7 +1363,7 @@ pub struct DecodeStream {
         try _.ensureDecoder();
         if (*decoder_ptr := _.decoder) {
             const decoded = try decoder_ptr.decode(_.alloc, chunk, true);
-            defer _.alloc.free(decoded);
+            defer { unsafe { _.alloc.free(decoded); } }
             if (decoded.len > 0) {
                 try _.output.appendSlice(_.alloc, decoded);
             }
@@ -1376,11 +1377,11 @@ pub struct DecodeStream {
         if (*decoder_ptr := _.decoder) {
             for (buf of _.buffers.items) {
                 const decoded = try decoder_ptr.decode(_.alloc, buf, true);
-                defer _.alloc.free(decoded);
+                defer { unsafe { _.alloc.free(decoded); } }
                 if (decoded.len > 0) {
                     try _.output.appendSlice(_.alloc, decoded);
                 }
-                _.alloc.free(buf);
+                unsafe { _.alloc.free(buf); }
             }
             _.buffers.clearRetainingCapacity();
         }
@@ -1394,7 +1395,7 @@ pub struct DecodeStream {
         if (*decoder_ptr := _.decoder) {
             const empty_slice: []const u8 = "";
             const decoded = try decoder_ptr.decode(_.alloc, empty_slice, false);
-            defer _.alloc.free(decoded);
+            defer { unsafe { _.alloc.free(decoded); } }
             if (decoded.len > 0) {
                 try _.output.appendSlice(_.alloc, decoded);
             }

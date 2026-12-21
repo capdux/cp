@@ -11,6 +11,8 @@ import { trimOws } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // MultipartPart
 // ============================================================================
@@ -32,9 +34,9 @@ pub struct MultipartPart {
         defer cd.deinit();
         try cd.apply(&hdrs);
 
-        const body_dup = try allocator.dupe(u8, val);
-        errdefer allocator.free(body_dup);
-        const name_dup = try allocator.dupe(u8, name_in);
+        const body_dup = try unsafe { allocator.dupe(u8, val) };
+        errdefer { unsafe { allocator.free(body_dup); } }
+        const name_dup = try unsafe { allocator.dupe(u8, name_in) };
 
         return MultipartPart {
             headers: hdrs,
@@ -61,13 +63,13 @@ pub struct MultipartPart {
         try cd.apply(&hdrs);
         * = try hdrs.insert(CONTENT_TYPE, ctype);
 
-        const body_dup = try allocator.dupe(u8, data_in);
-        errdefer allocator.free(body_dup);
-        const name_dup = try allocator.dupe(u8, name_in);
-        errdefer allocator.free(name_dup);
-        const fname_dup = try allocator.dupe(u8, fname_in);
-        errdefer allocator.free(fname_dup);
-        const ct_dup = try allocator.dupe(u8, ctype);
+        const body_dup = try unsafe { allocator.dupe(u8, data_in) };
+        errdefer { unsafe { allocator.free(body_dup); } }
+        const name_dup = try unsafe { allocator.dupe(u8, name_in) };
+        errdefer { unsafe { allocator.free(name_dup); } }
+        const fname_dup = try unsafe { allocator.dupe(u8, fname_in) };
+        errdefer { unsafe { allocator.free(fname_dup); } }
+        const ct_dup = try unsafe { allocator.dupe(u8, ctype) };
 
         return MultipartPart {
             headers: hdrs,
@@ -81,10 +83,10 @@ pub struct MultipartPart {
 
     pub fn deinit(*_) {
         _.headers.deinit();
-        _.allocator.free(_.body);
-        if (_.field_name != null) _.allocator.free(_.field_name.?);
-        if (_.file_name != null) _.allocator.free(_.file_name.?);
-        if (_.content_type_str != null) _.allocator.free(_.content_type_str.?);
+        unsafe { _.allocator.free(_.body); }
+        if (_.field_name != null) unsafe { _.allocator.free(_.field_name.?); }
+        if (_.file_name != null) unsafe { _.allocator.free(_.file_name.?); }
+        if (_.content_type_str != null) unsafe { _.allocator.free(_.content_type_str.?); }
     }
 
     pub fn name(): ([]const u8)? {
@@ -118,7 +120,7 @@ pub struct MultipartForm {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, boundary_in: []const u8): !MultipartForm {
-        const b = try allocator.dupe(u8, boundary_in);
+        const b = try unsafe { allocator.dupe(u8, boundary_in) };
         return MultipartForm {
             boundary_str: b,
             parts: std.ArrayList(MultipartPart).empty,
@@ -127,7 +129,7 @@ pub struct MultipartForm {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.boundary_str);
+        unsafe { _.allocator.free(_.boundary_str); }
         let i: usize = 0;
         while (i < _.parts.items.len) {
             _.parts.items[i].deinit();
@@ -173,11 +175,10 @@ pub struct MultipartForm {
 
     /// Format the `Content-Type` header value (`"multipart/form-data; boundary=<boundary>"`).
     pub fn contentTypeHeader(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "multipart/form-data; boundary=");
-        try out.appendSlice(allocator, _.boundary_str);
-        return out.toOwnedSlice(allocator);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("multipart/form-data; boundary=");
+        try out.appendSlice(_.boundary_str);
+        return out.toOwnedSlice();
     }
 
     /// Serialize all parts into an RFC 7578 wire-format multipart body.
@@ -208,10 +209,9 @@ pub struct MultipartForm {
         errdefer form.deinit();
 
         // Build delimiter "--<boundary>"
-        let delim = std.ArrayList(u8).empty;
-        defer delim.deinit(allocator);
-        try delim.appendSlice(allocator, "--");
-        try delim.appendSlice(allocator, boundary_in);
+        let delim = OwnedBytes.init(allocator);
+        try delim.appendSlice("--");
+        try delim.appendSlice(boundary_in);
         const d = delim.items;
 
         let pos = findSubslice(body, d, 0) orelse {
@@ -259,8 +259,8 @@ pub struct MultipartForm {
                 return null;
             }
             const payload = part_raw[hdr_sep + 4 .. part_raw.len];
-            const payload_dup = try allocator.dupe(u8, payload);
-            errdefer allocator.free(payload_dup);
+            const payload_dup = try unsafe { allocator.dupe(u8, payload) };
+            errdefer { unsafe { allocator.free(payload_dup); } }
 
             let fname_opt: ([]u8)? = null;
             let field_opt: ([]u8)? = null;
@@ -272,13 +272,13 @@ pub struct MultipartForm {
                 if (cd_parsed != null) {
                     let cd = cd_parsed.?;
                     defer cd.deinit();
-                    if (cd.name() != null) field_opt = try allocator.dupe(u8, cd.name().?);
-                    if (cd.filename() != null) fname_opt = try allocator.dupe(u8, cd.filename().?);
+                    if (cd.name() != null) field_opt = try unsafe { allocator.dupe(u8, cd.name().?) };
+                    if (cd.filename() != null) fname_opt = try unsafe { allocator.dupe(u8, cd.filename().?) };
                 }
             }
             const ct_raw = hdrs.getStr(CONTENT_TYPE);
             if (ct_raw != null) {
-                ctype_opt = try allocator.dupe(u8, trimOws(ct_raw.?));
+                ctype_opt = try unsafe { allocator.dupe(u8, trimOws(ct_raw.?)) };
             }
 
             try form.addPart(MultipartPart {
@@ -304,7 +304,7 @@ pub fn extractMultipartBoundary(allocator: std.mem.Allocator, content_type_heade
     if (!eqIgnoreCase(m.basetype(), "multipart")) return null;
     const b = m.param("boundary") orelse return null;
     if (b.len == 0) return null;
-    return allocator.dupe(u8, b) catch null;
+    return unsafe { allocator.dupe(u8, b) } catch null;
 }
 
 fn findSubslice(haystack: []const u8, needle: []const u8, start: usize): usize? {

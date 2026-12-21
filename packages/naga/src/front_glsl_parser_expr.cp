@@ -2,6 +2,8 @@
 // Ported from `naga-31.0.1/src/front/glsl/{parser/expressions,functions,context}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Span } from "./span.cp";
 import { Handle, Arena, UniqueArena } from "./arena.cp";
 import {
@@ -135,7 +137,7 @@ pub struct TokenStream {
             _.index += 1;
             return tok;
         }
-        let exp_arr = allocator.alloc(ExpectedToken, 1) catch return null;
+        let exp_arr = unsafe { allocator.alloc(ExpectedToken, 1) } catch return null;
         exp_arr[0] = .Token(expected);
         errors.append(allocator, GlslError.new(
             .InvalidToken { found: tok.value, expected: exp_arr },
@@ -156,7 +158,7 @@ pub struct TokenStream {
                 return tok;
             },
             else => {
-                let exp_arr = allocator.alloc(ExpectedToken, 1) catch return null;
+                let exp_arr = unsafe { allocator.alloc(ExpectedToken, 1) } catch return null;
                 exp_arr[0] = .Identifier;
                 errors.append(allocator, GlslError.new(
                     .InvalidToken { found: tok.value, expected: exp_arr },
@@ -1342,14 +1344,13 @@ fn lowerUserFunctionCall(
     // Lower all arguments (initially as RHS; out/inout pointers handled below)
     let raw_args = std.ArrayListUnmanaged(Handle(Expression)).empty;
     defer raw_args.deinit(allocator);
-    let arg_types = std.ArrayListUnmanaged(TypeInner).empty;
-    defer arg_types.deinit(allocator);
+    let arg_types = ManagedVec<TypeInner>.init(allocator);
 
     for (ah of arg_hirs) {
         const low = try lowerHirExpr(allocator, state, ctx, stmt, ah, .Rhs, body);
         const val = try ctx.loadIfPointer(allocator, low.handle, span, body);
         try raw_args.append(allocator, val);
-        try arg_types.append(allocator, try ctx.resolveTypeInner(allocator, val, span));
+        try arg_types.push(try ctx.resolveTypeInner(allocator, val, span));
     }
 
     // Select best matching overload
@@ -1531,7 +1532,7 @@ fn lowerTypeConstructor(
                         else => try comps.append(allocator, conv),
                     }
                 }
-                const comp_slice = try allocator.dupe(Handle(Expression), comps.items);
+                const comp_slice = try unsafe { allocator.dupe(Handle(Expression), comps.items) };
                 ctor_out = try ctx.addExpression(allocator, .Compose {
                     ty: ty_handle,
                     components: comp_slice,
@@ -1553,10 +1554,10 @@ fn lowerTypeConstructor(
                 const a0_inner = try ctx.resolveTypeInner(allocator, a0, span);
                 if (a0_inner == .Scalar) {
                     const diag = try ctx.explicitConversion(allocator, a0, span, target_scalar, body);
-                    let col_exprs = try allocator.alloc(Handle(Expression), col_count);
+                    let col_exprs = try unsafe { allocator.alloc(Handle(Expression), col_count) };
                     let c: usize = 0;
                     while (c < col_count) {
-                        let row_exprs = try allocator.alloc(Handle(Expression), row_count);
+                        let row_exprs = try unsafe { allocator.alloc(Handle(Expression), row_count) };
                         let r: usize = 0;
                         while (r < row_count) {
                             row_exprs[r] = if (r == c) diag else zero_expr;
@@ -1596,11 +1597,11 @@ fn lowerTypeConstructor(
                     }
                 }
 
-                let col_exprs = try allocator.alloc(Handle(Expression), col_count);
+                let col_exprs = try unsafe { allocator.alloc(Handle(Expression), col_count) };
                 let idx: usize = 0;
                 let c: usize = 0;
                 while (c < col_count) {
-                    let row_exprs = try allocator.alloc(Handle(Expression), row_count);
+                    let row_exprs = try unsafe { allocator.alloc(Handle(Expression), row_count) };
                     let r: usize = 0;
                     while (r < row_count) {
                         if (idx < flat.items.len) {
@@ -1625,7 +1626,7 @@ fn lowerTypeConstructor(
         },
 
         .Struct | .Array => {
-            const comp_slice = try allocator.dupe(Handle(Expression), args.items);
+            const comp_slice = try unsafe { allocator.dupe(Handle(Expression), args.items) };
             ctor_out = try ctx.addExpression(allocator, .Compose {
                 ty: ty_handle,
                 components: comp_slice,

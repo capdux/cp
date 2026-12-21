@@ -2,6 +2,8 @@
 // Ported from `naga-31.0.1/src/front/glsl/error.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Span, SourceLocation, SpanContext, formatSpannedError, replaceControlChars } from "./span.cp";
 import { TokenValue, PreprocessorError } from "./front_glsl_lexer.cp";
 
@@ -270,7 +272,7 @@ pub struct GlslError {
     /// Formats this error with source line context.
     fn emitToString(allocator: std.mem.Allocator, source: string): ([]u8)! {
         const msg = try _.kind.formatMessage(allocator);
-        defer allocator.free(msg);
+        defer { unsafe { allocator.free(msg); } }
         const spans: [1]SpanContext = [SpanContext.new(_.meta, "here")];
         return formatSpannedError(allocator, source, msg, &spans);
     }
@@ -319,19 +321,18 @@ pub struct ParseErrors {
     /// Emits all errors formatted with a custom file path label.
     fn emitToStringWithPath(allocator: std.mem.Allocator, source: string, path: string): ([]u8)! {
         const clean_source = try replaceControlChars(allocator, source);
-        defer allocator.free(clean_source);
+        defer { unsafe { allocator.free(clean_source); } }
 
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         for (err of _.errors.items) {
-            try out.appendSlice(allocator, path);
-            try out.appendSlice(allocator, ": ");
+            try out.appendSlice(path);
+            try out.appendSlice(": ");
             const formatted = try err.emitToString(allocator, clean_source);
-            defer allocator.free(formatted);
-            try out.appendSlice(allocator, formatted);
-            try out.append(allocator, '\n');
+            defer { unsafe { allocator.free(formatted); } }
+            try out.appendSlice(formatted);
+            try out.appendByte('\n');
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }

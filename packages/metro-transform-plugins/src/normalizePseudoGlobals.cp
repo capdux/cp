@@ -56,7 +56,7 @@ pub fn addParamsToDefineCall(allocator: std.mem.Allocator, code: []const u8, par
             DefineParamKind.String => try appendQuotedString(allocator, &out, p.str_val),
             DefineParamKind.Int => {
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{p.int_val});
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             },
             DefineParamKind.Bool => try out.appendSlice(allocator, if (p.bool_val) "true" else "false"),
@@ -138,7 +138,7 @@ pub fn getShortName(allocator: std.mem.Allocator, full_name: []const u8, used_na
     for (ch of candidates.items) {
         let buf: [1]u8 = .{ch};
         if (!containsStr(used_names.items, buf[0..1])) {
-            const owned = try allocator.dupe(u8, buf[0..1]);
+            const owned = try unsafe { allocator.dupe(u8, buf[0..1]) };
             try used_names.append(allocator, owned);
             return owned;
         }
@@ -155,13 +155,13 @@ pub fn normalizePseudoGlobals(
 ): ![][]u8 {
     let renamed = std.ArrayList([]u8).empty;
     errdefer {
-        for (s of renamed.items) allocator.free(s);
+        for (s of renamed.items) unsafe { allocator.free(s); }
         renamed.deinit(allocator);
     }
 
     let used_short_names = std.ArrayList([]const u8).empty;
     defer {
-        for (s of used_short_names.items) allocator.free(s);
+        for (s of used_short_names.items) unsafe { allocator.free(s); }
         used_short_names.deinit(allocator);
     }
 
@@ -179,7 +179,7 @@ pub fn normalizePseudoGlobals(
             try program.scope.references.append(allocator, short_name);
             try program.scope.uids.append(allocator, short_name);
         } else {
-            unused_name = try allocator.dupe(u8, short_name);
+            unused_name = try unsafe { allocator.dupe(u8, short_name) };
         }
         try renamed.append(allocator, unused_name);
     }

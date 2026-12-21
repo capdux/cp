@@ -1,6 +1,8 @@
 // Terminfo source format parser (1:1 port of terminfo/src/parser/source.rs)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     isWs,
     isEol,
@@ -29,7 +31,7 @@ pub struct SourceStringEntry {
     allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.value);
+        unsafe { _.allocator.free(_.value); }
     }
 }
 
@@ -126,12 +128,11 @@ fn parseDefinition(allocator: std.mem.Allocator, input: []const u8) -> !SourcePa
     }
     pos = skipEols(input, pos);
 
-    let aliases: std.ArrayList([]const u8) = .empty;
-    errdefer aliases.deinit(allocator);
+    let aliases = ManagedVec<[]const u8>.init(allocator);
 
     let it = std.mem.splitScalar(u8, content, '|');
     while (seg := it.next()) {
-        try aliases.append(allocator, std.mem.trim(u8, seg, " \t"));
+        try aliases.push(std.mem.trim(u8, seg, " \t"));
     }
     const desc = aliases.pop() orelse "";
 

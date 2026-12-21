@@ -2,6 +2,8 @@
 // Format-template `Display` & `FromStr` runtime engine with `ParseError`, `DisplayStyle`, `DisplayTemplate`, and `FromStrRegex`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import * as rx from "./from_str_regex.cp";
 import * as style_mod from "./style.cp";
 import * as helpers_mod from "./helpers.cp";
@@ -115,60 +117,58 @@ pub struct DisplayTemplate {
     pub literal_storage: std.ArrayListUnmanaged([]u8),
 
     pub static fn parse(allocator: std.mem.Allocator, fmt_str: []const u8): !DisplayTemplate {
-        let segs: std.ArrayListUnmanaged(TemplateSegment) = .empty;
-        errdefer segs.deinit(allocator);
-        let storage: std.ArrayListUnmanaged([]u8) = .empty;
+        let segs = ManagedVec<TemplateSegment>.init(allocator);
+        let storage = ManagedVec<[]u8>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < storage.items.len) {
-                allocator.free(storage.items[k]);
+                unsafe { allocator.free(storage.items[k]); }
                 k += 1;
             }
-            storage.deinit(allocator);
+            storage.deinit();
         }
 
-        let lit_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer lit_buf.deinit(allocator);
+        let lit_buf = OwnedBytes.init(allocator);
 
         let i: usize = 0;
         while (i < fmt_str.len) {
             const ch = fmt_str[i];
             if (ch == '{') {
                 if (i + 1 < fmt_str.len and fmt_str[i + 1] == '{') {
-                    try lit_buf.append(allocator, '{');
+                    try lit_buf.appendByte('{');
                     i += 2;
                     continue;
                 }
                 if (lit_buf.items.len > 0) {
-                    const owned = try allocator.dupe(u8, lit_buf.items);
-                    try storage.append(allocator, owned);
-                    try segs.append(allocator, TemplateSegment.literal(owned));
+                    const owned = try unsafe { allocator.dupe(u8, lit_buf.items) };
+                    try storage.push(owned);
+                    try segs.push(TemplateSegment.literal(owned));
                     lit_buf.clearRetainingCapacity();
                 }
                 const close_b = std.mem.indexOfScalarPos(u8, fmt_str, i + 1, '}') orelse return error.UnclosedPlaceholder;
                 const inner = fmt_str[i + 1 .. close_b];
                 if (colon := std.mem.indexOfScalar(u8, inner, ':')) {
-                    try segs.append(allocator, TemplateSegment.placeholder(inner[0..colon], inner[colon + 1 ..]));
+                    try segs.push(TemplateSegment.placeholder(inner[0..colon], inner[colon + 1 ..]));
                 } else {
-                    try segs.append(allocator, TemplateSegment.placeholder(inner, ""));
+                    try segs.push(TemplateSegment.placeholder(inner, ""));
                 }
                 i = close_b + 1;
                 continue;
             }
             if (ch == '}') {
                 if (i + 1 < fmt_str.len and fmt_str[i + 1] == '}') {
-                    try lit_buf.append(allocator, '}');
+                    try lit_buf.appendByte('}');
                     i += 2;
                     continue;
                 }
                 return error.UnmatchedClosingBrace;
             }
-            try lit_buf.append(allocator, ch);
+            try lit_buf.appendByte(ch);
             i += 1;
         }
 
         if (lit_buf.items.len > 0) {
-            const owned = try allocator.dupe(u8, lit_buf.items);
+            const owned = try unsafe { allocator.dupe(u8, lit_buf.items) };
             try storage.append(allocator, owned);
             try segs.append(allocator, TemplateSegment.literal(owned));
         }
@@ -182,7 +182,7 @@ pub struct DisplayTemplate {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.literal_storage.items.len) {
-            allocator.free(_.literal_storage.items[i]);
+            unsafe { allocator.free(_.literal_storage.items[i]); }
             i += 1;
         }
         _.literal_storage.deinit(allocator);
@@ -202,23 +202,22 @@ pub struct DisplayTemplate {
 
     /// Render the template using `bindings` (`{name}` or positional `{0}` / `{}`).
     pub fn render(allocator: std.mem.Allocator, bindings: []const FieldBinding): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let pos_idx: usize = 0;
         let i: usize = 0;
         while (i < _.segments.items.len) {
             const seg = _.segments.items[i];
             if (seg.isLiteral()) {
-                try out.appendSlice(allocator, seg.text);
+                try out.appendSlice(seg.text);
             } else {
                 const val = lookupBinding(bindings, seg.text, pos_idx) orelse return error.MissingPlaceholderValue;
-                try out.appendSlice(allocator, val);
+                try out.appendSlice(val);
                 pos_idx += 1;
             }
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Parse `input` against this template and extract all placeholder field bindings.
@@ -260,29 +259,28 @@ pub struct DisplayTemplate {
 
     /// Compile this template into an anchored regex pattern using `type_hints` (name -> type_name) for `regex_infer`.
     pub fn toRegex(allocator: std.mem.Allocator, type_hints: []const FieldBinding): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.append(allocator, '^');
+        let out = OwnedBytes.init(allocator);
+        try out.appendByte('^');
 
         let i: usize = 0;
         while (i < _.segments.items.len) {
             const seg = _.segments.items[i];
             if (seg.isLiteral()) {
                 const esc = try rx.escapeRegexLiteral(allocator, seg.text);
-                defer allocator.free(esc);
-                try out.appendSlice(allocator, esc);
+                defer { unsafe { allocator.free(esc); } }
+                try out.appendSlice(esc);
             } else {
                 const ty = lookupBindingByName(type_hints, seg.text) orelse "";
                 const pat = if (ty.len > 0) rx.fromStrRegexByName(ty) else rx.ANY_REGEX;
-                try out.append(allocator, '(');
-                try out.appendSlice(allocator, pat);
-                try out.append(allocator, ')');
+                try out.appendByte('(');
+                try out.appendSlice(pat);
+                try out.appendByte(')');
             }
             i += 1;
         }
 
-        try out.append(allocator, '$');
-        return out.toOwnedSlice(allocator);
+        try out.appendByte('$');
+        return out.toOwnedSlice();
     }
 }
 

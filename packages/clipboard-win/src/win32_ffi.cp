@@ -30,7 +30,7 @@ pub struct GlobalMemBlock {
     pub owned_by_system: bool,
 
     pub static fn alloc(allocator: std.mem.Allocator, flags: u32, byte_len: usize): !GlobalMemBlock {
-        const buf = try allocator.alloc(u8, byte_len);
+        const buf = try unsafe { allocator.alloc(u8, byte_len) };
         if ((flags & GMEM_ZEROINIT) != 0) {
             @memset(buf, 0);
         }
@@ -74,7 +74,7 @@ pub struct GlobalMemBlock {
 
     pub fn free(*_, allocator: std.mem.Allocator) {
         if (!_.owned_by_system and _.bytes.len > 0) {
-            allocator.free(_.bytes);
+            unsafe { allocator.free(_.bytes); }
             _.bytes = &.{};
         }
     }
@@ -129,7 +129,7 @@ pub struct MessageOnlyWindow {
     pub static fn create(allocator: std.mem.Allocator, hwnd: usize, class_name: []const u8): !MessageOnlyWindow {
         return .{
             .hwnd = hwnd,
-            .class_name = try allocator.dupe(u8, class_name),
+            .class_name = try unsafe { allocator.dupe(u8, class_name) },
             .listener_registered = false,
             .destroyed = false,
             .queue = .empty,
@@ -173,7 +173,7 @@ pub struct MessageOnlyWindow {
         _.listener_registered = false;
         _.destroyed = true;
         _.queue.deinit(allocator);
-        allocator.free(_.class_name);
+        unsafe { allocator.free(_.class_name); }
     }
 }
 

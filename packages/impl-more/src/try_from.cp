@@ -1,5 +1,7 @@
 // impl_more::try_from — Code generators for TryFrom (integer discriminant enums & validated newtypes)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ImplMoreError, TypeSpec, renderImplBlock } from "./generics.cp";
 
 /// Discriminant-to-variant mapping arm for `TryFrom<Int> for Enum`.
@@ -21,18 +23,17 @@ pub fn genTryFromIntEnum(
     if (int_type.len == 0 or err_type.len == 0) return ImplMoreError.EmptyTypeName;
 
     const trait_path = try std.fmt.allocPrint(allocator, "::core::convert::TryFrom<{s}>", .{int_type});
-    defer allocator.free(trait_path);
+    defer { unsafe { allocator.free(trait_path); } }
 
-    let body: std.ArrayList(u8) = .empty;
-    errdefer body.deinit(allocator);
+    let body = OwnedBytes.init(allocator);
 
     const hdr = try std.fmt.allocPrint(
         allocator,
         "    type Error = {s};\n\n    fn try_from(val: {s}) -> ::core::result::Result<Self, Self::Error> {{\n        match val {{\n",
         .{ err_type, int_type },
     );
-    defer allocator.free(hdr);
-    try body.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try body.appendSlice(hdr);
 
     for (arm of arms) {
         const line = try std.fmt.allocPrint(
@@ -40,8 +41,8 @@ pub fn genTryFromIntEnum(
             "            {d} => ::core::result::Result::Ok(Self::{s}),\n",
             .{ arm.value, arm.variant_name },
         );
-        defer allocator.free(line);
-        try body.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try body.appendSlice(line);
     }
 
     const tail = try std.fmt.allocPrint(
@@ -49,8 +50,8 @@ pub fn genTryFromIntEnum(
         "            _ => ::core::result::Result::Err({s}),\n        }}\n    }}\n",
         .{err_expr},
     );
-    defer allocator.free(tail);
-    try body.appendSlice(allocator, tail);
+    defer { unsafe { allocator.free(tail); } }
+    try body.appendSlice(tail);
 
     return try renderImplBlock(allocator, enum_ty, trait_path, body.items);
 }
@@ -67,7 +68,7 @@ pub fn genTryFromBoundedRange(
 ): ![]u8 {
     if (int_type.len == 0 or err_type.len == 0) return ImplMoreError.EmptyTypeName;
     const trait_path = try std.fmt.allocPrint(allocator, "::core::convert::TryFrom<{s}>", .{int_type});
-    defer allocator.free(trait_path);
+    defer { unsafe { allocator.free(trait_path); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
@@ -84,7 +85,7 @@ pub fn genTryFromBoundedRange(
         ,
         .{ err_type, int_type, min_val, max_val, err_expr },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return try renderImplBlock(allocator, ty, trait_path, body);
 }
 
@@ -98,13 +99,13 @@ pub fn genForwardTryFrom(
 ): ![]u8 {
     if (source_type.len == 0 or inner_type.len == 0) return ImplMoreError.EmptyTypeName;
     const trait_path = try std.fmt.allocPrint(allocator, "::core::convert::TryFrom<{s}>", .{source_type});
-    defer allocator.free(trait_path);
+    defer { unsafe { allocator.free(trait_path); } }
 
     const ctor = if (fname := field_name)
         try std.fmt.allocPrint(allocator, "Self {{ {s}: inner }}", .{fname})
     else
-        try allocator.dupe(u8, "Self(inner)");
-    defer allocator.free(ctor);
+        try unsafe { allocator.dupe(u8, "Self(inner)") };
+    defer { unsafe { allocator.free(ctor); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
@@ -117,6 +118,6 @@ pub fn genForwardTryFrom(
         ,
         .{ inner_type, source_type, source_type, inner_type, source_type, ctor },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
     return try renderImplBlock(allocator, ty, trait_path, body);
 }

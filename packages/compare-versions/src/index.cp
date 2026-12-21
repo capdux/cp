@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const CompareError = error{ InvalidSemver, InvalidOperator, OutOfMemory };
 pub const ALLOWED_OPERATORS: [6][]const u8 = [">", ">=", "=", "<=", "<", "!="];
 
@@ -172,28 +174,27 @@ pub fn compareOp(v1: []const u8, v2: []const u8, operator: CompareOperator) -> !
 }
 
 fn cleanRangeWhitespace(allocator: std.mem.Allocator, range: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < range.len) {
         if (range[i] == '<' or range[i] == '>' or range[i] == '=') {
             while (i < range.len and (range[i] == '<' or range[i] == '>' or range[i] == '=')) {
-                try out.append(allocator, range[i]);
+                try out.appendByte(range[i]);
                 i += 1;
             }
             while (i < range.len and std.ascii.isWhitespace(range[i])) { i += 1; }
         } else {
-            try out.append(allocator, range[i]);
+            try out.appendByte(range[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Match npm semver version range (`||`, hyphen, AND comparators, `^`, `~`, wildcards, operators).
 pub fn satisfies(allocator: std.mem.Allocator, version: []const u8, range: []const u8) -> !bool {
     const cleaned = try cleanRangeWhitespace(allocator, range);
-    defer allocator.free(cleaned);
+    defer { unsafe { allocator.free(cleaned); } }
 
     if (std.mem.indexOf(u8, cleaned, "||") != null) {
         let it = std.mem.splitSequence(u8, cleaned, "||");
@@ -202,7 +203,7 @@ pub fn satisfies(allocator: std.mem.Allocator, version: []const u8, range: []con
     }
     if (sep_idx := std.mem.indexOf(u8, cleaned, " - ")) {
         const combined = try std.fmt.allocPrint(allocator, ">={s} <={s}", .{ cleaned[0..sep_idx], cleaned[sep_idx + 3 ..] });
-        defer allocator.free(combined);
+        defer { unsafe { allocator.free(combined); } }
         return satisfies(allocator, version, combined);
     }
     if (std.mem.indexOfScalar(u8, cleaned, ' ') != null) {

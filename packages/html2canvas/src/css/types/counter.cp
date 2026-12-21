@@ -1,5 +1,7 @@
 // CSS Counter Styles & Counter State (port of css/types/functions/counter.ts)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { appendCodePointUtf8 } from "../syntax/tokenizer.cp";
 
 pub enum ListStyleType {
@@ -64,13 +66,12 @@ fn createNumericCounter(alloc: std.mem.Allocator, value: i32, zero_cp: u32, min_
     errdefer out.deinit(alloc);
     let neg = value < 0;
     let v: u32 = if (neg) (-value) as u32 else value as u32;
-    let digits = std.ArrayListUnmanaged(u32).empty;
-    defer digits.deinit(alloc);
+    let digits = ManagedVec<u32>.init(alloc);
     if (v == 0) {
-        try digits.append(alloc, 0);
+        try digits.push(0);
     } else {
         while (v > 0) {
-            try digits.append(alloc, v % 10);
+            try digits.push(v % 10);
             v = v / 10;
         }
     }
@@ -97,15 +98,14 @@ fn createAlphabeticCounter(alloc: std.mem.Allocator, value: i32, alphabet: []con
     }
     let out = std.ArrayListUnmanaged(u8).empty;
     errdefer out.deinit(alloc);
-    let chars = std.ArrayListUnmanaged(u32).empty;
-    defer chars.deinit(alloc);
+    let chars = ManagedVec<u32>.init(alloc);
 
     let n: u32 = value as u32;
     const base: u32 = alphabet.len as u32;
     while (n > 0) {
         n -= 1;
         const rem: usize = (n % base) as usize;
-        try chars.append(alloc, alphabet[rem]);
+        try chars.push(alphabet[rem]);
         n = n / base;
     }
     let i: usize = chars.items.len;
@@ -157,16 +157,15 @@ fn createAdditiveCounter(alloc: std.mem.Allocator, value: i32, min_val: i32, max
     if (value < min_val || value > max_val) {
         return try createNumericCounter(alloc, value, '0', 1);
     }
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let rem = value;
     for (sym of symbols) {
         while (rem >= sym.value) {
-            try out.appendSlice(alloc, sym.glyph);
+            try out.appendSlice(sym.glyph);
             rem -= sym.value;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 const LOWER_ALPHA: [26]u32 = [
@@ -202,13 +201,12 @@ fn createCjkDecimal(alloc: std.mem.Allocator, value: i32): ![]u8 {
     errdefer out.deinit(alloc);
     let neg = value < 0;
     let v: u32 = if (neg) (-value) as u32 else value as u32;
-    let digits = std.ArrayListUnmanaged(u32).empty;
-    defer digits.deinit(alloc);
+    let digits = ManagedVec<u32>.init(alloc);
     if (v == 0) {
-        try digits.append(alloc, 0);
+        try digits.push(0);
     } else {
         while (v > 0) {
-            try digits.append(alloc, v % 10);
+            try digits.push(v % 10);
             v = v / 10;
         }
     }
@@ -233,12 +231,12 @@ fn createFixedCounter(alloc: std.mem.Allocator, value: i32, table: []const u32):
 
 pub fn createCounterText(alloc: std.mem.Allocator, value: i32, style: ListStyleType, append_suffix: bool): ![]u8 {
     const body = switch (style) {
-        ListStyleType.None => try alloc.dupe(u8, ""),
-        ListStyleType.Disc => try alloc.dupe(u8, "\xE2\x80\xA2"),
-        ListStyleType.Circle => try alloc.dupe(u8, "\xE2\x97\xA6"),
-        ListStyleType.Square => try alloc.dupe(u8, "\xE2\x97\xBE"),
-        ListStyleType.DisclosureOpen => try alloc.dupe(u8, "\xE2\x96\xBE"),
-        ListStyleType.DisclosureClosed => try alloc.dupe(u8, "\xE2\x96\xB8"),
+        ListStyleType.None => try unsafe { alloc.dupe(u8, "") },
+        ListStyleType.Disc => try unsafe { alloc.dupe(u8, "\xE2\x80\xA2") },
+        ListStyleType.Circle => try unsafe { alloc.dupe(u8, "\xE2\x97\xA6") },
+        ListStyleType.Square => try unsafe { alloc.dupe(u8, "\xE2\x97\xBE") },
+        ListStyleType.DisclosureOpen => try unsafe { alloc.dupe(u8, "\xE2\x96\xBE") },
+        ListStyleType.DisclosureClosed => try unsafe { alloc.dupe(u8, "\xE2\x96\xB8") },
         ListStyleType.DecimalLeadingZero => try createNumericCounter(alloc, value, '0', 2),
         ListStyleType.LowerAlpha => try createAlphabeticCounter(alloc, value, &LOWER_ALPHA),
         ListStyleType.UpperAlpha => try createAlphabeticCounter(alloc, value, &UPPER_ALPHA),
@@ -270,7 +268,7 @@ pub fn createCounterText(alloc: std.mem.Allocator, value: i32, style: ListStyleT
     if (!append_suffix || style == ListStyleType.None) {
         return body;
     }
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     const suffix = switch (style) {
         ListStyleType.Disc, ListStyleType.Circle, ListStyleType.Square, ListStyleType.DisclosureOpen, ListStyleType.DisclosureClosed => " ",
         ListStyleType.CjkDecimal, ListStyleType.CjkEarthlyBranch, ListStyleType.CjkHeavenlyStem, ListStyleType.CjkIdeographic => "\xE3\x80\x81",
@@ -297,7 +295,7 @@ pub struct CounterState {
 
     pub fn deinit(*_) {
         for (e of _.entries.items) {
-            _.alloc.free(e.name);
+            unsafe { _.alloc.free(e.name); }
             let mut_vals = e.values;
             mut_vals.deinit(_.alloc);
         }
@@ -320,11 +318,10 @@ pub struct CounterState {
             try _.entries.items[idx].values.append(_.alloc, value);
             return;
         }
-        let vals = std.ArrayListUnmanaged(i32).empty;
-        errdefer vals.deinit(_.alloc);
-        try vals.append(_.alloc, value);
-        const name_copy = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(name_copy);
+        let vals = ManagedVec<i32>.init(_.alloc);
+        try vals.push(value);
+        const name_copy = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(name_copy); } }
         try _.entries.append(_.alloc, CounterEntry { name: name_copy, values: vals });
     }
 
@@ -366,20 +363,19 @@ pub struct CounterState {
     pub fn formatCounters(alloc: std.mem.Allocator, name: []const u8, separator: []const u8, style: ListStyleType): ![]u8 {
         if (idx := _.findIndex(name)) {
             const vals = _.entries.items[idx].values.items;
-            let out = std.ArrayListUnmanaged(u8).empty;
-            errdefer out.deinit(alloc);
+            let out = OwnedBytes.init(alloc);
             let i: usize = 0;
             while (i < vals.len) {
                 if (i > 0) {
-                    try out.appendSlice(alloc, separator);
+                    try out.appendSlice(separator);
                 }
                 const part = try createCounterText(alloc, vals[i], style, false);
-                defer alloc.free(part);
-                try out.appendSlice(alloc, part);
+                defer { unsafe { alloc.free(part); } }
+                try out.appendSlice(part);
                 i += 1;
             }
-            return try out.toOwnedSlice(alloc);
+            return try out.toOwnedSlice();
         }
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
 }

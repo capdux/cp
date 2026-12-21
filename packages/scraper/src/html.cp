@@ -66,7 +66,7 @@ pub struct Html {
 
     pub fn deinit(*_) {
         for (e of _.errors.items) {
-            _.allocator.free(e);
+            unsafe { _.allocator.free(e); }
         }
         _.errors.deinit(_.allocator);
         _.tree.deinit();
@@ -95,7 +95,7 @@ pub struct Html {
     /// Returns the first element in document order matching `selector`, or `null`.
     pub fn selectFirst(*_, allocator: std.mem.Allocator, selector: *const Selector): !ElementRef? {
         const all = try _.selectAlloc(allocator, selector);
-        defer allocator.free(all);
+        defer { unsafe { allocator.free(all); } }
         return if (all.len > 0) all[0] else null;
     }
 
@@ -128,15 +128,15 @@ fn collectTreeSelect(
 }
 
 fn unescapeIntoAlloc(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    if (raw.len == 0) return allocator.dupe(u8, "");
-    const buf = try allocator.alloc(u8, raw.len + 16);
-    defer allocator.free(buf);
+    if (raw.len == 0) return unsafe { allocator.dupe(u8, "") };
+    const buf = try unsafe { allocator.alloc(u8, raw.len + 16) };
+    defer { unsafe { allocator.free(buf); } }
     const n = unescapeHtml(raw, buf);
-    return allocator.dupe(u8, buf[0..n]);
+    return unsafe { allocator.dupe(u8, buf[0..n]) };
 }
 
 fn toLowerAlloc(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, raw.len);
+    let out = try unsafe { allocator.alloc(u8, raw.len) };
     let i: usize = 0;
     while (i < raw.len) {
         out[i] = toLowerByte(raw[i]);
@@ -215,7 +215,7 @@ pub struct HtmlTreeBuilder {
     }
 
     fn addError(*_, msg: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, msg);
+        const dup = try unsafe { _.allocator.dupe(u8, msg) };
         try _.doc.errors.append(_.allocator, dup);
     }
 
@@ -237,7 +237,7 @@ pub struct HtmlTreeBuilder {
                 while (_.pos < _.input.len and _.input[_.pos] != '<') _.pos += 1;
                 const raw = _.input[start.._.pos];
                 const decoded = try unescapeIntoAlloc(_.allocator, raw);
-                defer _.allocator.free(decoded);
+                defer { unsafe { _.allocator.free(decoded); } }
                 try _.doc.tree.appendText(_.currentParent(), decoded);
                 continue;
             }
@@ -266,7 +266,7 @@ pub struct HtmlTreeBuilder {
                 const name_start = _.pos;
                 while (_.pos < _.input.len and !isSpace(_.input[_.pos]) and _.input[_.pos] != '>') _.pos += 1;
                 const dt_name = try toLowerAlloc(_.allocator, _.input[name_start.._.pos]);
-                defer _.allocator.free(dt_name);
+                defer { unsafe { _.allocator.free(dt_name); } }
                 while (_.pos < _.input.len and _.input[_.pos] != '>') _.pos += 1;
                 if (_.pos < _.input.len) _.pos += 1;
                 const dnode = try Node.makeDoctype(_.allocator, dt_name, "", "");
@@ -300,7 +300,7 @@ pub struct HtmlTreeBuilder {
                 const t_start = _.pos;
                 while (_.pos < _.input.len and isTagNameChar(_.input[_.pos])) _.pos += 1;
                 const close_tag = try toLowerAlloc(_.allocator, _.input[t_start.._.pos]);
-                defer _.allocator.free(close_tag);
+                defer { unsafe { _.allocator.free(close_tag); } }
                 while (_.pos < _.input.len and _.input[_.pos] != '>') _.pos += 1;
                 if (_.pos < _.input.len) _.pos += 1;
 
@@ -329,7 +329,7 @@ pub struct HtmlTreeBuilder {
                 const t_start = _.pos;
                 while (_.pos < _.input.len and isTagNameChar(_.input[_.pos])) _.pos += 1;
                 const tag_lower = try toLowerAlloc(_.allocator, _.input[t_start.._.pos]);
-                defer _.allocator.free(tag_lower);
+                defer { unsafe { _.allocator.free(tag_lower); } }
 
                 // Implicit close check on top of stack
                 while (_.open_stack.items.len > 0) {
@@ -366,7 +366,7 @@ pub struct HtmlTreeBuilder {
                         continue;
                     }
                     const attr_name = try toLowerAlloc(_.allocator, _.input[a_start.._.pos]);
-                    defer _.allocator.free(attr_name);
+                    defer { unsafe { _.allocator.free(attr_name); } }
 
                     while (_.pos < _.input.len and isSpace(_.input[_.pos])) _.pos += 1;
                     let attr_val_raw: []const u8 = "";
@@ -388,7 +388,7 @@ pub struct HtmlTreeBuilder {
                     }
 
                     const attr_val = try unescapeIntoAlloc(_.allocator, attr_val_raw);
-                    defer _.allocator.free(attr_val);
+                    defer { unsafe { _.allocator.free(attr_val); } }
                     try elem.setAttr(_.allocator, attr_name, attr_val, true);
                 }
 

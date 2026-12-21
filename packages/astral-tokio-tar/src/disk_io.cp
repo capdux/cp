@@ -1,5 +1,7 @@
 // Real POSIX/Linux filesystem I/O helpers for packing and unpacking TAR archives on disk.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { sanitizeArchivePath, validateLinkTarget } from "./fs.cp";
 import { Archive } from "./archive.cp";
@@ -91,16 +93,15 @@ pub fn readFileBytes(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
         * = std.os.linux.close(fd);
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let chunk: [4096]u8 = undefined;
     while (true) {
         const n_rc = std.os.linux.read(fd, &chunk, chunk.len);
         if (isLinuxErr(n_rc)) return error.IoError;
         if (n_rc == 0) break;
-        out.appendSlice(allocator, chunk[0..n_rc])?;
+        out.appendSlice(chunk[0..n_rc])?;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Appends an on-disk file at `disk_path` into `builder` under archive entry name `archive_path`.
@@ -110,7 +111,7 @@ pub fn appendDiskFile(
     archive_path: []const u8,
 ): !void {
     const data = readFileBytes(builder.allocator, disk_path)?;
-    defer builder.allocator.free(data);
+    defer { unsafe { builder.allocator.free(data); } }
     return builder.appendFile(archive_path, data);
 }
 
@@ -134,11 +135,11 @@ pub fn unpackArchiveToDir(
         defer entry.deinit();
 
         const clean = sanitizeArchivePath(allocator, entry.path())?;
-        defer allocator.free(clean);
+        defer { unsafe { allocator.free(clean); } }
         if (clean.len == 0) continue;
 
         const full_path = joinDestPath(allocator, dest_dir, clean)?;
-        defer allocator.free(full_path);
+        defer { unsafe { allocator.free(full_path); } }
 
         const et = entry.entryType();
         if (et.isDir()) {

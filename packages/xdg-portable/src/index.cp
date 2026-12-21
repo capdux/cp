@@ -1,5 +1,7 @@
 // Source: npm/xdg-portable@10.6.0 (https://github.com/rivy/js.xdg-portable, MIT) | Upstream LOC: 122 -> CP LOC: 141 (115.6%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 
 pub enum Platform { linux, macos, windows }
@@ -44,20 +46,19 @@ pub struct Xdg {
     }
 
     fn joinPath(alloc: std.mem.Allocator, base: []const u8, segs: []const []const u8): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, base);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(base);
         const s = _.sep();
         for (seg in segs) {
             if (seg.len == 0) continue;
-            if (out.items.len > 0 && out.items[out.items.len - 1] != s) try out.append(alloc, s);
-            try out.appendSlice(alloc, seg);
+            if (out.items.len > 0 && out.items[out.items.len - 1] != s) try out.appendByte(s);
+            try out.appendSlice(seg);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     fn valOrPath(alloc: std.mem.Allocator, env_name: [:0]const u8, base: []const u8, segs: []const []const u8): ![]u8 {
-        if (v := _.getEnv(env_name)) return alloc.dupe(u8, v);
+        if (v := _.getEnv(env_name)) return unsafe { alloc.dupe(u8, v) };
         return _.joinPath(alloc, base, segs);
     }
 
@@ -73,9 +74,9 @@ pub struct Xdg {
             .linux => _.valOrPath(alloc, "XDG_CACHE_HOME", _.baseDir(), &.{".cache"}),
             .macos => _.valOrPath(alloc, "XDG_CACHE_HOME", _.baseDir(), &.{ "Library", "Caches" }),
             .windows => {
-                if (v := _.getEnv("XDG_CACHE_HOME")) return alloc.dupe(u8, v);
+                if (v := _.getEnv("XDG_CACHE_HOME")) return unsafe { alloc.dupe(u8, v) };
                 const local = try _.winLocalAppData(alloc);
-                defer alloc.free(local);
+                defer { unsafe { alloc.free(local); } }
                 return _.joinPath(alloc, local, &.{"xdg.cache"});
             },
         };
@@ -86,9 +87,9 @@ pub struct Xdg {
             .linux => _.valOrPath(alloc, "XDG_CONFIG_HOME", _.baseDir(), &.{".config"}),
             .macos => _.valOrPath(alloc, "XDG_CONFIG_HOME", _.baseDir(), &.{ "Library", "Preferences" }),
             .windows => {
-                if (v := _.getEnv("XDG_CONFIG_HOME")) return alloc.dupe(u8, v);
+                if (v := _.getEnv("XDG_CONFIG_HOME")) return unsafe { alloc.dupe(u8, v) };
                 const app = try _.winAppData(alloc);
-                defer alloc.free(app);
+                defer { unsafe { alloc.free(app); } }
                 return _.joinPath(alloc, app, &.{"xdg.config"});
             },
         };
@@ -99,9 +100,9 @@ pub struct Xdg {
             .linux => _.valOrPath(alloc, "XDG_DATA_HOME", _.baseDir(), &.{ ".local", "share" }),
             .macos => _.valOrPath(alloc, "XDG_DATA_HOME", _.baseDir(), &.{ "Library", "Application Support" }),
             .windows => {
-                if (v := _.getEnv("XDG_DATA_HOME")) return alloc.dupe(u8, v);
+                if (v := _.getEnv("XDG_DATA_HOME")) return unsafe { alloc.dupe(u8, v) };
                 const app = try _.winAppData(alloc);
-                defer alloc.free(app);
+                defer { unsafe { alloc.free(app); } }
                 return _.joinPath(alloc, app, &.{"xdg.data"});
             },
         };
@@ -112,26 +113,26 @@ pub struct Xdg {
             .linux => _.valOrPath(alloc, "XDG_STATE_HOME", _.baseDir(), &.{ ".local", "state" }),
             .macos => _.valOrPath(alloc, "XDG_STATE_HOME", _.baseDir(), &.{ "Library", "State" }),
             .windows => {
-                if (v := _.getEnv("XDG_STATE_HOME")) return alloc.dupe(u8, v);
+                if (v := _.getEnv("XDG_STATE_HOME")) return unsafe { alloc.dupe(u8, v) };
                 const local = try _.winLocalAppData(alloc);
-                defer alloc.free(local);
+                defer { unsafe { alloc.free(local); } }
                 return _.joinPath(alloc, local, &.{"xdg.state"});
             },
         };
     }
 
     pub fn runtime(alloc: std.mem.Allocator): !([]u8)? {
-        if (v := _.getEnv("XDG_RUNTIME_DIR")) return try alloc.dupe(u8, v);
+        if (v := _.getEnv("XDG_RUNTIME_DIR")) return try unsafe { alloc.dupe(u8, v) };
         return null;
     }
 
     fn dirList(alloc: std.mem.Allocator, first: []u8, env_name: [:0]const u8): ![][]u8 {
         let list = std.ArrayList([]u8).empty;
-        errdefer { for (it in list.items) alloc.free(it); list.deinit(alloc); }
+        errdefer { for (it in list.items) unsafe { alloc.free(it); } list.deinit(alloc); }
         try list.append(alloc, first);
         if (raw := _.getEnv(env_name)) {
             let it = std.mem.splitScalar(u8, raw, _.delimiter());
-            while (seg := it.next()) { if (seg.len > 0) try list.append(alloc, try alloc.dupe(u8, seg)); }
+            while (seg := it.next()) { if (seg.len > 0) try list.append(alloc, try unsafe { alloc.dupe(u8, seg) }); }
         }
         return list.toOwnedSlice(alloc);
     }

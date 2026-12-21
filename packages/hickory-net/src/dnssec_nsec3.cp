@@ -50,18 +50,18 @@ pub struct Nsec3Record {
             iterations: iterations,
         };
         errdefer r.deinit(alloc);
-        r.owner_hash_b32 = alloc.dupe(u8, owner_hash_b32)?;
-        r.zone_name = alloc.dupe(u8, zone_name)?;
-        r.salt = alloc.dupe(u8, salt)?;
-        r.next_hashed_owner = alloc.dupe(u8, next_hash_raw)?;
+        r.owner_hash_b32 = unsafe { alloc.dupe(u8, owner_hash_b32) }?;
+        r.zone_name = unsafe { alloc.dupe(u8, zone_name) }?;
+        r.salt = unsafe { alloc.dupe(u8, salt) }?;
+        r.next_hashed_owner = unsafe { alloc.dupe(u8, next_hash_raw) }?;
         return r;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.owner_hash_b32.len > 0) alloc.free(_.owner_hash_b32);
-        if (_.zone_name.len > 0) alloc.free(_.zone_name);
-        if (_.salt.len > 0) alloc.free(_.salt);
-        if (_.next_hashed_owner.len > 0) alloc.free(_.next_hashed_owner);
+        if (_.owner_hash_b32.len > 0) unsafe { alloc.free(_.owner_hash_b32); }
+        if (_.zone_name.len > 0) unsafe { alloc.free(_.zone_name); }
+        if (_.salt.len > 0) unsafe { alloc.free(_.salt); }
+        if (_.next_hashed_owner.len > 0) unsafe { alloc.free(_.next_hashed_owner); }
         _.types.deinit(alloc);
     }
 
@@ -71,7 +71,7 @@ pub struct Nsec3Record {
     /// `(owner_hash < target < next_hash)` with wrap-around at the end of the zone.
     pub fn coversHash(alloc: std.mem.Allocator, target_b32: []const u8): bool! {
         const next_b32 = encodeBase32Hex(alloc, _.next_hashed_owner)?;
-        defer alloc.free(next_b32);
+        defer { unsafe { alloc.free(next_b32); } }
 
         const cmp_owner_next = compareCaseInsensitive(_.owner_hash_b32, next_b32);
         const cmp_owner_tgt = compareCaseInsensitive(_.owner_hash_b32, target_b32);
@@ -92,8 +92,8 @@ pub struct Nsec3Record {
 /// Compute the RFC 5155 Section 5 NSEC3 SHA-1 hash of a canonical lowercase DNS name:
 /// `IH(salt, x, 0) = H(x || salt)`, `IH(salt, x, k) = H(IH(salt, x, k-1) || salt)`.
 pub fn computeNsec3HashSha1(alloc: std.mem.Allocator, name: []const u8, salt: []const u8, iterations: u16): [20]u8! {
-    let lower_name = alloc.alloc(u8, name.len)?;
-    defer alloc.free(lower_name);
+    let lower_name = unsafe { alloc.alloc(u8, name.len) }?;
+    defer { unsafe { alloc.free(lower_name); } }
     for (i of 0..name.len) {
         lower_name[i] = std.ascii.toLower(name[i]);
     }
@@ -157,7 +157,7 @@ pub fn verifyNsec3NoData(
 
         const hash = computeNsec3HashSha1(alloc, qname, rec.salt, rec.iterations)?;
         const hash_b32 = encodeBase32Hex(alloc, &hash)?;
-        defer alloc.free(hash_b32);
+        defer { unsafe { alloc.free(hash_b32); } }
 
         if (rec.matchesHash(hash_b32)) {
             if (!rec.types.contains(qtype) && !rec.types.contains(.CNAME)) {
@@ -188,12 +188,12 @@ pub fn verifyNsec3NxDomain(
 
         const ce_h = computeNsec3HashSha1(alloc, closest_encloser, rec.salt, rec.iterations)?;
         const ce_b32 = encodeBase32Hex(alloc, &ce_h)?;
-        defer alloc.free(ce_b32);
+        defer { unsafe { alloc.free(ce_b32); } }
         if (rec.matchesHash(ce_b32)) ce_matched = true;
 
         const nc_h = computeNsec3HashSha1(alloc, next_closer, rec.salt, rec.iterations)?;
         const nc_b32 = encodeBase32Hex(alloc, &nc_h)?;
-        defer alloc.free(nc_b32);
+        defer { unsafe { alloc.free(nc_b32); } }
         if (rec.coversHash(alloc, nc_b32)?) {
             nc_covered = true;
             if (rec.isOptOut()) opt_out_seen = true;

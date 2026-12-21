@@ -23,6 +23,8 @@ import { trimOws, parseU64, appendU64 } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Origin Header (RFC 6454)
 // ============================================================================
@@ -36,7 +38,7 @@ pub struct OriginHeader {
 
     pub static fn init(allocator: std.mem.Allocator, origin_in: []const u8): !OriginHeader {
         const s = trimOws(origin_in);
-        const dup = try allocator.dupe(u8, s);
+        const dup = try unsafe { allocator.dupe(u8, s) };
         return OriginHeader {
             raw_str: dup,
             is_null_origin: eqIgnoreCase(s, "null"),
@@ -50,7 +52,7 @@ pub struct OriginHeader {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.raw_str);
+        unsafe { _.allocator.free(_.raw_str); }
     }
 
     pub fn asStr(): []const u8 {
@@ -93,7 +95,7 @@ pub struct AccessControlAllowOrigin {
         if (std.mem.eql(u8, s, "*")) {
             return AccessControlAllowOrigin.any(allocator);
         }
-        const dup = try allocator.dupe(u8, s);
+        const dup = try unsafe { allocator.dupe(u8, s) };
         return AccessControlAllowOrigin {
             allow_any: false,
             origin_str: dup,
@@ -108,7 +110,7 @@ pub struct AccessControlAllowOrigin {
 
     pub fn deinit(*_) {
         if (_.origin_str != null) {
-            _.allocator.free(_.origin_str.?);
+            unsafe { _.allocator.free(_.origin_str.?); }
             _.origin_str = null;
         }
     }
@@ -214,21 +216,20 @@ pub struct AccessControlAllowMethods {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        if (_.allow_any) return allocator.dupe(u8, "*");
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        if (_.allow_any) return unsafe { allocator.dupe(u8, "*") };
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.methods.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.methods.items[i].asStr());
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.methods.items[i].asStr());
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(ACCESS_CONTROL_ALLOW_METHODS, val);
     }
 }
@@ -264,7 +265,7 @@ pub struct CorsHeaderList {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.names.items.len) {
-            _.allocator.free(_.names.items[i]);
+            unsafe { _.allocator.free(_.names.items[i]); }
             i += 1;
         }
         _.names.deinit(_.allocator);
@@ -277,7 +278,7 @@ pub struct CorsHeaderList {
             return;
         }
         if (_.contains(trimmed)) return;
-        const dup = try _.allocator.dupe(u8, trimmed);
+        const dup = try unsafe { _.allocator.dupe(u8, trimmed) };
         try _.names.append(_.allocator, dup);
     }
 
@@ -313,16 +314,15 @@ pub struct CorsHeaderList {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        if (_.allow_any) return allocator.dupe(u8, "*");
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        if (_.allow_any) return unsafe { allocator.dupe(u8, "*") };
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.names.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.names.items[i]);
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.names.items[i]);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -393,12 +393,12 @@ pub struct CorsPolicy {
         try _.allow_methods.apply(res_headers);
         if (_.allow_headers.allow_any || _.allow_headers.names.items.len > 0) {
             const ah = try _.allow_headers.toHeaderValue(res_headers.allocator);
-            defer res_headers.allocator.free(ah);
+            defer { unsafe { res_headers.allocator.free(ah); } }
             * = try res_headers.insert(ACCESS_CONTROL_ALLOW_HEADERS, ah);
         }
         if (_.expose_headers.allow_any || _.expose_headers.names.items.len > 0) {
             const eh = try _.expose_headers.toHeaderValue(res_headers.allocator);
-            defer res_headers.allocator.free(eh);
+            defer { unsafe { res_headers.allocator.free(eh); } }
             * = try res_headers.insert(ACCESS_CONTROL_EXPOSE_HEADERS, eh);
         }
         if (_.allow_credentials) {

@@ -25,6 +25,8 @@ import { IpAddress } from "./lookup.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Standard Unix path to the system DNS resolver configuration file.
 pub const DEFAULT_RESOLV_CONF_PATH: []const u8 = "/etc/resolv.conf";
 /// Maximum clamped value for `options ndots:N` per glibc `resolv.conf(5)`.
@@ -350,12 +352,12 @@ pub fn intoResolverConfig(
     }
 
     // Determine effective search list: last of `search` or `domain` wins.
-    let search_list = std.ArrayListUnmanaged(Name).empty;
+    let search_list = ManagedVec<Name>.init(alloc);
     if (raw.last_search_directive == LastSearchDirective.Search) {
         let j: usize = 0;
         while (j < raw.search_items.items.len) {
-            search_list.append(alloc, raw.search_items.items[j]) catch {
-                search_list.deinit(alloc);
+            search_list.push(raw.search_items.items[j]) catch {
+                search_list.deinit();
                 ns_group.deinit(alloc);
                 return ResolveErr.OutOfMemory;
             };
@@ -363,8 +365,8 @@ pub fn intoResolverConfig(
         }
     } else if (raw.last_search_directive == LastSearchDirective.Domain) {
         if (dom := domain_opt) {
-            search_list.append(alloc, dom) catch {
-                search_list.deinit(alloc);
+            search_list.push(dom) catch {
+                search_list.deinit();
                 ns_group.deinit(alloc);
                 return ResolveErr.OutOfMemory;
             };
@@ -372,11 +374,11 @@ pub fn intoResolverConfig(
     }
 
     let cfg = ResolverConfig.fromParts(alloc, domain_opt, search_list.items, ns_group) catch {
-        search_list.deinit(alloc);
+        search_list.deinit();
         ns_group.deinit(alloc);
         return ResolveErr.OutOfMemory;
     };
-    search_list.deinit(alloc);
+    search_list.deinit();
 
     let opts = ResolverOpts.default();
     opts.ndots = raw.ndots;

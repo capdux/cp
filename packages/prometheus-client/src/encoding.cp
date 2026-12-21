@@ -3,6 +3,8 @@
 // `LabelSetEncoder`, `ValidationMode`, and streaming value encoders.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Exemplar } from "./exemplar.cp";
 import { BucketEntry } from "./histogram.cp";
 import {
@@ -224,11 +226,10 @@ pub struct MetricEncoder {
             }
         } else {
             _.out.*.append(_.alloc, '{') catch return PrometheusError.OutOfMemory;
-            let full_name: std.ArrayList(u8) = .empty;
-            defer full_name.deinit(_.alloc);
-            full_name.appendSlice(_.alloc, _.name) catch return PrometheusError.OutOfMemory;
+            let full_name = OwnedBytes.init(_.alloc);
+            full_name.appendSlice(_.name) catch return PrometheusError.OutOfMemory;
             if (suffix.len > 0 && !std.mem.endsWith(u8, _.name, suffix)) {
-                full_name.appendSlice(_.alloc, suffix) catch return PrometheusError.OutOfMemory;
+                full_name.appendSlice(suffix) catch return PrometheusError.OutOfMemory;
             }
             try appendQuotedIdentifier(_.alloc, _.out, full_name.items);
             if (_.const_labels.len > 0 || extra_labels.len > 0 || final_key != null) {

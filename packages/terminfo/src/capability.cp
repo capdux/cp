@@ -17,7 +17,7 @@ pub union(enum) Value {
     /// Frees owned memory if `.String`.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .String => |s| allocator.free(s),
+            .String => |s| unsafe { allocator.free(s) },
             else => {},
         }
     }
@@ -27,7 +27,7 @@ pub union(enum) Value {
         return switch (_) {
             .True => Value { .True = {} },
             .Number => |n| Value { .Number = n },
-            .String => |s| Value { .String = try allocator.dupe(u8, s) },
+            .String => |s| Value { .String = try unsafe { allocator.dupe(u8, s) } },
         };
     }
 
@@ -158,7 +158,7 @@ pub fn StringCapability(comptime cap_name: []const u8) -> type {
             return null;
         }
         pub fn intoValue(allocator: std.mem.Allocator) -> !Value? {
-            return Value { .String = try allocator.dupe(u8, _.value) };
+            return Value { .String = try unsafe { allocator.dupe(u8, _.value) } };
         }
         pub fn asBytes() -> []const u8 {
             return _.value;

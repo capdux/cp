@@ -11,7 +11,7 @@ pub struct Caseless {
     pub static fn init(allocator: std.mem.Allocator): Caseless { return Caseless { allocator: allocator, items: .empty }; }
     pub fn deinit(*_) {
         let i: usize = 0;
-        while (i < _.items.items.len) { _.allocator.free(_.items.items[i].key); _.allocator.free(_.items.items[i].value); i += 1; }
+        while (i < _.items.items.len) { unsafe { _.allocator.free(_.items.items[i].key); } unsafe { _.allocator.free(_.items.items[i].value); } i += 1; }
         _.items.deinit(_.allocator);
     }
     fn findIndex(name: []const u8): usize? {
@@ -25,28 +25,28 @@ pub struct Caseless {
     pub fn set(*_, name: []const u8, value: []const u8, clobber: bool): !([]const u8)? {
         if (idx := _.findIndex(name)) {
             const existing = _.items.items[idx].key;
-            const next = if (!clobber) try std.fmt.allocPrint(_.allocator, "{s},{s}", .{ _.items.items[idx].value, value }) else try _.allocator.dupe(u8, value);
-            _.allocator.free(_.items.items[idx].value);
+            const next = if (!clobber) try std.fmt.allocPrint(_.allocator, "{s},{s}", .{ _.items.items[idx].value, value }) else try unsafe { _.allocator.dupe(u8, value) };
+            unsafe { _.allocator.free(_.items.items[idx].value); }
             _.items.items[idx].value = next;
             return existing;
         }
-        const k = try _.allocator.dupe(u8, name); errdefer _.allocator.free(k);
-        const v = try _.allocator.dupe(u8, value); errdefer _.allocator.free(v);
+        const k = try unsafe { _.allocator.dupe(u8, name) }; errdefer unsafe { _.allocator.free(k); }
+        const v = try unsafe { _.allocator.dupe(u8, value) }; errdefer unsafe { _.allocator.free(v); }
         try _.items.append(_.allocator, HeaderEntry { key: k, value: v });
         return null;
     }
     pub fn swap(*_, name: []const u8): CaselessError!bool {
         const idx = _.findIndex(name) orelse return CaselessError.HeaderNotFound;
         if (std.mem.eql(u8, _.items.items[idx].key, name)) return false;
-        const k = _.allocator.dupe(u8, name) catch return CaselessError.OutOfMemory;
-        _.allocator.free(_.items.items[idx].key);
+        const k = unsafe { _.allocator.dupe(u8, name) } catch return CaselessError.OutOfMemory;
+        unsafe { _.allocator.free(_.items.items[idx].key); }
         _.items.items[idx].key = k;
         return true;
     }
     pub fn del(*_, name: []const u8): bool {
         if (idx := _.findIndex(name)) {
             const rem = _.items.orderedRemove(idx);
-            _.allocator.free(rem.key); _.allocator.free(rem.value);
+            unsafe { _.allocator.free(rem.key); } unsafe { _.allocator.free(rem.value); }
             return true;
         }
         return false;

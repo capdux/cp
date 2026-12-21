@@ -87,9 +87,9 @@ pub struct Dictionary {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            _.alloc.free(_.entries.items[i].key);
+            unsafe { _.alloc.free(_.entries.items[i].key); }
             _.entries.items[i].value.deinit(_.alloc);
-            _.alloc.destroy(_.entries.items[i].value);
+            unsafe { _.alloc.destroy(_.entries.items[i].value); }
             i += 1;
         }
         _.entries.deinit(_.alloc);
@@ -128,9 +128,9 @@ pub struct Dictionary {
             }
             i += 1;
         }
-        const kdup = _.alloc.dupe(u8, key)?;
-        errdefer _.alloc.free(kdup);
-        let obj_ptr = _.alloc.create(Object)?;
+        const kdup = unsafe { _.alloc.dupe(u8, key) }?;
+        errdefer { unsafe { _.alloc.free(kdup); } }
+        let obj_ptr = unsafe { _.alloc.create(Object) }?;
         obj_ptr.* = val;
         _.entries.append(_.alloc, DictEntry{ key: kdup, value: obj_ptr })?;
     }
@@ -139,9 +139,9 @@ pub struct Dictionary {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].key, key)) {
-                _.alloc.free(_.entries.items[i].key);
+                unsafe { _.alloc.free(_.entries.items[i].key); }
                 _.entries.items[i].value.deinit(_.alloc);
-                _.alloc.destroy(_.entries.items[i].value);
+                unsafe { _.alloc.destroy(_.entries.items[i].value); }
                 * = _.entries.orderedRemove(i);
                 return true;
             }
@@ -185,7 +185,7 @@ pub struct Stream {
     pub start_position: usize? = null;
 
     pub static fn init(alloc: std.mem.Allocator, dict: Dictionary, content: []const u8): !Stream {
-        const cdup = alloc.dupe(u8, content)?;
+        const cdup = unsafe { alloc.dupe(u8, content) }?;
         let st = Stream{
             dict: dict,
             content: cdup,
@@ -198,15 +198,15 @@ pub struct Stream {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.dict.deinit();
         if (_.content.len > 0) {
-            alloc.free(_.content);
+            unsafe { alloc.free(_.content); }
         }
         _.content = &.{};
     }
 
     pub fn setContent(*_, alloc: std.mem.Allocator, new_content: []const u8): !void {
-        const dup = alloc.dupe(u8, new_content)?;
+        const dup = unsafe { alloc.dupe(u8, new_content) }?;
         if (_.content.len > 0) {
-            alloc.free(_.content);
+            unsafe { alloc.free(_.content); }
         }
         _.content = dup;
         _.dict.set("Length", Object.integer(new_content.len as i64))?;
@@ -219,7 +219,7 @@ pub struct Stream {
     pub fn clone(alloc: std.mem.Allocator): !Stream {
         let d = _.dict.clone(alloc)?;
         errdefer d.deinit();
-        const c = alloc.dupe(u8, _.content)?;
+        const c = unsafe { alloc.dupe(u8, _.content) }?;
         return Stream{
             dict: d,
             content: c,
@@ -258,15 +258,15 @@ pub struct Object {
     }
 
     pub static fn name(alloc: std.mem.Allocator, s: string): !Object {
-        return Object{ kind: .Name, bytes_val: alloc.dupe(u8, s)? };
+        return Object{ kind: .Name, bytes_val: unsafe { alloc.dupe(u8, s) }? };
     }
 
     pub static fn stringLiteral(alloc: std.mem.Allocator, s: []const u8): !Object {
-        return Object{ kind: .String, bytes_val: alloc.dupe(u8, s)?, str_format: .Literal };
+        return Object{ kind: .String, bytes_val: unsafe { alloc.dupe(u8, s) }?, str_format: .Literal };
     }
 
     pub static fn stringHex(alloc: std.mem.Allocator, s: []const u8): !Object {
-        return Object{ kind: .String, bytes_val: alloc.dupe(u8, s)?, str_format: .Hexadecimal };
+        return Object{ kind: .String, bytes_val: unsafe { alloc.dupe(u8, s) }?, str_format: .Hexadecimal };
     }
 
     pub static fn array(): Object {
@@ -292,7 +292,7 @@ pub struct Object {
         if (_.kind != .Array) {
             return PdfErr.TypeMismatch;
         }
-        let ptr = alloc.create(Object)?;
+        let ptr = unsafe { alloc.create(Object) }?;
         ptr.* = item;
         _.array_val.append(alloc, ptr)?;
     }
@@ -301,7 +301,7 @@ pub struct Object {
         switch (_.kind) {
             .Name, .String => {
                 if (_.bytes_val.len > 0) {
-                    alloc.free(_.bytes_val);
+                    unsafe { alloc.free(_.bytes_val); }
                 }
                 _.bytes_val = &.{};
             },
@@ -309,7 +309,7 @@ pub struct Object {
                 let i: usize = 0;
                 while (i < _.array_val.items.len) {
                     _.array_val.items[i].deinit(alloc);
-                    alloc.destroy(_.array_val.items[i]);
+                    unsafe { alloc.destroy(_.array_val.items[i]); }
                     i += 1;
                 }
                 _.array_val.deinit(alloc);
@@ -341,7 +341,7 @@ pub struct Object {
             .Name => Object.name(alloc, _.bytes_val),
             .String => Object{
                 kind: .String,
-                bytes_val: alloc.dupe(u8, _.bytes_val)?,
+                bytes_val: unsafe { alloc.dupe(u8, _.bytes_val) }?,
                 str_format: _.str_format,
             },
             .Reference => Object.reference(_.ref_val),

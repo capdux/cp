@@ -202,7 +202,7 @@ pub struct AcceptEncoding {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(ACCEPT_ENCODING, val);
     }
 }
@@ -263,7 +263,7 @@ pub struct MediaTypeProposal {
 
     pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
         const ms = try _.mime.toString(allocator);
-        defer allocator.free(ms);
+        defer { unsafe { allocator.free(ms); } }
         try out.appendSlice(allocator, ms);
         try appendQualityParam(allocator, out, _.quality);
     }
@@ -396,7 +396,7 @@ pub struct Accept {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(ACCEPT, val);
     }
 }
@@ -440,7 +440,7 @@ pub struct ContentLength {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(CONTENT_LENGTH, val);
     }
 }
@@ -451,7 +451,7 @@ pub struct ContentLocation {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, loc: []const u8): !ContentLocation {
-        const dup = try allocator.dupe(u8, loc);
+        const dup = try unsafe { allocator.dupe(u8, loc) };
         return ContentLocation { location_str: dup, allocator: allocator };
     }
 
@@ -461,7 +461,7 @@ pub struct ContentLocation {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.location_str);
+        unsafe { _.allocator.free(_.location_str); }
     }
 
     pub fn location(): []const u8 {
@@ -497,7 +497,7 @@ pub struct ContentType {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.mime.toString(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(CONTENT_TYPE, val);
     }
 }

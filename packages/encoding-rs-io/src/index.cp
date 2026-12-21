@@ -4,6 +4,8 @@
 // with BOM sniffing, BOM stripping, BOM override, UTF-8 passthru, and tiny-buffer support.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     CoderResult,
     TranscodeStep,
@@ -100,7 +102,7 @@ pub struct DecodeReaderBytesBuilder {
 
     /// Build a `DecodeReaderBytes` with a newly allocated 8 KiB internal buffer.
     pub fn build(comptime R: type, alloc: std.mem.Allocator, rdr: R): !DecodeReaderBytes(R) {
-        const buf = alloc.alloc(u8, DEFAULT_BUFFER_SIZE)?;
+        const buf = unsafe { alloc.alloc(u8, DEFAULT_BUFFER_SIZE) }?;
         return _.buildWithBuffer(R, alloc, rdr, buf, true);
     }
 
@@ -176,15 +178,14 @@ pub fn DecodeReaderBytes(comptime R: type): type {
 
         /// Convenience helper: read the entire transcoded stream into an owned byte slice.
         pub fn readToEnd(*_, alloc: std.mem.Allocator): ![]u8 {
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(alloc);
+            let out = OwnedBytes.init(alloc);
             let chunk: [1024]u8 = undefined;
             while (true) {
                 const n = _.read(&chunk)?;
                 if (n == 0) break;
-                out.appendSlice(alloc, chunk[0..n])?;
+                out.appendSlice(chunk[0..n])?;
             }
-            return out.toOwnedSlice(alloc);
+            return out.toOwnedSlice();
         }
 
         /// Return the active decoder encoding if one has been selected/detected.

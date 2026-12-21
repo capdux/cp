@@ -1,5 +1,7 @@
 // Source: npm/ssf@0.11.2 (https://github.com/SheetJS/ssf, Apache-2.0) | Upstream LOC: 966 -> CP LOC: 1142 (118.2%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Options, DateCode, parseDateCode, writeDate, isDate, isGeneral } from "./date.cp";
 import { FracResult, frac, commaify, generalFmtInt, generalFmtNum, writeNum } from "./number.cp";
 
@@ -190,7 +192,7 @@ fn checkCondition(v: f64, section: []const u8): bool? {
 
 fn chooseFmt(allocator: std.mem.Allocator, f: []const u8, v: Value): !ChosenFmt {
     const parts = try splitFmt(allocator, f);
-    defer allocator.free(parts);
+    defer { unsafe { allocator.free(parts); } }
     if (parts.len > 4) return error.InvalidFormat;
 
     let l = parts.len;
@@ -248,12 +250,11 @@ struct Token {
 }
 
 fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Options, flen: usize): ![]u8 {
-    let tokens = std.ArrayList(Token).empty;
-    defer tokens.deinit(allocator);
-    let ownedSlices = std.ArrayList([]u8).empty;
+    let tokens = ManagedVec<Token>.init(allocator);
+    let ownedSlices = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (s of ownedSlices.items) allocator.free(s);
-        ownedSlices.deinit(allocator);
+        for (s of ownedSlices.items) unsafe { allocator.free(s); }
+        ownedSlices.deinit();
     }
 
     let dt: DateCode? = null;
@@ -274,27 +275,27 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
     while (i < fmt.len) {
         const c = fmt[i];
         if (c == 'G' && isGeneral(fmt, i)) {
-            try tokens.append(allocator, Token{ kind: 'G', text: "General" });
+            try tokens.push(Token{ kind: 'G', text: "General" });
             i += 7;
         } else if (c == '"') {
             const start = i + 1;
             i += 1;
             while (i < fmt.len && fmt[i] != '"') i += 1;
-            try tokens.append(allocator, Token{ kind: 't', text: fmt[start..i] });
+            try tokens.push(Token{ kind: 't', text: fmt[start..i] });
             if (i < fmt.len) i += 1;
         } else if (c == '\\') {
             i += 1;
             if (i < fmt.len) {
-                try tokens.append(allocator, Token{ kind: 't', text: fmt[i..i + 1] });
+                try tokens.push(Token{ kind: 't', text: fmt[i..i + 1] });
                 i += 1;
             }
         } else if (c == '_') {
-            try tokens.append(allocator, Token{ kind: 't', text: " " });
+            try tokens.push(Token{ kind: 't', text: " " });
             i += 2;
         } else if (c == '*') {
             i += 2;
         } else if (c == '@') {
-            try tokens.append(allocator, Token{ kind: 'T', text: "@" });
+            try tokens.push(Token{ kind: 'T', text: "@" });
             i += 1;
         } else if (c == '[') {
             const start = i;
@@ -307,19 +308,19 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
                     // Currency symbol [$€-407] -> €
                     const dash = std.mem.indexOfScalar(u8, brk, '-') orelse (brk.len - 1);
                     if (dash > 2) {
-                        try tokens.append(allocator, Token{ kind: 't', text: brk[2..dash] });
+                        try tokens.push(Token{ kind: 't', text: brk[2..dash] });
                     }
                 } else {
                     if (dt == null) {
                         switch (v) {
                             .number => |num| {
                                 dt = parseDateCode(num, opts, false);
-                                if (dt == null) return try allocator.dupe(u8, "");
+                                if (dt == null) return try unsafe { allocator.dupe(u8, "") };
                             },
-                            else => return try allocator.dupe(u8, ""),
+                            else => return try unsafe { allocator.dupe(u8, "") },
                         }
                     }
-                    try tokens.append(allocator, Token{ kind: 'Z', text: brk });
+                    try tokens.push(Token{ kind: 'Z', text: brk });
                 }
             }
         } else if (c == 'A' || c == 'a') {
@@ -331,7 +332,7 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
                     }
                 }
                 const isPm = if (d := dt) d.H >= 12 else false;
-                try tokens.append(allocator, Token{ kind: 't', text: if (isPm) "PM" else "AM" });
+                try tokens.push(Token{ kind: 't', text: if (isPm) "PM" else "AM" });
                 i += 5;
             } else if (i + 3 <= fmt.len && std.ascii.eqlIgnoreCase(fmt[i..i + 3], "A/P")) {
                 if (dt == null) {
@@ -341,10 +342,10 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
                     }
                 }
                 const isPm = if (d := dt) d.H >= 12 else false;
-                try tokens.append(allocator, Token{ kind: 't', text: if (isPm) "P" else "A" });
+                try tokens.push(Token{ kind: 't', text: if (isPm) "P" else "A" });
                 i += 3;
             } else {
-                try tokens.append(allocator, Token{ kind: 't', text: fmt[i..i + 1] });
+                try tokens.push(Token{ kind: 't', text: fmt[i..i + 1] });
                 i += 1;
             }
         } else if (c == 'y' || c == 'Y' || c == 'm' || c == 'M' || c == 'd' || c == 'D' ||
@@ -352,13 +353,13 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
             const lc = c | 32;
             switch (v) {
                 .number => |num| {
-                    if (num < 0.0) return try allocator.dupe(u8, "");
+                    if (num < 0.0) return try unsafe { allocator.dupe(u8, "") };
                     if (dt == null) {
                         dt = parseDateCode(num, opts, false);
-                        if (dt == null) return try allocator.dupe(u8, "");
+                        if (dt == null) return try unsafe { allocator.dupe(u8, "") };
                     }
                 },
-                else => return try allocator.dupe(u8, ""),
+                else => return try unsafe { allocator.dupe(u8, "") },
             }
             const start = i;
             i += 1;
@@ -367,14 +368,14 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
             if (lc == 'm' && (lst == 'h' || lst == 'H')) tkKind = 'M';
             if (lc == 'h') tkKind = hr;
             // Check for fractional seconds .0 / .00 / .000 following 's'
-            try tokens.append(allocator, Token{ kind: tkKind, text: fmt[start..i] });
+            try tokens.push(Token{ kind: tkKind, text: fmt[start..i] });
             lst = tkKind;
             if (lc == 's' && i < fmt.len && fmt[i] == '.') {
                 const fStart = i;
                 i += 1;
                 while (i < fmt.len && fmt[i] == '0') i += 1;
                 ss0 = i - fStart - 1;
-                try tokens.append(allocator, Token{ kind: 's', text: fmt[fStart..i] });
+                try tokens.push(Token{ kind: 's', text: fmt[fStart..i] });
             }
         } else if (c == '0' || c == '#' || c == '?' || (c == '.' && i + 1 < fmt.len && (fmt[i + 1] == '0' || fmt[i + 1] == '#' || fmt[i + 1] == '?'))) {
             const start = i;
@@ -392,9 +393,9 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
                     break;
                 }
             }
-            try tokens.append(allocator, Token{ kind: 'n', text: fmt[start..i] });
+            try tokens.push(Token{ kind: 'n', text: fmt[start..i] });
         } else {
-            try tokens.append(allocator, Token{ kind: 't', text: fmt[i..i + 1] });
+            try tokens.push(Token{ kind: 't', text: fmt[i..i + 1] });
             i += 1;
         }
     }
@@ -423,14 +424,14 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
                 .boolean => |b| try out.appendSlice(allocator, if (b) "TRUE" else "FALSE"),
                 .number => |num| {
                     const s = try generalFmtNum(allocator, num);
-                    defer allocator.free(s);
+                    defer { unsafe { allocator.free(s); } }
                     try out.appendSlice(allocator, s);
                 },
                 .empty => {},
             }
         } else if (tk.kind == 'G') {
             const s = try generalFmt(allocator, v);
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             try out.appendSlice(allocator, s);
         } else if (tk.kind == 'n') {
             switch (v) {
@@ -438,7 +439,7 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
                     // When flen > 1 (explicit negative format), negative sign is supplied by the format section
                     const effVal = if (num < 0.0 && flen > 1) -num else num;
                     const s = try writeNum(allocator, tk.text, effVal);
-                    defer allocator.free(s);
+                    defer { unsafe { allocator.free(s); } }
                     try out.appendSlice(allocator, s);
                 },
                 else => {},
@@ -446,7 +447,7 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
         } else {
             if (d := dt) {
                 const s = try writeDate(allocator, tk.kind, tk.text, d, ss0);
-                defer allocator.free(s);
+                defer { unsafe { allocator.free(s); } }
                 try out.appendSlice(allocator, s);
             }
         }
@@ -458,9 +459,9 @@ fn evalFmt(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Option
 pub fn generalFmt(allocator: std.mem.Allocator, v: Value): ![]u8 {
     return switch (v) {
         .number => |n| try generalFmtNum(allocator, n),
-        .text => |s| try allocator.dupe(u8, s),
-        .boolean => |b| try allocator.dupe(u8, if (b) "TRUE" else "FALSE"),
-        .empty => try allocator.dupe(u8, ""),
+        .text => |s| try unsafe { allocator.dupe(u8, s) },
+        .boolean => |b| try unsafe { allocator.dupe(u8, if (b) "TRUE" else "FALSE") },
+        .empty => try unsafe { allocator.dupe(u8, "") },
     };
 }
 
@@ -473,8 +474,8 @@ pub fn format(allocator: std.mem.Allocator, fmt: []const u8, v: Value, opts: Opt
     const chosen = try chooseFmt(allocator, sfmt, v);
     if (isGeneral(chosen.fmt, 0)) return try generalFmt(allocator, v);
     switch (v) {
-        .empty => return try allocator.dupe(u8, ""),
-        .text => |s| { if (s.len == 0) return try allocator.dupe(u8, ""); },
+        .empty => return try unsafe { allocator.dupe(u8, "") },
+        .text => |s| { if (s.len == 0) return try unsafe { allocator.dupe(u8, "") }; },
         else => {},
     }
     return try evalFmt(allocator, chosen.fmt, v, opts, chosen.flen);

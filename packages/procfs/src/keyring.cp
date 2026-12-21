@@ -22,10 +22,10 @@ pub struct KeyInfo {
     description: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.flags);
-        alloc.free(_.timeout);
-        alloc.free(_.key_type);
-        alloc.free(_.description);
+        unsafe { alloc.free(_.flags); }
+        unsafe { alloc.free(_.timeout); }
+        unsafe { alloc.free(_.key_type); }
+        unsafe { alloc.free(_.description); }
     }
 }
 
@@ -48,10 +48,10 @@ pub fn parseKeys(alloc: std.mem.Allocator, content: []const u8): ![]KeyInfo {
         const type_t = nextToken(trimmed, &c) ?? continue;
         const desc_rest = trimAscii(trimmed[c..trimmed.len]);
 
-        const f_o = try alloc.dupe(u8, flg_t); errdefer alloc.free(f_o);
-        const t_o = try alloc.dupe(u8, to_t); errdefer alloc.free(t_o);
-        const kt_o = try alloc.dupe(u8, type_t); errdefer alloc.free(kt_o);
-        const d_o = try alloc.dupe(u8, desc_rest); errdefer alloc.free(d_o);
+        const f_o = try unsafe { alloc.dupe(u8, flg_t) }; errdefer unsafe { alloc.free(f_o); }
+        const t_o = try unsafe { alloc.dupe(u8, to_t) }; errdefer unsafe { alloc.free(t_o); }
+        const kt_o = try unsafe { alloc.dupe(u8, type_t) }; errdefer unsafe { alloc.free(kt_o); }
+        const d_o = try unsafe { alloc.dupe(u8, desc_rest) }; errdefer unsafe { alloc.free(d_o); }
         try list.append(alloc, KeyInfo {
             id: parseHexU32(id_t) catch 0,
             flags: f_o,
@@ -70,7 +70,7 @@ pub fn parseKeys(alloc: std.mem.Allocator, content: []const u8): ![]KeyInfo {
 /// Reads `/proc/keys`.
 pub fn keys(alloc: std.mem.Allocator): ![]KeyInfo {
     const raw = try readProcFile(alloc, "/proc/keys", 1024 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseKeys(alloc, raw);
 }
 
@@ -120,7 +120,7 @@ pub fn parseKeyUsers(alloc: std.mem.Allocator, content: []const u8): ![]KeyUser 
 /// Reads `/proc/key-users`.
 pub fn keyUsers(alloc: std.mem.Allocator): ![]KeyUser {
     const raw = try readProcFile(alloc, "/proc/key-users", 256 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseKeyUsers(alloc, raw);
 }
 
@@ -182,7 +182,7 @@ pub fn parseShmSegments(alloc: std.mem.Allocator, content: []const u8): ![]ShmSe
 /// Reads `/proc/sysvipc/shm`.
 pub fn sharedMemorySegments(alloc: std.mem.Allocator): ![]ShmSegment {
     const raw = try readProcFile(alloc, "/proc/sysvipc/shm", 512 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseShmSegments(alloc, raw);
 }
 
@@ -193,8 +193,8 @@ pub struct BuddyInfoEntry {
     counts: []u64,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.zone);
-        alloc.free(_.counts);
+        unsafe { alloc.free(_.zone); }
+        unsafe { alloc.free(_.counts); }
     }
 }
 
@@ -219,7 +219,7 @@ pub fn parseBuddyInfo(alloc: std.mem.Allocator, content: []const u8): ![]BuddyIn
         }
         try list.append(alloc, BuddyInfoEntry {
             node: node,
-            zone: try alloc.dupe(u8, zone_tok),
+            zone: try unsafe { alloc.dupe(u8, zone_tok) },
             counts: try counts.toOwnedSlice(alloc),
         });
     }
@@ -229,7 +229,7 @@ pub fn parseBuddyInfo(alloc: std.mem.Allocator, content: []const u8): ![]BuddyIn
 /// Reads `/proc/buddyinfo`.
 pub fn buddyinfo(alloc: std.mem.Allocator): ![]BuddyInfoEntry {
     const raw = try readProcFile(alloc, "/proc/buddyinfo", 256 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseBuddyInfo(alloc, raw);
 }
 
@@ -245,8 +245,8 @@ pub struct SoftIrqEntry {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.per_cpu);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.per_cpu); }
     }
 }
 
@@ -268,7 +268,7 @@ pub fn parseSoftirqs(alloc: std.mem.Allocator, content: []const u8): ![]SoftIrqE
             try vals.append(alloc, parseDecU64(tok) catch break);
         }
         try list.append(alloc, SoftIrqEntry {
-            name: try alloc.dupe(u8, name),
+            name: try unsafe { alloc.dupe(u8, name) },
             per_cpu: try vals.toOwnedSlice(alloc),
         });
     }
@@ -278,6 +278,6 @@ pub fn parseSoftirqs(alloc: std.mem.Allocator, content: []const u8): ![]SoftIrqE
 /// Reads `/proc/softirqs`.
 pub fn softirqs(alloc: std.mem.Allocator): ![]SoftIrqEntry {
     const raw = try readProcFile(alloc, "/proc/softirqs", 512 * 1024);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try parseSoftirqs(alloc, raw);
 }

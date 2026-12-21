@@ -20,11 +20,11 @@ pub struct AxfrTransferSession {
     records: std.ArrayList(DnsRecord) = std.ArrayList(DnsRecord).empty,
 
     pub static fn init(alloc: std.mem.Allocator, zone_name: []const u8): AxfrTransferSession! {
-        return AxfrTransferSession{ zone_name: alloc.dupe(u8, zone_name)? };
+        return AxfrTransferSession{ zone_name: unsafe { alloc.dupe(u8, zone_name) }? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.zone_name.len > 0) alloc.free(_.zone_name);
+        if (_.zone_name.len > 0) unsafe { alloc.free(_.zone_name); }
         for (*r of _.records.items) r.deinit(alloc);
         _.records.deinit(alloc);
     }
@@ -50,8 +50,8 @@ pub struct AxfrTransferSession {
             defer soa.deinit(alloc);
             if (os := _.opening_serial) {
                 if (soa.serial == os) {
-                    if (rec.name.len > 0) alloc.free(rec.name);
-                    if (rec.rdata.len > 0) alloc.free(rec.rdata);
+                    if (rec.name.len > 0) unsafe { alloc.free(rec.name); }
+                    if (rec.rdata.len > 0) unsafe { alloc.free(rec.rdata); }
                     _.state = .Completed;
                     return;
                 }

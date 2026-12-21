@@ -1,6 +1,8 @@
 // light-my-request RFC 6265 cookie path matching, request cookie encoding, and Set-Cookie parsing
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Request cookie descriptor passed in `InjectOptions.cookies`.
 pub struct RequestCookie {
     pub name: []const u8,
@@ -29,12 +31,12 @@ pub struct ResponseCookie {
     pub same_site: ([]const u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
-        if (p := _.path) alloc.free(p);
-        if (d := _.domain) alloc.free(d);
-        if (e := _.expires) alloc.free(e);
-        if (s := _.same_site) alloc.free(s);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
+        if (p := _.path) unsafe { alloc.free(p); }
+        if (d := _.domain) unsafe { alloc.free(d); }
+        if (e := _.expires) unsafe { alloc.free(e); }
+        if (s := _.same_site) unsafe { alloc.free(s); }
     }
 }
 
@@ -63,20 +65,19 @@ pub fn encodeCookiesHeader(
     cookies: []const RequestCookie,
     request_path: []const u8,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let count: usize = 0;
     for (c of cookies) {
         if (!cookiePathMatches(c.path, request_path)) continue;
         if (count > 0) {
-            try out.appendSlice(alloc, "; ");
+            try out.appendSlice("; ");
         }
-        try out.appendSlice(alloc, c.name);
-        try out.append(alloc, '=');
-        try out.appendSlice(alloc, c.value);
+        try out.appendSlice(c.name);
+        try out.appendByte('=');
+        try out.appendSlice(c.value);
         count += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Encode matching request cookies into individual `name=value` strings (`encodeCookies`).
@@ -140,8 +141,8 @@ pub fn parseSetCookieHeader(alloc: std.mem.Allocator, header_val: []const u8): !
     }
 
     let cookie = ResponseCookie {
-        name: try alloc.dupe(u8, raw_name),
-        value: try alloc.dupe(u8, raw_value),
+        name: try unsafe { alloc.dupe(u8, raw_name) },
+        value: try unsafe { alloc.dupe(u8, raw_value) },
     };
     errdefer cookie.deinit(alloc);
 
@@ -165,19 +166,19 @@ pub fn parseSetCookieHeader(alloc: std.mem.Allocator, header_val: []const u8): !
             const k = trimSpaces(part[0..aep]);
             const v = trimSpaces(part[(aep + 1)..]);
             if (eqIgnoreCaseAscii(k, "path")) {
-                if (old := cookie.path) alloc.free(old);
-                cookie.path = try alloc.dupe(u8, v);
+                if (old := cookie.path) unsafe { alloc.free(old); }
+                cookie.path = try unsafe { alloc.dupe(u8, v) };
             } else if (eqIgnoreCaseAscii(k, "domain")) {
-                if (old := cookie.domain) alloc.free(old);
-                cookie.domain = try alloc.dupe(u8, v);
+                if (old := cookie.domain) unsafe { alloc.free(old); }
+                cookie.domain = try unsafe { alloc.dupe(u8, v) };
             } else if (eqIgnoreCaseAscii(k, "expires")) {
-                if (old := cookie.expires) alloc.free(old);
-                cookie.expires = try alloc.dupe(u8, v);
+                if (old := cookie.expires) unsafe { alloc.free(old); }
+                cookie.expires = try unsafe { alloc.dupe(u8, v) };
             } else if (eqIgnoreCaseAscii(k, "max-age")) {
                 cookie.max_age = std.fmt.parseInt(i64, v, 10) catch null;
             } else if (eqIgnoreCaseAscii(k, "samesite")) {
-                if (old := cookie.same_site) alloc.free(old);
-                cookie.same_site = try alloc.dupe(u8, v);
+                if (old := cookie.same_site) unsafe { alloc.free(old); }
+                cookie.same_site = try unsafe { alloc.dupe(u8, v) };
             }
         } else {
             if (eqIgnoreCaseAscii(part, "secure")) {

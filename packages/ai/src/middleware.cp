@@ -17,6 +17,8 @@ import {
 import { stripMarkdownCodeFence } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub type TransformParamsFn = fn (std.mem.Allocator, usize, LanguageModelV2CallOptions) LanguageModelV2CallOptions ! anyerror;
 pub type PostGenerateFn = fn (std.mem.Allocator, usize, LanguageModelV2GenerateResult) LanguageModelV2GenerateResult ! anyerror;
 pub type PostStreamFn = fn (std.mem.Allocator, usize, LanguageModelV2StreamResult) LanguageModelV2StreamResult ! anyerror;
@@ -227,39 +229,37 @@ pub fn extractReasoningTags(
     tag_name: string
 ): !ExtractedReasoning {
     let open_tag = try std.fmt.allocPrint(allocator, "<{s}>", .{tag_name});
-    defer allocator.free(open_tag);
+    defer { unsafe { allocator.free(open_tag); } }
     let close_tag = try std.fmt.allocPrint(allocator, "</{s}>", .{tag_name});
-    defer allocator.free(close_tag);
+    defer { unsafe { allocator.free(close_tag); } }
 
-    let reasoning_buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer reasoning_buf.deinit(allocator);
-    let text_buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer text_buf.deinit(allocator);
+    let reasoning_buf = OwnedBytes.init(allocator);
+    let text_buf = OwnedBytes.init(allocator);
 
     let pos: usize = 0;
     while (pos < input.len) {
         let open_pos = std.mem.indexOfPos(u8, input, pos, open_tag);
         if (open_pos == null) {
-            try text_buf.appendSlice(allocator, input[pos..]);
+            try text_buf.appendSlice(input[pos..]);
             break;
         }
         let op = open_pos.?;
-        try text_buf.appendSlice(allocator, input[pos..op]);
+        try text_buf.appendSlice(input[pos..op]);
         let content_start = op + open_tag.len;
         let close_pos = std.mem.indexOfPos(u8, input, content_start, close_tag);
         if (close_pos == null) {
-            try reasoning_buf.appendSlice(allocator, input[content_start..]);
+            try reasoning_buf.appendSlice(input[content_start..]);
             break;
         }
         let cp = close_pos.?;
-        if (reasoning_buf.items.len > 0) try reasoning_buf.append(allocator, '\n');
-        try reasoning_buf.appendSlice(allocator, input[content_start..cp]);
+        if (reasoning_buf.items.len > 0) try reasoning_buf.appendByte('\n');
+        try reasoning_buf.appendSlice(input[content_start..cp]);
         pos = cp + close_tag.len;
     }
 
     return ExtractedReasoning{
-        reasoning: try reasoning_buf.toOwnedSlice(allocator),
-        text: std.mem.trim(u8, try text_buf.toOwnedSlice(allocator), " \t\r\n"),
+        reasoning: try reasoning_buf.toOwnedSlice(),
+        text: std.mem.trim(u8, try text_buf.toOwnedSlice(), " \t\r\n"),
     };
 }
 
@@ -398,7 +398,7 @@ fn postGenerateExtractJson(
     res: LanguageModelV2GenerateResult
 ): !LanguageModelV2GenerateResult {
     * = ctx_id;
-    let new_parts = try allocator.alloc(ModelContentPart, res.content.len);
+    let new_parts = try unsafe { allocator.alloc(ModelContentPart, res.content.len) };
     let i: usize = 0;
     while (i < res.content.len) {
         new_parts[i] = res.content[i];
@@ -437,7 +437,7 @@ fn transformAddToolExamples(
 ): !LanguageModelV2CallOptions {
     * = ctx_id;
     if (opts.tools.len == 0) return opts;
-    let new_tools = try allocator.alloc(ModelToolSpec, opts.tools.len);
+    let new_tools = try unsafe { allocator.alloc(ModelToolSpec, opts.tools.len) };
     let i: usize = 0;
     while (i < opts.tools.len) {
         new_tools[i] = opts.tools[i];

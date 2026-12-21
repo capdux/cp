@@ -9,8 +9,8 @@ pub const EnvKV = struct {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 };
 
@@ -53,8 +53,8 @@ pub struct ProcessShim {
             alloc: alloc,
             env: .empty,
             argv: .empty,
-            _cwd: try alloc.dupe(u8, "/"),
-            title: try alloc.dupe(u8, "unenv"),
+            _cwd: try unsafe { alloc.dupe(u8, "/") },
+            title: try unsafe { alloc.dupe(u8, "unenv") },
             pid: 1000,
             ppid: 1,
             exitCode: 0,
@@ -71,24 +71,24 @@ pub struct ProcessShim {
     pub fn deinit(*_) {
         for (*e of _.env.items) e.deinit(_.alloc);
         _.env.deinit(_.alloc);
-        for (a of _.argv.items) _.alloc.free(a);
+        for (a of _.argv.items) unsafe { _.alloc.free(a); }
         _.argv.deinit(_.alloc);
-        _.alloc.free(_._cwd);
-        _.alloc.free(_.title);
+        unsafe { _.alloc.free(_._cwd); }
+        unsafe { _.alloc.free(_.title); }
         _.next_tick_queue.deinit(_.alloc);
     }
 
     pub fn setEnv(*_, key: []const u8, value: []const u8): !void {
         for (*e of _.env.items) {
             if (std.mem.eql(u8, e.key, key)) {
-                _.alloc.free(e.value);
-                e.value = try _.alloc.dupe(u8, value);
+                unsafe { _.alloc.free(e.value); }
+                e.value = try unsafe { _.alloc.dupe(u8, value) };
                 return;
             }
         }
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, value);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, value) };
         try _.env.append(_.alloc, .{ key: k, value: v });
     }
 
@@ -117,8 +117,8 @@ pub struct ProcessShim {
     }
 
     pub fn chdir(*_, dir: []const u8): !void {
-        const next = try _.alloc.dupe(u8, dir);
-        _.alloc.free(_._cwd);
+        const next = try unsafe { _.alloc.dupe(u8, dir) };
+        unsafe { _.alloc.free(_._cwd); }
         _._cwd = next;
     }
 
@@ -197,7 +197,7 @@ pub struct AsyncLocalStorage {
     }
 
     pub fn deinit(*_) {
-        for (s of _.stack.items) _.alloc.free(s);
+        for (s of _.stack.items) unsafe { _.alloc.free(s); }
         _.stack.deinit(_.alloc);
     }
 
@@ -205,22 +205,22 @@ pub struct AsyncLocalStorage {
         _.enabled = true;
         if (_.stack.items.len > 0) {
             const top = _.stack.items.len - 1;
-            _.alloc.free(_.stack.items[top]);
-            _.stack.items[top] = try _.alloc.dupe(u8, store);
+            unsafe { _.alloc.free(_.stack.items[top]); }
+            _.stack.items[top] = try unsafe { _.alloc.dupe(u8, store) };
         } else {
-            try _.stack.append(_.alloc, try _.alloc.dupe(u8, store));
+            try _.stack.append(_.alloc, try unsafe { _.alloc.dupe(u8, store) });
         }
     }
 
     pub fn runEnter(*_, store: []const u8): !void {
         _.enabled = true;
-        try _.stack.append(_.alloc, try _.alloc.dupe(u8, store));
+        try _.stack.append(_.alloc, try unsafe { _.alloc.dupe(u8, store) });
     }
 
     pub fn runExit(*_) {
         if (_.stack.items.len > 0) {
             const last = _.stack.pop().?;
-            _.alloc.free(last);
+            unsafe { _.alloc.free(last); }
         }
     }
 
@@ -231,7 +231,7 @@ pub struct AsyncLocalStorage {
 
     pub fn disable(*_) {
         _.enabled = false;
-        for (s of _.stack.items) _.alloc.free(s);
+        for (s of _.stack.items) unsafe { _.alloc.free(s); }
         _.stack.clearRetainingCapacity();
     }
 }
@@ -246,7 +246,7 @@ pub struct AsyncResource {
     pub static fn init(alloc: std.mem.Allocator, resource_type: []const u8, async_id: u64, trigger_id: u64): !AsyncResource {
         return .{
             alloc: alloc,
-            resource_type: try alloc.dupe(u8, resource_type),
+            resource_type: try unsafe { alloc.dupe(u8, resource_type) },
             async_id: async_id,
             trigger_async_id: trigger_id,
             destroyed: false,
@@ -254,7 +254,7 @@ pub struct AsyncResource {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.resource_type);
+        unsafe { _.alloc.free(_.resource_type); }
     }
 
     pub fn asyncId(): u64 {

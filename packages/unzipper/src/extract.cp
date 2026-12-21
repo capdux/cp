@@ -16,8 +16,8 @@ pub struct ExtractedFile {
     pub content: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.content);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.content); }
     }
 }
 
@@ -35,7 +35,7 @@ pub struct ExtractResult {
 }
 
 pub fn normalizeEntrySlashes(allocator: std.mem.Allocator, raw_path: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, raw_path.len);
+    let out = try unsafe { allocator.alloc(u8, raw_path.len) };
     let i: usize = 0;
     while (i < raw_path.len) : (i += 1) {
         out[i] = if (raw_path[i] == '\\') '/' else raw_path[i];
@@ -54,7 +54,7 @@ pub fn extractToMemory(allocator: std.mem.Allocator, archive: []const u8, option
     while (i < dir.files.items.len) : (i += 1) {
         const entry = dir.files.items[i];
         const norm = try normalizeEntrySlashes(allocator, entry.path);
-        defer allocator.free(norm);
+        defer { unsafe { allocator.free(norm); } }
 
         if (!isSafeExtractPath(norm)) {
             res.skipped_unsafe += 1;
@@ -68,20 +68,20 @@ pub fn extractToMemory(allocator: std.mem.Allocator, archive: []const u8, option
         }
 
         const clean_slice = normalizeSafeEntryPath(norm) ?? norm;
-        const owned_path = try allocator.dupe(u8, clean_slice);
-        errdefer allocator.free(owned_path);
+        const owned_path = try unsafe { allocator.dupe(u8, clean_slice) };
+        errdefer { unsafe { allocator.free(owned_path); } }
 
         if (entry.entry_type == EntryType.Directory) {
             try res.files.append(allocator, ExtractedFile{
                 path: owned_path,
                 entry_type: EntryType.Directory,
-                content: try allocator.alloc(u8, 0),
+                content: try unsafe { allocator.alloc(u8, 0) },
             });
             continue;
         }
 
         const content = try entry.buffer(allocator, archive, options.password, options.verify_crc);
-        errdefer allocator.free(content);
+        errdefer { unsafe { allocator.free(content); } }
         try res.files.append(allocator, ExtractedFile{
             path: owned_path,
             entry_type: entry.entry_type,
@@ -102,7 +102,7 @@ pub fn extractToDir(allocator: std.mem.Allocator, archive: []const u8, dest_dir:
         const f = mem_res.files.items[i];
         const parts: [2][]const u8 = [ dest_dir, f.path ];
         const full_path = try std.fs.path.join(allocator, &parts);
-        defer allocator.free(full_path);
+        defer { unsafe { allocator.free(full_path); } }
 
         if (f.entry_type == EntryType.Directory) {
             try std.fs.cwd().makePath(full_path);

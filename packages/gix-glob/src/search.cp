@@ -99,8 +99,8 @@ pub struct SearchList<T> {
     pub fn deinit(*_) {
         for (i of 0.._.patterns.items.len) _.patterns.items[i].deinit();
         _.patterns.deinit(_.alloc);
-        if (s := _.source) { _.alloc.free(s); _.source = null; }
-        if (b := _.base) { _.alloc.free(b); _.base = null; }
+        if (s := _.source) { unsafe { _.alloc.free(s); } _.source = null; }
+        if (b := _.base) { unsafe { _.alloc.free(b); } _.base = null; }
     }
 
     pub static fn fromParsed(alloc: std.mem.Allocator, patterns: std.ArrayListUnmanaged(Mapping<T>), source_file: []const u8, root: ([]const u8)?): !SearchList<T> {
@@ -109,15 +109,15 @@ pub struct SearchList<T> {
             const parent = pathParent(source_file) ?? return error.InvalidInput;
             if (rel := pathStripPrefix(parent, r)) {
                 if (rel.len > 0) {
-                    let b = try alloc.alloc(u8, rel.len + 1);
+                    let b = try unsafe { alloc.alloc(u8, rel.len + 1) };
                     for (idx of 0..rel.len) b[idx] = if (rel[idx] == '\\') '/' else rel[idx];
                     b[rel.len] = '/';
                     base_buf = b;
                 }
             }
         }
-        errdefer if (b := base_buf) alloc.free(b);
-        return SearchList<T> { patterns: patterns, source: try alloc.dupe(u8, source_file), base: base_buf, alloc: alloc };
+        errdefer if (b := base_buf) unsafe { alloc.free(b); }
+        return SearchList<T> { patterns: patterns, source: try unsafe { alloc.dupe(u8, source_file) }, base: base_buf, alloc: alloc };
     }
 
     pub fn stripBase(relative_path: []const u8, basename_pos: usize?, case: Case): StrippedPath? {

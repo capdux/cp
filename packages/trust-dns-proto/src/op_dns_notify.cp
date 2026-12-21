@@ -296,7 +296,7 @@ pub struct TsigKeyEntry {
                 _.secret[i] = 0;
                 i += 1;
             }
-            alloc.free(_.secret);
+            unsafe { alloc.free(_.secret); }
         }
         _.secret = "";
         _.owned = false;

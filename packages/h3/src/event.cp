@@ -46,16 +46,16 @@ pub struct H3Event {
         _.res.deinit(allocator);
         _.url.deinit(allocator);
         for (p of _.params.items) {
-            allocator.free(p.key);
-            allocator.free(p.value);
+            unsafe { allocator.free(p.key); }
+            unsafe { allocator.free(p.value); }
         }
         _.params.deinit(allocator);
         for (c of _.context.items) {
-            allocator.free(c.key);
-            allocator.free(c.value);
+            unsafe { allocator.free(c.key); }
+            unsafe { allocator.free(c.value); }
         }
         _.context.deinit(allocator);
-        if (_.path_override.len > 0) allocator.free(_.path_override);
+        if (_.path_override.len > 0) unsafe { allocator.free(_.path_override); }
         _.path_override = "";
     }
 
@@ -63,14 +63,14 @@ pub struct H3Event {
         for (i of 0.._.params.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.params.items[idx].key, key)) {
-                allocator.free(_.params.items[idx].value);
-                _.params.items[idx].value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(_.params.items[idx].value); }
+                _.params.items[idx].value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
-        const k = try allocator.dupe(u8, key);
-        errdefer allocator.free(k);
-        const v = try allocator.dupe(u8, value);
+        const k = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(k); } }
+        const v = try unsafe { allocator.dupe(u8, value) };
         try _.params.append(allocator, KeyValuePair{ key: k, value: v });
     }
 
@@ -85,14 +85,14 @@ pub struct H3Event {
         for (i of 0.._.context.items.len) {
             const idx = @as(usize, @intCast(i));
             if (std.mem.eql(u8, _.context.items[idx].key, key)) {
-                allocator.free(_.context.items[idx].value);
-                _.context.items[idx].value = try allocator.dupe(u8, value);
+                unsafe { allocator.free(_.context.items[idx].value); }
+                _.context.items[idx].value = try unsafe { allocator.dupe(u8, value) };
                 return;
             }
         }
-        const k = try allocator.dupe(u8, key);
-        errdefer allocator.free(k);
-        const v = try allocator.dupe(u8, value);
+        const k = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(k); } }
+        const v = try unsafe { allocator.dupe(u8, value) };
         try _.context.append(allocator, KeyValuePair{ key: k, value: v });
     }
 
@@ -104,12 +104,12 @@ pub struct H3Event {
     }
 
     pub fn setPathOverride(*_, allocator: std.mem.Allocator, new_path: []const u8): !void {
-        if (_.path_override.len > 0) allocator.free(_.path_override);
-        _.path_override = try allocator.dupe(u8, new_path);
+        if (_.path_override.len > 0) unsafe { allocator.free(_.path_override); }
+        _.path_override = try unsafe { allocator.dupe(u8, new_path) };
     }
 
     pub fn clearPathOverride(*_, allocator: std.mem.Allocator) {
-        if (_.path_override.len > 0) allocator.free(_.path_override);
+        if (_.path_override.len > 0) unsafe { allocator.free(_.path_override); }
         _.path_override = "";
     }
 
@@ -119,8 +119,8 @@ pub struct H3Event {
     }
 
     pub fn setBody(*_, allocator: std.mem.Allocator, body: []const u8): !void {
-        if (_.res.owns_body && _.res.body.len > 0) allocator.free(_.res.body);
-        _.res.body = try allocator.dupe(u8, body);
+        if (_.res.owns_body && _.res.body.len > 0) unsafe { allocator.free(_.res.body); }
+        _.res.body = try unsafe { allocator.dupe(u8, body) };
         _.res.owns_body = true;
         _.handled = true;
     }
@@ -292,7 +292,7 @@ pub fn setServerTiming(
     try out.appendSlice(allocator, name);
     if (d := dur_ms) {
         const ds = try std.fmt.allocPrint(allocator, ";dur={d:.2}", .{d});
-        defer allocator.free(ds);
+        defer { unsafe { allocator.free(ds); } }
         try out.appendSlice(allocator, ds);
     }
     if (ds := desc) {

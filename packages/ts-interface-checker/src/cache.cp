@@ -34,7 +34,7 @@ export struct CallCache {
 
     pub fn deinit(*_) {
         for (entry of _._entries.items) {
-            _.allocator.free(entry.key);
+            unsafe { _.allocator.free(entry.key); }
         }
         _._entries.deinit(_.allocator);
     }
@@ -55,8 +55,8 @@ export struct CallCache {
                 return;
             }
         }
-        const key_dup = try _.allocator.dupe(usize, key);
-        errdefer _.allocator.free(key_dup);
+        const key_dup = try unsafe { _.allocator.dupe(usize, key) };
+        errdefer { unsafe { _.allocator.free(key_dup); } }
         try _._entries.append(_.allocator, CacheEntry {
             key: key_dup,
             value: value,
@@ -67,7 +67,7 @@ export struct CallCache {
         for (i of 0.._._entries.items.len) {
             if (arrayEqual(_._entries.items[i].key, key)) {
                 const removed = _._entries.orderedRemove(i);
-                _.allocator.free(removed.key);
+                unsafe { _.allocator.free(removed.key); }
                 return true;
             }
         }

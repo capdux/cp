@@ -32,8 +32,8 @@ pub struct SmallError {
 
     /// Constructs a `SmallError` taking ownership of `node`.
     pub static fn fromFailNode(alloc: std.mem.Allocator, node: *FailNode): !SmallError {
-        let inner_ptr = try alloc.create(SmallErrorInner);
-        errdefer alloc.destroy(inner_ptr);
+        let inner_ptr = try unsafe { alloc.create(SmallErrorInner) };
+        errdefer { unsafe { alloc.destroy(inner_ptr); } }
 
         let bt = Backtrace.none();
         if (node.backtrace() == null) {
@@ -170,7 +170,7 @@ pub struct SmallError {
 
     /// Allocates and returns the Display string.
     pub fn formatDisplay(alloc: std.mem.Allocator): ![]u8 {
-        return try alloc.dupe(u8, _.inner.failure_node.display());
+        return try unsafe { alloc.dupe(u8, _.inner.failure_node.display()) };
     }
 
     /// Allocates and returns the Debug string (with backtrace if present).
@@ -198,6 +198,6 @@ pub struct SmallError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.inner.deinit(alloc);
-        alloc.destroy(_.inner);
+        unsafe { alloc.destroy(_.inner); }
     }
 }

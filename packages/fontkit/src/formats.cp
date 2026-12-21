@@ -49,8 +49,8 @@ pub struct TrueTypeCollection {
         s.skip(4); // 'ttcf'
         const version = try s.readU32();
         const numFonts = @as(usize, try s.readU32());
-        let offsets = try allocator.alloc(u32, numFonts);
-        errdefer allocator.free(offsets);
+        let offsets = try unsafe { allocator.alloc(u32, numFonts) };
+        errdefer { unsafe { allocator.free(offsets); } }
         let i: usize = 0;
         while (i < numFonts) {
             offsets[i] = try s.readU32();
@@ -65,7 +65,7 @@ pub struct TrueTypeCollection {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.offsets);
+        unsafe { _.allocator.free(_.offsets); }
     }
 
     pub fn fontCount(): usize {
@@ -133,20 +133,20 @@ pub struct WOFFFont {
         const minorVersion = try s.readU16();
         s.skip(20); // metaOffset, metaLength, metaOrigLength, privOffset, privLength
 
-        let entries = try allocator.alloc(WOFFTableEntry, @as(usize, numTables));
-        errdefer allocator.free(entries);
-        let tables = try allocator.alloc(SerializedTable, @as(usize, numTables));
+        let entries = try unsafe { allocator.alloc(WOFFTableEntry, @as(usize, numTables)) };
+        errdefer { unsafe { allocator.free(entries); } }
+        let tables = try unsafe { allocator.alloc(SerializedTable, @as(usize, numTables)) };
         defer {
             let k: usize = 0;
             while (k < tables.len) {
-                allocator.free(tables[k].data);
+                unsafe { allocator.free(tables[k].data); }
                 k += 1;
             }
-            allocator.free(tables);
+            unsafe { allocator.free(tables); }
         }
         let z: usize = 0;
         while (z < tables.len) {
-            tables[z] = SerializedTable { tag: [0, 0, 0, 0], data: try allocator.alloc(u8, 0) };
+            tables[z] = SerializedTable { tag: [0, 0, 0, 0], data: try unsafe { allocator.alloc(u8, 0) } };
             z += 1;
         }
 
@@ -167,19 +167,19 @@ pub struct WOFFFont {
             const start = @as(usize, off);
             const end = start + @as(usize, compLen);
             if (end > buffer.len) return error.UnexpectedEOF;
-            allocator.free(tables[i].data);
+            unsafe { allocator.free(tables[i].data); }
             if (compLen < origLen) {
                 const inflated = decompressZlib(allocator, buffer[start..end]) catch return error.DecompressionFailed;
                 tables[i] = SerializedTable { tag: tag, data: inflated };
             } else {
-                const copied = try allocator.dupe(u8, buffer[start..end]);
+                const copied = try unsafe { allocator.dupe(u8, buffer[start..end]) };
                 tables[i] = SerializedTable { tag: tag, data: copied };
             }
             i += 1;
         }
 
         const sfntBytes = try assembleSfnt(allocator, flavor, tables);
-        errdefer allocator.free(sfntBytes);
+        errdefer { unsafe { allocator.free(sfntBytes); } }
         const ttf = try TTFFont.parse(allocator, sfntBytes);
 
         return WOFFFont {
@@ -198,8 +198,8 @@ pub struct WOFFFont {
 
     pub fn deinit(*_) {
         _.ttf.deinit();
-        _.allocator.free(_.sfntBytes);
-        _.allocator.free(_.entries);
+        unsafe { _.allocator.free(_.sfntBytes); }
+        unsafe { _.allocator.free(_.entries); }
     }
 }
 
@@ -237,7 +237,7 @@ pub struct WOFF2Header {
     pub allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.entries);
+        unsafe { _.allocator.free(_.entries); }
     }
 }
 
@@ -261,8 +261,8 @@ pub struct WOFF2Font {
         const minorVersion = try s.readU16();
         s.skip(20); // meta & priv fields
 
-        let entries = try allocator.alloc(WOFF2TableDirEntry, @as(usize, numTables));
-        errdefer allocator.free(entries);
+        let entries = try unsafe { allocator.alloc(WOFF2TableDirEntry, @as(usize, numTables)) };
+        errdefer { unsafe { allocator.free(entries); } }
         let i: usize = 0;
         while (i < @as(usize, numTables)) {
             const flags = try s.readU8();
@@ -392,8 +392,8 @@ pub struct DFont {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.sfntOffsets);
-        _.allocator.free(_.sfntLengths);
+        unsafe { _.allocator.free(_.sfntOffsets); }
+        unsafe { _.allocator.free(_.sfntLengths); }
     }
 
     pub fn fontCount(): usize {

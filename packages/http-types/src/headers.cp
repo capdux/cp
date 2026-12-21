@@ -6,6 +6,8 @@ import { isValidToken, isValidHeaderValue } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Standard HTTP Header Name Constants (from src/headers/constants.rs)
 // ============================================================================
@@ -147,7 +149,7 @@ pub struct HeaderName {
     /// Returns `null` if `raw` is not a valid RFC 7230 token.
     pub static fn fromStr(allocator: std.mem.Allocator, raw: []const u8): HeaderName? {
         if (!isValidToken(raw)) return null;
-        let buf = allocator.alloc(u8, raw.len) catch return null;
+        let buf = unsafe { allocator.alloc(u8, raw.len) } catch return null;
         let i: usize = 0;
         while (i < raw.len) {
             buf[i] = toLowerByte(raw[i]);
@@ -194,7 +196,7 @@ pub struct HeaderName {
 
     /// Clone this `HeaderName` with an owned allocation.
     pub fn clone(allocator: std.mem.Allocator): !HeaderName {
-        const dup = try allocator.dupe(u8, _.data);
+        const dup = try unsafe { allocator.dupe(u8, _.data) };
         return HeaderName {
             data: dup,
             owned: true,
@@ -217,7 +219,7 @@ pub struct HeaderValue {
     /// Returns `null` if `raw` contains invalid control characters (CR/LF/NUL/etc.).
     pub static fn fromStr(allocator: std.mem.Allocator, raw: []const u8): HeaderValue? {
         if (!isValidHeaderValue(raw)) return null;
-        const dup = allocator.dupe(u8, raw) catch return null;
+        const dup = unsafe { allocator.dupe(u8, raw) } catch return null;
         return HeaderValue {
             data: dup,
             owned: true,
@@ -259,7 +261,7 @@ pub struct HeaderValue {
 
     /// Clone this `HeaderValue` with an owned allocation.
     pub fn clone(allocator: std.mem.Allocator): !HeaderValue {
-        const dup = try allocator.dupe(u8, _.data);
+        const dup = try unsafe { allocator.dupe(u8, _.data) };
         return HeaderValue {
             data: dup,
             owned: true,
@@ -344,15 +346,14 @@ pub struct HeaderValues {
 
     /// Join all values with `", "` into an allocated slice.
     pub fn joinComma(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.items.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.items.items[i].asStr());
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.items.items[i].asStr());
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Deep-clone this `HeaderValues` list.

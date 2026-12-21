@@ -2,6 +2,8 @@
 // Bron-Kerbosch Maximal Cliques, Graph Coloring (Welsh-Powell / DSATUR), Bridges (Cut Edges),
 // All Simple Paths, Graph Density, Vertex Cover, and Weisfeiler-Lehman 1-WL Structural Hash
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { IndexedKey, sortIndexedKeysDesc, sortUsizeAsc } from "./util.cp";
@@ -128,11 +130,10 @@ pub fn bronKerboschCliques(
     let out = CliquesResult{};
     errdefer out.deinit(allocator);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
@@ -152,7 +153,7 @@ pub struct ColoringResult {
     pub numColors: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.colors.len > 0) allocator.free(_.colors);
+        if (_.colors.len > 0) unsafe { allocator.free(_.colors); }
     }
 
     pub fn colorOf(nodeIdx: usize): usize {
@@ -163,15 +164,14 @@ pub struct ColoringResult {
 
 pub fn greedyGraphColoring(allocator: std.mem.Allocator, store: *const GraphStore, scope: *const Collection): !ColoringResult {
     const n = store.elements.items.len;
-    let colors = try allocator.alloc(usize, n);
-    errdefer allocator.free(colors);
+    let colors = try unsafe { allocator.alloc(usize, n) };
+    errdefer { unsafe { allocator.free(colors); } }
     @memset(colors, NO_ELEM);
 
-    let ordered = std.ArrayListUnmanaged(IndexedKey).empty;
-    defer ordered.deinit(allocator);
+    let ordered = ManagedVec<IndexedKey>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try ordered.append(allocator, IndexedKey{
+            try ordered.push(IndexedKey{
                 index: idx,
                 key: @as(f64, @floatFromInt(store.nodeDegree(idx, false))),
             });
@@ -179,8 +179,8 @@ pub fn greedyGraphColoring(allocator: std.mem.Allocator, store: *const GraphStor
     }
     sortIndexedKeysDesc(ordered.items);
 
-    let used = try allocator.alloc(bool, ordered.items.len + 1);
-    defer allocator.free(used);
+    let used = try unsafe { allocator.alloc(bool, ordered.items.len + 1) };
+    defer { unsafe { allocator.free(used); } }
 
     let maxColor: usize = 0;
     for (item of ordered.items) {
@@ -249,11 +249,11 @@ pub fn findBridges(allocator: std.mem.Allocator, store: *const GraphStore, scope
     let bridges = Collection.empty();
     errdefer bridges.deinit(allocator);
 
-    let disc = try allocator.alloc(usize, n);
-    defer allocator.free(disc);
+    let disc = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(disc); } }
     @memset(disc, 0);
-    let low = try allocator.alloc(usize, n);
-    defer allocator.free(low);
+    let low = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(low); } }
     @memset(low, 0);
 
     let st = BridgeState{ disc: disc, low: low, timer: 0 };
@@ -334,8 +334,8 @@ pub fn allSimplePaths(
     errdefer out.deinit(allocator);
     if (srcIdx >= n || tgtIdx >= n || !scope.contains(srcIdx) || !scope.contains(tgtIdx)) return out;
 
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
     let curPath = std.ArrayListUnmanaged(usize).empty;
@@ -358,24 +358,22 @@ pub fn weisfeilerLehmanHash(
     iterations: usize,
 ): !u32 {
     const n = store.elements.items.len;
-    let colors = try allocator.alloc(u32, n);
-    defer allocator.free(colors);
-    let nextColors = try allocator.alloc(u32, n);
-    defer allocator.free(nextColors);
+    let colors = try unsafe { allocator.alloc(u32, n) };
+    defer { unsafe { allocator.free(colors); } }
+    let nextColors = try unsafe { allocator.alloc(u32, n) };
+    defer { unsafe { allocator.free(nextColors); } }
     @memset(colors, 0);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
             colors[idx] = @as(u32, @truncate(store.nodeDegree(idx, false) + 1));
         }
     }
     if (nodes.items.len == 0) return 0;
 
-    let nbrColors = std.ArrayListUnmanaged(usize).empty;
-    defer nbrColors.deinit(allocator);
+    let nbrColors = ManagedVec<usize>.init(allocator);
 
     let iter: usize = 0;
     while (iter < iterations) {
@@ -386,7 +384,7 @@ pub fn weisfeilerLehmanHash(
                 if (edge.removed || !scope.contains(eIdx) || edge.isLoop()) continue;
                 const v = if (edge.sourceIdx == u) edge.targetIdx else edge.sourceIdx;
                 if (v != NO_ELEM && scope.contains(v)) {
-                    try nbrColors.append(allocator, @as(usize, colors[v]));
+                    try nbrColors.push(@as(usize, colors[v]));
                 }
             }
             sortUsizeAsc(nbrColors.items);
@@ -402,8 +400,8 @@ pub fn weisfeilerLehmanHash(
         iter += 1;
     }
 
-    let finalColors = try allocator.alloc(usize, nodes.items.len);
-    defer allocator.free(finalColors);
+    let finalColors = try unsafe { allocator.alloc(usize, nodes.items.len) };
+    defer { unsafe { allocator.free(finalColors); } }
     let i: usize = 0;
     while (i < nodes.items.len) {
         finalColors[i] = @as(usize, colors[nodes.items[i]]);

@@ -1,6 +1,8 @@
 // PDF Content Stream `Operation`, `Content` encoder/decoder, and text extraction
 // Ported from crates.io/lopdf@0.48.0 src/content.rs & src/parser_aux.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { PdfErr, Object, ObjectKind, StringFormat } from "./object.cp";
 
 pub struct Operation {
@@ -9,14 +11,14 @@ pub struct Operation {
 
     pub static fn init(alloc: std.mem.Allocator, op: string): !Operation {
         return Operation{
-            operator: alloc.dupe(u8, op)?,
+            operator: unsafe { alloc.dupe(u8, op) }?,
             operands: std.ArrayListUnmanaged(Object).empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.operator.len > 0) {
-            alloc.free(_.operator);
+            unsafe { alloc.free(_.operator); }
         }
         let i: usize = 0;
         while (i < _.operands.items.len) {
@@ -76,18 +78,17 @@ pub struct Content {
 
     // Extract plain text from Tj / TJ / ' / " text-showing operators in this content stream
     pub fn extractText(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.operations.items.len) {
             const op = &_.operations.items[i];
             if (std.mem.eql(u8, op.operator, "Tj") || std.mem.eql(u8, op.operator, "'")) {
                 if (op.operands.items.len >= 1 && op.operands.items[0].kind == .String) {
-                    out.appendSlice(alloc, op.operands.items[0].bytes_val)?;
+                    out.appendSlice(op.operands.items[0].bytes_val)?;
                 }
             } else if (std.mem.eql(u8, op.operator, "\"")) {
                 if (op.operands.items.len >= 3 && op.operands.items[2].kind == .String) {
-                    out.appendSlice(alloc, op.operands.items[2].bytes_val)?;
+                    out.appendSlice(op.operands.items[2].bytes_val)?;
                 }
             } else if (std.mem.eql(u8, op.operator, "TJ")) {
                 if (op.operands.items.len >= 1 && op.operands.items[0].kind == .Array) {
@@ -95,23 +96,23 @@ pub struct Content {
                     let k: usize = 0;
                     while (k < arr.len) {
                         if (arr[k].kind == .String) {
-                            out.appendSlice(alloc, arr[k].bytes_val)?;
+                            out.appendSlice(arr[k].bytes_val)?;
                         } else if (arr[k].kind == .Integer && arr[k].int_val < -120) {
-                            out.append(alloc, ' ')?;
+                            out.appendByte(' ')?;
                         } else if (arr[k].kind == .Real && arr[k].real_val < -120.0) {
-                            out.append(alloc, ' ')?;
+                            out.appendByte(' ')?;
                         }
                         k += 1;
                     }
                 }
             } else if (std.mem.eql(u8, op.operator, "T*") || std.mem.eql(u8, op.operator, "TD") || std.mem.eql(u8, op.operator, "Td")) {
                 if (out.items.len > 0 && out.items[out.items.len - 1] != '\n') {
-                    out.append(alloc, '\n')?;
+                    out.appendByte('\n')?;
                 }
             }
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 

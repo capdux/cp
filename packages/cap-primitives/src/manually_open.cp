@@ -1,6 +1,8 @@
 // Manual component-by-component capability path resolver & symlink stack
 // (mirrors src/fs/manually/open.rs, src/fs/manually/canonicalize.rs, src/fs/via_parent/open_parent.rs).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { CapIoError } from "./errors.cp";
 import { FollowSymlinks, OpenOptions } from "./fs_types.cp";
 import {
@@ -29,14 +31,14 @@ pub struct TraversalFrame {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.segments.items.len) {
-            _.allocator.free(_.segments.items[i]);
+            unsafe { _.allocator.free(_.segments.items[i]); }
             i += 1;
         }
         _.segments.deinit(_.allocator);
     }
 
     pub fn pushSegment(*_, seg: []const u8): void! {
-        const dup = try _.allocator.dupe(u8, seg);
+        const dup = try unsafe { _.allocator.dupe(u8, seg) };
         try _.segments.append(_.allocator, dup);
     }
 
@@ -58,7 +60,7 @@ pub struct TraversalFrame {
     /// Join all resolved segments into a normalized relative path (`"."` when empty).
     pub fn toRelPath(allocator: std.mem.Allocator): ([]u8)! {
         if (_.segments.items.len == 0) {
-            return allocator.dupe(u8, ".");
+            return unsafe { allocator.dupe(u8, ".") };
         }
         let total: usize = 0;
         let i: usize = 0;
@@ -67,7 +69,7 @@ pub struct TraversalFrame {
             total += _.segments.items[i].len;
             i += 1;
         }
-        let out = try allocator.alloc(u8, total);
+        let out = try unsafe { allocator.alloc(u8, total) };
         let cur: usize = 0;
         let j: usize = 0;
         while (j < _.segments.items.len) {
@@ -134,7 +136,7 @@ pub struct ManualResolver {
         _.resolved.deinit();
         let i: usize = 0;
         while (i < _.pending.items.len) {
-            _.allocator.free(_.pending.items[i]);
+            unsafe { _.allocator.free(_.pending.items[i]); }
             i += 1;
         }
         _.pending.deinit(_.allocator);
@@ -152,18 +154,17 @@ pub struct ManualResolver {
             _.must_be_dir = true;
         }
 
-        let tmp: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer tmp.deinit(_.allocator);
+        let tmp = ManagedVec<[]const u8>.init(_.allocator);
 
         let iter = PathComponentIter.init(sub_path);
         while (comp := iter.next()) {
             switch (comp) {
                 .root_dir => return CapIoError.EscapeAttempt,
                 .cur_dir => {},
-                .parent_dir => try tmp.append(_.allocator, ".."),
+                .parent_dir => try tmp.push(".."),
                 .normal => |seg| {
                     try validateComponent(seg);
-                    try tmp.append(_.allocator, seg);
+                    try tmp.push(seg);
                 },
             }
         }
@@ -172,7 +173,7 @@ pub struct ManualResolver {
         let idx: usize = tmp.items.len;
         while (idx > 0) {
             idx -= 1;
-            const dup = try _.allocator.dupe(u8, tmp.items[idx]);
+            const dup = try unsafe { _.allocator.dupe(u8, tmp.items[idx]) };
             try _.pending.append(_.allocator, dup);
         }
     }
@@ -211,9 +212,9 @@ pub struct ManualResolver {
         while (_.pending.items.len > 0) {
             const raw = _.pending.pop().?;
             if (std.mem.eql(u8, raw, "..")) {
-                _.allocator.free(raw);
+                unsafe { _.allocator.free(raw); }
                 if (prev := _.resolved.popSegment()) {
-                    _.allocator.free(prev);
+                    unsafe { _.allocator.free(prev); }
                     continue;
                 }
                 // Attempted to climb above capability root!
@@ -262,8 +263,8 @@ pub struct ParentOpTarget {
     trailing_slash: bool;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.parent_rel);
-        _.allocator.free(_.basename);
+        unsafe { _.allocator.free(_.parent_rel); }
+        unsafe { _.allocator.free(_.basename); }
     }
 
     pub fn parentRel(): []const u8 {
@@ -289,8 +290,7 @@ pub fn prepareParentOp(allocator: std.mem.Allocator, rel_path: []const u8): Pare
     }
 
     const trailing = hasTrailingSlash(rel_path);
-    let stack: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer stack.deinit(allocator);
+    let stack = ManagedVec<[]const u8>.init(allocator);
 
     let iter = PathComponentIter.init(rel_path);
     while (comp := iter.next()) {
@@ -305,7 +305,7 @@ pub fn prepareParentOp(allocator: std.mem.Allocator, rel_path: []const u8): Pare
             },
             .normal => |seg| {
                 try validateComponent(seg);
-                try stack.append(allocator, seg);
+                try stack.push(seg);
             },
         }
     }
@@ -315,11 +315,11 @@ pub fn prepareParentOp(allocator: std.mem.Allocator, rel_path: []const u8): Pare
     }
 
     const last = stack.pop().?;
-    const basename = try allocator.dupe(u8, last);
-    errdefer allocator.free(basename);
+    const basename = try unsafe { allocator.dupe(u8, last) };
+    errdefer { unsafe { allocator.free(basename); } }
 
     if (stack.items.len == 0) {
-        const dot = try allocator.dupe(u8, ".");
+        const dot = try unsafe { allocator.dupe(u8, ".") };
         return .{
             .allocator = allocator,
             .parent_rel = dot,
@@ -336,7 +336,7 @@ pub fn prepareParentOp(allocator: std.mem.Allocator, rel_path: []const u8): Pare
         i += 1;
     }
 
-    let parent_buf = try allocator.alloc(u8, total);
+    let parent_buf = try unsafe { allocator.alloc(u8, total) };
     let cur: usize = 0;
     let j: usize = 0;
     while (j < stack.items.len) {

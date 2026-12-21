@@ -2,6 +2,8 @@
 import { isSpace, isDigit, trim, strEq, startsWith } from "cap:ascii";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub enum ErrorCode { MISSING_VALUE, INVALID_VALUE, MISSING_INTL_API }
 pub enum PartType { literal, object }
 pub enum PluralType { cardinal, ordinal }
@@ -186,7 +188,7 @@ pub fn parseIcuMessage(alloc: std.mem.Allocator, src: []const u8, in_plural: boo
             if (gt != null) {
                 const tag_name = trim(src[i + 1 .. gt.?]);
                 const close_tag = try std.fmt.allocPrint(alloc, "</{s}>", .{tag_name});
-                defer alloc.free(close_tag);
+                defer { unsafe { alloc.free(close_tag); } }
                 const end_pos = std.mem.indexOfPos(u8, src, gt.? + 1, close_tag);
                 if (end_pos != null) {
                     if (lit.items.len > 0) try elems.append(alloc, AstElement{ .kind = ElementKind.literal, .value = try lit.toOwnedSlice(alloc) });
@@ -278,14 +280,14 @@ pub fn formatElementsToParts(
     values: []const FormatValue,
     current_plural: f64?,
 ): ![]MessagePart {
-    let raw: std.ArrayList(MessagePart) = .empty;
+    let raw = ManagedVec<MessagePart>.init(alloc);
     for (el of els) {
         switch (el.kind) {
-            .literal => try raw.append(alloc, MessagePart{ .kind = PartType.literal, .value = el.value }),
+            .literal => try raw.push(MessagePart{ .kind = PartType.literal, .value = el.value }),
             .pound => {
                 if (current_plural != null) {
                     const s = try formatNumberStyled(alloc, current_plural.?, "", cfg);
-                    try raw.append(alloc, MessagePart{ .kind = PartType.literal, .value = s });
+                    try raw.push(MessagePart{ .kind = PartType.literal, .value = s });
                 }
             },
             .argument => {
@@ -295,25 +297,25 @@ pub fn formatElementsToParts(
                     else if (v.kind == ValueKind.num_val) try formatNumberStyled(alloc, v.num_v, "", cfg)
                     else if (v.kind == ValueKind.bool_val) (if (v.bool_v) "true" else "false")
                     else "";
-                try raw.append(alloc, MessagePart{ .kind = PartType.literal, .value = s });
+                try raw.push(MessagePart{ .kind = PartType.literal, .value = s });
             },
             .number => {
                 const v = lookupValue(values, el.value) orelse return error.MissingValue;
                 const s = try formatNumberStyled(alloc, v.asNumber(), el.style, cfg);
-                try raw.append(alloc, MessagePart{ .kind = PartType.literal, .value = s });
+                try raw.push(MessagePart{ .kind = PartType.literal, .value = s });
             },
             .date, .time => {
                 const v = lookupValue(values, el.value) orelse return error.MissingValue;
                 const s = if (v.kind == ValueKind.str_val) v.str_v else try std.fmt.allocPrint(alloc, "{d}", .{v.int_v});
-                try raw.append(alloc, MessagePart{ .kind = PartType.literal, .value = s });
+                try raw.push(MessagePart{ .kind = PartType.literal, .value = s });
             },
             .tag => {
                 const v = lookupValue(values, el.value) orelse return error.MissingValue;
                 if (v.kind != ValueKind.obj_val) return error.InvalidValueType;
                 const inner = try formatElementsToParts(alloc, el.children, locale, cfg, values, current_plural);
-                if (v.tag_prefix.len > 0) try raw.append(alloc, MessagePart{ .kind = PartType.literal, .value = v.tag_prefix });
-                for (ip of inner) try raw.append(alloc, ip);
-                if (v.tag_suffix.len > 0) try raw.append(alloc, MessagePart{ .kind = PartType.literal, .value = v.tag_suffix });
+                if (v.tag_prefix.len > 0) try raw.push(MessagePart{ .kind = PartType.literal, .value = v.tag_prefix });
+                for (ip of inner) try raw.push(ip);
+                if (v.tag_suffix.len > 0) try raw.push(MessagePart{ .kind = PartType.literal, .value = v.tag_suffix });
             },
             .select => {
                 const v = lookupValue(values, el.value) orelse return error.MissingValue;
@@ -324,7 +326,7 @@ pub fn formatElementsToParts(
                     if (strEq(opt.key, "other")) fallback = opt.children;
                 }
                 const branch = chosen orelse fallback orelse return error.InvalidValue;
-                for (sp of try formatElementsToParts(alloc, branch, locale, cfg, values, current_plural)) try raw.append(alloc, sp);
+                for (sp of try formatElementsToParts(alloc, branch, locale, cfg, values, current_plural)) try raw.push(sp);
             },
             .plural => {
                 const v = lookupValue(values, el.value) orelse return error.MissingValue;
@@ -343,7 +345,7 @@ pub fn formatElementsToParts(
                     }
                 }
                 const branch = chosen orelse fallback orelse return error.InvalidValue;
-                for (sp of try formatElementsToParts(alloc, branch, locale, cfg, values, num - @as(f64, @floatFromInt(el.offset)))) try raw.append(alloc, sp);
+                for (sp of try formatElementsToParts(alloc, branch, locale, cfg, values, num - @as(f64, @floatFromInt(el.offset)))) try raw.push(sp);
             },
         }
     }
@@ -374,8 +376,8 @@ pub struct IntlMessageFormat {
     }
     pub fn format(alloc: std.mem.Allocator, values: []const FormatValue): ![]u8 {
         const parts = try _.formatToParts(alloc, values);
-        let out: std.ArrayList(u8) = .empty;
-        for (p of parts) try out.appendSlice(alloc, p.value);
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        for (p of parts) try out.appendSlice(p.value);
+        return out.toOwnedSlice();
     }
 }

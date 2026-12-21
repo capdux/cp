@@ -1,6 +1,8 @@
 // Semi-automatic `for_tuples!` macro parser, placeholder folder, and impl expander mirroring `semi_automatic.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import {
     ImplTuplesError,
     buildImplGenerics,
@@ -102,21 +104,20 @@ pub struct TupleRepetition {
         use_self: bool,
         is_stmt: bool,
     ): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < tuples.len) {
             const item = if (is_stmt)
                 try replacePlaceholderInStmt(allocator, _.body, placeholder, tuples[i], use_self, i)
             else
                 try replaceWholeIdent(allocator, _.body, placeholder, tuples[i]);
-            defer allocator.free(item);
-            try out.appendSlice(allocator, item);
+            defer { unsafe { allocator.free(item); } }
+            try out.appendSlice(item);
             const sep_str = _.separator.toTokenStr(i + 1 == tuples.len);
-            if (sep_str.len > 0) try out.appendSlice(allocator, sep_str);
+            if (sep_str.len > 0) try out.appendSlice(sep_str);
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -132,8 +133,7 @@ pub fn replacePlaceholderInStmt(
     use_self: bool,
     index: usize,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < stmt.len) {
@@ -146,8 +146,8 @@ pub fn replacePlaceholderInStmt(
             if (left_is_dot and right_ok) {
                 // `expr.Tuple` -> `expr.<index>`
                 const idx_s = try std.fmt.allocPrint(allocator, "{d}", .{index});
-                defer allocator.free(idx_s);
-                try out.appendSlice(allocator, idx_s);
+                defer { unsafe { allocator.free(idx_s); } }
+                try out.appendSlice(idx_s);
                 i = after_idx;
                 continue;
             }
@@ -157,20 +157,20 @@ pub fn replacePlaceholderInStmt(
                 if (after_idx < stmt.len and stmt[after_idx] == '.') {
                     if (!use_self) return ImplTuplesError.NonStaticCallInStaticMethod;
                     const self_s = try std.fmt.allocPrint(allocator, "self.{d}", .{index});
-                    defer allocator.free(self_s);
-                    try out.appendSlice(allocator, self_s);
+                    defer { unsafe { allocator.free(self_s); } }
+                    try out.appendSlice(self_s);
                     i = after_idx;
                     continue;
                 }
-                try out.appendSlice(allocator, tuple_ident);
+                try out.appendSlice(tuple_ident);
                 i = after_idx;
                 continue;
             }
         }
-        try out.append(allocator, stmt[i]);
+        try out.appendByte(stmt[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Kind of `for_tuples!(...)` invocation.
@@ -257,26 +257,26 @@ pub struct ForTuplesMacro {
         return switch (_.kind) {
             .ItemType => {
                 const expanded = try _.repetition.expand(allocator, placeholder, tuples, false, false);
-                defer allocator.free(expanded);
+                defer { unsafe { allocator.free(expanded); } }
                 return std.fmt.allocPrint(allocator, "type {s} = ({s});", .{ _.ident, expanded });
             },
             .ItemConstSimple => {
                 const expanded = try _.repetition.expand(allocator, placeholder, tuples, use_self, true);
-                defer allocator.free(expanded);
+                defer { unsafe { allocator.free(expanded); } }
                 return std.fmt.allocPrint(allocator, "const {s}: {s} = {s};", .{ _.ident, _.const_type, expanded });
             },
             .ItemConstRefArray => {
                 const expanded = try _.repetition.expand(allocator, placeholder, tuples, use_self, true);
-                defer allocator.free(expanded);
+                defer { unsafe { allocator.free(expanded); } }
                 return std.fmt.allocPrint(allocator, "const {s}: {s} = &[{s}];", .{ _.ident, _.const_type, expanded });
             },
             .StmtParenthesized => {
                 const expanded = try _.repetition.expand(allocator, placeholder, tuples, use_self, true);
-                defer allocator.free(expanded);
+                defer { unsafe { allocator.free(expanded); } }
                 return std.fmt.allocPrint(allocator, "({s})", .{expanded});
             },
             .Stmt => _.repetition.expand(allocator, placeholder, tuples, use_self, true),
-            .Where => allocator.dupe(u8, ""),
+            .Where => unsafe { allocator.dupe(u8, "") },
         };
     }
 }
@@ -308,8 +308,7 @@ pub fn expandForTuplesInCode(
     tuples: []const []const u8,
     use_self: bool,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const needle = "for_tuples!";
     let i: usize = 0;
@@ -338,18 +337,18 @@ pub fn expandForTuplesInCode(
                 const parsed = try ForTuplesMacro.parse(inner);
                 if (parsed.kind == .Where) return ImplTuplesError.CustomWhereNotAllowedHere;
                 const expanded = try parsed.expand(allocator, placeholder, tuples, use_self);
-                defer allocator.free(expanded);
-                try out.appendSlice(allocator, expanded);
+                defer { unsafe { allocator.free(expanded); } }
+                try out.appendSlice(expanded);
                 i = cp + 1;
                 // Consume optional trailing `;` when `for_tuples!(...);` is expanded at statement level
                 if (i < code.len and code[i] == ';') i += 1;
                 continue;
             }
         }
-        try out.append(allocator, code[i]);
+        try out.appendByte(code[i]);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub enum SemiImplItemKind {
@@ -427,14 +426,13 @@ pub fn generateSemiTupleImpl(
 
     const bound = try resolveTupleTraitBound(def);
     const impl_generics = try buildImplGenerics(allocator, def.generics, tuples, bound);
-    defer allocator.free(impl_generics);
+    defer { unsafe { allocator.free(impl_generics); } }
 
     const self_ty = try formatTupleSelfType(allocator, tuples, ref_tuples);
-    defer allocator.free(self_ty);
+    defer { unsafe { allocator.free(self_ty); } }
 
     let custom_where: TupleRepetition? = null;
-    let items_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer items_buf.deinit(allocator);
+    let items_buf = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < def.items.len) {
@@ -447,50 +445,49 @@ pub fn generateSemiTupleImpl(
                     custom_where = parsed.repetition;
                 } else {
                     const exp = try parsed.expand(allocator, placeholder, tuples, false);
-                    defer allocator.free(exp);
-                    try items_buf.appendSlice(allocator, "    ");
-                    try items_buf.appendSlice(allocator, exp);
-                    try items_buf.append(allocator, '\n');
+                    defer { unsafe { allocator.free(exp); } }
+                    try items_buf.appendSlice("    ");
+                    try items_buf.appendSlice(exp);
+                    try items_buf.appendByte('\n');
                 }
             },
             .Method => {
                 const exp_body = try expandForTuplesInCode(allocator, item.body, placeholder, tuples, item.has_self);
-                defer allocator.free(exp_body);
-                try items_buf.appendSlice(allocator, "    ");
-                try items_buf.appendSlice(allocator, item.text);
-                try items_buf.appendSlice(allocator, " {\n        ");
-                try items_buf.appendSlice(allocator, exp_body);
-                try items_buf.appendSlice(allocator, "\n    }\n");
+                defer { unsafe { allocator.free(exp_body); } }
+                try items_buf.appendSlice("    ");
+                try items_buf.appendSlice(item.text);
+                try items_buf.appendSlice(" {\n        ");
+                try items_buf.appendSlice(exp_body);
+                try items_buf.appendSlice("\n    }\n");
             },
             .RawItem => {
-                try items_buf.appendSlice(allocator, "    ");
-                try items_buf.appendSlice(allocator, item.text);
-                try items_buf.append(allocator, '\n');
+                try items_buf.appendSlice("    ");
+                try items_buf.appendSlice(item.text);
+                try items_buf.appendByte('\n');
             },
         }
         i += 1;
     }
 
-    let where_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer where_buf.deinit(allocator);
+    let where_buf = OwnedBytes.init(allocator);
     const base_where = std.mem.trim(u8, def.where_clause, " \t\r\n");
     if (base_where.len > 0) {
-        try where_buf.append(allocator, ' ');
-        try where_buf.appendSlice(allocator, base_where);
+        try where_buf.appendByte(' ');
+        try where_buf.appendSlice(base_where);
     }
     if (cw := custom_where) {
         if (tuples.len > 0) {
             if (where_buf.items.len == 0) {
-                try where_buf.appendSlice(allocator, " where ");
+                try where_buf.appendSlice(" where ");
             } else {
-                try where_buf.appendSlice(allocator, ", ");
+                try where_buf.appendSlice(", ");
             }
             let k: usize = 0;
             while (k < tuples.len) {
-                if (k > 0) try where_buf.appendSlice(allocator, ", ");
+                if (k > 0) try where_buf.appendSlice(", ");
                 const pred = try replaceWholeIdent(allocator, cw.body, placeholder, tuples[k]);
-                defer allocator.free(pred);
-                try where_buf.appendSlice(allocator, pred);
+                defer { unsafe { allocator.free(pred); } }
+                try where_buf.appendSlice(pred);
                 k += 1;
             }
         }
@@ -515,25 +512,23 @@ pub fn semiAutomaticImpl(
     const idents = try generateTupleElementIdents(allocator, max_len);
     defer freeOwnedStrings(allocator, idents);
 
-    let const_idents: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer const_idents.deinit(allocator);
+    let const_idents = ManagedVec<[]const u8>.init(allocator);
     let k: usize = 0;
     while (k < idents.len) {
-        try const_idents.append(allocator, idents[k]);
+        try const_idents.push(idents[k]);
         k += 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const start = min_len orelse 0;
     let n = start;
     while (n <= max_len) {
         const block = try generateSemiTupleImpl(allocator, def, ph.ident, const_idents.items[0..n], ph.ref_tuples);
-        defer allocator.free(block);
-        if (out.items.len > 0) try out.appendSlice(allocator, "\n\n");
-        try out.appendSlice(allocator, block);
+        defer { unsafe { allocator.free(block); } }
+        if (out.items.len > 0) try out.appendSlice("\n\n");
+        try out.appendSlice(block);
         n += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }

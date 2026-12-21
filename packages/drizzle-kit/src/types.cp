@@ -791,7 +791,7 @@ pub fn containsIgnoreCase(haystack: []const u8, needle: []const u8): bool {
 }
 
 pub fn toLowerAlloc(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         out[i] = asciiLower(s[i]);
@@ -801,7 +801,7 @@ pub fn toLowerAlloc(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
 }
 
 pub fn toUpperAlloc(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         out[i] = asciiUpper(s[i]);
@@ -866,7 +866,7 @@ pub fn toCamelCase(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
 /// Converts identifier according to `CasingType`.
 pub fn applyCasing(allocator: std.mem.Allocator, input: []const u8, casing: CasingType): ![]u8 {
     return switch (casing) {
-        .none => try allocator.dupe(u8, input),
+        .none => try unsafe { allocator.dupe(u8, input) },
         .snake_case => try toSnakeCase(allocator, input),
         .camel_case => try toCamelCase(allocator, input),
     };
@@ -1108,7 +1108,7 @@ pub fn generateUuidV4FromSeed(seed: u64): [36]u8 {
 /// Allocates a UUIDv4 string from a seed.
 pub fn generateUuidV4Alloc(allocator: std.mem.Allocator, seed: u64): ![]u8 {
     const arr = generateUuidV4FromSeed(seed);
-    return try allocator.dupe(u8, &arr);
+    return try unsafe { allocator.dupe(u8, &arr) };
 }
 
 /// Validates standard 36-char hyphenated UUID format.

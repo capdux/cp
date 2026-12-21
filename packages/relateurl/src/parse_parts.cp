@@ -1,5 +1,7 @@
 // Component parsers: host, port, path, query, hrefInfo (1:1 port of lib/parse/*.js)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { PercentEncoding } from "cap:url";
 import { Options } from "./options.cp";
 import { UrlObj, QueryEntry } from "./types.cp";
@@ -13,20 +15,20 @@ fn isJsUriComponentUnescaped(c: u8): bool {
 }
 
 fn encodeUriComponent(alloc: std.mem.Allocator, s: []const u8, space_as_plus: bool): ![]const u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     for (i of 0..s.len) {
         const c = s[i];
         if (space_as_plus && c == ' ') {
-            try out.append(alloc, '+');
+            try out.appendByte('+');
         } else if (isJsUriComponentUnescaped(c)) {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         } else {
-            try out.append(alloc, '%');
-            try out.append(alloc, HEX_UPPER[((c >> 4) & 0x0F) as usize]);
-            try out.append(alloc, HEX_UPPER[(c & 0x0F) as usize]);
+            try out.appendByte('%');
+            try out.appendByte(HEX_UPPER[((c >> 4) & 0x0F) as usize]);
+            try out.appendByte(HEX_UPPER[(c & 0x0F) as usize]);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn parseHost(url_obj: *UrlObj, options: Options) {
@@ -110,7 +112,7 @@ fn stringifyQuery(
     remove_empty_queries: bool,
 ): ![]const u8 {
     let count: usize = 0;
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
 
     for (i of 0..entries.len) {
         const key = entries[i].key;
@@ -119,18 +121,18 @@ fn stringifyQuery(
 
         if (value.len > 0 || !remove_empty_queries) {
             count += 1;
-            try out.append(alloc, if (count == 1) '?' else '&');
+            try out.appendByte(if (count == 1) '?' else '&');
             const enc_key = try encodeUriComponent(alloc, key, false);
-            try out.appendSlice(alloc, enc_key);
+            try out.appendSlice(enc_key);
             if (value.len > 0) {
-                try out.append(alloc, '=');
+                try out.appendByte('=');
                 const enc_val = try encodeUriComponent(alloc, value, true);
-                try out.appendSlice(alloc, enc_val);
+                try out.appendSlice(enc_val);
             }
         }
     }
 
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn parseQuery(alloc: std.mem.Allocator, url_obj: *UrlObj, options: Options): !void {

@@ -1,6 +1,8 @@
 import { isAscii, isAlpha, isDigit } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct UnicodePropertyAlias { alias: []const u8, canonical: []const u8 }
 
 pub const POSIX_CLASSES: [14][]const u8 = [
@@ -37,18 +39,18 @@ pub fn isPosixClass(name: []const u8): bool {
 }
 
 pub fn slugifyUnicodeName(alloc: std.mem.Allocator, name: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     for (ch of name) {
         if (ch == '_' || ch == '-' || ch == ' ') continue;
-        try out.append(alloc, if (ch >= 'A' && ch <= 'Z') ch + 32 else ch);
+        try out.appendByte(if (ch >= 'A' && ch <= 'Z') ch + 32 else ch);
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn resolveUnicodePropertyAlias(alloc: std.mem.Allocator, name: []const u8): ![]const u8 {
     if (!isAscii(name)) return name;
     const slug = try slugifyUnicodeName(alloc, name);
-    defer alloc.free(slug);
+    defer { unsafe { alloc.free(slug); } }
     for (entry of UNICODE_ALIASES) {
         if (std.mem.eql(u8, entry.alias, slug)) return entry.canonical;
     }
@@ -58,10 +60,10 @@ pub fn resolveUnicodePropertyAlias(alloc: std.mem.Allocator, name: []const u8): 
 pub fn shortenUnicodeProperty(alloc: std.mem.Allocator, name: []const u8): ![]const u8 {
     if (!isAscii(name)) return name;
     const slug = try slugifyUnicodeName(alloc, name);
-    defer alloc.free(slug);
+    defer { unsafe { alloc.free(slug); } }
     for (entry of UNICODE_ALIASES) {
         const canon_slug = try slugifyUnicodeName(alloc, entry.canonical);
-        defer alloc.free(canon_slug);
+        defer { unsafe { alloc.free(canon_slug); } }
         if (std.mem.eql(u8, canon_slug, slug)) return entry.alias;
     }
     return name;

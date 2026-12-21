@@ -34,6 +34,8 @@ import {
 } from "./dbcs.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const VERSION: []const u8 = "1.15.0";
 
 pub struct EncodeOptions {
@@ -132,18 +134,18 @@ pub fn resolveCodepageName(name: []const u8): u32? {
 }
 
 pub fn sbcsDecode(alloc: std.mem.Allocator, table: *const [256]u16, data: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     for (b of data) {
         const ucp: u32 = u32(table[b]);
         let buf: [4]u8 = [0, 0, 0, 0];
         const n = encodeCodepoint(ucp, &buf);
         if (n > 0) {
-            try out.appendSlice(alloc, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         } else {
-            try out.appendSlice(alloc, "\xEF\xBF\xBD");
+            try out.appendSlice("\xEF\xBF\xBD");
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 fn findByteInSbcs(table: *const [256]u16, cp: u32): u8? {
@@ -161,19 +163,19 @@ fn findByteInSbcs(table: *const [256]u16, cp: u32): u8? {
 }
 
 pub fn sbcsEncode(alloc: std.mem.Allocator, table: *const [256]u16, utf8_str: []const u8, opts: EncodeOptions): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_str.len) {
         const d = decodeCodepoint(utf8_str, i);
         i += if (d.len > 0) d.len else 1;
         if (b := findByteInSbcs(table, d.codepoint)) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
             if (opts.strict) return error.UnmappableCharacter;
-            try out.append(alloc, opts.replacement);
+            try out.appendByte(opts.replacement);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Decodes raw bytes encoded in codepage `cp` into a UTF-8 string (`cptable.utils.decode`).

@@ -22,7 +22,7 @@ pub struct ValuePair {
         errdefer {
             unsafe {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
         }
         unsafe {
@@ -65,7 +65,7 @@ pub struct ValueTriple {
         errdefer {
             unsafe {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
             }
         }
         unsafe {
@@ -183,7 +183,7 @@ pub fn deepMergeValues(alloc: std.mem.Allocator, base: Value, overlay: Value): V
     errdefer {
         unsafe {
             merged.deinit(alloc);
-            alloc.destroy(merged);
+            unsafe { alloc.destroy(merged); }
         }
     }
     if (b_ents := base.asMapEntries()) {
@@ -299,7 +299,7 @@ pub struct ValueDiffEntry {
     new_val: Value = Value.undefinedVal(),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
         _.old_val.deinit(alloc);
         _.new_val.deinit(alloc);
     }
@@ -337,10 +337,10 @@ fn diffRecursive(
         while (i < old_ents.len) : (i += 1) {
             const kname = old_ents[i].key.asStr() ?? "<key>";
             const child_path = if (prefix.len == 0)
-                alloc.dupe(u8, kname)?
+                unsafe { alloc.dupe(u8, kname) }?
             else
                 std.fmt.allocPrint(alloc, "{s}.{s}", .{ prefix, kname })?;
-            defer alloc.free(child_path);
+            defer { unsafe { alloc.free(child_path); } }
 
             let found_new: Value? = null;
             if (new_v.map_ptr != null) {
@@ -352,7 +352,7 @@ fn diffRecursive(
                 diffRecursive(alloc, child_path, old_ents[i].val, nv, out)?;
             } else {
                 out.append(alloc, ValueDiffEntry{
-                    path: alloc.dupe(u8, child_path)?,
+                    path: unsafe { alloc.dupe(u8, child_path) }?,
                     kind: DiffKind.Removed,
                     old_val: old_ents[i].val.clone(alloc)?,
                     new_val: Value.undefinedVal(),
@@ -371,7 +371,7 @@ fn diffRecursive(
             if (!found_old) {
                 const kname = new_ents[j].key.asStr() ?? "<key>";
                 const child_path = if (prefix.len == 0)
-                    alloc.dupe(u8, kname)?
+                    unsafe { alloc.dupe(u8, kname) }?
                 else
                     std.fmt.allocPrint(alloc, "{s}.{s}", .{ prefix, kname })?;
                 out.append(alloc, ValueDiffEntry{
@@ -386,7 +386,7 @@ fn diffRecursive(
     }
 
     out.append(alloc, ValueDiffEntry{
-        path: alloc.dupe(u8, if (prefix.len == 0) "$" else prefix)?,
+        path: unsafe { alloc.dupe(u8, if (prefix.len == 0) "$" else prefix) }?,
         kind: DiffKind.Changed,
         old_val: old_v.clone(alloc)?,
         new_val: new_v.clone(alloc)?,

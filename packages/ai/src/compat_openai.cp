@@ -172,7 +172,7 @@ pub fn parseOpenAIChatSseStream(
     sse_raw: string
 ): !LanguageModelV2StreamResult {
     let events = try parseSseStream(allocator, sse_raw);
-    defer allocator.free(events);
+    defer { unsafe { allocator.free(events); } }
 
     let parts = std.ArrayListUnmanaged(LanguageModelV2StreamPart).empty;
     errdefer parts.deinit(allocator);
@@ -285,7 +285,7 @@ pub fn parseOpenAIChatSseStream(
         try parts.append(allocator, LanguageModelV2StreamPart{ kind: .TextEnd, id: "t-0" });
     }
     for (ta of tool_accums.items) {
-        let args_copy = try allocator.dupe(u8, ta.args.items);
+        let args_copy = try unsafe { allocator.dupe(u8, ta.args.items) };
         try parts.append(allocator, LanguageModelV2StreamPart{ kind: .ToolInputEnd, tool_call_id: ta.id });
         try parts.append(allocator, LanguageModelV2StreamPart{
             kind: .ToolCall,
@@ -348,7 +348,7 @@ pub fn parseOpenAIEmbeddingResponse(
             for (item of arr) {
                 if (emb_jv := item.getField("embedding")) {
                     if (nums := emb_jv.asArray()) {
-                        let vec = try allocator.alloc(f64, nums.len);
+                        let vec = try unsafe { allocator.alloc(f64, nums.len) };
                         let i: usize = 0;
                         while (i < nums.len) {
                             vec[i] = nums[i].asFloat() orelse 0.0;

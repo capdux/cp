@@ -20,7 +20,7 @@ pub struct Http2Session {
     pub last_used_ms: i64 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.host);
+        unsafe { allocator.free(_.host); }
     }
 }
 
@@ -47,7 +47,7 @@ pub struct Http2SessionPool {
             i += 1;
         }
         try _.sessions.append(allocator, Http2Session{
-            host: try allocator.dupe(u8, host),
+            host: try unsafe { allocator.dupe(u8, host) },
             last_used_ms: now_ms,
         });
         return &_.sessions.items[_.sessions.items.len - 1];
@@ -108,24 +108,24 @@ pub fn buildHttp2Headers(
         };
         path_with_qs = try std.fmt.allocPrint(allocator, "{s}?{s}", .{ if (path_raw.len == 0) "/" else path_raw, q_raw });
     } else {
-        path_with_qs = try allocator.dupe(u8, if (path_raw.len == 0) "/" else path_raw);
+        path_with_qs = try unsafe { allocator.dupe(u8, if (path_raw.len == 0) "/" else path_raw) };
     }
 
     let out: std.ArrayList(HeaderEntry) = .empty;
     errdefer {
         for (h of out.items) {
-            allocator.free(h.name);
-            allocator.free(h.value);
+            unsafe { allocator.free(h.name); }
+            unsafe { allocator.free(h.value); }
         }
         out.deinit(allocator);
     }
 
     try out.append(allocator, HeaderEntry{
-        name: try allocator.dupe(u8, HTTP2_HEADER_METHOD),
-        value: try allocator.dupe(u8, req.method),
+        name: try unsafe { allocator.dupe(u8, HTTP2_HEADER_METHOD) },
+        value: try unsafe { allocator.dupe(u8, req.method) },
     });
     try out.append(allocator, HeaderEntry{
-        name: try allocator.dupe(u8, HTTP2_HEADER_PATH),
+        name: try unsafe { allocator.dupe(u8, HTTP2_HEADER_PATH) },
         value: path_with_qs,
     });
 
@@ -133,14 +133,14 @@ pub fn buildHttp2Headers(
     for (h of req.headers.items) {
         if (std.ascii.eqlIgnoreCase(h.name, HTTP2_HEADER_CONTENT_TYPE)) has_content_type = true;
         try out.append(allocator, HeaderEntry{
-            name: try allocator.dupe(u8, h.name),
-            value: try allocator.dupe(u8, h.value),
+            name: try unsafe { allocator.dupe(u8, h.name) },
+            value: try unsafe { allocator.dupe(u8, h.value) },
         });
     }
     if (!has_content_type && !strEq(response_type, "text")) {
         try out.append(allocator, HeaderEntry{
-            name: try allocator.dupe(u8, HTTP2_HEADER_CONTENT_TYPE),
-            value: try allocator.dupe(u8, "application/json"),
+            name: try unsafe { allocator.dupe(u8, HTTP2_HEADER_CONTENT_TYPE) },
+            value: try unsafe { allocator.dupe(u8, "application/json") },
         });
     }
     return out;
@@ -179,21 +179,21 @@ pub struct AuthPlus {
         let out: std.ArrayList(HeaderEntry) = .empty;
         errdefer {
             for (h of out.items) {
-                allocator.free(h.name);
-                allocator.free(h.value);
+                unsafe { allocator.free(h.name); }
+                unsafe { allocator.free(h.value); }
             }
             out.deinit(allocator);
         }
         if (tok := _.access_token) {
             try out.append(allocator, HeaderEntry{
-                name: try allocator.dupe(u8, "Authorization"),
+                name: try unsafe { allocator.dupe(u8, "Authorization") },
                 value: try std.fmt.allocPrint(allocator, "Bearer {s}", .{tok}),
             });
         }
         if (qp := _.quota_project_id) {
             try out.append(allocator, HeaderEntry{
-                name: try allocator.dupe(u8, "x-goog-user-project"),
-                value: try allocator.dupe(u8, qp),
+                name: try unsafe { allocator.dupe(u8, "x-goog-user-project") },
+                value: try unsafe { allocator.dupe(u8, qp) },
             });
         }
         return out;

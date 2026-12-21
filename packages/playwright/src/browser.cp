@@ -50,12 +50,12 @@ pub struct Browser {
         _.close();
         if (tr := _.native_transport) {
             tr.deinit();
-            _.allocator.destroy(tr);
+            unsafe { _.allocator.destroy(tr); }
             _.native_transport = null;
         }
         for (ctx of _.contexts_list.items) {
             ctx.deinit();
-            _.allocator.destroy(ctx);
+            unsafe { _.allocator.destroy(ctx); }
         }
         _.contexts_list.deinit(_.allocator);
         _.contexts_list = .empty;
@@ -66,7 +66,7 @@ pub struct Browser {
         }
 
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -90,9 +90,9 @@ pub struct Browser {
 
     pub fn setWsEndpoint(*_, url: []const u8): void!PlaywrightError {
         if (url.len == 0) return;
-        const duped = _.allocator.dupe(u8, url) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, url) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         _.ws_endpoint = duped;
@@ -100,9 +100,9 @@ pub struct Browser {
 
     pub fn setExecutablePath(*_, path: []const u8): void!PlaywrightError {
         if (path.len == 0) return;
-        const duped = _.allocator.dupe(u8, path) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, path) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         _.executable_path = duped;
@@ -119,17 +119,17 @@ pub struct Browser {
 
         const cid = std.fmt.allocPrint(_.allocator, "ctx-{d}", .{n}) catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, cid) catch {
-            _.allocator.free(cid);
+            unsafe { _.allocator.free(cid); }
             return PlaywrightError.OutOfMemory;
         };
 
-        let ctx_ptr = _.allocator.create(BrowserContext) catch return PlaywrightError.OutOfMemory;
+        let ctx_ptr = unsafe { _.allocator.create(BrowserContext) } catch return PlaywrightError.OutOfMemory;
         ctx_ptr.* = BrowserContext.init(_.allocator, &_.endpoint, cid, opts);
         ctx_ptr.browser_handle = unsafe { @intFromPtr(_) };
 
         _.contexts_list.append(_.allocator, ctx_ptr) catch {
             ctx_ptr.deinit();
-            _.allocator.destroy(ctx_ptr);
+            unsafe { _.allocator.destroy(ctx_ptr); }
             return PlaywrightError.OutOfMemory;
         };
         return ctx_ptr;

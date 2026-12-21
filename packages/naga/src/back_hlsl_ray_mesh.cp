@@ -59,7 +59,7 @@ pub fn hlslRayMeshAppendFmt(
     allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), comptime fmt: string, args: anytype,
 ): void! {
     const tmp = try std.fmt.allocPrint(allocator, fmt, args);
-    defer allocator.free(tmp);
+    defer { unsafe { allocator.free(tmp); } }
     try out.appendSlice(allocator, tmp);
 }
 
@@ -706,14 +706,14 @@ pub struct NestedEntryPointArgs {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (a of _.user_args.items) {
-            allocator.free(a);
+            unsafe { allocator.free(a); }
         }
         _.user_args.deinit(allocator);
         if (tp := _.task_payload) {
-            allocator.free(tp);
+            unsafe { allocator.free(tp); }
         }
         if (_.local_invocation_index.len > 0) {
-            allocator.free(_.local_invocation_index);
+            unsafe { allocator.free(_.local_invocation_index); }
         }
     }
 
@@ -746,9 +746,9 @@ pub struct MeshOutputParamInfo {
     member_count: u32 = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.ty_name);
-        allocator.free(_.arg_name);
-        allocator.free(_.source_member_name);
+        unsafe { allocator.free(_.ty_name); }
+        unsafe { allocator.free(_.arg_name); }
+        unsafe { allocator.free(_.source_member_name); }
     }
 }
 
@@ -769,8 +769,8 @@ pub struct MeshShaderInterface {
         _.vertices.deinit(allocator);
         _.primitives.deinit(allocator);
         _.indices.deinit(allocator);
-        allocator.free(_.vertex_count_field);
-        allocator.free(_.primitive_count_field);
+        unsafe { allocator.free(_.vertex_count_field); }
+        unsafe { allocator.free(_.primitive_count_field); }
     }
 }
 
@@ -809,10 +809,10 @@ pub fn buildMeshShaderInterface(
     const out_gv = module.global_variables.get(mesh_info.output_variable);
     const out_ty_inner = module.types.get(out_gv.ty).inner;
 
-    let vertex_count_field = try allocator.dupe(u8, "vertex_count");
-    let primitive_count_field = try allocator.dupe(u8, "primitive_count");
-    let vertices_field = try allocator.dupe(u8, "vertices");
-    let primitives_field = try allocator.dupe(u8, "primitives");
+    let vertex_count_field = try unsafe { allocator.dupe(u8, "vertex_count") };
+    let primitive_count_field = try unsafe { allocator.dupe(u8, "primitive_count") };
+    let vertices_field = try unsafe { allocator.dupe(u8, "vertices") };
+    let primitives_field = try unsafe { allocator.dupe(u8, "primitives") };
     let vert_ty: Handle(Type)? = null;
     let prim_ty: Handle(Type)? = null;
 
@@ -826,24 +826,24 @@ pub fn buildMeshShaderInterface(
                     switch (binding) {
                         .BuiltIn => |bi| switch (bi) {
                             .VertexCount => {
-                                allocator.free(vertex_count_field);
-                                vertex_count_field = try allocator.dupe(u8, m_name);
+                                unsafe { allocator.free(vertex_count_field); }
+                                vertex_count_field = try unsafe { allocator.dupe(u8, m_name) };
                             },
                             .PrimitiveCount => {
-                                allocator.free(primitive_count_field);
-                                primitive_count_field = try allocator.dupe(u8, m_name);
+                                unsafe { allocator.free(primitive_count_field); }
+                                primitive_count_field = try unsafe { allocator.dupe(u8, m_name) };
                             },
                             .Vertices => {
-                                allocator.free(vertices_field);
-                                vertices_field = try allocator.dupe(u8, m_name);
+                                unsafe { allocator.free(vertices_field); }
+                                vertices_field = try unsafe { allocator.dupe(u8, m_name) };
                                 switch (module.types.get(m.ty).inner) {
                                     .Array { base } => { vert_ty = base; },
                                     else => {},
                                 }
                             },
                             .Primitives => {
-                                allocator.free(primitives_field);
-                                primitives_field = try allocator.dupe(u8, m_name);
+                                unsafe { allocator.free(primitives_field); }
+                                primitives_field = try unsafe { allocator.dupe(u8, m_name) };
                                 switch (module.types.get(m.ty).inner) {
                                     .Array { base } => { prim_ty = base; },
                                     else => {},
@@ -862,12 +862,12 @@ pub fn buildMeshShaderInterface(
 
     const vert_ty_name = try std.fmt.allocPrint(allocator, "MeshVertexOutput_{s}", .{ep_name});
     const prim_ty_name = try std.fmt.allocPrint(allocator, "MeshPrimitiveOutput_{s}", .{ep_name});
-    const idx_ty_name = try allocator.dupe(u8, meshIndicesElementType(mesh_info.topology));
+    const idx_ty_name = try unsafe { allocator.dupe(u8, meshIndicesElementType(mesh_info.topology)) };
 
-    const vert_arg_name = try allocator.dupe(u8, "_naga_vertices");
-    const prim_arg_name = try allocator.dupe(u8, "_naga_primitives");
-    const idx_arg_name = try allocator.dupe(u8, "_naga_indices");
-    const idx_src_name = try allocator.dupe(u8, "indices");
+    const vert_arg_name = try unsafe { allocator.dupe(u8, "_naga_vertices") };
+    const prim_arg_name = try unsafe { allocator.dupe(u8, "_naga_primitives") };
+    const idx_arg_name = try unsafe { allocator.dupe(u8, "_naga_indices") };
+    const idx_src_name = try unsafe { allocator.dupe(u8, "indices") };
 
     return MeshShaderInterface{
         vertices: MeshOutputParamInfo{

@@ -96,7 +96,7 @@ pub struct RpcStatusMessage {
         _.helpLinks.deinit(alloc);
         _.rawDetailTypeUrls.deinit(alloc);
         if (buf := _.ownedRawBuf) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             _.ownedRawBuf = null;
         }
     }
@@ -124,7 +124,7 @@ pub struct RpcStatusMessage {
             if (_.errorInfoReason.len > 0) try writeProtoBytesField(alloc, &ei, 1, _.errorInfoReason);
             if (_.errorInfoDomain.len > 0) try writeProtoBytesField(alloc, &ei, 2, _.errorInfoDomain);
             const anyBytes = try encodeProtoAny(alloc, TYPE_URL_ERROR_INFO, ei.items);
-            defer alloc.free(anyBytes);
+            defer { unsafe { alloc.free(anyBytes); } }
             try writeProtoBytesField(alloc, &out, 3, anyBytes);
         }
 
@@ -137,7 +137,7 @@ pub struct RpcStatusMessage {
             defer ri.deinit(alloc);
             try writeProtoBytesField(alloc, &ri, 1, dur.items);
             const anyBytes = try encodeProtoAny(alloc, TYPE_URL_RETRY_INFO, ri.items);
-            defer alloc.free(anyBytes);
+            defer { unsafe { alloc.free(anyBytes); } }
             try writeProtoBytesField(alloc, &out, 3, anyBytes);
         }
 
@@ -147,7 +147,7 @@ pub struct RpcStatusMessage {
             if (_.requestId.len > 0) try writeProtoBytesField(alloc, &rq, 1, _.requestId);
             if (_.servingData.len > 0) try writeProtoBytesField(alloc, &rq, 2, _.servingData);
             const anyBytes = try encodeProtoAny(alloc, TYPE_URL_REQUEST_INFO, rq.items);
-            defer alloc.free(anyBytes);
+            defer { unsafe { alloc.free(anyBytes); } }
             try writeProtoBytesField(alloc, &out, 3, anyBytes);
         }
 
@@ -157,7 +157,7 @@ pub struct RpcStatusMessage {
             if (_.localizedLocale.len > 0) try writeProtoBytesField(alloc, &lm, 1, _.localizedLocale);
             try writeProtoBytesField(alloc, &lm, 2, _.localizedMessage);
             const anyBytes = try encodeProtoAny(alloc, TYPE_URL_LOCALIZED_MESSAGE, lm.items);
-            defer alloc.free(anyBytes);
+            defer { unsafe { alloc.free(anyBytes); } }
             try writeProtoBytesField(alloc, &out, 3, anyBytes);
         }
 
@@ -167,7 +167,7 @@ pub struct RpcStatusMessage {
     /// Encode as base64 string suitable for the `grpc-status-details-bin` metadata header.
     pub fn encodeDetailsBinBase64(alloc: std.mem.Allocator): []u8! {
         const raw = try _.encodeProtobuf(alloc);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return Base64.encodeAlloc(alloc, raw);
     }
 
@@ -241,7 +241,7 @@ pub fn decodeRpcStatusProtobuf(alloc: std.mem.Allocator, data: []const u8): RpcS
 /// Decode base64-encoded `grpc-status-details-bin` metadata value.
 pub fn decodeStatusDetailsBin(alloc: std.mem.Allocator, b64: string): RpcStatusMessage! {
     const raw = try Base64.decodeAlloc(alloc, trim(b64));
-    errdefer alloc.free(raw);
+    errdefer { unsafe { alloc.free(raw); } }
     let st = try decodeRpcStatusProtobuf(alloc, raw);
     st.ownedRawBuf = raw;
     return st;

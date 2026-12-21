@@ -1,6 +1,8 @@
 // Cytoscape Sugiyama Layered Hierarchical DAG Layout:
 // Longest-Path Layer Assignment, Barycenter Crossing Minimization, and Coordinate Assignment
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point } from "./math.cp";
@@ -37,8 +39,8 @@ pub fn runSugiyamaLayout(
     if (n == 0) return LayoutRunStats{};
 
     // Step 1: Longest-path layering (handles cycles safely via iteration cap)
-    let layer = try allocator.alloc(usize, total);
-    defer allocator.free(layer);
+    let layer = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(layer); } }
     @memset(layer, 0);
 
     let pass: usize = 0;
@@ -66,14 +68,14 @@ pub fn runSugiyamaLayout(
     const numLayers = maxLayer + 1;
 
     // Step 2: Bucket nodes into layers
-    let buckets = try allocator.alloc(std.ArrayListUnmanaged(usize), numLayers);
+    let buckets = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), numLayers) };
     defer {
         let li: usize = 0;
         while (li < numLayers) {
             buckets[li].deinit(allocator);
             li += 1;
         }
-        allocator.free(buckets);
+        unsafe { allocator.free(buckets); }
     }
     let li: usize = 0;
     while (li < numLayers) {
@@ -85,8 +87,8 @@ pub fn runSugiyamaLayout(
     }
 
     // Track horizontal order index within each layer
-    let orderInLayer = try allocator.alloc(f64, total);
-    defer allocator.free(orderInLayer);
+    let orderInLayer = try unsafe { allocator.alloc(f64, total) };
+    defer { unsafe { allocator.free(orderInLayer); } }
     @memset(orderInLayer, 0.0);
 
     // Step 3: Barycenter crossing minimization (alternating top-down and bottom-up sweeps)
@@ -121,10 +123,8 @@ pub fn runSugiyamaLayout(
     }
 
     // Step 4: Coordinate assignment
-    let outIds = std.ArrayListUnmanaged(usize).empty;
-    defer outIds.deinit(allocator);
-    let outPos = std.ArrayListUnmanaged(Point).empty;
-    defer outPos.deinit(allocator);
+    let outIds = ManagedVec<usize>.init(allocator);
+    let outPos = ManagedVec<Point>.init(allocator);
 
     const center = opts.bounds.center();
     const totalDepthSpan = @as(f64, @floatFromInt(maxLayer)) * opts.rankSep;
@@ -144,8 +144,8 @@ pub fn runSugiyamaLayout(
                 RankDirection.LeftRight => pt = Point{ x: center.x + depthCoord, y: center.y + along },
                 RankDirection.RightLeft => pt = Point{ x: center.x - depthCoord, y: center.y + along },
             }
-            try outIds.append(allocator, lv[j]);
-            try outPos.append(allocator, pt);
+            try outIds.push(lv[j]);
+            try outPos.push(pt);
             j += 1;
         }
         li += 1;
@@ -168,8 +168,8 @@ fn reorderLayerByBarycenter(
     const k = layerNodes.items.len;
     if (k <= 1) return;
 
-    let keys = try allocator.alloc(IndexedKey, k);
-    defer allocator.free(keys);
+    let keys = try unsafe { allocator.alloc(IndexedKey, k) };
+    defer { unsafe { allocator.free(keys); } }
 
     let i: usize = 0;
     while (i < k) {

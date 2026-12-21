@@ -4,6 +4,8 @@
 // debug dump formatting.
 // Mirrors crates.io/httpmock@0.9.0 src/main.rs & standalone server diagnostics.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { HttpMockRequest, HttpMockResponse, statusReasonPhrase } from "./common_types.cp";
 import { writeJsonEscapedString } from "./common_util.cp";
 import {
@@ -39,17 +41,17 @@ pub struct StandaloneCliOptions {
 
     pub static fn initDefault(alloc: std.mem.Allocator): StandaloneCliOptions! {
         return StandaloneCliOptions {
-            host: try alloc.dupe(u8, "127.0.0.1"),
+            host: try unsafe { alloc.dupe(u8, "127.0.0.1") },
             port: 5000,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.host.len > 0) alloc.free(_.host);
-        if (d := _.static_mock_dir) alloc.free(d);
-        if (c := _.ca_cert_path) alloc.free(c);
-        if (k := _.ca_key_path) alloc.free(k);
-        if (s := _.extra_sans) alloc.free(s);
+        if (_.host.len > 0) unsafe { alloc.free(_.host); }
+        if (d := _.static_mock_dir) unsafe { alloc.free(d); }
+        if (c := _.ca_cert_path) unsafe { alloc.free(c); }
+        if (k := _.ca_key_path) unsafe { alloc.free(k); }
+        if (s := _.extra_sans) unsafe { alloc.free(s); }
         _.host = "";
         _.static_mock_dir = null;
         _.ca_cert_path = null;
@@ -63,8 +65,8 @@ pub struct StandaloneCliOptions {
         errdefer cfg.deinit(alloc);
 
         const bind_host: []const u8 = if (_.expose) "0.0.0.0" else _.host;
-        const hc = try alloc.dupe(u8, bind_host);
-        if (cfg.bind_host.len > 0) alloc.free(cfg.bind_host);
+        const hc = try unsafe { alloc.dupe(u8, bind_host) };
+        if (cfg.bind_host.len > 0) unsafe { alloc.free(cfg.bind_host); }
         cfg.bind_host = hc;
         cfg.port = _.port;
         cfg.max_history_len = _.max_history_len;
@@ -118,28 +120,28 @@ pub fn parseStandaloneCliArgs(
         } else if (std.mem.eql(u8, arg, "--host")) {
             i += 1;
             if (i >= args.len) return error.InvalidRequirement;
-            const hc = try alloc.dupe(u8, args[i]);
-            if (opts.host.len > 0) alloc.free(opts.host);
+            const hc = try unsafe { alloc.dupe(u8, args[i]) };
+            if (opts.host.len > 0) unsafe { alloc.free(opts.host); }
             opts.host = hc;
         } else if (std.mem.startsWith(u8, arg, "--host=")) {
-            const hc = try alloc.dupe(u8, arg[7..]);
-            if (opts.host.len > 0) alloc.free(opts.host);
+            const hc = try unsafe { alloc.dupe(u8, arg[7..]) };
+            if (opts.host.len > 0) unsafe { alloc.free(opts.host); }
             opts.host = hc;
         } else if (std.mem.eql(u8, arg, "-m") || std.mem.eql(u8, arg, "--static-mock-dir")) {
             i += 1;
             if (i >= args.len) return error.InvalidRequirement;
-            const dc = try alloc.dupe(u8, args[i]);
-            if (old := opts.static_mock_dir) alloc.free(old);
+            const dc = try unsafe { alloc.dupe(u8, args[i]) };
+            if (old := opts.static_mock_dir) unsafe { alloc.free(old); }
             opts.static_mock_dir = dc;
         } else if (std.mem.startsWith(u8, arg, "--static-mock-dir=")) {
-            const dc = try alloc.dupe(u8, arg[18..]);
-            if (old := opts.static_mock_dir) alloc.free(old);
+            const dc = try unsafe { alloc.dupe(u8, arg[18..]) };
+            if (old := opts.static_mock_dir) unsafe { alloc.free(old); }
             opts.static_mock_dir = dc;
         } else if (std.mem.eql(u8, arg, "--extra-sans")) {
             i += 1;
             if (i >= args.len) return error.InvalidRequirement;
-            const sc = try alloc.dupe(u8, args[i]);
-            if (old := opts.extra_sans) alloc.free(old);
+            const sc = try unsafe { alloc.dupe(u8, args[i]) };
+            if (old := opts.extra_sans) unsafe { alloc.free(old); }
             opts.extra_sans = sc;
         } else if (std.mem.eql(u8, arg, "--max-history")) {
             i += 1;
@@ -148,14 +150,14 @@ pub fn parseStandaloneCliArgs(
         } else if (std.mem.eql(u8, arg, "--ca-cert")) {
             i += 1;
             if (i >= args.len) return error.InvalidRequirement;
-            const cc = try alloc.dupe(u8, args[i]);
-            if (old := opts.ca_cert_path) alloc.free(old);
+            const cc = try unsafe { alloc.dupe(u8, args[i]) };
+            if (old := opts.ca_cert_path) unsafe { alloc.free(old); }
             opts.ca_cert_path = cc;
         } else if (std.mem.eql(u8, arg, "--ca-key")) {
             i += 1;
             if (i >= args.len) return error.InvalidRequirement;
-            const kc = try alloc.dupe(u8, args[i]);
-            if (old := opts.ca_key_path) alloc.free(old);
+            const kc = try unsafe { alloc.dupe(u8, args[i]) };
+            if (old := opts.ca_key_path) unsafe { alloc.free(old); }
             opts.ca_key_path = kc;
         } else {
             return error.InvalidRequirement;
@@ -204,7 +206,7 @@ pub fn formatAccessLogLine(
     latency_ms: u64,
 ): []u8! {
     const origin = try req.uri.formatOriginForm(alloc);
-    defer alloc.free(origin);
+    defer { unsafe { alloc.free(origin); } }
     const ua = req.headerValue("user-agent") ?? "-";
     return try std.fmt.allocPrint(
         alloc,
@@ -222,7 +224,7 @@ pub fn formatAccessLogJson(
     latency_ms: u64,
 ): []u8! {
     const origin = try req.uri.formatOriginForm(alloc);
-    defer alloc.free(origin);
+    defer { unsafe { alloc.free(origin); } }
 
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
@@ -237,89 +239,87 @@ pub fn formatAccessLogJson(
         ",\"status\":{d},\"bytes\":{d},\"latency_ms\":{d}}}",
         .{ resp.status, resp.body.len(), latency_ms },
     );
-    defer alloc.free(tail);
+    defer { unsafe { alloc.free(tail); } }
     try out.appendSlice(alloc, tail);
     return try out.toOwnedSlice(alloc);
 }
 
 /// Pretty-print an `HttpMockRequest` for debugging and trace output.
 pub fn formatRequestDebug(alloc: std.mem.Allocator, req: *const HttpMockRequest): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const origin = try req.uri.formatOriginForm(alloc);
-    defer alloc.free(origin);
+    defer { unsafe { alloc.free(origin); } }
 
     const first = try std.fmt.allocPrint(alloc, ">>> {s} {s}\n", .{ req.methodStr(), origin });
-    defer alloc.free(first);
-    try out.appendSlice(alloc, first);
+    defer { unsafe { alloc.free(first); } }
+    try out.appendSlice(first);
 
     if (sch := req.scheme()) {
         const line = try std.fmt.allocPrint(alloc, "    scheme: {s}\n", .{sch});
-        defer alloc.free(line);
-        try out.appendSlice(alloc, line);
+        defer { unsafe { alloc.free(line); } }
+        try out.appendSlice(line);
     }
     if (h := req.host()) {
         const line = try std.fmt.allocPrint(alloc, "    host:   {s}\n", .{h});
-        defer alloc.free(line);
-        try out.appendSlice(alloc, line);
+        defer { unsafe { alloc.free(line); } }
+        try out.appendSlice(line);
     }
     if (p := req.port()) {
         const line = try std.fmt.allocPrint(alloc, "    port:   {d}\n", .{p});
-        defer alloc.free(line);
-        try out.appendSlice(alloc, line);
+        defer { unsafe { alloc.free(line); } }
+        try out.appendSlice(line);
     }
     for (hdr of req.headers.items) {
         const line = try std.fmt.allocPrint(alloc, "    {s}: {s}\n", .{ hdr.key, hdr.value });
-        defer alloc.free(line);
-        try out.appendSlice(alloc, line);
+        defer { unsafe { alloc.free(line); } }
+        try out.appendSlice(line);
     }
     if (!req.body.isEmpty()) {
-        try out.appendSlice(alloc, "\n");
+        try out.appendSlice("\n");
         if (req.body.isUtf8()) {
-            try out.appendSlice(alloc, req.body.asSlice());
+            try out.appendSlice(req.body.asSlice());
         } else {
             const hex = try req.body.toHexString(alloc);
-            defer alloc.free(hex);
-            try out.appendSlice(alloc, "<binary:0x");
-            try out.appendSlice(alloc, hex);
-            try out.append(alloc, '>');
+            defer { unsafe { alloc.free(hex); } }
+            try out.appendSlice("<binary:0x");
+            try out.appendSlice(hex);
+            try out.appendByte('>');
         }
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Pretty-print an `HttpMockResponse` for debugging and trace output.
 pub fn formatResponseDebug(alloc: std.mem.Allocator, resp: *const HttpMockResponse): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const first = try std.fmt.allocPrint(
         alloc,
         "<<< HTTP/1.1 {d} {s}\n",
         .{ resp.status, statusReasonPhrase(resp.status) },
     );
-    defer alloc.free(first);
-    try out.appendSlice(alloc, first);
+    defer { unsafe { alloc.free(first); } }
+    try out.appendSlice(first);
 
     for (hdr of resp.headers.items) {
         const line = try std.fmt.allocPrint(alloc, "    {s}: {s}\n", .{ hdr.key, hdr.value });
-        defer alloc.free(line);
-        try out.appendSlice(alloc, line);
+        defer { unsafe { alloc.free(line); } }
+        try out.appendSlice(line);
     }
     if (!resp.body.isEmpty()) {
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
         if (resp.body.isUtf8()) {
-            try out.appendSlice(alloc, resp.body.asSlice());
+            try out.appendSlice(resp.body.asSlice());
         } else {
             const hex = try resp.body.toHexString(alloc);
-            defer alloc.free(hex);
-            try out.appendSlice(alloc, "<binary:0x");
-            try out.appendSlice(alloc, hex);
-            try out.append(alloc, '>');
+            defer { unsafe { alloc.free(hex); } }
+            try out.appendSlice("<binary:0x");
+            try out.appendSlice(hex);
+            try out.appendByte('>');
         }
-        try out.append(alloc, '\n');
+        try out.appendByte('\n');
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

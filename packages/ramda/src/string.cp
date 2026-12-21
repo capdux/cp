@@ -21,6 +21,8 @@ import { decodeCodepoint, countCodepoints } from "cap:utf8";
 import { clampSliceIndex, normalizeIndex } from "./value.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Trimming & Case Conversion (reusing cap:ascii)
 // ============================================================================
@@ -71,14 +73,14 @@ pub fn trimAscii(s: []const u8): []const u8 {
 
 /// Returns the lower-case version of a string (`R.toLower`).
 pub fn toLowerStr(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     * = toLower(s, out);
     return out;
 }
 
 /// Returns the upper-case version of a string (`R.toUpper`).
 pub fn toUpperStr(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     * = toUpper(s, out);
     return out;
 }
@@ -117,23 +119,23 @@ pub fn split(alloc: std.mem.Allocator, sep: []const u8, s: []const u8): ([][]con
 
 /// Splits a string with a maximum number of resulting segments.
 pub fn splitLimit(alloc: std.mem.Allocator, sep: []const u8, s: []const u8, limit: usize): ([][]const u8)! {
-    if (limit == 0) return alloc.alloc([]const u8, 0);
+    if (limit == 0) return unsafe { alloc.alloc([]const u8, 0) };
     const all_parts = try split(alloc, sep, s);
     if (all_parts.len <= limit) return all_parts;
-    let out = try alloc.dupe([]const u8, all_parts[0..limit]);
-    alloc.free(all_parts);
+    let out = try unsafe { alloc.dupe([]const u8, all_parts[0..limit]) };
+    unsafe { alloc.free(all_parts); }
     return out;
 }
 
 /// Joins a slice of strings with `sep` between elements (`R.join`).
 pub fn joinStr(alloc: std.mem.Allocator, sep: []const u8, parts: []const []const u8): ([]u8)! {
-    if (parts.len == 0) return alloc.alloc(u8, 0);
+    if (parts.len == 0) return unsafe { alloc.alloc(u8, 0) };
     let total_len: usize = sep.len * (parts.len - 1);
     let i: usize = 0;
     while (i < parts.len) : (i += 1) {
         total_len += parts[i].len;
     }
-    let out = try alloc.alloc(u8, total_len);
+    let out = try unsafe { alloc.alloc(u8, total_len) };
     let pos: usize = 0;
     let j: usize = 0;
     while (j < parts.len) : (j += 1) {
@@ -204,38 +206,38 @@ pub fn endsWithStr(suffix: []const u8, s: []const u8): bool {
 /// Replaces the first occurrence of `pattern` with `replacement` in `s` (`R.replace` for string patterns).
 pub fn replace(alloc: std.mem.Allocator, pattern: []const u8, replacement: []const u8, s: []const u8): ([]u8)! {
     if (pattern.len == 0) {
-        let out = try alloc.alloc(u8, replacement.len + s.len);
+        let out = try unsafe { alloc.alloc(u8, replacement.len + s.len) };
         std.mem.copyForwards(u8, out[0..replacement.len], replacement);
         std.mem.copyForwards(u8, out[replacement.len..], s);
         return out;
     }
     if (pos := indexOfStrFrom(s, pattern, 0)) {
         const new_len = s.len - pattern.len + replacement.len;
-        let out = try alloc.alloc(u8, new_len);
+        let out = try unsafe { alloc.alloc(u8, new_len) };
         std.mem.copyForwards(u8, out[0..pos], s[0..pos]);
         std.mem.copyForwards(u8, out[pos .. pos + replacement.len], replacement);
         std.mem.copyForwards(u8, out[pos + replacement.len ..], s[pos + pattern.len ..]);
         return out;
     }
-    return alloc.dupe(u8, s);
+    return unsafe { alloc.dupe(u8, s) };
 }
 
 /// Replaces every non-overlapping occurrence of `pattern` with `replacement` in `s`.
 pub fn replaceAll(alloc: std.mem.Allocator, pattern: []const u8, replacement: []const u8, s: []const u8): ([]u8)! {
-    if (pattern.len == 0) return alloc.dupe(u8, s);
-    let out: std.ArrayList(u8) = .empty;
+    if (pattern.len == 0) return unsafe { alloc.dupe(u8, s) };
+    let out = OwnedBytes.init(alloc);
     let start: usize = 0;
     while (start <= s.len) {
         if (pos := indexOfStrFrom(s, pattern, start)) {
-            try out.appendSlice(alloc, s[start..pos]);
-            try out.appendSlice(alloc, replacement);
+            try out.appendSlice(s[start..pos]);
+            try out.appendSlice(replacement);
             start = pos + pattern.len;
         } else {
-            try out.appendSlice(alloc, s[start..]);
+            try out.appendSlice(s[start..]);
             break;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -418,24 +420,24 @@ pub fn matchAll(alloc: std.mem.Allocator, pattern: []const u8, text: []const u8)
 
 /// Replaces all regex matches of `pattern` with `replacement`.
 pub fn replaceRegex(alloc: std.mem.Allocator, pattern: []const u8, replacement: []const u8, text: []const u8): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos <= text.len) {
         if (span := findPatternSpan(pattern, text, pos, false)) {
-            try out.appendSlice(alloc, text[pos..span.start]);
-            try out.appendSlice(alloc, replacement);
+            try out.appendSlice(text[pos..span.start]);
+            try out.appendSlice(replacement);
             pos = if (span.end > span.start) span.end else span.end + 1;
             if (span.end == span.start && span.start < text.len) {
-                try out.append(alloc, text[span.start]);
+                try out.appendByte(text[span.start]);
             }
         } else {
             if (pos < text.len) {
-                try out.appendSlice(alloc, text[pos..]);
+                try out.appendSlice(text[pos..]);
             }
             break;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -452,7 +454,7 @@ pub fn sliceStr(start_idx: i64, end_idx: i64, s: []const u8): []const u8 {
 
 /// Concatenates two strings (`R.concat` for strings).
 pub fn concatStr(alloc: std.mem.Allocator, a: []const u8, b: []const u8): ([]u8)! {
-    let out = try alloc.alloc(u8, a.len + b.len);
+    let out = try unsafe { alloc.alloc(u8, a.len + b.len) };
     std.mem.copyForwards(u8, out[0..a.len], a);
     std.mem.copyForwards(u8, out[a.len..], b);
     return out;
@@ -460,8 +462,8 @@ pub fn concatStr(alloc: std.mem.Allocator, a: []const u8, b: []const u8): ([]u8)
 
 /// Repeats string `s` `n` times.
 pub fn repeatStr(alloc: std.mem.Allocator, s: []const u8, n: usize): ([]u8)! {
-    if (n == 0 || s.len == 0) return alloc.alloc(u8, 0);
-    let out = try alloc.alloc(u8, s.len * n);
+    if (n == 0 || s.len == 0) return unsafe { alloc.alloc(u8, 0) };
+    let out = try unsafe { alloc.alloc(u8, s.len * n) };
     let i: usize = 0;
     while (i < n) : (i += 1) {
         std.mem.copyForwards(u8, out[i * s.len .. (i + 1) * s.len], s);
@@ -471,8 +473,8 @@ pub fn repeatStr(alloc: std.mem.Allocator, s: []const u8, n: usize): ([]u8)! {
 
 /// Reverses a UTF-8 string by codepoint (`R.reverse` for strings).
 pub fn reverseStr(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    if (s.len == 0) return alloc.alloc(u8, 0);
-    let out = try alloc.alloc(u8, s.len);
+    if (s.len == 0) return unsafe { alloc.alloc(u8, 0) };
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     let write_pos: usize = s.len;
     let i: usize = 0;
     while (i < s.len) {

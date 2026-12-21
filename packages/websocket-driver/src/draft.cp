@@ -116,7 +116,7 @@ pub struct Draft75Driver {
             } else if (_.stage == 1) {
                 if (b == 0xFF) {
                     _.stage = 0;
-                    const ddup = try _.allocator.dupe(u8, _.cur_buf.items);
+                    const ddup = try unsafe { _.allocator.dupe(u8, _.cur_buf.items) };
                     _.cur_buf.clearRetainingCapacity();
                     try _.events.append(_.allocator, DriverEvent {
                         kind: DriverEventKind.message,
@@ -154,7 +154,7 @@ pub struct Draft75Driver {
     }
 
     pub fn takeOutput(*_, alloc: std.mem.Allocator): ![]u8 {
-        const out = try alloc.dupe(u8, _.out_buf.items);
+        const out = try unsafe { alloc.dupe(u8, _.out_buf.items) };
         _.out_buf.clearRetainingCapacity();
         return out;
     }

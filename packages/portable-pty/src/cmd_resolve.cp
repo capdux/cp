@@ -61,17 +61,17 @@ pub fn buildPathCandidates(
 ): ![][]u8 {
     let out: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (item of out.items) allocator.free(item);
+        for (item of out.items) unsafe { allocator.free(item); }
         out.deinit(allocator);
     }
     if (program.len == 0) return PtyError.InvalidCommand;
     if (isExplicitExecutablePath(program)) {
-        try out.append(allocator, try allocator.dupe(u8, program));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, program) });
         return try out.toOwnedSlice(allocator);
     }
 
     const dirs = try splitPathDirs(allocator, path_env, is_windows);
-    defer allocator.free(dirs);
+    defer { unsafe { allocator.free(dirs); } }
     const slash: u8 = if (is_windows) '\\' else '/';
 
     for (dir of dirs) {
@@ -107,7 +107,7 @@ pub fn resolveDefaultShell(env_shell: ([]const u8)?, comspec: ([]const u8)?, is_
 pub fn parseWindowsCommandLine(allocator: std.mem.Allocator, cmdline: []const u8): ![][]u8 {
     let args: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (a of args.items) allocator.free(a);
+        for (a of args.items) unsafe { allocator.free(a); }
         args.deinit(allocator);
     }
 
@@ -161,8 +161,8 @@ pub struct ResolvedEnvVar {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -186,8 +186,8 @@ pub fn resolveEnvironment(
                 const v = pair[eq + 1 ..];
                 if (cmd.isEnvRemoved(k)) continue;
                 try out.append(allocator, .{
-                    .key = try allocator.dupe(u8, k),
-                    .value = try allocator.dupe(u8, v),
+                    .key = try unsafe { allocator.dupe(u8, k) },
+                    .value = try unsafe { allocator.dupe(u8, v) },
                 });
             }
         }
@@ -199,16 +199,16 @@ pub fn resolveEnvironment(
             let i: usize = 0;
             while (i < out.items.len) : (i += 1) {
                 if (std.mem.eql(u8, out.items[i].key, entry.key)) {
-                    allocator.free(out.items[i].value);
-                    out.items[i].value = try allocator.dupe(u8, val);
+                    unsafe { allocator.free(out.items[i].value); }
+                    out.items[i].value = try unsafe { allocator.dupe(u8, val) };
                     replaced = true;
                     break;
                 }
             }
             if (!replaced) {
                 try out.append(allocator, .{
-                    .key = try allocator.dupe(u8, entry.key),
-                    .value = try allocator.dupe(u8, val),
+                    .key = try unsafe { allocator.dupe(u8, entry.key) },
+                    .value = try unsafe { allocator.dupe(u8, val) },
                 });
             }
         }

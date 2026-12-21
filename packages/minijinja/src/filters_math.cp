@@ -3,6 +3,8 @@
 // `cumsum`, `percentile`, `format_percent`, `format_currency`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { Value, SeqData } from "./value/value_core.cp";
 import { SplitArgs } from "./value/value_argtypes.cp";
@@ -33,12 +35,12 @@ pub fn filterSqrt(val: Value, args: []const Value): Result(Value) {
 /// Extracts numeric values from a sequence `Value` into an owned `f64` list.
 fn extractNumbers(alloc: std.mem.Allocator, val: Value): Result([]f64) {
     const items = val.asSeqSlice() ?? return Result([]f64){ .Err = MjError.invalidOperation("expected sequence of numbers") };
-    let out = alloc.alloc(f64, items.len) catch return Result([]f64){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
+    let out = unsafe { alloc.alloc(f64, items.len) } catch return Result([]f64){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
         const f_opt = items[i].asF64();
         if (f_opt == null) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return Result([]f64){ .Err = MjError.invalidOperation("non-numeric element in sequence") };
         }
         out[i] = f_opt.?;
@@ -52,7 +54,7 @@ pub fn filterMean(alloc: std.mem.Allocator, val: Value, args: []const Value): Re
     const nums_res = extractNumbers(alloc, val);
     if (nums_res.isErr()) return Result(Value){ .Err = nums_res.unwrapErr() };
     const nums = nums_res.unwrap();
-    defer alloc.free(nums);
+    defer { unsafe { alloc.free(nums); } }
     if (nums.len == 0) return Result(Value){ .Ok = Value.undefinedVal() };
 
     let total: f64 = 0.0;
@@ -68,7 +70,7 @@ pub fn filterMedian(alloc: std.mem.Allocator, val: Value, args: []const Value): 
     const nums_res = extractNumbers(alloc, val);
     if (nums_res.isErr()) return Result(Value){ .Err = nums_res.unwrapErr() };
     let nums = nums_res.unwrap();
-    defer alloc.free(nums);
+    defer { unsafe { alloc.free(nums); } }
     if (nums.len == 0) return Result(Value){ .Ok = Value.undefinedVal() };
 
     sortF64InPlace(nums);
@@ -85,7 +87,7 @@ pub fn filterVariance(alloc: std.mem.Allocator, val: Value, args: []const Value)
     const nums_res = extractNumbers(alloc, val);
     if (nums_res.isErr()) return Result(Value){ .Err = nums_res.unwrapErr() };
     const nums = nums_res.unwrap();
-    defer alloc.free(nums);
+    defer { unsafe { alloc.free(nums); } }
     if (nums.len == 0) return Result(Value){ .Ok = Value.undefinedVal() };
 
     let sum: f64 = 0.0;
@@ -118,7 +120,7 @@ pub fn filterProduct(alloc: std.mem.Allocator, val: Value, args: []const Value):
     const nums_res = extractNumbers(alloc, val);
     if (nums_res.isErr()) return Result(Value){ .Err = nums_res.unwrapErr() };
     const nums = nums_res.unwrap();
-    defer alloc.free(nums);
+    defer { unsafe { alloc.free(nums); } }
 
     let acc: f64 = 1.0;
     let i: usize = 0;
@@ -132,7 +134,7 @@ pub fn filterCumsum(alloc: std.mem.Allocator, val: Value, args: []const Value): 
     const nums_res = extractNumbers(alloc, val);
     if (nums_res.isErr()) return Result(Value){ .Err = nums_res.unwrapErr() };
     const nums = nums_res.unwrap();
-    defer alloc.free(nums);
+    defer { unsafe { alloc.free(nums); } }
 
     const seq = SeqData.create(alloc) catch return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     let running: f64 = 0.0;
@@ -142,7 +144,7 @@ pub fn filterCumsum(alloc: std.mem.Allocator, val: Value, args: []const Value): 
         unsafe {
             seq.push(alloc, Value.fromF64(running)) catch {
                 seq.deinit(alloc);
-                alloc.destroy(seq);
+                unsafe { alloc.destroy(seq); }
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
@@ -159,7 +161,7 @@ pub fn filterPercentile(alloc: std.mem.Allocator, val: Value, args: []const Valu
     const nums_res = extractNumbers(alloc, val);
     if (nums_res.isErr()) return Result(Value){ .Err = nums_res.unwrapErr() };
     let nums = nums_res.unwrap();
-    defer alloc.free(nums);
+    defer { unsafe { alloc.free(nums); } }
     if (nums.len == 0) return Result(Value){ .Ok = Value.undefinedVal() };
     if (nums.len == 1) return Result(Value){ .Ok = Value.fromF64(nums[0]) };
 
@@ -180,17 +182,17 @@ pub fn filterFormatPercent(alloc: std.mem.Allocator, val: Value, args: []const V
     const decimals = sa.getUsizeArg(0, "decimals") ?? 1;
     const f = val.asF64() ?? return Result(Value){ .Err = MjError.invalidOperation("format_percent requires a number") };
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     appendFloatFixed(alloc, *out, f * 100.0, decimals, PrintfSpec{}) catch {
-        out.deinit(alloc);
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
-    out.append(alloc, '%') catch {
-        out.deinit(alloc);
+    out.appendByte('%') catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = Value.fromStrTake(owned) };
@@ -207,8 +209,7 @@ pub fn filterFormatCurrency(alloc: std.mem.Allocator, val: Value, args: []const 
     const neg = f < 0.0;
     const mag = if (neg) -f else f;
 
-    let raw: std.ArrayListUnmanaged(u8) = .empty;
-    defer raw.deinit(alloc);
+    let raw = OwnedBytes.init(alloc);
     appendFloatFixed(alloc, *raw, mag, decimals, PrintfSpec{}) catch {
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
@@ -225,34 +226,34 @@ pub fn filterFormatCurrency(alloc: std.mem.Allocator, val: Value, args: []const 
     const int_part = raw.items[0..dot_pos];
     const frac_part = raw.items[dot_pos..];
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    if (neg) out.append(alloc, '-') catch {
-        out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    if (neg) out.appendByte('-') catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
-    out.appendSlice(alloc, symbol) catch {
-        out.deinit(alloc);
+    out.appendSlice(symbol) catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     let k: usize = 0;
     while (k < int_part.len) : (k += 1) {
         if (k > 0 && (int_part.len - k) % 3 == 0) {
-            out.append(alloc, ',') catch {
-                out.deinit(alloc);
+            out.appendByte(',') catch {
+                out.deinit();
                 return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
         }
-        out.append(alloc, int_part[k]) catch {
-            out.deinit(alloc);
+        out.appendByte(int_part[k]) catch {
+            out.deinit();
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
     }
-    out.appendSlice(alloc, frac_part) catch {
-        out.deinit(alloc);
+    out.appendSlice(frac_part) catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result(Value){ .Ok = Value.fromStrTake(owned) };

@@ -801,25 +801,25 @@ pub struct MinifyOutput {
     pub inlined_stylesheets: std.ArrayList(string) = std.ArrayList(string).empty,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.styles.len > 0) allocator.free(_.styles);
-        if (_.source_map.len > 0) allocator.free(_.source_map);
+        if (_.styles.len > 0) unsafe { allocator.free(_.styles); }
+        if (_.source_map.len > 0) unsafe { allocator.free(_.source_map); }
         _.styles = "";
         _.source_map = "";
         let i: usize = 0;
         while (i < _.errors.items.len) {
-            allocator.free(_.errors.items[i]);
+            unsafe { allocator.free(_.errors.items[i]); }
             i += 1;
         }
         _.errors.deinit(allocator);
         let j: usize = 0;
         while (j < _.warnings.items.len) {
-            allocator.free(_.warnings.items[j]);
+            unsafe { allocator.free(_.warnings.items[j]); }
             j += 1;
         }
         _.warnings.deinit(allocator);
         let k: usize = 0;
         while (k < _.inlined_stylesheets.items.len) {
-            allocator.free(_.inlined_stylesheets.items[k]);
+            unsafe { allocator.free(_.inlined_stylesheets.items[k]); }
             k += 1;
         }
         _.inlined_stylesheets.deinit(allocator);
@@ -848,36 +848,36 @@ pub struct CleanCssContext {
     }
 
     pub fn addWarning(*_, allocator: std.mem.Allocator, msg: string)! {
-        let dup = allocator.dupe(u8, msg)?;
+        let dup = unsafe { allocator.dupe(u8, msg) }?;
         _.warnings.append(allocator, dup)?;
     }
 
     pub fn addError(*_, allocator: std.mem.Allocator, msg: string)! {
-        let dup = allocator.dupe(u8, msg)?;
+        let dup = unsafe { allocator.dupe(u8, msg) }?;
         _.errors.append(allocator, dup)?;
     }
 
     pub fn addInlined(*_, allocator: std.mem.Allocator, path: string)! {
-        let dup = allocator.dupe(u8, path)?;
+        let dup = unsafe { allocator.dupe(u8, path) }?;
         _.inlined_stylesheets.append(allocator, dup)?;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.errors.items.len) {
-            allocator.free(_.errors.items[i]);
+            unsafe { allocator.free(_.errors.items[i]); }
             i += 1;
         }
         _.errors.deinit(allocator);
         let j: usize = 0;
         while (j < _.warnings.items.len) {
-            allocator.free(_.warnings.items[j]);
+            unsafe { allocator.free(_.warnings.items[j]); }
             j += 1;
         }
         _.warnings.deinit(allocator);
         let k: usize = 0;
         while (k < _.inlined_stylesheets.items.len) {
-            allocator.free(_.inlined_stylesheets.items[k]);
+            unsafe { allocator.free(_.inlined_stylesheets.items[k]); }
             k += 1;
         }
         _.inlined_stylesheets.deinit(allocator);

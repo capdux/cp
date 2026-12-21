@@ -279,26 +279,26 @@ fn writeInspectVal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v
         .boolean => |b| try out.appendSlice(alloc, if (b) "true" else "false"),
         .int32 => |v| {
             const s = try std.fmt.allocPrint(alloc, "Int32({d})", .{ v.value });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .long => |v| {
             const dec_str = try v.toString(alloc, 10);
-            defer alloc.free(dec_str);
+            defer { unsafe { alloc.free(dec_str); } }
             const s = try std.fmt.allocPrint(alloc, "Long('{s}')", .{ dec_str });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .double => |v| {
             const s = try std.fmt.allocPrint(alloc, "Double({d})", .{ v.value });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .decimal128 => |v| {
             const ds = try v.toString(alloc);
-            defer alloc.free(ds);
+            defer { unsafe { alloc.free(ds); } }
             const s = try std.fmt.allocPrint(alloc, "Decimal128('{s}')", .{ ds });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .string => |s| {
@@ -309,43 +309,43 @@ fn writeInspectVal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v
         .object_id => |oid| {
             const hex = oid.toHexFixed();
             const s = try std.fmt.allocPrint(alloc, "ObjectId('{s}')", .{ &hex });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .datetime => |ms| {
             const s = try std.fmt.allocPrint(alloc, "Date({d})", .{ ms });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .timestamp => |ts| {
             const s = try std.fmt.allocPrint(alloc, "Timestamp({{ t: {d}, i: {d} }})", .{ ts.t, ts.i });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .binary => |bin| {
             const s = try std.fmt.allocPrint(alloc, "Binary(subType={d}, len={d})", .{ bin.sub_type, bin.length() });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .regexp => |re| {
             const s = try std.fmt.allocPrint(alloc, "/{s}/{s}", .{ re.pattern, re.options });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .symbol => |sym| {
             const s = try std.fmt.allocPrint(alloc, "BSONSymbol('{s}')", .{ sym.value });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .code => |c| {
             const s = try std.fmt.allocPrint(alloc, "Code('{s}')", .{ c.code });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .db_pointer => |dp| {
             const hex = dp.oid.toHexFixed();
             const s = try std.fmt.allocPrint(alloc, "DBPointer('{s}', '{s}')", .{ dp.namespace, &hex });
-            defer alloc.free(s);
+            defer { unsafe { alloc.free(s); } }
             try out.appendSlice(alloc, s);
         },
         .document => |d| try writeInspectDoc(alloc, out, d),

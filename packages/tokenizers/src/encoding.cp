@@ -63,7 +63,7 @@ pub struct Encoding {
         let i: usize = 0;
         while (i < _.tokens.items.len) {
             if (_.tokens.items[i].len > 0) {
-                _.alloc.free(_.tokens.items[i]);
+                unsafe { _.alloc.free(_.tokens.items[i]); }
             }
             i += 1;
         }
@@ -90,7 +90,7 @@ pub struct Encoding {
         out.type_ids.appendSlice(alloc, _.type_ids.items)?;
         let i: usize = 0;
         while (i < _.tokens.items.len) {
-            const dup = alloc.dupe(u8, _.tokens.items[i])?;
+            const dup = unsafe { alloc.dupe(u8, _.tokens.items[i]) }?;
             out.tokens.append(alloc, dup)?;
             i += 1;
         }
@@ -134,8 +134,8 @@ pub struct Encoding {
         is_special: bool,
         attention: u32,
     ): !void {
-        const dup = _.alloc.dupe(u8, token)?;
-        errdefer _.alloc.free(dup);
+        const dup = unsafe { _.alloc.dupe(u8, token) }?;
+        errdefer { unsafe { _.alloc.free(dup); } }
         _.ids.append(_.alloc, id)?;
         _.type_ids.append(_.alloc, type_id)?;
         _.tokens.append(_.alloc, dup)?;
@@ -289,7 +289,7 @@ pub struct Encoding {
             let i = max_len;
             while (i < cur_len) {
                 if (_.tokens.items[i].len > 0) {
-                    _.alloc.free(_.tokens.items[i]);
+                    unsafe { _.alloc.free(_.tokens.items[i]); }
                 }
                 i += 1;
             }

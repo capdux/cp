@@ -9,20 +9,20 @@ pub const CacheState = struct {
     pub updatedAtMs: u64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (d := _.data) alloc.free(d);
-        if (e := _.errorMsg) alloc.free(e);
+        if (d := _.data) unsafe { alloc.free(d); }
+        if (e := _.errorMsg) unsafe { alloc.free(e); }
         _.data = null;
         _.errorMsg = null;
     }
 
     pub fn clone(alloc: std.mem.Allocator): !CacheState {
         let dCopy: ([]u8)? = null;
-        if (d := _.data) dCopy = try alloc.dupe(u8, d);
+        if (d := _.data) dCopy = try unsafe { alloc.dupe(u8, d) };
         errdefer {
-            if (dc := dCopy) alloc.free(dc);
+            if (dc := dCopy) unsafe { alloc.free(dc); }
         }
         let eCopy: ([]u8)? = null;
-        if (e := _.errorMsg) eCopy = try alloc.dupe(u8, e);
+        if (e := _.errorMsg) eCopy = try unsafe { alloc.dupe(u8, e) };
         return CacheState{
             data: dCopy,
             errorMsg: eCopy,
@@ -38,7 +38,7 @@ pub const CacheEntry = struct {
     pub state: CacheState,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
+        unsafe { alloc.free(_.key); }
         _.state.deinit(alloc);
     }
 };
@@ -58,9 +58,9 @@ pub const FetchFlight = struct {
     pub errorMsg: ([]u8)?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        if (d := _.data) alloc.free(d);
-        if (e := _.errorMsg) alloc.free(e);
+        unsafe { alloc.free(_.key); }
+        if (d := _.data) unsafe { alloc.free(d); }
+        if (e := _.errorMsg) unsafe { alloc.free(e); }
     }
 };
 
@@ -108,11 +108,11 @@ pub const SWRCache = struct {
         }
         _.flights.deinit(_.alloc);
         for (m of _.mutationStamps.items) {
-            _.alloc.free(m.key);
+            unsafe { _.alloc.free(m.key); }
         }
         _.mutationStamps.deinit(_.alloc);
         for (s of _.subscribers.items) {
-            _.alloc.free(s.key);
+            unsafe { _.alloc.free(s.key); }
         }
         _.subscribers.deinit(_.alloc);
     }
@@ -162,14 +162,14 @@ pub const SWRCache = struct {
 
     pub fn set(*_, key: []const u8, data: ([]const u8)?, errorMsg: ([]const u8)?, isValidating: bool, isLoading: bool, nowMs: u64): !void {
         let dDup: ([]u8)? = null;
-        if (d := data) dDup = try _.alloc.dupe(u8, d);
+        if (d := data) dDup = try unsafe { _.alloc.dupe(u8, d) };
         errdefer {
-            if (dd := dDup) _.alloc.free(dd);
+            if (dd := dDup) unsafe { _.alloc.free(dd); }
         }
         let eDup: ([]u8)? = null;
-        if (e := errorMsg) eDup = try _.alloc.dupe(u8, e);
+        if (e := errorMsg) eDup = try unsafe { _.alloc.dupe(u8, e) };
         errdefer {
-            if (ed := eDup) _.alloc.free(ed);
+            if (ed := eDup) unsafe { _.alloc.free(ed); }
         }
 
         if (idx := _.findEntryIndex(key)) {
@@ -185,7 +185,7 @@ pub const SWRCache = struct {
             return;
         }
 
-        const keyDup = try _.alloc.dupe(u8, key);
+        const keyDup = try unsafe { _.alloc.dupe(u8, key) };
         const st = CacheState{
             data: dDup,
             errorMsg: eDup,
@@ -225,7 +225,7 @@ pub const SWRCache = struct {
             }
         }
         try _.mutationStamps.append(_.alloc, MutationStamp{
-            key: try _.alloc.dupe(u8, key),
+            key: try unsafe { _.alloc.dupe(u8, key) },
             startTs: startTs,
             endTs: endTs,
         });
@@ -240,14 +240,14 @@ pub const SWRCache = struct {
 
     pub fn setFlight(*_, key: []const u8, startedAtMs: u64, dedupeUntilMs: u64, inFlight: bool, data: ([]const u8)?, errorMsg: ([]const u8)?): !void {
         let dDup: ([]u8)? = null;
-        if (d := data) dDup = try _.alloc.dupe(u8, d);
+        if (d := data) dDup = try unsafe { _.alloc.dupe(u8, d) };
         let eDup: ([]u8)? = null;
-        if (e := errorMsg) eDup = try _.alloc.dupe(u8, e);
+        if (e := errorMsg) eDup = try unsafe { _.alloc.dupe(u8, e) };
 
         for (*f of _.flights.items) {
             if (std.mem.eql(u8, f.key, key)) {
-                if (od := f.data) _.alloc.free(od);
-                if (oe := f.errorMsg) _.alloc.free(oe);
+                if (od := f.data) unsafe { _.alloc.free(od); }
+                if (oe := f.errorMsg) unsafe { _.alloc.free(oe); }
                 f.startedAtMs = startedAtMs;
                 f.dedupeUntilMs = dedupeUntilMs;
                 f.inFlight = inFlight;
@@ -258,7 +258,7 @@ pub const SWRCache = struct {
         }
 
         try _.flights.append(_.alloc, FetchFlight{
-            key: try _.alloc.dupe(u8, key),
+            key: try unsafe { _.alloc.dupe(u8, key) },
             startedAtMs: startedAtMs,
             dedupeUntilMs: dedupeUntilMs,
             inFlight: inFlight,
@@ -290,7 +290,7 @@ pub const SWRCache = struct {
         _.nextSubId += 1;
         try _.subscribers.append(_.alloc, CacheSubscriber{
             id: id,
-            key: try _.alloc.dupe(u8, key),
+            key: try unsafe { _.alloc.dupe(u8, key) },
             active: true,
             cb: cb,
         });

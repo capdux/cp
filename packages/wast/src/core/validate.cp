@@ -12,6 +12,8 @@ import { Module, ModuleKind, ModuleFieldKind } from "./module.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Severity of a validation finding.
 pub enum IssueSeverity {
     Error,
@@ -131,8 +133,7 @@ pub fn validateCoreModule(alloc: std.mem.Allocator, module: *const Module): Vali
     }
 
     // Pass 2: Check duplicate export names and field-level invariants
-    let seen_exports = std.ArrayListUnmanaged([]const u8).empty;
-    defer seen_exports.deinit(alloc);
+    let seen_exports = ManagedVec<[]const u8>.init(alloc);
 
     for (f of module.fields.items) {
         switch (f.kind) {
@@ -174,7 +175,7 @@ pub fn validateCoreModule(alloc: std.mem.Allocator, module: *const Module): Vali
                         break;
                     }
                 }
-                try seen_exports.append(alloc, exp.name);
+                try seen_exports.push(exp.name);
                 const limit = switch (exp.kind) {
                     ExportKind.Func => rep.func_count,
                     ExportKind.Table => rep.table_count,

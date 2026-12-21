@@ -1,5 +1,7 @@
 // Core RoarrLogger and MockLogger implementation (npm/roarr@7.21.7)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { realtimeMs } from "cap:sys";
 import {
     ROARR_LOG_FORMAT_VERSION,
@@ -106,11 +108,11 @@ pub struct RoarrLogger {
 
     pub fn setSequenceRoot(*_, root: ([]const u8)?): !void {
         if (old := _.state.sequence_root) {
-            _.allocator.free(old);
+            unsafe { _.allocator.free(old); }
             _.state.sequence_root = null;
         }
         if (r := root) {
-            _.state.sequence_root = try _.allocator.dupe(u8, r);
+            _.state.sequence_root = try unsafe { _.allocator.dupe(u8, r) };
             _.state.nested_sequence = 0;
         }
     }
@@ -119,17 +121,17 @@ pub struct RoarrLogger {
         if (_.is_mock || !_.state.enabled) return;
         if (level < _.state.min_level) return;
 
-        let merged: std.ArrayListUnmanaged(OwnedContextField) = .empty;
+        let merged = ManagedVec<OwnedContextField>.init(_.allocator);
         errdefer {
             for (i of 0..merged.items.len) {
                 merged.items[i].deinit(_.allocator);
             }
-            merged.deinit(_.allocator);
+            merged.deinit();
         }
 
         for (f of _.context_fields.items) {
             const cloned = try f.clone(_.allocator);
-            try merged.append(_.allocator, cloned);
+            try merged.push(cloned);
         }
 
         for (ef of extra_fields) {
@@ -144,7 +146,7 @@ pub struct RoarrLogger {
             }
             if (!replaced) {
                 const owned = try OwnedContextField.fromField(_.allocator, ef);
-                try merged.append(_.allocator, owned);
+                try merged.push(owned);
             }
         }
 
@@ -159,14 +161,14 @@ pub struct RoarrLogger {
             }
         }
         if (!replaced_lvl) {
-            try merged.append(_.allocator, try OwnedContextField.fromField(_.allocator, level_field));
+            try merged.push(try OwnedContextField.fromField(_.allocator, level_field));
         }
 
         const formatted = try formatPrintf(_.allocator, msg, args);
-        errdefer _.allocator.free(formatted);
+        errdefer { unsafe { _.allocator.free(formatted); } }
 
         const seq = try _.state.nextSequence();
-        errdefer _.allocator.free(seq);
+        errdefer { unsafe { _.allocator.free(seq); } }
 
         const ts: i64 = _.fixed_time orelse realtimeMs();
 
@@ -180,7 +182,7 @@ pub struct RoarrLogger {
         };
 
         const line = try serializeRecordWithBreadth(_.allocator, rec, _.state.max_breadth);
-        errdefer _.allocator.free(line);
+        errdefer { unsafe { _.allocator.free(line); } }
         try _.written_lines.append(_.allocator, line);
 
         if (_.store_records) {
@@ -193,7 +195,7 @@ pub struct RoarrLogger {
     pub fn emitOnce(*_, level: u8, extra_fields: []const ContextField, msg: []const u8, args: []const PrintfArg): !void {
         if (_.is_mock || !_.state.enabled) return;
         const key = try buildOnceKey(_.allocator, level, msg, extra_fields);
-        defer _.allocator.free(key);
+        defer { unsafe { _.allocator.free(key); } }
         const inserted = try _.state.recordOnceKey(key);
         if (!inserted) return;
         try _.emit(level, extra_fields, msg, args);
@@ -289,7 +291,7 @@ pub struct RoarrLogger {
 
     pub fn clear(*_) {
         for (line of _.written_lines.items) {
-            _.allocator.free(line);
+            unsafe { _.allocator.free(line); }
         }
         _.written_lines.clearRetainingCapacity();
         for (i of 0.._.recorded_items.items.len) {

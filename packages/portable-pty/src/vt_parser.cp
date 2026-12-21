@@ -23,7 +23,7 @@ pub const VtEvent = union(enum) {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .osc_title => |t| allocator.free(t),
+            .osc_title => |t| unsafe { allocator.free(t) },
             else => {},
         }
     }
@@ -127,7 +127,7 @@ pub struct VtStreamParser {
                 },
                 .OscString => {
                     if (b == 0x07) {
-                        const title = try allocator.dupe(u8, _.osc_buf.items);
+                        const title = try unsafe { allocator.dupe(u8, _.osc_buf.items) };
                         try out.append(allocator, .{ .osc_title = title });
                         _.osc_buf.clearRetainingCapacity();
                         _.state = .Ground;
@@ -155,7 +155,7 @@ pub struct PtyScreenBuffer {
 
     pub static fn init(allocator: std.mem.Allocator, size: PtySize): !PtyScreenBuffer {
         const total = @as(usize, size.rows) * @as(usize, size.cols);
-        const cells = try allocator.alloc(u8, total);
+        const cells = try unsafe { allocator.alloc(u8, total) };
         @memset(cells, ' ');
         return .{
             .rows = size.rows,
@@ -220,8 +220,8 @@ pub struct PtyScreenBuffer {
             },
             .bell => {},
             .osc_title => |t| {
-                if (old := _.window_title) allocator.free(old);
-                _.window_title = try allocator.dupe(u8, t);
+                if (old := _.window_title) unsafe { allocator.free(old); }
+                _.window_title = try unsafe { allocator.dupe(u8, t) };
             },
             .csi_command => |cmd| {
                 if (cmd.final_byte == 'H' or cmd.final_byte == 'f') {
@@ -243,8 +243,8 @@ pub struct PtyScreenBuffer {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.cells);
-        if (t := _.window_title) allocator.free(t);
+        unsafe { allocator.free(_.cells); }
+        if (t := _.window_title) unsafe { allocator.free(t); }
     }
 }
 
@@ -292,7 +292,7 @@ pub struct PtyTranscript {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (l of _.lines.items) allocator.free(l);
+        for (l of _.lines.items) unsafe { allocator.free(l); }
         _.lines.deinit(allocator);
         _.current_line.deinit(allocator);
     }

@@ -3,6 +3,8 @@
 // and `tabled/src/settings/format/{mod.rs, format_config.rs, format_content.rs, format_positioned.rs}`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     ANSIBuf,
     Entity,
@@ -117,7 +119,7 @@ pub struct TabSize {
         const orig = records.getText(pos);
         if (std.mem.indexOfScalar(u8, orig, '\t') == null) return;
         const expanded = try replaceTab(alloc, orig, _.size);
-        defer alloc.free(expanded);
+        defer { unsafe { alloc.free(expanded); } }
         try records.setCell(alloc, pos, expanded);
     }
 
@@ -171,14 +173,14 @@ pub struct Charset {
         switch (_.kind) {
             .Clean => {
                 const cleaned = try cleanCharset(alloc, orig);
-                defer alloc.free(cleaned);
+                defer { unsafe { alloc.free(cleaned); } }
                 if (!std.mem.eql(u8, orig, cleaned)) {
                     try records.setCell(alloc, pos, cleaned);
                 }
             },
             .Utf8 => {
                 const cleaned = try normalizeUtf8(alloc, orig);
-                defer alloc.free(cleaned);
+                defer { unsafe { alloc.free(cleaned); } }
                 if (!std.mem.eql(u8, orig, cleaned)) {
                     try records.setCell(alloc, pos, cleaned);
                 }
@@ -203,8 +205,7 @@ pub struct Charset {
 
 /// Normalizes a byte slice into valid UTF-8, replacing invalid bytes with U+FFFD and stripping `\r`.
 pub fn normalizeUtf8(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < input.len) {
@@ -213,26 +214,26 @@ pub fn normalizeUtf8(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
             continue;
         }
         const seq_len = std.unicode.utf8ByteSequenceLength(input[i]) catch {
-            try out.appendSlice(alloc, "\xef\xbf\xbd");
+            try out.appendSlice("\xef\xbf\xbd");
             i += 1;
             continue;
         };
         const clen: usize = @intCast(seq_len);
         if (i + clen > input.len) {
-            try out.appendSlice(alloc, "\xef\xbf\xbd");
+            try out.appendSlice("\xef\xbf\xbd");
             i += 1;
             continue;
         }
         * = std.unicode.utf8Decode(input[i..i + clen]) catch {
-            try out.appendSlice(alloc, "\xef\xbf\xbd");
+            try out.appendSlice("\xef\xbf\xbd");
             i += 1;
             continue;
         };
-        try out.appendSlice(alloc, input[i..i + clen]);
+        try out.appendSlice(input[i..i + clen]);
         i += clen;
     }
 
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// UTF-8 character set helper namespace.
@@ -399,7 +400,7 @@ pub const Format = union(FormatTag) {
             },
             .Replace => |rp| {
                 if (rp.needle.len == 0) {
-                    return try alloc.dupe(u8, text);
+                    return try unsafe { alloc.dupe(u8, text) };
                 }
                 let out: std.ArrayList(u8) = .empty;
                 errdefer out.deinit(alloc);
@@ -419,9 +420,9 @@ pub const Format = union(FormatTag) {
             .Lowercase => return try toLowerAscii(alloc, text),
             .TrimWhitespace => {
                 const trimmed = std.mem.trim(u8, text, " \t\r\n");
-                return try alloc.dupe(u8, trimmed);
+                return try unsafe { alloc.dupe(u8, trimmed) };
             },
-            .Constant => |val| return try alloc.dupe(u8, val),
+            .Constant => |val| return try unsafe { alloc.dupe(u8, val) },
         }
     }
 
@@ -429,7 +430,7 @@ pub const Format = union(FormatTag) {
     pub fn applyCell(alloc: std.mem.Allocator, records: *ResizableRecords, pos: Position): !void {
         const orig = records.getText(pos);
         const formatted = try _.formatText(alloc, orig, pos);
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         try records.setCell(alloc, pos, formatted);
     }
 

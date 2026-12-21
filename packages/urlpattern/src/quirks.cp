@@ -3,6 +3,8 @@
 // reusing cap:url/normalize for default ports and dot-segment removal.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { defaultPortForScheme, removeDotSegments } from "cap:url/normalize";
 import { UrlPatternErr } from "./error.cp";
 
@@ -66,27 +68,26 @@ pub fn isAbsolutePathname(input: []const u8, is_special: bool): bool {
 
 /// Escapes pattern metacharacters in a base URL component before treating it as a pattern literal.
 pub fn processBaseUrlString(allocator: std.mem.Allocator, input: []const u8, is_pattern: bool): ([]u8)! {
-    if (!is_pattern) return allocator.dupe(u8, input);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    if (!is_pattern) return unsafe { allocator.dupe(u8, input) };
+    let out = OwnedBytes.init(allocator);
     for (c of input) {
         switch (c) {
             '+', '*', '?', ':', '{', '}', '(', ')', '\\' => {
-                try out.append(allocator, '\\');
-                try out.append(allocator, c);
+                try out.appendByte('\\');
+                try out.appendByte(c);
             },
-            else => try out.append(allocator, c),
+            else => try out.appendByte(c),
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Lowercases and validates a URL protocol string (stripping optional trailing `:`).
 pub fn canonicalizeProtocol(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
     const raw = stripTrailingColon(input);
-    if (raw.len == 0) return allocator.alloc(u8, 0);
-    let out = try allocator.alloc(u8, raw.len);
-    errdefer allocator.free(out);
+    if (raw.len == 0) return unsafe { allocator.alloc(u8, 0) };
+    let out = try unsafe { allocator.alloc(u8, raw.len) };
+    errdefer { unsafe { allocator.free(out); } }
     for (i of 0..raw.len) {
         const c = asciiLowerByte(raw[i]);
         const ok = (c >= 'a' and c <= 'z') or
@@ -98,18 +99,18 @@ pub fn canonicalizeProtocol(allocator: std.mem.Allocator, input: []const u8): ([
 }
 
 pub fn canonicalizeUsername(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    return allocator.dupe(u8, input);
+    return unsafe { allocator.dupe(u8, input) };
 }
 
 pub fn canonicalizePassword(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    return allocator.dupe(u8, input);
+    return unsafe { allocator.dupe(u8, input) };
 }
 
 /// Lowercases an ASCII hostname (validating no forbidden spaces/control chars).
 pub fn canonicalizeHostname(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    if (input.len == 0) return allocator.alloc(u8, 0);
-    let out = try allocator.alloc(u8, input.len);
-    errdefer allocator.free(out);
+    if (input.len == 0) return unsafe { allocator.alloc(u8, 0) };
+    let out = try unsafe { allocator.alloc(u8, input.len) };
+    errdefer { unsafe { allocator.free(out); } }
     for (i of 0..input.len) {
         const c = input[i];
         if (c <= 0x20 or c == 0x7F or c == '/' or c == '?' or c == '#') {
@@ -122,8 +123,8 @@ pub fn canonicalizeHostname(allocator: std.mem.Allocator, input: []const u8): ([
 
 /// Lowercases an IPv6 bracketed hostname (validating hex digits, `:`, `[`, `]`).
 pub fn canonicalizeIpv6Hostname(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, input.len);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(u8, input.len) };
+    errdefer { unsafe { allocator.free(out); } }
     for (i of 0..input.len) {
         const c = asciiLowerByte(input[i]);
         const ok = (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f') or c == '[' or c == ']' or c == ':';
@@ -135,7 +136,7 @@ pub fn canonicalizeIpv6Hostname(allocator: std.mem.Allocator, input: []const u8)
 
 /// Canonicalizes a port string (validating 0..65535 and stripping default port for the protocol).
 pub fn canonicalizePort(allocator: std.mem.Allocator, input: []const u8, protocol: ([]const u8)?): ([]u8)! {
-    if (input.len == 0) return allocator.alloc(u8, 0);
+    if (input.len == 0) return unsafe { allocator.alloc(u8, 0) };
     let val: u32 = 0;
     for (c of input) {
         if (c < '0' or c > '9') return UrlPatternErr.InvalidPort;
@@ -147,44 +148,43 @@ pub fn canonicalizePort(allocator: std.mem.Allocator, input: []const u8, protoco
     if (proto := protocol) {
         const def = defaultPortForProtocol(proto);
         if (def.len > 0 and std.mem.eql(u8, def, norm)) {
-            return allocator.alloc(u8, 0);
+            return unsafe { allocator.alloc(u8, 0) };
         }
     }
-    return allocator.dupe(u8, norm);
+    return unsafe { allocator.dupe(u8, norm) };
 }
 
 /// Canonicalizes a hierarchical pathname (normalizing backslashes and resolving `.` / `..` segments).
 pub fn canonicalizePathname(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    if (input.len == 0) return allocator.alloc(u8, 0);
+    if (input.len == 0) return unsafe { allocator.alloc(u8, 0) };
     const leading_slash = input[0] == '/';
-    let buf: std.ArrayList(u8) = .empty;
-    defer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     if (!leading_slash) {
-        try buf.appendSlice(allocator, "/-");
+        try buf.appendSlice("/-");
     }
     for (c of input) {
-        try buf.append(allocator, if (c == '\\') '/' else c);
+        try buf.appendByte(if (c == '\\') '/' else c);
     }
     let resolved_buf: [4096]u8 = undefined;
     const resolved = removeDotSegments(buf.items, &resolved_buf) orelse buf.items;
     if (!leading_slash) {
         if (resolved.len >= 2 and resolved[0] == '/' and resolved[1] == '-') {
-            return allocator.dupe(u8, resolved[2..]);
+            return unsafe { allocator.dupe(u8, resolved[2..]) };
         }
     }
-    return allocator.dupe(u8, resolved);
+    return unsafe { allocator.dupe(u8, resolved) };
 }
 
 pub fn canonicalizeOpaquePathname(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    return allocator.dupe(u8, input);
+    return unsafe { allocator.dupe(u8, input) };
 }
 
 pub fn canonicalizeSearch(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    return allocator.dupe(u8, stripLeadingQuestion(input));
+    return unsafe { allocator.dupe(u8, stripLeadingQuestion(input)) };
 }
 
 pub fn canonicalizeHash(allocator: std.mem.Allocator, input: []const u8): ([]u8)! {
-    return allocator.dupe(u8, stripLeadingHash(input));
+    return unsafe { allocator.dupe(u8, stripLeadingHash(input)) };
 }
 
 /// Parsed URL components for base URL resolution and URL input matching.
@@ -199,14 +199,14 @@ pub struct ParsedUrl {
     hash: []u8;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.protocol);
-        allocator.free(_.username);
-        allocator.free(_.password);
-        allocator.free(_.hostname);
-        allocator.free(_.port);
-        allocator.free(_.pathname);
-        allocator.free(_.search);
-        allocator.free(_.hash);
+        unsafe { allocator.free(_.protocol); }
+        unsafe { allocator.free(_.username); }
+        unsafe { allocator.free(_.password); }
+        unsafe { allocator.free(_.hostname); }
+        unsafe { allocator.free(_.port); }
+        unsafe { allocator.free(_.pathname); }
+        unsafe { allocator.free(_.search); }
+        unsafe { allocator.free(_.hash); }
     }
 }
 
@@ -240,34 +240,34 @@ pub fn parseUrlString(allocator: std.mem.Allocator, input: []const u8, base_url:
 
     const s_end = scheme_end.?;
     const proto = try canonicalizeProtocol(allocator, trimmed[0..s_end]);
-    errdefer allocator.free(proto);
+    errdefer { unsafe { allocator.free(proto); } }
     const special = isSpecialScheme(proto);
 
     let rest = trimmed[(s_end + 1)..];
-    let username: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(username);
-    let password: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(password);
-    let hostname: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(hostname);
-    let port: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(port);
+    let username: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(username); } }
+    let password: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(password); } }
+    let hostname: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(hostname); } }
+    let port: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(port); } }
     let pathname: []u8 = undefined;
-    let search: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(search);
-    let hash: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(hash);
+    let search: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(search); } }
+    let hash: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(hash); } }
 
     // Strip #hash
     if (hash_pos := std.mem.indexOfScalar(u8, rest, '#')) {
-        allocator.free(hash);
-        hash = try allocator.dupe(u8, rest[(hash_pos + 1)..]);
+        unsafe { allocator.free(hash); }
+        hash = try unsafe { allocator.dupe(u8, rest[(hash_pos + 1)..]) };
         rest = rest[0..hash_pos];
     }
     // Strip ?search
     if (q_pos := std.mem.indexOfScalar(u8, rest, '?')) {
-        allocator.free(search);
-        search = try allocator.dupe(u8, rest[(q_pos + 1)..]);
+        unsafe { allocator.free(search); }
+        search = try unsafe { allocator.dupe(u8, rest[(q_pos + 1)..]) };
         rest = rest[0..q_pos];
     }
 
@@ -289,36 +289,36 @@ pub fn parseUrlString(allocator: std.mem.Allocator, input: []const u8, base_url:
             const userinfo = authority[0..at_pos];
             hostport = authority[(at_pos + 1)..];
             if (colon_pos := std.mem.indexOfScalar(u8, userinfo, ':')) {
-                allocator.free(username);
-                username = try allocator.dupe(u8, userinfo[0..colon_pos]);
-                allocator.free(password);
-                password = try allocator.dupe(u8, userinfo[(colon_pos + 1)..]);
+                unsafe { allocator.free(username); }
+                username = try unsafe { allocator.dupe(u8, userinfo[0..colon_pos]) };
+                unsafe { allocator.free(password); }
+                password = try unsafe { allocator.dupe(u8, userinfo[(colon_pos + 1)..]) };
             } else {
-                allocator.free(username);
-                username = try allocator.dupe(u8, userinfo);
+                unsafe { allocator.free(username); }
+                username = try unsafe { allocator.dupe(u8, userinfo) };
             }
         }
 
         if (hostport.len > 0 and hostport[0] == '[') {
             const close_b = std.mem.indexOfScalar(u8, hostport, ']') orelse return UrlPatternErr.InvalidHostname;
-            allocator.free(hostname);
+            unsafe { allocator.free(hostname); }
             hostname = try canonicalizeIpv6Hostname(allocator, hostport[0..(close_b + 1)]);
             if (close_b + 1 < hostport.len and hostport[close_b + 1] == ':') {
-                allocator.free(port);
+                unsafe { allocator.free(port); }
                 port = try canonicalizePort(allocator, hostport[(close_b + 2)..], proto);
             }
         } else if (colon_pos := std.mem.lastIndexOfScalar(u8, hostport, ':')) {
-            allocator.free(hostname);
+            unsafe { allocator.free(hostname); }
             hostname = try canonicalizeHostname(allocator, hostport[0..colon_pos]);
-            allocator.free(port);
+            unsafe { allocator.free(port); }
             port = try canonicalizePort(allocator, hostport[(colon_pos + 1)..], proto);
         } else {
-            allocator.free(hostname);
+            unsafe { allocator.free(hostname); }
             hostname = try canonicalizeHostname(allocator, hostport);
         }
 
         if (rest.len == 0 and special) {
-            pathname = try allocator.dupe(u8, "/");
+            pathname = try unsafe { allocator.dupe(u8, "/") };
         } else {
             pathname = try canonicalizePathname(allocator, rest);
         }
@@ -341,41 +341,41 @@ pub fn parseUrlString(allocator: std.mem.Allocator, input: []const u8, base_url:
 fn resolveRelativeUrl(allocator: std.mem.Allocator, rel: []const u8, base: ParsedUrl): ParsedUrl! {
     if (rel.len >= 2 and rel[0] == '/' and rel[1] == '/') {
         const full = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ base.protocol, rel });
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
         return parseUrlString(allocator, full, null);
     }
     let rest = rel;
-    let hash_val: []u8 = try allocator.alloc(u8, 0);
-    errdefer allocator.free(hash_val);
+    let hash_val: []u8 = try unsafe { allocator.alloc(u8, 0) };
+    errdefer { unsafe { allocator.free(hash_val); } }
     let search_val: []u8 = undefined;
     let has_search = false;
     let has_hash = false;
 
     if (hp := std.mem.indexOfScalar(u8, rest, '#')) {
-        allocator.free(hash_val);
-        hash_val = try allocator.dupe(u8, rest[(hp + 1)..]);
+        unsafe { allocator.free(hash_val); }
+        hash_val = try unsafe { allocator.dupe(u8, rest[(hp + 1)..]) };
         rest = rest[0..hp];
         has_hash = true;
     }
     if (qp := std.mem.indexOfScalar(u8, rest, '?')) {
-        search_val = try allocator.dupe(u8, rest[(qp + 1)..]);
+        search_val = try unsafe { allocator.dupe(u8, rest[(qp + 1)..]) };
         rest = rest[0..qp];
         has_search = true;
     } else {
-        search_val = try allocator.alloc(u8, 0);
+        search_val = try unsafe { allocator.alloc(u8, 0) };
     }
-    errdefer allocator.free(search_val);
+    errdefer { unsafe { allocator.free(search_val); } }
 
     let path_val: []u8 = undefined;
     if (rest.len == 0) {
-        path_val = try allocator.dupe(u8, base.pathname);
+        path_val = try unsafe { allocator.dupe(u8, base.pathname) };
         if (!has_search) {
-            allocator.free(search_val);
-            search_val = try allocator.dupe(u8, base.search);
+            unsafe { allocator.free(search_val); }
+            search_val = try unsafe { allocator.dupe(u8, base.search) };
         }
         if (!has_hash and !has_search) {
-            allocator.free(hash_val);
-            hash_val = try allocator.dupe(u8, base.hash);
+            unsafe { allocator.free(hash_val); }
+            hash_val = try unsafe { allocator.dupe(u8, base.hash) };
         }
     } else if (rest[0] == '/') {
         path_val = try canonicalizePathname(allocator, rest);
@@ -383,16 +383,16 @@ fn resolveRelativeUrl(allocator: std.mem.Allocator, rel: []const u8, base: Parse
         const slash = std.mem.lastIndexOfScalar(u8, base.pathname, '/');
         const dir = if (sp := slash) base.pathname[0..(sp + 1)] else "/";
         const joined = try std.fmt.allocPrint(allocator, "{s}{s}", .{ dir, rest });
-        defer allocator.free(joined);
+        defer { unsafe { allocator.free(joined); } }
         path_val = try canonicalizePathname(allocator, joined);
     }
 
     return ParsedUrl {
-        .protocol = try allocator.dupe(u8, base.protocol),
-        .username = try allocator.dupe(u8, base.username),
-        .password = try allocator.dupe(u8, base.password),
-        .hostname = try allocator.dupe(u8, base.hostname),
-        .port = try allocator.dupe(u8, base.port),
+        .protocol = try unsafe { allocator.dupe(u8, base.protocol) },
+        .username = try unsafe { allocator.dupe(u8, base.username) },
+        .password = try unsafe { allocator.dupe(u8, base.password) },
+        .hostname = try unsafe { allocator.dupe(u8, base.hostname) },
+        .port = try unsafe { allocator.dupe(u8, base.port) },
         .pathname = path_val,
         .search = search_val,
         .hash = hash_val,

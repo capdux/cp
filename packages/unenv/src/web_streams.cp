@@ -55,14 +55,14 @@ pub struct WebReadableStream {
     }
 
     pub fn deinit(*_) {
-        for (c of _.queue.items) _.alloc.free(c);
+        for (c of _.queue.items) unsafe { _.alloc.free(c); }
         _.queue.deinit(_.alloc);
-        if (cr := _.cancel_reason) _.alloc.free(cr);
+        if (cr := _.cancel_reason) unsafe { _.alloc.free(cr); }
     }
 
     pub fn enqueue(*_, chunk: []const u8): !void {
         if (_.state != .readable) return error.StreamNotReadable;
-        try _.queue.append(_.alloc, try _.alloc.dupe(u8, chunk));
+        try _.queue.append(_.alloc, try unsafe { _.alloc.dupe(u8, chunk) });
     }
 
     pub fn close(*_) {
@@ -71,8 +71,8 @@ pub struct WebReadableStream {
 
     pub fn setError(*_, reason: []const u8): !void {
         _.state = .errored;
-        if (old := _.cancel_reason) _.alloc.free(old);
-        _.cancel_reason = try _.alloc.dupe(u8, reason);
+        if (old := _.cancel_reason) unsafe { _.alloc.free(old); }
+        _.cancel_reason = try unsafe { _.alloc.dupe(u8, reason) };
     }
 
     pub fn desiredSize(): isize {
@@ -107,8 +107,8 @@ pub struct WebReadableStream {
     pub fn cancel(*_, reason: []const u8): !void {
         _.state = .closed;
         _.locked = false;
-        if (old := _.cancel_reason) _.alloc.free(old);
-        _.cancel_reason = try _.alloc.dupe(u8, reason);
+        if (old := _.cancel_reason) unsafe { _.alloc.free(old); }
+        _.cancel_reason = try unsafe { _.alloc.dupe(u8, reason) };
     }
 
     pub fn tee(*_, alloc: std.mem.Allocator): ![2]WebReadableStream {

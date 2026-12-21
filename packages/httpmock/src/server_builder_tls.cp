@@ -22,20 +22,20 @@ pub struct SanEntry {
     value: []u8,
 
     pub static fn initDns(alloc: std.mem.Allocator, dns: []const u8): SanEntry! {
-        return SanEntry { kind: SanKind.DnsName, value: try alloc.dupe(u8, dns) };
+        return SanEntry { kind: SanKind.DnsName, value: try unsafe { alloc.dupe(u8, dns) } };
     }
 
     pub static fn initIp(alloc: std.mem.Allocator, ip: []const u8): SanEntry! {
-        return SanEntry { kind: SanKind.IpAddress, value: try alloc.dupe(u8, ip) };
+        return SanEntry { kind: SanKind.IpAddress, value: try unsafe { alloc.dupe(u8, ip) } };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.value = "";
     }
 
     pub fn clone(alloc: std.mem.Allocator): SanEntry! {
-        return SanEntry { kind: _.kind, value: try alloc.dupe(u8, _.value) };
+        return SanEntry { kind: _.kind, value: try unsafe { alloc.dupe(u8, _.value) } };
     }
 
     pub fn eq(other: SanEntry): bool {
@@ -50,8 +50,8 @@ pub struct CertCacheEntry {
     sans: std.ArrayListUnmanaged(SanEntry) = .empty,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.sni_host.len > 0) alloc.free(_.sni_host);
-        if (_.subject_cn.len > 0) alloc.free(_.subject_cn);
+        if (_.sni_host.len > 0) unsafe { alloc.free(_.sni_host); }
+        if (_.subject_cn.len > 0) unsafe { alloc.free(_.subject_cn); }
         for (*s of _.sans.items) s.deinit(alloc);
         _.sans.deinit(alloc);
         _.sni_host = "";
@@ -73,10 +73,10 @@ pub struct GeneratingCertificateResolver {
         ca_cert_pem: []const u8,
         ca_key_pem: []const u8,
     ): GeneratingCertificateResolver! {
-        const cert_copy = try alloc.dupe(u8, ca_cert_pem);
-        errdefer alloc.free(cert_copy);
-        const key_copy = try alloc.dupe(u8, ca_key_pem);
-        errdefer alloc.free(key_copy);
+        const cert_copy = try unsafe { alloc.dupe(u8, ca_cert_pem) };
+        errdefer { unsafe { alloc.free(cert_copy); } }
+        const key_copy = try unsafe { alloc.dupe(u8, ca_key_pem) };
+        errdefer { unsafe { alloc.free(key_copy); } }
 
         let resolver = GeneratingCertificateResolver {
             alloc: alloc,
@@ -96,8 +96,8 @@ pub struct GeneratingCertificateResolver {
     }
 
     pub fn deinit(*_) {
-        if (_.ca_cert_pem.len > 0) _.alloc.free(_.ca_cert_pem);
-        if (_.ca_key_pem.len > 0) _.alloc.free(_.ca_key_pem);
+        if (_.ca_cert_pem.len > 0) unsafe { _.alloc.free(_.ca_cert_pem); }
+        if (_.ca_key_pem.len > 0) unsafe { _.alloc.free(_.ca_key_pem); }
         for (*s of _.extra_sans.items) s.deinit(_.alloc);
         _.extra_sans.deinit(_.alloc);
         for (*c of _.cache.items) c.deinit(_.alloc);
@@ -109,7 +109,7 @@ pub struct GeneratingCertificateResolver {
     pub fn addSanUnique(*_, entry: SanEntry): void! {
         for (existing of _.extra_sans.items) {
             if (existing.eq(entry)) {
-                if (entry.value.len > 0) _.alloc.free(entry.value);
+                if (entry.value.len > 0) unsafe { _.alloc.free(entry.value); }
                 return;
             }
         }
@@ -126,8 +126,8 @@ pub struct GeneratingCertificateResolver {
         }
 
         let entry = CertCacheEntry {
-            sni_host: try _.alloc.dupe(u8, host),
-            subject_cn: try _.alloc.dupe(u8, host),
+            sni_host: try unsafe { _.alloc.dupe(u8, host) },
+            subject_cn: try unsafe { _.alloc.dupe(u8, host) },
             serial_number: _.next_serial,
             sans: .empty,
         };
@@ -202,7 +202,7 @@ pub fn pushUniqueSan(
 ): void! {
     for (existing of target.items) {
         if (existing.eq(entry)) {
-            if (entry.value.len > 0) alloc.free(entry.value);
+            if (entry.value.len > 0) unsafe { alloc.free(entry.value); }
             return;
         }
     }
@@ -248,10 +248,10 @@ pub struct MockServerHttpsConfig {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.ca_cert_pem.len > 0) alloc.free(_.ca_cert_pem);
-        if (_.ca_key_pem.len > 0) alloc.free(_.ca_key_pem);
-        if (sc := _.server_cert_pem) alloc.free(sc);
-        if (sk := _.server_key_pem) alloc.free(sk);
+        if (_.ca_cert_pem.len > 0) unsafe { alloc.free(_.ca_cert_pem); }
+        if (_.ca_key_pem.len > 0) unsafe { alloc.free(_.ca_key_pem); }
+        if (sc := _.server_cert_pem) unsafe { alloc.free(sc); }
+        if (sk := _.server_key_pem) unsafe { alloc.free(sk); }
         for (*s of _.extra_sans.items) s.deinit(alloc);
         _.extra_sans.deinit(alloc);
         _.ca_cert_pem = "";
@@ -262,10 +262,10 @@ pub struct MockServerHttpsConfig {
 
     pub fn clone(alloc: std.mem.Allocator): MockServerHttpsConfig! {
         let out = MockServerHttpsConfig {
-            ca_cert_pem: if (_.ca_cert_pem.len > 0) try alloc.dupe(u8, _.ca_cert_pem) else "",
-            ca_key_pem: if (_.ca_key_pem.len > 0) try alloc.dupe(u8, _.ca_key_pem) else "",
-            server_cert_pem: if (sc := _.server_cert_pem) try alloc.dupe(u8, sc) else null,
-            server_key_pem: if (sk := _.server_key_pem) try alloc.dupe(u8, sk) else null,
+            ca_cert_pem: if (_.ca_cert_pem.len > 0) try unsafe { alloc.dupe(u8, _.ca_cert_pem) } else "",
+            ca_key_pem: if (_.ca_key_pem.len > 0) try unsafe { alloc.dupe(u8, _.ca_key_pem) } else "",
+            server_cert_pem: if (sc := _.server_cert_pem) try unsafe { alloc.dupe(u8, sc) } else null,
+            server_key_pem: if (sk := _.server_key_pem) try unsafe { alloc.dupe(u8, sk) } else null,
             require_client_cert: _.require_client_cert,
             extra_sans: .empty,
         };
@@ -293,25 +293,25 @@ pub struct HttpsConfigBuilder {
     }
 
     pub fn caCertPem(*_, pem: []const u8): (*HttpsConfigBuilder)! {
-        const copy = try _.alloc.dupe(u8, pem);
-        if (_.cfg.ca_cert_pem.len > 0) _.alloc.free(_.cfg.ca_cert_pem);
+        const copy = try unsafe { _.alloc.dupe(u8, pem) };
+        if (_.cfg.ca_cert_pem.len > 0) unsafe { _.alloc.free(_.cfg.ca_cert_pem); }
         _.cfg.ca_cert_pem = copy;
         return _;
     }
 
     pub fn caKeyPem(*_, pem: []const u8): (*HttpsConfigBuilder)! {
-        const copy = try _.alloc.dupe(u8, pem);
-        if (_.cfg.ca_key_pem.len > 0) _.alloc.free(_.cfg.ca_key_pem);
+        const copy = try unsafe { _.alloc.dupe(u8, pem) };
+        if (_.cfg.ca_key_pem.len > 0) unsafe { _.alloc.free(_.cfg.ca_key_pem); }
         _.cfg.ca_key_pem = copy;
         return _;
     }
 
     pub fn serverCertAndKeyPem(*_, cert_pem: []const u8, key_pem: []const u8): (*HttpsConfigBuilder)! {
-        const cc = try _.alloc.dupe(u8, cert_pem);
-        errdefer _.alloc.free(cc);
-        const kc = try _.alloc.dupe(u8, key_pem);
-        if (old := _.cfg.server_cert_pem) _.alloc.free(old);
-        if (old := _.cfg.server_key_pem) _.alloc.free(old);
+        const cc = try unsafe { _.alloc.dupe(u8, cert_pem) };
+        errdefer { unsafe { _.alloc.free(cc); } }
+        const kc = try unsafe { _.alloc.dupe(u8, key_pem) };
+        if (old := _.cfg.server_cert_pem) unsafe { _.alloc.free(old); }
+        if (old := _.cfg.server_key_pem) unsafe { _.alloc.free(old); }
         _.cfg.server_cert_pem = cc;
         _.cfg.server_key_pem = kc;
         return _;
@@ -350,7 +350,7 @@ pub struct MockServerConfig {
 
     pub static fn initDefault(alloc: std.mem.Allocator): MockServerConfig! {
         return MockServerConfig {
-            bind_host: try alloc.dupe(u8, "127.0.0.1"),
+            bind_host: try unsafe { alloc.dupe(u8, "127.0.0.1") },
             port: 0,
             expose_admin_api: true,
             max_history_len: 1000,
@@ -361,14 +361,14 @@ pub struct MockServerConfig {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.bind_host.len > 0) alloc.free(_.bind_host);
+        if (_.bind_host.len > 0) unsafe { alloc.free(_.bind_host); }
         _.bind_host = "";
         if (_.https != null) {
             _.https.?.deinit(alloc);
             _.https = null;
         }
         if (y := _.static_mocks_yaml) {
-            alloc.free(y);
+            unsafe { alloc.free(y); }
             _.static_mocks_yaml = null;
         }
     }
@@ -401,8 +401,8 @@ pub struct HttpMockServerBuilder {
     }
 
     pub fn host(*_, h: []const u8): (*HttpMockServerBuilder)! {
-        const copy = try _.alloc.dupe(u8, h);
-        if (_.config.bind_host.len > 0) _.alloc.free(_.config.bind_host);
+        const copy = try unsafe { _.alloc.dupe(u8, h) };
+        if (_.config.bind_host.len > 0) unsafe { _.alloc.free(_.config.bind_host); }
         _.config.bind_host = copy;
         return _;
     }
@@ -429,8 +429,8 @@ pub struct HttpMockServerBuilder {
     }
 
     pub fn staticMocksYaml(*_, yaml: []const u8): (*HttpMockServerBuilder)! {
-        const copy = try _.alloc.dupe(u8, yaml);
-        if (old := _.config.static_mocks_yaml) _.alloc.free(old);
+        const copy = try unsafe { _.alloc.dupe(u8, yaml) };
+        if (old := _.config.static_mocks_yaml) unsafe { _.alloc.free(old); }
         _.config.static_mocks_yaml = copy;
         return _;
     }

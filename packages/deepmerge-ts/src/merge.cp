@@ -1,5 +1,7 @@
 // deepmerge-ts/src/merge.cp — Full deepmerge & deepmergeCustom engine with metadata & cyclic resolution
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     MergeValue,
     MergeError,
@@ -150,16 +152,15 @@ fn mergeRecordsGeneral(
 ): anyerror!*MergeValue {
     let result = try MergeValue.makeRecord(alloc);
     const keys = try getKeysOfObjects(alloc, values);
-    defer alloc.free(keys);
+    defer { unsafe { alloc.free(keys); } }
 
-    let prop_vals: std.ArrayList(*MergeValue) = .empty;
-    defer prop_vals.deinit(alloc);
+    let prop_vals = ManagedVec<*MergeValue>.init(alloc);
 
     for (ki of 0..keys.len) {
         const key = keys[ki];
         prop_vals.clearRetainingCapacity();
         for (vi of 0..values.len) {
-            if (pv := values[vi].getProp(key)) try prop_vals.append(alloc, pv);
+            if (pv := values[vi].getProp(key)) try prop_vals.push(pv);
         }
         if (prop_vals.items.len == 0) continue;
         let next_meta = try updateMeta(alloc, opts, meta, MergeInfo {
@@ -188,8 +189,7 @@ pub fn defaultMergeMaps(
     depth: usize,
 ): anyerror!*MergeValue {
     let result = try MergeValue.makeMap(alloc);
-    let all_keys: std.ArrayList(*MergeValue) = .empty;
-    defer all_keys.deinit(alloc);
+    let all_keys = ManagedVec<*MergeValue>.init(alloc);
 
     for (vi of 0..values.len) {
         const m = values[vi];
@@ -200,18 +200,17 @@ pub fn defaultMergeMaps(
             for (ki of 0..all_keys.items.len) {
                 if (valuesEqual(all_keys.items[ki], k)) { exists = true; break; }
             }
-            if (!exists) try all_keys.append(alloc, k);
+            if (!exists) try all_keys.push(k);
         }
     }
 
-    let entry_vals: std.ArrayList(*MergeValue) = .empty;
-    defer entry_vals.deinit(alloc);
+    let entry_vals = ManagedVec<*MergeValue>.init(alloc);
 
     for (ki of 0..all_keys.items.len) {
         const key = all_keys.items[ki];
         entry_vals.clearRetainingCapacity();
         for (vi of 0..values.len) {
-            if (ev := values[vi].getMapEntry(key)) try entry_vals.append(alloc, ev);
+            if (ev := values[vi].getMapEntry(key)) try entry_vals.push(ev);
         }
         const merged_val = try mergeUnknowns(alloc, entry_vals.items, opts, meta, depth + 1);
         if (merged_val.action == .skip) {
@@ -251,7 +250,7 @@ pub fn mergeUnknowns(
 ): anyerror!*MergeValue {
     if (depth > opts.max_depth) return MergeError.MaxDepthExceeded;
     const values = try applyFilterValues(alloc, opts, raw_values, meta);
-    defer alloc.free(values);
+    defer { unsafe { alloc.free(values); } }
 
     if (values.len == 0) return MergeValue.makeUndefined(alloc);
     if (values.len == 1) {
@@ -264,7 +263,7 @@ pub fn mergeUnknowns(
     }
 
     if (cdepths := getCyclicDepths(alloc, values, meta)) {
-        defer alloc.free(cdepths);
+        defer { unsafe { alloc.free(cdepths); } }
         return mergeCircularReferences(alloc, values, cdepths, opts, meta);
     }
 

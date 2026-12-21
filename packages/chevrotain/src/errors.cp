@@ -11,6 +11,8 @@ import {
 import { TokenPath } from "./grammar_analysis.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Canonical recognition exception name constants matching upstream `exceptions_public.ts`.
 pub const MISMATCHED_TOKEN_EXCEPTION: string = "MismatchedTokenException";
 pub const NO_VIABLE_ALT_EXCEPTION: string = "NoViableAltException";
@@ -225,15 +227,14 @@ pub fn formatExpectedPaths(
     allocator: std.mem.Allocator,
     paths: []const TokenPath,
 ): string! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < paths.len) : (i += 1) {
-        if (i > 0) try buf.appendSlice(allocator, "\n  or ");
+        if (i > 0) try buf.appendSlice("\n  or ");
         try formatTokenPath(allocator, *buf, &paths[i]);
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 /// Formats a token's 1-based line/column position suffix when available.
@@ -245,7 +246,7 @@ pub fn formatTokenLocation(allocator: std.mem.Allocator, tok: IToken): string! {
             .{ tok.startLine, tok.startColumn },
         );
     }
-    return try allocator.dupe(u8, "");
+    return try unsafe { allocator.dupe(u8, "") };
 }
 
 /// Default parser error message provider matching upstream `defaultParserErrorProvider`.
@@ -260,7 +261,7 @@ pub struct DefaultParserErrorProvider {
         else
             truncateTokenImage(opts.actual.image, 40);
         const loc = try formatTokenLocation(allocator, opts.actual);
-        defer allocator.free(loc);
+        defer { unsafe { allocator.free(loc); } }
 
         if (opts.ruleName.len > 0) {
             return try std.fmt.allocPrint(
@@ -283,7 +284,7 @@ pub struct DefaultParserErrorProvider {
         const actual_tok = if (opts.actual.len > 0) opts.actual[0] else IToken{ tokenTypeIdx: EOF_TOKEN_IDX, tokenTypeName: "EOF" };
         const actual_desc = if (actual_tok.isEOF()) "EOF" else truncateTokenImage(actual_tok.image, 40);
         const loc = try formatTokenLocation(allocator, actual_tok);
-        defer allocator.free(loc);
+        defer { unsafe { allocator.free(loc); } }
 
         if (opts.customUserDescription.len > 0) {
             return try std.fmt.allocPrint(
@@ -293,9 +294,8 @@ pub struct DefaultParserErrorProvider {
             );
         }
 
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(allocator);
-        try buf.appendSlice(allocator, "Expecting: one of these possible Token sequences:\n");
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice("Expecting: one of these possible Token sequences:\n");
 
         let alt_idx: usize = 0;
         let seq_num: usize = 1;
@@ -303,10 +303,10 @@ pub struct DefaultParserErrorProvider {
             const alt_paths = opts.expectedPathsPerAlt[alt_idx];
             for (p of alt_paths) {
                 const prefix = try std.fmt.allocPrint(allocator, "  {d}. ", .{seq_num});
-                defer allocator.free(prefix);
-                try buf.appendSlice(allocator, prefix);
+                defer { unsafe { allocator.free(prefix); } }
+                try buf.appendSlice(prefix);
                 try formatTokenPath(allocator, *buf, &p);
-                try buf.append(allocator, '\n');
+                try buf.appendByte('\n');
                 seq_num += 1;
             }
         }
@@ -316,9 +316,9 @@ pub struct DefaultParserErrorProvider {
             "but found: '{s}'{s}",
             .{ actual_desc, loc },
         );
-        defer allocator.free(tail);
-        try buf.appendSlice(allocator, tail);
-        return try buf.toOwnedSlice(allocator);
+        defer { unsafe { allocator.free(tail); } }
+        try buf.appendSlice(tail);
+        return try buf.toOwnedSlice();
     }
 
     static fn buildEarlyExitMessage(
@@ -328,7 +328,7 @@ pub struct DefaultParserErrorProvider {
         const actual_tok = if (opts.actual.len > 0) opts.actual[0] else IToken{ tokenTypeIdx: EOF_TOKEN_IDX, tokenTypeName: "EOF" };
         const actual_desc = if (actual_tok.isEOF()) "EOF" else truncateTokenImage(actual_tok.image, 40);
         const loc = try formatTokenLocation(allocator, actual_tok);
-        defer allocator.free(loc);
+        defer { unsafe { allocator.free(loc); } }
 
         if (opts.customUserDescription.len > 0) {
             return try std.fmt.allocPrint(
@@ -339,7 +339,7 @@ pub struct DefaultParserErrorProvider {
         }
 
         const expected_str = try formatExpectedPaths(allocator, opts.expectedIterationPaths);
-        defer allocator.free(expected_str);
+        defer { unsafe { allocator.free(expected_str); } }
         return try std.fmt.allocPrint(
             allocator,
             "Expecting: expecting at least one iteration which starts with one of these possible Token sequences::\n  {s}\nbut found: '{s}'{s}",
@@ -356,7 +356,7 @@ pub struct DefaultParserErrorProvider {
         else
             truncateTokenImage(opts.firstRedundant.image, 40);
         const loc = try formatTokenLocation(allocator, opts.firstRedundant);
-        defer allocator.free(loc);
+        defer { unsafe { allocator.free(loc); } }
         return try std.fmt.allocPrint(
             allocator,
             "Redundant input, expecting EOF but found: {s}{s}",

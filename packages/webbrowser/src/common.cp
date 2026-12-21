@@ -2,6 +2,8 @@
 // Implements exact Windows UCRT `CommandLineToArgvW` quoting rules (shared by Windows & WSL).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { BrowserOptions, WebbrowserError } from "./types.cp";
 
 /// Parses a Windows command line `line` into tokens following Windows UCRT
@@ -9,7 +11,7 @@ import { BrowserOptions, WebbrowserError } from "./types.cp";
 pub fn tokenizeWindowsCommand(alloc: std.mem.Allocator, line: []const u8): !std.ArrayList([]u8) {
     let tokens = std.ArrayList([]u8).empty;
     errdefer {
-        for (tok of tokens.items) alloc.free(tok);
+        for (tok of tokens.items) unsafe { alloc.free(tok); }
         tokens.deinit(alloc);
     }
 
@@ -86,7 +88,7 @@ pub fn tokenizeWindowsCommand(alloc: std.mem.Allocator, line: []const u8): !std.
 /// Free a token list returned by `tokenizeWindowsCommand`.
 pub fn freeTokenList(alloc: std.mem.Allocator, tokens: *std.ArrayList([]u8)) {
     for (tok of tokens.items) {
-        alloc.free(tok);
+        unsafe { alloc.free(tok); }
     }
     tokens.deinit(alloc);
 }
@@ -97,14 +99,14 @@ pub struct CommandSpec {
     pub argv: std.ArrayList([]u8),
 
     pub static fn init(alloc: std.mem.Allocator, prog: []const u8): !CommandSpec {
-        let list = std.ArrayList([]u8).empty;
-        const dup = try alloc.dupe(u8, prog);
-        try list.append(alloc, dup);
+        let list = ManagedVec<[]u8>.init(alloc);
+        const dup = try unsafe { alloc.dupe(u8, prog) };
+        try list.push(dup);
         return CommandSpec { alloc: alloc, argv: list };
     }
 
     pub fn pushArg(*_, arg: []const u8): !void {
-        const dup = try _.alloc.dupe(u8, arg);
+        const dup = try unsafe { _.alloc.dupe(u8, arg) };
         try _.argv.append(_.alloc, dup);
     }
 
@@ -119,7 +121,7 @@ pub struct CommandSpec {
 
     pub fn deinit(*_) {
         for (a of _.argv.items) {
-            _.alloc.free(a);
+            unsafe { _.alloc.free(a); }
         }
         _.argv.deinit(_.alloc);
     }
@@ -153,19 +155,18 @@ pub fn readFileAlloc(alloc: std.mem.Allocator, path: []const u8, max_bytes: usiz
     unsafe { c_ptr = @ptrCast(&cpath); }
     const fp = std.c.fopen(c_ptr, "rb") orelse return null;
     defer * = std.c.fclose(fp);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let chunk: [4096]u8 = undefined;
     while (out.items.len < max_bytes) {
         const want = @min(chunk.len, max_bytes - out.items.len);
         const got = std.c.fread(&chunk, 1, want, fp);
         if (got == 0) break;
-        out.appendSlice(alloc, chunk[0..got]) catch {
-            out.deinit(alloc);
+        out.appendSlice(chunk[0..got]) catch {
+            out.deinit();
             return null;
         };
     }
-    return out.toOwnedSlice(alloc) catch null;
+    return out.toOwnedSlice() catch null;
 }
 
 /// Execute a `CommandSpec` in foreground (text browser) or background (GUI browser),
@@ -202,7 +203,7 @@ pub fn findExecutableInPath(alloc: std.mem.Allocator, name: []const u8): ([]u8)?
     if (name.len == 0) return null;
     if (std.mem.indexOfScalar(u8, name, '/') != null) {
         if (isExecutableFile(name)) {
-            return alloc.dupe(u8, name) catch null;
+            return unsafe { alloc.dupe(u8, name) } catch null;
         }
         return null;
     }
@@ -215,7 +216,7 @@ pub fn findExecutableInPath(alloc: std.mem.Allocator, name: []const u8): ([]u8)?
         if (dir.len > 0) {
             const full = std.fs.path.join(alloc, &.{ dir, name }) catch return null;
             if (isExecutableFile(full)) return full;
-            alloc.free(full);
+            unsafe { alloc.free(full); }
         }
         if (end >= path_env.len) break;
         start = end + 1;

@@ -24,8 +24,8 @@ pub struct LogContext {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (e of _.entries.items) {
-            alloc.free(e.key);
-            alloc.free(e.value);
+            unsafe { alloc.free(e.key); }
+            unsafe { alloc.free(e.value); }
         }
         _.entries.deinit(alloc);
     }
@@ -42,14 +42,14 @@ pub struct LogContext {
     pub fn set(*_, alloc: std.mem.Allocator, key: string, value: string): !void {
         for (i of 0.._.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].key, key)) {
-                alloc.free(_.entries.items[i].value);
-                _.entries.items[i].value = try alloc.dupe(u8, value);
+                unsafe { alloc.free(_.entries.items[i].value); }
+                _.entries.items[i].value = try unsafe { alloc.dupe(u8, value) };
                 return;
             }
         }
         try _.entries.append(alloc, ContextEntry {
-            key: try alloc.dupe(u8, key),
-            value: try alloc.dupe(u8, value),
+            key: try unsafe { alloc.dupe(u8, key) },
+            value: try unsafe { alloc.dupe(u8, value) },
         });
     }
 

@@ -135,7 +135,7 @@ struct LargePrefixTable {
     allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator) -> !LargePrefixTable {
-        let buckets = try allocator.alloc(std.ArrayList(LargeBucketEntry), 65536);
+        let buckets = try unsafe { allocator.alloc(std.ArrayList(LargeBucketEntry), 65536) };
         let idx: usize = 0;
         while (idx < buckets.len) : (idx += 1) {
             buckets[idx] = .empty;
@@ -151,7 +151,7 @@ struct LargePrefixTable {
         while (idx < _.table.len) : (idx += 1) {
             _.table[idx].deinit(_.allocator);
         }
-        _.allocator.free(_.table);
+        unsafe { _.allocator.free(_.table); }
     }
 
     pub fn insert(*_, key: [3]u8, position: u32) -> !u32? {

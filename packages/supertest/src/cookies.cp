@@ -1,6 +1,8 @@
 // Cookie parsing, HMAC-SHA256 cookie signing/unsigning, CookieJar, and CookieAssertion for supertest.
 import { eqIgnoreCase, trim } from "cap:ascii";
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ResponseData, SupertestError } from "./types.cp";
 
 pub struct CookieOptions {
@@ -26,12 +28,12 @@ pub struct ParsedCookie {
     same_site: ([]u8)? = null,
 
     pub fn freeOwned() {
-        _.allocator.free(_.name);
-        _.allocator.free(_.value);
-        if (d := _.domain) _.allocator.free(d);
-        if (p := _.path) _.allocator.free(p);
-        if (e := _.expires) _.allocator.free(e);
-        if (s := _.same_site) _.allocator.free(s);
+        unsafe { _.allocator.free(_.name); }
+        unsafe { _.allocator.free(_.value); }
+        if (d := _.domain) unsafe { _.allocator.free(d); }
+        if (p := _.path) unsafe { _.allocator.free(p); }
+        if (e := _.expires) unsafe { _.allocator.free(e); }
+        if (s := _.same_site) unsafe { _.allocator.free(s); }
     }
 
     pub fn deinit(*_) {
@@ -77,8 +79,8 @@ pub fn parseSetCookie(allocator: std.mem.Allocator, header: []const u8): !Parsed
 
     let cookie = ParsedCookie{
         .allocator = allocator,
-        .name = try allocator.dupe(u8, name),
-        .value = try allocator.dupe(u8, val),
+        .name = try unsafe { allocator.dupe(u8, name) },
+        .value = try unsafe { allocator.dupe(u8, val) },
     };
     errdefer cookie.deinit();
 
@@ -89,19 +91,19 @@ pub fn parseSetCookie(allocator: std.mem.Allocator, header: []const u8): !Parsed
             const k = trim(part[0..aeq]);
             const v = trim(part[aeq + 1 ..]);
             if (eqIgnoreCase(k, "Domain")) {
-                if (old := cookie.domain) allocator.free(old);
-                cookie.domain = try allocator.dupe(u8, v);
+                if (old := cookie.domain) unsafe { allocator.free(old); }
+                cookie.domain = try unsafe { allocator.dupe(u8, v) };
             } else if (eqIgnoreCase(k, "Path")) {
-                if (old := cookie.path) allocator.free(old);
-                cookie.path = try allocator.dupe(u8, v);
+                if (old := cookie.path) unsafe { allocator.free(old); }
+                cookie.path = try unsafe { allocator.dupe(u8, v) };
             } else if (eqIgnoreCase(k, "Expires")) {
-                if (old := cookie.expires) allocator.free(old);
-                cookie.expires = try allocator.dupe(u8, v);
+                if (old := cookie.expires) unsafe { allocator.free(old); }
+                cookie.expires = try unsafe { allocator.dupe(u8, v) };
             } else if (eqIgnoreCase(k, "Max-Age")) {
                 cookie.max_age = std.fmt.parseInt(i64, v, 10) catch null;
             } else if (eqIgnoreCase(k, "SameSite")) {
-                if (old := cookie.same_site) allocator.free(old);
-                cookie.same_site = try allocator.dupe(u8, v);
+                if (old := cookie.same_site) unsafe { allocator.free(old); }
+                cookie.same_site = try unsafe { allocator.dupe(u8, v) };
             }
         } else {
             if (eqIgnoreCase(part, "Secure")) {
@@ -131,14 +133,14 @@ pub fn unsignCookieValue(allocator: std.mem.Allocator, signed_val: []const u8, s
     const dot = std.mem.lastIndexOfScalar(u8, rest, '.') orelse return null;
     const raw_val = rest[0..dot];
     const expected = try signCookieValue(allocator, raw_val, secret);
-    defer allocator.free(expected);
+    defer { unsafe { allocator.free(expected); } }
     if (expected.len != signed_val.len) return null;
     let diff: u8 = 0;
     for (i of 0..expected.len) {
         diff |= expected[i] ^ signed_val[i];
     }
     if (diff != 0) return null;
-    return try allocator.dupe(u8, raw_val);
+    return try unsafe { allocator.dupe(u8, raw_val) };
 }
 
 /// Stateful CookieJar used by TestAgent to persist cookies across requests.
@@ -221,15 +223,14 @@ pub struct CookieJar {
 
     /// Serialize stored cookies into a `Cookie` request header string (`a=1; b=2`).
     pub fn toCookieHeader(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (i of 0.._.cookies.items.len) {
-            if (i > 0) try out.appendSlice(allocator, "; ");
-            try out.appendSlice(allocator, _.cookies.items[i].name);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, _.cookies.items[i].value);
+            if (i > 0) try out.appendSlice("; ");
+            try out.appendSlice(_.cookies.items[i].name);
+            try out.appendByte('=');
+            try out.appendSlice(_.cookies.items[i].value);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -372,7 +373,7 @@ pub struct CookieAssertion {
                     for (sec of _.secrets.items) {
                         const unsigned_opt = try unsignCookieValue(_.allocator, c.value, sec);
                         if (unsigned_val := unsigned_opt) {
-                            defer _.allocator.free(unsigned_val);
+                            defer { unsafe { _.allocator.free(unsigned_val); } }
                             if (std.mem.eql(u8, unsigned_val, expected_raw)) {
                                 matched = true;
                                 break;

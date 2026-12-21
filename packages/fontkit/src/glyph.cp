@@ -69,7 +69,7 @@ pub struct TTFGlyphData {
     pub allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.points);
+        unsafe { _.allocator.free(_.points); }
     }
 
     pub fn bbox(): BBox {
@@ -97,7 +97,7 @@ pub fn decodeTTFGlyph(
             yMin: 0,
             xMax: 0,
             yMax: 0,
-            points: try allocator.alloc(Point, 0),
+            points: try unsafe { allocator.alloc(Point, 0) },
             allocator: allocator,
         };
     }
@@ -110,7 +110,7 @@ pub fn decodeTTFGlyph(
             yMin: 0,
             xMax: 0,
             yMax: 0,
-            points: try allocator.alloc(Point, 0),
+            points: try unsafe { allocator.alloc(Point, 0) },
             allocator: allocator,
         };
     }
@@ -131,12 +131,12 @@ pub fn decodeTTFGlyph(
                 yMin: yMin,
                 xMax: xMax,
                 yMax: yMax,
-                points: try allocator.alloc(Point, 0),
+                points: try unsafe { allocator.alloc(Point, 0) },
                 allocator: allocator,
             };
         }
-        let endPts = try allocator.alloc(u16, nC);
-        defer allocator.free(endPts);
+        let endPts = try unsafe { allocator.alloc(u16, nC) };
+        defer { unsafe { allocator.free(endPts); } }
         let i: usize = 0;
         while (i < nC) {
             endPts[i] = try s.readU16();
@@ -146,8 +146,8 @@ pub fn decodeTTFGlyph(
         const instrLen = @as(usize, try s.readU16());
         s.skip(instrLen);
 
-        let flags = try allocator.alloc(u8, nPoints);
-        defer allocator.free(flags);
+        let flags = try unsafe { allocator.alloc(u8, nPoints) };
+        defer { unsafe { allocator.free(flags); } }
         let fi: usize = 0;
         while (fi < nPoints) {
             const flag = try s.readU8();
@@ -164,8 +164,8 @@ pub fn decodeTTFGlyph(
             }
         }
 
-        let xs = try allocator.alloc(i32, nPoints);
-        defer allocator.free(xs);
+        let xs = try unsafe { allocator.alloc(i32, nPoints) };
+        defer { unsafe { allocator.free(xs); } }
         let curX: i32 = 0;
         let xi: usize = 0;
         while (xi < nPoints) {
@@ -180,8 +180,8 @@ pub fn decodeTTFGlyph(
             xi += 1;
         }
 
-        let ys = try allocator.alloc(i32, nPoints);
-        defer allocator.free(ys);
+        let ys = try unsafe { allocator.alloc(i32, nPoints) };
+        defer { unsafe { allocator.free(ys); } }
         let curY: i32 = 0;
         let yi: usize = 0;
         while (yi < nPoints) {
@@ -196,7 +196,7 @@ pub fn decodeTTFGlyph(
             yi += 1;
         }
 
-        let points = try allocator.alloc(Point, nPoints);
+        let points = try unsafe { allocator.alloc(Point, nPoints) };
         let pi: usize = 0;
         let contourIdx: usize = 0;
         while (pi < nPoints) {
@@ -517,7 +517,7 @@ pub fn resolveColrLayers(allocator: std.mem.Allocator, colr: *const ColrTable, c
         const rec = colr.baseGlyphRecords[i];
         if (rec.gid == gid) {
             const count = @as(usize, rec.numLayers);
-            let layers = try allocator.alloc(ColorLayer, count);
+            let layers = try unsafe { allocator.alloc(ColorLayer, count) };
             let j: usize = 0;
             while (j < count) {
                 const lIdx = @as(usize, rec.firstLayerIndex) + j;
@@ -535,7 +535,7 @@ pub fn resolveColrLayers(allocator: std.mem.Allocator, colr: *const ColrTable, c
         }
         i += 1;
     }
-    return try allocator.alloc(ColorLayer, 0);
+    return try unsafe { allocator.alloc(ColorLayer, 0) };
 }
 
 /// Font variation processor handling coordinate normalization, avar mapping, and gvar delta scaling.
@@ -545,7 +545,7 @@ pub struct GlyphVariationProcessor {
 
     pub static fn init(allocator: std.mem.Allocator, fvar: *const FvarTable, avar: (*const AvarTable)?, userCoords: []const f64): !GlyphVariationProcessor {
         const axisCount = fvar.axes.len;
-        let norm = try allocator.alloc(f64, axisCount);
+        let norm = try unsafe { allocator.alloc(f64, axisCount) };
         let i: usize = 0;
         while (i < axisCount) {
             const axis = fvar.axes[i];
@@ -573,7 +573,7 @@ pub struct GlyphVariationProcessor {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.normalizedCoords);
+        unsafe { _.allocator.free(_.normalizedCoords); }
     }
 
     /// Compute the scalar weight for a variation tuple region given peak, start, and end coordinates.

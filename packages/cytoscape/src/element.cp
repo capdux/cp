@@ -62,7 +62,7 @@ pub struct Element {
     pub style: ComputedStyle = ComputedStyle.defaultNode(),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.id.len > 0) allocator.free(_.id);
+        if (_.id.len > 0) unsafe { allocator.free(_.id); }
         _.id = "";
         _.data.deinit(allocator);
         _.scratch.deinit(allocator);
@@ -128,7 +128,7 @@ pub struct Element {
 
     pub fn addClass(*_, allocator: std.mem.Allocator, classStr: []const u8): !void {
         const parts = try splitWhitespace(allocator, classStr);
-        defer allocator.free(parts);
+        defer { unsafe { allocator.free(parts); } }
         for (p of parts) {
             * = try _.classes.add(allocator, p);
         }
@@ -136,7 +136,7 @@ pub struct Element {
 
     pub fn removeClass(*_, allocator: std.mem.Allocator, classStr: []const u8): !void {
         const parts = try splitWhitespace(allocator, classStr);
-        defer allocator.free(parts);
+        defer { unsafe { allocator.free(parts); } }
         for (p of parts) {
             * = _.classes.remove(allocator, p);
         }
@@ -144,7 +144,7 @@ pub struct Element {
 
     pub fn toggleClass(*_, allocator: std.mem.Allocator, classStr: []const u8): !void {
         const parts = try splitWhitespace(allocator, classStr);
-        defer allocator.free(parts);
+        defer { unsafe { allocator.free(parts); } }
         for (p of parts) {
             * = try _.classes.toggle(allocator, p);
         }
@@ -166,7 +166,7 @@ pub struct Element {
             }
             i += 1;
         }
-        const nameCopy = try allocator.dupe(u8, propName);
+        const nameCopy = try unsafe { allocator.dupe(u8, propName) };
         try _.bypassStyle.append(allocator, StyleDecl{ name: nameCopy, value: parsed });
         try _.style.applyDecl(allocator, _.bypassStyle.items[_.bypassStyle.items.len - 1], _.data, _.isEdge());
         if (_.isNode()) {
@@ -255,11 +255,11 @@ pub struct GraphStore {
             if (existing := _.getIndexById(idIn)) {
                 return existing;
             }
-            ownedId = try allocator.dupe(u8, idIn);
+            ownedId = try unsafe { allocator.dupe(u8, idIn) };
         } else {
             ownedId = try _.idGen.next(allocator, "n");
         }
-        errdefer allocator.free(ownedId);
+        errdefer { unsafe { allocator.free(ownedId); } }
 
         const idx = _.elements.items.len;
         let elem = Element{
@@ -312,11 +312,11 @@ pub struct GraphStore {
             if (existing := _.getIndexById(idIn)) {
                 return existing;
             }
-            ownedId = try allocator.dupe(u8, idIn);
+            ownedId = try unsafe { allocator.dupe(u8, idIn) };
         } else {
             ownedId = try _.idGen.next(allocator, "e");
         }
-        errdefer allocator.free(ownedId);
+        errdefer { unsafe { allocator.free(ownedId); } }
 
         const idx = _.elements.items.len;
         let elem = Element{

@@ -1,5 +1,7 @@
 // async-fs/src/file.cp — Buffered async-fs File handle with read, write, seek, sync, metadata
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     FD,
     open as sysOpen,
@@ -90,21 +92,20 @@ pub struct File {
     /// Read all remaining bytes from the current position until EOF.
     pub fn readToEnd(alloc: std.mem.Allocator): ![]u8 {
         if (!_.is_open) return AsyncFsError.ClosedFile;
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let chunk: [8192]u8 = undefined;
         while (true) {
             const n = try _.read(&chunk);
             if (n == 0) break;
-            try out.appendSlice(alloc, chunk[0..n]);
+            try out.appendSlice(chunk[0..n]);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Read all remaining bytes and validate UTF-8 (`AsyncReadExt::read_to_string`).
     pub fn readToString(alloc: std.mem.Allocator): ![]u8 {
         const bytes = try _.readToEnd(alloc);
-        errdefer alloc.free(bytes);
+        errdefer { unsafe { alloc.free(bytes); } }
         if (!std.unicode.utf8ValidateSlice(bytes)) {
             return AsyncFsError.InvalidUtf8;
         }

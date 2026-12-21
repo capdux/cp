@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, startsWith, endsWith } from "cap:ascii";
 import { destr } from "../../destr/src/index.cp";
 
@@ -69,8 +71,8 @@ pub struct OwnedKeyValue {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -78,12 +80,12 @@ pub fn freeOwnedKeyValues(allocator: std.mem.Allocator, items: []OwnedKeyValue) 
     for (i of 0..items.len) {
         items[i].deinit(allocator);
     }
-    allocator.free(items);
+    unsafe { allocator.free(items); }
 }
 
 pub fn freeKeyList(allocator: std.mem.Allocator, keys: [][]u8) {
-    for (k of keys) allocator.free(k);
-    allocator.free(keys);
+    for (k of keys) unsafe { allocator.free(k); }
+    unsafe { allocator.free(keys); }
 }
 
 // ============================================================================
@@ -91,52 +93,50 @@ pub fn freeKeyList(allocator: std.mem.Allocator, keys: [][]u8) {
 // ============================================================================
 
 pub fn normalizeKey(allocator: std.mem.Allocator, raw_key: []const u8): ![]u8 {
-    if (raw_key.len == 0) return try allocator.alloc(u8, 0);
+    if (raw_key.len == 0) return try unsafe { allocator.alloc(u8, 0) };
     // Strip query string (?...)
     let key = raw_key;
     if (q := std.mem.indexOfScalar(u8, key, '?')) {
         key = key[0..q];
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let prev_colon = false;
     for (c of key) {
         const mapped = if (c == '/' || c == '\\') ':' else c;
         if (mapped == ':') {
             if (out.items.len > 0 && !prev_colon) {
-                try out.append(allocator, ':');
+                try out.appendByte(':');
                 prev_colon = true;
             }
         } else {
-            try out.append(allocator, mapped);
+            try out.appendByte(mapped);
             prev_colon = false;
         }
     }
     while (out.items.len > 0 && out.items[out.items.len - 1] == ':') {
         * = out.pop();
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn normalizeBaseKey(allocator: std.mem.Allocator, raw_base: []const u8): ![]u8 {
     const norm = try normalizeKey(allocator, raw_base);
     if (norm.len == 0) return norm;
-    defer allocator.free(norm);
-    let out = try allocator.alloc(u8, norm.len + 1);
+    defer { unsafe { allocator.free(norm); } }
+    let out = try unsafe { allocator.alloc(u8, norm.len + 1) };
     @memcpy(out[0..norm.len], norm);
     out[norm.len] = ':';
     return out;
 }
 
 pub fn joinKeys(allocator: std.mem.Allocator, parts: []const []const u8): ![]u8 {
-    let combined: std.ArrayList(u8) = .empty;
-    defer combined.deinit(allocator);
+    let combined = OwnedBytes.init(allocator);
     for (p of parts) {
         if (p.len == 0) continue;
-        if (combined.items.len > 0) try combined.append(allocator, ':');
-        try combined.appendSlice(allocator, p);
+        if (combined.items.len > 0) try combined.appendByte(':');
+        try combined.appendSlice(p);
     }
     return try normalizeKey(allocator, combined.items);
 }
@@ -216,7 +216,7 @@ pub fn isMetaKey(key: []const u8): bool {
 }
 
 pub fn makeMetaKey(allocator: std.mem.Allocator, key: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, key.len + 1);
+    let out = try unsafe { allocator.alloc(u8, key.len + 1) };
     @memcpy(out[0..key.len], key);
     out[key.len] = '$';
     return out;
@@ -235,16 +235,16 @@ pub fn isPrimitiveString(val: []const u8): bool {
 }
 
 pub fn stringifyValue(allocator: std.mem.Allocator, val: []const u8): ![]u8 {
-    return try allocator.dupe(u8, val);
+    return try unsafe { allocator.dupe(u8, val) };
 }
 
 pub fn parseDestrSafe(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
     // Use packages/destr to safely check/parse JSON strings
-    const parsed = destr(allocator, raw) catch return try allocator.dupe(u8, raw);
+    const parsed = destr(allocator, raw) catch return try unsafe { allocator.dupe(u8, raw) };
     defer parsed.deinit(allocator);
     return switch (parsed) {
-        .string => |s| try allocator.dupe(u8, s),
-        else => try allocator.dupe(u8, raw),
+        .string => |s| try unsafe { allocator.dupe(u8, s) },
+        else => try unsafe { allocator.dupe(u8, raw) },
     };
 }
 
@@ -275,18 +275,17 @@ pub fn validateRequiredOption(val: []const u8): !void {
 
 pub fn encodeKeyToFsPath(allocator: std.mem.Allocator, base_dir: []const u8, key: []const u8): ![]u8 {
     if (hasDotSegment(key)) return StorageError.InvalidKey;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let b = base_dir;
     while (b.len > 1 && b[b.len - 1] == '/') b = b[0 .. b.len - 1];
-    try out.appendSlice(allocator, b);
+    try out.appendSlice(b);
     if (key.len > 0) {
-        try out.append(allocator, '/');
+        try out.appendByte('/');
         for (c of key) {
-            try out.append(allocator, if (c == ':') '/' else c);
+            try out.appendByte(if (c == ':') '/' else c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn decodeFsPathToKey(allocator: std.mem.Allocator, base_dir: []const u8, full_path: []const u8): ![]u8 {

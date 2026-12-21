@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Largest similarity score representing 100% similarity (Git's `MAX_SCORE`).
 pub const MAX_SIMILARITY_SCORE: u16 = 60_000;
 
@@ -191,13 +193,12 @@ pub struct Signature {
             }
         }
 
-        let spans = std.ArrayList(SpanBucket).empty;
-        errdefer spans.deinit(alloc);
-        try spans.ensureTotalCapacity(alloc, counts.count());
+        let spans = ManagedVec<SpanBucket>.init(alloc);
+        try spans.reserve(counts.count());
 
         let it = counts.iterator();
         while (entry := it.next()) {
-            try spans.append(alloc, SpanBucket {
+            try spans.push(SpanBucket {
                 hash: entry.key_ptr.*,
                 byte_count: entry.value_ptr.*,
             });

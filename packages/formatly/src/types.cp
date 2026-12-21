@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub err FormatlyError {
     UnknownFormatter,
     DuplicateFormatterInOrder,
@@ -40,22 +42,21 @@ pub struct CommandSpec {
     pub owns_command: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owns_command && _.command.len > 0) allocator.free(_.command);
+        if (_.owns_command && _.command.len > 0) unsafe { allocator.free(_.command); }
         for (a of _.args.items) {
-            if (a.len > 0) allocator.free(a);
+            if (a.len > 0) unsafe { allocator.free(a); }
         }
         _.args.deinit(allocator);
     }
 
     pub fn formatCommandLine(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.command);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.command);
         for (a of _.args.items) {
-            try out.append(allocator, ' ');
-            try out.appendSlice(allocator, a);
+            try out.appendByte(' ');
+            try out.appendSlice(a);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
@@ -68,8 +69,8 @@ pub struct ProcessOutput {
     pub owns_stderr: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owns_stdout && _.stdout.len > 0) allocator.free(_.stdout);
-        if (_.owns_stderr && _.stderr.len > 0) allocator.free(_.stderr);
+        if (_.owns_stdout && _.stdout.len > 0) unsafe { allocator.free(_.stdout); }
+        if (_.owns_stderr && _.stderr.len > 0) unsafe { allocator.free(_.stderr); }
     }
 }
 
@@ -128,8 +129,8 @@ pub struct FormatRunResult {
     pub owns_message: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owns_command_line && _.command_line.len > 0) allocator.free(_.command_line);
-        if (_.owns_message && _.message.len > 0) allocator.free(_.message);
+        if (_.owns_command_line && _.command_line.len > 0) unsafe { allocator.free(_.command_line); }
+        if (_.owns_message && _.message.len > 0) unsafe { allocator.free(_.message); }
     }
 }
 
@@ -142,8 +143,8 @@ pub struct FormatTextResult {
     pub owns_message: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owns_formatted && _.formatted.len > 0) allocator.free(_.formatted);
-        if (_.owns_message && _.message.len > 0) allocator.free(_.message);
+        if (_.owns_formatted && _.formatted.len > 0) unsafe { allocator.free(_.formatted); }
+        if (_.owns_message && _.message.len > 0) unsafe { allocator.free(_.message); }
     }
 }
 
@@ -156,10 +157,10 @@ pub struct FormatFilesResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (p of _.changed.items) {
-            if (p.len > 0) allocator.free(p);
+            if (p.len > 0) unsafe { allocator.free(p); }
         }
         _.changed.deinit(allocator);
-        if (_.owns_error_message && _.error_message.len > 0) allocator.free(_.error_message);
+        if (_.owns_error_message && _.error_message.len > 0) unsafe { allocator.free(_.error_message); }
     }
 }
 
@@ -171,7 +172,7 @@ pub struct CliResult {
     pub owns_stderr: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owns_stdout && _.stdout.len > 0) allocator.free(_.stdout);
-        if (_.owns_stderr && _.stderr.len > 0) allocator.free(_.stderr);
+        if (_.owns_stdout && _.stdout.len > 0) unsafe { allocator.free(_.stdout); }
+        if (_.owns_stderr && _.stderr.len > 0) unsafe { allocator.free(_.stderr); }
     }
 }

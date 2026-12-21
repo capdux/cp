@@ -10,6 +10,8 @@ import { AbortSignal } from "./retry.cp";
 import { eqlIgnoreCase, toLowerAlloc, containsStr, generatePrefixedId } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 // ============================================================================
 // Tool Choice
 // ============================================================================
@@ -170,7 +172,7 @@ pub struct ToolSet {
     }
 
     pub fn names(allocator: std.mem.Allocator): ![]string {
-        let out = try allocator.alloc(string, _.tools.items.len);
+        let out = try unsafe { allocator.alloc(string, _.tools.items.len) };
         let i: usize = 0;
         while (i < _.tools.items.len) {
             out[i] = _.tools.items[i].name;
@@ -270,7 +272,7 @@ pub fn parseToolCall(
     let maybe_tool = tools.get(tool_name);
     if (maybe_tool == null) {
         let avail = try tools.names(allocator);
-        defer allocator.free(avail);
+        defer { unsafe { allocator.free(avail); } }
         let nst = try noSuchToolError(allocator, tool_name, avail);
         if (rf := repair_fn) {
             let rep = try rf(allocator, RepairToolCallContext{
@@ -460,15 +462,14 @@ pub fn toolSearch(
     max_results: usize
 ): ![]ToolSearchResult {
     let q_lower = try toLowerAlloc(allocator, query);
-    defer allocator.free(q_lower);
+    defer { unsafe { allocator.free(q_lower); } }
 
-    let results = std.ArrayListUnmanaged(ToolSearchResult).empty;
-    errdefer results.deinit(allocator);
+    let results = ManagedVec<ToolSearchResult>.init(allocator);
 
     for (t of tools.tools.items) {
         let score = try scoreToolMatch(allocator, t.name, t.description, q_lower);
         if (score > 0.0) {
-            try results.append(allocator, ToolSearchResult{
+            try results.push(ToolSearchResult{
                 tool_name: t.name,
                 description: t.description,
                 score: score,
@@ -490,7 +491,7 @@ pub fn toolSearch(
     }
 
     let limit = if (max_results > 0 && max_results < results.items.len) max_results else results.items.len;
-    let out = try allocator.alloc(ToolSearchResult, limit);
+    let out = try unsafe { allocator.alloc(ToolSearchResult, limit) };
     let k: usize = 0;
     while (k < limit) {
         out[k] = results.items[k];
@@ -507,9 +508,9 @@ fn scoreToolMatch(
 ): !f64 {
     if (query_lower.len == 0) return 1.0;
     let name_l = try toLowerAlloc(allocator, name);
-    defer allocator.free(name_l);
+    defer { unsafe { allocator.free(name_l); } }
     let desc_l = try toLowerAlloc(allocator, description);
-    defer allocator.free(desc_l);
+    defer { unsafe { allocator.free(desc_l); } }
 
     let score: f64 = 0.0;
     if (strEq(name_l, query_lower)) score += 10.0;

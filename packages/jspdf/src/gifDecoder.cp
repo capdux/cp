@@ -1,5 +1,7 @@
 // Pure CP port of jsPDF 4.2.1 full GIF87a/GIF89a multi-frame decoder (GifReader, GCE, interlace, palette, RGBA blit).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsPdfError } from "./types.cp";
 import { decodeGifLzw } from "./images.cp";
 
@@ -165,27 +167,26 @@ pub struct GifReader {
         const frame = _.frames.items[frame_idx];
 
         // Gather LZW sub-blocks into contiguous stream
-        let lzw_stream = std.ArrayListUnmanaged(u8).empty;
-        defer lzw_stream.deinit(alloc);
+        let lzw_stream = OwnedBytes.init(alloc);
         let pos = frame.data_offset;
         while (pos < _.buf.len) {
             const sub_len = _.buf[pos];
             pos += 1;
             if (sub_len == 0) break;
             if (pos + sub_len > _.buf.len) return JsPdfError.CorruptImageData;
-            try lzw_stream.appendSlice(alloc, _.buf[pos .. pos + sub_len]);
+            try lzw_stream.appendSlice(_.buf[pos .. pos + sub_len]);
             pos += sub_len;
         }
 
         const pixel_count = @as(usize, frame.width) * @as(usize, frame.height);
         const indices = try decodeGifLzw(alloc, lzw_stream.items, frame.min_code_size, pixel_count);
-        defer alloc.free(indices);
+        defer { unsafe { alloc.free(indices); } }
 
         const pal_off = if (frame.has_local_palette) frame.local_palette_offset else _.global_palette_offset;
         const pal_size = if (frame.has_local_palette) frame.local_palette_size else _.global_palette_size;
 
         const total_rgba = @as(usize, _.width) * @as(usize, _.height) * 4;
-        let rgba = try alloc.alloc(u8, total_rgba);
+        let rgba = try unsafe { alloc.alloc(u8, total_rgba) };
         @memset(rgba, 0);
 
         const interlace_starts: [4]usize = [ 0, 4, 2, 1 ];

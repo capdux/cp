@@ -36,7 +36,7 @@ pub fn buildCdpKeyEventParams(
         ",\"windowsVirtualKeyCode\":{d},\"modifiers\":{d},\"location\":{d}}}",
         .{ keyCode, modifiers, location },
     );
-    defer alloc.free(nums);
+    defer { unsafe { alloc.free(nums); } }
     try out.appendSlice(alloc, nums);
     return out.toOwnedSlice(alloc);
 }
@@ -62,11 +62,11 @@ pub fn buildCdpMouseEventParams(
         ",\"x\":{d},\"y\":{d},\"button\":\"{s}\",\"buttons\":{d},\"clickCount\":{d},\"modifiers\":{d}",
         .{ x, y, pointerButtonToCdpName(buttonIdx), pointerButtonToCdpMask(buttonIdx), clickCount, modifiers },
     );
-    defer alloc.free(coords);
+    defer { unsafe { alloc.free(coords); } }
     try out.appendSlice(alloc, coords);
     if (std.mem.eql(u8, eventType, "mouseWheel")) {
         const wheel = try std.fmt.allocPrint(alloc, ",\"deltaX\":{d},\"deltaY\":{d}", .{ deltaX, deltaY });
-        defer alloc.free(wheel);
+        defer { unsafe { alloc.free(wheel); } }
         try out.appendSlice(alloc, wheel);
     }
     try out.append(alloc, '}');

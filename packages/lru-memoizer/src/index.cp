@@ -1,5 +1,7 @@
 // Source: npm/lru-memoizer@3.0.0 (https://github.com/jfromaniello/lru-memoizer, MIT) | Upstream LOC: 231 -> CP LOC: 260 (112.6%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { LruCache, LruConfig, LruStats, MAX_KEY_LEN, MAX_VAL_LEN } from "lru-cache";
 
 pub const MemoizerEvent = enum { hit, miss, queue, loaded };
@@ -80,7 +82,7 @@ pub struct SyncMemoizer {
     pub fn deinit(*_) {
         _.listeners.deinit(_.allocator);
         let it = _.tracked_keys.iterator();
-        while (entry := it.next()) _.allocator.free(entry.key_ptr.*);
+        while (entry := it.next()) unsafe { _.allocator.free(entry.key_ptr.*); }
         _.tracked_keys.deinit(_.allocator);
     }
 
@@ -94,12 +96,12 @@ pub struct SyncMemoizer {
         let key_buf: [MAX_KEY_LEN]u8 = undefined;
         const key = computeKey(_.opts, arg, &key_buf);
         * = _.cache.remove(key);
-        if (kv := _.tracked_keys.fetchOrderedRemove(key)) _.allocator.free(kv.key);
+        if (kv := _.tracked_keys.fetchOrderedRemove(key)) unsafe { _.allocator.free(kv.key); }
     }
     pub fn reset(*_) {
         _.cache.clear();
         let it = _.tracked_keys.iterator();
-        while (entry := it.next()) _.allocator.free(entry.key_ptr.*);
+        while (entry := it.next()) unsafe { _.allocator.free(entry.key_ptr.*); }
         _.tracked_keys.clearRetainingCapacity();
     }
     pub fn keys(now_ns: u64): ![][]const u8 {
@@ -134,7 +136,7 @@ pub struct SyncMemoizer {
         const ttl = if (_.opts.item_ttl != null) _.opts.item_ttl.?(arg, loaded) else _.opts.ttl_ns;
         * = _.cache.putWithOptions(key, loaded, ttl, 0, now_ns);
         if (!_.tracked_keys.contains(key)) {
-            const owned_k = try _.allocator.dupe(u8, key);
+            const owned_k = try unsafe { _.allocator.dupe(u8, key) };
             try _.tracked_keys.put(_.allocator, owned_k, {});
         }
         return if (_.opts.freeze) deepFreeze(loaded) else loaded;
@@ -164,7 +166,7 @@ pub struct AsyncMemoizer {
     pub fn deinit(*_) {
         let it = _.pending.iterator();
         while (entry := it.next()) {
-            _.allocator.free(entry.key_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
             entry.value_ptr.callbacks.deinit(_.allocator);
         }
         _.pending.deinit(_.allocator);
@@ -212,11 +214,10 @@ pub struct AsyncMemoizer {
             return true;
         }
         emitListeners(&_.listeners, .miss, key, 0);
-        let q: std.ArrayListUnmanaged(AsyncCallback) = .empty;
-        errdefer q.deinit(_.allocator);
-        try q.append(_.allocator, cb);
-        const owned_k = try _.allocator.dupe(u8, key);
-        errdefer _.allocator.free(owned_k);
+        let q = ManagedVec<AsyncCallback>.init(_.allocator);
+        try q.push(cb);
+        const owned_k = try unsafe { _.allocator.dupe(u8, key) };
+        errdefer { unsafe { _.allocator.free(owned_k); } }
         try _.pending.put(_.allocator, owned_k, PendingLoad {
             expires_at_ns: now_ns + _.opts.queue_ttl_ns,
             started_at_ns: now_ns,
@@ -241,7 +242,7 @@ pub struct AsyncMemoizer {
             for (i of 0..kv.value.callbacks.items.len) kv.value.callbacks.items[i](has_err, payload);
             let cbs = kv.value.callbacks;
             cbs.deinit(_.allocator);
-            _.allocator.free(kv.key);
+            unsafe { _.allocator.free(kv.key); }
         }
     }
 

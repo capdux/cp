@@ -2,6 +2,8 @@
 // Ported 1:1 from `gix-discover/src/path.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { fstat, FD } from "cap:sys";
 import { fileName, parentDir, isAbsolute } from "gix-path";
 import {
@@ -15,11 +17,11 @@ import {
 } from "./parse.cp";
 
 export fn joinPath(alloc: std.mem.Allocator, base: []const u8, child: []const u8): ([]u8)? {
-    if (base.len == 0) return alloc.dupe(u8, child) catch null;
-    if (child.len == 0) return alloc.dupe(u8, base) catch null;
+    if (base.len == 0) return unsafe { alloc.dupe(u8, child) } catch null;
+    if (child.len == 0) return unsafe { alloc.dupe(u8, base) } catch null;
     const has_sep = base[base.len - 1] == '/' || base[base.len - 1] == '\\';
     const total = base.len + child.len + (if (has_sep) @as(usize, 0) else @as(usize, 1));
-    let buf = alloc.alloc(u8, total) catch return null;
+    let buf = unsafe { alloc.alloc(u8, total) } catch return null;
     @memcpy(buf[0..base.len], base);
     let pos = base.len;
     if (!has_sep) {
@@ -51,7 +53,7 @@ export union(enum) OptionalPathResult {
 /// Read a regular file with a 64 KiB safety cap.
 export fn readRegularFileWithLimit(alloc: std.mem.Allocator, path_str: []const u8): PathBufResult {
     const zpath = alloc.dupeSentinel(u8, path_str, 0) catch return PathBufResult { err: DiscoverError.OutOfMemory };
-    defer alloc.free(zpath);
+    defer { unsafe { alloc.free(zpath); } }
     const fd = std.c.open(zpath.ptr, .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0));
     if (fd < 0) {
         const e = std.posix.errno(fd);
@@ -67,8 +69,7 @@ export fn readRegularFileWithLimit(alloc: std.mem.Allocator, path_str: []const u
         return PathBufResult { err: DiscoverError.FileTooLarge };
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let buf: [4096]u8 = undefined;
     while (true) {
@@ -77,17 +78,17 @@ export fn readRegularFileWithLimit(alloc: std.mem.Allocator, path_str: []const u
         const n: usize = @intCast(n_raw);
         if (n == 0) break;
         if (out.items.len + n > MAX_GITFILE_SIZE) {
-            out.deinit(alloc);
+            out.deinit();
             return PathBufResult { err: DiscoverError.FileTooLarge };
         }
-        out.appendSlice(alloc, buf[0..n]) catch {
-            out.deinit(alloc);
+        out.appendSlice(buf[0..n]) catch {
+            out.deinit();
             return PathBufResult { err: DiscoverError.OutOfMemory };
         };
     }
 
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return PathBufResult { err: DiscoverError.OutOfMemory };
     };
     return PathBufResult { ok: owned };
@@ -102,7 +103,7 @@ fn readPlainFileContent(alloc: std.mem.Allocator, path_str: []const u8): Optiona
             return OptionalPathResult { err: e };
         },
     };
-    defer alloc.free(bytes);
+    defer { unsafe { alloc.free(bytes); } }
 
     const trimmed = trimAsciiEnd(bytes);
     if (trimmed.len == 0) {
@@ -111,7 +112,7 @@ fn readPlainFileContent(alloc: std.mem.Allocator, path_str: []const u8): Optiona
     if (!std.unicode.utf8ValidateSlice(trimmed)) {
         return OptionalPathResult { err: DiscoverError.InvalidGitdirFormat };
     }
-    const dup = alloc.dupe(u8, trimmed) catch return OptionalPathResult { err: DiscoverError.OutOfMemory };
+    const dup = unsafe { alloc.dupe(u8, trimmed) } catch return OptionalPathResult { err: DiscoverError.OutOfMemory };
     return OptionalPathResult { found: dup };
 }
 
@@ -165,11 +166,11 @@ export fn fromPlainFileRelativeToFile(alloc: std.mem.Allocator, path_str: []cons
     if (isAbsolute(plain)) {
         return OptionalPathResult { found: plain };
     }
-    defer alloc.free(plain);
+    defer { unsafe { alloc.free(plain); } }
 
     const parent = parentDir(path_str) orelse return OptionalPathResult { err: DiscoverError.IoError };
     if (parent.len == 0) {
-        const dup = alloc.dupe(u8, plain) catch return OptionalPathResult { err: DiscoverError.OutOfMemory };
+        const dup = unsafe { alloc.dupe(u8, plain) } catch return OptionalPathResult { err: DiscoverError.OutOfMemory };
         return OptionalPathResult { found: dup };
     }
     const joined = joinPath(alloc, parent, plain) orelse return OptionalPathResult { err: DiscoverError.OutOfMemory };
@@ -183,7 +184,7 @@ export fn fromGitdirFile(alloc: std.mem.Allocator, path_str: []const u8): PathBu
         .ok => |b| b,
         .err => |e| return PathBufResult { err: e },
     };
-    defer alloc.free(buf);
+    defer { unsafe { alloc.free(buf); } }
 
     const gitdir = switch (parseGitdir(alloc, buf)) {
         .ok => |g| g,
@@ -195,7 +196,7 @@ export fn fromGitdirFile(alloc: std.mem.Allocator, path_str: []const u8): PathBu
 
     if (parent := parentDir(path_str)) {
         if (parent.len > 0) {
-            defer alloc.free(gitdir);
+            defer { unsafe { alloc.free(gitdir); } }
             const joined = joinPath(alloc, parent, gitdir) orelse {
                 return PathBufResult { err: DiscoverError.OutOfMemory };
             };
@@ -211,18 +212,18 @@ export fn withoutDotGitDir(alloc: std.mem.Allocator, path_str: []const u8): ([]u
     if (base := fileName(path_str)) {
         if (std.mem.eql(u8, base, DOT_GIT_DIR)) {
             if (parent := parentDir(path_str)) {
-                return alloc.dupe(u8, parent) catch null;
+                return unsafe { alloc.dupe(u8, parent) } catch null;
             }
-            return alloc.dupe(u8, "") catch null;
+            return unsafe { alloc.dupe(u8, "") } catch null;
         }
     }
-    return alloc.dupe(u8, path_str) catch null;
+    return unsafe { alloc.dupe(u8, path_str) } catch null;
 }
 
 /// Join `base` and `rel`, returning `rel` directly if `rel` is already absolute.
 export fn joinOrAbs(alloc: std.mem.Allocator, base: []const u8, rel: []const u8): ([]u8)? {
     if (isAbsolute(rel) || base.len == 0) {
-        return alloc.dupe(u8, rel) catch null;
+        return unsafe { alloc.dupe(u8, rel) } catch null;
     }
     return joinPath(alloc, base, rel);
 }

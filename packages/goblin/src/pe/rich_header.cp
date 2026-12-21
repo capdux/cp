@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/rich_header.cp — PE Rich Header (DanS / Rich undocumented MSVC linker metadata)
 
 import { GoblinError } from "../error.cp";
@@ -210,8 +211,7 @@ pub struct RichHeader {
 
         // DanS is followed by 3 zero-padding DWORDs (16 bytes total header)
         if (dpos + 16 > rpos) return GoblinError.Malformed;
-        let entries = std.ArrayListUnmanaged(RichHeaderEntry).empty;
-        errdefer entries.deinit(allocator);
+        let entries = ManagedVec<RichHeaderEntry>.init(allocator);
 
         let cur = dpos + 16;
         while (cur + 8 <= rpos) {
@@ -219,7 +219,7 @@ pub struct RichHeader {
             const raw_cnt = try preadU32(bytes, cur + 4, LE);
             const comp_id = raw_comp ^ xor_key;
             const count = raw_cnt ^ xor_key;
-            entries.append(allocator, RichHeaderEntry{
+            entries.push(RichHeaderEntry{
                 product_id: @truncate(comp_id >> 16),
                 build_number: @truncate(comp_id & 0xffff),
                 count: count,

@@ -2,6 +2,8 @@
 // Mirrors uriparse/src/utility.rs.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub error UtilityError {
     InvalidPercentEncoding,
     OutOfMemory,
@@ -180,9 +182,8 @@ pub fn isPercentEncodedNormalized(value: []const u8, case_sensitive: bool): bool
 /// - Uppercases hex digits in remaining `%XX` escapes
 /// - Lowercases ASCII letters if `!case_sensitive`.
 pub fn normalizePercentEncoded(alloc: std.mem.Allocator, value: []const u8, case_sensitive: bool): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.ensureTotalCapacity(alloc, value.len);
+    let out = OwnedBytes.init(alloc);
+    try out.reserve(value.len);
 
     let i: usize = 0;
     while (i < value.len) {
@@ -191,57 +192,55 @@ pub fn normalizePercentEncoded(alloc: std.mem.Allocator, value: []const u8, case
             if (p := getPercentEncodedValue(value[i + 1], value[i + 2])) {
                 if (isUnreserved(p.value)) {
                     const c = if (case_sensitive) p.value else std.ascii.toLower(p.value);
-                    try out.append(alloc, c);
+                    try out.appendByte(c);
                 } else {
-                    try out.append(alloc, '%');
-                    try out.append(alloc, HEX_UPPER[@as(usize, p.value >> 4)]);
-                    try out.append(alloc, HEX_UPPER[@as(usize, p.value & 0x0F)]);
+                    try out.appendByte('%');
+                    try out.appendByte(HEX_UPPER[@as(usize, p.value >> 4)]);
+                    try out.appendByte(HEX_UPPER[@as(usize, p.value & 0x0F)]);
                 }
                 i += 3;
                 continue;
             }
         }
         const c = if (case_sensitive) b else std.ascii.toLower(b);
-        try out.append(alloc, c);
+        try out.appendByte(c);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Percent-encodes `input` into `alloc`, keeping RFC 3986 unreserved characters unencoded.
 pub fn percentEncodeUnreserved(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..input.len) {
         const b = input[i];
         if (isUnreserved(b)) {
-            try out.append(alloc, b);
+            try out.appendByte(b);
         } else {
-            try out.append(alloc, '%');
-            try out.append(alloc, HEX_UPPER[@as(usize, b >> 4)]);
-            try out.append(alloc, HEX_UPPER[@as(usize, b & 0x0F)]);
+            try out.appendByte('%');
+            try out.appendByte(HEX_UPPER[@as(usize, b >> 4)]);
+            try out.appendByte(HEX_UPPER[@as(usize, b & 0x0F)]);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Percent-decodes all `%XX` sequences in `input` into `alloc`.
 pub fn percentDecode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%') {
             if (i + 2 >= input.len) return UtilityError.InvalidPercentEncoding;
             const p = getPercentEncodedValue(input[i + 1], input[i + 2]) orelse return UtilityError.InvalidPercentEncoding;
-            try out.append(alloc, p.value);
+            try out.appendByte(p.value);
             i += 3;
         } else {
-            try out.append(alloc, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 /// Validates that `slice` contains only characters permitted by `allow_fn` or valid `%XX` escapes.

@@ -62,8 +62,8 @@ pub const ServerEvent = struct {
     code: u8 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.sid);
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.sid); }
+        unsafe { alloc.free(_.detail); }
     }
 };
 
@@ -91,7 +91,7 @@ pub struct BaseServer {
     pub fn deinit(*_) {
         for (c of _.clients.items) {
             c.deinit();
-            _.alloc.destroy(c);
+            unsafe { _.alloc.destroy(c); }
         }
         _.clients.deinit(_.alloc);
         for (*ev of _.events.items) ev.deinit(_.alloc);
@@ -185,15 +185,15 @@ pub struct BaseServer {
         try res.end(body);
         try _.events.append(_.alloc, .{
             kind: .connection_error,
-            sid: try _.alloc.dupe(u8, ""),
-            detail: try _.alloc.dupe(u8, code.message()),
+            sid: try unsafe { _.alloc.dupe(u8, "") },
+            detail: try unsafe { _.alloc.dupe(u8, code.message()) },
             code: code.code(),
         });
     }
 
     pub fn handshake(*_, transport_name: []const u8, req: *ServerRequest, res: (*ServerResponse)?, now_ms: i64): !*ServerSocket {
         const sid = try _.id_gen.generateId(_.alloc);
-        defer _.alloc.free(sid);
+        defer { unsafe { _.alloc.free(sid); } }
 
         const rev = req.protocolRevision();
         const proto: u8 = if (rev == 3) 3 else 4;
@@ -205,8 +205,8 @@ pub struct BaseServer {
             allowUpgrades: _.opts.allowUpgrades,
         };
 
-        let sock_ptr = try _.alloc.create(ServerSocket);
-        errdefer _.alloc.destroy(sock_ptr);
+        let sock_ptr = try unsafe { _.alloc.create(ServerSocket) };
+        errdefer { unsafe { _.alloc.destroy(sock_ptr); } }
         sock_ptr.* = try ServerSocket.init(_.alloc, sid, proto, req.remoteAddress, timing);
         errdefer sock_ptr.deinit();
 
@@ -242,13 +242,13 @@ pub struct BaseServer {
         if (r := res) {
             if (copts := _.opts.cookie) {
                 const cookie_val = try serializeCookie(_.alloc, copts.name, sid, copts);
-                defer _.alloc.free(cookie_val);
+                defer { unsafe { _.alloc.free(cookie_val); } }
                 try r.setHeader("Set-Cookie", cookie_val);
             }
             try _.events.append(_.alloc, .{
                 kind: .initial_headers,
-                sid: try _.alloc.dupe(u8, sid),
-                detail: try _.alloc.dupe(u8, transport_name),
+                sid: try unsafe { _.alloc.dupe(u8, sid) },
+                detail: try unsafe { _.alloc.dupe(u8, transport_name) },
                 code: 0,
             });
         }
@@ -276,8 +276,8 @@ pub struct BaseServer {
 
         try _.events.append(_.alloc, .{
             kind: .connection,
-            sid: try _.alloc.dupe(u8, sid),
-            detail: try _.alloc.dupe(u8, transport_name),
+            sid: try unsafe { _.alloc.dupe(u8, sid) },
+            detail: try unsafe { _.alloc.dupe(u8, transport_name) },
             code: 0,
         });
         return sock_ptr;
@@ -336,8 +336,8 @@ pub struct BaseServer {
             .err => |code| {
                 try _.events.append(_.alloc, .{
                     kind: .connection_error,
-                    sid: try _.alloc.dupe(u8, ""),
-                    detail: try _.alloc.dupe(u8, code.message()),
+                    sid: try unsafe { _.alloc.dupe(u8, "") },
+                    detail: try unsafe { _.alloc.dupe(u8, code.message()) },
                     code: code.code(),
                 });
                 return null;
@@ -368,7 +368,7 @@ pub struct BaseServer {
             if (std.mem.eql(u8, _.clients.items[i].id, sid)) {
                 const ptr = _.clients.orderedRemove(i);
                 ptr.deinit();
-                _.alloc.destroy(ptr);
+                unsafe { _.alloc.destroy(ptr); }
                 return true;
             }
             i += 1;
@@ -382,13 +382,13 @@ pub struct BaseServer {
         for (c of _.clients.items) {
             try c.close(true);
             c.deinit();
-            _.alloc.destroy(c);
+            unsafe { _.alloc.destroy(c); }
         }
         _.clients.clearRetainingCapacity();
         try _.events.append(_.alloc, .{
             kind: .close,
-            sid: try _.alloc.dupe(u8, ""),
-            detail: try _.alloc.dupe(u8, "server closed"),
+            sid: try unsafe { _.alloc.dupe(u8, "") },
+            detail: try unsafe { _.alloc.dupe(u8, "server closed") },
             code: 0,
         });
     }

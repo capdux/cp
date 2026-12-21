@@ -25,8 +25,8 @@ pub struct BulletConfig {
     pub static fn initDefault(alloc: std.mem.Allocator): !BulletConfig {
         return BulletConfig{
             enabled: false,
-            char_str: try alloc.dupe(u8, ""),
-            color: try alloc.dupe(u8, "none"),
+            char_str: try unsafe { alloc.dupe(u8, "") },
+            color: try unsafe { alloc.dupe(u8, "none") },
             alignment: .Left,
         };
     }
@@ -34,15 +34,15 @@ pub struct BulletConfig {
     pub fn clone(alloc: std.mem.Allocator): !BulletConfig {
         return BulletConfig{
             enabled: _.enabled,
-            char_str: try alloc.dupe(u8, _.char_str),
-            color: try alloc.dupe(u8, _.color),
+            char_str: try unsafe { alloc.dupe(u8, _.char_str) },
+            color: try unsafe { alloc.dupe(u8, _.color) },
             alignment: _.alignment,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.char_str);
-        alloc.free(_.color);
+        unsafe { alloc.free(_.char_str); }
+        unsafe { alloc.free(_.color); }
     }
 }
 
@@ -60,8 +60,8 @@ pub struct Declaration {
             trimmed = std.mem.trimEnd(u8, trimmed[0 .. trimmed.len - 10], " \t");
         }
         return Declaration{
-            prop: try alloc.dupe(u8, prop),
-            val: try alloc.dupe(u8, trimmed),
+            prop: try unsafe { alloc.dupe(u8, prop) },
+            val: try unsafe { alloc.dupe(u8, trimmed) },
             important: imp,
             priority: base_priority,
         };
@@ -69,16 +69,16 @@ pub struct Declaration {
 
     pub fn clone(alloc: std.mem.Allocator): !Declaration {
         return Declaration{
-            prop: try alloc.dupe(u8, _.prop),
-            val: try alloc.dupe(u8, _.val),
+            prop: try unsafe { alloc.dupe(u8, _.prop) },
+            val: try unsafe { alloc.dupe(u8, _.val) },
             important: _.important,
             priority: _.priority,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.prop);
-        alloc.free(_.val);
+        unsafe { alloc.free(_.prop); }
+        unsafe { alloc.free(_.val); }
     }
 
     /// Compare precedence against another declaration (important beats non-important, then higher priority, then later rule).
@@ -137,8 +137,8 @@ pub fn parseBullet(alloc: std.mem.Allocator, raw: []const u8): !BulletConfig {
             i += 1;
             const start = i;
             while (i < s.len and s[i] != q) i += 1;
-            alloc.free(cfg.char_str);
-            cfg.char_str = try alloc.dupe(u8, s[start..i]);
+            unsafe { alloc.free(cfg.char_str); }
+            cfg.char_str = try unsafe { alloc.dupe(u8, s[start..i]) };
             char_found = true;
             if (i < s.len) i += 1;
             continue;
@@ -154,11 +154,11 @@ pub fn parseBullet(alloc: std.mem.Allocator, raw: []const u8): !BulletConfig {
         } else if (eqIgnoreCase(tok, "center")) {
             cfg.alignment = .Center;
         } else if (isValidColorName(tok)) {
-            alloc.free(cfg.color);
-            cfg.color = try alloc.dupe(u8, tok);
+            unsafe { alloc.free(cfg.color); }
+            cfg.color = try unsafe { alloc.dupe(u8, tok) };
         } else if (!char_found) {
-            alloc.free(cfg.char_str);
-            cfg.char_str = try alloc.dupe(u8, tok);
+            unsafe { alloc.free(cfg.char_str); }
+            cfg.char_str = try unsafe { alloc.dupe(u8, tok) };
             char_found = true;
         }
     }
@@ -212,16 +212,16 @@ pub struct DeclarationBlock {
     fn setSingle(*_, prop: []const u8, val: []const u8, important: bool, priority: i64): !void {
         for (i of 0.._.items.items.len) {
             if (eqIgnoreCase(_.items.items[i].prop, prop)) {
-                _.alloc.free(_.items.items[i].val);
-                _.items.items[i].val = try _.alloc.dupe(u8, val);
+                unsafe { _.alloc.free(_.items.items[i].val); }
+                _.items.items[i].val = try unsafe { _.alloc.dupe(u8, val) };
                 _.items.items[i].important = important;
                 _.items.items[i].priority = priority;
                 return;
             }
         }
         try _.items.append(_.alloc, Declaration{
-            prop: try _.alloc.dupe(u8, prop),
-            val: try _.alloc.dupe(u8, val),
+            prop: try unsafe { _.alloc.dupe(u8, prop) },
+            val: try unsafe { _.alloc.dupe(u8, val) },
             important: important,
             priority: priority,
         });

@@ -37,17 +37,17 @@ pub struct Constrainer {
 
     pub fn deinit(*_) {
         _.strategies.deinit();
-        for (s of _.strategy_names_owned.items) _.alloc.free(s);
+        for (s of _.strategy_names_owned.items) unsafe { _.alloc.free(s); }
         _.strategy_names_owned.deinit(_.alloc);
         let it = _.used_strategies.keyIterator();
-        while (k := it.next()) _.alloc.free(k.*);
+        while (k := it.next()) unsafe { _.alloc.free(k.*); }
         _.used_strategies.deinit();
     }
 
     pub fn addStrategy(*_, strategy: ConstraintStrategy): !void {
         if (strategy.name.len == 0) return StrategyError.InvalidConstraintValue;
-        const name_dup = try _.alloc.dupe(u8, strategy.name);
-        errdefer _.alloc.free(name_dup);
+        const name_dup = try unsafe { _.alloc.dupe(u8, strategy.name) };
+        errdefer { unsafe { _.alloc.free(name_dup); } }
         try _.strategy_names_owned.append(_.alloc, name_dup);
         const copy = ConstraintStrategy {
             name: name_dup,
@@ -78,8 +78,8 @@ pub struct Constrainer {
     pub fn noteUsage(*_, constraints: []const ConstraintPair): !void {
         for (pair of constraints) {
             if (!_.used_strategies.contains(pair.name)) {
-                const dup = try _.alloc.dupe(u8, pair.name);
-                errdefer _.alloc.free(dup);
+                const dup = try unsafe { _.alloc.dupe(u8, pair.name) };
+                errdefer { unsafe { _.alloc.free(dup); } }
                 try _.used_strategies.put(dup, true);
             }
             _.has_used_constraints = true;
@@ -96,7 +96,7 @@ pub struct Constrainer {
 
     pub fn resetUsage(*_) {
         let it = _.used_strategies.keyIterator();
-        while (k := it.next()) _.alloc.free(k.*);
+        while (k := it.next()) unsafe { _.alloc.free(k.*); }
         _.used_strategies.clearRetainingCapacity();
         _.has_used_constraints = false;
     }

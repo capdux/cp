@@ -44,11 +44,11 @@ pub fn parseSchema(allocator: std.mem.Allocator, src: []const u8): !SchemaDocume
 
 /// Parses a GraphQL SDL document with an explicit recursion limit.
 pub fn parseSchemaWithLimit(allocator: std.mem.Allocator, src: []const u8, recursion_limit: usize): !SchemaDocument {
-    let arena = allocator.create(std.heap.ArenaAllocator) catch return ParseError.OutOfMemory;
+    let arena = unsafe { allocator.create(std.heap.ArenaAllocator) } catch return ParseError.OutOfMemory;
     arena.* = std.heap.ArenaAllocator.init(allocator);
     errdefer {
         arena.deinit();
-        allocator.destroy(arena);
+        unsafe { allocator.destroy(arena); }
     }
     const aa = arena.allocator();
 

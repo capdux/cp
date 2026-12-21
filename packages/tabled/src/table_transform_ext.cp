@@ -2,6 +2,8 @@
 // TableDeduplicate, TableNormalize (select/reorder/rename/fill/trim), and TableWindow (head/tail/slice/sample).
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import { Position } from "../../papergrid/src/index.cp";
 import { Builder } from "./builder.cp";
@@ -60,24 +62,23 @@ pub struct TableJoin {
 
         // Build combined header (lhs columns + rhs non-key columns)
         if (_.has_header && l_rows > 0 && r_rows > 0) {
-            let hdr: std.ArrayList([]const u8) = .empty;
-            defer hdr.deinit(alloc);
+            let hdr = ManagedVec<[]const u8>.init(alloc);
             let lc: usize = 0;
             while (lc < l_cols) {
                 defer lc += 1;
-                try hdr.append(alloc, lhs.records.getText(Position.init(0, lc)));
+                try hdr.push(lhs.records.getText(Position.init(0, lc)));
             }
             let rc: usize = 0;
             while (rc < r_cols) {
                 defer rc += 1;
                 if (rc == _.rhs_key_col) continue;
-                try hdr.append(alloc, rhs.records.getText(Position.init(0, rc)));
+                try hdr.push(rhs.records.getText(Position.init(0, rc)));
             }
             * = try b.pushRecord(alloc, hdr.items);
         }
 
-        let rhs_matched = try alloc.alloc(bool, r_rows);
-        defer alloc.free(rhs_matched);
+        let rhs_matched = try unsafe { alloc.alloc(bool, r_rows) };
+        defer { unsafe { alloc.free(rhs_matched); } }
         @memset(rhs_matched, false);
 
         // Scan lhs rows
@@ -127,18 +128,17 @@ fn appendJoinedRow(
     rr: usize,
     rhs_key_col: usize,
 ): !void {
-    let row: std.ArrayList([]const u8) = .empty;
-    defer row.deinit(alloc);
+    let row = ManagedVec<[]const u8>.init(alloc);
     let lc: usize = 0;
     while (lc < lhs.countColumns()) {
         defer lc += 1;
-        try row.append(alloc, lhs.records.getText(Position.init(lr, lc)));
+        try row.push(lhs.records.getText(Position.init(lr, lc)));
     }
     let rc: usize = 0;
     while (rc < rhs.countColumns()) {
         defer rc += 1;
         if (rc == rhs_key_col) continue;
-        try row.append(alloc, rhs.records.getText(Position.init(rr, rc)));
+        try row.push(rhs.records.getText(Position.init(rr, rc)));
     }
     * = try b.pushRecord(alloc, row.items);
 }
@@ -152,18 +152,17 @@ fn appendLeftOnlyRow(
     rhs_key_col: usize,
     fill: []const u8,
 ): !void {
-    let row: std.ArrayList([]const u8) = .empty;
-    defer row.deinit(alloc);
+    let row = ManagedVec<[]const u8>.init(alloc);
     let lc: usize = 0;
     while (lc < lhs.countColumns()) {
         defer lc += 1;
-        try row.append(alloc, lhs.records.getText(Position.init(lr, lc)));
+        try row.push(lhs.records.getText(Position.init(lr, lc)));
     }
     let rc: usize = 0;
     while (rc < r_cols) {
         defer rc += 1;
         if (rc == rhs_key_col) continue;
-        try row.append(alloc, fill);
+        try row.push(fill);
     }
     * = try b.pushRecord(alloc, row.items);
 }
@@ -178,22 +177,21 @@ fn appendRightOnlyRow(
     rhs_key_col: usize,
     fill: []const u8,
 ): !void {
-    let row: std.ArrayList([]const u8) = .empty;
-    defer row.deinit(alloc);
+    let row = ManagedVec<[]const u8>.init(alloc);
     let lc: usize = 0;
     while (lc < l_cols) {
         defer lc += 1;
         if (lc == lhs_key_col) {
-            try row.append(alloc, rhs.records.getText(Position.init(rr, rhs_key_col)));
+            try row.push(rhs.records.getText(Position.init(rr, rhs_key_col)));
         } else {
-            try row.append(alloc, fill);
+            try row.push(fill);
         }
     }
     let rc: usize = 0;
     while (rc < rhs.countColumns()) {
         defer rc += 1;
         if (rc == rhs_key_col) continue;
-        try row.append(alloc, rhs.records.getText(Position.init(rr, rc)));
+        try row.push(rhs.records.getText(Position.init(rr, rc)));
     }
     * = try b.pushRecord(alloc, row.items);
 }
@@ -207,15 +205,14 @@ pub struct TableDeduplicate {
         let seen: std.StringHashMapUnmanaged(void) = .{};
         defer seen.deinit(alloc);
 
-        let to_remove: std.ArrayList(usize) = .empty;
-        defer to_remove.deinit(alloc);
+        let to_remove = ManagedVec<usize>.init(alloc);
 
         let r = start;
         while (r < table.countRows()) {
             defer r += 1;
             const key = table.records.getText(Position.init(r, col));
             if (seen.get(key) != null) {
-                try to_remove.append(alloc, r);
+                try to_remove.push(r);
             } else {
                 try seen.put(alloc, key, std.mem.zeroes(void));
             }
@@ -237,33 +234,31 @@ pub struct TableDeduplicate {
         if (n_cols == 0) return 0;
         const start: usize = if (keep_header) 1 else 0;
 
-        let keys: std.ArrayList([]u8) = .empty;
+        let keys = ManagedVec<[]u8>.init(alloc);
         defer {
-            for (k of keys.items) alloc.free(k);
-            keys.deinit(alloc);
+            for (k of keys.items) unsafe { alloc.free(k); }
+            keys.deinit();
         }
         let seen: std.StringHashMapUnmanaged(void) = .{};
         defer seen.deinit(alloc);
-        let to_remove: std.ArrayList(usize) = .empty;
-        defer to_remove.deinit(alloc);
+        let to_remove = ManagedVec<usize>.init(alloc);
 
         let r = start;
         while (r < table.countRows()) {
             defer r += 1;
-            let kbuf: std.ArrayList(u8) = .empty;
-            errdefer kbuf.deinit(alloc);
+            let kbuf = OwnedBytes.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                if (c > 0) try kbuf.append(alloc, 0x1f); // ASCII unit separator
-                try kbuf.appendSlice(alloc, table.records.getText(Position.init(r, c)));
+                if (c > 0) try kbuf.appendByte(0x1f); // ASCII unit separator
+                try kbuf.appendSlice(table.records.getText(Position.init(r, c)));
             }
-            const key = try kbuf.toOwnedSlice(alloc);
+            const key = try kbuf.toOwnedSlice();
             if (seen.get(key) != null) {
-                alloc.free(key);
-                try to_remove.append(alloc, r);
+                unsafe { alloc.free(key); }
+                try to_remove.push(r);
             } else {
-                try keys.append(alloc, key);
+                try keys.push(key);
                 try seen.put(alloc, key, std.mem.zeroes(void));
             }
         }
@@ -292,8 +287,8 @@ pub struct TableNormalize {
                 const orig = table.records.getText(pos);
                 const trimmed = std.mem.trim(u8, orig, " \t\r\n");
                 if (trimmed.len != orig.len) {
-                    const dup = try alloc.dupe(u8, trimmed);
-                    defer alloc.free(dup);
+                    const dup = try unsafe { alloc.dupe(u8, trimmed) };
+                    defer { unsafe { alloc.free(dup); } }
                     try table.records.setCell(alloc, pos, dup);
                 }
             }
@@ -347,11 +342,10 @@ pub struct TableNormalize {
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
-            let row: std.ArrayList([]const u8) = .empty;
-            defer row.deinit(alloc);
+            let row = ManagedVec<[]const u8>.init(alloc);
             for (ci of col_indices) {
                 const txt = if (ci < n_cols) src.records.getText(Position.init(r, ci)) else "";
-                try row.append(alloc, txt);
+                try row.push(txt);
             }
             * = try b.pushRecord(alloc, row.items);
         }
@@ -361,15 +355,14 @@ pub struct TableNormalize {
     /// Builds a new `Table` selecting columns by their header names in row 0.
     pub static fn selectColumnsByName(alloc: std.mem.Allocator, src: *const Table, names: []const []const u8): !Table {
         if (src.countRows() == 0) return try Table.empty(alloc);
-        let indices: std.ArrayList(usize) = .empty;
-        defer indices.deinit(alloc);
+        let indices = ManagedVec<usize>.init(alloc);
 
         for (name of names) {
             let c: usize = 0;
             while (c < src.countColumns()) {
                 defer c += 1;
                 if (std.mem.eql(u8, src.records.getText(Position.init(0, c)), name)) {
-                    try indices.append(alloc, c);
+                    try indices.push(c);
                     break;
                 }
             }
@@ -412,12 +405,11 @@ pub struct TableWindow {
         if (n_rows == 0 || n_cols == 0) return try Table.empty(alloc);
 
         if (prepend_header) {
-            let hdr: std.ArrayList([]const u8) = .empty;
-            defer hdr.deinit(alloc);
+            let hdr = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try hdr.append(alloc, src.records.getText(Position.init(0, c)));
+                try hdr.push(src.records.getText(Position.init(0, c)));
             }
             * = try b.pushRecord(alloc, hdr.items);
         }
@@ -427,12 +419,11 @@ pub struct TableWindow {
         let r = lo;
         while (r < hi) {
             defer r += 1;
-            let row: std.ArrayList([]const u8) = .empty;
-            defer row.deinit(alloc);
+            let row = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try row.append(alloc, src.records.getText(Position.init(r, c)));
+                try row.push(src.records.getText(Position.init(r, c)));
             }
             * = try b.pushRecord(alloc, row.items);
         }
@@ -452,24 +443,22 @@ pub struct TableWindow {
 
         let r: usize = 0;
         if (keep_header) {
-            let hdr: std.ArrayList([]const u8) = .empty;
-            defer hdr.deinit(alloc);
+            let hdr = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try hdr.append(alloc, src.records.getText(Position.init(0, c)));
+                try hdr.push(src.records.getText(Position.init(0, c)));
             }
             * = try b.pushRecord(alloc, hdr.items);
             r = 1;
         }
 
         while (r < n_rows) {
-            let row: std.ArrayList([]const u8) = .empty;
-            defer row.deinit(alloc);
+            let row = ManagedVec<[]const u8>.init(alloc);
             let c: usize = 0;
             while (c < n_cols) {
                 defer c += 1;
-                try row.append(alloc, src.records.getText(Position.init(r, c)));
+                try row.push(src.records.getText(Position.init(r, c)));
             }
             * = try b.pushRecord(alloc, row.items);
             r += step;

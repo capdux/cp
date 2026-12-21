@@ -1,6 +1,8 @@
 // ANSI color painter and escape-sequence stripper for renderkid@3.0.0
 // (port of lib/AnsiPainter.js + lib/ansiPainter/styles.js + lib/ansiPainter/tags.js)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, isDigit } from "cap:ascii";
 import { DomNodeType } from "dom-converter";
 import { RkNode, stringToDom, replaceAll } from "./tools.cp";
@@ -75,13 +77,13 @@ pub fn isValidColorName(name: []const u8): bool {
 }
 
 pub fn ansiColorSeq(alloc: std.mem.Allocator, name: []const u8): ![]u8 {
-    if (strEq(name, "none")) return alloc.dupe(u8, "");
+    if (strEq(name, "none")) return unsafe { alloc.dupe(u8, "") };
     const code = lookupFgCode(name) orelse return error.UnknownColor;
     return std.fmt.allocPrint(alloc, "\x1b[{d}m", .{ code });
 }
 
 pub fn ansiBgSeq(alloc: std.mem.Allocator, name: []const u8): ![]u8 {
-    if (strEq(name, "none")) return alloc.dupe(u8, "");
+    if (strEq(name, "none")) return unsafe { alloc.dupe(u8, "") };
     const code = lookupBgCode(name) orelse return error.UnknownBgColor;
     return std.fmt.allocPrint(alloc, "\x1b[{d}m", .{ code });
 }
@@ -138,9 +140,9 @@ fn renderPaintNode(
     if (node.node_type == .Text) {
         if (node.data.len == 0) return;
         const fg = try ansiColorSeq(alloc, parent_style.color);
-        defer alloc.free(fg);
+        defer { unsafe { alloc.free(fg); } }
         const bg = try ansiBgSeq(alloc, parent_style.bg);
-        defer alloc.free(bg);
+        defer { unsafe { alloc.free(bg); } }
         try out.appendSlice(alloc, fg);
         try out.appendSlice(alloc, bg);
         try out.appendSlice(alloc, node.data);
@@ -157,28 +159,27 @@ fn renderPaintNode(
 
 fn replaceSpecialEntities(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     const s1 = try replaceAll(alloc, input, "&sp;", " ");
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     const s2 = try replaceAll(alloc, s1, "&lt;", "<");
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     const s3 = try replaceAll(alloc, s2, "&gt;", ">");
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     const s4 = try replaceAll(alloc, s3, "&quot;", "\"");
-    defer alloc.free(s4);
+    defer { unsafe { alloc.free(s4); } }
     return replaceAll(alloc, s4, "&amp;", "&");
 }
 
 /// Paint RenderKid color-tag markup (e.g. `<red>hello <bg-blue>world</bg-blue></red>`) into ANSI escape codes.
 pub fn paint(alloc: std.mem.Allocator, markup: []const u8): ![]u8 {
-    let wrapped = std.ArrayList(u8).empty;
-    defer wrapped.deinit(alloc);
-    try wrapped.appendSlice(alloc, "<none>");
-    try wrapped.appendSlice(alloc, markup);
-    try wrapped.appendSlice(alloc, "</none>");
+    let wrapped = OwnedBytes.init(alloc);
+    try wrapped.appendSlice("<none>");
+    try wrapped.appendSlice(markup);
+    try wrapped.appendSlice("</none>");
 
     let root = try stringToDom(alloc, wrapped.items);
     defer {
         root.deinit(alloc);
-        alloc.destroy(root);
+        unsafe { alloc.destroy(root); }
     }
 
     let raw = std.ArrayList(u8).empty;
@@ -192,8 +193,7 @@ pub fn paint(alloc: std.mem.Allocator, markup: []const u8): ![]u8 {
 
 /// Strip ANSI CSI SGR escape sequences (`\x1b[...m`) from a string.
 pub fn stripAnsi(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == 0x1B and i + 1 < s.len and s[i + 1] == '[') {
@@ -204,8 +204,8 @@ pub fn stripAnsi(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
                 continue;
             }
         }
-        try out.append(alloc, s[i]);
+        try out.appendByte(s[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

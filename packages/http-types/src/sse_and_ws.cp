@@ -20,6 +20,8 @@ import { trimOws, parseU64, appendU64 } from "./parse_utils.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Server-Sent Events (WHATWG HTML Standard Section 9.2)
 // ============================================================================
@@ -34,7 +36,7 @@ pub struct SseEvent {
 
     /// Create an `SseEvent` carrying `data`.
     pub static fn init(allocator: std.mem.Allocator, data_in: []const u8): !SseEvent {
-        const d = try allocator.dupe(u8, data_in);
+        const d = try unsafe { allocator.dupe(u8, data_in) };
         return SseEvent {
             id_str: null,
             event_str: null,
@@ -45,20 +47,20 @@ pub struct SseEvent {
     }
 
     pub fn deinit(*_) {
-        if (_.id_str != null) _.allocator.free(_.id_str.?);
-        if (_.event_str != null) _.allocator.free(_.event_str.?);
-        _.allocator.free(_.data_str);
+        if (_.id_str != null) unsafe { _.allocator.free(_.id_str.?); }
+        if (_.event_str != null) unsafe { _.allocator.free(_.event_str.?); }
+        unsafe { _.allocator.free(_.data_str); }
     }
 
     pub fn setId(*_, id_in: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, id_in);
-        if (_.id_str != null) _.allocator.free(_.id_str.?);
+        const dup = try unsafe { _.allocator.dupe(u8, id_in) };
+        if (_.id_str != null) unsafe { _.allocator.free(_.id_str.?); }
         _.id_str = dup;
     }
 
     pub fn setEvent(*_, ev_in: []const u8): !void {
-        const dup = try _.allocator.dupe(u8, ev_in);
-        if (_.event_str != null) _.allocator.free(_.event_str.?);
+        const dup = try unsafe { _.allocator.dupe(u8, ev_in) };
+        if (_.event_str != null) unsafe { _.allocator.free(_.event_str.?); }
         _.event_str = dup;
     }
 
@@ -122,12 +124,11 @@ pub struct SseEvent {
 
     /// Parse a single SSE event block (terminated by blank line or end of slice).
     pub static fn parse(allocator: std.mem.Allocator, raw: []const u8): !(SseEvent?) {
-        let data_buf = std.ArrayList(u8).empty;
-        errdefer data_buf.deinit(allocator);
+        let data_buf = OwnedBytes.init(allocator);
         let id_opt: ([]u8)? = null;
-        errdefer if (id_opt != null) allocator.free(id_opt.?);
+        errdefer if (id_opt != null) unsafe { allocator.free(id_opt.?); }
         let ev_opt: ([]u8)? = null;
-        errdefer if (ev_opt != null) allocator.free(ev_opt.?);
+        errdefer if (ev_opt != null) unsafe { allocator.free(ev_opt.?); }
         let retry_opt: u64? = null;
         let has_data = false;
 
@@ -165,15 +166,15 @@ pub struct SseEvent {
             if (val.len > 0 && val[0] == ' ') val = val[1..val.len];
 
             if (std.mem.eql(u8, field, "data")) {
-                if (has_data) try data_buf.append(allocator, '\n');
-                try data_buf.appendSlice(allocator, val);
+                if (has_data) try data_buf.appendByte('\n');
+                try data_buf.appendSlice(val);
                 has_data = true;
             } else if (std.mem.eql(u8, field, "id")) {
-                if (id_opt != null) allocator.free(id_opt.?);
-                id_opt = try allocator.dupe(u8, val);
+                if (id_opt != null) unsafe { allocator.free(id_opt.?); }
+                id_opt = try unsafe { allocator.dupe(u8, val) };
             } else if (std.mem.eql(u8, field, "event")) {
-                if (ev_opt != null) allocator.free(ev_opt.?);
-                ev_opt = try allocator.dupe(u8, val);
+                if (ev_opt != null) unsafe { allocator.free(ev_opt.?); }
+                ev_opt = try unsafe { allocator.dupe(u8, val) };
             } else if (std.mem.eql(u8, field, "retry")) {
                 const parsed_r = parseU64(val);
                 if (parsed_r != null) retry_opt = parsed_r;
@@ -184,10 +185,10 @@ pub struct SseEvent {
         }
 
         if (!has_data && id_opt == null && ev_opt == null && retry_opt == null) {
-            data_buf.deinit(allocator);
+            data_buf.deinit();
             return null;
         }
-        const data_owned = try data_buf.toOwnedSlice(allocator);
+        const data_owned = try data_buf.toOwnedSlice();
         return SseEvent {
             id_str: id_opt,
             event_str: ev_opt,
@@ -238,18 +239,18 @@ pub struct WebSocketHandshakeRequest {
         const key_trimmed = trimOws(key_raw);
         if (key_trimmed.len == 0) return null;
 
-        const k_dup = allocator.dupe(u8, key_trimmed) catch return null;
-        const v_dup = allocator.dupe(u8, trimOws(ver)) catch {
-            allocator.free(k_dup);
+        const k_dup = unsafe { allocator.dupe(u8, key_trimmed) } catch return null;
+        const v_dup = unsafe { allocator.dupe(u8, trimOws(ver)) } catch {
+            unsafe { allocator.free(k_dup); }
             return null;
         };
 
         let proto_dup: ([]u8)? = null;
         const proto_raw = headers.getStr(SEC_WEBSOCKET_PROTOCOL);
         if (proto_raw != null) {
-            proto_dup = allocator.dupe(u8, trimOws(proto_raw.?)) catch {
-                allocator.free(k_dup);
-                allocator.free(v_dup);
+            proto_dup = unsafe { allocator.dupe(u8, trimOws(proto_raw.?)) } catch {
+                unsafe { allocator.free(k_dup); }
+                unsafe { allocator.free(v_dup); }
                 return null;
             };
         }
@@ -257,10 +258,10 @@ pub struct WebSocketHandshakeRequest {
         let ext_dup: ([]u8)? = null;
         const ext_raw = headers.getStr(SEC_WEBSOCKET_EXTENSIONS);
         if (ext_raw != null) {
-            ext_dup = allocator.dupe(u8, trimOws(ext_raw.?)) catch {
-                allocator.free(k_dup);
-                allocator.free(v_dup);
-                if (proto_dup != null) allocator.free(proto_dup.?);
+            ext_dup = unsafe { allocator.dupe(u8, trimOws(ext_raw.?)) } catch {
+                unsafe { allocator.free(k_dup); }
+                unsafe { allocator.free(v_dup); }
+                if (proto_dup != null) unsafe { allocator.free(proto_dup.?); }
                 return null;
             };
         }
@@ -275,10 +276,10 @@ pub struct WebSocketHandshakeRequest {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.key);
-        _.allocator.free(_.version);
-        if (_.protocol != null) _.allocator.free(_.protocol.?);
-        if (_.extensions != null) _.allocator.free(_.extensions.?);
+        unsafe { _.allocator.free(_.key); }
+        unsafe { _.allocator.free(_.version); }
+        if (_.protocol != null) unsafe { _.allocator.free(_.protocol.?); }
+        if (_.extensions != null) unsafe { _.allocator.free(_.extensions.?); }
     }
 }
 

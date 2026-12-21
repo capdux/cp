@@ -1,5 +1,7 @@
 // impl_more::macro_catalog — Complete reference catalog of all 22 impl-more declarative macros
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { MacroKind } from "./macro_engine.cp";
 
 /// Logical category grouping `impl-more` macros.
@@ -85,17 +87,16 @@ pub fn suggestMacroForTrait(trait_name: []const u8): MacroKind? {
 
 /// Render a Markdown reference table of all macros in `MACRO_CATALOG`.
 pub fn formatCatalogMarkdown(allocator: std.mem.Allocator): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "| Macro | Category | Trait | Summary |\n|---|---|---|---|\n");
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("| Macro | Category | Trait | Summary |\n|---|---|---|---|\n");
     for (entry of MACRO_CATALOG) {
         const line = try std.fmt.allocPrint(
             allocator,
             "| `{s}!` | {s} | `{s}` | {s} |\n",
             .{ entry.kind.macroName(), entry.category.label(), entry.target_trait, entry.summary },
         );
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

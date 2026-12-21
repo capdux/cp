@@ -1,5 +1,7 @@
 // Buffered File readers/writers, bounded readers, chunked copiers, and range readers for cap-std::fs::File.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { CapIoError, SeekFrom, crc32Ieee, fnv1a64 } from "cap-primitives";
 import { File } from "./fs_file.cp";
 
@@ -15,7 +17,7 @@ pub struct CapFileBufReader {
 
     pub static fn init(allocator: std.mem.Allocator, file: File, capacity: usize): CapFileBufReader! {
         const cap = if (capacity == 0) 8192 else capacity;
-        const buf = try allocator.alloc(u8, cap);
+        const buf = try unsafe { allocator.alloc(u8, cap) };
         return .{
             .allocator = allocator,
             .file = file,
@@ -28,7 +30,7 @@ pub struct CapFileBufReader {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
         _.file.close();
     }
 
@@ -63,18 +65,17 @@ pub struct CapFileBufReader {
     }
 
     pub fn readUntilAlloc(*_, allocator: std.mem.Allocator, delim: u8, max_len: usize): ([]u8)?! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let saw_data = false;
         while (true) {
             const avail = try _.fillBuf();
             if (avail.len == 0) {
                 if (!saw_data) {
-                    out.deinit(allocator);
+                    out.deinit();
                     return null;
                 }
-                const slice = try out.toOwnedSlice(allocator);
+                const slice = try out.toOwnedSlice();
                 return slice;
             }
             saw_data = true;
@@ -82,15 +83,15 @@ pub struct CapFileBufReader {
                 if (out.items.len + idx > max_len) {
                     return CapIoError.InvalidData;
                 }
-                try out.appendSlice(allocator, avail[0..idx]);
+                try out.appendSlice(avail[0..idx]);
                 _.consume(idx + 1);
-                const slice = try out.toOwnedSlice(allocator);
+                const slice = try out.toOwnedSlice();
                 return slice;
             }
             if (out.items.len + avail.len > max_len) {
                 return CapIoError.InvalidData;
             }
-            try out.appendSlice(allocator, avail);
+            try out.appendSlice(avail);
             _.consume(avail.len);
         }
     }
@@ -99,8 +100,8 @@ pub struct CapFileBufReader {
         const line_opt = try _.readUntilAlloc(allocator, '\n', max_len);
         if (line := line_opt) {
             if (line.len > 0 && line[line.len - 1] == '\r') {
-                const trimmed = try allocator.dupe(u8, line[0..line.len - 1]);
-                allocator.free(line);
+                const trimmed = try unsafe { allocator.dupe(u8, line[0..line.len - 1]) };
+                unsafe { allocator.free(line); }
                 return trimmed;
             }
             return line;
@@ -119,7 +120,7 @@ pub struct CapFileBufWriter {
 
     pub static fn init(allocator: std.mem.Allocator, file: File, capacity: usize): CapFileBufWriter! {
         const cap = if (capacity == 0) 8192 else capacity;
-        const buf = try allocator.alloc(u8, cap);
+        const buf = try unsafe { allocator.alloc(u8, cap) };
         return .{
             .allocator = allocator,
             .file = file,
@@ -131,7 +132,7 @@ pub struct CapFileBufWriter {
 
     pub fn deinit(*_) {
         _.flush() catch {};
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
         _.file.close();
     }
 
@@ -207,7 +208,7 @@ pub struct FileChecksums {
 pub fn computeFileChecksums(allocator: std.mem.Allocator, file: *File, max_bytes: usize): FileChecksums! {
     try file.rewind();
     const data = try file.readToEnd(allocator, max_bytes);
-    defer allocator.free(data);
+    defer { unsafe { allocator.free(data); } }
     return .{
         .bytes = @intCast(data.len),
         .fnv1a = fnv1a64(data),
@@ -222,8 +223,8 @@ pub fn readFileRangeAlloc(
     offset: u64,
     length: usize,
 ): ([]u8)! {
-    let out = try allocator.alloc(u8, length);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(u8, length) };
+    errdefer { unsafe { allocator.free(out); } }
     let total: usize = 0;
     while (total < length) {
         const n = try file.readAt(out[total..], offset + @as(u64, @intCast(total)));
@@ -231,8 +232,8 @@ pub fn readFileRangeAlloc(
         total += n;
     }
     if (total < length) {
-        const shrunk = try allocator.dupe(u8, out[0..total]);
-        allocator.free(out);
+        const shrunk = try unsafe { allocator.dupe(u8, out[0..total]) };
+        unsafe { allocator.free(out); }
         return shrunk;
     }
     return out;
@@ -246,8 +247,8 @@ pub fn copyFileStream(
     chunk_size: usize,
 ): u64! {
     const csize = if (chunk_size == 0) 16384 else chunk_size;
-    let buf = try allocator.alloc(u8, csize);
-    defer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(u8, csize) };
+    defer { unsafe { allocator.free(buf); } }
 
     let total: u64 = 0;
     while (true) {

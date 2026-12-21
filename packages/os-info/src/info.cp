@@ -2,6 +2,8 @@
 // 1:1 port of crates.io/os_info@3.15.0 src/info.rs
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Type } from "./os_type.cp";
 import { Version } from "./version.cp";
 import { Bitness } from "./bitness.cp";
@@ -137,44 +139,43 @@ pub struct Info {
     /// Formats `Info` matching `impl Display for os_info::Info`:
     /// `<os_type>[ <version>][ (<edition>)][ (<codename>)] [<bitness>]`
     pub fn formatTo(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        try out.appendSlice(alloc, _.os_type.displayName());
+        try out.appendSlice(_.os_type.displayName());
         if (!_.version.isUnknown()) {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             const ver_s = try _.version.formatTo(alloc);
-            defer alloc.free(ver_s);
-            try out.appendSlice(alloc, ver_s);
+            defer { unsafe { alloc.free(ver_s); } }
+            try out.appendSlice(ver_s);
         }
         if (ed := _.edition) {
-            try out.appendSlice(alloc, " (");
-            try out.appendSlice(alloc, ed);
-            try out.append(alloc, ')');
+            try out.appendSlice(" (");
+            try out.appendSlice(ed);
+            try out.appendByte(')');
         }
         if (cn := _.codename) {
-            try out.appendSlice(alloc, " (");
-            try out.appendSlice(alloc, cn);
-            try out.append(alloc, ')');
+            try out.appendSlice(" (");
+            try out.appendSlice(cn);
+            try out.appendByte(')');
         }
-        try out.appendSlice(alloc, " [");
-        try out.appendSlice(alloc, _.bitness.displayName());
-        try out.append(alloc, ']');
+        try out.appendSlice(" [");
+        try out.appendSlice(_.bitness.displayName());
+        try out.appendByte(']');
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Releases owned heap strings inside this `Info` instance.
     pub fn deinit(alloc: std.mem.Allocator) {
         _.version.deinit(alloc);
         if (ed := _.edition) {
-            if (ed.len > 0) alloc.free(ed);
+            if (ed.len > 0) unsafe { alloc.free(ed); }
         }
         if (cn := _.codename) {
-            if (cn.len > 0) alloc.free(cn);
+            if (cn.len > 0) unsafe { alloc.free(cn); }
         }
         if (ar := _.architecture) {
-            if (ar.len > 0) alloc.free(ar);
+            if (ar.len > 0) unsafe { alloc.free(ar); }
         }
     }
 
@@ -183,10 +184,10 @@ pub struct Info {
         return Info {
             os_type: _.os_type,
             version: try _.version.clone(alloc),
-            edition: if (ed := _.edition) try alloc.dupe(u8, ed) else null,
-            codename: if (cn := _.codename) try alloc.dupe(u8, cn) else null,
+            edition: if (ed := _.edition) try unsafe { alloc.dupe(u8, ed) } else null,
+            codename: if (cn := _.codename) try unsafe { alloc.dupe(u8, cn) } else null,
             bitness: _.bitness,
-            architecture: if (ar := _.architecture) try alloc.dupe(u8, ar) else null,
+            architecture: if (ar := _.architecture) try unsafe { alloc.dupe(u8, ar) } else null,
         };
     }
 }

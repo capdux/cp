@@ -60,8 +60,8 @@ pub struct ImplKey {
     pub is_rust_opaque: bool;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.inner_rust_name);
-        alloc.free(_.inner_cpp_name);
+        unsafe { alloc.free(_.inner_rust_name); }
+        unsafe { alloc.free(_.inner_cpp_name); }
     }
 
     pub fn eql(other: ImplKey): bool {
@@ -137,8 +137,8 @@ pub struct InstantiationSet {
 
         try _.keys.append(alloc, ImplKey{
             .kind = kind,
-            .inner_rust_name = try alloc.dupe(u8, rust_n),
-            .inner_cpp_name = try alloc.dupe(u8, cpp_n),
+            .inner_rust_name = try unsafe { alloc.dupe(u8, rust_n) },
+            .inner_cpp_name = try unsafe { alloc.dupe(u8, cpp_n) },
             .is_primitive = is_prim,
             .is_shared_struct = is_st,
             .is_shared_enum = is_en,

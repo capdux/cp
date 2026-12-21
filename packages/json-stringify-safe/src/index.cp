@@ -16,9 +16,9 @@ pub struct Serializer {
             try _.keys.append(alloc, key);
             if (idx := std.mem.indexOfScalar(*const anyopaque, _.stack.items, val)) {
                 if (cb := _.cycle_replacer) return try cb(alloc, owner, key, val);
-                if (idx == 0) return try alloc.dupe(u8, "[Circular ~]");
+                if (idx == 0) return try unsafe { alloc.dupe(u8, "[Circular ~]") };
                 const path = try std.mem.join(alloc, ".", _.keys.items[0..idx]);
-                defer alloc.free(path);
+                defer { unsafe { alloc.free(path); } }
                 return try std.fmt.allocPrint(alloc, "[Circular ~.{s}]", .{path});
             }
         } else try _.stack.append(alloc, val);

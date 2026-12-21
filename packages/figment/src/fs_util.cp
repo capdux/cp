@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 let g_tempdir_counter: u64 = 1;
 
 fn toNullTerminated(path: []const u8, buf: *[4096]u8): ([*:0]const u8)? {
@@ -85,20 +87,19 @@ pub fn fsReadFileAlloc(alloc: std.mem.Allocator, path: []const u8): ([]u8)?! {
     if (fd < 0) return null;
     defer * = std.c.close(fd);
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let chunk: [4096]u8 = undefined;
     while (true) {
         const n = std.c.read(fd, &chunk, chunk.len);
         if (n < 0) {
-            out.deinit(alloc);
+            out.deinit();
             return null;
         }
         if (n == 0) break;
-        out.appendSlice(alloc, chunk[0..(n as usize)])?;
+        out.appendSlice(chunk[0..(n as usize)])?;
     }
-    return out.toOwnedSlice(alloc)?;
+    return out.toOwnedSlice()?;
 }
 
 /// Removes a regular file at `path`.
@@ -129,7 +130,7 @@ pub fn fsRemoveTree(alloc: std.mem.Allocator, path: []const u8) {
         const name = std.mem.span(name_ptr);
         if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
         const child = std.fmt.allocPrint(alloc, "{s}/{s}", .{ path, name }) catch continue;
-        defer alloc.free(child);
+        defer { unsafe { alloc.free(child); } }
         if (fsIsDir(child)) {
             fsRemoveTree(alloc, child);
         } else {

@@ -7,6 +7,8 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { writeFileSync } from "cap:fs";
 import {
     CdpEndpoint,
@@ -36,8 +38,8 @@ pub fn saveBase64ScreenshotFile(path: []const u8, b64_data: []const u8): void!Pl
     if (path.len == 0 || b64_data.len == 0) return;
     const alloc = std.heap.page_allocator;
     const dec_len = std.base64.standard.Decoder.calcSizeForSlice(b64_data) catch return PlaywrightError.ProtocolError;
-    const raw = alloc.alloc(u8, dec_len) catch return PlaywrightError.OutOfMemory;
-    defer alloc.free(raw);
+    const raw = unsafe { alloc.alloc(u8, dec_len) } catch return PlaywrightError.OutOfMemory;
+    defer { unsafe { alloc.free(raw); } }
     std.base64.standard.Decoder.decode(raw, b64_data) catch return PlaywrightError.ProtocolError;
     * = writeFileSync(path, raw);
 }
@@ -115,8 +117,8 @@ fn sendCdpDyn(
 ): ([]const u8)!PlaywrightError {
     if (endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
     const alloc = std.heap.page_allocator;
-    const fbuf = alloc.alloc(u8, params_json.len + method.len + session_id.len + 256) catch return PlaywrightError.OutOfMemory;
-    defer alloc.free(fbuf);
+    const fbuf = unsafe { alloc.alloc(u8, params_json.len + method.len + session_id.len + 256) } catch return PlaywrightError.OutOfMemory;
+    defer { unsafe { alloc.free(fbuf); } }
     const cmd_id = endpoint.sendCommand(session_id, method, params_json, fbuf) catch |e| {
         return switch (e) {
             error.NotConnected => PlaywrightError.NotConnected,
@@ -230,7 +232,7 @@ pub struct JSHandle {
         const prim = _.primitiveJson();
         if (prim.len >= 2 && prim[0] == '"' && prim[prim.len - 1] == '"') {
             const unesc = unescapeJsonString(alloc, prim[1 .. prim.len - 1])?;
-            defer alloc.free(unesc);
+            defer { unsafe { alloc.free(unesc); } }
             out.appendSlice(alloc, unesc) catch return PlaywrightError.OutOfMemory;
         } else if (prim.len > 0) {
             out.appendSlice(alloc, prim) catch return PlaywrightError.OutOfMemory;
@@ -244,7 +246,7 @@ pub struct JSHandle {
     pub fn jsonValue(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
         if (_.disposed) return PlaywrightError.ProtocolError;
         if (_.object_id_len == 0) {
-            return alloc.dupe(u8, _.primitiveJson()) catch return PlaywrightError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, _.primitiveJson()) } catch return PlaywrightError.OutOfMemory;
         }
 
         let pbuf: std.ArrayList(u8) = .empty;
@@ -259,15 +261,15 @@ pub struct JSHandle {
         }
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
-                return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, raw_val) } catch return PlaywrightError.OutOfMemory;
             }
             if (st := CdpFrameScanner.extractTopLevelField(result_obj, "subtype", true)) {
                 if (std.mem.eql(u8, st, "null")) {
-                    return alloc.dupe(u8, "null") catch return PlaywrightError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, "null") } catch return PlaywrightError.OutOfMemory;
                 }
             }
         }
-        return alloc.dupe(u8, "undefined") catch return PlaywrightError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "undefined") } catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn getProperty(property_name: []const u8): JSHandle!PlaywrightError {
@@ -362,7 +364,7 @@ pub struct JSHandle {
                         }
                     }
                     if (dup) continue;
-                    const name_copy = alloc.dupe(u8, pname) catch return PlaywrightError.OutOfMemory;
+                    const name_copy = unsafe { alloc.dupe(u8, pname) } catch return PlaywrightError.OutOfMemory;
                     out.append(alloc, JSPropertyEntry{
                         name: name_copy,
                         value: JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, pval_json),
@@ -382,13 +384,12 @@ pub struct JSHandle {
         let res: []const u8 = "";
         if (_.object_id_len == 0) {
             const prim_expr = if (_.primitive_json_len > 0) _.primitiveJson() else "undefined";
-            let expr_buf: std.ArrayList(u8) = .empty;
-            defer expr_buf.deinit(alloc);
-            expr_buf.appendSlice(alloc, "(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(alloc, prim_expr) catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(alloc, "); const __fn = (") catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(alloc, fn_expr) catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
+            let expr_buf = OwnedBytes.init(alloc);
+            expr_buf.appendSlice("(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(prim_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice("); const __fn = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(fn_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice("); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
 
             pbuf.appendSlice(alloc, "{\"expression\":\"") catch return PlaywrightError.OutOfMemory;
             appendJsonEsc(alloc, &pbuf, expr_buf.items)?;
@@ -413,18 +414,18 @@ pub struct JSHandle {
                 return unescapeJsonString(alloc, val);
             }
             if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
-                return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, raw_val) } catch return PlaywrightError.OutOfMemory;
             }
             if (unser := CdpFrameScanner.extractTopLevelField(result_obj, "unserializableValue", true)) {
-                return alloc.dupe(u8, unser) catch return PlaywrightError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, unser) } catch return PlaywrightError.OutOfMemory;
             }
             if (st := CdpFrameScanner.extractTopLevelField(result_obj, "subtype", true)) {
                 if (std.mem.eql(u8, st, "null")) {
-                    return alloc.dupe(u8, "null") catch return PlaywrightError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, "null") } catch return PlaywrightError.OutOfMemory;
                 }
             }
         }
-        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "") } catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn evaluateHandle(fn_expr: []const u8): JSHandle!PlaywrightError {
@@ -436,13 +437,12 @@ pub struct JSHandle {
         let res: []const u8 = "";
         if (_.object_id_len == 0) {
             const prim_expr = if (_.primitive_json_len > 0) _.primitiveJson() else "undefined";
-            let expr_buf: std.ArrayList(u8) = .empty;
-            defer expr_buf.deinit(alloc);
-            expr_buf.appendSlice(alloc, "(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(alloc, prim_expr) catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(alloc, "); const __fn = (") catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(alloc, fn_expr) catch return PlaywrightError.OutOfMemory;
-            expr_buf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
+            let expr_buf = OwnedBytes.init(alloc);
+            expr_buf.appendSlice("(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(prim_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice("); const __fn = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(fn_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice("); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
 
             pbuf.appendSlice(alloc, "{\"expression\":\"") catch return PlaywrightError.OutOfMemory;
             appendJsonEsc(alloc, &pbuf, expr_buf.items)?;
@@ -517,7 +517,7 @@ pub struct ElementHandle {
             return _.handle.toString(alloc);
         };
         if (preview.len == 0) {
-            alloc.free(preview);
+            unsafe { alloc.free(preview); }
             return _.handle.toString(alloc);
         }
         return preview;
@@ -543,7 +543,7 @@ pub struct ElementHandle {
         js_buf.appendSlice(alloc, "\")") catch return PlaywrightError.OutOfMemory;
         const val = _.handle.evaluate(alloc, js_buf.items)?;
         if (std.mem.eql(u8, val, "null") || val.len == 0) {
-            alloc.free(val);
+            unsafe { alloc.free(val); }
             return null;
         }
         return val;
@@ -552,14 +552,14 @@ pub struct ElementHandle {
     pub fn isVisible(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(alloc, "el => { if (!el || !el.isConnected) return false; const st = getComputedStyle(el); if (st.visibility === 'hidden' || st.display === 'none') return false; const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) return true; const rects = el.getClientRects(); for (let i = 0; i < rects.length; i++) { if (rects[i].width > 0 && rects[i].height > 0) return true; } return false; }")?;
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         return std.mem.eql(u8, res, "true");
     }
 
     pub fn isEnabled(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return false; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return false; } } const er = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); const et = (el.tagName || '').toUpperCase(); const canAriaDis = er ? /^(application|button|composite|gridcell|group|input|link|menuitem|scrollbar|separator|tab|checkbox|columnheader|combobox|grid|listbox|menu|menubar|menuitemcheckbox|menuitemradio|option|radio|radiogroup|row|rowheader|searchbox|select|slider|spinbutton|switch|tablist|textbox|toolbar|tree|treegrid|treeitem)$/.test(er) : (et === 'BUTTON' || et === 'INPUT' || et === 'SELECT' || et === 'TEXTAREA' || et === 'OPTION' || et === 'OPTGROUP' || et === 'FIELDSET' || (et === 'A' && el.hasAttribute && el.hasAttribute('href'))); if (canAriaDis) { for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { const ad = p.getAttribute && p.getAttribute('aria-disabled'); if (ad === 'true') return false; } } return true; }")?;
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         return std.mem.eql(u8, res, "true");
     }
 
@@ -569,7 +569,7 @@ pub struct ElementHandle {
             alloc,
             "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea,button') || el; } if (!el || el.nodeType !== 1) return '__ERR__'; const tag = (el.tagName || '').toUpperCase(); const tp = (el.type || '').toLowerCase(); if (tag === 'INPUT' && (tp === 'checkbox' || tp === 'radio')) return el.checked ? 'true' : 'false'; if (tag === 'OPTION') return el.selected ? 'true' : 'false'; const aria = el.getAttribute && el.getAttribute('aria-checked'); if (aria === 'true' || aria === 'false' || aria === 'mixed') return aria === 'true' ? 'true' : 'false'; const role = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || role === 'option' || role === 'treeitem') return aria === 'true' ? 'true' : 'false'; return '__ERR__'; }",
         )?;
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         if (std.mem.eql(u8, res, "__ERR__")) return PlaywrightError.ProtocolError;
         return std.mem.eql(u8, res, "true");
     }
@@ -580,7 +580,7 @@ pub struct ElementHandle {
             alloc,
             "el => { if (!el) return '__NOT_EL__'; if (!el.isConnected) return '__DETACHED__'; if (el.nodeType === 1) { el.click(); return 'OK'; } if (el.nodeType === 3) { const rg = document.createRange(); rg.selectNodeContents(el); const r = rg.getBoundingClientRect(); if (r.width > 0 || r.height > 0) return 'PT:' + (r.left + r.width / 2) + ',' + (r.top + r.height / 2); if (el.parentElement && typeof el.parentElement.click === 'function') { el.parentElement.click(); return 'OK'; } return '__NOT_EL__'; } return '__NOT_EL__'; }",
         )?;
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         if (std.mem.eql(u8, res, "__DETACHED__")) return PlaywrightError.TargetNotFound;
         if (std.mem.eql(u8, res, "__NOT_EL__")) return PlaywrightError.ProtocolError;
         if (std.mem.startsWith(u8, res, "PT:")) {
@@ -605,7 +605,7 @@ pub struct ElementHandle {
             alloc,
             "el => { if (!el || el.nodeType !== 1) return '__NOT_EL__'; if (!el.isConnected) return '__DETACHED__'; if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); const r = el.getBoundingClientRect(); if (r.width <= 0 && r.height <= 0) return '__ZERO__'; return (r.left + r.width / 2) + ',' + (r.top + r.height / 2); }",
         )?;
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         if (std.mem.eql(u8, res, "__DETACHED__")) return PlaywrightError.TargetNotFound;
         if (std.mem.eql(u8, res, "__NOT_EL__") || std.mem.eql(u8, res, "__ZERO__")) return PlaywrightError.ProtocolError;
         if (comma := std.mem.indexOfScalar(u8, res, ',')) {
@@ -664,7 +664,7 @@ pub struct ElementHandle {
         appendJsonEsc(alloc, &js_buf, value)?;
         js_buf.appendSlice(alloc, "\"; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return true; }") catch return PlaywrightError.OutOfMemory;
         const res = _.handle.evaluate(alloc, js_buf.items)?;
-        alloc.free(res);
+        unsafe { alloc.free(res); }
     }
 
     pub fn isHidden(): bool!PlaywrightError {
@@ -675,14 +675,14 @@ pub struct ElementHandle {
     pub fn isDisabled(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return true; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return true; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return true; } } const er = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); const et = (el.tagName || '').toUpperCase(); const canAriaDis = er ? /^(application|button|composite|gridcell|group|input|link|menuitem|scrollbar|separator|tab|checkbox|columnheader|combobox|grid|listbox|menu|menubar|menuitemcheckbox|menuitemradio|option|radio|radiogroup|row|rowheader|searchbox|select|slider|spinbutton|switch|tablist|textbox|toolbar|tree|treegrid|treeitem)$/.test(er) : (et === 'BUTTON' || et === 'INPUT' || et === 'SELECT' || et === 'TEXTAREA' || et === 'OPTION' || et === 'OPTGROUP' || et === 'FIELDSET' || (et === 'A' && el.hasAttribute && el.hasAttribute('href'))); if (canAriaDis) { for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { const ad = p.getAttribute && p.getAttribute('aria-disabled'); if (ad === 'true') return true; } } return false; }")?;
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         return std.mem.eql(u8, res, "true");
     }
 
     pub fn isEditable(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea') || el; } if (!el || el.disabled || el.readOnly) return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return false; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { const ad = p.getAttribute && p.getAttribute('aria-disabled'); if (ad === 'true') return false; } return Boolean(el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'); }")?;
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         return std.mem.eql(u8, res, "true");
     }
 
@@ -693,13 +693,13 @@ pub struct ElementHandle {
     pub fn focus(): void!PlaywrightError {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(alloc, "el => { if (typeof el.focus === 'function') el.focus(); return true; }")?;
-        alloc.free(res);
+        unsafe { alloc.free(res); }
     }
 
     pub fn dblclick(): void!PlaywrightError {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(alloc, "el => { el.dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); return true; }")?;
-        alloc.free(res);
+        unsafe { alloc.free(res); }
     }
 
     pub fn clickWithOptions(opts: ActionabilityOptions): void!PlaywrightError {
@@ -726,7 +726,7 @@ pub struct ElementHandle {
             while (true) {
                 const res = _.handle.evaluate(alloc, check_js)?;
                 const ok = std.mem.eql(u8, res, "OK");
-                alloc.free(res);
+                unsafe { alloc.free(res); }
                 if (ok) break;
                 if (elapsed_ms >= opts.timeout_ms) {
                     return PlaywrightError.Timeout;
@@ -762,7 +762,7 @@ pub struct ElementHandle {
         else
             "el => { if (el.checked) { el.checked = false; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); } return true; }";
         const res = _.handle.evaluate(alloc, expr)?;
-        alloc.free(res);
+        unsafe { alloc.free(res); }
     }
 
     pub fn selectOption(value: []const u8): void!PlaywrightError {
@@ -773,13 +773,13 @@ pub struct ElementHandle {
         appendJsonEsc(alloc, &js_buf, value)?;
         js_buf.appendSlice(alloc, "\"; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return true; }") catch return PlaywrightError.OutOfMemory;
         const res = _.handle.evaluate(alloc, js_buf.items)?;
-        alloc.free(res);
+        unsafe { alloc.free(res); }
     }
 
     pub fn boundingBox(): (ElementBox?)!PlaywrightError {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(alloc, "el => { if (!el || !el.isConnected) return ''; const st = getComputedStyle(el); if (st.display === 'none') return ''; const r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0 && el.getClientRects().length === 0) return ''; return r.x + ',' + r.y + ',' + r.width + ',' + r.height; }")?;
-        defer alloc.free(res);
+        defer { unsafe { alloc.free(res); } }
         if (res.len == 0) return null;
         let parts: [4]f64 = .{ 0.0, 0.0, 0.0, 0.0 };
         let idx: usize = 0;
@@ -847,9 +847,9 @@ pub struct ElementHandle {
         const props = arr_h.getProperties(alloc)?;
         defer {
             for (p of props) {
-                alloc.free(p.name);
+                unsafe { alloc.free(p.name); }
             }
-            alloc.free(props);
+            unsafe { alloc.free(props); }
         }
         let out: std.ArrayList(ElementHandle) = .empty;
         errdefer out.deinit(alloc);
@@ -887,7 +887,7 @@ pub struct ElementHandle {
         if (_.handle.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         const alloc = std.heap.page_allocator;
         const _sc = _.handle.evaluate(alloc, "el => { if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return true; }") catch "";
-        if (_sc.len > 0) alloc.free(_sc);
+        if (_sc.len > 0) unsafe { alloc.free(_sc); }
 
         let clip_val = ScreenshotClip{};
         let has_clip = false;
@@ -954,7 +954,7 @@ pub struct ElementHandle {
             )?;
             const is_ok = std.mem.eql(u8, res, "OK");
             const is_det = std.mem.eql(u8, res, "DETACHED");
-            alloc.free(res);
+            unsafe { alloc.free(res); }
             if (is_ok) return;
             if (is_det) return PlaywrightError.TargetNotFound;
             if (elapsed >= timeout_ms) return PlaywrightError.Timeout;
@@ -977,7 +977,7 @@ pub struct ElementHandle {
             "el => { if (!el || !el.isConnected) return 'DETACHED'; if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') { el.focus(); el.select(); return 'OK'; } const range = document.createRange(); range.selectNodeContents(el); const sel = window.getSelection(); if (sel) { sel.removeAllRanges(); sel.addRange(range); } return 'OK'; }",
         )?;
         const is_det = std.mem.eql(u8, res, "DETACHED");
-        alloc.free(res);
+        unsafe { alloc.free(res); }
         if (is_det) return PlaywrightError.TargetNotFound;
     }
 
@@ -1007,7 +1007,7 @@ pub struct ElementHandle {
             const res = _.handle.evaluate(alloc, check_js)?;
             const is_ok = std.mem.eql(u8, res, "OK");
             const is_det = std.mem.eql(u8, res, "DETACHED");
-            alloc.free(res);
+            unsafe { alloc.free(res); }
             if (is_ok) return;
             if (is_det) return PlaywrightError.TargetNotFound;
             if (elapsed >= timeout_ms) return PlaywrightError.Timeout;

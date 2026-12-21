@@ -104,7 +104,7 @@ pub struct Tag {
     /// Formats the tag for debugging (e.g. `"Tag::Default"` or `"Tag(Global, 5)"`).
     fn formatAlloc(alloc: std.mem.Allocator): ([]u8)! {
         if (_.isDefault()) {
-            return alloc.dupe(u8, "Tag::Default");
+            return unsafe { alloc.dupe(u8, "Tag::Default") };
         }
         return std.fmt.allocPrint(alloc, "Tag({s}, {d})", .{ _.profileTag().name(), _.metadataId() });
     }

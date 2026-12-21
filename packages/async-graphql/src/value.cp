@@ -2,6 +2,8 @@
 // Ported from crates.io/async-graphql@7.2.1 src/{error,base,request,response}.rs
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub err GqlErr {
     SyntaxError,
     UnexpectedToken,
@@ -47,7 +49,7 @@ pub struct PathSegment {
     pub index_val: usize = 0;
 
     pub static fn field(alloc: std.mem.Allocator, name: string): !PathSegment {
-        return PathSegment{ kind: .Field, field_name: alloc.dupe(u8, name)? };
+        return PathSegment{ kind: .Field, field_name: unsafe { alloc.dupe(u8, name) }? };
     }
 
     pub static fn index(idx: usize): PathSegment {
@@ -56,7 +58,7 @@ pub struct PathSegment {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.kind == .Field && _.field_name.len > 0) {
-            alloc.free(_.field_name);
+            unsafe { alloc.free(_.field_name); }
         }
     }
 }
@@ -68,21 +70,20 @@ pub struct ServerError {
     pub path: std.ArrayListUnmanaged(PathSegment);
 
     pub static fn init(alloc: std.mem.Allocator, message: string, pos: Pos?): !ServerError {
-        let locs = std.ArrayListUnmanaged(Pos).empty;
-        errdefer locs.deinit(alloc);
+        let locs = ManagedVec<Pos>.init(alloc);
         if (p := pos) {
-            locs.append(alloc, p)?;
+            locs.push(p)?;
         }
         return ServerError{
             alloc: alloc,
-            message: alloc.dupe(u8, message)?,
+            message: unsafe { alloc.dupe(u8, message) }?,
             locations: locs,
             path: std.ArrayListUnmanaged(PathSegment).empty,
         };
     }
 
     pub fn deinit(*_) {
-        if (_.message.len > 0) { _.alloc.free(_.message); }
+        if (_.message.len > 0) { unsafe { _.alloc.free(_.message); } }
         _.locations.deinit(_.alloc);
         let i: usize = 0;
         while (i < _.path.items.len) {
@@ -102,7 +103,7 @@ pub struct ServerError {
                 if (i > 0) { out.append(alloc, ',')?; }
                 const loc = _.locations.items[i];
                 const s = std.fmt.allocPrint(alloc, "{{\"line\":{d},\"column\":{d}}}", .{ loc.line, loc.column })?;
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 out.appendSlice(alloc, s)?;
                 i += 1;
             }
@@ -143,11 +144,11 @@ pub struct Value {
     pub static fn floatVal(v: f64): Value { return Value{ kind: .Float, float_val: v }; }
 
     pub static fn stringVal(alloc: std.mem.Allocator, s: string): !Value {
-        return Value{ kind: .String, str_val: alloc.dupe(u8, s)? };
+        return Value{ kind: .String, str_val: unsafe { alloc.dupe(u8, s) }? };
     }
 
     pub static fn enumVal(alloc: std.mem.Allocator, s: string): !Value {
-        return Value{ kind: .Enum, str_val: alloc.dupe(u8, s)? };
+        return Value{ kind: .Enum, str_val: unsafe { alloc.dupe(u8, s) }? };
     }
 
     pub static fn listVal(): Value {
@@ -160,7 +161,7 @@ pub struct Value {
 
     pub fn listPush(*_, alloc: std.mem.Allocator, item: Value): !void {
         if (_.kind != .List) { return GqlErr.TypeMismatch; }
-        let p = alloc.create(Value)?;
+        let p = unsafe { alloc.create(Value) }?;
         p.* = item;
         _.list_val.append(alloc, p)?;
     }
@@ -176,9 +177,9 @@ pub struct Value {
             }
             i += 1;
         }
-        const kdup = alloc.dupe(u8, key)?;
-        errdefer alloc.free(kdup);
-        let p = alloc.create(Value)?;
+        const kdup = unsafe { alloc.dupe(u8, key) }?;
+        errdefer { unsafe { alloc.free(kdup); } }
+        let p = unsafe { alloc.create(Value) }?;
         p.* = val;
         _.obj_val.append(alloc, ObjectEntry{ key: kdup, value: p })?;
     }
@@ -198,14 +199,14 @@ pub struct Value {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.kind) {
             .String, .Enum => {
-                if (_.str_val.len > 0) { alloc.free(_.str_val); }
+                if (_.str_val.len > 0) { unsafe { alloc.free(_.str_val); } }
                 _.str_val = &.{};
             },
             .List => {
                 let i: usize = 0;
                 while (i < _.list_val.items.len) {
                     _.list_val.items[i].deinit(alloc);
-                    alloc.destroy(_.list_val.items[i]);
+                    unsafe { alloc.destroy(_.list_val.items[i]); }
                     i += 1;
                 }
                 _.list_val.deinit(alloc);
@@ -213,9 +214,9 @@ pub struct Value {
             .Object => {
                 let i: usize = 0;
                 while (i < _.obj_val.items.len) {
-                    alloc.free(_.obj_val.items[i].key);
+                    unsafe { alloc.free(_.obj_val.items[i].key); }
                     _.obj_val.items[i].value.deinit(alloc);
-                    alloc.destroy(_.obj_val.items[i].value);
+                    unsafe { alloc.destroy(_.obj_val.items[i].value); }
                     i += 1;
                 }
                 _.obj_val.deinit(alloc);

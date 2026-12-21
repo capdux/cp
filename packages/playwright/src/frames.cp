@@ -85,19 +85,19 @@ pub struct Frame {
         _.html_content = .empty;
         for (child of _.child_frames.items) {
             child.deinit();
-            _.allocator.destroy(child);
+            unsafe { _.allocator.destroy(child); }
         }
         _.child_frames.deinit(_.allocator);
         _.child_frames = .empty;
         for (dchild of _.detached_frames.items) {
             dchild.deinit();
-            _.allocator.destroy(dchild);
+            unsafe { _.allocator.destroy(dchild); }
         }
         _.detached_frames.deinit(_.allocator);
         _.detached_frames = .empty;
 
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
@@ -109,9 +109,9 @@ pub struct Frame {
 
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { _.allocator.dupe(u8, s) } catch return PlaywrightError.OutOfMemory;
         _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+            unsafe { _.allocator.free(duped); }
             return PlaywrightError.OutOfMemory;
         };
         return duped;
@@ -219,14 +219,14 @@ pub struct Frame {
         const fname = _.intern(child_name)?;
         const furl = _.intern(if (child_url.len > 0) child_url else "about:blank")?;
 
-        let child = _.allocator.create(Frame) catch return PlaywrightError.OutOfMemory;
+        let child = unsafe { _.allocator.create(Frame) } catch return PlaywrightError.OutOfMemory;
         child.* = Frame.init(_.allocator, _.endpoint, _.session_id, fid, fname, furl, _);
         child.default_timeout_ms = _.default_timeout_ms;
         child.page_handle = _.page_handle;
 
         _.child_frames.append(_.allocator, child) catch {
             child.deinit();
-            _.allocator.destroy(child);
+            unsafe { _.allocator.destroy(child); }
             return PlaywrightError.OutOfMemory;
         };
         return child;
@@ -374,10 +374,10 @@ pub struct Frame {
     static fn extractEvalString(alloc: std.mem.Allocator, res: []const u8): ([]u8)!PlaywrightError {
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, val) } catch return PlaywrightError.OutOfMemory;
             }
         }
-        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "") } catch return PlaywrightError.OutOfMemory;
     }
 
     static fn extractEvalBool(res: []const u8, default_val: bool): bool {
@@ -454,8 +454,8 @@ pub struct Frame {
 
     pub fn evaluate(*_, expression: []const u8): ([]const u8)!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
-        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
-        defer _.allocator.free(dyn_params);
+        const dyn_params = unsafe { _.allocator.alloc(u8, expression.len * 6 + 256) } catch return PlaywrightError.OutOfMemory;
+        defer { unsafe { _.allocator.free(dyn_params); } }
 
         let ctx_id = _.resolveContextId()?;
         const req = RuntimeDomain.evaluate(
@@ -496,8 +496,8 @@ pub struct Frame {
         expression: []const u8,
     ): ([]u8)!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
-        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
-        defer _.allocator.free(dyn_params);
+        const dyn_params = unsafe { _.allocator.alloc(u8, expression.len * 6 + 256) } catch return PlaywrightError.OutOfMemory;
+        defer { unsafe { _.allocator.free(dyn_params); } }
 
         const ctx_id = _.resolveContextId()?;
         const req = RuntimeDomain.evaluate(
@@ -517,27 +517,27 @@ pub struct Frame {
         }
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, val) } catch return PlaywrightError.OutOfMemory;
             }
             if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
-                return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, raw_val) } catch return PlaywrightError.OutOfMemory;
             }
             if (unser := CdpFrameScanner.extractTopLevelField(result_obj, "unserializableValue", true)) {
-                return alloc.dupe(u8, unser) catch return PlaywrightError.OutOfMemory;
+                return unsafe { alloc.dupe(u8, unser) } catch return PlaywrightError.OutOfMemory;
             }
             if (st := CdpFrameScanner.extractTopLevelField(result_obj, "subtype", true)) {
                 if (std.mem.eql(u8, st, "null")) {
-                    return alloc.dupe(u8, "null") catch return PlaywrightError.OutOfMemory;
+                    return unsafe { alloc.dupe(u8, "null") } catch return PlaywrightError.OutOfMemory;
                 }
             }
         }
-        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "") } catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn evaluateHandle(*_, expression: []const u8): JSHandle!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
-        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
-        defer _.allocator.free(dyn_params);
+        const dyn_params = unsafe { _.allocator.alloc(u8, expression.len * 6 + 256) } catch return PlaywrightError.OutOfMemory;
+        defer { unsafe { _.allocator.free(dyn_params); } }
         let ctx_id = _.resolveContextId()?;
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
@@ -594,9 +594,9 @@ pub struct Frame {
         const props = arr_h.getProperties(alloc)?;
         defer {
             for (p of props) {
-                alloc.free(p.name);
+                unsafe { alloc.free(p.name); }
             }
-            alloc.free(props);
+            unsafe { alloc.free(props); }
         }
         let out: std.ArrayList(ElementHandle) = .empty;
         errdefer out.deinit(alloc);

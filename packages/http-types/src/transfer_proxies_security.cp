@@ -186,7 +186,7 @@ pub struct Te {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(TE, val);
     }
 }
@@ -214,30 +214,30 @@ pub struct Forwarded {
     }
 
     pub fn deinit(*_) {
-        if (_.by_val != null) _.allocator.free(_.by_val.?);
-        if (_.for_val != null) _.allocator.free(_.for_val.?);
-        if (_.host_val != null) _.allocator.free(_.host_val.?);
-        if (_.proto_val != null) _.allocator.free(_.proto_val.?);
+        if (_.by_val != null) unsafe { _.allocator.free(_.by_val.?); }
+        if (_.for_val != null) unsafe { _.allocator.free(_.for_val.?); }
+        if (_.host_val != null) unsafe { _.allocator.free(_.host_val.?); }
+        if (_.proto_val != null) unsafe { _.allocator.free(_.proto_val.?); }
     }
 
     pub fn setBy(*_, v: []const u8): !void {
-        if (_.by_val != null) _.allocator.free(_.by_val.?);
-        _.by_val = try _.allocator.dupe(u8, v);
+        if (_.by_val != null) unsafe { _.allocator.free(_.by_val.?); }
+        _.by_val = try unsafe { _.allocator.dupe(u8, v) };
     }
 
     pub fn setForwardedFor(*_, v: []const u8): !void {
-        if (_.for_val != null) _.allocator.free(_.for_val.?);
-        _.for_val = try _.allocator.dupe(u8, v);
+        if (_.for_val != null) unsafe { _.allocator.free(_.for_val.?); }
+        _.for_val = try unsafe { _.allocator.dupe(u8, v) };
     }
 
     pub fn setHost(*_, v: []const u8): !void {
-        if (_.host_val != null) _.allocator.free(_.host_val.?);
-        _.host_val = try _.allocator.dupe(u8, v);
+        if (_.host_val != null) unsafe { _.allocator.free(_.host_val.?); }
+        _.host_val = try unsafe { _.allocator.dupe(u8, v) };
     }
 
     pub fn setProto(*_, v: []const u8): !void {
-        if (_.proto_val != null) _.allocator.free(_.proto_val.?);
-        _.proto_val = try _.allocator.dupe(u8, v);
+        if (_.proto_val != null) unsafe { _.allocator.free(_.proto_val.?); }
+        _.proto_val = try unsafe { _.allocator.dupe(u8, v) };
     }
 
     pub fn by(): ([]const u8)? {
@@ -361,7 +361,7 @@ pub struct Forwarded {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(FORWARDED, val);
     }
 }
@@ -394,8 +394,8 @@ pub struct CspDirectiveEntry {
     pub value: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.directive);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.directive); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -427,9 +427,9 @@ pub struct ContentSecurityPolicy {
     }
 
     pub fn pushDirective(*_, directive: []const u8, value: []const u8): !void {
-        const d = try _.allocator.dupe(u8, directive);
-        errdefer _.allocator.free(d);
-        const v = try _.allocator.dupe(u8, value);
+        const d = try unsafe { _.allocator.dupe(u8, directive) };
+        errdefer { unsafe { _.allocator.free(d); } }
+        const v = try unsafe { _.allocator.dupe(u8, value) };
         try _.entries.append(_.allocator, CspDirectiveEntry { directive: d, value: v });
     }
 
@@ -451,7 +451,7 @@ pub struct ContentSecurityPolicy {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         const hdr = if (_.report_only) CONTENT_SECURITY_POLICY_REPORT_ONLY else CONTENT_SECURITY_POLICY;
         * = try headers.insert(hdr, val);
     }
@@ -492,7 +492,7 @@ pub struct TimingAllowOrigin {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.origins.items.len) {
-            _.allocator.free(_.origins.items[i]);
+            unsafe { _.allocator.free(_.origins.items[i]); }
             i += 1;
         }
         _.origins.deinit(_.allocator);
@@ -503,12 +503,12 @@ pub struct TimingAllowOrigin {
             _.allow_all = true;
             return;
         }
-        const dup = try _.allocator.dupe(u8, trimOws(origin));
+        const dup = try unsafe { _.allocator.dupe(u8, trimOws(origin)) };
         try _.origins.append(_.allocator, dup);
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        if (_.allow_all) return allocator.dupe(u8, "*");
+        if (_.allow_all) return unsafe { allocator.dupe(u8, "*") };
         let out = std.ArrayList(u8).empty;
         errdefer out.deinit(allocator);
         let i: usize = 0;
@@ -522,7 +522,7 @@ pub struct TimingAllowOrigin {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(TIMING_ALLOW_ORIGIN, val);
     }
 }
@@ -604,7 +604,7 @@ pub struct Allow {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(ALLOW, val);
     }
 }
@@ -669,7 +669,7 @@ pub struct Referer {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, url_in: []const u8): !Referer {
-        const dup = try allocator.dupe(u8, url_in);
+        const dup = try unsafe { allocator.dupe(u8, url_in) };
         return Referer { url_str: dup, allocator: allocator };
     }
 
@@ -679,7 +679,7 @@ pub struct Referer {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.url_str);
+        unsafe { _.allocator.free(_.url_str); }
     }
 
     pub fn url(): []const u8 {
@@ -725,12 +725,12 @@ pub struct RetryAfter {
             return out.toOwnedSlice(allocator);
         }
         let buf: [32]u8 = undefined;
-        return allocator.dupe(u8, _.date.?.formatImf(&buf));
+        return unsafe { allocator.dupe(u8, _.date.?.formatImf(&buf)) };
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(RETRY_AFTER, val);
     }
 }
@@ -741,7 +741,7 @@ pub struct SourceMap {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, url_in: []const u8): !SourceMap {
-        const dup = try allocator.dupe(u8, url_in);
+        const dup = try unsafe { allocator.dupe(u8, url_in) };
         return SourceMap { url_str: dup, allocator: allocator };
     }
 
@@ -751,7 +751,7 @@ pub struct SourceMap {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.url_str);
+        unsafe { _.allocator.free(_.url_str); }
     }
 
     pub fn url(): []const u8 {
@@ -817,14 +817,14 @@ pub struct TraceContext {
         let tc = TraceContext.parse(allocator, tp) orelse return null;
         const ts = headers.getStr(TRACESTATE);
         if (ts != null) {
-            tc.tracestate = allocator.dupe(u8, ts.?) catch null;
+            tc.tracestate = unsafe { allocator.dupe(u8, ts.?) } catch null;
         }
         return tc;
     }
 
     pub fn deinit(*_) {
         if (_.tracestate != null) {
-            _.allocator.free(_.tracestate.?);
+            unsafe { _.allocator.free(_.tracestate.?); }
             _.tracestate = null;
         }
     }
@@ -889,11 +889,11 @@ pub struct ServerTimingMetric {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, name: []const u8, duration_ms: f64?, desc: ([]const u8)?): !ServerTimingMetric {
-        const n = try allocator.dupe(u8, name);
-        errdefer allocator.free(n);
+        const n = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(n); } }
         let d: ([]u8)? = null;
         if (desc != null) {
-            d = try allocator.dupe(u8, desc.?);
+            d = try unsafe { allocator.dupe(u8, desc.?) };
         }
         return ServerTimingMetric {
             name: n,
@@ -904,8 +904,8 @@ pub struct ServerTimingMetric {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.name);
-        if (_.description != null) _.allocator.free(_.description.?);
+        unsafe { _.allocator.free(_.name); }
+        if (_.description != null) unsafe { _.allocator.free(_.description.?); }
     }
 
     pub fn writeTo(allocator: std.mem.Allocator, out: *std.ArrayList(u8)): !void {
@@ -962,7 +962,7 @@ pub struct ServerTiming {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(SERVER_TIMING, val);
     }
 }
@@ -978,11 +978,11 @@ pub struct UpgradeConnection {
     pub allocator: std.mem.Allocator,
 
     pub static fn init(allocator: std.mem.Allocator, protocol: []const u8, fd: i32): !UpgradeConnection {
-        const p = try allocator.dupe(u8, protocol);
+        const p = try unsafe { allocator.dupe(u8, protocol) };
         return UpgradeConnection { protocol: p, fd: fd, allocator: allocator };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.protocol);
+        unsafe { _.allocator.free(_.protocol); }
     }
 }

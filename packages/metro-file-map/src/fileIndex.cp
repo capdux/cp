@@ -60,7 +60,7 @@ pub struct ExtensionIndex {
         let it = _.buckets.valueIterator();
         while (b := it.next()) b.deinit(_.allocator);
         _.buckets.deinit();
-        for (k of _.owned_keys.items) _.allocator.free(k);
+        for (k of _.owned_keys.items) unsafe { _.allocator.free(k); }
         _.owned_keys.deinit(_.allocator);
     }
 
@@ -68,7 +68,7 @@ pub struct ExtensionIndex {
         let it = _.buckets.valueIterator();
         while (b := it.next()) b.deinit(_.allocator);
         _.buckets.clearRetainingCapacity();
-        for (k of _.owned_keys.items) _.allocator.free(k);
+        for (k of _.owned_keys.items) unsafe { _.allocator.free(k); }
         _.owned_keys.clearRetainingCapacity();
 
         let fit = tfs.files.keyIterator();
@@ -83,12 +83,12 @@ pub struct ExtensionIndex {
         const raw_ext = base[dot + 1 ..];
         if (raw_ext.len == 0) return;
 
-        let lower = try _.allocator.alloc(u8, raw_ext.len);
+        let lower = try unsafe { _.allocator.alloc(u8, raw_ext.len) };
         let i: usize = 0;
         while (i < raw_ext.len) : (i += 1) lower[i] = std.ascii.toLower(raw_ext[i]);
 
         if (bucket := _.buckets.getPtr(lower)) {
-            _.allocator.free(lower);
+            unsafe { _.allocator.free(lower); }
             try bucket.addUnique(_.allocator, normal_path);
         } else {
             try _.owned_keys.append(_.allocator, lower);
@@ -114,13 +114,13 @@ pub struct ExtensionIndex {
     }
 
     pub fn getFiles(allocator: std.mem.Allocator, ext: []const u8): ([][]const u8)! {
-        let lower = try allocator.alloc(u8, ext.len);
-        defer allocator.free(lower);
+        let lower = try unsafe { allocator.alloc(u8, ext.len) };
+        defer { unsafe { allocator.free(lower); } }
         let i: usize = 0;
         while (i < ext.len) : (i += 1) lower[i] = std.ascii.toLower(ext[i]);
 
-        const bucket = _.buckets.get(lower) orelse return allocator.alloc([]const u8, 0);
-        let out = try allocator.dupe([]const u8, bucket.items.items);
+        const bucket = _.buckets.get(lower) orelse return unsafe { allocator.alloc([]const u8, 0) };
+        let out = try unsafe { allocator.dupe([]const u8, bucket.items.items) };
         sortStrings(out);
         return out;
     }
@@ -190,8 +190,8 @@ pub struct BasenameIndex {
     }
 
     pub fn findByBasename(allocator: std.mem.Allocator, base: []const u8): ([][]const u8)! {
-        const bucket = _.buckets.get(base) orelse return allocator.alloc([]const u8, 0);
-        let out = try allocator.dupe([]const u8, bucket.items.items);
+        const bucket = _.buckets.get(base) orelse return unsafe { allocator.alloc([]const u8, 0) };
+        let out = try unsafe { allocator.dupe([]const u8, bucket.items.items) };
         sortStrings(out);
         return out;
     }
@@ -249,8 +249,8 @@ pub struct Sha1Index {
     }
 
     pub fn getFilesByHash(allocator: std.mem.Allocator, sha1_hex: []const u8): ([][]const u8)! {
-        const bucket = _.buckets.get(sha1_hex) orelse return allocator.alloc([]const u8, 0);
-        let out = try allocator.dupe([]const u8, bucket.items.items);
+        const bucket = _.buckets.get(sha1_hex) orelse return unsafe { allocator.alloc([]const u8, 0) };
+        let out = try unsafe { allocator.dupe([]const u8, bucket.items.items) };
         sortStrings(out);
         return out;
     }
@@ -262,7 +262,7 @@ pub struct Sha1Index {
         let it = _.buckets.iterator();
         while (kv := it.next()) {
             if (kv.value_ptr.items.items.len >= 2) {
-                let paths = try allocator.dupe([]const u8, kv.value_ptr.items.items);
+                let paths = try unsafe { allocator.dupe([]const u8, kv.value_ptr.items.items) };
                 sortStrings(paths);
                 try out.append(allocator, DuplicateContentGroup{
                     sha1: kv.key_ptr.*,
@@ -316,8 +316,8 @@ pub struct DirectoryIndex {
     }
 
     pub fn getDirectFiles(allocator: std.mem.Allocator, dir_normal: []const u8): ([][]const u8)! {
-        const bucket = _.dir_files.get(dir_normal) orelse return allocator.alloc([]const u8, 0);
-        let out = try allocator.dupe([]const u8, bucket.items.items);
+        const bucket = _.dir_files.get(dir_normal) orelse return unsafe { allocator.alloc([]const u8, 0) };
+        let out = try unsafe { allocator.dupe([]const u8, bucket.items.items) };
         sortStrings(out);
         return out;
     }

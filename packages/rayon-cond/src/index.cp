@@ -32,7 +32,7 @@ pub fn CondIterator(comptime T: type): type {
         config: ParallelConfig,
 
         pub static fn new(allocator: std.mem.Allocator, src: []const T, parallel: bool): !Self {
-            let buf = allocator.alloc(T, src.len) catch return error.OutOfMemory;
+            let buf = unsafe { allocator.alloc(T, src.len) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < src.len) {
                 buf[i] = src[i];
@@ -64,7 +64,7 @@ pub fn CondIterator(comptime T: type): type {
         }
 
         pub fn deinit(*_) {
-            if (_.items.len > 0) _.allocator.free(_.items);
+            if (_.items.len > 0) unsafe { _.allocator.free(_.items); }
             _.items = &.{};
         }
 
@@ -116,14 +116,14 @@ pub fn CondIterator(comptime T: type): type {
 
         pub fn map(comptime R: type, map_op: *const fn (T) R): !CondIterator(R) {
             const Out = CondIterator(R);
-            let out = _.allocator.alloc(R, _.items.len) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(R, _.items.len) } catch return error.OutOfMemory;
             execMapInto(T, R, _.items, out, _.mode, _.config, map_op);
             return Out{ allocator: _.allocator, items: out, mode: _.mode, config: _.config };
         }
 
         pub fn mapWith(comptime S: type, comptime R: type, init_val: S, map_op: *const fn (*S, T) R): !CondIterator(R) {
             const Out = CondIterator(R);
-            let out = _.allocator.alloc(R, _.items.len) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(R, _.items.len) } catch return error.OutOfMemory;
             let state: S = init_val;
             let i: usize = 0;
             while (i < _.items.len) {
@@ -135,7 +135,7 @@ pub fn CondIterator(comptime T: type): type {
 
         pub fn mapInit(comptime S: type, comptime R: type, init_fn: *const fn () S, map_op: *const fn (*S, T) R): !CondIterator(R) {
             const Out = CondIterator(R);
-            let out = _.allocator.alloc(R, _.items.len) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(R, _.items.len) } catch return error.OutOfMemory;
             let state: S = init_fn();
             let i: usize = 0;
             while (i < _.items.len) {
@@ -199,7 +199,7 @@ pub fn CondIterator(comptime T: type): type {
             let i: usize = 0;
             while (i < _.items.len) {
                 const sub = try map_op(_.allocator, _.items[i]);
-                defer _.allocator.free(sub);
+                defer { unsafe { _.allocator.free(sub); } }
                 out.appendSlice(_.allocator, sub) catch return error.OutOfMemory;
                 i += 1;
             }
@@ -339,7 +339,7 @@ pub fn CondIterator(comptime T: type): type {
         }
 
         pub fn chain(other: []const T): !Self {
-            let out = _.allocator.alloc(T, _.items.len + other.len) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(T, _.items.len + other.len) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < _.items.len) {
                 out[i] = _.items[i];
@@ -392,7 +392,7 @@ pub fn CondIterator(comptime T: type): type {
         }
 
         pub fn collect(): ![]T {
-            let out = _.allocator.alloc(T, _.items.len) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(T, _.items.len) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < _.items.len) {
                 out[i] = _.items[i];
@@ -422,7 +422,7 @@ pub fn CondIterator(comptime T: type): type {
                 i += 1;
             }
             const l_slice = left.toOwnedSlice(_.allocator) catch return error.OutOfMemory;
-            errdefer _.allocator.free(l_slice);
+            errdefer { unsafe { _.allocator.free(l_slice); } }
             const r_slice = right.toOwnedSlice(_.allocator) catch return error.OutOfMemory;
             return OutPair{ first: l_slice, second: r_slice };
         }
@@ -442,14 +442,14 @@ pub fn CondIterator(comptime T: type): type {
                 i += 1;
             }
             const l_slice = left.toOwnedSlice(_.allocator) catch return error.OutOfMemory;
-            errdefer _.allocator.free(l_slice);
+            errdefer { unsafe { _.allocator.free(l_slice); } }
             const r_slice = right.toOwnedSlice(_.allocator) catch return error.OutOfMemory;
             return OutPair{ first: l_slice, second: r_slice };
         }
 
         pub fn intersperse(separator: T): !Self {
             if (_.items.len <= 1) return try _.cloned();
-            let out = _.allocator.alloc(T, _.items.len * 2 - 1) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(T, _.items.len * 2 - 1) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < _.items.len) {
                 out[i * 2] = _.items[i];
@@ -463,7 +463,7 @@ pub fn CondIterator(comptime T: type): type {
             const P = Pair(T, U);
             const Out = CondIterator(P);
             const n: usize = if (_.items.len < other.len) _.items.len else other.len;
-            let out = _.allocator.alloc(P, n) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(P, n) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < n) {
                 out[i] = P{ first: _.items[i], second: other[i] };
@@ -478,7 +478,7 @@ pub fn CondIterator(comptime T: type): type {
         }
 
         pub fn interleave(other: []const T): !Self {
-            let out = _.allocator.alloc(T, _.items.len + other.len) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(T, _.items.len + other.len) } catch return error.OutOfMemory;
             let i: usize = 0;
             let j: usize = 0;
             let k: usize = 0;
@@ -528,7 +528,7 @@ pub fn CondIterator(comptime T: type): type {
         pub fn enumerate(): !CondIterator(EnumerateItem(T)) {
             const Item = EnumerateItem(T);
             const Out = CondIterator(Item);
-            let out = _.allocator.alloc(Item, _.items.len) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(Item, _.items.len) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < _.items.len) {
                 out[i] = Item{ index: i, value: _.items[i] };
@@ -595,7 +595,7 @@ pub fn CondIterator(comptime T: type): type {
 
         pub fn rev(): !Self {
             const n: usize = _.items.len;
-            let out = _.allocator.alloc(T, n) catch return error.OutOfMemory;
+            let out = unsafe { _.allocator.alloc(T, n) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < n) {
                 out[i] = _.items[n - 1 - i];

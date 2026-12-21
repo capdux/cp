@@ -17,11 +17,11 @@ pub struct ComputerConfig {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.search_list.len) {
-            allocator.free(_.search_list[i]);
+            unsafe { allocator.free(_.search_list[i]); }
             i += 1;
         }
-        if (_.search_list.len > 0) allocator.free(_.search_list);
-        if (d := _.domain) allocator.free(d);
+        if (_.search_list.len > 0) unsafe { allocator.free(_.search_list); }
+        if (d := _.domain) unsafe { allocator.free(d); }
     }
 }
 
@@ -31,7 +31,7 @@ pub fn parseWindowsSearchList(allocator: std.mem.Allocator, raw: []const u8): ![
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            allocator.free(out.items[k]);
+            unsafe { allocator.free(out.items[k]); }
             k += 1;
         }
         out.deinit(allocator);
@@ -46,7 +46,7 @@ pub fn parseWindowsSearchList(allocator: std.mem.Allocator, raw: []const u8): ![
         if (i == trimmed.len or trimmed[i] == ',') {
             const seg = std.mem.trim(u8, trimmed[start..i], " \t\r\n");
             if (seg.len > 0) {
-                try out.append(allocator, try allocator.dupe(u8, seg));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, seg) });
             }
             start = i + 1;
         }
@@ -61,13 +61,13 @@ pub fn parseResolvConfComputer(allocator: std.mem.Allocator, resolv_text: []cons
     errdefer {
         let k: usize = 0;
         while (k < search_list.items.len) {
-            allocator.free(search_list.items[k]);
+            unsafe { allocator.free(search_list.items[k]); }
             k += 1;
         }
         search_list.deinit(allocator);
     }
     let domain: ([]u8)? = null;
-    errdefer if (d := domain) allocator.free(d);
+    errdefer if (d := domain) unsafe { allocator.free(d); }
 
     let line_start: usize = 0;
     let i: usize = 0;
@@ -82,7 +82,7 @@ pub fn parseResolvConfComputer(allocator: std.mem.Allocator, resolv_text: []cons
                     while (p <= rest.len) {
                         if (p == rest.len or rest[p] == ' ' or rest[p] == '\t') {
                             if (p > tok_start) {
-                                try search_list.append(allocator, try allocator.dupe(u8, rest[tok_start..p]));
+                                try search_list.append(allocator, try unsafe { allocator.dupe(u8, rest[tok_start..p]) });
                             }
                             tok_start = p + 1;
                         }
@@ -91,8 +91,8 @@ pub fn parseResolvConfComputer(allocator: std.mem.Allocator, resolv_text: []cons
                 } else if (std.mem.startsWith(u8, line, "domain ") or std.mem.startsWith(u8, line, "domain\t")) {
                     const rest = std.mem.trim(u8, line[6..], " \t");
                     if (rest.len > 0) {
-                        if (old := domain) allocator.free(old);
-                        domain = try allocator.dupe(u8, rest);
+                        if (old := domain) unsafe { allocator.free(old); }
+                        domain = try unsafe { allocator.dupe(u8, rest) };
                     }
                 }
             }
@@ -118,7 +118,7 @@ pub fn isRoundRobinFromRegistry(reg_value: u32?): bool {
 pub fn normalizeDomainString(allocator: std.mem.Allocator, raw: []const u8): !(([]u8)?) {
     const t = std.mem.trim(u8, raw, " \t\r\n");
     if (t.len == 0) return null;
-    return try allocator.dupe(u8, t);
+    return try unsafe { allocator.dupe(u8, t) };
 }
 
 /// Check whether an HRESULT equals `E_FILE_NOT_FOUND` (`0x80070002`).

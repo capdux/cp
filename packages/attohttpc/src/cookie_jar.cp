@@ -2,6 +2,8 @@
 // HTTP Cookie / Set-Cookie parsing, Cache-Control, and Content-Disposition helpers.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 
 /// Parsed `Set-Cookie` HTTP response header.
@@ -27,8 +29,8 @@ pub struct Cookie {
 
         let cookie = Cookie {
             allocator: allocator,
-            name: try allocator.dupe(u8, name_slice),
-            value: try allocator.dupe(u8, val_slice),
+            name: try unsafe { allocator.dupe(u8, name_slice) },
+            value: try unsafe { allocator.dupe(u8, val_slice) },
             domain: null,
             path: null,
             max_age: null,
@@ -48,11 +50,11 @@ pub struct Cookie {
                 const k = std.mem.trim(u8, attr[0..aeq], " \t");
                 const v = std.mem.trim(u8, attr[aeq + 1 ..], " \t");
                 if (eqIgnoreCase(k, "domain")) {
-                    if (old := cookie.domain) allocator.free(old);
-                    cookie.domain = try allocator.dupe(u8, v);
+                    if (old := cookie.domain) unsafe { allocator.free(old); }
+                    cookie.domain = try unsafe { allocator.dupe(u8, v) };
                 } else if (eqIgnoreCase(k, "path")) {
-                    if (old := cookie.path) allocator.free(old);
-                    cookie.path = try allocator.dupe(u8, v);
+                    if (old := cookie.path) unsafe { allocator.free(old); }
+                    cookie.path = try unsafe { allocator.dupe(u8, v) };
                 } else if (eqIgnoreCase(k, "max-age")) {
                     cookie.max_age = std.fmt.parseInt(i64, v, 10) catch null;
                 }
@@ -68,10 +70,10 @@ pub struct Cookie {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.name);
-        _.allocator.free(_.value);
-        if (d := _.domain) _.allocator.free(d);
-        if (p := _.path) _.allocator.free(p);
+        unsafe { _.allocator.free(_.name); }
+        unsafe { _.allocator.free(_.value); }
+        if (d := _.domain) unsafe { _.allocator.free(d); }
+        if (p := _.path) unsafe { _.allocator.free(p); }
     }
 
     /// Formats `name=value` for inclusion in an outgoing `Cookie:` request header.
@@ -118,21 +120,20 @@ pub struct CookieJar {
 
     /// Formats all stored cookies matching `is_https` into a single `Cookie` header value.
     pub fn cookieHeaderAlloc(allocator: std.mem.Allocator, is_https: bool): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let count: usize = 0;
         for (c of _.cookies.items) {
             if (c.secure and !is_https) continue;
             if (ma := c.max_age) {
                 if (ma <= 0) continue;
             }
-            if (count > 0) try out.appendSlice(allocator, "; ");
-            try out.appendSlice(allocator, c.name);
-            try out.append(allocator, '=');
-            try out.appendSlice(allocator, c.value);
+            if (count > 0) try out.appendSlice("; ");
+            try out.appendSlice(c.name);
+            try out.appendByte('=');
+            try out.appendSlice(c.value);
             count += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn len(): usize {

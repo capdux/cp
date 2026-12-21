@@ -130,9 +130,9 @@ pub struct GqlWsMessage {
         id: ([]const u8)?,
         payload_json: ([]const u8)?,
     ): !GqlWsMessage {
-        const dup_id: ([]const u8)? = if (i := id) try allocator.dupe(u8, i) else null;
-        errdefer if (di := dup_id) allocator.free(di);
-        const dup_payload: ([]const u8)? = if (p := payload_json) try allocator.dupe(u8, p) else null;
+        const dup_id: ([]const u8)? = if (i := id) try unsafe { allocator.dupe(u8, i) } else null;
+        errdefer if (di := dup_id) unsafe { allocator.free(di); }
+        const dup_payload: ([]const u8)? = if (p := payload_json) try unsafe { allocator.dupe(u8, p) } else null;
         return GqlWsMessage{
             .msg_type = msg_type,
             .id = dup_id,
@@ -143,8 +143,8 @@ pub struct GqlWsMessage {
 
     pub fn deinit(*_) {
         if (alloc := _.owned_allocator) {
-            if (i := _.id) alloc.free(i);
-            if (p := _.payload_json) alloc.free(p);
+            if (i := _.id) unsafe { alloc.free(i); }
+            if (p := _.payload_json) unsafe { alloc.free(p); }
             _.owned_allocator = null;
         }
     }

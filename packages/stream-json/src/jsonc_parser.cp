@@ -3,6 +3,8 @@ import { TokenName, Token, DEFAULT_MAX_DEPTH } from "./tokens.cp";
 import { Parser, ParserOptions } from "./parser.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub struct JsoncOptions {
     pub stream_comments: bool = false,
     pub allow_trailing_commas: bool = true,
@@ -16,7 +18,7 @@ pub struct JsoncPreprocessResult {
 }
 
 pub fn stripJsoncCommentsAndTrailingCommas(alloc: std.mem.Allocator, src: []const u8, opts: JsoncOptions): !JsoncPreprocessResult {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let comments: std.ArrayList(Token) = .empty;
     let i: usize = 0;
     let line: usize = 1;
@@ -27,11 +29,11 @@ pub fn stripJsoncCommentsAndTrailingCommas(alloc: std.mem.Allocator, src: []cons
         if (c == '\n') line += 1;
 
         if (in_str) {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             if (c == '\\' and i + 1 < src.len) {
                 i += 1;
                 if (src[i] == '\n') line += 1;
-                try out.append(alloc, src[i]);
+                try out.appendByte(src[i]);
             } else if (c == '"') {
                 in_str = false;
             }
@@ -41,7 +43,7 @@ pub fn stripJsoncCommentsAndTrailingCommas(alloc: std.mem.Allocator, src: []cons
 
         if (c == '"') {
             in_str = true;
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
             continue;
         }
@@ -53,7 +55,7 @@ pub fn stripJsoncCommentsAndTrailingCommas(alloc: std.mem.Allocator, src: []cons
             if (opts.stream_comments) {
                 try comments.append(alloc, Token{
                     .name = TokenName.comment,
-                    .value = try alloc.dupe(u8, src[start..i]),
+                    .value = try unsafe { alloc.dupe(u8, src[start..i]) },
                     .line = line,
                     .offset = start,
                 });
@@ -78,39 +80,39 @@ pub fn stripJsoncCommentsAndTrailingCommas(alloc: std.mem.Allocator, src: []cons
             if (opts.stream_comments) {
                 try comments.append(alloc, Token{
                     .name = TokenName.comment,
-                    .value = try alloc.dupe(u8, src[start..i]),
+                    .value = try unsafe { alloc.dupe(u8, src[start..i]) },
                     .line = start_line,
                     .offset = start,
                 });
             }
             i += 2;
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             continue;
         }
 
-        try out.append(alloc, c);
+        try out.appendByte(c);
         i += 1;
     }
 
     if (!opts.allow_trailing_commas) {
         return JsoncPreprocessResult{
-            .clean_json = try out.toOwnedSlice(alloc),
+            .clean_json = try out.toOwnedSlice(),
             .comments = try comments.toOwnedSlice(alloc),
         };
     }
 
     // Second pass: remove trailing commas before '}' or ']' outside strings
-    let final_buf: std.ArrayList(u8) = .empty;
+    let final_buf = OwnedBytes.init(alloc);
     const mid = out.items;
     let k: usize = 0;
     in_str = false;
     while (k < mid.len) {
         const ch = mid[k];
         if (in_str) {
-            try final_buf.append(alloc, ch);
+            try final_buf.appendByte(ch);
             if (ch == '\\' and k + 1 < mid.len) {
                 k += 1;
-                try final_buf.append(alloc, mid[k]);
+                try final_buf.appendByte(mid[k]);
             } else if (ch == '"') {
                 in_str = false;
             }
@@ -119,7 +121,7 @@ pub fn stripJsoncCommentsAndTrailingCommas(alloc: std.mem.Allocator, src: []cons
         }
         if (ch == '"') {
             in_str = true;
-            try final_buf.append(alloc, ch);
+            try final_buf.appendByte(ch);
             k += 1;
             continue;
         }
@@ -131,13 +133,13 @@ pub fn stripJsoncCommentsAndTrailingCommas(alloc: std.mem.Allocator, src: []cons
                 continue;
             }
         }
-        try final_buf.append(alloc, ch);
+        try final_buf.appendByte(ch);
         k += 1;
     }
-    out.deinit(alloc);
+    out.deinit();
 
     return JsoncPreprocessResult{
-        .clean_json = try final_buf.toOwnedSlice(alloc),
+        .clean_json = try final_buf.toOwnedSlice(),
         .comments = try comments.toOwnedSlice(alloc),
     };
 }
@@ -163,11 +165,11 @@ pub struct JsoncParser {
 
     pub fn end(*_, alloc: std.mem.Allocator, out: *std.ArrayList(Token)): !void {
         const pre = try stripJsoncCommentsAndTrailingCommas(alloc, _.buffer.items, _.options);
-        defer alloc.free(pre.clean_json);
+        defer { unsafe { alloc.free(pre.clean_json); } }
         if (_.options.stream_comments) {
             for (cm of pre.comments) try out.append(alloc, cm);
         }
-        alloc.free(pre.comments);
+        unsafe { alloc.free(pre.comments); }
 
         let p = Parser.init(ParserOptions{
             .json_streaming = _.options.json_streaming,

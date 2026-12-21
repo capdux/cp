@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Segment type inside a compiled `PathTemplate`.
 pub enum SegmentKind {
     Literal = 0,
@@ -178,28 +180,27 @@ pub struct PathTemplate {
 
     /// Render a concrete resource path by substituting `bindings` (`render()`).
     pub fn render(alloc: std.mem.Allocator, bindings: []const PathBinding): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let i: usize = 0;
         while (i < _.segments.items.len) {
-            if (i > 0) try out.append(alloc, '/');
+            if (i > 0) try out.appendByte('/');
             const seg = _.segments.items[i];
             switch (seg.kind) {
                 SegmentKind.Literal => {
-                    try out.appendSlice(alloc, seg.literal);
+                    try out.appendSlice(seg.literal);
                 },
                 SegmentKind.SingleWildcard, SegmentKind.PathWildcard, SegmentKind.NestedBinding => {
                     const val = lookupBinding(bindings, seg.bindingName) orelse return error.MissingPathBinding;
                     if (seg.kind == SegmentKind.SingleWildcard && std.mem.indexOfScalar(u8, val, '/') != null) {
                         return error.InvalidBindingValue;
                     }
-                    try out.appendSlice(alloc, val);
+                    try out.appendSlice(val);
                 },
             }
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Return the list of variable names declared in this template (`inspect()`).
@@ -235,7 +236,7 @@ pub fn extractPathVariable(alloc: std.mem.Allocator, template: string, path: str
         let bindings = b;
         defer bindings.deinit(alloc);
         if (val := lookupBinding(bindings.items, varName)) {
-            return try alloc.dupe(u8, val);
+            return try unsafe { alloc.dupe(u8, val) };
         }
     }
     return null;

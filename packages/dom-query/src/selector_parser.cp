@@ -1,6 +1,8 @@
 // CSS Selector AST and parser supporting standard CSS3/4 selectors and dom_query extensions.
 // Mirrors crates.io/dom_query css.rs and selectors integration.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isHtmlWhitespace, trimHtmlWhitespace, allocAsciiLower } from "./entities.cp";
 
 pub enum Combinator: u8 {
@@ -98,13 +100,13 @@ pub struct SimpleSelector {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.attr_val.len > 0) alloc.free(_.attr_val);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.attr_val.len > 0) unsafe { alloc.free(_.attr_val); }
         _.name = "";
         _.attr_val = "";
         if (sub := _.sub_selector) {
             sub.deinit(alloc);
-            alloc.destroy(sub);
+            unsafe { alloc.destroy(sub); }
             _.sub_selector = null;
         }
     }
@@ -229,23 +231,22 @@ struct SelectorParser {
         if (ch == '"' || ch == '\'') {
             const quote = ch;
             _.pos += 1;
-            let out: std.ArrayListUnmanaged(u8) = .empty;
-            errdefer out.deinit(_.alloc);
+            let out = OwnedBytes.init(_.alloc);
             while (_.pos < _.src.len) {
                 const c = _.src[_.pos];
                 _.pos += 1;
-                if (c == quote) return try out.toOwnedSlice(_.alloc);
+                if (c == quote) return try out.toOwnedSlice();
                 if (c == '\\' && _.pos < _.src.len) {
-                    try out.append(_.alloc, _.src[_.pos]);
+                    try out.appendByte(_.src[_.pos]);
                     _.pos += 1;
                 } else {
-                    try out.append(_.alloc, c);
+                    try out.appendByte(c);
                 }
             }
             return error.UnterminatedString;
         }
         const ident = try _.parseIdent();
-        return try _.alloc.dupe(u8, ident);
+        return try unsafe { _.alloc.dupe(u8, ident) };
     }
 
     fn parseList(*_): !SelectorList {
@@ -323,13 +324,13 @@ struct SelectorParser {
                 _.pos += 1;
                 const id_str = try _.parseIdent();
                 let s = SimpleSelector.initKind(SimpleSelectorKind.Id);
-                s.name = try _.alloc.dupe(u8, id_str);
+                s.name = try unsafe { _.alloc.dupe(u8, id_str) };
                 try comp.simples.append(_.alloc, s);
             } else if (ch == '.') {
                 _.pos += 1;
                 const cls_str = try _.parseIdent();
                 let s = SimpleSelector.initKind(SimpleSelectorKind.Class);
-                s.name = try _.alloc.dupe(u8, cls_str);
+                s.name = try unsafe { _.alloc.dupe(u8, cls_str) };
                 try comp.simples.append(_.alloc, s);
             } else if (ch == '[') {
                 const attr_sel = try _.parseAttrSelector();
@@ -440,7 +441,7 @@ struct SelectorParser {
         if (_.peek() == ':') _.pos += 1; // tolerate '::'
         const raw_name = try _.parseIdent();
         const name = try allocAsciiLower(_.alloc, raw_name);
-        defer _.alloc.free(name);
+        defer { unsafe { _.alloc.free(name); } }
 
         let s = SimpleSelector.initKind(SimpleSelectorKind.Pseudo);
         errdefer s.deinit(_.alloc);
@@ -479,7 +480,7 @@ struct SelectorParser {
             const arg = try _.parseBalancedParenArg();
             let sub = try parseSelectorList(_.alloc, arg);
             errdefer sub.deinit(_.alloc);
-            let ptr = try _.alloc.create(SelectorList);
+            let ptr = try unsafe { _.alloc.create(SelectorList) };
             ptr.* = sub;
             s.sub_selector = ptr;
             if (std.mem.eql(u8, name, "not")) s.pseudo_kind = PseudoKind.Not
@@ -497,7 +498,7 @@ struct SelectorParser {
             {
                 clean = clean[1..clean.len - 1];
             }
-            s.attr_val = try _.alloc.dupe(u8, clean);
+            s.attr_val = try unsafe { _.alloc.dupe(u8, clean) };
             s.pseudo_kind = if (std.mem.eql(u8, name, "contains")) PseudoKind.Contains else PseudoKind.ContainsOwn;
             return s;
         }

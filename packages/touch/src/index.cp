@@ -1,5 +1,7 @@
 // Source: npm/touch@3.1.1 (https://github.com/isaacs/node-touch, ISC) | Upstream LOC: 336 -> CP LOC: 398 (118.5%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     FD,
     Stat,
@@ -306,14 +308,13 @@ pub fn parseTimeSpec(spec: []const u8): TouchError!i64 {
 /// Parses POSIX touch(1) CLI arguments matching upstream bin/nodetouch.js.
 pub fn parseCliArgs(allocator: std.mem.Allocator, args: []const []const u8): TouchError!CliParseResult {
     let options = TouchOptions{};
-    let files: std.ArrayList([]const u8) = .empty;
-    errdefer files.deinit(allocator);
+    let files = ManagedVec<[]const u8>.init(allocator);
 
     let i: usize = 0;
     while (i < args.len) {
         const arg = args[i];
         if (arg.len == 0 || arg[0] != '-' || arg.len == 1) {
-            files.append(allocator, arg) catch return err.OutOfMemory;
+            files.push(arg) catch return err.OutOfMemory;
             i += 1;
             continue;
         }

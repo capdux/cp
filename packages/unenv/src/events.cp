@@ -14,8 +14,8 @@ pub const EventListener = struct {
     last_payload: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.event);
-        if (lp := _.last_payload) alloc.free(lp);
+        unsafe { alloc.free(_.event); }
+        if (lp := _.last_payload) unsafe { alloc.free(lp); }
     }
 };
 
@@ -59,7 +59,7 @@ pub struct UnenvEventEmitter {
         _.next_id += 1;
         try _.listeners.append(_.alloc, .{
             id: id,
-            event: try _.alloc.dupe(u8, event),
+            event: try unsafe { _.alloc.dupe(u8, event) },
             once: false,
             tag: tag,
             call_count: 0,
@@ -76,7 +76,7 @@ pub struct UnenvEventEmitter {
         _.next_id += 1;
         try _.listeners.append(_.alloc, .{
             id: id,
-            event: try _.alloc.dupe(u8, event),
+            event: try unsafe { _.alloc.dupe(u8, event) },
             once: true,
             tag: tag,
             call_count: 0,
@@ -90,7 +90,7 @@ pub struct UnenvEventEmitter {
         _.next_id += 1;
         try _.listeners.insert(_.alloc, 0, .{
             id: id,
-            event: try _.alloc.dupe(u8, event),
+            event: try unsafe { _.alloc.dupe(u8, event) },
             once: false,
             tag: tag,
             call_count: 0,
@@ -104,7 +104,7 @@ pub struct UnenvEventEmitter {
         _.next_id += 1;
         try _.listeners.insert(_.alloc, 0, .{
             id: id,
-            event: try _.alloc.dupe(u8, event),
+            event: try unsafe { _.alloc.dupe(u8, event) },
             once: true,
             tag: tag,
             call_count: 0,
@@ -152,8 +152,8 @@ pub struct UnenvEventEmitter {
         while (i < _.listeners.items.len) {
             if (std.mem.eql(u8, _.listeners.items[i].event, event)) {
                 _.listeners.items[i].call_count += 1;
-                if (old := _.listeners.items[i].last_payload) _.alloc.free(old);
-                _.listeners.items[i].last_payload = try _.alloc.dupe(u8, payload);
+                if (old := _.listeners.items[i].last_payload) unsafe { _.alloc.free(old); }
+                _.listeners.items[i].last_payload = try unsafe { _.alloc.dupe(u8, payload) };
                 fired += 1;
                 if (_.listeners.items[i].once) {
                     _.listeners.items[i].deinit(_.alloc);
@@ -177,7 +177,7 @@ pub struct UnenvEventEmitter {
     pub fn eventNames(alloc: std.mem.Allocator): !std.ArrayList([]u8) {
         let out: std.ArrayList([]u8) = .empty;
         errdefer {
-            for (s of out.items) alloc.free(s);
+            for (s of out.items) unsafe { alloc.free(s); }
             out.deinit(alloc);
         }
         for (l of _.listeners.items) {
@@ -188,7 +188,7 @@ pub struct UnenvEventEmitter {
                     break;
                 }
             }
-            if (!exists) try out.append(alloc, try alloc.dupe(u8, l.event));
+            if (!exists) try out.append(alloc, try unsafe { alloc.dupe(u8, l.event) });
         }
         return out;
     }

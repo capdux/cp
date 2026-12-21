@@ -2,6 +2,8 @@
 // Johnson's All-Pairs Shortest Paths (sparse graphs with negative edge weights),
 // Reachability Matrix (Transitive Closure), Shortest-Path Counting, and Path Bottleneck (Widest Path)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { IndexedMinHeap } from "./heap.cp";
@@ -19,9 +21,9 @@ pub struct JohnsonResult {
     pub numNodes: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.nodeIds.len > 0) allocator.free(_.nodeIds);
-        if (_.elemToDense.len > 0) allocator.free(_.elemToDense);
-        if (_.distMatrix.len > 0) allocator.free(_.distMatrix);
+        if (_.nodeIds.len > 0) unsafe { allocator.free(_.nodeIds); }
+        if (_.elemToDense.len > 0) unsafe { allocator.free(_.elemToDense); }
+        if (_.distMatrix.len > 0) unsafe { allocator.free(_.distMatrix); }
     }
 
     pub fn distance(fromElemIdx: usize, toElemIdx: usize): f64 {
@@ -46,8 +48,8 @@ pub fn johnsonAllPairs(
     directed: bool,
 ): !JohnsonResult {
     const total = store.elements.items.len;
-    let elemToDense = try allocator.alloc(usize, total);
-    errdefer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, total) };
+    errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
     let nodes = std.ArrayListUnmanaged(usize).empty;
@@ -61,17 +63,16 @@ pub fn johnsonAllPairs(
 
     const n = nodes.items.len;
     const nodeIds = try nodes.toOwnedSlice(allocator);
-    errdefer allocator.free(nodeIds);
+    errdefer { unsafe { allocator.free(nodeIds); } }
 
-    let distMatrix = try allocator.alloc(f64, n * n);
-    errdefer allocator.free(distMatrix);
+    let distMatrix = try unsafe { allocator.alloc(f64, n * n) };
+    errdefer { unsafe { allocator.free(distMatrix); } }
     @memset(distMatrix, std.math.inf(f64));
     if (n == 0) {
         return JohnsonResult{ nodeIds: nodeIds, elemToDense: elemToDense, distMatrix: distMatrix, numNodes: 0 };
     }
 
-    let edges = std.ArrayListUnmanaged(DirectedWEdge).empty;
-    defer edges.deinit(allocator);
+    let edges = ManagedVec<DirectedWEdge>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx >= total || store.elements.items[idx].removed || !store.elements.items[idx].isEdge()) continue;
         const e = &store.elements.items[idx];
@@ -80,15 +81,15 @@ pub fn johnsonAllPairs(
         const v = elemToDense[e.targetIdx];
         if (u == NO_ELEM || v == NO_ELEM) continue;
         const w = defaultEdgeWeight(store, idx);
-        try edges.append(allocator, DirectedWEdge{ u: u, v: v, w: w });
+        try edges.push(DirectedWEdge{ u: u, v: v, w: w });
         if (!directed && u != v) {
-            try edges.append(allocator, DirectedWEdge{ u: v, v: u, w: w });
+            try edges.push(DirectedWEdge{ u: v, v: u, w: w });
         }
     }
 
     // Step 1: Bellman-Ford from virtual super-source with 0-weight edge to every vertex
-    let h = try allocator.alloc(f64, n);
-    defer allocator.free(h);
+    let h = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(h); } }
     @memset(h, 0.0);
 
     let iter: usize = 0;
@@ -118,14 +119,14 @@ pub fn johnsonAllPairs(
     }
 
     // Build reweighted adjacency list (all weights >= 0)
-    let adj = try allocator.alloc(std.ArrayListUnmanaged(DirectedWEdge), n);
+    let adj = try unsafe { allocator.alloc(std.ArrayListUnmanaged(DirectedWEdge), n) };
     defer {
         let k: usize = 0;
         while (k < n) {
             adj[k].deinit(allocator);
             k += 1;
         }
-        allocator.free(adj);
+        unsafe { allocator.free(adj); }
     }
     let k: usize = 0;
     while (k < n) {
@@ -140,8 +141,8 @@ pub fn johnsonAllPairs(
     // Step 2: Run Dijkstra from each vertex on reweighted graph
     let pq = try IndexedMinHeap.init(allocator, n);
     defer pq.deinit(allocator);
-    let dRow = try allocator.alloc(f64, n);
-    defer allocator.free(dRow);
+    let dRow = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(dRow); } }
 
     let s: usize = 0;
     while (s < n) {
@@ -208,12 +209,12 @@ pub fn widestPath(
     errdefer res.deinit(allocator);
     if (srcIdx >= n || tgtIdx >= n || !scope.contains(srcIdx) || !scope.contains(tgtIdx)) return res;
 
-    let bestCap = try allocator.alloc(f64, n);
-    defer allocator.free(bestCap);
-    let prev = try allocator.alloc(usize, n);
-    defer allocator.free(prev);
-    let visited = try allocator.alloc(bool, n);
-    defer allocator.free(visited);
+    let bestCap = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(bestCap); } }
+    let prev = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(prev); } }
+    let visited = try unsafe { allocator.alloc(bool, n) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(bestCap, 0.0);
     @memset(prev, NO_ELEM);
     @memset(visited, false);
@@ -251,12 +252,11 @@ pub fn widestPath(
     if (bestCap[tgtIdx] > 0.0) {
         res.found = true;
         res.bottleneckCapacity = if (srcIdx == tgtIdx) 0.0 else bestCap[tgtIdx];
-        let rev = std.ArrayListUnmanaged(usize).empty;
-        defer rev.deinit(allocator);
+        let rev = ManagedVec<usize>.init(allocator);
         let cur = tgtIdx;
         let guard: usize = 0;
         while (cur != NO_ELEM && guard <= n) {
-            try rev.append(allocator, cur);
+            try rev.push(cur);
             if (cur == srcIdx) break;
             cur = prev[cur];
             guard += 1;
@@ -281,9 +281,9 @@ pub struct ReachabilityMatrix {
     pub n: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.nodeIds.len > 0) allocator.free(_.nodeIds);
-        if (_.elemToDense.len > 0) allocator.free(_.elemToDense);
-        if (_.bits.len > 0) allocator.free(_.bits);
+        if (_.nodeIds.len > 0) unsafe { allocator.free(_.nodeIds); }
+        if (_.elemToDense.len > 0) unsafe { allocator.free(_.elemToDense); }
+        if (_.bits.len > 0) unsafe { allocator.free(_.bits); }
     }
 
     pub fn canReach(fromElemIdx: usize, toElemIdx: usize): bool {
@@ -302,8 +302,8 @@ pub fn computeReachabilityMatrix(
     directed: bool,
 ): !ReachabilityMatrix {
     const total = store.elements.items.len;
-    let elemToDense = try allocator.alloc(usize, total);
-    errdefer allocator.free(elemToDense);
+    let elemToDense = try unsafe { allocator.alloc(usize, total) };
+    errdefer { unsafe { allocator.free(elemToDense); } }
     @memset(elemToDense, NO_ELEM);
 
     let nodes = std.ArrayListUnmanaged(usize).empty;
@@ -317,9 +317,9 @@ pub fn computeReachabilityMatrix(
 
     const n = nodes.items.len;
     const nodeIds = try nodes.toOwnedSlice(allocator);
-    errdefer allocator.free(nodeIds);
+    errdefer { unsafe { allocator.free(nodeIds); } }
 
-    let bits = try allocator.alloc(bool, n * n);
+    let bits = try unsafe { allocator.alloc(bool, n * n) };
     @memset(bits, false);
     let i: usize = 0;
     while (i < n) {

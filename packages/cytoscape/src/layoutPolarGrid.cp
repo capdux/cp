@@ -1,5 +1,7 @@
 // Cytoscape Hive Plot Layout & Polar Coordinate Layout
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { Point, PI, TWO_PI } from "./math.cp";
@@ -26,14 +28,14 @@ pub fn runHivePlotLayout(
     if (n == 0) return LayoutRunStats{};
 
     const numAxes = @max(opts.numAxes, @as(usize, 2));
-    let axes = try allocator.alloc(std.ArrayListUnmanaged(IndexedKey), numAxes);
+    let axes = try unsafe { allocator.alloc(std.ArrayListUnmanaged(IndexedKey), numAxes) };
     defer {
         let a: usize = 0;
         while (a < numAxes) {
             axes[a].deinit(allocator);
             a += 1;
         }
-        allocator.free(axes);
+        unsafe { allocator.free(axes); }
     }
     let a: usize = 0;
     while (a < numAxes) {
@@ -51,10 +53,8 @@ pub fn runHivePlotLayout(
         });
     }
 
-    let outIds = std.ArrayListUnmanaged(usize).empty;
-    defer outIds.deinit(allocator);
-    let outPos = std.ArrayListUnmanaged(Point).empty;
-    defer outPos.deinit(allocator);
+    let outIds = ManagedVec<usize>.init(allocator);
+    let outPos = ManagedVec<Point>.init(allocator);
 
     const center = opts.bounds.center();
     const angleStep = TWO_PI / @as(f64, @floatFromInt(numAxes));
@@ -68,8 +68,8 @@ pub fn runHivePlotLayout(
         while (j < cnt) {
             const t = if (cnt > 1) @as(f64, @floatFromInt(j)) / @as(f64, @floatFromInt(cnt - 1)) else 0.5;
             const r = opts.innerRadius + t * (opts.outerRadius - opts.innerRadius);
-            try outIds.append(allocator, axes[a].items[j].index);
-            try outPos.append(allocator, Point{
+            try outIds.push(axes[a].items[j].index);
+            try outPos.push(Point{
                 x: center.x + r * @cos(theta),
                 y: center.y + r * @sin(theta),
             });

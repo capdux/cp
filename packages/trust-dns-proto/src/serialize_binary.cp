@@ -14,6 +14,8 @@ import { ProtoErr } from "./error.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Maximum DNS wire message size (65535 bytes for TCP; UDP default is 512 without EDNS0).
 pub const MAX_DNS_MESSAGE_SIZE: usize = 65535;
 pub const DEFAULT_UDP_MAX_SIZE: usize = 512;
@@ -933,7 +935,7 @@ pub struct BinDecoder {
 
     pub fn readVec(*_, alloc: std.mem.Allocator, n: usize): ProtoErr![]u8 {
         const s = (_.readSlice(n)?).unverified();
-        let out = alloc.alloc(u8, s.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, s.len) } catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < s.len) {
             out[i] = s[i];
@@ -1018,7 +1020,7 @@ pub fn compareWireBytes(a: []const u8, b: []const u8): i32 {
 
 /// Helper to duplicate a byte slice using `alloc`.
 pub fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): ProtoErr![]u8 {
-    let out = alloc.alloc(u8, src.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, src.len) } catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < src.len) {
         out[i] = src[i];
@@ -1104,8 +1106,7 @@ pub fn decodeHexInto(dst: []u8, src: []const u8): ProtoErr![]u8 {
 
 /// Decode an ASCII hex string into an allocated byte buffer.
 pub fn decodeHexAlloc(alloc: std.mem.Allocator, src: []const u8): ProtoErr![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let high_nibble: u8? = null;
     let i: usize = 0;
     while (i < src.len) {
@@ -1116,7 +1117,7 @@ pub fn decodeHexAlloc(alloc: std.mem.Allocator, src: []const u8): ProtoErr![]u8 
         }
         const nib = hexNibble(ch) ?? return error.InvalidHex;
         if (hi := high_nibble) {
-            out.append(alloc, (hi << 4) | nib) catch return error.OutOfMemory;
+            out.appendByte((hi << 4) | nib) catch return error.OutOfMemory;
             high_nibble = null;
         } else {
             high_nibble = nib;
@@ -1126,7 +1127,7 @@ pub fn decodeHexAlloc(alloc: std.mem.Allocator, src: []const u8): ProtoErr![]u8 
     if (high_nibble != null) {
         return error.InvalidHex;
     }
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 // ============================================================================

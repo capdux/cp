@@ -4,6 +4,8 @@
 // with optional call memoization and exclusion rules.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     ConstValue,
     ValueKind,
@@ -289,8 +291,7 @@ pub fn inlineRequiresPlugin(
     opts: InlineRequiresOptions,
 ): !InlineRequiresStats {
     let stats = InlineRequiresStats{};
-    let candidates = std.ArrayList(InlineableRequire).empty;
-    defer candidates.deinit(allocator);
+    let candidates = ManagedVec<InlineableRequire>.init(allocator);
 
     let i: usize = 0;
     while (i < program.body.items.len) : (i += 1) {
@@ -301,7 +302,7 @@ pub fn inlineRequiresPlugin(
         // Case 1: var foo = require("bar") or var { a, b } = require("bar")
         if (call_info := isInlineableCall(init_e, opts)) {
             if (strInSlice(opts.ignored_requires, call_info.module_name)) continue;
-            try candidates.append(allocator, InlineableRequire{
+            try candidates.push(InlineableRequire{
                 stmt_idx: i,
                 var_name: stmt.id,
                 module_name: call_info.module_name,
@@ -320,7 +321,7 @@ pub fn inlineRequiresPlugin(
                 if (call_info := isInlineableCall(init_e.object.?, opts)) {
                     if (strInSlice(opts.ignored_requires, call_info.module_name)) continue;
                     if (isExcludedMember(opts, call_info.module_name, prop.name)) continue;
-                    try candidates.append(allocator, InlineableRequire{
+                    try candidates.push(InlineableRequire{
                         stmt_idx: i,
                         var_name: stmt.id,
                         module_name: call_info.module_name,
@@ -334,8 +335,7 @@ pub fn inlineRequiresPlugin(
         }
     }
 
-    let memo_decls = std.ArrayList(*Stmt).empty;
-    defer memo_decls.deinit(allocator);
+    let memo_decls = ManagedVec<*Stmt>.init(allocator);
 
     for (cand of candidates.items) {
         if (cand.is_destructured) {
@@ -359,7 +359,7 @@ pub fn inlineRequiresPlugin(
             if (opts.memoize_calls and total_refs > 0 and !strInSlice(opts.non_memoized_modules, cand.module_name)) {
                 const mv = try program.scope.generateUid(allocator, cand.module_name);
                 memo_var = mv;
-                try memo_decls.append(allocator, try allocStmt(allocator, Stmt{
+                try memo_decls.push(try allocStmt(allocator, Stmt{
                     kind: StmtKind.VarDecl,
                     var_kind: "var",
                     id: mv,
@@ -390,7 +390,7 @@ pub fn inlineRequiresPlugin(
             if (opts.memoize_calls and ref_count > 0 and !strInSlice(opts.non_memoized_modules, cand.module_name)) {
                 const mv = try program.scope.generateUid(allocator, cand.module_name);
                 memo_var = mv;
-                try memo_decls.append(allocator, try allocStmt(allocator, Stmt{
+                try memo_decls.push(try allocStmt(allocator, Stmt{
                     kind: StmtKind.VarDecl,
                     var_kind: "var",
                     id: mv,
@@ -418,11 +418,10 @@ pub fn inlineRequiresPlugin(
     }
 
     if (memo_decls.items.len > 0) {
-        let next_body = std.ArrayList(*Stmt).empty;
-        errdefer next_body.deinit(allocator);
-        for (md of memo_decls.items) try next_body.append(allocator, md);
+        let next_body = ManagedVec<*Stmt>.init(allocator);
+        for (md of memo_decls.items) try next_body.push(md);
         for (s of program.body.items) {
-            if (s.kind != StmtKind.Removed) try next_body.append(allocator, s);
+            if (s.kind != StmtKind.Removed) try next_body.push(s);
         }
         program.body.deinit(allocator);
         program.body = next_body;

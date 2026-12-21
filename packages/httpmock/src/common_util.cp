@@ -3,6 +3,8 @@
 // generic Pool<T>, HTTP/1.1 wire codec, and string/file helpers.
 // Mirrors crates.io/httpmock@0.9.0 src/common/{util.rs, pool.rs, http.rs}.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, isDigit } from "cap:ascii";
 import { encodeCodepoint } from "cap:utf8";
 import { KeyValuePair, HttpMockRequest, HttpMockResponse, HttpMockBytes, statusReasonPhrase } from "./common_types.cp";
@@ -26,14 +28,14 @@ pub struct JsonField {
     value: JsonValue,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
         _.key = "";
         _.value.deinit(alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): JsonField! {
-        const k = try alloc.dupe(u8, _.key);
-        errdefer alloc.free(k);
+        const k = try unsafe { alloc.dupe(u8, _.key) };
+        errdefer { unsafe { alloc.free(k); } }
         const v = try _.value.clone(alloc);
         return JsonField { key: k, value: v };
     }
@@ -67,7 +69,7 @@ pub struct JsonValue {
     pub static fn makeString(alloc: std.mem.Allocator, s: []const u8): JsonValue! {
         return JsonValue {
             tag: JsonTag.String,
-            str_val: try alloc.dupe(u8, s),
+            str_val: try unsafe { alloc.dupe(u8, s) },
         };
     }
 
@@ -94,7 +96,7 @@ pub struct JsonValue {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.tag) {
             JsonTag.String => {
-                if (_.str_val.len > 0) alloc.free(_.str_val);
+                if (_.str_val.len > 0) unsafe { alloc.free(_.str_val); }
                 _.str_val = "";
             },
             JsonTag.Array => {
@@ -156,7 +158,7 @@ pub struct JsonValue {
                 return;
             }
         }
-        const k = try alloc.dupe(u8, key);
+        const k = try unsafe { alloc.dupe(u8, key) };
         try _.obj_val.append(alloc, JsonField { key: k, value: val });
     }
 
@@ -258,12 +260,12 @@ pub struct JsonValue {
             JsonTag.Bool => try out.appendSlice(alloc, if (_.bool_val) "true" else "false"),
             JsonTag.Int => {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{_.int_val});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             JsonTag.Float => {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{_.float_val});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try out.appendSlice(alloc, s);
             },
             JsonTag.String => {
@@ -291,8 +293,8 @@ pub struct JsonValue {
                 try out.append(alloc, '{');
                 if (_.obj_val.items.len > 0) {
                     // Sort key indices for deterministic pretty output
-                    let idxs = try alloc.alloc(usize, _.obj_val.items.len);
-                    defer alloc.free(idxs);
+                    let idxs = try unsafe { alloc.alloc(usize, _.obj_val.items.len) };
+                    defer { unsafe { alloc.free(idxs); } }
                     for (i of 0.._.obj_val.items.len) idxs[i] = @as(usize, @intCast(i));
                     if (pretty && idxs.len > 1) {
                         let a: usize = 0;
@@ -422,40 +424,39 @@ const JsonParser = struct {
     fn parseStringRaw(*_): []u8! {
         if (_.pos >= _.src.len || _.src[_.pos] != '"') return error.InvalidJson;
         _.pos += 1;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                return try out.toOwnedSlice(_.alloc);
+                return try out.toOwnedSlice();
             }
             if (c == '\\') {
                 if (_.pos >= _.src.len) return error.InvalidJson;
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => try out.append(_.alloc, '"'),
-                    '\\' => try out.append(_.alloc, '\\'),
-                    '/' => try out.append(_.alloc, '/'),
-                    'b' => try out.append(_.alloc, 0x08),
-                    'f' => try out.append(_.alloc, 0x0C),
-                    'n' => try out.append(_.alloc, '\n'),
-                    'r' => try out.append(_.alloc, '\r'),
-                    't' => try out.append(_.alloc, '\t'),
+                    '"' => try out.appendByte('"'),
+                    '\\' => try out.appendByte('\\'),
+                    '/' => try out.appendByte('/'),
+                    'b' => try out.appendByte(0x08),
+                    'f' => try out.appendByte(0x0C),
+                    'n' => try out.appendByte('\n'),
+                    'r' => try out.appendByte('\r'),
+                    't' => try out.appendByte('\t'),
                     'u' => {
                         if (_.pos + 4 > _.src.len) return error.InvalidJson;
                         const cp = std.fmt.parseInt(u21, _.src[_.pos .. _.pos + 4], 16) catch return error.InvalidJson;
                         _.pos += 4;
                         let ubuf: [4]u8 = undefined;
                         const n = encodeCodepoint(cp, &ubuf);
-                        try out.appendSlice(_.alloc, ubuf[0..n]);
+                        try out.appendSlice(ubuf[0..n]);
                     },
                     else => return error.InvalidJson,
                 }
             } else {
-                try out.append(_.alloc, c);
+                try out.appendByte(c);
             }
         }
         return error.InvalidJson;
@@ -502,7 +503,7 @@ const JsonParser = struct {
         while (true) {
             _.skipWs();
             const key = try _.parseStringRaw();
-            errdefer _.alloc.free(key);
+            errdefer { unsafe { _.alloc.free(key); } }
             _.skipWs();
             if (_.pos >= _.src.len || _.src[_.pos] != ':') return error.InvalidJson;
             _.pos += 1;
@@ -559,7 +560,7 @@ const JsonParser = struct {
 
 /// Convert a string to Title Case (e.g., "query parameter" -> "Query Parameter").
 pub fn titleCase(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     let cap_next = true;
     for (i of 0..s.len) {
         const c = s[i];
@@ -585,9 +586,9 @@ pub fn isNoneOrEmpty(opt: ([]const u8)?): bool {
 /// Resolve a test resource file path relative to current directory.
 pub fn getTestResourceFilePath(alloc: std.mem.Allocator, relative_path: []const u8): []u8! {
     if (relative_path.len > 0 && relative_path[0] == '/') {
-        return try alloc.dupe(u8, relative_path);
+        return try unsafe { alloc.dupe(u8, relative_path) };
     }
-    return try alloc.dupe(u8, relative_path);
+    return try unsafe { alloc.dupe(u8, relative_path) };
 }
 
 // ============================================================================
@@ -646,51 +647,50 @@ pub struct ServerSlotPool {
 
 /// Serialize an `HttpMockRequest` to HTTP/1.1 wire format.
 pub fn serializeHttp1Request(alloc: std.mem.Allocator, req: *const HttpMockRequest): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const origin = try req.uri.formatOriginForm(alloc);
-    defer alloc.free(origin);
+    defer { unsafe { alloc.free(origin); } }
 
-    try out.appendSlice(alloc, req.method);
-    try out.append(alloc, ' ');
-    try out.appendSlice(alloc, origin);
-    try out.appendSlice(alloc, " HTTP/1.1\r\n");
+    try out.appendSlice(req.method);
+    try out.appendByte(' ');
+    try out.appendSlice(origin);
+    try out.appendSlice(" HTTP/1.1\r\n");
 
     let has_host = false;
     let has_cl = false;
     for (h of req.headers.items) {
         if (std.ascii.eqlIgnoreCase(h.key, "host")) has_host = true;
         if (std.ascii.eqlIgnoreCase(h.key, "content-length")) has_cl = true;
-        try out.appendSlice(alloc, h.key);
-        try out.appendSlice(alloc, ": ");
-        try out.appendSlice(alloc, h.value);
-        try out.appendSlice(alloc, "\r\n");
+        try out.appendSlice(h.key);
+        try out.appendSlice(": ");
+        try out.appendSlice(h.value);
+        try out.appendSlice("\r\n");
     }
 
     if (!has_host) {
         if (h := req.host()) {
-            try out.appendSlice(alloc, "Host: ");
-            try out.appendSlice(alloc, h);
+            try out.appendSlice("Host: ");
+            try out.appendSlice(h);
             if (p := req.uri.port) {
                 const ps = try std.fmt.allocPrint(alloc, ":{d}", .{p});
-                defer alloc.free(ps);
-                try out.appendSlice(alloc, ps);
+                defer { unsafe { alloc.free(ps); } }
+                try out.appendSlice(ps);
             }
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice("\r\n");
         }
     }
 
     const body_slice = req.body.asSlice();
     if (!has_cl && body_slice.len > 0) {
         const cls = try std.fmt.allocPrint(alloc, "Content-Length: {d}\r\n", .{body_slice.len});
-        defer alloc.free(cls);
-        try out.appendSlice(alloc, cls);
+        defer { unsafe { alloc.free(cls); } }
+        try out.appendSlice(cls);
     }
 
-    try out.appendSlice(alloc, "\r\n");
-    try out.appendSlice(alloc, body_slice);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("\r\n");
+    try out.appendSlice(body_slice);
+    return try out.toOwnedSlice();
 }
 
 /// Parse an HTTP/1.1 wire request buffer into `HttpMockRequest`.
@@ -734,36 +734,35 @@ pub fn parseHttp1Request(alloc: std.mem.Allocator, raw: []const u8): HttpMockReq
 
 /// Serialize an `HttpMockResponse` to HTTP/1.1 wire format.
 pub fn serializeHttp1Response(alloc: std.mem.Allocator, resp: *const HttpMockResponse): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     const status_line = try std.fmt.allocPrint(
         alloc,
         "HTTP/1.1 {d} {s}\r\n",
         .{ resp.status, statusReasonPhrase(resp.status) },
     );
-    defer alloc.free(status_line);
-    try out.appendSlice(alloc, status_line);
+    defer { unsafe { alloc.free(status_line); } }
+    try out.appendSlice(status_line);
 
     let has_cl = false;
     for (h of resp.headers.items) {
         if (std.ascii.eqlIgnoreCase(h.key, "content-length")) has_cl = true;
-        try out.appendSlice(alloc, h.key);
-        try out.appendSlice(alloc, ": ");
-        try out.appendSlice(alloc, h.value);
-        try out.appendSlice(alloc, "\r\n");
+        try out.appendSlice(h.key);
+        try out.appendSlice(": ");
+        try out.appendSlice(h.value);
+        try out.appendSlice("\r\n");
     }
 
     const body_slice = resp.body.asSlice();
     if (!has_cl) {
         const cls = try std.fmt.allocPrint(alloc, "Content-Length: {d}\r\n", .{body_slice.len});
-        defer alloc.free(cls);
-        try out.appendSlice(alloc, cls);
+        defer { unsafe { alloc.free(cls); } }
+        try out.appendSlice(cls);
     }
 
-    try out.appendSlice(alloc, "\r\n");
-    try out.appendSlice(alloc, body_slice);
-    return try out.toOwnedSlice(alloc);
+    try out.appendSlice("\r\n");
+    try out.appendSlice(body_slice);
+    return try out.toOwnedSlice();
 }
 
 /// Parse an HTTP/1.1 wire response buffer into `HttpMockResponse`.

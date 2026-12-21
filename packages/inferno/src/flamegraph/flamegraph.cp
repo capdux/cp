@@ -294,7 +294,7 @@ pub fn fromLines(
     let reversed_owned: std.ArrayListUnmanaged([]u8) = .empty;
     defer {
         for (s of reversed_owned.items) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
         reversed_owned.deinit(alloc);
     }
@@ -337,7 +337,7 @@ pub fn fromLines(
             }
             try buf.append(alloc, ' ');
             try buf.appendSlice(alloc, line[samples_idx..]);
-            const trimmed_owned = try alloc.dupe(u8, trimAscii(buf.items));
+            const trimmed_owned = try unsafe { alloc.dupe(u8, trimAscii(buf.items)) };
             buf.deinit(alloc);
             try reversed_owned.append(alloc, trimmed_owned);
             try lines_for_merge.append(alloc, trimmed_owned);
@@ -532,7 +532,7 @@ pub fn fromLines(
                 );
             }
         }
-        defer alloc.free(info_owned);
+        defer { unsafe { alloc.free(info_owned); } }
 
         // Container element (`<g>` or `<a>` if custom `xlink:href` attribute present).
         let has_href = false;
@@ -598,7 +598,7 @@ pub fn fromLines(
         let label_owned: ([]u8)? = null;
         defer {
             if (lo := label_owned) {
-                alloc.free(lo);
+                unsafe { alloc.free(lo); }
             }
         }
         let label_text: []const u8 = "";
@@ -671,7 +671,7 @@ pub fn fromFiles(
 
     for (path of files) {
         const bytes = try readFileBytes(alloc, path, 256 * 1024 * 1024);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         try combined.appendSlice(alloc, bytes);
         if (bytes.len > 0 && bytes[bytes.len - 1] != '\n') {
             try combined.append(alloc, '\n');

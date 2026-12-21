@@ -23,8 +23,8 @@ fn bfsDistances(
 ): usize! {
     const n = adj.len;
     @memset(dist_out, INF_DIST);
-    let queue = try allocator.alloc(usize, n);
-    defer allocator.free(queue);
+    let queue = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(queue); } }
 
     let front: usize = 0;
     let back: usize = 0;
@@ -64,13 +64,13 @@ fn selectLandmarks(
     dist_matrix: [][]f64,
 ): ([]usize)! {
     const n = adj.len;
-    let pivots = try allocator.alloc(usize, k);
-    let dist_buf = try allocator.alloc(i32, n);
-    defer allocator.free(dist_buf);
+    let pivots = try unsafe { allocator.alloc(usize, k) };
+    let dist_buf = try unsafe { allocator.alloc(i32, n) };
+    defer { unsafe { allocator.free(dist_buf); } }
 
     if (!greedy) {
-        let used = try allocator.alloc(bool, n);
-        defer allocator.free(used);
+        let used = try unsafe { allocator.alloc(bool, n) };
+        defer { unsafe { allocator.free(used); } }
         @memset(used, false);
         let count: usize = 0;
         while (count < k) {
@@ -92,8 +92,8 @@ fn selectLandmarks(
     }
 
     // Greedy max-min sampling (matching upstream greedySampleCR)
-    let min_dist = try allocator.alloc(i32, n);
-    defer allocator.free(min_dist);
+    let min_dist = try unsafe { allocator.alloc(i32, n) };
+    defer { unsafe { allocator.free(min_dist); } }
     @memset(min_dist, INF_DIST);
 
     const first: usize = @min(n - 1, @as(usize, @intFromFloat(rng.nextDouble() * @as(f64, @floatFromInt(n)))));
@@ -124,10 +124,10 @@ fn selectLandmarks(
 
 /// Double-center the k x n squared distance matrix C -> B = -0.5 * J_k * C * J_n.
 fn doubleCenter(k: usize, n: usize, mat: [][]f64, allocator: std.mem.Allocator): void! {
-    let row_means = try allocator.alloc(f64, k);
-    defer allocator.free(row_means);
-    let col_means = try allocator.alloc(f64, n);
-    defer allocator.free(col_means);
+    let row_means = try unsafe { allocator.alloc(f64, k) };
+    defer { unsafe { allocator.free(row_means); } }
+    let col_means = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(col_means); } }
     @memset(row_means, 0.0);
     @memset(col_means, 0.0);
 
@@ -189,8 +189,8 @@ fn powerIterationTop2(
     ev1: []f64,
     ev2: []f64,
 ): usize! {
-    let tmp = try allocator.alloc(f64, k);
-    defer allocator.free(tmp);
+    let tmp = try unsafe { allocator.alloc(f64, k) };
+    defer { unsafe { allocator.free(tmp); } }
 
     // Initialize ev1 randomly
     let i: usize = 0;
@@ -252,8 +252,8 @@ pub fn spectralLayout(
     options: FcoseOptions,
 ): SpectralResult! {
     const n = nodes.len;
-    let xs = try allocator.alloc(f64, n);
-    let ys = try allocator.alloc(f64, n);
+    let xs = try unsafe { allocator.alloc(f64, n) };
+    let ys = try unsafe { allocator.alloc(f64, n) };
     @memset(xs, 0.0);
     @memset(ys, 0.0);
 
@@ -272,43 +272,43 @@ pub fn spectralLayout(
     const k = @min(n, @max(@as(usize, 2), options.sample_size));
     let rng = SeededRandom.init(@floatFromInt(options.seed));
 
-    let c_mat = try allocator.alloc([]f64, k);
+    let c_mat = try unsafe { allocator.alloc([]f64, k) };
     defer {
         let r: usize = 0;
-        while (r < k) : (r += 1) allocator.free(c_mat[r]);
-        allocator.free(c_mat);
+        while (r < k) : (r += 1) unsafe { allocator.free(c_mat[r]); }
+        unsafe { allocator.free(c_mat); }
     }
     let r: usize = 0;
     while (r < k) : (r += 1) {
-        c_mat[r] = try allocator.alloc(f64, n);
+        c_mat[r] = try unsafe { allocator.alloc(f64, n) };
         @memset(c_mat[r], 0.0);
     }
 
     const pivots = try selectLandmarks(allocator, adj, k, options.sampling_type, &rng, c_mat);
-    defer allocator.free(pivots);
+    defer { unsafe { allocator.free(pivots); } }
 
     try doubleCenter(k, n, c_mat, allocator);
 
     // Compute Gram matrix G = C * C^T (k x k)
-    let gram = try allocator.alloc([]f64, k);
+    let gram = try unsafe { allocator.alloc([]f64, k) };
     defer {
         let ri: usize = 0;
-        while (ri < k) : (ri += 1) allocator.free(gram[ri]);
-        allocator.free(gram);
+        while (ri < k) : (ri += 1) unsafe { allocator.free(gram[ri]); }
+        unsafe { allocator.free(gram); }
     }
     r = 0;
     while (r < k) : (r += 1) {
-        gram[r] = try allocator.alloc(f64, k);
+        gram[r] = try unsafe { allocator.alloc(f64, k) };
         let c: usize = 0;
         while (c < k) : (c += 1) {
             gram[r][c] = dotVec(c_mat[r], c_mat[c]);
         }
     }
 
-    let ev1 = try allocator.alloc(f64, k);
-    defer allocator.free(ev1);
-    let ev2 = try allocator.alloc(f64, k);
-    defer allocator.free(ev2);
+    let ev1 = try unsafe { allocator.alloc(f64, k) };
+    defer { unsafe { allocator.free(ev1); } }
+    let ev2 = try unsafe { allocator.alloc(f64, k) };
+    defer { unsafe { allocator.free(ev2); } }
 
     const iters = try powerIterationTop2(allocator, k, gram, options.pi_tol, &rng, ev1, ev2);
 

@@ -309,5 +309,5 @@ pub fn parseWindowsMemLayout(allocator: std.mem.Allocator, text: []const u8): ![
 pub fn memLayout(allocator: std.mem.Allocator): ![]MemLayoutData {
     // Non-root Linux environments cannot read raw /dev/mem SMBIOS tables directly;
     // return an empty owned slice cleanly (callers may feed dmidecode output to parseDmidecodeMemLayout).
-    return allocator.alloc(MemLayoutData, 0);
+    return unsafe { allocator.alloc(MemLayoutData, 0) };
 }

@@ -206,7 +206,7 @@ pub struct H2DoHSettings {
     pub fn encodeSettingsFrame(alloc: std.mem.Allocator): ProtoErr![]u8 {
         const pair_count: usize = 5;
         const payload_len: u32 = (pair_count * 6) as u32;
-        let out = alloc.alloc(u8, H2_FRAME_HEADER_LEN + (payload_len as usize)) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, H2_FRAME_HEADER_LEN + (payload_len as usize)) } catch return error.OutOfMemory;
         const hdr = H2DoHFrameHeader.init(payload_len, H2DoHFrameType.Settings, 0, 0)?;
         const hb = hdr.toBytes();
         let i: usize = 0;
@@ -442,7 +442,7 @@ pub struct H2DoHConnection {
         }
         _.out_frames.appendSlice(alloc, H2_CLIENT_PREFACE) catch return error.OutOfMemory;
         const settings_frame = _.local_settings.encodeSettingsFrame(alloc)?;
-        defer alloc.free(settings_frame);
+        defer { unsafe { alloc.free(settings_frame); } }
         _.out_frames.appendSlice(alloc, settings_frame) catch return error.OutOfMemory;
         _.preface_sent = true;
     }

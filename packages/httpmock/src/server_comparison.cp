@@ -3,6 +3,8 @@
 // plus token-based Myers/LCS diffing for mismatch diagnostics.
 // Mirrors crates.io/httpmock@0.9.0 src/server/matchers/comparison.rs & diff_str.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { HttpMockBytes, HttpMockRegex } from "./common_types.cp";
 import { Diff, DiffKind, DiffResult, Tokenizer } from "./common_model.cp";
 
@@ -208,10 +210,10 @@ pub fn levenshteinDistance(
     if (m == 0) return n + tail_diff;
     if (n == 0) return m + tail_diff;
 
-    let prev = try alloc.alloc(usize, n + 1);
-    defer alloc.free(prev);
-    let curr = try alloc.alloc(usize, n + 1);
-    defer alloc.free(curr);
+    let prev = try unsafe { alloc.alloc(usize, n + 1) };
+    defer { unsafe { alloc.free(prev); } }
+    let curr = try unsafe { alloc.alloc(usize, n + 1) };
+    defer { unsafe { alloc.free(curr); } }
 
     let j: usize = 0;
     while (j <= n) : (j += 1) prev[j] = j;
@@ -401,8 +403,8 @@ pub fn diffStr(
 
     // Standard LCS DP table
     const stride = n + 1;
-    let dp = try alloc.alloc(usize, (m + 1) * stride);
-    defer alloc.free(dp);
+    let dp = try unsafe { alloc.alloc(usize, (m + 1) * stride) };
+    defer { unsafe { alloc.free(dp); } }
     @memset(dp, 0);
 
     let i: usize = m;
@@ -422,10 +424,10 @@ pub fn diffStr(
     }
 
     // Backtrack to emit raw diff operations
-    let raw_diffs: std.ArrayListUnmanaged(Diff) = .empty;
+    let raw_diffs = ManagedVec<Diff>.init(alloc);
     defer {
         for (*d of raw_diffs.items) d.deinit(alloc);
-        raw_diffs.deinit(alloc);
+        raw_diffs.deinit();
     }
 
     let bi: usize = 0;
@@ -433,48 +435,47 @@ pub fn diffStr(
     let changes: usize = 0;
     while (bi < m && ei < n) {
         if (std.mem.eql(u8, base_toks.items[bi], edit_toks.items[ei])) {
-            try raw_diffs.append(alloc, try Diff.init(alloc, DiffKind.Same, base_toks.items[bi]));
+            try raw_diffs.push(try Diff.init(alloc, DiffKind.Same, base_toks.items[bi]));
             bi += 1;
             ei += 1;
         } else if (dp[(bi + 1) * stride + ei] >= dp[bi * stride + (ei + 1)]) {
-            try raw_diffs.append(alloc, try Diff.init(alloc, DiffKind.Rem, base_toks.items[bi]));
+            try raw_diffs.push(try Diff.init(alloc, DiffKind.Rem, base_toks.items[bi]));
             bi += 1;
             changes += 1;
         } else {
-            try raw_diffs.append(alloc, try Diff.init(alloc, DiffKind.Add, edit_toks.items[ei]));
+            try raw_diffs.push(try Diff.init(alloc, DiffKind.Add, edit_toks.items[ei]));
             ei += 1;
             changes += 1;
         }
     }
     while (bi < m) : (bi += 1) {
-        try raw_diffs.append(alloc, try Diff.init(alloc, DiffKind.Rem, base_toks.items[bi]));
+        try raw_diffs.push(try Diff.init(alloc, DiffKind.Rem, base_toks.items[bi]));
         changes += 1;
     }
     while (ei < n) : (ei += 1) {
-        try raw_diffs.append(alloc, try Diff.init(alloc, DiffKind.Add, edit_toks.items[ei]));
+        try raw_diffs.push(try Diff.init(alloc, DiffKind.Add, edit_toks.items[ei]));
         changes += 1;
     }
 
     // Merge consecutive runs of the same DiffKind
     const sep = tokenizer.separator();
-    let merged: std.ArrayListUnmanaged(Diff) = .empty;
+    let merged = ManagedVec<Diff>.init(alloc);
     errdefer {
         for (*d of merged.items) d.deinit(alloc);
-        merged.deinit(alloc);
+        merged.deinit();
     }
 
     let idx: usize = 0;
     while (idx < raw_diffs.items.len) {
         const kind = raw_diffs.items[idx].kind;
-        let run: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer run.deinit(alloc);
+        let run = OwnedBytes.init(alloc);
         let first = true;
         while (idx < raw_diffs.items.len && raw_diffs.items[idx].kind == kind) : (idx += 1) {
-            if (!first && sep.len > 0) try run.appendSlice(alloc, sep);
+            if (!first && sep.len > 0) try run.appendSlice(sep);
             first = false;
-            try run.appendSlice(alloc, raw_diffs.items[idx].text);
+            try run.appendSlice(raw_diffs.items[idx].text);
         }
-        try merged.append(alloc, Diff { kind: kind, text: try run.toOwnedSlice(alloc) });
+        try merged.push(Diff { kind: kind, text: try run.toOwnedSlice() });
     }
 
     const total = m + n;

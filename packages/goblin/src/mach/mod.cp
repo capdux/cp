@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/mach/mod.cp — High-level Mach-O 32/64-bit & Fat binary parser
 
 import { GoblinError } from "../error.cp";
@@ -43,17 +44,13 @@ pub struct MachO {
         const header = try MachHeader.parse(bytes, offset);
         const permissive = opts.isPermissive();
 
-        let load_commands = std.ArrayListUnmanaged(LoadCommand).empty;
-        errdefer load_commands.deinit(allocator);
-        let segments = std.ArrayListUnmanaged(MachSegment).empty;
-        errdefer segments.deinit(allocator);
-        let libs = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer libs.deinit(allocator);
-        let rpaths = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer rpaths.deinit(allocator);
+        let load_commands = ManagedVec<LoadCommand>.init(allocator);
+        let segments = ManagedVec<MachSegment>.init(allocator);
+        let libs = ManagedVec<[]const u8>.init(allocator);
+        let rpaths = ManagedVec<[]const u8>.init(allocator);
 
         // Index 0 is always "self" for dylib ordinal lookup
-        libs.append(allocator, "self") catch return GoblinError.OutOfMemory;
+        libs.push("self") catch return GoblinError.OutOfMemory;
 
         let symbols: MachSymbols? = null;
         errdefer {
@@ -75,14 +72,14 @@ pub struct MachO {
                 if (permissive) break;
                 return e;
             };
-            load_commands.append(allocator, lc) catch return GoblinError.OutOfMemory;
+            load_commands.push(lc) catch return GoblinError.OutOfMemory;
 
             switch (lc.command) {
                 CommandVariant.Segment32 => |seg32| {
-                    segments.append(allocator, MachSegment.from32(seg32, lc.offset, context)) catch return GoblinError.OutOfMemory;
+                    segments.push(MachSegment.from32(seg32, lc.offset, context)) catch return GoblinError.OutOfMemory;
                 },
                 CommandVariant.Segment64 => |seg64| {
-                    segments.append(allocator, MachSegment.from64(seg64, lc.offset, context)) catch return GoblinError.OutOfMemory;
+                    segments.push(MachSegment.from64(seg64, lc.offset, context)) catch return GoblinError.OutOfMemory;
                 },
                 CommandVariant.Symtab => |symtab| {
                     if (symtab.nsyms > 0) {
@@ -99,30 +96,30 @@ pub struct MachO {
                 },
                 CommandVariant.LoadDylib => |d| {
                     const s = lc.readString(bytes, d.dylib.name) catch "";
-                    libs.append(allocator, s) catch return GoblinError.OutOfMemory;
+                    libs.push(s) catch return GoblinError.OutOfMemory;
                 },
                 CommandVariant.LoadWeakDylib => |d| {
                     const s = lc.readString(bytes, d.dylib.name) catch "";
-                    libs.append(allocator, s) catch return GoblinError.OutOfMemory;
+                    libs.push(s) catch return GoblinError.OutOfMemory;
                 },
                 CommandVariant.ReexportDylib => |d| {
                     const s = lc.readString(bytes, d.dylib.name) catch "";
-                    libs.append(allocator, s) catch return GoblinError.OutOfMemory;
+                    libs.push(s) catch return GoblinError.OutOfMemory;
                 },
                 CommandVariant.LoadUpwardDylib => |d| {
                     const s = lc.readString(bytes, d.dylib.name) catch "";
-                    libs.append(allocator, s) catch return GoblinError.OutOfMemory;
+                    libs.push(s) catch return GoblinError.OutOfMemory;
                 },
                 CommandVariant.LazyLoadDylib => |d| {
                     const s = lc.readString(bytes, d.dylib.name) catch "";
-                    libs.append(allocator, s) catch return GoblinError.OutOfMemory;
+                    libs.push(s) catch return GoblinError.OutOfMemory;
                 },
                 CommandVariant.IdDylib => |d| {
                     dylib_name = lc.readString(bytes, d.dylib.name) catch null;
                 },
                 CommandVariant.Rpath => |rp| {
                     const s = lc.readString(bytes, rp.path) catch "";
-                    rpaths.append(allocator, s) catch return GoblinError.OutOfMemory;
+                    rpaths.push(s) catch return GoblinError.OutOfMemory;
                 },
                 CommandVariant.Main => |ep| {
                     entry = ep.entryoff;

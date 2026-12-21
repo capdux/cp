@@ -156,7 +156,7 @@ pub struct EncoderBuffer {
     }
 
     pub fn join(allocator: std.mem.Allocator): ![]u8 {
-        return try allocator.dupe(u8, _.data.items);
+        return try unsafe { allocator.dupe(u8, _.data.items) };
     }
 
     pub fn toOwnedSlice(*_): ![]u8 {

@@ -15,6 +15,8 @@ import { ToolCall, ToolResult, ToolApprovalRequest } from "./tool.cp";
 import { HeaderPair } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum TextStreamPartKind {
     Start,
     StartStep,
@@ -136,7 +138,7 @@ pub struct SmoothStream {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.buffer.deinit(allocator);
         for (c of _.output.items) {
-            allocator.free(c);
+            unsafe { allocator.free(c); }
         }
         _.output.deinit(allocator);
     }
@@ -149,7 +151,7 @@ pub struct SmoothStream {
 
     pub fn flush(*_, allocator: std.mem.Allocator)! {
         if (_.buffer.items.len > 0) {
-            let rem = try allocator.dupe(u8, _.buffer.items);
+            let rem = try unsafe { allocator.dupe(u8, _.buffer.items) };
             try _.output.append(allocator, rem);
             _.buffer.clearRetainingCapacity();
         }
@@ -161,7 +163,7 @@ pub struct SmoothStream {
             if (cut == null) break;
             let n = cut.?;
             if (n == 0) break;
-            let chunk = try allocator.dupe(u8, _.buffer.items[0..n]);
+            let chunk = try unsafe { allocator.dupe(u8, _.buffer.items[0..n]) };
             try _.output.append(allocator, chunk);
             // Shift remaining bytes
             let rem_len = _.buffer.items.len - n;
@@ -287,25 +289,23 @@ fn findChunkBoundary(buf: string, mode: SmoothChunkingMode): usize? {
 // ============================================================================
 
 pub fn collectTextFromStreamParts(allocator: std.mem.Allocator, parts: []const TextStreamPart): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (p of parts) {
         if (p.kind == .TextDelta) {
-            try buf.appendSlice(allocator, p.text);
+            try buf.appendSlice(p.text);
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn collectReasoningFromStreamParts(allocator: std.mem.Allocator, parts: []const TextStreamPart): !string {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     for (p of parts) {
         if (p.kind == .ReasoningDelta) {
-            try buf.appendSlice(allocator, p.text);
+            try buf.appendSlice(p.text);
         }
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 pub fn filterTextDeltas(allocator: std.mem.Allocator, parts: []const TextStreamPart): ![]string {
@@ -331,7 +331,7 @@ pub fn createTextStreamResponse(
     status: u16
 ): !TextStreamResponse {
     let body = try collectTextFromStreamParts(allocator, parts);
-    let headers = try allocator.alloc(HeaderPair, 2);
+    let headers = try unsafe { allocator.alloc(HeaderPair, 2) };
     headers[0] = HeaderPair{ name: "content-type", value: "text/plain; charset=utf-8" };
     headers[1] = HeaderPair{ name: "cache-control", value: "no-cache" };
     return TextStreamResponse{

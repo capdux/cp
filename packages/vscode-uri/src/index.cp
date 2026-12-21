@@ -1,6 +1,8 @@
 // Source: npm/vscode-uri@3.2.0 (https://github.com/microsoft/vscode-uri, MIT) | Upstream LOC: 739 -> CP LOC: 840 (113.7%)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 const builtin = @import("builtin");
 import { PosixPath, joinPosix, resolvePosix } from "cap:path";
 
@@ -127,13 +129,13 @@ fn referenceResolution(allocator: std.mem.Allocator, scheme: []const u8, path_in
         std.mem.eql(u8, scheme, "file");
     if (is_std_scheme) {
         if (path_in.len == 0) {
-            return allocator.dupe(u8, "/");
+            return unsafe { allocator.dupe(u8, "/") };
         }
         if (path_in[0] != '/') {
             return std.fmt.allocPrint(allocator, "/{s}", .{path_in});
         }
     }
-    return allocator.dupe(u8, path_in);
+    return unsafe { allocator.dupe(u8, path_in) };
 }
 
 // --- Percent encoding & decoding (RFC 3986) ---
@@ -183,46 +185,44 @@ pub fn encodeURIComponentFast(
     isPath: bool,
     isAuthority: bool,
 ) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let pos: usize = 0;
     while (pos < uriComponent.len) {
         const code = uriComponent[pos];
         if (isUnreservedChar(code, isPath, isAuthority)) {
-            try out.append(allocator, code);
+            try out.appendByte(code);
         } else if (escaped := encodeReservedTable(code)) {
-            try out.appendSlice(allocator, escaped);
+            try out.appendSlice(escaped);
         } else {
-            try out.append(allocator, '%');
-            try out.append(allocator, HEX_UPPER[@as(usize, (code >> 4) & 0x0F)]);
-            try out.append(allocator, HEX_UPPER[@as(usize, code & 0x0F)]);
+            try out.appendByte('%');
+            try out.appendByte(HEX_UPPER[@as(usize, (code >> 4) & 0x0F)]);
+            try out.appendByte(HEX_UPPER[@as(usize, code & 0x0F)]);
         }
         pos += 1;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Minimal percent-encoder that only encodes `#` and `?` (mirrors `encodeURIComponentMinimal`).
 pub fn encodeURIComponentMinimal(allocator: std.mem.Allocator, path_in: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let pos: usize = 0;
     while (pos < path_in.len) {
         const code = path_in[pos];
         if (code == '#') {
-            try out.appendSlice(allocator, "%23");
+            try out.appendSlice("%23");
         } else if (code == '?') {
-            try out.appendSlice(allocator, "%3F");
+            try out.appendSlice("%3F");
         } else {
-            try out.append(allocator, code);
+            try out.appendByte(code);
         }
         pos += 1;
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 fn hexVal(c: u8) -> u8? {
@@ -241,22 +241,22 @@ fn tryDecodeHexRun(allocator: std.mem.Allocator, run: []const u8) -> !([]u8)? {
         return null;
     }
     const byte_count = run.len / 3;
-    let decoded = try allocator.alloc(u8, byte_count);
+    let decoded = try unsafe { allocator.alloc(u8, byte_count) };
     let i: usize = 0;
     while (i < byte_count) {
         const idx = i * 3;
         if (run[idx] != '%') {
-            allocator.free(decoded);
+            unsafe { allocator.free(decoded); }
             return null;
         }
         const hi_opt = hexVal(run[idx + 1]);
         if (hi_opt == null) {
-            allocator.free(decoded);
+            unsafe { allocator.free(decoded); }
             return null;
         }
         const lo_opt = hexVal(run[idx + 2]);
         if (lo_opt == null) {
-            allocator.free(decoded);
+            unsafe { allocator.free(decoded); }
             return null;
         }
         const hi = hi_opt ?? 0;
@@ -265,7 +265,7 @@ fn tryDecodeHexRun(allocator: std.mem.Allocator, run: []const u8) -> !([]u8)? {
         i += 1;
     }
     if (!isValidUtf8Slice(decoded)) {
-        allocator.free(decoded);
+        unsafe { allocator.free(decoded); }
         return null;
     }
     return decoded;
@@ -279,16 +279,15 @@ pub fn decodeURIComponentGraceful(allocator: std.mem.Allocator, str: []const u8)
     }
     if (str.len > 3) {
         const rest = try decodeURIComponentGraceful(allocator, str[3..]);
-        defer allocator.free(rest);
+        defer { unsafe { allocator.free(rest); } }
         return std.fmt.allocPrint(allocator, "{s}{s}", .{ str[0..3], rest });
     }
-    return allocator.dupe(u8, str);
+    return unsafe { allocator.dupe(u8, str) };
 }
 
 /// Decode all valid `%XX` percent-encoded sequences in `str` (mirrors `percentDecode`).
 pub fn percentDecode(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < str.len) {
@@ -298,15 +297,15 @@ pub fn percentDecode(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
                 i += 3;
             }
             const decoded = try decodeURIComponentGraceful(allocator, str[run_start..i]);
-            defer allocator.free(decoded);
-            try out.appendSlice(allocator, decoded);
+            defer { unsafe { allocator.free(decoded); } }
+            try out.appendSlice(decoded);
         } else {
-            try out.append(allocator, str[i]);
+            try out.appendByte(str[i]);
             i += 1;
         }
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 // --- RFC 3986 URI parser ---
@@ -381,7 +380,7 @@ fn splitRfc3986(value: []const u8) -> ParsedUriParts {
 // --- Formatting helpers ---
 
 fn toLowerAsciiAlloc(allocator: std.mem.Allocator, s: []const u8) -> ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     let i: usize = 0;
     while (i < s.len) {
         out[i] = std.ascii.toLower(s[i]);
@@ -405,8 +404,7 @@ fn encodeWithMode(
 
 /// Format a `URI` to its external string form (mirrors `_asFormatted`).
 pub fn formatUri(allocator: std.mem.Allocator, uri: URI, skipEncoding: bool) -> ![]u8 {
-    let res: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer res.deinit(allocator);
+    let res = OwnedBytes.init(allocator);
 
     const scheme = uri.scheme;
     let authority: []const u8 = uri.authority;
@@ -415,11 +413,11 @@ pub fn formatUri(allocator: std.mem.Allocator, uri: URI, skipEncoding: bool) -> 
     const fragment = uri.fragment;
 
     if (scheme.len > 0) {
-        try res.appendSlice(allocator, scheme);
-        try res.append(allocator, ':');
+        try res.appendSlice(scheme);
+        try res.appendByte(':');
     }
     if (authority.len > 0 || std.mem.eql(u8, scheme, "file")) {
-        try res.appendSlice(allocator, "//");
+        try res.appendSlice("//");
     }
     if (authority.len > 0) {
         if (at_idx := std.mem.indexOfScalar(u8, authority, '@')) {
@@ -427,37 +425,37 @@ pub fn formatUri(allocator: std.mem.Allocator, uri: URI, skipEncoding: bool) -> 
             authority = authority[at_idx + 1 ..];
             if (colon_idx := std.mem.lastIndexOfScalar(u8, userinfo, ':')) {
                 const u_enc = try encodeWithMode(allocator, userinfo[0..colon_idx], false, false, skipEncoding);
-                defer allocator.free(u_enc);
+                defer { unsafe { allocator.free(u_enc); } }
                 const p_enc = try encodeWithMode(allocator, userinfo[colon_idx + 1 ..], false, true, skipEncoding);
-                defer allocator.free(p_enc);
-                try res.appendSlice(allocator, u_enc);
-                try res.append(allocator, ':');
-                try res.appendSlice(allocator, p_enc);
+                defer { unsafe { allocator.free(p_enc); } }
+                try res.appendSlice(u_enc);
+                try res.appendByte(':');
+                try res.appendSlice(p_enc);
             } else {
                 const u_enc = try encodeWithMode(allocator, userinfo, false, false, skipEncoding);
-                defer allocator.free(u_enc);
-                try res.appendSlice(allocator, u_enc);
+                defer { unsafe { allocator.free(u_enc); } }
+                try res.appendSlice(u_enc);
             }
-            try res.append(allocator, '@');
+            try res.appendByte('@');
         }
         const lower_auth = try toLowerAsciiAlloc(allocator, authority);
-        defer allocator.free(lower_auth);
+        defer { unsafe { allocator.free(lower_auth); } }
         if (port_idx := std.mem.lastIndexOfScalar(u8, lower_auth, ':')) {
             const host_enc = try encodeWithMode(allocator, lower_auth[0..port_idx], false, true, skipEncoding);
-            defer allocator.free(host_enc);
-            try res.appendSlice(allocator, host_enc);
-            try res.appendSlice(allocator, lower_auth[port_idx..]);
+            defer { unsafe { allocator.free(host_enc); } }
+            try res.appendSlice(host_enc);
+            try res.appendSlice(lower_auth[port_idx..]);
         } else {
             const host_enc = try encodeWithMode(allocator, lower_auth, false, true, skipEncoding);
-            defer allocator.free(host_enc);
-            try res.appendSlice(allocator, host_enc);
+            defer { unsafe { allocator.free(host_enc); } }
+            try res.appendSlice(host_enc);
         }
     }
     if (path_orig.len > 0) {
         let path_owned: ([]u8)? = null;
         defer {
             if (po := path_owned) {
-                allocator.free(po);
+                unsafe { allocator.free(po); }
             }
         }
         let path_to_encode: []const u8 = path_orig;
@@ -474,27 +472,27 @@ pub fn formatUri(allocator: std.mem.Allocator, uri: URI, skipEncoding: bool) -> 
             path_to_encode = fixed;
         }
         const p_enc = try encodeWithMode(allocator, path_to_encode, true, false, skipEncoding);
-        defer allocator.free(p_enc);
-        try res.appendSlice(allocator, p_enc);
+        defer { unsafe { allocator.free(p_enc); } }
+        try res.appendSlice(p_enc);
     }
     if (query.len > 0) {
-        try res.append(allocator, '?');
+        try res.appendByte('?');
         const q_enc = try encodeWithMode(allocator, query, false, false, skipEncoding);
-        defer allocator.free(q_enc);
-        try res.appendSlice(allocator, q_enc);
+        defer { unsafe { allocator.free(q_enc); } }
+        try res.appendSlice(q_enc);
     }
     if (fragment.len > 0) {
-        try res.append(allocator, '#');
+        try res.appendByte('#');
         if (!skipEncoding) {
             const f_enc = try encodeURIComponentFast(allocator, fragment, false, false);
-            defer allocator.free(f_enc);
-            try res.appendSlice(allocator, f_enc);
+            defer { unsafe { allocator.free(f_enc); } }
+            try res.appendSlice(f_enc);
         } else {
-            try res.appendSlice(allocator, fragment);
+            try res.appendSlice(fragment);
         }
     }
 
-    return try res.toOwnedSlice(allocator);
+    return try res.toOwnedSlice();
 }
 
 /// Compute `fsPath` for the given URI with explicit platform flag (mirrors `uriToFsPath`).
@@ -517,10 +515,10 @@ pub fn uriToFsPathPlatform(
             const lower_drive = std.ascii.toLower(uri.path[1]);
             raw = try std.fmt.allocPrint(allocator, "{c}{s}", .{ lower_drive, uri.path[2..] });
         } else {
-            raw = try allocator.dupe(u8, uri.path[1..]);
+            raw = try unsafe { allocator.dupe(u8, uri.path[1..]) };
         }
     } else {
-        raw = try allocator.dupe(u8, uri.path);
+        raw = try unsafe { allocator.dupe(u8, uri.path) };
     }
 
     if (win) {
@@ -553,17 +551,17 @@ pub struct URI {
 
     /// Free all heap allocations owned by this `URI`.
     pub fn deinit(*_) {
-        _.allocator.free(_.scheme);
-        _.allocator.free(_.authority);
-        _.allocator.free(_.path);
-        _.allocator.free(_.query);
-        _.allocator.free(_.fragment);
+        unsafe { _.allocator.free(_.scheme); }
+        unsafe { _.allocator.free(_.authority); }
+        unsafe { _.allocator.free(_.path); }
+        unsafe { _.allocator.free(_.query); }
+        unsafe { _.allocator.free(_.fragment); }
         if (cf := _.cached_formatted) {
-            _.allocator.free(cf);
+            unsafe { _.allocator.free(cf); }
             _.cached_formatted = null;
         }
         if (cp := _.cached_fs_path) {
-            _.allocator.free(cp);
+            unsafe { _.allocator.free(cp); }
             _.cached_fs_path = null;
         }
     }
@@ -579,16 +577,16 @@ pub struct URI {
         strict: bool,
     ) -> !URI {
         const fixed_scheme = schemeFix(scheme_in, strict);
-        const s = try alloc.dupe(u8, fixed_scheme);
-        errdefer alloc.free(s);
-        const a = try alloc.dupe(u8, authority_in);
-        errdefer alloc.free(a);
+        const s = try unsafe { alloc.dupe(u8, fixed_scheme) };
+        errdefer { unsafe { alloc.free(s); } }
+        const a = try unsafe { alloc.dupe(u8, authority_in) };
+        errdefer { unsafe { alloc.free(a); } }
         const p = try referenceResolution(alloc, fixed_scheme, path_in);
-        errdefer alloc.free(p);
-        const q = try alloc.dupe(u8, query_in);
-        errdefer alloc.free(q);
-        const f = try alloc.dupe(u8, fragment_in);
-        errdefer alloc.free(f);
+        errdefer { unsafe { alloc.free(p); } }
+        const q = try unsafe { alloc.dupe(u8, query_in) };
+        errdefer { unsafe { alloc.free(q); } }
+        const f = try unsafe { alloc.dupe(u8, fragment_in) };
+        errdefer { unsafe { alloc.free(f); } }
 
         try validateUriComponents(s, a, p, strict);
         return URI{
@@ -605,13 +603,13 @@ pub struct URI {
     pub static fn parse(alloc: std.mem.Allocator, value: []const u8, strict: bool) -> !URI {
         const raw = splitRfc3986(value);
         const auth = try percentDecode(alloc, raw.authority);
-        defer alloc.free(auth);
+        defer { unsafe { alloc.free(auth); } }
         const pth = try percentDecode(alloc, raw.path);
-        defer alloc.free(pth);
+        defer { unsafe { alloc.free(pth); } }
         const qry = try percentDecode(alloc, raw.query);
-        defer alloc.free(qry);
+        defer { unsafe { alloc.free(qry); } }
         const frg = try percentDecode(alloc, raw.fragment);
-        defer alloc.free(frg);
+        defer { unsafe { alloc.free(frg); } }
         return URI.init(alloc, raw.scheme, auth, pth, qry, frg, strict);
     }
 
@@ -620,12 +618,12 @@ pub struct URI {
         let normalized_owned: ([]u8)? = null;
         defer {
             if (no := normalized_owned) {
-                alloc.free(no);
+                unsafe { alloc.free(no); }
             }
         }
         let work: []const u8 = fs_path;
         if (win) {
-            let copy = try alloc.dupe(u8, fs_path);
+            let copy = try unsafe { alloc.dupe(u8, fs_path) };
             let i: usize = 0;
             while (i < copy.len) {
                 if (copy[i] == '\\') {
@@ -680,30 +678,30 @@ pub struct URI {
 
     /// Revive a `URI` from serialized `UriJson` (mirrors `URI.revive`).
     pub static fn revive(alloc: std.mem.Allocator, data: UriJson) -> !URI {
-        const s = try alloc.dupe(u8, data.scheme);
-        errdefer alloc.free(s);
-        const a = try alloc.dupe(u8, data.authority);
-        errdefer alloc.free(a);
-        const p = try alloc.dupe(u8, data.path);
-        errdefer alloc.free(p);
-        const q = try alloc.dupe(u8, data.query);
-        errdefer alloc.free(q);
-        const f = try alloc.dupe(u8, data.fragment);
-        errdefer alloc.free(f);
+        const s = try unsafe { alloc.dupe(u8, data.scheme) };
+        errdefer { unsafe { alloc.free(s); } }
+        const a = try unsafe { alloc.dupe(u8, data.authority) };
+        errdefer { unsafe { alloc.free(a); } }
+        const p = try unsafe { alloc.dupe(u8, data.path) };
+        errdefer { unsafe { alloc.free(p); } }
+        const q = try unsafe { alloc.dupe(u8, data.query) };
+        errdefer { unsafe { alloc.free(q); } }
+        const f = try unsafe { alloc.dupe(u8, data.fragment) };
+        errdefer { unsafe { alloc.free(f); } }
 
         let ext_cached: ([]u8)? = null;
         if (ext := data.external) {
-            ext_cached = try alloc.dupe(u8, ext);
+            ext_cached = try unsafe { alloc.dupe(u8, ext) };
         }
         errdefer {
-            if (ec := ext_cached) alloc.free(ec);
+            if (ec := ext_cached) unsafe { alloc.free(ec); }
         }
 
         let fs_cached: ([]u8)? = null;
         const expected_sep: u8? = if (isWindows) 1 else null;
         if (data.sep == expected_sep) {
             if (fp := data.fsPath) {
-                fs_cached = try alloc.dupe(u8, fp);
+                fs_cached = try unsafe { alloc.dupe(u8, fp) };
             }
         }
 
@@ -801,7 +799,7 @@ pub struct Utils {
 
     pub static fn resolvePath(uri: URI, paths: []const []const u8) -> !URI {
         let base_owned: ([]u8)? = null;
-        defer if (bo := base_owned) uri.allocator.free(bo);
+        defer if (bo := base_owned) unsafe { uri.allocator.free(bo); }
         let base_path: []const u8 = uri.path;
         let slash_added = false;
         if (base_path.len == 0 || base_path[0] != '/') {

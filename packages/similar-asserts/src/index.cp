@@ -4,6 +4,8 @@
 // and `cap:ansi`, plus structured Debug and Serde-style formatting.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { AnsiColor, AnsiStyle } from "cap:ansi";
 import { DIFF_DELETE, DIFF_EQUAL, DIFF_INSERT, DiffOp, diffLines } from "similar";
 
@@ -144,25 +146,24 @@ pub fn newlinesMatter(left: []const u8, right: []const u8): bool {
 
 /// Renders invisible CR/LF characters with visible Unicode markers (`␍`, `␊`).
 pub fn renderVisibleNewlines(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '\r' && i + 1 < s.len && s[i + 1] == '\n') {
-            try out.appendSlice(alloc, "␍␊\r\n");
+            try out.appendSlice("␍␊\r\n");
             i += 2;
         } else if (s[i] == '\r') {
-            try out.appendSlice(alloc, "␍\r");
+            try out.appendSlice("␍\r");
             i += 1;
         } else if (s[i] == '\n') {
-            try out.appendSlice(alloc, "␊\n");
+            try out.appendSlice("␊\n");
             i += 1;
         } else {
-            try out.append(alloc, s[i]);
+            try out.appendByte(s[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn countUtf8Chars(s: []const u8): usize {
@@ -188,8 +189,8 @@ fn appendStyled(
         return;
     }
     const needed = text.len + 32;
-    let tmp = try alloc.alloc(u8, needed);
-    defer alloc.free(tmp);
+    let tmp = try unsafe { alloc.alloc(u8, needed) };
+    defer { unsafe { alloc.free(tmp); } }
     if (styled := style.format(text, tmp)) {
         try out.appendSlice(alloc, styled);
     } else {
@@ -314,19 +315,19 @@ pub struct SimpleDiff {
         try out.appendSlice(alloc, "):\n");
 
         const left_lines = try splitLinesRaw(alloc, left_text);
-        defer alloc.free(left_lines);
+        defer { unsafe { alloc.free(left_lines); } }
         const right_lines = try splitLinesRaw(alloc, right_text);
-        defer alloc.free(right_lines);
+        defer { unsafe { alloc.free(right_lines); } }
 
         const max_ops = left_lines.len + right_lines.len + 16;
-        let ops_buf = try alloc.alloc(DiffOp, max_ops);
-        defer alloc.free(ops_buf);
+        let ops_buf = try unsafe { alloc.alloc(DiffOp, max_ops) };
+        defer { unsafe { alloc.free(ops_buf); } }
         const stats = diffLines(left_text, right_text, ops_buf);
         const ops = ops_buf[0..stats.total_ops];
 
         // Mark which ops should be displayed within `context_size` of any non-equal op.
-        let visible = try alloc.alloc(bool, ops.len);
-        defer alloc.free(visible);
+        let visible = try unsafe { alloc.alloc(bool, ops.len) };
+        defer { unsafe { alloc.free(visible); } }
         for (i of 0..ops.len) {
             visible[i] = false;
         }
@@ -382,7 +383,7 @@ pub struct SimpleDiff {
             try appendStyled(alloc, &out, m_style, marker, config.colored);
             if (show_newlines) {
                 const vis = try renderVisibleNewlines(alloc, raw_line);
-                defer alloc.free(vis);
+                defer { unsafe { alloc.free(vis); } }
                 try appendStyled(alloc, &out, l_style, vis, config.colored);
             } else {
                 try appendStyled(alloc, &out, l_style, raw_line, config.colored);
@@ -402,57 +403,56 @@ pub struct SimpleDiff {
         hint: []const u8,
         config: DiffConfig,
     ): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const left_t = truncateStr(_.left_short, config.max_string_length);
         const right_t = truncateStr(_.right_short, config.max_string_length);
         const pad = _.labelPadding();
 
-        try out.appendSlice(alloc, "assertion failed: `(");
-        try out.appendSlice(alloc, _.left_label);
-        try out.appendSlice(alloc, " == ");
-        try out.appendSlice(alloc, _.right_label);
-        try out.appendSlice(alloc, ")`");
+        try out.appendSlice("assertion failed: `(");
+        try out.appendSlice(_.left_label);
+        try out.appendSlice(" == ");
+        try out.appendSlice(_.right_label);
+        try out.appendSlice(")`");
         if (hint.len > 0) {
-            try out.appendSlice(alloc, ": ");
-            try out.appendSlice(alloc, hint);
+            try out.appendSlice(": ");
+            try out.appendSlice(hint);
         }
 
         // Left summary line
-        try out.appendSlice(alloc, "\n ");
+        try out.appendSlice("\n ");
         const left_pad = pad - countUtf8Chars(_.left_label);
         for (_i of 0..left_pad) {
             * = _i;
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
         }
-        try out.appendSlice(alloc, _.left_label);
-        try out.appendSlice(alloc, ": `\"");
-        try out.appendSlice(alloc, left_t.slice);
-        if (left_t.truncated) try out.appendSlice(alloc, "...");
-        try out.appendSlice(alloc, "\"`");
-        if (left_t.truncated) try out.appendSlice(alloc, " (truncated)");
+        try out.appendSlice(_.left_label);
+        try out.appendSlice(": `\"");
+        try out.appendSlice(left_t.slice);
+        if (left_t.truncated) try out.appendSlice("...");
+        try out.appendSlice("\"`");
+        if (left_t.truncated) try out.appendSlice(" (truncated)");
 
         // Right summary line
-        try out.appendSlice(alloc, "\n ");
+        try out.appendSlice("\n ");
         const right_pad = pad - countUtf8Chars(_.right_label);
         for (_i of 0..right_pad) {
             * = _i;
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
         }
-        try out.appendSlice(alloc, _.right_label);
-        try out.appendSlice(alloc, ": `\"");
-        try out.appendSlice(alloc, right_t.slice);
-        if (right_t.truncated) try out.appendSlice(alloc, "...");
-        try out.appendSlice(alloc, "\"`");
-        if (right_t.truncated) try out.appendSlice(alloc, " (truncated)");
+        try out.appendSlice(_.right_label);
+        try out.appendSlice(": `\"");
+        try out.appendSlice(right_t.slice);
+        if (right_t.truncated) try out.appendSlice("...");
+        try out.appendSlice("\"`");
+        if (right_t.truncated) try out.appendSlice(" (truncated)");
 
-        try out.appendSlice(alloc, "\n\n");
+        try out.appendSlice("\n\n");
         const diff_body = try _.formatDiff(alloc, config);
-        defer alloc.free(diff_body);
-        try out.appendSlice(alloc, diff_body);
+        defer { unsafe { alloc.free(diff_body); } }
+        try out.appendSlice(diff_body);
 
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -471,13 +471,13 @@ pub fn checkEqLabeled(
         return null;
     }
     const left_short = try printObject(T, alloc, left_val, .Default);
-    defer if (s := left_short) { alloc.free(s); }
+    defer if (s := left_short) { unsafe { alloc.free(s); } }
     const right_short = try printObject(T, alloc, right_val, .Default);
-    defer if (s := right_short) { alloc.free(s); }
+    defer if (s := right_short) { unsafe { alloc.free(s); } }
     const left_exp = try printObject(T, alloc, left_val, .Expanded);
-    defer if (s := left_exp) { alloc.free(s); }
+    defer if (s := left_exp) { unsafe { alloc.free(s); } }
     const right_exp = try printObject(T, alloc, right_val, .Expanded);
-    defer if (s := right_exp) { alloc.free(s); }
+    defer if (s := right_exp) { unsafe { alloc.free(s); } }
 
     const diff = SimpleDiff.fromFormatted(
         left_short,
@@ -535,13 +535,13 @@ pub fn checkSerdeEq(
         return null;
     }
     const left_short = try formatSerdeDebug(T, alloc, left_val, false);
-    defer alloc.free(left_short);
+    defer { unsafe { alloc.free(left_short); } }
     const right_short = try formatSerdeDebug(T, alloc, right_val, false);
-    defer alloc.free(right_short);
+    defer { unsafe { alloc.free(right_short); } }
     const left_exp = try formatSerdeDebug(T, alloc, left_val, true);
-    defer alloc.free(left_exp);
+    defer { unsafe { alloc.free(left_exp); } }
     const right_exp = try formatSerdeDebug(T, alloc, right_val, true);
-    defer alloc.free(right_exp);
+    defer { unsafe { alloc.free(right_exp); } }
 
     const diff = SimpleDiff.fromFormatted(
         left_short,

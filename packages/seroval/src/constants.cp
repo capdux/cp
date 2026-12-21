@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isAlpha, isAlnum } from "cap:ascii";
 
 pub const REFERENCES_KEY: []const u8 = "__SEROVAL_REFS__";
@@ -310,10 +312,10 @@ pub enum SpecialReference: u8 {
 pub fn getCrossReferenceHeader(allocator: std.mem.Allocator, scope_id: ([]const u8)?): ![]u8 {
     if (sid := scope_id) {
         const esc = try escapeJsString(allocator, sid);
-        defer allocator.free(esc);
+        defer { unsafe { allocator.free(esc); } }
         return try std.fmt.allocPrint(allocator, "self.$R=self.$R||{{}};self.$R[\"{s}\"]=self.$R[\"{s}\"]||[];", .{ esc, esc });
     }
-    return try allocator.dupe(u8, "self.$R=self.$R||[];");
+    return try unsafe { allocator.dupe(u8, "self.$R=self.$R||[];") };
 }
 
 // Mirrors src/core/utils/valid-properties.ts
@@ -342,79 +344,77 @@ const IDENT_REST: []const u8 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV
 
 // Mirrors src/core/utils/get-identifier.ts
 pub fn getIdentifier(allocator: std.mem.Allocator, index: usize): ![]u8 {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let n = index;
     const base_first = IDENT_FIRST.len;
     const base_rest = IDENT_REST.len;
-    try buf.append(allocator, IDENT_FIRST[n % base_first]);
+    try buf.appendByte(IDENT_FIRST[n % base_first]);
     n = n / base_first;
     while (n > 0) {
         n -= 1;
-        try buf.append(allocator, IDENT_REST[n % base_rest]);
+        try buf.appendByte(IDENT_REST[n % base_rest]);
         n = n / base_rest;
     }
-    return try buf.toOwnedSlice(allocator);
+    return try buf.toOwnedSlice();
 }
 
 // Mirrors src/core/string.ts (XSS-safe JS string escaping)
 pub fn escapeJsString(allocator: std.mem.Allocator, str: []const u8): ![]u8 {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < str.len) : (i += 1) {
         const c = str[i];
         if (c == '"') {
-            try buf.appendSlice(allocator, "\\\"");
+            try buf.appendSlice("\\\"");
         } else if (c == '\\') {
-            try buf.appendSlice(allocator, "\\\\");
+            try buf.appendSlice("\\\\");
         } else if (c == '\n') {
-            try buf.appendSlice(allocator, "\\n");
+            try buf.appendSlice("\\n");
         } else if (c == '\r') {
-            try buf.appendSlice(allocator, "\\r");
+            try buf.appendSlice("\\r");
         } else if (c == '\t') {
-            try buf.appendSlice(allocator, "\\t");
+            try buf.appendSlice("\\t");
         } else if (c == 0x08) {
-            try buf.appendSlice(allocator, "\\b");
+            try buf.appendSlice("\\b");
         } else if (c == 0x0C) {
-            try buf.appendSlice(allocator, "\\f");
+            try buf.appendSlice("\\f");
         } else if (c == '<') {
             // Escape </script>, <!-- to prevent HTML script injection
             if (i + 1 < str.len && (str[i + 1] == '/' || str[i + 1] == '!')) {
-                try buf.appendSlice(allocator, "\\x3C");
+                try buf.appendSlice("\\x3C");
             } else {
-                try buf.append(allocator, '<');
+                try buf.appendByte('<');
             }
         } else if (c == '-' && i + 2 < str.len && str[i + 1] == '-' && str[i + 2] == '>') {
-            try buf.appendSlice(allocator, "--\\x3E");
+            try buf.appendSlice("--\\x3E");
             i += 2;
         } else if (c == 0xE2 && i + 2 < str.len && str[i + 1] == 0x80 && (str[i + 2] == 0xA8 || str[i + 2] == 0xA9)) {
             // U+2028 / U+2029 line/paragraph separators
             if (str[i + 2] == 0xA8) {
-                try buf.appendSlice(allocator, "\\u2028");
+                try buf.appendSlice("\\u2028");
             } else {
-                try buf.appendSlice(allocator, "\\u2029");
+                try buf.appendSlice("\\u2029");
             }
             i += 2;
         } else if (c < 0x20) {
             const esc = try std.fmt.allocPrint(allocator, "\\x{x:0>2}", .{c});
-            defer allocator.free(esc);
-            try buf.appendSlice(allocator, esc);
+            defer { unsafe { allocator.free(esc); } }
+            try buf.appendSlice(esc);
         } else {
-            try buf.append(allocator, c);
+            try buf.appendByte(c);
         }
     }
     return try buf.toOwnedSlice(allocator);
 }
 
 pub fn formatJsNumber(allocator: std.mem.Allocator, n: f64): ![]u8 {
-    if (std.math.isNan(n)) return try allocator.dupe(u8, "0/0");
-    if (std.math.isPositiveInf(n)) return try allocator.dupe(u8, "1/0");
-    if (std.math.isNegativeInf(n)) return try allocator.dupe(u8, "-1/0");
+    if (std.math.isNan(n)) return try unsafe { allocator.dupe(u8, "0/0") };
+    if (std.math.isPositiveInf(n)) return try unsafe { allocator.dupe(u8, "1/0") };
+    if (std.math.isNegativeInf(n)) return try unsafe { allocator.dupe(u8, "-1/0") };
     if (n == 0.0) {
         const bits: u64 = @bitCast(n);
-        if ((bits >> 63) != 0) return try allocator.dupe(u8, "-0");
-        return try allocator.dupe(u8, "0");
+        if ((bits >> 63) != 0) return try unsafe { allocator.dupe(u8, "-0") };
+        return try unsafe { allocator.dupe(u8, "0") };
     }
     const rounded = @trunc(n);
     if (rounded == n && n >= -9007199254740991.0 && n <= 9007199254740991.0) {

@@ -72,7 +72,7 @@ pub struct StructureExtractor {
             if (ch.getKind() != .Decorator) continue;
             const dec_wrap = Decorator{ node: ch };
             const arg_nodes = try dec_wrap.getArguments(alloc);
-            let args = try alloc.alloc(string, arg_nodes.len);
+            let args = try unsafe { alloc.alloc(string, arg_nodes.len) };
             let i: usize = 0;
             while (i < arg_nodes.len) : (i += 1) {
                 args[i] = arg_nodes[i].getText();
@@ -134,7 +134,7 @@ pub struct StructureExtractor {
     pub fn extractImport(*_, imp: ImportDeclaration): ImportDeclarationStructure! {
         const alloc = _.allocator();
         const named_nodes = try imp.getNamedImports(alloc);
-        let named = try alloc.alloc(ImportSpecifierStructure, named_nodes.len);
+        let named = try unsafe { alloc.alloc(ImportSpecifierStructure, named_nodes.len) };
         let i: usize = 0;
         while (i < named_nodes.len) : (i += 1) {
             named[i] = ImportSpecifierStructure{
@@ -156,7 +156,7 @@ pub struct StructureExtractor {
     pub fn extractExport(*_, exp: ExportDeclaration): ExportDeclarationStructure! {
         const alloc = _.allocator();
         const named_nodes = try exp.getNamedExports(alloc);
-        let named = try alloc.alloc(ExportSpecifierStructure, named_nodes.len);
+        let named = try unsafe { alloc.alloc(ExportSpecifierStructure, named_nodes.len) };
         let i: usize = 0;
         while (i < named_nodes.len) : (i += 1) {
             named[i] = ExportSpecifierStructure{
@@ -312,42 +312,42 @@ pub struct StructureExtractor {
         const tps = try _.extractTypeParameters(cls.node);
 
         const impl_nodes = try cls.getImplements(alloc);
-        let impls = try alloc.alloc(string, impl_nodes.len);
+        let impls = try unsafe { alloc.alloc(string, impl_nodes.len) };
         let ii: usize = 0;
         while (ii < impl_nodes.len) : (ii += 1) {
             impls[ii] = impl_nodes[ii].getText();
         }
 
         const prop_nodes = try cls.getProperties(alloc);
-        let props = try alloc.alloc(PropertyDeclarationStructure, prop_nodes.len);
+        let props = try unsafe { alloc.alloc(PropertyDeclarationStructure, prop_nodes.len) };
         let pi: usize = 0;
         while (pi < prop_nodes.len) : (pi += 1) {
             props[pi] = try _.extractProperty(prop_nodes[pi]);
         }
 
         const ctor_nodes = try cls.getConstructors(alloc);
-        let ctors = try alloc.alloc(ConstructorDeclarationStructure, ctor_nodes.len);
+        let ctors = try unsafe { alloc.alloc(ConstructorDeclarationStructure, ctor_nodes.len) };
         let ci: usize = 0;
         while (ci < ctor_nodes.len) : (ci += 1) {
             ctors[ci] = try _.extractConstructor(ctor_nodes[ci]);
         }
 
         const ga_nodes = try cls.getGetAccessors(alloc);
-        let gas = try alloc.alloc(GetAccessorDeclarationStructure, ga_nodes.len);
+        let gas = try unsafe { alloc.alloc(GetAccessorDeclarationStructure, ga_nodes.len) };
         let gi: usize = 0;
         while (gi < ga_nodes.len) : (gi += 1) {
             gas[gi] = try _.extractGetAccessor(ga_nodes[gi]);
         }
 
         const sa_nodes = try cls.getSetAccessors(alloc);
-        let sas = try alloc.alloc(SetAccessorDeclarationStructure, sa_nodes.len);
+        let sas = try unsafe { alloc.alloc(SetAccessorDeclarationStructure, sa_nodes.len) };
         let si: usize = 0;
         while (si < sa_nodes.len) : (si += 1) {
             sas[si] = try _.extractSetAccessor(sa_nodes[si]);
         }
 
         const m_nodes = try cls.getMethods(alloc);
-        let methods = try alloc.alloc(MethodDeclarationStructure, m_nodes.len);
+        let methods = try unsafe { alloc.alloc(MethodDeclarationStructure, m_nodes.len) };
         let mi: usize = 0;
         while (mi < m_nodes.len) : (mi += 1) {
             methods[mi] = try _.extractMethod(m_nodes[mi]);
@@ -377,21 +377,21 @@ pub struct StructureExtractor {
         const tps = try _.extractTypeParameters(iface.node);
 
         const ext_nodes = try iface.getExtends(alloc);
-        let exts = try alloc.alloc(string, ext_nodes.len);
+        let exts = try unsafe { alloc.alloc(string, ext_nodes.len) };
         let ei: usize = 0;
         while (ei < ext_nodes.len) : (ei += 1) {
             exts[ei] = ext_nodes[ei].getText();
         }
 
         const prop_nodes = try iface.getProperties(alloc);
-        let props = try alloc.alloc(PropertySignatureStructure, prop_nodes.len);
+        let props = try unsafe { alloc.alloc(PropertySignatureStructure, prop_nodes.len) };
         let pi: usize = 0;
         while (pi < prop_nodes.len) : (pi += 1) {
             props[pi] = _.extractPropertySignature(prop_nodes[pi]);
         }
 
         const m_nodes = try iface.getMethods(alloc);
-        let methods = try alloc.alloc(MethodSignatureStructure, m_nodes.len);
+        let methods = try unsafe { alloc.alloc(MethodSignatureStructure, m_nodes.len) };
         let mi: usize = 0;
         while (mi < m_nodes.len) : (mi += 1) {
             methods[mi] = try _.extractMethodSignature(m_nodes[mi]);
@@ -425,7 +425,7 @@ pub struct StructureExtractor {
     pub fn extractEnum(*_, en: EnumDeclaration): EnumDeclarationStructure! {
         const alloc = _.allocator();
         const m_nodes = try en.getMembers(alloc);
-        let members = try alloc.alloc(EnumMemberStructure, m_nodes.len);
+        let members = try unsafe { alloc.alloc(EnumMemberStructure, m_nodes.len) };
         let i: usize = 0;
         while (i < m_nodes.len) : (i += 1) {
             members[i] = EnumMemberStructure{
@@ -446,7 +446,7 @@ pub struct StructureExtractor {
     pub fn extractVariableStatement(*_, vs: VariableStatement): VariableStatementStructure! {
         const alloc = _.allocator();
         const d_nodes = try vs.getDeclarations(alloc);
-        let decls = try alloc.alloc(VariableDeclarationStructure, d_nodes.len);
+        let decls = try unsafe { alloc.alloc(VariableDeclarationStructure, d_nodes.len) };
         let i: usize = 0;
         while (i < d_nodes.len) : (i += 1) {
             decls[i] = VariableDeclarationStructure{
@@ -469,42 +469,42 @@ pub struct StructureExtractor {
         const alloc = _.allocator();
 
         const imp_nodes = try sf.getImportDeclarations(alloc);
-        let imps = try alloc.alloc(ImportDeclarationStructure, imp_nodes.len);
+        let imps = try unsafe { alloc.alloc(ImportDeclarationStructure, imp_nodes.len) };
         let i: usize = 0;
         while (i < imp_nodes.len) : (i += 1) imps[i] = try _.extractImport(imp_nodes[i]);
 
         const exp_nodes = try sf.getExportDeclarations(alloc);
-        let exps = try alloc.alloc(ExportDeclarationStructure, exp_nodes.len);
+        let exps = try unsafe { alloc.alloc(ExportDeclarationStructure, exp_nodes.len) };
         i = 0;
         while (i < exp_nodes.len) : (i += 1) exps[i] = try _.extractExport(exp_nodes[i]);
 
         const ta_nodes = try sf.getTypeAliases(alloc);
-        let tas = try alloc.alloc(TypeAliasDeclarationStructure, ta_nodes.len);
+        let tas = try unsafe { alloc.alloc(TypeAliasDeclarationStructure, ta_nodes.len) };
         i = 0;
         while (i < ta_nodes.len) : (i += 1) tas[i] = try _.extractTypeAlias(ta_nodes[i]);
 
         const iface_nodes = try sf.getInterfaces(alloc);
-        let ifaces = try alloc.alloc(InterfaceDeclarationStructure, iface_nodes.len);
+        let ifaces = try unsafe { alloc.alloc(InterfaceDeclarationStructure, iface_nodes.len) };
         i = 0;
         while (i < iface_nodes.len) : (i += 1) ifaces[i] = try _.extractInterface(iface_nodes[i]);
 
         const enum_nodes = try sf.getEnums(alloc);
-        let enums = try alloc.alloc(EnumDeclarationStructure, enum_nodes.len);
+        let enums = try unsafe { alloc.alloc(EnumDeclarationStructure, enum_nodes.len) };
         i = 0;
         while (i < enum_nodes.len) : (i += 1) enums[i] = try _.extractEnum(enum_nodes[i]);
 
         const cls_nodes = try sf.getClasses(alloc);
-        let classes = try alloc.alloc(ClassDeclarationStructure, cls_nodes.len);
+        let classes = try unsafe { alloc.alloc(ClassDeclarationStructure, cls_nodes.len) };
         i = 0;
         while (i < cls_nodes.len) : (i += 1) classes[i] = try _.extractClass(cls_nodes[i]);
 
         const fn_nodes = try sf.getFunctions(alloc);
-        let funcs = try alloc.alloc(FunctionDeclarationStructure, fn_nodes.len);
+        let funcs = try unsafe { alloc.alloc(FunctionDeclarationStructure, fn_nodes.len) };
         i = 0;
         while (i < fn_nodes.len) : (i += 1) funcs[i] = try _.extractFunction(fn_nodes[i]);
 
         const vs_nodes = try sf.getVariableStatements(alloc);
-        let vss = try alloc.alloc(VariableStatementStructure, vs_nodes.len);
+        let vss = try unsafe { alloc.alloc(VariableStatementStructure, vs_nodes.len) };
         i = 0;
         while (i < vs_nodes.len) : (i += 1) vss[i] = try _.extractVariableStatement(vs_nodes[i]);
 

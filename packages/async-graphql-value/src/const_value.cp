@@ -79,14 +79,14 @@ pub struct ConstValue {
     pub static fn fromStr(alloc: std.mem.Allocator, s: []const u8): !ConstValue {
         let v = ConstValue.nullValue();
         v.kind = ConstValueKind.String;
-        v.str_val = try alloc.dupe(u8, s);
+        v.str_val = try unsafe { alloc.dupe(u8, s) };
         return v;
     }
 
     pub static fn fromBinary(alloc: std.mem.Allocator, bytes: []const u8): !ConstValue {
         let v = ConstValue.nullValue();
         v.kind = ConstValueKind.Binary;
-        v.bin_val = try alloc.dupe(u8, bytes);
+        v.bin_val = try unsafe { alloc.dupe(u8, bytes) };
         return v;
     }
 
@@ -112,11 +112,11 @@ pub struct ConstValue {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.kind) {
             ConstValueKind.String => {
-                if (_.str_val.len > 0) alloc.free(_.str_val);
+                if (_.str_val.len > 0) unsafe { alloc.free(_.str_val); }
                 _.str_val = "";
             },
             ConstValueKind.Binary => {
-                if (_.bin_val.len > 0) alloc.free(_.bin_val);
+                if (_.bin_val.len > 0) unsafe { alloc.free(_.bin_val); }
                 _.bin_val = "";
             },
             ConstValueKind.Enum => _.enum_val.deinit(alloc),
@@ -282,7 +282,7 @@ pub fn writeQuoted(alloc: std.mem.Allocator, s: []const u8, out: *std.ArrayListU
             else => {
                 if (c < 0x20 || c == 0x7f) {
                     const esc = try std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{c});
-                    defer alloc.free(esc);
+                    defer { unsafe { alloc.free(esc); } }
                     try out.appendSlice(alloc, esc);
                 } else {
                     try out.append(alloc, c);
@@ -300,7 +300,7 @@ pub fn writeBinary(alloc: std.mem.Allocator, bytes: []const u8, out: *std.ArrayL
     while (i < bytes.len) {
         if (i > 0) try out.appendSlice(alloc, ", ");
         const num_s = try std.fmt.allocPrint(alloc, "{d}", .{bytes[i]});
-        defer alloc.free(num_s);
+        defer { unsafe { alloc.free(num_s); } }
         try out.appendSlice(alloc, num_s);
         i += 1;
     }

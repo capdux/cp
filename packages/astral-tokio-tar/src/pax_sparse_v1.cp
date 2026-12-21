@@ -1,5 +1,7 @@
 // PAX 1.0 GNU sparse format (`GNU.sparse.major=1, minor=0`) encoder/decoder and zero-hole detector.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { paddingForSize } from "./header_codec.cp";
 import { SparseExtent, SparseMap } from "./sparse.cp";
 
@@ -59,16 +61,15 @@ pub fn packSparseData(
     raw_data: []const u8,
     map: *const SparseMap,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     for (ext in map.extents.items) {
         const off: usize = @intCast(ext.offset);
         const len: usize = @intCast(ext.numbytes);
         if (off + len > raw_data.len) return error.SparseMapMalformed;
-        out.appendSlice(allocator, raw_data[off .. off + len])?;
+        out.appendSlice(raw_data[off .. off + len])?;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Encodes a PAX 1.0 sparse map header block (`<count>\n<off0>\n<len0>\n...` zero-padded to 512 bytes)
@@ -78,29 +79,28 @@ pub fn encodePaxSparseV1(
     map: *const SparseMap,
     packed_data: []const u8,
 ): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let num_buf: [32]u8 = undefined;
     const count_str = std.fmt.bufPrint(&num_buf, "{d}\n", .{map.extents.items.len})?;
-    out.appendSlice(allocator, count_str)?;
+    out.appendSlice(count_str)?;
 
     for (ext in map.extents.items) {
         const off_str = std.fmt.bufPrint(&num_buf, "{d}\n", .{ext.offset})?;
-        out.appendSlice(allocator, off_str)?;
+        out.appendSlice(off_str)?;
         const len_str = std.fmt.bufPrint(&num_buf, "{d}\n", .{ext.numbytes})?;
-        out.appendSlice(allocator, len_str)?;
+        out.appendSlice(len_str)?;
     }
 
     const pad = paddingForSize(@intCast(out.items.len));
     let p: usize = 0;
     while (p < pad) {
-        out.append(allocator, 0)?;
+        out.appendByte(0)?;
         p += 1;
     }
 
-    out.appendSlice(allocator, packed_data)?;
-    return out.toOwnedSlice(allocator);
+    out.appendSlice(packed_data)?;
+    return out.toOwnedSlice();
 }
 
 /// Result of decoding a PAX 1.0 sparse payload.

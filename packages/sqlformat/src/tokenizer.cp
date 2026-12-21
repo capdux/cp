@@ -2,6 +2,8 @@
 // 1:1 port of `crates.io/sqlformat@0.5.1/src/tokenizer.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Dialect,
     FormatOptions,
@@ -92,7 +94,7 @@ pub fn freeTokens(alloc: std.mem.Allocator, tokens: *std.ArrayList(Token)) {
     while (mut_i < tokens.items.len) {
         if (k := tokens.items[mut_i].key) {
             if (k.owned_name) {
-                alloc.free(k.name);
+                unsafe { alloc.free(k.name); }
             }
         }
         mut_i += 1;
@@ -619,18 +621,18 @@ fn getStringNamedPlaceholderToken(
     const raw_inner = tok[2..(tok.len - 1)];
     const quote_ch = tok[tok.len - 1];
     // Unescape `\<quote>` -> `<quote>`
-    let mut_buf = std.ArrayList(u8).empty;
+    let mut_buf = OwnedBytes.init(alloc);
     let mut_i: usize = 0;
     while (mut_i < raw_inner.len) {
         if (raw_inner[mut_i] == '\\' && mut_i + 1 < raw_inner.len && raw_inner[mut_i + 1] == quote_ch) {
-            try mut_buf.append(alloc, quote_ch);
+            try mut_buf.appendByte(quote_ch);
             mut_i += 2;
         } else {
-            try mut_buf.append(alloc, raw_inner[mut_i]);
+            try mut_buf.appendByte(raw_inner[mut_i]);
             mut_i += 1;
         }
     }
-    const owned = try mut_buf.toOwnedSlice(alloc);
+    const owned = try mut_buf.toOwnedSlice();
     return Token.placeholder(tok, PlaceholderKey.namedOwned(owned));
 }
 

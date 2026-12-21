@@ -1,5 +1,7 @@
 // Source: npm/nypm@0.6.12 (https://github.com/unjs/nypm, MIT) | Upstream LOC: 534 -> CP LOC: 625 (117.0%)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { exists, readFileSync, remove } from "cap:fs";
 import { joinPosix } from "cap:path";
 import { JSON, JsonValue, JsonField } from "cap:json";
@@ -18,7 +20,7 @@ pub struct PackageManager {
     pub warning: ([]u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (w := _.warning) allocator.free(w);
+        if (w := _.warning) unsafe { allocator.free(w); }
     }
 }
 
@@ -79,15 +81,14 @@ fn isValidPmSegment(seg: []const u8): bool {
 }
 
 fn sanitizeWordChars(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (i of 0..input.len) {
         const c = input[i];
         const is_word = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
             (c >= '0' && c <= '9') || c == '_';
-        if (is_word) try out.append(allocator, c);
+        if (is_word) try out.appendByte(c);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct ParsedPmField {
@@ -97,8 +98,8 @@ pub struct ParsedPmField {
     pub warning: ([]u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        if (w := _.warning) allocator.free(w);
+        unsafe { allocator.free(_.name); }
+        if (w := _.warning) unsafe { allocator.free(w); }
     }
 }
 
@@ -118,7 +119,7 @@ pub fn parsePackageManagerField(allocator: std.mem.Allocator, field: []const u8)
     }
     if (isValidPmName(raw_name)) {
         return ParsedPmField{
-            name: try allocator.dupe(u8, raw_name),
+            name: try unsafe { allocator.dupe(u8, raw_name) },
             version: version,
             build_meta: build_meta,
         };
@@ -162,7 +163,7 @@ pub fn parseDevEnginesPackageManager(allocator: std.mem.Allocator, dev_engines: 
     }
     if (isValidPmName(raw_name)) {
         return ParsedPmField{
-            name: try allocator.dupe(u8, raw_name),
+            name: try unsafe { allocator.dupe(u8, raw_name) },
             version: version,
         };
     }
@@ -338,28 +339,27 @@ pub struct CommandSpec {
     pub args: [][]const u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.args);
+        unsafe { allocator.free(_.args); }
     }
 }
 
 pub fn fmtCommand(allocator: std.mem.Allocator, parts: []const []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let count: usize = 0;
     for (i of 0..parts.len) {
         const arg = parts[i];
         if (arg.len == 0) continue;
-        if (count > 0) try out.append(allocator, ' ');
+        if (count > 0) try out.appendByte(' ');
         if (count > 0 && std.mem.indexOfScalar(u8, arg, ' ') != null) {
-            try out.append(allocator, '"');
-            try out.appendSlice(allocator, arg);
-            try out.append(allocator, '"');
+            try out.appendByte('"');
+            try out.appendSlice(arg);
+            try out.appendByte('"');
         } else {
-            try out.appendSlice(allocator, arg);
+            try out.appendSlice(arg);
         }
         count += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct DlxOptions {
@@ -371,58 +371,58 @@ pub struct DlxOptions {
 pub fn dlxArgs(allocator: std.mem.Allocator, pm_name: []const u8, pkg_name: []const u8, opts: DlxOptions): ![][]u8 {
     let out: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (i of 0..out.items.len) allocator.free(out.items[i]);
+        for (i of 0..out.items.len) unsafe { allocator.free(out.items[i]); }
         out.deinit(allocator);
     }
 
     if (strEq(pm_name, "npm")) {
         if (opts.short) {
-            try out.append(allocator, try allocator.dupe(u8, "npx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "npx") });
         } else {
-            try out.append(allocator, try allocator.dupe(u8, "npm"));
-            try out.append(allocator, try allocator.dupe(u8, "exec"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "npm") });
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "exec") });
         }
     } else if (strEq(pm_name, "yarn")) {
-        try out.append(allocator, try allocator.dupe(u8, "yarn"));
-        try out.append(allocator, try allocator.dupe(u8, "dlx"));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, "yarn") });
+        try out.append(allocator, try unsafe { allocator.dupe(u8, "dlx") });
     } else if (strEq(pm_name, "pnpm")) {
         if (opts.short) {
-            try out.append(allocator, try allocator.dupe(u8, "pnpx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "pnpx") });
         } else {
-            try out.append(allocator, try allocator.dupe(u8, "pnpm"));
-            try out.append(allocator, try allocator.dupe(u8, "dlx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "pnpm") });
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "dlx") });
         }
     } else if (strEq(pm_name, "bun")) {
         if (opts.short) {
-            try out.append(allocator, try allocator.dupe(u8, "bunx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "bunx") });
         } else {
-            try out.append(allocator, try allocator.dupe(u8, "bun"));
-            try out.append(allocator, try allocator.dupe(u8, "x"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "bun") });
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "x") });
         }
     } else if (strEq(pm_name, "deno")) {
-        try out.append(allocator, try allocator.dupe(u8, "deno"));
-        try out.append(allocator, try allocator.dupe(u8, "run"));
-        try out.append(allocator, try allocator.dupe(u8, "-A"));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, "deno") });
+        try out.append(allocator, try unsafe { allocator.dupe(u8, "run") });
+        try out.append(allocator, try unsafe { allocator.dupe(u8, "-A") });
     } else if (strEq(pm_name, "aube")) {
         if (opts.short) {
-            try out.append(allocator, try allocator.dupe(u8, "aubx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "aubx") });
         } else {
-            try out.append(allocator, try allocator.dupe(u8, "aube"));
-            try out.append(allocator, try allocator.dupe(u8, "dlx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "aube") });
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "dlx") });
         }
     } else if (strEq(pm_name, "nub")) {
         if (opts.short) {
-            try out.append(allocator, try allocator.dupe(u8, "nubx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "nubx") });
         } else {
-            try out.append(allocator, try allocator.dupe(u8, "nub"));
-            try out.append(allocator, try allocator.dupe(u8, "dlx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "nub") });
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "dlx") });
         }
     } else {
         if (opts.short) {
-            try out.append(allocator, try allocator.dupe(u8, "upx"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "upx") });
         } else {
-            try out.append(allocator, try allocator.dupe(u8, "upm"));
-            try out.append(allocator, try allocator.dupe(u8, "exec"));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "upm") });
+            try out.append(allocator, try unsafe { allocator.dupe(u8, "exec") });
         }
     }
 
@@ -437,14 +437,14 @@ pub fn dlxArgs(allocator: std.mem.Allocator, pm_name: []const u8, pkg_name: []co
     if (is_deno && !startsWith(pkg_name, "npm:")) {
         try out.append(allocator, try std.fmt.allocPrint(allocator, "npm:{s}", .{pkg_name}));
     } else {
-        try out.append(allocator, try allocator.dupe(u8, pkg_name));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, pkg_name) });
     }
 
     if (strEq(pm_name, "npm") && !opts.short && opts.args.len > 0) {
-        try out.append(allocator, try allocator.dupe(u8, "--"));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, "--") });
     }
     for (i of 0..opts.args.len) {
-        try out.append(allocator, try allocator.dupe(u8, opts.args[i]));
+        try out.append(allocator, try unsafe { allocator.dupe(u8, opts.args[i]) });
     }
     return try out.toOwnedSlice(allocator);
 }
@@ -456,28 +456,27 @@ pub struct InstallCmdOptions {
 }
 
 pub fn installDependenciesCommand(allocator: std.mem.Allocator, pm_name: []const u8, opts: InstallCmdOptions): ![]u8 {
-    let parts: std.ArrayList([]const u8) = .empty;
-    defer parts.deinit(allocator);
-    try parts.append(allocator, pm_name);
+    let parts = ManagedVec<[]const u8>.init(allocator);
+    try parts.push(pm_name);
     const install_cmd = if (opts.short && !strEq(pm_name, "aube")) "i" else "install";
     if (opts.frozen_lock_file) {
         if (strEq(pm_name, "npm")) {
-            try parts.append(allocator, "ci");
+            try parts.push("ci");
         } else if (strEq(pm_name, "yarn")) {
-            try parts.append(allocator, install_cmd);
-            try parts.append(allocator, "--immutable");
+            try parts.push(install_cmd);
+            try parts.push("--immutable");
         } else if (strEq(pm_name, "deno")) {
-            try parts.append(allocator, install_cmd);
-            try parts.append(allocator, "--frozen");
+            try parts.push(install_cmd);
+            try parts.push("--frozen");
         } else {
-            try parts.append(allocator, install_cmd);
-            try parts.append(allocator, "--frozen-lockfile");
+            try parts.push(install_cmd);
+            try parts.push("--frozen-lockfile");
         }
     } else {
-        try parts.append(allocator, install_cmd);
+        try parts.push(install_cmd);
     }
     if (opts.ignore_workspace && strEq(pm_name, "pnpm")) {
-        try parts.append(allocator, "--ignore-workspace");
+        try parts.push("--ignore-workspace");
     }
     return try fmtCommand(allocator, parts.items);
 }
@@ -498,10 +497,10 @@ fn needsDenoPrefix(name: []const u8): bool {
 pub fn addDependencyCommand(allocator: std.mem.Allocator, pm_name: []const u8, names: []const []const u8, opts: AddCmdOptions): ![]u8 {
     let parts: std.ArrayList([]const u8) = .empty;
     defer parts.deinit(allocator);
-    let owned_deno: std.ArrayList([]u8) = .empty;
+    let owned_deno = ManagedVec<[]u8>.init(allocator);
     defer {
-        for (i of 0..owned_deno.items.len) allocator.free(owned_deno.items[i]);
-        owned_deno.deinit(allocator);
+        for (i of 0..owned_deno.items.len) unsafe { allocator.free(owned_deno.items[i]); }
+        owned_deno.deinit();
     }
 
     try parts.append(allocator, pm_name);
@@ -536,7 +535,7 @@ pub fn addDependencyCommand(allocator: std.mem.Allocator, pm_name: []const u8, n
     for (i of 0..names.len) {
         if (is_deno && needsDenoPrefix(names[i])) {
             const pref = try std.fmt.allocPrint(allocator, "npm:{s}", .{names[i]});
-            try owned_deno.append(allocator, pref);
+            try owned_deno.push(pref);
             try parts.append(allocator, pref);
         } else {
             try parts.append(allocator, names[i]);
@@ -571,24 +570,22 @@ pub fn removeDependencyCommand(allocator: std.mem.Allocator, pm_name: []const u8
 }
 
 pub fn runScriptCommand(allocator: std.mem.Allocator, pm_name: []const u8, script_name: []const u8, args: []const []const u8): ![]u8 {
-    let parts: std.ArrayList([]const u8) = .empty;
-    defer parts.deinit(allocator);
-    try parts.append(allocator, pm_name);
-    try parts.append(allocator, if (strEq(pm_name, "deno")) "task" else "run");
-    try parts.append(allocator, script_name);
-    for (i of 0..args.len) try parts.append(allocator, args[i]);
+    let parts = ManagedVec<[]const u8>.init(allocator);
+    try parts.push(pm_name);
+    try parts.push(if (strEq(pm_name, "deno")) "task" else "run");
+    try parts.push(script_name);
+    for (i of 0..args.len) try parts.push(args[i]);
     return try fmtCommand(allocator, parts.items);
 }
 
 pub fn dlxCommand(allocator: std.mem.Allocator, pm_name: []const u8, pkg_name: []const u8, opts: DlxOptions): ![]u8 {
     const owned = try dlxArgs(allocator, pm_name, pkg_name, opts);
     defer {
-        for (i of 0..owned.len) allocator.free(owned[i]);
-        allocator.free(owned);
+        for (i of 0..owned.len) unsafe { allocator.free(owned[i]); }
+        unsafe { allocator.free(owned); }
     }
-    let slices: std.ArrayList([]const u8) = .empty;
-    defer slices.deinit(allocator);
-    for (i of 0..owned.len) try slices.append(allocator, owned[i]);
+    let slices = ManagedVec<[]const u8>.init(allocator);
+    for (i of 0..owned.len) try slices.push(owned[i]);
     return try fmtCommand(allocator, slices.items);
 }
 

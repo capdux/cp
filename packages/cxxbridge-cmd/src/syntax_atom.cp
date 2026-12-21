@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const CXX_BRIDGE_VERSION: []const u8 = "1.0.206";
 
 pub enum Atom {
@@ -301,7 +303,7 @@ pub struct Namespace {
                     if (!isValidCppIdent(seg)) {
                         return error.InvalidNamespaceSegment;
                     }
-                    try ns.segments.append(alloc, try alloc.dupe(u8, seg));
+                    try ns.segments.append(alloc, try unsafe { alloc.dupe(u8, seg) });
                 }
                 i += 2;
                 start = i;
@@ -314,7 +316,7 @@ pub struct Namespace {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.segments.items) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
         _.segments.deinit(alloc);
     }
@@ -323,7 +325,7 @@ pub struct Namespace {
         let out = Namespace.root();
         errdefer out.deinit(alloc);
         for (s of _.segments.items) {
-            try out.segments.append(alloc, try alloc.dupe(u8, s));
+            try out.segments.append(alloc, try unsafe { alloc.dupe(u8, s) });
         }
         return out;
     }
@@ -351,27 +353,25 @@ pub struct Namespace {
     }
 
     pub fn formatCppPrefixAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (seg of _.segments.items) {
-            try buf.appendSlice(alloc, "::");
-            try buf.appendSlice(alloc, seg);
+            try buf.appendSlice("::");
+            try buf.appendSlice(seg);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 
     pub fn formatJoinedAlloc(alloc: std.mem.Allocator, sep: []const u8): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.segments.items.len) {
             if (i > 0) {
-                try buf.appendSlice(alloc, sep);
+                try buf.appendSlice(sep);
             }
-            try buf.appendSlice(alloc, _.segments.items[i]);
+            try buf.appendSlice(_.segments.items[i]);
             i += 1;
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -383,20 +383,20 @@ pub struct ForeignName {
             return error.EmptyForeignName;
         }
         return ForeignName{
-            .text = try alloc.dupe(u8, raw),
+            .text = try unsafe { alloc.dupe(u8, raw) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
             _.text = "";
         }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !ForeignName {
         return ForeignName{
-            .text = try alloc.dupe(u8, _.text),
+            .text = try unsafe { alloc.dupe(u8, _.text) },
         };
     }
 }
@@ -410,7 +410,7 @@ pub struct Pair {
         return Pair{
             .namespace = try ns.clone(alloc),
             .cxx = try ForeignName.parse(alloc, cxx_name),
-            .rust = try alloc.dupe(u8, rust_name),
+            .rust = try unsafe { alloc.dupe(u8, rust_name) },
         };
     }
 
@@ -422,7 +422,7 @@ pub struct Pair {
         _.namespace.deinit(alloc);
         _.cxx.deinit(alloc);
         if (_.rust.len > 0) {
-            alloc.free(_.rust);
+            unsafe { alloc.free(_.rust); }
             _.rust = "";
         }
     }
@@ -431,13 +431,13 @@ pub struct Pair {
         return Pair{
             .namespace = try _.namespace.clone(alloc),
             .cxx = try _.cxx.clone(alloc),
-            .rust = try alloc.dupe(u8, _.rust),
+            .rust = try unsafe { alloc.dupe(u8, _.rust) },
         };
     }
 
     pub fn toFullyQualifiedCppAlloc(alloc: std.mem.Allocator): ![]u8 {
         const prefix = try _.namespace.formatCppPrefixAlloc(alloc);
-        defer alloc.free(prefix);
+        defer { unsafe { alloc.free(prefix); } }
         return try std.fmt.allocPrint(alloc, "{s}::{s}", .{ prefix, _.cxx.text });
     }
 }
@@ -455,13 +455,13 @@ pub struct Doc {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (f of _.fragments.items) {
-            alloc.free(f);
+            unsafe { alloc.free(f); }
         }
         _.fragments.deinit(alloc);
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, line: []const u8): !void {
-        try _.fragments.append(alloc, try alloc.dupe(u8, line));
+        try _.fragments.append(alloc, try unsafe { alloc.dupe(u8, line) });
     }
 
     pub fn isEmpty(): bool {
@@ -473,7 +473,7 @@ pub struct Doc {
         errdefer out.deinit(alloc);
         out.hidden = _.hidden;
         for (f of _.fragments.items) {
-            try out.fragments.append(alloc, try alloc.dupe(u8, f));
+            try out.fragments.append(alloc, try unsafe { alloc.dupe(u8, f) });
         }
         return out;
     }
@@ -486,13 +486,13 @@ pub struct Diagnostic {
     pub static fn create(alloc: std.mem.Allocator, span: Span, msg: []const u8): !Diagnostic {
         return Diagnostic{
             .span = span,
-            .message = try alloc.dupe(u8, msg),
+            .message = try unsafe { alloc.dupe(u8, msg) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
             _.message = "";
         }
     }
@@ -527,14 +527,13 @@ pub struct Diagnostics {
     }
 
     pub fn formatAllAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (e of _.errors.items) {
             const line = try std.fmt.allocPrint(alloc, "error[cxx] at {d}:{d}: {s}\n", .{ e.span.line, e.span.col, e.message });
-            defer alloc.free(line);
-            try buf.appendSlice(alloc, line);
+            defer { unsafe { alloc.free(line); } }
+            try buf.appendSlice(line);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 

@@ -247,9 +247,9 @@ pub struct RequestRequirements {
         let out = RequestRequirements.init();
         errdefer out.deinit(alloc);
 
-        if (s := _.scheme) out.scheme = try alloc.dupe(u8, s);
-        if (s := _.scheme_not) out.scheme_not = try alloc.dupe(u8, s);
-        if (s := _.host) out.host = try alloc.dupe(u8, s);
+        if (s := _.scheme) out.scheme = try unsafe { alloc.dupe(u8, s) };
+        if (s := _.scheme_not) out.scheme_not = try unsafe { alloc.dupe(u8, s) };
+        if (s := _.host) out.host = try unsafe { alloc.dupe(u8, s) };
         try cloneStrList(alloc, &_.host_not, &out.host_not);
         try cloneStrList(alloc, &_.host_contains, &out.host_contains);
         try cloneStrList(alloc, &_.host_excludes, &out.host_excludes);
@@ -262,10 +262,10 @@ pub struct RequestRequirements {
         out.port = _.port;
         try out.port_not.appendSlice(alloc, _.port_not.items);
 
-        if (s := _.method) out.method = try alloc.dupe(u8, s);
+        if (s := _.method) out.method = try unsafe { alloc.dupe(u8, s) };
         try cloneStrList(alloc, &_.method_not, &out.method_not);
 
-        if (s := _.path) out.path = try alloc.dupe(u8, s);
+        if (s := _.path) out.path = try unsafe { alloc.dupe(u8, s) };
         try cloneStrList(alloc, &_.path_not, &out.path_not);
         try cloneStrList(alloc, &_.path_includes, &out.path_includes);
         try cloneStrList(alloc, &_.path_excludes, &out.path_excludes);
@@ -471,14 +471,14 @@ pub struct ForwardingRuleConfig {
 
     pub static fn init(alloc: std.mem.Allocator, target_base_url: []const u8): ForwardingRuleConfig! {
         return ForwardingRuleConfig {
-            target_base_url: try alloc.dupe(u8, target_base_url),
+            target_base_url: try unsafe { alloc.dupe(u8, target_base_url) },
             request_requirements: RequestRequirements.init(),
             request_header: .empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.target_base_url.len > 0) alloc.free(_.target_base_url);
+        if (_.target_base_url.len > 0) unsafe { alloc.free(_.target_base_url); }
         _.target_base_url = "";
         _.request_requirements.deinit(alloc);
         freeKvList(alloc, &_.request_header);
@@ -486,7 +486,7 @@ pub struct ForwardingRuleConfig {
 
     pub fn clone(alloc: std.mem.Allocator): ForwardingRuleConfig! {
         let out = ForwardingRuleConfig {
-            target_base_url: try alloc.dupe(u8, _.target_base_url),
+            target_base_url: try unsafe { alloc.dupe(u8, _.target_base_url) },
             request_requirements: RequestRequirements.init(),
             request_header: .empty,
         };
@@ -620,12 +620,12 @@ pub struct Diff {
     pub static fn init(alloc: std.mem.Allocator, kind: DiffKind, text: []const u8): Diff! {
         return Diff {
             kind: kind,
-            text: try alloc.dupe(u8, text),
+            text: try unsafe { alloc.dupe(u8, text) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) alloc.free(_.text);
+        if (_.text.len > 0) unsafe { alloc.free(_.text); }
         _.text = "";
     }
 
@@ -711,15 +711,15 @@ pub struct KeyValueComparisonKeyValuePair {
     value: ([]u8)? = null,
 
     pub static fn init(alloc: std.mem.Allocator, k: []const u8, v: ([]const u8)?): KeyValueComparisonKeyValuePair! {
-        const kd = try alloc.dupe(u8, k);
-        errdefer alloc.free(kd);
-        const vd: ([]u8)? = if (vs := v) try alloc.dupe(u8, vs) else null;
+        const kd = try unsafe { alloc.dupe(u8, k) };
+        errdefer { unsafe { alloc.free(kd); } }
+        const vd: ([]u8)? = if (vs := v) try unsafe { alloc.dupe(u8, vs) } else null;
         return KeyValueComparisonKeyValuePair { key: kd, value: vd };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
-        if (v := _.value) alloc.free(v);
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
+        if (v := _.value) unsafe { alloc.free(v); }
         _.key = "";
         _.value = null;
     }
@@ -740,11 +740,11 @@ pub struct KeyValueComparisonAttribute {
         expected: []const u8,
         actual: ([]const u8)?,
     ): KeyValueComparisonAttribute! {
-        const op_d = try alloc.dupe(u8, op);
-        errdefer alloc.free(op_d);
-        const exp_d = try alloc.dupe(u8, expected);
-        errdefer alloc.free(exp_d);
-        const act_d: ([]u8)? = if (a := actual) try alloc.dupe(u8, a) else null;
+        const op_d = try unsafe { alloc.dupe(u8, op) };
+        errdefer { unsafe { alloc.free(op_d); } }
+        const exp_d = try unsafe { alloc.dupe(u8, expected) };
+        errdefer { unsafe { alloc.free(exp_d); } }
+        const act_d: ([]u8)? = if (a := actual) try unsafe { alloc.dupe(u8, a) } else null;
         return KeyValueComparisonAttribute {
             operator: op_d,
             expected: exp_d,
@@ -753,9 +753,9 @@ pub struct KeyValueComparisonAttribute {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.operator.len > 0) alloc.free(_.operator);
-        if (_.expected.len > 0) alloc.free(_.expected);
-        if (a := _.actual) alloc.free(a);
+        if (_.operator.len > 0) unsafe { alloc.free(_.operator); }
+        if (_.expected.len > 0) unsafe { alloc.free(_.expected); }
+        if (a := _.actual) unsafe { alloc.free(a); }
         _.operator = "";
         _.expected = "";
         _.actual = null;
@@ -819,11 +819,11 @@ pub struct SingleValueComparison {
         expected: []const u8,
         actual: []const u8,
     ): SingleValueComparison! {
-        const op_d = try alloc.dupe(u8, op);
-        errdefer alloc.free(op_d);
-        const exp_d = try alloc.dupe(u8, expected);
-        errdefer alloc.free(exp_d);
-        const act_d = try alloc.dupe(u8, actual);
+        const op_d = try unsafe { alloc.dupe(u8, op) };
+        errdefer { unsafe { alloc.free(op_d); } }
+        const exp_d = try unsafe { alloc.dupe(u8, expected) };
+        errdefer { unsafe { alloc.free(exp_d); } }
+        const act_d = try unsafe { alloc.dupe(u8, actual) };
         return SingleValueComparison {
             operator: op_d,
             expected: exp_d,
@@ -832,9 +832,9 @@ pub struct SingleValueComparison {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.operator.len > 0) alloc.free(_.operator);
-        if (_.expected.len > 0) alloc.free(_.expected);
-        if (_.actual.len > 0) alloc.free(_.actual);
+        if (_.operator.len > 0) unsafe { alloc.free(_.operator); }
+        if (_.expected.len > 0) unsafe { alloc.free(_.expected); }
+        if (_.actual.len > 0) unsafe { alloc.free(_.actual); }
         _.operator = "";
         _.expected = "";
         _.actual = "";
@@ -856,15 +856,15 @@ pub struct Mismatch {
     diff: DiffResult? = null,
 
     pub static fn init(alloc: std.mem.Allocator, entity: []const u8, matcher_method: []const u8): Mismatch! {
-        const e = try alloc.dupe(u8, entity);
-        errdefer alloc.free(e);
-        const m = try alloc.dupe(u8, matcher_method);
+        const e = try unsafe { alloc.dupe(u8, entity) };
+        errdefer { unsafe { alloc.free(e); } }
+        const m = try unsafe { alloc.dupe(u8, matcher_method) };
         return Mismatch { entity: e, matcher_method: m };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.entity.len > 0) alloc.free(_.entity);
-        if (_.matcher_method.len > 0) alloc.free(_.matcher_method);
+        if (_.entity.len > 0) unsafe { alloc.free(_.entity); }
+        if (_.matcher_method.len > 0) unsafe { alloc.free(_.matcher_method); }
         if (_.comparison != null) {
             _.comparison.?.deinit(alloc);
             _.comparison = null;
@@ -922,14 +922,14 @@ pub struct ClosestMatch {
 
 fn freeOptStr(alloc: std.mem.Allocator, opt: *([]u8)?) {
     if (s := opt.*) {
-        alloc.free(s);
+        unsafe { alloc.free(s); }
         opt.* = null;
     }
 }
 
 fn freeStrList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
     for (s of list.items) {
-        if (s.len > 0) alloc.free(s);
+        if (s.len > 0) unsafe { alloc.free(s); }
     }
     list.deinit(alloc);
 }
@@ -970,7 +970,7 @@ fn cloneStrList(
     dst: *std.ArrayListUnmanaged([]u8),
 ): void! {
     for (s of src.items) {
-        try dst.append(alloc, try alloc.dupe(u8, s));
+        try dst.append(alloc, try unsafe { alloc.dupe(u8, s) });
     }
 }
 

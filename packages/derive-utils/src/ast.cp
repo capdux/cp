@@ -62,7 +62,7 @@ pub struct EnumData {
     pub variants: []EnumVariantSingle,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.variants.len > 0) allocator.free(_.variants);
+        if (_.variants.len > 0) unsafe { allocator.free(_.variants); }
     }
 
     /// Validate `input` and construct `EnumData`, mirroring `impl Parse for EnumData`.
@@ -107,7 +107,7 @@ pub struct EnumData {
         pairs: []const EnumVariantSingle,
     ): !EnumData {
         if (pairs.len == 0) return DeriveUtilsError.EmptyEnum;
-        const owned = try allocator.dupe(EnumVariantSingle, pairs);
+        const owned = try unsafe { allocator.dupe(EnumVariantSingle, pairs) };
         return .{
             .ident = ident,
             .generics = generics,

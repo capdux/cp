@@ -157,7 +157,7 @@ pub fn formatTokens(
         mut_end -= 1;
     }
     const trimmed_len = mut_end - mut_start;
-    const result = try alloc.alloc(u8, trimmed_len);
+    const result = try unsafe { alloc.alloc(u8, trimmed_len) };
     if (trimmed_len > 0) {
         @memcpy(result, raw[mut_start..mut_end]);
     }

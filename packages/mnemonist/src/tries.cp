@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // 1. Trie (trie.js) — Arena-Backed Prefix Tree for Byte Strings
 // ============================================================================
@@ -210,7 +212,7 @@ pub struct Trie {
         out: *std.ArrayListUnmanaged([]u8),
     )! {
         if (_.nodes.items[node_idx].is_terminal) {
-            let copy = try allocator.alloc(u8, buf.items.len);
+            let copy = try unsafe { allocator.alloc(u8, buf.items.len) };
             if (buf.items.len > 0) {
                 @memcpy(copy, buf.items);
             }
@@ -237,9 +239,8 @@ pub struct Trie {
                 return try out.toOwnedSlice(allocator);
             }
         }
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(allocator);
-        try buf.appendSlice(allocator, prefix);
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice(prefix);
         try _.collectSubtree(allocator, cur, *buf, *out);
         return try out.toOwnedSlice(allocator);
     }
@@ -408,7 +409,7 @@ pub struct TrieMap<V> {
         out: *std.ArrayListUnmanaged(TrieMapEntry<V>),
     )! {
         if (_.nodes.items[node_idx].has_value) {
-            let copy = try allocator.alloc(u8, buf.items.len);
+            let copy = try unsafe { allocator.alloc(u8, buf.items.len) };
             if (buf.items.len > 0) {
                 @memcpy(copy, buf.items);
             }
@@ -438,9 +439,8 @@ pub struct TrieMap<V> {
                 return try out.toOwnedSlice(allocator);
             }
         }
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(allocator);
-        try buf.appendSlice(allocator, prefix);
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice(prefix);
         try _.collectEntries(allocator, cur, *buf, *out);
         return try out.toOwnedSlice(allocator);
     }
@@ -567,7 +567,7 @@ pub struct SemiDynamicTrie {
     )! {
         const node = _.nodes.items[usize(node_idx)];
         if (node.is_terminal) {
-            let copy = try allocator.alloc(u8, buf.items.len);
+            let copy = try unsafe { allocator.alloc(u8, buf.items.len) };
             if (buf.items.len > 0) @memcpy(copy, buf.items);
             try out.append(allocator, copy);
         }
@@ -593,9 +593,8 @@ pub struct SemiDynamicTrie {
                 return try out.toOwnedSlice(allocator);
             }
         }
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(allocator);
-        try buf.appendSlice(allocator, prefix);
+        let buf = OwnedBytes.init(allocator);
+        try buf.appendSlice(prefix);
         try _.collectDFS(allocator, cur, *buf, *out);
         return try out.toOwnedSlice(allocator);
     }

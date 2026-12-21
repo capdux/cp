@@ -2,6 +2,8 @@
 // Mirrors `src/metrics/exemplar.rs` and `src/metrics/info.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { LabelPair, LabelSet, PrometheusError, Timestamp } from "./types.cp";
 
 /// An OpenMetrics exemplar attached to a counter or histogram bucket
@@ -84,7 +86,7 @@ pub struct StateEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = _.name[0..0];
         }
     }
@@ -118,12 +120,12 @@ pub struct StateSet {
                 return;
             }
         }
-        const dup = alloc.dupe(u8, name) catch return PrometheusError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, name) } catch return PrometheusError.OutOfMemory;
         _.states.append(alloc, StateEntry {
             name: dup,
             enabled: enabled,
         }) catch {
-            alloc.free(dup);
+            unsafe { alloc.free(dup); }
             return PrometheusError.OutOfMemory;
         };
     }
@@ -160,10 +162,9 @@ pub struct Summary {
     created: Timestamp?,
 
     pub static fn init(alloc: std.mem.Allocator, targets: []const f64): Summary ! PrometheusError {
-        let qs: std.ArrayList(Quantile) = .empty;
-        errdefer qs.deinit(alloc);
+        let qs = ManagedVec<Quantile>.init(alloc);
         for (i of 0..targets.len) {
-            qs.append(alloc, Quantile { quantile: targets[i], value: 0.0 }) catch {
+            qs.push(Quantile { quantile: targets[i], value: 0.0 }) catch {
                 return PrometheusError.OutOfMemory;
             };
         }
@@ -199,8 +200,8 @@ pub struct Summary {
         if (_.samples.items.len == 0 || _.quantiles.items.len == 0) {
             return;
         }
-        const sorted = alloc.dupe(f64, _.samples.items) catch return PrometheusError.OutOfMemory;
-        defer alloc.free(sorted);
+        const sorted = unsafe { alloc.dupe(f64, _.samples.items) } catch return PrometheusError.OutOfMemory;
+        defer { unsafe { alloc.free(sorted); } }
         std.mem.sort(f64, sorted, {}, std.sort.asc(f64));
 
         for (i of 0.._.quantiles.items.len) {

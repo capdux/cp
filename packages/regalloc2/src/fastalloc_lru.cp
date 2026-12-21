@@ -2,6 +2,8 @@
 // Ported from `crates.io/regalloc2@0.15.4/src/fastalloc/{lru.rs, vregset.rs, iter.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { INVALID_INDEX_U32 } from "./entity_index.cp";
 import {
     Operand,
@@ -176,8 +178,8 @@ pub struct VRegSet {
 
     pub static fn withCapacity(alloc: std.mem.Allocator, num_vregs: usize): !VRegSet {
         const sentinel: u32 = @intCast(num_vregs);
-        let items = std.ArrayListUnmanaged(VRegNode).empty;
-        try items.ensureTotalCapacity(alloc, num_vregs + 1);
+        let items = ManagedVec<VRegNode>.init(alloc);
+        try items.reserve(num_vregs + 1);
         items.items.len = num_vregs + 1;
         let i: usize = 0;
         while (i <= num_vregs) : (i += 1) {

@@ -15,7 +15,7 @@ pub struct CnameChainTracker {
     pub static fn init(): CnameChainTracker { return CnameChainTracker{}; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (v of _.visited.items) alloc.free(v);
+        for (v of _.visited.items) unsafe { alloc.free(v); }
         _.visited.deinit(alloc);
     }
 
@@ -25,7 +25,7 @@ pub struct CnameChainTracker {
         for (v of _.visited.items) {
             if (eqIgnoreCase(v, target)) return false;
         }
-        _.visited.append(alloc, alloc.dupe(u8, target)?)?;
+        _.visited.append(alloc, unsafe { alloc.dupe(u8, target) }?)?;
         return true;
     }
 
@@ -37,10 +37,10 @@ pub struct CnameChainTracker {
 pub fn buildZoneDelegationChain(alloc: std.mem.Allocator, target_zone: []const u8): std.ArrayList([]u8)! {
     let rev: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
     defer {
-        for (z of rev.items) alloc.free(z);
+        for (z of rev.items) unsafe { alloc.free(z); }
         rev.deinit(alloc);
     }
-    let cur = alloc.dupe(u8, target_zone)?;
+    let cur = unsafe { alloc.dupe(u8, target_zone) }?;
     while (true) {
         rev.append(alloc, cur)?;
         const parent = parentDnsZone(alloc, cur)?;
@@ -53,13 +53,13 @@ pub fn buildZoneDelegationChain(alloc: std.mem.Allocator, target_zone: []const u
 
     let chain: std.ArrayList([]u8) = std.ArrayList([]u8).empty;
     errdefer {
-        for (z of chain.items) alloc.free(z);
+        for (z of chain.items) unsafe { alloc.free(z); }
         chain.deinit(alloc);
     }
     let idx = rev.items.len;
     while (idx > 0) {
         idx -= 1;
-        chain.append(alloc, alloc.dupe(u8, rev.items[idx])?)?;
+        chain.append(alloc, unsafe { alloc.dupe(u8, rev.items[idx]) }?)?;
     }
     return chain;
 }
@@ -99,7 +99,7 @@ pub fn synthesizeWildcardName(alloc: std.mem.Allocator, owner_name: []const u8, 
         if (dot := std.mem.indexOfScalar(u8, cur, '.')) {
             cur = cur[dot + 1 ..];
         } else {
-            return alloc.dupe(u8, "*.")?;
+            return unsafe { alloc.dupe(u8, "*.") }?;
         }
     }
     return std.fmt.allocPrint(alloc, "*.{s}.", .{cur})?;

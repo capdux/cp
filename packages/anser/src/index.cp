@@ -1,6 +1,8 @@
 // Source: npm/anser@2.3.6 (https://github.com/IonicaBizau/anser, MIT) | Upstream LOC: 634 -> CP LOC: 753 (118.8%)
 // Originally written by @drudru (https://github.com/drudru/ansi_up), MIT, 2011.
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// An entry in the 16-color standard/bright ANSI color table.
 pub struct AnsiColorEntry {
     pub color: []const u8,
@@ -52,11 +54,11 @@ pub struct AnserJsonEntry {
         return _.content.len == 0;
     }
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.content);
-        if (s := _.fg) alloc.free(s);
-        if (s := _.bg) alloc.free(s);
-        if (s := _.fg_truecolor) alloc.free(s);
-        if (s := _.bg_truecolor) alloc.free(s);
+        unsafe { alloc.free(_.content); }
+        if (s := _.fg) unsafe { alloc.free(s); }
+        if (s := _.bg) unsafe { alloc.free(s); }
+        if (s := _.fg_truecolor) unsafe { alloc.free(s); }
+        if (s := _.bg_truecolor) unsafe { alloc.free(s); }
         _.decorations.deinit(alloc);
     }
 }
@@ -67,16 +69,16 @@ pub fn freeJsonEntries(alloc: std.mem.Allocator, entries: []AnserJsonEntry) {
         entries[i].deinit(alloc);
         i += 1;
     }
-    alloc.free(entries);
+    unsafe { alloc.free(entries); }
 }
 /// Replace an optional owned string field, freeing any previous value.
 fn setOptString(alloc: std.mem.Allocator, slot: *(([]u8)?), value: ([]const u8)?): !void {
     if (old := slot.*) {
-        alloc.free(old);
+        unsafe { alloc.free(old); }
         slot.* = null;
     }
     if (v := value) {
-        slot.* = try alloc.dupe(u8, v);
+        slot.* = try unsafe { alloc.dupe(u8, v) };
     }
 }
 /// Escape `&`, `<`, `>`, and `"` for HTML output (internal implementation).
@@ -112,8 +114,7 @@ fn isLinkChar(c: u8): bool {
 /// Replace `http://` and `https://` URLs with `<a href="...">...</a>` tags
 /// matching upstream `linkRegex` (internal implementation).
 fn linkifyImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < txt.len) {
         let prefix_len: usize = 0;
@@ -137,19 +138,19 @@ fn linkifyImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
             }
             if (j > i + prefix_len) {
                 const url = txt[i..j];
-                try out.appendSlice(alloc, "<a href=\"");
-                try out.appendSlice(alloc, url);
-                try out.appendSlice(alloc, "\">");
-                try out.appendSlice(alloc, url);
-                try out.appendSlice(alloc, "</a>");
+                try out.appendSlice("<a href=\"");
+                try out.appendSlice(url);
+                try out.appendSlice("\">");
+                try out.appendSlice(url);
+                try out.appendSlice("</a>");
                 i = j;
                 continue;
             }
         }
-        try out.append(alloc, txt[i]);
+        try out.appendByte(txt[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 /// Parsed CSI sequence components corresponding to the four capture groups of
 /// `/^([!\x3c-\x3f]*)([\d;]*)([\x20-\x2c]*[\x40-\x7e])([\s\S]*)/m`.
@@ -264,16 +265,16 @@ pub struct Anser {
         return try parser.toText(alloc, txt);
     }
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (s := _.fg) alloc.free(s);
-        if (s := _.bg) alloc.free(s);
-        if (s := _.fg_truecolor) alloc.free(s);
-        if (s := _.bg_truecolor) alloc.free(s);
+        if (s := _.fg) unsafe { alloc.free(s); }
+        if (s := _.bg) unsafe { alloc.free(s); }
+        if (s := _.fg_truecolor) unsafe { alloc.free(s); }
+        if (s := _.bg_truecolor) unsafe { alloc.free(s); }
         _.decorations.deinit(alloc);
         if (_.palette_initialized) {
             let idx: usize = 0;
             while (idx < 256) {
                 if (p := _.palette_colors[idx]) {
-                    alloc.free(p);
+                    unsafe { alloc.free(p); }
                     _.palette_colors[idx] = null;
                 }
                 idx += 1;
@@ -289,7 +290,7 @@ pub struct Anser {
         while (i < 2) {
             let j: usize = 0;
             while (j < 8) {
-                _.palette_colors[idx] = try alloc.dupe(u8, ANSI_COLORS[i][j].color);
+                _.palette_colors[idx] = try unsafe { alloc.dupe(u8, ANSI_COLORS[i][j].color) };
                 idx += 1;
                 j += 1;
             }
@@ -368,17 +369,16 @@ pub struct Anser {
         return try _.processText(alloc, txt, opts, false);
     }
     fn processText(*_, alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions, markup: bool): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let it = std.mem.splitSequence(u8, txt, "\x1b[");
         const first_chunk = it.next() orelse "";
-        try out.appendSlice(alloc, first_chunk);
+        try out.appendSlice(first_chunk);
         while (chunk := it.next()) {
             const rendered = try _.processChunkHtml(alloc, chunk, options, markup);
-            defer alloc.free(rendered);
-            try out.appendSlice(alloc, rendered);
+            defer { unsafe { alloc.free(rendered); } }
+            try out.appendSlice(rendered);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
     fn processJson(*_, alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions, markup: bool): ![]AnserJsonEntry {
         let entries: std.ArrayListUnmanaged(AnserJsonEntry) = .empty;
@@ -393,7 +393,7 @@ pub struct Anser {
         let it = std.mem.splitSequence(u8, txt, "\x1b[");
         const first_chunk = it.next() orelse "";
         let first = AnserJsonEntry {
-            content: try alloc.dupe(u8, first_chunk),
+            content: try unsafe { alloc.dupe(u8, first_chunk) },
             clearLine: options.clearLine,
         };
         if (!options.remove_empty || !first.isEmpty()) {
@@ -415,15 +415,15 @@ pub struct Anser {
     pub fn processChunkJson(*_, alloc: std.mem.Allocator, text: []const u8, options: AnserOptions, markup: bool): !AnserJsonEntry {
         const use_classes = options.use_classes;
         let result = AnserJsonEntry {
-            content: try alloc.dupe(u8, text),
+            content: try unsafe { alloc.dupe(u8, text) },
             clearLine: options.clearLine,
         };
         errdefer result.deinit(alloc);
         const maybe_match = matchCsi(text);
         if (maybe_match == null) return result;
         const m = maybe_match.?;
-        alloc.free(result.content);
-        result.content = try alloc.dupe(u8, m.rest);
+        unsafe { alloc.free(result.content); }
+        result.content = try unsafe { alloc.dupe(u8, m.rest) };
         // We currently support only "SGR" (Select Graphic Rendition).
         if (m.prefix.len != 0 || !std.mem.eql(u8, m.cmd, "m")) {
             return result;
@@ -432,11 +432,10 @@ pub struct Anser {
             return result;
         }
         // Split SGR numeric parameters on ';'
-        let nums: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer nums.deinit(alloc);
+        let nums = ManagedVec<[]const u8>.init(alloc);
         let num_it = std.mem.splitScalar(u8, m.params, ';');
         while (part := num_it.next()) {
-            try nums.append(alloc, part);
+            try nums.push(part);
         }
         let idx: usize = 0;
         while (idx < nums.items.len) {
@@ -522,7 +521,7 @@ pub struct Anser {
                                     } else {
                                         if (p_idx >= 16) {
                                             const klass = try std.fmt.allocPrint(alloc, "ansi-palette-{d}", .{p_idx});
-                                            defer alloc.free(klass);
+                                            defer { unsafe { alloc.free(klass); } }
                                             if (is_foreground) {
                                                 try setOptString(alloc, &_.fg, klass);
                                             } else {
@@ -551,7 +550,7 @@ pub struct Anser {
                                 const bv = b_opt.?;
                                 if (rv >= 0 && rv <= 255 && gv >= 0 && gv <= 255 && bv >= 0 && bv <= 255) {
                                     const color = try std.fmt.allocPrint(alloc, "{d}, {d}, {d}", .{ rv, gv, bv });
-                                    defer alloc.free(color);
+                                    defer { unsafe { alloc.free(color); } }
                                     if (!use_classes) {
                                         if (is_foreground) {
                                             try setOptString(alloc, &_.fg, color);
@@ -577,10 +576,10 @@ pub struct Anser {
         if (_.fg == null && _.bg == null && _.decorations.items.len == 0) {
             return result;
         }
-        if (s := _.fg) result.fg = try alloc.dupe(u8, s);
-        if (s := _.bg) result.bg = try alloc.dupe(u8, s);
-        if (s := _.fg_truecolor) result.fg_truecolor = try alloc.dupe(u8, s);
-        if (s := _.bg_truecolor) result.bg_truecolor = try alloc.dupe(u8, s);
+        if (s := _.fg) result.fg = try unsafe { alloc.dupe(u8, s) };
+        if (s := _.bg) result.bg = try unsafe { alloc.dupe(u8, s) };
+        if (s := _.fg_truecolor) result.fg_truecolor = try unsafe { alloc.dupe(u8, s) };
+        if (s := _.bg_truecolor) result.bg_truecolor = try unsafe { alloc.dupe(u8, s) };
         for (d of _.decorations.items) {
             try result.decorations.append(alloc, d);
         }
@@ -596,37 +595,37 @@ pub struct Anser {
         const use_classes = options.use_classes;
         try applyReverseDecoration(alloc, &jsonChunk, use_classes);
         if (jsonChunk.isEmpty()) {
-            return try alloc.dupe(u8, "");
+            return try unsafe { alloc.dupe(u8, "") };
         }
         if (!jsonChunk.was_processed) {
-            return try alloc.dupe(u8, jsonChunk.content);
+            return try unsafe { alloc.dupe(u8, jsonChunk.content) };
         }
         let colors: std.ArrayListUnmanaged([]u8) = .empty;
         defer {
-            for (c of colors.items) alloc.free(c);
+            for (c of colors.items) unsafe { alloc.free(c); }
             colors.deinit(alloc);
         }
         let decs: std.ArrayListUnmanaged([]u8) = .empty;
         defer {
-            for (d of decs.items) alloc.free(d);
+            for (d of decs.items) unsafe { alloc.free(d); }
             decs.deinit(alloc);
         }
         let text_decs: std.ArrayListUnmanaged([]const u8) = .empty;
         defer text_decs.deinit(alloc);
         let data_attrs: std.ArrayListUnmanaged([]u8) = .empty;
         defer {
-            for (a of data_attrs.items) alloc.free(a);
+            for (a of data_attrs.items) unsafe { alloc.free(a); }
             data_attrs.deinit(alloc);
         }
         if (jsonChunk.isInverted) {
-            try data_attrs.append(alloc, try alloc.dupe(u8, "data-ansi-is-inverted=\"true\""));
+            try data_attrs.append(alloc, try unsafe { alloc.dupe(u8, "data-ansi-is-inverted=\"true\"") });
         }
         if (fg := jsonChunk.fg) {
             if (use_classes) {
                 try colors.append(alloc, try std.fmt.allocPrint(alloc, "{s}-fg", .{fg}));
                 if (tc := jsonChunk.fg_truecolor) {
                     const esc = try escapeForHtmlImpl(alloc, tc);
-                    defer alloc.free(esc);
+                    defer { unsafe { alloc.free(esc); } }
                     try data_attrs.append(alloc, try std.fmt.allocPrint(alloc, "data-ansi-truecolor-fg=\"{s}\"", .{esc}));
                 }
             } else {
@@ -638,7 +637,7 @@ pub struct Anser {
                 try colors.append(alloc, try std.fmt.allocPrint(alloc, "{s}-bg", .{bg}));
                 if (tc := jsonChunk.bg_truecolor) {
                     const esc = try escapeForHtmlImpl(alloc, tc);
-                    defer alloc.free(esc);
+                    defer { unsafe { alloc.free(esc); } }
                     try data_attrs.append(alloc, try std.fmt.allocPrint(alloc, "data-ansi-truecolor-bg=\"{s}\"", .{esc}));
                 }
             } else {
@@ -649,13 +648,13 @@ pub struct Anser {
             if (use_classes) {
                 try decs.append(alloc, try std.fmt.allocPrint(alloc, "ansi-{s}", .{d}));
             } else if (std.mem.eql(u8, d, "bold")) {
-                try decs.append(alloc, try alloc.dupe(u8, "font-weight:bold"));
+                try decs.append(alloc, try unsafe { alloc.dupe(u8, "font-weight:bold") });
             } else if (std.mem.eql(u8, d, "dim")) {
-                try decs.append(alloc, try alloc.dupe(u8, "opacity:0.5"));
+                try decs.append(alloc, try unsafe { alloc.dupe(u8, "opacity:0.5") });
             } else if (std.mem.eql(u8, d, "italic")) {
-                try decs.append(alloc, try alloc.dupe(u8, "font-style:italic"));
+                try decs.append(alloc, try unsafe { alloc.dupe(u8, "font-style:italic") });
             } else if (std.mem.eql(u8, d, "hidden")) {
-                try decs.append(alloc, try alloc.dupe(u8, "visibility:hidden"));
+                try decs.append(alloc, try unsafe { alloc.dupe(u8, "visibility:hidden") });
             } else if (std.mem.eql(u8, d, "strikethrough")) {
                 try text_decs.append(alloc, "line-through");
             } else {
@@ -712,11 +711,11 @@ fn applyReverseDecoration(alloc: std.mem.Allocator, entry: *AnserJsonEntry, use_
         if (std.mem.eql(u8, entry.decorations.items[i], "reverse")) {
             if (entry.fg == null) {
                 const white = ANSI_COLORS[0][7];
-                entry.fg = try alloc.dupe(u8, if (use_classes) white.class_name else white.color);
+                entry.fg = try unsafe { alloc.dupe(u8, if (use_classes) white.class_name else white.color) };
             }
             if (entry.bg == null) {
                 const black = ANSI_COLORS[0][0];
-                entry.bg = try alloc.dupe(u8, if (use_classes) black.class_name else black.color);
+                entry.bg = try unsafe { alloc.dupe(u8, if (use_classes) black.class_name else black.color) };
             }
             const tmp_fg = entry.fg;
             entry.fg = entry.bg;

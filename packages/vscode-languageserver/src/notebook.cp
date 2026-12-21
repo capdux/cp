@@ -2,6 +2,8 @@
 // Ported from vscode-languageserver@11.0.2 (lib/common/notebook.js)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     TextDocument,
     TextDocumentContentChangeEvent as DocChangeEvent,
@@ -42,7 +44,7 @@ pub struct StoredNotebookCell {
     allocator: std.mem.Allocator;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.document_uri);
+        unsafe { _.allocator.free(_.document_uri); }
     }
 
     pub fn asProtocol(): NotebookCell {
@@ -67,8 +69,8 @@ pub struct StoredNotebook {
             _.cells.items[i].deinit();
         }
         _.cells.deinit(_.allocator);
-        _.allocator.free(_.uri);
-        _.allocator.free(_.notebook_type);
+        unsafe { _.allocator.free(_.uri); }
+        unsafe { _.allocator.free(_.notebook_type); }
     }
 
     pub fn cellCount(): usize {
@@ -94,8 +96,8 @@ pub struct StoredCellTextDocument {
 
     pub fn deinit(*_) {
         _.doc.deinit();
-        _.allocator.free(_.uri);
-        _.allocator.free(_.notebook_uri);
+        unsafe { _.allocator.free(_.uri); }
+        unsafe { _.allocator.free(_.notebook_uri); }
     }
 }
 
@@ -199,25 +201,25 @@ pub struct NotebookDocuments {
             * = _.notebooks.orderedRemove(existing);
         }
 
-        const uri_copy = try _.allocator.dupe(u8, uri);
-        errdefer _.allocator.free(uri_copy);
-        const type_copy = try _.allocator.dupe(u8, notebook_type);
-        errdefer _.allocator.free(type_copy);
+        const uri_copy = try unsafe { _.allocator.dupe(u8, uri) };
+        errdefer { unsafe { _.allocator.free(uri_copy); } }
+        const type_copy = try unsafe { _.allocator.dupe(u8, notebook_type) };
+        errdefer { unsafe { _.allocator.free(type_copy); } }
 
-        let stored_cells = std.ArrayList(StoredNotebookCell).empty;
+        let stored_cells = ManagedVec<StoredNotebookCell>.init(_.allocator);
         errdefer {
             let k: usize = 0;
             while (k < stored_cells.items.len) : (k += 1) {
                 stored_cells.items[k].deinit();
             }
-            stored_cells.deinit(_.allocator);
+            stored_cells.deinit();
         }
 
         let i: usize = 0;
         while (i < cells.len) : (i += 1) {
             const c = cells[i];
-            const c_uri = try _.allocator.dupe(u8, c.document);
-            try stored_cells.append(_.allocator, StoredNotebookCell{
+            const c_uri = try unsafe { _.allocator.dupe(u8, c.document) };
+            try stored_cells.push(StoredNotebookCell{
                 .kind = c.kind,
                 .document_uri = c_uri,
                 .execution_summary = c.executionSummary,
@@ -236,10 +238,10 @@ pub struct NotebookDocuments {
         let j: usize = 0;
         while (j < cell_text_docs.len) : (j += 1) {
             const item = cell_text_docs[j];
-            const c_uri = try _.allocator.dupe(u8, item.uri);
-            errdefer _.allocator.free(c_uri);
-            const nb_uri = try _.allocator.dupe(u8, uri);
-            errdefer _.allocator.free(nb_uri);
+            const c_uri = try unsafe { _.allocator.dupe(u8, item.uri) };
+            errdefer { unsafe { _.allocator.free(c_uri); } }
+            const nb_uri = try unsafe { _.allocator.dupe(u8, uri) };
+            errdefer { unsafe { _.allocator.free(nb_uri); } }
             let doc = try TextDocument.create(_.allocator, item.uri, item.languageId, item.version, item.text);
             errdefer doc.deinit();
             try _.cell_docs.append(_.allocator, StoredCellTextDocument{
@@ -273,7 +275,7 @@ pub struct NotebookDocuments {
         let ins: usize = 0;
         while (ins < spec.added_cells.len) : (ins += 1) {
             const c = spec.added_cells[ins];
-            const c_uri = try _.allocator.dupe(u8, c.document);
+            const c_uri = try unsafe { _.allocator.dupe(u8, c.document) };
             const pos = @min((spec.start as usize) + ins, nb.cells.items.len);
             try nb.cells.insert(_.allocator, pos, StoredNotebookCell{
                 .kind = c.kind,
@@ -296,10 +298,10 @@ pub struct NotebookDocuments {
         let ai: usize = 0;
         while (ai < spec.added_docs.len) : (ai += 1) {
             const item = spec.added_docs[ai];
-            const c_uri = try _.allocator.dupe(u8, item.uri);
-            errdefer _.allocator.free(c_uri);
-            const nb_uri = try _.allocator.dupe(u8, uri);
-            errdefer _.allocator.free(nb_uri);
+            const c_uri = try unsafe { _.allocator.dupe(u8, item.uri) };
+            errdefer { unsafe { _.allocator.free(c_uri); } }
+            const nb_uri = try unsafe { _.allocator.dupe(u8, uri) };
+            errdefer { unsafe { _.allocator.free(nb_uri); } }
             let doc = try TextDocument.create(_.allocator, item.uri, item.languageId, item.version, item.text);
             errdefer doc.deinit();
             try _.cell_docs.append(_.allocator, StoredCellTextDocument{

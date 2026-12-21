@@ -2,6 +2,8 @@
 import { strEq, isSpace } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MAX_SAFE_INTEGER: i64 = 9007199254740991;
 pub const MIN_SAFE_INTEGER: i64 = -9007199254740991;
 pub const MAX_TIME_VALUE: i64 = 8640000000000000;
@@ -118,10 +120,10 @@ pub struct EnsureResult {
 }
 
 pub fn formatNumberString(allocator: std.mem.Allocator, num: f64): string ! anyerror {
-    if (std.math.isNan(num)) return try allocator.dupe(u8, "NaN");
-    if (std.math.isPositiveInf(num)) return try allocator.dupe(u8, "Infinity");
-    if (std.math.isNegativeInf(num)) return try allocator.dupe(u8, "-Infinity");
-    if (num == 0.0) return try allocator.dupe(u8, "0");
+    if (std.math.isNan(num)) return try unsafe { allocator.dupe(u8, "NaN") };
+    if (std.math.isPositiveInf(num)) return try unsafe { allocator.dupe(u8, "Infinity") };
+    if (std.math.isNegativeInf(num)) return try unsafe { allocator.dupe(u8, "-Infinity") };
+    if (num == 0.0) return try unsafe { allocator.dupe(u8, "0") };
     let trunc = @trunc(num);
     if (trunc == num && @abs(num) < 1e15) {
         let iv: i64 = @intFromFloat(trunc);
@@ -140,131 +142,127 @@ pub struct OptString {
 
 pub fn safeToString(allocator: std.mem.Allocator, value: JsValue): OptString ! anyerror {
     if (value.non_coercible) return OptString.none();
-    if (value.has_custom_to_string) return OptString.some(try allocator.dupe(u8, value.custom_to_string));
+    if (value.has_custom_to_string) return OptString.some(try unsafe { allocator.dupe(u8, value.custom_to_string) });
     switch (value.kind) {
-        JsKind.Undefined => return OptString.some(try allocator.dupe(u8, "undefined")),
-        JsKind.Null => return OptString.some(try allocator.dupe(u8, "null")),
-        JsKind.Boolean => return OptString.some(try allocator.dupe(u8, if (value.bool_val) "true" else "false")),
+        JsKind.Undefined => return OptString.some(try unsafe { allocator.dupe(u8, "undefined") }),
+        JsKind.Null => return OptString.some(try unsafe { allocator.dupe(u8, "null") }),
+        JsKind.Boolean => return OptString.some(try unsafe { allocator.dupe(u8, if (value.bool_val) "true" else "false") }),
         JsKind.Number => return OptString.some(try formatNumberString(allocator, value.num_val)),
         JsKind.BigInt => return OptString.some(try std.fmt.allocPrint(allocator, "{d}", .{value.bigint_val})),
-        JsKind.String => return OptString.some(try allocator.dupe(u8, value.str_val)),
+        JsKind.String => return OptString.some(try unsafe { allocator.dupe(u8, value.str_val) }),
         JsKind.Symbol => return OptString.some(try std.fmt.allocPrint(allocator, "Symbol({s})", .{value.str_val})),
         JsKind.Function, JsKind.PlainFunction, JsKind.Constructor => {
-            return OptString.some(try allocator.dupe(u8, if (value.str_val.len > 0) value.str_val else "function () {}"));
+            return OptString.some(try unsafe { allocator.dupe(u8, if (value.str_val.len > 0) value.str_val else "function () {}") });
         },
         JsKind.Array => {
-            let buf = std.ArrayList(u8).empty;
-            defer buf.deinit(allocator);
+            let buf = OwnedBytes.init(allocator);
             let i: usize = 0;
             while (i < value.items.len) {
-                if (i > 0) try buf.append(allocator, ',');
+                if (i > 0) try buf.appendByte(',');
                 let s_opt = try safeToString(allocator, value.items[i]);
                 if (s_opt.has_value) {
-                    defer allocator.free(s_opt.value);
-                    try buf.appendSlice(allocator, s_opt.value);
+                    defer { unsafe { allocator.free(s_opt.value); } }
+                    try buf.appendSlice(s_opt.value);
                 }
                 i += 1;
             }
-            return OptString.some(try buf.toOwnedSlice(allocator));
+            return OptString.some(try buf.toOwnedSlice());
         },
         JsKind.Date => {
-            if (std.math.isNan(value.date_ms)) return OptString.some(try allocator.dupe(u8, "Invalid Date"));
+            if (std.math.isNan(value.date_ms)) return OptString.some(try unsafe { allocator.dupe(u8, "Invalid Date") });
             let iv: i64 = @intFromFloat(@trunc(value.date_ms));
             return OptString.some(try std.fmt.allocPrint(allocator, "Date({d})", .{iv}));
         },
         JsKind.RegExp => return OptString.some(try std.fmt.allocPrint(allocator, "/{s}/{s}", .{ value.str_val, value.regex_flags })),
         JsKind.Error => {
             let ename = if (value.error_name.len > 0) value.error_name else "Error";
-            if (value.str_val.len == 0) return OptString.some(try allocator.dupe(u8, ename));
+            if (value.str_val.len == 0) return OptString.some(try unsafe { allocator.dupe(u8, ename) });
             return OptString.some(try std.fmt.allocPrint(allocator, "{s}: {s}", .{ ename, value.str_val }));
         },
-        JsKind.Map => return OptString.some(try allocator.dupe(u8, "[object Map]")),
-        JsKind.Set => return OptString.some(try allocator.dupe(u8, "[object Set]")),
-        JsKind.Promise => return OptString.some(try allocator.dupe(u8, "[object Promise]")),
-        else => return OptString.some(try allocator.dupe(u8, "[object Object]")),
+        JsKind.Map => return OptString.some(try unsafe { allocator.dupe(u8, "[object Map]") }),
+        JsKind.Set => return OptString.some(try unsafe { allocator.dupe(u8, "[object Set]") }),
+        JsKind.Promise => return OptString.some(try unsafe { allocator.dupe(u8, "[object Promise]") }),
+        else => return OptString.some(try unsafe { allocator.dupe(u8, "[object Object]") }),
     }
 }
 
 pub fn toShortString(allocator: std.mem.Allocator, value: JsValue): string ! anyerror {
     let raw_opt = try safeToString(allocator, value);
-    if (!raw_opt.has_value) return try allocator.dupe(u8, "<Non-coercible to string value>");
+    if (!raw_opt.has_value) return try unsafe { allocator.dupe(u8, "<Non-coercible to string value>") };
     let raw = raw_opt.value;
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
 
-    let trimmed = std.ArrayList(u8).empty;
-    defer trimmed.deinit(allocator);
+    let trimmed = OwnedBytes.init(allocator);
     if (raw.len > 100) {
-        try trimmed.appendSlice(allocator, raw[0..99]);
-        try trimmed.appendSlice(allocator, "\xe2\x80\xa6");
+        try trimmed.appendSlice(raw[0..99]);
+        try trimmed.appendSlice("\xe2\x80\xa6");
     } else {
-        try trimmed.appendSlice(allocator, raw);
+        try trimmed.appendSlice(raw);
     }
 
-    let out = std.ArrayList(u8).empty;
-    defer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let src = trimmed.items;
     let i: usize = 0;
     while (i < src.len) {
         if (src[i] == '\n') {
-            try out.appendSlice(allocator, "\\n");
+            try out.appendSlice("\\n");
             i += 1;
         } else if (src[i] == '\r') {
-            try out.appendSlice(allocator, "\\r");
+            try out.appendSlice("\\r");
             i += 1;
         } else if (i + 2 < src.len && src[i] == 0xe2 && src[i + 1] == 0x80 && src[i + 2] == 0xa8) {
-            try out.appendSlice(allocator, "\\u2028");
+            try out.appendSlice("\\u2028");
             i += 3;
         } else if (i + 2 < src.len && src[i] == 0xe2 && src[i + 1] == 0x80 && src[i + 2] == 0xa9) {
-            try out.appendSlice(allocator, "\\u2029");
+            try out.appendSlice("\\u2029");
             i += 3;
         } else {
-            try out.append(allocator, src[i]);
+            try out.appendByte(src[i]);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn resolveErrorMessage(allocator: std.mem.Allocator, default_message: string, value: JsValue, options: EnsureOptions): string ! anyerror {
     let tmpl = if (options.error_message.len > 0) options.error_message else default_message;
     let val_idx = std.mem.indexOf(u8, tmpl, "%v");
     let name_idx = if (options.name.len > 0) std.mem.indexOf(u8, tmpl, "%n") else null;
-    if (val_idx == null && name_idx == null) return try allocator.dupe(u8, tmpl);
+    if (val_idx == null && name_idx == null) return try unsafe { allocator.dupe(u8, tmpl) };
 
     let val_token: string? = if (val_idx != null) try toShortString(allocator, value) else null;
-    defer if (vt := val_token) allocator.free(vt);
+    defer if (vt := val_token) unsafe { allocator.free(vt); }
 
-    let out = std.ArrayList(u8).empty;
-    defer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     if (name_idx != null && val_idx != null) {
         let ni = name_idx.?;
         let vi = val_idx.?;
         if (ni < vi) {
-            try out.appendSlice(allocator, tmpl[0..ni]);
-            try out.appendSlice(allocator, options.name);
-            try out.appendSlice(allocator, tmpl[(ni + 2)..vi]);
-            try out.appendSlice(allocator, val_token.?);
-            try out.appendSlice(allocator, tmpl[(vi + 2)..]);
+            try out.appendSlice(tmpl[0..ni]);
+            try out.appendSlice(options.name);
+            try out.appendSlice(tmpl[(ni + 2)..vi]);
+            try out.appendSlice(val_token.?);
+            try out.appendSlice(tmpl[(vi + 2)..]);
         } else {
-            try out.appendSlice(allocator, tmpl[0..vi]);
-            try out.appendSlice(allocator, val_token.?);
-            try out.appendSlice(allocator, tmpl[(vi + 2)..ni]);
-            try out.appendSlice(allocator, options.name);
-            try out.appendSlice(allocator, tmpl[(ni + 2)..]);
+            try out.appendSlice(tmpl[0..vi]);
+            try out.appendSlice(val_token.?);
+            try out.appendSlice(tmpl[(vi + 2)..ni]);
+            try out.appendSlice(options.name);
+            try out.appendSlice(tmpl[(ni + 2)..]);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
     if (ni := name_idx) {
-        try out.appendSlice(allocator, tmpl[0..ni]);
-        try out.appendSlice(allocator, options.name);
-        try out.appendSlice(allocator, tmpl[(ni + 2)..]);
-        return try out.toOwnedSlice(allocator);
+        try out.appendSlice(tmpl[0..ni]);
+        try out.appendSlice(options.name);
+        try out.appendSlice(tmpl[(ni + 2)..]);
+        return try out.toOwnedSlice();
     }
     let vi = val_idx.?;
-    try out.appendSlice(allocator, tmpl[0..vi]);
-    try out.appendSlice(allocator, val_token.?);
-    try out.appendSlice(allocator, tmpl[(vi + 2)..]);
-    return try out.toOwnedSlice(allocator);
+    try out.appendSlice(tmpl[0..vi]);
+    try out.appendSlice(val_token.?);
+    try out.appendSlice(tmpl[(vi + 2)..]);
+    return try out.toOwnedSlice();
 }
 
 pub fn resolveException(allocator: std.mem.Allocator, value: JsValue, default_message: string, options: EnsureOptions): EnsureResult ! anyerror {

@@ -43,7 +43,7 @@ pub fn extractHasteIdFromContent(
                 let end = start;
                 while (end < content.len && content[end] != '"') : (end += 1) {}
                 if (end > start && end < content.len) {
-                    return try allocator.dupe(u8, content[start..end]);
+                    return try unsafe { allocator.dupe(u8, content[start..end]) };
                 }
             }
         }
@@ -61,7 +61,7 @@ pub fn extractHasteIdFromContent(
         const start = i;
         while (i < head.len && head[i] != ' ' && head[i] != '\t' && head[i] != '\n' && head[i] != '\r' && head[i] != '*') : (i += 1) {}
         if (i > start) {
-            return try allocator.dupe(u8, head[start..i]);
+            return try unsafe { allocator.dupe(u8, head[start..i]) };
         }
     }
     return null;
@@ -70,7 +70,7 @@ pub fn extractHasteIdFromContent(
 /// Compute SHA-1 hex digest of raw bytes using `cap:crypto`.
 pub fn computeContentSha1(allocator: std.mem.Allocator, content: []const u8): ([]u8)! {
     const digest = sha1(content);
-    return allocator.dupe(u8, digest);
+    return unsafe { allocator.dupe(u8, digest) };
 }
 
 /// Extract `require("...")` and `import ... from "..."` module specifiers into a NUL-delimited string.
@@ -158,7 +158,7 @@ pub struct FileProcessor {
             if (packed_deps.len > 0) {
                 res.dependencies = packed_deps;
             } else {
-                allocator.free(packed_deps);
+                unsafe { allocator.free(packed_deps); }
             }
         }
         return res;
@@ -172,7 +172,7 @@ pub struct FileProcessor {
     ): ProcessedFileResult! {
         const io = std.Io.Threaded.global_single_threaded.io();
         const content = try std.Io.Dir.readFileAlloc(.cwd(), io, abs_path, allocator, @enumFromInt(16 * 1024 * 1024));
-        defer allocator.free(content);
+        defer { unsafe { allocator.free(content); } }
         return _.processContent(allocator, abs_path, content);
     }
 }

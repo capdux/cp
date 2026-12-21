@@ -39,9 +39,9 @@ pub struct RollbackPlan {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (s of _.down_statements.items) allocator.free(s);
+        for (s of _.down_statements.items) unsafe { allocator.free(s); }
         _.down_statements.deinit(allocator);
-        for (n of _.irreversible_notes.items) allocator.free(n);
+        for (n of _.irreversible_notes.items) unsafe { allocator.free(n); }
         _.irreversible_notes.deinit(allocator);
     }
 

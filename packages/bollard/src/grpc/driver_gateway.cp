@@ -50,8 +50,8 @@ pub struct GatewayResolveImageConfigResponse {
     pub config_json: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.digest.len > 0) alloc.free(_.digest);
-        if (_.config_json.len > 0) alloc.free(_.config_json);
+        if (_.digest.len > 0) unsafe { alloc.free(_.digest); }
+        if (_.config_json.len > 0) unsafe { alloc.free(_.config_json); }
         _.digest = [];
         _.config_json = [];
     }
@@ -148,26 +148,26 @@ pub struct GatewayResult {
     }
 
     pub fn setRef(*_, alloc: std.mem.Allocator, ref_id: []const u8): !void {
-        if (old := _.ref_id) alloc.free(old);
-        _.ref_id = try alloc.dupe(u8, ref_id);
+        if (old := _.ref_id) unsafe { alloc.free(old); }
+        _.ref_id = try unsafe { alloc.dupe(u8, ref_id) };
     }
 
     pub fn addMetadata(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
         try _.metadata.append(alloc, OwnedAttrPair {
-            key: try alloc.dupe(u8, key),
-            value: try alloc.dupe(u8, value),
+            key: try unsafe { alloc.dupe(u8, key) },
+            value: try unsafe { alloc.dupe(u8, value) },
         });
     }
 
     pub fn addPlatformRef(*_, alloc: std.mem.Allocator, platform: []const u8, ref_id: []const u8): !void {
         try _.multi_platform_refs.append(alloc, OwnedAttrPair {
-            key: try alloc.dupe(u8, platform),
-            value: try alloc.dupe(u8, ref_id),
+            key: try unsafe { alloc.dupe(u8, platform) },
+            value: try unsafe { alloc.dupe(u8, ref_id) },
         });
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (r := _.ref_id) alloc.free(r);
+        if (r := _.ref_id) unsafe { alloc.free(r); }
         _.ref_id = null;
         freeOwnedAttrs(alloc, &_.metadata);
         freeOwnedAttrs(alloc, &_.multi_platform_refs);
@@ -183,8 +183,8 @@ pub struct GatewayContext {
 
     pub static fn init(alloc: std.mem.Allocator, build_id: []const u8, session_id: []const u8): !GatewayContext {
         return GatewayContext {
-            build_id: try alloc.dupe(u8, build_id),
-            session_id: try alloc.dupe(u8, session_id),
+            build_id: try unsafe { alloc.dupe(u8, build_id) },
+            session_id: try unsafe { alloc.dupe(u8, session_id) },
             opts: std.ArrayList(OwnedAttrPair).empty,
             active_containers: 0,
         };
@@ -192,8 +192,8 @@ pub struct GatewayContext {
 
     pub fn setOpt(*_, alloc: std.mem.Allocator, key: []const u8, value: []const u8): !void {
         try _.opts.append(alloc, OwnedAttrPair {
-            key: try alloc.dupe(u8, key),
-            value: try alloc.dupe(u8, value),
+            key: try unsafe { alloc.dupe(u8, key) },
+            value: try unsafe { alloc.dupe(u8, value) },
         });
     }
 
@@ -209,8 +209,8 @@ pub struct GatewayContext {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.build_id.len > 0) alloc.free(_.build_id);
-        if (_.session_id.len > 0) alloc.free(_.session_id);
+        if (_.build_id.len > 0) unsafe { alloc.free(_.build_id); }
+        if (_.session_id.len > 0) unsafe { alloc.free(_.session_id); }
         freeOwnedAttrs(alloc, &_.opts);
     }
 }

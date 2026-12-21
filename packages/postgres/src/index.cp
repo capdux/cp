@@ -337,7 +337,7 @@ pub struct TransactionScope {
         if (_.isolation.len > 0) {
             return std.fmt.allocPrint(alloc, "BEGIN {s}", .{ _.isolation });
         }
-        return alloc.dupe(u8, "BEGIN");
+        return unsafe { alloc.dupe(u8, "BEGIN") };
     }
 
     pub fn nextSavepointSql(*_, alloc: std.mem.Allocator): []u8! {
@@ -417,16 +417,16 @@ pub struct SqlClient {
     /// Build a `LISTEN "channel"` statement (`sql.listen()`).
     pub fn listenSql(alloc: std.mem.Allocator, channel: string): []u8! {
         const esc = try escapeIdentifier(alloc, channel);
-        defer alloc.free(esc);
+        defer { unsafe { alloc.free(esc); } }
         return std.fmt.allocPrint(alloc, "LISTEN {s}", .{ esc });
     }
 
     /// Build a `SELECT pg_notify($1, $2)` notification query (`sql.notify()`).
     pub fn notifySql(alloc: std.mem.Allocator, channel: string, payload: string): []u8! {
         const cEsc = try escapeLiteral(alloc, channel);
-        defer alloc.free(cEsc);
+        defer { unsafe { alloc.free(cEsc); } }
         const pEsc = try escapeLiteral(alloc, payload);
-        defer alloc.free(pEsc);
+        defer { unsafe { alloc.free(pEsc); } }
         return std.fmt.allocPrint(alloc, "SELECT pg_notify({s}, {s})", .{ cEsc, pEsc });
     }
 

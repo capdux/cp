@@ -1,5 +1,7 @@
 // Source: npm/object-treeify@5.0.1 (https://github.com/blackflux/object-treeify, MIT) | Upstream LOC: 73 -> CP LOC: 84 (115.1%)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const TreeifyError = error { AssertionFailed, InvalidOption };
 pub type MaybeStr = ([]u8)?;
 pub const RenderFn = *const fn (allocator: std.mem.Allocator, node: *const std.json.Value) std.mem.Allocator.Error!MaybeStr;
@@ -15,9 +17,9 @@ pub struct TreeifyOptions {
 }
 pub fn defaultRenderFn(allocator: std.mem.Allocator, node: *const std.json.Value): std.mem.Allocator.Error!([]u8)? {
     return switch (node.*) {
-        .bool => |b| try allocator.dupe(u8, if (b) "true" else "false"),
-        .string => |s| try allocator.dupe(u8, s),
-        .number_string => |s| try allocator.dupe(u8, s),
+        .bool => |b| try unsafe { allocator.dupe(u8, if (b) "true" else "false") },
+        .string => |s| try unsafe { allocator.dupe(u8, s) },
+        .number_string => |s| try unsafe { allocator.dupe(u8, s) },
         .integer => |n| try std.fmt.allocPrint(allocator, "{d}", .{n}),
         .float => |f| try std.fmt.allocPrint(allocator, "{d}", .{f}),
         .null, .array, .object => null,
@@ -34,7 +36,7 @@ struct StackItem { depth: usize, key: []const u8, value: *const std.json.Value }
 fn pushObjectEntries(alloc: std.mem.Allocator, stack: *std.ArrayListUnmanaged(StackItem), obj: *const std.json.ObjectMap, depth: usize, sort_fn: SortFn?): !void {
     const keys = obj.keys(); const vals = obj.values();
     if (keys.len == 0) return;
-    let idxs = try alloc.alloc(usize, keys.len); defer alloc.free(idxs);
+    let idxs = try unsafe { alloc.alloc(usize, keys.len) }; defer unsafe { alloc.free(idxs); }
     for (i of 0..keys.len) idxs[i] = if (sort_fn == null) keys.len - 1 - i else i;
     if (cmp := sort_fn) {
         for (i of 1..idxs.len) {
@@ -50,29 +52,29 @@ pub fn treeifyLines(allocator: std.mem.Allocator, tree: *const std.json.Value, o
     errdefer { freeLines(allocator, result.items); result.deinit(allocator); }
     if (r := try renderNode(opts.renderFn, allocator, tree)) try result.append(allocator, r);
     let stack: std.ArrayListUnmanaged(StackItem) = .empty; defer stack.deinit(allocator);
-    let neighbours: std.ArrayListUnmanaged(bool) = .empty; defer neighbours.deinit(allocator);
-    let lookup: std.ArrayListUnmanaged(usize) = .empty; defer lookup.deinit(allocator);
-    try lookup.append(allocator, nodeId(tree));
+    let neighbours = ManagedVec<bool>.init(allocator); defer neighbours.deinit();
+    let lookup = ManagedVec<usize>.init(allocator); defer lookup.deinit();
+    try lookup.push(nodeId(tree));
     if (tree.* == .object) try pushObjectEntries(allocator, &stack, &tree.object, 1, opts.sortFn);
     while (stack.items.len != 0) {
         const item = stack.pop().?;
         if (lookup.items.len > item.depth) lookup.shrinkRetainingCapacity(item.depth);
         const obj_id = nodeId(item.value);
         const is_circ = opts.breakCircularWith != null && std.mem.indexOfScalar(usize, lookup.items, obj_id) != null;
-        while (neighbours.items.len < item.depth) try neighbours.append(allocator, false);
+        while (neighbours.items.len < item.depth) try neighbours.push(false);
         neighbours.items[item.depth - 1] = stack.items.len != 0 && stack.items[stack.items.len - 1].depth == item.depth;
         const rendered = try renderNode(opts.renderFn, allocator, item.value);
-        defer if (rendered != null) allocator.free(rendered.?);
-        let line: std.ArrayListUnmanaged(u8) = .empty; errdefer line.deinit(allocator);
-        for (d of 0..(item.depth - 1)) try line.appendSlice(allocator, if (neighbours.items[d]) opts.spacerNeighbour else opts.spacerNoNeighbour);
-        try line.appendSlice(allocator, if (neighbours.items[item.depth - 1]) opts.keyNeighbour else opts.keyNoNeighbour);
-        try line.appendSlice(allocator, item.key);
-        if (r := rendered) { try line.appendSlice(allocator, opts.separator); try line.appendSlice(allocator, r); }
-        if (is_circ) try line.appendSlice(allocator, opts.breakCircularWith.?);
-        try result.append(allocator, try line.toOwnedSlice(allocator));
+        defer if (rendered != null) unsafe { allocator.free(rendered.?); }
+        let line = OwnedBytes.init(allocator); errdefer line.deinit();
+        for (d of 0..(item.depth - 1)) try line.appendSlice(if (neighbours.items[d]) opts.spacerNeighbour else opts.spacerNoNeighbour);
+        try line.appendSlice(if (neighbours.items[item.depth - 1]) opts.keyNeighbour else opts.keyNoNeighbour);
+        try line.appendSlice(item.key);
+        if (r := rendered) { try line.appendSlice(opts.separator); try line.appendSlice(r); }
+        if (is_circ) try line.appendSlice(opts.breakCircularWith.?);
+        try result.append(allocator, try line.toOwnedSlice());
         if (!is_circ && item.value.* == .object && item.value.object.count() > 0) {
             try pushObjectEntries(allocator, &stack, &item.value.object, item.depth + 1, opts.sortFn);
-            try lookup.append(allocator, obj_id);
+            try lookup.push(obj_id);
         }
     }
     return result.toOwnedSlice(allocator);
@@ -82,4 +84,4 @@ pub fn treeify(allocator: std.mem.Allocator, tree: *const std.json.Value, opts: 
     defer freeLines(allocator, lines);
     return std.mem.join(allocator, "\n", lines);
 }
-pub fn freeLines(allocator: std.mem.Allocator, lines: [][]u8) { for (l of lines) allocator.free(l); allocator.free(lines); }
+pub fn freeLines(allocator: std.mem.Allocator, lines: [][]u8) { for (l of lines) unsafe { allocator.free(l); } unsafe { allocator.free(lines); } }

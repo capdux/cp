@@ -14,6 +14,8 @@ import {
 import { FileWriter } from "./file_stream.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub enum SortMode {
     None,
     AlphaAsc,
@@ -78,21 +80,20 @@ pub struct DirReader {
 
         const names = try listDirNames(_.allocator, abs_dir);
         defer {
-            for (n of names) _.allocator.free(n);
-            _.allocator.free(names);
+            for (n of names) unsafe { _.allocator.free(n); }
+            unsafe { _.allocator.free(names); }
         }
 
-        let local_list = std.ArrayList(EntryRecord).empty;
-        defer local_list.deinit(_.allocator);
+        let local_list = ManagedVec<EntryRecord>.init(_.allocator);
 
         for (entry_name of names) {
             const child_abs = try std.fs.path.join(_.allocator, &.{ abs_dir, entry_name });
-            errdefer _.allocator.free(child_abs);
+            errdefer { unsafe { _.allocator.free(child_abs); } }
             const child_rel = if (rel_prefix.len == 0)
-                try _.allocator.dupe(u8, entry_name)
+                try unsafe { _.allocator.dupe(u8, entry_name) }
             else
                 try std.fs.path.join(_.allocator, &.{ rel_prefix, entry_name });
-            errdefer _.allocator.free(child_rel);
+            errdefer { unsafe { _.allocator.free(child_rel); } }
 
             let etype = statEntryType(child_abs, false) catch EntryType.Unsupported;
             let size: u64 = 0;
@@ -128,7 +129,7 @@ pub struct DirReader {
                     continue;
                 }
             }
-            try local_list.append(_.allocator, rec);
+            try local_list.push(rec);
         }
 
         if (_.sort_mode == SortMode.AlphaAsc) {
@@ -208,7 +209,7 @@ pub struct DirWriter {
         if (_.finished) return error.AlreadyEnded;
         if (!_.base.ready) try _.open();
         const full = try std.fs.path.join(_.allocator, &.{ _.props.path, rel_path });
-        defer _.allocator.free(full);
+        defer { unsafe { _.allocator.free(full); } }
         try makePathRecursive(full);
         _.dirs_created += 1;
     }
@@ -218,7 +219,7 @@ pub struct DirWriter {
         if (_.finished) return error.AlreadyEnded;
         if (!_.base.ready) try _.open();
         const full = try std.fs.path.join(_.allocator, &.{ _.props.path, rel_path });
-        defer _.allocator.free(full);
+        defer { unsafe { _.allocator.free(full); } }
         try ensureParentDirs(full);
         let fw = FileWriter.init(FstreamProps {
             path: full,
@@ -235,7 +236,7 @@ pub struct DirWriter {
         if (_.finished) return error.AlreadyEnded;
         if (!_.base.ready) try _.open();
         const full = try std.fs.path.join(_.allocator, &.{ _.props.path, rel_path });
-        defer _.allocator.free(full);
+        defer { unsafe { _.allocator.free(full); } }
         try ensureParentDirs(full);
         if (_.props.clobber) {
             const ex: EntryType? = statEntryType(full, false) catch null;

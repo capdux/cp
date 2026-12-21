@@ -449,7 +449,7 @@ pub fn getSelectedJson(allocator: std.mem.Allocator, spec: []const u8): ![]u8 {
     if (sel.want_fs) {
         if (need_comma) w.raw(",")?;
         const fss = fsSize(allocator)?;
-        defer allocator.free(fss);
+        defer { unsafe { allocator.free(fss); } }
         w.raw("\"fsSize\":")?;
         writeFsSizeListJson(&w, fss)?;
         need_comma = true;
@@ -457,7 +457,7 @@ pub fn getSelectedJson(allocator: std.mem.Allocator, spec: []const u8): ![]u8 {
     if (sel.want_network) {
         if (need_comma) w.raw(",")?;
         const nets = networkInterfaces(allocator)?;
-        defer allocator.free(nets);
+        defer { unsafe { allocator.free(nets); } }
         w.raw("\"networkInterfaces\":")?;
         writeNetInterfacesListJson(&w, nets)?;
         need_comma = true;

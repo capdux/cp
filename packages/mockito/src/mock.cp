@@ -1,6 +1,8 @@
 // packages/mockito/src/mock.cp
 // Mock definition, header/body/query/request matching, expectations, assertions, and diff reporting.
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { Request } from "./request.cp";
 import { Matcher, PathAndQueryMatcher, RequestMatcherFn, BinaryBody } from "./matcher.cp";
 import { Response, StatusCodeFn, HeaderValueFn, BodyWithRequestFn } from "./response.cp";
@@ -12,13 +14,13 @@ pub struct HeaderMatcherEntry {
     pub matcher: Matcher,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.matcher.deinit(alloc);
     }
 
     pub fn clone(alloc: std.mem.Allocator): !HeaderMatcherEntry {
-        const n = alloc.dupe(u8, _.name)?;
-        errdefer alloc.free(n);
+        const n = unsafe { alloc.dupe(u8, _.name) }?;
+        errdefer { unsafe { alloc.free(n); } }
         const m = _.matcher.clone(alloc)?;
         return HeaderMatcherEntry{ .name = n, .matcher = m };
     }
@@ -44,10 +46,10 @@ pub struct InnerMock {
         method_str: []const u8,
         path_matcher: Matcher,
     ): !InnerMock {
-        const id_dup = alloc.dupe(u8, id_str)?;
-        errdefer alloc.free(id_dup);
-        const m_dup = alloc.dupe(u8, method_str)?;
-        errdefer alloc.free(m_dup);
+        const id_dup = unsafe { alloc.dupe(u8, id_str) }?;
+        errdefer { unsafe { alloc.free(id_dup); } }
+        const m_dup = unsafe { alloc.dupe(u8, method_str) }?;
+        errdefer { unsafe { alloc.free(m_dup); } }
         const resp = Response.init(alloc)?;
         return InnerMock{
             .id = id_dup,
@@ -65,8 +67,8 @@ pub struct InnerMock {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.id);
-        _.alloc.free(_.method);
+        unsafe { _.alloc.free(_.id); }
+        unsafe { _.alloc.free(_.method); }
         _.path.deinit(_.alloc);
         for (*h of _.headers.items) h.deinit(_.alloc);
         _.headers.deinit(_.alloc);
@@ -75,19 +77,19 @@ pub struct InnerMock {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !InnerMock {
-        const id_dup = alloc.dupe(u8, _.id)?;
-        errdefer alloc.free(id_dup);
-        const m_dup = alloc.dupe(u8, _.method)?;
-        errdefer alloc.free(m_dup);
+        const id_dup = unsafe { alloc.dupe(u8, _.id) }?;
+        errdefer { unsafe { alloc.free(id_dup); } }
+        const m_dup = unsafe { alloc.dupe(u8, _.method) }?;
+        errdefer { unsafe { alloc.free(m_dup); } }
         let p_copy = _.path.clone(alloc)?;
         errdefer p_copy.deinit(alloc);
-        let hdrs: std.ArrayList(HeaderMatcherEntry) = .empty;
+        let hdrs = ManagedVec<HeaderMatcherEntry>.init(alloc);
         errdefer {
             for (*h of hdrs.items) h.deinit(alloc);
-            hdrs.deinit(alloc);
+            hdrs.deinit();
         }
         for (h of _.headers.items) {
-            hdrs.append(alloc, h.clone(alloc)?)?;
+            hdrs.push(h.clone(alloc)?)?;
         }
         let b_copy = _.body.clone(alloc)?;
         errdefer b_copy.deinit(alloc);
@@ -109,32 +111,31 @@ pub struct InnerMock {
 
     /// Format this mock's expected HTTP request signature for mismatch diff reporting.
     pub fn format(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, "\r\n")?;
-        out.appendSlice(alloc, _.method)?;
-        out.append(alloc, ' ')?;
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("\r\n")?;
+        out.appendSlice(_.method)?;
+        out.appendByte(' ')?;
         const pstr = _.path.format(alloc)?;
-        defer alloc.free(pstr);
-        out.appendSlice(alloc, pstr)?;
+        defer { unsafe { alloc.free(pstr); } }
+        out.appendSlice(pstr)?;
         for (h of _.headers.items) {
-            out.appendSlice(alloc, h.name)?;
-            out.appendSlice(alloc, ": ")?;
+            out.appendSlice(h.name)?;
+            out.appendSlice(": ")?;
             const mstr = h.matcher.format(alloc)?;
-            defer alloc.free(mstr);
-            out.appendSlice(alloc, mstr)?;
-            out.appendSlice(alloc, "\r\n")?;
+            defer { unsafe { alloc.free(mstr); } }
+            out.appendSlice(mstr)?;
+            out.appendSlice("\r\n")?;
         }
         switch (_.body) {
             .any => {},
             else => {
                 const bstr = _.body.format(alloc)?;
-                defer alloc.free(bstr);
-                out.appendSlice(alloc, bstr)?;
-                out.appendSlice(alloc, "\r\n")?;
+                defer { unsafe { alloc.free(bstr); } }
+                out.appendSlice(bstr)?;
+                out.appendSlice("\r\n")?;
             },
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -169,7 +170,7 @@ pub struct RemoteMock {
     pub fn headersMatch(alloc: std.mem.Allocator, req: *const Request): bool {
         for (entry of _.inner.headers.items) {
             const vals = req.header(alloc, entry.name) catch return false;
-            defer alloc.free(vals);
+            defer { unsafe { alloc.free(vals); } }
             if (!entry.matcher.matchesValues(alloc, vals)) {
                 return false;
             }
@@ -227,7 +228,7 @@ pub struct AssertionReport {
     alloc: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.alloc.free(_.message);
+        unsafe { _.alloc.free(_.message); }
     }
 }
 
@@ -253,34 +254,33 @@ pub fn buildAssertionReport(
         return AssertionReport{
             .passed = true,
             .hits = hits,
-            .message = alloc.dupe(u8, "OK")?,
+            .message = unsafe { alloc.dupe(u8, "OK") }?,
             .alloc = alloc,
         };
     }
 
-    let msg: std.ArrayList(u8) = .empty;
-    errdefer msg.deinit(alloc);
+    let msg = OwnedBytes.init(alloc);
     const expected_desc = inner.format(alloc)?;
-    defer alloc.free(expected_desc);
+    defer { unsafe { alloc.free(expected_desc); } }
 
     const header_msg = std.fmt.allocPrint(
         alloc,
         "Expected hit(s) not satisfied (actual hits: {d}) for mock:{s}",
         .{ hits, expected_desc },
     )?;
-    defer alloc.free(header_msg);
-    msg.appendSlice(alloc, header_msg)?;
+    defer { unsafe { alloc.free(header_msg); } }
+    msg.appendSlice(header_msg)?;
 
     if (unmatched := last_unmatched) {
         const diff_str = diffMod.compare(alloc, expected_desc, unmatched)?;
-        defer alloc.free(diff_str);
-        msg.appendSlice(alloc, "\nLast unmatched request diff:\n")?;
-        msg.appendSlice(alloc, diff_str)?;
+        defer { unsafe { alloc.free(diff_str); } }
+        msg.appendSlice("\nLast unmatched request diff:\n")?;
+        msg.appendSlice(diff_str)?;
     }
     return AssertionReport{
         .passed = false,
         .hits = hits,
-        .message = msg.toOwnedSlice(alloc)?,
+        .message = msg.toOwnedSlice()?,
         .alloc = alloc,
     };
 }

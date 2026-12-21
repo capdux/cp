@@ -150,7 +150,7 @@ pub struct Collision {
     error_kind: CollisionKind,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
     }
 }
 
@@ -160,8 +160,8 @@ pub struct ErrorRecord {
     message: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.message);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.message); }
     }
 }
 
@@ -316,9 +316,9 @@ pub struct Outcome {
         _.collisions.deinit(alloc);
         for (*e of _.errors.items) e.deinit(alloc);
         _.errors.deinit(alloc);
-        for (p of _.delayed_paths_unknown.items) alloc.free(p);
+        for (p of _.delayed_paths_unknown.items) unsafe { alloc.free(p); }
         _.delayed_paths_unknown.deinit(alloc);
-        for (p of _.delayed_paths_unprocessed.items) alloc.free(p);
+        for (p of _.delayed_paths_unprocessed.items) unsafe { alloc.free(p); }
         _.delayed_paths_unprocessed.deinit(alloc);
     }
 }

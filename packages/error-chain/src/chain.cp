@@ -1,5 +1,7 @@
 // error-chain/src/chain.cp — ChainError, DisplayChain, ChainResult, bail, ensure
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Backtrace, InternalBacktrace } from "./backtrace.cp";
 import { ErrorKind, ErrorKindTag } from "./kind.cp";
 import { ErrorNode, State, Iter } from "./state.cp";
@@ -192,16 +194,15 @@ pub struct DisplayChain {
 
     /// Format the full error chain onto a single compact line separated by `": "`.
     pub fn formatCompactAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let it = _.err_ptr.iter();
         let first = true;
         while (node := it.next()) {
-            if (!first) try out.appendSlice(alloc, ": ");
-            try out.appendSlice(alloc, node.displayText());
+            if (!first) try out.appendSlice(": ");
+            try out.appendSlice(node.displayText());
             first = false;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 

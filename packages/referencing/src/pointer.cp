@@ -2,6 +2,8 @@
 // RFC 6901 JSON Pointer parsing, unescaping, escaping, and document resolution.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { JsonValue, JsonTag, parseArrayIndex } from "cap:json";
 import { Location, LocationSegment, writeEscapedStr, writeIndex } from "./path.cp";
 
@@ -17,12 +19,11 @@ pub fn parseIndex(s: []const u8): usize? {
 pub fn unescapeSegment(allocator: std.mem.Allocator, segment: []const u8): ([]u8)! {
     const first_tilde = std.mem.indexOfScalar(u8, segment, '~');
     if (first_tilde == null) {
-        return allocator.dupe(u8, segment);
+        return unsafe { allocator.dupe(u8, segment) };
     }
 
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
-    try buf.ensureTotalCapacity(allocator, segment.len);
+    let buf = OwnedBytes.init(allocator);
+    try buf.reserve(segment.len);
 
     let i: usize = 0;
     while (i < segment.len) {
@@ -30,32 +31,31 @@ pub fn unescapeSegment(allocator: std.mem.Allocator, segment: []const u8): ([]u8
             if (i + 1 < segment.len) {
                 const next = segment[i + 1];
                 if (next == '1') {
-                    try buf.append(allocator, '/');
+                    try buf.appendByte('/');
                     i += 2;
                     continue;
                 } else if (next == '0') {
-                    try buf.append(allocator, '~');
+                    try buf.appendByte('~');
                     i += 2;
                     continue;
                 }
             }
-            try buf.append(allocator, '~');
+            try buf.appendByte('~');
             i += 1;
         } else {
-            try buf.append(allocator, segment[i]);
+            try buf.appendByte(segment[i]);
             i += 1;
         }
     }
 
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 /// Escape a JSON Pointer segment by converting `~` to `~0` and `/` to `~1`.
 pub fn escapeSegment(allocator: std.mem.Allocator, segment: []const u8): ([]u8)! {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     try writeEscapedStr(allocator, *buf, segment);
-    return buf.toOwnedSlice(allocator);
+    return buf.toOwnedSlice();
 }
 
 /// Compare an unescaped object key against an escaped JSON Pointer token without allocation.
@@ -138,7 +138,7 @@ pub struct ParsedPointerSegment {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned_key && _.key.len > 0) {
-            allocator.free(_.key);
+            unsafe { allocator.free(_.key); }
             _.key = "";
             _.owned_key = false;
         }
@@ -217,14 +217,14 @@ pub struct JsonPointer {
                 return null;
             };
             if (idx := parseIndex(unescaped)) {
-                allocator.free(unescaped);
+                unsafe { allocator.free(unescaped); }
                 out.segments.append(allocator, ParsedPointerSegment.fromIndex(idx)) catch {
                     out.deinit();
                     return null;
                 };
             } else {
                 out.segments.append(allocator, ParsedPointerSegment.fromOwnedKey(unescaped)) catch {
-                    allocator.free(unescaped);
+                    unsafe { allocator.free(unescaped); }
                     out.deinit();
                     return null;
                 };
@@ -242,7 +242,7 @@ pub struct JsonPointer {
         errdefer out.deinit();
         for (seg of loc.asSlice()) {
             if (seg.isKey()) {
-                const dup = try allocator.dupe(u8, seg.key);
+                const dup = try unsafe { allocator.dupe(u8, seg.key) };
                 try out.segments.append(allocator, ParsedPointerSegment.fromOwnedKey(dup));
             } else {
                 try out.segments.append(allocator, ParsedPointerSegment.fromIndex(seg.index));
@@ -273,17 +273,16 @@ pub struct JsonPointer {
     }
 
     pub fn toString(allocator: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         for (seg of _.segments.items) {
-            try buf.append(allocator, '/');
+            try buf.appendByte('/');
             if (seg.isKey()) {
                 try writeEscapedStr(allocator, *buf, seg.key);
             } else {
                 try writeIndex(allocator, *buf, seg.index);
             }
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 
     pub fn clone(allocator: std.mem.Allocator): JsonPointer! {
@@ -291,7 +290,7 @@ pub struct JsonPointer {
         errdefer out.deinit();
         for (seg of _.segments.items) {
             if (seg.isKey()) {
-                const dup = try allocator.dupe(u8, seg.key);
+                const dup = try unsafe { allocator.dupe(u8, seg.key) };
                 try out.segments.append(allocator, ParsedPointerSegment.fromOwnedKey(dup));
             } else {
                 try out.segments.append(allocator, ParsedPointerSegment.fromIndex(seg.index));

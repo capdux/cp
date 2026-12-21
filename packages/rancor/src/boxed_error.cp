@@ -1,6 +1,8 @@
 // Single-pointer boxed error with chained trace frames (1:1 port of rancor/src/boxed_error.rs)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Heap-allocated node forming a linked list of error + trace frames.
 /// `BoxedError` holds a single `*ErrorNode` pointer, keeping `Result<T, BoxedError>` compact.
 pub struct ErrorNode {
@@ -12,9 +14,9 @@ pub struct ErrorNode {
     source_node: (*ErrorNode)? = null,
 
     pub static fn create(alloc: std.mem.Allocator, msg: []const u8): !*ErrorNode {
-        let node = try alloc.create(ErrorNode);
-        errdefer alloc.destroy(node);
-        const dup_msg = try alloc.dupe(u8, msg);
+        let node = try unsafe { alloc.create(ErrorNode) };
+        errdefer { unsafe { alloc.destroy(node); } }
+        const dup_msg = try unsafe { alloc.dupe(u8, msg) };
         node.* = ErrorNode {
             msg: dup_msg,
             trace_msg: null,
@@ -28,11 +30,11 @@ pub struct ErrorNode {
         inner: *ErrorNode,
         trace_text: []const u8,
     ): !*ErrorNode {
-        let node = try alloc.create(ErrorNode);
-        errdefer alloc.destroy(node);
-        const dup_msg = try alloc.dupe(u8, inner.msg);
-        errdefer alloc.free(dup_msg);
-        const dup_trace = try alloc.dupe(u8, trace_text);
+        let node = try unsafe { alloc.create(ErrorNode) };
+        errdefer { unsafe { alloc.destroy(node); } }
+        const dup_msg = try unsafe { alloc.dupe(u8, inner.msg) };
+        errdefer { unsafe { alloc.free(dup_msg); } }
+        const dup_trace = try unsafe { alloc.dupe(u8, trace_text) };
         node.* = ErrorNode {
             msg: dup_msg,
             trace_msg: dup_trace,
@@ -47,12 +49,12 @@ pub struct ErrorNode {
             src.destroyChain(alloc);
             _.source_node = null;
         }
-        alloc.free(_.msg);
+        unsafe { alloc.free(_.msg); }
         if (tr := _.trace_msg) {
-            alloc.free(tr);
+            unsafe { alloc.free(tr); }
             _.trace_msg = null;
         }
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 
     /// Primary error message of this node.
@@ -117,7 +119,7 @@ pub struct BoxedError {
         args: anytype,
     ): !BoxedError {
         const formatted = try std.fmt.allocPrint(alloc, fmt_str, args);
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         return BoxedError.new(alloc, formatted);
     }
 
@@ -140,7 +142,7 @@ pub struct BoxedError {
         args: anytype,
     ): !BoxedError {
         const formatted = try std.fmt.allocPrint(alloc, fmt_str, args);
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         return _.trace(alloc, formatted);
     }
 
@@ -176,24 +178,23 @@ pub struct BoxedError {
 
     /// Format standard display string (outermost message). Caller owns returned slice.
     pub fn formatDisplay(alloc: std.mem.Allocator): ![]u8 {
-        return alloc.dupe(u8, _.node.message());
+        return unsafe { alloc.dupe(u8, _.node.message()) };
     }
 
     /// Format alternate display string including all trace frames (mirrors `{:#}` Display).
     /// Caller owns returned slice.
     pub fn formatAlternate(alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, ErrorNode.rootCauseOf(_.node).message());
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(ErrorNode.rootCauseOf(_.node).message());
         let cur: (*const ErrorNode)? = _.node;
         while (n := cur) {
             if (tr := n.traceText()) {
-                try out.appendSlice(alloc, "\ntrace: ");
-                try out.appendSlice(alloc, tr);
+                try out.appendSlice("\ntrace: ");
+                try out.appendSlice(tr);
             }
             cur = n.source();
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Free this `BoxedError` and its entire trace/source chain.

@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum TomlKind {
     StringVal,
     BoolVal,
@@ -18,7 +20,7 @@ pub struct TomlError {
     pub message: []u8;
 
     pub static fn create(alloc: std.mem.Allocator, line: usize, col: usize, msg: []const u8): !TomlError {
-        const dup = try alloc.dupe(u8, msg);
+        const dup = try unsafe { alloc.dupe(u8, msg) };
         return TomlError{
             .line = line,
             .col = col,
@@ -28,7 +30,7 @@ pub struct TomlError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
             _.message = "";
         }
     }
@@ -52,10 +54,10 @@ pub struct TomlValue {
     pub table_entries: std.ArrayList(TomlEntry);
 
     pub static fn newString(alloc: std.mem.Allocator, s: []const u8): !*TomlValue {
-        let node = try alloc.create(TomlValue);
+        let node = try unsafe { alloc.create(TomlValue) };
         node.* = TomlValue{
             .kind = TomlKind.StringVal,
-            .str_val = try alloc.dupe(u8, s),
+            .str_val = try unsafe { alloc.dupe(u8, s) },
             .bool_val = false,
             .int_val = 0,
             .array_items = std.ArrayList(*TomlValue).empty,
@@ -65,7 +67,7 @@ pub struct TomlValue {
     }
 
     pub static fn newBool(alloc: std.mem.Allocator, b: bool): !*TomlValue {
-        let node = try alloc.create(TomlValue);
+        let node = try unsafe { alloc.create(TomlValue) };
         node.* = TomlValue{
             .kind = TomlKind.BoolVal,
             .str_val = "",
@@ -78,7 +80,7 @@ pub struct TomlValue {
     }
 
     pub static fn newInt(alloc: std.mem.Allocator, v: i64): !*TomlValue {
-        let node = try alloc.create(TomlValue);
+        let node = try unsafe { alloc.create(TomlValue) };
         node.* = TomlValue{
             .kind = TomlKind.IntVal,
             .str_val = "",
@@ -91,7 +93,7 @@ pub struct TomlValue {
     }
 
     pub static fn newArray(alloc: std.mem.Allocator): !*TomlValue {
-        let node = try alloc.create(TomlValue);
+        let node = try unsafe { alloc.create(TomlValue) };
         node.* = TomlValue{
             .kind = TomlKind.ArrayVal,
             .str_val = "",
@@ -104,7 +106,7 @@ pub struct TomlValue {
     }
 
     pub static fn newTable(alloc: std.mem.Allocator): !*TomlValue {
-        let node = try alloc.create(TomlValue);
+        let node = try unsafe { alloc.create(TomlValue) };
         node.* = TomlValue{
             .kind = TomlKind.TableVal,
             .str_val = "",
@@ -118,18 +120,18 @@ pub struct TomlValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.str_val.len > 0) {
-            alloc.free(_.str_val);
+            unsafe { alloc.free(_.str_val); }
             _.str_val = "";
         }
         for (item of _.array_items.items) {
             item.deinit(alloc);
-            alloc.destroy(item);
+            unsafe { alloc.destroy(item); }
         }
         _.array_items.deinit(alloc);
         for (entry of _.table_entries.items) {
-            alloc.free(entry.key);
+            unsafe { alloc.free(entry.key); }
             entry.value.deinit(alloc);
-            alloc.destroy(entry.value);
+            unsafe { alloc.destroy(entry.value); }
         }
         _.table_entries.deinit(alloc);
     }
@@ -193,13 +195,13 @@ pub struct TomlValue {
         while (i < _.table_entries.items.len) {
             if (std.mem.eql(u8, _.table_entries.items[i].key, key)) {
                 _.table_entries.items[i].value.deinit(alloc);
-                alloc.destroy(_.table_entries.items[i].value);
+                unsafe { alloc.destroy(_.table_entries.items[i].value); }
                 _.table_entries.items[i].value = val;
                 return;
             }
             i += 1;
         }
-        const key_dup = try alloc.dupe(u8, key);
+        const key_dup = try unsafe { alloc.dupe(u8, key) };
         try _.table_entries.append(alloc, TomlEntry{
             .key = key_dup,
             .value = val,
@@ -240,7 +242,7 @@ pub struct TomlDocument {
 
     pub fn deinit(*_) {
         _.root.deinit(_.alloc);
-        _.alloc.destroy(_.root);
+        unsafe { _.alloc.destroy(_.root); }
     }
 
     pub fn getPath(segments: []const []const u8): (*TomlValue)? {
@@ -381,34 +383,33 @@ struct TomlParser {
             }
         }
 
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
 
         while (!_.isEof()) {
             const ch = _.advance();
             if (ch == '"') {
                 if (!is_multiline) {
-                    return try buf.toOwnedSlice(_.alloc);
+                    return try buf.toOwnedSlice();
                 }
                 if (_.peek() == '"' && _.peekAt(1) == '"') {
                     * = _.advance();
                     * = _.advance();
-                    return try buf.toOwnedSlice(_.alloc);
+                    return try buf.toOwnedSlice();
                 }
-                try buf.append(_.alloc, '"');
+                try buf.appendByte('"');
             } else if (ch == '\\') {
                 if (_.isEof()) {
                     return error.UnterminatedEscape;
                 }
                 const esc = _.advance();
                 switch (esc) {
-                    'n' => try buf.append(_.alloc, '\n'),
-                    'r' => try buf.append(_.alloc, '\r'),
-                    't' => try buf.append(_.alloc, '\t'),
-                    '\\' => try buf.append(_.alloc, '\\'),
-                    '"' => try buf.append(_.alloc, '"'),
-                    'b' => try buf.append(_.alloc, 0x08),
-                    'f' => try buf.append(_.alloc, 0x0C),
+                    'n' => try buf.appendByte('\n'),
+                    'r' => try buf.appendByte('\r'),
+                    't' => try buf.appendByte('\t'),
+                    '\\' => try buf.appendByte('\\'),
+                    '"' => try buf.appendByte('"'),
+                    'b' => try buf.appendByte(0x08),
+                    'f' => try buf.appendByte(0x0C),
                     '\n' => {
                         if (is_multiline) {
                             while (!_.isEof() && (_.peek() == ' ' || _.peek() == '\t' || _.peek() == '\r' || _.peek() == '\n')) {
@@ -418,12 +419,12 @@ struct TomlParser {
                             return error.InvalidEscape;
                         }
                     },
-                    else => try buf.append(_.alloc, esc),
+                    else => try buf.appendByte(esc),
                 }
             } else if (!is_multiline && ch == '\n') {
                 return error.UnterminatedString;
             } else {
-                try buf.append(_.alloc, ch);
+                try buf.appendByte(ch);
             }
         }
         return error.UnterminatedString;
@@ -443,25 +444,24 @@ struct TomlParser {
             }
         }
 
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
 
         while (!_.isEof()) {
             const ch = _.advance();
             if (ch == '\'') {
                 if (!is_multiline) {
-                    return try buf.toOwnedSlice(_.alloc);
+                    return try buf.toOwnedSlice();
                 }
                 if (_.peek() == '\'' && _.peekAt(1) == '\'') {
                     * = _.advance();
                     * = _.advance();
-                    return try buf.toOwnedSlice(_.alloc);
+                    return try buf.toOwnedSlice();
                 }
-                try buf.append(_.alloc, '\'');
+                try buf.appendByte('\'');
             } else if (!is_multiline && ch == '\n') {
                 return error.UnterminatedString;
             } else {
-                try buf.append(_.alloc, ch);
+                try buf.appendByte(ch);
             }
         }
         return error.UnterminatedString;
@@ -486,14 +486,14 @@ struct TomlParser {
         if (_.pos == start) {
             return error.InvalidKey;
         }
-        return try _.alloc.dupe(u8, _.src[start.._.pos]);
+        return try unsafe { _.alloc.dupe(u8, _.src[start.._.pos]) };
     }
 
     fn parseDottedKey(*_): !std.ArrayList([]u8) {
         let parts = std.ArrayList([]u8).empty;
         errdefer {
             for (p of parts.items) {
-                _.alloc.free(p);
+                unsafe { _.alloc.free(p); }
             }
             parts.deinit(_.alloc);
         }
@@ -522,7 +522,7 @@ struct TomlParser {
         let arr = try TomlValue.newArray(_.alloc);
         errdefer {
             arr.deinit(_.alloc);
-            _.alloc.destroy(arr);
+            unsafe { _.alloc.destroy(arr); }
         }
 
         while (true) {
@@ -560,7 +560,7 @@ struct TomlParser {
         let tbl = try TomlValue.newTable(_.alloc);
         errdefer {
             tbl.deinit(_.alloc);
-            _.alloc.destroy(tbl);
+            unsafe { _.alloc.destroy(tbl); }
         }
 
         while (true) {
@@ -576,7 +576,7 @@ struct TomlParser {
             let key_parts = try _.parseDottedKey();
             defer {
                 for (p of key_parts.items) {
-                    _.alloc.free(p);
+                    unsafe { _.alloc.free(p); }
                 }
                 key_parts.deinit(_.alloc);
             }
@@ -621,12 +621,12 @@ struct TomlParser {
         const ch = _.peek();
         if (ch == '"') {
             const s = try _.parseBasicString();
-            defer _.alloc.free(s);
+            defer { unsafe { _.alloc.free(s); } }
             return try TomlValue.newString(_.alloc, s);
         }
         if (ch == '\'') {
             const s = try _.parseLiteralString();
-            defer _.alloc.free(s);
+            defer { unsafe { _.alloc.free(s); } }
             return try TomlValue.newString(_.alloc, s);
         }
         if (ch == '[') {
@@ -654,11 +654,10 @@ struct TomlParser {
         }
 
         // Strip underscores from integer literals
-        let clean = std.ArrayList(u8).empty;
-        defer clean.deinit(_.alloc);
+        let clean = OwnedBytes.init(_.alloc);
         for (b of tok) {
             if (b != '_') {
-                try clean.append(_.alloc, b);
+                try clean.appendByte(b);
             }
         }
         const parsed = std.fmt.parseInt(i64, clean.items, 10) catch {
@@ -671,7 +670,7 @@ struct TomlParser {
         let root = try TomlValue.newTable(_.alloc);
         errdefer {
             root.deinit(_.alloc);
-            _.alloc.destroy(root);
+            unsafe { _.alloc.destroy(root); }
         }
 
         let current_table = root;
@@ -693,7 +692,7 @@ struct TomlParser {
                 let header_parts = try _.parseDottedKey();
                 defer {
                     for (p of header_parts.items) {
-                        _.alloc.free(p);
+                        unsafe { _.alloc.free(p); }
                     }
                     header_parts.deinit(_.alloc);
                 }
@@ -743,7 +742,7 @@ struct TomlParser {
                 let key_parts = try _.parseDottedKey();
                 defer {
                     for (p of key_parts.items) {
-                        _.alloc.free(p);
+                        unsafe { _.alloc.free(p); }
                     }
                     key_parts.deinit(_.alloc);
                 }

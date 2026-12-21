@@ -261,7 +261,7 @@ pub struct HlslWriter {
         }
         _.entry_point_io.deinit(allocator);
         for (imm of _.immediate_raw_names.items) {
-            allocator.free(imm.raw_name);
+            unsafe { allocator.free(imm.raw_name); }
         }
         _.immediate_raw_names.deinit(allocator);
         _.wrapped.deinit(allocator);
@@ -276,7 +276,7 @@ pub struct HlslWriter {
 
     fn clearBakedNames(*_, allocator: std.mem.Allocator) {
         for (e of _.baked_names.items) {
-            allocator.free(e.name);
+            unsafe { allocator.free(e.name); }
         }
         _.baked_names.clearRetainingCapacity();
     }
@@ -284,7 +284,7 @@ pub struct HlslWriter {
     fn registerBakedName(*_, allocator: std.mem.Allocator, handle: Handle(Expression), name: []u8): void! {
         for (*e of _.baked_names.items) {
             if (e.handle.eql(handle)) {
-                allocator.free(e.name);
+                unsafe { allocator.free(e.name); }
                 e.name = name;
                 return;
             }
@@ -315,7 +315,7 @@ pub struct HlslWriter {
         }
         _.entry_point_io.clearRetainingCapacity();
         for (imm of _.immediate_raw_names.items) {
-            allocator.free(imm.raw_name);
+            unsafe { allocator.free(imm.raw_name); }
         }
         _.immediate_raw_names.clearRetainingCapacity();
 
@@ -428,7 +428,7 @@ pub struct HlslWriter {
                 const ep_name = _.names.get(.EntryPoint(ep_i)) ?? ep.name;
                 const ep_info = info.getEntryPoint(ep_i);
                 try _.writeEntryPoint(allocator, &_.body_buf, module, info, ep_i, ep, ep_info);
-                const owned_name = try allocator.dupe(u8, ep_name);
+                const owned_name = try unsafe { allocator.dupe(u8, ep_name) };
                 try refl.entry_point_names.append(allocator, EntryPointNameResult.Ok(owned_name));
             } else {
                 try refl.entry_point_names.append(allocator, EntryPointNameResult.Err(.NonMatchingEntryPoint));
@@ -960,7 +960,7 @@ pub struct HlslWriter {
         } else false;
 
         let out_struct_name: ([]u8)? = null;
-        defer if (osn := out_struct_name) allocator.free(osn);
+        defer if (osn := out_struct_name) unsafe { allocator.free(osn); }
 
         if (has_output_struct) {
             if (res := ep.function.result) {
@@ -1117,11 +1117,11 @@ pub struct HlslWriter {
         try writeMeshShaderOutputStructs(allocator, out, module, &_.names, &iface, _.options.shader_model);
 
         const nested_name = try std.fmt.allocPrint(allocator, "{s}_inner", .{ep_name});
-        defer allocator.free(nested_name);
+        defer { unsafe { allocator.free(nested_name); } }
 
         let args = NestedEntryPointArgs.init();
         defer args.deinit(allocator);
-        args.local_invocation_index = try allocator.dupe(u8, "_naga_local_idx");
+        args.local_invocation_index = try unsafe { allocator.dupe(u8, "_naga_local_idx") };
 
         // Emit nested inner function
         try hlslAppendFmt(allocator, out, "void {s}(uint _naga_local_idx) {{\n", .{nested_name});
@@ -1151,11 +1151,11 @@ pub struct HlslWriter {
         ep_idx: EntryPointIndex, ep: *const EntryPoint, ep_name: string, finfo: *const FunctionInfo,
     ): void! {
         const nested_name = try std.fmt.allocPrint(allocator, "{s}_inner", .{ep_name});
-        defer allocator.free(nested_name);
+        defer { unsafe { allocator.free(nested_name); } }
 
         let args = NestedEntryPointArgs.init();
         defer args.deinit(allocator);
-        args.local_invocation_index = try allocator.dupe(u8, "_naga_local_idx");
+        args.local_invocation_index = try unsafe { allocator.dupe(u8, "_naga_local_idx") };
 
         try hlslAppendFmt(allocator, out, "uint3 {s}(uint _naga_local_idx) {{\n", .{nested_name});
         const body_level = Level.ZERO.next();
@@ -1625,7 +1625,7 @@ pub struct HlslOutput {
     reflection: ReflectionInfo,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.source);
+        unsafe { allocator.free(_.source); }
         _.reflection.deinit(allocator);
     }
 }

@@ -1,6 +1,8 @@
 // KaTeX Auto-Render Delimiter Scanner & Mixed Text/Math Renderer
 // Ported from contrib/auto-render/splitAtDelimiters.ts & auto-render.ts
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { SettingsOptions } from "./settings.cp";
 import { renderToString } from "./katex.cp";
 import { escapeHtml } from "./utils.cp";
@@ -140,7 +142,7 @@ pub fn splitAtDelimiters(
     text: []const u8,
     delimiters: []const DelimiterPair,
 ): ![]MathSegment {
-    let current = try allocator.alloc(MathSegment, 1);
+    let current = try unsafe { allocator.alloc(MathSegment, 1) };
     current[0] = MathSegment{
         kind: .text,
         data: text,
@@ -150,7 +152,7 @@ pub fn splitAtDelimiters(
 
     for (delim of delimiters) {
         const next = try splitWithSingleDelimiter(allocator, current, delim);
-        allocator.free(current);
+        unsafe { allocator.free(current); }
         current = next;
     }
     return current;
@@ -164,16 +166,15 @@ pub fn renderMathInText(
     baseOpts: SettingsOptions,
 ): ![]u8 {
     const segments = try splitAtDelimiters(allocator, text, delimiters);
-    defer allocator.free(segments);
+    defer { unsafe { allocator.free(segments); } }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     for (seg of segments) {
         if (seg.kind == .text) {
             const esc = try escapeHtml(allocator, seg.data);
-            defer allocator.free(esc);
-            try out.appendSlice(allocator, esc);
+            defer { unsafe { allocator.free(esc); } }
+            try out.appendSlice(esc);
         } else {
             const opts = SettingsOptions{
                 displayMode: seg.display,
@@ -192,10 +193,10 @@ pub fn renderMathInText(
                 globalGroup: baseOpts.globalGroup,
             };
             const rendered = try renderToString(allocator, seg.data, opts);
-            defer allocator.free(rendered);
-            try out.appendSlice(allocator, rendered);
+            defer { unsafe { allocator.free(rendered); } }
+            try out.appendSlice(rendered);
         }
     }
 
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

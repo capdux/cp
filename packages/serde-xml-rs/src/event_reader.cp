@@ -1,5 +1,7 @@
 // Streaming XML pull-parser and lookahead event buffer (`EventReader`, `Event`, `Element`, `Attribute`)
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { unescapeXml } from "cap:xml";
 import { ParserConfig } from "./config";
 import { SerdeXmlError } from "./error";
@@ -11,14 +13,14 @@ pub struct OwnedName {
 
     pub static fn parse(alloc: std.mem.Allocator, raw: []const u8): !OwnedName {
         if (colon := std.mem.indexOfScalar(u8, raw, ':')) {
-            const p = try alloc.dupe(u8, raw[0..colon]);
-            errdefer alloc.free(p);
-            const l = try alloc.dupe(u8, raw[colon + 1 ..]);
+            const p = try unsafe { alloc.dupe(u8, raw[0..colon]) };
+            errdefer { unsafe { alloc.free(p); } }
+            const l = try unsafe { alloc.dupe(u8, raw[colon + 1 ..]) };
             return OwnedName { prefix: p, local_name: l };
         }
         return OwnedName {
             prefix: null,
-            local_name: try alloc.dupe(u8, raw),
+            local_name: try unsafe { alloc.dupe(u8, raw) },
         };
     }
 
@@ -26,13 +28,13 @@ pub struct OwnedName {
         if (p := _.prefix) {
             return std.fmt.allocPrint(alloc, "{s}:{s}", .{ p, _.local_name });
         }
-        return alloc.dupe(u8, _.local_name);
+        return unsafe { alloc.dupe(u8, _.local_name) };
     }
 
     pub fn clone(alloc: std.mem.Allocator): !OwnedName {
-        const p: ([]u8)? = if (pre := _.prefix) try alloc.dupe(u8, pre) else null;
-        errdefer if (pp := p) alloc.free(pp);
-        const l = try alloc.dupe(u8, _.local_name);
+        const p: ([]u8)? = if (pre := _.prefix) try unsafe { alloc.dupe(u8, pre) } else null;
+        errdefer if (pp := p) unsafe { alloc.free(pp); }
+        const l = try unsafe { alloc.dupe(u8, _.local_name) };
         return OwnedName { prefix: p, local_name: l };
     }
 
@@ -47,10 +49,10 @@ pub struct OwnedName {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (p := _.prefix) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
             _.prefix = null;
         }
-        alloc.free(_.local_name);
+        unsafe { alloc.free(_.local_name); }
     }
 }
 
@@ -63,7 +65,7 @@ pub struct Attribute {
     pub static fn init(alloc: std.mem.Allocator, raw_name: []const u8, val: []const u8): !Attribute {
         let on = try OwnedName.parse(alloc, raw_name);
         errdefer on.deinit(alloc);
-        const dup_val = try alloc.dupe(u8, val);
+        const dup_val = try unsafe { alloc.dupe(u8, val) };
         return Attribute {
             prefix: on.prefix,
             name: on.local_name,
@@ -75,7 +77,7 @@ pub struct Attribute {
         if (p := _.prefix) {
             return std.fmt.allocPrint(alloc, "{s}:{s}", .{ p, _.name });
         }
-        return alloc.dupe(u8, _.name);
+        return unsafe { alloc.dupe(u8, _.name) };
     }
 
     pub fn matchesName(target: []const u8): bool {
@@ -92,21 +94,21 @@ pub struct Attribute {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Attribute {
-        const p: ([]u8)? = if (pre := _.prefix) try alloc.dupe(u8, pre) else null;
-        errdefer if (pp := p) alloc.free(pp);
-        const n = try alloc.dupe(u8, _.name);
-        errdefer alloc.free(n);
-        const v = try alloc.dupe(u8, _.value);
+        const p: ([]u8)? = if (pre := _.prefix) try unsafe { alloc.dupe(u8, pre) } else null;
+        errdefer if (pp := p) unsafe { alloc.free(pp); }
+        const n = try unsafe { alloc.dupe(u8, _.name) };
+        errdefer { unsafe { alloc.free(n); } }
+        const v = try unsafe { alloc.dupe(u8, _.value) };
         return Attribute { prefix: p, name: n, value: v };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (p := _.prefix) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
             _.prefix = null;
         }
-        alloc.free(_.name);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -129,7 +131,7 @@ pub struct Element {
         if (p := _.prefix) {
             return std.fmt.allocPrint(alloc, "{s}:{s}", .{ p, _.name });
         }
-        return alloc.dupe(u8, _.name);
+        return unsafe { alloc.dupe(u8, _.name) };
     }
 
     pub fn getAttr(attr_name: []const u8): ([]const u8)? {
@@ -152,27 +154,27 @@ pub struct Element {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Element {
-        const p: ([]u8)? = if (pre := _.prefix) try alloc.dupe(u8, pre) else null;
-        errdefer if (pp := p) alloc.free(pp);
-        const n = try alloc.dupe(u8, _.name);
-        errdefer alloc.free(n);
-        let attrs: std.ArrayList(Attribute) = .empty;
+        const p: ([]u8)? = if (pre := _.prefix) try unsafe { alloc.dupe(u8, pre) } else null;
+        errdefer if (pp := p) unsafe { alloc.free(pp); }
+        const n = try unsafe { alloc.dupe(u8, _.name) };
+        errdefer { unsafe { alloc.free(n); } }
+        let attrs = ManagedVec<Attribute>.init(alloc);
         errdefer {
             for (i of 0..attrs.items.len) attrs.items[i].deinit(alloc);
-            attrs.deinit(alloc);
+            attrs.deinit();
         }
         for (a of _.attributes.items) {
-            try attrs.append(alloc, try a.clone(alloc));
+            try attrs.push(try a.clone(alloc));
         }
         return Element { prefix: p, name: n, attributes: attrs };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (p := _.prefix) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
             _.prefix = null;
         }
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         for (i of 0.._.attributes.items.len) {
             _.attributes.items[i].deinit(alloc);
         }
@@ -199,7 +201,7 @@ pub const Event = union(enum) {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .StartElement => |*e| e.deinit(alloc),
-            .Text => |t| alloc.free(t),
+            .Text => |t| unsafe { alloc.free(t) },
             .EndElement, .Eof => {},
         }
     }
@@ -236,13 +238,13 @@ fn isXmlNameChar(ch: u8): bool {
 
 fn unescapeAlloc(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     if (std.mem.indexOfScalar(u8, raw, '&') == null) {
-        return alloc.dupe(u8, raw);
+        return unsafe { alloc.dupe(u8, raw) };
     }
-    let buf = try alloc.alloc(u8, raw.len + 16);
-    errdefer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, raw.len + 16) };
+    errdefer { unsafe { alloc.free(buf); } }
     const decoded = unescapeXml(raw, buf) orelse return error.InvalidEntity;
-    const result = try alloc.dupe(u8, decoded);
-    alloc.free(buf);
+    const result = try unsafe { alloc.dupe(u8, decoded) };
+    unsafe { alloc.free(buf); }
     return result;
 }
 
@@ -286,7 +288,7 @@ pub struct EventReader {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (t of _.open_tags.items) {
-            alloc.free(t);
+            unsafe { alloc.free(t); }
         }
         _.open_tags.deinit(alloc);
         for (i of 0.._.buffer.items.len) {
@@ -371,7 +373,7 @@ pub struct EventReader {
         const end_idx = std.mem.indexOf(u8, rest, "]]>") orelse return error.UnexpectedEof;
         const content = rest[0..end_idx];
         _.advance(end_idx + 3);
-        return alloc.dupe(u8, content);
+        return unsafe { alloc.dupe(u8, content) };
     }
 
     fn readStartTag(*_, alloc: std.mem.Allocator): !Event {
@@ -413,7 +415,7 @@ pub struct EventReader {
             _.advance(1);
 
             const unescaped = try unescapeAlloc(alloc, raw_val);
-            defer alloc.free(unescaped);
+            defer { unsafe { alloc.free(unescaped); } }
             // Ignore xmlns / xmlns:* declarations as attributes (namespaces handled separately)
             if (std.mem.eql(u8, attr_name, "xmlns") || std.mem.startsWith(u8, attr_name, "xmlns:")) {
                 continue;
@@ -428,7 +430,7 @@ pub struct EventReader {
             if (_.open_tags.items.len >= _.config.max_depth) {
                 return error.MaxDepthExceeded;
             }
-            const saved_name = try alloc.dupe(u8, raw_name);
+            const saved_name = try unsafe { alloc.dupe(u8, raw_name) };
             try _.open_tags.append(alloc, saved_name);
         }
         return Event { .StartElement = elem };
@@ -444,7 +446,7 @@ pub struct EventReader {
 
         if (_.open_tags.items.len == 0) return error.MismatchedTag;
         const expected = _.open_tags.pop().?;
-        defer alloc.free(expected);
+        defer { unsafe { alloc.free(expected); } }
         if (!std.mem.eql(u8, expected, raw_name)) {
             return error.MismatchedTag;
         }
@@ -497,15 +499,14 @@ pub struct EventReader {
             }
 
             // Text content (possibly coalesced across CDATA/comments)
-            let text_buf: std.ArrayList(u8) = .empty;
-            errdefer text_buf.deinit(alloc);
+            let text_buf = OwnedBytes.init(alloc);
 
             while (_.pos < _.src.len) {
                 if (_.src[_.pos] == '<') {
                     if (_.config.coalesce_characters && std.mem.startsWith(u8, _.src[_.pos..], "<![CDATA[")) {
                         const cdata = try _.readCdata(alloc);
-                        defer alloc.free(cdata);
-                        try text_buf.appendSlice(alloc, cdata);
+                        defer { unsafe { alloc.free(cdata); } }
+                        try text_buf.appendSlice(cdata);
                         continue;
                     }
                     if (_.config.ignore_comments && std.mem.startsWith(u8, _.src[_.pos..], "<!--")) {
@@ -520,8 +521,8 @@ pub struct EventReader {
                 }
                 const chunk = _.src[start.._.pos];
                 const decoded = try unescapeAlloc(alloc, chunk);
-                defer alloc.free(decoded);
-                try text_buf.appendSlice(alloc, decoded);
+                defer { unsafe { alloc.free(decoded); } }
+                try text_buf.appendSlice(decoded);
             }
 
             const slice = if (_.config.trim_whitespace)
@@ -530,17 +531,17 @@ pub struct EventReader {
                 text_buf.items;
 
             if (slice.len == 0) {
-                text_buf.deinit(alloc);
+                text_buf.deinit();
                 continue;
             }
             if (_.open_tags.items.len == 0 && _.config.ignore_root_level_whitespace) {
                 if (std.mem.trim(u8, slice, " \t\r\n").len == 0) {
-                    text_buf.deinit(alloc);
+                    text_buf.deinit();
                     continue;
                 }
             }
-            const owned = try alloc.dupe(u8, slice);
-            text_buf.deinit(alloc);
+            const owned = try unsafe { alloc.dupe(u8, slice) };
+            text_buf.deinit();
             return Event { .Text = owned };
         }
     }
@@ -596,7 +597,7 @@ pub struct EventReader {
     /// Consume the next event as a boolean.
     pub fn readBool(*_, alloc: std.mem.Allocator): !bool {
         const text = try _.chars(alloc);
-        defer alloc.free(text);
+        defer { unsafe { alloc.free(text); } }
         return parse_xml_bool(text);
     }
 

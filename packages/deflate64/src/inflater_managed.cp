@@ -247,7 +247,7 @@ pub struct InflaterManaged {
 
     /// Allocates and initializes a new `InflaterManaged` on the heap.
     pub static fn newHeap(allocator: std.mem.Allocator): !*InflaterManaged {
-        let ptr = try allocator.create(InflaterManaged);
+        let ptr = try unsafe { allocator.create(InflaterManaged) };
         ptr.* = InflaterManaged.new();
         return ptr;
     }
@@ -257,7 +257,7 @@ pub struct InflaterManaged {
         allocator: std.mem.Allocator,
         limit_size: usize,
     ): !*InflaterManaged {
-        let ptr = try allocator.create(InflaterManaged);
+        let ptr = try unsafe { allocator.create(InflaterManaged) };
         ptr.* = InflaterManaged.withUncompressedSize(limit_size);
         return ptr;
     }

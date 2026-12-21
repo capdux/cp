@@ -134,8 +134,8 @@ pub struct NlRouter {
         let msg = Nlmsghdr.init(nl_type, eff_flags, seq, _.socket.localPid(), payload);
         defer msg.deinit();
 
-        let rx = try _.allocator.create(RouterReceiver);
-        errdefer _.allocator.destroy(rx);
+        let rx = try unsafe { _.allocator.create(RouterReceiver) };
+        errdefer { unsafe { _.allocator.destroy(rx); } }
         rx.* = RouterReceiver.init(_.allocator, seq);
         errdefer rx.deinit();
 
@@ -151,7 +151,7 @@ pub struct NlRouter {
     pub fn destroyReceiver(*_, rx: *RouterReceiver) {
         * = _.pending.remove(rx.seq);
         rx.deinit();
-        _.allocator.destroy(rx);
+        unsafe { _.allocator.destroy(rx); }
     }
 
     /// Pump all currently available incoming datagrams from the socket and dispatch them

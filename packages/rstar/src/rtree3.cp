@@ -1,6 +1,8 @@
 // 3D R*-tree (`RTree3<T>`) supporting 3D spatial indexing, range queries, and nearest neighbor search.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Point3 } from "./point.cp";
 import { AABB3 } from "./aabb.cp";
 import { RTreeParams } from "./params.cp";
@@ -189,10 +191,10 @@ pub struct RTree3<T> {
 
     fn splitLeaf(*_, node_id: usize): !usize {
         const n = _.pool.nodes.items[node_id].items.items.len;
-        let entries = try _.allocator.alloc(SplitEntry3, n);
-        defer _.allocator.free(entries);
-        let work = try _.allocator.alloc(SplitEntry3, n);
-        defer _.allocator.free(work);
+        let entries = try unsafe { _.allocator.alloc(SplitEntry3, n) };
+        defer { unsafe { _.allocator.free(entries); } }
+        let work = try unsafe { _.allocator.alloc(SplitEntry3, n) };
+        defer { unsafe { _.allocator.free(work); } }
         for (i of 0..n) {
             entries[i] = SplitEntry3 {
                 index: i,
@@ -202,8 +204,8 @@ pub struct RTree3<T> {
             };
         }
         const split_idx = computeRStarSplit3(entries, work, _.params.min_size);
-        const old_items = try _.allocator.dupe(T, _.pool.nodes.items[node_id].items.items);
-        defer _.allocator.free(old_items);
+        const old_items = try unsafe { _.allocator.dupe(T, _.pool.nodes.items[node_id].items.items) };
+        defer { unsafe { _.allocator.free(old_items); } }
 
         const sib = try _.pool.allocNode(_.allocator, .Leaf);
         _.pool.nodes.items[node_id].items.clearRetainingCapacity();
@@ -220,10 +222,10 @@ pub struct RTree3<T> {
 
     fn splitParent(*_, node_id: usize): !usize {
         const n = _.pool.nodes.items[node_id].children.items.len;
-        let entries = try _.allocator.alloc(SplitEntry3, n);
-        defer _.allocator.free(entries);
-        let work = try _.allocator.alloc(SplitEntry3, n);
-        defer _.allocator.free(work);
+        let entries = try unsafe { _.allocator.alloc(SplitEntry3, n) };
+        defer { unsafe { _.allocator.free(entries); } }
+        let work = try unsafe { _.allocator.alloc(SplitEntry3, n) };
+        defer { unsafe { _.allocator.free(work); } }
         for (i of 0..n) {
             const cid = _.pool.nodes.items[node_id].children.items[i];
             entries[i] = SplitEntry3 {
@@ -234,8 +236,8 @@ pub struct RTree3<T> {
             };
         }
         const split_idx = computeRStarSplit3(entries, work, _.params.min_size);
-        const old_children = try _.allocator.dupe(usize, _.pool.nodes.items[node_id].children.items);
-        defer _.allocator.free(old_children);
+        const old_children = try unsafe { _.allocator.dupe(usize, _.pool.nodes.items[node_id].children.items) };
+        defer { unsafe { _.allocator.free(old_children); } }
 
         const sib = try _.pool.allocNode(_.allocator, .Parent);
         _.pool.nodes.items[node_id].children.clearRetainingCapacity();
@@ -302,9 +304,8 @@ pub struct RTree3<T> {
         let out: std.ArrayList(T) = .empty;
         errdefer out.deinit(allocator);
         if (_.root_id == NULL_NODE) return try out.toOwnedSlice(allocator);
-        let stack: std.ArrayList(usize) = .empty;
-        defer stack.deinit(allocator);
-        try stack.append(allocator, _.root_id);
+        let stack = ManagedVec<usize>.init(allocator);
+        try stack.push(_.root_id);
         while (nid := stack.pop()) {
             const node = &_.pool.nodes.items[nid];
             if (!node.envelope.intersects(envelope)) continue;
@@ -317,7 +318,7 @@ pub struct RTree3<T> {
             } else {
                 for (cid of node.children.items) {
                     if (_.pool.nodes.items[cid].envelope.intersects(envelope)) {
-                        try stack.append(allocator, cid);
+                        try stack.push(cid);
                     }
                 }
             }

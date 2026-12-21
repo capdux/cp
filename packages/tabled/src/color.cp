@@ -3,6 +3,8 @@
 // and `tabled/src/settings/themes/colorization.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { copyStruct } from "./util.cp";
 import {
     ANSI_RESET,
@@ -107,37 +109,36 @@ pub struct Color {
     /// Creates a 24-bit TrueColor foreground color (`\x1b[38;2;r;g;bm`).
     pub static fn rgbFg(alloc: std.mem.Allocator, r: u8, g: u8, b: u8): !Color {
         const prefix = try std.fmt.allocPrint(alloc, "\x1b[38;2;{d};{d};{d}m", .{ r, g, b });
-        defer alloc.free(prefix);
+        defer { unsafe { alloc.free(prefix); } }
         return try Color.newOwned(alloc, prefix, ANSI_RESET);
     }
 
     /// Creates a 24-bit TrueColor background color (`\x1b[48;2;r;g;bm`).
     pub static fn rgbBg(alloc: std.mem.Allocator, r: u8, g: u8, b: u8): !Color {
         const prefix = try std.fmt.allocPrint(alloc, "\x1b[48;2;{d};{d};{d}m", .{ r, g, b });
-        defer alloc.free(prefix);
+        defer { unsafe { alloc.free(prefix); } }
         return try Color.newOwned(alloc, prefix, ANSI_RESET);
     }
 
     /// Creates a 256-color palette foreground color (`\x1b[38;5;Nm`).
     pub static fn fg256(alloc: std.mem.Allocator, code: u8): !Color {
         const prefix = try std.fmt.allocPrint(alloc, "\x1b[38;5;{d}m", .{ code });
-        defer alloc.free(prefix);
+        defer { unsafe { alloc.free(prefix); } }
         return try Color.newOwned(alloc, prefix, ANSI_RESET);
     }
 
     /// Creates a 256-color palette background color (`\x1b[48;5;Nm`).
     pub static fn bg256(alloc: std.mem.Allocator, code: u8): !Color {
         const prefix = try std.fmt.allocPrint(alloc, "\x1b[48;5;{d}m", .{ code });
-        defer alloc.free(prefix);
+        defer { unsafe { alloc.free(prefix); } }
         return try Color.newOwned(alloc, prefix, ANSI_RESET);
     }
 
     /// Combines two `Color` values by concatenating their prefixes (and suffixes if non-standard).
     pub fn combine(alloc: std.mem.Allocator, other: Color): !Color {
-        let pre: std.ArrayList(u8) = .empty;
-        defer pre.deinit(alloc);
-        try pre.appendSlice(alloc, _.inner.getPrefix());
-        try pre.appendSlice(alloc, other.inner.getPrefix());
+        let pre = OwnedBytes.init(alloc);
+        try pre.appendSlice(_.inner.getPrefix());
+        try pre.appendSlice(other.inner.getPrefix());
 
         const suf = if (other.inner.getSuffix().len > 0) other.inner.getSuffix() else _.inner.getSuffix();
         return try Color.newOwned(alloc, pre.items, suf);

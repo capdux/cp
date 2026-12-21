@@ -2,6 +2,8 @@
 // Mirrors `crates.io/bollard@0.22.0/src/ssh.rs` and `SshOptions` in `docker.rs`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { BollardError } from "./errors.cp";
 
 pub const SSH_DOCKER_LOG_TARGET: []const u8 = "bollard::ssh::docker";
@@ -170,31 +172,30 @@ pub struct SshAuthority {
         if (u := _.user) {
             return std.fmt.allocPrint(alloc, "{s}@{s}", .{ u, _.host });
         }
-        return alloc.dupe(u8, _.host);
+        return unsafe { alloc.dupe(u8, _.host) };
     }
 
     /// Format full normalized `ssh://...` URI.
     pub fn toUriAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "ssh://");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("ssh://");
         if (u := _.user) {
-            try out.appendSlice(alloc, u);
-            try out.append(alloc, '@');
+            try out.appendSlice(u);
+            try out.appendByte('@');
         }
         const is_ipv6 = std.mem.indexOfScalar(u8, _.host, ':') != null;
-        if (is_ipv6) try out.append(alloc, '[');
-        try out.appendSlice(alloc, _.host);
-        if (is_ipv6) try out.append(alloc, ']');
+        if (is_ipv6) try out.appendByte('[');
+        try out.appendSlice(_.host);
+        if (is_ipv6) try out.appendByte(']');
         if (p := _.port) {
             let pbuf: [16]u8 = undefined;
             const ps = std.fmt.bufPrint(&pbuf, ":{d}", .{ p }) catch "";
-            try out.appendSlice(alloc, ps);
+            try out.appendSlice(ps);
         }
         if (rp := _.remote_path) {
-            try out.appendSlice(alloc, rp);
+            try out.appendSlice(rp);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -209,56 +210,56 @@ pub fn buildSshDialStdioArgsAlloc(
     errdefer {
         let i: usize = 0;
         while (i < argv.items.len) {
-            alloc.free(argv.items[i]);
+            unsafe { alloc.free(argv.items[i]); }
             i += 1;
         }
         argv.deinit(alloc);
     }
 
-    try argv.append(alloc, try alloc.dupe(u8, "ssh"));
-    try argv.append(alloc, try alloc.dupe(u8, "-o"));
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "ssh") });
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "-o") });
     try argv.append(alloc, try std.fmt.allocPrint(alloc, "StrictHostKeyChecking={s}", .{ options.known_hosts_check.cliFlagValue() }));
-    try argv.append(alloc, try alloc.dupe(u8, "-o"));
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "-o") });
     try argv.append(alloc, try std.fmt.allocPrint(alloc, "ConnectTimeout={d}", .{ options.effectiveConnectTimeoutSecs() }));
-    try argv.append(alloc, try alloc.dupe(u8, "-o"));
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "-o") });
     try argv.append(alloc, try std.fmt.allocPrint(alloc, "ServerAliveInterval={d}", .{ SERVER_ALIVE_INTERVAL_SECS }));
-    try argv.append(alloc, try alloc.dupe(u8, "-o"));
-    try argv.append(alloc, try alloc.dupe(u8, "BatchMode=yes"));
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "-o") });
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "BatchMode=yes") });
 
     if (kp := options.keypair_path) {
-        try argv.append(alloc, try alloc.dupe(u8, "-i"));
-        try argv.append(alloc, try alloc.dupe(u8, kp));
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "-i") });
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, kp) });
     }
     if (kh := options.user_known_hosts_file) {
-        try argv.append(alloc, try alloc.dupe(u8, "-o"));
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "-o") });
         try argv.append(alloc, try std.fmt.allocPrint(alloc, "UserKnownHostsFile={s}", .{ kh }));
     }
     if (cfg := options.config_file) {
-        try argv.append(alloc, try alloc.dupe(u8, "-F"));
-        try argv.append(alloc, try alloc.dupe(u8, cfg));
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "-F") });
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, cfg) });
     }
     if (cp := control_path) {
-        try argv.append(alloc, try alloc.dupe(u8, "-o"));
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "-o") });
         try argv.append(alloc, try std.fmt.allocPrint(alloc, "ControlPath={s}", .{ cp }));
-        try argv.append(alloc, try alloc.dupe(u8, "-o"));
-        try argv.append(alloc, try alloc.dupe(u8, "ControlMaster=auto"));
-        try argv.append(alloc, try alloc.dupe(u8, "-o"));
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "-o") });
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "ControlMaster=auto") });
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "-o") });
         try argv.append(alloc, try std.fmt.allocPrint(alloc, "ControlPersist={d}", .{ MASTER_IDLE_SECONDS }));
     }
     if (p := authority.port) {
-        try argv.append(alloc, try alloc.dupe(u8, "-p"));
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "-p") });
         try argv.append(alloc, try std.fmt.allocPrint(alloc, "{d}", .{ p }));
     }
 
-    try argv.append(alloc, try alloc.dupe(u8, "--"));
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "--") });
     try argv.append(alloc, try authority.destinationAlloc(alloc));
-    try argv.append(alloc, try alloc.dupe(u8, "docker"));
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "docker") });
     if (rp := authority.remote_path) {
-        try argv.append(alloc, try alloc.dupe(u8, "-H"));
+        try argv.append(alloc, try unsafe { alloc.dupe(u8, "-H") });
         try argv.append(alloc, try std.fmt.allocPrint(alloc, "unix://{s}", .{ rp }));
     }
-    try argv.append(alloc, try alloc.dupe(u8, "system"));
-    try argv.append(alloc, try alloc.dupe(u8, "dial-stdio"));
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "system") });
+    try argv.append(alloc, try unsafe { alloc.dupe(u8, "dial-stdio") });
     return argv;
 }
 
@@ -280,7 +281,7 @@ pub struct SshMasterEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.control_path.len > 0) {
-            alloc.free(_.control_path);
+            unsafe { alloc.free(_.control_path); }
             _.control_path = [];
         }
     }
@@ -425,7 +426,7 @@ pub fn extractSshStderrLineAlloc(alloc: std.mem.Allocator, buf: *std.ArrayList(u
     const limit = if (buf.items.len < MAX_SSH_STDERR_LINE) buf.items.len else MAX_SSH_STDERR_LINE;
     while (i < limit) {
         if (buf.items[i] == '\n' || buf.items[i] == '\r') {
-            const line = try alloc.dupe(u8, buf.items[0..i]);
+            const line = try unsafe { alloc.dupe(u8, buf.items[0..i]) };
             const drop_len = i + 1;
             const rem = buf.items.len - drop_len;
             if (rem > 0) {
@@ -437,7 +438,7 @@ pub fn extractSshStderrLineAlloc(alloc: std.mem.Allocator, buf: *std.ArrayList(u
         i += 1;
     }
     if (buf.items.len >= MAX_SSH_STDERR_LINE) {
-        const line = try alloc.dupe(u8, buf.items[0..MAX_SSH_STDERR_LINE]);
+        const line = try unsafe { alloc.dupe(u8, buf.items[0..MAX_SSH_STDERR_LINE]) };
         const rem = buf.items.len - MAX_SSH_STDERR_LINE;
         if (rem > 0) {
             std.mem.copyForwards(u8, buf.items[0..rem], buf.items[MAX_SSH_STDERR_LINE..]);
@@ -452,7 +453,7 @@ pub fn extractSshStderrLineAlloc(alloc: std.mem.Allocator, buf: *std.ArrayList(u
 pub fn freeArgv(alloc: std.mem.Allocator, argv: *std.ArrayList([]u8)) {
     let i: usize = 0;
     while (i < argv.items.len) {
-        alloc.free(argv.items[i]);
+        unsafe { alloc.free(argv.items[i]); }
         i += 1;
     }
     argv.deinit(alloc);

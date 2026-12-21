@@ -207,7 +207,7 @@ pub fn parseBundleOptionsFromBundleRequestUrl(
         run_module: run_module,
         shallow: shallow,
         source_map_url: source_map_url,
-        source_url: try allocator.dupe(u8, raw_url),
+        source_url: try unsafe { allocator.dupe(u8, raw_url) },
         source_paths: source_paths,
         unstable_transform_profile: transform_profile,
         serializer_options_include_async_paths: include_async_paths,
@@ -255,13 +255,13 @@ pub struct RootUrlMap {
             else
                 file_path[_.server_root_dir.len..];
             if (rel.len == 0) {
-                return try allocator.dupe(u8, "/");
+                return try unsafe { allocator.dupe(u8, "/") };
             }
             if (rel[0] == '/') {
                 return try percentEncode(allocator, rel);
             }
             const prefixed = try std.fmt.allocPrint(allocator, "/{s}", .{rel});
-            defer allocator.free(prefixed);
+            defer { unsafe { allocator.free(prefixed); } }
             return try percentEncode(allocator, prefixed);
         }
 
@@ -270,7 +270,7 @@ pub struct RootUrlMap {
             if (isWithinDirectory(root, file_path)) {
                 const rel = file_path[root.len..];
                 const raw = try std.fmt.allocPrint(allocator, "{s}{d}{s}", .{ DYNAMIC_ROOT_PREFIX, idx, rel });
-                defer allocator.free(raw);
+                defer { unsafe { allocator.free(raw); } }
                 return try percentEncode(allocator, raw);
             }
             idx += 1;
@@ -291,7 +291,7 @@ pub struct RootUrlMap {
             }
             const rel = rest[slash..];
             const joined = try std.fmt.allocPrint(allocator, "{s}{s}", .{ _.extra_roots.items[idx], rel });
-            defer allocator.free(joined);
+            defer { unsafe { allocator.free(joined); } }
             return try cleanPosixPath(allocator, joined);
         }
 
@@ -304,7 +304,7 @@ pub struct RootUrlMap {
             try std.fmt.allocPrint(allocator, "/{s}", .{rel})
         else
             try std.fmt.allocPrint(allocator, "{s}/{s}", .{ _.server_root_dir, rel });
-        defer allocator.free(combined);
+        defer { unsafe { allocator.free(combined); } }
         return try cleanPosixPath(allocator, combined);
     }
 }

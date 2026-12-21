@@ -26,14 +26,14 @@ pub const DirMtimeQueue = struct {
 
     pub fn deinit(*_) {
         for (e in _.entries.items) {
-            _.allocator.free(e.path);
+            unsafe { _.allocator.free(e.path); }
         }
         _.entries.deinit(_.allocator);
     }
 
     pub fn push(*_, path: []const u8, mtime: u64): !void {
-        const p = _.allocator.dupe(u8, path)?;
-        errdefer _.allocator.free(p);
+        const p = unsafe { _.allocator.dupe(u8, path) }?;
+        errdefer { unsafe { _.allocator.free(p); } }
         _.entries.append(_.allocator, DeferredDirMtime { path: p, mtime: mtime })?;
     }
 
@@ -70,7 +70,7 @@ pub const UnpackTracker = struct {
 
     pub fn deinit(*_) {
         for (p in _.paths.items) {
-            _.allocator.free(p);
+            unsafe { _.allocator.free(p); }
         }
         _.paths.deinit(_.allocator);
     }
@@ -87,8 +87,8 @@ pub const UnpackTracker = struct {
             _.duplicates += 1;
             return false;
         }
-        const dup = _.allocator.dupe(u8, clean_path)?;
-        errdefer _.allocator.free(dup);
+        const dup = unsafe { _.allocator.dupe(u8, clean_path) }?;
+        errdefer { unsafe { _.allocator.free(dup); } }
         _.paths.append(_.allocator, dup)?;
         return true;
     }
@@ -102,12 +102,12 @@ pub fn joinDestPath(
 ): ![]u8 {
     const trimmed_root = std.mem.trimEnd(u8, dest_root, "/");
     if (trimmed_root.len == 0) {
-        return allocator.dupe(u8, clean_path);
+        return unsafe { allocator.dupe(u8, clean_path) };
     }
     if (clean_path.len == 0) {
-        return allocator.dupe(u8, trimmed_root);
+        return unsafe { allocator.dupe(u8, trimmed_root) };
     }
-    let out = allocator.alloc(u8, trimmed_root.len + 1 + clean_path.len)?;
+    let out = unsafe { allocator.alloc(u8, trimmed_root.len + 1 + clean_path.len) }?;
     @memcpy(out[0..trimmed_root.len], trimmed_root);
     out[trimmed_root.len] = '/';
     @memcpy(out[trimmed_root.len + 1 ..], clean_path);
@@ -132,7 +132,7 @@ pub fn preflightUnpack(
         defer entry.deinit();
 
         const clean = sanitizeArchivePath(allocator, entry.path())?;
-        defer allocator.free(clean);
+        defer { unsafe { allocator.free(clean); } }
         if (clean.len == 0) continue;
 
         * = tracker.recordPath(clean)?;

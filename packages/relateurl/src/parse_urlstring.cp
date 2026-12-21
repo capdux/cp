@@ -13,7 +13,7 @@ fn isSchemeCont(c: u8): bool {
 }
 
 fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ![]const u8 {
-    let buf = try alloc.alloc(u8, s.len);
+    let buf = try unsafe { alloc.alloc(u8, s.len) };
     for (i of 0..s.len) {
         buf[i] = std.ascii.toLower(s[i]);
     }
@@ -22,7 +22,7 @@ fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ![]const u8 {
 
 fn decodeQueryComponent(alloc: std.mem.Allocator, raw: []const u8): ![]const u8 {
     if (raw.len == 0) return "";
-    let buf = try alloc.alloc(u8, raw.len);
+    let buf = try unsafe { alloc.alloc(u8, raw.len) };
     const n = PercentEncoding.decodeToBuf(raw, true, buf);
     return buf[0..n];
 }

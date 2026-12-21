@@ -2,6 +2,8 @@
 // Mirrors crates.io/assert_cmd/src/assert.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { startsWith, endsWith } from "cap:ascii";
 import { formatUnifiedDiff } from "cap:diff";
 import { Palette } from "./color.cp";
@@ -118,47 +120,46 @@ pub struct CodePredicate {
 
     /// Format a human-readable description of this code predicate.
     pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let buf: [32]u8 = undefined;
 
         switch (_.kind) {
             CodePredicateKind.eq => {
-                try out.appendSlice(alloc, "let == ");
+                try out.appendSlice("let == ");
                 const s = std.fmt.bufPrint(&buf, "{d}", .{_.target}) catch "0";
-                try out.appendSlice(alloc, s);
+                try out.appendSlice(s);
             },
             CodePredicateKind.ne => {
-                try out.appendSlice(alloc, "let != ");
+                try out.appendSlice("let != ");
                 const s = std.fmt.bufPrint(&buf, "{d}", .{_.target}) catch "0";
-                try out.appendSlice(alloc, s);
+                try out.appendSlice(s);
             },
             CodePredicateKind.in_slice => {
-                try out.appendSlice(alloc, "let in [");
+                try out.appendSlice("let in [");
                 let i: usize = 0;
                 while (i < _.allowed.len) {
                     if (i > 0) {
-                        try out.appendSlice(alloc, ", ");
+                        try out.appendSlice(", ");
                     }
                     const s = std.fmt.bufPrint(&buf, "{d}", .{_.allowed[i]}) catch "0";
-                    try out.appendSlice(alloc, s);
+                    try out.appendSlice(s);
                     i += 1;
                 }
-                try out.append(alloc, ']');
+                try out.appendByte(']');
             },
             CodePredicateKind.in_range => {
-                try out.appendSlice(alloc, "let in ");
+                try out.appendSlice("let in ");
                 const lo = std.fmt.bufPrint(&buf, "{d}", .{_.target}) catch "0";
-                try out.appendSlice(alloc, lo);
-                try out.appendSlice(alloc, "..=");
+                try out.appendSlice(lo);
+                try out.appendSlice("..=");
                 const hi = std.fmt.bufPrint(&buf, "{d}", .{_.range_end}) catch "0";
-                try out.appendSlice(alloc, hi);
+                try out.appendSlice(hi);
             },
             CodePredicateKind.custom => {
-                try out.appendSlice(alloc, _.description);
+                try out.appendSlice(_.description);
             },
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -570,7 +571,7 @@ pub struct OutputPredicate {
                 if (_.kind == OutputPredicateKind.str_eq and std.unicode.utf8ValidateSlice(actual)) {
                     const unified = formatUnifiedDiff(alloc, "expected", "actual", _.expected_bytes, actual, 3) catch null;
                     if (u := unified) {
-                        defer alloc.free(u);
+                        defer { unsafe { alloc.free(u); } }
                         if (u.len > 0) {
                             try out.appendSlice(alloc, "diff:\n");
                             try out.appendSlice(alloc, u);
@@ -661,11 +662,11 @@ pub struct ContextEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = &.{};
         }
         if (_.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
             _.value = &.{};
         }
     }
@@ -687,10 +688,10 @@ pub struct AssertError {
         output: Output,
         palette: Palette,
     ): !AssertError {
-        const d_copy = try alloc.dupe(u8, detail);
-        errdefer alloc.free(d_copy);
-        const c_copy = try alloc.dupe(u8, cmd_repr);
-        errdefer alloc.free(c_copy);
+        const d_copy = try unsafe { alloc.dupe(u8, detail) };
+        errdefer { unsafe { alloc.free(d_copy); } }
+        const c_copy = try unsafe { alloc.dupe(u8, cmd_repr) };
+        errdefer { unsafe { alloc.free(c_copy); } }
         const o_copy = try output.clone(alloc);
         return AssertError {
             reason: reason,
@@ -703,11 +704,11 @@ pub struct AssertError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.detail.len > 0) {
-            alloc.free(_.detail);
+            unsafe { alloc.free(_.detail); }
             _.detail = &.{};
         }
         if (_.cmd_repr.len > 0) {
-            alloc.free(_.cmd_repr);
+            unsafe { alloc.free(_.cmd_repr); }
             _.cmd_repr = &.{};
         }
         _.output_val.deinit(alloc);
@@ -824,7 +825,7 @@ pub struct Assert {
     pub static fn init(alloc: std.mem.Allocator, output: Output): !Assert {
         return Assert {
             output_val: output,
-            cmd_repr: try alloc.dupe(u8, ""),
+            cmd_repr: try unsafe { alloc.dupe(u8, "") },
             context: std.ArrayListUnmanaged(ContextEntry).empty,
             palette: Palette.autoDetect(),
             last_error: null,
@@ -835,7 +836,7 @@ pub struct Assert {
     pub static fn withCommand(alloc: std.mem.Allocator, output: Output, cmd_repr: []const u8): !Assert {
         return Assert {
             output_val: output,
-            cmd_repr: try alloc.dupe(u8, cmd_repr),
+            cmd_repr: try unsafe { alloc.dupe(u8, cmd_repr) },
             context: std.ArrayListUnmanaged(ContextEntry).empty,
             palette: Palette.autoDetect(),
             last_error: null,
@@ -845,7 +846,7 @@ pub struct Assert {
     /// Execute a Command and wrap its Output in an Assert.
     pub static fn fromCommand(alloc: std.mem.Allocator, cmd: *const Command): !Assert {
         const cmd_str = try cmd.formatCommandAlloc(alloc);
-        errdefer alloc.free(cmd_str);
+        errdefer { unsafe { alloc.free(cmd_str); } }
         const out = try cmd.output(alloc);
         return Assert {
             output_val: out,
@@ -860,7 +861,7 @@ pub struct Assert {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.output_val.deinit(alloc);
         if (_.cmd_repr.len > 0) {
-            alloc.free(_.cmd_repr);
+            unsafe { alloc.free(_.cmd_repr); }
             _.cmd_repr = &.{};
         }
         for (*c of _.context.items) {
@@ -875,10 +876,10 @@ pub struct Assert {
 
     /// Attach additional diagnostic context key/value pairs (e.g., `"stdin"`, `"test_case"`).
     pub fn appendContext(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): !*Assert {
-        const n_copy = try alloc.dupe(u8, name);
-        errdefer alloc.free(n_copy);
-        const v_copy = try alloc.dupe(u8, value);
-        errdefer alloc.free(v_copy);
+        const n_copy = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(n_copy); } }
+        const v_copy = try unsafe { alloc.dupe(u8, value) };
+        errdefer { unsafe { alloc.free(v_copy); } }
         try _.context.append(alloc, ContextEntry { name: n_copy, value: v_copy });
         return _;
     }
@@ -987,12 +988,11 @@ pub struct Assert {
                 return AssertResult.ok();
             }
             const pred_desc = try pred.formatAlloc(alloc);
-            defer alloc.free(pred_desc);
-            let detail = std.ArrayListUnmanaged(u8).empty;
-            defer detail.deinit(alloc);
-            try detail.appendSlice(alloc, "predicate=`");
-            try detail.appendSlice(alloc, pred_desc);
-            try detail.appendSlice(alloc, "`");
+            defer { unsafe { alloc.free(pred_desc); } }
+            let detail = OwnedBytes.init(alloc);
+            try detail.appendSlice("predicate=`");
+            try detail.appendSlice(pred_desc);
+            try detail.appendSlice("`");
             const e = try AssertError.init(
                 alloc,
                 AssertReason.unexpected_return_code,

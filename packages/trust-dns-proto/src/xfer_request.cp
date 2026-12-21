@@ -298,7 +298,7 @@ pub struct SerialMessage {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
         }
         _.message = "";
         _.owned = false;
@@ -597,7 +597,7 @@ pub struct DnsResponse {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.message.deinit(alloc);
         if (_.buffer_owned && _.buffer.len > 0) {
-            alloc.free(_.buffer);
+            unsafe { alloc.free(_.buffer); }
         }
         _.buffer = "";
         _.buffer_owned = false;
@@ -668,7 +668,7 @@ pub struct DnsResponse {
     /// Consume and return the underlying `DnsMessage`.
     pub fn intoMessage(*_, alloc: std.mem.Allocator): DnsMessage {
         if (_.buffer_owned && _.buffer.len > 0) {
-            alloc.free(_.buffer);
+            unsafe { alloc.free(_.buffer); }
         }
         _.buffer = "";
         _.buffer_owned = false;

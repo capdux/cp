@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/symver.cp — GNU Symbol Versioning (SHT_GNU_VERSYM, SHT_GNU_VERDEF, SHT_GNU_VERNEED)
 
 import { GoblinError } from "../error.cp";
@@ -128,14 +129,14 @@ pub struct VerdefSection {
         count: usize,
         ctx: Ctx,
     ): !VerdefSection {
-        let defs = std.ArrayListUnmanaged(Verdef).empty;
+        let defs = ManagedVec<Verdef>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < defs.items.len) {
                 defs.items[k].deinit(allocator);
                 k += 1;
             }
-            defs.deinit(allocator);
+            defs.deinit();
         }
 
         let cur: usize = offset + 0;
@@ -151,21 +152,20 @@ pub struct VerdefSection {
             const vd_aux = try greadU32(bytes, *off, ctx.le);
             const vd_next = try greadU32(bytes, *off, ctx.le);
 
-            let aux_entries = std.ArrayListUnmanaged(Verdaux).empty;
-            errdefer aux_entries.deinit(allocator);
+            let aux_entries = ManagedVec<Verdaux>.init(allocator);
 
             let aux_cur = try checkedAdd(entry_start, @as(usize, vd_aux));
             let j: u16 = 0;
             while (j < vd_cnt) {
                 let aoff: usize = aux_cur + 0;
                 const aux = try Verdaux.parse(bytes, *aoff, ctx.le);
-                aux_entries.append(allocator, aux) catch return GoblinError.OutOfMemory;
+                aux_entries.push(aux) catch return GoblinError.OutOfMemory;
                 if (aux.vda_next == 0) break;
                 aux_cur = try checkedAdd(aux_cur, @as(usize, aux.vda_next));
                 j += 1;
             }
 
-            defs.append(allocator, Verdef{
+            defs.push(Verdef{
                 vd_version: vd_version,
                 vd_flags: vd_flags,
                 vd_ndx: vd_ndx,
@@ -256,14 +256,14 @@ pub struct VerneedSection {
         count: usize,
         ctx: Ctx,
     ): !VerneedSection {
-        let needs = std.ArrayListUnmanaged(Verneed).empty;
+        let needs = ManagedVec<Verneed>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < needs.items.len) {
                 needs.items[k].deinit(allocator);
                 k += 1;
             }
-            needs.deinit(allocator);
+            needs.deinit();
         }
 
         let cur: usize = offset + 0;
@@ -277,21 +277,20 @@ pub struct VerneedSection {
             const vn_aux = try greadU32(bytes, *off, ctx.le);
             const vn_next = try greadU32(bytes, *off, ctx.le);
 
-            let aux_entries = std.ArrayListUnmanaged(Vernaux).empty;
-            errdefer aux_entries.deinit(allocator);
+            let aux_entries = ManagedVec<Vernaux>.init(allocator);
 
             let aux_cur = try checkedAdd(entry_start, @as(usize, vn_aux));
             let j: u16 = 0;
             while (j < vn_cnt) {
                 let aoff: usize = aux_cur + 0;
                 const aux = try Vernaux.parse(bytes, *aoff, ctx.le);
-                aux_entries.append(allocator, aux) catch return GoblinError.OutOfMemory;
+                aux_entries.push(aux) catch return GoblinError.OutOfMemory;
                 if (aux.vna_next == 0) break;
                 aux_cur = try checkedAdd(aux_cur, @as(usize, aux.vna_next));
                 j += 1;
             }
 
-            needs.append(allocator, Verneed{
+            needs.push(Verneed{
                 vn_version: vn_version,
                 vn_cnt: vn_cnt,
                 vn_file: vn_file,

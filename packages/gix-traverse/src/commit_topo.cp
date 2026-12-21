@@ -1,6 +1,8 @@
 // Topological commit traversal (`Topo`, `TopoBuilder`, `TopoSorting`, `WalkFlags`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Oid, ObjectId } from "gix-hash";
 import {
     GENERATION_NUMBER_INFINITY,
@@ -260,11 +262,10 @@ pub struct TopoBuilder {
         errdefer w.deinit(alloc);
 
         // Filter tips by predicate.
-        let active_tips = std.ArrayList(ObjectId).empty;
-        defer active_tips.deinit(alloc);
+        let active_tips = ManagedVec<ObjectId>.init(alloc);
         for (tip of _.tips.items) {
             if (try isSelected(alloc, &w.states, w.predicate, tip)) {
-                active_tips.append(alloc, tip) catch return error.OutOfMemory;
+                active_tips.push(tip) catch return error.OutOfMemory;
             }
         }
 

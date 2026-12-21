@@ -136,7 +136,7 @@ pub struct ItemDecl {
 
         if (_.kind == ItemKind.Impl) {
             const line = try std.fmt.allocPrint(allocator, "impl {s} {s}", .{ _.name, _.body });
-            defer allocator.free(line);
+            defer { unsafe { allocator.free(line); } }
             try out.appendSlice(allocator, line);
             return out.toOwnedSlice(allocator);
         }
@@ -146,7 +146,7 @@ pub struct ItemDecl {
             _.kind.keyword(),
             _.name,
         });
-        defer allocator.free(header);
+        defer { unsafe { allocator.free(header); } }
         try out.appendSlice(allocator, header);
 
         if (flds := _.fields) {
@@ -159,7 +159,7 @@ pub struct ItemDecl {
                     flds[i].name,
                     flds[i].ty,
                 });
-                defer allocator.free(fline);
+                defer { unsafe { allocator.free(fline); } }
                 try out.appendSlice(allocator, fline);
                 i += 1;
             }
@@ -209,13 +209,13 @@ pub struct UnstableAttribute {
                 return std.fmt.allocPrint(allocator, "unstable-{s}", .{name});
             }
         }
-        return allocator.dupe(u8, "unstable");
+        return unsafe { allocator.dupe(u8, "unstable") };
     }
 
     /// Generate the Markdown `# Stability` documentation section for an unstable item.
     pub fn stabilityDoc(allocator: std.mem.Allocator): ![]u8 {
         const flag = try _.featureFlag(allocator);
-        defer allocator.free(flag);
+        defer { unsafe { allocator.free(flag); } }
         return std.fmt.allocPrint(
             allocator,
             "# Stability\n\n**This API is marked as unstable** and is only available when the `{s}`\ncrate feature is enabled. This comes with no stability guarantees, and could be changed\nor removed at any time.",
@@ -241,7 +241,7 @@ pub struct UnstableAttribute {
         }
 
         const flag = try _.featureFlag(allocator);
-        defer allocator.free(flag);
+        defer { unsafe { allocator.free(flag); } }
 
         let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
@@ -249,49 +249,49 @@ pub struct UnstableAttribute {
         // Public gated branch
         if (_.disable_unstable_docs) {
             const g1 = try std.fmt.allocPrint(allocator, "#[cfg(feature = \"{s}\")]\n", .{flag});
-            defer allocator.free(g1);
+            defer { unsafe { allocator.free(g1); } }
             try out.appendSlice(allocator, g1);
         } else {
             const g1 = try std.fmt.allocPrint(allocator, "#[cfg(any(doc, feature = \"{s}\"))]\n", .{flag});
-            defer allocator.free(g1);
+            defer { unsafe { allocator.free(g1); } }
             try out.appendSlice(allocator, g1);
         }
         const docsrs = try std.fmt.allocPrint(allocator, "#[cfg_attr(docsrs, doc(cfg(feature = \"{s}\")))]\n", .{flag});
-        defer allocator.free(docsrs);
+        defer { unsafe { allocator.free(docsrs); } }
         try out.appendSlice(allocator, docsrs);
 
         if (!item.kind.skipsDocInjection()) {
             const sdoc = try _.stabilityDoc(allocator);
-            defer allocator.free(sdoc);
+            defer { unsafe { allocator.free(sdoc); } }
             try appendDocAttr(allocator, &out, sdoc);
             if (idoc := try _.issueDoc(allocator)) {
-                defer allocator.free(idoc);
+                defer { unsafe { allocator.free(idoc); } }
                 try appendDocAttr(allocator, &out, idoc);
             }
         }
 
         const pub_src = try item.render(allocator, null);
-        defer allocator.free(pub_src);
+        defer { unsafe { allocator.free(pub_src); } }
         try out.appendSlice(allocator, pub_src);
         try out.appendSlice(allocator, "\n\n");
 
         // Hidden pub(crate) fallback branch
         if (_.disable_unstable_docs) {
             const g2 = try std.fmt.allocPrint(allocator, "#[cfg(not(feature = \"{s}\"))]\n", .{flag});
-            defer allocator.free(g2);
+            defer { unsafe { allocator.free(g2); } }
             try out.appendSlice(allocator, g2);
         } else {
             const g2 = try std.fmt.allocPrint(allocator, "#[cfg(not(any(doc, feature = \"{s}\")))]\n", .{flag});
-            defer allocator.free(g2);
+            defer { unsafe { allocator.free(g2); } }
             try out.appendSlice(allocator, g2);
         }
         if (lint := item.kind.allowedLint()) {
             const allow_line = try std.fmt.allocPrint(allocator, "#[allow({s})]\n", .{lint});
-            defer allocator.free(allow_line);
+            defer { unsafe { allocator.free(allow_line); } }
             try out.appendSlice(allocator, allow_line);
         }
         const hidden_src = try item.render(allocator, Visibility.Crate);
-        defer allocator.free(hidden_src);
+        defer { unsafe { allocator.free(hidden_src); } }
         try out.appendSlice(allocator, hidden_src);
 
         return out.toOwnedSlice(allocator);
@@ -300,34 +300,34 @@ pub struct UnstableAttribute {
     /// Expand an `impl` block (removed completely when feature is disabled, no `pub(crate)` copy).
     pub fn expandImpl(allocator: std.mem.Allocator, item: ItemDecl): ![]u8 {
         const flag = try _.featureFlag(allocator);
-        defer allocator.free(flag);
+        defer { unsafe { allocator.free(flag); } }
 
         let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
 
         if (_.disable_unstable_docs) {
             const g1 = try std.fmt.allocPrint(allocator, "#[cfg(feature = \"{s}\")]\n", .{flag});
-            defer allocator.free(g1);
+            defer { unsafe { allocator.free(g1); } }
             try out.appendSlice(allocator, g1);
         } else {
             const g1 = try std.fmt.allocPrint(allocator, "#[cfg(any(doc, feature = \"{s}\"))]\n", .{flag});
-            defer allocator.free(g1);
+            defer { unsafe { allocator.free(g1); } }
             try out.appendSlice(allocator, g1);
         }
         const docsrs = try std.fmt.allocPrint(allocator, "#[cfg_attr(docsrs, doc(cfg(feature = \"{s}\")))]\n", .{flag});
-        defer allocator.free(docsrs);
+        defer { unsafe { allocator.free(docsrs); } }
         try out.appendSlice(allocator, docsrs);
 
         const sdoc = try _.stabilityDoc(allocator);
-        defer allocator.free(sdoc);
+        defer { unsafe { allocator.free(sdoc); } }
         try appendDocAttr(allocator, &out, sdoc);
         if (idoc := try _.issueDoc(allocator)) {
-            defer allocator.free(idoc);
+            defer { unsafe { allocator.free(idoc); } }
             try appendDocAttr(allocator, &out, idoc);
         }
 
         const impl_src = try item.render(allocator, null);
-        defer allocator.free(impl_src);
+        defer { unsafe { allocator.free(impl_src); } }
         try out.appendSlice(allocator, impl_src);
         return out.toOwnedSlice(allocator);
     }
@@ -352,7 +352,7 @@ pub struct StableAttribute {
             const clean = if (ver.len > 0 and ver[0] == 'v') ver[1..] else ver;
             return std.fmt.allocPrint(allocator, "# Stability\n\nThis API was stabilized in version {s}.", .{clean});
         }
-        return allocator.dupe(u8, "# Stability\n\nThis API is stable.");
+        return unsafe { allocator.dupe(u8, "# Stability\n\nThis API is stable.") };
     }
 
     /// Generate the optional tracking-issue doc line.
@@ -376,16 +376,16 @@ pub struct StableAttribute {
         errdefer out.deinit(allocator);
 
         const sdoc = try _.stabilityDoc(allocator);
-        defer allocator.free(sdoc);
+        defer { unsafe { allocator.free(sdoc); } }
         try appendDocAttr(allocator, &out, sdoc);
 
         if (idoc := try _.issueDoc(allocator)) {
-            defer allocator.free(idoc);
+            defer { unsafe { allocator.free(idoc); } }
             try appendDocAttr(allocator, &out, idoc);
         }
 
         const src = try item.render(allocator, null);
-        defer allocator.free(src);
+        defer { unsafe { allocator.free(src); } }
         try out.appendSlice(allocator, src);
         return out.toOwnedSlice(allocator);
     }

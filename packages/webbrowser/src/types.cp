@@ -218,7 +218,7 @@ pub struct TargetType {
 
     pub fn deinit(*_) {
         if (_.raw.len > 0) {
-            _.alloc.free(_.raw);
+            unsafe { _.alloc.free(_.raw); }
             _.raw = _.raw[0..0];
         }
     }
@@ -280,7 +280,7 @@ pub struct TargetType {
     }
 
     static fn fromUrlSlice(alloc: std.mem.Allocator, value: []const u8, colon: usize): TargetTypeResult {
-        let buf = alloc.alloc(u8, value.len) catch {
+        let buf = unsafe { alloc.alloc(u8, value.len) } catch {
             return TargetTypeResult { ok: false, target: TargetType.empty(alloc), err: WebbrowserError.other("oom") };
         };
         let i: usize = 0;
@@ -332,7 +332,7 @@ pub struct TargetType {
             return TargetTypeResult { ok: false, target: TargetType.empty(alloc), err: WebbrowserError.other("oom") };
         };
         const res = TargetType.fromUrlSlice(alloc, owned, 4);
-        alloc.free(owned);
+        unsafe { alloc.free(owned); }
         return res;
     }
 

@@ -65,12 +65,12 @@ pub fn runTidyTreeLayout(
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
-    let visited = try allocator.alloc(bool, total);
-    defer allocator.free(visited);
+    let visited = try unsafe { allocator.alloc(bool, total) };
+    defer { unsafe { allocator.free(visited); } }
     @memset(visited, false);
 
-    let elemToTree = try allocator.alloc(usize, total);
-    defer allocator.free(elemToTree);
+    let elemToTree = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(elemToTree); } }
     @memset(elemToTree, NO_ELEM);
 
     let treeNodes = std.ArrayListUnmanaged(TreeNodeInfo).empty;
@@ -127,10 +127,10 @@ pub fn runTidyTreeLayout(
     const totalDepthH = @as(f64, @floatFromInt(maxDepth)) * opts.levelHeight;
     const center = opts.bounds.center();
 
-    let outIds = try allocator.alloc(usize, treeNodes.items.len);
-    defer allocator.free(outIds);
-    let outPos = try allocator.alloc(Point, treeNodes.items.len);
-    defer allocator.free(outPos);
+    let outIds = try unsafe { allocator.alloc(usize, treeNodes.items.len) };
+    defer { unsafe { allocator.free(outIds); } }
+    let outPos = try unsafe { allocator.alloc(Point, treeNodes.items.len) };
+    defer { unsafe { allocator.free(outPos); } }
 
     let i: usize = 0;
     while (i < treeNodes.items.len) {

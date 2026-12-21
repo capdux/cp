@@ -1,6 +1,8 @@
 // GraphQL Service/Schema Document (SDL) parser.
 // Mirrors crates.io/async-graphql-parser parse/service.rs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Name, ConstValue } from "../../async-graphql-value/src/index.cp";
 import { Pos } from "./pos.cp";
 import { TokenKind } from "./lexer.cp";
@@ -35,7 +37,7 @@ pub fn parseSchema(alloc: std.mem.Allocator, input: []const u8): !ServiceDocumen
 
 fn parseTypeSystemDefinition(p: *Parser): !TypeSystemDefinition {
     let desc = try p.parseOptDescription();
-    errdefer { if (d := desc) p.alloc.free(d); }
+    errdefer { if (d := desc) unsafe { p.alloc.free(d); } }
 
     let is_extend = false;
     const tok = try p.peek();
@@ -167,7 +169,7 @@ fn parseTypeDefinition(p: *Parser, extend: bool, desc: ([]u8)?): !TypeDefinition
                 * = try p.next();
                 while ((try p.peekKind()) != TokenKind.RBrace) {
                     let ev_desc = try p.parseOptDescription();
-                    errdefer { if (d := ev_desc) p.alloc.free(d); }
+                    errdefer { if (d := ev_desc) unsafe { p.alloc.free(d); } }
                     const val_tok = try p.expectName();
                     let ev_dirs: std.ArrayListUnmanaged(ConstDirective) = .empty;
                     errdefer {
@@ -205,18 +207,18 @@ fn parseTypeDefinition(p: *Parser, extend: bool, desc: ([]u8)?): !TypeDefinition
 
 fn parseFieldDefinition(p: *Parser): !FieldDefinition {
     let desc = try p.parseOptDescription();
-    errdefer { if (d := desc) p.alloc.free(d); }
+    errdefer { if (d := desc) unsafe { p.alloc.free(d); } }
 
     const name_tok = try p.expectName();
-    let args: std.ArrayListUnmanaged(InputValueDefinition) = .empty;
+    let args = ManagedVec<InputValueDefinition>.init(p.alloc);
     errdefer {
         for (*a of args.items) a.deinit(p.alloc);
-        args.deinit(p.alloc);
+        args.deinit();
     }
     if ((try p.peekKind()) == TokenKind.LParen) {
         * = try p.next();
         while ((try p.peekKind()) != TokenKind.RParen) {
-            try args.append(p.alloc, try parseInputValueDefinition(p));
+            try args.push(try parseInputValueDefinition(p));
         }
         * = try p.expect(TokenKind.RParen);
     }
@@ -247,7 +249,7 @@ fn parseFieldDefinition(p: *Parser): !FieldDefinition {
 
 fn parseInputValueDefinition(p: *Parser): !InputValueDefinition {
     let desc = try p.parseOptDescription();
-    errdefer { if (d := desc) p.alloc.free(d); }
+    errdefer { if (d := desc) unsafe { p.alloc.free(d); } }
 
     const name_tok = try p.expectName();
     * = try p.expect(TokenKind.Colon);

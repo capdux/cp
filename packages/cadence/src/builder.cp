@@ -270,13 +270,13 @@ pub struct MetricFormatter {
 /// Normalizes a client prefix so non-empty prefixes always end with a single `.`.
 pub fn normalizePrefix(alloc: std.mem.Allocator, raw_prefix: []const u8): ![]u8 {
     if (raw_prefix.len == 0) {
-        return alloc.alloc(u8, 0);
+        return unsafe { alloc.alloc(u8, 0) };
     }
     const trimmed = std.mem.trimEnd(u8, raw_prefix, ".");
     if (trimmed.len == 0) {
-        return alloc.alloc(u8, 0);
+        return unsafe { alloc.alloc(u8, 0) };
     }
-    let out = try alloc.alloc(u8, trimmed.len + 1);
+    let out = try unsafe { alloc.alloc(u8, trimmed.len + 1) };
     @memcpy(out[0..trimmed.len], trimmed);
     out[trimmed.len] = '.';
     return out;

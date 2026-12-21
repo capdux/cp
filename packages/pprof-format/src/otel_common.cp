@@ -55,8 +55,8 @@ pub union(enum) AnyValue {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .string_value => |s| alloc.free(s),
-            .bytes_value => |b| alloc.free(b),
+            .string_value => |s| unsafe { alloc.free(s) },
+            .bytes_value => |b| unsafe { alloc.free(b) },
             else => {},
         }
     }
@@ -89,7 +89,7 @@ pub union(enum) AnyValue {
         while (span := try reader.next()) {
             if (span.field == 1 && span.wire_type == K_TYPE_LENGTH_DELIM) {
                 av.deinit(alloc);
-                av = AnyValue.fromString(try alloc.dupe(u8, buf[span.start..span.end]));
+                av = AnyValue.fromString(try unsafe { alloc.dupe(u8, buf[span.start..span.end]) });
             } else if (span.field == 2 && span.wire_type == K_TYPE_VARINT) {
                 av.deinit(alloc);
                 const dv = try decodeVarintU64(buf, span.start, span.end);
@@ -102,7 +102,7 @@ pub union(enum) AnyValue {
                 av = AnyValue.fromDouble(try decodeDouble(buf, span.start, span.end));
             } else if (span.field == 7 && span.wire_type == K_TYPE_LENGTH_DELIM) {
                 av.deinit(alloc);
-                av = AnyValue.fromBytes(try alloc.dupe(u8, buf[span.start..span.end]));
+                av = AnyValue.fromBytes(try unsafe { alloc.dupe(u8, buf[span.start..span.end]) });
             }
         }
         return av;
@@ -116,13 +116,13 @@ pub struct KeyValue {
 
     pub static fn init(alloc: std.mem.Allocator, key: []const u8, value: AnyValue): !KeyValue {
         return KeyValue {
-            key: try alloc.dupe(u8, key),
+            key: try unsafe { alloc.dupe(u8, key) },
             value: value,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
+        unsafe { alloc.free(_.key); }
         _.value.deinit(alloc);
     }
 
@@ -146,15 +146,15 @@ pub struct KeyValue {
 
     pub static fn decode(alloc: std.mem.Allocator, buf: []const u8, start: usize, end: usize): !KeyValue {
         let kv = KeyValue {
-            key: try alloc.dupe(u8, ""),
+            key: try unsafe { alloc.dupe(u8, "") },
             value: .empty_val,
         };
         errdefer kv.deinit(alloc);
         let reader = FieldReader.init(buf, start, end);
         while (span := try reader.next()) {
             if (span.field == 1 && span.wire_type == K_TYPE_LENGTH_DELIM) {
-                alloc.free(kv.key);
-                kv.key = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(kv.key); }
+                kv.key = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 2 && span.wire_type == K_TYPE_LENGTH_DELIM) {
                 kv.value.deinit(alloc);
                 kv.value = try AnyValue.decode(alloc, buf, span.start, span.end);
@@ -220,19 +220,19 @@ pub struct EntityRef {
 
     pub static fn init(alloc: std.mem.Allocator): !EntityRef {
         return EntityRef {
-            schema_url: try alloc.dupe(u8, ""),
-            entity_type: try alloc.dupe(u8, ""),
+            schema_url: try unsafe { alloc.dupe(u8, "") },
+            entity_type: try unsafe { alloc.dupe(u8, "") },
             id_keys: std.ArrayListUnmanaged([]u8).empty,
             description_keys: std.ArrayListUnmanaged([]u8).empty,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.schema_url);
-        alloc.free(_.entity_type);
-        for (k of _.id_keys.items) alloc.free(k);
+        unsafe { alloc.free(_.schema_url); }
+        unsafe { alloc.free(_.entity_type); }
+        for (k of _.id_keys.items) unsafe { alloc.free(k); }
         _.id_keys.deinit(alloc);
-        for (k of _.description_keys.items) alloc.free(k);
+        for (k of _.description_keys.items) unsafe { alloc.free(k); }
         _.description_keys.deinit(alloc);
     }
 
@@ -258,15 +258,15 @@ pub struct EntityRef {
         while (span := try reader.next()) {
             if (span.wire_type != K_TYPE_LENGTH_DELIM) continue;
             if (span.field == 1) {
-                alloc.free(er.schema_url);
-                er.schema_url = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(er.schema_url); }
+                er.schema_url = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 2) {
-                alloc.free(er.entity_type);
-                er.entity_type = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(er.entity_type); }
+                er.entity_type = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 3) {
-                try er.id_keys.append(alloc, try alloc.dupe(u8, buf[span.start..span.end]));
+                try er.id_keys.append(alloc, try unsafe { alloc.dupe(u8, buf[span.start..span.end]) });
             } else if (span.field == 4) {
-                try er.description_keys.append(alloc, try alloc.dupe(u8, buf[span.start..span.end]));
+                try er.description_keys.append(alloc, try unsafe { alloc.dupe(u8, buf[span.start..span.end]) });
             }
         }
         return er;
@@ -282,16 +282,16 @@ pub struct InstrumentationScope {
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, version: []const u8): !InstrumentationScope {
         return InstrumentationScope {
-            name: try alloc.dupe(u8, name),
-            version: try alloc.dupe(u8, version),
+            name: try unsafe { alloc.dupe(u8, name) },
+            version: try unsafe { alloc.dupe(u8, version) },
             attributes: std.ArrayListUnmanaged(KeyValue).empty,
             dropped_attributes_count: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.version);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.version); }
         for (i of 0.._.attributes.items.len) _.attributes.items[i].deinit(alloc);
         _.attributes.deinit(alloc);
     }
@@ -326,11 +326,11 @@ pub struct InstrumentationScope {
         let reader = FieldReader.init(buf, start, end);
         while (span := try reader.next()) {
             if (span.field == 1 && span.wire_type == K_TYPE_LENGTH_DELIM) {
-                alloc.free(sc.name);
-                sc.name = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(sc.name); }
+                sc.name = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 2 && span.wire_type == K_TYPE_LENGTH_DELIM) {
-                alloc.free(sc.version);
-                sc.version = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(sc.version); }
+                sc.version = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 3 && span.wire_type == K_TYPE_LENGTH_DELIM) {
                 try sc.attributes.append(alloc, try KeyValue.decode(alloc, buf, span.start, span.end));
             } else if (span.field == 4 && span.wire_type == K_TYPE_VARINT) {
@@ -462,14 +462,14 @@ pub struct OtelLink {
 
     pub static fn init(alloc: std.mem.Allocator, trace_id: []const u8, span_id: []const u8): !OtelLink {
         return OtelLink {
-            trace_id: try alloc.dupe(u8, trace_id),
-            span_id: try alloc.dupe(u8, span_id),
+            trace_id: try unsafe { alloc.dupe(u8, trace_id) },
+            span_id: try unsafe { alloc.dupe(u8, span_id) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.trace_id);
-        alloc.free(_.span_id);
+        unsafe { alloc.free(_.trace_id); }
+        unsafe { alloc.free(_.span_id); }
     }
 
     pub fn measure(): usize {
@@ -489,11 +489,11 @@ pub struct OtelLink {
         while (span := try reader.next()) {
             if (span.wire_type != K_TYPE_LENGTH_DELIM) continue;
             if (span.field == 1) {
-                alloc.free(lnk.trace_id);
-                lnk.trace_id = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(lnk.trace_id); }
+                lnk.trace_id = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             } else if (span.field == 2) {
-                alloc.free(lnk.span_id);
-                lnk.span_id = try alloc.dupe(u8, buf[span.start..span.end]);
+                unsafe { alloc.free(lnk.span_id); }
+                lnk.span_id = try unsafe { alloc.dupe(u8, buf[span.start..span.end]) };
             }
         }
         return lnk;

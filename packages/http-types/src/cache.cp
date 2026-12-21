@@ -7,6 +7,8 @@ import { HttpDateTime, trimOws, parseU64, appendU64, parseQuotedString } from ".
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ============================================================================
 // Age (from src/cache/age.rs)
 // ============================================================================
@@ -42,7 +44,7 @@ pub struct Age {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(AGE, val);
     }
 }
@@ -77,12 +79,12 @@ pub struct Expires {
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
         let buf: [32]u8 = undefined;
         const s = _.date.formatImf(&buf);
-        return allocator.dupe(u8, s);
+        return unsafe { allocator.dupe(u8, s) };
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(EXPIRES, val);
     }
 }
@@ -364,7 +366,7 @@ pub struct CacheControl {
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(CACHE_CONTROL, val);
     }
 }
@@ -466,20 +468,19 @@ pub struct ClearSiteData {
     }
 
     pub fn toHeaderValue(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.directives.items.len) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
-            try out.appendSlice(allocator, _.directives.items[i].asQuotedStr());
+            if (i > 0) try out.appendSlice(", ");
+            try out.appendSlice(_.directives.items[i].asQuotedStr());
             i += 1;
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     pub fn apply(headers: *Headers): !void {
         const val = try _.toHeaderValue(headers.allocator);
-        defer headers.allocator.free(val);
+        defer { unsafe { headers.allocator.free(val); } }
         * = try headers.insert(CLEAR_SITE_DATA, val);
     }
 }

@@ -1,6 +1,8 @@
 // Source: npm/parse5-htmlparser2-tree-adapter@8.0.2 (https://github.com/inikulin/parse5, MIT) | Upstream LOC: 216 -> CP LOC: 254 (117.6%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum DocumentMode { no_quirks, quirks, limited_quirks }
 pub enum NodeKind { document, element, text, comment, directive }
 
@@ -31,10 +33,10 @@ pub struct DomNode {
     pub sourceCodeLocation: SourceLocation? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.dataOwned) allocator.free(_.data);
+        if (_.dataOwned) unsafe { allocator.free(_.data); }
         for (ch of _.children.items) {
             ch.deinit(allocator);
-            allocator.destroy(ch);
+            unsafe { allocator.destroy(ch); }
         }
         _.children.deinit(allocator);
         _.attribs.deinit(allocator);
@@ -47,25 +49,24 @@ fn enquoteDoctypeId(allocator: std.mem.Allocator, id: []const u8): ![]u8 {
 }
 
 pub fn serializeDoctypeContent(allocator: std.mem.Allocator, name: []const u8, publicId: []const u8, systemId: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "!DOCTYPE ");
-    if (name.len > 0) try out.appendSlice(allocator, name);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("!DOCTYPE ");
+    if (name.len > 0) try out.appendSlice(name);
     if (publicId.len > 0) {
         const q = try enquoteDoctypeId(allocator, publicId);
-        defer allocator.free(q);
-        try out.appendSlice(allocator, " PUBLIC ");
-        try out.appendSlice(allocator, q);
+        defer { unsafe { allocator.free(q); } }
+        try out.appendSlice(" PUBLIC ");
+        try out.appendSlice(q);
     } else if (systemId.len > 0) {
-        try out.appendSlice(allocator, " SYSTEM");
+        try out.appendSlice(" SYSTEM");
     }
     if (systemId.len > 0) {
         const q = try enquoteDoctypeId(allocator, systemId);
-        defer allocator.free(q);
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, q);
+        defer { unsafe { allocator.free(q); } }
+        try out.appendByte(' ');
+        try out.appendSlice(q);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn isCommentNode(node: *const DomNode): bool { return node.kind == .comment; }
@@ -76,29 +77,29 @@ pub fn isDocumentTypeNode(node: *const DomNode): bool {
 }
 
 pub fn createDocument(allocator: std.mem.Allocator): !*DomNode {
-    let n = try allocator.create(DomNode);
+    let n = try unsafe { allocator.create(DomNode) };
     n.* = DomNode { kind: .document, mode: .no_quirks };
     return n;
 }
 pub fn createDocumentFragment(allocator: std.mem.Allocator): !*DomNode {
-    let n = try allocator.create(DomNode);
+    let n = try unsafe { allocator.create(DomNode) };
     n.* = DomNode { kind: .document };
     return n;
 }
 pub fn createElement(allocator: std.mem.Allocator, tagName: []const u8, namespaceURI: ([]const u8)?, attrs: []const Attr): !*DomNode {
-    let n = try allocator.create(DomNode);
+    let n = try unsafe { allocator.create(DomNode) };
     n.* = DomNode { kind: .element, name: tagName, namespace: namespaceURI };
     for (a of attrs) try n.attribs.append(allocator, a);
     return n;
 }
 pub fn createCommentNode(allocator: std.mem.Allocator, data: []const u8): !*DomNode {
-    let n = try allocator.create(DomNode);
-    n.* = DomNode { kind: .comment, data: try allocator.dupe(u8, data), dataOwned: true };
+    let n = try unsafe { allocator.create(DomNode) };
+    n.* = DomNode { kind: .comment, data: try unsafe { allocator.dupe(u8, data) }, dataOwned: true };
     return n;
 }
 pub fn createTextNode(allocator: std.mem.Allocator, value: []const u8): !*DomNode {
-    let n = try allocator.create(DomNode);
-    n.* = DomNode { kind: .text, data: try allocator.dupe(u8, value), dataOwned: true };
+    let n = try unsafe { allocator.create(DomNode) };
+    n.* = DomNode { kind: .text, data: try unsafe { allocator.dupe(u8, value) }, dataOwned: true };
     return n;
 }
 
@@ -142,14 +143,14 @@ pub fn setDocumentType(allocator: std.mem.Allocator, document: *DomNode, name: [
     }
     if (existing != null) {
         let dt = existing.?;
-        if (dt.dataOwned) allocator.free(dt.data);
+        if (dt.dataOwned) unsafe { allocator.free(dt.data); }
         dt.data = data;
         dt.dataOwned = true;
         dt.doctypeName = name;
         dt.doctypePublicId = publicId;
         dt.doctypeSystemId = systemId;
     } else {
-        let dt = try allocator.create(DomNode);
+        let dt = try unsafe { allocator.create(DomNode) };
         dt.* = DomNode {
             kind: .directive, name: "!doctype", data: data, dataOwned: true,
             doctypeName: name, doctypePublicId: publicId, doctypeSystemId: systemId,
@@ -185,7 +186,7 @@ pub fn insertText(allocator: std.mem.Allocator, parentNode: *DomNode, text: []co
         let last = parentNode.children.items[parentNode.children.items.len - 1];
         if (isTextNode(last)) {
             const merged = try std.fmt.allocPrint(allocator, "{s}{s}", .{ last.data, text });
-            if (last.dataOwned) allocator.free(last.data);
+            if (last.dataOwned) unsafe { allocator.free(last.data); }
             last.data = merged;
             last.dataOwned = true;
             return;
@@ -200,7 +201,7 @@ pub fn insertTextBefore(allocator: std.mem.Allocator, parentNode: *DomNode, text
         let prev = referenceNode.prev.?;
         if (isTextNode(prev)) {
             const merged = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prev.data, text });
-            if (prev.dataOwned) allocator.free(prev.data);
+            if (prev.dataOwned) unsafe { allocator.free(prev.data); }
             prev.data = merged;
             prev.dataOwned = true;
             return;

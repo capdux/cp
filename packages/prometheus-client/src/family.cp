@@ -383,7 +383,7 @@ pub struct HistogramFamily {
         alloc: std.mem.Allocator,
         bounds: []const f64,
     ): HistogramFamily ! PrometheusError {
-        const copy = alloc.dupe(f64, bounds) catch return PrometheusError.OutOfMemory;
+        const copy = unsafe { alloc.dupe(f64, bounds) } catch return PrometheusError.OutOfMemory;
         return HistogramFamily {
             alloc: alloc,
             bucket_bounds: copy,
@@ -402,7 +402,7 @@ pub struct HistogramFamily {
             _.entries.items[i].metric.deinit();
         }
         _.entries.deinit(_.alloc);
-        _.alloc.free(_.bucket_bounds);
+        unsafe { _.alloc.free(_.bucket_bounds); }
     }
 
     pub fn getOrCreate(*_, labels: []const LabelPair): (*Histogram) ! PrometheusError {

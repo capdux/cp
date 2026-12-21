@@ -1,5 +1,7 @@
 // Source: npm/dset@3.1.4 (https://github.com/lukeed/dset, MIT) | Upstream LOC: 35 -> CP LOC: 42 (120.0%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 fn isUnsafeKey(k: []const u8): bool { return std.mem.eql(u8, k, "__proto__") || std.mem.eql(u8, k, "constructor") || std.mem.eql(u8, k, "prototype"); }
 fn parseIndex(k: []const u8): usize? {
     if (k.len == 0) return null;
@@ -34,9 +36,8 @@ pub fn dsetParts(alloc: std.mem.Allocator, obj: *std.json.Value, keys: []const [
     try cur.object.put(alloc, last, val);
 }
 pub fn dset(alloc: std.mem.Allocator, obj: *std.json.Value, path: []const u8, val: std.json.Value): !void {
-    let parts: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer parts.deinit(alloc);
+    let parts = ManagedVec<[]const u8>.init(alloc);
     let it = std.mem.splitScalar(u8, path, '.');
-    while (seg := it.next()) try parts.append(alloc, seg);
+    while (seg := it.next()) try parts.push(seg);
     try dsetParts(alloc, obj, parts.items, val);
 }

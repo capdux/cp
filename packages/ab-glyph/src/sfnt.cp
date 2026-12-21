@@ -3,6 +3,8 @@
 // `cmap` (Format 0/4/6/12), `loca` (short/long), `glyf` (simple + compound contours), `kern` (Format 0), `fvar`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { point } from "ab-glyph-rasterizer";
 import {
     InvalidFont,
@@ -638,13 +640,12 @@ fn decodeSimpleGlyph(
     let pos: usize = 10;
     if (pos + num_contours * 2 + 2 > gdata.len) return false;
 
-    let end_pts: std.ArrayList(u16) = .empty;
-    defer end_pts.deinit(alloc);
+    let end_pts = ManagedVec<u16>.init(alloc);
 
     let max_pt: usize = 0;
     for (c of 0..num_contours) {
         const ep = readU16(gdata, pos + c * 2) orelse return false;
-        end_pts.append(alloc, ep) catch return false;
+        end_pts.push(ep) catch return false;
         if (@as(usize, @intCast(ep)) > max_pt) max_pt = @as(usize, @intCast(ep));
     }
     pos += num_contours * 2;
@@ -654,14 +655,13 @@ fn decodeSimpleGlyph(
     if (pos > gdata.len) return false;
 
     const num_points = max_pt + 1;
-    let flags: std.ArrayList(u8) = .empty;
-    defer flags.deinit(alloc);
+    let flags = OwnedBytes.init(alloc);
 
     while (flags.items.len < num_points) {
         if (pos >= gdata.len) return false;
         const fl = gdata[pos];
         pos += 1;
-        flags.append(alloc, fl) catch return false;
+        flags.appendByte(fl) catch return false;
         if ((fl & 0x08) != 0) {
             if (pos >= gdata.len) return false;
             const rep = gdata[pos];
@@ -669,13 +669,12 @@ fn decodeSimpleGlyph(
             for (r of 0..@as(usize, @intCast(rep))) {
                 * = r;
                 if (flags.items.len >= num_points) break;
-                flags.append(alloc, fl) catch return false;
+                flags.appendByte(fl) catch return false;
             }
         }
     }
 
-    let pts: std.ArrayList(GlyfPoint) = .empty;
-    defer pts.deinit(alloc);
+    let pts = ManagedVec<GlyfPoint>.init(alloc);
 
     let cur_x: i32 = 0;
     for (i of 0..num_points) {
@@ -690,7 +689,7 @@ fn decodeSimpleGlyph(
             pos += 2;
             cur_x += @as(i32, @intCast(dx));
         }
-        pts.append(alloc, GlyfPoint {
+        pts.push(GlyfPoint {
             x: @as(f32, @floatFromInt(cur_x)),
             y: 0.0,
             on_curve: (fl & 0x01) != 0,

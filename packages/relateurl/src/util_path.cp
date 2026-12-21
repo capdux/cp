@@ -1,19 +1,21 @@
 // Path segment utilities (1:1 port of lib/util/path.js)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub fn joinPath(alloc: std.mem.Allocator, path_array: []const []const u8): ![]const u8 {
     if (path_array.len == 0) {
         return "";
     }
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     for (i of 0..path_array.len) {
         if (i > 0) {
-            try out.append(alloc, '/');
+            try out.appendByte('/');
         }
-        try out.appendSlice(alloc, path_array[i]);
+        try out.appendSlice(path_array[i]);
     }
-    try out.append(alloc, '/');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('/');
+    return out.toOwnedSlice();
 }
 
 pub fn resolveDotSegments(
@@ -55,7 +57,7 @@ pub fn concatPaths(
     first: []const []const u8,
     second: []const []const u8,
 ): ![]const []const u8 {
-    let out = try alloc.alloc([]const u8, first.len + second.len);
+    let out = try unsafe { alloc.alloc([]const u8, first.len + second.len) };
     for (i of 0..first.len) {
         out[i] = first[i];
     }
@@ -66,7 +68,7 @@ pub fn concatPaths(
 }
 
 pub fn prependSlash(alloc: std.mem.Allocator, joined: []const u8): ![]const u8 {
-    let out = try alloc.alloc(u8, joined.len + 1);
+    let out = try unsafe { alloc.alloc(u8, joined.len + 1) };
     out[0] = '/';
     @memcpy(out[1..], joined);
     return out;

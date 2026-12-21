@@ -1,5 +1,7 @@
 // impl_more::macro_engine — Declarative macro catalog, invocation parser & trait expansion batcher
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { AsRefSpec, genAsMut, genAsRef, genAsRefBundle } from "./as_ref.cp";
 import { DerefSpec, genDeref, genDerefBundle, genDerefMut } from "./deref.cp";
 import { genForwardDisplay } from "./display.cp";
@@ -94,9 +96,9 @@ pub struct SimpleInvocation {
     pub target_type: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.type_name);
-        if (f := _.field_name) allocator.free(f);
-        allocator.free(_.target_type);
+        unsafe { allocator.free(_.type_name); }
+        if (f := _.field_name) unsafe { allocator.free(f); }
+        unsafe { allocator.free(_.target_type); }
     }
 }
 
@@ -118,22 +120,22 @@ pub fn parseSimpleInvocation(allocator: std.mem.Allocator, src: []const u8): !Si
     let type_name: []u8 = undefined;
     let field_name: ([]u8)? = null;
     if (dot := std.mem.indexOfScalar(u8, lhs, '.')) {
-        type_name = try allocator.dupe(u8, std.mem.trim(u8, lhs[0..dot], " \t"));
-        errdefer allocator.free(type_name);
-        field_name = try allocator.dupe(u8, std.mem.trim(u8, lhs[dot + 1 ..], " \t"));
+        type_name = try unsafe { allocator.dupe(u8, std.mem.trim(u8, lhs[0..dot], " \t")) };
+        errdefer { unsafe { allocator.free(type_name); } }
+        field_name = try unsafe { allocator.dupe(u8, std.mem.trim(u8, lhs[dot + 1 ..], " \t")) };
     } else {
-        type_name = try allocator.dupe(u8, lhs);
+        type_name = try unsafe { allocator.dupe(u8, lhs) };
     }
     errdefer {
-        allocator.free(type_name);
-        if (f := field_name) allocator.free(f);
+        unsafe { allocator.free(type_name); }
+        if (f := field_name) unsafe { allocator.free(f); }
     }
 
     return .{
         .kind = kind,
         .type_name = type_name,
         .field_name = field_name,
-        .target_type = try allocator.dupe(u8, rhs),
+        .target_type = try unsafe { allocator.dupe(u8, rhs) },
     };
 }
 
@@ -181,18 +183,17 @@ pub struct ExpansionBuffer {
     }
 
     pub fn joinAll(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.blocks.items.len) : (i += 1) {
-            if (i > 0) try out.append(allocator, '\n');
-            try out.appendSlice(allocator, _.blocks.items[i]);
+            if (i > 0) try out.appendByte('\n');
+            try out.appendSlice(_.blocks.items[i]);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (b of _.blocks.items) allocator.free(b);
+        for (b of _.blocks.items) unsafe { allocator.free(b); }
         _.blocks.deinit(allocator);
     }
 }

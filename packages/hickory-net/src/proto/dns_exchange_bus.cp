@@ -9,11 +9,11 @@ pub struct QueuedDnsPacket {
     wire_bytes: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, req_id: u64, wire: []const u8): QueuedDnsPacket! {
-        return QueuedDnsPacket{ request_id: req_id, wire_bytes: alloc.dupe(u8, wire)? };
+        return QueuedDnsPacket{ request_id: req_id, wire_bytes: unsafe { alloc.dupe(u8, wire) }? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.wire_bytes.len > 0) alloc.free(_.wire_bytes);
+        if (_.wire_bytes.len > 0) unsafe { alloc.free(_.wire_bytes); }
     }
 }
 
@@ -41,7 +41,7 @@ pub struct BufDnsStreamHandle {
             return DnsNetErr.BufferFull;
         }
         const wire = msg.toBytes(alloc)?;
-        defer alloc.free(wire);
+        defer { unsafe { alloc.free(wire); } }
         const rid = _.next_req_id;
         _.next_req_id += 1;
         _.queue.append(alloc, QueuedDnsPacket.init(alloc, rid, wire)?)?;

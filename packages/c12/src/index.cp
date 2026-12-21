@@ -79,7 +79,7 @@ pub fn mergeConfigValues(allocator: std.mem.Allocator, primary: JsonValue, defau
 }
 
 pub fn parseConfigJsonc(allocator: std.mem.Allocator, raw: []const u8): !JsonValue {
-    const out_buf = try allocator.alloc(u8, raw.len + 1);
+    const out_buf = try unsafe { allocator.alloc(u8, raw.len + 1) };
     const cleaned = minifyJsonc(raw, out_buf) orelse raw;
     const trimmed = trim(cleaned);
     if (trimmed.len == 0) return emptyConfigObject();
@@ -105,7 +105,7 @@ pub fn parseRcSource(allocator: std.mem.Allocator, raw: []const u8): !JsonValue 
         let v = trim(line[(eq + 1)..]);
         if (k.len == 0) continue;
 
-        let jv = JsonValue{ tag: .String, str_val: try allocator.dupe(u8, v) };
+        let jv = JsonValue{ tag: .String, str_val: try unsafe { allocator.dupe(u8, v) } };
         if (strEq(v, "true")) {
             jv = JsonValue{ tag: .Bool, bool_val: true };
         } else if (strEq(v, "false")) {
@@ -113,11 +113,11 @@ pub fn parseRcSource(allocator: std.mem.Allocator, raw: []const u8): !JsonValue 
         } else if (strEq(v, "null")) {
             jv = JsonValue{ tag: .Null };
         } else if (v.len >= 2 && v[0] == '"' && v[v.len - 1] == '"') {
-            jv = JsonValue{ tag: .String, str_val: try allocator.dupe(u8, v[1..(v.len - 1)]) };
+            jv = JsonValue{ tag: .String, str_val: try unsafe { allocator.dupe(u8, v[1..(v.len - 1)]) } };
         } else if (num := std.fmt.parseFloat(f64, v) catch null) {
             jv = JsonValue{ tag: .Number, num_val: num };
         }
-        try fields.append(allocator, JsonField{ key: try allocator.dupe(u8, k), value: jv });
+        try fields.append(allocator, JsonField{ key: try unsafe { allocator.dupe(u8, k) }, value: jv });
     }
     return JsonValue{ tag: .Object, obj_val: try fields.toOwnedSlice(allocator) };
 }
@@ -175,19 +175,19 @@ pub fn applyEnvConfig(allocator: std.mem.Allocator, config: JsonValue, env_names
 fn joinTwo(allocator: std.mem.Allocator, a: []const u8, b: []const u8): ![]u8 {
     let buf: [4096]u8 = undefined;
     const parts: [2][]const u8 = [a, b];
-    return try allocator.dupe(u8, joinPosix(parts[0..], buf[0..]));
+    return try unsafe { allocator.dupe(u8, joinPosix(parts[0..], buf[0..])) };
 }
 
 fn joinThree(allocator: std.mem.Allocator, a: []const u8, b: []const u8, c: []const u8): ![]u8 {
     let buf: [4096]u8 = undefined;
     const parts: [3][]const u8 = [a, b, c];
-    return try allocator.dupe(u8, joinPosix(parts[0..], buf[0..]));
+    return try unsafe { allocator.dupe(u8, joinPosix(parts[0..], buf[0..])) };
 }
 
 fn resolveConfigFileCandidate(allocator: std.mem.Allocator, cwd: []const u8, base_name: []const u8): !([]u8)? {
     const direct = try joinTwo(allocator, cwd, base_name);
     if (exists(direct)) return direct;
-    allocator.free(direct);
+    unsafe { allocator.free(direct); }
 
     const exts: [3][]const u8 = [".json", ".jsonc", ".json5"];
     for (i of 0..exts.len) {
@@ -195,18 +195,18 @@ fn resolveConfigFileCandidate(allocator: std.mem.Allocator, cwd: []const u8, bas
         const with_ext = std.fmt.bufPrint(&name_buf, "{s}{s}", .{ base_name, exts[i] }) catch continue;
         const cand = try joinTwo(allocator, cwd, with_ext);
         if (exists(cand)) return cand;
-        allocator.free(cand);
+        unsafe { allocator.free(cand); }
 
         const dot_cand = try joinThree(allocator, cwd, ".config", with_ext);
         if (exists(dot_cand)) return dot_cand;
-        allocator.free(dot_cand);
+        unsafe { allocator.free(dot_cand); }
 
         if (endsWith(base_name, ".config")) {
             const stripped = base_name[0..(base_name.len - 7)];
             const stripped_ext = std.fmt.bufPrint(&name_buf, "{s}{s}", .{ stripped, exts[i] }) catch continue;
             const s_cand = try joinThree(allocator, cwd, ".config", stripped_ext);
             if (exists(s_cand)) return s_cand;
-            allocator.free(s_cand);
+            unsafe { allocator.free(s_cand); }
         }
     }
     return null;
@@ -270,7 +270,7 @@ fn loadLayerFromDir(
     const found_opt = try resolveConfigFileCandidate(allocator, dir, cfg_name);
     const found = found_opt orelse return null;
     if (opts.dedupe_layers && hasSeen(seen.items, found)) {
-        allocator.free(found);
+        unsafe { allocator.free(found); }
         return null;
     }
     try seen.append(allocator, found);
@@ -370,7 +370,7 @@ pub fn loadConfig(allocator: std.mem.Allocator, opts: LoadConfigOptions): !Resol
     let rc_cfg: JsonValue? = null;
     if (opts.rc_enabled && rc_name.len > 0) {
         const rc_path = try joinTwo(allocator, cwd, rc_name);
-        defer allocator.free(rc_path);
+        defer { unsafe { allocator.free(rc_path); } }
         if (exists(rc_path)) {
             rc_cfg = try parseRcSource(allocator, readFileSync(rc_path));
         }
@@ -379,7 +379,7 @@ pub fn loadConfig(allocator: std.mem.Allocator, opts: LoadConfigOptions): !Resol
     let pkg_cfg: JsonValue? = null;
     if (pkg_key := opts.package_json_key) {
         const pkg_path = try joinTwo(allocator, cwd, "package.json");
-        defer allocator.free(pkg_path);
+        defer { unsafe { allocator.free(pkg_path); } }
         if (exists(pkg_path)) {
             if (pkg_json := JSON.parse(allocator, readFileSync(pkg_path)) catch null) {
                 pkg_cfg = getJsonField(pkg_json, pkg_key);
@@ -427,7 +427,7 @@ pub fn loadConfig(allocator: std.mem.Allocator, opts: LoadConfigOptions): !Resol
     }
 
     const resolved_file = if (ml := main_layer)
-        (if (cf := ml.config_file) try allocator.dupe(u8, cf) else null)
+        (if (cf := ml.config_file) try unsafe { allocator.dupe(u8, cf) } else null)
     else
         null;
 
@@ -467,7 +467,7 @@ pub struct UpdateConfigResult {
     pub created: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.config_file);
+        unsafe { allocator.free(_.config_file); }
     }
 }
 

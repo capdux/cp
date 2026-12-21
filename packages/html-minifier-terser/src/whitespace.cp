@@ -1,5 +1,7 @@
 // html-minifier-terser/src/whitespace.cp — Whitespace collapsing, inline CSS/JS minifiers & attribute serialization
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, strEq, trim } from "cap:ascii";
 import { MinifyOptions } from "./options.cp";
 import { canRemoveAttributeQuotes, isBooleanAttribute, isInlineTag } from "./tags.cp";
@@ -17,21 +19,20 @@ pub fn trimWhitespace(s: []const u8): []const u8 {
 }
 
 pub fn collapseWhitespaceAll(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let in_ws = false;
     for (c of s) {
         if (isHtmlWhitespace(c)) {
             if (!in_ws) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 in_ws = true;
             }
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
             in_ws = false;
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn collapseWhitespace(
@@ -60,22 +61,21 @@ pub fn collapseWhitespace(
     }
 
     const core = trimWhitespace(input);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (core.len == 0) {
         if (options.preserve_line_breaks && (leading_nl || trailing_nl)) {
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         } else if (options.conservative_collapse && input.len > 0) {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
         } else if (!trim_left && !trim_right && input.len > 0) {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     if (has_leading_ws && (!trim_left || options.conservative_collapse)) {
-        try out.append(allocator, if (options.preserve_line_breaks && leading_nl) '\n' else ' ');
+        try out.appendByte(if (options.preserve_line_breaks && leading_nl) '\n' else ' ');
     }
 
     let in_ws = false;
@@ -86,18 +86,18 @@ pub fn collapseWhitespace(
             if (c == '\n' || c == '\r') saw_nl = true;
         } else {
             if (in_ws) {
-                try out.append(allocator, if (options.preserve_line_breaks && saw_nl) '\n' else ' ');
+                try out.appendByte(if (options.preserve_line_breaks && saw_nl) '\n' else ' ');
                 in_ws = false;
                 saw_nl = false;
             }
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
 
     if (has_trailing_ws && (!trim_right || options.conservative_collapse)) {
-        try out.append(allocator, if (options.preserve_line_breaks && trailing_nl) '\n' else ' ');
+        try out.appendByte(if (options.preserve_line_breaks && trailing_nl) '\n' else ' ');
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn collapseWhitespaceSmart(
@@ -283,18 +283,17 @@ pub fn buildAttr(
     is_last: bool,
     options: MinifyOptions,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, attr_name);
-    if (attr_value == null) return try out.toOwnedSlice(allocator);
+    try out.appendSlice(attr_name);
+    if (attr_value == null) return try out.toOwnedSlice();
 
     const val = attr_value.?;
     if (options.collapse_boolean_attributes && isBooleanAttribute(attr_name)) {
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
-    try out.append(allocator, '=');
+    try out.appendByte('=');
 
     let unquoted = options.remove_attribute_quotes && canRemoveAttributeQuotes(val);
     if (unquoted && is_last && has_unary_slash && val.len > 0 && val[val.len - 1] == '/') {
@@ -302,8 +301,8 @@ pub fn buildAttr(
     }
 
     if (unquoted) {
-        try out.appendSlice(allocator, val);
-        return try out.toOwnedSlice(allocator);
+        try out.appendSlice(val);
+        return try out.toOwnedSlice();
     }
 
     let quote: u8 = '"';

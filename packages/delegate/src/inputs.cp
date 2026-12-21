@@ -1,6 +1,8 @@
 // Delegated method input, argument modifier, closure/match target, and turbofish helpers.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { DelegateError } from "./attributes.cp";
 
 /// Parameter-level modifier (`#[into]`, `#[as_ref]`, `#[newtype]`).
@@ -20,7 +22,7 @@ pub enum ArgumentModifier {
 
     pub fn applyToArg(allocator: std.mem.Allocator, ident: []const u8): ![]u8 {
         return switch (_) {
-            .None => allocator.dupe(u8, ident),
+            .None => unsafe { allocator.dupe(u8, ident) },
             .Into => std.fmt.allocPrint(allocator, "{s}.into()", .{ident}),
             .AsRef => std.fmt.allocPrint(allocator, "{s}.as_ref()", .{ident}),
             .Newtype => std.fmt.allocPrint(allocator, "{s}.0", .{ident}),
@@ -155,13 +157,12 @@ pub struct DelegatedSegment {
 pub fn formatTurbofishGenerics(allocator: std.mem.Allocator, generics: []const u8): ![]u8 {
     let t = std.mem.trim(u8, generics, " \t\r\n");
     if (t.len < 2 or t[0] != '<' or t[t.len - 1] != '>') {
-        return allocator.dupe(u8, "");
+        return unsafe { allocator.dupe(u8, "") };
     }
     const inner = std.mem.trim(u8, t[1 .. t.len - 1], " \t\r\n");
-    if (inner.len == 0) return allocator.dupe(u8, "");
+    if (inner.len == 0) return unsafe { allocator.dupe(u8, "") };
 
-    let params: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer params.deinit(allocator);
+    let params = ManagedVec<[]const u8>.init(allocator);
 
     let depth: usize = 0;
     let start: usize = 0;
@@ -183,23 +184,22 @@ pub fn formatTurbofishGenerics(allocator: std.mem.Allocator, generics: []const u
                 const end_col = std.mem.indexOfScalar(u8, param, ':') orelse param.len;
                 const end_eq = std.mem.indexOfScalar(u8, param[0..end_col], '=') orelse end_col;
                 const ident = std.mem.trim(u8, param[0..end_eq], " \t\r\n");
-                if (ident.len > 0) try params.append(allocator, ident);
+                if (ident.len > 0) try params.push(ident);
             }
             start = i + 1;
         }
         i += 1;
     }
 
-    if (params.items.len == 0) return allocator.dupe(u8, "");
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "::<");
+    if (params.items.len == 0) return unsafe { allocator.dupe(u8, "") };
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("::<");
     let k: usize = 0;
     while (k < params.items.len) {
-        if (k > 0) try out.appendSlice(allocator, ", ");
-        try out.appendSlice(allocator, params.items[k]);
+        if (k > 0) try out.appendSlice(", ");
+        try out.appendSlice(params.items[k]);
         k += 1;
     }
-    try out.append(allocator, '>');
-    return out.toOwnedSlice(allocator);
+    try out.appendByte('>');
+    return out.toOwnedSlice();
 }

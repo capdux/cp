@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// State of a single field header + payload stream in `LazyMultipartReader`.
 pub enum FieldEmitPhase: u8 {
     Boundary = 0,
@@ -25,8 +27,8 @@ pub struct PreparedField {
             "Content-Disposition: form-data; name=\"{s}\"\r\n\r\n",
             .{name},
         );
-        errdefer allocator.free(hdr);
-        const body = try allocator.dupe(u8, value);
+        errdefer { unsafe { allocator.free(hdr); } }
+        const body = try unsafe { allocator.dupe(u8, value) };
         return PreparedField {
             allocator: allocator,
             header_bytes: hdr,
@@ -41,16 +43,15 @@ pub struct PreparedField {
         content_type: ([]const u8)?,
         data: []const u8,
     ): !PreparedField {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "Content-Disposition: form-data; name=\"");
-        try out.appendSlice(allocator, name);
-        try out.append(allocator, '"');
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("Content-Disposition: form-data; name=\"");
+        try out.appendSlice(name);
+        try out.appendByte('"');
         if (fname := filename) {
             if (fname.len > 0) {
-                try out.appendSlice(allocator, "; filename=\"");
-                try out.appendSlice(allocator, fname);
-                try out.append(allocator, '"');
+                try out.appendSlice("; filename=\"");
+                try out.appendSlice(fname);
+                try out.appendByte('"');
             }
         }
         try out.appendSlice(allocator, "\r\n");
@@ -63,8 +64,8 @@ pub struct PreparedField {
         }
         try out.appendSlice(allocator, "\r\n");
         const hdr = try out.toOwnedSlice(allocator);
-        errdefer allocator.free(hdr);
-        const body = try allocator.dupe(u8, data);
+        errdefer { unsafe { allocator.free(hdr); } }
+        const body = try unsafe { allocator.dupe(u8, data) };
         return PreparedField {
             allocator: allocator,
             header_bytes: hdr,
@@ -73,8 +74,8 @@ pub struct PreparedField {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.header_bytes);
-        _.allocator.free(_.payload);
+        unsafe { _.allocator.free(_.header_bytes); }
+        unsafe { _.allocator.free(_.payload); }
     }
 
     pub fn encodedLen(boundary_len: usize): usize {
@@ -97,12 +98,12 @@ pub struct LazyMultipartReader {
     pub finished: bool,
 
     pub static fn init(allocator: std.mem.Allocator, boundary: []const u8): !LazyMultipartReader {
-        const b_dup = try allocator.dupe(u8, boundary);
-        errdefer allocator.free(b_dup);
+        const b_dup = try unsafe { allocator.dupe(u8, boundary) };
+        errdefer { unsafe { allocator.free(b_dup); } }
         const b_line = try std.fmt.allocPrint(allocator, "--{s}\r\n", .{boundary});
-        errdefer allocator.free(b_line);
+        errdefer { unsafe { allocator.free(b_line); } }
         const c_line = try std.fmt.allocPrint(allocator, "--{s}--\r\n", .{boundary});
-        errdefer allocator.free(c_line);
+        errdefer { unsafe { allocator.free(c_line); } }
         return LazyMultipartReader {
             allocator: allocator,
             boundary: b_dup,
@@ -118,9 +119,9 @@ pub struct LazyMultipartReader {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.boundary);
-        _.allocator.free(_.boundary_line);
-        _.allocator.free(_.closing_line);
+        unsafe { _.allocator.free(_.boundary); }
+        unsafe { _.allocator.free(_.boundary_line); }
+        unsafe { _.allocator.free(_.closing_line); }
         let i: usize = 0;
         while (i < _.fields.items.len) {
             _.fields.items[i].deinit();
@@ -226,15 +227,14 @@ pub struct LazyMultipartReader {
 
     /// Drains the entire streaming multipart payload into an owned byte slice using `chunk_size` reads.
     pub fn readAllAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let buf: [256]u8 = undefined;
         while (true) {
             const n = _.read(buf[0..]);
             if (n == 0) break;
-            try out.appendSlice(allocator, buf[0..n]);
+            try out.appendSlice(buf[0..n]);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 

@@ -2,6 +2,8 @@
 // Mirrors crates.io/ruzstd/src/encoding/{frame_compressor,frame_header,block_header,match_generator,blocks/compressed,levels/fastest}.rs.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { BitWriter } from "./bit_io.cp";
 import {
     ZSTD_MAGIC_NUMBER,
@@ -240,8 +242,8 @@ pub fn generateMatches(
     const hlog: u5 = level.hashLog();
     const hshift: u5 = @intCast(32 - @as(u6, hlog));
     const table_len: usize = @as(usize, 1) << hlog;
-    let hash_table = try alloc.alloc(u32, table_len);
-    defer alloc.free(hash_table);
+    let hash_table = try unsafe { alloc.alloc(u32, table_len) };
+    defer { unsafe { alloc.free(hash_table); } }
     @memset(hash_table, 0xffff_ffff);
 
     let anchor: usize = 0;
@@ -621,18 +623,17 @@ pub fn compressToVec(alloc: std.mem.Allocator, input: []const u8, level: Compres
 
 /// Write a Zstandard skippable frame wrapping arbitrary user metadata `payload`.
 pub fn writeSkippableFrame(alloc: std.mem.Allocator, magic_variant: u4, payload: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     const magic: u32 = 0x184D_2A50 | @as(u32, magic_variant);
-    try out.append(alloc, @intCast(magic & 0xff));
-    try out.append(alloc, @intCast((magic >> 8) & 0xff));
-    try out.append(alloc, @intCast((magic >> 16) & 0xff));
-    try out.append(alloc, @intCast((magic >> 24) & 0xff));
+    try out.appendByte(@intCast(magic & 0xff));
+    try out.appendByte(@intCast((magic >> 8) & 0xff));
+    try out.appendByte(@intCast((magic >> 16) & 0xff));
+    try out.appendByte(@intCast((magic >> 24) & 0xff));
     const sz: u32 = @intCast(payload.len);
-    try out.append(alloc, @intCast(sz & 0xff));
-    try out.append(alloc, @intCast((sz >> 8) & 0xff));
-    try out.append(alloc, @intCast((sz >> 16) & 0xff));
-    try out.append(alloc, @intCast((sz >> 24) & 0xff));
-    try out.appendSlice(alloc, payload);
-    return try out.toOwnedSlice(alloc);
+    try out.appendByte(@intCast(sz & 0xff));
+    try out.appendByte(@intCast((sz >> 8) & 0xff));
+    try out.appendByte(@intCast((sz >> 16) & 0xff));
+    try out.appendByte(@intCast((sz >> 24) & 0xff));
+    try out.appendSlice(payload);
+    return try out.toOwnedSlice();
 }

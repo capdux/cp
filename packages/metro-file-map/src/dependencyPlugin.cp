@@ -11,11 +11,11 @@ import { extractDependenciesPacked } from "./fileProcessor.cp";
 /// dynamic `import(...)`, `jest.requireActual(...)`, and `jest.requireMock(...)`.
 pub fn extractDependencies(allocator: std.mem.Allocator, code: []const u8): ([][]u8)! {
     const packed_str = try extractDependenciesPacked(allocator, code);
-    defer allocator.free(packed_str);
+    defer { unsafe { allocator.free(packed_str); } }
 
     let out = std.ArrayList([]u8).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
     if (packed_str.len == 0) return out.toOwnedSlice(allocator);
@@ -23,7 +23,7 @@ pub fn extractDependencies(allocator: std.mem.Allocator, code: []const u8): ([][
     let it = std.mem.splitScalar(u8, packed_str, DEPENDENCY_DELIM);
     while (seg := it.next()) {
         if (seg.len > 0) {
-            try out.append(allocator, try allocator.dupe(u8, seg));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, seg) });
         }
     }
     return out.toOwnedSlice(allocator);
@@ -57,12 +57,12 @@ pub struct DependencyPlugin {
 
     pub fn deinit(*_) {
         _.deps_by_file.deinit();
-        for (s of _.owned_strings.items) _.allocator.free(s);
+        for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
         _.owned_strings.deinit(_.allocator);
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
-        const dup = try _.allocator.dupe(u8, s);
+        const dup = try unsafe { _.allocator.dupe(u8, s) };
         try _.owned_strings.append(_.allocator, dup);
         return dup;
     }
@@ -88,7 +88,7 @@ pub struct DependencyPlugin {
     }
 
     pub fn getDependencies(allocator: std.mem.Allocator, normal_path: []const u8): ([][]const u8)! {
-        const packed_str = _.deps_by_file.get(normal_path) orelse return allocator.alloc([]const u8, 0);
+        const packed_str = _.deps_by_file.get(normal_path) orelse return unsafe { allocator.alloc([]const u8, 0) };
         return unpackDependencies(allocator, packed_str);
     }
 
@@ -133,12 +133,12 @@ pub struct FileDataPlugin {
 
     pub fn deinit(*_) {
         _.data.deinit();
-        for (s of _.owned_strings.items) _.allocator.free(s);
+        for (s of _.owned_strings.items) unsafe { _.allocator.free(s); }
         _.owned_strings.deinit(_.allocator);
     }
 
     fn intern(*_, s: []const u8): ([]const u8)! {
-        const dup = try _.allocator.dupe(u8, s);
+        const dup = try unsafe { _.allocator.dupe(u8, s) };
         try _.owned_strings.append(_.allocator, dup);
         return dup;
     }

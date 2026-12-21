@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
@@ -282,21 +283,19 @@ pub fn matchFontCandidates(
 
     const use_width = findBestWidth(candidates, target_width);
 
-    let after_width: std.ArrayList(FontMatchCandidate) = .empty;
-    defer after_width.deinit(alloc);
+    let after_width = ManagedVec<FontMatchCandidate>.init(alloc);
     for (c of candidates) {
         if (c.width_pct == use_width) {
-            after_width.append(alloc, c) catch return candidates[0].index;
+            after_width.push(c) catch return candidates[0].index;
         }
     }
     if (after_width.items.len == 0) return candidates[0].index;
 
     const use_style = resolveBestStyle(after_width.items, style, synthesize_style);
-    let after_style: std.ArrayList(FontMatchCandidate) = .empty;
-    defer after_style.deinit(alloc);
+    let after_style = ManagedVec<FontMatchCandidate>.init(alloc);
     for (c of after_width.items) {
         if (c.style.eql(use_style)) {
-            after_style.append(alloc, c) catch return after_width.items[0].index;
+            after_style.push(c) catch return after_width.items[0].index;
         }
     }
     const pool = if (after_style.items.len > 0) after_style.items else after_width.items;

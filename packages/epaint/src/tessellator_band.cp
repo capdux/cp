@@ -1,5 +1,7 @@
 // packages/epaint/src/tessellator_band.cp — Dedicated varying-width BandShape tessellator (pinches, inside/middle/outside strokes, caps & AA feathering)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Pos2, pos2, Rangef, Rect, Rot2, Vec2, vec2, lerpF32 } from "../../emath/src/index.cp";
 import { Color32 } from "../../ecolor/src/index.cp";
 import { Mesh, Vertex } from "./mesh.cp";
@@ -182,12 +184,10 @@ pub fn tessellateBandRun(
     if (!has_fill && !has_stroke) return;
 
     // 1. Precompute mitered top and bottom outward normals for each sample.
-    let top_normals: std.ArrayListUnmanaged(Vec2) = .empty;
-    defer top_normals.deinit(alloc);
-    let bot_normals: std.ArrayListUnmanaged(Vec2) = .empty;
-    defer bot_normals.deinit(alloc);
-    top_normals.ensureTotalCapacity(alloc, n)?;
-    bot_normals.ensureTotalCapacity(alloc, n)?;
+    let top_normals = ManagedVec<Vec2>.init(alloc);
+    let bot_normals = ManagedVec<Vec2>.init(alloc);
+    top_normals.reserve(n)?;
+    bot_normals.reserve(n)?;
 
     for (i of 0..n) {
         if (i == 0) {
@@ -293,9 +293,8 @@ pub fn tessellateBandRun(
 
     // 3. Tessellate the outline stroke around the entire band loop (top edge + right cap + bottom edge + left cap).
     if (has_stroke) {
-        let loop_pts: std.ArrayListUnmanaged(PathPoint) = .empty;
-        defer loop_pts.deinit(alloc);
-        loop_pts.ensureTotalCapacity(alloc, 2 * n)?;
+        let loop_pts = ManagedVec<PathPoint>.init(alloc);
+        loop_pts.reserve(2 * n)?;
 
         // Top edge left-to-right.
         for (i of 0..n) {

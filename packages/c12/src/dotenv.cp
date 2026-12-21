@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { exists, readFileSync } from "cap:fs";
 import { joinPosix } from "cap:path";
 import { strEq, startsWith, endsWith, trim } from "cap:ascii";
@@ -17,8 +19,8 @@ pub struct EnvMap {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (i of 0.._.entries.items.len) {
-            allocator.free(_.entries.items[i].key);
-            allocator.free(_.entries.items[i].value);
+            unsafe { allocator.free(_.entries.items[i].key); }
+            unsafe { allocator.free(_.entries.items[i].value); }
         }
         _.entries.deinit(allocator);
     }
@@ -37,15 +39,15 @@ pub struct EnvMap {
     pub fn set(*_, allocator: std.mem.Allocator, key: []const u8, value: []const u8): !void {
         for (i of 0.._.entries.items.len) {
             if (strEq(_.entries.items[i].key, key)) {
-                const dup_v = try allocator.dupe(u8, value);
-                allocator.free(_.entries.items[i].value);
+                const dup_v = try unsafe { allocator.dupe(u8, value) };
+                unsafe { allocator.free(_.entries.items[i].value); }
                 _.entries.items[i].value = dup_v;
                 return;
             }
         }
-        const dup_k = try allocator.dupe(u8, key);
-        errdefer allocator.free(dup_k);
-        const dup_v = try allocator.dupe(u8, value);
+        const dup_k = try unsafe { allocator.dupe(u8, key) };
+        errdefer { unsafe { allocator.free(dup_k); } }
+        const dup_v = try unsafe { allocator.dupe(u8, value) };
         try _.entries.append(allocator, EnvEntry{ key: dup_k, value: dup_v });
     }
 }
@@ -82,31 +84,30 @@ pub fn parseEnvSource(allocator: std.mem.Allocator, src: []const u8): !EnvMap {
             const quote = val[0];
             const inner = val[1..(val.len - 1)];
             if (quote == '"') {
-                let unesc: std.ArrayList(u8) = .empty;
-                defer unesc.deinit(allocator);
+                let unesc = OwnedBytes.init(allocator);
                 let i: usize = 0;
                 while (i < inner.len) {
                     if (inner[i] == '\\' && i + 1 < inner.len) {
                         const nxt = inner[i + 1];
                         if (nxt == 'n') {
-                            try unesc.append(allocator, '\n');
+                            try unesc.appendByte('\n');
                             i += 2;
                             continue;
                         } else if (nxt == 'r') {
-                            try unesc.append(allocator, '\r');
+                            try unesc.appendByte('\r');
                             i += 2;
                             continue;
                         } else if (nxt == 't') {
-                            try unesc.append(allocator, '\t');
+                            try unesc.appendByte('\t');
                             i += 2;
                             continue;
                         } else if (nxt == '"' || nxt == '\\') {
-                            try unesc.append(allocator, nxt);
+                            try unesc.appendByte(nxt);
                             i += 2;
                             continue;
                         }
                     }
-                    try unesc.append(allocator, inner[i]);
+                    try unesc.appendByte(inner[i]);
                     i += 1;
                 }
                 try map.set(allocator, key, unesc.items);
@@ -243,22 +244,22 @@ fn interpolateValue(
             continue;
         }
         const vref = ref_opt.?;
-        defer if (dv := vref.default_val) allocator.free(dv);
+        defer if (dv := vref.default_val) unsafe { allocator.free(dv); }
 
         if (containsKey(parents.items, vref.key)) {
             if (dv := vref.default_val) {
                 const sub = try interpolateValue(allocator, raw_map, dv, parents);
-                defer allocator.free(sub);
+                defer { unsafe { allocator.free(sub); } }
                 try result.appendSlice(allocator, sub);
                 idx = vref.end;
                 continue;
             }
             result.deinit(allocator);
-            return try allocator.dupe(u8, "");
+            return try unsafe { allocator.dupe(u8, "") };
         }
 
         let resolved_owned: ([]u8)? = null;
-        defer if (ro := resolved_owned) allocator.free(ro);
+        defer if (ro := resolved_owned) unsafe { allocator.free(ro); }
 
         if (raw_v := raw_map.get(vref.key)) {
             try parents.append(allocator, vref.key);
@@ -277,7 +278,7 @@ fn interpolateValue(
 
         if (use_default) {
             const sub = try interpolateValue(allocator, raw_map, vref.default_val.?, parents);
-            defer allocator.free(sub);
+            defer { unsafe { allocator.free(sub); } }
             try result.appendSlice(allocator, sub);
         } else if (ro := resolved_owned) {
             try result.appendSlice(allocator, ro);
@@ -303,7 +304,7 @@ pub fn interpolateEnv(allocator: std.mem.Allocator, target: *EnvMap): !void {
         parents.clearRetainingCapacity();
         try parents.append(allocator, key);
         const expanded = try interpolateValue(allocator, &snapshot, val, &parents);
-        allocator.free(target.entries.items[i].value);
+        unsafe { allocator.free(target.entries.items[i].value); }
         target.entries.items[i].value = expanded;
     }
 }
@@ -311,8 +312,7 @@ pub fn interpolateEnv(allocator: std.mem.Allocator, target: *EnvMap): !void {
 pub fn loadDotenv(allocator: std.mem.Allocator, options: DotenvOptions, base_env: (*const EnvMap)?): !EnvMap {
     let env = EnvMap.init();
     errdefer env.deinit(allocator);
-    let dotenv_keys: std.ArrayList([]const u8) = .empty;
-    defer dotenv_keys.deinit(allocator);
+    let dotenv_keys = ManagedVec<[]const u8>.init(allocator);
 
     if (be := base_env) {
         for (i of 0..be.entries.items.len) {
@@ -337,7 +337,7 @@ pub fn loadDotenv(allocator: std.mem.Allocator, options: DotenvOptions, base_env
             if (env.has(k) && !containsKey(dotenv_keys.items, k)) continue;
             try env.set(allocator, k, v);
             if (!containsKey(dotenv_keys.items, k)) {
-                try dotenv_keys.append(allocator, env.entries.items[env.entries.items.len - 1].key);
+                try dotenv_keys.push(env.entries.items[env.entries.items.len - 1].key);
             }
         }
     }

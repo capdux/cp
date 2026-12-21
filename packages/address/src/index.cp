@@ -24,7 +24,7 @@ pub struct NetworkInterfaceInfo {
     pub internal: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name); allocator.free(_.address); allocator.free(_.mac);
+        unsafe { allocator.free(_.name); } unsafe { allocator.free(_.address); } unsafe { allocator.free(_.mac); }
     }
 }
 
@@ -34,9 +34,9 @@ pub struct AddressInfo {
     pub mac: ([]u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (v := _.ip) allocator.free(v);
-        if (v := _.ipv6) allocator.free(v);
-        if (v := _.mac) allocator.free(v);
+        if (v := _.ip) unsafe { allocator.free(v); }
+        if (v := _.ipv6) unsafe { allocator.free(v); }
+        if (v := _.mac) unsafe { allocator.free(v); }
     }
 }
 
@@ -266,10 +266,10 @@ pub fn collectSystemInterfaces(allocator: std.mem.Allocator): std.ArrayList(Netw
                     const iface_nm = if (is_lo) "lo" else primary_name;
                     const mac_str = if (is_lo) "00:00:00:00:00:00" else primary_mac;
                     try list.append(allocator, NetworkInterfaceInfo{
-                        name: try allocator.dupe(u8, iface_nm),
-                        address: try allocator.dupe(u8, addr_str),
+                        name: try unsafe { allocator.dupe(u8, iface_nm) },
+                        address: try unsafe { allocator.dupe(u8, addr_str) },
                         family: AddressFamily.IPv4,
-                        mac: try allocator.dupe(u8, mac_str),
+                        mac: try unsafe { allocator.dupe(u8, mac_str) },
                         internal: is_lo,
                     });
                 }
@@ -301,10 +301,10 @@ pub fn collectSystemInterfaces(allocator: std.mem.Allocator): std.ArrayList(Netw
                 mac_slice = m.formatWithBuf(MacFormat.colon_lower, &mac_buf);
             }
             try list.append(allocator, NetworkInterfaceInfo{
-                name: try allocator.dupe(u8, ifname),
-                address: try allocator.dupe(u8, formatted),
+                name: try unsafe { allocator.dupe(u8, ifname) },
+                address: try unsafe { allocator.dupe(u8, formatted) },
                 family: AddressFamily.IPv6,
-                mac: try allocator.dupe(u8, mac_slice),
+                mac: try unsafe { allocator.dupe(u8, mac_slice) },
                 scopeid: scope_val,
                 internal: std.mem.eql(u8, ifname, "lo"),
             });
@@ -317,7 +317,7 @@ pub fn collectSystemInterfaces(allocator: std.mem.Allocator): std.ArrayList(Netw
 pub fn parseDnsContent(allocator: std.mem.Allocator, content: []const u8): std.ArrayList([]u8)! {
     let servers: std.ArrayList([]u8) = .empty;
     errdefer {
-        for (s of servers.items) allocator.free(s);
+        for (s of servers.items) unsafe { allocator.free(s); }
         servers.deinit(allocator);
     }
     let it = std.mem.splitScalar(u8, content, '\n');
@@ -328,7 +328,7 @@ pub fn parseDnsContent(allocator: std.mem.Allocator, content: []const u8): std.A
         if (line[10] != ' ' and line[10] != '\t') continue;
         const addr = std.mem.trim(u8, line[10..], " \t");
         if (isValidIpv4(addr)) {
-            try servers.append(allocator, try allocator.dupe(u8, addr));
+            try servers.append(allocator, try unsafe { allocator.dupe(u8, addr) });
         }
     }
     return servers;
@@ -350,7 +350,7 @@ fn freeInterfaces(allocator: std.mem.Allocator, list: *std.ArrayList(NetworkInte
 pub fn ip(allocator: std.mem.Allocator, interface_name: ([]const u8)?): (([]u8)?)! {
     let ifaces = try collectSystemInterfaces(allocator);
     defer freeInterfaces(allocator, &ifaces);
-    if (found := getInterfaceAddressFromList(ifaces.items, AddressFamily.IPv4, interface_name)) return try allocator.dupe(u8, found.address);
+    if (found := getInterfaceAddressFromList(ifaces.items, AddressFamily.IPv4, interface_name)) return try unsafe { allocator.dupe(u8, found.address) };
     return null;
 }
 
@@ -358,7 +358,7 @@ pub fn ip(allocator: std.mem.Allocator, interface_name: ([]const u8)?): (([]u8)?
 pub fn ipv6(allocator: std.mem.Allocator, interface_name: ([]const u8)?): (([]u8)?)! {
     let ifaces = try collectSystemInterfaces(allocator);
     defer freeInterfaces(allocator, &ifaces);
-    if (found := getInterfaceAddressFromList(ifaces.items, AddressFamily.IPv6, interface_name)) return try allocator.dupe(u8, found.address);
+    if (found := getInterfaceAddressFromList(ifaces.items, AddressFamily.IPv6, interface_name)) return try unsafe { allocator.dupe(u8, found.address) };
     return null;
 }
 
@@ -367,13 +367,13 @@ pub fn mac(allocator: std.mem.Allocator, interface_name: ([]const u8)?): (([]u8)
     let ifaces = try collectSystemInterfaces(allocator);
     defer freeInterfaces(allocator, &ifaces);
     if (found := getInterfaceAddressFromList(ifaces.items, AddressFamily.IPv4, interface_name)) {
-        if (!isIgnoredMac(found.mac)) return try allocator.dupe(u8, found.mac);
+        if (!isIgnoredMac(found.mac)) return try unsafe { allocator.dupe(u8, found.mac) };
     }
     if (iface := interface_name) {
         if (m := readInterfaceMacFromDir(allocator, DEFAULT_SYSFS_NET_DIR, iface)) {
             let buf: [17]u8 = undefined;
             const s = m.formatWithBuf(MacFormat.colon_lower, &buf);
-            if (!isIgnoredMac(s)) return try allocator.dupe(u8, s);
+            if (!isIgnoredMac(s)) return try unsafe { allocator.dupe(u8, s) };
         }
     }
     return null;

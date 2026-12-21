@@ -2,6 +2,8 @@
 // Mirrors `figment::value::escape`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { hexVal, hexCharLower } from "cap:ascii";
 
 /// Error kind returned by `escape()`.
@@ -51,7 +53,7 @@ pub struct EscapeError {
             .InvalidEscape => std.fmt.allocPrint(alloc, "invalid escape `\\{c}` at {d}", .{ (_.ch & 0x7F) as u8, _.pos }),
             .InvalidHexEscape => std.fmt.allocPrint(alloc, "invalid hex escape `{c}` at {d}", .{ (_.ch & 0x7F) as u8, _.pos }),
             .InvalidEscapeValue => std.fmt.allocPrint(alloc, "invalid escaped value `0x{X}` at {d}", .{ _.code_val, _.pos }),
-            .UnterminatedString => alloc.dupe(u8, "unterminated"),
+            .UnterminatedString => unsafe { alloc.dupe(u8, "unterminated") },
         };
     }
 }
@@ -73,7 +75,7 @@ pub struct EscapeResult {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.text.len > 0) {
-            alloc.free(_.text);
+            unsafe { alloc.free(_.text); }
         }
         _.text = "";
         _.owned = false;
@@ -138,14 +140,13 @@ fn parseHexEscape(input: []const u8, pos: usize, digits: usize, esc_pos: usize):
 /// Rejects unescaped ASCII control characters other than `\t` (U+0009) and DEL (U+007F).
 /// Zero-allocates (borrows `input`) when no backslashes are present and all characters are valid.
 pub fn escape(alloc: std.mem.Allocator, input: []const u8): EscapeResult! {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let allocated: bool = false;
 
     let pos: usize = 0;
     while (pos < input.len) {
         const decoded = decodeUtf8Char(input, pos) orelse {
-            out.deinit(alloc);
+            out.deinit();
             return EscapeResult{
                 ok: false,
                 err: EscapeError.invalidChar(pos, @as(u21, input[pos])),
@@ -157,46 +158,46 @@ pub fn escape(alloc: std.mem.Allocator, input: []const u8): EscapeResult! {
         if (ch == '\\') {
             if (!allocated) {
                 allocated = true;
-                out.appendSlice(alloc, input[0..pos])?;
+                out.appendSlice(input[0..pos])?;
             }
             const next_pos = pos + 1;
             if (next_pos >= input.len) {
-                out.deinit(alloc);
+                out.deinit();
                 return EscapeResult{ ok: false, err: EscapeError.unterminated(0) };
             }
             const esc_byte = input[next_pos];
             if (esc_byte == '"') {
-                out.append(alloc, '"')?;
+                out.appendByte('"')?;
                 pos = next_pos + 1;
             } else if (esc_byte == '\\') {
-                out.append(alloc, '\\')?;
+                out.appendByte('\\')?;
                 pos = next_pos + 1;
             } else if (esc_byte == 'b') {
-                out.append(alloc, 0x08)?;
+                out.appendByte(0x08)?;
                 pos = next_pos + 1;
             } else if (esc_byte == 'f') {
-                out.append(alloc, 0x0C)?;
+                out.appendByte(0x0C)?;
                 pos = next_pos + 1;
             } else if (esc_byte == 'n') {
-                out.append(alloc, '\n')?;
+                out.appendByte('\n')?;
                 pos = next_pos + 1;
             } else if (esc_byte == 'r') {
-                out.append(alloc, '\r')?;
+                out.appendByte('\r')?;
                 pos = next_pos + 1;
             } else if (esc_byte == 't') {
-                out.append(alloc, '\t')?;
+                out.appendByte('\t')?;
                 pos = next_pos + 1;
             } else if (esc_byte == 'u' || esc_byte == 'U') {
                 const digits: usize = if (esc_byte == 'u') 4 else 8;
                 const hex_res = parseHexEscape(input, next_pos + 1, digits, next_pos);
                 if (!hex_res.ok) {
-                    out.deinit(alloc);
+                    out.deinit();
                     return EscapeResult{ ok: false, err: hex_res.err };
                 }
                 appendUtf8(alloc, *out, hex_res.cp)?;
                 pos = next_pos + 1 + digits;
             } else {
-                out.deinit(alloc);
+                out.deinit();
                 return EscapeResult{
                     ok: false,
                     err: EscapeError.invalidEscape(next_pos, @as(u21, esc_byte)),
@@ -204,11 +205,11 @@ pub fn escape(alloc: std.mem.Allocator, input: []const u8): EscapeResult! {
             }
         } else if (ch == 0x09 || (ch >= 0x20 && ch <= 0x10FFFF && ch != 0x7F)) {
             if (allocated) {
-                out.appendSlice(alloc, input[pos .. pos + ch_len])?;
+                out.appendSlice(input[pos .. pos + ch_len])?;
             }
             pos += ch_len;
         } else {
-            out.deinit(alloc);
+            out.deinit();
             return EscapeResult{
                 ok: false,
                 err: EscapeError.invalidChar(pos, ch),

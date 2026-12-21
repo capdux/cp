@@ -2,6 +2,8 @@
 // Provides deterministic instruction-count profiling without wall-clock dependencies.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { InstructionKind } from "../compiler/instructions.cp";
 
@@ -21,7 +23,7 @@ pub struct SymbolCounter {
     instructions: u64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
     }
 }
 
@@ -82,48 +84,47 @@ pub struct VmProfiler {
 
     /// Formats a human-readable profiling report.
     pub fn formatReportAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const hdr = std.fmt.allocPrint(
             alloc,
             "MiniJinja Profile Report\n  total_steps: {d}\n  peak_stack_depth: {d}\n  peak_frame_depth: {d}\n  emit_raw_bytes: {d}\n  emit_expr_count: {d}\n",
             .{ _.total_steps, _.peak_stack_depth, _.peak_frame_depth, _.emit_raw_bytes, _.emit_expr_count },
         )?;
-        defer alloc.free(hdr);
-        out.appendSlice(alloc, hdr)?;
+        defer { unsafe { alloc.free(hdr); } }
+        out.appendSlice(hdr)?;
 
         if (_.filter_calls.items.len > 0) {
-            out.appendSlice(alloc, "  filters:\n")?;
+            out.appendSlice("  filters:\n")?;
             let i: usize = 0;
             while (i < _.filter_calls.items.len) : (i += 1) {
                 const c = _.filter_calls.items[i];
                 const line = std.fmt.allocPrint(alloc, "    - {s}: {d}\n", .{ c.name, c.calls })?;
-                defer alloc.free(line);
-                out.appendSlice(alloc, line)?;
+                defer { unsafe { alloc.free(line); } }
+                out.appendSlice(line)?;
             }
         }
         if (_.block_calls.items.len > 0) {
-            out.appendSlice(alloc, "  blocks:\n")?;
+            out.appendSlice("  blocks:\n")?;
             let i: usize = 0;
             while (i < _.block_calls.items.len) : (i += 1) {
                 const c = _.block_calls.items[i];
                 const line = std.fmt.allocPrint(alloc, "    - {s}: {d}\n", .{ c.name, c.calls })?;
-                defer alloc.free(line);
-                out.appendSlice(alloc, line)?;
+                defer { unsafe { alloc.free(line); } }
+                out.appendSlice(line)?;
             }
         }
         if (_.function_calls.items.len > 0) {
-            out.appendSlice(alloc, "  functions:\n")?;
+            out.appendSlice("  functions:\n")?;
             let i: usize = 0;
             while (i < _.function_calls.items.len) : (i += 1) {
                 const c = _.function_calls.items[i];
                 const line = std.fmt.allocPrint(alloc, "    - {s}: {d}\n", .{ c.name, c.calls })?;
-                defer alloc.free(line);
-                out.appendSlice(alloc, line)?;
+                defer { unsafe { alloc.free(line); } }
+                out.appendSlice(line)?;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -154,7 +155,7 @@ fn incrementCounter(
         }
     }
     list.append(alloc, SymbolCounter{
-        name: alloc.dupe(u8, sym)?,
+        name: unsafe { alloc.dupe(u8, sym) }?,
         calls: delta,
         instructions: 0,
     })?;

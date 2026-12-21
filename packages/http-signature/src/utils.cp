@@ -1,5 +1,7 @@
 // utils.cp — Algorithm validation, HTTP request container, RFC 1123 date, and SSH fingerprint helpers
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase, strEq, toLowerByte, toUpperByte, isDigit } from "cap:ascii";
 import { findByteInBytes } from "cap:bin";
 import { md5Raw, sha256Raw } from "cap:crypto";
@@ -118,13 +120,13 @@ pub fn validateAlgorithm(algorithm: []const u8): HttpSignatureError!AlgorithmSpe
 }
 
 pub fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     for (i of 0..s.len) out[i] = toLowerByte(s[i]);
     return out;
 }
 
 pub fn toUpperAlloc(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, s.len);
+    let out = try unsafe { alloc.alloc(u8, s.len) };
     for (i of 0..s.len) out[i] = toUpperByte(s[i]);
     return out;
 }
@@ -146,8 +148,8 @@ pub struct HttpRequest {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (h of _.headers.items) {
-            alloc.free(h.name);
-            alloc.free(h.value);
+            unsafe { alloc.free(h.name); }
+            unsafe { alloc.free(h.value); }
         }
         _.headers.deinit(alloc);
     }
@@ -165,13 +167,13 @@ pub struct HttpRequest {
 
     pub fn setHeader(*_, alloc: std.mem.Allocator, name: []const u8, value: []const u8): !void {
         const lower_name = try toLowerAlloc(alloc, name);
-        errdefer alloc.free(lower_name);
-        const dup_val = try alloc.dupe(u8, value);
-        errdefer alloc.free(dup_val);
+        errdefer { unsafe { alloc.free(lower_name); } }
+        const dup_val = try unsafe { alloc.dupe(u8, value) };
+        errdefer { unsafe { alloc.free(dup_val); } }
         for (i of 0.._.headers.items.len) {
             if (strEq(_.headers.items[i].name, lower_name)) {
-                alloc.free(_.headers.items[i].value);
-                alloc.free(lower_name);
+                unsafe { alloc.free(_.headers.items[i].value); }
+                unsafe { alloc.free(lower_name); }
                 _.headers.items[i].value = dup_val;
                 return;
             }
@@ -271,18 +273,17 @@ pub fn sshKeyFingerprint(alloc: std.mem.Allocator, ssh_key_blob: []const u8, use
         let digest: [32]u8 = undefined;
         sha256Raw(&digest, ssh_key_blob);
         const b64 = try encodeAlloc(alloc, &digest, Base64Variant.StandardNoPad);
-        defer alloc.free(b64);
+        defer { unsafe { alloc.free(b64); } }
         return try std.fmt.allocPrint(alloc, "SHA256:{s}", .{b64});
     }
     let digest: [16]u8 = undefined;
     md5Raw(&digest, ssh_key_blob);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (i of 0..16) {
-        if (i > 0) try out.append(alloc, ':');
+        if (i > 0) try out.appendByte(':');
         let hex_buf: [2]u8 = undefined;
         const hex = std.fmt.bufPrint(&hex_buf, "{x:0>2}", .{digest[i]}) catch unreachable;
-        try out.appendSlice(alloc, hex);
+        try out.appendSlice(hex);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

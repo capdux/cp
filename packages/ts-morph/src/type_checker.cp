@@ -221,7 +221,7 @@ pub struct Type {
 
     pub fn getUnionTypes(alloc: std.mem.Allocator): ![]Type {
         if (!_.isUnion()) {
-            let single = try alloc.alloc(Type, 1);
+            let single = try unsafe { alloc.alloc(Type, 1) };
             single[0] = _;
             return single;
         }
@@ -381,7 +381,7 @@ pub struct TypeChecker {
             } else if (k == .VariableStatement) {
                 const vs = VariableStatement{ node: n };
                 const decls = try vs.getDeclarations(_.alloc);
-                defer _.alloc.free(decls);
+                defer { unsafe { _.alloc.free(decls); } }
                 for (d of decls) {
                     const name = d.getName();
                     if (name.len == 0) continue;
@@ -539,7 +539,7 @@ pub struct TypeChecker {
                     const spec = imp.getModuleSpecifierValue();
                     const resolved = try resolveModuleSpecifier(alloc, fs, file_path, spec, base_url);
                     if (r := resolved) {
-                        alloc.free(r);
+                        unsafe { alloc.free(r); }
                     } else {
                         const lc = tree.getLineAndColumnAtPos(n.getStart());
                         try out.append(alloc, Diagnostic{
@@ -589,7 +589,7 @@ pub struct TypeChecker {
             if (no_implicit_any and k == .FunctionDeclaration) {
                 const f = FunctionDeclaration{ node: n };
                 const params = try f.getParameters(alloc);
-                defer alloc.free(params);
+                defer { unsafe { alloc.free(params); } }
                 for (p of params) {
                     if (p.getTypeNode() == null and !p.hasInitializer()) {
                         const lc = tree.getLineAndColumnAtPos(p.node.getStart());

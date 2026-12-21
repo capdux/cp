@@ -1,6 +1,8 @@
 // Source: npm/mdurl@2.1.0 (https://github.com/markdown-it/mdurl, MIT) | Upstream LOC: 541 -> CP LOC: 438 (81.0%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const ENCODE_DEFAULT_CHARS: []const u8 = ";/?:@&=+$,-_.!~*'()#";
 pub const ENCODE_COMPONENT_CHARS: []const u8 = "-_.!~*'()";
 pub const DECODE_DEFAULT_CHARS: []const u8 = ";/?:@&=+$,#";
@@ -355,22 +357,20 @@ pub fn parse(allocator: std.mem.Allocator, url_str: []const u8, slashes_denote_h
                     const valid_prefix = if (label_start > 0) hn[0..label_start - 1] else "";
                     const bit_len = hostnamePartStartLen(part);
 
-                    let hn_buf: std.ArrayListUnmanaged(u8) = .empty;
-                    errdefer hn_buf.deinit(allocator);
+                    let hn_buf = OwnedBytes.init(allocator);
                     if (valid_prefix.len > 0) {
-                        try hn_buf.appendSlice(allocator, valid_prefix);
-                        try hn_buf.append(allocator, '.');
+                        try hn_buf.appendSlice(valid_prefix);
+                        try hn_buf.appendByte('.');
                     }
-                    try hn_buf.appendSlice(allocator, part[0..bit_len]);
-                    u.owned_hostname = try hn_buf.toOwnedSlice(allocator);
+                    try hn_buf.appendSlice(part[0..bit_len]);
+                    u.owned_hostname = try hn_buf.toOwnedSlice();
                     u.hostname = u.owned_hostname;
 
-                    let rest_buf: std.ArrayListUnmanaged(u8) = .empty;
-                    errdefer rest_buf.deinit(allocator);
-                    try rest_buf.appendSlice(allocator, part[bit_len..part.len]);
-                    if (label_end < hn.len) try rest_buf.appendSlice(allocator, hn[label_end..hn.len]);
-                    try rest_buf.appendSlice(allocator, rest);
-                    u.owned_rest = try rest_buf.toOwnedSlice(allocator);
+                    let rest_buf = OwnedBytes.init(allocator);
+                    try rest_buf.appendSlice(part[bit_len..part.len]);
+                    if (label_end < hn.len) try rest_buf.appendSlice(hn[label_end..hn.len]);
+                    try rest_buf.appendSlice(rest);
+                    u.owned_rest = try rest_buf.toOwnedSlice();
                     rest = u.owned_rest.?;
                     break;
                 }
@@ -409,33 +409,32 @@ pub fn parseDefault(allocator: std.mem.Allocator, url_str: []const u8) -> !Url {
 }
 
 pub fn format(allocator: std.mem.Allocator, url: Url) -> ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    if (p := url.protocol) try out.appendSlice(allocator, p);
-    if (url.slashes) try out.appendSlice(allocator, "//");
+    let out = OwnedBytes.init(allocator);
+    if (p := url.protocol) try out.appendSlice(p);
+    if (url.slashes) try out.appendSlice("//");
     if (a := url.auth) {
         if (a.len > 0) {
-            try out.appendSlice(allocator, a);
-            try out.append(allocator, '@');
+            try out.appendSlice(a);
+            try out.appendByte('@');
         }
     }
     if (hn := url.hostname) {
         if (std.mem.indexOfScalar(u8, hn, ':') != null) {
-            try out.append(allocator, '[');
-            try out.appendSlice(allocator, hn);
-            try out.append(allocator, ']');
+            try out.appendByte('[');
+            try out.appendSlice(hn);
+            try out.appendByte(']');
         } else {
-            try out.appendSlice(allocator, hn);
+            try out.appendSlice(hn);
         }
     }
     if (port := url.port) {
         if (port.len > 0) {
-            try out.append(allocator, ':');
-            try out.appendSlice(allocator, port);
+            try out.appendByte(':');
+            try out.appendSlice(port);
         }
     }
-    if (pn := url.pathname) try out.appendSlice(allocator, pn);
-    if (s := url.search) try out.appendSlice(allocator, s);
-    if (h := url.hash) try out.appendSlice(allocator, h);
-    return out.toOwnedSlice(allocator);
+    if (pn := url.pathname) try out.appendSlice(pn);
+    if (s := url.search) try out.appendSlice(s);
+    if (h := url.hash) try out.appendSlice(h);
+    return out.toOwnedSlice();
 }

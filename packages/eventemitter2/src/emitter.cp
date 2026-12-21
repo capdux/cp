@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 import {
     DEFAULT_MAX_LISTENERS,
@@ -71,17 +73,17 @@ pub struct EventEmitter2 {
         _.observers.deinit();
         _.tree.deinit();
         for (e of _.entries.items) {
-            _.alloc.free(e.event_pattern);
+            unsafe { _.alloc.free(e.event_pattern); }
         }
         _.entries.deinit(_.alloc);
         _.any_listeners.deinit(_.alloc);
         for (w of _.waiters.items) {
-            _.alloc.free(w.event_pattern);
-            if (me := w.matched_event) _.alloc.free(me);
+            unsafe { _.alloc.free(w.event_pattern); }
+            if (me := w.matched_event) unsafe { _.alloc.free(me); }
         }
         _.waiters.deinit(_.alloc);
         for (lw of _.leak_warnings.items) {
-            _.alloc.free(lw.event_name);
+            unsafe { _.alloc.free(lw.event_name); }
         }
         _.leak_warnings.deinit(_.alloc);
     }
@@ -104,7 +106,7 @@ pub struct EventEmitter2 {
 
     pub fn clearLeakWarnings(*_) {
         for (lw of _.leak_warnings.items) {
-            _.alloc.free(lw.event_name);
+            unsafe { _.alloc.free(lw.event_name); }
         }
         _.leak_warnings.clearRetainingCapacity();
     }
@@ -127,7 +129,7 @@ pub struct EventEmitter2 {
         if (_.max_listeners == 0) return;
         const count = try _.listenerCount(event_name);
         if (count > _.max_listeners) {
-            const dup_name = try _.alloc.dupe(u8, event_name);
+            const dup_name = try unsafe { _.alloc.dupe(u8, event_name) };
             try _.leak_warnings.append(_.alloc, MemoryLeakWarning {
                 event_name: dup_name,
                 count: count,
@@ -153,8 +155,8 @@ pub struct EventEmitter2 {
 
         const id = _.next_id;
         _.next_id += 1;
-        const dup_pat = try _.alloc.dupe(u8, event_pattern);
-        errdefer _.alloc.free(dup_pat);
+        const dup_pat = try unsafe { _.alloc.dupe(u8, event_pattern) };
+        errdefer { unsafe { _.alloc.free(dup_pat); } }
 
         try _.entries.append(_.alloc, ListenerEntry {
             id: id,
@@ -398,7 +400,7 @@ pub struct EventEmitter2 {
             }
             _.waiters.items[i].state = .resolved;
             _.waiters.items[i].result_payload = payload;
-            _.waiters.items[i].matched_event = try _.alloc.dupe(u8, event);
+            _.waiters.items[i].matched_event = try unsafe { _.alloc.dupe(u8, event) };
         }
     }
 
@@ -428,8 +430,7 @@ pub struct EventEmitter2 {
         }
 
         // Invoke matched listeners in registration order, updating TTL for `once`/`many`.
-        let to_remove: std.ArrayListUnmanaged(u64) = .empty;
-        defer to_remove.deinit(_.alloc);
+        let to_remove = ManagedVec<u64>.init(_.alloc);
 
         for (lid of matched_ids.items) {
             const idx = _.findEntryIdx(lid) orelse continue;
@@ -440,7 +441,7 @@ pub struct EventEmitter2 {
             if (rem := _.entries.items[idx].ttl) {
                 if (rem <= 1) {
                     _.entries.items[idx].ttl = 0;
-                    try to_remove.append(_.alloc, lid);
+                    try to_remove.push(lid);
                 } else {
                     _.entries.items[idx].ttl = rem - 1;
                 }
@@ -483,8 +484,7 @@ pub struct EventEmitter2 {
             try result.outcomes.append(_.alloc, AsyncOutcome { .ok = .none });
         }
 
-        let to_remove: std.ArrayListUnmanaged(u64) = .empty;
-        defer to_remove.deinit(_.alloc);
+        let to_remove = ManagedVec<u64>.init(_.alloc);
 
         for (lid of matched_ids.items) {
             const idx = _.findEntryIdx(lid) orelse continue;
@@ -493,7 +493,7 @@ pub struct EventEmitter2 {
             if (rem := _.entries.items[idx].ttl) {
                 if (rem <= 1) {
                     _.entries.items[idx].ttl = 0;
-                    try to_remove.append(_.alloc, lid);
+                    try to_remove.push(lid);
                 } else {
                     _.entries.items[idx].ttl = rem - 1;
                 }
@@ -541,7 +541,7 @@ pub struct EventEmitter2 {
     pub fn eventNames(alloc: std.mem.Allocator): !std.ArrayListUnmanaged([]u8) {
         let out: std.ArrayListUnmanaged([]u8) = .empty;
         errdefer {
-            for (s of out.items) alloc.free(s);
+            for (s of out.items) unsafe { alloc.free(s); }
             out.deinit(alloc);
         }
         try _.tree.collectEvents(alloc, _.delimiter, &out);
@@ -579,8 +579,8 @@ pub struct EventEmitter2 {
     pub fn waitFor(*_, event: []const u8, opts: WaitForOptions, now_ms: u64): !u64 {
         const id = _.next_id;
         _.next_id += 1;
-        const dup_pat = try _.alloc.dupe(u8, event);
-        errdefer _.alloc.free(dup_pat);
+        const dup_pat = try unsafe { _.alloc.dupe(u8, event) };
+        errdefer { unsafe { _.alloc.free(dup_pat); } }
         try _.waiters.append(_.alloc, WaitForEntry {
             id: id,
             event_pattern: dup_pat,
@@ -631,7 +631,7 @@ pub struct EventEmitter2 {
         let obs = try _.observers.getOrCreateObserver(target_raw);
         for (m of mappings) {
             const dst_name = try ObserverManager.formatMappedEvent(_.alloc, m.target_event, prefix, _.delimiter);
-            defer _.alloc.free(dst_name);
+            defer { unsafe { _.alloc.free(dst_name); } }
             let binding = try obs.addBinding(host_raw, hostForwardEmit, m.source_event, dst_name);
             const bind_raw: (*anyopaque)? = unsafe { @ptrCast(binding) };
             const handle = try target.on(m.source_event, forwardTrampoline, bind_raw);

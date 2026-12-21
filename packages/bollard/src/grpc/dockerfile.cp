@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Recognized Dockerfile instruction kinds.
 pub enum DockerfileInstructionKind: u8 {
     From,
@@ -55,8 +57,8 @@ pub struct DockerfileInstruction {
     pub rest: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.keyword.len > 0) alloc.free(_.keyword);
-        if (_.rest.len > 0) alloc.free(_.rest);
+        if (_.keyword.len > 0) unsafe { alloc.free(_.keyword); }
+        if (_.rest.len > 0) unsafe { alloc.free(_.rest); }
         _.keyword = [];
         _.rest = [];
     }
@@ -71,9 +73,9 @@ pub struct DockerfileStage {
     pub start_line: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.base_image.len > 0) alloc.free(_.base_image);
-        if (a := _.alias) alloc.free(a);
-        if (p := _.platform) alloc.free(p);
+        if (_.base_image.len > 0) unsafe { alloc.free(_.base_image); }
+        if (a := _.alias) unsafe { alloc.free(a); }
+        if (p := _.platform) unsafe { alloc.free(p); }
         _.base_image = [];
         _.alias = null;
         _.platform = null;
@@ -97,7 +99,7 @@ pub struct ParsedDockerfile {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (sd := _.syntax_directive) alloc.free(sd);
+        if (sd := _.syntax_directive) unsafe { alloc.free(sd); }
         let i: usize = 0;
         while (i < _.stages.items.len) {
             _.stages.items[i].deinit(alloc);
@@ -141,8 +143,7 @@ pub fn parseDockerfile(alloc: std.mem.Allocator, text: []const u8): !ParsedDocke
     let line_iter = std.mem.splitScalar(u8, text, '\n');
     let line_no: usize = 0;
     let header_directives_allowed = true;
-    let pending = std.ArrayList(u8).empty;
-    defer pending.deinit(alloc);
+    let pending = OwnedBytes.init(alloc);
     let pending_start_line: usize = 0;
 
     while (raw_line := line_iter.next()) {
@@ -162,8 +163,8 @@ pub fn parseDockerfile(alloc: std.mem.Allocator, text: []const u8): !ParsedDocke
                         const key = std.mem.trim(u8, body[0..eq], " \t");
                         const val = std.mem.trim(u8, body[eq + 1 ..], " \t");
                         if (std.ascii.eqlIgnoreCase(key, "syntax") && val.len > 0) {
-                            if (old := parsed.syntax_directive) alloc.free(old);
-                            parsed.syntax_directive = try alloc.dupe(u8, val);
+                            if (old := parsed.syntax_directive) unsafe { alloc.free(old); }
+                            parsed.syntax_directive = try unsafe { alloc.dupe(u8, val) };
                         } else if (std.ascii.eqlIgnoreCase(key, "escape") && val.len == 1) {
                             if (val[0] == '\\' || val[0] == '`') {
                                 parsed.escape_char = val[0];
@@ -183,12 +184,12 @@ pub fn parseDockerfile(alloc: std.mem.Allocator, text: []const u8): !ParsedDocke
         // Check for trailing escape continuation
         const rtrimmed = std.mem.trimEnd(u8, line, " \t");
         if (rtrimmed.len > 0 && rtrimmed[rtrimmed.len - 1] == parsed.escape_char) {
-            try pending.appendSlice(alloc, rtrimmed[0 .. rtrimmed.len - 1]);
-            try pending.append(alloc, ' ');
+            try pending.appendSlice(rtrimmed[0 .. rtrimmed.len - 1]);
+            try pending.appendByte(' ');
             continue;
         }
 
-        try pending.appendSlice(alloc, trimmed);
+        try pending.appendSlice(trimmed);
         try recordInstruction(alloc, &parsed, pending_start_line, pending.items);
         pending.clearRetainingCapacity();
     }
@@ -220,8 +221,8 @@ fn recordInstruction(
     try parsed.instructions.append(alloc, DockerfileInstruction {
         line_number: line_no,
         kind: kind,
-        keyword: try alloc.dupe(u8, kw),
-        rest: try alloc.dupe(u8, rest),
+        keyword: try unsafe { alloc.dupe(u8, kw) },
+        rest: try unsafe { alloc.dupe(u8, rest) },
     });
 
     if (kind == DockerfileInstructionKind.From) {
@@ -237,28 +238,28 @@ fn parseFromStage(
 ): !void {
     let tok_iter = std.mem.tokenizeAny(u8, rest, " \t");
     let platform: ([]u8)? = null;
-    errdefer if (p := platform) alloc.free(p);
+    errdefer if (p := platform) unsafe { alloc.free(p); }
     let base_image: ([]u8)? = null;
-    errdefer if (b := base_image) alloc.free(b);
+    errdefer if (b := base_image) unsafe { alloc.free(b); }
     let alias: ([]u8)? = null;
-    errdefer if (a := alias) alloc.free(a);
+    errdefer if (a := alias) unsafe { alloc.free(a); }
 
     let expect_alias = false;
     while (tok := tok_iter.next()) {
         if (expect_alias) {
-            alias = try alloc.dupe(u8, tok);
+            alias = try unsafe { alloc.dupe(u8, tok) };
             break;
         }
         if (std.mem.startsWith(u8, tok, "--platform=")) {
-            platform = try alloc.dupe(u8, tok[11..]);
+            platform = try unsafe { alloc.dupe(u8, tok[11..]) };
         } else if (base_image == null) {
-            base_image = try alloc.dupe(u8, tok);
+            base_image = try unsafe { alloc.dupe(u8, tok) };
         } else if (std.ascii.eqlIgnoreCase(tok, "AS")) {
             expect_alias = true;
         }
     }
 
-    const img = base_image orelse try alloc.dupe(u8, "");
+    const img = base_image orelse try unsafe { alloc.dupe(u8, "") };
     try parsed.stages.append(alloc, DockerfileStage {
         index: parsed.stages.items.len,
         base_image: img,
@@ -277,18 +278,18 @@ pub fn resolveDockerignorePathAlloc(
     dockerfile_rel: []const u8,
 ): !([]u8)? {
     const specific_name = try std.fmt.allocPrint(alloc, "{s}.dockerignore", .{ dockerfile_rel });
-    defer alloc.free(specific_name);
+    defer { unsafe { alloc.free(specific_name); } }
     const specific_path = try std.fs.path.join(alloc, &.{ context_dir, specific_name });
     if (fileReadable(specific_path)) {
         return specific_path;
     }
-    alloc.free(specific_path);
+    unsafe { alloc.free(specific_path); }
 
     const default_path = try std.fs.path.join(alloc, &.{ context_dir, ".dockerignore" });
     if (fileReadable(default_path)) {
         return default_path;
     }
-    alloc.free(default_path);
+    unsafe { alloc.free(default_path); }
     return null;
 }
 

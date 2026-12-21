@@ -2,6 +2,8 @@
 // Ported from `naga-31.0.1/src/arena/{mod,handle,range,unique_arena,handle_set,handlevec}.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { NonMaxU32, Span, SpanContext } from "./span.cp";
 
 /// An index stored inside a `Handle(T)`.
@@ -752,8 +754,8 @@ pub fn HandleVec(comptime T: type, comptime U: type): type {
         }
 
         pub fn withCapacity(allocator: std.mem.Allocator, cap: usize): Self! {
-            let list = std.ArrayListUnmanaged(U).empty;
-            try list.ensureTotalCapacity(allocator, cap);
+            let list = ManagedVec<U>.init(allocator);
+            try list.reserve(cap);
             return Self{ inner: list };
         }
 

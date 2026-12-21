@@ -215,7 +215,7 @@ fn parseTypeRef(allocator: std.mem.Allocator, val: std.json.Value): !TypeRef {
     tr.name = getOptStr(obj, "name");
     if (inner := obj.get("ofType")) {
         if (inner == .object) {
-            let child = try allocator.create(TypeRef);
+            let child = try unsafe { allocator.create(TypeRef) };
             child.* = try parseTypeRef(allocator, inner);
             tr.ofType = child;
         }

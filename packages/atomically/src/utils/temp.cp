@@ -1,4 +1,6 @@
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { PosixPath } from "cap:path";
 import { attemptUnlink } from "../../../stubborn-fs/src/index.cp";
 import { LIMIT_BASENAME_LENGTH } from "../constants.cp";
@@ -32,43 +34,42 @@ pub struct TempManager {
         let attempts: usize = 0;
         while (attempts < 16) : (attempts += 1) {
             const raw = try _.create(filePath);
-            defer _.allocator.free(raw);
+            defer { unsafe { _.allocator.free(raw); } }
             const trunc = try truncate(_.allocator, raw);
             if (!_.store.contains(trunc)) {
-                const key_copy = try _.allocator.dupe(u8, trunc);
+                const key_copy = try unsafe { _.allocator.dupe(u8, trunc) };
                 try _.store.put(key_copy, purge_flag);
                 return trunc;
             }
-            _.allocator.free(trunc);
+            unsafe { _.allocator.free(trunc); }
         }
         return error.TempCollision;
     }
 
     pub fn dispose(*_, tempPath: []const u8) {
         if (kv := _.store.fetchRemove(tempPath)) {
-            _.allocator.free(kv.key);
+            unsafe { _.allocator.free(kv.key); }
         }
     }
 
     pub fn purgeSync(*_, tempPath: []const u8) {
         if (kv := _.store.fetchRemove(tempPath)) {
             const should_purge = kv.value;
-            _.allocator.free(kv.key);
+            unsafe { _.allocator.free(kv.key); }
             if (should_purge) attemptUnlink(tempPath);
         }
     }
 
     pub fn purgeSyncAll(*_) {
-        let keys_to_remove = std.ArrayList([]const u8).empty;
-        defer keys_to_remove.deinit(_.allocator);
+        let keys_to_remove = ManagedVec<[]const u8>.init(_.allocator);
         let it = _.store.iterator();
         while (entry := it.next()) {
-            keys_to_remove.append(_.allocator, entry.key_ptr.*) catch {};
+            keys_to_remove.push(entry.key_ptr.*) catch {};
         }
         for (k of keys_to_remove.items) {
             if (kv := _.store.fetchRemove(k)) {
                 if (kv.value) attemptUnlink(kv.key);
-                _.allocator.free(kv.key);
+                unsafe { _.allocator.free(kv.key); }
             }
         }
     }
@@ -79,7 +80,7 @@ pub fn truncate(allocator: std.mem.Allocator, filePath: []const u8): !([]u8) {
     const px = PosixPath{};
     const basename = px.basename(filePath, null);
     if (basename.len <= LIMIT_BASENAME_LENGTH) {
-        return try allocator.dupe(u8, filePath);
+        return try unsafe { allocator.dupe(u8, filePath) };
     }
     const dir_prefix_len = if (filePath.len >= basename.len) filePath.len - basename.len else 0;
     const dir_prefix = filePath[0..dir_prefix_len];

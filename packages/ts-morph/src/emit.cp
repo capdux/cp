@@ -50,8 +50,8 @@ pub struct EmittedFile {
     write_byte_order_mark: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.file_path);
-        alloc.free(_.text);
+        unsafe { alloc.free(_.file_path); }
+        unsafe { alloc.free(_.text); }
     }
 
     pub fn getFilePath(): string { return _.file_path; }
@@ -93,7 +93,7 @@ pub fn computeEmitFilePath(
     const stem = getBaseNameWithoutExtension(source_path);
     const dir = if (opts.out_dir.len > 0) opts.out_dir else getDirName(source_path);
     const file_name = try std.fmt.allocPrint(alloc, "{s}{s}", .{ stem, ext });
-    defer alloc.free(file_name);
+    defer { unsafe { alloc.free(file_name); } }
     return try joinPaths(alloc, dir, file_name);
 }
 
@@ -102,7 +102,7 @@ pub fn emitJavaScript(alloc: std.mem.Allocator, tree: *AstTree, opts: CompilerOp
     let writer = CodeBlockWriter.initDefault(alloc);
     defer writer.deinit();
 
-    const root = tree.getRootNode() orelse return try alloc.dupe(u8, "");
+    const root = tree.getRootNode() orelse return try unsafe { alloc.dupe(u8, "") };
     const is_cjs = opts.module == .CommonJS;
 
     if (is_cjs) {
@@ -207,7 +207,7 @@ fn emitCjsImport(writer: *CodeBlockWriter, alloc: std.mem.Allocator, imp: Import
         try writer.writeLine(");");
     }
     const named = try imp.getNamedImports(alloc);
-    defer alloc.free(named);
+    defer { unsafe { alloc.free(named); } }
     if (named.len > 0) {
         try writer.write("const { ");
         let first = true;
@@ -239,7 +239,7 @@ fn emitJsEnum(writer: *CodeBlockWriter, alloc: std.mem.Allocator, en: EnumDeclar
     try writer.openBlock();
 
     const members = try en.getMembers(alloc);
-    defer alloc.free(members);
+    defer { unsafe { alloc.free(members); } }
     let next_num: i64 = 0;
     for (m of members) {
         const m_name = m.getName();
@@ -308,7 +308,7 @@ fn emitJsFunction(writer: *CodeBlockWriter, alloc: std.mem.Allocator, f: Functio
     }
     try writer.write("(");
     const params = try f.getParameters(alloc);
-    defer alloc.free(params);
+    defer { unsafe { alloc.free(params); } }
     let pi: usize = 0;
     while (pi < params.len) : (pi += 1) {
         if (pi > 0) try writer.write(", ");
@@ -350,7 +350,7 @@ fn emitJsClass(writer: *CodeBlockWriter, alloc: std.mem.Allocator, cls: ClassDec
     try writer.openBlock();
 
     const props = try cls.getProperties(alloc);
-    defer alloc.free(props);
+    defer { unsafe { alloc.free(props); } }
     for (prop of props) {
         if (prop.isAbstract()) continue;
         if (prop.isStatic()) try writer.write("static ");
@@ -363,10 +363,10 @@ fn emitJsClass(writer: *CodeBlockWriter, alloc: std.mem.Allocator, cls: ClassDec
     }
 
     const ctors = try cls.getConstructors(alloc);
-    defer alloc.free(ctors);
+    defer { unsafe { alloc.free(ctors); } }
     for (ctor of ctors) {
         const params = try ctor.getParameters(alloc);
-        defer alloc.free(params);
+        defer { unsafe { alloc.free(params); } }
         try writer.write("constructor(");
         let pi: usize = 0;
         while (pi < params.len) : (pi += 1) {
@@ -397,7 +397,7 @@ fn emitJsClass(writer: *CodeBlockWriter, alloc: std.mem.Allocator, cls: ClassDec
     }
 
     const methods = try cls.getMethods(alloc);
-    defer alloc.free(methods);
+    defer { unsafe { alloc.free(methods); } }
     for (m of methods) {
         if (m.isAbstract()) continue;
         if (m.isStatic()) try writer.write("static ");
@@ -406,7 +406,7 @@ fn emitJsClass(writer: *CodeBlockWriter, alloc: std.mem.Allocator, cls: ClassDec
         try writer.write(m.getName());
         try writer.write("(");
         const params = try m.getParameters(alloc);
-        defer alloc.free(params);
+        defer { unsafe { alloc.free(params); } }
         let pi: usize = 0;
         while (pi < params.len) : (pi += 1) {
             if (pi > 0) try writer.write(", ");
@@ -440,7 +440,7 @@ fn emitJsVariableStatement(writer: *CodeBlockWriter, alloc: std.mem.Allocator, v
     try writer.write(vs.getDeclarationKindKeyword());
     try writer.write(" ");
     const decls = try vs.getDeclarations(alloc);
-    defer alloc.free(decls);
+    defer { unsafe { alloc.free(decls); } }
     let i: usize = 0;
     while (i < decls.len) : (i += 1) {
         if (i > 0) try writer.write(", ");
@@ -467,7 +467,7 @@ pub fn emitDeclarationFile(alloc: std.mem.Allocator, tree: *AstTree): []u8! {
     let writer = CodeBlockWriter.initDefault(alloc);
     defer writer.deinit();
 
-    const root = tree.getRootNode() orelse return try alloc.dupe(u8, "");
+    const root = tree.getRootNode() orelse return try unsafe { alloc.dupe(u8, "") };
     for (cid of root.getChildIds()) {
         const n = Node{ tree: tree, id: cid };
         const k = n.getKind();
@@ -485,7 +485,7 @@ pub fn emitDeclarationFile(alloc: std.mem.Allocator, tree: *AstTree): []u8! {
             try writer.write(en.getName());
             try writer.openBlock();
             const members = try en.getMembers(alloc);
-            defer alloc.free(members);
+            defer { unsafe { alloc.free(members); } }
             for (m of members) {
                 try writer.write(m.getName());
                 if (vt := m.getValueText()) {
@@ -505,7 +505,7 @@ pub fn emitDeclarationFile(alloc: std.mem.Allocator, tree: *AstTree): []u8! {
             try writer.write(f.getName() orelse "anonymous");
             try writer.write("(");
             const params = try f.getParameters(alloc);
-            defer alloc.free(params);
+            defer { unsafe { alloc.free(params); } }
             let pi: usize = 0;
             while (pi < params.len) : (pi += 1) {
                 if (pi > 0) try writer.write(", ");
@@ -534,7 +534,7 @@ pub fn emitDeclarationFile(alloc: std.mem.Allocator, tree: *AstTree): []u8! {
             }
             try writer.openBlock();
             const props = try cls.getProperties(alloc);
-            defer alloc.free(props);
+            defer { unsafe { alloc.free(props); } }
             for (prop of props) {
                 if (sc := prop.getScope()) {
                     try writer.write(sc.toKeyword());
@@ -549,7 +549,7 @@ pub fn emitDeclarationFile(alloc: std.mem.Allocator, tree: *AstTree): []u8! {
                 try writer.writeLine(";");
             }
             const methods = try cls.getMethods(alloc);
-            defer alloc.free(methods);
+            defer { unsafe { alloc.free(methods); } }
             for (m of methods) {
                 if (sc := m.getScope()) {
                     try writer.write(sc.toKeyword());
@@ -559,7 +559,7 @@ pub fn emitDeclarationFile(alloc: std.mem.Allocator, tree: *AstTree): []u8! {
                 try writer.write(m.getName());
                 try writer.write("(");
                 const params = try m.getParameters(alloc);
-                defer alloc.free(params);
+                defer { unsafe { alloc.free(params); } }
                 let pi: usize = 0;
                 while (pi < params.len) : (pi += 1) {
                     if (pi > 0) try writer.write(", ");
@@ -579,7 +579,7 @@ pub fn emitDeclarationFile(alloc: std.mem.Allocator, tree: *AstTree): []u8! {
         if (k == .VariableStatement) {
             const vs = VariableStatement{ node: n };
             const decls = try vs.getDeclarations(alloc);
-            defer alloc.free(decls);
+            defer { unsafe { alloc.free(decls); } }
             for (d of decls) {
                 if (vs.isExported()) try writer.write("export ");
                 try writer.write("declare ");

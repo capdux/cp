@@ -6,6 +6,8 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const WsOpcode = enum(u4) {
     continuation = 0x0,
     text = 0x1,
@@ -54,7 +56,7 @@ pub const WsFrame = struct {
     payload: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.payload);
+        unsafe { alloc.free(_.payload); }
     }
 };
 
@@ -101,8 +103,8 @@ pub fn parseWsFrame(alloc: std.mem.Allocator, data: []const u8, max_payload: usi
     const plen = usize(payload_len);
     if (data.len < offset + plen) return null;
 
-    let payload = try alloc.alloc(u8, plen);
-    errdefer alloc.free(payload);
+    let payload = try unsafe { alloc.alloc(u8, plen) };
+    errdefer { unsafe { alloc.free(payload); } }
     @memcpy(payload, data[offset .. offset + plen]);
     if (masked) {
         for (i of 0..plen) {
@@ -124,42 +126,41 @@ pub fn parseWsFrame(alloc: std.mem.Allocator, data: []const u8, max_payload: usi
 }
 
 pub fn encodeWsFrame(alloc: std.mem.Allocator, opcode: WsOpcode, payload: []const u8, fin: bool, mask_key: ([4]u8)?): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let b0: u8 = @intFromEnum(opcode);
     if (fin) b0 |= 0x80;
-    try out.append(alloc, b0);
+    try out.appendByte(b0);
 
     const mask_bit: u8 = if (mask_key != null) 0x80 else 0x00;
     if (payload.len < 126) {
-        try out.append(alloc, mask_bit | @as(u8, @truncate(payload.len)));
+        try out.appendByte(mask_bit | @as(u8, @truncate(payload.len)));
     } else if (payload.len <= 65535) {
-        try out.append(alloc, mask_bit | 126);
-        try out.append(alloc, @as(u8, @truncate(payload.len >> 8)));
-        try out.append(alloc, @as(u8, @truncate(payload.len)));
+        try out.appendByte(mask_bit | 126);
+        try out.appendByte(@as(u8, @truncate(payload.len >> 8)));
+        try out.appendByte(@as(u8, @truncate(payload.len)));
     } else {
-        try out.append(alloc, mask_bit | 127);
+        try out.appendByte(mask_bit | 127);
         const len64 = u64(payload.len);
         for (i of 0..8) {
             const shift: u6 = @truncate((7 - i) * 8);
-            try out.append(alloc, @as(u8, @truncate(len64 >> shift)));
+            try out.appendByte(@as(u8, @truncate(len64 >> shift)));
         }
     }
 
     if (mk := mask_key) {
-        try out.appendSlice(alloc, mk[0..]);
+        try out.appendSlice(mk[0..]);
         for (i of 0..payload.len) {
-            try out.append(alloc, payload[i] ^ mk[i & 3]);
+            try out.appendByte(payload[i] ^ mk[i & 3]);
         }
     } else {
-        try out.appendSlice(alloc, payload);
+        try out.appendSlice(payload);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn encodeWsClosePayload(alloc: std.mem.Allocator, code: WsCloseCode, reason: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, 2 + reason.len);
+    let out = try unsafe { alloc.alloc(u8, 2 + reason.len) };
     const c = @intFromEnum(code);
     out[0] = @as(u8, @truncate(c >> 8));
     out[1] = @as(u8, @truncate(c));
@@ -184,27 +185,26 @@ pub const PerMessageDeflateNegotiation = struct {
     client_max_window_bits: u8 = 15,
 
     pub fn formatHeader(alloc: std.mem.Allocator): ![]u8 {
-        if (!_.accepted) return try alloc.dupe(u8, "");
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "permessage-deflate");
+        if (!_.accepted) return try unsafe { alloc.dupe(u8, "") };
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("permessage-deflate");
         if (_.server_no_context_takeover) {
-            try out.appendSlice(alloc, "; server_no_context_takeover");
+            try out.appendSlice("; server_no_context_takeover");
         }
         if (_.client_no_context_takeover) {
-            try out.appendSlice(alloc, "; client_no_context_takeover");
+            try out.appendSlice("; client_no_context_takeover");
         }
         if (_.server_max_window_bits < 15) {
             let buf: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&buf, "; server_max_window_bits={d}", .{_.server_max_window_bits}) catch "";
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
         if (_.client_max_window_bits < 15) {
             let buf: [32]u8 = undefined;
             const s = std.fmt.bufPrint(&buf, "; client_max_window_bits={d}", .{_.client_max_window_bits}) catch "";
-            try out.appendSlice(alloc, s);
+            try out.appendSlice(s);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 };
 

@@ -2,6 +2,8 @@
 // Port of find-my-way lib/strategies/{accept-host,accept-version,http-method}.js
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub const HTTP_METHOD_STRATEGY_NAME: []const u8 = "__fmw_internal_strategy_merged_tree_http_method__";
 pub const REGEX_CACHE_MAX_SIZE: usize = 1000;
 pub const REGEX_CACHE_EVICTION_SIZE: usize = 500;
@@ -81,41 +83,40 @@ pub struct HostStorage {
 
     pub fn deinit(*_) {
         let it1 = _.exact_hosts.keyIterator();
-        while (k := it1.next()) _.alloc.free(k.*);
+        while (k := it1.next()) unsafe { _.alloc.free(k.*); }
         _.exact_hosts.deinit();
 
-        for (p of _.pattern_hosts.items) _.alloc.free(p.pattern);
+        for (p of _.pattern_hosts.items) unsafe { _.alloc.free(p.pattern); }
         _.pattern_hosts.deinit(_.alloc);
 
         let it2 = _.pattern_cache.keyIterator();
-        while (k := it2.next()) _.alloc.free(k.*);
+        while (k := it2.next()) unsafe { _.alloc.free(k.*); }
         _.pattern_cache.deinit();
     }
 
     fn clearPatternCache(*_) {
         let it = _.pattern_cache.keyIterator();
-        while (k := it.next()) _.alloc.free(k.*);
+        while (k := it.next()) unsafe { _.alloc.free(k.*); }
         _.pattern_cache.clearRetainingCapacity();
     }
 
     fn cacheResult(*_, host: []const u8, mask: u32) {
         if (_.pattern_cache.count() >= REGEX_CACHE_MAX_SIZE) {
             let removed: usize = 0;
-            let keys_to_rm = std.ArrayList([]const u8).empty;
-            defer keys_to_rm.deinit(_.alloc);
+            let keys_to_rm = ManagedVec<[]const u8>.init(_.alloc);
             let it = _.pattern_cache.keyIterator();
             while (k := it.next()) {
                 if (removed >= REGEX_CACHE_EVICTION_SIZE) break;
-                keys_to_rm.append(_.alloc, k.*) catch break;
+                keys_to_rm.push(k.*) catch break;
                 removed += 1;
             }
             for (k of keys_to_rm.items) {
-                if (kv := _.pattern_cache.fetchRemove(k)) _.alloc.free(kv.key);
+                if (kv := _.pattern_cache.fetchRemove(k)) unsafe { _.alloc.free(kv.key); }
             }
         }
-        const dup = _.alloc.dupe(u8, host) catch return;
+        const dup = unsafe { _.alloc.dupe(u8, host) } catch return;
         _.pattern_cache.put(dup, mask) catch {
-            _.alloc.free(dup);
+            unsafe { _.alloc.free(dup); }
         };
     }
 
@@ -129,8 +130,8 @@ pub struct HostStorage {
                     return;
                 }
             }
-            const dup = try _.alloc.dupe(u8, host);
-            errdefer _.alloc.free(dup);
+            const dup = try unsafe { _.alloc.dupe(u8, host) };
+            errdefer { unsafe { _.alloc.free(dup); } }
             try _.pattern_hosts.append(_.alloc, PatternHostEntry { pattern: dup, mask: mask });
             _.clearPatternCache();
             return;
@@ -139,8 +140,8 @@ pub struct HostStorage {
             entry.value_ptr.* = mask;
             return;
         }
-        const dup = try _.alloc.dupe(u8, host);
-        errdefer _.alloc.free(dup);
+        const dup = try unsafe { _.alloc.dupe(u8, host) };
+        errdefer { unsafe { _.alloc.free(dup); } }
         try _.exact_hosts.put(dup, mask);
     }
 
@@ -189,11 +190,11 @@ pub struct SemVerStore {
 
     pub fn deinit(*_) {
         let it1 = _.store.keyIterator();
-        while (k := it1.next()) _.alloc.free(k.*);
+        while (k := it1.next()) unsafe { _.alloc.free(k.*); }
         _.store.deinit();
         _.max_minors.deinit();
         let it2 = _.max_patches.keyIterator();
-        while (k := it2.next()) _.alloc.free(k.*);
+        while (k := it2.next()) unsafe { _.alloc.free(k.*); }
         _.max_patches.deinit();
     }
 
@@ -202,8 +203,8 @@ pub struct SemVerStore {
             entry.value_ptr.* = mask;
             return;
         }
-        const dup = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(dup);
+        const dup = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(dup); } }
         try _.store.put(dup, mask);
     }
 
@@ -244,8 +245,8 @@ pub struct SemVerStore {
             if (e := _.max_patches.getEntry(mm_key)) {
                 e.value_ptr.* = patch;
             } else {
-                const dup = try _.alloc.dupe(u8, mm_key);
-                errdefer _.alloc.free(dup);
+                const dup = try unsafe { _.alloc.dupe(u8, mm_key) };
+                errdefer { unsafe { _.alloc.free(dup); } }
                 try _.max_patches.put(dup, patch);
             }
             let b3: [48]u8 = undefined;
@@ -277,7 +278,7 @@ pub struct GenericConstraintStore {
 
     pub fn deinit(*_) {
         let it = _.map.keyIterator();
-        while (k := it.next()) _.alloc.free(k.*);
+        while (k := it.next()) unsafe { _.alloc.free(k.*); }
         _.map.deinit();
     }
 
@@ -286,8 +287,8 @@ pub struct GenericConstraintStore {
             entry.value_ptr.* = mask;
             return;
         }
-        const dup = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(dup);
+        const dup = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(dup); } }
         try _.map.put(dup, mask);
     }
 

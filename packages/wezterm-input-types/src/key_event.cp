@@ -1,6 +1,8 @@
 // RawKeyEvent, KeyEvent, Kitty keyboard protocol encoder, and Win32 input mode encoder.
 // Mirrors crates.io/wezterm-input-types RawKeyEvent & KeyEvent.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { decodeCodepoint, encodeCodepoint } from "cap:utf8";
 import { PhysKeyCode } from "./phys_key.cp";
 import { Modifiers, KeyboardLedStatus, KittyKeyboardFlags, Handled } from "./modifiers.cp";
@@ -241,7 +243,7 @@ pub struct KeyEvent {
     /// Encode this KeyEvent according to the Kitty keyboard protocol flags.
     pub fn encodeKitty(alloc: std.mem.Allocator, flags: KittyKeyboardFlags): ![]u8 {
         if (!flags.contains(KittyKeyboardFlags.REPORT_EVENT_TYPES) && !_.key_is_down) {
-            return try alloc.dupe(u8, "");
+            return try unsafe { alloc.dupe(u8, "") };
         }
 
         if (_.modifiers.isEmpty() &&
@@ -249,11 +251,11 @@ pub struct KeyEvent {
             _.key_is_down &&
             _.key.kind == KeyCodeKind.Char)
         {
-            if (_.key.char_val == 0x08) return try alloc.dupe(u8, "\x7f");
-            if (_.key.char_val == 0x7f) return try alloc.dupe(u8, "\x08");
+            if (_.key.char_val == 0x08) return try unsafe { alloc.dupe(u8, "\x7f") };
+            if (_.key.char_val == 0x7f) return try unsafe { alloc.dupe(u8, "\x08") };
             let buf: [4]u8 = undefined;
             const n = encodeCodepoint(_.key.char_val, &buf);
-            return try alloc.dupe(u8, buf[0..n]);
+            return try unsafe { alloc.dupe(u8, buf[0..n]) };
         }
 
         const raw_mods = if (r := _.raw) r.modifiers else _.modifiers;
@@ -268,29 +270,28 @@ pub struct KeyEvent {
 
         const event_type: []const u8 = if (flags.contains(KittyKeyboardFlags.REPORT_EVENT_TYPES) && !_.key_is_down) ":3" else "";
 
-        let gen_text: std.ArrayListUnmanaged(u8) = .empty;
-        defer gen_text.deinit(alloc);
+        let gen_text = OwnedBytes.init(alloc);
         if (_.key_is_down && flags.contains(KittyKeyboardFlags.REPORT_ASSOCIATED_TEXT)) {
             if (_.key.kind == KeyCodeKind.Char) {
                 const s = try std.fmt.allocPrint(alloc, ";{d}", .{_.key.char_val});
-                defer alloc.free(s);
-                try gen_text.appendSlice(alloc, s);
+                defer { unsafe { alloc.free(s); } }
+                try gen_text.appendSlice(s);
             } else if (_.key.kind == KeyCodeKind.Numpad) {
                 const s = try std.fmt.allocPrint(alloc, ";{d}", .{u32('0') + u32(_.key.num_val)});
-                defer alloc.free(s);
-                try gen_text.appendSlice(alloc, s);
+                defer { unsafe { alloc.free(s); } }
+                try gen_text.appendSlice(s);
             } else if (_.key.kind == KeyCodeKind.Composed) {
-                try gen_text.append(alloc, ';');
+                try gen_text.appendByte(';');
                 let off: usize = 0;
                 let first_cp = true;
                 while (off < _.key.composed_val.len) {
                     const decoded = decodeCodepoint(_.key.composed_val, off);
                     if (!decoded.valid || decoded.len == 0) break;
-                    if (!first_cp) try gen_text.append(alloc, ':');
+                    if (!first_cp) try gen_text.appendByte(':');
                     first_cp = false;
                     const s = try std.fmt.allocPrint(alloc, "{d}", .{decoded.codepoint});
-                    defer alloc.free(s);
-                    try gen_text.appendSlice(alloc, s);
+                    defer { unsafe { alloc.free(s); } }
+                    try gen_text.appendSlice(s);
                     off += decoded.len;
                 }
             }
@@ -305,7 +306,7 @@ pub struct KeyEvent {
                 if (phys == PhysKeyCode.Keypad5 && !num_lock) {
                     const xt_mods = _.modifiers.encodeXterm();
                     if (xt_mods == 0 && _.key_is_down) {
-                        return try alloc.dupe(u8, "\x1b[E");
+                        return try unsafe { alloc.dupe(u8, "\x1b[E") };
                     }
                     return try std.fmt.allocPrint(alloc, "\x1b[1;{d}{s}E", .{ 1 + xt_mods, event_type });
                 }
@@ -385,23 +386,22 @@ pub struct KeyEvent {
                 }
             }
 
-            let key_code_buf: std.ArrayListUnmanaged(u8) = .empty;
-            defer key_code_buf.deinit(alloc);
+            let key_code_buf = OwnedBytes.init(alloc);
             const c_str = try std.fmt.allocPrint(alloc, "{d}", .{c});
-            defer alloc.free(c_str);
-            try key_code_buf.appendSlice(alloc, c_str);
+            defer { unsafe { alloc.free(c_str); } }
+            try key_code_buf.appendSlice(c_str);
 
             if (flags.contains(KittyKeyboardFlags.REPORT_ALTERNATE_KEYS) && (c != shifted_key || base_layout != null)) {
-                try key_code_buf.append(alloc, ':');
+                try key_code_buf.appendByte(':');
                 if (c != shifted_key) {
                     const sh_str = try std.fmt.allocPrint(alloc, "{d}", .{shifted_key});
-                    defer alloc.free(sh_str);
-                    try key_code_buf.appendSlice(alloc, sh_str);
+                    defer { unsafe { alloc.free(sh_str); } }
+                    try key_code_buf.appendSlice(sh_str);
                 }
                 if (bl := base_layout) {
                     const bl_str = try std.fmt.allocPrint(alloc, ":{d}", .{bl});
-                    defer alloc.free(bl_str);
-                    try key_code_buf.appendSlice(alloc, bl_str);
+                    defer { unsafe { alloc.free(bl_str); } }
+                    try key_code_buf.appendSlice(bl_str);
                 }
             }
 
@@ -471,6 +471,6 @@ pub struct KeyEvent {
             }
         }
 
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
 }

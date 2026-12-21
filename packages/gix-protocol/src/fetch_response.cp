@@ -3,6 +3,8 @@
 // (`src/fetch/response/mod.rs`, `src/fetch/response/io.rs`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ObjectId } from "gix-hash";
 import { Update as ShallowUpdate } from "gix-shallow";
 import {
@@ -154,7 +156,7 @@ pub struct WantedRef {
 
     /// Construct an owned `WantedRef`.
     pub static fn init(alloc: std.mem.Allocator, id: ObjectId, path: []const u8): WantedRef? {
-        const copy = alloc.dupe(u8, path) catch return null;
+        const copy = unsafe { alloc.dupe(u8, path) } catch return null;
         return WantedRef { id: id, path: copy };
     }
 
@@ -188,7 +190,7 @@ pub struct WantedRef {
     /// Free owned path memory.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) {
-            alloc.free(_.path);
+            unsafe { alloc.free(_.path); }
             _.path = &.{};
         }
     }
@@ -421,7 +423,7 @@ pub struct Response {
                 reader.reset(Protocol.V2);
                 let acks = std.ArrayListUnmanaged(Acknowledgement).empty;
                 let shallows = std.ArrayListUnmanaged(ShallowUpdate).empty;
-                let wanted_refs = std.ArrayListUnmanaged(WantedRef).empty;
+                let wanted_refs = ManagedVec<WantedRef>.init(alloc);
                 let line_buf = std.ArrayListUnmanaged(u8).empty;
                 defer line_buf.deinit(alloc);
 
@@ -436,7 +438,7 @@ pub struct Response {
                             let mw = w;
                             mw.deinit(alloc);
                         }
-                        wanted_refs.deinit(alloc);
+                        wanted_refs.deinit();
                         return ResponseParseResult {
                             ok: false,
                             err: ProtocolError.corruption("Failed to read V2 section header", @errorName(e)),
@@ -449,7 +451,7 @@ pub struct Response {
                             let mw = w;
                             mw.deinit(alloc);
                         }
-                        wanted_refs.deinit(alloc);
+                        wanted_refs.deinit();
                         return ResponseParseResult {
                             ok: false,
                             err: ProtocolError.unexpectedEof("Could not read message headline"),
@@ -463,7 +465,7 @@ pub struct Response {
                             const ln = reader.readlineStr(alloc, &line_buf) catch {
                                 acks.deinit(alloc);
                                 shallows.deinit(alloc);
-                                wanted_refs.deinit(alloc);
+                                wanted_refs.deinit();
                                 return ResponseParseResult { ok: false, err: ProtocolError.unexpectedEof("Failed reading acks") };
                             };
                             if (ln == 0) break;
@@ -471,7 +473,7 @@ pub struct Response {
                             if (!ares.ok) {
                                 acks.deinit(alloc);
                                 shallows.deinit(alloc);
-                                wanted_refs.deinit(alloc);
+                                wanted_refs.deinit();
                                 return ResponseParseResult { ok: false, err: ares.err };
                             }
                             acks.append(alloc, ares.ack) catch {};
@@ -490,7 +492,7 @@ pub struct Response {
                             const ln = reader.readlineStr(alloc, &line_buf) catch {
                                 acks.deinit(alloc);
                                 shallows.deinit(alloc);
-                                wanted_refs.deinit(alloc);
+                                wanted_refs.deinit();
                                 return ResponseParseResult { ok: false, err: ProtocolError.unexpectedEof("Failed reading shallow-info") };
                             };
                             if (ln == 0) break;
@@ -498,7 +500,7 @@ pub struct Response {
                             if (!sres.ok) {
                                 acks.deinit(alloc);
                                 shallows.deinit(alloc);
-                                wanted_refs.deinit(alloc);
+                                wanted_refs.deinit();
                                 return ResponseParseResult { ok: false, err: sres.err };
                             }
                             shallows.append(alloc, sres.update) catch {};
@@ -521,7 +523,7 @@ pub struct Response {
                                     let mw = w;
                                     mw.deinit(alloc);
                                 }
-                                wanted_refs.deinit(alloc);
+                                wanted_refs.deinit();
                                 return ResponseParseResult { ok: false, err: ProtocolError.unexpectedEof("Failed reading wanted-refs") };
                             };
                             if (ln == 0) break;
@@ -533,10 +535,10 @@ pub struct Response {
                                     let mw = w;
                                     mw.deinit(alloc);
                                 }
-                                wanted_refs.deinit(alloc);
+                                wanted_refs.deinit();
                                 return ResponseParseResult { ok: false, err: wres.err };
                             }
-                            wanted_refs.append(alloc, wres.wanted_ref) catch {};
+                            wanted_refs.push(wres.wanted_ref) catch {};
                         }
                         if (stopped := reader.stoppedAt()) {
                             if (stopped == .Delimiter) {
@@ -556,7 +558,7 @@ pub struct Response {
                             let mw = w;
                             mw.deinit(alloc);
                         }
-                        wanted_refs.deinit(alloc);
+                        wanted_refs.deinit();
                         return ResponseParseResult {
                             ok: false,
                             err: ProtocolError.unknownSection(header),

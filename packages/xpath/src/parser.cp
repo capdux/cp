@@ -1,6 +1,8 @@
 // Recursive-descent W3C XPath 1.0 parser building an Arena-allocated AST.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { XPathError } from "./types.cp";
 import { parseXPathNumber } from "./nodeset.cp";
 import { Token, TokenKind, Lexer } from "./lexer.cp";
@@ -212,12 +214,11 @@ pub struct Parser {
     fn parseFilterExpr(*_): ExprId ! XPathError {
         const prim = try _.parsePrimaryExpr();
         if (_.cur().kind != TokenKind.LBracket) return prim;
-        let preds = std.ArrayList(ExprId).empty;
-        errdefer preds.deinit(_.alloc);
+        let preds = ManagedVec<ExprId>.init(_.alloc);
         while (_.matchKind(TokenKind.LBracket)) {
             const pred = try _.parseOrExpr();
             * = try _.expect(TokenKind.RBracket);
-            preds.append(_.alloc, pred) catch return XPathError.OutOfMemory;
+            preds.push(pred) catch return XPathError.OutOfMemory;
         }
         return _.arena.add(Expr{ .kind = ExprKind.FilterExpr, .lhs = prim, .args = preds });
     }
@@ -246,12 +247,11 @@ pub struct Parser {
         if (tok.kind == TokenKind.FunctionName) {
             * = _.advance();
             * = try _.expect(TokenKind.LParen);
-            let args = std.ArrayList(ExprId).empty;
-            errdefer args.deinit(_.alloc);
+            let args = ManagedVec<ExprId>.init(_.alloc);
             if (_.cur().kind != TokenKind.RParen) {
                 while (true) {
                     const arg = try _.parseOrExpr();
-                    args.append(_.alloc, arg) catch return XPathError.OutOfMemory;
+                    args.push(arg) catch return XPathError.OutOfMemory;
                     if (!_.matchKind(TokenKind.Comma)) break;
                 }
             }
@@ -333,12 +333,11 @@ pub struct Parser {
         }
 
         const nt = try _.parseNodeTest();
-        let preds = std.ArrayList(ExprId).empty;
-        errdefer preds.deinit(_.alloc);
+        let preds = ManagedVec<ExprId>.init(_.alloc);
         while (_.matchKind(TokenKind.LBracket)) {
             const pred = try _.parseOrExpr();
             * = try _.expect(TokenKind.RBracket);
-            preds.append(_.alloc, pred) catch return XPathError.OutOfMemory;
+            preds.push(pred) catch return XPathError.OutOfMemory;
         }
 
         return Step{ .axis = axis, .test_spec = nt, .predicates = preds };
@@ -392,7 +391,7 @@ pub fn parseExpression(alloc: std.mem.Allocator, expr_str: []const u8): ExprAren
     errdefer arena.deinit();
 
     const tokens = try Lexer.tokenizeAll(alloc, arena.source_copy);
-    defer alloc.free(tokens);
+    defer { unsafe { alloc.free(tokens); } }
 
     let p = Parser.init(alloc, tokens, &arena);
     arena.root = try p.parse();

@@ -18,14 +18,14 @@ pub struct Loader {
 
     pub static fn init(allocator: std.mem.Allocator, cwd: []const u8): !Loader {
         return Loader{
-            cwd: try allocator.dupe(u8, if (cwd.len > 0) cwd else "."),
+            cwd: try unsafe { allocator.dupe(u8, if (cwd.len > 0) cwd else ".") },
             loaded_files: std.ArrayList([]u8).empty,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.cwd.len > 0) allocator.free(_.cwd);
-        for (f of _.loaded_files.items) allocator.free(f);
+        if (_.cwd.len > 0) unsafe { allocator.free(_.cwd); }
+        for (f of _.loaded_files.items) unsafe { allocator.free(f); }
         _.loaded_files.deinit(allocator);
     }
 
@@ -36,7 +36,7 @@ pub struct Loader {
             if (fileExists(full) && !isDirectoryPath(full)) {
                 return full;
             }
-            allocator.free(full);
+            unsafe { allocator.free(full); }
         }
         return null;
     }
@@ -47,7 +47,7 @@ pub struct Loader {
             if (exp.len > 0) {
                 const candidate = try joinPath(allocator, _.cwd, exp);
                 if (fileExists(candidate)) return candidate;
-                allocator.free(candidate);
+                unsafe { allocator.free(candidate); }
                 return null;
             }
         }
@@ -58,7 +58,7 @@ pub struct Loader {
     pub fn findJakeLibFiles(allocator: std.mem.Allocator, jakelib_dir: []const u8): ![][]u8 {
         let out = std.ArrayList([]u8).empty;
         errdefer {
-            for (p of out.items) allocator.free(p);
+            for (p of out.items) unsafe { allocator.free(p); }
             out.deinit(allocator);
         }
         if (!fileExists(jakelib_dir) || !isDirectoryPath(jakelib_dir)) {
@@ -66,8 +66,8 @@ pub struct Loader {
         }
         const all = try readdirR(allocator, jakelib_dir);
         defer {
-            for (p of all) allocator.free(p);
-            allocator.free(all);
+            for (p of all) unsafe { allocator.free(p); }
+            unsafe { allocator.free(all); }
         }
         for (p of all) {
             if (std.mem.endsWith(u8, p, ".jake.js") ||
@@ -75,13 +75,13 @@ pub struct Loader {
                 std.mem.endsWith(u8, p, ".jake.cp") ||
                 std.mem.endsWith(u8, p, ".jake"))
             {
-                try out.append(allocator, try allocator.dupe(u8, p));
+                try out.append(allocator, try unsafe { allocator.dupe(u8, p) });
             }
         }
         return try out.toOwnedSlice(allocator);
     }
 
     pub fn recordLoaded(*_, allocator: std.mem.Allocator, path: []const u8): !void {
-        try _.loaded_files.append(allocator, try allocator.dupe(u8, path));
+        try _.loaded_files.append(allocator, try unsafe { allocator.dupe(u8, path) });
     }
 }

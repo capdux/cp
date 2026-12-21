@@ -5,6 +5,8 @@ import { exists, readFileSync, statSize } from "cap:fs";
 import { parseDataUri, decodeDataUri } from "../../data-uri-to-buffer/src/index.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const GetUriError = error{
     EmptyUri,
     UnsupportedProtocol,
@@ -60,22 +62,22 @@ pub fn errorCodeName(err: GetUriError): string {
 // ---------------------------------------------------------------------------
 
 pub fn percentDecode(alloc: std.mem.Allocator, input: string): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' && i + 2 < input.len) {
             const hi = hexVal(input[i + 1]);
             const lo = hexVal(input[i + 2]);
             if (hi != null && lo != null) {
-                try out.append(alloc, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         }
-        try out.append(alloc, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Converts a `file://` URI to a normalized filesystem path.
@@ -125,8 +127,8 @@ pub struct UriResult {
     pub redirect_count: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.data.len > 0) { alloc.free(_.data); }
-        if (_.hash.len > 0) { alloc.free(_.hash); }
+        if (_.data.len > 0) { unsafe { alloc.free(_.data); } }
+        if (_.hash.len > 0) { unsafe { alloc.free(_.hash); } }
     }
 }
 
@@ -138,10 +140,10 @@ pub struct FtpEndpoint {
     pub pathname: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.host);
-        alloc.free(_.user);
-        alloc.free(_.password);
-        alloc.free(_.pathname);
+        unsafe { alloc.free(_.host); }
+        unsafe { alloc.free(_.user); }
+        unsafe { alloc.free(_.password); }
+        unsafe { alloc.free(_.pathname); }
     }
 }
 
@@ -169,7 +171,7 @@ pub struct GetUriOptions {
 pub fn sha1Hex(alloc: std.mem.Allocator, input: string): ![]u8 {
     let digest: [20]u8 = undefined;
     std.crypto.hash.Sha1.hash(input, &digest, .{});
-    let out = try alloc.alloc(u8, 40);
+    let out = try unsafe { alloc.alloc(u8, 40) };
     for (i of 0..20) {
         const b = digest[i];
         out[i * 2] = hexCharLower(b >> 4);
@@ -181,21 +183,21 @@ pub fn sha1Hex(alloc: std.mem.Allocator, input: string): ![]u8 {
 pub fn getDataUri(alloc: std.mem.Allocator, uri: string, opts: GetUriOptions): !UriResult {
     const hash = try sha1Hex(alloc, uri);
     if (opts.cache_hash != null && strEq(opts.cache_hash.?, hash)) {
-        alloc.free(hash);
+        unsafe { alloc.free(hash); }
         return GetUriError.NotModified;
     }
     const parsed = parseDataUri(uri);
     if (!parsed.ok) {
-        alloc.free(hash);
+        unsafe { alloc.free(hash); }
         return GetUriError.InvalidDataUri;
     }
-    let tmp_buf = try alloc.alloc(u8, uri.len + 16);
-    defer alloc.free(tmp_buf);
+    let tmp_buf = try unsafe { alloc.alloc(u8, uri.len + 16) };
+    defer { unsafe { alloc.free(tmp_buf); } }
     const decoded = decodeDataUri(uri, tmp_buf) orelse {
-        alloc.free(hash);
+        unsafe { alloc.free(hash); }
         return GetUriError.InvalidDataUri;
     };
-    const owned = try alloc.dupe(u8, decoded);
+    const owned = try unsafe { alloc.dupe(u8, decoded) };
     return UriResult{
         protocol: Protocol.Data,
         data: owned,
@@ -215,7 +217,7 @@ pub fn getDataUri(alloc: std.mem.Allocator, uri: string, opts: GetUriOptions): !
 
 pub fn getFileUri(alloc: std.mem.Allocator, uri: string, opts: GetUriOptions): !UriResult {
     const filepath = try fileUrlToPath(alloc, uri);
-    defer alloc.free(filepath);
+    defer { unsafe { alloc.free(filepath); } }
 
     if (!exists(filepath)) {
         return GetUriError.NotFound;
@@ -228,10 +230,10 @@ pub fn getFileUri(alloc: std.mem.Allocator, uri: string, opts: GetUriOptions): !
     const content_hash = try sha1Hex(alloc, raw_content);
     const sig: i128 = @as(i128, fsize) * 1000000 + @as(i128, content_hash[0]) * 256 + @as(i128, content_hash[1]);
     if (opts.cache_mtime_ns != null && opts.cache_mtime_ns.? == sig) {
-        alloc.free(content_hash);
+        unsafe { alloc.free(content_hash); }
         return GetUriError.NotModified;
     }
-    const data = try alloc.dupe(u8, raw_content);
+    const data = try unsafe { alloc.dupe(u8, raw_content) };
     return UriResult{
         protocol: Protocol.File,
         data: data,
@@ -285,17 +287,17 @@ pub fn isCacheFresh(cache: HttpResponse, now_ms: i64): bool {
 
 pub fn resolveRedirectUrl(alloc: std.mem.Allocator, base_url: string, location: string): ![]u8 {
     if (startsWith(location, "http://") || startsWith(location, "https://")) {
-        return alloc.dupe(u8, location);
+        return unsafe { alloc.dupe(u8, location) };
     }
-    const scheme_end = std.mem.indexOf(u8, base_url, "://") orelse return alloc.dupe(u8, location);
+    const scheme_end = std.mem.indexOf(u8, base_url, "://") orelse return unsafe { alloc.dupe(u8, location) };
     const origin_end = findByte(base_url, '/', scheme_end + 3) orelse base_url.len;
     if (location.len > 0 && location[0] == '/') {
-        let out = try alloc.alloc(u8, origin_end + location.len);
+        let out = try unsafe { alloc.alloc(u8, origin_end + location.len) };
         @memcpy(out[0..origin_end], base_url[0..origin_end]);
         @memcpy(out[origin_end..out.len], location);
         return out;
     }
-    let out = try alloc.alloc(u8, origin_end + 1 + location.len);
+    let out = try unsafe { alloc.alloc(u8, origin_end + 1 + location.len) };
     @memcpy(out[0..origin_end], base_url[0..origin_end]);
     out[origin_end] = '/';
     @memcpy(out[(origin_end + 1)..out.len], location);
@@ -329,8 +331,8 @@ pub fn getHttpUri(alloc: std.mem.Allocator, uri: string, proto: Protocol, opts: 
         }
     }
 
-    let current_url = try alloc.dupe(u8, uri);
-    defer alloc.free(current_url);
+    let current_url = try unsafe { alloc.dupe(u8, uri) };
+    defer { unsafe { alloc.free(current_url); } }
     let redirects: usize = 0;
 
     while (true) {
@@ -343,7 +345,7 @@ pub fn getHttpUri(alloc: std.mem.Allocator, uri: string, proto: Protocol, opts: 
                 return GetUriError.TooManyRedirects;
             }
             const next_url = try resolveRedirectUrl(alloc, current_url, res.location);
-            alloc.free(current_url);
+            unsafe { alloc.free(current_url); }
             current_url = next_url;
             redirects += 1;
             req_header_count = 0;
@@ -356,8 +358,8 @@ pub fn getHttpUri(alloc: std.mem.Allocator, uri: string, proto: Protocol, opts: 
         }
         return UriResult{
             protocol: proto,
-            data: try alloc.dupe(u8, res.body),
-            hash: try alloc.alloc(u8, 0),
+            data: try unsafe { alloc.dupe(u8, res.body) },
+            hash: try unsafe { alloc.alloc(u8, 0) },
             media_type: "application/octet-stream",
             status_code: code,
             mtime_ns: 0,
@@ -405,7 +407,7 @@ pub fn parseFtpUrl(alloc: std.mem.Allocator, uri: string): !FtpEndpoint {
     if (host_raw.len == 0) { host_raw = "localhost"; }
 
     return FtpEndpoint{
-        host: try alloc.dupe(u8, host_raw),
+        host: try unsafe { alloc.dupe(u8, host_raw) },
         port: port,
         user: try percentDecode(alloc, user_raw),
         password: try percentDecode(alloc, pass_raw),
@@ -426,8 +428,8 @@ pub fn getFtpUri(alloc: std.mem.Allocator, uri: string, opts: GetUriOptions): !U
     }
     return UriResult{
         protocol: Protocol.Ftp,
-        data: try alloc.dupe(u8, res.body),
-        hash: try alloc.alloc(u8, 0),
+        data: try unsafe { alloc.dupe(u8, res.body) },
+        hash: try unsafe { alloc.alloc(u8, 0) },
         media_type: "application/octet-stream",
         status_code: res.status_code,
         mtime_ns: 0,

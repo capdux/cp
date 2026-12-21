@@ -1,6 +1,8 @@
 // arboard::clipboard_ext — HTML-to-text fallback, content classification & clipboard telemetry
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// High-level content kind currently stored on a clipboard.
 pub const ClipboardContentKind = enum {
     Empty,
@@ -67,20 +69,19 @@ pub fn htmlToPlainText(allocator: std.mem.Allocator, html: []const u8): ![]u8 {
 
 /// Normalize CRLF (`\r\n`) and lone CR (`\r`) line endings to LF (`\n`).
 pub fn normalizeLineEndingsToLf(allocator: std.mem.Allocator, text: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < text.len) : (i += 1) {
         if (text[i] == '\r') {
             if (i + 1 < text.len and text[i + 1] == '\n') {
                 continue;
             }
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         } else {
-            try out.append(allocator, text[i]);
+            try out.appendByte(text[i]);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Telemetry counters for cross-platform clipboard operations.

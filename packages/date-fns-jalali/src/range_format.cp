@@ -193,7 +193,7 @@ pub fn formatDateRange(
 
     const raw = try out.toOwnedSlice(allocator);
     if (opts.persian_digits) {
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return try toPersianDigits(allocator, raw);
     }
     return raw;

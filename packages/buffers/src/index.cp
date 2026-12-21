@@ -23,7 +23,7 @@ pub struct Buffers {
     }
 
     pub fn deinit(*_) {
-        for (chunk of _.buffers.items) _.allocator.free(chunk);
+        for (chunk of _.buffers.items) unsafe { _.allocator.free(chunk); }
         _.buffers.deinit(_.allocator);
         _.length = 0;
     }
@@ -32,8 +32,8 @@ pub struct Buffers {
     pub fn bufferCount(): usize { return _.buffers.items.len; }
 
     pub fn push(*_, buf: []const u8): anyerror!usize {
-        const owned = try _.allocator.dupe(u8, buf);
-        errdefer _.allocator.free(owned);
+        const owned = try unsafe { _.allocator.dupe(u8, buf) };
+        errdefer { unsafe { _.allocator.free(owned); } }
         try _.buffers.append(_.allocator, owned);
         _.length += owned.len;
         return _.length;
@@ -45,8 +45,8 @@ pub struct Buffers {
     }
 
     pub fn unshift(*_, buf: []const u8): anyerror!usize {
-        const owned = try _.allocator.dupe(u8, buf);
-        errdefer _.allocator.free(owned);
+        const owned = try unsafe { _.allocator.dupe(u8, buf) };
+        errdefer { unsafe { _.allocator.free(owned); } }
         try _.buffers.insert(_.allocator, 0, owned);
         _.length += owned.len;
         return _.length;
@@ -59,7 +59,7 @@ pub struct Buffers {
 
     pub fn copy(dst: []u8, d_start: usize, start: usize?, end: usize?): anyerror!usize {
         const sliced = try _.slice(start ?? 0, end ?? _.length);
-        defer _.allocator.free(sliced);
+        defer { unsafe { _.allocator.free(sliced); } }
         if (d_start >= dst.len || sliced.len == 0) return 0;
         const count = @min(sliced.len, dst.len - d_start);
         @memcpy(dst[d_start .. d_start + count], sliced[0..count]);
@@ -68,8 +68,8 @@ pub struct Buffers {
 
     fn insertReps(*_, ii: *usize, reps: []const []const u8): anyerror!void {
         for (rep of reps) {
-            const rep_copy = try _.allocator.dupe(u8, rep);
-            errdefer _.allocator.free(rep_copy);
+            const rep_copy = try unsafe { _.allocator.dupe(u8, rep) };
+            errdefer { unsafe { _.allocator.free(rep_copy); } }
             try _.buffers.insert(_.allocator, ii.*, rep_copy);
             ii.* += 1;
         }
@@ -103,11 +103,11 @@ pub struct Buffers {
             const orig = _.buffers.items[ii];
             if (start + how_many < orig.len) {
                 * = try removed.push(orig[start .. start + how_many]);
-                const buf0 = try _.allocator.dupe(u8, orig[0..start]);
-                errdefer _.allocator.free(buf0);
-                const buf1 = try _.allocator.dupe(u8, orig[start + how_many .. orig.len]);
-                errdefer _.allocator.free(buf1);
-                _.allocator.free(_.buffers.orderedRemove(ii));
+                const buf0 = try unsafe { _.allocator.dupe(u8, orig[0..start]) };
+                errdefer { unsafe { _.allocator.free(buf0); } }
+                const buf1 = try unsafe { _.allocator.dupe(u8, orig[start + how_many .. orig.len]) };
+                errdefer { unsafe { _.allocator.free(buf1); } }
+                unsafe { _.allocator.free(_.buffers.orderedRemove(ii)); }
                 try _.buffers.insert(_.allocator, ii, buf0);
                 ii += 1;
                 if (reps.len > 0) {
@@ -118,8 +118,8 @@ pub struct Buffers {
                 ii += 1;
             } else {
                 * = try removed.push(orig[start..orig.len]);
-                const prefix = try _.allocator.dupe(u8, orig[0..start]);
-                _.allocator.free(orig);
+                const prefix = try unsafe { _.allocator.dupe(u8, orig[0..start]) };
+                unsafe { _.allocator.free(orig); }
                 _.buffers.items[ii] = prefix;
                 ii += 1;
             }
@@ -131,11 +131,11 @@ pub struct Buffers {
             const take = @min(cur.len, how_many - removed.length);
             if (take == cur.len) {
                 * = try removed.push(cur);
-                _.allocator.free(_.buffers.orderedRemove(ii));
+                unsafe { _.allocator.free(_.buffers.orderedRemove(ii)); }
             } else {
                 * = try removed.push(cur[0..take]);
-                const tail = try _.allocator.dupe(u8, cur[take..cur.len]);
-                _.allocator.free(cur);
+                const tail = try unsafe { _.allocator.dupe(u8, cur[take..cur.len]) };
+                unsafe { _.allocator.free(cur); }
                 _.buffers.items[ii] = tail;
             }
         }
@@ -146,7 +146,7 @@ pub struct Buffers {
     pub fn slice(start_opt: usize?, end_opt: usize?): anyerror![]u8 {
         const i = start_opt ?? 0;
         const j = @min(end_opt ?? _.length, _.length);
-        if (i >= j) return _.allocator.alloc(u8, 0);
+        if (i >= j) return unsafe { _.allocator.alloc(u8, 0) };
 
         let start_bytes: usize = 0;
         let si: usize = 0;
@@ -155,8 +155,8 @@ pub struct Buffers {
             si += 1;
         }
         const out_len = j - i;
-        let target = try _.allocator.alloc(u8, out_len);
-        errdefer _.allocator.free(target);
+        let target = try unsafe { _.allocator.alloc(u8, out_len) };
+        errdefer { unsafe { _.allocator.free(target); } }
 
         let ti: usize = 0;
         let ii: usize = si;
@@ -251,9 +251,9 @@ pub struct Buffers {
             return raw;
         }
         if (std.mem.eql(u8, enc, "hex")) {
-            defer _.allocator.free(raw);
+            defer { unsafe { _.allocator.free(raw); } }
             const hex_chars = "0123456789abcdef";
-            let out = try _.allocator.alloc(u8, raw.len * 2);
+            let out = try unsafe { _.allocator.alloc(u8, raw.len * 2) };
             let idx: usize = 0;
             while (idx < raw.len) {
                 const b = raw[idx];
@@ -263,7 +263,7 @@ pub struct Buffers {
             }
             return out;
         }
-        _.allocator.free(raw);
+        unsafe { _.allocator.free(raw); }
         return BuffersError.InvalidEncoding;
     }
 }

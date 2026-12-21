@@ -1,5 +1,7 @@
 // packages/epaint/src/image.cp — ColorImage, FontImage, ImageData, ImageDelta, FontColorTransferFunction, TextureOptions (epaint::image)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Vec2, Rect, clampF32 } from "../../emath/src/index.cp";
 import { Color32, Hsva, linearF32FromLinearU8, linearU8FromLinearF32 } from "../../ecolor/src/index.cp";
 
@@ -332,9 +334,8 @@ pub struct ColorImage {
         if (count * 4 != rgba.len) {
             return err.InvalidByteLength;
         }
-        let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-        errdefer pixels.deinit(alloc);
-        pixels.ensureTotalCapacity(alloc, count)?;
+        let pixels = ManagedVec<Color32>.init(alloc);
+        pixels.reserve(count)?;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const o = i * 4;
@@ -353,9 +354,8 @@ pub struct ColorImage {
         if (count * 4 != rgba.len) {
             return err.InvalidByteLength;
         }
-        let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-        errdefer pixels.deinit(alloc);
-        pixels.ensureTotalCapacity(alloc, count)?;
+        let pixels = ManagedVec<Color32>.init(alloc);
+        pixels.reserve(count)?;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const o = i * 4;
@@ -374,9 +374,8 @@ pub struct ColorImage {
         if (count != gray.len) {
             return err.InvalidByteLength;
         }
-        let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-        errdefer pixels.deinit(alloc);
-        pixels.ensureTotalCapacity(alloc, count)?;
+        let pixels = ManagedVec<Color32>.init(alloc);
+        pixels.reserve(count)?;
         for (g of gray) {
             pixels.appendAssumeCapacity(Color32.fromGray(g));
         }
@@ -393,9 +392,8 @@ pub struct ColorImage {
         if (count * 3 != rgb.len) {
             return err.InvalidByteLength;
         }
-        let pixels: std.ArrayListUnmanaged(Color32) = .empty;
-        errdefer pixels.deinit(alloc);
-        pixels.ensureTotalCapacity(alloc, count)?;
+        let pixels = ManagedVec<Color32>.init(alloc);
+        pixels.reserve(count)?;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const o = i * 3;

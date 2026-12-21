@@ -1,6 +1,8 @@
 // SVG geometric shape builders (ellipse, rect, polyline, polygon) (npm/svg-pathdata@9.0.0)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { SVGCommand } from "./types.cp";
 import { SVGPathData } from "./pathData.cp";
 
@@ -58,12 +60,11 @@ pub fn createPolyline(alloc: std.mem.Allocator, coords: []const f64): !SVGPathDa
     if (coords.len < 2) {
         return SVGPathData{ alloc: alloc };
     }
-    let list: std.ArrayList(SVGCommand) = .empty;
-    errdefer list.deinit(alloc);
-    try list.append(alloc, SVGCommand.moveTo(false, coords[0], coords[1]));
+    let list = ManagedVec<SVGCommand>.init(alloc);
+    try list.push(SVGCommand.moveTo(false, coords[0], coords[1]));
     let i: usize = 2;
     while (i + 1 < coords.len) {
-        try list.append(alloc, SVGCommand.lineTo(false, coords[i], coords[i + 1]));
+        try list.push(SVGCommand.lineTo(false, coords[i], coords[i + 1]));
         i += 2;
     }
     return SVGPathData{ alloc: alloc, commands: list };

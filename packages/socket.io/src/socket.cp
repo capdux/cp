@@ -15,6 +15,8 @@ import { BroadcastOperator } from "./broadcast_operator.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const PendingAck = struct {
     id: u64,
     event: []u8,
@@ -24,8 +26,8 @@ pub const PendingAck = struct {
     response: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.event);
-        if (r := _.response) alloc.free(r);
+        unsafe { alloc.free(_.event); }
+        if (r := _.response) unsafe { alloc.free(r); }
     }
 };
 
@@ -38,9 +40,9 @@ pub const OutboundPacket = struct {
     flags: EmitFlags,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.nsp);
-        alloc.free(_.event);
-        alloc.free(_.payload);
+        unsafe { alloc.free(_.nsp); }
+        unsafe { alloc.free(_.event); }
+        unsafe { alloc.free(_.payload); }
     }
 };
 
@@ -49,8 +51,8 @@ pub const SocketMiddleware = struct {
     deny_event: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        if (d := _.deny_event) alloc.free(d);
+        unsafe { alloc.free(_.name); }
+        if (d := _.deny_event) unsafe { alloc.free(d); }
     }
 };
 
@@ -80,12 +82,12 @@ pub struct Socket {
         client_id: []const u8,
         handshake: Handshake,
     ): !Socket {
-        const dup_id = try alloc.dupe(u8, id);
-        errdefer alloc.free(dup_id);
-        const dup_nsp = try alloc.dupe(u8, nsp_name);
-        errdefer alloc.free(dup_nsp);
-        const dup_cid = try alloc.dupe(u8, client_id);
-        errdefer alloc.free(dup_cid);
+        const dup_id = try unsafe { alloc.dupe(u8, id) };
+        errdefer { unsafe { alloc.free(dup_id); } }
+        const dup_nsp = try unsafe { alloc.dupe(u8, nsp_name) };
+        errdefer { unsafe { alloc.free(dup_nsp); } }
+        const dup_cid = try unsafe { alloc.dupe(u8, client_id) };
+        errdefer { unsafe { alloc.free(dup_cid); } }
 
         let sock = Socket{
             alloc: alloc,
@@ -112,12 +114,12 @@ pub struct Socket {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.id);
-        if (p := _.pid) _.alloc.free(p);
-        _.alloc.free(_.nsp_name);
-        _.alloc.free(_.client_id);
+        unsafe { _.alloc.free(_.id); }
+        if (p := _.pid) unsafe { _.alloc.free(p); }
+        unsafe { _.alloc.free(_.nsp_name); }
+        unsafe { _.alloc.free(_.client_id); }
         _.handshake.deinit();
-        for (r of _.rooms.items) _.alloc.free(r);
+        for (r of _.rooms.items) unsafe { _.alloc.free(r); }
         _.rooms.deinit(_.alloc);
         for (*d of _.data.items) d.deinit(_.alloc);
         _.data.deinit(_.alloc);
@@ -131,15 +133,15 @@ pub struct Socket {
     }
 
     pub fn setPrivateSessionId(*_, pid: []const u8): !void {
-        if (old := _.pid) _.alloc.free(old);
-        _.pid = try _.alloc.dupe(u8, pid);
+        if (old := _.pid) unsafe { _.alloc.free(old); }
+        _.pid = try unsafe { _.alloc.dupe(u8, pid) };
     }
 
     pub fn join(*_, room: []const u8): !void {
         for (r of _.rooms.items) {
             if (std.mem.eql(u8, r, room)) return;
         }
-        try _.rooms.append(_.alloc, try _.alloc.dupe(u8, room));
+        try _.rooms.append(_.alloc, try unsafe { _.alloc.dupe(u8, room) });
     }
 
     pub fn joinMany(*_, room_list: []const []const u8): !void {
@@ -152,7 +154,7 @@ pub struct Socket {
         let i: usize = 0;
         while (i < _.rooms.items.len) {
             if (std.mem.eql(u8, _.rooms.items[i], room)) {
-                _.alloc.free(_.rooms.items[i]);
+                unsafe { _.alloc.free(_.rooms.items[i]); }
                 * = _.rooms.orderedRemove(i);
                 return true;
             }
@@ -171,14 +173,14 @@ pub struct Socket {
     pub fn setData(*_, key: []const u8, val: []const u8): !void {
         for (*d of _.data.items) {
             if (std.mem.eql(u8, d.key, key)) {
-                _.alloc.free(d.value);
-                d.value = try _.alloc.dupe(u8, val);
+                unsafe { _.alloc.free(d.value); }
+                d.value = try unsafe { _.alloc.dupe(u8, val) };
                 return;
             }
         }
-        const k = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(k);
-        const v = try _.alloc.dupe(u8, val);
+        const k = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(k); } }
+        const v = try unsafe { _.alloc.dupe(u8, val) };
         try _.data.append(_.alloc, .{ key: k, value: v });
     }
 
@@ -240,9 +242,9 @@ pub struct Socket {
     }
 
     pub fn useDenyEvent(*_, name: []const u8, denied_event: []const u8): !void {
-        const n = try _.alloc.dupe(u8, name);
-        errdefer _.alloc.free(n);
-        const d = try _.alloc.dupe(u8, denied_event);
+        const n = try unsafe { _.alloc.dupe(u8, name) };
+        errdefer { unsafe { _.alloc.free(n); } }
+        const d = try unsafe { _.alloc.dupe(u8, denied_event) };
         try _.middlewares.append(_.alloc, .{ name: n, deny_event: d });
     }
 
@@ -252,9 +254,9 @@ pub struct Socket {
         _.flags = .{};
         try _.outbound.append(_.alloc, .{
             packet_type: .EVENT,
-            nsp: try _.alloc.dupe(u8, _.nsp_name),
-            event: try _.alloc.dupe(u8, event),
-            payload: try _.alloc.dupe(u8, payload),
+            nsp: try unsafe { _.alloc.dupe(u8, _.nsp_name) },
+            event: try unsafe { _.alloc.dupe(u8, event) },
+            payload: try unsafe { _.alloc.dupe(u8, payload) },
             ack_id: null,
             flags: cur_flags,
         });
@@ -270,7 +272,7 @@ pub struct Socket {
         const deadline: i64? = if (t := cur_flags.timeout_ms) now_ms + i64(t) else null;
         try _.acks.append(_.alloc, .{
             id: ack_id,
-            event: try _.alloc.dupe(u8, event),
+            event: try unsafe { _.alloc.dupe(u8, event) },
             deadline_ms: deadline,
             resolved: false,
             timed_out: false,
@@ -279,9 +281,9 @@ pub struct Socket {
 
         try _.outbound.append(_.alloc, .{
             packet_type: .EVENT,
-            nsp: try _.alloc.dupe(u8, _.nsp_name),
-            event: try _.alloc.dupe(u8, event),
-            payload: try _.alloc.dupe(u8, payload),
+            nsp: try unsafe { _.alloc.dupe(u8, _.nsp_name) },
+            event: try unsafe { _.alloc.dupe(u8, event) },
+            payload: try unsafe { _.alloc.dupe(u8, payload) },
             ack_id: ack_id,
             flags: cur_flags,
         });
@@ -305,7 +307,7 @@ pub struct Socket {
         for (*a of _.acks.items) {
             if (a.id == ack_id and !a.resolved and !a.timed_out) {
                 a.resolved = true;
-                a.response = try _.alloc.dupe(u8, response);
+                a.response = try unsafe { _.alloc.dupe(u8, response) };
                 return true;
             }
         }
@@ -328,21 +330,20 @@ pub struct Socket {
     }
 
     pub fn sendConnectPacket(*_): !void {
-        let body: std.ArrayList(u8) = .empty;
-        defer body.deinit(_.alloc);
-        try body.appendSlice(_.alloc, "{\"sid\":\"");
-        try body.appendSlice(_.alloc, _.id);
+        let body = OwnedBytes.init(_.alloc);
+        try body.appendSlice("{\"sid\":\"");
+        try body.appendSlice(_.id);
         if (pid := _.pid) {
-            try body.appendSlice(_.alloc, "\",\"pid\":\"");
-            try body.appendSlice(_.alloc, pid);
+            try body.appendSlice("\",\"pid\":\"");
+            try body.appendSlice(pid);
         }
-        try body.appendSlice(_.alloc, "\"}");
+        try body.appendSlice("\"}");
 
         try _.outbound.append(_.alloc, .{
             packet_type: .CONNECT,
-            nsp: try _.alloc.dupe(u8, _.nsp_name),
-            event: try _.alloc.dupe(u8, ""),
-            payload: try _.alloc.dupe(u8, body.items),
+            nsp: try unsafe { _.alloc.dupe(u8, _.nsp_name) },
+            event: try unsafe { _.alloc.dupe(u8, "") },
+            payload: try unsafe { _.alloc.dupe(u8, body.items) },
             ack_id: null,
             flags: .{},
         });
@@ -353,9 +354,9 @@ pub struct Socket {
         * = close_underlying;
         try _.outbound.append(_.alloc, .{
             packet_type: .DISCONNECT,
-            nsp: try _.alloc.dupe(u8, _.nsp_name),
-            event: try _.alloc.dupe(u8, ""),
-            payload: try _.alloc.dupe(u8, ""),
+            nsp: try unsafe { _.alloc.dupe(u8, _.nsp_name) },
+            event: try unsafe { _.alloc.dupe(u8, "") },
+            payload: try unsafe { _.alloc.dupe(u8, "") },
             ack_id: null,
             flags: .{},
         });
@@ -367,7 +368,7 @@ pub struct Socket {
         * = try _.emitter.emitRecord("disconnecting", reason.toString(), _.nsp_name, null);
         _.connected = false;
         _.disconnect_reason = reason;
-        for (r of _.rooms.items) _.alloc.free(r);
+        for (r of _.rooms.items) unsafe { _.alloc.free(r); }
         _.rooms.clearRetainingCapacity();
         * = try _.emitter.emitRecord("disconnect", reason.toString(), _.nsp_name, null);
     }

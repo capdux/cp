@@ -38,13 +38,13 @@ pub fn bufferToHexCodes(
     length: usize?,
     insert_space: bool,
 ): ![]u8 {
-    if (offset >= input.len) return try alloc.alloc(u8, 0);
+    if (offset >= input.len) return try unsafe { alloc.alloc(u8, 0) };
     const avail = input.len - offset;
     const slice_len = if (l := length) @min(l, avail) else avail;
-    if (slice_len == 0) return try alloc.alloc(u8, 0);
+    if (slice_len == 0) return try unsafe { alloc.alloc(u8, 0) };
 
     const out_len = if (insert_space) slice_len * 3 - 1 else slice_len * 2;
-    let out = try alloc.alloc(u8, out_len);
+    let out = try unsafe { alloc.alloc(u8, out_len) };
     let pos: usize = 0;
     for (i of 0..slice_len) {
         const b = input[offset + i];
@@ -110,10 +110,10 @@ pub fn utilToBase(alloc: std.mem.Allocator, value: u64, base: u6, reserved: isiz
                 result_len = @intCast(i);
             } else {
                 const res_u: usize = reserved as usize;
-                if (res_u < i) return try alloc.alloc(u8, 0);
+                if (res_u < i) return try unsafe { alloc.alloc(u8, 0) };
                 result_len = res_u;
             }
-            let ret = try alloc.alloc(u8, result_len);
+            let ret = try unsafe { alloc.alloc(u8, result_len) };
             @memset(ret, 0);
             let j: usize = @intCast(i);
             while (j > 0) {
@@ -129,14 +129,14 @@ pub fn utilToBase(alloc: std.mem.Allocator, value: u64, base: u6, reserved: isiz
         if (biggest > std.math.maxInt(u64) / step) break;
         biggest *= step;
     }
-    return try alloc.alloc(u8, 0);
+    return try unsafe { alloc.alloc(u8, 0) };
 }
 
 /// Concatenate multiple byte buffers into a single newly allocated buffer.
 pub fn utilConcatBuf(alloc: std.mem.Allocator, buffers: []const []const u8): ![]u8 {
     let total: usize = 0;
     for (i of 0..buffers.len) total += buffers[i].len;
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let pos: usize = 0;
     for (i of 0..buffers.len) {
         const b = buffers[i];
@@ -165,14 +165,14 @@ pub fn utilDecodeTC(
             try warnings.append(alloc, "Needlessly long format");
         }
     }
-    let big_buf = try alloc.alloc(u8, value_hex.len);
-    defer alloc.free(big_buf);
+    let big_buf = try unsafe { alloc.alloc(u8, value_hex.len) };
+    defer { unsafe { alloc.free(big_buf); } }
     @memset(big_buf, 0);
     big_buf[0] = value_hex[0] & 0x80;
     const big_val: i64 = utilFromBase(big_buf, 8) as i64;
 
-    let small_buf = try alloc.dupe(u8, value_hex);
-    defer alloc.free(small_buf);
+    let small_buf = try unsafe { alloc.dupe(u8, value_hex) };
+    defer { unsafe { alloc.free(small_buf); } }
     small_buf[0] &= 0x7F;
     const small_val: i64 = utilFromBase(small_buf, 8) as i64;
     return small_val - big_val;
@@ -191,17 +191,17 @@ pub fn utilEncodeTC(alloc: std.mem.Allocator, value: i64): ![]u8 {
             }
             const ret = try utilToBase(alloc, mod_val, 8, i as isize);
             if (ret.len > 0 && (ret[0] & 0x80) != 0) {
-                let padded = try alloc.alloc(u8, ret.len + 1);
+                let padded = try unsafe { alloc.alloc(u8, ret.len + 1) };
                 padded[0] = 0;
                 @memcpy(padded[1..], ret);
-                alloc.free(ret);
+                unsafe { alloc.free(ret); }
                 return padded;
             }
             return ret;
         }
         big_int *= 256;
     }
-    return try alloc.alloc(u8, 0);
+    return try unsafe { alloc.alloc(u8, 0) };
 }
 
 /// Compare two byte buffers for exact equality.
@@ -212,9 +212,9 @@ pub fn isEqualBuffer(a: []const u8, b: []const u8): bool {
 /// Left-pad an unsigned decimal integer with leading '0' characters to `full_length`.
 pub fn padNumber(alloc: std.mem.Allocator, input_number: u64, full_length: usize): ![]u8 {
     const s = try std.fmt.allocPrint(alloc, "{d}", .{input_number});
-    defer alloc.free(s);
-    if (full_length < s.len) return try alloc.alloc(u8, 0);
-    let out = try alloc.alloc(u8, full_length);
+    defer { unsafe { alloc.free(s); } }
+    if (full_length < s.len) return try unsafe { alloc.alloc(u8, 0) };
+    let out = try unsafe { alloc.alloc(u8, full_length) };
     const pad_len = full_length - s.len;
     @memset(out[0..pad_len], '0');
     @memcpy(out[pad_len..], s);
@@ -261,20 +261,20 @@ pub fn fromBase64(
         (if (has_pad) .Standard else .StandardNoPad);
     const decoded = try decodeAlloc(alloc, input, variant);
     if (!cut_tail_zeros) return decoded;
-    defer alloc.free(decoded);
+    defer { unsafe { alloc.free(decoded); } }
     let end: usize = decoded.len;
     while (end > 0 && decoded[end - 1] == 0) end -= 1;
-    return try alloc.dupe(u8, decoded[0..end]);
+    return try unsafe { alloc.dupe(u8, decoded[0..end]) };
 }
 
 /// Copy byte buffer into a string slice (1:1 byte-preserving).
 pub fn arrayBufferToString(alloc: std.mem.Allocator, buffer: []const u8): ![]u8 {
-    return try alloc.dupe(u8, buffer);
+    return try unsafe { alloc.dupe(u8, buffer) };
 }
 
 /// Copy string slice into a byte buffer (1:1 byte-preserving).
 pub fn stringToArrayBuffer(alloc: std.mem.Allocator, str: []const u8): ![]u8 {
-    return try alloc.dupe(u8, str);
+    return try unsafe { alloc.dupe(u8, str) };
 }
 
 /// Compute nearest exponent k such that 2^k approximates `length`.

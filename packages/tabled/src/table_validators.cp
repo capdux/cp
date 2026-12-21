@@ -1,6 +1,8 @@
 // Schema validation (`TableValidator`) and cell sanitization (`CellSanitizer`) for `tabled`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Entity, Position, stripAnsiAlloc } from "../../papergrid/src/index.cp";
 import { Color } from "./color.cp";
 import { globMatch, parseLooseFloat } from "./settings_pipeline.cp";
@@ -264,11 +266,11 @@ pub struct CellSanitizer {
         let cur = if (_.strip_ansi)
             try stripAnsiAlloc(alloc, input)
         else
-            try alloc.dupe(u8, input);
+            try unsafe { alloc.dupe(u8, input) };
 
         if (_.clean_control) {
             const cleaned = try cleanCharset(alloc, cur);
-            alloc.free(cur);
+            unsafe { alloc.free(cur); }
             cur = cleaned;
         }
 
@@ -281,20 +283,19 @@ pub struct CellSanitizer {
         }
 
         if (_.collapse_spaces) {
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(alloc);
+            let out = OwnedBytes.init(alloc);
             let prev_space = false;
             for (b of cur) {
                 if (b == ' ') {
-                    if (!prev_space) try out.append(alloc, ' ');
+                    if (!prev_space) try out.appendByte(' ');
                     prev_space = true;
                 } else {
-                    try out.append(alloc, b);
+                    try out.appendByte(b);
                     prev_space = false;
                 }
             }
-            alloc.free(cur);
-            cur = try out.toOwnedSlice(alloc);
+            unsafe { alloc.free(cur); }
+            cur = try out.toOwnedSlice();
         }
 
         return cur;
@@ -310,7 +311,7 @@ pub struct CellSanitizer {
                 const pos = Position.init(r, c);
                 const orig = table.records.getText(pos);
                 const san = try _.sanitizeText(alloc, orig);
-                defer alloc.free(san);
+                defer { unsafe { alloc.free(san); } }
                 if (!std.mem.eql(u8, orig, san)) {
                     try table.records.setCell(alloc, pos, san);
                 }

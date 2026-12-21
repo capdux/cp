@@ -43,17 +43,17 @@ fn sortRankPairs(pairs: []SuffixRankPair) {
 /// Build the suffix array for byte string `text` using prefix-doubling.
 pub fn buildSuffixArray(allocator: std.mem.Allocator, text: []const u8): ([]usize)! {
     const n = text.len;
-    let sa = try allocator.alloc(usize, n);
+    let sa = try unsafe { allocator.alloc(usize, n) };
     if (n == 0) return sa;
     if (n == 1) {
         sa[0] = 0;
         return sa;
     }
 
-    let rank = try allocator.alloc(i64, n);
-    defer allocator.free(rank);
-    let pairs = try allocator.alloc(SuffixRankPair, n);
-    defer allocator.free(pairs);
+    let rank = try unsafe { allocator.alloc(i64, n) };
+    defer { unsafe { allocator.free(rank); } }
+    let pairs = try unsafe { allocator.alloc(SuffixRankPair, n) };
+    defer { unsafe { allocator.free(pairs); } }
 
     let i: usize = 0;
     while (i < n) : (i += 1) {
@@ -96,12 +96,12 @@ pub fn buildSuffixArray(allocator: std.mem.Allocator, text: []const u8): ([]usiz
 /// `lcp[i]` is the LCP length between `text[sa[i]..]` and `text[sa[i-1]..]` (`lcp[0] = 0`).
 pub fn buildLcpArray(allocator: std.mem.Allocator, text: []const u8, sa: []const usize): ([]usize)! {
     const n = text.len;
-    let lcp = try allocator.alloc(usize, n);
+    let lcp = try unsafe { allocator.alloc(usize, n) };
     @memset(lcp, 0);
     if (n <= 1) return lcp;
 
-    let inv = try allocator.alloc(usize, n);
-    defer allocator.free(inv);
+    let inv = try unsafe { allocator.alloc(usize, n) };
+    defer { unsafe { allocator.free(inv); } }
     let i: usize = 0;
     while (i < n) : (i += 1) {
         inv[sa[i]] = i;
@@ -146,8 +146,8 @@ pub struct SuffixArray {
 
     /// Free suffix and LCP arrays.
     pub fn deinit(*_) {
-        if (_.array.len > 0) _.allocator.free(_.array);
-        if (_.lcp.len > 0) _.allocator.free(_.lcp);
+        if (_.array.len > 0) unsafe { _.allocator.free(_.array); }
+        if (_.lcp.len > 0) unsafe { _.allocator.free(_.lcp); }
         _.array = [];
         _.lcp = [];
     }
@@ -231,12 +231,12 @@ pub struct SuffixArray {
     /// Find all starting byte offsets of `pattern` in the indexed text.
     pub fn findAll(allocator: std.mem.Allocator, pattern: []const u8): ([]usize)! {
         if (pattern.len == 0 || _.array.len == 0 || pattern.len > _.source.len) {
-            return try allocator.alloc(usize, 0);
+            return try unsafe { allocator.alloc(usize, 0) };
         }
         const lo = _.lowerBoundPattern(pattern);
         const hi = _.upperBoundPattern(pattern);
         const count = hi - lo;
-        let out = try allocator.alloc(usize, count);
+        let out = try unsafe { allocator.alloc(usize, count) };
         let i: usize = 0;
         while (i < count) : (i += 1) {
             out[i] = _.array[lo + i];
@@ -289,8 +289,8 @@ pub struct GeneralizedSuffixArray {
             total_len += docs[d].len + 1; // +1 for sentinel separator
         }
 
-        let combined = try allocator.alloc(u8, total_len);
-        let doc_ids = try allocator.alloc(usize, total_len);
+        let combined = try unsafe { allocator.alloc(u8, total_len) };
+        let doc_ids = try unsafe { allocator.alloc(usize, total_len) };
 
         let pos: usize = 0;
         d = 0;
@@ -322,10 +322,10 @@ pub struct GeneralizedSuffixArray {
 
     /// Free all allocated buffers.
     pub fn deinit(*_) {
-        if (_.combined.len > 0) _.allocator.free(_.combined);
-        if (_.doc_ids.len > 0) _.allocator.free(_.doc_ids);
-        if (_.array.len > 0) _.allocator.free(_.array);
-        if (_.lcp.len > 0) _.allocator.free(_.lcp);
+        if (_.combined.len > 0) unsafe { _.allocator.free(_.combined); }
+        if (_.doc_ids.len > 0) unsafe { _.allocator.free(_.doc_ids); }
+        if (_.array.len > 0) unsafe { _.allocator.free(_.array); }
+        if (_.lcp.len > 0) unsafe { _.allocator.free(_.lcp); }
         _.combined = [];
         _.doc_ids = [];
         _.array = [];
@@ -352,8 +352,8 @@ pub struct GeneralizedSuffixArray {
             return if (_.combined.len > 0) _.combined[0 .. _.combined.len - 1] else "";
         }
 
-        let counts = try allocator.alloc(usize, _.doc_count);
-        defer allocator.free(counts);
+        let counts = try unsafe { allocator.alloc(usize, _.doc_count) };
+        defer { unsafe { allocator.free(counts); } }
         @memset(counts, 0);
 
         let covered: usize = 0;
@@ -406,8 +406,8 @@ pub struct GeneralizedSuffixArray {
         let out: std.ArrayListUnmanaged(usize) = .empty;
         if (pattern.len == 0 || _.doc_count == 0) return try out.toOwnedSlice(allocator);
 
-        let seen = try allocator.alloc(bool, _.doc_count);
-        defer allocator.free(seen);
+        let seen = try unsafe { allocator.alloc(bool, _.doc_count) };
+        defer { unsafe { allocator.free(seen); } }
         @memset(seen, false);
 
         // Binary search range matching `pattern`

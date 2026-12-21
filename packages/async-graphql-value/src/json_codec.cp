@@ -1,6 +1,8 @@
 // JSON serialization and deserialization for ConstValue and Value.
 // Mirrors crates.io/async-graphql-value value_serde.rs.
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { encodeCodepoint } from "cap:utf8";
 import { Name, Number } from "./name.cp";
 import { ConstValue, ConstValueKind, writeQuoted, writeBinary } from "./const_value.cp";
@@ -137,26 +139,25 @@ struct JsonReader {
     fn parseString(*_, alloc: std.mem.Allocator): ![]u8 {
         if (_.pos >= _.src.len || _.src[_.pos] != '"') return error.ExpectedString;
         _.pos += 1;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
-            if (c == '"') return try out.toOwnedSlice(alloc);
+            if (c == '"') return try out.toOwnedSlice();
             if (c == '\\') {
                 if (_.pos >= _.src.len) return error.UnexpectedEof;
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => try out.append(alloc, '"'),
-                    '\\' => try out.append(alloc, '\\'),
-                    '/' => try out.append(alloc, '/'),
-                    'b' => try out.append(alloc, 0x08),
-                    'f' => try out.append(alloc, 0x0c),
-                    'n' => try out.append(alloc, '\n'),
-                    'r' => try out.append(alloc, '\r'),
-                    't' => try out.append(alloc, '\t'),
+                    '"' => try out.appendByte('"'),
+                    '\\' => try out.appendByte('\\'),
+                    '/' => try out.appendByte('/'),
+                    'b' => try out.appendByte(0x08),
+                    'f' => try out.appendByte(0x0c),
+                    'n' => try out.appendByte('\n'),
+                    'r' => try out.appendByte('\r'),
+                    't' => try out.appendByte('\t'),
                     'u' => {
                         const hi = try _.parseHex4();
                         let cp: u32 = u32(hi);
@@ -171,12 +172,12 @@ struct JsonReader {
                         }
                         let ubuf: [4]u8 = undefined;
                         const n = encodeCodepoint(cp, &ubuf);
-                        try out.appendSlice(alloc, ubuf[0..n]);
+                        try out.appendSlice(ubuf[0..n]);
                     },
                     else => return error.InvalidEscape,
                 }
             } else {
-                try out.append(alloc, c);
+                try out.appendByte(c);
             }
         }
         return error.UnterminatedString;
@@ -263,7 +264,7 @@ struct JsonReader {
             while (true) {
                 _.skipWs();
                 const key_s = try _.parseString(alloc);
-                defer alloc.free(key_s);
+                defer { unsafe { alloc.free(key_s); } }
                 _.skipWs();
                 if (_.peek() != ':') return error.ExpectedColon;
                 _.pos += 1;

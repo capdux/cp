@@ -3,6 +3,8 @@
 // `{# @summary ... #}`) and combines them with AST metadata into structured `TemplateDoc`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { isSpace } from "cap:ascii";
 import { startsWith } from "./utils.cp";
@@ -15,9 +17,9 @@ pub struct ParamDoc {
     description: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.type_hint);
-        alloc.free(_.description);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.type_hint); }
+        unsafe { alloc.free(_.description); }
     }
 }
 
@@ -27,8 +29,8 @@ pub struct BlockDoc {
     description: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.description);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.description); }
     }
 }
 
@@ -41,8 +43,8 @@ pub struct TemplateDoc {
 
     pub static fn init(alloc: std.mem.Allocator, tpl_name: []const u8): TemplateDoc! {
         return TemplateDoc{
-            name: alloc.dupe(u8, tpl_name)?,
-            summary: alloc.dupe(u8, "")?,
+            name: unsafe { alloc.dupe(u8, tpl_name) }?,
+            summary: unsafe { alloc.dupe(u8, "") }?,
             params: .empty,
             blocks: .empty,
         };
@@ -50,58 +52,57 @@ pub struct TemplateDoc {
 
     /// Formats this `TemplateDoc` as a clean Markdown reference section.
     pub fn toMarkdownAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        out.appendSlice(alloc, "## `")?;
-        out.appendSlice(alloc, _.name)?;
-        out.appendSlice(alloc, "`\n\n")?;
+        out.appendSlice("## `")?;
+        out.appendSlice(_.name)?;
+        out.appendSlice("`\n\n")?;
         if (_.summary.len > 0) {
-            out.appendSlice(alloc, _.summary)?;
-            out.appendSlice(alloc, "\n\n")?;
+            out.appendSlice(_.summary)?;
+            out.appendSlice("\n\n")?;
         }
         if (_.params.items.len > 0) {
-            out.appendSlice(alloc, "### Parameters\n\n")?;
+            out.appendSlice("### Parameters\n\n")?;
             let i: usize = 0;
             while (i < _.params.items.len) : (i += 1) {
                 const p = _.params.items[i];
-                out.appendSlice(alloc, "- `")?;
-                out.appendSlice(alloc, p.name)?;
-                out.append(alloc, '`')?;
+                out.appendSlice("- `")?;
+                out.appendSlice(p.name)?;
+                out.appendByte('`')?;
                 if (p.type_hint.len > 0) {
-                    out.appendSlice(alloc, " (`")?;
-                    out.appendSlice(alloc, p.type_hint)?;
-                    out.appendSlice(alloc, "`)")?;
+                    out.appendSlice(" (`")?;
+                    out.appendSlice(p.type_hint)?;
+                    out.appendSlice("`)")?;
                 }
                 if (p.description.len > 0) {
-                    out.appendSlice(alloc, ": ")?;
-                    out.appendSlice(alloc, p.description)?;
+                    out.appendSlice(": ")?;
+                    out.appendSlice(p.description)?;
                 }
-                out.append(alloc, '\n')?;
+                out.appendByte('\n')?;
             }
-            out.append(alloc, '\n')?;
+            out.appendByte('\n')?;
         }
         if (_.blocks.items.len > 0) {
-            out.appendSlice(alloc, "### Blocks\n\n")?;
+            out.appendSlice("### Blocks\n\n")?;
             let i: usize = 0;
             while (i < _.blocks.items.len) : (i += 1) {
                 const b = _.blocks.items[i];
-                out.appendSlice(alloc, "- `")?;
-                out.appendSlice(alloc, b.name)?;
-                out.append(alloc, '`')?;
+                out.appendSlice("- `")?;
+                out.appendSlice(b.name)?;
+                out.appendByte('`')?;
                 if (b.description.len > 0) {
-                    out.appendSlice(alloc, ": ")?;
-                    out.appendSlice(alloc, b.description)?;
+                    out.appendSlice(": ")?;
+                    out.appendSlice(b.description)?;
                 }
-                out.append(alloc, '\n')?;
+                out.appendByte('\n')?;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.summary);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.summary); }
         let i: usize = 0;
         while (i < _.params.items.len) : (i += 1) _.params.items[i].deinit(alloc);
         _.params.deinit(alloc);
@@ -141,8 +142,8 @@ pub fn extractTemplateDoc(
             const line = trimWs(comment_body[lpos..lend]);
             if (startsWith(line, "@summary ")) {
                 const text = trimWs(line[9..]);
-                alloc.free(doc.summary);
-                doc.summary = alloc.dupe(u8, text)?;
+                unsafe { alloc.free(doc.summary); }
+                doc.summary = unsafe { alloc.dupe(u8, text) }?;
             } else if (startsWith(line, "@param ")) {
                 parseParamLine(alloc, trimWs(line[7..]), *doc)?;
             } else if (startsWith(line, "@block ")) {
@@ -187,9 +188,9 @@ fn parseParamLine(alloc: std.mem.Allocator, rest: []const u8, doc: *TemplateDoc)
     }
 
     doc.params.append(alloc, ParamDoc{
-        name: alloc.dupe(u8, pname)?,
-        type_hint: alloc.dupe(u8, type_hint)?,
-        description: alloc.dupe(u8, desc)?,
+        name: unsafe { alloc.dupe(u8, pname) }?,
+        type_hint: unsafe { alloc.dupe(u8, type_hint) }?,
+        description: unsafe { alloc.dupe(u8, desc) }?,
     })?;
 }
 
@@ -203,7 +204,7 @@ fn parseBlockLine(alloc: std.mem.Allocator, rest: []const u8, doc: *TemplateDoc)
         cursor = trimWs(cursor[1..]);
     }
     doc.blocks.append(alloc, BlockDoc{
-        name: alloc.dupe(u8, bname)?,
-        description: alloc.dupe(u8, cursor)?,
+        name: unsafe { alloc.dupe(u8, bname) }?,
+        description: unsafe { alloc.dupe(u8, cursor) }?,
     })?;
 }

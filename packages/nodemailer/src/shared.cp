@@ -8,6 +8,8 @@ import { base64Decode } from "./encoding_codecs.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const LogLevel = enum(u8) {
     trace = 10,
     debug = 20,
@@ -48,10 +50,10 @@ pub const ParsedSmtpUrl = struct {
     require_tls: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.protocol);
-        alloc.free(_.host);
-        if (u := _.user) alloc.free(u);
-        if (p := _.pass) alloc.free(p);
+        unsafe { alloc.free(_.protocol); }
+        unsafe { alloc.free(_.host); }
+        if (u := _.user) unsafe { alloc.free(u); }
+        if (p := _.pass) unsafe { alloc.free(p); }
     }
 };
 
@@ -72,9 +74,9 @@ pub fn parseConnectionUrl(alloc: std.mem.Allocator, url: []const u8): !ParsedSmt
     }
 
     let user: ([]u8)? = null;
-    errdefer if (u := user) alloc.free(u);
+    errdefer if (u := user) unsafe { alloc.free(u); }
     let pass: ([]u8)? = null;
-    errdefer if (p := pass) alloc.free(p);
+    errdefer if (p := pass) unsafe { alloc.free(p); }
 
     let host_port = rest;
     if (at := std.mem.lastIndexOfScalar(u8, rest, '@')) {
@@ -111,9 +113,9 @@ pub fn parseConnectionUrl(alloc: std.mem.Allocator, url: []const u8): !ParsedSmt
         }
     }
 
-    const dup_proto = try alloc.dupe(u8, scheme);
-    errdefer alloc.free(dup_proto);
-    const dup_host = try alloc.dupe(u8, host_slice);
+    const dup_proto = try unsafe { alloc.dupe(u8, scheme) };
+    errdefer { unsafe { alloc.free(dup_proto); } }
+    const dup_host = try unsafe { alloc.dupe(u8, host_slice) };
 
     return .{
         protocol: dup_proto,
@@ -134,8 +136,8 @@ pub const ParsedDataUri = struct {
     data: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.mime_type);
-        alloc.free(_.data);
+        unsafe { alloc.free(_.mime_type); }
+        unsafe { alloc.free(_.data); }
     }
 };
 
@@ -155,8 +157,8 @@ pub fn parseDataUri(alloc: std.mem.Allocator, uri: []const u8): !ParsedDataUri {
     const mime_final = if (mime_raw.len > 0) mime_raw else "text/plain;charset=US-ASCII";
 
     const data = if (is_b64) try base64Decode(alloc, payload) else try percentDecodeUrl(alloc, payload);
-    errdefer alloc.free(data);
-    const dup_mime = try alloc.dupe(u8, mime_final);
+    errdefer { unsafe { alloc.free(data); } }
+    const dup_mime = try unsafe { alloc.dupe(u8, mime_final) };
 
     return .{
         mime_type: dup_mime,
@@ -166,23 +168,22 @@ pub fn parseDataUri(alloc: std.mem.Allocator, uri: []const u8): !ParsedDataUri {
 }
 
 fn percentDecodeUrl(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '%' and i + 2 < s.len) {
             const hi = hexNibble(s[i + 1]);
             const lo = hexNibble(s[i + 2]);
             if (hi != null and lo != null) {
-                try out.append(alloc, (hi.? << 4) | lo.?);
+                try out.appendByte((hi.? << 4) | lo.?);
                 i += 3;
                 continue;
             }
         }
-        try out.append(alloc, s[i]);
+        try out.appendByte(s[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn hexNibble(c: u8): u8? {
@@ -223,7 +224,7 @@ pub fn formatRfc2822Date(alloc: std.mem.Allocator, epoch_sec: u64): ![]u8 {
         "{s}, {d:0>2} {s} {d} {d:0>2}:{d:0>2}:{d:0>2} +0000",
         .{ dow, day, mon_names[usize(month - 1)], y, hour, minute, second },
     ) catch "Thu, 01 Jan 1970 00:00:00 +0000";
-    return try alloc.dupe(u8, s);
+    return try unsafe { alloc.dupe(u8, s) };
 }
 
 pub fn trimAscii(s: []const u8): []const u8 {

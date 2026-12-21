@@ -4,31 +4,32 @@
 // and console timer/counter state tracker.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { RemoteValue, BidiValueType } from "./serialization_engine.cp";
 
 /// Convert a single `RemoteValue` to its WHATWG Console display string (`getRemoteValueAsString`).
 pub fn remoteValueToConsoleText(alloc: std.mem.Allocator, v: RemoteValue): []u8! {
     return switch (v.valueType) {
-        BidiValueType.Undefined => alloc.dupe(u8, "undefined"),
-        BidiValueType.Null => alloc.dupe(u8, "null"),
-        BidiValueType.String => alloc.dupe(u8, v.stringVal),
-        BidiValueType.Boolean => alloc.dupe(u8, if (v.boolVal) "true" else "false"),
+        BidiValueType.Undefined => unsafe { alloc.dupe(u8, "undefined") },
+        BidiValueType.Null => unsafe { alloc.dupe(u8, "null") },
+        BidiValueType.String => unsafe { alloc.dupe(u8, v.stringVal) },
+        BidiValueType.Boolean => unsafe { alloc.dupe(u8, if (v.boolVal) "true" else "false") },
         BidiValueType.Number => std.fmt.allocPrint(alloc, "{d}", .{ v.numberVal }),
         BidiValueType.BigInt => std.fmt.allocPrint(alloc, "{s}n", .{ v.stringVal }),
-        BidiValueType.Array => alloc.dupe(u8, "Array"),
-        BidiValueType.Object => alloc.dupe(u8, "Object"),
+        BidiValueType.Array => unsafe { alloc.dupe(u8, "Array") },
+        BidiValueType.Object => unsafe { alloc.dupe(u8, "Object") },
         BidiValueType.Node => std.fmt.allocPrint(alloc, "Node({s})", .{ v.sharedId }),
-        BidiValueType.Error => alloc.dupe(u8, "Error"),
-        else => alloc.dupe(u8, ""),
+        BidiValueType.Error => unsafe { alloc.dupe(u8, "Error") },
+        else => unsafe { alloc.dupe(u8, "") },
     };
 }
 
 /// Format console API arguments following WHATWG Console specification (`logHelper.js` `getRemoteValuesText`).
 /// Supports `%s` (string), `%d`/`%i` (integer), `%f` (float), `%o`/`%O` (object), and `%%` (literal `%`).
 pub fn formatConsoleArgs(alloc: std.mem.Allocator, args: []const RemoteValue): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    if (args.len == 0) return out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    if (args.len == 0) return out.toOwnedSlice();
 
     let argIdx: usize = 0;
     if (args[0].valueType == BidiValueType.String && args.len > 1) {
@@ -39,7 +40,7 @@ pub fn formatConsoleArgs(alloc: std.mem.Allocator, args: []const RemoteValue): [
             if (fmt[i] == '%' && i + 1 < fmt.len) {
                 const spec = fmt[i + 1];
                 if (spec == '%') {
-                    try out.append(alloc, '%');
+                    try out.appendByte('%');
                     i += 2;
                     continue;
                 }
@@ -49,31 +50,31 @@ pub fn formatConsoleArgs(alloc: std.mem.Allocator, args: []const RemoteValue): [
                     if (spec == 'd' || spec == 'i') {
                         const intv: i64 = @intFromFloat(a.numberVal);
                         const s = try std.fmt.allocPrint(alloc, "{d}", .{ intv });
-                        defer alloc.free(s);
-                        try out.appendSlice(alloc, s);
+                        defer { unsafe { alloc.free(s); } }
+                        try out.appendSlice(s);
                     } else {
                         const s = try remoteValueToConsoleText(alloc, a);
-                        defer alloc.free(s);
-                        try out.appendSlice(alloc, s);
+                        defer { unsafe { alloc.free(s); } }
+                        try out.appendSlice(s);
                     }
                     i += 2;
                     continue;
                 }
             }
-            try out.append(alloc, fmt[i]);
+            try out.appendByte(fmt[i]);
             i += 1;
         }
     }
 
     // Append any remaining unconsumed arguments separated by spaces
     while (argIdx < args.len) {
-        if (out.items.len > 0) try out.append(alloc, ' ');
+        if (out.items.len > 0) try out.appendByte(' ');
         const s = try remoteValueToConsoleText(alloc, args[argIdx]);
-        defer alloc.free(s);
-        try out.appendSlice(alloc, s);
+        defer { unsafe { alloc.free(s); } }
+        try out.appendSlice(s);
         argIdx += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Named console counter entry (`console.count(label)`).

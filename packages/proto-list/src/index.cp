@@ -80,7 +80,7 @@ pub struct ProtoList {
         let out: Layer = .empty;
         errdefer out.deinit(allocator);
         const ks = try _.keys(allocator);
-        defer allocator.free(ks);
+        defer { unsafe { allocator.free(ks); } }
         for (i of 0..ks.len) {
             if (v := _.get(ks[i])) try out.put(allocator, ks[i], v);
         }

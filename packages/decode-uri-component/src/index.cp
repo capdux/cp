@@ -1,6 +1,8 @@
 // Source: npm/decode-uri-component@0.5.1 (https://github.com/SamVerschueren/decode-uri-component, MIT) | Upstream LOC: 151 -> CP LOC: 158 (104.6%)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 export const REPLACEMENT_CHAR: []const u8 = "\xEF\xBF\xBD";
 export const DOUBLE_REPLACEMENT_CHAR: []const u8 = "\xEF\xBF\xBD\xEF\xBF\xBD";
 
@@ -36,53 +38,51 @@ export fn isContinuationByte(byte: u8): bool {
 }
 
 export fn tryDecodeURIComponent(alloc: std.mem.Allocator, input: []const u8): !([]u8)? {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos < input.len) {
         if (input[pos] != '%') {
-            try out.append(alloc, input[pos]);
+            try out.appendByte(input[pos]);
             pos += 1;
             continue;
         }
         const first_opt = parsePercentByte(input, pos);
-        if (first_opt == null) { out.deinit(alloc); return null; }
+        if (first_opt == null) { out.deinit(); return null; }
         const first = first_opt.?;
         const seq_len = utf8SequenceLength(first.byte);
-        if (seq_len == 0) { out.deinit(alloc); return null; }
+        if (seq_len == 0) { out.deinit(); return null; }
         let buf: [4]u8 = [0, 0, 0, 0];
         buf[0] = first.byte;
         let end = first.next;
         let idx: usize = 1;
         while (idx < seq_len) {
             const nb_opt = parsePercentByte(input, end);
-            if (nb_opt == null || !isContinuationByte(nb_opt.?.byte)) { out.deinit(alloc); return null; }
+            if (nb_opt == null || !isContinuationByte(nb_opt.?.byte)) { out.deinit(); return null; }
             const nb = nb_opt.?;
             buf[idx] = nb.byte;
             end = nb.next;
             idx += 1;
         }
-        if (!std.unicode.utf8ValidateSlice(buf[0..seq_len])) { out.deinit(alloc); return null; }
-        try out.appendSlice(alloc, buf[0..seq_len]);
+        if (!std.unicode.utf8ValidateSlice(buf[0..seq_len])) { out.deinit(); return null; }
+        try out.appendSlice(buf[0..seq_len]);
         pos = end;
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 export fn decode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     if (strict_res := try tryDecodeURIComponent(alloc, input)) return strict_res;
-    let output: std.ArrayList(u8) = .empty;
-    errdefer output.deinit(alloc);
+    let output = OwnedBytes.init(alloc);
     let position: usize = 0;
     while (position < input.len) {
         if (input[position] != '%') {
-            try output.append(alloc, input[position]);
+            try output.appendByte(input[position]);
             position += 1;
             continue;
         }
         const first_opt = parsePercentByte(input, position);
         if (first_opt == null) {
-            try output.append(alloc, input[position]);
+            try output.appendByte(input[position]);
             position += 1;
             continue;
         }
@@ -92,12 +92,12 @@ export fn decode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
             if (position + 6 <= input.len) {
                 const pair = input[position..(position + 6)];
                 if (std.mem.eql(u8, pair, "%FE%FF") || std.mem.eql(u8, pair, "%FF%FE")) {
-                    try output.appendSlice(alloc, DOUBLE_REPLACEMENT_CHAR);
+                    try output.appendSlice(DOUBLE_REPLACEMENT_CHAR);
                     position += 6;
                     continue;
                 }
             }
-            try output.appendSlice(alloc, input[position..(position + 3)]);
+            try output.appendSlice(input[position..(position + 3)]);
             position += 3;
             continue;
         }
@@ -117,39 +117,38 @@ export fn decode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
             idx += 1;
         }
         if (valid_seq && std.unicode.utf8ValidateSlice(buf[0..seq_len])) {
-            try output.appendSlice(alloc, buf[0..seq_len]);
+            try output.appendSlice(buf[0..seq_len]);
             position = end;
             continue;
         }
         const literal = input[position..(position + 3)];
         if (std.mem.eql(u8, literal, "%C2")) {
-            try output.appendSlice(alloc, REPLACEMENT_CHAR);
+            try output.appendSlice(REPLACEMENT_CHAR);
         } else {
-            try output.appendSlice(alloc, literal);
+            try output.appendSlice(literal);
         }
         position += 3;
     }
-    return try output.toOwnedSlice(alloc);
+    return try output.toOwnedSlice();
 }
 
 export fn customDecodeURIComponent(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos < input.len) {
         if (parsePercentByte(input, pos) != null) {
             let run_end = pos;
             while (pb := parsePercentByte(input, run_end)) run_end = pb.next;
             const decoded_run = try decode(alloc, input[pos..run_end]);
-            defer alloc.free(decoded_run);
-            try out.appendSlice(alloc, decoded_run);
+            defer { unsafe { alloc.free(decoded_run); } }
+            try out.appendSlice(decoded_run);
             pos = run_end;
         } else {
-            try out.append(alloc, input[pos]);
+            try out.appendByte(input[pos]);
             pos += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 export fn decodeUriComponent(alloc: std.mem.Allocator, encoded_uri: []const u8): ![]u8 {

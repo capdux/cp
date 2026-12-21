@@ -6,6 +6,8 @@ import { DeflateEncoder } from "./writer.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const GZIP_FLAG_FTEXT: u8 = 0x01;
 pub const GZIP_FLAG_FHCRC: u8 = 0x02;
 pub const GZIP_FLAG_FEXTRA: u8 = 0x04;
@@ -48,8 +50,7 @@ pub struct GzipHeader {
 
     /// Serialize this Gzip header into an owned byte slice.
     pub fn encode(allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         const base: [10]u8 = [
             0x1f,
@@ -63,31 +64,31 @@ pub struct GzipHeader {
             _.xfl,
             _.os,
         ];
-        try out.appendSlice(allocator, base[0..]);
+        try out.appendSlice(base[0..]);
 
         if (ex := _.extra) {
             if (ex.len > 65535) return error.ExtraFieldTooLarge;
             const xlen: u16 = @intCast(ex.len);
-            try out.append(allocator, @truncate(xlen & 0xff));
-            try out.append(allocator, @truncate((xlen >> 8) & 0xff));
-            try out.appendSlice(allocator, ex);
+            try out.appendByte(@truncate(xlen & 0xff));
+            try out.appendByte(@truncate((xlen >> 8) & 0xff));
+            try out.appendSlice(ex);
         }
         if (fn_s := _.filename) {
-            try out.appendSlice(allocator, fn_s);
-            try out.append(allocator, 0);
+            try out.appendSlice(fn_s);
+            try out.appendByte(0);
         }
         if (cm_s := _.comment) {
-            try out.appendSlice(allocator, cm_s);
-            try out.append(allocator, 0);
+            try out.appendSlice(cm_s);
+            try out.appendByte(0);
         }
         if (_.include_hcrc) {
             let crc = Crc32Checksum.init();
             crc.update(out.items);
             const hcrc16: u16 = @truncate(crc.currentHash() & 0xffff);
-            try out.append(allocator, @truncate(hcrc16 & 0xff));
-            try out.append(allocator, @truncate((hcrc16 >> 8) & 0xff));
+            try out.appendByte(@truncate(hcrc16 & 0xff));
+            try out.appendByte(@truncate((hcrc16 >> 8) & 0xff));
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -162,20 +163,20 @@ pub fn deflateBytesGzipWithHeader(
     options: CompressionOptions,
 ): ![]u8 {
     const hdr_bytes = try header.encode(allocator);
-    defer allocator.free(hdr_bytes);
+    defer { unsafe { allocator.free(hdr_bytes); } }
 
     let enc = try DeflateEncoder.initWithOptions(allocator, options);
     defer enc.deinit();
     try enc.writeAll(input);
     const body = try enc.finish();
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
     let crc = Crc32Checksum.init();
     crc.update(input);
     const crc_val = crc.currentHash();
     const isize_val = crc.isizeMod32();
 
-    let out = try allocator.alloc(u8, hdr_bytes.len + body.len + 8);
+    let out = try unsafe { allocator.alloc(u8, hdr_bytes.len + body.len + 8) };
     std.mem.copyForwards(u8, out[0..hdr_bytes.len], hdr_bytes);
     std.mem.copyForwards(u8, out[hdr_bytes.len .. hdr_bytes.len + body.len], body);
     const t = hdr_bytes.len + body.len;

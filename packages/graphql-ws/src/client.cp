@@ -93,12 +93,12 @@ pub struct Client {
 
     pub fn deinit(*_) {
         for (sub of _.subscriptions.items) {
-            _.allocator.free(sub.id);
-            _.allocator.free(sub.payload_json);
+            unsafe { _.allocator.free(sub.id); }
+            unsafe { _.allocator.free(sub.payload_json); }
         }
         _.subscriptions.deinit(_.allocator);
         _.event_log.deinit(_.allocator);
-        if (ack := _.last_ack_payload) _.allocator.free(ack);
+        if (ack := _.last_ack_payload) unsafe { _.allocator.free(ack); }
     }
 
     pub fn attachWire(*_, send_fn: WireSendFn, ctx: usize) {
@@ -113,7 +113,7 @@ pub struct Client {
     fn sendWire(*_, msg: *const GqlWsMessage): !void {
         const sf = _.wire_send orelse return GqlWsError.NotConnected;
         const json = try stringifyMessage(_.allocator, msg);
-        defer _.allocator.free(json);
+        defer { unsafe { _.allocator.free(json); } }
         try sf(json, _.wire_ctx);
     }
 
@@ -142,14 +142,14 @@ pub struct Client {
         if (_.state == ClientState.Disposed) return GqlWsError.ClientDisposed;
 
         const id = try std.fmt.allocPrint(_.allocator, "{d}", .{_.next_op_id});
-        errdefer _.allocator.free(id);
+        errdefer { unsafe { _.allocator.free(id); } }
         _.next_op_id += 1;
 
         const payload_json = try stringifySubscribePayload(_.allocator, payload);
-        errdefer _.allocator.free(payload_json);
+        errdefer { unsafe { _.allocator.free(payload_json); } }
 
         try _.subscriptions.append(_.allocator, ActiveSubscription{
-            .id = try _.allocator.dupe(u8, id),
+            .id = try unsafe { _.allocator.dupe(u8, id) },
             .payload_json = payload_json,
             .sink = sink,
             .active = true,
@@ -197,8 +197,8 @@ pub struct Client {
             MessageType.ConnectionAck => {
                 _.state = ClientState.Connected;
                 _.retries_done = 0;
-                if (old := _.last_ack_payload) _.allocator.free(old);
-                _.last_ack_payload = if (p := msg.payload_json) try _.allocator.dupe(u8, p) else null;
+                if (old := _.last_ack_payload) unsafe { _.allocator.free(old); }
+                _.last_ack_payload = if (p := msg.payload_json) try unsafe { _.allocator.dupe(u8, p) } else null;
                 _.emitEvent(ClientEventKind.Connected);
                 // Flush any queued subscriptions registered before ack
                 for (sub of _.subscriptions.items) {

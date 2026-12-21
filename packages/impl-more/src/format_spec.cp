@@ -1,5 +1,7 @@
 // impl_more::format_spec — Rust format-string placeholder validator & string literal escaper
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ImplMoreError } from "./generics.cp";
 
 /// Classification of a `{...}` placeholder inside a Rust `format!`/`write!` string.
@@ -76,19 +78,18 @@ pub fn analyzeFormatString(fmt: []const u8): !FormatAnalysis {
 
 /// Escape special characters (`"`, `\`, `\n`, `\r`, `\t`) for embedding inside a Rust string literal.
 pub fn escapeRustString(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of raw) {
         switch (c) {
-            '\\' => try out.appendSlice(allocator, "\\\\"),
-            '"' => try out.appendSlice(allocator, "\\\""),
-            '\n' => try out.appendSlice(allocator, "\\n"),
-            '\r' => try out.appendSlice(allocator, "\\r"),
-            '\t' => try out.appendSlice(allocator, "\\t"),
-            else => try out.append(allocator, c),
+            '\\' => try out.appendSlice("\\\\"),
+            '"' => try out.appendSlice("\\\""),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            else => try out.appendByte(c),
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Validate that a `Display` format string matches the provided number of positional bindings.
@@ -101,35 +102,33 @@ pub fn validateBindingCount(fmt: []const u8, binding_count: usize): !void {
 
 /// Convert a snake_case identifier to UpperCamelCase (e.g. `not_found` -> `NotFound`).
 pub fn snakeToUpperCamel(allocator: std.mem.Allocator, snake: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let cap_next = true;
     for (c of snake) {
         if (c == '_') {
             cap_next = true;
         } else if (cap_next) {
-            try out.append(allocator, std.ascii.toUpper(c));
+            try out.appendByte(std.ascii.toUpper(c));
             cap_next = false;
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Convert an UpperCamelCase identifier to snake_case (e.g. `NotFound` -> `not_found`).
 pub fn upperCamelToSnake(allocator: std.mem.Allocator, camel: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < camel.len) : (i += 1) {
         const c = camel[i];
         if (std.ascii.isUpper(c)) {
-            if (i > 0) try out.append(allocator, '_');
-            try out.append(allocator, std.ascii.toLower(c));
+            if (i > 0) try out.appendByte('_');
+            try out.appendByte(std.ascii.toLower(c));
         } else {
-            try out.append(allocator, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

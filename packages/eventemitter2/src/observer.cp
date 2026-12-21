@@ -36,9 +36,9 @@ pub struct TargetObserver {
 
     pub fn deinit(*_) {
         for (b of _.bindings.items) {
-            _.alloc.free(b.source_event);
-            _.alloc.free(b.target_event);
-            _.alloc.destroy(b);
+            unsafe { _.alloc.free(b.source_event); }
+            unsafe { _.alloc.free(b.target_event); }
+            unsafe { _.alloc.destroy(b); }
         }
         _.bindings.deinit(_.alloc);
     }
@@ -50,12 +50,12 @@ pub struct TargetObserver {
         source_event: []const u8,
         target_event: []const u8,
     ): !*ForwardBinding {
-        let b = try _.alloc.create(ForwardBinding);
-        errdefer _.alloc.destroy(b);
-        const src_dup = try _.alloc.dupe(u8, source_event);
-        errdefer _.alloc.free(src_dup);
-        const dst_dup = try _.alloc.dupe(u8, target_event);
-        errdefer _.alloc.free(dst_dup);
+        let b = try unsafe { _.alloc.create(ForwardBinding) };
+        errdefer { unsafe { _.alloc.destroy(b); } }
+        const src_dup = try unsafe { _.alloc.dupe(u8, source_event) };
+        errdefer { unsafe { _.alloc.free(src_dup); } }
+        const dst_dup = try unsafe { _.alloc.dupe(u8, target_event) };
+        errdefer { unsafe { _.alloc.free(dst_dup); } }
         b.* = ForwardBinding {
             host_ptr: host_ptr,
             forward_fn: forward_fn,
@@ -74,9 +74,9 @@ pub struct TargetObserver {
             const matches = if (ev := event_filter) (strEq(b.source_event, ev) || strEq(b.target_event, ev)) else true;
             if (matches) {
                 try removed_ids.append(_.alloc, b.listener_id);
-                _.alloc.free(b.source_event);
-                _.alloc.free(b.target_event);
-                _.alloc.destroy(b);
+                unsafe { _.alloc.free(b.source_event); }
+                unsafe { _.alloc.free(b.target_event); }
+                unsafe { _.alloc.destroy(b); }
                 * = _.bindings.orderedRemove(i);
             } else {
                 i += 1;
@@ -157,12 +157,12 @@ pub struct ObserverManager {
                 return try std.fmt.allocPrint(alloc, "{s}{s}{s}", .{ p, delimiter, base_name });
             }
         }
-        return try alloc.dupe(u8, base_name);
+        return try unsafe { alloc.dupe(u8, base_name) };
     }
 
     /// Builds a slice of `EventMapping` where source and target event names are identical.
     pub static fn identityMappings(alloc: std.mem.Allocator, events: []const []const u8): ![]EventMapping {
-        let out = try alloc.alloc(EventMapping, events.len);
+        let out = try unsafe { alloc.alloc(EventMapping, events.len) };
         for (i of 0..events.len) {
             out[i] = EventMapping {
                 source_event: events[i],

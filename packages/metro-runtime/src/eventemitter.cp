@@ -1,5 +1,7 @@
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub type EventHandler = *const fn (*anyopaque, []const u8) void;
 
 pub struct ListenerRecord {
@@ -22,7 +24,7 @@ pub struct EventEmitter3 {
 
     pub fn deinit(*_) {
         for (rec of _.records.items) {
-            _.allocator.free(rec.event);
+            unsafe { _.allocator.free(rec.event); }
         }
         _.records.deinit(_.allocator);
     }
@@ -40,8 +42,8 @@ pub struct EventEmitter3 {
     }
 
     fn addRecord(*_, event: []const u8, ctx: *anyopaque, cb: EventHandler, is_once: bool): !u64 {
-        const owned = try _.allocator.dupe(u8, event);
-        errdefer _.allocator.free(owned);
+        const owned = try unsafe { _.allocator.dupe(u8, event) };
+        errdefer { unsafe { _.allocator.free(owned); } }
         const id = _.next_id;
         _.next_id += 1;
         try _.records.append(_.allocator, ListenerRecord {
@@ -59,7 +61,7 @@ pub struct EventEmitter3 {
         while (i < _.records.items.len) {
             if (_.records.items[i].id == id) {
                 const rec = _.records.orderedRemove(i);
-                _.allocator.free(rec.event);
+                unsafe { _.allocator.free(rec.event); }
                 return true;
             }
             i += 1;
@@ -77,7 +79,7 @@ pub struct EventEmitter3 {
             while (i < _.records.items.len) {
                 if (std.mem.eql(u8, _.records.items[i].event, ev)) {
                     const rec = _.records.orderedRemove(i);
-                    _.allocator.free(rec.event);
+                    unsafe { _.allocator.free(rec.event); }
                 } else {
                     i += 1;
                 }
@@ -85,7 +87,7 @@ pub struct EventEmitter3 {
             return;
         }
         for (rec of _.records.items) {
-            _.allocator.free(rec.event);
+            unsafe { _.allocator.free(rec.event); }
         }
         _.records.clearRetainingCapacity();
     }
@@ -122,16 +124,15 @@ pub struct EventEmitter3 {
 
     /// Emits `event` with `payload`. Returns true if at least one listener was invoked.
     pub fn emit(*_, event: []const u8, payload: []const u8): bool {
-        let matched = std.ArrayList(ListenerRecord).empty;
-        defer matched.deinit(_.allocator);
+        let matched = ManagedVec<ListenerRecord>.init(_.allocator);
 
         let i: usize = 0;
         while (i < _.records.items.len) {
             if (std.mem.eql(u8, _.records.items[i].event, event)) {
-                matched.append(_.allocator, _.records.items[i]) catch break;
+                matched.push(_.records.items[i]) catch break;
                 if (_.records.items[i].once) {
                     const removed = _.records.orderedRemove(i);
-                    _.allocator.free(removed.event);
+                    unsafe { _.allocator.free(removed.event); }
                     continue;
                 }
             }

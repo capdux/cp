@@ -1,5 +1,7 @@
 // Source: npm/css-line-break@2.1.0 (https://github.com/niklasvh/css-line-break, MIT) | Upstream LOC: 640 -> CP LOC: 695 (108.6%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { encodeCodepoint } from "cap:utf8";
 import {
     LETTER_NUMBER_MODIFIER,
@@ -64,9 +66,9 @@ pub struct CharacterClasses {
     categories: []bool,
 
     pub fn deinit(allocator: std.mem.Allocator) {
-        allocator.free(_.indices);
-        allocator.free(_.types);
-        allocator.free(_.categories);
+        unsafe { allocator.free(_.indices); }
+        unsafe { allocator.free(_.types); }
+        unsafe { allocator.free(_.categories); }
     }
 }
 
@@ -107,12 +109,12 @@ pub fn codePointsToCharacterClasses(
     codePoints: []const u32,
     lineBreak: LineBreakStyle
 ): !CharacterClasses {
-    let indices = try allocator.alloc(usize, codePoints.len);
-    errdefer allocator.free(indices);
-    let types = try allocator.alloc(u8, codePoints.len);
-    errdefer allocator.free(types);
-    let categories = try allocator.alloc(bool, codePoints.len);
-    errdefer allocator.free(categories);
+    let indices = try unsafe { allocator.alloc(usize, codePoints.len) };
+    errdefer { unsafe { allocator.free(indices); } }
+    let types = try unsafe { allocator.alloc(u8, codePoints.len) };
+    errdefer { unsafe { allocator.free(types); } }
+    let categories = try unsafe { allocator.alloc(bool, codePoints.len) };
+    errdefer { unsafe { allocator.free(categories); } }
 
     for (index of 0..codePoints.len) {
         const codePoint = codePoints[index];
@@ -387,9 +389,9 @@ struct CssClasses {
     forbidden: ([]bool)?,
 
     pub fn deinit(allocator: std.mem.Allocator) {
-        allocator.free(_.indices);
-        allocator.free(_.types);
-        if (fb := _.forbidden) allocator.free(fb);
+        unsafe { allocator.free(_.indices); }
+        unsafe { allocator.free(_.types); }
+        if (fb := _.forbidden) unsafe { allocator.free(fb); }
     }
 }
 
@@ -399,7 +401,7 @@ fn cssFormattedClasses(
     options: Options
 ): !CssClasses {
     let base = try codePointsToCharacterClasses(allocator, codePoints, options.lineBreak);
-    defer allocator.free(base.categories);
+    defer { unsafe { allocator.free(base.categories); } }
 
     if (options.wordBreak == .break_all || options.wordBreak == .break_word) {
         for (i of 0..base.types.len) {
@@ -412,7 +414,7 @@ fn cssFormattedClasses(
 
     let forbidden: ([]bool)? = null;
     if (options.wordBreak == .keep_all) {
-        let fb = try allocator.alloc(bool, codePoints.len);
+        let fb = try unsafe { allocator.alloc(bool, codePoints.len) };
         for (i of 0..codePoints.len) {
             fb[i] = base.categories[i] && codePoints[i] >= 0x4E00 && codePoints[i] <= 0x9FFF;
         }
@@ -428,25 +430,24 @@ fn cssFormattedClasses(
 
 pub fn inlineBreakOpportunities(allocator: std.mem.Allocator, str: []const u8, options: Options): ![]u8 {
     const codePoints = try toCodePoints(allocator, str);
-    defer allocator.free(codePoints);
+    defer { unsafe { allocator.free(codePoints); } }
     const css = try cssFormattedClasses(allocator, codePoints, options);
     defer css.deinit(allocator);
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, BREAK_NOT_ALLOWED);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(BREAK_NOT_ALLOWED);
 
     let buf: [4]u8 = undefined;
     for (i of 0..codePoints.len) {
         const n = encodeCodepoint(codePoints[i], &buf);
-        if (n > 0) try out.appendSlice(allocator, buf[0..n]);
+        if (n > 0) try out.appendSlice(buf[0..n]);
         const decision = if (i + 1 >= codePoints.len)
             BreakDecision.mandatory
         else
             evalLineBreakAtIndex(codePoints, css.types, css.indices, i + 1, css.forbidden);
-        try out.appendSlice(allocator, decision.symbol());
+        try out.appendSlice(decision.symbol());
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub struct Break {
@@ -469,7 +470,7 @@ pub struct LineBreaker {
 
     pub static fn init(allocator: std.mem.Allocator, str: []const u8, options: Options): !LineBreaker {
         const codePoints = try toCodePoints(allocator, str);
-        errdefer allocator.free(codePoints);
+        errdefer { unsafe { allocator.free(codePoints); } }
         const css = try cssFormattedClasses(allocator, codePoints, options);
         return LineBreaker{
             allocator: allocator,
@@ -481,7 +482,7 @@ pub struct LineBreaker {
     }
 
     pub fn deinit() {
-        _.allocator.free(_.codePoints);
+        unsafe { _.allocator.free(_.codePoints); }
         _.css.deinit(_.allocator);
     }
 

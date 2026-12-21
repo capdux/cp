@@ -200,14 +200,14 @@ pub fn runFruchtermanReingoldLayout(
     if (n == 0) return LayoutRunStats{};
 
     const total = store.elements.items.len;
-    let elemToLocal = try allocator.alloc(usize, total);
-    defer allocator.free(elemToLocal);
+    let elemToLocal = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(elemToLocal); } }
     @memset(elemToLocal, NO_ELEM);
 
-    let positions = try allocator.alloc(Point, n);
-    defer allocator.free(positions);
-    let forces = try allocator.alloc(Point, n);
-    defer allocator.free(forces);
+    let positions = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(positions); } }
+    let forces = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(forces); } }
 
     let rng = Rng.init(opts.seed);
     let i: usize = 0;

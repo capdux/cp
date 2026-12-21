@@ -2,6 +2,8 @@
 // Migrated from multi-map.js, multi-set.js, set.js.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { strEq } from "cap:ascii";
 
 // ============================================================================
@@ -175,7 +177,7 @@ pub struct MultiMap<K, V> {
 
     /// Collect all distinct keys into a newly allocated slice.
     pub fn keys(allocator: std.mem.Allocator): ([]K)! {
-        let out = try allocator.alloc(K, _.buckets.items.len);
+        let out = try unsafe { allocator.alloc(K, _.buckets.items.len) };
         let i: usize = 0;
         while (i < _.buckets.items.len) : (i += 1) {
             out[i] = _.buckets.items[i].key;
@@ -243,8 +245,8 @@ pub struct StringMultiMap<V> {
             return;
         }
         const idx = _.buckets.items.len;
-        let list: std.ArrayListUnmanaged(V) = .empty;
-        try list.append(_.allocator, value);
+        let list = ManagedVec<V>.init(_.allocator);
+        try list.push(value);
         try _.buckets.append(_.allocator, list);
         try _.index.put(_.allocator, key, idx);
         _.total_size += 1;
@@ -426,9 +428,9 @@ pub struct MultiSet<K> {
     /// Return the `k` most frequent entries sorted descending by count.
     pub fn top(allocator: std.mem.Allocator, k: usize): ([]MultiSetEntry<K>)! {
         const n = _.entries.items.len;
-        if (k == 0 || n == 0) return try allocator.alloc(MultiSetEntry(K), 0);
-        let copy = try allocator.alloc(MultiSetEntry(K), n);
-        defer allocator.free(copy);
+        if (k == 0 || n == 0) return try unsafe { allocator.alloc(MultiSetEntry(K), 0) };
+        let copy = try unsafe { allocator.alloc(MultiSetEntry(K), n) };
+        defer { unsafe { allocator.free(copy); } }
         @memcpy(copy, _.entries.items);
 
         // Sort descending by count (insertion sort for simplicity & stability)
@@ -442,7 +444,7 @@ pub struct MultiSet<K> {
             copy[j] = cur;
         }
         const limit = if (k < n) k else n;
-        let out = try allocator.alloc(MultiSetEntry(K), limit);
+        let out = try unsafe { allocator.alloc(MultiSetEntry(K), limit) };
         @memcpy(out, copy[0..limit]);
         return out;
     }
@@ -594,7 +596,7 @@ pub struct StringSet {
     }
 
     pub fn toSlice(allocator: std.mem.Allocator): ([][]const u8)! {
-        let out = try allocator.alloc([]const u8, _.map.count());
+        let out = try unsafe { allocator.alloc([]const u8, _.map.count()) };
         let it = _.map.keyIterator();
         let i: usize = 0;
         while (k_ptr := it.next()) {

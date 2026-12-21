@@ -1,5 +1,7 @@
 // nan::json_script — Nan::JSON, Nan::ScriptOrigin, Nan::BoundScript & Nan::UnboundScript
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { NanMaybeLocal, NanValue } from "./value.cp";
 import { nanToString } from "./converters.cp";
 
@@ -143,22 +145,21 @@ pub struct NanJSON {
 
     pub fn stringify(allocator: std.mem.Allocator, val: NanValue): ![]u8 {
         return switch (val.kind) {
-            .undefined_val => try allocator.dupe(u8, "null"),
-            .null_val => try allocator.dupe(u8, "null"),
-            .boolean_val => try allocator.dupe(u8, if (val.bool_val) "true" else "false"),
+            .undefined_val => try unsafe { allocator.dupe(u8, "null") },
+            .null_val => try unsafe { allocator.dupe(u8, "null") },
+            .boolean_val => try unsafe { allocator.dupe(u8, if (val.bool_val) "true" else "false") },
             .int32_val, .uint32_val, .number_val => try nanToString(allocator, val),
             .string_val => blk: {
-                let out: std.ArrayList(u8) = .empty;
-                errdefer out.deinit(allocator);
-                try out.append(allocator, '"');
+                let out = OwnedBytes.init(allocator);
+                try out.appendByte('"');
                 for (b of val.str_val) {
-                    if (b == '"' or b == '\\') try out.append(allocator, '\\');
-                    try out.append(allocator, b);
+                    if (b == '"' or b == '\\') try out.appendByte('\\');
+                    try out.appendByte(b);
                 }
-                try out.append(allocator, '"');
-                break :blk try out.toOwnedSlice(allocator);
+                try out.appendByte('"');
+                break :blk try out.toOwnedSlice();
             },
-            else => try allocator.dupe(u8, "{}"),
+            else => try unsafe { allocator.dupe(u8, "{}") },
         };
     }
 }

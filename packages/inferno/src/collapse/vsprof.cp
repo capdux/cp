@@ -3,6 +3,8 @@
 // mirroring `inferno::collapse::vsprof`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isDigit } from "cap:ascii";
 import {
     LineReader,
@@ -117,14 +119,14 @@ pub struct VsprofFolder {
 
     pub fn deinit(*_) {
         for (e of _.stack.items) {
-            _.alloc.free(e.func);
+            unsafe { _.alloc.free(e.func); }
         }
         _.stack.deinit(_.alloc);
     }
 
     fn clearStack(*_) {
         for (e of _.stack.items) {
-            _.alloc.free(e.func);
+            unsafe { _.alloc.free(e.func); }
         }
         _.stack.clearRetainingCapacity();
     }
@@ -141,12 +143,11 @@ pub struct VsprofFolder {
         const nsamples = _.stack.items[_.stack.items.len - 1].calls;
         if (nsamples == 0) return;
 
-        let joined: std.ArrayListUnmanaged(u8) = .empty;
-        defer joined.deinit(_.alloc);
+        let joined = OwnedBytes.init(_.alloc);
         let i: usize = 0;
         while (i < _.stack.items.len) : (i += 1) {
-            if (i > 0) try joined.append(_.alloc, ';');
-            try joined.appendSlice(_.alloc, _.stack.items[i].func);
+            if (i > 0) try joined.appendByte(';');
+            try joined.appendSlice(_.stack.items[i].func);
         }
         * = try occurrences.insert(joined.items, nsamples);
     }
@@ -172,7 +173,7 @@ pub struct VsprofFolder {
             if (prev_depth + 1 != depth) {
                 return error.InvalidData;
             }
-            const owned = try _.alloc.dupe(u8, function_name);
+            const owned = try unsafe { _.alloc.dupe(u8, function_name) };
             try _.stack.append(_.alloc, VsprofStackEntry {
                 func: owned,
                 calls: number_of_calls,
@@ -180,8 +181,8 @@ pub struct VsprofFolder {
         } else if (prev_depth == depth) {
             try _.writeStack(occurrences);
             const popped = _.stack.pop().?;
-            _.alloc.free(popped.func);
-            const owned = try _.alloc.dupe(u8, function_name);
+            unsafe { _.alloc.free(popped.func); }
+            const owned = try unsafe { _.alloc.dupe(u8, function_name) };
             try _.stack.append(_.alloc, VsprofStackEntry {
                 func: owned,
                 calls: number_of_calls,
@@ -198,7 +199,7 @@ pub struct VsprofFolder {
                 }
                 const popped = _.stack.pop().?;
                 prev_number_of_calls = popped.calls;
-                _.alloc.free(popped.func);
+                unsafe { _.alloc.free(popped.func); }
 
                 if (_.stack.items.len == 0) {
                     break;
@@ -209,7 +210,7 @@ pub struct VsprofFolder {
                 }
             }
 
-            const owned = try _.alloc.dupe(u8, function_name);
+            const owned = try unsafe { _.alloc.dupe(u8, function_name) };
             try _.stack.append(_.alloc, VsprofStackEntry {
                 func: owned,
                 calls: number_of_calls,

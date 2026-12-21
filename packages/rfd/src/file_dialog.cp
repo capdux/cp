@@ -37,19 +37,19 @@ pub struct FileDialogConfig {
         }
         _.filters.deinit(allocator);
         if (d := _.starting_directory) {
-            allocator.free(d);
+            unsafe { allocator.free(d); }
             _.starting_directory = null;
         }
         if (n := _.file_name) {
-            allocator.free(n);
+            unsafe { allocator.free(n); }
             _.file_name = null;
         }
         if (t := _.title) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.title = null;
         }
         if (fl := _.format_label) {
-            allocator.free(fl);
+            unsafe { allocator.free(fl); }
             _.format_label = null;
         }
     }
@@ -60,13 +60,13 @@ pub struct FileDialogConfig {
         for (f of _.filters.items) {
             try out.filters.append(allocator, try f.clone(allocator));
         }
-        if (d := _.starting_directory) out.starting_directory = try allocator.dupe(u8, d);
-        if (n := _.file_name) out.file_name = try allocator.dupe(u8, n);
-        if (t := _.title) out.title = try allocator.dupe(u8, t);
+        if (d := _.starting_directory) out.starting_directory = try unsafe { allocator.dupe(u8, d) };
+        if (n := _.file_name) out.file_name = try unsafe { allocator.dupe(u8, n) };
+        if (t := _.title) out.title = try unsafe { allocator.dupe(u8, t) };
         out.parent = _.parent;
         out.can_create_directories = _.can_create_directories;
         out.show_hidden_files = _.show_hidden_files;
-        if (fl := _.format_label) out.format_label = try allocator.dupe(u8, fl);
+        if (fl := _.format_label) out.format_label = try unsafe { allocator.dupe(u8, fl) };
         return out;
     }
 
@@ -76,28 +76,28 @@ pub struct FileDialogConfig {
 
     pub fn setDirectory(*_, allocator: std.mem.Allocator, path: []const u8): !void {
         if (old := _.starting_directory) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.starting_directory = null;
         }
         if (path.len > 0) {
-            _.starting_directory = try allocator.dupe(u8, path);
+            _.starting_directory = try unsafe { allocator.dupe(u8, path) };
         }
     }
 
     pub fn setFileName(*_, allocator: std.mem.Allocator, name: []const u8): !void {
         if (old := _.file_name) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.file_name = null;
         }
-        _.file_name = try allocator.dupe(u8, name);
+        _.file_name = try unsafe { allocator.dupe(u8, name) };
     }
 
     pub fn setTitle(*_, allocator: std.mem.Allocator, title: []const u8): !void {
         if (old := _.title) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.title = null;
         }
-        _.title = try allocator.dupe(u8, title);
+        _.title = try unsafe { allocator.dupe(u8, title) };
     }
 
     pub fn setParent(*_, parent: RawWindowHandle) {
@@ -114,10 +114,10 @@ pub struct FileDialogConfig {
 
     pub fn setFormatLabel(*_, allocator: std.mem.Allocator, label: []const u8): !void {
         if (old := _.format_label) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.format_label = null;
         }
-        _.format_label = try allocator.dupe(u8, label);
+        _.format_label = try unsafe { allocator.dupe(u8, label) };
     }
 
     pub fn matchesAnyFilter(filename: []const u8): bool {

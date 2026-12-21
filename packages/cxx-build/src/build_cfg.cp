@@ -10,14 +10,14 @@ pub struct HeaderDir {
 
     pub static fn create(alloc: std.mem.Allocator, path: []const u8, prefix: []const u8): !HeaderDir {
         return HeaderDir{
-            .path = try alloc.dupe(u8, path),
-            .include_prefix = try alloc.dupe(u8, prefix),
+            .path = try unsafe { alloc.dupe(u8, path) },
+            .include_prefix = try unsafe { alloc.dupe(u8, prefix) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.include_prefix);
+        unsafe { alloc.free(_.path); }
+        unsafe { alloc.free(_.include_prefix); }
     }
 }
 
@@ -27,14 +27,14 @@ pub struct HeaderLink {
 
     pub static fn create(alloc: std.mem.Allocator, src: []const u8, dst_rel: []const u8): !HeaderLink {
         return HeaderLink{
-            .src_path = try alloc.dupe(u8, src),
-            .dst_rel_path = try alloc.dupe(u8, dst_rel),
+            .src_path = try unsafe { alloc.dupe(u8, src) },
+            .dst_rel_path = try unsafe { alloc.dupe(u8, dst_rel) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.src_path);
-        alloc.free(_.dst_rel_path);
+        unsafe { alloc.free(_.src_path); }
+        unsafe { alloc.free(_.dst_rel_path); }
     }
 }
 
@@ -49,44 +49,44 @@ pub struct BuildCfg {
 
     pub static fn init(alloc: std.mem.Allocator): !BuildCfg {
         return BuildCfg{
-            .include_prefix = try alloc.dupe(u8, ""),
+            .include_prefix = try unsafe { alloc.dupe(u8, "") },
             .exported_header_dirs = std.ArrayList(HeaderDir).empty,
             .exported_header_prefixes = std.ArrayList([]u8).empty,
             .exported_header_links = std.ArrayList(HeaderLink).empty,
             .doxygen = false,
             .cxx_impl_annotations = null,
-            .cxx_std = try alloc.dupe(u8, "c++17"),
+            .cxx_std = try unsafe { alloc.dupe(u8, "c++17") },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.include_prefix);
+        unsafe { alloc.free(_.include_prefix); }
         for (*d of _.exported_header_dirs.items) d.deinit(alloc);
         _.exported_header_dirs.deinit(alloc);
-        for (p of _.exported_header_prefixes.items) alloc.free(p);
+        for (p of _.exported_header_prefixes.items) unsafe { alloc.free(p); }
         _.exported_header_prefixes.deinit(alloc);
         for (*l of _.exported_header_links.items) l.deinit(alloc);
         _.exported_header_links.deinit(alloc);
         if (ann := _.cxx_impl_annotations) {
-            alloc.free(ann);
+            unsafe { alloc.free(ann); }
             _.cxx_impl_annotations = null;
         }
-        alloc.free(_.cxx_std);
+        unsafe { alloc.free(_.cxx_std); }
     }
 
     pub fn setIncludePrefix(*_, alloc: std.mem.Allocator, prefix: []const u8): !void {
-        alloc.free(_.include_prefix);
-        _.include_prefix = try alloc.dupe(u8, prefix);
+        unsafe { alloc.free(_.include_prefix); }
+        _.include_prefix = try unsafe { alloc.dupe(u8, prefix) };
     }
 
     pub fn setCxxStd(*_, alloc: std.mem.Allocator, std_ver: []const u8): !void {
-        alloc.free(_.cxx_std);
-        _.cxx_std = try alloc.dupe(u8, std_ver);
+        unsafe { alloc.free(_.cxx_std); }
+        _.cxx_std = try unsafe { alloc.dupe(u8, std_ver) };
     }
 
     pub fn setAnnotations(*_, alloc: std.mem.Allocator, ann: []const u8): !void {
-        if (old := _.cxx_impl_annotations) alloc.free(old);
-        _.cxx_impl_annotations = try alloc.dupe(u8, ann);
+        if (old := _.cxx_impl_annotations) unsafe { alloc.free(old); }
+        _.cxx_impl_annotations = try unsafe { alloc.dupe(u8, ann) };
     }
 
     pub fn addExportedHeaderDir(*_, alloc: std.mem.Allocator, path: []const u8, prefix: []const u8): !void {
@@ -94,7 +94,7 @@ pub struct BuildCfg {
     }
 
     pub fn addExportedHeaderPrefix(*_, alloc: std.mem.Allocator, prefix: []const u8): !void {
-        try _.exported_header_prefixes.append(alloc, try alloc.dupe(u8, prefix));
+        try _.exported_header_prefixes.append(alloc, try unsafe { alloc.dupe(u8, prefix) });
     }
 
     pub fn addExportedHeaderLink(*_, alloc: std.mem.Allocator, src: []const u8, dst_rel: []const u8): !void {
@@ -137,14 +137,14 @@ pub struct BuildTarget {
             apple = true;
         }
         return BuildTarget{
-            .triple = try alloc.dupe(u8, triple),
+            .triple = try unsafe { alloc.dupe(u8, triple) },
             .family = fam,
             .is_apple = apple,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.triple);
+        unsafe { alloc.free(_.triple); }
     }
 
     pub fn cppStdFlagAlloc(alloc: std.mem.Allocator, std_ver: []const u8): ![]u8 {
@@ -167,8 +167,8 @@ pub struct DepHeader {
     pub include_dir: []u8;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.crate_name);
-        alloc.free(_.include_dir);
+        unsafe { alloc.free(_.crate_name); }
+        unsafe { alloc.free(_.include_dir); }
     }
 }
 
@@ -192,8 +192,8 @@ pub struct DependencyHeaders {
         }
         const mid = key[4 .. key.len - "_CXXBRIDGE_DIR".len];
         try _.items.append(alloc, DepHeader{
-            .crate_name = try alloc.dupe(u8, mid),
-            .include_dir = try alloc.dupe(u8, val),
+            .crate_name = try unsafe { alloc.dupe(u8, mid) },
+            .include_dir = try unsafe { alloc.dupe(u8, val) },
         });
         return true;
     }
@@ -213,7 +213,7 @@ pub struct StringInterner {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (s of _.pool.items) alloc.free(s);
+        for (s of _.pool.items) unsafe { alloc.free(s); }
         _.pool.deinit(alloc);
     }
 
@@ -223,7 +223,7 @@ pub struct StringInterner {
                 return existing;
             }
         }
-        const dup = try alloc.dupe(u8, s);
+        const dup = try unsafe { alloc.dupe(u8, s) };
         try _.pool.append(alloc, dup);
         return dup;
     }

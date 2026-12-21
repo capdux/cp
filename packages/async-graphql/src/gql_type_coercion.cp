@@ -1,5 +1,7 @@
 // GraphQL Input/Output Type Coercion Rules, Built-in Scalar Parsing, and Variable Coercion
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { GqlErr, appendEscapedJsonString } from "./value.cp";
 
 fn pushGqlU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
@@ -138,22 +140,21 @@ pub struct FloatCoercionResult {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"valid\":")?;
-        out.appendSlice(alloc, if (_.valid) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"is_nan\":")?;
-        out.appendSlice(alloc, if (_.is_nan) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"is_inf\":")?;
-        out.appendSlice(alloc, if (_.is_inf) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"from_int\":")?;
-        out.appendSlice(alloc, if (_.from_int) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"valid\":")?;
+        out.appendSlice(if (_.valid) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"is_nan\":")?;
+        out.appendSlice(if (_.is_nan) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"is_inf\":")?;
+        out.appendSlice(if (_.is_inf) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"from_int\":")?;
+        out.appendSlice(if (_.from_int) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 
@@ -193,16 +194,15 @@ pub struct BooleanCoercionResult {
     }
 
     pub fn toJson(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '{')?;
-        out.appendSlice(alloc, "\"valid\":")?;
-        out.appendSlice(alloc, if (_.valid) "true" else "false")?;
-        out.append(alloc, ',')?;
-        out.appendSlice(alloc, "\"value\":")?;
-        out.appendSlice(alloc, if (_.value) "true" else "false")?;
-        out.append(alloc, '}')?;
-        return out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        out.appendByte('{')?;
+        out.appendSlice("\"valid\":")?;
+        out.appendSlice(if (_.valid) "true" else "false")?;
+        out.appendByte(',')?;
+        out.appendSlice("\"value\":")?;
+        out.appendSlice(if (_.value) "true" else "false")?;
+        out.appendByte('}')?;
+        return out.toOwnedSlice();
     }
 }
 

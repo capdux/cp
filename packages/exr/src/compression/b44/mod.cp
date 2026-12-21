@@ -2,6 +2,8 @@
 // Ported from crates.io/exr@1.74.3 `src/compression/b44/mod.rs` (OpenEXR `ImfB44Compressor.cpp`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { ExrError, usizeToI32 } from "../../error.cp";
 import { Vec2Usize, modP, minUsize } from "../../math.cp";
 import { ChannelList, IntegerBounds, SampleType } from "../../meta/attribute.cp";
@@ -209,12 +211,12 @@ pub fn compress(
     optimize_flat_fields: bool,
 ): ([]u8) ! ExrError {
     if (uncompressed_ne.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
     // Separate interleaved scanline data into per-channel planar byte buffers
-    let infos = allocator.alloc(B44ChannelInfo, channels.list.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(infos);
+    let infos = unsafe { allocator.alloc(B44ChannelInfo, channels.list.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(infos); } }
 
     let total_planar_bytes: usize = 0;
     let ci: usize = 0;
@@ -233,8 +235,8 @@ pub fn compress(
         total_planar_bytes += ch_bytes;
     }
 
-    let planar = allocator.alloc(u8, total_planar_bytes) catch return ExrError.OutOfMemory;
-    defer allocator.free(planar);
+    let planar = unsafe { allocator.alloc(u8, total_planar_bytes) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(planar); } }
 
     const end_pt = rectangle.end() catch |e| return e;
     let read_pos: usize = 0;
@@ -252,9 +254,8 @@ pub fn compress(
         }
     }
 
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    out.ensureTotalCapacity(allocator, uncompressed_ne.len) catch return ExrError.OutOfMemory;
+    let out = OwnedBytes.init(allocator);
+    out.reserve(uncompressed_ne.len) catch return ExrError.OutOfMemory;
 
     for (info of infos) {
         const ch_len = info.resolution.area() * info.sample_type.bytesPerSample();
@@ -262,7 +263,7 @@ pub fn compress(
 
         if (info.sample_type != .f16) {
             // F32 and U32 channels are stored verbatim in little-endian
-            out.appendSlice(allocator, ch_bytes) catch return ExrError.OutOfMemory;
+            out.appendSlice(ch_bytes) catch return ExrError.OutOfMemory;
             continue;
         }
 
@@ -290,12 +291,12 @@ pub fn compress(
 
                 let packed_buf: [14]u8 = [0; 14];
                 const packed_len = packBlock(s, &packed_buf, optimize_flat_fields, !info.quantize_linearly);
-                out.appendSlice(allocator, packed_buf[0..packed_len]) catch return ExrError.OutOfMemory;
+                out.appendSlice(packed_buf[0..packed_len]) catch return ExrError.OutOfMemory;
             }
         }
     }
 
-    return out.toOwnedSlice(allocator) catch return ExrError.OutOfMemory;
+    return out.toOwnedSlice() catch return ExrError.OutOfMemory;
 }
 
 /// Decompress OpenEXR B44 / B44A bytes back into native-endian pixel bytes.
@@ -308,11 +309,11 @@ pub fn decompress(
     pedantic: bool,
 ): ([]u8) ! ExrError {
     if (expected_byte_size == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
-    let infos = allocator.alloc(B44ChannelInfo, channels.list.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(infos);
+    let infos = unsafe { allocator.alloc(B44ChannelInfo, channels.list.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(infos); } }
 
     let total_planar_bytes: usize = 0;
     let ci: usize = 0;
@@ -331,8 +332,8 @@ pub fn decompress(
         total_planar_bytes += ch_bytes;
     }
 
-    let planar = allocator.alloc(u8, total_planar_bytes) catch return ExrError.OutOfMemory;
-    defer allocator.free(planar);
+    let planar = unsafe { allocator.alloc(u8, total_planar_bytes) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(planar); } }
 
     let in_pos: usize = 0;
     for (info of infos) {
@@ -384,8 +385,8 @@ pub fn decompress(
     if (pedantic && in_pos != compressed_le.len) return ExrError.CompressionFailed;
 
     // Re-interleave planar channels into scanline order
-    let out = allocator.alloc(u8, expected_byte_size) catch return ExrError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, expected_byte_size) } catch return ExrError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     const end_pt = rectangle.end() catch |e| return e;
     let write_pos: usize = 0;

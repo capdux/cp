@@ -3,6 +3,8 @@
 // grpc-timeout header encoder/decoder, and grpc-status/grpc-message trailer parser.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU32BE, writeU32BE } from "cap:bin";
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Status, parseStatus } from "./status.cp";
@@ -24,7 +26,7 @@ pub struct GrpcFrame {
 
 /// Encode a single gRPC data frame (5-byte prefix + payload).
 pub fn encodeGrpcFrame(alloc: std.mem.Allocator, payload: []const u8, compressed: bool): []u8! {
-    let out = try alloc.alloc(u8, GRPC_FRAME_HEADER_LEN + payload.len);
+    let out = try unsafe { alloc.alloc(u8, GRPC_FRAME_HEADER_LEN + payload.len) };
     out[0] = if (compressed) GRPC_FLAG_COMPRESSED else GRPC_FLAG_UNCOMPRESSED;
     writeU32BE(out, 1, u32(payload.len));
     if (payload.len > 0) @memcpy(out[5..], payload);
@@ -33,17 +35,16 @@ pub fn encodeGrpcFrame(alloc: std.mem.Allocator, payload: []const u8, compressed
 
 /// Encode a gRPC-Web trailer frame (`0x80` flag + CRLF-separated `key: value\r\n` lines).
 pub fn encodeGrpcWebTrailerFrame(alloc: std.mem.Allocator, trailers: []const KeyValueParam): []u8! {
-    let body: std.ArrayListUnmanaged(u8) = .empty;
-    defer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < trailers.len) {
-        try body.appendSlice(alloc, trailers[i].key);
-        try body.appendSlice(alloc, ": ");
-        try body.appendSlice(alloc, trailers[i].value);
-        try body.appendSlice(alloc, "\r\n");
+        try body.appendSlice(trailers[i].key);
+        try body.appendSlice(": ");
+        try body.appendSlice(trailers[i].value);
+        try body.appendSlice("\r\n");
         i += 1;
     }
-    let out = try alloc.alloc(u8, GRPC_FRAME_HEADER_LEN + body.items.len);
+    let out = try unsafe { alloc.alloc(u8, GRPC_FRAME_HEADER_LEN + body.items.len) };
     out[0] = GRPC_WEB_FLAG_TRAILER;
     writeU32BE(out, 1, u32(body.items.len));
     if (body.items.len > 0) @memcpy(out[5..], body.items);
@@ -95,7 +96,7 @@ pub struct GrpcFrameStreamDecoder {
         const total = GRPC_FRAME_HEADER_LEN + msgLen;
         if (_.buffer.items.len < total) return null;
 
-        const copy = try alloc.dupe(u8, _.buffer.items[GRPC_FRAME_HEADER_LEN..total]);
+        const copy = try unsafe { alloc.dupe(u8, _.buffer.items[GRPC_FRAME_HEADER_LEN..total]) };
         const rem = _.buffer.items.len - total;
         if (rem > 0) {
             std.mem.copyForwards(u8, _.buffer.items[0..rem], _.buffer.items[total..]);
@@ -117,7 +118,7 @@ pub struct GrpcTrailers {
     pub statusDetailsBin: string = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
     }
 }
 
@@ -136,7 +137,7 @@ pub fn parseGrpcWebTrailers(alloc: std.mem.Allocator, payload: []const u8): Grpc
         if (eqIgnoreCase(key, "grpc-status")) {
             out.status = parseStatus(val);
         } else if (eqIgnoreCase(key, "grpc-message")) {
-            if (out.message.len > 0) alloc.free(out.message);
+            if (out.message.len > 0) unsafe { alloc.free(out.message); }
             out.message = try percentDecode(alloc, val);
         } else if (eqIgnoreCase(key, "grpc-status-details-bin")) {
             out.statusDetailsBin = val;
@@ -147,7 +148,7 @@ pub fn parseGrpcWebTrailers(alloc: std.mem.Allocator, payload: []const u8): Grpc
 
 /// Format a millisecond timeout into canonical gRPC `grpc-timeout` header value (`<N>m` / `<N>S` / `<N>M` / `<N>H`).
 pub fn formatGrpcTimeout(alloc: std.mem.Allocator, timeoutMs: u64): []u8! {
-    if (timeoutMs == 0) return alloc.dupe(u8, "1m");
+    if (timeoutMs == 0) return unsafe { alloc.dupe(u8, "1m") };
     if (timeoutMs < 100000) {
         return std.fmt.allocPrint(alloc, "{d}m", .{ timeoutMs });
     }

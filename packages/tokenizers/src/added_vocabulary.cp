@@ -1,6 +1,8 @@
 // `AddedVocabulary`: special & added token management, longest-match splitting, lstrip/rstrip/single_word
 // Ported from crates.io/tokenizers@0.23.2 src/tokenizer/added_vocabulary.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { TokErr, Offsets, AddedToken, isAlnumCp, isWhitespaceCp, decodeUtf8Char } from "./types.cp";
 import { NormalizedString } from "./normalized_string.cp";
 import { PreTokenizedString, SplitPiece } from "./pre_tokenizers.cp";
@@ -83,16 +85,16 @@ pub struct AddedVocabulary {
         if (_.entries.items.len == 0) {
             return PreTokenizedString.init(alloc, text);
         }
-        const orig = alloc.dupe(u8, text)?;
-        errdefer alloc.free(orig);
-        let splits = std.ArrayListUnmanaged(SplitPiece).empty;
+        const orig = unsafe { alloc.dupe(u8, text) }?;
+        errdefer { unsafe { alloc.free(orig); } }
+        let splits = ManagedVec<SplitPiece>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < splits.items.len) {
                 splits.items[k].deinit(alloc);
                 k += 1;
             }
-            splits.deinit(alloc);
+            splits.deinit();
         }
 
         let pos: usize = 0;
@@ -141,13 +143,13 @@ pub struct AddedVocabulary {
                 if (match_start > plain_start) {
                     let ns_plain = NormalizedString.init(alloc, text[plain_start..match_start])?;
                     ns_plain.original_shift = plain_start;
-                    splits.append(alloc, SplitPiece.init(ns_plain))?;
+                    splits.push(SplitPiece.init(ns_plain))?;
                 }
                 let ns_tok = NormalizedString.init(alloc, tok.content)?;
                 ns_tok.original_shift = match_start;
                 let sp = SplitPiece.init(ns_tok);
                 sp.is_special = true;
-                splits.append(alloc, sp)?;
+                splits.push(sp)?;
                 pos = match_end;
                 plain_start = match_end;
             } else {
@@ -158,7 +160,7 @@ pub struct AddedVocabulary {
         if (plain_start < text.len) {
             let ns_tail = NormalizedString.init(alloc, text[plain_start..text.len])?;
             ns_tail.original_shift = plain_start;
-            splits.append(alloc, SplitPiece.init(ns_tail))?;
+            splits.push(SplitPiece.init(ns_tail))?;
         }
 
         return PreTokenizedString{

@@ -57,7 +57,7 @@ pub fn embed(allocator: std.mem.Allocator, opts: EmbedOptions): !EmbedResult {
     if (sig := opts.abort_signal) {
         try sig.checkAborted();
     }
-    let vals = try allocator.alloc(string, 1);
+    let vals = try unsafe { allocator.alloc(string, 1) };
     vals[0] = opts.value;
 
     let res = try opts.model.embedBatch(allocator, EmbeddingModelV2CallOptions{
@@ -222,7 +222,7 @@ pub fn manhattanDistance(a: []const f64, b: []const f64): !f64 {
 }
 
 pub fn normalizeVector(allocator: std.mem.Allocator, v: []const f64): ![]f64 {
-    let out = try allocator.alloc(f64, v.len);
+    let out = try unsafe { allocator.alloc(f64, v.len) };
     let norm = l2Norm(v);
     let i: usize = 0;
     while (i < v.len) {
@@ -233,9 +233,9 @@ pub fn normalizeVector(allocator: std.mem.Allocator, v: []const f64): ![]f64 {
 }
 
 pub fn meanPooling(allocator: std.mem.Allocator, vectors: []const []const f64): ![]f64 {
-    if (vectors.len == 0) return try allocator.alloc(f64, 0);
+    if (vectors.len == 0) return try unsafe { allocator.alloc(f64, 0) };
     let dim = vectors[0].len;
-    let out = try allocator.alloc(f64, dim);
+    let out = try unsafe { allocator.alloc(f64, dim) };
     @memset(out, 0.0);
     for (v of vectors) {
         if (v.len != dim) return error.VectorDimensionMismatch;
@@ -265,7 +265,7 @@ pub fn topKSimilar(
     candidates: []const []const f64,
     top_k: usize
 ): ![]SimilarItem {
-    let items = try allocator.alloc(SimilarItem, candidates.len);
+    let items = try unsafe { allocator.alloc(SimilarItem, candidates.len) };
     let i: usize = 0;
     while (i < candidates.len) {
         items[i] = SimilarItem{
@@ -287,12 +287,12 @@ pub fn topKSimilar(
         a += 1;
     }
     let k = if (top_k > 0 && top_k < items.len) top_k else items.len;
-    let out = try allocator.alloc(SimilarItem, k);
+    let out = try unsafe { allocator.alloc(SimilarItem, k) };
     let j: usize = 0;
     while (j < k) {
         out[j] = items[j];
         j += 1;
     }
-    allocator.free(items);
+    unsafe { allocator.free(items); }
     return out;
 }

@@ -6,6 +6,8 @@ import { isSmtpSuccess } from "./errors.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const SmtpCommandKind = enum(u8) {
     ehlo = 0,
     starttls = 1,
@@ -43,8 +45,8 @@ pub const QueuedCommand = struct {
     recipient_tag: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.wire);
-        if (r := _.recipient_tag) alloc.free(r);
+        unsafe { alloc.free(_.wire); }
+        if (r := _.recipient_tag) unsafe { alloc.free(r); }
     }
 };
 
@@ -56,8 +58,8 @@ pub const PipelinedOutcome = struct {
     message: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (r := _.recipient_tag) alloc.free(r);
-        alloc.free(_.message);
+        if (r := _.recipient_tag) unsafe { alloc.free(r); }
+        unsafe { alloc.free(_.message); }
     }
 };
 
@@ -90,9 +92,9 @@ pub struct SmtpPipelineQueue {
     }
 
     pub fn enqueue(*_, kind: SmtpCommandKind, wire: []const u8, rcpt_tag: ([]const u8)?): !void {
-        const w = try _.alloc.dupe(u8, wire);
-        errdefer _.alloc.free(w);
-        const tag: ([]u8)? = if (r := rcpt_tag) try _.alloc.dupe(u8, r) else null;
+        const w = try unsafe { _.alloc.dupe(u8, wire) };
+        errdefer { unsafe { _.alloc.free(w); } }
+        const tag: ([]u8)? = if (r := rcpt_tag) try unsafe { _.alloc.dupe(u8, r) } else null;
         try _.pending.append(_.alloc, .{
             kind: kind,
             wire: w,
@@ -102,18 +104,17 @@ pub struct SmtpPipelineQueue {
 
     /// Flush the next legal RFC 2920 pipeline batch into a single wire buffer.
     pub fn flushNextBatch(*_, alloc: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         while (_.pending.items.len > 0) {
             const cmd = _.pending.orderedRemove(0);
-            try out.appendSlice(alloc, cmd.wire);
+            try out.appendSlice(cmd.wire);
             const must_stop = !_.enabled or cmd.kind.mustFlushPipeline();
             try _.in_flight.append(_.alloc, cmd);
             if (must_stop) break;
         }
         if (out.items.len > 0) _.batches_flushed += 1;
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     /// Consume one SMTP server response line/block corresponding to the oldest in-flight command.
@@ -126,9 +127,9 @@ pub struct SmtpPipelineQueue {
         defer resp.deinit(_.alloc);
 
         const ok = (resp.code == cmd.kind.expectedCode()) or (cmd.kind != .data and isSmtpSuccess(resp.code));
-        const tag_dup: ([]u8)? = if (r := cmd.recipient_tag) try _.alloc.dupe(u8, r) else null;
-        errdefer if (t := tag_dup) _.alloc.free(t);
-        const msg_dup = try _.alloc.dupe(u8, resp.firstLine());
+        const tag_dup: ([]u8)? = if (r := cmd.recipient_tag) try unsafe { _.alloc.dupe(u8, r) } else null;
+        errdefer if (t := tag_dup) unsafe { _.alloc.free(t); }
+        const msg_dup = try unsafe { _.alloc.dupe(u8, resp.firstLine()) };
 
         try _.outcomes.append(_.alloc, .{
             kind: cmd.kind,

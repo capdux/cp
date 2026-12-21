@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/archive/mod.cp — Unix Archive (`ar`) parser (SysV, GNU, BSD, Windows linker members)
 
 import { GoblinError } from "../error.cp";
@@ -214,13 +215,12 @@ pub struct ArchiveIndex {
             return GoblinError.BufferTooShort;
         }
 
-        let indexes = std.ArrayListUnmanaged(u32).empty;
-        errdefer indexes.deinit(allocator);
+        let indexes = ManagedVec<u32>.init(allocator);
 
         let i: usize = 0;
         while (i < sizeof_table) {
             const idx = try greadU32(buffer, *offset, BE);
-            indexes.append(allocator, idx) catch return GoblinError.OutOfMemory;
+            indexes.push(idx) catch return GoblinError.OutOfMemory;
             i += 1;
         }
 
@@ -250,18 +250,16 @@ pub struct ArchiveIndex {
         let st = try Strtab.parse(allocator, buffer, entries_bytes + 8, strtab_bytes, 0);
         defer st.deinit();
 
-        let indexes = std.ArrayListUnmanaged(u32).empty;
-        errdefer indexes.deinit(allocator);
-        let strings = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer strings.deinit(allocator);
+        let indexes = ManagedVec<u32>.init(allocator);
+        let strings = ManagedVec<[]const u8>.init(allocator);
 
         let i: usize = 0;
         while (i < entries) {
             const string_offset = try preadU32(buffer, i * 8 + 4, LE);
             const archive_member = try preadU32(buffer, i * 8 + 8, LE);
             if (s := st.getAt(@as(usize, string_offset))) {
-                indexes.append(allocator, archive_member) catch return GoblinError.OutOfMemory;
-                strings.append(allocator, s) catch return GoblinError.OutOfMemory;
+                indexes.push(archive_member) catch return GoblinError.OutOfMemory;
+                strings.push(s) catch return GoblinError.OutOfMemory;
             } else {
                 return GoblinError.Malformed;
             }
@@ -283,13 +281,12 @@ pub struct ArchiveIndex {
             return GoblinError.BufferTooShort;
         }
 
-        let member_offsets = std.ArrayListUnmanaged(u32).empty;
-        defer member_offsets.deinit(allocator);
+        let member_offsets = ManagedVec<u32>.init(allocator);
 
         let i: usize = 0;
         while (i < members) {
             const mo = try greadU32(buffer, *offset, LE);
-            member_offsets.append(allocator, mo) catch return GoblinError.OutOfMemory;
+            member_offsets.push(mo) catch return GoblinError.OutOfMemory;
             i += 1;
         }
 
@@ -298,8 +295,7 @@ pub struct ArchiveIndex {
             return GoblinError.BufferTooShort;
         }
 
-        let symbol_offsets = std.ArrayListUnmanaged(u32).empty;
-        errdefer symbol_offsets.deinit(allocator);
+        let symbol_offsets = ManagedVec<u32>.init(allocator);
 
         let j: usize = 0;
         while (j < symbols) {
@@ -307,7 +303,7 @@ pub struct ArchiveIndex {
             if (idx == 0 or @as(usize, idx - 1) >= member_offsets.items.len) {
                 return GoblinError.BufferTooShort;
             }
-            symbol_offsets.append(allocator, member_offsets.items[@as(usize, idx - 1)]) catch return GoblinError.OutOfMemory;
+            symbol_offsets.push(member_offsets.items[@as(usize, idx - 1)]) catch return GoblinError.OutOfMemory;
             j += 1;
         }
 
@@ -391,8 +387,7 @@ pub struct Archive {
             return GoblinError.BadMagic;
         }
 
-        let member_array = std.ArrayListUnmanaged(Member).empty;
-        errdefer member_array.deinit(allocator);
+        let member_array = ManagedVec<Member>.init(allocator);
 
         let index = ArchiveIndex.empty();
         defer index.deinit(allocator);
@@ -444,12 +439,11 @@ pub struct Archive {
                 sysv_name_index.deinit();
                 sysv_name_index = try NameIndex.parse(allocator, buffer, *name_idx_off, member.size());
             } else {
-                member_array.append(allocator, member) catch return GoblinError.OutOfMemory;
+                member_array.push(member) catch return GoblinError.OutOfMemory;
             }
         }
 
-        let member_map = std.ArrayListUnmanaged(NamedMemberEntry).empty;
-        errdefer member_map.deinit(allocator);
+        let member_map = ManagedVec<NamedMemberEntry>.init(allocator);
 
         let i: usize = 0;
         while (i < member_array.items.len) {
@@ -458,12 +452,11 @@ pub struct Archive {
                 member_array.items[i].sysv_name = sn;
             }
             const key = member_array.items[i].extendedName();
-            member_map.append(allocator, NamedMemberEntry{ name: key, member_index: i }) catch return GoblinError.OutOfMemory;
+            member_map.push(NamedMemberEntry{ name: key, member_index: i }) catch return GoblinError.OutOfMemory;
             i += 1;
         }
 
-        let symbol_map = std.ArrayListUnmanaged(SymbolMemberEntry).empty;
-        errdefer symbol_map.deinit(allocator);
+        let symbol_map = ManagedVec<SymbolMemberEntry>.init(allocator);
 
         const sym_count = if (index.symbol_indexes.items.len < index.strtab.items.len) index.symbol_indexes.items.len else index.strtab.items.len;
         let s: usize = 0;
@@ -480,7 +473,7 @@ pub struct Archive {
                 m += 1;
             }
             if (mi := found_idx) {
-                symbol_map.append(allocator, SymbolMemberEntry{ symbol: sym_name, member_index: mi }) catch return GoblinError.OutOfMemory;
+                symbol_map.push(SymbolMemberEntry{ symbol: sym_name, member_index: mi }) catch return GoblinError.OutOfMemory;
             } else {
                 return GoblinError.Malformed;
             }

@@ -1,6 +1,8 @@
 // KaTeX Stacked & Stretchy Delimiter Tables & Assembly
 // Ported from src/delimiter.ts
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Mode } from "./types.cp";
 import { Options } from "./options.cp";
 import { DomPool, NO_DOM } from "./domTree.cp";
@@ -133,34 +135,33 @@ pub fn makeStackedDelim(
     };
 
     const repeatCount: usize = if (heightTotal > 2.0) @intFromFloat(@ceil(heightTotal - 1.5)) else 1;
-    let vChildren = std.ArrayListUnmanaged(VListChild).empty;
-    defer vChildren.deinit(dom.allocator);
+    let vChildren = ManagedVec<VListChild>.init(dom.allocator);
 
     let y: f64 = 0.0;
     const symClasses: [1][]const u8 = ["delimsizinginner"];
 
     if (info.botGlyph.len > 0) {
         const botId = try dom.makeSymbol(info.botGlyph, 0.9, 0.0, 0.0, 0.0, 0.5, &symClasses);
-        try vChildren.append(dom.allocator, VListChild{ domId: botId, shift: y });
+        try vChildren.push(VListChild{ domId: botId, shift: y });
         y -= 0.9;
     }
     let r: usize = 0;
     while (r < repeatCount) {
         if (info.repeatGlyph.len > 0) {
             const repId = try dom.makeSymbol(info.repeatGlyph, 0.6, 0.0, 0.0, 0.0, 0.5, &symClasses);
-            try vChildren.append(dom.allocator, VListChild{ domId: repId, shift: y });
+            try vChildren.push(VListChild{ domId: repId, shift: y });
             y -= 0.6;
         }
         if (info.midGlyph.len > 0 && r == repeatCount / 2) {
             const midId = try dom.makeSymbol(info.midGlyph, 0.9, 0.0, 0.0, 0.0, 0.5, &symClasses);
-            try vChildren.append(dom.allocator, VListChild{ domId: midId, shift: y });
+            try vChildren.push(VListChild{ domId: midId, shift: y });
             y -= 0.9;
         }
         r += 1;
     }
     if (info.topGlyph.len > 0) {
         const topId = try dom.makeSymbol(info.topGlyph, 0.9, 0.0, 0.0, 0.0, 0.5, &symClasses);
-        try vChildren.append(dom.allocator, VListChild{ domId: topId, shift: y });
+        try vChildren.push(VListChild{ domId: topId, shift: y });
     }
 
     const vlist = try makeVList(dom, vChildren.items);

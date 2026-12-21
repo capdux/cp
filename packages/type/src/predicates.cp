@@ -16,6 +16,8 @@ import {
 import { isObject, coerceArrayLength } from "./coerce.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub fn ensureObject(allocator: std.mem.Allocator, value: JsValue, options: EnsureOptions): EnsureResult ! anyerror {
     if (isObject(value)) return EnsureResult.success(value);
     let msg = if (options.name.len > 0)
@@ -54,7 +56,7 @@ pub fn ensurePlainObject(allocator: std.mem.Allocator, value: JsValue, options: 
         }
         if (invalid_keys.items.len > 0) {
             let base = try resolveErrorMessage(allocator, main_msg, value, options);
-            defer allocator.free(base);
+            defer { unsafe { allocator.free(base); } }
             let buf = std.ArrayList(u8).empty;
             defer buf.deinit(allocator);
             try buf.appendSlice(allocator, base);
@@ -80,7 +82,7 @@ pub fn ensurePlainObject(allocator: std.mem.Allocator, value: JsValue, options: 
         for (entry of value.entries) {
             let res = try ensure_prop_fn(allocator, entry.value, EnsureOptions{});
             if (!res.ok) {
-                allocator.free(res.err_detail.message);
+                unsafe { allocator.free(res.err_detail.message); }
                 try invalid_keys.append(allocator, entry.key);
                 if (invalid_keys.items.len == INVALID_ITEMS_LIMIT) break;
                 continue;
@@ -92,7 +94,7 @@ pub fn ensurePlainObject(allocator: std.mem.Allocator, value: JsValue, options: 
         if (invalid_keys.items.len > 0) {
             coerced_entries.deinit(allocator);
             let base = try resolveErrorMessage(allocator, main_msg, value, options);
-            defer allocator.free(base);
+            defer { unsafe { allocator.free(base); } }
             let buf = std.ArrayList(u8).empty;
             defer buf.deinit(allocator);
             try buf.appendSlice(allocator, base);
@@ -130,14 +132,13 @@ pub fn ensureArray(allocator: std.mem.Allocator, value: JsValue, options: Ensure
     if (ensure_item_fn := options.ensure_item) {
         let coerced_items = std.ArrayList(JsValue).empty;
         errdefer coerced_items.deinit(allocator);
-        let invalid_items = std.ArrayList(JsValue).empty;
-        defer invalid_items.deinit(allocator);
+        let invalid_items = ManagedVec<JsValue>.init(allocator);
 
         for (item of value.items) {
             let res = try ensure_item_fn(allocator, item, EnsureOptions{});
             if (!res.ok) {
-                allocator.free(res.err_detail.message);
-                try invalid_items.append(allocator, item);
+                unsafe { allocator.free(res.err_detail.message); }
+                try invalid_items.push(item);
                 if (invalid_items.items.len == INVALID_ITEMS_LIMIT) break;
                 continue;
             }
@@ -148,19 +149,18 @@ pub fn ensureArray(allocator: std.mem.Allocator, value: JsValue, options: Ensure
         if (invalid_items.items.len > 0) {
             coerced_items.deinit(allocator);
             let base = try resolveErrorMessage(allocator, main_msg, value, options);
-            defer allocator.free(base);
-            let buf = std.ArrayList(u8).empty;
-            defer buf.deinit(allocator);
-            try buf.appendSlice(allocator, base);
-            try buf.appendSlice(allocator, ".\n           Following items are invalid:");
+            defer { unsafe { allocator.free(base); } }
+            let buf = OwnedBytes.init(allocator);
+            try buf.appendSlice(base);
+            try buf.appendSlice(".\n           Following items are invalid:");
             for (inv of invalid_items.items) {
                 let s = try toShortString(allocator, inv);
-                defer allocator.free(s);
-                try buf.appendSlice(allocator, "\n             - ");
-                try buf.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try buf.appendSlice("\n             - ");
+                try buf.appendSlice(s);
             }
             return EnsureResult.failure(TypeErrorDetail{
-                message: try buf.toOwnedSlice(allocator),
+                message: try buf.toOwnedSlice(),
                 code: options.error_code,
                 error_name: options.error_name,
             });
@@ -216,8 +216,7 @@ pub fn ensureIterable(allocator: std.mem.Allocator, value: JsValue, options: Ens
     if (ensure_item_fn := options.ensure_item) {
         let coerced_items = std.ArrayList(JsValue).empty;
         errdefer coerced_items.deinit(allocator);
-        let invalid_items = std.ArrayList(JsValue).empty;
-        defer invalid_items.deinit(allocator);
+        let invalid_items = ManagedVec<JsValue>.init(allocator);
 
         if (value.kind == JsKind.String) {
             let idx: usize = 0;
@@ -225,8 +224,8 @@ pub fn ensureIterable(allocator: std.mem.Allocator, value: JsValue, options: Ens
                 let ch = JsValue.fromString(value.str_val[idx..(idx + 1)]);
                 let res = try ensure_item_fn(allocator, ch, EnsureOptions{});
                 if (!res.ok) {
-                    allocator.free(res.err_detail.message);
-                    try invalid_items.append(allocator, ch);
+                    unsafe { allocator.free(res.err_detail.message); }
+                    try invalid_items.push(ch);
                     if (invalid_items.items.len == INVALID_ITEMS_LIMIT) break;
                     idx += 1;
                     continue;
@@ -240,8 +239,8 @@ pub fn ensureIterable(allocator: std.mem.Allocator, value: JsValue, options: Ens
             for (item of value.items) {
                 let res = try ensure_item_fn(allocator, item, EnsureOptions{});
                 if (!res.ok) {
-                    allocator.free(res.err_detail.message);
-                    try invalid_items.append(allocator, item);
+                    unsafe { allocator.free(res.err_detail.message); }
+                    try invalid_items.push(item);
                     if (invalid_items.items.len == INVALID_ITEMS_LIMIT) break;
                     continue;
                 }
@@ -254,19 +253,18 @@ pub fn ensureIterable(allocator: std.mem.Allocator, value: JsValue, options: Ens
         if (invalid_items.items.len > 0) {
             coerced_items.deinit(allocator);
             let base = try resolveErrorMessage(allocator, main_msg, value, options);
-            defer allocator.free(base);
-            let buf = std.ArrayList(u8).empty;
-            defer buf.deinit(allocator);
-            try buf.appendSlice(allocator, base);
-            try buf.appendSlice(allocator, ".\n           Following items are invalid:");
+            defer { unsafe { allocator.free(base); } }
+            let buf = OwnedBytes.init(allocator);
+            try buf.appendSlice(base);
+            try buf.appendSlice(".\n           Following items are invalid:");
             for (inv of invalid_items.items) {
                 let s = try toShortString(allocator, inv);
-                defer allocator.free(s);
-                try buf.appendSlice(allocator, "\n             - ");
-                try buf.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try buf.appendSlice("\n             - ");
+                try buf.appendSlice(s);
             }
             return EnsureResult.failure(TypeErrorDetail{
-                message: try buf.toOwnedSlice(allocator),
+                message: try buf.toOwnedSlice(),
                 code: options.error_code,
                 error_name: options.error_name,
             });

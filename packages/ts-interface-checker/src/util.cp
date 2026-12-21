@@ -1,6 +1,8 @@
 // Validation contexts and structured error reporting (src/util.ts)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 export union(enum) PathSegment {
     none: void,
     prop: []const u8,
@@ -13,8 +15,8 @@ export struct ErrorDetail {
     nested: std.ArrayList(ErrorDetail),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.message);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.message); }
         for (i of 0.._.nested.items.len) {
             _.nested.items[i].deinit(allocator);
         }
@@ -28,8 +30,8 @@ export struct VError {
     message: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.message);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.message); }
     }
 }
 
@@ -72,25 +74,25 @@ export struct DetailContext {
     pub fn deinit(*_) {
         for (rec of _._records.items) {
             if (msg := rec.message) {
-                _.allocator.free(msg);
+                unsafe { _.allocator.free(msg); }
             }
         }
         _._records.deinit(_.allocator);
         for (fk of _._failed_forks.items) {
             fk.deinit();
-            _.allocator.destroy(fk);
+            unsafe { _.allocator.destroy(fk); }
         }
         _._failed_forks.deinit(_.allocator);
         if (cf := _._current_fork) {
             cf.deinit();
-            _.allocator.destroy(cf);
+            unsafe { _.allocator.destroy(cf); }
             _._current_fork = null;
         }
     }
 
     pub fn fail(*_, rel_path: PathSegment, message: ([]const u8)?, delta: i32): bool {
         let msg_dup: ([]u8)? = null;
-        if (m := message) msg_dup = _.allocator.dupe(u8, m) catch null;
+        if (m := message) msg_dup = unsafe { _.allocator.dupe(u8, m) } catch null;
         _._records.append(_.allocator, FailRecord { rel_path: rel_path, message: msg_dup }) catch {};
         _._score += delta;
         return false;
@@ -101,7 +103,7 @@ export struct DetailContext {
 
     pub fn fork(*_): !*DetailContext {
         if (cf := _._current_fork) return cf;
-        let child = try _.allocator.create(DetailContext);
+        let child = try unsafe { _.allocator.create(DetailContext) };
         child.* = DetailContext.init(_.allocator);
         _._current_fork = child;
         return child;
@@ -135,7 +137,7 @@ export struct DetailContext {
                 for (rec of best._records.items) {
                     let msg_dup: ([]u8)? = null;
                     if (m := rec.message) {
-                        msg_dup = _.allocator.dupe(u8, m) catch null;
+                        msg_dup = unsafe { _.allocator.dupe(u8, m) } catch null;
                     }
                     _._records.append(_.allocator, FailRecord {
                         rel_path: rec.rel_path,
@@ -193,8 +195,8 @@ export struct DetailContext {
             if (msg := rec.message) {
                 if (msg.len > 0) {
                     try chain.append(allocator, ErrorDetail {
-                        path: try allocator.dupe(u8, cur_path.items),
-                        message: try allocator.dupe(u8, msg),
+                        path: try unsafe { allocator.dupe(u8, cur_path.items) },
+                        message: try unsafe { allocator.dupe(u8, msg) },
                         nested: std.ArrayList(ErrorDetail).empty,
                     });
                 }
@@ -254,7 +256,7 @@ export struct DetailContext {
         let lines = std.ArrayList([]u8).empty;
         defer {
             for (ln of lines.items) {
-                allocator.free(ln);
+                unsafe { allocator.free(ln); }
             }
             lines.deinit(allocator);
         }
@@ -263,18 +265,17 @@ export struct DetailContext {
             try collectErrorLines(allocator, &details.items[i], &lines);
         }
 
-        let full = std.ArrayList(u8).empty;
-        errdefer full.deinit(allocator);
+        let full = OwnedBytes.init(allocator);
         for (i of 0..lines.items.len) {
             if (i > 0) {
-                try full.append(allocator, '\n');
+                try full.appendByte('\n');
             }
-            try full.appendSlice(allocator, lines.items[i]);
+            try full.appendSlice(lines.items[i]);
         }
 
         return VError {
-            path: try allocator.dupe(u8, root_path),
-            message: try full.toOwnedSlice(allocator),
+            path: try unsafe { allocator.dupe(u8, root_path) },
+            message: try full.toOwnedSlice(),
         };
     }
 }
@@ -293,13 +294,13 @@ export struct DetailUnionResolver {
     pub fn deinit(*_) {
         for (c of _.contexts.items) {
             c.deinit();
-            _.allocator.destroy(c);
+            unsafe { _.allocator.destroy(c); }
         }
         _.contexts.deinit(_.allocator);
     }
 
     pub fn createContext(*_): !*DetailContext {
-        let ctx = try _.allocator.create(DetailContext);
+        let ctx = try unsafe { _.allocator.create(DetailContext) };
         ctx.* = DetailContext.init(_.allocator);
         try _.contexts.append(_.allocator, ctx);
         return ctx;
@@ -309,7 +310,7 @@ export struct DetailUnionResolver {
 /// Formats an ErrorDetail tree into indented message lines matching ts-interface-checker.
 pub fn collectErrorLines(allocator: std.mem.Allocator, err: *const ErrorDetail, out: *std.ArrayList([]u8)): !void {
     let root_msg = try std.fmt.allocPrint(allocator, "{s} {s}", .{ err.path, err.message });
-    errdefer allocator.free(root_msg);
+    errdefer { unsafe { allocator.free(root_msg); } }
 
     if (err.nested.items.len == 0) {
         try out.append(allocator, root_msg);
@@ -319,7 +320,7 @@ pub fn collectErrorLines(allocator: std.mem.Allocator, err: *const ErrorDetail, 
     let nested_lines = std.ArrayList([]u8).empty;
     defer {
         for (ln of nested_lines.items) {
-            allocator.free(ln);
+            unsafe { allocator.free(ln); }
         }
         nested_lines.deinit(allocator);
     }
@@ -329,10 +330,10 @@ pub fn collectErrorLines(allocator: std.mem.Allocator, err: *const ErrorDetail, 
 
     if (err.nested.items.len == 1 && nested_lines.items.len > 0) {
         const combined = try std.fmt.allocPrint(allocator, "{s}; {s}", .{ root_msg, nested_lines.items[0] });
-        allocator.free(root_msg);
+        unsafe { allocator.free(root_msg); }
         try out.append(allocator, combined);
         for (j of 1..nested_lines.items.len) {
-            try out.append(allocator, try allocator.dupe(u8, nested_lines.items[j]));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, nested_lines.items[j]) });
         }
     } else {
         try out.append(allocator, root_msg);

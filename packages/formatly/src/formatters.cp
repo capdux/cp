@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FormatterId, ProcessOutput } from "./types.cp";
 
 pub struct FormatterDef {
@@ -166,8 +168,7 @@ pub fn matchesScript(id: FormatterId, script: []const u8): bool {
 }
 
 pub fn stripAnsiVt(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == 0x1b && i + 1 < input.len && input[i + 1] == '[') {
@@ -175,23 +176,23 @@ pub fn stripAnsiVt(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
             while (i < input.len && (input[i] < 0x40 || input[i] > 0x7e)) i += 1;
             if (i < input.len) i += 1;
         } else {
-            try out.append(allocator, input[i]);
+            try out.appendByte(input[i]);
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 pub fn parseLines(allocator: std.mem.Allocator, text: []const u8): !std.ArrayList([]const u8) {
     let out: std.ArrayList([]const u8) = .empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
     let it = std.mem.splitScalar(u8, text, '\n');
     while (raw_line := it.next()) {
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");
-        if (trimmed.len > 0) try out.append(allocator, try allocator.dupe(u8, trimmed));
+        if (trimmed.len > 0) try out.append(allocator, try unsafe { allocator.dupe(u8, trimmed) });
     }
     return out;
 }
@@ -202,7 +203,7 @@ pub fn parseCheckChangedFiles(allocator: std.mem.Allocator, id: FormatterId, out
     }
     let out: std.ArrayList([]const u8) = .empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
     if (id == FormatterId.Biome) {
@@ -213,19 +214,19 @@ pub fn parseCheckChangedFiles(allocator: std.mem.Allocator, id: FormatterId, out
             if (std.mem.startsWith(u8, trimmed, prefix)) {
                 const rest = trimmed[prefix.len..];
                 const comma = std.mem.indexOfScalar(u8, rest, ',') ?? rest.len;
-                if (comma > 0) try out.append(allocator, try allocator.dupe(u8, rest[0..comma]));
+                if (comma > 0) try out.append(allocator, try unsafe { allocator.dupe(u8, rest[0..comma]) });
             }
         }
         return out;
     }
     // Deno: "^from (.+):$" on ANSI-stripped stderr
     const stripped = try stripAnsiVt(allocator, output.stderr);
-    defer allocator.free(stripped);
+    defer { unsafe { allocator.free(stripped); } }
     let it = std.mem.splitScalar(u8, stripped, '\n');
     while (line := it.next()) {
         const trimmed = std.mem.trim(u8, line, "\r");
         if (std.mem.startsWith(u8, trimmed, "from ") && trimmed.len > 6 && trimmed[trimmed.len - 1] == ':') {
-            try out.append(allocator, try allocator.dupe(u8, trimmed[5 .. trimmed.len - 1]));
+            try out.append(allocator, try unsafe { allocator.dupe(u8, trimmed[5 .. trimmed.len - 1]) });
         }
     }
     return out;
@@ -234,32 +235,32 @@ pub fn parseCheckChangedFiles(allocator: std.mem.Allocator, id: FormatterId, out
 pub fn buildRunArgs(allocator: std.mem.Allocator, id: FormatterId, patterns: []const []const u8): !std.ArrayList([]const u8) {
     let args: std.ArrayList([]const u8) = .empty;
     errdefer {
-        for (a of args.items) allocator.free(a);
+        for (a of args.items) unsafe { allocator.free(a); }
         args.deinit(allocator);
     }
     switch (id) {
         FormatterId.Biome => {
-            try args.append(allocator, try allocator.dupe(u8, "format"));
-            try args.append(allocator, try allocator.dupe(u8, "--no-errors-on-unmatched"));
-            try args.append(allocator, try allocator.dupe(u8, "--write"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "format") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--no-errors-on-unmatched") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--write") });
         },
         FormatterId.Deno => {
-            try args.append(allocator, try allocator.dupe(u8, "fmt"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "fmt") });
         },
         FormatterId.Dprint => {
-            try args.append(allocator, try allocator.dupe(u8, "fmt"));
-            try args.append(allocator, try allocator.dupe(u8, "--allow-no-files"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "fmt") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--allow-no-files") });
         },
         FormatterId.Oxfmt => {
-            try args.append(allocator, try allocator.dupe(u8, "--no-error-on-unmatched-pattern"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--no-error-on-unmatched-pattern") });
         },
         FormatterId.Prettier => {
-            try args.append(allocator, try allocator.dupe(u8, "--ignore-unknown"));
-            try args.append(allocator, try allocator.dupe(u8, "--write"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--ignore-unknown") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--write") });
         },
     }
     for (p of patterns) {
-        try args.append(allocator, try allocator.dupe(u8, p));
+        try args.append(allocator, try unsafe { allocator.dupe(u8, p) });
     }
     return args;
 }
@@ -267,35 +268,35 @@ pub fn buildRunArgs(allocator: std.mem.Allocator, id: FormatterId, patterns: []c
 pub fn buildCheckArgs(allocator: std.mem.Allocator, id: FormatterId, file_paths: []const []const u8): !std.ArrayList([]const u8) {
     let args: std.ArrayList([]const u8) = .empty;
     errdefer {
-        for (a of args.items) allocator.free(a);
+        for (a of args.items) unsafe { allocator.free(a); }
         args.deinit(allocator);
     }
     switch (id) {
         FormatterId.Biome => {
-            try args.append(allocator, try allocator.dupe(u8, "format"));
-            try args.append(allocator, try allocator.dupe(u8, "--no-errors-on-unmatched"));
-            try args.append(allocator, try allocator.dupe(u8, "--reporter=github"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "format") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--no-errors-on-unmatched") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--reporter=github") });
         },
         FormatterId.Deno => {
-            try args.append(allocator, try allocator.dupe(u8, "fmt"));
-            try args.append(allocator, try allocator.dupe(u8, "--check"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "fmt") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--check") });
         },
         FormatterId.Dprint => {
-            try args.append(allocator, try allocator.dupe(u8, "check"));
-            try args.append(allocator, try allocator.dupe(u8, "--allow-no-files"));
-            try args.append(allocator, try allocator.dupe(u8, "--list-different"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "check") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--allow-no-files") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--list-different") });
         },
         FormatterId.Oxfmt => {
-            try args.append(allocator, try allocator.dupe(u8, "--list-different"));
-            try args.append(allocator, try allocator.dupe(u8, "--no-error-on-unmatched-pattern"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--list-different") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--no-error-on-unmatched-pattern") });
         },
         FormatterId.Prettier => {
-            try args.append(allocator, try allocator.dupe(u8, "--ignore-unknown"));
-            try args.append(allocator, try allocator.dupe(u8, "--list-different"));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--ignore-unknown") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--list-different") });
         },
     }
     for (p of file_paths) {
-        try args.append(allocator, try allocator.dupe(u8, p));
+        try args.append(allocator, try unsafe { allocator.dupe(u8, p) });
     }
     return args;
 }
@@ -303,33 +304,33 @@ pub fn buildCheckArgs(allocator: std.mem.Allocator, id: FormatterId, file_paths:
 pub fn buildFormatTextArgs(allocator: std.mem.Allocator, id: FormatterId, file_path: []const u8): !std.ArrayList([]const u8) {
     let args: std.ArrayList([]const u8) = .empty;
     errdefer {
-        for (a of args.items) allocator.free(a);
+        for (a of args.items) unsafe { allocator.free(a); }
         args.deinit(allocator);
     }
     switch (id) {
         FormatterId.Biome => {
-            try args.append(allocator, try allocator.dupe(u8, "format"));
-            try args.append(allocator, try allocator.dupe(u8, "--stdin-file-path"));
-            try args.append(allocator, try allocator.dupe(u8, file_path));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "format") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--stdin-file-path") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, file_path) });
         },
         FormatterId.Deno => {
-            try args.append(allocator, try allocator.dupe(u8, "fmt"));
-            try args.append(allocator, try allocator.dupe(u8, "-"));
-            try args.append(allocator, try allocator.dupe(u8, "--ext"));
-            try args.append(allocator, try allocator.dupe(u8, inferDenoExt(file_path)));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "fmt") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "-") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--ext") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, inferDenoExt(file_path)) });
         },
         FormatterId.Dprint => {
-            try args.append(allocator, try allocator.dupe(u8, "fmt"));
-            try args.append(allocator, try allocator.dupe(u8, "--stdin"));
-            try args.append(allocator, try allocator.dupe(u8, file_path));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "fmt") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--stdin") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, file_path) });
         },
         FormatterId.Oxfmt => {
-            try args.append(allocator, try allocator.dupe(u8, "--stdin-filepath"));
-            try args.append(allocator, try allocator.dupe(u8, file_path));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--stdin-filepath") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, file_path) });
         },
         FormatterId.Prettier => {
-            try args.append(allocator, try allocator.dupe(u8, "--stdin-filepath"));
-            try args.append(allocator, try allocator.dupe(u8, file_path));
+            try args.append(allocator, try unsafe { allocator.dupe(u8, "--stdin-filepath") });
+            try args.append(allocator, try unsafe { allocator.dupe(u8, file_path) });
         },
     }
     return args;

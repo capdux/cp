@@ -4,6 +4,8 @@
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Direction flags for a traceback cell: [Diag, Up, Left]
 pub struct TracebackCell {
     pub diag: bool = false,
@@ -17,8 +19,8 @@ pub struct AlignmentPair {
     pub sequence2: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.sequence1);
-        alloc.free(_.sequence2);
+        unsafe { alloc.free(_.sequence1); }
+        unsafe { alloc.free(_.sequence2); }
     }
 }
 
@@ -32,7 +34,7 @@ struct InProcessAlignment {
 
 /// Helper: prepend a single byte to a byte slice, returning a newly allocated slice
 fn prependChar(alloc: std.mem.Allocator, ch: u8, rest: []const u8): []u8! {
-    let out = try alloc.alloc(u8, rest.len + 1);
+    let out = try unsafe { alloc.alloc(u8, rest.len + 1) };
     out[0] = ch;
     if (rest.len > 0) {
         @memcpy(out[1..], rest);
@@ -66,17 +68,17 @@ pub struct NeedlemanWunsch {
         const jMax = sequence2.len + 1;
         const total = iMax * jMax;
 
-        const grid = try alloc.alloc(i32, total);
+        const grid = try unsafe { alloc.alloc(i32, total) };
         @memset(grid, 0);
-        errdefer alloc.free(grid);
+        errdefer { unsafe { alloc.free(grid); } }
 
-        let tracebackGrid = try alloc.alloc(TracebackCell, total);
+        let tracebackGrid = try unsafe { alloc.alloc(TracebackCell, total) };
         let idx: usize = 0;
         while (idx < total) {
             tracebackGrid[idx] = TracebackCell{};
             idx += 1;
         }
-        errdefer alloc.free(tracebackGrid);
+        errdefer { unsafe { alloc.free(tracebackGrid); } }
 
         let nw = NeedlemanWunsch{
             sequence1: sequence1,
@@ -105,11 +107,11 @@ pub struct NeedlemanWunsch {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.grid.len > 0) {
-            alloc.free(_.grid);
+            unsafe { alloc.free(_.grid); }
             _.grid = &.{};
         }
         if (_.tracebackGrid.len > 0) {
-            alloc.free(_.tracebackGrid);
+            unsafe { alloc.free(_.tracebackGrid); }
             _.tracebackGrid = &.{};
         }
         let i: usize = 0;
@@ -202,20 +204,20 @@ pub struct NeedlemanWunsch {
         }
         _.alignments.clearRetainingCapacity();
 
-        let queue: std.ArrayListUnmanaged(InProcessAlignment) = .empty;
+        let queue = ManagedVec<InProcessAlignment>.init(alloc);
         defer {
             let q: usize = 0;
             while (q < queue.items.len) {
-                alloc.free(queue.items[q].seq1);
-                alloc.free(queue.items[q].seq2);
+                unsafe { alloc.free(queue.items[q].seq1); }
+                unsafe { alloc.free(queue.items[q].seq2); }
                 q += 1;
             }
-            queue.deinit(alloc);
+            queue.deinit();
         }
 
-        const empty1 = try alloc.alloc(u8, 0);
-        const empty2 = try alloc.alloc(u8, 0);
-        try queue.append(alloc, InProcessAlignment{
+        const empty1 = try unsafe { alloc.alloc(u8, 0) };
+        const empty2 = try unsafe { alloc.alloc(u8, 0) };
+        try queue.push(InProcessAlignment{
             pos0: _.sequence1.len,
             pos1: _.sequence2.len,
             seq1: empty1,
@@ -232,7 +234,7 @@ pub struct NeedlemanWunsch {
             if (dirs.diag && current.pos0 > 0 && current.pos1 > 0) {
                 const s1 = try prependChar(alloc, _.sequence1[current.pos0 - 1], current.seq1);
                 const s2 = try prependChar(alloc, _.sequence2[current.pos1 - 1], current.seq2);
-                try queue.append(alloc, InProcessAlignment{
+                try queue.push(InProcessAlignment{
                     pos0: current.pos0 - 1,
                     pos1: current.pos1 - 1,
                     seq1: s1,
@@ -243,7 +245,7 @@ pub struct NeedlemanWunsch {
             if (dirs.up && current.pos0 > 0) {
                 const s1 = try prependChar(alloc, _.sequence1[current.pos0 - 1], current.seq1);
                 const s2 = try prependChar(alloc, '-', current.seq2);
-                try queue.append(alloc, InProcessAlignment{
+                try queue.push(InProcessAlignment{
                     pos0: current.pos0 - 1,
                     pos1: current.pos1,
                     seq1: s1,
@@ -254,7 +256,7 @@ pub struct NeedlemanWunsch {
             if (dirs.left && current.pos1 > 0) {
                 const s1 = try prependChar(alloc, '-', current.seq1);
                 const s2 = try prependChar(alloc, _.sequence2[current.pos1 - 1], current.seq2);
-                try queue.append(alloc, InProcessAlignment{
+                try queue.push(InProcessAlignment{
                     pos0: current.pos0,
                     pos1: current.pos1 - 1,
                     seq1: s1,
@@ -263,8 +265,8 @@ pub struct NeedlemanWunsch {
             }
 
             if (current.pos0 == 0 && current.pos1 == 0) {
-                const fin1 = try alloc.dupe(u8, current.seq1);
-                const fin2 = try alloc.dupe(u8, current.seq2);
+                const fin1 = try unsafe { alloc.dupe(u8, current.seq1) };
+                const fin2 = try unsafe { alloc.dupe(u8, current.seq2) };
                 try _.alignments.append(alloc, AlignmentPair{
                     sequence1: fin1,
                     sequence2: fin2,
@@ -291,7 +293,7 @@ pub struct NeedlemanWunsch {
 
     /// Helper: returns all indices in `arr` that hold the maximum value
     pub static fn arrayAllMaxIndexes(alloc: std.mem.Allocator, arr: []const i32): []usize! {
-        if (arr.len == 0) return alloc.alloc(usize, 0);
+        if (arr.len == 0) return unsafe { alloc.alloc(usize, 0) };
         let max_val = arr[0];
         let i: usize = 1;
         while (i < arr.len) {

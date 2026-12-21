@@ -154,8 +154,8 @@ pub fn message_encode_to_vec(comptime M: type, msg: *const M): ByteVec {
     if (len == 0) {
         return out;
     }
-    let storage = out.allocator.alloc(u8, len) catch return out;
-    defer out.allocator.free(storage);
+    let storage = unsafe { out.allocator.alloc(u8, len) } catch return out;
+    defer { unsafe { out.allocator.free(storage); } }
     let wbuf = SliceBufMut.new(storage);
     msg.encode_raw(*wbuf);
     out.extend_from_slice(wbuf.as_written());
@@ -180,8 +180,8 @@ pub fn message_encode_length_delimited_to_vec(comptime M: type, msg: *const M): 
     let len: usize = msg.encoded_len();
     let total: usize = len + encoded_len_varint(len as u64);
     let out = ByteVec.with_capacity(total);
-    let storage = out.allocator.alloc(u8, total) catch return out;
-    defer out.allocator.free(storage);
+    let storage = unsafe { out.allocator.alloc(u8, total) } catch return out;
+    defer { unsafe { out.allocator.free(storage); } }
     let wbuf = SliceBufMut.new(storage);
     encode_varint(len as u64, *wbuf);
     msg.encode_raw(*wbuf);

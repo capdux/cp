@@ -3,6 +3,8 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/trie_again.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Pos } from "./files.cp";
 import { IsleError, Span } from "./error.cp";
 import { DisjointSets } from "./disjointsets.cp";
@@ -533,15 +535,14 @@ struct RuleSetBuilder {
     }
 
     fn normalizeEquivalenceClasses(*_, alloc: std.mem.Allocator): !void {
-        let deferred = std.ArrayListUnmanaged(DeferredConstraint).empty;
-        defer deferred.deinit(alloc);
+        let deferred = ManagedVec<DeferredConstraint>.init(alloc);
 
         let it = _.current_rule.constraints.iterator();
         while (entry := it.next()) {
             const bid = entry.key_ptr.*;
             const con = entry.value_ptr.*;
             if (root := _.current_rule.equals.findMut(bid)) {
-                try deferred.append(alloc, DeferredConstraint {
+                try deferred.push(DeferredConstraint {
                     binding: root,
                     constraint: con,
                 });
@@ -560,7 +561,7 @@ struct RuleSetBuilder {
 
             for (x of base_fields.items) {
                 if (xc := _.current_rule.getConstraint(x)) {
-                    try deferred.append(alloc, DeferredConstraint { binding: x, constraint: xc });
+                    try deferred.push(DeferredConstraint { binding: x, constraint: xc });
                 }
             }
 
@@ -576,7 +577,7 @@ struct RuleSetBuilder {
                     const x = base_fields.items[j];
                     const y = b_fields.items[j];
                     if (yc := _.current_rule.getConstraint(y)) {
-                        try deferred.append(alloc, DeferredConstraint { binding: y, constraint: yc });
+                        try deferred.push(DeferredConstraint { binding: y, constraint: yc });
                     }
                     if (x != y) {
                         try _.current_rule.equals.merge(alloc, x, y);
@@ -635,8 +636,7 @@ struct RuleSetBuilder {
             },
             .Term => {
                 const td = &termenv.terms.items[pat.term_id];
-                let arg_vals = std.ArrayListUnmanaged(BindingId).empty;
-                defer arg_vals.deinit(alloc);
+                let arg_vals = ManagedVec<BindingId>.init(alloc);
 
                 switch (td.kind.tag) {
                     .EnumVariant => {
@@ -678,7 +678,7 @@ struct RuleSetBuilder {
                         }
 
                         if (pat.args.items.len == 1) {
-                            try arg_vals.append(alloc, src);
+                            try arg_vals.push(src);
                         } else if (pat.args.items.len > 1) {
                             let f: u8 = 0;
                             while (f < pat.args.items.len) {
@@ -687,7 +687,7 @@ struct RuleSetBuilder {
                                     source: src,
                                     index: f,
                                 });
-                                try arg_vals.append(alloc, tb);
+                                try arg_vals.push(tb);
                                 f += 1;
                             }
                         }
@@ -757,11 +757,10 @@ struct RuleSetBuilder {
             },
             .Term => {
                 const td = &termenv.terms.items[expr.term_id];
-                let param_ids = std.ArrayListUnmanaged(BindingId).empty;
-                errdefer param_ids.deinit(alloc);
+                let param_ids = ManagedVec<BindingId>.init(alloc);
                 for (arg of expr.args.items) {
                     const aid = try _.visitExpr(alloc, &arg, termenv, vars);
-                    try param_ids.append(alloc, aid);
+                    try param_ids.push(aid);
                 }
                 switch (td.kind.tag) {
                     .EnumVariant => {
@@ -920,14 +919,14 @@ pub fn build(alloc: std.mem.Allocator, termenv: *const TermEnv): !BuildResult {
         try gop.value_ptr.addRule(alloc, &rule, termenv, &errors);
     }
 
-    let terms = std.ArrayListUnmanaged(TermRuleSet).empty;
+    let terms = ManagedVec<TermRuleSet>.init(alloc);
     errdefer {
         let i: usize = 0;
         while (i < terms.items.len) {
             terms.items[i].deinit(alloc);
             i += 1;
         }
-        terms.deinit(alloc);
+        terms.deinit();
     }
 
     let it = builders.iterator();
@@ -935,7 +934,7 @@ pub fn build(alloc: std.mem.Allocator, termenv: *const TermEnv): !BuildResult {
         const tid = entry.key_ptr.*;
         const rs = entry.value_ptr.rules;
         entry.value_ptr.rules = RuleSet {};
-        try terms.append(alloc, TermRuleSet {
+        try terms.push(TermRuleSet {
             term_id: tid,
             ruleset: rs,
         });

@@ -28,7 +28,7 @@ pub fn fromJson(
 ): !std.ArrayListUnmanaged([]u8) {
     let out = std.ArrayListUnmanaged([]u8).empty;
     errdefer {
-        for (s of out.items) allocator.free(s);
+        for (s of out.items) unsafe { allocator.free(s); }
         out.deinit(allocator);
     }
 
@@ -40,7 +40,7 @@ pub fn fromJson(
             if (sql.len > 0) {
                 try out.append(allocator, sql);
             } else {
-                allocator.free(sql);
+                unsafe { allocator.free(sql); }
             }
         }
     }
@@ -55,7 +55,7 @@ pub fn generateMigrationSql(
 ): ![]u8 {
     let sql_list = try fromJson(allocator, statements);
     defer {
-        for (s of sql_list.items) allocator.free(s);
+        for (s of sql_list.items) unsafe { allocator.free(s); }
         sql_list.deinit(allocator);
     }
     return try joinStatementsWithBreakpoints(allocator, sql_list.items, breakpoints);
@@ -1035,9 +1035,9 @@ fn emitSqliteRecreateStatements(
     st: JsonStatement,
 ): !void {
     const tmp_name = try std.fmt.allocPrint(allocator, "__new_{s}", .{st.table_name});
-    defer allocator.free(tmp_name);
+    defer { unsafe { allocator.free(tmp_name); } }
 
-    try out.append(allocator, try allocator.dupe(u8, "PRAGMA foreign_keys=OFF;"));
+    try out.append(allocator, try unsafe { allocator.dupe(u8, "PRAGMA foreign_keys=OFF;") });
 
     // CREATE TABLE `__new_<table>` (...)
     {
@@ -1085,7 +1085,7 @@ fn emitSqliteRecreateStatements(
         try out.append(allocator, try sb.toOwnedSlice(allocator));
     }
 
-    try out.append(allocator, try allocator.dupe(u8, "PRAGMA foreign_keys=ON;"));
+    try out.append(allocator, try unsafe { allocator.dupe(u8, "PRAGMA foreign_keys=ON;") });
 }
 
 // ============================================================================

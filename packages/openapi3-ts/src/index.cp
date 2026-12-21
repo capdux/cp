@@ -1,5 +1,7 @@
 // Source: npm/openapi3-ts@4.6.2 (https://github.com/metadevpro/openapi3-ts, MIT) | Upstream LOC: 485 -> CP LOC: 508 (104.7%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { startsWith, strEq } from "cap:ascii";
 
 pub err OpenApiError { InvalidExtension, InvalidOpenApiVersion, OutOfMemory }
@@ -380,23 +382,22 @@ pub struct OpenApiBuilder {
     pub fn addTag(*_, allocator: std.mem.Allocator, tag: TagObject): !*OpenApiBuilder { try _.root_doc.tags.append(allocator, tag); return _; }
 
     pub fn getSpecAsJson(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "{\"openapi\":");
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("{\"openapi\":");
         try appendJsonEscaped(*out, allocator, _.root_doc.openapi);
-        try out.appendSlice(allocator, ",\"info\":{\"title\":");
+        try out.appendSlice(",\"info\":{\"title\":");
         try appendJsonEscaped(*out, allocator, _.root_doc.info.title);
-        try out.appendSlice(allocator, ",\"version\":");
+        try out.appendSlice(",\"version\":");
         try appendJsonEscaped(*out, allocator, _.root_doc.info.version);
-        if (d := _.root_doc.info.description) { try out.appendSlice(allocator, ",\"description\":"); try appendJsonEscaped(*out, allocator, d); }
-        if (t := _.root_doc.info.terms_of_service) { try out.appendSlice(allocator, ",\"termsOfService\":"); try appendJsonEscaped(*out, allocator, t); }
+        if (d := _.root_doc.info.description) { try out.appendSlice(",\"description\":"); try appendJsonEscaped(*out, allocator, d); }
+        if (t := _.root_doc.info.terms_of_service) { try out.appendSlice(",\"termsOfService\":"); try appendJsonEscaped(*out, allocator, t); }
         if (c := _.root_doc.info.contact) {
-            try out.appendSlice(allocator, ",\"contact\":{");
+            try out.appendSlice(",\"contact\":{");
             let cf = true;
             try appendOptField(*out, allocator, *cf, "name", c.name, false);
             try appendOptField(*out, allocator, *cf, "url", c.url, false);
             try appendOptField(*out, allocator, *cf, "email", c.email, false);
-            try out.append(allocator, '}');
+            try out.appendByte('}');
         }
         if (lic := _.root_doc.info.license) {
             try out.appendSlice(allocator, ",\"license\":{\"name\":");
@@ -475,34 +476,33 @@ pub struct OpenApiBuilder {
     }
 
     pub fn getSpecAsYaml(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "openapi: ");
-        try out.appendSlice(allocator, _.root_doc.openapi);
-        try out.appendSlice(allocator, "\ninfo:\n  title: ");
-        try out.appendSlice(allocator, _.root_doc.info.title);
-        try out.appendSlice(allocator, "\n  version: ");
-        try out.appendSlice(allocator, _.root_doc.info.version);
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("openapi: ");
+        try out.appendSlice(_.root_doc.openapi);
+        try out.appendSlice("\ninfo:\n  title: ");
+        try out.appendSlice(_.root_doc.info.title);
+        try out.appendSlice("\n  version: ");
+        try out.appendSlice(_.root_doc.info.version);
         if (d := _.root_doc.info.description) {
-            try out.appendSlice(allocator, "\n  description: ");
-            try out.appendSlice(allocator, d);
+            try out.appendSlice("\n  description: ");
+            try out.appendSlice(d);
         }
-        try out.appendSlice(allocator, "\npaths:");
+        try out.appendSlice("\npaths:");
         if (_.root_doc.paths.items.len == 0) {
-            try out.appendSlice(allocator, " {}");
+            try out.appendSlice(" {}");
         } else {
             for (p of _.root_doc.paths.items) {
-                try out.appendSlice(allocator, "\n  ");
-                try out.appendSlice(allocator, p.path);
-                try out.appendSlice(allocator, ":");
-                if (s := p.item.summary) { try out.appendSlice(allocator, "\n    summary: "); try out.appendSlice(allocator, s); }
+                try out.appendSlice("\n  ");
+                try out.appendSlice(p.path);
+                try out.appendSlice(":");
+                if (s := p.item.summary) { try out.appendSlice("\n    summary: "); try out.appendSlice(s); }
             }
         }
         if (_.root_doc.servers.items.len > 0) {
-            try out.appendSlice(allocator, "\nservers:");
-            for (srv of _.root_doc.servers.items) { try out.appendSlice(allocator, "\n  - url: "); try out.appendSlice(allocator, srv.url); }
+            try out.appendSlice("\nservers:");
+            for (srv of _.root_doc.servers.items) { try out.appendSlice("\n  - url: "); try out.appendSlice(srv.url); }
         }
-        try out.append(allocator, '\n');
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte('\n');
+        return try out.toOwnedSlice();
     }
 }

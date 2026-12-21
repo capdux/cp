@@ -1,5 +1,7 @@
 // Source: npm/psl@1.15.0 (https://github.com/lupomontero/psl, MIT) | Upstream LOC: 247 -> CP LOC: 259 (104.9%)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { toAsciiDomain, isAsciiOnly } from "punycode";
 import { eqIgnoreCase } from "cap:ascii";
 
@@ -148,10 +150,10 @@ pub struct ParsedDomain {
     pub err_msg: ([]const u8)? = null;
 
     pub fn deinit(*_) {
-        if (v := _.tld) _.allocator.free(v);
-        if (v := _.sld) _.allocator.free(v);
-        if (v := _.domain) _.allocator.free(v);
-        if (v := _.subdomain) _.allocator.free(v);
+        if (v := _.tld) unsafe { _.allocator.free(v); }
+        if (v := _.sld) unsafe { _.allocator.free(v); }
+        if (v := _.domain) unsafe { _.allocator.free(v); }
+        if (v := _.subdomain) unsafe { _.allocator.free(v); }
     }
 }
 
@@ -176,11 +178,10 @@ pub fn parseWithRules(allocator: std.mem.Allocator, input: []const u8, extra_rul
     }
 
     let parsed = ParsedDomain { allocator: allocator, input: input };
-    let parts: std.ArrayList([]const u8) = .empty;
-    defer parts.deinit(allocator);
+    let parts = ManagedVec<[]const u8>.init(allocator);
     let it = std.mem.splitScalar(u8, domain, '.');
     while (p := it.next()) {
-        try parts.append(allocator, p);
+        try parts.push(p);
     }
 
     if (parts.items.len > 0 && std.mem.eql(u8, parts.items[parts.items.len - 1], "local")) {
@@ -192,8 +193,8 @@ pub fn parseWithRules(allocator: std.mem.Allocator, input: []const u8, extra_rul
         if (parts.items.len < 2) return parsed;
         const tld_str = parts.pop().?;
         const sld_str = parts.pop().?;
-        parsed.tld = try allocator.dupe(u8, tld_str);
-        parsed.sld = try allocator.dupe(u8, sld_str);
+        parsed.tld = try unsafe { allocator.dupe(u8, tld_str) };
+        parsed.sld = try unsafe { allocator.dupe(u8, sld_str) };
         parsed.domain = try joinParts(allocator, &.{ sld_str, tld_str });
         if (parts.items.len > 0) {
             parsed.subdomain = try joinParts(allocator, parts.items);
@@ -204,19 +205,17 @@ pub fn parseWithRules(allocator: std.mem.Allocator, input: []const u8, extra_rul
     const rule = maybe_rule.?;
     parsed.listed = true;
 
-    let tld_parts: std.ArrayList([]const u8) = .empty;
-    defer tld_parts.deinit(allocator);
+    let tld_parts = ManagedVec<[]const u8>.init(allocator);
     let tit = std.mem.splitScalar(u8, rule.suffix, '.');
-    while (tp := tit.next()) try tld_parts.append(allocator, tp);
+    while (tp := tit.next()) try tld_parts.push(tp);
 
     let priv_len = if (parts.items.len >= tld_parts.items.len) parts.items.len - tld_parts.items.len else 0;
-    let priv_parts: std.ArrayList([]const u8) = .empty;
-    defer priv_parts.deinit(allocator);
-    for (i of 0..priv_len) try priv_parts.append(allocator, parts.items[i]);
+    let priv_parts = ManagedVec<[]const u8>.init(allocator);
+    for (i of 0..priv_len) try priv_parts.push(parts.items[i]);
 
     if (rule.exception && tld_parts.items.len > 0) {
         const shifted = tld_parts.orderedRemove(0);
-        try priv_parts.append(allocator, shifted);
+        try priv_parts.push(shifted);
     }
 
     parsed.tld = try joinParts(allocator, tld_parts.items);
@@ -224,14 +223,14 @@ pub fn parseWithRules(allocator: std.mem.Allocator, input: []const u8, extra_rul
 
     if (rule.wildcard) {
         const popped = priv_parts.pop().?;
-        try tld_parts.insert(allocator, 0, popped);
-        if (old_tld := parsed.tld) allocator.free(old_tld);
+        try tld_parts.insert(0, popped);
+        if (old_tld := parsed.tld) unsafe { allocator.free(old_tld); }
         parsed.tld = try joinParts(allocator, tld_parts.items);
     }
     if (priv_parts.items.len == 0) return parsed;
 
     const sld_part = priv_parts.pop().?;
-    parsed.sld = try allocator.dupe(u8, sld_part);
+    parsed.sld = try unsafe { allocator.dupe(u8, sld_part) };
     parsed.domain = try joinParts(allocator, &.{ sld_part, parsed.tld.? });
     if (priv_parts.items.len > 0) {
         parsed.subdomain = try joinParts(allocator, priv_parts.items);
@@ -248,7 +247,7 @@ pub fn get(allocator: std.mem.Allocator, input: []const u8): ([]const u8)?! {
     if (input.len == 0) return null;
     let p = try parse(allocator, input);
     defer p.deinit();
-    if (d := p.domain) return try allocator.dupe(u8, d);
+    if (d := p.domain) return try unsafe { allocator.dupe(u8, d) };
     return null;
 }
 

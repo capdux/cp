@@ -1,6 +1,8 @@
 // impl_more::generics — Generic parameter lists, where-clauses, type paths & field selectors (src/generics.rs)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error set for `impl-more` macro parsing and code generation.
 pub const ImplMoreError = error{
     InvalidMacroSyntax,
@@ -49,17 +51,17 @@ pub struct GenericParam {
 
     pub fn formatDecl(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
-            .Lifetime => try allocator.dupe(u8, _.name),
+            .Lifetime => try unsafe { allocator.dupe(u8, _.name) },
             .Type => if (b := _.bounds)
                 try std.fmt.allocPrint(allocator, "{s}: {s}", .{ _.name, b })
             else
-                try allocator.dupe(u8, _.name),
+                try unsafe { allocator.dupe(u8, _.name) },
             .Const => try std.fmt.allocPrint(allocator, "const {s}: {s}", .{ _.name, _.const_type orelse "usize" }),
         };
     }
 
     pub fn formatArg(allocator: std.mem.Allocator): ![]u8 {
-        return try allocator.dupe(u8, _.name);
+        return try unsafe { allocator.dupe(u8, _.name) };
     }
 }
 
@@ -83,51 +85,48 @@ pub struct TypeSpec {
 
     /// Format `<T: Clone, const N: usize>` for the `impl<...>` header.
     pub fn formatImplGenerics(allocator: std.mem.Allocator): ![]u8 {
-        if (_.generics.len == 0) return try allocator.dupe(u8, "");
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.append(allocator, '<');
+        if (_.generics.len == 0) return try unsafe { allocator.dupe(u8, "") };
+        let out = OwnedBytes.init(allocator);
+        try out.appendByte('<');
         let i: usize = 0;
         while (i < _.generics.len) : (i += 1) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             const d = try _.generics[i].formatDecl(allocator);
-            defer allocator.free(d);
-            try out.appendSlice(allocator, d);
+            defer { unsafe { allocator.free(d); } }
+            try out.appendSlice(d);
         }
-        try out.append(allocator, '>');
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte('>');
+        return try out.toOwnedSlice();
     }
 
     /// Format `TypeName<T, N>` for the `for TypeName<...>` position.
     pub fn formatFullType(allocator: std.mem.Allocator): ![]u8 {
-        if (_.generics.len == 0) return try allocator.dupe(u8, _.name);
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, _.name);
-        try out.append(allocator, '<');
+        if (_.generics.len == 0) return try unsafe { allocator.dupe(u8, _.name) };
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice(_.name);
+        try out.appendByte('<');
         let i: usize = 0;
         while (i < _.generics.len) : (i += 1) {
-            if (i > 0) try out.appendSlice(allocator, ", ");
+            if (i > 0) try out.appendSlice(", ");
             const a = try _.generics[i].formatArg(allocator);
-            defer allocator.free(a);
-            try out.appendSlice(allocator, a);
+            defer { unsafe { allocator.free(a); } }
+            try out.appendSlice(a);
         }
-        try out.append(allocator, '>');
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte('>');
+        return try out.toOwnedSlice();
     }
 
     /// Format optional ` where A: B, C: D` clause.
     pub fn formatWhereClause(allocator: std.mem.Allocator): ![]u8 {
-        if (_.where_bounds.len == 0) return try allocator.dupe(u8, "");
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
-        try out.appendSlice(allocator, "\nwhere\n");
+        if (_.where_bounds.len == 0) return try unsafe { allocator.dupe(u8, "") };
+        let out = OwnedBytes.init(allocator);
+        try out.appendSlice("\nwhere\n");
         for (wb of _.where_bounds) {
             const line = try std.fmt.allocPrint(allocator, "    {s},\n", .{wb});
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -154,7 +153,7 @@ pub const FieldSelector = union(enum) {
     pub fn formatMember(allocator: std.mem.Allocator): ![]u8 {
         return switch (_) {
             .tuple_index => |i| try std.fmt.allocPrint(allocator, "{d}", .{i}),
-            .named => |n| try allocator.dupe(u8, n),
+            .named => |n| try unsafe { allocator.dupe(u8, n) },
         };
     }
 };
@@ -168,11 +167,11 @@ pub fn renderImplBlock(
 ): ![]u8 {
     try ty.validate();
     const impl_gen = try ty.formatImplGenerics(allocator);
-    defer allocator.free(impl_gen);
+    defer { unsafe { allocator.free(impl_gen); } }
     const full_ty = try ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const where_cl = try ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
 
     return try std.fmt.allocPrint(
         allocator,

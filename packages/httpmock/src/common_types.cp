@@ -4,6 +4,8 @@
 // MockServerHttpResponse, and ErrorResponse.
 // Mirrors crates.io/httpmock@0.9.0 src/common/data.rs & src/common/util.rs.
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { isValidUtf8 } from "cap:utf8";
 import { isSpace, isDigit } from "cap:ascii";
 import { CompiledRegex } from "./regex_engine.cp";
@@ -102,7 +104,7 @@ pub struct HttpMockBytes {
         if (bytes.len == 0) {
             return HttpMockBytes { data: "", owned: false };
         }
-        const copy = try alloc.dupe(u8, bytes);
+        const copy = try unsafe { alloc.dupe(u8, bytes) };
         return HttpMockBytes { data: copy, owned: true };
     }
 
@@ -115,7 +117,7 @@ pub struct HttpMockBytes {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
         _.data = "";
         _.owned = false;
@@ -143,37 +145,36 @@ pub struct HttpMockBytes {
 
     pub fn toUtf8Lossy(alloc: std.mem.Allocator): []u8! {
         if (isValidUtf8(_.data)) {
-            return try alloc.dupe(u8, _.data);
+            return try unsafe { alloc.dupe(u8, _.data) };
         }
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.data.len) {
             const b = _.data[i];
             if (b < 0x80) {
-                try out.append(alloc, b);
+                try out.appendByte(b);
                 i += 1;
             } else {
                 const seq_len = std.unicode.utf8ByteSequenceLength(b) catch 0;
                 if (seq_len > 0 && i + seq_len <= _.data.len) {
                     const slice = _.data[i .. i + seq_len];
                     if (isValidUtf8(slice)) {
-                        try out.appendSlice(alloc, slice);
+                        try out.appendSlice(slice);
                         i += seq_len;
                         continue;
                     }
                 }
                 // UTF-8 replacement character U+FFFD
-                try out.appendSlice(alloc, "\xEF\xBF\xBD");
+                try out.appendSlice("\xEF\xBF\xBD");
                 i += 1;
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn toHexString(alloc: std.mem.Allocator): []u8! {
         const hex = "0123456789abcdef";
-        let out = try alloc.alloc(u8, _.data.len * 2);
+        let out = try unsafe { alloc.alloc(u8, _.data.len * 2) };
         let i: usize = 0;
         while (i < _.data.len) : (i += 1) {
             out[i * 2] = hex[_.data[i] >> 4];
@@ -249,15 +250,15 @@ pub struct KeyValuePair {
     value: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, k: []const u8, v: []const u8): KeyValuePair! {
-        const kd = try alloc.dupe(u8, k);
-        errdefer alloc.free(kd);
-        const vd = try alloc.dupe(u8, v);
+        const kd = try unsafe { alloc.dupe(u8, k) };
+        errdefer { unsafe { alloc.free(kd); } }
+        const vd = try unsafe { alloc.dupe(u8, v) };
         return KeyValuePair { key: kd, value: vd };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
         _.key = "";
         _.value = "";
     }
@@ -336,7 +337,7 @@ pub struct RequestUri {
     query: ([]u8)? = null,
 
     pub static fn initPath(alloc: std.mem.Allocator, path: []const u8): RequestUri! {
-        const p = try alloc.dupe(u8, if (path.len == 0) "/" else path);
+        const p = try unsafe { alloc.dupe(u8, if (path.len == 0) "/" else path) };
         return RequestUri { path: p };
     }
 
@@ -346,7 +347,7 @@ pub struct RequestUri {
 
         let rest = raw;
         if (scheme_end := std.mem.indexOf(u8, rest, "://")) {
-            out.scheme = try alloc.dupe(u8, rest[0..scheme_end]);
+            out.scheme = try unsafe { alloc.dupe(u8, rest[0..scheme_end]) };
             rest = rest[scheme_end + 3 ..];
 
             // Authority up to '/' or '?'
@@ -365,7 +366,7 @@ pub struct RequestUri {
                 if (authority[0] == '[') {
                     // IPv6 literal [::1]:port
                     if (close_b := std.mem.indexOfScalar(u8, authority, ']')) {
-                        out.host = try alloc.dupe(u8, authority[0 .. close_b + 1]);
+                        out.host = try unsafe { alloc.dupe(u8, authority[0 .. close_b + 1]) };
                         if (close_b + 1 < authority.len && authority[close_b + 1] == ':') {
                             const port_str = authority[close_b + 2 ..];
                             out.port = std.fmt.parseInt(u16, port_str, 10) catch return error.InvalidUri;
@@ -374,31 +375,31 @@ pub struct RequestUri {
                         return error.InvalidUri;
                     }
                 } else if (colon := std.mem.lastIndexOfScalar(u8, authority, ':')) {
-                    out.host = try alloc.dupe(u8, authority[0..colon]);
+                    out.host = try unsafe { alloc.dupe(u8, authority[0..colon]) };
                     const port_str = authority[colon + 1 ..];
                     out.port = std.fmt.parseInt(u16, port_str, 10) catch return error.InvalidUri;
                 } else {
-                    out.host = try alloc.dupe(u8, authority);
+                    out.host = try unsafe { alloc.dupe(u8, authority) };
                 }
             }
         }
 
         if (qmark := std.mem.indexOfScalar(u8, rest, '?')) {
             const p = rest[0..qmark];
-            out.path = try alloc.dupe(u8, if (p.len == 0) "/" else p);
-            out.query = try alloc.dupe(u8, rest[qmark + 1 ..]);
+            out.path = try unsafe { alloc.dupe(u8, if (p.len == 0) "/" else p) };
+            out.query = try unsafe { alloc.dupe(u8, rest[qmark + 1 ..]) };
         } else {
-            out.path = try alloc.dupe(u8, if (rest.len == 0) "/" else rest);
+            out.path = try unsafe { alloc.dupe(u8, if (rest.len == 0) "/" else rest) };
         }
 
         return out;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (s := _.scheme) alloc.free(s);
-        if (h := _.host) alloc.free(h);
-        if (_.path.len > 0) alloc.free(_.path);
-        if (q := _.query) alloc.free(q);
+        if (s := _.scheme) unsafe { alloc.free(s); }
+        if (h := _.host) unsafe { alloc.free(h); }
+        if (_.path.len > 0) unsafe { alloc.free(_.path); }
+        if (q := _.query) unsafe { alloc.free(q); }
         _.scheme = null;
         _.host = null;
         _.port = null;
@@ -409,10 +410,10 @@ pub struct RequestUri {
     pub fn clone(alloc: std.mem.Allocator): RequestUri! {
         let out = RequestUri { port: _.port };
         errdefer out.deinit(alloc);
-        if (s := _.scheme) out.scheme = try alloc.dupe(u8, s);
-        if (h := _.host) out.host = try alloc.dupe(u8, h);
-        if (_.path.len > 0) out.path = try alloc.dupe(u8, _.path);
-        if (q := _.query) out.query = try alloc.dupe(u8, q);
+        if (s := _.scheme) out.scheme = try unsafe { alloc.dupe(u8, s) };
+        if (h := _.host) out.host = try unsafe { alloc.dupe(u8, h) };
+        if (_.path.len > 0) out.path = try unsafe { alloc.dupe(u8, _.path) };
+        if (q := _.query) out.query = try unsafe { alloc.dupe(u8, q) };
         return out;
     }
 
@@ -421,29 +422,28 @@ pub struct RequestUri {
         if (q := _.query) {
             return try std.fmt.allocPrint(alloc, "{s}?{s}", .{ p, q });
         }
-        return try alloc.dupe(u8, p);
+        return try unsafe { alloc.dupe(u8, p) };
     }
 
     pub fn formatAbsoluteForm(alloc: std.mem.Allocator): []u8! {
         const sch = _.scheme ?? "http";
         const h = _.host ?? "localhost";
         const p = if (_.path.len == 0) "/" else _.path;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, sch);
-        try out.appendSlice(alloc, "://");
-        try out.appendSlice(alloc, h);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(sch);
+        try out.appendSlice("://");
+        try out.appendSlice(h);
         if (pt := _.port) {
             const port_s = try std.fmt.allocPrint(alloc, ":{d}", .{pt});
-            defer alloc.free(port_s);
-            try out.appendSlice(alloc, port_s);
+            defer { unsafe { alloc.free(port_s); } }
+            try out.appendSlice(port_s);
         }
-        try out.appendSlice(alloc, p);
+        try out.appendSlice(p);
         if (q := _.query) {
-            try out.append(alloc, '?');
-            try out.appendSlice(alloc, q);
+            try out.appendByte('?');
+            try out.appendSlice(q);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -461,7 +461,7 @@ pub struct HttpMockRequest {
     ): HttpMockRequest! {
         let uri = try RequestUri.parse(alloc, raw_uri);
         errdefer uri.deinit(alloc);
-        const m = try alloc.dupe(u8, method_str);
+        const m = try unsafe { alloc.dupe(u8, method_str) };
         return HttpMockRequest {
             uri: uri,
             method: m,
@@ -480,7 +480,7 @@ pub struct HttpMockRequest {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.uri.deinit(alloc);
-        if (_.method.len > 0) alloc.free(_.method);
+        if (_.method.len > 0) unsafe { alloc.free(_.method); }
         _.method = "";
         for (*h of _.headers.items) h.deinit(alloc);
         _.headers.deinit(alloc);
@@ -490,15 +490,15 @@ pub struct HttpMockRequest {
     pub fn clone(alloc: std.mem.Allocator): HttpMockRequest! {
         let uri = try _.uri.clone(alloc);
         errdefer uri.deinit(alloc);
-        const m = try alloc.dupe(u8, _.method);
-        errdefer alloc.free(m);
-        let hdrs: std.ArrayListUnmanaged(KeyValuePair) = .empty;
+        const m = try unsafe { alloc.dupe(u8, _.method) };
+        errdefer { unsafe { alloc.free(m); } }
+        let hdrs = ManagedVec<KeyValuePair>.init(alloc);
         errdefer {
             for (*h of hdrs.items) h.deinit(alloc);
-            hdrs.deinit(alloc);
+            hdrs.deinit();
         }
         for (h of _.headers.items) {
-            try hdrs.append(alloc, try h.clone(alloc));
+            try hdrs.push(try h.clone(alloc));
         }
         const b = try _.body.clone(alloc);
         return HttpMockRequest {
@@ -520,14 +520,14 @@ pub struct HttpMockRequest {
     }
 
     pub fn setScheme(*_, alloc: std.mem.Allocator, scheme_val: []const u8): void! {
-        const ns = try alloc.dupe(u8, scheme_val);
-        if (old := _.uri.scheme) alloc.free(old);
+        const ns = try unsafe { alloc.dupe(u8, scheme_val) };
+        if (old := _.uri.scheme) unsafe { alloc.free(old); }
         _.uri.scheme = ns;
     }
 
     pub fn setHost(*_, alloc: std.mem.Allocator, host_val: []const u8): void! {
-        const nh = try alloc.dupe(u8, host_val);
-        if (old := _.uri.host) alloc.free(old);
+        const nh = try unsafe { alloc.dupe(u8, host_val) };
+        if (old := _.uri.host) unsafe { alloc.free(old); }
         _.uri.host = nh;
     }
 
@@ -646,32 +646,31 @@ pub struct HttpMockRequest {
 
 /// Percent-decode a URL/form component (`+` -> space when `plus_as_space` is true).
 pub fn percentDecodeComponent(alloc: std.mem.Allocator, input: []const u8, plus_as_space: bool): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < input.len) {
         const c = input[i];
         if (plus_as_space && c == '+') {
-            try out.append(alloc, ' ');
+            try out.appendByte(' ');
             i += 1;
         } else if (c == '%' && i + 2 < input.len) {
             const hi = hmHexVal(input[i + 1]);
             const lo = hmHexVal(input[i + 2]);
             if (hi != null && lo != null) {
                 const byte: u8 = (hi.? << 4) | lo.?;
-                try out.append(alloc, byte);
+                try out.appendByte(byte);
                 i += 3;
                 continue;
             }
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
         } else {
-            try out.append(alloc, c);
+            try out.appendByte(c);
             i += 1;
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 fn hmHexVal(c: u8): u8? {
@@ -695,7 +694,7 @@ pub fn parseFormUrlencodedInto(
         if (segment.len > 0) {
             if (eq_pos := std.mem.indexOfScalar(u8, segment, '=')) {
                 const k = try percentDecodeComponent(alloc, segment[0..eq_pos], true);
-                errdefer alloc.free(k);
+                errdefer { unsafe { alloc.free(k); } }
                 const v = try percentDecodeComponent(alloc, segment[eq_pos + 1 ..], true);
                 try out.append(alloc, KeyValuePair { key: k, value: v });
             } else {
@@ -769,13 +768,13 @@ pub struct HttpMockResponse {
     }
 
     pub fn clone(alloc: std.mem.Allocator): HttpMockResponse! {
-        let hdrs: std.ArrayListUnmanaged(KeyValuePair) = .empty;
+        let hdrs = ManagedVec<KeyValuePair>.init(alloc);
         errdefer {
             for (*h of hdrs.items) h.deinit(alloc);
-            hdrs.deinit(alloc);
+            hdrs.deinit();
         }
         for (h of _.headers.items) {
-            try hdrs.append(alloc, try h.clone(alloc));
+            try hdrs.push(try h.clone(alloc));
         }
         const b = try _.body.clone(alloc);
         return HttpMockResponse {
@@ -926,30 +925,29 @@ pub struct ErrorResponse {
     message: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, msg: []const u8): ErrorResponse! {
-        return ErrorResponse { message: try alloc.dupe(u8, msg) };
+        return ErrorResponse { message: try unsafe { alloc.dupe(u8, msg) } };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
         _.message = "";
     }
 
     pub fn toJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "{\"message\":\"");
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("{\"message\":\"");
         for (c of _.message) {
             switch (c) {
-                '"' => try out.appendSlice(alloc, "\\\""),
-                '\\' => try out.appendSlice(alloc, "\\\\"),
-                '\n' => try out.appendSlice(alloc, "\\n"),
-                '\r' => try out.appendSlice(alloc, "\\r"),
-                '\t' => try out.appendSlice(alloc, "\\t"),
-                else => try out.append(alloc, c),
+                '"' => try out.appendSlice("\\\""),
+                '\\' => try out.appendSlice("\\\\"),
+                '\n' => try out.appendSlice("\\n"),
+                '\r' => try out.appendSlice("\\r"),
+                '\t' => try out.appendSlice("\\t"),
+                else => try out.appendByte(c),
             }
         }
-        try out.appendSlice(alloc, "\"}");
-        return try out.toOwnedSlice(alloc);
+        try out.appendSlice("\"}");
+        return try out.toOwnedSlice();
     }
 }
 

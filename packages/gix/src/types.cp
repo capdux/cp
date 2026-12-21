@@ -2,6 +2,8 @@
 // Core types, handles, errors, Id, Progress, Interrupt, InProgress, Shallow, Env, and Repository/ThreadSafeRepository definitions.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     Kind as HashKind,
     ObjectId,
@@ -72,12 +74,12 @@ pub struct GixList<T> {
         while (new_cap < needed) {
             new_cap *= 2;
         }
-        let new_mem = allocator.alloc(T, new_cap) catch return false;
+        let new_mem = unsafe { allocator.alloc(T, new_cap) } catch return false;
         if (_.len_val > 0) {
             @memcpy(new_mem[0.._.len_val], _.ptr[0.._.len_val]);
         }
         if (_.cap > 0) {
-            allocator.free(_.ptr[0.._.cap]);
+            unsafe { allocator.free(_.ptr[0.._.cap]); }
         }
         _.ptr = new_mem;
         _.cap = new_cap;
@@ -107,7 +109,7 @@ pub struct GixList<T> {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.cap > 0) {
-            allocator.free(_.ptr[0.._.cap]);
+            unsafe { allocator.free(_.ptr[0.._.cap]); }
         }
         let e: [0]T = [];
         _.ptr = e[0..0];
@@ -120,17 +122,17 @@ pub type ByteBuf = GixList<u8>;
 
 pub fn dupBytes(allocator: std.mem.Allocator, src: []const u8) -> ([]u8)? {
     if (src.len == 0) {
-        const empty = allocator.alloc(u8, 0) catch return null;
+        const empty = unsafe { allocator.alloc(u8, 0) } catch return null;
         return empty;
     }
-    const out = allocator.alloc(u8, src.len) catch return null;
+    const out = unsafe { allocator.alloc(u8, src.len) } catch return null;
     @memcpy(out, src);
     return out;
 }
 
 pub fn freeBytes(allocator: std.mem.Allocator, buf: []const u8) {
     if (buf.len > 0) {
-        allocator.free(buf);
+        unsafe { allocator.free(buf); }
     }
 }
 
@@ -140,7 +142,7 @@ pub fn gixJoinPath(allocator: std.mem.Allocator, base: []const u8, child: []cons
     const has_sep = base[base.len - 1] == '/' or base[base.len - 1] == '\\';
     const child_trimmed = if (child[0] == '/' or child[0] == '\\') child[1..] else child;
     const total = base.len + (if (has_sep) @as(usize, 0) else @as(usize, 1)) + child_trimmed.len;
-    let out = allocator.alloc(u8, total) catch return null;
+    let out = unsafe { allocator.alloc(u8, total) } catch return null;
     @memcpy(out[0..base.len], base);
     let pos: usize = base.len;
     if (!has_sep) {
@@ -154,7 +156,7 @@ pub fn gixJoinPath(allocator: std.mem.Allocator, base: []const u8, child: []cons
 pub fn gixJoinPath3(allocator: std.mem.Allocator, a: []const u8, b: []const u8, c: []const u8) -> ([]u8)? {
     const ab_opt = gixJoinPath(allocator, a, b);
     const ab = ab_opt orelse return null;
-    defer allocator.free(ab);
+    defer { unsafe { allocator.free(ab); } }
     return gixJoinPath(allocator, ab, c);
 }
 
@@ -436,7 +438,7 @@ pub struct ObjectDetached {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.data.len > 0) {
-            allocator.free(_.data);
+            unsafe { allocator.free(_.data); }
         }
         _.data = emptyU8Slice();
     }
@@ -522,7 +524,7 @@ pub struct HeadOwned {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.referent_name.len > 0) {
-            allocator.free(_.referent_name);
+            unsafe { allocator.free(_.referent_name); }
         }
         _.referent_name = emptyU8Slice();
     }
@@ -963,12 +965,12 @@ pub struct ConfigKV {
     pub source_rank: u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.section.len > 0) allocator.free(_.section);
+        if (_.section.len > 0) unsafe { allocator.free(_.section); }
         if (s := _.subsection) {
-            if (s.len > 0) allocator.free(s);
+            if (s.len > 0) unsafe { allocator.free(s); }
         }
-        if (_.key.len > 0) allocator.free(_.key);
-        if (_.value.len > 0) allocator.free(_.value);
+        if (_.key.len > 0) unsafe { allocator.free(_.key); }
+        if (_.value.len > 0) unsafe { allocator.free(_.value); }
     }
 }
 
@@ -1055,7 +1057,7 @@ pub struct RepoConfigFlags {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.default_branch.len > 0) allocator.free(_.default_branch);
+        if (_.default_branch.len > 0) unsafe { allocator.free(_.default_branch); }
         if (v := _.user_name) freeBytes(allocator, v);
         if (v := _.user_email) freeBytes(allocator, v);
         if (v := _.excludes_file) freeBytes(allocator, v);
@@ -1163,17 +1165,17 @@ pub struct BufferFreelist {
 
     pub fn put(*_, allocator: std.mem.Allocator, buf: []u8) {
         if (buf.len == 0 or buf.len > _.max_buf_cap or _.buffers.len() >= _.max_buffers) {
-            if (buf.len > 0) allocator.free(buf);
+            if (buf.len > 0) unsafe { allocator.free(buf); }
             return;
         }
         if (!_.buffers.append(allocator, buf)) {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
         }
     }
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
         for (b of _.buffers.slice()) {
-            if (b.len > 0) allocator.free(b);
+            if (b.len > 0) unsafe { allocator.free(b); }
         }
         _.buffers.clear();
     }
@@ -1211,15 +1213,15 @@ pub struct ThreadSafeRepository {
         let wd: ([]u8)? = null;
         if (w := work_dir) {
             wd = dupBytes(allocator, w) orelse {
-                allocator.free(gd);
+                unsafe { allocator.free(gd); }
                 return null;
             };
         }
         let cd: ([]u8)? = null;
         if (c := common_dir) {
             cd = dupBytes(allocator, c) orelse {
-                allocator.free(gd);
-                if (w2 := wd) allocator.free(w2);
+                unsafe { allocator.free(gd); }
+                if (w2 := wd) unsafe { allocator.free(w2); }
                 return null;
             };
         }
@@ -1339,15 +1341,15 @@ pub struct Repository {
         let wd: ([]u8)? = null;
         if (w := work_dir) {
             wd = dupBytes(allocator, w) orelse {
-                allocator.free(gd);
+                unsafe { allocator.free(gd); }
                 return null;
             };
         }
         let cd: ([]u8)? = null;
         if (c := common_dir) {
             cd = dupBytes(allocator, c) orelse {
-                allocator.free(gd);
-                if (w2 := wd) allocator.free(w2);
+                unsafe { allocator.free(gd); }
+                if (w2 := wd) unsafe { allocator.free(w2); }
                 return null;
             };
         }
@@ -1510,25 +1512,24 @@ pub struct Id {
 
 pub fn fsReadFileSync(allocator: std.mem.Allocator, path: []const u8) -> anyerror![]u8 {
     const zpath = try allocator.dupeSentinel(u8, path, 0);
-    defer allocator.free(zpath);
+    defer { unsafe { allocator.free(zpath); } }
     const fd = std.c.open(zpath.ptr, .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0));
     if (fd < 0) return error.FileNotFound;
     defer * = std.c.close(fd);
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let buf: [4096]u8 = undefined;
     while (true) {
         const n = std.c.read(fd, &buf, buf.len);
         if (n < 0) return error.IoError;
         if (n == 0) break;
-        try out.appendSlice(allocator, buf[0..@as(usize, @intCast(n))]);
+        try out.appendSlice(buf[0..@as(usize, @intCast(n))]);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 pub fn fsWriteFileSync(path: []const u8, content: []const u8) -> anyerror!void {
     const zpath = try std.heap.page_allocator.dupeSentinel(u8, path, 0);
-    defer std.heap.page_allocator.free(zpath);
+    defer { unsafe { std.heap.page_allocator.free(zpath); } }
     const fd = std.c.open(zpath.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(std.c.mode_t, 0o666));
     if (fd < 0) return error.IoError;
     defer * = std.c.close(fd);
@@ -1548,7 +1549,7 @@ pub fn fsMkdir(path: []const u8) -> anyerror!void {
             const sub = path[0..i];
             if (sub.len > 0) {
                 const zsub = try std.heap.page_allocator.dupeSentinel(u8, sub, 0);
-                defer std.heap.page_allocator.free(zsub);
+                defer { unsafe { std.heap.page_allocator.free(zsub); } }
                 * = std.c.mkdir(zsub.ptr, @as(std.c.mode_t, 0o755));
             }
         }
@@ -1558,7 +1559,7 @@ pub fn fsMkdir(path: []const u8) -> anyerror!void {
 
 pub fn fsIsDirectory(path: []const u8) -> bool {
     const z = std.heap.page_allocator.dupeSentinel(u8, path, 0) catch return false;
-    defer std.heap.page_allocator.free(z);
+    defer { unsafe { std.heap.page_allocator.free(z); } }
     const d = std.c.opendir(z.ptr);
     if (d == null) return false;
     * = std.c.closedir(d.?);
@@ -1567,13 +1568,13 @@ pub fn fsIsDirectory(path: []const u8) -> bool {
 
 pub fn fsRemove(path: []const u8) -> anyerror!void {
     const zpath = try std.heap.page_allocator.dupeSentinel(u8, path, 0);
-    defer std.heap.page_allocator.free(zpath);
+    defer { unsafe { std.heap.page_allocator.free(zpath); } }
     if (std.c.unlink(zpath.ptr) != 0) return error.FileNotFound;
 }
 
 pub fn fsDeleteTree(allocator: std.mem.Allocator, path: []const u8) {
     const zpath = allocator.dupeSentinel(u8, path, 0) catch return;
-    defer allocator.free(zpath);
+    defer { unsafe { allocator.free(zpath); } }
     const dir = std.c.opendir(zpath.ptr);
     if (dir == null) {
         * = std.c.unlink(zpath.ptr);
@@ -1586,13 +1587,13 @@ pub fn fsDeleteTree(allocator: std.mem.Allocator, path: []const u8) {
         const name = entry.name[0..name_len];
         if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
         const child = std.fmt.allocPrint(allocator, "{s}/{s}", .{ path, name }) catch continue;
-        defer allocator.free(child);
+        defer { unsafe { allocator.free(child); } }
         if (entry.type == 4) {
             fsDeleteTree(allocator, child);
         } else {
             if (zc := allocator.dupeSentinel(u8, child, 0) catch null) {
                 * = std.c.unlink(zc.ptr);
-                allocator.free(zc);
+                unsafe { allocator.free(zc); }
             }
         }
     }

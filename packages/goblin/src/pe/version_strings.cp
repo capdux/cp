@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/pe/version_strings.cp — Win32 VS_VERSIONINFO StringFileInfo / VarFileInfo & File Type Tables
 
 import { GoblinError } from "../error.cp";
@@ -99,8 +100,8 @@ pub struct VersionStringEntry {
     pub value: []u8;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.key); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -125,17 +126,17 @@ pub struct VersionStringTable {
         const tbl_end = if (offset + tbl_len <= bytes.len) offset + tbl_len else bytes.len;
 
         const lang_cp = try decodeUtf16LeZ(allocator, bytes[0..tbl_end], *off);
-        errdefer allocator.free(lang_cp);
+        errdefer { unsafe { allocator.free(lang_cp); } }
         off = alignUp(off, 4);
 
-        let entries = std.ArrayListUnmanaged(VersionStringEntry).empty;
+        let entries = ManagedVec<VersionStringEntry>.init(allocator);
         errdefer {
             let k: usize = 0;
             while (k < entries.items.len) {
                 entries.items[k].deinit(allocator);
                 k += 1;
             }
-            entries.deinit(allocator);
+            entries.deinit();
         }
 
         while (off + 6 <= tbl_end) {
@@ -147,18 +148,18 @@ pub struct VersionStringTable {
             const entry_end = if (entry_start + elen <= tbl_end) entry_start + elen else tbl_end;
 
             const key = try decodeUtf16LeZ(allocator, bytes[0..entry_end], *off);
-            errdefer allocator.free(key);
+            errdefer { unsafe { allocator.free(key); } }
             off = alignUp(off, 4);
 
-            let val: []u8 = allocator.alloc(u8, 0) catch return GoblinError.OutOfMemory;
+            let val: []u8 = unsafe { allocator.alloc(u8, 0) } catch return GoblinError.OutOfMemory;
             if (evlen > 0 and off < entry_end) {
-                allocator.free(val);
+                unsafe { allocator.free(val); }
                 val = try decodeUtf16LeZ(allocator, bytes[0..entry_end], *off);
             }
 
-            entries.append(allocator, VersionStringEntry{ key: key, value: val }) catch {
-                allocator.free(key);
-                allocator.free(val);
+            entries.push(VersionStringEntry{ key: key, value: val }) catch {
+                unsafe { allocator.free(key); }
+                unsafe { allocator.free(val); }
                 return GoblinError.OutOfMemory;
             };
             off = alignUp(entry_end, 4);
@@ -172,7 +173,7 @@ pub struct VersionStringTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.lang_codepage);
+        unsafe { _.allocator.free(_.lang_codepage); }
         let i: usize = 0;
         while (i < _.entries.items.len) {
             _.entries.items[i].deinit(_.allocator);

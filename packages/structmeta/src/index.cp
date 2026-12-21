@@ -2,6 +2,8 @@
 // Struct-based attribute argument parser (`StructMeta`, `Flag`, `NameValue`, `NameArgs`, `Name`) and `ToTokens` renderer.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import * as at from "./arg_types.cp";
 import * as parser_mod from "./parser.cp";
 
@@ -68,11 +70,9 @@ pub struct TokenField {
 
 /// Renders a sequence of `TokenField` entries into a token stream respecting nested `()`, `[]`, `{}` groups.
 pub fn renderToTokens(allocator: std.mem.Allocator, fields: []const TokenField): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    let open_stack: std.ArrayListUnmanaged(Delimiter) = .empty;
-    defer open_stack.deinit(allocator);
+    let open_stack = ManagedVec<Delimiter>.init(allocator);
 
     let i: usize = 0;
     while (i < fields.len) {
@@ -81,27 +81,27 @@ pub fn renderToTokens(allocator: std.mem.Allocator, fields: []const TokenField):
             if (open_stack.items.len > 0) {
                 const top = open_stack.items[open_stack.items.len - 1];
                 open_stack.items.len -= 1;
-                try out.append(allocator, top.closeChar());
+                try out.appendByte(top.closeChar());
             }
         }
         if (f.open_delim != Delimiter.None) {
             if (out.items.len > 0 and needsSpaceBefore(out.items[out.items.len - 1])) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
             }
-            try out.append(allocator, f.open_delim.openChar());
-            try open_stack.append(allocator, f.open_delim);
+            try out.appendByte(f.open_delim.openChar());
+            try open_stack.push(f.open_delim);
         }
         if (f.tokens.len > 0) {
             if (out.items.len > 0 and needsSpaceBetween(out.items[out.items.len - 1], f.tokens[0])) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
             }
-            try out.appendSlice(allocator, f.tokens);
+            try out.appendSlice(f.tokens);
         }
         if (f.open_delim != Delimiter.None and f.close_delim == f.open_delim) {
             if (open_stack.items.len > 0) {
                 const top = open_stack.items[open_stack.items.len - 1];
                 open_stack.items.len -= 1;
-                try out.append(allocator, top.closeChar());
+                try out.appendByte(top.closeChar());
             }
         }
         i += 1;
@@ -111,9 +111,9 @@ pub fn renderToTokens(allocator: std.mem.Allocator, fields: []const TokenField):
     while (open_stack.items.len > 0) {
         const top = open_stack.items[open_stack.items.len - 1];
         open_stack.items.len -= 1;
-        try out.append(allocator, top.closeChar());
+        try out.appendByte(top.closeChar());
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 fn needsSpaceBefore(prev: u8): bool {
@@ -255,29 +255,28 @@ pub fn extractAttributeInner(attr_src: []const u8): ![]const u8 {
 
 /// Format a `MetaArgs` back into canonical attribute argument syntax (`"a", flag, key = "val", grp(1, 2)`).
 pub fn formatMetaArgs(allocator: std.mem.Allocator, args: MetaArgs): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < args.items.items.len) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
+        if (i > 0) try out.appendSlice(", ");
         const it = args.items.items[i];
         switch (it.kind) {
-            .Positional => try out.appendSlice(allocator, it.value),
-            .Flag => try out.appendSlice(allocator, it.name),
+            .Positional => try out.appendSlice(it.value),
+            .Flag => try out.appendSlice(it.name),
             .NameValue => {
                 const s = try std.fmt.allocPrint(allocator, "{s} = {s}", .{ it.name, it.value });
-                defer allocator.free(s);
-                try out.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try out.appendSlice(s);
             },
             .NameArgs => {
                 const s = try std.fmt.allocPrint(allocator, "{s}({s})", .{ it.name, it.value });
-                defer allocator.free(s);
-                try out.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try out.appendSlice(s);
             },
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Count how many `Flag` arguments are present in `args`.
@@ -325,24 +324,23 @@ pub fn generateToTokensImpl(
     struct_name: []const u8,
     field_names: []const []const u8,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     const hdr = try std.fmt.allocPrint(
         allocator,
         "impl quote::ToTokens for {s} {{\n    fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {{\n",
         .{struct_name},
     );
-    defer allocator.free(hdr);
-    try out.appendSlice(allocator, hdr);
+    defer { unsafe { allocator.free(hdr); } }
+    try out.appendSlice(hdr);
     let i: usize = 0;
     while (i < field_names.len) {
         const line = try std.fmt.allocPrint(allocator, "        self.{s}.to_tokens(tokens);\n", .{field_names[i]});
-        defer allocator.free(line);
-        try out.appendSlice(allocator, line);
+        defer { unsafe { allocator.free(line); } }
+        try out.appendSlice(line);
         i += 1;
     }
-    try out.appendSlice(allocator, "    }\n}");
-    return out.toOwnedSlice(allocator);
+    try out.appendSlice("    }\n}");
+    return out.toOwnedSlice();
 }
 
 /// Generate a `syn::parse::Parse` trait skeleton for a `#[derive(StructMeta)]` struct.
@@ -431,7 +429,7 @@ pub fn formatFullAttribute(allocator: std.mem.Allocator, attr_name: []const u8, 
         return std.fmt.allocPrint(allocator, "#[{s}]", .{attr_name});
     }
     const inner = try formatMetaArgs(allocator, args);
-    defer allocator.free(inner);
+    defer { unsafe { allocator.free(inner); } }
     return std.fmt.allocPrint(allocator, "#[{s}({s})]", .{ attr_name, inner });
 }
 

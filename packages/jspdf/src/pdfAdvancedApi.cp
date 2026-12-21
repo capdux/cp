@@ -39,8 +39,8 @@ pub fn getTextDimensions(
     if (max_width > 0.0) {
         const lines = try doc.splitTextToSize(text_str, max_width);
         defer {
-            for (l of lines) doc.alloc.free(l);
-            doc.alloc.free(lines);
+            for (l of lines) unsafe { doc.alloc.free(l); }
+            unsafe { doc.alloc.free(lines); }
         }
         let max_w: f64 = 0.0;
         for (line of lines) {
@@ -78,9 +78,9 @@ pub struct RegisteredPattern {
     object_number: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.pdf_dict.len > 0) alloc.free(_.pdf_dict);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
+        if (_.pdf_dict.len > 0) unsafe { alloc.free(_.pdf_dict); }
     }
 }
 
@@ -104,11 +104,11 @@ pub struct PatternRegistry {
     pub fn addShadingPattern(*_, alloc: std.mem.Allocator, key: []const u8, pattern: ShadingPattern): ![]const u8 {
         const idx = _.patterns.items.len;
         const id = try std.fmt.allocPrint(alloc, "P{d}", .{idx + 1});
-        errdefer alloc.free(id);
-        const key_copy = try alloc.dupe(u8, key);
-        errdefer alloc.free(key_copy);
+        errdefer { unsafe { alloc.free(id); } }
+        const key_copy = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(key_copy); } }
         const dict = try serializeShadingPatternDict(alloc, pattern);
-        errdefer alloc.free(dict);
+        errdefer { unsafe { alloc.free(dict); } }
 
         try _.patterns.append(alloc, .{
             .id = id,
@@ -122,11 +122,11 @@ pub struct PatternRegistry {
     pub fn addTilingPattern(*_, alloc: std.mem.Allocator, key: []const u8, pattern: TilingPattern): ![]const u8 {
         const idx = _.patterns.items.len;
         const id = try std.fmt.allocPrint(alloc, "P{d}", .{idx + 1});
-        errdefer alloc.free(id);
-        const key_copy = try alloc.dupe(u8, key);
-        errdefer alloc.free(key_copy);
+        errdefer { unsafe { alloc.free(id); } }
+        const key_copy = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(key_copy); } }
         const dict = try serializeTilingPatternDict(alloc, pattern);
-        errdefer alloc.free(dict);
+        errdefer { unsafe { alloc.free(dict); } }
 
         try _.patterns.append(alloc, .{
             .id = id,
@@ -182,10 +182,10 @@ pub struct FormXObjectRecorder {
     pub fn finish(*_, alloc: std.mem.Allocator, id: []const u8, key: []const u8): !FormXObject {
         if (!_.active) return JsPdfError.InvalidArgument;
         _.active = false;
-        const id_copy = try alloc.dupe(u8, id);
-        errdefer alloc.free(id_copy);
-        const key_copy = try alloc.dupe(u8, key);
-        errdefer alloc.free(key_copy);
+        const id_copy = try unsafe { alloc.dupe(u8, id) };
+        errdefer { unsafe { alloc.free(id_copy); } }
+        const key_copy = try unsafe { alloc.dupe(u8, key) };
+        errdefer { unsafe { alloc.free(key_copy); } }
         const data = try _.stream.toOwnedSlice(alloc);
         return .{
             .id = id_copy,
@@ -204,7 +204,7 @@ pub fn doFormObject(doc: *JsPDF, form_id: []const u8, matrix: Matrix): !void {
         try doc.setCurrentTransformationMatrix(matrix);
     }
     const op = try std.fmt.allocPrint(doc.alloc, "/{s} Do\n", .{form_id});
-    defer doc.alloc.free(op);
+    defer { unsafe { doc.alloc.free(op); } }
     try doc.out(op);
     try doc.restoreGraphicsState();
 }
@@ -212,14 +212,14 @@ pub fn doFormObject(doc: *JsPDF, form_id: []const u8, matrix: Matrix): !void {
 /// Emit PDF `setFillPattern` (`/Pattern cs /P1 scn`) into `doc`'s active page stream.
 pub fn setFillPattern(doc: *JsPDF, pattern_id: []const u8): !void {
     const op = try std.fmt.allocPrint(doc.alloc, "/Pattern cs /{s} scn\n", .{pattern_id});
-    defer doc.alloc.free(op);
+    defer { unsafe { doc.alloc.free(op); } }
     try doc.out(op);
 }
 
 /// Emit PDF `setStrokePattern` (`/Pattern CS /P1 SCN`) into `doc`'s active page stream.
 pub fn setStrokePattern(doc: *JsPDF, pattern_id: []const u8): !void {
     const op = try std.fmt.allocPrint(doc.alloc, "/Pattern CS /{s} SCN\n", .{pattern_id});
-    defer doc.alloc.free(op);
+    defer { unsafe { doc.alloc.free(op); } }
     try doc.out(op);
 }
 

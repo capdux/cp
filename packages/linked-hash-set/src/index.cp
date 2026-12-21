@@ -647,7 +647,7 @@ pub fn LinkedHashSetWithContext(comptime T: type, comptime Context: type): type 
                     try out.append(allocator, '"');
                 } else {
                     const s = try std.fmt.allocPrint(allocator, "{any}", .{v});
-                    defer allocator.free(s);
+                    defer { unsafe { allocator.free(s); } }
                     try out.appendSlice(allocator, s);
                 }
             }

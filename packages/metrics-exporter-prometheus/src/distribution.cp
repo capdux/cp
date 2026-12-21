@@ -19,20 +19,20 @@ pub struct Quantile {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.label);
+        unsafe { alloc.free(_.label); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Quantile {
         return Quantile{
             .value = _.value,
-            .label = alloc.dupe(u8, _.label)?,
+            .label = unsafe { alloc.dupe(u8, _.label) }?,
         };
     }
 }
 
 /// Parse a slice of `f64` quantile thresholds into `Quantile` descriptors.
 pub fn parseQuantiles(alloc: std.mem.Allocator, values: []const f64): ![]Quantile {
-    let out = alloc.alloc(Quantile, values.len)?;
+    let out = unsafe { alloc.alloc(Quantile, values.len) }?;
     let i: usize = 0;
     errdefer {
         let k: usize = 0;
@@ -40,7 +40,7 @@ pub fn parseQuantiles(alloc: std.mem.Allocator, values: []const f64): ![]Quantil
             out[k].deinit(alloc);
             k += 1;
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
     while (i < values.len) {
         out[i] = Quantile.init(alloc, values[i])?;
@@ -71,9 +71,9 @@ pub struct ClassicHistogram {
 
     pub static fn new(alloc: std.mem.Allocator, bounds_in: []const f64): !ClassicHistogram {
         if (bounds_in.len == 0) return error.EmptyBucketsOrQuantiles;
-        const b = alloc.dupe(f64, bounds_in)?;
-        errdefer alloc.free(b);
-        const c = alloc.alloc(u64, bounds_in.len)?;
+        const b = unsafe { alloc.dupe(f64, bounds_in) }?;
+        errdefer { unsafe { alloc.free(b); } }
+        const c = unsafe { alloc.alloc(u64, bounds_in.len) }?;
         @memset(c, 0);
         return ClassicHistogram{
             .alloc = alloc,
@@ -83,14 +83,14 @@ pub struct ClassicHistogram {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.bounds);
-        _.alloc.free(_.counts);
+        unsafe { _.alloc.free(_.bounds); }
+        unsafe { _.alloc.free(_.counts); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !ClassicHistogram {
-        const b = alloc.dupe(f64, _.bounds)?;
-        errdefer alloc.free(b);
-        const c = alloc.dupe(u64, _.counts)?;
+        const b = unsafe { alloc.dupe(f64, _.bounds) }?;
+        errdefer { unsafe { alloc.free(b); } }
+        const c = unsafe { alloc.dupe(u64, _.counts) }?;
         return ClassicHistogram{
             .alloc = alloc,
             .bounds = b,
@@ -125,7 +125,7 @@ pub struct ClassicHistogram {
     }
 
     pub fn buckets(alloc: std.mem.Allocator): ![]HistogramBucket {
-        let out = alloc.alloc(HistogramBucket, _.bounds.len)?;
+        let out = unsafe { alloc.alloc(HistogramBucket, _.bounds.len) }?;
         let i: usize = 0;
         while (i < _.bounds.len) {
             out[i] = HistogramBucket{ .upper_bound = _.bounds[i], .count = _.counts[i] };
@@ -149,7 +149,7 @@ pub struct RollingSummary {
     pub static fn new(alloc: std.mem.Allocator, bucket_count: u32, bucket_duration_ns: u64): !RollingSummary {
         const bc: u32 = if (bucket_count == 0) DEFAULT_SUMMARY_BUCKET_COUNT else bucket_count;
         const bd: u64 = if (bucket_duration_ns == 0) DEFAULT_SUMMARY_BUCKET_DURATION_NS else bucket_duration_ns;
-        let arr = alloc.alloc(std.ArrayList(f64), bc)?;
+        let arr = unsafe { alloc.alloc(std.ArrayList(f64), bc) }?;
         let i: usize = 0;
         while (i < arr.len) {
             arr[i] = .empty;
@@ -165,7 +165,7 @@ pub struct RollingSummary {
 
     pub fn deinit(*_) {
         for (*b of _.buckets) b.deinit(_.alloc);
-        _.alloc.free(_.buckets);
+        unsafe { _.alloc.free(_.buckets); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !RollingSummary {
@@ -253,13 +253,13 @@ pub struct SummaryDistribution {
     pub fn deinit(*_) {
         _.summary.deinit();
         for (*q of _.quantiles) q.deinit(_.alloc);
-        _.alloc.free(_.quantiles);
+        unsafe { _.alloc.free(_.quantiles); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !SummaryDistribution {
         let s = _.summary.clone(alloc)?;
         errdefer s.deinit();
-        let qs = alloc.alloc(Quantile, _.quantiles.len)?;
+        let qs = unsafe { alloc.alloc(Quantile, _.quantiles.len) }?;
         let i: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -267,7 +267,7 @@ pub struct SummaryDistribution {
                 qs[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(qs);
+            unsafe { alloc.free(qs); }
         }
         while (i < _.quantiles.len) {
             qs[i] = _.quantiles[i].clone(alloc)?;
@@ -301,7 +301,7 @@ pub const Distribution = union(enum) {
     ): !Distribution {
         let s = RollingSummary.new(alloc, bucket_count, bucket_duration_ns)?;
         errdefer s.deinit();
-        let qs = alloc.alloc(Quantile, quantiles.len)?;
+        let qs = unsafe { alloc.alloc(Quantile, quantiles.len) }?;
         let i: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -309,7 +309,7 @@ pub const Distribution = union(enum) {
                 qs[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(qs);
+            unsafe { alloc.free(qs); }
         }
         while (i < quantiles.len) {
             qs[i] = quantiles[i].clone(alloc)?;
@@ -363,7 +363,7 @@ pub struct BucketOverride {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.matcher.deinit(alloc);
-        alloc.free(_.buckets);
+        unsafe { alloc.free(_.buckets); }
     }
 }
 
@@ -398,8 +398,8 @@ pub struct DistributionBuilder {
 
     pub fn deinit(*_) {
         for (*q of _.quantiles) q.deinit(_.alloc);
-        _.alloc.free(_.quantiles);
-        if (b := _.global_buckets) _.alloc.free(b);
+        unsafe { _.alloc.free(_.quantiles); }
+        if (b := _.global_buckets) unsafe { _.alloc.free(b); }
         for (*o of _.bucket_overrides.items) o.deinit(_.alloc);
         _.bucket_overrides.deinit(_.alloc);
         for (*no of _.native_histogram_overrides.items) no.deinit(_.alloc);
@@ -410,14 +410,14 @@ pub struct DistributionBuilder {
         if (values.len == 0) return error.EmptyBucketsOrQuantiles;
         const nq = parseQuantiles(_.alloc, values)?;
         for (*q of _.quantiles) q.deinit(_.alloc);
-        _.alloc.free(_.quantiles);
+        unsafe { _.alloc.free(_.quantiles); }
         _.quantiles = nq;
     }
 
     pub fn setGlobalBuckets(*_, values: []const f64): !void {
         if (values.len == 0) return error.EmptyBucketsOrQuantiles;
-        const nb = _.alloc.dupe(f64, values)?;
-        if (old := _.global_buckets) _.alloc.free(old);
+        const nb = unsafe { _.alloc.dupe(f64, values) }?;
+        if (old := _.global_buckets) unsafe { _.alloc.free(old); }
         _.global_buckets = nb;
     }
 
@@ -437,8 +437,8 @@ pub struct DistributionBuilder {
             m.deinit(_.alloc);
             return error.EmptyBucketsOrQuantiles;
         }
-        const b = _.alloc.dupe(f64, buckets)?;
-        errdefer _.alloc.free(b);
+        const b = unsafe { _.alloc.dupe(f64, buckets) }?;
+        errdefer { unsafe { _.alloc.free(b); } }
         _.bucket_overrides.append(_.alloc, BucketOverride{ .matcher = matcher, .buckets = b })?;
     }
 

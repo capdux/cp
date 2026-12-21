@@ -1,6 +1,8 @@
 // CSS Syntax Level 3 Tokenizer (port of css/syntax/tokenizer.ts)
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum TokenType {
     StringToken,
     BadStringToken,
@@ -67,12 +69,12 @@ pub struct Token {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_value && _.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
             _.value = "";
             _.owned_value = false;
         }
         if (_.owned_unit && _.unit.len > 0) {
-            alloc.free(_.unit);
+            unsafe { alloc.free(_.unit); }
             _.unit = "";
             _.owned_unit = false;
         }
@@ -91,13 +93,13 @@ pub struct Token {
             owned_unit: false,
         };
         if (_.value.len > 0) {
-            copy.value = try alloc.dupe(u8, _.value);
+            copy.value = try unsafe { alloc.dupe(u8, _.value) };
             copy.owned_value = true;
         } else {
             copy.owned_value = false;
         }
         if (_.unit.len > 0) {
-            copy.unit = try alloc.dupe(u8, _.unit);
+            copy.unit = try unsafe { alloc.dupe(u8, _.unit) };
             copy.owned_unit = true;
         } else {
             copy.owned_unit = false;
@@ -543,22 +545,21 @@ pub struct Tokenizer {
     }
 
     fn consumeNumber(*_): !struct { value: f64, flags: u32 } {
-        let repr = std.ArrayListUnmanaged(u8).empty;
-        defer repr.deinit(_.alloc);
+        let repr = OwnedBytes.init(_.alloc);
         let flags: u32 = FLAG_INTEGER;
 
         const c0 = _.peek(0);
         if (c0 == '+' || c0 == '-') {
-            try repr.append(_.alloc, _.consumeCodePoint() as u8);
+            try repr.appendByte(_.consumeCodePoint() as u8);
         }
         while (isDigit(_.peek(0))) {
-            try repr.append(_.alloc, _.consumeCodePoint() as u8);
+            try repr.appendByte(_.consumeCodePoint() as u8);
         }
         if (_.peek(0) == '.' && isDigit(_.peek(1))) {
             flags = FLAG_NUMBER;
-            try repr.append(_.alloc, _.consumeCodePoint() as u8);
+            try repr.appendByte(_.consumeCodePoint() as u8);
             while (isDigit(_.peek(0))) {
-                try repr.append(_.alloc, _.consumeCodePoint() as u8);
+                try repr.appendByte(_.consumeCodePoint() as u8);
             }
         }
         const e0 = _.peek(0);
@@ -567,12 +568,12 @@ pub struct Tokenizer {
             const e2 = _.peek(2);
             if (((e1 == '+' || e1 == '-') && isDigit(e2)) || isDigit(e1)) {
                 flags = FLAG_NUMBER;
-                try repr.append(_.alloc, _.consumeCodePoint() as u8);
+                try repr.appendByte(_.consumeCodePoint() as u8);
                 if (e1 == '+' || e1 == '-') {
-                    try repr.append(_.alloc, _.consumeCodePoint() as u8);
+                    try repr.appendByte(_.consumeCodePoint() as u8);
                 }
                 while (isDigit(_.peek(0))) {
-                    try repr.append(_.alloc, _.consumeCodePoint() as u8);
+                    try repr.appendByte(_.consumeCodePoint() as u8);
                 }
             }
         }
@@ -644,7 +645,7 @@ pub struct Tokenizer {
 
     fn consumeIdentLikeToken(*_): !Token {
         const name = try _.consumeName();
-        errdefer _.alloc.free(name);
+        errdefer { unsafe { _.alloc.free(name); } }
         if (asciiEqualsIgnoreCase(name, "url") && _.peek(0) == '(') {
             * = _.consumeCodePoint();
             while (isWhiteSpace(_.peek(0)) && isWhiteSpace(_.peek(1))) {
@@ -659,7 +660,7 @@ pub struct Tokenizer {
                     owned_value: true,
                 };
             }
-            _.alloc.free(name);
+            unsafe { _.alloc.free(name); }
             return try _.consumeUrlToken();
         }
         if (_.peek(0) == '(') {

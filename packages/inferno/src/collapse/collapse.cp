@@ -106,7 +106,7 @@ import { GuessFolder } from "./guess.cp";
 /// Collapse a file on disk using auto-detection (`GuessFolder`), returning folded bytes.
 pub fn collapseFileAuto(alloc: std.mem.Allocator, path: []const u8): ([]u8)! {
     const data = try readFileBytes(alloc, path, 256 * 1024 * 1024);
-    defer alloc.free(data);
+    defer { unsafe { alloc.free(data); } }
 
     let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);

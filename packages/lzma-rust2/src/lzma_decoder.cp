@@ -275,7 +275,7 @@ pub struct LiteralDecoder {
         }
         const shift: u5 = @intCast(lc + lp);
         const count: usize = @as(usize, 1) << shift;
-        let subs = allocator.alloc(LiteralSubdecoder, count) catch return LzmaErrorSet.OutOfMemory;
+        let subs = unsafe { allocator.alloc(LiteralSubdecoder, count) } catch return LzmaErrorSet.OutOfMemory;
         let i: usize = 0;
         while (i < count) {
             subs[i] = LiteralSubdecoder.init();
@@ -294,7 +294,7 @@ pub struct LiteralDecoder {
     /// Releases the subdecoder array.
     pub fn deinit(*_) {
         if (_.sub_decoders.len > 0) {
-            _.allocator.free(_.sub_decoders);
+            unsafe { _.allocator.free(_.sub_decoders); }
             _.sub_decoders = _.sub_decoders[0..0];
         }
     }
@@ -311,7 +311,7 @@ pub struct LiteralDecoder {
     /// Deep-clones this `LiteralDecoder` using `allocator`.
     pub fn tryClone(allocator: std.mem.Allocator): !LiteralDecoder {
         const count = _.sub_decoders.len;
-        let subs = allocator.alloc(LiteralSubdecoder, count) catch return LzmaErrorSet.OutOfMemory;
+        let subs = unsafe { allocator.alloc(LiteralSubdecoder, count) } catch return LzmaErrorSet.OutOfMemory;
         @memcpy(subs, _.sub_decoders);
         return LiteralDecoder {
             allocator: allocator,

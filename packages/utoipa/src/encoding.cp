@@ -64,7 +64,7 @@ pub struct Encoding {
         _.prefix_encoding.deinit(alloc);
         if (ie := _.item_encoding) {
             ie.deinit(alloc);
-            alloc.destroy(ie);
+            unsafe { alloc.destroy(ie); }
             _.item_encoding = null;
         }
         if (_.extensions != null) _.extensions.?.deinit(alloc);
@@ -228,7 +228,7 @@ pub struct EncodingBuilder {
     pub fn itemEncoding(alloc: std.mem.Allocator, ie: Encoding?): !EncodingBuilder {
         let next = EncodingBuilder { inner: _.inner };
         if (val := ie) {
-            let ptr = try alloc.create(Encoding);
+            let ptr = try unsafe { alloc.create(Encoding) };
             ptr.* = val;
             next.inner.item_encoding = ptr;
         } else {

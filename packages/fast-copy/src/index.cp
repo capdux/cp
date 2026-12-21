@@ -84,47 +84,47 @@ pub struct CopyValue {
     opaque_id: usize = 0,
 
     pub static fn makeNull(alloc: std.mem.Allocator): !*CopyValue {
-        let node = try alloc.create(CopyValue);
+        let node = try unsafe { alloc.create(CopyValue) };
         node.* = CopyValue { kind: .Null };
         return node;
     }
 
     pub static fn makeUndefined(alloc: std.mem.Allocator): !*CopyValue {
-        let node = try alloc.create(CopyValue);
+        let node = try unsafe { alloc.create(CopyValue) };
         node.* = CopyValue { kind: .Undefined };
         return node;
     }
 
     pub static fn makeBool(alloc: std.mem.Allocator, b: bool): !*CopyValue {
-        let node = try alloc.create(CopyValue);
+        let node = try unsafe { alloc.create(CopyValue) };
         node.* = CopyValue { kind: .Bool, bool_val: b };
         return node;
     }
 
     pub static fn makeNumber(alloc: std.mem.Allocator, n: f64): !*CopyValue {
-        let node = try alloc.create(CopyValue);
+        let node = try unsafe { alloc.create(CopyValue) };
         node.* = CopyValue { kind: .Number, num_val: n };
         return node;
     }
 
     pub static fn makeString(alloc: std.mem.Allocator, s: []const u8): !*CopyValue {
-        let node = try alloc.create(CopyValue);
-        const dup = try alloc.dupe(u8, s);
+        let node = try unsafe { alloc.create(CopyValue) };
+        const dup = try unsafe { alloc.dupe(u8, s) };
         node.* = CopyValue { kind: .String, str_val: dup };
         return node;
     }
 
     pub static fn makeDate(alloc: std.mem.Allocator, ms: i64): !*CopyValue {
-        let node = try alloc.create(CopyValue);
+        let node = try unsafe { alloc.create(CopyValue) };
         node.* = CopyValue { kind: .Date, date_ms: ms };
         return node;
     }
 
     pub static fn makeRegExp(alloc: std.mem.Allocator, source: []const u8, flags: []const u8, last_index: usize): !*CopyValue {
-        let node = try alloc.create(CopyValue);
-        const s_dup = try alloc.dupe(u8, source);
-        errdefer alloc.free(s_dup);
-        const f_dup = try alloc.dupe(u8, flags);
+        let node = try unsafe { alloc.create(CopyValue) };
+        const s_dup = try unsafe { alloc.dupe(u8, source) };
+        errdefer { unsafe { alloc.free(s_dup); } }
+        const f_dup = try unsafe { alloc.dupe(u8, flags) };
         node.* = CopyValue {
             kind: .RegExp,
             regexp_val: RegExpData { source: s_dup, flags: f_dup, last_index: last_index },
@@ -133,8 +133,8 @@ pub struct CopyValue {
     }
 
     pub static fn makeArrayBuffer(alloc: std.mem.Allocator, bytes: []const u8, resizable: bool, max_len: usize): !*CopyValue {
-        let node = try alloc.create(CopyValue);
-        const dup = try alloc.dupe(u8, bytes);
+        let node = try unsafe { alloc.create(CopyValue) };
+        const dup = try unsafe { alloc.dupe(u8, bytes) };
         node.* = CopyValue {
             kind: .ArrayBuffer,
             buf_val: BufferData { bytes: dup, resizable: resizable, max_byte_length: max_len },
@@ -143,7 +143,7 @@ pub struct CopyValue {
     }
 
     pub static fn makeDataView(alloc: std.mem.Allocator, buffer: *CopyValue, offset: usize, length: usize): !*CopyValue {
-        let node = try alloc.create(CopyValue);
+        let node = try unsafe { alloc.create(CopyValue) };
         node.* = CopyValue {
             kind: .DataView,
             view_val: DataViewData { buffer: buffer, byte_offset: offset, byte_length: length },
@@ -152,10 +152,10 @@ pub struct CopyValue {
     }
 
     pub static fn makeBlob(alloc: std.mem.Allocator, bytes: []const u8, mime_type: []const u8): !*CopyValue {
-        let node = try alloc.create(CopyValue);
-        const b_dup = try alloc.dupe(u8, bytes);
-        errdefer alloc.free(b_dup);
-        const m_dup = try alloc.dupe(u8, mime_type);
+        let node = try unsafe { alloc.create(CopyValue) };
+        const b_dup = try unsafe { alloc.dupe(u8, bytes) };
+        errdefer { unsafe { alloc.free(b_dup); } }
+        const m_dup = try unsafe { alloc.dupe(u8, mime_type) };
         node.* = CopyValue {
             kind: .Blob,
             blob_val: BlobData { bytes: b_dup, mime_type: m_dup },
@@ -164,7 +164,7 @@ pub struct CopyValue {
     }
 
     pub static fn makeOpaque(alloc: std.mem.Allocator, id: usize): !*CopyValue {
-        let node = try alloc.create(CopyValue);
+        let node = try unsafe { alloc.create(CopyValue) };
         node.* = CopyValue { kind: .Opaque, opaque_id: id };
         return node;
     }
@@ -240,12 +240,12 @@ fn copyPropsList(
         if (state.strict || src_props[i].enumerable) count += 1;
     }
     if (count == 0) return [];
-    let out = state.alloc.alloc(PropertyDescriptor, count) catch return CopyError.OutOfMemory;
+    let out = unsafe { state.alloc.alloc(PropertyDescriptor, count) } catch return CopyError.OutOfMemory;
     let idx: usize = 0;
     for (i of 0..src_props.len) {
         const desc = src_props[i];
         if (!state.strict && !desc.enumerable) continue;
-        const k_dup = state.alloc.dupe(u8, desc.key) catch return CopyError.OutOfMemory;
+        const k_dup = unsafe { state.alloc.dupe(u8, desc.key) } catch return CopyError.OutOfMemory;
         const v_clone = try copyNode(desc.value, state);
         out[idx] = PropertyDescriptor {
             key: k_dup,
@@ -261,12 +261,12 @@ fn copyPropsList(
 }
 
 fn copyArrayNode(src: *const CopyValue, state: *CopyState): CopyError!*CopyValue {
-    let clone = state.alloc.create(CopyValue) catch return CopyError.OutOfMemory;
+    let clone = unsafe { state.alloc.create(CopyValue) } catch return CopyError.OutOfMemory;
     clone.* = CopyValue { kind: .Array };
     state.cache.set(state.alloc, src, clone) catch return CopyError.OutOfMemory;
 
     if (src.arr_val.len > 0) {
-        let items = state.alloc.alloc(*CopyValue, src.arr_val.len) catch return CopyError.OutOfMemory;
+        let items = unsafe { state.alloc.alloc(*CopyValue, src.arr_val.len) } catch return CopyError.OutOfMemory;
         for (i of 0..src.arr_val.len) {
             items[i] = try copyNode(src.arr_val[i], state);
         }
@@ -279,7 +279,7 @@ fn copyArrayNode(src: *const CopyValue, state: *CopyState): CopyError!*CopyValue
 }
 
 fn copyObjectNode(src: *const CopyValue, state: *CopyState): CopyError!*CopyValue {
-    let clone = state.alloc.create(CopyValue) catch return CopyError.OutOfMemory;
+    let clone = unsafe { state.alloc.create(CopyValue) } catch return CopyError.OutOfMemory;
     clone.* = CopyValue { kind: .Object };
     state.cache.set(state.alloc, src, clone) catch return CopyError.OutOfMemory;
     clone.props = try copyPropsList(src.props, state);
@@ -355,12 +355,12 @@ fn copyRegExpNode(src: *const CopyValue, state: *CopyState): CopyError!*CopyValu
 }
 
 fn copyMapNode(src: *const CopyValue, state: *CopyState): CopyError!*CopyValue {
-    let clone = state.alloc.create(CopyValue) catch return CopyError.OutOfMemory;
+    let clone = unsafe { state.alloc.create(CopyValue) } catch return CopyError.OutOfMemory;
     clone.* = CopyValue { kind: .Map };
     state.cache.set(state.alloc, src, clone) catch return CopyError.OutOfMemory;
 
     if (src.map_val.len > 0) {
-        let entries = state.alloc.alloc(MapEntry, src.map_val.len) catch return CopyError.OutOfMemory;
+        let entries = unsafe { state.alloc.alloc(MapEntry, src.map_val.len) } catch return CopyError.OutOfMemory;
         for (i of 0..src.map_val.len) {
             entries[i] = MapEntry {
                 key: try copyNode(src.map_val[i].key, state),
@@ -376,12 +376,12 @@ fn copyMapNode(src: *const CopyValue, state: *CopyState): CopyError!*CopyValue {
 }
 
 fn copySetNode(src: *const CopyValue, state: *CopyState): CopyError!*CopyValue {
-    let clone = state.alloc.create(CopyValue) catch return CopyError.OutOfMemory;
+    let clone = unsafe { state.alloc.create(CopyValue) } catch return CopyError.OutOfMemory;
     clone.* = CopyValue { kind: .Set };
     state.cache.set(state.alloc, src, clone) catch return CopyError.OutOfMemory;
 
     if (src.set_val.len > 0) {
-        let items = state.alloc.alloc(*CopyValue, src.set_val.len) catch return CopyError.OutOfMemory;
+        let items = unsafe { state.alloc.alloc(*CopyValue, src.set_val.len) } catch return CopyError.OutOfMemory;
         for (i of 0..src.set_val.len) {
             items[i] = try copyNode(src.set_val[i], state);
         }
@@ -470,8 +470,8 @@ pub fn fromJsonValue(alloc: std.mem.Allocator, jv: *const JsonValue): !*CopyValu
         .Number => return try CopyValue.makeNumber(alloc, jv.num_val),
         .String => return try CopyValue.makeString(alloc, jv.str_val),
         .Array => {
-            let node = try alloc.create(CopyValue);
-            let items = try alloc.alloc(*CopyValue, jv.arr_val.len);
+            let node = try unsafe { alloc.create(CopyValue) };
+            let items = try unsafe { alloc.alloc(*CopyValue, jv.arr_val.len) };
             for (i of 0..jv.arr_val.len) {
                 items[i] = try fromJsonValue(alloc, &jv.arr_val[i]);
             }
@@ -479,10 +479,10 @@ pub fn fromJsonValue(alloc: std.mem.Allocator, jv: *const JsonValue): !*CopyValu
             return node;
         },
         .Object => {
-            let node = try alloc.create(CopyValue);
-            let props = try alloc.alloc(PropertyDescriptor, jv.obj_val.len);
+            let node = try unsafe { alloc.create(CopyValue) };
+            let props = try unsafe { alloc.alloc(PropertyDescriptor, jv.obj_val.len) };
             for (i of 0..jv.obj_val.len) {
-                const k_dup = try alloc.dupe(u8, jv.obj_val[i].key);
+                const k_dup = try unsafe { alloc.dupe(u8, jv.obj_val[i].key) };
                 const v_node = try fromJsonValue(alloc, &jv.obj_val[i].value);
                 props[i] = PropertyDescriptor { key: k_dup, value: v_node };
             }
@@ -542,23 +542,23 @@ pub fn deinitCopyValue(alloc: std.mem.Allocator, root: *CopyValue) {
 
     for (i of 0..nodes.items.len) {
         const n = nodes.items[i];
-        if (n.str_val.len > 0) alloc.free(n.str_val);
-        if (n.arr_val.len > 0) alloc.free(n.arr_val);
+        if (n.str_val.len > 0) unsafe { alloc.free(n.str_val); }
+        if (n.arr_val.len > 0) unsafe { alloc.free(n.arr_val); }
         if (n.props.len > 0) {
-            for (p of 0..n.props.len) alloc.free(n.props[p].key);
-            alloc.free(n.props);
+            for (p of 0..n.props.len) unsafe { alloc.free(n.props[p].key); }
+            unsafe { alloc.free(n.props); }
         }
         if (n.kind == .RegExp) {
-            if (n.regexp_val.source.len > 0) alloc.free(n.regexp_val.source);
-            if (n.regexp_val.flags.len > 0) alloc.free(n.regexp_val.flags);
+            if (n.regexp_val.source.len > 0) unsafe { alloc.free(n.regexp_val.source); }
+            if (n.regexp_val.flags.len > 0) unsafe { alloc.free(n.regexp_val.flags); }
         }
-        if (n.buf_val.bytes.len > 0) alloc.free(n.buf_val.bytes);
+        if (n.buf_val.bytes.len > 0) unsafe { alloc.free(n.buf_val.bytes); }
         if (n.kind == .Blob) {
-            if (n.blob_val.bytes.len > 0) alloc.free(n.blob_val.bytes);
-            if (n.blob_val.mime_type.len > 0) alloc.free(n.blob_val.mime_type);
+            if (n.blob_val.bytes.len > 0) unsafe { alloc.free(n.blob_val.bytes); }
+            if (n.blob_val.mime_type.len > 0) unsafe { alloc.free(n.blob_val.mime_type); }
         }
-        if (n.map_val.len > 0) alloc.free(n.map_val);
-        if (n.set_val.len > 0) alloc.free(n.set_val);
-        alloc.destroy(n);
+        if (n.map_val.len > 0) unsafe { alloc.free(n.map_val); }
+        if (n.set_val.len > 0) unsafe { alloc.free(n.set_val); }
+        unsafe { alloc.destroy(n); }
     }
 }

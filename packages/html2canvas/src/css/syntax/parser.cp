@@ -36,7 +36,7 @@ pub struct CSSValue {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.token.deinit(alloc);
         if (_.owned_name && _.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = "";
             _.owned_name = false;
         }
@@ -56,7 +56,7 @@ pub struct CSSValue {
         };
         errdefer out.deinit(alloc);
         if (_.name.len > 0) {
-            out.name = try alloc.dupe(u8, _.name);
+            out.name = try unsafe { alloc.dupe(u8, _.name) };
             out.owned_name = true;
         }
         for (v of _.values.items) {

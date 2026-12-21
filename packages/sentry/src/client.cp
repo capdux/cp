@@ -2,6 +2,8 @@
 // Faithful 1:1 port of `crates.io/sentry@0.49.6/src/{init.rs,defaults.rs}` + core Client/Hub/Scope API.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 const builtin = @import("builtin");
 import { eqIgnoreCase } from "cap:ascii";
 import { Dsn, DEFAULT_USER_AGENT } from "./dsn.cp";
@@ -64,7 +66,7 @@ pub struct ClientOptions {
     pub fn deinit(*_) {
         _.integrations.deinit(_.alloc);
         let i: usize = 0;
-        while (i < _.owned_strings.items.len) { _.alloc.free(_.owned_strings.items[i]); i += 1; }
+        while (i < _.owned_strings.items.len) { unsafe { _.alloc.free(_.owned_strings.items[i]); } i += 1; }
         _.owned_strings.deinit(_.alloc);
     }
 
@@ -90,8 +92,8 @@ fn readEnvOwned(opts: *ClientOptions, name: []const u8): ([]const u8)? {
     const raw = (unsafe { std.c.getenv(@ptrCast(&name_buf[0])) }) orelse return null;
     const slice = std.mem.span(raw);
     if (slice.len == 0) return null;
-    const val = opts.alloc.dupe(u8, slice) catch return null;
-    opts.owned_strings.append(opts.alloc, val) catch { opts.alloc.free(val); return null; };
+    const val = unsafe { opts.alloc.dupe(u8, slice) } catch return null;
+    opts.owned_strings.append(opts.alloc, val) catch { unsafe { opts.alloc.free(val); } return null; };
     return val;
 }
 
@@ -302,9 +304,8 @@ pub struct Hub {
     pub scopes: std.ArrayList(Scope), pub last_event_id: ([32]u8)?,
 
     pub static fn new(alloc: std.mem.Allocator): !Hub {
-        let scopes = std.ArrayList(Scope).empty;
-        errdefer scopes.deinit(alloc);
-        try scopes.append(alloc, Scope.new(alloc));
+        let scopes = ManagedVec<Scope>.init(alloc);
+        try scopes.push(Scope.new(alloc));
         return Hub { alloc: alloc, client: null, scopes: scopes, last_event_id: null };
     }
 

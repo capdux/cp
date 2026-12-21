@@ -1,6 +1,8 @@
 import { isAlpha, isDigit } from "cap:ascii";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum Accuracy {
     default_acc,
     strict,
@@ -108,19 +110,19 @@ pub struct EsFlagsState {
 }
 
 pub fn formatEsFlags(alloc: std.mem.Allocator, st: EsFlagsState): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    if (st.has_indices) try out.append(alloc, 'd');
-    if (st.global) try out.append(alloc, 'g');
-    if (st.ignore_case) try out.append(alloc, 'i');
-    if (st.multiline) try out.append(alloc, 'm');
-    if (st.dot_all) try out.append(alloc, 's');
+    let out = OwnedBytes.init(alloc);
+    if (st.has_indices) try out.appendByte('d');
+    if (st.global) try out.appendByte('g');
+    if (st.ignore_case) try out.appendByte('i');
+    if (st.multiline) try out.appendByte('m');
+    if (st.dot_all) try out.appendByte('s');
     if (st.unicode_sets) {
-        try out.append(alloc, 'v');
+        try out.appendByte('v');
     } else if (st.unicode) {
-        try out.append(alloc, 'u');
+        try out.appendByte('u');
     }
-    if (st.sticky) try out.append(alloc, 'y');
-    return out.toOwnedSlice(alloc);
+    if (st.sticky) try out.appendByte('y');
+    return out.toOwnedSlice();
 }
 
 pub struct InlineFlagState {
@@ -164,19 +166,19 @@ pub fn isValidJsGroupName(name: []const u8): bool {
 
 pub fn sanitizeJsGroupName(alloc: std.mem.Allocator, name: []const u8, index: u32): ![]u8 {
     if (isValidJsGroupName(name)) {
-        return alloc.dupe(u8, name);
+        return unsafe { alloc.dupe(u8, name) };
     }
-    let out: std.ArrayList(u8) = .empty;
-    try out.appendSlice(alloc, "_g");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("_g");
     let num_buf: [16]u8 = undefined;
     const num_s = std.fmt.bufPrint(&num_buf, "{d}_", .{index}) catch "";
-    try out.appendSlice(alloc, num_s);
+    try out.appendSlice(num_s);
     for (ch of name) {
         if (isAlpha(ch) || isDigit(ch) || ch == '_' || ch == '$') {
-            try out.append(alloc, ch);
+            try out.appendByte(ch);
         } else {
-            try out.append(alloc, '_');
+            try out.appendByte('_');
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

@@ -103,7 +103,7 @@ pub fn subMag(allocator: std.mem.Allocator, a: []const u32, b: []const u32): ![]
 }
 
 pub fn mulMag(allocator: std.mem.Allocator, a: []const u32, b: []const u32): ![]u32 {
-    if (a.len == 0 || b.len == 0) return try allocator.alloc(u32, 0);
+    if (a.len == 0 || b.len == 0) return try unsafe { allocator.alloc(u32, 0) };
     let out = std.ArrayList(u32).empty;
     errdefer out.deinit(allocator);
     try out.resize(allocator, a.len + b.len);
@@ -156,7 +156,7 @@ pub fn divRemSmall(allocator: std.mem.Allocator, a: []const u32, d: u32): !DivRe
     if (d == 0) return error.DivisionByZero;
     if (a.len == 0) {
         return DivRemSmallResult{
-            quot: try allocator.alloc(u32, 0),
+            quot: try unsafe { allocator.alloc(u32, 0) },
             rem: 0,
         };
     }
@@ -181,8 +181,8 @@ pub fn divRemSmall(allocator: std.mem.Allocator, a: []const u32, d: u32): !DivRe
 }
 
 pub fn shlMag(allocator: std.mem.Allocator, a: []const u32, n: usize): ![]u32 {
-    if (a.len == 0) return try allocator.alloc(u32, 0);
-    if (n == 0) return try allocator.dupe(u32, a);
+    if (a.len == 0) return try unsafe { allocator.alloc(u32, 0) };
+    if (n == 0) return try unsafe { allocator.dupe(u32, a) };
     const limbShift = n / DB_USIZE;
     const bitShift: u5 = @intCast(n % DB_USIZE);
 
@@ -207,10 +207,10 @@ pub fn shlMag(allocator: std.mem.Allocator, a: []const u32, n: usize): ![]u32 {
 }
 
 pub fn shrMag(allocator: std.mem.Allocator, a: []const u32, n: usize): ![]u32 {
-    if (a.len == 0) return try allocator.alloc(u32, 0);
-    if (n == 0) return try allocator.dupe(u32, a);
+    if (a.len == 0) return try unsafe { allocator.alloc(u32, 0) };
+    if (n == 0) return try unsafe { allocator.dupe(u32, a) };
     const limbShift = n / DB_USIZE;
-    if (limbShift >= a.len) return try allocator.alloc(u32, 0);
+    if (limbShift >= a.len) return try unsafe { allocator.alloc(u32, 0) };
     const bitShift: u5 = @intCast(n % DB_USIZE);
 
     let out = std.ArrayList(u32).empty;
@@ -261,7 +261,7 @@ pub fn setBitMag(allocator: std.mem.Allocator, a: []const u32, bit: usize): ![]u
 
 pub fn clearBitMag(allocator: std.mem.Allocator, a: []const u32, bit: usize): ![]u32 {
     const limbIdx = bit / DB_USIZE;
-    if (limbIdx >= a.len) return try allocator.dupe(u32, a);
+    if (limbIdx >= a.len) return try unsafe { allocator.dupe(u32, a) };
     const bitIdx: u5 = @intCast(bit % DB_USIZE);
     let out = std.ArrayList(u32).empty;
     errdefer out.deinit(allocator);
@@ -305,24 +305,24 @@ pub fn divRemMag(allocator: std.mem.Allocator, a: []const u32, b: []const u32): 
     const cmp = cmpMag(a, b);
     if (cmp < 0) {
         return DivRemMagResult{
-            quot: try allocator.alloc(u32, 0),
-            rem: try allocator.dupe(u32, a),
+            quot: try unsafe { allocator.alloc(u32, 0) },
+            rem: try unsafe { allocator.dupe(u32, a) },
         };
     }
     if (cmp == 0) {
-        let one = try allocator.alloc(u32, 1);
+        let one = try unsafe { allocator.alloc(u32, 1) };
         one[0] = 1;
         return DivRemMagResult{
             quot: one,
-            rem: try allocator.alloc(u32, 0),
+            rem: try unsafe { allocator.alloc(u32, 0) },
         };
     }
     if (b.len == 1) {
         const dr = try divRemSmall(allocator, a, b[0]);
         if (dr.rem == 0) {
-            return DivRemMagResult{ quot: dr.quot, rem: try allocator.alloc(u32, 0) };
+            return DivRemMagResult{ quot: dr.quot, rem: try unsafe { allocator.alloc(u32, 0) } };
         }
-        let rArr = try allocator.alloc(u32, 1);
+        let rArr = try unsafe { allocator.alloc(u32, 1) };
         rArr[0] = dr.rem;
         return DivRemMagResult{ quot: dr.quot, rem: rArr };
     }
@@ -331,20 +331,20 @@ pub fn divRemMag(allocator: std.mem.Allocator, a: []const u32, b: []const u32): 
     const bBits = bitLengthMag(b);
     let shift = aBits - bBits;
 
-    let rem = try allocator.dupe(u32, a);
-    errdefer allocator.free(rem);
+    let rem = try unsafe { allocator.dupe(u32, a) };
+    errdefer { unsafe { allocator.free(rem); } }
     let q = std.ArrayList(u32).empty;
     errdefer q.deinit(allocator);
     try q.resize(allocator, (shift / DB_USIZE) + 1);
     for (i of 0..q.items.len) q.items[i] = 0;
 
     let shiftedB = try shlMag(allocator, b, shift);
-    defer allocator.free(shiftedB);
+    defer { unsafe { allocator.free(shiftedB); } }
 
     while (true) {
         if (cmpMag(rem, shiftedB) >= 0) {
             const nextRem = try subMag(allocator, rem, shiftedB);
-            allocator.free(rem);
+            unsafe { allocator.free(rem); }
             rem = nextRem;
             const lIdx = shift / DB_USIZE;
             const bIdx: u5 = @intCast(shift % DB_USIZE);
@@ -353,7 +353,7 @@ pub fn divRemMag(allocator: std.mem.Allocator, a: []const u32, b: []const u32): 
         if (shift == 0) break;
         shift -= 1;
         const nextB = try shrMag(allocator, shiftedB, 1);
-        allocator.free(shiftedB);
+        unsafe { allocator.free(shiftedB); }
         shiftedB = nextB;
     }
 

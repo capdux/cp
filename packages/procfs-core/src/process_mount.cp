@@ -2,6 +2,8 @@
 // Mirrors crates.io/procfs-core/src/process/mount.rs and extended net.rs parsers.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { startsWith } from "cap:ascii";
 import {
     LineIter,
@@ -78,15 +80,14 @@ pub struct MountInfo {
         const min = try parseU32(dev_pair.right);
 
         const root_c = try unescapeOctalPath(alloc, root_s);
-        errdefer alloc.free(root_c);
+        errdefer { unsafe { alloc.free(root_c); } }
         const mp_c = try unescapeOctalPath(alloc, mp_s);
-        errdefer alloc.free(mp_c);
+        errdefer { unsafe { alloc.free(mp_c); } }
 
         let mopts = try splitCommaOwned(alloc, mopts_s);
         errdefer freeStringList(alloc, &mopts);
 
-        let opt_fields = std.ArrayListUnmanaged(MountOptField).empty;
-        errdefer opt_fields.deinit(alloc);
+        let opt_fields = ManagedVec<MountOptField>.init(alloc);
 
         // Read optional fields until "-" separator
         while (tok := sp.next()) {
@@ -94,7 +95,7 @@ pub struct MountInfo {
                 break;
             }
             if (f := MountOptField.parse(tok) catch null) {
-                try opt_fields.append(alloc, f);
+                try opt_fields.push(f);
             }
         }
 
@@ -102,15 +103,15 @@ pub struct MountInfo {
         const src_s = sp.next() orelse return error.Incomplete;
         const sopts_s = sp.next() orelse "";
 
-        const fstype_c = try alloc.dupe(u8, fstype_s);
-        errdefer alloc.free(fstype_c);
+        const fstype_c = try unsafe { alloc.dupe(u8, fstype_s) };
+        errdefer { unsafe { alloc.free(fstype_c); } }
 
         let src_opt: ([]u8)? = null;
         if (!std.mem.eql(u8, src_s, "none")) {
             src_opt = try unescapeOctalPath(alloc, src_s);
         }
         errdefer {
-            if (s := src_opt) { alloc.free(s); }
+            if (s := src_opt) { unsafe { alloc.free(s); } }
         }
 
         const sopts = try splitCommaOwned(alloc, sopts_s);
@@ -131,12 +132,12 @@ pub struct MountInfo {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.root.len > 0) { alloc.free(_.root); _.root = &.{}; }
-        if (_.mount_point.len > 0) { alloc.free(_.mount_point); _.mount_point = &.{}; }
+        if (_.root.len > 0) { unsafe { alloc.free(_.root); } _.root = &.{}; }
+        if (_.mount_point.len > 0) { unsafe { alloc.free(_.mount_point); } _.mount_point = &.{}; }
         freeStringList(alloc, &_.mount_options);
         _.opt_fields.deinit(alloc);
-        if (_.fs_type.len > 0) { alloc.free(_.fs_type); _.fs_type = &.{}; }
-        if (s := _.mount_source) { alloc.free(s); _.mount_source = null; }
+        if (_.fs_type.len > 0) { unsafe { alloc.free(_.fs_type); } _.fs_type = &.{}; }
+        if (s := _.mount_source) { unsafe { alloc.free(s); } _.mount_source = null; }
         freeStringList(alloc, &_.super_options);
     }
 }
@@ -178,9 +179,9 @@ pub struct MountStat {
     nfs_normal_write_bytes: u64?,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (d := _.device) { alloc.free(d); _.device = null; }
-        if (_.mount_point.len > 0) { alloc.free(_.mount_point); _.mount_point = &.{}; }
-        if (_.fs_type.len > 0) { alloc.free(_.fs_type); _.fs_type = &.{}; }
+        if (d := _.device) { unsafe { alloc.free(d); } _.device = null; }
+        if (_.mount_point.len > 0) { unsafe { alloc.free(_.mount_point); } _.mount_point = &.{}; }
+        if (_.fs_type.len > 0) { unsafe { alloc.free(_.fs_type); } _.fs_type = &.{}; }
     }
 }
 
@@ -208,12 +209,12 @@ pub struct MountStats {
 
                 let dev_opt: ([]u8)? = null;
                 if (dev_raw.len > 0 and !std.mem.eql(u8, dev_raw, "none")) {
-                    dev_opt = try alloc.dupe(u8, dev_raw);
+                    dev_opt = try unsafe { alloc.dupe(u8, dev_raw) };
                 }
-                errdefer { if (d := dev_opt) { alloc.free(d); } }
-                const mp_c = try alloc.dupe(u8, mp_raw);
-                errdefer alloc.free(mp_c);
-                const fs_c = try alloc.dupe(u8, fs_raw);
+                errdefer { if (d := dev_opt) { unsafe { alloc.free(d); } } }
+                const mp_c = try unsafe { alloc.dupe(u8, mp_raw) };
+                errdefer { unsafe { alloc.free(mp_c); } }
+                const fs_c = try unsafe { alloc.dupe(u8, fs_raw) };
 
                 try out.entries.append(alloc, MountStat {
                     device: dev_opt,
@@ -363,7 +364,7 @@ fn splitCommaOwned(alloc: std.mem.Allocator, s: []const u8): !std.ArrayListUnman
         let end = start;
         while (end < s.len and s[end] != ',') { end += 1; }
         if (end > start) {
-            try list.append(alloc, try alloc.dupe(u8, s[start..end]));
+            try list.append(alloc, try unsafe { alloc.dupe(u8, s[start..end]) });
         }
         start = if (end < s.len) end + 1 else s.len;
     }
@@ -371,6 +372,6 @@ fn splitCommaOwned(alloc: std.mem.Allocator, s: []const u8): !std.ArrayListUnman
 }
 
 fn freeStringList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
-    for (item of list.items) { alloc.free(item); }
+    for (item of list.items) { unsafe { alloc.free(item); } }
     list.deinit(alloc);
 }

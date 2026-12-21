@@ -5,6 +5,8 @@
 // Reuses `cap:bin` (`readU32LE`, `bytesEq`) and `cap:sys` (`stat`, `kindFromMode`).
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { stat as sysStat, kindFromMode } from "cap:sys";
 
 export {
@@ -70,7 +72,7 @@ pub struct IconWithDepth {
     depth: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
+        unsafe { alloc.free(_.path); }
     }
 }
 
@@ -99,15 +101,15 @@ fn getNonEmptyEnv(name: [*:0]const u8): ([]const u8)? {
 }
 
 fn joinTwo(alloc: std.mem.Allocator, a: []const u8, b: []const u8): ![]u8 {
-    if (a.len == 0) return alloc.dupe(u8, b);
-    if (b.len == 0) return alloc.dupe(u8, a);
+    if (a.len == 0) return unsafe { alloc.dupe(u8, b) };
+    if (b.len == 0) return unsafe { alloc.dupe(u8, a) };
     if (a[a.len - 1] == '/') return std.fmt.allocPrint(alloc, "{s}{s}", .{ a, b });
     return std.fmt.allocPrint(alloc, "{s}/{s}", .{ a, b });
 }
 
 fn joinThree(alloc: std.mem.Allocator, a: []const u8, b: []const u8, c: []const u8): ![]u8 {
     const ab = try joinTwo(alloc, a, b);
-    defer alloc.free(ab);
+    defer { unsafe { alloc.free(ab); } }
     return joinTwo(alloc, ab, c);
 }
 
@@ -120,20 +122,20 @@ fn isDirPath(path: []const u8): bool {
 pub fn expandHomeDir(alloc: std.mem.Allocator, path: []const u8, home_dir: ([]const u8)?): !([]u8)? {
     if (std.mem.eql(u8, path, "~")) {
         const home = home_dir orelse return null;
-        return try alloc.dupe(u8, home);
+        return try unsafe { alloc.dupe(u8, home) };
     }
     if (std.mem.startsWith(u8, path, "~/")) {
         const home = home_dir orelse return null;
         return try joinTwo(alloc, home, path[2..]);
     }
-    return try alloc.dupe(u8, path);
+    return try unsafe { alloc.dupe(u8, path) };
 }
 
 /// Compute the ordered list of theme search directories per the XDG Icon Theme spec.
 pub fn themeSearchPaths(alloc: std.mem.Allocator, environment: SearchPathsEnvironment): ![][]u8 {
     let paths = std.ArrayList([]u8).empty;
     errdefer {
-        for (p of paths.items) alloc.free(p);
+        for (p of paths.items) unsafe { alloc.free(p); }
         paths.deinit(alloc);
     }
 
@@ -150,7 +152,7 @@ pub fn themeSearchPaths(alloc: std.mem.Allocator, environment: SearchPathsEnviro
 
     if (xdg_data_home := environment.xdg_data_home) {
         if (base := try expandHomeDir(alloc, xdg_data_home, environment.home)) {
-            defer alloc.free(base);
+            defer { unsafe { alloc.free(base); } }
             try paths.append(alloc, try joinTwo(alloc, base, "icons"));
         }
     } else if (home_dir := environment.home) {
@@ -166,27 +168,27 @@ pub fn themeSearchPaths(alloc: std.mem.Allocator, environment: SearchPathsEnviro
         while (entry := it.next()) {
             if (entry.len == 0) continue;
             if (base := try expandHomeDir(alloc, entry, environment.home)) {
-                defer alloc.free(base);
+                defer { unsafe { alloc.free(base); } }
                 try paths.append(alloc, try joinTwo(alloc, base, "icons"));
             }
         }
     } else {
-        try paths.append(alloc, try alloc.dupe(u8, "/usr/local/share/icons"));
-        try paths.append(alloc, try alloc.dupe(u8, "/usr/share/icons"));
+        try paths.append(alloc, try unsafe { alloc.dupe(u8, "/usr/local/share/icons") });
+        try paths.append(alloc, try unsafe { alloc.dupe(u8, "/usr/share/icons") });
     }
 
-    try paths.append(alloc, try alloc.dupe(u8, "/usr/share/pixmaps"));
+    try paths.append(alloc, try unsafe { alloc.dupe(u8, "/usr/share/pixmaps") });
     if (home_dir := environment.home) {
         try paths.append(alloc, try joinTwo(alloc, home_dir, ".cursors"));
     }
-    try paths.append(alloc, try alloc.dupe(u8, "/usr/share/cursors/xorg-x11"));
+    try paths.append(alloc, try unsafe { alloc.dupe(u8, "/usr/share/cursors/xorg-x11") });
     return paths.toOwnedSlice(alloc);
 }
 
 /// Free a search path slice returned by `themeSearchPaths`.
 pub fn freeSearchPaths(alloc: std.mem.Allocator, paths: [][]u8) {
-    for (p of paths) alloc.free(p);
-    alloc.free(paths);
+    for (p of paths) unsafe { alloc.free(p); }
+    unsafe { alloc.free(paths); }
 }
 
 fn isXcursorSpaceOrSep(ch: u8): bool {
@@ -211,7 +213,7 @@ pub fn parseTheme(alloc: std.mem.Allocator, content: []const u8): !([]u8)? {
         while (idx < line.len and isXcursorSpaceOrSep(line[idx])) idx += 1;
         const start = idx;
         while (idx < line.len and !isXcursorSpaceOrSep(line[idx])) idx += 1;
-        if (idx > start) return try alloc.dupe(u8, line[start..idx]);
+        if (idx > start) return try unsafe { alloc.dupe(u8, line[start..idx]) };
     }
     return null;
 }
@@ -219,19 +221,18 @@ pub fn parseTheme(alloc: std.mem.Allocator, content: []const u8): !([]u8)? {
 /// Read an `index.theme` file from disk and return its `Inherits` value.
 pub fn themeInherits(alloc: std.mem.Allocator, file_path: []const u8): ([]u8)? {
     const path_z = alloc.dupeSentinel(u8, file_path, 0) catch return null;
-    defer alloc.free(path_z);
+    defer { unsafe { alloc.free(path_z); } }
 
     const fd = std.c.open(path_z, .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0));
     if (fd < 0) return null;
     defer * = std.c.close(fd);
 
-    let buf = std.ArrayList(u8).empty;
-    defer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
     let tmp: [4096]u8 = undefined;
     while (true) {
         const n = std.c.read(fd, &tmp, tmp.len);
         if (n <= 0) break;
-        buf.appendSlice(alloc, tmp[0..@intCast(n)]) catch return null;
+        buf.appendSlice(tmp[0..@intCast(n)]) catch return null;
         if (buf.items.len > 256 * 1024) break;
     }
     return parseTheme(alloc, buf.items) catch null;
@@ -250,8 +251,8 @@ fn collectThemeEntries(
     let entries = std.ArrayList(ThemeDirEntry).empty;
     errdefer {
         for (e of entries.items) {
-            alloc.free(e.dir);
-            if (inh := e.inherits) alloc.free(inh);
+            unsafe { alloc.free(e.dir); }
+            if (inh := e.inherits) unsafe { alloc.free(inh); }
         }
         entries.deinit(alloc);
     }
@@ -260,14 +261,14 @@ fn collectThemeEntries(
         const theme_dir = try joinTwo(alloc, sp, name);
         if (isDirPath(theme_dir)) {
             const index_path = try joinTwo(alloc, theme_dir, "index.theme");
-            defer alloc.free(index_path);
+            defer { unsafe { alloc.free(index_path); } }
             let inh = themeInherits(alloc, index_path);
             if (inh == null and !std.mem.eql(u8, name, "default")) {
-                inh = try alloc.dupe(u8, "default");
+                inh = try unsafe { alloc.dupe(u8, "default") };
             }
             try entries.append(alloc, ThemeDirEntry { dir: theme_dir, inherits: inh });
         } else {
-            alloc.free(theme_dir);
+            unsafe { alloc.free(theme_dir); }
         }
     }
     return entries.toOwnedSlice(alloc);
@@ -275,10 +276,10 @@ fn collectThemeEntries(
 
 fn freeThemeEntries(alloc: std.mem.Allocator, entries: []ThemeDirEntry) {
     for (e of entries) {
-        alloc.free(e.dir);
-        if (inh := e.inherits) alloc.free(inh);
+        unsafe { alloc.free(e.dir); }
+        if (inh := e.inherits) unsafe { alloc.free(inh); }
     }
-    alloc.free(entries);
+    unsafe { alloc.free(entries); }
 }
 
 /// A resolved X11 cursor theme capable of loading raster and scalable icons.
@@ -299,14 +300,14 @@ pub struct CursorTheme {
     ): !CursorTheme {
         const entries = try collectThemeEntries(alloc, name, search_paths);
         return CursorTheme {
-            name: try alloc.dupe(u8, name),
+            name: try unsafe { alloc.dupe(u8, name) },
             entries: entries,
             search_paths: search_paths,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         freeThemeEntries(alloc, _.entries);
         freeSearchPaths(alloc, _.search_paths);
     }
@@ -337,7 +338,7 @@ pub struct CursorTheme {
         let walked = std.StringHashMap(void).init(alloc);
         defer {
             let kit = walked.keyIterator();
-            while (k := kit.next()) alloc.free(k.*);
+            while (k := kit.next()) unsafe { alloc.free(k.*); }
             walked.deinit();
         }
         return loadFromTheme(alloc, _.name, _.entries, icon_name, format, _.search_paths, &walked);
@@ -358,11 +359,11 @@ fn loadFromTheme(
         if (format.matches(candidate)) {
             return IconWithDepth { path: candidate, depth: 0 };
         }
-        alloc.free(candidate);
+        unsafe { alloc.free(candidate); }
     }
 
     if (!walked.contains(theme_name)) {
-        try walked.put(try alloc.dupe(u8, theme_name), {});
+        try walked.put(try unsafe { alloc.dupe(u8, theme_name) }, {});
     }
 
     for (entry of entries) {

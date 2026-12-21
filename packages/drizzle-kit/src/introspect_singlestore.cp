@@ -63,7 +63,7 @@ pub fn buildSingleStoreIndexesQuery(allocator: std.mem.Allocator, db_name: []con
 pub fn normalizeSingleStoreType(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
     const t = trimSpaces(raw);
     if (isSingleStoreVectorType(t)) {
-        return try allocator.dupe(u8, t);
+        return try unsafe { allocator.dupe(u8, t) };
     }
     const p = parseMysqlType(t);
     const b = p.base_type;
@@ -81,12 +81,12 @@ pub fn normalizeSingleStoreType(allocator: std.mem.Allocator, raw: []const u8): 
         keep_params = false;
     } else if (eqlIgnoreCase(b, "tinyint")) {
         if (std.mem.eql(u8, p.params, "1") and !p.is_unsigned) {
-            return try allocator.dupe(u8, "boolean");
+            return try unsafe { allocator.dupe(u8, "boolean") };
         }
         canonical = "tinyint";
         keep_params = false;
     } else if (eqlIgnoreCase(b, "bool") or eqlIgnoreCase(b, "boolean")) {
-        return try allocator.dupe(u8, "boolean");
+        return try unsafe { allocator.dupe(u8, "boolean") };
     } else if (eqlIgnoreCase(b, "varchar")) {
         canonical = "varchar";
     } else if (eqlIgnoreCase(b, "text") or eqlIgnoreCase(b, "longtext")) {
@@ -255,16 +255,16 @@ pub fn singleStoreSchemaToTypeScript(
     try sb.append(allocator, " } from \"drizzle-orm/singlestore-core\";\n\n");
 
     for (t of schema.tables.items) {
-        const t_var = if (casing == .camel) try toCamelCase(allocator, t.name) else try allocator.dupe(u8, t.name);
-        defer allocator.free(t_var);
+        const t_var = if (casing == .camel) try toCamelCase(allocator, t.name) else try unsafe { allocator.dupe(u8, t.name) };
+        defer { unsafe { allocator.free(t_var); } }
         try sb.append(allocator, "export const ");
         try sb.append(allocator, t_var);
         try sb.append(allocator, " = singlestoreTable(\"");
         try sb.append(allocator, t.name);
         try sb.append(allocator, "\", {\n");
         for (col of t.columns.items) {
-            const c_var = if (casing == .camel) try toCamelCase(allocator, col.name) else try allocator.dupe(u8, col.name);
-            defer allocator.free(c_var);
+            const c_var = if (casing == .camel) try toCamelCase(allocator, col.name) else try unsafe { allocator.dupe(u8, col.name) };
+            defer { unsafe { allocator.free(c_var); } }
             const builder = singleStoreTypeToDrizzleBuilder(col.col_type);
             try sb.append(allocator, "\t");
             try sb.append(allocator, c_var);

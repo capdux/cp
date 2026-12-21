@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const InherentError = error{
     UnexpectedAttributeArgs,
     MissingTraitPath,
@@ -149,42 +151,41 @@ pub struct TraitImpl {
 pub fn expandInherent(allocator: std.mem.Allocator, trait_impl: TraitImpl): ![]u8 {
     if (trait_impl.trait_path.len == 0) return InherentError.MissingTraitPath;
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     // 1. Inherent impl block forwarding to `<Self as Trait>::method(...)`
     const inh_hdr = try formatImplHeader(allocator, trait_impl.generics, null, trait_impl.self_ty, trait_impl.where_clause);
-    defer allocator.free(inh_hdr);
-    try out.appendSlice(allocator, inh_hdr);
-    try out.appendSlice(allocator, " {\n");
+    defer { unsafe { allocator.free(inh_hdr); } }
+    try out.appendSlice(inh_hdr);
+    try out.appendSlice(" {\n");
 
     let i: usize = 0;
     while (i < trait_impl.methods.len) {
         const m = trait_impl.methods[i];
         if (m.name.len == 0) return InherentError.EmptyMethodName;
         const fwd = try formatForwardingMethod(allocator, trait_impl.trait_path, m);
-        defer allocator.free(fwd);
-        try out.appendSlice(allocator, fwd);
-        try out.append(allocator, '\n');
+        defer { unsafe { allocator.free(fwd); } }
+        try out.appendSlice(fwd);
+        try out.appendByte('\n');
         i += 1;
     }
-    try out.appendSlice(allocator, "}\n\n");
+    try out.appendSlice("}\n\n");
 
     // 2. Clean trait impl block with visibility stripped from methods
     const tr_hdr = try formatImplHeader(allocator, trait_impl.generics, trait_impl.trait_path, trait_impl.self_ty, trait_impl.where_clause);
-    defer allocator.free(tr_hdr);
-    try out.appendSlice(allocator, tr_hdr);
-    try out.appendSlice(allocator, " {\n");
+    defer { unsafe { allocator.free(tr_hdr); } }
+    try out.appendSlice(tr_hdr);
+    try out.appendSlice(" {\n");
 
     let j: usize = 0;
     while (j < trait_impl.methods.len) {
         const tm = try formatTraitImplMethod(allocator, trait_impl.methods[j]);
-        defer allocator.free(tm);
-        try out.appendSlice(allocator, tm);
-        try out.append(allocator, '\n');
+        defer { unsafe { allocator.free(tm); } }
+        try out.appendSlice(tm);
+        try out.appendByte('\n');
         j += 1;
     }
-    try out.append(allocator, '}');
+    try out.appendByte('}');
     return out.toOwnedSlice(allocator);
 }
 
@@ -195,7 +196,7 @@ pub fn formatForwardingMethod(allocator: std.mem.Allocator, trait_path: []const 
 
     if (doc := m.doc) {
         const d = try std.fmt.allocPrint(allocator, "    /// {s}\n", .{doc});
-        defer allocator.free(d);
+        defer { unsafe { allocator.free(d); } }
         try out.appendSlice(allocator, d);
     }
 
@@ -260,7 +261,7 @@ fn appendMethodSignature(allocator: std.mem.Allocator, out: *std.ArrayListUnmana
     while (i < m.params.len) {
         if (pcount > 0) try out.appendSlice(allocator, ", ");
         const p = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ m.params[i].name, m.params[i].ty });
-        defer allocator.free(p);
+        defer { unsafe { allocator.free(p); } }
         try out.appendSlice(allocator, p);
         pcount += 1;
         i += 1;
@@ -279,21 +280,20 @@ fn formatImplHeader(
     self_ty: []const u8,
     where_clause: []const u8,
 ): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "impl");
-    try out.appendSlice(allocator, generics);
-    try out.append(allocator, ' ');
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice("impl");
+    try out.appendSlice(generics);
+    try out.appendByte(' ');
     if (tp := trait_path) {
-        try out.appendSlice(allocator, tp);
-        try out.appendSlice(allocator, " for ");
+        try out.appendSlice(tp);
+        try out.appendSlice(" for ");
     }
-    try out.appendSlice(allocator, self_ty);
+    try out.appendSlice(self_ty);
     if (where_clause.len > 0) {
-        try out.append(allocator, ' ');
-        try out.appendSlice(allocator, where_clause);
+        try out.appendByte(' ');
+        try out.appendSlice(where_clause);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Validate that `#[inherent]` received no attribute arguments (mirrors `parse_macro_input!(args as Nothing)`).

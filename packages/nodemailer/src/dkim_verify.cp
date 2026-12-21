@@ -9,22 +9,23 @@ import { parseDkimMessage, canonicalizeBodyRelaxed } from "./dkim.cp";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// RFC 6376 Section 3.4.3 Simple body canonicalization:
 /// ignore all empty lines at the end of the body; empty body becomes "\r\n".
 pub fn canonicalizeBodySimple(alloc: std.mem.Allocator, body: []const u8): ![]u8 {
-    let norm: std.ArrayList(u8) = .empty;
-    defer norm.deinit(alloc);
+    let norm = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < body.len) {
         if (body[i] == '\r') {
-            try norm.appendSlice(alloc, "\r\n");
+            try norm.appendSlice("\r\n");
             if (i + 1 < body.len and body[i + 1] == '\n') i += 2 else i += 1;
         } else if (body[i] == '\n') {
-            try norm.appendSlice(alloc, "\r\n");
+            try norm.appendSlice("\r\n");
             i += 1;
         } else {
-            try norm.append(alloc, body[i]);
+            try norm.appendByte(body[i]);
             i += 1;
         }
     }
@@ -35,15 +36,14 @@ pub fn canonicalizeBodySimple(alloc: std.mem.Allocator, body: []const u8): ![]u8
     {
         end -= 2;
     }
-    if (end == 0) return try alloc.dupe(u8, "\r\n");
+    if (end == 0) return try unsafe { alloc.dupe(u8, "\r\n") };
     if (end < 2 or norm.items[end - 2] != '\r' or norm.items[end - 1] != '\n') {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, norm.items[0..end]);
-        try out.appendSlice(alloc, "\r\n");
-        return try out.toOwnedSlice(alloc);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice(norm.items[0..end]);
+        try out.appendSlice("\r\n");
+        return try out.toOwnedSlice();
     }
-    return try alloc.dupe(u8, norm.items[0..end]);
+    return try unsafe { alloc.dupe(u8, norm.items[0..end]) };
 }
 
 pub fn computeBodyHashWithLimit(
@@ -56,7 +56,7 @@ pub fn computeBodyHashWithLimit(
         try canonicalizeBodyRelaxed(alloc, body)
     else
         try canonicalizeBodySimple(alloc, body);
-    defer alloc.free(canon);
+    defer { unsafe { alloc.free(canon); } }
 
     const slice = if (lim := body_length_limit) canon[0..@min(lim, canon.len)] else canon;
     let digest: [32]u8 = undefined;
@@ -79,15 +79,15 @@ pub const ParsedDkimSignature = struct {
     identity: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.version);
-        alloc.free(_.algorithm);
-        alloc.free(_.canonicalization);
-        alloc.free(_.domain);
-        alloc.free(_.selector);
-        alloc.free(_.body_hash);
-        alloc.free(_.signature);
-        alloc.free(_.signed_headers);
-        if (id := _.identity) alloc.free(id);
+        unsafe { alloc.free(_.version); }
+        unsafe { alloc.free(_.algorithm); }
+        unsafe { alloc.free(_.canonicalization); }
+        unsafe { alloc.free(_.domain); }
+        unsafe { alloc.free(_.selector); }
+        unsafe { alloc.free(_.body_hash); }
+        unsafe { alloc.free(_.signature); }
+        unsafe { alloc.free(_.signed_headers); }
+        if (id := _.identity) unsafe { alloc.free(id); }
     }
 
     pub fn isBodyRelaxed(): bool {
@@ -113,14 +113,14 @@ pub const ParsedDkimSignature = struct {
 /// Parse a `DKIM-Signature` header value into structured RFC 6376 tags.
 pub fn parseDkimSignature(alloc: std.mem.Allocator, header_val: []const u8): !ParsedDkimSignature {
     let sig = ParsedDkimSignature{
-        version: try alloc.dupe(u8, ""),
-        algorithm: try alloc.dupe(u8, ""),
-        canonicalization: try alloc.dupe(u8, "simple/simple"),
-        domain: try alloc.dupe(u8, ""),
-        selector: try alloc.dupe(u8, ""),
-        body_hash: try alloc.dupe(u8, ""),
-        signature: try alloc.dupe(u8, ""),
-        signed_headers: try alloc.dupe(u8, ""),
+        version: try unsafe { alloc.dupe(u8, "") },
+        algorithm: try unsafe { alloc.dupe(u8, "") },
+        canonicalization: try unsafe { alloc.dupe(u8, "simple/simple") },
+        domain: try unsafe { alloc.dupe(u8, "") },
+        selector: try unsafe { alloc.dupe(u8, "") },
+        body_hash: try unsafe { alloc.dupe(u8, "") },
+        signature: try unsafe { alloc.dupe(u8, "") },
+        signed_headers: try unsafe { alloc.dupe(u8, "") },
         timestamp: null,
         expiration: null,
         body_length: null,
@@ -136,29 +136,29 @@ pub fn parseDkimSignature(alloc: std.mem.Allocator, header_val: []const u8): !Pa
         const k = trim(tag[0..eq]);
         const v = trim(tag[eq + 1 ..]);
         if (std.mem.eql(u8, k, "v")) {
-            alloc.free(sig.version);
-            sig.version = try alloc.dupe(u8, v);
+            unsafe { alloc.free(sig.version); }
+            sig.version = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "a")) {
-            alloc.free(sig.algorithm);
-            sig.algorithm = try alloc.dupe(u8, v);
+            unsafe { alloc.free(sig.algorithm); }
+            sig.algorithm = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "c")) {
-            alloc.free(sig.canonicalization);
-            sig.canonicalization = try alloc.dupe(u8, v);
+            unsafe { alloc.free(sig.canonicalization); }
+            sig.canonicalization = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "d")) {
-            alloc.free(sig.domain);
-            sig.domain = try alloc.dupe(u8, v);
+            unsafe { alloc.free(sig.domain); }
+            sig.domain = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "s")) {
-            alloc.free(sig.selector);
-            sig.selector = try alloc.dupe(u8, v);
+            unsafe { alloc.free(sig.selector); }
+            sig.selector = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "bh")) {
-            alloc.free(sig.body_hash);
+            unsafe { alloc.free(sig.body_hash); }
             sig.body_hash = try stripAllWhitespace(alloc, v);
         } else if (std.mem.eql(u8, k, "b")) {
-            alloc.free(sig.signature);
+            unsafe { alloc.free(sig.signature); }
             sig.signature = try stripAllWhitespace(alloc, v);
         } else if (std.mem.eql(u8, k, "h")) {
-            alloc.free(sig.signed_headers);
-            sig.signed_headers = try alloc.dupe(u8, v);
+            unsafe { alloc.free(sig.signed_headers); }
+            sig.signed_headers = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "t")) {
             sig.timestamp = std.fmt.parseInt(i64, v, 10) catch null;
         } else if (std.mem.eql(u8, k, "x")) {
@@ -166,22 +166,21 @@ pub fn parseDkimSignature(alloc: std.mem.Allocator, header_val: []const u8): !Pa
         } else if (std.mem.eql(u8, k, "l")) {
             sig.body_length = std.fmt.parseInt(usize, v, 10) catch null;
         } else if (std.mem.eql(u8, k, "i")) {
-            if (old := sig.identity) alloc.free(old);
-            sig.identity = try alloc.dupe(u8, v);
+            if (old := sig.identity) unsafe { alloc.free(old); }
+            sig.identity = try unsafe { alloc.dupe(u8, v) };
         }
     }
     return sig;
 }
 
 fn stripAllWhitespace(alloc: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     for (c of s) {
         if (c != ' ' and c != '\t' and c != '\r' and c != '\n') {
-            try out.append(alloc, c);
+            try out.appendByte(c);
         }
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub const DkimDnsRecord = struct {
@@ -192,9 +191,9 @@ pub const DkimDnsRecord = struct {
     strict_domain: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.version);
-        alloc.free(_.key_type);
-        alloc.free(_.public_key);
+        unsafe { alloc.free(_.version); }
+        unsafe { alloc.free(_.key_type); }
+        unsafe { alloc.free(_.public_key); }
     }
 
     pub fn isRevoked(): bool {
@@ -205,9 +204,9 @@ pub const DkimDnsRecord = struct {
 /// Parse a DNS TXT record (`v=DKIM1; k=rsa; p=...; t=y:s`) for `<selector>._domainkey.<domain>`.
 pub fn parseDkimDnsRecord(alloc: std.mem.Allocator, txt: []const u8): !DkimDnsRecord {
     let rec = DkimDnsRecord{
-        version: try alloc.dupe(u8, "DKIM1"),
-        key_type: try alloc.dupe(u8, "rsa"),
-        public_key: try alloc.dupe(u8, ""),
+        version: try unsafe { alloc.dupe(u8, "DKIM1") },
+        key_type: try unsafe { alloc.dupe(u8, "rsa") },
+        public_key: try unsafe { alloc.dupe(u8, "") },
         testing: false,
         strict_domain: false,
     };
@@ -221,13 +220,13 @@ pub fn parseDkimDnsRecord(alloc: std.mem.Allocator, txt: []const u8): !DkimDnsRe
         const k = trim(part[0..eq]);
         const v = trim(part[eq + 1 ..]);
         if (std.mem.eql(u8, k, "v")) {
-            alloc.free(rec.version);
-            rec.version = try alloc.dupe(u8, v);
+            unsafe { alloc.free(rec.version); }
+            rec.version = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "k")) {
-            alloc.free(rec.key_type);
-            rec.key_type = try alloc.dupe(u8, v);
+            unsafe { alloc.free(rec.key_type); }
+            rec.key_type = try unsafe { alloc.dupe(u8, v) };
         } else if (std.mem.eql(u8, k, "p")) {
-            alloc.free(rec.public_key);
+            unsafe { alloc.free(rec.public_key); }
             rec.public_key = try stripAllWhitespace(alloc, v);
         } else if (std.mem.eql(u8, k, "t")) {
             if (std.mem.indexOfScalar(u8, v, 'y') != null) rec.testing = true;
@@ -247,7 +246,7 @@ pub fn verifyMessageBodyHash(alloc: std.mem.Allocator, raw_signed_msg: []const u
             let sig = try parseDkimSignature(alloc, hdr.raw_line[colon + 1 ..]);
             defer sig.deinit(alloc);
             const computed_bh = try computeBodyHashWithLimit(alloc, parsed.body, sig.isBodyRelaxed(), sig.body_length);
-            defer alloc.free(computed_bh);
+            defer { unsafe { alloc.free(computed_bh); } }
             return std.mem.eql(u8, computed_bh, sig.body_hash);
         }
     }
@@ -261,14 +260,13 @@ pub fn formatAuthenticationResults(
     domain: []const u8,
     selector: []const u8,
 ): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, authserv_id);
-    try out.appendSlice(alloc, "; dkim=");
-    try out.appendSlice(alloc, dkim_result);
-    try out.appendSlice(alloc, " header.d=");
-    try out.appendSlice(alloc, domain);
-    try out.appendSlice(alloc, " header.s=");
-    try out.appendSlice(alloc, selector);
-    return try out.toOwnedSlice(alloc);
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(authserv_id);
+    try out.appendSlice("; dkim=");
+    try out.appendSlice(dkim_result);
+    try out.appendSlice(" header.d=");
+    try out.appendSlice(domain);
+    try out.appendSlice(" header.s=");
+    try out.appendSlice(selector);
+    return try out.toOwnedSlice();
 }

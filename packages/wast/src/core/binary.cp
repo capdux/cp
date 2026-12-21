@@ -940,7 +940,7 @@ fn emitCustomSectionsAt(
         const pl = c.place();
         if (pl.kind == place_kind && pl.anchor == anchor) {
             const payload = try c.encodePayload(alloc);
-            defer alloc.free(payload);
+            defer { unsafe { alloc.free(payload); } }
             try out.writeCustomSection(c.name(), payload);
         }
     }

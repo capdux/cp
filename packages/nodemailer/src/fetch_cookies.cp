@@ -6,6 +6,8 @@ import { trim } from "cap:ascii";
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const StoredCookie = struct {
     name: []u8,
     value: []u8,
@@ -16,10 +18,10 @@ pub const StoredCookie = struct {
     http_only: bool = false,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.value);
-        alloc.free(_.domain);
-        alloc.free(_.path);
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.value); }
+        unsafe { alloc.free(_.domain); }
+        unsafe { alloc.free(_.path); }
     }
 
     pub fn isExpired(now_ms: i64): bool {
@@ -72,10 +74,10 @@ pub struct CookieStore {
         const value = trim(first[eq + 1 ..]);
 
         let cookie = StoredCookie{
-            name: try _.alloc.dupe(u8, name),
-            value: try _.alloc.dupe(u8, value),
-            domain: try _.alloc.dupe(u8, default_domain),
-            path: try _.alloc.dupe(u8, default_path),
+            name: try unsafe { _.alloc.dupe(u8, name) },
+            value: try unsafe { _.alloc.dupe(u8, value) },
+            domain: try unsafe { _.alloc.dupe(u8, default_domain) },
+            path: try unsafe { _.alloc.dupe(u8, default_path) },
             expires_ms: null,
             secure: false,
             http_only: false,
@@ -90,11 +92,11 @@ pub struct CookieStore {
                 const av = trim(attr[aeq + 1 ..]);
                 if (std.ascii.eqlIgnoreCase(ak, "domain")) {
                     const clean_dom = if (av.len > 0 and av[0] == '.') av[1..] else av;
-                    _.alloc.free(cookie.domain);
-                    cookie.domain = try _.alloc.dupe(u8, clean_dom);
+                    unsafe { _.alloc.free(cookie.domain); }
+                    cookie.domain = try unsafe { _.alloc.dupe(u8, clean_dom) };
                 } else if (std.ascii.eqlIgnoreCase(ak, "path")) {
-                    _.alloc.free(cookie.path);
-                    cookie.path = try _.alloc.dupe(u8, av);
+                    unsafe { _.alloc.free(cookie.path); }
+                    cookie.path = try unsafe { _.alloc.dupe(u8, av) };
                 } else if (std.ascii.eqlIgnoreCase(ak, "max-age")) {
                     if (secs := std.fmt.parseInt(i64, av, 10) catch null) {
                         cookie.expires_ms = now_ms + secs * 1000;
@@ -121,8 +123,7 @@ pub struct CookieStore {
     }
 
     pub fn getHeaderFor(*_, host: []const u8, req_path: []const u8, is_https: bool, now_ms: i64): ![]u8 {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
         let first = true;
         let i: usize = 0;
         while (i < _.cookies.items.len) {
@@ -133,15 +134,15 @@ pub struct CookieStore {
             }
             const c = _.cookies.items[i];
             if ((!c.secure or is_https) and c.matchesHost(host) and c.matchesPath(req_path)) {
-                if (!first) try out.appendSlice(_.alloc, "; ");
+                if (!first) try out.appendSlice("; ");
                 first = false;
-                try out.appendSlice(_.alloc, c.name);
-                try out.append(_.alloc, '=');
-                try out.appendSlice(_.alloc, c.value);
+                try out.appendSlice(c.name);
+                try out.appendByte('=');
+                try out.appendSlice(c.value);
             }
             i += 1;
         }
-        return try out.toOwnedSlice(_.alloc);
+        return try out.toOwnedSlice();
     }
 
     pub fn count(): usize {
@@ -161,38 +162,37 @@ pub const FetchRequestSpec = struct {
 };
 
 pub fn buildHttpRequestWire(alloc: std.mem.Allocator, spec: FetchRequestSpec): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, spec.method);
-    try out.append(alloc, ' ');
-    try out.appendSlice(alloc, spec.path);
-    try out.appendSlice(alloc, " HTTP/1.1\r\nHost: ");
-    try out.appendSlice(alloc, spec.host);
-    try out.appendSlice(alloc, "\r\nUser-Agent: ");
-    try out.appendSlice(alloc, spec.user_agent);
-    try out.appendSlice(alloc, "\r\n");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(spec.method);
+    try out.appendByte(' ');
+    try out.appendSlice(spec.path);
+    try out.appendSlice(" HTTP/1.1\r\nHost: ");
+    try out.appendSlice(spec.host);
+    try out.appendSlice("\r\nUser-Agent: ");
+    try out.appendSlice(spec.user_agent);
+    try out.appendSlice("\r\n");
     if (ct := spec.content_type) {
-        try out.appendSlice(alloc, "Content-Type: ");
-        try out.appendSlice(alloc, ct);
-        try out.appendSlice(alloc, "\r\n");
+        try out.appendSlice("Content-Type: ");
+        try out.appendSlice(ct);
+        try out.appendSlice("\r\n");
     }
     if (ck := spec.cookie_header) {
         if (ck.len > 0) {
-            try out.appendSlice(alloc, "Cookie: ");
-            try out.appendSlice(alloc, ck);
-            try out.appendSlice(alloc, "\r\n");
+            try out.appendSlice("Cookie: ");
+            try out.appendSlice(ck);
+            try out.appendSlice("\r\n");
         }
     }
     if (b := spec.body) {
         let cl_buf: [32]u8 = undefined;
         const cl = std.fmt.bufPrint(&cl_buf, "Content-Length: {d}\r\n", .{b.len}) catch "";
-        try out.appendSlice(alloc, cl);
-        try out.appendSlice(alloc, "\r\n");
-        try out.appendSlice(alloc, b);
+        try out.appendSlice(cl);
+        try out.appendSlice("\r\n");
+        try out.appendSlice(b);
     } else {
-        try out.appendSlice(alloc, "\r\n");
+        try out.appendSlice("\r\n");
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub fn isRedirectStatus(status: u16): bool {

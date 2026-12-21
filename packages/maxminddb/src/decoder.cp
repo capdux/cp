@@ -302,13 +302,13 @@ pub struct Decoder {
                 };
             },
             .array => {
-                let items = try alloc.alloc(Value, size);
+                let items = try unsafe { alloc.alloc(Value, size) };
                 let decoded_count: usize = 0;
                 errdefer {
                     for (k of 0..decoded_count) {
                         items[k].deinit(alloc);
                     }
-                    alloc.free(items);
+                    unsafe { alloc.free(items); }
                 }
                 let cur = pos;
                 for (i of 0..size) {
@@ -323,13 +323,13 @@ pub struct Decoder {
                 };
             },
             .map => {
-                let entries = try alloc.alloc(MapEntry, size);
+                let entries = try unsafe { alloc.alloc(MapEntry, size) };
                 let decoded_count: usize = 0;
                 errdefer {
                     for (k of 0..decoded_count) {
                         entries[k].value.deinit(alloc);
                     }
-                    alloc.free(entries);
+                    unsafe { alloc.free(entries); }
                 }
                 let cur = pos;
                 for (i of 0..size) {

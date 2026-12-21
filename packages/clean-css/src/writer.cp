@@ -16,6 +16,8 @@ import {
 import { CleanCssContext, FormatOptions } from "./options.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 // ---------------------------------------------------------------------------
 // Serializer state
 // ---------------------------------------------------------------------------
@@ -109,19 +111,18 @@ pub fn serializeSourceMap(
     original_content: string,
 ): string! {
     * = styles;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    out.appendSlice(allocator, "{\"version\":3,\"sources\":[\"")?;
+    out.appendSlice("{\"version\":3,\"sources\":[\"")?;
     let sname = if (source_name.len > 0) source_name else "$stdin";
     appendJsonEscaped(allocator, *out, sname)?;
-    out.appendSlice(allocator, "\"],\"names\":[],\"mappings\":\"AAAA\"")?;
+    out.appendSlice("\"],\"names\":[],\"mappings\":\"AAAA\"")?;
     if (include_content) {
-        out.appendSlice(allocator, ",\"sourcesContent\":[\"")?;
+        out.appendSlice(",\"sourcesContent\":[\"")?;
         appendJsonEscaped(allocator, *out, original_content)?;
-        out.appendSlice(allocator, "\"]")?;
+        out.appendSlice("\"]")?;
     }
-    out.append(allocator, '}')?;
+    out.appendByte('}')?;
     return out.toOwnedSlice(allocator);
 }
 

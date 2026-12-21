@@ -2,6 +2,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Error set for IP and socket address parsing.
 pub error AddrParseError {
     EmptyInput,
@@ -132,7 +134,7 @@ pub struct Ipv6Addr {
     pub fn format(allocator: std.mem.Allocator): ([]u8)! {
         if (v4 := _.toIpv4Mapped()) {
             const v4_str = try v4.format(allocator);
-            defer allocator.free(v4_str);
+            defer { unsafe { allocator.free(v4_str); } }
             return std.fmt.allocPrint(allocator, "::ffff:{s}", .{v4_str});
         }
 
@@ -154,24 +156,23 @@ pub struct Ipv6Addr {
             }
         }
 
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
         let idx: usize = 0;
         while (idx < 8) {
             if (best_len >= 2 and idx == best_start) {
-                try buf.appendSlice(allocator, "::");
+                try buf.appendSlice("::");
                 idx += best_len;
                 continue;
             }
             if (idx > 0 and !(best_len >= 2 and idx == best_start + best_len)) {
-                try buf.append(allocator, ':');
+                try buf.appendByte(':');
             }
             let tmp: [8]u8 = undefined;
             const seg_s = std.fmt.bufPrint(&tmp, "{x}", .{_.segments[idx]}) catch "0";
-            try buf.appendSlice(allocator, seg_s);
+            try buf.appendSlice(seg_s);
             idx += 1;
         }
-        return buf.toOwnedSlice(allocator);
+        return buf.toOwnedSlice();
     }
 }
 
@@ -222,7 +223,7 @@ pub struct SocketAddrV4 {
 
     pub fn format(allocator: std.mem.Allocator): ([]u8)! {
         const ip_s = try _.ip.format(allocator);
-        defer allocator.free(ip_s);
+        defer { unsafe { allocator.free(ip_s); } }
         return std.fmt.allocPrint(allocator, "{s}:{d}", .{ ip_s, _.port });
     }
 }
@@ -240,7 +241,7 @@ pub struct SocketAddrV6 {
 
     pub fn format(allocator: std.mem.Allocator): ([]u8)! {
         const ip_s = try _.ip.format(allocator);
-        defer allocator.free(ip_s);
+        defer { unsafe { allocator.free(ip_s); } }
         return std.fmt.allocPrint(allocator, "[{s}]:{d}", .{ ip_s, _.port });
     }
 }

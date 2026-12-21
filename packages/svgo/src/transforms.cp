@@ -2,6 +2,8 @@
 // Ported from svgo@4.1.0 plugins/_transforms.js, plugins/convertTransform.js & plugins/applyTransforms.js
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { isSpace, isAlpha, isDigit } from "cap:ascii";
 import { roundFloat, formatCompactFloat, PathData, PathItem, parsePathData, stringifyPathData, convertPathToAbsolute, StringifyPathOptions } from "./path_parser.cp";
 import { XastDoc, NO_NODE } from "./xast.cp";
@@ -396,15 +398,14 @@ pub fn js2transform(
     items: []const TransformItem,
     params: ConvertTransformParams,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
-        if (i > 0) try out.append(alloc, ' ');
+        if (i > 0) try out.appendByte(' ');
         const it = items[i];
-        try out.appendSlice(alloc, it.name());
-        try out.append(alloc, '(');
+        try out.appendSlice(it.name());
+        try out.appendByte('(');
 
         let k: u8 = 0;
         while (k < it.len) : (k += 1) {
@@ -415,18 +416,18 @@ pub fn js2transform(
                 .Translate => params.float_precision,
             };
             const num_s = try formatCompactFloat(alloc, it.data[k], prec, params.leading_zero);
-            defer alloc.free(num_s);
+            defer { unsafe { alloc.free(num_s); } }
             if (k > 0) {
                 if (!(params.negative_extra_space && num_s.len > 0 && num_s[0] == '-')) {
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                 }
             }
-            try out.appendSlice(alloc, num_s);
+            try out.appendSlice(num_s);
         }
 
-        try out.append(alloc, ')');
+        try out.appendByte(')');
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Optimizes an SVG `transform` attribute string and returns the shortest representation.
@@ -437,13 +438,13 @@ pub fn optimizeTransformString(
 ): []u8! {
     let parsed = try transform2js(alloc, transform_str);
     defer parsed.deinit(alloc);
-    if (parsed.items.len == 0) return try alloc.dupe(u8, "");
+    if (parsed.items.len == 0) return try unsafe { alloc.dupe(u8, "") };
 
     // Candidate 1: simplified original list
     let simp1 = try simplifyTransforms(alloc, parsed.items, params);
     defer simp1.deinit(alloc);
     const str1 = try js2transform(alloc, simp1.items, params);
-    errdefer alloc.free(str1);
+    errdefer { unsafe { alloc.free(str1); } }
 
     if (!params.collapse_into_one && !params.matrix_to_transform) {
         return str1;
@@ -456,7 +457,7 @@ pub fn optimizeTransformString(
     let simp2 = try simplifyTransforms(alloc, decomp.items, params);
     defer simp2.deinit(alloc);
     const str2 = try js2transform(alloc, simp2.items, params);
-    defer alloc.free(str2);
+    defer { unsafe { alloc.free(str2); } }
 
     // Candidate 3: single matrix(...)
     let mat_arr: [1]TransformItem = [
@@ -465,7 +466,7 @@ pub fn optimizeTransformString(
     let simp3 = try simplifyTransforms(alloc, mat_arr[0..1], params);
     defer simp3.deinit(alloc);
     const str3 = try js2transform(alloc, simp3.items, params);
-    defer alloc.free(str3);
+    defer { unsafe { alloc.free(str3); } }
 
     // Pick shortest among str1, str2, str3
     let best: []const u8 = str1;
@@ -482,15 +483,15 @@ pub fn optimizeTransformString(
     if (best_is_str1) {
         return str1;
     }
-    const result = try alloc.dupe(u8, best);
-    alloc.free(str1);
+    const result = try unsafe { alloc.dupe(u8, best) };
+    unsafe { alloc.free(str1); }
     return result;
 }
 
 /// Runs the `convertTransform` plugin across all elements in `doc`.
 pub fn runConvertTransform(alloc: std.mem.Allocator, doc: *XastDoc, params: ConvertTransformParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     const transform_attrs_arr: [3][]const u8 = [ "transform", "gradientTransform", "patternTransform" ];
     const transform_attrs: []const []const u8 = &transform_attrs_arr;
@@ -504,7 +505,7 @@ pub fn runConvertTransform(alloc: std.mem.Allocator, doc: *XastDoc, params: Conv
             const aname = transform_attrs[a];
             if (tval := doc.getAttr(nid, aname)) {
                 const optimized = try optimizeTransformString(alloc, tval, params);
-                defer alloc.free(optimized);
+                defer { unsafe { alloc.free(optimized); } }
                 if (optimized.len == 0) {
                     * = doc.removeAttr(nid, aname);
                 } else {
@@ -616,7 +617,7 @@ pub fn applyMatrixToPathData(alloc: std.mem.Allocator, items: []const PathItem, 
 /// Applies `transform` attribute directly into `d` on `<path>` elements when safe.
 pub fn runApplyTransforms(alloc: std.mem.Allocator, doc: *XastDoc, float_precision: i32): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -652,7 +653,7 @@ pub fn runApplyTransforms(alloc: std.mem.Allocator, doc: *XastDoc, float_precisi
 
         const str_opts = StringifyPathOptions{ float_precision: float_precision };
         const new_d = try stringifyPathData(alloc, transformed.items.items, str_opts);
-        defer alloc.free(new_d);
+        defer { unsafe { alloc.free(new_d); } }
 
         try doc.setAttr(nid, "d", new_d);
         * = doc.removeAttr(nid, "transform");
@@ -784,9 +785,9 @@ pub fn applyTranslationToBasicShape(
         const x = std.fmt.parseFloat(f64, doc.getAttr(nid, "x") orelse "0") catch return false;
         const y = std.fmt.parseFloat(f64, doc.getAttr(nid, "y") orelse "0") catch return false;
         const nx = try formatCompactFloat(alloc, x + tx, precision, true);
-        defer alloc.free(nx);
+        defer { unsafe { alloc.free(nx); } }
         const ny = try formatCompactFloat(alloc, y + ty, precision, true);
-        defer alloc.free(ny);
+        defer { unsafe { alloc.free(ny); } }
         try doc.setAttr(nid, "x", nx);
         try doc.setAttr(nid, "y", ny);
         return true;
@@ -795,9 +796,9 @@ pub fn applyTranslationToBasicShape(
         const cx = std.fmt.parseFloat(f64, doc.getAttr(nid, "cx") orelse "0") catch return false;
         const cy = std.fmt.parseFloat(f64, doc.getAttr(nid, "cy") orelse "0") catch return false;
         const ncx = try formatCompactFloat(alloc, cx + tx, precision, true);
-        defer alloc.free(ncx);
+        defer { unsafe { alloc.free(ncx); } }
         const ncy = try formatCompactFloat(alloc, cy + ty, precision, true);
-        defer alloc.free(ncy);
+        defer { unsafe { alloc.free(ncy); } }
         try doc.setAttr(nid, "cx", ncx);
         try doc.setAttr(nid, "cy", ncy);
         return true;
@@ -808,13 +809,13 @@ pub fn applyTranslationToBasicShape(
         const x2 = std.fmt.parseFloat(f64, doc.getAttr(nid, "x2") orelse "0") catch return false;
         const y2 = std.fmt.parseFloat(f64, doc.getAttr(nid, "y2") orelse "0") catch return false;
         const nx1 = try formatCompactFloat(alloc, x1 + tx, precision, true);
-        defer alloc.free(nx1);
+        defer { unsafe { alloc.free(nx1); } }
         const ny1 = try formatCompactFloat(alloc, y1 + ty, precision, true);
-        defer alloc.free(ny1);
+        defer { unsafe { alloc.free(ny1); } }
         const nx2 = try formatCompactFloat(alloc, x2 + tx, precision, true);
-        defer alloc.free(nx2);
+        defer { unsafe { alloc.free(nx2); } }
         const ny2 = try formatCompactFloat(alloc, y2 + ty, precision, true);
-        defer alloc.free(ny2);
+        defer { unsafe { alloc.free(ny2); } }
         try doc.setAttr(nid, "x1", nx1);
         try doc.setAttr(nid, "y1", ny1);
         try doc.setAttr(nid, "x2", nx2);

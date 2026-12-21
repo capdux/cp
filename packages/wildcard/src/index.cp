@@ -70,8 +70,8 @@ pub struct WildcardMatcher {
 
     pub static fn init(alloc: std.mem.Allocator, text: []const u8, separator: ([]const u8)?): !WildcardMatcher {
         const raw_parts = try splitParts(alloc, text, separator);
-        defer alloc.free(raw_parts);
-        let parts = try alloc.alloc(WildcardPart, raw_parts.len);
+        defer { unsafe { alloc.free(raw_parts); } }
+        let parts = try unsafe { alloc.alloc(WildcardPart, raw_parts.len) };
         for (i of 0..raw_parts.len) parts[i] = classifyPart(raw_parts[i]);
         return WildcardMatcher {
             alloc: alloc, text: text,
@@ -80,7 +80,7 @@ pub struct WildcardMatcher {
         };
     }
 
-    pub fn deinit() { _.alloc.free(_.parts); }
+    pub fn deinit() { unsafe { _.alloc.free(_.parts); } }
 
     pub fn matchString(alloc: std.mem.Allocator, input: []const u8): !([][]const u8)? {
         if (!_.has_wild && !std.mem.eql(u8, _.text, input)) return null;
@@ -96,12 +96,12 @@ pub struct WildcardMatcher {
                 matched = false;
             }
         }
-        if (!matched) { alloc.free(test_parts); return null; }
+        if (!matched) { unsafe { alloc.free(test_parts); } return null; }
         return test_parts;
     }
 
     pub fn isMatch(input: []const u8): !bool {
-        if (parts := try _.matchString(_.alloc, input)) { _.alloc.free(parts); return true; }
+        if (parts := try _.matchString(_.alloc, input)) { unsafe { _.alloc.free(parts); } return true; }
         return false;
     }
 

@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const MacroAttrError = error{
     EmptyMacroPath,
     InvalidMacroPath,
@@ -115,19 +117,18 @@ pub fn expandDerive(
     defer targets.deinit(allocator);
     if (targets.items.len == 0) return MacroAttrError.EmptyDeriveList;
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    try out.appendSlice(allocator, item_src);
+    try out.appendSlice(item_src);
     let i: usize = 0;
     while (i < targets.items.len) {
         const t = targets.items[i];
         const call = try std.fmt.allocPrint(allocator, "\n\n{s}! {{\n    {s}\n}}", .{ t.path, item_src });
-        defer allocator.free(call);
-        try out.appendSlice(allocator, call);
+        defer { unsafe { allocator.free(call); } }
+        try out.appendSlice(call);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Parse a comma-separated list of macro targets (for `#[macro_rules_derive(A!, B, c::D!)]`).
@@ -162,37 +163,35 @@ pub struct AttributeAlias {
 
     /// Generate the `macro_rules! <alias_name>` definition that expands to all bundled attributes + `$it`.
     pub fn generateMacroRules(allocator: std.mem.Allocator): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         const hdr = try std.fmt.allocPrint(allocator, "macro_rules! {s} {{\n    ( $($it:item)* ) => (\n", .{_.alias_name});
-        defer allocator.free(hdr);
-        try out.appendSlice(allocator, hdr);
+        defer { unsafe { allocator.free(hdr); } }
+        try out.appendSlice(hdr);
 
-        try out.appendSlice(allocator, "        $(\n");
+        try out.appendSlice("        $(\n");
         let i: usize = 0;
         while (i < _.expanded_attrs.len) {
             const line = try std.fmt.allocPrint(allocator, "            {s}\n", .{_.expanded_attrs[i]});
-            defer allocator.free(line);
-            try out.appendSlice(allocator, line);
+            defer { unsafe { allocator.free(line); } }
+            try out.appendSlice(line);
             i += 1;
         }
-        try out.appendSlice(allocator, "            $it\n        )*\n    );\n}");
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice("            $it\n        )*\n    );\n}");
+        return out.toOwnedSlice();
     }
 
     /// Directly apply this alias to `item_src` by prepending every bundled attribute.
     pub fn applyToItem(allocator: std.mem.Allocator, item_src: []const u8): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         let i: usize = 0;
         while (i < _.expanded_attrs.len) {
-            try out.appendSlice(allocator, _.expanded_attrs[i]);
-            try out.append(allocator, '\n');
+            try out.appendSlice(_.expanded_attrs[i]);
+            try out.appendByte('\n');
             i += 1;
         }
-        try out.appendSlice(allocator, item_src);
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice(item_src);
+        return out.toOwnedSlice();
     }
 }
 
@@ -238,14 +237,14 @@ pub fn expandApplyChain(
     macro_paths: []const []const u8,
     item_src: []const u8,
 ): ![]u8 {
-    let current = try allocator.dupe(u8, item_src);
-    errdefer allocator.free(current);
+    let current = try unsafe { allocator.dupe(u8, item_src) };
+    errdefer { unsafe { allocator.free(current); } }
 
     let idx = macro_paths.len;
     while (idx > 0) {
         idx -= 1;
         const next_s = try expandApply(allocator, macro_paths[idx], current);
-        allocator.free(current);
+        unsafe { allocator.free(current); }
         current = next_s;
     }
     return current;
@@ -445,17 +444,16 @@ pub fn isBuiltinAttrName(name: []const u8): bool {
 
 /// Build a comma-separated list of normalized macro paths from a slice of names.
 pub fn joinMacroList(allocator: std.mem.Allocator, names: []const []const u8): ![]u8 {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < names.len) {
-        if (i > 0) try out.appendSlice(allocator, ", ");
+        if (i > 0) try out.appendSlice(", ");
         const norm = try normalizeMacroPath(allocator, names[i]);
-        defer allocator.free(norm);
-        try out.appendSlice(allocator, norm);
+        defer { unsafe { allocator.free(norm); } }
+        try out.appendSlice(norm);
         i += 1;
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 /// Split an expanded `#[macro_rules_derive]` output into non-empty block count.
@@ -478,7 +476,7 @@ pub fn applyAliasAndMacro(
     item_src: []const u8,
 ): ![]u8 {
     const aliased = try alias.applyToItem(allocator, item_src);
-    defer allocator.free(aliased);
+    defer { unsafe { allocator.free(aliased); } }
     return expandApply(allocator, macro_path, aliased);
 }
 

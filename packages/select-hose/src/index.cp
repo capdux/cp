@@ -80,15 +80,15 @@ pub struct Hose {
     }
 
     pub fn reemit(*_): !void {
-        const buffered = try _.socket.allocator.dupe(u8, _.buffer.items);
-        defer _.socket.allocator.free(buffered);
+        const buffered = try unsafe { _.socket.allocator.dupe(u8, _.buffer.items) };
+        defer { unsafe { _.socket.allocator.free(buffered); } }
         _.buffer.clearRetainingCapacity();
         if (_.socket.supports_unshift) {
             try _.socket.unshift(buffered);
             if (_.socket.data_cb != null) {
                 _.socket.resumeStream();
-                const all = try _.socket.allocator.dupe(u8, _.socket.pending_data.items);
-                defer _.socket.allocator.free(all);
+                const all = try unsafe { _.socket.allocator.dupe(u8, _.socket.pending_data.items) };
+                defer { unsafe { _.socket.allocator.free(all); } }
                 _.socket.pending_data.clearRetainingCapacity();
                 _.socket.deliver(all);
             }

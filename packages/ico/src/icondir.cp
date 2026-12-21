@@ -25,14 +25,14 @@ pub struct IconDirEntry {
     /// Frees the raw encoded image data owned by this entry.
     pub fn deinit(*_) {
         if (_.raw_data.len > 0) {
-            _.allocator.free(_.raw_data);
+            unsafe { _.allocator.free(_.raw_data); }
             _.raw_data = &.{};
         }
     }
 
     /// Clones this entry using the same allocator.
     pub fn clone(): IcoError!IconDirEntry {
-        const dup = _.allocator.dupe(u8, _.raw_data) catch return IcoError.OutOfMemory;
+        const dup = unsafe { _.allocator.dupe(u8, _.raw_data) } catch return IcoError.OutOfMemory;
         return IconDirEntry {
             allocator: _.allocator,
             restype: _.restype,
@@ -225,8 +225,8 @@ pub struct IconDir {
         let dir = IconDir.init(allocator, restype);
         errdefer dir.deinit();
 
-        let spans = allocator.alloc(EntrySpan, num_entries) catch return IcoError.OutOfMemory;
-        defer allocator.free(spans);
+        let spans = unsafe { allocator.alloc(EntrySpan, num_entries) } catch return IcoError.OutOfMemory;
+        defer { unsafe { allocator.free(spans); } }
 
         for (i of 0..num_entries) {
             const width_byte = try reader.readU8();
@@ -266,7 +266,7 @@ pub struct IconDir {
             const sp = spans[i];
             const start: usize = @intCast(sp.offset);
             const end: usize = start + @as(usize, @intCast(sp.size));
-            const payload = allocator.dupe(u8, bytes[start..end]) catch return IcoError.OutOfMemory;
+            const payload = unsafe { allocator.dupe(u8, bytes[start..end]) } catch return IcoError.OutOfMemory;
             dir.items.items[i].raw_data = payload;
 
             // If payload header is valid, refine width/height; otherwise defer error until decode().

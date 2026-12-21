@@ -11,28 +11,28 @@ pub struct CommandInfo {
 
     pub static fn init(allocator: std.mem.Allocator, command: []const u8, name: []const u8, prefix_color: []const u8): !CommandInfo {
         return CommandInfo{
-            command: try allocator.dupe(u8, command),
-            name: try allocator.dupe(u8, name),
-            prefix_color: try allocator.dupe(u8, prefix_color),
+            command: try unsafe { allocator.dupe(u8, command) },
+            name: try unsafe { allocator.dupe(u8, name) },
+            prefix_color: try unsafe { allocator.dupe(u8, prefix_color) },
         };
     }
 
     pub fn clone(allocator: std.mem.Allocator): !CommandInfo {
         return CommandInfo{
-            command: try allocator.dupe(u8, _.command),
-            name: try allocator.dupe(u8, _.name),
-            prefix_color: try allocator.dupe(u8, _.prefix_color),
-            cwd: if (c := _.cwd) try allocator.dupe(u8, c) else null,
+            command: try unsafe { allocator.dupe(u8, _.command) },
+            name: try unsafe { allocator.dupe(u8, _.name) },
+            prefix_color: try unsafe { allocator.dupe(u8, _.prefix_color) },
+            cwd: if (c := _.cwd) try unsafe { allocator.dupe(u8, c) } else null,
             raw: _.raw,
             hide: _.hide,
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.command);
-        allocator.free(_.name);
-        allocator.free(_.prefix_color);
-        if (c := _.cwd) allocator.free(c);
+        unsafe { allocator.free(_.command); }
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.prefix_color); }
+        if (c := _.cwd) unsafe { allocator.free(c); }
     }
 }
 
@@ -40,10 +40,10 @@ pub struct CommandInfo {
 pub fn stripOuterQuotes(allocator: std.mem.Allocator, cmd: []const u8): ![]u8 {
     if (cmd.len >= 2) {
         if ((cmd[0] == '"' && cmd[cmd.len - 1] == '"') || (cmd[0] == '\'' && cmd[cmd.len - 1] == '\'')) {
-            return try allocator.dupe(u8, cmd[1 .. cmd.len - 1]);
+            return try unsafe { allocator.dupe(u8, cmd[1 .. cmd.len - 1]) };
         }
     }
-    return try allocator.dupe(u8, cmd);
+    return try unsafe { allocator.dupe(u8, cmd) };
 }
 
 // Mirrors dist/lib/command-parser/expand-shortcut.js
@@ -62,17 +62,17 @@ pub fn expandShortcut(allocator: std.mem.Allocator, info: CommandInfo): !Command
             while (sp < rest.len && rest[sp] != ' ' && rest[sp] != '\t') sp += 1;
             const script_name = rest[0..sp];
             const new_cmd = try std.fmt.allocPrint(allocator, "{s}{s}", .{ expansions[idx], rest });
-            errdefer allocator.free(new_cmd);
+            errdefer { unsafe { allocator.free(new_cmd); } }
             const new_name = if (info.name.len > 0)
-                try allocator.dupe(u8, info.name)
+                try unsafe { allocator.dupe(u8, info.name) }
             else
-                try allocator.dupe(u8, script_name);
-            errdefer allocator.free(new_name);
+                try unsafe { allocator.dupe(u8, script_name) };
+            errdefer { unsafe { allocator.free(new_name); } }
             return CommandInfo{
                 command: new_cmd,
                 name: new_name,
-                prefix_color: try allocator.dupe(u8, info.prefix_color),
-                cwd: if (c := info.cwd) try allocator.dupe(u8, c) else null,
+                prefix_color: try unsafe { allocator.dupe(u8, info.prefix_color) },
+                cwd: if (c := info.cwd) try unsafe { allocator.dupe(u8, c) } else null,
                 raw: info.raw,
                 hide: info.hide,
             };
@@ -101,7 +101,7 @@ pub fn expandWildcard(allocator: std.mem.Allocator, info: CommandInfo, available
         }
     }
     const runner = matched_runner orelse {
-        let single = try allocator.alloc(CommandInfo, 1);
+        let single = try unsafe { allocator.alloc(CommandInfo, 1) };
         single[0] = try info.clone(allocator);
         return single;
     };
@@ -113,7 +113,7 @@ pub fn expandWildcard(allocator: std.mem.Allocator, info: CommandInfo, available
     const trailing_args = rest[sp..];
 
     const star_pos = std.mem.indexOfScalar(u8, script_glob, '*') orelse {
-        let single = try allocator.alloc(CommandInfo, 1);
+        let single = try unsafe { allocator.alloc(CommandInfo, 1) };
         single[0] = try info.clone(allocator);
         return single;
     };
@@ -126,12 +126,12 @@ pub fn expandWildcard(allocator: std.mem.Allocator, info: CommandInfo, available
             omission = script_glob[om_start + 2 .. om_end];
             glob_clean = try std.fmt.allocPrint(allocator, "{s}{s}", .{ script_glob[0..om_start], script_glob[om_end + 1 ..] });
         } else {
-            glob_clean = try allocator.dupe(u8, script_glob);
+            glob_clean = try unsafe { allocator.dupe(u8, script_glob) };
         }
     } else {
-        glob_clean = try allocator.dupe(u8, script_glob);
+        glob_clean = try unsafe { allocator.dupe(u8, script_glob) };
     }
-    defer allocator.free(glob_clean);
+    defer { unsafe { allocator.free(glob_clean); } }
 
     const clean_star = std.mem.indexOfScalar(u8, glob_clean, '*') orelse star_pos;
     const pre = glob_clean[0..clean_star];
@@ -154,14 +154,14 @@ pub fn expandWildcard(allocator: std.mem.Allocator, info: CommandInfo, available
         }
         if (captured := matchWildcard(script, pre, post)) {
             const new_cmd = try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ runner, script, trailing_args });
-            errdefer allocator.free(new_cmd);
+            errdefer { unsafe { allocator.free(new_cmd); } }
             const new_name = try std.fmt.allocPrint(allocator, "{s}{s}", .{ custom_prefix, captured });
-            errdefer allocator.free(new_name);
+            errdefer { unsafe { allocator.free(new_name); } }
             try out.append(allocator, CommandInfo{
                 command: new_cmd,
                 name: new_name,
-                prefix_color: try allocator.dupe(u8, info.prefix_color),
-                cwd: if (c := info.cwd) try allocator.dupe(u8, c) else null,
+                prefix_color: try unsafe { allocator.dupe(u8, info.prefix_color) },
+                cwd: if (c := info.cwd) try unsafe { allocator.dupe(u8, c) } else null,
                 raw: info.raw,
                 hide: info.hide,
             });
@@ -178,7 +178,7 @@ fn quoteArg(allocator: std.mem.Allocator, arg: []const u8): ![]u8 {
             break;
         }
     }
-    if (!needs_quote) return try allocator.dupe(u8, arg);
+    if (!needs_quote) return try unsafe { allocator.dupe(u8, arg) };
     let out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     try out.append(allocator, '\'');
@@ -218,7 +218,7 @@ pub fn expandArguments(allocator: std.mem.Allocator, info: CommandInfo, addition
                         if (k > 0) try out.append(allocator, ' ');
                         k += 1;
                         const q = try quoteArg(allocator, arg);
-                        defer allocator.free(q);
+                        defer { unsafe { allocator.free(q); } }
                         try out.appendSlice(allocator, q);
                     }
                     i = close + 1;
@@ -238,7 +238,7 @@ pub fn expandArguments(allocator: std.mem.Allocator, info: CommandInfo, addition
                 if (parsed_idx >= 1) {
                     if (parsed_idx <= additional_args.len) {
                         const q = try quoteArg(allocator, additional_args[parsed_idx - 1]);
-                        defer allocator.free(q);
+                        defer { unsafe { allocator.free(q); } }
                         try out.appendSlice(allocator, q);
                     }
                     i = close + 1;
@@ -252,9 +252,9 @@ pub fn expandArguments(allocator: std.mem.Allocator, info: CommandInfo, addition
 
     return CommandInfo{
         command: try out.toOwnedSlice(allocator),
-        name: try allocator.dupe(u8, info.name),
-        prefix_color: try allocator.dupe(u8, info.prefix_color),
-        cwd: if (c := info.cwd) try allocator.dupe(u8, c) else null,
+        name: try unsafe { allocator.dupe(u8, info.name) },
+        prefix_color: try unsafe { allocator.dupe(u8, info.prefix_color) },
+        cwd: if (c := info.cwd) try unsafe { allocator.dupe(u8, c) } else null,
         raw: info.raw,
         hide: info.hide,
     };

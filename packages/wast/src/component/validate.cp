@@ -12,6 +12,8 @@ import { Component, ComponentKind, ComponentFieldKind } from "./component.cp";
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Validation report for a Component Model `Component`.
 pub struct ComponentValidationReport {
     pub issues: std.ArrayListUnmanaged(ValidationIssue),
@@ -69,11 +71,9 @@ pub fn validateComponent(alloc: std.mem.Allocator, comp: *const Component): Comp
 
     if (comp.kind == ComponentKind.Binary) return rep;
 
-    let seen_imports = std.ArrayListUnmanaged([]const u8).empty;
-    defer seen_imports.deinit(alloc);
+    let seen_imports = ManagedVec<[]const u8>.init(alloc);
 
-    let seen_exports = std.ArrayListUnmanaged([]const u8).empty;
-    defer seen_exports.deinit(alloc);
+    let seen_exports = ManagedVec<[]const u8>.init(alloc);
 
     for (f of comp.fields.items) {
         switch (f.kind) {
@@ -147,7 +147,7 @@ pub fn validateComponent(alloc: std.mem.Allocator, comp: *const Component): Comp
                         break;
                     }
                 }
-                try seen_imports.append(alloc, imp.name);
+                try seen_imports.push(imp.name);
                 switch (imp.desc.kind) {
                     ComponentExternDescKind.CoreModule => rep.core_modules += 1,
                     ComponentExternDescKind.Func => rep.comp_funcs += 1,
@@ -165,7 +165,7 @@ pub fn validateComponent(alloc: std.mem.Allocator, comp: *const Component): Comp
                         break;
                     }
                 }
-                try seen_exports.append(alloc, exp.name);
+                try seen_exports.push(exp.name);
                 incrementSort(&rep, exp.sort);
             },
             else => {},

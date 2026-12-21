@@ -1,5 +1,7 @@
 // Source: npm/set-value@4.1.0 (https://github.com/jonschlinkert/set-value, MIT) | Upstream LOC: 169 -> CP LOC: 201 (118.9%)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { strEq, findByte, trim } from "cap:ascii";
 
 pub const SetValueError = error{ UnsafeKey, OutOfMemory };
@@ -23,9 +25,9 @@ pub fn validateKey(key: string): SetValueError!void {
 
 pub fn freeSegments(allocator: std.mem.Allocator, segments: []const PathSegment) {
     for (seg of segments) {
-        if (seg == .key) allocator.free(seg.key);
+        if (seg == .key) unsafe { allocator.free(seg.key); }
     }
-    allocator.free(segments);
+    unsafe { allocator.free(segments); }
 }
 
 fn pushPart(allocator: std.mem.Allocator, parts: *std.ArrayList(PathSegment), raw: string): SetValueError!void {
@@ -37,30 +39,29 @@ fn pushPart(allocator: std.mem.Allocator, parts: *std.ArrayList(PathSegment), ra
             return;
         }
     }
-    try parts.append(allocator, PathSegment{ .key = try allocator.dupe(u8, raw) });
+    try parts.append(allocator, PathSegment{ .key = try unsafe { allocator.dupe(u8, raw) } });
 }
 
 pub fn splitString(allocator: std.mem.Allocator, input: string, options: Options): SetValueError![]PathSegment {
     const sep = options.separator;
     const preserve = if (sep == '/') false else options.preservePaths;
     if (preserve && findByte(input, '/', 0) != null) {
-        let one = try allocator.alloc(PathSegment, 1);
-        one[0] = PathSegment{ .key = try allocator.dupe(u8, input) };
+        let one = try unsafe { allocator.alloc(PathSegment, 1) };
+        one[0] = PathSegment{ .key = try unsafe { allocator.dupe(u8, input) } };
         return one;
     }
     let parts = std.ArrayList(PathSegment).empty;
     errdefer {
-        for (p of parts.items) { if (p == .key) allocator.free(p.key); }
+        for (p of parts.items) { if (p == .key) unsafe { allocator.free(p.key); } }
         parts.deinit(allocator);
     }
-    let part = std.ArrayList(u8).empty;
-    defer part.deinit(allocator);
+    let part = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
         if (ch == '\\' && i + 1 < input.len) {
             i += 1;
-            try part.append(allocator, input[i]);
+            try part.appendByte(input[i]);
             i += 1;
             continue;
         }
@@ -70,7 +71,7 @@ pub fn splitString(allocator: std.mem.Allocator, input: string, options: Options
             i += 1;
             continue;
         }
-        try part.append(allocator, ch);
+        try part.appendByte(ch);
         i += 1;
     }
     if (part.items.len > 0) try pushPart(allocator, &parts, part.items);
@@ -96,7 +97,7 @@ pub struct SplitCache {
     pub fn clear(*_) {
         let it = _.entries.iterator();
         while (entry := it.next()) {
-            _.allocator.free(entry.key_ptr.*);
+            unsafe { _.allocator.free(entry.key_ptr.*); }
             freeSegments(_.allocator, entry.value_ptr.*);
         }
         _.entries.clearRetainingCapacity();
@@ -106,7 +107,7 @@ pub struct SplitCache {
             input, options.separator, options.preservePaths, options.merge,
         });
         if (existing := _.entries.get(memo_key)) {
-            _.allocator.free(memo_key);
+            unsafe { _.allocator.free(memo_key); }
             return existing;
         }
         const segs = try split(_.allocator, input, options);
@@ -125,7 +126,7 @@ fn mergeObjects(allocator: std.mem.Allocator, dst: *std.json.ObjectMap, src: std
     let it = src.iterator();
     while (entry := it.next()) {
         try validateKey(entry.key_ptr.*);
-        try dst.put(allocator, try allocator.dupe(u8, entry.key_ptr.*), entry.value_ptr.*);
+        try dst.put(allocator, try unsafe { allocator.dupe(u8, entry.key_ptr.*) }, entry.value_ptr.*);
     }
 }
 
@@ -141,7 +142,7 @@ fn assignProp(allocator: std.mem.Allocator, container: *std.json.Value, seg: Pat
                     if (existing.* == .object) { try mergeObjects(allocator, &existing.object, v.object); return; }
                 }
             }
-            try container.object.put(allocator, try allocator.dupe(u8, k), v);
+            try container.object.put(allocator, try unsafe { allocator.dupe(u8, k) }, v);
         },
         .index => |idx| {
             if (container.* == .array) {
@@ -152,7 +153,7 @@ fn assignProp(allocator: std.mem.Allocator, container: *std.json.Value, seg: Pat
                 else slot.* = v;
             } else if (container.* == .object) {
                 const k = try std.fmt.allocPrint(allocator, "{d}", .{idx});
-                if (value == null) { * = container.object.orderedRemove(k); allocator.free(k); return; }
+                if (value == null) { * = container.object.orderedRemove(k); unsafe { allocator.free(k); } return; }
                 try container.object.put(allocator, k, value.?);
             }
         },
@@ -164,7 +165,7 @@ fn stepInto(allocator: std.mem.Allocator, container: *std.json.Value, seg: PathS
     switch (seg) {
         .key => |k| {
             try validateKey(k);
-            const gop = try container.object.getOrPut(allocator, try allocator.dupe(u8, k));
+            const gop = try container.object.getOrPut(allocator, try unsafe { allocator.dupe(u8, k) });
             if (!gop.found_existing) gop.value_ptr.* = std.json.Value.null;
             slot = gop.value_ptr;
         },

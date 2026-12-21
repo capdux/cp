@@ -2,6 +2,8 @@
 // Ported from `crates.io/cranelift-isle@0.138.1/src/sema.rs` (Part 2: TermEnv & Rules).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Pos, Files } from "./files.cp";
 import { IsleError, Span } from "./error.cp";
 import { logTrace } from "./log.cp";
@@ -78,8 +80,8 @@ pub struct ExternalSig {
     pub ret_kind: ReturnKind = ReturnKind.Plain;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.func_name.len > 0) alloc.free(_.func_name);
-        if (_.full_name.len > 0) alloc.free(_.full_name);
+        if (_.func_name.len > 0) unsafe { alloc.free(_.func_name); }
+        if (_.full_name.len > 0) unsafe { alloc.free(_.full_name); }
         _.param_tys.deinit(alloc);
         _.ret_tys.deinit(alloc);
     }
@@ -260,24 +262,23 @@ pub struct Term {
         let infallible = false;
         if (_.kind.extractor_kind.tag == .InternalExtractor) {
             func_name = try std.fmt.allocPrint(alloc, "extractor_{s}", .{tyenv.symName(_.name)});
-            errdefer alloc.free(func_name);
-            full_name = try alloc.dupe(u8, func_name);
+            errdefer { unsafe { alloc.free(func_name); } }
+            full_name = try unsafe { alloc.dupe(u8, func_name) };
             infallible = false;
         } else {
             const ename = tyenv.symName(_.kind.extractor_kind.ext_name);
-            func_name = try alloc.dupe(u8, ename);
-            errdefer alloc.free(func_name);
+            func_name = try unsafe { alloc.dupe(u8, ename) };
+            errdefer { unsafe { alloc.free(func_name); } }
             full_name = try std.fmt.allocPrint(alloc, "C::{s}", .{ename});
             infallible = _.kind.extractor_kind.infallible;
         }
         errdefer {
-            alloc.free(func_name);
-            alloc.free(full_name);
+            unsafe { alloc.free(func_name); }
+            unsafe { alloc.free(full_name); }
         }
 
-        let param_tys = std.ArrayListUnmanaged(TypeId).empty;
-        errdefer param_tys.deinit(alloc);
-        try param_tys.append(alloc, _.ret_ty);
+        let param_tys = ManagedVec<TypeId>.init(alloc);
+        try param_tys.push(_.ret_ty);
 
         let ret_tys = std.ArrayListUnmanaged(TypeId).empty;
         errdefer ret_tys.deinit(alloc);
@@ -308,26 +309,25 @@ pub struct Term {
         let full_name: []u8 = "";
         if (_.kind.constructor_kind.tag == .InternalConstructor) {
             func_name = try std.fmt.allocPrint(alloc, "constructor_{s}", .{tyenv.symName(_.name)});
-            errdefer alloc.free(func_name);
-            full_name = try alloc.dupe(u8, func_name);
+            errdefer { unsafe { alloc.free(func_name); } }
+            full_name = try unsafe { alloc.dupe(u8, func_name) };
         } else {
             const cname = tyenv.symName(_.kind.constructor_kind.ext_name);
-            func_name = try alloc.dupe(u8, cname);
-            errdefer alloc.free(func_name);
+            func_name = try unsafe { alloc.dupe(u8, cname) };
+            errdefer { unsafe { alloc.free(func_name); } }
             full_name = try std.fmt.allocPrint(alloc, "C::{s}", .{cname});
         }
         errdefer {
-            alloc.free(func_name);
-            alloc.free(full_name);
+            unsafe { alloc.free(func_name); }
+            unsafe { alloc.free(full_name); }
         }
 
         let param_tys = std.ArrayListUnmanaged(TypeId).empty;
         errdefer param_tys.deinit(alloc);
         try param_tys.appendSlice(alloc, _.arg_tys.items);
 
-        let ret_tys = std.ArrayListUnmanaged(TypeId).empty;
-        errdefer ret_tys.deinit(alloc);
-        try ret_tys.append(alloc, _.ret_ty);
+        let ret_tys = ManagedVec<TypeId>.init(alloc);
+        try ret_tys.push(_.ret_ty);
 
         const ret_kind = if (_.kind.flags.multi)
             ReturnKind.Iterator
@@ -381,7 +381,7 @@ pub struct SemaPattern {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (sp := _.subpat) {
             sp.deinit(alloc);
-            alloc.destroy(sp);
+            unsafe { alloc.destroy(sp); }
             _.subpat = null;
         }
         let i: usize = 0;
@@ -402,7 +402,7 @@ pub struct SemaLetBinding {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (e := _.expr) {
             e.deinit(alloc);
-            alloc.destroy(e);
+            unsafe { alloc.destroy(e); }
             _.expr = null;
         }
     }
@@ -446,7 +446,7 @@ pub struct SemaExpr {
         _.bindings.deinit(alloc);
         if (b := _.body) {
             b.deinit(alloc);
-            alloc.destroy(b);
+            unsafe { alloc.destroy(b); }
             _.body = null;
         }
     }
@@ -495,7 +495,7 @@ pub struct SemaRule {
     /// Return a human-readable identifier for this rule (either its name or `file line N`).
     pub fn identifier(alloc: std.mem.Allocator, tyenv: *const TypeEnv, files: *const Files): ![]u8 {
         if (sym := _.name) {
-            return alloc.dupe(u8, tyenv.symName(sym));
+            return unsafe { alloc.dupe(u8, tyenv.symName(sym)) };
         }
         return _.pos.prettyPrintLine(alloc, files);
     }
@@ -693,38 +693,38 @@ pub struct TermEnv {
             const name = try tyenv.internMut(alloc, decl.term);
             if (tid := _.term_map.get(name)) {
                 const msg = try std.fmt.allocPrint(alloc, "Duplicate decl for '{s}'", .{decl.term.name});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 try tyenv.reportError(alloc, decl.pos, msg);
                 try tyenv.reportError(alloc, _.terms.items[tid].decl_pos, msg);
             }
             if (decl.multi and decl.partial) {
                 const msg = try std.fmt.allocPrint(alloc, "Term '{s}' can't be both multi and partial", .{decl.term.name});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 try tyenv.reportError(alloc, decl.pos, msg);
             }
 
-            let arg_tys = std.ArrayListUnmanaged(TypeId).empty;
+            let arg_tys = ManagedVec<TypeId>.init(alloc);
             let ok_args = true;
             for (arg_id of decl.arg_tys.items) {
                 if (atid := tyenv.getTypeByName(arg_id)) {
-                    try arg_tys.append(alloc, atid);
+                    try arg_tys.push(atid);
                 } else {
                     const msg = try std.fmt.allocPrint(alloc, "Unknown arg type: '{s}'", .{arg_id.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, arg_id.pos, msg);
                     ok_args = false;
                 }
             }
             if (!ok_args) {
-                arg_tys.deinit(alloc);
+                arg_tys.deinit();
                 continue;
             }
 
             const ret_ty = tyenv.getTypeByName(decl.ret_ty) orelse {
                 const msg = try std.fmt.allocPrint(alloc, "Unknown return type: '{s}'", .{decl.ret_ty.name});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 try tyenv.reportError(alloc, decl.ret_ty.pos, msg);
-                arg_tys.deinit(alloc);
+                arg_tys.deinit();
                 continue;
             };
 
@@ -759,7 +759,7 @@ pub struct TermEnv {
                 for (variant of sty.variants.items) {
                     if (_.term_map.contains(variant.fullname)) {
                         const msg = try std.fmt.allocPrint(alloc, "Duplicate enum variant constructor: '{s}'", .{tyenv.symName(variant.fullname)});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, sty.pos, msg);
                         break;
                     }
@@ -781,7 +781,7 @@ pub struct TermEnv {
             } else if (sty.kind == .Struct) {
                 if (_.term_map.contains(sty.name_sym)) {
                     const msg = try std.fmt.allocPrint(alloc, "Duplicate struct constructor: '{s}'", .{tyenv.symName(sty.name_sym)});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, sty.pos, msg);
                 } else {
                     const tid: TermId = _.terms.items.len;
@@ -846,7 +846,7 @@ pub struct TermEnv {
                     try callees.append(alloc, tid);
                 } else {
                     const msg = try std.fmt.allocPrint(alloc, "`{s}` extractor definition references unknown term `{s}`", .{ ext_name, pat.ident.name });
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, pat.pos, msg);
                 }
                 for (arg of pat.args.items) {
@@ -876,8 +876,7 @@ pub struct TermEnv {
             }
             call_graph.deinit(alloc);
         }
-        let roots = std.ArrayListUnmanaged(TermId).empty;
-        defer roots.deinit(alloc);
+        let roots = ManagedVec<TermId>.init(alloc);
 
         for (def of defs) {
             if (def.kind != .Extractor) continue;
@@ -899,7 +898,7 @@ pub struct TermEnv {
                 old.* = callees;
             } else {
                 try call_graph.put(alloc, term_id, callees);
-                try roots.append(alloc, term_id);
+                try roots.push(term_id);
             }
 
             let td = &_.terms.items[term_id];
@@ -947,7 +946,7 @@ pub struct TermEnv {
                 let td = &_.terms.items[caller];
                 if (td.kind.tag == .Decl and td.kind.extractor_kind.tag == .InternalExtractor) {
                     const msg = try std.fmt.allocPrint(alloc, "`{s}` extractor definition is recursive", .{tyenv.symName(_.terms.items[root].name)});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, td.kind.extractor_kind.template.pos, msg);
                 }
             }
@@ -961,19 +960,19 @@ pub struct TermEnv {
 
             const inner_id = tyenv.getTypeByName(conv.inner_ty) orelse {
                 const msg = try std.fmt.allocPrint(alloc, "Unknown inner type for converter: '{s}'", .{conv.inner_ty.name});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 try tyenv.reportError(alloc, conv.inner_ty.pos, msg);
                 continue;
             };
             const outer_id = tyenv.getTypeByName(conv.outer_ty) orelse {
                 const msg = try std.fmt.allocPrint(alloc, "Unknown outer type for converter: '{s}'", .{conv.outer_ty.name});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 try tyenv.reportError(alloc, conv.outer_ty.pos, msg);
                 continue;
             };
             const term_id = _.getTermByName(tyenv, conv.term) orelse {
                 const msg = try std.fmt.allocPrint(alloc, "Unknown term for converter: '{s}'", .{conv.term.name});
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 try tyenv.reportError(alloc, conv.term.pos, msg);
                 continue;
             };
@@ -981,7 +980,7 @@ pub struct TermEnv {
             const key = TypePair { inner_ty: inner_id, outer_ty: outer_id };
             if (_.converters.contains(key)) {
                 const msg = try std.fmt.allocPrint(alloc, "Converter already exists for this type pair: '{s}', '{s}'", .{ conv.inner_ty.name, conv.outer_ty.name });
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 try tyenv.reportError(alloc, conv.pos, msg);
                 continue;
             }
@@ -997,7 +996,7 @@ pub struct TermEnv {
                 const func_sym = try tyenv.internMut(alloc, ext.func);
                 const term_id = _.getTermByName(tyenv, ext.term) orelse {
                     const msg = try std.fmt.allocPrint(alloc, "Constructor declared on undefined term '{s}'", .{ext.term.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, ext.pos, msg);
                     continue;
                 };
@@ -1010,7 +1009,7 @@ pub struct TermEnv {
                             },
                             .InternalConstructor => {
                                 const msg = try std.fmt.allocPrint(alloc, "External constructor declared on term that already has rules: {s}", .{ext.term.name});
-                                defer alloc.free(msg);
+                                defer { unsafe { alloc.free(msg); } }
                                 try tyenv.reportError(alloc, ext.pos, msg);
                             },
                             .ExternalConstructor => {
@@ -1020,12 +1019,12 @@ pub struct TermEnv {
                     },
                     .EnumVariant => {
                         const msg = try std.fmt.allocPrint(alloc, "External constructor cannot be defined on enum variant: {s}", .{ext.term.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, ext.pos, msg);
                     },
                     .Struct => {
                         const msg = try std.fmt.allocPrint(alloc, "External constructor cannot be defined on a struct: {s}", .{ext.term.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, ext.pos, msg);
                     },
                 }
@@ -1033,7 +1032,7 @@ pub struct TermEnv {
                 const func_sym = try tyenv.internMut(alloc, ext.func);
                 const term_id = _.getTermByName(tyenv, ext.term) orelse {
                     const msg = try std.fmt.allocPrint(alloc, "Extractor declared on undefined term '{s}'", .{ext.term.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, ext.pos, msg);
                     continue;
                 };
@@ -1061,12 +1060,12 @@ pub struct TermEnv {
                     },
                     .EnumVariant => {
                         const msg = try std.fmt.allocPrint(alloc, "Cannot define extractor for enum variant '{s}'", .{ext.term.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, ext.pos, msg);
                     },
                     .Struct => {
                         const msg = try std.fmt.allocPrint(alloc, "Cannot define extractor for struct '{s}'", .{ext.term.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, ext.pos, msg);
                     },
                 }
@@ -1106,7 +1105,7 @@ pub struct TermEnv {
                     "Incorrect argument count for term '{s}': got {d}, expect {d}",
                     .{ sym.name, rule.pattern.args.items.len, td.arg_tys.items.len },
                 );
-                defer alloc.free(msg);
+                defer { unsafe { alloc.free(msg); } }
                 try tyenv.reportError(alloc, p, msg);
             }
 
@@ -1120,18 +1119,18 @@ pub struct TermEnv {
                 sema_args.deinit(alloc);
             }
 
-            let sema_iflets = std.ArrayListUnmanaged(SemaIfLet).empty;
+            let sema_iflets = ManagedVec<SemaIfLet>.init(alloc);
             errdefer {
                 let i: usize = 0;
                 while (i < sema_iflets.items.len) {
                     sema_iflets.items[i].deinit(alloc);
                     i += 1;
                 }
-                sema_iflets.deinit(alloc);
+                sema_iflets.deinit();
             }
             for (ifl of rule.iflets.items) {
                 if (sifl := try _.translateIfLet(alloc, tyenv, &ifl, &bindings, flags)) {
-                    try sema_iflets.append(alloc, sifl);
+                    try sema_iflets.push(sifl);
                 }
             }
 
@@ -1148,7 +1147,7 @@ pub struct TermEnv {
                     sema_iflets.items[i].deinit(alloc);
                     i += 1;
                 }
-                sema_iflets.deinit(alloc);
+                sema_iflets.deinit();
                 continue;
             };
 
@@ -1211,7 +1210,7 @@ pub struct TermEnv {
             if (rname := rule.name) {
                 if (_.rule_map.contains(rname)) {
                     const msg = try std.fmt.allocPrint(alloc, "Duplicate rule name: '{s}'", .{tyenv.symName(rname)});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, rule.pos, msg);
                 } else {
                     try _.rule_map.put(alloc, rname, rule.id);
@@ -1228,7 +1227,7 @@ pub struct TermEnv {
                 let td = &_.terms.items[tid];
                 if (!td.hasConstructor() and !td.hasExtractor()) {
                     const msg = try std.fmt.allocPrint(alloc, "no rules, extractor, or external definition for declaration '{s}'", .{decl.term.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, decl.pos, msg);
                 }
             }
@@ -1242,7 +1241,7 @@ pub struct TermEnv {
                     let td = &_.terms.items[tid];
                     if (!td.hasConstructor()) {
                         const msg = try std.fmt.allocPrint(alloc, "term `{s}` cannot be used in an expression because it does not have a constructor", .{expr.ident.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     }
                 }
@@ -1283,9 +1282,8 @@ pub struct TermEnv {
             if (_.terms.items[conv_tid].hasExtractor()) {
                 let conv_ident = try Ident.init(alloc, tyenv.symName(_.terms.items[conv_tid].name), pat.pos);
                 errdefer conv_ident.deinit(alloc);
-                let args = std.ArrayListUnmanaged(AstPattern).empty;
-                errdefer args.deinit(alloc);
-                try args.append(alloc, try pat.clone(alloc));
+                let args = ManagedVec<AstPattern>.init(alloc);
+                try args.push(try pat.clone(alloc));
                 return AstPattern {
                     kind: AstPatternKind.Term,
                     ident: conv_ident,
@@ -1310,7 +1308,7 @@ pub struct TermEnv {
                 const sty = &tyenv.types.items[expected_ty];
                 if (!sty.isInt() and !sty.isPrim()) {
                     const msg = try std.fmt.allocPrint(alloc, "expected non-integer type {s}, but found integer literal '{d}'", .{ sty.name(tyenv), pat.int_val });
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, pat.pos, msg);
                 }
                 return SemaPattern {
@@ -1322,7 +1320,7 @@ pub struct TermEnv {
             .ConstBool => {
                 if (expected_ty != TYPE_ID_BOOL) {
                     const msg = try std.fmt.allocPrint(alloc, "Boolean literal has type bool but we need {s} in context", .{tyenv.types.items[expected_ty].name(tyenv)});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, pat.pos, msg);
                 }
                 return SemaPattern {
@@ -1353,18 +1351,18 @@ pub struct TermEnv {
                 };
             },
             .And => {
-                let children = std.ArrayListUnmanaged(SemaPattern).empty;
+                let children = ManagedVec<SemaPattern>.init(alloc);
                 errdefer {
                     let i: usize = 0;
                     while (i < children.items.len) {
                         children.items[i].deinit(alloc);
                         i += 1;
                     }
-                    children.deinit(alloc);
+                    children.deinit();
                 }
                 for (sub of pat.args.items) {
                     if (sp := try _.translatePattern(alloc, tyenv, &sub, expected_ty, bindings)) {
-                        try children.append(alloc, sp);
+                        try children.push(sp);
                     }
                 }
                 return SemaPattern {
@@ -1381,11 +1379,11 @@ pub struct TermEnv {
                 const name = try tyenv.internMut(alloc, pat.ident);
                 if (bindings.lookup(name) != null) {
                     const msg = try std.fmt.allocPrint(alloc, "Re-bound variable name in LHS pattern: '{s}'", .{pat.ident.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, pat.pos, msg);
                 }
                 const id = try bindings.addVar(alloc, name, ty);
-                let boxed = try alloc.create(SemaPattern);
+                let boxed = try unsafe { alloc.create(SemaPattern) };
                 boxed.* = sub_val;
                 return SemaPattern {
                     kind: SemaPatternKind.BindPattern,
@@ -1403,7 +1401,7 @@ pub struct TermEnv {
                             "Mismatched types: pattern expects type '{s}' but already-bound var '{s}' has type '{s}'",
                             .{ tyenv.types.items[expected_ty].name(tyenv), pat.ident.name, tyenv.types.items[bv.ty].name(tyenv) },
                         );
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, pat.pos, msg);
                     }
                     return SemaPattern {
@@ -1413,7 +1411,7 @@ pub struct TermEnv {
                     };
                 }
                 const id = try bindings.addVar(alloc, name, expected_ty);
-                let wc = try alloc.create(SemaPattern);
+                let wc = try unsafe { alloc.create(SemaPattern) };
                 wc.* = SemaPattern { kind: SemaPatternKind.Wildcard, ty: expected_ty };
                 return SemaPattern {
                     kind: SemaPatternKind.BindPattern,
@@ -1425,7 +1423,7 @@ pub struct TermEnv {
             .Term => {
                 const tid = _.getTermByName(tyenv, pat.ident) orelse {
                     const msg = try std.fmt.allocPrint(alloc, "Unknown term in pattern: '{s}'", .{pat.ident.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, pat.pos, msg);
                     return null;
                 };
@@ -1442,7 +1440,7 @@ pub struct TermEnv {
                         "Mismatched types: pattern expects type '{s}' but term has return type '{s}'",
                         .{ tyenv.types.items[expected_ty].name(tyenv), tyenv.types.items[ret_ty].name(tyenv) },
                     );
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, pat.pos, msg);
                 }
 
@@ -1452,7 +1450,7 @@ pub struct TermEnv {
                         "Incorrect argument count for term '{s}': got {d}, expect {d}",
                         .{ pat.ident.name, pat.args.items.len, td.arg_tys.items.len },
                     );
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, pat.pos, msg);
                 }
 
@@ -1466,7 +1464,7 @@ pub struct TermEnv {
                         return null;
                     } else if (!td.kind.extractor_kind.isSome()) {
                         const msg = try std.fmt.allocPrint(alloc, "Cannot use term '{s}' that does not have a defined extractor in a left-hand side pattern", .{pat.ident.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, pat.pos, msg);
                     }
                 }
@@ -1522,9 +1520,8 @@ pub struct TermEnv {
             if (_.terms.items[conv_tid].hasConstructor()) {
                 let conv_ident = try Ident.init(alloc, tyenv.symName(_.terms.items[conv_tid].name), expr.pos);
                 errdefer conv_ident.deinit(alloc);
-                let args = std.ArrayListUnmanaged(AstExpr).empty;
-                errdefer args.deinit(alloc);
-                try args.append(alloc, try expr.clone(alloc));
+                let args = ManagedVec<AstExpr>.init(alloc);
+                try args.push(try expr.clone(alloc));
                 return AstExpr {
                     kind: AstExprKind.Term,
                     ident: conv_ident,
@@ -1551,11 +1548,11 @@ pub struct TermEnv {
                 const tid = _.term_map.get(name) orelse {
                     if (bindings.lookup(name) != null) {
                         const msg = try std.fmt.allocPrint(alloc, "Unknown term in expression: '{s}'. Variable binding under this name exists; try removing the parens?", .{expr.ident.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     } else {
                         const msg = try std.fmt.allocPrint(alloc, "Unknown term in expression: '{s}'", .{expr.ident.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     }
                     return null;
@@ -1575,7 +1572,7 @@ pub struct TermEnv {
                             "Mismatched types: expression expects type '{s}' but term has return type '{s}'",
                             .{ tyenv.types.items[exp].name(tyenv), tyenv.types.items[ret_ty].name(tyenv) },
                         );
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     }
                 }
@@ -1584,17 +1581,17 @@ pub struct TermEnv {
                     const flags = td.kind.flags;
                     if (root_flags.pure and !flags.pure) {
                         const msg = try std.fmt.allocPrint(alloc, "Used non-pure constructor '{s}' in pure expression context", .{expr.ident.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     }
                     if (!root_flags.multi and flags.multi) {
                         const msg = try std.fmt.allocPrint(alloc, "Used multi-constructor '{s}' but this rule is not in a multi-term", .{expr.ident.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     }
                     if (!root_flags.partial and flags.partial) {
                         const msg = try std.fmt.allocPrint(alloc, "Rule can't use partial constructor '{s}' on RHS; try moving it to if-let", .{expr.ident.name});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     }
                 }
@@ -1605,24 +1602,24 @@ pub struct TermEnv {
                         "Incorrect argument count for term '{s}': got {d}, expect {d}",
                         .{ expr.ident.name, expr.args.items.len, td.arg_tys.items.len },
                     );
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, expr.pos, msg);
                 }
 
-                let subexprs = std.ArrayListUnmanaged(SemaExpr).empty;
+                let subexprs = ManagedVec<SemaExpr>.init(alloc);
                 errdefer {
                     let j: usize = 0;
                     while (j < subexprs.items.len) {
                         subexprs.items[j].deinit(alloc);
                         j += 1;
                     }
-                    subexprs.deinit(alloc);
+                    subexprs.deinit();
                 }
                 const n = @min(expr.args.items.len, td.arg_tys.items.len);
                 let i: usize = 0;
                 while (i < n) {
                     if (se := try _.translateExpr(alloc, tyenv, &expr.args.items[i], td.arg_tys.items[i], bindings, root_flags)) {
-                        try subexprs.append(alloc, se);
+                        try subexprs.push(se);
                     }
                     i += 1;
                 }
@@ -1638,7 +1635,7 @@ pub struct TermEnv {
                 const sym = try tyenv.internMut(alloc, expr.ident);
                 const bv = bindings.lookup(sym) orelse {
                     const msg = try std.fmt.allocPrint(alloc, "Unknown variable '{s}'", .{expr.ident.name});
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, expr.pos, msg);
                     return null;
                 };
@@ -1654,7 +1651,7 @@ pub struct TermEnv {
                             "Variable '{s}' has type {s} but we need {s} in context",
                             .{ expr.ident.name, tyenv.types.items[bv.ty].name(tyenv), tyenv.types.items[exp].name(tyenv) },
                         );
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     }
                 }
@@ -1668,7 +1665,7 @@ pub struct TermEnv {
                 if (exp := expected_ty) {
                     if (exp != TYPE_ID_BOOL) {
                         const msg = try std.fmt.allocPrint(alloc, "Boolean literal has type bool but we need {s} in context", .{tyenv.types.items[exp].name(tyenv)});
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                     }
                 }
@@ -1686,7 +1683,7 @@ pub struct TermEnv {
                 const sty = &tyenv.types.items[exp];
                 if (!sty.isInt() and !sty.isPrim()) {
                     const msg = try std.fmt.allocPrint(alloc, "expected non-integer type {s}, but found integer literal '{d}'", .{ sty.name(tyenv), expr.int_val });
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     try tyenv.reportError(alloc, expr.pos, msg);
                 }
                 return SemaExpr {
@@ -1708,7 +1705,7 @@ pub struct TermEnv {
                             "Constant '{s}' has wrong type: expected {s}, but is actually {s}",
                             .{ tyenv.symName(sym), tyenv.types.items[exp].name(tyenv), tyenv.types.items[const_ty].name(tyenv) },
                         );
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                         return null;
                     }
@@ -1721,30 +1718,30 @@ pub struct TermEnv {
             },
             .Let => {
                 try bindings.enterScope(alloc);
-                let let_defs = std.ArrayListUnmanaged(SemaLetBinding).empty;
+                let let_defs = ManagedVec<SemaLetBinding>.init(alloc);
                 errdefer {
                     let j: usize = 0;
                     while (j < let_defs.items.len) {
                         let_defs.items[j].deinit(alloc);
                         j += 1;
                     }
-                    let_defs.deinit(alloc);
+                    let_defs.deinit();
                 }
                 for (d of expr.defs.items) {
                     const vname = try tyenv.internMut(alloc, d.var_ident);
                     const tid = tyenv.getTypeByName(d.ty) orelse {
                         const msg = try std.fmt.allocPrint(alloc, "Unknown type {s} for variable '{s}'", .{ d.ty.name, d.var_ident.name });
-                        defer alloc.free(msg);
+                        defer { unsafe { alloc.free(msg); } }
                         try tyenv.reportError(alloc, expr.pos, msg);
                         continue;
                     };
                     const val_ast = d.val orelse continue;
                     const val_opt = try _.translateExpr(alloc, tyenv, val_ast, tid, bindings, root_flags);
                     const val_sema = val_opt orelse continue;
-                    let boxed_val = try alloc.create(SemaExpr);
+                    let boxed_val = try unsafe { alloc.create(SemaExpr) };
                     boxed_val.* = val_sema;
                     const vid = try bindings.addVar(alloc, vname, tid);
-                    try let_defs.append(alloc, SemaLetBinding {
+                    try let_defs.push(SemaLetBinding {
                         var_id: vid,
                         ty: tid,
                         expr: boxed_val,
@@ -1758,7 +1755,7 @@ pub struct TermEnv {
                         let_defs.items[j].deinit(alloc);
                         j += 1;
                     }
-                    let_defs.deinit(alloc);
+                    let_defs.deinit();
                     return null;
                 };
                 const body_opt = try _.translateExpr(alloc, tyenv, body_ast, expected_ty, bindings, root_flags);
@@ -1770,11 +1767,11 @@ pub struct TermEnv {
                         let_defs.items[j].deinit(alloc);
                         j += 1;
                     }
-                    let_defs.deinit(alloc);
+                    let_defs.deinit();
                     return null;
                 };
                 const body_ty = body_sema.ty;
-                let boxed_body = try alloc.create(SemaExpr);
+                let boxed_body = try unsafe { alloc.create(SemaExpr) };
                 boxed_body.* = body_sema;
 
                 return SemaExpr {

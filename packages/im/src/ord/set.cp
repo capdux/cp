@@ -4,6 +4,8 @@
 // set-algebraic operations, and sorted diff iteration.
 // Ported from `im/src/ord/set.rs`.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Ordering, SizeHint } from "sized-chunks";
 import { POOL_SIZE, ImError } from "../config.cp";
 import { KeyOps, KeyRange } from "../util.cp";
@@ -386,8 +388,7 @@ pub struct OrdSet<A> {
 
     /// Compute the sorted differences needed to transform `self` into `other`.
     pub fn diff(other: *const OrdSet<A>): !OrdSetDiffIter<A> {
-        let items: std.ArrayListUnmanaged(OrdSetDiffItem<A>) = .empty;
-        errdefer items.deinit(_.map.allocator);
+        let items = ManagedVec<OrdSetDiffItem<A>>.init(_.map.allocator);
 
         if (!_.ptrEq(other)) {
             let it1 = _.iter();
@@ -400,14 +401,14 @@ pub struct OrdSet<A> {
                     if (b := cur2) {
                         switch (KeyOps<A>.cmp(a.*, b.*)) {
                             .Less => {
-                                items.append(_.map.allocator, OrdSetDiffItem<A> {
+                                items.push(OrdSetDiffItem<A> {
                                     kind: OrdSetDiffKind.Remove,
                                     value: a.*,
                                 }) catch return ImError.OutOfMemory;
                                 cur1 = it1.next();
                             },
                             .Greater => {
-                                items.append(_.map.allocator, OrdSetDiffItem<A> {
+                                items.push(OrdSetDiffItem<A> {
                                     kind: OrdSetDiffKind.Insert,
                                     value: b.*,
                                 }) catch return ImError.OutOfMemory;
@@ -419,14 +420,14 @@ pub struct OrdSet<A> {
                             },
                         }
                     } else {
-                        items.append(_.map.allocator, OrdSetDiffItem<A> {
+                        items.push(OrdSetDiffItem<A> {
                             kind: OrdSetDiffKind.Remove,
                             value: a.*,
                         }) catch return ImError.OutOfMemory;
                         cur1 = it1.next();
                     }
                 } else if (b := cur2) {
-                    items.append(_.map.allocator, OrdSetDiffItem<A> {
+                    items.push(OrdSetDiffItem<A> {
                         kind: OrdSetDiffKind.Insert,
                         value: b.*,
                     }) catch return ImError.OutOfMemory;

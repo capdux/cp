@@ -1,4 +1,6 @@
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { eqIgnoreCase } from "cap:ascii";
 import { CustomColorEntry, CustomLevelEntry, LevelLabelData, defaultLevelLabel, defaultLevelNumber } from "./constants.cp";
 
@@ -43,14 +45,13 @@ pub fn lookupAnsiColor(name: string): AnsiCodes {
 }
 
 pub fn wrapAnsi(allocator: std.mem.Allocator, enabled: bool, colorName: string, text: string): !string {
-    if (!enabled) return try allocator.dupe(u8, text);
+    if (!enabled) return try unsafe { allocator.dupe(u8, text) };
     const codes = lookupAnsiColor(colorName);
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, codes.open);
-    try out.appendSlice(allocator, text);
-    try out.appendSlice(allocator, codes.close);
-    return try out.toOwnedSlice(allocator);
+    let out = OwnedBytes.init(allocator);
+    try out.appendSlice(codes.open);
+    try out.appendSlice(text);
+    try out.appendSlice(codes.close);
+    return try out.toOwnedSlice();
 }
 
 pub struct Colorizer {
@@ -134,7 +135,7 @@ pub fn colorizeLevel(
 ): !string {
     const data = resolveLevelLabelData(levelNum, levelStr, colorizer.useOnlyCustomProps, customLevels);
     if (!colorizer.useColors) {
-        return try allocator.dupe(u8, data.label);
+        return try unsafe { allocator.dupe(u8, data.label) };
     }
     if (num := data.num) {
         for (entry of colorizer.customColors) {
@@ -164,8 +165,7 @@ pub fn colorizeProperty(allocator: std.mem.Allocator, colorizer: Colorizer, text
 }
 
 pub fn stripAnsi(allocator: std.mem.Allocator, input: string): !string {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == 0x1b && i + 1 < input.len && input[i + 1] == '[') {
@@ -176,8 +176,8 @@ pub fn stripAnsi(allocator: std.mem.Allocator, input: string): !string {
             if (i < input.len) i += 1;
             continue;
         }
-        try out.append(allocator, input[i]);
+        try out.appendByte(input[i]);
         i += 1;
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }

@@ -1,3 +1,4 @@
+import { ManagedVec } from "cap:col";
 // goblin/src/elf/sysv_hash.cp — SysV ELF Hash Table (`SHT_HASH`), Section Groups (`SHT_GROUP`), and `SHT_SYMTAB_SHNDX`
 
 import { GoblinError } from "../error.cp";
@@ -95,11 +96,10 @@ pub struct SectionGroup {
         let cur: usize = offset + 0;
         const flags = try greadU32(bytes, *cur, endian);
 
-        let indices = std.ArrayListUnmanaged(u32).empty;
-        errdefer indices.deinit(allocator);
+        let indices = ManagedVec<u32>.init(allocator);
         while (cur + 4 <= end) {
             const idx = try greadU32(bytes, *cur, endian);
-            indices.append(allocator, idx) catch return GoblinError.OutOfMemory;
+            indices.push(idx) catch return GoblinError.OutOfMemory;
         }
         return SectionGroup{
             flags: flags,

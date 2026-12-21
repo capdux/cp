@@ -1,6 +1,8 @@
 // Common AST types (Value, Type, Directive, Number) and shared parsers matching `graphql_parser::common`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Pos } from "./position.cp";
 import { Token, Kind, TokenStream, TokenError } from "./tokenizer.cp";
 
@@ -91,14 +93,13 @@ pub fn unquoteString(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
         return ParseError.UnterminatedString;
     }
     const inner = raw[1 .. raw.len - 1];
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < inner.len) {
         const c = inner[i];
         if (c != '\\') {
-            out.append(allocator, c) catch return ParseError.OutOfMemory;
+            out.appendByte(c) catch return ParseError.OutOfMemory;
             i += 1;
             continue;
         }
@@ -106,28 +107,28 @@ pub fn unquoteString(allocator: std.mem.Allocator, raw: []const u8): ![]u8 {
         if (i >= inner.len) return ParseError.InvalidEscape;
         const esc = inner[i];
         switch (esc) {
-            '"' => out.append(allocator, '"') catch return ParseError.OutOfMemory,
-            '\\' => out.append(allocator, '\\') catch return ParseError.OutOfMemory,
-            '/' => out.append(allocator, '/') catch return ParseError.OutOfMemory,
-            'b' => out.append(allocator, 0x08) catch return ParseError.OutOfMemory,
-            'f' => out.append(allocator, 0x0C) catch return ParseError.OutOfMemory,
-            'n' => out.append(allocator, '\n') catch return ParseError.OutOfMemory,
-            'r' => out.append(allocator, '\r') catch return ParseError.OutOfMemory,
-            't' => out.append(allocator, '\t') catch return ParseError.OutOfMemory,
+            '"' => out.appendByte('"') catch return ParseError.OutOfMemory,
+            '\\' => out.appendByte('\\') catch return ParseError.OutOfMemory,
+            '/' => out.appendByte('/') catch return ParseError.OutOfMemory,
+            'b' => out.appendByte(0x08) catch return ParseError.OutOfMemory,
+            'f' => out.appendByte(0x0C) catch return ParseError.OutOfMemory,
+            'n' => out.appendByte('\n') catch return ParseError.OutOfMemory,
+            'r' => out.appendByte('\r') catch return ParseError.OutOfMemory,
+            't' => out.appendByte('\t') catch return ParseError.OutOfMemory,
             'u' => {
                 if (i + 4 >= inner.len) return ParseError.InvalidEscape;
                 const hex_slice = inner[i + 1 .. i + 5];
                 const cp = std.fmt.parseInt(u21, hex_slice, 16) catch return ParseError.InvalidEscape;
                 let utf8_buf: [4]u8 = undefined;
                 const n = std.unicode.utf8Encode(cp, &utf8_buf) catch return ParseError.InvalidEscape;
-                out.appendSlice(allocator, utf8_buf[0..n]) catch return ParseError.OutOfMemory;
+                out.appendSlice(utf8_buf[0..n]) catch return ParseError.OutOfMemory;
                 i += 4;
             },
             else => return ParseError.InvalidEscape,
         }
         i += 1;
     }
-    return out.toOwnedSlice(allocator) catch return ParseError.OutOfMemory;
+    return out.toOwnedSlice() catch return ParseError.OutOfMemory;
 }
 
 /// Unquotes and dedents a GraphQL triple-quoted block string (`"""..."""`) per GraphQL spec.
@@ -289,7 +290,7 @@ pub fn parseValue(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bo
 
 /// Parses optional `(arg: value, ...)` arguments list.
 pub fn parseArguments(allocator: std.mem.Allocator, ts: *TokenStream, const_only: bool): ![]Argument {
-    if (!ts.eatPunct("(")) return allocator.alloc(Argument, 0) catch return ParseError.OutOfMemory;
+    if (!ts.eatPunct("(")) return unsafe { allocator.alloc(Argument, 0) } catch return ParseError.OutOfMemory;
     let args = std.ArrayList(Argument).empty;
     errdefer args.deinit(allocator);
     while (!ts.eatPunct(")")) {

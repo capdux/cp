@@ -53,7 +53,7 @@ pub struct FontData {
 
     /// Create `FontData` by copying bytes into owned memory.
     pub static fn fromOwned(alloc: std.mem.Allocator, raw_bytes: []const u8): FontData! {
-        const dup = alloc.dupe(u8, raw_bytes)?;
+        const dup = unsafe { alloc.dupe(u8, raw_bytes) }?;
         return FontData{
             font_bytes: dup,
             owned: true,
@@ -75,7 +75,7 @@ pub struct FontData {
     /// Free owned bytes if applicable.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.font_bytes.len > 0) {
-            alloc.free(_.font_bytes);
+            unsafe { alloc.free(_.font_bytes); }
             _.font_bytes = "";
             _.owned = false;
         }
@@ -84,7 +84,7 @@ pub struct FontData {
     /// Clone this `FontData` (duplicates bytes if owned).
     pub fn clone(alloc: std.mem.Allocator): FontData! {
         if (_.owned) {
-            const dup = alloc.dupe(u8, _.font_bytes)?;
+            const dup = unsafe { alloc.dupe(u8, _.font_bytes) }?;
             return FontData{
                 font_bytes: dup,
                 owned: true,

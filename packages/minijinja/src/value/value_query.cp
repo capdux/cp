@@ -2,6 +2,8 @@
 // utilities for MiniJinja template contexts.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "../error.cp";
 import { startsWith } from "../utils.cp";
@@ -9,26 +11,25 @@ import { Value, ValueKind, SeqData, MapData } from "./value_core.cp";
 
 /// Unescapes a single RFC 6901 JSON Pointer reference token (`~1` -> `/`, `~0` -> `~`).
 pub fn unescapeJsonPointerToken(alloc: std.mem.Allocator, tok: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < tok.len) {
         if (tok[i] == '~' && i + 1 < tok.len) {
             if (tok[i + 1] == '1') {
-                out.append(alloc, '/')?;
+                out.appendByte('/')?;
                 i += 2;
                 continue;
             }
             if (tok[i + 1] == '0') {
-                out.append(alloc, '~')?;
+                out.appendByte('~')?;
                 i += 2;
                 continue;
             }
         }
-        out.append(alloc, tok[i])?;
+        out.appendByte(tok[i])?;
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Evaluates an RFC 6901 JSON Pointer (e.g. `"/users/0/name"`) against a MiniJinja `Value`.
@@ -52,7 +53,7 @@ pub fn lookupJsonPointer(alloc: std.mem.Allocator, root: Value, pointer: []const
             cur.deinit(alloc);
             return Result(Value){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
-        defer alloc.free(tok);
+        defer { unsafe { alloc.free(tok); } }
 
         if (cur.kind_val == ValueKind.Map && cur.map_ptr != null) {
             let found_opt: Value? = null;
@@ -105,14 +106,13 @@ pub fn lookupJsonPointer(alloc: std.mem.Allocator, root: Value, pointer: []const
 /// Evaluates a dot-separated wildcard query (e.g. `"users.*.email"`) against `root`,
 /// collecting all matching values into a `ValueKind.Seq`.
 pub fn queryWildcard(alloc: std.mem.Allocator, root: Value, pattern: []const u8): Value! {
-    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer segs.deinit(alloc);
+    let segs = ManagedVec<[]const u8>.init(alloc);
 
     let pos: usize = 0;
     while (pos < pattern.len) {
         let end = pos;
         while (end < pattern.len && pattern[end] != '.') : (end += 1) {}
-        if (end > pos) segs.append(alloc, pattern[pos..end])?;
+        if (end > pos) segs.push(pattern[pos..end])?;
         if (end >= pattern.len) break;
         pos = end + 1;
     }
@@ -121,7 +121,7 @@ pub fn queryWildcard(alloc: std.mem.Allocator, root: Value, pattern: []const u8)
     errdefer {
         unsafe {
             out_seq.deinit(alloc);
-            alloc.destroy(out_seq);
+            unsafe { alloc.destroy(out_seq); }
         }
     }
     queryWildcardStep(alloc, root, segs.items, 0, out_seq)?;
@@ -182,7 +182,7 @@ pub fn findAllByKey(alloc: std.mem.Allocator, root: Value, target_key: []const u
     errdefer {
         unsafe {
             out_seq.deinit(alloc);
-            alloc.destroy(out_seq);
+            unsafe { alloc.destroy(out_seq); }
         }
     }
     findKeyRecursive(alloc, root, target_key, out_seq)?;
@@ -217,7 +217,7 @@ pub fn flattenMapValue(alloc: std.mem.Allocator, root: Value, sep: []const u8): 
     errdefer {
         unsafe {
             out.deinit(alloc);
-            alloc.destroy(out);
+            unsafe { alloc.destroy(out); }
         }
     }
     flattenMapRecursive(alloc, "", root, sep, out)?;
@@ -236,10 +236,10 @@ fn flattenMapRecursive(
         while (i < ents.len) : (i += 1) {
             const ks = ents[i].key.asStr() ?? "<key>";
             const next_key = if (prefix.len == 0)
-                alloc.dupe(u8, ks)?
+                unsafe { alloc.dupe(u8, ks) }?
             else
                 std.fmt.allocPrint(alloc, "{s}{s}{s}", .{ prefix, sep, ks })?;
-            defer alloc.free(next_key);
+            defer { unsafe { alloc.free(next_key); } }
 
             if (ents[i].val.kind_val == ValueKind.Map && (ents[i].val.len() ?? 0) > 0) {
                 flattenMapRecursive(alloc, next_key, ents[i].val, sep, out)?;
@@ -264,7 +264,7 @@ pub fn selectKeysByPrefix(
     errdefer {
         unsafe {
             out.deinit(alloc);
-            alloc.destroy(out);
+            unsafe { alloc.destroy(out); }
         }
     }
     if (ents := map_val.asMapEntries()) {

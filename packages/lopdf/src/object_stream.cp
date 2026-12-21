@@ -1,6 +1,8 @@
 // PDF 1.5 Object Streams (/ObjStm), Cross-Reference Streams (/XRef), Linearization, and IncrementalDocument
 // Ported from crates.io/lopdf@0.48.0 src/{object_stream,linearization,incremental_document,reader}.rs
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { PdfErr, ObjectId, Object, ObjectKind, Dictionary, Stream } from "./object.cp";
 import { Xref, XrefEntry, XrefType } from "./xref.cp";
 import { PdfParser } from "./parser.cp";
@@ -45,7 +47,7 @@ pub struct ObjectStream {
         let raw: []const u8 = st.content;
         let decomp: ([]u8)? = null;
         defer {
-            if (d := decomp) { alloc.free(d); }
+            if (d := decomp) { unsafe { alloc.free(d); } }
         }
         if (fname := st.dict.getName("Filter") catch null) {
             if (std.mem.eql(u8, fname, "FlateDecode")) {
@@ -58,8 +60,8 @@ pub struct ObjectStream {
             return PdfErr.InvalidStream;
         }
 
-        let entries = alloc.alloc(ObjectStreamHeaderEntry, n)?;
-        defer alloc.free(entries);
+        let entries = unsafe { alloc.alloc(ObjectStreamHeaderEntry, n) }?;
+        defer { unsafe { alloc.free(entries); } }
 
         let hdr_parser = PdfParser.init(alloc, raw[0..first]);
         let i: usize = 0;
@@ -91,8 +93,7 @@ pub struct ObjectStream {
 
     // Build a PDF /ObjStm Stream from a map of object numbers -> Objects
     pub fn buildStream(alloc: std.mem.Allocator): !Stream {
-        let header = std.ArrayListUnmanaged(u8).empty;
-        defer header.deinit(alloc);
+        let header = OwnedBytes.init(alloc);
         let body = std.ArrayListUnmanaged(u8).empty;
         defer body.deinit(alloc);
 
@@ -102,15 +103,15 @@ pub struct ObjectStream {
             const offset = body.items.len;
             let hbuf: [48]u8 = [0; 48];
             const hs = std.fmt.bufPrint(&hbuf, "{d} {d} ", .{ entry.key_ptr.*, offset }) catch return PdfErr.OutOfMemory;
-            header.appendSlice(alloc, hs)?;
+            header.appendSlice(hs)?;
             writeInlineObject(alloc, &body, entry.value_ptr)?;
             body.append(alloc, '\n')?;
             count += 1;
         }
 
         const first_off = header.items.len;
-        let combined = alloc.alloc(u8, first_off + body.items.len)?;
-        defer alloc.free(combined);
+        let combined = unsafe { alloc.alloc(u8, first_off + body.items.len) }?;
+        defer { unsafe { alloc.free(combined); } }
         @memcpy(combined[0..first_off], header.items);
         @memcpy(combined[first_off..], body.items);
 
@@ -201,8 +202,8 @@ pub fn appendIncrementalUpdate(
         out.append(alloc, '\n')?;
     }
 
-    let offs = alloc.alloc(usize, updated_ids.len)?;
-    defer alloc.free(offs);
+    let offs = unsafe { alloc.alloc(usize, updated_ids.len) }?;
+    defer { unsafe { alloc.free(offs); } }
     let i: usize = 0;
     while (i < updated_ids.len) {
         offs[i] = out.items.len;

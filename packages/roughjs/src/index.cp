@@ -39,6 +39,8 @@ import {
 } from "./renderer.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const RoughPoint = Point;
 pub const RoughLineSeg = LineSeg;
 pub const RoughOpKind = OpKind;
@@ -52,25 +54,25 @@ pub const RoughDrawable = Drawable;
 pub const RoughPathInfo = PathInfo;
 
 pub fn opsToPath(alloc: std.mem.Allocator, drawing: OpSet, fixed_decimals: i32): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     for (item of drawing.ops) {
         const d = item.data;
         switch (item.op) {
             .move => {
                 if (fixed_decimals >= 0) {
                     const s = try std.fmt.allocPrint(alloc, "M{d:.2} {d:.2} ", .{ d[0], d[1] });
-                    defer alloc.free(s);
-                    try out.appendSlice(alloc, s);
+                    defer { unsafe { alloc.free(s); } }
+                    try out.appendSlice(s);
                 } else {
                     const s = try std.fmt.allocPrint(alloc, "M{d:.3} {d:.3} ", .{ d[0], d[1] });
-                    defer alloc.free(s);
-                    try out.appendSlice(alloc, s);
+                    defer { unsafe { alloc.free(s); } }
+                    try out.appendSlice(s);
                 }
             },
             .lineTo => {
                 const s = try std.fmt.allocPrint(alloc, "L{d:.3} {d:.3} ", .{ d[0], d[1] });
-                defer alloc.free(s);
-                try out.appendSlice(alloc, s);
+                defer { unsafe { alloc.free(s); } }
+                try out.appendSlice(s);
             },
             .bcurveTo => {
                 const s = try std.fmt.allocPrint(
@@ -78,12 +80,12 @@ pub fn opsToPath(alloc: std.mem.Allocator, drawing: OpSet, fixed_decimals: i32):
                     "C{d:.3} {d:.3}, {d:.3} {d:.3}, {d:.3} {d:.3} ",
                     .{ d[0], d[1], d[2], d[3], d[4], d[5] },
                 );
-                defer alloc.free(s);
-                try out.appendSlice(alloc, s);
+                defer { unsafe { alloc.free(s); } }
+                try out.appendSlice(s);
             },
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub struct RoughGenerator {
@@ -104,7 +106,7 @@ pub struct RoughGenerator {
 
     pub fn line(alloc: std.mem.Allocator, x1: f64, y1: f64, x2: f64, y2: f64, opts: Options?): !Drawable {
         let o = _.resolveOptions(opts);
-        let sets = try alloc.alloc(OpSet, 1);
+        let sets = try unsafe { alloc.alloc(OpSet, 1) };
         sets[0] = try renderLine(alloc, x1, y1, x2, y2, &o);
         return Drawable{ .shape = "line", .sets = sets, .options = o };
     }
@@ -126,7 +128,7 @@ pub struct RoughGenerator {
         if (!strEq(o.stroke, "none")) {
             try sets.append(alloc, outline);
         } else {
-            alloc.free(outline.ops);
+            unsafe { alloc.free(outline.ops); }
         }
         return Drawable{ .shape = "rectangle", .sets = try sets.toOwnedSlice(alloc), .options = o };
     }
@@ -136,7 +138,7 @@ pub struct RoughGenerator {
         let sets: std.ArrayList(OpSet) = .empty;
         const params = generateEllipseParams(width, height, &o);
         const res = try renderEllipseWithParams(alloc, x, y, &o, params);
-        defer alloc.free(res.estimated_points);
+        defer { unsafe { alloc.free(res.estimated_points); } }
         if (o.fill.len > 0 and !strEq(o.fill, "none")) {
             const polys: [1][]const Point = .{ res.estimated_points };
             try sets.append(alloc, try patternFillPolygons(alloc, &polys, &o));
@@ -144,7 +146,7 @@ pub struct RoughGenerator {
         if (!strEq(o.stroke, "none")) {
             try sets.append(alloc, res.opset);
         } else {
-            alloc.free(res.opset.ops);
+            unsafe { alloc.free(res.opset.ops); }
         }
         return Drawable{ .shape = "ellipse", .sets = try sets.toOwnedSlice(alloc), .options = o };
     }
@@ -157,7 +159,7 @@ pub struct RoughGenerator {
 
     pub fn linearPath(alloc: std.mem.Allocator, points: []const Point, opts: Options?): !Drawable {
         let o = _.resolveOptions(opts);
-        let sets = try alloc.alloc(OpSet, 1);
+        let sets = try unsafe { alloc.alloc(OpSet, 1) };
         sets[0] = try renderLinearPath(alloc, points, false, &o);
         return Drawable{ .shape = "linearPath", .sets = sets, .options = o };
     }
@@ -173,28 +175,28 @@ pub struct RoughGenerator {
         if (!strEq(o.stroke, "none")) {
             try sets.append(alloc, outline);
         } else {
-            alloc.free(outline.ops);
+            unsafe { alloc.free(outline.ops); }
         }
         return Drawable{ .shape = "polygon", .sets = try sets.toOwnedSlice(alloc), .options = o };
     }
 
     pub fn arc(alloc: std.mem.Allocator, x: f64, y: f64, width: f64, height: f64, start: f64, stop: f64, closed: bool, opts: Options?): !Drawable {
         let o = _.resolveOptions(opts);
-        let sets = try alloc.alloc(OpSet, 1);
+        let sets = try unsafe { alloc.alloc(OpSet, 1) };
         sets[0] = try renderArc(alloc, x, y, width, height, start, stop, closed, true, &o);
         return Drawable{ .shape = "arc", .sets = sets, .options = o };
     }
 
     pub fn curve(alloc: std.mem.Allocator, points: []const Point, opts: Options?): !Drawable {
         let o = _.resolveOptions(opts);
-        let sets = try alloc.alloc(OpSet, 1);
+        let sets = try unsafe { alloc.alloc(OpSet, 1) };
         sets[0] = try renderCurve(alloc, points, &o);
         return Drawable{ .shape = "curve", .sets = sets, .options = o };
     }
 
     pub fn path(alloc: std.mem.Allocator, d: []const u8, opts: Options?): !Drawable {
         let o = _.resolveOptions(opts);
-        let sets = try alloc.alloc(OpSet, 1);
+        let sets = try unsafe { alloc.alloc(OpSet, 1) };
         sets[0] = try renderSvgPath(alloc, d, &o);
         return Drawable{ .shape = "path", .sets = sets, .options = o };
     }
@@ -241,21 +243,21 @@ pub struct RoughSVG {
 
     pub fn draw(alloc: std.mem.Allocator, drawable: Drawable): ![]u8 {
         const paths = try _.gen.toPaths(alloc, drawable);
-        defer alloc.free(paths);
-        let out: std.ArrayList(u8) = .empty;
-        try out.appendSlice(alloc, "<g>");
+        defer { unsafe { alloc.free(paths); } }
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("<g>");
         for (p of paths) {
             const elem = try std.fmt.allocPrint(
                 alloc,
                 "<path d=\"{s}\" fill=\"{s}\" stroke=\"{s}\" stroke-width=\"{d:.2}\" />",
                 .{ p.d, p.fill, p.stroke, p.stroke_width },
             );
-            defer alloc.free(elem);
-            try out.appendSlice(alloc, elem);
-            alloc.free(p.d);
+            defer { unsafe { alloc.free(elem); } }
+            try out.appendSlice(elem);
+            unsafe { alloc.free(p.d); }
         }
-        try out.appendSlice(alloc, "</g>");
-        return out.toOwnedSlice(alloc);
+        try out.appendSlice("</g>");
+        return out.toOwnedSlice();
     }
 
     pub fn line(alloc: std.mem.Allocator, x1: f64, y1: f64, x2: f64, y2: f64, opts: Options?): ![]u8 {

@@ -33,10 +33,10 @@ pub struct ChainedHashTable {
     pub current_hash: u16,
 
     pub static fn init(allocator: std.mem.Allocator): !ChainedHashTable {
-        let head = try allocator.alloc(u16, WINDOW_SIZE);
-        errdefer allocator.free(head);
-        let prev = try allocator.alloc(u16, WINDOW_SIZE);
-        errdefer allocator.free(prev);
+        let head = try unsafe { allocator.alloc(u16, WINDOW_SIZE) };
+        errdefer { unsafe { allocator.free(head); } }
+        let prev = try unsafe { allocator.alloc(u16, WINDOW_SIZE) };
+        errdefer { unsafe { allocator.free(prev); } }
         let i: usize = 0;
         while (i < WINDOW_SIZE) {
             head[i] = 0;
@@ -52,8 +52,8 @@ pub struct ChainedHashTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.head);
-        _.allocator.free(_.prev);
+        unsafe { _.allocator.free(_.head); }
+        unsafe { _.allocator.free(_.prev); }
     }
 
     pub fn reset(*_) {

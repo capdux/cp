@@ -2,6 +2,8 @@
 // and interactive `TableSearch` with match highlighting.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Entity, Position } from "../../papergrid/src/index.cp";
 import { Builder } from "./builder.cp";
 import { Color } from "./color.cp";
@@ -90,29 +92,27 @@ pub struct TableViewport {
         if (n_rows == 0 || n_cols == 0) return try Table.empty(alloc);
 
         // Determine visible column indices
-        let vis_cols: std.ArrayList(usize) = .empty;
-        defer vis_cols.deinit(alloc);
+        let vis_cols = ManagedVec<usize>.init(alloc);
         const col_start_body: usize = if (_.freeze_first_col) 1 else 0;
-        if (_.freeze_first_col) try vis_cols.append(alloc, 0);
+        if (_.freeze_first_col) try vis_cols.push(0);
 
         let c = col_start_body + _.scroll_col;
         let added_c: usize = 0;
         while (c < n_cols && added_c < _.visible_cols) {
-            try vis_cols.append(alloc, c);
+            try vis_cols.push(c);
             c += 1;
             added_c += 1;
         }
 
         // Determine visible row indices
-        let vis_rows: std.ArrayList(usize) = .empty;
-        defer vis_rows.deinit(alloc);
+        let vis_rows = ManagedVec<usize>.init(alloc);
         const row_start_body: usize = if (_.freeze_header) 1 else 0;
-        if (_.freeze_header) try vis_rows.append(alloc, 0);
+        if (_.freeze_header) try vis_rows.push(0);
 
         let r = row_start_body + _.scroll_row;
         let added_r: usize = 0;
         while (r < n_rows && added_r < _.visible_rows) {
-            try vis_rows.append(alloc, r);
+            try vis_rows.push(r);
             r += 1;
             added_r += 1;
         }
@@ -120,10 +120,9 @@ pub struct TableViewport {
         let b = Builder.new();
         defer b.deinit(alloc);
         for (sr of vis_rows.items) {
-            let row_cells: std.ArrayList([]const u8) = .empty;
-            defer row_cells.deinit(alloc);
+            let row_cells = ManagedVec<[]const u8>.init(alloc);
             for (sc of vis_cols.items) {
-                try row_cells.append(alloc, _.source.records.getText(Position.init(sr, sc)));
+                try row_cells.push(_.source.records.getText(Position.init(sr, sc)));
             }
             * = try b.pushRecord(alloc, row_cells.items);
         }

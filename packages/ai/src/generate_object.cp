@@ -32,6 +32,8 @@ import { AbortSignal } from "./retry.cp";
 import { currentTimeMs } from "./util.cp";
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub enum ObjectOutputStrategy {
     Object,
     Array,
@@ -97,7 +99,7 @@ pub fn generateObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions)
     let tools_arr: []const ModelToolSpec = [];
     let tool_choice = ModelToolChoice{ kind: .Auto };
     if (opts.mode == .Tool) {
-        let t = try allocator.alloc(ModelToolSpec, 1);
+        let t = try unsafe { allocator.alloc(ModelToolSpec, 1) };
         t[0] = ModelToolSpec{
             name: "json",
             description: if (opts.schema_description.len > 0) opts.schema_description else "Respond with a JSON object.",
@@ -135,17 +137,17 @@ pub fn generateObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions)
     }
 
     // Extract JSON text from either tool call or text content
-    let raw_buf = std.ArrayListUnmanaged(u8).empty;
+    let raw_buf = OwnedBytes.init(allocator);
     for (part of gen_res.content) {
         if (opts.mode == .Tool && part.kind == .ToolCall) {
-            try raw_buf.appendSlice(allocator, part.input_json);
+            try raw_buf.appendSlice(part.input_json);
             break;
         }
         if (part.kind == .Text) {
-            try raw_buf.appendSlice(allocator, part.text);
+            try raw_buf.appendSlice(part.text);
         }
     }
-    let raw_text = try raw_buf.toOwnedSlice(allocator);
+    let raw_text = try raw_buf.toOwnedSlice();
 
     let parsed = try parseCompleteOutput(allocator, out_spec, raw_text);
     if (parsed.success) {
@@ -274,7 +276,7 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
         };
     }
 
-    let acc_text = std.ArrayListUnmanaged(u8).empty;
+    let acc_text = OwnedBytes.init(allocator);
     let text_chunks = std.ArrayListUnmanaged(string).empty;
     let partials = std.ArrayListUnmanaged(JSONValue).empty;
     let elements = std.ArrayListUnmanaged(JSONValue).empty;
@@ -290,7 +292,7 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
             .StreamStart => warnings = mp.warnings,
             .TextDelta => {
                 try text_chunks.append(allocator, mp.delta);
-                try acc_text.appendSlice(allocator, mp.delta);
+                try acc_text.appendSlice(mp.delta);
                 let pr = try parsePartialJson(allocator, acc_text.items);
                 if (val := pr.value) {
                     let is_dup = if (lp := last_partial) jsonEqual(lp, val) else false;
@@ -321,7 +323,7 @@ pub fn streamObject(allocator: std.mem.Allocator, opts: GenerateObjectOptions): 
         }
     }
 
-    let final_raw = try acc_text.toOwnedSlice(allocator);
+    let final_raw = try acc_text.toOwnedSlice();
     let final_parse = try parseCompleteOutput(allocator, out_spec, final_raw);
 
     let final_obj = JSONValue.nil();

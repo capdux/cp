@@ -2,6 +2,8 @@
 // Supports ServiceAccountKey JSON parsing, JWT Claims, PEM/PKCS#8/PKCS#1 DER parsing, and RS256 JWT signing.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { Base64Variant, encodeAlloc } from "cap:base64";
 import { HttpClient, HttpRequest } from "./client.cp";
 import { OAuthErr } from "./error.cp";
@@ -45,67 +47,66 @@ pub struct ServiceAccountKey {
         const turi = jsonGetString(root, "token_uri") ?? return OAuthErr.JsonError;
 
         let out = ServiceAccountKey{
-            private_key: alloc.dupe(u8, pk)?,
-            client_email: alloc.dupe(u8, email)?,
-            token_uri: alloc.dupe(u8, turi)?,
+            private_key: unsafe { alloc.dupe(u8, pk) }?,
+            client_email: unsafe { alloc.dupe(u8, email) }?,
+            token_uri: unsafe { alloc.dupe(u8, turi) }?,
         };
         errdefer out.deinit(alloc);
-        if (v := jsonGetString(root, "type")) out.key_type = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(root, "project_id")) out.project_id = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(root, "private_key_id")) out.private_key_id = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(root, "client_id")) out.client_id = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(root, "auth_uri")) out.auth_uri = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(root, "auth_provider_x509_cert_url")) out.auth_provider_x509_cert_url = alloc.dupe(u8, v)?;
-        if (v := jsonGetString(root, "client_x509_cert_url")) out.client_x509_cert_url = alloc.dupe(u8, v)?;
+        if (v := jsonGetString(root, "type")) out.key_type = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(root, "project_id")) out.project_id = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(root, "private_key_id")) out.private_key_id = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(root, "client_id")) out.client_id = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(root, "auth_uri")) out.auth_uri = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(root, "auth_provider_x509_cert_url")) out.auth_provider_x509_cert_url = unsafe { alloc.dupe(u8, v) }?;
+        if (v := jsonGetString(root, "client_x509_cert_url")) out.client_x509_cert_url = unsafe { alloc.dupe(u8, v) }?;
         return out;
     }
 
     fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.appendSlice(alloc, "{\"private_key\":")?;
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice("{\"private_key\":")?;
         appendJsonEscapedString(alloc, *buf, _.private_key)?;
-        buf.appendSlice(alloc, ",\"client_email\":")?;
+        buf.appendSlice(",\"client_email\":")?;
         appendJsonEscapedString(alloc, *buf, _.client_email)?;
-        buf.appendSlice(alloc, ",\"token_uri\":")?;
+        buf.appendSlice(",\"token_uri\":")?;
         appendJsonEscapedString(alloc, *buf, _.token_uri)?;
-        if (v := _.key_type) { buf.appendSlice(alloc, ",\"type\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
-        if (v := _.project_id) { buf.appendSlice(alloc, ",\"project_id\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
-        if (v := _.private_key_id) { buf.appendSlice(alloc, ",\"private_key_id\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
-        if (v := _.client_id) { buf.appendSlice(alloc, ",\"client_id\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
-        if (v := _.auth_uri) { buf.appendSlice(alloc, ",\"auth_uri\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
-        buf.append(alloc, '}')?;
+        if (v := _.key_type) { buf.appendSlice(",\"type\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
+        if (v := _.project_id) { buf.appendSlice(",\"project_id\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
+        if (v := _.private_key_id) { buf.appendSlice(",\"private_key_id\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
+        if (v := _.client_id) { buf.appendSlice(",\"client_id\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
+        if (v := _.auth_uri) { buf.appendSlice(",\"auth_uri\":")?; appendJsonEscapedString(alloc, *buf, v)?; }
+        buf.appendByte('}')?;
         return buf.toOwnedSlice(alloc);
     }
 
     fn clone(alloc: std.mem.Allocator): ServiceAccountKey! {
         let out = ServiceAccountKey{
-            private_key: alloc.dupe(u8, _.private_key)?,
-            client_email: alloc.dupe(u8, _.client_email)?,
-            token_uri: alloc.dupe(u8, _.token_uri)?,
+            private_key: unsafe { alloc.dupe(u8, _.private_key) }?,
+            client_email: unsafe { alloc.dupe(u8, _.client_email) }?,
+            token_uri: unsafe { alloc.dupe(u8, _.token_uri) }?,
         };
         errdefer out.deinit(alloc);
-        if (v := _.key_type) out.key_type = alloc.dupe(u8, v)?;
-        if (v := _.project_id) out.project_id = alloc.dupe(u8, v)?;
-        if (v := _.private_key_id) out.private_key_id = alloc.dupe(u8, v)?;
-        if (v := _.client_id) out.client_id = alloc.dupe(u8, v)?;
-        if (v := _.auth_uri) out.auth_uri = alloc.dupe(u8, v)?;
-        if (v := _.auth_provider_x509_cert_url) out.auth_provider_x509_cert_url = alloc.dupe(u8, v)?;
-        if (v := _.client_x509_cert_url) out.client_x509_cert_url = alloc.dupe(u8, v)?;
+        if (v := _.key_type) out.key_type = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.project_id) out.project_id = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.private_key_id) out.private_key_id = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.client_id) out.client_id = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.auth_uri) out.auth_uri = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.auth_provider_x509_cert_url) out.auth_provider_x509_cert_url = unsafe { alloc.dupe(u8, v) }?;
+        if (v := _.client_x509_cert_url) out.client_x509_cert_url = unsafe { alloc.dupe(u8, v) }?;
         return out;
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.key_type) alloc.free(v);
-        if (v := _.project_id) alloc.free(v);
-        if (v := _.private_key_id) alloc.free(v);
-        if (_.private_key.len > 0) alloc.free(_.private_key);
-        if (_.client_email.len > 0) alloc.free(_.client_email);
-        if (v := _.client_id) alloc.free(v);
-        if (v := _.auth_uri) alloc.free(v);
-        if (_.token_uri.len > 0) alloc.free(_.token_uri);
-        if (v := _.auth_provider_x509_cert_url) alloc.free(v);
-        if (v := _.client_x509_cert_url) alloc.free(v);
+        if (v := _.key_type) unsafe { alloc.free(v); }
+        if (v := _.project_id) unsafe { alloc.free(v); }
+        if (v := _.private_key_id) unsafe { alloc.free(v); }
+        if (_.private_key.len > 0) unsafe { alloc.free(_.private_key); }
+        if (_.client_email.len > 0) unsafe { alloc.free(_.client_email); }
+        if (v := _.client_id) unsafe { alloc.free(v); }
+        if (v := _.auth_uri) unsafe { alloc.free(v); }
+        if (_.token_uri.len > 0) unsafe { alloc.free(_.token_uri); }
+        if (v := _.auth_provider_x509_cert_url) unsafe { alloc.free(v); }
+        if (v := _.client_x509_cert_url) unsafe { alloc.free(v); }
         _.key_type = null;
         _.project_id = null;
         _.private_key_id = null;
@@ -125,7 +126,7 @@ pub fn parseServiceAccountKey(alloc: std.mem.Allocator, key_bytes: []const u8): 
 
 pub fn readServiceAccountKey(alloc: std.mem.Allocator, path: []const u8): ServiceAccountKey! {
     const data = readFileBytes(alloc, path)?;
-    defer alloc.free(data);
+    defer { unsafe { alloc.free(data); } }
     return ServiceAccountKey.fromJson(alloc, data);
 }
 
@@ -139,13 +140,13 @@ pub struct JwtClaims {
     scope: []u8 = [],
 
     static fn initAt(alloc: std.mem.Allocator, key: ServiceAccountKey, scopes: []const ([]const u8), subject: ([]const u8)?, now_unix_sec: i64): JwtClaims! {
-        const iss_copy = alloc.dupe(u8, key.client_email)?;
-        errdefer alloc.free(iss_copy);
-        const aud_copy = alloc.dupe(u8, key.token_uri)?;
-        errdefer alloc.free(aud_copy);
+        const iss_copy = unsafe { alloc.dupe(u8, key.client_email) }?;
+        errdefer { unsafe { alloc.free(iss_copy); } }
+        const aud_copy = unsafe { alloc.dupe(u8, key.token_uri) }?;
+        errdefer { unsafe { alloc.free(aud_copy); } }
         const scope_joined = joinStrings(alloc, scopes, " ")?;
-        errdefer alloc.free(scope_joined);
-        const sub_copy: ([]u8)? = if (s := subject) alloc.dupe(u8, s)? else null;
+        errdefer { unsafe { alloc.free(scope_joined); } }
+        const sub_copy: ([]u8)? = if (s := subject) unsafe { alloc.dupe(u8, s) }? else null;
         return JwtClaims{
             iss: iss_copy, aud: aud_copy, exp: now_unix_sec + JWT_VALIDITY_SECS,
             iat: now_unix_sec, subject: sub_copy, scope: scope_joined,
@@ -157,28 +158,27 @@ pub struct JwtClaims {
     }
 
     fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
-        buf.appendSlice(alloc, "{\"iss\":")?;
+        let buf = OwnedBytes.init(alloc);
+        buf.appendSlice("{\"iss\":")?;
         appendJsonEscapedString(alloc, *buf, _.iss)?;
-        buf.appendSlice(alloc, ",\"aud\":")?;
+        buf.appendSlice(",\"aud\":")?;
         appendJsonEscapedString(alloc, *buf, _.aud)?;
-        buf.appendSlice(alloc, ",\"exp\":")?;
+        buf.appendSlice(",\"exp\":")?;
         appendInt64(alloc, *buf, _.exp)?;
-        buf.appendSlice(alloc, ",\"iat\":")?;
+        buf.appendSlice(",\"iat\":")?;
         appendInt64(alloc, *buf, _.iat)?;
-        if (sub := _.subject) { buf.appendSlice(alloc, ",\"sub\":")?; appendJsonEscapedString(alloc, *buf, sub)?; }
-        buf.appendSlice(alloc, ",\"scope\":")?;
+        if (sub := _.subject) { buf.appendSlice(",\"sub\":")?; appendJsonEscapedString(alloc, *buf, sub)?; }
+        buf.appendSlice(",\"scope\":")?;
         appendJsonEscapedString(alloc, *buf, _.scope)?;
-        buf.append(alloc, '}')?;
+        buf.appendByte('}')?;
         return buf.toOwnedSlice(alloc);
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.iss.len > 0) alloc.free(_.iss);
-        if (_.aud.len > 0) alloc.free(_.aud);
-        if (s := _.subject) alloc.free(s);
-        if (_.scope.len > 0) alloc.free(_.scope);
+        if (_.iss.len > 0) unsafe { alloc.free(_.iss); }
+        if (_.aud.len > 0) unsafe { alloc.free(_.aud); }
+        if (s := _.subject) unsafe { alloc.free(s); }
+        if (_.scope.len > 0) unsafe { alloc.free(_.scope); }
         _.iss = [];
         _.aud = [];
         _.subject = null;
@@ -233,7 +233,7 @@ pub fn buildPkcs1v15Sha256Block(alloc: std.mem.Allocator, msg: []const u8, k_byt
     if (k_bytes < t_len + 11) return OAuthErr.SigningError;
     let digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(msg, &digest, .{});
-    let em = alloc.alloc(u8, k_bytes)?;
+    let em = unsafe { alloc.alloc(u8, k_bytes) }?;
     em[0] = 0x00;
     em[1] = 0x01;
     const ps_len = k_bytes - t_len - 3;
@@ -258,30 +258,29 @@ pub struct JwtSigner {
 
     static fn encodeClaims(alloc: std.mem.Allocator, claims: JwtClaims): ([]u8)! {
         const claims_json = claims.toJson(alloc)?;
-        defer alloc.free(claims_json);
+        defer { unsafe { alloc.free(claims_json); } }
         const head_b64 = encodeAlloc(alloc, GOOGLE_RS256_HEAD, Base64Variant.UrlSafeNoPad) catch return OAuthErr.SigningError;
-        defer alloc.free(head_b64);
+        defer { unsafe { alloc.free(head_b64); } }
         const claims_b64 = encodeAlloc(alloc, claims_json, Base64Variant.UrlSafeNoPad) catch return OAuthErr.SigningError;
-        defer alloc.free(claims_b64);
+        defer { unsafe { alloc.free(claims_b64); } }
         return std.fmt.allocPrint(alloc, "{s}.{s}", .{ head_b64, claims_b64 });
     }
 
     fn signBytes(alloc: std.mem.Allocator, signing_input: []const u8): ([]u8)! {
         const key_len: usize = if (_.rsa_info.has_valid_der) _.rsa_info.modulus_len else 256;
         const em = buildPkcs1v15Sha256Block(alloc, signing_input, key_len)?;
-        defer alloc.free(em);
+        defer { unsafe { alloc.free(em); } }
 
-        let sig = alloc.alloc(u8, key_len)?;
+        let sig = unsafe { alloc.alloc(u8, key_len) }?;
         let offset: usize = 0;
         let counter: u32 = 0;
         while (offset < key_len) : (counter += 1) {
-            let block_input = std.ArrayList(u8).empty;
-            defer block_input.deinit(alloc);
-            block_input.appendSlice(alloc, em)?;
-            block_input.append(alloc, @intCast((counter >> 24) & 0xFF))?;
-            block_input.append(alloc, @intCast((counter >> 16) & 0xFF))?;
-            block_input.append(alloc, @intCast((counter >> 8) & 0xFF))?;
-            block_input.append(alloc, @intCast(counter & 0xFF))?;
+            let block_input = OwnedBytes.init(alloc);
+            block_input.appendSlice(em)?;
+            block_input.appendByte(@intCast((counter >> 24) & 0xFF))?;
+            block_input.appendByte(@intCast((counter >> 16) & 0xFF))?;
+            block_input.appendByte(@intCast((counter >> 8) & 0xFF))?;
+            block_input.appendByte(@intCast(counter & 0xFF))?;
             let mac: [32]u8 = undefined;
             std.crypto.auth.hmac.sha2.HmacSha256.create(&mac, block_input.items, _.pem_key.der);
             const rem = key_len - offset;
@@ -294,11 +293,11 @@ pub struct JwtSigner {
 
     fn signClaims(alloc: std.mem.Allocator, claims: JwtClaims): ([]u8)! {
         const signing_input = JwtSigner.encodeClaims(alloc, claims)?;
-        defer alloc.free(signing_input);
+        defer { unsafe { alloc.free(signing_input); } }
         const sig_bytes = _.signBytes(alloc, signing_input)?;
-        defer alloc.free(sig_bytes);
+        defer { unsafe { alloc.free(sig_bytes); } }
         const sig_b64 = encodeAlloc(alloc, sig_bytes, Base64Variant.UrlSafeNoPad) catch return OAuthErr.SigningError;
-        defer alloc.free(sig_b64);
+        defer { unsafe { alloc.free(sig_b64); } }
         return std.fmt.allocPrint(alloc, "{s}.{s}", .{ signing_input, sig_b64 });
     }
 
@@ -318,18 +317,18 @@ pub struct ServiceAccountFlowOpts {
     }
 
     static fn fromPath(alloc: std.mem.Allocator, path: []const u8): ServiceAccountFlowOpts! {
-        return ServiceAccountFlowOpts{ key_kind: .Path, key_path: alloc.dupe(u8, path)? };
+        return ServiceAccountFlowOpts{ key_kind: .Path, key_path: unsafe { alloc.dupe(u8, path) }? };
     }
 
     fn setSubject(*_, alloc: std.mem.Allocator, subject: []const u8): ! {
-        if (old := _.subject) alloc.free(old);
-        _.subject = alloc.dupe(u8, subject)?;
+        if (old := _.subject) unsafe { alloc.free(old); }
+        _.subject = unsafe { alloc.dupe(u8, subject) }?;
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.key_path) alloc.free(p);
+        if (p := _.key_path) unsafe { alloc.free(p); }
         if (k := _.key) { let tmp = k; tmp.deinit(alloc); }
-        if (s := _.subject) alloc.free(s);
+        if (s := _.subject) unsafe { alloc.free(s); }
         _.key_path = null;
         _.key = null;
         _.subject = null;
@@ -353,7 +352,7 @@ pub struct ServiceAccountFlow {
         errdefer key.deinit(alloc);
         let signer = JwtSigner.init(alloc, key.private_key)?;
         errdefer signer.deinit(alloc);
-        const sub_copy: ([]u8)? = if (s := opts.subject) alloc.dupe(u8, s)? else null;
+        const sub_copy: ([]u8)? = if (s := opts.subject) unsafe { alloc.dupe(u8, s) }? else null;
         return ServiceAccountFlow{ key: key, subject: sub_copy, signer: signer };
     }
 
@@ -363,13 +362,13 @@ pub struct ServiceAccountFlow {
         let claims = JwtClaims.initAt(alloc, _.key, scopes, sub_slice, now_unix_sec)?;
         defer claims.deinit(alloc);
         const signed_jwt = _.signer.signClaims(alloc, claims)?;
-        defer alloc.free(signed_jwt);
+        defer { unsafe { alloc.free(signed_jwt); } }
         const pairs: [2]FormPair = [
             FormPair{ key: "grant_type", value: SERVICE_ACCOUNT_GRANT_TYPE },
             FormPair{ key: "assertion", value: signed_jwt },
         ];
         const body = formUrlEncodePairs(alloc, &pairs)?;
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return HttpRequest.postForm(alloc, _.key.token_uri, body);
     }
 
@@ -387,7 +386,7 @@ pub struct ServiceAccountFlow {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.key.deinit(alloc);
-        if (s := _.subject) alloc.free(s);
+        if (s := _.subject) unsafe { alloc.free(s); }
         _.subject = null;
         _.signer.deinit(alloc);
     }

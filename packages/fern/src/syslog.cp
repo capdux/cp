@@ -248,12 +248,12 @@ pub struct SyslogOutput {
         if (cb := _.emit_fn) {
             if (ctx := _.emit_ctx) {
                 cb(ctx, line);
-                _.alloc.free(line);
+                unsafe { _.alloc.free(line); }
                 return;
             }
         }
         _.captured.append(_.alloc, line) catch {
-            _.alloc.free(line);
+            unsafe { _.alloc.free(line); }
         };
     }
 
@@ -265,7 +265,7 @@ pub struct SyslogOutput {
     /// Release all captured syslog lines.
     pub fn deinit(*_) {
         for (msg of _.captured.items) {
-            _.alloc.free(msg);
+            unsafe { _.alloc.free(msg); }
         }
         _.captured.deinit(_.alloc);
     }

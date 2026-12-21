@@ -15,6 +15,8 @@ import {
 
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 /// Whether a `Memory` is an inline import, a normal definition, or has inline data initialization.
 pub enum MemoryKind {
     Import,
@@ -119,13 +121,12 @@ pub fn parseMemoryBody(p: *Parser, span: Span): Memory! {
     if (has_inline_data) {
         let dsub = try p.enterParens();
         * = try dsub.parseKeyword("data");
-        let chunks = std.ArrayListUnmanaged([]const u8).empty;
-        errdefer chunks.deinit(alloc);
+        let chunks = ManagedVec<[]const u8>.init(alloc);
         let total_bytes: u64 = 0;
         while (!dsub.isEmpty()) {
             const bytes = try dsub.parseStringBytes();
             total_bytes += @as(u64, @intCast(bytes.len));
-            try chunks.append(alloc, bytes);
+            try chunks.push(bytes);
         }
         try p.expectEmpty();
         const page_size: u64 = 65536;
@@ -196,11 +197,10 @@ pub fn parseDataBody(p: *Parser, span: Span): Data! {
         is_active = true;
     }
 
-    let chunks = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer chunks.deinit(alloc);
+    let chunks = ManagedVec<[]const u8>.init(alloc);
     while (!p.isEmpty()) {
         const bytes = try p.parseStringBytes();
-        try chunks.append(alloc, bytes);
+        try chunks.push(bytes);
     }
 
     return Data {

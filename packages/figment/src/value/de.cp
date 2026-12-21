@@ -271,7 +271,7 @@ pub struct ConfiguredValueDe {
     /// Extracts an owned `[]u8` string.
     fn extractString(alloc: std.mem.Allocator): ExtractResult<[]u8>! {
         if (s := _.value.asStr()) {
-            const dup = alloc.dupe(u8, s)?;
+            const dup = unsafe { alloc.dupe(u8, s) }?;
             return ExtractResult<[]u8>.fromOk(dup);
         }
         return ExtractResult<[]u8>.fromErr(_.makeTypeError(alloc, "a string")?);
@@ -349,14 +349,14 @@ pub struct ConfiguredValueDe {
         };
         let out = std.ArrayList([]u8).empty;
         errdefer {
-            for (s of out.items) alloc.free(s);
+            for (s of out.items) unsafe { alloc.free(s); }
             out.deinit(alloc);
         }
         for (elem of items) {
             const sub = ConfiguredValueDe.init(elem, _.mode, _.profile, _.metadata_map);
             let elem_res = sub.extractString(alloc)?;
             if (!elem_res.isOk()) {
-                for (s of out.items) alloc.free(s);
+                for (s of out.items) unsafe { alloc.free(s); }
                 out.deinit(alloc);
                 return ExtractResult<std.ArrayList([]u8)>.fromErr(elem_res.err);
             }

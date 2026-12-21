@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub const MatchTokenError = error{
     MissingTargetIdent,
     MissingBraceBlock,
@@ -70,10 +72,10 @@ pub struct MatchToken {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.arms.len) {
-            if (_.arms[i].tags.len > 0) allocator.free(_.arms[i].tags);
+            if (_.arms[i].tags.len > 0) unsafe { allocator.free(_.arms[i].tags); }
             i += 1;
         }
-        allocator.free(_.arms);
+        unsafe { allocator.free(_.arms); }
     }
 }
 
@@ -187,7 +189,7 @@ pub fn parseMatchToken(allocator: std.mem.Allocator, src: []const u8): !MatchTok
     errdefer {
         let k: usize = 0;
         while (k < arms.items.len) {
-            if (arms.items[k].tags.len > 0) allocator.free(arms.items[k].tags);
+            if (arms.items[k].tags.len > 0) unsafe { allocator.free(arms.items[k].tags); }
             k += 1;
         }
         arms.deinit(allocator);
@@ -244,7 +246,7 @@ pub fn parseMatchToken(allocator: std.mem.Allocator, src: []const u8): !MatchTok
         }
 
         if (p + 1 >= body.len or body[p] != '=' or body[p + 1] != '>') {
-            if (tags_slice.len > 0) allocator.free(tags_slice);
+            if (tags_slice.len > 0) unsafe { allocator.free(tags_slice); }
             return MatchTokenError.MissingArrow;
         }
         p = skipWs(body, p + 2);
@@ -281,8 +283,8 @@ pub fn makeTagPattern(allocator: std.mem.Allocator, binding: ([]const u8)?, tag:
         .StartTag => "crate::tokenizer::StartTag",
         .EndTag => "crate::tokenizer::EndTag",
     };
-    const bind_prefix = if (b := binding) try std.fmt.allocPrint(allocator, "{s} @ ", .{b}) else try allocator.dupe(u8, "");
-    defer allocator.free(bind_prefix);
+    const bind_prefix = if (b := binding) try std.fmt.allocPrint(allocator, "{s} @ ", .{b}) else try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(bind_prefix); } }
 
     if (n := tag.name) {
         return std.fmt.allocPrint(
@@ -316,14 +318,10 @@ pub fn expandMatchToken(allocator: std.mem.Allocator, mt: MatchToken): ![]u8 {
     if (last_arm.lhs_kind == .Tags) return MatchTokenError.LastArmHasTags;
     if (last_arm.rhs_kind == .Else) return MatchTokenError.LastArmUsesElse;
 
-    let seen: std.ArrayListUnmanaged(Tag) = .empty;
-    defer seen.deinit(allocator);
-    let arms_code: std.ArrayListUnmanaged(u8) = .empty;
-    defer arms_code.deinit(allocator);
-    let wild_excluded: std.ArrayListUnmanaged(u8) = .empty;
-    defer wild_excluded.deinit(allocator);
-    let wild_arms: std.ArrayListUnmanaged(u8) = .empty;
-    defer wild_arms.deinit(allocator);
+    let seen = ManagedVec<Tag>.init(allocator);
+    let arms_code = OwnedBytes.init(allocator);
+    let wild_excluded = OwnedBytes.init(allocator);
+    let wild_arms = OwnedBytes.init(allocator);
     let has_wildcards = false;
 
     let idx: usize = 0;
@@ -332,27 +330,27 @@ pub fn expandMatchToken(allocator: std.mem.Allocator, mt: MatchToken): ![]u8 {
         if (arm.lhs_kind == .Pattern) {
             if (arm.rhs_kind == .Else) return MatchTokenError.ElseWithOrdinaryPattern;
             if (has_wildcards) return MatchTokenError.OrdinaryPatternAfterWildcard;
-            try arms_code.appendSlice(allocator, "    ");
+            try arms_code.appendSlice("    ");
             if (b := arm.binding) {
-                try arms_code.appendSlice(allocator, b);
-                try arms_code.appendSlice(allocator, " @ ");
+                try arms_code.appendSlice(b);
+                try arms_code.appendSlice(" @ ");
             }
-            try arms_code.appendSlice(allocator, arm.pattern);
-            try arms_code.appendSlice(allocator, " => ");
-            try arms_code.appendSlice(allocator, arm.expr);
-            try arms_code.appendSlice(allocator, ",\n");
+            try arms_code.appendSlice(arm.pattern);
+            try arms_code.appendSlice(" => ");
+            try arms_code.appendSlice(arm.expr);
+            try arms_code.appendSlice(",\n");
         } else if (arm.rhs_kind == .Else) {
             let t: usize = 0;
             while (t < arm.tags.len) {
                 const tag = arm.tags[t];
                 if (hasSeenTag(seen.items, tag)) return MatchTokenError.DuplicateTag;
                 if (tag.isWildcard()) return MatchTokenError.ElseWithWildcardTag;
-                try seen.append(allocator, tag);
+                try seen.push(tag);
                 const pat = try makeTagPattern(allocator, null, tag);
-                defer allocator.free(pat);
-                try wild_excluded.appendSlice(allocator, "            ");
-                try wild_excluded.appendSlice(allocator, pat);
-                try wild_excluded.appendSlice(allocator, " => false,\n");
+                defer { unsafe { allocator.free(pat); } }
+                try wild_excluded.appendSlice("            ");
+                try wild_excluded.appendSlice(pat);
+                try wild_excluded.appendSlice(" => false,\n");
                 t += 1;
             }
         } else {
@@ -362,37 +360,37 @@ pub fn expandMatchToken(allocator: std.mem.Allocator, mt: MatchToken): ![]u8 {
             while (t < arm.tags.len) {
                 const tag = arm.tags[t];
                 if (hasSeenTag(seen.items, tag)) return MatchTokenError.DuplicateTag;
-                try seen.append(allocator, tag);
+                try seen.push(tag);
                 if (!tag.isWildcard()) {
                     if (wildcard_state == 2) return MatchTokenError.WildcardMustAppearAlone;
                     if (has_wildcards) return MatchTokenError.SpecificTagAfterWildcard;
                     if (wildcard_state == 1) {
-                        try arms_code.appendSlice(allocator, " | ");
+                        try arms_code.appendSlice(" | ");
                     } else {
-                        try arms_code.appendSlice(allocator, "    ");
+                        try arms_code.appendSlice("    ");
                     }
                     const pat = try makeTagPattern(allocator, arm.binding, tag);
-                    defer allocator.free(pat);
-                    try arms_code.appendSlice(allocator, pat);
+                    defer { unsafe { allocator.free(pat); } }
+                    try arms_code.appendSlice(pat);
                     wildcard_state = 1;
                 } else {
                     if (wildcard_state != 0) return MatchTokenError.WildcardMustAppearAlone;
                     wildcard_state = 2;
                     has_wildcards = true;
                     const pat = try makeTagPattern(allocator, arm.binding, tag);
-                    defer allocator.free(pat);
-                    try wild_arms.appendSlice(allocator, "            (true, ");
-                    try wild_arms.appendSlice(allocator, pat);
-                    try wild_arms.appendSlice(allocator, ") => ");
-                    try wild_arms.appendSlice(allocator, arm.expr);
-                    try wild_arms.appendSlice(allocator, ",\n");
+                    defer { unsafe { allocator.free(pat); } }
+                    try wild_arms.appendSlice("            (true, ");
+                    try wild_arms.appendSlice(pat);
+                    try wild_arms.appendSlice(") => ");
+                    try wild_arms.appendSlice(arm.expr);
+                    try wild_arms.appendSlice(",\n");
                 }
                 t += 1;
             }
             if (wildcard_state == 1) {
-                try arms_code.appendSlice(allocator, " => ");
-                try arms_code.appendSlice(allocator, arm.expr);
-                try arms_code.appendSlice(allocator, ",\n");
+                try arms_code.appendSlice(" => ");
+                try arms_code.appendSlice(arm.expr);
+                try arms_code.appendSlice(",\n");
             }
         }
         idx += 1;

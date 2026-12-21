@@ -4,6 +4,8 @@
 //   pure/parse_dependencies.rs, protoc/command.rs
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { ProtoPath, stripIncludePrefix } from "./ident.cp";
 import { FileDescriptor } from "./model.cp";
 import { FileDescriptorProto, FileDescriptorSet } from "./descriptor.cp";
@@ -84,14 +86,14 @@ pub struct Parser {
     }
 
     pub fn deinit(*_: Parser) {
-        for (inc of _.includes.items) _.allocator.free(inc);
+        for (inc of _.includes.items) unsafe { _.allocator.free(inc); }
         _.includes.deinit(_.allocator);
-        for (inp of _.inputs.items) _.allocator.free(inp);
+        for (inp of _.inputs.items) unsafe { _.allocator.free(inp); }
         _.inputs.deinit(_.allocator);
         for (*src of _.in_memory_sources.items) src.deinit(_.allocator);
         _.in_memory_sources.deinit(_.allocator);
-        if (p := _.protoc_path_override) _.allocator.free(p);
-        for (arg of _.protoc_extra_args.items) _.allocator.free(arg);
+        if (p := _.protoc_path_override) unsafe { _.allocator.free(p); }
+        for (arg of _.protoc_extra_args.items) unsafe { _.allocator.free(arg); }
         _.protoc_extra_args.deinit(_.allocator);
     }
 
@@ -106,31 +108,31 @@ pub struct Parser {
     }
 
     pub fn include(*_: Parser, dir: []const u8): *Parser! {
-        try _.includes.append(_.allocator, try _.allocator.dupe(u8, dir));
+        try _.includes.append(_.allocator, try unsafe { _.allocator.dupe(u8, dir) });
         return _;
     }
 
     pub fn input(*_: Parser, file_path: []const u8): *Parser! {
-        try _.inputs.append(_.allocator, try _.allocator.dupe(u8, file_path));
+        try _.inputs.append(_.allocator, try unsafe { _.allocator.dupe(u8, file_path) });
         return _;
     }
 
     pub fn addSource(*_: Parser, path: []const u8, content: []const u8): !*Parser {
         try _.in_memory_sources.append(_.allocator, OwnedProtoSource{
-            .path = try _.allocator.dupe(u8, path),
-            .content = try _.allocator.dupe(u8, content),
+            .path = try unsafe { _.allocator.dupe(u8, path) },
+            .content = try unsafe { _.allocator.dupe(u8, content) },
         });
         return _;
     }
 
     pub fn protocPath(*_: Parser, path: []const u8): *Parser! {
-        if (old := _.protoc_path_override) _.allocator.free(old);
-        _.protoc_path_override = try _.allocator.dupe(u8, path);
+        if (old := _.protoc_path_override) unsafe { _.allocator.free(old); }
+        _.protoc_path_override = try unsafe { _.allocator.dupe(u8, path) };
         return _;
     }
 
     pub fn protocExtraArg(*_: Parser, arg: []const u8): *Parser! {
-        try _.protoc_extra_args.append(_.allocator, try _.allocator.dupe(u8, arg));
+        try _.protoc_extra_args.append(_.allocator, try unsafe { _.allocator.dupe(u8, arg) });
         return _;
     }
 
@@ -141,10 +143,9 @@ pub struct Parser {
 
     /// Parses and typechecks all configured in-memory sources into `ParsedAndTypechecked`.
     pub fn parseAndTypecheckInMemory(_: Parser): ParsedAndTypechecked! {
-        let slices = std.ArrayListUnmanaged(ProtoSource).empty;
-        defer slices.deinit(_.allocator);
+        let slices = ManagedVec<ProtoSource>.init(_.allocator);
         for (s of _.in_memory_sources.items) {
-            try slices.append(_.allocator, ProtoSource{
+            try slices.push(ProtoSource{
                 .path = s.path,
                 .content = s.content,
             });
@@ -162,22 +163,22 @@ pub struct Parser {
     pub fn buildProtocArgs(_: Parser, descriptor_set_out: []const u8): std.ArrayListUnmanaged([]u8)! {
         let args = std.ArrayListUnmanaged([]u8).empty;
         errdefer {
-            for (a of args.items) _.allocator.free(a);
+            for (a of args.items) unsafe { _.allocator.free(a); }
             args.deinit(_.allocator);
         }
         const bin = _.protoc_path_override orelse "protoc";
-        try args.append(_.allocator, try _.allocator.dupe(u8, bin));
+        try args.append(_.allocator, try unsafe { _.allocator.dupe(u8, bin) });
         try args.append(_.allocator, try std.fmt.allocPrint(_.allocator, "--descriptor_set_out={s}", .{descriptor_set_out}));
-        try args.append(_.allocator, try _.allocator.dupe(u8, "--include_imports"));
-        try args.append(_.allocator, try _.allocator.dupe(u8, "--include_source_info"));
+        try args.append(_.allocator, try unsafe { _.allocator.dupe(u8, "--include_imports") });
+        try args.append(_.allocator, try unsafe { _.allocator.dupe(u8, "--include_source_info") });
         for (inc of _.includes.items) {
             try args.append(_.allocator, try std.fmt.allocPrint(_.allocator, "-I{s}", .{inc}));
         }
         for (extra of _.protoc_extra_args.items) {
-            try args.append(_.allocator, try _.allocator.dupe(u8, extra));
+            try args.append(_.allocator, try unsafe { _.allocator.dupe(u8, extra) });
         }
         for (inp of _.inputs.items) {
-            try args.append(_.allocator, try _.allocator.dupe(u8, inp));
+            try args.append(_.allocator, try unsafe { _.allocator.dupe(u8, inp) });
         }
         return args;
     }
@@ -188,17 +189,17 @@ pub struct OwnedProtoSource {
     content: []u8,
 
     pub fn deinit(*_: OwnedProtoSource, allocator: std.mem.Allocator) {
-        allocator.free(_.path);
-        allocator.free(_.content);
+        unsafe { allocator.free(_.path); }
+        unsafe { allocator.free(_.content); }
     }
 }
 
 /// Parses and typechecks a slice of in-memory `.proto` files (resolving cross-file imports & types).
 pub fn parseAndTypecheckSources(allocator: std.mem.Allocator, sources: []const ProtoSource): ParsedAndTypechecked! {
-    let parsed_files = std.ArrayListUnmanaged(FileDescriptor).empty;
+    let parsed_files = ManagedVec<FileDescriptor>.init(allocator);
     defer {
         for (*pf of parsed_files.items) pf.deinit(allocator);
-        parsed_files.deinit(allocator);
+        parsed_files.deinit();
     }
 
     let resolver = TypeResolver.init(allocator);
@@ -209,7 +210,7 @@ pub fn parseAndTypecheckSources(allocator: std.mem.Allocator, sources: []const P
     while (idx1 < sources.len) {
         const src = sources[idx1];
         const fd = try parseProtoFile(allocator, src.content);
-        try parsed_files.append(allocator, fd);
+        try parsed_files.push(fd);
         try resolver.registerFile(parsed_files.items[idx1], idx1);
         idx1 += 1;
     }

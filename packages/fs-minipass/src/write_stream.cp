@@ -55,7 +55,7 @@ pub struct WriteStream {
     pub on_error: (*const fn (FsStreamError))?,
 
     pub static fn init(alloc: std.mem.Allocator, path: []const u8, opts: WriteStreamOptions): FsStreamError!WriteStream {
-        const path_copy = alloc.dupe(u8, path) catch return FsStreamError.OutOfMemory;
+        const path_copy = unsafe { alloc.dupe(u8, path) } catch return FsStreamError.OutOfMemory;
         const is_default = opts.flags == null;
         const default_flag_str: []const u8 = if (opts.start != null) "r+" else "w";
         const effective_flags = opts.flags orelse default_flag_str;
@@ -97,10 +97,10 @@ pub struct WriteStream {
     pub fn deinit(*_) {
         _.close();
         for (chunk of _.queue.items) {
-            _.alloc.free(chunk);
+            unsafe { _.alloc.free(chunk); }
         }
         _.queue.deinit(_.alloc);
-        _.alloc.free(_.path);
+        unsafe { _.alloc.free(_.path); }
     }
 
     pub fn getFd(): i32? { return _.fd; }
@@ -145,9 +145,9 @@ pub struct WriteStream {
             return FsStreamError.WriteAfterEnd;
         }
         if (_.fd == null or _.writing or _.queue.items.len > 0) {
-            const copy = _.alloc.dupe(u8, data) catch return FsStreamError.OutOfMemory;
+            const copy = unsafe { _.alloc.dupe(u8, data) } catch return FsStreamError.OutOfMemory;
             _.queue.append(_.alloc, copy) catch {
-                _.alloc.free(copy);
+                unsafe { _.alloc.free(copy); }
                 return FsStreamError.OutOfMemory;
             };
             _.need_drain = true;
@@ -208,7 +208,7 @@ pub struct WriteStream {
         }
         while (_.queue.items.len > 0) {
             const chunk = _.queue.orderedRemove(0);
-            defer _.alloc.free(chunk);
+            defer { unsafe { _.alloc.free(chunk); } }
             _.writing = true;
             try _.writeRaw(chunk);
         }

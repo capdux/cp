@@ -3,6 +3,8 @@
 // retry_codes, retry_params, method configs, bundling configs, and per-method CallSettings resolution.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Status, parseStatus } from "./status.cp";
 import { BackoffSettings, BundleOptions, CallSettings, ClientSettingsMap } from "./gax_settings.cp";
@@ -199,17 +201,16 @@ pub struct ApiClientHeaderBuilder {
     }
 
     pub fn build(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let i: usize = 0;
         while (i < _.tokens.items.len) {
-            if (i > 0) try out.append(alloc, ' ');
-            try out.appendSlice(alloc, _.tokens.items[i].name);
-            try out.append(alloc, '/');
-            try out.appendSlice(alloc, _.tokens.items[i].version);
+            if (i > 0) try out.appendByte(' ');
+            try out.appendSlice(_.tokens.items[i].name);
+            try out.appendByte('/');
+            try out.appendSlice(_.tokens.items[i].version);
             i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
@@ -246,7 +247,7 @@ pub fn computeCallDeadlineMs(nowMs: u64, settings: CallSettings, overrideTimeout
 
 /// Check if an API method name is in canonical `PascalCase` or `camelCase` form and normalize to lowerCamel.
 pub fn normalizeRpcMethodName(alloc: std.mem.Allocator, methodName: string): []u8! {
-    let out = try alloc.dupe(u8, methodName);
+    let out = try unsafe { alloc.dupe(u8, methodName) };
     if (out.len > 0 && out[0] >= 'A' && out[0] <= 'Z') {
         out[0] += 32;
     }

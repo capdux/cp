@@ -1,5 +1,7 @@
 // PKCS#7 (CMS SignedData) wrapper for X.509 PEM certificates (port of selfsigned/pkcs7.js)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { encodeToSlice, encodedLen, decodeToSlice, maxDecodedLen } from "cap:base64";
 import { TAG_INTEGER, TAG_OID, TAG_SEQUENCE, TAG_SET } from "cap:crypto";
 
@@ -42,58 +44,56 @@ pub fn appendDerTlv(alloc: std.mem.Allocator, out: *std.ArrayList(u8), tag: u8, 
 }
 
 pub fn encodePemBlock(alloc: std.mem.Allocator, label: []const u8, der: []const u8): ![]u8 {
-    const b64_buf = try alloc.alloc(u8, encodedLen(der.len, .Standard));
-    defer alloc.free(b64_buf);
+    const b64_buf = try unsafe { alloc.alloc(u8, encodedLen(der.len, .Standard)) };
+    defer { unsafe { alloc.free(b64_buf); } }
     const b64 = try encodeToSlice(b64_buf, der, .Standard);
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, "-----BEGIN ");
-    try out.appendSlice(alloc, label);
-    try out.appendSlice(alloc, "-----\n");
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice("-----BEGIN ");
+    try out.appendSlice(label);
+    try out.appendSlice("-----\n");
     let offset: usize = 0;
     while (offset < b64.len) {
         const end = @min(offset + 64, b64.len);
-        try out.appendSlice(alloc, b64[offset..end]);
-        try out.append(alloc, '\n');
+        try out.appendSlice(b64[offset..end]);
+        try out.appendByte('\n');
         offset = end;
     }
-    try out.appendSlice(alloc, "-----END ");
-    try out.appendSlice(alloc, label);
-    try out.appendSlice(alloc, "-----\n");
-    return out.toOwnedSlice(alloc);
+    try out.appendSlice("-----END ");
+    try out.appendSlice(label);
+    try out.appendSlice("-----\n");
+    return out.toOwnedSlice();
 }
 
 pub fn decodePemBody(alloc: std.mem.Allocator, pem: []const u8): ![]u8 {
-    let clean = std.ArrayList(u8).empty;
-    defer clean.deinit(alloc);
+    let clean = OwnedBytes.init(alloc);
     let it = std.mem.splitScalar(u8, pem, '\n');
     while (line := it.next()) {
         const trimmed = std.mem.trim(u8, line, " \t\r");
         if (trimmed.len == 0 or std.mem.startsWith(u8, trimmed, "-----")) continue;
-        try clean.appendSlice(alloc, trimmed);
+        try clean.appendSlice(trimmed);
     }
     if (clean.items.len == 0) return error.InvalidPem;
-    const raw = try alloc.alloc(u8, maxDecodedLen(clean.items.len));
-    errdefer alloc.free(raw);
+    const raw = try unsafe { alloc.alloc(u8, maxDecodedLen(clean.items.len)) };
+    errdefer { unsafe { alloc.free(raw); } }
     const decoded = decodeToSlice(raw, clean.items, .Standard) catch return error.InvalidPem;
     if (decoded.len == raw.len) return raw;
-    const exact = try alloc.dupe(u8, decoded);
-    alloc.free(raw);
+    const exact = try unsafe { alloc.dupe(u8, decoded) };
+    unsafe { alloc.free(raw); }
     return exact;
 }
 
 /// Create PKCS#7 PEM formatted certificate bundle from a PEM X.509 certificate.
 pub fn createPkcs7(alloc: std.mem.Allocator, cert_pem: []const u8): ![]u8 {
     const cert_der = try decodePemBody(alloc, cert_pem);
-    defer alloc.free(cert_der);
+    defer { unsafe { alloc.free(cert_der); } }
 
     const ver_one: [1]u8 = [ 0x01 ];
     const empty_bytes: [0]u8 = [];
     const data_oid = try wrapDerTlv(alloc, TAG_OID, &OID_PKCS7_DATA);
-    defer alloc.free(data_oid);
+    defer { unsafe { alloc.free(data_oid); } }
     const encap_ci = try wrapDerTlv(alloc, TAG_SEQUENCE, data_oid);
-    defer alloc.free(encap_ci);
+    defer { unsafe { alloc.free(encap_ci); } }
 
     let sd_body = std.ArrayList(u8).empty;
     defer sd_body.deinit(alloc);
@@ -103,13 +103,13 @@ pub fn createPkcs7(alloc: std.mem.Allocator, cert_pem: []const u8): ![]u8 {
     try appendDerTlv(alloc, &sd_body, 0xA0, cert_der);
     try appendDerTlv(alloc, &sd_body, TAG_SET, &empty_bytes);
     const signed_data = try wrapDerTlv(alloc, TAG_SEQUENCE, sd_body.items);
-    defer alloc.free(signed_data);
+    defer { unsafe { alloc.free(signed_data); } }
 
     let ci_body = std.ArrayList(u8).empty;
     defer ci_body.deinit(alloc);
     try appendDerTlv(alloc, &ci_body, TAG_OID, &OID_PKCS7_SIGNED_DATA);
     try appendDerTlv(alloc, &ci_body, 0xA0, signed_data);
     const content_info = try wrapDerTlv(alloc, TAG_SEQUENCE, ci_body.items);
-    defer alloc.free(content_info);
+    defer { unsafe { alloc.free(content_info); } }
     return encodePemBlock(alloc, "PKCS7", content_info);
 }

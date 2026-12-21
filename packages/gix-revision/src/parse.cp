@@ -72,7 +72,7 @@ struct InterceptRev {
 
     pub fn deinit(*_) {
         if (r := _.last_ref) {
-            _.alloc.free(r);
+            unsafe { _.alloc.free(r); }
             _.last_ref = null;
         }
         if (_.last_prefix_hint != null) {
@@ -88,10 +88,10 @@ struct InterceptRev {
 
     pub fn findRef(*_, name: []const u8): RevisionError {
         if (old := _.last_ref) {
-            _.alloc.free(old);
+            unsafe { _.alloc.free(old); }
             _.last_ref = null;
         }
-        _.last_ref = _.alloc.dupe(u8, name) catch return RevisionError.outOfMemory();
+        _.last_ref = unsafe { _.alloc.dupe(u8, name) } catch return RevisionError.outOfMemory();
         return _.inner.findRef(name);
     }
 
@@ -125,7 +125,7 @@ struct ParensResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (b := _.owned_buf) {
-            alloc.free(b);
+            unsafe { alloc.free(b); }
             _.owned_buf = null;
         }
     }

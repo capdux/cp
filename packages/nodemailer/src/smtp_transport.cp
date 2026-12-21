@@ -7,6 +7,8 @@ import { SmtpConnection, SmtpConnectionOptions, SmtpSendResult } from "./smtp_co
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const DsnOptions = struct {
     id: ([]const u8)? = null,
     return_type: ([]const u8)? = null, // "headers" or "full"
@@ -57,13 +59,13 @@ pub struct SmtpTransport {
         }
         if (opts.port == null and secure) port = 465;
 
-        const dup_host = try alloc.dupe(u8, host);
-        errdefer alloc.free(dup_host);
-        const dup_cname = try alloc.dupe(u8, opts.name);
-        errdefer alloc.free(dup_cname);
-        const dup_user: ([]u8)? = if (u := opts.user) try alloc.dupe(u8, u) else null;
-        errdefer if (u := dup_user) alloc.free(u);
-        const dup_pass: ([]u8)? = if (p := opts.pass) try alloc.dupe(u8, p) else null;
+        const dup_host = try unsafe { alloc.dupe(u8, host) };
+        errdefer { unsafe { alloc.free(dup_host); } }
+        const dup_cname = try unsafe { alloc.dupe(u8, opts.name) };
+        errdefer { unsafe { alloc.free(dup_cname); } }
+        const dup_user: ([]u8)? = if (u := opts.user) try unsafe { alloc.dupe(u8, u) } else null;
+        errdefer if (u := dup_user) unsafe { alloc.free(u); }
+        const dup_pass: ([]u8)? = if (p := opts.pass) try unsafe { alloc.dupe(u8, p) } else null;
 
         return .{
             alloc: alloc,
@@ -81,10 +83,10 @@ pub struct SmtpTransport {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.host);
-        _.alloc.free(_.client_name);
-        if (u := _.auth_user) _.alloc.free(u);
-        if (p := _.auth_pass) _.alloc.free(p);
+        unsafe { _.alloc.free(_.host); }
+        unsafe { _.alloc.free(_.client_name); }
+        if (u := _.auth_user) unsafe { _.alloc.free(u); }
+        if (p := _.auth_pass) unsafe { _.alloc.free(p); }
     }
 
     pub fn buildConnectionOptions(): SmtpConnectionOptions {
@@ -126,19 +128,18 @@ pub struct SmtpTransport {
 }
 
 pub fn formatDsnMailFromParams(alloc: std.mem.Allocator, dsn: DsnOptions): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     if (ret := dsn.return_type) {
-        try out.appendSlice(alloc, " RET=");
+        try out.appendSlice(" RET=");
         if (std.ascii.eqlIgnoreCase(ret, "headers")) {
-            try out.appendSlice(alloc, "HDRS");
+            try out.appendSlice("HDRS");
         } else {
-            try out.appendSlice(alloc, "FULL");
+            try out.appendSlice("FULL");
         }
     }
     if (id := dsn.id) {
-        try out.appendSlice(alloc, " ENVID=");
-        try out.appendSlice(alloc, id);
+        try out.appendSlice(" ENVID=");
+        try out.appendSlice(id);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }

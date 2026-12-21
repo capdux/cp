@@ -25,9 +25,9 @@ pub struct HistoryRecord {
     pub applied: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.tag.len > 0) allocator.free(_.tag);
-        if (_.up_sql.len > 0) allocator.free(_.up_sql);
-        if (_.down_sql.len > 0) allocator.free(_.down_sql);
+        if (_.tag.len > 0) unsafe { allocator.free(_.tag); }
+        if (_.up_sql.len > 0) unsafe { allocator.free(_.up_sql); }
+        if (_.down_sql.len > 0) unsafe { allocator.free(_.down_sql); }
     }
 }
 
@@ -61,12 +61,12 @@ pub struct MigrationHistory {
         breakpoints: bool,
     ): !usize {
         const idx = _.records.items.len;
-        const tag_owned = try allocator.dupe(u8, tag);
-        errdefer allocator.free(tag_owned);
-        const up_owned = try allocator.dupe(u8, up_sql);
-        errdefer allocator.free(up_owned);
-        const down_owned = try allocator.dupe(u8, down_sql);
-        errdefer allocator.free(down_owned);
+        const tag_owned = try unsafe { allocator.dupe(u8, tag) };
+        errdefer { unsafe { allocator.free(tag_owned); } }
+        const up_owned = try unsafe { allocator.dupe(u8, up_sql) };
+        errdefer { unsafe { allocator.free(up_owned); } }
+        const down_owned = try unsafe { allocator.dupe(u8, down_sql) };
+        errdefer { unsafe { allocator.free(down_owned); } }
 
         const rec = HistoryRecord{
             .idx = idx,

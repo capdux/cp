@@ -2,6 +2,8 @@
 // and query collection helpers mirroring `rstar/src/algorithm/intersection_iterator.rs` & `iterators.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { Point2 } from "./point.cp";
 import { AABB2 } from "./aabb.cp";
 import { NodePool2, NULL_NODE } from "./node.cp";
@@ -39,9 +41,8 @@ pub fn collectIntersectionsWithOtherTree2(
         return try out.toOwnedSlice(allocator);
     }
 
-    let stack: std.ArrayList(DualFrame) = .empty;
-    defer stack.deinit(allocator);
-    try stack.append(allocator, DualFrame { a_id: root_a, b_id: root_b });
+    let stack = ManagedVec<DualFrame>.init(allocator);
+    try stack.push(DualFrame { a_id: root_a, b_id: root_b });
 
     while (frame := stack.pop()) {
         const na = &pool_a.nodes.items[frame.a_id];
@@ -63,13 +64,13 @@ pub fn collectIntersectionsWithOtherTree2(
         } else if (na.isLeaf()) {
             for (cb of nb.children.items) {
                 if (na.envelope.intersects(pool_b.nodes.items[cb].envelope)) {
-                    try stack.append(allocator, DualFrame { a_id: frame.a_id, b_id: cb });
+                    try stack.push(DualFrame { a_id: frame.a_id, b_id: cb });
                 }
             }
         } else if (nb.isLeaf()) {
             for (ca of na.children.items) {
                 if (pool_a.nodes.items[ca].envelope.intersects(nb.envelope)) {
-                    try stack.append(allocator, DualFrame { a_id: ca, b_id: frame.b_id });
+                    try stack.push(DualFrame { a_id: ca, b_id: frame.b_id });
                 }
             }
         } else {
@@ -77,13 +78,13 @@ pub fn collectIntersectionsWithOtherTree2(
             if (na.envelope.area() >= nb.envelope.area()) {
                 for (ca of na.children.items) {
                     if (pool_a.nodes.items[ca].envelope.intersects(nb.envelope)) {
-                        try stack.append(allocator, DualFrame { a_id: ca, b_id: frame.b_id });
+                        try stack.push(DualFrame { a_id: ca, b_id: frame.b_id });
                     }
                 }
             } else {
                 for (cb of nb.children.items) {
                     if (na.envelope.intersects(pool_b.nodes.items[cb].envelope)) {
-                        try stack.append(allocator, DualFrame { a_id: frame.a_id, b_id: cb });
+                        try stack.push(DualFrame { a_id: frame.a_id, b_id: cb });
                     }
                 }
             }
@@ -105,9 +106,8 @@ pub fn collectInEnvelope2(
     errdefer out.deinit(allocator);
     if (root_id == NULL_NODE) return try out.toOwnedSlice(allocator);
 
-    let stack: std.ArrayList(usize) = .empty;
-    defer stack.deinit(allocator);
-    try stack.append(allocator, root_id);
+    let stack = ManagedVec<usize>.init(allocator);
+    try stack.push(root_id);
 
     while (nid := stack.pop()) {
         const node = &pool.nodes.items[nid];
@@ -121,7 +121,7 @@ pub fn collectInEnvelope2(
         } else {
             for (cid of node.children.items) {
                 if (pool.nodes.items[cid].envelope.intersects(envelope)) {
-                    try stack.append(allocator, cid);
+                    try stack.push(cid);
                 }
             }
         }
@@ -141,9 +141,8 @@ pub fn collectIntersectingEnvelope2(
     errdefer out.deinit(allocator);
     if (root_id == NULL_NODE) return try out.toOwnedSlice(allocator);
 
-    let stack: std.ArrayList(usize) = .empty;
-    defer stack.deinit(allocator);
-    try stack.append(allocator, root_id);
+    let stack = ManagedVec<usize>.init(allocator);
+    try stack.push(root_id);
 
     while (nid := stack.pop()) {
         const node = &pool.nodes.items[nid];
@@ -157,7 +156,7 @@ pub fn collectIntersectingEnvelope2(
         } else {
             for (cid of node.children.items) {
                 if (pool.nodes.items[cid].envelope.intersects(envelope)) {
-                    try stack.append(allocator, cid);
+                    try stack.push(cid);
                 }
             }
         }
@@ -178,9 +177,8 @@ pub fn collectWithinDistance2(
     errdefer out.deinit(allocator);
     if (root_id == NULL_NODE) return try out.toOwnedSlice(allocator);
 
-    let stack: std.ArrayList(usize) = .empty;
-    defer stack.deinit(allocator);
-    try stack.append(allocator, root_id);
+    let stack = ManagedVec<usize>.init(allocator);
+    try stack.push(root_id);
 
     while (nid := stack.pop()) {
         const node = &pool.nodes.items[nid];
@@ -194,7 +192,7 @@ pub fn collectWithinDistance2(
         } else {
             for (cid of node.children.items) {
                 if (pool.nodes.items[cid].envelope.distance2(center) <= max_dist2) {
-                    try stack.append(allocator, cid);
+                    try stack.push(cid);
                 }
             }
         }
@@ -214,9 +212,8 @@ pub fn collectAtPoint2(
     errdefer out.deinit(allocator);
     if (root_id == NULL_NODE) return try out.toOwnedSlice(allocator);
 
-    let stack: std.ArrayList(usize) = .empty;
-    defer stack.deinit(allocator);
-    try stack.append(allocator, root_id);
+    let stack = ManagedVec<usize>.init(allocator);
+    try stack.push(root_id);
 
     while (nid := stack.pop()) {
         const node = &pool.nodes.items[nid];
@@ -230,7 +227,7 @@ pub fn collectAtPoint2(
         } else {
             for (cid of node.children.items) {
                 if (pool.nodes.items[cid].envelope.containsPoint(point)) {
-                    try stack.append(allocator, cid);
+                    try stack.push(cid);
                 }
             }
         }
@@ -249,9 +246,8 @@ pub fn collectAll2(
     errdefer out.deinit(allocator);
     if (root_id == NULL_NODE) return try out.toOwnedSlice(allocator);
 
-    let stack: std.ArrayList(usize) = .empty;
-    defer stack.deinit(allocator);
-    try stack.append(allocator, root_id);
+    let stack = ManagedVec<usize>.init(allocator);
+    try stack.push(root_id);
 
     while (nid := stack.pop()) {
         const node = &pool.nodes.items[nid];
@@ -261,7 +257,7 @@ pub fn collectAll2(
             }
         } else {
             for (cid of node.children.items) {
-                try stack.append(allocator, cid);
+                try stack.push(cid);
             }
         }
     }

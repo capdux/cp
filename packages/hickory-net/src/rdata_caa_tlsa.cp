@@ -11,18 +11,18 @@ pub struct RDataCAA {
     value: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, critical: bool, tag: []const u8, val: []const u8): RDataCAA! {
-        const t = alloc.dupe(u8, tag)?;
-        errdefer alloc.free(t);
+        const t = unsafe { alloc.dupe(u8, tag) }?;
+        errdefer { unsafe { alloc.free(t); } }
         return RDataCAA{
             issuer_critical: critical,
             tag: t,
-            value: alloc.dupe(u8, val)?,
+            value: unsafe { alloc.dupe(u8, val) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tag.len > 0) alloc.free(_.tag);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.tag.len > 0) unsafe { alloc.free(_.tag); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {
@@ -56,12 +56,12 @@ pub struct RDataTLSA {
             cert_usage: usage,
             selector: selector,
             matching_type: matching,
-            cert_data: alloc.dupe(u8, data)?,
+            cert_data: unsafe { alloc.dupe(u8, data) }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.cert_data.len > 0) alloc.free(_.cert_data);
+        if (_.cert_data.len > 0) unsafe { alloc.free(_.cert_data); }
     }
 
     pub fn encode(alloc: std.mem.Allocator): ([]u8)! {

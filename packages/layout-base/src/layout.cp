@@ -4,6 +4,8 @@
 // Faithful port of src/Layout.js
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import {
     LayoutError,
     LayoutConstants,
@@ -34,7 +36,7 @@ pub struct FlatTree {
     pub nodes: []NodeId,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.nodes);
+        unsafe { alloc.free(_.nodes); }
     }
 }
 
@@ -317,11 +319,10 @@ pub struct Layout {
             i += 1;
         }
 
-        let unProcessedNodes: std.ArrayListUnmanaged(NodeId) = .empty;
-        defer unProcessedNodes.deinit(alloc);
+        let unProcessedNodes = ManagedVec<NodeId>.init(alloc);
         i = 0;
         while (i < allNodes.len) {
-            try unProcessedNodes.append(alloc, allNodes[i]);
+            try unProcessedNodes.push(allNodes[i]);
             i += 1;
         }
 
@@ -332,10 +333,9 @@ pub struct Layout {
             defer visited.deinit(alloc);
             let parents = LayoutHashMap.init();
             defer parents.deinit(alloc);
-            let toBeVisited: std.ArrayListUnmanaged(NodeId) = .empty;
-            defer toBeVisited.deinit(alloc);
+            let toBeVisited = ManagedVec<NodeId>.init(alloc);
 
-            try toBeVisited.append(alloc, unProcessedNodes.items[0]);
+            try toBeVisited.push(unProcessedNodes.items[0]);
             let head: usize = 0;
 
             while (head < toBeVisited.items.len && isForest) {
@@ -353,7 +353,7 @@ pub struct Layout {
                     const is_parent = (parent_opt != null && parent_opt.? == currentNeighbor);
                     if (!is_parent) {
                         if (!visited.contains(currentNeighbor)) {
-                            try toBeVisited.append(alloc, currentNeighbor);
+                            try toBeVisited.push(currentNeighbor);
                             try parents.set(alloc, currentNeighbor, currentNode);
                         } else {
                             isForest = false;
@@ -373,7 +373,7 @@ pub struct Layout {
                 flatForest.clearRetainingCapacity();
             } else {
                 const v_items = visited.items();
-                const tree_nodes = try alloc.dupe(NodeId, v_items);
+                const tree_nodes = try unsafe { alloc.dupe(NodeId, v_items) };
                 try flatForest.append(alloc, FlatTree{ nodes: tree_nodes });
 
                 let k: usize = 0;
@@ -501,33 +501,30 @@ pub struct Layout {
         if (tree_nodes.len == 0) return null;
         if (tree_nodes.len == 1 || tree_nodes.len == 2) return tree_nodes[0];
 
-        let remaining: std.ArrayListUnmanaged(NodeId) = .empty;
-        defer remaining.deinit(alloc);
+        let remaining = ManagedVec<NodeId>.init(alloc);
         let removed = LayoutHashSet.init();
         defer removed.deinit(alloc);
         let degrees = LayoutHashMap.init();
         defer degrees.deinit(alloc);
-        let leaves: std.ArrayListUnmanaged(NodeId) = .empty;
-        defer leaves.deinit(alloc);
+        let leaves = ManagedVec<NodeId>.init(alloc);
 
         let i: usize = 0;
         while (i < tree_nodes.len) {
             const nid = tree_nodes[i];
-            try remaining.append(alloc, nid);
+            try remaining.push(nid);
             let neigh = try _.graphManager.getNeighborsList(alloc, nid);
             defer neigh.deinit(alloc);
             const deg = neigh.size();
             try degrees.set(alloc, nid, deg);
             if (deg <= 1) {
-                try leaves.append(alloc, nid);
+                try leaves.push(nid);
                 try removed.add(alloc, nid);
             }
             i += 1;
         }
 
         while (remaining.items.len > 2 && leaves.items.len > 0) {
-            let next_leaves: std.ArrayListUnmanaged(NodeId) = .empty;
-            defer next_leaves.deinit(alloc);
+            let next_leaves = ManagedVec<NodeId>.init(alloc);
 
             let l: usize = 0;
             while (l < leaves.items.len) {
@@ -553,7 +550,7 @@ pub struct Layout {
                         const new_deg = if (cur_deg > 0) cur_deg - 1 else 0;
                         try degrees.set(alloc, nb, new_deg);
                         if (new_deg == 1) {
-                            try next_leaves.append(alloc, nb);
+                            try next_leaves.push(nb);
                         }
                     }
                     n += 1;
@@ -564,7 +561,7 @@ pub struct Layout {
             leaves.clearRetainingCapacity();
             let nl: usize = 0;
             while (nl < next_leaves.items.len) {
-                try leaves.append(alloc, next_leaves.items[nl]);
+                try leaves.push(next_leaves.items[nl]);
                 try removed.add(alloc, next_leaves.items[nl]);
                 nl += 1;
             }
@@ -591,14 +588,13 @@ pub struct Layout {
         errdefer {
             let r: usize = 0;
             while (r < results.items.len) {
-                alloc.free(results.items[r]);
+                unsafe { alloc.free(results.items[r]); }
                 r += 1;
             }
             results.deinit(alloc);
         }
 
-        let path: std.ArrayListUnmanaged(NodeId) = .empty;
-        defer path.deinit(alloc);
+        let path = ManagedVec<NodeId>.init(alloc);
         let visited = LayoutHashSet.init();
         defer visited.deinit(alloc);
 
@@ -620,7 +616,7 @@ pub struct Layout {
         try visited.add(alloc, current);
 
         if (current == target) {
-            const copy = try alloc.dupe(NodeId, path.items);
+            const copy = try unsafe { alloc.dupe(NodeId, path.items) };
             try results.append(alloc, copy);
         } else if (path.items.len <= max_depth) {
             let neigh = try _.graphManager.getNeighborsList(alloc, current);

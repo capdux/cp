@@ -1,5 +1,7 @@
 // RFC 2397 `data:` URI parser and builder (reuses `cap:base64` for `;base64` decoding & encoding).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import {
     encodeAlloc,
     decodeAlloc,
@@ -73,24 +75,23 @@ pub struct DataUri {
             }
         }
 
-        const mt_owned = try alloc.dupe(u8, media_slice);
-        errdefer alloc.free(mt_owned);
+        const mt_owned = try unsafe { alloc.dupe(u8, media_slice) };
+        errdefer { unsafe { alloc.free(mt_owned); } }
 
         let cs_owned: ([]u8)? = null;
         if (cs := charset_slice) {
-            cs_owned = try alloc.dupe(u8, cs);
+            cs_owned = try unsafe { alloc.dupe(u8, cs) };
         }
-        errdefer if (cs_owned != null) alloc.free(cs_owned.?);
+        errdefer if (cs_owned != null) unsafe { alloc.free(cs_owned.?); }
 
         let decoded: []u8 = undefined;
         if (is_b64) {
             // Strip ASCII whitespace before base64 decoding per RFC 2397 / WHATWG
-            let clean: std.ArrayListUnmanaged(u8) = .empty;
-            defer clean.deinit(alloc);
+            let clean = OwnedBytes.init(alloc);
             for (i of 0..payload_raw.len) {
                 const c = payload_raw[i];
                 if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
-                    try clean.append(alloc, c);
+                    try clean.appendByte(c);
                 }
             }
             decoded = decodeAlloc(alloc, clean.items, Base64Variant.Standard) catch return DataUriError.InvalidBase64;
@@ -108,9 +109,9 @@ pub struct DataUri {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.media_type);
-        if (cs := _.charset) _.alloc.free(cs);
-        _.alloc.free(_.data);
+        unsafe { _.alloc.free(_.media_type); }
+        if (cs := _.charset) unsafe { _.alloc.free(cs); }
+        unsafe { _.alloc.free(_.data); }
     }
 
     pub fn asBytes(): []const u8 {
@@ -133,25 +134,24 @@ pub struct DataUri {
         payload: []const u8,
         use_base64: bool,
     ): ![]u8 {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, "data:");
-        try out.appendSlice(alloc, media_type);
+        let out = OwnedBytes.init(alloc);
+        try out.appendSlice("data:");
+        try out.appendSlice(media_type);
         if (cs := charset) {
-            try out.appendSlice(alloc, ";charset=");
-            try out.appendSlice(alloc, cs);
+            try out.appendSlice(";charset=");
+            try out.appendSlice(cs);
         }
         if (use_base64) {
-            try out.appendSlice(alloc, ";base64,");
+            try out.appendSlice(";base64,");
             const enc = encodeAlloc(alloc, payload, Base64Variant.Standard) catch return DataUriError.InvalidBase64;
-            defer alloc.free(enc);
-            try out.appendSlice(alloc, enc);
+            defer { unsafe { alloc.free(enc); } }
+            try out.appendSlice(enc);
         } else {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
             const enc = try percentEncodeUnreserved(alloc, payload);
-            defer alloc.free(enc);
-            try out.appendSlice(alloc, enc);
+            defer { unsafe { alloc.free(enc); } }
+            try out.appendSlice(enc);
         }
-        return try out.toOwnedSlice(alloc);
+        return try out.toOwnedSlice();
     }
 }

@@ -35,7 +35,7 @@ pub const ExpectResponse = union(enum) {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
-            .explicit => |slice| allocator.free(slice),
+            .explicit => |slice| unsafe { allocator.free(slice) },
             .from_flags => {},
         }
     }
@@ -58,7 +58,7 @@ pub fn Request(comptime I: type, comptime M: type): type {
                 _.messages[i].deinit(allocator);
                 i += 1;
             }
-            allocator.free(_.messages);
+            unsafe { allocator.free(_.messages); }
             _.expect_response.deinit(allocator);
         }
     };
@@ -156,7 +156,7 @@ pub fn Protocol(comptime I: type, comptime M: type): type {
                     _.outgoing_messages.items[k].messages[m_idx].deinit(_.allocator);
                     m_idx += 1;
                 }
-                _.allocator.free(_.outgoing_messages.items[k].messages);
+                unsafe { _.allocator.free(_.outgoing_messages.items[k].messages); }
                 k += 1;
             }
             _.outgoing_messages.deinit(_.allocator);

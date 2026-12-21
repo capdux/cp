@@ -3,6 +3,8 @@
 // preset-default.js & lib/builtin.js
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { isSpace, eqIgnoreCase } from "cap:ascii";
 import { XastDoc, XastAttr, NO_NODE } from "./xast.cp";
 import {
@@ -114,7 +116,7 @@ pub fn runConvertShapeToPath(
     params: ConvertShapeToPathParams,
 ): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     const str_opts = StringifyPathOptions{ float_precision: params.float_precision };
 
@@ -141,7 +143,7 @@ pub fn runConvertShapeToPath(
             try p.append(alloc, PathItem.init0('z'));
 
             const d_str = try stringifyPathData(alloc, p.items.items, str_opts);
-            defer alloc.free(d_str);
+            defer { unsafe { alloc.free(d_str); } }
 
             try doc.setNodeName(nid, "path");
             try doc.setAttr(nid, "d", d_str);
@@ -161,7 +163,7 @@ pub fn runConvertShapeToPath(
             try p.append(alloc, PathItem.init2('L', x2, y2));
 
             const d_str = try stringifyPathData(alloc, p.items.items, str_opts);
-            defer alloc.free(d_str);
+            defer { unsafe { alloc.free(d_str); } }
 
             try doc.setNodeName(nid, "path");
             try doc.setAttr(nid, "d", d_str);
@@ -171,8 +173,7 @@ pub fn runConvertShapeToPath(
             * = doc.removeAttr(nid, "y2");
         } else if (std.mem.eql(u8, name, "polyline") || std.mem.eql(u8, name, "polygon")) {
             const pts_str = doc.getAttr(nid, "points") orelse continue;
-            let coords: std.ArrayListUnmanaged(f64) = .empty;
-            defer coords.deinit(alloc);
+            let coords = ManagedVec<f64>.init(alloc);
 
             let pos: usize = 0;
             while (pos < pts_str.len) {
@@ -181,7 +182,7 @@ pub fn runConvertShapeToPath(
                 while (pos < pts_str.len && !isSpace(pts_str[pos]) && pts_str[pos] != ',') : (pos += 1) {}
                 if (pos > s) {
                     const v = std.fmt.parseFloat(f64, pts_str[s..pos]) catch break;
-                    try coords.append(alloc, v);
+                    try coords.push(v);
                 }
             }
             if (coords.items.len < 4) continue;
@@ -198,7 +199,7 @@ pub fn runConvertShapeToPath(
             }
 
             const d_str = try stringifyPathData(alloc, p.items.items, str_opts);
-            defer alloc.free(d_str);
+            defer { unsafe { alloc.free(d_str); } }
 
             try doc.setNodeName(nid, "path");
             try doc.setAttr(nid, "d", d_str);
@@ -217,7 +218,7 @@ pub fn runConvertShapeToPath(
             try p.append(alloc, PathItem.init0('Z'));
 
             const d_str = try stringifyPathData(alloc, p.items.items, str_opts);
-            defer alloc.free(d_str);
+            defer { unsafe { alloc.free(d_str); } }
 
             try doc.setNodeName(nid, "path");
             try doc.setAttr(nid, "d", d_str);
@@ -239,7 +240,7 @@ pub fn runConvertShapeToPath(
             try p.append(alloc, PathItem.init0('Z'));
 
             const d_str = try stringifyPathData(alloc, p.items.items, str_opts);
-            defer alloc.free(d_str);
+            defer { unsafe { alloc.free(d_str); } }
 
             try doc.setNodeName(nid, "path");
             try doc.setAttr(nid, "d", d_str);
@@ -257,7 +258,7 @@ pub fn runConvertShapeToPath(
 
 pub fn runConvertEllipseToCircle(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -270,8 +271,8 @@ pub fn runConvertEllipseToCircle(alloc: std.mem.Allocator, doc: *XastDoc): void!
         const ry = node.getAttr("ry") orelse "0";
         if (std.mem.eql(u8, rx, ry) || std.mem.eql(u8, rx, "auto") || std.mem.eql(u8, ry, "auto")) {
             const radius = if (!std.mem.eql(u8, rx, "auto")) rx else ry;
-            const r_copy = try alloc.dupe(u8, radius);
-            defer alloc.free(r_copy);
+            const r_copy = try unsafe { alloc.dupe(u8, radius) };
+            defer { unsafe { alloc.free(r_copy); } }
             try doc.setNodeName(nid, "circle");
             * = doc.removeAttr(nid, "rx");
             * = doc.removeAttr(nid, "ry");
@@ -292,10 +293,9 @@ struct OneStopGrad {
 
 pub fn runConvertOneStopGradients(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
-    let grads: std.ArrayListUnmanaged(OneStopGrad) = .empty;
-    defer grads.deinit(alloc);
+    let grads = ManagedVec<OneStopGrad>.init(alloc);
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -325,7 +325,7 @@ pub fn runConvertOneStopGradients(alloc: std.mem.Allocator, doc: *XastDoc): void
         const stop_node = doc.getNode(stop_id);
         if (stop_node.hasAttr("stop-opacity")) continue;
         const color = stop_node.getAttr("stop-color") orelse "#000";
-        try grads.append(alloc, OneStopGrad{
+        try grads.push(OneStopGrad{
             id: gid,
             color: color,
             node_id: nid,
@@ -370,7 +370,7 @@ pub fn runConvertOneStopGradients(alloc: std.mem.Allocator, doc: *XastDoc): void
 
 pub fn runMoveElemsAttrsToGroup(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElementsPostOrder(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -380,21 +380,19 @@ pub fn runMoveElemsAttrsToGroup(alloc: std.mem.Allocator, doc: *XastDoc): void! 
         if (!std.mem.eql(u8, node.name, "g")) continue;
 
         // Collect element children
-        let elem_kids: std.ArrayListUnmanaged(usize) = .empty;
-        defer elem_kids.deinit(alloc);
+        let elem_kids = ManagedVec<usize>.init(alloc);
         let ci: usize = 0;
         while (ci < node.children.items.len) : (ci += 1) {
             const cid = node.children.items[ci];
             if (doc.getNode(cid).kind == .Element) {
-                try elem_kids.append(alloc, cid);
+                try elem_kids.push(cid);
             }
         }
         if (elem_kids.items.len < 2) continue;
 
         // Find attributes common to all element children with identical value
         const first_id = elem_kids.items[0];
-        let common: std.ArrayListUnmanaged(XastAttr) = .empty;
-        defer common.deinit(alloc);
+        let common = ManagedVec<XastAttr>.init(alloc);
 
         let ai: usize = 0;
         while (ai < doc.getNode(first_id).attrs.items.len) : (ai += 1) {
@@ -415,7 +413,7 @@ pub fn runMoveElemsAttrsToGroup(alloc: std.mem.Allocator, doc: *XastDoc): void! 
                 }
             }
             if (all_match) {
-                try common.append(alloc, attr);
+                try common.push(attr);
             }
         }
 
@@ -426,7 +424,7 @@ pub fn runMoveElemsAttrsToGroup(alloc: std.mem.Allocator, doc: *XastDoc): void! 
             if (std.mem.eql(u8, attr.name, "transform")) {
                 if (gt := doc.getAttr(nid, "transform")) {
                     const merged = try std.fmt.allocPrint(alloc, "{s} {s}", .{ gt, attr.value });
-                    defer alloc.free(merged);
+                    defer { unsafe { alloc.free(merged); } }
                     try doc.setAttr(nid, "transform", merged);
                 } else {
                     try doc.setAttr(nid, "transform", attr.value);
@@ -448,7 +446,7 @@ pub fn runMoveElemsAttrsToGroup(alloc: std.mem.Allocator, doc: *XastDoc): void! 
 
 pub fn runMoveGroupAttrsToElems(alloc: std.mem.Allocator, doc: *XastDoc): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -481,8 +479,8 @@ pub fn runMoveGroupAttrsToElems(alloc: std.mem.Allocator, doc: *XastDoc): void! 
         }
         if (!all_ok) continue;
 
-        const t_copy = try alloc.dupe(u8, g_transform);
-        defer alloc.free(t_copy);
+        const t_copy = try unsafe { alloc.dupe(u8, g_transform) };
+        defer { unsafe { alloc.free(t_copy); } }
 
         const kid_count = doc.getNode(nid).children.items.len;
         ci = 0;
@@ -490,7 +488,7 @@ pub fn runMoveGroupAttrsToElems(alloc: std.mem.Allocator, doc: *XastDoc): void! 
             const cid = doc.getNode(nid).children.items[ci];
             if (ct := doc.getAttr(cid, "transform")) {
                 const combined = try std.fmt.allocPrint(alloc, "{s} {s}", .{ t_copy, ct });
-                defer alloc.free(combined);
+                defer { unsafe { alloc.free(combined); } }
                 try doc.setAttr(cid, "transform", combined);
             } else {
                 try doc.setAttr(cid, "transform", t_copy);
@@ -535,11 +533,10 @@ pub fn runAddClassesToSVGElement(
     if (params.class_names.len == 0) return;
     const svg_id = doc.findFirstElement("svg") orelse return;
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    defer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (existing := doc.getAttr(svg_id, "class")) {
-        try out.appendSlice(alloc, existing);
+        try out.appendSlice(existing);
     }
 
     let i: usize = 0;
@@ -548,8 +545,8 @@ pub fn runAddClassesToSVGElement(
         if (cls.len == 0) continue;
         // Avoid duplicates
         if (std.mem.indexOf(u8, out.items, cls) != null) continue;
-        if (out.items.len > 0) try out.append(alloc, ' ');
-        try out.appendSlice(alloc, cls);
+        if (out.items.len > 0) try out.appendByte(' ');
+        try out.appendSlice(cls);
     }
 
     if (out.items.len > 0) {
@@ -569,29 +566,28 @@ pub struct PrefixIdsParams {
 }
 
 fn prefixHashRefs(alloc: std.mem.Allocator, val: []const u8, full_prefix: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < val.len) : (i += 1) {
         if (val[i] == '#') {
-            try out.append(alloc, '#');
+            try out.appendByte('#');
             if (i + 1 < val.len && !std.mem.startsWith(u8, val[i + 1 ..], full_prefix)) {
-                try out.appendSlice(alloc, full_prefix);
+                try out.appendSlice(full_prefix);
             }
         } else {
-            try out.append(alloc, val[i]);
+            try out.appendByte(val[i]);
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 pub fn runPrefixIds(alloc: std.mem.Allocator, doc: *XastDoc, params: PrefixIdsParams): void! {
     const full_prefix = try std.fmt.allocPrint(alloc, "{s}{s}", .{ params.prefix, params.delim });
-    defer alloc.free(full_prefix);
+    defer { unsafe { alloc.free(full_prefix); } }
 
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     let i: usize = 0;
     while (i < elems.len) : (i += 1) {
@@ -602,7 +598,7 @@ pub fn runPrefixIds(alloc: std.mem.Allocator, doc: *XastDoc, params: PrefixIdsPa
             if (id_val := doc.getAttr(nid, "id")) {
                 if (id_val.len > 0 && !std.mem.startsWith(u8, id_val, full_prefix)) {
                     const prefixed = try std.fmt.allocPrint(alloc, "{s}{s}", .{ full_prefix, id_val });
-                    defer alloc.free(prefixed);
+                    defer { unsafe { alloc.free(prefixed); } }
                     try doc.setAttr(nid, "id", prefixed);
                 }
             }
@@ -610,8 +606,7 @@ pub fn runPrefixIds(alloc: std.mem.Allocator, doc: *XastDoc, params: PrefixIdsPa
 
         if (params.prefix_class_names) {
             if (cls_val := doc.getAttr(nid, "class")) {
-                let out: std.ArrayListUnmanaged(u8) = .empty;
-                defer out.deinit(alloc);
+                let out = OwnedBytes.init(alloc);
                 let p: usize = 0;
                 let first = true;
                 while (p < cls_val.len) {
@@ -620,11 +615,11 @@ pub fn runPrefixIds(alloc: std.mem.Allocator, doc: *XastDoc, params: PrefixIdsPa
                     while (p < cls_val.len && !isSpace(cls_val[p])) : (p += 1) {}
                     if (p > s) {
                         const tok = cls_val[s..p];
-                        if (!first) try out.append(alloc, ' ');
+                        if (!first) try out.appendByte(' ');
                         if (!std.mem.startsWith(u8, tok, full_prefix)) {
-                            try out.appendSlice(alloc, full_prefix);
+                            try out.appendSlice(full_prefix);
                         }
-                        try out.appendSlice(alloc, tok);
+                        try out.appendSlice(tok);
                         first = false;
                     }
                 }
@@ -648,7 +643,7 @@ pub fn runPrefixIds(alloc: std.mem.Allocator, doc: *XastDoc, params: PrefixIdsPa
                     std.mem.eql(u8, attr.name, "style"))
                 {
                     const updated = try prefixHashRefs(alloc, attr.value, full_prefix);
-                    defer alloc.free(updated);
+                    defer { unsafe { alloc.free(updated); } }
                     try doc.setAttr(nid, attr.name, updated);
                 }
             }

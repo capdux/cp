@@ -1,6 +1,8 @@
 // Pure CP port of Standard PDF Symbol, ZapfDingbats, WinAnsi, and MacRoman Unicode encoding/decoding tables.
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 /// Single Unicode <-> 8-bit PDF font glyph code mapping entry.
 pub struct GlyphCodeMapping {
     code: u8,
@@ -355,30 +357,28 @@ pub fn unicodeToZapfDingbats(cp: u21): u8? {
 
 /// Encode a UTF-8 string into Adobe Symbol font bytes.
 pub fn encodeSymbolFont(alloc: std.mem.Allocator, utf8_text: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_text.len) {
         const seq_len = std.unicode.utf8ByteSequenceLength(utf8_text[i]) catch 1;
         const end = @min(i + seq_len, utf8_text.len);
         const cp: u21 = std.unicode.utf8Decode(utf8_text[i..end]) catch utf8_text[i];
-        try out.append(alloc, unicodeToSymbol(cp) orelse '?');
+        try out.appendByte(unicodeToSymbol(cp) orelse '?');
         i = end;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Encode a UTF-8 string into ZapfDingbats font bytes.
 pub fn encodeZapfDingbatsFont(alloc: std.mem.Allocator, utf8_text: []const u8): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < utf8_text.len) {
         const seq_len = std.unicode.utf8ByteSequenceLength(utf8_text[i]) catch 1;
         const end = @min(i + seq_len, utf8_text.len);
         const cp: u21 = std.unicode.utf8Decode(utf8_text[i..end]) catch utf8_text[i];
-        try out.append(alloc, unicodeToZapfDingbats(cp) orelse '?');
+        try out.appendByte(unicodeToZapfDingbats(cp) orelse '?');
         i = end;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }

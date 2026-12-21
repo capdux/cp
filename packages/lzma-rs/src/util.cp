@@ -16,7 +16,7 @@ pub struct Vec2D {
     /// Initialize a grid of size `(rows, cols)` filled with `init_val`.
     pub static fn init(allocator: std.mem.Allocator, init_val: u16, rows: usize, cols: usize) -> anyerror!Vec2D {
         const total = std.math.mul(usize, rows, cols) catch return error.LzmaError;
-        const buf = allocator.alloc(u16, total) catch return error.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u16, total) } catch return error.OutOfMemory;
         @memset(buf, init_val);
         return Vec2D {
             allocator: allocator,
@@ -45,7 +45,7 @@ pub struct Vec2D {
 
     /// Frees the backing slice.
     pub fn deinit(*_) {
-        _.allocator.free(_.data);
+        unsafe { _.allocator.free(_.data); }
         _.data = &.{};
         _.rows = 0;
         _.cols = 0;

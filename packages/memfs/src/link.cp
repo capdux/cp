@@ -3,6 +3,8 @@
 // Migrated from @jsonjoy.com/fs-core/lib/Link.js
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 import { SEP } from "./constants.cp";
 
 /// Represents a named directory entry (hard link) pointing to an inode (`node_ino`).
@@ -20,7 +22,7 @@ pub struct Link {
 
     /// Initialize the root link ("/")
     pub static fn initRoot(alloc: std.mem.Allocator, id: u64, root_ino: u64): Link! {
-        const name = try alloc.dupe(u8, "");
+        const name = try unsafe { alloc.dupe(u8, "") };
         return Link{
             .id = id,
             .parent_id = null,
@@ -41,21 +43,21 @@ pub struct Link {
         name: []const u8,
         node_ino: u64,
     ): Link! {
-        const owned_name = try alloc.dupe(u8, name);
-        errdefer alloc.free(owned_name);
+        const owned_name = try unsafe { alloc.dupe(u8, name) };
+        errdefer { unsafe { alloc.free(owned_name); } }
 
-        let steps = std.ArrayListUnmanaged([]u8).empty;
+        let steps = ManagedVec<[]u8>.init(alloc);
         errdefer {
             for (i of 0..steps.items.len) {
-                alloc.free(steps.items[i]);
+                unsafe { alloc.free(steps.items[i]); }
             }
-            steps.deinit(alloc);
+            steps.deinit();
         }
 
         for (i of 0..parent_steps.len) {
-            try steps.append(alloc, try alloc.dupe(u8, parent_steps[i]));
+            try steps.push(try unsafe { alloc.dupe(u8, parent_steps[i]) });
         }
-        try steps.append(alloc, try alloc.dupe(u8, name));
+        try steps.push(try unsafe { alloc.dupe(u8, name) });
 
         return Link{
             .id = id,
@@ -72,16 +74,16 @@ pub struct Link {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let it = _.children.keyIterator();
         while (key_ptr := it.next()) {
-            alloc.free(key_ptr.*);
+            unsafe { alloc.free(key_ptr.*); }
         }
         _.children.deinit(alloc);
 
         for (i of 0.._.steps.items.len) {
-            alloc.free(_.steps.items[i]);
+            unsafe { alloc.free(_.steps.items[i]); }
         }
         _.steps.deinit(alloc);
 
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
         _.name = &.{};
     }
 
@@ -105,15 +107,15 @@ pub struct Link {
             existing.value_ptr.* = child_id;
             return;
         }
-        const key = try alloc.dupe(u8, child_name);
-        errdefer alloc.free(key);
+        const key = try unsafe { alloc.dupe(u8, child_name) };
+        errdefer { unsafe { alloc.free(key); } }
         try _.children.put(alloc, key, child_id);
     }
 
     /// Remove a child entry by name; returns removed child Link ID if present
     pub fn removeChild(*_, alloc: std.mem.Allocator, child_name: []const u8): u64? {
         if (kv := _.children.fetchRemove(child_name)) {
-            alloc.free(kv.key);
+            unsafe { alloc.free(kv.key); }
             return kv.value;
         }
         return null;
@@ -141,28 +143,28 @@ pub struct Link {
         parent_steps: []const []u8,
         new_name: []const u8,
     ): void! {
-        const owned_name = try alloc.dupe(u8, new_name);
-        errdefer alloc.free(owned_name);
+        const owned_name = try unsafe { alloc.dupe(u8, new_name) };
+        errdefer { unsafe { alloc.free(owned_name); } }
 
-        let new_steps = std.ArrayListUnmanaged([]u8).empty;
+        let new_steps = ManagedVec<[]u8>.init(alloc);
         errdefer {
             for (i of 0..new_steps.items.len) {
-                alloc.free(new_steps.items[i]);
+                unsafe { alloc.free(new_steps.items[i]); }
             }
-            new_steps.deinit(alloc);
+            new_steps.deinit();
         }
 
         for (i of 0..parent_steps.len) {
-            try new_steps.append(alloc, try alloc.dupe(u8, parent_steps[i]));
+            try new_steps.push(try unsafe { alloc.dupe(u8, parent_steps[i]) });
         }
-        try new_steps.append(alloc, try alloc.dupe(u8, new_name));
+        try new_steps.push(try unsafe { alloc.dupe(u8, new_name) });
 
         // Replace old data
         for (i of 0.._.steps.items.len) {
-            alloc.free(_.steps.items[i]);
+            unsafe { alloc.free(_.steps.items[i]); }
         }
         _.steps.deinit(alloc);
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
 
         _.name = owned_name;
         _.steps = new_steps;
@@ -171,29 +173,27 @@ pub struct Link {
     /// Compute the full absolute POSIX path of this link ("/" for root)
     pub fn getPath(alloc: std.mem.Allocator): ([]u8)! {
         if (_.is_root || _.steps.items.len == 0) {
-            return alloc.dupe(u8, "/");
+            return unsafe { alloc.dupe(u8, "/") };
         }
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (i of 0.._.steps.items.len) {
-            try out.append(alloc, SEP);
-            try out.appendSlice(alloc, _.steps.items[i]);
+            try out.appendByte(SEP);
+            try out.appendSlice(_.steps.items[i]);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Compute the parent directory's full absolute POSIX path
     pub fn getParentPath(alloc: std.mem.Allocator): ([]u8)! {
         if (_.is_root || _.steps.items.len <= 1) {
-            return alloc.dupe(u8, "/");
+            return unsafe { alloc.dupe(u8, "/") };
         }
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (i of 0..(_.steps.items.len - 1)) {
-            try out.append(alloc, SEP);
-            try out.appendSlice(alloc, _.steps.items[i]);
+            try out.appendByte(SEP);
+            try out.appendSlice(_.steps.items[i]);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Return the base name of this link
@@ -206,13 +206,13 @@ pub struct Link {
         let names = std.ArrayListUnmanaged([]u8).empty;
         errdefer {
             for (i of 0..names.items.len) {
-                alloc.free(names.items[i]);
+                unsafe { alloc.free(names.items[i]); }
             }
             names.deinit(alloc);
         }
         let it = _.children.keyIterator();
         while (key_ptr := it.next()) {
-            try names.append(alloc, try alloc.dupe(u8, key_ptr.*));
+            try names.append(alloc, try unsafe { alloc.dupe(u8, key_ptr.*) });
         }
         return names;
     }

@@ -105,8 +105,8 @@ pub struct XattrEntry {
     value: []u8;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.value);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.value); }
     }
 }
 
@@ -166,8 +166,8 @@ pub struct XattrStore {
             if (flags == .create_only) {
                 return CapIoError.AlreadyExists;
             }
-            const new_val = try _.allocator.dupe(u8, value);
-            _.allocator.free(_.entries.items[idx].value);
+            const new_val = try unsafe { _.allocator.dupe(u8, value) };
+            unsafe { _.allocator.free(_.entries.items[idx].value); }
             _.entries.items[idx].value = new_val;
             return;
         }
@@ -179,10 +179,10 @@ pub struct XattrStore {
             return CapIoError.PermissionDenied;
         }
 
-        const n_dup = try _.allocator.dupe(u8, name);
-        errdefer _.allocator.free(n_dup);
-        const v_dup = try _.allocator.dupe(u8, value);
-        errdefer _.allocator.free(v_dup);
+        const n_dup = try unsafe { _.allocator.dupe(u8, name) };
+        errdefer { unsafe { _.allocator.free(n_dup); } }
+        const v_dup = try unsafe { _.allocator.dupe(u8, value) };
+        errdefer { unsafe { _.allocator.free(v_dup); } }
 
         try _.entries.append(_.allocator, .{
             .inode = inode,
@@ -209,7 +209,7 @@ pub struct XattrStore {
         errdefer {
             let i: usize = 0;
             while (i < names.items.len) {
-                allocator.free(names.items[i]);
+                unsafe { allocator.free(names.items[i]); }
                 i += 1;
             }
             names.deinit(allocator);
@@ -217,7 +217,7 @@ pub struct XattrStore {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (_.entries.items[i].inode == inode) {
-                try names.append(allocator, try allocator.dupe(u8, _.entries.items[i].name));
+                try names.append(allocator, try unsafe { allocator.dupe(u8, _.entries.items[i].name) });
             }
             i += 1;
         }

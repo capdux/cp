@@ -148,7 +148,7 @@ pub fn validateJsDocCoverageForFile(
 
     // Check exported functions
     const funcs = try sf.getFunctions(alloc);
-    defer alloc.free(funcs);
+    defer { unsafe { alloc.free(funcs); } }
     for (f of funcs) {
         if (!f.isExported()) continue;
         report.total_exported += 1;
@@ -157,7 +157,7 @@ pub fn validateJsDocCoverageForFile(
         defer {
             let di: usize = 0;
             while (di < docs.len) : (di += 1) docs[di].deinit(alloc);
-            alloc.free(docs);
+            unsafe { alloc.free(docs); }
         }
         if (docs.len == 0) {
             try report.issues.append(alloc, JsDocValidationIssue{
@@ -172,7 +172,7 @@ pub fn validateJsDocCoverageForFile(
 
         // Verify every `@param` tag corresponds to an actual parameter name
         const params = try f.getParameters(alloc);
-        defer alloc.free(params);
+        defer { unsafe { alloc.free(params); } }
         for (doc of docs) {
             for (tag of doc.tags.items) {
                 if (!strEq(tag.tag_name, "param")) continue;
@@ -199,7 +199,7 @@ pub fn validateJsDocCoverageForFile(
 
     // Check exported classes
     const classes = try sf.getClasses(alloc);
-    defer alloc.free(classes);
+    defer { unsafe { alloc.free(classes); } }
     for (cls of classes) {
         if (!cls.isExported()) continue;
         report.total_exported += 1;
@@ -207,7 +207,7 @@ pub fn validateJsDocCoverageForFile(
         defer {
             let di: usize = 0;
             while (di < docs.len) : (di += 1) docs[di].deinit(alloc);
-            alloc.free(docs);
+            unsafe { alloc.free(docs); }
         }
         if (docs.len == 0) {
             try report.issues.append(alloc, JsDocValidationIssue{
@@ -223,7 +223,7 @@ pub fn validateJsDocCoverageForFile(
 
     // Check exported interfaces
     const ifaces = try sf.getInterfaces(alloc);
-    defer alloc.free(ifaces);
+    defer { unsafe { alloc.free(ifaces); } }
     for (iface of ifaces) {
         if (!iface.isExported()) continue;
         report.total_exported += 1;
@@ -231,7 +231,7 @@ pub fn validateJsDocCoverageForFile(
         defer {
             let di: usize = 0;
             while (di < docs.len) : (di += 1) docs[di].deinit(alloc);
-            alloc.free(docs);
+            unsafe { alloc.free(docs); }
         }
         if (docs.len == 0) {
             try report.issues.append(alloc, JsDocValidationIssue{
@@ -268,7 +268,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
 
     // Classes
     const classes = try sf.getClasses(alloc);
-    defer alloc.free(classes);
+    defer { unsafe { alloc.free(classes); } }
     for (cls of classes) {
         if (!cls.isExported()) continue;
         try w.write("## class `");
@@ -278,7 +278,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
         try writeJsDocsMarkdown(alloc, &w, try cls.getJsDocs(alloc));
 
         const props = try cls.getProperties(alloc);
-        defer alloc.free(props);
+        defer { unsafe { alloc.free(props); } }
         if (props.len > 0) {
             try w.writeLine("### Properties");
             for (p of props) {
@@ -294,7 +294,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
         }
 
         const methods = try cls.getMethods(alloc);
-        defer alloc.free(methods);
+        defer { unsafe { alloc.free(methods); } }
         if (methods.len > 0) {
             try w.writeLine("### Methods");
             for (m of methods) {
@@ -304,7 +304,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
                 try w.write(m.getName());
                 try w.write("(");
                 const params = try m.getParameters(alloc);
-                defer alloc.free(params);
+                defer { unsafe { alloc.free(params); } }
                 let pi: usize = 0;
                 while (pi < params.len) : (pi += 1) {
                     if (pi > 0) try w.write(", ");
@@ -322,7 +322,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
 
     // Interfaces
     const ifaces = try sf.getInterfaces(alloc);
-    defer alloc.free(ifaces);
+    defer { unsafe { alloc.free(ifaces); } }
     for (iface of ifaces) {
         if (!iface.isExported()) continue;
         try w.write("## interface `");
@@ -332,7 +332,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
         try writeJsDocsMarkdown(alloc, &w, try iface.getJsDocs(alloc));
 
         const props = try iface.getProperties(alloc);
-        defer alloc.free(props);
+        defer { unsafe { alloc.free(props); } }
         for (p of props) {
             try w.write("- `");
             if (p.isReadonly()) try w.write("readonly ");
@@ -347,14 +347,14 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
 
     // Functions
     const funcs = try sf.getFunctions(alloc);
-    defer alloc.free(funcs);
+    defer { unsafe { alloc.free(funcs); } }
     for (f of funcs) {
         if (!f.isExported()) continue;
         try w.write("## function `");
         try w.write(f.getName() orelse "anonymous");
         try w.write("(");
         const params = try f.getParameters(alloc);
-        defer alloc.free(params);
+        defer { unsafe { alloc.free(params); } }
         let pi: usize = 0;
         while (pi < params.len) : (pi += 1) {
             if (pi > 0) try w.write(", ");
@@ -372,7 +372,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
 
     // Type Aliases
     const tas = try sf.getTypeAliases(alloc);
-    defer alloc.free(tas);
+    defer { unsafe { alloc.free(tas); } }
     for (ta of tas) {
         if (!ta.isExported()) continue;
         try w.write("## type `");
@@ -386,7 +386,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
 
     // Enums
     const enums = try sf.getEnums(alloc);
-    defer alloc.free(enums);
+    defer { unsafe { alloc.free(enums); } }
     for (en of enums) {
         if (!en.isExported()) continue;
         try w.write("## enum `");
@@ -395,7 +395,7 @@ pub fn generateMarkdownDocsForFile(alloc: std.mem.Allocator, sf: *SourceFile): [
         try w.newLine();
         try writeJsDocsMarkdown(alloc, &w, try en.getJsDocs(alloc));
         const members = try en.getMembers(alloc);
-        defer alloc.free(members);
+        defer { unsafe { alloc.free(members); } }
         for (m of members) {
             try w.write("- `");
             try w.write(m.getName());
@@ -415,7 +415,7 @@ fn writeJsDocsMarkdown(alloc: std.mem.Allocator, w: *CodeBlockWriter, docs: []Pa
     defer {
         let i: usize = 0;
         while (i < docs.len) : (i += 1) docs[i].deinit(alloc);
-        alloc.free(docs);
+        unsafe { alloc.free(docs); }
     }
     for (doc of docs) {
         if (doc.description.len > 0) {

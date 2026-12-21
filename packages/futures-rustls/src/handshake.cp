@@ -35,7 +35,7 @@ pub struct ClientHello {
     pub server_name: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.server_name);
+        unsafe { allocator.free(_.server_name); }
     }
 
     pub fn serverName(): []const u8 {
@@ -100,7 +100,7 @@ pub struct LazyConfigAcceptor {
                 _.pending_alert = AcceptedAlert.init("ALERT:BAD_CHLO\n");
                 return FuturesRustlsError.InvalidData;
             }
-            const sni = try allocator.dupe(u8, line[5..]);
+            const sni = try unsafe { allocator.dupe(u8, line[5..]) };
             const taken_io = _.io.?;
             _.io = null;
             return .{

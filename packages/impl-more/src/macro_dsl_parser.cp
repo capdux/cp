@@ -11,8 +11,8 @@ pub struct DslArm {
     pub rhs: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.lhs);
-        allocator.free(_.rhs);
+        unsafe { allocator.free(_.lhs); }
+        unsafe { allocator.free(_.rhs); }
     }
 }
 
@@ -50,7 +50,7 @@ pub fn splitTopLevelItems(allocator: std.mem.Allocator, src: []const u8, delim: 
 /// Parse a list of `lhs => rhs` arms separated by `;` or `,`.
 pub fn parseDslArms(allocator: std.mem.Allocator, body: []const u8, sep: u8): ![]DslArm {
     const raw_items = try splitTopLevelItems(allocator, body, sep);
-    defer allocator.free(raw_items);
+    defer { unsafe { allocator.free(raw_items); } }
 
     let arms: std.ArrayList(DslArm) = .empty;
     errdefer {
@@ -64,9 +64,9 @@ pub fn parseDslArms(allocator: std.mem.Allocator, body: []const u8, sep: u8): ![
         const lhs = std.mem.trim(u8, item[0..arrow], " \t\r\n");
         const rhs = std.mem.trim(u8, item[arrow + 2 ..], " \t\r\n");
         if (lhs.len == 0 or rhs.len == 0) return ImplMoreError.InvalidMacroSyntax;
-        const dl = try allocator.dupe(u8, lhs);
-        errdefer allocator.free(dl);
-        const dr = try allocator.dupe(u8, rhs);
+        const dl = try unsafe { allocator.dupe(u8, lhs) };
+        errdefer { unsafe { allocator.free(dl); } }
+        const dr = try unsafe { allocator.dupe(u8, rhs) };
         try arms.append(allocator, .{ .lhs = dl, .rhs = dr });
     }
     return try arms.toOwnedSlice(allocator);
@@ -75,7 +75,7 @@ pub fn parseDslArms(allocator: std.mem.Allocator, body: []const u8, sep: u8): ![
 /// Parse a comma-separated list of `core::fmt` trait names (`"Display, Debug, LowerHex"`).
 pub fn parseFmtTraitList(allocator: std.mem.Allocator, list_str: []const u8): ![]FmtTrait {
     const tokens = try splitTopLevelItems(allocator, list_str, ',');
-    defer allocator.free(tokens);
+    defer { unsafe { allocator.free(tokens); } }
     if (tokens.len == 0) return ImplMoreError.EmptyVariantList;
 
     let out: std.ArrayList(FmtTrait) = .empty;
@@ -106,8 +106,8 @@ pub struct OwnedFromStrArm {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.literal);
-        allocator.free(_.variant_name);
+        unsafe { allocator.free(_.literal); }
+        unsafe { allocator.free(_.variant_name); }
     }
 }
 
@@ -117,7 +117,7 @@ pub fn parseFromStrDsl(allocator: std.mem.Allocator, body: []const u8): ![]Owned
     defer {
         let i: usize = 0;
         while (i < arms.len) : (i += 1) arms[i].deinit(allocator);
-        allocator.free(arms);
+        unsafe { allocator.free(arms); }
     }
 
     let out: std.ArrayList(OwnedFromStrArm) = .empty;
@@ -130,9 +130,9 @@ pub fn parseFromStrDsl(allocator: std.mem.Allocator, body: []const u8): ![]Owned
     for (arm of arms) {
         const lit = unquoteLiteral(arm.lhs);
         if (lit.len == 0) return ImplMoreError.MissingFormatString;
-        const dl = try allocator.dupe(u8, lit);
-        errdefer allocator.free(dl);
-        const dv = try allocator.dupe(u8, arm.rhs);
+        const dl = try unsafe { allocator.dupe(u8, lit) };
+        errdefer { unsafe { allocator.free(dl); } }
+        const dv = try unsafe { allocator.dupe(u8, arm.rhs) };
         try out.append(allocator, .{ .literal = dl, .variant_name = dv });
     }
     return try out.toOwnedSlice(allocator);
@@ -154,8 +154,8 @@ pub struct OwnedDisplayArm {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
-        allocator.free(_.fmt_str);
+        unsafe { allocator.free(_.name); }
+        unsafe { allocator.free(_.fmt_str); }
     }
 }
 
@@ -165,7 +165,7 @@ pub fn parseDisplayEnumDsl(allocator: std.mem.Allocator, body: []const u8): ![]O
     defer {
         let i: usize = 0;
         while (i < arms.len) : (i += 1) arms[i].deinit(allocator);
-        allocator.free(arms);
+        unsafe { allocator.free(arms); }
     }
 
     let out: std.ArrayList(OwnedDisplayArm) = .empty;
@@ -186,9 +186,9 @@ pub fn parseDisplayEnumDsl(allocator: std.mem.Allocator, body: []const u8): ![]O
             kind = .Struct;
         }
         const fmt = unquoteLiteral(arm.rhs);
-        const dn = try allocator.dupe(u8, name_slice);
-        errdefer allocator.free(dn);
-        const df = try allocator.dupe(u8, fmt);
+        const dn = try unsafe { allocator.dupe(u8, name_slice) };
+        errdefer { unsafe { allocator.free(dn); } }
+        const df = try unsafe { allocator.dupe(u8, fmt) };
         try out.append(allocator, .{ .name = dn, .kind = kind, .fmt_str = df });
     }
     return try out.toOwnedSlice(allocator);

@@ -32,20 +32,20 @@ pub struct PoolRow {
         let row = PoolRow {};
         errdefer row.deinit(alloc);
         for (s of items) {
-            try row.cells.append(alloc, try alloc.dupe(u8, s));
+            try row.cells.append(alloc, try unsafe { alloc.dupe(u8, s) });
         }
         return row;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.cells.items) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
         _.cells.deinit(alloc);
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, text: []const u8): !void {
-        try _.cells.append(alloc, try alloc.dupe(u8, text));
+        try _.cells.append(alloc, try unsafe { alloc.dupe(u8, text) });
     }
 
     pub fn len(): usize {

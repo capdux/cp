@@ -56,13 +56,13 @@ pub struct SubmoduleFile {
         const parsed = ConfigFile.fromBytesNoIncludes(alloc, bytes, Metadata.api(), InitOptions.defaultOptions());
         if (!parsed.isOk()) return error.ParseFailed;
 
-        let cfg_ptr = try alloc.create(ConfigFile);
+        let cfg_ptr = try unsafe { alloc.create(ConfigFile) };
         cfg_ptr.* = parsed.file.?;
 
         let f = SubmoduleFile {
             alloc: alloc,
             config: cfg_ptr,
-            config_path_buf: if (p := config_path) try alloc.dupe(u8, p) else null,
+            config_path_buf: if (p := config_path) try unsafe { alloc.dupe(u8, p) } else null,
             module_names: std.StringHashMapUnmanaged(u8).empty,
             overridden_updates: std.StringHashMapUnmanaged(u8).empty,
         };
@@ -74,7 +74,7 @@ pub struct SubmoduleFile {
             for (sec of secs.items) {
                 if (sub := sec.header().subsectionName()) {
                     if (!f.module_names.contains(sub)) {
-                        const k_dup = try alloc.dupe(u8, sub);
+                        const k_dup = try unsafe { alloc.dupe(u8, sub) };
                         try f.module_names.put(alloc, k_dup, 1);
                     }
                 }
@@ -87,14 +87,14 @@ pub struct SubmoduleFile {
 
     pub fn deinit(*_) {
         _.config.deinit();
-        _.alloc.destroy(_.config);
-        if (p := _.config_path_buf) _.alloc.free(p);
+        unsafe { _.alloc.destroy(_.config); }
+        if (p := _.config_path_buf) unsafe { _.alloc.free(p); }
         _.config_path_buf = null;
         let it1 = _.module_names.keyIterator();
-        while (k := it1.next()) _.alloc.free(k.*);
+        while (k := it1.next()) unsafe { _.alloc.free(k.*); }
         _.module_names.deinit(_.alloc);
         let it2 = _.overridden_updates.keyIterator();
-        while (k := it2.next()) _.alloc.free(k.*);
+        while (k := it2.next()) unsafe { _.alloc.free(k.*); }
         _.overridden_updates.deinit(_.alloc);
     }
 
@@ -111,7 +111,7 @@ pub struct SubmoduleFile {
             let has_any = false;
             for (field of OVERRIDE_FIELDS) {
                 if (v := sec.value(_.alloc, field)) {
-                    _.alloc.free(v);
+                    unsafe { _.alloc.free(v); }
                     has_any = true;
                     break;
                 }
@@ -124,10 +124,10 @@ pub struct SubmoduleFile {
 
             for (field of OVERRIDE_FIELDS) {
                 if (val := sec.value(_.alloc, field)) {
-                    defer _.alloc.free(val);
+                    defer { unsafe { _.alloc.free(val); } }
                     * = dest.push(field, val);
                     if (std.mem.eql(u8, field, "update") && !_.overridden_updates.contains(module_name)) {
-                        const k_dup = try _.alloc.dupe(u8, module_name);
+                        const k_dup = try unsafe { _.alloc.dupe(u8, module_name) };
                         try _.overridden_updates.put(_.alloc, k_dup, 1);
                     }
                 }

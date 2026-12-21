@@ -6,6 +6,8 @@ import { Program } from "./program.cp";
 import { fileExists } from "./file_utils.cp";
 const std = @import("std");
 
+import { ManagedVec, OwnedBytes } from "cap:col";
+
 pub struct Jake {
     pub tasks: std.ArrayList(JakeTask) = std.ArrayList(JakeTask).empty,
     pub namespaces: std.ArrayList(Namespace) = std.ArrayList(Namespace).empty,
@@ -22,7 +24,7 @@ pub struct Jake {
             namespaces: std.ArrayList(Namespace).empty,
             rules: std.ArrayList(Rule).empty,
             ns_stack: std.ArrayList([]u8).empty,
-            current_desc: try allocator.alloc(u8, 0),
+            current_desc: try unsafe { allocator.alloc(u8, 0) },
             logger: Logger.init(false),
             program: Program.init(),
             execution_log: std.ArrayList([]u8).empty,
@@ -45,12 +47,12 @@ pub struct Jake {
             _.rules.items[@as(usize, @intCast(i))].deinit(allocator);
         }
         _.rules.deinit(allocator);
-        for (s of _.ns_stack.items) allocator.free(s);
+        for (s of _.ns_stack.items) unsafe { allocator.free(s); }
         _.ns_stack.deinit(allocator);
-        if (_.current_desc.len > 0) allocator.free(_.current_desc);
+        if (_.current_desc.len > 0) unsafe { allocator.free(_.current_desc); }
         _.logger.deinit(allocator);
         _.program.deinit(allocator);
-        for (e of _.execution_log.items) allocator.free(e);
+        for (e of _.execution_log.items) unsafe { allocator.free(e); }
         _.execution_log.deinit(allocator);
     }
 
@@ -61,13 +63,13 @@ pub struct Jake {
 
     /// Set the description for the next declared task (matching `desc("...")`).
     pub fn desc(*_, allocator: std.mem.Allocator, text: []const u8): !void {
-        if (_.current_desc.len > 0) allocator.free(_.current_desc);
-        _.current_desc = try allocator.dupe(u8, text);
+        if (_.current_desc.len > 0) unsafe { allocator.free(_.current_desc); }
+        _.current_desc = try unsafe { allocator.dupe(u8, text) };
     }
 
     fn takeDesc(*_, allocator: std.mem.Allocator): ![]u8 {
         const d = _.current_desc;
-        _.current_desc = try allocator.alloc(u8, 0);
+        _.current_desc = try unsafe { allocator.alloc(u8, 0) };
         return d;
     }
 
@@ -75,7 +77,7 @@ pub struct Jake {
     pub fn beginNamespace(*_, allocator: std.mem.Allocator, name: []const u8): !void {
         const parent = _.currentNamespacePath();
         const full = try joinNamespace(allocator, parent, name);
-        errdefer allocator.free(full);
+        errdefer { unsafe { allocator.free(full); } }
 
         let exists_ns = false;
         for (ns of _.namespaces.items) {
@@ -101,7 +103,7 @@ pub struct Jake {
     pub fn endNamespace(*_, allocator: std.mem.Allocator) {
         if (_.ns_stack.items.len > 0) {
             const popped = _.ns_stack.pop().?;
-            allocator.free(popped);
+            unsafe { allocator.free(popped); }
         }
     }
 
@@ -144,10 +146,10 @@ pub struct Jake {
     ): !usize {
         const ns_path = _.currentNamespacePath();
         const desc_str = try _.takeDesc(allocator);
-        defer allocator.free(desc_str);
+        defer { unsafe { allocator.free(desc_str); } }
 
         const full = try joinNamespace(allocator, ns_path, name);
-        defer allocator.free(full);
+        defer { unsafe { allocator.free(full); } }
 
         // If task already exists, enhance it with additional prereqs / action (Rake/Jake semantics)
         for (i of 0.._.tasks.items.len) {
@@ -156,8 +158,8 @@ pub struct Jake {
                 for (p of prereqs) try _.tasks.items[idx].addPrereq(allocator, p);
                 if (action != null) _.tasks.items[idx].action = action;
                 if (desc_str.len > 0) {
-                    if (_.tasks.items[idx].description.len > 0) allocator.free(_.tasks.items[idx].description);
-                    _.tasks.items[idx].description = try allocator.dupe(u8, desc_str);
+                    if (_.tasks.items[idx].description.len > 0) unsafe { allocator.free(_.tasks.items[idx].description); }
+                    _.tasks.items[idx].description = try unsafe { allocator.dupe(u8, desc_str) };
                 }
                 return idx;
             }
@@ -188,7 +190,7 @@ pub struct Jake {
     ): !usize {
         const ns_path = _.currentNamespacePath();
         const desc_str = try _.takeDesc(allocator);
-        defer allocator.free(desc_str);
+        defer { unsafe { allocator.free(desc_str); } }
         const idx = _.rules.items.len;
         const r = try Rule.init(allocator, pattern, source_pattern, ns_path, prereqs, action, desc_str);
         try _.rules.append(allocator, r);
@@ -218,13 +220,12 @@ pub struct Jake {
             const r = &_.rules.items[i];
             if (r.matches(target_name)) {
                 const src = try r.getSource(allocator, target_name);
-                defer allocator.free(src);
+                defer { unsafe { allocator.free(src); } }
                 // Ensure source exists or can be produced by a task
                 if (!fileExists(src) && _.findTaskIndex(src) == null) continue;
-                let plist = std.ArrayList([]const u8).empty;
-                defer plist.deinit(allocator);
-                try plist.append(allocator, src);
-                for (p of r.prereqs.items) try plist.append(allocator, p);
+                let plist = ManagedVec<[]const u8>.init(allocator);
+                try plist.push(src);
+                for (p of r.prereqs.items) try plist.push(p);
                 const tid = try _.registerTask(allocator, target_name, TaskKind.FileTask, plist.items, r.action, TaskOptions{});
                 try _.tasks.items[tid].setSource(allocator, src);
                 return tid;
@@ -238,8 +239,8 @@ pub struct Jake {
         let parsed = try parsePrereqName(allocator, invocation);
         defer parsed.deinit(allocator);
 
-        let arg_slices = try allocator.alloc([]const u8, parsed.args.items.len);
-        defer allocator.free(arg_slices);
+        let arg_slices = try unsafe { allocator.alloc([]const u8, parsed.args.items.len) };
+        defer { unsafe { allocator.free(arg_slices); } }
         for (i of 0..parsed.args.items.len) {
             const idx = @as(usize, @intCast(i));
             arg_slices[idx] = parsed.args.items[idx];
@@ -260,7 +261,7 @@ pub struct Jake {
     ): !void {
         // Resolve task in caller_ns first, then root
         const scoped = try resolveNamespaceName(allocator, caller_ns, raw_name);
-        defer allocator.free(scoped);
+        defer { unsafe { allocator.free(scoped); } }
 
         let tid_opt = _.findTaskIndex(scoped);
         if (tid_opt == null) {
@@ -289,23 +290,23 @@ pub struct Jake {
         defer * = visiting.pop();
 
         // Snapshot prereqs (since running rules could reallocate _.tasks)
-        const ns_copy = try allocator.dupe(u8, _.tasks.items[tid].namespace_path);
-        defer allocator.free(ns_copy);
+        const ns_copy = try unsafe { allocator.dupe(u8, _.tasks.items[tid].namespace_path) };
+        defer { unsafe { allocator.free(ns_copy); } }
         let prereq_copies = std.ArrayList([]u8).empty;
         defer {
-            for (p of prereq_copies.items) allocator.free(p);
+            for (p of prereq_copies.items) unsafe { allocator.free(p); }
             prereq_copies.deinit(allocator);
         }
         for (p of _.tasks.items[tid].prereqs.items) {
-            try prereq_copies.append(allocator, try allocator.dupe(u8, p));
+            try prereq_copies.append(allocator, try unsafe { allocator.dupe(u8, p) });
         }
 
         // Run prerequisites first
         for (pr of prereq_copies.items) {
             let pp = try parsePrereqName(allocator, pr);
             defer pp.deinit(allocator);
-            let pargs = try allocator.alloc([]const u8, pp.args.items.len);
-            defer allocator.free(pargs);
+            let pargs = try unsafe { allocator.alloc([]const u8, pp.args.items.len) };
+            defer { unsafe { allocator.free(pargs); } }
             for (i of 0..pp.args.items.len) {
                 const idx = @as(usize, @intCast(i));
                 pargs[idx] = pp.args.items[idx];
@@ -321,7 +322,7 @@ pub struct Jake {
         const was_needed = _.tasks.items[cur_tid].isNeeded();
         try _.tasks.items[cur_tid].execute(allocator, args);
         if (was_needed) {
-            try _.execution_log.append(allocator, try allocator.dupe(u8, _.tasks.items[cur_tid].full_name));
+            try _.execution_log.append(allocator, try unsafe { allocator.dupe(u8, _.tasks.items[cur_tid].full_name) });
             try _.logger.log(allocator, _.tasks.items[cur_tid].full_name);
         }
     }
@@ -334,23 +335,22 @@ pub struct Jake {
             if (filter.len > 0 && std.mem.indexOf(u8, t.full_name, filter) == null) continue;
             if (t.full_name.len > max_len) max_len = t.full_name.len;
         }
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
         for (t of _.tasks.items) {
             if (t.description.len == 0) continue;
             if (filter.len > 0 && std.mem.indexOf(u8, t.full_name, filter) == null) continue;
-            try out.appendSlice(allocator, "jake ");
-            try out.appendSlice(allocator, t.full_name);
+            try out.appendSlice("jake ");
+            try out.appendSlice(t.full_name);
             let pad = max_len - t.full_name.len + 2;
             while (pad > 0) {
-                try out.append(allocator, ' ');
+                try out.appendByte(' ');
                 pad -= 1;
             }
-            try out.appendSlice(allocator, "# ");
-            try out.appendSlice(allocator, t.description);
-            try out.append(allocator, '\n');
+            try out.appendSlice("# ");
+            try out.appendSlice(t.description);
+            try out.appendByte('\n');
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Run CLI arguments through `Program` and execute requested tasks.

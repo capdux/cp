@@ -53,11 +53,11 @@ pub fn changeSimilarityPercent(ch: *const EmittedChange): u8? {
 
 /// Clones a single `EmittedChange` with newly allocated path strings.
 pub fn cloneEmittedChange(alloc: std.mem.Allocator, ch: *const EmittedChange): !EmittedChange {
-    const loc = try alloc.dupe(u8, ch.location);
-    errdefer alloc.free(loc);
+    const loc = try unsafe { alloc.dupe(u8, ch.location) };
+    errdefer { unsafe { alloc.free(loc); } }
     let src_loc: ([]u8)? = null;
     if (sl := ch.source_location) {
-        src_loc = try alloc.dupe(u8, sl);
+        src_loc = try unsafe { alloc.dupe(u8, sl) };
     }
     return EmittedChange {
         kind: ch.kind,
@@ -250,7 +250,7 @@ pub fn invertChanges(
             EmittedChangeKind.Addition => {
                 try out.append(alloc, EmittedChange {
                     kind: EmittedChangeKind.Deletion,
-                    location: try alloc.dupe(u8, ch.location),
+                    location: try unsafe { alloc.dupe(u8, ch.location) },
                     entry_mode: ch.entry_mode,
                     id: ch.id,
                     source_location: null,
@@ -263,7 +263,7 @@ pub fn invertChanges(
             EmittedChangeKind.Deletion => {
                 try out.append(alloc, EmittedChange {
                     kind: EmittedChangeKind.Addition,
-                    location: try alloc.dupe(u8, ch.location),
+                    location: try unsafe { alloc.dupe(u8, ch.location) },
                     entry_mode: ch.entry_mode,
                     id: ch.id,
                     source_location: null,
@@ -276,7 +276,7 @@ pub fn invertChanges(
             EmittedChangeKind.Modification => {
                 try out.append(alloc, EmittedChange {
                     kind: EmittedChangeKind.Modification,
-                    location: try alloc.dupe(u8, ch.location),
+                    location: try unsafe { alloc.dupe(u8, ch.location) },
                     entry_mode: ch.source_entry_mode orelse ch.entry_mode,
                     id: ch.source_id orelse ch.id,
                     source_location: null,
@@ -290,7 +290,7 @@ pub fn invertChanges(
                 if (ch.copy) {
                     try out.append(alloc, EmittedChange {
                         kind: EmittedChangeKind.Deletion,
-                        location: try alloc.dupe(u8, ch.location),
+                        location: try unsafe { alloc.dupe(u8, ch.location) },
                         entry_mode: ch.entry_mode,
                         id: ch.id,
                         source_location: null,
@@ -301,10 +301,10 @@ pub fn invertChanges(
                     });
                 } else {
                     const orig_src = ch.source_location orelse ch.location;
-                    const new_loc = try alloc.dupe(u8, orig_src);
-                    errdefer alloc.free(new_loc);
-                    const new_src = try alloc.dupe(u8, ch.location);
-                    errdefer alloc.free(new_src);
+                    const new_loc = try unsafe { alloc.dupe(u8, orig_src) };
+                    errdefer { unsafe { alloc.free(new_loc); } }
+                    const new_src = try unsafe { alloc.dupe(u8, ch.location) };
+                    errdefer { unsafe { alloc.free(new_src); } }
                     try out.append(alloc, EmittedChange {
                         kind: EmittedChangeKind.Rewrite,
                         location: new_loc,

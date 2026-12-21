@@ -100,12 +100,12 @@ pub const DsnRecipientReport = struct {
     category: BounceCategory = .none,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.final_recipient);
-        if (v := _.original_recipient) alloc.free(v);
-        alloc.free(_.action);
-        alloc.free(_.status);
-        if (v := _.diagnostic_code) alloc.free(v);
-        if (v := _.remote_mta) alloc.free(v);
+        unsafe { alloc.free(_.final_recipient); }
+        if (v := _.original_recipient) unsafe { alloc.free(v); }
+        unsafe { alloc.free(_.action); }
+        unsafe { alloc.free(_.status); }
+        if (v := _.diagnostic_code) unsafe { alloc.free(v); }
+        if (v := _.remote_mta) unsafe { alloc.free(v); }
     }
 };
 
@@ -116,9 +116,9 @@ pub const DsnReport = struct {
     recipients: std.ArrayList(DsnRecipientReport),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.reporting_mta) alloc.free(v);
-        if (v := _.arrival_date) alloc.free(v);
-        if (v := _.original_envelope_id) alloc.free(v);
+        if (v := _.reporting_mta) unsafe { alloc.free(v); }
+        if (v := _.arrival_date) unsafe { alloc.free(v); }
+        if (v := _.original_envelope_id) unsafe { alloc.free(v); }
         for (*r of _.recipients.items) r.deinit(alloc);
         _.recipients.deinit(alloc);
     }
@@ -153,59 +153,59 @@ pub fn parseDsnReport(alloc: std.mem.Allocator, body: []const u8): !DsnReport {
         const val = trim(line[col + 1 ..]);
 
         if (std.ascii.eqlIgnoreCase(key, "Reporting-MTA")) {
-            if (old := report.reporting_mta) alloc.free(old);
-            report.reporting_mta = try alloc.dupe(u8, stripTypePrefix(val));
+            if (old := report.reporting_mta) unsafe { alloc.free(old); }
+            report.reporting_mta = try unsafe { alloc.dupe(u8, stripTypePrefix(val)) };
         } else if (std.ascii.eqlIgnoreCase(key, "Arrival-Date")) {
-            if (old := report.arrival_date) alloc.free(old);
-            report.arrival_date = try alloc.dupe(u8, val);
+            if (old := report.arrival_date) unsafe { alloc.free(old); }
+            report.arrival_date = try unsafe { alloc.dupe(u8, val) };
         } else if (std.ascii.eqlIgnoreCase(key, "Original-Envelope-Id")) {
-            if (old := report.original_envelope_id) alloc.free(old);
-            report.original_envelope_id = try alloc.dupe(u8, val);
+            if (old := report.original_envelope_id) unsafe { alloc.free(old); }
+            report.original_envelope_id = try unsafe { alloc.dupe(u8, val) };
         } else if (std.ascii.eqlIgnoreCase(key, "Final-Recipient")) {
             if (cur_rcpt == null) {
                 cur_rcpt = .{
-                    final_recipient: try alloc.dupe(u8, stripTypePrefix(val)),
-                    action: try alloc.dupe(u8, ""),
-                    status: try alloc.dupe(u8, ""),
+                    final_recipient: try unsafe { alloc.dupe(u8, stripTypePrefix(val)) },
+                    action: try unsafe { alloc.dupe(u8, "") },
+                    status: try unsafe { alloc.dupe(u8, "") },
                     category: .none,
                 };
             } else {
-                alloc.free(cur_rcpt.?.final_recipient);
-                cur_rcpt.?.final_recipient = try alloc.dupe(u8, stripTypePrefix(val));
+                unsafe { alloc.free(cur_rcpt.?.final_recipient); }
+                cur_rcpt.?.final_recipient = try unsafe { alloc.dupe(u8, stripTypePrefix(val)) };
             }
         } else if (std.ascii.eqlIgnoreCase(key, "Original-Recipient")) {
             if (cur_rcpt == null) {
                 cur_rcpt = .{
-                    final_recipient: try alloc.dupe(u8, ""),
-                    action: try alloc.dupe(u8, ""),
-                    status: try alloc.dupe(u8, ""),
+                    final_recipient: try unsafe { alloc.dupe(u8, "") },
+                    action: try unsafe { alloc.dupe(u8, "") },
+                    status: try unsafe { alloc.dupe(u8, "") },
                     category: .none,
                 };
             }
-            if (old := cur_rcpt.?.original_recipient) alloc.free(old);
-            cur_rcpt.?.original_recipient = try alloc.dupe(u8, stripTypePrefix(val));
+            if (old := cur_rcpt.?.original_recipient) unsafe { alloc.free(old); }
+            cur_rcpt.?.original_recipient = try unsafe { alloc.dupe(u8, stripTypePrefix(val)) };
         } else if (std.ascii.eqlIgnoreCase(key, "Action")) {
             if (cur_rcpt != null) {
-                alloc.free(cur_rcpt.?.action);
-                cur_rcpt.?.action = try alloc.dupe(u8, val);
+                unsafe { alloc.free(cur_rcpt.?.action); }
+                cur_rcpt.?.action = try unsafe { alloc.dupe(u8, val) };
             }
         } else if (std.ascii.eqlIgnoreCase(key, "Status")) {
             if (cur_rcpt != null) {
-                alloc.free(cur_rcpt.?.status);
-                cur_rcpt.?.status = try alloc.dupe(u8, val);
+                unsafe { alloc.free(cur_rcpt.?.status); }
+                cur_rcpt.?.status = try unsafe { alloc.dupe(u8, val) };
                 if (esc := parseEnhancedStatusCode(val)) {
                     cur_rcpt.?.category = classifyEnhancedStatus(esc);
                 }
             }
         } else if (std.ascii.eqlIgnoreCase(key, "Diagnostic-Code")) {
             if (cur_rcpt != null) {
-                if (old := cur_rcpt.?.diagnostic_code) alloc.free(old);
-                cur_rcpt.?.diagnostic_code = try alloc.dupe(u8, stripTypePrefix(val));
+                if (old := cur_rcpt.?.diagnostic_code) unsafe { alloc.free(old); }
+                cur_rcpt.?.diagnostic_code = try unsafe { alloc.dupe(u8, stripTypePrefix(val)) };
             }
         } else if (std.ascii.eqlIgnoreCase(key, "Remote-MTA")) {
             if (cur_rcpt != null) {
-                if (old := cur_rcpt.?.remote_mta) alloc.free(old);
-                cur_rcpt.?.remote_mta = try alloc.dupe(u8, stripTypePrefix(val));
+                if (old := cur_rcpt.?.remote_mta) unsafe { alloc.free(old); }
+                cur_rcpt.?.remote_mta = try unsafe { alloc.dupe(u8, stripTypePrefix(val)) };
             }
         }
     }

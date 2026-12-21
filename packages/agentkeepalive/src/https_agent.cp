@@ -32,8 +32,8 @@ pub struct HttpsAgent {
 
     pub fn deinit(*_) {
         for (entry of _.session_list.items) {
-            _.inner.alloc.free(entry.key);
-            _.inner.alloc.free(entry.session);
+            unsafe { _.inner.alloc.free(entry.key); }
+            unsafe { _.inner.alloc.free(entry.session); }
         }
         _.session_list.deinit(_.inner.alloc);
         _.inner.deinit();
@@ -59,14 +59,14 @@ pub struct HttpsAgent {
         _.evictSession(key);
         while (_.session_list.items.len >= _.max_cached_sessions) {
             const oldest = _.session_list.orderedRemove(0);
-            _.inner.alloc.free(oldest.key);
-            _.inner.alloc.free(oldest.session);
+            unsafe { _.inner.alloc.free(oldest.key); }
+            unsafe { _.inner.alloc.free(oldest.session); }
         }
-        const k_copy = _.inner.alloc.dupe(u8, key) catch return AgentError.OutOfMemory;
-        errdefer _.inner.alloc.free(k_copy);
-        const s_copy = _.inner.alloc.dupe(u8, session_data) catch return AgentError.OutOfMemory;
+        const k_copy = unsafe { _.inner.alloc.dupe(u8, key) } catch return AgentError.OutOfMemory;
+        errdefer { unsafe { _.inner.alloc.free(k_copy); } }
+        const s_copy = unsafe { _.inner.alloc.dupe(u8, session_data) } catch return AgentError.OutOfMemory;
         _.session_list.append(_.inner.alloc, CachedTlsSession{ .key = k_copy, .session = s_copy }) catch {
-            _.inner.alloc.free(s_copy);
+            unsafe { _.inner.alloc.free(s_copy); }
             return AgentError.OutOfMemory;
         };
     }
@@ -76,8 +76,8 @@ pub struct HttpsAgent {
         while (i < _.session_list.items.len) : (i += 1) {
             if (strEq(_.session_list.items[i].key, key)) {
                 const removed = _.session_list.orderedRemove(i);
-                _.inner.alloc.free(removed.key);
-                _.inner.alloc.free(removed.session);
+                unsafe { _.inner.alloc.free(removed.key); }
+                unsafe { _.inner.alloc.free(removed.session); }
                 return;
             }
         }

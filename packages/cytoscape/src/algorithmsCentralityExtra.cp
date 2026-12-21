@@ -1,6 +1,8 @@
 // Cytoscape Extended Centrality Measures & Ranking Utilities:
 // Stress Centrality, Decay Centrality, Edge Betweenness Centrality, and Top-K Hub Ranker
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { GraphStore, NO_ELEM } from "./element.cp";
 import { Collection } from "./collection.cp";
 import { IndexedKey, sortIndexedKeysDesc } from "./util.cp";
@@ -50,8 +52,8 @@ pub fn decayCentrality(
     directed: bool,
 ): ![]f64 {
     const total = store.elements.items.len;
-    let out = try allocator.alloc(f64, total);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(f64, total) };
+    errdefer { unsafe { allocator.free(out); } }
     @memset(out, 0.0);
 
     let fw = try floydWarshall(allocator, store, scope, FloydWarshallOptions{ directed: directed });
@@ -85,32 +87,29 @@ pub fn edgeBetweennessCentrality(
     directed: bool,
 ): ![]f64 {
     const n = store.elements.items.len;
-    let eb = try allocator.alloc(f64, n);
-    errdefer allocator.free(eb);
+    let eb = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(eb); } }
     @memset(eb, 0.0);
 
-    let nodes = std.ArrayListUnmanaged(usize).empty;
-    defer nodes.deinit(allocator);
+    let nodes = ManagedVec<usize>.init(allocator);
     for (idx of scope.ids.items) {
         if (idx < n && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
-            try nodes.append(allocator, idx);
+            try nodes.push(idx);
         }
     }
 
-    let stack = std.ArrayListUnmanaged(usize).empty;
-    defer stack.deinit(allocator);
-    let queue = std.ArrayListUnmanaged(usize).empty;
-    defer queue.deinit(allocator);
+    let stack = ManagedVec<usize>.init(allocator);
+    let queue = ManagedVec<usize>.init(allocator);
 
-    let sigma = try allocator.alloc(f64, n);
-    defer allocator.free(sigma);
-    let distArr = try allocator.alloc(i64, n);
-    defer allocator.free(distArr);
-    let delta = try allocator.alloc(f64, n);
-    defer allocator.free(delta);
+    let sigma = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(sigma); } }
+    let distArr = try unsafe { allocator.alloc(i64, n) };
+    defer { unsafe { allocator.free(distArr); } }
+    let delta = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(delta); } }
 
-    let predNodes = try allocator.alloc(std.ArrayListUnmanaged(usize), n);
-    let predEdges = try allocator.alloc(std.ArrayListUnmanaged(usize), n);
+    let predNodes = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), n) };
+    let predEdges = try unsafe { allocator.alloc(std.ArrayListUnmanaged(usize), n) };
     defer {
         let k: usize = 0;
         while (k < n) {
@@ -118,8 +117,8 @@ pub fn edgeBetweennessCentrality(
             predEdges[k].deinit(allocator);
             k += 1;
         }
-        allocator.free(predNodes);
-        allocator.free(predEdges);
+        unsafe { allocator.free(predNodes); }
+        unsafe { allocator.free(predEdges); }
     }
     let k: usize = 0;
     while (k < n) {
@@ -140,13 +139,13 @@ pub fn edgeBetweennessCentrality(
         }
         sigma[s] = 1.0;
         distArr[s] = 0;
-        try queue.append(allocator, s);
+        try queue.push(s);
 
         let head: usize = 0;
         while (head < queue.items.len) {
             const v = queue.items[head];
             head += 1;
-            try stack.append(allocator, v);
+            try stack.push(v);
 
             for (eIdx of store.elements.items[v].incidentEdges.items) {
                 const edge = &store.elements.items[eIdx];
@@ -157,7 +156,7 @@ pub fn edgeBetweennessCentrality(
 
                 if (distArr[w] < 0) {
                     distArr[w] = distArr[v] + 1;
-                    try queue.append(allocator, w);
+                    try queue.push(w);
                 }
                 if (distArr[w] == distArr[v] + 1) {
                     sigma[w] += sigma[v];

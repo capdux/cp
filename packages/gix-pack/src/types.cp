@@ -1,5 +1,7 @@
 // Core types, errors, enums, statistics, binary helpers, and checksum verification for gix-pack (crates.io/gix-pack@0.78.0)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { exists as fsExists, readFileSync as fsReadFileSync } from "cap:fs";
 import { Kind as HashKind, ObjectId, Prefix, Ordering, Hasher, hasher, compareBytes } from "gix-hash";
 import { ObjectKind, encodeLooseHeader, computeObjectId } from "gix-object";
@@ -34,9 +36,9 @@ pub struct PackList<T> {
     }
 
     pub static fn initCapacity(cap: usize): PackList<T> {
-        let list = std.ArrayListUnmanaged(T).empty;
+        let list = ManagedVec<T>.init(std.heap.page_allocator);
         if (cap > 0) {
-            list.ensureTotalCapacity(std.heap.page_allocator, cap) catch {};
+            list.reserve(cap) catch {};
         }
         return PackList<T>{ items: list };
     }
@@ -145,10 +147,10 @@ pub struct PackList<T> {
 /// Duplicate a byte slice onto the page allocator heap.
 pub fn dupBytes(src: []const u8): []u8 {
     if (src.len == 0) {
-        return std.heap.page_allocator.alloc(u8, 0) catch unreachable;
+        return unsafe { std.heap.page_allocator.alloc(u8, 0) } catch unreachable;
     }
-    const out = std.heap.page_allocator.alloc(u8, src.len) catch {
-        return std.heap.page_allocator.alloc(u8, 0) catch unreachable;
+    const out = unsafe { std.heap.page_allocator.alloc(u8, src.len) } catch {
+        return unsafe { std.heap.page_allocator.alloc(u8, 0) } catch unreachable;
     };
     @memcpy(out, src);
     return out;
@@ -157,10 +159,10 @@ pub fn dupBytes(src: []const u8): []u8 {
 /// Allocate a zero-initialized byte slice of length `n` on the page allocator heap.
 pub fn allocZeroBytes(n: usize): []u8 {
     if (n == 0) {
-        return std.heap.page_allocator.alloc(u8, 0) catch unreachable;
+        return unsafe { std.heap.page_allocator.alloc(u8, 0) } catch unreachable;
     }
-    const out = std.heap.page_allocator.alloc(u8, n) catch {
-        return std.heap.page_allocator.alloc(u8, 0) catch unreachable;
+    const out = unsafe { std.heap.page_allocator.alloc(u8, n) } catch {
+        return unsafe { std.heap.page_allocator.alloc(u8, 0) } catch unreachable;
     };
     @memset(out, 0);
     return out;
@@ -169,7 +171,7 @@ pub fn allocZeroBytes(n: usize): []u8 {
 /// Free a byte slice previously allocated with `dupBytes`, `allocZeroBytes`, or `PackList<u8>.toOwnedSlice()`.
 pub fn freeBytes(buf: []const u8) {
     if (buf.len == 0) return;
-    std.heap.page_allocator.free(buf);
+    unsafe { std.heap.page_allocator.free(buf); }
 }
 
 /// Free a list of heap-allocated byte slices / strings.

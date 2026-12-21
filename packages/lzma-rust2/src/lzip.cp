@@ -10,6 +10,8 @@
 //   - src/lzip/writer_mt.rs
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { readU32LE, readU64LE, writeU32LE, writeU64LE } from "cap:bin";
 import { LzmaErrorKind, LzmaErrorSet, LzmaError } from "./error.cp";
 import {
@@ -752,7 +754,7 @@ fn decodeSingleLzipMemberAlloc(
         header.dict_size,
         null,
     ) ?;
-    errdefer allocator.free(decoded);
+    errdefer { unsafe { allocator.free(decoded); } }
 
     const computed_crc = crc32(decoded);
     trailer.validate(computed_crc, decoded.len as u64, member_bytes.len as u64) ?;
@@ -778,7 +780,7 @@ fn encodeSingleLzipMemberInto(
     lzma_opts.pb = LZIP_PB;
 
     const payload = encodeLzmaRawAlloc(allocator, plain, lzma_opts, true) ?;
-    defer allocator.free(payload);
+    defer { unsafe { allocator.free(payload); } }
 
     const computed_crc = crc32(plain);
     const data_size: u64 = plain.len as u64;
@@ -985,7 +987,7 @@ pub struct LzipStream {
             const start: usize = m.start_offset as usize;
             const end: usize = m.endOffset() as usize;
             const member_plain = decodeSingleLzipMemberAlloc(_.allocator, data[start..end], _.mem_limit_kb) ?;
-            defer _.allocator.free(member_plain);
+            defer { unsafe { _.allocator.free(member_plain); } }
 
             _.output_buf.appendSlice(_.allocator, member_plain) catch return LzmaErrorSet.OutOfMemory;
             _.members_decoded += 1;
@@ -1166,7 +1168,7 @@ pub struct LzipReader {
             _.current_header = hdr;
 
             const plain = decodeSingleLzipMemberAlloc(_.allocator, _.source[start..end], _.mem_limit_kb) ?;
-            defer _.allocator.free(plain);
+            defer { unsafe { _.allocator.free(plain); } }
 
             _.current_member_buf.clearRetainingCapacity();
             _.current_member_buf.appendSlice(_.allocator, plain) catch return LzmaErrorSet.OutOfMemory;
@@ -1216,16 +1218,15 @@ pub struct LzipReader {
 
     /// Reads all remaining uncompressed bytes into an owned slice.
     pub fn readAllAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let chunk: [8192]u8 = [0; 8192];
         while (true) {
             const n = _.read(chunk[0..]) ?;
             if (n == 0) break;
-            out.appendSlice(allocator, chunk[0..n]) catch return LzmaErrorSet.OutOfMemory;
+            out.appendSlice(chunk[0..n]) catch return LzmaErrorSet.OutOfMemory;
         }
-        return out.toOwnedSlice(allocator) catch return LzmaErrorSet.OutOfMemory;
+        return out.toOwnedSlice() catch return LzmaErrorSet.OutOfMemory;
     }
 
     /// Returns the number of members decoded so far.
@@ -1403,7 +1404,7 @@ pub struct LzipReaderMt {
             const start: usize = m.start_offset as usize;
             const end: usize = m.endOffset() as usize;
             const plain = decodeSingleLzipMemberAlloc(_.allocator, _.source[start..end], _.mem_limit_kb) ?;
-            defer _.allocator.free(plain);
+            defer { unsafe { _.allocator.free(plain); } }
 
             _.current_chunk.clearRetainingCapacity();
             _.current_chunk.appendSlice(_.allocator, plain) catch return LzmaErrorSet.OutOfMemory;
@@ -1438,16 +1439,15 @@ pub struct LzipReaderMt {
 
     /// Reads all remaining decompressed data into a newly allocated slice.
     pub fn readAllAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         let chunk: [8192]u8 = [0; 8192];
         while (true) {
             const n = _.read(chunk[0..]) ?;
             if (n == 0) break;
-            out.appendSlice(allocator, chunk[0..n]) catch return LzmaErrorSet.OutOfMemory;
+            out.appendSlice(chunk[0..n]) catch return LzmaErrorSet.OutOfMemory;
         }
-        return out.toOwnedSlice(allocator) catch return LzmaErrorSet.OutOfMemory;
+        return out.toOwnedSlice() catch return LzmaErrorSet.OutOfMemory;
     }
 
     /// Returns a snapshot of decoding statistics.
@@ -1878,7 +1878,7 @@ pub fn verifyLzipIntegrity(
     input: []const u8,
 ): !bool {
     const plain = decodeLzipAlloc(allocator, input) catch return false;
-    allocator.free(plain);
+    unsafe { allocator.free(plain); }
     return true;
 }
 

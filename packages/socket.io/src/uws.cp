@@ -4,25 +4,26 @@
 
 const std = @import("std");
 
+import { OwnedBytes } from "cap:col";
+
 pub const UwsTopicSubscription = struct {
     socket_id: []u8,
     topic: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.socket_id);
-        alloc.free(_.topic);
+        unsafe { alloc.free(_.socket_id); }
+        unsafe { alloc.free(_.topic); }
     }
 };
 
 pub fn computeUwsTopic(alloc: std.mem.Allocator, nsp_name: []const u8, room: ([]const u8)?): ![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.appendSlice(alloc, nsp_name);
-    try out.append(alloc, '#');
+    let out = OwnedBytes.init(alloc);
+    try out.appendSlice(nsp_name);
+    try out.appendByte('#');
     if (r := room) {
-        try out.appendSlice(alloc, r);
+        try out.appendSlice(r);
     }
-    return try out.toOwnedSlice(alloc);
+    return try out.toOwnedSlice();
 }
 
 pub struct UwsAdapterPatch {
@@ -57,20 +58,20 @@ pub struct UwsAdapterPatch {
 
     pub fn subscribe(*_, nsp_name: []const u8, socket_id: []const u8, room: ([]const u8)?): !void {
         const topic = try computeUwsTopic(_.alloc, nsp_name, room);
-        errdefer _.alloc.free(topic);
+        errdefer { unsafe { _.alloc.free(topic); } }
         for (sub of _.subscriptions.items) {
             if (std.mem.eql(u8, sub.socket_id, socket_id) and std.mem.eql(u8, sub.topic, topic)) {
-                _.alloc.free(topic);
+                unsafe { _.alloc.free(topic); }
                 return;
             }
         }
-        const sid = try _.alloc.dupe(u8, socket_id);
+        const sid = try unsafe { _.alloc.dupe(u8, socket_id) };
         try _.subscriptions.append(_.alloc, .{ socket_id: sid, topic: topic });
     }
 
     pub fn unsubscribe(*_, nsp_name: []const u8, socket_id: []const u8, room: ([]const u8)?): !bool {
         const topic = try computeUwsTopic(_.alloc, nsp_name, room);
-        defer _.alloc.free(topic);
+        defer { unsafe { _.alloc.free(topic); } }
         let i: usize = 0;
         while (i < _.subscriptions.items.len) {
             if (std.mem.eql(u8, _.subscriptions.items[i].socket_id, socket_id) and
@@ -87,7 +88,7 @@ pub struct UwsAdapterPatch {
 
     pub fn publish(*_, nsp_name: []const u8, room: ([]const u8)?): !usize {
         const topic = try computeUwsTopic(_.alloc, nsp_name, room);
-        defer _.alloc.free(topic);
+        defer { unsafe { _.alloc.free(topic); } }
         let recipients: usize = 0;
         for (sub of _.subscriptions.items) {
             if (std.mem.eql(u8, sub.topic, topic)) recipients += 1;

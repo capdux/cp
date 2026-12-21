@@ -1,5 +1,7 @@
 // impl_more::from — Code generators for impl_from!, impl_into!, and impl_from_enum! (src/from.rs & src/enum_from.rs)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
+
 import { FieldSelector, ImplMoreError, TypeSpec, renderImplBlock } from "./generics.cp";
 
 /// Specification for generating `From<Source> for Target` on a newtype struct.
@@ -21,21 +23,21 @@ pub struct EnumFromVariant {
 pub fn genFromNewtype(allocator: std.mem.Allocator, spec: FromNewtypeSpec): ![]u8 {
     if (spec.source_type.len == 0) return ImplMoreError.EmptyTypeName;
     const trait_path = try std.fmt.allocPrint(allocator, "::core::convert::From<{s}>", .{spec.source_type});
-    defer allocator.free(trait_path);
+    defer { unsafe { allocator.free(trait_path); } }
 
     const val_expr: []const u8 = if (spec.convert_via_into) "::core::convert::Into::into(val)" else "val";
     const ctor = if (fname := spec.field_name)
         try std.fmt.allocPrint(allocator, "Self {{ {s}: {s} }}", .{ fname, val_expr })
     else
         try std.fmt.allocPrint(allocator, "Self({s})", .{val_expr});
-    defer allocator.free(ctor);
+    defer { unsafe { allocator.free(ctor); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
         "    fn from(val: {s}) -> Self {{\n        {s}\n    }}\n",
         .{ spec.source_type, ctor },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
     return try renderImplBlock(allocator, spec.target, trait_path, body);
 }
@@ -44,13 +46,13 @@ pub fn genFromNewtype(allocator: std.mem.Allocator, spec: FromNewtypeSpec): ![]u
 pub fn genIntoInner(allocator: std.mem.Allocator, ty: TypeSpec, field: FieldSelector, inner_type: []const u8): ![]u8 {
     if (inner_type.len == 0) return ImplMoreError.EmptyTypeName;
     const full_ty = try ty.formatFullType(allocator);
-    defer allocator.free(full_ty);
+    defer { unsafe { allocator.free(full_ty); } }
     const impl_gen = try ty.formatImplGenerics(allocator);
-    defer allocator.free(impl_gen);
+    defer { unsafe { allocator.free(impl_gen); } }
     const where_cl = try ty.formatWhereClause(allocator);
-    defer allocator.free(where_cl);
+    defer { unsafe { allocator.free(where_cl); } }
     const member = try field.formatMember(allocator);
-    defer allocator.free(member);
+    defer { unsafe { allocator.free(member); } }
 
     return try std.fmt.allocPrint(
         allocator,
@@ -66,16 +68,15 @@ pub fn genFromEnumVariants(
     variants: []const EnumFromVariant,
 ): ![]u8 {
     if (variants.len == 0) return ImplMoreError.EmptyVariantList;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     while (i < variants.len) : (i += 1) {
-        if (i > 0) try out.append(allocator, '\n');
+        if (i > 0) try out.appendByte('\n');
         const v = variants[i];
         if (v.source_type.len == 0 or v.variant_name.len == 0) return ImplMoreError.EmptyTypeName;
         const trait_path = try std.fmt.allocPrint(allocator, "::core::convert::From<{s}>", .{v.source_type});
-        defer allocator.free(trait_path);
+        defer { unsafe { allocator.free(trait_path); } }
 
         const expr: []const u8 = if (v.convert_via_into) "::core::convert::Into::into(val)" else "val";
         const body = try std.fmt.allocPrint(
@@ -83,13 +84,13 @@ pub fn genFromEnumVariants(
             "    fn from(val: {s}) -> Self {{\n        Self::{s}({s})\n    }}\n",
             .{ v.source_type, v.variant_name, expr },
         );
-        defer allocator.free(body);
+        defer { unsafe { allocator.free(body); } }
 
         const block = try renderImplBlock(allocator, enum_ty, trait_path, body);
-        defer allocator.free(block);
-        try out.appendSlice(allocator, block);
+        defer { unsafe { allocator.free(block); } }
+        try out.appendSlice(block);
     }
-    return try out.toOwnedSlice(allocator);
+    return try out.toOwnedSlice();
 }
 
 /// Generate `impl From<Source> for Target` forwarding through an intermediate type (`forward_from!`).
@@ -101,14 +102,14 @@ pub fn genForwardFrom(
 ): ![]u8 {
     if (source_type.len == 0 or intermediate_type.len == 0) return ImplMoreError.EmptyTypeName;
     const trait_path = try std.fmt.allocPrint(allocator, "::core::convert::From<{s}>", .{source_type});
-    defer allocator.free(trait_path);
+    defer { unsafe { allocator.free(trait_path); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
         "    fn from(val: {s}) -> Self {{\n        Self::from(<{s} as ::core::convert::From<{s}>>::from(val))\n    }}\n",
         .{ source_type, intermediate_type, source_type },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
     return try renderImplBlock(allocator, target, trait_path, body);
 }

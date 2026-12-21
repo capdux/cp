@@ -3,6 +3,8 @@
 // Ported from `papergrid/src/dimension/{mod.rs, compact.rs, iterable.rs, peekable.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
+
 import { CompactConfig } from "./config_compact.cp";
 import { SpannedConfig } from "./config_spanned.cp";
 import { Position } from "./config_types.cp";
@@ -206,8 +208,7 @@ pub struct CompactGridDimension {
     pub static fn calcDimension(alloc: std.mem.Allocator, records: IterRecords, cfg: CompactConfig): !DimensionPair {
         let widths: std.ArrayList(usize) = .empty;
         errdefer widths.deinit(alloc);
-        let heights: std.ArrayList(usize) = .empty;
-        errdefer heights.deinit(alloc);
+        let heights = ManagedVec<usize>.init(alloc);
 
         try widths.appendNTimes(alloc, 0, records.countColumns());
 
@@ -230,7 +231,7 @@ pub struct CompactGridDimension {
                     widths.items[col] = w;
                 }
             }
-            try heights.append(alloc, row_height);
+            try heights.push(row_height);
         }
 
         return DimensionPair {
@@ -469,12 +470,11 @@ fn buildIterDimensionsBasic(alloc: std.mem.Allocator, records: IterRecords, cfg:
     const count_columns = records.countColumns();
     let widths: std.ArrayList(usize) = .empty;
     errdefer widths.deinit(alloc);
-    let heights: std.ArrayList(usize) = .empty;
-    errdefer heights.deinit(alloc);
+    let heights = ManagedVec<usize>.init(alloc);
 
     try widths.appendNTimes(alloc, 0, count_columns);
     if (hint := records.hintCountRows()) {
-        try heights.ensureTotalCapacity(alloc, hint);
+        try heights.reserve(hint);
     }
 
     let row: usize = 0;
@@ -497,7 +497,7 @@ fn buildIterDimensionsBasic(alloc: std.mem.Allocator, records: IterRecords, cfg:
                 row_height = h;
             }
         }
-        try heights.append(alloc, row_height);
+        try heights.push(row_height);
     }
 
     return DimensionPair { widths: widths, heights: heights };
@@ -507,18 +507,15 @@ fn buildIterDimensionsSpanned(alloc: std.mem.Allocator, records: IterRecords, cf
     const count_columns = records.countColumns();
     let widths: std.ArrayList(usize) = .empty;
     errdefer widths.deinit(alloc);
-    let heights: std.ArrayList(usize) = .empty;
-    errdefer heights.deinit(alloc);
+    let heights = ManagedVec<usize>.init(alloc);
 
     try widths.appendNTimes(alloc, 0, count_columns);
     if (hint := records.hintCountRows()) {
-        try heights.ensureTotalCapacity(alloc, hint);
+        try heights.reserve(hint);
     }
 
-    let vspans: std.ArrayList(SpanEntry) = .empty;
-    defer vspans.deinit(alloc);
-    let hspans: std.ArrayList(SpanEntry) = .empty;
-    defer hspans.deinit(alloc);
+    let vspans = ManagedVec<SpanEntry>.init(alloc);
+    let hspans = ManagedVec<SpanEntry>.init(alloc);
 
     let row: usize = 0;
     while (row < records.rows.len) {
@@ -540,7 +537,7 @@ fn buildIterDimensionsSpanned(alloc: std.mem.Allocator, records: IterRecords, cf
 
             if (cspan := cfg.getColumnSpan(pos)) {
                 if (cspan > 1) {
-                    try vspans.append(alloc, SpanEntry { pos: pos, span: cspan, size: w });
+                    try vspans.push(SpanEntry { pos: pos, span: cspan, size: w });
                 } else if (col < widths.items.len && w > widths.items[col]) {
                     widths.items[col] = w;
                 }
@@ -552,7 +549,7 @@ fn buildIterDimensionsSpanned(alloc: std.mem.Allocator, records: IterRecords, cf
 
             if (rspan := cfg.getRowSpan(pos)) {
                 if (rspan > 1) {
-                    try hspans.append(alloc, SpanEntry { pos: pos, span: rspan, size: h });
+                    try hspans.push(SpanEntry { pos: pos, span: rspan, size: h });
                 } else if (h > row_height) {
                     row_height = h;
                 }
@@ -562,7 +559,7 @@ fn buildIterDimensionsSpanned(alloc: std.mem.Allocator, records: IterRecords, cf
                 }
             }
         }
-        try heights.append(alloc, row_height);
+        try heights.push(row_height);
     }
 
     adjustVspans(cfg, count_columns, vspans.items, widths.items);
@@ -778,11 +775,10 @@ fn buildPeekableDimensionsBasic(alloc: std.mem.Allocator, records: *const VecRec
 
     let widths: std.ArrayList(usize) = .empty;
     errdefer widths.deinit(alloc);
-    let heights: std.ArrayList(usize) = .empty;
-    errdefer heights.deinit(alloc);
+    let heights = ManagedVec<usize>.init(alloc);
 
     try widths.appendNTimes(alloc, 0, count_columns);
-    try heights.ensureTotalCapacity(alloc, count_rows);
+    try heights.reserve(count_rows);
 
     let row: usize = 0;
     while (row < count_rows) {
@@ -803,7 +799,7 @@ fn buildPeekableDimensionsBasic(alloc: std.mem.Allocator, records: *const VecRec
                 row_height = h;
             }
         }
-        try heights.append(alloc, row_height);
+        try heights.push(row_height);
     }
 
     return DimensionPair { widths: widths, heights: heights };
@@ -815,16 +811,13 @@ fn buildPeekableDimensionsSpanned(alloc: std.mem.Allocator, records: *const VecR
 
     let widths: std.ArrayList(usize) = .empty;
     errdefer widths.deinit(alloc);
-    let heights: std.ArrayList(usize) = .empty;
-    errdefer heights.deinit(alloc);
+    let heights = ManagedVec<usize>.init(alloc);
 
     try widths.appendNTimes(alloc, 0, count_columns);
-    try heights.ensureTotalCapacity(alloc, count_rows);
+    try heights.reserve(count_rows);
 
-    let vspans: std.ArrayList(SpanEntry) = .empty;
-    defer vspans.deinit(alloc);
-    let hspans: std.ArrayList(SpanEntry) = .empty;
-    defer hspans.deinit(alloc);
+    let vspans = ManagedVec<SpanEntry>.init(alloc);
+    let hspans = ManagedVec<SpanEntry>.init(alloc);
 
     let row: usize = 0;
     while (row < count_rows) {
@@ -844,7 +837,7 @@ fn buildPeekableDimensionsSpanned(alloc: std.mem.Allocator, records: *const VecR
 
             if (cspan := cfg.getColumnSpan(pos)) {
                 if (cspan > 1) {
-                    try vspans.append(alloc, SpanEntry { pos: pos, span: cspan, size: w });
+                    try vspans.push(SpanEntry { pos: pos, span: cspan, size: w });
                 } else if (w > widths.items[col]) {
                     widths.items[col] = w;
                 }
@@ -856,7 +849,7 @@ fn buildPeekableDimensionsSpanned(alloc: std.mem.Allocator, records: *const VecR
 
             if (rspan := cfg.getRowSpan(pos)) {
                 if (rspan > 1) {
-                    try hspans.append(alloc, SpanEntry { pos: pos, span: rspan, size: h });
+                    try hspans.push(SpanEntry { pos: pos, span: rspan, size: h });
                 } else if (h > row_height) {
                     row_height = h;
                 }
@@ -866,7 +859,7 @@ fn buildPeekableDimensionsSpanned(alloc: std.mem.Allocator, records: *const VecR
                 }
             }
         }
-        try heights.append(alloc, row_height);
+        try heights.push(row_height);
     }
 
     adjustVspans(cfg, count_columns, vspans.items, widths.items);

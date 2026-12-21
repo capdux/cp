@@ -220,7 +220,7 @@ pub fn validateWindowsUdsPath(path: []const u8): !void {
 pub fn buildSocketAddrInDir(allocator: std.mem.Allocator, dir: []const u8, file_name: []const u8): !SocketAddr {
     const trimmed = std.mem.trimEnd(u8, dir, "/\\");
     const full = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ trimmed, file_name });
-    defer allocator.free(full);
+    defer { unsafe { allocator.free(full); } }
     try validateWindowsUdsPath(full);
     return try SocketAddr.fromPath(full);
 }
@@ -241,8 +241,8 @@ pub fn readLengthPrefixedFrame(allocator: std.mem.Allocator, stream: *UnixStream
     try stream.readExact(&hdr);
     const frame_len = @as(usize, std.mem.readInt(u32, &hdr, .little));
     if (frame_len > max_frame_len) return UdsError.InvalidInput;
-    const out = try allocator.alloc(u8, frame_len);
-    errdefer allocator.free(out);
+    const out = try unsafe { allocator.alloc(u8, frame_len) };
+    errdefer { unsafe { allocator.free(out); } }
     if (frame_len > 0) {
         try stream.readExact(out);
     }

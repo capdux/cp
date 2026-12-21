@@ -5,6 +5,8 @@ import { TableMap, Rect } from "./tablemap.cp";
 import { findTable } from "./util.cp";
 const std = @import("std");
 
+import { ManagedVec } from "cap:col";
+
 pub struct CellBookmark {
     pub anchor: usize = 0,
     pub head: usize = 0,
@@ -44,9 +46,9 @@ pub struct CellSelection {
 
         const rect = try tmap.rectBetween(anchor_cell_pos - tbl.start, head_pos - tbl.start);
         const rel_cells = try tmap.cellsInRect(allocator, rect);
-        defer allocator.free(rel_cells);
+        defer { unsafe { allocator.free(rel_cells); } }
 
-        let abs_cells = try allocator.alloc(usize, rel_cells.len);
+        let abs_cells = try unsafe { allocator.alloc(usize, rel_cells.len) };
         for (i of 0..rel_cells.len) {
             const idx = @as(usize, @intCast(i));
             abs_cells[idx] = tbl.start + rel_cells[idx];
@@ -104,7 +106,7 @@ pub struct CellSelection {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.cell_positions.len > 0) allocator.free(_.cell_positions);
+        if (_.cell_positions.len > 0) unsafe { allocator.free(_.cell_positions); }
         _.cell_positions = [];
     }
 
@@ -132,10 +134,10 @@ pub struct CellSelection {
 
     pub fn content(allocator: std.mem.Allocator, schema: *const Schema, doc: *const Node): !Slice {
         const types = tableNodeTypes(schema);
-        let rows = std.ArrayList(Node).empty;
+        let rows = ManagedVec<Node>.init(allocator);
         defer {
             for (i of 0..rows.items.len) rows.items[@as(usize, @intCast(i))].deinit(allocator);
-            rows.deinit(allocator);
+            rows.deinit();
         }
         let ra = try ResolvedPos.resolve(allocator, doc, _.anchor_cell_pos);
         defer ra.deinit(allocator);
@@ -145,22 +147,22 @@ pub struct CellSelection {
 
         let r = _.rect.top;
         while (r < _.rect.bottom) {
-            let cells = std.ArrayList(Node).empty;
+            let cells = ManagedVec<Node>.init(allocator);
             defer {
                 for (i of 0..cells.items.len) cells.items[@as(usize, @intCast(i))].deinit(allocator);
-                cells.deinit(allocator);
+                cells.deinit();
             }
             let c = _.rect.left;
             while (c < _.rect.right) {
                 const rel_pos = tmap.map[r * tmap.width + c];
                 if (cell := tbl.node.nodeAt(rel_pos)) {
-                    try cells.append(allocator, try cell.clone(allocator));
+                    try cells.push(try cell.clone(allocator));
                 }
                 c += 1;
             }
             let rfrag = try Fragment.fromSlice(allocator, cells.items);
             defer rfrag.deinit(allocator);
-            try rows.append(allocator, try Node.create(allocator, schema, types.row, null, rfrag, null));
+            try rows.push(try Node.create(allocator, schema, types.row, null, rfrag, null));
             r += 1;
         }
         let tfrag = try Fragment.fromSlice(allocator, rows.items);
